@@ -468,6 +468,8 @@ func _set_controls_throttle(v: float) -> void:
 	var c := get_node_or_null("/root/Controls")
 	if c and c.has_method("set_throttle"):
 		c.set_throttle(v)
+	if c and c.has_method("centre_elevator"):
+		c.centre_elevator()   # a sticky (paddle) elevator starts neutral after a reset
 
 
 ## Unattended flight helper (main.gd `--autopilot`): wings level on the heading it was

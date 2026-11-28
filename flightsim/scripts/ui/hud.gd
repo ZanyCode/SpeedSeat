@@ -33,6 +33,7 @@ var _v_flaps: Label
 var _v_brake: Label
 var _thr_bar: _Bar
 var _trim_bar: _Bar
+var _elev_bar: _Bar          ## sticky (paddle) elevator position, shown only when in use
 var _flap_bar: _Bar
 var _warn_box: HBoxContainer
 var _w_stall: Label
@@ -64,6 +65,11 @@ const BIND_ROWS := [
 	["axis", "yaw", "Rudder", "push the RIGHT rudder pedal / twist the stick right"],
 	["axis", "throttle", "Throttle lever", "move it to FULL power"],
 	["axis", "brake", "Brake axis", "press the brake fully, then release"],
+	["button", "elevator_up", "Elevator up, sticky (hold)", "press the button (e.g. right paddle)"],
+	["button", "elevator_down", "Elevator down, sticky (hold)", "press the button (e.g. left paddle)"],
+	["button", "elevator_centre", "Centre elevator", "press the button"],
+	["button", "yaw_left", "Rudder left (hold)", "press the button (e.g. D-pad left)"],
+	["button", "yaw_right", "Rudder right (hold)", "press the button (e.g. D-pad right)"],
 	["button", "throttle_up", "Throttle up (hold)", "press the button"],
 	["button", "throttle_down", "Throttle down (hold)", "press the button"],
 	["button", "flaps_down", "Flaps down", "press the button"],
@@ -240,6 +246,9 @@ func _build_hud() -> void:
 	_flap_bar.color = C_GOOD
 	_trim_bar = _bar_row(bars, "TRIM", true)
 	_trim_bar.color = C_WARN
+	_elev_bar = _bar_row(bars, "ELEV", true)
+	_elev_bar.color = C_ACCENT
+	_elev_bar.get_parent().visible = false
 	_v_rpm = _tile(eh, "RPM", "", 100)
 	var right := VBoxContainer.new()
 	right.custom_minimum_size = Vector2(120, 0)
@@ -615,6 +624,12 @@ func _update_flight(ac: Node) -> void:
 	var trim_v: Variant = ac.get("trim")
 	_trim_bar.value = float(trim_v) if trim_v != null else 0.0
 	_trim_bar.queue_redraw()
+	var ctl := get_node_or_null("/root/Controls")
+	var sticky := ctl != null and ctl.has_method("sticky_elevator_in_use") and bool(ctl.sticky_elevator_in_use())
+	_elev_bar.get_parent().visible = sticky
+	if sticky:
+		_elev_bar.value = float(ctl.sticky_elevator())
+		_elev_bar.queue_redraw()
 	_v_rpm.text = "%d" % (roundi(float(ac.get("rpm")) / 10.0) * 10)
 	var notch: Variant = ac.get("flaps_notch")
 	var flap_deg := roundi(fl * 30.0)

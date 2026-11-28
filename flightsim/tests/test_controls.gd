@@ -412,46 +412,54 @@ func test_t150_name_patterns() -> String:
 	return ""
 
 
-func test_t150_profile_pedals_wheel_paddles() -> String:
+func test_t150_profile_wheel_pedals_dpad() -> String:
 	var c := _ctl()
 	await _connect_t150(1.0)
 	var idle_pitch: float = c.axis("pitch")
 	var auto_rudder: bool = c.auto_rudder_active()
-	# brake pedal fully pressed (+1 -> -1): pull, nose up
+	c.set_throttle(0.0)
+	# gas pedal: absolute throttle (+1 rest -> -1 floored)
+	_axis(DEV, 1, 0.0)
+	await _settle()
+	var thr_half: float = c.axis("throttle")
+	_axis(DEV, 1, -1.0)
+	await _settle()
+	var thr_full: float = c.axis("throttle")
+	_axis(DEV, 1, 1.0)
+	await _settle()
+	var thr_idle: float = c.axis("throttle")
+	var pitch_gas: float = c.axis("pitch")
+	# brake pedal: wheel brakes
 	_axis(DEV, 2, 0.0)
 	await _settle()
 	_axis(DEV, 2, -1.0)
 	await _settle()
-	var pull: float = c.axis("pitch")
-	var thr_after_brake: float = c.axis("throttle")   # generic "any" throttle on axis 2 must not apply
+	var brake: float = c.axis("brake")
+	var pitch_brake: float = c.axis("pitch")
 	_axis(DEV, 2, 1.0)
 	await _settle()
-	var released: float = c.axis("pitch")
-	# gas pedal half pressed: push, nose down, softened by the expo
-	_axis(DEV, 1, 0.0)
-	await _settle()
-	var push_half: float = c.axis("pitch")
-	_axis(DEV, 1, -1.0)
-	await _settle()
-	var push_full: float = c.axis("pitch")
-	_axis(DEV, 1, 1.0)
-	await _settle()
+	var brake_rel: float = c.axis("brake")
 	# wheel a bit to the right
 	_axis(DEV, 0, 0.1)
 	await _settle()
 	_axis(DEV, 0, 0.2)
 	await _settle()
 	var roll: float = c.axis("roll")
-	var yaw: float = c.axis("yaw")
-	# paddles: right = throttle up, left = down (hold)
-	c.set_throttle(0.0)
-	await _hold_button(0, 0.6)
-	var thr_up: float = c.axis("throttle")
-	await _hold_button(1, 0.3)
-	var thr_down: float = c.axis("throttle")
-	# D-pad down = flaps down, Cross = wheel brakes, the generic any:3 (flaps_down) is ignored
+	# D-pad right: rudder ramps up while held, centres when released
+	_button(DEV, 14, true)
+	await get_tree().create_timer(0.15).timeout
+	await _settle()
+	var yaw_ramp: float = c.axis("yaw")
+	await get_tree().create_timer(0.5).timeout
+	await _settle()
+	var yaw_full: float = c.axis("yaw")
+	_button(DEV, 14, false)
+	await get_tree().create_timer(0.5).timeout
+	await _settle()
+	var yaw_rel: float = c.axis("yaw")
+	var auto_with_dpad: bool = c.auto_rudder_active()
+	# D-pad down = flaps down; the generic any:3 (flaps_down) is ignored on the T150
 	c.pressed("flaps_down")
-	c.pressed("toggle_hud")
 	_button(DEV, 12, true)
 	await _settle()
 	_button(DEV, 12, false)
@@ -462,42 +470,97 @@ func test_t150_profile_pedals_wheel_paddles() -> String:
 	await _settle()
 	var flaps_generic: bool = c.pressed("flaps_down")
 	var park: bool = c.pressed("parking_brake")
-	_button(DEV, 2, true)
-	await _settle()
-	var br: float = c.axis("brake")
-	_button(DEV, 2, false)
 	await _cleanup()
 	if absf(idle_pitch) > 0.001:
-		return "resting pedals give pitch %.2f" % idle_pitch
-	if not auto_rudder:
-		return "auto rudder should be active with a T150 (no rudder axis)"
-	if not _near(pull, 1.0):
-		return "brake pedal fully pressed -> pitch %.2f, expected +1 (pull)" % pull
-	if thr_after_brake > 0.001:
-		return "brake pedal drove the generic throttle (%.2f)" % thr_after_brake
-	if absf(released) > 0.001:
-		return "pedals released -> pitch %.2f" % released
-	if not (push_half < -0.2 and push_half > -0.45):
-		return "gas half pressed -> pitch %.2f, expected about -0.3 (push, expo)" % push_half
-	if not _near(push_full, -1.0):
-		return "gas fully pressed -> pitch %.2f" % push_full
+		return "resting T150 gives pitch %.2f" % idle_pitch
+	if not auto_rudder or not auto_with_dpad:
+		return "auto rudder should stay active with a T150 (D-pad rudder adds on top)"
+	if not (_near(thr_half, 0.5) and _near(thr_full, 1.0) and _near(thr_idle, 0.0)):
+		return "gas pedal -> throttle half %.2f full %.2f released %.2f" % [thr_half, thr_full, thr_idle]
+	if not (_near(brake, 1.0) and _near(brake_rel, 0.0)):
+		return "brake pedal -> brakes %.2f released %.2f" % [brake, brake_rel]
+	if absf(pitch_gas) > 0.001 or absf(pitch_brake) > 0.001:
+		return "pedals must not move the elevator any more (%.2f, %.2f)" % [pitch_gas, pitch_brake]
 	# c 0.2, dz 0.01, expo 0.3, sensitivity 2.5 -> 0.341
 	if not _near(roll, 0.341):
 		return "wheel 0.2 -> roll %.3f, expected 0.341" % roll
-	if absf(yaw) > 0.001:
-		return "the wheel must not be bound to yaw (auto rudder does it), got %.2f" % yaw
-	if thr_up < 0.15:
-		return "right paddle should raise the throttle (%.2f)" % thr_up
-	if not (thr_down < thr_up - 0.05):
-		return "left paddle should lower the throttle (%.2f -> %.2f)" % [thr_up, thr_down]
+	if not (yaw_ramp > 0.1 and yaw_ramp < 0.8):
+		return "D-pad rudder should ramp, got %.2f after 0.15 s" % yaw_ramp
+	if not _near(yaw_full, 1.0) or absf(yaw_rel) > 0.001:
+		return "D-pad rudder held %.2f, released %.2f" % [yaw_full, yaw_rel]
 	if not flaps:
 		return "D-pad down should give flaps_down"
 	if flaps_generic:
 		return "generic any:3 flaps_down must not apply to the T150"
 	if not park:
 		return "Square (3) should toggle the parking brake"
-	if not _near(br, 1.0):
-		return "Cross (2) should hold the wheel brakes (%.2f)" % br
+	return ""
+
+
+func test_t150_sticky_paddle_elevator() -> String:
+	var c := _ctl()
+	await _connect_t150(1.0)
+	# short tap of the right paddle: a little nose up, and it stays
+	await _hold_button(0, 0.2)
+	var tap: float = c.axis("pitch")
+	await get_tree().create_timer(0.4).timeout
+	await _settle()
+	var stays: float = c.axis("pitch")
+	# hold for 1 s: moves faster the longer it is held
+	_button(DEV, 0, true)
+	var t0: float = c.sticky_elevator()
+	await get_tree().create_timer(0.5).timeout
+	await _settle()
+	var t05: float = c.sticky_elevator()
+	await get_tree().create_timer(0.5).timeout
+	await _settle()
+	var t10: float = c.sticky_elevator()
+	_button(DEV, 0, false)
+	await _settle()
+	var in_use: bool = c.sticky_elevator_in_use()
+	# keyboard still adds on top
+	_key(KEY_W, true)
+	await get_tree().create_timer(0.6).timeout
+	await _settle()
+	var with_kb: float = c.axis("pitch")
+	_key(KEY_W, false)
+	await get_tree().create_timer(0.5).timeout
+	await _settle()
+	var after_kb: float = c.axis("pitch")
+	# left paddle: nose down
+	await _hold_button(1, 0.3)
+	var down: float = c.sticky_elevator()
+	# Cross centres it
+	_button(DEV, 2, true)
+	await _settle()
+	_button(DEV, 2, false)
+	await _settle()
+	var centred: float = c.axis("pitch")
+	# a reset centres it too
+	await _hold_button(0, 0.3)
+	c.centre_elevator()
+	var after_reset: float = c.sticky_elevator()
+	await _cleanup()
+	if not (tap > 0.01 and tap < 0.1):
+		return "short tap of the right paddle should give a little nose up, got %.3f" % tap
+	if not _near(stays, tap, 0.001):
+		return "released paddle: elevator should stay (%.3f -> %.3f)" % [tap, stays]
+	var first := t05 - t0
+	var second := t10 - t05
+	if not (second > first * 1.4):
+		return "holding longer should move faster: %.3f then %.3f" % [first, second]
+	if not in_use:
+		return "sticky elevator should be reported in use (HUD indicator)"
+	if not (with_kb < after_kb - 0.5):
+		return "keyboard W should push on top of the sticky elevator (%.2f vs %.2f)" % [with_kb, after_kb]
+	if not _near(after_kb, t10, 0.01):
+		return "after the key the sticky value should be back (%.2f vs %.2f)" % [after_kb, t10]
+	if not (down < t10 - 0.03):
+		return "left paddle should move the elevator nose down (%.2f -> %.2f)" % [t10, down]
+	if absf(centred) > 0.001:
+		return "Cross should centre the elevator, pitch %.3f" % centred
+	if absf(after_reset) > 0.001:
+		return "centre_elevator (reset) failed"
 	return ""
 
 
@@ -508,13 +571,13 @@ func test_t150_pedals_resting_at_minus_one() -> String:
 	await _settle()
 	_axis(DEV, 2, 1.0)
 	await _settle()
-	var pull: float = c.axis("pitch")
+	var br: float = c.axis("brake")
 	_axis(DEV, 2, -1.0)
 	await _settle()
-	var rel: float = c.axis("pitch")
+	var rel: float = c.axis("brake")
 	await _cleanup()
-	if not _near(pull, 1.0) or absf(rel) > 0.001:
-		return "auto pedal range with rest -1: pressed %.2f released %.2f" % [pull, rel]
+	if not _near(br, 1.0) or absf(rel) > 0.001:
+		return "auto pedal range with rest -1: pressed %.2f released %.2f" % [br, rel]
 	return ""
 
 
@@ -710,4 +773,36 @@ func test_old_config_gets_t150_profile() -> String:
 		return "upgrade lost settings (rate %.1f, version %d)" % [rate, ver]
 	if again != text:
 		return "upgrade applied twice"
+	return ""
+
+
+func test_v2_config_upgrade() -> String:
+	var c := _ctl()
+	var backup := _backup_cfg()
+	# unedited v2 file (with a user edit elsewhere): the old T150 block is replaced
+	var v2: String = c.DEFAULT_CONFIG.replace(c.T150_PROFILE, c.T150_PROFILE_V2).replace("config_version = 3", "config_version = 2")
+	v2 = v2.replace("keyboard_axis_rate = 2.5", "keyboard_axis_rate = 2.8")
+	var f := FileAccess.open(c.CONFIG_PATH, FileAccess.WRITE)
+	f.store_string(v2)
+	f.close()
+	c.load_config()
+	var t1 := FileAccess.get_file_as_string(c.CONFIG_PATH)
+	var rate: float = c.key_axis_rate
+	# edited v2 profile: the old T150 sections are commented out, the new ones added
+	var v2e := v2.replace("sensitivity = 2.5       ; full aileron", "sensitivity = 1.7       ; full aileron")
+	f = FileAccess.open(c.CONFIG_PATH, FileAccess.WRITE)
+	f.store_string(v2e)
+	f.close()
+	c.load_config()
+	var t2 := FileAccess.get_file_as_string(c.CONFIG_PATH)
+	var cfg := ConfigFile.new()
+	var perr := cfg.parse(t2)
+	_restore_cfg(backup)
+	if t1.contains("axis_t150_brake_pull") or not t1.contains("[axis_t150_gas_throttle]") or not is_equal_approx(rate, 2.8):
+		return "unedited v2 upgrade wrong (rate %.1f):\n%s" % [rate, t1]
+	if t1.count("config_version") != 1 or not t1.contains("config_version = 3"):
+		return "config_version should appear once as 3"
+	if perr != OK or cfg.has_section("axis_t150_brake_pull") or not t2.contains(";sensitivity = 1.7") \
+			or str(cfg.get_value("buttons_t150", "elevator_up", "")) != "0":
+		return "edited v2 upgrade wrong:\n%s" % t2
 	return ""

@@ -27,15 +27,16 @@ extends Node
 signal bindings_reloaded
 
 const CONFIG_PATH := "user://controls.cfg"
-const CONFIG_VERSION := 2
+const CONFIG_VERSION := 3
 const CENTRED_AXES: Array[String] = ["pitch", "roll", "yaw", "look_x", "look_y"]
 const UNIPOLAR_AXES: Array[String] = ["throttle", "brake", "pitch_pull", "pitch_push"]
 const ONE_SHOT_ACTIONS: Array[String] = [
-	"flaps_down", "flaps_up", "camera_next", "reset", "pause", "toggle_hud", "parking_brake"]
+	"flaps_down", "flaps_up", "camera_next", "reset", "pause", "toggle_hud", "parking_brake",
+	"elevator_centre"]
 const HOLD_ACTIONS: Array[String] = [
 	"pitch_up", "pitch_down", "roll_left", "roll_right", "yaw_left", "yaw_right",
 	"throttle_up", "throttle_down", "brake", "trim_up", "trim_down",
-	"look_left", "look_right", "look_up", "look_down"]
+	"look_left", "look_right", "look_up", "look_down", "elevator_up", "elevator_down"]
 ## A pressed one-shot action that nobody consumes is dropped after this time.
 const PENDING_TIMEOUT_MS := 1000
 ## A joystick axis counts as "moved" (and takes over) when it changes by more than this.
@@ -127,6 +128,10 @@ var key_axis_rate := 2.5
 var key_axis_return := 3.5
 var key_throttle_rate := 0.4
 var auto_rudder_mode := "auto"     ## auto | on | off
+## Sticky elevator (elevator_up / elevator_down buttons), full travel per second.
+var sticky_rate := 0.15
+var sticky_accel := 0.6
+var sticky_max_rate := 1.0
 
 var _key_bindings := {}        ## action -> Array[int] physical keycodes
 var _buttons: Array[ButtonBinding] = []
@@ -138,6 +143,9 @@ var _pending := {}             ## action -> Time.get_ticks_msec() when pressed
 var _values := {}              ## final logical axis values
 var _kb := {"pitch": 0.0, "roll": 0.0, "yaw": 0.0}
 var _throttle := 0.0
+var _sticky := 0.0             ## sticky elevator position (-1..1, + = nose up)
+var _sticky_hold := 0.0        ## seconds the current elevator button has been held
+var _sticky_dir := 0
 var _src_ref := {}             ## "binding_idx:joy_id" -> raw value at the last movement
 var _src_moved: Array[String] = []   ## sources that have moved at least once
 var _active_src := {}          ## logical axis -> source key of the last moved source ("kb" = keyboard)
@@ -201,6 +209,28 @@ func held(action: String) -> bool:
 ## "on", or "auto" and a joypad is connected that has no rudder (yaw) axis.
 func auto_rudder_active() -> bool:
 	return _auto_rudder
+
+
+## Sticky elevator position (-1..1, + = nose up), part of axis("pitch").
+func sticky_elevator() -> float:
+	return _sticky
+
+
+## True when the sticky elevator is bound on a connected device or not centred (HUD).
+func sticky_elevator_in_use() -> bool:
+	if absf(_sticky) > 0.001:
+		return true
+	for bb in _buttons:
+		if bb.action == "elevator_up" or bb.action == "elevator_down":
+			for joy in connected_joypads():
+				if _button_applies(bb, joy):
+					return true
+	return false
+
+
+func centre_elevator() -> void:
+	_sticky = 0.0
+	_sticky_hold = 0.0
 
 
 ## Set the (incremental) throttle, e.g. idle on reset.
@@ -403,12 +433,31 @@ func _update_keyboard(delta: float) -> void:
 	if dthr != 0.0:
 		_throttle = clampf(_throttle + dthr * key_throttle_rate * delta, 0.0, 1.0)
 		_active_src["throttle"] = "kb"
+	_update_sticky(delta)
 	var trim := 0.0
 	if held("trim_up"):
 		trim += 1.0
 	if held("trim_down"):
 		trim -= 1.0
 	_values["trim"] = trim
+
+
+func _update_sticky(delta: float) -> void:
+	if pressed("elevator_centre"):
+		centre_elevator()
+	var dir := 0
+	if held("elevator_up"):
+		dir += 1
+	if held("elevator_down"):
+		dir -= 1
+	if dir != _sticky_dir:
+		_sticky_hold = 0.0
+		_sticky_dir = dir
+	if dir == 0:
+		return
+	_sticky_hold += delta
+	var rate := minf(sticky_rate + sticky_accel * _sticky_hold, sticky_max_rate)
+	_sticky = clampf(_sticky + dir * rate * delta, -1.0, 1.0)
 
 
 ## Joypads that have bindings of their own (by name / #index) ignore the "any" bindings.
@@ -499,6 +548,8 @@ func _update_joysticks() -> void:
 			v = pedal_pitch
 		elif joy_vals.has(src):
 			v = joy_vals[src]
+		if ax == "pitch":
+			v += _sticky
 		if ax == "look_x":
 			v += (1.0 if held("look_right") else 0.0) - (1.0 if held("look_left") else 0.0)
 		elif ax == "look_y":
@@ -732,24 +783,61 @@ func load_config() -> void:
 		cfg = ConfigFile.new()
 		cfg.parse(DEFAULT_CONFIG)
 	elif int(cfg.get_value("general", "config_version", 1)) < CONFIG_VERSION:
-		_upgrade_file()
+		_upgrade_file(int(cfg.get_value("general", "config_version", 1)))
 		cfg = ConfigFile.new()
 		cfg.load(CONFIG_PATH)
 	_apply_config(cfg)
 	bindings_reloaded.emit()
 
 
-func _upgrade_file() -> void:
+## Bring an older file up to date, keeping the user's own settings and comments:
+## v1 gets the T150 profile appended; v2's T150 profile is replaced (when edited by the
+## user, its sections are commented out and kept for reference).
+func _upgrade_file(from_version: int) -> void:
 	var w := _read_wizard_block()
 	var head: String = w[0]
-	var add := "\n; ---- Added by a newer SpeedSeat Flight version ----\n[general]\nconfig_version = %d\nauto_rudder = \"auto\"\n\n%s" % [CONFIG_VERSION, T150_PROFILE]
 	var cfg: ConfigFile = w[1]
+	var add := "\n; ---- Added by a newer SpeedSeat Flight version ----\n[general]\nconfig_version = %d\n" % CONFIG_VERSION
+	if from_version < 2:
+		add += "auto_rudder = \"auto\"\n"
+	add += "sticky_elevator_rate = 0.15\nsticky_elevator_accel = 0.6\nsticky_elevator_max_rate = 1.0\n\n"
+	if head.contains(T150_PROFILE_V2):
+		head = head.replace(T150_PROFILE_V2, "")
+	elif from_version >= 2:
+		head = _comment_out_sections(head, ["axis_t150_", "buttons_t150"])
+	head = _drop_version_lines(head)
 	var f := FileAccess.open(CONFIG_PATH, FileAccess.WRITE)
 	if f == null:
 		return
 	var block := "" if cfg.get_sections().is_empty() else "\n\n" + WIZARD_HEADER + cfg.encode_to_text()
-	f.store_string(head.strip_edges(false, true) + "\n" + add + block)
+	f.store_string(head.strip_edges(false, true) + "\n" + add + T150_PROFILE + block)
 	f.close()
+
+
+## Prefix every line of the sections whose name starts with one of `prefixes` with ';'.
+func _comment_out_sections(text: String, prefixes: Array) -> String:
+	var out := PackedStringArray()
+	var inside := false
+	for line in text.split("\n"):
+		var t := line.strip_edges()
+		if t.begins_with("[") and t.contains("]"):
+			var sec := t.substr(1, t.find("]") - 1)
+			inside = false
+			for p: String in prefixes:
+				if sec.begins_with(p):
+					inside = true
+			if inside:
+				out.append("; (replaced by a newer default profile, kept for reference)")
+		out.append(";" + line if inside and t != "" and not t.begins_with(";") else line)
+	return "\n".join(out)
+
+
+func _drop_version_lines(text: String) -> String:
+	var out := PackedStringArray()
+	for line in text.split("\n"):
+		if not line.strip_edges().begins_with("config_version"):
+			out.append(line)
+	return "\n".join(out)
 
 
 func _apply_config(cfg: ConfigFile) -> void:
@@ -757,6 +845,9 @@ func _apply_config(cfg: ConfigFile) -> void:
 	key_axis_return = float(cfg.get_value("general", "keyboard_axis_return", 3.5))
 	key_throttle_rate = float(cfg.get_value("general", "keyboard_throttle_rate", 0.4))
 	auto_rudder_mode = str(cfg.get_value("general", "auto_rudder", "auto")).to_lower()
+	sticky_rate = float(cfg.get_value("general", "sticky_elevator_rate", 0.15))
+	sticky_accel = float(cfg.get_value("general", "sticky_elevator_accel", 0.6))
+	sticky_max_rate = float(cfg.get_value("general", "sticky_elevator_max_rate", 1.0))
 	_key_bindings.clear()
 	_buttons.clear()
 	_axis_bindings.clear()
@@ -855,6 +946,69 @@ func _apply_wizard_overrides() -> void:
 ## Thrustmaster T150 / T150 Pro profile (active by default, only for those wheels).
 const T150_PROFILE := """; ---- Thrustmaster T150 / T150 Pro / TMX-style wheel (active) ----
 ; Flying a Cessna with a racing wheel:
+;   wheel           roll (ailerons); on the ground it also steers the nose wheel, in the
+;                   air the rudder is coordinated automatically ([general] auto_rudder)
+;   paddles         elevator, "sticky": hold the RIGHT paddle (+, upshift) = nose UP,
+;                   the LEFT paddle (-, downshift) = nose DOWN. The longer you hold, the
+;                   faster it moves; released, the elevator stays where it is (like trim).
+;                   Cross centres it. Speeds: [general] sticky_elevator_*.
+;   D-pad           left / right = rudder (hold, centres on release; adds to the
+;                   automatic rudder and steers the nose wheel on the ground),
+;                   up / down = flaps up / down
+;   gas pedal       throttle (absolute: released = idle, floored = full power)
+;   brake pedal     wheel brakes
+;   buttons         see [buttons_t150] below
+; The axis and button numbers below are a best guess for SDL3 on Windows with the pedals
+; in "separate" mode (Thrustmaster Control Panel: "Combined pedals" OFF): wheel = axis 0,
+; gas = axis 1 (Y), brake = axis 2 (Rz). Some driver versions report the brake on axis 5
+; or the gas on axis 2. If something reacts wrongly, open Esc -> Controls, watch the
+; live values while pressing each pedal / button, and use the "Bind" buttons there (or
+; edit the numbers here). range = "auto" learns whether a pedal rests at +1 or -1.
+[axis_t150_wheel]
+target = "roll"
+device = "T150|Thrustmaster+150|TMX"
+axis = 0
+deadzone = 0.01
+expo = 0.3
+sensitivity = 2.5       ; full aileron at 40 % of the wheel travel (~180 deg at 900 deg)
+
+[axis_t150_gas_throttle]
+target = "throttle"
+device = "T150|Thrustmaster+150|TMX"
+axis = 1
+range = "auto"
+deadzone = 0.02
+
+[axis_t150_brake]
+target = "brake"
+device = "T150|Thrustmaster+150|TMX"
+axis = 2
+range = "auto"
+deadzone = 0.04
+
+[buttons_t150]
+; action = button number (several: "2, 5"). PS-style labels are a best guess; the
+; Controls page shows the numbers of the buttons you press.
+device = "T150|Thrustmaster+150|TMX"
+elevator_up = 0         ; right paddle (+): nose up, sticky (hold)
+elevator_down = 1       ; left paddle (-): nose down, sticky (hold)
+elevator_centre = 2     ; Cross: elevator back to neutral
+parking_brake = 3       ; Square
+toggle_hud = 4          ; Circle
+camera_next = 5         ; Triangle
+trim_down = 6           ; R2: trim nose down (hold)
+trim_up = 7             ; L2: trim nose up (hold)
+reset = 8               ; Share / Select
+pause = 9               ; Options / Start: menu
+flaps_up = 11           ; D-pad up
+flaps_down = 12         ; D-pad down
+yaw_left = 13           ; D-pad left: rudder left (hold)
+yaw_right = 14          ; D-pad right: rudder right (hold)
+"""
+
+## Profile of config version 2 (pedals = pitch, paddles = throttle), replaced on upgrade.
+const T150_PROFILE_V2 := """; ---- Thrustmaster T150 / T150 Pro / TMX-style wheel (active) ----
+; Flying a Cessna with a racing wheel:
 ;   wheel          roll (ailerons); on the ground it also steers the nose wheel, in the
 ;                  air the rudder is coordinated automatically ([general] auto_rudder)
 ;   brake pedal    pull = nose up        gas pedal   push = nose down
@@ -931,7 +1085,7 @@ const DEFAULT_CONFIG := """; SpeedSeat Flight - control bindings
 ; press the button and it is stored at the end of this file.
 
 [general]
-config_version = 2
+config_version = 3
 ; Keyboard axes ramp to full deflection at this rate (per second) and centre again
 ; at keyboard_axis_return when the key is released.
 keyboard_axis_rate = 2.5
@@ -942,6 +1096,12 @@ keyboard_throttle_rate = 0.4
 ; (wheel steers the nose wheel on the ground, rudder follows the ailerons and the slip in
 ; the air), "on" = always, "off" = never. Q / E still add rudder.
 auto_rudder = "auto"
+; Sticky elevator (buttons bound to elevator_up / elevator_down, e.g. wheel paddles):
+; starts moving at sticky_elevator_rate (full travel per second), speeds up by
+; sticky_elevator_accel per second of holding, up to sticky_elevator_max_rate.
+sticky_elevator_rate = 0.15
+sticky_elevator_accel = 0.6
+sticky_elevator_max_rate = 1.0
 
 [keyboard]
 ; action = comma separated key names (Godot names: W, Up, Shift, Ctrl, PageUp, Escape, ...).
@@ -991,6 +1151,8 @@ look_right = "any:14"
 ; unique. Several bindings may drive the same target; the one moved last wins.
 ;   target      pitch | roll | yaw | throttle | brake | look_x | look_y
 ;               | pitch_pull | pitch_push   (two pedals: pitch = pull - push)
+; Buttons can also drive the elevator: elevator_up / elevator_down (hold, the elevator
+; stays where it is when released) and elevator_centre.
 ;   device      "any", "#<index>" or a name pattern: case-insensitive part of the joypad
 ;               name, "a|b" = a or b, "a+b" = a and b. A device that has bindings of
 ;               its own (by name or #index) ignores all "any" bindings (axes and buttons).
