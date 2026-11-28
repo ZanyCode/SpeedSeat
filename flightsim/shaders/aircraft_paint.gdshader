@@ -6,8 +6,9 @@ render_mode cull_disabled, specular_schlick_ggx;
 
 uniform vec4 stripe_main : source_color = vec4(0.04, 0.14, 0.40, 1.0);
 uniform vec4 stripe_accent : source_color = vec4(0.0, 0.58, 0.60, 1.0);
-uniform vec4 interior_color : source_color = vec4(0.58, 0.58, 0.57, 1.0);
-uniform float interior_bounce = 0.55;
+uniform vec4 interior_color : source_color = vec4(0.62, 0.57, 0.50, 1.0);
+uniform float interior_bounce = 0.30;
+uniform float cabin_light = 1.0;
 uniform sampler2D reg_tex : hint_default_black, filter_linear_mipmap, repeat_disable;
 // Registration box on the rear fuselage: z0, z1, y0, y1 (body metres).
 uniform vec4 reg_rect = vec4(2.35, 3.85, 0.0, 0.29);
@@ -52,13 +53,15 @@ void fragment() {
 			col = mix(col, stripe_accent.rgb, band(q, 1.06, 1.11));
 		}
 	} else {
-		// Cabin lining: unlit (no self-shadow acne on the thin shell), constant soft light.
-		// Slightly darker towards grazing angles so curved walls still read as shapes.
+		// Cabin lining (back faces): lit like the rest of the cabin so sunlight through the
+		// windows paints patches, plus a soft bounce fill. Warm beige headliner fading to a
+		// darker grey-brown lower wall, so pillars and walls read as shapes, not flat slabs.
 		float facing = clamp(abs(dot(NORMAL, VIEW)), 0.0, 1.0);
-		EMISSION = interior_color.rgb * interior_bounce * (0.65 + 0.35 * facing);
-		col = vec3(0.0);
-		rough = 1.0;
-		spec = 0.0;
+		float hgt = smoothstep(-0.45, 0.75, liv.y);
+		col = interior_color.rgb * mix(0.45, 1.0, hgt);
+		EMISSION = col * interior_bounce * cabin_light * (0.45 + 0.55 * facing);
+		rough = 0.85;
+		spec = 0.15;
 	}
 	ALBEDO = col;
 	ROUGHNESS = rough;

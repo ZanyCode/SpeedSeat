@@ -11,7 +11,7 @@ uniform float sun_disk_scale = 1.0;
 uniform float sky_energy = 1.0;
 uniform vec3 cloud_lit : source_color = vec3(1.0, 0.95, 0.88);
 uniform vec3 cloud_shade : source_color = vec3(0.55, 0.60, 0.70);
-uniform float cloud_coverage = 0.40;
+uniform float cloud_coverage = 0.33;
 uniform float cloud_scale = 1.6;
 uniform vec2 cloud_offset = vec2(0.0, 0.0);
 
@@ -74,8 +74,8 @@ float cloud_density(vec2 p) {
 	float field = vnoise(p * 0.11 + 5.0) * 0.7 + vnoise(p * 0.27) * 0.3;
 	float shape = puffs(p * 0.55) * 0.65 + puffs(p * 1.3 + 3.1) * 0.35;
 	float detail = fbm(p * 2.2);
-	float dens = shape * 0.75 + detail * 0.35 + (field - 0.5) * 0.9;
-	return smoothstep(1.0 - cloud_coverage, 1.0 - cloud_coverage + 0.16, dens);
+	float dens = shape * 0.85 + detail * 0.32 + (field - 0.5) * 1.1;
+	return smoothstep(1.0 - cloud_coverage, 1.0 - cloud_coverage + 0.22, dens);
 }
 
 void sky() {
@@ -101,9 +101,15 @@ void sky() {
 		if (dens > 0.001) {
 			vec2 to_sun = normalize(sun_dir.xz + vec2(1e-4)) * 0.25;
 			float d2 = cloud_density(uv + to_sun);
-			// Self-shadowing: denser towards the sun = darker; thin edges glow.
-			float lit = clamp(1.05 - d2 * 0.85 + (1.0 - dens) * 0.35, 0.0, 1.0);
-			vec3 ccol = mix(cloud_shade, cloud_lit * (0.9 + 0.5 * LIGHT0_ENERGY * 0.25), lit);
+			// Self-shadowing: denser towards the sun = darker; thin edges glow. Thick cores get
+			// a cool grey base, sunlit rims go brighter than white (picked up by the glow), so
+			// the cumulus read as lit volumes rather than flat cotton.
+			float d3 = cloud_density(uv + to_sun * 2.2);
+			float lit = clamp(1.3 - d2 * 0.6 - d3 * 0.35 + (1.0 - dens) * 0.45, 0.0, 1.0);
+			float core = smoothstep(0.55, 1.0, dens) * smoothstep(0.4, 0.95, d2);
+			vec3 ccol = mix(cloud_shade * 0.95, cloud_lit * (1.0 + 0.35 * LIGHT0_ENERGY * 0.25), lit);
+			ccol = mix(ccol, cloud_shade * 0.85, core * 0.3);
+			ccol *= 1.0 + 0.25 * pow(lit, 3.0);
 			// Silver lining when looking towards the sun.
 			ccol += sun_color * pow(max(mu, 0.0), 12.0) * (1.0 - dens) * 1.2;
 			ccol *= mix(0.55, 1.0, sun_up);

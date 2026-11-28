@@ -55,6 +55,16 @@ void fragment() {
 	vec3 col = mix(shallow_color, lagoon_color, smoothstep(0.4, 4.5, depth));
 	col = mix(col, mid_color, smoothstep(4.5, 16.0, depth));
 	col = mix(col, deep_color, smoothstep(16.0, 55.0, depth));
+	// Lagoon floor seen through the clear water: coral heads and seagrass beds as dark
+	// blotches, sand ripples and light caustics, all fading out with depth.
+	float vis = (1.0 - smoothstep(1.0, 14.0, depth)) * smoothstep(0.25, 1.2, depth);
+	float blot = texture(noise_tex, p / 61.0).g * 0.6 + texture(noise_tex, p / 17.0).r * 0.4;
+	float coral = smoothstep(0.58, 0.72, blot);
+	col = mix(col, col * vec3(0.45, 0.62, 0.66), coral * vis * 0.85);
+	float sand_rip = texture(noise_tex, vec2(p.x * 0.11 + p.y * 0.03, p.y * 0.35) / 9.0).b;
+	col *= 1.0 + (sand_rip - 0.5) * 0.18 * vis * (1.0 - coral);
+	float ca = texture(noise_tex, p / 6.0 + w * t * 0.05).r + texture(noise_tex, p / 7.3 - w * t * 0.04 + 0.5).g;
+	col += vec3(0.10, 0.14, 0.12) * smoothstep(1.15, 1.45, ca) * vis * (1.0 - coral);
 	float alpha = 1.0 - exp(-max(depth, 0.0) * 0.55);
 	alpha = mix(0.15, 1.0, alpha);
 

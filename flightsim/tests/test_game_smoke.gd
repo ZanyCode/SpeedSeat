@@ -114,4 +114,61 @@ func _session(main: Node3D, tel: Node, ctl: Node, rx: PacketPeerUDP) -> String:
 	await _secs(0.2)
 	if ac.throttle > 0.05 or ac.ground_speed_kt > 1.0:
 		return "R did not reset (throttle %.2f, %.1f kt)" % [ac.throttle, ac.ground_speed_kt]
+	return await _wizard(hud, ctl)
+
+
+## Binding wizard on the Controls page with a (software) T150 plugged in.
+func _wizard(hud: CanvasLayer, ctl: Node) -> String:
+	var path: String = ctl.CONFIG_PATH
+	var backup := FileAccess.get_file_as_string(path)
+	ctl.reset_to_defaults()
+	await _tap(KEY_ESCAPE)
+	hud._show_controls()
+	ctl.connect_virtual_joypad(9, "Thrustmaster T150RS")
+	for ax in [0, 1, 2, 5]:
+		var e := InputEventJoypadMotion.new()
+		e.device = 9
+		e.axis = ax as JoyAxis
+		e.axis_value = 0.0 if ax == 0 else 1.0
+		Input.parse_input_event(e)
+	await _secs(0.7)
+	var row := -1
+	for i in hud.BIND_ROWS.size():
+		if hud.BIND_ROWS[i][1] == "pitch_pull":
+			row = i
+	hud._on_bind(row)
+	await _secs(0.2)
+	for v in [0.5, -0.2, -1.0]:
+		var e := InputEventJoypadMotion.new()
+		e.device = 9
+		e.axis = 5 as JoyAxis
+		e.axis_value = v
+		Input.parse_input_event(e)
+		await _secs(0.1)
+	await _secs(0.8)
+	var status := str(hud._bind_status.text)
+	var cur := str(hud._bind_current[row].text)
+	# Esc cancels a bind and keeps the page open
+	hud._on_bind(row)
+	await _tap(KEY_ESCAPE)
+	await _secs(0.1)
+	var cancelled := str(hud._bind_status.text)
+	var still_open: bool = hud._controls_panel.visible and get_tree().paused
+	hud._reset_bindings()
+	var reset_ok: bool = FileAccess.get_file_as_string(path) == ctl.DEFAULT_CONFIG
+	ctl.disconnect_virtual_joypad(9)
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	f.store_string(backup)
+	f.close()
+	ctl.load_config()
+	hud._hide_controls()
+	await _tap(KEY_ESCAPE)
+	if not status.contains("axis 5"):
+		return "wizard status after moving axis 5: '%s'" % status
+	if not cur.contains("axis 5"):
+		return "wizard row should show the new binding, shows '%s'" % cur
+	if not cancelled.begins_with("Cancelled") or not still_open:
+		return "Esc should cancel the bind and keep the Controls page open ('%s', open %s)" % [cancelled, still_open]
+	if not reset_ok:
+		return "Reset to defaults did not restore controls.cfg"
 	return ""

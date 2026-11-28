@@ -38,6 +38,7 @@ func _ready() -> void:
 			if model:
 				aircraft.add_child(model)
 		add_child(node)
+	GraphicsSettings.apply(self)
 	if aircraft and args.has("airborne") and aircraft.has_method("start_airborne"):
 		aircraft.start_airborne(300.0, 100.0)
 	var rig := get_node_or_null("CameraRig")
@@ -91,6 +92,7 @@ func _print_perf() -> void:
 	var rs := RenderingServer
 	print("PERF frames=%d avg_ms=%.2f p50_ms=%.2f p95_ms=%.2f p99_ms=%.2f max_ms=%.2f" % [
 		n, total / n, sorted[n / 2], sorted[int(n * 0.95)], sorted[int(n * 0.99)], sorted[n - 1]])
+	print("PERF preset=%s adapter=%s" % [GraphicsSettings.preset_name(), GraphicsSettings.adapter_description()])
 	print("PERF draw_calls=%d objects=%d primitives=%d video_mem_mb=%.1f" % [
 		rs.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME),
 		rs.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_OBJECTS_IN_FRAME),

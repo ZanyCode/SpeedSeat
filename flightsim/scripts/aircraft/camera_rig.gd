@@ -147,7 +147,7 @@ func _process(delta: float) -> void:
 			var target := axf.origin
 			_place(TOWER_EYE, target)
 			var dist := TOWER_EYE.distance_to(target)
-			camera.fov = clampf(rad_to_deg(2.0 * atan(14.0 / maxf(dist, 1.0))), 3.0, 60.0)
+			camera.fov = clampf(rad_to_deg(2.0 * atan(14.0 / maxf(dist, 1.0))), 12.0, 60.0)  # >= 12 deg: tighter zoom fills the screen with far-LOD trees
 
 
 func _update_cockpit(axf: Transform3D, look: Vector2, delta: float) -> void:

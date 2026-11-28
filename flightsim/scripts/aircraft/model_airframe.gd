@@ -55,7 +55,7 @@ const JS := 11   # half-ring row of the window sill
 const JR := 17   # half-ring row of the window top (roof edge)
 const JT := 23   # top centre row
 # Key lines along the fuselage: [z at/below sill, z at/above roof edge]; stations in between.
-const KEYS: Array = [[-2.25, -2.25], [-1.20, -1.20], [-1.10, -0.50], [-1.05, -0.45], [0.38, 0.38],
+const KEYS: Array = [[-2.25, -2.25], [-1.20, -1.20], [-0.99, -0.50], [-0.94, -0.45], [0.38, 0.38],
 	[0.46, 0.46], [1.42, 1.18], [1.48, 1.24], [2.00, 2.00], [5.28, 5.28]]
 const KEY_COUNTS: PackedInt32Array = [12, 6, 1, 14, 1, 10, 1, 7, 30]
 

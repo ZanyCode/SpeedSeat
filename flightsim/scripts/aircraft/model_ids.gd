@@ -45,4 +45,4 @@ const L_FIN := 2.0
 # Key dimensions shared with the cockpit builder / flight model (body axes, metres).
 const PROP_CENTER := Vector3(0.0, -0.02, -2.36)
 const PROP_RADIUS := 0.965
-const EYE_POINT := Vector3(-0.28, 0.36, -0.42)
+const EYE_POINT := Vector3(-0.28, 0.43, -0.42)

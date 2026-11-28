@@ -12,8 +12,8 @@ uniform vec3 seafloor_color : source_color = vec3(0.90, 0.85, 0.70);
 uniform vec3 seagrass_color : source_color = vec3(0.36, 0.42, 0.24);
 uniform vec3 grass_color : source_color = vec3(0.22, 0.36, 0.09);
 uniform vec3 dry_grass_color : source_color = vec3(0.45, 0.44, 0.22);
-uniform vec3 jungle_color : source_color = vec3(0.04, 0.14, 0.03);
-uniform vec3 jungle_color2 : source_color = vec3(0.09, 0.21, 0.04);
+uniform vec3 jungle_color : source_color = vec3(0.055, 0.165, 0.035);
+uniform vec3 jungle_color2 : source_color = vec3(0.11, 0.235, 0.05);
 uniform vec3 rock_color : source_color = vec3(0.36, 0.32, 0.29);
 uniform vec3 rock_color2 : source_color = vec3(0.50, 0.44, 0.38);
 
@@ -35,9 +35,19 @@ void fragment() {
 
 	// Grassland / jungle.
 	vec3 grass = mix(grass_color, dry_grass_color, smoothstep(0.35, 0.8, n_far.b * 0.6 + (1.0 - macro) * 0.5));
+	// Patchy meadow: sun-dried patches and lusher hollows at a few tens of metres, plus
+	// fine clumps, so open grass (around the airport) is not a flat uniform lawn.
+	grass = mix(grass, dry_grass_color * 1.08, smoothstep(0.42, 0.78, n_mid.b) * 0.5);
+	grass *= 0.86 + 0.26 * n_mid.g;
+	grass *= 0.9 + 0.2 * texture(detail_tex, p / 3.1).b;
 	vec3 jungle = mix(jungle_color, jungle_color2, smoothstep(0.3, 0.7, n_mid.r));
 	// Canopy clumps: darker cellular blotches.
 	jungle *= mix(0.65, 1.15, smoothstep(0.15, 0.6, n_mid.g));
+	// Fine crown texture: small light/dark blobs so the floor between trees reads as canopy.
+	jungle *= mix(0.8, 1.12, smoothstep(0.3, 0.7, texture(detail_tex, p / 23.0).g));
+	// Deep forest floor = shade between the crowns: darker and cooler, so the tree crowns
+	// above it stand out as a lit canopy (bright crowns over dark gaps, as seen from the air).
+	jungle *= mix(1.0, 0.7, smoothstep(0.55, 0.95, w.g));
 	vec3 col = mix(grass, jungle, smoothstep(0.1, 0.9, w.g + (n_mid.r - 0.5) * 0.4));
 	col *= 0.86 + 0.28 * n_fine.r;
 
@@ -49,7 +59,11 @@ void fragment() {
 
 	// Beach sand, wet sand near the waterline, sea floor below.
 	float h = v_world.y;
-	vec3 sand = sand_color * (0.92 + 0.12 * n_fine.r);
+	// Sand: wind ripples, darker drift lines and fine grain, so beaches are not flat paint.
+	float rip = sin(dot(p, vec2(0.83, 0.55)) * 2.6 + n_mid.r * 9.0) * 0.5 + 0.5;
+	vec3 sand = sand_color * (0.9 + 0.12 * n_fine.r) * (0.96 + 0.06 * rip);
+	sand *= 0.92 + 0.1 * texture(detail_tex, p / 2.2).g;
+	sand = mix(sand, sand * vec3(0.9, 0.86, 0.8), smoothstep(0.55, 0.8, n_mid.b) * 0.5);
 	float sand_w = smoothstep(0.35, 0.65, w.r + (n_mid.r - 0.5) * 0.35);
 	col = mix(col, sand, sand_w * (1.0 - rock * 0.7));
 	float wet = (1.0 - smoothstep(0.15, 0.9, h)) * sand_w;

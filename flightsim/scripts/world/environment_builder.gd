@@ -11,6 +11,7 @@ var world_environment: WorldEnvironment
 var environment: Environment
 var sky_material: ShaderMaterial
 var hour := DEFAULT_HOUR
+var clouds: Node3D
 
 
 func _ready() -> void:
@@ -77,6 +78,10 @@ func _build() -> void:
 	sun.light_angular_distance = 0.5
 	add_child(sun)
 
+	clouds = (load("res://scripts/world/clouds.gd") as Script).new()
+	clouds.name = "Clouds"
+	add_child(clouds)
+
 
 ## Positions the sun for a (Caribbean, summer) hour of day and adapts colours.
 func set_hour(h: float) -> void:
@@ -102,7 +107,7 @@ func set_hour(h: float) -> void:
 	var warm := 1.0 - smoothstep(3.0, 45.0, maxf(sun_el, 0.0))
 	var day_sun := Color(1.0, 0.97, 0.92).lerp(Color(1.0, 0.62, 0.36), warm)
 	var day_zenith := Color(0.10, 0.30, 0.68).lerp(Color(0.14, 0.26, 0.52), warm)
-	var day_horizon := Color(0.60, 0.76, 0.90).lerp(Color(0.96, 0.70, 0.50), warm * 0.85)
+	var day_horizon := Color(0.66, 0.82, 0.95).lerp(Color(0.96, 0.70, 0.50), warm * 0.85)
 	var day_energy := lerpf(1.0, 0.7, warm) * smoothstep(-2.0, 5.0, sun_el)
 	var night_sun := Color(0.60, 0.70, 0.95)
 	var sun_col := night_sun.lerp(day_sun, day)
@@ -113,7 +118,7 @@ func set_hour(h: float) -> void:
 	var sky_energy := lerpf(0.6, lerpf(1.0, 0.85, warm), day)
 
 	# Below the horizon the sky shows where the faded ocean plane ends: match the fog.
-	var fog_col := horizon.lerp(Color(0.70, 0.80, 0.90) * lerpf(0.12, 1.0, day), 0.3)
+	var fog_col := horizon.lerp(Color(0.74, 0.86, 0.96) * lerpf(0.12, 1.0, day), 0.3)
 	var ground := fog_col.lerp(Color(0.10, 0.26, 0.42) * lerpf(0.15, 1.0, day), 0.35)
 	sky_material.set_shader_parameter("zenith_color", zenith)
 	sky_material.set_shader_parameter("horizon_color", horizon)
@@ -124,6 +129,8 @@ func set_hour(h: float) -> void:
 	var shade := Color(0.66, 0.71, 0.80).lerp(Color(0.58, 0.52, 0.62), warm)
 	sky_material.set_shader_parameter("cloud_lit", Color(0.10, 0.12, 0.18).lerp(lit, day))
 	sky_material.set_shader_parameter("cloud_shade", Color(0.04, 0.05, 0.08).lerp(shade, day))
+	if clouds and clouds.has_method("set_light"):
+		clouds.call("set_light", to_sun, day_sun, zenith, horizon, day, warm)
 
 	# Fog matches the horizon haze so distant terrain/water melt into the sky.
 	environment.fog_light_color = fog_col

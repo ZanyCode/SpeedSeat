@@ -23,7 +23,7 @@ const GEAR_MAIN_R := Vector3(1.25, -1.2, 0.35)
 const GEAR_WHEEL_RADIUS := 0.20          ## visual hint for the model (contact = wheel bottom)
 ## Pilot eye point (left seat) for the cockpit camera; same value as the visual model's
 ## ModelIds.EYE_POINT (the camera rig prefers the model's constant when it exists).
-const EYE_POINT := Vector3(-0.28, 0.36, -0.42)
+const EYE_POINT := Vector3(-0.28, 0.43, -0.42)  # keep in sync with model_ids.EYE_POINT
 ## Tail tie-down / skid: touches the ground at ~12 deg nose-up on the mains (tail strike).
 const TAIL_SKID := Vector3(0.0, 0.04, 5.0)  # fuselage underside at the tail (matches the model)
 ## Points that must never touch anything (crash): prop tip (bottom), wing tips, nose, roof, fin.
@@ -433,6 +433,8 @@ func _read_controls(delta: float) -> void:
 	cmd_elevator = stick_pitch
 	cmd_aileron = stick_roll
 	cmd_rudder = c.axis("yaw")
+	if c.has_method("auto_rudder_active") and c.auto_rudder_active():
+		cmd_rudder = clampf(cmd_rudder + auto_rudder(stick_roll), -1.0, 1.0)
 	cmd_throttle = c.axis("throttle")
 	cmd_brake = c.axis("brake")
 	cmd_trim_rate = c.axis("trim")
@@ -447,6 +449,17 @@ func _read_controls(delta: float) -> void:
 	if c.pressed("reset"):
 		reset_to_spawn()
 	trim = clampf(trim + cmd_trim_rate * 0.25 * delta, -1.0, 1.0)
+
+
+## Automatic rudder for controllers without rudder pedals (racing wheels): on the ground
+## the wheel steers the nose wheel; in the air the rudder follows the ailerons (adverse
+## yaw) and centres the slip ball, like a simple turn coordinator. Blends over 35-55 kt.
+## `roll_input` is the pilot's roll command (-1..1). Public for tests.
+func auto_rudder(roll_input: float) -> float:
+	var air := 0.0 if on_ground else clampf((airspeed_kt - 35.0) / 20.0, 0.0, 1.0)
+	var steer := roll_input
+	var coord := 0.25 * aileron + 0.06 * sideslip_deg
+	return clampf(lerpf(steer, coord, air), -1.0, 1.0)
 
 
 func _set_controls_throttle(v: float) -> void:

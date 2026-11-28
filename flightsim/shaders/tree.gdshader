@@ -15,12 +15,14 @@ uniform vec3 leaf_c : source_color = vec3(0.07, 0.22, 0.08);
 uniform vec3 bloom : source_color = vec3(0.92, 0.28, 0.08);
 
 varying float v_var;
+varying float v_tint;
 varying float v_leaf;
 varying vec3 v_world;
 
 void vertex() {
 	vec3 origin = MODEL_MATRIX[3].xyz;
 	v_var = INSTANCE_CUSTOM.x;
+	v_tint = INSTANCE_CUSTOM.z;
 	v_leaf = UV2.y;
 	if (distance(origin, cam_pos) > near_range) {
 		VERTEX = origin;
@@ -41,8 +43,11 @@ void fragment() {
 	if (v_leaf > 0.5) {
 		vec3 leaf = mix(leaf_a, leaf_b, smoothstep(0.0, 0.6, v_var));
 		leaf = mix(leaf, leaf_c, smoothstep(0.6, 0.95, v_var));
-		if (v_var > 0.978) {
-			leaf = bloom * (0.85 + 2.0 * (v_var - 0.978));
+		// Second, independent tint axis: sunny yellow-green .. deep blue-green crowns.
+		float tt = v_tint - 0.5;
+		leaf *= vec3(1.0 + 0.55 * tt, 1.0 + 0.12 * tt, 1.0 - 0.6 * tt) * (0.9 + 0.25 * fract(v_tint * 7.31));
+		if (v_var > 0.988) {
+			leaf = bloom * (0.85 + 2.0 * (v_var - 0.988));
 		}
 		// COLOR carries the baked light/AO term for foliage.
 		float n = texture(detail_tex, v_world.xz / 2.3 + v_world.y / 1.7).g;

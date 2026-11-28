@@ -8,13 +8,15 @@ const ID := preload("res://scripts/aircraft/model_ids.gd")
 const MB := preload("res://scripts/aircraft/model_mesh_builder.gd")
 const AF := preload("res://scripts/aircraft/model_airframe.gd")
 
-const PANEL := Color(0.11, 0.11, 0.12)
+const PANEL := Color(0.19, 0.19, 0.20)
 const PANEL_LOW := Color(0.36, 0.34, 0.31)
-const GLARE := Color(0.035, 0.035, 0.04)
+const GLARE := Color(0.05, 0.05, 0.055)
 const CARPET := Color(0.17, 0.17, 0.19)
 const SEAT := Color(0.33, 0.29, 0.25)
 const SEAT_DARK := Color(0.22, 0.2, 0.18)
 const TRIM := Color(0.46, 0.43, 0.39)
+const LINING := Color(0.60, 0.53, 0.44)
+const BEZEL := Color(0.05, 0.05, 0.055)
 const BLACK := Color(0.03, 0.03, 0.03)
 const RADIO := Color(0.07, 0.07, 0.075)
 const CHROME := Color(0.8, 0.8, 0.82)
@@ -48,6 +50,7 @@ func build(builder: MB, rest: Array[Transform3D], airframe: AF) -> void:
 	_panel()
 	_seats()
 	_side_trim()
+	_pillars()
 	_yokes(rest)
 	_throttle(rest)
 	b.bone = ID.B_ROOT
@@ -154,6 +157,20 @@ func _panel() -> void:
 
 func _gauge(id: int, c: Vector3, size: float, variant: float = 0.0) -> void:
 	_rect_gauge(id, c, Vector2(size, size), variant)
+	# Raised round bezel so the instruments sit in the panel instead of being painted on.
+	var s := b._s
+	b.surface(ID.S_INTERIOR)
+	var ring := PackedVector3Array()
+	var ra := PackedFloat32Array()
+	var rb := PackedFloat32Array()
+	var r := size * 0.5 + 0.004
+	for k in 17:
+		var a := TAU * float(k) / 16.0
+		ring.append(c + Vector3(cos(a) * r, sin(a) * r, 0.004))
+		ra.append(0.0055)
+		rb.append(0.0055)
+	b.tube(ring, ra, rb, 5, Vector3.BACK, false, BEZEL)
+	b.surface(s)
 
 
 func _rect_gauge(id: int, c: Vector3, size: Vector2, variant: float) -> void:
@@ -192,6 +209,25 @@ func _side_trim() -> void:
 		var wx := af.fuselage_side_x(-0.25, -0.05)
 		b.box(Transform3D(Basis.IDENTITY, Vector3(sgn * (wx - 0.035), -0.05, -0.22)), Vector3(0.05, 0.05, 0.55), TRIM)
 		b.box(Transform3D(Basis.IDENTITY, Vector3(sgn * (wx - 0.045), 0.0, 0.05)), Vector3(0.02, 0.03, 0.10), CHROME)
+
+
+## Moulded trim over the windscreen (A) pillars and along the roof edge: rounded, lit
+## pieces so the pillars read as solid parts rather than flat cut-outs of the lining.
+func _pillars() -> void:
+	for sgn: float in [-1.0, 1.0]:
+		var path := PackedVector3Array()
+		var ra := PackedFloat32Array()
+		var rb := PackedFloat32Array()
+		for j in range(AF.JS + 1, AF.JR + 2):
+			var t := clampf(float(j - AF.JS) / float(AF.JR - AF.JS), 0.0, 1.0)
+			var z := lerpf(-0.965, -0.475, t)
+			var sp := af._sec(z)
+			var p: Vector3 = af._sec_point(z, sp, af._row_theta(j, z, sp))
+			var inward := Vector3(-p.x, (sp[5] - p.y) * 0.4, 0.0).normalized()
+			path.append(Vector3(sgn * p.x, p.y, p.z) + Vector3(sgn * inward.x, inward.y, 0.0) * 0.012)
+			ra.append(0.034)
+			rb.append(0.016)
+		b.tube(path, ra, rb, 8, Vector3(0.0, 0.0, -1.0), true, LINING)
 
 
 func _yokes(rest: Array[Transform3D]) -> void:

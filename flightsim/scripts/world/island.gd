@@ -392,13 +392,13 @@ func _ready() -> void:
 			chunks += 1
 			var lod0 := _chunk_instance(c0, r0, 1, idx0, mat)
 			lod0.visibility_range_end = LOD0_RANGE
-			lod0.visibility_range_end_margin = 60.0
+			# No hysteresis margins: with them a chunk that starts inside the margin band
+			# showed neither LOD (a hole in the island from a static camera).
 			lod0.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 			lod0.name = "Chunk_%d_%d" % [cx, cz]
 			add_child(lod0)
 			var lod1 := _chunk_instance(c0, r0, LOD1_STRIDE, idx1, mat)
 			lod1.visibility_range_begin = LOD0_RANGE
-			lod1.visibility_range_begin_margin = 60.0
 			lod1.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			lod1.name = "Chunk_%d_%d_far" % [cx, cz]
 			add_child(lod1)

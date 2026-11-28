@@ -57,6 +57,10 @@ var build_ms := 0.0
 var _rest: Array[Transform3D] = []      # global rest per bone
 var _local_rest: Array[Transform3D] = []
 var _mat_gauges: ShaderMaterial
+var _mat_paint: ShaderMaterial
+var _mat_interior: ShaderMaterial
+var _sun: DirectionalLight3D
+var _sun_searched := false
 var _mat_disc: ShaderMaterial
 var _mat_lights: ShaderMaterial
 var _prop_angle := 0.0
@@ -130,6 +134,7 @@ func _make_materials() -> Array:
 	paint.shader = load("res://shaders/aircraft_paint.gdshader")
 	paint.set_shader_parameter("reg_tex", LIV.registration_texture())
 	mats[ID.S_PAINT] = paint
+	_mat_paint = paint
 
 	var glass := StandardMaterial3D.new()
 	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -139,11 +144,9 @@ func _make_materials() -> Array:
 	glass.cull_mode = BaseMaterial3D.CULL_DISABLED
 	mats[ID.S_GLASS] = glass
 
-	var interior := StandardMaterial3D.new()
-	interior.vertex_color_use_as_albedo = true
-	interior.roughness = 0.8
-	interior.metallic_specular = 0.3
-	mats[ID.S_INTERIOR] = interior
+	_mat_interior = ShaderMaterial.new()
+	_mat_interior.shader = load("res://shaders/aircraft_interior.gdshader")
+	mats[ID.S_INTERIOR] = _mat_interior
 
 	var metal := StandardMaterial3D.new()
 	metal.vertex_color_use_as_albedo = true
@@ -283,10 +286,24 @@ func _update_gauges() -> void:
 	m.set_shader_parameter("rpm", rpm)
 	var tm := Time.get_time_dict_from_system()
 	m.set_shader_parameter("clock_s", float(tm["hour"]) * 3600.0 + float(tm["minute"]) * 60.0 + float(tm["second"]))
+	_update_cabin_light()
 	var lon := 1.0 if lights_on else 0.0
 	_mat_lights.set_shader_parameter("nav_on", lon)
 	_mat_lights.set_shader_parameter("strobe_on", lon)
 	_mat_lights.set_shader_parameter("beacon_on", lon)
+
+
+## Cabin fill light follows the scene's sun (the cabin is lit by sky bounce through the
+## windows); 1 in daylight, fading towards a dim night level.
+func _update_cabin_light() -> void:
+	if not _sun_searched and is_inside_tree():
+		_sun_searched = true
+		_sun = get_tree().root.find_child("Sun", true, false) as DirectionalLight3D
+	var k := 1.0
+	if _sun and is_instance_valid(_sun):
+		k = clampf(_sun.light_energy / 1.1, 0.15, 1.0)
+	_mat_paint.set_shader_parameter("cabin_light", k)
+	_mat_interior.set_shader_parameter("cabin_light", k)
 
 
 ## Global (model-space) rest transform of a bone, e.g. for attaching effects.

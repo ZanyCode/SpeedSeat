@@ -10,7 +10,9 @@ extends Node3D
 ## * Village: colourful Caribbean houses, a jetty and sailboats / a catamaran anchored
 ##   in the lagoon (one merged mesh).
 
-const NEAR_CHUNK := 400.0
+## Perf: 240 m (was 400 m) cuts the near-mesh triangles that are submitted but collapsed
+## by the shader (outside near_range) by ~25-30 % for ~+15 draw calls (perf review).
+const NEAR_CHUNK := 240.0
 const FAR_CHUNK := 1920.0
 const TREE_NEAR := 340.0
 const PALM_NEAR := 560.0
@@ -20,14 +22,17 @@ const PALM_HEIGHT := 8.5
 const WIND_DIR := Vector2(-1.0, 0.12)  ## easterly trade wind blows towards the west
 const SEED := 4242
 
-enum Kind { PALM, TREE, BUSH }
+enum Kind { PALM, TREE, BUSH, UMBRELLA }
+const KIND_COUNT := 4
+## Density knob for quality presets (1 = full). Scales trees, palms and bushes alike.
+static var density_scale := 1.0
 
 var _palm_mat: ShaderMaterial
 var _tree_mat: ShaderMaterial
 var _far_mat: ShaderMaterial
 var _exclusions: Array[Vector3] = []  # x, z, radius
 var _village_center := Vector3(1160.0, 0.0, 600.0)
-var counts := {"palms": 0, "trees": 0, "bushes": 0}
+var counts := {"palms": 0, "trees": 0, "bushes": 0, "umbrellas": 0}
 
 
 func _ready() -> void:
@@ -37,8 +42,8 @@ func _ready() -> void:
 	_build_village()
 	var t1 := Time.get_ticks_msec()
 	_scatter()
-	print("Vegetation: village %d ms, scatter %d ms, palms %d, trees %d, bushes %d" % [
-		t1 - t0, Time.get_ticks_msec() - t1, counts.palms, counts.trees, counts.bushes])
+	print("Vegetation: village %d ms, scatter %d ms, palms %d, trees %d, umbrella trees %d, bushes %d" % [
+		t1 - t0, Time.get_ticks_msec() - t1, counts.palms, counts.trees, counts.umbrellas, counts.bushes])
 
 
 func _process(_delta: float) -> void:
@@ -270,6 +275,28 @@ func _tree_mesh() -> ArrayMesh:
 	return st.commit()
 
 
+## Flat-crowned tropical tree (tamarind / flamboyant-like): tall forked trunk, wide
+## umbrella canopy of flattened blobs.
+func _umbrella_mesh() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 17
+	var bark := Color(0.42, 0.36, 0.30)
+	_add_trunk(st, Vector3.ZERO, Vector3(0.2, 5.0, 0.0), 0.32, 0.2, bark)
+	_add_trunk(st, Vector3(0.2, 4.6, 0.0), Vector3(2.4, 7.0, 0.8), 0.17, 0.08, bark)
+	_add_trunk(st, Vector3(0.2, 4.4, 0.0), Vector3(-2.0, 6.8, -1.2), 0.17, 0.08, bark)
+	_add_trunk(st, Vector3(0.2, 4.8, 0.0), Vector3(0.0, 7.2, 2.2), 0.15, 0.07, bark)
+	var blobs := [
+		[Vector3(0.0, 7.6, 0.0), 3.6], [Vector3(2.8, 7.2, 0.9), 2.7], [Vector3(-2.6, 7.1, -1.2), 2.8],
+		[Vector3(0.2, 7.2, 2.7), 2.6], [Vector3(-0.6, 7.3, -2.8), 2.4],
+	]
+	for b in blobs:
+		_add_blob(st, b[0], b[1], Color.WHITE, Vector2.ZERO, Vector2(0.0, 1.0), 1, 0.55, rng, true)
+	st.index()
+	return st.commit()
+
+
 func _bush_mesh() -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -305,7 +332,7 @@ func _add_trunk(st: SurfaceTool, a: Vector3, b: Vector3, r0: float, r1: float, c
 			st.add_vertex(q[0])
 
 
-## Far impostors: tree dome (UV.x = 0, 15 tris) or palm star (UV.x = 1, 8 tris).
+## Far impostors: tree dome (UV.x = 0, 21 tris) or palm star (UV.x = 1, 8 tris).
 ## COLOR.r = baked shade, COLOR.g = foliage flag.
 func _far_mesh(palm: bool) -> ArrayMesh:
 	var st := SurfaceTool.new()
@@ -313,24 +340,25 @@ func _far_mesh(palm: bool) -> ArrayMesh:
 	if palm:
 		_far_palm(st)
 		return st.commit()
-	# Tree: a five-sided dome (open at the bottom) inside the near canopy.
+	# Tree: a seven-sided dome (open at the bottom) inside the near canopy.
+	var sides := 7
 	var c := Vector3(0.0, 6.4, 0.0)
-	var r := Vector3(3.7, 2.8, 3.7)
+	var r := Vector3(4.6, 2.9, 4.6)   # a bit wider than the near crown: the far set skips 20 % of the trees
 	var apex := c + Vector3(0.0, r.y, 0.0)
 	var ring_hi: Array[Vector3] = []
 	var ring_lo: Array[Vector3] = []
-	for k in 5:
-		var a := TAU * k / 5.0
+	for k in sides:
+		var a := TAU * k / float(sides)
 		ring_hi.append(c + Vector3(cos(a) * r.x * 0.85, r.y * 0.45, sin(a) * r.z * 0.85))
-		ring_lo.append(c + Vector3(cos(a + 0.63) * r.x, -r.y * 0.55, sin(a + 0.63) * r.z))
+		ring_lo.append(c + Vector3(cos(a + PI / sides) * r.x, -r.y * 0.55, sin(a + PI / sides) * r.z))
 	var far_tris: Array = []
-	for k in 5:
-		var k1 := (k + 1) % 5
+	for k in sides:
+		var k1 := (k + 1) % sides
 		far_tris.append([apex, ring_hi[k1], ring_hi[k]])
 		far_tris.append([ring_hi[k], ring_hi[k1], ring_lo[k]])
 		far_tris.append([ring_hi[k1], ring_lo[k1], ring_lo[k]])
 	for t in far_tris:
-		for p: Vector3 in t:
+		for p: Vector3 in [t[2], t[1], t[0]]:
 			var d := ((p - c) / r).normalized()
 			var shade := 0.6 + 0.4 * (d.y * 0.5 + 0.5)
 			st.set_color(Color(shade, 1.0, 0.0))
@@ -396,7 +424,7 @@ func _scatter() -> void:
 	# Per chunk: transforms + custom data as MultiMesh records (12 + 4 floats). Plain
 	# Arrays grow in place (packed arrays nested in an Array would copy on every append).
 	var near: Array = []  # [kind][chunk] -> Array of floats
-	for k in 3:
+	for k in KIND_COUNT:
 		var arr: Array = []
 		arr.resize(ncx * ncz)
 		for i in arr.size():
@@ -410,6 +438,28 @@ func _scatter() -> void:
 			arr[i] = []
 		far.append(arr)
 	var heights := Island.grid_heights()
+	# Groves and clearings: a low-frequency noise clusters the jungle into dense clumps with
+	# open glades in between (same average density), so hillsides seen from the air read as
+	# forest canopy instead of an even polka-dot pattern.
+	var grove_noise := FastNoiseLite.new()
+	grove_noise.seed = SEED + 7
+	grove_noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	grove_noise.frequency = 1.0 / 210.0
+	grove_noise.fractal_octaves = 3
+	grove_noise.domain_warp_enabled = true
+	grove_noise.domain_warp_amplitude = 60.0
+	grove_noise.domain_warp_frequency = 1.0 / 300.0
+	# Small-scale clumping inside the groves (tree families, gaps between crowns).
+	var clump_noise := FastNoiseLite.new()
+	clump_noise.seed = SEED + 13
+	clump_noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	clump_noise.frequency = 1.0 / 55.0
+	clump_noise.fractal_octaves = 2
+	# Species zones: where the flat-crowned "umbrella" trees dominate.
+	var species_noise := FastNoiseLite.new()
+	species_noise.seed = SEED + 29
+	species_noise.frequency = 1.0 / 420.0
+	var ds := clampf(density_scale, 0.1, 1.5)
 
 	var stride := Island.NX + 1
 	for r in range(1, Island.NZ):
@@ -425,21 +475,48 @@ func _scatter() -> void:
 				continue
 			var cx := Island.GRID_X0 + c * Island.CELL
 			var cz := Island.GRID_Z0 + r * Island.CELL
-			# Probabilities per 20 m cell.
+			var g := grove_noise.get_noise_2d(cx, cz)
+			var cl := clump_noise.get_noise_2d(cx, cz)
+			# Probabilities per 20 m cell (values > 1 place several instances).
 			var p_palm := 0.0
-			if d < 150.0 and h < 30.0:
-				p_palm = 0.9 * (1.0 - smoothstep(60.0, 150.0, d)) * smoothstep(0.7, 1.6, h)
-			p_palm += 0.04 * (1.0 - wts.g)
-			var p_tree := 0.8 * smoothstep(0.25, 0.8, wts.g)
+			if d < 160.0 and h < 30.0:
+				p_palm = 1.0 * (1.0 - smoothstep(50.0, 160.0, d)) * smoothstep(0.7, 1.6, h)
+				# Palms stand in leaning groups along the shore with sunny gaps between.
+				p_palm *= clampf(1.0 + 2.4 * cl + 1.2 * g, 0.0, 2.6)
+			p_palm += 0.05 * (1.0 - wts.g) * clampf(1.0 + 3.0 * cl, 0.0, 3.0)
+			# Groves and clearings: dense forest where the noise is high, open glades, ragged
+			# edges, and individual crowns grouped in clumps.
+			var grove := clampf(1.0 + 2.6 * g + 1.3 * cl, 0.0, 2.9)
+			var jungle := smoothstep(0.2, 0.8, wts.g)
+			var p_tree_all := (1.15 * jungle * grove + 0.10 * (1.0 - jungle) * clampf(1.0 + 3.0 * cl, 0.0, 3.0))
+			var umb := smoothstep(-0.1, 0.35, species_noise.get_noise_2d(cx, cz)) * 0.7 + 0.12
+			umb *= 1.0 - smoothstep(0.4, 0.9, wts.g) * 0.6   # mostly at the forest edges / lowlands
+			var p_tree := p_tree_all * (1.0 - umb)
+			var p_umb := p_tree_all * umb
 			var p_bush := 0.5 * (1.0 - wts.r) * (0.3 + 0.7 * smoothstep(0.05, 0.5, wts.g)) * (1.0 - wts.g * 0.6)
-			for kind in [Kind.PALM, Kind.TREE, Kind.BUSH]:
-				var p: float = [p_palm, p_tree, p_bush][kind]
+			# Undergrowth: thickest along grove edges, scattered in the glades.
+			p_bush *= 0.6 + 1.4 * (1.0 - absf(grove - 1.0)) + 0.4 * (1.0 - jungle)
+			p_bush = maxf(p_bush, 0.0)
+			var probs := [p_palm * ds, p_tree * ds, p_bush * ds, p_umb * ds]
+			# One clump centre per cell: instances gather around it instead of being spread evenly.
+			var ccx := cx + rng.randf_range(-7.0, 7.0)
+			var ccz := cz + rng.randf_range(-7.0, 7.0)
+			for kind in [Kind.PALM, Kind.TREE, Kind.BUSH, Kind.UMBRELLA]:
+				var p: float = probs[kind]
 				while p > 0.0:
 					if rng.randf() >= p:
 						break
 					p -= 1.0
-					var x := cx + rng.randf_range(-10.0, 10.0)
-					var z := cz + rng.randf_range(-10.0, 10.0)
+					var x: float
+					var z: float
+					if kind == Kind.BUSH or rng.randf() < 0.35:
+						x = cx + rng.randf_range(-10.0, 10.0)
+						z = cz + rng.randf_range(-10.0, 10.0)
+					else:
+						var a := rng.randf() * TAU
+						var rr := sqrt(rng.randf()) * 9.0
+						x = ccx + cos(a) * rr
+						z = ccz + sin(a) * rr
 					if _excluded(x, z, kind):
 						continue
 					var y := Island.grid_height(x, z)
@@ -452,19 +529,19 @@ func _scatter() -> void:
 					if kind != Kind.BUSH:
 						var fi := clampi(int((x - Island.GRID_X0) / FAR_CHUNK), 0, fcx - 1) \
 							+ clampi(int((z - Island.GRID_Z0) / FAR_CHUNK), 0, fcz - 1) * fcx
-						# The far set thins the jungle out (half the trees, slightly bigger).
-						if kind == Kind.PALM or rng.randf() < 0.5:
+						# The far set keeps most trees so distant forest reads as one canopy.
+						if kind == Kind.PALM or rng.randf() < 0.8:
 							var fk := 1 if kind == Kind.PALM else 0
 							rec[19] = float(fk)
 							(far[fk][fi] as Array).append_array(rec)
-					counts[["palms", "trees", "bushes"][kind]] += 1
+					counts[["palms", "trees", "bushes", "umbrellas"][kind]] += 1
 
-	var meshes := [_palm_mesh(), _tree_mesh(), _bush_mesh()]
-	var mats := [_palm_mat, _tree_mat, _tree_mat]
-	var ranges := [PALM_NEAR, TREE_NEAR, BUSH_NEAR]
-	var names := ["Palms", "Trees", "Bushes"]
+	var meshes := [_palm_mesh(), _tree_mesh(), _bush_mesh(), _umbrella_mesh()]
+	var mats := [_palm_mat, _tree_mat, _tree_mat, _tree_mat]
+	var ranges := [PALM_NEAR, TREE_NEAR, BUSH_NEAR, TREE_NEAR]
+	var names := ["Palms", "Trees", "Bushes", "Trees_u"]  # "Trees*" prefix: GraphicsSettings scales them like trees
 	var chunk_diag := NEAR_CHUNK * 0.75
-	for kind in 3:
+	for kind in KIND_COUNT:
 		for i in ncx * ncz:
 			var buf := PackedFloat32Array(near[kind][i])
 			if buf.is_empty():
@@ -500,18 +577,31 @@ func _instance(kind: int, x: float, y: float, z: float, rng: RandomNumberGenerat
 			var yaw := rng.randf() * TAU
 			if to_sea.length() > 0.01:
 				yaw = atan2(-to_sea.y, to_sea.x) + rng.randf_range(-0.6, 0.6)
-			var lean := rng.randf_range(0.03, 0.22)
+			var lean := rng.randf_range(0.03, 0.22) if rng.randf() < 0.6 else rng.randf_range(0.2, 0.42)
 			var s := rng.randf_range(0.75, 1.3)
 			basis = Basis(Vector3.UP, yaw) * Basis(Vector3.BACK, -lean)
 			basis = basis.scaled(Vector3(s, s, s))
 			custom.g = rng.randf_range(0.05, 0.6)
 			y -= 0.2
-		Kind.TREE:
-			var s := rng.randf_range(0.85, 1.6)
-			basis = Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s * rng.randf_range(0.9, 1.15), s, s))
+		Kind.TREE, Kind.UMBRELLA:
+			# Mixed ages: many mid-size crowns, some saplings, a few big emergents; crowns
+			# vary in width/height and lean a little.
+			# Big tropical crowns (12-25 m wide) so neighbouring crowns touch and the
+			# jungle closes into a canopy.
+			var s := rng.randf_range(1.0, 1.7)
+			if rng.randf() < 0.12:
+				s *= rng.randf_range(1.25, 1.6)
+			var wx := s * rng.randf_range(0.8, 1.3)
+			var wz := s * rng.randf_range(0.8, 1.3)
+			var hy := s * rng.randf_range(0.8, 1.25)
+			var tilt := Basis(Vector3(rng.randf_range(-1, 1), 0.0, rng.randf_range(-1, 1)).normalized(),
+				rng.randf_range(0.0, 0.09))
+			basis = tilt * Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(wx, hy, wz))
+			custom.a = rng.randf()       # second tint axis (yellow-green / blue-green)
 			y -= 0.3
 		Kind.BUSH:
-			var s := rng.randf_range(0.6, 1.5)
+			custom.a = rng.randf()
+			var s := rng.randf_range(0.5, 1.6)
 			basis = Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s * rng.randf_range(0.7, 1.1), s))
 			y -= 0.15
 	return [

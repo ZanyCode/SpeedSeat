@@ -41,6 +41,8 @@ var _w_ap: Label
 var _crash_panel: PanelContainer
 var _crash_reason: Label
 var _telem_dot: Label
+var _telem_on_prev := -1   # -1 = unknown; theme overrides are only touched on change (they are expensive)
+var _vs_warn_prev := -1
 var _telem_text: Label
 var _view_text: Label
 
@@ -48,6 +50,33 @@ var _menu_panel: PanelContainer
 var _controls_panel: PanelContainer
 var _controls_text: Label
 var _controls_bind: Label
+var _bind_status: Label
+var _bind_current: Array[Label] = []
+var _bind_buttons: Array[Button] = []
+var _bind_row := -1
+
+## Binding wizard rows: [kind, target, name, what to do].
+const BIND_ROWS := [
+	["axis", "roll", "Roll (ailerons)", "turn the wheel / move the stick to the RIGHT"],
+	["axis", "pitch", "Pitch (stick)", "PULL the stick back (nose up)"],
+	["axis", "pitch_pull", "Pitch up pedal", "press the pedal fully, then release"],
+	["axis", "pitch_push", "Pitch down pedal", "press the pedal fully, then release"],
+	["axis", "yaw", "Rudder", "push the RIGHT rudder pedal / twist the stick right"],
+	["axis", "throttle", "Throttle lever", "move it to FULL power"],
+	["axis", "brake", "Brake axis", "press the brake fully, then release"],
+	["button", "throttle_up", "Throttle up (hold)", "press the button"],
+	["button", "throttle_down", "Throttle down (hold)", "press the button"],
+	["button", "flaps_down", "Flaps down", "press the button"],
+	["button", "flaps_up", "Flaps up", "press the button"],
+	["button", "brake", "Wheel brakes (hold)", "press the button"],
+	["button", "parking_brake", "Parking brake", "press the button"],
+	["button", "trim_up", "Trim nose up (hold)", "press the button"],
+	["button", "trim_down", "Trim nose down (hold)", "press the button"],
+	["button", "camera_next", "Next camera", "press the button"],
+	["button", "reset", "Reset aircraft", "press the button"],
+	["button", "pause", "Menu / pause", "press the button"],
+	["button", "toggle_hud", "Toggle HUD", "press the button"],
+]
 var _font_mono: SystemFont
 var _blink := 0.0
 
@@ -347,6 +376,7 @@ func _build_menu() -> void:
 	_button(mv, "Resume", _resume)
 	_button(mv, "Reset aircraft", _reset_aircraft)
 	_button(mv, "Controls", _show_controls)
+	_add_graphics_option(mv)
 	_button(mv, "Quit", func() -> void: get_tree().quit())
 
 	# ---- controls page
@@ -373,18 +403,118 @@ func _build_menu() -> void:
 	_controls_text.vertical_alignment = VERTICAL_ALIGNMENT_TOP
 	_controls_text.size_flags_vertical = Control.SIZE_FILL
 	cols.add_child(_controls_text)
-	_controls_bind = _label("", 14, C_DIM, true)
-	_controls_bind.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_controls_bind.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_controls_bind.vertical_alignment = VERTICAL_ALIGNMENT_TOP
-	_controls_bind.size_flags_vertical = Control.SIZE_FILL
-	cols.add_child(_controls_bind)
+	cols.add_child(_build_bind_column())
 	var bh := HBoxContainer.new()
 	bh.add_theme_constant_override("separation", 12)
 	cv.add_child(bh)
 	_button(bh, "Back", _hide_controls)
 	_button(bh, "Reload bindings", _reload_bindings)
+	_button(bh, "Reset to defaults", _reset_bindings)
 	_button(bh, "Open config folder", func() -> void: OS.shell_open(ProjectSettings.globalize_path("user://")))
+
+
+## Right column of the Controls page: one "Bind" button per function.
+func _build_bind_column() -> Control:
+	var col := VBoxContainer.new()
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	col.size_flags_vertical = Control.SIZE_FILL
+	col.add_theme_constant_override("separation", 6)
+	col.add_child(_label("BIND A FUNCTION", 16, C_TEXT, true))
+	_bind_status = _label("Press Bind, then move the axis or press the button. Esc cancels.", 15, C_DIM)
+	_bind_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_bind_status.custom_minimum_size = Vector2(0, 44)
+	col.add_child(_bind_status)
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	col.add_child(scroll)
+	var inner := VBoxContainer.new()
+	inner.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	inner.add_theme_constant_override("separation", 10)
+	scroll.add_child(inner)
+	var grid := GridContainer.new()
+	grid.columns = 3
+	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	grid.add_theme_constant_override("h_separation", 14)
+	grid.add_theme_constant_override("v_separation", 4)
+	inner.add_child(grid)
+	for i in BIND_ROWS.size():
+		var row: Array = BIND_ROWS[i]
+		var name_l := _label(str(row[2]), 15, C_TEXT)
+		name_l.custom_minimum_size = Vector2(210, 0)
+		grid.add_child(name_l)
+		var cur := _label("-", 13, C_DIM, true)
+		cur.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		cur.clip_text = true
+		cur.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		grid.add_child(cur)
+		_bind_current.append(cur)
+		var b := _button(grid, "Bind", _on_bind.bind(i))
+		b.custom_minimum_size = Vector2(96, 32)
+		b.add_theme_font_size_override("font_size", 15)
+		b.focus_mode = Control.FOCUS_NONE   # a wheel button must never "click" it
+		_bind_buttons.append(b)
+	_controls_bind = _label("", 12, C_DIM, true)
+	_controls_bind.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	inner.add_child(_controls_bind)
+	return col
+
+
+func _on_bind(i: int) -> void:
+	var c := get_node_or_null("/root/Controls")
+	if c == null:
+		return
+	if c.connected_joypads().is_empty():
+		_set_bind_status("Connect a joystick or wheel first (the keyboard keys are listed below).", C_WARN)
+		return
+	var row: Array = BIND_ROWS[i]
+	_bind_row = i
+	c.begin_capture(row[0] == "button")
+	_set_bind_status("%s: %s ...   (Esc cancels)" % [row[2], row[3]], C_ACCENT)
+
+
+func _set_bind_status(text: String, color: Color) -> void:
+	_bind_status.text = text
+	_bind_status.add_theme_color_override("font_color", color)
+
+
+## Called every frame while the Controls page is shown.
+func _update_bind(c: Node) -> void:
+	for i in BIND_ROWS.size():
+		var row: Array = BIND_ROWS[i]
+		_bind_current[i].text = c.binding_text(row[0], row[1])
+		_bind_buttons[i].text = "..." if i == _bind_row else "Bind"
+	if _bind_row < 0:
+		return
+	var row: Array = BIND_ROWS[_bind_row]
+	if c.capture_cancelled():
+		_bind_row = -1
+		_set_bind_status("Cancelled.", C_DIM)
+		return
+	var r: Dictionary = c.capture_result()
+	if r.is_empty():
+		if not c.is_capturing():
+			_bind_row = -1
+		return
+	_bind_row = -1
+	if r.has("button"):
+		c.wizard_bind_button(row[1], r["name"], int(r["button"]))
+		_set_bind_status("%s = button %d on %s" % [row[2], r["button"], r["name"]], C_GOOD)
+	else:
+		c.wizard_bind_axis(row[1], r["name"], int(r["axis"]), float(r["rest"]), float(r["peak"]))
+		_set_bind_status("%s = axis %d on %s (rest %+.2f, moved to %+.2f)" % [
+			row[2], r["axis"], r["name"], r["rest"], r["peak"]], C_GOOD)
+
+
+func _reset_bindings() -> void:
+	var c := get_node_or_null("/root/Controls")
+	if c and c.has_method("reset_to_defaults"):
+		if c.is_capturing():
+			c.cancel_capture()
+			c.capture_cancelled()
+		_bind_row = -1
+		c.reset_to_defaults()
+		_set_bind_status("Default bindings restored (wizard bindings removed).", C_GOOD)
 
 
 # -------------------------------------------------------------------- menu ---
@@ -413,9 +543,15 @@ func _reset_aircraft() -> void:
 func _show_controls() -> void:
 	_menu_panel.visible = false
 	_controls_panel.visible = true
+	get_viewport().gui_release_focus()
 
 
 func _hide_controls() -> void:
+	var c := get_node_or_null("/root/Controls")
+	if c and c.has_method("is_capturing") and c.is_capturing():
+		c.cancel_capture()
+		c.capture_cancelled()
+	_bind_row = -1
 	_controls_panel.visible = false
 	_menu_panel.visible = true
 
@@ -457,7 +593,10 @@ func _update_flight(ac: Node) -> void:
 	_v_alt.text = _thousands(roundi(alt / 10.0) * 10)
 	var vs_r := roundi(vs / 10.0) * 10 if absf(vs) >= 25.0 else 0   # no strut jitter on the ground
 	_v_vs.text = ("+%d" % vs_r) if vs_r > 0 else str(vs_r)
-	_v_vs.add_theme_color_override("font_color", C_TEXT if vs > -800.0 else C_WARN)
+	var vs_warn := 1 if vs <= -800.0 else 0
+	if vs_warn != _vs_warn_prev:
+		_vs_warn_prev = vs_warn
+		_v_vs.add_theme_color_override("font_color", C_WARN if vs_warn == 1 else C_TEXT)
 	var h := roundi(hdg) % 360
 	_v_hdg.text = "%03d" % h
 	var thr: float = ac.get("throttle")
@@ -493,7 +632,9 @@ func _update_flight(ac: Node) -> void:
 
 	var telem := get_node_or_null("/root/Telemetry")
 	var on := telem != null and telem.has_method("is_sending") and bool(telem.call("is_sending"))
-	_telem_dot.add_theme_color_override("font_color", C_GOOD if on else C_DIM)
+	if int(on) != _telem_on_prev:
+		_telem_on_prev = int(on)
+		_telem_dot.add_theme_color_override("font_color", C_GOOD if on else C_DIM)
 	_telem_text.text = "SpeedSeat telemetry: %s" % ("on" if on else "off")
 	var rig := get_parent().get_node_or_null("CameraRig") if get_parent() else null
 	if rig:
@@ -538,7 +679,9 @@ func _update_controls_page(controls: Node) -> void:
 		controls.config_path_global() if controls.has_method("config_path_global") else "user://controls.cfg")
 	_controls_text.text = t
 	if controls.has_method("binding_summary"):
-		_controls_bind.text = "BINDINGS\n" + "\n".join(controls.binding_summary())
+		_controls_bind.text = "ALL BINDINGS (controls.cfg)\n" + "\n".join(controls.binding_summary())
+	if controls.has_method("begin_capture"):
+		_update_bind(controls)
 
 
 func _ascii_bar(v: float, unipolar: bool) -> String:
@@ -551,3 +694,24 @@ func _ascii_bar(v: float, unipolar: bool) -> String:
 	var left := ".".repeat(half + mini(k, 0)) + "#".repeat(-mini(k, 0))
 	var right := "#".repeat(maxi(k, 0)) + ".".repeat(half - maxi(k, 0))
 	return "[" + left + "|" + right + "]"
+
+
+## Graphics preset selector in the pause menu (LOW/MEDIUM/HIGH/ULTRA, applied and saved at once).
+func _add_graphics_option(parent: Container) -> void:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	parent.add_child(row)
+	row.add_child(_label("Graphics", 22, C_TEXT))
+	var opt := OptionButton.new()
+	opt.add_theme_font_size_override("font_size", 20)
+	opt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for lbl in GraphicsSettings.PRESET_LABELS:
+		opt.add_item(str(lbl))
+	opt.select(int(GraphicsSettings.current))
+	opt.item_selected.connect(func(i: int) -> void:
+		GraphicsSettings.set_preset(i as GraphicsSettings.Preset, get_tree().current_scene))
+	row.add_child(opt)
+	var info := _label(GraphicsSettings.adapter_description(), 14, C_DIM)
+	info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	info.custom_minimum_size = Vector2(320, 0)
+	parent.add_child(info)
