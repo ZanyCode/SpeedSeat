@@ -199,7 +199,9 @@ static func apply_preset(root: Node, p: Preset) -> void:
 
 static func _apply_viewport(vp: Viewport, cfg: Dictionary, forward_plus: bool) -> void:
 	vp.msaa_3d = cfg["msaa"] as Viewport.MSAA
-	vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if cfg["fxaa"] else Viewport.SCREEN_SPACE_AA_DISABLED
+	# FXAA only exists in Forward+ / Mobile (Compatibility prints a warning and ignores it).
+	var fxaa: bool = bool(cfg["fxaa"]) and forward_plus
+	vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if fxaa else Viewport.SCREEN_SPACE_AA_DISABLED
 	var s: float = cfg["render_scale"]
 	vp.scaling_3d_scale = s
 	# FSR 1 needs Forward+ / Mobile; Compatibility only has bilinear scaling.
