@@ -1,1 +1,170 @@
 extends Node
+## Streams the aircraft's motion to the SpeedSeat backend.
+##
+## The backend already understands F1 game telemetry, so we send an F1 25-shaped motion
+## packet (29-byte header + 22 x 60-byte CarMotionData, little endian) to UDP 20777. The
+## backend reads gForceLongitudinal / gForceLateral of the player car and tilts the seat.
+## packetFormat is set to FLIGHT_PACKET_FORMAT (>= 2023 => parsed with the F1 25 layout)
+## so the SpeedSeat UI can show "SpeedSeat Flight" instead of an F1 game.
+##
+## A car tilts the seat in the opposite direction of the turn (to push you outward),
+## an aircraft should rather show its attitude. We therefore send "car-equivalent"
+## accelerations: nose up = accelerating car (seat tilts back), right bank = car turning
+## left (seat lowers its right side). All gains/signs are in user://settings.cfg.
+
+const FLIGHT_PACKET_FORMAT := 2172   ## "Cessna 172" — any value >= 2023 uses the F1 25 layout
+const HEADER_SIZE := 29
+const CAR_MOTION_SIZE := 60
+const NUM_CARS := 22
+const SETTINGS_PATH := "user://settings.cfg"
+
+var enabled := true
+var host := "127.0.0.1"
+var port := 20777
+var rate_hz := 60.0
+## Attitude cues (per unit sin(angle)) and specific-force cues (per g).
+var pitch_gain := 20.0
+var roll_gain := 3.0
+var longitudinal_force_gain := 3.0
+var lateral_force_gain := 3.0
+var pitch_sign := 1.0
+var roll_sign := 1.0
+
+var _udp := PacketPeerUDP.new()
+var _packet := PackedByteArray()
+var _accum := 0.0
+var _frame := 0
+var _session_uid := 0
+var _session_time := 0.0
+var _last_send_ok := false
+var _aircraft: Node = null
+
+## Values of the last packet, for the HUD / tests.
+var last_longitudinal := 0.0
+var last_lateral := 0.0
+
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	_load_settings()
+	_packet.resize(HEADER_SIZE + CAR_MOTION_SIZE * NUM_CARS)
+	_session_uid = randi() << 32 | randi()
+	_udp.set_dest_address(host, port)
+
+
+func is_sending() -> bool:
+	return enabled and _last_send_ok and _aircraft != null
+
+
+func _load_settings() -> void:
+	var cfg := ConfigFile.new()
+	var err := cfg.load(SETTINGS_PATH)
+	if err != OK:
+		_write_default_settings(cfg)
+		return
+	enabled = cfg.get_value("telemetry", "enabled", enabled)
+	host = cfg.get_value("telemetry", "host", host)
+	port = cfg.get_value("telemetry", "port", port)
+	rate_hz = cfg.get_value("telemetry", "rate_hz", rate_hz)
+	pitch_gain = cfg.get_value("telemetry", "pitch_gain", pitch_gain)
+	roll_gain = cfg.get_value("telemetry", "roll_gain", roll_gain)
+	longitudinal_force_gain = cfg.get_value("telemetry", "longitudinal_force_gain", longitudinal_force_gain)
+	lateral_force_gain = cfg.get_value("telemetry", "lateral_force_gain", lateral_force_gain)
+	pitch_sign = -1.0 if cfg.get_value("telemetry", "invert_pitch", false) else 1.0
+	roll_sign = -1.0 if cfg.get_value("telemetry", "invert_roll", false) else 1.0
+
+
+func _write_default_settings(cfg: ConfigFile) -> void:
+	cfg.set_value("telemetry", "enabled", enabled)
+	cfg.set_value("telemetry", "host", host)
+	cfg.set_value("telemetry", "port", port)
+	cfg.set_value("telemetry", "rate_hz", rate_hz)
+	cfg.set_value("telemetry", "pitch_gain", pitch_gain)
+	cfg.set_value("telemetry", "roll_gain", roll_gain)
+	cfg.set_value("telemetry", "longitudinal_force_gain", longitudinal_force_gain)
+	cfg.set_value("telemetry", "lateral_force_gain", lateral_force_gain)
+	cfg.set_value("telemetry", "invert_pitch", false)
+	cfg.set_value("telemetry", "invert_roll", false)
+	cfg.save(SETTINGS_PATH)
+
+
+func _physics_process(delta: float) -> void:
+	if not enabled:
+		return
+	if _aircraft == null or not is_instance_valid(_aircraft):
+		_aircraft = get_tree().root.get_node_or_null("Main/Aircraft")
+		if _aircraft == null:
+			return
+	if get_tree().paused:
+		# Paused: keep streaming a neutral seat so the backend doesn't time out and jerk.
+		pass
+	_session_time += delta
+	_accum += delta
+	var interval := 1.0 / rate_hz
+	if _accum < interval:
+		return
+	_accum = fmod(_accum, interval)
+	send_motion(_aircraft)
+
+
+## Computes the car-equivalent cues from the aircraft state. Public for tests.
+func compute_cues(ac: Node) -> Vector2:
+	var accel: Vector3 = ac.get("accel_body_g") if ac.get("accel_body_g") != null else Vector3.UP
+	var pitch := deg_to_rad(float(ac.get("pitch_deg")))
+	var roll := deg_to_rad(float(ac.get("roll_deg")))
+	var paused := get_tree() != null and get_tree().paused
+	if paused or bool(ac.get("crashed")):
+		return Vector2.ZERO
+	# Body z points backwards: a forward push on the pilot (accelerating) is -z.
+	var longitudinal := (-accel.z * longitudinal_force_gain + sin(pitch) * pitch_gain) * pitch_sign
+	var lateral := (accel.x * lateral_force_gain - sin(roll) * roll_gain) * roll_sign
+	return Vector2(lateral, longitudinal)
+
+
+func send_motion(ac: Node3D) -> void:
+	var cues := compute_cues(ac)
+	last_lateral = cues.x
+	last_longitudinal = cues.y
+	var accel: Vector3 = ac.get("accel_body_g") if ac.get("accel_body_g") != null else Vector3.UP
+	var vel: Vector3 = ac.get("velocity") if ac.get("velocity") != null else Vector3.ZERO
+	var b := ac.global_transform.basis
+	var fwd := -b.z
+	var right := b.x
+	_frame += 1
+
+	var p := _packet
+	p.fill(0)
+	# --- header (29 bytes) ---
+	p.encode_u16(0, FLIGHT_PACKET_FORMAT)
+	p.encode_u8(2, 25)       # gameYear
+	p.encode_u8(3, 1)        # gameMajorVersion
+	p.encode_u8(4, 0)        # gameMinorVersion
+	p.encode_u8(5, 1)        # packetVersion
+	p.encode_u8(6, 0)        # packetId: MOTION
+	p.encode_u64(7, _session_uid)
+	p.encode_float(15, _session_time)
+	p.encode_u32(19, _frame)
+	p.encode_u32(23, _frame)
+	p.encode_u8(27, 0)       # playerCarIndex
+	p.encode_u8(28, 255)     # secondaryPlayerCarIndex
+	# --- car 0 motion (60 bytes) ---
+	var o := HEADER_SIZE
+	p.encode_float(o + 0, ac.global_position.x)
+	p.encode_float(o + 4, ac.global_position.y)
+	p.encode_float(o + 8, ac.global_position.z)
+	p.encode_float(o + 12, vel.x)
+	p.encode_float(o + 16, vel.y)
+	p.encode_float(o + 20, vel.z)
+	p.encode_s16(o + 24, int(clampf(fwd.x, -1, 1) * 32767))
+	p.encode_s16(o + 26, int(clampf(fwd.y, -1, 1) * 32767))
+	p.encode_s16(o + 28, int(clampf(fwd.z, -1, 1) * 32767))
+	p.encode_s16(o + 30, int(clampf(right.x, -1, 1) * 32767))
+	p.encode_s16(o + 32, int(clampf(right.y, -1, 1) * 32767))
+	p.encode_s16(o + 34, int(clampf(right.z, -1, 1) * 32767))
+	p.encode_float(o + 36, cues.x)        # gForceLateral
+	p.encode_float(o + 40, cues.y)        # gForceLongitudinal
+	p.encode_float(o + 44, accel.y)       # gForceVertical
+	p.encode_float(o + 48, deg_to_rad(float(ac.get("heading_deg"))))
+	p.encode_float(o + 52, deg_to_rad(float(ac.get("pitch_deg"))))
+	p.encode_float(o + 56, deg_to_rad(float(ac.get("roll_deg"))))
+	_last_send_ok = _udp.put_packet(p) == OK

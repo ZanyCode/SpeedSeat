@@ -12,6 +12,14 @@ export class TelemetryComponent implements OnInit, OnDestroy {
   frontTiltTelemetry: DataPoint[] = [];
   sideTiltTelemetry: DataPoint[] = [];
 
+  // The SpeedSeat flight simulator (flightsim/) sends F1 25-shaped packets with its own
+  // packetFormat so it can be told apart from the F1 games.
+  static readonly FlightSimPacketFormat = 2172;
+
+  gameName(packetFormat: number | null): string {
+    return packetFormat === TelemetryComponent.FlightSimPacketFormat ? 'SpeedSeat Flight (Cessna)' : `F1 ${packetFormat}`;
+  }
+
   public graph = {
     data: [
         { x: [new Date(), new Date(), new Date()], y: [2, 6, 3], type: 'scattergl', mode: 'lines', marker: {color: 'red'}, name: 'test' },
