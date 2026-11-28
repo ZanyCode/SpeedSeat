@@ -304,14 +304,21 @@ func _build_hud() -> void:
 
 	# ---- key help (bottom centre)
 	var help := _label(HELP, 14, Color(C_DIM, 0.85))
+	# Key hints sit top-left (they used to run under the bottom instrument panels) and fade
+	# out after 30 s; the full list stays available on the pause menu's Controls page.
 	help.anchor_left = 0.0
-	help.anchor_right = 1.0
-	help.anchor_top = 1.0
-	help.anchor_bottom = 1.0
-	help.offset_top = -30
-	help.offset_bottom = -8
-	help.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	help.anchor_right = 0.0
+	help.anchor_top = 0.0
+	help.anchor_bottom = 0.0
+	help.offset_left = 26
+	help.offset_top = 18
+	help.offset_right = 900
+	help.offset_bottom = 40
+	help.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_root.add_child(help)
+	var fade := help.create_tween()
+	fade.tween_interval(30.0)
+	fade.tween_property(help, "modulate:a", 0.0, 2.0)
 
 
 func _warning(text: String, color: Color) -> Label:
