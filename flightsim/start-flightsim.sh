@@ -5,7 +5,7 @@ cd "$(dirname "$0")"
 GODOT_VERSION=4.7.1-stable
 GODOT=".engine/Godot_v${GODOT_VERSION}_linux.x86_64"
 EXTRA=()
-[[ "${1:-}" == "high" ]] && EXTRA=(--rendering-method forward_plus)
+[[ "${1:-}" == "compat" ]] && EXTRA=(--rendering-method gl_compatibility)
 if [[ ! -x "$GODOT" ]]; then
   echo "Downloading Godot ${GODOT_VERSION} (one time only)..."
   mkdir -p .engine

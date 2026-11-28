@@ -4,7 +4,7 @@ Godot **4.7.1**, GDScript only, **no external assets**: every mesh, texture and 
 generated in code (procedural) so the project is self-contained and licence-free.
 
 ## Target hardware
-Henry's PC: i7-5700HQ, 16 GB RAM, **GTX 965M (2 GB)** + Intel HD 5600 (Optimus laptop),
+Target: max quality on High/Ultra (Forward+ default, e.g. RTX 3050), Low/Medium must run well on older GPUs (GTX 965M laptop, Intel HD 5600).
 1920×1080@60. Renderer: **GL Compatibility** (OpenGL 3.3) by default — runs on both GPUs and is
 what the cloud test box can render (Xvfb + llvmpipe). `Forward+` can be forced with
 `--rendering-method forward_plus` (launcher "high quality" option), so **all shaders must

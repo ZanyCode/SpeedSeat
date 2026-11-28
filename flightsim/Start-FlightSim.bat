@@ -6,8 +6,8 @@ rem  1. If a packaged build exists (build\SpeedSeatFlight.exe), start it.
 rem  2. Otherwise download the official Godot engine once into .engine\ (~70 MB,
 rem     pinned version, from github.com/godotengine) and run the project with it.
 rem
-rem  Options:  Start-FlightSim.bat high    -> Forward+ renderer (needs Vulkan/D3D12)
-rem            Start-FlightSim.bat         -> Compatibility renderer (OpenGL, any GPU)
+rem  Options:  Start-FlightSim.bat         -> Forward+ renderer (best quality, falls back to OpenGL)
+rem            Start-FlightSim.bat compat  -> Compatibility renderer (OpenGL) for old GPUs
 rem  Start the SpeedSeat app as well; telemetry goes to 127.0.0.1:20777 automatically.
 rem ---------------------------------------------------------------------------
 setlocal
@@ -15,7 +15,7 @@ cd /d "%~dp0"
 set GODOT_VERSION=4.7.1-stable
 set GODOT_EXE=.engine\Godot_v%GODOT_VERSION%_win64.exe
 set EXTRA=
-if /i "%~1"=="high" set EXTRA=--rendering-method forward_plus
+if /i "%~1"=="compat" set EXTRA=--rendering-method gl_compatibility
 
 if exist "build\SpeedSeatFlight.exe" (
     start "" "build\SpeedSeatFlight.exe" %EXTRA%
