@@ -241,6 +241,13 @@ func _setup_sound() -> void:
 	_snd_playback = _snd_player.get_stream_playback() as AudioStreamGeneratorPlayback
 
 
+func _exit_tree() -> void:
+	# Drop the generator playback reference, otherwise it is reported as leaked at exit.
+	if _snd_player:
+		_snd_player.stop()
+	_snd_playback = null
+
+
 func _process(_delta: float) -> void:
 	if _snd_playback == null:
 		return
@@ -578,6 +585,8 @@ func _integrate(h: float) -> void:
 		if idx < 3:
 			wheel_compression[idx] = 0.0
 		var surf := _surface_cached(idx, wp)
+		if idx < 3:
+			wheel_surface[idx] = surf
 		var props := _surface_props(surf)
 		var gy := _bumpy_ground(wp, props[3])
 		var depth := gy - wp.y
@@ -757,7 +766,8 @@ func _update_outputs() -> void:
 	airspeed_kt = true_airspeed * sqrt(rho / RHO0) * MS_TO_KT
 	ground_speed_kt = Vector2(velocity.x, velocity.z).length() * MS_TO_KT
 	altitude_ft = pos.y * M_TO_FT
-	altitude_agl_ft = (pos.y - ground_height(pos.x, pos.z) + GEAR_NOSE.y) * M_TO_FT
+	# Above the terrain or the sea surface, whichever is higher (wheel height).
+	altitude_agl_ft = (pos.y - maxf(ground_height(pos.x, pos.z), 0.0) + GEAR_NOSE.y) * M_TO_FT
 	vertical_speed_fpm = velocity.y * 60.0 * M_TO_FT
 	var fwd := -bs.z
 	heading_deg = fposmod(rad_to_deg(atan2(fwd.x, -fwd.z)), 360.0)

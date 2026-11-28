@@ -30,6 +30,9 @@ const HOLD_ACTIONS: Array[String] = [
 const PENDING_TIMEOUT_MS := 1000
 ## A joystick axis counts as "moved" (and takes over) when it changes by more than this.
 const MOVE_THRESHOLD := 0.04
+## After a device appears its axes are only sampled as a reference for this long: drivers
+## report the resting positions with a delay, which must not count as a movement.
+const CONNECT_SETTLE_MS := 500
 
 ## One axis binding from the config file.
 class AxisBinding:
@@ -61,6 +64,12 @@ var _throttle := 0.0
 var _src_ref := {}             ## "binding_idx:joy_id" -> raw value at the last movement
 var _src_moved: Array[String] = []   ## sources that have moved at least once
 var _active_src := {}          ## logical axis -> source key of the last moved source ("kb" = keyboard)
+## Software joypads (tests, tools): device -> name. Their axis values come from
+## InputEventJoypadMotion events (Input.parse_input_event), their buttons from
+## InputEventJoypadButton events, exactly like a real device's events.
+var _virtual_joys := {}
+var _virtual_axes := {}        ## "device:axis" -> raw value
+var _joy_seen_at := {}         ## device -> Time.get_ticks_msec() when it (re)appeared
 
 
 func _ready() -> void:
@@ -69,6 +78,7 @@ func _ready() -> void:
 		_values[n] = 0.0
 	_values["trim"] = 0.0
 	load_config()
+	Input.joy_connection_changed.connect(_on_joy_connection_changed)
 
 
 # ----------------------------------------------------------------- public API ---
@@ -90,7 +100,7 @@ func held(action: String) -> bool:
 		if _keys_down.has(kc):
 			return true
 	for spec: String in _button_bindings.get(action, []):
-		for joy in Input.get_connected_joypads():
+		for joy in connected_joypads():
 			var parts := spec.split(":")
 			if parts.size() == 2 and _device_matches(parts[0], joy) and _buttons_down.has("%d:%s" % [joy, parts[1].strip_edges()]):
 				return true
@@ -103,6 +113,57 @@ func set_throttle(v: float) -> void:
 	_values["throttle"] = _throttle
 
 
+## Real plus software joypads.
+func connected_joypads() -> Array[int]:
+	var out: Array[int] = Input.get_connected_joypads()
+	for d: int in _virtual_joys:
+		if not out.has(d):
+			out.append(d)
+	return out
+
+
+## Register a software joypad (tests / tools); feed it with Input.parse_input_event().
+func connect_virtual_joypad(device: int, joy_name: String) -> void:
+	_virtual_joys[device] = joy_name
+	_on_joy_connection_changed(device, true)
+
+
+func disconnect_virtual_joypad(device: int) -> void:
+	_virtual_joys.erase(device)
+	for k: String in _virtual_axes.keys():
+		if k.begins_with("%d:" % device):
+			_virtual_axes.erase(k)
+	_on_joy_connection_changed(device, false)
+
+
+func _joy_axis(joy: int, ax: int) -> float:
+	if _virtual_joys.has(joy):
+		return float(_virtual_axes.get("%d:%d" % [joy, ax], 0.0))
+	return Input.get_joy_axis(joy, ax as JoyAxis)
+
+
+func _joy_name(joy: int) -> String:
+	return str(_virtual_joys[joy]) if _virtual_joys.has(joy) else Input.get_joy_name(joy)
+
+
+## Plugging a device in or out forgets its axis state: on unplug the logical axes fall
+## back to the keyboard / centre (throttle keeps its last value), and a re-plugged device
+## only takes over again once one of its axes is actually moved.
+func _on_joy_connection_changed(device: int, _connected: bool) -> void:
+	var suffix := ":%d" % device
+	_joy_seen_at.erase(device)
+	for k: String in _src_ref.keys():
+		if k.ends_with(suffix):
+			_src_ref.erase(k)
+			_src_moved.erase(k)
+	for ax: String in _active_src.keys():
+		if str(_active_src[ax]).ends_with(suffix):
+			_active_src.erase(ax)
+	for k: String in _buttons_down.keys():
+		if k.begins_with("%d:" % device):
+			_buttons_down.erase(k)
+
+
 func config_path_global() -> String:
 	return ProjectSettings.globalize_path(CONFIG_PATH)
 
@@ -110,15 +171,15 @@ func config_path_global() -> String:
 ## Connected joypads with live raw values (for the Controls page).
 func joypad_info() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
-	for joy in Input.get_connected_joypads():
+	for joy in connected_joypads():
 		var axes := PackedFloat32Array()
 		for i in 10:
-			axes.append(Input.get_joy_axis(joy, i))
+			axes.append(_joy_axis(joy, i))
 		var buttons := PackedInt32Array()
 		for i in 32:
-			if Input.is_joy_button_pressed(joy, i):
+			if _buttons_down.has("%d:%d" % [joy, i]) or Input.is_joy_button_pressed(joy, i):
 				buttons.append(i)
-		out.append({"id": joy, "name": Input.get_joy_name(joy), "axes": axes, "buttons": buttons})
+		out.append({"id": joy, "name": _joy_name(joy), "axes": axes, "buttons": buttons})
 	return out
 
 
@@ -156,6 +217,10 @@ func _input(event: InputEvent) -> void:
 					_pending[action] = Time.get_ticks_msec()
 		else:
 			_keys_down.erase(kc)
+	elif event is InputEventJoypadMotion:
+		var jm := event as InputEventJoypadMotion
+		if _virtual_joys.has(jm.device):
+			_virtual_axes["%d:%d" % [jm.device, jm.axis]] = jm.axis_value
 	elif event is InputEventJoypadButton:
 		var jb := event as InputEventJoypadButton
 		var key := "%d:%d" % [jb.device, jb.button_index]
@@ -218,16 +283,27 @@ func _update_keyboard(delta: float) -> void:
 
 func _update_joysticks() -> void:
 	var joy_vals := {}          # source key -> mapped value
-	var joys := Input.get_connected_joypads()
+	var joys := connected_joypads()
+	# Devices with bindings of their own (name / #index) ignore the "any" bindings, so a
+	# wheel section never clashes with the generic joystick sections.
+	var has_own := {}
+	var now := Time.get_ticks_msec()
+	for joy in joys:
+		if not _joy_seen_at.has(joy):
+			_joy_seen_at[joy] = now
+		for b in _axis_bindings:
+			if not _is_any(b.device) and _device_matches(b.device, joy):
+				has_own[joy] = true
+				break
 	for bi in _axis_bindings.size():
 		var b := _axis_bindings[bi]
 		for joy in joys:
-			if not _device_matches(b.device, joy):
+			if not _device_matches(b.device, joy) or (_is_any(b.device) and has_own.has(joy)):
 				continue
-			var raw := Input.get_joy_axis(joy, b.axis)
+			var raw := _joy_axis(joy, b.axis)
 			var src := "%d:%d" % [bi, joy]
-			if not _src_ref.has(src):
-				_src_ref[src] = raw       # first sample: reference only, not a movement
+			if not _src_ref.has(src) or now - int(_joy_seen_at[joy]) < CONNECT_SETTLE_MS:
+				_src_ref[src] = raw       # first samples: reference only, not a movement
 			elif absf(raw - float(_src_ref[src])) > MOVE_THRESHOLD:
 				_src_ref[src] = raw
 				if not _src_moved.has(src):
@@ -275,6 +351,11 @@ func _map(b: AxisBinding, raw: float) -> float:
 	return clampf(signf(c) * m * b.sensitivity, -1.0, 1.0)
 
 
+func _is_any(spec: String) -> bool:
+	spec = spec.strip_edges()
+	return spec == "" or spec.to_lower() == "any"
+
+
 ## "any", "#2" (device index) or a case-insensitive substring of the joypad name.
 func _device_matches(spec: String, joy: int) -> bool:
 	spec = spec.strip_edges()
@@ -282,7 +363,7 @@ func _device_matches(spec: String, joy: int) -> bool:
 		return true
 	if spec.begins_with("#"):
 		return spec.substr(1).to_int() == joy
-	return Input.get_joy_name(joy).to_lower().contains(spec.to_lower())
+	return _joy_name(joy).to_lower().contains(spec.to_lower())
 
 
 # ------------------------------------------------------------------ config ---
@@ -413,7 +494,8 @@ look_right = "any:14"
 ; Axis bindings: one section per binding, the section name must start with "axis" and be
 ; unique. Several bindings may drive the same target; the one moved last wins.
 ;   target      pitch | roll | yaw | throttle | brake | look_x | look_y
-;   device      "any", "#<index>" or part of the joypad name
+;   device      "any", "#<index>" or part of the joypad name. A device that has
+;               bindings of its own (by name or #index) ignores all "any" bindings.
 ;   axis        axis number (see the Controls page)
 ;   invert      true / false
 ;   deadzone    0..0.9 (fraction of travel ignored around the centre / at the low end)
@@ -461,8 +543,9 @@ deadzone = 0.08
 expo = 0.2
 
 ; ---- Example: Logitech G29 / G920 wheel + pedals ----
-; Remove the leading ';' of the lines below to use it (and comment out the generic
-; throttle/rudder sections above if they clash). Axis numbers differ between drivers and
+; Remove the leading ';' of the lines below to use it. The generic "any" sections above
+; then no longer apply to the wheel (it has its own bindings), so they don't clash; a
+; joystick next to the wheel keeps using them. Axis numbers differ between drivers and
 ; operating systems - check them on the Controls page.
 ;[axis_g29_wheel]
 ;target = "roll"

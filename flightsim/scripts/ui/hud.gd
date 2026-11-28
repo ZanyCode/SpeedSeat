@@ -371,11 +371,13 @@ func _build_menu() -> void:
 	_controls_text.size_flags_stretch_ratio = 1.1
 	_controls_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_controls_text.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+	_controls_text.size_flags_vertical = Control.SIZE_FILL
 	cols.add_child(_controls_text)
 	_controls_bind = _label("", 14, C_DIM, true)
 	_controls_bind.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_controls_bind.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_controls_bind.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+	_controls_bind.size_flags_vertical = Control.SIZE_FILL
 	cols.add_child(_controls_bind)
 	var bh := HBoxContainer.new()
 	bh.add_theme_constant_override("separation", 12)
@@ -453,7 +455,7 @@ func _update_flight(ac: Node) -> void:
 	var hdg: float = ac.get("heading_deg")
 	_v_ias.text = "%d" % roundi(ias)
 	_v_alt.text = _thousands(roundi(alt / 10.0) * 10)
-	var vs_r := roundi(vs / 10.0) * 10
+	var vs_r := roundi(vs / 10.0) * 10 if absf(vs) >= 25.0 else 0   # no strut jitter on the ground
 	_v_vs.text = ("+%d" % vs_r) if vs_r > 0 else str(vs_r)
 	_v_vs.add_theme_color_override("font_color", C_TEXT if vs > -800.0 else C_WARN)
 	var h := roundi(hdg) % 360

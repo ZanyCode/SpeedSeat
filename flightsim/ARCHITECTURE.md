@@ -87,7 +87,7 @@ axis index, invert, deadzone, expo; buttons by index. In-game remap screen = nic
 ### Telemetry autoload (`Telemetry`)
 Sends an **F1 25 motion packet** (29-byte header + 22×60-byte CarMotionData, little endian)
 to `127.0.0.1:20777` at 60 Hz; the existing SpeedSeat backend parses it unchanged.
-`packetFormat` = 2025 (frontend shows it as the detected game). gForceLateral/Longitudinal
+`packetFormat` = 2172 (parsed with the F1 25 layout; the SpeedSeat UI shows it as "SpeedSeat Flight (Cessna)"). gForceLateral/Longitudinal
 are derived from `accel_body_g` plus an attitude cue (pitch/roll), gains in
 `user://settings.cfg` `[telemetry]`.
 
