@@ -1,0 +1,85 @@
+// Caribbean water: depth-based colour from a baked sea-floor height texture (no depth
+// buffer reads, so it behaves the same on gl_compatibility and forward_plus), scrolling
+// procedural ripple normals, fresnel/sun specular from the PBR lighting, shoreline
+// lapping foam and surf on the reef edge.
+shader_type spatial;
+render_mode blend_mix, cull_back, depth_draw_opaque, specular_schlick_ggx;
+
+uniform sampler2D floor_tex : filter_linear, repeat_disable;  // R = sea floor height (m)
+uniform vec4 floor_rect = vec4(-2880.0, -3360.0, 7680.0, 5760.0);  // x0, z0, size x, size z
+uniform sampler2D ripple_tex : filter_linear_mipmap, repeat_enable, hint_normal;
+uniform sampler2D noise_tex : filter_linear_mipmap, repeat_enable;
+
+uniform vec3 shallow_color : source_color = vec3(0.30, 0.88, 0.80);
+uniform vec3 lagoon_color : source_color = vec3(0.05, 0.62, 0.70);
+uniform vec3 mid_color : source_color = vec3(0.02, 0.36, 0.56);
+uniform vec3 deep_color : source_color = vec3(0.01, 0.13, 0.32);
+uniform vec3 foam_color : source_color = vec3(0.95, 0.97, 0.98);
+uniform vec2 wind_dir = vec2(-1.0, 0.15);  // trade wind blows towards the west
+uniform float ripple_strength = 0.55;
+
+varying vec3 v_world;
+
+void vertex() {
+	v_world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+}
+
+float sea_floor(vec2 p) {
+	vec2 uv = (p - floor_rect.xy) / floor_rect.zw;
+	if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) {
+		return -80.0;
+	}
+	return texture(floor_tex, uv).r;
+}
+
+void fragment() {
+	vec2 p = v_world.xz;
+	float dist = length(v_world - CAMERA_POSITION_WORLD);
+	float floor_h = sea_floor(p);
+	float depth = -floor_h;
+
+	// --- ripples: three scrolling octaves of a procedural normal map.
+	vec2 w = normalize(wind_dir);
+	float t = TIME;
+	vec2 n1 = texture(ripple_tex, p / 47.0 + w * t * 0.010).rg * 2.0 - 1.0;
+	vec2 n2 = texture(ripple_tex, p / 17.0 + vec2(-w.y, w.x) * t * 0.017 + 0.37).rg * 2.0 - 1.0;
+	vec2 n3 = texture(ripple_tex, p / 5.3 + w * t * 0.045 + 0.71).rg * 2.0 - 1.0;
+	float near = 1.0 - smoothstep(150.0, 2500.0, dist);
+	vec2 slope = (n1 * 0.9 + n2 * 0.7 * near + n3 * 0.45 * near * near) * ripple_strength;
+	// Calmer inside the lagoon.
+	slope *= mix(0.55, 1.0, smoothstep(2.0, 12.0, depth));
+	vec3 wn = normalize(vec3(slope.x, 1.0, slope.y));
+	NORMAL = normalize((VIEW_MATRIX * vec4(wn, 0.0)).xyz);
+
+	// --- colour by depth.
+	vec3 col = mix(shallow_color, lagoon_color, smoothstep(0.4, 4.5, depth));
+	col = mix(col, mid_color, smoothstep(4.5, 16.0, depth));
+	col = mix(col, deep_color, smoothstep(16.0, 55.0, depth));
+	float alpha = 1.0 - exp(-max(depth, 0.0) * 0.55);
+	alpha = mix(0.15, 1.0, alpha);
+
+	// --- foam.
+	float nz = texture(noise_tex, p / 23.0 + w * t * 0.02).r;
+	float nz2 = texture(noise_tex, p / 7.0 - w * t * 0.03).g;
+	// Shoreline: lapping bands moving up the beach.
+	float shore = 1.0 - smoothstep(0.0, 0.7, depth);
+	float lap = sin(depth * 9.0 - t * 1.6 + nz * 6.0) * 0.5 + 0.5;
+	float foam = shore * smoothstep(0.55, 0.9, lap) * smoothstep(0.25, 0.6, nz2 + 0.2);
+	foam += (1.0 - smoothstep(0.0, 0.12, depth)) * 0.8;
+	// Reef surf: shallow crest next to deep water.
+	float hn = min(min(sea_floor(p + vec2(0.0, 45.0)), sea_floor(p - vec2(0.0, 45.0))),
+			min(sea_floor(p + vec2(45.0, 0.0)), sea_floor(p - vec2(45.0, 0.0))));
+	float reef = smoothstep(4.0, 18.0, -hn) * (1.0 - smoothstep(0.6, 3.0, depth));
+	float surf = reef * (0.35 + 0.65 * smoothstep(0.45, 0.75, nz + 0.25 * sin(t * 0.9 + p.x * 0.02)));
+	surf *= smoothstep(0.2, 0.55, nz2 + 0.25);
+	foam = clamp(foam + surf * 1.2, 0.0, 1.0) * step(0.0, depth + 0.05);
+
+	ALBEDO = mix(col, foam_color, foam);
+	// Fade the far edge of the plane into the sky's hazy below-horizon colour.
+	float hdist = length(v_world.xz - CAMERA_POSITION_WORLD.xz);
+	float edge = 1.0 - smoothstep(15000.0, 21500.0, hdist);
+	ALPHA = clamp(max(alpha, foam), 0.0, 1.0) * edge;
+	ROUGHNESS = mix(0.06, 0.7, foam);
+	SPECULAR = 0.5;
+	METALLIC = 0.0;
+}

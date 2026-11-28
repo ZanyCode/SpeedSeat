@@ -1,0 +1,131 @@
+extends Node3D
+## WorldEnvironment (custom tropical sky, AgX tonemapping, subtle glow, aerial-perspective
+## fog) and the sun (DirectionalLight3D, 2-split PSSM shadows within ~400 m).
+## Reads the user argument --hour=<0-24> (default 16.5, warm late afternoon).
+
+const DEFAULT_HOUR := 16.5
+const SHADOW_DISTANCE := 400.0
+
+var sun: DirectionalLight3D
+var world_environment: WorldEnvironment
+var environment: Environment
+var sky_material: ShaderMaterial
+var hour := DEFAULT_HOUR
+
+
+func _ready() -> void:
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--hour="):
+			hour = clampf(a.substr(7).to_float(), 0.0, 24.0)
+	_build()
+	set_hour(hour)
+
+
+func _build() -> void:
+	sky_material = ShaderMaterial.new()
+	sky_material.shader = load("res://shaders/sky.gdshader")
+	var sky := Sky.new()
+	sky.sky_material = sky_material
+	sky.radiance_size = Sky.RADIANCE_SIZE_128
+	sky.process_mode = Sky.PROCESS_MODE_QUALITY
+
+	environment = Environment.new()
+	environment.background_mode = Environment.BG_SKY
+	environment.sky = sky
+	environment.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	environment.ambient_light_sky_contribution = 1.0
+	environment.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
+	environment.tonemap_mode = Environment.TONE_MAPPER_AGX
+	environment.tonemap_exposure = 1.0
+	environment.tonemap_white = 6.0
+
+	environment.glow_enabled = true
+	environment.glow_intensity = 0.35
+	environment.glow_strength = 0.9
+	environment.glow_bloom = 0.02
+	environment.glow_hdr_threshold = 1.2
+	environment.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
+
+	environment.fog_enabled = true
+	environment.fog_mode = Environment.FOG_MODE_EXPONENTIAL
+	environment.fog_density = 0.00006
+	environment.fog_sky_affect = 0.0
+	environment.fog_aerial_perspective = 0.15
+	environment.fog_sun_scatter = 0.25
+	environment.fog_height = 400.0
+	environment.fog_height_density = 0.0
+
+	environment.adjustment_enabled = true
+	environment.adjustment_saturation = 1.12
+	environment.adjustment_contrast = 1.05
+
+	world_environment = WorldEnvironment.new()
+	world_environment.environment = environment
+	add_child(world_environment)
+
+	sun = DirectionalLight3D.new()
+	sun.name = "Sun"
+	sun.shadow_enabled = true
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	sun.directional_shadow_max_distance = SHADOW_DISTANCE
+	sun.directional_shadow_split_1 = 0.15
+	sun.directional_shadow_blend_splits = false
+	sun.directional_shadow_fade_start = 0.85
+	sun.shadow_bias = 0.15
+	sun.shadow_normal_bias = 3.0
+	sun.shadow_blur = 1.0
+	sun.light_angular_distance = 0.5
+	add_child(sun)
+
+
+## Positions the sun for a (Caribbean, summer) hour of day and adapts colours.
+func set_hour(h: float) -> void:
+	hour = h
+	# Simple day arc: sunrise ~5:50, sunset ~18:10, passing slightly south of the zenith
+	# (about 15 deg N latitude). Twilight blends smoothly into a moonlit night.
+	var day_t := (h - 5.8) / 12.4
+	var sun_el := 80.0 * sin(PI * day_t)
+	var day := smoothstep(-7.0, 2.0, sun_el)       # 1 = day, 0 = night
+	var elevation := sun_el
+	var azimuth := 90.0 + 180.0 * clampf(day_t, 0.0, 1.0)  # 90 = east, 270 = west
+	if sun_el < -1.0:
+		# The light follows the moon at night (high in the south).
+		elevation = lerpf(55.0, 3.0, day)
+		azimuth = lerpf(160.0, azimuth, day)
+	# Direction towards the sun (Y up, -Z north, +X east).
+	var az := deg_to_rad(azimuth)
+	var el := deg_to_rad(maxf(elevation, 2.0))
+	var to_sun := Vector3(sin(az) * cos(el), sin(el), -cos(az) * cos(el))
+	sun.look_at_from_position(Vector3.ZERO, -to_sun, Vector3.UP if absf(to_sun.y) < 0.99 else Vector3.FORWARD)
+
+	# Warmth: 0 at noon, 1 at the horizon.
+	var warm := 1.0 - smoothstep(3.0, 45.0, maxf(sun_el, 0.0))
+	var day_sun := Color(1.0, 0.97, 0.92).lerp(Color(1.0, 0.62, 0.36), warm)
+	var day_zenith := Color(0.10, 0.30, 0.68).lerp(Color(0.14, 0.26, 0.52), warm)
+	var day_horizon := Color(0.60, 0.76, 0.90).lerp(Color(0.96, 0.70, 0.50), warm * 0.85)
+	var day_energy := lerpf(1.0, 0.7, warm) * smoothstep(-2.0, 5.0, sun_el)
+	var night_sun := Color(0.60, 0.70, 0.95)
+	var sun_col := night_sun.lerp(day_sun, day)
+	var zenith := Color(0.025, 0.045, 0.11).lerp(day_zenith, day)
+	var horizon := Color(0.08, 0.12, 0.24).lerp(day_horizon, day)
+	sun.light_color = sun_col
+	sun.light_energy = maxf(day_energy * 1.3, 0.2 * (1.0 - day))
+	var sky_energy := lerpf(0.6, lerpf(1.0, 0.85, warm), day)
+
+	# Below the horizon the sky shows where the faded ocean plane ends: match the fog.
+	var fog_col := horizon.lerp(Color(0.70, 0.80, 0.90) * lerpf(0.12, 1.0, day), 0.3)
+	var ground := fog_col.lerp(Color(0.10, 0.26, 0.42) * lerpf(0.15, 1.0, day), 0.35)
+	sky_material.set_shader_parameter("zenith_color", zenith)
+	sky_material.set_shader_parameter("horizon_color", horizon)
+	sky_material.set_shader_parameter("ground_color", ground)
+	sky_material.set_shader_parameter("sun_color", day_sun)
+	sky_material.set_shader_parameter("sky_energy", sky_energy)
+	var lit := Color(1.0, 0.97, 0.93).lerp(Color(1.0, 0.80, 0.62), warm)
+	var shade := Color(0.66, 0.71, 0.80).lerp(Color(0.58, 0.52, 0.62), warm)
+	sky_material.set_shader_parameter("cloud_lit", Color(0.10, 0.12, 0.18).lerp(lit, day))
+	sky_material.set_shader_parameter("cloud_shade", Color(0.04, 0.05, 0.08).lerp(shade, day))
+
+	# Fog matches the horizon haze so distant terrain/water melt into the sky.
+	environment.fog_light_color = fog_col
+	environment.fog_sun_scatter = 0.25 * day
+	environment.ambient_light_energy = lerpf(0.45, 0.6, day)

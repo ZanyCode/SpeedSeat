@@ -1,0 +1,490 @@
+class_name Island
+extends Node3D
+## Procedural Caribbean island: analytic height/surface functions (the physics contract,
+## see ARCHITECTURE.md) plus a chunked terrain mesh with two LODs.
+##
+## Shape: a union of ellipse "blobs" gives a signed coast distance d (metres, + inland).
+## Land height = beach ramp + rolling hills + a few volcanic peaks; the sea floor forms a
+## shallow lagoon ringed by a coral reef (crest just below the surface) that drops into
+## deep ocean. The airport rectangle from AirportLayout is flattened to RUNWAY_ELEVATION.
+##
+## The same height grid (20 m) is shared by the mesh, the water depth texture and the
+## vegetation scatter (see ensure_grid / grid_height).
+
+enum Surface { WATER, SAND, GRASS, ROCK, RUNWAY }
+
+## Height grid / terrain mesh domain.
+const GRID_X0 := -2880.0
+const GRID_Z0 := -3360.0
+const CELL := 20.0
+const NX := 384            ## cells along x (7680 m)
+const NZ := 288            ## cells along z (5760 m)
+const CHUNK_CELLS := 48    ## 960 m chunks -> 8 x 6 chunks
+const LOD1_STRIDE := 2     ## far LOD uses every 2nd grid vertex (40 m)
+const LOD1_CELLS := 24     ## CHUNK_CELLS / LOD1_STRIDE
+const CHUNKS_X := 8        ## NX / CHUNK_CELLS
+const CHUNKS_Z := 6        ## NZ / CHUNK_CELLS
+const LOD0_RANGE := 2600.0 ## metres from the chunk centre where LOD1 takes over
+const SKIRT_DEPTH := 12.0
+
+## Island body: ellipses (centre x, centre z, radius x, radius z).
+const BLOBS: Array[Vector4] = [
+	Vector4(800.0, -700.0, 2500.0, 1450.0),
+	Vector4(0.0, 500.0, 1000.0, 340.0),       # airport lobe
+	Vector4(2900.0, -250.0, 1000.0, 760.0),   # east hills
+	Vector4(2300.0, -1900.0, 1100.0, 560.0),  # north-east peninsula
+	Vector4(-1150.0, -450.0, 720.0, 540.0),   # western headland
+]
+## Small sandy cays in the lagoon.
+const CAYS: Array[Vector4] = [
+	Vector4(-1650.0, 1150.0, 150.0, 85.0),
+	Vector4(1500.0, 1080.0, 110.0, 70.0),
+	Vector4(-2150.0, -1400.0, 95.0, 60.0),
+]
+## Peaks: (centre x, centre z, radius, height). The first one is the volcano.
+const PEAKS: Array[Vector4] = [
+	Vector4(450.0, -1150.0, 1300.0, 390.0),
+	Vector4(2750.0, -450.0, 850.0, 170.0),
+	Vector4(1750.0, -1750.0, 800.0, 150.0),
+	Vector4(-1150.0, -600.0, 520.0, 95.0),
+]
+
+static var _n_coast: FastNoiseLite
+static var _n_hills: FastNoiseLite
+static var _n_detail: FastNoiseLite
+static var _n_reef: FastNoiseLite
+static var _n_ridge: FastNoiseLite
+static var _n_var: FastNoiseLite
+
+## Grid data, row-major (NX + 1) * (NZ + 1).
+static var _gh := PackedFloat32Array()   # height
+static var _gd := PackedFloat32Array()   # coast distance
+static var _gn := PackedVector3Array()   # normal
+static var _gc := PackedColorArray()     # material weights (R sand, G jungle, B rock, A variation)
+static var _rows: Array = []
+
+static var last_build_ms := 0
+
+
+# ---------------------------------------------------------------- contract ---
+
+## Terrain height in metres (may be negative: sea floor). Deterministic and cheap.
+static func height_at(x: float, z: float) -> float:
+	return _eval(x, z).x
+
+
+## Surface type for wheels / vegetation: Island.Surface.*
+static func surface_at(x: float, z: float) -> int:
+	if is_paved(x, z):
+		return Surface.RUNWAY
+	var s := _eval(x, z)
+	if s.x < 0.0:
+		return Surface.WATER
+	var hx := _eval(x + 4.0, z).x
+	var hz := _eval(x, z + 4.0).x
+	var slope := Vector2(hx - s.x, hz - s.x).length() / 4.0
+	if _rock_weight(s.x, slope) > 0.5:
+		return Surface.ROCK
+	if _sand_weight(x, z, s.x, s.y) > 0.5:
+		return Surface.SAND
+	return Surface.GRASS
+
+
+## Signed distance to the (noisy) coastline in metres, positive inland.
+static func coast_distance(x: float, z: float) -> float:
+	return _eval(x, z).y
+
+
+## Paved areas (runway, apron, taxiway connectors, turn pads) as XZ rectangles
+## (Rect2.position = (min x, min z)). Shared with airport.gd so visuals match physics.
+static func paved_rects() -> Array[Rect2]:
+	var rc := AirportLayout.RUNWAY_CENTER
+	var half_l := AirportLayout.RUNWAY_LENGTH * 0.5
+	var half_w := AirportLayout.RUNWAY_WIDTH * 0.5
+	var ac := AirportLayout.APRON_CENTER
+	var asz := AirportLayout.APRON_SIZE
+	var runway_north := rc.z - half_w
+	var apron_south := ac.z + asz.y * 0.5
+	var out: Array[Rect2] = [
+		Rect2(rc.x - half_l, rc.z - half_w, half_l * 2.0, half_w * 2.0),
+		Rect2(ac.x - asz.x * 0.5, ac.z - asz.y * 0.5, asz.x, asz.y),
+		# Taxiway connectors apron -> runway.
+		Rect2(ac.x - asz.x * 0.5 + 8.0, apron_south, 16.0, runway_north - apron_south),
+		Rect2(ac.x + asz.x * 0.5 - 24.0, apron_south, 16.0, runway_north - apron_south),
+		# Turn pads at both runway ends (north side).
+		Rect2(rc.x - half_l, runway_north - 14.0, 36.0, 14.0),
+		Rect2(rc.x + half_l - 36.0, runway_north - 14.0, 36.0, 14.0),
+	]
+	return out
+
+
+static func is_paved(x: float, z: float) -> bool:
+	var p := Vector2(x, z)
+	for r in paved_rects():
+		if r.has_point(p):
+			return true
+	return false
+
+
+# ------------------------------------------------------------ height model ---
+
+static func _ensure_noise() -> void:
+	if _n_coast:
+		return
+	_n_coast = _make_noise(101, 1.0 / 900.0, 3)
+	_n_hills = _make_noise(202, 1.0 / 650.0, 4)
+	_n_detail = _make_noise(303, 1.0 / 160.0, 2)
+	_n_reef = _make_noise(404, 1.0 / 700.0, 2)
+	_n_ridge = _make_noise(505, 1.0 / 260.0, 3)
+	_n_ridge.fractal_type = FastNoiseLite.FRACTAL_RIDGED
+	_n_var = _make_noise(606, 1.0 / 420.0, 3)
+
+
+static func _make_noise(seed_value: int, freq: float, octaves: int) -> FastNoiseLite:
+	var n := FastNoiseLite.new()
+	n.seed = seed_value
+	n.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	n.frequency = freq
+	n.fractal_type = FastNoiseLite.FRACTAL_FBM
+	n.fractal_octaves = octaves
+	return n
+
+
+## Approximate signed distance to an ellipse boundary (positive inside).
+static func _ellipse_dist(x: float, z: float, b: Vector4) -> float:
+	var px := (x - b.x) / b.z
+	var pz := (z - b.y) / b.w
+	var r := sqrt(px * px + pz * pz)
+	var gx := px / b.z
+	var gz := pz / b.w
+	var g := sqrt(gx * gx + gz * gz)
+	if g < 1e-7:
+		return minf(b.z, b.w)
+	return (1.0 - r) * r / g
+
+
+static func _smax(a: float, b: float, k: float) -> float:
+	var h := maxf(k - absf(a - b), 0.0) / k
+	return maxf(a, b) + h * h * k * 0.25
+
+
+## Returns Vector2(height, coast distance).
+static func _eval(x: float, z: float) -> Vector2:
+	_ensure_noise()
+	var d := -1.0e9
+	for b in BLOBS:
+		d = _smax(d, _ellipse_dist(x, z, b), 300.0)
+	# Coast noise, damped near the airport so the flat area stays on land.
+	var coast_amp := 1.0 - 0.75 * _flat_weight(x, z)
+	d += coast_amp * (210.0 * _n_coast.get_noise_2d(x, z) + 45.0 * _n_detail.get_noise_2d(x, z))
+	for c in CAYS:
+		d = maxf(d, _ellipse_dist(x, z, c) + 8.0 * _n_detail.get_noise_2d(x * 3.0, z * 3.0))
+
+	var h: float
+	if d >= 0.0:
+		var beach := 2.3 * smoothstep(0.0, 90.0, d)
+		var inland := smoothstep(40.0, 420.0, d)
+		var hills := 42.0 + 40.0 * _n_hills.get_noise_2d(x, z)
+		h = beach + inland * hills
+	else:
+		var e := -d
+		var reef := 400.0 + 130.0 * _n_reef.get_noise_2d(x, z)
+		var floor_h := -0.2 - 2.6 * smoothstep(0.0, 170.0, e) - 2.4 * smoothstep(170.0, reef, e)
+		# Sand banks and coral heads in the lagoon.
+		floor_h += 1.0 * _n_var.get_noise_2d(x * 2.3, z * 2.3) * smoothstep(40.0, 220.0, e)
+		var crest := exp(-pow((e - reef) / 50.0, 2.0))
+		var open := smoothstep(-0.5, -0.2, _n_reef.get_noise_2d(x * 3.1 + 900.0, z * 3.1))
+		floor_h = lerpf(floor_h, -0.5, crest * open)
+		var outside := smoothstep(reef + 25.0, reef + 420.0, e)
+		floor_h = lerpf(floor_h, -50.0 - 30.0 * smoothstep(reef + 420.0, reef + 1600.0, e), outside)
+		h = floor_h
+
+	# Volcanic peaks with ridged erosion gullies.
+	var m := 0.0
+	for i in PEAKS.size():
+		var p := PEAKS[i]
+		var dist := Vector2(x - p.x, z - p.y).length()
+		var t := 1.0 - dist / p.z
+		if t <= 0.0:
+			continue
+		var prof := t * t * (3.0 - 2.0 * t)
+		if i == 0:
+			prof = 0.55 * pow(t, 1.9) + 0.45 * prof
+			prof -= 0.07 * exp(-pow(dist / 85.0, 2.0))  # small crater
+		m += p.w * prof
+	if m > 0.0:
+		var ridge := _n_ridge.get_noise_2d(x, z)
+		m *= 0.94 + 0.12 * ridge
+		h += m * smoothstep(-200.0, 260.0, d)
+
+	# Approach corridors: keep the terrain below a ~3 deg obstacle clearance surface
+	# beyond both runway ends (blended out sideways and with distance).
+	var rc := AirportLayout.RUNWAY_CENTER
+	var beyond := absf(x - rc.x) - AirportLayout.FLAT_AREA_HALF.x
+	if beyond > 0.0:
+		var half_w := 120.0 + 0.15 * beyond
+		var wl := 1.0 - smoothstep(half_w, half_w + 260.0, absf(z - rc.z))
+		var wa := 1.0 - smoothstep(1800.0, 2700.0, beyond)
+		var h_max := AirportLayout.RUNWAY_ELEVATION + 0.04 * beyond
+		if h > h_max:
+			h = lerpf(h, h_max, wl * wa)
+
+	# Airport flat area.
+	var fc := AirportLayout.FLAT_AREA_CENTER
+	var fh := AirportLayout.FLAT_AREA_HALF
+	var fx := maxf(absf(x - fc.x) - fh.x, 0.0)
+	var fz := maxf(absf(z - fc.z) - fh.y, 0.0)
+	var fd := sqrt(fx * fx + fz * fz)
+	if fd < AirportLayout.FLAT_BLEND:
+		var w := 1.0 - smoothstep(0.0, AirportLayout.FLAT_BLEND, fd)
+		h = lerpf(h, AirportLayout.RUNWAY_ELEVATION, w)
+	return Vector2(h, d)
+
+
+static func _sand_weight(x: float, z: float, h: float, d: float) -> float:
+	var bw := 70.0 + 30.0 * _n_detail.get_noise_2d(x * 0.7, z * 0.7)
+	return (1.0 - smoothstep(bw * 0.55, bw, d)) * (1.0 - smoothstep(4.5, 8.0, h))
+
+
+static func _rock_weight(h: float, slope: float) -> float:
+	return maxf(smoothstep(0.55, 0.85, slope), smoothstep(270.0, 340.0, h) * 0.85)
+
+
+static func _flat_weight(x: float, z: float) -> float:
+	var fc := AirportLayout.FLAT_AREA_CENTER
+	var fh := AirportLayout.FLAT_AREA_HALF
+	var fx := maxf(absf(x - fc.x) - fh.x, 0.0)
+	var fz := maxf(absf(z - fc.z) - fh.y, 0.0)
+	return 1.0 - smoothstep(0.0, AirportLayout.FLAT_BLEND * 0.7, sqrt(fx * fx + fz * fz))
+
+
+# ------------------------------------------------------------- height grid ---
+
+## Builds the shared 20 m grid (heights, coast distance, normals, material weights)
+## on all CPU cores. Safe to call repeatedly.
+static func ensure_grid() -> void:
+	if not _gh.is_empty():
+		return
+	var t0 := Time.get_ticks_msec()
+	_ensure_noise()
+	_rows.clear()
+	_rows.resize(NZ + 1)
+	var task := WorkerThreadPool.add_group_task(_grid_row_pass1, NZ + 1, -1, true, "Island heights")
+	WorkerThreadPool.wait_for_group_task_completion(task)
+	for r in NZ + 1:
+		_gh.append_array(_rows[r][0])
+		_gd.append_array(_rows[r][1])
+	task = WorkerThreadPool.add_group_task(_grid_row_pass2, NZ + 1, -1, true, "Island shading")
+	WorkerThreadPool.wait_for_group_task_completion(task)
+	for r in NZ + 1:
+		_gn.append_array(_rows[r][0])
+		_gc.append_array(_rows[r][1])
+	_rows.clear()
+	last_build_ms = Time.get_ticks_msec() - t0
+
+
+static func _grid_row_pass1(r: int) -> void:
+	var z := GRID_Z0 + r * CELL
+	var hs := PackedFloat32Array()
+	var ds := PackedFloat32Array()
+	hs.resize(NX + 1)
+	ds.resize(NX + 1)
+	for c in NX + 1:
+		var s := _eval(GRID_X0 + c * CELL, z)
+		hs[c] = s.x
+		ds[c] = s.y
+	_rows[r] = [hs, ds]
+
+
+static func _grid_row_pass2(r: int) -> void:
+	var z := GRID_Z0 + r * CELL
+	var ns := PackedVector3Array()
+	var cs := PackedColorArray()
+	ns.resize(NX + 1)
+	cs.resize(NX + 1)
+	var stride := NX + 1
+	var rm := maxi(r - 1, 0)
+	var rp := mini(r + 1, NZ)
+	for c in NX + 1:
+		var cm := maxi(c - 1, 0)
+		var cp := mini(c + 1, NX)
+		var i := r * stride + c
+		var dx := (_gh[r * stride + cp] - _gh[r * stride + cm]) / ((cp - cm) * CELL)
+		var dz := (_gh[rp * stride + c] - _gh[rm * stride + c]) / ((rp - rm) * CELL)
+		ns[c] = Vector3(-dx, 1.0, -dz).normalized()
+		var x := GRID_X0 + c * CELL
+		var h := _gh[i]
+		var d := _gd[i]
+		var v := _n_var.get_noise_2d(x, z) * 0.5 + 0.5
+		var slope := Vector2(dx, dz).length()
+		var sand := _sand_weight(x, z, h, d)
+		var rock := _rock_weight(h, slope)
+		var jungle := smoothstep(40.0, 260.0, d) * clampf(0.6 + 1.2 * v, 0.0, 1.0)
+		jungle *= 1.0 - 0.95 * _flat_weight(x, z)
+		if h < 0.0:
+			sand = 1.0
+			jungle = smoothstep(0.45, 0.75, v) * smoothstep(30.0, 150.0, -d)  # seagrass
+			rock = 0.0
+		cs[c] = Color(sand, jungle, rock, v)
+	_rows[r] = [ns, cs]
+
+
+## Bilinear height from the precomputed grid (matches the rendered mesh closely).
+static func grid_height(x: float, z: float) -> float:
+	ensure_grid()
+	var fx := clampf((x - GRID_X0) / CELL, 0.0, NX - 0.001)
+	var fz := clampf((z - GRID_Z0) / CELL, 0.0, NZ - 0.001)
+	var c := int(fx)
+	var r := int(fz)
+	var tx := fx - c
+	var tz := fz - r
+	var i := r * (NX + 1) + c
+	var h0 := lerpf(_gh[i], _gh[i + 1], tx)
+	var h1 := lerpf(_gh[i + NX + 1], _gh[i + NX + 2], tx)
+	return lerpf(h0, h1, tz)
+
+
+## Nearest-sample grid lookups used by the vegetation scatter.
+static func grid_index(x: float, z: float) -> int:
+	var c := clampi(roundi((x - GRID_X0) / CELL), 0, NX)
+	var r := clampi(roundi((z - GRID_Z0) / CELL), 0, NZ)
+	return r * (NX + 1) + c
+
+
+static func grid_coast_distance(i: int) -> float:
+	return _gd[i]
+
+
+static func grid_weights(i: int) -> Color:
+	return _gc[i]
+
+
+static func grid_normal(i: int) -> Vector3:
+	return _gn[i]
+
+
+static func grid_heights() -> PackedFloat32Array:
+	ensure_grid()
+	return _gh
+
+
+# ---------------------------------------------------------------- the mesh ---
+
+func _ready() -> void:
+	var t0 := Time.get_ticks_msec()
+	ensure_grid()
+	var mat := ShaderMaterial.new()
+	mat.shader = load("res://shaders/terrain.gdshader")
+	mat.set_shader_parameter("detail_tex", WorldNoiseTextures.detail_texture())
+	var idx0 := _grid_indices(CHUNK_CELLS)
+	var idx1 := _grid_indices(LOD1_CELLS)
+	var chunks := 0
+	for cz in CHUNKS_Z:
+		for cx in CHUNKS_X:
+			var c0 := cx * CHUNK_CELLS
+			var r0 := cz * CHUNK_CELLS
+			var hmax := -1.0e9
+			for r in range(r0, r0 + CHUNK_CELLS + 1, 2):
+				for c in range(c0, c0 + CHUNK_CELLS + 1, 2):
+					hmax = maxf(hmax, _gh[r * (NX + 1) + c])
+			if hmax < -7.0:
+				continue  # deep water only: the opaque deep ocean hides it anyway
+			chunks += 1
+			var lod0 := _chunk_instance(c0, r0, 1, idx0, mat)
+			lod0.visibility_range_end = LOD0_RANGE
+			lod0.visibility_range_end_margin = 60.0
+			lod0.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+			lod0.name = "Chunk_%d_%d" % [cx, cz]
+			add_child(lod0)
+			var lod1 := _chunk_instance(c0, r0, LOD1_STRIDE, idx1, mat)
+			lod1.visibility_range_begin = LOD0_RANGE
+			lod1.visibility_range_begin_margin = 60.0
+			lod1.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			lod1.name = "Chunk_%d_%d_far" % [cx, cz]
+			add_child(lod1)
+	print("Island: grid %d ms, %d chunks, total %d ms" % [last_build_ms, chunks, Time.get_ticks_msec() - t0])
+
+
+## Index buffer for an n x n cell grid plus a skirt ring (shared by all chunks).
+static func _grid_indices(n: int) -> PackedInt32Array:
+	var idx := PackedInt32Array()
+	var w := n + 1
+	for r in n:
+		for c in n:
+			var i00 := r * w + c
+			var i10 := i00 + 1
+			var i01 := i00 + w
+			var i11 := i01 + 1
+			idx.append_array([i00, i10, i01, i10, i11, i01])
+	# Skirt: ring vertices follow the grid vertices (perimeter order), offset by w*w.
+	var ring := _perimeter(n)
+	var base := w * w
+	var m := ring.size()
+	for k in m:
+		var a := ring[k]
+		var b := ring[(k + 1) % m]
+		var a2 := base + k
+		var b2 := base + (k + 1) % m
+		# Both windings so the skirt is visible from either side.
+		idx.append_array([a, b, a2, b, b2, a2, a, a2, b, b, a2, b2])
+	return idx
+
+
+static func _perimeter(n: int) -> PackedInt32Array:
+	var w := n + 1
+	var ring := PackedInt32Array()
+	for c in n:
+		ring.append(c)
+	for r in n:
+		ring.append(r * w + n)
+	for c in range(n, 0, -1):
+		ring.append(n * w + c)
+	for r in range(n, 0, -1):
+		ring.append(r * w)
+	return ring
+
+
+func _chunk_instance(c0: int, r0: int, stride: int, idx: PackedInt32Array, mat: Material) -> MeshInstance3D:
+	var n := CHUNK_CELLS if stride == 1 else LOD1_CELLS
+	var w := n + 1
+	var verts := PackedVector3Array()
+	var norms := PackedVector3Array()
+	var cols := PackedColorArray()
+	verts.resize(w * w)
+	norms.resize(w * w)
+	cols.resize(w * w)
+	var paved := paved_rects()
+	var k := 0
+	for rr in w:
+		var r := r0 + rr * stride
+		var z := GRID_Z0 + r * CELL
+		for cc in w:
+			var c := c0 + cc * stride
+			var gi := r * (NX + 1) + c
+			var x := GRID_X0 + c * CELL
+			var y := _gh[gi]
+			# Sink the terrain a little under the paved surfaces (visual only).
+			for pr in paved:
+				if pr.grow(3.0).has_point(Vector2(x, z)):
+					y -= 0.35
+					break
+			verts[k] = Vector3(x, y, z)
+			norms[k] = _gn[gi]
+			cols[k] = _gc[gi]
+			k += 1
+	for p in _perimeter(n):
+		verts.append(verts[p] - Vector3(0.0, SKIRT_DEPTH, 0.0))
+		norms.append(norms[p])
+		cols.append(cols[p])
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_NORMAL] = norms
+	arrays[Mesh.ARRAY_COLOR] = cols
+	arrays[Mesh.ARRAY_INDEX] = idx
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	mesh.surface_set_material(0, mat)
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	return mi
