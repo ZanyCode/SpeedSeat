@@ -25,19 +25,19 @@ const GEAR_WHEEL_RADIUS := 0.20          ## visual hint for the model (contact =
 ## ModelIds.EYE_POINT (the camera rig prefers the model's constant when it exists).
 const EYE_POINT := Vector3(-0.28, 0.36, -0.42)
 ## Tail tie-down / skid: touches the ground at ~12 deg nose-up on the mains (tail strike).
-const TAIL_SKID := Vector3(0.0, -0.2, 5.0)
+const TAIL_SKID := Vector3(0.0, 0.04, 5.0)  # fuselage underside at the tail (matches the model)
 ## Points that must never touch anything (crash): prop tip (bottom), wing tips, nose, roof, fin.
 const PROP_CENTER := Vector3(0.0, -0.02, -2.36)
 const PROP_RADIUS := 0.965
 const CRASH_POINTS: Array[Vector3] = [
 	Vector3(0.0, -0.985, -2.36),  # prop tip at the bottom (0.2 m ground clearance)
 	Vector3(0.0, -0.02, -2.5),    # spinner / nose
-	Vector3(-5.5, 1.0, 0.1),      # left wing tip
-	Vector3(5.5, 1.0, 0.1),       # right wing tip
-	Vector3(0.0, 1.2, -0.2),      # cabin roof / wing centre
-	Vector3(0.0, 1.7, 5.3),       # top of the fin
-	Vector3(-1.7, 0.1, 5.2),      # left stabiliser tip
-	Vector3(1.7, 0.1, 5.2),       # right stabiliser tip
+	Vector3(-5.5, 1.07, 0.65),    # left wing tip
+	Vector3(5.5, 1.07, 0.65),     # right wing tip
+	Vector3(0.0, 1.07, -0.2),     # cabin roof / wing centre
+	Vector3(0.0, 1.5, 5.2),       # top of the fin
+	Vector3(-1.72, 0.12, 5.0),      # left stabiliser tip
+	Vector3(1.72, 0.12, 5.0),      # right stabiliser tip
 ]
 
 # ------------------------------------------------------------ mass & inertia ---
