@@ -596,10 +596,15 @@ func _is_any(spec: String) -> bool:
 
 
 ## "any", "#2" (device index) or a name pattern (see _spec_matches_name).
+const NOT_A_FLIGHT_DEVICE := "SpaceMouse|3Dconnexion|SpacePilot|SpaceNavigator"
+
+
 func _device_matches(spec: String, joy: int) -> bool:
 	spec = spec.strip_edges()
 	if _is_any(spec):
-		return true
+		# Non-flight devices that also show up as joypads (3D mice for CAD, ...) never feed
+		# the generic "any" bindings; bind them by name explicitly if really wanted.
+		return not spec_matches_name(NOT_A_FLIGHT_DEVICE, joy_name(joy))
 	if spec.begins_with("#"):
 		return spec.substr(1).to_int() == joy
 	return spec_matches_name(spec, joy_name(joy))
