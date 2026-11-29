@@ -2,9 +2,9 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dnswq2tfw3lgv"
-path.s3tc="res://.godot/imported/concrete_albedo.png-4d1504406da6c4562c3745dd8460cbc1.s3tc.ctex"
-path.etc2="res://.godot/imported/concrete_albedo.png-4d1504406da6c4562c3745dd8460cbc1.etc2.ctex"
+uid="uid://dcdi3po1o0pbc"
+path.s3tc="res://.godot/imported/veg_imp_normal.webp-bafafef52847d1a48d454dac9f404e11.s3tc.ctex"
+path.etc2="res://.godot/imported/veg_imp_normal.webp-bafafef52847d1a48d454dac9f404e11.etc2.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
@@ -12,8 +12,8 @@ metadata={
 
 [deps]
 
-source_file="res://assets/airport/concrete_albedo.png"
-dest_files=["res://.godot/imported/concrete_albedo.png-4d1504406da6c4562c3745dd8460cbc1.s3tc.ctex", "res://.godot/imported/concrete_albedo.png-4d1504406da6c4562c3745dd8460cbc1.etc2.ctex"]
+source_file="res://assets/vegetation/textures/veg_imp_normal.webp"
+dest_files=["res://.godot/imported/veg_imp_normal.webp-bafafef52847d1a48d454dac9f404e11.s3tc.ctex", "res://.godot/imported/veg_imp_normal.webp-bafafef52847d1a48d454dac9f404e11.etc2.ctex"]
 
 [params]
 

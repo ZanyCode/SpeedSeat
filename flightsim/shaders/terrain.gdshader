@@ -13,21 +13,21 @@ uniform sampler2D detail_tex : filter_linear_mipmap, repeat_enable;
 uniform sampler2DArray albedo_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2DArray normal_tex : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform float tex_detail_range = 2200.0;   // beyond: tints only (cheaper, no shimmering)
-uniform float normal_strength = 0.9;
+uniform float normal_strength = 0.5;
 uniform float normal_range = 400.0;        // normal-map taps only closer than this (0 = off)
 
 // Layer order: 0 sand, 1 wet sand, 2 grass, 3 dry grass, 4 forest floor, 5 mossy rock,
 // 6 volcanic rock, 7 laterite dirt, 8 mangrove mud, 9 meadow.
 uniform vec3 c_sand : source_color = vec3(0.95, 0.88, 0.72);
 uniform vec3 c_wet : source_color = vec3(0.66, 0.58, 0.45);
-uniform vec3 c_grass : source_color = vec3(0.24, 0.31, 0.11);
-uniform vec3 c_dry : source_color = vec3(0.64, 0.56, 0.30);
+uniform vec3 c_grass : source_color = vec3(0.25, 0.30, 0.12);
+uniform vec3 c_dry : source_color = vec3(0.56, 0.50, 0.29);
 uniform vec3 c_forest : source_color = vec3(0.13, 0.15, 0.07);
-uniform vec3 c_moss : source_color = vec3(0.33, 0.37, 0.25);
-uniform vec3 c_rock : source_color = vec3(0.36, 0.33, 0.31);
+uniform vec3 c_moss : source_color = vec3(0.25, 0.28, 0.19);
+uniform vec3 c_rock : source_color = vec3(0.25, 0.23, 0.22);
 uniform vec3 c_dirt : source_color = vec3(0.56, 0.42, 0.30);
 uniform vec3 c_mud : source_color = vec3(0.26, 0.24, 0.18);
-uniform vec3 c_meadow : source_color = vec3(0.30, 0.40, 0.13);
+uniform vec3 c_meadow : source_color = vec3(0.29, 0.36, 0.14);
 uniform vec3 seafloor_color : source_color = vec3(0.90, 0.85, 0.70);
 uniform vec3 seagrass_color : source_color = vec3(0.36, 0.42, 0.24);
 uniform vec3 canopy_color : source_color = vec3(0.07, 0.17, 0.04);
@@ -35,6 +35,9 @@ uniform vec3 canopy_color : source_color = vec3(0.07, 0.17, 0.04);
 uniform vec4 roads[24];          // segments x0, z0, x1, z1
 uniform int road_count = 0;
 uniform float road_width = 3.2;
+uniform vec4 paths[32];          // village footpaths (segments), narrower than roads
+uniform int path_count = 0;
+uniform float path_width = 1.3;
 
 varying vec3 v_world;
 varying vec3 v_wnormal;
@@ -95,14 +98,18 @@ void fragment() {
 	float sand = smoothstep(0.30, 0.70, w.r + (n_mid.r - 0.5) * 0.45 + (n_fine.g - 0.5) * 0.12) * (1.0 - rock * 0.7);
 	float wet = (1.0 - smoothstep(0.1, 1.1, h + (n_fine.r - 0.5) * 0.3)) * sand;
 	float forest = smoothstep(0.15, 0.85, w.g + (n_mid.r - 0.5) * 0.35);
-	float dryk = smoothstep(0.15, 0.75, dry + (n_far.b - 0.5) * 0.5 + (n_mid.g - 0.5) * 0.25);
+	// Wide, noisy hand-over so dry patches fade out over 50-100 m instead of cookie-cutter edges.
+	float dryk = smoothstep(0.02, 0.98, dry + (n_far.b - 0.5) * 0.45 + (n_mid.g - 0.5) * 0.3 + (n_fine.b - 0.5) * 0.12);
 	// Laterite: bare red patches in the dry scrub and in garden plots.
-	float dirt = dryk * smoothstep(0.62, 0.8, texture(detail_tex, p / 23.0).g * 0.7 + n_mid.b * 0.4) * 0.7
-			+ cult * smoothstep(0.6, 0.72, texture(detail_tex, p / 140.0).g) * 0.8;
+	float dirt = dryk * smoothstep(0.62, 0.8, texture(detail_tex, p / 23.0).g * 0.7 + n_mid.b * 0.4) * 0.7;
 	float road = 0.0;
 	for (int i = 0; i < road_count; i++) {
 		float rd = seg_dist(p, roads[i]);
 		road = max(road, 1.0 - smoothstep(road_width * 0.6, road_width * (1.0 + 0.3 * n_fine.r), rd));
+	}
+	for (int i = 0; i < path_count; i++) {
+		float pd = seg_dist(p, paths[i]);
+		road = max(road, 0.85 * (1.0 - smoothstep(path_width * 0.4, path_width * (1.0 + 0.5 * n_fine.g), pd)));
 	}
 
 	// layer weights (sum normalised below)
@@ -116,7 +123,8 @@ void fragment() {
 	wl[3] = grassy * dryk;
 	wl[9] = grassy * (1.0 - dryk) * cult;
 	wl[4] = vegetated * forest * (1.0 - mang);
-	wl[5] = land * rock * clamp(mont + forest * 0.5 + (1.0 - dryk) * 0.3 - smoothstep(280.0, 340.0, h), 0.0, 1.0);
+	// Moss on wet / montane rock; bare dark basalt and scree towards the summit and crater.
+	wl[5] = land * rock * clamp(mont + forest * 0.5 + (1.0 - dryk) * 0.3 - 2.0 * smoothstep(300.0, 350.0, h), 0.0, 1.0);
 	wl[6] = land * rock - wl[5];
 	wl[7] = (grassy + wl[4] * 0.3) * dirt;
 	wl[2] *= 1.0 - dirt; wl[3] *= 1.0 - dirt; wl[9] *= 1.0 - dirt;
@@ -128,7 +136,7 @@ void fragment() {
 	wl[7] += road;
 
 	vec3 tints[10] = vec3[10](c_sand, c_wet, c_grass, c_dry, c_forest, c_moss, c_rock, c_dirt, c_mud, c_meadow);
-	float scales[10] = float[10](5.0, 6.0, 7.0, 6.5, 6.0, 14.0, 9.0, 6.0, 7.0, 6.0);
+	float scales[10] = float[10](5.0, 6.0, 7.0, 6.5, 6.0, 8.0, 7.0, 6.0, 7.0, 6.0);
 
 	// ------------------------------------------------------------- sampling
 	float total = 0.0;
@@ -162,6 +170,10 @@ void fragment() {
 	col *= 0.86 + 0.28 * n_far.r;
 	col *= mix(vec3(1.0), vec3(1.08, 1.02, 0.86), smoothstep(0.55, 0.85, n_far.g) * (1.0 - sand) * 0.6);
 	col *= 0.92 + 0.16 * n_mid.g;
+	// Grassland: patchy sun-bleached / lush variation so open ground never reads as lawn.
+	float grassw = (wl[2] + wl[3] + wl[9]) / max(total, 1e-3);
+	vec3 n_g = texture(detail_tex, p / 17.0).rgb;
+	col *= mix(vec3(1.0), mix(vec3(0.78, 0.82, 0.80), vec3(1.12, 1.06, 0.88), n_g.r) * (0.9 + 0.2 * n_fine.g), grassw);
 	// From height the forest floor reads as dark canopy (trees stand on it).
 	col = mix(col, canopy_color * (0.75 + 0.5 * n_mid.g), forest * (1.0 - mang) * smoothstep(250.0, 1500.0, dist) * 0.7);
 	// wet sand gloss band, darker waterline
@@ -176,7 +188,7 @@ void fragment() {
 	// ------------------------------------------------------------ normal
 	vec3 wn = v_wnormal;
 	if (want_n) {
-		float k = normal_strength * (1.0 - smoothstep(normal_range * 0.375, normal_range, dist));
+		float k = normal_strength * (1.0 - smoothstep(normal_range * 0.15, normal_range, dist));
 		wn = normalize(wn + vec3(nts.x, 0.0, -nts.y) * k);
 	}
 	NORMAL = normalize((VIEW_MATRIX * vec4(wn, 0.0)).xyz);

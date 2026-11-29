@@ -97,7 +97,7 @@ func _build() -> void:
 	add_child(_mmi)
 
 
-## Orographic cloud cap: a stationary lens of cloud hugging the volcano summit, trailing a
+## Orographic cloud cap: a stationary cumulus sitting on the volcano summit, trailing a
 ## little downwind (west). Same puff shader, but not wrapped and not drifting.
 func _build_cap() -> void:
 	cap_material = material.duplicate() as ShaderMaterial
@@ -107,18 +107,32 @@ func _build_cap() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = SEED + 1
 	var recs := PackedFloat32Array()
-	var n := 130
-	for i in n:
+	# Built like the drifting cumulus (dome on a flat base) so it reads as a white summit
+	# cloud, not fog. Base ~130 m above the rim (>= 520 m: clear of the crater egg), centred
+	# slightly downwind (west).
+	var c := Vector3(peak.x - 120.0, peak.w + 130.0, peak.y)
+	var size := 1.25
+	var w := 360.0
+	var hgt := 300.0
+	var pts: Array = []
+	for k in 34:
+		var t := rng.randf()
+		var hy := pow(t, 0.8)
+		var rad := w * (1.0 - 0.6 * hy) * sqrt(rng.randf())
 		var a := rng.randf() * TAU
-		var rr := sqrt(rng.randf())
-		# Lens: wide and flat, thicker in the middle, stretched downwind (-X).
-		var x := peak.x + cos(a) * rr * 520.0 - rr * 160.0
-		var z := peak.y + sin(a) * rr * 380.0
-		var hy := (1.0 - rr) * rng.randf()
-		# Puff centres >= ~500 m: the cap must not swallow the crater easter egg (~411 m).
-		var y := peak.w + 115.0 + hy * 140.0 + rng.randf_range(0.0, 15.0)
-		var pr := rng.randf_range(110.0, 190.0) * (1.0 - 0.3 * rr)
-		recs.append_array([1, 0, 0, x, 0, 1, 0, y, 0, 0, 1, z, 1, 1, 1, 1, rng.randf(), hy, pr, rng.randf()])
+		var pr := lerpf(150.0, 95.0, hy) * size * rng.randf_range(0.7, 1.2)
+		pts.append([c + Vector3(cos(a) * rad * 1.3, hy * hgt + pr * 0.35, sin(a) * rad * 0.8), hy, pr])
+	for k in 10:
+		var a2 := rng.randf() * TAU
+		var rad2 := w * 0.75 * sqrt(rng.randf())
+		var pr2 := 140.0 * size * rng.randf_range(0.8, 1.2)
+		pts.append([c + Vector3(cos(a2) * rad2 * 1.3, pr2 * 0.3, sin(a2) * rad2 * 0.8), 0.0, pr2])
+	pts.sort_custom(func(p1, p2): return p1[1] < p2[1])
+	for pp in pts:
+		var p: Vector3 = pp[0]
+		recs.append_array([1, 0, 0, p.x, 0, 1, 0, p.y, 0, 0, 1, p.z, 1, 1, 1, 1,
+			rng.randf(), float(pp[1]), float(pp[2]), rng.randf()])
+	var n := pts.size()
 	var quad := QuadMesh.new()
 	quad.size = Vector2(1.0, 1.0)
 	var mm := MultiMesh.new()

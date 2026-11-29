@@ -30,6 +30,8 @@ Main (main.gd)
 ├─ Water            scripts/world/water.gd + shaders/water.gdshader
 ├─ Airport          scripts/world/airport.gd              runway, markings, apron, hangar, tower, windsock
 ├─ Vegetation       scripts/world/vegetation.gd           plants, rocks, village (MultiMesh + impostors)
+├─ Life             scripts/world/life/life.gd            boats, birds, people, wildlife, easter eggs
+├─ Soundscape       scripts/audio/soundscape.gd           procedural airflow / stall horn / tyres / ambience
 ├─ Aircraft         scripts/aircraft/aircraft.gd          flight model (Node3D, own integration)
 │  └─ CessnaModel   scripts/aircraft/cessna_model.gd      procedural visual model + cockpit
 ├─ CameraRig        scripts/aircraft/camera_rig.gd        cockpit / chase / orbit / tower views
@@ -98,7 +100,7 @@ are derived from `accel_body_g` plus an attitude cue (pitch/roll), gains in
   mangrove, cultivated, plus sand / forest / rock) from height, slope, sea distance,
   windward east vs. leeward west and a moisture noise; `Island.grid_zones()` shares the same
   map with `Vegetation`. `shaders/terrain.gdshader` blends 10 photo texture layers
-  (`assets/terrain/terrain_*.png`, Texture2DArray) with two-tap anti-tiling, macro variation,
+  (`assets/terrain/terrain_*.jpg`, Texture2DArray) with two-tap anti-tiling, macro variation,
   dirt roads from `Island.ROADS` and world-space normal maps.
 * `Vegetation` scatters ~20 species (`assets/vegetation/plant_db.gd`, meshes in
   `assets/vegetation/meshes/`, one 8×8 atlas) per zone. Near: one MultiMesh per species
@@ -106,11 +108,17 @@ are derived from `accel_body_g` plus an attitude cue (pitch/roll), gains in
   it moved > 12 m. Far: chunked impostor MultiMeshes (`FarBig_*`, `FarMid_*`, `FarSmall_*`,
   `shaders/veg_impostor.gdshader`, 8 azimuths × 3 elevations + top). Near and far cross-fade
   with a screen-door dither. `apply_vegetation_quality(density, dist)` is the preset hook.
+  Near MultiMeshes cast no shadows; trees / palms / rocks within `SHADOW_NEAR` (80 m × range
+  scale) are moved into a shadow-casting twin (`NearShadow_<id>`), which keeps the shadow
+  pass small on dense slopes.
+* The small cays get a 4 m terrain patch (`CayPatch_<i>`) with a smooth waterline ramp over
+  the sunk LOD0 chunk; the water shader filters the sea-floor texture by hand so the foam
+  line follows the cay shape and not the 20 m grid.
 * Graphics presets (`scripts/settings/graphics_settings.gd`) scale vegetation density and
   range, terrain texture / normal-map range, shadows, and the Forward+ extras (SSAO on HIGH,
   SSAO + SSIL on ULTRA).
-* The plant bake pipeline (Blender scripts) lives outside the repo; the baked results are
-  committed.
+* The asset pipeline (Poly Haven download, Blender plant bakes, packing, compression) is in
+  `tools/asset_pipeline/` (`build.sh`); its results in `assets/` are committed.
 
 ## Testing
 * Headless logic tests: `godot --headless --path flightsim -s tests/run_tests.gd`

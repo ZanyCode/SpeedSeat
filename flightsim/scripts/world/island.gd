@@ -289,7 +289,7 @@ static func _sand_weight(x: float, z: float, h: float, d: float) -> float:
 
 static func _rock_weight(h: float, slope: float) -> float:
 	# Cloud forest reaches ~320 m; above it bare volcanic rock and scree.
-	return maxf(smoothstep(0.65, 0.95, slope), smoothstep(305.0, 355.0, h) * 0.85)
+	return maxf(smoothstep(0.7, 1.05, slope), smoothstep(345.0, 385.0, h) * 0.85)
 
 
 static func _flat_weight(x: float, z: float) -> float:
@@ -372,7 +372,7 @@ static func _grid_row_pass2(r: int) -> void:
 		var moist := 0.34 + 0.5 * east + 0.42 * smoothstep(70.0, 260.0, h) + 0.32 * _n_moist.get_noise_2d(x, z) \
 			+ clampf(lap * 0.12, -0.15, 0.3)
 		moist = clampf(moist, 0.0, 1.0)
-		var montane := smoothstep(195.0, 265.0, h) * (1.0 - smoothstep(320.0, 360.0, h))
+		var montane := smoothstep(195.0, 260.0, h) * (1.0 - smoothstep(355.0, 385.0, h))
 		var dry := (1.0 - smoothstep(0.22, 0.44, moist)) * (1.0 - smoothstep(140.0, 220.0, h)) * (1.0 - 0.7 * _flat_weight(x, z))
 		var vdist := Vector2(x - VILLAGE_CENTER.x, z - VILLAGE_CENTER.y).length()
 		var cult := (1.0 - smoothstep(260.0, 520.0, vdist + 120.0 * _n_mangrove.get_noise_2d(x * 1.7, z * 1.7))) \
@@ -381,9 +381,20 @@ static func _grid_row_pass2(r: int) -> void:
 			* (1.0 - smoothstep(20.0, 55.0, d)) * (1.0 - smoothstep(1.8, 3.2, h)) * smoothstep(0.35, 0.55, moist)
 		mang *= 1.0 - _flat_weight(x, z)
 		mang *= smoothstep(250.0, 400.0, vdist)
+		# The airport's south shore and its beaches stay sandy (beach views, beach bar).
+		mang *= smoothstep(900.0, 1200.0, Vector2(x - AirportLayout.RUNWAY_CENTER.x, z - AirportLayout.RUNWAY_CENTER.z).length())
+		for cay in CAYS:  # mangroves only in the sheltered bays of the main island
+			if _ellipse_dist(x, z, cay) > -150.0:
+				mang = 0.0
 		var jungle := smoothstep(30.0, 170.0, d) * smoothstep(0.33, 0.56, moist) * clampf(0.75 + 1.1 * v, 0.0, 1.0)
 		jungle = maxf(jungle, montane * 0.9)
 		jungle *= (1.0 - 0.95 * _flat_weight(x, z)) * (1.0 - 0.85 * cult)
+		# Approach corridors are cleared of trees (vegetation.gd): show scrubland there, not
+		# a dark canopy-coloured floor.
+		var rax := absf(x - AirportLayout.RUNWAY_CENTER.x) - AirportLayout.RUNWAY_LENGTH * 0.5
+		var rlat := absf(z - AirportLayout.RUNWAY_CENTER.z) - (70.0 + 0.12 * maxf(rax, 0.0))
+		jungle *= 1.0 - 0.85 * smoothstep(0.0, 60.0, rax) * (1.0 - smoothstep(1300.0, 1500.0, rax)) \
+			* (1.0 - smoothstep(-20.0, 30.0, rlat))
 		jungle = clampf(jungle + mang * 0.6, 0.0, 1.0)
 		# Stream beds: concave drainage lines (mostly the volcano's radial gullies) show
 		# their stony bed and break the canopy into ribbons.
@@ -452,14 +463,19 @@ static func grid_heights() -> PackedFloat32Array:
 
 # ---------------------------------------------------------------- the mesh ---
 
+## The terrain ShaderMaterial (Vegetation adds the village footpaths to it).
+var terrain_material: ShaderMaterial
+
+
 func _ready() -> void:
 	var t0 := Time.get_ticks_msec()
 	ensure_grid()
 	var mat := ShaderMaterial.new()
+	terrain_material = mat
 	mat.shader = load("res://shaders/terrain.gdshader")
 	mat.set_shader_parameter("detail_tex", WorldNoiseTextures.detail_texture())
-	mat.set_shader_parameter("albedo_tex", load("res://assets/terrain/terrain_albedo.png"))
-	mat.set_shader_parameter("normal_tex", load("res://assets/terrain/terrain_normal.png"))
+	mat.set_shader_parameter("albedo_tex", load("res://assets/terrain/terrain_albedo.jpg"))
+	mat.set_shader_parameter("normal_tex", load("res://assets/terrain/terrain_normal.jpg"))
 	var segs := PackedVector4Array()
 	for road in ROADS:
 		for i in road.size() - 1:
@@ -492,7 +508,78 @@ func _ready() -> void:
 			lod1.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			lod1.name = "Chunk_%d_%d_far" % [cx, cz]
 			add_child(lod1)
+	for i in CAYS.size():
+		add_child(_cay_patch(CAYS[i], mat, i))
 	print("Island: grid %d ms, %d chunks, total %d ms" % [last_build_ms, chunks, Time.get_ticks_msec() - t0])
+
+
+## The 20 m grid draws the small cays as octagons: a 4 m mesh from the exact height
+## function lies a few cm above the coarse one around each cay (round, noisy shoreline).
+func _cay_patch(cay: Vector4, mat: Material, index: int) -> MeshInstance3D:
+	const STEP := 4.0
+	var hx := cay.z + 60.0
+	var hz := cay.w + 60.0
+	var nx := int(ceilf(hx * 2.0 / STEP))
+	var nz := int(ceilf(hz * 2.0 / STEP))
+	var w := nx + 1
+	var verts := PackedVector3Array()
+	var norms := PackedVector3Array()
+	var cols := PackedColorArray()
+	var uvs := PackedVector2Array()
+	var hs := PackedFloat32Array()
+	hs.resize((nx + 3) * (nz + 3))
+	# heights with a one-vertex border for the normals
+	for r in nz + 3:
+		for c in nx + 3:
+			hs[r * (nx + 3) + c] = height_at(cay.x - hx + (c - 1) * STEP, cay.y - hz + (r - 1) * STEP)
+	for r in nz + 1:
+		for c in nx + 1:
+			var x := cay.x - hx + c * STEP
+			var z := cay.y - hz + r * STEP
+			var e := _eval(x, z)
+			var h := e.x
+			var d := e.y
+			var hi := (r + 1) * (nx + 3) + (c + 1)
+			var dx := (hs[hi + 1] - hs[hi - 1]) / (2.0 * STEP)
+			var dz := (hs[hi + nx + 3] - hs[hi - nx - 3]) / (2.0 * STEP)
+			var v := _n_var.get_noise_2d(x, z) * 0.5 + 0.5
+			var sand := _sand_weight(x, z, h, d)
+			var jungle := 0.0
+			if h < 0.0:
+				sand = 1.0
+				jungle = smoothstep(0.45, 0.75, v) * smoothstep(30.0, 150.0, -d)
+			# height_at steps from 0 to -0.2 m at the waterline over almost flat sand, so the
+			# mesh's waterline would follow the grid cells. Draw a gentle continuous ramp
+			# across the coastline instead (visual only).
+			var hv := lerpf(d * 0.012, h, smoothstep(6.0, 16.0, absf(d)))
+			verts.append(Vector3(x - cay.x, hv + 0.06, z - cay.y))
+			norms.append(Vector3(-dx, 1.0, -dz).normalized())
+			cols.append(Color(sand, jungle, 0.0, v))
+			uvs.append(Vector2.ZERO)
+	var idx := PackedInt32Array()
+	for r in nz:
+		for c in nx:
+			var i00 := r * w + c
+			idx.append_array([i00, i00 + 1, i00 + w, i00 + 1, i00 + w + 1, i00 + w])
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_NORMAL] = norms
+	arrays[Mesh.ARRAY_COLOR] = cols
+	arrays[Mesh.ARRAY_TEX_UV] = uvs
+	arrays[Mesh.ARRAY_TEX_UV2] = uvs
+	arrays[Mesh.ARRAY_INDEX] = idx
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	mesh.surface_set_material(0, mat)
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	mi.name = "CayPatch_%d" % index
+	# Visibility ranges are measured from the node, so it sits at the cay centre.
+	mi.position = Vector3(cay.x, 0.0, cay.y)
+	# Stays on while any LOD0 chunk under it (sunk there) can be on: chunk half-diagonal.
+	mi.visibility_range_end = LOD0_RANGE + CHUNK_CELLS * CELL * 0.71 + maxf(cay.z, cay.w)
+	return mi
 
 
 ## Index buffer for an n x n cell grid plus a skirt ring (shared by all chunks).
@@ -562,6 +649,13 @@ func _chunk_instance(c0: int, r0: int, stride: int, idx: PackedInt32Array, mat: 
 				if pr.grow(3.0).has_point(Vector2(x, z)):
 					y -= 0.35
 					break
+			# Under a cay patch (fine 4 m mesh, see _cay_patch) the coarse LOD0 grid would
+			# poke through along the waterline as a zigzag: sink it out of the way.
+			if stride == 1:
+				for cay in CAYS:
+					if absf(x - cay.x) < cay.z + 40.0 and absf(z - cay.y) < cay.w + 40.0:
+						y -= 1.5
+						break
 			verts[k] = Vector3(x, y, z)
 			norms[k] = _gn[gi]
 			cols[k] = _gc[gi]

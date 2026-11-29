@@ -32,10 +32,33 @@ float sea_floor(vec2 p) {
 	return texture(floor_tex, uv).r;
 }
 
+// Same, filtered by hand: half-float textures are not linearly filtered everywhere on
+// gl_compatibility, and nearest sampling turns the 20 m grid into a staircase shoreline.
+// A little noise near the waterline breaks up the straight bilinear contour lines.
+float sea_floor_smooth(vec2 p) {
+	vec2 uv = (p - floor_rect.xy) / floor_rect.zw;
+	if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) {
+		return -80.0;
+	}
+	ivec2 sz = textureSize(floor_tex, 0);
+	vec2 t = uv * vec2(sz) - 0.5;
+	vec2 f = fract(t);
+	ivec2 i0 = clamp(ivec2(floor(t)), ivec2(0), sz - 1);
+	ivec2 i1 = min(i0 + 1, sz - 1);
+	float a = texelFetch(floor_tex, i0, 0).r;
+	float b = texelFetch(floor_tex, ivec2(i1.x, i0.y), 0).r;
+	float c = texelFetch(floor_tex, ivec2(i0.x, i1.y), 0).r;
+	float d = texelFetch(floor_tex, i1, 0).r;
+	f = f * f * (3.0 - 2.0 * f) * 0.35 + f * 0.65;
+	float h = mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+	float n = texture(noise_tex, p / 37.0).g * 0.65 + texture(noise_tex, p / 11.0).r * 0.35;
+	return h + (n - 0.5) * 0.7 * (1.0 - smoothstep(0.5, 3.0, abs(h)));
+}
+
 void fragment() {
 	vec2 p = v_world.xz;
 	float dist = length(v_world - CAMERA_POSITION_WORLD);
-	float floor_h = sea_floor(p);
+	float floor_h = sea_floor_smooth(p);
 	float depth = -floor_h;
 
 	// --- ripples: three scrolling octaves of a procedural normal map.

@@ -2,9 +2,9 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://8q81gc27s20b"
-path.s3tc="res://.godot/imported/concrete_normal.png-1c5ae84ae5e09a397ac1ba83f7d59cc4.s3tc.ctex"
-path.etc2="res://.godot/imported/concrete_normal.png-1c5ae84ae5e09a397ac1ba83f7d59cc4.etc2.ctex"
+uid="uid://bdtnctr66uva4"
+path.s3tc="res://.godot/imported/asphalt_normal.jpg-3467d5503fc6f85b668e391d38d05b7d.s3tc.ctex"
+path.etc2="res://.godot/imported/asphalt_normal.jpg-3467d5503fc6f85b668e391d38d05b7d.etc2.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
@@ -12,8 +12,8 @@ metadata={
 
 [deps]
 
-source_file="res://assets/airport/concrete_normal.png"
-dest_files=["res://.godot/imported/concrete_normal.png-1c5ae84ae5e09a397ac1ba83f7d59cc4.s3tc.ctex", "res://.godot/imported/concrete_normal.png-1c5ae84ae5e09a397ac1ba83f7d59cc4.etc2.ctex"]
+source_file="res://assets/airport/asphalt_normal.jpg"
+dest_files=["res://.godot/imported/asphalt_normal.jpg-3467d5503fc6f85b668e391d38d05b7d.s3tc.ctex", "res://.godot/imported/asphalt_normal.jpg-3467d5503fc6f85b668e391d38d05b7d.etc2.ctex"]
 
 [params]
 

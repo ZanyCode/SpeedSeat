@@ -2,8 +2,9 @@
 
 All third-party assets in this folder are **CC0 1.0 (public domain)** — no attribution is
 required, it is given here anyway. Everything was processed for the game (decimated,
-re-baked into leaf-cluster cards / impostor sheets, packed into atlases, colour-normalised);
-the processing scripts live outside the repo, the results are committed.
+re-baked into leaf-cluster cards / impostor sheets, packed into atlases, colour-normalised,
+stored as JPG / lossy WebP since Godot VRAM-compresses them on import);
+the results are committed and `tools/asset_pipeline/build.sh` regenerates them from the sources.
 
 ## Poly Haven (https://polyhaven.com, licence: CC0)
 
@@ -48,6 +49,7 @@ the processing scripts live outside the repo, the results are committed.
 | Palm Tree Bark | https://polyhaven.com/a/palm_tree_bark | palm, banana and tree-fern trunks (darkened) |
 
 ## Made for this project (CC0, same as the code)
+* Tall grass clumps: crossed cards with a procedurally painted blade texture.
 * Coconut palms (3 variants), banana plant, tree fern: procedural meshes built in Blender
   from Python; palm frond, dry frond, banana leaf, fern frond and coconut textures are
   procedurally painted.

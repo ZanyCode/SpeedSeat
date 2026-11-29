@@ -2,9 +2,9 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dpb87wpg4tidp"
-path.s3tc="res://.godot/imported/asphalt_albedo.png-f8d85c2c04e98535516250a867cef9ee.s3tc.ctex"
-path.etc2="res://.godot/imported/asphalt_albedo.png-f8d85c2c04e98535516250a867cef9ee.etc2.ctex"
+uid="uid://dgg1es31hm78k"
+path.s3tc="res://.godot/imported/asphalt_albedo.jpg-3f4860d0cd366285c4289fa7c158a1ec.s3tc.ctex"
+path.etc2="res://.godot/imported/asphalt_albedo.jpg-3f4860d0cd366285c4289fa7c158a1ec.etc2.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
@@ -12,8 +12,8 @@ metadata={
 
 [deps]
 
-source_file="res://assets/airport/asphalt_albedo.png"
-dest_files=["res://.godot/imported/asphalt_albedo.png-f8d85c2c04e98535516250a867cef9ee.s3tc.ctex", "res://.godot/imported/asphalt_albedo.png-f8d85c2c04e98535516250a867cef9ee.etc2.ctex"]
+source_file="res://assets/airport/asphalt_albedo.jpg"
+dest_files=["res://.godot/imported/asphalt_albedo.jpg-3f4860d0cd366285c4289fa7c158a1ec.s3tc.ctex", "res://.godot/imported/asphalt_albedo.jpg-3f4860d0cd366285c4289fa7c158a1ec.etc2.ctex"]
 
 [params]
 
@@ -23,7 +23,7 @@ compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
-compress/normal_map=2
+compress/normal_map=0
 compress/channel_pack=0
 mipmaps/generate=true
 mipmaps/limit=-1
