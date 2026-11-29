@@ -317,9 +317,9 @@ def water_material(path, n1, n2):
     MEL.connect_material_expressions(fuv, "", fp, "Coordinate")
     MEL.connect_material_expressions(t, "", fp, "Time")
     fn = sample(m, n2, fp, -1100, 1200)
-    shore = op(m, unreal.MaterialExpressionSubtract, const(m, 1.0, -600, 1000), smoothstep(m, d, 0.002, 0.018, -600, 1040), -450, 1000)
-    noise = smoothstep(m, mask(m, fn, "r", -900, 1200), 0.35, 0.75, -750, 1200)
-    foam = op(m, unreal.MaterialExpressionMultiply, shore, lerp(m, const(m, 0.35, -600, 1250), const(m, 1.0, -600, 1300), noise, -450, 1200), -300, 1050)
+    shore = op(m, unreal.MaterialExpressionSubtract, const(m, 1.0, -600, 1000), smoothstep(m, d, 0.003, 0.03, -600, 1040), -450, 1000)
+    noise = smoothstep(m, mask(m, fn, "r", -900, 1200), 0.45, 0.6, -750, 1200)   # torn, white foam patches (G1)
+    foam = op(m, unreal.MaterialExpressionMultiply, shore, lerp(m, const(m, 0.0, -600, 1250), const(m, 1.0, -600, 1300), noise, -450, 1200), -300, 1050)
     out(m, const(m, (0.9, 0.94, 0.94), -300, 900), unreal.MaterialProperty.MP_BASE_COLOR)
     out(m, foam, unreal.MaterialProperty.MP_OPACITY)
     out(m, lerp(m, const(m, 0.03, -300, 0), const(m, 0.6, -300, 40), foam, -150, 0), unreal.MaterialProperty.MP_ROUGHNESS)
@@ -449,6 +449,15 @@ def import_fbx_folder(src, dest):
         if not f.endswith(".fbx"):
             continue
         name = os.path.splitext(f)[0]
+        stamp = os.path.join(PROJ, "Saved", "import_stamps", dest.strip("/").replace("/", "_") + "_" + name + ".txt")
+        mtime = str(os.path.getmtime(os.path.join(src, f)))
+        if EAL.does_asset_exist(f"{dest}/{name}") and os.path.exists(stamp) and open(stamp).read() == mtime:
+            mesh = unreal.load_asset(f"{dest}/{name}")
+            if mesh:
+                res[name] = mesh
+                continue
+        os.makedirs(os.path.dirname(stamp), exist_ok=True)
+        open(stamp, "w").write(mtime)
         t_ = unreal.AssetImportTask()
         t_.filename = os.path.join(src, f)
         t_.destination_path = dest
@@ -645,11 +654,11 @@ def wind_wpo(m, strength=1.0, x=-1600, y=1200):
     out(m, oxyz, unreal.MaterialProperty.MP_WORLD_POSITION_OFFSET)
 
 
-def foliage_material(path, texture, tint_rgb=(1.0, 1.0, 1.0)):
+def foliage_material(path, texture, tint_rgb=(1.0, 1.0, 1.0), clip=0.35):
     m = new_material(path)
     m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MASKED)
     m.set_editor_property("two_sided", True)
-    m.set_editor_property("opacity_mask_clip_value", 0.35)
+    m.set_editor_property("opacity_mask_clip_value", clip)
     m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_TWO_SIDED_FOLIAGE)
     # one material per leaf texture (material-instance overrides made by script were ignored at runtime)
     leaf = sample(m, texture, None, -900, 0)
@@ -698,7 +707,8 @@ def import_vegetation(mats):
     mat = {}
     for slot, (texname, tint) in LEAF_TEX.items():
         t_ = tex(os.path.join(VEG_TEX, texname + ".png"), "/Game/Flight/Textures/Vegetation")
-        mat[slot] = foliage_material(f"{mats}/M_{slot[2:]}", t_, tint)
+        # grass blades: higher clip, so the far mips (averaged alpha) do not turn into green squares (graphics G6)
+        mat[slot] = foliage_material(f"{mats}/M_{slot[2:]}", t_, tint, 0.6 if slot == "M_LeafGrass" else 0.35)
     mat["M_Bark"] = bark_material(f"{mats}/M_Bark", tex(os.path.join(VEG_TEX, "T_Bark.png"), "/Game/Flight/Textures/Vegetation"), 1.0)
     mat["M_PalmTrunk"] = bark_material(f"{mats}/M_PalmTrunk", tex(os.path.join(VEG_TEX, "T_PalmTrunk.png"), "/Game/Flight/Textures/Vegetation"), 1.0)
     mat["M_Agave"] = color_plant_material(f"{mats}/M_Agave", (0.28, 0.38, 0.30))
@@ -740,6 +750,44 @@ def import_vegetation(mats):
     return out_
 
 
+def build_places_only(meta, mats, wn1, wn2):
+    """Fast stage: keep landscape, water, sky, vegetation; delete and rebuild everything in the "Places" folders."""
+    import importlib
+    import places
+    importlib.reload(places)
+    unreal.EditorLoadingAndSavingUtils.load_map("/Game/Maps/Island")
+    eas = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
+    m_water = None
+    scatter = None
+    n = 0
+    for a in eas.get_all_level_actors():
+        folder = str(a.get_folder_path())
+        if folder.startswith("Places"):
+            eas.destroy_actor(a)
+            n += 1
+        elif a.get_actor_label().startswith("Ocean_") and m_water is None:
+            m_water = a.static_mesh_component.get_material(0)
+        elif isinstance(a, unreal.IslandScatter):
+            scatter = a
+    log(f"places-only: removed {n} actors")
+    keep = places.build({"spawn": spawn, "simple_material": simple_material, "emissive_material": emissive_material,
+                         "log": log, "mats": mats, "meta": meta, "tools_out": TOOLS_OUT, "import_folder": import_fbx_folder,
+                         "waterfall_material": lambda: waterfall_material(f"{mats}/M_Waterfall", wn2), "water": m_water,
+                         "window_material": lambda: window_material(f"{mats}/M_B_Windows", wn1),
+                         "wake_material": lambda: wake_material(f"{mats}/M_Wake")})
+    if scatter:
+        rw = meta["runway"]
+        kc = [unreal.Vector(rw["center"][0] * 100, rw["center"][1] * 100, 0)]
+        ks = [unreal.Vector(rw["length"] / 2 + 120, 75, rw["heading_deg"])]
+        for (kx, ky), (hx, hy, kyaw) in keep:
+            kc.append(unreal.Vector(kx * 100, ky * 100, 0))
+            ks.append(unreal.Vector(hx, hy, kyaw))
+        scatter.set_editor_property("keep_out_centres", kc)
+        scatter.set_editor_property("keep_out_half_size_yaw", ks)
+    unreal.EditorLevelLibrary.save_current_level()
+    log("level saved")
+
+
 def main():
     meta = json.load(open(os.path.join(TOOLS_OUT, "island_meta.json")))
     tx = os.path.join(TOOLS_OUT, "textures")
@@ -766,8 +814,12 @@ def main():
     wn2 = tex(os.path.join(tx, "T_WaterNormal2.png"), normal=True)
     livery = tex(os.path.join(TOOLS_OUT, "cessna", "T_Cessna_Livery.png"))
 
-    # --- materials ---
     mats = "/Game/Flight/Materials"
+    if os.environ.get("SSF_ONLY") == "places":
+        build_places_only(meta, mats, wn1, wn2)
+        return
+
+    # --- materials ---
     m_land = landscape_material(f"{mats}/M_Island", t)
     MAP.update(x0=t["x0"], extent=t["extent"], depth=tex(os.path.join(tx, "T_WaterDepth.png"), srgb=False))
     MAP["depth"].set_editor_property("address_x", unreal.TextureAddress.TA_CLAMP)

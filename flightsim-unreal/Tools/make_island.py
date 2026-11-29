@@ -271,7 +271,7 @@ def C(*c):
 
 
 n1 = noise(14, 4, seed=31) * 0.5 + 0.5
-under = mix(C(0.80, 0.76, 0.62), C(0.32, 0.36, 0.30), ss(-2, -25, h) * 0.9 + (zn2 > 0.66) * 0.35 * ss(-0.5, -3, h))
+under = mix(C(0.64, 0.60, 0.50),   # sea floor sand a bit darker: no neon-cyan rim in the shallows (graphics G1) C(0.32, 0.36, 0.30), ss(-2, -25, h) * 0.9 + (zn2 > 0.66) * 0.35 * ss(-0.5, -3, h))
 beach = mix(C(0.62, 0.56, 0.43), C(0.86, 0.79, 0.62), ss(-0.2, 0.9, h))
 col = np.broadcast_to(C(0.30, 0.40, 0.14), (N, N, 3)).copy()
 for zone, c in ((rain, C(0.07, 0.15, 0.05)), (dry, C(0.26, 0.29, 0.15)), (cloud, C(0.10, 0.19, 0.08)), (grass, C(0.33, 0.45, 0.16)),
