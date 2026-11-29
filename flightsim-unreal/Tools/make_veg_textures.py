@@ -186,7 +186,9 @@ if __name__ == "__main__":
     palm_frond()
     leaf_cluster("T_LeafCluster.png", 170, (70, 150), [(70, 150, 45), (95, 170, 55), (60, 135, 40), (120, 175, 60)])
     leaf_cluster("T_LeafCluster2.png", 440, (35, 80), [(65, 140, 45), (85, 160, 50), (55, 120, 38), (120, 170, 60), (150, 160, 70)])
-    leaf_cluster("T_LeafFlame.png", 380, (35, 75), [(200, 60, 20), (230, 90, 25), (60, 105, 35), (180, 40, 20), (240, 120, 30)])
+    # flame tree: green crown with clusters of red blossoms (critic: it was all orange)
+    leaf_cluster("T_LeafFlame.png", 380, (35, 75), [(60, 110, 35), (75, 125, 40), (55, 100, 32), (85, 135, 45), (70, 118, 38), (65, 120, 40),
+                                                    (215, 50, 20), (235, 80, 25), (195, 35, 20)])
     leaf_cluster("T_LeafPink.png", 400, (30, 65), [(210, 50, 140), (190, 30, 120), (55, 100, 35), (230, 90, 170)])
     fern()
     banana()
