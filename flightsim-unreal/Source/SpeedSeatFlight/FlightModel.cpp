@@ -182,7 +182,9 @@ void FFlightModel::GearForce(int32 Wheel, const FVector& Pb, float Spring, float
 	const float VLong = FVector::DotProduct(Vp, Fwd);
 	const float VLat = FVector::DotProduct(Vp, Side);
 
-	const float Brake = FMath::Max(Controls.Brake, Controls.bParkingBrake ? 1.f : 0.f);
+	// differential (toe) brakes: wheel 1 = left main, 2 = right main
+	const float Toe = Wheel == 1 ? Controls.BrakeLeft : (Wheel == 2 ? Controls.BrakeRight : 0.f);
+	const float Brake = FMath::Clamp(FMath::Max(FMath::Max(Controls.Brake, Toe), Controls.bParkingBrake ? 1.f : 0.f), 0.f, 1.f);
 	const float MuRoll = Gs.bRunway ? 0.02f : 0.07f;   // grass / sand roll harder
 	const float MuLong = MuRoll + (bBraked ? 0.55f * Brake : 0.f);
 	const float MuLat = 0.8f;

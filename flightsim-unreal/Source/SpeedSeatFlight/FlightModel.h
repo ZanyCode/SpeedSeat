@@ -17,7 +17,9 @@ struct FFlightControls
 	float Aileron = 0.f;   // -1..1, + = roll right
 	float Rudder = 0.f;    // -1..1, + = yaw right
 	float Throttle = 0.f;  // 0..1
-	float Brake = 0.f;     // 0..1
+	float Brake = 0.f;     // 0..1, both main wheels
+	float BrakeLeft = 0.f;  // 0..1, toe brake left main wheel (adds to Brake: the stronger one wins)
+	float BrakeRight = 0.f; // 0..1, toe brake right main wheel
 	float Trim = 0.f;      // -1..1, + = nose up
 	float Flaps = 0.f;     // 0..1 (0, 10, 20, 30 deg)
 	bool bParkingBrake = false;

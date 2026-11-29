@@ -381,4 +381,40 @@ bool FFlightCrosswindHandsOff::RunTest(const FString&)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FFlightDiffBrake, "SpeedSeat.Flight.DifferentialBrake", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FFlightDiffBrake::RunTest(const FString&)
+{
+	// physics critic P5: toe brakes left/right. Taxi at 10 kt with a little power, then brake one side only.
+	auto Taxi = [&](float L, float R, float Both, float& OutKt)
+	{
+		FFlightModel M;
+		FlatGround(M);
+		M.ResetOnRunway(FVector::ZeroVector, 0.f);
+		M.VelBody = FVector(10.f * Kt, 0.f, 0.f);
+		M.Controls.Throttle = M.ThrottleActual = 0.25f;
+		Fly(M, 1.f, [](float) {});
+		M.Controls.BrakeLeft = L;
+		M.Controls.BrakeRight = R;
+		M.Controls.Brake = Both;
+		Fly(M, 4.f, [](float) {});
+		float Ro, P, H;
+		M.GetEulerDeg(Ro, P, H);
+		OutKt = M.VelBody.X / Kt;
+		return FMath::UnwindDegrees(H);
+	};
+	float KtL, KtR, KtN, KtB;
+	const float HL = Taxi(1.f, 0.f, 0.f, KtL);
+	const float HR = Taxi(0.f, 1.f, 0.f, KtR);
+	const float HN = Taxi(0.f, 0.f, 0.f, KtN);
+	const float HB = Taxi(0.f, 0.f, 1.f, KtB);
+	LogMeasure(FString::Printf(TEXT("MEASURE taxi 10 kt, 4 s: left brake %+.0f deg %.1f kt, right brake %+.0f deg %.1f kt, none %+.1f deg %.1f kt, both %+.1f deg %.1f kt"), HL, KtL, HR, KtR, HN, KtN, HB, KtB));
+	TestTrue(TEXT("left brake turns left by > 20 deg"), HL < -20.f);
+	TestTrue(TEXT("right brake turns right by > 20 deg"), HR > 20.f);
+	TestTrue(TEXT("no brake ~straight"), FMath::Abs(HN) < 5.f);
+	TestTrue(TEXT("both brakes ~straight"), FMath::Abs(HB) < 5.f);
+	TestTrue(TEXT("both brakes stop"), KtB < 1.f);
+	TestTrue(TEXT("one brake slows"), KtL < KtN && KtR < KtN);
+	return true;
+}
+
 #endif
