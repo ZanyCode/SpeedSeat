@@ -64,6 +64,7 @@ var _people_mmi: MultiMeshInstance3D
 var _birds_mmi: MultiMeshInstance3D
 var _smoke_mmi: MultiMeshInstance3D
 var _range_nodes: Array = []  ## [GeometryInstance3D, base visibility_range_end]
+var _density_mmis: Array = []  ## static MultiMeshes (shuffled) thinned out by the quality density
 var _aircraft: Node3D
 var _check_t := 0.0
 var _hour_t := 10.0
@@ -568,9 +569,14 @@ func apply_graphics_quality(cfg: Dictionary) -> void:
 		var gi: GeometryInstance3D = rn[0]
 		if is_instance_valid(gi):
 			gi.visibility_range_end = float(rn[1]) * dist
+			if gi.has_meta("range_begin"):
+				gi.visibility_range_begin = float(gi.get_meta("range_begin")) * dist
 			if rn.size() < 3:
 				rn.append(gi.cast_shadow)
 			gi.cast_shadow = rn[2] if shadows else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for mmi: MultiMeshInstance3D in _density_mmis:
+		if is_instance_valid(mmi):
+			mmi.multimesh.visible_instance_count = -1 if density >= 1.0 else maxi(1, int(mmi.multimesh.instance_count * density))
 	if density >= 1.0:
 		for mmi: MultiMeshInstance3D in [_people_mmi, _birds_mmi]:
 			if mmi:

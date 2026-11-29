@@ -120,7 +120,7 @@ func test_models_build_clean() -> String:
 		"turtle": [func(b: LifeMeshBuilder) -> void: LifeModels.turtle(b), 4000],
 		"tentacle": [func(b: LifeMeshBuilder) -> void: LifeModels.tentacle(b, 1.0), 1000],
 		"electra": [func(b: LifeMeshBuilder) -> void: LifeModels.electra(b, I), 3000],
-		"fern": [func(b: LifeMeshBuilder) -> void: LifeModels.tree_fern(b, I, 6.0, 1), 1000],
+		"basalt": [func(b: LifeMeshBuilder) -> void: LifeModels.basalt_column(b, I, 2.0, 12.0, 3, 0.0), 60],
 	}
 	for k in builds:
 		var b := LifeMeshBuilder.new()

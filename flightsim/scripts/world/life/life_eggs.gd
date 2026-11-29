@@ -107,13 +107,12 @@ func _pirates() -> void:
 	var d: Vector2 = s["dir"]
 	var side := Vector2(-d.y, d.x)
 	var b := LifeMeshBuilder.new()
-	# Ship anchored off the cay, bow into the trade wind (east).
-	var sp := v2(c) + d * 115.0
-	for i in 60:
-		if gh(sp.x, sp.y) < -0.6:
-			break
-		sp += d * 4.0
-	var ship_xf := Transform3D(Basis(Vector3.UP, yaw_to(Vector2(1, 0))) * Basis(Vector3.BACK, 0.03), Vector3(sp.x, -0.2, sp.y))
+	# Ship at anchor between the cay and the main island (LifeLayout "pirate_ship"),
+	# broadside to the main island.
+	var ship_site: Dictionary = sites["pirate_ship"]
+	var sp := v2(ship_site["pos"])
+	var to_main: Vector2 = ship_site["dir"]
+	var ship_xf := Transform3D(Basis(Vector3.UP, yaw_to(Vector2(-to_main.y, to_main.x))) * Basis(Vector3.BACK, 0.03), Vector3(sp.x, -0.2, sp.y))
 	LifeModels.galleon(b, ship_xf, false)
 	LifeModels.galleon_rig(b, ship_xf, Color(0.10, 0.10, 0.11, 0.95), true)
 	b.cylinder(ship_xf.translated_local(Vector3(0, 2.0, 2.0)), 0.15, 0.12, 27.0, 31.5, 5, LifeModels.DARK_WOOD, false)
@@ -377,36 +376,58 @@ func _falls() -> void:
 		var r := rel.length()
 		var th := absf(rel.angle_to(back))
 		var m := -1.0e9
-		if th <= 1.75 and r >= R - 2.0:
-			var top_h := lip_y + 1.5 - pow(th / 1.75, 1.6) * 30.0
+		if th <= 2.6 and r >= R - 2.0:
+			# Falls off towards the sides until it sinks into the hillside (no cut-off end).
+			var top_h := lip_y + 1.5 - pow(th / 2.6, 1.4) * 56.0
 			m = top_h - maxf(r - R - 8.0, 0.0) * 0.75
 		var sd := rel.dot(side)
 		var along := rel.dot(d)
 		if along > -5.0 and along < 40.0:
 			var wall_top := lerpf(lip_y - 26.0, pool_y + 2.0, clampf((along + 5.0) / 40.0, 0.0, 1.0))
 			m = maxf(m, wall_top - maxf(absf(sd) - (R * 0.75 + 3.5), 0.0) * 1.1 - (100.0 if absf(sd) < R * 0.75 - 3.0 else 0.0))
-		return m
+		if m < -1.0e8:
+			return m
+		# Only the rock right at the pool and the gorge stands tall; further out the columns
+		# hug the hillside as a low, mossy margin instead of a block standing on the slope.
+		var allow := 2.5 + pow(maxf(1.0 - maxf(r - R, 0.0) / 34.0, 0.0), 1.6) * 70.0 * (1.0 - smoothstep(0.9, 2.0, th))
+		if along > -5.0 and along < 40.0:
+			allow = maxf(allow, 2.5 + pow(maxf(1.0 - maxf(absf(sd) - R * 0.75 + 3.0, 0.0) / 18.0, 0.0), 1.6) * 70.0
+				* (1.0 - smoothstep(0.0, 32.0, along)))
+		return minf(m, gh(q.x, q.y) + allow)
 	var ground_h := func(q: Vector2) -> float: return maxf(gh(q.x, q.y), massif.call(q))
 	# Basalt columns: tight rows around the back of the pool, stepping down outward as a
-	# columnar plateau until they meet the terrain; the same along both gorge walls.
+	# columnar plateau until they meet the terrain; the same along both gorge walls. The
+	# plateau edge wanders, heights are ragged, some columns are broken off or missing.
+	# Their tops (x, top y, z, radius) carry part of the jungle.
+	var tops: Array[Vector4] = []
+	var notch_u := 0.12
 	var cid := 0
 	for row in 26:
-		var rr := R + row * 2.9
-		var nseg := int(36.0 * rr / R)
+		var nseg := int(52.0 * (R + row * 2.9) / R)
 		var made := 0
 		for k in nseg:
 			var u := (float(k) / (nseg - 1)) * 2.0 - 1.0
-			var dir := back.rotated(u * 1.75)
-			var q := pool + dir * (rr + rng.randf_range(-0.7, 0.7))
-			var h_top: float = massif.call(q) + rng.randf_range(-2.0, 1.0)
-			if absf(u) < 0.07 and row == 0:
-				h_top = lip_y - 0.8  # notch where the water goes over
+			var wander := (4.5 * sin(u * 5.0 + 1.3) + 2.5 * sin(u * 11.0 + 0.4)) * minf(row / 3.0, 1.0)
+			var rr := R + row * 2.9 + wander
+			var dir := back.rotated(u * 2.6)
+			var q := pool + dir * (rr + rng.randf_range(-0.8, 0.8))
+			var h_top: float = massif.call(q) + rng.randf_range(-3.0, 1.2)
+			var notch := absf(u) < notch_u and row < 3
+			if notch:
+				h_top = lip_y - 0.8 + row * 0.5  # bed of the stream going over the lip
+			elif row > 0 and rng.randf() < 0.12:
+				h_top -= rng.randf_range(2.5, 7.0)  # broken-off column
 			var g := gh(q.x, q.y)
-			if h_top < g + 1.2:
+			if h_top < g + 1.2 or (row > 2 and not notch and rng.randf() < 0.06):
 				continue
+			if h_top < g + 4.5 and rng.randf() < 0.5:
+				continue  # the low margin thins out into scattered stumps
 			var base_y := minf(g, water_y) - 3.0 if row < 3 else g - 3.0
-			LifeModels.basalt_column(b, Transform3D(Basis(Vector3.UP, rng.randf()), Vector3(q.x, base_y, q.y)),
-				rng.randf_range(1.6, 2.2), h_top - base_y, cid)
+			var cr := rng.randf_range(1.5, 2.3)
+			LifeModels.basalt_column(b, Transform3D(Basis(Vector3.UP, rng.randf() * TAU), Vector3(q.x, base_y, q.y)),
+				cr, h_top - base_y, cid, water_y)
+			if not notch:
+				tops.append(Vector4(q.x, h_top, q.y, cr))
 			cid += 1
 			made += 1
 		if made == 0 and row > 3:
@@ -416,14 +437,21 @@ func _falls() -> void:
 			var made := 0
 			for k in 15:
 				var t := float(k) / 14.0
-				var q := pool + side * sd * (R * 0.75 + row * 2.8 + rng.randf_range(-0.6, 0.6)) + d * (t * 38.0 - 3.0)
+				var wander := (3.0 * sin(t * 7.0 + sd * 2.0) + 1.5 * sin(t * 17.0)) * minf(row / 2.0, 1.0)
+				var q := pool + side * sd * (R * 0.75 + row * 2.8 + wander + rng.randf_range(-0.7, 0.7)) + d * (t * 38.0 - 3.0)
 				var g := gh(q.x, q.y)
-				var h_top: float = massif.call(q) + rng.randf_range(-2.0, 1.0)
-				if h_top < g + 1.2:
+				var h_top: float = massif.call(q) + rng.randf_range(-3.0, 1.2)
+				if row > 0 and rng.randf() < 0.12:
+					h_top -= rng.randf_range(2.5, 6.0)
+				if h_top < g + 1.2 or (row > 1 and rng.randf() < 0.06):
+					continue
+				if h_top < g + 4.5 and rng.randf() < 0.5:
 					continue
 				var base_y := minf(g, water_y) - 3.0 if row < 2 else g - 3.0
-				LifeModels.basalt_column(b, Transform3D(Basis(Vector3.UP, rng.randf()), Vector3(q.x, base_y, q.y)),
-					rng.randf_range(1.6, 2.3), h_top - base_y, cid)
+				var cr := rng.randf_range(1.5, 2.4)
+				LifeModels.basalt_column(b, Transform3D(Basis(Vector3.UP, rng.randf() * TAU), Vector3(q.x, base_y, q.y)),
+					cr, h_top - base_y, cid, water_y)
+				tops.append(Vector4(q.x, h_top, q.y, cr))
 				cid += 1
 				made += 1
 			if made == 0 and row > 1:
@@ -470,79 +498,50 @@ func _falls() -> void:
 	if OS.get_environment("LIFE_PROFILE") != "":
 		print("LIFE_PROFILE  falls skin+pool %.1f ms" % ((Time.get_ticks_usec() - tp) / 1000.0))
 	tp = Time.get_ticks_usec()
-	# Jungle: tree ferns, heliconias and leafy mounds, dense near the water and on the
-	# massif, thinning out irregularly (no round clearing).
-	var placed := 0
-	var tries := 0
-	var jungle: Array = [[], [], [], [], []]
-	while placed < 240 and tries < 2000:
-		tries += 1
-		var a := rng.randf() * TAU
-		var r := rng.randf_range(13.0, 85.0) * (1.0 + 0.3 * sin(a * 3.0 + 0.5))
-		var q := pool + Vector2(cos(a), sin(a)) * r
-		var rel := q - pool
-		if rel.length() < 15.0:
-			continue
-		var g := gh(q.x, q.y)
-		var m: float = massif.call(q)
-		# Not on the cliff face itself (steep part right behind the rim / walls).
-		var th := absf(rel.angle_to(back))
-		if th <= 1.75 and rel.length() > R - 3.0 and rel.length() < R + 9.0:
-			continue
-		var y: float = ground_h.call(q)
-		if m > g and absf(rel.dot(side)) > R * 0.75 - 3.0 and absf(rel.dot(side)) < R * 0.75 + 6.0 and rel.dot(d) > -5.0:
-			continue
-		var pick := rng.randf()
-		var variant := 4
-		var sz := rng.randf_range(0.8, 1.35)
-		if pick < 0.4:
-			variant = rng.randi() % 2
-		elif pick < 0.72:
-			variant = 2 + rng.randi() % 2
-		jungle[variant].append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * sz), Vector3(q.x, y - 0.3, q.y)))
-		placed += 1
-	# Variants: two tree ferns, two heliconia clumps, a leafy mound - one MultiMesh each.
-	for v in 5:
-		var vb := LifeMeshBuilder.new()
-		match v:
-			0, 1:
-				LifeModels.tree_fern(vb, Transform3D.IDENTITY, 5.5 + v * 1.5, 11 + v)
-			2, 3:
-				LifeModels.heliconia(vb, Transform3D.IDENTITY, 2.6 + (v - 2) * 0.8, 21 + v)
-			4:
-				vb.mark = Vector2(10, 0)
-				for k in 3:
-					var o := Vector3(cos(k * 2.1), 0, sin(k * 2.1)) * 1.6
-					vb.ellipsoid(Transform3D(Basis(), o + Vector3(0, 0.4, 0)), Vector3(2.6, 1.3, 2.1), 7, 3,
-						Color(0.20, 0.42, 0.12, 0.9).lightened(k * 0.06))
-		_add_multimesh("Egg_Falls_Jungle%d" % v, vb, jungle[v], 4000.0)
+	_falls_jungle(pool, water_y, back, side, d, R, massif, tops)
 	if OS.get_environment("LIFE_PROFILE") != "":
-		print("LIFE_PROFILE  falls plants %.1f ms, %d placed" % [(Time.get_ticks_usec() - tp) / 1000.0, placed])
-	# Falling water: two sheets (front + a narrower one behind for depth), arcing out.
-	for layer in 2:
+		print("LIFE_PROFILE  falls plants %.1f ms" % ((Time.get_ticks_usec() - tp) / 1000.0))
+	# Falling water: a wide main sheet arcing out, a narrower one behind it for depth and a
+	# thin, wider veil in front whose ragged edges break into spray.
+	for layer in 3:
 		var rows: Array = []
-		var lip := lipp + d * (1.2 + layer * -0.8)
+		var lip: Vector2 = lipp + d * float([1.2, 0.4, 1.9][layer])
 		var n := 12
 		for j in n + 1:
 			var t := float(j) / n
-			var hor := lip + d * (t * t * 4.5 + t * 1.0)
+			var hor: Vector2 = lip + d * (t * t * 4.5 + t * 1.0 + layer * 0.3 * t)
 			var y := lerpf(lip_y, water_y, t)
-			var w := lerpf(8.0, 13.0, t) * (1.0 - layer * 0.25)
+			var w: float = lerpf(13.0, 21.0, t) * float([1.0, 0.75, 1.15][layer])
 			var row := PackedVector3Array()
-			for i in 4:
-				var o := side * (float(i) / 3.0 - 0.5) * w
+			for i in 6:
+				var o: Vector2 = side * (float(i) / 5.0 - 0.5) * w
 				row.append(Vector3(hor.x + o.x, y, hor.y + o.y))
 			rows.append(row)
 		var fall := MeshInstance3D.new()
 		fall.name = "Egg_Falls_Water%d" % layer
 		fall.mesh = life.grid_mesh(rows)
-		var fm: ShaderMaterial = life.fx_material(4, Color(1, 1, 1, 1), 0.95 - layer * 0.25)
-		fm.set_shader_parameter("speed", 1.0 + layer * 0.35)
+		var fm: ShaderMaterial = life.fx_material(4, Color(1, 1, 1, 1), float([0.95, 0.7, 0.45][layer]))
+		fm.set_shader_parameter("speed", [1.0, 1.35, 0.8][layer])
 		fall.material_override = fm
 		fall.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		fall.visibility_range_end = 5000.0
 		life.add_child(fall)
 		life._range_nodes.append([fall, 5000.0])
+	# White water where the fall lands: a churning foam patch and a wider, fainter ring.
+	var land0 := lipp + d * 7.0
+	for k in 2:
+		var churn := MeshInstance3D.new()
+		var cq := QuadMesh.new()
+		cq.size = Vector2.ONE * (22.0 if k == 0 else 34.0)
+		cq.orientation = PlaneMesh.FACE_Y
+		churn.mesh = cq
+		churn.name = "Egg_Falls_Churn%d" % k
+		churn.material_override = life.fx_material(5, Color(1, 1, 1, 1), 1.0 if k == 0 else 0.45)
+		churn.position = Vector3(land0.x, water_y + 0.06 + k * 0.03, land0.y) + Vector3(d.x, 0, d.y) * (k * 3.0)
+		churn.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		churn.visibility_range_end = 3000.0
+		life.add_child(churn)
+		life._range_nodes.append([churn, 3000.0])
 	# Rainbow arc in the spray, across the gorge.
 	var rrows: Array = []
 	var rc := pool + d * 6.0
@@ -587,6 +586,236 @@ func _add_multimesh(node_name: String, b: LifeMeshBuilder, xforms: Array, range_
 	life.add_child(mmi)
 	life._range_nodes.append([mmi, range_end])
 	life.stats["tris"] = int(life.stats.get("tris", 0)) + b.triangle_count() * xforms.size()
+
+
+## Baked CC0 plants of the Vegetation module (assets/vegetation) for the falls jungle:
+## [target height min, max (m), casts shadow, wind strength, visibility range].
+const FALLS_PLANTS := {
+	"island_tree_01": [11.0, 17.0, false, 1.0, 900.0],
+	"pachira": [6.0, 10.0, false, 1.0, 900.0],
+	"palm_a": [10.0, 14.0, false, 1.6, 900.0],
+	"palm_c": [7.0, 10.0, false, 1.6, 900.0],
+	"tree_fern": [3.5, 7.5, false, 1.0, 800.0],
+	"banana": [3.0, 5.5, false, 1.0, 600.0],
+	"shrub_02": [1.4, 3.0, false, 1.0, 400.0],
+	"fern_02": [0.9, 1.9, false, 1.0, 280.0],
+	"calathea": [0.6, 1.3, false, 1.0, 240.0],
+	"grass_tall": [0.7, 1.6, false, 1.0, 300.0],
+	"boulder_dark": [1.0, 2.8, false, 0.0, 700.0],
+}
+## Most instances of each falls plant (HIGH); LOW / MEDIUM show a random subset. Cheap
+## plants (grass cards, tree ferns) carry the density, the costly ones are few. No plant
+## casts shadows (the basalt does): shadow passes tripled the jungle's primitive count.
+const FALLS_CAPS := {
+	"island_tree_01": 6, "pachira": 5, "palm_a": 8, "palm_c": 14, "tree_fern": 150, "banana": 45,
+	"shrub_02": 35, "fern_02": 35, "calathea": 25, "grass_tall": 520, "boulder_dark": 18,
+}
+## Far stand-ins (one cheap canopy blob each, beyond the plants' own range): canopy
+## height fraction, radius fraction of the plant height, colour.
+const FALLS_FAR := {
+	"island_tree_01": [0.62, 0.42, Color(0.17, 0.30, 0.10, 0.9)],
+	"pachira": [0.62, 0.4, Color(0.19, 0.32, 0.11, 0.9)],
+	"palm_a": [0.93, 0.28, Color(0.24, 0.36, 0.12, 0.9)],
+	"palm_c": [0.93, 0.3, Color(0.24, 0.36, 0.12, 0.9)],
+	"tree_fern": [0.85, 0.36, Color(0.16, 0.30, 0.09, 0.9)],
+	"banana": [0.6, 0.4, Color(0.25, 0.38, 0.12, 0.9)],
+}
+
+
+## Dense jungle around Hidden Falls from the Vegetation module's baked plants: tree ferns,
+## bananas and shrubs spilling over the cliff rim, ferns, calatheas, grass and wet boulders
+## hugging the pool, palms and a few big trees on the gorge floor, grass and ferns on the
+## column ledges.
+func _falls_jungle(pool: Vector2, water_y: float, back: Vector2, side: Vector2, d: Vector2, R: float,
+		massif: Callable, tops: Array[Vector4]) -> void:
+	var lists := {}
+	for k: String in FALLS_PLANTS:
+		lists[k] = []
+	var pool_r := func(a: float) -> float: return 12.5 + 2.5 * sin(a * 3.0 + 1.0) + 1.6 * sin(a * 5.0 + 2.0)
+	var add := func(plant: String, x: float, y: float, z: float, lean: float) -> void:
+		var arr: Array = lists[plant]
+		if arr.size() >= int(FALLS_CAPS[plant]):
+			return
+		var spec: Array = FALLS_PLANTS[plant]
+		var s := rng.randf_range(spec[0], spec[1]) / float(PlantDB.PLANTS[plant]["height"])
+		var tilt := Vector3(rng.randf_range(-1, 1), 0, rng.randf_range(-1, 1)).normalized()
+		var basis := Basis(tilt, lean) * Basis(Vector3.UP, rng.randf() * TAU)
+		var sxz := s * rng.randf_range(0.88, 1.12)
+		basis = basis.scaled(Vector3(sxz, s * rng.randf_range(0.9, 1.1), sxz * rng.randf_range(0.9, 1.1)))
+		arr.append(Transform3D(basis, Vector3(x, y, z)))
+	# Free ground (not under the column plateau, not in the pool).
+	var free_ground := func(q: Vector2) -> float:
+		var rel := q - pool
+		if rel.length() < float(pool_r.call(rel.angle())) + 0.4:
+			return NAN
+		var g := gh(q.x, q.y)
+		if float(massif.call(q)) > g + 0.6:
+			return NAN
+		return maxf(g, water_y + 0.05)
+	var rim_tops: Array[Vector4] = []
+	var ledge_tops: Array[Vector4] = []
+	for t: Vector4 in tops:
+		var rel := Vector2(t.x, t.z) - pool
+		var rim := rel.length() < R + 9.0 or (absf(rel.dot(side)) < R * 0.75 + 7.0 and rel.dot(d) > -4.0)
+		(rim_tops if rim else ledge_tops).append(t)
+	rim_tops.shuffle()
+	ledge_tops.shuffle()
+	var on_top := func(t: Vector4) -> Vector3:
+		var o := Vector2(rng.randf_range(-0.35, 0.35), rng.randf_range(-0.35, 0.35)) * t.w
+		return Vector3(t.x + o.x, t.y + 0.05, t.z + o.y)
+	# 1) The cliff rim: jungle spilling over the edge, leaning out over the drop.
+	for t: Vector4 in rim_tops:
+		var q: Vector3 = on_top.call(t)
+		var roll := rng.randf()
+		if roll < 0.34:
+			add.call("tree_fern", q.x, q.y - 0.2, q.z, rng.randf_range(0.1, 0.4))
+		elif roll < 0.48:
+			add.call("banana", q.x, q.y - 0.2, q.z, rng.randf_range(0.05, 0.25))
+		elif roll < 0.62:
+			add.call("shrub_02", q.x, q.y - 0.2, q.z, 0.15)
+		elif roll < 0.68:
+			add.call("pachira", q.x, q.y - 0.3, q.z, 0.12)
+		elif roll < 0.95:
+			add.call("grass_tall", q.x, q.y, q.z, 0.3)
+		if rng.randf() < 0.6:
+			var q2: Vector3 = on_top.call(t)
+			add.call("grass_tall", q2.x, q2.y, q2.z, 0.35)
+	# 2) The pool edge: low plants and wet boulders right at the water.
+	for i in 700:
+		var a := rng.randf() * TAU
+		var r: float = pool_r.call(a) + rng.randf_range(0.2, 7.0)
+		var q := pool + Vector2(cos(a), sin(a)) * r
+		var y: float = free_ground.call(q)
+		if is_nan(y):
+			continue
+		var roll := rng.randf()
+		if roll < 0.2:
+			add.call("fern_02", q.x, y - 0.05, q.y, 0.15)
+		elif roll < 0.34:
+			add.call("calathea", q.x, y - 0.05, q.y, 0.1)
+		elif roll < 0.66:
+			add.call("grass_tall", q.x, y - 0.05, q.y, 0.25)
+		elif roll < 0.73:
+			add.call("boulder_dark", q.x, y - 0.4, q.y, 0.3)
+		elif roll < 0.9:
+			add.call("tree_fern", q.x, y - 0.1, q.y, rng.randf_range(0.05, 0.35))
+		else:
+			add.call("banana", q.x, y - 0.1, q.y, 0.08)
+	# 3) The gorge floor and the slopes around: layered jungle, densest near the water.
+	for i in 1800:
+		var a := rng.randf() * TAU
+		var r := 14.0 + pow(rng.randf(), 1.7) * 85.0
+		var q := pool + Vector2(cos(a), sin(a)) * r
+		var y: float = free_ground.call(q)
+		if is_nan(y):
+			continue
+		var roll := rng.randf()
+		if r > 40.0 and roll < 0.04:
+			add.call("island_tree_01", q.x, y - 0.3, q.y, 0.05)
+		elif roll < 0.08:
+			add.call("pachira", q.x, y - 0.25, q.y, 0.06)
+		elif roll < 0.15:
+			add.call("palm_c" if rng.randf() < 0.65 else "palm_a", q.x, y - 0.15, q.y, rng.randf_range(0.0, 0.2))
+		elif roll < 0.36:
+			add.call("tree_fern", q.x, y - 0.1, q.y, rng.randf_range(0.0, 0.2))
+		elif roll < 0.46:
+			add.call("banana", q.x, y - 0.1, q.y, 0.06)
+		elif roll < 0.56:
+			add.call("shrub_02", q.x, y - 0.1, q.y, 0.05)
+		elif roll < 0.62:
+			add.call("fern_02", q.x, y - 0.05, q.y, 0.1)
+		elif roll < 0.66:
+			add.call("calathea", q.x, y - 0.05, q.y, 0.1)
+		else:
+			add.call("grass_tall", q.x, y - 0.05, q.y, 0.25)
+	# 4) Ledges of the stepped plateau: grass tufts, some ferns and tree ferns.
+	for t: Vector4 in ledge_tops:
+		var q: Vector3 = on_top.call(t)
+		var roll := rng.randf()
+		if roll < 0.45:
+			add.call("grass_tall", q.x, q.y, q.z, 0.3)
+		elif roll < 0.55:
+			add.call("tree_fern", q.x, q.y - 0.2, q.z, rng.randf_range(0.05, 0.3))
+		elif roll < 0.62:
+			add.call("shrub_02", q.x, q.y - 0.2, q.z, 0.1)
+		elif roll < 0.67:
+			add.call("fern_02", q.x, q.y, q.z, 0.15)
+	var placed := 0
+	var far: Array = []
+	var far_b := LifeMeshBuilder.new()
+	far_b.mark = Vector2(10, 0)
+	far_b.ellipsoid(Transform3D.IDENTITY, Vector3(1.0, 0.75, 1.0), 6, 3, Color(1, 1, 1, 0.9))
+	for plant: String in lists:
+		var arr: Array = lists[plant]
+		arr.shuffle()
+		var spec: Array = FALLS_PLANTS[plant]
+		_veg_multimesh("Egg_Falls_%s" % plant, plant, arr, spec[4], spec[2], spec[3])
+		placed += arr.size()
+		if FALLS_FAR.has(plant):
+			var fs: Array = FALLS_FAR[plant]
+			for xf: Transform3D in arr:
+				var h: float = xf.basis.y.length() * float(PlantDB.PLANTS[plant]["height"])
+				var rr: float = h * float(fs[1])
+				far.append([Transform3D(Basis().scaled(Vector3(rr, rr, rr)), xf.origin + Vector3(0, h * float(fs[0]), 0)), fs[2]])
+	# Far LOD: the whole jungle as one MultiMesh of canopy blobs, from where the plants end.
+	var fmm := MultiMesh.new()
+	fmm.transform_format = MultiMesh.TRANSFORM_3D
+	fmm.use_colors = true
+	fmm.mesh = far_b.to_mesh(life.props_mat)
+	fmm.instance_count = far.size()
+	for i in far.size():
+		fmm.set_instance_transform(i, far[i][0])
+		fmm.set_instance_color(i, (far[i][1] as Color).darkened(rng.randf() * 0.2))
+	var fmi := MultiMeshInstance3D.new()
+	fmi.name = "Egg_Falls_FarCanopy"
+	fmi.multimesh = fmm
+	fmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	fmi.visibility_range_begin = 780.0
+	fmi.visibility_range_end = 5000.0
+	fmi.set_meta("range_begin", 780.0)
+	life.add_child(fmi)
+	life._range_nodes.append([fmi, 5000.0])
+	if OS.get_environment("LIFE_PROFILE") != "":
+		print("LIFE_PROFILE  falls jungle %d plants, %d tops" % [placed, tops.size()])
+
+
+var _veg_mats := {}
+
+## One MultiMesh of a baked Vegetation plant with the Vegetation near shader (its camera
+## hand-over to impostors disabled: Life fades it out with visibility ranges instead).
+func _veg_multimesh(node_name: String, plant: String, xforms: Array, range_end: float, shadows: bool, wind: float) -> void:
+	if xforms.is_empty():
+		return
+	if not _veg_mats.has(wind):
+		var m := ShaderMaterial.new()
+		m.shader = load("res://shaders/veg_near.gdshader")
+		m.set_shader_parameter("atlas", load("res://assets/vegetation/textures/veg_albedo.webp"))
+		m.set_shader_parameter("near_range", 1.0e6)
+		m.set_shader_parameter("fade", 1.0)
+		m.set_shader_parameter("wind_dir", Vector2(-1.0, 0.12))
+		m.set_shader_parameter("atlas_grid", float(PlantDB.ATLAS_GRID))
+		m.set_shader_parameter("wind_strength", wind)
+		_veg_mats[wind] = m
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.use_custom_data = true
+	mm.mesh = load("res://assets/vegetation/meshes/%s.res" % plant)
+	mm.instance_count = xforms.size()
+	for i in xforms.size():
+		mm.set_instance_transform(i, xforms[i])
+		mm.set_instance_color(i, Color(1, 1, 1, 1))
+		mm.set_instance_custom_data(i, Color(rng.randf(), rng.randf(), rng.randf(), 0.0))
+	var mmi := MultiMeshInstance3D.new()
+	mmi.name = node_name
+	mmi.multimesh = mm
+	mmi.material_override = _veg_mats[wind]
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadows else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mmi.visibility_range_end = range_end
+	life.add_child(mmi)
+	life._range_nodes.append([mmi, range_end])
+	life._density_mmis.append(mmi)
+	life.stats["tris"] = int(life.stats.get("tris", 0)) + int(PlantDB.PLANTS[plant]["tris"]) * xforms.size()
 
 
 ## Rows of an arc ribbon (along, across) -> (across, along) for UV.x across the band.
@@ -709,16 +938,17 @@ func _kraken() -> void:
 	LifeModels.hull(b, boat_xf, 6.0, 2.2, 1.0, Color(0.95, 0.55, 0.15, 0.5), Color(0.7, 0.55, 0.35, 0.8))
 	LifeModels.line(b, Vector3(p.x + 4.0, 0.05, p.z - 3.0), Vector3(p.x + 6.5, 0.1, p.z - 2.0), 0.12, LifeModels.WOOD)
 	# Head breaking the surface beside the boat, one big eye looking at it.
-	LifeModels.kraken_head(b, Transform3D(Basis(Vector3.UP, 2.6), Vector3(p.x - 9.0, -1.8, p.z + 7.0)))
+	# Twice the size of the first version, so the tentacles read from cruise height.
+	LifeModels.kraken_head(b, Transform3D(Basis(Vector3.UP, 2.6).scaled(Vector3.ONE * 2.0), Vector3(p.x - 17.0, -3.6, p.z + 13.0)))
 	life.add_static("Egg_Kraken_Boat", b, 4000.0, false)
 	# Churning foam ring around the scene.
 	var foam := MeshInstance3D.new()
 	var q := QuadMesh.new()
-	q.size = Vector2(64, 64)
+	q.size = Vector2(120, 120)
 	q.orientation = PlaneMesh.FACE_Y
 	foam.mesh = q
-	foam.material_override = life.fx_material(5, Color(0.95, 0.98, 1.0, 1.0), 0.6)
-	foam.position = p + Vector3(-3, 0.08, 3)
+	foam.material_override = life.fx_material(5, Color(0.95, 0.98, 1.0, 1.0), 0.35)
+	foam.position = p + Vector3(-5, 0.08, 5)
 	foam.visibility_range_end = 4000.0
 	foam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	life.add_child(foam)
@@ -732,13 +962,13 @@ func _kraken() -> void:
 	mm.instance_count = n
 	for k in n:
 		var a := TAU * k / n + rng.randf_range(-0.25, 0.25)
-		var r := rng.randf_range(7.0, 13.0)
-		var hgt := rng.randf_range(14.0, 24.0) if k % 3 != 0 else rng.randf_range(8.0, 11.0)
-		var pos := p + Vector3(cos(a) * r, -0.6, sin(a) * r)
+		var r := rng.randf_range(12.0, 24.0)
+		var hgt := rng.randf_range(28.0, 46.0) if k % 3 != 0 else rng.randf_range(16.0, 22.0)
+		var pos := p + Vector3(cos(a) * r, -1.0, sin(a) * r)
 		# Local +X (the curl) points towards the boat.
 		var basis := Basis(Vector3.UP, PI - a).scaled(Vector3(hgt, hgt, hgt))
 		mm.set_instance_transform(k, Transform3D(basis, pos))
-	mm.custom_aabb = AABB(Vector3(-40, -5, -40), Vector3(80, 40, 80))
+	mm.custom_aabb = AABB(Vector3(-80, -8, -80), Vector3(160, 70, 160))
 	var mmi := MultiMeshInstance3D.new()
 	mmi.name = "Egg_Kraken"
 	mmi.multimesh = mm

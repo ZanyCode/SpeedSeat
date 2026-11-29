@@ -6,6 +6,7 @@ extends Node3D
 ##     --out=/some/dir [--views=shipwreck,duck] [--frames=20] [--hour=16.5] [--dist=220] [--alt=70]
 ##     [--skip=Vegetation,Airport]  leave world modules out (faster model iteration)
 ##     [--fov=60]
+##     [--breakdown] with --measure: primitives per Life child
 ##     [--measure]   also print what the Life module costs per view (draw calls / primitives
 ##                   with and without it, CPU time of its _process)
 ## A dummy "Aircraft" node follows the camera so people wave and eggs get discovered
@@ -27,6 +28,7 @@ var _frames := 20
 var _views := {}
 var _order: Array = []
 var _measure := false
+var _breakdown := false
 var _gallery_at := Vector3.ZERO
 var _gallery_built := false
 
@@ -65,6 +67,7 @@ func _ready() -> void:
 	_out = args.get("out", _out)
 	_frames = int(args.get("frames", "20"))
 	_measure = args.has("measure")
+	_breakdown = args.has("breakdown")
 	var dist := float(args.get("dist", "220"))
 	var alt := float(args.get("alt", "70"))
 	_make_views(dist, alt)
@@ -141,8 +144,8 @@ func _make_views(dist: float, alt: float) -> void:
 		var ep: Vector3 = LifeLayout.egg_position(e)
 		var sd: Vector2 = (s[e[3]] as Dictionary).get("dir", Vector2(0, 1))
 		var fd := sd.rotated(0.6)
-		var dd2: float = {"pirates": 95.0, "shipwreck": 70.0, "throne": 45.0, "kraken": 55.0, "electra": 45.0}[key]
-		var aa2: float = {"pirates": 22.0, "shipwreck": 20.0, "throne": 14.0, "kraken": 18.0, "electra": 16.0}[key]
+		var dd2: float = {"pirates": 95.0, "shipwreck": 70.0, "throne": 45.0, "kraken": 105.0, "electra": 45.0}[key]
+		var aa2: float = {"pirates": 22.0, "shipwreck": 20.0, "throne": 14.0, "kraken": 34.0, "electra": 16.0}[key]
 		var cp := Vector3(ep.x + fd.x * dd2, maxf(ep.y, 0.0) + aa2, ep.z + fd.y * dd2)
 		cp.y = maxf(cp.y, Island.grid_height(cp.x, cp.z) + 6.0)
 		_views["cu_" + key] = [cp, ep + Vector3(0, 4.0, 0)]
@@ -151,15 +154,15 @@ func _make_views(dist: float, alt: float) -> void:
 	var fpool := Vector2(fs["pos"].x, fs["pos"].z) + fdir * 20.0
 	var fpy := Island.grid_height(fpool.x, fpool.y)
 	var fcam := fpool + fdir * 120.0 + Vector2(-fdir.y, fdir.x) * 25.0
+	var pcam := fpool + fdir * 48.0 + Vector2(-fdir.y, fdir.x) * 10.0
+	_views["falls_pool"] = [Vector3(pcam.x, maxf(fpy + 9.0, Island.grid_height(pcam.x, pcam.y) + 5.0), pcam.y), Vector3(fpool.x, fpy + 20.0, fpool.y)]
 	_views["cu_falls"] = [Vector3(fcam.x, maxf(fpy + 30.0, Island.grid_height(fcam.x, fcam.y) + 12.0), fcam.y), Vector3(fpool.x, fpy + 22.0, fpool.y)]
-	var pc: Dictionary = s["pirate_cay"]
-	var pcd: Vector2 = pc["dir"]
-	var shp := Vector2(pc["pos"].x, pc["pos"].z) + pcd * 115.0
-	for i in 60:
-		if Island.grid_height(shp.x, shp.y) < -0.6:
-			break
-		shp += pcd * 4.0
-	_views["cu_pirate_ship"] = [Vector3(shp.x, 0, shp.y) + Vector3(-40.0, 14.0, 52.0), Vector3(shp.x, 9.0, shp.y)]
+	var shp_site: Dictionary = s["pirate_ship"]
+	var shp := Vector2(shp_site["pos"].x, shp_site["pos"].z)
+	var shd: Vector2 = shp_site["dir"]
+	# Seen from the main island side, the way an approaching pilot meets it.
+	_views["pirate_approach"] = [Vector3(shp.x + shd.x * 600.0, 140.0, shp.y + shd.y * 600.0), Vector3(shp.x, 8.0, shp.y)]
+	_views["cu_pirate_ship"] = [Vector3(shp.x + shd.x * 55.0 - shd.y * 25.0, 14.0, shp.y + shd.y * 55.0 + shd.x * 25.0), Vector3(shp.x, 9.0, shp.y)]
 	_views["cu_beach"] = [bp + Vector3(bd.x * 22.0 + bd.y * 26.0, 7.0, bd.y * 22.0 - bd.x * 26.0), bp + Vector3(-bd.x * 6.0, 0.5, -bd.y * 6.0)]
 	# Gallery stage offshore of the main beach: people / beach props / birds side by side.
 	_gallery_at = bp + Vector3(bd.x * 330.0, 0.0, bd.y * 330.0)
@@ -211,6 +214,25 @@ func _run() -> void:
 				dc - rs.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME),
 				pr - rs.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME), life.process_usec])
 			life.visible = true
+			if _breakdown:
+				# Per Life child: primitives saved by hiding it (largest first).
+				await RenderingServer.frame_post_draw
+				var full := rs.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)
+				var rows: Array = []
+				for ch in life.get_children():
+					if not (ch is Node3D) or not (ch as Node3D).visible:
+						continue
+					(ch as Node3D).visible = false
+					await RenderingServer.frame_post_draw
+					await RenderingServer.frame_post_draw
+					var dp := full - rs.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)
+					(ch as Node3D).visible = true
+					if dp > 3000:
+						rows.append([dp, ch.name])
+				rows.sort_custom(func(x: Array, y: Array) -> bool: return x[0] > y[0])
+				for r in rows.slice(0, 15):
+					print("PREVIEW life_part view=%s %s primitives=%d" % [v, r[1], r[0]])
+				await RenderingServer.frame_post_draw
 		print("PREVIEW view=%s cam=%s draw_calls=%d objects=%d primitives=%d found=%d -> %s" % [v, str(pv[0].round()),
 			rs.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME),
 			rs.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_OBJECTS_IN_FRAME),

@@ -278,10 +278,11 @@ static func tentacle(b: LifeMeshBuilder, height: float) -> void:
 		pts.append(Vector3(x, y - 0.1 * height, sin(t * 5.0) * 0.04 * height))
 		radii.append(lerpf(height * 0.13, height * 0.01, pow(t, 0.7)))
 		marks.append(Vector2(0, t))
-	var top := Color(0.40, 0.14, 0.34, 0.25)
-	var olive := Color(0.38, 0.34, 0.16, 0.25)
-	var pale := Color(0.95, 0.78, 0.74, 0.3)
-	var sucker := Color(0.72, 0.42, 0.46, 0.3)
+	# Matte, wet-skin values (alpha = roughness): glossier settings went pink and plastic in Forward+.
+	var top := Color(0.34, 0.15, 0.36, 0.62)
+	var olive := Color(0.34, 0.34, 0.15, 0.66)
+	var pale := Color(0.80, 0.66, 0.62, 0.7)
+	var sucker := Color(0.62, 0.40, 0.44, 0.7)
 	b.tube(pts, radii, 10, top, marks, func(k: int, i: int) -> Color:
 		# Ring side i 1..4 faces +X, the inside of the curl (underside).
 		var under := i >= 1 and i <= 4
@@ -292,9 +293,9 @@ static func tentacle(b: LifeMeshBuilder, height: float) -> void:
 
 ## Kraken head: a mottled dome breaking the surface with one big yellow eye (+X side).
 static func kraken_head(b: LifeMeshBuilder, xf: Transform3D) -> void:
-	var top := Color(0.40, 0.14, 0.34, 0.2)
+	var top := Color(0.34, 0.15, 0.36, 0.6)
 	b.ellipsoid(xf, Vector3(5.5, 4.0, 6.5), 18, 9, top, Callable(),
-		func(v: Vector3) -> Color: return top.lerp(Color(0.38, 0.34, 0.16, 0.2), 0.5 + 0.5 * sin(v.x * 1.3 + v.z * 0.9)))
+		func(v: Vector3) -> Color: return top.lerp(Color(0.34, 0.34, 0.15, 0.64), 0.5 + 0.5 * sin(v.x * 1.3 + v.z * 0.9)))
 	b.ellipsoid(xf.translated_local(Vector3(4.6, 1.2, -2.0)), Vector3(1.3, 1.1, 1.3), 10, 6, Color(0.95, 0.80, 0.15, 0.1))
 	b.ellipsoid(xf.translated_local(Vector3(5.6, 1.25, -2.2)), Vector3(0.45, 0.85, 0.5), 8, 5, Color(0.02, 0.02, 0.02, 0.05))
 
@@ -790,88 +791,52 @@ static func palm(b: LifeMeshBuilder, xf: Transform3D, h: float) -> void:
 		b.ellipsoid(Transform3D(Basis(), top + Vector3(cos(k * 1.7) * 0.3, -0.35, sin(k * 1.7) * 0.3)), Vector3(0.18, 0.2, 0.18), 5, 3, Color(0.42, 0.32, 0.14, 0.9))
 
 
-## Tree fern (falls gorge): slim dark trunk and a crown of arching, finely divided fronds.
-static func tree_fern(b: LifeMeshBuilder, xf: Transform3D, h: float, seed_v: int) -> void:
-	var r := RandomNumberGenerator.new()
-	r.seed = seed_v
-	var trunk := Color(0.24, 0.18, 0.12, 0.95)
-	var pts := PackedVector3Array()
-	var radii := PackedFloat32Array()
-	var bend := Vector3(r.randf_range(-0.6, 0.6), 0, r.randf_range(-0.6, 0.6))
-	for k in 5:
-		var t := k / 4.0
-		pts.append(xf * (Vector3(0, t * h, 0) + bend * t * t))
-		radii.append(lerpf(0.22, 0.15, t))
-	b.tube(pts, radii, 5, trunk)
-	var top := pts[4]
-	var green := Color(0.24, 0.50, 0.14, 0.9)
-	b.mark = Vector2(10, 0)
-	for i in 10:
-		var a := TAU * i / 10.0 + r.randf() * 0.4
-		var d := Vector3(cos(a), 0, sin(a))
-		var side := d.cross(Vector3.UP).normalized()
-		var rows: Array = []
-		var L := r.randf_range(2.6, 3.6)
-		for k in 6:
-			var t := float(k) / 5.0
-			var c := top + d * L * t + Vector3(0, L * (0.45 * t - 0.7 * t * t), 0)
-			var wdt := 0.55 * sin(PI * minf(t * 1.1 + 0.1, 1.0))
-			rows.append(PackedVector3Array([c + side * wdt - Vector3(0, 0.12, 0), c, c - side * wdt - Vector3(0, 0.12, 0)]))
-		b.sheet(Transform3D.IDENTITY, rows, green.lightened(r.randf() * 0.15))
-	# Fiddleheads in the middle.
-	b.mark = Vector2.ZERO
-	b.ellipsoid(Transform3D(Basis(), top + Vector3(0, 0.25, 0)), Vector3(0.25, 0.3, 0.25), 6, 3, Color(0.45, 0.55, 0.2, 0.9))
-
-
-## Heliconia clump: big paddle leaves on stalks and hanging zig-zag lobster-claw bracts.
-static func heliconia(b: LifeMeshBuilder, xf: Transform3D, h: float, seed_v: int) -> void:
-	var r := RandomNumberGenerator.new()
-	r.seed = seed_v
-	var green := Color(0.20, 0.46, 0.12, 0.85)
-	var bract_cols := [Color(0.92, 0.12, 0.10, 0.6), Color(0.98, 0.55, 0.08, 0.6), Color(0.95, 0.2, 0.45, 0.6)]
-	for i in 6:
-		var a := TAU * i / 6.0 + r.randf() * 0.5
-		var d := Vector3(cos(a), 0, sin(a))
-		var side := d.cross(Vector3.UP).normalized()
-		var base := xf * (d * 0.2)
-		var stalk_top := base + Vector3(0, h * r.randf_range(0.55, 0.8), 0) + d * h * 0.15
-		line(b, base, stalk_top, 0.06, green.darkened(0.2))
-		var rows: Array = []
-		var L := h * r.randf_range(0.5, 0.75)
-		for k in 5:
-			var t := float(k) / 4.0
-			var c := stalk_top + d * L * 0.6 * t + Vector3(0, L * (0.8 * t - 0.5 * t * t), 0)
-			var wdt := L * 0.2 * sin(PI * t) + 0.02
-			rows.append(PackedVector3Array([c + side * wdt, c + Vector3(0, 0.03, 0), c - side * wdt]))
-		b.mark = Vector2(10, 0)
-		b.sheet(Transform3D.IDENTITY, rows, green.lightened(r.randf() * 0.12))
-		b.mark = Vector2.ZERO
-	for k in 2:
-		var bc: Color = bract_cols[(seed_v + k) % 3]
-		var top := xf * Vector3(r.randf_range(-0.3, 0.3), h * 0.75, r.randf_range(-0.3, 0.3))
-		for j in 5:
-			var p := top - Vector3(0, j * 0.22 * h * 0.25, 0)
-			var s := 1.0 if j % 2 == 0 else -1.0
-			b.ellipsoid(Transform3D(Basis(Vector3.BACK, 0.9 * s), p + Vector3(s * 0.12, 0, 0)), Vector3(0.22, 0.07, 0.07) * h * 0.6, 5, 3, bc)
-		b.ellipsoid(Transform3D(Basis(), top + Vector3(0, 0.05, 0)), Vector3(0.03, 0.12, 0.03) * h, 4, 2, Color(0.3, 0.45, 0.15, 0.8))
-
-
-## Hexagonal basalt column (dark rock with column seams), base centre at xf, height h.
-static func basalt_column(b: LifeMeshBuilder, xf: Transform3D, r: float, h: float, id: int) -> void:
-	var tones := [Color(0.20, 0.19, 0.20, 0.7), Color(0.25, 0.23, 0.21, 0.7), Color(0.17, 0.18, 0.19, 0.7), Color(0.27, 0.26, 0.25, 0.75)]
+## Basalt column (dark rock with column seams), base centre at xf, height h.
+static func basalt_column(b: LifeMeshBuilder, xf: Transform3D, r: float, h: float, id: int, water_y := 0.0) -> void:
+	# Irregular 5-7 sided prism with a tilted, slightly domed top (props kind 9).
+	# UV.x = id * 8 + side (face seams), UV.y = height above `water_y` (wet band at the
+	# waterline); mark.y = top height above water on the sides (moss drips from the top)
+	# and -1 on the top faces (moss / grass caps).
+	var tones := [Color(0.20, 0.19, 0.20, 0.7), Color(0.24, 0.22, 0.20, 0.7), Color(0.17, 0.18, 0.19, 0.7), Color(0.23, 0.22, 0.21, 0.75)]
 	var rock: Color = tones[(id * 7 + id / 3) % 4]
-	b.mark = Vector2(9, 0)
-	for i in 6:
-		var a0 := TAU * i / 6.0
-		var a1 := TAU * (i + 1) / 6.0
-		var p00 := xf * Vector3(cos(a0) * r, 0, sin(a0) * r)
-		var p10 := xf * Vector3(cos(a1) * r, 0, sin(a1) * r)
-		var p01 := xf * Vector3(cos(a0) * r, h, sin(a0) * r)
-		var p11 := xf * Vector3(cos(a1) * r, h, sin(a1) * r)
-		var u := float(id * 6 + i)
-		b.tri(p00, p10, p11, rock, Vector2(u, 0), Vector2(u + 1.0, 0), Vector2(u + 1.0, h))
-		b.tri(p00, p11, p01, rock, Vector2(u, 0), Vector2(u + 1.0, h), Vector2(u, h))
-		b.tri(xf * Vector3(0, h, 0), p01, p11, rock, Vector2(u + 0.5, h), Vector2(u + 0.5, h), Vector2(u + 0.5, h))
+	var hs := absf(sin(id * 12.9898) * 43758.5453)
+	var rnd := func(k: int) -> float: return fposmod(sin(float(id * 31 + k) * 78.233) * 43758.5453, 1.0)
+	var sides := 5 + int(fposmod(hs, 1.0) * 3.0)
+	var tilt := Vector2(float(rnd.call(1)) - 0.5, float(rnd.call(2)) - 0.5) * 0.7 * r
+	var ring: Array[Vector3] = []
+	for i in sides:
+		var a: float = TAU * (i + (float(rnd.call(10 + i)) - 0.5) * 0.35) / sides
+		var rr: float = r * lerpf(0.82, 1.12, float(rnd.call(20 + i)))
+		ring.append(Vector3(cos(a) * rr, 0, sin(a) * rr))
+	var top_y := func(q: Vector3) -> float: return h + (q.x * tilt.x + q.z * tilt.y) / r * 0.5
+	# Weathered rim: the sides stop a little below the top, a chipped bevel leads in to the cap.
+	var bevel := r * lerpf(0.12, 0.3, float(rnd.call(40)))
+	var ctr := xf * Vector3(0, h + r * 0.08, 0)
+	var top_above := ctr.y - water_y
+	var outer: Array[Vector3] = []
+	var inner: Array[Vector3] = []
+	for i in sides:
+		var q: Vector3 = ring[i]
+		var chip := bevel * lerpf(0.4, 1.6, float(rnd.call(50 + i)))
+		outer.append(xf * (q + Vector3(0, float(top_y.call(q)) - chip, 0)))
+		inner.append(xf * (q * lerpf(0.72, 0.86, float(rnd.call(60 + i))) + Vector3(0, float(top_y.call(q)), 0)))
+	for i in sides:
+		var i1 := (i + 1) % sides
+		var p00 := xf * ring[i]
+		var p10 := xf * ring[i1]
+		var p01: Vector3 = outer[i]
+		var p11: Vector3 = outer[i1]
+		var u := float(id * 8 + i)
+		b.mark = Vector2(9, top_above)
+		b.tri(p00, p10, p11, rock, Vector2(u, p00.y - water_y), Vector2(u + 1.0, p10.y - water_y), Vector2(u + 1.0, p11.y - water_y))
+		b.tri(p00, p11, p01, rock, Vector2(u, p00.y - water_y), Vector2(u + 1.0, p11.y - water_y), Vector2(u, p01.y - water_y))
+		b.mark = Vector2(9, -1)
+		var tu := Vector2(u + 0.5, top_above)
+		var i0: Vector3 = inner[i]
+		var i1v: Vector3 = inner[i1]
+		b.tri(p01, p11, i1v, rock, tu, tu, tu)
+		b.tri(p01, i1v, i0, rock, tu, tu, tu)
+		b.tri(ctr, i0, i1v, rock, tu, tu, tu)
 	b.mark = Vector2.ZERO
 
 

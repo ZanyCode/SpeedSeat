@@ -78,5 +78,6 @@ void fragment() {
 	vec3 c = COLOR.rgb;
 	ALBEDO = c * c;
 	ROUGHNESS = clamp(COLOR.a, 0.05, 1.0);
-	SPECULAR = 0.5;
+	// Matte skins get less specular, so Forward+ and Compatibility look alike.
+	SPECULAR = mix(0.5, 0.25, smoothstep(0.3, 0.7, COLOR.a));
 }

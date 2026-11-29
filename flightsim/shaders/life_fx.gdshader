@@ -62,10 +62,17 @@ void fragment() {
 	} else if (mode == 4) {
 		float n = texture(noise_tex, vec2(uv.x * 2.0, uv.y * 0.7 - TIME * 1.2 * speed)).r;
 		float n2 = texture(noise_tex, vec2(uv.x * 5.0 + 0.4, uv.y * 1.5 - TIME * 1.9 * speed)).g;
+		float n3 = texture(noise_tex, vec2(uv.x * 9.0 + 0.2, uv.y * 2.5 - TIME * 2.3 * speed)).b;
 		float streak = smoothstep(0.3, 0.8, n * 0.7 + n2 * 0.5);
-		float sides = smoothstep(0.0, 0.15, uv.x) * (1.0 - smoothstep(0.85, 1.0, uv.x));
-		col = mix(vec3(0.55, 0.75, 0.85), vec3(1.0), streak);
-		a = sides * (0.55 + 0.45 * streak) * intensity;
+		// Ragged, foamy edges: the sheet tears into separate ribbons and spray at the sides.
+		float ex = min(uv.x, 1.0 - uv.x);
+		float edge = smoothstep(0.0, 0.16, ex + (n3 - 0.5) * 0.2 + (n2 - 0.5) * 0.1);
+		float tear = smoothstep(0.22, 0.5, n3 * 0.75 + n * 0.35 + ex * 2.2 - uv.y * 0.15);
+		float foam = max(streak, 1.0 - smoothstep(0.04, 0.3, ex));
+		col = mix(vec3(0.55, 0.75, 0.85), vec3(1.0), foam);
+		col = mix(col, vec3(1.0), smoothstep(0.55, 1.0, uv.y) * 0.6);
+		a = edge * tear * (0.55 + 0.45 * streak) * intensity;
+		a = max(a, edge * smoothstep(0.75, 1.0, uv.y) * 0.5 * intensity * smoothstep(0.3, 0.6, n3));
 	}
 	if (mode == 5) {
 		vec2 q = uv - 0.5;

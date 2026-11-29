@@ -70,16 +70,37 @@ void fragment() {
 		ROUGHNESS = 0.28 + 0.25 * n;
 		ALBEDO = c * (0.85 + 0.3 * n);
 	} else if (kind == 9) {
+		// Basalt: UV.x face seams, UV.y height above the pool, v_mark.y top height above the
+		// pool on the sides (-1 on the top faces).
 		float col_id = floor(UV.x);
 		float seam = smoothstep(0.0, 0.06, fract(UV.x)) * smoothstep(1.0, 0.94, fract(UV.x));
 		float band = 0.85 + 0.3 * hash1(col_id + floor(v_world.y / 3.5) * 13.0);
-		float wet = 1.0 - 0.35 * texture(detail_tex, v_world.xz / 13.0 + v_world.y / 21.0).g;
-		vec3 rockc = c * band * mix(0.5, 1.0, seam) * wet;
-		float moss = smoothstep(0.5, 0.8, v_wn.y + (n - 0.5) * 0.6);
-		float n2 = texture(detail_tex, v_world.xz / 37.0).r;
-		vec3 moss_c = mix(vec3(0.10, 0.17, 0.045), vec3(0.20, 0.26, 0.08), n2) * (0.8 + 0.4 * n);
+		float n2 = texture(detail_tex, v_world.xz / 37.0 + v_world.y / 29.0).r;
+		float n3 = texture(detail_tex, v_world.xz / 7.0 + v_world.y / 4.0).g;
+		vec3 rockc = c * band * mix(0.5, 1.0, seam) * (0.8 + 0.35 * n3);
+		// Wet, near-black stone close to the water, with a lighter dried line above.
+		float above = UV.y + (n3 - 0.5) * 1.6;
+		float wet = 1.0 - smoothstep(0.3, 3.5, above);
+		rockc *= mix(1.0, 0.38, wet);
+		vec3 moss_c = mix(vec3(0.05, 0.11, 0.03), vec3(0.13, 0.20, 0.05), n2) * (0.7 + 0.45 * n);
+		vec3 grass_c = mix(vec3(0.16, 0.25, 0.06), vec3(0.25, 0.30, 0.10), n3);
+		float moss;
+		if (v_mark.y < 0.0) {
+			// Top caps: grass and moss with a little rock showing through.
+			moss = smoothstep(0.4, 0.62, n * 0.6 + n2 * 0.6 + (n3 - 0.5) * 0.4);
+			moss_c = mix(moss_c, grass_c, smoothstep(0.4, 0.7, n2));
+		} else {
+			// Moss drips down from the tops and grows in cracks, more on the shaded, damp faces.
+			float below = v_mark.y - UV.y;
+			float drip = 1.0 - smoothstep(0.0, 1.0 + 2.2 * n3, below);
+			float patches = smoothstep(0.6, 0.78, n2 * 0.6 + n3 * 0.6) * (1.0 - wet);
+			moss = max(drip * smoothstep(0.25, 0.55, n3 + 0.15), patches);
+			moss = max(moss, smoothstep(0.55, 0.85, v_wn.y + (n - 0.5) * 0.6));
+		}
 		ALBEDO = mix(rockc, moss_c, moss);
-		ROUGHNESS = mix(0.55, 0.95, moss);
+		// Rough enough that Forward+ sky reflections don't wash the rock out to pale green.
+		ROUGHNESS = mix(mix(0.82, 0.45, wet), 0.97, moss);
+		SPECULAR = mix(0.25, 0.45, wet) * (1.0 - moss * 0.8);
 	} else if (kind == 10) {
 		ALBEDO = c * (0.75 + 0.5 * n);
 		BACKLIGHT = c * 0.6;

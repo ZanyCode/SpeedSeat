@@ -59,6 +59,15 @@ static func sites() -> Dictionary:
 	s["castaway_cay"] = _land_site(castaway)
 	s["pirate_cay"] = _land_site(pirate)
 	s["throne_cay"] = _land_site(throne)
+	# The pirate galleon rides at anchor in the channel between the cay and the main
+	# island, broadside to pilots coming over from the volcano side.
+	var to_main := (vc - pirate).normalized()
+	var shp := pirate + to_main * 110.0
+	for i in 60:
+		if Island.grid_height(shp.x, shp.y) < -1.5:
+			break
+		shp += to_main * 4.0
+	s["pirate_ship"] = {"pos": Vector3(shp.x, 0.0, shp.y), "dir": to_main}
 
 	# Shipwreck: reef crest south of the airport.
 	s["shipwreck"] = _reef_site(Vector2(140.0, AirportLayout.RUNWAY_CENTER.z + 300.0), Vector2(0.0, 1.0))
@@ -106,7 +115,7 @@ static func exclusion_zones() -> Array[Vector3]:
 	for k in radii:
 		var p: Vector3 = s[k]["pos"]
 		out.append(Vector3(p.x, p.z, radii[k]))
-	# Falls: the whole gorge (the module plants its own tree ferns / heliconias there).
+	# Falls: the whole gorge (the module plants its own jungle there from the baked plants).
 	var f: Dictionary = s["falls"]
 	var fp: Vector3 = f["pos"]
 	var fd: Vector2 = f["dir"]
