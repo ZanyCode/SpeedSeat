@@ -792,13 +792,15 @@ static func palm(b: LifeMeshBuilder, xf: Transform3D, h: float) -> void:
 
 
 ## Basalt column (dark rock with column seams), base centre at xf, height h.
-static func basalt_column(b: LifeMeshBuilder, xf: Transform3D, r: float, h: float, id: int, water_y := 0.0) -> void:
+static func basalt_column(b: LifeMeshBuilder, xf: Transform3D, r: float, h: float, id: int, water_y := 0.0, spray := 0.0) -> void:
 	# Irregular 5-7 sided prism with a tilted, slightly domed top (props kind 9).
 	# UV.x = id * 8 + side (face seams), UV.y = height above `water_y` (wet band at the
 	# waterline); mark.y = top height above water on the sides (moss drips from the top)
-	# and -1 on the top faces (moss / grass caps).
-	var tones := [Color(0.20, 0.19, 0.20, 0.7), Color(0.24, 0.22, 0.20, 0.7), Color(0.17, 0.18, 0.19, 0.7), Color(0.23, 0.22, 0.21, 0.75)]
+	# and -1 on the top faces (moss / grass caps). Colour alpha = spray wetness 0..1 (near
+	# the fall). Tones are dark grey-brown, about 0.10-0.14 linear after the shader's c * c.
+	var tones := [Color(0.36, 0.34, 0.31), Color(0.33, 0.31, 0.30), Color(0.38, 0.35, 0.31), Color(0.32, 0.31, 0.30)]
 	var rock: Color = tones[(id * 7 + id / 3) % 4]
+	rock.a = clampf(spray, 0.0, 1.0)
 	var hs := absf(sin(id * 12.9898) * 43758.5453)
 	var rnd := func(k: int) -> float: return fposmod(sin(float(id * 31 + k) * 78.233) * 43758.5453, 1.0)
 	var sides := 5 + int(fposmod(hs, 1.0) * 3.0)

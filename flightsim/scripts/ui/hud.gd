@@ -438,6 +438,7 @@ func _build_menu() -> void:
 	_button(mv, "Reset aircraft", _reset_aircraft)
 	_button(mv, "Controls", _show_controls)
 	_add_graphics_option(mv)
+	_add_audio_options(mv)
 	_button(mv, "Quit", func() -> void: get_tree().quit())
 
 	# ---- controls page
@@ -771,6 +772,31 @@ func _ascii_bar(v: float, unipolar: bool) -> String:
 	var left := ".".repeat(half + mini(k, 0)) + "#".repeat(-mini(k, 0))
 	var right := "#".repeat(maxi(k, 0)) + ".".repeat(half - maxi(k, 0))
 	return "[" + left + "|" + right + "]"
+
+
+## Master / ambience volume sliders (Soundscape, saved in settings.cfg [audio] at once).
+func _add_audio_options(parent: Container) -> void:
+	Soundscape.load_settings()
+	for i in 2:
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 12)
+		parent.add_child(row)
+		var lbl := _label("Volume" if i == 0 else "Ambience", 22, C_TEXT)
+		lbl.custom_minimum_size = Vector2(130, 0)
+		row.add_child(lbl)
+		var sl := HSlider.new()
+		sl.min_value = 0.0
+		sl.max_value = 100.0
+		sl.step = 5.0
+		sl.custom_minimum_size = Vector2(260, 32)
+		sl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		sl.value = (Soundscape.master_volume if i == 0 else Soundscape.ambience_volume) * 100.0
+		sl.value_changed.connect(func(v: float) -> void:
+			if i == 0:
+				Soundscape.set_volumes(v / 100.0, Soundscape.ambience_volume)
+			else:
+				Soundscape.set_volumes(Soundscape.master_volume, v / 100.0))
+		row.add_child(sl)
 
 
 ## Graphics preset selector in the pause menu (LOW/MEDIUM/HIGH/ULTRA, applied and saved at once).

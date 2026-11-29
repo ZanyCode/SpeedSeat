@@ -78,10 +78,11 @@ void fragment() {
 		float n2 = texture(detail_tex, v_world.xz / 37.0 + v_world.y / 29.0).r;
 		float n3 = texture(detail_tex, v_world.xz / 7.0 + v_world.y / 4.0).g;
 		vec3 rockc = c * band * mix(0.5, 1.0, seam) * (0.8 + 0.35 * n3);
-		// Wet, near-black stone close to the water, with a lighter dried line above.
+		// Wet, darker stone close to the water and in the fall's spray (COLOR.a = spray).
 		float above = UV.y + (n3 - 0.5) * 1.6;
 		float wet = 1.0 - smoothstep(0.3, 3.5, above);
-		rockc *= mix(1.0, 0.38, wet);
+		wet = max(wet, COLOR.a * (0.55 + 0.45 * n3));
+		rockc *= mix(1.0, 0.55, wet);
 		vec3 moss_c = mix(vec3(0.04, 0.07, 0.02), vec3(0.09, 0.12, 0.04), n2) * (0.7 + 0.45 * n);
 		vec3 grass_c = mix(vec3(0.06, 0.10, 0.03), vec3(0.10, 0.14, 0.04), n3);
 		float moss;
@@ -99,13 +100,14 @@ void fragment() {
 			moss = max(moss, smoothstep(0.55, 0.85, v_wn.y + (n - 0.5) * 0.6));
 		}
 		ALBEDO = mix(rockc, moss_c, moss);
-		// Rough enough that Forward+ sky reflections don't wash the rock out to pale green.
-		ROUGHNESS = mix(mix(0.82, 0.45, wet), 0.97, moss);
-		SPECULAR = mix(0.25, 0.45, wet) * (1.0 - moss * 0.8);
+		// Varied dry roughness (no sky wash-out in Forward+), a wet sheen in the spray.
+		float rough = clamp(0.72 + 0.25 * n2 - 0.18 * n3, 0.5, 0.95);
+		ROUGHNESS = mix(mix(rough, 0.2, wet), 0.97, moss);
+		SPECULAR = mix(0.3, 0.6, wet) * (1.0 - moss * 0.8);
 #if CURRENT_RENDERER == RENDERER_COMPATIBILITY
-		// Compatibility gets much less sky ambient on these dark faces: lift them a little so
-		// the cliff reads as wet rock rather than a black hole (Forward+ needs no help).
-		EMISSION = ALBEDO * 0.35;
+		// Compatibility gets much less sky ambient on these faces: a small lift keeps the
+		// shading readable (Forward+ needs no help).
+		EMISSION = ALBEDO * 0.3;
 #endif
 	} else if (kind == 10) {
 		ALBEDO = c * (0.75 + 0.5 * n);

@@ -155,6 +155,8 @@ func _make_views(dist: float, alt: float) -> void:
 	var fpy := Island.grid_height(fpool.x, fpool.y)
 	var fcam := fpool + fdir * 120.0 + Vector2(-fdir.y, fdir.x) * 25.0
 	var pcam := fpool + fdir * 48.0 + Vector2(-fdir.y, fdir.x) * 10.0
+	var ccam := fpool + fdir * 140.0
+	_views["falls_140"] = [Vector3(ccam.x, maxf(fpy + 45.0, Island.grid_height(ccam.x, ccam.y) + 10.0), ccam.y), Vector3(fpool.x, fpy + 15.0, fpool.y)]
 	_views["falls_pool"] = [Vector3(pcam.x, maxf(fpy + 9.0, Island.grid_height(pcam.x, pcam.y) + 5.0), pcam.y), Vector3(fpool.x, fpy + 20.0, fpool.y)]
 	_views["cu_falls"] = [Vector3(fcam.x, maxf(fpy + 30.0, Island.grid_height(fcam.x, fcam.y) + 12.0), fcam.y), Vector3(fpool.x, fpy + 22.0, fpool.y)]
 	var shp_site: Dictionary = s["pirate_ship"]

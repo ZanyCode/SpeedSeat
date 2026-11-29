@@ -402,6 +402,24 @@ func _falls() -> void:
 	var tops: Array[Vector4] = []
 	var notch_u := 0.12
 	var cid := 0
+	# Lowest ground under a column's footprint (render terrain and the coarse grid can differ
+	# by metres on the steep slope): bases go below it, low stumps sit just on it.
+	var foot_min := func(q: Vector2, r: float) -> float:
+		var m := minf(gh(q.x, q.y), Island.height_at(q.x, q.y))
+		for k in 6:
+			var c := q + Vector2(cos(k * TAU / 6.0), sin(k * TAU / 6.0)) * r * 1.15
+			m = minf(m, minf(gh(c.x, c.y), Island.height_at(c.x, c.y)))
+		return m
+	var foot_max := func(q: Vector2, r: float) -> float:
+		var m := maxf(gh(q.x, q.y), Island.height_at(q.x, q.y))
+		for k in 6:
+			var c := q + Vector2(cos(k * TAU / 6.0), sin(k * TAU / 6.0)) * r * 1.15
+			m = maxf(m, maxf(gh(c.x, c.y), Island.height_at(c.x, c.y)))
+		return m
+	# Spray: columns near the fall are wet (darker, glossy), read by props kind 9 from the
+	# vertex alpha.
+	var lip_pt := pool + back * (R - 1.0)
+	var spray_at := func(q: Vector2) -> float: return clampf(1.0 - (q.distance_to(lip_pt) - 4.0) / 22.0, 0.0, 1.0)
 	for row in 26:
 		var nseg := int(52.0 * (R + row * 2.9) / R)
 		var made := 0
@@ -420,15 +438,17 @@ func _falls() -> void:
 			var g := gh(q.x, q.y)
 			if h_top < g + 1.2 or (row > 2 and not notch and rng.randf() < 0.06):
 				continue
-			if h_top < g + 4.5:
-				# The low margin: only a few rocks, sunk into the slope between the plants.
-				if rng.randf() < 0.85:
-					continue
-				h_top = g + rng.randf_range(0.4, 1.6)
-			var base_y := minf(g, water_y) - 3.0 if row < 3 else g - 3.0
 			var cr := rng.randf_range(1.5, 2.3)
+			var fmin: float = foot_min.call(q, cr)
+			if h_top < g + 4.5:
+				# The low margin: only a few rocks, sunk into the slope between the plants
+				# (none on slopes too steep to seat them).
+				if rng.randf() < 0.85 or float(foot_max.call(q, cr)) - fmin > 2.0:
+					continue
+				h_top = fmin + rng.randf_range(0.4, 1.4)
+			var base_y := minf(fmin, water_y) - 3.0 if row < 3 else fmin - 3.0
 			LifeModels.basalt_column(b, Transform3D(Basis(Vector3.UP, rng.randf() * TAU), Vector3(q.x, base_y, q.y)),
-				cr, h_top - base_y, cid, water_y)
+				cr, h_top - base_y, cid, water_y, spray_at.call(q))
 			if not notch:
 				tops.append(Vector4(q.x, h_top, q.y, cr))
 			cid += 1
@@ -448,14 +468,15 @@ func _falls() -> void:
 					h_top -= rng.randf_range(2.5, 6.0)
 				if h_top < g + 1.2 or (row > 1 and rng.randf() < 0.06):
 					continue
-				if h_top < g + 4.5:
-					if rng.randf() < 0.85:
-						continue
-					h_top = g + rng.randf_range(0.4, 1.6)
-				var base_y := minf(g, water_y) - 3.0 if row < 2 else g - 3.0
 				var cr := rng.randf_range(1.5, 2.4)
+				var fmin: float = foot_min.call(q, cr)
+				if h_top < g + 4.5:
+					if rng.randf() < 0.85 or float(foot_max.call(q, cr)) - fmin > 2.0:
+						continue
+					h_top = fmin + rng.randf_range(0.4, 1.4)
+				var base_y := minf(fmin, water_y) - 3.0 if row < 2 else fmin - 3.0
 				LifeModels.basalt_column(b, Transform3D(Basis(Vector3.UP, rng.randf() * TAU), Vector3(q.x, base_y, q.y)),
-					cr, h_top - base_y, cid, water_y)
+					cr, h_top - base_y, cid, water_y, spray_at.call(q))
 				tops.append(Vector4(q.x, h_top, q.y, cr))
 				cid += 1
 				made += 1
