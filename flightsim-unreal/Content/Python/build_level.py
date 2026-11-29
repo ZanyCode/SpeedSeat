@@ -1109,7 +1109,17 @@ def main():
     sky = spawn(unreal.SkyLight, (0, 0, 2000), label="SkyLight")
     sky.light_component.set_editor_property("real_time_capture", True)
     sky.light_component.set_editor_property("mobility", unreal.ComponentMobility.MOVABLE)
-    clouds = spawn(unreal.VolumetricCloud, (0, 0, 0), label="Clouds")
+    # wave normals tilt reflections below the horizon; the default black lower hemisphere made them
+    # black spots in the wave troughs (graphics G3): use a sea-blue lower hemisphere instead
+    try:
+        sky.light_component.set_editor_property("lower_hemisphere_is_black", False)
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        sky.light_component.set_editor_property("lower_hemisphere_color", unreal.LinearColor(0.035, 0.09, 0.13, 1.0))
+    except Exception:  # noqa: BLE001
+        pass
+    clouds =spawn(unreal.VolumetricCloud, (0, 0, 0), label="Clouds")
     cmat = unreal.load_asset("/Engine/EngineSky/VolumetricClouds/m_SimpleVolumetricCloud_Inst")
     if cmat:
         clouds.volumetric_cloud_component.set_editor_property("material", cmat)
