@@ -256,12 +256,17 @@ func triangle_count() -> int:
 	return t
 
 
-## Builds the ArrayMesh; surfaces without geometry are skipped. Returns the mesh and fills
-## `surface_map` with material-slot -> mesh-surface index.
-func commit(materials: Array, surface_map: Dictionary) -> ArrayMesh:
+func surface_triangle_count(s: int) -> int:
+	return _i[s].size() / 3
+
+
+## Builds the ArrayMesh from the material slots in `slots` (default: all); slots without
+## geometry are skipped. Returns the mesh and fills `surface_map` with material-slot ->
+## mesh-surface index.
+func commit(materials: Array, surface_map: Dictionary, slots: Array = []) -> ArrayMesh:
 	var mesh := ArrayMesh.new()
 	for s in SURFACE_COUNT:
-		if _i[s].is_empty():
+		if (not slots.is_empty() and not slots.has(s)) or _i[s].is_empty():
 			continue
 		var bones := PackedInt32Array()
 		var weights := PackedFloat32Array()

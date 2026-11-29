@@ -3,13 +3,18 @@ extends Node3D
 ##
 ## User args (after `--`):
 ##   --view=<name>   hold one camera: front34 | side | top | rear34 | cockpit | cockpit_right |
-##                   front | below | close_tail | gear   (default: cycle all views)
+##                   front | below | close_tail | gear | close_side | close_wing | close_nose
+##                   (default: cycle all views)
 ##   --frames=<n>    frames per view when cycling (default 8)
 ##   --anim          oscillate the control surfaces
 ##   --rpm=<value>   engine rpm (default 900)
 ##   --flaps=<0..1>, --elev=<-1..1>, --ail=<-1..1>, --rud=<-1..1>  static deflections
 ##   --stats         print triangle / draw-call statistics per view
 ##   --nomodel, --noshadow   hide the model / disable sun shadows (for draw-call measurements)
+##   --fov=<deg>     override the camera FOV (e.g. zoom into the panel in the cockpit views)
+##   --look=x,y,z    cockpit look direction in body axes (default 0,-0.1,-1)
+##   --sun=<deg>     sun elevation (default 48; low values = dusk, negative = night)
+##   --kt, --alt, --hdg, --pitch, --roll, --vs   instrument values
 
 const MODEL := preload("res://scripts/aircraft/cessna_model.gd")
 
@@ -41,6 +46,8 @@ const VIEWS := {
 	"close_tail": [Vector3(-3.0, 2.2, 7.5), Vector3(0, 1.4, 5.0), 45.0],
 	"gear": [Vector3(-3.5, 0.7, -3.6), Vector3(0, 0.4, -0.6), 45.0],
 	"close_side": [Vector3(-4.0, 1.7, -0.6), Vector3(0, 1.4, -0.6), 45.0],
+	"close_wing": [Vector3(-3.4, 3.1, 2.4), Vector3(-2.3, 2.15, 0.4), 45.0],
+	"close_nose": [Vector3(-1.6, 1.5, -4.2), Vector3(0, 1.1, -2.0), 45.0],
 	"cockpit": [Vector3.ZERO, Vector3.ZERO, 75.0],
 	"cockpit_right": [Vector3.ZERO, Vector3.ZERO, 75.0],
 }
@@ -118,6 +125,12 @@ func _build_world() -> void:
 	sun.name = "Sun"
 	sun.rotation_degrees = Vector3(-48.0, -35.0, 0.0)
 	sun.light_energy = 1.25
+	if args.has("sun"):
+		var el := float(args["sun"])
+		sun.rotation_degrees.x = -el
+		sun.light_energy = clampf(1.25 * sin(deg_to_rad(maxf(el, 0.0))) / sin(deg_to_rad(48.0)), 0.05, 1.25)
+		env.ambient_light_energy = clampf(0.15 + el / 48.0, 0.08, 1.0)
+		env.background_energy_multiplier = env.ambient_light_energy
 	sun.shadow_enabled = true
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	sun.directional_shadow_max_distance = 60.0
@@ -141,10 +154,15 @@ func _apply_view(n: String) -> void:
 		if args.has("eyeback"):
 			cam.global_position += Vector3(0, 0, float(args["eyeback"]))
 		var look := Vector3(0, -0.10, -1.0) if n == "cockpit" else Vector3(0.9, -0.15, -0.6)
+		if args.has("look"):
+			var lv := str(args["look"]).split(",")
+			look = Vector3(float(lv[0]), float(lv[1]), float(lv[2]))
 		cam.look_at(cam.global_position + plane.global_transform.basis * look, Vector3.UP)
 	else:
 		cam.global_position = v[0]
 		cam.look_at(v[1], Vector3.UP)
+	if args.has("fov"):
+		cam.fov = float(args["fov"])
 	cam.current = true
 	print("CAM ", n, " ", cam.global_position, " fwd ", -cam.global_basis.z)
 

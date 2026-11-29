@@ -41,8 +41,12 @@ const BONE_PARENTS: PackedInt32Array = [-1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 9, 16, 17
 const L_NONE := 0.0
 const L_FUSELAGE := 1.0
 const L_FIN := 2.0
+const L_WING := 3.0       # wing skins (rib / spar rivet lines)
+const L_STAB := 4.0       # horizontal tail
+const L_SPAT := 5.0       # wheel fairings (dirt from the wheels)
 
 # Key dimensions shared with the cockpit builder / flight model (body axes, metres).
 const PROP_CENTER := Vector3(0.0, -0.02, -2.36)
 const PROP_RADIUS := 0.965
 const EYE_POINT := Vector3(-0.28, 0.43, -0.42)
+const LANDING_LIGHT := Vector3(-0.17, -0.17, -2.224)   # lens centre in the cowling front

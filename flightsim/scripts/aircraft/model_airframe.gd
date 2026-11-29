@@ -7,10 +7,11 @@ extends RefCounted
 const ID := preload("res://scripts/aircraft/model_ids.gd")
 const MB := preload("res://scripts/aircraft/model_mesh_builder.gd")
 
-const WHITE := Color(0.93, 0.93, 0.92)
+const WHITE := Color(0.80, 0.80, 0.79)
 const BLUE := Color(0.05, 0.15, 0.40)
 const DARK := Color(0.05, 0.05, 0.055)
-const RUBBER := Color(0.07, 0.07, 0.075)
+const RUBBER := Color(0.07, 0.07, 0.075, 0.0)     # alpha 0 = rubber finish (aircraft_metal)
+const BLACK_PAINT := Color(0.05, 0.05, 0.055, 0.5)
 const HUB := Color(0.62, 0.63, 0.65)
 const CHROME := Color(0.85, 0.86, 0.88)
 const ALU := Color(0.70, 0.71, 0.73)
@@ -41,7 +42,7 @@ const FHW: PackedFloat32Array = [0.33, 0.42, 0.48, 0.51, 0.53, 0.545, 0.555, 0.5
 	0.555, 0.53, 0.47, 0.40, 0.32, 0.23, 0.155, 0.105, 0.065, 0.02]
 const FNBOT: PackedFloat32Array = [2.2, 2.3, 2.5, 2.7, 2.9, 3.0, 3.1, 3.2, 3.2, 3.2,
 	3.2, 3.1, 3.0, 2.8, 2.6, 2.4, 2.3, 2.2, 2.2, 2.2]
-const FNTOP: PackedFloat32Array = [2.2, 2.2, 2.3, 2.4, 2.5, 2.5, 2.5, 2.6, 2.7, 2.8,
+const FNTOP: PackedFloat32Array = [2.2, 2.3, 2.6, 3.0, 3.6, 4.0, 3.8, 3.3, 3.0, 2.8,
 	2.8, 2.7, 2.6, 2.4, 2.3, 2.2, 2.2, 2.2, 2.2, 2.2]
 const FMID: PackedFloat32Array = [0.45, 0.45, 0.45, 0.44, 0.43, 0.42, 0.42, 0.42, 0.42, 0.42,
 	0.42, 0.43, 0.45, 0.47, 0.48, 0.5, 0.5, 0.5, 0.5, 0.5]
@@ -55,7 +56,7 @@ const JS := 11   # half-ring row of the window sill
 const JR := 17   # half-ring row of the window top (roof edge)
 const JT := 23   # top centre row
 # Key lines along the fuselage: [z at/below sill, z at/above roof edge]; stations in between.
-const KEYS: Array = [[-2.25, -2.25], [-1.20, -1.20], [-0.99, -0.50], [-0.94, -0.45], [0.38, 0.38],
+const KEYS: Array = [[-2.25, -2.25], [-1.20, -1.20], [-0.975, -0.485], [-0.945, -0.455], [0.38, 0.38],
 	[0.46, 0.46], [1.42, 1.18], [1.48, 1.24], [2.00, 2.00], [5.28, 5.28]]
 const KEY_COUNTS: PackedInt32Array = [12, 6, 1, 14, 1, 10, 1, 7, 30]
 
@@ -498,6 +499,7 @@ func _wings() -> void:
 	var flap_s: PackedFloat32Array = [0.57, 1.0, 1.5, 2.0, 2.51]
 	var ail_s: PackedFloat32Array = [2.68, 3.1, 3.6, 4.1, 4.5, 4.90]
 	var ucs := WING_UH + CS_GAP
+	b.flag = ID.L_WING
 	for sgn: float in [-1.0, 1.0]:
 		b.bone = ID.B_ROOT
 		b.surface(ID.S_PAINT)
@@ -519,6 +521,7 @@ func _wings() -> void:
 		b.bone = ab
 		foil_panel(al, 7, true, true, true)
 	b.bone = ID.B_ROOT
+	b.flag = ID.L_NONE
 
 
 ## Upper and lower skins aft of the hinge line for fixed spans (no nose, no front face).
@@ -644,6 +647,7 @@ func _fin_sec(y: float, le: float, te: float, u0_abs: float, u1_abs: float, tsca
 func _tail() -> void:
 	b.surface(ID.S_PAINT)
 	var gap := 0.012
+	b.flag = ID.L_STAB
 	for sgn: float in [-1.0, 1.0]:
 		# Fixed stabilizer (front of the hinge line).
 		b.bone = ID.B_ROOT
@@ -746,15 +750,22 @@ func _wheel(center: Vector3, radius: float, width: float) -> void:
 		Vector2(-hw * 0.93, radius * 0.92), Vector2(-hw * 0.6, radius * 0.99), Vector2(0.0, radius),
 		Vector2(hw * 0.6, radius * 0.99), Vector2(hw * 0.93, radius * 0.92), Vector2(hw, radius * 0.78),
 		Vector2(hw * 0.8, rim)])
-	b.surface(ID.S_INTERIOR)
-	b.revolve(center, Vector3.RIGHT, Vector3.UP, prof, 18, RUBBER)
 	b.surface(ID.S_METAL)
+	b.revolve(center, Vector3.RIGHT, Vector3.UP, prof, 22, RUBBER)
 	for sx: float in [-1.0, 1.0]:
+		# Hub: dished wheel half with a raised centre and a ring of bolts.
+		var hp := PackedVector2Array([Vector2(sx * hw * 0.8, rim), Vector2(sx * hw * 0.86, rim * 0.8),
+			Vector2(sx * hw * 0.82, rim * 0.55), Vector2(sx * hw * 0.95, rim * 0.42), Vector2(sx * hw * 1.0, rim * 0.2)])
+		b.revolve(center, Vector3.RIGHT, Vector3.UP, hp, 14, HUB)
 		var ring := PackedVector3Array()
-		for q in 12:
-			var a := TAU * float(q) / 12.0
-			ring.append(center + Vector3(sx * hw * 0.8, cos(a) * rim, sin(a) * rim))
-		b.fan(ring, center + Vector3(sx * hw * 0.95, 0.0, 0.0), Vector3(sx, 0, 0), HUB)
+		for q in 10:
+			var a := TAU * float(q) / 10.0
+			ring.append(center + Vector3(sx * hw * 1.0, cos(a) * rim * 0.2, sin(a) * rim * 0.2))
+		b.fan(ring, center + Vector3(sx * hw * 1.02, 0.0, 0.0), Vector3(sx, 0, 0), HUB)
+		for q in 6:
+			var a2 := TAU * (float(q) + 0.5) / 6.0
+			b.box(Transform3D(Basis.IDENTITY, center + Vector3(sx * hw * 0.93, cos(a2) * rim * 0.62, sin(a2) * rim * 0.62)),
+				Vector3(0.012, 0.012, 0.012), Color(0.4, 0.4, 0.42))
 	b.surface(ID.S_PAINT)
 
 
@@ -781,7 +792,9 @@ func _gear() -> void:
 		var gb := ID.B_GEAR_L if sgn < 0.0 else ID.B_GEAR_R
 		rest[gb] = Transform3D(Basis.IDENTITY, axle)
 		b.bone = gb
+		b.flag = ID.L_SPAT
 		_spat(axle, 1.0, WHITE)
+		b.flag = ID.L_NONE
 		var wb := ID.B_WHEEL_L if sgn < 0.0 else ID.B_WHEEL_R
 		rest[wb] = Transform3D(Basis.IDENTITY, axle)
 		b.bone = wb
@@ -805,7 +818,9 @@ func _gear() -> void:
 		Vector3(0.02, 0.10, 0.02), CHROME)
 	b.surface(ID.S_PAINT)
 	b.box(Transform3D(Basis.IDENTITY, Vector3(0, -0.885, -1.605)), Vector3(0.20, 0.04, 0.07), WHITE)
+	b.flag = ID.L_SPAT
 	_spat(naxle + Vector3(0, 0.0, 0.02), 0.78, WHITE)
+	b.flag = ID.L_NONE
 	b.bone = ID.B_NOSE_WHEEL
 	_wheel(naxle, 0.16, 0.12)
 	b.bone = ID.B_ROOT
@@ -857,17 +872,17 @@ func _prop() -> void:
 				if ss > 0.0:
 					off = cdir * (cs[k] * 0.5 * cc) + ndir * (ts[k] * 0.15 * ss)
 				ring.append(pc + rot * (Vector3(0.0, r, 0.0) + off))
-				var col := ALU if ss <= 0.0 else DARK
+				var col := ALU if ss <= 0.0 else BLACK_PAINT
 				if r > 0.90:
-					col = Color(0.92, 0.92, 0.9)
+					col = Color(0.95, 0.80, 0.10, 0.5)
 				elif r > 0.875:
-					col = Color(0.75, 0.12, 0.1)
+					col = Color(0.75, 0.12, 0.1, 0.5)
 				rc.append(col)
 			rows.append(ring)
 			cols.append(rc)
 		b.grid(rows, true, cols)
 		var tip: PackedVector3Array = rows[rows.size() - 1]
-		b.fan(tip, _centroid(tip), rot * Vector3.UP, Color(0.92, 0.92, 0.9))
+		b.fan(tip, _centroid(tip), rot * Vector3.UP, Color(0.95, 0.80, 0.10, 0.5))
 	# Translucent disc for high rpm (shader draws blur + faint blade streaks).
 	rest[ID.B_DISC] = Transform3D(Basis.IDENTITY, pc)
 	b.bone = ID.B_DISC
@@ -914,6 +929,31 @@ func _details() -> void:
 	b.tube(PackedVector3Array([pp + Vector3(0, 0.02, 0), pp + Vector3(0, -0.09, 0.0),
 		pp + Vector3(0, -0.09, -0.16)]), PackedFloat32Array([0.008, 0.008, 0.006]),
 		PackedFloat32Array([0.008, 0.008, 0.006]), 6, Vector3.RIGHT, true, CHROME)
+	# Wing details: flush fuel caps (top, near the root), stall-warning inlet in the left
+	# leading edge, fuel vent under the left wing, tie-down rings at the strut attach points.
+	for sgn: float in [-1.0, 1.0]:
+		var fsec := wing_sec(1.25, sgn, 0.0, 1.0)
+		var fc := foil_pt(fsec, 0.22, 1.0)
+		var fn: Vector3 = fsec["td"]
+		b.surface(ID.S_METAL)
+		b.revolve(fc - fn * 0.004, fn, Vector3.FORWARD, PackedVector2Array([Vector2(0.0, 0.045), Vector2(0.006, 0.044),
+			Vector2(0.009, 0.036)]), 14, Color(0.55, 0.56, 0.58))
+		b.fan(_ring_around(fc + fn * 0.009, fn, 0.036, 14), fc + fn * 0.0095, fn, Color(0.62, 0.63, 0.65))
+		b.box(Transform3D(_basis_from_normal(fn), fc + fn * 0.012), Vector3(0.05, 0.006, 0.01), Color(0.5, 0.5, 0.52))
+		var ts := wing_sec(2.95, sgn, 0.0, 1.0)
+		var tp := foil_pt(ts, 0.40, -1.0)
+		b.tube(PackedVector3Array([tp, tp + Vector3(0, -0.035, 0.0), tp + Vector3(0, -0.035, 0.03), tp + Vector3(0, 0.0, 0.03)]),
+			PackedFloat32Array([0.004, 0.004, 0.004, 0.004]), PackedFloat32Array([0.004, 0.004, 0.004, 0.004]), 5,
+			Vector3.RIGHT, false, Color(0.6, 0.6, 0.62))
+	var sw := wing_sec(1.55, -1.0, 0.0, 1.0)
+	var swp := foil_pt(sw, 0.004, -0.2)
+	b.box(Transform3D(Basis.IDENTITY, swp + Vector3(0, 0, -0.002)), Vector3(0.05, 0.012, 0.006), Color(0.05, 0.05, 0.05, 0.0))
+	var vs := wing_sec(1.9, -1.0, 0.0, 1.0)
+	var vp := foil_pt(vs, 0.12, -1.0)
+	b.tube(PackedVector3Array([vp, vp + Vector3(0, -0.06, -0.02), vp + Vector3(0, -0.08, -0.08)]),
+		PackedFloat32Array([0.005, 0.005, 0.004]), PackedFloat32Array([0.005, 0.005, 0.004]), 5, Vector3.RIGHT, true,
+		Color(0.7, 0.7, 0.72))
+	b.surface(ID.S_PAINT)
 	# Door handles and the step on each main gear leg.
 	for sgn: float in [-1.0, 1.0]:
 		var hx := fuselage_side_x(0.20, 0.18)
@@ -922,6 +962,25 @@ func _details() -> void:
 		b.box(Transform3D(Basis.IDENTITY, Vector3(sgn * 0.72, -0.73, 0.36)),
 			Vector3(0.12, 0.012, 0.08), Color(0.3, 0.3, 0.32))
 	b.surface(ID.S_PAINT)
+
+
+static func _ring_around(c: Vector3, n: Vector3, r: float, segs: int) -> PackedVector3Array:
+	var bs := _basis_from_normal(n)
+	var out := PackedVector3Array()
+	for k in segs:
+		var a := TAU * float(k) / float(segs)
+		out.append(c + bs.x * (cos(a) * r) + bs.z * (sin(a) * r))
+	return out
+
+
+## Basis whose Y axis is `n` (X roughly along body X).
+static func _basis_from_normal(n: Vector3) -> Basis:
+	var y := n.normalized()
+	var x := (Vector3.RIGHT - y * Vector3.RIGHT.dot(y)).normalized()
+	if x.length_squared() < 0.5:
+		x = (Vector3.BACK - y * Vector3.BACK.dot(y)).normalized()
+	var z := x.cross(y)
+	return Basis(x, y, z)
 
 
 # =============================================================================================
@@ -940,6 +999,10 @@ func _lights() -> void:
 		b.ellipsoid(p + Vector3(sgn * 0.005, 0.0, 0.13), Vector3(0.025, 0.022, 0.04), 8, 5,
 			Color(1.0, 1.0, 1.0, 0.6))
 	b.ellipsoid(Vector3(0.0, 1.505, 5.12), Vector3(0.028, 0.03, 0.05), 8, 5, Color(1.0, 0.08, 0.04, 0.3))
+	# Landing + taxi light pair in the cowling front (kind 0.8 = landing light).
+	for k in 2:
+		var lp := ID.LANDING_LIGHT + Vector3(0.065 * float(k), -0.012 * float(k), 0.0)
+		b.ellipsoid(lp, Vector3(0.03, 0.026, 0.008), 10, 4, Color(1.0, 0.97, 0.88, 0.8))
 	b.bone = ID.B_RUDDER
 	b.ellipsoid(Vector3(0.0, 0.08, 5.665), Vector3(0.015, 0.02, 0.02), 8, 5, Color(1.0, 1.0, 0.95, 1.0))
 	b.bone = ID.B_ROOT
