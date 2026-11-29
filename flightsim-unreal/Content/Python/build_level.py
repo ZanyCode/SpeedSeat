@@ -442,6 +442,38 @@ def wake_material(path):
     return m
 
 
+BTEX = {}
+
+
+def building_textures():
+    """Plaster, corrugated sheet, planks (Tools/make_building_textures.py)."""
+    if not BTEX:
+        tx = os.path.join(TOOLS_OUT, "textures")
+        for k, f, nrm in (("plaster", "T_Plaster", False), ("plaster_n", "T_PlasterN", True), ("corr_n", "T_Corrugated", True),
+                          ("corr", "T_CorrugatedAlb", False), ("planks", "T_Planks", False), ("planks_n", "T_PlanksN", True)):
+            p_ = os.path.join(tx, f + ".png")
+            if os.path.exists(p_):
+                BTEX[k] = tex(p_, normal=nrm)
+    return BTEX
+
+
+def tinted_material(path, color, rough, kind, metal=0.0):
+    """Colour x detail texture + normal map on the building UVs (1 UV = 2 m). kind: plaster | corrugated | planks."""
+    bt = building_textures()
+    alb, nrm = {"plaster": ("plaster", "plaster_n"), "corrugated": ("corr", "corr_n"), "planks": ("planks", "planks_n")}[kind]
+    if alb not in bt:
+        return simple_material(path, color, rough, metal=metal)
+    m = new_material(path)
+    a = sample(m, bt[alb], None, -800, 0)
+    out(m, op(m, unreal.MaterialExpressionMultiply, a, const(m, color, -800, 200), -500, 100, "RGB"), unreal.MaterialProperty.MP_BASE_COLOR)
+    if nrm in bt:
+        out(m, sample(m, bt[nrm], None, -800, 400, normal=True), unreal.MaterialProperty.MP_NORMAL, "RGB")
+    out(m, const(m, rough, -300, 300), unreal.MaterialProperty.MP_ROUGHNESS)
+    out(m, const(m, metal, -300, 360), unreal.MaterialProperty.MP_METALLIC)
+    finish(m)
+    return m
+
+
 def import_fbx_folder(src, dest):
     """Imports every FBX of a folder (no materials); returns {name: StaticMesh}."""
     res = {}
@@ -774,7 +806,7 @@ def build_places_only(meta, mats, wn1, wn2):
                          "log": log, "mats": mats, "meta": meta, "tools_out": TOOLS_OUT, "import_folder": import_fbx_folder,
                          "waterfall_material": lambda: waterfall_material(f"{mats}/M_Waterfall", wn2), "water": m_water,
                          "window_material": lambda: window_material(f"{mats}/M_B_Windows", wn1),
-                         "wake_material": lambda: wake_material(f"{mats}/M_Wake")})
+                         "wake_material": lambda: wake_material(f"{mats}/M_Wake"), "tinted_material": tinted_material})
     if scatter:
         rw = meta["runway"]
         kc = [unreal.Vector(rw["center"][0] * 100, rw["center"][1] * 100, 0)]
@@ -1101,7 +1133,7 @@ def main():
                                    "log": log, "mats": mats, "meta": meta, "tools_out": TOOLS_OUT, "import_folder": import_fbx_folder,
                                    "waterfall_material": lambda: waterfall_material(f"{mats}/M_Waterfall", wn2), "water": m_water,
                                    "window_material": lambda: window_material(f"{mats}/M_B_Windows", wn1),
-                                   "wake_material": lambda: wake_material(f"{mats}/M_Wake")})
+                                   "wake_material": lambda: wake_material(f"{mats}/M_Wake"), "tinted_material": tinted_material})
     except Exception as e:  # noqa: BLE001
         import traceback
         log("places FAILED: " + traceback.format_exc())

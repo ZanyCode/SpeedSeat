@@ -33,6 +33,11 @@ FIXED = {
     "M_Door": ((0.3, 0.18, 0.1), 0.7),
 }
 EMISSIVE = {"M_LampRed": (1.0, 0.05, 0.02), "M_LampWhite": (1.0, 0.95, 0.85)}
+# surface kind per slot (graphics G8): (roughness, kind[, metallic])
+KIND = {"M_Wall": (0.85, "plaster"), "M_HotelWall": (0.85, "plaster"), "M_ChurchWall": (0.8, "plaster"), "M_Stone": (0.9, "plaster"),
+        "M_Roof": (0.5, "corrugated", 0.3), "M_RoofRed": (0.55, "corrugated", 0.2), "M_MetalRoof": (0.45, "corrugated", 0.5),
+        "M_MetalWall": (0.5, "corrugated", 0.4), "M_HangarDoor": (0.5, "corrugated", 0.4),
+        "M_Wood": (0.8, "planks"), "M_WoodDark": (0.85, "planks"), "M_Shutter": (0.7, "planks"), "M_Door": (0.7, "planks"), "M_Deck": (0.8, "planks")}
 VARIANTS = {"M_Wall": WALL_COLORS, "M_Roof": ROOF_COLORS, "M_Shutter": SHUTTER_COLORS, "M_Hull": HULL_COLORS, "M_Sign": SIGN_COLORS,
             "M_Awning": SIGN_COLORS}
 
@@ -223,8 +228,13 @@ def build(ctx):
             m = ctx["emissive_material"](f"{mats}/M_B_{slot[2:]}", EMISSIVE[slot], 6.0, True)
         elif slot == "M_WindowGlass" and "window_material" in ctx:
             m = ctx["window_material"]()
+        elif color is not None and slot in KIND and "tinted_material" in ctx:
+            m = ctx["tinted_material"](f"{mats}/M_B_{slot[2:]}_{len(mcache)}", color, *KIND[slot])
         elif color is not None:
             m = simple_material(f"{mats}/M_B_{slot[2:]}_{len(mcache)}", color, 0.7 if slot != "M_Hull" else 0.35)
+        elif slot in KIND and "tinted_material" in ctx:
+            c, r = FIXED.get(slot, ((0.6, 0.6, 0.6), 0.7))
+            m = ctx["tinted_material"](f"{mats}/M_B_{slot[2:]}", c, *KIND[slot])
         else:
             c, r = FIXED.get(slot, ((0.6, 0.6, 0.6), 0.7))
             m = simple_material(f"{mats}/M_B_{slot[2:]}", c, r, metal=1.0 if slot in ("M_Metal",) else 0.0)
