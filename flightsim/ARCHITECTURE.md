@@ -122,7 +122,11 @@ are derived from `accel_body_g` plus an attitude cue (pitch/roll), gains in
   leeward scrub olive.
 * The volcano (`Island._eval`, peak 0): flat crater floor (r < 110 m), rim and bowl, a steeper
   upper cone and 8 radial barrancas (`RAVINE_ANGLES`, none on the south face where the
-  SPEEDSEAT monument sits); ravine beds get dense, darker forest.
+  SPEEDSEAT monument sits); ravine beds get dense, darker forest. A sharp rim crest sits at
+  r ~192 m; the barrancas start 150 m out and reach 95 m depth with ridged modulation. Above
+  `Island.SUMMIT_BARE` (298-341 m, ~70-80 % of the peak) the cone is bare: rock zone weight,
+  jungle removed, `vegetation.gd` swaps trees for sparse grass, fern, thornbush and dark
+  boulders, and `terrain.gdshader` pulls the volcanic rock layer to cool dark basalt.
 * Airfield lights (`scripts/world/airport_lights.gd`, `shaders/airport_lights.gdshader`): one
   MultiMesh of glow sprites (runway edge, threshold / end, PAPI, REIL, approach stub, taxiway
   centreline / edge, tower beacon). `lights` follows the hour (`AirportLights.night_factor`);

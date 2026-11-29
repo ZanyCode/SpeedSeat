@@ -272,6 +272,8 @@ static func _eval(x: float, z: float) -> Vector2:
 			prof = 0.55 * pow(tc, 1.9) + 0.45 * tc * tc * (3.0 - 2.0 * tc)
 			# Crater: a raised rim around a deep bowl.
 			prof += 0.05 * exp(-pow((dist - 185.0) / 55.0, 2.0))
+			# A sharp crest on top of it (reads as a crisp rim line from the hero views).
+			prof += 0.035 * exp(-pow((dist - 192.0) / 18.0, 2.0))
 			prof -= 0.24 * (1.0 - smoothstep(90.0, 200.0, dist))
 			# Radial erosion gullies running from the rim down the flanks (ridged noise in
 			# polar coordinates, stretched along the radius).
@@ -322,6 +324,9 @@ static func _eval(x: float, z: float) -> Vector2:
 	return Vector2(h, d)
 
 
+## Bare summit: above 70-80 % of the ~426 m summit height the cone is dark basalt, scree
+## and sparse grass (terrain weights here, scatter falloff in vegetation.gd).
+const SUMMIT_BARE := Vector2(298.0, 341.0)
 ## Barrancas: deep V-shaped radial ravines down the volcano flanks (ridged-noise depth
 ## along their course, meandering). None on the south face (the SPEEDSEAT monument) and
 ## none inside the crater rim.
@@ -329,9 +334,9 @@ const RAVINE_ANGLES: Array[float] = [-160.0, -118.0, -75.0, -30.0, 12.0, 42.0, 1
 
 
 static func _ravine_depth(dist: float, ang: float) -> float:
-	if dist < 190.0 or dist > 1200.0:
+	if dist < 150.0 or dist > 1200.0:
 		return 0.0
-	var depth := 64.0 * smoothstep(190.0, 430.0, dist) * (1.0 - smoothstep(820.0, 1180.0, dist))
+	var depth := 95.0 * smoothstep(150.0, 380.0, dist) * (1.0 - smoothstep(820.0, 1180.0, dist))
 	var width := 28.0 + 0.065 * dist
 	var best := 0.0
 	for k in RAVINE_ANGLES.size():
@@ -341,7 +346,7 @@ static func _ravine_depth(dist: float, ang: float) -> float:
 			continue
 		var v := pow(1.0 - lat / width, 1.6)
 		var ridged := 1.0 - absf(_n_gully.get_noise_2d(k * 211.0, dist * 0.9))
-		best = maxf(best, v * (0.6 + 0.4 * ridged))
+		best = maxf(best, v * (0.45 + 0.55 * ridged))
 	return depth * best
 
 
@@ -475,8 +480,12 @@ static func _grid_row_pass2(r: int) -> void:
 		var crater := 1.0 - smoothstep(150.0, 205.0, Vector2(x - PEAKS[0].x, z - PEAKS[0].y).length())
 		rock = maxf(rock, crater)
 		jungle *= 1.0 - crater
+		# Bare upper cone: basalt / scree with grass showing through in patches.
+		var bare := smoothstep(SUMMIT_BARE.x, SUMMIT_BARE.y, h)
+		rock = maxf(rock, bare * (0.62 + 0.38 * v))
+		jungle *= 1.0 - 0.92 * bare
 		# Ravine beds collect water: dense, dark rainforest (vegetation scatter + crown tint).
-		jungle = maxf(jungle, 0.95 * stream * (1.0 - crater))
+		jungle = maxf(jungle, 0.95 * stream * (1.0 - crater) * (1.0 - bare))
 		sand *= 1.0 - mang
 		if h < 0.0:
 			sand = 1.0 - mang * 0.8

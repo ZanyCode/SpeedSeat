@@ -16,7 +16,7 @@ uniform float range_scale = 1.0;      // graphics presets scale near/far ranges
 uniform vec4 species_box[MAX_SPECIES];   // centre xyz (model units), half size
 uniform vec4 species_rect[MAX_SPECIES];  // sheet origin uv, near range, far range
 uniform vec2 sheet_cell = vec2(0.03125, 0.0625);  // one frame in sheet uv
-uniform vec3 bloom_color : source_color = vec3(0.95, 0.22, 0.06);
+uniform vec3 bloom_color : source_color = vec3(0.824, 0.275, 0.165);  // #d2462a
 uniform vec3 haze_color : source_color = vec3(0.30, 0.42, 0.30);
 uniform float leaf_saturation = 1.15;
 uniform float canopy_grade = 0.7;
@@ -140,7 +140,10 @@ void fragment() {
 	col = mix(col, rainforest_grade(col, v_zone.x, v_zone.y) * ridge_valley(v_zone.z), leafy);
 	if (v_bloom > 0.5 && v_var < 0.5) {  // half of the flagged crowns: rare accents
 		float g = smoothstep(0.02, 0.12, col.g - col.r);  // foliage, not bark
-		col = mix(col, to_grade_space(bloom_color) * (0.6 + l), 0.75 * g);
+		// Patchy clusters with green between them, shaded by the impostor's own texture.
+		float nb = hash12(floor(v_uv * 160.0));
+		vec3 fl = to_grade_space(bloom_color) * clamp(l / 0.28, 0.35, 1.4);
+		col = mix(col, fl, g * step(0.45, nb) * 0.75);
 	}
 	// far forests melt into one canopy tone
 	col = mix(col, to_grade_space(haze_color) * (0.6 + 0.8 * l), smoothstep(1800.0, 5000.0, v_dist) * 0.5);

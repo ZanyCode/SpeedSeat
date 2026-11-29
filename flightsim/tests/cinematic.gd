@@ -115,16 +115,16 @@ func _build_keys() -> void:
 	# 3. Up the barranca to Hidden Falls.
 	var fs: Dictionary = s["falls"]
 	var fpos: Vector3 = fs["pos"]
-	var fdir: Vector2 = fs["dir"]
 	var fp2 := Vector2(fpos.x, fpos.z)
+	var fdir := _valley_dir(fp2, fs["dir"])
 	var side2 := Vector2(-fdir.y, fdir.x)
-	var p_far := fp2 + fdir * 520.0 + side2 * 60.0
-	var p_mid := fp2 + fdir * 300.0 - side2 * 30.0
-	var p_near := fp2 + fdir * 120.0 - side2 * 25.0
+	var p_far := fp2 + fdir * 520.0 + side2 * 50.0
+	var p_mid := fp2 + fdir * 300.0 - side2 * 20.0
+	var p_near := fp2 + fdir * 100.0
 	sh.append([27.0, [
 		[0.0, _above(p_far, 70.0, fpos.y + 40.0), fpos + Vector3(0, 25, 0)],
-		[6.0, _above(p_mid, 45.0, fpos.y + 25.0), fpos + Vector3(0, 12, 0)],
-		[12.0, _above(p_near, 40.0, fpos.y + 30.0), fpos + Vector3(0, -10, 0)]]])
+		[6.0, _above(p_mid, 45.0, fpos.y + 35.0), fpos + Vector3(0, 15, 0)],
+		[12.0, _above(p_near, 25.0, fpos.y + 28.0), fpos + Vector3(0, 12, 0)]]])
 	# 4. Over the crater rim, then down the south face to the SPEEDSEAT letters.
 	var peak: Vector4 = Island.PEAKS[0]
 	var vc := Vector3(peak.x, peak.w, peak.y)
@@ -158,6 +158,24 @@ func _build_keys() -> void:
 
 
 ## Point at least `agl` above the ground at `p`, and at least `min_y`.
+## Open side of the barranca below the falls: the direction (within 90 degrees of the site's
+## facing) in which the ground drops lowest 150 m out, so the camera looks up the gorge.
+func _valley_dir(p: Vector2, facing: Vector2) -> Vector2:
+	var best := facing
+	var best_h := INF
+	for i in 36:
+		var a := TAU * i / 36.0
+		var dv := Vector2(cos(a), sin(a))
+		if dv.dot(facing) < 0.0:
+			continue
+		var q := p + dv * 150.0
+		var h := Island.grid_height(q.x, q.y)
+		if h < best_h:
+			best_h = h
+			best = dv
+	return best
+
+
 func _above(p: Vector2, agl: float, min_y: float) -> Vector3:
 	return Vector3(p.x, maxf(Island.grid_height(p.x, p.y) + agl, min_y), p.y)
 

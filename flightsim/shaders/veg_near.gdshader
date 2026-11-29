@@ -15,7 +15,7 @@ uniform float fade = 18.0;
 uniform vec2 wind_dir = vec2(-1.0, 0.12);
 uniform float wind_strength = 1.0;
 uniform float atlas_grid = 8.0;
-uniform vec3 bloom_color : source_color = vec3(0.95, 0.22, 0.06);
+uniform vec3 bloom_color : source_color = vec3(0.824, 0.275, 0.165);  // #d2462a
 uniform float leaf_saturation = 1.15;
 uniform float leaf_brightness = 1.0;
 uniform float canopy_grade = 0.7;
@@ -138,9 +138,12 @@ void fragment() {
 		col *= vec3(1.0 + 0.35 * tt, 1.0 + 0.08 * tt, 1.0 - 0.45 * tt) * (0.85 + 0.3 * v_var);
 		col = rainforest_grade(col, v_zone.x, v_zone.y) * ridge_valley(v_zone.z);
 		if (v_bloom > 0.5 && v_var < 0.5) {  // half of the flagged crowns: rare accents
-			// Flamboyant: flowers over most of the crown, leaves peeking through.
-			float n = hash12(floor(v_world.xz * 3.0 + v_world.y * 2.0));
-			col = mix(col, to_grade_space(bloom_color) * (0.7 + 0.5 * l * 2.0), step(0.3, n) * 0.85);
+			// Flamboyant: flower clusters over part of the crown with green showing through;
+			// the leaf-card texture keeps modulating the colour so it never reads as paint.
+			float n = 0.6 * hash12(floor(v_world.xz * 3.0 + v_world.y * 2.0))
+				+ 0.4 * hash12(floor(v_world.xz * 0.7 + v_world.y * 0.5) + 17.0);
+			vec3 fl = to_grade_space(bloom_color) * clamp(l / 0.28, 0.35, 1.4);
+			col = mix(col, fl, smoothstep(0.45, 0.6, n) * 0.8);
 		}
 		col *= leaf_brightness;
 	}

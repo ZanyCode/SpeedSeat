@@ -186,6 +186,11 @@ void fragment() {
 	float grassw = (wl[2] + wl[3] + wl[9]) / max(total, 1e-3);
 	vec3 n_g = texture(detail_tex, p / 17.0).rgb;
 	col *= mix(vec3(1.0), mix(vec3(0.78, 0.82, 0.80), vec3(1.12, 1.06, 0.88), n_g.r) * (0.9 + 0.2 * n_fine.g), grassw);
+	// Bare summit cone: the volcanic rock layer's photo hue reads rust-red in low sun; pull it
+	// towards cool dark basalt above the tree line (Island.SUMMIT_BARE), keep some scree warmth.
+	float basalt = max(wl[6], 0.0) / max(total, 1e-3) * smoothstep(280.0, 340.0, h);
+	float lum = dot(col, vec3(0.30, 0.59, 0.11));
+	col = mix(col, vec3(lum) * vec3(0.90, 0.92, 1.0) * 0.82, basalt * 0.7);
 	// From height the forest floor reads as dark canopy (trees stand on it).
 	col = mix(col, canopy_color * (0.75 + 0.5 * n_mid.g), forest * (1.0 - mang) * smoothstep(250.0, 1500.0, dist) * 0.7);
 	// wet sand gloss band, darker waterline

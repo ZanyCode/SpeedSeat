@@ -648,6 +648,16 @@ func _scatter_band(band: int, rows_per_band: int) -> void:
 			var focus := maxf(1.0 - smoothstep(120.0, 520.0, rwd), 1.0 - smoothstep(150.0, 400.0, vil))
 			var grassy_ground := (1.0 - forest) * (1.0 - sand) * (1.0 - mang)
 			probs[idx.grass] = grassy_ground * (0.8 + 22.0 * focus) * (0.6 + 0.8 * clampf(cl + 0.5, 0.0, 1.0))
+			# Bare summit cone (Island.SUMMIT_BARE): no trees, ~20 % scrub / grass, scree.
+			var bare := smoothstep(Island.SUMMIT_BARE.x, Island.SUMMIT_BARE.y, h)
+			if bare > 0.0:
+				for si in SPECIES.size():
+					if not SPECIES[si].get("rock", false):
+						probs[si] *= 1.0 - bare
+				probs[idx.grass] += 0.5 * bare * (0.5 + clampf(cl + 0.5, 0.0, 1.0))
+				probs[idx.thornbush] += 0.12 * bare
+				probs[idx.fern] += 0.15 * bare
+				probs[idx.boulder_dark] += 0.3 * bare
 			var ccx := cx + rng.randf_range(-7.0, 7.0)
 			var ccz := cz + rng.randf_range(-7.0, 7.0)
 			for si in SPECIES.size():
@@ -721,6 +731,30 @@ func _scatter_band(band: int, rows_per_band: int) -> void:
 
 
 ## The 20-float MultiMesh record (3x4 transform rows, colour, custom data).
+## 0 deep in the forest .. 1 at its edge (open ground within ~3 grid cells).
+func _forest_edge(gi: int, stride: int) -> float:
+	var n := Island.grid_heights().size()
+	var f := 1.0
+	for o in [3, -3, 3 * stride, -3 * stride]:
+		var j := clampi(gi + int(o), 0, n - 1)
+		f = minf(f, Island.grid_weights(j).g)
+	return clampf((0.75 - f) * 2.0, 0.0, 1.0)
+
+
+func _near_road(x: float, z: float, r: float) -> bool:
+	var pt := Vector2(x, z)
+	for road: PackedVector2Array in Island.roads():
+		for i in road.size() - 1:
+			var a: Vector2 = road[i]
+			var b: Vector2 = road[i + 1]
+			if x < minf(a.x, b.x) - r or x > maxf(a.x, b.x) + r \
+					or z < minf(a.y, b.y) - r or z > maxf(a.y, b.y) + r:
+				continue
+			if Geometry2D.get_closest_point_to_segment(pt, a, b).distance_to(pt) < r:
+				return true
+	return false
+
+
 func _record(si: int, x: float, y: float, z: float, rng: RandomNumberGenerator, gi: int, stride: int, cult: float) -> Array:
 	var sp: Dictionary = SPECIES[si]
 	var s: float
@@ -751,11 +785,17 @@ func _record(si: int, x: float, y: float, z: float, rng: RandomNumberGenerator, 
 		lean = rng.randf_range(0.0, 0.25)
 	elif sp.group == Group.TREE:
 		y -= 0.25
-		# Flamboyants flower in the lowlands, not up in the cloud forest.
+		# Flamboyants flower in the lowlands, not up in the cloud forest, and stand out at
+		# forest edges, along the roads and round the village rather than deep in the canopy.
 		var low := 1.0 - smoothstep(120.0, 200.0, y)
-		if (sp.id == "umbrella" or sp.id == "canopy") and rng.randf() < (0.012 + 0.12 * cult) * low:
-			bloom = 1.0
-	if sp.id == "kapok" and rng.randf() < 0.08 * (1.0 - smoothstep(120.0, 200.0, y)):
+		if sp.id == "umbrella" or sp.id == "canopy":
+			var roll_b := rng.randf()
+			if roll_b < (0.006 + 0.045 + 0.12 * cult) * low:
+				var edge := _forest_edge(gi, stride)
+				var roadside := 1.0 if _near_road(x, z, 24.0) else 0.0
+				if roll_b < (0.006 * (1.0 - edge) + 0.02 * edge + 0.025 * roadside + 0.12 * cult) * low:
+					bloom = 1.0
+	if sp.id == "kapok" and rng.randf() < 0.04 * (1.0 - smoothstep(120.0, 200.0, y)):
 		bloom = 1.0
 	var tilt_axis := Vector3(rng.randf_range(-1.0, 1.0), 0.0, rng.randf_range(-1.0, 1.0)).normalized()
 	var basis := Basis(tilt_axis, lean) * Basis(Vector3.UP, yaw)
