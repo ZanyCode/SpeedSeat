@@ -59,9 +59,10 @@ func _build() -> void:
 	environment.fog_enabled = true
 	environment.fog_mode = Environment.FOG_MODE_EXPONENTIAL
 	# Forward+ (linear) reads the same haze thinner and the far sea darker.
-	environment.fog_density = 0.00006 * (1.2 if _fplus else 1.0)
+	# Thin: a Caribbean horizon stays crisp and blue (not a beige haze wall).
+	environment.fog_density = 0.000042 * (1.2 if _fplus else 1.0)
 	environment.fog_sky_affect = 0.0
-	environment.fog_aerial_perspective = 0.15
+	environment.fog_aerial_perspective = 0.08
 	environment.fog_sun_scatter = 0.25
 	environment.fog_height = 400.0
 	environment.fog_height_density = 0.0
@@ -126,7 +127,8 @@ func set_hour(h: float) -> void:
 	var warm := 1.0 - smoothstep(3.0, 45.0, maxf(sun_el, 0.0))
 	var day_sun := Color(1.0, 0.97, 0.92).lerp(Color(1.0, 0.62, 0.36), warm)
 	var day_zenith := Color(0.10, 0.30, 0.68).lerp(Color(0.14, 0.26, 0.52), warm)
-	var day_horizon := Color(0.66, 0.82, 0.95).lerp(Color(0.96, 0.70, 0.50), warm * 0.85)
+	# Low sun warms the horizon less away from the sun (the glow band carries the colour there).
+	var day_horizon := Color(0.66, 0.82, 0.95).lerp(Color(0.96, 0.70, 0.50), warm * 0.6)
 	var day_energy := lerpf(1.0, 0.7, warm) * smoothstep(-2.0, 5.0, sun_el)
 	var night_sun := Color(0.60, 0.70, 0.95)
 	var sun_col := night_sun.lerp(day_sun, day)
@@ -155,7 +157,7 @@ func set_hour(h: float) -> void:
 	RenderingServer.global_shader_parameter_set("sunset_dir", Vector4(glow_dir.x, 0.0, glow_dir.z, 1.0 - smoothstep(-4.0, 8.0, sun_el)))
 
 	# Below the horizon the sky shows where the faded ocean plane ends: match the fog.
-	var fog_col := horizon.lerp(Color(0.74, 0.86, 0.96) * lerpf(0.12, 1.0, day), 0.3)
+	var fog_col := horizon.lerp(Color(0.62, 0.78, 0.94) * lerpf(0.12, 1.0, day), 0.55)
 	var ground := fog_col.lerp(Color(0.10, 0.26, 0.42) * lerpf(0.15, 1.0, day), 0.35)
 	sky_material.set_shader_parameter("zenith_color", zenith)
 	sky_material.set_shader_parameter("horizon_color", horizon)
