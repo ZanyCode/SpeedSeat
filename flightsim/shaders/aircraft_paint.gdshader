@@ -12,7 +12,7 @@ uniform vec4 stripe_main : source_color = vec4(0.04, 0.14, 0.40, 1.0);
 uniform vec4 stripe_accent : source_color = vec4(0.0, 0.58, 0.60, 1.0);
 uniform vec4 interior_color : source_color = vec4(0.60, 0.56, 0.50, 1.0);
 uniform vec4 interior_front : source_color = vec4(0.20, 0.205, 0.215, 1.0);
-uniform float interior_bounce = 0.30;
+uniform vec3 sky_fill = vec3(0.30, 0.31, 0.33);   // cabin sky fill, see aircraft_interior.gdshader
 uniform float cabin_light = 1.0;
 uniform float ambient_keep = 1.0;    // see aircraft_interior.gdshader
 uniform float wear = 1.0;
@@ -192,18 +192,22 @@ void fragment() {
 		col *= 1.0 + tint + (mott - 0.5) * 0.06 * wear;
 		col = mix(col, col * vec3(1.0, 0.985, 0.95), smoothstep(0.4, 0.9, mott) * 0.5 * wear);
 		float dirt = 0.0;
+		float soot = 0.0;
 		vec3 dirt_col = vec3(0.30, 0.27, 0.23);
 		if (flag == 1) {
 			// Exhaust soot along the right side of the belly, oil mist under the cowling.
 			vec2 sp2 = vec2(x * 3.0, z * 0.25);
 			float stk = texture(detail, sp2).g;
-			float ex = exp(-pow((x - 0.18) / 0.22, 2.0)) * smoothstep(-1.55, -1.3, z) * (1.0 - smoothstep(0.5, 3.0, z))
-				* smoothstep(-0.35, -0.6, y);
-			dirt = max(dirt, ex * (0.35 + 0.65 * stk) * 0.8);
+			// The plume widens and fades towards the tail; streaky along the airflow.
+			float ex_w = 0.20 + 0.06 * max(z + 1.3, 0.0);
+			float ex = exp(-pow((x - 0.18) / ex_w, 2.0)) * smoothstep(-1.55, -1.3, z) * (1.0 - smoothstep(0.8, 4.2, z))
+				* smoothstep(-0.30, -0.58, y);
+			soot = ex * (0.25 + 0.75 * stk) * (1.0 - 0.5 * smoothstep(-1.0, 2.5, z));
+			dirt = max(dirt, ex * (0.35 + 0.65 * stk) * 0.5);
 			float oil = smoothstep(-0.30, -0.55, y) * (1.0 - smoothstep(-1.0, 0.2, z)) * smoothstep(-2.2, -1.7, z);
 			dirt = max(dirt, oil * (0.3 + 0.7 * stk) * 0.6);
 			// General belly grime and boot scuffs under the doors.
-			dirt = max(dirt, smoothstep(-0.45, -0.66, y) * 0.25 * (0.5 + df.b));
+			dirt = max(dirt, smoothstep(-0.42, -0.66, y) * 0.38 * (0.45 + df.b) * (0.75 + 0.5 * stk));
 			float scuff = step(ax, 0.6) * smoothstep(-0.35, -0.5, y) * step(-0.6, z) * step(z, 0.4);
 			dirt = max(dirt, scuff * df.a * 0.8);
 		} else if (flag == 5) {
@@ -219,11 +223,17 @@ void fragment() {
 			dirt = smoothstep(-0.7, -1.0, y) * 0.3 * (0.5 + df.b);
 		}
 		dirt *= wear;
+		soot *= wear;
 		col = mix(col, dirt_col * (0.6 + 0.4 * df.r), clamp(dirt, 0.0, 0.85));
+		col = mix(col, vec3(0.085, 0.08, 0.075), clamp(soot * 0.8, 0.0, 0.8));
 		col *= 1.0 - 0.45 * groove;
 		col *= 1.0 - 0.12 * riv - 0.16 * line_far;
-		rough = 0.24 + 0.12 * mott + 0.5 * dirt + 0.15 * df.a * wear;
-		spec = 0.55 - 0.3 * dirt;
+		float grime = max(dirt, soot);
+		rough = 0.17 + 0.10 * mott + 0.55 * grime + 0.12 * df.a * wear;
+		spec = 0.6 - 0.35 * grime;
+		// Polished clear coat on clean paint: a crisp sun glint on the wings and fuselage.
+		CLEARCOAT = 0.5 * (1.0 - grime) * (1.0 - 0.6 * groove);
+		CLEARCOAT_ROUGHNESS = 0.12 + 0.1 * mott;
 		NORMAL = bump(NORMAL, VERTEX, -groove * fade * 0.0005 + riv * 0.0004 + (df.b - 0.5) * 0.00002);
 	} else {
 		// Cabin lining (back faces): dark plastic at the front (around the panel and the
@@ -238,7 +248,7 @@ void fragment() {
 		col = mix(col, vec3(0.66, 0.64, 0.60), head * 0.6);
 		col = mix(col, interior_front.rgb * (0.9 + 0.2 * d.b), 1.0 - smoothstep(-1.02, -0.92, z));
 		col *= 1.0 - 0.07 * d.a;
-		EMISSION = col * interior_bounce * ambient_keep * cabin_light * (0.45 + 0.55 * facing);
+		EMISSION = col * sky_fill * (0.45 + 0.55 * facing);
 		rough = mix(0.7, 0.95, head);
 		spec = 0.15;
 		NORMAL = bump(NORMAL, VERTEX, mix(d.r, d.g, head) * 0.0003);

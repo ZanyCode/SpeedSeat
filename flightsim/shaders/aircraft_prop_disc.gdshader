@@ -1,6 +1,7 @@
-// Translucent propeller disc for high rpm: motion-blurred blades (darker towards the hub,
-// where the black rear faces dominate), a painted-tip ring, faint aliasing blade ghosts that
-// drift with `phase`, and a soft radial shimmer. UV = position on the disc in prop radii.
+// Translucent propeller disc for high rpm: a faint, slightly dark haze (darker towards the hub,
+// where the black rear faces dominate), a thin pale line where the painted tips run, faint
+// blade ghosts and a slow strobing arc that drift with `phase`. No saturated colours: a real
+// disc at 2300 rpm is barely visible. UV = position on the disc in prop radii.
 shader_type spatial;
 render_mode unshaded, cull_disabled, blend_mix, depth_draw_never, shadows_disabled;
 
@@ -20,16 +21,15 @@ void fragment() {
 	float lobe = pow(abs(cos(a - phase * 0.5 + 0.6)), 3.0);
 	// Blade chord / thickness profile along the radius.
 	float chord = smoothstep(0.18, 0.32, r) * (1.0 - smoothstep(0.86, 0.99, r));
-	float tip = smoothstep(0.885, 0.905, r) * (1.0 - smoothstep(0.955, 0.985, r));
-	float red = smoothstep(0.86, 0.875, r) * (1.0 - smoothstep(0.885, 0.9, r));
+	float tip = smoothstep(0.90, 0.92, r) * (1.0 - smoothstep(0.955, 0.98, r));
 	// Fine concentric shimmer (blade twist catching the light).
 	float rings = 0.5 + 0.5 * sin(r * 140.0 + hash(floor(r * 40.0)) * 6.0);
-	vec3 col = mix(vec3(0.07, 0.07, 0.08), vec3(0.42, 0.43, 0.45), smoothstep(0.3, 0.85, r) * 0.6);
-	col = mix(col, vec3(0.95, 0.78, 0.12), tip);
-	col = mix(col, vec3(0.75, 0.12, 0.1), red);
-	float alpha = chord * (0.09 + 0.05 * rings + 0.10 * ghost + 0.04 * lobe);
-	alpha = max(alpha, tip * (0.14 + 0.22 * ghost));
-	alpha = max(alpha, red * (0.1 + 0.15 * ghost));
+	// Slow strobing arc (camera shutter vs. blade passing), a broad soft sector.
+	float arc = smoothstep(0.55, 1.0, cos(a * 2.0 - phase)) * smoothstep(0.45, 0.8, r);
+	vec3 col = mix(vec3(0.06, 0.06, 0.065), vec3(0.30, 0.30, 0.31), smoothstep(0.3, 0.85, r) * 0.6);
+	col = mix(col, vec3(0.62, 0.60, 0.55), tip);   // pale, desaturated tip line
+	float alpha = chord * (0.035 + 0.02 * rings + 0.05 * ghost + 0.02 * lobe + 0.03 * arc);
+	alpha = max(alpha, tip * (0.06 + 0.05 * ghost));
 	float edge = 1.0 - smoothstep(0.975, 1.0, r);
 	ALBEDO = col;
 	ALPHA = clamp(opacity * alpha * edge, 0.0, 1.0);

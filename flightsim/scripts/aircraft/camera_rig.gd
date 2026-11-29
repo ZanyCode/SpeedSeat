@@ -2,7 +2,8 @@ extends Node3D
 ## Camera views around the aircraft.
 ##
 ## Flying views (cycled with Controls "camera_next", key C):
-##   cockpit  pilot eye point, free look with mouse drag / hat / numpad, FOV 75
+##   cockpit  pilot eye point, free look with mouse drag / hat / numpad, FOV 75, looking
+##            7 deg down by default; the model's pilot figure is hidden in this view only
 ##   chase    smoothed, behind and above, follows the heading but not the bank
 ##   orbit    around the aircraft: mouse drag or look axes, wheel zooms
 ##   tower    fixed next to the airport tower, zooms to keep the aircraft visible
@@ -11,6 +12,9 @@ extends Node3D
 const CYCLE: Array[String] = ["cockpit", "chase", "orbit", "tower"]
 const STATIC_VIEWS: Array[String] = ["overview", "beach", "airport"]
 const COCKPIT_FOV := 75.0
+## Default cockpit look: pitched down so the instrument panel fills the lower part of the
+## screen (glare shield at ~57 % height) while the runway still shows over the nose.
+const COCKPIT_PITCH_DEG := -7.0
 const CHASE_FOV := 65.0
 const CHASE_DISTANCE := 13.0
 const CHASE_HEIGHT := 3.2
@@ -41,6 +45,7 @@ var _chase_valid := false
 var _dragging := false
 var _static_xf := {}
 var _eye := Aircraft.EYE_POINT
+var _pilot_shown := -1                ## last value pushed to the model's show_pilot (-1 = none)
 
 
 func _ready() -> void:
@@ -130,6 +135,7 @@ func _process(delta: float) -> void:
 	if controls:
 		look = Vector2(controls.axis("look_x"), controls.axis("look_y"))
 	var ac := _get_aircraft()
+	_sync_pilot(ac)
 	if ac == null or camera == null or view in STATIC_VIEWS:
 		return
 	var axf := ac.global_transform
@@ -150,13 +156,27 @@ func _process(delta: float) -> void:
 			camera.fov = clampf(rad_to_deg(2.0 * atan(14.0 / maxf(dist, 1.0))), 12.0, 60.0)  # >= 12 deg: tighter zoom fills the screen with far-LOD trees
 
 
+## The visual model's pilot figure is shown in every view except the cockpit (it would sit
+## around the camera there).
+func _sync_pilot(ac: Node3D) -> void:
+	if ac == null:
+		return
+	var want := 0 if view == "cockpit" else 1
+	if want == _pilot_shown:
+		return
+	var model := ac.get_node_or_null("CessnaModel")
+	if model and "show_pilot" in model:
+		model.set("show_pilot", want == 1)
+		_pilot_shown = want
+
+
 func _update_cockpit(axf: Transform3D, look: Vector2, delta: float) -> void:
 	# Hat / numpad look: swing towards up to 100 deg sideways / 45 deg up while held.
 	var k := 1.0 - exp(-delta * 8.0)
 	_hat_yaw = lerpf(_hat_yaw, -look.x * 1.75, k)
 	_hat_pitch = lerpf(_hat_pitch, look.y * 0.8, k)
 	var yaw := _look_yaw + _hat_yaw
-	var pitch := clampf(_look_pitch + _hat_pitch, -1.3, 1.3)
+	var pitch := clampf(deg_to_rad(COCKPIT_PITCH_DEG) + _look_pitch + _hat_pitch, -1.3, 1.3)
 	var head := Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, pitch)
 	camera.global_transform = axf * Transform3D(head, _eye)
 

@@ -22,11 +22,16 @@ uniform float fuel_l = 0.72;       // 0..1
 uniform float fuel_r = 0.66;
 uniform float clock_s = 0.0;       // seconds since midnight
 uniform float cabin_light = 1.0;
+uniform vec3 sky_fill = vec3(0.30, 0.31, 0.33);   // see aircraft_interior.gdshader
+uniform vec3 sun_model = vec3(0.0, 1.0, 0.0);
 uniform float ambient_keep = 1.0;    // see aircraft_interior.gdshader   // 1 day .. 0.15 night (instrument lights show at night)
 
 varying flat float gid;
 varying flat float gvar;
 varying float rest_y;
+varying vec3 rest_p;
+varying float sun_vis;
+varying float spec_f0;
 
 const vec3 WHITE = vec3(0.93, 0.93, 0.9);
 
@@ -34,6 +39,7 @@ void vertex() {
 	gid = UV2.x;
 	gvar = COLOR.r;
 	rest_y = VERTEX.y;
+	rest_p = VERTEX;
 }
 
 float cov(float d) {
@@ -139,7 +145,37 @@ vec3 dual(vec3 col, vec2 g, float vl, float vr) {
 	return col;
 }
 
+// 1 where the ray from p (model space) towards the sun leaves the cabin through glass, 0 where
+// it hits the roof / wing, the panel / glare shield, pillars or the lower walls. Soft edges.
+float cabin_sun(vec3 p, vec3 l) {
+	const float BIG = 1e5;
+	float tr = l.y > 1e-4 ? (0.80 - p.y) / l.y : BIG;
+	float ts = abs(l.x) > 1e-4 ? (sign(l.x) * 0.56 - p.x) / l.x : BIG;
+	// Windscreen: plane through the A-pillar line, z - y = -1.275 (> 0 inside the cabin).
+	float dfw = l.z - l.y;
+	float tf = dfw < -1e-4 ? (p.z - p.y + 1.275) / -dfw : BIG;
+	float tb = l.z > 1e-4 ? (1.35 - p.z) / l.z : BIG;
+	float t = min(min(tr, ts), min(tf, tb));
+	vec3 e = p + l * t;
+	float v = 0.0;
+	if (t == ts) {
+		float sill = mix(0.30, 0.15, smoothstep(-1.12, -0.80, e.z));
+		v = smoothstep(sill - 0.01, sill + 0.03, e.y) * (1.0 - smoothstep(0.70, 0.76, e.y));
+		v *= smoothstep(0.012, 0.03, abs(e.z - e.y + 1.26));          // A pillar
+		v *= smoothstep(0.035, 0.055, abs(e.z - 0.42));                // B pillar
+		v *= 1.0 - smoothstep(1.12, 1.22, e.z + (e.y - 0.15) * 0.4);   // end of the rear window
+		v *= smoothstep(-1.24, -1.14, e.z);
+	} else if (t == tf) {
+		v = smoothstep(0.255, 0.30, e.y) * (1.0 - smoothstep(0.74, 0.79, e.y));
+	} else if (t == tb) {
+		v = smoothstep(0.32, 0.40, e.y) * (1.0 - smoothstep(0.70, 0.76, e.y));
+	}
+	return v;
+}
+
 void fragment() {
+	sun_vis = cabin_sun(rest_p, normalize(sun_model));
+	spec_f0 = 0.04;
 	int id = int(gid + 0.5);
 	vec3 col;
 	float glow;
@@ -151,7 +187,7 @@ void fragment() {
 		c = mix(c, vec3(0.9, 0.3, 0.1), cov(abs(UV.x - 0.5) - 0.006));       // lubber line
 		float shade = 0.55 + 0.45 * sin(UV.x * PI);                           // curved card
 		ALBEDO = c * shade;
-		EMISSION = c * shade * 0.15;
+		EMISSION = c * shade * (0.08 + sky_fill * 0.5);
 		ROUGHNESS = 0.3;
 		SPECULAR = 0.5;
 		AO = 0.8 * ambient_keep;
@@ -251,7 +287,7 @@ void fragment() {
 		float inside = cov(r - 0.9);
 		col *= 1.0 - 0.45 * smoothstep(0.74, 0.9, length(p + vec2(0.03, -0.05)));
 		col = mix(vec3(0.035, 0.035, 0.04) + 0.05 * smoothstep(0.9, 1.0, r) * max(p.y, 0.0), col, inside);
-		glow = inside * mix(0.12, 0.6, 1.0 - cabin_light);
+		glow = inside * mix(0.05, 0.6, 1.0 - cabin_light);
 		// Cover glass: soft sky reflection sweeping across the top left, plus fresnel.
 		float fres = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 4.0);
 		float band = smoothstep(0.35, 0.0, abs(dot(p, normalize(vec2(1.0, 1.0))) - 0.35 + 0.15 * p.y));
@@ -259,9 +295,31 @@ void fragment() {
 		// Shadow of the glare shield lip over the top row of instruments.
 		col *= 1.0 - 0.35 * smoothstep(0.18, 0.235, rest_y);
 		ALBEDO = col;
-		EMISSION = col * glow + refl * inside * cabin_light;
+		EMISSION = col * (glow + sky_fill * 0.45 * inside) + refl * inside * cabin_light;
 		ROUGHNESS = 0.12;
 		SPECULAR = 0.5;
 		AO = 0.7 * ambient_keep;
+	}
+}
+
+// Direct light with the analytic window test for the sun (other lights use their own
+// attenuation). Lambert diffuse + GGX / Schlick specular, like the built-in model.
+void light() {
+	float vis = LIGHT_IS_DIRECTIONAL ? sun_vis : ATTENUATION;
+	float ndl = clamp(dot(NORMAL, LIGHT), 0.0, 1.0);
+	if (vis * ndl > 0.0) {
+		DIFFUSE_LIGHT += LIGHT_COLOR * (vis * ndl / PI);
+		vec3 hv = normalize(VIEW + LIGHT);
+		float ndh = clamp(dot(NORMAL, hv), 0.0, 1.0);
+		float ndv = clamp(dot(NORMAL, VIEW), 1e-3, 1.0);
+		float a = max(ROUGHNESS * ROUGHNESS, 0.002);
+		float a2 = a * a;
+		float dd = ndh * ndh * (a2 - 1.0) + 1.0;
+		float dist = a2 / (PI * dd * dd);
+		float k = a * 0.5;
+		float g = 0.25 / ((ndl * (1.0 - k) + k) * (ndv * (1.0 - k) + k));
+		vec3 f0 = mix(vec3(spec_f0), ALBEDO, METALLIC);
+		vec3 fr = f0 + (1.0 - f0) * pow(1.0 - clamp(dot(VIEW, hv), 0.0, 1.0), 5.0);
+		SPECULAR_LIGHT += LIGHT_COLOR * (vis * ndl * dist * g) * fr;
 	}
 }

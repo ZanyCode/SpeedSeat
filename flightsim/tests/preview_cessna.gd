@@ -149,6 +149,8 @@ func _build_world() -> void:
 func _apply_view(n: String) -> void:
 	var v: Array = VIEWS.get(n, VIEWS["front34"])
 	cam.fov = v[2]
+	if "show_pilot" in model:
+		model.set("show_pilot", not n.begins_with("cockpit") or args.has("pilot"))
 	if n.begins_with("cockpit"):
 		cam.global_position = (model.get_node("EyePoint") as Node3D).global_position
 		if args.has("eyeback"):

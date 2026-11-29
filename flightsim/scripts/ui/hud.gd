@@ -6,7 +6,9 @@ extends CanvasLayer
 ##   bottom right  throttle, RPM, flaps, trim, brakes
 ##   top centre    warnings (STALL, parking brake), crash message
 ##   top right     SpeedSeat telemetry indicator, camera view
-##   bottom centre key help (H toggles the HUD, Esc opens the menu)
+##   top left      key help (H toggles the HUD, Esc opens the menu)
+## In the cockpit view the two bottom panels would cover the instrument panel, so they are
+## replaced by a compact one-line strip (top left) with IAS / ALT / VS / HDG / throttle.
 
 const REF_HEIGHT := 1080.0
 const C_PANEL := Color(0.04, 0.07, 0.11, 0.62)
@@ -49,6 +51,11 @@ var _telem_on_prev := -1   # -1 = unknown; theme overrides are only touched on c
 var _vs_warn_prev := -1
 var _telem_text: Label
 var _view_text: Label
+var _flight_panel: PanelContainer
+var _engine_panel: PanelContainer
+var _compact: PanelContainer
+var _compact_text: Label
+var _cockpit_mode := -1      # -1 = unknown, 0 = full HUD, 1 = compact cockpit strip
 
 var _menu_panel: PanelContainer
 var _controls_panel: PanelContainer
@@ -213,6 +220,7 @@ func _build_hud() -> void:
 
 	# ---- flight data (bottom left)
 	var fl := _panel(_root)
+	_flight_panel = fl
 	fl.anchor_top = 1.0
 	fl.anchor_bottom = 1.0
 	fl.offset_left = 28
@@ -229,6 +237,7 @@ func _build_hud() -> void:
 
 	# ---- engine / configuration (bottom right)
 	var en := _panel(_root)
+	_engine_panel = en
 	en.anchor_left = 1.0
 	en.anchor_right = 1.0
 	en.anchor_top = 1.0
@@ -261,6 +270,21 @@ func _build_hud() -> void:
 	right.add_child(_v_flaps)
 	_v_brake = _label("", 16, C_WARN)
 	right.add_child(_v_brake)
+
+	# ---- compact flight data for the cockpit view (top left, below the key help)
+	_compact = _panel(_root)
+	var csb := _panel_style(0.8)
+	csb.content_margin_top = 5
+	csb.content_margin_bottom = 5
+	csb.content_margin_left = 12
+	csb.content_margin_right = 12
+	csb.set_corner_radius_all(8)
+	_compact.add_theme_stylebox_override("panel", csb)
+	_compact.offset_left = 22
+	_compact.offset_top = 64
+	_compact_text = _label("", 18, C_TEXT, true)
+	_compact.add_child(_compact_text)
+	_compact.visible = false
 
 	# ---- warnings (top centre)
 	_warn_box = HBoxContainer.new()
@@ -680,8 +704,18 @@ func _update_flight(ac: Node) -> void:
 		_telem_dot.add_theme_color_override("font_color", C_GOOD if on else C_DIM)
 	_telem_text.text = "SpeedSeat telemetry: %s" % ("on" if on else "off")
 	var rig := get_parent().get_node_or_null("CameraRig") if get_parent() else null
+	var cockpit := 0
 	if rig:
 		_view_text.text = "View: %s   (C to change)" % str(rig.get("view"))
+		cockpit = 1 if str(rig.get("view")) == "cockpit" else 0
+	if cockpit != _cockpit_mode:
+		_cockpit_mode = cockpit
+		_flight_panel.visible = cockpit == 0
+		_engine_panel.visible = cockpit == 0
+		_compact.visible = cockpit == 1
+	if cockpit == 1:
+		_compact_text.text = "%s KT   %s FT   %s FPM   HDG %s   THR %d%%" % [_v_ias.text, _v_alt.text,
+			_v_vs.text, _v_hdg.text, roundi(thr * 100.0)]
 
 
 func _thousands(n: int) -> String:

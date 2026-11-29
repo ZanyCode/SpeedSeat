@@ -17,7 +17,7 @@ void vertex() {
 
 void fragment() {
 	float ndv = abs(dot(NORMAL, VIEW));
-	float fres = 0.04 + 0.96 * pow(1.0 - ndv, 5.0);
+	float fres = 0.04 + 0.96 * pow(clamp(1.0 - ndv, 0.0, 1.0), 5.0);   // clamp: ndv can exceed 1 by a rounding error (NaN pixel)
 	vec4 d = texture(detail, rest_pos.zy * 0.7 + rest_pos.x * 0.37);
 	vec4 f = texture(detail, rest_pos.zy * 2.3 + vec2(rest_pos.x * 1.7, 0.0));
 	// Dust settles towards the lower edges; smudges are low-frequency blotches.
@@ -31,7 +31,7 @@ void fragment() {
 	float a = 0.10 + fres * 0.55 + dust * 0.12 + smudge * 0.06 + scratch * 0.05 + ghost;
 	ALBEDO = mix(tint.rgb, vec3(0.75, 0.73, 0.68), clamp(dust + smudge + scratch, 0.0, 1.0));
 	ALBEDO = mix(ALBEDO, vec3(0.04), ghost * 4.0);
-	ROUGHNESS = 0.04 + 0.4 * (dust + smudge);
+	ROUGHNESS = 0.1 + 0.4 * (dust + smudge);   // >= 0.1: lower values overflow the sun glint (black-centred bloom)
 	SPECULAR = 0.7;
 	EMISSION = sky_reflect * fres * 0.35;
 	ALPHA = clamp(a, 0.0, 0.9);
