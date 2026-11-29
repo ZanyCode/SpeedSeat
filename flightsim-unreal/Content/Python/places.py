@@ -256,22 +256,66 @@ def build(ctx):
 
     count = {"n": 0}
     keep = []
+    # Unnamed props go into one hierarchical-instanced component per (mesh, materials, collision) instead of one actor
+    # each: ~900 actors became a few dozen, which makes the level build and loading much faster (orga lever 2).
+    batches = {}
+
+    def inst(mesh, loc_cm, yaw=0.0, scale=(1.0, 1.0, 1.0), mats_=None, folder="Places", collide=True, pitch=0.0, roll=0.0):
+        mats_ = tuple(mats_ or ())
+        key = (mesh.get_path_name(), tuple((i, m_.get_path_name()) for i, m_ in mats_), collide, folder)
+        b = batches.setdefault(key, {"mesh": mesh, "mats": mats_, "collide": collide, "folder": folder, "xf": []})
+        b["xf"].append(unreal.Transform(unreal.Vector(*loc_cm), unreal.Rotator(roll=roll, pitch=pitch, yaw=yaw), unreal.Vector(*scale)))
+        count["n"] += 1
+
+    def flush_batches():
+        sds = unreal.get_engine_subsystem(unreal.SubobjectDataSubsystem)
+        lib = unreal.SubobjectDataBlueprintFunctionLibrary
+        n_act = 0
+        for key, b in batches.items():
+            xf = b["xf"]
+            if not xf:
+                continue
+            c0 = xf[0].translation
+            a = spawn(unreal.StaticMeshActor, (c0.x, c0.y, c0.z), (0, 0, 0), f"Props_{b['mesh'].get_name()}_{n_act}")
+            root = sds.k2_gather_subobject_data_for_instance(a)[0]
+            h, fail = sds.add_new_subobject(unreal.AddNewSubobjectParams(parent_handle=root,
+                                                                         new_class=unreal.HierarchicalInstancedStaticMeshComponent))
+            comp = lib.get_object(lib.get_data(h))
+            comp.set_static_mesh(b["mesh"])
+            for i, m_ in b["mats"]:
+                comp.set_material(i, m_)
+            if not b["collide"]:
+                comp.set_collision_profile_name("NoCollision")
+            local = []
+            for t in xf:
+                local.append(unreal.Transform(t.translation - c0, t.rotation.rotator(), t.scale3d))
+            comp.add_instances(local, False)
+            a.set_folder_path(b["folder"])
+            n_act += 1
+        log(f"places: {sum(len(b['xf']) for b in batches.values())} instances in {n_act} instanced actors")
+        batches.clear()
 
     def place(name, x, y, yaw_deg, z=None, variant=True, label=None, scale=1.0):
         mesh = meshes.get(name)
         if not mesh:
             return None
         zz = H(x, y) if z is None else z
-        a = spawn(unreal.StaticMeshActor, (x * 100, y * 100, zz * 100), (0, yaw_deg, 0), label or f"{name}_{count['n']}")
-        c = a.static_mesh_component
-        c.set_static_mesh(mesh)
-        if scale != 1.0:
-            a.set_actor_scale3d(unreal.Vector(scale, scale, scale))
+        over = []
         if variant:
             for i, sm in enumerate(mesh.static_materials):
                 slot = str(sm.material_slot_name).split(".")[0]
                 if slot in VARIANTS:
-                    c.set_material(i, M(slot, rnd.choice(VARIANTS[slot])))
+                    over.append((i, M(slot, rnd.choice(VARIANTS[slot]))))
+        if not label:
+            inst(mesh, (x * 100, y * 100, zz * 100), yaw_deg, (scale, scale, scale), over)
+            return None
+        a = spawn(unreal.StaticMeshActor, (x * 100, y * 100, zz * 100), (0, yaw_deg, 0), label)
+        c = a.static_mesh_component
+        c.set_static_mesh(mesh)
+        if scale != 1.0:
+            a.set_actor_scale3d(unreal.Vector(scale, scale, scale))
+        for i, m_ in over:
+            c.set_material(i, m_)
         a.set_folder_path("Places")
         count["n"] += 1
         return a
@@ -306,9 +350,7 @@ def build(ctx):
             if not pm:
                 continue
             ox, oy = off[0] * cyw - off[1] * syw, off[0] * syw + off[1] * cyw
-            a = spawn(unreal.StaticMeshActor, (x * 100 + ox, y * 100 + oy, elev * 100 + 110 + off[2]), (0, yawd, 0), f"Parked{k}_{pn[11:]}")
-            a.static_mesh_component.set_static_mesh(pm)
-            a.set_folder_path("Places/Airport")
+            inst(pm, (x * 100 + ox, y * 100 + oy, elev * 100 + 110 + off[2]), yawd, folder="Places/Airport")
     # windsock beside the runway, pointing downwind (trade wind from the east -> sock points west)
     x, y = rp(rw["length"] / 2 - 260, -48)
     place("windsock", x, y, 180.0, z=H(x, y), variant=False, label="Windsock")
@@ -420,12 +462,9 @@ def build(ctx):
                 gx, gy = lot["x"] + math.cos(a_) * (rr + 2.5), lot["y"] + math.sin(a_) * (rr + 2.5)
                 pm = garden_meshes[rnd.randrange(len(garden_meshes))] if garden_meshes else None
                 if pm and free(gx, gy, 1.5):
-                    g = spawn(unreal.StaticMeshActor, (gx * 100, gy * 100, H(gx, gy) * 100 - 20), (0, rnd.uniform(0, 360), 0), f"Garden_{count['n']}")
-                    g.static_mesh_component.set_static_mesh(pm)
+                    yw_ = rnd.uniform(0, 360)
                     sc_ = rnd.uniform(0.8, 1.2)
-                    g.set_actor_scale3d(unreal.Vector(sc_, sc_, sc_))
-                    g.set_folder_path("Places/Gardens")
-                    count["n"] += 1
+                    inst(pm, (gx * 100, gy * 100, H(gx, gy) * 100 - 20), yw_, (sc_, sc_, sc_), folder="Places/Gardens")
             if name in edge_types or name == "hotel":
                 placed_special.add(name)
         if houses >= 190:
@@ -444,17 +483,8 @@ def build(ctx):
             if not free(lx, ly, 1.0):
                 continue
             gz = H(lx, ly)
-            post = spawn(unreal.StaticMeshActor, (lx * 100, ly * 100, gz * 100 + 250), (0, 0, 0), f"LampPost_{nl}")
-            post.static_mesh_component.set_static_mesh(cyl)
-            post.set_actor_scale3d(unreal.Vector(0.12, 0.12, 5.0))
-            post.static_mesh_component.set_material(0, post_m)
-            post.set_folder_path("Places/Lamps")
-            bulb = spawn(unreal.StaticMeshActor, (lx * 100, ly * 100, gz * 100 + 500), (0, 0, 0), f"LampBulb_{nl}")
-            bulb.static_mesh_component.set_static_mesh(sph)
-            bulb.set_actor_scale3d(unreal.Vector(0.35, 0.35, 0.35))
-            bulb.static_mesh_component.set_material(0, lamp_m)
-            bulb.static_mesh_component.set_collision_profile_name("NoCollision")
-            bulb.set_folder_path("Places/Lamps")
+            inst(cyl, (lx * 100, ly * 100, gz * 100 + 250), 0, (0.12, 0.12, 5.0), [(0, post_m)], folder="Places/Lamps")
+            inst(sph, (lx * 100, ly * 100, gz * 100 + 500), 0, (0.35, 0.35, 0.35), [(0, lamp_m)], folder="Places/Lamps", collide=False)
             li = spawn(unreal.PointLight, (lx * 100, ly * 100, gz * 100 + 470), (0, 0, 0), f"LampLight_{nl}")
             lc_ = li.point_light_component
             lc_.set_editor_property("intensity", 900.0)
@@ -589,5 +619,6 @@ def build(ctx):
     except Exception:  # noqa: BLE001
         import traceback
         log("life FAILED: " + traceback.format_exc())
+    flush_batches()
     log(f"places: {count['n']} objects")
     return keep
