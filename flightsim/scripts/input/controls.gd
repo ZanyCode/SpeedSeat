@@ -815,11 +815,14 @@ func load_config() -> void:
 ## Fixes to the T150 profile found on the real wheel, applied in place to files written
 ## before them (only the exact old default lines, user edits stay). True if changed:
 ## - Windows may list the wheel only by its USB ids ("44F B677"): extended device pattern.
-## - The paddles are button 0 = left, 1 = right (tested on the owner's T150), not 0 = right.
+## - The paddles are button 0 = left, 1 = right (tested on the owner's T150); the owner wants
+##   the left paddle = nose up, the right one = nose down.
 const T150_FIXES := [
 	['device = "T150|Thrustmaster+150|TMX"', 'device = "T150|Thrustmaster+150|TMX|44f+b677|44f+b67f"'],
-	["elevator_up = 0         ; right paddle (+)", "elevator_up = 1         ; right paddle (+)"],
-	["elevator_down = 1       ; left paddle (-)", "elevator_down = 0       ; left paddle (-)"],
+	["elevator_up = 0         ; right paddle (+): nose up, sticky (hold)", "elevator_up = 0         ; left paddle (-): nose up, sticky (hold)"],
+	["elevator_down = 1       ; left paddle (-): nose down, sticky (hold)", "elevator_down = 1       ; right paddle (+): nose down, sticky (hold)"],
+	["elevator_up = 1         ; right paddle (+): nose up, sticky (hold)", "elevator_up = 0         ; left paddle (-): nose up, sticky (hold)"],
+	["elevator_down = 0       ; left paddle (-): nose down, sticky (hold)", "elevator_down = 1       ; right paddle (+): nose down, sticky (hold)"],
 ]
 
 
@@ -1000,8 +1003,8 @@ const T150_PROFILE := """; ---- Thrustmaster T150 / T150 Pro / TMX-style wheel (
 ; Flying a Cessna with a racing wheel:
 ;   wheel           roll (ailerons); on the ground it also steers the nose wheel, in the
 ;                   air the rudder is coordinated automatically ([general] auto_rudder)
-;   paddles         elevator, "sticky": hold the RIGHT paddle (+, upshift) = nose UP,
-;                   the LEFT paddle (-, downshift) = nose DOWN. The longer you hold, the
+;   paddles         elevator, "sticky": hold the LEFT paddle (-, downshift) = nose UP,
+;                   the RIGHT paddle (+, upshift) = nose DOWN. The longer you hold, the
 ;                   faster it moves; released, the elevator stays where it is (like trim).
 ;                   Cross centres it. Speeds: [general] sticky_elevator_*.
 ;   D-pad           left / right = rudder (hold, centres on release; adds to the
@@ -1044,8 +1047,8 @@ deadzone = 0.04
 ; action = button number (several: "2, 5"). PS-style labels are a best guess; the
 ; Controls page shows the numbers of the buttons you press.
 device = "T150|Thrustmaster+150|TMX|44f+b677|44f+b67f"
-elevator_up = 1         ; right paddle (+): nose up, sticky (hold)
-elevator_down = 0       ; left paddle (-): nose down, sticky (hold)
+elevator_up = 0         ; left paddle (-): nose up, sticky (hold)
+elevator_down = 1       ; right paddle (+): nose down, sticky (hold)
 elevator_centre = 2     ; Cross: elevator back to neutral
 parking_brake = 3       ; Square
 toggle_hud = 4          ; Circle

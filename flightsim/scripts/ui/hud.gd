@@ -21,7 +21,7 @@ const C_WARN := Color(1.0, 0.72, 0.25)
 const C_BAD := Color(1.0, 0.30, 0.28)
 const HELP := "W/S pitch   A/D roll   Q/E rudder   Shift/Ctrl throttle   F/V flaps\nB brake   P parking brake   Home/End trim   C camera   R reset   H HUD   Esc menu"
 ## Shown instead while a Thrustmaster T150 (default wheel profile) is connected.
-const HELP_WHEEL := "Wheel ailerons   Paddles elevator (stays where left, Cross = centre)   D-pad L/R rudder\nD-pad up/down flaps   Gas throttle   Brake pedal brakes   Square parking brake   Esc menu"
+const HELP_WHEEL := "Wheel ailerons   Paddles elevator: left up, right down (stays, Cross = centre)   D-pad L/R rudder\nD-pad up/down flaps   Gas throttle   Brake pedal brakes   Square parking brake   Esc menu"
 const WHEEL_SPEC := "T150|Thrustmaster+150|TMX|44f+b677|44f+b67f"   ## = Controls.T150_SPEC
 
 var _aircraft: Node
@@ -75,8 +75,8 @@ const BIND_ROWS := [
 	["axis", "yaw", "Rudder", "push the RIGHT rudder pedal / twist the stick right"],
 	["axis", "throttle", "Throttle lever", "move it to FULL power"],
 	["axis", "brake", "Brake axis", "press the brake fully, then release"],
-	["button", "elevator_up", "Elevator up, sticky (hold)", "press the button (e.g. right paddle)"],
-	["button", "elevator_down", "Elevator down, sticky (hold)", "press the button (e.g. left paddle)"],
+	["button", "elevator_up", "Elevator up, sticky (hold)", "press the button (e.g. left paddle)"],
+	["button", "elevator_down", "Elevator down, sticky (hold)", "press the button (e.g. right paddle)"],
 	["button", "elevator_centre", "Centre elevator", "press the button"],
 	["button", "yaw_left", "Rudder left (hold)", "press the button (e.g. D-pad left)"],
 	["button", "yaw_right", "Rudder right (hold)", "press the button (e.g. D-pad right)"],

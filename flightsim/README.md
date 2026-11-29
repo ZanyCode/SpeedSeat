@@ -48,7 +48,7 @@ button values, and its **Bind** buttons let you move an axis or press a button t
 
 **Thrustmaster T150 (default wheel profile):**
 - The wheel controls the ailerons.
-- The **paddles** move the elevator. Holding a paddle longer gives more elevator, and the elevator
+- The **paddles** move the elevator: left paddle = nose up, right paddle = nose down. Holding a paddle longer gives more elevator, and the elevator
   stays where you leave it (Cross centres it).
 - D-pad left / right = rudder, D-pad up / down = flaps.
 - Gas pedal = throttle, brake pedal = brakes, Square = parking brake.

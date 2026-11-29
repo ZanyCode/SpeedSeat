@@ -501,14 +501,14 @@ func test_t150_profile_wheel_pedals_dpad() -> String:
 func test_t150_sticky_paddle_elevator() -> String:
 	var c := _ctl()
 	await _connect_t150(1.0)
-	# short tap of the right paddle: a little nose up, and it stays
-	await _hold_button(1, 0.2)
+	# short tap of the left paddle: a little nose up, and it stays
+	await _hold_button(0, 0.2)
 	var tap: float = c.axis("pitch")
 	await get_tree().create_timer(0.4).timeout
 	await _settle()
 	var stays: float = c.axis("pitch")
 	# hold for 1 s: moves faster the longer it is held
-	_button(DEV, 1, true)
+	_button(DEV, 0, true)
 	var t0: float = c.sticky_elevator()
 	await get_tree().create_timer(0.5).timeout
 	await _settle()
@@ -516,7 +516,7 @@ func test_t150_sticky_paddle_elevator() -> String:
 	await get_tree().create_timer(0.5).timeout
 	await _settle()
 	var t10: float = c.sticky_elevator()
-	_button(DEV, 1, false)
+	_button(DEV, 0, false)
 	await _settle()
 	var in_use: bool = c.sticky_elevator_in_use()
 	# keyboard still adds on top
@@ -528,8 +528,8 @@ func test_t150_sticky_paddle_elevator() -> String:
 	await get_tree().create_timer(0.5).timeout
 	await _settle()
 	var after_kb: float = c.axis("pitch")
-	# left paddle: nose down
-	await _hold_button(0, 0.3)
+	# right paddle: nose down
+	await _hold_button(1, 0.3)
 	var down: float = c.sticky_elevator()
 	# Cross centres it
 	_button(DEV, 2, true)
@@ -538,12 +538,12 @@ func test_t150_sticky_paddle_elevator() -> String:
 	await _settle()
 	var centred: float = c.axis("pitch")
 	# a reset centres it too
-	await _hold_button(1, 0.3)
+	await _hold_button(0, 0.3)
 	c.centre_elevator()
 	var after_reset: float = c.sticky_elevator()
 	await _cleanup()
 	if not (tap > 0.01 and tap < 0.1):
-		return "short tap of the right paddle should give a little nose up, got %.3f" % tap
+		return "short tap of the left paddle should give a little nose up, got %.3f" % tap
 	if not _near(stays, tap, 0.001):
 		return "released paddle: elevator should stay (%.3f -> %.3f)" % [tap, stays]
 	var first := t05 - t0
@@ -557,7 +557,7 @@ func test_t150_sticky_paddle_elevator() -> String:
 	if not _near(after_kb, t10, 0.01):
 		return "after the key the sticky value should be back (%.2f vs %.2f)" % [after_kb, t10]
 	if not (down < t10 - 0.03):
-		return "left paddle should move the elevator nose down (%.2f -> %.2f)" % [t10, down]
+		return "right paddle should move the elevator nose down (%.2f -> %.2f)" % [t10, down]
 	if absf(centred) > 0.001:
 		return "Cross should centre the elevator, pitch %.3f" % centred
 	if absf(after_reset) > 0.001:
@@ -804,6 +804,6 @@ func test_v2_config_upgrade() -> String:
 	if t1.count("config_version") != 1 or not t1.contains("config_version = 3"):
 		return "config_version should appear once as 3"
 	if perr != OK or cfg.has_section("axis_t150_brake_pull") or not t2.contains(";sensitivity = 1.7") \
-			or str(cfg.get_value("buttons_t150", "elevator_up", "")) != "1":
+			or str(cfg.get_value("buttons_t150", "elevator_up", "")) != "0":
 		return "edited v2 upgrade wrong:\n%s" % t2
 	return ""
