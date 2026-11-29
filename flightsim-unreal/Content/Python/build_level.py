@@ -1056,8 +1056,10 @@ def main():
 
     # Ocean: one big plane at sea level (no collision: below 0 m counts as water in the flight model).
     # (one plane scaled to 300 km is not rendered at all; 3 x 3 tiles of 40 km are)
-    for ix in (-2, -1, 0, 1, 2):
-        for iy in (-2, -1, 0, 1, 2):
+    # 9 x 9 tiles = +-180 km: the sea horizon from 2.5 km altitude is ~180 km away; with +-100 km the sea
+    # ended in front of it, seen as a dark line with a white band from the volcano (graphics G5)
+    for ix in range(-4, 5):
+        for iy in range(-4, 5):
             ocean = spawn(unreal.StaticMeshActor, (ix * 4000000, iy * 4000000, 0), label=f"Ocean_{ix}_{iy}")
             smc = ocean.static_mesh_component
             smc.set_static_mesh(unreal.load_asset("/Engine/BasicShapes/Plane"))
@@ -1132,6 +1134,12 @@ def main():
     fc = fog.component
     fc.set_editor_property("fog_density", 0.004)
     fc.set_editor_property("fog_height_falloff", 0.25)
+    # thin sea haze in the lowest few hundred metres: the far sea and the cloud band at the horizon fade
+    # into it instead of ending in a dark strip under a white band (graphics G5)
+    try:
+        fc.set_editor_property("second_fog_data", unreal.ExponentialHeightFogData(fog_density=0.012, fog_height_falloff=1.2, fog_height_offset=0.0))
+    except Exception:  # noqa: BLE001
+        pass
     pp = spawn(unreal.PostProcessVolume, (0, 0, 0), label="PostProcess")
     pp.set_editor_property("unbound", True)
     s = pp.settings
