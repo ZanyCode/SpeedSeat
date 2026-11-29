@@ -297,27 +297,49 @@ def vpt(u, v):
     return VILLAGE[0] + VU[0] * u + VV[0] * v, VILLAGE[1] + VU[1] * u + VV[1] * v
 
 
-streets = []
-for v0 in (-150, -90, -30, 30, 90, 150):
-    ph = _rng.uniform(0, 6.3)
-    pts = [vpt(u, v0 + 7 * math.sin(u / 60 + ph)) for u in np.arange(-320, 321, 8)]
-    streets.append(pts)
-for u0 in (-240, -160, -80, 0, 80, 160, 240):
-    ph = _rng.uniform(0, 6.3)
-    pts = [vpt(u0 + 6 * math.sin(v / 50 + ph), v) for v in np.arange(-175, 176, 8)]
-    streets.append(pts)
-
-
 def hgt(x, y):
     i = int(round((x + HALF) / SPACING))
     j = int(round((y + HALF) / SPACING))
     return float(h[np.clip(i, 0, N - 1), np.clip(j, 0, N - 1)])
 
 
+def shore_v(u):
+    """Distance (along -VV, towards the bay) from the village line to the waterline at position u."""
+    for v in range(0, 700, 4):
+        x_, y_ = vpt(u, -v)
+        if hgt(x_, y_) < 1.0:
+            return v
+    return None
+
+
+# Caribbean village: a coast road ~30 m behind the beach, a second row behind it, lanes climbing inland
+streets = []
+coast = []
+for u in np.arange(-420, 421, 8):
+    sv = shore_v(u)
+    if sv is None:
+        continue
+    coast.append((u, -sv + 32 + 4 * math.sin(u / 47)))
+if coast:
+    streets.append([vpt(u, v) for u, v in coast])
+    streets.append([vpt(u, v + 62 + 6 * math.sin(u / 71 + 1.3)) for u, v in coast if abs(u) < 360])
+    streets.append([vpt(u, v + 130 + 9 * math.sin(u / 90 + 0.4)) for u, v in coast if abs(u) < 260])
+    cv = dict(coast)
+    for u0 in (-330, -230, -140, -60, 30, 110, 200, 290):
+        uu = min(cv.keys(), key=lambda k: abs(k - u0))
+        v_start = cv[uu]
+        length = _rng.uniform(150, 280)
+        ph = _rng.uniform(0, 6.3)
+        streets.append([vpt(uu + 10 * math.sin(t / 45 + ph) * min(t / 60, 1), v_start + t) for t in np.arange(0, length, 8)])
+    PLAZA = vpt(0, cv[min(cv.keys(), key=abs)] + 22)     # plaza on the coast road, church looks at the sea
+else:
+    PLAZA = VILLAGE
+
+
 def inside(x, y):
     du = (x - VILLAGE[0]) * VU[0] + (y - VILLAGE[1]) * VU[1]
     dv = (x - VILLAGE[0]) * VV[0] + (y - VILLAGE[1]) * VV[1]
-    return (du / 340) ** 2 + (dv / 190) ** 2 < 1.0 and hgt(x, y) > 1.6
+    return abs(du) < 440 and dv < 420 and hgt(x, y) > 1.6
 
 
 streets = [[p_ for p_ in st if inside(*p_)] for st in streets]
@@ -329,7 +351,7 @@ for st in streets:
             x_, y_ = x0 + (x1 - x0) * t_, y0 + (y1 - y0) * t_
             road_mask[int(round((x_ + HALF) / SPACING)), int(round((y_ + HALF) / SPACING))] = True
 road_d = ndimage.distance_transform_edt(~road_mask) * SPACING
-plaza_d = np.hypot(X - VILLAGE[0], Y - VILLAGE[1])
+plaza_d = np.hypot(X - PLAZA[0], Y - PLAZA[1])
 road_w = ss(4.0, 2.5, road_d)
 plaza_w = ss(34, 30, plaza_d)
 out_col = mix(out_col, C(0.47, 0.42, 0.34), road_w * (h > 0.5))
@@ -342,25 +364,25 @@ lots = []
 taken = []
 for st in streets:
     for (x0, y0), (x1, y1) in zip(st[:-1], st[1:]):
-        if _rng.random() < 0.5:
+        if _rng.random() < 0.25:
             continue
         L_ = math.hypot(x1 - x0, y1 - y0)
         ux, uy = (x1 - x0) / L_, (y1 - y0) / L_
         for side in (1, -1):
-            off = _rng.uniform(10.5, 13.0)
+            off = _rng.uniform(9.5, 11.5)
             cx_, cy_ = (x0 + x1) / 2 - uy * side * off, (y0 + y1) / 2 + ux * side * off
-            if not inside(cx_, cy_) or math.hypot(cx_ - VILLAGE[0], cy_ - VILLAGE[1]) < 42:
+            if not inside(cx_, cy_) or math.hypot(cx_ - PLAZA[0], cy_ - PLAZA[1]) < 40:
                 continue
             i_ = int(round((cx_ + HALF) / SPACING)); j_ = int(round((cy_ + HALF) / SPACING))
             if road_d[i_, j_] < 7.5:
                 continue
-            if any((cx_ - a) ** 2 + (cy_ - b) ** 2 < 15.5 ** 2 for a, b in taken):
+            if any((cx_ - a) ** 2 + (cy_ - b) ** 2 < 13.5 ** 2 for a, b in taken):
                 continue
             taken.append((cx_, cy_))
             yaw = math.degrees(math.atan2(-ux * side, uy * side))   # front (+X) faces the street
-            lots.append({"x": round(cx_, 1), "y": round(cy_, 1), "yaw": round(yaw, 1), "d": round(math.hypot(cx_ - VILLAGE[0], cy_ - VILLAGE[1]), 1),
+            lots.append({"x": round(cx_, 1), "y": round(cy_, 1), "yaw": round(yaw, 1), "d": round(math.hypot(cx_ - PLAZA[0], cy_ - PLAZA[1]), 1),
                          "h": round(hgt(cx_, cy_), 2)})
-json.dump({"centre": list(VILLAGE), "to_bay_deg": math.degrees(_tb), "streets": [[[round(a, 1), round(b, 1)] for a, b in st] for st in streets],
+json.dump({"centre": list(VILLAGE), "plaza": [PLAZA[0], PLAZA[1]], "to_bay_deg": math.degrees(_tb), "streets": [[[round(a, 1), round(b, 1)] for a, b in st] for st in streets],
            "lots": lots}, open(os.path.join(OUT, "village_layout.json"), "w"))
 print("village lots", len(lots), "streets", len(streets))
 

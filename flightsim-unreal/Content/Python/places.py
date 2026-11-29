@@ -319,6 +319,9 @@ def build(ctx):
     # ------------------------------------------------------------------ village ---
     vil = meta["pois"]["village"]["pos"]
     VX, VY = vil[0], vil[1]
+    _lay0 = json.load(open(os.path.join(tools_out, "village_layout.json")))
+    if "plaza" in _lay0:
+        VX, VY = _lay0["plaza"]   # the plaza sits on the coast road
     bay = meta["pois"]["bays"].get("lagoon_bay", [VX - 450, VY - 600, 900])
     to_bay = math.atan2(bay[1] - VY, bay[0] - VX)
     occupied = []
