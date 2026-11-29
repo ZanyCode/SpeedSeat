@@ -334,19 +334,34 @@ const RAVINE_ANGLES: Array[float] = [-160.0, -118.0, -75.0, -30.0, 12.0, 42.0, 1
 
 
 static func _ravine_depth(dist: float, ang: float) -> float:
-	if dist < 150.0 or dist > 1200.0:
+	if dist < 150.0 or dist > 1250.0:
 		return 0.0
-	var depth := 95.0 * smoothstep(150.0, 380.0, dist) * (1.0 - smoothstep(820.0, 1180.0, dist))
-	var width := 28.0 + 0.065 * dist
+	# Deep under the cone, wider and shallower towards the coast.
+	# Soft walls (~45-55 deg at most) so the rainforest can climb them.
+	var depth := 88.0 * smoothstep(150.0, 380.0, dist) * (1.0 - 0.5 * smoothstep(480.0, 1000.0, dist)) \
+		* (1.0 - smoothstep(900.0, 1240.0, dist))
+	var width := 40.0 + 0.12 * dist
 	var best := 0.0
 	for k in RAVINE_ANGLES.size():
+		# Meander: domain-warp the course sideways (metres) with distance.
+		var wob := (24.0 * sin(dist * 0.0105 + k * 2.3) + 11.0 * sin(dist * 0.029 + k * 0.9)
+			+ 18.0 * _n_gully.get_noise_2d(k * 97.0, dist * 0.4)) * smoothstep(180.0, 520.0, dist)
 		var a := deg_to_rad(RAVINE_ANGLES[k]) + 0.09 * sin(dist * 0.0055 + k * 1.7)
-		var lat := absf(wrapf(ang - a, -PI, PI)) * dist
-		if lat > width:
-			continue
-		var v := pow(1.0 - lat / width, 1.6)
+		var lat := absf(wrapf(ang - a, -PI, PI)) * dist - wob
 		var ridged := 1.0 - absf(_n_gully.get_noise_2d(k * 211.0, dist * 0.9))
-		best = maxf(best, v * (0.45 + 0.55 * ridged))
+		var bed := 0.5 + 0.5 * ridged
+		if absf(lat) < width:
+			# Rounded bed, soft walls (cosine profile instead of a sharp V).
+			best = maxf(best, (0.5 + 0.5 * cos(PI * lat / width)) * bed)
+		# One tributary per barranca, joining from upslope on alternating sides.
+		var jn := 560.0 + 70.0 * float(k % 3)
+		if dist > jn - 280.0 and dist < jn:
+			var side := 1.0 if k % 2 == 0 else -1.0
+			var tlat := lat - side * 0.55 * (jn - dist)
+			var tw := width * 0.6
+			if absf(tlat) < tw:
+				var tv := (0.5 + 0.5 * cos(PI * tlat / tw)) * 0.55 * smoothstep(jn - 280.0, jn - 190.0, dist)
+				best = maxf(best, tv * bed)
 	return depth * best
 
 
@@ -532,6 +547,11 @@ static func grid_weights(i: int) -> Color:
 ## B mangrove, A cultivated (village gardens).
 static func grid_zones(i: int) -> Color:
 	return _gz[i]
+
+
+## Terrain curvature at a grid vertex: 0.5 flat, > 0.5 valleys / ravine beds, < 0.5 ridges.
+static func grid_curvature(i: int) -> float:
+	return _gb[i]
 
 
 static func grid_normal(i: int) -> Vector3:

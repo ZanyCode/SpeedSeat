@@ -123,10 +123,21 @@ are derived from `accel_body_g` plus an attitude cue (pitch/roll), gains in
 * The volcano (`Island._eval`, peak 0): flat crater floor (r < 110 m), rim and bowl, a steeper
   upper cone and 8 radial barrancas (`RAVINE_ANGLES`, none on the south face where the
   SPEEDSEAT monument sits); ravine beds get dense, darker forest. A sharp rim crest sits at
-  r ~192 m; the barrancas start 150 m out and reach 95 m depth with ridged modulation. Above
+  r ~192 m. The barrancas (`_ravine_depth`) start 150 m out, meander (domain-warped course),
+  have one tributary each, rounded walls, and get wider and shallower towards the coast
+  (~88 m deep under the cone); `vegetation.gd` plants their beds (`Island.grid_curvature`)
+  with extra canopy / kapok. `LifeLayout._falls_site` searches the terrain, so the falls
+  follow the barranca shapes. Above
   `Island.SUMMIT_BARE` (298-341 m, ~70-80 % of the peak) the cone is bare: rock zone weight,
   jungle removed, `vegetation.gd` swaps trees for sparse grass, fern, thornbush and dark
-  boulders, and `terrain.gdshader` pulls the volcanic rock layer to cool dark basalt.
+  boulders (dark boulders also line the rim), and `terrain.gdshader` pulls the volcanic rock
+  layer to cool dark basalt with procedural scree streaks and lava tongues in a polar frame
+  round `crater_center` (they read at any distance, unlike the normal-map taps), plus a pale
+  sulphur / ash crust on the crater floor.
+* Vegetation impostors: `species_rock` (1 rock, 2 = island_tree_03, whose bake includes a pale
+  rock slab that read as white specks from above; darkened in the shader). The impostor normal
+  and near leaf atlases are filled behind the alpha (push-pull), so mip edges never pick up
+  white or zero texels.
 * Airfield lights (`scripts/world/airport_lights.gd`, `shaders/airport_lights.gdshader`): one
   MultiMesh of glow sprites (runway edge, threshold / end, PAPI, REIL, approach stub, taxiway
   centreline / edge, tower beacon). `lights` follows the hour (`AirportLights.night_factor`);

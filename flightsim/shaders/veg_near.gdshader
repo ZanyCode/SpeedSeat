@@ -41,7 +41,8 @@ varying vec3 v_zone;  // x = rainforest (not dry scrub), y = montane, z = curvat
 float ridge_valley(float curv) {
 	float k = curv * 2.0 - 1.0;
 	// sqrt: moderate gullies already read from the 1-3 km hero views.
-	return 1.0 - 0.5 * sqrt(max(k, 0.0)) + 0.2 * sqrt(max(-k, 0.0));
+	// Valleys a little darker (dense, shaded beds), not a black void.
+	return 1.0 - 0.28 * sqrt(max(k, 0.0)) + 0.2 * sqrt(max(-k, 0.0));
 }
 
 // The colour grading below was tuned on gl_compatibility, which hands sRGB texture /

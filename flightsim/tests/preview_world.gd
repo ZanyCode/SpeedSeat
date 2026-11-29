@@ -39,6 +39,11 @@ var views := {
 	"apron_night": [Vector3(70.0, 22.0, 545.0), Vector3(-10.0, 4.0, 455.0)],
 	"hills": [Vector3(-1200.0, 320.0, 620.0), Vector3(-300.0, 60.0, 0.0)],
 	"hills_low": [Vector3(-700.0, 120.0, 560.0), Vector3(-200.0, 60.0, 200.0)],
+	# Volcano: a close pass over the crater, a summit close-up and the barrancas on the flanks.
+	"crater_pass": [Vector3(900.0, 620.0, -850.0), Vector3(450.0, 330.0, -1150.0)],
+	"summit_close": [Vector3(700.0, 450.0, -820.0), Vector3(450.0, 360.0, -1150.0)],
+	"barrancas": [Vector3(1700.0, 520.0, -2300.0), Vector3(500.0, 150.0, -1250.0)],
+	"barrancas_w": [Vector3(-500.0, 480.0, -1900.0), Vector3(450.0, 150.0, -1150.0)],
 }
 
 var _cam: Camera3D

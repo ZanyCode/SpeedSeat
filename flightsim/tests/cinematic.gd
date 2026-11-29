@@ -7,7 +7,7 @@ extends Node3D
 ##   godot --path flightsim --rendering-driver opengl3 --resolution 1280x720 --fixed-fps 30 \
 ##       --write-movie /tmp/cine/frame.png res://tests/cinematic.tscn
 ##   ffmpeg -framerate 30 -i /tmp/cine/frame%08d.png -c:v libx264 -crf 23 -pix_fmt yuv420p out.mp4
-## User args (after `--`): --hour0=16.8 --hour1=18.3 (hour at start / end), --speed=1.0
+## User args (after `--`): --speed=1.0
 ## (time scale, e.g. 3 for a quick preview), --start=<s> (skip ahead), --print (keyframes).
 
 const MODULES := [
@@ -20,7 +20,7 @@ const MODULES := [
 	["Life", "res://scripts/world/life/life.gd"],
 ]
 const MODEL := preload("res://scripts/aircraft/cessna_model.gd")
-const TAKEOFF_LEN := 13.0
+const TAKEOFF_LEN := 12.0
 
 ## Minimal stand-in for the Aircraft node: the public state the model and Life read.
 class FakeAircraft extends Node3D:
@@ -46,8 +46,9 @@ var _env: Node
 var _keys: Array = []      # [time, cam pos, look target]
 var _t := 0.0
 var _speed := 1.0
-var _hour0 := 16.8
-var _hour1 := 18.3
+## Hour per time [t, hour]: afternoon sun for the island shots (the falls gorge lit), golden
+## light on the galleon, then a hard cut to dusk for the final approach with the lights on.
+const HOURS := [[0.0, 16.7], [36.0, 16.95], [55.0, 17.5], [55.01, 18.15], [75.0, 18.42]]
 var _duration := 0.0
 var _last_hour := -1.0
 var _debug := false
@@ -60,8 +61,6 @@ func _ready() -> void:
 		var kv := a.trim_prefix("--").split("=", true, 1)
 		args[kv[0]] = kv[1] if kv.size() > 1 else ""
 	_speed = float(args.get("speed", "1.0"))
-	_hour0 = float(args.get("hour0", str(_hour0)))
-	_hour1 = float(args.get("hour1", str(_hour1)))
 	_plane = FakeAircraft.new()
 	_plane.name = "Aircraft"
 	add_child(_plane)
@@ -106,54 +105,53 @@ func _build_keys() -> void:
 	var s := LifeLayout.sites()
 	var sh := _keys
 	sh.append([0.0, [[0.0, Vector3.ZERO, Vector3.ZERO], [TAKEOFF_LEN, Vector3.ZERO, Vector3.ZERO]]])
-	# 2. Lagoon, beach and the village from the sea.
+	# 2. Lagoon and the rubber duck, then close along the village waterfront (houses,
+	# church, jetty and boats) at 150-250 m.
 	var beach: Vector3 = (s["beach"] as Dictionary)["pos"]
-	sh.append([13.0, [
-		[0.0, Vector3(600.0, 110.0, 1250.0), Vector3(beach.x, 0.0, beach.z)],
-		[7.0, Vector3(1150.0, 70.0, 1250.0), Vector3(1150.0, 5.0, 700.0)],
-		[14.0, Vector3(1500.0, 55.0, 900.0), Vector3(1100.0, 10.0, 600.0)]]])
-	# 3. Up the barranca to Hidden Falls.
+	var vcen := Island.VILLAGE_CENTER
+	sh.append([12.0, [
+		[0.0, Vector3(640.0, 80.0, 1180.0), Vector3(beach.x, 0.0, beach.z)],
+		[5.5, Vector3(980.0, 50.0, 930.0), Vector3(vcen.x, 8.0, vcen.y + 60.0)],
+		[13.0, Vector3(vcen.x + 190.0, 36.0, vcen.y + 150.0), Vector3(vcen.x - 10.0, 10.0, vcen.y)]]])
+	# 3. Up the barranca to Hidden Falls (lit from the sun side), ending close and above it.
 	var fs: Dictionary = s["falls"]
 	var fpos: Vector3 = fs["pos"]
 	var fp2 := Vector2(fpos.x, fpos.z)
 	var fdir := _valley_dir(fp2, fs["dir"])
 	var side2 := Vector2(-fdir.y, fdir.x)
-	var p_far := fp2 + fdir * 520.0 + side2 * 50.0
-	var p_mid := fp2 + fdir * 300.0 - side2 * 20.0
-	var p_near := fp2 + fdir * 100.0
-	sh.append([27.0, [
-		[0.0, _above(p_far, 70.0, fpos.y + 40.0), fpos + Vector3(0, 25, 0)],
-		[6.0, _above(p_mid, 45.0, fpos.y + 35.0), fpos + Vector3(0, 15, 0)],
-		[12.0, _above(p_near, 25.0, fpos.y + 28.0), fpos + Vector3(0, 12, 0)]]])
-	# 4. Over the crater rim, then down the south face to the SPEEDSEAT letters.
+	sh.append([25.0, [
+		[0.0, _above(fp2 + fdir * 430.0 + side2 * 40.0, 70.0, fpos.y + 60.0), fpos + Vector3(0, 20, 0)],
+		[5.5, _above(fp2 + fdir * 200.0 - side2 * 15.0, 45.0, fpos.y + 45.0), fpos + Vector3(0, 12, 0)],
+		[11.0, _above(fp2 + fdir * 70.0, 30.0, fpos.y + 40.0), fpos + Vector3(0, 8, 0)]]])
+	# 4. High over the crater (steam and the sea behind), then the SPEEDSEAT letters.
 	var peak: Vector4 = Island.PEAKS[0]
 	var vc := Vector3(peak.x, peak.w, peak.y)
+	var crater := Vector3(peak.x, 350.0, peak.y)
 	var lpos: Vector3 = (s["letters"] as Dictionary)["pos"]
-	var to_f := (Vector3(fpos.x, 0, fpos.z) - Vector3(vc.x, 0, vc.z)).normalized()
 	var to_l := (Vector3(lpos.x, 0, lpos.z) - Vector3(vc.x, 0, vc.z)).normalized()
-	# Round the rim on the side nearer the falls, so the letters are read from below.
+	var to_f := (Vector3(fpos.x, 0, fpos.z) - Vector3(vc.x, 0, vc.z)).normalized()
 	var perp := Vector3(-to_l.z, 0.0, to_l.x)
 	if perp.dot(to_f) < 0.0:
 		perp = -perp
-	sh.append([39.0, [
-		[0.0, vc + to_f * 420.0 + Vector3(0, 90.0, 0), vc + Vector3(0, -30, 0)],
-		[6.0, vc + (perp + to_l * 0.4).normalized() * 360.0 + Vector3(0, 80.0, 0), vc + Vector3(0, -20, 0)],
-		[14.0, lpos + to_l * 420.0 + perp * 60.0 + Vector3(0, 150.0, 0), lpos]]])
-	# 5. Out over the pirate cay with the galleon.
-	var pc: Vector3 = (s["pirate_cay"] as Dictionary)["pos"]
+	var vg := Vector3(vc.x, 0.0, vc.z)
+	sh.append([36.0, [
+		[0.0, vg + (perp - to_l * 0.5).normalized() * 640.0 + Vector3(0, 600.0, 0), crater],
+		[4.0, vg + (perp * 0.5 + to_l).normalized() * 600.0 + Vector3(0, 500.0, 0), crater.lerp(lpos, 0.25)],
+		[10.0, lpos + to_l * 420.0 + perp * 60.0 + Vector3(0, 150.0, 0), lpos]]])
+	# 5. Low pass close by the galleon (the cay and its smoke stay out of frame).
 	var ship: Vector3 = (s["pirate_ship"] as Dictionary)["pos"]
-	var mid := (pc + ship) * 0.5
-	var away := Vector3(mid.x - vc.x, 0.0, mid.z - vc.z).normalized()
-	var side := Vector3(-away.z, 0.0, away.x)
-	sh.append([53.0, [
-		[0.0, mid - away * 480.0 + side * 160.0 + Vector3(0, 120.0, 0), mid],
-		[11.0, mid - away * 140.0 + side * 60.0 + Vector3(0, 40.0, 0), ship + Vector3(0, 6, 0)]]])
-	# 6. Out to sea into the sunset (west).
-	var west := Vector3(-1.0, 0.0, 0.0)
-	var start := mid + side * 140.0 + Vector3(0, 35.0, 0)
-	sh.append([64.0, [
-		[0.0, start, start + west * 2000.0 + Vector3(0, 40.0, 0)],
-		[11.0, start + west * 700.0 + Vector3(0, 70.0, 0), start + west * 4000.0 + Vector3(0, 120.0, 0)]]])
+	sh.append([46.0, [
+		[0.0, ship + Vector3(150.0, 18.0, -120.0), ship + Vector3(0, 8, 0)],
+		[9.0, ship + Vector3(-20.0, 11.0, -85.0), ship + Vector3(-5.0, 6, 0)]]])
+	# 6. Dusk: final approach to runway 27 from the east past the lit village, into the
+	# afterglow, ending with the runway lights ahead.
+	var rc := AirportLayout.RUNWAY_CENTER
+	var thr27 := rc.x + AirportLayout.RUNWAY_LENGTH * 0.5
+	sh.append([55.0, [
+		[0.0, Vector3(thr27 + 1350.0, rc.y + 95.0, rc.z - 15.0), Vector3(vcen.x - 150.0, 8.0, vcen.y - 20.0)],
+		[8.0, Vector3(thr27 + 800.0, rc.y + 52.0, rc.z - 5.0), Vector3(thr27 - 200.0, 6.0, rc.z + 20.0)],
+		[14.0, Vector3(thr27 + 500.0, rc.y + 62.0, rc.z), Vector3(rc.x + 100.0, 0.0, rc.z)],
+		[20.0, Vector3(thr27 + 190.0, rc.y + 58.0, rc.z), Vector3(rc.x - 200.0, 0.0, rc.z)]]])
 	_duration = 75.0
 
 
@@ -213,7 +211,7 @@ func _update(_delta: float) -> void:
 	if look.distance_to(pos) > 0.5:
 		_cam.look_at(look, Vector3.UP)
 	# Hour: smooth from late afternoon into sunset (eased so the light change is gentle).
-	var h := lerpf(_hour0, _hour1, smoothstep(0.0, 1.0, t / _duration))
+	var h := _hour_at(t)
 	if _env and absf(h - _last_hour) > 0.0005 and _env.has_method("set_hour"):
 		_env.call("set_hour", h)
 		_last_hour = h
@@ -235,7 +233,7 @@ func _fly_plane(t: float) -> void:
 	var rc := AirportLayout.RUNWAY_CENTER
 	var thr := rc.x - AirportLayout.RUNWAY_LENGTH * 0.5
 	var a := 3.6           # m/s^2 ground roll
-	var t_rot := 9.0       # rotation
+	var t_rot := 7.5       # rotation (airborne well before the cut at 12 s)
 	var v_rot := a * t_rot
 	var x: float
 	var y := rc.y + 1.15
@@ -256,6 +254,16 @@ func _fly_plane(t: float) -> void:
 	_plane.pitch_deg = rad_to_deg(pitch)
 	_plane.altitude_ft = (y - rc.y) * 3.28
 	_plane.visible = t < TAKEOFF_LEN + 0.5
+
+
+func _hour_at(t: float) -> float:
+	for i in HOURS.size() - 1:
+		var a: Array = HOURS[i]
+		var b: Array = HOURS[i + 1]
+		if t <= float(b[0]):
+			var u := clampf((t - float(a[0])) / maxf(float(b[0]) - float(a[0]), 1e-3), 0.0, 1.0)
+			return lerpf(a[1], b[1], smoothstep(0.0, 1.0, u))
+	return float(HOURS[-1][1])
 
 
 ## Catmull-Rom through a shot's keys (time-parameterised); `which` 1 = camera, 2 = look.

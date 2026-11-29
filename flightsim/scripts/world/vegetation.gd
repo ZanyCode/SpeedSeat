@@ -139,10 +139,13 @@ func _build_materials() -> void:
 	_imp_mat.set_shader_parameter("sheet_cell", Vector2(128.0 / sheet.x, 128.0 / sheet.y))
 	var boxes := PackedVector4Array()
 	var rects := PackedVector4Array()
+	var rocks := PackedFloat32Array()
 	for i in SPECIES.size():
 		var sp: Dictionary = SPECIES[i]
 		_sp_index[sp.id] = i
 		counts[sp.id] = 0
+		# 1 = rock, 2 = baked on a pale rock base (island_tree_03) that reads as white specks.
+		rocks.append(1.0 if sp.get("rock", false) else (2.0 if sp.plant == "island_tree_03" else 0.0))
 		if not PlantDB.PLANTS.has(sp.plant):
 			push_warning("Vegetation: plant '%s' missing from PlantDB" % sp.plant)
 			_sp_scale_base.append(1.0)
@@ -160,6 +163,7 @@ func _build_materials() -> void:
 		counts[sp.id] = 0
 	_imp_mat.set_shader_parameter("species_box", boxes)
 	_imp_mat.set_shader_parameter("species_rect", rects)
+	_imp_mat.set_shader_parameter("species_rock", rocks)
 
 
 # ----------------------------------------------------------------- quality ---
@@ -658,6 +662,16 @@ func _scatter_band(band: int, rows_per_band: int) -> void:
 				probs[idx.thornbush] += 0.12 * bare
 				probs[idx.fern] += 0.15 * bare
 				probs[idx.boulder_dark] += 0.3 * bare
+			# Dark boulders strewn along the crater rim.
+			var rimd := Vector2(cx - Island.PEAKS[0].x, cz - Island.PEAKS[0].y).length()
+			probs[idx.boulder_dark] += 0.6 * exp(-pow((rimd - 192.0) / 24.0, 2.0))
+			# Barranca beds: dense, tall rainforest (not a dark void).
+			var bedk := smoothstep(0.56, 0.75, Island.grid_curvature(gi)) * (1.0 - bare) \
+				* smoothstep(25.0, 60.0, h) * (1.0 - dry)
+			if bedk > 0.0:
+				probs[idx.canopy] += 0.7 * bedk
+				probs[idx.kapok] += 0.06 * bedk
+				probs[idx.umbrella] += 0.15 * bedk
 			var ccx := cx + rng.randf_range(-7.0, 7.0)
 			var ccz := cz + rng.randf_range(-7.0, 7.0)
 			for si in SPECIES.size():

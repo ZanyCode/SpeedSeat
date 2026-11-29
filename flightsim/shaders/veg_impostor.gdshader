@@ -15,6 +15,7 @@ uniform float fade = 18.0;
 uniform float range_scale = 1.0;      // graphics presets scale near/far ranges
 uniform vec4 species_box[MAX_SPECIES];   // centre xyz (model units), half size
 uniform vec4 species_rect[MAX_SPECIES];  // sheet origin uv, near range, far range
+uniform float species_rock[MAX_SPECIES];  // 1 = rock (keeps its grey albedo), 2 = pale rock base
 uniform vec2 sheet_cell = vec2(0.03125, 0.0625);  // one frame in sheet uv
 uniform vec3 bloom_color : source_color = vec3(0.824, 0.275, 0.165);  // #d2462a
 uniform vec3 haze_color : source_color = vec3(0.30, 0.42, 0.30);
@@ -33,6 +34,7 @@ varying float v_tint;
 varying float v_bloom;
 varying vec3 v_zone;  // x = rainforest (not dry scrub), y = montane, z = curvature (0.5 flat)
 varying float v_dist;
+varying float v_rock;
 
 float hash12(vec2 p) {
 	vec3 p3 = fract(vec3(p.xyx) * 0.1031);
@@ -47,7 +49,8 @@ float hash12(vec2 p) {
 float ridge_valley(float curv) {
 	float k = curv * 2.0 - 1.0;
 	// sqrt: moderate gullies already read from the 1-3 km hero views.
-	return 1.0 - 0.5 * sqrt(max(k, 0.0)) + 0.2 * sqrt(max(-k, 0.0));
+	// Valleys a little darker (dense, shaded beds), not a black void.
+	return 1.0 - 0.28 * sqrt(max(k, 0.0)) + 0.2 * sqrt(max(-k, 0.0));
 }
 
 // The colour grading below was tuned on gl_compatibility, which hands sRGB texture /
@@ -81,6 +84,7 @@ void vertex() {
 	int s = int(COLOR.r + 0.5);
 	vec4 box = species_box[s];
 	vec4 rect = species_rect[s];
+	v_rock = species_rock[s];
 	vec3 origin = MODEL_MATRIX[3].xyz;
 	vec3 ax = MODEL_MATRIX[0].xyz;
 	vec3 az = MODEL_MATRIX[2].xyz;
@@ -129,6 +133,8 @@ void fragment() {
 	}
 	vec4 a = texture(imp_albedo, v_uv);
 	vec3 n = texture(imp_normal, v_uv).xyz * 2.0 - 1.0;
+	// Edge mips blend in background texels: never normalise a (near) zero normal.
+	n = mix(vec3(0.0, 1.0, 0.0), n, smoothstep(0.2, 0.45, length(n)));
 	vec3 col = to_grade_space(a.rgb);
 	float l = dot(col, vec3(0.299, 0.587, 0.114));
 	col = mix(vec3(l), col, leaf_saturation);
@@ -138,6 +144,14 @@ void fragment() {
 	float chroma = max(col.r, max(col.g, col.b)) - min(col.r, min(col.g, col.b));
 	float leafy = smoothstep(-0.04, 0.03, col.g - col.r) * smoothstep(0.03, 0.10, chroma);
 	col = mix(col, rainforest_grade(col, v_zone.x, v_zone.y) * ridge_valley(v_zone.z), leafy);
+	// Pale, grey leaf undersides baked into the sheet read as white specks from above (critic
+	// round 15): fold them into a shaded leaf tone. Rocks keep their grey.
+	float pale = step(v_rock, 0.5) * (1.0 - leafy) * smoothstep(0.28, 0.5, l)
+		* (1.0 - smoothstep(0.05, 0.12, chroma));
+	col = mix(col, rainforest_grade(vec3(0.18, 0.25, 0.10), v_zone.x, v_zone.y) * (0.7 + 0.6 * l), pale);
+	// The tree baked on a pale rock slab: darken the slab to mossy basalt.
+	float slab = step(1.5, v_rock) * (1.0 - leafy) * smoothstep(0.2, 0.4, l);
+	col = mix(col, vec3(0.13, 0.14, 0.11) * (0.7 + 0.8 * l), slab);
 	if (v_bloom > 0.5 && v_var < 0.5) {  // half of the flagged crowns: rare accents
 		float g = smoothstep(0.02, 0.12, col.g - col.r);  // foliage, not bark
 		// Patchy clusters with green between them, shaded by the impostor's own texture.

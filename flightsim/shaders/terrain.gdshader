@@ -15,6 +15,7 @@ uniform sampler2DArray normal_tex : hint_normal, filter_linear_mipmap_anisotropi
 uniform float tex_detail_range = 2200.0;   // beyond: tints only (cheaper, no shimmering)
 uniform float normal_strength = 0.5;
 uniform float normal_range = 400.0;        // normal-map taps only closer than this (0 = off)
+uniform vec2 crater_center = vec2(450.0, -1150.0);  // Island.PEAKS[0] (sulphur / ash round the vents)
 
 // Layer order: 0 sand, 1 wet sand, 2 grass, 3 dry grass, 4 forest floor, 5 mossy rock,
 // 6 volcanic rock, 7 laterite dirt, 8 mangrove mud, 9 meadow.
@@ -191,6 +192,27 @@ void fragment() {
 	float basalt = max(wl[6], 0.0) / max(total, 1e-3) * smoothstep(280.0, 340.0, h);
 	float lum = dot(col, vec3(0.30, 0.59, 0.11));
 	col = mix(col, vec3(lum) * vec3(0.90, 0.92, 1.0) * 0.82, basalt * 0.7);
+	// Scree streaks down the fall line and darker lava-flow tongues (procedural, so they read
+	// from any distance, unlike the normal-map taps).
+	// Polar frame round the crater: radius runs down the fall line of the cone. Whole repeat
+	// counts round the circle keep the atan seam invisible.
+	vec2 rv = p - crater_center;
+	float rr = max(length(rv), 1.0);
+	vec2 dd = rv / rr;
+	vec2 ac = vec2(-dd.y, dd.x);
+	float turn = atan(rv.y, rv.x) / 6.2831853 + 0.5;
+	float strk = texture(detail_tex, vec2(turn * 209.0, rr / 80.0), 1.5).g;
+	float tongue = smoothstep(0.56, 0.72, texture(detail_tex, vec2(turn * 31.0, rr / 450.0), 1.0).b);
+	col *= mix(1.0, (0.74 + 0.52 * strk) * (1.0 - 0.38 * tongue), basalt);
+	float basalt_rib = (strk - 0.5) * basalt;
+	// Pale ash and sulphur-yellow crust round the crater vents.
+	float cd = length(p - crater_center);
+	float sulf = (1.0 - smoothstep(50.0, 125.0, cd)) * smoothstep(0.42, 0.68, n_mid.b + 0.25 * (n_fine.g - 0.5));
+	vec3 sulf_c = vec3(0.66, 0.61, 0.36);
+#if CURRENT_RENDERER != RENDERER_COMPATIBILITY
+	sulf_c = pow(sulf_c, vec3(2.2));  // the terrain colour is linear in Forward+
+#endif
+	col = mix(col, sulf_c * (0.8 + 0.4 * n_fine.r), sulf * 0.65 * land);
 	// From height the forest floor reads as dark canopy (trees stand on it).
 	col = mix(col, canopy_color * (0.75 + 0.5 * n_mid.g), forest * (1.0 - mang) * smoothstep(250.0, 1500.0, dist) * 0.7);
 	// wet sand gloss band, darker waterline
@@ -204,6 +226,8 @@ void fragment() {
 
 	// ------------------------------------------------------------ normal
 	vec3 wn = v_wnormal;
+	// Basalt ribs along the fall line (all distances).
+	wn = normalize(wn + vec3(ac.x, 0.0, ac.y) * basalt_rib * 0.6);
 	if (want_n) {
 		float k = normal_strength * (1.0 - smoothstep(normal_range * 0.15, normal_range, dist));
 		wn = normalize(wn + vec3(nts.x, 0.0, -nts.y) * k);
