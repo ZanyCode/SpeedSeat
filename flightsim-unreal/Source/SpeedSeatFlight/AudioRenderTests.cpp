@@ -62,6 +62,7 @@ namespace
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FAudioRenderTest, "SpeedSeat.Audio.Render", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 bool FAudioRenderTest::RunTest(const FString&)
 {
+	FlightAudio::FSampleBank::Get().LoadAll();
 	// layer levels in cruise (cockpit)
 	static const TCHAR* LayerNames[] = { TEXT("layer_engine"), TEXT("layer_prop"), TEXT("layer_wind") };
 	for (int32 i = 0; i < 3; ++i)
@@ -146,10 +147,10 @@ bool FAudioRenderTest::RunTest(const FString&)
 
 	// ambience, one emitter each
 	struct FAmb { EAmbientKind K; const TCHAR* Name; float Sec; float Hour; int32 Role; };
-	const FAmb Amb[] = {
-		{ EAmbientKind::Jungle, TEXT("amb_jungle_tag"), 180.f, 11.f, 0 },
-		{ EAmbientKind::Jungle, TEXT("amb_jungle_nacht"), 180.f, 23.f, 0 },
-		{ EAmbientKind::Jungle, TEXT("amb_jungle_daemmerung"), 90.f, 18.5f, 0 },
+	const FAmb AmbOld[] = {
+		
+		
+		
 		{ EAmbientKind::DryForest, TEXT("amb_trockenwald"), 90.f, 14.f, 0 },
 		{ EAmbientKind::Palms, TEXT("amb_palmen"), 60.f, 11.f, 0 },
 		{ EAmbientKind::SurfReef, TEXT("amb_riff"), 90.f, 11.f, 0 },
@@ -163,6 +164,24 @@ bool FAudioRenderTest::RunTest(const FString&)
 		{ EAmbientKind::Village, TEXT("amb_dorf_arbeit"), 90.f, 10.f, 2 },
 		{ EAmbientKind::Village, TEXT("amb_dorf_kirche"), 60.f, 11.99f, 3 },
 	};
+	// the audio critic's list: all kinds, 180 s day and night, jungle at dusk
+	TArray<FAmb> Amb;
+	static const TCHAR* KindNames[] = { TEXT("SurfReef"), TEXT("SurfBeach"), TEXT("SurfCliff"), TEXT("SurfLagoon"), TEXT("Jungle"), TEXT("DryForest"), TEXT("Palms"), TEXT("Village"), TEXT("Waterfall"), TEXT("Gulls") };
+	static TArray<FString> NameStore;
+	NameStore.Reset();
+	for (int32 k = 0; k < 10; ++k)
+	{
+		NameStore.Add(FString::Printf(TEXT("amb_%s_tag"), KindNames[k]));
+		NameStore.Add(FString::Printf(TEXT("amb_%s_nacht"), KindNames[k]));
+	}
+	NameStore.Add(TEXT("amb_Jungle_daemmerung"));
+	for (int32 k = 0; k < 10; ++k)
+	{
+		Amb.Add({ EAmbientKind(k), *NameStore[k * 2], 180.f, 11.f, 0 });
+		Amb.Add({ EAmbientKind(k), *NameStore[k * 2 + 1], 180.f, 23.f, 0 });
+	}
+	Amb.Add({ EAmbientKind::Jungle, *NameStore[20], 180.f, 18.5f, 0 });
+	for (const FAmb& D : AmbOld) Amb.Add(D);
 	for (const FAmb& D : Amb)
 	{
 		FAmbientSoundGen G(D.K, 7, D.Role, Sr);

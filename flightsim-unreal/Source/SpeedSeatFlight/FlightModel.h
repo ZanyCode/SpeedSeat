@@ -100,6 +100,7 @@ private:
 	bool bWasOnGround = true;
 	bool WheelTouching[4] = { true, true, true, true };
 	float AirTime = 0.f;          // s since the last ground contact
+	float AutoRudderAirBlend = 0.f;
 	float PendingTouchdownSink = 0.f;
 	float LastGroundDown = 0.f;   // ground below the aircraft (for the wind profile)
 	FRandomStream GustRng = FRandomStream(1492);

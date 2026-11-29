@@ -421,9 +421,9 @@ def waterfall_material(path, noise_tex):
         smp = sample(m, noise_tex, p, -1000, 200 + i * 200)
         acc = mask(m, smp, "r", -800, 200) if acc is None else op(m, unreal.MaterialExpressionMultiply, acc, mask(m, smp, "g", -800, 400), -650, 300)
     streak = smoothstep(m, acc, 0.15, 0.55, -500, 300)
-    col = lerp(m, const(m, (0.35, 0.55, 0.6), -400, 100), const(m, (1.6, 1.7, 1.75), -400, 160), streak, -250, 150)
+    col = lerp(m, const(m, (0.35, 0.55, 0.6), -400, 100), const(m, (0.85, 0.92, 0.95), -400, 160), streak, -250, 150)
     out(m, col, unreal.MaterialProperty.MP_EMISSIVE_COLOR)
-    out(m, lerp(m, const(m, 0.45, -400, 400), const(m, 0.95, -400, 460), streak, -250, 400), unreal.MaterialProperty.MP_OPACITY)
+    out(m, lerp(m, const(m, 0.15, -400, 400), const(m, 0.8, -400, 460), streak, -250, 400), unreal.MaterialProperty.MP_OPACITY)
     finish(m)
     return m
 
@@ -805,7 +805,17 @@ def main():
         "M_PanelFace": lit_texture_material(f"{mats}/M_PanelFace", panel_tex, 0.12, 0.5),
         "M_Panel": simple_material(f"{mats}/M_PanelBody", (0.035, 0.035, 0.04), 0.6),
         "M_Carpet": simple_material(f"{mats}/M_Carpet", (0.09, 0.085, 0.08), 0.95),
-        "M_Liner": simple_material(f"{mats}/M_Liner", (0.42, 0.40, 0.37), 0.8),
+        "M_Liner": simple_material(f"{mats}/M_Liner", (0.30, 0.29, 0.27), 0.85),
+        "M_PanelTrim": simple_material(f"{mats}/M_PanelTrim", (0.10, 0.10, 0.11), 0.45),
+        "M_Glareshield": simple_material(f"{mats}/M_Glareshield", (0.025, 0.025, 0.027), 0.9),
+        "M_CompassFace": simple_material(f"{mats}/M_CompassFace", (0.85, 0.82, 0.7), 0.3),
+        "M_TrimWheel": simple_material(f"{mats}/M_TrimWheel", (0.05, 0.05, 0.05), 0.5),
+        "M_DoorPanel": simple_material(f"{mats}/M_DoorPanel", (0.20, 0.17, 0.14), 0.8),
+        "M_Pillar": simple_material(f"{mats}/M_Pillar", (0.12, 0.12, 0.12), 0.7),
+        "M_DomeLight": simple_material(f"{mats}/M_DomeLight", (0.9, 0.9, 0.85), 0.3),
+        "M_SeatEdge": simple_material(f"{mats}/M_SeatEdge", (0.10, 0.07, 0.05), 0.7),
+        "M_Yoke": simple_material(f"{mats}/M_Yoke", (0.04, 0.04, 0.045), 0.5),
+        "M_Pedal": simple_material(f"{mats}/M_Pedal", (0.08, 0.08, 0.08), 0.6),
         "M_Seat": simple_material(f"{mats}/M_Seat", (0.16, 0.12, 0.09), 0.7),
         "M_Knob": simple_material(f"{mats}/M_Knob", (0.02, 0.02, 0.02), 0.4),
         "M_KnobRed": simple_material(f"{mats}/M_KnobRed", (0.6, 0.03, 0.02), 0.4),
@@ -997,9 +1007,11 @@ def main():
     cr = pois.get("volcano_crater")
     if cr:
         lake = spawn(unreal.StaticMeshActor, (cr["pos"][0] * 100, cr["pos"][1] * 100, cr["pos"][2] * 100), label="CraterLake")
-        lake.static_mesh_component.set_static_mesh(unreal.load_asset("/Engine/BasicShapes/Plane"))
-        lake.set_actor_scale3d(unreal.Vector(cr["radius"] * 2.4, cr["radius"] * 2.4, 1))
-        lake.static_mesh_component.set_material(0, m_water)
+        # round, opaque milky-turquoise volcanic lake (the sea material would draw shore foam everywhere:
+        # the crater is not in the sea depth map)
+        lake.static_mesh_component.set_static_mesh(unreal.load_asset("/Engine/BasicShapes/Cylinder"))
+        lake.set_actor_scale3d(unreal.Vector(cr["radius"] * 1.5, cr["radius"] * 1.5, 0.01))
+        lake.static_mesh_component.set_material(0, simple_material(f"{mats}/M_CraterLake", (0.12, 0.42, 0.40), 0.06, spec=0.6))
         lake.static_mesh_component.set_collision_profile_name("NoCollision")
         lake.tags = [unreal.Name("Ocean")]
 

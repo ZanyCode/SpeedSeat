@@ -109,7 +109,7 @@ ACessnaPawn::ACessnaPawn()
 			P->SetCastShadow(false);
 			GaugeParts.Add(P);
 		}
-		if (G.Kind != 0 && Bezel)
+		if (Bezel)
 		{
 			UStaticMeshComponent* Bz = MakePart(this, *FString::Printf(TEXT("Bezel_%s"), G.Name), Airframe);
 			Bz->SetRelativeLocation(FVector(G.X - 0.5f, G.Y, G.Z));
@@ -118,9 +118,6 @@ ACessnaPawn::ACessnaPawn()
 			Bz->SetCastShadow(false);
 		}
 	}
-	EngineSound = CreateDefaultSubobject<UAudioComponent>(TEXT("EngineSound"));
-	EngineSound->SetupAttachment(Root);
-	EngineSound->bAutoActivate = false;
 	AircraftSound = CreateDefaultSubobject<UAircraftSynth>(TEXT("AircraftSound"));
 	AircraftSound->SetupAttachment(Root);
 }

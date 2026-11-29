@@ -69,6 +69,45 @@ namespace FlightAudio
 	};
 }
 
+namespace FlightAudio
+{
+	/**
+	 * Field recordings (Content/Data/audio/*.wav, mono 48 kHz 16 bit, made by Tools/prepare_audio.py from
+	 * free recordings, see CREDITS.md). Loaded once on the game thread before any voice starts.
+	 */
+	struct SPEEDSEATFLIGHT_API FSampleBank
+	{
+		static FSampleBank& Get();
+		void LoadAll();
+		const TArray<float>* Find(const TCHAR* Name) const { const TArray<float>* P = Clips.Find(FName(Name)); return P && P->Num() > 48000 / 10 ? P : nullptr; }
+		TMap<FName, TArray<float>> Clips;
+		bool bLoaded = false;
+	};
+
+	/** Plays random 5-14 s pieces of a long recording with 1.5 s crossfades: no audible loop. */
+	struct FGrainBed
+	{
+		const TArray<float>* Src = nullptr;
+		float Gain = 1.f, Rate = 1.f;
+		double PosA = 0.0, PosB = 0.0;
+		float Fade = 1.f;            // 1 = only A
+		int32 Left = 0;              // samples until the next piece
+		bool bFading = false;
+		float Next(FRng& R, float Sr);
+	};
+
+	/** One recorded call at a time with random pauses and +-6 % pitch. */
+	struct FOneShots
+	{
+		TArray<const TArray<float>*> Srcs;
+		float Gain = 1.f, MinWait = 2.f, MaxWait = 12.f;
+		const TArray<float>* Cur = nullptr;
+		double Pos = 0.0;
+		float Rate = 1.f, Wait = 1.f, G = 1.f;
+		float Next(FRng& R, float Dt);
+	};
+}
+
 /** State of the aircraft for the sound, set from the game thread every frame. */
 struct SPEEDSEATFLIGHT_API FAircraftSoundParams
 {
@@ -126,7 +165,7 @@ private:
 	float ClickEnv = 0.f, CrashT = 1e9f;
 	FlightAudio::FBiquad ScreechBp, ClickHp, CrashLp;
 	// output
-	FlightAudio::FBiquad CabinLp, CabinBoom, AirLp[2];
+	FlightAudio::FBiquad CabinLp, CabinBoom, AirLp[2], OutHp[2];
 	float CabinFc = 0.f, AirFc = 0.f;
 	void UpdateBlock(float BlockDt);
 };
@@ -180,9 +219,18 @@ private:
 	float LapT = 1e9f, LapDur = 0.1f, LapWait = 0.5f, LapAmp = 0.f;
 	FlightAudio::FBiquad LapBp;
 	FVoice V[4];
+	float IndPitch[4] = { 1.f, 1.f, 1.f, 1.f };   // each voice slot is one individual animal
 	int32 NumVoices = 2;
+	int32 SetLeft = 0;   // waves come in sets
+	float SetGain = 1.f;
 	int32 LastBellHour = -1;
 	bool bBellPending = false;
+	// recordings (if present): day / night beds and recorded calls
+	FlightAudio::FGrainBed RecDay, RecNight, RecDay2;
+	FlightAudio::FOneShots RecCalls, RecMorning;
+	bool bRecBeds = false;
+	float NightMix = 0.f;
+	void SetupRecordings();
 
 	bool IsNight() const { return Hour < 5.5f || Hour > 19.3f; }
 	bool IsDusk() const { return (Hour > 17.3f && Hour < 19.8f) || (Hour > 5.0f && Hour < 6.8f); }

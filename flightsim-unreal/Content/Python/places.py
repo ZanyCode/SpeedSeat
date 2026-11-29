@@ -58,7 +58,7 @@ class Height:
 
 
 EGG_COLORS = {
-    "M_ShipHull": ((0.25, 0.15, 0.08), 0.8), "M_ShipGold": ((0.85, 0.62, 0.18), 0.35), "M_Sail": ((0.88, 0.84, 0.72), 0.9),
+    "M_ShipHull": ((0.25, 0.15, 0.08), 0.8), "M_ShipGold": ((0.85, 0.62, 0.18), 0.35), "M_Sail": ((0.06, 0.06, 0.06), 0.9),
     "M_FlagBlack": ((0.02, 0.02, 0.02), 0.9), "M_SeatShell": ((0.05, 0.05, 0.06), 0.35), "M_SeatCloth": ((0.75, 0.08, 0.06), 0.8),
     "M_TurtleShell": ((0.22, 0.28, 0.12), 0.6), "M_TurtleSkin": ((0.35, 0.38, 0.28), 0.7), "M_DuckYellow": ((1.0, 0.82, 0.05), 0.35),
     "M_DuckBeak": ((1.0, 0.42, 0.05), 0.4), "M_Black": ((0.02, 0.02, 0.02), 0.4), "M_BottleGlass": ((0.15, 0.45, 0.25), 0.1),
@@ -67,10 +67,10 @@ EGG_COLORS = {
     "M_ArchRock": ((0.42, 0.38, 0.33), 0.9), "M_RuinStone": ((0.55, 0.5, 0.4), 0.9), "M_CatalinaBlue": ((0.2, 0.3, 0.45), 0.6),
     "M_F1Red": ((0.75, 0.03, 0.03), 0.25), "M_Hammock": ((0.9, 0.3, 0.2), 0.9), "M_Shirt": ((0.3, 0.5, 0.8), 0.9),
     "M_Skin": ((0.75, 0.55, 0.42), 0.7), "M_PilotCap": ((0.1, 0.15, 0.35), 0.8), "M_Shark": ((0.35, 0.38, 0.42), 0.5),
-    "M_Dome": ((0.85, 0.86, 0.88), 0.4), "M_RingOrange": ((1.0, 0.45, 0.05), 0.5), "M_LetterWhite": ((0.95, 0.95, 0.92), 0.6),
+    "M_Dome": ((0.85, 0.86, 0.88), 0.4), "M_LetterWhite": ((0.95, 0.95, 0.92), 0.6),
     "M_SandText": ((0.55, 0.48, 0.36), 0.95), "M_CaneDark": ((0.12, 0.22, 0.06), 0.9),
 }
-EGG_EMISSIVE = {"M_UfoLight": (0.3, 1.0, 0.5), "M_UfoBeam": (0.3, 1.0, 0.6), "M_RbRed": (1.0, 0.1, 0.1), "M_RbOrange": (1.0, 0.5, 0.1),
+EGG_EMISSIVE = {"M_RingOrange": (1.0, 0.45, 0.05), "M_UfoLight": (0.3, 1.0, 0.5), "M_UfoBeam": (0.3, 1.0, 0.6), "M_RbRed": (1.0, 0.1, 0.1), "M_RbOrange": (1.0, 0.5, 0.1),
                 "M_RbYellow": (1.0, 0.95, 0.2), "M_RbGreen": (0.2, 1.0, 0.3), "M_RbBlue": (0.2, 0.4, 1.0), "M_RbViolet": (0.6, 0.2, 1.0)}
 
 
@@ -100,6 +100,7 @@ def build_eggs(ctx, H, place_fn, rp, log):
         unreal.EditorAssetLibrary.save_loaded_asset(mesh)
 
     n = {"eggs": 0}
+    egg_keep = []
 
     def egg(mesh_name, x, y, z, yaw=0.0, egg_id=None, name=None, r=120, agl=100, anim=None, night=False, scale=1.0, pitch=0.0, roll=0.0, collide=True):
         mesh = meshes.get(mesh_name)
@@ -130,10 +131,14 @@ def build_eggs(ctx, H, place_fn, rp, log):
     # --- the 13 from Godot ---
     egg("egg_wreck", -2820, -2920, -2.2, 40, "santa_maria", "Wrack der Santa Maria", 130, 80, roll=14, pitch=-4)
     sk = cays["skull_cay"]
-    egg("egg_galleon", sk[0] + 130, sk[1] + 120, 0.6, 125, "pirates", "Piratenversteck auf Skull Cay", 220, 120)
+    egg("egg_galleon", sk[0] + 210, sk[1] + 170, 1.2, 125, "pirates", "Piratenversteck auf Skull Cay", 260, 150, scale=2.2)
     vc = P["volcano_crater"]["pos"]
     lx, ly = vc[0] - 0.62 * 950, vc[1] - 0.62 * 950
-    egg("egg_letters", lx, ly, H(lx, ly) + 14, 225, "letters", "SpeedSeat-Schriftzug am Vulkan", 300, 260)
+    rwc = meta["runway"]["center"]
+    face = math.degrees(math.atan2(rwc[1] - ly, rwc[0] - lx))       # readable from the runway
+    lz = min(H(lx + math.cos(math.radians(face + 90)) * d_, ly + math.sin(math.radians(face + 90)) * d_) for d_ in range(-120, 121, 20))
+    egg("egg_letters", lx, ly, lz - 2, face, "letters", "SpeedSeat-Schriftzug am Vulkan", 320, 280, scale=1.6)
+    egg_keep.append(((lx, ly), (60, 150, face)))
     tc = cays["throne_cay"]
     egg("egg_throne", tc[0], tc[1], H(tc[0], tc[1]) + 0.2, 200, "throne", "Thron der Geschwindigkeit", 110, 100)
     tu = cays["turtle_cay"]
@@ -141,7 +146,7 @@ def build_eggs(ctx, H, place_fn, rp, log):
     ca = cays["castaway_cay"]
     egg("egg_hello_pilot", ca[0], ca[1], H(ca[0], ca[1]) + 0.05, 0, "castaway", "Gestrandet: HELLO PILOT", 110, 150, collide=False)
     egg("egg_bottle", 2500, -900, 0.0, 30, "bottle", "Flaschenpost", 60, 40, anim="bob", collide=False)
-    egg("egg_duck", -2700, 820, 0.0, 70, "duck", "Die Riesen-Gummiente", 110, 80, anim="bob")
+    egg("egg_duck", -2700, 820, 0.0, 70, "duck", "Die Riesen-Gummiente", 140, 90, anim="bob", scale=3.0)
     wf = P["waterfall"]["pos"]
     hd = math.radians(P["waterfall"]["heading_deg"])
     rx, ry = wf[0] + math.cos(hd) * 40, wf[1] + math.sin(hd) * 40
@@ -151,16 +156,28 @@ def build_eggs(ctx, H, place_fn, rp, log):
     hc = cays["hammock_cay"]
     egg("egg_electra", hc[0] - 120, hc[1] - 160, -0.9, 60, "electra", "Die verschollene Electra", 130, 80, roll=-8, pitch=6)
     kx, ky = 1500, 5300
-    egg("egg_kraken_head", kx, ky, -2.5, 270, "kraken", "Der Krake", 220, 120)
+    egg("egg_kraken_head", kx, ky, 1.0, 270, "kraken", "Der Krake", 240, 130, scale=1.4)
     for k in range(8):
         a = 2 * math.pi * k / 8
-        egg("egg_tentacle", kx + math.cos(a) * 4, ky + math.sin(a) * 4, -1.5, math.degrees(a), anim=f"tentacle:{k * 0.8:.1f}", collide=False)
+        egg("egg_tentacle", kx + math.cos(a) * 6, ky + math.sin(a) * 6, -0.5, math.degrees(a), anim=f"tentacle:{k * 0.8:.1f}", collide=False, scale=1.5)
     egg("egg_ufo", vc[0], vc[1], vc[2] + 90, 0, "ufo", "UFO ueber dem Krater (nur nachts)", 320, 400, anim="spin", night=True, collide=False)
     # --- new in Unreal ---
     sa = P["sea_arch"]["pos"]
     egg("egg_sea_arch", sa[0], sa[1], 0, P["sea_arch"]["heading_deg"], "sea_arch", "Durchflug: Ojo del Diablo", 45, 70)
-    egg("egg_ruin", 1250, 2050, H(1250, 2050) - 0.5, 20, "ruin", "Taino-Tempelruine im Dschungel", 120, 90)
-    egg("egg_catalina", -3150, -2480, -2.8, 300, "catalina", "Versunkene Catalina in der Lagune", 120, 60, roll=6, collide=False)
+    rx_, ry_ = next(((1250 + math.cos(k * 2.4) * k * 6, 2050 + math.sin(k * 2.4) * k * 6) for k in range(300) if H(1250 + math.cos(k * 2.4) * k * 6, 2050 + math.sin(k * 2.4) * k * 6) > 40), (1250, 2050))
+    egg("egg_ruin", rx_, ry_, H(rx_, ry_) - 0.5, 20, "ruin", "Taino-Tempelruine im Dschungel", 130, 110)
+    egg_keep.append(((rx_, ry_), (45, 45, 20)))
+    # the Catalina lies on the lagoon floor in 2-4 m of water: search a spot of that depth near the reef
+    cat = None
+    for k in range(400):
+        a = k * 2.399
+        r_ = 30 + k * 4
+        cx2, cy2 = -2900 + math.cos(a) * r_, -2700 + math.sin(a) * r_
+        if -4.5 < H(cx2, cy2) < -2.2:
+            cat = (cx2, cy2)
+            break
+    if cat:
+        egg("egg_catalina", cat[0], cat[1], H(*cat) - 0.6, 300, "catalina", "Versunkene Catalina in der Lagune", 120, 60, roll=6, collide=False)
     hx, hy = rp(-262, -128)
     egg("egg_f1", hx - 3, hy + 2, meta["runway"]["elevation"] + 0.05, meta["runway"]["heading_deg"] + 90, "f1", "F1-Bolide im Hangar", 70, 40)
     vil = P["village"]["pos"]
@@ -182,8 +199,9 @@ def build_eggs(ctx, H, place_fn, rp, log):
         bx, by = px + nx * best[1], py + ny * best[1]
         last = k == 4
         egg("egg_ring", bx, by, best[0] + 6, math.degrees(math.atan2(dy, dx)), "canyon_race" if last else None,
-            "Schlucht-Rennen geschafft" if last else None, 35, 60, collide=False)
+            "Schlucht-Rennen geschafft" if last else None, 40, 70, collide=False, scale=1.4)
     log(f"easter eggs: {n['eggs']} objects")
+    return egg_keep
 
 
 def build(ctx):
@@ -474,7 +492,7 @@ def build(ctx):
         hgt_ = max(top - foot, 8.0)
         m_wf = ctx["waterfall_material"]()
         plane = unreal.load_asset("/Engine/BasicShapes/Plane")
-        for k_, (w_, off_) in enumerate(((26.0, 0.0), (18.0, 1.5))):
+        for k_, (w_, off_) in enumerate(((16.0, -9.0), (10.0, -7.8))):
             a = spawn(unreal.StaticMeshActor, ((wx + dx_ * (6 + off_)) * 100, (wy + dy_ * (6 + off_)) * 100, (foot + hgt_ / 2) * 100),
                       (90.0, math.degrees(hd_), 0), f"Waterfall_{k_}")
             a.static_mesh_component.set_static_mesh(plane)
@@ -496,7 +514,7 @@ def build(ctx):
         place("lighthouse", lh["pos"][0], lh["pos"][1], 0, z=H(lh["pos"][0], lh["pos"][1]) - 0.2, variant=False, label="Lighthouse")
         place("house_cottage", lh["pos"][0] - 14, lh["pos"][1] - 10, 200, label="LighthouseKeeper")
     try:
-        build_eggs(ctx, H, place, rp, log)
+        keep += build_eggs(ctx, H, place, rp, log) or []
     except Exception:  # noqa: BLE001
         import traceback
         log("eggs FAILED: " + traceback.format_exc())

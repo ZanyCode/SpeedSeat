@@ -4,6 +4,7 @@
 #include "Kismet/GameplayStatics.h"
 #include "Misc/ConfigCacheIni.h"
 #include "Misc/FileHelper.h"
+#include "HAL/FileManager.h"
 #include "Misc/Paths.h"
 #include "Sound/SoundAttenuation.h"
 
@@ -113,6 +114,95 @@ namespace FlightAudio
 	static float MidiHz(int32 M) { return 440.f * FMath::Pow(2.f, (M - 69) / 12.f); }
 }
 
+// ======================================================================= recordings ===
+
+namespace FlightAudio
+{
+	FSampleBank& FSampleBank::Get()
+	{
+		static FSampleBank B;
+		return B;
+	}
+
+	void FSampleBank::LoadAll()
+	{
+		if (bLoaded) return;
+		bLoaded = true;
+		const FString Dir = FPaths::Combine(FPaths::ProjectContentDir(), TEXT("Data"), TEXT("audio"));
+		TArray<FString> Files;
+		IFileManager::Get().FindFiles(Files, *FPaths::Combine(Dir, TEXT("*.wav")), true, false);
+		for (const FString& F : Files)
+		{
+			TArray<uint8> Bytes;
+			if (!FFileHelper::LoadFileToArray(Bytes, *FPaths::Combine(Dir, F)) || Bytes.Num() < 44) continue;
+			// minimal RIFF parser: find "data", expect PCM 16 bit mono
+			int32 P = 12, DataOff = -1, DataLen = 0;
+			int16 Channels = 1;
+			while (P + 8 <= Bytes.Num())
+			{
+				const uint32 Id = *reinterpret_cast<const uint32*>(&Bytes[P]);
+				const int32 Len = *reinterpret_cast<const int32*>(&Bytes[P + 4]);
+				if (Id == 0x20746d66 /* "fmt " */) Channels = *reinterpret_cast<const int16*>(&Bytes[P + 10]);
+				if (Id == 0x61746164 /* "data" */) { DataOff = P + 8; DataLen = FMath::Min(Len, Bytes.Num() - DataOff); break; }
+				P += 8 + Len + (Len & 1);
+			}
+			if (DataOff < 0) continue;
+			const int16* S = reinterpret_cast<const int16*>(&Bytes[DataOff]);
+			const int32 N = DataLen / 2 / FMath::Max<int32>(Channels, 1);
+			TArray<float>& Out = Clips.Add(FName(*FPaths::GetBaseFilename(F)));
+			Out.SetNumUninitialized(N);
+			for (int32 i = 0; i < N; ++i) Out[i] = S[i * Channels] / 32768.f;
+		}
+		UE_LOG(LogTemp, Display, TEXT("Sound recordings loaded: %d"), Clips.Num());
+	}
+
+	float FGrainBed::Next(FRng& R, float Sr)
+	{
+		if (!Src) return 0.f;
+		const int32 N = Src->Num();
+		auto Pick = [&]() { return double(R.F()) * FMath::Max(N - int32(Sr * 16.f), 1); };
+		if (Left <= 0 && !bFading)
+		{
+			PosB = Pick();
+			bFading = true;
+			Fade = 1.f;
+		}
+		const float Step = 1.f / (1.5f * Sr);
+		auto Smp = [&](double Pos) { const int32 I = int32(Pos); return (I >= 0 && I + 1 < N) ? FMath::Lerp((*Src)[I], (*Src)[I + 1], float(Pos - I)) : 0.f; };
+		float Y = Smp(PosA) * FMath::Sqrt(Fade);
+		if (bFading)
+		{
+			Y += Smp(PosB) * FMath::Sqrt(1.f - Fade);
+			PosB += Rate;
+			Fade -= Step;
+			if (Fade <= 0.f) { PosA = PosB; bFading = false; Fade = 1.f; Left = int32(R.Range(5.f, 14.f) * Sr); }
+		}
+		PosA += Rate;
+		if (PosA >= N - 2) { PosA = Pick(); }
+		--Left;
+		return Y * Gain;
+	}
+
+	float FOneShots::Next(FRng& R, float Dt)
+	{
+		if (Srcs.Num() == 0) return 0.f;
+		if (!Cur)
+		{
+			Wait -= Dt;
+			if (Wait > 0.f) return 0.f;
+			Cur = Srcs[R.Int(0, Srcs.Num() - 1)];
+			Pos = 0.0;
+			Rate = R.Range(0.94f, 1.06f);
+			G = Gain * R.Range(0.55f, 1.f);
+		}
+		const int32 I = int32(Pos);
+		if (I + 1 >= Cur->Num()) { Cur = nullptr; Wait = R.Range(MinWait, MaxWait); return 0.f; }
+		const float Y = FMath::Lerp((*Cur)[I], (*Cur)[I + 1], float(Pos - I)) * G;
+		Pos += Rate;
+		return Y;
+	}
+}
+
 // ======================================================================= aircraft ===
 
 FAircraftSoundGen::FAircraftSoundGen(float InSampleRate) : Sr(InSampleRate), Dt(1.f / InSampleRate)
@@ -135,6 +225,8 @@ FAircraftSoundGen::FAircraftSoundGen(float InSampleRate) : Sr(InSampleRate), Dt(
 	ClickHp.Hp(1800.f, 0.7f, Sr);
 	CrashLp.Lp(900.f, 0.7f, Sr);
 	CabinBoom.Peak(115.f, 1.2f, 4.5f, Sr);
+	OutHp[0].Hp(28.f, 0.7f, Sr);
+	OutHp[1].Hp(28.f, 0.7f, Sr);
 }
 
 void FAircraftSoundGen::UpdateBlock(float BlockDt)
@@ -158,7 +250,7 @@ void FAircraftSoundGen::UpdateBlock(float BlockDt)
 	FlapS += ((FMath::Abs(P.FlapRate) > 0.005f ? 1.f : 0.f) - FlapS) * K(0.04f);
 	BrakeS += (((P.bOnGround && P.GroundSpeedMs > 2.f) ? P.Brake : 0.f) - BrakeS) * K(0.08f);
 
-	const float WantCabin = FMath::Lerp(16000.f, 3400.f, CockpitS);
+	const float WantCabin = FMath::Lerp(16000.f, 6500.f, CockpitS);   // audio critic R2: 3.4 kHz sounded like a telephone
 	if (FMath::Abs(WantCabin - CabinFc) > 50.f) { CabinFc = WantCabin; CabinLp.Lp(CabinFc, 0.6f, Sr); }
 	const float AirExt = FMath::Clamp(18000.f * FMath::Exp(-DistS / 450.f) + 900.f, 900.f, 18000.f);
 	const float WantAir = FMath::Lerp(AirExt, 18000.f, CockpitS);
@@ -235,7 +327,7 @@ void FAircraftSoundGen::Render(float* Out, int32 Frames)
 			const float Nb = NoiseBurst * R.S11();
 			NoiseBurst *= 0.9931f;
 			const float E = X + Nb * (0.15f + 0.5f * LoadS) * 0.3f;
-			float Eng = Ex[0].P(E) + Ex[1].P(E) * 0.7f + Ex[2].P(E) * 0.5f + Ex[3].P(E) * (0.15f + 0.45f * LoadS) + Ex[4].P(E) * (0.05f + 0.35f * LoadS);
+			float Eng = Ex[0].P(E) * (0.35f + 0.65f * RpmN) + Ex[1].P(E) * 0.7f + Ex[2].P(E) * 0.5f + Ex[3].P(E) * (0.15f + 0.45f * LoadS) + Ex[4].P(E) * (0.05f + 0.35f * LoadS);
 			Eng += BodyLp.P(E) * 0.6f + RaspHp.P(Nb) * (0.05f + 0.25f * LoadS) * (0.4f + Ext);
 			Eng *= EngG;
 
@@ -284,10 +376,11 @@ void FAircraftSoundGen::Render(float* Out, int32 Frames)
 			Wind *= WindG * FMath::Lerp(DistG, 1.f, CockpitS);
 
 			// ---- stall: buffet + horn (cockpit, left) ----
-			const float Buf = BuffetLp.P(R.S11()) * 6.f * BuffetS * 0.5f * Fx * On(8);
+			const float Buf = BuffetLp.P(R.S11()) * 18.f * BuffetS * 0.5f * Fx * On(8);
 			HornPh += 1650.f * (1.f + HornJit) * Dt;
 			if (HornPh >= 1.f) HornPh -= 1.f;
-			HornJit += (R.S11() * 0.004f - HornJit) * 0.001f;
+			HornJit += (R.S11() * 0.03f - HornJit) * 0.0005f;   // reed: wandering pitch + flutter
+			HornPh += 1650.f * 0.006f * FMath::Sin(2.f * PI * 6.3f * float(Base + i) * Dt) * Dt;
 			const float Saw = 2.f * HornPh - 1.f - Blep(HornPh, 1650.f * Dt);
 			const float Horn = (HornBp1.P(Saw) + HornBp2.P(Saw) * 0.5f + Saw * 0.08f) * HornS * 0.22f * Fx * On(8) * FMath::Lerp(DistG * 0.3f, 1.f, CockpitS);
 
@@ -314,6 +407,7 @@ void FAircraftSoundGen::Render(float* Out, int32 Frames)
 			float L = AirLp[0].P(Mono * GL) + Horn * (1.f + 0.25f * CockpitS) + Flap;
 			float Rt = AirLp[1].P(Mono * GR) + Horn * (1.f - 0.25f * CockpitS) + Flap;
 			const float G = P.VolMaster * FadeS;
+			L = OutHp[0].P(L); Rt = OutHp[1].P(Rt);   // no infrasound
 			Out[(Base + i) * 2] = SoftClip(L * G);
 			Out[(Base + i) * 2 + 1] = SoftClip(Rt * G);
 		}
@@ -328,7 +422,7 @@ FAmbientSoundGen::FAmbientSoundGen(EAmbientKind InKind, uint32 Seed, int32 InRol
 	switch (Kind)
 	{
 	case EAmbientKind::SurfReef: BedLp.Lp(350.f, 0.7f, Sr); WaveBp.Bp(800.f, 0.45f, Sr); NumVoices = 0; break;
-	case EAmbientKind::SurfCliff: BedLp.Lp(260.f, 0.7f, Sr); WaveBp.Bp(650.f, 0.45f, Sr); NumVoices = 0; break;
+	case EAmbientKind::SurfCliff: BedLp.Lp(420.f, 0.7f, Sr); WaveBp.Bp(650.f, 0.45f, Sr); NumVoices = 0; break;
 	case EAmbientKind::SurfBeach: BedLp.Lp(600.f, 0.7f, Sr); WaveBp.Bp(1300.f, 0.5f, Sr); NumVoices = 0; break;
 	case EAmbientKind::Gulls: BedLp.Lp(600.f, 0.7f, Sr); WaveBp.Bp(1300.f, 0.5f, Sr); NumVoices = 2; break;
 	case EAmbientKind::SurfLagoon: BedLp.Lp(500.f, 0.7f, Sr); NumVoices = 0; break;
@@ -340,8 +434,55 @@ FAmbientSoundGen::FAmbientSoundGen(EAmbientKind InKind, uint32 Seed, int32 InRol
 	}
 	WaveHp.Hp(2500.f, 0.7f, Sr);
 	FizzHp.Hp(4000.f, 0.7f, Sr);
+	SetupRecordings();
 	WaveTimer = R.Range(0.5f, 6.f);
-	for (int32 i = 0; i < 4; ++i) V[i].Wait = R.Range(0.3f, 5.f);
+	for (int32 i = 0; i < 4; ++i) { V[i].Wait = R.Range(0.3f, 5.f); IndPitch[i] = R.Range(0.9f, 1.1f); }
+}
+
+void FAmbientSoundGen::SetupRecordings()
+{
+	using namespace FlightAudio;
+	const FSampleBank& B = FSampleBank::Get();
+	auto Bed = [&](FGrainBed& G, const TCHAR* Name, float Gain, float Rate = 1.f)
+	{
+		G.Src = B.Find(Name);
+		G.Gain = Gain;
+		G.Rate = Rate;
+		if (G.Src) { G.PosA = R.F() * FMath::Max(G.Src->Num() - 48000 * 16, 1); G.Left = int32(R.Range(2.f, 10.f) * Sr); }
+		return G.Src != nullptr;
+	};
+	auto Shots = [&](FOneShots& O, std::initializer_list<const TCHAR*> Names, float Gain, float W0, float W1)
+	{
+		for (const TCHAR* N : Names) if (const TArray<float>* S = B.Find(N)) O.Srcs.Add(S);
+		O.Gain = Gain; O.MinWait = W0; O.MaxWait = W1; O.Wait = R.Range(W0 * 0.3f, W1);
+	};
+	switch (Kind)
+	{
+	case EAmbientKind::SurfBeach: bRecBeds = Bed(RecDay, TEXT("beach_waves"), 1.0f); break;
+	case EAmbientKind::SurfReef: bRecBeds = Bed(RecDay, TEXT("waves_crushing"), 1.0f, 0.85f) | Bed(RecDay2, TEXT("beach_waves"), 0.6f, 0.8f); break;
+	case EAmbientKind::SurfCliff: bRecBeds = Bed(RecDay, TEXT("waves_crushing"), 1.1f, 0.9f); break;
+	case EAmbientKind::Waterfall: bRecBeds = Bed(RecDay, TEXT("waterfall_rapids"), 1.2f); break;
+	case EAmbientKind::Gulls:
+		Bed(RecDay, TEXT("beach_waves"), 0.35f);
+		Shots(RecCalls, { TEXT("gull_1"), TEXT("gull_2"), TEXT("gull_herring") }, 0.9f, 2.f, 14.f);
+		bRecBeds = RecCalls.Srcs.Num() > 0;
+		break;
+	case EAmbientKind::Jungle:
+	case EAmbientKind::DryForest:
+	case EAmbientKind::Palms:
+	{
+		const float G = Kind == EAmbientKind::Jungle ? 1.f : 0.55f;
+		const bool bDay = Bed(RecDay, TEXT("jungle_day"), G) | Bed(RecDay2, TEXT("jungle_dawn"), G * 0.6f);
+		const bool bNight = Bed(RecNight, TEXT("frogs_night_chorus"), G * 0.8f);
+		if (!RecNight.Src) Bed(RecNight, TEXT("pond_night"), G * 0.8f);
+		bRecBeds = bDay && bNight;
+		break;
+	}
+	case EAmbientKind::Village:
+		Shots(RecMorning, { TEXT("rooster_1"), TEXT("rooster_2") }, 0.8f, 15.f, 70.f);
+		break;
+	default: break;
+	}
 }
 
 void FAmbientSoundGen::StartCall(FVoice& Vc, int32 Slot)
@@ -371,7 +512,7 @@ void FAmbientSoundGen::StartCall(FVoice& Vc, int32 Slot)
 	case EAmbientKind::Village:
 		if (Slot == 0)
 		{
-			if (Role == 0) { if (Hour > 9.f && Hour < 23.5f) Add(SteelPan, 1); else Add(Voices, 1); }
+			if (Role == 0) { if (Hour > 17.f && Hour < 23.5f) Add(SteelPan, 1); else Add(Voices, 1); }   // bar music in the evening
 			else if (Role == 1) Add(Bark, 1);
 			else if (Role == 2) { if (Hour > 7.f && Hour < 18.f) Add(Hammer, 1); else Add(Bark, 1); }
 			else Add(Voices, 1);
@@ -468,6 +609,13 @@ void FAmbientSoundGen::StartCall(FVoice& Vc, int32 Slot)
 		Vc.Fa.Bp(2000.f, 1.5f, Sr); Vc.Fb.Bp(3400.f, 2.f, Sr); Vc.Amp = R.Range(0.12f, 0.2f); Vc.Wait = R.Range(2.f, 10.f); break;
 	default: break;
 	}
+	// individual pitch of this slot and +-5 % per call, +-20 % duration
+	if (C != SteelPan && C != Bell && C != Voices)
+	{
+		const float Pm = IndPitch[Slot] * R.Range(0.95f, 1.05f);
+		Vc.F0 *= Pm; Vc.F1 *= Pm;
+		Vc.NoteDur *= R.Range(0.85f, 1.15f);
+	}
 	Vc.Dur = (C == Trill || C == Buzz || C == Cicada || C == Voices || C == SteelPan || C == Rooster || C == Kiskadee || C == Coqui || C == Bell || C == Cricket)
 		? Vc.NoteDur : Vc.Notes * (Vc.NoteDur + Vc.Gap);
 	Vc.T = 0.f;
@@ -482,7 +630,14 @@ float FAmbientSoundGen::RenderCall(FVoice& Vc)
 	const int32 K = (NoteLen > 0.f) ? FMath::FloorToInt(T / NoteLen) : 0;
 	const float Tn = T - K * NoteLen;
 	const bool bIn = K < Vc.Notes && Tn < Vc.NoteDur;
-	auto Osc = [&](float F) { Vc.Ph = Frac(Vc.Ph + F * Dt); return FMath::Sin(2.f * PI * Vc.Ph); };
+	auto Osc = [&](float F)
+	{
+		Vc.Lp += (R.S11() - Vc.Lp) * 0.004f;
+		Vc.Ph = Frac(Vc.Ph + F * (1.f + 0.012f * Vc.Lp) * Dt);
+		Vc.Ph2 = Frac(Vc.Ph2 + F * 2.003f * Dt);
+		const float X = 2.f * PI * Vc.Ph;
+		return 0.82f * FMath::Sin(X) + 0.14f * FMath::Sin(2.f * PI * Vc.Ph2) + 0.06f * FMath::Sin(3.f * X + 1.3f) + 0.04f * R.S11();
+	};
 	auto SawO = [&](float F) { Vc.Ph = Frac(Vc.Ph + F * Dt); return 2.f * Vc.Ph - 1.f - Blep(Vc.Ph, F * Dt); };
 	float S = 0.f;
 	switch (Vc.Type)
@@ -698,8 +853,10 @@ float FAmbientSoundGen::Bed()
 	Brown = (Brown + 0.02f * W) / 1.02f;
 	const float Br = Brown * 3.5f;
 	SwellTimer -= Dt;
-	if (SwellTimer <= 0.f) { SwellTimer = R.Range(2.f, 6.f); SwellTarget = R.Range(0.3f, 1.f); }
-	Swell += (SwellTarget - Swell) * Dt / 2.5f;
+	// the roar of breaking water is made of many irregular washes, not a steady hiss
+	const bool bRough = Kind == EAmbientKind::SurfReef || Kind == EAmbientKind::SurfCliff;
+	if (SwellTimer <= 0.f) { SwellTimer = bRough ? R.Range(0.4f, 2.2f) : R.Range(2.f, 6.f); SwellTarget = bRough ? R.Range(0.1f, 1.f) : R.Range(0.3f, 1.f); }
+	Swell += (SwellTarget - Swell) * Dt / (bRough ? 0.5f : 2.5f);
 	if (R.F() < Dt / 3.f) GustTarget = R.Range(0.1f, 1.f);
 	Gust += (GustTarget - Gust) * Dt / 1.2f;
 
@@ -709,22 +866,25 @@ float FAmbientSoundGen::Bed()
 	if (bReef || bCliff || bBeach)
 	{
 		const float Gm = Kind == EAmbientKind::Gulls ? 0.35f : 1.f;
-		S += BedLp.P(Br) * Swell * (bReef ? 0.5f : bCliff ? 0.6f : 0.22f) * Gm;
+		S += BedLp.P(Br) * Swell * (bReef ? 0.5f : bCliff ? 0.32f : 0.22f) * Gm;
 		WaveTimer -= Dt;
 		if (WaveTimer <= 0.f && WaveT > WaveDur)
 		{
 			WaveT = 0.f;
 			WaveRise = R.Range(0.6f, 1.4f) * (bCliff ? 0.5f : 1.f);
 			WaveDur = WaveRise + R.Range(2.5f, 5.5f);
-			WaveAmp = R.Range(0.5f, 1.f);
+			if (SetLeft <= 0) { SetLeft = R.Int(3, 7) + R.Int(2, 4); SetGain = 1.f; }
+			--SetLeft;
+			SetGain = SetLeft > 2 ? R.Range(0.8f, 1.1f) : R.Range(0.3f, 0.55f);   // a set of big waves, then calmer
+			WaveAmp = R.Range(0.6f, 1.f) * SetGain;
 			BoomF = R.Range(35.f, 60.f);
 			BoomPh = 0.f;
-			WaveTimer = bReef ? R.Range(5.f, 12.f) : R.Range(6.f, 13.f);
+			WaveTimer = R.Range(6.f, 14.f);
 		}
 		if (WaveT < WaveDur)
 		{
 			const float After = WaveT - WaveRise;
-			const float E = After < 0.f ? FMath::Square(WaveT / WaveRise) : FMath::Exp(-After / (bBeach ? 0.9f : 1.4f));
+			const float E = After < 0.f ? FMath::Square(WaveT / WaveRise) : FMath::Exp(-After / (bBeach ? 0.9f : bCliff ? 0.55f : 1.4f));
 			float Wv = WaveBp.P(Pk) * E * WaveAmp * 1.6f;
 			if (bBeach && After > 0.f) Wv += WaveHp.P(W) * FMath::Exp(-After / 2.f) * 0.25f * WaveAmp;
 			if ((bReef || bCliff) && After > -0.05f)
@@ -732,7 +892,7 @@ float FAmbientSoundGen::Bed()
 				BoomPh += BoomF * Dt;
 				Wv += FMath::Sin(2.f * PI * BoomPh) * FMath::Exp(-FMath::Max(After, 0.f) / 0.25f) * 0.8f * WaveAmp * (bCliff ? 1.3f : 1.f);
 			}
-			const float Imp = (R.F() < E * 0.02f) ? R.S11() * 2.f : 0.f;
+			const float Imp = (R.F() < E * (bCliff ? 0.05f : 0.02f)) ? R.S11() * 2.f : 0.f;
 			Wv += FizzHp.P(Imp) * 0.5f;
 			S += Wv * Gm;
 			WaveT += Dt;
@@ -776,10 +936,25 @@ void FAmbientSoundGen::Render(float* OutMono, int32 Frames)
 		if (LastBellHour < 0) LastBellHour = H;
 		else if (H != LastBellHour) { LastBellHour = H; if (H >= 7 && H <= 21) bBellPending = true; }
 	}
+	NightMix += ((IsNight() ? 1.f : 0.f) - NightMix) * FMath::Min(1.f, Frames * Dt / 20.f);
+	const bool bAnimalsRecorded = bRecBeds && (Kind == EAmbientKind::Jungle || Kind == EAmbientKind::DryForest || Kind == EAmbientKind::Palms || Kind == EAmbientKind::Gulls);
 	for (int32 i = 0; i < Frames; ++i)
 	{
-		float S = Bed();
-		for (int32 v = 0; v < NumVoices; ++v)
+		float S = 0.f;
+		if (bRecBeds)
+		{
+			const bool bSurf = Kind == EAmbientKind::SurfBeach || Kind == EAmbientKind::SurfReef || Kind == EAmbientKind::SurfCliff || Kind == EAmbientKind::Waterfall;
+			if (bSurf || Kind == EAmbientKind::Gulls) S += RecDay.Next(R, Sr) + RecDay2.Next(R, Sr);
+			else S += (RecDay.Next(R, Sr) + RecDay2.Next(R, Sr)) * (1.f - NightMix) + RecNight.Next(R, Sr) * NightMix;
+			S += RecCalls.Next(R, Dt);
+			if (!bSurf && Kind != EAmbientKind::Gulls) S += Bed() * 0.5f;   // leaf rustle stays synthetic
+		}
+		else
+		{
+			S = Bed();
+		}
+		if (Kind == EAmbientKind::Village && Hour > 5.f && Hour < 9.f) S += RecMorning.Next(R, Dt);
+		for (int32 v = 0; v < (bAnimalsRecorded ? 0 : NumVoices); ++v)
 		{
 			FVoice& Vc = V[v];
 			if (Vc.Type == None)
@@ -919,6 +1094,7 @@ void AFlightSoundscape::BeginPlay()
 		P.Gain = D.Gain;
 	}
 	LoadPoints();
+	FlightAudio::FSampleBank::Get().LoadAll();
 	uint32 Seed = 11;
 	for (FPool& P : Pools)
 	{

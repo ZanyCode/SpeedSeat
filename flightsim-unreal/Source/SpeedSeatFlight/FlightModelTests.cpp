@@ -301,4 +301,37 @@ bool FFlightFullPull::RunTest(const FString&)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FFlightCrosswindTakeoff, "SpeedSeat.Flight.CrosswindTakeoff", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FFlightCrosswindTakeoff::RunTest(const FString&)
+{
+	// physics critic R3-1: 10 kt and 15 kt from the right, wheel (auto-rudder) steers by the heading
+	for (const float WindKt : { 10.f, 15.f })
+	{
+		FFlightModel M;
+		FlatGround(M);
+		M.WindNed = FVector(0.f, -WindKt * Kt, 0.f);   // from the right (east) when heading north
+		M.ResetOnRunway(FVector::ZeroVector, 0.f);
+		M.Controls.Throttle = 1.f;
+		M.Controls.bAutoRudder = true;
+		float LatAtLiftoff = -1.f, HdgAtLiftoff = 0.f;
+		const float Dt = 1.f / 60.f;
+		float T = 0.f, MaxRoll = 0.f;
+		for (; T < 40.f && !M.bCrashed && LatAtLiftoff < 0.f; T += Dt)
+		{
+			float R, P, Hd;
+			M.GetEulerDeg(R, P, Hd);
+			const float Err = FMath::UnwindDegrees(Hd);
+			M.Controls.Aileron = FMath::Clamp(-0.06f * Err - 0.6f * M.Omega.Z - 0.04f * M.PosNed.Y, -1.f, 1.f);
+			if (Ias(M) > 55.f) M.Controls.Elevator = 0.45f;
+			M.Step(Dt);
+			MaxRoll = FMath::Max(MaxRoll, FMath::Abs(R));
+			if (!M.bOnGround && M.PosNed.Z < -0.5f) { LatAtLiftoff = FMath::Abs(M.PosNed.Y); HdgAtLiftoff = Err; }
+		}
+		LogMeasure(FString::Printf(TEXT("MEASURE crosswind %.0f kt takeoff: lateral %.1f m, heading %.0f deg, t %.1f s, ias %.0f kt, max roll %.1f, crashed=%d (%s)"), WindKt, LatAtLiftoff, HdgAtLiftoff, T, Ias(M), MaxRoll, M.bCrashed ? 1 : 0, *M.CrashReason));
+		TestFalse(TEXT("no crash"), M.bCrashed);
+		TestTrue(TEXT("stays on the runway (10 m)"), LatAtLiftoff >= 0.f && LatAtLiftoff < 10.f);
+	}
+	return true;
+}
+
 #endif

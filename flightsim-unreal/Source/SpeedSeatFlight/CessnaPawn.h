@@ -48,7 +48,6 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<UStaticMeshComponent> FlapL;
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<UStaticMeshComponent> FlapR;
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<UStaticMeshComponent> PropDisc;
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<UAudioComponent> EngineSound;
 	/** Synthesised engine, propeller, wind and effects (FlightAudio.h). */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<UAircraftSynth> AircraftSound;
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<UStaticMeshComponent> Interior;

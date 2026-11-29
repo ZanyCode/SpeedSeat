@@ -122,6 +122,8 @@ for k, ang in enumerate(angles):
     canyon_mask = np.maximum(canyon_mask, prof * (depth > 5))
     if k == 1:
         WF_D, WF_ALONG = d, t * 3900.0
+    if k == 0:
+        CAN_D, CAN_T = d, t
     BARR.append({"from": list(p0), "to": list(p1), "width": float(95 if k == 0 else 70 + 40 * (k % 3)), "name": "canyon_run" if k == 0 else f"barranca_{k}"})
 
 # waterfall: a 38 m step in barranca 1, on its meandering bed (1500 m from the crater centre)
@@ -163,6 +165,16 @@ h = np.where(is_land, np.maximum(h + _delta, np.minimum(h, 0.4)), h).astype(np.f
 FLOW = ndimage.zoom(np.log1p(_flow), _S, order=1)[:N, :N]
 FLOW = ndimage.gaussian_filter(FLOW, 1.5)
 print("erosion", round(_time.time() - _t0, 1), "s, max change", round(float(np.abs(_delta).max()), 1), "m")
+
+# ---------------------------------------------------------------- hero stamps (after the erosion) ---
+# 1. waterfall: a sheer 30 m wall across barranca 1 with an amphitheatre and a plunge pool at its foot
+_wall = ss(1198, 1204, WF_ALONG) * ss(130, 70, WF_D)
+_pool = np.exp(-(((WF_ALONG - 1222) / 16.0) ** 2 + (WF_D / 26.0) ** 2))
+h = np.where(is_land, h - np.minimum(_wall * 30 + _pool * 7, np.maximum(h - 2.0, 0)), h).astype(np.float32)
+# 2. canyon run: deeper and narrower in its middle part, for flying below the rim
+_can = np.exp(-(CAN_D / 42.0) ** 2.4) * ss(0.12, 0.25, CAN_T) * ss(0.8, 0.62, CAN_T)
+h = np.where(is_land, h - np.minimum(_can * 45, np.maximum(h - 4.0, 0)), h).astype(np.float32)
+STAMP_ROCK = np.maximum(_wall * ss(120, 60, WF_D), _can * 0.8)
 
 lt = coast_d_out / reef_w
 lagoon_floor = -1.2 - 2.6 * ss(0, 0.35, lt) + 0.7 * noise(30, 3, seed=8)
@@ -243,7 +255,7 @@ n1 = noise(14, 4, seed=31) * 0.5 + 0.5
 under = mix(C(0.80, 0.76, 0.62), C(0.32, 0.36, 0.30), ss(-2, -25, h) * 0.9 + (zn2 > 0.66) * 0.35 * ss(-0.5, -3, h))
 beach = mix(C(0.62, 0.56, 0.43), C(0.86, 0.79, 0.62), ss(-0.2, 0.9, h))
 col = np.broadcast_to(C(0.30, 0.40, 0.14), (N, N, 3)).copy()
-for zone, c in ((rain, C(0.07, 0.15, 0.05)), (dry, C(0.38, 0.36, 0.22)), (cloud, C(0.10, 0.19, 0.08)), (grass, C(0.33, 0.45, 0.16)),
+for zone, c in ((rain, C(0.07, 0.15, 0.05)), (dry, C(0.26, 0.29, 0.15)), (cloud, C(0.10, 0.19, 0.08)), (grass, C(0.33, 0.45, 0.16)),
                 (plantation, C(0.30, 0.44, 0.15)), (lava, C(0.20, 0.18, 0.17)), (mangrove * landm, C(0.10, 0.17, 0.07))):
     col = mix(col, c, zone)
 col *= (0.82 + 0.36 * n1)[..., None]

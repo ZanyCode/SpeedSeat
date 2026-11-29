@@ -1,0 +1,14 @@
+beach_waves.wav: "Ocean Waves on a Tropical Beach.ogg" by Jarrod stanley, CC0, https://commons.wikimedia.org/wiki/File%3AOcean%20Waves%20on%20a%20Tropical%20Beach.ogg
+waterfall_rapids.wav: "Florida Rapids.ogg" by Jarrod stanley, CC0, https://commons.wikimedia.org/wiki/File%3AFlorida%20Rapids.ogg
+frogs_night_chorus.wav: "Night Chorus of Frogs and Toads in Niger Delta.ogg" by ElemePodcast, CC BY 4.0, https://commons.wikimedia.org/wiki/File%3ANight%20Chorus%20of%20Frogs%20and%20Toads%20in%20Niger%20Delta.ogg
+gull_1.wav: "Gull 1.ogg" by avphillips, Public domain, https://commons.wikimedia.org/wiki/File%3AGull%201.ogg
+gull_2.wav: "Gull 2.ogg" by avphillips, Public domain, https://commons.wikimedia.org/wiki/File%3AGull%202.ogg
+gull_herring.wav: "XC707075 - European Herring Gull - Larus argentatus.mp3" by Sonothèque ADVL, CC0, https://commons.wikimedia.org/wiki/File%3AXC707075%20-%20European%20Herring%20Gull%20-%20Larus%20argentatus.mp3
+rooster_1.wav: "Medium rooster crowing.ogg" by alys, Public domain, https://commons.wikimedia.org/wiki/File%3AMedium%20rooster%20crowing.ogg
+rooster_2.wav: "Small rooster crowing.ogg" by alys, Public domain, https://commons.wikimedia.org/wiki/File%3ASmall%20rooster%20crowing.ogg
+jungle_dawn.wav: "RainforestDawnChorus Selaliparai DM.ogg" by DivyaCM, CC BY 4.0, https://commons.wikimedia.org/wiki/File%3ARainforestDawnChorus%20Selaliparai%20DM.ogg
+jungle_walk.wav: "Walk in the rainforest.ogg" by ezwa, Public domain, https://commons.wikimedia.org/wiki/File%3AWalk%20in%20the%20rainforest.ogg
+pond_night.wav: "Nature sounds ambience in a Dordogne pond.ogg" by Glaneur de sons., CC BY 3.0, https://commons.wikimedia.org/wiki/File%3ANature%20sounds%20ambience%20in%20a%20Dordogne%20pond.ogg
+waves_crushing.wav: "Oceanwavescrushing.ogg" by Luftrum, CC BY 3.0, https://commons.wikimedia.org/wiki/File%3AOceanwavescrushing.ogg
+waves_pebble.wav: "On a pebble beach.ogg" by earthcalling, Public domain, https://commons.wikimedia.org/wiki/File%3AOn%20a%20pebble%20beach.ogg
+jungle_day.wav: "404114 felix-blume toucans-singing-in-the-amazonian-rainforest-brazil.ogg" by Felix Blume, CC0, https://commons.wikimedia.org/wiki/File%3A404114%20felix-blume%20toucans-singing-in-the-amazonian-rainforest-brazil.ogg

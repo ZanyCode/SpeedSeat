@@ -74,6 +74,7 @@ void FFlightModel::ResetAirborne(const FVector& PosNedCg, float HeadingDeg, floa
 	EngineRpm = 2300.f;
 	ThrottleActual = 0.65f;
 	bWasOnGround = false;
+	AutoRudderAirBlend = 1.f;
 	for (bool& B : WheelTouching) B = false;
 	AirTime = 10.f;
 	LastTouchdownSink = PendingTouchdownSink = 0.f;
@@ -221,9 +222,14 @@ void FFlightModel::ComputeForces(FVector& F, FVector& M, float& OutNoseLoad)
 	{
 		// Wheel without rudder axis (like Godot): on the ground the wheel steers the nose wheel,
 		// in the air the rudder coordinates the turn; blended over the speed.
-		const float Air = FMath::Clamp((V - 5.f) / 20.f, 0.f, 1.f) * (bOnGround ? 0.6f : 1.f);
+		// on the ground the wheel only steers (coordinating against the sideslip would steer into a crosswind,
+		// physics critic R3-1); after lift-off the turn coordination fades in over ~2 s
+		const float Air = FMath::Clamp((V - 5.f) / 20.f, 0.f, 1.f) * AutoRudderAirBlend;
 		const float Coord = Beta * 6.f + Omega.X * 0.15f + Controls.Aileron * 0.12f;
-		RudderIn = FMath::Clamp(RudderIn + FMath::Lerp(Controls.Aileron, Coord, Air), -1.f, 1.f);
+		// rolling: hold against weathervaning a little (downwind rudder), as a pilot would with the pedals
+		const float GroundRoll = bOnGround ? FMath::Clamp((V - 3.f) / 15.f, 0.f, 1.f) : 0.f;
+		const float AntiVane = -FMath::Clamp(Beta * 2.5f, -0.6f, 0.6f) * GroundRoll * (1.f - Air);
+		RudderIn = FMath::Clamp(RudderIn + FMath::Lerp(Controls.Aileron, Coord, Air) + AntiVane, -1.f, 1.f);
 	}
 	const float Dr = RudderIn * MaxRudder;
 	AlphaDeg = FMath::RadiansToDegrees(Alpha);
@@ -282,7 +288,9 @@ void FFlightModel::ComputeForces(FVector& F, FVector& M, float& OutNoseLoad)
 			+ 1.2f * S * FMath::Square(FMath::Sin(Alpha)) + 0.17f * FMath::Abs(Beta);
 		const float CY = -0.31f * Beta + 0.187f * Dr;
 		// roll damping breaks down in the stall; sideslip drops a wing (spin entry with rudder)
-		const float Cl = -0.089f * Beta - 0.47f * (1.f - 1.1f * S) * Pb + 0.096f * Rb + 0.178f * Da * (1.f - 0.5f * S) + 0.0147f * Dr
+		// on the wheels the gear carries most of the crosswind roll (no wingtip strike at 15 kt crosswind, critic R3-1)
+	const float ClBetaScale = bOnGround ? 0.35f : 1.f;
+	const float Cl = -0.089f * ClBetaScale * Beta - 0.47f * (1.f - 1.1f * S) * Pb + 0.096f * Rb + 0.178f * Da * (1.f - 0.5f * S) + 0.0147f * Dr
 			- S * (0.6f * Beta + 0.012f);
 		// Cm_alpha as JSBSim c172 (-1.8 range): full stall needs ~90 % elevator; flaps balloon a little
 		const float Cm = -0.015f - 1.7f * Alpha - 12.4f * Qc + 1.28f * DeEff + 0.04f * Flap
@@ -375,6 +383,7 @@ void FFlightModel::SubStepOnce(float H)
 		PendingTouchdownSink = 0.f;
 	}
 	AirTime = bOnGround ? 0.f : AirTime + H;
+	AutoRudderAirBlend = bOnGround ? 0.f : FMath::Min(AutoRudderAirBlend + H / 2.f, 1.f);
 	bWasOnGround = bOnGround;
 	if (bCrashed)
 	{
