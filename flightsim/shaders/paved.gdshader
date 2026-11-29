@@ -7,6 +7,12 @@ render_mode cull_back, skip_vertex_transform;
 
 uniform sampler2D mask_tex : filter_linear_mipmap_anisotropic, repeat_disable;
 uniform sampler2D detail_tex : filter_linear_mipmap, repeat_enable;
+// CC0 photo textures (Poly Haven asphalt_02 / concrete_floor_02), normalised to a neutral
+// mean (0.46) so asphalt_color / concrete_color keep controlling the overall tone.
+uniform sampler2D asphalt_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D asphalt_nrm : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D concrete_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D concrete_nrm : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform vec4 mask_rect;          // x0, z0, size x, size z
 uniform vec3 runway_center = vec3(0.0, 4.0, 500.0);
 uniform float runway_half_length = 550.0;
@@ -17,9 +23,11 @@ uniform vec3 yellow_paint : source_color = vec3(0.95, 0.72, 0.12);
 uniform float depth_pull = 0.0012;
 
 varying vec3 v_world;
+varying vec3 v_wn;
 
 void vertex() {
 	v_world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	v_wn = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	VERTEX = (MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	VERTEX *= 1.0 - depth_pull;
 	NORMAL = normalize((MODELVIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
@@ -32,7 +40,12 @@ void fragment() {
 	float n2 = texture(detail_tex, p / 41.0).b;
 	float n3 = texture(detail_tex, p / 0.9).g;
 
-	vec3 asphalt = asphalt_color * (0.82 + 0.25 * n2 + 0.12 * n1) * (0.94 + 0.12 * n3);
+	vec2 ua = p / 3.1;
+	vec2 ub = mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8)) * p / 7.3;
+	float mk = smoothstep(0.3, 0.7, texture(detail_tex, p / 29.0).b);
+	vec3 ta = mix(texture(asphalt_tex, ua).rgb, texture(asphalt_tex, ub).rgb, mk) / 0.46;
+	vec3 tc = texture(concrete_tex, p / 4.0).rgb / 0.46;
+	vec3 asphalt = asphalt_color * ta * (0.85 + 0.22 * n2) * (0.96 + 0.08 * n3);
 	// Tyre marks in the touchdown zones, along the centreline.
 	float along = abs(p.x - runway_center.x);
 	float tdz = smoothstep(runway_half_length - 60.0, runway_half_length - 120.0, along)
@@ -44,13 +57,19 @@ void fragment() {
 	// Concrete slabs with joints every 5 m.
 	vec2 joint = abs(fract(p / 5.0) - 0.5);
 	float joints = smoothstep(0.485, 0.497, max(joint.x, joint.y));
-	vec3 concrete = concrete_color * (0.88 + 0.18 * n2 + 0.08 * n1) * (1.0 - 0.25 * joints);
+	vec3 concrete = concrete_color * tc * (0.9 + 0.16 * n2) * (1.0 - 0.25 * joints);
 
 	vec3 col = mix(asphalt, concrete, m.b);
 	float worn = 0.75 + 0.25 * n1;
 	col = mix(col, white_paint, m.r * worn);
 	col = mix(col, yellow_paint, m.g * worn);
 	ALBEDO = col;
+	vec3 na = texture(asphalt_nrm, ua).xyz * 2.0 - 1.0;
+	vec3 nc = texture(concrete_nrm, p / 4.0).xyz * 2.0 - 1.0;
+	vec3 nt = mix(na, nc, m.b) * (1.0 - 0.7 * max(m.r, m.g));
+	float fade_n = 1.0 - smoothstep(60.0, 250.0, length(v_world - CAMERA_POSITION_WORLD));
+	vec3 wn = normalize(v_wn + vec3(nt.x, 0.0, -nt.y) * 0.8 * fade_n);
+	NORMAL = normalize((VIEW_MATRIX * vec4(wn, 0.0)).xyz);
 	ROUGHNESS = mix(0.9, 0.75, m.r + m.g);
 	SPECULAR = 0.3;
 }

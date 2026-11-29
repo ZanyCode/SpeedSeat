@@ -12,8 +12,12 @@ const TILE := 24000.0
 const SEED := 9917
 
 var material: ShaderMaterial
+var cap_material: ShaderMaterial
 var _mmi: MultiMeshInstance3D
+var _cap: MultiMeshInstance3D
 var _full_count := 0
+var _cap_quality := 1.0
+var _cap_day := 1.0
 
 
 func _ready() -> void:
@@ -23,6 +27,7 @@ func _ready() -> void:
 	material.set_shader_parameter("tile", TILE)
 	material.render_priority = -1
 	_build()
+	_build_cap()
 
 
 func _build() -> void:
@@ -92,6 +97,46 @@ func _build() -> void:
 	add_child(_mmi)
 
 
+## Orographic cloud cap: a stationary lens of cloud hugging the volcano summit, trailing a
+## little downwind (west). Same puff shader, but not wrapped and not drifting.
+func _build_cap() -> void:
+	cap_material = material.duplicate() as ShaderMaterial
+	cap_material.set_shader_parameter("tile", 1.0e6)
+	cap_material.set_shader_parameter("drift", Vector2.ZERO)
+	var peak: Vector4 = Island.PEAKS[0]
+	var rng := RandomNumberGenerator.new()
+	rng.seed = SEED + 1
+	var recs := PackedFloat32Array()
+	var n := 130
+	for i in n:
+		var a := rng.randf() * TAU
+		var rr := sqrt(rng.randf())
+		# Lens: wide and flat, thicker in the middle, stretched downwind (-X).
+		var x := peak.x + cos(a) * rr * 520.0 - rr * 160.0
+		var z := peak.y + sin(a) * rr * 380.0
+		var hy := (1.0 - rr) * rng.randf()
+		# Puff centres >= ~500 m: the cap must not swallow the crater easter egg (~411 m).
+		var y := peak.w + 115.0 + hy * 140.0 + rng.randf_range(0.0, 15.0)
+		var pr := rng.randf_range(110.0, 190.0) * (1.0 - 0.3 * rr)
+		recs.append_array([1, 0, 0, x, 0, 1, 0, y, 0, 0, 1, z, 1, 1, 1, 1, rng.randf(), hy, pr, rng.randf()])
+	var quad := QuadMesh.new()
+	quad.size = Vector2(1.0, 1.0)
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.use_custom_data = true
+	mm.mesh = quad
+	mm.instance_count = n
+	mm.buffer = recs
+	_cap = MultiMeshInstance3D.new()
+	_cap.name = "CloudCap"
+	_cap.multimesh = mm
+	_cap.material_override = cap_material
+	_cap.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_cap.extra_cull_margin = 400.0
+	add_child(_cap)
+
+
 ## Sun direction (towards the sun), sun colour, sky colours and day factor (0 night .. 1 day).
 func set_light(to_sun: Vector3, sun_col: Color, zenith: Color, horizon: Color, day: float, warm: float) -> void:
 	if material == null:
@@ -105,6 +150,18 @@ func set_light(to_sun: Vector3, sun_col: Color, zenith: Color, horizon: Color, d
 	material.set_shader_parameter("lit_color", lit * k)
 	material.set_shader_parameter("shade_color", shade * k)
 	material.set_shader_parameter("base_color", base * k)
+	if cap_material:
+		for prm in ["sun_dir", "sun_color", "lit_color", "shade_color", "base_color"]:
+			cap_material.set_shader_parameter(prm, material.get_shader_parameter(prm))
+	# The summit cap is a daytime (convective) cloud; at night it would hang dark over the
+	# crater and hide the UFO there.
+	_cap_day = day
+	_update_cap()
+
+
+func _update_cap() -> void:
+	if _cap:
+		_cap.visible = _cap_quality > 0.01 and _cap_day > 0.35
 
 
 func apply_graphics_quality(cfg: Dictionary) -> void:
@@ -112,5 +169,7 @@ func apply_graphics_quality(cfg: Dictionary) -> void:
 		return
 	var q := float(cfg.get("clouds", 1.0))
 	_mmi.visible = q > 0.01
+	_cap_quality = q
+	_update_cap()
 	# Clouds were emitted big-first: dropping the tail removes small clouds first.
 	_mmi.multimesh.visible_instance_count = -1 if q >= 0.99 else int(_full_count * clampf(q, 0.0, 1.0))

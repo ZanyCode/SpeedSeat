@@ -1,49 +1,101 @@
 extends Node3D
-## Island vegetation and the little harbour village.
+## Island vegetation (real CC0 plant models, see assets/CREDITS.md) and the harbour village.
 ##
-## * Coconut palms (alpha-cut frond atlas, leaning towards the sea), broadleaf jungle
-##   trees (a few flowering flamboyants), bushes: MultiMeshes in 640 m chunks.
-## * Per-instance LOD in the shaders: detailed meshes within a near range of the camera,
-##   a merged low-poly impostor MultiMesh (1920 m chunks) beyond. Both shaders know the
-##   camera position (updated every frame), so the hand-over is exact per instance and
-##   the near meshes keep casting correct shadows.
-## * Village: colourful Caribbean houses, a jetty and sailboats / a catamaran anchored
-##   in the lagoon (one merged mesh).
+## Zones (Island.grid_zones / grid_weights, shared with the terrain shader): beach strand
+## (coconut palms in leaning groups, sea-grape bushes), mangroves in sheltered bays, closed
+## lowland rainforest on the wet windward side (emergent kapoks, canopy trees, breadfruit,
+## tree ferns, banana, dense undergrowth), montane cloud forest on the volcano (short twisted
+## trees, tree ferns, ferns), dry leeward scrub (thorn bushes, aloe "cacti", umbrella trees),
+## cultivated gardens round the village (banana plots, breadfruit, flamboyants).
+##
+## LOD: every plant exists twice —
+## * near: the baked model (assets/vegetation/meshes, ~0.4-2.3k triangles) in one global
+##   MultiMesh per species whose buffer is rebuilt from 80 m cells around the camera when it
+##   moves (so only plants within the near range are ever submitted);
+## * far: a camera-facing impostor quad (baked 8x3+1 view sheet with normals) in chunked
+##   MultiMeshes (FarBig_*, FarMid_*, FarSmall_*, with visibility ranges).
+## Both shaders know the camera position; the hand-over is per instance with a dithered
+## cross-fade. Quality presets scale density (position hash, same plants in both LODs) and
+## ranges through apply_vegetation_quality(); GraphicsSettings calls it.
 
-## Perf: 240 m (was 400 m) cuts the near-mesh triangles that are submitted but collapsed
-## by the shader (outside near_range) by ~25-30 % for ~+15 draw calls (perf review).
-const NEAR_CHUNK := 240.0
-const FAR_CHUNK := 1920.0
-const TREE_NEAR := 340.0
-const PALM_NEAR := 560.0
-const BUSH_NEAR := 220.0
-const FAR_RANGE := 6500.0
-const PALM_HEIGHT := 8.5
-const WIND_DIR := Vector2(-1.0, 0.12)  ## easterly trade wind blows towards the west
 const SEED := 4242
+const WIND_DIR := Vector2(-1.0, 0.12)  ## easterly trade wind blows towards the west
+## Near-mesh ranges per LOD group at HIGH (metres from the camera).
+const TREE_NEAR := 150.0
+const PALM_NEAR := 240.0
+const BUSH_NEAR := 110.0
+const SMALL_NEAR := 60.0
+const FAR_RANGE := 7000.0
+const FAR_MID := 1800.0
+const FAR_SMALL := 420.0
+const FADE := 18.0
+const CELL := 80.0               ## near-set cell size
+const FAR_CHUNK_BIG := 1920.0
+const FAR_CHUNK_MID := 960.0
+const FAR_CHUNK_SMALL := 480.0
+const REBUILD_MOVE := 12.0       ## rebuild the near sets after the camera moved this far
 
-enum Kind { PALM, TREE, BUSH, UMBRELLA }
-const KIND_COUNT := 4
-## Density knob for quality presets (1 = full). Scales trees, palms and bushes alike.
+enum Group { TREE, PALM, BUSH, SMALL }
+const GROUP_NEAR := [TREE_NEAR, PALM_NEAR, BUSH_NEAR, SMALL_NEAR]
+
+## Logical species: plant mesh, target height range (m), LOD group, far range, shadows.
+const SPECIES := [
+	{"id": "canopy", "plant": "island_tree_01", "h": [11.0, 19.0], "group": Group.TREE, "far": FAR_RANGE},
+	{"id": "umbrella", "plant": "island_tree_02", "h": [9.0, 15.0], "group": Group.TREE, "far": FAR_RANGE},
+	{"id": "kapok", "plant": "jacaranda_tree", "h": [24.0, 34.0], "group": Group.TREE, "far": FAR_RANGE},
+	{"id": "twisted", "plant": "island_tree_03", "h": [5.0, 9.0], "group": Group.TREE, "far": FAR_RANGE},
+	{"id": "midtree", "plant": "tree_small_02", "h": [7.0, 11.0], "group": Group.TREE, "far": FAR_RANGE},
+	{"id": "breadfruit", "plant": "pachira", "h": [6.0, 10.0], "group": Group.TREE, "far": FAR_RANGE},
+	{"id": "mangrove", "plant": "mangrove", "h": [5.0, 8.0], "group": Group.TREE, "far": FAR_RANGE},
+	{"id": "palm_a", "plant": "palm_a", "s": [0.8, 1.2], "group": Group.PALM, "far": 4500.0},
+	{"id": "palm_b", "plant": "palm_b", "s": [0.8, 1.15], "group": Group.PALM, "far": 4500.0},
+	{"id": "palm_c", "plant": "palm_c", "s": [0.8, 1.2], "group": Group.PALM, "far": 4500.0},
+	{"id": "banana", "plant": "banana", "s": [0.9, 1.4], "group": Group.BUSH, "far": FAR_MID},
+	{"id": "treefern", "plant": "tree_fern", "s": [0.8, 1.5], "group": Group.BUSH, "far": FAR_MID},
+	{"id": "scrubtree", "plant": "searsia", "h": [2.5, 5.0], "group": Group.BUSH, "far": FAR_MID},
+	{"id": "aloe", "plant": "quiver", "h": [2.2, 4.5], "group": Group.BUSH, "far": FAR_MID},
+	{"id": "seagrape", "plant": "shrub_02", "h": [1.4, 3.2], "group": Group.BUSH, "far": FAR_MID},
+	{"id": "thornbush", "plant": "rooibos", "h": [0.9, 2.2], "group": Group.SMALL, "far": FAR_SMALL},
+	{"id": "fern", "plant": "fern_02", "h": [0.8, 1.7], "group": Group.SMALL, "far": FAR_SMALL},
+	{"id": "calathea", "plant": "calathea", "h": [0.6, 1.3], "group": Group.SMALL, "far": FAR_SMALL},
+	{"id": "rockshelf", "plant": "rock_shelf", "s": [0.2, 0.45], "group": Group.TREE, "far": 3500.0, "rock": true},
+	{"id": "boulder", "plant": "boulder", "h": [1.2, 3.8], "group": Group.BUSH, "far": FAR_MID, "rock": true},
+	{"id": "boulder_dark", "plant": "boulder_dark", "h": [0.9, 3.2], "group": Group.BUSH, "far": FAR_MID, "rock": true},
+]
+
+## Density knob for quality presets (1 = full). Scales all instances alike.
 static var density_scale := 1.0
 
-var _palm_mat: ShaderMaterial
-var _tree_mat: ShaderMaterial
-var _far_mat: ShaderMaterial
+var counts := {}
+var _sp_index := {}               # id -> species index
+var _sp_scale_base: Array = []    # per species: model height (for target heights)
+var _sp_ok: Array[bool] = []      # species whose baked plant exists
+var _mats: Array[ShaderMaterial] = []   # per group
+var _imp_mat: ShaderMaterial
+var _near_mmi: Array = []         # per species MultiMeshInstance3D
+var _cells: Array = []            # per species: Dictionary cell key -> [4 PackedFloat32Array] (20-float records by density quarter)
+var _cell_y: Dictionary = {}      # cell key -> mean ground height
+var _last_rebuild := Vector3(INF, INF, INF)
+var _density := 1.0
+var _dist := 1.0
 var _exclusions: Array[Vector3] = []  # x, z, radius
 var _village_center := Vector3(1160.0, 0.0, 600.0)
-var counts := {"palms": 0, "trees": 0, "bushes": 0, "umbrellas": 0}
+var _roads: Array = []            # polylines (PackedVector2Array) kept free of trees
 
 
 func _ready() -> void:
 	var t0 := Time.get_ticks_msec()
 	Island.ensure_grid()
+	_village_center = Vector3(Island.VILLAGE_CENTER.x, 0.0, Island.VILLAGE_CENTER.y)
 	_build_materials()
 	_build_village()
+	_add_life_exclusions()
 	var t1 := Time.get_ticks_msec()
 	_scatter()
-	print("Vegetation: village %d ms, scatter %d ms, palms %d, trees %d, umbrella trees %d, bushes %d" % [
-		t1 - t0, Time.get_ticks_msec() - t1, counts.palms, counts.trees, counts.umbrellas, counts.bushes])
+	var total := 0
+	for k in counts:
+		total += counts[k]
+	print("Vegetation: village %d ms, scatter %d ms, %d plants %s" % [t1 - t0, Time.get_ticks_msec() - t1, total, str(counts)])
 
 
 func _process(_delta: float) -> void:
@@ -51,357 +103,140 @@ func _process(_delta: float) -> void:
 	if cam == null:
 		return
 	var p := cam.global_position
-	_palm_mat.set_shader_parameter("cam_pos", p)
-	_tree_mat.set_shader_parameter("cam_pos", p)
-	_far_mat.set_shader_parameter("cam_pos", p)
+	for m in _mats:
+		m.set_shader_parameter("cam_pos", p)
+	_imp_mat.set_shader_parameter("cam_pos", p)
+	if p.distance_to(_last_rebuild) > REBUILD_MOVE:
+		_rebuild_near(p)
 
 
 # --------------------------------------------------------------- materials ---
 
 func _build_materials() -> void:
-	_palm_mat = ShaderMaterial.new()
-	_palm_mat.shader = load("res://shaders/palm.gdshader")
-	_palm_mat.set_shader_parameter("atlas", _palm_atlas())
-	_palm_mat.set_shader_parameter("near_range", PALM_NEAR)
-	_palm_mat.set_shader_parameter("trunk_height", PALM_HEIGHT)
-	_palm_mat.set_shader_parameter("wind_dir", WIND_DIR)
-	_tree_mat = ShaderMaterial.new()
-	_tree_mat.shader = load("res://shaders/tree.gdshader")
-	_tree_mat.set_shader_parameter("detail_tex", WorldNoiseTextures.detail_texture())
-	_tree_mat.set_shader_parameter("near_range", TREE_NEAR)
-	_tree_mat.set_shader_parameter("wind_dir", WIND_DIR)
-	_far_mat = ShaderMaterial.new()
-	_far_mat.shader = load("res://shaders/veg_far.gdshader")
-	_far_mat.set_shader_parameter("tree_near", TREE_NEAR)
-	_far_mat.set_shader_parameter("palm_near", PALM_NEAR)
-	_far_mat.set_shader_parameter("far_range", FAR_RANGE)
+	var atlas: Texture2D = load("res://assets/vegetation/textures/veg_albedo.png")
+	for g in 4:
+		var m := ShaderMaterial.new()
+		m.shader = load("res://shaders/veg_near.gdshader")
+		m.set_shader_parameter("atlas", atlas)
+		m.set_shader_parameter("near_range", GROUP_NEAR[g])
+		m.set_shader_parameter("fade", FADE)
+		m.set_shader_parameter("wind_dir", WIND_DIR)
+		m.set_shader_parameter("atlas_grid", float(PlantDB.ATLAS_GRID))
+		m.set_shader_parameter("wind_strength", 1.6 if g == Group.PALM else 1.0)
+		_mats.append(m)
+	_imp_mat = ShaderMaterial.new()
+	_imp_mat.shader = load("res://shaders/veg_impostor.gdshader")
+	_imp_mat.set_shader_parameter("imp_albedo", load("res://assets/vegetation/textures/veg_imp_albedo.png"))
+	_imp_mat.set_shader_parameter("imp_normal", load("res://assets/vegetation/textures/veg_imp_normal.png"))
+	_imp_mat.set_shader_parameter("fade", FADE)
+	var sheet: Vector2 = PlantDB.IMP_SHEET
+	_imp_mat.set_shader_parameter("sheet_cell", Vector2(128.0 / sheet.x, 128.0 / sheet.y))
+	var boxes := PackedVector4Array()
+	var rects := PackedVector4Array()
+	for i in SPECIES.size():
+		var sp: Dictionary = SPECIES[i]
+		_sp_index[sp.id] = i
+		counts[sp.id] = 0
+		if not PlantDB.PLANTS.has(sp.plant):
+			push_warning("Vegetation: plant '%s' missing from PlantDB" % sp.plant)
+			_sp_scale_base.append(1.0)
+			_sp_ok.append(false)
+			boxes.append(Vector4.ZERO)
+			rects.append(Vector4.ZERO)
+			continue
+		_sp_ok.append(true)
+		var pl: Dictionary = PlantDB.PLANTS[sp.plant]
+		_sp_scale_base.append(float(pl.height))
+		var c: Array = pl.imp_center
+		boxes.append(Vector4(c[0], c[1], c[2], pl.imp_half))
+		var r: Array = pl.imp_rect
+		rects.append(Vector4(r[0], r[1], GROUP_NEAR[sp.group], sp.far))
+		counts[sp.id] = 0
+	_imp_mat.set_shader_parameter("species_box", boxes)
+	_imp_mat.set_shader_parameter("species_rect", rects)
 
 
-## 256x256 atlas: u < 0.75 = palm frond (midrib at u = 0.375, leaflets with alpha),
-## u >= 0.75 = opaque white (bark, coloured by the vertex colour in the shader).
-func _palm_atlas() -> ImageTexture:
-	var size := 256
-	var fw := 192
-	var data := PackedByteArray()
-	data.resize(size * size * 4)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 77
-	var leaflets := 46.0
-	# Per-leaflet random tint (index along the frond and side).
-	var tints := PackedFloat32Array()
-	for i in 256:
-		tints.append(rng.randf())
-	for y in size:
-		var v := (float(y) + 0.5) / size
-		for x in size:
-			var o := (y * size + x) * 4
-			if x >= fw:
-				data[o] = 255
-				data[o + 1] = 255
-				data[o + 2] = 255
-				data[o + 3] = 255
-				continue
-			var s := (float(x) + 0.5) / fw
-			var q := absf(s - 0.5) * 2.0          # 0 at midrib, 1 at the frond edge
-			var side := 0 if s < 0.5 else 1
-			var phase := v * leaflets - q * 2.2   # leaflets sweep towards the tip
-			var idx := int(floorf(phase)) * 2 + side
-			var f := phase - floorf(phase)
-			var tint := tints[posmod(idx, 256)]
-			var width := 0.62 * (1.0 - 0.55 * q)
-			var a := 1.0 if f < width else 0.0
-			# Leaflet tips are ragged.
-			if q > 0.82 + 0.18 * tint:
-				a = 0.0
-			var r := 0.36
-			var g := 0.62
-			var b := 0.20
-			# Darker towards the midrib, yellower at the tips, a few brown leaflets.
-			var k := 0.75 + 0.35 * q
-			r *= k
-			g *= k
-			if tint > 0.93:
-				r = 0.62
-				g = 0.52
-				b = 0.25
-			elif tint > 0.7:
-				r *= 1.25
-				g *= 1.05
-			if q < 0.06:
-				a = 1.0
-				r = 0.70
-				g = 0.72
-				b = 0.38
-			data[o] = int(clampf(r, 0.0, 1.0) * 255.0)
-			data[o + 1] = int(clampf(g, 0.0, 1.0) * 255.0)
-			data[o + 2] = int(clampf(b, 0.0, 1.0) * 255.0)
-			data[o + 3] = int(a * 255.0)
-	var img := Image.create_from_data(size, size, false, Image.FORMAT_RGBA8, data)
-	img.generate_mipmaps()
-	return ImageTexture.create_from_image(img)
+# ----------------------------------------------------------------- quality ---
+
+## Called by GraphicsSettings: density 0..1 (position hash), dist scales the ranges.
+func apply_vegetation_quality(density: float, dist: float) -> void:
+	_density = density
+	_dist = dist
+	for g in 4:
+		_mats[g].set_shader_parameter("near_range", GROUP_NEAR[g] * dist)
+	_imp_mat.set_shader_parameter("range_scale", dist)
+	for c in get_children():
+		var mmi := c as MultiMeshInstance3D
+		if mmi == null or not String(mmi.name).begins_with("Far"):
+			continue
+		if not mmi.has_meta("vis0"):
+			mmi.set_meta("vis0", mmi.visibility_range_end)
+			mmi.set_meta("reach", mmi.get_meta("reach", 0.0))
+		var e0: float = mmi.get_meta("vis0")
+		var reach: float = mmi.get_meta("reach")
+		mmi.visibility_range_end = maxf(e0 - reach * (1.0 - dist), 1.0)
+		GraphicsSettings._apply_density(mmi.multimesh, density)
+	_last_rebuild = Vector3(INF, INF, INF)
 
 
-# ------------------------------------------------------------------ meshes ---
+# -------------------------------------------------------------- near sets ---
 
-func _palm_mesh() -> ArrayMesh:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 11
-	var trunk_col := Color(0.62, 0.53, 0.42)
-	var rings := 6
-	var sides := 5
-	for i in rings:
-		for k in sides:
-			for corner in [[0, 0], [0, 1], [1, 1], [0, 0], [1, 1], [1, 0]]:
-				var ri: int = i + corner[0]
-				var kk: int = k + corner[1]
-				var hf := float(ri) / rings
-				var rad := lerpf(0.25, 0.15, hf) + (0.1 if ri == 0 else 0.0)
-				var ang := TAU * kk / sides
-				var n := Vector3(cos(ang), 0.15, sin(ang)).normalized()
-				st.set_color(trunk_col)
-				st.set_normal(n)
-				st.set_uv(Vector2(0.8 + 0.15 * float(kk) / sides, hf))
-				st.set_uv2(Vector2(hf, 0.0))
-				st.add_vertex(Vector3(cos(ang) * rad, hf * PALM_HEIGHT, sin(ang) * rad))
-	var top := Vector3(0.0, PALM_HEIGHT, 0.0)
-	# Coconuts: small dark-green clusters under the crown.
-	for c in 4:
-		var a := TAU * c / 4.0 + 0.4
-		var p := top + Vector3(cos(a) * 0.25, -0.25, sin(a) * 0.25)
-		_add_blob(st, p, 0.17, Color(0.35, 0.33, 0.12), Vector2(0.9, 0.5), Vector2(1.0, 0.0), 0)
-	# Fronds.
-	var fronds := 11
-	for f in fronds:
-		var az := TAU * f / fronds + rng.randf_range(-0.2, 0.2)
-		var upper := f % 3 == 0
-		var elev := deg_to_rad(rng.randf_range(35.0, 55.0) if upper else rng.randf_range(5.0, 30.0))
-		var length := rng.randf_range(3.6, 4.8)
-		var droop := rng.randf_range(0.45, 0.75)
-		var dir := Vector3(cos(az), 0.0, sin(az))
-		var across := Vector3(-sin(az), 0.0, cos(az))
-		var segs := 4
-		var prev: Array = []
-		for s in segs + 1:
-			var t := float(s) / segs
-			var p := top + dir * (length * t * cos(elev)) \
-				+ Vector3.UP * (length * t * sin(elev) - droop * length * t * t)
-			var w := 0.95 * pow(sin(PI * minf(t * 1.1, 1.0)), 0.6) * (1.0 - 0.35 * t) + 0.05
-			var fold := 0.22 * w
-			var l := p - across * w - Vector3.UP * fold
-			var r := p + across * w - Vector3.UP * fold
-			var cur := [l, p, r, t]
-			if s > 0:
-				_frond_quad(st, prev[0], prev[1], cur[1], cur[0], prev[3], t, 0.0, 0.375)
-				_frond_quad(st, prev[1], prev[2], cur[2], cur[1], prev[3], t, 0.375, 0.75)
-			prev = cur
-	st.index()
-	return st.commit()
+func _cell_key(x: float, z: float) -> int:
+	return int(floorf((x - Island.GRID_X0) / CELL)) + int(floorf((z - Island.GRID_Z0) / CELL)) * 1000
 
 
-func _frond_quad(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, t0: float, t1: float, u0: float, u1: float) -> void:
-	var n := (b - a).cross(d - a).normalized()
-	if n.y < 0.0:
-		n = -n
-	n = (n + Vector3.UP * 0.6).normalized()  # softer, more "canopy-like" shading
-	var col := Color(1, 1, 1)
-	var pts := [[a, Vector2(u0, t0), t0], [b, Vector2(u1, t0), t0], [c, Vector2(u1, t1), t1],
-		[a, Vector2(u0, t0), t0], [c, Vector2(u1, t1), t1], [d, Vector2(u0, t1), t1]]
-	for p in pts:
-		st.set_color(col)
-		st.set_normal(n)
-		st.set_uv(p[1])
-		st.set_uv2(Vector2(1.0, p[2]))
-		st.add_vertex(p[0])
-
-
-## Low-poly lumpy sphere (subdivided octahedron) with smooth normals.
-func _add_blob(st: SurfaceTool, c: Vector3, r: float, col: Color, uv: Vector2, uv2: Vector2,
-		subdiv := 1, squash := 1.0, rng: RandomNumberGenerator = null, shade := false) -> void:
-	var tris: Array = []
-	var o := [Vector3.RIGHT, Vector3.LEFT, Vector3.UP, Vector3.DOWN, Vector3.BACK, Vector3.FORWARD]
-	for f in [[2, 4, 0], [2, 0, 5], [2, 5, 1], [2, 1, 4], [3, 0, 4], [3, 5, 0], [3, 1, 5], [3, 4, 1]]:
-		tris.append([o[f[0]], o[f[1]], o[f[2]]])
-	for _i in subdiv:
-		var nt: Array = []
-		for t in tris:
-			var ab: Vector3 = (t[0] + t[1]).normalized()
-			var bc: Vector3 = (t[1] + t[2]).normalized()
-			var ca: Vector3 = (t[2] + t[0]).normalized()
-			nt.append_array([[t[0], ab, ca], [ab, t[1], bc], [ca, bc, t[2]], [ab, bc, ca]])
-		tris = nt
-	var bump := {}
-	for t in tris:
-		# Godot front faces are clockwise; the octahedron table above is counter-clockwise
-		# seen from outside, so emit in reverse order.
-		for v in [t[2], t[1], t[0]]:
-			var dir: Vector3 = v
-			var key := Vector3i(roundi(dir.x * 100.0), roundi(dir.y * 100.0), roundi(dir.z * 100.0))
-			if not bump.has(key):
-				bump[key] = rng.randf_range(0.85, 1.12) if rng else 1.0
-			var rr: float = r * bump[key]
-			var p := c + Vector3(dir.x * rr, dir.y * rr * squash, dir.z * rr)
-			var vc := col
-			if shade:
-				# Baked canopy light: brighter on top, darker underneath.
-				var s := 0.55 + 0.45 * clampf(dir.y * 0.5 + 0.5, 0.0, 1.0)
-				vc = Color(s, s, s)
-			st.set_color(vc)
-			st.set_normal(Vector3(dir.x, dir.y / maxf(squash, 0.2), dir.z).normalized())
-			st.set_uv(uv)
-			st.set_uv2(Vector2(clampf(p.y / 12.0, 0.0, 1.0), uv2.y))
-			st.add_vertex(p)
-
-
-func _tree_mesh() -> ArrayMesh:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 5
-	var bark := Color(0.45, 0.38, 0.30)
-	# Trunk with two thick branches.
-	_add_trunk(st, Vector3.ZERO, Vector3(0.0, 4.2, 0.0), 0.35, 0.22, bark)
-	_add_trunk(st, Vector3(0.0, 3.6, 0.0), Vector3(1.6, 6.0, 0.6), 0.2, 0.1, bark)
-	_add_trunk(st, Vector3(0.0, 3.4, 0.0), Vector3(-1.4, 5.6, -0.8), 0.2, 0.1, bark)
-	# Canopy: overlapping lumpy blobs forming a broad crown.
-	var blobs := [
-		[Vector3(0.0, 7.1, 0.0), 3.4], [Vector3(2.0, 6.2, 1.0), 2.5], [Vector3(-1.9, 6.1, -0.9), 2.6],
-		[Vector3(-0.3, 6.1, 2.1), 2.4],
-	]
-	for b in blobs:
-		_add_blob(st, b[0], b[1], Color.WHITE, Vector2.ZERO, Vector2(0.0, 1.0), 1, 0.72, rng, true)
-	st.index()
-	return st.commit()
-
-
-## Flat-crowned tropical tree (tamarind / flamboyant-like): tall forked trunk, wide
-## umbrella canopy of flattened blobs.
-func _umbrella_mesh() -> ArrayMesh:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 17
-	var bark := Color(0.42, 0.36, 0.30)
-	_add_trunk(st, Vector3.ZERO, Vector3(0.2, 5.0, 0.0), 0.32, 0.2, bark)
-	_add_trunk(st, Vector3(0.2, 4.6, 0.0), Vector3(2.4, 7.0, 0.8), 0.17, 0.08, bark)
-	_add_trunk(st, Vector3(0.2, 4.4, 0.0), Vector3(-2.0, 6.8, -1.2), 0.17, 0.08, bark)
-	_add_trunk(st, Vector3(0.2, 4.8, 0.0), Vector3(0.0, 7.2, 2.2), 0.15, 0.07, bark)
-	var blobs := [
-		[Vector3(0.0, 7.6, 0.0), 3.6], [Vector3(2.8, 7.2, 0.9), 2.7], [Vector3(-2.6, 7.1, -1.2), 2.8],
-		[Vector3(0.2, 7.2, 2.7), 2.6], [Vector3(-0.6, 7.3, -2.8), 2.4],
-	]
-	for b in blobs:
-		_add_blob(st, b[0], b[1], Color.WHITE, Vector2.ZERO, Vector2(0.0, 1.0), 1, 0.55, rng, true)
-	st.index()
-	return st.commit()
-
-
-func _bush_mesh() -> ArrayMesh:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 9
-	for b in [[Vector3(0.0, 0.7, 0.0), 1.1], [Vector3(0.8, 0.5, 0.3), 0.8], [Vector3(-0.7, 0.5, -0.2), 0.85]]:
-		_add_blob(st, b[0], b[1], Color.WHITE, Vector2.ZERO, Vector2(0.0, 1.0), 0, 0.8, rng, true)
-	st.index()
-	return st.commit()
-
-
-func _add_trunk(st: SurfaceTool, a: Vector3, b: Vector3, r0: float, r1: float, col: Color) -> void:
-	var axis := (b - a).normalized()
-	var side := axis.cross(Vector3.FORWARD if absf(axis.z) < 0.9 else Vector3.RIGHT).normalized()
-	var fwd := side.cross(axis).normalized()
-	var sides := 5
-	for k in sides:
-		var a0 := TAU * k / sides
-		var a1 := TAU * (k + 1) / sides
-		var d0 := side * cos(a0) + fwd * sin(a0)
-		var d1 := side * cos(a1) + fwd * sin(a1)
-		var quad := [[a + d0 * r0, d0, a.y], [b + d0 * r1, d0, b.y], [b + d1 * r1, d1, b.y],
-			[a + d0 * r0, d0, a.y], [b + d1 * r1, d1, b.y], [a + d1 * r0, d1, a.y]]
-		# Make sure the triangles face outwards (clockwise seen from outside).
-		var n: Vector3 = (quad[2][0] - quad[0][0]).cross(quad[1][0] - quad[0][0])
-		if n.dot(d0 + d1) < 0.0:
-			quad = [quad[0], quad[2], quad[1], quad[3], quad[5], quad[4]]
-		for q in quad:
-			st.set_color(col)
-			st.set_normal(q[1])
-			st.set_uv(Vector2.ZERO)
-			st.set_uv2(Vector2(clampf(q[2] / 12.0, 0.0, 1.0), 0.0))
-			st.add_vertex(q[0])
-
-
-## Far impostors: tree dome (UV.x = 0, 21 tris) or palm star (UV.x = 1, 8 tris).
-## COLOR.r = baked shade, COLOR.g = foliage flag.
-func _far_mesh(palm: bool) -> ArrayMesh:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	if palm:
-		_far_palm(st)
-		return st.commit()
-	# Tree: a seven-sided dome (open at the bottom) inside the near canopy.
-	var sides := 7
-	var c := Vector3(0.0, 6.4, 0.0)
-	var r := Vector3(4.6, 2.9, 4.6)   # a bit wider than the near crown: the far set skips 20 % of the trees
-	var apex := c + Vector3(0.0, r.y, 0.0)
-	var ring_hi: Array[Vector3] = []
-	var ring_lo: Array[Vector3] = []
-	for k in sides:
-		var a := TAU * k / float(sides)
-		ring_hi.append(c + Vector3(cos(a) * r.x * 0.85, r.y * 0.45, sin(a) * r.z * 0.85))
-		ring_lo.append(c + Vector3(cos(a + PI / sides) * r.x, -r.y * 0.55, sin(a + PI / sides) * r.z))
-	var far_tris: Array = []
-	for k in sides:
-		var k1 := (k + 1) % sides
-		far_tris.append([apex, ring_hi[k1], ring_hi[k]])
-		far_tris.append([ring_hi[k], ring_hi[k1], ring_lo[k]])
-		far_tris.append([ring_hi[k1], ring_lo[k1], ring_lo[k]])
-	for t in far_tris:
-		for p: Vector3 in [t[2], t[1], t[0]]:
-			var d := ((p - c) / r).normalized()
-			var shade := 0.6 + 0.4 * (d.y * 0.5 + 0.5)
-			st.set_color(Color(shade, 1.0, 0.0))
-			st.set_normal(d)
-			st.set_uv(Vector2(0.0, 0.0))
-			st.add_vertex(p)
-	return st.commit()
-
-
-func _far_palm(st: SurfaceTool) -> void:
-	# Thin trunk sliver + a star of six drooping frond triangles.
-	var top := Vector3(0.0, PALM_HEIGHT, 0.0)
-	for k in 2:
-		var a := PI * 0.5 * k
-		var sd := Vector3(cos(a), 0.0, sin(a)) * 0.3
-		for p in [-sd, sd, top]:
-			st.set_color(Color(0.7, 0.0, 0.0))
-			st.set_normal(Vector3(sin(a), 0.0, -cos(a)))
-			st.set_uv(Vector2(1.0, 0.0))
-			st.add_vertex(p)
-	for k in 6:
-		var a := TAU * k / 6.0
-		var dir := Vector3(cos(a), 0.0, sin(a))
-		var side := Vector3(-sin(a), 0.0, cos(a))
-		var tip := top + dir * 4.2 + Vector3.DOWN * 1.4
-		for p in [top - side * 0.2, top + dir * 1.8 + side * 0.8 + Vector3.UP * 0.5, tip]:
-			st.set_color(Color(0.85, 1.0, 0.0))
-			st.set_normal(Vector3.UP)
-			st.set_uv(Vector2(1.0, 0.0))
-			st.add_vertex(p)
+func _rebuild_near(p: Vector3) -> void:
+	_last_rebuild = p
+	var quarters := clampi(ceili(_density * 4.0 - 0.001), 1, 4)
+	for si in SPECIES.size():
+		var mmi: MultiMeshInstance3D = _near_mmi[si]
+		if mmi == null:
+			continue
+		var reach: float = GROUP_NEAR[SPECIES[si].group] * _dist + CELL * 0.75
+		var cells: Dictionary = _cells[si]
+		var buf := PackedFloat32Array()
+		var c0 := int(floorf((p.x - reach - Island.GRID_X0) / CELL))
+		var c1 := int(floorf((p.x + reach - Island.GRID_X0) / CELL))
+		var r0 := int(floorf((p.z - reach - Island.GRID_Z0) / CELL))
+		var r1 := int(floorf((p.z + reach - Island.GRID_Z0) / CELL))
+		for r in range(maxi(r0, 0), r1 + 1):
+			for c in range(maxi(c0, 0), c1 + 1):
+				var key := c + r * 1000
+				if not cells.has(key):
+					continue
+				var cx := Island.GRID_X0 + (c + 0.5) * CELL
+				var cz := Island.GRID_Z0 + (r + 0.5) * CELL
+				var cy: float = _cell_y.get(key, 0.0)
+				if Vector3(cx - p.x, cy - p.y, cz - p.z).length() > reach:
+					continue
+				# Records are stored by density quarter (position hash, as GraphicsSettings
+				# thins the impostor MultiMeshes), so lower presets drop the same plants.
+				var parts: Array = cells[key]
+				for q in quarters:
+					buf.append_array(parts[q])
+		var mm := mmi.multimesh
+		@warning_ignore("integer_division")
+		var n := buf.size() / 20
+		if n == 0:
+			mmi.visible = false
+			continue
+		mmi.visible = true
+		if mm.instance_count != n:
+			mm.instance_count = n
+		mm.buffer = buf
 
 
 # ----------------------------------------------------------------- scatter ---
 
-func _excluded(x: float, z: float, kind: int) -> bool:
+func _excluded(x: float, z: float, small: bool) -> bool:
 	var rc := AirportLayout.RUNWAY_CENTER
 	var dz := absf(z - rc.z)
 	var ax := absf(x - rc.x)
 	var half_len := AirportLayout.RUNWAY_LENGTH * 0.5
 	# Runway strip and the approach / departure corridors (no tall vegetation).
-	if ax < half_len + 120.0 and dz < (45.0 if kind == Kind.BUSH else 75.0):
+	if ax < half_len + 120.0 and dz < (45.0 if small else 75.0):
 		return true
-	if kind != Kind.BUSH and ax >= half_len and ax < half_len + 1500.0 and dz < 60.0 + 0.12 * (ax - half_len):
+	if not small and ax >= half_len and ax < half_len + 1500.0 and dz < 60.0 + 0.12 * (ax - half_len):
 		return true
 	# Apron, buildings and the taxiways.
 	var ac := AirportLayout.APRON_CENTER
@@ -411,223 +246,373 @@ func _excluded(x: float, z: float, kind: int) -> bool:
 	for e in _exclusions:
 		if Vector2(x - e.x, z - e.y).length_squared() < e.z * e.z:
 			return true
+	# Dirt roads.
+	var pt := Vector2(x, z)
+	var clear := 3.5 if small else 6.5
+	for road in Island.ROADS:
+		for i in road.size() - 1:
+			var a: Vector2 = road[i]
+			var b: Vector2 = road[i + 1]
+			if x < minf(a.x, b.x) - clear or x > maxf(a.x, b.x) + clear \
+					or z < minf(a.y, b.y) - clear or z > maxf(a.y, b.y) + clear:
+				continue
+			if Geometry2D.get_closest_point_to_segment(pt, a, b).distance_to(pt) < clear:
+				return true
 	return false
 
 
-func _scatter() -> void:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = SEED
-	var ncx := ceili((Island.NX * Island.CELL) / NEAR_CHUNK)
-	var ncz := ceili((Island.NZ * Island.CELL) / NEAR_CHUNK)
-	var fcx := ceili((Island.NX * Island.CELL) / FAR_CHUNK)
-	var fcz := ceili((Island.NZ * Island.CELL) / FAR_CHUNK)
-	# Per chunk: transforms + custom data as MultiMesh records (12 + 4 floats). Plain
-	# Arrays grow in place (packed arrays nested in an Array would copy on every append).
-	var near: Array = []  # [kind][chunk] -> Array of floats
-	for k in KIND_COUNT:
-		var arr: Array = []
-		arr.resize(ncx * ncz)
-		for i in arr.size():
-			arr[i] = []
-		near.append(arr)
-	var far: Array = []  # [0 = trees, 1 = palms][chunk] -> Array of floats
-	for k in 2:
-		var arr: Array = []
-		arr.resize(fcx * fcz)
-		for i in arr.size():
-			arr[i] = []
-		far.append(arr)
-	var heights := Island.grid_heights()
-	# Groves and clearings: a low-frequency noise clusters the jungle into dense clumps with
-	# open glades in between (same average density), so hillsides seen from the air read as
-	# forest canopy instead of an even polka-dot pattern.
-	var grove_noise := FastNoiseLite.new()
-	grove_noise.seed = SEED + 7
-	grove_noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
-	grove_noise.frequency = 1.0 / 210.0
-	grove_noise.fractal_octaves = 3
-	grove_noise.domain_warp_enabled = true
-	grove_noise.domain_warp_amplitude = 60.0
-	grove_noise.domain_warp_frequency = 1.0 / 300.0
-	# Small-scale clumping inside the groves (tree families, gaps between crowns).
-	var clump_noise := FastNoiseLite.new()
-	clump_noise.seed = SEED + 13
-	clump_noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
-	clump_noise.frequency = 1.0 / 55.0
-	clump_noise.fractal_octaves = 2
-	# Species zones: where the flat-crowned "umbrella" trees dominate.
-	var species_noise := FastNoiseLite.new()
-	species_noise.seed = SEED + 29
-	species_noise.frequency = 1.0 / 420.0
-	var ds := clampf(density_scale, 0.1, 1.5)
+# Per-band scatter results (filled by worker threads, merged on the main thread).
+var _band_near: Array = []
+var _band_far: Array = []
+var _band_counts: Array = []
+var _noise_grove: FastNoiseLite
+var _noise_clump: FastNoiseLite
+var _noise_species: FastNoiseLite
+var _noise_plot: FastNoiseLite
 
+
+## Keeps plants and rocks off the Life module's sites (beach bar, castaway text, waterfall,
+## volcano letters, cays, lighthouse, crash site).
+func _add_life_exclusions() -> void:
+	for e: Vector3 in LifeLayout.exclusion_zones():
+		_exclusions.append(e)
+
+
+func _scatter() -> void:
+	_noise_grove = FastNoiseLite.new()
+	_noise_grove.seed = SEED + 7
+	_noise_grove.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	_noise_grove.frequency = 1.0 / 260.0
+	_noise_grove.fractal_octaves = 3
+	_noise_grove.domain_warp_enabled = true
+	_noise_grove.domain_warp_amplitude = 70.0
+	_noise_grove.domain_warp_frequency = 1.0 / 300.0
+	_noise_clump = FastNoiseLite.new()
+	_noise_clump.seed = SEED + 13
+	_noise_clump.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	_noise_clump.frequency = 1.0 / 45.0
+	_noise_clump.fractal_octaves = 2
+	_noise_species = FastNoiseLite.new()
+	_noise_species.seed = SEED + 29
+	_noise_species.frequency = 1.0 / 380.0
+	_noise_plot = FastNoiseLite.new()
+	_noise_plot.seed = SEED + 41
+	_noise_plot.noise_type = FastNoiseLite.TYPE_CELLULAR
+	_noise_plot.frequency = 1.0 / 70.0
+	_noise_plot.cellular_return_type = FastNoiseLite.RETURN_CELL_VALUE
+
+	var rows_per_band := int(CELL / Island.CELL)
+	var bands := ceili(float(Island.NZ) / rows_per_band)
+	_band_near.resize(bands)
+	_band_far.resize(bands)
+	_band_counts.resize(bands)
+	_band_cell_y.resize(bands)
+	var task := WorkerThreadPool.add_group_task(_scatter_band.bind(rows_per_band), bands, -1, true, "Vegetation scatter")
+	WorkerThreadPool.wait_for_group_task_completion(task)
+
+	# Merge: near cells are disjoint per band; far chunks are appended.
+	_cells.clear()
+	for si in SPECIES.size():
+		_cells.append({})
+	var far := [{}, {}, {}]  # big / mid / small: chunk key -> PackedFloat32Array
+	for b in bands:
+		var bn: Array = _band_near[b]
+		for si in SPECIES.size():
+			var d: Dictionary = bn[si]
+			for key in d:
+				var parts: Array = d[key]
+				_cells[si][key] = [PackedFloat32Array(parts[0]), PackedFloat32Array(parts[1]),
+					PackedFloat32Array(parts[2]), PackedFloat32Array(parts[3])]
+		var bf: Array = _band_far[b]
+		for k in 3:
+			var d: Dictionary = bf[k]
+			for key in d:
+				if far[k].has(key):
+					(far[k][key] as Array).append_array(d[key])
+				else:
+					far[k][key] = d[key]
+		var bc: Dictionary = _band_counts[b]
+		for id in bc:
+			counts[id] += bc[id]
+		for key in _band_cell_y[b]:
+			_cell_y[key] = _band_cell_y[b][key]
+	_band_near.clear()
+	_band_far.clear()
+
+	# Near MultiMeshes: one per species, buffers filled by _rebuild_near().
+	for si in SPECIES.size():
+		var sp: Dictionary = SPECIES[si]
+		if counts[sp.id] == 0:
+			_near_mmi.append(null)
+			continue
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_colors = true
+		mm.use_custom_data = true
+		mm.mesh = load("res://assets/vegetation/meshes/%s.res" % sp.plant)
+		var mmi := MultiMeshInstance3D.new()
+		mmi.name = "Near_%s" % sp.id
+		mmi.multimesh = mm
+		mmi.material_override = _mats[sp.group]
+		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if sp.group == Group.SMALL \
+			else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		# The set always surrounds the camera: never frustum-cull the whole instance.
+		mmi.extra_cull_margin = 16384.0
+		mmi.visible = false
+		add_child(mmi)
+		_near_mmi.append(mmi)
+
+	# Far impostors.
+	var quad := _impostor_quad()
+	var chunk_sizes := [FAR_CHUNK_BIG, FAR_CHUNK_MID, FAR_CHUNK_SMALL]
+	var reaches := [FAR_RANGE, FAR_MID, FAR_SMALL]
+	var names := ["FarBig", "FarMid", "FarSmall"]
+	for k in 3:
+		for key in far[k]:
+			var buf := PackedFloat32Array(far[k][key])
+			var mm := MultiMesh.new()
+			mm.transform_format = MultiMesh.TRANSFORM_3D
+			mm.use_colors = true
+			mm.use_custom_data = true
+			mm.mesh = quad
+			@warning_ignore("integer_division")
+			mm.instance_count = buf.size() / 20
+			mm.buffer = buf
+			var mmi := MultiMeshInstance3D.new()
+			mmi.name = "%s_%d" % [names[k], key]
+			mmi.multimesh = mm
+			mmi.material_override = _imp_mat
+			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			mmi.visibility_range_end = reaches[k] + chunk_sizes[k] * 0.75
+			mmi.set_meta("reach", reaches[k])
+			# Quads are built in the shader around each plant: grow the culling box.
+			mmi.extra_cull_margin = 40.0
+			add_child(mmi)
+
+
+var _band_cell_y: Array = []
+
+
+## One band = one row of near cells (CELL / Island.CELL grid rows). Thread-safe: reads the
+## island grid and noises, writes only its own result slots.
+func _scatter_band(band: int, rows_per_band: int) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = SEED + band * 7919
+	var near: Array = []
+	for si in SPECIES.size():
+		near.append({})
+	var far := [{}, {}, {}]
+	var cnt := {}
+	for sp in SPECIES:
+		cnt[sp.id] = 0
+	var cell_y := {}
+	var cell_n := {}
+	var ds := clampf(density_scale, 0.1, 2.0)
 	var stride := Island.NX + 1
-	for r in range(1, Island.NZ):
+	var heights := Island.grid_heights()
+	# Private noise copies: FastNoiseLite is not safe to share between threads.
+	var n_grove := _noise_grove.duplicate() as FastNoiseLite
+	var n_clump := _noise_clump.duplicate() as FastNoiseLite
+	var n_species := _noise_species.duplicate() as FastNoiseLite
+	var n_plot := _noise_plot.duplicate() as FastNoiseLite
+	var r_start := maxi(band * rows_per_band, 1)
+	var r_end := mini((band + 1) * rows_per_band, Island.NZ)
+	var probs := PackedFloat32Array()
+	probs.resize(SPECIES.size())
+	var idx := _sp_index
+	for r in range(r_start, r_end):
 		for c in range(1, Island.NX):
 			var gi := r * stride + c
 			var h := heights[gi]
-			if h < 0.7:
+			if h < -1.2:
 				continue
 			var wts := Island.grid_weights(gi)
+			var zn := Island.grid_zones(gi)
 			var d := Island.grid_coast_distance(gi)
 			var nrm := Island.grid_normal(gi)
-			if nrm.y < 0.8 or wts.b > 0.45:
-				continue
 			var cx := Island.GRID_X0 + c * Island.CELL
 			var cz := Island.GRID_Z0 + r * Island.CELL
-			var g := grove_noise.get_noise_2d(cx, cz)
-			var cl := clump_noise.get_noise_2d(cx, cz)
-			# Probabilities per 20 m cell (values > 1 place several instances).
+			var mang := zn.b
+			var spn := n_species.get_noise_2d(cx, cz)
+			probs.fill(0.0)
+			# Rocks: shelves along rocky stretches of coast, boulders on steep / volcanic ground.
+			var rocky_coast := smoothstep(0.15, 0.4, spn) * (1.0 - smoothstep(10.0, 45.0, d)) * smoothstep(-25.0, -2.0, d) \
+				* (1.0 - mang)
+			var spire := 1.0 - smoothstep(Island.SPIRE.z * 0.6, Island.SPIRE.z * 1.6,
+				Vector2(cx - Island.SPIRE.x, cz - Island.SPIRE.y).length())
+			rocky_coast = maxf(rocky_coast, spire * (1.0 - smoothstep(20.0, 80.0, d)))
+			probs[idx.rockshelf] = 0.35 * rocky_coast
+			var rockiness := clampf(wts.b * 1.4 + (1.0 - nrm.y) * 1.5, 0.0, 1.0)
+			probs[idx.boulder] = 0.5 * rockiness * (1.0 - zn.g * 0.5) + 0.4 * rocky_coast + 0.05 * zn.r
+			probs[idx.boulder_dark] = 0.6 * rockiness * smoothstep(150.0, 300.0, h) + 0.3 * rocky_coast + 0.4 * spire
+			var steep := h < 0.5 and mang < 0.2 or nrm.y < 0.6 or wts.b > 0.5
+			var g := n_grove.get_noise_2d(cx, cz)
+			var cl := n_clump.get_noise_2d(cx, cz)
+			var dry := zn.r
+			var mont := zn.g
+			var cult := zn.a
+			var sand := wts.r
+			var forest := wts.g * (1.0 - mang)
+			# Groves and clearings: closed canopy where the noise is high, glades between.
+			var closed := clampf(forest * (0.75 + 1.6 * g + 0.5 * cl) + forest * forest * 0.4, 0.0, 1.0)
+			var lowland := 1.0 - mont
+			# --- rainforest (multi-layer) ---
+			probs[idx.canopy] = 3.0 * closed * lowland * (0.6 + 0.4 * smoothstep(-0.3, 0.3, spn))
+			probs[idx.umbrella] = 1.2 * closed * lowland * (0.6 + 0.4 * smoothstep(0.3, -0.3, spn)) + 0.12 * dry * (1.0 - sand)
+			probs[idx.kapok] = 0.07 * closed * lowland * smoothstep(0.2, 0.6, forest)
+			probs[idx.midtree] = 0.7 * closed * lowland + 0.4 * mont
+			probs[idx.breadfruit] = 0.35 * closed * lowland + 0.3 * cult
+			probs[idx.treefern] = 0.35 * closed * smoothstep(60.0, 220.0, h) + 1.3 * mont
+			probs[idx.banana] = 0.12 * closed * lowland + 1.4 * cult * smoothstep(0.1, 0.4, n_plot.get_noise_2d(cx, cz))
+			probs[idx.twisted] = 3.2 * mont * (0.7 + 0.6 * clampf(g + 0.5, 0.0, 1.0))
+			# undergrowth (near-only meshes; hidden under the canopy but visible at the edges / low)
+			probs[idx.fern] = 2.0 * closed + 3.0 * mont + 0.3 * (1.0 - dry) * (1.0 - sand)
+			probs[idx.calathea] = 1.4 * closed * lowland
+			probs[idx.seagrape] = 0.5 * (1.0 - dry) * (1.0 - sand) * (1.0 - closed) + 0.4 * cult \
+				+ 0.9 * sand * smoothstep(15.0, 45.0, d) * (1.0 - smoothstep(90.0, 140.0, d))
+			# --- dry leeward scrub ---
+			var scrub := dry * (1.0 - sand) * (1.0 - forest)
+			probs[idx.scrubtree] = 0.55 * scrub * (0.6 + 0.8 * clampf(cl + 0.5, 0.0, 1.0))
+			probs[idx.thornbush] = 2.2 * scrub * (0.5 + clampf(cl + 0.5, 0.0, 1.0))
+			probs[idx.aloe] = 0.22 * scrub
+			# --- mangroves ---
+			probs[idx.mangrove] = 5.0 * mang
+			# --- beach strand palms (leaning groups) + a few inland / in gardens ---
 			var p_palm := 0.0
-			if d < 160.0 and h < 30.0:
-				p_palm = 1.0 * (1.0 - smoothstep(50.0, 160.0, d)) * smoothstep(0.7, 1.6, h)
-				# Palms stand in leaning groups along the shore with sunny gaps between.
-				p_palm *= clampf(1.0 + 2.4 * cl + 1.2 * g, 0.0, 2.6)
-			p_palm += 0.05 * (1.0 - wts.g) * clampf(1.0 + 3.0 * cl, 0.0, 3.0)
-			# Groves and clearings: dense forest where the noise is high, open glades, ragged
-			# edges, and individual crowns grouped in clumps.
-			var grove := clampf(1.0 + 2.6 * g + 1.3 * cl, 0.0, 2.9)
-			var jungle := smoothstep(0.2, 0.8, wts.g)
-			var p_tree_all := (1.15 * jungle * grove + 0.10 * (1.0 - jungle) * clampf(1.0 + 3.0 * cl, 0.0, 3.0))
-			var umb := smoothstep(-0.1, 0.35, species_noise.get_noise_2d(cx, cz)) * 0.7 + 0.12
-			umb *= 1.0 - smoothstep(0.4, 0.9, wts.g) * 0.6   # mostly at the forest edges / lowlands
-			var p_tree := p_tree_all * (1.0 - umb)
-			var p_umb := p_tree_all * umb
-			var p_bush := 0.5 * (1.0 - wts.r) * (0.3 + 0.7 * smoothstep(0.05, 0.5, wts.g)) * (1.0 - wts.g * 0.6)
-			# Undergrowth: thickest along grove edges, scattered in the glades.
-			p_bush *= 0.6 + 1.4 * (1.0 - absf(grove - 1.0)) + 0.4 * (1.0 - jungle)
-			p_bush = maxf(p_bush, 0.0)
-			var probs := [p_palm * ds, p_tree * ds, p_bush * ds, p_umb * ds]
-			# One clump centre per cell: instances gather around it instead of being spread evenly.
+			if d < 170.0 and h < 30.0 and mang < 0.3:
+				p_palm = 1.3 * (1.0 - smoothstep(50.0, 170.0, d)) * smoothstep(0.5, 1.4, h)
+				p_palm *= clampf(1.0 + 2.6 * cl + 1.2 * g, 0.0, 3.0)
+			p_palm += 0.08 * (1.0 - forest) * (1.0 - dry) * clampf(1.0 + 3.0 * cl, 0.0, 3.0) + 0.5 * cult + 0.06 * closed * lowland
+			probs[idx.palm_a] = p_palm * 0.45
+			probs[idx.palm_b] = p_palm * 0.35
+			probs[idx.palm_c] = p_palm * 0.2
+			# Grassland: scattered umbrella trees and bushes.
+			var open := (1.0 - forest) * (1.0 - dry) * (1.0 - sand) * (1.0 - cult)
+			probs[idx.umbrella] += 0.05 * open
+			probs[idx.seagrape] += 0.15 * open
 			var ccx := cx + rng.randf_range(-7.0, 7.0)
 			var ccz := cz + rng.randf_range(-7.0, 7.0)
-			for kind in [Kind.PALM, Kind.TREE, Kind.BUSH, Kind.UMBRELLA]:
-				var p: float = probs[kind]
+			for si in SPECIES.size():
+				var sp_rock: bool = SPECIES[si].get("rock", false)
+				if steep and not sp_rock:
+					continue
+				var p: float = probs[si] * (1.0 if sp_rock else ds) if _sp_ok[si] else 0.0
+				var sp: Dictionary = SPECIES[si]
+				var grp: int = sp.group
 				while p > 0.0:
 					if rng.randf() >= p:
 						break
 					p -= 1.0
 					var x: float
 					var z: float
-					if kind == Kind.BUSH or rng.randf() < 0.35:
+					if grp == Group.SMALL or rng.randf() < 0.4:
 						x = cx + rng.randf_range(-10.0, 10.0)
 						z = cz + rng.randf_range(-10.0, 10.0)
 					else:
 						var a := rng.randf() * TAU
-						var rr := sqrt(rng.randf()) * 9.0
+						var rr := sqrt(rng.randf()) * 10.0
 						x = ccx + cos(a) * rr
 						z = ccz + sin(a) * rr
-					if _excluded(x, z, kind):
+					if _excluded(x, z, grp == Group.SMALL or grp == Group.BUSH):
 						continue
 					var y := Island.grid_height(x, z)
-					if y < 0.6:
+					if si == idx.mangrove:
+						if y < -1.3 or y > 3.5:
+							continue
+					elif sp_rock:
+						if y < -2.5:
+							continue
+					elif y < 0.5:
 						continue
-					var rec := _instance(kind, x, y, z, rng, gi, stride)
-					var ni := clampi(int((x - Island.GRID_X0) / NEAR_CHUNK), 0, ncx - 1) \
-						+ clampi(int((z - Island.GRID_Z0) / NEAR_CHUNK), 0, ncz - 1) * ncx
-					(near[kind][ni] as Array).append_array(rec)
-					if kind != Kind.BUSH:
-						var fi := clampi(int((x - Island.GRID_X0) / FAR_CHUNK), 0, fcx - 1) \
-							+ clampi(int((z - Island.GRID_Z0) / FAR_CHUNK), 0, fcz - 1) * fcx
-						# The far set keeps most trees so distant forest reads as one canopy.
-						if kind == Kind.PALM or rng.randf() < 0.8:
-							var fk := 1 if kind == Kind.PALM else 0
-							rec[19] = float(fk)
-							(far[fk][fi] as Array).append_array(rec)
-					counts[["palms", "trees", "bushes", "umbrellas"][kind]] += 1
-
-	var meshes := [_palm_mesh(), _tree_mesh(), _bush_mesh(), _umbrella_mesh()]
-	var mats := [_palm_mat, _tree_mat, _tree_mat, _tree_mat]
-	var ranges := [PALM_NEAR, TREE_NEAR, BUSH_NEAR, TREE_NEAR]
-	var names := ["Palms", "Trees", "Bushes", "Trees_u"]  # "Trees*" prefix: GraphicsSettings scales them like trees
-	var chunk_diag := NEAR_CHUNK * 0.75
-	for kind in KIND_COUNT:
-		for i in ncx * ncz:
-			var buf := PackedFloat32Array(near[kind][i])
-			if buf.is_empty():
-				continue
-			var mmi := _multimesh(meshes[kind], buf, mats[kind])
-			mmi.name = "%s_%d" % [names[kind], i]
-			mmi.visibility_range_end = ranges[kind] + chunk_diag
-			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-			add_child(mmi)
-	for fk in 2:
-		var far_mesh := _far_mesh(fk == 1)
-		for i in fcx * fcz:
-			var buf := PackedFloat32Array(far[fk][i])
-			if buf.is_empty():
-				continue
-			var mmi := _multimesh(far_mesh, buf, _far_mat)
-			mmi.name = "Far%s_%d" % ["Palms" if fk == 1 else "Trees", i]
-			mmi.visibility_range_end = (FAR_RANGE if fk == 0 else 3000.0) + FAR_CHUNK * 0.75
-			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			add_child(mmi)
+					var rec := _record(si, x, y, z, rng, gi, stride, cult)
+					var q := GraphicsSettings._hash_bucket(x, z) / 16
+					var key := _cell_key(x, z)
+					var nd: Dictionary = near[si]
+					if not nd.has(key):
+						nd[key] = [[], [], [], []]
+					# Plain Arrays grow in place (a packed array inside a container is copied
+					# on every append); converted to packed arrays when merged.
+					(nd[key][q] as Array).append_array(rec)
+					cell_y[key] = cell_y.get(key, 0.0) + y
+					cell_n[key] = cell_n.get(key, 0) + 1
+					# impostor record: COLOR.r = species index
+					rec[12] = float(si)
+					var fk := 0 if grp == Group.TREE or grp == Group.PALM else (1 if grp == Group.BUSH else 2)
+					var csz: float = [FAR_CHUNK_BIG, FAR_CHUNK_MID, FAR_CHUNK_SMALL][fk]
+					var fkey := int(floorf((x - Island.GRID_X0) / csz)) + int(floorf((z - Island.GRID_Z0) / csz)) * 1000
+					var fd: Dictionary = far[fk]
+					if not fd.has(fkey):
+						fd[fkey] = []
+					(fd[fkey] as Array).append_array(rec)
+					cnt[sp.id] += 1
+	for key in cell_y:
+		cell_y[key] = cell_y[key] / cell_n[key]
+	_band_near[band] = near
+	_band_far[band] = far
+	_band_counts[band] = cnt
+	_band_cell_y[band] = cell_y
 
 
-## Returns the 20-float MultiMesh record (3x4 transform rows, colour, custom data).
-func _instance(kind: int, x: float, y: float, z: float, rng: RandomNumberGenerator, gi: int, stride: int) -> Array:
-	var basis := Basis()
-	var custom := Color(rng.randf(), 0.0, rng.randf(), 0.0)
-	match kind:
-		Kind.PALM:
-			# Lean towards the sea: local +X points down the coast-distance gradient.
-			var gx := Island.grid_coast_distance(gi + 1) - Island.grid_coast_distance(gi - 1)
-			var gz := Island.grid_coast_distance(gi + stride) - Island.grid_coast_distance(gi - stride)
-			var to_sea := Vector2(-gx, -gz)
-			var yaw := rng.randf() * TAU
-			if to_sea.length() > 0.01:
-				yaw = atan2(-to_sea.y, to_sea.x) + rng.randf_range(-0.6, 0.6)
-			var lean := rng.randf_range(0.03, 0.22) if rng.randf() < 0.6 else rng.randf_range(0.2, 0.42)
-			var s := rng.randf_range(0.75, 1.3)
-			basis = Basis(Vector3.UP, yaw) * Basis(Vector3.BACK, -lean)
-			basis = basis.scaled(Vector3(s, s, s))
-			custom.g = rng.randf_range(0.05, 0.6)
-			y -= 0.2
-		Kind.TREE, Kind.UMBRELLA:
-			# Mixed ages: many mid-size crowns, some saplings, a few big emergents; crowns
-			# vary in width/height and lean a little.
-			# Big tropical crowns (12-25 m wide) so neighbouring crowns touch and the
-			# jungle closes into a canopy.
-			var s := rng.randf_range(1.0, 1.7)
-			if rng.randf() < 0.12:
-				s *= rng.randf_range(1.25, 1.6)
-			var wx := s * rng.randf_range(0.8, 1.3)
-			var wz := s * rng.randf_range(0.8, 1.3)
-			var hy := s * rng.randf_range(0.8, 1.25)
-			var tilt := Basis(Vector3(rng.randf_range(-1, 1), 0.0, rng.randf_range(-1, 1)).normalized(),
-				rng.randf_range(0.0, 0.09))
-			basis = tilt * Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(wx, hy, wz))
-			custom.a = rng.randf()       # second tint axis (yellow-green / blue-green)
-			y -= 0.3
-		Kind.BUSH:
-			custom.a = rng.randf()
-			var s := rng.randf_range(0.5, 1.6)
-			basis = Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s * rng.randf_range(0.7, 1.1), s))
-			y -= 0.15
-	return [
+## The 20-float MultiMesh record (3x4 transform rows, colour, custom data).
+func _record(si: int, x: float, y: float, z: float, rng: RandomNumberGenerator, gi: int, stride: int, cult: float) -> Array:
+	var sp: Dictionary = SPECIES[si]
+	var s: float
+	if sp.has("h"):
+		s = rng.randf_range(sp.h[0], sp.h[1]) / _sp_scale_base[si]
+	else:
+		s = rng.randf_range(sp.s[0], sp.s[1])
+	# Mixed ages: a few saplings and a few big ones.
+	var roll := rng.randf()
+	if roll < 0.12:
+		s *= rng.randf_range(0.55, 0.8)
+	elif roll > 0.93:
+		s *= rng.randf_range(1.15, 1.4)
+	var yaw := rng.randf() * TAU
+	var lean := rng.randf_range(0.0, 0.07)
+	var bloom := 0.0
+	if sp.group == Group.PALM:
+		# Lean towards the sea: the baked palms bend along their local +X.
+		var gx := Island.grid_coast_distance(gi + 1) - Island.grid_coast_distance(gi - 1)
+		var gz := Island.grid_coast_distance(gi + stride) - Island.grid_coast_distance(gi - stride)
+		var to_sea := Vector2(-gx, -gz)
+		if to_sea.length() > 0.01:
+			yaw = atan2(-to_sea.y, to_sea.x) + rng.randf_range(-0.7, 0.7)
+		lean = rng.randf_range(0.0, 0.18)
+		y -= 0.15
+	elif sp.get("rock", false):
+		y -= 0.25 * s * _sp_scale_base[si]
+		lean = rng.randf_range(0.0, 0.25)
+	elif sp.group == Group.TREE:
+		y -= 0.25
+		if (sp.id == "umbrella" or sp.id == "canopy") and rng.randf() < 0.012 + 0.12 * cult:
+			bloom = 1.0
+	if sp.id == "kapok" and rng.randf() < 0.08:
+		bloom = 1.0
+	var tilt_axis := Vector3(rng.randf_range(-1.0, 1.0), 0.0, rng.randf_range(-1.0, 1.0)).normalized()
+	var basis := Basis(tilt_axis, lean) * Basis(Vector3.UP, yaw)
+	var sxz := s * rng.randf_range(0.88, 1.12)
+	basis = basis.scaled(Vector3(sxz, s * rng.randf_range(0.9, 1.1), sxz * rng.randf_range(0.9, 1.1)))
+	var rec := [
 		basis.x.x, basis.y.x, basis.z.x, x,
 		basis.x.y, basis.y.y, basis.z.y, y,
 		basis.x.z, basis.y.z, basis.z.z, z,
 		1.0, 1.0, 1.0, 1.0,
-		custom.r, custom.g, custom.b, custom.a]
+		rng.randf(), rng.randf(), rng.randf(), bloom]
+	return rec
 
 
-func _multimesh(mesh: Mesh, buf: PackedFloat32Array, mat: Material) -> MultiMeshInstance3D:
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	# Instance colours are white but enabled: without them the Compatibility renderer
-	# feeds the custom data into COLOR.
-	mm.use_colors = true
-	mm.use_custom_data = true
-	mm.mesh = mesh
-	@warning_ignore("integer_division")
-	mm.instance_count = buf.size() / 20
-	mm.buffer = buf
-	var mmi := MultiMeshInstance3D.new()
-	mmi.multimesh = mm
-	mmi.material_override = mat
-	return mmi
-
+## Impostor quad: 4 corners, UV 0..1 (positions are built in the shader).
+func _impostor_quad() -> ArrayMesh:
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = PackedVector3Array([Vector3(-1, 0, -1), Vector3(1, 0, -1), Vector3(1, 30, 1), Vector3(-1, 30, 1)])
+	arrays[Mesh.ARRAY_NORMAL] = PackedVector3Array([Vector3.UP, Vector3.UP, Vector3.UP, Vector3.UP])
+	arrays[Mesh.ARRAY_TEX_UV] = PackedVector2Array([Vector2(0, 1), Vector2(1, 1), Vector2(1, 0), Vector2(0, 0)])
+	arrays[Mesh.ARRAY_COLOR] = PackedColorArray([Color.WHITE, Color.WHITE, Color.WHITE, Color.WHITE])
+	arrays[Mesh.ARRAY_INDEX] = PackedInt32Array([0, 1, 2, 0, 2, 3])
+	var m := ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return m
 
 # ----------------------------------------------------------------- village ---
 

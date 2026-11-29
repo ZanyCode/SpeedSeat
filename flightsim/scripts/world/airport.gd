@@ -45,6 +45,9 @@ func _build_paved() -> void:
 	mat.shader = load("res://shaders/paved.gdshader")
 	mat.set_shader_parameter("mask_tex", mask_tex)
 	mat.set_shader_parameter("detail_tex", WorldNoiseTextures.detail_texture())
+	for t in ["asphalt", "concrete"]:
+		mat.set_shader_parameter(t + "_tex", load("res://assets/airport/%s_albedo.png" % t))
+		mat.set_shader_parameter(t + "_nrm", load("res://assets/airport/%s_normal.png" % t))
 	mat.set_shader_parameter("mask_rect", Vector4(_mask_rect.position.x, _mask_rect.position.y, w * MASK_PX, h * MASK_PX))
 	mat.set_shader_parameter("runway_center", AirportLayout.RUNWAY_CENTER)
 	mat.set_shader_parameter("runway_half_length", AirportLayout.RUNWAY_LENGTH * 0.5)

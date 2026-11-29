@@ -38,6 +38,9 @@ const DENSITY_BUCKETS := 64
 
 ## Preset table. Factors (*_scale, fog_density) are relative to what the builders made;
 ## absolute values are used as given. `null` keeps the built value.
+## ssao / ssil are Forward+ only (Compatibility ignores them). tex_detail = distance (m) up
+## to which the terrain samples its photo textures, tex_normals = terrain normal-map range
+## (0 = no normal taps, halves the texture fetches on LOW).
 const PRESETS := {
 	Preset.LOW: {
 		"shadows": false, "shadow_distance": null, "shadow_splits": 2, "shadow_atlas": 2048,
@@ -45,6 +48,7 @@ const PRESETS := {
 		"msaa": Viewport.MSAA_DISABLED, "fxaa": false, "render_scale": 0.8,
 		"veg_density": 0.5, "veg_distance": 0.6, "terrain_lod": 0.55,
 		"glow": false, "camera_far": 12000.0, "fog_density": 1.8, "ssao": false, "clouds": 0.0,
+		"ssil": false, "tex_detail": 900.0, "tex_normals": 0.0,
 	},
 	Preset.MEDIUM: {
 		"shadows": true, "shadow_distance": 250.0, "shadow_splits": 2, "shadow_atlas": 2048,
@@ -52,20 +56,23 @@ const PRESETS := {
 		"msaa": Viewport.MSAA_DISABLED, "fxaa": true, "render_scale": 1.0,
 		"veg_density": 0.75, "veg_distance": 0.8, "terrain_lod": 0.75,
 		"glow": true, "camera_far": 20000.0, "fog_density": 1.2, "ssao": false, "clouds": 0.5,
+		"ssil": false, "tex_detail": 1500.0, "tex_normals": 250.0,
 	},
 	Preset.HIGH: {
 		"shadows": true, "shadow_distance": null, "shadow_splits": 2, "shadow_atlas": 4096,
 		"soft_shadow_quality": RenderingServer.SHADOW_QUALITY_SOFT_LOW,
 		"msaa": Viewport.MSAA_2X, "fxaa": false, "render_scale": 1.0,
 		"veg_density": 1.0, "veg_distance": 1.0, "terrain_lod": 1.0,
-		"glow": true, "camera_far": null, "fog_density": 1.0, "ssao": false, "clouds": 1.0,
+		"glow": true, "camera_far": null, "fog_density": 1.0, "ssao": true, "clouds": 1.0,
+		"ssil": false, "tex_detail": null, "tex_normals": null,
 	},
 	Preset.ULTRA: {
 		"shadows": true, "shadow_distance": 600.0, "shadow_splits": 4, "shadow_atlas": 4096,
 		"soft_shadow_quality": RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM,
 		"msaa": Viewport.MSAA_4X, "fxaa": false, "render_scale": 1.0,
 		"veg_density": 1.0, "veg_distance": 1.35, "terrain_lod": 1.4,
-		"glow": true, "camera_far": null, "fog_density": 1.0, "ssao": true, "clouds": 1.0,  # SSAO: Forward+ only
+		"glow": true, "camera_far": null, "fog_density": 1.0, "ssao": true, "clouds": 1.0,
+		"ssil": true, "tex_detail": 3200.0, "tex_normals": 700.0,
 	},
 }
 
@@ -186,6 +193,7 @@ static func apply_preset(root: Node, p: Preset) -> void:
 	var island := root.get_node_or_null("Island")
 	if island:
 		_apply_terrain(island, float(cfg["terrain_lod"]))
+		_apply_terrain_textures(island, cfg)
 	var veg := root.get_node_or_null("Vegetation")
 	if veg:
 		_apply_vegetation(veg, float(cfg["veg_density"]), float(cfg["veg_distance"]))
@@ -230,6 +238,7 @@ static func _apply_environment(env: Environment, cfg: Dictionary, forward_plus: 
 	var glow0: bool = _base(env, "glow_enabled")
 	var fog0: float = _base(env, "fog_density")
 	var ssao0: bool = _base(env, "ssao_enabled")
+	var ssil0: bool = _base(env, "ssil_enabled")
 	env.glow_enabled = glow0 and bool(cfg["glow"])
 	env.fog_density = fog0 * float(cfg["fog_density"])
 	# SSAO is a Forward+ effect (Compatibility ignores it); subtle, large-radius AO only.
@@ -239,6 +248,13 @@ static func _apply_environment(env: Environment, cfg: Dictionary, forward_plus: 
 		env.ssao_intensity = 1.2
 	else:
 		env.ssao_enabled = ssao0
+	# SSIL: green bounce light under the canopy and warm bounce off sand / runway (Forward+).
+	if forward_plus and bool(cfg.get("ssil", false)):
+		env.ssil_enabled = true
+		env.ssil_radius = 6.0
+		env.ssil_intensity = 0.8
+	else:
+		env.ssil_enabled = ssil0
 
 
 ## Terrain chunks: LOD0 "Chunk_x_z" ends / LOD1 "Chunk_x_z_far" begins at the LOD distance.
@@ -257,10 +273,35 @@ static func _apply_terrain(island: Node, lod_scale: float) -> void:
 				gi.visibility_range_end = e0 * lod_scale
 
 
+## Terrain photo-texture range and normal-map range (terrain.gdshader uniforms).
+static func _apply_terrain_textures(island: Node, cfg: Dictionary) -> void:
+	var done := {}
+	for c in island.get_children():
+		var gi := c as GeometryInstance3D
+		if gi == null:
+			continue
+		var mat := gi.material_override as ShaderMaterial
+		if mat == null and gi is MeshInstance3D and (gi as MeshInstance3D).mesh \
+				and (gi as MeshInstance3D).mesh.get_surface_count() > 0:
+			mat = (gi as MeshInstance3D).mesh.surface_get_material(0) as ShaderMaterial
+		if mat == null or done.has(mat) or mat.get_shader_parameter("tex_detail_range") == null:
+			continue
+		done[mat] = true
+		for pair: Array in [["tex_detail_range", "tex_detail"], ["normal_range", "tex_normals"]]:
+			var key: String = "gfx_base_sp_" + pair[0]
+			if not mat.has_meta(key):
+				mat.set_meta(key, float(mat.get_shader_parameter(pair[0])))
+			var v: Variant = cfg.get(pair[1])
+			mat.set_shader_parameter(pair[0], float(mat.get_meta(key)) if v == null else float(v))
+
+
 ## Near meshes (Palms_*, Trees_*, Bushes_*) and far impostors (FarTrees_*, FarPalms_*).
 ## Distances shrink by `dist` while keeping the chunk margins, so the near/far hand-over
 ## stays seamless; density thins instances by a position hash.
 static func _apply_vegetation(veg: Node, density: float, dist: float) -> void:
+	if veg.has_method("apply_vegetation_quality"):
+		veg.call("apply_vegetation_quality", density, dist)
+		return
 	var consts: Dictionary = (veg.get_script() as Script).get_script_constant_map() if veg.get_script() else {}
 	var palm_near: float = consts.get("PALM_NEAR", 0.0)
 	var tree_near: float = consts.get("TREE_NEAR", 0.0)

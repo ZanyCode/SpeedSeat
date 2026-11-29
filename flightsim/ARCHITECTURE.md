@@ -1,7 +1,9 @@
 # SpeedSeat Flight — architecture & contracts
 
-Godot **4.7.1**, GDScript only, **no external assets**: every mesh, texture and sound is
-generated in code (procedural) so the project is self-contained and licence-free.
+Godot **4.7.1**, GDScript only. Meshes, textures and sounds are generated in code, except the
+**CC0** assets in `assets/` (Poly Haven plant models baked into game meshes / impostor sheets,
+photo textures for terrain and runway; list + sources in `assets/CREDITS.md`). Everything stays
+licence-free; only CC0 assets may be added.
 
 ## Target hardware
 Target: max quality on High/Ultra (Forward+ default, e.g. RTX 3050), Low/Medium must run well on older GPUs (GTX 965M laptop, Intel HD 5600).
@@ -27,7 +29,7 @@ Main (main.gd)
 ├─ Island           scripts/world/island.gd               terrain mesh + beaches
 ├─ Water            scripts/world/water.gd + shaders/water.gdshader
 ├─ Airport          scripts/world/airport.gd              runway, markings, apron, hangar, tower, windsock
-├─ Vegetation       scripts/world/vegetation.gd           palms, bushes (MultiMesh)
+├─ Vegetation       scripts/world/vegetation.gd           plants, rocks, village (MultiMesh + impostors)
 ├─ Aircraft         scripts/aircraft/aircraft.gd          flight model (Node3D, own integration)
 │  └─ CessnaModel   scripts/aircraft/cessna_model.gd      procedural visual model + cockpit
 ├─ CameraRig        scripts/aircraft/camera_rig.gd        cockpit / chase / orbit / tower views
@@ -90,6 +92,25 @@ to `127.0.0.1:20777` at 60 Hz; the existing SpeedSeat backend parses it unchange
 `packetFormat` = 2172 (parsed with the F1 25 layout; the SpeedSeat UI shows it as "SpeedSeat Flight (Cessna)"). gForceLateral/Longitudinal
 are derived from `accel_body_g` plus an attitude cue (pitch/roll), gains in
 `user://settings.cfg` `[telemetry]`.
+
+## World look (terrain, vegetation)
+* `Island` computes per-vertex zone weights (dry leeward scrub, montane cloud forest,
+  mangrove, cultivated, plus sand / forest / rock) from height, slope, sea distance,
+  windward east vs. leeward west and a moisture noise; `Island.grid_zones()` shares the same
+  map with `Vegetation`. `shaders/terrain.gdshader` blends 10 photo texture layers
+  (`assets/terrain/terrain_*.png`, Texture2DArray) with two-tap anti-tiling, macro variation,
+  dirt roads from `Island.ROADS` and world-space normal maps.
+* `Vegetation` scatters ~20 species (`assets/vegetation/plant_db.gd`, meshes in
+  `assets/vegetation/meshes/`, one 8×8 atlas) per zone. Near: one MultiMesh per species
+  (`Near_<id>`, `shaders/veg_near.gdshader`) rebuilt from 80 m cells around the camera when
+  it moved > 12 m. Far: chunked impostor MultiMeshes (`FarBig_*`, `FarMid_*`, `FarSmall_*`,
+  `shaders/veg_impostor.gdshader`, 8 azimuths × 3 elevations + top). Near and far cross-fade
+  with a screen-door dither. `apply_vegetation_quality(density, dist)` is the preset hook.
+* Graphics presets (`scripts/settings/graphics_settings.gd`) scale vegetation density and
+  range, terrain texture / normal-map range, shadows, and the Forward+ extras (SSAO on HIGH,
+  SSAO + SSIL on ULTRA).
+* The plant bake pipeline (Blender scripts) lives outside the repo; the baked results are
+  committed.
 
 ## Testing
 * Headless logic tests: `godot --headless --path flightsim -s tests/run_tests.gd`

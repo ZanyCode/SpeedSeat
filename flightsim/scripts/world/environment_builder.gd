@@ -39,6 +39,7 @@ func _build() -> void:
 	environment.tonemap_mode = Environment.TONE_MAPPER_AGX
 	environment.tonemap_exposure = 1.0
 	environment.tonemap_white = 6.0
+	environment.tonemap_agx_white = 10.0   # default 16.3 leaves sunlit sand / clouds grey-flat
 
 	environment.glow_enabled = true
 	environment.glow_intensity = 0.35
@@ -136,3 +137,7 @@ func set_hour(h: float) -> void:
 	environment.fog_light_color = fog_col
 	environment.fog_sun_scatter = 0.25 * day
 	environment.ambient_light_energy = lerpf(0.45, 0.6, day)
+	# Low sun: AgX flattens the warm light into beige; add contrast and saturation so
+	# golden hour keeps deep greens, blue water and orange light.
+	environment.tonemap_agx_contrast = lerpf(1.25, 1.42, warm * day)
+	environment.adjustment_saturation = lerpf(1.12, 1.26, warm * day)

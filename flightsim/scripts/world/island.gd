@@ -49,18 +49,36 @@ const PEAKS: Array[Vector4] = [
 	Vector4(-1150.0, -600.0, 520.0, 95.0),
 ]
 
+## Pitons-style volcanic plug on the western coast: (x, z, base radius, height).
+const SPIRE := Vector4(-1380.0, -880.0, 260.0, 255.0)
+## Village (cultivated land around it); vegetation.gd builds the houses here.
+const VILLAGE_CENTER := Vector2(1160.0, 600.0)
+
+## Dirt roads (polylines, XZ) drawn by the terrain shader and kept free of trees:
+## airport apron -> village, village -> hillside gardens.
+const ROADS: Array[PackedVector2Array] = [
+	[Vector2(112.0, 412.0), Vector2(320.0, 404.0), Vector2(600.0, 428.0), Vector2(840.0, 492.0),
+		Vector2(1010.0, 556.0), Vector2(1160.0, 600.0)],
+	[Vector2(1160.0, 600.0), Vector2(1255.0, 470.0), Vector2(1320.0, 300.0), Vector2(1460.0, 140.0),
+		Vector2(1560.0, 40.0)],
+]
+
 static var _n_coast: FastNoiseLite
 static var _n_hills: FastNoiseLite
 static var _n_detail: FastNoiseLite
 static var _n_reef: FastNoiseLite
 static var _n_ridge: FastNoiseLite
 static var _n_var: FastNoiseLite
+static var _n_gully: FastNoiseLite
+static var _n_moist: FastNoiseLite
+static var _n_mangrove: FastNoiseLite
 
 ## Grid data, row-major (NX + 1) * (NZ + 1).
 static var _gh := PackedFloat32Array()   # height
 static var _gd := PackedFloat32Array()   # coast distance
 static var _gn := PackedVector3Array()   # normal
 static var _gc := PackedColorArray()     # material weights (R sand, G jungle, B rock, A variation)
+static var _gz := PackedColorArray()     # vegetation zones (R dry/leeward, G montane, B mangrove, A cultivated)
 static var _rows: Array = []
 
 static var last_build_ms := 0
@@ -138,6 +156,10 @@ static func _ensure_noise() -> void:
 	_n_ridge = _make_noise(505, 1.0 / 260.0, 3)
 	_n_ridge.fractal_type = FastNoiseLite.FRACTAL_RIDGED
 	_n_var = _make_noise(606, 1.0 / 420.0, 3)
+	_n_gully = _make_noise(707, 1.0 / 22.0, 3)
+	_n_gully.fractal_type = FastNoiseLite.FRACTAL_RIDGED
+	_n_moist = _make_noise(808, 1.0 / 1100.0, 3)
+	_n_mangrove = _make_noise(909, 1.0 / 260.0, 2)
 
 
 static func _make_noise(seed_value: int, freq: float, octaves: int) -> FastNoiseLite:
@@ -209,13 +231,32 @@ static func _eval(x: float, z: float) -> Vector2:
 			continue
 		var prof := t * t * (3.0 - 2.0 * t)
 		if i == 0:
-			prof = 0.55 * pow(t, 1.9) + 0.45 * prof
-			prof -= 0.07 * exp(-pow(dist / 85.0, 2.0))  # small crater
+			# Inside r = 110 the cone stops rising: a flat crater floor.
+			var tc := 1.0 - maxf(dist, 110.0) / p.z
+			prof = 0.55 * pow(tc, 1.9) + 0.45 * tc * tc * (3.0 - 2.0 * tc)
+			# Crater: a raised rim around a deep bowl.
+			prof += 0.05 * exp(-pow((dist - 185.0) / 55.0, 2.0))
+			prof -= 0.24 * (1.0 - smoothstep(90.0, 200.0, dist))
+			# Radial erosion gullies running from the rim down the flanks (ridged noise in
+			# polar coordinates, stretched along the radius).
+			var ang := atan2(z - p.y, x - p.x)
+			var gk := 125.0
+			var gully := 0.5 + 0.5 * _n_gully.get_noise_3d(cos(ang) * gk, sin(ang) * gk, dist * 0.07)
+			prof *= 1.0 - 0.16 * gully * smoothstep(170.0, 320.0, dist) * (1.0 - smoothstep(900.0, 1250.0, dist))
 		m += p.w * prof
 	if m > 0.0:
 		var ridge := _n_ridge.get_noise_2d(x, z)
 		m *= 0.94 + 0.12 * ridge
 		h += m * smoothstep(-200.0, 260.0, d)
+
+	# Coastal spire (Pitons-like volcanic plug), rising straight out of the sea.
+	var sd := Vector2(x - SPIRE.x, z - SPIRE.y).length()
+	if sd < SPIRE.z:
+		var st := 1.0 - sd / SPIRE.z
+		var sp := SPIRE.w * pow(st, 1.35) * (1.0 - 0.08 * pow(st, 8.0))
+		var ang2 := atan2(z - SPIRE.y, x - SPIRE.x)
+		sp *= 1.0 - 0.12 * (0.5 + 0.5 * _n_gully.get_noise_3d(cos(ang2) * 60.0, sin(ang2) * 60.0, sd * 0.1)) * st
+		h = maxf(h, lerpf(h, sp, smoothstep(0.0, 0.25, st)))
 
 	# Approach corridors: keep the terrain below a ~3 deg obstacle clearance surface
 	# beyond both runway ends (blended out sideways and with distance).
@@ -247,7 +288,8 @@ static func _sand_weight(x: float, z: float, h: float, d: float) -> float:
 
 
 static func _rock_weight(h: float, slope: float) -> float:
-	return maxf(smoothstep(0.55, 0.85, slope), smoothstep(270.0, 340.0, h) * 0.85)
+	# Cloud forest reaches ~320 m; above it bare volcanic rock and scree.
+	return maxf(smoothstep(0.65, 0.95, slope), smoothstep(305.0, 355.0, h) * 0.85)
 
 
 static func _flat_weight(x: float, z: float) -> float:
@@ -279,6 +321,7 @@ static func ensure_grid() -> void:
 	for r in NZ + 1:
 		_gn.append_array(_rows[r][0])
 		_gc.append_array(_rows[r][1])
+		_gz.append_array(_rows[r][2])
 	_rows.clear()
 	last_build_ms = Time.get_ticks_msec() - t0
 
@@ -300,8 +343,10 @@ static func _grid_row_pass2(r: int) -> void:
 	var z := GRID_Z0 + r * CELL
 	var ns := PackedVector3Array()
 	var cs := PackedColorArray()
+	var zs := PackedColorArray()
 	ns.resize(NX + 1)
 	cs.resize(NX + 1)
+	zs.resize(NX + 1)
 	var stride := NX + 1
 	var rm := maxi(r - 1, 0)
 	var rp := mini(r + 1, NZ)
@@ -319,14 +364,45 @@ static func _grid_row_pass2(r: int) -> void:
 		var slope := Vector2(dx, dz).length()
 		var sand := _sand_weight(x, z, h, d)
 		var rock := _rock_weight(h, slope)
-		var jungle := smoothstep(40.0, 260.0, d) * clampf(0.6 + 1.2 * v, 0.0, 1.0)
-		jungle *= 1.0 - 0.95 * _flat_weight(x, z)
+		# --- Vegetation zones (shared by the terrain shader and the vegetation scatter) ---
+		# Moisture: the easterly trade wind rains out on the windward (east) side and on the
+		# mountain; valleys collect water; the leeward west and low hills stay dry.
+		var lap := (_gh[r * stride + cm] + _gh[r * stride + cp] + _gh[rm * stride + c] + _gh[rp * stride + c]) * 0.25 - h
+		var east := smoothstep(-1600.0, 2600.0, x)
+		var moist := 0.34 + 0.5 * east + 0.42 * smoothstep(70.0, 260.0, h) + 0.32 * _n_moist.get_noise_2d(x, z) \
+			+ clampf(lap * 0.12, -0.15, 0.3)
+		moist = clampf(moist, 0.0, 1.0)
+		var montane := smoothstep(195.0, 265.0, h) * (1.0 - smoothstep(320.0, 360.0, h))
+		var dry := (1.0 - smoothstep(0.22, 0.44, moist)) * (1.0 - smoothstep(140.0, 220.0, h)) * (1.0 - 0.7 * _flat_weight(x, z))
+		var vdist := Vector2(x - VILLAGE_CENTER.x, z - VILLAGE_CENTER.y).length()
+		var cult := (1.0 - smoothstep(260.0, 520.0, vdist + 120.0 * _n_mangrove.get_noise_2d(x * 1.7, z * 1.7))) \
+			* (1.0 - smoothstep(35.0, 70.0, h)) * smoothstep(25.0, 60.0, d)
+		var mang := smoothstep(0.12, 0.38, _n_mangrove.get_noise_2d(x, z)) * smoothstep(-55.0, -8.0, d) \
+			* (1.0 - smoothstep(20.0, 55.0, d)) * (1.0 - smoothstep(1.8, 3.2, h)) * smoothstep(0.35, 0.55, moist)
+		mang *= 1.0 - _flat_weight(x, z)
+		mang *= smoothstep(250.0, 400.0, vdist)
+		var jungle := smoothstep(30.0, 170.0, d) * smoothstep(0.33, 0.56, moist) * clampf(0.75 + 1.1 * v, 0.0, 1.0)
+		jungle = maxf(jungle, montane * 0.9)
+		jungle *= (1.0 - 0.95 * _flat_weight(x, z)) * (1.0 - 0.85 * cult)
+		jungle = clampf(jungle + mang * 0.6, 0.0, 1.0)
+		# Stream beds: concave drainage lines (mostly the volcano's radial gullies) show
+		# their stony bed and break the canopy into ribbons.
+		var stream := smoothstep(1.2, 3.2, lap) * smoothstep(12.0, 40.0, h) * (1.0 - smoothstep(320.0, 360.0, h)) \
+			* (1.0 - _flat_weight(x, z))
+		rock = maxf(rock, 0.62 * stream)
+		# Crater: bare ash / volcanic rock floor and inner walls (Life fumaroles sit there).
+		var crater := 1.0 - smoothstep(150.0, 205.0, Vector2(x - PEAKS[0].x, z - PEAKS[0].y).length())
+		rock = maxf(rock, crater)
+		jungle *= 1.0 - crater
+		jungle *= 1.0 - 0.35 * stream
+		sand *= 1.0 - mang
 		if h < 0.0:
-			sand = 1.0
-			jungle = smoothstep(0.45, 0.75, v) * smoothstep(30.0, 150.0, -d)  # seagrass
+			sand = 1.0 - mang * 0.8
+			jungle = maxf(smoothstep(0.45, 0.75, v) * smoothstep(30.0, 150.0, -d), mang * 0.5)  # seagrass / mangrove
 			rock = 0.0
 		cs[c] = Color(sand, jungle, rock, v)
-	_rows[r] = [ns, cs]
+		zs[c] = Color(dry, montane, mang, cult)
+	_rows[r] = [ns, cs, zs]
 
 
 ## Bilinear height from the precomputed grid (matches the rendered mesh closely).
@@ -359,6 +435,12 @@ static func grid_weights(i: int) -> Color:
 	return _gc[i]
 
 
+## Vegetation zones at a grid vertex: R dry/leeward scrub, G montane cloud forest,
+## B mangrove, A cultivated (village gardens).
+static func grid_zones(i: int) -> Color:
+	return _gz[i]
+
+
 static func grid_normal(i: int) -> Vector3:
 	return _gn[i]
 
@@ -376,6 +458,14 @@ func _ready() -> void:
 	var mat := ShaderMaterial.new()
 	mat.shader = load("res://shaders/terrain.gdshader")
 	mat.set_shader_parameter("detail_tex", WorldNoiseTextures.detail_texture())
+	mat.set_shader_parameter("albedo_tex", load("res://assets/terrain/terrain_albedo.png"))
+	mat.set_shader_parameter("normal_tex", load("res://assets/terrain/terrain_normal.png"))
+	var segs := PackedVector4Array()
+	for road in ROADS:
+		for i in road.size() - 1:
+			segs.append(Vector4(road[i].x, road[i].y, road[i + 1].x, road[i + 1].y))
+	mat.set_shader_parameter("roads", segs)
+	mat.set_shader_parameter("road_count", segs.size())
 	var idx0 := _grid_indices(CHUNK_CELLS)
 	var idx1 := _grid_indices(LOD1_CELLS)
 	var chunks := 0
@@ -450,9 +540,13 @@ func _chunk_instance(c0: int, r0: int, stride: int, idx: PackedInt32Array, mat: 
 	var verts := PackedVector3Array()
 	var norms := PackedVector3Array()
 	var cols := PackedColorArray()
+	var uv1 := PackedVector2Array()
+	var uv2 := PackedVector2Array()
 	verts.resize(w * w)
 	norms.resize(w * w)
 	cols.resize(w * w)
+	uv1.resize(w * w)
+	uv2.resize(w * w)
 	var paved := paved_rects()
 	var k := 0
 	for rr in w:
@@ -471,16 +565,23 @@ func _chunk_instance(c0: int, r0: int, stride: int, idx: PackedInt32Array, mat: 
 			verts[k] = Vector3(x, y, z)
 			norms[k] = _gn[gi]
 			cols[k] = _gc[gi]
+			var zn := _gz[gi]
+			uv1[k] = Vector2(zn.r, zn.g)
+			uv2[k] = Vector2(zn.b, zn.a)
 			k += 1
 	for p in _perimeter(n):
 		verts.append(verts[p] - Vector3(0.0, SKIRT_DEPTH, 0.0))
 		norms.append(norms[p])
 		cols.append(cols[p])
+		uv1.append(uv1[p])
+		uv2.append(uv2[p])
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = verts
 	arrays[Mesh.ARRAY_NORMAL] = norms
 	arrays[Mesh.ARRAY_COLOR] = cols
+	arrays[Mesh.ARRAY_TEX_UV] = uv1
+	arrays[Mesh.ARRAY_TEX_UV2] = uv2
 	arrays[Mesh.ARRAY_INDEX] = idx
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
