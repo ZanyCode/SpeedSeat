@@ -1,0 +1,209 @@
+#include "SpeedSeatTelemetry.h"
+#include "FlightModel.h"
+#include "Sockets.h"
+#include "SocketSubsystem.h"
+#include "IPAddress.h"
+#include "Misc/ConfigCacheIni.h"
+#include "Misc/Paths.h"
+#include "Math/UnrealMathUtility.h"
+
+namespace
+{
+	constexpr int32 F1HeaderSize = 29;
+	constexpr int32 F1CarMotionSize = 60;
+	constexpr int32 F1NumCars = 22;
+	constexpr float TelemetryFadeTime = 1.f;
+	constexpr float TeleportDistanceCm = 5000.f;
+
+	template <typename T>
+	void Put(TArray<uint8>& P, int32 Offset, T Value)
+	{
+		// Windows / x64 is little endian like the F1 packets.
+		FMemory::Memcpy(P.GetData() + Offset, &Value, sizeof(T));
+	}
+
+	int16 Unit16(float V) { return int16(FMath::Clamp(V, -1.f, 1.f) * 32767.f); }
+
+	FString TelemetrySettingsPath() { return FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("settings.ini")); }
+}
+
+FSpeedSeatTelemetry::FSpeedSeatTelemetry()
+{
+	Packet.SetNumZeroed(F1HeaderSize + F1CarMotionSize * F1NumCars);
+	SessionUid = (uint64(FMath::Rand()) << 32) ^ uint64(FMath::Rand()) ^ uint64(FPlatformTime::Cycles64());
+	LoadSettings();
+
+	ISocketSubsystem* Ss = ISocketSubsystem::Get(PLATFORM_SOCKETSUBSYSTEM);
+	if (Ss)
+	{
+		Socket = Ss->CreateSocket(NAME_DGram, TEXT("SpeedSeatTelemetry"), false);
+		Addr = Ss->CreateInternetAddr();
+		bool bValid = false;
+		Addr->SetIp(*Host, bValid);
+		Addr->SetPort(Port);
+		if (!bValid)
+		{
+			UE_LOG(LogTemp, Warning, TEXT("SpeedSeat telemetry: invalid host '%s'"), *Host);
+		}
+	}
+}
+
+FSpeedSeatTelemetry::~FSpeedSeatTelemetry()
+{
+	if (Socket)
+	{
+		Socket->Close();
+		ISocketSubsystem::Get(PLATFORM_SOCKETSUBSYSTEM)->DestroySocket(Socket);
+		Socket = nullptr;
+	}
+}
+
+void FSpeedSeatTelemetry::LoadSettings()
+{
+	const FString Path = TelemetrySettingsPath();
+	FConfigFile Cfg;
+	Cfg.Read(Path);
+	const TCHAR* S = TEXT("telemetry");
+	if (!Cfg.Contains(S))
+	{
+		Cfg.SetString(S, TEXT("enabled"), TEXT("true"));
+		Cfg.SetString(S, TEXT("host"), *Host);
+		Cfg.SetInt64(S, TEXT("port"), Port);
+		Cfg.SetFloat(S, TEXT("rate_hz"), RateHz);
+		Cfg.SetFloat(S, TEXT("pitch_gain"), PitchGain);
+		Cfg.SetFloat(S, TEXT("roll_gain"), RollGain);
+		Cfg.SetFloat(S, TEXT("longitudinal_force_gain"), LongitudinalForceGain);
+		Cfg.SetFloat(S, TEXT("lateral_force_gain"), LateralForceGain);
+		Cfg.SetString(S, TEXT("invert_pitch"), TEXT("false"));
+		Cfg.SetString(S, TEXT("invert_roll"), TEXT("false"));
+		Cfg.SetFloat(S, TEXT("touchdown_gain"), TouchdownGain);
+		Cfg.SetFloat(S, TEXT("buffet_gain"), BuffetGain);
+		Cfg.Dirty = true;
+		Cfg.Write(Path);
+		return;
+	}
+	bool B = true;
+	if (Cfg.GetBool(S, TEXT("enabled"), B)) bEnabled = B;
+	Cfg.GetString(S, TEXT("host"), Host);
+	Cfg.GetInt(S, TEXT("port"), Port);
+	Cfg.GetFloat(S, TEXT("rate_hz"), RateHz);
+	RateHz = FMath::Clamp(RateHz, 10.f, 120.f);
+	Cfg.GetFloat(S, TEXT("pitch_gain"), PitchGain);
+	Cfg.GetFloat(S, TEXT("roll_gain"), RollGain);
+	Cfg.GetFloat(S, TEXT("longitudinal_force_gain"), LongitudinalForceGain);
+	Cfg.GetFloat(S, TEXT("lateral_force_gain"), LateralForceGain);
+	Cfg.GetFloat(S, TEXT("touchdown_gain"), TouchdownGain);
+	Cfg.GetFloat(S, TEXT("buffet_gain"), BuffetGain);
+	bool Inv = false;
+	if (Cfg.GetBool(S, TEXT("invert_pitch"), Inv)) PitchSign = Inv ? -1.f : 1.f;
+	if (Cfg.GetBool(S, TEXT("invert_roll"), Inv)) RollSign = Inv ? -1.f : 1.f;
+}
+
+FVector2D FSpeedSeatTelemetry::LiveCues(const FFlightModel& M) const
+{
+	float Roll, Pitch, Heading;
+	M.GetEulerDeg(Roll, Pitch, Heading);
+	const FVector& A = Lp2; // filtered specific force, g, body NED (x fwd, y right, z down)
+	const float Longitudinal = (A.X * LongitudinalForceGain + FMath::Sin(FMath::DegreesToRadians(Pitch)) * PitchGain) * PitchSign;
+	// Lateral cue with the F1 sign convention (as the Godot version since 2026-11-29), so the
+	// backend side-tilt setting that is right for F1 ("Reverse") is right here too.
+	const float Lateral = (-A.Y * LateralForceGain + FMath::Sin(FMath::DegreesToRadians(Roll)) * RollGain) * RollSign;
+	// touchdown bump (nose-down jolt) and stall buffet on top
+	const float Buffet = M.StallWarning > 0.3f && !M.bOnGround ? BuffetGain * M.StallWarning * FMath::Sin(BuffetPhase) : 0.f;
+	return FVector2D(Lateral + Buffet * 0.7f, Longitudinal - Bump + Buffet);
+}
+
+void FSpeedSeatTelemetry::Tick(float Dt, const FFlightModel& Model, bool bLive, const FVector& PosUe)
+{
+	if (!bEnabled || !Socket)
+	{
+		return;
+	}
+	SessionTime += Dt;
+	// filter the felt acceleration (Godot: 2 x 10 Hz)
+	const float Alpha = Dt / (Dt + 1.f / (2.f * PI * 10.f));
+	Lp1 += (Model.SpecificForceAvg - Lp1) * Alpha;
+	Lp2 += (Lp1 - Lp2) * Alpha;
+	if (Model.TouchdownCount != LastTouchdowns)
+	{
+		LastTouchdowns = Model.TouchdownCount;
+		Bump = FMath::Max(Bump, TouchdownGain * FMath::Max(Model.LastTouchdownSink, 0.f));
+	}
+	Bump = FMath::FInterpTo(Bump, 0.f, Dt, 6.f);
+	BuffetPhase += Dt * 2.f * PI * 8.f;
+	const bool bJumped = LastPos.X == TNumericLimits<float>::Max() || FVector::Dist(PosUe, LastPos) > TeleportDistanceCm;
+	LastPos = PosUe;
+	if (bJumped || bLive != bLiveState)
+	{
+		From = Out;
+		Fade = 0.f;
+		bLiveState = bLive;
+	}
+	Fade = FMath::Min(Fade + Dt / TelemetryFadeTime, 1.f);
+
+	Accum += Dt;
+	const float Interval = 1.f / RateHz;
+	if (Accum < Interval)
+	{
+		return;
+	}
+	Accum = FMath::Fmod(Accum, Interval);
+
+	const FVector2D Target = bLiveState ? LiveCues(Model) : FVector2D::ZeroVector;
+	const float T = FMath::SmoothStep(0.f, 1.f, Fade);
+	Out = FMath::Lerp(From, Target, T);
+	LastLateral = Out.X;
+	LastLongitudinal = Out.Y;
+	Send(Model, Out);
+}
+
+void FSpeedSeatTelemetry::Send(const FFlightModel& M, const FVector2D& Cues)
+{
+	++Frame;
+	FMemory::Memzero(Packet.GetData(), Packet.Num());
+	TArray<uint8>& P = Packet;
+	// --- header (29 bytes) ---
+	Put<uint16>(P, 0, PacketFormat);
+	Put<uint8>(P, 2, 25);   // gameYear
+	Put<uint8>(P, 3, 1);    // gameMajorVersion
+	Put<uint8>(P, 4, 0);    // gameMinorVersion
+	Put<uint8>(P, 5, 1);    // packetVersion
+	Put<uint8>(P, 6, 0);    // packetId: MOTION
+	Put<uint64>(P, 7, SessionUid);
+	Put<float>(P, 15, SessionTime);
+	Put<uint32>(P, 19, Frame);
+	Put<uint32>(P, 23, Frame);
+	Put<uint8>(P, 27, 0);   // playerCarIndex
+	Put<uint8>(P, 28, 255); // secondaryPlayerCarIndex
+
+	// --- car 0 motion (60 bytes), F1 world axes: x right, y up, z forward-ish ---
+	auto ToF1 = [](const FVector& Ned) { return FVector(Ned.Y, -Ned.Z, Ned.X); };
+	const FVector Pos = ToF1(M.PosNed);
+	const FVector Vel = ToF1(M.VelWorld());
+	const FVector Fwd = ToF1(M.Attitude.RotateVector(FVector(1, 0, 0)));
+	const FVector Right = ToF1(M.Attitude.RotateVector(FVector(0, 1, 0)));
+	float Roll, Pitch, Heading;
+	M.GetEulerDeg(Roll, Pitch, Heading);
+	const int32 O = F1HeaderSize;
+	Put<float>(P, O + 0, Pos.X);
+	Put<float>(P, O + 4, Pos.Y);
+	Put<float>(P, O + 8, Pos.Z);
+	Put<float>(P, O + 12, Vel.X);
+	Put<float>(P, O + 16, Vel.Y);
+	Put<float>(P, O + 20, Vel.Z);
+	Put<int16>(P, O + 24, Unit16(Fwd.X));
+	Put<int16>(P, O + 26, Unit16(Fwd.Y));
+	Put<int16>(P, O + 28, Unit16(Fwd.Z));
+	Put<int16>(P, O + 30, Unit16(Right.X));
+	Put<int16>(P, O + 32, Unit16(Right.Y));
+	Put<int16>(P, O + 34, Unit16(Right.Z));
+	Put<float>(P, O + 36, float(Cues.X));            // gForceLateral
+	Put<float>(P, O + 40, float(Cues.Y));            // gForceLongitudinal
+	Put<float>(P, O + 44, -M.SpecificForceBody.Z);   // gForceVertical
+	Put<float>(P, O + 48, FMath::DegreesToRadians(Heading));
+	Put<float>(P, O + 52, FMath::DegreesToRadians(Pitch));
+	Put<float>(P, O + 56, FMath::DegreesToRadians(Roll));
+
+	int32 Sent = 0;
+	bLastSendOk = Socket->SendTo(P.GetData(), P.Num(), Sent, *Addr) && Sent == P.Num();
+}

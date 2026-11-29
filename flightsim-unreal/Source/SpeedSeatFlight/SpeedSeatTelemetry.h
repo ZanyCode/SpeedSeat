@@ -1,0 +1,68 @@
+#pragma once
+
+#include "CoreMinimal.h"
+
+class FSocket;
+class FFlightModel;
+
+/**
+ * Streams the aircraft's motion to the SpeedSeat backend as an F1 25-shaped motion packet
+ * (29-byte header + 22 x 60-byte CarMotionData, little endian) to UDP 127.0.0.1:20777,
+ * exactly like the Godot version (flightsim/scripts/telemetry/speedseat_telemetry.gd).
+ *
+ * "Car-equivalent" cues: nose up = accelerating car (seat tilts back), right bank = car
+ * turning left (seat lowers its right side). Gains in <Saved>/settings.ini [telemetry].
+ * Pausing / crashing / resetting fades the cues to neutral over one second.
+ */
+class SPEEDSEATFLIGHT_API FSpeedSeatTelemetry
+{
+public:
+	FSpeedSeatTelemetry();
+	~FSpeedSeatTelemetry();
+
+	bool bEnabled = true;
+	FString Host = TEXT("127.0.0.1");
+	int32 Port = 20777;
+	float RateHz = 60.f;
+	float PitchGain = 25.f;
+	float RollGain = 3.f;
+	float LongitudinalForceGain = 5.f;
+	float LateralForceGain = 3.f;
+	float PitchSign = 1.f;
+	/** Extra cues (0 = off): touchdown bump per m/s sink rate, stall buffet amplitude. */
+	float TouchdownGain = 0.12f;
+	float BuffetGain = 0.06f;
+	float RollSign = 1.f;
+
+	float LastLongitudinal = 0.f;
+	float LastLateral = 0.f;
+	bool bLastSendOk = false;
+
+	void LoadSettings();
+	/** bLive = false while paused / crashed: fade to neutral. PosUe in cm (for teleport detection). */
+	void Tick(float Dt, const FFlightModel& Model, bool bLive, const FVector& PosUe);
+
+	static constexpr uint16 PacketFormat = 2172; // "Cessna 172": >= 2023 -> F1 25 layout in the backend
+
+private:
+	FSocket* Socket = nullptr;
+	TSharedPtr<class FInternetAddr> Addr;
+	TArray<uint8> Packet;
+	float Accum = 0.f;
+	uint32 Frame = 0;
+	uint64 SessionUid = 0;
+	float SessionTime = 0.f;
+	float Fade = 1.f;
+	FVector2D From = FVector2D::ZeroVector;
+	FVector2D Out = FVector2D::ZeroVector;
+	bool bLiveState = true;
+	FVector LastPos = FVector(TNumericLimits<float>::Max());
+	// 2-pole 10 Hz low-pass on the specific force (sub-step average in, no aliasing of gear springs)
+	FVector Lp1 = FVector(0, 0, -1), Lp2 = FVector(0, 0, -1);
+	int32 LastTouchdowns = 0;
+	float Bump = 0.f;
+	float BuffetPhase = 0.f;
+
+	FVector2D LiveCues(const FFlightModel& M) const;
+	void Send(const FFlightModel& M, const FVector2D& Cues);
+};

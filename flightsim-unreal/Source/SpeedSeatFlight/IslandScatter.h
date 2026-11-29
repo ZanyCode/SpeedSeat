@@ -1,0 +1,82 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/Actor.h"
+#include "IslandScatter.generated.h"
+
+class UHierarchicalInstancedStaticMeshComponent;
+class UStaticMesh;
+
+USTRUCT(BlueprintType)
+struct FScatterLayer
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FString Name;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) TArray<TObjectPtr<UStaticMesh>> Meshes;
+	/** Instances per km^2 where the zone weight is 1, at preset "Episch" (scaled by the foliage quality). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float DensityPerKm2 = 200.f;
+	/** Zone map (0 = zones_a, 1 = zones_b) and channel (0..3 = R G B A); -1 = no zone map, use heights only. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 ZoneMap = -1;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 ZoneChannel = 0;
+	/** Zone weight is raised to this power (> 1 keeps plants in the zone core). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float ZonePower = 1.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float MinHeightM = -2.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float MaxHeightM = 800.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float MinSlopeDeg = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float MaxSlopeDeg = 35.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float ScaleMin = 0.8f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float ScaleMax = 1.3f;
+	/** Patchiness: 0 = uniform, 1 = only in noise patches (groups and clearings). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Clumping = 0.3f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float NoiseScaleM = 120.f;
+	/** Lean towards the slope normal (0 = upright, 1 = fully aligned). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float AlignToNormal = 0.f;
+	/** Random tilt in degrees (palms lean). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float RandomTiltDeg = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float SinkCm = 20.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float CullDistanceM = 4000.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) bool bCollision = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) bool bCastShadow = true;
+	/** Allow on surfaces below sea level (mangroves standing in water). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) bool bAllowInWater = false;
+};
+
+/**
+ * Places vegetation and rocks over the island at load time (deterministic seed), driven by the
+ * zone maps from Tools/make_island.py (Content/Data/zones_a.png, zones_b.png).
+ * Density follows the graphics preset (sg.FoliageQuality): "Niedrig" stays light for old
+ * laptops, "Kino" is not capped.
+ */
+UCLASS()
+class SPEEDSEATFLIGHT_API AIslandScatter : public AActor
+{
+	GENERATED_BODY()
+public:
+	AIslandScatter();
+	virtual void BeginPlay() override;
+	virtual void Tick(float DeltaSeconds) override;
+
+	UPROPERTY(EditAnywhere, Category = "Scatter") TArray<FScatterLayer> ScatterLayers;
+	/** Square covered by the zone maps, centred on the world origin (m). */
+	UPROPERTY(EditAnywhere, Category = "Scatter") float ExtentM = 10080.f;
+	UPROPERTY(EditAnywhere, Category = "Scatter") int32 Seed = 172;
+	/** Keep-out boxes (runway, apron, village plots): centre (cm), half size (m) in X/Y, yaw (deg) in Z. */
+	UPROPERTY(EditAnywhere, Category = "Scatter") TArray<FVector> KeepOutCentres;
+	UPROPERTY(EditAnywhere, Category = "Scatter") TArray<FVector> KeepOutHalfSizeYaw;
+	/** Rebuild when the graphics preset changes (checked once a second). */
+	UPROPERTY(EditAnywhere, Category = "Scatter") bool bFollowPreset = true;
+
+	UFUNCTION(BlueprintCallable, Category = "Scatter") void Rebuild();
+	/** Zone weight 0..1 at a world position (cm). */
+	float SampleZone(int32 Map, int32 Channel, const FVector& PosUe) const;
+
+private:
+	UPROPERTY(Transient) TArray<TObjectPtr<UHierarchicalInstancedStaticMeshComponent>> Components;
+	int32 BuiltQuality = -1;
+	struct FZoneImage { int32 W = 0, H = 0; TArray<uint8> Rgba; };
+	FZoneImage Zones[2];
+	bool LoadZones();
+	bool InKeepOut(const FVector& PosUe) const;
+	static int32 FoliageQuality();
+};

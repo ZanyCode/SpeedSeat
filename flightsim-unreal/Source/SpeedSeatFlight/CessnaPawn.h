@@ -1,0 +1,121 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/Pawn.h"
+#include "FlightModel.h"
+#include "FlightControls.h"
+#include "SpeedSeatTelemetry.h"
+#include "CessnaPawn.generated.h"
+
+class UStaticMeshComponent;
+class UAudioComponent;
+
+UENUM(BlueprintType)
+enum class EFlightCamera : uint8
+{
+	Cockpit,
+	Chase,
+	Orbit,
+	Tower
+};
+
+/**
+ * The player's Cessna 172. Owns the flight model (FFlightModel, fixed 240 Hz steps), reads the
+ * controls (keyboard + DirectInput wheel/joystick), streams SpeedSeat telemetry and provides
+ * the cameras (cockpit, chase, orbit, tower) through CalcCamera.
+ */
+UCLASS()
+class SPEEDSEATFLIGHT_API ACessnaPawn : public APawn
+{
+	GENERATED_BODY()
+
+public:
+	ACessnaPawn();
+
+	virtual void BeginPlay() override;
+	virtual void Tick(float DeltaSeconds) override;
+	virtual void CalcCamera(float DeltaTime, struct FMinimalViewInfo& OutResult) override;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<USceneComponent> Root;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<UStaticMeshComponent> Airframe;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<UStaticMeshComponent> Propeller;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<UStaticMeshComponent> AileronL;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<UStaticMeshComponent> AileronR;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<UStaticMeshComponent> Elevator;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<UStaticMeshComponent> Rudder;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<UStaticMeshComponent> FlapL;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<UStaticMeshComponent> FlapR;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<UStaticMeshComponent> PropDisc;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<UAudioComponent> EngineSound;
+
+	/** Mesh offset: the model's origin relative to the CG (cm, UE axes), applied to Airframe. */
+	UPROPERTY(EditAnywhere, Category = "Model") FVector ModelOffset = FVector::ZeroVector;
+	UPROPERTY(EditAnywhere, Category = "Model") FVector PropellerAxis = FVector(1, 0, 0);
+	UPROPERTY(EditAnywhere, Category = "Model") FVector AileronAxis = FVector(0, 1, 0);
+	UPROPERTY(EditAnywhere, Category = "Model") FVector ElevatorAxis = FVector(0, 1, 0);
+	UPROPERTY(EditAnywhere, Category = "Model") FVector RudderAxis = FVector(0, 0, 1);
+	UPROPERTY(EditAnywhere, Category = "Model") FVector FlapAxis = FVector(0, 1, 0);
+	/** Pilot eye point, cm, UE body axes (x fwd, y right, z up), relative to the CG. */
+	UPROPERTY(EditAnywhere, Category = "Camera") FVector EyePoint = FVector(-5.f, -28.f, 66.f);
+	UPROPERTY(EditAnywhere, Category = "Camera") FVector TowerLocation = FVector(0, 0, 0);
+	UPROPERTY(EditAnywhere, Category = "Camera") float CockpitFov = 80.f;
+
+	/** Sea level in UE units (cm): ground below it is water. */
+	UPROPERTY(EditAnywhere, Category = "World") float SeaLevel = 0.f;
+
+	// ---- state for the HUD ----
+	FFlightModel Model;
+	FFlightControlsInput Input;
+	TUniquePtr<FSpeedSeatTelemetry> Telemetry;
+	EFlightCamera CameraMode = EFlightCamera::Chase;
+	bool bHudVisible = true;
+	bool bAutopilot = false;
+	float CrashTimer = 0.f;
+	float VerticalSpeedMs = 0.f;
+	float AltitudeAglM = 0.f;
+	int32 FlapNotch = 0;
+
+	UFUNCTION(BlueprintCallable) void ResetToRunway();
+	UFUNCTION(BlueprintCallable) void ResetAirborne(float AltitudeM = 400.f, float SpeedKt = 100.f);
+	void SetMenuOpen(bool bOpen);
+	bool IsMenuOpen() const { return bMenuOpen; }
+
+	/** UE <-> flight model frames. */
+	static FVector NedToUe(const FVector& Ned) { return FVector(Ned.X, Ned.Y, -Ned.Z) * 100.f; }
+	static FVector UeToNed(const FVector& Ue) { return FVector(Ue.X, Ue.Y, -Ue.Z) * 0.01f; }
+
+private:
+	bool bMenuOpen = false;
+	FVector RunwayStartUe = FVector::ZeroVector;
+	float RunwayHeadingDeg = 0.f;
+	FVector ChaseLoc = FVector::ZeroVector;
+	bool bChaseInit = false;
+	float LookYaw = 0.f, LookPitch = 0.f;
+	float OrbitYaw = 180.f, OrbitPitch = -12.f, OrbitDist = 1600.f;
+	FVector PrevVelWorld = FVector::ZeroVector;
+	TMap<FName, FQuat> RestRotations;
+	float PropAngle = 0.f;
+	float ApTime = 0.f;
+	// -demo[=seconds]: autopilot, cycles the cameras, takes screenshots, quits (for videos / previews)
+	bool bDemo = false;
+	float DemoDuration = 60.f;
+	float DemoTime = 0.f;
+	float DemoWait = 0.f;
+	int32 DemoShot = 0;
+	void UpdateDemo(float Dt);
+	// -shotlist=<file>: fixed photo cameras for review screenshots (see Tools/shots/*.txt)
+	struct FShot { FString Name; FVector CamUe; FRotator CamRot; float Fov = 70.f; bool bPlane = false; FVector PlaneNed; float PlaneHeading = 0.f; float PlaneBank = 0.f; };
+	TArray<FShot> Shots;
+	int32 ShotIndex = -1;
+	float ShotTimer = 0.f;
+	FString ShotDir;
+	void UpdateShots(float Dt);
+
+	FGroundSample QueryGround(const FVector& WorldNed) const;
+	void FindRunwayStart();
+	void ApplyActions(float Dt);
+	void SyncTransform();
+	void AnimateParts(float Dt);
+	void UpdateAutopilot(float Dt);
+	void RotatePart(UStaticMeshComponent* C, const FVector& Axis, float Deg);
+};

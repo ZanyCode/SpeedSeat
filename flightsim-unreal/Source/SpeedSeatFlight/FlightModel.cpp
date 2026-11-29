@@ -1,0 +1,404 @@
+#include "FlightModel.h"
+
+// Body NED: x forward, y right, z down (m, relative to the CG).
+const FVector FFlightModel::GearNose(1.60f, 0.f, 1.20f);
+const FVector FFlightModel::GearLeft(-0.35f, -1.25f, 1.20f);
+const FVector FFlightModel::GearRight(-0.35f, 1.25f, 1.20f);
+const FVector FFlightModel::TailSkid(-5.00f, 0.f, -0.04f);
+
+namespace
+{
+	const FVector Inertia(1285.f, 1825.f, 2667.f); // Ixx, Iyy, Izz (kg m^2)
+	constexpr float MaxElevator = 0.44f;   // rad (25 deg)
+	constexpr float MaxAileron = 0.30f;    // rad
+	constexpr float MaxRudder = 0.28f;     // rad
+	constexpr float MaxNoseSteer = 0.17f;  // rad (10 deg via rudder pedals)
+	constexpr float StaticThrust = 2270.f; // N (Godot / C172S: ~1850 N at Vy, ~1400 N at 124 kt)
+	constexpr float GearSpring = 60000.f;
+	constexpr float GearDamp = 6500.f;
+	constexpr float NoseSpring = 45000.f;
+	constexpr float NoseDamp = 4500.f;
+	constexpr float HardLandingCompression = 0.40f;
+	constexpr float MainGearSinkLimit = 4.3f;  // m/s at contact -> crash (Godot)
+	constexpr float NoseGearSinkLimit = 3.0f;
+	constexpr float EngineLag = 0.35f;        // s
+
+	float Smooth01(float E0, float E1, float X)
+	{
+		const float T = FMath::Clamp((X - E0) / (E1 - E0), 0.f, 1.f);
+		return T * T * (3.f - 2.f * T);
+	}
+
+	// Points that must never touch the ground (body NED).
+	const FVector CrashPoints[] = {
+		FVector(2.36f, 0.f, 0.985f),   // propeller tip, bottom
+		FVector(2.50f, 0.f, 0.02f),    // spinner
+		FVector(0.65f, -5.5f, -1.07f), // left wing tip
+		FVector(0.65f, 5.5f, -1.07f),  // right wing tip
+		FVector(0.2f, 0.f, -1.07f),    // cabin roof
+		FVector(-5.2f, 0.f, -1.5f),    // fin top
+		FVector(-5.0f, -1.72f, -0.12f),
+		FVector(-5.0f, 1.72f, -0.12f),
+	};
+}
+
+void FFlightModel::ResetOnRunway(const FVector& PosNedOnGround, float HeadingDeg)
+{
+	Attitude = FQuat(FVector(0, 0, 1), FMath::DegreesToRadians(HeadingDeg));
+	PosNed = PosNedOnGround - FVector(0, 0, GearNose.Z - 0.07f);
+	VelBody = FVector::ZeroVector;
+	Omega = FVector::ZeroVector;
+	LastVelWorld = FVector::ZeroVector;
+	bCrashed = false;
+	CrashReason.Reset();
+	bOnGround = true;
+	EngineRpm = 800.f;
+	ThrottleActual = 0.f;
+	bWasOnGround = true;
+	Accum = 0.f;
+}
+
+void FFlightModel::ResetAirborne(const FVector& PosNedCg, float HeadingDeg, float SpeedMs)
+{
+	Attitude = FQuat(FVector(0, 0, 1), FMath::DegreesToRadians(HeadingDeg));
+	PosNed = PosNedCg;
+	VelBody = FVector(SpeedMs, 0, 0);
+	Omega = FVector::ZeroVector;
+	LastVelWorld = VelWorld();
+	bCrashed = false;
+	CrashReason.Reset();
+	bOnGround = false;
+	EngineRpm = 2300.f;
+	ThrottleActual = 0.65f;
+	bWasOnGround = false;
+	Accum = 0.f;
+}
+
+FVector FFlightModel::AirVelBody() const
+{
+	// wind is weaker near the ground (log profile), gusts stronger over land and low
+	const float Agl = FMath::Max(-PosNed.Z, 0.f);
+	const float Profile = FMath::Clamp(FMath::Loge(FMath::Max(Agl, 0.5f) / 0.05f) / FMath::Loge(300.f / 0.05f), 0.3f, 1.f);
+	return VelBody - Attitude.UnrotateVector(WindNed * Profile + GustNed);
+}
+
+void FFlightModel::GetEulerDeg(float& RollDeg, float& PitchDeg, float& HeadingDeg) const
+{
+	const FQuat& Q = Attitude;
+	const float Roll = FMath::Atan2(2.f * (Q.W * Q.X + Q.Y * Q.Z), 1.f - 2.f * (Q.X * Q.X + Q.Y * Q.Y));
+	const float Pitch = FMath::Asin(FMath::Clamp(2.f * (Q.W * Q.Y - Q.Z * Q.X), -1.f, 1.f));
+	float Yaw = FMath::Atan2(2.f * (Q.W * Q.Z + Q.X * Q.Y), 1.f - 2.f * (Q.Y * Q.Y + Q.Z * Q.Z));
+	RollDeg = FMath::RadiansToDegrees(Roll);
+	PitchDeg = FMath::RadiansToDegrees(Pitch);
+	HeadingDeg = FMath::Fmod(FMath::RadiansToDegrees(Yaw) + 360.f, 360.f);
+}
+
+void FFlightModel::Step(float Dt)
+{
+	if (bCrashed)
+	{
+		return;
+	}
+	Accum += FMath::Min(Dt, 0.1f);
+	SfAccum = FVector::ZeroVector;
+	SfCount = 0;
+	while (Accum >= SubStep)
+	{
+		SubStepOnce(SubStep);
+		SfAccum += SpecificForceBody;
+		++SfCount;
+		Accum -= SubStep;
+		if (bCrashed)
+		{
+			break;
+		}
+	}
+	if (SfCount > 0)
+	{
+		SpecificForceAvg = SfAccum / float(SfCount);
+	}
+}
+
+void FFlightModel::GearForce(const FVector& Pb, float Spring, float Damp, float SteerRad, bool bBraked,
+	FVector& ForceBody, FVector& MomentBody, float& OutLoad, bool& bTouch, bool& bWaterHit)
+{
+	OutLoad = 0.f;
+	const FVector Pw = PosNed + Attitude.RotateVector(Pb);
+	const FGroundSample Gs = GroundQuery ? GroundQuery(Pw) : FGroundSample();
+	const float Pen = Pw.Z - Gs.GroundDown; // > 0: below the surface
+	if (Pen <= 0.f)
+	{
+		return;
+	}
+	bTouch = true;
+	if (Gs.bWater)
+	{
+		bWaterHit = true;
+		return;
+	}
+	if (Pen > HardLandingCompression)
+	{
+		bCrashed = true;
+		CrashReason = TEXT("Harte Landung");
+		return;
+	}
+	const FVector Vp = Attitude.RotateVector(VelBody + FVector::CrossProduct(Omega, Pb)); // world
+	// Too fast onto the ground: the gear breaks (Godot limits: 4.3 m/s mains, 3 m/s nose / tail).
+	const float SinkLimit = (Pb.Y == 0.f) ? NoseGearSinkLimit : MainGearSinkLimit;
+	if (!bWasOnGround && Vp.Z > 1.5f)
+	{
+		LastTouchdownSink = FMath::Max(LastTouchdownSink, Vp.Z);
+	}
+	if (Vp.Z > SinkLimit)
+	{
+		bCrashed = true;
+		CrashReason = TEXT("Harte Landung");
+		return;
+	}
+	float N = Spring * Pen + Damp * Vp.Z;
+	N = FMath::Max(N, 0.f);
+	OutLoad = N;
+
+	// Wheel heading on the ground plane.
+	const FVector WheelFwdBody(FMath::Cos(SteerRad), FMath::Sin(SteerRad), 0.f);
+	FVector Fwd = Attitude.RotateVector(WheelFwdBody);
+	Fwd.Z = 0.f;
+	Fwd = Fwd.GetSafeNormal();
+	const FVector Side(-Fwd.Y, Fwd.X, 0.f);
+	const float VLong = FVector::DotProduct(Vp, Fwd);
+	const float VLat = FVector::DotProduct(Vp, Side);
+
+	const float Brake = FMath::Max(Controls.Brake, Controls.bParkingBrake ? 1.f : 0.f);
+	const float MuRoll = Gs.bRunway ? 0.02f : 0.07f;   // grass / sand roll harder
+	const float MuLong = MuRoll + (bBraked ? 0.55f * Brake : 0.f);
+	const float MuLat = 0.8f;
+	const float FLong = -FMath::Clamp(VLong * 4000.f, -MuLong * N, MuLong * N);
+	const float FLat = -FMath::Clamp(VLat * 6000.f, -MuLat * N, MuLat * N);
+
+	const FVector Fw = FVector(0, 0, -N) + Fwd * FLong + Side * FLat;
+	const FVector Fb = Attitude.UnrotateVector(Fw);
+	ForceBody += Fb;
+	MomentBody += FVector::CrossProduct(Pb, Fb);
+}
+
+void FFlightModel::ComputeForces(FVector& F, FVector& M, float& OutNoseLoad)
+{
+	F = FVector::ZeroVector;
+	M = FVector::ZeroVector;
+
+	const FVector Va = AirVelBody();
+	const float V = Va.Size();
+	AirspeedMs = V;
+	// ISA density
+	const float Rho = 1.225f * FMath::Pow(FMath::Max(1.f - 2.2558e-5f * (-PosNed.Z), 0.5f), 4.2559f);
+	IasMs = V * FMath::Sqrt(Rho / 1.225f);
+	const float Flap = FlapsActual;
+	const float Elev = FMath::Clamp(Controls.Elevator + Controls.Trim * 0.6f, -1.f, 1.f);
+	const float De = Elev * MaxElevator;
+	const float Da = Controls.Aileron * MaxAileron;
+	float RudderIn = Controls.Rudder;
+
+	float Alpha = 0.f, Beta = 0.f;
+	if (V > 1.f)
+	{
+		Alpha = FMath::Atan2(Va.Z, Va.X);
+		Beta = FMath::Asin(FMath::Clamp(Va.Y / V, -1.f, 1.f));
+	}
+	if (Controls.bAutoRudder)
+	{
+		// Wheel without rudder axis (like Godot): on the ground the wheel steers the nose wheel,
+		// in the air the rudder coordinates the turn; blended over the speed.
+		const float Air = FMath::Clamp((V - 5.f) / 20.f, 0.f, 1.f) * (bOnGround ? 0.6f : 1.f);
+		const float Coord = Beta * 6.f + Omega.X * 0.15f + Controls.Aileron * 0.12f;
+		RudderIn = FMath::Clamp(RudderIn + FMath::Lerp(Controls.Aileron, Coord, Air), -1.f, 1.f);
+	}
+	const float Dr = RudderIn * MaxRudder;
+	AlphaDeg = FMath::RadiansToDegrees(Alpha);
+	BetaDeg = FMath::RadiansToDegrees(Beta);
+
+	// Height of the wing above the ground (ground effect).
+	float Hag = 100.f;
+	if (GroundQuery)
+	{
+		const FGroundSample Gs = GroundQuery(PosNed);
+		// high wing: 1.07 m above the CG
+		Hag = FMath::Max(Gs.GroundDown - PosNed.Z + 1.07f, 0.1f);
+	}
+
+	if (V > 1.f)
+	{
+		const float Qbar = 0.5f * Rho * V * V;
+		const float Pb = Omega.X * WingSpan / (2.f * V);
+		const float Qc = Omega.Y * Chord / (2.f * V);
+		const float Rb = Omega.Z * WingSpan / (2.f * V);
+
+		const float StallPos = FMath::DegreesToRadians(16.f - 2.5f * Flap);
+		const float StallNeg = FMath::DegreesToRadians(-13.f);
+		const float CLa = 5.143f;
+		const float CL0 = 0.31f + 0.75f * Flap;   // full flaps: CLmax +0.5 (Vso ~41 kt)
+		auto CLlin = [&](float A) { return CL0 + CLa * A; };
+		float CL;
+		float S = 0.f;
+		if (Alpha > StallPos)
+		{
+			// soft break: lift falls ~0.035 per degree and blends into the flat-plate curve over 15 deg
+			S = Smooth01(StallPos, StallPos + FMath::DegreesToRadians(15.f), Alpha);
+			const float CLmax = CLlin(StallPos) - 2.f * (Alpha - StallPos);
+			CL = FMath::Lerp(CLmax, 0.9f * FMath::Sin(2.f * Alpha), S);
+		}
+		else if (Alpha < StallNeg)
+		{
+			S = Smooth01(-StallNeg, -StallNeg + FMath::DegreesToRadians(5.f), -Alpha);
+			const float CLmin = CLlin(StallNeg) + 2.f * (StallNeg - Alpha);
+			CL = FMath::Lerp(CLmin, 1.0f * FMath::Sin(2.f * Alpha), S);
+		}
+		else
+		{
+			CL = CLlin(Alpha);
+		}
+		// separated flow over the tail: the elevator loses ~40 % of its authority in the stall
+		const float DeEff = De * (1.f - 0.4f * S);
+		CL += 3.9f * Qc - 0.43f * DeEff * 0.5f;
+		bStalled = S > 0.02f;   // past the critical angle of attack
+		StallWarning = Smooth01(StallPos - FMath::DegreesToRadians(5.f), StallPos, Alpha);
+
+		const float GeR = 16.f * Hag / WingSpan;
+		const float GroundEffect = (GeR * GeR) / (1.f + GeR * GeR); // 1 = no effect
+		const float CD = 0.027f + 0.054f * CL * CL * GroundEffect + 0.07f * Flap
+			+ 1.2f * S * FMath::Square(FMath::Sin(Alpha)) + 0.17f * FMath::Abs(Beta);
+		const float CY = -0.31f * Beta + 0.187f * Dr;
+		// roll damping breaks down in the stall; sideslip drops a wing (spin entry with rudder)
+		const float Cl = -0.089f * Beta - 0.47f * (1.f - 1.1f * S) * Pb + 0.096f * Rb + 0.178f * Da * (1.f - 0.5f * S) + 0.0147f * Dr
+			- S * (0.6f * Beta + 0.012f);
+		// Cm_alpha as JSBSim c172 (-1.8 range): full stall needs ~90 % elevator; flaps balloon a little
+		const float Cm = -0.015f - 1.7f * Alpha - 12.4f * Qc + 1.28f * DeEff + 0.04f * Flap
+			- 1.2f * S * FMath::Sin(Alpha);
+		const float Cn = 0.065f * Beta - 0.03f * Pb - 0.099f * Rb - 0.053f * Da + 0.0657f * Dr;
+
+		const float Ca = FMath::Cos(Alpha), Sa = FMath::Sin(Alpha);
+		F.X += Qbar * WingArea * (-CD * Ca + CL * Sa);
+		F.Z += Qbar * WingArea * (-CD * Sa - CL * Ca);
+		F.Y += Qbar * WingArea * CY;
+		M.X += Qbar * WingArea * WingSpan * Cl;
+		M.Y += Qbar * WingArea * Chord * Cm;
+		M.Z += Qbar * WingArea * WingSpan * Cn;
+	}
+	else
+	{
+		bStalled = false;
+		StallWarning = 0.f;
+	}
+
+	// Engine / propeller.
+	const float Thr = ThrottleActual;
+	const float U = Va.X;
+	// power vs throttle travel is not linear (75 % throttle ~ 84 % power); little thrust near idle for taxiing
+	const float PowerFrac = FMath::Pow(Thr, 0.6f) * FMath::Sqrt(Smooth01(0.f, 0.35f, Thr));
+	const float Thrust = PowerFrac * FMath::Max(StaticThrust - 14.f * U, 300.f);
+	// idle / windmilling propeller is drag, not thrust (glide ~9:1)
+	const float Windmill = 0.28f * U * FMath::Abs(U) * (1.f - Thr);
+	F.X += Thrust - Windmill;
+	const float Slow = FMath::Clamp(1.f - V / 50.f, 0.f, 1.f);
+	M.Z -= 250.f * Thr * Slow;   // P-factor: yaws left at full power, slow
+	M.X -= 120.f * Thr;          // engine torque rolls left
+
+	// Propwash gives the rudder some authority while taxiing.
+	if (bOnGround && V < 20.f)
+	{
+		M.Z += 600.f * Thr * Dr / MaxRudder;
+	}
+	// propwash over the elevator: some pitch authority at low speed with power
+	M.Y += 900.f * Thr * Elev * Slow;
+
+	// Gravity.
+	const FVector Gb = Attitude.UnrotateVector(FVector(0, 0, Mass * G));
+
+	// Gear.
+	bool bTouch = false, bWater = false;
+	float LoadN = 0.f, LoadL = 0.f, LoadR = 0.f, LoadT = 0.f;
+	const float Steer = (bOnGround ? RudderIn : 0.f) * MaxNoseSteer
+		* FMath::Clamp(1.f - V / 40.f, 0.3f, 1.f);
+	GearForce(GearNose, NoseSpring, NoseDamp, Steer, false, F, M, LoadN, bTouch, bWater);
+	GearForce(GearLeft, GearSpring, GearDamp, 0.f, true, F, M, LoadL, bTouch, bWater);
+	GearForce(GearRight, GearSpring, GearDamp, 0.f, true, F, M, LoadR, bTouch, bWater);
+	GearForce(TailSkid, GearSpring, GearDamp, 0.f, false, F, M, LoadT, bTouch, bWater);
+	OutNoseLoad = LoadN;
+	bOnGround = bTouch;
+	if (bWater && !bCrashed)
+	{
+		bCrashed = true;
+		CrashReason = TEXT("Im Wasser gelandet");
+	}
+
+	SpecificForceBody = F / (Mass * G); // everything except gravity
+	F += Gb;
+}
+
+void FFlightModel::SubStepOnce(float H)
+{
+	{
+		const float Tau = 3.f;
+		const float K = FMath::Sqrt(2.f * H / Tau) * GustStrength * (bOnGround ? 0.5f : 1.f);
+		GustNed += (-GustNed * (H / Tau)) + FVector(GustRng.FRandRange(-1.f, 1.f), GustRng.FRandRange(-1.f, 1.f), GustRng.FRandRange(-0.5f, 0.5f)) * K * 1.7f;
+	}
+	// Flaps move at ~1/7 of their travel per second.
+	FlapsActual = FMath::FInterpConstantTo(FlapsActual, Controls.Flaps, H, 1.f / 7.f);
+	ThrottleActual += (FMath::Clamp(Controls.Throttle, 0.f, 1.f) - ThrottleActual) * FMath::Min(H / EngineLag, 1.f);
+	// O-320: ~2350 rpm static full power, ~2700 at full power in level flight, windmilling ~1100 at 68 kt idle
+	const float Uf = FMath::Max(VelBody.X, 0.f);
+	const float TargetRpm = 700.f + ThrottleActual * (1650.f + 5.5f * Uf) + (1.f - ThrottleActual) * 12.f * Uf;
+	EngineRpm = FMath::FInterpTo(EngineRpm, FMath::Min(TargetRpm, 2750.f), H, 3.f);
+
+	FVector F, M;
+	ComputeForces(F, M, NoseWheelLoadN);
+	if (bOnGround && !bWasOnGround)
+	{
+		++TouchdownCount;
+	}
+	bWasOnGround = bOnGround;
+	if (bCrashed)
+	{
+		return;
+	}
+
+	// Rigid body (body frame).
+	const FVector Accel = F / Mass - FVector::CrossProduct(Omega, VelBody);
+	VelBody += Accel * H;
+	const FVector IOmega(Inertia.X * Omega.X, Inertia.Y * Omega.Y, Inertia.Z * Omega.Z);
+	const FVector Torque = M - FVector::CrossProduct(Omega, IOmega);
+	Omega += FVector(Torque.X / Inertia.X, Torque.Y / Inertia.Y, Torque.Z / Inertia.Z) * H;
+
+	// Parked and nearly still: kill tiny drifts so the aircraft really stands.
+	if (bOnGround && VelBody.SizeSquared() < 0.01f && ThrottleActual < 0.05f)
+	{
+		VelBody *= 0.9f;
+	}
+
+	const float W = Omega.Size();
+	if (W > 1e-6f)
+	{
+		Attitude = Attitude * FQuat(Omega / W, W * H);
+		Attitude.Normalize();
+	}
+	PosNed += Attitude.RotateVector(VelBody) * H;
+	CheckCrash();
+}
+
+void FFlightModel::CheckCrash()
+{
+	if (!GroundQuery)
+	{
+		return;
+	}
+	for (const FVector& Pb : CrashPoints)
+	{
+		const FVector Pw = PosNed + Attitude.RotateVector(Pb);
+		const FGroundSample Gs = GroundQuery(Pw);
+		if (Pw.Z > Gs.GroundDown)
+		{
+			bCrashed = true;
+			CrashReason = Gs.bWater ? TEXT("Ins Wasser gestuerzt") : TEXT("Bodenberuehrung");
+			return;
+		}
+	}
+}

@@ -1,0 +1,34 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/HUD.h"
+#include "FlightHUD.generated.h"
+
+class ACessnaPawn;
+
+/** Flight instruments overlay + the Esc menu (Grafik, Steuerung with live device view and binding). */
+UCLASS()
+class SPEEDSEATFLIGHT_API AFlightHUD : public AHUD
+{
+	GENERATED_BODY()
+public:
+	AFlightHUD();
+	virtual void DrawHUD() override;
+	virtual void NotifyHitBoxClick(FName BoxName) override;
+
+private:
+	enum class EPage : uint8 { Main, Graphics, Controls };
+	EPage Page = EPage::Main;
+	float Scale = 1.f;
+	float HintTimer = 0.f;
+	float FpsSmoothed = 60.f;
+	int32 ControlsScroll = 0;
+
+	ACessnaPawn* Plane() const;
+	void Text(const FString& S, float X, float Y, const FLinearColor& C = FLinearColor::White, float Size = 1.f, bool bShadow = true);
+	void Panel(float X, float Y, float W, float H, float Alpha = 0.45f);
+	void Button(const FString& Label, FName Id, float X, float Y, float W, float H = 34.f, bool bActive = false);
+	void DrawInstruments(ACessnaPawn* P);
+	void DrawMenu(ACessnaPawn* P);
+	void DrawControlsPage(ACessnaPawn* P, float X, float Y);
+};

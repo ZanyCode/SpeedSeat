@@ -1,0 +1,597 @@
+#include "CessnaPawn.h"
+#include "Components/StaticMeshComponent.h"
+#include "Components/AudioComponent.h"
+#include "Camera/CameraTypes.h"
+#include "Engine/World.h"
+#include "EngineUtils.h"
+#include "Kismet/GameplayStatics.h"
+#include "GameFramework/PlayerController.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/Engine.h"
+#include "ShaderCompiler.h"
+#include "UnrealClient.h"
+#include "Misc/Paths.h"
+#include "Misc/FileHelper.h"
+
+namespace
+{
+	UStaticMeshComponent* MakePart(ACessnaPawn* Self, const TCHAR* Name, USceneComponent* Parent)
+	{
+		UStaticMeshComponent* C = Self->CreateDefaultSubobject<UStaticMeshComponent>(Name);
+		C->SetupAttachment(Parent);
+		C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		C->SetGenerateOverlapEvents(false);
+		return C;
+	}
+
+	float WrapDeg(float D)
+	{
+		D = FMath::Fmod(D + 180.f, 360.f);
+		if (D < 0) D += 360.f;
+		return D - 180.f;
+	}
+}
+
+ACessnaPawn::ACessnaPawn()
+{
+	PrimaryActorTick.bCanEverTick = true;
+	PrimaryActorTick.bTickEvenWhenPaused = true;
+	PrimaryActorTick.TickGroup = TG_PrePhysics;
+	AutoPossessPlayer = EAutoReceiveInput::Player0;
+
+	Root = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
+	RootComponent = Root;
+	Airframe = MakePart(this, TEXT("Airframe"), Root);
+	Propeller = MakePart(this, TEXT("Propeller"), Airframe);
+	PropDisc = MakePart(this, TEXT("PropDisc"), Airframe);
+	AileronL = MakePart(this, TEXT("AileronL"), Airframe);
+	AileronR = MakePart(this, TEXT("AileronR"), Airframe);
+	Elevator = MakePart(this, TEXT("Elevator"), Airframe);
+	Rudder = MakePart(this, TEXT("Rudder"), Airframe);
+	FlapL = MakePart(this, TEXT("FlapL"), Airframe);
+	FlapR = MakePart(this, TEXT("FlapR"), Airframe);
+	// Model built by Tools/build_cessna.py; hinge positions from its parts.json (cm, UE axes).
+	struct FPartDef { UStaticMeshComponent* C; const TCHAR* Mesh; FVector Loc; };
+	const FPartDef Defs[] = {
+		{ Airframe, TEXT("/Game/Flight/Cessna/SM_Cessna_Airframe.SM_Cessna_Airframe"), FVector::ZeroVector },
+		{ Propeller, TEXT("/Game/Flight/Cessna/SM_Cessna_Propeller.SM_Cessna_Propeller"), FVector(236, 0, 0) },
+		{ PropDisc, TEXT("/Game/Flight/Cessna/SM_Cessna_PropDisc.SM_Cessna_PropDisc"), FVector(236, 0, 0) },
+		{ FlapL, TEXT("/Game/Flight/Cessna/SM_Cessna_FlapL.SM_Cessna_FlapL"), FVector(-55.29, -187.5, 112.08) },
+		{ FlapR, TEXT("/Game/Flight/Cessna/SM_Cessna_FlapR.SM_Cessna_FlapR"), FVector(-55.29, 187.5, 112.08) },
+		{ AileronL, TEXT("/Game/Flight/Cessna/SM_Cessna_AileronL.SM_Cessna_AileronL"), FVector(-40.59, -417.5, 118.91) },
+		{ AileronR, TEXT("/Game/Flight/Cessna/SM_Cessna_AileronR.SM_Cessna_AileronR"), FVector(-40.59, 417.5, 118.91) },
+		{ Elevator, TEXT("/Game/Flight/Cessna/SM_Cessna_Elevator.SM_Cessna_Elevator"), FVector(-533, 0, 30) },
+		{ Rudder, TEXT("/Game/Flight/Cessna/SM_Cessna_Rudder.SM_Cessna_Rudder"), FVector(-516.1, 0, 36) },
+	};
+	for (const FPartDef& D : Defs)
+	{
+		D.C->SetRelativeLocation(D.Loc);
+		if (UStaticMesh* M = LoadObject<UStaticMesh>(nullptr, D.Mesh, nullptr, LOAD_NoWarn | LOAD_Quiet))
+		{
+			D.C->SetStaticMesh(M);
+		}
+	}
+	RudderAxis = FVector(-0.25f, 0.f, 0.968f);
+	EngineSound = CreateDefaultSubobject<UAudioComponent>(TEXT("EngineSound"));
+	EngineSound->SetupAttachment(Root);
+	EngineSound->bAutoActivate = false;
+}
+
+void ACessnaPawn::BeginPlay()
+{
+	Super::BeginPlay();
+	Airframe->SetRelativeLocation(ModelOffset);
+	for (UStaticMeshComponent* C : { Propeller.Get(), AileronL.Get(), AileronR.Get(), Elevator.Get(), Rudder.Get(), FlapL.Get(), FlapR.Get() })
+	{
+		RestRotations.Add(C->GetFName(), C->GetRelativeRotation().Quaternion());
+	}
+
+	Input.Load();
+	Telemetry = MakeUnique<FSpeedSeatTelemetry>();
+	Model.GroundQuery = [this](const FVector& Ned) { return QueryGround(Ned); };
+	FindRunwayStart();
+
+	const TCHAR* Cmd = FCommandLine::Get();
+	FString View;
+	if (FParse::Value(Cmd, TEXT("view="), View))
+	{
+		CameraMode = View == TEXT("cockpit") ? EFlightCamera::Cockpit : View == TEXT("orbit") ? EFlightCamera::Orbit
+			: View == TEXT("tower") ? EFlightCamera::Tower : EFlightCamera::Chase;
+	}
+	bAutopilot = FParse::Param(Cmd, TEXT("autopilot"));
+	if (FParse::Param(Cmd, TEXT("demo")) || FParse::Value(Cmd, TEXT("demo="), DemoDuration))
+	{
+		bDemo = true;
+		bAutopilot = true;
+		bHudVisible = false;
+	}
+	FString ShotFile;
+	if (FParse::Value(Cmd, TEXT("shotlist="), ShotFile, false))
+	{
+		TArray<FString> Lines;
+		FFileHelper::LoadFileToStringArray(Lines, *ShotFile);
+		ShotDir = FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("Screenshots"), FPaths::GetBaseFilename(ShotFile));
+		FParse::Value(Cmd, TEXT("shotdir="), ShotDir, false);
+		for (FString L : Lines)
+		{
+			L.TrimStartAndEndInline();
+			if (L.IsEmpty() || L.StartsWith(TEXT("#"))) continue;
+			TArray<FString> P;
+			L.ParseIntoArray(P, TEXT(","));
+			if (P.Num() < 7) continue;
+			FShot S;
+			S.Name = P[0].TrimStartAndEnd();
+			// name, cam north m, cam east m, cam alt m, yaw, pitch, fov [, plane north, plane east, plane alt, heading, bank]
+			S.CamUe = FVector(FCString::Atof(*P[1]), FCString::Atof(*P[2]), FCString::Atof(*P[3])) * 100.f;
+			S.CamRot = FRotator(FCString::Atof(*P[5]), FCString::Atof(*P[4]), 0.f);
+			S.Fov = FCString::Atof(*P[6]);
+			if (P.Num() >= 11)
+			{
+				S.bPlane = true;
+				S.PlaneNed = FVector(FCString::Atof(*P[7]), FCString::Atof(*P[8]), -FCString::Atof(*P[9]));
+				S.PlaneHeading = FCString::Atof(*P[10]);
+				S.PlaneBank = P.Num() >= 12 ? FCString::Atof(*P[11]) : 0.f;
+			}
+			Shots.Add(S);
+		}
+		ShotIndex = Shots.Num() ? 0 : -1;
+		bHudVisible = false;
+	}
+	FString StartStr;
+	if (FParse::Value(Cmd, TEXT("start="), StartStr, false))
+	{
+		// -start=north_m,east_m,alt_m,heading_deg[,speed_kt]
+		TArray<FString> P;
+		StartStr.ParseIntoArray(P, TEXT(","));
+		if (P.Num() >= 4)
+		{
+			const float Kt = P.Num() > 4 ? FCString::Atof(*P[4]) : 100.f;
+			Model.ResetAirborne(FVector(FCString::Atof(*P[0]), FCString::Atof(*P[1]), -FCString::Atof(*P[2])), FCString::Atof(*P[3]), Kt * 0.5144f);
+			Model.Controls.Throttle = 0.65f;
+			Model.Controls.Trim = 0.1f;
+			SyncTransform();
+		}
+	}
+	else if (FParse::Param(Cmd, TEXT("airborne")) || bAutopilot)
+	{
+		ResetAirborne();
+	}
+	else
+	{
+		ResetToRunway();
+	}
+	if (EngineSound->Sound)
+	{
+		EngineSound->Play();
+	}
+}
+
+void ACessnaPawn::FindRunwayStart()
+{
+	RunwayStartUe = GetActorLocation();
+	RunwayHeadingDeg = GetActorRotation().Yaw;
+	for (TActorIterator<AActor> It(GetWorld()); It; ++It)
+	{
+		if (It->ActorHasTag(TEXT("RunwayStart")))
+		{
+			RunwayStartUe = It->GetActorLocation();
+			RunwayHeadingDeg = It->GetActorRotation().Yaw;
+			break;
+		}
+	}
+	if (TowerLocation.IsZero())
+	{
+		for (TActorIterator<AActor> It(GetWorld()); It; ++It)
+		{
+			if (It->ActorHasTag(TEXT("TowerCamera")))
+			{
+				TowerLocation = It->GetActorLocation();
+				break;
+			}
+		}
+		if (TowerLocation.IsZero())
+		{
+			TowerLocation = RunwayStartUe + FRotator(0, RunwayHeadingDeg, 0).RotateVector(FVector(30000, -9000, 2500));
+		}
+	}
+}
+
+FGroundSample ACessnaPawn::QueryGround(const FVector& WorldNed) const
+{
+	FGroundSample S;
+	const FVector P = NedToUe(WorldNed);
+	const FVector Start(P.X, P.Y, P.Z + 300.f);
+	const FVector End(P.X, P.Y, FMath::Min(P.Z, SeaLevel) - 100000.f);
+	FHitResult Hit;
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(CessnaGround), false, this);
+	const bool bHit = GetWorld()->LineTraceSingleByObjectType(Hit, Start, End, FCollisionObjectQueryParams(ECC_WorldStatic), Params);
+	float GroundZ = (bHit && !(Hit.GetActor() && Hit.GetActor()->ActorHasTag(TEXT("Ocean")))) ? Hit.ImpactPoint.Z : -1e7f;
+	if (GroundZ < SeaLevel)
+	{
+		GroundZ = SeaLevel;
+		S.bWater = true;
+	}
+	else if (bHit)
+	{
+		const UPrimitiveComponent* C = Hit.GetComponent();
+		S.bRunway = (C && C->ComponentHasTag(TEXT("Runway"))) || (Hit.GetActor() && Hit.GetActor()->ActorHasTag(TEXT("Runway")));
+		if (!S.bRunway)
+		{
+			// grass / sand is uneven: a few cm of bumps you feel through the gear and the seat
+			const float Xm = P.X * 0.01f, Ym = P.Y * 0.01f;
+			GroundZ += 3.f * (FMath::Sin(Xm * 0.73f) * FMath::Sin(Ym * 0.91f) + 0.5f * FMath::Sin(Xm * 2.3f + Ym * 1.7f));
+		}
+	}
+	S.GroundDown = -GroundZ * 0.01f;
+	return S;
+}
+
+void ACessnaPawn::ResetToRunway()
+{
+	const FGroundSample G = QueryGround(UeToNed(RunwayStartUe));
+	FVector Ned = UeToNed(RunwayStartUe);
+	Ned.Z = G.GroundDown;
+	Model.ResetOnRunway(Ned, RunwayHeadingDeg);
+	Model.Controls = FFlightControls();
+	Input.ResetForRespawn();
+	FlapNotch = 0;
+	CrashTimer = 0.f;
+	bChaseInit = false;
+	PrevVelWorld = FVector::ZeroVector;
+	SyncTransform();
+}
+
+void ACessnaPawn::ResetAirborne(float AltitudeM, float SpeedKt)
+{
+	FVector Ned = UeToNed(RunwayStartUe);
+	const FVector Back = FRotator(0, RunwayHeadingDeg, 0).RotateVector(FVector(-1, 0, 0));
+	Ned += FVector(Back.X, Back.Y, 0) * 3000.f;
+	Ned.Z = -AltitudeM;
+	Model.ResetAirborne(Ned, RunwayHeadingDeg, SpeedKt * 0.5144f);
+	Model.Controls = FFlightControls();
+	Model.Controls.Throttle = 0.65f;
+	Model.Controls.Trim = 0.1f;
+	FlapNotch = 0;
+	CrashTimer = 0.f;
+	bChaseInit = false;
+	PrevVelWorld = Model.VelWorld();
+	SyncTransform();
+}
+
+void ACessnaPawn::SetMenuOpen(bool bOpen)
+{
+	bMenuOpen = bOpen;
+	if (APlayerController* Pc = Cast<APlayerController>(GetController()))
+	{
+		Pc->SetShowMouseCursor(bOpen);
+		if (bOpen)
+		{
+			FInputModeGameAndUI Mode;
+			Mode.SetHideCursorDuringCapture(false);
+			Pc->SetInputMode(Mode);
+		}
+		else
+		{
+			Pc->SetInputMode(FInputModeGameOnly());
+		}
+	}
+	UGameplayStatics::SetGamePaused(this, bOpen);
+}
+
+void ACessnaPawn::ApplyActions(float Dt)
+{
+	if (Input.WasPressed("pause")) SetMenuOpen(!bMenuOpen);
+	if (bMenuOpen) return;
+
+	if (Input.WasPressed("flaps_down")) FlapNotch = FMath::Min(FlapNotch + 1, 3);
+	if (Input.WasPressed("flaps_up")) FlapNotch = FMath::Max(FlapNotch - 1, 0);
+	if (Input.WasPressed("parking_brake")) Model.Controls.bParkingBrake = !Model.Controls.bParkingBrake;
+	if (Input.WasPressed("toggle_hud")) bHudVisible = !bHudVisible;
+	if (Input.WasPressed("reset")) ResetToRunway();
+	if (Input.WasPressed("camera_next"))
+	{
+		CameraMode = EFlightCamera((uint8(CameraMode) + 1) % 4);
+		bChaseInit = false;
+		LookYaw = LookPitch = 0.f;
+	}
+	Model.Controls.Trim = FMath::Clamp(Model.Controls.Trim + Input.TrimRate * Dt * 0.25f, -1.f, 1.f);
+}
+
+void ACessnaPawn::UpdateAutopilot(float Dt)
+{
+	// Demo autopilot (-autopilot): circles the island at ~300 m for screenshots / videos.
+	ApTime += Dt;
+	float Roll, Pitch, Heading;
+	Model.GetEulerDeg(Roll, Pitch, Heading);
+	const FVector2D P(Model.PosNed.X, Model.PosNed.Y);
+	const float R = 1900.f;
+	const float Dist = P.Size();
+	const FVector2D Radial = Dist > 1.f ? P / Dist : FVector2D(1, 0);
+	const FVector2D Tangent(-Radial.Y, Radial.X); // counter-clockwise seen from above? (NED: turns left)
+	const float Correction = FMath::Clamp((Dist - R) / R, -0.6f, 0.6f);
+	const FVector2D Want = (Tangent - Radial * Correction * 1.5f).GetSafeNormal();
+	const float WantHeading = FMath::RadiansToDegrees(FMath::Atan2(Want.Y, Want.X));
+	const float HeadingErr = WrapDeg(WantHeading - Heading);
+	const float WantBank = FMath::Clamp(HeadingErr * 1.2f, -28.f, 28.f);
+	Model.Controls.Aileron = FMath::Clamp(0.04f * (WantBank - Roll) - 0.25f * Model.Omega.X, -1.f, 1.f);
+	const float Alt = -Model.PosNed.Z;
+	const float WantVs = FMath::Clamp((280.f - Alt) * 0.08f, -4.f, 4.f);
+	const float VsErr = WantVs - VerticalSpeedMs;
+	Model.Controls.Trim = FMath::Clamp(Model.Controls.Trim + VsErr * 0.02f * Dt, -1.f, 1.f);
+	Model.Controls.Elevator = FMath::Clamp(0.06f * VsErr - 0.8f * Model.Omega.Y, -1.f, 1.f);
+	Model.Controls.Throttle = 0.72f;
+	Model.Controls.Rudder = 0.f;
+	Model.Controls.bAutoRudder = true;
+}
+
+void ACessnaPawn::UpdateDemo(float Dt)
+{
+	static double LastLog = 0;
+	const double Now = FPlatformTime::Seconds();
+	if (Now - LastLog > 2.0)
+	{
+		LastLog = Now;
+		UE_LOG(LogTemp, Display, TEXT("Demo: t=%.1f wait=%.1f dt=%.3f shaders=%d alt=%.0f crashed=%d"), DemoTime, DemoWait, Dt,
+			GShaderCompilingManager ? GShaderCompilingManager->GetNumRemainingJobs() : -1, -Model.PosNed.Z, Model.bCrashed ? 1 : 0);
+	}
+	// Wait until the shaders are compiled and streaming has settled, so frames are representative.
+	if (GShaderCompilingManager && GShaderCompilingManager->GetNumRemainingJobs() > 0)
+	{
+		DemoWait = 0.f;
+		return;
+	}
+	DemoWait += Dt;
+	if (DemoWait < 5.f) return;
+	DemoTime += Dt;
+	static const EFlightCamera Seq[] = { EFlightCamera::Chase, EFlightCamera::Orbit, EFlightCamera::Cockpit, EFlightCamera::Orbit, EFlightCamera::Tower, EFlightCamera::Chase };
+	const float Slot = 8.f;
+	const int32 Idx = int32(DemoTime / Slot) % UE_ARRAY_COUNT(Seq);
+	if (CameraMode != Seq[Idx])
+	{
+		CameraMode = Seq[Idx];
+		bChaseInit = false;
+		OrbitYaw = Idx == 1 ? 150.f : 230.f;
+		OrbitPitch = Idx == 1 ? -10.f : -25.f;
+	}
+	if (CameraMode == EFlightCamera::Orbit) OrbitYaw += 9.f * Dt;
+	if (CameraMode == EFlightCamera::Cockpit) LookYaw = 20.f * FMath::Sin(DemoTime * 0.3f);
+	const int32 ShotIdx = int32((DemoTime - 4.f) / Slot);
+	if (DemoTime > 4.f && ShotIdx >= DemoShot && FMath::Fmod(DemoTime - 4.f, Slot) < 0.5f)
+	{
+		DemoShot = ShotIdx + 1;
+		const FString File = FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("Screenshots"), FString::Printf(TEXT("demo_%02d.png"), ShotIdx));
+		FScreenshotRequest::RequestScreenshot(File, false, false);
+		UE_LOG(LogTemp, Display, TEXT("Demo screenshot %s"), *File);
+	}
+	if (DemoTime > DemoDuration)
+	{
+		UE_LOG(LogTemp, Display, TEXT("Demo finished, quitting"));
+		if (APlayerController* Pc = Cast<APlayerController>(GetController())) Pc->ConsoleCommand(TEXT("quit"));
+	}
+}
+
+void ACessnaPawn::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+	const float Dt = FMath::Min(DeltaSeconds, 0.1f);
+	if (bDemo) UpdateDemo(Dt);
+	if (ShotIndex >= 0) { UpdateShots(Dt); return; }
+
+	APlayerController* Pc = Cast<APlayerController>(GetController());
+	auto IsKeyDown = [Pc](const FKey& K) { return Pc && Pc->IsInputKeyDown(K); };
+	Input.Update(Dt, IsKeyDown);
+	if (Pc && Pc->WasInputKeyJustPressed(EKeys::Escape) && !Input.IsCapturing())
+	{
+		SetMenuOpen(!bMenuOpen);
+	}
+	ApplyActions(Dt);
+
+	if (!bMenuOpen)
+	{
+		if (bAutopilot)
+		{
+			UpdateAutopilot(Dt);
+		}
+		else
+		{
+			Model.Controls.Elevator = Input.Pitch;
+			Model.Controls.Aileron = Input.Roll;
+			Model.Controls.Rudder = Input.Yaw;
+			Model.Controls.Throttle = Input.Throttle;
+			Model.Controls.Brake = Input.Brake;
+			Model.Controls.bAutoRudder = Input.bAutoRudder;
+		}
+		Model.Controls.Flaps = FlapNotch / 3.f;
+		Model.Step(Dt);
+
+		const FVector V = Model.VelWorld();
+		VerticalSpeedMs = -V.Z;
+		const FGroundSample G = QueryGround(Model.PosNed);
+		AltitudeAglM = G.GroundDown - Model.PosNed.Z - 1.13f;
+
+		if (Model.bCrashed)
+		{
+			CrashTimer += Dt;
+			if (CrashTimer > 4.f)
+			{
+				if (bAutopilot) ResetAirborne(); else ResetToRunway();
+			}
+		}
+		SyncTransform();
+		AnimateParts(Dt);
+
+		// Mouse look (cockpit) / orbit.
+		if (Pc)
+		{
+			float Mx = 0, My = 0;
+			Pc->GetInputMouseDelta(Mx, My);
+			if (CameraMode == EFlightCamera::Cockpit)
+			{
+				LookYaw = FMath::Clamp(LookYaw + Mx * 0.15f * 10.f, -150.f, 150.f);
+				LookPitch = FMath::Clamp(LookPitch + My * 0.15f * 10.f, -60.f, 60.f);
+				if (Input.IsHeld("look")) { LookYaw = LookPitch = 0.f; }
+			}
+			else if (CameraMode == EFlightCamera::Orbit)
+			{
+				OrbitYaw += Mx * 1.5f;
+				OrbitPitch = FMath::Clamp(OrbitPitch + My * 1.5f, -80.f, 60.f);
+			}
+		}
+	}
+
+	if (EngineSound->Sound)
+	{
+		EngineSound->SetPitchMultiplier(FMath::GetMappedRangeValueClamped(FVector2D(700, 2700), FVector2D(0.5f, 1.4f), Model.EngineRpm));
+		EngineSound->SetVolumeMultiplier(0.3f + 0.7f * Model.Controls.Throttle);
+	}
+
+	if (Telemetry)
+	{
+		const bool bLive = !bMenuOpen && !Model.bCrashed;
+		Telemetry->Tick(Dt, Model, bLive, GetActorLocation());
+	}
+}
+
+void ACessnaPawn::SyncTransform()
+{
+	const FVector F = Model.Attitude.RotateVector(FVector(1, 0, 0));
+	const FVector R = Model.Attitude.RotateVector(FVector(0, 1, 0));
+	const FRotator Rot = FRotationMatrix::MakeFromXY(FVector(F.X, F.Y, -F.Z), FVector(R.X, R.Y, -R.Z)).Rotator();
+	SetActorLocationAndRotation(NedToUe(Model.PosNed), Rot, false, nullptr, ETeleportType::TeleportPhysics);
+}
+
+void ACessnaPawn::RotatePart(UStaticMeshComponent* C, const FVector& Axis, float Deg)
+{
+	if (!C || !C->GetStaticMesh()) return;
+	const FQuat* Rest = RestRotations.Find(C->GetFName());
+	const FQuat Q = FQuat(Axis.GetSafeNormal(), FMath::DegreesToRadians(Deg)) * (Rest ? *Rest : FQuat::Identity);
+	C->SetRelativeRotation(Q);
+}
+
+void ACessnaPawn::AnimateParts(float Dt)
+{
+	const FFlightControls& C = Model.Controls;
+	// +angle about +Y raises the trailing edge, +angle about +Z moves it to the left.
+	RotatePart(AileronL, AileronAxis, -C.Aileron * 17.f);
+	RotatePart(AileronR, AileronAxis, C.Aileron * 17.f);
+	RotatePart(Elevator, ElevatorAxis, FMath::Clamp(C.Elevator + C.Trim * 0.35f, -1.f, 1.f) * 25.f);
+	RotatePart(Rudder, RudderAxis, -C.Rudder * 16.f);
+	RotatePart(FlapL, FlapAxis, -Model.FlapsActual * 30.f);
+	RotatePart(FlapR, FlapAxis, -Model.FlapsActual * 30.f);
+	PropAngle = FMath::Fmod(PropAngle + Model.EngineRpm / 60.f * 360.f * Dt, 360.f);
+	const bool bFast = Model.EngineRpm > 1200.f;
+	// Above ~1200 rpm a stroboscopic blade looks wrong: show the blurred disc instead.
+	if (PropDisc->GetStaticMesh())
+	{
+		PropDisc->SetVisibility(bFast);
+		Propeller->SetVisibility(!bFast);
+	}
+	RotatePart(Propeller, PropellerAxis, PropAngle);
+}
+
+void ACessnaPawn::UpdateShots(float Dt)
+{
+	if (GShaderCompilingManager && GShaderCompilingManager->GetNumRemainingJobs() > 0)
+	{
+		ShotTimer = 0.f;
+		return;
+	}
+	FShot& S = Shots[ShotIndex];
+	if (ShotTimer == 0.f)
+	{
+		if (S.bPlane)
+		{
+			Model.ResetAirborne(S.PlaneNed, S.PlaneHeading, 50.f);
+			Model.Attitude = FQuat(FVector(0, 0, 1), FMath::DegreesToRadians(S.PlaneHeading)) * FQuat(FVector(1, 0, 0), FMath::DegreesToRadians(S.PlaneBank));
+			Model.EngineRpm = 2400.f;
+			SyncTransform();
+			SetActorHiddenInGame(false);
+		}
+		else
+		{
+			SetActorHiddenInGame(true);
+		}
+	}
+	AnimateParts(Dt);
+	ShotTimer += Dt;
+	const float Settle = ShotIndex == 0 ? 8.f : 4.f;
+	if (ShotTimer >= Settle && ShotTimer - Dt < Settle)
+	{
+		const FString File = FPaths::Combine(ShotDir, S.Name + TEXT(".png"));
+		FScreenshotRequest::RequestScreenshot(File, false, false);
+		UE_LOG(LogTemp, Display, TEXT("Shot %s"), *File);
+	}
+	if (ShotTimer > Settle + 1.f)
+	{
+		ShotTimer = 0.f;
+		if (++ShotIndex >= Shots.Num())
+		{
+			ShotIndex = -1;
+			if (APlayerController* Pc = Cast<APlayerController>(GetController())) Pc->ConsoleCommand(TEXT("quit"));
+			ShotIndex = Shots.Num() - 1;
+		}
+	}
+}
+
+void ACessnaPawn::CalcCamera(float DeltaTime, FMinimalViewInfo& Out)
+{
+	if (Shots.IsValidIndex(ShotIndex) && Shots[ShotIndex].Name.Contains(TEXT("cockpit")))
+	{
+		const FTransform Tc = GetActorTransform();
+		Out.Location = Tc.TransformPosition(EyePoint);
+		Out.Rotation = (Tc.GetRotation() * Shots[ShotIndex].CamRot.Quaternion()).Rotator();
+		Out.FOV = Shots[ShotIndex].Fov;
+		return;
+	}
+	if (Shots.IsValidIndex(ShotIndex))
+	{
+		Out.Location = Shots[ShotIndex].CamUe;
+		Out.Rotation = Shots[ShotIndex].CamRot;
+		Out.FOV = Shots[ShotIndex].Fov;
+		return;
+	}
+	const FTransform T = GetActorTransform();
+	const FVector Loc = T.GetLocation();
+	Out.FOV = 70.f;
+	switch (CameraMode)
+	{
+	case EFlightCamera::Cockpit:
+	{
+		Out.Location = T.TransformPosition(EyePoint);
+		const FQuat Look = FRotator(-LookPitch, LookYaw, 0).Quaternion();
+		Out.Rotation = (T.GetRotation() * Look).Rotator();
+		Out.FOV = CockpitFov;
+		break;
+	}
+	case EFlightCamera::Chase:
+	{
+		const FVector Fwd = T.GetRotation().GetForwardVector();
+		const FVector Flat = FVector(Fwd.X, Fwd.Y, 0).GetSafeNormal();
+		const FVector Want = Loc - Flat * 1300.f + FVector(0, 0, 350.f);
+		if (!bChaseInit) { ChaseLoc = Want; bChaseInit = true; }
+		ChaseLoc = FMath::VInterpTo(ChaseLoc, Want, DeltaTime, 4.f);
+		Out.Location = ChaseLoc;
+		Out.Rotation = (Loc + FVector(0, 0, 80.f) - ChaseLoc).Rotation();
+		Out.FOV = 68.f;
+		break;
+	}
+	case EFlightCamera::Orbit:
+	{
+		const FRotator R(OrbitPitch, OrbitYaw + GetActorRotation().Yaw, 0);
+		Out.Location = Loc - R.Vector() * OrbitDist;
+		Out.Rotation = R;
+		break;
+	}
+	case EFlightCamera::Tower:
+	{
+		Out.Location = TowerLocation;
+		const FVector D = Loc - TowerLocation;
+		Out.Rotation = D.Rotation();
+		Out.FOV = FMath::Clamp(FMath::RadiansToDegrees(2.f * FMath::Atan(2500.f / FMath::Max(D.Size(), 1.f))), 4.f, 70.f);
+		break;
+	}
+	}
+	Out.PostProcessBlendWeight = 0.f;
+}

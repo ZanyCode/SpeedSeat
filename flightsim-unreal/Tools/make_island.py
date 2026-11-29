@@ -1,0 +1,281 @@
+"""Isla Velocidad - island generator (heightmap, colour map, water depth, vegetation zones, POIs).
+
+World: Unreal X = north, Y = east, metres, sea level 0. Landscape 4033 x 4033 vertices at 2.5 m
+(10 km square, centred on the origin). Outputs in Tools/out/:
+  island_height.r16     Unreal landscape heightmap (rows = Y, columns = X)
+  island_meta.json      landscape placement, z scale, runway, POIs (village, crater, waterfall, cays, ...)
+  island_preview.png    map with POIs (north up)
+  textures/T_IslandColor.png  satellite-style albedo (RGB) + land mask (A)
+  textures/T_WaterDepth.png   sqrt(depth / 30 m)
+  zones/zones_a.png  RGBA = beach palms, lowland rainforest, dry forest, cloud forest
+  zones/zones_b.png  RGBA = mangrove, grassland, plantation (cane/banana), lava + bare rock
+Texture images: rows = Y, columns = X (same mapping as the landscape).
+"""
+import json
+import math
+import os
+
+import numpy as np
+from PIL import Image, ImageDraw, ImageFont
+from scipy import ndimage
+
+N = 4033
+SPACING = 2.5
+EXTENT = (N - 1) * SPACING          # 10080 m
+HALF = EXTENT / 2
+Z_SCALE = 280.0                     # +-716 m
+HERE = os.path.dirname(os.path.abspath(__file__))
+OUT = os.path.join(HERE, "out")
+
+coords = np.linspace(-HALF, HALF, N, dtype=np.float32)
+X, Y = np.meshgrid(coords, coords, indexing="ij")   # [i = X(north), j = Y(east)]
+
+
+def noise(cells, octaves=5, gain=0.5, seed=0):
+    r = np.random.default_rng(seed)
+    acc = np.zeros((N, N), np.float32)
+    amp, tot = 1.0, 0.0
+    for o in range(octaves):
+        c = int(cells * 2 ** o)
+        g = r.uniform(-1, 1, (c + 1, c + 1)).astype(np.float32)
+        acc += amp * np.asarray(Image.fromarray(g).resize((N, N), Image.BICUBIC))
+        tot += amp
+        amp *= gain
+    return acc / tot
+
+
+def ss(e0, e1, x):
+    t = np.clip((x - e0) / (e1 - e0), 0, 1)
+    return t * t * (3 - 2 * t)
+
+
+def seg_dist(px, py, ax, ay, bx, by):
+    dx, dy = bx - ax, by - ay
+    t = np.clip(((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy), 0, 1)
+    return np.hypot(px - (ax + t * dx), py - (ay + t * dy)), t
+
+
+# ---------------------------------------------------------------- outline ---
+VOLC = (600.0, 900.0)
+Xw = X + noise(3, 5, seed=1) * 520
+Yw = Y + noise(3, 5, seed=2) * 520
+land = 1.0 - np.sqrt((Xw / 2650.0) ** 2 + (Yw / 3650.0) ** 2)
+for (cx, cy, rx, ry, w) in ((-500, -4050, 700, 1100, 0.9), (2300, 2900, 700, 650, 0.8), (-2900, -400, 500, 700, 0.6)):
+    land = np.maximum(land, w * (1 - np.sqrt(((Xw - cx) / rx) ** 2 + ((Yw - cy) / ry) ** 2)))
+BAYS = {"lagoon_bay": (-1900, -2100, 950), "north_bay": (2650, -700, 620), "east_cove": (250, 3650, 520), "south_bay": (-2650, 900, 640)}
+for (cx, cy, r) in BAYS.values():
+    land = np.minimum(land, (np.hypot(Xw - cx, Yw - cy) / r - 1.0) * 0.6)
+
+# runway plain: make sure there is land under it
+RWY = {"center": [-650.0, -2700.0], "heading_deg": 30.0, "length": 1300.0, "width": 30.0, "elevation": 6.0}
+rx, ry = RWY["center"]
+hd = math.radians(RWY["heading_deg"])
+lx = (X - rx) * math.cos(hd) + (Y - ry) * math.sin(hd)
+ly = -(X - rx) * math.sin(hd) + (Y - ry) * math.cos(hd)
+rd = np.hypot(np.maximum(np.abs(lx) - RWY["length"] / 2 - 150, 0), np.maximum(np.abs(ly) - 130, 0))
+blend = 1 - ss(0, 260, rd)
+land = np.maximum(land, (blend - 0.02) * 0.3)
+
+is_land = land > 0
+coast_d_in = ndimage.distance_transform_edt(is_land) * SPACING
+coast_d_out = ndimage.distance_transform_edt(~is_land) * SPACING
+theta = np.arctan2(Y, X)                       # 0 = north, +90 deg = east
+
+# ---------------------------------------------------------------- terrain ---
+hills = noise(6, 6, seed=3)
+ridged = 1 - np.abs(noise(4, 6, seed=4))
+h = np.where(is_land, np.minimum(coast_d_in * 0.025, 2.0) + ss(60, 900, coast_d_in) * (25 + 35 * hills), 0).astype(np.float32)
+vd = np.hypot(X - VOLC[0], Y - VOLC[1])
+cone = 640 * np.clip(1 - vd / 2300, 0, 1) ** 1.9 * (0.88 + 0.18 * ridged)
+crater_r = 210.0
+h += np.where(is_land, cone, 0)
+h -= 115 * ss(crater_r + 60, crater_r - 40, vd)
+h += 18 * np.exp(-((vd - crater_r) / 50) ** 2)
+PITON = (-2050.0, 1650.0)
+h += 300 * np.clip(1 - np.hypot(X - PITON[0], Y - PITON[1]) / 260, 0, 1) ** 1.25 * (0.9 + 0.2 * ridged)
+OBS = (2100.0, -1900.0)
+h += 190 * np.clip(1 - np.hypot(X - OBS[0], Y - OBS[1]) / 1100, 0, 1) ** 2.0
+luv = ss(0.2, 0.75, np.cos(theta - math.radians(95)))
+h += np.where(is_land, luv * (55 + 40 * hills) * ss(0, 45, coast_d_in), 0)
+
+BARR = []
+angles = [200, 238, 168, 126, 83, 37, 334, 287]
+canyon_mask = np.zeros((N, N), np.float32)
+for k, ang in enumerate(angles):
+    a = math.radians(ang)
+    p0 = (VOLC[0] + 300 * math.cos(a), VOLC[1] + 300 * math.sin(a))
+    p1 = (VOLC[0] + 4200 * math.cos(a), VOLC[1] + 4200 * math.sin(a))
+    # meandering, not a straight spoke
+    mx = noise(6, 3, seed=40 + k) * (340 if k else 160)
+    d, t = seg_dist(X + mx, Y - mx, p0[0], p0[1], p1[0], p1[1])
+    width = 95 if k == 0 else 70 + 40 * (k % 3)
+    depth = (95 if k == 0 else 60 + 15 * (k % 3)) * ss(0.0, 0.12, t) * ss(1.0, 0.75, t)
+    prof = np.exp(-(d / (width * 0.55)) ** 2.4)
+    # never cut below 2.5 m above sea level: gullies end in valleys / river mouths, not fjords
+    cut = np.minimum(depth * prof, np.maximum(h - 2.5, 0) * 0.85)
+    h -= np.where(is_land, cut, 0) * ss(0, 120, coast_d_in)
+    canyon_mask = np.maximum(canyon_mask, prof * (depth > 5))
+    BARR.append({"from": list(p0), "to": list(p1), "width": width, "name": "canyon_run" if k == 0 else f"barranca_{k}"})
+
+a = math.radians(angles[1])
+WF = (VOLC[0] + 1500 * math.cos(a), VOLC[1] + 1500 * math.sin(a))
+d, t = seg_dist(X, Y, VOLC[0], VOLC[1], VOLC[0] + 4000 * math.cos(a), VOLC[1] + 4000 * math.sin(a))
+along = t * 4000
+wstep = np.where((along > 1500) & (d < 160), 38 * ss(1500, 1530, along), 0) * ss(160, 60, d)
+h -= np.minimum(wstep, np.maximum(h - 3.0, 0))
+
+h = np.where(blend > 0.01, h * (1 - blend) + RWY["elevation"] * blend, h)
+VILLAGE = (-1450.0, -1500.0)
+vdist = np.hypot(X - VILLAGE[0], Y - VILLAGE[1])
+vb = 1 - ss(250, 520, vdist)
+h = np.where(is_land, h * (1 - vb * 0.75) + vb * 0.75 * np.clip(h, 2.5, 14), h)
+
+# ---------------------------------------------------------------- sea floor ---
+lagoon_side = ss(-0.2, 0.55, np.cos(theta - math.radians(-120)))
+reef_w = 650 + 220 * noise(5, 3, seed=7)
+lt = coast_d_out / reef_w
+lagoon_floor = -1.2 - 2.6 * ss(0, 0.35, lt) + 0.7 * noise(30, 3, seed=8)
+reef = np.exp(-((lt - 1.0) / 0.05) ** 2)
+reef_h = -0.6 + reef * 0.45
+beyond = -1.5 - np.minimum((coast_d_out - reef_w) * 0.07, 48)
+lag = np.where(lt < 0.95, lagoon_floor, np.where(lt < 1.06, np.maximum(lagoon_floor, reef_h), beyond))
+open_sea = -np.minimum(coast_d_out * 0.06, 50) - 0.8 - luv * ss(0, 30, coast_d_out) * 12
+sea = lag * lagoon_side + open_sea * (1 - lagoon_side)
+h = np.where(is_land, h, sea)
+shore = np.where(is_land, coast_d_in, -coast_d_out)
+beachy = 1 - luv
+w_ = beachy * ss(60, 0, np.abs(shore))
+h = np.where(np.abs(shore) < 60, h * (1 - w_) + w_ * shore * 0.03, h)
+
+CAYS = {"castaway_cay": (-3700, -3300, 120), "skull_cay": (-4300, -1700, 160), "throne_cay": (3900, -2600, 110),
+        "turtle_cay": (-4000, 1800, 140), "hammock_cay": (-2600, -4200, 90)}
+cn = noise(40, 2, seed=9)
+for (cx, cy, r) in CAYS.values():
+    cd = np.hypot(X - cx, Y - cy)
+    h = np.where(cd < r * 2.5, np.maximum(h, -1.5 - (cd / r - 1) * 2), h)
+    h = np.maximum(h, 2.6 - (cd / r) ** 2 * 3.4 + 0.6 * cn * (cd < r))
+
+h = np.clip(h, -60, 715).astype(np.float32)
+CRATER_LAKE = float(h[np.unravel_index(np.argmin(np.where(vd < crater_r * 0.5, h, 1e9)), h.shape)]) + 25.0
+raw = np.clip(np.round(h * 100.0 / Z_SCALE * 128.0 + 32768), 0, 65535).astype("<u2")
+os.makedirs(OUT, exist_ok=True)
+raw.T.copy().tofile(os.path.join(OUT, "island_height.r16"))
+
+# ---------------------------------------------------------------- zones ---
+gx, gy = np.gradient(h, SPACING)
+slope = np.degrees(np.arctan(np.hypot(gx, gy)))
+coast_d_in = ndimage.distance_transform_edt(h > 0) * SPACING
+coast_d_out = ndimage.distance_transform_edt(h <= 0) * SPACING
+lee = ss(0.1, 0.8, np.cos(theta - math.radians(-100)))
+zn = noise(10, 4, seed=21) * 0.5 + 0.5
+zn2 = noise(25, 3, seed=22) * 0.5 + 0.5
+landm = (h > 1.6).astype(np.float32)
+noair = 1 - blend * 0.97
+beach_palm = landm * ss(1.6, 3.0, h) * ss(260, 60, coast_d_in) * ss(30, 18, slope) * noair
+mangrove = ((h > -0.9) & (h < 1.5)) * lagoon_side * ss(0.35, 0.6, zn) * ss(400, 0, coast_d_out + coast_d_in * 3) * noair
+grass = landm * np.clip(blend * 0.9 + ss(0.72, 0.85, zn2) * 0.6 * ss(120, 40, h), 0, 1)
+plantation = landm * ss(700, 350, vdist) * (1 - vb) * ss(18, 8, slope) * noair
+cloud = landm * ss(380, 470, h) * ss(40, 30, slope)
+lava = landm * np.clip(ss(520, 600, h) + ss(0.6, 0.9, np.cos(np.arctan2(Y - VOLC[1], X - VOLC[0]) - math.radians(60))) * ss(250, 500, h) + ss(40, 55, slope), 0, 1)
+dry = landm * lee * ss(4, 12, h) * ss(260, 150, h) * (1 - cloud) * noair
+rain = landm * ss(3, 25, h) * (1 - dry) * (1 - cloud) * (1 - lava) * (1 - grass) * (1 - plantation) * ss(-0.1, 0.4, zn + 0.25) * (1 - beach_palm * 0.7) * noair
+rain = np.maximum(rain, canyon_mask * landm * 0.9 * (1 - lava) * noair)
+os.makedirs(os.path.join(OUT, "zones"), exist_ok=True)
+
+
+def save_zone(name, chans):
+    # resize each channel on its own: resizing RGBA premultiplies by alpha and wipes the zones
+    bands = [Image.fromarray(np.ascontiguousarray((np.clip(c, 0, 1) * 255).astype(np.uint8).T), "L").resize((2048, 2048), Image.BILINEAR) for c in chans]
+    Image.merge("RGBA", bands).save(os.path.join(OUT, "zones", name))
+
+
+print("zone means", [round(float(np.mean(z)), 4) for z in (beach_palm, rain, dry, cloud, mangrove, grass, plantation, lava)], "landm", float(landm.mean()), "slope med", float(np.median(slope[h > 2])))
+save_zone("zones_a.png", [beach_palm, rain, dry, cloud])
+save_zone("zones_b.png", [mangrove, grass, plantation, lava])
+
+# ---------------------------------------------------------------- colour map ---
+def mix(a, b, t):
+    t = np.clip(t, 0, 1)[..., None]
+    return a * (1 - t) + b * t
+
+
+def C(*c):
+    return np.array(c, np.float32)
+
+
+n1 = noise(14, 4, seed=31) * 0.5 + 0.5
+under = mix(C(0.80, 0.76, 0.62), C(0.32, 0.36, 0.30), ss(-2, -25, h) * 0.9 + (zn2 > 0.66) * 0.35 * ss(-0.5, -3, h))
+beach = mix(C(0.62, 0.56, 0.43), C(0.86, 0.79, 0.62), ss(-0.2, 0.9, h))
+col = np.broadcast_to(C(0.30, 0.40, 0.14), (N, N, 3)).copy()
+for zone, c in ((rain, C(0.07, 0.15, 0.05)), (dry, C(0.38, 0.36, 0.22)), (cloud, C(0.10, 0.19, 0.08)), (grass, C(0.33, 0.45, 0.16)),
+                (plantation, C(0.30, 0.44, 0.15)), (lava, C(0.20, 0.18, 0.17)), (mangrove * landm, C(0.10, 0.17, 0.07))):
+    col = mix(col, c, zone)
+col *= (0.82 + 0.36 * n1)[..., None]
+out_col = np.where((h < 0)[..., None], under, np.where((h < 2.4)[..., None], beach, mix(beach, col, ss(2.4, 4.5, h))))
+land_alpha = ss(2.4, 4.5, h)
+os.makedirs(os.path.join(OUT, "textures"), exist_ok=True)
+rgb = Image.fromarray(np.ascontiguousarray((np.clip(out_col, 0, 1) ** (1 / 2.2) * 255).astype(np.uint8).transpose(1, 0, 2)), "RGB").resize((4096, 4096), Image.LANCZOS)
+rgb.putalpha(Image.fromarray(np.ascontiguousarray((land_alpha * 255).astype(np.uint8).T), "L").resize((4096, 4096), Image.LANCZOS))
+rgb.save(os.path.join(OUT, "textures", "T_IslandColor.png"))
+depth = np.clip(-h / 30.0, 0, 1)
+Image.fromarray(np.ascontiguousarray((np.sqrt(depth) * 255).astype(np.uint8).T), "L").resize((4096, 4096), Image.LANCZOS).save(os.path.join(OUT, "textures", "T_WaterDepth.png"))
+
+
+# ---------------------------------------------------------------- POIs + meta ---
+def ground(x, y):
+    i = int(round((x + HALF) / SPACING))
+    j = int(round((y + HALF) / SPACING))
+    return float(h[np.clip(i, 0, N - 1), np.clip(j, 0, N - 1)])
+
+
+pois = {
+    "volcano_crater": {"pos": [VOLC[0], VOLC[1], CRATER_LAKE], "radius": crater_r},
+    "piton": {"pos": [PITON[0], PITON[1], ground(*PITON)]},
+    "observatory_hill": {"pos": [OBS[0], OBS[1], ground(*OBS)]},
+    "waterfall": {"pos": [WF[0], WF[1], ground(*WF)], "heading_deg": angles[1]},
+    "village": {"pos": [VILLAGE[0], VILLAGE[1], ground(*VILLAGE)], "radius": 420},
+    "bays": {k: list(v) for k, v in BAYS.items()},
+    "cays": {k: [v[0], v[1], v[2], ground(v[0], v[1])] for k, v in CAYS.items()},
+    "barrancas": BARR,
+    "sea_arch": {"pos": [700.0, 3980.0, 0.0], "heading_deg": 100.0},
+    "lighthouse": {"pos": [2600.0, 3350.0, ground(2600.0, 3350.0)]},
+}
+meta = {
+    "size": N, "spacing_m": SPACING, "z_scale": Z_SCALE,
+    "landscape_location_cm": [-HALF * 100, -HALF * 100, 0.0],
+    "runway": RWY, "pois": pois,
+    "height_min": float(h.min()), "height_max": float(h.max()), "land_fraction": float((h > 0).mean()),
+}
+with open(os.path.join(OUT, "island_meta.json"), "w") as f:
+    json.dump(meta, f, indent=2)
+
+# preview (north up, east right) with water colouring and labels
+S = 1008
+small = out_col[::4, ::4]
+dsm = depth[::4, ::4]
+wcol = mix(C(0.1, 0.75, 0.72), C(0.02, 0.12, 0.35), ss(0, 0.5, dsm))
+small = np.where((h[::4, ::4] < 0)[..., None], wcol, small)
+prev = Image.fromarray((np.clip(small, 0, 1) ** (1 / 2.2) * 255).astype(np.uint8)[::-1].copy())  # rows: north at top
+draw = ImageDraw.Draw(prev)
+
+
+def px(x, y):
+    return ((y + HALF) / EXTENT * S, (HALF - x) / EXTENT * S)
+
+
+try:
+    font = ImageFont.truetype("arialbd.ttf", 16)
+except OSError:
+    font = ImageFont.load_default()
+labels = {"Vulkan": VOLC, "Piton": PITON, "Sternwarte": OBS, "Wasserfall": WF, "Dorf": VILLAGE, "Felsbogen": (700, 3980), "Leuchtturm": (2600, 3350)}
+labels.update({k: (v[0], v[1]) for k, v in CAYS.items()})
+for k, (x, y) in labels.items():
+    p = px(x, y)
+    draw.ellipse([p[0] - 4, p[1] - 4, p[0] + 4, p[1] + 4], fill=(255, 40, 40))
+    draw.text((p[0] + 7, p[1] - 9), k, fill=(255, 255, 255), font=font, stroke_width=2, stroke_fill=(0, 0, 0))
+a0 = px(rx - math.cos(hd) * 650, ry - math.sin(hd) * 650)
+a1 = px(rx + math.cos(hd) * 650, ry + math.sin(hd) * 650)
+draw.line([a0, a1], fill=(40, 40, 40), width=4)
+draw.text((a1[0] + 6, a1[1]), "Piste 03/21", fill=(255, 255, 255), font=font, stroke_width=2, stroke_fill=(0, 0, 0))
+prev.save(os.path.join(OUT, "island_preview.png"))
+print(json.dumps({k: meta[k] for k in ("height_min", "height_max", "land_fraction")}), "crater lake", round(CRATER_LAKE, 1))

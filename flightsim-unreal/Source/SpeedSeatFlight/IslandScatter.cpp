@@ -1,0 +1,207 @@
+#include "IslandScatter.h"
+#include "Components/HierarchicalInstancedStaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/World.h"
+#include "HAL/IConsoleManager.h"
+#include "Math/RandomStream.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
+#include "Modules/ModuleManager.h"
+#include "IImageWrapper.h"
+#include "IImageWrapperModule.h"
+
+namespace
+{
+	float Hash2(int32 X, int32 Y, int32 S)
+	{
+		uint32 H = uint32(X) * 374761393u + uint32(Y) * 668265263u + uint32(S) * 2246822519u;
+		H = (H ^ (H >> 13)) * 1274126177u;
+		return float(H ^ (H >> 16)) / float(MAX_uint32);
+	}
+
+	float ValueNoise(float X, float Y, int32 S)
+	{
+		const int32 Xi = FMath::FloorToInt(X), Yi = FMath::FloorToInt(Y);
+		const float Xf = X - Xi, Yf = Y - Yi;
+		const float Sx = Xf * Xf * (3 - 2 * Xf), Sy = Yf * Yf * (3 - 2 * Yf);
+		const float A = Hash2(Xi, Yi, S), B = Hash2(Xi + 1, Yi, S), C = Hash2(Xi, Yi + 1, S), D = Hash2(Xi + 1, Yi + 1, S);
+		return FMath::Lerp(FMath::Lerp(A, B, Sx), FMath::Lerp(C, D, Sx), Sy);
+	}
+}
+
+AIslandScatter::AIslandScatter()
+{
+	PrimaryActorTick.bCanEverTick = true;
+	PrimaryActorTick.TickInterval = 1.f;
+	RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
+	RootComponent->SetMobility(EComponentMobility::Static);
+}
+
+int32 AIslandScatter::FoliageQuality()
+{
+	static IConsoleVariable* C = IConsoleManager::Get().FindConsoleVariable(TEXT("sg.FoliageQuality"));
+	return C ? C->GetInt() : 3;
+}
+
+bool AIslandScatter::LoadZones()
+{
+	IImageWrapperModule& Iw = FModuleManager::LoadModuleChecked<IImageWrapperModule>(TEXT("ImageWrapper"));
+	bool bOk = true;
+	for (int32 i = 0; i < 2; ++i)
+	{
+		const FString Path = FPaths::Combine(FPaths::ProjectContentDir(), TEXT("Data"), i == 0 ? TEXT("zones_a.png") : TEXT("zones_b.png"));
+		TArray<uint8> Bytes;
+		TSharedPtr<IImageWrapper> W = Iw.CreateImageWrapper(EImageFormat::PNG);
+		if (!FFileHelper::LoadFileToArray(Bytes, *Path) || !W->SetCompressed(Bytes.GetData(), Bytes.Num()) || !W->GetRaw(ERGBFormat::RGBA, 8, Zones[i].Rgba))
+		{
+			UE_LOG(LogTemp, Warning, TEXT("IslandScatter: cannot load %s"), *Path);
+			bOk = false;
+			continue;
+		}
+		Zones[i].W = W->GetWidth();
+		Zones[i].H = W->GetHeight();
+	}
+	return bOk;
+}
+
+float AIslandScatter::SampleZone(int32 Map, int32 Channel, const FVector& P) const
+{
+	if (Map < 0 || Map > 1 || Zones[Map].W == 0) return 1.f;
+	const FZoneImage& Z = Zones[Map];
+	// image rows = world Y (east), columns = world X (north); origin at -Extent/2
+	const float U = (P.X / 100.f + ExtentM * 0.5f) / ExtentM * (Z.W - 1);
+	const float V = (P.Y / 100.f + ExtentM * 0.5f) / ExtentM * (Z.H - 1);
+	if (U < 0 || V < 0 || U > Z.W - 1 || V > Z.H - 1) return 0.f;
+	const int32 X0 = FMath::FloorToInt(U), Y0 = FMath::FloorToInt(V);
+	const int32 X1 = FMath::Min(X0 + 1, Z.W - 1), Y1 = FMath::Min(Y0 + 1, Z.H - 1);
+	const float Fx = U - X0, Fy = V - Y0;
+	auto At = [&](int32 X, int32 Y) { return Z.Rgba[(Y * Z.W + X) * 4 + Channel] / 255.f; };
+	return FMath::Lerp(FMath::Lerp(At(X0, Y0), At(X1, Y0), Fx), FMath::Lerp(At(X0, Y1), At(X1, Y1), Fx), Fy);
+}
+
+bool AIslandScatter::InKeepOut(const FVector& P) const
+{
+	for (int32 i = 0; i < KeepOutCentres.Num() && i < KeepOutHalfSizeYaw.Num(); ++i)
+	{
+		const FVector D = (P - KeepOutCentres[i]) / 100.f;
+		const float Yaw = FMath::DegreesToRadians(KeepOutHalfSizeYaw[i].Z);
+		const float Lx = D.X * FMath::Cos(Yaw) + D.Y * FMath::Sin(Yaw);
+		const float Ly = -D.X * FMath::Sin(Yaw) + D.Y * FMath::Cos(Yaw);
+		if (FMath::Abs(Lx) < KeepOutHalfSizeYaw[i].X && FMath::Abs(Ly) < KeepOutHalfSizeYaw[i].Y) return true;
+	}
+	return false;
+}
+
+void AIslandScatter::BeginPlay()
+{
+	Super::BeginPlay();
+	LoadZones();
+	Rebuild();
+}
+
+void AIslandScatter::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+	if (bFollowPreset && FoliageQuality() != BuiltQuality)
+	{
+		Rebuild();
+	}
+}
+
+void AIslandScatter::Rebuild()
+{
+	const double T0 = FPlatformTime::Seconds();
+	for (UHierarchicalInstancedStaticMeshComponent* C : Components)
+	{
+		if (C) C->DestroyComponent();
+	}
+	Components.Reset();
+	BuiltQuality = FoliageQuality();
+	static const float DensityByQuality[] = { 0.18f, 0.4f, 0.7f, 1.f, 1.5f };
+	const float Density = DensityByQuality[FMath::Clamp(BuiltQuality, 0, 4)];
+	static const float CullByQuality[] = { 0.4f, 0.65f, 1.f, 1.4f, 2.5f };
+	const float CullScale = CullByQuality[FMath::Clamp(BuiltQuality, 0, 4)];
+
+	UWorld* W = GetWorld();
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(IslandScatter), false, this);
+	int32 Total = 0;
+
+	for (int32 L = 0; L < ScatterLayers.Num(); ++L)
+	{
+		const FScatterLayer& Layer = ScatterLayers[L];
+		TArray<UStaticMesh*> Meshes;
+		for (UStaticMesh* M : Layer.Meshes) if (M) Meshes.Add(M);
+		if (Meshes.Num() == 0) continue;
+
+		TArray<UHierarchicalInstancedStaticMeshComponent*> Hism;
+		for (UStaticMesh* M : Meshes)
+		{
+			UHierarchicalInstancedStaticMeshComponent* C = NewObject<UHierarchicalInstancedStaticMeshComponent>(this);
+			C->SetStaticMesh(M);
+			C->SetMobility(EComponentMobility::Static);
+			C->SetCollisionEnabled(Layer.bCollision ? ECollisionEnabled::QueryOnly : ECollisionEnabled::NoCollision);
+			C->SetCollisionObjectType(ECC_WorldStatic);
+			C->SetCastShadow(Layer.bCastShadow);
+			C->SetCullDistances(int32(Layer.CullDistanceM * 100.f * CullScale * 0.8f), int32(Layer.CullDistanceM * 100.f * CullScale));
+			C->bAffectDistanceFieldLighting = false;
+			C->SetupAttachment(RootComponent);
+			C->RegisterComponent();
+			Components.Add(C);
+			Hism.Add(C);
+		}
+
+		FRandomStream Rng(Seed * 31 + L * 7919);
+		const double AreaKm2 = ExtentM * ExtentM / 1e6;
+		const int32 Attempts = int32(Layer.DensityPerKm2 * Density * AreaKm2);
+		TArray<TArray<FTransform>> PerMesh;
+		PerMesh.SetNum(Hism.Num());
+		for (int32 i = 0; i < Attempts; ++i)
+		{
+			const float Xm = (Rng.FRand() - 0.5f) * ExtentM;
+			const float Ym = (Rng.FRand() - 0.5f) * ExtentM;
+			const FVector P(Xm * 100.f, Ym * 100.f, 0.f);
+			const float Z = Layer.ZoneMap >= 0 ? FMath::Pow(SampleZone(Layer.ZoneMap, Layer.ZoneChannel, P), Layer.ZonePower) : 1.f;
+			if (Rng.FRand() >= Z) continue;
+			if (Layer.Clumping > 0.f)
+			{
+				const float N = 0.65f * ValueNoise(Xm / Layer.NoiseScaleM, Ym / Layer.NoiseScaleM, Seed + L)
+					+ 0.35f * ValueNoise(Xm / Layer.NoiseScaleM * 3.f, Ym / Layer.NoiseScaleM * 3.f, Seed + L + 99);
+				if (N < Layer.Clumping * Rng.FRand()) continue;
+			}
+			if (InKeepOut(P)) continue;
+
+			FHitResult Hit;
+			if (!W->LineTraceSingleByChannel(Hit, P + FVector(0, 0, 90000), P - FVector(0, 0, 20000), ECC_Visibility, Params)) continue;
+			const AActor* A = Hit.GetActor();
+			if (A && (A->ActorHasTag(TEXT("Runway")) || A->ActorHasTag(TEXT("NoScatter")) || A->ActorHasTag(TEXT("Ocean")) || A == this)) continue;
+			if (Hit.GetComponent() && Hit.GetComponent()->IsA<UHierarchicalInstancedStaticMeshComponent>()) continue;
+			const float Hm = Hit.ImpactPoint.Z / 100.f;
+			if (Hm < Layer.MinHeightM || Hm > Layer.MaxHeightM) continue;
+			if (Hm < 0.2f && !Layer.bAllowInWater) continue;
+			const float Slope = FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(Hit.ImpactNormal.Z, -1.0, 1.0)));
+			if (Slope > Layer.MaxSlopeDeg || Slope < Layer.MinSlopeDeg) continue;
+
+			FVector Up = FMath::Lerp(FVector::UpVector, FVector(Hit.ImpactNormal), Layer.AlignToNormal).GetSafeNormal();
+			if (Layer.RandomTiltDeg > 0.f)
+			{
+				const float Tilt = FMath::DegreesToRadians(Layer.RandomTiltDeg * Rng.FRand());
+				const float Az = Rng.FRand() * 2.f * PI;
+				Up = (Up + FVector(FMath::Cos(Az), FMath::Sin(Az), 0) * FMath::Tan(Tilt)).GetSafeNormal();
+			}
+			const FQuat Align = FQuat::FindBetweenNormals(FVector::UpVector, Up);
+			const FQuat Yaw(FVector::UpVector, Rng.FRand() * 2.f * PI);
+			const float S = FMath::Lerp(Layer.ScaleMin, Layer.ScaleMax, Rng.FRand());
+			const FVector Loc = Hit.ImpactPoint - Up * Layer.SinkCm - GetActorLocation();
+			PerMesh[Rng.RandHelper(Hism.Num())].Add(FTransform(Align * Yaw, Loc, FVector(S)));
+		}
+		int32 LayerCount = 0;
+		for (int32 m = 0; m < Hism.Num(); ++m)
+		{
+			Hism[m]->AddInstances(PerMesh[m], false, false);
+			LayerCount += PerMesh[m].Num();
+		}
+		Total += LayerCount;
+		UE_LOG(LogTemp, Log, TEXT("IslandScatter: layer %s: %d"), *Layer.Name, LayerCount);
+	}
+	UE_LOG(LogTemp, Log, TEXT("IslandScatter: %d instances (foliage quality %d, %.2f s)"), Total, BuiltQuality, FPlatformTime::Seconds() - T0);
+}

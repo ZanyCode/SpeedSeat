@@ -1,0 +1,42 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/GameModeBase.h"
+#include "GameFramework/PlayerController.h"
+#include "FlightGameMode.generated.h"
+
+UCLASS()
+class SPEEDSEATFLIGHT_API AFlightPlayerController : public APlayerController
+{
+	GENERATED_BODY()
+public:
+	AFlightPlayerController();
+	virtual void BeginPlay() override;
+};
+
+UCLASS()
+class SPEEDSEATFLIGHT_API AFlightGameMode : public AGameModeBase
+{
+	GENERATED_BODY()
+public:
+	AFlightGameMode();
+	virtual void StartPlay() override;
+};
+
+/** Graphics presets on top of Unreal's scalability levels. */
+struct SPEEDSEATFLIGHT_API FFlightGraphics
+{
+	static const TArray<FText>& PresetNames();
+	/** 0 = Niedrig (GTX 965M class) ... 4 = Kino (no limits). */
+	static void ApplyPreset(int32 Level);
+	static int32 CurrentPreset();
+	static void SetResolutionScale(float Percent);
+	static float GetResolutionScale();
+	static void SetVSync(bool b);
+	static bool GetVSync();
+	/** Runs Unreal's hardware benchmark and picks a preset. */
+	static int32 AutoDetect();
+	/** First start: auto-detect once, later starts keep the saved choice. -gfx=N overrides. */
+	static void ApplyStartupSettings();
+	static FString RhiDescription();
+};
