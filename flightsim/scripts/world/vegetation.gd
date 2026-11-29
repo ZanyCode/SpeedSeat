@@ -1,5 +1,6 @@
 extends Node3D
-## Island vegetation (real CC0 plant models, see assets/CREDITS.md) and the harbour village.
+## Island vegetation (real CC0 plant models, see assets/CREDITS.md). The harbour village
+## is its own module (village.gd); its plant-free zones come from VillageLayout.
 ##
 ## Zones (Island.grid_zones / grid_weights, shared with the terrain shader): beach strand
 ## (coconut palms in leaning groups, sea-grape bushes), mangroves in sheltered bays, closed
@@ -93,7 +94,7 @@ func _ready() -> void:
 	Island.ensure_grid()
 	_village_center = Vector3(Island.VILLAGE_CENTER.x, 0.0, Island.VILLAGE_CENTER.y)
 	_build_materials()
-	_build_village()
+	_add_village_exclusions()
 	_add_life_exclusions()
 	var t1 := Time.get_ticks_msec()
 	_scatter()
@@ -308,37 +309,13 @@ var _noise_species: FastNoiseLite
 var _noise_plot: FastNoiseLite
 
 
-## Footpaths: a minimum spanning tree over the house doors, the jetty and the end of the
-## village road, drawn by the terrain shader (`paths`) and kept free of plants.
-func _add_footpaths(doors: Array[Vector2], jetty: Vector2) -> void:
-	var nodes: Array[Vector2] = [Island.VILLAGE_CENTER, jetty]
-	nodes.append_array(doors)
-	var inside := [0]
-	var segs := PackedVector4Array()
-	while inside.size() < nodes.size() and segs.size() < 32:
-		var best := Vector2i(-1, -1)
-		var bd := INF
-		for i in inside:
-			for j in nodes.size():
-				if inside.has(j):
-					continue
-				var dd := nodes[i].distance_squared_to(nodes[j])
-				if dd < bd:
-					bd = dd
-					best = Vector2i(i, j)
-		inside.append(best.y)
-		var a := nodes[best.x]
-		var b := nodes[best.y]
-		segs.append(Vector4(a.x, a.y, b.x, b.y))
-		_path_box = Rect2(a, Vector2.ZERO) if segs.size() == 1 else _path_box.expand(a)
-		_path_box = _path_box.expand(b)
-	_path_segs = segs
-	_path_box = _path_box.grow(4.0)
-	var isl := get_parent().get_node_or_null("Island") if get_parent() else null
-	var mat: ShaderMaterial = isl.get("terrain_material") if isl else null
-	if mat:
-		mat.set_shader_parameter("paths", segs)
-		mat.set_shader_parameter("path_count", segs.size())
+## Keeps plants off the village (houses, church, rum shop, jetty), its footpaths and the
+## beach road. The village itself is built by the Village module (village.gd) from the
+## same static VillageLayout.
+func _add_village_exclusions() -> void:
+	_exclusions.append_array(VillageLayout.exclusion_zones())
+	_path_segs = VillageLayout.path_segments()
+	_path_box = VillageLayout.path_box()
 
 
 ## Keeps plants and rocks off the Life module's sites (beach bar, castaway text, waterfall,
@@ -760,172 +737,3 @@ func _impostor_quad() -> ArrayMesh:
 	var m := ArrayMesh.new()
 	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	return m
-
-# ----------------------------------------------------------------- village ---
-
-func _build_village() -> void:
-	var b := WorldMeshBuilder.new()
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 31
-	var wall_cols := [Color(0.98, 0.62, 0.55), Color(0.55, 0.82, 0.85), Color(0.98, 0.86, 0.45),
-		Color(0.70, 0.88, 0.60), Color(0.85, 0.65, 0.88), Color(0.98, 0.98, 0.94), Color(0.45, 0.70, 0.92)]
-	var roof_cols := [Color(0.80, 0.30, 0.20), Color(0.25, 0.50, 0.55), Color(0.92, 0.92, 0.90), Color(0.60, 0.25, 0.20)]
-	# Shore point and seaward direction near the village centre.
-	var vc := _village_center
-	var to_sea := _sea_direction(vc.x, vc.z)
-	var along := Vector2(-to_sea.y, to_sea.x)
-	var shore := Vector2(vc.x, vc.z)
-	for _i in 100:
-		if Island.height_at(shore.x, shore.y) < -0.3:
-			break
-		shore += to_sea * 4.0
-	# Houses in two loose rows parallel to the shore.
-	var doors: Array[Vector2] = []
-	var placed := 0
-	var attempt := 0
-	while placed < 18 and attempt < 300:
-		attempt += 1
-		var off := rng.randf_range(-170.0, 170.0)
-		var back := rng.randf_range(45.0, 150.0)
-		var p := shore + along * off - to_sea * back
-		var h := Island.height_at(p.x, p.y)
-		if h < 1.5 or h > 30.0 or Island.surface_at(p.x, p.y) == Island.Surface.ROCK:
-			continue
-		var clash := false
-		for e in _exclusions:
-			if Vector2(p.x - e.x, p.y - e.y).length() < e.z + 9.0:
-				clash = true
-				break
-		if clash:
-			continue
-		# Foundation down to the lowest corner so houses never float.
-		var w := rng.randf_range(6.0, 9.5)
-		var d := rng.randf_range(5.0, 7.5)
-		var hmin := h
-		for cc in [Vector2(-w, -d), Vector2(w, -d), Vector2(w, d), Vector2(-w, d)]:
-			hmin = minf(hmin, Island.height_at(p.x + cc.x * 0.5, p.y + cc.y * 0.5))
-		var yaw := atan2(-to_sea.y, to_sea.x) + PI * 0.5 + rng.randf_range(-0.25, 0.25)
-		var xf := Transform3D(Basis(Vector3.UP, yaw), Vector3(p.x, h, p.y))
-		var wall: Color = wall_cols[rng.randi() % wall_cols.size()]
-		wall.a = 0.9
-		var roof: Color = roof_cols[rng.randi() % roof_cols.size()]
-		roof.a = 0.7
-		var wall_h := rng.randf_range(2.8, 3.4)
-		b.box(xf.translated_local(Vector3(0, hmin - h - 0.3, 0)), Vector3(w, wall_h + (h - hmin) + 0.3, d), wall)
-		b.gable_roof(xf.translated_local(Vector3(0, wall_h, 0)), w, d, d * 0.38, 0.45, roof, wall)
-		# Door, windows with white shutters, veranda on the sea side (+z local).
-		b.box(xf.translated_local(Vector3(0, 0, d * 0.5 + 0.02)), Vector3(1.0, 2.1, 0.05), Color(0.35, 0.22, 0.15, 0.8))
-		for sx in [-w * 0.3, w * 0.3]:
-			b.box(xf.translated_local(Vector3(sx, 1.1, d * 0.5 + 0.02)), Vector3(1.0, 1.0, 0.05), Color(0.18, 0.25, 0.30, 0.15))
-			b.box(xf.translated_local(Vector3(sx - 0.75, 1.1, d * 0.5 + 0.04)), Vector3(0.45, 1.05, 0.05), Color(0.97, 0.97, 0.95, 0.8))
-			b.box(xf.translated_local(Vector3(sx + 0.75, 1.1, d * 0.5 + 0.04)), Vector3(0.45, 1.05, 0.05), Color(0.97, 0.97, 0.95, 0.8))
-		if rng.randf() < 0.6:
-			b.box(xf.translated_local(Vector3(0, wall_h - 0.4, d * 0.5 + 1.2)), Vector3(w * 0.9, 0.15, 2.4), Color(0.95, 0.95, 0.92, 0.8))
-			for sx in [-w * 0.42, w * 0.42]:
-				b.box(xf.translated_local(Vector3(sx, 0, d * 0.5 + 2.3)), Vector3(0.18, wall_h - 0.4, 0.18), Color(0.97, 0.97, 0.95, 0.8))
-		_exclusions.append(Vector3(p.x, p.y, maxf(w, d) * 0.7 + 2.0))
-		doors.append(p + to_sea * (d * 0.5 + 2.5))
-		placed += 1
-
-	# Jetty from the shore straight out into the lagoon.
-	var jetty_len := 75.0
-	var jyaw := atan2(-to_sea.y, to_sea.x)
-	var jstart := shore - to_sea * 12.0
-	_add_footpaths(doors, jstart)
-	var jb := Basis(Vector3.UP, jyaw)
-	var deck_y := 1.15
-	var wood := Color(0.62, 0.48, 0.34, 0.9)
-	var mid := jstart + to_sea * jetty_len * 0.5
-	b.box(Transform3D(jb, Vector3(mid.x, deck_y, mid.y)), Vector3(jetty_len, 0.2, 2.6), wood)
-	var tee := jstart + to_sea * jetty_len
-	b.box(Transform3D(jb, Vector3(tee.x, deck_y, tee.y)), Vector3(4.0, 0.2, 12.0), wood)
-	var s := 0.0
-	while s <= jetty_len:
-		var pp := jstart + to_sea * s
-		for side: float in [-1.2, 1.2]:
-			var q := pp + along * side
-			b.cylinder(Transform3D(Basis(), Vector3(q.x, -3.0, q.y)), 0.13, 0.13, 0.0, deck_y + 3.0, 5, Color(0.45, 0.35, 0.26, 0.9), false)
-		s += 6.0
-	_exclusions.append(Vector3(jstart.x, jstart.y, 10.0))
-
-	# Boats: two sloops and a catamaran anchored in the lagoon, plus a dinghy at the jetty.
-	var boat_spots := [tee + to_sea * 70.0 + along * 60.0, tee + to_sea * 130.0 - along * 90.0,
-		tee + to_sea * 200.0 + along * 160.0]
-	var hull_cols := [Color(0.97, 0.97, 0.95, 0.3), Color(0.15, 0.30, 0.55, 0.3), Color(0.97, 0.97, 0.95, 0.3)]
-	for i in boat_spots.size():
-		var bp: Vector2 = boat_spots[i]
-		if Island.height_at(bp.x, bp.y) > -1.2:
-			continue
-		# Bows point into the easterly trade wind (boats swing to their anchor).
-		var bx := Transform3D(Basis(Vector3.UP, rng.randf_range(-0.25, 0.25)), Vector3(bp.x, 0.0, bp.y))
-		if i == 2:
-			_catamaran(b, bx)
-		else:
-			_sloop(b, bx, hull_cols[i])
-	var dinghy := tee + along * 4.0
-	_dinghy(b, Transform3D(Basis(Vector3.UP, jyaw), Vector3(dinghy.x, 0.0, dinghy.y)))
-
-	var mi := MeshInstance3D.new()
-	mi.name = "Village"
-	mi.mesh = b.to_mesh(WorldMeshBuilder.props_material())
-	add_child(mi)
-
-
-func _sea_direction(x: float, z: float) -> Vector2:
-	var e := 80.0
-	var g := Vector2(Island.coast_distance(x + e, z) - Island.coast_distance(x - e, z),
-		Island.coast_distance(x, z + e) - Island.coast_distance(x, z - e))
-	return (-g).normalized() if g.length() > 0.001 else Vector2(0.0, 1.0)
-
-
-## Hull along local +X (bow at +X, i.e. east, into the trade wind).
-func _hull(b: WorldMeshBuilder, xf: Transform3D, length: float, beam: float, depth: float, col: Color) -> void:
-	var hl := length * 0.5
-	var hb := beam * 0.5
-	var bow := xf * Vector3(hl, depth * 0.6, 0)
-	var keel_bow := xf * Vector3(hl * 0.8, -depth * 0.4, 0)
-	var sl := xf * Vector3(-hl, depth * 0.55, -hb * 0.8)
-	var sr := xf * Vector3(-hl, depth * 0.55, hb * 0.8)
-	var ml := xf * Vector3(0, depth * 0.55, -hb)
-	var mr := xf * Vector3(0, depth * 0.55, hb)
-	var kl := xf * Vector3(-hl * 0.9, -depth * 0.3, 0)
-	var km := xf * Vector3(0, -depth * 0.5, 0)
-	var deck := Color(0.80, 0.68, 0.50, 0.7)
-	# Deck (top), seen from above: clockwise.
-	b.tri(bow, mr, ml, deck)
-	b.quad(ml, mr, sr, sl, deck)
-	# Sides.
-	b.tri2(bow, ml, keel_bow, col)
-	b.tri2(bow, mr, keel_bow, col)
-	b.tri2(ml, km, keel_bow, col)
-	b.tri2(mr, km, keel_bow, col)
-	b.tri2(ml, sl, kl, col)
-	b.tri2(ml, kl, km, col)
-	b.tri2(mr, sr, kl, col)
-	b.tri2(mr, kl, km, col)
-	b.tri2(sl, sr, kl, col)
-
-
-func _sloop(b: WorldMeshBuilder, xf: Transform3D, col: Color) -> void:
-	_hull(b, xf, 10.0, 3.2, 1.4, col)
-	b.box(xf.translated_local(Vector3(-0.8, 0.8, 0)), Vector3(3.0, 0.7, 1.9), Color(0.95, 0.95, 0.93, 0.5))
-	b.cylinder(xf.translated_local(Vector3(0.8, 0.8, 0)), 0.09, 0.06, 0.0, 13.0, 5, Color(0.85, 0.85, 0.85, 0.4), false)
-	var sail := Color(0.98, 0.97, 0.93, 0.8)
-	# Main sail (aft of the mast) and jib (forward), trimmed slightly off the centreline.
-	b.tri2(xf * Vector3(0.8, 1.6, 0), xf * Vector3(0.8, 13.0, 0), xf * Vector3(-3.6, 1.9, 0.6), sail)
-	b.tri2(xf * Vector3(1.0, 11.0, 0), xf * Vector3(4.6, 1.2, 0), xf * Vector3(1.0, 1.6, 0.7), sail)
-
-
-func _catamaran(b: WorldMeshBuilder, xf: Transform3D) -> void:
-	var white := Color(0.97, 0.97, 0.96, 0.3)
-	_hull(b, xf.translated_local(Vector3(0, 0, -2.6)), 11.0, 1.6, 1.3, white)
-	_hull(b, xf.translated_local(Vector3(0, 0, 2.6)), 11.0, 1.6, 1.3, white)
-	b.box(xf.translated_local(Vector3(-0.5, 0.8, 0)), Vector3(6.5, 0.35, 5.6), white)
-	b.box(xf.translated_local(Vector3(-1.2, 1.15, 0)), Vector3(3.5, 1.2, 3.6), Color(0.20, 0.30, 0.35, 0.2))
-	b.cylinder(xf.translated_local(Vector3(1.0, 1.1, 0)), 0.1, 0.07, 0.0, 14.0, 5, Color(0.85, 0.85, 0.85, 0.4), false)
-	var sail := Color(0.98, 0.97, 0.93, 0.8)
-	b.tri2(xf * Vector3(1.0, 2.0, 0), xf * Vector3(1.0, 14.5, 0), xf * Vector3(-3.5, 2.2, 0.4), sail)
-
-
-func _dinghy(b: WorldMeshBuilder, xf: Transform3D) -> void:
-	_hull(b, xf, 3.2, 1.4, 0.6, Color(0.95, 0.45, 0.15, 0.4))

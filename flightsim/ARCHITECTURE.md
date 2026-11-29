@@ -31,6 +31,7 @@ Main (main.gd)
 ├─ Airport          scripts/world/airport.gd              runway, markings, apron, hangar, tower, windsock,
 │                    + airport_lights.gd                    airfield lights (AirportLights)
 ├─ Vegetation       scripts/world/vegetation.gd           plants, rocks, village (MultiMesh + impostors)
+├─ Village          scripts/world/village.gd              harbour village: houses, church, rum shop, boats (layout: village_layout.gd)
 ├─ Life             scripts/world/life/life.gd            boats, birds, people, wildlife, easter eggs
 ├─ Soundscape       scripts/audio/soundscape.gd           procedural airflow / stall horn / tyres / ambience
 ├─ Aircraft         scripts/aircraft/aircraft.gd          flight model (Node3D, own integration)

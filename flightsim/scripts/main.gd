@@ -14,6 +14,7 @@ const MODULES := [
 	["Water", "res://scripts/world/water.gd"],
 	["Airport", "res://scripts/world/airport.gd"],
 	["Vegetation", "res://scripts/world/vegetation.gd"],
+	["Village", "res://scripts/world/village.gd"],
 	["Life", "res://scripts/world/life/life.gd"],
 	["Soundscape", "res://scripts/audio/soundscape.gd"],
 	["Aircraft", "res://scripts/aircraft/aircraft.gd"],

@@ -6,7 +6,8 @@
 // light through the cloth), 7 painted hull (UV.y = height above the waterline in m: bottom
 // paint below, a dark boot stripe at the waterline; UV.x = depth below the gunwale in m:
 // a light sheer stripe), 8 polished metal (aircraft aluminium), 9 basalt (dark rock with
-// vertical column seams from UV.x, moss on upward faces), 10 foliage (two-tone, backlit).
+// vertical column seams from UV.x, moss on upward faces), 10 foliage (two-tone, backlit),
+// 11 corrugated tin (ribs + rust streaks, mark.y = rust), 12 window (dark glass, lamp-lit at night).
 shader_type spatial;
 render_mode cull_back;
 
@@ -50,7 +51,9 @@ void fragment() {
 		float f = fract(h);
 		float seam = smoothstep(0.0, 0.07, f) * smoothstep(1.0, 0.93, f);
 		float tintv = 0.82 + 0.3 * hash1(row + floor(UV.x / 6.0 + hash1(row) * 3.0) * 7.0);
-		ALBEDO = c * tintv * mix(0.45, 1.0, seam) * (0.9 + 0.2 * n);
+		// Fade the seams out where boards get thinner than a pixel (no moire at distance).
+		float aa = 1.0 - smoothstep(0.25, 0.7, fwidth(h));
+		ALBEDO = c * mix(0.93, tintv * mix(0.45, 1.0, seam), aa) * (0.9 + 0.2 * n);
 	} else if (kind == 6) {
 		float seam = 1.0 - 0.18 * (1.0 - smoothstep(0.0, 0.04, abs(fract(UV.y * 5.0) - 0.5) * 2.0 - 0.9));
 		float edge = smoothstep(0.0, 0.05, min(min(UV.x, 1.0 - UV.x), min(UV.y, 1.0 - UV.y)));
@@ -109,6 +112,30 @@ void fragment() {
 		// shading readable (Forward+ needs no help).
 		EMISSION = ALBEDO * 0.3;
 #endif
+	} else if (kind == 11) {
+		// Corrugated tin roof: UV.x = metres along the eave (across the ribs), UV.y = metres
+		// down the slope, mark.y = rust amount. Ribs fade out where they would alias.
+		float fw = fwidth(UV.x);
+		float rib = sin(UV.x * 6.2832 / 0.076) * (1.0 - smoothstep(0.015, 0.05, fw));
+		float streak = texture(detail_tex, vec2(UV.x * 0.45, UV.y * 0.06 + v_mark.y * 3.1)).r;
+		float patch = texture(detail_tex, UV * vec2(0.21, 0.33) + v_mark.y).g;
+		float rust = (smoothstep(0.7, 0.4, streak + (1.0 - v_mark.y) * 0.4 - UV.y * 0.05) * 0.55
+			+ smoothstep(0.62, 0.85, patch) * 0.45) * v_mark.y;
+		vec3 rc = vec3(0.20, 0.085, 0.04) * (0.75 + 0.5 * patch);
+		ALBEDO = mix(c, rc, clamp(rust, 0.0, 1.0)) * (0.92 + 0.14 * rib) * (0.9 + 0.2 * n);
+		METALLIC = 0.25 * (1.0 - rust);
+		ROUGHNESS = mix(0.42, 0.85, clamp(rust, 0.0, 1.0));
+		SPECULAR = 0.45;
+	} else if (kind == 12) {
+		// Window: dark glass with a white cross bar; COLOR = lamp colour behind it (black = unlit).
+		vec2 q = abs(fract(UV) - 0.5);
+		float bar = step(0.46, max(q.x, q.y)) + step(q.x, 0.035) + step(q.y, 0.035);
+		bar = clamp(bar, 0.0, 1.0);
+		vec3 glass = vec3(0.015, 0.02, 0.025) + c * 0.05;
+		ALBEDO = mix(glass, vec3(0.85), bar);
+		ROUGHNESS = mix(0.1, 0.7, bar);
+		SPECULAR = mix(0.6, 0.4, bar);
+		EMISSION = c * lights * 5.0 * (0.8 + 0.4 * n) * (1.0 - bar);
 	} else if (kind == 10) {
 		ALBEDO = c * (0.75 + 0.5 * n);
 		BACKLIGHT = c * 0.6;

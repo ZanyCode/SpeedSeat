@@ -84,6 +84,10 @@ func _ready() -> void:
 	eggs.build_all()
 	var traffic := LifeTraffic.new(self)
 	traffic.build_all()
+	# Villagers (the Village module builds the houses; its people join Life's crowd).
+	if get_parent() and get_parent().get_node_or_null("Village"):
+		for vp: Array in VillageLayout.data()["people"]:
+			add_person(vp[0], vp[1], vp[2])
 	_build_flags_mesh()
 	_build_people()
 	_build_birds()

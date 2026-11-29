@@ -18,6 +18,7 @@ const MODULES := [
 	["Water", "res://scripts/world/water.gd"],
 	["Airport", "res://scripts/world/airport.gd"],
 	["Vegetation", "res://scripts/world/vegetation.gd"],
+	["Village", "res://scripts/world/village.gd"],
 	["Life", "res://scripts/world/life/life.gd"],
 ]
 
@@ -155,6 +156,25 @@ func _make_views(dist: float, alt: float) -> void:
 	var fpy := Island.grid_height(fpool.x, fpool.y)
 	var fcam := fpool + fdir * 120.0 + Vector2(-fdir.y, fdir.x) * 25.0
 	var pcam := fpool + fdir * 48.0 + Vector2(-fdir.y, fdir.x) * 10.0
+	# Village: from the lagoon side, 150 m and 60 m from the houses behind the beach road.
+	var vl := VillageLayout.data()
+	var vsea: Vector2 = vl["to_sea"]
+	var vside: Vector2 = vl["along"]
+	var vroad: Callable = vl["road_at"]
+	var vt: Vector2 = (vl["vc"] as Vector2) + vside * -10.0 + vsea * (float(vroad.call(-10.0)) - 6.0)
+	var vty := Island.grid_height(vt.x, vt.y)
+	var v150 := vt + (vsea * 0.94 + vside * 0.34).normalized() * 150.0
+	var v60 := vt + (vsea * 0.9 + vside * 0.44).normalized() * 60.0
+	_views["village_150"] = [Vector3(v150.x, vty + 40.0, v150.y), Vector3(vt.x, vty + 3.0, vt.y)]
+	_views["village_60"] = [Vector3(v60.x, vty + 14.0, v60.y), Vector3(vt.x, vty + 3.0, vt.y)]
+	var vcu := vt + (vsea * 0.6 + vside * -0.8).normalized() * 30.0
+	var vtc: Vector2 = (vl["vc"] as Vector2) + vsea * 40.0
+	_views["village_top"] = [Vector3(vtc.x, 330.0, vtc.y + 1.0), Vector3(vtc.x, 0.0, vtc.y)]
+	var vshore: Callable = vl["shore_at"]
+	var vb := (vl["vc"] as Vector2) + vside * 45.0 + vsea * (float(vshore.call(45.0)) - 14.0)
+	var vbc := vb + vsea * 26.0 - vside * 14.0
+	_views["village_boats"] = [Vector3(vbc.x, 6.0, vbc.y), Vector3(vb.x, 1.0, vb.y)]
+	_views["village_cu"] = [Vector3(vcu.x, vty + 5.0, vcu.y), Vector3(vt.x, vty + 2.5, vt.y)]
 	var ccam := fpool + fdir * 140.0
 	_views["falls_140"] = [Vector3(ccam.x, maxf(fpy + 45.0, Island.grid_height(ccam.x, ccam.y) + 10.0), ccam.y), Vector3(fpool.x, fpy + 15.0, fpool.y)]
 	_views["falls_pool"] = [Vector3(pcam.x, maxf(fpy + 9.0, Island.grid_height(pcam.x, pcam.y) + 5.0), pcam.y), Vector3(fpool.x, fpy + 20.0, fpool.y)]
