@@ -78,11 +78,67 @@ def tex(path, dest="/Game/Flight/Textures", srgb=True, normal=False):
 BUILD_TAG = str(int(__import__("time").time()))
 
 
+_MAT_TARGET = [None]
+
+
 def new_material(path):
-    """New material per build (folder Materials/B<time>): an existing material that the map still
-    references can be neither deleted nor safely emptied, which silently kept old graphs."""
+    """Materials are created once per recipe (see cached_material) in Materials/Cache/<name>_<hash>.
+    An existing material the map references can be neither deleted nor safely emptied, so a changed
+    recipe gets a new name instead of overwriting the old one."""
+    if _MAT_TARGET[0]:
+        pkg, name = _MAT_TARGET[0].rsplit("/", 1)
+        return AT.create_asset(name, pkg, unreal.Material, unreal.MaterialFactoryNew())
     pkg, name = path.rsplit("/", 1)
     return AT.create_asset(name, f"{pkg}/B{BUILD_TAG}", unreal.Material, unreal.MaterialFactoryNew())
+
+
+def _arg_key(x):
+    if isinstance(x, (list, tuple)):
+        return "(" + ",".join(_arg_key(v) for v in x) + ")"
+    if isinstance(x, dict):
+        return "{" + ",".join(f"{k}:{_arg_key(v)}" for k, v in sorted(x.items(), key=lambda kv: str(kv[0]))) + "}"
+    if isinstance(x, float):
+        return f"{x:.5g}"
+    if hasattr(x, "get_path_name"):
+        return x.get_path_name()
+    if callable(x):
+        return getattr(x, "__name__", "fn")
+    return repr(x)
+
+
+def _recipe_source():
+    import hashlib
+    src = open(__file__ if "__file__" in globals() else os.path.join(PROJ, "Content", "Python", "build_level.py"), encoding="utf-8").read()
+    head = src.split("\ndef spawn(", 1)[0]          # all material helpers and recipes
+    tail = src.split("\ndef leaf_material(", 1)[-1].split("\ndef import_vegetation(", 1)[0]   # foliage recipes
+    return hashlib.md5((head + tail).encode()).hexdigest()
+
+
+_RECIPE = []
+
+
+def cached_material(fn):
+    """Reuse a material when the same recipe (code of the material helpers + arguments) was built before."""
+    import hashlib
+
+    def wrap(path, *a, **k):
+        if os.environ.get("SSF_NO_MAT_CACHE") == "1":
+            return fn(path, *a, **k)
+        if not _RECIPE:
+            _RECIPE.append(_recipe_source())
+        key = hashlib.md5((_RECIPE[0] + fn.__name__ + path + _arg_key(a) + _arg_key(k) + _arg_key(dict(MAP))).encode()).hexdigest()[:10]
+        full = f"/Game/Flight/Materials/Cache/{path.rsplit('/', 1)[1]}_{key}"
+        if EAL.does_asset_exist(full):
+            m = unreal.load_asset(full)
+            if m:
+                return m
+        _MAT_TARGET[0] = full
+        try:
+            return fn(path, *a, **k)
+        finally:
+            _MAT_TARGET[0] = None
+    wrap.__name__ = fn.__name__
+    return wrap
 
 def expr(m, cls, x=0, y=0):
     return MEL.create_material_expression(m, cls, x, y)
@@ -248,14 +304,17 @@ def landscape_material(path, t):
     vn = expr(m, unreal.MaterialExpressionVertexNormalWS, -2400, 1800)
     nx = expr(m, unreal.MaterialExpressionAbs, -2100, 1800)
     MEL.connect_material_expressions(mask(m, vn, "g", -2250, 1800), "", nx, "")
-    rock = lerp(m, r1, r2, smoothstep(m, nx, 0.3, 0.7, -1950, 1800), -1700, 1600)
+    # faces towards +-Y (large |ny|) take the XZ projection, faces towards +-X the YZ one (swapped before: streaks, G4)
+    rock = lerp(m, r2, r1, smoothstep(m, nx, 0.3, 0.7, -1950, 1800), -1700, 1600)
     nz = mask(m, vn, "b", -2250, 1900)
     steep = op(m, unreal.MaterialExpressionSubtract, const(m, 1.0, -2100, 1950), smoothstep(m, nz, 0.5, 0.68, -2100, 1900), -1950, 1900)
     rock_t = op(m, unreal.MaterialExpressionMultiply, rock, const(m, (0.78, 0.72, 0.64), -1700, 1700), -1550, 1650)  # lerp has no RGB output (was black)
     # basalt: the rock gets dark grey-brown above ~320 m (volcano cone)
     zb = smoothstep(m, mask(m, wp2, "b", -1700, 1850), 32000.0, 45000.0, -1550, 1850)
     rock_b = lerp(m, rock_t, op(m, unreal.MaterialExpressionMultiply, rock_t, const(m, (0.38, 0.36, 0.35), -1550, 1950), -1400, 1950), zb, -1250, 1850)
-    col = lerp(m, col0, rock_b, steep, -550, 500)
+    # no rock under water: the steep reef edge around the cays stays sand (G4)
+    steep_dry = op(m, unreal.MaterialExpressionMultiply, steep, smoothstep(m, mask(m, wp2, "b", -1700, 2050), -400.0, -50.0, -1550, 2050), -1400, 2000)
+    col = lerp(m, col0, rock_b, steep_dry, -550, 500)
     out(m, col, unreal.MaterialProperty.MP_BASE_COLOR)
     nrm = lerp(m, sand_n, forest_n, cmap, -1100, 800, "A")
     flat = const(m, (0.0, 0.0, 1.0), -1100, 900)
@@ -531,6 +590,11 @@ def runway_material(path, asphalt_d, asphalt_n, markings):
 
 # ------------------------------------------------------------------ world ---
 
+for _n in ("simple_material", "glass_material", "prop_disc_material", "landscape_material", "water_material", "window_material",
+           "stars_material", "emissive_material", "waterfall_material", "wake_material", "tinted_material", "runway_material"):
+    globals()[_n] = cached_material(globals()[_n])
+
+
 def spawn(cls, loc=(0, 0, 0), rot=(0, 0, 0), label=None):
     # rot = (pitch, yaw, roll); unreal.Rotator() takes (roll, pitch, yaw) positionally
     a = unreal.EditorLevelLibrary.spawn_actor_from_class(cls, unreal.Vector(*loc), unreal.Rotator(roll=rot[2], pitch=rot[0], yaw=rot[1]))
@@ -732,6 +796,10 @@ def color_plant_material(path, color, rough=0.6):
     wind_wpo(m, 0.4)
     finish(m)
     return m
+
+
+for _n in ("foliage_material", "bark_material", "color_plant_material"):
+    globals()[_n] = cached_material(globals()[_n])
 
 
 def import_vegetation(mats):

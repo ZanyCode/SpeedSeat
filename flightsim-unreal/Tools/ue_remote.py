@@ -61,7 +61,7 @@ if __name__ == "__main__":
         path = os.path.abspath(sys.argv[2])
         env = [a.split("=", 1) for a in sys.argv[3:] if "=" in a]
         # environment for the stage, set inside the editor process before the file runs
-        pre = "import os\n" + "".join(f"os.environ[{k!r}] = {v!r}\n" for k, v in env)
+        pre = "import os\nfor _k in [k for k in os.environ if k.startswith(\"SSF_\")]:\n    os.environ.pop(_k)\n" + "".join(f"os.environ[{k!r}] = {v!r}\n" for k, v in env)
         pre += "os.environ.pop('SSF_QUIT', None)\n"
         code = pre + f"exec(compile(open({path!r}, encoding='utf-8').read(), {path!r}, 'exec'), {{'__name__': '__main__', '__file__': {path!r}}})\n"
         tmp = os.path.join(os.path.dirname(path), "..", "..", "Saved", "ue_remote_stage.py")
