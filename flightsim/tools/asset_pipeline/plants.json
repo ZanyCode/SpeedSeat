@@ -1,0 +1,38 @@
+{
+ "out": "$ASSET_WORK/baked",
+ "tmp": "$ASSET_WORK/tmp",
+ "imp_res": 128,
+ "samples": 16,
+ "plants": {
+  "island_tree_02": {
+   "src": "$ASSET_WORK/ph/island_tree_02/island_tree_02_2k.gltf",
+   "cards": 300,
+   "wood_tris": 850,
+   "twig_min": 0.12
+  },
+  "island_tree_01": {
+   "src": "$ASSET_WORK/ph/island_tree_01/island_tree_01_2k.gltf",
+   "cards": 300,
+   "wood_tris": 850,
+   "twig_min": 0.12
+  },
+  "island_tree_03": {
+   "src": "$ASSET_WORK/ph/island_tree_03/island_tree_03_2k.gltf",
+   "cards": 266,
+   "wood_tris": 660,
+   "twig_min": 0.12
+  },
+  "jacaranda_tree": {
+   "src": "$ASSET_WORK/ph/jacaranda_tree/jacaranda_tree_2k.gltf",
+   "cards": 600,
+   "wood_tris": 2000,
+   "twig_min": 0.06
+  },
+  "tree_small_02": {
+   "src": "$ASSET_WORK/ph/tree_small_02/tree_small_02_2k.gltf",
+   "cards": 285,
+   "wood_tris": 600,
+   "twig_min": 0.1
+  }
+ }
+}

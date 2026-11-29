@@ -79,3 +79,44 @@ jobs:
         files: |
           ./backend/publish/speedseat.exe
           ./backend/firmware.bin
+
+  # The Cessna flight simulator (flightsim/, Godot) is exported as its own single exe and
+  # attached to the same release. Separate job so a problem here never blocks the seat release.
+  Export_Flight_Simulator:
+    needs: Create_Speedseat_Release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      VERSION: 0.2.${{ github.run_number }}.0
+      GODOT_VERSION: 4.7.1-stable
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Install Godot + export templates
+      run: |
+        curl -sfL -o /tmp/godot.zip https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_linux.x86_64.zip
+        unzip -q /tmp/godot.zip -d /tmp/godot
+        curl -sfL -o /tmp/templates.tpz https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_export_templates.tpz
+        TEMPLATE_DIR=~/.local/share/godot/export_templates/${GODOT_VERSION/-/.}
+        mkdir -p "$TEMPLATE_DIR"
+        unzip -q /tmp/templates.tpz -d /tmp/templates
+        mv /tmp/templates/templates/* "$TEMPLATE_DIR/"
+
+    - name: Test + export
+      run: |
+        GODOT=/tmp/godot/Godot_v${GODOT_VERSION}_linux.x86_64
+        cd flightsim
+        $GODOT --headless --import --path .
+        $GODOT --headless --path . -s tests/run_tests.gd
+        mkdir -p build
+        $GODOT --headless --path . --export-release "Windows Desktop" build/SpeedSeatFlight.exe
+        ls -la build
+
+    - name: Upload to release
+      uses: softprops/action-gh-release@v2
+      env:
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      with:
+        tag_name: ${{ env.VERSION }}
+        files: ./flightsim/build/SpeedSeatFlight.exe

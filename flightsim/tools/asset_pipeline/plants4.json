@@ -1,0 +1,29 @@
+{
+ "out": "$ASSET_WORK/baked4",
+ "tmp": "$ASSET_WORK/tmp",
+ "imp_res": 128,
+ "samples": 16,
+ "tex": {
+  "palm_bark": "$ASSET_WORK/tex/palm_tree_bark/diff.jpg",
+  "palm_frond": "$ASSET_WORK/painted/palm_frond.png",
+  "palm_frond_dry": "$ASSET_WORK/painted/palm_frond_dry.png",
+  "coconut": "$ASSET_WORK/painted/coconut.png",
+  "banana_leaf": "$ASSET_WORK/painted/banana_leaf.png",
+  "fern_frond": "$ASSET_WORK/painted/fern_frond.png"
+ },
+ "plants": {
+  "grass_tall": {
+   "src": "$ASSET_WORK/ph/grass_medium_01/grass_medium_01_2k.gltf",
+   "objects": [
+    "grass_medium_01_large_a_LOD0"
+   ],
+   "all_leaf": true,
+   "leaf_mode": "cards",
+   "cards": 9,
+   "card_tiles": 2,
+   "card_scale": 2.2,
+   "wood_tris": 0,
+   "seed": 3
+  }
+ }
+}
