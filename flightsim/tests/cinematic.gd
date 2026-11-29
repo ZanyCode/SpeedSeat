@@ -134,8 +134,10 @@ func _build_keys() -> void:
 	if perp.dot(to_f) < 0.0:
 		perp = -perp
 	var vg := Vector3(vc.x, 0.0, vc.z)
+	var ldist := Vector2(lpos.x - vc.x, lpos.z - vc.z).length()
 	sh.append([36.0, [
-		[0.0, vg + (perp - to_l * 0.5).normalized() * 640.0 + Vector3(0, 600.0, 0), crater],
+		# Starts on the letters' front (seaward) side, so they never read mirrored.
+		[0.0, vg + perp * 520.0 + to_l * (ldist + 260.0) + Vector3(0, 600.0, 0), crater],
 		[4.0, vg + (perp * 0.5 + to_l).normalized() * 600.0 + Vector3(0, 500.0, 0), crater.lerp(lpos, 0.25)],
 		[10.0, lpos + to_l * 420.0 + perp * 60.0 + Vector3(0, 150.0, 0), lpos]]])
 	# 5. Low pass close by the galleon (the cay and its smoke stay out of frame).

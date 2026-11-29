@@ -432,15 +432,19 @@ func _falls() -> void:
 			var h_top: float = massif.call(q) + rng.randf_range(-3.0, 1.2)
 			if dir.dot(d) > 0.3:
 				continue  # open down the gorge: a headwall, not a closed ring
-			var notch := absf(u) < notch_u and row < 3
+			var notch := absf(u) < notch_u and row < 8
 			if notch:
-				h_top = lip_y - 0.8 + row * 0.5  # bed of the stream going over the lip
-			elif row > 0 and rng.randf() < 0.12:
-				h_top -= rng.randf_range(2.5, 7.0)  # broken-off column
+				# Bed of the stream going over the lip, just under its water (see the stream).
+				h_top = lip_y - 0.85 + maxf(rr - R + 1.0, 0.0) * 0.08
+			else:
+				# Ragged skyline: groups of taller and shorter columns, no smooth circular rim.
+				h_top += 3.5 * sin(u * 19.0 + row * 1.3) * sin(u * 7.0 + 0.6) - rng.randf_range(0.0, 2.5)
+				if row > 0 and rng.randf() < 0.12:
+					h_top -= rng.randf_range(2.5, 7.0)  # broken-off column
 			var g := gh(q.x, q.y)
 			if h_top < g + 1.2 or (row > 2 and not notch and rng.randf() < 0.06):
 				continue
-			var cr := rng.randf_range(1.5, 2.3)
+			var cr := rng.randf_range(1.2, 2.9)
 			var fmin: float = foot_min.call(q, cr)
 			if h_top < g + 4.5:
 				# The low margin: only a few rocks, sunk into the slope between the plants
@@ -518,9 +522,11 @@ func _falls() -> void:
 		var q1 := lipp + back * ((k + 1) * 5.0)
 		var y0 := lip_y - 0.6 + k * 0.4
 		var y1 := lip_y - 0.6 + (k + 1) * 0.4
-		var w := 4.0
-		b.tri2(Vector3(q0.x + side.x * w, y0, q0.y + side.y * w), Vector3(q0.x - side.x * w, y0, q0.y - side.y * w), Vector3(q1.x - side.x * w, y1, q1.y - side.y * w), wcol)
-		b.tri2(Vector3(q0.x + side.x * w, y0, q0.y + side.y * w), Vector3(q1.x - side.x * w, y1, q1.y - side.y * w), Vector3(q1.x + side.x * w, y1, q1.y + side.y * w), wcol)
+		# Tapers away upstream, so it reads as a stream, not a floating sheet.
+		var w := lerpf(4.0, 1.2, k / 4.0)
+		var w1 := lerpf(4.0, 1.2, (k + 1) / 4.0)
+		b.tri2(Vector3(q0.x + side.x * w, y0, q0.y + side.y * w), Vector3(q0.x - side.x * w, y0, q0.y - side.y * w), Vector3(q1.x - side.x * w1, y1, q1.y - side.y * w1), wcol)
+		b.tri2(Vector3(q0.x + side.x * w, y0, q0.y + side.y * w), Vector3(q1.x - side.x * w1, y1, q1.y - side.y * w1), Vector3(q1.x + side.x * w1, y1, q1.y + side.y * w1), wcol)
 	b.mark = Vector2.ZERO
 	life.add_static("Egg_Falls", b, 6000.0, true)
 	if OS.get_environment("LIFE_PROFILE") != "":

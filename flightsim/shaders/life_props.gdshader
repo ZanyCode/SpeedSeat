@@ -80,7 +80,16 @@ void fragment() {
 		float band = 0.85 + 0.3 * hash1(col_id + floor(v_world.y / 3.5) * 13.0);
 		float n2 = texture(detail_tex, v_world.xz / 37.0 + v_world.y / 29.0).r;
 		float n3 = texture(detail_tex, v_world.xz / 7.0 + v_world.y / 4.0).g;
-		vec3 rockc = c * band * mix(0.5, 1.0, seam) * (0.8 + 0.35 * n3);
+		// Cool grey-black basalt (no warm brown), soft irregular vertical seams and
+		// horizontal joints at uneven spacing per column, moss and ferns on the ledges above.
+		float gl = dot(c, vec3(0.333));
+		vec3 rockc = mix(vec3(gl), c, 0.25) * vec3(0.92, 0.96, 1.04) * 0.5;
+		rockc *= band * mix(0.72, 1.0, seam * (0.6 + 0.4 * n2)) * (0.8 + 0.35 * n3);
+		float jy = v_world.y / (2.6 + 2.6 * hash1(col_id * 1.7)) + hash1(col_id * 3.1) + (n3 - 0.5) * 0.25;
+		float jf = fract(jy);
+		float joint = 1.0 - smoothstep(0.015, 0.07, jf);
+		rockc *= 1.0 - 0.6 * joint;
+		rockc *= 0.88 + 0.24 * hash1(col_id + floor(jy) * 7.0);
 		// Wet, darker stone close to the water and in the fall's spray (COLOR.a = spray).
 		float above = UV.y + (n3 - 0.5) * 1.6;
 		float wet = 1.0 - smoothstep(0.3, 3.5, above);
@@ -101,6 +110,9 @@ void fragment() {
 			float patches = smoothstep(0.6, 0.78, n2 * 0.6 + n3 * 0.6) * (1.0 - wet);
 			moss = max(drip * smoothstep(0.25, 0.55, n3 + 0.15), patches);
 			moss = max(moss, smoothstep(0.55, 0.85, v_wn.y + (n - 0.5) * 0.6));
+			// Ledges: a band of moss / fern above each joint.
+			float ledge = smoothstep(0.07, 0.1, jf) * (1.0 - smoothstep(0.1, 0.22 + 0.1 * n2, jf));
+			moss = max(moss, ledge * smoothstep(0.35, 0.6, n2 + 0.3 * n) * (1.0 - wet * 0.7));
 		}
 		ALBEDO = mix(rockc, moss_c, moss);
 		// Varied dry roughness (no sky wash-out in Forward+), a wet sheen in the spray.
