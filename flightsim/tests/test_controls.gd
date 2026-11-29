@@ -502,13 +502,13 @@ func test_t150_sticky_paddle_elevator() -> String:
 	var c := _ctl()
 	await _connect_t150(1.0)
 	# short tap of the right paddle: a little nose up, and it stays
-	await _hold_button(0, 0.2)
+	await _hold_button(1, 0.2)
 	var tap: float = c.axis("pitch")
 	await get_tree().create_timer(0.4).timeout
 	await _settle()
 	var stays: float = c.axis("pitch")
 	# hold for 1 s: moves faster the longer it is held
-	_button(DEV, 0, true)
+	_button(DEV, 1, true)
 	var t0: float = c.sticky_elevator()
 	await get_tree().create_timer(0.5).timeout
 	await _settle()
@@ -516,7 +516,7 @@ func test_t150_sticky_paddle_elevator() -> String:
 	await get_tree().create_timer(0.5).timeout
 	await _settle()
 	var t10: float = c.sticky_elevator()
-	_button(DEV, 0, false)
+	_button(DEV, 1, false)
 	await _settle()
 	var in_use: bool = c.sticky_elevator_in_use()
 	# keyboard still adds on top
@@ -529,7 +529,7 @@ func test_t150_sticky_paddle_elevator() -> String:
 	await _settle()
 	var after_kb: float = c.axis("pitch")
 	# left paddle: nose down
-	await _hold_button(1, 0.3)
+	await _hold_button(0, 0.3)
 	var down: float = c.sticky_elevator()
 	# Cross centres it
 	_button(DEV, 2, true)
@@ -538,7 +538,7 @@ func test_t150_sticky_paddle_elevator() -> String:
 	await _settle()
 	var centred: float = c.axis("pitch")
 	# a reset centres it too
-	await _hold_button(0, 0.3)
+	await _hold_button(1, 0.3)
 	c.centre_elevator()
 	var after_reset: float = c.sticky_elevator()
 	await _cleanup()
@@ -804,6 +804,6 @@ func test_v2_config_upgrade() -> String:
 	if t1.count("config_version") != 1 or not t1.contains("config_version = 3"):
 		return "config_version should appear once as 3"
 	if perr != OK or cfg.has_section("axis_t150_brake_pull") or not t2.contains(";sensitivity = 1.7") \
-			or str(cfg.get_value("buttons_t150", "elevator_up", "")) != "0":
+			or str(cfg.get_value("buttons_t150", "elevator_up", "")) != "1":
 		return "edited v2 upgrade wrong:\n%s" % t2
 	return ""

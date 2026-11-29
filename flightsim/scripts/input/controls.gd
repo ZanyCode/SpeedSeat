@@ -812,17 +812,28 @@ func load_config() -> void:
 	bindings_reloaded.emit()
 
 
-## Files written before the T150 profile knew the wheel's USB ids: extend its device
-## pattern in place (only the exact old default, user edits stay). True if changed.
+## Fixes to the T150 profile found on the real wheel, applied in place to files written
+## before them (only the exact old default lines, user edits stay). True if changed:
+## - Windows may list the wheel only by its USB ids ("44F B677"): extended device pattern.
+## - The paddles are button 0 = left, 1 = right (tested on the owner's T150), not 0 = right.
+const T150_FIXES := [
+	['device = "T150|Thrustmaster+150|TMX"', 'device = "T150|Thrustmaster+150|TMX|44f+b677|44f+b67f"'],
+	["elevator_up = 0         ; right paddle (+)", "elevator_up = 1         ; right paddle (+)"],
+	["elevator_down = 1       ; left paddle (-)", "elevator_down = 0       ; left paddle (-)"],
+]
+
+
 func _migrate_t150_spec() -> bool:
 	var text := FileAccess.get_file_as_string(CONFIG_PATH)
-	var old := 'device = "%s"' % T150_SPEC_OLD
-	if not text.contains(old):
+	var out := text
+	for fx: Array in T150_FIXES:
+		out = out.replace(fx[0], fx[1])
+	if out == text:
 		return false
 	var f := FileAccess.open(CONFIG_PATH, FileAccess.WRITE)
 	if f == null:
 		return false
-	f.store_string(text.replace(old, 'device = "%s"' % T150_SPEC))
+	f.store_string(out)
 	f.close()
 	return true
 
@@ -983,7 +994,6 @@ func _apply_wizard_overrides() -> void:
 ## Device pattern of the T150 profile: names, or the USB ids for wheels that Windows lists
 ## without a product name (Godot then reports "44F B677"; see joy_match_name()).
 const T150_SPEC := "T150|Thrustmaster+150|TMX|44f+b677|44f+b67f"
-const T150_SPEC_OLD := "T150|Thrustmaster+150|TMX"
 
 ## Thrustmaster T150 / T150 Pro profile (active by default, only for those wheels).
 const T150_PROFILE := """; ---- Thrustmaster T150 / T150 Pro / TMX-style wheel (active) ----
@@ -1034,8 +1044,8 @@ deadzone = 0.04
 ; action = button number (several: "2, 5"). PS-style labels are a best guess; the
 ; Controls page shows the numbers of the buttons you press.
 device = "T150|Thrustmaster+150|TMX|44f+b677|44f+b67f"
-elevator_up = 0         ; right paddle (+): nose up, sticky (hold)
-elevator_down = 1       ; left paddle (-): nose down, sticky (hold)
+elevator_up = 1         ; right paddle (+): nose up, sticky (hold)
+elevator_down = 0       ; left paddle (-): nose down, sticky (hold)
 elevator_centre = 2     ; Cross: elevator back to neutral
 parking_brake = 3       ; Square
 toggle_hud = 4          ; Circle
