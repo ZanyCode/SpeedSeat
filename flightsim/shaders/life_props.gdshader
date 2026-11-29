@@ -82,13 +82,14 @@ void fragment() {
 		float above = UV.y + (n3 - 0.5) * 1.6;
 		float wet = 1.0 - smoothstep(0.3, 3.5, above);
 		rockc *= mix(1.0, 0.38, wet);
-		vec3 moss_c = mix(vec3(0.05, 0.11, 0.03), vec3(0.13, 0.20, 0.05), n2) * (0.7 + 0.45 * n);
-		vec3 grass_c = mix(vec3(0.16, 0.25, 0.06), vec3(0.25, 0.30, 0.10), n3);
+		vec3 moss_c = mix(vec3(0.04, 0.07, 0.02), vec3(0.09, 0.12, 0.04), n2) * (0.7 + 0.45 * n);
+		vec3 grass_c = mix(vec3(0.06, 0.10, 0.03), vec3(0.10, 0.14, 0.04), n3);
 		float moss;
 		if (v_mark.y < 0.0) {
 			// Top caps: grass and moss with a little rock showing through.
 			moss = smoothstep(0.4, 0.62, n * 0.6 + n2 * 0.6 + (n3 - 0.5) * 0.4);
-			moss_c = mix(moss_c, grass_c, smoothstep(0.4, 0.7, n2));
+			// Deep olive / wet near-black green caps, never lime.
+			moss_c = mix(moss_c, grass_c, smoothstep(0.4, 0.7, n2)) * 0.75;
 		} else {
 			// Moss drips down from the tops and grows in cracks, more on the shaded, damp faces.
 			float below = v_mark.y - UV.y;
@@ -101,6 +102,11 @@ void fragment() {
 		// Rough enough that Forward+ sky reflections don't wash the rock out to pale green.
 		ROUGHNESS = mix(mix(0.82, 0.45, wet), 0.97, moss);
 		SPECULAR = mix(0.25, 0.45, wet) * (1.0 - moss * 0.8);
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+		// Compatibility gets much less sky ambient on these dark faces: lift them a little so
+		// the cliff reads as wet rock rather than a black hole (Forward+ needs no help).
+		EMISSION = ALBEDO * 0.35;
+#endif
 	} else if (kind == 10) {
 		ALBEDO = c * (0.75 + 0.5 * n);
 		BACKLIGHT = c * 0.6;

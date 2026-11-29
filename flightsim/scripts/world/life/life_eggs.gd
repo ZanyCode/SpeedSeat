@@ -420,8 +420,11 @@ func _falls() -> void:
 			var g := gh(q.x, q.y)
 			if h_top < g + 1.2 or (row > 2 and not notch and rng.randf() < 0.06):
 				continue
-			if h_top < g + 4.5 and rng.randf() < 0.5:
-				continue  # the low margin thins out into scattered stumps
+			if h_top < g + 4.5:
+				# The low margin: only a few rocks, sunk into the slope between the plants.
+				if rng.randf() < 0.85:
+					continue
+				h_top = g + rng.randf_range(0.4, 1.6)
 			var base_y := minf(g, water_y) - 3.0 if row < 3 else g - 3.0
 			var cr := rng.randf_range(1.5, 2.3)
 			LifeModels.basalt_column(b, Transform3D(Basis(Vector3.UP, rng.randf() * TAU), Vector3(q.x, base_y, q.y)),
@@ -445,8 +448,10 @@ func _falls() -> void:
 					h_top -= rng.randf_range(2.5, 6.0)
 				if h_top < g + 1.2 or (row > 1 and rng.randf() < 0.06):
 					continue
-				if h_top < g + 4.5 and rng.randf() < 0.5:
-					continue
+				if h_top < g + 4.5:
+					if rng.randf() < 0.85:
+						continue
+					h_top = g + rng.randf_range(0.4, 1.6)
 				var base_y := minf(g, water_y) - 3.0 if row < 2 else g - 3.0
 				var cr := rng.randf_range(1.5, 2.4)
 				LifeModels.basalt_column(b, Transform3D(Basis(Vector3.UP, rng.randf() * TAU), Vector3(q.x, base_y, q.y)),
@@ -607,8 +612,8 @@ const FALLS_PLANTS := {
 ## plants (grass cards, tree ferns) carry the density, the costly ones are few. No plant
 ## casts shadows (the basalt does): shadow passes tripled the jungle's primitive count.
 const FALLS_CAPS := {
-	"island_tree_01": 6, "pachira": 5, "palm_a": 8, "palm_c": 14, "tree_fern": 150, "banana": 45,
-	"shrub_02": 35, "fern_02": 35, "calathea": 25, "grass_tall": 520, "boulder_dark": 18,
+	"island_tree_01": 6, "pachira": 5, "palm_a": 8, "palm_c": 14, "tree_fern": 180, "banana": 50,
+	"shrub_02": 45, "fern_02": 35, "calathea": 25, "grass_tall": 650, "boulder_dark": 18,
 }
 ## Far stand-ins (one cheap canopy blob each, beyond the plants' own range): canopy
 ## height fraction, radius fraction of the plant height, colour.
@@ -620,6 +625,29 @@ const FALLS_FAR := {
 	"tree_fern": [0.85, 0.36, Color(0.16, 0.30, 0.09, 0.9)],
 	"banana": [0.6, 0.4, Color(0.25, 0.38, 0.12, 0.9)],
 }
+## Falls plants that may be missing from PlantDB (newer Vegetation assets): used when
+## present, silently left out otherwise. Every other FALLS_PLANTS key is required
+## (test_life checks them against the committed PlantDB).
+const FALLS_OPTIONAL := ["grass_tall"]
+## The Vegetation atlas has shipped as .webp and as .png: take whichever exists.
+const VEG_ATLAS_PATHS := ["res://assets/vegetation/textures/veg_albedo.webp", "res://assets/vegetation/textures/veg_albedo.png"]
+
+
+## Falls plants that can be built: in PlantDB.PLANTS and with a baked mesh on disk.
+static func falls_plants_available() -> Array[String]:
+	var out: Array[String] = []
+	for k: String in FALLS_PLANTS:
+		if PlantDB.PLANTS.has(k) and ResourceLoader.exists("res://assets/vegetation/meshes/%s.res" % k):
+			out.append(k)
+	return out
+
+
+## Path of the Vegetation albedo atlas, or "" when none is there.
+static func veg_atlas_path() -> String:
+	for p: String in VEG_ATLAS_PATHS:
+		if ResourceLoader.exists(p):
+			return p
+	return ""
 
 
 ## Dense jungle around Hidden Falls from the Vegetation module's baked plants: tree ferns,
@@ -628,11 +656,25 @@ const FALLS_FAR := {
 ## column ledges.
 func _falls_jungle(pool: Vector2, water_y: float, back: Vector2, side: Vector2, d: Vector2, R: float,
 		massif: Callable, tops: Array[Vector4]) -> void:
+	# Only plants the Vegetation assets actually provide; a missing required one is reported
+	# once and left out instead of failing on every placement.
+	var atlas := veg_atlas_path()
+	if atlas == "":
+		push_warning("Life: Vegetation atlas not found, Hidden Falls jungle left out")
+		return
 	var lists := {}
-	for k: String in FALLS_PLANTS:
+	for k: String in falls_plants_available():
 		lists[k] = []
+	var missing: Array[String] = []
+	for k: String in FALLS_PLANTS:
+		if not lists.has(k) and not (k in FALLS_OPTIONAL):
+			missing.append(k)
+	if not missing.is_empty():
+		push_warning("Life: falls plants missing from PlantDB / meshes, left out: %s" % ", ".join(missing))
 	var pool_r := func(a: float) -> float: return 12.5 + 2.5 * sin(a * 3.0 + 1.0) + 1.6 * sin(a * 5.0 + 2.0)
 	var add := func(plant: String, x: float, y: float, z: float, lean: float) -> void:
+		if not lists.has(plant):
+			return
 		var arr: Array = lists[plant]
 		if arr.size() >= int(FALLS_CAPS[plant]):
 			return
@@ -649,8 +691,8 @@ func _falls_jungle(pool: Vector2, water_y: float, back: Vector2, side: Vector2, 
 		if rel.length() < float(pool_r.call(rel.angle())) + 0.4:
 			return NAN
 		var g := gh(q.x, q.y)
-		if float(massif.call(q)) > g + 0.6:
-			return NAN
+		if float(massif.call(q)) > g + 4.5:
+			return NAN  # under the tall columns (the low margin is mostly jungle now)
 		return maxf(g, water_y + 0.05)
 	var rim_tops: Array[Vector4] = []
 	var ledge_tops: Array[Vector4] = []
@@ -749,7 +791,7 @@ func _falls_jungle(pool: Vector2, water_y: float, back: Vector2, side: Vector2, 
 		var arr: Array = lists[plant]
 		arr.shuffle()
 		var spec: Array = FALLS_PLANTS[plant]
-		_veg_multimesh("Egg_Falls_%s" % plant, plant, arr, spec[4], spec[2], spec[3])
+		_veg_multimesh("Egg_Falls_%s" % plant, plant, arr, spec[4], spec[2], spec[3], atlas)
 		placed += arr.size()
 		if FALLS_FAR.has(plant):
 			var fs: Array = FALLS_FAR[plant]
@@ -783,13 +825,13 @@ var _veg_mats := {}
 
 ## One MultiMesh of a baked Vegetation plant with the Vegetation near shader (its camera
 ## hand-over to impostors disabled: Life fades it out with visibility ranges instead).
-func _veg_multimesh(node_name: String, plant: String, xforms: Array, range_end: float, shadows: bool, wind: float) -> void:
+func _veg_multimesh(node_name: String, plant: String, xforms: Array, range_end: float, shadows: bool, wind: float, atlas: String) -> void:
 	if xforms.is_empty():
 		return
 	if not _veg_mats.has(wind):
 		var m := ShaderMaterial.new()
 		m.shader = load("res://shaders/veg_near.gdshader")
-		m.set_shader_parameter("atlas", load("res://assets/vegetation/textures/veg_albedo.webp"))
+		m.set_shader_parameter("atlas", load(atlas))
 		m.set_shader_parameter("near_range", 1.0e6)
 		m.set_shader_parameter("fade", 1.0)
 		m.set_shader_parameter("wind_dir", Vector2(-1.0, 0.12))

@@ -134,3 +134,25 @@ func test_models_build_clean() -> String:
 			if not is_finite(nn.x) or absf(nn.length() - 1.0) > 0.02:
 				return "%s: bad normal %s" % [k, str(nn)]
 	return ""
+
+
+## Life must not depend on uncommitted Vegetation work: every required falls plant has to
+## be in PlantDB with a baked mesh, and the shared atlas has to exist.
+func test_falls_plants_in_plant_db() -> String:
+	var missing: Array[String] = []
+	for k: String in LifeEggs.FALLS_PLANTS:
+		if k in LifeEggs.FALLS_OPTIONAL:
+			continue
+		if not PlantDB.PLANTS.has(k):
+			missing.append(k + " (PlantDB)")
+		elif not ResourceLoader.exists("res://assets/vegetation/meshes/%s.res" % k):
+			missing.append(k + " (mesh)")
+	for table: Dictionary in [LifeEggs.FALLS_CAPS, LifeEggs.FALLS_FAR]:
+		for k: String in table:
+			if not LifeEggs.FALLS_PLANTS.has(k):
+				missing.append(k + " (not in FALLS_PLANTS)")
+	if not missing.is_empty():
+		return "falls plants missing: %s" % ", ".join(missing)
+	if LifeEggs.veg_atlas_path() == "":
+		return "no Vegetation atlas found"
+	return ""
