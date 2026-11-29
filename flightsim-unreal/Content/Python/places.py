@@ -135,7 +135,7 @@ def build_eggs(ctx, H, place_fn, rp, log):
     vc = P["volcano_crater"]["pos"]
     lx, ly = vc[0] - 0.62 * 950, vc[1] - 0.62 * 950
     rwc = meta["runway"]["center"]
-    face = math.degrees(math.atan2(rwc[1] - ly, rwc[0] - lx))       # readable from the runway
+    face = math.degrees(math.atan2(rwc[1] - ly, rwc[0] - lx)) + 180.0   # readable from the runway (the text mesh faces -X)
     lz = min(H(lx + math.cos(math.radians(face + 90)) * d_, ly + math.sin(math.radians(face + 90)) * d_) for d_ in range(-120, 121, 20))
     egg("egg_letters", lx, ly, lz - 2, face, "letters", "SpeedSeat-Schriftzug am Vulkan", 320, 280, scale=1.6)
     egg_keep.append(((lx, ly), (60, 150, face)))
@@ -518,5 +518,48 @@ def build(ctx):
     except Exception:  # noqa: BLE001
         import traceback
         log("eggs FAILED: " + traceback.format_exc())
+    # life anchors (Source/SpeedSeatFlight/FlightLife.cpp): boats, bird flocks, dolphins
+    try:
+        life = ctx["import_folder"](os.path.join(tools_out, "life"), "/Game/Flight/Life")
+        LIFE_COL = {"M_GullWhite": ((0.92, 0.92, 0.9), 0.6), "M_GullGrey": ((0.55, 0.57, 0.6), 0.6), "M_Frigate": ((0.06, 0.06, 0.07), 0.6),
+                    "M_Beak": ((0.9, 0.7, 0.1), 0.5), "M_Dolphin": ((0.35, 0.4, 0.45), 0.3)}
+        life_mats = {}
+        for nm, mesh in life.items():
+            for i, sm in enumerate(mesh.static_materials):
+                slot = str(sm.material_slot_name).split(".")[0]
+                if slot == "M_Wake":
+                    if "wake" not in life_mats:
+                        life_mats["wake"] = ctx["wake_material"]()
+                    mesh.set_material(i, life_mats["wake"])
+                else:
+                    if slot not in life_mats:
+                        c, r = LIFE_COL.get(slot, ((0.6, 0.6, 0.6), 0.6))
+                        life_mats[slot] = simple_material(f"{mats}/M_L_{slot[2:]}", c, r)
+                    mesh.set_material(i, life_mats[slot])
+            unreal.EditorAssetLibrary.save_loaded_asset(mesh)
+
+        def anchor(x, y, z, tag):
+            a = spawn(unreal.TargetPoint, (x * 100, y * 100, z * 100), (0, 0, 0), f"Life_{tag.split(':')[0]}_{count['n']}")
+            a.tags = [unreal.Name(tag)]
+            a.set_folder_path("Places/Life")
+            count["n"] += 1
+
+        bays = meta["pois"]["bays"]
+        anchor(bays["lagoon_bay"][0], bays["lagoon_bay"][1], 0, "LifeBoats:5:420")
+        anchor(bays["south_bay"][0] - 200, bays["south_bay"][1], 0, "LifeBoats:3:380")
+        anchor(bays["north_bay"][0] + 500, bays["north_bay"][1], 0, "LifeBoats:3:600")
+        anchor(-4500, -3800, 0, "LifeBoats:2:900")
+        for nm_, c in meta["pois"]["cays"].items():
+            anchor(c[0], c[1], 0, "LifeBirds:9:110:35:gull")
+        anchor(x, y, 0, "LifeBirds:8:150:30:gull")                               # harbour
+        anchor(400, 3600, 0, "LifeBirds:6:300:90:frigate")                       # cliffs / sea arch
+        vc = meta["pois"]["volcano_crater"]["pos"]
+        anchor(vc[0], vc[1], vc[2], "LifeBirds:5:400:120:frigate")
+        anchor(-3600, -2200, 0, "LifeDolphins:4:300")
+        anchor(1200, 4700, 0, "LifeDolphins:3:300")
+        log("life anchors placed")
+    except Exception:  # noqa: BLE001
+        import traceback
+        log("life FAILED: " + traceback.format_exc())
     log(f"places: {count['n']} objects")
     return keep

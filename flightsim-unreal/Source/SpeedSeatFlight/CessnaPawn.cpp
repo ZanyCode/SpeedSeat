@@ -14,6 +14,7 @@
 #include "FlightAudio.h"
 #include "FlightDayNight.h"
 #include "FlightEggs.h"
+#include "FlightLife.h"
 #include "AudioMixerBlueprintLibrary.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Engine/Engine.h"
@@ -222,6 +223,7 @@ void ACessnaPawn::BeginPlay()
 	Soundscape = GetWorld()->SpawnActor<AFlightSoundscape>(FVector::ZeroVector, FRotator::ZeroRotator, Sp);
 	GetWorld()->SpawnActor<AFlightDayNight>(FVector::ZeroVector, FRotator::ZeroRotator, Sp);
 	GetWorld()->SpawnActor<AFlightEggs>(FVector::ZeroVector, FRotator::ZeroRotator, Sp);
+	GetWorld()->SpawnActor<AFlightLife>(FVector::ZeroVector, FRotator::ZeroRotator, Sp);
 	PrevFlapNotch = FlapNotch;
 	PrevTrim = Model.Controls.Trim;
 }

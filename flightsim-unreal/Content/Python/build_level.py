@@ -428,6 +428,17 @@ def waterfall_material(path, noise_tex):
     return m
 
 
+def wake_material(path):
+    m = new_material(path)
+    m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
+    m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
+    m.set_editor_property("two_sided", True)
+    out(m, const(m, (1.4, 1.5, 1.5), -400, -100), unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    out(m, const(m, 0.35, -500, 150), unreal.MaterialProperty.MP_OPACITY)
+    finish(m)
+    return m
+
+
 def import_fbx_folder(src, dest):
     """Imports every FBX of a folder (no materials); returns {name: StaticMesh}."""
     res = {}
@@ -1024,7 +1035,8 @@ def main():
         place_keep = places.build({"spawn": spawn, "simple_material": simple_material, "emissive_material": emissive_material,
                                    "log": log, "mats": mats, "meta": meta, "tools_out": TOOLS_OUT, "import_folder": import_fbx_folder,
                                    "waterfall_material": lambda: waterfall_material(f"{mats}/M_Waterfall", wn2), "water": m_water,
-                                   "window_material": lambda: window_material(f"{mats}/M_B_Windows", wn1)})
+                                   "window_material": lambda: window_material(f"{mats}/M_B_Windows", wn1),
+                                   "wake_material": lambda: wake_material(f"{mats}/M_Wake")})
     except Exception as e:  # noqa: BLE001
         import traceback
         log("places FAILED: " + traceback.format_exc())

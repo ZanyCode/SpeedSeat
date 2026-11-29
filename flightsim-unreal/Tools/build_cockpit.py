@@ -186,12 +186,13 @@ for py in (0.37, 0.19, -0.19, -0.37):
 b.box((PX + 0.16, 0.0, -0.25), (0.04, 1.1, 0.52), "M_Carpet", 2.0)
 b.box((PX + 0.05, 0.0, -0.02), (0.22, 1.1, 0.04), "M_Panel")
 # floor, carpet
-b.box((-0.4, 0, -0.50), (2.6, 1.08, 0.04), "M_Carpet", 4.0)
+b.box((-0.3, 0, -0.50), (2.8, 1.08, 0.04), "M_Carpet", 4.0)   # reaches the firewall
 for side in (1, -1):
     y = side * 0.55
     sgn = 1 if side < 0 else -1
     # lower wall / door panel below the windows
-    b.quad([(1.0, y, -0.48), (-1.8, y, -0.48), (-1.8, y, 0.42), (1.0, y, 0.42)][::sgn], [(0, 0), (2, 0), (2, 1), (0, 1)], "M_Liner")
+    b.quad([(1.2, y, -0.52), (-1.8, y, -0.52), (-1.8, y, 0.42), (1.2, y, 0.42)][::sgn], [(0, 0), (2, 0), (2, 1), (0, 1)], "M_Liner")
+    b.box((1.1, y * 0.99, -0.05), (0.2, 0.02, 0.95), "M_Liner")   # footwell side wall up to the panel
     # door upholstery panel: inset panel, armrest with grab handle, door handle, map pocket
     b.box((0.05, y * 0.985, 0.05), (1.0, 0.012, 0.6), "M_DoorPanel")
     b.box((-0.15, y * 0.94, 0.08), (0.55, 0.07, 0.06), "M_Seat")
