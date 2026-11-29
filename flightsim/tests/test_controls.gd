@@ -403,11 +403,12 @@ func _hold_button(b: int, secs: float) -> void:
 
 func test_t150_name_patterns() -> String:
 	var c := _ctl()
-	for n in ["Thrustmaster T150RS", "T150 Racing Wheel", "Thrustmaster T150 Pro", "THRUSTMASTER TMX Racing Wheel", "Thrustmaster 150 wheel"]:
-		if not c.spec_matches_name("T150|Thrustmaster+150|TMX", n):
+	for n in ["Thrustmaster T150RS", "T150 Racing Wheel", "Thrustmaster T150 Pro", "THRUSTMASTER TMX Racing Wheel", "Thrustmaster 150 wheel",
+			"44F B677", "Unknown vid_044f pid_b677"]:   # Windows without a product name (seen on the owner's laptop)
+		if not c.spec_matches_name(c.T150_SPEC, n):
 			return "T150 pattern should match '%s'" % n
 	for n in ["Logitech G29 Driving Force Racing Wheel", "Thrustmaster T300RS", "Generic USB Joystick"]:
-		if c.spec_matches_name("T150|Thrustmaster+150|TMX", n):
+		if c.spec_matches_name(c.T150_SPEC, n):
 			return "T150 pattern must not match '%s'" % n
 	return ""
 

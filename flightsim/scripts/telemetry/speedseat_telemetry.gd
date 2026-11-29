@@ -28,7 +28,7 @@ const NUM_CARS := 22
 const SETTINGS_PATH := "user://settings.cfg"
 ## Bumped when the default gains change: a settings file that still holds the defaults of
 ## an older version gets the new ones (values the user changed are kept).
-const SETTINGS_VERSION := 2
+const SETTINGS_VERSION := 3
 const OLD_DEFAULT_GAINS := {"pitch_gain": 20.0, "roll_gain": 3.0,
 	"longitudinal_force_gain": 3.0, "lateral_force_gain": 3.0}
 const FADE_TIME := 1.0              ## s, fade to / from neutral (pause, crash, reset)
@@ -85,7 +85,12 @@ func _load_settings() -> void:
 	if err != OK:
 		_write_default_settings(cfg)
 		return
-	if int(cfg.get_value("telemetry", "settings_version", 1)) < SETTINGS_VERSION:
+	var ver := int(cfg.get_value("telemetry", "settings_version", 1))
+	if ver < SETTINGS_VERSION:
+		# v3 flipped the lateral sign to F1's (see compute_live_cues). invert_roll = true was
+		# the workaround for the old sign, so it becomes false; false keeps the new default.
+		if ver < 3 and bool(cfg.get_value("telemetry", "invert_roll", false)):
+			cfg.set_value("telemetry", "invert_roll", false)
 		for k: String in OLD_DEFAULT_GAINS:
 			if is_equal_approx(float(cfg.get_value("telemetry", k, OLD_DEFAULT_GAINS[k])), OLD_DEFAULT_GAINS[k]):
 				cfg.set_value("telemetry", k, get(k))
@@ -168,7 +173,9 @@ func compute_live_cues(ac: Node) -> Vector2:
 	var roll := deg_to_rad(float(ac.get("roll_deg")))
 	# Body z points backwards: a forward push on the pilot (accelerating) is -z.
 	var longitudinal := (-accel.z * longitudinal_force_gain + sin(pitch) * pitch_gain) * pitch_sign
-	var lateral := (accel.x * lateral_force_gain - sin(roll) * roll_gain) * roll_sign
+	# Same sign as F1's gForceLateral, so the backend's side-tilt setting that is right for F1
+	# (on the owner's seat: "Reverse" on) is right here too: a right bank lowers the right side.
+	var lateral := (sin(roll) * roll_gain - accel.x * lateral_force_gain) * roll_sign
 	return Vector2(lateral, longitudinal)
 
 

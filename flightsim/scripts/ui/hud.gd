@@ -22,7 +22,7 @@ const C_BAD := Color(1.0, 0.30, 0.28)
 const HELP := "W/S pitch   A/D roll   Q/E rudder   Shift/Ctrl throttle   F/V flaps\nB brake   P parking brake   Home/End trim   C camera   R reset   H HUD   Esc menu"
 ## Shown instead while a Thrustmaster T150 (default wheel profile) is connected.
 const HELP_WHEEL := "Wheel ailerons   Paddles elevator (stays where left, Cross = centre)   D-pad L/R rudder\nD-pad up/down flaps   Gas throttle   Brake pedal brakes   Square parking brake   Esc menu"
-const WHEEL_SPEC := "T150|Thrustmaster+150|TMX"
+const WHEEL_SPEC := "T150|Thrustmaster+150|TMX|44f+b677|44f+b67f"   ## = Controls.T150_SPEC
 
 var _aircraft: Node
 var _root: Control           ## scaled container of the flight HUD
@@ -364,7 +364,7 @@ func _show_help() -> void:
 	var c := get_node_or_null("/root/Controls")
 	if c and c.has_method("connected_joypads"):
 		for j: int in c.call("connected_joypads"):
-			if c.call("spec_matches_name", WHEEL_SPEC, str(c.call("joy_name", j))):
+			if c.call("spec_matches_name", WHEEL_SPEC, str(c.call("joy_match_name", j))):
 				wheel = true
 	_help.text = HELP_WHEEL if wheel else HELP
 	_help.modulate.a = 1.0

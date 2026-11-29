@@ -73,9 +73,13 @@ The first start picks a preset from the GPU, and your choice is saved.
 
 ## Seat tuning
 
-The game sends "car-equivalent" accelerations:
+The game sends "car-equivalent" accelerations with the same signs as F1:
 - nose up tilts the seat back (like accelerating);
 - a right bank lowers the right side.
+
+So the backend's side-tilt **Reverse** setting that is right for F1 is right for the flight
+sim too; leave it as it is for F1. Only if a direction still feels wrong, set
+`invert_pitch` / `invert_roll` below.
 
 Gains live in `settings.cfg`, section `[telemetry]`:
 

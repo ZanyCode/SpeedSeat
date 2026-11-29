@@ -59,9 +59,9 @@ func test_packet_layout_and_values() -> String:
 	# nose up + forward acceleration -> positive longitudinal (like an accelerating car)
 	if lon <= 0.0:
 		return "longitudinal should be > 0 for nose-up, got %f" % lon
-	# right bank -> negative lateral (car-equivalent of a left turn)
-	if lat >= 0.0:
-		return "lateral should be < 0 for right bank, got %f" % lat
+	# right bank -> positive lateral (F1's sign: same backend side-tilt setting as F1)
+	if lat <= 0.0:
+		return "lateral should be > 0 for right bank, got %f" % lat
 	return ""
 
 
@@ -165,8 +165,8 @@ func test_default_gains_use_the_seat_range() -> String:
 	print("MEASURE seat tilt (backend defaults): " + msg)
 	var checks := [
 		[absf(out["cruise"].x) < 0.1, "cruise should be near neutral"],
-		[out["bank30"].y < -0.4 and out["bank30"].y > -0.7, "30 deg bank should use 40-70 % side"],
-		[out["bank45"].y > -0.95, "45 deg bank must not saturate the side axis"],
+		[out["bank30"].y > 0.4 and out["bank30"].y < 0.7, "30 deg bank should use 40-70 % side"],
+		[out["bank45"].y < 0.95, "45 deg bank must not saturate the side axis"],
 		[out["climb10"].x > 0.3 and out["climb10"].x < 0.55, "10 deg pitch should use 30-55 % front"],
 		[out["climb15"].x > 0.45 and out["climb15"].x < 0.8, "15 deg pitch should use 45-80 % front"],
 		[out["climb25"].x < 1.0, "25 deg pitch must not saturate the front axis"],

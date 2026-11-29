@@ -266,6 +266,20 @@ func joy_name(joy: int) -> String:
 	return str(_virtual_joys[joy]) if _virtual_joys.has(joy) else Input.get_joy_name(joy)
 
 
+## Name plus USB ids ("<name> vid_044f pid_b677"), what device patterns are matched against,
+## so a pattern can also name a device by its ids when the OS reports no product name.
+func joy_match_name(joy: int) -> String:
+	var n := joy_name(joy)
+	if _virtual_joys.has(joy):
+		return n
+	var info := Input.get_joy_info(joy)
+	var vid: Variant = info.get("vendor_id")
+	var pid: Variant = info.get("product_id")
+	if vid != null and pid != null:
+		n += " vid_%04x pid_%04x" % [int(str(vid)), int(str(pid))]
+	return n
+
+
 func _joy_axis(joy: int, ax: int) -> float:
 	if _virtual_joys.has(joy):
 		return float(_virtual_axes.get("%d:%d" % [joy, ax], 0.0))
@@ -604,10 +618,10 @@ func _device_matches(spec: String, joy: int) -> bool:
 	if _is_any(spec):
 		# Non-flight devices that also show up as joypads (3D mice for CAD, ...) never feed
 		# the generic "any" bindings; bind them by name explicitly if really wanted.
-		return not spec_matches_name(NOT_A_FLIGHT_DEVICE, joy_name(joy))
+		return not spec_matches_name(NOT_A_FLIGHT_DEVICE, joy_match_name(joy))
 	if spec.begins_with("#"):
 		return spec.substr(1).to_int() == joy
-	return spec_matches_name(spec, joy_name(joy))
+	return spec_matches_name(spec, joy_match_name(joy))
 
 
 ## Name pattern: case-insensitive substrings; "a|b" = a or b, "a+b" = a and b.
@@ -791,8 +805,26 @@ func load_config() -> void:
 		_upgrade_file(int(cfg.get_value("general", "config_version", 1)))
 		cfg = ConfigFile.new()
 		cfg.load(CONFIG_PATH)
+	if err == OK and _migrate_t150_spec():
+		cfg = ConfigFile.new()
+		cfg.load(CONFIG_PATH)
 	_apply_config(cfg)
 	bindings_reloaded.emit()
+
+
+## Files written before the T150 profile knew the wheel's USB ids: extend its device
+## pattern in place (only the exact old default, user edits stay). True if changed.
+func _migrate_t150_spec() -> bool:
+	var text := FileAccess.get_file_as_string(CONFIG_PATH)
+	var old := 'device = "%s"' % T150_SPEC_OLD
+	if not text.contains(old):
+		return false
+	var f := FileAccess.open(CONFIG_PATH, FileAccess.WRITE)
+	if f == null:
+		return false
+	f.store_string(text.replace(old, 'device = "%s"' % T150_SPEC))
+	f.close()
+	return true
 
 
 ## Bring an older file up to date, keeping the user's own settings and comments:
@@ -948,6 +980,11 @@ func _apply_wizard_overrides() -> void:
 	_buttons = keep_b
 
 
+## Device pattern of the T150 profile: names, or the USB ids for wheels that Windows lists
+## without a product name (Godot then reports "44F B677"; see joy_match_name()).
+const T150_SPEC := "T150|Thrustmaster+150|TMX|44f+b677|44f+b67f"
+const T150_SPEC_OLD := "T150|Thrustmaster+150|TMX"
+
 ## Thrustmaster T150 / T150 Pro profile (active by default, only for those wheels).
 const T150_PROFILE := """; ---- Thrustmaster T150 / T150 Pro / TMX-style wheel (active) ----
 ; Flying a Cessna with a racing wheel:
@@ -963,7 +1000,9 @@ const T150_PROFILE := """; ---- Thrustmaster T150 / T150 Pro / TMX-style wheel (
 ;   gas pedal       throttle (absolute: released = idle, floored = full power)
 ;   brake pedal     wheel brakes
 ;   buttons         see [buttons_t150] below
-; The axis and button numbers below are a best guess for SDL3 on Windows with the pedals
+; The wheel is recognised by its name or, when Windows only reports the USB ids (Godot then
+; names it e.g. "44F B677"), by Thrustmaster's vendor id 044f and product id b677 (T150) /
+; b67f (TMX). The axis and button numbers below are a best guess for SDL3 on Windows with the pedals
 ; in "separate" mode (Thrustmaster Control Panel: "Combined pedals" OFF): wheel = axis 0,
 ; gas = axis 1 (Y), brake = axis 2 (Rz). Some driver versions report the brake on axis 5
 ; or the gas on axis 2. If something reacts wrongly, open Esc -> Controls, watch the
@@ -971,7 +1010,7 @@ const T150_PROFILE := """; ---- Thrustmaster T150 / T150 Pro / TMX-style wheel (
 ; edit the numbers here). range = "auto" learns whether a pedal rests at +1 or -1.
 [axis_t150_wheel]
 target = "roll"
-device = "T150|Thrustmaster+150|TMX"
+device = "T150|Thrustmaster+150|TMX|44f+b677|44f+b67f"
 axis = 0
 deadzone = 0.01
 expo = 0.3
@@ -979,14 +1018,14 @@ sensitivity = 2.5       ; full aileron at 40 % of the wheel travel (~180 deg at 
 
 [axis_t150_gas_throttle]
 target = "throttle"
-device = "T150|Thrustmaster+150|TMX"
+device = "T150|Thrustmaster+150|TMX|44f+b677|44f+b67f"
 axis = 1
 range = "auto"
 deadzone = 0.02
 
 [axis_t150_brake]
 target = "brake"
-device = "T150|Thrustmaster+150|TMX"
+device = "T150|Thrustmaster+150|TMX|44f+b677|44f+b67f"
 axis = 2
 range = "auto"
 deadzone = 0.04
@@ -994,7 +1033,7 @@ deadzone = 0.04
 [buttons_t150]
 ; action = button number (several: "2, 5"). PS-style labels are a best guess; the
 ; Controls page shows the numbers of the buttons you press.
-device = "T150|Thrustmaster+150|TMX"
+device = "T150|Thrustmaster+150|TMX|44f+b677|44f+b67f"
 elevator_up = 0         ; right paddle (+): nose up, sticky (hold)
 elevator_down = 1       ; left paddle (-): nose down, sticky (hold)
 elevator_centre = 2     ; Cross: elevator back to neutral
