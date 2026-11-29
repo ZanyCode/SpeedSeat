@@ -430,6 +430,8 @@ func _falls() -> void:
 			var dir := back.rotated(u * 2.6)
 			var q := pool + dir * (rr + rng.randf_range(-0.8, 0.8))
 			var h_top: float = massif.call(q) + rng.randf_range(-3.0, 1.2)
+			if dir.dot(d) > 0.3:
+				continue  # open down the gorge: a headwall, not a closed ring
 			var notch := absf(u) < notch_u and row < 3
 			if notch:
 				h_top = lip_y - 0.8 + row * 0.5  # bed of the stream going over the lip
@@ -633,8 +635,8 @@ const FALLS_PLANTS := {
 ## plants (grass cards, tree ferns) carry the density, the costly ones are few. No plant
 ## casts shadows (the basalt does): shadow passes tripled the jungle's primitive count.
 const FALLS_CAPS := {
-	"island_tree_01": 6, "pachira": 5, "palm_a": 8, "palm_c": 14, "tree_fern": 180, "banana": 50,
-	"shrub_02": 45, "fern_02": 35, "calathea": 25, "grass_tall": 650, "boulder_dark": 18,
+	"island_tree_01": 70, "pachira": 40, "palm_a": 14, "palm_c": 26, "tree_fern": 340, "banana": 90,
+	"shrub_02": 80, "fern_02": 50, "calathea": 35, "grass_tall": 650, "boulder_dark": 18,
 }
 ## Far stand-ins (one cheap canopy blob each, beyond the plants' own range): canopy
 ## height fraction, radius fraction of the plant height, colour.
@@ -712,7 +714,7 @@ func _falls_jungle(pool: Vector2, water_y: float, back: Vector2, side: Vector2, 
 		if rel.length() < float(pool_r.call(rel.angle())) + 0.4:
 			return NAN
 		var g := gh(q.x, q.y)
-		if float(massif.call(q)) > g + 4.5:
+		if float(massif.call(q)) > g + 4.5 and rel.normalized().dot(d) <= 0.3:
 			return NAN  # under the tall columns (the low margin is mostly jungle now)
 		return maxf(g, water_y + 0.05)
 	var rim_tops: Array[Vector4] = []
@@ -765,17 +767,17 @@ func _falls_jungle(pool: Vector2, water_y: float, back: Vector2, side: Vector2, 
 		else:
 			add.call("banana", q.x, y - 0.1, q.y, 0.08)
 	# 3) The gorge floor and the slopes around: layered jungle, densest near the water.
-	for i in 1800:
+	for i in 3600:
 		var a := rng.randf() * TAU
-		var r := 14.0 + pow(rng.randf(), 1.7) * 85.0
+		var r := 14.0 + pow(rng.randf(), 1.4) * 115.0
 		var q := pool + Vector2(cos(a), sin(a)) * r
 		var y: float = free_ground.call(q)
 		if is_nan(y):
 			continue
 		var roll := rng.randf()
-		if r > 40.0 and roll < 0.04:
+		if r > 30.0 and roll < 0.07:
 			add.call("island_tree_01", q.x, y - 0.3, q.y, 0.05)
-		elif roll < 0.08:
+		elif roll < 0.10:
 			add.call("pachira", q.x, y - 0.25, q.y, 0.06)
 		elif roll < 0.15:
 			add.call("palm_c" if rng.randf() < 0.65 else "palm_a", q.x, y - 0.15, q.y, rng.randf_range(0.0, 0.2))
