@@ -1,0 +1,6 @@
+# name, cam north m, cam east m, cam alt m, yaw, pitch, fov [, plane north, east, alt, heading, bank]
+02b_cockpit_nah, 0, 0, 0, 0, -22, 70, -1350, -3100, 90, 30, 0
+06_steilkueste, 300, 4600, 120, 200, -6, 70
+06b_steilkueste_nord, 1500, 4300, 90, 230, -8, 70
+10_electra, -2790, -4440, 25, 50, -8, 60
+05_vulkan, -900, -300, 900, 38, -24, 70

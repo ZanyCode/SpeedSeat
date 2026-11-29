@@ -1,0 +1,46 @@
+# SpeedSeat Flight (Unreal Engine 5.8)
+
+A Cessna 172 over a Caribbean volcano island, made for the SpeedSeat motion seat. Successor of the Godot flight sim in `../flightsim/`.
+The seat gets an F1-25 motion packet (packetFormat 2172) on UDP `127.0.0.1:20777`, exactly like the Godot version, so the SpeedSeat
+backend needs no change; the Telemetry view shows "SpeedSeat Flight (Cessna)".
+
+## Playing
+- Packaged game: `Start-FlightSim.bat` (DirectX 12; `Start-FlightSim.bat compat` starts with DirectX 11 for old GPUs such as a GTX 965M).
+- Graphics: Esc → Grafik: Niedrig / Mittel / Hoch / Episch / Kino, switchable without restart; first start detects the GPU.
+- Controls (Esc → Steuerung, saved in `Saved/controls.ini`): Thrustmaster T150 = ailerons on the wheel, paddles = elevator that stays
+  where you leave it (left = nose up), D-pad = rudder / flaps, pedals = throttle / brake. Keyboard: W/S elevator, A/D ailerons, Q/E rudder,
+  Shift/Ctrl throttle, F/V flaps, B brake, P parking brake, Home/End trim, C camera, R reset, H HUD.
+- Time of day and how fast it runs: Esc → Tageszeit. Sound: Esc → Ton (5 volume sliders).
+- 22 easter eggs: fly low, the HUD tells you when you found one (counter in the menu, saved).
+- Settings file: `Saved/settings.ini` ([telemetry] gains and signs, [graphics], [audio], [time], [eggs]).
+
+## Building from source
+Requirements: UE 5.8, Visual Studio 2022 Build Tools, Python 3 with numpy/scipy/Pillow/numba, Blender 5.2, ffmpeg.
+
+1. `python Tools/make_island.py` (heightmap, erosion, zones, colour map, village layout, sound points; copy `Tools/out/zones/*.png` to `Content/Data/`)
+2. Blender scripts (`blender -b -P Tools/<script>.py`): `build_cessna.py`, `build_cockpit.py`, `build_vegetation.py`, `build_buildings.py`, `build_eggs.py`, `build_life.py`
+3. `python Tools/fetch_polyhaven.py`, `python Tools/fetch_commons_audio.py batch Downloads/audio_batch.txt`, `python Tools/prepare_audio.py`
+4. `Build.bat SpeedSeatFlightEditor Win64 Development -Project=<path>/SpeedSeatFlight.uproject`
+5. Level: `UnrealEditor.exe SpeedSeatFlight.uproject -ExecutePythonScript=Content/Python/build_level.py` (env `SSF_QUIT=1` closes the editor afterwards)
+6. Package: `RunUAT BuildCookRun -project=... -platform=Win64 -clientconfig=Development -build -cook -stage -pak -archive -archivedirectory=Build/Package`
+
+Tests: `UnrealEditor-Cmd.exe SpeedSeatFlight.uproject -ExecCmds="Automation RunTests SpeedSeat;Quit" -unattended -nullrhi`
+(13 flight-model tests against the C172 POH and the physics review, plus offline sound renders into `Saved/AudioRender`).
+
+Review screenshots: `UnrealEditor.exe SpeedSeatFlight.uproject /Game/Maps/Island -game -shotlist=Tools/shots/<list>.txt`;
+demo flight with screenshots `-demo=60`, audio recording `-recordaudio=60,name`.
+
+## Layout
+| Path | What |
+|---|---|
+| `Source/SpeedSeatFlight/FlightModel.*` | 6-DOF C172 model (240 Hz) |
+| `Source/SpeedSeatFlight/FlightControls.*`, `DirectInputDevices.*` | input, wheel profiles, binding wizard |
+| `Source/SpeedSeatFlight/SpeedSeatTelemetry.*` | seat telemetry (F1-25 packet) |
+| `Source/SpeedSeatFlight/CessnaPawn.*` | aircraft, cameras, cockpit animation, demo/shot modes |
+| `Source/SpeedSeatFlight/FlightAudio.*` | synthesised engine/effects, recorded ambience, soundscape |
+| `Source/SpeedSeatFlight/FlightDayNight.*`, `FlightEggs.*`, `FlightLife.*` | day/night, easter eggs, boats/birds/dolphins |
+| `Source/SpeedSeatFlight/IslandScatter.*` | vegetation scatter from the zone maps |
+| `Content/Python/build_level.py`, `places.py` | builds the level: materials, landscape, water, sky, airport, village, harbour, eggs, life |
+| `Tools/` | generators (island, textures, Blender models, audio) |
+
+Credits and licences: `CREDITS.md`.

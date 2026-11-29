@@ -97,7 +97,9 @@ h += 300 * np.clip(1 - np.hypot(X - PITON[0], Y - PITON[1]) / 260, 0, 1) ** 1.25
 OBS = (2100.0, -1900.0)
 h += 190 * np.clip(1 - np.hypot(X - OBS[0], Y - OBS[1]) / 1100, 0, 1) ** 2.0
 luv = ss(0.2, 0.75, np.cos(theta - math.radians(95)))
-h += np.where(is_land, luv * (55 + 40 * hills) * ss(0, 45, coast_d_in), 0)
+# windward cliffs: height changes along the coast (10-80 m), steeper in places
+_cf = 0.2 + 1.05 * ss(-0.35, 0.45, noise(9, 3, seed=401))
+h += np.where(is_land, luv * (55 + 40 * hills) * _cf * ss(0, 30 + 25 * (1 - _cf), coast_d_in), 0)
 
 BARR = []
 angles = [200, 238, 168, 126, 83, 37, 334, 287]
@@ -199,6 +201,23 @@ for (cx, cy, r) in CAYS.values():
     h = np.where(cd < r * 2.5, np.maximum(h, -1.5 - (cd / r - 1) * 2), h)
     h = np.maximum(h, 2.6 - (cd / r) ** 2 * 3.4 + 0.6 * cn * (cd < r))
 
+# 3. sea stacks off the windward cliffs
+_rng_s = np.random.default_rng(23)
+_cand = np.argwhere((luv[::8, ::8] > 0.55) & (coast_d_out[::8, ::8] > 35) & (coast_d_out[::8, ::8] < 110))
+_stacks = []
+for _k in _rng_s.permutation(len(_cand))[:400]:
+    _i, _j = _cand[_k] * 8
+    _x, _y = float(X[_i, _j]), float(Y[_i, _j])
+    if all((_x - a) ** 2 + (_y - b) ** 2 > 350 ** 2 for a, b in _stacks):
+        _stacks.append((_x, _y))
+    if len(_stacks) >= 9:
+        break
+for _x, _y in _stacks:
+    _r = _rng_s.uniform(12, 28)
+    _hgt = _rng_s.uniform(18, 55)
+    _d = np.hypot(X - _x, Y - _y) * (1 + 0.25 * noise(40, 2, seed=int(_x) % 97))
+    h = np.maximum(h, np.where(_d < _r * 2.2, _hgt * np.clip(1 - (_d / (_r * 2.2)) ** 3, 0, 1) - 2, -1e3)).astype(np.float32)
+print("sea stacks", len(_stacks))
 h = np.clip(h, -60, 715).astype(np.float32)
 CRATER_LAKE = float(h[np.unravel_index(np.argmin(np.where(vd < crater_r * 0.5, h, 1e9)), h.shape)]) + 25.0
 raw = np.clip(np.round(h * 100.0 / Z_SCALE * 128.0 + 32768), 0, 65535).astype("<u2")
