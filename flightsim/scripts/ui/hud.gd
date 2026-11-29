@@ -17,7 +17,10 @@ const C_ACCENT := Color(0.35, 0.85, 1.0)
 const C_GOOD := Color(0.40, 0.90, 0.55)
 const C_WARN := Color(1.0, 0.72, 0.25)
 const C_BAD := Color(1.0, 0.30, 0.28)
-const HELP := "W/S pitch   A/D roll   Q/E rudder   Shift/Ctrl throttle   F/V flaps   B brake   P parking brake   Home/End trim   C camera   R reset   H HUD   Esc menu"
+const HELP := "W/S pitch   A/D roll   Q/E rudder   Shift/Ctrl throttle   F/V flaps\nB brake   P parking brake   Home/End trim   C camera   R reset   H HUD   Esc menu"
+## Shown instead while a Thrustmaster T150 (default wheel profile) is connected.
+const HELP_WHEEL := "Wheel ailerons   Paddles elevator (stays where left, Cross = centre)   D-pad L/R rudder\nD-pad up/down flaps   Gas throttle   Brake pedal brakes   Square parking brake   Esc menu"
+const WHEEL_SPEC := "T150|Thrustmaster+150|TMX"
 
 var _aircraft: Node
 var _root: Control           ## scaled container of the flight HUD
@@ -311,23 +314,41 @@ func _build_hud() -> void:
 	_view_text = _label("View: chase", 15, C_DIM)
 	tv.add_child(_view_text)
 
-	# ---- key help (bottom centre)
-	var help := _label(HELP, 14, Color(C_DIM, 0.85))
-	# Key hints sit top-left (they used to run under the bottom instrument panels) and fade
-	# out after 30 s; the full list stays available on the pause menu's Controls page.
-	help.anchor_left = 0.0
-	help.anchor_right = 0.0
-	help.anchor_top = 0.0
-	help.anchor_bottom = 0.0
-	help.offset_left = 26
-	help.offset_top = 18
-	help.offset_right = 900
-	help.offset_bottom = 40
-	help.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	_root.add_child(help)
-	var fade := help.create_tween()
-	fade.tween_interval(30.0)
-	fade.tween_property(help, "modulate:a", 0.0, 2.0)
+	# ---- key help: top-left, two short lines (clear of the AUTOPILOT badge in the centre),
+	# fades out after 30 s and comes back for 30 s when a joypad is plugged in or out.
+	_help = _label(HELP, 14, Color(C_DIM, 0.85))
+	_help.anchor_left = 0.0
+	_help.anchor_right = 0.0
+	_help.anchor_top = 0.0
+	_help.anchor_bottom = 0.0
+	_help.offset_left = 26
+	_help.offset_top = 14
+	_help.offset_right = 640
+	_help.offset_bottom = 56
+	_help.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_root.add_child(_help)
+	Input.joy_connection_changed.connect(func(_d: int, _c: bool) -> void: _show_help())
+	_show_help()
+
+
+var _help: Label
+var _help_fade: Tween
+
+
+func _show_help() -> void:
+	var wheel := false
+	var c := get_node_or_null("/root/Controls")
+	if c and c.has_method("connected_joypads"):
+		for j: int in c.call("connected_joypads"):
+			if c.call("spec_matches_name", WHEEL_SPEC, str(c.call("joy_name", j))):
+				wheel = true
+	_help.text = HELP_WHEEL if wheel else HELP
+	_help.modulate.a = 1.0
+	if _help_fade:
+		_help_fade.kill()
+	_help_fade = _help.create_tween()
+	_help_fade.tween_interval(30.0)
+	_help_fade.tween_property(_help, "modulate:a", 0.0, 2.0)
 
 
 func _warning(text: String, color: Color) -> Label:
