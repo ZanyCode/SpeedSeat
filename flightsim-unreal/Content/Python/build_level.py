@@ -471,6 +471,17 @@ def emissive_material(path, color, strength=5.0, night_boost=False):
     return m
 
 
+def glow_material(path, color, strength=0.35):
+    """Additive, unlit, faint: for things that are only light (the rainbow in the waterfall spray)."""
+    m = new_material(path)
+    m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_ADDITIVE)
+    m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
+    m.set_editor_property("two_sided", True)
+    out(m, const(m, tuple(c * strength for c in color), 0, 120), unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    finish(m)
+    return m
+
+
 def waterfall_material(path, noise_tex):
     """Falling water sheet: two panned streaks of a noise texture, translucent white-blue."""
     m = new_material(path)
@@ -599,7 +610,7 @@ def runway_material(path, asphalt_d, asphalt_n, markings):
 # ------------------------------------------------------------------ world ---
 
 for _n in ("simple_material", "glass_material", "prop_disc_material", "landscape_material", "water_material", "window_material",
-           "stars_material", "emissive_material", "waterfall_material", "wake_material", "tinted_material", "runway_material"):
+           "stars_material", "emissive_material", "glow_material", "waterfall_material", "wake_material", "tinted_material", "runway_material"):
     globals()[_n] = cached_material(globals()[_n])
 
 
@@ -884,7 +895,7 @@ def build_places_only(meta, mats, wn1, wn2):
         elif isinstance(a, unreal.IslandScatter):
             scatter = a
     log(f"places-only: removed {n} actors")
-    keep = places.build({"spawn": spawn, "simple_material": simple_material, "emissive_material": emissive_material,
+    keep = places.build({"spawn": spawn, "simple_material": simple_material, "emissive_material": emissive_material, "glow_material": glow_material,
                          "log": log, "mats": mats, "meta": meta, "tools_out": TOOLS_OUT, "import_folder": import_fbx_folder,
                          "waterfall_material": lambda: waterfall_material(f"{mats}/M_Waterfall", wn2), "water": m_water,
                          "window_material": lambda: window_material(f"{mats}/M_B_Windows", wn1),
@@ -1229,7 +1240,7 @@ def main():
     importlib.reload(places)
     place_keep = []
     try:
-        place_keep = places.build({"spawn": spawn, "simple_material": simple_material, "emissive_material": emissive_material,
+        place_keep = places.build({"spawn": spawn, "simple_material": simple_material, "emissive_material": emissive_material, "glow_material": glow_material,
                                    "log": log, "mats": mats, "meta": meta, "tools_out": TOOLS_OUT, "import_folder": import_fbx_folder,
                                    "waterfall_material": lambda: waterfall_material(f"{mats}/M_Waterfall", wn2), "water": m_water,
                                    "window_material": lambda: window_material(f"{mats}/M_B_Windows", wn1),

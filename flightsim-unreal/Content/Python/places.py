@@ -89,7 +89,10 @@ def build_eggs(ctx, H, place_fn, rp, log):
     def mat_for(slot):
         if slot in cache:
             return cache[slot]
-        if slot in EGG_EMISSIVE:
+        if slot.startswith("M_Rb") and "glow_material" in ctx:
+            # rainbow: faint additive light instead of an opaque pastel arch (graphics R7)
+            m = ctx["glow_material"](f"{mats}/M_E_{slot[2:]}", EGG_EMISSIVE[slot], 0.18)
+        elif slot in EGG_EMISSIVE:
             m = ctx["emissive_material"](f"{mats}/M_E_{slot[2:]}", EGG_EMISSIVE[slot], 2.5)
         elif slot in EGG_COLORS:
             c, r = EGG_COLORS[slot]
@@ -157,7 +160,7 @@ def build_eggs(ctx, H, place_fn, rp, log):
     wf = P["waterfall"]["pos"]
     hd = math.radians(P["waterfall"]["heading_deg"])
     rx, ry = wf[0] + math.cos(hd) * 40, wf[1] + math.sin(hd) * 40
-    egg("egg_rainbow", rx, ry, H(rx, ry) + 2, P["waterfall"]["heading_deg"], "waterfall", "Versteckter Wasserfall mit Regenbogen", 160, 120, collide=False)
+    egg("egg_rainbow", rx, ry, H(rx, ry) + 2, P["waterfall"]["heading_deg"], "waterfall", "Versteckter Wasserfall mit Regenbogen", 160, 120, collide=False, scale=0.6)
     lh = P["lighthouse"]["pos"]
     m_marker = egg("egg_bottle", lh[0] + 3, lh[1] + 3, H(lh[0], lh[1]) + 0.2, 0, "lighthouse", "Leuchtturm Punta Este", 110, 110, scale=0.3, collide=False)
     hc = cays["hammock_cay"]

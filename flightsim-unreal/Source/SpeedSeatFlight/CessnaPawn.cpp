@@ -717,7 +717,9 @@ void ACessnaPawn::AnimateParts(float Dt)
 	// Above ~1200 rpm a stroboscopic blade looks wrong: show the blurred disc instead.
 	if (PropDisc->GetStaticMesh())
 	{
-		PropDisc->SetVisibility(bFast);
+		// from the cockpit the disc read as a bright half circle in the windscreen (graphics R7): hide it there
+		const bool bCockpitView = CameraMode == EFlightCamera::Cockpit || (Shots.IsValidIndex(ShotIndex) && Shots[ShotIndex].Name.Contains(TEXT("cockpit")));
+		PropDisc->SetVisibility(bFast && !bCockpitView);
 		Propeller->SetVisibility(!bFast);
 	}
 	RotatePart(Propeller, PropellerAxis, PropAngle);

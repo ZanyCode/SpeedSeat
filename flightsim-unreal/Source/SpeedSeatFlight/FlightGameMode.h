@@ -28,7 +28,8 @@ struct SPEEDSEATFLIGHT_API FFlightGraphics
 {
 	static const TArray<FText>& PresetNames();
 	/** 0 = Niedrig (GTX 965M class) ... 4 = Kino (no limits). */
-	static void ApplyPreset(int32 Level);
+	/** bSetResolution: also set the preset's render resolution (not at startup, so a user-chosen scale stays). */
+	static void ApplyPreset(int32 Level, bool bSetResolution = true);
 	static int32 CurrentPreset();
 	static void SetResolutionScale(float Percent);
 	static float GetResolutionScale();

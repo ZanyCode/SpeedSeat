@@ -215,11 +215,15 @@ for _k in _rng_s.permutation(len(_cand))[:400]:
         _stacks.append((_x, _y))
     if len(_stacks) >= 9:
         break
+_stack_n = noise(450, 2, seed=77)     # ~22 m lobes: jagged outlines instead of smooth cones (graphics G7)
 for _x, _y in _stacks:
     _r = _rng_s.uniform(12, 28)
     _hgt = _rng_s.uniform(18, 55)
-    _d = np.hypot(X - _x, Y - _y) * (1 + 0.25 * noise(40, 2, seed=int(_x) % 97))
-    h = np.maximum(h, np.where(_d < _r * 2.2, _hgt * np.clip(1 - (_d / (_r * 2.2)) ** 3, 0, 1) - 2, -1e3)).astype(np.float32)
+    _d = np.hypot(X - _x, Y - _y) * (1 + 0.25 * noise(40, 2, seed=int(_x) % 97) + 0.45 * _stack_n)
+    _p = np.clip(1 - (_d / (_r * 2.2)) ** 6, 0, 1)            # steep walls, flat-ish top
+    _t = _hgt * _p
+    _t = _t - (_t % 4.0) * 0.6 * ss(0.3, 0.7, _p)             # 4 m ledges (layered basalt)
+    h = np.maximum(h, np.where(_d < _r * 2.2, _t - 2, -1e3)).astype(np.float32)
 print("sea stacks", len(_stacks))
 h = np.clip(h, -60, 715).astype(np.float32)
 CRATER_LAKE = float(h[np.unravel_index(np.argmin(np.where(vd < crater_r * 0.5, h, 1e9)), h.shape)]) + 25.0
@@ -286,6 +290,10 @@ col = np.broadcast_to(C(0.30, 0.40, 0.14), (N, N, 3)).copy()
 for zone, c in ((rain, C(0.07, 0.15, 0.05)), (dry, C(0.26, 0.29, 0.15)), (cloud, C(0.10, 0.19, 0.08)), (grass, C(0.33, 0.45, 0.16)),
                 (plantation, C(0.30, 0.44, 0.15)), (lava, C(0.20, 0.18, 0.17)), (mangrove * landm, C(0.10, 0.17, 0.07))):
     col = mix(col, c, zone)
+# canopy tint: wherever the scatter plants trees, the ground carries a dark crown green too, so the forest still
+# reads from 1-3 km when the tree instances are culled (preset Niedrig on the GTX 965M; graphics R7 / Aufsicht R5)
+canopy = np.clip(rain + cloud + 0.55 * dry + 0.35 * grass + 0.35 * plantation, 0, 1) * (0.75 + 0.25 * n1)
+col = mix(col, C(0.035, 0.08, 0.03), canopy * 0.85)
 col *= (0.82 + 0.36 * n1)[..., None]
 out_col = np.where((h < 0)[..., None], under, np.where((h < 2.4)[..., None], beach, mix(beach, col, ss(2.4, 4.5, h))))
 land_alpha = ss(2.4, 4.5, h)

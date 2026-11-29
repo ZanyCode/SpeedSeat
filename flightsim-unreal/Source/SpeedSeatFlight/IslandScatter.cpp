@@ -117,9 +117,10 @@ void AIslandScatter::Rebuild()
 	}
 	Components.Reset();
 	BuiltQuality = FoliageQuality();
-	static const float DensityByQuality[] = { 0.18f, 0.4f, 0.7f, 1.f, 1.5f };
+	// Niedrig keeps a closed forest canopy (graphics R7: at 0.18 / 0.4 the island looked bare); it had 4-9 ms GPU to spare
+	static const float DensityByQuality[] = { 0.38f, 0.5f, 0.7f, 1.f, 1.5f };
 	const float Density = DensityByQuality[FMath::Clamp(BuiltQuality, 0, 4)];
-	static const float CullByQuality[] = { 0.4f, 0.65f, 1.f, 1.4f, 2.5f };
+	static const float CullByQuality[] = { 0.75f, 0.8f, 1.f, 1.4f, 2.5f };
 	const float CullScale = CullByQuality[FMath::Clamp(BuiltQuality, 0, 4)];
 
 	UWorld* W = GetWorld();
@@ -141,7 +142,14 @@ void AIslandScatter::Rebuild()
 			C->SetMobility(EComponentMobility::Static);
 			C->SetCollisionEnabled(Layer.bCollision ? ECollisionEnabled::QueryOnly : ECollisionEnabled::NoCollision);
 			C->SetCollisionObjectType(ECC_WorldStatic);
-			C->SetCastShadow(Layer.bCastShadow);
+			// small plants (grass, ferns, bushes) cast no shadow: little to see, a lot of shadow-map cost
+			C->SetCastShadow(Layer.bCastShadow && M->GetBounds().SphereRadius > 150.f);
+			// only this actor thins the forest per preset: no second cut by foliage.DensityScale (Aufsicht R5)
+			C->bEnableDensityScaling = false;
+			// wind (WPO) only near the camera, and rigid shadow caching: animated leaves otherwise invalidate
+			// their virtual shadow map pages every frame (Episch was 42-59 ms GPU on an RTX 3050)
+			C->WorldPositionOffsetDisableDistance = 25000;
+			C->ShadowCacheInvalidationBehavior = EShadowCacheInvalidationBehavior::Rigid;
 			C->SetCullDistances(int32(Layer.CullDistanceM * 100.f * CullScale * 0.8f), int32(Layer.CullDistanceM * 100.f * CullScale));
 			C->bAffectDistanceFieldLighting = false;
 			C->SetupAttachment(RootComponent);
@@ -203,5 +211,5 @@ void AIslandScatter::Rebuild()
 		Total += LayerCount;
 		UE_LOG(LogTemp, Log, TEXT("IslandScatter: layer %s: %d"), *Layer.Name, LayerCount);
 	}
-	UE_LOG(LogTemp, Log, TEXT("IslandScatter: %d instances (foliage quality %d, %.2f s)"), Total, BuiltQuality, FPlatformTime::Seconds() - T0);
+	UE_LOG(LogTemp, Display, TEXT("IslandScatter: %d instances (foliage quality %d, %.2f s)"), Total, BuiltQuality, FPlatformTime::Seconds() - T0);
 }
