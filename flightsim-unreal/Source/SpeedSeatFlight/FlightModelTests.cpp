@@ -304,7 +304,7 @@ bool FFlightFullPull::RunTest(const FString&)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FFlightCrosswindTakeoff, "SpeedSeat.Flight.CrosswindTakeoff", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 bool FFlightCrosswindTakeoff::RunTest(const FString&)
 {
-	// physics critic R3-1: 10 kt and 15 kt from the right, wheel (auto-rudder) steers by the heading
+	// physics critic R3-1: 10 kt and 15 kt from the right, wheel steers the nose wheel on the ground (default controls)
 	for (const float WindKt : { 0.f, 10.f, 15.f })
 	{
 		FFlightModel M;
@@ -312,7 +312,6 @@ bool FFlightCrosswindTakeoff::RunTest(const FString&)
 		M.WindNed = FVector(0.f, -WindKt * Kt, 0.f);   // from the right (east) when heading north
 		M.ResetOnRunway(FVector::ZeroVector, 0.f);
 		M.Controls.Throttle = 1.f;
-		M.Controls.bAutoRudder = true;
 		float LatAtLiftoff = -1.f, HdgAtLiftoff = 0.f;
 		const float Dt = 1.f / 60.f;
 		float T = 0.f, MaxRoll = 0.f;
@@ -321,8 +320,13 @@ bool FFlightCrosswindTakeoff::RunTest(const FString&)
 			float R, P, Hd;
 			M.GetEulerDeg(R, P, Hd);
 			const float Err = FMath::UnwindDegrees(Hd);
-			// wheel pilot: heading + centre line, and keeps the wings level (rotation lifts the nose wheel, the wheel then rolls)
-			M.Controls.Aileron = FMath::Clamp(-0.06f * Err - 0.6f * M.Omega.Z - 0.04f * M.PosNed.Y - 0.05f * R - 0.3f * M.Omega.X, -1.f, 1.f);
+			// Henry's controls: the wheel steers while the nose wheel is down; once it lifts the wheel only holds the
+			// wings level and the heading is held with the rudder buttons (D-pad)
+			const float Steer = FMath::Clamp(-0.06f * Err - 0.6f * M.Omega.Z - 0.04f * M.PosNed.Y, -1.f, 1.f);
+			const float Level = -0.05f * R - 0.3f * M.Omega.X;
+			const bool bNoseDown = M.NoseWheelLoadN > 0.f;
+			M.Controls.Aileron = FMath::Clamp((bNoseDown ? Steer : 0.f) + Level, -1.f, 1.f);
+			M.Controls.Rudder = bNoseDown ? 0.f : Steer;
 			if (Ias(M) > 55.f) M.Controls.Elevator = 0.45f;
 			M.Step(Dt);
 			MaxRoll = FMath::Max(MaxRoll, FMath::Abs(R));
@@ -349,7 +353,6 @@ bool FFlightCrosswindHandsOff::RunTest(const FString&)
 		M.WindNed = FVector(0.f, -WindKt * Kt, 0.f);   // from the right (east) when heading north
 		M.ResetOnRunway(FVector::ZeroVector, 0.f);
 		M.Controls.Throttle = 1.f;
-		M.Controls.bAutoRudder = true;
 		const float Dt = 1.f / 60.f;
 		float T = 0.f, Released = -1.f, Hdg0 = 0.f, MaxDev = 0.f, Dev = 0.f;
 		for (; T < 60.f && !M.bCrashed; T += Dt)
@@ -451,7 +454,6 @@ bool FFlightTelemetryTrace::RunTest(const FString&)
 	FlatGround(M);
 	M.ResetOnRunway(FVector::ZeroVector, 0.f);
 	M.Controls.Throttle = 1.f;
-	M.Controls.bAutoRudder = true;   // wheel without pedals (T150)
 	const float Dt = 1.f / 60.f;
 	const float PitchGain = 25.f, RollGain = 3.f, LonGain = 5.f, LatGain = 3.f;   // FSpeedSeatTelemetry defaults
 	const float A = Dt / (Dt + 1.f / (2.f * PI * 10.f));
@@ -540,6 +542,59 @@ bool FFlightTelemetryTrace::RunTest(const FString&)
 	TestTrue(TEXT("filtered longitudinal force < 0.6 g"), MaxFX < 0.6f);
 	TestTrue(TEXT("filtered lateral force < 0.6 g"), MaxFY < 0.6f);
 	TestTrue(TEXT("45 deg bank gives a clear lateral cue (> 1.5)"), MaxLatTurn > 1.5f);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FFlightControlCoupling, "SpeedSeat.Flight.ControlCoupling", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FFlightControlCoupling::RunTest(const FString&)
+{
+	// Henry 2026-11-29: wheel and rudder separate. Option "wheel steers on the ground" (default on) while the nose
+	// wheel is down; the old coupling in the air (default off).
+	auto Taxi = [&](bool bSteer)
+	{
+		FFlightModel M;
+		FlatGround(M);
+		M.ResetOnRunway(FVector::ZeroVector, 0.f);
+		M.Controls.bWheelSteersGround = bSteer;
+		M.VelBody = FVector(10.f * Kt, 0.f, 0.f);
+		M.Controls.Throttle = M.ThrottleActual = 0.2f;
+		Fly(M, 4.f, [&](float) { M.Controls.Aileron = 0.5f; });
+		float R, P, H;
+		M.GetEulerDeg(R, P, H);
+		return FMath::UnwindDegrees(H);
+	};
+	const float HOn = Taxi(true), HOff = Taxi(false);
+
+	struct FAir { float Hdg, MaxBeta; };
+	auto Air = [&](bool bSteerGround, bool bRudderAir, float Rudder)
+	{
+		FFlightModel M;
+		Airborne(M, 90.f, 0.6f);
+		M.Controls.bWheelSteersGround = bSteerGround;
+		M.Controls.bWheelRudderAir = bRudderAir;
+		FAir Out{ 0.f, 0.f };
+		float T = 0.f;
+		Fly(M, 4.f, [&](float Dt)
+		{
+			T += Dt;
+			M.Controls.Aileron = T < 1.5f ? 0.4f : 0.f;
+			M.Controls.Rudder = Rudder;
+			Out.MaxBeta = FMath::Max(Out.MaxBeta, FMath::Abs(M.BetaDeg));
+		});
+		float R, P, H;
+		M.GetEulerDeg(R, P, H);
+		Out.Hdg = FMath::UnwindDegrees(H);
+		return Out;
+	};
+	const FAir Def = Air(true, false, 0.f), NoGround = Air(false, false, 0.f), Coupled = Air(true, true, 0.f);
+	const FAir RudderOnly = Air(true, false, 0.5f);
+	LogMeasure(FString::Printf(TEXT("MEASURE wheel 50 %% taxi 4 s: steer-on-ground on %+.0f deg, off %+.1f deg; air roll-in max sideslip: default %.2f deg, coupled %.2f deg; rudder 50 %% in the air: heading %+.1f deg"),
+		HOn, HOff, Def.MaxBeta, Coupled.MaxBeta, RudderOnly.Hdg));
+	TestTrue(TEXT("wheel steers on the ground (> 20 deg right)"), HOn > 20.f);
+	TestTrue(TEXT("option off: wheel does not steer on the ground"), FMath::Abs(HOff) < 5.f);
+	TestTrue(TEXT("ground option has no effect in the air"), Def.Hdg == NoGround.Hdg && Def.MaxBeta == NoGround.MaxBeta);
+	TestTrue(TEXT("air coupling (if switched on) reduces the sideslip"), Coupled.MaxBeta < Def.MaxBeta);
+	TestTrue(TEXT("rudder buttons yaw in the air"), RudderOnly.Hdg > Def.Hdg + 3.f);
 	return true;
 }
 

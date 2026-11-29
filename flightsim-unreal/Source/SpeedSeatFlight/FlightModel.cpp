@@ -56,6 +56,7 @@ void FFlightModel::ResetOnRunway(const FVector& PosNedOnGround, float HeadingDeg
 	ThrottleActual = 0.f;
 	bWasOnGround = true;
 	for (bool& B : WheelTouching) B = true;
+	NoseSteerBlend = 1.f;
 	AirTime = 0.f;
 	LastTouchdownSink = PendingTouchdownSink = 0.f;
 	Accum = 0.f;
@@ -76,6 +77,7 @@ void FFlightModel::ResetAirborne(const FVector& PosNedCg, float HeadingDeg, floa
 	bWasOnGround = false;
 	AutoRudderAirBlend = 1.f;
 	for (bool& B : WheelTouching) B = false;
+	NoseSteerBlend = 0.f;
 	AirTime = 10.f;
 	LastTouchdownSink = PendingTouchdownSink = 0.f;
 	Accum = 0.f;
@@ -220,19 +222,23 @@ void FFlightModel::ComputeForces(FVector& F, FVector& M, float& OutNoseLoad)
 		Alpha = FMath::Atan2(Va.Z, Va.X);
 		Beta = FMath::Asin(FMath::Clamp(Va.Y / V, -1.f, 1.f));
 	}
-	if (Controls.bAutoRudder)
+	// Wheel and rudder are separate controls (Henry, 2026-11-29). Two options couple them:
+	//  - bWheelSteersGround: while the nose wheel is on the ground the wheel steers nose wheel + rudder
+	//    (after rotation it fades out, the wheel is then aileron only);
+	//  - bWheelRudderAir: in the air the rudder coordinates the turn (sideslip, roll rate); fades in over
+	//    ~2 s after lift-off. The sideslip term is never used on the ground: there beta is crosswind, and
+	//    steering against it would turn into the wind (critic R3-1) or, the other way round, away from it (R4).
+	if (Controls.bWheelSteersGround)
 	{
-		// Wheel without rudder axis (like Godot): on the ground the wheel steers the nose wheel,
-		// in the air the rudder coordinates the turn; blended over the speed.
-		// on the ground the wheel only steers (coordinating against the sideslip would steer into a crosswind,
-		// physics critic R3-1); after lift-off the turn coordination fades in over ~2 s
+		RudderIn += Controls.Aileron * NoseSteerBlend;
+	}
+	if (Controls.bWheelRudderAir)
+	{
 		const float Air = FMath::Clamp((V - 5.f) / 20.f, 0.f, 1.f) * AutoRudderAirBlend;
 		const float Coord = Beta * 6.f + Omega.X * 0.15f + Controls.Aileron * 0.12f;
-		// No rudder against the sideslip on the ground: the aircraft weathervanes into the wind and holding
-		// against it is the pilot's job (an AntiVane term on beta was positive feedback and ran off the runway,
-		// physics critic R4).
-		RudderIn = FMath::Clamp(RudderIn + FMath::Lerp(Controls.Aileron, Coord, Air), -1.f, 1.f);
+		RudderIn += Coord * Air;
 	}
+	RudderIn = FMath::Clamp(RudderIn, -1.f, 1.f);
 	const float Dr = RudderIn * MaxRudder;
 	AlphaDeg = FMath::RadiansToDegrees(Alpha);
 	BetaDeg = FMath::RadiansToDegrees(Beta);
@@ -386,6 +392,7 @@ void FFlightModel::SubStepOnce(float H)
 	}
 	AirTime = bOnGround ? 0.f : AirTime + H;
 	AutoRudderAirBlend = bOnGround ? 0.f : FMath::Min(AutoRudderAirBlend + H / 2.f, 1.f);
+	NoseSteerBlend = FMath::FInterpConstantTo(NoseSteerBlend, WheelTouching[0] ? 1.f : 0.f, H, 1.f / 0.4f);
 	bWasOnGround = bOnGround;
 	if (bCrashed)
 	{

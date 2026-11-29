@@ -23,7 +23,12 @@ struct FFlightControls
 	float Trim = 0.f;      // -1..1, + = nose up
 	float Flaps = 0.f;     // 0..1 (0, 10, 20, 30 deg)
 	bool bParkingBrake = false;
-	bool bAutoRudder = false; // coordinate turns automatically (wheel without rudder axis)
+	/** Wheel (aileron input) also steers the nose wheel and the rudder while the nose wheel is on the ground
+	 *  (fades out over ~0.4 s when the nose lifts at rotation). Henry's default: on. */
+	bool bWheelSteersGround = true;
+	/** Old coupling: in the air the rudder coordinates the turn from the wheel (sideslip, roll rate).
+	 *  Default off: in the air the rudder comes only from Rudder (D-pad / buttons / pedals). */
+	bool bWheelRudderAir = false;
 };
 
 /**
@@ -131,6 +136,7 @@ private:
 	bool WheelTouching[4] = { true, true, true, true };
 	float AirTime = 0.f;          // s since the last ground contact
 	float AutoRudderAirBlend = 0.f;
+	float NoseSteerBlend = 1.f;   // 1 = nose wheel on the ground (wheel steers), fades to 0 after the nose lifts
 	float PendingTouchdownSink = 0.f;
 	float LastGroundDown = 0.f;   // ground below the aircraft (for the wind profile)
 	FRandomStream GustRng = FRandomStream(1492);
