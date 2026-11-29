@@ -1,0 +1,183 @@
+// Offline renders of the synthesised sound (Saved/AudioRender/*.wav) for listening and for
+// Saved/Kritik/audio/audio_check.py. Run: Automation RunTests SpeedSeat.Audio
+#include "FlightAudio.h"
+#include "Misc/AutomationTest.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
+
+#if WITH_DEV_AUTOMATION_TESTS
+
+namespace
+{
+	constexpr float Sr = 48000.f;
+
+	void WriteWav(const FString& Name, const TArray<float>& Interleaved, int32 Channels)
+	{
+		TArray<uint8> B;
+		const int32 N = Interleaved.Num();
+		auto U32 = [&](uint32 V) { B.Append(reinterpret_cast<uint8*>(&V), 4); };
+		auto U16 = [&](uint16 V) { B.Append(reinterpret_cast<uint8*>(&V), 2); };
+		B.Append(reinterpret_cast<const uint8*>("RIFF"), 4); U32(36 + N * 2);
+		B.Append(reinterpret_cast<const uint8*>("WAVEfmt "), 8); U32(16); U16(1); U16(uint16(Channels)); U32(uint32(Sr)); U32(uint32(Sr) * Channels * 2); U16(uint16(Channels * 2)); U16(16);
+		B.Append(reinterpret_cast<const uint8*>("data"), 4); U32(N * 2);
+		for (float X : Interleaved) U16(uint16(int16(FMath::Clamp(X, -1.f, 1.f) * 32767.f)));
+		const FString Dir = FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("AudioRender"));
+		FFileHelper::SaveArrayToFile(B, *FPaths::Combine(Dir, Name + TEXT(".wav")));
+	}
+
+	void Stats(const TCHAR* Name, const TArray<float>& X)
+	{
+		double S = 0; float Pk = 0;
+		for (float V : X) { S += V * V; Pk = FMath::Max(Pk, FMath::Abs(V)); }
+		const double Rms = FMath::Sqrt(S / FMath::Max(1, X.Num()));
+		UE_LOG(LogTemp, Display, TEXT("AUDIO %-28s rms %.4f (%.1f dBFS) peak %.3f"), Name, Rms, 20.0 * FMath::LogX(10.0, FMath::Max(Rms, 1e-9)), Pk);
+	}
+
+	/** Renders Seconds of the aircraft sound, calling Script(t, Params) every 10 ms. */
+	template <typename F>
+	TArray<float> RenderAircraft(float Seconds, uint32 Solo, F Script)
+	{
+		FAircraftSoundGen G(Sr);
+		G.SoloMask = Solo;
+		TArray<float> Out;
+		const int32 Block = 480;
+		const int32 Blocks = int32(Seconds * Sr / Block);
+		Out.SetNumZeroed(Blocks * Block * 2);
+		for (int32 b = 0; b < Blocks; ++b)
+		{
+			Script(b * Block / Sr, G.P);
+			G.Render(Out.GetData() + b * Block * 2, Block);
+		}
+		return Out;
+	}
+
+	FAircraftSoundParams Cruise()
+	{
+		FAircraftSoundParams P;
+		P.Rpm = 2400.f; P.Load = 0.75f; P.IasMs = 55.f; P.bOnGround = false; P.bCockpit = true;
+		return P;
+	}
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FAudioRenderTest, "SpeedSeat.Audio.Render", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FAudioRenderTest::RunTest(const FString&)
+{
+	// layer levels in cruise (cockpit)
+	static const TCHAR* LayerNames[] = { TEXT("layer_engine"), TEXT("layer_prop"), TEXT("layer_wind") };
+	for (int32 i = 0; i < 3; ++i)
+	{
+		Stats(LayerNames[i], RenderAircraft(4.f, 1u << i, [](float, FAircraftSoundParams& P) { P = Cruise(); }));
+	}
+	TArray<float> A = RenderAircraft(4.f, ~0u, [](float, FAircraftSoundParams& P) { P = Cruise(); });
+	Stats(TEXT("cruise_cockpit_all"), A);
+	WriteWav(TEXT("cruise_cockpit"), A, 2);
+
+	// 1: idle, run-up, take-off roll, lift-off
+	A = RenderAircraft(40.f, ~0u, [](float T, FAircraftSoundParams& P)
+	{
+		P = FAircraftSoundParams();
+		P.bCockpit = true;
+		const float Thr = FMath::Clamp((T - 6.f) / 8.f, 0.f, 1.f);
+		P.Load = Thr;
+		P.Rpm = 700.f + Thr * 1650.f + FMath::Clamp(T - 14.f, 0.f, 20.f) * 15.f;
+		const float Roll = FMath::Clamp(T - 12.f, 0.f, 30.f);
+		P.GroundSpeedMs = FMath::Min(Roll * 2.2f, 40.f);
+		P.IasMs = P.GroundSpeedMs;
+		P.bOnGround = P.GroundSpeedMs < 29.f;
+		P.bRunway = true;
+	});
+	Stats(TEXT("01_start_cockpit"), A);
+	WriteWav(TEXT("01_start_cockpit"), A, 2);
+
+	// 2: cruise, throttle back, windmilling descent
+	A = RenderAircraft(30.f, ~0u, [](float T, FAircraftSoundParams& P)
+	{
+		P = Cruise();
+		if (T > 12.f) { P.Load = 0.05f; P.Rpm = 1500.f; P.IasMs = 60.f + (T - 12.f) * 0.5f; }
+	});
+	Stats(TEXT("02_reise_sinkflug"), A);
+	WriteWav(TEXT("02_reise_sinkflug"), A, 2);
+
+	// 3: slow flight to the stall
+	A = RenderAircraft(25.f, ~0u, [](float T, FAircraftSoundParams& P)
+	{
+		P = Cruise();
+		P.Load = 0.15f; P.Rpm = 1600.f;
+		P.IasMs = FMath::Max(55.f - T * 2.f, 23.f);
+		P.AlphaDeg = FMath::Clamp(4.f + T, 0.f, 20.f);
+		P.StallWarning = FMath::Clamp((T - 8.f) / 8.f, 0.f, 1.f);
+		P.bStalled = T > 17.f && T < 20.f;
+		if (T > 20.f) { P.IasMs = 30.f + (T - 20.f) * 5.f; P.StallWarning = 0.2f; P.AlphaDeg = 5.f; }
+	});
+	Stats(TEXT("03_stall"), A);
+	WriteWav(TEXT("03_stall"), A, 2);
+
+	// 4: flaps out, touchdown, roll-out (runway), second touchdown on grass
+	A = RenderAircraft(30.f, ~0u, [](float T, FAircraftSoundParams& P)
+	{
+		P = Cruise();
+		P.Load = 0.2f; P.Rpm = 1400.f; P.IasMs = 33.f;
+		P.FlapRate = (T > 1.f && T < 4.f) ? 0.2f : 0.f;
+		P.ClickCount = T > 1.f ? 1 : 0;
+		if (T > 8.f)
+		{
+			P.bOnGround = true; P.bRunway = true; P.TouchdownCount = 1; P.TouchdownSink = 1.2f;
+			P.Rpm = 800.f; P.Load = 0.f;
+			P.GroundSpeedMs = FMath::Max(30.f - (T - 8.f) * 2.f, 0.f); P.IasMs = P.GroundSpeedMs; P.Brake = T > 12.f ? 0.6f : 0.f;
+		}
+		if (T > 22.f) { P.bRunway = false; P.TouchdownCount = 2; P.TouchdownSink = 2.8f; P.GroundSpeedMs = 15.f - (T - 22.f); P.IasMs = P.GroundSpeedMs; }
+	});
+	Stats(TEXT("04_landung"), A);
+	WriteWav(TEXT("04_landung"), A, 2);
+
+	// 5: exterior fly-by at 50 m/s, 30 m from the camera
+	A = RenderAircraft(16.f, ~0u, [](float T, FAircraftSoundParams& P)
+	{
+		P = Cruise();
+		P.bCockpit = false;
+		const float X = (T - 8.f) * 50.f;
+		P.DistanceM = FMath::Sqrt(X * X + 30.f * 30.f);
+		const float Vr = 50.f * X / P.DistanceM;
+		P.Doppler = 343.f / (343.f + Vr);
+		P.Pan = FMath::Clamp(X / 60.f, -1.f, 1.f);
+	});
+	Stats(TEXT("05_vorbeiflug_aussen"), A);
+	WriteWav(TEXT("05_vorbeiflug_aussen"), A, 2);
+
+	// ambience, one emitter each
+	struct FAmb { EAmbientKind K; const TCHAR* Name; float Sec; float Hour; int32 Role; };
+	const FAmb Amb[] = {
+		{ EAmbientKind::Jungle, TEXT("amb_jungle_tag"), 180.f, 11.f, 0 },
+		{ EAmbientKind::Jungle, TEXT("amb_jungle_nacht"), 180.f, 23.f, 0 },
+		{ EAmbientKind::Jungle, TEXT("amb_jungle_daemmerung"), 90.f, 18.5f, 0 },
+		{ EAmbientKind::DryForest, TEXT("amb_trockenwald"), 90.f, 14.f, 0 },
+		{ EAmbientKind::Palms, TEXT("amb_palmen"), 60.f, 11.f, 0 },
+		{ EAmbientKind::SurfReef, TEXT("amb_riff"), 90.f, 11.f, 0 },
+		{ EAmbientKind::SurfBeach, TEXT("amb_strand"), 90.f, 11.f, 0 },
+		{ EAmbientKind::SurfCliff, TEXT("amb_steilkueste"), 60.f, 11.f, 0 },
+		{ EAmbientKind::SurfLagoon, TEXT("amb_lagune"), 45.f, 11.f, 0 },
+		{ EAmbientKind::Waterfall, TEXT("amb_wasserfall"), 45.f, 11.f, 0 },
+		{ EAmbientKind::Gulls, TEXT("amb_moewen"), 90.f, 11.f, 0 },
+		{ EAmbientKind::Village, TEXT("amb_dorf_bar"), 150.f, 12.f, 0 },
+		{ EAmbientKind::Village, TEXT("amb_dorf_tiere"), 90.f, 7.f, 1 },
+		{ EAmbientKind::Village, TEXT("amb_dorf_arbeit"), 90.f, 10.f, 2 },
+		{ EAmbientKind::Village, TEXT("amb_dorf_kirche"), 60.f, 11.99f, 3 },
+	};
+	for (const FAmb& D : Amb)
+	{
+		FAmbientSoundGen G(D.K, 7, D.Role, Sr);
+		TArray<float> M;
+		M.SetNumZeroed(int32(D.Sec * Sr));
+		const int32 Block = 480;
+		for (int32 b = 0; b + Block <= M.Num(); b += Block)
+		{
+			G.Hour = D.Hour + b / Sr / 3600.f;
+			G.Render(M.GetData() + b, Block);
+		}
+		Stats(D.Name, M);
+		WriteWav(D.Name, M, 1);
+	}
+	return true;
+}
+
+#endif

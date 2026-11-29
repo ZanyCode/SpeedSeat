@@ -107,25 +107,32 @@ for k, ang in enumerate(angles):
     p1 = (VOLC[0] + 4200 * math.cos(a), VOLC[1] + 4200 * math.sin(a))
     # meandering, not a straight spoke
     mx = noise(6, 3, seed=40 + k) * (340 if k else 160)
-    d, t = seg_dist(X + mx, Y - mx, p0[0], p0[1], p1[0], p1[1])
-    width = 95 if k == 0 else 70 + 40 * (k % 3)
-    depth = (95 if k == 0 else 60 + 15 * (k % 3)) * ss(0.0, 0.12, t) * ss(1.0, 0.75, t)
+    # second, shorter meander (~400 m) so the gullies wind like real barrancas instead of spokes
+    mx2 = noise(24, 2, seed=60 + k) * (45 if k == 0 else 85)
+    my2 = noise(24, 2, seed=80 + k) * (45 if k == 0 else 85)
+    d, t = seg_dist(X + mx + mx2, Y - mx + my2, p0[0], p0[1], p1[0], p1[1])
+    wvar = 1.0 + 0.35 * noise(18, 2, seed=100 + k)
+    width = (95 if k == 0 else 70 + 40 * (k % 3)) * wvar
+    depth = (95 if k == 0 else 60 + 15 * (k % 3)) * ss(0.0, 0.12, t) * ss(1.0, 0.75, t) * (0.8 + 0.2 * wvar)
     prof = np.exp(-(d / (width * 0.55)) ** 2.4)
     # never cut below 2.5 m above sea level: gullies end in valleys / river mouths, not fjords
     cut = np.minimum(depth * prof, np.maximum(h - 2.5, 0) * 0.85)
     h -= np.where(is_land, cut, 0) * ss(0, 120, coast_d_in)
     canyon_mask = np.maximum(canyon_mask, prof * (depth > 5))
-    BARR.append({"from": list(p0), "to": list(p1), "width": width, "name": "canyon_run" if k == 0 else f"barranca_{k}"})
+    if k == 1:
+        WF_D, WF_ALONG = d, t * 3900.0
+    BARR.append({"from": list(p0), "to": list(p1), "width": float(95 if k == 0 else 70 + 40 * (k % 3)), "name": "canyon_run" if k == 0 else f"barranca_{k}"})
 
-a = math.radians(angles[1])
-WF = (VOLC[0] + 1500 * math.cos(a), VOLC[1] + 1500 * math.sin(a))
-d, t = seg_dist(X, Y, VOLC[0], VOLC[1], VOLC[0] + 4000 * math.cos(a), VOLC[1] + 4000 * math.sin(a))
-along = t * 4000
-wstep = np.where((along > 1500) & (d < 160), 38 * ss(1500, 1530, along), 0) * ss(160, 60, d)
+# waterfall: a 38 m step in barranca 1, on its meandering bed (1500 m from the crater centre)
+along = WF_ALONG
+d = WF_D
+wstep = np.where((along > 1200) & (d < 160), 38 * ss(1200, 1230, along), 0) * ss(160, 60, d)
+_wi = np.unravel_index(np.argmin(d + np.abs(along - 1205) * 2.0), d.shape)
+WF = (float(X[_wi]), float(Y[_wi]))
 h -= np.minimum(wstep, np.maximum(h - 3.0, 0))
 
 h = np.where(blend > 0.01, h * (1 - blend) + RWY["elevation"] * blend, h)
-VILLAGE = (-1450.0, -1500.0)
+VILLAGE = (-2350.0, -1000.0)   # flat coastal land at the lagoon bay (the old spot was in the bay)
 vdist = np.hypot(X - VILLAGE[0], Y - VILLAGE[1])
 vb = 1 - ss(250, 520, vdist)
 h = np.where(is_land, h * (1 - vb * 0.75) + vb * 0.75 * np.clip(h, 2.5, 14), h)
@@ -135,10 +142,11 @@ lagoon_side = ss(-0.2, 0.55, np.cos(theta - math.radians(-120)))
 reef_w = 650 + 220 * noise(5, 3, seed=7)
 lt = coast_d_out / reef_w
 lagoon_floor = -1.2 - 2.6 * ss(0, 0.35, lt) + 0.7 * noise(30, 3, seed=8)
-reef = np.exp(-((lt - 1.0) / 0.05) ** 2)
-reef_h = -0.6 + reef * 0.45
-beyond = -1.5 - np.minimum((coast_d_out - reef_w) * 0.07, 48)
-lag = np.where(lt < 0.95, lagoon_floor, np.where(lt < 1.06, np.maximum(lagoon_floor, reef_h), beyond))
+# continuous profile (no steps): lagoon floor -> reef crest (-0.4 m) -> fore-reef slope into the deep
+reef = np.exp(-((lt - 1.0) / 0.06) ** 2)
+beyond = -1.5 - np.minimum(np.maximum(coast_d_out - reef_w, 0) * 0.07, 48)
+base = lagoon_floor * (1 - ss(1.0, 1.2, lt)) + beyond * ss(1.0, 1.2, lt)
+lag = base + reef * (-0.4 - base)
 open_sea = -np.minimum(coast_d_out * 0.06, 50) - 0.8 - luv * ss(0, 30, coast_d_out) * 12
 sea = lag * lagoon_side + open_sea * (1 - lagoon_side)
 h = np.where(is_land, h, sea)
@@ -279,3 +287,40 @@ draw.line([a0, a1], fill=(40, 40, 40), width=4)
 draw.text((a1[0] + 6, a1[1]), "Piste 03/21", fill=(255, 255, 255), font=font, stroke_width=2, stroke_fill=(0, 0, 0))
 prev.save(os.path.join(OUT, "island_preview.png"))
 print(json.dumps({k: meta[k] for k in ("height_min", "height_max", "land_fraction")}), "crater lake", round(CRATER_LAKE, 1))
+
+
+# ---------------------------------------------------------------- sound emitter points ---
+# Content/Data/sound_points.csv: kind, north m, east m, height m. The game keeps a small pool of
+# synthesised voices and moves them to the nearest points of each kind (FlightAudio.cpp).
+def thin(mask, spacing, stride=16):
+    pts = []
+    ii, jj = np.nonzero(mask[::stride, ::stride])
+    order = np.random.default_rng(5).permutation(len(ii))
+    taken = []
+    for k in order:
+        x, y = coords[ii[k] * stride], coords[jj[k] * stride]
+        if all((x - a) ** 2 + (y - b) ** 2 >= spacing ** 2 for a, b in taken):
+            taken.append((x, y))
+            pts.append((float(x), float(y), max(ground(x, y), 0.0)))
+    return pts
+
+
+sea = h <= 0
+snd = []
+reef_line = sea & (reef > 0.75) & (lagoon_side > 0.45)
+snd += [("surf_reef",) + p for p in thin(reef_line, 220)]
+shore_line = sea & (coast_d_out < 25) & (coast_d_out > 2)
+snd += [("surf_beach",) + p for p in thin(shore_line & (luv < 0.5), 200)]
+snd += [("surf_cliff",) + p for p in thin(shore_line & (luv >= 0.5), 220)]
+snd += [("surf_lagoon",) + p for p in thin(sea & (lagoon_side > 0.5) & (lt < 0.6) & (coast_d_out < 120) & (coast_d_out > 20), 300)]
+snd += [("jungle",) + p for p in thin(rain > 0.6, 320)]
+snd += [("dryforest",) + p for p in thin(dry > 0.6, 380)]
+snd += [("palms",) + p for p in thin(beach_palm > 0.5, 300)]
+snd += [("village", VILLAGE[0] + dx, VILLAGE[1] + dy, ground(VILLAGE[0] + dx, VILLAGE[1] + dy)) for dx, dy in ((0, 0), (180, 120), (-160, 90), (60, -200))]
+snd += [("waterfall", WF[0], WF[1], ground(*WF))]
+snd += [("gulls", v[0], v[1], max(ground(v[0], v[1]), 0.0)) for v in CAYS.values()]
+snd += [("gulls", 2600.0, 3350.0, ground(2600.0, 3350.0)), ("gulls", 700.0, 3980.0, 5.0)]
+txt = "kind,north,east,alt\n" + "".join(f"{k},{x:.0f},{y:.0f},{z:.1f}\n" for k, x, y, z in snd)
+for d in (OUT, os.path.join(HERE, "..", "Content", "Data")):
+    open(os.path.join(d, "sound_points.csv"), "w").write(txt)
+print("sound points", {k: sum(1 for s_ in snd if s_[0] == k) for k in sorted(set(s_[0] for s_ in snd))})

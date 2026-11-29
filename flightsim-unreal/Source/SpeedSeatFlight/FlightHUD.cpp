@@ -1,4 +1,5 @@
 #include "FlightHUD.h"
+#include "FlightAudio.h"
 #include "CessnaPawn.h"
 #include "FlightGameMode.h"
 #include "Engine/Canvas.h"
@@ -170,6 +171,8 @@ void AFlightHUD::DrawInstruments(ACessnaPawn* P)
 
 void AFlightHUD::DrawMenu(ACessnaPawn* P)
 {
+	const bool bPreview = Page == EPage::Sound;
+	if (P->bSoundPreview != bPreview) { P->bSoundPreview = bPreview; P->RefreshSound(); }
 	DrawRect(FLinearColor(0, 0, 0, 0.55f), 0, 0, Canvas->ClipX, Canvas->ClipY);
 	const float W = Canvas->ClipX / Scale;
 	const float X = W * 0.5f - 420;
@@ -177,10 +180,11 @@ void AFlightHUD::DrawMenu(ACessnaPawn* P)
 	Panel(X - 20, Y - 30, 880, 860, 0.85f);
 	Text(TEXT("SpeedSeat Flight  -  Unreal-Prototyp"), X, Y - 14, Accent, 1.5f);
 	Y += 40;
-	Button(TEXT("Weiter"), "resume", X, Y, 200);
-	Button(TEXT("Grafik"), "page_graphics", X + 220, Y, 200, 34, Page == EPage::Graphics);
-	Button(TEXT("Steuerung"), "page_controls", X + 440, Y, 200, 34, Page == EPage::Controls);
-	Button(TEXT("Beenden"), "quit", X + 660, Y, 180);
+	Button(TEXT("Weiter"), "resume", X, Y, 160);
+	Button(TEXT("Grafik"), "page_graphics", X + 175, Y, 160, 34, Page == EPage::Graphics);
+	Button(TEXT("Steuerung"), "page_controls", X + 350, Y, 160, 34, Page == EPage::Controls);
+	Button(TEXT("Ton"), "page_sound", X + 525, Y, 140, 34, Page == EPage::Sound);
+	Button(TEXT("Beenden"), "quit", X + 680, Y, 160);
 	Y += 60;
 
 	if (Page == EPage::Main)
@@ -216,6 +220,29 @@ void AFlightHUD::DrawMenu(ACessnaPawn* P)
 		Text(FString::Printf(TEXT("Renderer: %s"), *FFlightGraphics::RhiDescription()), X, Y, Dim, 0.9f); Y += 28;
 		Text(FString::Printf(TEXT("%.0f fps"), FpsSmoothed), X, Y, Dim, 0.9f); Y += 28;
 		Text(TEXT("Startet die Grafikkarte nicht: Start-FlightSim.bat compat (DirectX 11)."), X, Y, Dim, 0.9f);
+	}
+	else if (Page == EPage::Sound)
+	{
+		FlightAudio::FVolumes& V = FlightAudio::FVolumes::Get();
+		struct FRow { const TCHAR* Label; float* Val; const TCHAR* Id; };
+		const FRow Rows[] = { { TEXT("Gesamt"), &V.Master, TEXT("master") }, { TEXT("Motor und Propeller"), &V.Engine, TEXT("engine") },
+			{ TEXT("Effekte (Wind, Reifen, Stallhorn, Klappen)"), &V.Effects, TEXT("effects") }, { TEXT("Umgebung (Brandung, Tiere, Dorf)"), &V.Ambience, TEXT("ambience") },
+			{ TEXT("Menue-Klicks"), &V.Ui, TEXT("ui") } };
+		for (const FRow& Rw : Rows)
+		{
+			Text(Rw.Label, X, Y + 6);
+			const float Bx = X + 430;
+			DrawRect(FLinearColor(0.15f, 0.15f, 0.15f, 1.f), (Bx) * Scale, (Y + 12) * Scale, 200 * Scale, 10 * Scale);
+			DrawRect(Accent, (Bx) * Scale, (Y + 12) * Scale, 200 * *Rw.Val * Scale, 10 * Scale);
+			Text(FString::Printf(TEXT("%3.0f %%"), *Rw.Val * 100.f), Bx + 210, Y + 6);
+			Button(TEXT("-"), FName(*FString::Printf(TEXT("vol_dn_%s"), Rw.Id)), Bx + 290, Y, 44);
+			Button(TEXT("+"), FName(*FString::Printf(TEXT("vol_up_%s"), Rw.Id)), Bx + 340, Y, 44);
+			Y += 48;
+		}
+		Y += 20;
+		Text(TEXT("Alle Geraeusche werden live erzeugt (48 kHz): Motor nach Drehzahl und Last, Propeller, Wind,"), X, Y, Dim, 0.9f); Y += 26;
+		Text(TEXT("Stallhorn, Reifen, Klappen; Brandung, Voegel, Froesche, Dorf, Wasserfall raeumlich nach Position."), X, Y, Dim, 0.9f); Y += 26;
+		Text(TEXT("Waehrend diese Seite offen ist, laeuft der Ton weiter, sonst ist er in der Pause aus."), X, Y, Dim, 0.9f);
 	}
 	else
 	{
@@ -304,6 +331,16 @@ void AFlightHUD::NotifyHitBoxClick(FName Box)
 	if (S == TEXT("resume")) { P->SetMenuOpen(false); Page = EPage::Main; }
 	else if (S == TEXT("page_graphics")) Page = Page == EPage::Graphics ? EPage::Main : EPage::Graphics;
 	else if (S == TEXT("page_controls")) Page = Page == EPage::Controls ? EPage::Main : EPage::Controls;
+	else if (S == TEXT("page_sound")) Page = Page == EPage::Sound ? EPage::Main : EPage::Sound;
+	else if (S.StartsWith(TEXT("vol_")))
+	{
+		FlightAudio::FVolumes& V = FlightAudio::FVolumes::Get();
+		const float Step = S.StartsWith(TEXT("vol_up_")) ? 0.1f : -0.1f;
+		const FString Id = S.RightChop(7);
+		float* Val = Id == TEXT("master") ? &V.Master : Id == TEXT("engine") ? &V.Engine : Id == TEXT("effects") ? &V.Effects : Id == TEXT("ambience") ? &V.Ambience : &V.Ui;
+		*Val = FMath::Clamp(FMath::RoundToFloat((*Val + Step) * 10.f) / 10.f, 0.f, 1.f);
+		V.Save();
+	}
 	else if (S == TEXT("quit")) UKismetSystemLibrary::QuitGame(this, GetOwningPlayerController(), EQuitPreference::Quit, false);
 	else if (S == TEXT("camera")) P->CameraMode = EFlightCamera((uint8(P->CameraMode) + 1) % 4);
 	else if (S == TEXT("reset_runway")) { P->bAutopilot = false; P->ResetToRunway(); P->SetMenuOpen(false); }

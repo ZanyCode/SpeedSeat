@@ -17,7 +17,7 @@ public:
 	virtual void NotifyHitBoxClick(FName BoxName) override;
 
 private:
-	enum class EPage : uint8 { Main, Graphics, Controls };
+	enum class EPage : uint8 { Main, Graphics, Controls, Sound };
 	EPage Page = EPage::Main;
 	float Scale = 1.f;
 	float HintTimer = 0.f;

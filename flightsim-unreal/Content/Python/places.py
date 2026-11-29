@@ -1,0 +1,338 @@
+"""Airport, village and harbour placement for build_level.py (buildings from Tools/build_buildings.py).
+
+build(ctx) gets the helpers of build_level.py in a dict (spawn, simple_material, import_fbx_folder,
+log, mats folder, meta) and returns keep-out boxes for the vegetation scatter.
+Deterministic (fixed seed): the same island always gets the same village.
+"""
+import array
+import json
+import math
+import os
+import random
+
+import unreal
+
+WALL_COLORS = [(0.93, 0.62, 0.62), (0.98, 0.86, 0.45), (0.45, 0.78, 0.75), (0.95, 0.95, 0.92), (0.66, 0.85, 0.45),
+               (0.75, 0.66, 0.88), (0.98, 0.72, 0.45), (0.55, 0.70, 0.92), (0.92, 0.80, 0.68), (0.85, 0.45, 0.42)]
+ROOF_COLORS = [(0.55, 0.13, 0.08), (0.20, 0.42, 0.28), (0.18, 0.32, 0.55), (0.42, 0.42, 0.42), (0.62, 0.30, 0.15), (0.75, 0.75, 0.72)]
+SHUTTER_COLORS = [(0.10, 0.45, 0.30), (0.12, 0.35, 0.62), (0.92, 0.92, 0.9), (0.05, 0.55, 0.55), (0.55, 0.12, 0.1), (0.3, 0.2, 0.12)]
+HULL_COLORS = [(0.85, 0.2, 0.15), (0.12, 0.45, 0.75), (0.95, 0.75, 0.15), (0.15, 0.55, 0.35), (0.9, 0.9, 0.88)]
+SIGN_COLORS = [(0.8, 0.1, 0.08), (0.95, 0.75, 0.1), (0.1, 0.35, 0.75), (0.1, 0.55, 0.3)]
+
+FIXED = {
+    "M_Trim": ((0.92, 0.92, 0.88), 0.6), "M_WindowGlass": ((0.04, 0.06, 0.08), 0.08), "M_Concrete": ((0.55, 0.54, 0.5), 0.85),
+    "M_Wood": ((0.42, 0.29, 0.17), 0.8), "M_WoodDark": ((0.22, 0.15, 0.09), 0.85), "M_Thatch": ((0.58, 0.47, 0.27), 0.95),
+    "M_Net": ((0.25, 0.3, 0.32), 0.9), "M_Stone": ((0.62, 0.58, 0.5), 0.9), "M_ChurchWall": ((0.95, 0.94, 0.9), 0.7),
+    "M_RoofRed": ((0.55, 0.14, 0.08), 0.6), "M_Metal": ((0.6, 0.6, 0.62), 0.4), "M_MetalRoof": ((0.55, 0.56, 0.57), 0.45),
+    "M_MetalWall": ((0.72, 0.73, 0.72), 0.5), "M_Brick": ((0.5, 0.22, 0.14), 0.9), "M_Fruit": ((0.9, 0.55, 0.1), 0.7),
+    "M_FruitGreen": ((0.35, 0.6, 0.15), 0.7), "M_Flag": ((0.1, 0.3, 0.75), 0.7), "M_Pump": ((0.85, 0.15, 0.1), 0.4),
+    "M_TowerGlass": ((0.05, 0.1, 0.12), 0.05), "M_HangarDoor": ((0.62, 0.64, 0.66), 0.45), "M_SockOrange": ((0.95, 0.35, 0.05), 0.7),
+    "M_SockWhite": ((0.95, 0.95, 0.95), 0.7), "M_TruckCab": ((0.85, 0.85, 0.82), 0.4), "M_Tank": ((0.8, 0.8, 0.8), 0.3),
+    "M_Tire": ((0.03, 0.03, 0.03), 0.85), "M_LightRed": ((0.75, 0.08, 0.06), 0.5), "M_HullWhite": ((0.92, 0.92, 0.9), 0.3),
+    "M_Deck": ((0.5, 0.38, 0.24), 0.8), "M_SailCover": ((0.1, 0.25, 0.5), 0.8), "M_HotelWall": ((0.98, 0.9, 0.75), 0.7),
+    "M_Door": ((0.3, 0.18, 0.1), 0.7),
+}
+EMISSIVE = {"M_LampRed": (1.0, 0.05, 0.02), "M_LampWhite": (1.0, 0.95, 0.85)}
+VARIANTS = {"M_Wall": WALL_COLORS, "M_Roof": ROOF_COLORS, "M_Shutter": SHUTTER_COLORS, "M_Hull": HULL_COLORS, "M_Sign": SIGN_COLORS,
+            "M_Awning": SIGN_COLORS}
+
+
+class Height:
+    def __init__(self, path, n, spacing, z_scale):
+        self.n, self.sp, self.half = n, spacing, (n - 1) * spacing / 2
+        self.a = array.array("H")
+        with open(path, "rb") as f:
+            self.a.frombytes(f.read())
+        self.k = z_scale / (128.0 * 100.0)
+
+    def __call__(self, x, y):
+        """Height (m) at north x, east y (bilinear)."""
+        fi = (x + self.half) / self.sp
+        fj = (y + self.half) / self.sp
+        i0, j0 = int(math.floor(fi)), int(math.floor(fj))
+        i0 = max(0, min(self.n - 2, i0))
+        j0 = max(0, min(self.n - 2, j0))
+        ti, tj = fi - i0, fj - j0
+        g = lambda i, j: (self.a[j * self.n + i] - 32768) * self.k
+        return (g(i0, j0) * (1 - ti) * (1 - tj) + g(i0 + 1, j0) * ti * (1 - tj) + g(i0, j0 + 1) * (1 - ti) * tj + g(i0 + 1, j0 + 1) * ti * tj)
+
+
+def build(ctx):
+    spawn, simple_material, log, mats = ctx["spawn"], ctx["simple_material"], ctx["log"], ctx["mats"]
+    meta, tools_out = ctx["meta"], ctx["tools_out"]
+    H = Height(os.path.join(tools_out, "island_height.r16"), meta["size"], meta["spacing_m"], meta["z_scale"])
+    kit = json.load(open(os.path.join(tools_out, "buildings", "kit.json")))
+    meshes = ctx["import_folder"](os.path.join(tools_out, "buildings"), "/Game/Flight/Buildings")
+    rnd = random.Random(1492)
+
+    # materials: fixed ones + colour variants
+    mcache = {}
+
+    def M(slot, color=None):
+        key = (slot, color)
+        if key in mcache:
+            return mcache[key]
+        if slot in EMISSIVE:
+            m = ctx["emissive_material"](f"{mats}/M_B_{slot[2:]}", EMISSIVE[slot], 6.0)
+        elif color is not None:
+            m = simple_material(f"{mats}/M_B_{slot[2:]}_{len(mcache)}", color, 0.7 if slot != "M_Hull" else 0.35)
+        else:
+            c, r = FIXED.get(slot, ((0.6, 0.6, 0.6), 0.7))
+            m = simple_material(f"{mats}/M_B_{slot[2:]}", c, r, metal=1.0 if slot in ("M_Metal",) else 0.0)
+        mcache[key] = m
+        return m
+
+    for name, mesh in meshes.items():
+        for i, sm in enumerate(mesh.static_materials):
+            slot = str(sm.material_slot_name).split(".")[0]
+            base = slot if slot in FIXED or slot in EMISSIVE else None
+            if slot in VARIANTS:
+                mesh.set_material(i, M(slot, VARIANTS[slot][0]))
+            else:
+                mesh.set_material(i, M(slot))
+        unreal.EditorAssetLibrary.save_loaded_asset(mesh)
+
+    count = {"n": 0}
+    keep = []
+
+    def place(name, x, y, yaw_deg, z=None, variant=True, label=None, scale=1.0):
+        mesh = meshes.get(name)
+        if not mesh:
+            return None
+        zz = H(x, y) if z is None else z
+        a = spawn(unreal.StaticMeshActor, (x * 100, y * 100, zz * 100), (0, yaw_deg, 0), label or f"{name}_{count['n']}")
+        c = a.static_mesh_component
+        c.set_static_mesh(mesh)
+        if scale != 1.0:
+            a.set_actor_scale3d(unreal.Vector(scale, scale, scale))
+        if variant:
+            for i, sm in enumerate(mesh.static_materials):
+                slot = str(sm.material_slot_name).split(".")[0]
+                if slot in VARIANTS:
+                    c.set_material(i, M(slot, rnd.choice(VARIANTS[slot])))
+        a.set_folder_path("Places")
+        count["n"] += 1
+        return a
+
+    # ------------------------------------------------------------------ airport ---
+    rw = meta["runway"]
+    cx, cy = rw["center"]
+    hd = math.radians(rw["heading_deg"])
+    fwd = (math.cos(hd), math.sin(hd))
+    right = (-math.sin(hd), math.cos(hd))
+    elev = rw["elevation"]
+
+    def rp(along, lat):
+        return cx + fwd[0] * along + right[0] * lat, cy + fwd[1] * along + right[1] * lat
+
+    face_rwy = rw["heading_deg"] + 90.0  # building front towards the runway (buildings stand on its left)
+    for nm, al, la in (("terminal", -380, -128), ("hangar", -262, -128), ("tower", -478, -118)):
+        x, y = rp(al, la)
+        place(nm, x, y, face_rwy, z=elev - 0.05, variant=False)
+    x, y = rp(-345, -48)
+    place("fuel_truck", x, y, rw["heading_deg"] + 20, z=elev)
+    # parked Cessnas on the apron
+    parts = [("SM_Cessna_Airframe", (0, 0, 0)), ("SM_Cessna_Propeller", (236, 0, 0)), ("SM_Cessna_FlapL", (-55.29, -187.5, 112.08)),
+             ("SM_Cessna_FlapR", (-55.29, 187.5, 112.08)), ("SM_Cessna_AileronL", (-40.59, -417.5, 118.91)), ("SM_Cessna_AileronR", (-40.59, 417.5, 118.91)),
+             ("SM_Cessna_Elevator", (-533, 0, 30)), ("SM_Cessna_Rudder", (-516.1, 0, 36))]
+    for k, (al, la, yaw) in enumerate(((-420, -78, -90), (-405, -78, -90), (-390, -78, -90))):
+        x, y = rp(al, la)
+        yawd = rw["heading_deg"] + yaw
+        cyw, syw = math.cos(math.radians(yawd)), math.sin(math.radians(yawd))
+        for pn, off in parts:
+            pm = unreal.load_asset(f"/Game/Flight/Cessna/{pn}")
+            if not pm:
+                continue
+            ox, oy = off[0] * cyw - off[1] * syw, off[0] * syw + off[1] * cyw
+            a = spawn(unreal.StaticMeshActor, (x * 100 + ox, y * 100 + oy, elev * 100 + 110 + off[2]), (0, yawd, 0), f"Parked{k}_{pn[11:]}")
+            a.static_mesh_component.set_static_mesh(pm)
+            a.set_folder_path("Places/Airport")
+    # windsock beside the runway, pointing downwind (trade wind from the east -> sock points west)
+    x, y = rp(rw["length"] / 2 - 260, -48)
+    place("windsock", x, y, 180.0, z=H(x, y), variant=False, label="Windsock")
+    # PAPI on the left of both touchdown zones, runway edge lights
+    for sgn in (1, -1):
+        x, y = rp(sgn * (rw["length"] / 2 - 300), -22)
+        place("papi", x, y, rw["heading_deg"] + (0 if sgn < 0 else 180), z=elev, variant=False)
+    n_l = int(rw["length"] / 60)
+    for i in range(n_l + 1):
+        al = -rw["length"] / 2 + i * rw["length"] / n_l
+        for la in (-rw["width"] / 2 - 1.5, rw["width"] / 2 + 1.5):
+            x, y = rp(al, la)
+            place("runway_light", x, y, 0, z=elev, variant=False)
+    # fence along the apron side
+    for i in range(14):
+        x, y = rp(-560 + i * 20, -160)
+        place("fence", x, y, rw["heading_deg"], variant=False)
+    keep.append((rp(-380, -110), (190, 80, rw["heading_deg"])))
+    log(f"airport placed ({count['n']} objects)")
+
+    # ------------------------------------------------------------------ village ---
+    vil = meta["pois"]["village"]["pos"]
+    VX, VY = vil[0], vil[1]
+    bay = meta["pois"]["bays"].get("lagoon_bay", [VX - 450, VY - 600, 900])
+    to_bay = math.atan2(bay[1] - VY, bay[0] - VX)
+    occupied = []
+
+    def free(x, y, r):
+        for ox, oy, orr in occupied:
+            if (x - ox) ** 2 + (y - oy) ** 2 < (r + orr) ** 2:
+                return False
+        return True
+
+    def flat(x, y, sx, sy, yaw):
+        c, s = math.cos(math.radians(yaw)), math.sin(math.radians(yaw))
+        hs = []
+        for dx in (-sx / 2, 0, sx / 2):
+            for dy in (-sy / 2, 0, sy / 2):
+                hs.append(H(x + dx * c - dy * s, y + dx * s + dy * c))
+        return min(hs), max(hs)
+
+    roads = []
+    plaza_r = 38.0
+    # plaza: church, market, shops around it
+    def put(name, x, y, yaw, min_h=1.6, slack=2.8):
+        sx, sy = kit[name]["size"]
+        r = math.hypot(sx, sy) / 2
+        if not free(x, y, r):
+            return False
+        lo, hi = flat(x, y, sx, sy, yaw)
+        if lo < min_h or hi - lo > slack:
+            return False
+        place(name, x, y, yaw, z=lo - 0.15)
+        occupied.append((x, y, r))
+        return True
+
+    put("church", VX + math.cos(to_bay + math.pi) * (plaza_r + 14), VY + math.sin(to_bay + math.pi) * (plaza_r + 14), math.degrees(to_bay), slack=4)
+    put("market", VX + math.cos(to_bay + math.pi / 2) * (plaza_r + 6), VY + math.sin(to_bay + math.pi / 2) * (plaza_r + 6), math.degrees(to_bay - math.pi / 2), slack=3.5)
+    occupied.append((VX, VY, plaza_r))
+
+    # streets: radial, gently curved, plus two rings
+    n_st = 9
+    for k in range(n_st):
+        a0 = to_bay + 2 * math.pi * k / n_st + rnd.uniform(-0.12, 0.12)
+        pts = []
+        a = a0
+        x, y = VX + math.cos(a) * plaza_r, VY + math.sin(a) * plaza_r
+        for step in range(22):
+            pts.append((x, y))
+            a += rnd.uniform(-0.06, 0.06)
+            x += math.cos(a) * 18
+            y += math.sin(a) * 18
+            if H(x, y) < 1.2:
+                break
+        roads.append(pts)
+    for rr in (150.0, 290.0):
+        pts = []
+        for k in range(int(2 * math.pi * rr / 18) + 1):
+            a = 2 * math.pi * k * 18 / (2 * math.pi * rr)
+            pts.append((VX + math.cos(a) * rr, VY + math.sin(a) * rr))
+        roads.append(pts)
+
+    centre_types = ["house_colonial", "shop", "house_two", "house_colonial", "shop", "hotel"]
+    normal_types = ["house_small"] * 5 + ["house_cottage"] * 4 + ["house_two"] * 3 + ["house_stilt"] * 2 + ["house_colonial"]
+    coast_types = ["house_stilt", "hut_fisher", "hut_fisher", "house_cottage"]
+    edge_types = ["warehouse", "distillery", "school", "gas_station"]
+    placed_special = set()
+    houses = 0
+    for pts in roads:
+        for i in range(len(pts) - 1):
+            (x0, y0), (x1, y1) = pts[i], pts[i + 1]
+            dx, dy = x1 - x0, y1 - y0
+            L = math.hypot(dx, dy)
+            if L < 1:
+                continue
+            ux, uy = dx / L, dy / L
+            nx, ny = -uy, ux
+            for side in (1, -1):
+                t = rnd.uniform(0.2, 0.8)
+                bx, by = x0 + dx * t, y0 + dy * t
+                dist = math.hypot(bx - VX, by - VY)
+                hgt = H(bx, by)
+                if dist < 140:
+                    pool = centre_types
+                elif hgt < 3.5:
+                    pool = coast_types
+                elif dist > 300 and rnd.random() < 0.25:
+                    pool = [t_ for t_ in edge_types if t_ not in placed_special] or normal_types
+                else:
+                    pool = normal_types
+                name = rnd.choice(pool)
+                sx, sy = kit[name]["size"]
+                off = sx / 2 + 5.5
+                px, py = bx + nx * side * off, by + ny * side * off
+                yaw = math.degrees(math.atan2(-ny * side, -nx * side))  # front (+X) towards the street
+                if put(name, px, py, yaw):
+                    houses += 1
+                    if name in edge_types:
+                        placed_special.add(name)
+            if houses >= 170:
+                break
+    # road surface: thin boxes per segment
+    m_road = simple_material(f"{mats}/M_B_Road", (0.36, 0.33, 0.28), 0.95)
+    cube = unreal.load_asset("/Engine/BasicShapes/Cube")
+    nroad = 0
+    for pts in roads:
+        for i in range(len(pts) - 1):
+            (x0, y0), (x1, y1) = pts[i], pts[i + 1]
+            mx, my = (x0 + x1) / 2, (y0 + y1) / 2
+            hz = H(mx, my)
+            if hz < 0.8:
+                continue
+            L = math.hypot(x1 - x0, y1 - y0) + 1.0
+            a = spawn(unreal.StaticMeshActor, (mx * 100, my * 100, hz * 100 - 22), (0, math.degrees(math.atan2(y1 - y0, x1 - x0)), 0), f"Road_{nroad}")
+            a.static_mesh_component.set_static_mesh(cube)
+            a.static_mesh_component.set_material(0, m_road)
+            a.set_actor_scale3d(unreal.Vector(L / 1.0, 6.0, 0.5))
+            a.static_mesh_component.set_collision_profile_name("NoCollision")
+            a.set_folder_path("Places/Roads")
+            nroad += 1
+    log(f"village: {houses} buildings, {nroad} road segments")
+    keep.append(((VX, VY), (330, 330, 0)))
+
+    # ------------------------------------------------------------------ harbour ---
+    # walk from the village centre towards the bay until the water starts, then build the pier out
+    x, y = VX, VY
+    for _ in range(400):
+        if H(x, y) < 0.0:
+            break
+        x += math.cos(to_bay) * 4
+        y += math.sin(to_bay) * 4
+    beach_bar_done = False
+    for k in range(8):
+        px, py = x + math.cos(to_bay) * (k * 10 - 4), y + math.sin(to_bay) * (k * 10 - 4)
+        place("pier", px, py, math.degrees(to_bay), z=0.0, variant=False)
+    end_x, end_y = x + math.cos(to_bay) * 70, y + math.sin(to_bay) * 70
+    for k, (nm, along, side) in enumerate((("boat_fishing", 20, 1), ("boat_yacht", 45, -1), ("boat_fishing", 60, 1), ("boat_dinghy", 30, -1), ("boat_fishing", 35, 1))):
+        bx = x + math.cos(to_bay) * along + math.cos(to_bay + math.pi / 2) * side * 4.2
+        by = y + math.sin(to_bay) * along + math.sin(to_bay + math.pi / 2) * side * 4.2
+        place(nm, bx, by, math.degrees(to_bay) + rnd.uniform(-8, 8), z=0.15)
+    # boats at anchor in the bay
+    nb = 0
+    for _ in range(200):
+        a = rnd.uniform(-1.0, 1.0) + to_bay
+        r = rnd.uniform(90, 520)
+        bx, by = x + math.cos(a) * r, y + math.sin(a) * r
+        if H(bx, by) > -1.6 or not free(bx, by, 12):
+            continue
+        place(rnd.choice(["boat_yacht", "boat_fishing", "boat_yacht", "boat_dinghy"]), bx, by, rnd.uniform(0, 360) if False else 75.0 + rnd.uniform(-20, 20), z=0.15)
+        occupied.append((bx, by, 12))
+        nb += 1
+        if nb >= 12:
+            break
+    # beach bar near the pier root, on the sand
+    for k in range(60):
+        a = to_bay + math.pi / 2 * (1 if k % 2 else -1)
+        bx, by = x - math.cos(to_bay) * 14 + math.cos(a) * (25 + k * 4), y - math.sin(to_bay) * 14 + math.sin(a) * (25 + k * 4)
+        if put("beach_bar", bx, by, math.degrees(to_bay), min_h=0.6, slack=2.0):
+            beach_bar_done = True
+            break
+    log(f"harbour: pier at ({x:.0f}, {y:.0f}), {nb} boats at anchor, beach bar {beach_bar_done}")
+
+    # lighthouse
+    lh = meta["pois"].get("lighthouse")
+    if lh:
+        place("lighthouse", lh["pos"][0], lh["pos"][1], 0, z=H(lh["pos"][0], lh["pos"][1]) - 0.2, variant=False, label="Lighthouse")
+        place("house_cottage", lh["pos"][0] - 14, lh["pos"][1] - 10, 200, label="LighthouseKeeper")
+    log(f"places: {count['n']} objects")
+    return keep

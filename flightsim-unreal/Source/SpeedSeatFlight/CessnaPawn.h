@@ -9,6 +9,8 @@
 
 class UStaticMeshComponent;
 class UAudioComponent;
+class UAircraftSynth;
+class AFlightSoundscape;
 
 UENUM(BlueprintType)
 enum class EFlightCamera : uint8
@@ -47,6 +49,13 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<UStaticMeshComponent> FlapR;
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<UStaticMeshComponent> PropDisc;
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<UAudioComponent> EngineSound;
+	/** Synthesised engine, propeller, wind and effects (FlightAudio.h). */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<UAircraftSynth> AircraftSound;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<UStaticMeshComponent> Interior;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<UStaticMeshComponent> YokeL;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<UStaticMeshComponent> YokeR;
+	/** Instrument needles / discs, one per entry of CockpitGauges (+ the altimeter's 1000 ft hand). */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TArray<TObjectPtr<UStaticMeshComponent>> GaugeParts;
 
 	/** Mesh offset: the model's origin relative to the CG (cm, UE axes), applied to Airframe. */
 	UPROPERTY(EditAnywhere, Category = "Model") FVector ModelOffset = FVector::ZeroVector;
@@ -79,6 +88,9 @@ public:
 	UFUNCTION(BlueprintCallable) void ResetAirborne(float AltitudeM = 400.f, float SpeedKt = 100.f);
 	void SetMenuOpen(bool bOpen);
 	bool IsMenuOpen() const { return bMenuOpen; }
+	/** Sound page of the menu open: keep the sound playing so the sliders can be heard. */
+	bool bSoundPreview = false;
+	void RefreshSound() { UpdateSound(0.f); }
 
 	/** UE <-> flight model frames. */
 	static FVector NedToUe(const FVector& Ned) { return FVector(Ned.X, Ned.Y, -Ned.Z) * 100.f; }
@@ -118,4 +130,17 @@ private:
 	void AnimateParts(float Dt);
 	void UpdateAutopilot(float Dt);
 	void RotatePart(UStaticMeshComponent* C, const FVector& Axis, float Deg);
+	void AnimateCockpit(float Dt);
+	FVector YokeRest = FVector::ZeroVector;
+	// sound
+	UPROPERTY() TObjectPtr<AFlightSoundscape> Soundscape;
+	float PrevFlapsActual = 0.f, PrevCamDist = -1.f, PrevTrim = 0.f;
+	int32 SoundClicks = 0, PrevFlapNotch = 0;
+	EFlightCamera PrevSoundCam = EFlightCamera::Chase;
+	void UpdateSound(float Dt);
+	// -recordaudio=<seconds>[,name]: records the game's audio output to Saved/BouncedWavFiles/<name>.wav
+	float RecordAudioSeconds = 0.f, RecordAudioTime = 0.f;
+	FString RecordAudioName;
+	bool bRecordingAudio = false;
+	float ClockTime = 0.f;
 };

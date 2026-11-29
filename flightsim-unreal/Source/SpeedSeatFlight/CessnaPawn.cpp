@@ -9,6 +9,11 @@
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "Engine/StaticMesh.h"
+#include "Materials/MaterialInterface.h"
+#include "CockpitLayout.h"
+#include "FlightAudio.h"
+#include "AudioMixerBlueprintLibrary.h"
+#include "Camera/PlayerCameraManager.h"
 #include "Engine/Engine.h"
 #include "ShaderCompiler.h"
 #include "UnrealClient.h"
@@ -74,9 +79,48 @@ ACessnaPawn::ACessnaPawn()
 		}
 	}
 	RudderAxis = FVector(-0.25f, 0.f, 0.968f);
+
+	// Cockpit (Tools/build_cockpit.py): interior, two yokes, instruments.
+	Interior = MakePart(this, TEXT("Interior"), Airframe);
+	if (UStaticMesh* M = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Flight/Cessna/SM_Cessna_Interior.SM_Cessna_Interior"), nullptr, LOAD_NoWarn | LOAD_Quiet)) Interior->SetStaticMesh(M);
+	YokeL = MakePart(this, TEXT("YokeL"), Airframe);
+	YokeR = MakePart(this, TEXT("YokeR"), Airframe);
+	UStaticMesh* YokeMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Flight/Cessna/SM_Cessna_Yoke.SM_Cessna_Yoke"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+	YokeL->SetRelativeLocation(FVector(CockpitPanelX, CockpitYokeY, CockpitYokeZ));
+	YokeR->SetRelativeLocation(FVector(CockpitPanelX, CockpitYokeYRight, CockpitYokeZ));
+	if (YokeMesh) { YokeL->SetStaticMesh(YokeMesh); YokeR->SetStaticMesh(YokeMesh); }
+	UStaticMesh* Needle = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Flight/Cessna/SM_Gauge_Needle.SM_Gauge_Needle"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+	UStaticMesh* Disc = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Flight/Cessna/SM_Gauge_Disc.SM_Gauge_Disc"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+	UStaticMesh* Bezel = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Flight/Cessna/SM_Gauge_Bezel.SM_Gauge_Bezel"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+	UMaterialInterface* AiMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Flight/Cessna/M_AttitudeBall.M_AttitudeBall"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+	for (const FCockpitGauge& G : CockpitGauges)
+	{
+		const int32 Parts = (G.Kind == 0 && FCString::Strcmp(G.Name, TEXT("alt")) == 0) ? 2 : 1;
+		for (int32 k = 0; k < Parts; ++k)
+		{
+			UStaticMeshComponent* P = MakePart(this, *FString::Printf(TEXT("Gauge_%s_%d"), G.Name, k), Airframe);
+			P->SetRelativeLocation(FVector(G.X - 0.2f * (k + 1), G.Y, G.Z));
+			const float S = G.R / 100.f;
+			P->SetRelativeScale3D(G.Kind == 0 ? FVector(S, S * (k == 1 ? 1.6f : 1.f), S * (k == 1 ? 0.6f : 1.f)) : FVector(S * 0.92f));
+			P->SetStaticMesh(G.Kind == 0 ? Needle : Disc);
+			if (G.Kind == 1 && AiMat) P->SetMaterial(0, AiMat);
+			P->SetCastShadow(false);
+			GaugeParts.Add(P);
+		}
+		if (G.Kind != 0 && Bezel)
+		{
+			UStaticMeshComponent* Bz = MakePart(this, *FString::Printf(TEXT("Bezel_%s"), G.Name), Airframe);
+			Bz->SetRelativeLocation(FVector(G.X - 0.5f, G.Y, G.Z));
+			Bz->SetRelativeScale3D(FVector(G.R / 100.f));
+			Bz->SetStaticMesh(Bezel);
+			Bz->SetCastShadow(false);
+		}
+	}
 	EngineSound = CreateDefaultSubobject<UAudioComponent>(TEXT("EngineSound"));
 	EngineSound->SetupAttachment(Root);
 	EngineSound->bAutoActivate = false;
+	AircraftSound = CreateDefaultSubobject<UAircraftSynth>(TEXT("AircraftSound"));
+	AircraftSound->SetupAttachment(Root);
 }
 
 void ACessnaPawn::BeginPlay()
@@ -162,10 +206,23 @@ void ACessnaPawn::BeginPlay()
 	{
 		ResetToRunway();
 	}
-	if (EngineSound->Sound)
+	AircraftSound->Start();
 	{
-		EngineSound->Play();
+		FString Rec;
+		if (FParse::Value(FCommandLine::Get(), TEXT("-recordaudio="), Rec, false))
+		{
+			FString Sec = Rec, Name = TEXT("flight");
+			Rec.Split(TEXT(","), &Sec, &Name);
+			if (Sec.IsEmpty()) Sec = Rec;
+			RecordAudioSeconds = FMath::Max(1.f, FCString::Atof(*Sec));
+			RecordAudioName = Name.IsEmpty() ? TEXT("flight") : Name;
+		}
 	}
+	FActorSpawnParameters Sp;
+	Sp.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	Soundscape = GetWorld()->SpawnActor<AFlightSoundscape>(FVector::ZeroVector, FRotator::ZeroRotator, Sp);
+	PrevFlapNotch = FlapNotch;
+	PrevTrim = Model.Controls.Trim;
 }
 
 void ACessnaPawn::FindRunwayStart()
@@ -263,6 +320,7 @@ void ACessnaPawn::ResetAirborne(float AltitudeM, float SpeedKt)
 void ACessnaPawn::SetMenuOpen(bool bOpen)
 {
 	bMenuOpen = bOpen;
+	UpdateSound(0.f);   // fade the sound out / in (the pawn does not tick while paused)
 	if (APlayerController* Pc = Cast<APlayerController>(GetController()))
 	{
 		Pc->SetShowMouseCursor(bOpen);
@@ -441,16 +499,83 @@ void ACessnaPawn::Tick(float DeltaSeconds)
 		}
 	}
 
-	if (EngineSound->Sound)
+	UpdateSound(Dt);
+	if (RecordAudioSeconds > 0.f)
 	{
-		EngineSound->SetPitchMultiplier(FMath::GetMappedRangeValueClamped(FVector2D(700, 2700), FVector2D(0.5f, 1.4f), Model.EngineRpm));
-		EngineSound->SetVolumeMultiplier(0.3f + 0.7f * Model.Controls.Throttle);
+		RecordAudioTime += DeltaSeconds;
+		if (!bRecordingAudio && RecordAudioTime > 2.f)
+		{
+			UAudioMixerBlueprintLibrary::StartRecordingOutput(this, RecordAudioSeconds);
+			bRecordingAudio = true;
+			RecordAudioTime = 0.f;
+		}
+		else if (bRecordingAudio && RecordAudioTime > RecordAudioSeconds)
+		{
+			UAudioMixerBlueprintLibrary::StopRecordingOutput(this, EAudioRecordingExportType::WavFile, RecordAudioName, FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("BouncedWavFiles")));
+			RecordAudioSeconds = 0.f;
+			UE_LOG(LogTemp, Display, TEXT("Audio recording written: %s"), *RecordAudioName);
+			if (APlayerController* Pq = Cast<APlayerController>(GetController())) Pq->ConsoleCommand(TEXT("quit"));
+		}
 	}
 
 	if (Telemetry)
 	{
 		const bool bLive = !bMenuOpen && !Model.bCrashed;
 		Telemetry->Tick(Dt, Model, bLive, GetActorLocation());
+	}
+}
+
+void ACessnaPawn::UpdateSound(float Dt)
+{
+	if (!AircraftSound) return;
+	FAircraftSoundParams S;
+	S.Rpm = Model.EngineRpm;
+	S.Load = FMath::Clamp(Model.ThrottleActual, 0.f, 1.f);
+	S.IasMs = Model.IasMs;
+	S.BetaDeg = Model.BetaDeg;
+	S.AlphaDeg = Model.AlphaDeg;
+	S.StallWarning = Model.StallWarning;
+	S.bStalled = Model.bStalled;
+	S.bOnGround = Model.bOnGround;
+	S.bCrashed = Model.bCrashed;
+	const FGroundSample G = QueryGround(Model.PosNed);
+	S.bRunway = G.bRunway;
+	S.bWater = G.bWater;
+	const FVector V = Model.VelWorld();
+	S.GroundSpeedMs = FVector2D(V.X, V.Y).Size();
+	S.Brake = FMath::Max(Model.Controls.Brake, Model.Controls.bParkingBrake ? 1.f : 0.f);
+	S.FlapRate = Dt > 0.f ? (Model.FlapsActual - PrevFlapsActual) / Dt : 0.f;
+	PrevFlapsActual = Model.FlapsActual;
+	if (FlapNotch != PrevFlapNotch) { ++SoundClicks; PrevFlapNotch = FlapNotch; }
+	if (FMath::Abs(Model.Controls.Trim - PrevTrim) >= 0.04f) { ++SoundClicks; PrevTrim = Model.Controls.Trim; }
+	S.ClickCount = SoundClicks;
+	S.TouchdownCount = Model.TouchdownCount;
+	S.TouchdownSink = Model.LastTouchdownSink;
+	S.bCockpit = CameraMode == EFlightCamera::Cockpit;
+	const bool bMuted = bMenuOpen && !bSoundPreview;
+	S.Fade = bMuted ? 0.f : 1.f;
+	// exterior views: distance, side and Doppler from the camera
+	if (APlayerCameraManager* Cam = UGameplayStatics::GetPlayerCameraManager(this, 0))
+	{
+		const FVector Rel = GetActorLocation() - Cam->GetCameraLocation();
+		const float Dist = Rel.Size() * 0.01f;
+		S.DistanceM = Dist;
+		S.Pan = FVector::DotProduct(Rel.GetSafeNormal(), Cam->GetCameraRotation().RotateVector(FVector(0, 1, 0)));
+		float Vr = 0.f;
+		if (PrevCamDist >= 0.f && PrevSoundCam == CameraMode && Dt > 0.f) Vr = FMath::Clamp((Dist - PrevCamDist) / Dt, -150.f, 150.f);
+		S.Doppler = 343.f / (343.f + Vr);
+		PrevCamDist = Dist;
+	}
+	PrevSoundCam = CameraMode;
+	const FlightAudio::FVolumes& Vol = FlightAudio::FVolumes::Get();
+	S.VolMaster = Vol.Master;
+	S.VolEngine = Vol.Engine;
+	S.VolEffects = Vol.Effects;
+	AircraftSound->SetParams(S);
+	if (Soundscape)
+	{
+		Soundscape->Masking = S.bCockpit ? FMath::Clamp((Model.EngineRpm - 600.f) / 1200.f, 0.f, 1.f) : 0.f;
+		Soundscape->bPaused = bMuted;
 	}
 }
 
@@ -470,8 +595,69 @@ void ACessnaPawn::RotatePart(UStaticMeshComponent* C, const FVector& Axis, float
 	C->SetRelativeRotation(Q);
 }
 
+void ACessnaPawn::AnimateCockpit(float Dt)
+{
+	float Roll, Pitch, Heading;
+	Model.GetEulerDeg(Roll, Pitch, Heading);
+	ClockTime += Dt;
+	const float Kt = Model.IasMs * 1.9438f;
+	const float AltFt = -Model.PosNed.Z * 3.2808f;
+	const float Fpm = VerticalSpeedMs * 196.85f;
+	const float TurnRate = FMath::RadiansToDegrees(Model.Omega.Z) / 3.f;  // 1 = standard rate turn
+	int32 Part = 0;
+	auto Needle = [&](float Value, const FCockpitGauge& G)
+	{
+		const float T = FMath::Clamp((Value - G.Min) / FMath::Max(G.Max - G.Min, 1e-3f), 0.f, 1.f);
+		return G.A0 + T * (G.A1 - G.A0);
+	};
+	for (const FCockpitGauge& G : CockpitGauges)
+	{
+		const FString N = G.Name;
+		if (!GaugeParts.IsValidIndex(Part)) break;
+		UStaticMeshComponent* P = GaugeParts[Part++];
+		float Deg = 0.f;
+		if (G.Kind == 1)
+		{
+			// attitude: the horizon disc rolls with the aircraft and moves with the pitch
+			P->SetRelativeRotation(FRotator(0.f, 0.f, Roll));
+			P->SetRelativeLocation(FVector(G.X - 0.2f, G.Y, G.Z - FMath::Clamp(Pitch, -25.f, 25.f) / 60.f * G.R));
+			continue;
+		}
+		if (G.Kind == 2)
+		{
+			P->SetRelativeRotation(FRotator(0.f, 0.f, Heading));
+			continue;
+		}
+		if (N == TEXT("asi")) Deg = Needle(Kt, G);
+		else if (N == TEXT("alt")) Deg = FMath::Fmod(AltFt, 1000.f) / 1000.f * 360.f;
+		else if (N == TEXT("vsi")) Deg = Needle(Fpm, G);
+		else if (N == TEXT("rpm")) Deg = Needle(Model.EngineRpm, G);
+		else if (N == TEXT("tc")) Deg = Needle(TurnRate, G);
+		else if (N == TEXT("flaps")) Deg = Needle(Model.FlapsActual * 30.f, G);
+		else if (N == TEXT("fuel_l") || N == TEXT("fuel_r")) Deg = Needle(0.82f, G);
+		else if (N == TEXT("oil_t")) Deg = Needle(0.25f + 0.4f * FMath::Clamp(ClockTime / 300.f, 0.f, 1.f), G);
+		else if (N == TEXT("oil_p")) Deg = Needle(FMath::Clamp(Model.EngineRpm / 2400.f, 0.f, 1.f) * 0.7f, G);
+		else if (N == TEXT("clock")) Deg = FMath::Fmod(ClockTime / 60.f, 60.f) * 6.f;
+		// clockwise as seen by the pilot = negative roll about +X
+		P->SetRelativeRotation(FRotator(0.f, 0.f, Deg));
+		if (N == TEXT("alt") && GaugeParts.IsValidIndex(Part))
+		{
+			GaugeParts[Part++]->SetRelativeRotation(FRotator(0.f, 0.f, FMath::Fmod(AltFt, 10000.f) / 10000.f * 360.f));
+		}
+	}
+	// yokes: pull = towards the pilot, turn = rotate
+	const float Pull = FMath::Clamp(Model.Controls.Elevator, -1.f, 1.f) * 7.f;
+	for (UStaticMeshComponent* Yk : { YokeL.Get(), YokeR.Get() })
+	{
+		const FVector Base(CockpitPanelX, Yk == YokeL ? CockpitYokeY : CockpitYokeYRight, CockpitYokeZ);
+		Yk->SetRelativeLocation(Base - FVector(Pull, 0.f, 0.f));
+		Yk->SetRelativeRotation(FRotator(0.f, 0.f, Model.Controls.Aileron * 40.f));
+	}
+}
+
 void ACessnaPawn::AnimateParts(float Dt)
 {
+	AnimateCockpit(Dt);
 	const FFlightControls& C = Model.Controls;
 	// +angle about +Y raises the trailing edge, +angle about +Z moves it to the left.
 	RotatePart(AileronL, AileronAxis, -C.Aileron * 17.f);

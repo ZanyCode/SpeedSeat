@@ -15,3 +15,5 @@ Content/*
 # downloads (CC0 assets) and generated tool output
 Downloads/
 Tools/out/
+
+__pycache__/

@@ -192,8 +192,19 @@ def glass_material(path):
     fres = expr(m, unreal.MaterialExpressionFresnel, -400, 400)
     fres.set_editor_property("exponent", 4.0)
     fres.set_editor_property("base_reflect_fraction", 0.15)
-    opac = lerp(m, const(m, 0.18, -400, 500), const(m, 0.75, -400, 560), fres, -200, 450)
+    opac = lerp(m, const(m, 0.04, -400, 500), const(m, 0.35, -400, 560), fres, -200, 450)
     out(m, opac, unreal.MaterialProperty.MP_OPACITY)
+    finish(m)
+    return m
+
+
+def prop_disc_material(path):
+    m = new_material(path)
+    m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
+    m.set_editor_property("two_sided", True)
+    m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
+    out(m, const(m, (0.01, 0.01, 0.01)), unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    out(m, const(m, 0.07, 0, 200), unreal.MaterialProperty.MP_OPACITY)
     finish(m)
     return m
 
@@ -227,7 +238,21 @@ def landscape_material(path, t):
     dist = expr(m, unreal.MaterialExpressionPixelDepth, -1250, 650)
     fade = smoothstep(m, dist, 3000.0, 40000.0, -1100, 650)
     detail = lerp(m, lumf, const(m, (1.0, 1.0, 1.0), -1100, 720), fade, -900, 550)
-    col = op(m, unreal.MaterialExpressionMultiply, cmap, detail, -700, 300, "RGB", "")
+    col0 = op(m, unreal.MaterialExpressionMultiply, cmap, detail, -700, 300, "RGB", "")
+    # cliffs: rock texture projected from the side (XZ / YZ), weighted by the normal
+    wp2 = expr(m, unreal.MaterialExpressionWorldPosition, -2400, 1500)
+    xz = op(m, unreal.MaterialExpressionDivide, mask(m, wp2, "rb", -2250, 1500), const(m, 900.0, -2250, 1560), -2100, 1500)
+    yz = op(m, unreal.MaterialExpressionDivide, mask(m, wp2, "gb", -2250, 1650), const(m, 900.0, -2250, 1710), -2100, 1650)
+    r1 = sample(m, t["rock_d"], xz, -1900, 1500)
+    r2 = sample(m, t["rock_d"], yz, -1900, 1650)
+    vn = expr(m, unreal.MaterialExpressionVertexNormalWS, -2400, 1800)
+    nx = expr(m, unreal.MaterialExpressionAbs, -2100, 1800)
+    MEL.connect_material_expressions(mask(m, vn, "g", -2250, 1800), "", nx, "")
+    rock = lerp(m, r1, r2, smoothstep(m, nx, 0.3, 0.7, -1950, 1800), -1700, 1600)
+    nz = mask(m, vn, "b", -2250, 1900)
+    steep = op(m, unreal.MaterialExpressionSubtract, const(m, 1.0, -2100, 1950), smoothstep(m, nz, 0.62, 0.8, -2100, 1900), -1950, 1900)
+    rock_t = op(m, unreal.MaterialExpressionMultiply, rock, const(m, (1.25, 1.12, 0.98), -1700, 1700), -1550, 1650)  # lerp has no RGB output (was black)
+    col = lerp(m, col0, rock_t, steep, -550, 500)
     out(m, col, unreal.MaterialProperty.MP_BASE_COLOR)
     nrm = lerp(m, sand_n, forest_n, cmap, -1100, 800, "A")
     flat = const(m, (0.0, 0.0, 1.0), -1100, 900)
@@ -243,15 +268,16 @@ MAP = {}
 
 
 def water_material(path, n1, n2):
-    """Translucent water: colour and opacity from the water depth behind the surface (scene depth),
-    so the lagoon shows its sandy floor in turquoise and the open sea turns deep blue. Works the
-    same on DX11/SM5 (old laptops) as on DX12."""
+    """Single Layer Water: the renderer absorbs/scatters light along the real water depth behind the
+    surface (landscape), so the lagoon shows its sand floor in turquoise and the open sea turns deep
+    blue, and it reflects the sky (Lumen / SSR) with a sun glint. Foam (Opacity input of the SLW
+    model blends to an opaque white surface) along the shore and on the reef crest from the baked
+    depth map. Supported on SM5 / DX11 as well."""
     m = new_material(path)
-    m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
-    m.set_editor_property("translucency_lighting_mode", unreal.TranslucencyLightingMode.TLM_SURFACE_PER_PIXEL_LIGHTING)
+    m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_SINGLE_LAYER_WATER)
     t = expr(m, unreal.MaterialExpressionTime, -1600, 0)
     samples = []
-    for i, (tile, sx, sy) in enumerate(((6000, 0.012, 0.006), (1500, -0.017, 0.011), (40000, 0.002, -0.003))):
+    for i, (tile, sx, sy) in enumerate(((4000, 0.010, 0.005), (900, -0.016, 0.010), (25000, 0.0015, -0.0025))):
         uv = world_uv(m, tile, -1600, 200 + i * 200)
         p = expr(m, unreal.MaterialExpressionPanner, -1100, 200 + i * 200)
         p.set_editor_property("speed_x", sx)
@@ -261,14 +287,16 @@ def water_material(path, n1, n2):
         samples.append(sample(m, n1 if i != 1 else n2, p, -900, 200 + i * 200, normal=True))
     ab = op(m, unreal.MaterialExpressionAdd, samples[0], samples[1], -600, 300, "RGB", "RGB")
     abc = op(m, unreal.MaterialExpressionAdd, ab, samples[2], -500, 400, "", "RGB")
+    # flatten the normals a bit (strong normals smear the sun into a grey sheen)
+    flat = op(m, unreal.MaterialExpressionMultiply, abc, const(m, (0.3, 0.3, 1.0), -500, 480), -420, 420)
     pd = expr(m, unreal.MaterialExpressionPixelDepth, -900, 900)
-    fl = smoothstep(m, pd, 60000.0, 600000.0, -450, 600)
-    mixed = lerp(m, abc, const(m, (0.0, 0.0, 1.2), -450, 500), fl, -350, 450)
+    fl = smoothstep(m, pd, 30000.0, 400000.0, -450, 600)
+    mixed = lerp(m, flat, const(m, (0.0, 0.0, 1.2), -450, 500), fl, -350, 450)
     nrm = expr(m, unreal.MaterialExpressionNormalize, -250, 450)
     MEL.connect_material_expressions(mixed, "", nrm, "VectorInput")
     out(m, nrm, unreal.MaterialProperty.MP_NORMAL)
 
-    # water depth from the baked depth map (Tools/make_colormap.py), mapped like the colour map
+    # baked depth map (Tools/make_island.py), mapped like the colour map: 0..1 = 0..30 m
     wp = expr(m, unreal.MaterialExpressionWorldPosition, -1400, 800)
     xy = expr(m, unreal.MaterialExpressionComponentMask, -1250, 800)
     xy.set_editor_property("r", True)
@@ -277,24 +305,73 @@ def water_material(path, n1, n2):
     sh = op(m, unreal.MaterialExpressionSubtract, xy, const(m, (MAP["x0"], MAP["x0"]), -1250, 860), -1100, 800)
     muv = op(m, unreal.MaterialExpressionDivide, sh, const(m, MAP["extent"], -1100, 860), -950, 800)
     ds = sample(m, MAP["depth"], muv, -800, 800)
-    d = op(m, unreal.MaterialExpressionMultiply, ds, ds, -650, 800, "R", "R")  # 0..1 = 0..30 m
-    t_col = smoothstep(m, d, 0.0, 0.3, -500, 800)
-    shallow = const(m, (0.02, 0.80, 0.72), -500, 700)
-    deep = const(m, (0.004, 0.04, 0.11), -500, 760)
-    col = lerp(m, shallow, deep, t_col, -350, 750)
-    foam = op(m, unreal.MaterialExpressionSubtract, const(m, 1.0, -500, 960), smoothstep(m, d, 0.0002, 0.0025, -500, 1000), -350, 980)
-    col2 = lerp(m, col, const(m, (0.92, 0.96, 0.96), -350, 900), foam, -200, 850)
-    out(m, col2, unreal.MaterialProperty.MP_BASE_COLOR)
-    # a little self-colour keeps the lagoon turquoise at grazing angles (sky reflection dominates otherwise)
-    emi = op(m, unreal.MaterialExpressionMultiply, col, const(m, 0.35, -350, 1050), -200, 1000)
-    out(m, emi, unreal.MaterialProperty.MP_EMISSIVE_COLOR)
-    opac = lerp(m, const(m, 0.58, -350, 1100), const(m, 0.97, -350, 1160), smoothstep(m, d, 0.0, 0.25, -350, 1220), -200, 1100)
-    opac2 = op(m, unreal.MaterialExpressionMax, opac, foam, -100, 1100)
-    out(m, opac2, unreal.MaterialProperty.MP_OPACITY)
-    out(m, const(m, 0.04, -300, 0), unreal.MaterialProperty.MP_ROUGHNESS)
-    out(m, const(m, 1.0, -300, 60), unreal.MaterialProperty.MP_SPECULAR)
+    d = op(m, unreal.MaterialExpressionMultiply, ds, ds, -650, 800, "R", "R")
+    # foam: shore line (< ~0.5 m) broken up by a moving noise from the ripple normal map
+    fuv = world_uv(m, 700, -1600, 1200)
+    fp = expr(m, unreal.MaterialExpressionPanner, -1300, 1200)
+    fp.set_editor_property("speed_x", 0.02)
+    fp.set_editor_property("speed_y", 0.013)
+    MEL.connect_material_expressions(fuv, "", fp, "Coordinate")
+    MEL.connect_material_expressions(t, "", fp, "Time")
+    fn = sample(m, n2, fp, -1100, 1200)
+    shore = op(m, unreal.MaterialExpressionSubtract, const(m, 1.0, -600, 1000), smoothstep(m, d, 0.002, 0.018, -600, 1040), -450, 1000)
+    noise = smoothstep(m, mask(m, fn, "r", -900, 1200), 0.35, 0.75, -750, 1200)
+    foam = op(m, unreal.MaterialExpressionMultiply, shore, lerp(m, const(m, 0.35, -600, 1250), const(m, 1.0, -600, 1300), noise, -450, 1200), -300, 1050)
+    out(m, const(m, (0.9, 0.94, 0.94), -300, 900), unreal.MaterialProperty.MP_BASE_COLOR)
+    out(m, foam, unreal.MaterialProperty.MP_OPACITY)
+    out(m, lerp(m, const(m, 0.03, -300, 0), const(m, 0.6, -300, 40), foam, -150, 0), unreal.MaterialProperty.MP_ROUGHNESS)
+    out(m, const(m, 0.5, -300, 60), unreal.MaterialProperty.MP_SPECULAR)
+
+    wo = expr(m, unreal.MaterialExpressionSingleLayerWaterMaterialOutput, 200, 600)
+    # coefficients per centimetre; values below are per metre * 0.01 (clear Caribbean water)
+    ins = (("Scattering Coefficients", "ScatteringCoefficients", (0.00006, 0.00016, 0.00019)),
+           ("Absorption Coefficients", "AbsorptionCoefficients", (0.0045, 0.0007, 0.00035)),
+           ("Phase G", "PhaseG", 0.1),
+           ("Color Scale Behind Water", "ColorScaleBehindWater", 1.0))
+    for k, (n_a, n_b, v) in enumerate(ins):
+        c = const(m, v, 0, 600 + k * 70)
+        if not MEL.connect_material_expressions(c, "", wo, n_a):
+            MEL.connect_material_expressions(c, "", wo, n_b)
     finish(m)
     return m
+
+
+def emissive_material(path, color, strength=5.0):
+    m = new_material(path)
+    out(m, const(m, color), unreal.MaterialProperty.MP_BASE_COLOR)
+    out(m, const(m, tuple(c * strength for c in color), 0, 120), unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    out(m, const(m, 0.4, 0, 240), unreal.MaterialProperty.MP_ROUGHNESS)
+    finish(m)
+    return m
+
+
+def import_fbx_folder(src, dest):
+    """Imports every FBX of a folder (no materials); returns {name: StaticMesh}."""
+    res = {}
+    for f in sorted(os.listdir(src)):
+        if not f.endswith(".fbx"):
+            continue
+        name = os.path.splitext(f)[0]
+        t_ = unreal.AssetImportTask()
+        t_.filename = os.path.join(src, f)
+        t_.destination_path = dest
+        t_.automated = True
+        t_.replace_existing = True
+        t_.save = True
+        o = unreal.FbxImportUI()
+        o.import_materials = False
+        o.import_textures = False
+        o.import_as_skeletal = False
+        o.static_mesh_import_data.combine_meshes = True
+        o.static_mesh_import_data.generate_lightmap_u_vs = False
+        o.static_mesh_import_data.auto_generate_collision = True
+        o.static_mesh_import_data.normal_import_method = unreal.FBXNormalImportMethod.FBXNIM_COMPUTE_NORMALS
+        t_.options = o
+        AT.import_asset_tasks([t_])
+        mesh = unreal.load_asset(f"{dest}/{name}")
+        if mesh:
+            res[name] = mesh
+    return res
 
 
 def runway_material(path, asphalt_d, asphalt_n, markings):
@@ -482,14 +559,14 @@ def foliage_material(path, texture, tint_rgb=(1.0, 1.0, 1.0)):
     tint = const(m, tuple(tint_rgb), -900, 250)
     # per-instance colour variation
     rnd = expr(m, unreal.MaterialExpressionPerInstanceRandom, -900, 380)
-    var = lerp(m, const(m, (0.85, 0.9, 0.8), -750, 420), const(m, (1.12, 1.08, 0.95), -750, 480), rnd, -600, 400)
+    var = lerp(m, const(m, (0.55, 0.6, 0.5), -750, 420), const(m, (0.9, 0.84, 0.66), -750, 480), rnd, -600, 400)
     col = op(m, unreal.MaterialExpressionMultiply, op(m, unreal.MaterialExpressionMultiply, leaf, tint, -600, 100, "RGB", ""), var, -450, 150)
     out(m, col, unreal.MaterialProperty.MP_BASE_COLOR)
     out(m, leaf, unreal.MaterialProperty.MP_OPACITY_MASK, "A")
     sub = op(m, unreal.MaterialExpressionMultiply, col, const(m, (0.35, 0.5, 0.15), -450, 300), -300, 300)
     out(m, sub, unreal.MaterialProperty.MP_SUBSURFACE_COLOR)
     out(m, const(m, 0.8, -300, 400), unreal.MaterialProperty.MP_ROUGHNESS)
-    out(m, const(m, 0.12, -300, 460), unreal.MaterialProperty.MP_SPECULAR)
+    out(m, const(m, 0.25, -300, 460), unreal.MaterialProperty.MP_SPECULAR)
     wind_wpo(m)
     finish(m)
     return m
@@ -626,8 +703,40 @@ def main():
         "M_Prop": simple_material(f"{mats}/M_Prop", (0.05, 0.05, 0.05), 0.45),
         "M_PropTip": simple_material(f"{mats}/M_PropTip", (0.85, 0.65, 0.03), 0.4),
         "M_Spinner": simple_material(f"{mats}/M_Spinner", (0.82, 0.82, 0.8), 0.2, clearcoat=True),
-        "M_PropDisc": glass_material(f"{mats}/M_PropDisc"),
+        "M_PropDisc": prop_disc_material(f"{mats}/M_PropDisc"),
     }
+    # cockpit (Tools/make_panel.py + build_cockpit.py)
+    def lit_texture_material(path, texture, emissive=0.0, rough=0.6):
+        m = new_material(path)
+        s_ = sample(m, texture, None, -600, 0)
+        out(m, s_, unreal.MaterialProperty.MP_BASE_COLOR, "RGB")
+        if emissive > 0:
+            out(m, op(m, unreal.MaterialExpressionMultiply, s_, const(m, emissive, -600, 200), -400, 200, "RGB"), unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+        out(m, const(m, rough, -300, 300), unreal.MaterialProperty.MP_ROUGHNESS)
+        finish(m)
+        return m
+    panel_tex = tex(os.path.join(TOOLS_OUT, "cessna", "T_Panel.png"))
+    card_tex = tex(os.path.join(TOOLS_OUT, "cessna", "T_HeadingCard.png"))
+    ball_tex = tex(os.path.join(TOOLS_OUT, "cessna", "T_AttitudeBall.png"))
+    cessna_mats.update({
+        "M_PanelFace": lit_texture_material(f"{mats}/M_PanelFace", panel_tex, 0.12, 0.5),
+        "M_Panel": simple_material(f"{mats}/M_PanelBody", (0.035, 0.035, 0.04), 0.6),
+        "M_Carpet": simple_material(f"{mats}/M_Carpet", (0.09, 0.085, 0.08), 0.95),
+        "M_Liner": simple_material(f"{mats}/M_Liner", (0.42, 0.40, 0.37), 0.8),
+        "M_Seat": simple_material(f"{mats}/M_Seat", (0.16, 0.12, 0.09), 0.7),
+        "M_Knob": simple_material(f"{mats}/M_Knob", (0.02, 0.02, 0.02), 0.4),
+        "M_KnobRed": simple_material(f"{mats}/M_KnobRed", (0.6, 0.03, 0.02), 0.4),
+        "M_Needle": simple_material(f"{mats}/M_Needle", (0.95, 0.95, 0.92), 0.4),
+        "M_GaugeDisc": lit_texture_material(f"{mats}/M_HeadingCard", card_tex, 0.1),
+    })
+    # the attitude disc material is set by the game at a fixed path
+    ai_path = "/Game/Flight/Cessna/M_AttitudeBall"
+    if not EAL.does_asset_exist(ai_path):
+        m_ai = AT.create_asset("M_AttitudeBall", "/Game/Flight/Cessna", unreal.Material, unreal.MaterialFactoryNew())
+        s_ = sample(m_ai, ball_tex, None, -600, 0)
+        out(m_ai, s_, unreal.MaterialProperty.MP_BASE_COLOR, "RGB")
+        out(m_ai, op(m_ai, unreal.MaterialExpressionMultiply, s_, const(m_ai, 0.15, -600, 200), -400, 200, "RGB"), unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+        finish(m_ai)
 
     # --- Cessna ---
     cdir = os.path.join(TOOLS_OUT, "cessna")
@@ -688,8 +797,8 @@ def main():
 
     # Ocean: one big plane at sea level (no collision: below 0 m counts as water in the flight model).
     # (one plane scaled to 300 km is not rendered at all; 3 x 3 tiles of 40 km are)
-    for ix in (-1, 0, 1):
-        for iy in (-1, 0, 1):
+    for ix in (-2, -1, 0, 1, 2):
+        for iy in (-2, -1, 0, 1, 2):
             ocean = spawn(unreal.StaticMeshActor, (ix * 4000000, iy * 4000000, 0), label=f"Ocean_{ix}_{iy}")
             smc = ocean.static_mesh_component
             smc.set_static_mesh(unreal.load_asset("/Engine/BasicShapes/Plane"))
@@ -788,6 +897,18 @@ def main():
         lake.static_mesh_component.set_collision_profile_name("NoCollision")
         lake.tags = [unreal.Name("Ocean")]
 
+    # Airport buildings, village, harbour, lighthouse (Content/Python/places.py, Tools/build_buildings.py).
+    import importlib
+    import places
+    importlib.reload(places)
+    place_keep = []
+    try:
+        place_keep = places.build({"spawn": spawn, "simple_material": simple_material, "emissive_material": emissive_material,
+                                   "log": log, "mats": mats, "meta": meta, "tools_out": TOOLS_OUT, "import_folder": import_fbx_folder})
+    except Exception as e:  # noqa: BLE001
+        import traceback
+        log("places FAILED: " + traceback.format_exc())
+
     # Vegetation scatter, driven by the zone maps (Content/Data/zones_*.png).
     sc = spawn(unreal.IslandScatter, (0, 0, 0), label="IslandScatter")
     sc.set_editor_property("extent_m", (meta["size"] - 1) * meta["spacing_m"])
@@ -798,6 +919,9 @@ def main():
     if vil:
         keep_c.append(unreal.Vector(vil["pos"][0] * 100, vil["pos"][1] * 100, 0))
         keep_s.append(unreal.Vector(260, 260, 20))
+    for (kx, ky), (hx, hy, kyaw) in place_keep:
+        keep_c.append(unreal.Vector(kx * 100, ky * 100, 0))
+        keep_s.append(unreal.Vector(hx, hy, kyaw))
     sc.set_editor_property("keep_out_centres", keep_c)
     sc.set_editor_property("keep_out_half_size_yaw", keep_s)
 

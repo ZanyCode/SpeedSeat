@@ -1,0 +1,14 @@
+# name, cam north m, cam east m, cam alt m, yaw, pitch, fov [, plane north, east, alt, heading, bank]
+01_lagune_episch, -3300, -3700, 160, 40, -9, 65, -3020, -3440, 140, 38, 18
+02_regenwald_300m, -1200, 2600, 420, 50, -22, 70
+03_vulkan_krater, -900, -300, 900, 38, -24, 70
+04_strandlinie_50m, -2350, -2350, 50, 60, -12, 75
+05_schlucht_tief, -1200, 400, 160, 32, -10, 70, -1050, 520, 140, 30, -10
+06_steilkueste, 300, 4600, 120, 200, -6, 70
+07_inhalt_karte, 0, 0, 7000, 0, -89.9, 90
+08_flughafen, -1400, -3400, 120, 30, -12, 70
+09_cockpit_anflug, 0, 0, 0, 0, -8, 80, -1350, -3100, 90, 30, 0
+10_wasser_gegenlicht_30m, -3500, -3900, 30, 25, -7, 70
+11_regenwaldrand_30m, -1700, 2900, 60, 70, -4, 75
+12_horizont_500m, -4200, -4200, 500, 225, -4, 70
+13_lagune_senkrecht, -2900, -3300, 250, 40, -60, 70

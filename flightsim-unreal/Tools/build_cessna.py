@@ -468,7 +468,8 @@ disc = new_obj("PropDisc", bm, [M_DISC])
 parts["PropDisc"] = {"hinge": [PROP_X, 0, 0], "axis": [1, 0, 0]}
 
 # ------------------------------------------------------------------ export ---
-body = join([fus, wing, tail, gear, interior], "Airframe")
+bpy.data.objects.remove(interior, do_unlink=True)   # the cockpit comes from build_cockpit.py
+body = join([fus, wing, tail, gear], "Airframe")
 parts["Airframe"] = {"hinge": [0, 0, 0], "axis": [0, 0, 1]}
 
 
