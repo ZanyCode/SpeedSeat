@@ -26,6 +26,34 @@ struct FFlightControls
 	bool bAutoRudder = false; // coordinate turns automatically (wheel without rudder axis)
 };
 
+/**
+ * "Hold throttle" mode for a throttle pedal (settings: throttle_mode = latch), so a 30-minute flight does not need
+ * the foot on the pedal: pressing the pedal further only raises the held throttle; releasing it keeps the value.
+ * Lowering: throttle_down (key/button) ramps the held value down, never below the pedal; throttle_reset drops it
+ * to the pedal position at once. Engine-free so it is unit tested with the flight model; FlightControls wires it.
+ */
+struct FThrottleLatch
+{
+	float Held = 0.f;
+	float LowerRate = 0.4f;  // 1/s, like key_throttle_rate
+
+	float Update(float Pedal, float Dt, bool bLower, bool bReset)
+	{
+		Pedal = FMath::Clamp(Pedal, 0.f, 1.f);
+		if (bReset)
+		{
+			Held = Pedal;
+		}
+		else if (bLower)
+		{
+			Held = FMath::Max(Held - LowerRate * Dt, Pedal);
+		}
+		Held = FMath::Clamp(FMath::Max(Held, Pedal), 0.f, 1.f);
+		return Held;
+	}
+	void Reset() { Held = 0.f; }
+};
+
 struct FGroundSample
 {
 	float GroundDown = 0.f;  // world z (NED, m) of the surface below the point

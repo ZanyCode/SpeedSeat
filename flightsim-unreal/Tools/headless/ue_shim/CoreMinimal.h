@@ -28,6 +28,7 @@ struct FMath
 	template <typename A, typename B> static auto Max(A X, B Y) { using T = std::common_type_t<A, B>; return (T)X > (T)Y ? (T)X : (T)Y; }
 	template <typename A, typename B> static auto Min(A X, B Y) { using T = std::common_type_t<A, B>; return (T)X < (T)Y ? (T)X : (T)Y; }
 	template <typename A> static A Abs(A X) { return X < 0 ? -X : X; }
+	static bool IsNearlyEqual(float A, float B, float Tol = 1e-8f) { return (A > B ? A - B : B - A) <= Tol; }
 	template <typename A> static A Square(A X) { return X * X; }
 	template <typename A, typename B, typename C> static auto Lerp(A X, B Y, C Alpha) { using T = std::common_type_t<A, B, C>; return (T)X + (T)Alpha * ((T)Y - (T)X); }
 	template <typename A> static auto DegreesToRadians(A D) { return D * (A)(3.14159265358979323846 / 180.0); }

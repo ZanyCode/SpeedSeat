@@ -417,4 +417,28 @@ bool FFlightDiffBrake::RunTest(const FString&)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FFlightThrottleLatch, "SpeedSeat.Flight.ThrottleLatch", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FFlightThrottleLatch::RunTest(const FString&)
+{
+	// physics critic P8: throttle pedal in "hold" mode
+	FThrottleLatch L;
+	const float Dt = 1.f / 60.f;
+	float Out = 0.f;
+	for (int32 I = 0; I < 60; ++I) Out = L.Update(I / 60.f * 0.8f, Dt, false, false);   // press to 80 %
+	for (int32 I = 0; I < 60; ++I) Out = L.Update(0.f, Dt, false, false);                // foot off
+	TestTrue(TEXT("held after release"), FMath::IsNearlyEqual(Out, 0.8f, 0.02f));
+	Out = L.Update(0.95f, Dt, false, false);
+	TestTrue(TEXT("pedal raises"), FMath::IsNearlyEqual(Out, 0.95f, 1e-4f));
+	for (int32 I = 0; I < 60; ++I) Out = L.Update(0.f, Dt, true, false);                 // throttle_down 1 s
+	TestTrue(TEXT("throttle_down lowers 0.4/s"), FMath::IsNearlyEqual(Out, 0.55f, 0.02f));
+	for (int32 I = 0; I < 120; ++I) Out = L.Update(0.5f, Dt, true, false);
+	TestTrue(TEXT("never below the pedal"), FMath::IsNearlyEqual(Out, 0.5f, 1e-4f));
+	Out = L.Update(0.1f, Dt, false, true);
+	TestTrue(TEXT("reset drops to the pedal"), FMath::IsNearlyEqual(Out, 0.1f, 1e-4f));
+	Out = L.Update(-0.5f, Dt, false, true);
+	TestTrue(TEXT("clamped"), Out == 0.f);
+	LogMeasure(TEXT("MEASURE throttle latch: hold, raise, lower 0.4/s, floor at pedal, reset ok"));
+	return true;
+}
+
 #endif
