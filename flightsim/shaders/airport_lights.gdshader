@@ -21,6 +21,7 @@ uniform vec3 papi_white : source_color = vec3(1.0, 0.95, 0.85);
 varying vec3 v_col;
 varying float v_int;
 varying float v_far;
+varying float v_core;
 
 void vertex() {
 	vec3 center = (MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
@@ -85,9 +86,9 @@ void vertex() {
 	}
 	vc += normalize(-vc) * pull;
 	vec4 clip = PROJECTION_MATRIX * vec4(vc, 1.0);
-	float real_ndc = base * PROJECTION_MATRIX[1][1] / max(clip.w, 0.01);
+	float real_ndc = base * abs(PROJECTION_MATRIX[1][1]) / max(abs(clip.w), 0.01);
 	float ndc = max(real_ndc, min_px * 2.0 / max(viewport_h, 1.0));
-	vec2 aspect = vec2(PROJECTION_MATRIX[0][0] / PROJECTION_MATRIX[1][1], 1.0);
+	vec2 aspect = vec2(abs(PROJECTION_MATRIX[0][0] / PROJECTION_MATRIX[1][1]), 1.0);
 	POSITION = clip + vec4(VERTEX.xy * aspect * ndc * clip.w, 0.0, 0.0);
 	VERTEX = vc;
 	// Keep the energy per pixel sensible when the sprite is held at its minimum size.
@@ -95,6 +96,9 @@ void vertex() {
 	NORMAL = vec3(0.0, 0.0, 1.0);
 	v_col = col;
 	v_int = inten;
+	// Coloured taxi / threshold lights would saturate to white with a hot core.
+	float sat = 1.0 - min(col.r, min(col.g, col.b)) / max(max(col.r, max(col.g, col.b)), 1e-3);
+	v_core = kind == 1 ? 2.5 : mix(1.8, 0.8, smoothstep(0.3, 0.7, sat));
 	// Held at its minimum pixel size: a fuller dot instead of a tiny core.
 	v_far = kind == 1 ? max(1.0 - real_ndc / ndc, 0.75) : 1.0 - real_ndc / ndc;
 }
@@ -102,7 +106,8 @@ void vertex() {
 void fragment() {
 	vec2 q = UV * 2.0 - 1.0;
 	float r2 = dot(q, q);
-	float core = exp(-r2 * mix(14.0, 5.0, v_far));
+	float core = exp(-r2 * mix(14.0, 5.0, clamp(v_far, 0.0, 1.0)));
 	float halo = pow(max(1.0 - sqrt(r2), 0.0), 2.0) * 0.45;
-	ALBEDO = v_col * v_int * (core * 2.5 + halo);
+	// Capped: a few very hot pixels turn into hard white blocks in the glow pass.
+	ALBEDO = min(v_col * v_int * (core * v_core + halo), vec3(2.5));
 }

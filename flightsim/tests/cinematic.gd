@@ -1,0 +1,264 @@
+extends Node3D
+## Cinematic flythrough (attract / demo reel): builds the world like the game, flies a
+## smooth spline camera through the hero spots while the hour runs from late afternoon into
+## sunset, and quits at the end. A scripted Cessna takes off from runway 09 at the start.
+##
+## Movie Maker render (1280x720, 30 fps), then mp4:
+##   godot --path flightsim --rendering-driver opengl3 --resolution 1280x720 --fixed-fps 30 \
+##       --write-movie /tmp/cine/frame.png res://tests/cinematic.tscn
+##   ffmpeg -framerate 30 -i /tmp/cine/frame%08d.png -c:v libx264 -crf 23 -pix_fmt yuv420p out.mp4
+## User args (after `--`): --hour0=16.8 --hour1=18.3 (hour at start / end), --speed=1.0
+## (time scale, e.g. 3 for a quick preview), --start=<s> (skip ahead), --print (keyframes).
+
+const MODULES := [
+	["Environment", "res://scripts/world/environment_builder.gd"],
+	["Island", "res://scripts/world/island.gd"],
+	["Water", "res://scripts/world/water.gd"],
+	["Airport", "res://scripts/world/airport.gd"],
+	["Vegetation", "res://scripts/world/vegetation.gd"],
+	["Village", "res://scripts/world/village.gd"],
+	["Life", "res://scripts/world/life/life.gd"],
+]
+const MODEL := preload("res://scripts/aircraft/cessna_model.gd")
+const TAKEOFF_LEN := 13.0
+
+## Minimal stand-in for the Aircraft node: the public state the model and Life read.
+class FakeAircraft extends Node3D:
+	var elevator := 0.0
+	var aileron := 0.0
+	var rudder := 0.0
+	var flaps := 0.0
+	var throttle := 1.0
+	var rpm := 2550.0
+	var airspeed_kt := 0.0
+	var altitude_ft := 0.0
+	var vertical_speed_fpm := 0.0
+	var heading_deg := 90.0
+	var pitch_deg := 0.0
+	var roll_deg := 0.0
+	var on_ground := true
+	var velocity := Vector3.ZERO
+	var accel_body_g := Vector3(0, 1, 0)
+
+var _cam: Camera3D
+var _plane: FakeAircraft
+var _env: Node
+var _keys: Array = []      # [time, cam pos, look target]
+var _t := 0.0
+var _speed := 1.0
+var _hour0 := 16.8
+var _hour1 := 18.3
+var _duration := 0.0
+var _last_hour := -1.0
+var _debug := false
+var _until := INF
+
+
+func _ready() -> void:
+	var args := {}
+	for a in OS.get_cmdline_user_args():
+		var kv := a.trim_prefix("--").split("=", true, 1)
+		args[kv[0]] = kv[1] if kv.size() > 1 else ""
+	_speed = float(args.get("speed", "1.0"))
+	_hour0 = float(args.get("hour0", str(_hour0)))
+	_hour1 = float(args.get("hour1", str(_hour1)))
+	_plane = FakeAircraft.new()
+	_plane.name = "Aircraft"
+	add_child(_plane)
+	var model: Node3D = MODEL.new()
+	model.name = "CessnaModel"
+	_plane.add_child(model)
+	for m in MODULES:
+		if not ResourceLoader.exists(m[1]):
+			continue
+		var script: Script = load(m[1])
+		if script == null or not script.can_instantiate():
+			continue
+		var node: Node = script.new()
+		node.name = m[0]
+		if m[0] == "Life":
+			node.discovery.path = "user://cinematic_life.cfg"
+		add_child(node)
+	_env = get_node_or_null("Environment")
+	GraphicsSettings.apply(self)
+	_cam = Camera3D.new()
+	_cam.far = 30000.0
+	_cam.near = 0.3
+	_cam.fov = 62.0
+	add_child(_cam)
+	_cam.make_current()
+	_build_keys()
+	_t = float(args.get("start", "0"))
+	_debug = args.has("debug")
+	_until = float(args.get("until", "1e9"))
+	if args.has("print"):
+		for shot in _keys:
+			for k in shot[1]:
+				print("CINE shot t0=%.0f key t=%.1f cam=%s look=%s" % [shot[0], k[0], k[1], k[2]])
+	print("CINE duration=%.1f s" % _duration)
+	_update(0.0)
+
+
+## Shots through the hero spots (hard cuts between them), built from the world layout at
+## runtime. Each shot: [start time, [[local time, camera, look target], ...]]. Shot 0 is the
+## take-off, tracked relative to the plane (see _takeoff_cam).
+func _build_keys() -> void:
+	var s := LifeLayout.sites()
+	var sh := _keys
+	sh.append([0.0, [[0.0, Vector3.ZERO, Vector3.ZERO], [TAKEOFF_LEN, Vector3.ZERO, Vector3.ZERO]]])
+	# 2. Lagoon, beach and the village from the sea.
+	var beach: Vector3 = (s["beach"] as Dictionary)["pos"]
+	sh.append([13.0, [
+		[0.0, Vector3(600.0, 110.0, 1250.0), Vector3(beach.x, 0.0, beach.z)],
+		[7.0, Vector3(1150.0, 70.0, 1250.0), Vector3(1150.0, 5.0, 700.0)],
+		[14.0, Vector3(1500.0, 55.0, 900.0), Vector3(1100.0, 10.0, 600.0)]]])
+	# 3. Up the barranca to Hidden Falls.
+	var fs: Dictionary = s["falls"]
+	var fpos: Vector3 = fs["pos"]
+	var fdir: Vector2 = fs["dir"]
+	var fp2 := Vector2(fpos.x, fpos.z)
+	var side2 := Vector2(-fdir.y, fdir.x)
+	var p_far := fp2 + fdir * 520.0 + side2 * 60.0
+	var p_mid := fp2 + fdir * 300.0 - side2 * 30.0
+	var p_near := fp2 + fdir * 120.0 - side2 * 25.0
+	sh.append([27.0, [
+		[0.0, _above(p_far, 70.0, fpos.y + 40.0), fpos + Vector3(0, 25, 0)],
+		[6.0, _above(p_mid, 45.0, fpos.y + 25.0), fpos + Vector3(0, 12, 0)],
+		[12.0, _above(p_near, 40.0, fpos.y + 30.0), fpos + Vector3(0, -10, 0)]]])
+	# 4. Over the crater rim, then down the south face to the SPEEDSEAT letters.
+	var peak: Vector4 = Island.PEAKS[0]
+	var vc := Vector3(peak.x, peak.w, peak.y)
+	var lpos: Vector3 = (s["letters"] as Dictionary)["pos"]
+	var to_f := (Vector3(fpos.x, 0, fpos.z) - Vector3(vc.x, 0, vc.z)).normalized()
+	var to_l := (Vector3(lpos.x, 0, lpos.z) - Vector3(vc.x, 0, vc.z)).normalized()
+	# Round the rim on the side nearer the falls, so the letters are read from below.
+	var perp := Vector3(-to_l.z, 0.0, to_l.x)
+	if perp.dot(to_f) < 0.0:
+		perp = -perp
+	sh.append([39.0, [
+		[0.0, vc + to_f * 420.0 + Vector3(0, 90.0, 0), vc + Vector3(0, -30, 0)],
+		[6.0, vc + (perp + to_l * 0.4).normalized() * 360.0 + Vector3(0, 80.0, 0), vc + Vector3(0, -20, 0)],
+		[14.0, lpos + to_l * 420.0 + perp * 60.0 + Vector3(0, 150.0, 0), lpos]]])
+	# 5. Out over the pirate cay with the galleon.
+	var pc: Vector3 = (s["pirate_cay"] as Dictionary)["pos"]
+	var ship: Vector3 = (s["pirate_ship"] as Dictionary)["pos"]
+	var mid := (pc + ship) * 0.5
+	var away := Vector3(mid.x - vc.x, 0.0, mid.z - vc.z).normalized()
+	var side := Vector3(-away.z, 0.0, away.x)
+	sh.append([53.0, [
+		[0.0, mid - away * 480.0 + side * 160.0 + Vector3(0, 120.0, 0), mid],
+		[11.0, mid - away * 140.0 + side * 60.0 + Vector3(0, 40.0, 0), ship + Vector3(0, 6, 0)]]])
+	# 6. Out to sea into the sunset (west).
+	var west := Vector3(-1.0, 0.0, 0.0)
+	var start := mid + side * 140.0 + Vector3(0, 35.0, 0)
+	sh.append([64.0, [
+		[0.0, start, start + west * 2000.0 + Vector3(0, 40.0, 0)],
+		[11.0, start + west * 700.0 + Vector3(0, 70.0, 0), start + west * 4000.0 + Vector3(0, 120.0, 0)]]])
+	_duration = 75.0
+
+
+## Point at least `agl` above the ground at `p`, and at least `min_y`.
+func _above(p: Vector2, agl: float, min_y: float) -> Vector3:
+	return Vector3(p.x, maxf(Island.grid_height(p.x, p.y) + agl, min_y), p.y)
+
+
+func _process(delta: float) -> void:
+	_t += delta * _speed
+	_update(delta)
+	if _debug and fmod(_t, 1.0) < delta * _speed:
+		print("CINE t=%.1f cam=%s fwd=%s plane=%s" % [_t, _cam.global_position, -_cam.global_basis.z, _plane.global_position])
+	if _t >= minf(_duration, _until):
+		print("CINE done")
+		get_tree().quit()
+
+
+func _update(_delta: float) -> void:
+	var t := clampf(_t, 0.0, _duration)
+	_fly_plane(t)
+	var pos: Vector3
+	var look: Vector3
+	if t < TAKEOFF_LEN:
+		var c := _takeoff_cam(t)
+		pos = c[0]
+		look = c[1]
+	else:
+		var shot: Array = _keys[0]
+		for sh in _keys:
+			if t >= float(sh[0]):
+				shot = sh
+		var lt := t - float(shot[0])
+		pos = _spline(shot[1], lt, 1)
+		look = _spline(shot[1], lt, 2)
+	# Never below the ground / sea along the way.
+	pos.y = maxf(pos.y, maxf(Island.grid_height(pos.x, pos.z), 0.0) + 6.0)
+	_cam.global_position = pos
+	if look.distance_to(pos) > 0.5:
+		_cam.look_at(look, Vector3.UP)
+	# Hour: smooth from late afternoon into sunset (eased so the light change is gentle).
+	var h := lerpf(_hour0, _hour1, smoothstep(0.0, 1.0, t / _duration))
+	if _env and absf(h - _last_hour) > 0.0005 and _env.has_method("set_hour"):
+		_env.call("set_hour", h)
+		_last_hour = h
+
+
+## Take-off shot: the camera starts ahead of the Cessna off its right wing, lets it roll
+## past, then slows and rises while the plane lifts off and climbs away.
+func _takeoff_cam(t: float) -> Array:
+	var p := _plane.global_position
+	var u := clampf(t / TAKEOFF_LEN, 0.0, 1.0)
+	var e := smoothstep(0.0, 1.0, u)
+	var off := Vector3(lerpf(22.0, -55.0, e), lerpf(2.5, 14.0, e * e), lerpf(14.0, 34.0, e))
+	var look := p + Vector3(lerpf(2.0, 25.0, e), 1.0, 0.0)
+	return [p + off, look]
+
+
+## Scripted take-off along runway 09: roll, rotate at ~65 kt, climb out to the east.
+func _fly_plane(t: float) -> void:
+	var rc := AirportLayout.RUNWAY_CENTER
+	var thr := rc.x - AirportLayout.RUNWAY_LENGTH * 0.5
+	var a := 3.6           # m/s^2 ground roll
+	var t_rot := 9.0       # rotation
+	var v_rot := a * t_rot
+	var x: float
+	var y := rc.y + 1.15
+	var pitch := 0.0
+	if t < t_rot:
+		x = thr + 30.0 + 0.5 * a * t * t
+	else:
+		var tc := t - t_rot
+		var v := v_rot + 1.2 * tc
+		x = thr + 30.0 + 0.5 * a * t_rot * t_rot + v_rot * tc + 0.6 * tc * tc
+		y += 4.5 * tc * smoothstep(0.0, 2.5, tc)
+		pitch = deg_to_rad(9.0) * smoothstep(0.0, 1.5, tc)
+	_plane.global_position = Vector3(x, y, rc.z)
+	# Model nose is -Z: yaw -90 deg points it east (+X), then pitch up.
+	_plane.basis = Basis(Vector3.UP, -PI * 0.5) * Basis(Vector3.RIGHT, pitch)
+	_plane.on_ground = t < t_rot
+	_plane.airspeed_kt = minf(a * t, 45.0) * 1.944
+	_plane.pitch_deg = rad_to_deg(pitch)
+	_plane.altitude_ft = (y - rc.y) * 3.28
+	_plane.visible = t < TAKEOFF_LEN + 0.5
+
+
+## Catmull-Rom through a shot's keys (time-parameterised); `which` 1 = camera, 2 = look.
+func _spline(keys: Array, t: float, which: int) -> Vector3:
+	var n := keys.size()
+	var i := 0
+	while i < n - 2 and t > float(keys[i + 1][0]):
+		i += 1
+	var t0: float = keys[i][0]
+	var t1: float = keys[i + 1][0]
+	var u := clampf((t - t0) / maxf(t1 - t0, 1e-3), 0.0, 1.0)
+	var p1: Vector3 = keys[i][which]
+	var p2: Vector3 = keys[i + 1][which]
+	# Ends: mirror the neighbour so the shot starts / ends with a steady drift.
+	var p0: Vector3 = keys[i - 1][which] if i > 0 else p1 * 2.0 - p2
+	var p3: Vector3 = keys[i + 2][which] if i + 2 < n else p2 * 2.0 - p1
+	return _catmull(p0, p1, p2, p3, u)
+
+
+static func _catmull(p0: Vector3, p1: Vector3, p2: Vector3, p3: Vector3, u: float) -> Vector3:
+	var u2 := u * u
+	var u3 := u2 * u
+	return 0.5 * ((2.0 * p1) + (-p0 + p2) * u + (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * u2
+			+ (-p0 + 3.0 * p1 - 3.0 * p2 + p3) * u3)
