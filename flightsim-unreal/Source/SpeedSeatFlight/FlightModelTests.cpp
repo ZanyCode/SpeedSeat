@@ -598,4 +598,41 @@ bool FFlightControlCoupling::RunTest(const FString&)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FFlightCrosswindNoseDown, "SpeedSeat.Flight.CrosswindNoseDown", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FFlightCrosswindNoseDown::RunTest(const FString&)
+{
+	// physics critic R5-1: crosswind landing, 10 kt from the right, wheel held into the wind (aileron right) while the
+	// nose wheel comes down. "Wheel steers on the ground" must not snap in as full rudder + nose wheel at speed.
+	for (const float Held : { 0.f, 0.2f, 0.3f, 0.4f })
+	{
+		FFlightModel M;
+		FlatGround(M);
+		M.WindNed = FVector(0.f, -10.f * Kt, 0.f);
+		// on the mains, nose high, 52 kt, idle: the nose wheel comes down by itself
+		M.ResetAirborne(FVector(0, 0, -1.25f), 0.f, 52.f * Kt);
+		M.Attitude = FQuat(FVector(0, 0, 1), 0.f) * FQuat(FVector(0, 1, 0), FMath::DegreesToRadians(6.f));
+		M.VelBody = M.Attitude.UnrotateVector(FVector(52.f * Kt, 0.f, 0.3f));
+		M.Controls.Throttle = M.ThrottleActual = 0.f;
+		float T = 0.f, TNose = -1.f, MaxR = 0.f, MaxAy = 0.f, NoseKt = 0.f;
+		Fly(M, 8.f, [&](float Dt)
+		{
+			T += Dt;
+			M.Controls.Aileron = Held;
+			M.Controls.Elevator = 0.f;
+			if (TNose < 0.f && M.NoseWheelLoadN > 0.f) { TNose = T; NoseKt = M.VelBody.X / Kt; }
+			if (TNose >= 0.f && T - TNose <= 1.f)
+			{
+				MaxR = FMath::Max(MaxR, FMath::Abs(FMath::RadiansToDegrees(M.Omega.Z)));
+				MaxAy = FMath::Max(MaxAy, FMath::Abs(M.SpecificForceAvg.Y));
+			}
+		});
+		LogMeasure(FString::Printf(TEXT("MEASURE crosswind nose-down, wheel held %.0f %%: nose wheel at %.0f kt, first second yaw rate %.1f deg/s, lateral %.2f g, crashed=%d"), Held * 100.f, NoseKt, MaxR, MaxAy, M.bCrashed ? 1 : 0));
+		TestTrue(TEXT("nose wheel came down"), TNose > 0.f);
+		TestFalse(TEXT("no crash"), M.bCrashed);
+		TestTrue(TEXT("yaw rate <= 5 deg/s in the first second"), MaxR <= 5.f);
+		TestTrue(TEXT("lateral < 0.2 g"), MaxAy < 0.2f);
+	}
+	return true;
+}
+
 #endif

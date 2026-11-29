@@ -230,7 +230,10 @@ void FFlightModel::ComputeForces(FVector& F, FVector& M, float& OutNoseLoad)
 	//    steering against it would turn into the wind (critic R3-1) or, the other way round, away from it (R4).
 	if (Controls.bWheelSteersGround)
 	{
-		RudderIn += Controls.Aileron * NoseSteerBlend;
+		// Full steering at taxi speed, ~25 % at landing speed (rudder and nose wheel are strong there anyway):
+		// a wheel held into a crosswind must not become full rudder when the nose wheel comes down (critic R5-1).
+		const float SpeedScale = FMath::Clamp(1.f - FMath::Abs(VelBody.X) / 35.f, 0.25f, 1.f);
+		RudderIn += Controls.Aileron * NoseSteerBlend * SpeedScale;
 	}
 	if (Controls.bWheelRudderAir)
 	{
@@ -392,7 +395,8 @@ void FFlightModel::SubStepOnce(float H)
 	}
 	AirTime = bOnGround ? 0.f : AirTime + H;
 	AutoRudderAirBlend = bOnGround ? 0.f : FMath::Min(AutoRudderAirBlend + H / 2.f, 1.f);
-	NoseSteerBlend = FMath::FInterpConstantTo(NoseSteerBlend, WheelTouching[0] ? 1.f : 0.f, H, 1.f / 0.4f);
+	// fades in over 1.2 s after the nose wheel touches (no snap at a crosswind landing), out over 0.4 s at rotation
+	NoseSteerBlend = WheelTouching[0] ? FMath::Min(NoseSteerBlend + H / 1.2f, 1.f) : FMath::Max(NoseSteerBlend - H / 0.4f, 0.f);
 	bWasOnGround = bOnGround;
 	if (bCrashed)
 	{
