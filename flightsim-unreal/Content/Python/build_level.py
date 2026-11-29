@@ -252,7 +252,10 @@ def landscape_material(path, t):
     nz = mask(m, vn, "b", -2250, 1900)
     steep = op(m, unreal.MaterialExpressionSubtract, const(m, 1.0, -2100, 1950), smoothstep(m, nz, 0.5, 0.68, -2100, 1900), -1950, 1900)
     rock_t = op(m, unreal.MaterialExpressionMultiply, rock, const(m, (0.78, 0.72, 0.64), -1700, 1700), -1550, 1650)  # lerp has no RGB output (was black)
-    col = lerp(m, col0, rock_t, steep, -550, 500)
+    # basalt: the rock gets dark grey-brown above ~320 m (volcano cone)
+    zb = smoothstep(m, mask(m, wp2, "b", -1700, 1850), 32000.0, 45000.0, -1550, 1850)
+    rock_b = lerp(m, rock_t, op(m, unreal.MaterialExpressionMultiply, rock_t, const(m, (0.38, 0.36, 0.35), -1550, 1950), -1400, 1950), zb, -1250, 1850)
+    col = lerp(m, col0, rock_b, steep, -550, 500)
     out(m, col, unreal.MaterialProperty.MP_BASE_COLOR)
     nrm = lerp(m, sand_n, forest_n, cmap, -1100, 800, "A")
     flat = const(m, (0.0, 0.0, 1.0), -1100, 900)
@@ -981,6 +984,16 @@ def main():
     s.set_editor_property("color_saturation", unreal.Vector4(1.12, 1.12, 1.12, 1.0))
     s.set_editor_property("override_bloom_intensity", True)
     s.set_editor_property("bloom_intensity", 0.4)
+    # cockpit must stay readable next to the bright outside (graphics R5.2): skylight leaking + local exposure;
+    # no depth of field (the demo camera blurred the stars into squares, G10)
+    for prop, val in (("lumen_skylight_leaking", 0.15), ("local_exposure_highlight_contrast_scale", 0.6),
+                      ("local_exposure_shadow_contrast_scale", 0.6), ("depth_of_field_focal_distance", 0.0),
+                      ("lumen_scene_detail", 2.0), ("lumen_final_gather_quality", 2.0)):
+        try:
+            s.set_editor_property("override_" + prop, True)
+            s.set_editor_property(prop, val)
+        except Exception as e:  # noqa: BLE001
+            log(f"pp {prop}: {e}")
     s.set_editor_property("override_vignette_intensity", True)
     s.set_editor_property("vignette_intensity", 0.25)
     pp.set_editor_property("settings", s)

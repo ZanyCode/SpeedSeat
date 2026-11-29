@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "DirectInputDevices.h"
+#include "FlightModel.h"
 
 /**
  * Configurable flight controls: keyboard + any DirectInput device (wheel, joystick, pedals).
@@ -26,7 +27,14 @@ public:
 	float Yaw = 0.f;       // -1..1, + yaw right
 	float Throttle = 0.f;  // 0..1
 	float Brake = 0.f;     // 0..1
+	float BrakeLeft = 0.f, BrakeRight = 0.f;   // toe brakes 0..1
 	float TrimRate = 0.f;  // -1/0/+1
+	/** Henry 29.11.: on the ground the wheel steers nose wheel + rudder (default on); in the air the wheel does not
+	 *  move the rudder (default off), the rudder then comes only from the rudder buttons / axis. */
+	bool bWheelSteersGround = true;
+	bool bWheelRudderAir = false;
+	/** Writes key = value into [general] of controls.ini and reloads. */
+	void SetGeneralOption(const FString& Key, const FString& Value);
 	float StickyElevator = 0.f;
 	bool bAutoRudder = false;
 
@@ -94,6 +102,8 @@ private:
 	TMap<FName, int32> ActiveSource; // logical axis -> binding index, -1 = keyboard
 
 	FString AutoRudderMode = TEXT("auto");
+	FString ThrottleMode = TEXT("direct");   // direct | latch (pedal: hold throttle, FThrottleLatch)
+	FThrottleLatch ThrottleLatch;
 	float KeyAxisRate = 2.5f, KeyAxisReturn = 3.5f, KeyThrottleRate = 0.4f;
 	float StickyRate = 0.15f, StickyAccel = 0.6f, StickyMaxRate = 1.f;
 	float StickyHold = 0.f;

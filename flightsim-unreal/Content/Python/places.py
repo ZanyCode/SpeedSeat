@@ -390,6 +390,18 @@ def build(ctx):
             # garden: palms, flowering trees, bananas around the house
             sx_, sy_ = kit[name]["size"]
             rr = math.hypot(sx_, sy_) / 2
+            # street props: a parked car, a water tank, a picket fence
+            yawr = math.radians(lot["yaw"])
+            fx, fy = math.cos(yawr), math.sin(yawr)            # towards the street
+            if rnd.random() < 0.3 and "car" in meshes:
+                cxp, cyp = lot["x"] + fx * (sx_ / 2 + 3.5) - fy * 3.0, lot["y"] + fy * (sx_ / 2 + 3.5) + fx * 3.0
+                place("car", cxp, cyp, lot["yaw"] + 90 + rnd.choice((0, 180)), z=H(cxp, cyp))
+            if rnd.random() < 0.35 and "water_tank" in meshes:
+                txp, typ = lot["x"] - fx * (sx_ / 2 + 1.5) + fy * (sy_ / 2 - 1.0), lot["y"] - fy * (sx_ / 2 + 1.5) - fx * (sy_ / 2 - 1.0)
+                place("water_tank", txp, typ, lot["yaw"], z=H(txp, typ) - 0.1, variant=False)
+            if rnd.random() < 0.4 and "fence_garden" in meshes:
+                fxp, fyp = lot["x"] + fx * (sx_ / 2 + 1.2), lot["y"] + fy * (sx_ / 2 + 1.2)
+                place("fence_garden", fxp, fyp, lot["yaw"], z=H(fxp, fyp) - 0.05, variant=False)
             for _ in range(rnd.randint(1, 3)):
                 a_ = rnd.uniform(0, 2 * math.pi)
                 gx, gy = lot["x"] + math.cos(a_) * (rr + 2.5), lot["y"] + math.sin(a_) * (rr + 2.5)

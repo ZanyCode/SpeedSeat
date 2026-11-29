@@ -707,6 +707,48 @@ def lighthouse():
     reg("lighthouse", 6.0, 6.0, "landmark")
 
 
+def car():
+    b = B()
+    b.block(-2.0, 2.0, -0.85, 0.85, 0.35, 0.95, "M_Wall")          # body (colour variant)
+    b.block(-1.1, 0.7, -0.78, 0.78, 0.95, 1.45, "M_Wall")
+    b.block(0.69, 0.72, -0.7, 0.7, 1.0, 1.4, "M_WindowGlass")
+    b.block(-1.13, -1.1, -0.7, 0.7, 1.0, 1.4, "M_WindowGlass")
+    for s_ in (1, -1):
+        b.block(-1.0, 0.6, s_ * 0.79 - 0.01, s_ * 0.79 + 0.01, 1.0, 1.4, "M_WindowGlass")
+    for x in (-1.3, 1.3):
+        for y in (-0.8, 0.8):
+            b.cyl((x, y - 0.1 * (1 if y > 0 else -1), 0.34), 0.34, 0.34, 0.01, "M_Tire", 10)
+            b.block(x - 0.32, x + 0.32, y - 0.12, y + 0.12, 0.02, 0.66, "M_Tire")
+    b.block(2.0, 2.05, -0.6, 0.6, 0.55, 0.75, "M_Trim")
+    b.export("car")
+    reg("car", 4.2, 1.9, "prop")
+
+
+def water_tank():
+    b = B()
+    for x in (-0.6, 0.6):
+        for y in (-0.6, 0.6):
+            b.block(x - 0.05, x + 0.05, y - 0.05, y + 0.05, 0, 2.2, "M_Metal")
+    b.block(-0.75, 0.75, -0.75, 0.75, 2.2, 2.3, "M_Wood")
+    b.cyl((0, 0, 2.3), 0.75, 0.75, 1.5, "M_Tank", 14)
+    b.export("water_tank")
+    reg("water_tank", 1.6, 1.6, "prop")
+
+
+def fence_garden():
+    b = B()
+    for i in range(11):
+        y = -5 + i
+        b.block(-0.04, 0.04, y - 0.05, y + 0.05, 0, 1.0, "M_Trim")
+    for z in (0.3, 0.8):
+        b.block(-0.03, 0.03, -5, 5, z, z + 0.08, "M_Trim")
+    b.export("fence_garden")
+    reg("fence_garden", 0.2, 10.0, "prop")
+
+
+for f in (car, water_tank, fence_garden):
+    f()
+
 for f in (house_small, house_stilt, house_two, house_colonial, hut_fisher, church, market, distillery, hotel, school, shop,
           warehouse, gas_station, beach_bar, tower, hangar, terminal, windsock, fuel_truck, papi, runway_light, fence, pier,
           boats, lighthouse):

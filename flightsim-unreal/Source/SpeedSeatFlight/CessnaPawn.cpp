@@ -385,7 +385,7 @@ void ACessnaPawn::UpdateAutopilot(float Dt)
 	Model.Controls.Elevator = FMath::Clamp(0.06f * VsErr - 0.8f * Model.Omega.Y, -1.f, 1.f);
 	Model.Controls.Throttle = 0.72f;
 	Model.Controls.Rudder = 0.f;
-	Model.Controls.bAutoRudder = true;
+	Model.Controls.bWheelRudderAir = true;   // demo autopilot flies coordinated turns
 }
 
 void ACessnaPawn::UpdateDemo(float Dt)
@@ -463,7 +463,10 @@ void ACessnaPawn::Tick(float DeltaSeconds)
 			Model.Controls.Rudder = Input.Yaw;
 			Model.Controls.Throttle = Input.Throttle;
 			Model.Controls.Brake = Input.Brake;
-			Model.Controls.bAutoRudder = Input.bAutoRudder;
+			Model.Controls.BrakeLeft = Input.BrakeLeft;
+			Model.Controls.BrakeRight = Input.BrakeRight;
+			Model.Controls.bWheelSteersGround = Input.bWheelSteersGround;
+			Model.Controls.bWheelRudderAir = Input.bWheelRudderAir;
 		}
 		Model.Controls.Flaps = FlapNotch / 3.f;
 		Model.Step(Dt);

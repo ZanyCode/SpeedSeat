@@ -360,6 +360,9 @@ void AFlightHUD::DrawControlsPage(ACessnaPawn* P, float X, float Y)
 		++i;
 	}
 	Y += ((i + 2) / 3) * 40 + 16;
+	Button(In.bWheelSteersGround ? TEXT("Lenkrad lenkt am Boden: an") : TEXT("Lenkrad lenkt am Boden: aus"), "opt_wheel_ground", X, Y, 300, 32, In.bWheelSteersGround);
+	Button(In.bWheelRudderAir ? TEXT("Lenkrad -> Seitenruder in der Luft: an") : TEXT("Lenkrad -> Seitenruder in der Luft: aus"), "opt_wheel_air", X + 310, Y, 330, 32, In.bWheelRudderAir);
+	Y += 40;
 	Button(TEXT("Standard wiederherstellen"), "controls_reset", X, Y, 300, 32);
 	Text(In.ConfigPath(), X + 320, Y + 6, Dim, 0.75f);
 	if (In.IsCapturing() && GetOwningPlayerController() && GetOwningPlayerController()->WasInputKeyJustPressed(EKeys::Escape))
@@ -404,4 +407,6 @@ void AFlightHUD::NotifyHitBoxClick(FName Box)
 	else if (S.StartsWith(TEXT("bindaxis_"))) P->Input.BeginCapture(FName(*S.RightChop(9)), false);
 	else if (S.StartsWith(TEXT("bindbtn_"))) P->Input.BeginCapture(FName(*S.RightChop(8)), true);
 	else if (S == TEXT("controls_reset")) P->Input.ResetToDefaults();
+	else if (S == TEXT("opt_wheel_ground")) P->Input.SetGeneralOption(TEXT("wheel_steers_ground"), P->Input.bWheelSteersGround ? TEXT("false") : TEXT("true"));
+	else if (S == TEXT("opt_wheel_air")) P->Input.SetGeneralOption(TEXT("wheel_rudder_air"), P->Input.bWheelRudderAir ? TEXT("false") : TEXT("true"));
 }

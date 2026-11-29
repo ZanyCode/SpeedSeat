@@ -5,7 +5,7 @@
 
 namespace
 {
-	const FName NPitch("pitch"), NRoll("roll"), NYaw("yaw"), NThrottle("throttle"), NBrake("brake");
+	const FName NPitch("pitch"), NRoll("roll"), NYaw("yaw"), NThrottle("throttle"), NBrake("brake"), NBrakeL("brake_left"), NBrakeR("brake_right");
 	constexpr float MoveThreshold = 0.04f;
 
 	FString StripValue(FString V)
@@ -38,7 +38,7 @@ namespace
 
 const TArray<FName>& FFlightControlsInput::AxisTargets()
 {
-	static TArray<FName> T = { NRoll, NPitch, NYaw, NThrottle, NBrake };
+	static TArray<FName> T = { NRoll, NPitch, NYaw, NThrottle, NBrake, NBrakeL, NBrakeR };
 	return T;
 }
 
@@ -47,7 +47,7 @@ const TArray<FName>& FFlightControlsInput::ButtonActions()
 	static TArray<FName> A = {
 		"elevator_up", "elevator_down", "elevator_centre", "yaw_left", "yaw_right", "flaps_down", "flaps_up",
 		"brake", "parking_brake", "trim_up", "trim_down", "camera_next", "toggle_hud", "reset", "pause",
-		"pitch_up", "pitch_down", "roll_left", "roll_right", "throttle_up", "throttle_down", "look" };
+		"pitch_up", "pitch_down", "roll_left", "roll_right", "throttle_up", "throttle_down", "throttle_reset", "brake_left", "brake_right", "look" };
 	return A;
 }
 
@@ -63,7 +63,7 @@ FString FFlightControlsInput::DefaultConfigText()
 "; Delete this file to get the defaults back. Esc -> Steuerung shows every connected device\n"
 "; with live axis / button numbers and lets you bind by moving an axis or pressing a button.\n"
 ";\n"
-"; [axis_*]    target = roll | pitch | yaw | throttle | brake\n"
+"; [axis_*]    target = roll | pitch | yaw | throttle | brake | brake_left | brake_right (toe brakes)\n"
 ";             device = part of the device name, '|' = or, '+' = and (case-insensitive)\n"
 ";             axis   = 0..7 (X, Y, Z, Rx, Ry, Rz, Slider0, Slider1)\n"
 ";             invert = true/false, range = full | auto (pedal: learns whether it rests at +1 or -1)\n"
@@ -74,13 +74,16 @@ FString FFlightControlsInput::DefaultConfigText()
 "; Actions: elevator_up / elevator_down (sticky elevator, hold for more), elevator_centre,\n"
 ";          yaw_left / yaw_right, flaps_down / flaps_up, brake, parking_brake, trim_up / trim_down,\n"
 ";          camera_next, toggle_hud, reset, pause, pitch_up / pitch_down, roll_left / roll_right,\n"
-";          throttle_up / throttle_down\n"
+";          throttle_up / throttle_down, throttle_reset (latch mode), brake_left / brake_right (toe brakes)\n"
 "\n"
 "[general]\n"
 "auto_rudder = auto          ; auto = on when a wheel (no rudder axis) is used, on, off\n"
 "key_axis_rate = 2.5         ; keyboard pitch/roll/yaw: travel per second\n"
 "key_axis_return = 3.5       ; ... and back to centre\n"
 "key_throttle_rate = 0.4\n"
+"wheel_steers_ground = true  ; the wheel steers the nose wheel on the ground\n"
+"wheel_rudder_air = false    ; the wheel also moves the rudder in the air (coordinated turns); off = rudder only from the buttons\n"
+"throttle_mode = direct      ; latch = a throttle pedal holds its highest position; throttle_down lowers, throttle_reset follows the pedal again\n"
 "sticky_elevator_rate = 0.15 ; paddles: elevator travel per second when tapped\n"
 "sticky_elevator_accel = 0.6 ; ... grows by this per second while held\n"
 "sticky_elevator_max_rate = 1.0\n"
@@ -97,6 +100,9 @@ FString FFlightControlsInput::DefaultConfigText()
 "flaps_down = F\n"
 "flaps_up = V\n"
 "brake = B\n"
+"brake_left = Comma\n"
+"brake_right = Period\n"
+"throttle_reset = BackSpace\n"
 "parking_brake = P\n"
 "trim_up = Home\n"
 "trim_down = End\n"
@@ -280,6 +286,10 @@ void FFlightControlsInput::Parse(const FString& Text)
 			KeyAxisRate = FCString::Atof(*Get(TEXT("key_axis_rate"), TEXT("2.5")));
 			KeyAxisReturn = FCString::Atof(*Get(TEXT("key_axis_return"), TEXT("3.5")));
 			KeyThrottleRate = FCString::Atof(*Get(TEXT("key_throttle_rate"), TEXT("0.4")));
+	ThrottleMode = Get(TEXT("throttle_mode"), TEXT("direct")).ToLower();
+	bWheelSteersGround = Get(TEXT("wheel_steers_ground"), TEXT("true")).ToLower() != TEXT("false");
+	bWheelRudderAir = Get(TEXT("wheel_rudder_air"), TEXT("false")).ToLower() == TEXT("true");
+	ThrottleLatch.LowerRate = KeyThrottleRate;
 			StickyRate = FCString::Atof(*Get(TEXT("sticky_elevator_rate"), TEXT("0.15")));
 			StickyAccel = FCString::Atof(*Get(TEXT("sticky_elevator_accel"), TEXT("0.6")));
 			StickyMaxRate = FCString::Atof(*Get(TEXT("sticky_elevator_max_rate"), TEXT("1.0")));
@@ -379,7 +389,7 @@ void FFlightControlsInput::Parse(const FString& Text)
 float FFlightControlsInput::ShapeAxis(FAxisBinding& B, float Raw)
 {
 	float V = B.bInvert ? -Raw : Raw;
-	if (B.Target == NThrottle || B.Target == NBrake)
+	if (B.Target == NThrottle || B.Target == NBrake || B.Target == NBrakeL || B.Target == NBrakeR)
 	{
 		if (B.bAutoRange)
 		{
@@ -478,9 +488,13 @@ void FFlightControlsInput::Update(float Dt, const TFunctionRef<bool(const FKey&)
 	const bool bKeyPitch = KeyAxis(KeyPitch, "pitch_down", "pitch_up");
 	const bool bKeyRoll = KeyAxis(KeyRoll, "roll_left", "roll_right");
 	const bool bKeyYaw = KeyAxis(KeyYaw, "yaw_left", "yaw_right");
+	// latch mode with a throttle pedal: the keys lower / reset the held value instead of taking over
+	bool bThrottleAxis = false;
+	for (const FAxisBinding& B : AxisBindings) if (B.Target == NThrottle) for (const FJoyDeviceState& D : Devs) if (D.bConnected && SpecMatches(B.DeviceSpec, D.Name)) bThrottleAxis = true;
+	const bool bLatch = ThrottleMode == TEXT("latch") && bThrottleAxis;
 	bool bKeyThrottle = false;
-	if (Held.Contains("throttle_up")) { KeyThrottle += KeyThrottleRate * Dt; bKeyThrottle = true; }
-	if (Held.Contains("throttle_down")) { KeyThrottle -= KeyThrottleRate * Dt; bKeyThrottle = true; }
+	if (!bLatch && Held.Contains("throttle_up")) { KeyThrottle += KeyThrottleRate * Dt; bKeyThrottle = true; }
+	if (!bLatch && Held.Contains("throttle_down")) { KeyThrottle -= KeyThrottleRate * Dt; bKeyThrottle = true; }
 	KeyThrottle = FMath::Clamp(KeyThrottle, 0.f, 1.f);
 
 	// Device axes: last moved source wins.
@@ -490,6 +504,8 @@ void FFlightControlsInput::Update(float Dt, const TFunctionRef<bool(const FKey&)
 	Values.Add(NYaw, KeyYaw);
 	Values.Add(NThrottle, KeyThrottle);
 	Values.Add(NBrake, Held.Contains("brake") ? 1.f : 0.f);
+	Values.Add(NBrakeL, Held.Contains("brake_left") ? 1.f : 0.f);
+	Values.Add(NBrakeR, Held.Contains("brake_right") ? 1.f : 0.f);
 	if (bKeyPitch) ActiveSource.Add(NPitch, -1);
 	if (bKeyRoll) ActiveSource.Add(NRoll, -1);
 	if (bKeyYaw) ActiveSource.Add(NYaw, -1);
@@ -554,6 +570,10 @@ void FFlightControlsInput::Update(float Dt, const TFunctionRef<bool(const FKey&)
 	Yaw = FMath::Clamp(Values[NYaw] + YawButtons, -1.f, 1.f);
 	Throttle = FMath::Clamp(Values[NThrottle], 0.f, 1.f);
 	Brake = FMath::Clamp(Values[NBrake], 0.f, 1.f);
+	BrakeLeft = FMath::Clamp(FMath::Max(Values[NBrakeL], Held.Contains("brake_left") ? 1.f : 0.f), 0.f, 1.f);
+	BrakeRight = FMath::Clamp(FMath::Max(Values[NBrakeR], Held.Contains("brake_right") ? 1.f : 0.f), 0.f, 1.f);
+	if (bLatch) Throttle = ThrottleLatch.Update(Throttle, Dt, Held.Contains("throttle_down"), Pressed.Contains("throttle_reset"));
+	else ThrottleLatch.Held = Throttle;
 	TrimRate = (Held.Contains("trim_up") ? 1.f : 0.f) - (Held.Contains("trim_down") ? 1.f : 0.f);
 
 	if (AutoRudderMode == TEXT("on")) bAutoRudder = true;
@@ -633,7 +653,7 @@ void FFlightControlsInput::UpdateCapture(float Dt)
 			}
 			if (Best >= 0 && BestDev > 0.5f)
 			{
-				const bool bPedal = CaptureTargetName == NThrottle || CaptureTargetName == NBrake;
+				const bool bPedal = CaptureTargetName == NThrottle || CaptureTargetName == NBrake || CaptureTargetName == NBrakeL || CaptureTargetName == NBrakeR;
 				const float Delta = D.Axes[Best] - CaptureRest[d][Best];
 				TArray<FString> Lines = {
 					FString::Printf(TEXT("target = %s"), *CaptureTargetName.ToString()),
@@ -662,6 +682,34 @@ void FFlightControlsInput::UpdateCapture(float Dt)
 		bCapturing = false;
 		LastCaptureText = TEXT("Nichts erkannt (Zeit abgelaufen)");
 	}
+}
+
+void FFlightControlsInput::SetGeneralOption(const FString& Key, const FString& Value)
+{
+	FString Text;
+	FFileHelper::LoadFileToString(Text, *ConfigPath());
+	TArray<FString> Lines;
+	Text.ParseIntoArrayLines(Lines, false);
+	bool bInGeneral = false, bDone = false;
+	int32 GeneralAt = -1;
+	for (int32 i = 0; i < Lines.Num(); ++i)
+	{
+		const FString T = Lines[i].TrimStartAndEnd();
+		if (T.StartsWith(TEXT("["))) { bInGeneral = T == TEXT("[general]"); if (bInGeneral) GeneralAt = i; continue; }
+		FString K, V;
+		if (bInGeneral && T.Split(TEXT("="), &K, &V) && K.TrimStartAndEnd() == Key)
+		{
+			Lines[i] = FString::Printf(TEXT("%s = %s"), *Key, *Value);
+			bDone = true;
+		}
+	}
+	if (!bDone)
+	{
+		if (GeneralAt < 0) { Lines.Insert(TEXT("[general]"), 0); GeneralAt = 0; }
+		Lines.Insert(FString::Printf(TEXT("%s = %s"), *Key, *Value), GeneralAt + 1);
+	}
+	FFileHelper::SaveStringToFile(FString::Join(Lines, TEXT("\n")), *ConfigPath(), FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
+	Load();
 }
 
 void FFlightControlsInput::AppendWizardLines(const FString& Section, const TArray<FString>& Lines)
