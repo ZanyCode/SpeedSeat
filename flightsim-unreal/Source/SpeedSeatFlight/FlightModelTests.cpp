@@ -321,7 +321,8 @@ bool FFlightCrosswindTakeoff::RunTest(const FString&)
 			float R, P, Hd;
 			M.GetEulerDeg(R, P, Hd);
 			const float Err = FMath::UnwindDegrees(Hd);
-			M.Controls.Aileron = FMath::Clamp(-0.06f * Err - 0.6f * M.Omega.Z - 0.04f * M.PosNed.Y, -1.f, 1.f);
+			// wheel pilot: heading + centre line, and keeps the wings level (rotation lifts the nose wheel, the wheel then rolls)
+			M.Controls.Aileron = FMath::Clamp(-0.06f * Err - 0.6f * M.Omega.Z - 0.04f * M.PosNed.Y - 0.05f * R - 0.3f * M.Omega.X, -1.f, 1.f);
 			if (Ias(M) > 55.f) M.Controls.Elevator = 0.45f;
 			M.Step(Dt);
 			MaxRoll = FMath::Max(MaxRoll, FMath::Abs(R));
@@ -330,6 +331,52 @@ bool FFlightCrosswindTakeoff::RunTest(const FString&)
 		LogMeasure(FString::Printf(TEXT("MEASURE crosswind %.0f kt takeoff: lateral %.1f m, heading %.0f deg, t %.1f s, ias %.0f kt, max roll %.1f, crashed=%d (%s)"), WindKt, LatAtLiftoff, HdgAtLiftoff, T, Ias(M), MaxRoll, M.bCrashed ? 1 : 0, *M.CrashReason));
 		TestFalse(TEXT("no crash"), M.bCrashed);
 		TestTrue(TEXT("stays on the runway (10 m)"), LatAtLiftoff >= 0.f && LatAtLiftoff < 10.f);
+		TestTrue(TEXT("wings stay level at rotation (< 15 deg)"), MaxRoll < 15.f);
+	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FFlightCrosswindHandsOff, "SpeedSeat.Flight.CrosswindHandsOff", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FFlightCrosswindHandsOff::RunTest(const FString&)
+{
+	// physics critic R4: wheel released (aileron 0) from 20 kt at full power for 8 s with the wind from the right.
+	// A real aircraft weathervanes INTO the wind; the old AntiVane term turned it away and ran off the runway.
+	// The active-pilot test above cannot see that feedback loop.
+	for (const float WindKt : { 10.f, 15.f, 20.f })
+	{
+		FFlightModel M;
+		FlatGround(M);
+		M.WindNed = FVector(0.f, -WindKt * Kt, 0.f);   // from the right (east) when heading north
+		M.ResetOnRunway(FVector::ZeroVector, 0.f);
+		M.Controls.Throttle = 1.f;
+		M.Controls.bAutoRudder = true;
+		const float Dt = 1.f / 60.f;
+		float T = 0.f, Released = -1.f, Hdg0 = 0.f, MaxDev = 0.f, Dev = 0.f;
+		for (; T < 60.f && !M.bCrashed; T += Dt)
+		{
+			float R, P, Hd;
+			M.GetEulerDeg(R, P, Hd);
+			const float Err = FMath::UnwindDegrees(Hd);
+			if (Released < 0.f)
+			{
+				// pilot holds the centre line until 20 kt over the ground, then lets go
+				M.Controls.Aileron = FMath::Clamp(-0.06f * Err - 0.6f * M.Omega.Z - 0.04f * M.PosNed.Y, -1.f, 1.f);
+				if (M.VelBody.X > 20.f * Kt) { Released = T; Hdg0 = Err; }
+			}
+			else
+			{
+				M.Controls.Aileron = 0.f;
+				Dev = FMath::UnwindDegrees(Err - Hdg0);
+				if (FMath::Abs(Dev) > FMath::Abs(MaxDev)) MaxDev = Dev;
+				if (T - Released >= 8.f) break;
+			}
+			M.Step(Dt);
+		}
+		LogMeasure(FString::Printf(TEXT("MEASURE crosswind %.0f kt hands-off 8 s from 20 kt: heading change %+.1f deg (max %+.1f), lateral %.1f m, crashed=%d"), WindKt, Dev, MaxDev, M.PosNed.Y, M.bCrashed ? 1 : 0));
+		TestFalse(TEXT("no crash"), M.bCrashed);
+		TestTrue(TEXT("released"), Released > 0.f);
+		TestTrue(TEXT("turns into the wind (right, +)"), Dev > 0.f);
+		TestTrue(TEXT("|heading change| < 30 deg"), FMath::Abs(MaxDev) < 30.f);
 	}
 	return true;
 }

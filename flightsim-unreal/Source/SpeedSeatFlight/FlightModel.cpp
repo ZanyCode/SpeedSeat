@@ -226,10 +226,10 @@ void FFlightModel::ComputeForces(FVector& F, FVector& M, float& OutNoseLoad)
 		// physics critic R3-1); after lift-off the turn coordination fades in over ~2 s
 		const float Air = FMath::Clamp((V - 5.f) / 20.f, 0.f, 1.f) * AutoRudderAirBlend;
 		const float Coord = Beta * 6.f + Omega.X * 0.15f + Controls.Aileron * 0.12f;
-		// rolling: hold against weathervaning a little (downwind rudder), as a pilot would with the pedals
-		const float GroundRoll = bOnGround ? FMath::Clamp((V - 3.f) / 15.f, 0.f, 1.f) : 0.f;
-		const float AntiVane = -FMath::Clamp(Beta * 2.5f, -0.6f, 0.6f) * GroundRoll * (1.f - Air);
-		RudderIn = FMath::Clamp(RudderIn + FMath::Lerp(Controls.Aileron, Coord, Air) + AntiVane, -1.f, 1.f);
+		// No rudder against the sideslip on the ground: the aircraft weathervanes into the wind and holding
+		// against it is the pilot's job (an AntiVane term on beta was positive feedback and ran off the runway,
+		// physics critic R4).
+		RudderIn = FMath::Clamp(RudderIn + FMath::Lerp(Controls.Aileron, Coord, Air), -1.f, 1.f);
 	}
 	const float Dr = RudderIn * MaxRudder;
 	AlphaDeg = FMath::RadiansToDegrees(Alpha);
