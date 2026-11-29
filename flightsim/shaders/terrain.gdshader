@@ -158,7 +158,15 @@ void fragment() {
 		if (textured > 0.0) {
 			vec3 ln;
 			vec4 a = tap(float(i), p, dpx, dpy, scales[i], mixk, want_n, ln);
-			sample_c = mix(vec3(0.46), a.rgb, textured);
+			vec3 sa = a.rgb;
+#if CURRENT_RENDERER != RENDERER_COMPATIBILITY
+			// The layers are normalised to a mean of 0.46 in sRGB. Forward+ decodes the
+			// source_color array to linear (mean ~0.18), Compatibility hands the sRGB
+			// values through: re-encode so both renderers get the same 0.46-relative
+			// detail (otherwise Forward+ ground is ~2.5x too dark).
+			sa = pow(max(sa, vec3(0.0)), vec3(1.0 / 2.2));
+#endif
+			sample_c = mix(vec3(0.46), sa, textured);
 			nts += ln * wi;
 		}
 		col += tc * (sample_c / 0.46) * wi;
