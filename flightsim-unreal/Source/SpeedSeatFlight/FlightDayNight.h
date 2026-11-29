@@ -1,0 +1,41 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/Actor.h"
+#include "FlightDayNight.generated.h"
+
+class UDirectionalLightComponent;
+class UMaterialParameterCollection;
+
+/**
+ * Day / night cycle: moves the sun (Caribbean, ~18 deg N: the sun passes high in the south) and
+ * the moon, sets their intensity and colour, fades in the stars and the night lights
+ * (Material Parameter Collection /Game/Flight/MPC_Flight "Night", point lights tagged "NightLight"),
+ * and drives the ambience clock (FlightAudio::GTimeOfDayHours).
+ * Time: -time=<hours>, menu (Tageszeit), saved in Saved/settings.ini [time].
+ */
+UCLASS()
+class SPEEDSEATFLIGHT_API AFlightDayNight : public AActor
+{
+	GENERATED_BODY()
+public:
+	AFlightDayNight();
+	virtual void BeginPlay() override;
+	virtual void Tick(float DeltaSeconds) override;
+
+	/** Current clock (0..24) and how fast it runs (1 = real time, 0 = stands). */
+	static float Hour;
+	static float Speed;
+	static void SetHour(float H);
+	static void SetSpeed(float S);
+	static void Save();
+	/** 0 = day, 1 = full night. */
+	static float NightFactor;
+
+private:
+	TWeakObjectPtr<UDirectionalLightComponent> Sun, Moon;
+	TArray<TWeakObjectPtr<AActor>> Stars, NightLights;
+	TArray<float> NightLightBase;
+	UPROPERTY() TObjectPtr<UMaterialParameterCollection> Mpc;
+	void Apply();
+};

@@ -1,5 +1,7 @@
 #include "FlightHUD.h"
 #include "FlightAudio.h"
+#include "FlightDayNight.h"
+#include "FlightEggs.h"
 #include "CessnaPawn.h"
 #include "FlightGameMode.h"
 #include "Engine/Canvas.h"
@@ -157,6 +159,36 @@ void AFlightHUD::DrawInstruments(ACessnaPawn* P)
 		Text(TEXT("AUTOPILOT (Demo)"), W * 0.5f - 90, 20, Accent);
 	}
 
+	// Elevator and trim bars beside the right panel (the paddles hold their position: you must see where it is)
+	{
+		const float Bx = X1 - 70, By = Y0, Bh = 180;
+		Panel(Bx, By, 56, Bh, 0.5f);
+		const float Cy = By + Bh * 0.5f;
+		DrawRect(FLinearColor(1, 1, 1, 0.25f), (Bx + 6) * Scale, Cy * Scale, 44 * Scale, 1.5f * Scale);
+		auto Bar = [&](float V, float X, const FLinearColor& Col)
+		{
+			const float Len = FMath::Clamp(V, -1.f, 1.f) * (Bh * 0.5f - 12);
+			const float Top = Len > 0 ? Cy - Len : Cy;
+			DrawRect(Col, X * Scale, Top * Scale, 14 * Scale, FMath::Abs(Len) * Scale);
+		};
+		Bar(M.Controls.Elevator, Bx + 10, Accent);
+		Bar(M.Controls.Trim, Bx + 32, Good);
+		Text(TEXT("H"), Bx + 12, By + Bh - 22, Dim, 0.7f);
+		Text(TEXT("T"), Bx + 34, By + Bh - 22, Dim, 0.7f);
+	}
+
+	if (const AFlightEggs* Eg = AFlightEggs::Get(GetWorld()))
+	{
+		if (!Eg->Message.IsEmpty() && EggMsgShown != Eg->Message) { EggMsgShown = Eg->Message; EggMsgTimer = 6.f; }
+		if (EggMsgTimer > 0.f)
+		{
+			EggMsgTimer -= GetWorld()->GetDeltaSeconds();
+			const float A = FMath::Clamp(EggMsgTimer, 0.f, 1.f);
+			Panel(W * 0.5f - 330, 90, 660, 64, 0.6f * A);
+			Text(EggMsgShown, W * 0.5f - 310, 104, FLinearColor(1.f, 0.85f, 0.3f, A), 1.4f);
+		}
+	}
+
 	if (M.StallWarning > 0.5f && !M.bOnGround)
 	{
 		Text(TEXT("STALL"), W * 0.5f - 50, H * 0.3f, Warn, 2.2f);
@@ -192,7 +224,20 @@ void AFlightHUD::DrawMenu(ACessnaPawn* P)
 		Button(FString::Printf(TEXT("Kamera: %s"), *CameraName(P->CameraMode)), "camera", X, Y, 420); Y += 50;
 		Button(TEXT("Zurueck zur Startbahn"), "reset_runway", X, Y, 420); Y += 50;
 		Button(TEXT("In der Luft starten (400 m)"), "reset_air", X, Y, 420); Y += 50;
-		Button(P->bAutopilot ? TEXT("Demo-Autopilot: an") : TEXT("Demo-Autopilot: aus"), "autopilot", X, Y, 420, 34, P->bAutopilot); Y += 70;
+		Button(P->bAutopilot ? TEXT("Demo-Autopilot: an") : TEXT("Demo-Autopilot: aus"), "autopilot", X, Y, 420, 34, P->bAutopilot); Y += 60;
+		Text(FString::Printf(TEXT("Tageszeit  %02d:%02d"), int32(AFlightDayNight::Hour), int32(FMath::Fmod(AFlightDayNight::Hour, 1.f) * 60.f)), X, Y + 6);
+		static const TCHAR* TimeNames[5] = { TEXT("Morgen"), TEXT("Mittag"), TEXT("Nachmittag"), TEXT("Abendrot"), TEXT("Nacht") };
+		for (int32 i = 0; i < 5; ++i) Button(TimeNames[i], FName(*FString::Printf(TEXT("tod_%d"), i)), X + 190 + i * 128, Y, 122);
+		Y += 46;
+		Text(TEXT("Zeit laeuft"), X, Y + 6);
+		static const float Speeds[4] = { 0.f, 1.f, 30.f, 120.f };
+		static const TCHAR* SpeedNames[4] = { TEXT("steht"), TEXT("echt"), TEXT("30x"), TEXT("120x") };
+		for (int32 i = 0; i < 4; ++i) Button(SpeedNames[i], FName(*FString::Printf(TEXT("tspd_%d"), i)), X + 190 + i * 128, Y, 122, 34, FMath::IsNearlyEqual(AFlightDayNight::Speed, Speeds[i]));
+		Y += 60;
+		if (const AFlightEggs* Eg = AFlightEggs::Get(GetWorld()))
+		{
+			Text(FString::Printf(TEXT("Easter Eggs gefunden: %d / %d   (tief fliegen lohnt sich)"), Eg->Found.Num(), Eg->Eggs.Num()), X, Y, Accent); Y += 34;
+		}
 		Text(TEXT("Telemetrie: UDP an 127.0.0.1:20777 (wie F1), Einstellungen in Saved/settings.ini"), X, Y, Dim, 0.9f);
 	}
 	else if (Page == EPage::Graphics)
@@ -332,6 +377,8 @@ void AFlightHUD::NotifyHitBoxClick(FName Box)
 	else if (S == TEXT("page_graphics")) Page = Page == EPage::Graphics ? EPage::Main : EPage::Graphics;
 	else if (S == TEXT("page_controls")) Page = Page == EPage::Controls ? EPage::Main : EPage::Controls;
 	else if (S == TEXT("page_sound")) Page = Page == EPage::Sound ? EPage::Main : EPage::Sound;
+	else if (S.StartsWith(TEXT("tod_"))) { static const float H[5] = { 7.2f, 12.f, 16.f, 17.9f, 22.f }; AFlightDayNight::SetHour(H[FCString::Atoi(*S.RightChop(4))]); AFlightDayNight::Save(); }
+	else if (S.StartsWith(TEXT("tspd_"))) { static const float Sp[4] = { 0.f, 1.f, 30.f, 120.f }; AFlightDayNight::SetSpeed(Sp[FCString::Atoi(*S.RightChop(5))]); AFlightDayNight::Save(); }
 	else if (S.StartsWith(TEXT("vol_")))
 	{
 		FlightAudio::FVolumes& V = FlightAudio::FVolumes::Get();

@@ -29,6 +29,7 @@ struct FGroundSample
 	float GroundDown = 0.f;  // world z (NED, m) of the surface below the point
 	bool bWater = false;
 	bool bRunway = false;    // paved: less rolling friction
+	FVector Normal = FVector(0, 0, -1);  // surface normal, NED (up = -Z)
 };
 
 class FFlightModel
@@ -97,11 +98,15 @@ private:
 	FVector SfAccum = FVector::ZeroVector;
 	int32 SfCount = 0;
 	bool bWasOnGround = true;
+	bool WheelTouching[4] = { true, true, true, true };
+	float AirTime = 0.f;          // s since the last ground contact
+	float PendingTouchdownSink = 0.f;
+	float LastGroundDown = 0.f;   // ground below the aircraft (for the wind profile)
 	FRandomStream GustRng = FRandomStream(1492);
 	FVector AirVelBody() const;
 	void SubStepOnce(float H);
 	void ComputeForces(FVector& ForceBody, FVector& MomentBody, float& OutNoseLoad);
-	void GearForce(const FVector& PointBody, float Spring, float Damp, float SteerRad, bool bBraked,
+	void GearForce(int32 Wheel, const FVector& PointBody, float Spring, float Damp, float SteerRad, bool bBraked,
 		FVector& ForceBody, FVector& MomentBody, float& OutLoad, bool& bTouch, bool& bWaterHit);
 	void CheckCrash();
 };

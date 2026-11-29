@@ -94,6 +94,9 @@ void FSpeedSeatTelemetry::LoadSettings()
 	Cfg.GetFloat(S, TEXT("lateral_force_gain"), LateralForceGain);
 	Cfg.GetFloat(S, TEXT("touchdown_gain"), TouchdownGain);
 	Cfg.GetFloat(S, TEXT("buffet_gain"), BuffetGain);
+	// the first defaults (0.12 / 0.06) were below what the seat can make felt: migrate untouched values
+	if (FMath::IsNearlyEqual(TouchdownGain, 0.12f)) TouchdownGain = 1.0f;
+	if (FMath::IsNearlyEqual(BuffetGain, 0.06f)) BuffetGain = 0.6f;
 	bool Inv = false;
 	if (Cfg.GetBool(S, TEXT("invert_pitch"), Inv)) PitchSign = Inv ? -1.f : 1.f;
 	if (Cfg.GetBool(S, TEXT("invert_roll"), Inv)) RollSign = Inv ? -1.f : 1.f;

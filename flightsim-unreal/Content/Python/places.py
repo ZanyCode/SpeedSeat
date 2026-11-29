@@ -57,6 +57,135 @@ class Height:
         return (g(i0, j0) * (1 - ti) * (1 - tj) + g(i0 + 1, j0) * ti * (1 - tj) + g(i0, j0 + 1) * (1 - ti) * tj + g(i0 + 1, j0 + 1) * ti * tj)
 
 
+EGG_COLORS = {
+    "M_ShipHull": ((0.25, 0.15, 0.08), 0.8), "M_ShipGold": ((0.85, 0.62, 0.18), 0.35), "M_Sail": ((0.88, 0.84, 0.72), 0.9),
+    "M_FlagBlack": ((0.02, 0.02, 0.02), 0.9), "M_SeatShell": ((0.05, 0.05, 0.06), 0.35), "M_SeatCloth": ((0.75, 0.08, 0.06), 0.8),
+    "M_TurtleShell": ((0.22, 0.28, 0.12), 0.6), "M_TurtleSkin": ((0.35, 0.38, 0.28), 0.7), "M_DuckYellow": ((1.0, 0.82, 0.05), 0.35),
+    "M_DuckBeak": ((1.0, 0.42, 0.05), 0.4), "M_Black": ((0.02, 0.02, 0.02), 0.4), "M_BottleGlass": ((0.15, 0.45, 0.25), 0.1),
+    "M_Paper": ((0.9, 0.85, 0.7), 0.9), "M_Aluminium": ((0.75, 0.76, 0.78), 0.35), "M_Kraken": ((0.55, 0.12, 0.22), 0.5),
+    "M_KrakenEye": ((0.95, 0.85, 0.2), 0.3), "M_UfoMetal": ((0.6, 0.62, 0.66), 0.25), "M_UfoDome": ((0.25, 0.7, 0.5), 0.1),
+    "M_ArchRock": ((0.42, 0.38, 0.33), 0.9), "M_RuinStone": ((0.55, 0.5, 0.4), 0.9), "M_CatalinaBlue": ((0.2, 0.3, 0.45), 0.6),
+    "M_F1Red": ((0.75, 0.03, 0.03), 0.25), "M_Hammock": ((0.9, 0.3, 0.2), 0.9), "M_Shirt": ((0.3, 0.5, 0.8), 0.9),
+    "M_Skin": ((0.75, 0.55, 0.42), 0.7), "M_PilotCap": ((0.1, 0.15, 0.35), 0.8), "M_Shark": ((0.35, 0.38, 0.42), 0.5),
+    "M_Dome": ((0.85, 0.86, 0.88), 0.4), "M_RingOrange": ((1.0, 0.45, 0.05), 0.5), "M_LetterWhite": ((0.95, 0.95, 0.92), 0.6),
+    "M_SandText": ((0.55, 0.48, 0.36), 0.95), "M_CaneDark": ((0.12, 0.22, 0.06), 0.9),
+}
+EGG_EMISSIVE = {"M_UfoLight": (0.3, 1.0, 0.5), "M_UfoBeam": (0.3, 1.0, 0.6), "M_RbRed": (1.0, 0.1, 0.1), "M_RbOrange": (1.0, 0.5, 0.1),
+                "M_RbYellow": (1.0, 0.95, 0.2), "M_RbGreen": (0.2, 1.0, 0.3), "M_RbBlue": (0.2, 0.4, 1.0), "M_RbViolet": (0.6, 0.2, 1.0)}
+
+
+def build_eggs(ctx, H, place_fn, rp, log):
+    """22 easter eggs: 13 from the Godot version + 9 new. Tags are read by AFlightEggs (C++)."""
+    spawn, simple_material, mats, meta = ctx["spawn"], ctx["simple_material"], ctx["mats"], ctx["meta"]
+    meshes = ctx["import_folder"](os.path.join(ctx["tools_out"], "eggs"), "/Game/Flight/Eggs")
+    cache = {}
+
+    def mat_for(slot):
+        if slot in cache:
+            return cache[slot]
+        if slot in EGG_EMISSIVE:
+            m = ctx["emissive_material"](f"{mats}/M_E_{slot[2:]}", EGG_EMISSIVE[slot], 2.5)
+        elif slot in EGG_COLORS:
+            c, r = EGG_COLORS[slot]
+            m = simple_material(f"{mats}/M_E_{slot[2:]}", c, r, metal=1.0 if slot in ("M_UfoMetal", "M_Aluminium") else 0.0)
+        else:
+            c, r = FIXED.get(slot, ((0.6, 0.6, 0.6), 0.7))
+            m = simple_material(f"{mats}/M_E_{slot[2:]}", c, r)
+        cache[slot] = m
+        return m
+
+    for name, mesh in meshes.items():
+        for i, sm in enumerate(mesh.static_materials):
+            mesh.set_material(i, mat_for(str(sm.material_slot_name).split(".")[0]))
+        unreal.EditorAssetLibrary.save_loaded_asset(mesh)
+
+    n = {"eggs": 0}
+
+    def egg(mesh_name, x, y, z, yaw=0.0, egg_id=None, name=None, r=120, agl=100, anim=None, night=False, scale=1.0, pitch=0.0, roll=0.0, collide=True):
+        mesh = meshes.get(mesh_name)
+        if not mesh:
+            log(f"egg mesh missing: {mesh_name}")
+            return None
+        a = spawn(unreal.StaticMeshActor, (x * 100, y * 100, z * 100), (pitch, yaw, roll), f"Egg_{mesh_name}_{n['eggs']}")
+        a.static_mesh_component.set_static_mesh(mesh)
+        a.static_mesh_component.set_mobility(unreal.ComponentMobility.MOVABLE)
+        if scale != 1.0:
+            a.set_actor_scale3d(unreal.Vector(scale, scale, scale))
+        if not collide:
+            a.static_mesh_component.set_collision_profile_name("NoCollision")
+        tags = []
+        if egg_id:
+            tags += ["Egg", f"EggId:{egg_id}", f"EggName:{name}", f"EggR:{r}", f"EggAgl:{agl}"]
+        if anim:
+            tags.append(f"Anim:{anim}")
+        if night:
+            tags.append("NightOnly")
+        a.tags = [unreal.Name(t) for t in tags]
+        a.set_folder_path("Places/EasterEggs")
+        n["eggs"] += 1
+        return a
+
+    P = meta["pois"]
+    cays = P["cays"]
+    # --- the 13 from Godot ---
+    egg("egg_wreck", -2820, -2920, -2.2, 40, "santa_maria", "Wrack der Santa Maria", 130, 80, roll=14, pitch=-4)
+    sk = cays["skull_cay"]
+    egg("egg_galleon", sk[0] + 130, sk[1] + 120, 0.6, 125, "pirates", "Piratenversteck auf Skull Cay", 220, 120)
+    vc = P["volcano_crater"]["pos"]
+    lx, ly = vc[0] - 0.62 * 950, vc[1] - 0.62 * 950
+    egg("egg_letters", lx, ly, H(lx, ly) + 14, 225, "letters", "SpeedSeat-Schriftzug am Vulkan", 300, 260)
+    tc = cays["throne_cay"]
+    egg("egg_throne", tc[0], tc[1], H(tc[0], tc[1]) + 0.2, 200, "throne", "Thron der Geschwindigkeit", 110, 100)
+    tu = cays["turtle_cay"]
+    egg("egg_turtle", tu[0] + 170, tu[1], -0.4, 0, "big_shelly", "Big Shelly, die Riesenschildkroete", 140, 80, anim="circle:70:95")
+    ca = cays["castaway_cay"]
+    egg("egg_hello_pilot", ca[0], ca[1], H(ca[0], ca[1]) + 0.05, 0, "castaway", "Gestrandet: HELLO PILOT", 110, 150, collide=False)
+    egg("egg_bottle", 2500, -900, 0.0, 30, "bottle", "Flaschenpost", 60, 40, anim="bob", collide=False)
+    egg("egg_duck", -2700, 820, 0.0, 70, "duck", "Die Riesen-Gummiente", 110, 80, anim="bob")
+    wf = P["waterfall"]["pos"]
+    hd = math.radians(P["waterfall"]["heading_deg"])
+    rx, ry = wf[0] + math.cos(hd) * 40, wf[1] + math.sin(hd) * 40
+    egg("egg_rainbow", rx, ry, H(rx, ry) + 2, P["waterfall"]["heading_deg"] + 90, "waterfall", "Versteckter Wasserfall mit Regenbogen", 160, 120, collide=False)
+    lh = P["lighthouse"]["pos"]
+    m_marker = egg("egg_bottle", lh[0] + 3, lh[1] + 3, H(lh[0], lh[1]) + 0.2, 0, "lighthouse", "Leuchtturm Punta Este", 110, 110, scale=0.3, collide=False)
+    hc = cays["hammock_cay"]
+    egg("egg_electra", hc[0] - 120, hc[1] - 160, -0.9, 60, "electra", "Die verschollene Electra", 130, 80, roll=-8, pitch=6)
+    kx, ky = 1500, 5300
+    egg("egg_kraken_head", kx, ky, -2.5, 270, "kraken", "Der Krake", 220, 120)
+    for k in range(8):
+        a = 2 * math.pi * k / 8
+        egg("egg_tentacle", kx + math.cos(a) * 4, ky + math.sin(a) * 4, -1.5, math.degrees(a), anim=f"tentacle:{k * 0.8:.1f}", collide=False)
+    egg("egg_ufo", vc[0], vc[1], vc[2] + 90, 0, "ufo", "UFO ueber dem Krater (nur nachts)", 320, 400, anim="spin", night=True, collide=False)
+    # --- new in Unreal ---
+    sa = P["sea_arch"]["pos"]
+    egg("egg_sea_arch", sa[0], sa[1], 0, P["sea_arch"]["heading_deg"], "sea_arch", "Durchflug: Ojo del Diablo", 45, 70)
+    egg("egg_ruin", 1250, 2050, H(1250, 2050) - 0.5, 20, "ruin", "Taino-Tempelruine im Dschungel", 120, 90)
+    egg("egg_catalina", -3150, -2480, -2.8, 300, "catalina", "Versunkene Catalina in der Lagune", 120, 60, roll=6, collide=False)
+    hx, hy = rp(-262, -128)
+    egg("egg_f1", hx - 3, hy + 2, meta["runway"]["elevation"] + 0.05, meta["runway"]["heading_deg"] + 90, "f1", "F1-Bolide im Hangar", 70, 40)
+    vil = P["village"]["pos"]
+    cx_, cy_ = vil[0] - 0.38 * 520, vil[1] + 0.93 * 520
+    egg("egg_cane_logo", cx_, cy_, H(cx_, cy_) + 0.25, -68, "cane_logo", "SpeedSeat im Zuckerrohrfeld", 260, 600, collide=False)
+    egg("egg_hammock", hc[0], hc[1], H(hc[0], hc[1]) + 0.1, 30, "hammock", "Nicht stoeren: Pilot in der Haengematte", 70, 60)
+    egg("egg_shark_fin", ca[0] + 90, ca[1], 0.0, 0, "shark", "Haifischflosse um Castaway Cay", 130, 60, anim="circle:90:40", collide=False)
+    ob = P["observatory_hill"]["pos"]
+    egg("egg_observatory", ob[0], ob[1], H(ob[0], ob[1]) - 0.3, 135, "observatory", "Sternwarte auf dem Nordhuegel", 110, 100)
+    # canyon race: 5 rings along the canyon run, found at the last one
+    b0 = P["barrancas"][0]
+    (x0, y0), (x1, y1) = b0["from"], b0["to"]
+    for k, t in enumerate((0.3, 0.38, 0.46, 0.54, 0.62)):
+        px, py = x0 + (x1 - x0) * t, y0 + (y1 - y0) * t
+        dx, dy = (x1 - x0), (y1 - y0)
+        L = math.hypot(dx, dy)
+        nx, ny = -dy / L, dx / L
+        best = min(((H(px + nx * s_, py + ny * s_), s_) for s_ in range(-200, 201, 10)))
+        bx, by = px + nx * best[1], py + ny * best[1]
+        last = k == 4
+        egg("egg_ring", bx, by, best[0] + 6, math.degrees(math.atan2(dy, dx)), "canyon_race" if last else None,
+            "Schlucht-Rennen geschafft" if last else None, 35, 60, collide=False)
+    log(f"easter eggs: {n['eggs']} objects")
+
+
 def build(ctx):
     spawn, simple_material, log, mats = ctx["spawn"], ctx["simple_material"], ctx["log"], ctx["mats"]
     meta, tools_out = ctx["meta"], ctx["tools_out"]
@@ -73,7 +202,9 @@ def build(ctx):
         if key in mcache:
             return mcache[key]
         if slot in EMISSIVE:
-            m = ctx["emissive_material"](f"{mats}/M_B_{slot[2:]}", EMISSIVE[slot], 6.0)
+            m = ctx["emissive_material"](f"{mats}/M_B_{slot[2:]}", EMISSIVE[slot], 6.0, True)
+        elif slot == "M_WindowGlass" and "window_material" in ctx:
+            m = ctx["window_material"]()
         elif color is not None:
             m = simple_material(f"{mats}/M_B_{slot[2:]}_{len(mcache)}", color, 0.7 if slot != "M_Hull" else 0.35)
         else:
@@ -254,6 +385,42 @@ def build(ctx):
         if houses >= 190:
             break
     log(f"village: {houses} buildings on {len(lots)} lots")
+    # street lamps: a post with a glowing lamp, and a point light that the day/night cycle switches on
+    lamp_m = ctx["emissive_material"](f"{mats}/M_B_StreetLamp", (1.0, 0.78, 0.45), 8.0, True)
+    post_m = M("M_Metal")
+    cyl = unreal.load_asset("/Engine/BasicShapes/Cylinder")
+    sph = unreal.load_asset("/Engine/BasicShapes/Sphere")
+    nl = 0
+    for st in lay["streets"]:
+        for k in range(0, len(st), 7):
+            sx_, sy_ = st[k]
+            lx, ly = sx_ + 4.2, sy_ + 4.2
+            if not free(lx, ly, 1.0):
+                continue
+            gz = H(lx, ly)
+            post = spawn(unreal.StaticMeshActor, (lx * 100, ly * 100, gz * 100 + 250), (0, 0, 0), f"LampPost_{nl}")
+            post.static_mesh_component.set_static_mesh(cyl)
+            post.set_actor_scale3d(unreal.Vector(0.12, 0.12, 5.0))
+            post.static_mesh_component.set_material(0, post_m)
+            post.set_folder_path("Places/Lamps")
+            bulb = spawn(unreal.StaticMeshActor, (lx * 100, ly * 100, gz * 100 + 500), (0, 0, 0), f"LampBulb_{nl}")
+            bulb.static_mesh_component.set_static_mesh(sph)
+            bulb.set_actor_scale3d(unreal.Vector(0.35, 0.35, 0.35))
+            bulb.static_mesh_component.set_material(0, lamp_m)
+            bulb.static_mesh_component.set_collision_profile_name("NoCollision")
+            bulb.set_folder_path("Places/Lamps")
+            li = spawn(unreal.PointLight, (lx * 100, ly * 100, gz * 100 + 470), (0, 0, 0), f"LampLight_{nl}")
+            lc_ = li.point_light_component
+            lc_.set_editor_property("intensity", 900.0)
+            lc_.set_editor_property("attenuation_radius", 2200.0)
+            lc_.set_editor_property("light_color", unreal.Color(r=255, g=190, b=120, a=255))
+            lc_.set_editor_property("cast_shadows", False)
+            lc_.set_editor_property("mobility", unreal.ComponentMobility.MOVABLE)
+            li.tags = [unreal.Name("NightLight")]
+            li.set_folder_path("Places/Lamps")
+            occupied.append((lx, ly, 1.0))
+            nl += 1
+    log(f"street lamps: {nl}")
     keep.append(((VX, VY), (330, 330, 0)))
 
     # ------------------------------------------------------------------ harbour ---
@@ -328,5 +495,10 @@ def build(ctx):
     if lh:
         place("lighthouse", lh["pos"][0], lh["pos"][1], 0, z=H(lh["pos"][0], lh["pos"][1]) - 0.2, variant=False, label="Lighthouse")
         place("house_cottage", lh["pos"][0] - 14, lh["pos"][1] - 10, 200, label="LighthouseKeeper")
+    try:
+        build_eggs(ctx, H, place, rp, log)
+    except Exception:  # noqa: BLE001
+        import traceback
+        log("eggs FAILED: " + traceback.format_exc())
     log(f"places: {count['n']} objects")
     return keep

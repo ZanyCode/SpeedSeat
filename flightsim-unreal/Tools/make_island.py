@@ -12,6 +12,7 @@ World: Unreal X = north, Y = east, metres, sea level 0. Landscape 4033 x 4033 ve
 Texture images: rows = Y, columns = X (same mapping as the landscape).
 """
 import json
+import sys
 import math
 import os
 
@@ -113,7 +114,7 @@ for k, ang in enumerate(angles):
     d, t = seg_dist(X + mx + mx2, Y - mx + my2, p0[0], p0[1], p1[0], p1[1])
     wvar = 1.0 + 0.35 * noise(18, 2, seed=100 + k)
     width = (95 if k == 0 else 70 + 40 * (k % 3)) * wvar
-    depth = (95 if k == 0 else 60 + 15 * (k % 3)) * ss(0.0, 0.12, t) * ss(1.0, 0.75, t) * (0.8 + 0.2 * wvar)
+    depth = (95 if k == 0 else (60 + 15 * (k % 3)) * 0.55) * ss(0.0, 0.12, t) * ss(1.0, 0.75, t) * (0.8 + 0.2 * wvar)
     prof = np.exp(-(d / (width * 0.55)) ** 2.4)
     # never cut below 2.5 m above sea level: gullies end in valleys / river mouths, not fjords
     cut = np.minimum(depth * prof, np.maximum(h - 2.5, 0) * 0.85)
@@ -141,6 +142,28 @@ h = np.where(is_land, h * (1 - vb * 0.75) + vb * 0.75 * np.clip(h, 2.5 + 2.8 * s
 # ---------------------------------------------------------------- sea floor ---
 lagoon_side = ss(-0.2, 0.55, np.cos(theta - math.radians(-120)))
 reef_w = 650 + 220 * noise(5, 3, seed=7)
+# ---------------------------------------------------------------- erosion ---
+# Hydraulic + thermal erosion (Tools/erosion.py) on a 10 m grid: winding, branching valleys,
+# debris fans, natural ridges; the flow map marks stream beds for colours and vegetation.
+import time as _time
+sys.path.insert(0, HERE)
+from erosion import erode as _erode
+_t0 = _time.time()
+_S = 4
+# extra mid-scale relief so the water finds many paths (branching valleys instead of spokes)
+_rel = (noise(22, 5, seed=301) * 28 + noise(60, 3, seed=302) * 8) * ss(15, 250, h) * (1 - vb) * (1 - np.clip(blend * 1.5, 0, 1))
+h = np.where(is_land, h + _rel, h).astype(np.float32)
+_lo = h[::_S, ::_S].astype(np.float32).copy()
+_prot = np.clip(np.maximum(blend * 1.5, vb * 0.85), 0, 1)[::_S, ::_S]
+_prot = np.maximum(_prot, ss(crater_r * 1.8, crater_r * 1.3, np.hypot(X - VOLC[0], Y - VOLC[1]))[::_S, ::_S])
+_er, _flow = _erode(_lo, SPACING * _S, droplets=int(os.environ.get("ISLAND_DROPLETS", "2500000")), seed=5, protect=_prot)
+_delta = ndimage.zoom(_er - _lo, _S, order=1)[:N, :N]
+_delta = ndimage.gaussian_filter(_delta, 1.0)
+h = np.where(is_land, np.maximum(h + _delta, np.minimum(h, 0.4)), h).astype(np.float32)
+FLOW = ndimage.zoom(np.log1p(_flow), _S, order=1)[:N, :N]
+FLOW = ndimage.gaussian_filter(FLOW, 1.5)
+print("erosion", round(_time.time() - _t0, 1), "s, max change", round(float(np.abs(_delta).max()), 1), "m")
+
 lt = coast_d_out / reef_w
 lagoon_floor = -1.2 - 2.6 * ss(0, 0.35, lt) + 0.7 * noise(30, 3, seed=8)
 # continuous profile (no steps): lagoon floor -> reef crest (-0.4 m) -> fore-reef slope into the deep
@@ -184,11 +207,15 @@ beach_palm = landm * ss(1.6, 3.0, h) * ss(260, 60, coast_d_in) * ss(30, 18, slop
 mangrove = ((h > -0.9) & (h < 1.5)) * lagoon_side * ss(0.35, 0.6, zn) * ss(400, 0, coast_d_out + coast_d_in * 3) * noair
 grass = landm * np.clip(blend * 0.9 + ss(0.72, 0.85, zn2) * 0.6 * ss(120, 40, h), 0, 1)
 plantation = landm * ss(700, 350, vdist) * (1 - vb) * ss(18, 8, slope) * noair
-cloud = landm * ss(380, 470, h) * ss(40, 30, slope)
-lava = landm * np.clip(ss(520, 600, h) + ss(0.6, 0.9, np.cos(np.arctan2(Y - VOLC[1], X - VOLC[0]) - math.radians(60))) * ss(250, 500, h) + ss(40, 55, slope), 0, 1)
+cloud = landm * ss(330, 400, h) * (1 - ss(430, 500, h)) * ss(40, 30, slope)
+lava = landm * np.clip(ss(430, 520, h) + ss(0.6, 0.9, np.cos(np.arctan2(Y - VOLC[1], X - VOLC[0]) - math.radians(60))) * ss(250, 500, h) + ss(40, 55, slope), 0, 1)
 dry = landm * lee * ss(4, 12, h) * ss(260, 150, h) * (1 - cloud) * noair
-rain = landm * ss(3, 25, h) * (1 - dry) * (1 - cloud) * (1 - lava) * (1 - grass) * (1 - plantation) * ss(-0.1, 0.4, zn + 0.25) * (1 - beach_palm * 0.7) * noair
+rain = landm * ss(3, 25, h) * (1 - dry) * (1 - cloud) * (1 - lava) * (1 - grass) * (1 - plantation) * ss(-0.1, 0.4, zn + 0.25) * (1 - beach_palm * 0.7) * noair * (1 - ss(380, 450, h))
 rain = np.maximum(rain, canyon_mask * landm * 0.9 * (1 - lava) * noair)
+_fq = np.percentile(FLOW[landm > 0], [85, 95, 97.5, 99.5])
+print("flow percentiles", np.round(_fq, 2))
+STREAM = ss(_fq[2], _fq[3], FLOW) * landm
+rain = np.maximum(rain, ss(_fq[0], _fq[1], FLOW) * landm * (1 - lava) * noair * (1 - grass))
 os.makedirs(os.path.join(OUT, "zones"), exist_ok=True)
 
 
@@ -223,6 +250,8 @@ col *= (0.82 + 0.36 * n1)[..., None]
 out_col = np.where((h < 0)[..., None], under, np.where((h < 2.4)[..., None], beach, mix(beach, col, ss(2.4, 4.5, h))))
 land_alpha = ss(2.4, 4.5, h)
 os.makedirs(os.path.join(OUT, "textures"), exist_ok=True)
+out_col = mix(out_col, C(0.33, 0.31, 0.27), STREAM * 0.7 * (h > 3))
+
 # ---------------------------------------------------------------- village streets + lots ---
 # Streets parallel to the bay shore plus cross lanes (slightly wobbly), painted into the colour map;
 # house lots along them go to village_layout.json for Content/Python/places.py.
@@ -308,6 +337,8 @@ rgb = Image.fromarray(np.ascontiguousarray((np.clip(out_col, 0, 1) ** (1 / 2.2) 
 rgb.putalpha(Image.fromarray(np.ascontiguousarray((land_alpha * 255).astype(np.uint8).T), "L").resize((4096, 4096), Image.LANCZOS))
 rgb.save(os.path.join(OUT, "textures", "T_IslandColor.png"))
 depth = np.clip(-h / 30.0, 0, 1)
+depth[:6, :] = depth[-6:, :] = 1.0   # the material clamps the texture: a shallow edge pixel would streak to the horizon
+depth[:, :6] = depth[:, -6:] = 1.0
 Image.fromarray(np.ascontiguousarray((np.sqrt(depth) * 255).astype(np.uint8).T), "L").resize((4096, 4096), Image.LANCZOS).save(os.path.join(OUT, "textures", "T_WaterDepth.png"))
 
 

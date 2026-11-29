@@ -231,4 +231,74 @@ bool FFlightNoNaN::RunTest(const FString&)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FFlightSlopeRoll, "SpeedSeat.Flight.SlopeRollNoCrash", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FFlightSlopeRoll::RunTest(const FString&)
+{
+	// physics critic R2-1: rolling down a 15 % grass slope at 25 m/s must not count as a hard landing
+	FFlightModel M;
+	FlatGround(M);
+	const float Slope = 0.15f;
+	M.GroundQuery = [Slope](const FVector& P)
+	{
+		FGroundSample S;
+		S.GroundDown = P.X * Slope;   // ground falls away (NED z grows) to the north
+		S.Normal = FVector(Slope, 0.f, -1.f).GetSafeNormal();
+		return S;
+	};
+	M.ResetOnRunway(FVector::ZeroVector, 0.f);
+	M.Attitude = FQuat(FVector(0, 1, 0), -FMath::Atan(Slope));
+	M.VelBody = FVector(25.f, 0, 0);
+	M.Controls.Throttle = 0.3f;
+	M.ThrottleActual = 0.3f;
+	Fly(M, 6.f, [&](float) { M.Controls.Elevator = -0.1f; });
+	LogMeasure(FString::Printf(TEXT("MEASURE slope 15%% roll at 25 m/s: crashed=%d (%s), speed %.1f m/s"), M.bCrashed ? 1 : 0, *M.CrashReason, M.VelBody.Size()));
+	TestFalse(TEXT("no crash rolling downhill"), M.bCrashed);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FFlightTouchdownSink, "SpeedSeat.Flight.TouchdownSinkResets", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FFlightTouchdownSink::RunTest(const FString&)
+{
+	// physics critic R2-2: a soft touchdown after a hard one reports its own (small) sink rate
+	FFlightModel M;
+	FlatGround(M);
+	auto Drop = [&](float SinkMs)
+	{
+		M.ResetAirborne(FVector(0, 0, SinkMs > 2.f ? -1.6f : -1.25f), 0.f, 30.f);
+		M.VelBody = FVector(30.f, 0.f, SinkMs);
+		Fly(M, 2.f, [](float) {});
+		return M.LastTouchdownSink;
+	};
+	const float Hard = Drop(3.5f);
+	const float Soft = Drop(0.3f);
+	LogMeasure(FString::Printf(TEXT("MEASURE touchdown sink hard %.2f m/s then soft %.2f m/s, crashed=%d"), Hard, Soft, M.bCrashed ? 1 : 0));
+	TestTrue(TEXT("hard recorded"), Hard > 2.5f);
+	TestTrue(TEXT("soft is small"), Soft < 1.5f);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FFlightFullPull, "SpeedSeat.Flight.FullPullHold", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FFlightFullPull::RunTest(const FString&)
+{
+	// physics critic test 3: full back elevator for 30 s, idle, clean
+	FFlightModel M;
+	Airborne(M, 70.f, 0.f);
+	float MinKt = 1e9f, MaxKt = 0.f, MaxSink = 0.f, T = 0.f, SumSink = 0.f, NSink = 0.f;
+	Fly(M, 40.f, [&](float Dt)
+	{
+		T += Dt;
+		M.Controls.Elevator = 1.f;
+		float R, Pt, H;
+		M.GetEulerDeg(R, Pt, H);
+		M.Controls.Aileron = FMath::Clamp(-0.05f * R, -1.f, 1.f);
+		if (T > 10.f) { MinKt = FMath::Min(MinKt, Ias(M)); MaxKt = FMath::Max(MaxKt, Ias(M)); MaxSink = FMath::Max(MaxSink, -Vs(M) * 196.85f); SumSink += -Vs(M) * 196.85f; NSink += 1.f; }
+	});
+	const bool bFinite = !M.PosNed.ContainsNaN() && !M.VelBody.ContainsNaN();
+	LogMeasure(FString::Printf(TEXT("MEASURE full pull (10..40 s): %.0f..%.0f kt, mean sink %.0f fpm, peak %.0f fpm, crashed=%d"), MinKt, MaxKt, SumSink / FMath::Max(NSink, 1.f), MaxSink, M.bCrashed ? 1 : 0));
+	TestTrue(TEXT("finite"), bFinite);
+	TestFalse(TEXT("no crash"), M.bCrashed);
+	TestTrue(TEXT("mean sink < 1500 fpm"), SumSink / FMath::Max(NSink, 1.f) < 1500.f);
+	return true;
+}
+
 #endif

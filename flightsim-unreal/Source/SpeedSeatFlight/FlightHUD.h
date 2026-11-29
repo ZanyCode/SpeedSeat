@@ -19,6 +19,8 @@ public:
 private:
 	enum class EPage : uint8 { Main, Graphics, Controls, Sound };
 	EPage Page = EPage::Main;
+	FString EggMsgShown;
+	float EggMsgTimer = 0.f;
 	float Scale = 1.f;
 	float HintTimer = 0.f;
 	float FpsSmoothed = 60.f;

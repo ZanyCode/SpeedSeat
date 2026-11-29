@@ -55,6 +55,9 @@ void FFlightModel::ResetOnRunway(const FVector& PosNedOnGround, float HeadingDeg
 	EngineRpm = 800.f;
 	ThrottleActual = 0.f;
 	bWasOnGround = true;
+	for (bool& B : WheelTouching) B = true;
+	AirTime = 0.f;
+	LastTouchdownSink = PendingTouchdownSink = 0.f;
 	Accum = 0.f;
 }
 
@@ -71,13 +74,16 @@ void FFlightModel::ResetAirborne(const FVector& PosNedCg, float HeadingDeg, floa
 	EngineRpm = 2300.f;
 	ThrottleActual = 0.65f;
 	bWasOnGround = false;
+	for (bool& B : WheelTouching) B = false;
+	AirTime = 10.f;
+	LastTouchdownSink = PendingTouchdownSink = 0.f;
 	Accum = 0.f;
 }
 
 FVector FFlightModel::AirVelBody() const
 {
 	// wind is weaker near the ground (log profile), gusts stronger over land and low
-	const float Agl = FMath::Max(-PosNed.Z, 0.f);
+	const float Agl = FMath::Max(LastGroundDown - PosNed.Z, 0.f);
 	const float Profile = FMath::Clamp(FMath::Loge(FMath::Max(Agl, 0.5f) / 0.05f) / FMath::Loge(300.f / 0.05f), 0.3f, 1.f);
 	return VelBody - Attitude.UnrotateVector(WindNed * Profile + GustNed);
 }
@@ -119,7 +125,7 @@ void FFlightModel::Step(float Dt)
 	}
 }
 
-void FFlightModel::GearForce(const FVector& Pb, float Spring, float Damp, float SteerRad, bool bBraked,
+void FFlightModel::GearForce(int32 Wheel, const FVector& Pb, float Spring, float Damp, float SteerRad, bool bBraked,
 	FVector& ForceBody, FVector& MomentBody, float& OutLoad, bool& bTouch, bool& bWaterHit)
 {
 	OutLoad = 0.f;
@@ -128,6 +134,7 @@ void FFlightModel::GearForce(const FVector& Pb, float Spring, float Damp, float 
 	const float Pen = Pw.Z - Gs.GroundDown; // > 0: below the surface
 	if (Pen <= 0.f)
 	{
+		WheelTouching[Wheel] = false;
 		return;
 	}
 	bTouch = true;
@@ -143,28 +150,34 @@ void FFlightModel::GearForce(const FVector& Pb, float Spring, float Damp, float 
 		return;
 	}
 	const FVector Vp = Attitude.RotateVector(VelBody + FVector::CrossProduct(Omega, Pb)); // world
-	// Too fast onto the ground: the gear breaks (Godot limits: 4.3 m/s mains, 3 m/s nose / tail).
-	const float SinkLimit = (Pb.Y == 0.f) ? NoseGearSinkLimit : MainGearSinkLimit;
-	if (!bWasOnGround && Vp.Z > 1.5f)
+	// Closing speed along the surface normal: rolling down a slope is not a hard landing.
+	FVector Nrm = Gs.Normal.GetSafeNormal();
+	if (Nrm.Z > -0.2f) Nrm = FVector(0, 0, -1);
+	const float Vclose = -FVector::DotProduct(Vp, Nrm);
+	const bool bFirstContact = !WheelTouching[Wheel];
+	WheelTouching[Wheel] = true;
+	if (!bWasOnGround)
 	{
-		LastTouchdownSink = FMath::Max(LastTouchdownSink, Vp.Z);
+		PendingTouchdownSink = FMath::Max(PendingTouchdownSink, Vclose);
 	}
-	if (Vp.Z > SinkLimit)
+	// Too fast onto the ground: the gear breaks (Godot limits: 4.3 m/s mains, 3 m/s nose / tail),
+	// judged only at the first contact of this wheel; while rolling the compression limit applies.
+	const float SinkLimit = (Pb.Y == 0.f) ? NoseGearSinkLimit : MainGearSinkLimit;
+	if (bFirstContact && Vclose > SinkLimit)
 	{
 		bCrashed = true;
 		CrashReason = TEXT("Harte Landung");
 		return;
 	}
-	float N = Spring * Pen + Damp * Vp.Z;
+	float N = Spring * Pen * (-Nrm.Z) + Damp * Vclose;
 	N = FMath::Max(N, 0.f);
 	OutLoad = N;
 
 	// Wheel heading on the ground plane.
 	const FVector WheelFwdBody(FMath::Cos(SteerRad), FMath::Sin(SteerRad), 0.f);
 	FVector Fwd = Attitude.RotateVector(WheelFwdBody);
-	Fwd.Z = 0.f;
-	Fwd = Fwd.GetSafeNormal();
-	const FVector Side(-Fwd.Y, Fwd.X, 0.f);
+	Fwd = (Fwd - Nrm * FVector::DotProduct(Fwd, Nrm)).GetSafeNormal();
+	const FVector Side = FVector::CrossProduct(Fwd, Nrm);
 	const float VLong = FVector::DotProduct(Vp, Fwd);
 	const float VLat = FVector::DotProduct(Vp, Side);
 
@@ -175,7 +188,7 @@ void FFlightModel::GearForce(const FVector& Pb, float Spring, float Damp, float 
 	const float FLong = -FMath::Clamp(VLong * 4000.f, -MuLong * N, MuLong * N);
 	const float FLat = -FMath::Clamp(VLat * 6000.f, -MuLat * N, MuLat * N);
 
-	const FVector Fw = FVector(0, 0, -N) + Fwd * FLong + Side * FLat;
+	const FVector Fw = Nrm * N + Fwd * FLong + Side * FLat;   // Nrm points up (NED -Z)
 	const FVector Fb = Attitude.UnrotateVector(Fw);
 	ForceBody += Fb;
 	MomentBody += FVector::CrossProduct(Pb, Fb);
@@ -223,6 +236,7 @@ void FFlightModel::ComputeForces(FVector& F, FVector& M, float& OutNoseLoad)
 		const FGroundSample Gs = GroundQuery(PosNed);
 		// high wing: 1.07 m above the CG
 		Hag = FMath::Max(Gs.GroundDown - PosNed.Z + 1.07f, 0.1f);
+		LastGroundDown = FMath::Min(Gs.GroundDown, 0.f);
 	}
 
 	if (V > 1.f)
@@ -318,10 +332,10 @@ void FFlightModel::ComputeForces(FVector& F, FVector& M, float& OutNoseLoad)
 	float LoadN = 0.f, LoadL = 0.f, LoadR = 0.f, LoadT = 0.f;
 	const float Steer = (bOnGround ? RudderIn : 0.f) * MaxNoseSteer
 		* FMath::Clamp(1.f - V / 40.f, 0.3f, 1.f);
-	GearForce(GearNose, NoseSpring, NoseDamp, Steer, false, F, M, LoadN, bTouch, bWater);
-	GearForce(GearLeft, GearSpring, GearDamp, 0.f, true, F, M, LoadL, bTouch, bWater);
-	GearForce(GearRight, GearSpring, GearDamp, 0.f, true, F, M, LoadR, bTouch, bWater);
-	GearForce(TailSkid, GearSpring, GearDamp, 0.f, false, F, M, LoadT, bTouch, bWater);
+	GearForce(0, GearNose, NoseSpring, NoseDamp, Steer, false, F, M, LoadN, bTouch, bWater);
+	GearForce(1, GearLeft, GearSpring, GearDamp, 0.f, true, F, M, LoadL, bTouch, bWater);
+	GearForce(2, GearRight, GearSpring, GearDamp, 0.f, true, F, M, LoadR, bTouch, bWater);
+	GearForce(3, TailSkid, GearSpring, GearDamp, 0.f, false, F, M, LoadT, bTouch, bWater);
 	OutNoseLoad = LoadN;
 	bOnGround = bTouch;
 	if (bWater && !bCrashed)
@@ -353,8 +367,14 @@ void FFlightModel::SubStepOnce(float H)
 	ComputeForces(F, M, NoseWheelLoadN);
 	if (bOnGround && !bWasOnGround)
 	{
-		++TouchdownCount;
+		if (AirTime >= 0.3f)
+		{
+			++TouchdownCount;
+			LastTouchdownSink = PendingTouchdownSink;
+		}
+		PendingTouchdownSink = 0.f;
 	}
+	AirTime = bOnGround ? 0.f : AirTime + H;
 	bWasOnGround = bOnGround;
 	if (bCrashed)
 	{

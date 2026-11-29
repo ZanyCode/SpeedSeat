@@ -390,6 +390,12 @@ float FFlightControlsInput::ShapeAxis(FAxisBinding& B, float Raw)
 				B.RestSign = V > 0.f ? 1.f : -1.f;
 				B.bRangeLearned = true;
 			}
+			// a pedal that rests at 0 (combined mode, some drivers) never shows an end: after 3 s use 0..1
+			if (!B.bRangeLearned && SettleTime > 3.f)
+			{
+				B.RestSign = 0.f;
+				B.bRangeLearned = true;
+			}
 			if (!B.bRangeLearned)
 			{
 				return 0.f;
@@ -489,8 +495,9 @@ void FFlightControlsInput::Update(float Dt, const TFunctionRef<bool(const FKey&)
 	if (bKeyYaw) ActiveSource.Add(NYaw, -1);
 	if (bKeyThrottle) ActiveSource.Add(NThrottle, -1);
 
-	bool bWheelWithoutRudder = false;
-	bool bHasRudderAxis = false;
+	// auto-rudder: decided by the device that currently gives the roll input (critic R2-4)
+	int32 RollDev = -1;
+	TSet<int32> YawDevs;
 	for (int32 i = 0; i < AxisBindings.Num(); ++i)
 	{
 		FAxisBinding& B = AxisBindings[i];
@@ -514,8 +521,9 @@ void FFlightControlsInput::Update(float Dt, const TFunctionRef<bool(const FKey&)
 				Values.Add(B.Target, V);
 				B.RefValue = V;
 			}
-			if (B.Target == NRoll) bWheelWithoutRudder = true;
-			if (B.Target == NYaw) bHasRudderAxis = true;
+			const int32 DevIdx = int32(&D - Devs.GetData());
+			if (B.Target == NRoll && (RollDev < 0 || (Src && *Src == i))) RollDev = DevIdx;
+			if (B.Target == NYaw && D.bAxisPresent[B.Axis]) YawDevs.Add(DevIdx);
 			break;
 		}
 	}
@@ -550,7 +558,12 @@ void FFlightControlsInput::Update(float Dt, const TFunctionRef<bool(const FKey&)
 
 	if (AutoRudderMode == TEXT("on")) bAutoRudder = true;
 	else if (AutoRudderMode == TEXT("off")) bAutoRudder = false;
-	else bAutoRudder = bWheelWithoutRudder && !bHasRudderAxis;
+	else
+	{
+		const int32* RollSrc = ActiveSource.Find(NRoll);
+		const bool bRollFromDevice = RollDev >= 0 && !(RollSrc && *RollSrc < 0);
+		bAutoRudder = bRollFromDevice && !YawDevs.Contains(RollDev);
+	}
 }
 
 // ------------------------------------------------------------------ binding wizard ---

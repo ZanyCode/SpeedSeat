@@ -30,8 +30,8 @@ public:
 	float LateralForceGain = 3.f;
 	float PitchSign = 1.f;
 	/** Extra cues (0 = off): touchdown bump per m/s sink rate, stall buffet amplitude. */
-	float TouchdownGain = 0.12f;
-	float BuffetGain = 0.06f;
+	float TouchdownGain = 1.0f;   // backend scales the front cue by 0.07: 3 m/s -> ~20 % pitch pulse
+	float BuffetGain = 0.6f;
 	float RollSign = 1.f;
 
 	float LastLongitudinal = 0.f;

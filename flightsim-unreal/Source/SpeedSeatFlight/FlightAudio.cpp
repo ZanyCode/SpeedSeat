@@ -102,6 +102,13 @@ namespace FlightAudio
 		return X * (27.f + X * X) / (27.f + 9.f * X * X);
 	}
 	static float Frac(float X) { return X - FMath::FloorToFloat(X); }
+	/** Band-limited sawtooth step correction (polyBLEP): no aliasing tones above 20 kHz. */
+	static float Blep(float T, float Dt)
+	{
+		if (T < Dt) { T /= Dt; return T + T - T * T - 1.f; }
+		if (T > 1.f - Dt) { T = (T - 1.f) / Dt; return T * T + T + T + 1.f; }
+		return 0.f;
+	}
 	static float Env(float T, float D, float A, float Rl) { return FMath::Clamp(FMath::Min(T / A, (D - T) / Rl), 0.f, 1.f); }
 	static float MidiHz(int32 M) { return 440.f * FMath::Pow(2.f, (M - 69) / 12.f); }
 }
@@ -281,7 +288,7 @@ void FAircraftSoundGen::Render(float* Out, int32 Frames)
 			HornPh += 1650.f * (1.f + HornJit) * Dt;
 			if (HornPh >= 1.f) HornPh -= 1.f;
 			HornJit += (R.S11() * 0.004f - HornJit) * 0.001f;
-			const float Saw = 2.f * HornPh - 1.f;
+			const float Saw = 2.f * HornPh - 1.f - Blep(HornPh, 1650.f * Dt);
 			const float Horn = (HornBp1.P(Saw) + HornBp2.P(Saw) * 0.5f + Saw * 0.08f) * HornS * 0.22f * Fx * On(8) * FMath::Lerp(DistG * 0.3f, 1.f, CockpitS);
 
 			// ---- flap motor, end stop, switch clicks ----
@@ -476,7 +483,7 @@ float FAmbientSoundGen::RenderCall(FVoice& Vc)
 	const float Tn = T - K * NoteLen;
 	const bool bIn = K < Vc.Notes && Tn < Vc.NoteDur;
 	auto Osc = [&](float F) { Vc.Ph = Frac(Vc.Ph + F * Dt); return FMath::Sin(2.f * PI * Vc.Ph); };
-	auto SawO = [&](float F) { Vc.Ph = Frac(Vc.Ph + F * Dt); return 2.f * Vc.Ph - 1.f; };
+	auto SawO = [&](float F) { Vc.Ph = Frac(Vc.Ph + F * Dt); return 2.f * Vc.Ph - 1.f - Blep(Vc.Ph, F * Dt); };
 	float S = 0.f;
 	switch (Vc.Type)
 	{

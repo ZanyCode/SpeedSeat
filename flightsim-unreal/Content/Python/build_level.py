@@ -250,8 +250,8 @@ def landscape_material(path, t):
     MEL.connect_material_expressions(mask(m, vn, "g", -2250, 1800), "", nx, "")
     rock = lerp(m, r1, r2, smoothstep(m, nx, 0.3, 0.7, -1950, 1800), -1700, 1600)
     nz = mask(m, vn, "b", -2250, 1900)
-    steep = op(m, unreal.MaterialExpressionSubtract, const(m, 1.0, -2100, 1950), smoothstep(m, nz, 0.62, 0.8, -2100, 1900), -1950, 1900)
-    rock_t = op(m, unreal.MaterialExpressionMultiply, rock, const(m, (1.25, 1.12, 0.98), -1700, 1700), -1550, 1650)  # lerp has no RGB output (was black)
+    steep = op(m, unreal.MaterialExpressionSubtract, const(m, 1.0, -2100, 1950), smoothstep(m, nz, 0.5, 0.68, -2100, 1900), -1950, 1900)
+    rock_t = op(m, unreal.MaterialExpressionMultiply, rock, const(m, (0.78, 0.72, 0.64), -1700, 1700), -1550, 1650)  # lerp has no RGB output (was black)
     col = lerp(m, col0, rock_t, steep, -550, 500)
     out(m, col, unreal.MaterialProperty.MP_BASE_COLOR)
     nrm = lerp(m, sand_n, forest_n, cmap, -1100, 800, "A")
@@ -336,10 +336,66 @@ def water_material(path, n1, n2):
     return m
 
 
-def emissive_material(path, color, strength=5.0):
+MPC_PATH = "/Game/Flight/MPC_Flight"
+
+
+def flight_mpc():
+    """Material Parameter Collection with "Night" (0 day .. 1 night), set by AFlightDayNight."""
+    mpc = unreal.load_asset(MPC_PATH)
+    if not mpc:
+        mpc = AT.create_asset("MPC_Flight", "/Game/Flight", unreal.MaterialParameterCollection, unreal.MaterialParameterCollectionFactoryNew())
+        p = unreal.CollectionScalarParameter()
+        p.set_editor_property("parameter_name", "Night")
+        p.set_editor_property("default_value", 0.0)
+        mpc.set_editor_property("scalar_parameters", [p])
+        EAL.save_loaded_asset(mpc)
+    return mpc
+
+
+def night_param(m, x=-800, y=600):
+    e = expr(m, unreal.MaterialExpressionCollectionParameter, x, y)
+    e.set_editor_property("collection", flight_mpc())
+    e.set_editor_property("parameter_name", "Night")
+    return e
+
+
+def window_material(path, noise_tex):
+    """Dark glass by day; at night about 60 % of the windows glow warm (chosen by world position)."""
+    m = new_material(path)
+    out(m, const(m, (0.04, 0.06, 0.08)), unreal.MaterialProperty.MP_BASE_COLOR)
+    out(m, const(m, 0.08, 0, 100), unreal.MaterialProperty.MP_ROUGHNESS)
+    wp = expr(m, unreal.MaterialExpressionWorldPosition, -1400, 300)
+    uv = op(m, unreal.MaterialExpressionDivide, mask(m, wp, "rg", -1250, 300), const(m, 1700.0, -1250, 360), -1100, 300)
+    n = sample(m, noise_tex, uv, -950, 300)
+    lit = smoothstep(m, mask(m, n, "r", -800, 300), 0.42, 0.46, -650, 300)
+    glow = op(m, unreal.MaterialExpressionMultiply, op(m, unreal.MaterialExpressionMultiply, lit, night_param(m, -650, 420), -500, 350),
+              const(m, (9.0, 5.6, 2.4), -500, 450), -350, 400)
+    out(m, glow, unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    finish(m)
+    return m
+
+
+def stars_material(path, stars_tex):
+    m = new_material(path)
+    m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_ADDITIVE)
+    m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
+    m.set_editor_property("two_sided", True)
+    s_ = sample(m, stars_tex, None, -800, 0)
+    e = op(m, unreal.MaterialExpressionMultiply, op(m, unreal.MaterialExpressionMultiply, s_, night_param(m, -800, 200), -600, 100, "RGB"),
+           const(m, 6.0, -600, 250), -400, 150)
+    out(m, e, unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    finish(m)
+    return m
+
+
+def emissive_material(path, color, strength=5.0, night_boost=False):
     m = new_material(path)
     out(m, const(m, color), unreal.MaterialProperty.MP_BASE_COLOR)
-    out(m, const(m, tuple(c * strength for c in color), 0, 120), unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    em = const(m, tuple(c * strength for c in color), 0, 120)
+    if night_boost:
+        # dim by day, bright at night (runway lights, lamps)
+        em = op(m, unreal.MaterialExpressionMultiply, em, op(m, unreal.MaterialExpressionAdd, const(m, 0.08, -400, 300), night_param(m, -400, 360), -250, 320), -150, 150)
+    out(m, em, unreal.MaterialProperty.MP_EMISSIVE_COLOR)
     out(m, const(m, 0.4, 0, 240), unreal.MaterialProperty.MP_ROUGHNESS)
     finish(m)
     return m
@@ -850,6 +906,24 @@ def main():
     lc.set_editor_property("atmosphere_sun_light", True)
     lc.set_editor_property("light_source_angle", 0.53)
     lc.set_editor_property("mobility", unreal.ComponentMobility.MOVABLE)
+    sun.tags = [unreal.Name("Sun")]
+    moon = spawn(unreal.DirectionalLight, (0, 0, 50000), (-40, 20, 0), "Moon")
+    mlc = moon.light_component
+    mlc.set_editor_property("intensity", 0.0)
+    mlc.set_editor_property("atmosphere_sun_light", True)
+    mlc.set_editor_property("atmosphere_sun_light_index", 1)
+    mlc.set_editor_property("light_color", unreal.Color(r=180, g=200, b=255, a=255))
+    mlc.set_editor_property("mobility", unreal.ComponentMobility.MOVABLE)
+    moon.tags = [unreal.Name("Moon")]
+    star_tex = tex(os.path.join(TOOLS_OUT, "textures", "T_Stars.png"))
+    if star_tex:
+        stars = spawn(unreal.StaticMeshActor, (0, 0, 0), label="Stars")
+        stars.static_mesh_component.set_static_mesh(unreal.load_asset("/Engine/BasicShapes/Sphere"))
+        stars.set_actor_scale3d(unreal.Vector(100000, 100000, 100000))
+        stars.static_mesh_component.set_material(0, stars_material(f"{mats}/M_Stars", star_tex))
+        stars.static_mesh_component.set_collision_profile_name("NoCollision")
+        stars.static_mesh_component.set_editor_property("cast_shadow", False)
+        stars.tags = [unreal.Name("Stars")]
     try:
         lc.set_editor_property("dynamic_shadow_distance_movable_light", 30000.0)
         lc.set_editor_property("cast_cloud_shadows", True)
@@ -876,7 +950,12 @@ def main():
     pp.set_editor_property("unbound", True)
     s = pp.settings
     s.set_editor_property("override_auto_exposure_bias", True)
-    s.set_editor_property("auto_exposure_bias", 0.3)
+    s.set_editor_property("auto_exposure_bias", 0.6)
+    # night must stay dark (otherwise auto exposure turns moonlight into daylight)
+    s.set_editor_property("override_auto_exposure_min_brightness", True)
+    s.set_editor_property("auto_exposure_min_brightness", 1.0)
+    s.set_editor_property("override_auto_exposure_max_brightness", True)
+    s.set_editor_property("auto_exposure_max_brightness", 16.0)
     s.set_editor_property("override_color_saturation", True)
     s.set_editor_property("color_saturation", unreal.Vector4(1.12, 1.12, 1.12, 1.0))
     s.set_editor_property("override_bloom_intensity", True)
@@ -932,7 +1011,8 @@ def main():
     try:
         place_keep = places.build({"spawn": spawn, "simple_material": simple_material, "emissive_material": emissive_material,
                                    "log": log, "mats": mats, "meta": meta, "tools_out": TOOLS_OUT, "import_folder": import_fbx_folder,
-                                   "waterfall_material": lambda: waterfall_material(f"{mats}/M_Waterfall", wn2), "water": m_water})
+                                   "waterfall_material": lambda: waterfall_material(f"{mats}/M_Waterfall", wn2), "water": m_water,
+                                   "window_material": lambda: window_material(f"{mats}/M_B_Windows", wn1)})
     except Exception as e:  # noqa: BLE001
         import traceback
         log("places FAILED: " + traceback.format_exc())

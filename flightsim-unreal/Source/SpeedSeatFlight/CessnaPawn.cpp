@@ -12,6 +12,8 @@
 #include "Materials/MaterialInterface.h"
 #include "CockpitLayout.h"
 #include "FlightAudio.h"
+#include "FlightDayNight.h"
+#include "FlightEggs.h"
 #include "AudioMixerBlueprintLibrary.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Engine/Engine.h"
@@ -221,6 +223,8 @@ void ACessnaPawn::BeginPlay()
 	FActorSpawnParameters Sp;
 	Sp.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 	Soundscape = GetWorld()->SpawnActor<AFlightSoundscape>(FVector::ZeroVector, FRotator::ZeroRotator, Sp);
+	GetWorld()->SpawnActor<AFlightDayNight>(FVector::ZeroVector, FRotator::ZeroRotator, Sp);
+	GetWorld()->SpawnActor<AFlightEggs>(FVector::ZeroVector, FRotator::ZeroRotator, Sp);
 	PrevFlapNotch = FlapNotch;
 	PrevTrim = Model.Controls.Trim;
 }
@@ -274,6 +278,7 @@ FGroundSample ACessnaPawn::QueryGround(const FVector& WorldNed) const
 	{
 		const UPrimitiveComponent* C = Hit.GetComponent();
 		S.bRunway = (C && C->ComponentHasTag(TEXT("Runway"))) || (Hit.GetActor() && Hit.GetActor()->ActorHasTag(TEXT("Runway")));
+		S.Normal = FVector(Hit.ImpactNormal.X, Hit.ImpactNormal.Y, -Hit.ImpactNormal.Z);
 		if (!S.bRunway)
 		{
 			// grass / sand is uneven: a few cm of bumps you feel through the gear and the seat
@@ -687,6 +692,10 @@ void ACessnaPawn::UpdateShots(float Dt)
 	FShot& S = Shots[ShotIndex];
 	if (ShotTimer == 0.f)
 	{
+		// "name@18.5": time of day for this shot
+		FString Base, HourStr;
+		if (S.Name.Split(TEXT("@"), &Base, &HourStr)) { AFlightDayNight::SetHour(FCString::Atof(*HourStr)); AFlightDayNight::SetSpeed(0.f); }
+		else AFlightDayNight::SetHour(11.f);
 		if (S.bPlane)
 		{
 			Model.ResetAirborne(S.PlaneNed, S.PlaneHeading, 50.f);
@@ -705,7 +714,9 @@ void ACessnaPawn::UpdateShots(float Dt)
 	const float Settle = ShotIndex == 0 ? 8.f : 4.f;
 	if (ShotTimer >= Settle && ShotTimer - Dt < Settle)
 	{
-		const FString File = FPaths::Combine(ShotDir, S.Name + TEXT(".png"));
+		FString ShotName = S.Name;
+		ShotName.Split(TEXT("@"), &ShotName, nullptr);
+		const FString File = FPaths::Combine(ShotDir, ShotName + TEXT(".png"));
 		FScreenshotRequest::RequestScreenshot(File, false, false);
 		UE_LOG(LogTemp, Display, TEXT("Shot %s"), *File);
 	}
