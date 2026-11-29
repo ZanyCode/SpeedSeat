@@ -23,6 +23,8 @@
 #include "UnrealClient.h"
 #include "Misc/Paths.h"
 #include "Misc/FileHelper.h"
+#include "RenderCore.h"
+#include "RHI.h"
 
 namespace
 {
@@ -751,6 +753,14 @@ void ACessnaPawn::UpdateShots(float Dt)
 	AnimateParts(Dt);
 	ShotTimer += Dt;
 	const float Settle = ShotIndex == 0 ? 8.f : 4.f;
+	if (ShotTimer > Settle - 2.f && ShotTimer < Settle)
+	{
+		PerfFrame += Dt * 1000.0;
+		PerfGame += FPlatformTime::ToMilliseconds(GGameThreadTime);
+		PerfRender += FPlatformTime::ToMilliseconds(GRenderThreadTime);
+		PerfGpu += FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles());
+		++PerfN;
+	}
 	if (ShotTimer >= Settle && ShotTimer - Dt < Settle)
 	{
 		FString ShotName = S.Name;
@@ -758,6 +768,12 @@ void ACessnaPawn::UpdateShots(float Dt)
 		const FString File = FPaths::Combine(ShotDir, ShotName + TEXT(".png"));
 		FScreenshotRequest::RequestScreenshot(File, false, false);
 		UE_LOG(LogTemp, Display, TEXT("Shot %s"), *File);
+		if (PerfN > 0)
+		{
+			UE_LOG(LogTemp, Display, TEXT("ShotPerf %s frame=%.1f ms game=%.1f ms render=%.1f ms gpu=%.1f ms (%d frames)"), *ShotName,
+				PerfFrame / PerfN, PerfGame / PerfN, PerfRender / PerfN, PerfGpu / PerfN, PerfN);
+		}
+		PerfFrame = PerfGame = PerfRender = PerfGpu = 0; PerfN = 0;
 	}
 	if (ShotTimer > Settle + 1.f)
 	{
