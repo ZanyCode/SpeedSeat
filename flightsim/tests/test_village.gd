@@ -22,7 +22,7 @@ func test_layout_places_the_village() -> String:
 			return "house %d stands in the water (%.2f m)" % [i, float(h["ground_min"])]
 		if float(h["floor_y"]) < float(h["ground_max"]):
 			return "house %d floor below ground" % i
-		for rd: PackedVector2Array in VillageLayout.island_roads():
+		for rd: PackedVector2Array in Island.roads():
 			for k in rd.size() - 1:
 				if Geometry2D.get_closest_point_to_segment(p, rd[k], rd[k + 1]).distance_to(p) < 4.0:
 					return "house %d on a road" % i
@@ -98,4 +98,33 @@ func test_lights_follow_the_sun() -> String:
 	var night: float = script.call("lights_for_hour", 22.0)
 	if noon > 0.01 or dusk < 0.5 or night < 0.99:
 		return "lights noon %.2f dusk %.2f night %.2f" % [noon, dusk, night]
+	return ""
+
+
+## Night: lit windows, lamps and the church are glow sprites with a minimum screen size
+## (one MultiMesh) plus light pools under the lamps and on the church.
+func test_night_lights() -> String:
+	var root := Node3D.new()
+	add_child(root)
+	var v: Node3D = load("res://scripts/world/village.gd").new()
+	v.name = "Village"
+	root.add_child(v)
+	var stats: Dictionary = v.get("stats")
+	var mmi := v.get_node_or_null("Village_Glow") as MultiMeshInstance3D
+	var pools := v.get_node_or_null("Village_LightPools") as MeshInstance3D
+	var n_glow := mmi.multimesh.instance_count if mmi else 0
+	var pool_tris := int(stats.get("pool_tris", 0))
+	var min_px := 99.0
+	# (The headless dummy renderer keeps no MultiMesh instance data: read the source list.)
+	for g: Array in v.get("_glows"):
+		min_px = minf(min_px, float(g[3]))
+	root.queue_free()
+	if mmi == null or pools == null:
+		return "night light nodes missing"
+	if n_glow < 100 or n_glow != int(stats.get("glows", -1)):
+		return "%d glow sprites (stats %s)" % [n_glow, str(stats.get("glows"))]
+	if min_px < 1.5:
+		return "glow sprite minimum size %.1f px" % min_px
+	if pool_tris < 100:
+		return "%d light-pool triangles" % pool_tris
 	return ""

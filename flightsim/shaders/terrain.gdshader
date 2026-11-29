@@ -28,13 +28,14 @@ uniform vec3 c_rock : source_color = vec3(0.25, 0.23, 0.22);
 uniform vec3 c_dirt : source_color = vec3(0.56, 0.42, 0.30);
 uniform vec3 c_mud : source_color = vec3(0.26, 0.24, 0.18);
 uniform vec3 c_meadow : source_color = vec3(0.29, 0.36, 0.14);
+uniform vec3 c_road : source_color = vec3(0.80, 0.67, 0.47);   // dusty ochre roads and paths
 uniform vec3 seafloor_color : source_color = vec3(0.90, 0.85, 0.70);
 uniform vec3 seagrass_color : source_color = vec3(0.36, 0.42, 0.24);
 uniform vec3 canopy_color : source_color = vec3(0.07, 0.17, 0.04);
 
 uniform vec4 roads[24];          // segments x0, z0, x1, z1
 uniform int road_count = 0;
-uniform float road_width = 3.2;
+uniform float road_width = 2.5;   // island.gd sets Island.ROAD_WIDTH
 uniform vec4 paths[32];          // village footpaths (segments), narrower than roads
 uniform int path_count = 0;
 uniform float path_width = 1.3;
@@ -135,6 +136,8 @@ void fragment() {
 		wl[i] *= 1.0 - road;
 	}
 	wl[7] += road;
+	// Share of the dirt layer that is road (dusty ochre) rather than laterite patches.
+	float road_share = clamp(road / max(wl[7], 1e-3), 0.0, 1.0);
 
 	vec3 tints[10] = vec3[10](c_sand, c_wet, c_grass, c_dry, c_forest, c_moss, c_rock, c_dirt, c_mud, c_meadow);
 	float scales[10] = float[10](5.0, 6.0, 7.0, 6.5, 6.0, 8.0, 7.0, 6.0, 7.0, 6.0);
@@ -153,7 +156,7 @@ void fragment() {
 		if (wi < 0.004) {
 			continue;
 		}
-		vec3 tc = tints[i];
+		vec3 tc = i == 7 ? mix(c_dirt, c_road, road_share) : tints[i];
 		vec3 sample_c = vec3(0.46);
 		if (textured > 0.0) {
 			vec3 ln;

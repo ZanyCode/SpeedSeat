@@ -286,7 +286,7 @@ func _excluded(x: float, z: float, small: bool, strip := -1.0) -> bool:
 				return true
 	# Dirt roads.
 	var clear := 3.5 if small else 6.5
-	for road in Island.ROADS:
+	for road: PackedVector2Array in Island.roads():
 		for i in road.size() - 1:
 			var a: Vector2 = road[i]
 			var b: Vector2 = road[i + 1]
@@ -316,6 +316,50 @@ func _add_village_exclusions() -> void:
 	_exclusions.append_array(VillageLayout.exclusion_zones())
 	_path_segs = VillageLayout.path_segments()
 	_path_box = VillageLayout.path_box()
+
+
+## Village gardens (VillageLayout): bananas, fruit trees, flower beds and flamboyants in
+## the yards, closer to the houses than the random scatter may come. Same records, near
+## sets and impostors as every other plant.
+func _village_gardens(far: Array) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = SEED + 777
+	var stride := Island.NX + 1
+	var sizes := [FAR_CHUNK_BIG, FAR_CHUNK_MID, FAR_CHUNK_SMALL]
+	for g: Array in VillageLayout.data().get("gardens", []):
+		var si: int = _sp_index.get(g[0], -1)
+		if si < 0 or not _sp_ok[si]:
+			continue
+		var sp: Dictionary = SPECIES[si]
+		var p: Vector3 = g[1]
+		var rec := _record(si, p.x, p.y, p.z, rng, Island.grid_index(p.x, p.z), stride, 1.0)
+		var sc: float = g[2]
+		for k: int in [0, 1, 2, 4, 5, 6, 8, 9, 10]:
+			rec[k] = float(rec[k]) * sc
+		if float(g[3]) > 0.0:
+			rec[19] = float(g[3])
+		var key := _cell_key(p.x, p.z)
+		var cs: Dictionary = _cells[si]
+		if not cs.has(key):
+			cs[key] = [PackedFloat32Array(), PackedFloat32Array(), PackedFloat32Array(), PackedFloat32Array()]
+		var q := GraphicsSettings._hash_bucket(p.x, p.z) / 16
+		var arr: PackedFloat32Array = cs[key][q]
+		arr.append_array(PackedFloat32Array(rec))
+		cs[key][q] = arr
+		if not _cell_y.has(key):
+			_cell_y[key] = p.y
+		counts[sp.id] += 1
+		if float(sp.far) <= 0.0:
+			continue
+		rec[12] = float(si)
+		var grp: int = sp.group
+		var fk := 0 if grp == Group.TREE or grp == Group.PALM else (1 if grp == Group.BUSH else 2)
+		var csz: float = sizes[fk]
+		var fkey := int(floorf((p.x - Island.GRID_X0) / csz)) + int(floorf((p.z - Island.GRID_Z0) / csz)) * 1000
+		if far[fk].has(fkey):
+			(far[fk][fkey] as Array).append_array(rec)
+		else:
+			far[fk][fkey] = rec
 
 
 ## Keeps plants and rocks off the Life module's sites (beach bar, castaway text, waterfall,
@@ -404,6 +448,7 @@ func _scatter() -> void:
 	_band_near.clear()
 	_band_far.clear()
 	_band_noise.clear()
+	_village_gardens(far)
 
 	# Near MultiMeshes: one per species, buffers filled by _rebuild_near().
 	for si in SPECIES.size():

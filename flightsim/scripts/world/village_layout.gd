@@ -58,22 +58,6 @@ static func path_box() -> Rect2:
 	return r.grow(4.0)
 
 
-## Island.ROADS as real PackedVector2Arrays. The typed const literal keeps its rows as
-## plain Arrays while the compiler treats them as PackedVector2Array, so in Godot 4.7.1 any
-## typed access (`for road in ROADS`, `var r: PackedVector2Array = ROADS[i]`) reads 24 zero
-## points. Going through an untyped Array and copying element by element is safe.
-static func island_roads() -> Array[PackedVector2Array]:
-	var out: Array[PackedVector2Array] = []
-	var all: Array = Island.ROADS
-	for k in all.size():
-		var row: Variant = all[k]
-		var pts := PackedVector2Array()
-		for v: Variant in row:
-			pts.append(v as Vector2)
-		out.append(pts)
-	return out
-
-
 static func gh(p: Vector2) -> float:
 	return Island.grid_height(p.x, p.y)
 
@@ -159,7 +143,7 @@ static func _compute() -> Dictionary:
 		avoid.append(Vector3(vb.x, vb.z, 45.0))
 	var exclusions: Array[Vector3] = []
 	var near_road := func(p: Vector2, clear: float) -> bool:
-		for rd: PackedVector2Array in island_roads():
+		for rd: PackedVector2Array in Island.roads():
 			for i in rd.size() - 1:
 				if Geometry2D.get_closest_point_to_segment(p, rd[i], rd[i + 1]).distance_to(p) < clear:
 					return true
@@ -231,11 +215,9 @@ static func _compute() -> Dictionary:
 				continue
 			houses.append(hs)
 			avoid.append(Vector3(p.x, p.y, r))
-			exclusions.append(Vector3(p.x, p.y, r + 2.5))
-			doors.append(p + face * (dd * 0.5 + 2.6))
 
 	# Houses along the main roads into the village (facing the road), up to ~230 m inland.
-	for rd: PackedVector2Array in island_roads():
+	for rd: PackedVector2Array in Island.roads():
 		for i in rd.size() - 1:
 			var a: Vector2 = rd[i]
 			var c: Vector2 = rd[i + 1]
@@ -266,8 +248,6 @@ static func _compute() -> Dictionary:
 						continue
 					houses.append(hs)
 					avoid.append(Vector3(p.x, p.y, r))
-					exclusions.append(Vector3(p.x, p.y, r + 2.5))
-					doors.append(p + face * (dd * 0.5 + 2.6))
 
 	# Fishermen's houses on stilts at the waterline (both ends of the beach).
 	for off: float in [-118.0, -96.0, 92.0, 116.0, 150.0]:
@@ -302,6 +282,9 @@ static func _compute() -> Dictionary:
 		hs["floor_y"] = floor_y
 		hs["stilts"] = hs["kind"] == "stilt" or floor_y - float(hs["ground_min"]) > 1.5
 		hs["lit"] = hr.randf()
+		var hw2: float = float(hs["w"]) * 0.5
+		hs["door_x"] = 0.0 if hr.randf() < 0.6 or hs["kind"] == "stilt" else hw2 * 0.42 * (1.0 if hr.randf() < 0.5 else -1.0)
+		hs["veranda_d"] = hr.randf_range(2.0, 2.6)
 
 	# Church: up the slope behind the middle of the road, with a small plaza.
 	var church := {}
@@ -338,6 +321,136 @@ static func _compute() -> Dictionary:
 
 	d["houses"] = houses
 
+	# Plant-free zones hug the houses (footprint + veranda) so gardens can come close;
+	# doors (for the footpaths) at the foot of the steps.
+	for hs: Dictionary in houses:
+		var p: Vector2 = hs["pos"]
+		var face: Vector2 = hs["face"]
+		var side := Vector2(face.y, -face.x)
+		var vd: float = hs["veranda_d"] if hs["veranda"] else 0.8
+		var dd: float = hs["d"]
+		var c := p + face * vd * 0.5
+		exclusions.append(Vector3(c.x, c.y, 0.5 * Vector2(float(hs["w"]) + 0.6, dd + vd + 0.6).length()))
+		if hs["kind"] != "stilt":
+			doors.append(p + side * float(hs["door_x"]) + face * (dd * 0.5 + vd + 1.2))
+
+	# Gardens: hedges and flowering bushes (Village draws them), banana clumps, fruit trees
+	# and flower beds (Vegetation plants them with its own species, inside the yards).
+	var on_house := func(q: Vector2, margin: float) -> bool:
+		for hs: Dictionary in houses:
+			var rel: Vector2 = q - (hs["pos"] as Vector2)
+			var fc: Vector2 = hs["face"]
+			var lz := rel.dot(fc)
+			var lx := rel.dot(Vector2(fc.y, -fc.x))
+			var vd: float = hs["veranda_d"] if hs["veranda"] else 0.9
+			if absf(lx) < float(hs["w"]) * 0.5 + margin and lz > -float(hs["d"]) * 0.5 - margin \
+					and lz < float(hs["d"]) * 0.5 + vd + margin:
+				return true
+		for b: Dictionary in [church, shop]:
+			if not b.is_empty() and (b["pos"] as Vector2).distance_to(q) < maxf(float(b["w"]), float(b["d"])) * 0.6 + 3.0 + margin:
+				return true
+		return false
+	var gardens: Array = []   # [species id, Vector3, scale, bloom]
+	var hedges: Array = []    # [Vector3 a, Vector3 b]
+	var blooms: Array = []    # [Vector3, radius, Color]
+	var plots: Array = []     # [Vector3 centre, Vector2 face, width, depth]
+	var bloom_cols := [Color(0.85, 0.15, 0.55), Color(0.95, 0.35, 0.20), Color(0.98, 0.75, 0.20), Color(0.92, 0.20, 0.25)]
+	var g_ok := func(q: Vector2, margin: float) -> bool:
+		return not on_house.call(q, margin) and not near_road.call(q, 3.4) and gh(q) > 1.2
+	for hs: Dictionary in houses:
+		if hs["kind"] == "stilt":
+			continue
+		var gr := RandomNumberGenerator.new()
+		gr.seed = int(hs["seed"]) + 101
+		var p: Vector2 = hs["pos"]
+		var fc: Vector2 = hs["face"]
+		var sd := Vector2(fc.y, -fc.x)
+		var hw: float = float(hs["w"]) * 0.5
+		var hd: float = float(hs["d"]) * 0.5
+		var vd: float = hs["veranda_d"] if hs["veranda"] else 0.9
+		var loc := func(lx: float, lz: float) -> Vector2: return p + sd * lx + fc * lz
+		var put := func(id: String, lx: float, lz: float, sc: float, margin: float, bloom := 0.0) -> void:
+			var q: Vector2 = loc.call(lx, lz)
+			if g_ok.call(q, margin):
+				gardens.append([id, Vector3(q.x, gh(q), q.y), sc, bloom])
+		# Bananas at the back corners, a fruit tree behind, flower beds beside the veranda.
+		for k in gr.randi_range(1, 3):
+			var sx := -1.0 if gr.randf() < 0.5 else 1.0
+			put.call("banana", sx * (hw + gr.randf_range(1.2, 3.5)), -hd - gr.randf_range(0.5, 4.0), gr.randf_range(0.8, 1.1), 0.8)
+		# Small fenced vegetable plot behind the house (Village draws the fence and the rows).
+		var plot_z := 0.0
+		if gr.randf() < 0.45:
+			var pw := gr.randf_range(3.6, 5.0)
+			var pd := gr.randf_range(2.8, 3.6)
+			var px := gr.randf_range(-hw * 0.4, hw * 0.4)
+			var pz := -hd - 1.4 - pd * 0.5
+			var ok := true
+			for c2: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1), Vector2.ZERO]:
+				if not g_ok.call(loc.call(px + c2.x * pw * 0.5, pz + c2.y * pd * 0.5), 0.3):
+					ok = false
+					break
+			if ok:
+				var pc: Vector2 = loc.call(px, pz)
+				plots.append([Vector3(pc.x, gh(pc), pc.y), fc, pw, pd])
+				exclusions.append(Vector3(pc.x, pc.y, 0.5 * Vector2(pw, pd).length() + 0.3))
+				plot_z = pz - pd * 0.5
+		# Fruit trees: mango (a small round-crowned canopy tree), breadfruit or a twisted
+		# almond behind, sometimes a second one beside the house.
+		var fruit := ["canopy", "breadfruit", "twisted"]
+		var fsc := {"canopy": [0.48, 0.62], "breadfruit": [0.65, 0.85], "twisted": [0.6, 0.8]}
+		if gr.randf() < 0.85:
+			var fid: String = fruit[gr.randi() % 3]
+			put.call(fid, gr.randf_range(-hw, hw), minf(-hd - gr.randf_range(4.5, 7.5), plot_z - 3.0),
+				gr.randf_range(fsc[fid][0], fsc[fid][1]), 2.5)
+		if gr.randf() < 0.6:
+			var fid: String = fruit[gr.randi() % 3]
+			var sx := -1.0 if gr.randf() < 0.5 else 1.0
+			put.call(fid, sx * (hw + gr.randf_range(4.0, 6.0)), gr.randf_range(-hd, hd * 0.5),
+				gr.randf_range(fsc[fid][0], fsc[fid][1]), 2.5)
+		for k in gr.randi_range(2, 4):
+			var sx := -1.0 if k % 2 == 0 else 1.0
+			put.call("calathea", sx * (hw + gr.randf_range(0.7, 1.4)), gr.randf_range(-hd + 0.5, hd + vd), gr.randf_range(0.9, 1.3), 0.3)
+		if gr.randf() < 0.4:
+			var sx := -1.0 if gr.randf() < 0.5 else 1.0
+			put.call("seagrape", sx * (hw + 3.0), hd + vd + gr.randf_range(0.0, 1.5), gr.randf_range(0.6, 0.8), 1.0)
+		# Front hedge with a gate at the steps, set back from the road.
+		var hz := hd + vd + 1.7
+		for k in 4:
+			if not near_road.call(loc.call(0.0, hz), 3.6) and not near_road.call(loc.call(-hw - 1.5, hz), 3.6) \
+					and not near_road.call(loc.call(hw + 1.5, hz), 3.6):
+				break
+			hz -= 0.4
+		if hz > hd + vd + 0.5 and gr.randf() < 0.75:
+			var gate: float = hs["door_x"]
+			for seg: Vector2 in [Vector2(-hw - 1.5, gate - 0.9), Vector2(gate + 0.9, hw + 1.5)]:
+				if seg.y - seg.x < 1.0:
+					continue
+				var a: Vector2 = loc.call(seg.x, hz)
+				var b: Vector2 = loc.call(seg.y, hz)
+				hedges.append([Vector3(a.x, gh(a), a.y), Vector3(b.x, gh(b), b.y)])
+			# Bougainvillea / hibiscus at the hedge ends.
+			for sx: float in [-1.0, 1.0]:
+				if gr.randf() < 0.6:
+					var q: Vector2 = loc.call(sx * (hw + 1.9), hz)
+					if g_ok.call(q, 0.2):
+						blooms.append([Vector3(q.x, gh(q), q.y), gr.randf_range(0.7, 1.1), bloom_cols[gr.randi() % bloom_cols.size()]])
+	# Flamboyant trees in flower on the church plaza and along the beach road.
+	if not church.is_empty():
+		var cpos: Vector2 = church["pos"]
+		var cf: Vector2 = church["face"]
+		for sx: float in [-1.0, 1.0]:
+			var q := cpos + cf * 12.0 + Vector2(cf.y, -cf.x) * sx * 9.0
+			if g_ok.call(q, 3.0):
+				gardens.append(["umbrella", Vector3(q.x, gh(q), q.y), 0.75, 1.0])
+	for foff: float in [-150.0, -110.0, -75.0, 40.0, 70.0, 110.0, 140.0]:
+		var q: Vector2 = at.call(foff, road_at.call(foff) - 14.0)
+		if g_ok.call(q, 2.0):
+			gardens.append(["umbrella", Vector3(q.x, gh(q), q.y), 0.7, 1.0])
+	d["gardens"] = gardens
+	d["hedges"] = hedges
+	d["blooms"] = blooms
+	d["plots"] = plots
+
 	# Footpaths: each door to its nearest point on the road; the jetty and the shop to the road.
 	var paths := PackedVector4Array()
 	var to_road := func(p: Vector2) -> Vector2:
@@ -352,7 +465,7 @@ static func _compute() -> Dictionary:
 	# (Only on grass: across the open sand people just walk.)
 	var main_road := func(p: Vector2) -> Vector2:
 		var best: Vector2 = to_road.call(p)
-		for rd: PackedVector2Array in island_roads():
+		for rd: PackedVector2Array in Island.roads():
 			for i in rd.size() - 1:
 				var q := Geometry2D.get_closest_point_to_segment(p, rd[i], rd[i + 1])
 				if q.distance_squared_to(p) < best.distance_squared_to(p):
@@ -411,7 +524,7 @@ static func _compute() -> Dictionary:
 	var poff := -ROAD_OFF + 4.0
 	while poff < ROAD_OFF:
 		for sd: float in [-1.0, 1.0]:
-			if rng.randf() < 0.25:
+			if rng.randf() < 0.4:
 				continue
 			var ps: float = road_at.call(poff) + sd * rng.randf_range(4.5, 6.5)
 			if sd > 0.0:
@@ -429,6 +542,16 @@ static func _compute() -> Dictionary:
 			if clashes.call(pp, 2.0) or jstart.distance_to(pp) < 8.0:
 				continue
 			palms.append(_palm(rng, pp, ts))
+	# A few old palms on the land side lean right across the road (own RNG, so the rest
+	# of the layout stays put).
+	var lr := RandomNumberGenerator.new()
+	lr.seed = SEED + 77
+	var poff2 := -ROAD_OFF + 30.0
+	while poff2 < ROAD_OFF - 20.0:
+		var lpp: Vector2 = at.call(poff2, road_at.call(poff2) - lr.randf_range(3.3, 3.8))
+		if not clashes.call(lpp, 1.5) and jstart.distance_to(lpp) > 10.0:
+			palms.append(_palm(lr, lpp, ts, lr.randf_range(0.26, 0.34), true))
+		poff2 += lr.randf_range(45.0, 70.0)
 	d["palms"] = palms
 
 	# Street lamps along the road (glow at dusk).
@@ -437,7 +560,7 @@ static func _compute() -> Dictionary:
 	while loff < ROAD_OFF:
 		var lp: Vector2 = at.call(loff, road_at.call(loff) + 3.2)
 		lamps.append(Vector3(lp.x, gh(lp), lp.y))
-		loff += 45.0
+		loff += 30.0
 	d["lamps"] = lamps
 
 	# People (Life draws them with its crowd shader): verandas, road, boats, rum shop, church.
@@ -493,10 +616,10 @@ static func _compute() -> Dictionary:
 	return d
 
 
-static func _palm(rng: RandomNumberGenerator, p: Vector2, ts: Vector2) -> Array:
-	var tall := rng.randf() < 0.6
+static func _palm(rng: RandomNumberGenerator, p: Vector2, ts: Vector2, lean_rad := -1.0, force_tall := false) -> Array:
+	var tall := rng.randf() < 0.6 or force_tall
 	var sc := rng.randf_range(0.85, 1.15) * (1.0 if tall else 1.2)
 	# Lean towards the sea (palms reach for the light over the beach).
-	var lean := Basis(Vector3(ts.y, 0, -ts.x), rng.randf_range(0.0, 0.16))
+	var lean := Basis(Vector3(ts.y, 0, -ts.x), rng.randf_range(0.0, 0.16) if lean_rad < 0.0 else lean_rad)
 	var xf := Transform3D(lean * Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * sc), Vector3(p.x, gh(p) - 0.2, p.y))
 	return [xf, "palm_a" if tall else "palm_c"]

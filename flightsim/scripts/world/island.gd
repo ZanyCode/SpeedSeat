@@ -51,17 +51,52 @@ const PEAKS: Array[Vector4] = [
 
 ## Pitons-style volcanic plug on the western coast: (x, z, base radius, height).
 const SPIRE := Vector4(-1380.0, -880.0, 260.0, 255.0)
-## Village (cultivated land around it); vegetation.gd builds the houses here.
+## Village (cultivated land around it); the Village module (village.gd, VillageLayout)
+## builds the houses, church and harbour here.
 const VILLAGE_CENTER := Vector2(1160.0, 600.0)
 
 ## Dirt roads (polylines, XZ) drawn by the terrain shader and kept free of trees:
-## airport apron -> village, village -> hillside gardens.
-const ROADS: Array[PackedVector2Array] = [
+## airport apron -> village, village -> hillside gardens. Read them through roads() /
+## road_segments(): plain nested Arrays on purpose, because a typed
+## `const ROADS: Array[PackedVector2Array]` keeps its rows as plain Arrays and every typed
+## access (`for road in ROADS`, `var r: PackedVector2Array = ROADS[i]`) then read 24 zero
+## points in Godot 4.7.1, which hid the roads and broke the vegetation road clearance.
+const ROAD_POINTS := [
 	[Vector2(112.0, 412.0), Vector2(320.0, 404.0), Vector2(600.0, 428.0), Vector2(840.0, 492.0),
 		Vector2(1010.0, 556.0), Vector2(1160.0, 600.0)],
 	[Vector2(1160.0, 600.0), Vector2(1255.0, 470.0), Vector2(1320.0, 300.0), Vector2(1460.0, 140.0),
 		Vector2(1560.0, 40.0)],
 ]
+## Road width (m) as drawn by the terrain shader (solid core plus a soft dusty edge).
+const ROAD_WIDTH := 2.5
+
+static var _roads: Array[PackedVector2Array] = _build_roads()
+
+
+## The road polylines as real PackedVector2Arrays (built once at class load, so it is safe
+## to call from the vegetation worker threads).
+static func roads() -> Array[PackedVector2Array]:
+	return _roads
+
+
+## The roads as (x0, z0, x1, z1) segments, as the terrain shader takes them.
+static func road_segments() -> PackedVector4Array:
+	var segs := PackedVector4Array()
+	for road: PackedVector2Array in _roads:
+		for i in road.size() - 1:
+			segs.append(Vector4(road[i].x, road[i].y, road[i + 1].x, road[i + 1].y))
+	return segs
+
+
+static func _build_roads() -> Array[PackedVector2Array]:
+	var out: Array[PackedVector2Array] = []
+	for row: Array in ROAD_POINTS:
+		var pts := PackedVector2Array()
+		for v: Vector2 in row:
+			pts.append(v)
+		out.append(pts)
+	return out
+
 
 static var _n_coast: FastNoiseLite
 static var _n_hills: FastNoiseLite
@@ -312,6 +347,10 @@ static func _ravine_depth(dist: float, ang: float) -> float:
 
 static func _sand_weight(x: float, z: float, h: float, d: float) -> float:
 	var bw := 70.0 + 30.0 * _n_detail.get_noise_2d(x * 0.7, z * 0.7)
+	# The village bay is very flat: a 100+ m strand read as a bare plain there. Keep a
+	# ~35-45 m beach and let the grass (palms, gardens) come down to it.
+	var vdist := Vector2(x - VILLAGE_CENTER.x, z - VILLAGE_CENTER.y).length()
+	bw *= lerpf(0.45, 1.0, smoothstep(300.0, 520.0, vdist))
 	return (1.0 - smoothstep(bw * 0.55, bw, d)) * (1.0 - smoothstep(4.5, 8.0, h))
 
 
@@ -497,7 +536,7 @@ static func grid_heights() -> PackedFloat32Array:
 
 # ---------------------------------------------------------------- the mesh ---
 
-## The terrain ShaderMaterial (Vegetation adds the village footpaths to it).
+## The terrain ShaderMaterial (Village adds its footpaths and the beach road to it).
 var terrain_material: ShaderMaterial
 
 
@@ -511,12 +550,11 @@ func _ready() -> void:
 	mat.set_shader_parameter("detail_tex", WorldNoiseTextures.detail_texture())
 	mat.set_shader_parameter("albedo_tex", load("res://assets/terrain/terrain_albedo.jpg"))
 	mat.set_shader_parameter("normal_tex", load("res://assets/terrain/terrain_normal.jpg"))
-	var segs := PackedVector4Array()
-	for road in ROADS:
-		for i in road.size() - 1:
-			segs.append(Vector4(road[i].x, road[i].y, road[i + 1].x, road[i + 1].y))
+	var segs := road_segments()
 	mat.set_shader_parameter("roads", segs)
 	mat.set_shader_parameter("road_count", segs.size())
+	mat.set_shader_parameter("road_width", ROAD_WIDTH)
+	_coast_rect = _village_coast_rect()
 	var idx0 := _grid_indices(CHUNK_CELLS)
 	var idx1 := _grid_indices(LOD1_CELLS)
 	var chunks := 0
@@ -545,6 +583,8 @@ func _ready() -> void:
 			add_child(lod1)
 	for i in CAYS.size():
 		add_child(_cay_patch(CAYS[i], mat, i))
+	if _coast_rect.has_area():
+		add_child(_coast_patch(_coast_rect, mat))
 	print("Island: grid %d ms, %d chunks, total %d ms" % [last_build_ms, chunks, Time.get_ticks_msec() - t0])
 
 
@@ -562,6 +602,124 @@ func _publish_zone_texture() -> void:
 	RenderingServer.global_shader_parameter_set("veg_zone_tex", ImageTexture.create_from_image(img))
 	RenderingServer.global_shader_parameter_set("veg_zone_rect", Vector4(GRID_X0 - CELL * 0.5,
 		GRID_Z0 - CELL * 0.5, (NX + 1) * CELL, (NZ + 1) * CELL))
+
+
+## Village shore: the 20 m grid draws the waterline of the flat bay as big zigzag
+## triangles. A fine 4 m patch covers the shore band (coarse LOD0 sunk underneath). Near the
+## waterline it uses the exact height function with the same gentle ramp as the cays; away
+## from it, and towards the patch border, it follows the grid surface exactly, so props
+## placed with grid_height() stay on the ground and the border has no seam.
+const COAST_PATCH_STEP := 4.0
+const COAST_PATCH_BLEND := 16.0
+static var _coast_rect := Rect2()
+
+
+static func _village_coast_rect() -> Rect2:
+	ensure_grid()
+	var r := Rect2()
+	var first := true
+	for rr in NZ + 1:
+		var z := GRID_Z0 + rr * CELL
+		if absf(z - VILLAGE_CENTER.y) > 420.0:
+			continue
+		for c in NX + 1:
+			var x := GRID_X0 + c * CELL
+			if Vector2(x - VILLAGE_CENTER.x, z - VILLAGE_CENTER.y).length() > 420.0:
+				continue
+			if absf(_gd[rr * (NX + 1) + c]) > 30.0:
+				continue
+			if first:
+				r = Rect2(x, z, 0.0, 0.0)
+				first = false
+			else:
+				r = r.expand(Vector2(x, z))
+	if first:
+		return Rect2()
+	r = r.grow(COAST_PATCH_BLEND + 24.0)
+	r.position = (r.position / COAST_PATCH_STEP).floor() * COAST_PATCH_STEP
+	r.size = (r.size / COAST_PATCH_STEP).ceil() * COAST_PATCH_STEP
+	return r
+
+
+## Bilinear sample of a per-grid-vertex colour array.
+static func _grid_color(arr: PackedColorArray, x: float, z: float) -> Color:
+	var fx := clampf((x - GRID_X0) / CELL, 0.0, NX - 0.001)
+	var fz := clampf((z - GRID_Z0) / CELL, 0.0, NZ - 0.001)
+	var c := int(fx)
+	var r := int(fz)
+	var i := r * (NX + 1) + c
+	var c0 := arr[i].lerp(arr[i + 1], fx - c)
+	var c1 := arr[i + NX + 1].lerp(arr[i + NX + 2], fx - c)
+	return c0.lerp(c1, fz - r)
+
+
+func _coast_patch(rect: Rect2, mat: Material) -> MeshInstance3D:
+	var st := COAST_PATCH_STEP
+	var nx := int(rect.size.x / st)
+	var nz := int(rect.size.y / st)
+	var w := nx + 1
+	var center := rect.get_center()
+	var hs := PackedFloat32Array()
+	hs.resize(w * (nz + 1))
+	var cols := PackedColorArray()
+	var uv1 := PackedVector2Array()
+	var uv2 := PackedVector2Array()
+	for r in nz + 1:
+		for c in nx + 1:
+			var x := rect.position.x + c * st
+			var z := rect.position.y + r * st
+			var e := _eval(x, z)
+			var d := e.y
+			var grid_h := grid_height(x, z)
+			var fine := lerpf(d * 0.012, e.x, smoothstep(6.0, 16.0, absf(d)))
+			var edge := minf(minf(x - rect.position.x, rect.end.x - x), minf(z - rect.position.y, rect.end.y - z))
+			var k := smoothstep(0.0, COAST_PATCH_BLEND, edge) * (1.0 - smoothstep(20.0, 40.0, absf(d)))
+			hs[r * w + c] = lerpf(grid_h + 0.04, fine + 0.06, k)
+			var cw := _grid_color(_gc, x, z)
+			var zn := _grid_color(_gz, x, z)
+			if fine < 0.0 and k > 0.5:
+				cw.r = 1.0  # seafloor is sand
+			cols.append(cw)
+			uv1.append(Vector2(zn.r, zn.g))
+			uv2.append(Vector2(zn.b, zn.a))
+	var verts := PackedVector3Array()
+	var norms := PackedVector3Array()
+	verts.resize(w * (nz + 1))
+	norms.resize(w * (nz + 1))
+	for r in nz + 1:
+		for c in nx + 1:
+			var i := r * w + c
+			var hl := hs[r * w + maxi(c - 1, 0)]
+			var hr := hs[r * w + mini(c + 1, nx)]
+			var hu := hs[maxi(r - 1, 0) * w + c]
+			var hd := hs[mini(r + 1, nz) * w + c]
+			var dx := (hr - hl) / (st * float(mini(c + 1, nx) - maxi(c - 1, 0)))
+			var dz := (hd - hu) / (st * float(mini(r + 1, nz) - maxi(r - 1, 0)))
+			verts[i] = Vector3(rect.position.x + c * st - center.x, hs[i], rect.position.y + r * st - center.y)
+			norms[i] = Vector3(-dx, 1.0, -dz).normalized()
+	var idx := PackedInt32Array()
+	for r in nz:
+		for c in nx:
+			var i00 := r * w + c
+			idx.append_array([i00, i00 + 1, i00 + w, i00 + 1, i00 + w + 1, i00 + w])
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_NORMAL] = norms
+	arrays[Mesh.ARRAY_COLOR] = cols
+	arrays[Mesh.ARRAY_TEX_UV] = uv1
+	arrays[Mesh.ARRAY_TEX_UV2] = uv2
+	arrays[Mesh.ARRAY_INDEX] = idx
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	mesh.surface_set_material(0, mat)
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	mi.name = "CoastPatch_Village"
+	mi.position = Vector3(center.x, 0.0, center.y)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	mi.visibility_range_end = LOD0_RANGE + CHUNK_CELLS * CELL * 0.71 + rect.size.length() * 0.5
+	return mi
 
 
 ## The 20 m grid draws the small cays as octagons: a 4 m mesh from the exact height
@@ -702,6 +860,8 @@ func _chunk_instance(c0: int, r0: int, stride: int, idx: PackedInt32Array, mat: 
 					break
 			# Under a cay patch (fine 4 m mesh, see _cay_patch) the coarse LOD0 grid would
 			# poke through along the waterline as a zigzag: sink it out of the way.
+			if stride == 1 and _coast_rect.grow(-COAST_PATCH_BLEND).has_point(Vector2(x, z)) and absf(_gd[gi]) < 60.0:
+				y -= 1.5
 			if stride == 1:
 				for cay in CAYS:
 					if absf(x - cay.x) < cay.z + 40.0 and absf(z - cay.y) < cay.w + 40.0:

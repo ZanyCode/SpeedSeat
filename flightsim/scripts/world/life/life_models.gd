@@ -593,7 +593,8 @@ static func skier(b: LifeMeshBuilder, rope_len: float) -> void:
 	b.box(Transform3D(Basis(), Vector3(0, 1.05, -0.6 - rope_len * 0.5)), Vector3(0.03, 0.03, rope_len), ROPE)
 
 
-static func fishing_boat(b: LifeMeshBuilder) -> void:
+## `stowed`: moored (outriggers raised upright, no lines trailing in the water).
+static func fishing_boat(b: LifeMeshBuilder, stowed := false) -> void:
 	var I := Transform3D.IDENTITY
 	smooth_hull(b, I, {"length": 11.5, "beam": 3.8, "draft": 0.9, "free": 1.2, "bow_rise": 0.55, "stern_rise": 0.1,
 		"transom": 0.8, "full": 2.4, "col": Color(0.15, 0.35, 0.62, 0.5), "deck": Color(0.75, 0.68, 0.55, 0.8), "deck_kind": 0.0})
@@ -608,6 +609,9 @@ static func fishing_boat(b: LifeMeshBuilder) -> void:
 	var steel := Color(0.8, 0.8, 0.8, 0.5)
 	for sx: float in [-1.0, 1.0]:
 		var base := Vector3(1.6 * sx, 1.4, 1.2)
+		if stowed:
+			line(b, base, Vector3(2.0 * sx, 6.2, 1.5), 0.08, steel)
+			continue
 		var tip := Vector3(6.5 * sx, 6.5, 2.2)
 		line(b, base, tip, 0.1, steel)
 		line(b, tip, Vector3(0, 7.4, 2.6), 0.03, steel)

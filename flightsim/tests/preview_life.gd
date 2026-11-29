@@ -5,7 +5,7 @@ extends Node3D
 ## godot --path flightsim --rendering-driver opengl3 res://tests/preview_life.tscn -- \
 ##     --out=/some/dir [--views=shipwreck,duck] [--frames=20] [--hour=16.5] [--dist=220] [--alt=70]
 ##     [--skip=Vegetation,Airport]  leave world modules out (faster model iteration)
-##     [--fov=60]
+##     [--fov=60] [--preset=high] [--env=ssao_enabled=false;glow_enabled=false] [--sun=shadow_enabled=false]
 ##     [--breakdown] with --measure: primitives per Life child
 ##     [--measure]   also print what the Life module costs per view (draw calls / primitives
 ##                   with and without it, CPU time of its _process)
@@ -73,6 +73,23 @@ func _ready() -> void:
 	var alt := float(args.get("alt", "70"))
 	_make_views(dist, alt)
 	_order = (args["views"] as String).split(",") if args.has("views") else _views.keys()
+	# --preset=low|medium|high|ultra applies the game's graphics preset (as main.gd does);
+	# --env=prop=value;prop=value overrides Environment properties (lighting experiments).
+	if args.has("preset"):
+		GraphicsSettings.apply_preset(self, GraphicsSettings.preset_from_name(str(args["preset"])) as GraphicsSettings.Preset)
+	if args.has("env"):
+		for we in find_children("*", "WorldEnvironment", true, false):
+			var env: Environment = (we as WorldEnvironment).environment
+			for kv in (args["env"] as String).split(";"):
+				var pv := kv.split("=")
+				if pv.size() == 2 and env:
+					env.set(pv[0], str_to_var(pv[1]))
+	if args.has("sun"):
+		for dl in find_children("*", "DirectionalLight3D", true, false):
+			for kv in (args["sun"] as String).split(";"):
+				var pv := kv.split("=")
+				if pv.size() == 2:
+					dl.set(pv[0], str_to_var(pv[1]))
 	if not args.has("toast"):
 		var life_node := get_node_or_null("Life")
 		if life_node:
@@ -175,6 +192,17 @@ func _make_views(dist: float, alt: float) -> void:
 	var vbc := vb + vsea * 26.0 - vside * 14.0
 	_views["village_boats"] = [Vector3(vbc.x, 6.0, vbc.y), Vector3(vb.x, 1.0, vb.y)]
 	_views["village_cu"] = [Vector3(vcu.x, vty + 5.0, vcu.y), Vector3(vt.x, vty + 2.5, vt.y)]
+	# Low on the jetty, looking out along it, and back at the village from its end.
+	var vj: Dictionary = vl["jetty"]
+	var vjs: Vector2 = vj["start"]
+	var vjd: Vector2 = vj["dir"]
+	var vje := vjs + vjd * float(vj["len"])
+	var vjc := vjs + vjd * 15.0
+	_views["village_pier"] = [Vector3(vjc.x, 2.9, vjc.y), Vector3(vje.x + vjd.x * 20.0, 3.0, vje.y + vjd.y * 20.0)]
+	var vjb := vje + vjd * 1.0
+	_views["village_pier_back"] = [Vector3(vjb.x, 2.9, vjb.y), Vector3(vt.x, vty + 4.0, vt.y)]
+	var v300 := vt + (vsea * 0.94 + vside * 0.34).normalized() * 320.0
+	_views["village_300"] = [Vector3(v300.x, vty + 70.0, v300.y), Vector3(vt.x, vty + 3.0, vt.y)]
 	var ccam := fpool + fdir * 140.0
 	_views["falls_140"] = [Vector3(ccam.x, maxf(fpy + 45.0, Island.grid_height(ccam.x, ccam.y) + 10.0), ccam.y), Vector3(fpool.x, fpy + 15.0, fpool.y)]
 	_views["falls_pool"] = [Vector3(pcam.x, maxf(fpy + 9.0, Island.grid_height(pcam.x, pcam.y) + 5.0), pcam.y), Vector3(fpool.x, fpy + 20.0, fpool.y)]

@@ -32,6 +32,14 @@ var stats := {}
 var _range_nodes: Array = []  ## [GeometryInstance3D, base range_end, base shadow setting]
 var _hour_t := 10.0
 var _rng := RandomNumberGenerator.new()
+var glow_mat: ShaderMaterial
+var pool_mat: ShaderMaterial
+## Night glow sprites: [world position, colour, radius m, min radius px, facing yaw (-99 all
+## round), gain]; light pools: quads (4 corners, colour with gain in alpha, 4 UVs).
+var _glows: Array = []
+var _pool_v := PackedVector3Array()
+var _pool_c := PackedColorArray()
+var _pool_uv := PackedVector2Array()
 
 
 func _ready() -> void:
@@ -61,10 +69,17 @@ func _ready() -> void:
 		_street_lamp(big, lp)
 	for dg: Array in d["dogs"]:
 		_dog(det, dg[0], dg[1], dg[2])
+	for hg: Array in d.get("hedges", []):
+		_hedge(det, hg[0], hg[1])
+	for bl: Array in d.get("blooms", []):
+		_bloom_bush(det, bl[0], bl[1], bl[2])
+	for pl: Array in d.get("plots", []):
+		_plot(det, pl[0], pl[1], pl[2], pl[3])
 	_add_mesh("Village_Buildings", big, BUILD_RANGE, true)
 	_add_mesh("Village_Detail", det, DETAIL_RANGE, true)
 	_palms(d["palms"])
 	_terrain_paths(d)
+	_night_lights()
 	_update_lights(true)
 	build_ms = Time.get_ticks_msec() - t0
 	print("Village: %d ms, %d houses, %d tris (%d buildings, %d detail, %d palms)" % [build_ms, (d["houses"] as Array).size(),
@@ -100,6 +115,14 @@ func _update_lights(force: bool) -> void:
 	if force or absf(l - lights) > 0.005:
 		lights = l
 		props_mat.set_shader_parameter("lights", lights)
+		for m: ShaderMaterial in [glow_mat, pool_mat]:
+			if m:
+				m.set_shader_parameter("lights", lights)
+		for n in [get_node_or_null("Village_Glow"), get_node_or_null("Village_LightPools")]:
+			if n:
+				n.visible = lights > 0.02
+	if glow_mat and is_inside_tree():
+		glow_mat.set_shader_parameter("viewport_h", get_viewport().get_visible_rect().size.y)
 
 
 func apply_graphics_quality(cfg: Dictionary) -> void:
@@ -286,7 +309,7 @@ static func _lean_to(b: LifeMeshBuilder, xf: Transform3D, x0: float, x1: float, 
 ## Window on a wall: dark glass (kind 12, lit from inside at night) with louvred shutters
 ## folded back beside it (detail mesh). `c` = centre on the wall surface, `t` = along the
 ## wall, `n` = outward.
-static func _window(big: LifeMeshBuilder, det: LifeMeshBuilder, xf: Transform3D, c: Vector3, t: Vector3, n: Vector3,
+func _window(big: LifeMeshBuilder, det: LifeMeshBuilder, xf: Transform3D, c: Vector3, t: Vector3, n: Vector3,
 		ww: float, wh: float, lamp: Color, shutter: Color, flowers := false) -> void:
 	var p := c + n * 0.035
 	var up := Vector3(0, 1, 0)
@@ -294,6 +317,10 @@ static func _window(big: LifeMeshBuilder, det: LifeMeshBuilder, xf: Transform3D,
 	_q(big, xf, p - t * ww * 0.5 - up * wh * 0.5, p + t * ww * 0.5 - up * wh * 0.5, p + t * ww * 0.5 + up * wh * 0.5,
 		p - t * ww * 0.5 + up * wh * 0.5, lamp, n)
 	big.mark = Vector2.ZERO
+	if lamp.r > 0.3:
+		var nw := (xf.basis * n).normalized()
+		_glows.append([xf * (c + n * 0.25), Color(lamp.r, lamp.g * 0.8, lamp.b * 0.55), 0.55 * maxf(ww, wh) + 0.25, 4.5,
+			atan2(nw.z, nw.x), 1.2])
 	if shutter.a < 0.0:
 		return
 	det.mark = Vector2(5, 0)
@@ -339,7 +366,7 @@ func _house(big: LifeMeshBuilder, det: LifeMeshBuilder, hs: Dictionary) -> void:
 	var hd := D * 0.5
 	var stilt: bool = hs["kind"] == "stilt"
 	var veranda: bool = hs["veranda"]
-	var vd := r.randf_range(2.0, 2.6)
+	var vd: float = hs["veranda_d"]
 	# Base: stilts with a floor frame, or a masonry plinth down to the lowest corner.
 	if hs["stilts"]:
 		big.box(xf.translated_local(Vector3(0, -0.3, 0)), Vector3(W + 0.1, 0.3, D + 0.1), DARK_WOOD)
@@ -374,7 +401,7 @@ func _house(big: LifeMeshBuilder, det: LifeMeshBuilder, hs: Dictionary) -> void:
 	var lit: float = hs["lit"]
 	var lamp := func() -> Color:
 		return LAMP.lerp(Color(1.0, 0.62, 0.32, 0.5), r.randf()) if r.randf() < 0.35 + 0.5 * lit else UNLIT
-	var door_x := 0.0 if r.randf() < 0.6 else hw * 0.42 * (1.0 if r.randf() < 0.5 else -1.0)
+	var door_x: float = hs["door_x"]
 	var fz := hd
 	big.box(xf.translated_local(Vector3(door_x, 0, fz)), Vector3(1.2, 2.3, 0.06), WHITE)
 	big.mark = Vector2(5, 0)
@@ -393,6 +420,7 @@ func _house(big: LifeMeshBuilder, det: LifeMeshBuilder, hs: Dictionary) -> void:
 	big.mark = Vector2(1, 0)
 	big.box(xf.translated_local(Vector3(door_x + 0.8, 2.15, fz + 0.12)), Vector3(0.16, 0.22, 0.16), LAMP)
 	big.mark = Vector2.ZERO
+	_glows.append([xf * Vector3(door_x + 0.8, 2.15, fz + 0.3), LAMP, 0.45, 1.6, -99.0, 1.1])
 	if veranda:
 		var vx := hw * 0.97
 		big.box(xf.translated_local(Vector3(0, -0.22, hd + vd * 0.5)), Vector3(vx * 2.0, 0.22, vd), WOOD)
@@ -499,7 +527,18 @@ func _church(big: LifeMeshBuilder, det: LifeMeshBuilder, ch: Dictionary) -> void
 	big.mark = Vector2(1, 0)
 	for sx: float in [-1.4, 1.4]:
 		big.box(xf.translated_local(Vector3(sx, 2.5, fz + 0.1)), Vector3(0.18, 0.26, 0.18), LAMP)
+		_glows.append([xf * Vector3(sx, 2.5, fz + 0.3), LAMP, 0.6, 2.4, -99.0, 1.4])
 	big.mark = Vector2.ZERO
+	# Floodlit at night: warm uplight washes up the tower front and both long walls, a
+	# pool on the steps, and a glow in the belfry, so the church stands out of the village.
+	var wash := Color(1.0, 0.76, 0.46, 0.8)
+	_wall_wash(xf, Vector3(0, 0, fz + 0.1), Vector3(1, 0, 0), ts * 0.5 + 0.6, 12.0, wash)
+	for sx: float in [-1.0, 1.0]:
+		for z0: float in [-hd * 0.5, hd * 0.5]:
+			_wall_wash(xf, Vector3(sx * (hw + 0.12), 0, z0), Vector3(0, 0, 1), hd * 0.55, H + 1.5, wash)
+	var steps_c := xf * Vector3(0, 0, fz + 1.8)
+	_ground_pool(steps_c, 4.5, Color(1.0, 0.78, 0.50, 0.6))
+	_glows.append([tower * Vector3(0, 10.4, 0), Color(1.0, 0.80, 0.52), 1.4, 2.6, -99.0, 0.9])
 
 
 # --------------------------------------------------------------- rum shop ---
@@ -585,6 +624,16 @@ func _shop(big: LifeMeshBuilder, det: LifeMeshBuilder, sh: Dictionary) -> void:
 	LifeModels.light_string(big, corners[0], tops[0], 7)
 	LifeModels.light_string(big, corners[1], tops[1], 7)
 	LifeModels.light_string(big, tops[0], tops[1], 9)
+	# Night: the bulbs as glow sprites (a few per string) and a warm pool on the yard.
+	var bulb_cols := [Color(1.0, 0.85, 0.4), Color(1.0, 0.45, 0.35), Color(0.55, 0.9, 1.0), Color(0.65, 1.0, 0.55)]
+	var k_b := 0
+	for ab: Array in [[corners[0], tops[0]], [corners[1], tops[1]], [tops[0], tops[1]]]:
+		for t: float in [0.2, 0.5, 0.8]:
+			var bp: Vector3 = (ab[0] as Vector3).lerp(ab[1], t) - Vector3(0, sin(t * PI) * 0.5, 0)
+			_glows.append([bp, bulb_cols[k_b % 4], 0.35, 1.5, -99.0, 1.0])
+			k_b += 1
+	var yard := xf * Vector3(0, 0, hd + vd + 3.5)
+	_ground_pool(Vector3(yard.x, Island.grid_height(yard.x, yard.z), yard.z), 6.5, Color(1.0, 0.72, 0.42, 0.4))
 	var tcols := [Color(0.85, 0.25, 0.20, 0.8), Color(0.20, 0.55, 0.75, 0.8), Color(0.95, 0.80, 0.25, 0.8)]
 	for k in 3:
 		var lx := lerpf(-3.0, 3.0, float(k) / 2.0)
@@ -637,6 +686,8 @@ func _jetty(b: LifeMeshBuilder, j: Dictionary) -> void:
 	b.mark = Vector2(1, 0)
 	b.box(xf.translated_local(Vector3(5.6, 3.2, ln + 3.6)), Vector3(0.3, 0.35, 0.3), LAMP)
 	b.mark = Vector2.ZERO
+	_glows.append([xf * Vector3(5.6, 3.2, ln + 3.6), LAMP, 0.8, 3.0, -99.0, 1.6])
+	_flat_pool(xf * Vector3(4.5, 0.03, ln + 2.4), 4.5, Color(1.0, 0.76, 0.48, 0.45))
 
 
 static func _append(dst: LifeMeshBuilder, src: LifeMeshBuilder, xf: Transform3D) -> void:
@@ -659,7 +710,7 @@ func _lagoon_boats(b: LifeMeshBuilder, boats: Array) -> void:
 			"catamaran":
 				LifeModels.catamaran(src)
 			"fishing":
-				LifeModels.fishing_boat(src)
+				LifeModels.fishing_boat(src, true)
 			_:
 				LifeModels.sailboat(src, Color(0.97, 0.97, 0.95, 0.3) if k == 0 else Color(0.15, 0.30, 0.55, 0.3), stripes[k % 2])
 				k += 1
@@ -777,6 +828,8 @@ func _street_lamp(b: LifeMeshBuilder, p: Vector3) -> void:
 	b.mark = Vector2(1, 0)
 	b.box(Transform3D(Basis(), tip - Vector3(0, 0.32, 0)), Vector3(0.22, 0.27, 0.22), LAMP)
 	b.mark = Vector2.ZERO
+	_glows.append([tip - Vector3(0, 0.4, 0), LAMP, 0.9, 4.0, -99.0, 1.8])
+	_ground_pool(Vector3(tip.x, p.y, tip.z), 6.0, Color(1.0, 0.74, 0.45, 0.5))
 
 
 ## Village dog (pose 0 standing, 1 lying, 2 sitting), local +Z = nose.
@@ -811,7 +864,187 @@ func _dog(b: LifeMeshBuilder, p: Vector3, yaw: float, pose: int) -> void:
 		_bar(b, xf * Vector3(0, 0.05, -0.3), xf * Vector3(0.2, 0.03, -0.45), 0.05, col)
 
 
+# ---------------------------------------------------------------- gardens ---
+
+## Clipped hedge along the ground from a to c (foliage blobs, kind 10).
+func _hedge(b: LifeMeshBuilder, a: Vector3, c: Vector3) -> void:
+	var ln := Vector2(c.x - a.x, c.z - a.z).length()
+	var n := maxi(1, int(ln / 1.0))
+	b.mark = Vector2(10, 0)
+	for i in n + 1:
+		var t := float(i) / n
+		var q := a.lerp(c, t)
+		var y := Island.grid_height(q.x, q.z)
+		var g := Color(0.16 + 0.05 * _rng.randf(), 0.34 + 0.08 * _rng.randf(), 0.10, 0.9)
+		b.ellipsoid(Transform3D(Basis(Vector3.UP, _rng.randf() * TAU), Vector3(q.x, y + 0.5, q.z)),
+			Vector3(0.62, _rng.randf_range(0.5, 0.65), 0.52), 5, 3, g)
+	b.mark = Vector2.ZERO
+
+
+## Bougainvillea / hibiscus: a leafy mound covered in flower clusters.
+func _bloom_bush(b: LifeMeshBuilder, p: Vector3, r: float, flower: Color) -> void:
+	b.mark = Vector2(10, 0)
+	b.ellipsoid(Transform3D(Basis(), p + Vector3(0, r * 0.75, 0)), Vector3(r, r * 0.85, r), 7, 4, Color(0.18, 0.36, 0.12, 0.9))
+	flower.a = 0.8
+	for k in 7:
+		var a := _rng.randf() * TAU
+		var el := _rng.randf_range(0.1, 1.2)
+		var dir := Vector3(cos(a) * cos(el), sin(el), sin(a) * cos(el))
+		var q := p + Vector3(0, r * 0.75, 0) + dir * Vector3(r, r * 0.85, r) * 0.92
+		b.ellipsoid(Transform3D(Basis(), q), Vector3(0.28, 0.22, 0.28) * r, 5, 3, flower.lightened(_rng.randf() * 0.15))
+	b.mark = Vector2.ZERO
+
+
 # ------------------------------------------------------------------ palms ---
+
+## Small fenced vegetable plot: post-and-rail fence, rows of callaloo / pigeon peas and a
+## few staked tomato canes. `c` centre on the ground, `fc` the house's facing.
+func _plot(b: LifeMeshBuilder, c: Vector3, fc: Vector2, w: float, dd: float) -> void:
+	var xf := Transform3D(Basis(Vector3.UP, VillageLayout.yaw_to(fc)), c)
+	var hw := w * 0.5
+	var hd := dd * 0.5
+	var at := func(lx: float, lz: float, y: float) -> Vector3:
+		var wp := xf * Vector3(lx, 0, lz)
+		return Vector3(wp.x, Island.grid_height(wp.x, wp.z) + y, wp.z)
+	var fence := Color(0.62, 0.50, 0.36, 0.85)
+	var corners := [Vector2(-hw, -hd), Vector2(hw, -hd), Vector2(hw, hd), Vector2(-hw, hd)]
+	for i in 4:
+		var a: Vector2 = corners[i]
+		var e: Vector2 = corners[(i + 1) % 4]
+		var n := maxi(int(a.distance_to(e) / 1.2), 1)
+		for k in n + 1:
+			var q := a.lerp(e, float(k) / n)
+			_bar(b, at.call(q.x, q.y, -0.2), at.call(q.x, q.y, 0.95), 0.07, fence)
+		# Gate gap in the middle of the front rail.
+		for y: float in [0.45, 0.85]:
+			if i == 2:
+				_bar(b, at.call(a.x, a.y, y), at.call(-0.5, a.y, y), 0.04, fence)
+				_bar(b, at.call(0.5, e.y, y), at.call(e.x, e.y, y), 0.04, fence)
+			else:
+				_bar(b, at.call(a.x, a.y, y), at.call(e.x, e.y, y), 0.04, fence)
+	# Rows of leafy crops (dark soil between them comes from the plot's own strip).
+	var soil := Color(0.36, 0.26, 0.18, 0.95)
+	var rows := maxi(int((w - 0.6) / 0.8), 2)
+	for r in rows:
+		var lx := lerpf(-hw + 0.5, hw - 0.5, float(r) / (rows - 1))
+		_q(b, Transform3D.IDENTITY, at.call(lx - 0.3, -hd + 0.3, 0.04), at.call(lx + 0.3, -hd + 0.3, 0.04),
+			at.call(lx + 0.3, hd - 0.3, 0.04), at.call(lx - 0.3, hd - 0.3, 0.04), soil, Vector3.UP)
+		var greens := [Color(0.22, 0.45, 0.14, 0.9), Color(0.30, 0.52, 0.16, 0.9), Color(0.18, 0.38, 0.12, 0.9)]
+		var z := -hd + 0.55
+		while z < hd - 0.4:
+			var hgt := _rng.randf_range(0.25, 0.5) if r % 3 != 1 else _rng.randf_range(0.6, 0.9)
+			b.ellipsoid(Transform3D(Basis(), at.call(lx, z, hgt * 0.5)), Vector3(0.28, hgt * 0.6, 0.28), 4, 2, greens[(r + int(z * 3.0)) % 3])
+			z += _rng.randf_range(0.45, 0.6)
+		if r % 3 == 2:
+			for zz: float in [-hd + 0.8, 0.0, hd - 0.8]:
+				_bar(b, at.call(lx, zz, -0.1), at.call(lx, zz, 1.3), 0.03, Color(0.55, 0.45, 0.30, 0.85))
+				b.ellipsoid(Transform3D(Basis(), at.call(lx, zz, 0.95)), Vector3(0.12, 0.12, 0.12), 4, 3, Color(0.85, 0.18, 0.10, 0.6))
+
+
+# ---------------------------------------------------------------- night ---
+
+## Light pool lying on the ground (follows the terrain) around `p`, radius `r`.
+func _ground_pool(p: Vector3, r: float, col: Color) -> void:
+	var n := 4
+	var pts: Array[Vector3] = []
+	for j in n + 1:
+		for i in n + 1:
+			var x := p.x + (float(i) / n * 2.0 - 1.0) * r
+			var z := p.z + (float(j) / n * 2.0 - 1.0) * r
+			pts.append(Vector3(x, Island.grid_height(x, z) + 0.12, z))
+	for j in n:
+		for i in n:
+			var k := j * (n + 1) + i
+			var u0 := float(i) / n
+			var u1 := float(i + 1) / n
+			var v0 := float(j) / n
+			var v1 := float(j + 1) / n
+			_pool_quad(pts[k], pts[k + 1], pts[k + n + 2], pts[k + n + 1], col, Vector2(u0, v0), Vector2(u1, v0), Vector2(u1, v1), Vector2(u0, v1))
+
+
+## Flat pool (on a deck) around `p`.
+func _flat_pool(p: Vector3, r: float, col: Color) -> void:
+	_pool_quad(p + Vector3(-r, 0, -r), p + Vector3(r, 0, -r), p + Vector3(r, 0, r), p + Vector3(-r, 0, r), col,
+		Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1))
+
+
+## Uplight wash on a wall of `xf`: a quad standing at local `foot` along local `along`,
+## brightest at the foot and fading upwards and sideways.
+func _wall_wash(xf: Transform3D, foot: Vector3, along: Vector3, half_w: float, h: float, col: Color) -> void:
+	var a := xf * (foot - along * half_w)
+	var b := xf * (foot + along * half_w)
+	var up := Vector3(0, h, 0)
+	_pool_quad(a, b, b + up, a + up, col, Vector2(0, 0.5), Vector2(1, 0.5), Vector2(1, 0), Vector2(0, 0))
+
+
+func _pool_quad(p0: Vector3, p1: Vector3, p2: Vector3, p3: Vector3, col: Color, t0: Vector2, t1: Vector2, t2: Vector2, t3: Vector2) -> void:
+	for i: int in [0, 1, 2, 0, 2, 3]:
+		_pool_v.append([p0, p1, p2, p3][i])
+		_pool_uv.append([t0, t1, t2, t3][i])
+		_pool_c.append(col)
+
+
+## Builds the night-light meshes collected while building: one MultiMesh of glow sprites
+## (windows, lamps, bulbs) and one mesh of light pools; both one draw call, hidden by day.
+func _night_lights() -> void:
+	var sh := load("res://shaders/village_glow.gdshader") as Shader
+	glow_mat = ShaderMaterial.new()
+	glow_mat.shader = sh
+	pool_mat = ShaderMaterial.new()
+	pool_mat.shader = sh
+	pool_mat.set_shader_parameter("is_pool", true)
+	var quad := QuadMesh.new()
+	quad.size = Vector2(2.0, 2.0)
+	quad.material = glow_mat
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.use_custom_data = true
+	mm.mesh = quad
+	mm.instance_count = _glows.size()
+	for i in _glows.size():
+		var g: Array = _glows[i]
+		mm.set_instance_transform(i, Transform3D(Basis(), g[0]))
+		var c: Color = g[1]
+		mm.set_instance_color(i, Color(c.r, c.g, c.b, 1.0))
+		mm.set_instance_custom_data(i, Color(float(g[2]), float(g[3]), float(g[4]), float(g[5])))
+	var mmi := MultiMeshInstance3D.new()
+	mmi.name = "Village_Glow"
+	mmi.multimesh = mm
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mmi.custom_aabb = _glow_aabb()
+	# Lights read much farther than the buildings: a warm cluster from the approach.
+	mmi.visibility_range_end = BUILD_RANGE * 1.5
+	add_child(mmi)
+	_range_nodes.append([mmi, mmi.visibility_range_end, mmi.cast_shadow])
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = _pool_v
+	arrays[Mesh.ARRAY_COLOR] = _pool_c
+	arrays[Mesh.ARRAY_TEX_UV] = _pool_uv
+	var pm := ArrayMesh.new()
+	if not _pool_v.is_empty():
+		pm.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		pm.surface_set_material(0, pool_mat)
+	var pmi := MeshInstance3D.new()
+	pmi.name = "Village_LightPools"
+	pmi.mesh = pm
+	pmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	pmi.visibility_range_end = 1600.0
+	add_child(pmi)
+	_range_nodes.append([pmi, pmi.visibility_range_end, pmi.cast_shadow])
+	stats["glows"] = _glows.size()
+	stats["pool_tris"] = _pool_v.size() / 3
+
+
+func _glow_aabb() -> AABB:
+	if _glows.is_empty():
+		return AABB()
+	var bb := AABB(_glows[0][0], Vector3.ZERO)
+	for g: Array in _glows:
+		bb = bb.expand(g[0])
+	return bb.grow(4.0)
+
 
 func _palms(palms: Array) -> void:
 	var by_plant := {}
@@ -874,12 +1107,8 @@ func _terrain_paths(d: Dictionary) -> void:
 	var paths: PackedVector4Array = d["paths"]
 	mat.set_shader_parameter("paths", paths)
 	mat.set_shader_parameter("path_count", paths.size())
-	# Rebuilt from Island.ROADS here (see VillageLayout.island_roads: a plain loop over the
-	# const yields zero points in Godot 4.7.1), plus the beach road.
-	var segs := PackedVector4Array()
-	for road: PackedVector2Array in VillageLayout.island_roads():
-		for i in road.size() - 1:
-			segs.append(Vector4(road[i].x, road[i].y, road[i + 1].x, road[i + 1].y))
+	# The island's roads plus the beach road (the uniform holds 24 segments).
+	var segs := Island.road_segments()
 	for sg in (d["road_segs"] as PackedVector4Array):
 		if segs.size() >= 24:
 			break

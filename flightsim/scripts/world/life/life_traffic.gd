@@ -200,17 +200,15 @@ func _whale() -> void:
 	life._whale_centre = Vector3(p.x, 0.0, p.z)
 
 
-## Cars on the island's dirt roads (Island.ROADS, drawn by the terrain shader). If the
+## Cars on the island's dirt roads (Island.roads(), drawn by the terrain shader). If the
 ## terrain module has no roads, Life draws its own perimeter road apron -> village.
 func _road_and_cars() -> void:
-	var consts: Dictionary = (load("res://scripts/world/island.gd") as Script).get_script_constant_map()
 	var roads: Array = []
-	if consts.has("ROADS"):
-		for r in consts["ROADS"]:
-			var line: Array[Vector2] = []
-			for q: Vector2 in r:
-				line.append(q)
-			roads.append(line)
+	for r: PackedVector2Array in Island.roads():
+		var line: Array[Vector2] = []
+		for q: Vector2 in r:
+			line.append(q)
+		roads.append(line)
 	var own := roads.is_empty()
 	if own:
 		roads.append(_own_road_line())
