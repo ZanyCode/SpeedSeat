@@ -1,6 +1,7 @@
 #include "CessnaPawn.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/AudioComponent.h"
+#include "Components/PointLightComponent.h"
 #include "Camera/CameraTypes.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -118,7 +119,25 @@ ACessnaPawn::ACessnaPawn()
 			Bz->SetStaticMesh(Bezel);
 			Bz->SetCastShadow(false);
 		}
+		if (Disc && G.Kind == 0)
+		{
+			UStaticMeshComponent* Gl = MakePart(this, *FString::Printf(TEXT("Glass_%s"), G.Name), Airframe);
+			Gl->SetRelativeLocation(FVector(G.X - 1.0f, G.Y, G.Z));
+			Gl->SetRelativeScale3D(FVector(G.R / 100.f * 0.98f));
+			Gl->SetStaticMesh(Disc);
+			Gl->SetCastShadow(false);
+			Gl->SetVisibility(false);   // shown in BeginPlay once the glass material is found
+			GaugeGlass.Add(Gl);
+		}
 	}
+	CockpitFill = CreateDefaultSubobject<UPointLightComponent>(TEXT("CockpitFill"));
+	CockpitFill->SetupAttachment(Airframe);
+	CockpitFill->SetRelativeLocation(FVector(CockpitPanelX - 45.f, 0.f, CockpitYokeZ + 25.f));
+	CockpitFill->SetIntensity(60.f);   // candela-ish units: a soft lift of the panel and seats, not a lamp
+	CockpitFill->SetAttenuationRadius(160.f);
+	CockpitFill->SetCastShadows(false);
+	CockpitFill->SetLightColor(FLinearColor(1.f, 0.95f, 0.88f));
+	CockpitFill->SetVisibility(false);
 	AircraftSound = CreateDefaultSubobject<UAircraftSynth>(TEXT("AircraftSound"));
 	AircraftSound->SetupAttachment(Root);
 }
@@ -127,6 +146,17 @@ void ACessnaPawn::BeginPlay()
 {
 	Super::BeginPlay();
 	Airframe->SetRelativeLocation(ModelOffset);
+	// instrument cover glass: reuse the window glass of the airframe (slot M_Glass, made by build_level.py)
+	const int32 GlassIdx = Airframe->GetMaterialIndex(TEXT("M_Glass"));
+	if (UMaterialInterface* GlassMat = GlassIdx != INDEX_NONE ? Airframe->GetMaterial(GlassIdx) : nullptr)
+	{
+		for (UStaticMeshComponent* Gl : GaugeGlass)
+		{
+			if (!Gl) continue;
+			for (int32 i = 0; i < Gl->GetNumMaterials(); ++i) Gl->SetMaterial(i, GlassMat);
+			Gl->SetVisibility(true);
+		}
+	}
 	for (UStaticMeshComponent* C : { Propeller.Get(), AileronL.Get(), AileronR.Get(), Elevator.Get(), Rudder.Get(), FlapL.Get(), FlapR.Get() })
 	{
 		RestRotations.Add(C->GetFName(), C->GetRelativeRotation().Quaternion());
@@ -604,6 +634,13 @@ void ACessnaPawn::RotatePart(UStaticMeshComponent* C, const FVector& Axis, float
 
 void ACessnaPawn::AnimateCockpit(float Dt)
 {
+	if (CockpitFill)
+	{
+		static IConsoleVariable* GI = IConsoleManager::Get().FindConsoleVariable(TEXT("r.DynamicGlobalIlluminationMethod"));
+		const bool bNoLumen = GI && GI->GetInt() != 1;
+		const bool bOn = bNoLumen && CameraMode == EFlightCamera::Cockpit;
+		if (CockpitFill->IsVisible() != bOn) CockpitFill->SetVisibility(bOn);
+	}
 	float Roll, Pitch, Heading;
 	Model.GetEulerDeg(Roll, Pitch, Heading);
 	ClockTime += Dt;

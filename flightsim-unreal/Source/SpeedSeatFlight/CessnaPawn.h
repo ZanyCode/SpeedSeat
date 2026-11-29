@@ -55,6 +55,10 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<UStaticMeshComponent> YokeR;
 	/** Instrument needles / discs, one per entry of CockpitGauges (+ the altimeter's 1000 ft hand). */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TArray<TObjectPtr<UStaticMeshComponent>> GaugeParts;
+	/** Cover glass in front of each round instrument (gets the airframe's window glass material in BeginPlay). */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TArray<TObjectPtr<UStaticMeshComponent>> GaugeGlass;
+	/** Weak shadowless fill light in the cockpit, only in the cockpit view without Lumen (preset "Niedrig"). */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<class UPointLightComponent> CockpitFill;
 
 	/** Mesh offset: the model's origin relative to the CG (cm, UE axes), applied to Airframe. */
 	UPROPERTY(EditAnywhere, Category = "Model") FVector ModelOffset = FVector::ZeroVector;
