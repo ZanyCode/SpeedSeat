@@ -17,6 +17,9 @@ using uint8 = uint8_t;
 #define TEXT(x) x
 #define SMALL_NUMBER (1.e-8f)
 #define KINDA_SMALL_NUMBER (1.e-4f)
+#define PI (3.1415926535897932f)
+typedef char TCHAR;
+#define TCHAR_TO_UTF8(x) (x)
 #define WITH_DEV_AUTOMATION_TESTS 1
 
 template <typename F> using TFunction = std::function<F>;

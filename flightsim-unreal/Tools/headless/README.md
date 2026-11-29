@@ -7,6 +7,8 @@ wait for the editor, a level build or the one GPU on the dev PC.
 `./run_physics_tests.sh [prefix]` compiles `Source/SpeedSeatFlight/FlightModel.cpp` and `FlightModelTests.cpp` against a small
 stand-in for the engine headers (`ue_shim/`) and runs the same `SpeedSeat.Flight.*` tests as
 `UnrealEditor-Cmd ... -ExecCmds="Automation RunTests SpeedSeat.Flight"`, printing the same `MEASURE` lines. Whole suite: < 1 s.
+`./run_physics_tests.sh --csv trace.csv` writes the seat cues of `SpeedSeat.Flight.TelemetryTrace` (takeoff, 45° turn, landing;
+60 Hz, same filter and default gains as `FSpeedSeatTelemetry`) as CSV, for plotting or replaying against the backend.
 GitHub runs it on every push that touches `FlightModel*` (`.github/workflows/flightsim-physics-tests.yml`).
 
 Rules that keep this working:

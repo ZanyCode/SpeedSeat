@@ -305,7 +305,7 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FFlightCrosswindTakeoff, "SpeedSeat.Flight.Cros
 bool FFlightCrosswindTakeoff::RunTest(const FString&)
 {
 	// physics critic R3-1: 10 kt and 15 kt from the right, wheel (auto-rudder) steers by the heading
-	for (const float WindKt : { 10.f, 15.f })
+	for (const float WindKt : { 0.f, 10.f, 15.f })
 	{
 		FFlightModel M;
 		FlatGround(M);
@@ -438,6 +438,108 @@ bool FFlightThrottleLatch::RunTest(const FString&)
 	Out = L.Update(-0.5f, Dt, false, true);
 	TestTrue(TEXT("clamped"), Out == 0.f);
 	LogMeasure(TEXT("MEASURE throttle latch: hold, raise, lower 0.4/s, floor at pedal, reset ok"));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FFlightTelemetryTrace, "SpeedSeat.Flight.TelemetryTrace", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FFlightTelemetryTrace::RunTest(const FString&)
+{
+	// physics critic P7 / Kriterium C: takeoff -> 45 deg turn -> landing, the seat cues as FSpeedSeatTelemetry computes
+	// them at 60 Hz (sub-step average + 2 x 10 Hz low-pass, default gains). The headless runner prints the frames as
+	// CSV with Tools/headless/run_physics_tests.sh --csv (to replay against the backend or plot).
+	FFlightModel M;
+	FlatGround(M);
+	M.ResetOnRunway(FVector::ZeroVector, 0.f);
+	M.Controls.Throttle = 1.f;
+	M.Controls.bAutoRudder = true;   // wheel without pedals (T150)
+	const float Dt = 1.f / 60.f;
+	const float PitchGain = 25.f, RollGain = 3.f, LonGain = 5.f, LatGain = 3.f;   // FSpeedSeatTelemetry defaults
+	const float A = Dt / (Dt + 1.f / (2.f * PI * 10.f));
+	FVector Lp1(0, 0, -1), Lp2(0, 0, -1);
+	FHold H;
+	int32 Phase = 0;   // 0 takeoff, 1 climb, 2 turn, 3 descent, 4 flare, 5 rollout
+	float T = 0.f, PhaseT = 0.f, TurnHdg = 0.f, Hdg0 = 0.f;
+	float MaxRawX = 0.f, MaxRawY = 0.f, MaxFX = 0.f, MaxFY = 0.f, MaxLatTurn = 0.f, MaxLon = 0.f, MaxLat = 0.f;
+	float LandSink = -1.f;
+	static const TCHAR* Names[] = { TEXT("takeoff"), TEXT("climb"), TEXT("turn45"), TEXT("descent"), TEXT("flare"), TEXT("rollout") };
+	for (; T < 400.f && !M.bCrashed && Phase < 6; T += Dt)
+	{
+		float Roll, Pitch, Hd;
+		M.GetEulerDeg(Roll, Pitch, Hd);
+		const float Agl = -M.PosNed.Z - 1.2f;
+		const int32 Before = Phase;
+		switch (Phase)
+		{
+		case 0:
+			M.Controls.Aileron = FMath::Clamp(-0.06f * FMath::UnwindDegrees(Hd) - 0.6f * M.Omega.Z - 0.04f * M.PosNed.Y - 0.05f * Roll - 0.3f * M.Omega.X, -1.f, 1.f);
+			M.Controls.Elevator = Ias(M) > 55.f ? 0.45f : 0.f;
+			if (!M.bOnGround && Agl > 5.f) Phase = 1;
+			break;
+		case 1:
+			H.Step(M, Dt, false, 3.5f);   // climb at ~700 fpm
+			if (Agl > 150.f) Phase = 2;
+			break;
+		case 2:
+			M.Controls.Throttle = 0.75f;
+			H.Step(M, Dt, false, 0.f);
+			// override the wings-level aileron: 45 deg bank, then roll out after a quarter circle
+			M.Controls.Aileron = FMath::Clamp(0.05f * ((TurnHdg < 90.f ? 45.f : 0.f) - Roll) - 0.3f * M.Omega.X, -1.f, 1.f);
+			if (PhaseT == 0.f) Hdg0 = Hd;
+			TurnHdg = FMath::Max(TurnHdg, FMath::UnwindDegrees(Hd - Hdg0));
+			if (PhaseT > 3.f && TurnHdg >= 90.f && FMath::Abs(Roll) < 3.f) Phase = 3;
+			break;
+		case 3:
+			M.Controls.Throttle = 0.f;
+			M.Controls.Flaps = 0.66f;
+			H.Step(M, Dt, true, 65.f);
+			if (Agl < 12.f) Phase = 4;
+			break;
+		case 4:
+		{
+			// flare: raise the nose towards +8 deg as the ground comes up, wings level
+			const float PitchCmd = FMath::Lerp(8.f, -3.f, FMath::Clamp(Agl / 10.f, 0.f, 1.f));
+			H.Ie = FMath::Clamp(H.Ie + (PitchCmd - Pitch) * 0.05f * Dt, -1.f, 1.f);
+			M.Controls.Elevator = FMath::Clamp(0.08f * (PitchCmd - Pitch) + H.Ie - 1.0f * M.Omega.Y, -1.f, 1.f);
+			M.Controls.Aileron = FMath::Clamp(-0.05f * Roll - 0.3f * M.Omega.X, -1.f, 1.f);
+		}
+			if (M.bOnGround) { Phase = 5; LandSink = M.LastTouchdownSink; }
+			break;
+		case 5:
+			M.Controls.Elevator = 0.f;
+			M.Controls.Aileron = 0.f;
+			M.Controls.Brake = PhaseT > 2.f ? 0.6f : 0.f;
+			if (M.VelBody.X < 1.f) Phase = 6;
+			break;
+		}
+		PhaseT = Phase != Before ? 0.f : PhaseT + Dt;
+		M.Step(Dt);
+		// FSpeedSeatTelemetry::Tick / LiveCues
+		Lp1 += (M.SpecificForceAvg - Lp1) * A;
+		Lp2 += (Lp1 - Lp2) * A;
+		M.GetEulerDeg(Roll, Pitch, Hd);
+		const float Lon = Lp2.X * LonGain + FMath::Sin(FMath::DegreesToRadians(Pitch)) * PitchGain;
+		const float Lat = -Lp2.Y * LatGain + FMath::Sin(FMath::DegreesToRadians(Roll)) * RollGain;
+		MaxRawX = FMath::Max(MaxRawX, FMath::Abs(M.SpecificForceBody.X));
+		MaxRawY = FMath::Max(MaxRawY, FMath::Abs(M.SpecificForceBody.Y));
+		MaxFX = FMath::Max(MaxFX, FMath::Abs(Lp2.X));
+		MaxFY = FMath::Max(MaxFY, FMath::Abs(Lp2.Y));
+		MaxLon = FMath::Max(MaxLon, FMath::Abs(Lon));
+		MaxLat = FMath::Max(MaxLat, FMath::Abs(Lat));
+		if (Phase == 2) MaxLatTurn = FMath::Max(MaxLatTurn, Lat);
+#ifdef SSF_TELEMETRY_CSV
+		if (T == 0.f) std::printf("CSV t,phase,lateral,longitudinal,fx_raw,fy_raw,fz_raw,fx_filt,fy_filt,fz_filt,roll,pitch,ias_kt,agl_m\n");
+		std::printf("CSV %.4f,%s,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.2f,%.2f,%.1f,%.2f\n", T, TCHAR_TO_UTF8(Names[FMath::Min(Phase, 5)]),
+			Lat, Lon, M.SpecificForceBody.X, M.SpecificForceBody.Y, M.SpecificForceBody.Z, Lp2.X, Lp2.Y, Lp2.Z, Roll, Pitch, Ias(M), Agl);
+#endif
+	}
+	LogMeasure(FString::Printf(TEXT("MEASURE telemetry trace %.0f s, phase %d, crashed=%d (%s): raw peak |fx| %.2f g |fy| %.2f g, filtered peak |fx| %.2f g |fy| %.2f g, cue peak lon %.2f lat %.2f, lat in 45 deg turn %.2f, touchdown %.2f m/s"),
+		T, Phase, M.bCrashed ? 1 : 0, *M.CrashReason, MaxRawX, MaxRawY, MaxFX, MaxFY, MaxLon, MaxLat, MaxLatTurn, LandSink));
+	TestFalse(TEXT("no crash"), M.bCrashed);
+	TestTrue(TEXT("flew the whole circuit"), Phase == 6);
+	TestTrue(TEXT("normal touchdown < 2 m/s"), LandSink >= 0.f && LandSink < 2.f);
+	TestTrue(TEXT("filtered longitudinal force < 0.6 g"), MaxFX < 0.6f);
+	TestTrue(TEXT("filtered lateral force < 0.6 g"), MaxFY < 0.6f);
+	TestTrue(TEXT("45 deg bank gives a clear lateral cue (> 1.5)"), MaxLatTurn > 1.5f);
 	return true;
 }
 
