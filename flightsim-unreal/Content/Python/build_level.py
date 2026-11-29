@@ -351,6 +351,12 @@ def water_material(path, n1, n2):
     abc = op(m, unreal.MaterialExpressionAdd, ab, samples[2], -500, 400, "", "RGB")
     # flatten the normals a bit (strong normals smear the sun into a grey sheen)
     flat = op(m, unreal.MaterialExpressionMultiply, abc, const(m, (0.3, 0.3, 1.0), -500, 480), -420, 420)
+    # macro mask (graphics G2): a 730 m noise varies the ripple strength in patches, so the small normal
+    # maps no longer read as a regular tiling from altitude
+    mac = sample(m, n2, world_uv(m, 73000, -1600, -300), -1300, -300)
+    mac_s = lerp(m, const(m, 0.45, -1000, -380), const(m, 1.15, -1000, -330), smoothstep(m, mask(m, mac, "r", -1150, -300), 0.3, 0.7, -1050, -300), -850, -320)
+    mac_v = op(m, unreal.MaterialExpressionAppendVector, op(m, unreal.MaterialExpressionAppendVector, mac_s, mac_s, -750, -330), const(m, 1.0, -750, -280), -650, -320)
+    flat = op(m, unreal.MaterialExpressionMultiply, flat, mac_v, -400, 340)
     pd = expr(m, unreal.MaterialExpressionPixelDepth, -900, 900)
     fl = smoothstep(m, pd, 30000.0, 400000.0, -450, 600)
     mixed = lerp(m, flat, const(m, (0.0, 0.0, 1.2), -450, 500), fl, -350, 450)
@@ -378,7 +384,9 @@ def water_material(path, n1, n2):
     fn = sample(m, n2, fp, -1100, 1200)
     shore = op(m, unreal.MaterialExpressionSubtract, const(m, 1.0, -600, 1000), smoothstep(m, d, 0.003, 0.03, -600, 1040), -450, 1000)
     noise = smoothstep(m, mask(m, fn, "r", -900, 1200), 0.45, 0.6, -750, 1200)   # torn, white foam patches (G1)
-    foam = op(m, unreal.MaterialExpressionMultiply, shore, lerp(m, const(m, 0.0, -600, 1250), const(m, 1.0, -600, 1300), noise, -450, 1200), -300, 1050)
+    # a light white veil over all very shallow water plus torn patches: the reef crest and cay rims were a
+    # glowing neon-cyan line before (graphics G1)
+    foam = op(m, unreal.MaterialExpressionMultiply, shore, lerp(m, const(m, 0.3, -600, 1250), const(m, 1.0, -600, 1300), noise, -450, 1200), -300, 1050)
     out(m, const(m, (0.9, 0.94, 0.94), -300, 900), unreal.MaterialProperty.MP_BASE_COLOR)
     out(m, foam, unreal.MaterialProperty.MP_OPACITY)
     out(m, lerp(m, const(m, 0.03, -300, 0), const(m, 0.6, -300, 40), foam, -150, 0), unreal.MaterialProperty.MP_ROUGHNESS)
