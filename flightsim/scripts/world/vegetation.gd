@@ -307,6 +307,7 @@ var _band_near: Array = []
 var _band_far: Array = []
 var _band_counts: Array = []
 var _band_noise: Array = []  ## per band: private noise copies, made on the main thread
+var _falls_xz := Vector2(1e9, 1e9)  ## Hidden Falls (LifeLayout), read on the main thread
 var _noise_grove: FastNoiseLite
 var _noise_clump: FastNoiseLite
 var _noise_species: FastNoiseLite
@@ -406,6 +407,10 @@ func _scatter() -> void:
 	# between threads, and Resource.duplicate() itself is not safe to run concurrently
 	# (a band occasionally got a broken copy, so the scatter was not deterministic).
 	_band_noise.clear()
+	var sites := LifeLayout.sites()
+	if sites.has("falls"):
+		var fp: Vector3 = (sites["falls"] as Dictionary)["pos"]
+		_falls_xz = Vector2(fp.x, fp.z)
 	for b in bands:
 		_band_noise.append([_noise_grove.duplicate(), _noise_clump.duplicate(),
 			_noise_species.duplicate(), _noise_plot.duplicate()])
@@ -662,6 +667,15 @@ func _scatter_band(band: int, rows_per_band: int) -> void:
 				probs[idx.thornbush] += 0.12 * bare
 				probs[idx.fern] += 0.15 * bare
 				probs[idx.boulder_dark] += 0.3 * bare
+			# Hidden Falls gorge: dense rainforest and tree ferns on its steep walls too (the
+			# basalt and the pool stay clear via LifeLayout.exclusion_zones()).
+			var falls_k := (1.0 - smoothstep(250.0, 350.0, Vector2(cx - _falls_xz.x, cz - _falls_xz.y).length())) \
+				* (1.0 - bare)
+			# Only canopy trees and tree ferns take to the steep walls there.
+			var falls_wall := falls_k > 0.0 and steep and nrm.y >= 0.15
+			if falls_k > 0.0:
+				probs[idx.canopy] += (1.1 if falls_wall else 0.35) * falls_k
+				probs[idx.treefern] += (0.45 if falls_wall else 0.15) * falls_k
 			# Dark boulders strewn along the crater rim.
 			var rimd := Vector2(cx - Island.PEAKS[0].x, cz - Island.PEAKS[0].y).length()
 			probs[idx.boulder_dark] += 0.6 * exp(-pow((rimd - 192.0) / 24.0, 2.0))
@@ -676,7 +690,7 @@ func _scatter_band(band: int, rows_per_band: int) -> void:
 			var ccz := cz + rng.randf_range(-7.0, 7.0)
 			for si in SPECIES.size():
 				var sp_rock: bool = SPECIES[si].get("rock", false)
-				if steep and not sp_rock:
+				if steep and not sp_rock and not (falls_wall and (si == idx.canopy or si == idx.treefern)):
 					continue
 				var p: float = probs[si] * (1.0 if sp_rock else ds) if _sp_ok[si] else 0.0
 				var sp: Dictionary = SPECIES[si]
