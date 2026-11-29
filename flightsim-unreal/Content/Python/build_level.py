@@ -345,6 +345,33 @@ def emissive_material(path, color, strength=5.0):
     return m
 
 
+def waterfall_material(path, noise_tex):
+    """Falling water sheet: two panned streaks of a noise texture, translucent white-blue."""
+    m = new_material(path)
+    m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
+    m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
+    m.set_editor_property("two_sided", True)
+    t = expr(m, unreal.MaterialExpressionTime, -1400, 0)
+    acc = None
+    for i, (sx, sy, tile) in enumerate(((0.0, 1.6, (3.0, 0.6)), (0.03, 2.3, (6.0, 1.1)))):
+        uv = expr(m, unreal.MaterialExpressionTextureCoordinate, -1400, 200 + i * 200)
+        uv.set_editor_property("u_tiling", tile[0])
+        uv.set_editor_property("v_tiling", tile[1])
+        p = expr(m, unreal.MaterialExpressionPanner, -1200, 200 + i * 200)
+        p.set_editor_property("speed_x", sx)
+        p.set_editor_property("speed_y", sy)
+        MEL.connect_material_expressions(uv, "", p, "Coordinate")
+        MEL.connect_material_expressions(t, "", p, "Time")
+        smp = sample(m, noise_tex, p, -1000, 200 + i * 200)
+        acc = mask(m, smp, "r", -800, 200) if acc is None else op(m, unreal.MaterialExpressionMultiply, acc, mask(m, smp, "g", -800, 400), -650, 300)
+    streak = smoothstep(m, acc, 0.15, 0.55, -500, 300)
+    col = lerp(m, const(m, (0.35, 0.55, 0.6), -400, 100), const(m, (1.6, 1.7, 1.75), -400, 160), streak, -250, 150)
+    out(m, col, unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    out(m, lerp(m, const(m, 0.45, -400, 400), const(m, 0.95, -400, 460), streak, -250, 400), unreal.MaterialProperty.MP_OPACITY)
+    finish(m)
+    return m
+
+
 def import_fbx_folder(src, dest):
     """Imports every FBX of a folder (no materials); returns {name: StaticMesh}."""
     res = {}
@@ -904,7 +931,8 @@ def main():
     place_keep = []
     try:
         place_keep = places.build({"spawn": spawn, "simple_material": simple_material, "emissive_material": emissive_material,
-                                   "log": log, "mats": mats, "meta": meta, "tools_out": TOOLS_OUT, "import_folder": import_fbx_folder})
+                                   "log": log, "mats": mats, "meta": meta, "tools_out": TOOLS_OUT, "import_folder": import_fbx_folder,
+                                   "waterfall_material": lambda: waterfall_material(f"{mats}/M_Waterfall", wn2), "water": m_water})
     except Exception as e:  # noqa: BLE001
         import traceback
         log("places FAILED: " + traceback.format_exc())

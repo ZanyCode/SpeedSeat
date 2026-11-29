@@ -189,7 +189,7 @@ def build(ctx):
         return min(hs), max(hs)
 
     roads = []
-    plaza_r = 38.0
+    plaza_r = 31.0
     # plaza: church, market, shops around it
     def put(name, x, y, yaw, min_h=1.6, slack=2.8):
         sx, sy = kit[name]["size"]
@@ -207,87 +207,53 @@ def build(ctx):
     put("market", VX + math.cos(to_bay + math.pi / 2) * (plaza_r + 6), VY + math.sin(to_bay + math.pi / 2) * (plaza_r + 6), math.degrees(to_bay - math.pi / 2), slack=3.5)
     occupied.append((VX, VY, plaza_r))
 
-    # streets: radial, gently curved, plus two rings
-    n_st = 9
-    for k in range(n_st):
-        a0 = to_bay + 2 * math.pi * k / n_st + rnd.uniform(-0.12, 0.12)
-        pts = []
-        a = a0
-        x, y = VX + math.cos(a) * plaza_r, VY + math.sin(a) * plaza_r
-        for step in range(22):
-            pts.append((x, y))
-            a += rnd.uniform(-0.06, 0.06)
-            x += math.cos(a) * 18
-            y += math.sin(a) * 18
-            if H(x, y) < 1.2:
-                break
-        roads.append(pts)
-    for rr in (150.0, 290.0):
-        pts = []
-        for k in range(int(2 * math.pi * rr / 18) + 1):
-            a = 2 * math.pi * k * 18 / (2 * math.pi * rr)
-            pts.append((VX + math.cos(a) * rr, VY + math.sin(a) * rr))
-        roads.append(pts)
-
-    centre_types = ["house_colonial", "shop", "house_two", "house_colonial", "shop", "hotel"]
+    # house lots along the streets painted into the colour map (Tools/make_island.py -> village_layout.json)
+    lay = json.load(open(os.path.join(tools_out, "village_layout.json")))
+    garden_meshes = [m_ for m_ in (unreal.load_asset(f"/Game/Flight/Vegetation/{n_}") for n_ in
+                     ("SM_Palm_A", "SM_Palm_C", "SM_Banana_A", "SM_Banana_B", "SM_Bougainvillea", "SM_Bush_A", "SM_Palm_B", "SM_Palm_A", "SM_Bougainvillea", "SM_Banana_A", "SM_FlameTree")) if m_]
+    centre_types = ["house_colonial", "shop", "house_two", "house_colonial", "shop", "hotel", "house_two"]
     normal_types = ["house_small"] * 5 + ["house_cottage"] * 4 + ["house_two"] * 3 + ["house_stilt"] * 2 + ["house_colonial"]
-    coast_types = ["house_stilt", "hut_fisher", "hut_fisher", "house_cottage"]
+    coast_types = ["house_stilt", "hut_fisher", "hut_fisher", "house_cottage", "house_stilt"]
     edge_types = ["warehouse", "distillery", "school", "gas_station"]
     placed_special = set()
     houses = 0
-    for pts in roads:
-        for i in range(len(pts) - 1):
-            (x0, y0), (x1, y1) = pts[i], pts[i + 1]
-            dx, dy = x1 - x0, y1 - y0
-            L = math.hypot(dx, dy)
-            if L < 1:
-                continue
-            ux, uy = dx / L, dy / L
-            nx, ny = -uy, ux
-            for side in (1, -1):
-                t = rnd.uniform(0.2, 0.8)
-                bx, by = x0 + dx * t, y0 + dy * t
-                dist = math.hypot(bx - VX, by - VY)
-                hgt = H(bx, by)
-                if dist < 140:
-                    pool = centre_types
-                elif hgt < 3.5:
-                    pool = coast_types
-                elif dist > 300 and rnd.random() < 0.25:
-                    pool = [t_ for t_ in edge_types if t_ not in placed_special] or normal_types
-                else:
-                    pool = normal_types
-                name = rnd.choice(pool)
-                sx, sy = kit[name]["size"]
-                off = sx / 2 + 5.5
-                px, py = bx + nx * side * off, by + ny * side * off
-                yaw = math.degrees(math.atan2(-ny * side, -nx * side))  # front (+X) towards the street
-                if put(name, px, py, yaw):
-                    houses += 1
-                    if name in edge_types:
-                        placed_special.add(name)
-            if houses >= 170:
-                break
-    # road surface: thin boxes per segment
-    m_road = simple_material(f"{mats}/M_B_Road", (0.36, 0.33, 0.28), 0.95)
-    cube = unreal.load_asset("/Engine/BasicShapes/Cube")
-    nroad = 0
-    for pts in roads:
-        for i in range(len(pts) - 1):
-            (x0, y0), (x1, y1) = pts[i], pts[i + 1]
-            mx, my = (x0 + x1) / 2, (y0 + y1) / 2
-            hz = H(mx, my)
-            if hz < 0.8:
-                continue
-            L = math.hypot(x1 - x0, y1 - y0) + 1.0
-            a = spawn(unreal.StaticMeshActor, (mx * 100, my * 100, hz * 100 - 22), (0, math.degrees(math.atan2(y1 - y0, x1 - x0)), 0), f"Road_{nroad}")
-            a.static_mesh_component.set_static_mesh(cube)
-            a.static_mesh_component.set_material(0, m_road)
-            a.set_actor_scale3d(unreal.Vector(L / 1.0, 6.0, 0.5))
-            a.static_mesh_component.set_collision_profile_name("NoCollision")
-            a.set_folder_path("Places/Roads")
-            nroad += 1
-    log(f"village: {houses} buildings, {nroad} road segments")
+    lots = lay["lots"]
+    rnd.shuffle(lots)
+    lots.sort(key=lambda l: l["d"])
+    for lot in lots:
+        d, hg = lot["d"], lot["h"]
+        if d < 110:
+            pool = centre_types
+        elif hg < 3.8:
+            pool = coast_types
+        elif d > 170 and len(placed_special) < len(edge_types) and rnd.random() < 0.3:
+            pool = [t_ for t_ in edge_types if t_ not in placed_special]
+        else:
+            pool = normal_types
+        name = rnd.choice(pool)
+        if name == "hotel" and "hotel" in placed_special:
+            name = "house_two"
+        if put(name, lot["x"], lot["y"], lot["yaw"] + rnd.uniform(-4, 4), slack=3.2):
+            houses += 1
+            # garden: palms, flowering trees, bananas around the house
+            sx_, sy_ = kit[name]["size"]
+            rr = math.hypot(sx_, sy_) / 2
+            for _ in range(rnd.randint(1, 3)):
+                a_ = rnd.uniform(0, 2 * math.pi)
+                gx, gy = lot["x"] + math.cos(a_) * (rr + 2.5), lot["y"] + math.sin(a_) * (rr + 2.5)
+                pm = garden_meshes[rnd.randrange(len(garden_meshes))] if garden_meshes else None
+                if pm and free(gx, gy, 1.5):
+                    g = spawn(unreal.StaticMeshActor, (gx * 100, gy * 100, H(gx, gy) * 100 - 20), (0, rnd.uniform(0, 360), 0), f"Garden_{count['n']}")
+                    g.static_mesh_component.set_static_mesh(pm)
+                    sc_ = rnd.uniform(0.8, 1.2)
+                    g.set_actor_scale3d(unreal.Vector(sc_, sc_, sc_))
+                    g.set_folder_path("Places/Gardens")
+                    count["n"] += 1
+            if name in edge_types or name == "hotel":
+                placed_special.add(name)
+        if houses >= 190:
+            break
+    log(f"village: {houses} buildings on {len(lots)} lots")
     keep.append(((VX, VY), (330, 330, 0)))
 
     # ------------------------------------------------------------------ harbour ---
@@ -328,6 +294,34 @@ def build(ctx):
             beach_bar_done = True
             break
     log(f"harbour: pier at ({x:.0f}, {y:.0f}), {nb} boats at anchor, beach bar {beach_bar_done}")
+
+    # waterfall: a falling sheet over the 38 m step of barranca 1, a pool at its foot
+    wf = meta["pois"].get("waterfall")
+    if wf and "waterfall_material" in ctx:
+        hd_ = math.radians(wf.get("heading_deg", 238.0))
+        dx_, dy_ = math.cos(hd_), math.sin(hd_)
+        wx, wy = wf["pos"][0], wf["pos"][1]
+        # find the lip: highest point just upstream, foot: lowest just downstream
+        top = max(H(wx - dx_ * s_, wy - dy_ * s_) for s_ in range(0, 40, 4))
+        foot = min(H(wx + dx_ * s_, wy + dy_ * s_) for s_ in range(0, 60, 4))
+        hgt_ = max(top - foot, 8.0)
+        m_wf = ctx["waterfall_material"]()
+        plane = unreal.load_asset("/Engine/BasicShapes/Plane")
+        for k_, (w_, off_) in enumerate(((26.0, 0.0), (18.0, 1.5))):
+            a = spawn(unreal.StaticMeshActor, ((wx + dx_ * (6 + off_)) * 100, (wy + dy_ * (6 + off_)) * 100, (foot + hgt_ / 2) * 100),
+                      (90.0, math.degrees(hd_), 0), f"Waterfall_{k_}")
+            a.static_mesh_component.set_static_mesh(plane)
+            a.set_actor_scale3d(unreal.Vector(hgt_ / 1.0, w_ / 1.0, 1))
+            a.static_mesh_component.set_material(0, m_wf)
+            a.static_mesh_component.set_collision_profile_name("NoCollision")
+            a.set_folder_path("Places/Waterfall")
+        pool = spawn(unreal.StaticMeshActor, ((wx + dx_ * 22) * 100, (wy + dy_ * 22) * 100, (foot + 0.6) * 100), (0, 0, 0), "WaterfallPool")
+        pool.static_mesh_component.set_static_mesh(unreal.load_asset("/Engine/BasicShapes/Cylinder"))
+        pool.set_actor_scale3d(unreal.Vector(30, 30, 0.01))
+        pool.static_mesh_component.set_material(0, ctx["water"])
+        pool.static_mesh_component.set_collision_profile_name("NoCollision")
+        pool.tags = [unreal.Name("Ocean")]
+        log(f"waterfall: lip {top:.0f} m, foot {foot:.0f} m")
 
     # lighthouse
     lh = meta["pois"].get("lighthouse")

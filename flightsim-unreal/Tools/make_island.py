@@ -135,7 +135,8 @@ h = np.where(blend > 0.01, h * (1 - blend) + RWY["elevation"] * blend, h)
 VILLAGE = (-2350.0, -1000.0)   # flat coastal land at the lagoon bay (the old spot was in the bay)
 vdist = np.hypot(X - VILLAGE[0], Y - VILLAGE[1])
 vb = 1 - ss(250, 520, vdist)
-h = np.where(is_land, h * (1 - vb * 0.75) + vb * 0.75 * np.clip(h, 2.5, 14), h)
+# village ground: gentle, and above the beach band (otherwise the houses stand on sand)
+h = np.where(is_land, h * (1 - vb * 0.75) + vb * 0.75 * np.clip(h, 2.5 + 2.8 * ss(60, 200, coast_d_in), 14), h)
 
 # ---------------------------------------------------------------- sea floor ---
 lagoon_side = ss(-0.2, 0.55, np.cos(theta - math.radians(-120)))
@@ -222,6 +223,87 @@ col *= (0.82 + 0.36 * n1)[..., None]
 out_col = np.where((h < 0)[..., None], under, np.where((h < 2.4)[..., None], beach, mix(beach, col, ss(2.4, 4.5, h))))
 land_alpha = ss(2.4, 4.5, h)
 os.makedirs(os.path.join(OUT, "textures"), exist_ok=True)
+# ---------------------------------------------------------------- village streets + lots ---
+# Streets parallel to the bay shore plus cross lanes (slightly wobbly), painted into the colour map;
+# house lots along them go to village_layout.json for Content/Python/places.py.
+_bay = BAYS["lagoon_bay"]
+_tb = math.atan2(_bay[1] - VILLAGE[1], _bay[0] - VILLAGE[0])      # towards the bay
+VU = (math.cos(_tb + math.pi / 2), math.sin(_tb + math.pi / 2))    # along the shore
+VV = (-math.cos(_tb), -math.sin(_tb))                              # inland
+_rng = np.random.default_rng(77)
+
+
+def vpt(u, v):
+    return VILLAGE[0] + VU[0] * u + VV[0] * v, VILLAGE[1] + VU[1] * u + VV[1] * v
+
+
+streets = []
+for v0 in (-150, -90, -30, 30, 90, 150):
+    ph = _rng.uniform(0, 6.3)
+    pts = [vpt(u, v0 + 7 * math.sin(u / 60 + ph)) for u in np.arange(-320, 321, 8)]
+    streets.append(pts)
+for u0 in (-240, -160, -80, 0, 80, 160, 240):
+    ph = _rng.uniform(0, 6.3)
+    pts = [vpt(u0 + 6 * math.sin(v / 50 + ph), v) for v in np.arange(-175, 176, 8)]
+    streets.append(pts)
+
+
+def hgt(x, y):
+    i = int(round((x + HALF) / SPACING))
+    j = int(round((y + HALF) / SPACING))
+    return float(h[np.clip(i, 0, N - 1), np.clip(j, 0, N - 1)])
+
+
+def inside(x, y):
+    du = (x - VILLAGE[0]) * VU[0] + (y - VILLAGE[1]) * VU[1]
+    dv = (x - VILLAGE[0]) * VV[0] + (y - VILLAGE[1]) * VV[1]
+    return (du / 340) ** 2 + (dv / 190) ** 2 < 1.0 and hgt(x, y) > 1.6
+
+
+streets = [[p_ for p_ in st if inside(*p_)] for st in streets]
+streets = [st for st in streets if len(st) > 3]
+road_mask = np.zeros((N, N), bool)
+for st in streets:
+    for (x0, y0), (x1, y1) in zip(st[:-1], st[1:]):
+        for t_ in np.linspace(0, 1, 8):
+            x_, y_ = x0 + (x1 - x0) * t_, y0 + (y1 - y0) * t_
+            road_mask[int(round((x_ + HALF) / SPACING)), int(round((y_ + HALF) / SPACING))] = True
+road_d = ndimage.distance_transform_edt(~road_mask) * SPACING
+plaza_d = np.hypot(X - VILLAGE[0], Y - VILLAGE[1])
+road_w = ss(4.0, 2.5, road_d)
+plaza_w = ss(34, 30, plaza_d)
+out_col = mix(out_col, C(0.47, 0.42, 0.34), road_w * (h > 0.5))
+out_col = mix(out_col, C(0.62, 0.59, 0.53), plaza_w)
+# gardens: a little darker, mottled green inside the village
+garden = (vb > 0.5) * (h > 2.5) * (1 - road_w) * (1 - plaza_w) * ss(0.4, 0.7, zn)
+out_col = mix(out_col, C(0.20, 0.33, 0.12), garden * 0.6)
+
+lots = []
+taken = []
+for st in streets:
+    for (x0, y0), (x1, y1) in zip(st[:-1], st[1:]):
+        if _rng.random() < 0.5:
+            continue
+        L_ = math.hypot(x1 - x0, y1 - y0)
+        ux, uy = (x1 - x0) / L_, (y1 - y0) / L_
+        for side in (1, -1):
+            off = _rng.uniform(10.5, 13.0)
+            cx_, cy_ = (x0 + x1) / 2 - uy * side * off, (y0 + y1) / 2 + ux * side * off
+            if not inside(cx_, cy_) or math.hypot(cx_ - VILLAGE[0], cy_ - VILLAGE[1]) < 42:
+                continue
+            i_ = int(round((cx_ + HALF) / SPACING)); j_ = int(round((cy_ + HALF) / SPACING))
+            if road_d[i_, j_] < 7.5:
+                continue
+            if any((cx_ - a) ** 2 + (cy_ - b) ** 2 < 15.5 ** 2 for a, b in taken):
+                continue
+            taken.append((cx_, cy_))
+            yaw = math.degrees(math.atan2(-ux * side, uy * side))   # front (+X) faces the street
+            lots.append({"x": round(cx_, 1), "y": round(cy_, 1), "yaw": round(yaw, 1), "d": round(math.hypot(cx_ - VILLAGE[0], cy_ - VILLAGE[1]), 1),
+                         "h": round(hgt(cx_, cy_), 2)})
+json.dump({"centre": list(VILLAGE), "to_bay_deg": math.degrees(_tb), "streets": [[[round(a, 1), round(b, 1)] for a, b in st] for st in streets],
+           "lots": lots}, open(os.path.join(OUT, "village_layout.json"), "w"))
+print("village lots", len(lots), "streets", len(streets))
+
 rgb = Image.fromarray(np.ascontiguousarray((np.clip(out_col, 0, 1) ** (1 / 2.2) * 255).astype(np.uint8).transpose(1, 0, 2)), "RGB").resize((4096, 4096), Image.LANCZOS)
 rgb.putalpha(Image.fromarray(np.ascontiguousarray((land_alpha * 255).astype(np.uint8).T), "L").resize((4096, 4096), Image.LANCZOS))
 rgb.save(os.path.join(OUT, "textures", "T_IslandColor.png"))

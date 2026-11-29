@@ -1,9 +1,10 @@
 # name, cam north m, cam east m, cam alt m, yaw, pitch, fov [, plane north, east, alt, heading, bank]
-14_dorf_60m, -2600, -750, 70, -45, -14, 70
+14_dorf_60m, -2480, -700, 70, -68, -13, 70
 15_flughafen_tief, -1019, -2821, 30, -60, -8, 75
-16_hafen, -2350, -1000, 60, -68, -10, 70
+16_hafen, -2330, -1120, 35, -60, -9, 70
 17_dorf_oben, -2350, -1000, 650, 0, -89.9, 70
 06_steilkueste, 300, 4600, 120, 200, -6, 70
 02_regenwald_300m, -1200, 2600, 420, 50, -22, 70
 09_cockpit_anflug, 0, 0, 0, 0, -8, 80, -1350, -3100, 90, 30, 0
-18_wasserfall, -500, -560, 120, 50, -8, 70
+18_wasserfall, -447, -479, 95, 58, -10, 70
+19_dorf_strasse_15m, -2390, -900, 15, -70, -4, 75
