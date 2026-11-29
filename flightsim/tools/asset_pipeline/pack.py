@@ -58,6 +58,7 @@ def fix_edges(img, core=0.9, iters=10):
 
 
 # Rocks: Poly Haven's desert boulders are sandy orange; volcanic island rock is grey-brown.
+DROP_BASE = {"island_tree_01", "island_tree_02", "island_tree_03"}
 DESAT = {"boulder": 0.3, "rock_shelf": 0.5, "boulder_dark": 0.12}
 # Value scale after grading: the dark boulder is the volcano's basalt (upper slopes, crater).
 DARKEN = {"boulder_dark": 0.72}
@@ -122,6 +123,20 @@ for pi, (name, d) in enumerate(plants):
     uv = np.frombuffer(raw, np.float32, V * 2, o); o += V * 8
     col = np.frombuffer(raw, np.float32, V * 4, o).reshape(V, 4).copy(); o += V * 16
     idx = np.frombuffer(raw, np.int32, meta["indices"], o)
+    if name in DROP_BASE:
+        # The Poly Haven island trees stand on a flat root plate: in the game it showed as a
+        # pale disc at the foot of every tree. Drop flat wood faces in the lowest 12 %.
+        tri = idx.reshape(-1, 3)
+        p0, p1, p2 = pos.reshape(-1, 3)[tri[:, 0]], pos.reshape(-1, 3)[tri[:, 1]], pos.reshape(-1, 3)[tri[:, 2]]
+        fn = np.cross(p1 - p0, p2 - p0)
+        fn /= np.maximum(np.linalg.norm(fn, axis=1, keepdims=True), 1e-12)
+        y = pos.reshape(-1, 3)[:, 1]
+        ymin, hgt = y.min(), y.max() - y.min()
+        yc = (p0[:, 1] + p1[:, 1] + p2[:, 1]) / 3.0
+        leaf = col[tri[:, 0], 1] > 0.5
+        drop = (yc < ymin + 0.12 * hgt) & (np.abs(fn[:, 1]) > 0.5) & ~leaf
+        print("drop base", name, int(drop.sum()), "of", len(tri), "faces")
+        idx = tri[~drop].reshape(-1).astype(np.int32)
     tile = np.array([slot_map[int(round(t))] for t in col[:, 2]], np.float32)
     uv2 = np.stack([tile, col[:, 3]], -1).astype(np.float32)
     colo = np.stack([col[:, 0], col[:, 1], np.zeros(V), np.ones(V)], -1).astype(np.float32)
@@ -137,7 +152,7 @@ for pi, (name, d) in enumerate(plants):
         imp_a.paste(grade(fix_edges(Image.open(ia).convert("RGBA")), GAIN.get(name, DARKEN.get(name)), DESAT.get(name)), (x0, y0))
         imp_n.paste(Image.open(os.path.join(d, "imp_normal.png")).convert("RGBA"), (x0, y0))
         rect = [x0 / imp_a.width, y0 / imp_a.height, IMP_W / imp_a.width, IMP_H / imp_a.height]
-    db[name] = {"index": pi, "tris": meta["tris"], "height": round(meta["height"], 3),
+    db[name] = {"index": pi, "tris": len(idx) // 3, "height": round(meta["height"], 3),
                 "imp_center": [round(v, 4) for v in meta["imp_center"]], "imp_half": round(meta["imp_half"], 4),
                 "imp_rect": rect}
     print(name, meta["tris"], "tris", "slots", slot_map)

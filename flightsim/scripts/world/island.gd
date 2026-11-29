@@ -79,6 +79,7 @@ static var _gd := PackedFloat32Array()   # coast distance
 static var _gn := PackedVector3Array()   # normal
 static var _gc := PackedColorArray()     # material weights (R sand, G jungle, B rock, A variation)
 static var _gz := PackedColorArray()     # vegetation zones (R dry/leeward, G montane, B mangrove, A cultivated)
+static var _gb := PackedFloat32Array()   # curvature 0..1 (0.5 flat, > 0.5 valley, < 0.5 ridge)
 static var _rows: Array = []
 
 static var last_build_ms := 0
@@ -243,6 +244,10 @@ static func _eval(x: float, z: float) -> Vector2:
 			var gk := 125.0
 			var gully := 0.5 + 0.5 * _n_gully.get_noise_3d(cos(ang) * gk, sin(ang) * gk, dist * 0.07)
 			prof *= 1.0 - 0.16 * gully * smoothstep(170.0, 320.0, dist) * (1.0 - smoothstep(900.0, 1250.0, dist))
+			# Steeper upper cone: the top third rises faster (the crater floor stays flat).
+			prof += 0.10 * smoothstep(0.55, 0.92, tc)
+			m += p.w * prof - _ravine_depth(dist, ang)
+			continue
 		m += p.w * prof
 	if m > 0.0:
 		var ridge := _n_ridge.get_noise_2d(x, z)
@@ -280,6 +285,29 @@ static func _eval(x: float, z: float) -> Vector2:
 		var w := 1.0 - smoothstep(0.0, AirportLayout.FLAT_BLEND, fd)
 		h = lerpf(h, AirportLayout.RUNWAY_ELEVATION, w)
 	return Vector2(h, d)
+
+
+## Barrancas: deep V-shaped radial ravines down the volcano flanks (ridged-noise depth
+## along their course, meandering). None on the south face (the SPEEDSEAT monument) and
+## none inside the crater rim.
+const RAVINE_ANGLES: Array[float] = [-160.0, -118.0, -75.0, -30.0, 12.0, 42.0, 140.0, 168.0]
+
+
+static func _ravine_depth(dist: float, ang: float) -> float:
+	if dist < 190.0 or dist > 1200.0:
+		return 0.0
+	var depth := 64.0 * smoothstep(190.0, 430.0, dist) * (1.0 - smoothstep(820.0, 1180.0, dist))
+	var width := 28.0 + 0.065 * dist
+	var best := 0.0
+	for k in RAVINE_ANGLES.size():
+		var a := deg_to_rad(RAVINE_ANGLES[k]) + 0.09 * sin(dist * 0.0055 + k * 1.7)
+		var lat := absf(wrapf(ang - a, -PI, PI)) * dist
+		if lat > width:
+			continue
+		var v := pow(1.0 - lat / width, 1.6)
+		var ridged := 1.0 - absf(_n_gully.get_noise_2d(k * 211.0, dist * 0.9))
+		best = maxf(best, v * (0.6 + 0.4 * ridged))
+	return depth * best
 
 
 static func _sand_weight(x: float, z: float, h: float, d: float) -> float:
@@ -322,6 +350,7 @@ static func ensure_grid() -> void:
 		_gn.append_array(_rows[r][0])
 		_gc.append_array(_rows[r][1])
 		_gz.append_array(_rows[r][2])
+		_gb.append_array(_rows[r][3])
 	_rows.clear()
 	last_build_ms = Time.get_ticks_msec() - t0
 
@@ -344,6 +373,8 @@ static func _grid_row_pass2(r: int) -> void:
 	var ns := PackedVector3Array()
 	var cs := PackedColorArray()
 	var zs := PackedColorArray()
+	var bs := PackedFloat32Array()
+	bs.resize(NX + 1)
 	ns.resize(NX + 1)
 	cs.resize(NX + 1)
 	zs.resize(NX + 1)
@@ -373,7 +404,7 @@ static func _grid_row_pass2(r: int) -> void:
 			+ clampf(lap * 0.12, -0.15, 0.3)
 		moist = clampf(moist, 0.0, 1.0)
 		var montane := smoothstep(195.0, 260.0, h) * (1.0 - smoothstep(355.0, 385.0, h))
-		var dry := (1.0 - smoothstep(0.22, 0.44, moist)) * (1.0 - smoothstep(140.0, 220.0, h)) * (1.0 - 0.7 * _flat_weight(x, z))
+		var dry := (1.0 - smoothstep(0.16, 0.5, moist)) * (1.0 - smoothstep(140.0, 220.0, h)) * (1.0 - 0.7 * _flat_weight(x, z))
 		var vdist := Vector2(x - VILLAGE_CENTER.x, z - VILLAGE_CENTER.y).length()
 		var cult := (1.0 - smoothstep(260.0, 520.0, vdist + 120.0 * _n_mangrove.get_noise_2d(x * 1.7, z * 1.7))) \
 			* (1.0 - smoothstep(35.0, 70.0, h)) * smoothstep(25.0, 60.0, d)
@@ -400,12 +431,13 @@ static func _grid_row_pass2(r: int) -> void:
 		# their stony bed and break the canopy into ribbons.
 		var stream := smoothstep(1.2, 3.2, lap) * smoothstep(12.0, 40.0, h) * (1.0 - smoothstep(320.0, 360.0, h)) \
 			* (1.0 - _flat_weight(x, z))
-		rock = maxf(rock, 0.62 * stream)
+		rock = maxf(rock, 0.3 * stream)
 		# Crater: bare ash / volcanic rock floor and inner walls (Life fumaroles sit there).
 		var crater := 1.0 - smoothstep(150.0, 205.0, Vector2(x - PEAKS[0].x, z - PEAKS[0].y).length())
 		rock = maxf(rock, crater)
 		jungle *= 1.0 - crater
-		jungle *= 1.0 - 0.35 * stream
+		# Ravine beds collect water: dense, dark rainforest (vegetation scatter + crown tint).
+		jungle = maxf(jungle, 0.95 * stream * (1.0 - crater))
 		sand *= 1.0 - mang
 		if h < 0.0:
 			sand = 1.0 - mang * 0.8
@@ -413,7 +445,9 @@ static func _grid_row_pass2(r: int) -> void:
 			rock = 0.0
 		cs[c] = Color(sand, jungle, rock, v)
 		zs[c] = Color(dry, montane, mang, cult)
-	_rows[r] = [ns, cs, zs]
+		# Terrain curvature for the crown tint: > 0.5 in valleys / ravine beds, < 0.5 on ridges.
+		bs[c] = 0.5 + 0.5 * clampf(lap / 8.0, -1.0, 1.0) if h > 0.0 else 0.5
+	_rows[r] = [ns, cs, zs, bs]
 
 
 ## Bilinear height from the precomputed grid (matches the rendered mesh closely).
@@ -472,6 +506,7 @@ func _ready() -> void:
 	ensure_grid()
 	var mat := ShaderMaterial.new()
 	terrain_material = mat
+	_publish_zone_texture()
 	mat.shader = load("res://shaders/terrain.gdshader")
 	mat.set_shader_parameter("detail_tex", WorldNoiseTextures.detail_texture())
 	mat.set_shader_parameter("albedo_tex", load("res://assets/terrain/terrain_albedo.jpg"))
@@ -511,6 +546,22 @@ func _ready() -> void:
 	for i in CAYS.size():
 		add_child(_cay_patch(CAYS[i], mat, i))
 	print("Island: grid %d ms, %d chunks, total %d ms" % [last_build_ms, chunks, Time.get_ticks_msec() - t0])
+
+
+## Vegetation zones for the plant shaders (global uniforms `veg_zone_tex` / `veg_zone_rect`,
+## declared in project.godot): R = dry leeward scrub, G = montane cloud forest. Texel
+## centres sit on the grid vertices. B = curvature (0.5 flat, valleys / ravine beds above,
+## ridges below): crowns get darker in the beds and a little lighter on the ridges.
+func _publish_zone_texture() -> void:
+	var img := Image.create(NX + 1, NZ + 1, false, Image.FORMAT_RGB8)
+	for r in NZ + 1:
+		for c in NX + 1:
+			var i := r * (NX + 1) + c
+			var z := _gz[i]
+			img.set_pixel(c, r, Color(z.r, z.g, _gb[i]))
+	RenderingServer.global_shader_parameter_set("veg_zone_tex", ImageTexture.create_from_image(img))
+	RenderingServer.global_shader_parameter_set("veg_zone_rect", Vector4(GRID_X0 - CELL * 0.5,
+		GRID_Z0 - CELL * 0.5, (NX + 1) * CELL, (NZ + 1) * CELL))
 
 
 ## The 20 m grid draws the small cays as octagons: a 4 m mesh from the exact height

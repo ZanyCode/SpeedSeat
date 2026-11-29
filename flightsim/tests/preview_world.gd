@@ -28,6 +28,12 @@ var views := {
 	"num27": [Vector3(610.0, 9.0, 500.0), Vector3(480.0, 4.0, 500.0)],
 	"sky": [Vector3(0.0, 300.0, 2000.0), Vector3(0.0, 900.0, -2000.0)],
 	"village": [Vector3(1350.0, 40.0, 920.0), Vector3(1100.0, 3.0, 650.0)],
+	# Airfield lights: on final for 09 on a 3° path to the PAPI (x = -300), and the apron.
+	"papi09": [Vector3(-1200.0, 5.0 + 900.0 * 0.0524, 500.0), Vector3(-300.0, 4.0, 497.0)],
+	"papi27": [Vector3(1200.0, 5.0 + 900.0 * 0.0524, 500.0), Vector3(300.0, 4.0, 503.0)],
+	"papi09_near": [Vector3(-700.0, 5.0 + 400.0 * 0.0524, 500.0), Vector3(-300.0, 4.0, 470.0)],
+	"papi_close": [Vector3(-420.0, 9.0, 462.0), Vector3(-300.0, 5.0, 460.0)],
+	"apron_night": [Vector3(70.0, 22.0, 545.0), Vector3(-10.0, 4.0, 455.0)],
 	"hills": [Vector3(-1200.0, 320.0, 620.0), Vector3(-300.0, 60.0, 0.0)],
 	"hills_low": [Vector3(-700.0, 120.0, 560.0), Vector3(-200.0, 60.0, 200.0)],
 }

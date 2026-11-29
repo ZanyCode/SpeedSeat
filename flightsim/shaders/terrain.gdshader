@@ -99,9 +99,10 @@ void fragment() {
 	float wet = (1.0 - smoothstep(0.1, 1.1, h + (n_fine.r - 0.5) * 0.3)) * sand;
 	float forest = smoothstep(0.15, 0.85, w.g + (n_mid.r - 0.5) * 0.35);
 	// Wide, noisy hand-over so dry patches fade out over 50-100 m instead of cookie-cutter edges.
-	float dryk = smoothstep(0.02, 0.98, dry + (n_far.b - 0.5) * 0.45 + (n_mid.g - 0.5) * 0.3 + (n_fine.b - 0.5) * 0.12);
-	// Laterite: bare red patches in the dry scrub and in garden plots.
-	float dirt = dryk * smoothstep(0.62, 0.8, texture(detail_tex, p / 23.0).g * 0.7 + n_mid.b * 0.4) * 0.7;
+	// (No fine-scale term: it read as a dotted speckle along the edges.)
+	float dryk = smoothstep(-0.12, 1.1, dry + (n_far.b - 0.5) * 0.45 + (n_mid.g - 0.5) * 0.3);
+	// Laterite: a few large, soft bare patches in the dry scrub.
+	float dirt = dryk * smoothstep(0.58, 0.88, texture(detail_tex, p / 97.0).g * 0.7 + n_far.r * 0.4) * 0.45;
 	float road = 0.0;
 	for (int i = 0; i < road_count; i++) {
 		float rd = seg_dist(p, roads[i]);

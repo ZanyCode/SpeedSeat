@@ -1,8 +1,9 @@
 extends Node3D
 ## Small island airstrip: runway 09/27 with painted markings, taxiway connectors, concrete
 ## apron, two hangars, terminal hut, control tower, fuel station, windsock (animated,
-## streaming west with the easterly trade wind) and a few parked high-wing aircraft.
-## Draw calls: paved surface 1, all buildings/props 1, windsock 1.
+## streaming west with the easterly trade wind), a few parked high-wing aircraft and the
+## airfield lighting (AirportLights: runway / threshold / PAPI / taxiway lights, beacon).
+## Draw calls: paved surface 1, all buildings/props 1, windsock 1, lights 1.
 
 const MASK_PX := 0.25  ## metres per mask texel
 
@@ -12,6 +13,10 @@ const YELLOW := Color(0, 1, 0)
 var _elev := AirportLayout.RUNWAY_ELEVATION
 var _mask: Image
 var _mask_rect := Rect2()
+var _lights_mat: ShaderMaterial
+var _floods: Array[OmniLight3D] = []
+var _night := -1.0
+var _hour_check := 0.0
 
 
 func _ready() -> void:
@@ -19,6 +24,7 @@ func _ready() -> void:
 	_build_paved()
 	_build_props()
 	_build_windsock()
+	_build_lights()
 	print("Airport: %d ms" % (Time.get_ticks_msec() - t0))
 
 
@@ -36,6 +42,9 @@ func _build_paved() -> void:
 	_mask.fill(Color(0, 0, 0))
 	# Concrete apron (blue channel).
 	_paint_rect(rects[1], Color(0, 0, 1))
+	# Taxiway shoulders: weathered, lighter asphalt (half-way towards concrete).
+	for r in _shoulders(rects):
+		_paint_shoulder(r)
 	_paint_runway_markings()
 	_paint_taxi_markings(rects)
 	_mask.generate_mipmaps()
@@ -56,6 +65,8 @@ func _build_paved() -> void:
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for r in rects:
 		_add_tiled_rect(st, r, 50.0)
+	for r in _shoulders(rects):
+		_add_tiled_rect(st, r, 50.0)
 	st.index()
 	var mesh := st.commit()
 	mesh.surface_set_material(0, mat)
@@ -64,6 +75,26 @@ func _build_paved() -> void:
 	mi.mesh = mesh
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mi)
+
+
+## 3 m shoulders on both sides of the taxiway connectors (the terrain is already sunk
+## within 3 m of every paved rectangle, see Island._chunk_instance).
+func _shoulders(rects: Array[Rect2]) -> Array[Rect2]:
+	var out: Array[Rect2] = []
+	for k in [2, 3]:
+		var r := rects[k]
+		out.append(Rect2(r.position.x - 3.0, r.position.y, 3.0, r.size.y))
+		out.append(Rect2(r.end.x, r.position.y, 3.0, r.size.y))
+	return out
+
+
+func _paint_shoulder(r: Rect2) -> void:
+	var x0 := clampi(int(round((r.position.x - _mask_rect.position.x) / MASK_PX)), 0, _mask.get_width())
+	var z0 := clampi(int(round((r.position.y - _mask_rect.position.y) / MASK_PX)), 0, _mask.get_height())
+	var x1 := clampi(int(round((r.end.x - _mask_rect.position.x) / MASK_PX)), 0, _mask.get_width())
+	var z1 := clampi(int(round((r.end.y - _mask_rect.position.y) / MASK_PX)), 0, _mask.get_height())
+	if x1 > x0 and z1 > z0:
+		_mask.fill_rect(Rect2i(x0, z0, x1 - x0, z1 - z0), Color(0.0, 0.0, 0.42))
 
 
 func _add_tiled_rect(st: SurfaceTool, r: Rect2, tile: float) -> void:
@@ -203,6 +234,9 @@ func _paint_taxi_markings(rects: Array[Rect2]) -> void:
 		var cx := r.get_center().x
 		# Centreline from the apron lane to the runway centreline.
 		_paint_rect(Rect2(cx - 0.15, lane_z, 0.3, rc.z - lane_z), YELLOW)
+		# Edge markings: a double yellow line along both taxiway edges.
+		for ex in [r.position.x + 0.3, r.position.x + 0.85, r.end.x - 0.55, r.end.x - 1.1]:
+			_paint_rect(Rect2(ex, r.position.y, 0.25, runway_north - r.position.y - 0.5), YELLOW)
 		# Hold-short marking: two solid and two dashed lines across the taxiway.
 		var hz := runway_north - 9.0
 		_paint_rect(Rect2(r.position.x, hz - 1.0, r.size.x, 0.3), YELLOW)
@@ -355,3 +389,49 @@ func _build_windsock() -> void:
 	# mesh's local -X already.
 	mi.position = _windsock_base() + Vector3(0.0, 5.7, 0.0)
 	add_child(mi)
+
+
+# ------------------------------------------------------------------ lights ---
+
+func _build_lights() -> void:
+	var mmi := AirportLights.new().build(self)
+	_lights_mat = mmi.material_override as ShaderMaterial
+	# Forward+ only: two warm floodlights on the apron (per-light OmniLights would be too
+	# many; the compatibility renderer keeps the sprites only).
+	if RenderingServer.get_current_rendering_method() == "forward_plus":
+		var ac := AirportLayout.APRON_CENTER
+		for fx in [-45.0, 45.0]:
+			var l := OmniLight3D.new()
+			l.name = "ApronFlood"
+			l.position = Vector3(ac.x + fx, _elev + 11.0, ac.z - 10.0)
+			l.light_color = Color(1.0, 0.82, 0.6)
+			l.omni_range = 75.0
+			l.omni_attenuation = 1.2
+			l.shadow_enabled = false
+			l.visible = false
+			add_child(l)
+			_floods.append(l)
+	_update_lights(true)
+
+
+func _process(delta: float) -> void:
+	_hour_check -= delta
+	if _hour_check <= 0.0:
+		_hour_check = 0.5
+		_update_lights(false)
+
+
+func _update_lights(force: bool) -> void:
+	var env := get_parent().get_node_or_null("Environment") if get_parent() else null
+	var hour := 16.5
+	if env and "hour" in env:
+		hour = float(env.get("hour"))
+	var night := AirportLights.night_factor(hour)
+	if not force and absf(night - _night) < 0.005:
+		return
+	_night = night
+	if _lights_mat:
+		_lights_mat.set_shader_parameter("lights", night)
+	for l in _floods:
+		l.visible = night > 0.15
+		l.light_energy = 2.2 * smoothstep(0.15, 0.8, night)

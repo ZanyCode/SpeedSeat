@@ -30,3 +30,14 @@ renderer/rendering_method.mobile="gl_compatibility"
 rendering_device/fallback_to_opengl3=true
 anti_aliasing/quality/msaa_3d=2
 textures/vram_compression/import_etc2_astc=true
+
+[shader_globals]
+
+veg_zone_tex={
+"type": "sampler2D",
+"value": ""
+}
+veg_zone_rect={
+"type": "vec4",
+"value": Vector4(-2880, -3360, 7700, 5780)
+}

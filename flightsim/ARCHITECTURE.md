@@ -28,7 +28,8 @@ Main (main.gd)
 ├─ Environment      scripts/world/environment_builder.gd  WorldEnvironment + sun + sky
 ├─ Island           scripts/world/island.gd               terrain mesh + beaches
 ├─ Water            scripts/world/water.gd + shaders/water.gdshader
-├─ Airport          scripts/world/airport.gd              runway, markings, apron, hangar, tower, windsock
+├─ Airport          scripts/world/airport.gd              runway, markings, apron, hangar, tower, windsock,
+│                    + airport_lights.gd                    airfield lights (AirportLights)
 ├─ Vegetation       scripts/world/vegetation.gd           plants, rocks, village (MultiMesh + impostors)
 ├─ Life             scripts/world/life/life.gd            boats, birds, people, wildlife, easter eggs
 ├─ Soundscape       scripts/audio/soundscape.gd           procedural airflow / stall horn / tyres / ambience
@@ -114,6 +115,18 @@ are derived from `accel_body_g` plus an attitude cue (pitch/roll), gains in
 * The small cays get a 4 m terrain patch (`CayPatch_<i>`) with a smooth waterline ramp over
   the sunk LOD0 chunk; the water shader filters the sea-floor texture by hand so the foam
   line follows the cay shape and not the 20 m grid.
+* Vegetation colour by zone: `Island` publishes the global shader uniforms `veg_zone_tex`
+  (R dry scrub, G montane, B ravine bed) and `veg_zone_rect` (declared in `project.godot`);
+  `veg_near` / `veg_impostor` grade rainforest crowns to deep blue-greens with it and leave the
+  leeward scrub olive.
+* The volcano (`Island._eval`, peak 0): flat crater floor (r < 110 m), rim and bowl, a steeper
+  upper cone and 8 radial barrancas (`RAVINE_ANGLES`, none on the south face where the
+  SPEEDSEAT monument sits); ravine beds get dense, darker forest.
+* Airfield lights (`scripts/world/airport_lights.gd`, `shaders/airport_lights.gdshader`): one
+  MultiMesh of glow sprites (runway edge, threshold / end, PAPI, REIL, approach stub, taxiway
+  centreline / edge, tower beacon). `lights` follows the hour (`AirportLights.night_factor`);
+  the PAPI colour (`AirportLights.papi_is_white`, unit-tested) is computed per box in the
+  shader from the camera angle. Forward+ adds two apron floodlights.
 * Graphics presets (`scripts/settings/graphics_settings.gd`) scale vegetation density and
   range, terrain texture / normal-map range, shadows, and the Forward+ extras (SSAO on HIGH,
   SSAO + SSIL on ULTRA).

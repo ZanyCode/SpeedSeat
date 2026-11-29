@@ -1,0 +1,87 @@
+// Airfield lights: one camera-facing glow sprite per MultiMesh instance (a unit QuadMesh).
+// Instance COLOR = light colour. INSTANCE_CUSTOM:
+//   x = kind: 0 steady, 1 PAPI box, 2 rotating beacon (green / white), 3 strobe (REIL)
+//   y = facing yaw (radians, 0 = +X) for directional lights
+//   z = PAPI transition angle in degrees (kind 1), or flash phase 0..1 (kinds 2, 3)
+//   w = 0 omni; 1 directional (only shows inside the facing half-space); 2 directional and
+//       drawn through the low grass / scrub in front of it (PAPI, approach bars, REIL)
+// `lights` (0 day .. 1 night) comes from the hour: small and faint by day, big glows at night.
+// The PAPI colour logic mirrors AirportLights.papi_is_white() (unit-tested).
+shader_type spatial;
+render_mode unshaded, blend_add, depth_draw_never, cull_disabled, fog_disabled, skip_vertex_transform;
+
+uniform float lights : hint_range(0.0, 1.0) = 0.0;
+uniform vec3 papi_red : source_color = vec3(1.0, 0.08, 0.04);
+uniform vec3 papi_white : source_color = vec3(1.0, 0.95, 0.85);
+
+varying vec3 v_col;
+varying float v_int;
+varying float v_far;
+
+void vertex() {
+	vec3 center = (MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+	vec3 to_cam = CAMERA_POSITION_WORLD - center;
+	float dist = max(length(to_cam), 0.1);
+	int kind = int(INSTANCE_CUSTOM.x + 0.5);
+	vec3 col = COLOR.rgb;
+	float inten = 1.0;
+
+	// Directional lights fade out behind their facing direction.
+	if (INSTANCE_CUSTOM.w > 0.5) {
+		vec2 f = vec2(cos(INSTANCE_CUSTOM.y), sin(INSTANCE_CUSTOM.y));
+		float c = dot(normalize(to_cam.xz + vec2(1e-4)), f);
+		inten *= smoothstep(-0.05, 0.35, c);
+	}
+	if (kind == 1) {
+		// PAPI: white above the box's transition angle, red below (~3' transition band).
+		float ang = degrees(atan(to_cam.y, length(to_cam.xz)));
+		col = mix(papi_red, papi_white, smoothstep(INSTANCE_CUSTOM.z - 0.04, INSTANCE_CUSTOM.z + 0.04, ang));
+		inten *= 2.5 * mix(5.0, 1.0, lights);  // bright enough to read by day
+	} else if (kind == 2) {
+		// Rotating beacon: a green and a white flash per turn.
+		float t = fract(TIME * 0.42 + INSTANCE_CUSTOM.z);
+		float g = exp(-pow((t - 0.10) / 0.035, 2.0));
+		float w = exp(-pow((t - 0.60) / 0.035, 2.0));
+		col = vec3(0.15, 1.0, 0.35) * g + vec3(1.0, 0.97, 0.9) * w;
+		inten *= 2.2 * smoothstep(0.2, 0.5, lights);
+	} else if (kind == 3) {
+		// Strobe: short double-bright flash once per second.
+		float t = fract(TIME * 1.0 + INSTANCE_CUSTOM.z);
+		inten *= 3.0 * (1.0 - smoothstep(0.0, 0.06, t)) * smoothstep(0.2, 0.5, lights);
+	}
+
+	// Sprite size: a real-size glow up close, never smaller than a few pixels far away.
+	float px = 2.0 * dist / (PROJECTION_MATRIX[1][1] * VIEWPORT_SIZE.y);
+	float big = kind == 1 ? 1.8 : 1.0;  // PAPI boxes are the brightest lights on the field
+	float base = mix(kind == 1 ? 0.7 : 0.35, 2.2, lights) * big;
+	float size = max(base, px * mix(3.0, 8.0, lights) * big);
+	// Far lights merge into the haze a little (fog is off: additive fog would brighten).
+	inten *= exp(-dist / mix(2500.0, 9000.0, lights)) * mix(0.35, 1.0, lights);
+	// Keep the energy per pixel sensible when the sprite is held at its minimum size.
+	inten *= clamp(base / size * 4.0, 0.8, 1.0);
+
+	vec3 vc = (VIEW_MATRIX * vec4(center, 1.0)).xyz;
+	// Pull towards the camera so lights just above the ground are not cut by it (the paved
+	// surface itself is pulled by 0.12 % of the distance, see paved.gdshader). Lights that
+	// stand in the grass are pulled further (up to 30 m) and shrunk to keep their screen size.
+	float pull = 0.004 * dist + 0.4;
+	if (INSTANCE_CUSTOM.w > 1.5) {
+		pull = max(pull, min(0.3 * dist, 30.0));
+	}
+	vc += normalize(-vc) * pull;
+	size *= (dist - pull) / dist;
+	VERTEX = vc + vec3(VERTEX.xy * size, 0.0);
+	NORMAL = vec3(0.0, 0.0, 1.0);
+	v_col = col;
+	v_int = inten;
+	// Held at its minimum pixel size: a fuller dot instead of a tiny core.
+	v_far = kind == 1 ? max(1.0 - base / size, 0.75) : 1.0 - base / size;
+}
+
+void fragment() {
+	vec2 q = UV * 2.0 - 1.0;
+	float r2 = dot(q, q);
+	float core = exp(-r2 * mix(14.0, 5.0, v_far));
+	float halo = pow(max(1.0 - sqrt(r2), 0.0), 2.0) * 0.45;
+	ALBEDO = v_col * v_int * (core * 2.5 + halo);
+}

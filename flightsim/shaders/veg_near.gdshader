@@ -18,6 +18,10 @@ uniform float atlas_grid = 8.0;
 uniform vec3 bloom_color : source_color = vec3(0.95, 0.22, 0.06);
 uniform float leaf_saturation = 1.15;
 uniform float leaf_brightness = 1.0;
+uniform float canopy_grade = 0.7;
+uniform float canopy_dark = 0.8;
+global uniform sampler2D veg_zone_tex : filter_linear, repeat_disable;
+global uniform vec4 veg_zone_rect;
 
 varying float v_var;
 varying float v_tint;
@@ -28,6 +32,23 @@ varying float v_tile;
 varying float v_fade;
 varying vec3 v_wnormal;
 varying vec3 v_world;
+varying vec3 v_zone;  // x = rainforest (not dry scrub), y = montane, z = curvature (0.5 flat)
+
+// Rainforest / cloud-forest grade (outside the dry leeward scrub): deep, saturated blue-greens
+// (hue ~110°) instead of the photo leaves' yellow-olive, slightly darker crowns. `rain` comes
+// from the zone map Island publishes (veg_zone_tex R = dry scrub, G = montane).
+// Valleys and ravine beds darker, ridges a little lighter, so the relief reads under the canopy.
+float ridge_valley(float curv) {
+	float k = curv * 2.0 - 1.0;
+	return 1.0 - 0.38 * max(k, 0.0) + 0.14 * max(-k, 0.0);
+}
+
+vec3 rainforest_grade(vec3 col, float rain, float montane) {
+	float l = dot(col, vec3(0.299, 0.587, 0.114));
+	vec3 deep = l * mix(vec3(0.48, 1.28, 0.42), vec3(0.46, 1.20, 0.60), montane);
+	col = mix(col, deep, canopy_grade * rain);
+	return col * mix(1.0, canopy_dark, rain);
+}
 
 float hash12(vec2 p) {
 	vec3 p3 = fract(vec3(p.xyx) * 0.1031);
@@ -43,6 +64,8 @@ void vertex() {
 	v_leaf = COLOR.g;
 	v_shade = COLOR.r;
 	v_tile = UV2.x;
+	vec3 zt = texture(veg_zone_tex, (origin.xz - veg_zone_rect.xy) / veg_zone_rect.zw).rgb;
+	v_zone = vec3(1.0 - zt.r, zt.g, zt.b);
 	float d = distance(origin, cam_pos);
 	v_fade = smoothstep(near_range - fade, near_range, d);
 	if (d > near_range) {
@@ -89,9 +112,11 @@ void fragment() {
 		// Per-plant variation: lusher / yellower / bluer crowns.
 		float l = dot(col, vec3(0.299, 0.587, 0.114));
 		col = mix(vec3(l), col, leaf_saturation);
-		float tt = v_tint - 0.5;
+		// Rainforest crowns vary in lushness, not towards yellow (the scrub keeps its olive).
+		float tt = (v_tint - 0.5) * mix(1.0, 0.3, v_zone.x);
 		col *= vec3(1.0 + 0.35 * tt, 1.0 + 0.08 * tt, 1.0 - 0.45 * tt) * (0.85 + 0.3 * v_var);
-		if (v_bloom > 0.5) {
+		col = rainforest_grade(col, v_zone.x, v_zone.y) * ridge_valley(v_zone.z);
+		if (v_bloom > 0.5 && v_var < 0.5) {  // half of the flagged crowns: rare accents
 			// Flamboyant: flowers over most of the crown, leaves peeking through.
 			float n = hash12(floor(v_world.xz * 3.0 + v_world.y * 2.0));
 			col = mix(col, bloom_color * (0.7 + 0.5 * l * 2.0), step(0.3, n) * 0.85);
