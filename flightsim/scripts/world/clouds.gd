@@ -12,6 +12,9 @@ const TILE := 24000.0
 const SEED := 9917
 
 var material: ShaderMaterial
+## The orographic summit cap read as a grey smear / dirty fog on the volcano flank in the
+## day overview (critic round 10), so it is off; _build_cap() is kept for a later retry.
+const SUMMIT_CAP := false
 var cap_material: ShaderMaterial
 var _mmi: MultiMeshInstance3D
 var _cap: MultiMeshInstance3D
@@ -27,7 +30,8 @@ func _ready() -> void:
 	material.set_shader_parameter("tile", TILE)
 	material.render_priority = -1
 	_build()
-	_build_cap()
+	if SUMMIT_CAP:
+		_build_cap()
 
 
 func _build() -> void:

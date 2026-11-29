@@ -46,7 +46,28 @@ float hash12(vec2 p) {
 // Valleys and ravine beds darker, ridges a little lighter, so the relief reads under the canopy.
 float ridge_valley(float curv) {
 	float k = curv * 2.0 - 1.0;
-	return 1.0 - 0.38 * max(k, 0.0) + 0.14 * max(-k, 0.0);
+	// sqrt: moderate gullies already read from the 1-3 km hero views.
+	return 1.0 - 0.5 * sqrt(max(k, 0.0)) + 0.2 * sqrt(max(-k, 0.0));
+}
+
+// The colour grading below was tuned on gl_compatibility, which hands sRGB texture /
+// uniform values straight through. Forward+ decodes source_color inputs to linear and
+// encodes the output, so there the grading runs on re-encoded values and the result is
+// decoded again: both renderers then get the same albedo.
+vec3 to_grade_space(vec3 c) {
+#if CURRENT_RENDERER != RENDERER_COMPATIBILITY
+	return pow(max(c, vec3(0.0)), vec3(1.0 / 2.2));
+#else
+	return c;
+#endif
+}
+
+vec3 from_grade_space(vec3 c) {
+#if CURRENT_RENDERER != RENDERER_COMPATIBILITY
+	return pow(max(c, vec3(0.0)), vec3(2.2));
+#else
+	return c;
+#endif
 }
 
 vec3 rainforest_grade(vec3 col, float rain, float montane) {
@@ -108,7 +129,7 @@ void fragment() {
 	}
 	vec4 a = texture(imp_albedo, v_uv);
 	vec3 n = texture(imp_normal, v_uv).xyz * 2.0 - 1.0;
-	vec3 col = a.rgb;
+	vec3 col = to_grade_space(a.rgb);
 	float l = dot(col, vec3(0.299, 0.587, 0.114));
 	col = mix(vec3(l), col, leaf_saturation);
 	float tt = (v_tint - 0.5) * mix(1.0, 0.3, v_zone.x);
@@ -119,12 +140,12 @@ void fragment() {
 	col = mix(col, rainforest_grade(col, v_zone.x, v_zone.y) * ridge_valley(v_zone.z), leafy);
 	if (v_bloom > 0.5 && v_var < 0.5) {  // half of the flagged crowns: rare accents
 		float g = smoothstep(0.02, 0.12, col.g - col.r);  // foliage, not bark
-		col = mix(col, bloom_color * (0.6 + l), 0.75 * g);
+		col = mix(col, to_grade_space(bloom_color) * (0.6 + l), 0.75 * g);
 	}
 	// far forests melt into one canopy tone
-	col = mix(col, haze_color * (0.6 + 0.8 * l), smoothstep(1800.0, 5000.0, v_dist) * 0.5);
+	col = mix(col, to_grade_space(haze_color) * (0.6 + 0.8 * l), smoothstep(1800.0, 5000.0, v_dist) * 0.5);
 	vec3 wn = normalize(v_ax * n.x + vec3(0.0, n.y, 0.0) + v_az * n.z);
-	ALBEDO = col;
+	ALBEDO = from_grade_space(col);
 	vec2 tdx = dFdx(v_uv) * vec2(textureSize(imp_albedo, 0));
 	vec2 tdy = dFdy(v_uv) * vec2(textureSize(imp_albedo, 0));
 	float mip = max(0.0, 0.5 * log2(max(dot(tdx, tdx), dot(tdy, tdy))));
@@ -133,5 +154,5 @@ void fragment() {
 	NORMAL = normalize((VIEW_MATRIX * vec4(wn, 0.0)).xyz);
 	ROUGHNESS = 0.8;
 	SPECULAR = 0.3;
-	BACKLIGHT = vec3(0.2, 0.25, 0.1);
+	BACKLIGHT = from_grade_space(vec3(0.2, 0.25, 0.1));
 }

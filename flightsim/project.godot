@@ -41,3 +41,11 @@ veg_zone_rect={
 "type": "vec4",
 "value": Vector4(-2880, -3360, 7700, 5780)
 }
+sunset_glow={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+sunset_dir={
+"type": "vec4",
+"value": Vector4(-1, 0, 0, 0)
+}

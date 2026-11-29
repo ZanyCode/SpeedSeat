@@ -17,8 +17,21 @@ uniform vec3 deep_color : source_color = vec3(0.01, 0.13, 0.32);
 uniform vec3 foam_color : source_color = vec3(0.95, 0.97, 0.98);
 uniform vec2 wind_dir = vec2(-1.0, 0.15);  // trade wind blows towards the west
 uniform float ripple_strength = 0.55;
+// Sunset afterglow reflected low over the sea (set by environment_builder.gd).
+global uniform vec4 sunset_glow;
+global uniform vec4 sunset_dir;  // xz = sunset azimuth, w = dusk darkening (0 day .. 1 night)
 
 varying vec3 v_world;
+
+// Constant colours in this shader were tuned on gl_compatibility (no sRGB decoding);
+// Forward+ works in linear space, so constants are decoded there.
+vec3 tuned(vec3 c) {
+#if CURRENT_RENDERER != RENDERER_COMPATIBILITY
+	return pow(max(c, vec3(0.0)), vec3(2.2));
+#else
+	return c;
+#endif
+}
 
 void vertex() {
 	v_world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -83,11 +96,11 @@ void fragment() {
 	float vis = (1.0 - smoothstep(1.0, 14.0, depth)) * smoothstep(0.25, 1.2, depth);
 	float blot = texture(noise_tex, p / 61.0).g * 0.6 + texture(noise_tex, p / 17.0).r * 0.4;
 	float coral = smoothstep(0.58, 0.72, blot);
-	col = mix(col, col * vec3(0.45, 0.62, 0.66), coral * vis * 0.85);
+	col = mix(col, col * tuned(vec3(0.45, 0.62, 0.66)), coral * vis * 0.85);
 	float sand_rip = texture(noise_tex, vec2(p.x * 0.11 + p.y * 0.03, p.y * 0.35) / 9.0).b;
 	col *= 1.0 + (sand_rip - 0.5) * 0.18 * vis * (1.0 - coral);
 	float ca = texture(noise_tex, p / 6.0 + w * t * 0.05).r + texture(noise_tex, p / 7.3 - w * t * 0.04 + 0.5).g;
-	col += vec3(0.10, 0.14, 0.12) * smoothstep(1.15, 1.45, ca) * vis * (1.0 - coral);
+	col += tuned(vec3(0.10, 0.14, 0.12)) * smoothstep(1.15, 1.45, ca) * vis * (1.0 - coral);
 	float alpha = 1.0 - exp(-max(depth, 0.0) * 0.55);
 	alpha = mix(0.15, 1.0, alpha);
 
@@ -107,11 +120,24 @@ void fragment() {
 	surf *= smoothstep(0.2, 0.55, nz2 + 0.25);
 	foam = clamp(foam + surf * 1.2, 0.0, 1.0) * step(0.0, depth + 0.05);
 
-	ALBEDO = mix(col, foam_color, foam);
+	// The bright lagoon albedo would glow under the flat dusk / night fill light (lit from
+	// below): darken it with the land as the sun goes, leaving the sky reflection.
+	ALBEDO = mix(col, foam_color, foam) * mix(1.0, 0.32, sunset_dir.w);
 	// Fade the far edge of the plane into the sky's hazy below-horizon colour.
 	float hdist = length(v_world.xz - CAMERA_POSITION_WORLD.xz);
 	float edge = 1.0 - smoothstep(15000.0, 21500.0, hdist);
 	ALPHA = clamp(max(alpha, foam), 0.0, 1.0) * edge;
+	// Afterglow on the sea: grazing reflection towards the sunset azimuth.
+	if (sunset_glow.a > 0.001) {
+		vec3 vdir = normalize(v_world - CAMERA_POSITION_WORLD);
+		float face = max(dot(normalize(vdir.xz + vec2(1e-5)), normalize(sunset_dir.xz + vec2(1e-5))), 0.0);
+		float graze = pow(1.0 - clamp(-vdir.y, 0.0, 1.0), 4.0);
+		float gain = 1.0;
+#if CURRENT_RENDERER != RENDERER_COMPATIBILITY
+		gain = 0.25;  // Forward+ also reflects the sky's glow band much more strongly
+#endif
+		EMISSION = gain * tuned(sunset_glow.rgb) * sunset_glow.a * pow(face, 5.0) * (0.15 + 0.85 * graze) * (1.0 - foam);
+	}
 	ROUGHNESS = mix(0.06, 0.7, foam);
 	SPECULAR = 0.5;
 	METALLIC = 0.0;

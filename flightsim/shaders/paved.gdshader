@@ -43,8 +43,17 @@ void fragment() {
 	vec2 ua = p / 3.1;
 	vec2 ub = mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8)) * p / 7.3;
 	float mk = smoothstep(0.3, 0.7, texture(detail_tex, p / 29.0).b);
-	vec3 ta = mix(texture(asphalt_tex, ua).rgb, texture(asphalt_tex, ub).rgb, mk) / 0.46;
-	vec3 tc = texture(concrete_tex, p / 4.0).rgb / 0.46;
+	vec3 ta = mix(texture(asphalt_tex, ua).rgb, texture(asphalt_tex, ub).rgb, mk);
+	vec3 tc = texture(concrete_tex, p / 4.0).rgb;
+#if CURRENT_RENDERER != RENDERER_COMPATIBILITY
+	// The photos are normalised to a mean of 0.46 in sRGB. Forward+ decodes source_color
+	// to linear (mean ~0.18), Compatibility hands the sRGB values through: re-encode so
+	// both renderers get the same 0.46-relative detail (see terrain.gdshader).
+	ta = pow(max(ta, vec3(0.0)), vec3(1.0 / 2.2));
+	tc = pow(max(tc, vec3(0.0)), vec3(1.0 / 2.2));
+#endif
+	ta /= 0.46;
+	tc /= 0.46;
 	vec3 asphalt = asphalt_color * ta * (0.85 + 0.22 * n2) * (0.96 + 0.08 * n3);
 	// Tyre marks in the touchdown zones, along the centreline.
 	float along = abs(p.x - runway_center.x);

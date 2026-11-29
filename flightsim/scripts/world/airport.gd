@@ -14,6 +14,7 @@ var _elev := AirportLayout.RUNWAY_ELEVATION
 var _mask: Image
 var _mask_rect := Rect2()
 var _lights_mat: ShaderMaterial
+var _glow_mat: ShaderMaterial
 var _floods: Array[OmniLight3D] = []
 var _night := -1.0
 var _hour_check := 0.0
@@ -301,6 +302,11 @@ func _build_props() -> void:
 	b.cylinder(fx.translated(Vector3(-3.0, 2.25, 0)) * Transform3D(Basis(Vector3.BACK, -PI * 0.5), Vector3.ZERO),
 		1.15, 1.15, 0.0, 6.0, 10, Color(0.96, 0.96, 0.94, 0.5))
 	b.box(Transform3D(Basis(), Vector3(ac.x + 92.0, e, apron_n + 3.0)), Vector3(0.9, 1.7, 0.6), Color(0.85, 0.12, 0.10, 0.4))
+	# Apron floodlight poles with a lamp head (the light is in airport_lights.gd).
+	for flx in AirportLights.FLOOD_X:
+		var pole := Vector3(ac.x + flx, e, AirportLights.flood_z())
+		b.cylinder(Transform3D(Basis(), pole), 0.18, 0.12, 0.0, AirportLights.FLOOD_HEIGHT, 6, Color(0.62, 0.63, 0.64, 0.5))
+		b.box(Transform3D(Basis(), pole + Vector3(0, AirportLights.FLOOD_HEIGHT - 0.3, 0.35)), Vector3(1.6, 0.4, 0.7), Color(0.30, 0.30, 0.32, 0.6))
 	# Windsock pole (the sock itself is animated separately).
 	var ws := _windsock_base()
 	b.cylinder(Transform3D(Basis(), ws), 0.09, 0.07, 0.0, 6.0, 6, Color(0.85, 0.85, 0.85, 0.6))
@@ -396,14 +402,16 @@ func _build_windsock() -> void:
 func _build_lights() -> void:
 	var mmi := AirportLights.new().build(self)
 	_lights_mat = mmi.material_override as ShaderMaterial
+	var fp := RenderingServer.get_current_rendering_method() == "forward_plus"
+	_build_night_glow(fp)
 	# Forward+ only: two warm floodlights on the apron (per-light OmniLights would be too
 	# many; the compatibility renderer keeps the sprites only).
-	if RenderingServer.get_current_rendering_method() == "forward_plus":
+	if fp:
 		var ac := AirportLayout.APRON_CENTER
-		for fx in [-45.0, 45.0]:
+		for fx in AirportLights.FLOOD_X:
 			var l := OmniLight3D.new()
 			l.name = "ApronFlood"
-			l.position = Vector3(ac.x + fx, _elev + 11.0, ac.z - 10.0)
+			l.position = Vector3(ac.x + fx, _elev + AirportLights.FLOOD_HEIGHT - 1.0, AirportLights.flood_z() + 8.0)
 			l.light_color = Color(1.0, 0.82, 0.6)
 			l.omni_range = 75.0
 			l.omni_attenuation = 1.2
@@ -412,6 +420,65 @@ func _build_lights() -> void:
 			add_child(l)
 			_floods.append(l)
 	_update_lights(true)
+
+
+## Night glow (shaders/airport_glow.gdshader, one draw call): lit tower cab, hangar door
+## openings, terminal windows and the floodlight pools on the apron.
+func _build_night_glow(fp: bool) -> void:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var ac := AirportLayout.APRON_CENTER
+	var apron_n := ac.z - AirportLayout.APRON_SIZE.y * 0.5
+	var e := _elev
+	var warm := Color(1.0, 0.78, 0.48, 0.0)
+	# Tower cab: four glass sides (see _build_props for the tower geometry).
+	var tc := Vector3(ac.x + 34.0, e + 10.7, apron_n - 8.0)
+	var cab := Color(0.95, 0.85, 0.62, 0.0) * 0.75
+	cab.a = 0.0
+	for k in 4:
+		var n := Vector3(cos(k * PI * 0.5), 0.0, sin(k * PI * 0.5))
+		var t := Vector3(-n.z, 0.0, n.x)
+		_glow_quad(st, tc + n * 2.83, t * 2.6, Vector3(0, 2.0, 0), cab)
+	# Hangar door openings (south faces, see _hangar) and terminal windows.
+	for h in [[Vector3(ac.x - 72.0, e, apron_n - 12.5), Vector2(32.0, 24.0), 7.5],
+			[Vector3(ac.x - 38.0, e, apron_n - 9.5), Vector2(20.0, 18.0), 5.5]]:
+		var base: Vector3 = h[0]
+		var size: Vector2 = h[1]
+		var door_w: float = size.x * 0.78
+		var door_h: float = float(h[2]) * 0.82
+		var c := warm * 0.55
+		c.a = 0.0
+		_glow_quad(st, base + Vector3(-door_w * 0.5, 0.0, size.y * 0.5 + 0.1), Vector3(door_w, 0, 0), Vector3(0, door_h, 0), c)
+	var tpos := Vector3(ac.x + 10.0, e, apron_n - 7.0)
+	for i in 5:
+		var wc := warm * 0.8
+		wc.a = 0.0
+		_glow_quad(st, tpos + Vector3(-7.8 + i * 3.5, 1.0, 4.6), Vector3(1.6, 0, 0), Vector3(0, 1.4, 0), wc)
+	# Floodlight pools on the apron, south of the poles.
+	var r := 30.0
+	for fx in AirportLights.FLOOD_X:
+		var c := Vector3(ac.x + fx, e + 0.1, AirportLights.flood_z() + 16.0)
+		var pc := Color(1.0, 0.78, 0.5, 1.0)
+		_glow_quad(st, c + Vector3(-r, 0, -r), Vector3(2.0 * r, 0, 0), Vector3(0, 0, 2.0 * r), pc)
+	var mi := MeshInstance3D.new()
+	mi.name = "NightGlow"
+	mi.mesh = st.commit()
+	_glow_mat = ShaderMaterial.new()
+	_glow_mat.shader = load("res://shaders/airport_glow.gdshader")
+	_glow_mat.set_shader_parameter("pool_gain", 0.35 if fp else 1.0)
+	mi.material_override = _glow_mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)
+
+
+## Quad from corner `o` spanned by `u` and `v` (UV 0..1 over it), vertex colour `c`.
+func _glow_quad(st: SurfaceTool, o: Vector3, u: Vector3, v: Vector3, c: Color) -> void:
+	var p := [o, o + u, o + u + v, o + v]
+	var uv := [Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1)]
+	for i in [0, 1, 2, 0, 2, 3]:
+		st.set_color(c)
+		st.set_uv(uv[i])
+		st.add_vertex(p[i])
 
 
 func _process(delta: float) -> void:
@@ -427,11 +494,17 @@ func _update_lights(force: bool) -> void:
 	if env and "hour" in env:
 		hour = float(env.get("hour"))
 	var night := AirportLights.night_factor(hour)
+	if _lights_mat:
+		var vp := get_viewport()
+		if vp:
+			_lights_mat.set_shader_parameter("viewport_h", vp.get_visible_rect().size.y * vp.scaling_3d_scale)
 	if not force and absf(night - _night) < 0.005:
 		return
 	_night = night
 	if _lights_mat:
 		_lights_mat.set_shader_parameter("lights", night)
+	if _glow_mat:
+		_glow_mat.set_shader_parameter("lights", night)
 	for l in _floods:
 		l.visible = night > 0.15
 		l.light_energy = 2.2 * smoothstep(0.15, 0.8, night)

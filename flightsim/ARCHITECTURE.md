@@ -127,7 +127,21 @@ are derived from `accel_body_g` plus an attitude cue (pitch/roll), gains in
   MultiMesh of glow sprites (runway edge, threshold / end, PAPI, REIL, approach stub, taxiway
   centreline / edge, tower beacon). `lights` follows the hour (`AirportLights.night_factor`);
   the PAPI colour (`AirportLights.papi_is_white`, unit-tested) is computed per box in the
-  shader from the camera angle. Forward+ adds two apron floodlights.
+  shader from the camera angle; sprites keep a minimum on-screen size (clip-space, using the
+  `viewport_h` uniform) and do not fade with distance at night, so the lit runway reads from
+  5+ km. Night glow (`shaders/airport_glow.gdshader`, one draw call): tower cab, hangar doors,
+  terminal windows and the floodlight pools under two apron poles; Forward+ adds two
+  OmniLights there.
+* Dusk / night (`environment_builder.gd` `set_hour`): from a low sun on, a flat cool twilight /
+  moonlight fill takes over part of the sky ambient and the exposure rises at night, so the
+  ground stays readable. The sky shader draws an orange / pink afterglow band at the real sun
+  azimuth (`twilight`) and stars (`stars`); the global uniforms `sunset_glow` / `sunset_dir`
+  give the water the afterglow reflection and darken the lagoon with the land.
+* Renderer colour spaces: gl_compatibility hands source_color textures / uniforms through as
+  sRGB values, Forward+ decodes them to linear (and treats vertex colours and constants as
+  linear). Shaders tuned on Compatibility therefore re-encode (`pow(1/2.2)`) before fixed
+  normalisations or grading and decode constant colours in Forward+ (`terrain`, `paved`,
+  `veg_near` / `veg_impostor` `to_grade_space`, `water` / `sky` `tuned()`, airport shaders).
 * Graphics presets (`scripts/settings/graphics_settings.gd`) scale vegetation density and
   range, terrain texture / normal-map range, shadows, and the Forward+ extras (SSAO on HIGH,
   SSAO + SSIL on ULTRA).

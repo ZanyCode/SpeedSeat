@@ -94,6 +94,9 @@ func set_hour(h: float) -> void:
 	var day := smoothstep(-7.0, 2.0, sun_el)       # 1 = day, 0 = night
 	var elevation := sun_el
 	var azimuth := 90.0 + 180.0 * clampf(day_t, 0.0, 1.0)  # 90 = east, 270 = west
+	# The real sun azimuth, for the afterglow (the light itself swaps to the moon below).
+	var sun_az := deg_to_rad(azimuth)
+	var glow_dir := Vector3(sin(sun_az), 0.0, -cos(sun_az))
 	if sun_el < -1.0:
 		# The light follows the moon at night (high in the south).
 		elevation = lerpf(55.0, 3.0, day)
@@ -112,11 +115,27 @@ func set_hour(h: float) -> void:
 	var day_energy := lerpf(1.0, 0.7, warm) * smoothstep(-2.0, 5.0, sun_el)
 	var night_sun := Color(0.60, 0.70, 0.95)
 	var sun_col := night_sun.lerp(day_sun, day)
-	var zenith := Color(0.025, 0.045, 0.11).lerp(day_zenith, day)
-	var horizon := Color(0.08, 0.12, 0.24).lerp(day_horizon, day)
+	# Sky colours fade slower than the light (civil / nautical twilight) into a deep blue.
+	var sky_day := smoothstep(-12.0, 2.0, sun_el)
+	var zenith := Color(0.02, 0.04, 0.12).lerp(day_zenith, sky_day)
+	var horizon := Color(0.06, 0.10, 0.25).lerp(day_horizon, sky_day)
 	sun.light_color = sun_col
-	sun.light_energy = maxf(day_energy * 1.3, 0.2 * (1.0 - day))
-	var sky_energy := lerpf(0.6, lerpf(1.0, 0.85, warm), day)
+	# High sun: shadows are short, so a shorter shadow range costs little visually and keeps
+	# the shadow pass (many tree casters in the falls / jungle views) within budget.
+	sun.directional_shadow_max_distance = lerpf(SHADOW_DISTANCE, 260.0, smoothstep(35.0, 65.0, sun_el))
+	sun.light_energy = maxf(day_energy * 1.3, 0.32 * (1.0 - day))
+	var sky_energy := lerpf(0.75, lerpf(1.0, 0.85, warm), sky_day)
+	# Afterglow band: from a low sun until ~13 deg below the horizon. Stars once it is dark.
+	var twilight := smoothstep(-13.0, -3.0, sun_el) * (1.0 - smoothstep(2.0, 12.0, sun_el))
+	var glow_col := Color(1.0, 0.45, 0.18)
+	sky_material.set_shader_parameter("glow_dir", glow_dir)
+	sky_material.set_shader_parameter("glow_color", glow_col)
+	sky_material.set_shader_parameter("twilight", twilight)
+	sky_material.set_shader_parameter("stars", 1.0 - smoothstep(-14.0, -7.0, sun_el))
+	RenderingServer.global_shader_parameter_set("sunset_glow",
+		Vector4(glow_col.r, glow_col.g, glow_col.b, 0.9 * twilight))
+	# w: how far the light has gone (the sea darkens with the land, from a low sun on).
+	RenderingServer.global_shader_parameter_set("sunset_dir", Vector4(glow_dir.x, 0.0, glow_dir.z, 1.0 - smoothstep(-4.0, 8.0, sun_el)))
 
 	# Below the horizon the sky shows where the faded ocean plane ends: match the fog.
 	var fog_col := horizon.lerp(Color(0.74, 0.86, 0.96) * lerpf(0.12, 1.0, day), 0.3)
@@ -136,8 +155,22 @@ func set_hour(h: float) -> void:
 	# Fog matches the horizon haze so distant terrain/water melt into the sky.
 	environment.fog_light_color = fog_col
 	environment.fog_sun_scatter = 0.25 * day
-	environment.ambient_light_energy = lerpf(0.45, 0.6, day)
+	# Ambient: the sky radiance alone goes nearly black on the ground right after sunset
+	# (the direct sun fades out first), so from a low sun into the night a flat cool
+	# twilight / moonlight fill takes over part of it and the ground still reads dimly.
+	var dusk := (1.0 - smoothstep(0.0, 10.0, sun_el)) * day   # sun low or just set
+	var night_fill := Color(0.20, 0.30, 0.58)
+	var dusk_fill := Color(0.52, 0.55, 0.66)
+	environment.ambient_light_color = night_fill.lerp(dusk_fill, day)
+	environment.ambient_light_sky_contribution = 1.0 - 0.6 * maxf(dusk, 1.0 - day)
+	# Forward+ shades in linear space: the same fill reads darker there.
+	var fill_gain := 1.6 if RenderingServer.get_current_rendering_method() == "forward_plus" else 1.0
+	environment.ambient_light_energy = 0.6 + (1.8 * dusk + 0.35 * (1.0 - day)) * fill_gain
+	# Slightly longer exposure at night (the eye adapts), so moonlit ground is blue, not black.
+	environment.tonemap_exposure = lerpf(1.45, 1.0, day)
 	# Low sun: AgX flattens the warm light into beige; add contrast and saturation so
 	# golden hour keeps deep greens, blue water and orange light.
-	environment.tonemap_agx_contrast = lerpf(1.25, 1.42, warm * day)
-	environment.adjustment_saturation = lerpf(1.12, 1.26, warm * day)
+	# Fades out as the sun sets: high contrast would crush the dim twilight ground to black.
+	var golden := warm * smoothstep(-1.0, 6.0, sun_el)
+	environment.tonemap_agx_contrast = lerpf(1.25, 1.42, golden)
+	environment.adjustment_saturation = lerpf(1.12, 1.26, golden)

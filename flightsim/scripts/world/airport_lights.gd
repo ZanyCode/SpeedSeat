@@ -7,7 +7,7 @@ class_name AirportLights
 ## hour) makes them faint and small by day and big glows at dusk / night. On Forward+ two
 ## warm apron floodlights (OmniLight3D) light the concrete at night.
 
-enum Kind { STEADY, PAPI, BEACON, STROBE }
+enum Kind { STEADY, PAPI, BEACON, STROBE, FLOOD }
 
 const WHITE := Color(1.0, 0.92, 0.78)
 const GREEN := Color(0.25, 1.0, 0.45)
@@ -23,6 +23,16 @@ const PAPI_OFFSET := 15.0       ## m from the runway edge to the inner box
 const PAPI_SPACING := 9.0
 const PAPI_HEIGHT := 1.0        ## light centre above the ground
 const EDGE_SPACING := 55.0
+## Apron floodlight poles: x offsets from the apron centre (between the hangars, and
+## between the tower and the fuel station), head height above the apron.
+const FLOOD_X: Array[float] = [-52.0, 52.0]
+const FLOOD_HEIGHT := 12.0
+
+
+## z of the floodlight poles, just inside the apron's north edge.
+static func flood_z() -> float:
+	return AirportLayout.APRON_CENTER.z - AirportLayout.APRON_SIZE.y * 0.5 + 1.5
+
 const TAXI_SPACING := 15.0
 
 
@@ -117,6 +127,9 @@ func build(parent: Node3D) -> MultiMeshInstance3D:
 	var ac := AirportLayout.APRON_CENTER
 	var apron_n := ac.z - AirportLayout.APRON_SIZE.y * 0.5
 	_add(Vector3(ac.x + 34.0, e + 14.3, apron_n - 8.0), WHITE, Kind.BEACON, NAN, 0.0)
+	# Floodlight heads (the light pools are in airport.gd _build_night_glow).
+	for fx in FLOOD_X:
+		_add(Vector3(ac.x + fx, e + FLOOD_HEIGHT, flood_z() + 0.6), Color(1.0, 0.85, 0.62), Kind.FLOOD)
 
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D

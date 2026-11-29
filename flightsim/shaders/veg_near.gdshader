@@ -40,7 +40,28 @@ varying vec3 v_zone;  // x = rainforest (not dry scrub), y = montane, z = curvat
 // Valleys and ravine beds darker, ridges a little lighter, so the relief reads under the canopy.
 float ridge_valley(float curv) {
 	float k = curv * 2.0 - 1.0;
-	return 1.0 - 0.38 * max(k, 0.0) + 0.14 * max(-k, 0.0);
+	// sqrt: moderate gullies already read from the 1-3 km hero views.
+	return 1.0 - 0.5 * sqrt(max(k, 0.0)) + 0.2 * sqrt(max(-k, 0.0));
+}
+
+// The colour grading below was tuned on gl_compatibility, which hands sRGB texture /
+// uniform values straight through. Forward+ decodes source_color inputs to linear and
+// encodes the output, so there the grading runs on re-encoded values and the result is
+// decoded again: both renderers then get the same albedo.
+vec3 to_grade_space(vec3 c) {
+#if CURRENT_RENDERER != RENDERER_COMPATIBILITY
+	return pow(max(c, vec3(0.0)), vec3(1.0 / 2.2));
+#else
+	return c;
+#endif
+}
+
+vec3 from_grade_space(vec3 c) {
+#if CURRENT_RENDERER != RENDERER_COMPATIBILITY
+	return pow(max(c, vec3(0.0)), vec3(2.2));
+#else
+	return c;
+#endif
 }
 
 vec3 rainforest_grade(vec3 col, float rain, float montane) {
@@ -107,7 +128,7 @@ void fragment() {
 		gy *= lim / gl;
 	}
 	vec4 tex = textureGrad(atlas, auv, gx, gy);
-	vec3 col = tex.rgb;
+	vec3 col = to_grade_space(tex.rgb);
 	if (v_leaf > 0.5) {
 		// Per-plant variation: lusher / yellower / bluer crowns.
 		float l = dot(col, vec3(0.299, 0.587, 0.114));
@@ -119,11 +140,11 @@ void fragment() {
 		if (v_bloom > 0.5 && v_var < 0.5) {  // half of the flagged crowns: rare accents
 			// Flamboyant: flowers over most of the crown, leaves peeking through.
 			float n = hash12(floor(v_world.xz * 3.0 + v_world.y * 2.0));
-			col = mix(col, bloom_color * (0.7 + 0.5 * l * 2.0), step(0.3, n) * 0.85);
+			col = mix(col, to_grade_space(bloom_color) * (0.7 + 0.5 * l * 2.0), step(0.3, n) * 0.85);
 		}
 		col *= leaf_brightness;
 	}
-	ALBEDO = col * (0.35 + 0.65 * v_shade);
+	ALBEDO = from_grade_space(col * (0.35 + 0.65 * v_shade));
 	// Keep foliage coverage in the smaller mips (alpha averages down otherwise).
 	vec2 tdx = dFdx(UV) * 512.0;
 	vec2 tdy = dFdy(UV) * 512.0;
@@ -134,5 +155,5 @@ void fragment() {
 	NORMAL = normalize((VIEW_MATRIX * vec4(v_wnormal, 0.0)).xyz);
 	ROUGHNESS = v_leaf > 0.5 ? 0.75 : 0.9;
 	SPECULAR = v_leaf > 0.5 ? 0.35 : 0.2;
-	BACKLIGHT = vec3(0.35, 0.45, 0.15) * v_leaf;
+	BACKLIGHT = from_grade_space(vec3(0.35, 0.45, 0.15)) * v_leaf;
 }

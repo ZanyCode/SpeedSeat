@@ -14,6 +14,12 @@ uniform vec3 cloud_shade : source_color = vec3(0.55, 0.60, 0.70);
 uniform float cloud_coverage = 0.33;
 uniform float cloud_scale = 1.6;
 uniform vec2 cloud_offset = vec2(0.0, 0.0);
+// Sunset / afterglow band on the horizon around the real sun azimuth (the light follows
+// the moon at night, so the sun direction comes in separately), and stars at night.
+uniform vec3 glow_dir = vec3(-1.0, 0.0, 0.0);
+uniform vec3 glow_color : source_color = vec3(1.0, 0.45, 0.18);
+uniform float twilight = 0.0;
+uniform float stars = 0.0;
 
 float hash(vec2 p) {
 	vec3 p3 = fract(vec3(p.xyx) * 0.1031);
@@ -78,6 +84,16 @@ float cloud_density(vec2 p) {
 	return smoothstep(1.0 - cloud_coverage, 1.0 - cloud_coverage + 0.22, dens);
 }
 
+// Constant colours here were tuned on gl_compatibility (no sRGB decoding); Forward+
+// works in linear space, so constants are decoded there (the uniforms already are).
+vec3 tuned(vec3 c) {
+#if CURRENT_RENDERER != RENDERER_COMPATIBILITY
+	return pow(max(c, vec3(0.0)), vec3(2.2));
+#else
+	return c;
+#endif
+}
+
 void sky() {
 	vec3 d = normalize(EYEDIR);
 	float y = d.y;
@@ -91,6 +107,36 @@ void sky() {
 	// Warm glow around the sun, stronger near the horizon.
 	float glow = pow(max(mu, 0.0), 6.0) * (0.25 + 0.6 * t) + pow(max(mu, 0.0), 48.0) * 0.6;
 	col += sun_color * glow * 0.55 * sun_up;
+	// Afterglow: orange low on the western horizon, pink above it, a faint purple belt
+	// opposite. Strongest around the sun azimuth.
+	if (twilight > 0.001) {
+		vec2 hd = normalize(d.xz + vec2(1e-5));
+		vec2 sd = normalize(glow_dir.xz + vec2(1e-5));
+		float face = 0.5 + 0.5 * dot(hd, sd);
+		float yy = max(y, 0.0);
+		float band = exp(-yy * 9.0) * pow(face, 3.0);
+		vec3 gc = mix(glow_color, tuned(vec3(0.95, 0.48, 0.58)), smoothstep(0.02, 0.22, yy));
+		float gain = 1.6;
+#if CURRENT_RENDERER != RENDERER_COMPATIBILITY
+		gain = 0.8;  // additive in linear space reads about twice as strong
+#endif
+		col += gc * band * twilight * gain;
+		col += tuned(vec3(0.30, 0.20, 0.42)) * exp(-yy * 6.0) * pow(1.0 - face, 2.0) * twilight * 0.35;
+	}
+	// Stars (screen only: they would only add noise to the ambient / reflection map).
+	if (stars > 0.001 && !AT_CUBEMAP_PASS && y > 0.0) {
+		vec3 sp = d * 160.0;
+		vec3 cell = floor(sp);
+		float h = hash(cell.xy + cell.z * 17.31);
+		if (h > 0.972) {
+			vec3 o = vec3(hash(cell.yz + 3.1), hash(cell.zx + 5.7), hash(cell.xy + 9.3)) * 0.6 + 0.2;
+			float r = length(fract(sp) - o);
+			float b = pow((h - 0.972) / 0.028, 2.0);
+			float st = smoothstep(0.16, 0.0, r) * (0.25 + 1.6 * b);
+			vec3 tint = tuned(mix(vec3(0.75, 0.85, 1.0), vec3(1.0, 0.9, 0.75), hash(cell.xz + 1.7)));
+			col += tint * st * stars * smoothstep(0.02, 0.25, y) / max(sky_energy, 0.3);
+		}
+	}
 	// Below the horizon: hazy ocean colour (fog hides the water plane edge).
 	col = mix(col, ground_color, smoothstep(0.0, -0.08, y));
 
