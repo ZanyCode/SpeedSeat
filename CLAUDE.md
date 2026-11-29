@@ -2,13 +2,14 @@
 
 ## What this project is
 
-SpeedSeat is a motion-simulator racing seat controller. It drives three stepper-motor axes (FrontLeft, FrontRight, Back) to tilt a seat in real time based on F1 2020 / F1 25 game telemetry or manual input. The system has three parts:
+SpeedSeat is a motion-simulator racing seat controller. It drives three stepper-motor axes (FrontLeft, FrontRight, Back) to tilt a seat in real time based on F1 2020 / F1 25 game telemetry, the bundled flight simulator, or manual input. The system has three parts plus the flight simulator:
 
 | Layer | Tech | Entry point |
 |---|---|---|
 | Backend | C# / ASP.NET Core 6 / SignalR | `backend/speedseat.sln` → run `speedseat` project |
 | Frontend | Angular 13 / Angular Material / Plotly | `frontend/` → `npm i && npm run start` |
 | Microcontroller | C++ / Arduino / PlatformIO (ESP32) | `microcontroller/platformio.ini` |
+| Flight simulator | Godot 4.7 / GDScript | `flightsim/` → `Start-FlightSim.bat` (see `flightsim/README.md`, `flightsim/ARCHITECTURE.md`) |
 
 In production the backend embeds the compiled frontend (`wwwroot/`) as a manifest-embedded resource and serves it from its own Kestrel process on **port 5000**. In development, Angular dev server runs on **port 4200** independently.
 
@@ -82,6 +83,10 @@ Angular SPA with Angular Material UI. Main views:
 - **Telemetry** — live Plotly chart of front/side tilt; the source game (F1 2020–2025) is detected automatically from the incoming packets and shown as a status, streaming is always on (no buttons). Its numeric settings (multipliers, caps, acceleration boost) are locked until their lock button is clicked, like the seat settings
 
 All backend communication is over SignalR (not REST). Hub URLs: `/hub/manual`, `/hub/connection`, `/hub/info`, `/hub/programSettings`, `/hub/seatSettings`, `/hub/telemetry`.
+
+### Flight simulator (`flightsim/`)
+
+SpeedSeat Flight: a Cessna 172 over a Caribbean island, built in Godot 4.7 (GDScript, procedural meshes + CC0 assets only). It sends an **F1 25-shaped motion packet** to `127.0.0.1:20777` with `packetFormat` **2172**, so the backend parses it with the F1 25 layout unchanged and the Telemetry view shows "SpeedSeat Flight (Cessna)" (`TelemetryComponent.gameName`). The sent gForceLongitudinal/Lateral are car-equivalent cues (nose up = accelerating, right bank = left turn), gains in the game's `user://settings.cfg` `[telemetry]`. Controls (keyboard, joysticks, Thrustmaster T150 default wheel profile) live in `user://controls.cfg`. Module contracts, coordinates and test commands: `flightsim/ARCHITECTURE.md`. Never add non-CC0 assets.
 
 ### Microcontroller (`microcontroller/`)
 
@@ -197,6 +202,8 @@ All persisted in SQLite. Properties expose `IObservable<T>` variants (`*Obs`) fo
 ## Build & release
 
 **Every push to `main` creates a GitHub release** (`.github/workflows/build-release.yml`): version `0.2.<run_number>.0`, firmware version `<run_number>`. The workflow builds the frontend (Angular outputs directly to `backend/wwwroot/`), builds the ESP32 firmware with `FW_VERSION_NUMBER` set, copies `firmware.bin`/`firmware_version.txt` into `backend/`, copies the rest of the USB-flash payload (`bootloader.bin`, `partitions.bin`, `boot_app0.bin`) and downloads the standalone Windows `esptool.exe` into `backend/` (all gitignored, embedded by the csproj), then publishes the single-file self-contained `speedseat.exe` with `-p:Version`. Release assets: `speedseat.exe` and `firmware.bin`.
+
+A separate job (`Export_Flight_Simulator`) exports the Godot flight simulator to `SpeedSeatFlight.exe` and attaches it to the same release.
 
 Backend, frontend and firmware must always be released together — the update chain (GitHub release check → exe download → firmware OTA on next connect) assumes their versions match.
 

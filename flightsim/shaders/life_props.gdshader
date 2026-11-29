@@ -1,7 +1,12 @@
 // Life module static props (easter eggs, beach furniture, boats). Vertex-coloured like
 // world_props.gdshader: COLOR.rgb = albedo (sRGB), COLOR.a = roughness.
 // UV2.x selects a material kind: 0 plain, 1 lamp (glows with `lights`), 2 always glowing,
-// 3 gold (metallic sparkle), 4 water (glossy, shimmering).
+// 3 gold (metallic sparkle), 4 water (glossy, shimmering), 5 planked wood (UV.y = height in m,
+// plank seams every 0.4 m with per-plank tint), 6 sail cloth (UV = panel coords, seams and
+// light through the cloth), 7 painted hull (UV.y = height above the waterline in m: bottom
+// paint below, a dark boot stripe at the waterline; UV.x = depth below the gunwale in m:
+// a light sheer stripe), 8 polished metal (aircraft aluminium), 9 basalt (dark rock with
+// vertical column seams from UV.x, moss on upward faces), 10 foliage (two-tone, backlit).
 shader_type spatial;
 render_mode cull_back;
 
@@ -10,10 +15,16 @@ uniform float lights = 0.0;  // 0 = day, 1 = night (set by life.gd from the hour
 
 varying vec3 v_world;
 varying vec2 v_mark;
+varying vec3 v_wn;
 
 void vertex() {
 	v_world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	v_mark = UV2;
+	v_wn = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+}
+
+float hash1(float x) {
+	return fract(sin(x * 127.1) * 43758.5453);
 }
 
 void fragment() {
@@ -33,6 +44,46 @@ void fragment() {
 		ROUGHNESS = 0.22;
 		float sp = sin(TIME * 2.7 + v_world.x * 3.1 + v_world.z * 2.3) * sin(TIME * 1.9 - v_world.y * 4.7);
 		EMISSION = c * (0.25 + 1.6 * smoothstep(0.75, 0.98, sp));
+	} else if (kind == 5) {
+		float h = UV.y / 0.4;
+		float row = floor(h);
+		float f = fract(h);
+		float seam = smoothstep(0.0, 0.07, f) * smoothstep(1.0, 0.93, f);
+		float tintv = 0.82 + 0.3 * hash1(row + floor(UV.x / 6.0 + hash1(row) * 3.0) * 7.0);
+		ALBEDO = c * tintv * mix(0.45, 1.0, seam) * (0.9 + 0.2 * n);
+	} else if (kind == 6) {
+		float seam = 1.0 - 0.18 * (1.0 - smoothstep(0.0, 0.04, abs(fract(UV.y * 5.0) - 0.5) * 2.0 - 0.9));
+		float edge = smoothstep(0.0, 0.05, min(min(UV.x, 1.0 - UV.x), min(UV.y, 1.0 - UV.y)));
+		ALBEDO = c * seam * mix(0.8, 1.0, edge) * (0.94 + 0.12 * n);
+		BACKLIGHT = c * 0.45;
+		SPECULAR = 0.2;
+	} else if (kind == 7) {
+		vec3 bottom = vec3(0.42, 0.10, 0.08) * vec3(0.42, 0.10, 0.08);
+		float boot = step(-0.02, UV.y) * step(UV.y, 0.14);
+		vec3 col = mix(c, bottom, step(UV.y, -0.02));
+		col = mix(col, vec3(0.02), boot);
+		col = mix(col, mix(c, vec3(0.9), 0.75) * 0.9, step(UV.x, 0.16) * step(0.05, UV.x));
+		ALBEDO = col * (0.95 + 0.1 * n);
+		ROUGHNESS = mix(ROUGHNESS, 0.9, step(UV.y, -0.02));
+	} else if (kind == 8) {
+		METALLIC = 0.75;
+		ROUGHNESS = 0.28 + 0.25 * n;
+		ALBEDO = c * (0.85 + 0.3 * n);
+	} else if (kind == 9) {
+		float col_id = floor(UV.x);
+		float seam = smoothstep(0.0, 0.06, fract(UV.x)) * smoothstep(1.0, 0.94, fract(UV.x));
+		float band = 0.85 + 0.3 * hash1(col_id + floor(v_world.y / 3.5) * 13.0);
+		float wet = 1.0 - 0.35 * texture(detail_tex, v_world.xz / 13.0 + v_world.y / 21.0).g;
+		vec3 rockc = c * band * mix(0.5, 1.0, seam) * wet;
+		float moss = smoothstep(0.5, 0.8, v_wn.y + (n - 0.5) * 0.6);
+		float n2 = texture(detail_tex, v_world.xz / 37.0).r;
+		vec3 moss_c = mix(vec3(0.10, 0.17, 0.045), vec3(0.20, 0.26, 0.08), n2) * (0.8 + 0.4 * n);
+		ALBEDO = mix(rockc, moss_c, moss);
+		ROUGHNESS = mix(0.55, 0.95, moss);
+	} else if (kind == 10) {
+		ALBEDO = c * (0.75 + 0.5 * n);
+		BACKLIGHT = c * 0.6;
+		SPECULAR = 0.25;
 	} else if (kind == 4) {
 		vec2 p = v_world.xz + v_world.y * 0.7;
 		float r = texture(detail_tex, p / 9.0 + vec2(0.0, TIME * 0.35)).r;

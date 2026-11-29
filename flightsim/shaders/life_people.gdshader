@@ -1,6 +1,8 @@
 // Stylised people (beach, bar, swimmers, airport crew) in ONE MultiMesh.
 // Mesh: figure standing at the origin facing -Z, ~1.75 m. UV2.x = colour slot
-// (0 skin, 1 top, 2 bottom, 3 hair, 4 keep vertex colour), UV2.y = 1 right arm, 2 left arm.
+// (0 skin, 1 top, 2 bottom, 3 hair, 4 keep vertex colour, 5 hat, 6 long hair, 7 skirt;
+// 5..7 are optional parts shown per person from the colour seed), UV2.y = 1 right arm,
+// 2 left arm, 3 right leg, 4 left leg.
 // INSTANCE_CUSTOM = (pose: 0 stand, 1 lie, 2 swim, 3 sit; colour seed 0..1; phase 0..1;
 // eagerness 0..1 = waves even without an aircraft nearby).
 // When the aircraft passes low and close (plane_pos) people turn towards it and wave.
@@ -26,6 +28,12 @@ mat3 rot_y(float a) {
 	return mat3(vec3(c, 0.0, -s), vec3(0.0, 1.0, 0.0), vec3(s, 0.0, c));
 }
 
+mat3 rot_x(float a) {
+	float c = cos(a);
+	float s = sin(a);
+	return mat3(vec3(1.0, 0.0, 0.0), vec3(0.0, c, s), vec3(0.0, -s, c));
+}
+
 mat3 rot_z(float a) {
 	float c = cos(a);
 	float s = sin(a);
@@ -46,11 +54,42 @@ void vertex() {
 	}
 	vec3 v = VERTEX;
 	vec3 n = NORMAL;
+	// Optional parts: hat, long hair, skirt / dress.
+	float slot = UV2.x;
+	float seed = cu.y;
+	bool show = true;
+	if (slot > 4.5 && slot < 5.5) {
+		show = fract(seed * 13.1) < 0.3;
+	} else if (slot > 5.5 && slot < 6.5) {
+		show = fract(seed * 5.3) < 0.45;
+	} else if (slot > 6.5) {
+		show = fract(seed * 9.7) < 0.25 && pose < 1.5;
+	}
+	if (!show) {
+		v = vec3(0.0, 1.0, 0.0);
+	}
+	// Legs: rotate about the hip (sitting: forward, swimming: kicking).
+	float limb = UV2.y;
+	if (limb > 2.5) {
+		float side = limb < 3.5 ? -1.0 : 1.0;
+		float ang = 0.0;
+		if (pose > 2.5) {
+			ang = 1.45;
+		} else if (pose > 1.5) {
+			ang = sin(TIME * 4.0 + ph + side * 1.5) * 0.35;
+		} else if (pose < 0.5) {
+			ang = sin(ph * 3.0 + side) * 0.06;
+		}
+		vec3 hip = vec3(0.095 * side, 0.95, 0.0);
+		mat3 r = rot_x(ang);
+		v = hip + r * (v - hip);
+		n = r * n;
+	}
 	// Arms: rotate about the shoulder; idle arms hang, waving arms swing overhead.
 	float arm = UV2.y;
-	if (arm > 0.5) {
+	if (arm > 0.5 && arm < 2.5) {
 		float side = arm < 1.5 ? 1.0 : -1.0;
-		float base_ang = 0.12 + sin(TIME * 1.3 + ph) * 0.04;
+		float base_ang = 0.08 + fract(cu.y * 17.3) * 0.22 + sin(TIME * 1.3 + ph) * 0.04;
 		float wave_ang = 2.55 + sin(TIME * 9.0 + ph + side) * 0.38;
 		if (pose > 2.5) {
 			base_ang = 0.5;  // seated: hands on the bar
@@ -60,7 +99,7 @@ void vertex() {
 		if (side < 0.0) {
 			ang = mix(-base_ang, -wave_ang, wave * step(0.5, max(cu.w, att * step(0.5, fract(cu.z * 7.0)))));
 		}
-		vec3 pivot = vec3(0.24 * side, 1.43, 0.0);
+		vec3 pivot = vec3(0.2 * side, 1.43, 0.0);
 		mat3 r = rot_z(ang);
 		v = pivot + r * (v - pivot);
 		n = r * n;
@@ -80,7 +119,7 @@ void vertex() {
 	} else if (pose > 1.5 && pose < 2.5) {
 		v.y -= 1.45 - sin(TIME * 1.6 + ph) * 0.07;
 	} else if (pose > 2.5) {
-		v.y -= 0.45;
+		v.y -= 0.42;
 	} else {
 		v.y += abs(sin(TIME * 4.5 + ph)) * 0.06 * wave;  // excited little hops
 	}
@@ -100,11 +139,16 @@ void fragment() {
 		c = TOP[int(fract(s * 7.3) * 7.99)];
 	} else if (slot == 2) {
 		c = BOTTOM[int(fract(s * 5.1) * 5.99)];
-	} else if (slot == 3) {
+	} else if (slot == 3 || slot == 6) {
 		c = HAIR[int(fract(s * 11.3) * 3.99)];
+	} else if (slot == 7) {
+		c = TOP[int(fract(s * 7.3) * 7.99)];
 	} else {
 		c = COLOR.rgb;
 	}
 	ALBEDO = c * c;
-	ROUGHNESS = 0.75;
+	ROUGHNESS = slot == 0 ? 0.55 : 0.85;
+	SPECULAR = slot == 0 ? 0.4 : 0.3;
+	RIM = 0.25;
+	RIM_TINT = 0.5;
 }

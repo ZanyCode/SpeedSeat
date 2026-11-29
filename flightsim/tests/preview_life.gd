@@ -4,6 +4,8 @@ extends Node3D
 ##
 ## godot --path flightsim --rendering-driver opengl3 res://tests/preview_life.tscn -- \
 ##     --out=/some/dir [--views=shipwreck,duck] [--frames=20] [--hour=16.5] [--dist=220] [--alt=70]
+##     [--skip=Vegetation,Airport]  leave world modules out (faster model iteration)
+##     [--fov=60]
 ##     [--measure]   also print what the Life module costs per view (draw calls / primitives
 ##                   with and without it, CPU time of its _process)
 ## A dummy "Aircraft" node follows the camera so people wave and eggs get discovered
@@ -25,6 +27,8 @@ var _frames := 20
 var _views := {}
 var _order: Array = []
 var _measure := false
+var _gallery_at := Vector3.ZERO
+var _gallery_built := false
 
 
 func _ready() -> void:
@@ -35,8 +39,9 @@ func _ready() -> void:
 	_plane = Node3D.new()
 	_plane.name = "Aircraft"
 	add_child(_plane)
+	var skip: PackedStringArray = (args.get("skip", "") as String).split(",")
 	for m in MODULES:
-		if not ResourceLoader.exists(m[1]):
+		if m[0] in skip or not ResourceLoader.exists(m[1]):
 			continue
 		var t1 := Time.get_ticks_msec()
 		var script: Script = load(m[1])
@@ -54,7 +59,7 @@ func _ready() -> void:
 	_cam = Camera3D.new()
 	_cam.far = 30000.0
 	_cam.near = 0.3
-	_cam.fov = 60.0
+	_cam.fov = float(args.get("fov", "60"))
 	add_child(_cam)
 	_cam.make_current()
 	_out = args.get("out", _out)
@@ -64,6 +69,12 @@ func _ready() -> void:
 	var alt := float(args.get("alt", "70"))
 	_make_views(dist, alt)
 	_order = (args["views"] as String).split(",") if args.has("views") else _views.keys()
+	if not args.has("toast"):
+		var life_node := get_node_or_null("Life")
+		if life_node:
+			for ch in life_node.get_children():
+				if ch is CanvasLayer:
+					ch.visible = false
 	DirAccess.make_dir_recursive_absolute(_out)
 	_run.call_deferred()
 
@@ -114,6 +125,48 @@ func _make_views(dist: float, alt: float) -> void:
 	var dl: Dictionary = s["dolphins"]
 	_views["dolphins"] = [dl["pos"] + Vector3(110.0, 35.0, 60.0), dl["pos"]]
 	_views["dusk_bar"] = _views["hero_beach"]
+	# Close-ups (model quality). Tracking views: [node path, local camera offset, local look offset].
+	_views["cu_sailboat"] = ["Life/Sailboat_1", Vector3(16.0, 6.0, -12.0), Vector3(0, 4.0, 0)]
+	_views["cu_sailboat2"] = ["Life/Sailboat_2", Vector3(-14.0, 9.0, 16.0), Vector3(0, 4.0, 0)]
+	_views["cu_catamaran"] = ["Life/Catamaran", Vector3(-18.0, 8.0, -14.0), Vector3(0, 4.0, 0)]
+	_views["cu_speedboat"] = ["Life/Speedboat", Vector3(14.0, 7.0, 4.0), Vector3(0, 0.5, 10.0)]
+	_views["cu_fishing"] = ["Life/FishingBoat", Vector3(16.0, 8.0, -12.0), Vector3(0, 2.0, 0)]
+	_views["cu_turtle"] = ["Life/Egg_Turtle", Vector3(26.0, 14.0, -22.0), Vector3(0, 0.0, -2.0)]
+	_views["cu_duck"] = ["Life/Egg_Duck", Vector3(-16.0, 7.0, -16.0), Vector3(0, 3.0, 0)]
+	for key: String in ["pirates", "shipwreck", "throne", "kraken", "electra"]:
+		var e: Array = []
+		for x in LifeLayout.eggs():
+			if x[0] == key:
+				e = x
+		var ep: Vector3 = LifeLayout.egg_position(e)
+		var sd: Vector2 = (s[e[3]] as Dictionary).get("dir", Vector2(0, 1))
+		var fd := sd.rotated(0.6)
+		var dd2: float = {"pirates": 95.0, "shipwreck": 70.0, "throne": 45.0, "kraken": 55.0, "electra": 45.0}[key]
+		var aa2: float = {"pirates": 22.0, "shipwreck": 20.0, "throne": 14.0, "kraken": 18.0, "electra": 16.0}[key]
+		var cp := Vector3(ep.x + fd.x * dd2, maxf(ep.y, 0.0) + aa2, ep.z + fd.y * dd2)
+		cp.y = maxf(cp.y, Island.grid_height(cp.x, cp.z) + 6.0)
+		_views["cu_" + key] = [cp, ep + Vector3(0, 4.0, 0)]
+	var fs: Dictionary = s["falls"]
+	var fdir: Vector2 = fs["dir"]
+	var fpool := Vector2(fs["pos"].x, fs["pos"].z) + fdir * 20.0
+	var fpy := Island.grid_height(fpool.x, fpool.y)
+	var fcam := fpool + fdir * 120.0 + Vector2(-fdir.y, fdir.x) * 25.0
+	_views["cu_falls"] = [Vector3(fcam.x, maxf(fpy + 30.0, Island.grid_height(fcam.x, fcam.y) + 12.0), fcam.y), Vector3(fpool.x, fpy + 22.0, fpool.y)]
+	var pc: Dictionary = s["pirate_cay"]
+	var pcd: Vector2 = pc["dir"]
+	var shp := Vector2(pc["pos"].x, pc["pos"].z) + pcd * 115.0
+	for i in 60:
+		if Island.grid_height(shp.x, shp.y) < -0.6:
+			break
+		shp += pcd * 4.0
+	_views["cu_pirate_ship"] = [Vector3(shp.x, 0, shp.y) + Vector3(-40.0, 14.0, 52.0), Vector3(shp.x, 9.0, shp.y)]
+	_views["cu_beach"] = [bp + Vector3(bd.x * 22.0 + bd.y * 26.0, 7.0, bd.y * 22.0 - bd.x * 26.0), bp + Vector3(-bd.x * 6.0, 0.5, -bd.y * 6.0)]
+	# Gallery stage offshore of the main beach: people / beach props / birds side by side.
+	_gallery_at = bp + Vector3(bd.x * 330.0, 0.0, bd.y * 330.0)
+	var g := _gallery_at
+	_views["gallery"] = [g + Vector3(0.0, 3.2, 13.0), g + Vector3(0.0, 1.0, 0.0)]
+	_views["gallery_far"] = [g + Vector3(0.0, 30.0, 80.0), g + Vector3(0.0, 1.0, 0.0)]
+	_views["gallery_birds"] = [g + Vector3(0.0, 7.0, 7.0), g + Vector3(0.0, 7.0, -2.0)]
 
 
 func _run() -> void:
@@ -123,10 +176,25 @@ func _run() -> void:
 			print("PREVIEW unknown view ", v)
 			continue
 		var pv: Array = _views[v]
-		_cam.look_at_from_position(pv[0], pv[1], Vector3.UP)
-		_plane.global_position = pv[0]
-		for i in _frames:
-			await get_tree().process_frame
+		if (v as String).begins_with("gallery") and not _gallery_built:
+			_build_gallery(life)
+		if pv[0] is String:
+			var target := get_node_or_null(pv[0]) as Node3D
+			if target == null:
+				print("PREVIEW missing node ", pv[0])
+				continue
+			for i in _frames:
+				var tx := target.global_transform
+				var yaw_only := Transform3D(Basis(Vector3.UP, tx.basis.get_euler().y), tx.origin)
+				_cam.look_at_from_position(yaw_only * (pv[1] as Vector3), yaw_only * (pv[2] as Vector3), Vector3.UP)
+				_plane.global_position = _cam.global_position
+				await get_tree().process_frame
+			pv = [_cam.global_position, Vector3.ZERO]
+		else:
+			_cam.look_at_from_position(pv[0], pv[1], Vector3.UP)
+			_plane.global_position = pv[0] if not (v as String).begins_with("gallery") else Vector3(0, 5000, 0)
+			for i in _frames:
+				await get_tree().process_frame
 		await RenderingServer.frame_post_draw
 		var img := get_viewport().get_texture().get_image()
 		var path := "%s/%s.png" % [_out, v]
@@ -148,3 +216,56 @@ func _run() -> void:
 			rs.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_OBJECTS_IN_FRAME),
 			rs.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME), life.discovery.count(), path])
 	get_tree().quit()
+
+
+## Specimen stage: every person pose / several outfits, beach props and a few birds,
+## built with the Life module's own materials so they render exactly as in the world.
+func _build_gallery(life: Node) -> void:
+	_gallery_built = true
+	var g := _gallery_at
+	var sb := LifeMeshBuilder.new()
+	sb.box(Transform3D(Basis(), Vector3(0, -0.4, 0)), Vector3(30.0, 0.6, 12.0), Color(0.86, 0.78, 0.60, 0.95))
+	LifeModels.umbrella(sb, Vector3(-10.0, 0.2, -2.5), Color(0.95, 0.25, 0.2, 0.8), Color(0.97, 0.97, 0.95, 0.8), 0.08)
+	LifeModels.towel(sb, Transform3D(Basis(Vector3.UP, 0.2), Vector3(-10.5, 0.22, 0.5)), Color(0.2, 0.55, 0.9, 0.9))
+	LifeModels.lounger(sb, Transform3D(Basis(Vector3.UP, -0.3), Vector3(-7.0, 0.2, -1.5)))
+	LifeModels.lounger(sb, Transform3D(Basis(Vector3.UP, -0.1), Vector3(-5.6, 0.2, -1.8)))
+	LifeModels.umbrella(sb, Vector3(9.5, 0.2, -2.0), Color(0.2, 0.6, 0.95, 0.8), Color(0.98, 0.85, 0.2, 0.8), -0.06)
+	var stage := MeshInstance3D.new()
+	stage.mesh = sb.to_mesh(life.props_mat)
+	stage.position = g
+	add_child(stage)
+	# People: 4 standing outfits, 2 wavers, a sitter and a sunbather.
+	var pb := LifeMeshBuilder.new()
+	LifeModels.person(pb)
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_custom_data = true
+	mm.mesh = pb.to_mesh(life.people_mat)
+	var specs := [[-3.5, 0, 0.13, 0.0], [-2.3, 0, 0.42, 0.0], [-1.1, 0, 0.71, 0.0], [0.1, 0, 0.93, 0.0],
+		[1.4, 0, 0.27, 1.0], [2.7, 0, 0.58, 1.0], [4.2, 3, 0.36, 0.0], [6.3, 1, 0.84, 0.0]]
+	mm.instance_count = specs.size()
+	for i in specs.size():
+		var sp: Array = specs[i]
+		var y := 0.2 + (0.45 if int(sp[1]) == 3 else 0.0)
+		mm.set_instance_transform(i, Transform3D(Basis(Vector3.UP, PI).scaled(Vector3.ONE * LifeWorld.PERSON_SCALE), g + Vector3(sp[0], y, 0.0)))
+		mm.set_instance_custom_data(i, Color(float(sp[1]), sp[2], fmod(i * 0.37, 1.0), sp[3]))
+	var mmi := MultiMeshInstance3D.new()
+	mmi.multimesh = mm
+	mm.custom_aabb = AABB(Vector3(-20, -5, -20), Vector3(40, 10, 40))
+	add_child(mmi)
+	# Birds hovering above the stage (orbit radius ~0, so they stay put and flap).
+	var bb := LifeMeshBuilder.new()
+	LifeModels.bird(bb)
+	var bm := MultiMesh.new()
+	bm.transform_format = MultiMesh.TRANSFORM_3D
+	bm.use_custom_data = true
+	bm.mesh = bb.to_mesh(life.birds_mat)
+	bm.instance_count = 4
+	for i in 4:
+		var bx := Transform3D(Basis().scaled(Vector3.ONE * 1.6), g + Vector3(-3.0 + i * 2.2, 4.0, -2.0))
+		bm.set_instance_transform(i, bx)
+		bm.set_instance_custom_data(i, Color(0.01, 0.0001, 1.2 + i * 0.9, 1.0 if i == 3 else 0.0))
+	bm.custom_aabb = AABB(Vector3(-20, -10, -20), Vector3(40, 20, 40))
+	var bmi := MultiMeshInstance3D.new()
+	bmi.multimesh = bm
+	add_child(bmi)

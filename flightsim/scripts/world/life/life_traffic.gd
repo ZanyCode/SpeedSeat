@@ -18,13 +18,12 @@ func _init(owner_node) -> void:
 
 func build_all() -> void:
 	sites = LifeLayout.sites()
-	_lagoon_boats()
-	_speedboat()
-	_fishing_boat()
-	_dolphins()
-	_whale()
-	_road_and_cars()
-	_tug()
+	var prof := OS.get_environment("LIFE_PROFILE") != ""
+	for step: Callable in [_lagoon_boats, _speedboat, _fishing_boat, _dolphins, _whale, _road_and_cars, _tug]:
+		var t0 := Time.get_ticks_usec()
+		step.call()
+		if prof:
+			print("LIFE_PROFILE %s %.1f ms" % [step.get_method(), (Time.get_ticks_usec() - t0) / 1000.0])
 
 
 static func gh(x: float, z: float) -> float:
@@ -67,7 +66,7 @@ func _boat_node(name: String, b: LifeMeshBuilder, wake_len: float, wake_w0: floa
 	life.add_child(node)
 	var wake := MeshInstance3D.new()
 	wake.name = "Wake"
-	wake.mesh = LifeModels.wake_mesh(wake_len, wake_w0, wake_w1, 10)
+	wake.mesh = LifeModels.wake_mesh(wake_len, wake_w0, wake_w1, 16)
 	wake.material_override = life.wake_mat
 	wake.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	wake.position = Vector3(0, 0, 0)
@@ -91,7 +90,7 @@ func _lagoon_boats() -> void:
 			LifeModels.sailboat(b, sp[4], sp[5])
 		else:
 			LifeModels.catamaran(b)
-		var node := _boat_node(sp[0], b, 26.0, 2.0, 9.0)
+		var node := _boat_node(sp[0], b, 55.0, 3.0 if sp[1] == 0 else 7.5, 26.0)
 		var speed: float = sp[3]
 		var s0 := route.length * (0.13 + i * 0.27)
 		var heel := 0.12 if sp[1] == 0 else 0.02
@@ -116,7 +115,7 @@ func _speedboat() -> void:
 		c += d * 15.0
 	var b := LifeMeshBuilder.new()
 	LifeModels.speedboat(b)
-	var node := _boat_node("Speedboat", b, 40.0, 1.5, 12.0)
+	var node := _boat_node("Speedboat", b, 75.0, 2.4, 34.0)
 	var sk := LifeMeshBuilder.new()
 	LifeModels.skier(sk, 16.0)
 	var skier: MeshInstance3D = life.add_model("Skier", sk, 2500.0)
@@ -137,7 +136,7 @@ func _fishing_boat() -> void:
 	var p: Vector3 = s["pos"]
 	var b := LifeMeshBuilder.new()
 	LifeModels.fishing_boat(b)
-	var node := _boat_node("FishingBoat", b, 22.0, 2.5, 8.0)
+	var node := _boat_node("FishingBoat", b, 45.0, 3.6, 18.0)
 	life._circlers.append([node, Vector3(p.x, 0.0, p.z), 90.0, -0.028, 0.0, 0.12, 0.03])
 	life.add_flock(p, 18, 70.0, 120.0, 8.0, 30.0, 0, 1.7)
 

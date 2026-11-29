@@ -102,10 +102,21 @@ static func exclusion_zones() -> Array[Vector3]:
 	var s := sites()
 	var out: Array[Vector3] = []
 	var radii := {"beach": 45.0, "castaway_cay": 70.0, "pirate_cay": 45.0, "throne_cay": 30.0,
-		"falls": 35.0, "lighthouse": 25.0, "crash": 35.0, "letters": 140.0}
+		"lighthouse": 25.0, "crash": 40.0}
 	for k in radii:
 		var p: Vector3 = s[k]["pos"]
 		out.append(Vector3(p.x, p.z, radii[k]))
+	# Falls: the whole gorge (the module plants its own tree ferns / heliconias there).
+	var f: Dictionary = s["falls"]
+	var fp: Vector3 = f["pos"]
+	var fd: Vector2 = f["dir"]
+	for k in 3:
+		var q := Vector2(fp.x, fp.z) + fd * (10.0 + k * 30.0)
+		out.append(Vector3(q.x, q.y, 70.0 - k * 10.0))
+	# SPEEDSEAT letters: a chain of circles along the ~210 m line (and its flag).
+	var l: Vector3 = s["letters"]["pos"]
+	for k in 7:
+		out.append(Vector3(l.x - 120.0 + k * 40.0, l.z + 4.0, 42.0))
 	return out
 
 

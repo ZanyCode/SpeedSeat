@@ -539,27 +539,38 @@ func apply_graphics_quality(cfg: Dictionary) -> void:
 	var preset := str(cfg.get("preset", "high"))
 	var density := 1.0
 	var dist := 1.0
+	var people_range := 1300.0
+	var shadows := true
 	match preset:
 		"low":
-			density = 0.4
-			dist = 0.6
+			# GTX 965M class: people only close by, props cut early, no extra shadows.
+			density = 0.35
+			dist = 0.4
+			people_range = 450.0
+			shadows = false
 		"medium":
 			density = 0.7
-			dist = 0.8
+			dist = 0.7
+			people_range = 800.0
+			shadows = false
 		"ultra":
 			dist = 1.3
+			people_range = 1700.0
 	for mmi: MultiMeshInstance3D in [_people_mmi, _birds_mmi]:
 		if mmi:
 			mmi.multimesh.visible_instance_count = maxi(1, int(mmi.multimesh.instance_count * density))
 	if _smoke_mmi:
 		_smoke_mmi.multimesh.visible_instance_count = -1 if density >= 1.0 else maxi(1, int(_smoke_mmi.multimesh.instance_count * density))
 	if _people_mmi:
-		_people_mmi.visibility_range_end = 1300.0 * dist
-	birds_mat.set_shader_parameter("fade_end", 1600.0 * dist)
+		_people_mmi.visibility_range_end = people_range
+	birds_mat.set_shader_parameter("fade_end", 1600.0 * maxf(dist, 0.6))
 	for rn in _range_nodes:
 		var gi: GeometryInstance3D = rn[0]
 		if is_instance_valid(gi):
 			gi.visibility_range_end = float(rn[1]) * dist
+			if rn.size() < 3:
+				rn.append(gi.cast_shadow)
+			gi.cast_shadow = rn[2] if shadows else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	if density >= 1.0:
 		for mmi: MultiMeshInstance3D in [_people_mmi, _birds_mmi]:
 			if mmi:

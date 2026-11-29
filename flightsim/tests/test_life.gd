@@ -103,3 +103,34 @@ func test_sites_are_sensible() -> String:
 		if not s.has(e[3]):
 			return "egg %s has no site" % e[0]
 	return ""
+
+
+func test_models_build_clean() -> String:
+	# Every model builds, stays within a sane triangle budget and has unit normals and
+	# matching attribute arrays (a broken builder shows up as NaNs or short arrays).
+	var I := Transform3D.IDENTITY
+	var builds := {
+		"person": [func(b: LifeMeshBuilder) -> void: LifeModels.person(b), 1000],
+		"bird": [func(b: LifeMeshBuilder) -> void: LifeModels.bird(b), 300],
+		"sailboat": [func(b: LifeMeshBuilder) -> void: LifeModels.sailboat(b, Color.WHITE, Color.RED), 4000],
+		"catamaran": [func(b: LifeMeshBuilder) -> void: LifeModels.catamaran(b), 5000],
+		"galleon": [func(b: LifeMeshBuilder) -> void: LifeModels.galleon(b, I, false), 5000],
+		"wreck": [func(b: LifeMeshBuilder) -> void: LifeModels.galleon(b, I, true), 8000],
+		"seat": [func(b: LifeMeshBuilder) -> void: LifeModels.racing_seat(b, I), 5000],
+		"turtle": [func(b: LifeMeshBuilder) -> void: LifeModels.turtle(b), 4000],
+		"tentacle": [func(b: LifeMeshBuilder) -> void: LifeModels.tentacle(b, 1.0), 1000],
+		"electra": [func(b: LifeMeshBuilder) -> void: LifeModels.electra(b, I), 3000],
+		"fern": [func(b: LifeMeshBuilder) -> void: LifeModels.tree_fern(b, I, 6.0, 1), 1000],
+	}
+	for k in builds:
+		var b := LifeMeshBuilder.new()
+		(builds[k][0] as Callable).call(b)
+		var n := b.triangle_count()
+		if n == 0 or n > int(builds[k][1]):
+			return "%s: %d triangles" % [k, n]
+		if b.norms.size() != b.verts.size() or b.cols.size() != b.verts.size() or b.uv2s.size() != b.verts.size() or b.uvs.size() != b.verts.size():
+			return "%s: attribute arrays out of step" % k
+		for nn in b.norms:
+			if not is_finite(nn.x) or absf(nn.length() - 1.0) > 0.02:
+				return "%s: bad normal %s" % [k, str(nn)]
+	return ""

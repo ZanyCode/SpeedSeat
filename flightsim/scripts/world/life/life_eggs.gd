@@ -18,21 +18,13 @@ func _init(owner_node) -> void:
 
 func build_all() -> void:
 	sites = LifeLayout.sites()
-	_shipwreck()
-	_pirates()
-	_letters()
-	_throne()
-	_castaway()
-	_falls()
-	_lighthouse()
-	_electra()
-	_kraken()
-	_ufo()
-	_turtle()
-	_duck_and_bottle()
-	_beach_bar()
-	_beaches()
-	_airport()
+	var prof := OS.get_environment("LIFE_PROFILE") != ""
+	for step: Callable in [_shipwreck, _pirates, _letters, _throne, _castaway, _falls, _lighthouse, _electra, _kraken,
+			_ufo, _turtle, _duck_and_bottle, _beach_bar, _beaches, _airport]:
+		var t0 := Time.get_ticks_usec()
+		step.call()
+		if prof:
+			print("LIFE_PROFILE %s %.1f ms" % [step.get_method(), (Time.get_ticks_usec() - t0) / 1000.0])
 
 
 static func gh(x: float, z: float) -> float:
@@ -77,8 +69,7 @@ func _shipwreck() -> void:
 	var s: Dictionary = sites["shipwreck"]
 	var p: Vector3 = s["pos"]
 	var b := LifeMeshBuilder.new()
-	var xf := Transform3D((Basis(Vector3.UP, 0.7) * Basis(Vector3.BACK, 0.38) * Basis(Vector3.RIGHT, 0.14)).scaled(Vector3.ONE * 1.25),
-		Vector3(p.x, -0.9, p.z))
+	var xf := Transform3D(Basis(Vector3.UP, 0.7).scaled(Vector3.ONE * 1.15), Vector3(p.x, -0.4, p.z))
 	LifeModels.galleon(b, xf, true)
 	# Scattered debris: barrels and planks on the reef.
 	for k in 6:
@@ -89,7 +80,22 @@ func _shipwreck() -> void:
 			b.cylinder(Transform3D(Basis(Vector3.BACK, PI * 0.5) * Basis(Vector3.UP, rng.randf() * 3.0), q), 0.5, 0.5, -0.6, 0.6, 7, LifeModels.WOOD)
 		else:
 			b.box(Transform3D(Basis(Vector3.UP, rng.randf() * 3.0), q), Vector3(0.5, 0.15, 3.0), LifeModels.DARK_WOOD)
-	life.add_static("Egg_Shipwreck", b, 4500.0)
+	life.add_static("Egg_Shipwreck", b, 4500.0, true)
+	# The sunken hull as a dark shape in the turquoise water, readable from a few hundred
+	# metres (the water fades the real geometry below the surface).
+	for k in 2:
+		var smudge := MeshInstance3D.new()
+		var q := QuadMesh.new()
+		q.size = Vector2(26.0, 50.0) if k == 0 else Vector2(22.0, 38.0)
+		q.orientation = PlaneMesh.FACE_Y
+		smudge.mesh = q
+		smudge.material_override = life.fx_material(3, Color(0.01, 0.22, 0.30, 1.0), 0.6)
+		var off := Vector3(0.6, 0, -9.0) if k == 0 else Vector3(-2.0, 0, 13.0)
+		smudge.transform = Transform3D(Basis(Vector3.UP, 0.7 + (0.0 if k == 0 else 0.32)), Vector3(p.x, 0.25, p.z) + Basis(Vector3.UP, 0.7) * (off * 1.15))
+		smudge.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		smudge.visibility_range_end = 4500.0
+		life.add_child(smudge)
+		life._range_nodes.append([smudge, 4500.0])
 	life.add_flock(Vector3(p.x, 0, p.z), 8, 25.0, 60.0, 12.0, 35.0, 0, 1.7)
 
 
@@ -107,11 +113,13 @@ func _pirates() -> void:
 		if gh(sp.x, sp.y) < -0.6:
 			break
 		sp += d * 4.0
-	var ship_xf := Transform3D(Basis(Vector3.UP, yaw_to(Vector2(1, 0))), Vector3(sp.x, -1.2, sp.y))
+	var ship_xf := Transform3D(Basis(Vector3.UP, yaw_to(Vector2(1, 0))) * Basis(Vector3.BACK, 0.03), Vector3(sp.x, -0.2, sp.y))
 	LifeModels.galleon(b, ship_xf, false)
-	LifeModels.galleon_rig(b, ship_xf)
-	b.cylinder(ship_xf.translated_local(Vector3(0, 2.5, -3.0)), 0.2, 0.2, 19.0, 23.5, 5, LifeModels.DARK_WOOD, false)
-	life.add_flag(ship_xf * Vector3(0, 25.8, -3.0), 4.2, 2.8, Color(0.05, 0.05, 0.06), _jolly_roger)
+	LifeModels.galleon_rig(b, ship_xf, Color(0.10, 0.10, 0.11, 0.95), true)
+	b.cylinder(ship_xf.translated_local(Vector3(0, 2.0, 2.0)), 0.15, 0.12, 27.0, 31.5, 5, LifeModels.DARK_WOOD, false)
+	life.add_flag(ship_xf * Vector3(0, 31.2, 2.0), 5.0, 3.4, Color(0.05, 0.05, 0.06), _jolly_roger)
+	# Anchor cable from the bow into the water, a lantern glow at the stern.
+	LifeModels.line(b, ship_xf * Vector3(1.5, 3.2, -13.0), ship_xf * Vector3(3.5, -0.3, -24.0), 0.18, Color(0.15, 0.12, 0.1, 0.9))
 	# Beach: chest, dug hole, X, shovel, a rowboat, campfire, palms, three pirates.
 	var beach := dry(v2(c) + d * 45.0, v2(c), 1.2)
 	var chest_p := beach.move_toward(v2(c), 8.0)
@@ -130,13 +138,15 @@ func _pirates() -> void:
 		4.0, 1.6, 0.7, Color(0.45, 0.30, 0.20, 0.9), Color(0.60, 0.45, 0.30, 0.9))
 	var fire := chest_p - d * 14.0 + side * 9.0
 	_campfire(b, ground(fire))
+	# A tall column of campfire smoke: the lure, visible from far away.
+	life.add_smoke(ground(fire) + Vector3(0, 1.0, 0), 10, 70.0, 9.0, 0.06)
 	for k in 3:
 		var pp := chest_p + side * (2.5 - k * 2.4) - d * (2.0 + k * 1.2)
 		life.add_person(ground(pp), yaw_to(chest_p - pp) + 0.3, 0, 0.0)
 	for k in 3:
 		var pp := dry(v2(c) + side * (30.0 - k * 28.0) - d * (10.0 + k * 6.0), v2(c), 1.5)
 		LifeModels.palm(b, Transform3D(Basis(Vector3.UP, rng.randf() * TAU), ground(pp) - Vector3(0, 0.3, 0)), rng.randf_range(8.0, 11.0))
-	life.add_static("Egg_PirateCay", b, 5000.0)
+	life.add_static("Egg_PirateCay", b, 5000.0, true)
 	life.add_flock(c, 8, 30.0, 80.0, 15.0, 40.0)
 
 
@@ -199,43 +209,68 @@ static func drape_cell(b: LifeMeshBuilder, c: Vector2, ax: Vector2, ay: Vector2,
 # --------------------------------------------------- SPEEDSEAT monument ---
 
 func _letters() -> void:
-	# Hollywood-sign style: 25 m white block letters standing on the volcano's south face,
-	# leaning back slightly, on dark steel posts - they tower over the jungle canopy.
+	# Hollywood-sign style: 22 m white sheet-metal letters on scaffolding, standing on the
+	# volcano's south face, leaning back and each turned a little towards the approach.
 	var s: Dictionary = sites["letters"]
 	var c: Vector3 = s["pos"]
 	var b := LifeMeshBuilder.new()
 	var px := 3.7
 	var text := "SPEEDSEAT"
-	var width := LifeMeshBuilder.pixel_text(text, func(_c: int, _r: int) -> void: pass)
-	var white := Color(0.97, 0.97, 0.94, 0.7)
-	var red := Color(0.88, 0.10, 0.10, 0.5)
-	var steel := Color(0.25, 0.26, 0.28, 0.5)
-	var lean := Basis(Vector3.RIGHT, -0.17)
-	var bases := {}
+	var pitch := 6.0
+	var width := text.length() * pitch - 2.0
+	var white := Color(0.97, 0.97, 0.94, 0.55)
+	var steel := Color(0.22, 0.23, 0.25, 0.5)
+	var lean := Basis(Vector3.RIGHT, -0.16)
 	for li in text.length():
-		var lx := c.x + (li * 6 + 2 - width * 0.5) * px
+		var lx := c.x + (li * pitch + 2.0 - width * 0.5) * px
 		var lo := 1.0e9
 		for k in 5:
 			for j in 3:
 				lo = minf(lo, gh(lx + (k - 2) * px, c.z - 3.0 + j * 3.0))
-		bases[li] = Transform3D(lean, Vector3(lx, lo - 1.0, c.z))
-		var xf: Transform3D = bases[li]
-		for sx: float in [-1.6, 1.6]:
-			b.box(xf.translated_local(Vector3(sx * px, -2.0, -1.6)), Vector3(0.5, 7.0 * px * 0.75, 0.5), steel)
-		b.box(xf.translated_local(Vector3(0, 7.0 * px * 0.4, -1.6)), Vector3(5.2 * px, 0.4, 0.4), steel)
-		b.box(xf.translated_local(Vector3(0, -0.2, 0)), Vector3(5.6 * px, 1.6, 1.3), red)
-	LifeMeshBuilder.pixel_text(text, func(col: int, row: int) -> void:
-		var li := col / 6
-		var xf: Transform3D = bases[li]
-		var lx := (col - li * 6 - 2) * px
-		b.box(xf.translated_local(Vector3(lx, 1.6 + (6 - row) * px, 0)), Vector3(px * 0.96, px * 0.96, 1.1), white))
+		var yaw := (li - text.length() * 0.5) * -0.02 + (rng.randf() - 0.5) * 0.08
+		var xf := Transform3D(Basis(Vector3.UP, yaw) * lean, Vector3(lx, lo + 1.5, c.z))
+		var ch := text[li]
+		var strokes: Array = LETTER_STROKES[ch]
+		var sw := 1.2
+		var tint := white.lightened(rng.randf() * 0.04).darkened(rng.randf() * 0.06)
+		for st: Array in strokes:
+			for k in st.size():
+				var p0: Vector2 = st[k]
+				var q0 := xf * Vector3((p0.x - 2.0) * px, p0.y * px + sw * px * 0.5, 0)
+				b.box(Transform3D(xf.basis, q0 - xf.basis.y * sw * px * 0.5), Vector3(sw * px, sw * px, 0.45), tint)
+				if k + 1 < st.size():
+					var p1: Vector2 = st[k + 1]
+					var q1 := xf * Vector3((p1.x - 2.0) * px, p1.y * px + sw * px * 0.5, 0)
+					var dvec := q1 - q0
+					var ang := atan2((p1.y - p0.y), (p1.x - p0.x))
+					var sb := xf.basis * Basis(Vector3.BACK, ang)
+					b.box(Transform3D(sb, (q0 + q1) * 0.5 - sb.y * sw * px * 0.5), Vector3(dvec.length(), sw * px, 0.45), tint)
+		# Scaffolding behind: posts down to the slope, cross braces.
+		for sx: float in [-1.4, 0.0, 1.4]:
+			var top := xf * Vector3(sx * px, 6.0 * px, 0.8)
+			var foot := Vector3(top.x, gh(top.x, top.z + 4.0) - 1.0, top.z + 4.0)
+			LifeModels.line(b, foot, top, 0.45, steel)
+		for yy: float in [1.0, 3.2, 5.4]:
+			LifeModels.line(b, xf * Vector3(-1.6 * px, yy * px, 0.8), xf * Vector3(1.6 * px, yy * px, 0.8), 0.3, steel)
+		LifeModels.line(b, xf * Vector3(-1.4 * px, 1.0 * px, 0.8), xf * Vector3(1.4 * px, 5.4 * px, 0.8), 0.25, steel)
 	# Checkered flag on a pole at the end of the line.
 	var fp := Vector3(c.x + (width * 0.5 + 5.0) * px, 0, c.z + 4.0)
 	fp.y = gh(fp.x, fp.z)
 	b.cylinder(Transform3D(Basis(), fp), 0.45, 0.3, -1.0, 34.0, 6, Color(0.85, 0.85, 0.85, 0.4))
 	life.add_flag(fp + Vector3(0, 33.5, 0), 13.0, 8.5, Color.WHITE,
 		func(u: float, v: float) -> Color: return Color(0.97, 0.97, 0.97) if (int(u * 8.0) + int(v * 5.0)) % 2 == 0 else Color(0.05, 0.05, 0.06), 8, 5)
-	life.add_static("Egg_SpeedSeat", b, 9000.0)
+	life.add_static("Egg_SpeedSeat", b, 9000.0, true)
+
+
+## Block-letter strokes on a 4 x 6 grid (x right, y up), polylines.
+const LETTER_STROKES := {
+	"S": [[Vector2(4, 6), Vector2(0.6, 6), Vector2(0, 5.4), Vector2(0, 3.6), Vector2(0.6, 3), Vector2(3.4, 3), Vector2(4, 2.4), Vector2(4, 0.6), Vector2(3.4, 0), Vector2(0, 0)]],
+	"P": [[Vector2(0, 0), Vector2(0, 6), Vector2(3.4, 6), Vector2(4, 5.4), Vector2(4, 3.6), Vector2(3.4, 3), Vector2(0, 3)]],
+	"E": [[Vector2(4, 6), Vector2(0, 6), Vector2(0, 0), Vector2(4, 0)], [Vector2(0, 3), Vector2(3.2, 3)]],
+	"D": [[Vector2(0, 0), Vector2(0, 6), Vector2(2.6, 6), Vector2(4, 4.6), Vector2(4, 1.4), Vector2(2.6, 0), Vector2(0, 0)]],
+	"A": [[Vector2(0, 0), Vector2(0, 4.4), Vector2(1.6, 6), Vector2(2.4, 6), Vector2(4, 4.4), Vector2(4, 0)], [Vector2(0, 2.6), Vector2(4, 2.6)]],
+	"T": [[Vector2(0, 6), Vector2(4, 6)], [Vector2(2, 6), Vector2(2, 0)]],
+}
 
 
 # -------------------------------------------------------- throne cay ---
@@ -246,7 +281,8 @@ func _throne() -> void:
 	var d: Vector2 = s["dir"]
 	var b := LifeMeshBuilder.new()
 	var to_island := -d
-	var xf := Transform3D(Basis(Vector3.UP, yaw_to(to_island)).scaled(Vector3.ONE * 1.4), c - Vector3(0, 0.5, 0))
+	# Turned 55 degrees off the island so both the bucket profile and the front read.
+	var xf := Transform3D(Basis(Vector3.UP, yaw_to(to_island) + 0.95).scaled(Vector3.ONE * 1.25), c - Vector3(0, 0.5, 0))
 	LifeModels.racing_seat(b, xf)
 	var side := Vector2(-d.y, d.x)
 	var flag_p := ground(v2(c) + side * 16.0 + to_island * 6.0)
@@ -259,7 +295,7 @@ func _throne() -> void:
 	for k in 2:
 		var pp := dry(v2(c) - side * (25.0 + k * 14.0) + d * 5.0, v2(c), 1.2)
 		LifeModels.palm(b, Transform3D(Basis(Vector3.UP, rng.randf() * TAU), ground(pp) - Vector3(0, 0.3, 0)), 9.0 + k)
-	life.add_static("Egg_Throne", b, 5000.0)
+	life.add_static("Egg_Throne", b, 5000.0, true)
 	# A gull couple perching... well, circling the headrest.
 	life.add_flock(c + Vector3(0, 10, 0), 5, 15.0, 35.0, 6.0, 18.0)
 
@@ -317,96 +353,240 @@ func _castaway() -> void:
 # ---------------------------------------------------------- the falls ---
 
 func _falls() -> void:
+	# A 45-60 m cascade off a dark basalt amphitheatre into an irregular jungle pool, in a
+	# gorge planted with tree ferns and heliconias, with spray mist and a rainbow.
 	var s: Dictionary = sites["falls"]
 	var top: Vector3 = s["pos"]
 	var d: Vector2 = s["dir"]
 	var side := Vector2(-d.y, d.x)
 	var b := LifeMeshBuilder.new()
-	var pool := v2(top) + d * 18.0
+	var R := 24.0
+	var pool := v2(top) + d * (R - 4.0)
 	var pool_y := gh(pool.x, pool.y)
-	# Level the pool: the lowest point around it.
-	for k in 8:
-		var a := TAU * k / 8.0
-		pool_y = minf(pool_y, gh(pool.x + cos(a) * 9.0, pool.y + sin(a) * 9.0))
-	var water_y := pool_y + 0.6
-	var lip_y := maxf(top.y, water_y + 16.0) + 6.0
-	var rock := Color(0.52, 0.48, 0.42, 0.95)
-	var moss := Color(0.30, 0.48, 0.20, 0.95)
-	var basis := Basis(Vector3.UP, yaw_to(d))  # local -Z = downhill
-	var wall_c := v2(top) - d * 4.0
-	# Cliff: stacked, jittered rock blocks forming a horseshoe around the fall.
-	for k in 26:
-		var u := rng.randf_range(-1.0, 1.0)
-		var bend := u * u * 7.0
-		var bx := wall_c + side * u * 15.0 + d * bend
-		var by0 := water_y - 2.0
-		var hgt := lip_y - by0 + rng.randf_range(-3.0, 3.0) - absf(u) * 6.0
-		var sz := Vector3(rng.randf_range(5.0, 8.0), hgt, rng.randf_range(6.0, 9.0))
-		b.box(Transform3D(basis * Basis(Vector3.UP, rng.randf_range(-0.3, 0.3)), Vector3(bx.x, by0, bx.y)), sz, rock.darkened(rng.randf() * 0.15))
-		b.box(Transform3D(basis, Vector3(bx.x, by0 + hgt, bx.y)), Vector3(sz.x * 1.05, 0.8, sz.z * 1.05), moss)
-	# Lush ferns and flowering bushes around the pool.
-	for k in 16:
-		var a := TAU * k / 16.0 + rng.randf() * 0.3
-		var q := pool + Vector2(cos(a), sin(a)) * rng.randf_range(13.0, 22.0)
-		var bush := Color(0.22, 0.50, 0.18, 0.9).lightened(rng.randf() * 0.15)
-		if k % 4 == 0:
-			bush = [Color(0.95, 0.35, 0.55, 0.8), Color(0.98, 0.75, 0.2, 0.8)][k % 8 / 4]
-		var r := rng.randf_range(1.6, 3.2)
-		b.ellipsoid(Transform3D(Basis(), Vector3(q.x, gh(q.x, q.y) + r * 0.4, q.y)), Vector3(r, r * 0.75, r), 6, 3, bush)
-	# Pool: water disc + rim stones.
+	for k in 12:
+		var a := TAU * k / 12.0
+		pool_y = minf(pool_y, gh(pool.x + cos(a) * 12.0, pool.y + sin(a) * 12.0))
+	var water_y := pool_y + 0.5
+	var lip_y := maxf(top.y + 6.0, water_y + 50.0)
+	var back := -d
+	# Height of the rock massif the fall comes off: the cliff top behind the pool (lower
+	# towards the gorge mouth) and the gorge walls downstream, both sloping back into the
+	# terrain. Columns, the massif skin and the plants all use it.
+	var massif := func(q: Vector2) -> float:
+		var rel := q - pool
+		var r := rel.length()
+		var th := absf(rel.angle_to(back))
+		var m := -1.0e9
+		if th <= 1.75 and r >= R - 2.0:
+			var top_h := lip_y + 1.5 - pow(th / 1.75, 1.6) * 30.0
+			m = top_h - maxf(r - R - 8.0, 0.0) * 0.75
+		var sd := rel.dot(side)
+		var along := rel.dot(d)
+		if along > -5.0 and along < 40.0:
+			var wall_top := lerpf(lip_y - 26.0, pool_y + 2.0, clampf((along + 5.0) / 40.0, 0.0, 1.0))
+			m = maxf(m, wall_top - maxf(absf(sd) - (R * 0.75 + 3.5), 0.0) * 1.1 - (100.0 if absf(sd) < R * 0.75 - 3.0 else 0.0))
+		return m
+	var ground_h := func(q: Vector2) -> float: return maxf(gh(q.x, q.y), massif.call(q))
+	# Basalt columns: tight rows around the back of the pool, stepping down outward as a
+	# columnar plateau until they meet the terrain; the same along both gorge walls.
+	var cid := 0
+	for row in 26:
+		var rr := R + row * 2.9
+		var nseg := int(36.0 * rr / R)
+		var made := 0
+		for k in nseg:
+			var u := (float(k) / (nseg - 1)) * 2.0 - 1.0
+			var dir := back.rotated(u * 1.75)
+			var q := pool + dir * (rr + rng.randf_range(-0.7, 0.7))
+			var h_top: float = massif.call(q) + rng.randf_range(-2.0, 1.0)
+			if absf(u) < 0.07 and row == 0:
+				h_top = lip_y - 0.8  # notch where the water goes over
+			var g := gh(q.x, q.y)
+			if h_top < g + 1.2:
+				continue
+			var base_y := minf(g, water_y) - 3.0 if row < 3 else g - 3.0
+			LifeModels.basalt_column(b, Transform3D(Basis(Vector3.UP, rng.randf()), Vector3(q.x, base_y, q.y)),
+				rng.randf_range(1.6, 2.2), h_top - base_y, cid)
+			cid += 1
+			made += 1
+		if made == 0 and row > 3:
+			break
+	for sd: float in [-1.0, 1.0]:
+		for row in 12:
+			var made := 0
+			for k in 15:
+				var t := float(k) / 14.0
+				var q := pool + side * sd * (R * 0.75 + row * 2.8 + rng.randf_range(-0.6, 0.6)) + d * (t * 38.0 - 3.0)
+				var g := gh(q.x, q.y)
+				var h_top: float = massif.call(q) + rng.randf_range(-2.0, 1.0)
+				if h_top < g + 1.2:
+					continue
+				var base_y := minf(g, water_y) - 3.0 if row < 2 else g - 3.0
+				LifeModels.basalt_column(b, Transform3D(Basis(Vector3.UP, rng.randf()), Vector3(q.x, base_y, q.y)),
+					rng.randf_range(1.6, 2.3), h_top - base_y, cid)
+				cid += 1
+				made += 1
+			if made == 0 and row > 1:
+				break
+	var tp := Time.get_ticks_usec()
+	if OS.get_environment("LIFE_PROFILE") != "":
+		print("LIFE_PROFILE  falls columns %d" % cid)
+	# Pool with an irregular edge, wet boulders around it and in it.
+	var wcol := Color(0.08, 0.26, 0.26, 0.1)
 	b.mark = Vector2(4, 0)
-	b.disc(Transform3D(Basis(), Vector3(pool.x, water_y, pool.y)), 10.5, 16, Color(0.20, 0.62, 0.66, 0.1))
+	var ring: Array[Vector3] = []
+	for k in 28:
+		var a := TAU * k / 28.0
+		var r := 12.5 + 2.5 * sin(a * 3.0 + 1.0) + 1.6 * sin(a * 5.0 + 2.0)
+		ring.append(Vector3(pool.x + cos(a) * r, water_y, pool.y + sin(a) * r))
+	var pc := Vector3(pool.x, water_y, pool.y)
+	for k in 28:
+		b.tri(pc, ring[(k + 1) % 28], ring[k], wcol)
 	b.mark = Vector2.ZERO
-	for k in 14:
-		var a := TAU * k / 14.0
-		var q := pool + Vector2(cos(a), sin(a)) * 11.0
-		b.box(Transform3D(Basis(Vector3.UP, a), Vector3(q.x, water_y - 1.5, q.y)), Vector3(3.0, 2.2, 2.0), rock.lightened(0.1))
-	# Feeding stream above the lip and the outflow below the pool (draped on the terrain).
-	life.add_static("Egg_Falls", b, 5000.0)
-	# Falling water sheet (from the lip down into the pool).
-	var rows: Array = []
-	var lip := v2(top) + d * 1.5
-	var n := 8
-	for j in n + 1:
-		var t := float(j) / n
-		var hor := lip + d * (t * t * 3.5)
-		var y := lerpf(lip_y + 0.2, water_y, t)
-		var w := lerpf(5.0, 7.0, t)
-		var row := PackedVector3Array()
-		for i in 3:
-			var o := side * (float(i) - 1.0) * w * 0.5
-			row.append(Vector3(hor.x + o.x, y, hor.y + o.y))
-		rows.append(row)
-	var fall := MeshInstance3D.new()
-	fall.name = "Egg_Falls_Water"
-	fall.mesh = life.grid_mesh(rows)
-	var fm: ShaderMaterial = life.fx_material(4, Color(1, 1, 1, 1), 0.95)
-	fm.set_shader_parameter("speed", 1.0)
-	fall.material_override = fm
-	fall.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	fall.visibility_range_end = 4000.0
-	life.add_child(fall)
-	# Rainbow arc in the spray, facing down the valley.
+	var stone := Color(0.26, 0.26, 0.25, 0.35)
+	for k in 22:
+		var a := TAU * k / 22.0 + rng.randf_range(-0.1, 0.1)
+		var r := 12.5 + 2.5 * sin(a * 3.0 + 1.0) + 1.6 * sin(a * 5.0 + 2.0) + rng.randf_range(-0.5, 1.5)
+		var q := pool + Vector2(cos(a), sin(a)) * r
+		var sz := rng.randf_range(1.0, 2.6)
+		b.ellipsoid(Transform3D(Basis(Vector3.UP, rng.randf() * 3.0), Vector3(q.x, water_y - sz * 0.25, q.y)),
+			Vector3(sz * 1.3, sz * 0.7, sz), 8, 4, stone.lightened(rng.randf() * 0.1))
+	for k in 5:
+		var q := pool + Vector2(rng.randf_range(-7, 7), rng.randf_range(-7, 7))
+		b.ellipsoid(Transform3D(Basis(), Vector3(q.x, water_y - 0.4, q.y)), Vector3(1.6, 0.9, 1.3), 8, 4, stone)
+	# Stream on top of the cliff feeding the fall.
+	var lipp := pool + back * (R - 1.0)
+	b.mark = Vector2(4, 0)
+	for k in 4:
+		var q0 := lipp + back * (k * 5.0)
+		var q1 := lipp + back * ((k + 1) * 5.0)
+		var y0 := lip_y - 0.6 + k * 0.4
+		var y1 := lip_y - 0.6 + (k + 1) * 0.4
+		var w := 4.0
+		b.tri2(Vector3(q0.x + side.x * w, y0, q0.y + side.y * w), Vector3(q0.x - side.x * w, y0, q0.y - side.y * w), Vector3(q1.x - side.x * w, y1, q1.y - side.y * w), wcol)
+		b.tri2(Vector3(q0.x + side.x * w, y0, q0.y + side.y * w), Vector3(q1.x - side.x * w, y1, q1.y - side.y * w), Vector3(q1.x + side.x * w, y1, q1.y + side.y * w), wcol)
+	b.mark = Vector2.ZERO
+	life.add_static("Egg_Falls", b, 6000.0, true)
+	if OS.get_environment("LIFE_PROFILE") != "":
+		print("LIFE_PROFILE  falls skin+pool %.1f ms" % ((Time.get_ticks_usec() - tp) / 1000.0))
+	tp = Time.get_ticks_usec()
+	# Jungle: tree ferns, heliconias and leafy mounds, dense near the water and on the
+	# massif, thinning out irregularly (no round clearing).
+	var placed := 0
+	var tries := 0
+	var jungle: Array = [[], [], [], [], []]
+	while placed < 240 and tries < 2000:
+		tries += 1
+		var a := rng.randf() * TAU
+		var r := rng.randf_range(13.0, 85.0) * (1.0 + 0.3 * sin(a * 3.0 + 0.5))
+		var q := pool + Vector2(cos(a), sin(a)) * r
+		var rel := q - pool
+		if rel.length() < 15.0:
+			continue
+		var g := gh(q.x, q.y)
+		var m: float = massif.call(q)
+		# Not on the cliff face itself (steep part right behind the rim / walls).
+		var th := absf(rel.angle_to(back))
+		if th <= 1.75 and rel.length() > R - 3.0 and rel.length() < R + 9.0:
+			continue
+		var y: float = ground_h.call(q)
+		if m > g and absf(rel.dot(side)) > R * 0.75 - 3.0 and absf(rel.dot(side)) < R * 0.75 + 6.0 and rel.dot(d) > -5.0:
+			continue
+		var pick := rng.randf()
+		var variant := 4
+		var sz := rng.randf_range(0.8, 1.35)
+		if pick < 0.4:
+			variant = rng.randi() % 2
+		elif pick < 0.72:
+			variant = 2 + rng.randi() % 2
+		jungle[variant].append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * sz), Vector3(q.x, y - 0.3, q.y)))
+		placed += 1
+	# Variants: two tree ferns, two heliconia clumps, a leafy mound - one MultiMesh each.
+	for v in 5:
+		var vb := LifeMeshBuilder.new()
+		match v:
+			0, 1:
+				LifeModels.tree_fern(vb, Transform3D.IDENTITY, 5.5 + v * 1.5, 11 + v)
+			2, 3:
+				LifeModels.heliconia(vb, Transform3D.IDENTITY, 2.6 + (v - 2) * 0.8, 21 + v)
+			4:
+				vb.mark = Vector2(10, 0)
+				for k in 3:
+					var o := Vector3(cos(k * 2.1), 0, sin(k * 2.1)) * 1.6
+					vb.ellipsoid(Transform3D(Basis(), o + Vector3(0, 0.4, 0)), Vector3(2.6, 1.3, 2.1), 7, 3,
+						Color(0.20, 0.42, 0.12, 0.9).lightened(k * 0.06))
+		_add_multimesh("Egg_Falls_Jungle%d" % v, vb, jungle[v], 4000.0)
+	if OS.get_environment("LIFE_PROFILE") != "":
+		print("LIFE_PROFILE  falls plants %.1f ms, %d placed" % [(Time.get_ticks_usec() - tp) / 1000.0, placed])
+	# Falling water: two sheets (front + a narrower one behind for depth), arcing out.
+	for layer in 2:
+		var rows: Array = []
+		var lip := lipp + d * (1.2 + layer * -0.8)
+		var n := 12
+		for j in n + 1:
+			var t := float(j) / n
+			var hor := lip + d * (t * t * 4.5 + t * 1.0)
+			var y := lerpf(lip_y, water_y, t)
+			var w := lerpf(8.0, 13.0, t) * (1.0 - layer * 0.25)
+			var row := PackedVector3Array()
+			for i in 4:
+				var o := side * (float(i) / 3.0 - 0.5) * w
+				row.append(Vector3(hor.x + o.x, y, hor.y + o.y))
+			rows.append(row)
+		var fall := MeshInstance3D.new()
+		fall.name = "Egg_Falls_Water%d" % layer
+		fall.mesh = life.grid_mesh(rows)
+		var fm: ShaderMaterial = life.fx_material(4, Color(1, 1, 1, 1), 0.95 - layer * 0.25)
+		fm.set_shader_parameter("speed", 1.0 + layer * 0.35)
+		fall.material_override = fm
+		fall.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		fall.visibility_range_end = 5000.0
+		life.add_child(fall)
+		life._range_nodes.append([fall, 5000.0])
+	# Rainbow arc in the spray, across the gorge.
 	var rrows: Array = []
-	var rc := pool + d * 4.0
-	var radius := 17.0
+	var rc := pool + d * 6.0
+	var radius := 22.0
 	for j in 25:
 		var a := PI * float(j) / 24.0
 		var row := PackedVector3Array()
 		for i in 2:
-			var r := radius - float(i) * 3.2
+			var r := radius - float(i) * 2.6
 			var o := side * cos(a) * r
-			row.append(Vector3(rc.x + o.x, water_y + sin(a) * r, rc.y + o.y))
+			row.append(Vector3(rc.x + o.x, water_y + sin(a) * r * 1.1, rc.y + o.y))
 		rrows.append(row)
 	var rb := MeshInstance3D.new()
 	rb.name = "Egg_Falls_Rainbow"
 	rb.mesh = life.grid_mesh(_transpose(rrows))
-	rb.material_override = life.fx_material(2, Color(1, 1, 1, 1), 0.6)
+	rb.material_override = life.fx_material(2, Color(1, 1, 1, 1), 0.42)
 	rb.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	rb.visibility_range_end = 4000.0
 	life.add_child(rb)
-	life.add_smoke(Vector3(pool.x, water_y, pool.y) + Vector3(d.x, 0, d.y) * -2.0, 6, 10.0, 7.0, 0.18)
-	life.add_flock(Vector3(pool.x, water_y, pool.y), 5, 20.0, 50.0, 20.0, 45.0, 0, 1.3)
+	life._range_nodes.append([rb, 4000.0])
+	# Spray mist rising where the water lands, plus a finer veil along the fall.
+	var land := lipp + d * 6.5
+	life.add_smoke(Vector3(land.x, water_y + 0.5, land.y), 14, 26.0, 11.0, 0.16)
+	life.add_smoke(Vector3(land.x, water_y + 18.0, land.y) + Vector3(d.x, 0, d.y) * -2.0, 6, 22.0, 7.0, 0.1)
+	life.add_flock(Vector3(pool.x, water_y, pool.y), 5, 20.0, 50.0, 25.0, 55.0, 0, 1.3)
+
+
+## Static instanced props (one draw call for all `xforms`), registered for quality scaling.
+func _add_multimesh(node_name: String, b: LifeMeshBuilder, xforms: Array, range_end: float) -> void:
+	if xforms.is_empty():
+		return
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = b.to_mesh(life.props_mat)
+	mm.instance_count = xforms.size()
+	for i in xforms.size():
+		mm.set_instance_transform(i, xforms[i])
+	var mmi := MultiMeshInstance3D.new()
+	mmi.name = node_name
+	mmi.multimesh = mm
+	mmi.visibility_range_end = range_end
+	life.add_child(mmi)
+	life._range_nodes.append([mmi, range_end])
+	life.stats["tris"] = int(life.stats.get("tris", 0)) + b.triangle_count() * xforms.size()
 
 
 ## Rows of an arc ribbon (along, across) -> (across, along) for UV.x across the band.
@@ -499,7 +679,7 @@ func _electra() -> void:
 	var p: Vector3 = s["pos"]
 	var d: Vector2 = s["dir"]
 	var b := LifeMeshBuilder.new()
-	var xf := Transform3D(Basis(Vector3.UP, yaw_to(-d) + 0.35), p - Vector3(0, 0.6, 0))
+	var xf := Transform3D(Basis(Vector3.UP, yaw_to(-d) + 0.35).scaled(Vector3.ONE * 1.5), p - Vector3(0, 0.3, 0))
 	LifeModels.electra(b, xf)
 	var side := Vector2(-d.y, d.x)
 	var pp := dry(v2(p) - d * 9.0 + side * 9.0, v2(p) - d * 30.0, 1.5)
@@ -515,7 +695,7 @@ func _electra() -> void:
 					var q := sos_c - side * ((i * 6 + col) * 1.3 - 9.0) + d * ((row - 3) * 1.6)
 					b.box(Transform3D(Basis(), Vector3(q.x, maxf(gh(q.x, q.y), 0.2) - 0.25, q.y)), Vector3(1.0, 0.5, 1.0), Color(0.55, 0.53, 0.50, 0.95))
 	b.box(Transform3D(Basis(Vector3.UP, 0.3), ground(v2(p) + side * 6.0 - d * 4.0) - Vector3(0, 0.2, 0)), Vector3(1.2, 1.0, 1.0), LifeModels.WOOD)
-	life.add_static("Egg_Electra", b, 4500.0)
+	life.add_static("Egg_Electra", b, 4500.0, true)
 
 
 # -------------------------------------------------------------- kraken ---
@@ -524,43 +704,46 @@ func _kraken() -> void:
 	var s: Dictionary = sites["kraken"]
 	var p: Vector3 = s["pos"]
 	var b := LifeMeshBuilder.new()
-	# The poor dinghy being pulled under.
-	LifeModels.hull(b, Transform3D(Basis(Vector3.UP, 0.8) * Basis(Vector3.RIGHT, 0.45) * Basis(Vector3.BACK, 0.3), Vector3(p.x, -0.6, p.z)),
-		5.0, 2.0, 0.9, Color(0.95, 0.55, 0.15, 0.5), Color(0.7, 0.55, 0.35, 0.8))
-	b.box(Transform3D(Basis(Vector3.UP, 0.8) * Basis(Vector3.BACK, 1.0), Vector3(p.x + 2.0, 0.4, p.z - 1.0)), Vector3(0.12, 3.0, 0.12), LifeModels.WOOD)  # oar
+	# The poor boat being pulled under (tilted, bow up), its oar and a hat floating away.
+	var boat_xf := Transform3D(Basis(Vector3.UP, 0.8) * Basis(Vector3.RIGHT, 0.35) * Basis(Vector3.BACK, 0.25), Vector3(p.x, -0.3, p.z))
+	LifeModels.hull(b, boat_xf, 6.0, 2.2, 1.0, Color(0.95, 0.55, 0.15, 0.5), Color(0.7, 0.55, 0.35, 0.8))
+	LifeModels.line(b, Vector3(p.x + 4.0, 0.05, p.z - 3.0), Vector3(p.x + 6.5, 0.1, p.z - 2.0), 0.12, LifeModels.WOOD)
+	# Head breaking the surface beside the boat, one big eye looking at it.
+	LifeModels.kraken_head(b, Transform3D(Basis(Vector3.UP, 2.6), Vector3(p.x - 9.0, -1.8, p.z + 7.0)))
 	life.add_static("Egg_Kraken_Boat", b, 4000.0, false)
-	# Foam patch.
+	# Churning foam ring around the scene.
 	var foam := MeshInstance3D.new()
 	var q := QuadMesh.new()
-	q.size = Vector2(60, 60)
+	q.size = Vector2(64, 64)
 	q.orientation = PlaneMesh.FACE_Y
 	foam.mesh = q
-	foam.material_override = life.fx_material(3, Color(0.92, 0.97, 1.0, 1.0), 0.45)
-	foam.position = p + Vector3(0, 0.08, 0)
+	foam.material_override = life.fx_material(5, Color(0.95, 0.98, 1.0, 1.0), 0.6)
+	foam.position = p + Vector3(-3, 0.08, 3)
 	foam.visibility_range_end = 4000.0
 	foam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	life.add_child(foam)
-	# Tentacles: one MultiMesh, swaying in the shader.
+	# Tentacles: one MultiMesh, swaying in the shader. Their curl (+X) bends over the boat.
 	var tb := LifeMeshBuilder.new()
 	LifeModels.tentacle(tb, 1.0)
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.mesh = tb.to_mesh(life.creature_material(3))
-	var n := 7
+	var n := 8
 	mm.instance_count = n
 	for k in n:
-		var a := TAU * k / n + rng.randf_range(-0.2, 0.2)
-		var r := rng.randf_range(11.0, 19.0)
-		var hgt := rng.randf_range(20.0, 32.0)
-		var pos := p + Vector3(cos(a) * r, 0, sin(a) * r)
+		var a := TAU * k / n + rng.randf_range(-0.25, 0.25)
+		var r := rng.randf_range(7.0, 13.0)
+		var hgt := rng.randf_range(14.0, 24.0) if k % 3 != 0 else rng.randf_range(8.0, 11.0)
+		var pos := p + Vector3(cos(a) * r, -0.6, sin(a) * r)
 		# Local +X (the curl) points towards the boat.
 		var basis := Basis(Vector3.UP, PI - a).scaled(Vector3(hgt, hgt, hgt))
 		mm.set_instance_transform(k, Transform3D(basis, pos))
+	mm.custom_aabb = AABB(Vector3(-40, -5, -40), Vector3(80, 40, 80))
 	var mmi := MultiMeshInstance3D.new()
 	mmi.name = "Egg_Kraken"
 	mmi.multimesh = mm
 	mmi.visibility_range_end = 4500.0
-	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	life.add_child(mmi)
 	life._range_nodes.append([mmi, 4500.0])
 	life.add_flock(p, 6, 30.0, 70.0, 15.0, 40.0)
@@ -596,11 +779,34 @@ func _ufo() -> void:
 	life._ufo_base = p + Vector3(35.0, 75.0, 0)  # upwind of the fumarole plume
 	root.position = life._ufo_base
 	root.visible = false
-	# Fumaroles in the crater (day and night).
-	# Downwind (west) side of the crater, so the plume drifts away from the UFO.
-	for k in 3:
-		var q := v2(p) + Vector2(-55.0 - k * 18.0, (k - 1) * 30.0)
-		life.add_smoke(ground(q) + Vector3(0, 2, 0), 9, 190.0, 30.0, 0.035)
+	# Fumaroles on the crater floor (day and night): find the floor at runtime (the terrain
+	# may be reshaped), then vents with sulphur crusts on its downwind (west) half.
+	var floor_c := v2(p)
+	var floor_h := gh(p.x, p.z)
+	for k in 64:
+		var a := TAU * k / 16.0
+		var r := 20.0 + (k / 16) * 35.0
+		var q := v2(p) + Vector2(cos(a), sin(a)) * r
+		var h := gh(q.x, q.y)
+		if h < floor_h - 0.5:
+			floor_h = h
+			floor_c = q
+	var vb := LifeMeshBuilder.new()
+	var crust := [Color(0.92, 0.84, 0.30, 1.0), Color(0.85, 0.80, 0.62, 1.0), Color(0.70, 0.55, 0.25, 1.0)]
+	for k in 5:
+		var a := PI + (k - 2) * 0.5 + rng.randf_range(-0.2, 0.2)
+		var q := floor_c + Vector2(cos(a), sin(a)) * rng.randf_range(15.0, 55.0)
+		var g := gh(q.x, q.y)
+		if absf(g - floor_h) > 25.0:
+			q = floor_c
+			g = floor_h
+		life.add_smoke(Vector3(q.x, g + 1.0, q.y), 8 if k % 2 == 0 else 5, 160.0 if k % 2 == 0 else 90.0, 16.0 if k % 2 == 0 else 10.0, 0.045)
+		for j in 6:
+			var c2 := q + Vector2(rng.randf_range(-7, 7), rng.randf_range(-7, 7))
+			drape_cell(vb, c2, Vector2(1, 0).rotated(rng.randf() * 3.0), Vector2(0, 1).rotated(rng.randf() * 3.0),
+				rng.randf_range(3.0, 7.0), rng.randf_range(3.0, 7.0), crust[j % 3], 0.12)
+		vb.ellipsoid(Transform3D(Basis(), Vector3(q.x, g - 0.6, q.y)), Vector3(2.6, 1.4, 2.6), 8, 4, Color(0.35, 0.3, 0.22, 0.95))
+	life.add_static("Egg_Crater_Vents", vb, 6000.0, false)
 	life.add_flock(p, 12, 70.0, 260.0, 120.0, 260.0, 1, 2.6)
 
 
@@ -613,7 +819,7 @@ func _turtle() -> void:
 	LifeModels.turtle(b)
 	var t := life.add_model("Egg_Turtle", b, 4000.0, life.creature_material(0))
 	life.add_child(t)
-	life._circlers.append([t, Vector3(p.x, -0.95, p.z), 55.0, 0.035, 0.0, 0.12, 0.0, 1.3])
+	life._circlers.append([t, Vector3(p.x, -1.0, p.z), 60.0, 0.032, 0.0, 0.12, 0.0, 1.7])
 
 
 func _duck_and_bottle() -> void:
