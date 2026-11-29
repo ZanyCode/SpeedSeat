@@ -127,6 +127,12 @@ int32 FFlightGraphics::AutoDetect()
 	if (L < 0) L = 1; // mixed levels: start at Mittel
 	// Old GPUs without Shader Model 6 (no Nanite / Lumen) never start above Mittel.
 	if (GMaxRHIFeatureLevel < ERHIFeatureLevel::SM6) L = FMath::Min(L, 1);
+	// The seat needs a steady frame rate more than detail: the engine benchmark picks Episch on an RTX 3050,
+	// which runs at ~20 fps here (Mittel ~62 fps, Hoch ~40 fps, measured 2026-11-29). Start at most at Mittel,
+	// Hoch only on clearly faster GPUs; Episch/Kino stay a manual choice in the menu.
+	const float GpuIndex = S->GetLastGPUBenchmarkResult();
+	L = FMath::Min(L, GpuIndex >= 600.f ? 2 : 1);
+	UE_LOG(LogTemp, Display, TEXT("Graphics auto-detect: GPU index %.0f -> preset %d"), GpuIndex, L);
 	ApplyPreset(L);
 	return L;
 }
