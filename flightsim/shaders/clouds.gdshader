@@ -19,6 +19,9 @@ uniform float brightness = 1.0;
 uniform float opacity = 0.92;
 uniform float tile = 24000.0;                       // wrap size (m)
 uniform vec2 drift = vec2(-3.0, 0.4);               // m/s (trade wind towards the west)
+// Clear sky over the volcano: x, z centre, inner / outer radius (m). A puff drifting over
+// the cone was cut by its slopes and read as a blob / grey sheet hugging the flank.
+uniform vec4 clear_zone = vec4(0.0, 0.0, 0.0, 0.0);
 
 varying vec4 v_custom;
 varying float v_fade;
@@ -33,6 +36,7 @@ void vertex() {
 	float d = distance(wpos, CAMERA_POSITION_WORLD);
 	// Fade puffs the camera flies into, and the far edge of the tile.
 	v_fade = smoothstep(r * 0.35, r * 1.4, d) * (1.0 - smoothstep(tile * 0.36, tile * 0.5, length(rel)));
+	v_fade *= smoothstep(clear_zone.z, clear_zone.w, distance(wpos.xz, clear_zone.xy));
 	// Billboard: quad in the camera plane, centred on the wrapped puff position.
 	vec3 right = INV_VIEW_MATRIX[0].xyz;
 	vec3 up = INV_VIEW_MATRIX[1].xyz;

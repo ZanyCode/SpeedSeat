@@ -29,11 +29,17 @@ func _ready() -> void:
 	material.set_shader_parameter("noise_tex", WorldNoiseTextures.detail_texture())
 	material.set_shader_parameter("tile", TILE)
 	material.render_priority = -1
+	# No cumulus over the volcano cone (it cut through them, see clouds.gdshader).
+	var peak: Vector4 = Island.PEAKS[0]
+	material.set_shader_parameter("clear_zone", Vector4(peak.x, peak.y, peak.z, peak.z * 1.5))
 	_build()
 	if SUMMIT_CAP:
 		_build_cap()
 
 
+## Cloud bases at 950-1150 m, well above the 437 m summit: lower (720 m) puffs seen from
+## the usual 1-1.5 km overview heights sat right on the volcano flank and read as a blob /
+## grey sheet hugging the slope.
 func _build() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = SEED
@@ -43,7 +49,7 @@ func _build() -> void:
 	# blend order; the soft puffs hide most residual ordering errors.
 	var clouds: Array = []
 	for i in cloud_count:
-		var c := Vector3(rng.randf_range(-TILE * 0.5, TILE * 0.5), rng.randf_range(720.0, 900.0),
+		var c := Vector3(rng.randf_range(-TILE * 0.5, TILE * 0.5), rng.randf_range(950.0, 1150.0),
 			rng.randf_range(-TILE * 0.5, TILE * 0.5))
 		var size := rng.randf_range(0.6, 1.0)
 		if rng.randf() < 0.3:

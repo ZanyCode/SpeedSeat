@@ -12,6 +12,14 @@ var environment: Environment
 var sky_material: ShaderMaterial
 var hour := DEFAULT_HOUR
 var clouds: Node3D
+## Forward+ shades in linear space; the look was tuned on gl_compatibility (sRGB maths).
+## With the same light values the lit ground comes out ~15 % darker and greyer there and
+## takes more of the blue sky fill, so Forward+ gets a stronger sun, less ambient and more
+## saturation (the sky pre-compensates the saturation, see sky.gdshader sat_comp).
+var _fplus := RenderingServer.get_current_rendering_method() == "forward_plus"
+const FP_SUN := 1.5
+const FP_AMBIENT := 0.75
+const FP_SATURATION := 1.25
 
 
 func _ready() -> void:
@@ -50,7 +58,8 @@ func _build() -> void:
 
 	environment.fog_enabled = true
 	environment.fog_mode = Environment.FOG_MODE_EXPONENTIAL
-	environment.fog_density = 0.00006
+	# Forward+ (linear) reads the same haze thinner and the far sea darker.
+	environment.fog_density = 0.00006 * (1.2 if _fplus else 1.0)
 	environment.fog_sky_affect = 0.0
 	environment.fog_aerial_perspective = 0.15
 	environment.fog_sun_scatter = 0.25
@@ -82,6 +91,12 @@ func _build() -> void:
 	clouds = (load("res://scripts/world/clouds.gd") as Script).new()
 	clouds.name = "Clouds"
 	add_child(clouds)
+
+
+func _fp_color(c: Color) -> Color:
+	if not _fplus:
+		return c
+	return Color(pow(c.r, 1.0 / 2.2), pow(c.g, 1.0 / 2.2), pow(c.b, 1.0 / 2.2), c.a)
 
 
 ## Positions the sun for a (Caribbean, summer) hour of day and adapts colours.
@@ -119,11 +134,13 @@ func set_hour(h: float) -> void:
 	var sky_day := smoothstep(-12.0, 2.0, sun_el)
 	var zenith := Color(0.02, 0.04, 0.12).lerp(day_zenith, sky_day)
 	var horizon := Color(0.06, 0.10, 0.25).lerp(day_horizon, sky_day)
-	sun.light_color = sun_col
+	# Forward+ decodes the light colour to linear, which turns the warm evening sun far
+	# more orange than the tuned Compatibility look: hand it the sRGB-encoded colour.
+	sun.light_color = _fp_color(sun_col)
 	# High sun: shadows are short, so a shorter shadow range costs little visually and keeps
 	# the shadow pass (many tree casters in the falls / jungle views) within budget.
 	sun.directional_shadow_max_distance = lerpf(SHADOW_DISTANCE, 260.0, smoothstep(35.0, 65.0, sun_el))
-	sun.light_energy = maxf(day_energy * 1.3, 0.32 * (1.0 - day))
+	sun.light_energy = maxf(day_energy * 1.3 * (FP_SUN if _fplus else 1.0), 0.32 * (1.0 - day))
 	var sky_energy := lerpf(0.75, lerpf(1.0, 0.85, warm), sky_day)
 	# Afterglow band: from a low sun until ~13 deg below the horizon. Stars once it is dark.
 	var twilight := smoothstep(-13.0, -3.0, sun_el) * (1.0 - smoothstep(2.0, 12.0, sun_el))
@@ -164,8 +181,9 @@ func set_hour(h: float) -> void:
 	environment.ambient_light_color = night_fill.lerp(dusk_fill, day)
 	environment.ambient_light_sky_contribution = 1.0 - 0.6 * maxf(dusk, 1.0 - day)
 	# Forward+ shades in linear space: the same fill reads darker there.
-	var fill_gain := 1.6 if RenderingServer.get_current_rendering_method() == "forward_plus" else 1.0
-	environment.ambient_light_energy = 0.6 + (1.8 * dusk + 0.35 * (1.0 - day)) * fill_gain
+	var fill_gain := 1.6 if _fplus else 1.0
+	environment.ambient_light_energy = 0.6 * (lerpf(1.0, FP_AMBIENT, day) if _fplus else 1.0) \
+		+ (1.8 * dusk + 0.35 * (1.0 - day)) * fill_gain
 	# Slightly longer exposure at night (the eye adapts), so moonlit ground is blue, not black.
 	environment.tonemap_exposure = lerpf(1.45, 1.0, day)
 	# Low sun: AgX flattens the warm light into beige; add contrast and saturation so
@@ -173,4 +191,6 @@ func set_hour(h: float) -> void:
 	# Fades out as the sun sets: high contrast would crush the dim twilight ground to black.
 	var golden := warm * smoothstep(-1.0, 6.0, sun_el)
 	environment.tonemap_agx_contrast = lerpf(1.25, 1.42, golden)
-	environment.adjustment_saturation = lerpf(1.12, 1.26, golden)
+	var sat_gain := FP_SATURATION if _fplus else 1.0
+	environment.adjustment_saturation = lerpf(1.12, 1.26, golden) * sat_gain
+	sky_material.set_shader_parameter("sat_comp", 1.0 / sat_gain)

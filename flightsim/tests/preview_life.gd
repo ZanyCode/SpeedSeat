@@ -192,6 +192,10 @@ func _make_views(dist: float, alt: float) -> void:
 	var vbc := vb + vsea * 26.0 - vside * 14.0
 	_views["village_boats"] = [Vector3(vbc.x, 6.0, vbc.y), Vector3(vb.x, 1.0, vb.y)]
 	_views["village_cu"] = [Vector3(vcu.x, vty + 5.0, vcu.y), Vector3(vt.x, vty + 2.5, vt.y)]
+	# World views from preview_world.gd (renderer parity checks with the whole world built).
+	_views["overview"] = [Vector3(-2600.0, 1500.0, 2600.0), Vector3(400.0, 0.0, -300.0)]
+	_views["beach"] = [Vector3(-700.0, 45.0, 1100.0), Vector3(400.0, 20.0, 400.0)]
+	_views["hills_low"] = [Vector3(-700.0, 120.0, 560.0), Vector3(-200.0, 60.0, 200.0)]
 	# Low on the jetty, looking out along it, and back at the village from its end.
 	var vj: Dictionary = vl["jetty"]
 	var vjs: Vector2 = vj["start"]

@@ -33,6 +33,22 @@ vec3 tuned(vec3 c) {
 #endif
 }
 
+// The depth colours were tuned on gl_compatibility, which mixes them as sRGB values.
+// Mixed in linear space (Forward+) the lagoon turns pale grey-turquoise, so Forward+
+// re-encodes the source_color uniforms (S), mixes like Compatibility and decodes the
+// albedo once (to_out).
+vec3 S(vec3 c) {
+#if CURRENT_RENDERER != RENDERER_COMPATIBILITY
+	return pow(max(c, vec3(0.0)), vec3(1.0 / 2.2));
+#else
+	return c;
+#endif
+}
+
+vec3 to_out(vec3 c) {
+	return tuned(c);
+}
+
 void vertex() {
 	v_world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
@@ -88,19 +104,19 @@ void fragment() {
 	NORMAL = normalize((VIEW_MATRIX * vec4(wn, 0.0)).xyz);
 
 	// --- colour by depth.
-	vec3 col = mix(shallow_color, lagoon_color, smoothstep(0.4, 4.5, depth));
-	col = mix(col, mid_color, smoothstep(4.5, 16.0, depth));
-	col = mix(col, deep_color, smoothstep(16.0, 55.0, depth));
+	vec3 col = mix(S(shallow_color), S(lagoon_color), smoothstep(0.4, 4.5, depth));
+	col = mix(col, S(mid_color), smoothstep(4.5, 16.0, depth));
+	col = mix(col, S(deep_color), smoothstep(16.0, 55.0, depth));
 	// Lagoon floor seen through the clear water: coral heads and seagrass beds as dark
 	// blotches, sand ripples and light caustics, all fading out with depth.
 	float vis = (1.0 - smoothstep(1.0, 14.0, depth)) * smoothstep(0.25, 1.2, depth);
 	float blot = texture(noise_tex, p / 61.0).g * 0.6 + texture(noise_tex, p / 17.0).r * 0.4;
 	float coral = smoothstep(0.58, 0.72, blot);
-	col = mix(col, col * tuned(vec3(0.45, 0.62, 0.66)), coral * vis * 0.85);
+	col = mix(col, col * vec3(0.45, 0.62, 0.66), coral * vis * 0.85);
 	float sand_rip = texture(noise_tex, vec2(p.x * 0.11 + p.y * 0.03, p.y * 0.35) / 9.0).b;
 	col *= 1.0 + (sand_rip - 0.5) * 0.18 * vis * (1.0 - coral);
 	float ca = texture(noise_tex, p / 6.0 + w * t * 0.05).r + texture(noise_tex, p / 7.3 - w * t * 0.04 + 0.5).g;
-	col += tuned(vec3(0.10, 0.14, 0.12)) * smoothstep(1.15, 1.45, ca) * vis * (1.0 - coral);
+	col += vec3(0.10, 0.14, 0.12) * smoothstep(1.15, 1.45, ca) * vis * (1.0 - coral);
 	float alpha = 1.0 - exp(-max(depth, 0.0) * 0.55);
 	alpha = mix(0.15, 1.0, alpha);
 
@@ -122,10 +138,16 @@ void fragment() {
 
 	// The bright lagoon albedo would glow under the flat dusk / night fill light (lit from
 	// below): darken it with the land as the sun goes, leaving the sky reflection.
-	ALBEDO = mix(col, foam_color, foam) * mix(1.0, 0.32, sunset_dir.w);
+	// (Darkened before the decode, so Forward+ darkens as much as Compatibility.)
+	ALBEDO = to_out(mix(col, S(foam_color), foam) * mix(1.0, 0.32, sunset_dir.w));
 	// Fade the far edge of the plane into the sky's hazy below-horizon colour.
 	float hdist = length(v_world.xz - CAMERA_POSITION_WORLD.xz);
 	float edge = 1.0 - smoothstep(15000.0, 21500.0, hdist);
+#if CURRENT_RENDERER != RENDERER_COMPATIBILITY
+	// Blending in linear space lets much more of the bright sand floor through (pale,
+	// greyish lagoon): thicken the water like the sRGB blend of Compatibility.
+	alpha = 1.0 - pow(1.0 - alpha, 1.4);
+#endif
 	ALPHA = clamp(max(alpha, foam), 0.0, 1.0) * edge;
 	// Afterglow on the sea: grazing reflection towards the sunset azimuth.
 	if (sunset_glow.a > 0.001) {

@@ -20,6 +20,9 @@ uniform vec3 glow_dir = vec3(-1.0, 0.0, 0.0);
 uniform vec3 glow_color : source_color = vec3(1.0, 0.45, 0.18);
 uniform float twilight = 0.0;
 uniform float stars = 0.0;
+// Forward+ gets a global saturation boost for the lit ground (environment_builder.gd);
+// the sky is desaturated by the same factor beforehand so it keeps the tuned colour.
+uniform float sat_comp = 1.0;
 
 float hash(vec2 p) {
 	vec3 p3 = fract(vec3(p.xyx) * 0.1031);
@@ -84,14 +87,29 @@ float cloud_density(vec2 p) {
 	return smoothstep(1.0 - cloud_coverage, 1.0 - cloud_coverage + 0.22, dens);
 }
 
-// Constant colours here were tuned on gl_compatibility (no sRGB decoding); Forward+
-// works in linear space, so constants are decoded there (the uniforms already are).
-vec3 tuned(vec3 c) {
+// The whole sky was tuned on gl_compatibility, which mixes and adds these colours as sRGB
+// values. Forward+ decodes source_color uniforms to linear, and gradients / glows mixed in
+// linear space come out pale lavender-grey (the bright warm horizon dominates the blend).
+// So Forward+ re-encodes the uniforms (S), does exactly the Compatibility maths in sRGB
+// space, and decodes the result once at the end (to_out). Constants are used as they are.
+vec3 S(vec3 c) {
+#if CURRENT_RENDERER != RENDERER_COMPATIBILITY
+	return pow(max(c, vec3(0.0)), vec3(1.0 / 2.2));
+#else
+	return c;
+#endif
+}
+
+vec3 to_out(vec3 c) {
 #if CURRENT_RENDERER != RENDERER_COMPATIBILITY
 	return pow(max(c, vec3(0.0)), vec3(2.2));
 #else
 	return c;
 #endif
+}
+
+vec3 tuned(vec3 c) {
+	return c;
 }
 
 void sky() {
@@ -103,10 +121,10 @@ void sky() {
 
 	// Sky gradient.
 	float t = pow(1.0 - clamp(y, 0.0, 1.0), 3.5);
-	vec3 col = mix(zenith_color, horizon_color, t);
+	vec3 col = mix(S(zenith_color), S(horizon_color), t);
 	// Warm glow around the sun, stronger near the horizon.
 	float glow = pow(max(mu, 0.0), 6.0) * (0.25 + 0.6 * t) + pow(max(mu, 0.0), 48.0) * 0.6;
-	col += sun_color * glow * 0.55 * sun_up;
+	col += S(sun_color) * glow * 0.55 * sun_up;
 	// Afterglow: orange low on the western horizon, pink above it, a faint purple belt
 	// opposite. Strongest around the sun azimuth.
 	if (twilight > 0.001) {
@@ -115,11 +133,8 @@ void sky() {
 		float face = 0.5 + 0.5 * dot(hd, sd);
 		float yy = max(y, 0.0);
 		float band = exp(-yy * 9.0) * pow(face, 3.0);
-		vec3 gc = mix(glow_color, tuned(vec3(0.95, 0.48, 0.58)), smoothstep(0.02, 0.22, yy));
+		vec3 gc = mix(S(glow_color), tuned(vec3(0.95, 0.48, 0.58)), smoothstep(0.02, 0.22, yy));
 		float gain = 1.6;
-#if CURRENT_RENDERER != RENDERER_COMPATIBILITY
-		gain = 0.8;  // additive in linear space reads about twice as strong
-#endif
 		col += gc * band * twilight * gain;
 		col += tuned(vec3(0.30, 0.20, 0.42)) * exp(-yy * 6.0) * pow(1.0 - face, 2.0) * twilight * 0.35;
 	}
@@ -138,7 +153,7 @@ void sky() {
 		}
 	}
 	// Below the horizon: hazy ocean colour (fog hides the water plane edge).
-	col = mix(col, ground_color, smoothstep(0.0, -0.08, y));
+	col = mix(col, S(ground_color), smoothstep(0.0, -0.08, y));
 
 	// Clouds.
 	if (y > 0.0) {
@@ -153,15 +168,15 @@ void sky() {
 			float d3 = cloud_density(uv + to_sun * 2.2);
 			float lit = clamp(1.3 - d2 * 0.6 - d3 * 0.35 + (1.0 - dens) * 0.45, 0.0, 1.0);
 			float core = smoothstep(0.55, 1.0, dens) * smoothstep(0.4, 0.95, d2);
-			vec3 ccol = mix(cloud_shade * 0.95, cloud_lit * (1.0 + 0.35 * LIGHT0_ENERGY * 0.25), lit);
-			ccol = mix(ccol, cloud_shade * 0.85, core * 0.3);
+			vec3 ccol = mix(S(cloud_shade) * 0.95, S(cloud_lit) * (1.0 + 0.35 * LIGHT0_ENERGY * 0.25), lit);
+			ccol = mix(ccol, S(cloud_shade) * 0.85, core * 0.3);
 			ccol *= 1.0 + 0.25 * pow(lit, 3.0);
 			// Silver lining when looking towards the sun.
-			ccol += sun_color * pow(max(mu, 0.0), 12.0) * (1.0 - dens) * 1.2;
+			ccol += S(sun_color) * pow(max(mu, 0.0), 12.0) * (1.0 - dens) * 1.2;
 			ccol *= mix(0.55, 1.0, sun_up);
 			// Fade into the horizon haze.
 			float fade = smoothstep(0.015, 0.16, y);
-			ccol = mix(horizon_color, ccol, smoothstep(0.0, 0.25, y) * 0.6 + 0.4);
+			ccol = mix(S(horizon_color), ccol, smoothstep(0.0, 0.25, y) * 0.6 + 0.4);
 			col = mix(col, ccol, dens * fade * 0.95);
 		}
 	}
@@ -169,7 +184,9 @@ void sky() {
 	// Sun disk (screen only; the directional light already provides the specular).
 	if (!AT_CUBEMAP_PASS) {
 		float disk = smoothstep(0.99985 - 0.00008 * sun_disk_scale, 0.99993, mu);
-		col += sun_color * disk * 25.0 * sun_up;
+		col += S(sun_color) * disk * 25.0 * sun_up;
 	}
-	COLOR = col * sky_energy;
+	float luma = dot(col, vec3(0.299, 0.587, 0.114));
+	col = mix(vec3(luma), col, sat_comp);
+	COLOR = to_out(col * sky_energy);
 }
