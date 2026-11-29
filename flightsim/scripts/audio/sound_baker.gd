@@ -183,10 +183,12 @@ func surf() -> AudioStreamWAV:
 	return _wav(_loopify(buf, fade), RATE_LO, true)
 
 
-## Jungle birds: whistles, trills and the odd parrot squawk over a faint leaf rustle.
+## Jungle birds: sparse, varied calls over a soft rustle. 20 s long with long random gaps,
+## so the loop does not stand out (a 6 s loop with dense whistles was heard as a constant
+## repetitive chirping).
 func birds() -> AudioStreamWAV:
-	var n := int(6.0 * RATE)
-	var fade := int(0.5 * RATE)
+	var n := int(20.0 * RATE)
+	var fade := int(0.8 * RATE)
 	var buf := PackedFloat32Array()
 	buf.resize(n + fade)
 	var lp := 0.0
@@ -194,50 +196,56 @@ func birds() -> AudioStreamWAV:
 		var w := rng.randf() * 2.0 - 1.0
 		lp += (w - lp) * 0.08
 		buf[i] = lp * 0.05
-	var t := 0.1
-	while t < 6.0:
+	var t := 0.4
+	while t < 19.0:
 		var kind := rng.randi() % 5
 		var start := int(t * RATE)
 		match kind:
-			0, 1:   # whistle: rising or falling sweep, sometimes repeated
-				var dur := rng.randf_range(0.12, 0.35)
-				var f0 := rng.randf_range(1900.0, 3200.0)
-				var f1 := f0 * rng.randf_range(0.7, 1.45)
-				var reps := 1 + rng.randi() % 3
-				for r in reps:
-					_tone(buf, start + int(r * (dur + 0.06) * RATE), dur, f0, f1, rng.randf_range(0.35, 0.7), 0.0, 0.0)
-			2:      # trill
-				_tone(buf, start, rng.randf_range(0.35, 0.7), rng.randf_range(2800.0, 3800.0), 0.0, 0.3, 26.0, 0.0)
-			3:      # two-note call (cuckoo-dove like, lower)
-				var f := rng.randf_range(700.0, 1100.0)
-				_tone(buf, start, 0.22, f, f * 0.98, 0.5, 0.0, 0.0)
-				_tone(buf, start + int(0.3 * RATE), 0.3, f * 0.8, f * 0.78, 0.45, 0.0, 0.0)
-			_:      # parrot squawk: harsh, harmonic-rich
-				_tone(buf, start, rng.randf_range(0.15, 0.3), rng.randf_range(900.0, 1400.0), 0.0, 0.35, 0.0, 0.6)
-		t += rng.randf_range(0.35, 0.9)
+			0:      # whistle: a single soft rising or falling sweep
+				var dur := rng.randf_range(0.18, 0.4)
+				var f0 := rng.randf_range(1600.0, 2600.0)
+				_tone(buf, start, dur, f0, f0 * rng.randf_range(0.75, 1.3), rng.randf_range(0.2, 0.4), 0.0, 0.0)
+			1:      # short trill, quieter
+				_tone(buf, start, rng.randf_range(0.3, 0.55), rng.randf_range(2200.0, 3000.0), 0.0, 0.18, 22.0, 0.0)
+			2, 3:   # two-note call (dove like, low and mellow)
+				var f := rng.randf_range(600.0, 950.0)
+				_tone(buf, start, 0.25, f, f * 0.98, 0.45, 0.0, 0.0)
+				_tone(buf, start + int(0.32 * RATE), 0.32, f * 0.8, f * 0.78, 0.4, 0.0, 0.0)
+			_:      # distant parrot squawk
+				_tone(buf, start, rng.randf_range(0.15, 0.3), rng.randf_range(900.0, 1300.0), 0.0, 0.25, 0.0, 0.6)
+		t += rng.randf_range(1.1, 3.2)
 	return _wav(_loopify(buf, fade), RATE, true)
 
 
-## Insects: a cicada chorus that swells and fades, and two crickets.
+## Insects: a cicada chorus made of band-passed noise (a hiss that swells and fades, no pure
+## tone: the former 4.4 kHz sine was heard as a constant whistle) and a few soft, irregular
+## cricket chirps.
 func insects() -> AudioStreamWAV:
-	var n := int(6.0 * RATE)
-	var fade := int(0.5 * RATE)
+	var n := int(12.0 * RATE)
+	var fade := int(0.8 * RATE)
 	var buf := PackedFloat32Array()
 	buf.resize(n + fade)
+	# State-variable band-pass around 5 kHz, low Q: noisy, not tonal.
+	var fc := 2.0 * sin(PI * 5000.0 / RATE)
+	var q := 1.0 / 1.6
+	var low := 0.0
+	var band := 0.0
 	for i in n + fade:
 		var t := float(i) / RATE
-		var am := 0.5 + 0.5 * sin(TAU * 88.0 * t)
-		var swell := 0.45 + 0.35 * sin(TAU * t / 6.0 - 1.2) + 0.2 * sin(TAU * t * 0.37)
-		var cic := sin(TAU * 4400.0 * t) * 0.6 + sin(TAU * 4630.0 * t + 0.4) * 0.4
-		buf[i] = cic * am * am * swell * 0.55 + (rng.randf() - 0.5) * 0.02
+		var w := rng.randf() * 2.0 - 1.0
+		var high := w - low - q * band
+		band += fc * high
+		low += fc * band
+		var am := 0.65 + 0.35 * sin(TAU * 88.0 * t)
+		var swell := 0.5 + 0.3 * sin(TAU * t / 12.0 - 1.2) + 0.2 * sin(TAU * t * 0.23 + 0.5)
+		buf[i] = band * am * swell * 0.5
 	for k in 2:
-		var f := 3150.0 if k == 0 else 3650.0
-		var period := 0.62 if k == 0 else 0.81
-		var t := 0.05 + k * 0.23
-		while t < 6.5:
-			for p in 3:
-				_tone(buf, int((t + p * 0.045) * RATE), 0.022, f, f, 0.3 - k * 0.08, 0.0, 0.0)
-			t += period
+		var f := 3300.0 if k == 0 else 3900.0
+		var t := 0.3 + k * 1.7
+		while t < 12.5:
+			for p in 2:
+				_tone(buf, int((t + p * 0.05) * RATE), 0.02, f, f, 0.08, 0.0, 0.0)
+			t += rng.randf_range(0.9, 2.6)
 	return _wav(_loopify(buf, fade), RATE, true)
 
 

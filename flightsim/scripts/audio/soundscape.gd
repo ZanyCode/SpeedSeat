@@ -17,6 +17,7 @@ extends Node3D
 ##   surf      waves near the coast, fades with height        (non-positional)
 ##   birds     jungle birds over forest, peaks at dawn / dusk  (non-positional)
 ##   insects   cicadas and crickets over forest, dusk / night  (non-positional)
+##   Both are masked by the running engine (rpm), so they only come through gently.
 ##   party     crowd and steel-pan music at the beach bar and the village (3D)
 ##   gulls     seagulls at the three cays (3D)
 ##   falls     waterfall roar at Hidden Falls (3D)
@@ -199,9 +200,12 @@ func _ambience(dt: float, cam: Vector3) -> void:
 	var night := 1.0 - smoothstep(5.5, 7.0, hour) + smoothstep(18.5, 20.0, hour)
 	night = clampf(night, 0.0, 1.0)
 	var forest: float = _env["forest"]
+	# A running engine masks the faint jungle sounds (as in a real cockpit): already at idle
+	# they drop to about half, at cruise power to a quarter.
+	var mask := 1.0 - 0.75 * smoothstep(0.0, 1500.0, _f(aircraft, "rpm", 0.0))
 	_steer("surf", float(_env["surf"]) * (0.25 + 0.75 * low) * 0.8, dt, 0.8, 1.0)
-	_steer("birds", forest * low * (0.35 + 0.65 * dusk) * (1.0 - 0.8 * night) * 0.8, dt, 0.8, 1.0)
-	_steer("insects", forest * low * (0.25 + 0.75 * maxf(dusk, night)) * 0.6, dt, 0.8, 1.0)
+	_steer("birds", forest * low * mask * (0.3 + 0.7 * dusk) * (1.0 - 0.8 * night) * 0.45, dt, 0.8, 1.0)
+	_steer("insects", forest * low * mask * maxf(dusk, night) * 0.3, dt, 0.8, 1.0)
 	# Positional sources: their distance attenuation is done by the 3D players.
 	for k: String in players:
 		if k.begins_with("party") or k.begins_with("gulls") or k == "falls":
