@@ -36,9 +36,9 @@ if not exist "%GODOT_EXE%" (
     )
 )
 
-if not exist ".godot\global_script_class_cache.cfg" (
-    echo Preparing project ^(first start only^)...
-    "%GODOT_EXE%" --headless --import --path . >nul 2>&1
-)
+rem Import on every start (a few seconds when nothing changed): after a git pull this
+rem registers new scripts and assets, otherwise new world parts (e.g. the village) stay missing.
+echo Preparing project...
+"%GODOT_EXE%" --headless --import --path . >nul 2>&1
 
 start "" "%GODOT_EXE%" --path . %EXTRA%

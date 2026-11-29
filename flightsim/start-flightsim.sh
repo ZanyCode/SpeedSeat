@@ -12,5 +12,6 @@ if [[ ! -x "$GODOT" ]]; then
   curl -fL -o .engine/godot.zip "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_linux.x86_64.zip"
   unzip -o -q .engine/godot.zip -d .engine && rm .engine/godot.zip
 fi
-[[ -f .godot/global_script_class_cache.cfg ]] || "$GODOT" --headless --import --path . >/dev/null 2>&1 || true
+# Import on every start (seconds when unchanged) so scripts/assets added by a git pull are registered.
+"$GODOT" --headless --import --path . >/dev/null 2>&1 || true
 exec "$GODOT" --path . "${EXTRA[@]}"

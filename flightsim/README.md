@@ -14,6 +14,7 @@ Built with Godot 4.7 (GDScript). Everything is generated in code or comes from C
 - If a packaged `build\SpeedSeatFlight.exe` exists, it is started.
 - Otherwise the script downloads Godot 4.7.1 into `flightsim\.engine\` the first time
   (about 1 minute, includes importing the assets once) and then runs the game from the repo.
+  Every start re-imports changed files (a few seconds), so a `git pull` takes effect at once.
 - `Start-FlightSim.bat compat` starts with the OpenGL renderer, for old or Intel GPUs on
   which the default renderer (Vulkan / Forward+) does not start.
 
