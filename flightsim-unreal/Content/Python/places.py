@@ -74,6 +74,7 @@ EGG_COLORS = {
     "M_Skin": ((0.75, 0.55, 0.42), 0.7), "M_PilotCap": ((0.1, 0.15, 0.35), 0.8), "M_Shark": ((0.35, 0.38, 0.42), 0.5),
     "M_Dome": ((0.85, 0.86, 0.88), 0.4), "M_LetterWhite": ((0.95, 0.95, 0.92), 0.6),
     "M_SandText": ((0.55, 0.48, 0.36), 0.95), "M_CaneDark": ((0.12, 0.22, 0.06), 0.9),
+    "M_Coral": ((0.95, 0.42, 0.32), 0.8),
 }
 EGG_EMISSIVE = {"M_RingOrange": (1.0, 0.45, 0.05), "M_UfoLight": (0.3, 1.0, 0.5), "M_UfoBeam": (0.3, 1.0, 0.6), "M_RbRed": (1.0, 0.1, 0.1), "M_RbOrange": (1.0, 0.5, 0.1),
                 "M_RbYellow": (1.0, 0.95, 0.2), "M_RbGreen": (0.2, 1.0, 0.3), "M_RbBlue": (0.2, 0.4, 1.0), "M_RbViolet": (0.6, 0.2, 1.0)}
@@ -136,14 +137,15 @@ def build_eggs(ctx, H, place_fn, rp, log):
     # --- the 13 from Godot ---
     egg("egg_wreck", -2820, -2920, -2.2, 40, "santa_maria", "Wrack der Santa Maria", 130, 80, roll=14, pitch=-4)
     sk = cays["skull_cay"]
-    egg("egg_galleon", sk[0] + 210, sk[1] + 170, 1.2, 125, "pirates", "Piratenversteck auf Skull Cay", 260, 150, scale=2.2)
+    egg("egg_pirate_camp", sk[0] + 30, sk[1] + 20, H(sk[0] + 30, sk[1] + 20) + 0.05, 125, collide=False, scale=1.5)
+    egg("egg_galleon", sk[0] + 210, sk[1] + 170, 0.0, 125, "pirates", "Piratenversteck auf Skull Cay", 260, 150, scale=2.2)
     vc = P["volcano_crater"]["pos"]
     lx, ly = vc[0] - 0.62 * 950, vc[1] - 0.62 * 950
     rwc = meta["runway"]["center"]
     face = math.degrees(math.atan2(rwc[1] - ly, rwc[0] - lx)) + 180.0   # readable from the runway (the text mesh faces -X)
     lz = min(H(lx + math.cos(math.radians(face + 90)) * d_, ly + math.sin(math.radians(face + 90)) * d_) for d_ in range(-120, 121, 20))
     egg("egg_letters", lx, ly, lz - 2, face, "letters", "SpeedSeat-Schriftzug am Vulkan", 320, 280, scale=1.6)
-    egg_keep.append(((lx, ly), (60, 150, face)))
+    egg_keep.append(((lx, ly), (60, 200, face)))
     tc = cays["throne_cay"]
     egg("egg_throne", tc[0], tc[1], H(tc[0], tc[1]) + 0.2, 200, "throne", "Thron der Geschwindigkeit", 110, 100)
     tu = cays["turtle_cay"]
@@ -161,10 +163,11 @@ def build_eggs(ctx, H, place_fn, rp, log):
     hc = cays["hammock_cay"]
     egg("egg_electra", hc[0] - 120, hc[1] - 160, -0.9, 60, "electra", "Die verschollene Electra", 130, 80, roll=-8, pitch=6)
     kx, ky = 1500, 5300
-    egg("egg_kraken_head", kx, ky, 1.0, 270, "kraken", "Der Krake", 240, 130, scale=1.4)
+    egg("egg_kraken_head", kx, ky, 0.0, 270, "kraken", "Der Krake", 240, 130, scale=1.4)
     for k in range(8):
         a = 2 * math.pi * k / 8
-        egg("egg_tentacle", kx + math.cos(a) * 6, ky + math.sin(a) * 6, -0.5, math.degrees(a), anim=f"tentacle:{k * 0.8:.1f}", collide=False, scale=1.5)
+        egg("egg_tentacle_boat" if k == 2 else "egg_tentacle", kx + math.cos(a) * 6, ky + math.sin(a) * 6, -0.5, math.degrees(a),
+            anim=f"tentacle:{k * 0.8:.1f}", collide=False, scale=1.5)
     egg("egg_ufo", vc[0], vc[1], vc[2] + 90, 0, "ufo", "UFO ueber dem Krater (nur nachts)", 320, 400, anim="spin", night=True, collide=False)
     # --- new in Unreal ---
     sa = P["sea_arch"]["pos"]

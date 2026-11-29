@@ -64,4 +64,7 @@ if __name__ == "__main__":
         pre = "import os\n" + "".join(f"os.environ[{k!r}] = {v!r}\n" for k, v in env)
         pre += "os.environ.pop('SSF_QUIT', None)\n"
         code = pre + f"exec(compile(open({path!r}, encoding='utf-8').read(), {path!r}, 'exec'), {{'__name__': '__main__', '__file__': {path!r}}})\n"
-        sys.exit(run(code, rex.MODE_EXEC_STATEMENT))
+        tmp = os.path.join(os.path.dirname(path), "..", "..", "Saved", "ue_remote_stage.py")
+        tmp = os.path.abspath(tmp)
+        open(tmp, "w", encoding="utf-8").write(code)
+        sys.exit(run(tmp, rex.MODE_EXEC_FILE))

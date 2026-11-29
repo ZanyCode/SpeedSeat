@@ -236,6 +236,9 @@ landm = (h > 1.6).astype(np.float32)
 noair = 1 - blend * 0.97
 beach_palm = landm * ss(1.6, 3.0, h) * ss(260, 60, coast_d_in) * ss(30, 18, slope) * noair
 mangrove = ((h > -0.9) & (h < 1.5)) * lagoon_side * ss(0.35, 0.6, zn) * ss(400, 0, coast_d_out + coast_d_in * 3) * noair
+# no mangroves on the cays (their trunks showed as a ring of dark stripes through the water, graphics G4)
+for _c in CAYS.values():
+    mangrove = mangrove * ss(_c[2] + 60, _c[2] + 160, np.hypot(X - _c[0], Y - _c[1]))
 grass = landm * np.clip(blend * 0.9 + ss(0.72, 0.85, zn2) * 0.6 * ss(120, 40, h), 0, 1)
 plantation = landm * ss(700, 350, vdist) * (1 - vb) * ss(18, 8, slope) * noair
 cloud = landm * ss(330, 400, h) * (1 - ss(430, 500, h)) * ss(40, 30, slope)
@@ -271,7 +274,8 @@ def C(*c):
 
 
 n1 = noise(14, 4, seed=31) * 0.5 + 0.5
-under = mix(C(0.64, 0.60, 0.50),   # sea floor sand a bit darker: no neon-cyan rim in the shallows (graphics G1) C(0.32, 0.36, 0.30), ss(-2, -25, h) * 0.9 + (zn2 > 0.66) * 0.35 * ss(-0.5, -3, h))
+# sea floor sand a bit darker: no neon-cyan rim in the shallows (graphics G1)
+under = mix(C(0.64, 0.60, 0.50), C(0.32, 0.36, 0.30), ss(-2, -25, h) * 0.9 + (zn2 > 0.66) * 0.35 * ss(-0.5, -3, h))
 beach = mix(C(0.62, 0.56, 0.43), C(0.86, 0.79, 0.62), ss(-0.2, 0.9, h))
 col = np.broadcast_to(C(0.30, 0.40, 0.14), (N, N, 3)).copy()
 for zone, c in ((rain, C(0.07, 0.15, 0.05)), (dry, C(0.26, 0.29, 0.15)), (cloud, C(0.10, 0.19, 0.08)), (grass, C(0.33, 0.45, 0.16)),

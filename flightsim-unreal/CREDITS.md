@@ -34,3 +34,7 @@ CC BY licences: https://creativecommons.org/licenses/by/3.0/ and https://creativ
 
 ## Engine
 Unreal Engine 5.8, © Epic Games (Unreal Engine EULA).
+
+## Easter eggs and animals
+Procedurally modelled with Blender scripts (Tools/build_eggs.py, Tools/build_life.py, Tools/eggkit.py), own work, no external assets.
+
