@@ -104,11 +104,11 @@ void fragment() {
 	// Laterite: a few large, soft bare patches in the dry scrub.
 	float dirt = dryk * smoothstep(0.58, 0.88, texture(detail_tex, p / 97.0).g * 0.7 + n_far.r * 0.4) * 0.45;
 	float road = 0.0;
-	for (int i = 0; i < road_count; i++) {
+	for (int i = 0; i < min(road_count, 24); i++) {
 		float rd = seg_dist(p, roads[i]);
 		road = max(road, 1.0 - smoothstep(road_width * 0.6, road_width * (1.0 + 0.3 * n_fine.r), rd));
 	}
-	for (int i = 0; i < path_count; i++) {
+	for (int i = 0; i < min(path_count, 32); i++) {
 		float pd = seg_dist(p, paths[i]);
 		road = max(road, 0.85 * (1.0 - smoothstep(path_width * 0.4, path_width * (1.0 + 0.5 * n_fine.g), pd)));
 	}
