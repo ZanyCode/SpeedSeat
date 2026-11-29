@@ -6,7 +6,7 @@ extends Node3D
 ##   --view=<name>         initial camera: cockpit | chase | orbit | tower | overview | beach | airport
 ##   --autopilot           hold wings level / gentle climb (for unattended screenshots and perf runs)
 ##   --perf=<seconds>      run, print frame-time stats as "PERF ..." lines, then quit
-##   --hour=<0-24>         sun position (default 16.5, warm afternoon light)
+##   --hour=<0-24>         sun position (default 17.25, warm low evening light)
 
 const MODULES := [
 	["Environment", "res://scripts/world/environment_builder.gd"],

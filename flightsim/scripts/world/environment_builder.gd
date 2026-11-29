@@ -1,9 +1,9 @@
 extends Node3D
 ## WorldEnvironment (custom tropical sky, AgX tonemapping, subtle glow, aerial-perspective
 ## fog) and the sun (DirectionalLight3D, 2-split PSSM shadows within ~400 m).
-## Reads the user argument --hour=<0-24> (default 16.5, warm late afternoon).
+## Reads the user argument --hour=<0-24> (default 17.25, low warm evening sun with long shadows).
 
-const DEFAULT_HOUR := 16.5
+const DEFAULT_HOUR := 17.25
 const SHADOW_DISTANCE := 400.0
 
 var sun: DirectionalLight3D
