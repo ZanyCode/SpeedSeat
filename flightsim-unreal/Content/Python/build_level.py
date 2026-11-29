@@ -386,7 +386,7 @@ def water_material(path, n1, n2):
 
     wo = expr(m, unreal.MaterialExpressionSingleLayerWaterMaterialOutput, 200, 600)
     # coefficients per centimetre; values below are per metre * 0.01 (clear Caribbean water)
-    ins = (("Scattering Coefficients", "ScatteringCoefficients", (0.00006, 0.00016, 0.00019)),
+    ins = (("Scattering Coefficients", "ScatteringCoefficients", (0.00004, 0.0001, 0.00012)),
            ("Absorption Coefficients", "AbsorptionCoefficients", (0.0045, 0.0007, 0.00035)),
            ("Phase G", "PhaseG", 0.1),
            ("Color Scale Behind Water", "ColorScaleBehindWater", 1.0))

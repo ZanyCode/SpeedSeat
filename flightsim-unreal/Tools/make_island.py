@@ -196,8 +196,9 @@ h = np.where(np.abs(shore) < 60, h * (1 - w_) + w_ * shore * 0.03, h)
 CAYS = {"castaway_cay": (-3700, -3300, 120), "skull_cay": (-4300, -1700, 160), "throne_cay": (3900, -2600, 110),
         "turtle_cay": (-4000, 1800, 140), "hammock_cay": (-2600, -4200, 90)}
 cn = noise(40, 2, seed=9)
+cn2 = noise(90, 2, seed=19)   # ~110 m lobes on the cay outline
 for (cx, cy, r) in CAYS.values():
-    cd = np.hypot(X - cx, Y - cy) * (1 + 0.12 * cn)   # slightly irregular outline
+    cd = np.hypot(X - cx, Y - cy) * (1 + 0.3 * cn + 0.6 * cn2)   # irregular outline, not an ellipse (graphics R5.3)
     # shelf that keeps falling into the deep sea: the old one ended in a ~40 m wall at 2.5 r, whose grid-stepped face
     # showed through the water as a ring of dark stripes (graphics G4)
     h = np.maximum(h, -1.5 - (cd / r - 1) * 2 - np.maximum(cd / r - 1.5, 0) ** 2 * 8)

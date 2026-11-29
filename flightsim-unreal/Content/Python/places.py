@@ -161,7 +161,7 @@ def build_eggs(ctx, H, place_fn, rp, log):
     lh = P["lighthouse"]["pos"]
     m_marker = egg("egg_bottle", lh[0] + 3, lh[1] + 3, H(lh[0], lh[1]) + 0.2, 0, "lighthouse", "Leuchtturm Punta Este", 110, 110, scale=0.3, collide=False)
     hc = cays["hammock_cay"]
-    egg("egg_electra", hc[0] - 120, hc[1] - 160, -0.9, 60, "electra", "Die verschollene Electra", 130, 80, roll=-8, pitch=6)
+    egg("egg_electra", hc[0] - 120, hc[1] - 160, -1.9, 60, "electra", "Die verschollene Electra", 130, 80, roll=-15, pitch=-9)   # half sunk: tail and one wing out (graphics R5.3)
     kx, ky = 1500, 5300
     egg("egg_kraken_head", kx, ky, 0.0, 270, "kraken", "Der Krake", 240, 130, scale=1.4)
     for k in range(8):
