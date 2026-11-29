@@ -550,7 +550,7 @@ def build(ctx):
         hgt_ = max(top - foot, 8.0)
         m_wf = ctx["waterfall_material"]()
         plane = unreal.load_asset("/Engine/BasicShapes/Plane")
-        for k_, (w_, off_) in enumerate(((16.0, -9.0), (10.0, -7.8))):
+        for k_, (w_, off_) in enumerate(((26.0, -9.0), (16.0, -7.8))):   # wider: it read as a small glass pane from the valley
             a = spawn(unreal.StaticMeshActor, ((wx + dx_ * (6 + off_)) * 100, (wy + dy_ * (6 + off_)) * 100, (foot + hgt_ / 2) * 100),
                       (90.0, math.degrees(hd_), 0), f"Waterfall_{k_}")
             a.static_mesh_component.set_static_mesh(plane)
@@ -565,6 +565,8 @@ def build(ctx):
         pool.static_mesh_component.set_collision_profile_name("NoCollision")
         pool.tags = [unreal.Name("Ocean")]
         log(f"waterfall: lip {top:.0f} m, foot {foot:.0f} m")
+        # keep the pool and the view down the valley free of trees (they hid the fall from the valley)
+        keep.append(((wx + dx_ * 40, wy + dy_ * 40), (50, 18, math.degrees(hd_))))
 
     # lighthouse
     lh = meta["pois"].get("lighthouse")
