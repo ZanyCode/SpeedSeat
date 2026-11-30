@@ -142,7 +142,9 @@ b = B()
 y0, y1 = W / 2, -W / 2
 # panel face (textured), with a 2 cm deep frame around it
 b.quad([(PX, y0, Z0), (PX, y1, Z0), (PX, y1, Z1), (PX, y0, Z1)], [(0, 0), (1, 0), (1, 1), (0, 1)], "M_PanelFace")  # Blender V up; FBX import flips
-b.box((PX + 0.12, 0, (Z0 + Z1) / 2), (0.24, W + 0.04, Z1 - Z0 + 0.04), "M_Panel")
+# 3 mm behind the face: its front was at exactly PX too, so labels, lamps and the radio stack flickered or vanished
+# (z-fighting, backlog 49)
+b.box((PX + 0.123, 0, (Z0 + Z1) / 2), (0.24, W + 0.04, Z1 - Z0 + 0.04), "M_Panel")
 for zz in (Z0 - 0.01, Z1 + 0.01):
     b.box((PX - 0.012, 0, zz), (0.025, W + 0.04, 0.02), "M_PanelTrim")
 for yy in (y0 + 0.01, y1 - 0.01):

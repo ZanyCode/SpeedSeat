@@ -641,7 +641,12 @@ void ACessnaPawn::AnimateCockpit(float Dt)
 		static IConsoleVariable* GI = IConsoleManager::Get().FindConsoleVariable(TEXT("r.DynamicGlobalIlluminationMethod"));
 		const bool bNoLumen = GI && GI->GetInt() != 1;
 		const bool bCockpitShot = Shots.IsValidIndex(ShotIndex) && Shots[ShotIndex].Name.Contains(TEXT("cockpit"));
-		const bool bOn = bNoLumen && (CameraMode == EFlightCamera::Cockpit || bCockpitShot);
+		// with Lumen the panel was almost black as well (backlog 49): on in every cockpit view, weak at night
+		const bool bOn = CameraMode == EFlightCamera::Cockpit || bCockpitShot;
+		static float LumenFill = 120.f;   // panel as bright as on Niedrig; 250 made a bright patch
+		static const bool bFillParam = FParse::Value(FCommandLine::Get(), TEXT("cockpitfill="), LumenFill);   // for tests
+		(void)bFillParam;
+		CockpitFill->SetIntensity((bNoLumen ? 60.f : LumenFill) * FMath::Lerp(1.f, 0.03f, AFlightDayNight::NightFactor));
 		if (CockpitFill->IsVisible() != bOn)
 		{
 			CockpitFill->SetVisibility(bOn);
