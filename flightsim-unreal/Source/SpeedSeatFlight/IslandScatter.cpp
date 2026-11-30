@@ -1,4 +1,6 @@
 #include "IslandScatter.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
@@ -119,9 +121,21 @@ void AIslandScatter::Rebuild()
 	BuiltQuality = FoliageQuality();
 	// Niedrig keeps a closed forest canopy (graphics R7: at 0.18 / 0.4 the island looked bare); it had 4-9 ms GPU to spare
 	static const float DensityByQuality[] = { 0.38f, 0.5f, 0.7f, 1.f, 1.5f };
-	const float Density = DensityByQuality[FMath::Clamp(BuiltQuality, 0, 4)];
+	float Density = DensityByQuality[FMath::Clamp(BuiltQuality, 0, 4)];
 	static const float CullByQuality[] = { 0.75f, 0.8f, 1.f, 1.4f, 2.5f };
-	const float CullScale = CullByQuality[FMath::Clamp(BuiltQuality, 0, 4)];
+	float CullScale = CullByQuality[FMath::Clamp(BuiltQuality, 0, 4)];
+	// for measurements only: -scatterdensity=<f> -scattercull=<f>
+	FParse::Value(FCommandLine::Get(), TEXT("scatterdensity="), Density);
+	FParse::Value(FCommandLine::Get(), TEXT("scattercull="), CullScale);
+	// Far forest thinning: this share of the trees in long-range layers is only drawn up to NearCull x the layer's
+	// distance. The rest keeps the full range, so far hills stay green (a shorter range for all trees left the volcano
+	// bare from the lagoon), and close up the forest is as dense as before.
+	static const float NearShareByQuality[] = { 0.f, 0.f, 0.f, 0.4f, 0.f };   // Episch only
+	float NearShare = NearShareByQuality[FMath::Clamp(BuiltQuality, 0, 4)];
+	float NearCull = 0.25f;   // of 4 km x 1.4 = 1.4 km for most trees on Episch
+	FParse::Value(FCommandLine::Get(), TEXT("scatternearshare="), NearShare);
+	FParse::Value(FCommandLine::Get(), TEXT("scatternearcull="), NearCull);
+	int32 NearTotal = 0;
 
 	UWorld* W = GetWorld();
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(IslandScatter), false, this);
@@ -134,8 +148,7 @@ void AIslandScatter::Rebuild()
 		for (UStaticMesh* M : Layer.Meshes) if (M) Meshes.Add(M);
 		if (Meshes.Num() == 0) continue;
 
-		TArray<UHierarchicalInstancedStaticMeshComponent*> Hism;
-		for (UStaticMesh* M : Meshes)
+		auto MakeComponent = [&](UStaticMesh* M, float CullM)
 		{
 			UHierarchicalInstancedStaticMeshComponent* C = NewObject<UHierarchicalInstancedStaticMeshComponent>(this);
 			C->SetStaticMesh(M);
@@ -150,13 +163,15 @@ void AIslandScatter::Rebuild()
 			// their virtual shadow map pages every frame (Episch was 42-59 ms GPU on an RTX 3050)
 			C->WorldPositionOffsetDisableDistance = 25000;
 			C->ShadowCacheInvalidationBehavior = EShadowCacheInvalidationBehavior::Rigid;
-			C->SetCullDistances(int32(Layer.CullDistanceM * 100.f * CullScale * 0.8f), int32(Layer.CullDistanceM * 100.f * CullScale));
+			C->SetCullDistances(int32(CullM * 100.f * 0.8f), int32(CullM * 100.f));
 			C->bAffectDistanceFieldLighting = false;
 			C->SetupAttachment(RootComponent);
 			C->RegisterComponent();
 			Components.Add(C);
-			Hism.Add(C);
-		}
+			return C;
+		};
+		TArray<UHierarchicalInstancedStaticMeshComponent*> Hism;
+		for (UStaticMesh* M : Meshes) Hism.Add(MakeComponent(M, Layer.CullDistanceM * CullScale));
 
 		FRandomStream Rng(Seed * 31 + L * 7919);
 		const double AreaKm2 = ExtentM * ExtentM / 1e6;
@@ -205,11 +220,24 @@ void AIslandScatter::Rebuild()
 		int32 LayerCount = 0;
 		for (int32 m = 0; m < Hism.Num(); ++m)
 		{
-			Hism[m]->AddInstances(PerMesh[m], false, false);
 			LayerCount += PerMesh[m].Num();
+			if (NearShare > 0.f && Layer.CullDistanceM >= 3000.f)
+			{
+				// split by a hash of the index: the trees stay exactly where they are, mixed evenly
+				TArray<FTransform> Far, Near;
+				for (int32 k = 0; k < PerMesh[m].Num(); ++k) (Hash2(k, m, Seed + L) < NearShare ? Near : Far).Add(PerMesh[m][k]);
+				Hism[m]->AddInstances(Far, false, false);
+				if (Near.Num() > 0) MakeComponent(Meshes[m], Layer.CullDistanceM * CullScale * NearCull)->AddInstances(Near, false, false);
+				NearTotal += Near.Num();
+			}
+			else
+			{
+				Hism[m]->AddInstances(PerMesh[m], false, false);
+			}
 		}
 		Total += LayerCount;
 		UE_LOG(LogTemp, Log, TEXT("IslandScatter: layer %s: %d"), *Layer.Name, LayerCount);
 	}
-	UE_LOG(LogTemp, Display, TEXT("IslandScatter: %d instances (foliage quality %d, %.2f s)"), Total, BuiltQuality, FPlatformTime::Seconds() - T0);
+	UE_LOG(LogTemp, Display, TEXT("IslandScatter: %d instances (foliage quality %d, density %.2f, cull %.2f, %d only near, near cull %.2f, %.2f s)"), Total, BuiltQuality, Density, CullScale, NearTotal, NearCull,
+		FPlatformTime::Seconds() - T0);
 }

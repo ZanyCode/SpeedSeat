@@ -72,6 +72,9 @@ void FFlightGraphics::ApplyPreset(int32 Level, bool bSetResolution, bool bSave)
 	Level = FMath::Clamp(Level, 0, 4);
 	UGameUserSettings* S = UGameUserSettings::GetGameUserSettings();
 	S->SetOverallScalabilityLevel(Level);
+	// Episch: Lumen one step down saves 2-5 ms on an RTX 3050. Together with the far forest thinning in IslandScatter
+	// this gets the five measured views above 40 fps (perf26).
+	if (Level == 3) S->SetGlobalIlluminationQuality(2);
 	// Render resolution in real percent, upscaled by TSR (FXAA on Niedrig). The "normalized" API maps 0..1 to
 	// 0..100 %, not 50..100 %: using it rendered Episch at 34 % instead of 67 %.
 	static const float ResPercent[] = { 75.f, 100.f, 80.f, 67.f, 100.f };

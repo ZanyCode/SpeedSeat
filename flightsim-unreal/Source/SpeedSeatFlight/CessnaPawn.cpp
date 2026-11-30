@@ -792,6 +792,14 @@ void ACessnaPawn::UpdateShots(float Dt)
 				PerfFrame / PerfN, PerfGame / PerfN, PerfRender / PerfN, PerfGpu / PerfN, PerfN,
 				IConsoleManager::Get().FindConsoleVariable(TEXT("r.ScreenPercentage"))->GetFloat());
 		}
+		FString Groups;
+		for (const TCHAR* G : { TEXT("sg.ShadowQuality"), TEXT("sg.GlobalIlluminationQuality"), TEXT("sg.ReflectionQuality"), TEXT("sg.PostProcessQuality"),
+			TEXT("sg.EffectsQuality"), TEXT("sg.FoliageQuality"), TEXT("sg.AntiAliasingQuality"), TEXT("sg.ShadingQuality"), TEXT("sg.ViewDistanceQuality") })
+		{
+			const IConsoleVariable* C = IConsoleManager::Get().FindConsoleVariable(G);
+			Groups += FString::Printf(TEXT(" %s=%d"), G + 3, C ? C->GetInt() : -1);
+		}
+		UE_LOG(LogTemp, Display, TEXT("ShotGroups%s"), *Groups);
 		PerfFrame = PerfGame = PerfRender = PerfGpu = 0; PerfN = 0;
 	}
 	if (ShotTimer > Settle + 1.f)
