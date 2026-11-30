@@ -640,8 +640,13 @@ void ACessnaPawn::AnimateCockpit(float Dt)
 	{
 		static IConsoleVariable* GI = IConsoleManager::Get().FindConsoleVariable(TEXT("r.DynamicGlobalIlluminationMethod"));
 		const bool bNoLumen = GI && GI->GetInt() != 1;
-		const bool bOn = bNoLumen && CameraMode == EFlightCamera::Cockpit;
-		if (CockpitFill->IsVisible() != bOn) CockpitFill->SetVisibility(bOn);
+		const bool bCockpitShot = Shots.IsValidIndex(ShotIndex) && Shots[ShotIndex].Name.Contains(TEXT("cockpit"));
+		const bool bOn = bNoLumen && (CameraMode == EFlightCamera::Cockpit || bCockpitShot);
+		if (CockpitFill->IsVisible() != bOn)
+		{
+			CockpitFill->SetVisibility(bOn);
+			UE_LOG(LogTemp, Display, TEXT("CockpitFill %s"), bOn ? TEXT("on") : TEXT("off"));
+		}
 	}
 	float Roll, Pitch, Heading;
 	Model.GetEulerDeg(Roll, Pitch, Heading);

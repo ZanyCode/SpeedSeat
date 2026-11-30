@@ -47,6 +47,12 @@ namespace
 	{
 		if (IConsoleVariable* C = IConsoleManager::Get().FindConsoleVariable(Name)) C->Set(V, ECVF_SetByGameSetting);
 	}
+	/** For variables that DefaultEngine.ini [RendererSettings] sets: project settings beat ECVF_SetByGameSetting (and
+	 *  scalability), so a normal Set is silently ignored. The console (-ExecCmds) still wins over this. */
+	void ForceCVar(const TCHAR* Name, int32 V)
+	{
+		if (IConsoleVariable* C = IConsoleManager::Get().FindConsoleVariable(Name)) C->Set(V, ECVF_SetByGameOverride);
+	}
 	void SetCVarF(const TCHAR* Name, float V)
 	{
 		if (IConsoleVariable* C = IConsoleManager::Get().FindConsoleVariable(Name)) C->Set(V, ECVF_SetByGameSetting);
@@ -85,17 +91,36 @@ void FFlightGraphics::ApplyPreset(int32 Level, bool bSetResolution, bool bSave)
 
 	// Extras on top of DefaultScalability.ini that are not part of a scalability group.
 	// Low: no TSR (expensive on Maxwell), FXAA, upscale from 75 %.
-	SetCVar(TEXT("r.AntiAliasingMethod"), Level == 0 ? 1 : (Level == 1 ? 2 : 4));
+	ForceCVar(TEXT("r.AntiAliasingMethod"), Level == 0 ? 1 : (Level == 1 ? 2 : 4));
 	// not scalability variables, so they cannot live in DefaultScalability.ini: Niedrig without Lumen
-	SetCVar(TEXT("r.DynamicGlobalIlluminationMethod"), Level == 0 ? 0 : 1);
-	SetCVar(TEXT("r.ReflectionMethod"), Level == 0 ? 2 : 1);
+	ForceCVar(TEXT("r.DynamicGlobalIlluminationMethod"), Level == 0 ? 0 : 1);
+	ForceCVar(TEXT("r.ReflectionMethod"), Level == 0 ? 2 : 1);
+	ForceCVar(TEXT("r.Shadow.Virtual.Enable"), Level == 0 ? 0 : 1);
 	SetCVar(TEXT("r.VolumetricCloud"), Level >= 1 ? 1 : 0);
+	// Set on EVERY level: these used to be only in the Low section of DefaultScalability.ini, so they stayed on their
+	// Low value after switching up (calm water without sky reflections on Episch after a run on Niedrig).
+	SetCVar(TEXT("r.SkyLight.RealTimeReflectionCapture"), Level == 0 ? 0 : 1);
+	// (r.VolumetricFog and r.AmbientOcclusionLevels are not here: BaseScalability.ini sets them on all levels)
+	SetCVarF(TEXT("r.StaticMeshLODDistanceScale"), Level == 0 ? 1.6f : 1.f);
+	SetCVarF(TEXT("r.LandscapeLOD0DistributionScale"), Level == 0 ? 0.8f : 1.f);
 	// cloud shadows cost 6-7 ms on an RTX 3050 (Episch, 1080p at 67 %, 3 runs each with and without): Kino only
 	SetCVar(TEXT("r.VolumetricCloud.ShadowMap"), Level >= 4 ? 1 : 0);
 	SetCVar(TEXT("r.Water.SingleLayer.Reflection"), Level >= 2 ? 2 : 1);
 	// Cinematic: hardware ray traced Lumen where the GPU can (RTX), no other caps.
-	SetCVar(TEXT("r.Lumen.HardwareRayTracing"), (Level >= 4 && GRHISupportsRayTracing) ? 1 : 0);
+	ForceCVar(TEXT("r.Lumen.HardwareRayTracing"), (Level >= 4 && GRHISupportsRayTracing) ? 1 : 0);
 	SetCVarF(TEXT("foliage.LODDistanceScale"), Level == 0 ? 0.8f : Level == 1 ? 0.8f : Level == 2 ? 1.f : Level == 3 ? 1.5f : 2.5f);
+
+	// what is really active now, not what was asked for
+	FString Active;
+	for (const TCHAR* Name : { TEXT("r.ScreenPercentage"), TEXT("r.AntiAliasingMethod"), TEXT("r.DynamicGlobalIlluminationMethod"), TEXT("r.ReflectionMethod"),
+		TEXT("r.Shadow.Virtual.Enable"), TEXT("r.Lumen.HardwareRayTracing"), TEXT("r.SkyLight.RealTimeReflectionCapture"), TEXT("r.VolumetricCloud"),
+		TEXT("r.VolumetricCloud.ShadowMap"), TEXT("r.VolumetricFog"), TEXT("r.AmbientOcclusionLevels"), TEXT("r.StaticMeshLODDistanceScale"),
+		TEXT("r.LandscapeLOD0DistributionScale"), TEXT("foliage.LODDistanceScale"), TEXT("r.ViewDistanceScale") })
+	{
+		const IConsoleVariable* C = IConsoleManager::Get().FindConsoleVariable(Name);
+		Active += FString::Printf(TEXT(" %s=%s"), Name, C ? *C->GetString() : TEXT("missing"));
+	}
+	UE_LOG(LogTemp, Display, TEXT("GfxActive preset=%d%s"), Level, *Active);
 
 	if (!bSave) return;
 	FConfigFile Cfg;
@@ -172,6 +197,9 @@ void FFlightGraphics::ApplyStartupSettings()
 	int32 Forced = -1;
 	if (FParse::Value(FCommandLine::Get(), TEXT("gfx="), Forced))
 	{
+		// -gfxfrom=<n>: apply another preset first, to test that nothing sticks when switching in one session
+		int32 From = -1;
+		if (FParse::Value(FCommandLine::Get(), TEXT("gfxfrom="), From)) ApplyPreset(From, true, false);
 		ApplyPreset(Forced, true, false);   // -gfx is for test runs: never overwrite the player's saved settings
 		return;
 	}
