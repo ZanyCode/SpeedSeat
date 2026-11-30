@@ -306,6 +306,37 @@ def landscape_material(path, t):
                  lerp(m, const(m, 0.45, -1400, -250), const(m, 0.95, -1400, -200), smoothstep(m, dist, 15000.0, 80000.0, -1400, -150), -1200, -220),
                  -1000, -300)
     col0 = lerp(m, col0, floor_c, floor_w, -800, 100)
+    # bare lava: the structure of the rock texture on top of the basalt colour. Two layers of different scale and
+    # direction, mixed in patches, so that the 6.5 m tile cannot be seen as a pattern from above (graphics R17).
+    def rot_uv(tile, deg, y):
+        c_, s_ = math.cos(math.radians(deg)), math.sin(math.radians(deg))
+        base = world_uv(m, tile, -2800, y)
+        M2, u_, v_ = unreal.MaterialExpressionMultiply, mask(m, base, "r", -2400, y), mask(m, base, "g", -2400, y + 60)
+        ru = op(m, unreal.MaterialExpressionAdd, op(m, M2, u_, const(m, c_, -2400, y + 120), -2250, y),
+                op(m, M2, v_, const(m, s_, -2400, y + 180), -2250, y + 60), -2100, y)
+        rv = op(m, unreal.MaterialExpressionSubtract, op(m, M2, v_, const(m, c_, -2400, y + 240), -2250, y + 120),
+                op(m, M2, u_, const(m, s_, -2400, y + 300), -2250, y + 180), -2100, y + 120)
+        return op(m, unreal.MaterialExpressionAppendVector, ru, rv, -1950, y)
+
+    def lava_grey(uv_, y):
+        g_ = expr(m, unreal.MaterialExpressionDesaturation, -1400, y)
+        MEL.connect_material_expressions(sample(m, t["rock_d"], uv_, -1700, y), "RGB", g_, "")
+        MEL.connect_material_expressions(const(m, 1.0, -1600, y + 60), "", g_, "Fraction")
+        return smoothstep(m, mask(m, g_, "r", -1250, y), 0.096, 0.256, -1100, y)
+
+    uv_l1, uv_l2, uv_l3 = world_uv(m, 650, -2400, -1500), rot_uv(1130, 37, -1900), rot_uv(5900, 64, -2300)
+    patch = smoothstep(m, mask(m, sample(m, t["crown"], rot_uv(26000, 21, -2700), -1700, -2700), "r", -1500, -2700), 0.22, 0.52, -1300, -2700)
+    macro = mask(m, sample(m, t["crown"], rot_uv(94000, 50, -3100), -1700, -3100), "r", -1500, -3100)
+    lava_s = lerp(m, const(m, 0.40, -1000, -1500), const(m, 1.75, -1000, -1440),
+                  lerp(m, lava_grey(uv_l1, -1500), lava_grey(uv_l2, -1900), patch, -1000, -1700), -850, -1500)
+    lava_s = lerp(m, lava_s, const(m, 1.0, -1000, -1400), smoothstep(m, dist, 15000.0, 90000.0, -1000, -1350), -700, -1500)
+    lava_l = lerp(m, const(m, 0.70, -1000, -2300), const(m, 1.30, -1000, -2240), lava_grey(uv_l3, -2300), -850, -2300)
+    lava_l = lerp(m, lava_l, const(m, 1.0, -1000, -2150), smoothstep(m, dist, 90000.0, 400000.0, -1000, -2100), -700, -2300)
+    lava_m = lerp(m, const(m, 0.62, -1000, -3100), const(m, 1.40, -1000, -3040), smoothstep(m, macro, 0.10, 0.65, -1300, -3100), -850, -3100)
+    lava_c = op(m, unreal.MaterialExpressionMultiply, cmap,
+                op(m, unreal.MaterialExpressionMultiply, op(m, unreal.MaterialExpressionMultiply, lava_s, lava_l, -600, -1800), lava_m, -500, -1800),
+                -400, -1400, "RGB", "")
+    col0 = lerp(m, col0, lava_c, fmask, -600, -100, "A")
     # wet gravel in the beds and on the banks of the waterfall, pool and brook (mask B)
     gravel = expr(m, unreal.MaterialExpressionDesaturation, -1400, -1000)
     MEL.connect_material_expressions(sample(m, t["rock_d"], world_uv(m, 260, -2400, -1000), -1700, -1000), "RGB", gravel, "")
@@ -339,6 +370,10 @@ def landscape_material(path, t):
     nrm = lerp(m, sand_n, forest_n, cmap, -1100, 800, "A")
     flat = const(m, (0.0, 0.0, 1.0), -1100, 900)
     nrm2 = lerp(m, nrm, flat, fade, -900, 850)
+    lava_n = lerp(m, lerp(m, sample(m, t["rock_n"], uv_l1, -1700, 1200, normal=True), sample(m, t["rock_n"], uv_l2, -1700, 1350, normal=True),
+                         patch, -1300, 1250), flat,
+                  smoothstep(m, dist, 12000.0, 70000.0, -1100, 1250), -900, 1200)
+    nrm2 = lerp(m, nrm2, lava_n, fmask, -750, 900, "A")
     out(m, nrm2, unreal.MaterialProperty.MP_NORMAL)
     out(m, lerp(m, const(m, 0.55, -700, 900), const(m, 0.85, -700, 960), cmap, -500, 900, "A"), unreal.MaterialProperty.MP_ROUGHNESS)
     out(m, const(m, 0.3, -500, 1000), unreal.MaterialProperty.MP_SPECULAR)
@@ -628,11 +663,12 @@ def mist_material(path, noise_tex):
     return m
 
 
-def pool_material(path, normal_tex, noise_tex, flow):
+def pool_material(path, normal_tex, noise_tex, flow, lake=False):
     """Fresh water, Single Layer Water like the sea: real absorption along the depth (clear at the shore, dark green
     where it is deep), and it writes depth, so spray and falling water fade softly into it. Opacity = foam.
     flow = False: the pool (foam around the impact, U0 = distance / 20 m); flow = True: brook and channel (ripples
-    move downstream, V = length / 4 m, foam only on really steep steps)."""
+    move downstream, V = length / 4 m, foam only on really steep steps). lake = True: the crater lake (no foam,
+    milky turquoise, larger ripples that stay visible from the air)."""
     M_, A_ = unreal.MaterialExpressionMultiply, unreal.MaterialExpressionAdd
     m = new_material(path)
     m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_SINGLE_LAYER_WATER)
@@ -665,7 +701,10 @@ def pool_material(path, normal_tex, noise_tex, flow):
         # dense at the impact, thinner outwards and broken into soft patches
         foam = op(m, M_, op(m, M_, near, smoothstep(m, op(m, A_, acc, op(m, M_, near, const(m, 0.5, -700, 60), -600, 40), -450, 150), 0.40, 1.05, -300, 150), -150, 100),
                   const(m, 0.75, -150, 200), 0, 100)
-        coords = [(world_uv(m, 1700.0, -2000, 1200), 0.010, 0.007), (world_uv(m, 600.0, -2000, 1400), -0.022, 0.018)]
+        if lake:
+            foam = const(m, 0.0, 0, 100)
+        t1_, t2_ = (5200.0, 1900.0) if lake else (1700.0, 600.0)
+        coords = [(world_uv(m, t1_, -2000, 1200), 0.010, 0.007), (world_uv(m, t2_, -2000, 1400), -0.022, 0.018)]
     nrm = None
     for k, (c, sx, sy) in enumerate(coords):
         p_ = expr(m, unreal.MaterialExpressionPanner, -1300, 1200 + 200 * k)
@@ -676,7 +715,7 @@ def pool_material(path, normal_tex, noise_tex, flow):
         nrm = n_ if nrm is None else op(m, A_, nrm, n_, -900, 1300, "RGB", "RGB")
     soft = op(m, M_, nrm, const(m, (0.14, 0.14, 1.0) if flow else (0.07, 0.07, 1.0), -900, 1420), -750, 1350)
     # ripples smaller than a pixel would only show as a moire grid
-    far = smoothstep(m, expr(m, unreal.MaterialExpressionPixelDepth, -900, 1550), 2500.0, 14000.0, -750, 1500)
+    far = smoothstep(m, expr(m, unreal.MaterialExpressionPixelDepth, -900, 1550), *((20000.0, 150000.0) if lake else (2500.0, 14000.0)), -750, 1500)
     n2_ = expr(m, unreal.MaterialExpressionNormalize, -400, 1400)
     MEL.connect_material_expressions(lerp(m, soft, const(m, (0.0, 0.0, 1.8), -750, 1450), far, -600, 1400), "", n2_, "VectorInput")
     out(m, n2_, unreal.MaterialProperty.MP_NORMAL)
@@ -685,8 +724,8 @@ def pool_material(path, normal_tex, noise_tex, flow):
     out(m, lerp(m, const(m, 0.06, -300, 1000), const(m, 0.6, -300, 1060), foam, -150, 1000), unreal.MaterialProperty.MP_ROUGHNESS)
     out(m, const(m, 0.5, -300, 1120), unreal.MaterialProperty.MP_SPECULAR)
     wo = expr(m, unreal.MaterialExpressionSingleLayerWaterMaterialOutput, 200, 600)
-    for k, (n_a, n_b, v) in enumerate((("Scattering Coefficients", "ScatteringCoefficients", (0.0002, 0.00035, 0.0003)),
-                                       ("Absorption Coefficients", "AbsorptionCoefficients", (0.012, 0.006, 0.0075)),
+    for k, (n_a, n_b, v) in enumerate((("Scattering Coefficients", "ScatteringCoefficients", (0.00012, 0.00055, 0.00055) if lake else (0.0002, 0.00035, 0.0003)),
+                                       ("Absorption Coefficients", "AbsorptionCoefficients", (0.0045, 0.0011, 0.0009) if lake else (0.012, 0.006, 0.0075)),
                                        ("Phase G", "PhaseG", 0.1),
                                        ("Color Scale Behind Water", "ColorScaleBehindWater", 1.0))):
         c = const(m, v, 0, 600 + k * 70)
@@ -696,14 +735,14 @@ def pool_material(path, normal_tex, noise_tex, flow):
     return m
 
 
-def boulder_material(path, rock_tex):
+def boulder_material(path, rock_tex, tint=(0.52, 0.50, 0.46), rough=0.55):
     """Dark, damp river boulders (the rock texture is orange: desaturated and tinted)."""
     m = new_material(path)
     grey = expr(m, unreal.MaterialExpressionDesaturation, -500, 0)
     MEL.connect_material_expressions(sample(m, rock_tex, None, -800, 0), "RGB", grey, "")
     MEL.connect_material_expressions(const(m, 0.8, -800, 200), "", grey, "Fraction")
-    out(m, op(m, unreal.MaterialExpressionMultiply, grey, const(m, (0.52, 0.50, 0.46), -500, 100), -300, 0), unreal.MaterialProperty.MP_BASE_COLOR)
-    out(m, const(m, 0.55, -300, 200), unreal.MaterialProperty.MP_ROUGHNESS)
+    out(m, op(m, unreal.MaterialExpressionMultiply, grey, const(m, tint, -500, 100), -300, 0), unreal.MaterialProperty.MP_BASE_COLOR)
+    out(m, const(m, rough, -300, 200), unreal.MaterialProperty.MP_ROUGHNESS)
     finish(m)
     return m
 
@@ -832,6 +871,22 @@ def setup_nanite(mesh, fallback=0.03):
         pass
     mesh.set_editor_property("nanite_settings", s)
     EAL.save_loaded_asset(mesh)
+
+
+def allow_instances(mesh):
+    """Imported materials have no usage flags; the scatter's instances then silently get the grey default material."""
+    for sm in mesh.static_materials:
+        mat = sm.material_interface
+        base = mat.get_base_material() if mat else None
+        if not base:
+            continue
+        missing = [f for f in ("used_with_instanced_static_meshes", "used_with_nanite") if not base.get_editor_property(f)]
+        if missing:
+            for f in missing:
+                base.set_editor_property(f, True)
+            MEL.recompile_material(base)
+            EAL.save_loaded_asset(base)
+            log(f"usage flags set on {base.get_name()}: {', '.join(missing)}")
 
 
 def find_meshes(folder):
@@ -1257,9 +1312,10 @@ def main():
 
     # --- vegetation: own tropical plant set (Tools/build_vegetation.py) + CC0 rocks ---
     veg = {k: import_polyhaven(k) for k in (
-        "coast_rocks_01", "coast_rocks_02", "coast_land_rocks_02", "rock_face_01", "sand_rocks_small_01")}
+        "coast_rocks_01", "coast_rocks_02", "coast_land_rocks_02")}
     for k, ms in veg.items():
         for mesh in ms:
+            allow_instances(mesh)
             setup_nanite(mesh, 0.03)
     plants = import_vegetation(mats)
     log("vegetation imported: " + ", ".join(sorted(plants.keys())))
@@ -1419,11 +1475,10 @@ def main():
     cr = pois.get("volcano_crater")
     if cr:
         lake = spawn(unreal.StaticMeshActor, (cr["pos"][0] * 100, cr["pos"][1] * 100, cr["pos"][2] * 100), label="CraterLake")
-        # round, opaque milky-turquoise volcanic lake (the sea material would draw shore foam everywhere:
-        # the crater is not in the sea depth map)
+        # milky turquoise volcanic lake: the fresh water of the waterfall with its own colours (real depth, sky reflection)
         lake.static_mesh_component.set_static_mesh(unreal.load_asset("/Engine/BasicShapes/Cylinder"))
         lake.set_actor_scale3d(unreal.Vector(cr["radius"] * 2.2, cr["radius"] * 2.2, 0.01))   # edge hidden inside the crater wall
-        lake.static_mesh_component.set_material(0, simple_material(f"{mats}/M_CraterLake", (0.12, 0.42, 0.40), 0.06, spec=0.6))
+        lake.static_mesh_component.set_material(0, pool_material(f"{mats}/M_CraterLakeWater", wn2, unreal.load_asset("/Game/Flight/Textures/T_CrownNoise"), False, True))
         lake.static_mesh_component.set_collision_profile_name("NoCollision")
         lake.tags = [unreal.Name("Ocean")]
 
@@ -1488,6 +1543,12 @@ def main():
 
     BEACH, RAIN, DRY, CLOUD = (0, 0), (0, 1), (0, 2), (0, 3)
     MANG, GRASS, PLANT, LAVA = (1, 0), (1, 1), (1, 2), (1, 3)
+    # dark basalt boulders (Tools/build_waterfall.py); the waterfall overrides the material on its own stones
+    m_basalt = boulder_material(f"{mats}/M_BoulderBasalt", unreal.load_asset("/Game/Flight/Textures/rock_face_03_diff_2k"), (0.30, 0.28, 0.27), 0.85)
+    basalt = [v_ for k_, v_ in sorted(import_fbx_folder(os.path.join(TOOLS_OUT, "waterfall"), "/Game/Flight/Waterfall").items()) if "Rock" in k_]
+    for mesh in basalt:
+        mesh.set_material(0, m_basalt)
+        setup_nanite(mesh, 0.3)
     rocks_coast = veg["coast_rocks_01"] + veg["coast_rocks_02"] + veg["coast_land_rocks_02"]
     layers = [
         layer("beach palms", P("SM_Palm_A", "SM_Palm_B", "SM_Palm_C", "SM_Palm_D"), 1400, BEACH, smin=0.85, smax=1.2, clump=0.25, noise=60, collide=True, tilt=12),
@@ -1508,7 +1569,8 @@ def main():
         layer("grassland trees", P("SM_RainTree_B", "SM_Palm_A"), 40, GRASS, clump=0.0, collide=True),
         layer("plantation banana", P("SM_Banana_A", "SM_Banana_B"), 1500, PLANT, clump=0.5, noise=70, cull=1500),
         layer("plantation cane", P("SM_Cane"), 5000, PLANT, clump=0.6, noise=50, cull=800, shadow=False),
-        layer("lava rocks", veg["rock_face_01"] + veg["sand_rocks_small_01"], 220, LAVA, smin=1.0, smax=3.0, clump=0.4, collide=True, align=0.8, slope=70),
+        layer("lava stones", basalt, 26000, LAVA, smin=0.16, smax=0.75, clump=0.55, noise=35, cull=450, shadow=False, align=0.5, tilt=40, slope=65, sink=8),
+        layer("lava boulders", basalt, 1500, LAVA, smin=0.9, smax=2.8, clump=0.45, noise=90, cull=2500, collide=True, align=0.4, tilt=35, slope=60, sink=35),
         layer("coast rocks", rocks_coast, 22, None, hmin=-1.0, hmax=6.0, minslope=12.0, slope=70, smin=0.12, smax=0.3, clump=0.6, noise=200, collide=True, align=0.6),
         layer("cay palms", P("SM_Palm_A", "SM_Palm_B", "SM_Palm_C"), 60, BEACH, power=0.5, smin=0.9, smax=1.2, clump=0.0, collide=True, tilt=15),
     ]

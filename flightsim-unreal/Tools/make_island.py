@@ -259,8 +259,19 @@ for _k, _amp, _ph in ((11, 0.50, 0.4), (19, 0.32, 1.7), (31, 0.18, 2.9)):  # who
     VGULLY += _amp * (1 - np.arcsin(np.abs(np.sin(_k * (_va + _vw) + _ph))) / (math.pi / 2))   # sharp valleys and ribs
 VCONE = ss(crater_r + 10, crater_r + 90, vd) * ss(820, 480, vd) * is_land
 _rim = np.exp(-((vd - crater_r - 5) / 40.0) ** 2) * is_land
-h = (h - VCONE * (VGULLY * 26 * (0.75 + 0.5 * noise(60, 2, seed=504)) + 3.5 * noise(500, 2, seed=505))
+# the gullies are deep on some sides and almost missing on others (the even set looked turned on a lathe, R17)
+_gs = np.clip(0.75 + 1.1 * noise(18, 2, seed=507), 0.12, 1.6)
+h = (h - VCONE * (VGULLY * 26 * _gs * (0.75 + 0.5 * noise(60, 2, seed=504)) + 3.5 * noise(500, 2, seed=505))
      + _rim * 14 * noise(120, 3, seed=503)).astype(np.float32)
+# breaches in the rim (at most 18 m: the lowest rim was 561 m, the lake is at 532 m)
+for _ang, _wid, _dep in ((0.55, 0.17, 18.0), (1.75, 0.07, 9.0), (2.65, 0.11, 13.0), (4.05, 0.24, 16.0), (5.25, 0.08, 11.0)):
+    _da = np.abs((_va + 0.10 * noise(90, 2, seed=508) - _ang + math.pi) % (2 * math.pi) - math.pi)
+    h = (h - _dep * np.exp(-(_da / _wid) ** 4) * np.exp(-((vd - crater_r - 45) / 48.0) ** 2) * is_land).astype(np.float32)
+# a few broken rock ledges on the inner wall: only in patches, 11 m apart with a strongly bent base height
+# (even 9 m steps all around looked like an open-pit mine)
+_lm = ss(192, 204, vd) * ss(262, 246, vd) * ss(0.02, 0.30, noise(70, 2, seed=512))
+_lh = h + 16 * noise(60, 2, seed=509) + 4 * noise(260, 2, seed=514)
+h = (h - (_lh % 11.0) * 0.42 * ss(0.15, 0.7, (_lh % 11.0) / 11.0) * _lm).astype(np.float32)
 # crater bowl: the cut above only shifted the cone down, its tip still stood in the middle (596 m) and the lake disc
 # floated ~37 m above the moat around it. Flat floor, lake filled up to the crater walls.
 CRATER_LAKE = 532.0
@@ -401,6 +412,11 @@ canopy = np.clip(1.4 * (rain + cloud), 0, 1)
 _basalt = mix(C(0.055, 0.050, 0.047), C(0.120, 0.060, 0.038), ss(0.50, 0.78, zn2) * 0.8)
 _basalt = mix(_basalt, C(0.022, 0.021, 0.022), VCONE * ss(0.25, 0.6, VGULLY))
 col = mix(col, _basalt, np.clip(lava * 1.3, 0, 1) * ss(1100, 800, vd))
+# lighter and darker ash layers on the upper cone and inside the crater
+_ash = np.sin(h / 2.6 + 3.0 * noise(45, 2, seed=510)) * (0.6 + 0.8 * np.clip(noise(30, 2, seed=511), -0.5, 0.7))
+_ashm = ss(185, 205, vd) * ss(620, 330, vd)
+col = mix(col, C(0.17, 0.145, 0.12), np.clip(_ash - 0.35, 0, 1) * 0.9 * _ashm)
+col *= (1 - 0.35 * np.clip(-_ash, 0, 1) * _ashm)[..., None]
 col *= (0.82 + 0.36 * n1)[..., None]
 out_col = np.where((h < 0)[..., None], under, np.where((h < 2.4)[..., None], beach, mix(beach, col, ss(2.4, 4.5, h))))
 land_alpha = ss(2.4, 4.5, h)
@@ -513,13 +529,26 @@ print("village lots", len(lots), "streets", len(streets))
 rgb = Image.fromarray(np.ascontiguousarray((np.clip(out_col, 0, 1) ** (1 / 2.2) * 255).astype(np.uint8).transpose(1, 0, 2)), "RGB").resize((4096, 4096), Image.LANCZOS)
 rgb.putalpha(Image.fromarray(np.ascontiguousarray((land_alpha * 255).astype(np.uint8).T), "L").resize((4096, 4096), Image.LANCZOS))
 rgb.save(os.path.join(OUT, "textures", "T_IslandColor.png"))
-# R = forest canopy density, G = surf on the seaward reef side, B = wet gravel at the waterfall, pool and brook
+# R = forest canopy density, G = surf on the seaward reef side, B = wet gravel at the waterfall, pool and brook,
+# A = bare lava ground (gets a basalt surface in the landscape material)
 # no painted forest floor where places.py keeps the trees out (330 m box around the plaza, soft edge)
 _vbox = np.maximum(np.abs(X - PLAZA[0]), np.abs(Y - PLAZA[1]))
 canopy = canopy * ss(315, 345, _vbox)
-_msk = np.stack([canopy * (h > 1.6), SURF * (h < 0), WETBED], -1)
-Image.fromarray(np.ascontiguousarray((np.clip(_msk, 0, 1) * 255).astype(np.uint8).transpose(1, 0, 2)), "RGB").resize((4096, 4096), Image.LANCZOS).save(
-    os.path.join(OUT, "textures", "T_IslandMasks.png"))
+# wet shore around the crater lake
+_shore = h + 1.2 * noise(500, 2, seed=613)
+WETBED = np.maximum(WETBED, ss(CRATER_LAKE + 4.0, CRATER_LAKE + 1.2, _shore) * ss(CRATER_LAKE - 9.0, CRATER_LAKE - 3.0, h) * (vd < 260))
+_msk = [canopy * (h > 1.6), SURF * (h < 0), WETBED, np.clip(lava * 1.3, 0, 1) * ss(1100, 800, vd)]
+# every channel on its own: Pillow multiplies RGB with alpha before it resizes an RGBA image, which erased the forest
+# floor, the surf and the gravel wherever alpha (lava) is 0
+_chan = [Image.fromarray(np.ascontiguousarray((np.clip(c_, 0, 1) * 255).astype(np.uint8).T), "L").resize((4096, 4096), Image.LANCZOS) for c_ in _msk]
+_mfile = os.path.join(OUT, "textures", "T_IslandMasks.png")
+Image.merge("RGBA", _chan).save(_mfile)
+_back = np.asarray(Image.open(_mfile))
+for _c, (_n, _src) in enumerate(zip(("forest floor", "surf", "gravel", "lava"), _msk)):
+    _want, _got = float(np.clip(_src, 0, 1).mean()), float(_back[..., _c].mean()) / 255
+    print(f"mask {_n}: mean {_want:.5f}, in the file {_got:.5f}")
+    if _want <= 0 or _got < 0.8 * _want:
+        raise SystemExit(f"T_IslandMasks: channel '{_n}' is lost or empty")
 # seamless, smooth noise for the forest floor (band-passed white noise; T_MacroNoise has flat steps and a seam,
 # which showed as square tiles)
 _f = np.hypot(np.fft.fftfreq(512)[:, None], np.fft.fftfreq(512)[None, :]) * 512

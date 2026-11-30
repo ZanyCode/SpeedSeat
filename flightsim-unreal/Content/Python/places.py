@@ -601,32 +601,42 @@ def build(ctx):
                 inst(rr.choice(rocks_), (x_ * 100, y_ * 100, (H(x_, y_) + 0.12 * size_) * 100), rr.uniform(0, 360), (size_, size_, size_ * rr.uniform(0.75, 1.0)),
                      ((0, m_rock),), folder="Places/Waterfall", pitch=rr.uniform(-15, 15), roll=rr.uniform(-15, 15))
 
-            for k_ in range(64):
-                t_ = 2 * math.pi * (k_ + rr.uniform(-0.4, 0.4)) / 64
+            # pool: groups of 1 to 5 stones with uneven gaps, some half in the water, now and then a big one
+            # (one stone every few metres looked like the edging of a flower bed)
+            t_ = rr.uniform(0, 0.3)
+            while t_ < 2 * math.pi:
                 r_ = 4.0
                 while r_ < 22:
                     qn, qa = 17.0 + r_ * math.cos(t_), r_ * math.sin(t_)
-                    x_, y_ = e0x + nx_ * qn - ny_ * qa, e0y + ny_ * qn + nx_ * qa
-                    if H(x_, y_) > pool_z - 0.15:
+                    if H(e0x + nx_ * qn - ny_ * qa, e0y + ny_ * qn + nx_ * qa) > pool_z - 0.15:
                         break
                     r_ += 0.25
-                if r_ < 22 and rr.random() < 0.75:
-                    boulder(x_, y_, rr.choice((0.25, 0.35, 0.5, 0.5, 0.8, 1.1)))
-                    n_rock += 1
+                if r_ < 22:
+                    big = rr.random() < 0.28
+                    for g_ in range(rr.choice((1, 2, 2, 3, 4, 5))):
+                        r2, t2 = r_ + rr.uniform(-1.9, 1.5), t_ + rr.uniform(-1.5, 1.5) / r_
+                        qn, qa = 17.0 + r2 * math.cos(t2), r2 * math.sin(t2)
+                        boulder(e0x + nx_ * qn - ny_ * qa, e0y + ny_ * qn + nx_ * qa,
+                                rr.uniform(1.1, 1.9) if big and g_ == 0 else rr.choice((0.2, 0.3, 0.4, 0.55, 0.8)))
+                        n_rock += 1
+                t_ += rr.choice((0.12, 0.2, 0.3, 0.5, 0.75))
             (sx_, sy_), (s2x, s2y) = wf["top_stream"][16][:2], wf["top_stream"][13][:2]
             for k_ in range(16):
                 f_ = rr.uniform(-0.15, 0.45)
                 boulder(sx_ + (s2x - sx_) * f_ + rr.uniform(-2.6, 2.6), sy_ + (s2y - sy_) * f_ + rr.uniform(-2.6, 2.6), rr.choice((0.4, 0.6, 0.8, 1.1, 1.4)))
                 n_rock += 1
-            for pts_, lo_, hi_, step_ in ((wf["brook"][2:], 2.0, 3.4, 1), (wf["top_stream"][2:17], 2.6, 4.0, 1)):
-                for k_ in range(0, len(pts_) - 1, step_):
-                    (x0_, y0_), (x1_, y1_) = pts_[k_][:2], pts_[k_ + 1][:2]
-                    d_ = math.hypot(x1_ - x0_, y1_ - y0_) or 1.0
-                    for side_ in (-1, 1):
-                        if rr.random() < 0.6:
-                            o_ = side_ * rr.uniform(lo_, hi_)
-                            boulder(x0_ - (y1_ - y0_) / d_ * o_, y0_ + (x1_ - x0_) / d_ * o_, rr.choice((0.18, 0.25, 0.35, 0.5, 0.7)))
+            for pts_, lo_, hi_ in ((wf["brook"][2:], 1.4, 3.4), (wf["top_stream"][2:17], 1.8, 4.0)):
+                for side_ in (-1, 1):
+                    k_ = rr.randint(0, 2)
+                    while k_ < len(pts_) - 1:
+                        (x0_, y0_), (x1_, y1_) = pts_[k_][:2], pts_[k_ + 1][:2]
+                        d_ = math.hypot(x1_ - x0_, y1_ - y0_) or 1.0
+                        for _g in range(rr.choice((1, 2, 3, 4))):
+                            o_, f_ = side_ * rr.uniform(lo_, hi_), rr.uniform(-0.6, 0.9)
+                            boulder(x0_ + (x1_ - x0_) * f_ - (y1_ - y0_) / d_ * o_, y0_ + (y1_ - y0_) * f_ + (x1_ - x0_) / d_ * o_,
+                                    rr.choice((0.18, 0.25, 0.35, 0.5, 0.7, 1.0)))
                             n_rock += 1
+                        k_ += rr.choice((1, 2, 3, 5))
         log(f"waterfall: {n_rock} boulders")
         log(f"waterfall: {len(wmesh)} meshes, lip {wf['lip_z']:.1f} m, pool {pool_z:.1f} m, brook {len(wf['brook'])} points")
         # no trees in the basin, the brook and the channel, and a free view down the valley

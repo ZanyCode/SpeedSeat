@@ -211,20 +211,20 @@ def fall(name, a0, half_top, half_foot, speed, seed):
 for k, (a0, ht, hf, v) in enumerate(((0.0, 2.7, 3.7, 3.4), (0.4, 1.5, 2.3, 4.0), (-2.6, 0.6, 1.2, 3.8), (2.7, 0.5, 1.0, 3.6))):
     fall(f"WF_Fall_{k}", a0, ht, hf, v, 40 + k)
 # ------------------------------------------------------------------ boulders
-for k in range(4):
-    rng = random.Random(70 + k)
+for k in range(6):
+    rng = random.Random(90 + 7 * k)
     bm = bmesh.new()
     bmesh.ops.create_icosphere(bm, subdivisions=4, radius=1.0)
     off = Vector((rng.uniform(0, 50), rng.uniform(0, 50), rng.uniform(0, 50)))
-    sx, sy, sz = rng.uniform(1.0, 1.3), rng.uniform(0.8, 1.0), rng.uniform(0.6, 0.8)
-    cuts = [(Vector((rng.gauss(0, 1), rng.gauss(0, 1), rng.gauss(0, 1))).normalized(), rng.uniform(0.62, 0.85)) for _ in range(9)]
+    sx, sy, sz = rng.uniform(0.9, 1.45), rng.uniform(0.65, 1.1), rng.uniform(0.5, 1.0)
+    cuts = [(Vector((rng.gauss(0, 1), rng.gauss(0, 1), rng.gauss(0, 1))).normalized(), rng.uniform(0.42, 0.78)) for _ in range(rng.randint(10, 15))]
     for v in bm.verts:
         c = v.co.copy()
         for nrm, lim in cuts:                                  # flat broken faces
             over = c.dot(nrm) - lim
             if over > 0:
-                c -= nrm * over * 0.9
-        c *= 1 + 0.10 * mnoise.noise(c * 1.7 + off) + 0.035 * mnoise.noise(c * 6.0 + off)
+                c -= nrm * over * 0.97
+        c *= 1 + 0.12 * mnoise.noise(c * 1.4 + off) + 0.03 * mnoise.noise(c * 7.0 + off)
         v.co = Vector((c.x * sx, c.y * sy, c.z * sz))
     uv = bm.loops.layers.uv.new("UVMap")
     bm.normal_update()
