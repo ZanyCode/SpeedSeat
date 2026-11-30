@@ -59,6 +59,64 @@ namespace
 	}
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FAudioBedsTest, "SpeedSeat.Audio.Beds", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FAudioBedsTest::RunTest(const FString&)
+{
+	// Beds made of generated clips (constant level) at a low sample rate. Clips are never freed in the game, because
+	// background reads may still use them; the same here.
+	using namespace FlightAudio;
+	const float TestRate = 1000.f;
+	auto MakeClip = [&](float Seconds)
+	{
+		FClip* Clip = new FClip();
+		Clip->N = int32(Seconds * TestRate);
+		Clip->Bytes.SetNumUninitialized(int64(Clip->N) * 2);
+		int16* Data = reinterpret_cast<int16*>(Clip->Bytes.GetData());
+		for (int32 i = 0; i < Clip->N; ++i) Data[i] = 8192;   // 0.25
+		Clip->S = Data;
+		return Clip;
+	};
+	for (uint32 Seed = 1; Seed <= 5; ++Seed)
+	{
+		FRng R(Seed * 7919u);
+		FGrainBed Bed;
+		Bed.Init({ MakeClip(180.f), MakeClip(270.f), MakeClip(100.f) }, 1.f, 1.f, R, TestRate);
+		const int32 NumSlots = Bed.Slots.Num();
+		TestEqual(TEXT("sections of 180 + 270 + 100 s"), NumSlots, 6);
+		TArray<TPair<const FClip*, int32>> Played;
+		Played.Add({ Bed.A.Clip, Bed.A.Start });
+		float Lowest = 1e9f, Highest = 0.f;
+		for (int32 i = 0; i < int32(TestRate * 3600.f) && Played.Num() < NumSlots * 4; ++i)
+		{
+			const float Y = Bed.Next(R, TestRate);
+			Lowest = FMath::Min(Lowest, Y);
+			Highest = FMath::Max(Highest, Y);
+			const TPair<const FClip*, int32> Now(Bed.A.Clip, Bed.A.Start);
+			if (Now != Played.Last()) Played.Add(Now);
+		}
+		TestEqual(TEXT("four full rounds were played"), Played.Num(), NumSlots * 4);
+		for (int32 Round = 0; Round + NumSlots <= Played.Num(); Round += NumSlots)
+		{
+			TSet<TPair<const FClip*, int32>> Unique;
+			for (int32 k = 0; k < NumSlots; ++k) Unique.Add(Played[Round + k]);
+			TestEqual(TEXT("every section once per round"), Unique.Num(), NumSlots);
+		}
+		TestTrue(TEXT("no gap in the sound"), Lowest > 0.24f);
+		TestTrue(TEXT("crossfades are not louder than an equal-power sum"), Highest < 0.25f * 1.4143f + 0.001f);
+	}
+	// little material: short random pieces, also without gaps
+	FRng R(5u);
+	FGrainBed Short;
+	Short.Init({ MakeClip(30.f) }, 1.f, 0.85f, R, TestRate);
+	float Lowest = 1e9f;
+	for (int32 i = 0; i < int32(TestRate * 600.f); ++i) Lowest = FMath::Min(Lowest, Short.Next(R, TestRate));
+	TestTrue(TEXT("short clip plays without gaps"), Lowest > 0.24f);
+	FGrainBed Empty;
+	Empty.Init({}, 1.f, 1.f, R, TestRate);
+	TestEqual(TEXT("no clip is silent"), Empty.Next(R, TestRate), 0.f);
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FAudioRenderTest, "SpeedSeat.Audio.Render", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 bool FAudioRenderTest::RunTest(const FString&)
 {

@@ -1,4 +1,8 @@
 #include "FlightAudio.h"
+#include "Async/Async.h"
+#include "Async/MappedFileHandle.h"
+#include "GenericPlatform/GenericPlatformFile.h"
+#include "HAL/PlatformFileManager.h"
 
 #include "Camera/PlayerCameraManager.h"
 #include "Kismet/GameplayStatics.h"
@@ -118,10 +122,38 @@ namespace FlightAudio
 
 namespace FlightAudio
 {
+	void FClip::Touch(int64 From, int64 Count) const
+	{
+		const int64 End = FMath::Min<int64>(From + Count, N);
+		volatile int16 Sink = 0;
+		for (int64 i = FMath::Max<int64>(From, 0); i < End; i += 2048) Sink = S[i];   // one read per 4 KB page
+		(void)Sink;
+	}
+
+	void FClip::TouchAsync(int64 From, int64 Count) const
+	{
+		// clips are never freed, so the task may outlive the voice that asked for it
+		Async(EAsyncExecution::ThreadPool, [this, From, Count]() { Touch(From, Count); });
+	}
+
 	FSampleBank& FSampleBank::Get()
 	{
-		static FSampleBank B;
-		return B;
+		static FSampleBank* Bank = new FSampleBank();   // never deleted: voices and tasks may still read at shutdown
+		return *Bank;
+	}
+
+	TArray<const FClip*> FSampleBank::FindAll(const TCHAR* Prefix) const
+	{
+		TArray<FString> Names;
+		for (const TPair<FName, FClip*>& P : Clips)
+		{
+			const FString Name = P.Key.ToString();
+			if (Name.StartsWith(Prefix) && P.Value->N > 48000 / 10) Names.Add(Name);
+		}
+		Names.Sort();
+		TArray<const FClip*> Out;
+		for (const FString& Name : Names) Out.Add(Clips.FindRef(FName(*Name)));
+		return Out;
 	}
 
 	void FSampleBank::LoadAll()
@@ -131,55 +163,170 @@ namespace FlightAudio
 		const FString Dir = FPaths::Combine(FPaths::ProjectContentDir(), TEXT("Data"), TEXT("audio"));
 		TArray<FString> Files;
 		IFileManager::Get().FindFiles(Files, *FPaths::Combine(Dir, TEXT("*.wav")), true, false);
+		int32 Mapped = 0;
+		int64 InRam = 0;
 		for (const FString& F : Files)
 		{
-			TArray<uint8> Bytes;
-			if (!FFileHelper::LoadFileToArray(Bytes, *FPaths::Combine(Dir, F)) || Bytes.Num() < 44) continue;
-			// minimal RIFF parser: find "data", expect PCM 16 bit mono
-			int32 P = 12, DataOff = -1, DataLen = 0;
-			int16 Channels = 1;
-			while (P + 8 <= Bytes.Num())
+			const FString Path = FPaths::Combine(Dir, F);
+			FClip* Clip = new FClip();
+			const uint8* Data = nullptr;
+			int64 Size = 0;
+			IMappedFileHandle* Handle = nullptr;
+			IMappedFileRegion* Region = nullptr;
+			FOpenMappedResult Res = FPlatformFileManager::Get().GetPlatformFile().OpenMappedEx(*Path);
+			if (Res.HasValue())
 			{
-				const uint32 Id = *reinterpret_cast<const uint32*>(&Bytes[P]);
-				const int32 Len = *reinterpret_cast<const int32*>(&Bytes[P + 4]);
-				if (Id == 0x20746d66 /* "fmt " */) Channels = *reinterpret_cast<const int16*>(&Bytes[P + 10]);
-				if (Id == 0x61746164 /* "data" */) { DataOff = P + 8; DataLen = FMath::Min(Len, Bytes.Num() - DataOff); break; }
+				Handle = Res.StealValue().Release();
+				Region = Handle ? Handle->MapRegion(0, Handle->GetFileSize()) : nullptr;
+				if (Region)
+				{
+					Data = Region->GetMappedPtr();
+					Size = Region->GetMappedSize();
+				}
+			}
+			if (!Data)
+			{
+				delete Region;
+				delete Handle;
+				Region = nullptr;
+				Handle = nullptr;
+				if (!FFileHelper::LoadFileToArray(Clip->Bytes, *Path))
+				{
+					delete Clip;
+					continue;
+				}
+				Data = Clip->Bytes.GetData();
+				Size = Clip->Bytes.Num();
+			}
+			// minimal RIFF parser: find "fmt " and "data"; only PCM 16 bit mono is accepted
+			int64 P = 12, DataOff = -1, DataLen = 0;
+			uint16 Format = 0, Channels = 0, Bits = 0;
+			auto U16 = [&](int64 O) { uint16 V; FMemory::Memcpy(&V, Data + O, 2); return V; };
+			auto U32 = [&](int64 O) { uint32 V; FMemory::Memcpy(&V, Data + O, 4); return V; };
+			while (Size >= 44 && P + 8 <= Size)
+			{
+				const uint32 Id = U32(P);
+				const int64 Len = U32(P + 4);
+				if (Id == 0x20746d66 /* "fmt " */ && P + 24 <= Size)
+				{
+					Format = U16(P + 8);
+					Channels = U16(P + 10);
+					Bits = U16(P + 22);
+				}
+				if (Id == 0x61746164 /* "data" */)
+				{
+					DataOff = P + 8;
+					DataLen = FMath::Min(Len, Size - DataOff);
+					break;
+				}
 				P += 8 + Len + (Len & 1);
 			}
-			if (DataOff < 0) continue;
-			const int16* S = reinterpret_cast<const int16*>(&Bytes[DataOff]);
-			const int32 N = DataLen / 2 / FMath::Max<int32>(Channels, 1);
-			TArray<float>& Out = Clips.Add(FName(*FPaths::GetBaseFilename(F)));
-			Out.SetNumUninitialized(N);
-			for (int32 i = 0; i < N; ++i) Out[i] = S[i * Channels] / 32768.f;
+			if (DataOff < 0 || (Format != 1 && Format != 0xFFFE) || Channels != 1 || Bits != 16 || (DataOff & 1))
+			{
+				UE_LOG(LogTemp, Warning, TEXT("Sound recording skipped (not 16 bit mono PCM): %s"), *F);
+				delete Region;
+				delete Handle;
+				delete Clip;
+				continue;
+			}
+			Clip->S = reinterpret_cast<const int16*>(Data + DataOff);
+			Clip->N = int32(FMath::Min<int64>(DataLen / 2, MAX_int32));
+			if (Region) ++Mapped;
+			else InRam += Size;
+			Clips.Add(FName(*FPaths::GetBaseFilename(F)), Clip);   // handle and region stay open on purpose
 		}
-		UE_LOG(LogTemp, Display, TEXT("Sound recordings loaded: %d"), Clips.Num());
+		UE_LOG(LogTemp, Display, TEXT("Sound recordings: %d (%d memory-mapped, %.0f MB in RAM)"), Clips.Num(), Mapped, InRam / 1048576.0);
+	}
+
+	void FGrainBed::Init(const TArray<const FClip*>& InClips, float InGain, float InRate, FRng& R, float Sr)
+	{
+		Slots.Reset();
+		Bag.Reset();
+		Gain = InGain;
+		Rate = InRate;
+		for (const FClip* Clip : InClips)
+		{
+			if (!Clip) continue;
+			const int32 Num = FMath::Max(1, FMath::RoundToInt(Clip->N / (Sr * 90.f)));
+			for (int32 k = 0; k < Num; ++k)
+			{
+				FSlot Sl;
+				Sl.Clip = Clip;
+				Sl.Start = int32(int64(Clip->N) * k / Num);
+				Sl.Len = int32(int64(Clip->N) * (k + 1) / Num) - Sl.Start;
+				Slots.Add(Sl);
+			}
+		}
+		if (!IsSet()) return;
+		A = Draw(R, Sr);
+		// first section: start somewhere in its first half, so neighbouring emitters do not start alike
+		PosA = Long() ? A.Start + R.F() * 0.5 * A.Len : double(A.Start);
+		Left = PlayFrames(A, PosA, R, Sr);
+		A.Clip->Touch(int64(PosA), int64(Sr * 3.f));
+		A.Clip->TouchAsync(int64(PosA), int64(Left * Rate + Sr * 6.f));
+	}
+
+	FGrainBed::FSlot FGrainBed::Draw(FRng& R, float Sr)
+	{
+		if (!Long())
+		{
+			FSlot Sl = Slots[R.Int(0, Slots.Num() - 1)];
+			Sl.Start += int32(R.F() * FMath::Max(Sl.Len - int32(Sr * 16.f), 1));
+			return Sl;
+		}
+		if (Bag.Num() == 0)
+		{
+			for (int32 i = 0; i < Slots.Num(); ++i) Bag.Add(i);
+			for (int32 i = Bag.Num() - 1; i > 0; --i) Bag.Swap(i, R.Int(0, i));
+			// a new round must not start with the section that is still playing
+			const FSlot& First = Slots[Bag.Last()];
+			if (First.Clip == A.Clip && First.Start == A.Start) Bag.Swap(Bag.Num() - 1, 0);
+		}
+		return Slots[Bag.Pop()];
+	}
+
+	int32 FGrainBed::PlayFrames(const FSlot& Sl, double Pos, FRng& R, float Sr) const
+	{
+		// output frames until the crossfade starts; the crossfade still needs its length from this section
+		const double FadeS = Long() ? 4.0 : 1.5;
+		const double End = Long() ? double(Sl.Start) + Sl.Len : double(Sl.Clip->N) - 2.0;
+		const double Room = FMath::Max((End - Pos) / Rate - FadeS * Sr, 0.0);
+		return int32(Long() ? Room : FMath::Min(Room, double(R.Range(5.f, 14.f) * Sr)));
 	}
 
 	float FGrainBed::Next(FRng& R, float Sr)
 	{
-		if (!Src) return 0.f;
-		const int32 N = Src->Num();
-		auto Pick = [&]() { return double(R.F()) * FMath::Max(N - int32(Sr * 16.f), 1); };
+		if (!A.Clip) return 0.f;
+		if (!bFading && !bNextReady && Left < int32(Sr * 10.f))
+		{
+			// choose the next section early and read it in the background
+			B = Draw(R, Sr);
+			PosB = B.Start;
+			bNextReady = true;
+			B.Clip->TouchAsync(B.Start, Long() ? int64(B.Len) : int64(Sr * 18.f));
+		}
 		if (Left <= 0 && !bFading)
 		{
-			PosB = Pick();
 			bFading = true;
 			Fade = 1.f;
 		}
-		const float Step = 1.f / (1.5f * Sr);
-		auto Smp = [&](double Pos) { const int32 I = int32(Pos); return (I >= 0 && I + 1 < N) ? FMath::Lerp((*Src)[I], (*Src)[I + 1], float(Pos - I)) : 0.f; };
-		float Y = Smp(PosA) * FMath::Sqrt(Fade);
+		float Y = A.Clip->At(PosA) * FMath::Sqrt(FMath::Clamp(Fade, 0.f, 1.f));
 		if (bFading)
 		{
-			Y += Smp(PosB) * FMath::Sqrt(1.f - Fade);
+			Y += B.Clip->At(PosB) * FMath::Sqrt(FMath::Clamp(1.f - Fade, 0.f, 1.f));
 			PosB += Rate;
-			Fade -= Step;
-			if (Fade <= 0.f) { PosA = PosB; bFading = false; Fade = 1.f; Left = int32(R.Range(5.f, 14.f) * Sr); }
+			Fade -= 1.f / ((Long() ? 4.f : 1.5f) * Sr);
 		}
 		PosA += Rate;
-		if (PosA >= N - 2) { PosA = Pick(); }
 		--Left;
+		if (bFading && Fade <= 0.f)
+		{
+			A = B;
+			PosA = PosB;
+			bFading = bNextReady = false;
+			Fade = 1.f;
+			Left = PlayFrames(A, PosA, R, Sr);
+		}
 		return Y * Gain;
 	}
 
@@ -195,9 +342,13 @@ namespace FlightAudio
 			Rate = R.Range(0.94f, 1.06f);
 			G = Gain * R.Range(0.55f, 1.f);
 		}
-		const int32 I = int32(Pos);
-		if (I + 1 >= Cur->Num()) { Cur = nullptr; Wait = R.Range(MinWait, MaxWait); return 0.f; }
-		const float Y = FMath::Lerp((*Cur)[I], (*Cur)[I + 1], float(Pos - I)) * G;
+		if (int32(Pos) + 1 >= Cur->N)
+		{
+			Cur = nullptr;
+			Wait = R.Range(MinWait, MaxWait);
+			return 0.f;
+		}
+		const float Y = Cur->At(Pos) * G;
 		Pos += Rate;
 		return Y;
 	}
@@ -442,28 +593,61 @@ FAmbientSoundGen::FAmbientSoundGen(EAmbientKind InKind, uint32 Seed, int32 InRol
 void FAmbientSoundGen::SetupRecordings()
 {
 	using namespace FlightAudio;
-	const FSampleBank& B = FSampleBank::Get();
-	auto Bed = [&](FGrainBed& G, const TCHAR* Name, float Gain, float Rate = 1.f)
+	const FSampleBank& Bank = FSampleBank::Get();
+	// The new clip set <Prefix>* if it is there, otherwise the old single clip. Returns true for the new set.
+	auto Bed = [&](FGrainBed& G, const TCHAR* Prefix, const TCHAR* Old, float Gain, float OldRate = 1.f, int32 Part = -1)
 	{
-		G.Src = B.Find(Name);
-		G.Gain = Gain;
-		G.Rate = Rate;
-		if (G.Src) { G.PosA = R.F() * FMath::Max(G.Src->Num() - 48000 * 16, 1); G.Left = int32(R.Range(2.f, 10.f) * Sr); }
-		return G.Src != nullptr;
+		TArray<const FClip*> Set = Bank.FindAll(Prefix);
+		const bool bNew = Set.Num() > 0;
+		if (Part >= 0 && Set.Num() >= 4)
+		{
+			TArray<const FClip*> Half;
+			for (int32 k = 0; k < Set.Num(); ++k) if (k % 2 == Part) Half.Add(Set[k]);
+			Set = MoveTemp(Half);
+		}
+		if (!bNew && Old)
+		{
+			if (const FClip* Clip = Bank.Find(Old)) Set.Add(Clip);
+		}
+		G.Init(Set, Gain, bNew ? 1.f : OldRate, R, Sr);
+		return bNew;
+	};
+	auto Start = [&](FOneShots& O, float Gain, float W0, float W1)
+	{
+		for (const FClip* Clip : O.Srcs) Clip->TouchAsync(0, Clip->N);
+		O.Gain = Gain;
+		O.MinWait = W0;
+		O.MaxWait = W1;
+		O.Wait = R.Range(W0 * 0.3f, W1);
 	};
 	auto Shots = [&](FOneShots& O, std::initializer_list<const TCHAR*> Names, float Gain, float W0, float W1)
 	{
-		for (const TCHAR* N : Names) if (const TArray<float>* S = B.Find(N)) O.Srcs.Add(S);
-		O.Gain = Gain; O.MinWait = W0; O.MaxWait = W1; O.Wait = R.Range(W0 * 0.3f, W1);
+		for (const TCHAR* Name : Names)
+		{
+			if (const FClip* Clip = Bank.Find(Name)) O.Srcs.Add(Clip);
+		}
+		Start(O, Gain, W0, W1);
 	};
 	switch (Kind)
 	{
-	case EAmbientKind::SurfBeach: bRecBeds = Bed(RecDay, TEXT("beach_waves"), 1.0f); break;
-	case EAmbientKind::SurfReef: bRecBeds = Bed(RecDay, TEXT("waves_crushing"), 1.0f, 0.85f) | Bed(RecDay2, TEXT("beach_waves"), 0.6f, 0.8f); break;
-	case EAmbientKind::SurfCliff: bRecBeds = Bed(RecDay, TEXT("waves_crushing"), 1.1f, 0.9f); break;
-	case EAmbientKind::Waterfall: bRecBeds = Bed(RecDay, TEXT("waterfall_rapids"), 1.2f); break;
+	case EAmbientKind::SurfBeach:
+		Bed(RecDay, TEXT("surf_beach_"), TEXT("beach_waves"), 1.0f);
+		bRecBeds = RecDay.IsSet();
+		break;
+	case EAmbientKind::SurfReef:
+		if (!Bed(RecDay, TEXT("surf_reef_"), TEXT("waves_crushing"), 1.0f, 0.85f)) Bed(RecDay2, TEXT("surf_beach_"), TEXT("beach_waves"), 0.6f, 0.8f);
+		bRecBeds = RecDay.IsSet() || RecDay2.IsSet();
+		break;
+	case EAmbientKind::SurfCliff:
+		Bed(RecDay, TEXT("surf_cliff_"), TEXT("waves_crushing"), 1.1f, 0.9f);
+		bRecBeds = RecDay.IsSet();
+		break;
+	case EAmbientKind::Waterfall:
+		Bed(RecDay, TEXT("waterfall_"), TEXT("waterfall_rapids"), 1.2f);
+		bRecBeds = RecDay.IsSet();
+		break;
 	case EAmbientKind::Gulls:
-		Bed(RecDay, TEXT("beach_waves"), 0.35f);
+		Bed(RecDay, TEXT("surf_beach_"), TEXT("beach_waves"), 0.35f);
 		Shots(RecCalls, { TEXT("gull_1"), TEXT("gull_2"), TEXT("gull_herring") }, 0.9f, 2.f, 14.f);
 		bRecBeds = RecCalls.Srcs.Num() > 0;
 		break;
@@ -472,14 +656,26 @@ void FAmbientSoundGen::SetupRecordings()
 	case EAmbientKind::Palms:
 	{
 		const float G = Kind == EAmbientKind::Jungle ? 1.f : 0.55f;
-		const bool bDay = Bed(RecDay, TEXT("jungle_day"), G) | Bed(RecDay2, TEXT("jungle_dawn"), G * 0.6f);
-		const bool bNight = Bed(RecNight, TEXT("frogs_night_chorus"), G * 0.8f);
-		if (!RecNight.Src) Bed(RecNight, TEXT("pond_night"), G * 0.8f);
-		bRecBeds = bDay && bNight;
+		const int32 Part = Kind == EAmbientKind::Jungle ? -1 : Kind == EAmbientKind::DryForest ? 0 : 1;   // half of the clips each
+		if (!Bed(RecDay, TEXT("jungle_day_"), TEXT("jungle_day"), G, 1.f, Part)) Bed(RecDay2, TEXT("jungle_dawn_"), TEXT("jungle_dawn"), G * 0.6f);
+		Bed(RecNight, TEXT("jungle_night_"), TEXT("frogs_night_chorus"), G * 0.8f, 1.f, Part);
+		if (!RecNight.IsSet()) Bed(RecNight, TEXT("jungle_night_"), TEXT("pond_night"), G * 0.8f);
+		bRecBeds = (RecDay.IsSet() || RecDay2.IsSet()) && RecNight.IsSet();
 		break;
 	}
 	case EAmbientKind::Village:
 		Shots(RecMorning, { TEXT("rooster_1"), TEXT("rooster_2") }, 0.8f, 15.f, 70.f);
+		Bed(RecDay, TEXT("village_day_"), nullptr, 0.8f);
+		Bed(RecNight, TEXT("village_night_"), nullptr, 0.7f);
+		if (RecNight.IsSet()) Bed(RecNight2, TEXT("jungle_night_"), nullptr, 0.25f);   // only one night recording: quiet jungle below
+		bRecVillage = bRecBeds = RecDay.IsSet() && RecNight.IsSet();
+		RecDogs.Srcs = Bank.FindAll(TEXT("dog_"));
+		Start(RecDogs, 0.7f, 20.f, 90.f);
+		if (Role == 3)   // one church
+		{
+			RecBell.Srcs = Bank.FindAll(TEXT("church_bell_"));
+			Start(RecBell, 0.6f, 300.f, 900.f);
+		}
 		break;
 	default: break;
 	}
@@ -490,7 +686,11 @@ void FAmbientSoundGen::StartCall(FVoice& Vc, int32 Slot)
 	struct FW { ECall C; float W; };
 	FW Opt[8];
 	int32 No = 0;
-	auto Add = [&](ECall C, float W) { if (No < 8) Opt[No++] = { C, W }; };
+	auto Add = [&](ECall C, float W)
+	{
+		if ((C == Voices && bRecVillage) || (C == Bark && RecDogs.Srcs.Num() > 0)) return;   // recorded instead
+		if (No < 8) Opt[No++] = { C, W };
+	};
 	const bool bNight = IsNight(), bDusk = IsDusk();
 	switch (Kind)
 	{
@@ -934,7 +1134,15 @@ void FAmbientSoundGen::Render(float* OutMono, int32 Frames)
 	{
 		const int32 H = FMath::FloorToInt(Hour);
 		if (LastBellHour < 0) LastBellHour = H;
-		else if (H != LastBellHour) { LastBellHour = H; if (H >= 7 && H <= 21) bBellPending = true; }
+		else if (H != LastBellHour)
+		{
+			LastBellHour = H;
+			if (H >= 7 && H <= 21)
+			{
+				if (RecBell.Srcs.Num() > 0) RecBell.Wait = 0.f;   // a recorded bell on the hour (without the strike count)
+				else bBellPending = true;
+			}
+		}
 	}
 	NightMix += ((IsNight() ? 1.f : 0.f) - NightMix) * FMath::Min(1.f, Frames * Dt / 20.f);
 	const bool bAnimalsRecorded = bRecBeds && (Kind == EAmbientKind::Jungle || Kind == EAmbientKind::DryForest || Kind == EAmbientKind::Palms || Kind == EAmbientKind::Gulls);
@@ -945,7 +1153,7 @@ void FAmbientSoundGen::Render(float* OutMono, int32 Frames)
 		{
 			const bool bSurf = Kind == EAmbientKind::SurfBeach || Kind == EAmbientKind::SurfReef || Kind == EAmbientKind::SurfCliff || Kind == EAmbientKind::Waterfall;
 			if (bSurf || Kind == EAmbientKind::Gulls) S += RecDay.Next(R, Sr) + RecDay2.Next(R, Sr);
-			else S += (RecDay.Next(R, Sr) + RecDay2.Next(R, Sr)) * (1.f - NightMix) + RecNight.Next(R, Sr) * NightMix;
+			else S += (RecDay.Next(R, Sr) + RecDay2.Next(R, Sr)) * (1.f - NightMix) + (RecNight.Next(R, Sr) + RecNight2.Next(R, Sr)) * NightMix;
 			S += RecCalls.Next(R, Dt);
 			if (!bSurf && Kind != EAmbientKind::Gulls) S += Bed() * 0.5f;   // leaf rustle stays synthetic
 		}
@@ -953,7 +1161,12 @@ void FAmbientSoundGen::Render(float* OutMono, int32 Frames)
 		{
 			S = Bed();
 		}
-		if (Kind == EAmbientKind::Village && Hour > 5.f && Hour < 9.f) S += RecMorning.Next(R, Dt);
+		if (Kind == EAmbientKind::Village)
+		{
+			if (Hour > 5.f && Hour < 9.f) S += RecMorning.Next(R, Dt);
+			S += RecDogs.Next(R, Dt);
+			if (RecBell.Cur || (Hour >= 7.f && Hour < 22.f)) S += RecBell.Next(R, Dt);   // no new bell at night
+		}
 		for (int32 v = 0; v < (bAnimalsRecorded ? 0 : NumVoices); ++v)
 		{
 			FVoice& Vc = V[v];

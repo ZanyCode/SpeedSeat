@@ -7,8 +7,8 @@
 #include "FlightAudio.generated.h"
 
 /**
- * All sound of the flight sim is synthesised at runtime (48 kHz), so nothing loops and no
- * recordings / licences are needed:
+ * Aircraft sounds are synthesised at runtime (48 kHz). Nature and village use field recordings where they
+ * exist (FSampleBank, see CREDITS.md), otherwise synthesis:
  *  - FAircraftSoundGen: engine (per-cylinder exhaust pulses into fixed exhaust resonances, load
  *    changes the timbre), propeller (blade-pass harmonics + blade slap), wind, stall horn, buffet,
  *    tyres, flap motor, clicks, crash. Cockpit / exterior mix with distance, pan and Doppler.
@@ -71,37 +71,69 @@ namespace FlightAudio
 
 namespace FlightAudio
 {
+	/** One recording, 16 bit mono. The samples stay in the memory-mapped file (or Bytes, if mapping failed). */
+	struct FClip
+	{
+		const int16* S = nullptr;
+		int32 N = 0;
+		TArray64<uint8> Bytes;
+		float At(double Pos) const
+		{
+			const int32 I = int32(Pos);
+			return (I >= 0 && I + 1 < N) ? FMath::Lerp(float(S[I]), float(S[I + 1]), float(Pos - I)) * (1.f / 32768.f) : 0.f;
+		}
+		/** Reads From..From+Count once, so that the pages are in memory before the audio thread needs them. */
+		void Touch(int64 From, int64 Count) const;
+		void TouchAsync(int64 From, int64 Count) const;
+	};
+
 	/**
 	 * Field recordings (Content/Data/audio/*.wav, mono 48 kHz 16 bit, made by Tools/prepare_audio.py from
-	 * free recordings, see CREDITS.md). Loaded once on the game thread before any voice starts.
+	 * free recordings, see CREDITS.md). Memory-mapped: the ambience set is ~1.1 GB, as float arrays in RAM it
+	 * would be twice that. Opened on the game thread before any voice starts, never freed.
 	 */
 	struct SPEEDSEATFLIGHT_API FSampleBank
 	{
 		static FSampleBank& Get();
 		void LoadAll();
-		const TArray<float>* Find(const TCHAR* Name) const { const TArray<float>* P = Clips.Find(FName(Name)); return P && P->Num() > 48000 / 10 ? P : nullptr; }
-		TMap<FName, TArray<float>> Clips;
+		const FClip* Find(const TCHAR* Name) const { FClip* const* P = Clips.Find(FName(Name)); return P && (*P)->N > 48000 / 10 ? *P : nullptr; }
+		/** All clips <Prefix><anything>, in name order ("jungle_day_" does not match the old clip "jungle_day"). */
+		TArray<const FClip*> FindAll(const TCHAR* Prefix) const;
+		TMap<FName, FClip*> Clips;
 		bool bLoaded = false;
 	};
 
-	/** Plays random 5-14 s pieces of a long recording with 1.5 s crossfades: no audible loop. */
+	/**
+	 * Background recording without an audible loop. With enough material: long sections (~60-135 s) of all clips in
+	 * shuffled order with 4 s crossfades, none twice before every one has played. With little material (a short
+	 * clip): random 5-14 s pieces with 1.5 s crossfades.
+	 */
 	struct FGrainBed
 	{
-		const TArray<float>* Src = nullptr;
+		struct FSlot { const FClip* Clip = nullptr; int32 Start = 0, Len = 0; };
+		TArray<FSlot> Slots;
+		TArray<int32> Bag;
+		FSlot A, B;
 		float Gain = 1.f, Rate = 1.f;
 		double PosA = 0.0, PosB = 0.0;
 		float Fade = 1.f;            // 1 = only A
-		int32 Left = 0;              // samples until the next piece
-		bool bFading = false;
+		int32 Left = 0;              // samples until the crossfade starts
+		bool bFading = false, bNextReady = false;
+		void Init(const TArray<const FClip*>& InClips, float InGain, float InRate, FRng& R, float Sr);
+		bool IsSet() const { return Slots.Num() > 0; }
 		float Next(FRng& R, float Sr);
+	private:
+		bool Long() const { return Slots.Num() >= 3; }
+		FSlot Draw(FRng& R, float Sr);
+		int32 PlayFrames(const FSlot& Sl, double Pos, FRng& R, float Sr) const;
 	};
 
 	/** One recorded call at a time with random pauses and +-6 % pitch. */
 	struct FOneShots
 	{
-		TArray<const TArray<float>*> Srcs;
+		TArray<const FClip*> Srcs;
 		float Gain = 1.f, MinWait = 2.f, MaxWait = 12.f;
-		const TArray<float>* Cur = nullptr;
+		const FClip* Cur = nullptr;
 		double Pos = 0.0;
 		float Rate = 1.f, Wait = 1.f, G = 1.f;
 		float Next(FRng& R, float Dt);
@@ -226,9 +258,10 @@ private:
 	int32 LastBellHour = -1;
 	bool bBellPending = false;
 	// recordings (if present): day / night beds and recorded calls
-	FlightAudio::FGrainBed RecDay, RecNight, RecDay2;
-	FlightAudio::FOneShots RecCalls, RecMorning;
+	FlightAudio::FGrainBed RecDay, RecNight, RecDay2, RecNight2;
+	FlightAudio::FOneShots RecCalls, RecMorning, RecDogs, RecBell;
 	bool bRecBeds = false;
+	bool bRecVillage = false;    // real voices in the village recordings: no synthetic ones
 	float NightMix = 0.f;
 	void SetupRecordings();
 
