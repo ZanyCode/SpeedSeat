@@ -1,4 +1,4 @@
-Changes: every recording was converted to mono 48 kHz, high-passed and adjusted in volume. Freesound recordings were also cut to the parts used, short one-shot sounds faded in and out. Steady insect tones were reduced in: jungle_day_2, jungle_day_3, jungle_day_4, jungle_day_5, jungle_day_6, jungle_day_7, jungle_day_8, jungle_night_1, jungle_night_2, jungle_night_3, jungle_night_4, jungle_night_5, jungle_night_6, jungle_night_7, surf_reef_2, village_day_1, village_day_2, village_day_3, village_day_4, village_day_6, village_day_7, village_night_1.
+Changes: every recording was converted to mono 48 kHz, high-passed and adjusted in volume. Freesound recordings were also cut to the parts used, the gull recordings to single calls, short one-shot sounds faded in and out. Steady insect tones were reduced in: jungle_day_2, jungle_day_3, jungle_day_4, jungle_day_5, jungle_day_6, jungle_day_7, jungle_day_8, jungle_night_1, jungle_night_2, jungle_night_3, jungle_night_4, jungle_night_5, jungle_night_6, jungle_night_7, surf_lagoon_1, village_day_1, village_day_2, village_day_3, village_day_4, village_day_6, village_dawn_1, village_night_1.
 
 jungle_day_1.wav: "Costa Rica Rainforest" by RTB45 (Freesound, 1-337 s), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), https://freesound.org/people/RTB45/sounds/459925/
 jungle_day_2.wav: "Amazon Jungle - Day" by RTB45 (Freesound, 1-395 s), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), https://freesound.org/people/RTB45/sounds/473569/
@@ -21,7 +21,7 @@ surf_beach_3.wav: "waves beach medium5 from balcony or heavy tropical storm.flac
 surf_beach_4.wav: "Tropical Island" by richwise (Freesound, 1-301 s), CC0 1.0 (http://creativecommons.org/publicdomain/zero/1.0/), https://freesound.org/people/richwise/sounds/451743/
 surf_beach_5.wav: "Tropical beach_waves on pebbled shore_2.wav" by lutherclement (Freesound, 1-186 s), CC0 1.0 (http://creativecommons.org/publicdomain/zero/1.0/), https://freesound.org/people/lutherclement/sounds/277480/
 surf_reef_1.wav: "Midway Island Surf" by GaryEdstrom (Freesound, 1-179 s), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), https://freesound.org/people/GaryEdstrom/sounds/164043/
-surf_reef_2.wav: "Distant Waves in the forest - Rorota Trail, French Guiana" by felix.blume (Freesound, 1-287 s), CC0 1.0 (http://creativecommons.org/publicdomain/zero/1.0/), https://freesound.org/people/felix.blume/sounds/868988/
+surf_lagoon_1.wav: "Distant Waves in the forest - Rorota Trail, French Guiana" by felix.blume (Freesound, 1-287 s), CC0 1.0 (http://creativecommons.org/publicdomain/zero/1.0/), https://freesound.org/people/felix.blume/sounds/868988/
 surf_reef_3.wav: "Ballena Beach - Costa Rica" by RTB45 (Freesound, 1-253 s), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), https://freesound.org/people/RTB45/sounds/459924/
 surf_cliff_1.wav: "WATRSurf_huge waves crash against a rocky shore_Tim Kahn_MKH80208030st" by tim.kahn (Freesound, 1-301 s), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), https://freesound.org/people/tim.kahn/sounds/784171/
 surf_cliff_2.wav: "WATRSurf_huge waves crash against a rocky shore_Tim Kahn_MKH80208030st" by tim.kahn (Freesound, 601-901 s), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), https://freesound.org/people/tim.kahn/sounds/784171/
@@ -41,7 +41,7 @@ village_day_3.wav: "Village indigenous ouskirts with bird, children playing foot
 village_day_4.wav: "village crowd active voices walla hanging out under mango trees loud children kids playing shouting Putti, Uganda, Africa 2016.wav" by kyles (Freesound, 1-303 s), CC0 1.0 (http://creativecommons.org/publicdomain/zero/1.0/), https://freesound.org/people/kyles/sounds/406932/
 village_day_5.wav: "Village atmosphere, people speaking, sheep, dog barking, children playing football far away and slight wind" by felix.blume (Freesound, 1-334 s), CC0 1.0 (http://creativecommons.org/publicdomain/zero/1.0/), https://freesound.org/people/felix.blume/sounds/779957/
 village_day_6.wav: "Zimbabwe, kylä / Zimbabwe, lively village, people talking, children playing, a rooster crowing" by YleArkisto (Freesound, 1-140 s), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), https://freesound.org/people/YleArkisto/sounds/303309/
-village_day_7.wav: "Dawn in a small village, in the Amazonian Rainforest" by felix.blume (Freesound, 1-284 s), CC0 1.0 (http://creativecommons.org/publicdomain/zero/1.0/), https://freesound.org/people/felix.blume/sounds/510179/
+village_dawn_1.wav: "Dawn in a small village, in the Amazonian Rainforest" by felix.blume (Freesound, 1-284 s), CC0 1.0 (http://creativecommons.org/publicdomain/zero/1.0/), https://freesound.org/people/felix.blume/sounds/510179/
 village_night_1.wav: "Evening Ambience: House Near Beach with Crickets and Waves" by Federico_Casazza (Freesound, 1-259 s), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), https://freesound.org/people/Federico_Casazza/sounds/803555/
 dog_01.wav: "dog barks in the distance 2" by rozhkovkirill (Freesound), CC0 1.0 (http://creativecommons.org/publicdomain/zero/1.0/), https://freesound.org/people/rozhkovkirill/sounds/724918/
 dog_02.wav: "dog barks in the distance 2" by rozhkovkirill (Freesound), CC0 1.0 (http://creativecommons.org/publicdomain/zero/1.0/), https://freesound.org/people/rozhkovkirill/sounds/724918/
@@ -55,17 +55,8 @@ church_bell_4.wav: "Bell of St. Joseph Church, Vela Luka" by GirlWithSoundRecord
 church_bell_5.wav: "Bell of St. Joseph Church, Vela Luka" by GirlWithSoundRecorder (Freesound), CC0 1.0 (http://creativecommons.org/publicdomain/zero/1.0/), https://freesound.org/people/GirlWithSoundRecorder/sounds/752358/
 church_bell_6.wav: "Bell of St. Joseph Church, Vela Luka" by GirlWithSoundRecorder (Freesound), CC0 1.0 (http://creativecommons.org/publicdomain/zero/1.0/), https://freesound.org/people/GirlWithSoundRecorder/sounds/752358/
 church_bell_7.wav: "bell of the Jasienica church" by organicmanpl (Freesound), CC0 1.0 (http://creativecommons.org/publicdomain/zero/1.0/), https://freesound.org/people/organicmanpl/sounds/745203/
-beach_waves.wav: "Ocean Waves on a Tropical Beach.ogg" by Jarrod stanley, CC0, https://commons.wikimedia.org/wiki/File%3AOcean%20Waves%20on%20a%20Tropical%20Beach.ogg
-waterfall_rapids.wav: "Florida Rapids.ogg" by Jarrod stanley, CC0, https://commons.wikimedia.org/wiki/File%3AFlorida%20Rapids.ogg
-frogs_night_chorus.wav: "Night Chorus of Frogs and Toads in Niger Delta.ogg" by ElemePodcast, CC BY 4.0, https://commons.wikimedia.org/wiki/File%3ANight%20Chorus%20of%20Frogs%20and%20Toads%20in%20Niger%20Delta.ogg
-gull_1.wav: "Gull 1.ogg" by avphillips, Public domain, https://commons.wikimedia.org/wiki/File%3AGull%201.ogg
-gull_2.wav: "Gull 2.ogg" by avphillips, Public domain, https://commons.wikimedia.org/wiki/File%3AGull%202.ogg
-gull_herring.wav: "XC707075 - European Herring Gull - Larus argentatus.mp3" by Sonothèque ADVL, CC0, https://commons.wikimedia.org/wiki/File%3AXC707075%20-%20European%20Herring%20Gull%20-%20Larus%20argentatus.mp3
+gull_call_01.wav to gull_call_12.wav: "Gull 1.ogg" by avphillips, Public domain, https://commons.wikimedia.org/wiki/File%3AGull%201.ogg
+gull_call_13.wav to gull_call_20.wav: "Gull 2.ogg" by avphillips, Public domain, https://commons.wikimedia.org/wiki/File%3AGull%202.ogg
+gull_call_21.wav to gull_call_40.wav: "XC707075 - European Herring Gull - Larus argentatus.mp3" by Sonothèque ADVL, CC0, https://commons.wikimedia.org/wiki/File%3AXC707075%20-%20European%20Herring%20Gull%20-%20Larus%20argentatus.mp3
 rooster_1.wav: "Medium rooster crowing.ogg" by alys, Public domain, https://commons.wikimedia.org/wiki/File%3AMedium%20rooster%20crowing.ogg
 rooster_2.wav: "Small rooster crowing.ogg" by alys, Public domain, https://commons.wikimedia.org/wiki/File%3ASmall%20rooster%20crowing.ogg
-jungle_dawn.wav: "RainforestDawnChorus Selaliparai DM.ogg" by DivyaCM, CC BY 4.0, https://commons.wikimedia.org/wiki/File%3ARainforestDawnChorus%20Selaliparai%20DM.ogg
-jungle_walk.wav: "Walk in the rainforest.ogg" by ezwa, Public domain, https://commons.wikimedia.org/wiki/File%3AWalk%20in%20the%20rainforest.ogg
-pond_night.wav: "Nature sounds ambience in a Dordogne pond.ogg" by Glaneur de sons., CC BY 3.0, https://commons.wikimedia.org/wiki/File%3ANature%20sounds%20ambience%20in%20a%20Dordogne%20pond.ogg
-waves_crushing.wav: "Oceanwavescrushing.ogg" by Luftrum, CC BY 3.0, https://commons.wikimedia.org/wiki/File%3AOceanwavescrushing.ogg
-waves_pebble.wav: "On a pebble beach.ogg" by earthcalling, Public domain, https://commons.wikimedia.org/wiki/File%3AOn%20a%20pebble%20beach.ogg
-jungle_day.wav: "404114 felix-blume toucans-singing-in-the-amazonian-rainforest-brazil.ogg" by Felix Blume, CC0, https://commons.wikimedia.org/wiki/File%3A404114%20felix-blume%20toucans-singing-in-the-amazonian-rainforest-brazil.ogg

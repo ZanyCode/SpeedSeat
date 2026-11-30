@@ -6,7 +6,7 @@ Two sources:
      (start, length) of a recording. Beds are loudness-normalised to -24 LUFS; rows with mode "detone" first go through
      Tools/detone_insects.py (removes cicada / cricket carpets, audio_check.py "Zirp-Teppich"). One-shots (kind "shot")
      are faded and peak-normalised to 0.6.
-  2. Downloads/audio/licenses.txt (Wikimedia Commons, Tools/fetch_commons_audio.py): the older clips, whole files.
+  2. Downloads/audio/licenses.txt (Wikimedia Commons, Tools/fetch_commons_audio.py): roosters (whole files) and gulls (cut into single calls).
 
 High-pass is a single gentle pole: the former double 2nd-order high-pass made a spectral step that audio_check.py
 reports as a "Dauerton" at 70-180 Hz.
@@ -77,8 +77,41 @@ for r in rows:
     print("ok", clip)
 
 # ---------------------------------------------------------------- 2. Wikimedia Commons whole files (licenses.txt)
+# Only the gulls and roosters are still used, the other Commons recordings were replaced by Freesound clips.
 TARGET = {"gull_1": -20, "gull_2": -20, "gull_herring": -20, "rooster_1": -20, "rooster_2": -20}
-HP = {"jungle_day": 140, "jungle_dawn": 140, "jungle_walk": 140, "frogs_night_chorus": 140, "pond_night": 140}
+
+
+def write_calls(src_wav, first):
+    """Cuts a gull recording into single calls (gull_call_NN.wav), so no call sequence is ever repeated."""
+    with wave.open(src_wav, "rb") as w:
+        x = np.frombuffer(w.readframes(w.getnframes()), "<i2").astype(np.float32)
+    b = 960                                                    # 20 ms
+    hi = np.diff(x, prepend=x[:1])                             # emphasises the calls over low rumble
+    e = 20 * np.log10(np.sqrt((hi[:len(hi) // b * b].reshape(-1, b) ** 2).mean(1)) + 1e-3)
+    lo, top = np.percentile(e, 10), np.percentile(e, 99)
+    on = e > lo + 0.4 * (top - lo)
+    k, i = first, 0
+    while i < len(on):
+        if not on[i]:
+            i += 1
+            continue
+        j = i
+        while j + 1 < len(on) and on[j + 1:j + 6].any():       # gaps up to 100 ms belong to the call
+            j += 1
+        if 0.14 <= (j - i + 1) * 0.02 <= 2.5:
+            y = x[max(0, i * b - 1440):(j + 1) * b + 2880].copy()
+            f0, f1 = min(480, len(y)), min(2400, len(y))
+            y[:f0] *= np.linspace(0, 1, f0)
+            y[-f1:] *= np.linspace(1, 0, f1)
+            y *= 0.6 * 32767 / max(float(np.abs(y).max()), 1.0)
+            with wave.open(os.path.join(DST, f"gull_call_{k:02d}.wav"), "wb") as w:
+                w.setnchannels(1); w.setsampwidth(2); w.setframerate(48000); w.writeframes(y.astype("<i2").tobytes())
+            k += 1
+        i = j + 1
+    return k
+
+
+calls = 1
 lic_file = os.path.join(SRC, "licenses.txt")
 for line in (open(lic_file, encoding="utf-8") if os.path.exists(lic_file) else []):
     parts = line.rstrip("\n").split("\t")
@@ -87,16 +120,25 @@ for line in (open(lic_file, encoding="utf-8") if os.path.exists(lic_file) else [
     fname, title, lic, artist, url = parts[:5]
     name = os.path.splitext(fname)[0]
     src = os.path.join(SRC, fname)
-    if not os.path.exists(src):
+    if name not in TARGET or not os.path.exists(src):
         continue
-    out = os.path.join(DST, name + ".wav")
-    lufs = TARGET.get(name, -24)
-    cmd = [ff, "-y", "-loglevel", "error", "-i", src, "-ac", "1", "-ar", "48000", "-af",
-           f"highpass=f={HP.get(name, 40)}:p=1,loudnorm=I={lufs}:TP=-2:LRA=11", "-c:a", "pcm_s16le", out]
-    subprocess.run(cmd, check=True)
-    lines.append(f"{name}.wav: \"{title[5:]}\" by {artist}, {lic}, {url}")
-    print("ok", name)
+    gull = name.startswith("gull_")
+    out = os.path.join(DST, name + (".raw.wav" if gull else ".wav"))
+    # gulls have nothing below 200 Hz, only wind and boat rumble (two poles, the clips are short one-shots)
+    hp = "highpass=f=200:p=2" if gull else "highpass=f=40:p=1"
+    subprocess.run([ff, "-y", "-loglevel", "error", "-i", src, "-ac", "1", "-ar", "48000", "-af",
+                    f"{hp},loudnorm=I={TARGET[name]}:TP=-2:LRA=11", "-ar", "48000", "-c:a", "pcm_s16le", out], check=True)
+    label = name + ".wav"
+    if gull:
+        n0, calls = calls, write_calls(out, calls)
+        os.remove(out)
+        if calls == n0:
+            print("no calls found in", name)
+            continue
+        label = f"gull_call_{n0:02d}.wav to gull_call_{calls - 1:02d}.wav"
+    lines.append(f"{label}: \"{title[5:]}\" by {artist}, {lic}, {url}")
+    print("ok", label)
 NOTE = ("Changes: every recording was converted to mono 48 kHz, high-passed and adjusted in volume. Freesound recordings were "
-        "also cut to the parts used, short one-shot sounds faded in and out. Steady insect tones were reduced in: "
+        "also cut to the parts used, the gull recordings to single calls, short one-shot sounds faded in and out. Steady insect tones were reduced in: "
         + ", ".join(r["clip"] for r in rows if r["kind"] == "bed" and r["mode"] == "detone") + ".")
 open(os.path.join(DST, "CREDITS-audio.txt"), "w", encoding="utf-8").write("\n".join([NOTE, ""] + lines) + "\n")

@@ -158,7 +158,7 @@ bool FAudioRenderTest::RunTest(const FString&)
 	WriteWav(TEXT("02_reise_sinkflug"), A, 2);
 
 	// 3: slow flight to the stall
-	A = RenderAircraft(25.f, ~0u, [](float T, FAircraftSoundParams& P)
+	auto StallScript = [](float T, FAircraftSoundParams& P)
 	{
 		P = Cruise();
 		P.Load = 0.15f; P.Rpm = 1600.f;
@@ -167,9 +167,13 @@ bool FAudioRenderTest::RunTest(const FString&)
 		P.StallWarning = FMath::Clamp((T - 8.f) / 8.f, 0.f, 1.f);
 		P.bStalled = T > 17.f && T < 20.f;
 		if (T > 20.f) { P.IasMs = 30.f + (T - 20.f) * 5.f; P.StallWarning = 0.2f; P.AlphaDeg = 5.f; }
-	});
+	};
+	A = RenderAircraft(25.f, ~0u, StallScript);
 	Stats(TEXT("03_stall"), A);
 	WriteWav(TEXT("03_stall"), A, 2);
+	A = RenderAircraft(25.f, 8u, StallScript);   // horn and buffet alone (bStalled from 17 s to 20 s)
+	Stats(TEXT("03_stall_solo"), A);
+	WriteWav(TEXT("03_stall_solo"), A, 2);
 
 	// 4: flaps out, touchdown, roll-out (runway), second touchdown on grass
 	A = RenderAircraft(30.f, ~0u, [](float T, FAircraftSoundParams& P)
@@ -242,7 +246,7 @@ bool FAudioRenderTest::RunTest(const FString&)
 	for (const FAmb& D : AmbOld) Amb.Add(D);
 	for (const FAmb& D : Amb)
 	{
-		FAmbientSoundGen G(D.K, 7, D.Role, Sr);
+		FAmbientSoundGen G(D.K, FCrc::StrCrc32(D.Name), D.Role, Sr);   // own seed per file
 		TArray<float> M;
 		M.SetNumZeroed(int32(D.Sec * Sr));
 		const int32 Block = 480;

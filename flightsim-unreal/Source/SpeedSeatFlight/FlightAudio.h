@@ -128,7 +128,7 @@ namespace FlightAudio
 		int32 PlayFrames(const FSlot& Sl, double Pos, FRng& R, float Sr) const;
 	};
 
-	/** One recorded call at a time with random pauses and +-6 % pitch. */
+	/** Recorded calls with random pauses and +-6 % pitch: one at a time, or groups of up to MaxGroup different calls. */
 	struct FOneShots
 	{
 		TArray<const FClip*> Srcs;
@@ -136,6 +136,8 @@ namespace FlightAudio
 		const FClip* Cur = nullptr;
 		double Pos = 0.0;
 		float Rate = 1.f, Wait = 1.f, G = 1.f;
+		int32 MaxGroup = 1, GroupLeft = 0;
+		const FClip* Last = nullptr;
 		float Next(FRng& R, float Dt);
 	};
 }
@@ -183,10 +185,11 @@ private:
 	float BladePhase = 0.f;
 	FlightAudio::FBiquad SlapBp;
 	// wind / buffet / ground
-	FlightAudio::FBiquad WindLo, WindHi, WindHi2, BuffetLp, RollLp, RollLp2;
+	FlightAudio::FBiquad WindLo, WindHi, WindHi2, BuffetLp, RattleBp, RollLp, RollLp2;
 	float ThumpEnv = 0.f, ThumpPh = 0.f, ThumpF = 50.f;
 	// horn / flaps
-	float HornPh = 0.f, HornJit = 0.f, FlapPh = 0.f;
+	float HornPh = 0.f, HornJit = 0.f, HornTo = 0.f, HornWait = 0.f, HornLfo = 0.f, FlapPh = 0.f;
+	float BufWait = 0.f, BufEnv = 0.f, BufPh = 0.f, BufF = 60.f;
 	FlightAudio::FBiquad HornBp1, HornBp2, FlapLp;
 	float FlapStopEnv = 0.f, PrevFlapMoving = 0.f;
 	// events
@@ -262,7 +265,7 @@ private:
 	FlightAudio::FOneShots RecCalls, RecMorning, RecDogs, RecBell;
 	bool bRecBeds = false;
 	bool bRecVillage = false;    // real voices in the village recordings: no synthetic ones
-	float NightMix = 0.f;
+	float NightMix = 0.f, DawnMix = 0.f;
 	void SetupRecordings();
 
 	bool IsNight() const { return Hour < 5.5f || Hour > 19.3f; }

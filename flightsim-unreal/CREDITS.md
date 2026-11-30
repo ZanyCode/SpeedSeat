@@ -13,7 +13,7 @@ brown_mud_leaves_01 (ground detail), asphalt_02 (runway).
 ## Sound recordings (Freesound)
 55 clips from 46 recordings, listed in `Tools/audio_sources.tsv` (loaded by `Tools/fetch_freesound_audio.py`, converted by
 `Tools/prepare_audio.py`). Changes to the recordings: cut to the seconds given, converted to mono 48 kHz, high-passed and adjusted in volume (one-shot sounds also faded in and out).
-Steady insect tones were reduced with `Tools/detone_insects.py` in: jungle_day_2, jungle_day_3, jungle_day_4, jungle_day_5, jungle_day_6, jungle_day_7, jungle_day_8, jungle_night_1, jungle_night_2, jungle_night_3, jungle_night_4, jungle_night_5, jungle_night_6, jungle_night_7, surf_reef_2, village_day_1, village_day_2, village_day_3, village_day_4, village_day_6, village_day_7, village_night_1.
+Steady insect tones were reduced with `Tools/detone_insects.py` in: jungle_day_2, jungle_day_3, jungle_day_4, jungle_day_5, jungle_day_6, jungle_day_7, jungle_day_8, jungle_night_1, jungle_night_2, jungle_night_3, jungle_night_4, jungle_night_5, jungle_night_6, jungle_night_7, surf_lagoon_1, village_day_1, village_day_2, village_day_3, village_day_4, village_day_6, village_dawn_1, village_night_1.
 
 CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), attribution required:
 
@@ -41,25 +41,15 @@ Every clip with its source page: `Content/Data/audio/CREDITS-audio.txt`.
 
 ## Sound recordings (Wikimedia Commons)
 Loaded from `Content/Data/audio/` (made by `Tools/fetch_commons_audio.py` + `Tools/prepare_audio.py`, converted to mono 48 kHz,
-loudness-normalised and high-passed; otherwise unchanged).
+loudness-normalised and high-passed; the gulls are cut into single calls with short fades).
 
 | File | Recording | Author | Licence |
 |---|---|---|---|
-| beach_waves | Ocean Waves on a Tropical Beach | Jarrod Stanley | CC0 |
-| waterfall_rapids | Florida Rapids | Jarrod Stanley | CC0 |
-| jungle_day | Toucans singing in the Amazonian rainforest, Brazil (404114) | Félix Blume | CC0 |
-| jungle_dawn | Rainforest Dawn Chorus, Selaliparai | DivyaCM | CC BY 4.0 |
-| jungle_walk | Walk in the rainforest | ezwa | Public domain |
-| frogs_night_chorus | Night Chorus of Frogs and Toads in Niger Delta | ElemePodcast | CC BY 4.0 |
-| pond_night | Nature sounds ambience in a Dordogne pond | Glaneur de sons | CC BY 3.0 |
-| waves_crushing | Oceanwavescrushing | Luftrum | CC BY 3.0 |
-| waves_pebble | On a pebble beach | earthcalling | Public domain |
-| gull_1, gull_2 | Gull 1, Gull 2 | avphillips | Public domain |
-| gull_herring | XC707075 European Herring Gull | Sonothèque ADVL | CC0 |
+| gull_call_* | Gull 1, Gull 2 | avphillips | Public domain |
+| gull_call_* | XC707075 European Herring Gull | Sonothèque ADVL | CC0 |
 | rooster_1, rooster_2 | Medium / Small rooster crowing | alys | Public domain |
 
 Links to every source page: `Content/Data/audio/CREDITS-audio.txt`.
-CC BY licences: https://creativecommons.org/licenses/by/3.0/ and https://creativecommons.org/licenses/by/4.0/
 
 ## Engine
 Unreal Engine 5.8, © Epic Games (Unreal Engine EULA).

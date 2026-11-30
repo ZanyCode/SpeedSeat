@@ -338,7 +338,9 @@ namespace FlightAudio
 		{
 			Wait -= Dt;
 			if (Wait > 0.f) return 0.f;
-			Cur = Srcs[R.Int(0, Srcs.Num() - 1)];
+			if (GroupLeft <= 0) GroupLeft = R.Int(1, MaxGroup);
+			do { Cur = Srcs[R.Int(0, Srcs.Num() - 1)]; } while (Cur == Last && Srcs.Num() > 1);
+			Last = Cur;
 			Pos = 0.0;
 			Rate = R.Range(0.94f, 1.06f);
 			G = Gain * R.Range(0.55f, 1.f);
@@ -346,7 +348,7 @@ namespace FlightAudio
 		if (int32(Pos) + 1 >= Cur->N)
 		{
 			Cur = nullptr;
-			Wait = R.Range(MinWait, MaxWait);
+			Wait = --GroupLeft > 0 ? R.Range(0.15f, 0.9f) : R.Range(MinWait, MaxWait);
 			return 0.f;
 		}
 		const float Y = Cur->At(Pos) * G;
@@ -368,7 +370,8 @@ FAircraftSoundGen::FAircraftSoundGen(float InSampleRate) : Sr(InSampleRate), Dt(
 	RaspHp.Hp(2500.f, 0.7f, Sr);
 	SlapBp.Bp(1100.f, 0.8f, Sr);
 	WindLo.Lp(180.f, 0.7f, Sr);
-	BuffetLp.Lp(22.f, 0.7f, Sr);
+	BuffetLp.Lp(120.f, 0.7f, Sr);
+	RattleBp.Bp(260.f, 1.2f, Sr);
 	RollLp2.Lp(140.f, 0.7f, Sr);
 	HornBp1.Bp(1650.f, 3.f, Sr);
 	HornBp2.Bp(3300.f, 4.f, Sr);
@@ -528,13 +531,28 @@ void FAircraftSoundGen::Render(float* Out, int32 Frames)
 			Wind *= WindG * FMath::Lerp(DistG, 1.f, CockpitS);
 
 			// ---- stall: buffet + horn (cockpit, left) ----
-			const float Buf = BuffetLp.P(R.S11()) * 18.f * BuffetS * 0.5f * Fx * On(8);
-			HornPh += 1650.f * (1.f + HornJit) * Dt;
-			if (HornPh >= 1.f) HornPh -= 1.f;
-			HornJit += (R.S11() * 0.03f - HornJit) * 0.0005f;   // reed: wandering pitch + flutter
-			HornPh += 1650.f * 0.006f * FMath::Sin(2.f * PI * 6.3f * float(Base + i) * Dt) * Dt;
-			const float Saw = 2.f * HornPh - 1.f - Blep(HornPh, 1650.f * Dt);
-			const float Horn = (HornBp1.P(Saw) + HornBp2.P(Saw) * 0.5f + Saw * 0.08f) * HornS * 0.22f * Fx * On(8) * FMath::Lerp(DistG * 0.3f, 1.f, CockpitS);
+			// Buffet: separated airflow hits the tail 8-14 times a second, irregularly. Every hit is a 45-85 Hz thump with
+			// a little panel rattle (the old noise below 22 Hz could not be heard).
+			BufWait -= Dt;
+			if (BufWait <= 0.f)
+			{
+				BufWait = R.Range(0.07f, 0.125f);
+				BufEnv = R.Range(0.45f, 1.f);
+				BufF = R.Range(45.f, 85.f);
+			}
+			BufPh = Frac(BufPh + BufF * Dt);
+			BufEnv *= 1.f - Dt / 0.06f;
+			const float Buf = (FMath::Sin(2.f * PI * BufPh) * 0.75f + BuffetLp.P(R.S11()) * 2.f + RattleBp.P(R.S11()) * 0.5f) * BufEnv * BuffetS * 0.8f * Fx * On(8);
+			// Horn: the reed wanders by up to +-2.5 % (new target every 0.15-0.5 s), flutters at 6.3 Hz and rises with the airspeed.
+			HornWait -= Dt;
+			if (HornWait <= 0.f) { HornWait = R.Range(0.15f, 0.5f); HornTo = R.Range(-0.025f, 0.025f); }
+			HornJit += (HornTo - HornJit) * Dt / 0.07f;
+			HornLfo = Frac(HornLfo + 6.3f * Dt);
+			const float HornFl = FMath::Sin(2.f * PI * HornLfo);
+			const float HornF = 1650.f * (1.f + HornJit + 0.008f * HornFl + 0.003f * FMath::Clamp(IasS - 28.f, -10.f, 10.f));
+			HornPh = Frac(HornPh + HornF * Dt);
+			const float Saw = 2.f * HornPh - 1.f - Blep(HornPh, HornF * Dt);
+			const float Horn = (HornBp1.P(Saw) + HornBp2.P(Saw) * 0.5f + Saw * 0.08f) * HornS * (0.22f + 0.025f * HornFl) * Fx * On(8) * FMath::Lerp(DistG * 0.3f, 1.f, CockpitS);
 
 			// ---- flap motor, end stop, switch clicks ----
 			FlapPh += 360.f * Dt;
@@ -595,23 +613,18 @@ void FAmbientSoundGen::SetupRecordings()
 {
 	using namespace FlightAudio;
 	const FSampleBank& Bank = FSampleBank::Get();
-	// The new clip set <Prefix>* if it is there, otherwise the old single clip. Returns true for the new set.
-	auto Bed = [&](FGrainBed& G, const TCHAR* Prefix, const TCHAR* Old, float Gain, float OldRate = 1.f, int32 Part = -1)
+	// Clip set <Prefix><number>. A missing set only leaves a warning (no fallback to the old recordings with insect tones).
+	auto Bed = [&](FGrainBed& G, const TCHAR* Prefix, float Gain, int32 Part = -1)
 	{
 		TArray<const FClip*> Set = Bank.FindAll(Prefix);
-		const bool bNew = Set.Num() > 0;
+		if (Set.Num() == 0) UE_LOG(LogTemp, Warning, TEXT("Sound recordings missing: %s*"), Prefix);
 		if (Part >= 0 && Set.Num() >= 4)
 		{
 			TArray<const FClip*> Half;
 			for (int32 k = 0; k < Set.Num(); ++k) if (k % 2 == Part) Half.Add(Set[k]);
 			Set = MoveTemp(Half);
 		}
-		if (!bNew && Old)
-		{
-			if (const FClip* Clip = Bank.Find(Old)) Set.Add(Clip);
-		}
-		G.Init(Set, Gain, bNew ? 1.f : OldRate, R, Sr);
-		return bNew;
+		G.Init(Set, Gain, 1.f, R, Sr);
 	};
 	auto Start = [&](FOneShots& O, float Gain, float W0, float W1)
 	{
@@ -632,24 +645,30 @@ void FAmbientSoundGen::SetupRecordings()
 	switch (Kind)
 	{
 	case EAmbientKind::SurfBeach:
-		Bed(RecDay, TEXT("surf_beach_"), TEXT("beach_waves"), 1.0f);
+		Bed(RecDay, TEXT("surf_beach_"), 1.0f);
 		bRecBeds = RecDay.IsSet();
 		break;
 	case EAmbientKind::SurfReef:
-		if (!Bed(RecDay, TEXT("surf_reef_"), TEXT("waves_crushing"), 1.0f, 0.85f)) Bed(RecDay2, TEXT("surf_beach_"), TEXT("beach_waves"), 0.6f, 0.8f);
-		bRecBeds = RecDay.IsSet() || RecDay2.IsSet();
+		Bed(RecDay, TEXT("surf_reef_"), 1.0f);
+		bRecBeds = RecDay.IsSet();
 		break;
 	case EAmbientKind::SurfCliff:
-		Bed(RecDay, TEXT("surf_cliff_"), TEXT("waves_crushing"), 1.1f, 0.9f);
+		Bed(RecDay, TEXT("surf_cliff_"), 1.1f);
 		bRecBeds = RecDay.IsSet();
 		break;
 	case EAmbientKind::Waterfall:
-		Bed(RecDay, TEXT("waterfall_"), TEXT("waterfall_rapids"), 1.2f);
+		Bed(RecDay, TEXT("waterfall_"), 1.2f);
+		bRecBeds = RecDay.IsSet();
+		break;
+	case EAmbientKind::SurfLagoon:
+		Bed(RecDay, TEXT("surf_lagoon_"), 0.45f);   // distant surf heard through the forest
 		bRecBeds = RecDay.IsSet();
 		break;
 	case EAmbientKind::Gulls:
-		Bed(RecDay, TEXT("surf_beach_"), TEXT("beach_waves"), 0.35f);
-		Shots(RecCalls, { TEXT("gull_1"), TEXT("gull_2"), TEXT("gull_herring") }, 0.9f, 2.f, 14.f);
+		Bed(RecDay, TEXT("surf_beach_"), 0.35f);
+		RecCalls.Srcs = Bank.FindAll(TEXT("gull_call_"));
+		RecCalls.MaxGroup = 6;                       // at most about 10 s per group
+		Start(RecCalls, 0.9f, 6.f, 30.f);
 		bRecBeds = RecCalls.Srcs.Num() > 0;
 		break;
 	case EAmbientKind::Jungle:
@@ -658,17 +677,17 @@ void FAmbientSoundGen::SetupRecordings()
 	{
 		const float G = Kind == EAmbientKind::Jungle ? 1.f : 0.55f;
 		const int32 Part = Kind == EAmbientKind::Jungle ? -1 : Kind == EAmbientKind::DryForest ? 0 : 1;   // half of the clips each
-		if (!Bed(RecDay, TEXT("jungle_day_"), TEXT("jungle_day"), G, 1.f, Part)) Bed(RecDay2, TEXT("jungle_dawn_"), TEXT("jungle_dawn"), G * 0.6f);
-		Bed(RecNight, TEXT("jungle_night_"), TEXT("frogs_night_chorus"), G * 0.8f, 1.f, Part);
-		if (!RecNight.IsSet()) Bed(RecNight, TEXT("jungle_night_"), TEXT("pond_night"), G * 0.8f);
-		bRecBeds = (RecDay.IsSet() || RecDay2.IsSet()) && RecNight.IsSet();
+		Bed(RecDay, TEXT("jungle_day_"), G, Part);
+		Bed(RecNight, TEXT("jungle_night_"), G * 0.8f, Part);
+		bRecBeds = RecDay.IsSet() && RecNight.IsSet();
 		break;
 	}
 	case EAmbientKind::Village:
 		Shots(RecMorning, { TEXT("rooster_1"), TEXT("rooster_2") }, 0.8f, 15.f, 70.f);
-		Bed(RecDay, TEXT("village_day_"), nullptr, 0.8f);
-		Bed(RecNight, TEXT("village_night_"), nullptr, 0.7f);
-		if (RecNight.IsSet()) Bed(RecNight2, TEXT("jungle_night_"), nullptr, 0.25f);   // only one night recording: quiet jungle below
+		Bed(RecDay, TEXT("village_day_"), 0.8f);
+		Bed(RecDay2, TEXT("village_dawn_"), 0.6f);   // pulsing dawn insect in it: only played around sunrise
+		Bed(RecNight, TEXT("village_night_"), 0.7f);
+		if (RecNight.IsSet()) Bed(RecNight2, TEXT("jungle_night_"), 0.25f);   // only one night recording: quiet jungle below
 		bRecVillage = bRecBeds = RecDay.IsSet() && RecNight.IsSet();
 		RecDogs.Srcs = Bank.FindAll(TEXT("dog_"));
 		Start(RecDogs, 0.7f, 20.f, 90.f);
@@ -1146,15 +1165,17 @@ void FAmbientSoundGen::Render(float* OutMono, int32 Frames)
 		}
 	}
 	NightMix += ((IsNight() ? 1.f : 0.f) - NightMix) * FMath::Min(1.f, Frames * Dt / 20.f);
+	const bool bDawn = RecDay2.IsSet() && Hour > 5.f && Hour < 7.f;
+	DawnMix += ((bDawn ? 1.f : 0.f) - DawnMix) * FMath::Min(1.f, Frames * Dt / 20.f);
 	const bool bAnimalsRecorded = bRecBeds && (Kind == EAmbientKind::Jungle || Kind == EAmbientKind::DryForest || Kind == EAmbientKind::Palms || Kind == EAmbientKind::Gulls);
 	for (int32 i = 0; i < Frames; ++i)
 	{
 		float S = 0.f;
 		if (bRecBeds)
 		{
-			const bool bSurf = Kind == EAmbientKind::SurfBeach || Kind == EAmbientKind::SurfReef || Kind == EAmbientKind::SurfCliff || Kind == EAmbientKind::Waterfall;
+			const bool bSurf = Kind == EAmbientKind::SurfBeach || Kind == EAmbientKind::SurfReef || Kind == EAmbientKind::SurfCliff || Kind == EAmbientKind::SurfLagoon || Kind == EAmbientKind::Waterfall;
 			if (bSurf || Kind == EAmbientKind::Gulls) S += RecDay.Next(R, Sr) + RecDay2.Next(R, Sr);
-			else S += (RecDay.Next(R, Sr) + RecDay2.Next(R, Sr)) * (1.f - NightMix) + (RecNight.Next(R, Sr) + RecNight2.Next(R, Sr)) * NightMix;
+			else S += (RecDay.Next(R, Sr) * (1.f - DawnMix) + RecDay2.Next(R, Sr) * DawnMix) * (1.f - NightMix) + (RecNight.Next(R, Sr) + RecNight2.Next(R, Sr)) * NightMix;
 			if (RecCalls.Cur || !IsNight()) S += RecCalls.Next(R, Dt);   // gulls: no new calls at night
 			if (!bSurf && Kind != EAmbientKind::Gulls) S += Bed() * 0.5f;   // leaf rustle stays synthetic
 		}
