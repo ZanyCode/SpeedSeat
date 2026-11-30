@@ -22,6 +22,7 @@
 #include "ShaderCompiler.h"
 #include "UnrealClient.h"
 #include "Misc/Paths.h"
+#include "Misc/App.h"
 #include "Misc/FileHelper.h"
 #include "RenderCore.h"
 #include "RHI.h"
@@ -778,7 +779,8 @@ void ACessnaPawn::UpdateShots(float Dt)
 	}
 	if (ShotTimer > Settle - 2.f && ShotTimer < Settle)
 	{
-		PerfFrame += Dt * 1000.0;
+		PerfFrame += FApp::GetDeltaTime() * 1000.0;          // real frame time: Dt is capped
+		PerfWorst = FMath::Max(PerfWorst, FApp::GetDeltaTime() * 1000.0);
 		PerfGame += FPlatformTime::ToMilliseconds(GGameThreadTime);
 		PerfRender += FPlatformTime::ToMilliseconds(GRenderThreadTime);
 		PerfGpu += FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles());
@@ -793,9 +795,9 @@ void ACessnaPawn::UpdateShots(float Dt)
 		UE_LOG(LogTemp, Display, TEXT("Shot %s"), *File);
 		if (PerfN > 0)
 		{
-			UE_LOG(LogTemp, Display, TEXT("ShotPerf %s frame=%.1f ms game=%.1f ms render=%.1f ms gpu=%.1f ms (%d frames) screenpercentage=%.0f"), *ShotName,
+			UE_LOG(LogTemp, Display, TEXT("ShotPerf %s frame=%.1f ms game=%.1f ms render=%.1f ms gpu=%.1f ms (%d frames) screenpercentage=%.0f worst=%.1f ms"), *ShotName,
 				PerfFrame / PerfN, PerfGame / PerfN, PerfRender / PerfN, PerfGpu / PerfN, PerfN,
-				IConsoleManager::Get().FindConsoleVariable(TEXT("r.ScreenPercentage"))->GetFloat());
+				IConsoleManager::Get().FindConsoleVariable(TEXT("r.ScreenPercentage"))->GetFloat(), PerfWorst);
 		}
 		FString Groups;
 		for (const TCHAR* G : { TEXT("sg.ShadowQuality"), TEXT("sg.GlobalIlluminationQuality"), TEXT("sg.ReflectionQuality"), TEXT("sg.PostProcessQuality"),
@@ -805,7 +807,7 @@ void ACessnaPawn::UpdateShots(float Dt)
 			Groups += FString::Printf(TEXT(" %s=%d"), G + 3, C ? C->GetInt() : -1);
 		}
 		UE_LOG(LogTemp, Display, TEXT("ShotGroups%s"), *Groups);
-		PerfFrame = PerfGame = PerfRender = PerfGpu = 0; PerfN = 0;
+		PerfFrame = PerfGame = PerfRender = PerfGpu = PerfWorst = 0; PerfN = 0;
 	}
 	if (ShotTimer > Settle + 1.f)
 	{

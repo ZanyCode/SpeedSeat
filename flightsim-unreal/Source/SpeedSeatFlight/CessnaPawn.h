@@ -124,7 +124,7 @@ private:
 	int32 ShotIndex = -1;
 	float ShotTimer = 0.f;
 	// frame timings over the 2 s before each shot, logged as "ShotPerf" (graphics: Low vs Epic comparison)
-	double PerfFrame = 0, PerfGame = 0, PerfRender = 0, PerfGpu = 0; int32 PerfN = 0;
+	double PerfFrame = 0, PerfGame = 0, PerfRender = 0, PerfGpu = 0, PerfWorst = 0; int32 PerfN = 0;
 	FString ShotDir;
 	void UpdateShots(float Dt);
 
