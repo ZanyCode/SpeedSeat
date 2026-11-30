@@ -755,6 +755,17 @@ void ACessnaPawn::UpdateShots(float Dt)
 	AnimateParts(Dt);
 	ShotTimer += Dt;
 	const float Settle = ShotIndex == 0 ? 8.f : 4.f;
+	// -profilegpu: one ProfileGPU dump per shot into the log, before the timing window so it does not distort it
+	static const bool bProfileGpu = FParse::Param(FCommandLine::Get(), TEXT("profilegpu"));
+	if (bProfileGpu && ShotTimer >= Settle - 2.5f && ShotTimer - Dt < Settle - 2.5f)
+	{
+		if (APlayerController* Pc = Cast<APlayerController>(GetController()))
+		{
+			UE_LOG(LogTemp, Display, TEXT("ShotProfile %s"), *S.Name);
+			Pc->ConsoleCommand(TEXT("r.ProfileGPU.ShowUI 0"));
+			Pc->ConsoleCommand(TEXT("ProfileGPU"));
+		}
+	}
 	if (ShotTimer > Settle - 2.f && ShotTimer < Settle)
 	{
 		PerfFrame += Dt * 1000.0;

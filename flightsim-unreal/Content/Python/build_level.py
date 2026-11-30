@@ -295,6 +295,17 @@ def landscape_material(path, t):
     fade = smoothstep(m, dist, 3000.0, 40000.0, -1100, 650)
     detail = lerp(m, lumf, const(m, (1.0, 1.0, 1.0), -1100, 720), fade, -900, 550)
     col0 = op(m, unreal.MaterialExpressionMultiply, cmap, detail, -700, 300, "RGB", "")
+    # forest floor (graphics R8.2): dark green under the dense forest, fully from ~800 m on, with crown-sized light
+    # and dark patches. A thinned forest (Niedrig) reads as a closed canopy, also where the trees are culled.
+    fmask = sample(m, t["masks"], map_uv, -1700, -300)
+    crown = op(m, unreal.MaterialExpressionMultiply, mask(m, sample(m, t["crown"], world_uv(m, 19000, -2400, -600), -1900, -600), "r", -1700, -600),
+               mask(m, sample(m, t["crown"], world_uv(m, 71000, -2400, -800), -1900, -800), "r", -1700, -800), -1500, -650)
+    floor_c = lerp(m, const(m, (0.009, 0.021, 0.007), -1400, -500), const(m, (0.030, 0.066, 0.022), -1400, -440),
+                   smoothstep(m, crown, 0.1, 0.45, -1400, -650), -1200, -500)
+    floor_w = op(m, unreal.MaterialExpressionMultiply, mask(m, fmask, "r", -1500, -300),
+                 lerp(m, const(m, 0.45, -1400, -250), const(m, 0.95, -1400, -200), smoothstep(m, dist, 15000.0, 80000.0, -1400, -150), -1200, -220),
+                 -1000, -300)
+    col0 = lerp(m, col0, floor_c, floor_w, -800, 100)
     # cliffs: rock texture projected from the side (XZ / YZ), weighted by the normal
     wp2 = expr(m, unreal.MaterialExpressionWorldPosition, -2400, 1500)
     xz = op(m, unreal.MaterialExpressionDivide, mask(m, wp2, "rb", -2250, 1500), const(m, 900.0, -2250, 1560), -2100, 1500)
@@ -387,9 +398,16 @@ def water_material(path, n1, n2):
     # a light white veil over all very shallow water plus torn patches: the reef crest and cay rims were a
     # glowing neon-cyan line before (graphics G1)
     foam = op(m, unreal.MaterialExpressionMultiply, shore, lerp(m, const(m, 0.3, -600, 1250), const(m, 1.0, -600, 1300), noise, -450, 1200), -300, 1050)
+    # surf on the seaward side of the reef from the baked mask (broken up there), 15 .. 55 % opaque
+    surf = op(m, unreal.MaterialExpressionMultiply, mask(m, sample(m, MAP["masks"], muv, -800, 1450), "g", -650, 1450),
+              lerp(m, const(m, 0.15, -600, 1500), const(m, 0.55, -600, 1550), noise, -450, 1500), -300, 1400)
+    foam = op(m, unreal.MaterialExpressionMax, foam, surf, -200, 1200)
     out(m, const(m, (0.9, 0.94, 0.94), -300, 900), unreal.MaterialProperty.MP_BASE_COLOR)
     out(m, foam, unreal.MaterialProperty.MP_OPACITY)
-    out(m, lerp(m, const(m, 0.03, -300, 0), const(m, 0.6, -300, 40), foam, -150, 0), unreal.MaterialProperty.MP_ROUGHNESS)
+    # far away the waves are smaller than a pixel: their slopes become roughness, otherwise the open sea mirrors
+    # the clouds like a calm lake (graphics G13)
+    rough = lerp(m, const(m, 0.03, -500, 0), const(m, 0.3, -500, 40), smoothstep(m, pd, 30000.0, 300000.0, -500, 80), -350, 0)
+    out(m, lerp(m, rough, const(m, 0.6, -300, 40), foam, -150, 0), unreal.MaterialProperty.MP_ROUGHNESS)
     out(m, const(m, 0.5, -300, 60), unreal.MaterialProperty.MP_SPECULAR)
 
     wo = expr(m, unreal.MaterialExpressionSingleLayerWaterMaterialOutput, 200, 600)
@@ -929,6 +947,8 @@ def main():
         "forest_n": tex(os.path.join(PH, "forest_ground_04", "forest_ground_04_nor_gl_2k.jpg"), normal=True),
         "noise": tex(os.path.join(tx, "T_MacroNoise.png"), srgb=False),
         "colormap": tex(os.path.join(tx, "T_IslandColor.png")),
+        "masks": tex(os.path.join(tx, "T_IslandMasks.png"), srgb=False),
+        "crown": tex(os.path.join(tx, "T_CrownNoise.png"), srgb=False),
         "x0": meta["landscape_location_cm"][0],
         "extent": (meta["size"] - 1) * meta["spacing_m"] * 100.0,
     }
@@ -946,7 +966,7 @@ def main():
 
     # --- materials ---
     m_land = landscape_material(f"{mats}/M_Island", t)
-    MAP.update(x0=t["x0"], extent=t["extent"], depth=tex(os.path.join(tx, "T_WaterDepth.png"), srgb=False))
+    MAP.update(x0=t["x0"], extent=t["extent"], masks=t["masks"], depth=tex(os.path.join(tx, "T_WaterDepth.png"), srgb=False))
     MAP["depth"].set_editor_property("address_x", unreal.TextureAddress.TA_CLAMP)
     MAP["depth"].set_editor_property("address_y", unreal.TextureAddress.TA_CLAMP)
     MAP["depth"].set_editor_property("filter", unreal.TextureFilter.TF_BILINEAR)
@@ -1137,15 +1157,10 @@ def main():
     sky.light_component.set_editor_property("real_time_capture", True)
     sky.light_component.set_editor_property("mobility", unreal.ComponentMobility.MOVABLE)
     # wave normals tilt reflections below the horizon; the default black lower hemisphere made them
-    # black spots in the wave troughs (graphics G3): use a sea-blue lower hemisphere instead
-    try:
-        sky.light_component.set_editor_property("lower_hemisphere_is_black", False)
-    except Exception:  # noqa: BLE001
-        pass
-    try:
-        sky.light_component.set_editor_property("lower_hemisphere_color", unreal.LinearColor(0.035, 0.09, 0.13, 1.0))
-    except Exception:  # noqa: BLE001
-        pass
+    # black spots in the wave troughs (graphics G3): use a sea-blue lower hemisphere instead. The flag means "lower
+    # hemisphere is a solid colour" and must be ON for the colour to apply; AFlightDayNight dims the colour at night.
+    sky.light_component.set_editor_property("lower_hemisphere_is_black", True)
+    sky.light_component.set_editor_property("lower_hemisphere_color", unreal.LinearColor(0.035, 0.09, 0.13, 1.0))
     clouds =spawn(unreal.VolumetricCloud, (0, 0, 0), label="Clouds")
     cmat = unreal.load_asset("/Engine/EngineSky/VolumetricClouds/m_SimpleVolumetricCloud_Inst")
     if cmat:
@@ -1155,16 +1170,8 @@ def main():
         clouds.volumetric_cloud_component.set_editor_property("layer_height", 2.5)
     except Exception:  # noqa: BLE001
         pass
-    fog = spawn(unreal.ExponentialHeightFog, (0, 0, 0), label="Fog")
-    fc = fog.component
-    fc.set_editor_property("fog_density", 0.004)
-    fc.set_editor_property("fog_height_falloff", 0.25)
-    # thin sea haze in the lowest few hundred metres: the far sea and the cloud band at the horizon fade
-    # into it instead of ending in a dark strip under a white band (graphics G5)
-    try:
-        fc.set_editor_property("second_fog_data", unreal.ExponentialHeightFogData(fog_density=0.012, fog_height_falloff=1.2, fog_height_offset=0.0))
-    except Exception:  # noqa: BLE001
-        pass
+    # No ExponentialHeightFog: it painted the far sea dark navy right below a bright sky, which was the hard strip on
+    # the horizon (graphics G5; proven with r.Fog 0). SkyAtmosphere already adds the aerial haze.
     pp = spawn(unreal.PostProcessVolume, (0, 0, 0), label="PostProcess")
     pp.set_editor_property("unbound", True)
     s = pp.settings

@@ -91,7 +91,7 @@ def build_eggs(ctx, H, place_fn, rp, log):
             return cache[slot]
         if slot.startswith("M_Rb") and "glow_material" in ctx:
             # rainbow: faint additive light instead of an opaque pastel arch (graphics R7)
-            m = ctx["glow_material"](f"{mats}/M_E_{slot[2:]}", EGG_EMISSIVE[slot], 0.18)
+            m = ctx["glow_material"](f"{mats}/M_E_{slot[2:]}", EGG_EMISSIVE[slot], 0.05)
         elif slot in EGG_EMISSIVE:
             m = ctx["emissive_material"](f"{mats}/M_E_{slot[2:]}", EGG_EMISSIVE[slot], 2.5)
         elif slot in EGG_COLORS:

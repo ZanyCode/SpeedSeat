@@ -3,8 +3,10 @@
 #include "Components/DirectionalLightComponent.h"
 #include "Components/LightComponent.h"
 #include "Components/PointLightComponent.h"
+#include "Components/SkyLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/DirectionalLight.h"
+#include "Engine/SkyLight.h"
 #include "EngineUtils.h"
 #include "FlightAudio.h"
 #include "Kismet/KismetMaterialLibrary.h"
@@ -59,6 +61,11 @@ void AFlightDayNight::BeginPlay()
 	for (TActorIterator<AActor> It(GetWorld()); It; ++It)
 	{
 		AActor* A = *It;
+		if (ASkyLight* Sl = Cast<ASkyLight>(A))
+		{
+			Sky = Sl->GetLightComponent();
+			if (Sky.IsValid()) SkyLowerBase = Sky->LowerHemisphereColor;
+		}
 		if (A->ActorHasTag(TEXT("Sun")) || A->ActorHasTag(TEXT("Moon")))
 		{
 			if (ADirectionalLight* L = Cast<ADirectionalLight>(A))
@@ -107,6 +114,16 @@ void AFlightDayNight::Apply()
 		S->SetUseTemperature(true);
 		S->SetTemperature(FMath::Lerp(2600.f, 6000.f, FMath::SmoothStep(0.f, 25.f, SunElev)));
 		S->SetVisibility(SunElev > -6.f);
+	}
+	if (USkyLightComponent* Sl = Sky.Get())
+	{
+		// solid lower hemisphere = light from the sea: follows the daylight, otherwise the waves glow at night
+		const float Scale = FMath::Lerp(1.f, 0.01f, NightFactor);
+		if (FMath::Abs(Scale - SkyLowerScale) > 0.005f)
+		{
+			SkyLowerScale = Scale;
+			Sl->SetLowerHemisphereColor(SkyLowerBase * Scale);
+		}
 	}
 	if (UDirectionalLightComponent* M = Moon.Get())
 	{

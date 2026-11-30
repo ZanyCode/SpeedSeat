@@ -34,6 +34,9 @@ public:
 
 private:
 	TWeakObjectPtr<UDirectionalLightComponent> Sun, Moon;
+	TWeakObjectPtr<class USkyLightComponent> Sky;
+	FLinearColor SkyLowerBase = FLinearColor::Black;
+	float SkyLowerScale = -1.f;
 	TArray<TWeakObjectPtr<AActor>> Stars, NightLights;
 	TArray<float> NightLightBase;
 	UPROPERTY() TObjectPtr<UMaterialParameterCollection> Mpc;

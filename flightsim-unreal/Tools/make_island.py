@@ -184,7 +184,15 @@ lagoon_floor = -1.2 - 2.6 * ss(0, 0.35, lt) + 0.7 * noise(30, 3, seed=8)
 reef = np.exp(-((lt - 1.0) / 0.06) ** 2)
 beyond = -1.5 - np.minimum(np.maximum(coast_d_out - reef_w, 0) * 0.07, 48)
 base = lagoon_floor * (1 - ss(1.0, 1.2, lt)) + beyond * ss(1.0, 1.2, lt)
-lag = base + reef * (-0.4 - base)
+# The crest is broken into heads and channels: a uniform ridge at -0.4 m showed as one even, glowing cyan band from
+# the air, whatever the foam did (graphics G1 / R8.1). `reef` itself stays the smooth line (surf sound points).
+_rw = 0.06 * (1.0 + 0.55 * np.clip(noise(70, 2, seed=141) * 1.6, -1, 1))          # width varies over ~140 m
+_rgap = ss(-0.22, 0.18, noise(45, 2, seed=142))                                    # channels, ~220 m apart
+_rtop = -1.1 - 1.3 * (0.5 + 0.5 * np.clip(noise(160, 2, seed=143) * 1.5, -1, 1))    # crest 1.1 .. 2.4 m deep
+lag = base + np.exp(-((lt - 1.0) / _rw) ** 2) * _rgap * np.maximum(_rtop - base, 0)
+# surf: only on the seaward side of the crest, torn (at least 40 % gaps), 0 .. 1.5 x wide
+_sw = 0.016 * np.clip(0.75 + 1.1 * noise(130, 2, seed=144), 0.05, 1.5)
+SURF = np.exp(-((lt - 1.03) / _sw) ** 2) * ss(0.02, 0.30, noise(190, 2, seed=145)) * _rgap * lagoon_side * (~is_land)
 open_sea = -np.minimum(coast_d_out * 0.06, 50) - 0.8 - luv * ss(0, 30, coast_d_out) * 12
 sea = lag * lagoon_side + open_sea * (1 - lagoon_side)
 h = np.where(is_land, h, sea)
@@ -284,7 +292,7 @@ n1 = noise(14, 4, seed=31) * 0.5 + 0.5
 # sea floor sand a bit darker: no neon-cyan rim in the shallows (graphics G1)
 under = mix(C(0.64, 0.60, 0.50), C(0.32, 0.36, 0.30), ss(-2, -25, h) * 0.9 + (zn2 > 0.66) * 0.35 * ss(-0.5, -3, h))
 # reef crest: dark, patchy coral instead of bright sand (it shone as a neon-cyan line through the water, graphics G1)
-under = mix(under, C(0.27, 0.25, 0.19), np.clip(reef * lagoon_side * 1.4, 0, 1) * (0.55 + 0.45 * zn) * (h < 0))
+under = mix(under, C(0.13, 0.12, 0.09), np.clip(np.exp(-((lt - 1.0) / 0.13) ** 2) * lagoon_side * 1.5, 0, 1) * (0.6 + 0.4 * zn) * (h < 0))
 beach = mix(C(0.62, 0.56, 0.43), C(0.86, 0.79, 0.62), ss(-0.2, 0.9, h))
 col = np.broadcast_to(C(0.30, 0.40, 0.14), (N, N, 3)).copy()
 for zone, c in ((rain, C(0.07, 0.15, 0.05)), (dry, C(0.26, 0.29, 0.15)), (cloud, C(0.10, 0.19, 0.08)), (grass, C(0.33, 0.45, 0.16)),
@@ -292,8 +300,8 @@ for zone, c in ((rain, C(0.07, 0.15, 0.05)), (dry, C(0.26, 0.29, 0.15)), (cloud,
     col = mix(col, c, zone)
 # canopy tint: wherever the scatter plants trees, the ground carries a dark crown green too, so the forest still
 # reads from 1-3 km when the tree instances are culled (preset Niedrig on the GTX 965M; graphics R7 / Aufsicht R5)
-canopy = np.clip(rain + cloud + 0.55 * dry + 0.35 * grass + 0.35 * plantation, 0, 1) * (0.75 + 0.25 * n1)
-col = mix(col, C(0.035, 0.08, 0.03), canopy * 0.85)
+# (applied in the landscape material, channel R of T_IslandMasks: only where the dense forest layers really grow)
+canopy = np.clip(1.4 * (rain + cloud), 0, 1)
 col *= (0.82 + 0.36 * n1)[..., None]
 out_col = np.where((h < 0)[..., None], under, np.where((h < 2.4)[..., None], beach, mix(beach, col, ss(2.4, 4.5, h))))
 land_alpha = ss(2.4, 4.5, h)
@@ -406,6 +414,16 @@ print("village lots", len(lots), "streets", len(streets))
 rgb = Image.fromarray(np.ascontiguousarray((np.clip(out_col, 0, 1) ** (1 / 2.2) * 255).astype(np.uint8).transpose(1, 0, 2)), "RGB").resize((4096, 4096), Image.LANCZOS)
 rgb.putalpha(Image.fromarray(np.ascontiguousarray((land_alpha * 255).astype(np.uint8).T), "L").resize((4096, 4096), Image.LANCZOS))
 rgb.save(os.path.join(OUT, "textures", "T_IslandColor.png"))
+# R = forest canopy density, G = surf on the seaward reef side, B unused
+_msk = np.stack([canopy * (h > 1.6), SURF * (h < 0), np.zeros_like(h)], -1)
+Image.fromarray(np.ascontiguousarray((np.clip(_msk, 0, 1) * 255).astype(np.uint8).transpose(1, 0, 2)), "RGB").resize((4096, 4096), Image.LANCZOS).save(
+    os.path.join(OUT, "textures", "T_IslandMasks.png"))
+# seamless, smooth noise for the forest floor (band-passed white noise; T_MacroNoise has flat steps and a seam,
+# which showed as square tiles)
+_f = np.hypot(np.fft.fftfreq(512)[:, None], np.fft.fftfreq(512)[None, :]) * 512
+_cn = np.real(np.fft.ifft2(np.fft.fft2(np.random.default_rng(61).normal(size=(512, 512))) * np.exp(-((_f - 14) / 9.0) ** 2)))
+Image.fromarray((np.clip(0.5 + _cn / _cn.std() * 0.2, 0, 1) * 255).astype(np.uint8), "L").save(os.path.join(OUT, "textures", "T_CrownNoise.png"))
+print("surf coverage along the reef", round(float((SURF > 0.25)[(np.abs(lt - 1.03) < 0.004) & (lagoon_side > 0.5)].mean()), 2))
 depth = np.clip(-h / 30.0, 0, 1)
 depth[:6, :] = depth[-6:, :] = 1.0   # the material clamps the texture: a shallow edge pixel would streak to the horizon
 depth[:, :6] = depth[:, -6:] = 1.0
