@@ -547,27 +547,50 @@ def build(ctx):
         hd_ = math.radians(wf.get("heading_deg", 238.0))
         dx_, dy_ = math.cos(hd_), math.sin(hd_)
         wx, wy = wf["pos"][0], wf["pos"][1]
-        # find the lip: highest point just upstream, foot: lowest just downstream
-        top = max(H(wx - dx_ * s_, wy - dy_ * s_) for s_ in range(0, 40, 4))
-        foot = min(H(wx + dx_ * s_, wy + dy_ * s_) for s_ in range(0, 60, 4))
-        hgt_ = max(top - foot, 8.0)
+        # The cliff crosses the valley at an angle. For several lines along the valley, find where the ground drops
+        # through half the wall height, fit a straight edge through those points and hang the sheet on it.
+        px_, py_ = -dy_, dx_
+
+        def G(s_, l_):
+            return H(wx + dx_ * s_ + px_ * l_, wy + dy_ * s_ + py_ * l_)
+
+        edge = []
+        for l_ in (-9, -6, -3, 0, 3, 6, 9):
+            # steepest 5 m drop between 20 m upstream and 10 m downstream
+            s_best = max((q * 0.5 for q in range(-40, 21)), key=lambda q: G(q - 2.5, l_) - G(q + 2.5, l_))
+            edge.append((l_, s_best, G(s_best - 4, l_), G(s_best + 4, l_)))
+        n_ = len(edge)
+        ml = sum(e[0] for e in edge) / n_
+        ms = sum(e[1] for e in edge) / n_
+        slope_ = sum((e[0] - ml) * (e[1] - ms) for e in edge) / sum((e[0] - ml) ** 2 for e in edge)
+        s0_ = ms - slope_ * ml
+        top = min(e[2] for e in edge)              # lowest lip under the sheet: no corner above the cliff edge
+        foot = sorted(e[3] for e in edge)[n_ // 2]
+        hgt_ = max(top - foot, 8.0) + 1.0          # 1 m into the ground at the foot, top edge at the lip
+        nrm_ = hd_ - math.atan(slope_)             # sheet normal: square to the fitted edge, facing down the valley
+        nx_, ny_ = math.cos(nrm_), math.sin(nrm_)
+        ex_, ey_ = wx + dx_ * s0_, wy + dy_ * s0_
         m_wf = ctx["waterfall_material"]()
         plane = unreal.load_asset("/Engine/BasicShapes/Plane")
-        for k_, (w_, off_) in enumerate(((26.0, -9.0), (16.0, -7.8))):   # wider: it read as a small glass pane from the valley
-            a = spawn(unreal.StaticMeshActor, ((wx + dx_ * (6 + off_)) * 100, (wy + dy_ * (6 + off_)) * 100, (foot + hgt_ / 2) * 100),
-                      (90.0, math.degrees(hd_), 0), f"Waterfall_{k_}")
+        for k_, (w_, off_) in enumerate(((15.0, 2.0), (9.0, 2.8))):
+            a = spawn(unreal.StaticMeshActor, ((ex_ + nx_ * off_) * 100, (ey_ + ny_ * off_) * 100, (top - hgt_ / 2) * 100),
+                      (90.0, math.degrees(nrm_), 0), f"Waterfall_{k_}")
             a.static_mesh_component.set_static_mesh(plane)
-            a.set_actor_scale3d(unreal.Vector(hgt_ / 1.0, w_ / 1.0, 1))
+            a.set_actor_scale3d(unreal.Vector(hgt_, w_, 1))
             a.static_mesh_component.set_material(0, m_wf)
             a.static_mesh_component.set_collision_profile_name("NoCollision")
             a.set_folder_path("Places/Waterfall")
-        pool = spawn(unreal.StaticMeshActor, ((wx + dx_ * 22) * 100, (wy + dy_ * 22) * 100, (foot + 0.6) * 100), (0, 0, 0), "WaterfallPool")
+        # pool on the flat ground below the fall (it was buried ~9 m deep), just above the terrain
+        pz_ = G(32, 0) + 0.5
+        pool = spawn(unreal.StaticMeshActor, ((wx + dx_ * 32) * 100, (wy + dy_ * 32) * 100, pz_ * 100), (0, 0, 0), "WaterfallPool")
         pool.static_mesh_component.set_static_mesh(unreal.load_asset("/Engine/BasicShapes/Cylinder"))
-        pool.set_actor_scale3d(unreal.Vector(30, 30, 0.01))
-        pool.static_mesh_component.set_material(0, ctx["water"])
+        pool.set_actor_scale3d(unreal.Vector(16, 16, 0.01))
+        # not the sea material: inland its depth map reads "very shallow" and turns the whole pool into foam
+        pool.static_mesh_component.set_material(0, simple_material(f"{mats}/M_B_WaterfallPool", (0.02, 0.09, 0.09), 0.06))
         pool.static_mesh_component.set_collision_profile_name("NoCollision")
+        pool.set_folder_path("Places/Waterfall")   # so a places-only build replaces it instead of adding another
         pool.tags = [unreal.Name("Ocean")]
-        log(f"waterfall: lip {top:.0f} m, foot {foot:.0f} m")
+        log(f"waterfall: lip {top:.1f} m, foot {foot:.1f} m, edge turned {math.degrees(math.atan(slope_)):.0f} deg, pool {pz_:.1f} m")
         # keep the pool and the view down the valley free of trees (they hid the fall from the valley)
         keep.append(((wx + dx_ * 40, wy + dy_ * 40), (50, 18, math.degrees(hd_))))
 

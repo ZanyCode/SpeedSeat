@@ -508,7 +508,9 @@ def waterfall_material(path, noise_tex):
     m.set_editor_property("two_sided", True)
     t = expr(m, unreal.MaterialExpressionTime, -1400, 0)
     acc = None
-    for i, (sx, sy, tile) in enumerate(((0.0, 1.6, (3.0, 0.6)), (0.03, 2.3, (6.0, 1.1)))):
+    # The upright plane has U along its height, 0 at the foot and 1 at the lip: streaks run along U, and a positive
+    # speed moves them down. m/s = speed / U tiling * sheet height (~26 m): 12 and 16 m/s (1.6 / 2.3 were 55-70 m/s).
+    for i, (sx, sy, tile) in enumerate(((0.28, 0.0, (0.6, 3.0)), (0.68, 0.03, (1.1, 6.0)))):
         uv = expr(m, unreal.MaterialExpressionTextureCoordinate, -1400, 200 + i * 200)
         uv.set_editor_property("u_tiling", tile[0])
         uv.set_editor_property("v_tiling", tile[1])
