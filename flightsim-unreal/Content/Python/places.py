@@ -367,6 +367,9 @@ def build(ctx):
         for la in (-rw["width"] / 2 - 1.5, rw["width"] / 2 + 1.5):
             x, y = rp(al, la)
             place("runway_light", x, y, 0, z=elev, variant=False)
+            if "lamp_glow_material" in ctx:
+                inst(unreal.load_asset("/Engine/BasicShapes/Sphere"), (x * 100, y * 100, elev * 100 + 41), 0, (0.2, 0.2, 0.2),
+                     [(0, ctx["lamp_glow_material"](f"{mats}/M_B_RunwayGlow", (1.0, 0.93, 0.75)))], folder="Places/Airport", collide=False)
     # fence along the apron side
     for i in range(14):
         x, y = rp(-560 + i * 20, -160)

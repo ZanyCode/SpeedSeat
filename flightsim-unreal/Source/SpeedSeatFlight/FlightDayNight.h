@@ -31,6 +31,8 @@ public:
 	static void Save();
 	/** 0 = day, 1 = full night. */
 	static float NightFactor;
+	/** Lamps and windows: 0 = off, 1 = on. They come on around sunset, long before it is fully dark. */
+	static float LampFactor;
 
 private:
 	TWeakObjectPtr<UDirectionalLightComponent> Sun, Moon;

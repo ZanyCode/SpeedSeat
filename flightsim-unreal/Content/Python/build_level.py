@@ -431,22 +431,29 @@ MPC_PATH = "/Game/Flight/MPC_Flight"
 
 
 def flight_mpc():
-    """Material Parameter Collection with "Night" (0 day .. 1 night), set by AFlightDayNight."""
+    """Material Parameter Collection set by AFlightDayNight: "Night" (stars, 0 day .. 1 night) and "Lamps" (windows and
+    lamps, on from sunset)."""
     mpc = unreal.load_asset(MPC_PATH)
     if not mpc:
         mpc = AT.create_asset("MPC_Flight", "/Game/Flight", unreal.MaterialParameterCollection, unreal.MaterialParameterCollectionFactoryNew())
+    params = list(mpc.get_editor_property("scalar_parameters"))     # keep the existing entries (their ids)
+    have = {str(p.get_editor_property("parameter_name")) for p in params}
+    missing = [n for n in ("Night", "Lamps") if n not in have]
+    for n in missing:
         p = unreal.CollectionScalarParameter()
-        p.set_editor_property("parameter_name", "Night")
+        p.set_editor_property("parameter_name", n)
         p.set_editor_property("default_value", 0.0)
-        mpc.set_editor_property("scalar_parameters", [p])
+        params.append(p)
+    if missing:
+        mpc.set_editor_property("scalar_parameters", params)
         EAL.save_loaded_asset(mpc)
     return mpc
 
 
-def night_param(m, x=-800, y=600):
+def night_param(m, x=-800, y=600, name="Night"):
     e = expr(m, unreal.MaterialExpressionCollectionParameter, x, y)
     e.set_editor_property("collection", flight_mpc())
-    e.set_editor_property("parameter_name", "Night")
+    e.set_editor_property("parameter_name", name)
     return e
 
 
@@ -459,7 +466,7 @@ def window_material(path, noise_tex):
     uv = op(m, unreal.MaterialExpressionDivide, mask(m, wp, "rg", -1250, 300), const(m, 1700.0, -1250, 360), -1100, 300)
     n = sample(m, noise_tex, uv, -950, 300)
     lit = smoothstep(m, mask(m, n, "r", -800, 300), 0.42, 0.46, -650, 300)
-    glow = op(m, unreal.MaterialExpressionMultiply, op(m, unreal.MaterialExpressionMultiply, lit, night_param(m, -650, 420), -500, 350),
+    glow = op(m, unreal.MaterialExpressionMultiply, op(m, unreal.MaterialExpressionMultiply, lit, night_param(m, -650, 420, "Lamps"), -500, 350),
               const(m, (9.0, 5.6, 2.4), -500, 450), -350, 400)
     out(m, glow, unreal.MaterialProperty.MP_EMISSIVE_COLOR)
     finish(m)
@@ -485,7 +492,7 @@ def emissive_material(path, color, strength=5.0, night_boost=False):
     em = const(m, tuple(c * strength for c in color), 0, 120)
     if night_boost:
         # dim by day, bright at night (runway lights, lamps)
-        em = op(m, unreal.MaterialExpressionMultiply, em, op(m, unreal.MaterialExpressionAdd, const(m, 0.08, -400, 300), night_param(m, -400, 360), -250, 320), -150, 150)
+        em = op(m, unreal.MaterialExpressionMultiply, em, op(m, unreal.MaterialExpressionAdd, const(m, 0.08, -400, 300), night_param(m, -400, 360, "Lamps"), -250, 320), -150, 150)
     out(m, em, unreal.MaterialProperty.MP_EMISSIVE_COLOR)
     out(m, const(m, 0.4, 0, 240), unreal.MaterialProperty.MP_ROUGHNESS)
     finish(m)
@@ -499,6 +506,23 @@ def glow_material(path, color, strength=0.35):
     m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
     m.set_editor_property("two_sided", True)
     out(m, const(m, tuple(c * strength for c in color), 0, 120), unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    finish(m)
+    return m
+
+
+def lamp_glow_material(path, color, strength=40.0):
+    """Additive glow for small lamps, only while the lamps are on. The sphere is inflated with the distance, so the
+    light stays about 3 pixels wide: a 20 cm runway lamp is far below one pixel from the approach (backlog 51)."""
+    m = new_material(path)
+    m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_ADDITIVE)
+    m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
+    em = op(m, unreal.MaterialExpressionMultiply, const(m, tuple(c * strength for c in color), -600, 0), night_param(m, -600, 120, "Lamps"), -400, 50)
+    out(m, em, unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    dist = op(m, unreal.MaterialExpressionDistance, expr(m, unreal.MaterialExpressionCameraPositionWS, -1000, 300),
+              expr(m, unreal.MaterialExpressionWorldPosition, -1000, 400), -800, 350)
+    push = op(m, unreal.MaterialExpressionMultiply, dist, const(m, 0.0011, -800, 450), -600, 350)
+    out(m, op(m, unreal.MaterialExpressionMultiply, expr(m, unreal.MaterialExpressionVertexNormalWS, -600, 500), push, -400, 400),
+        unreal.MaterialProperty.MP_WORLD_POSITION_OFFSET)
     finish(m)
     return m
 
@@ -633,7 +657,7 @@ def runway_material(path, asphalt_d, asphalt_n, markings):
 # ------------------------------------------------------------------ world ---
 
 for _n in ("simple_material", "glass_material", "prop_disc_material", "landscape_material", "water_material", "window_material",
-           "stars_material", "emissive_material", "glow_material", "waterfall_material", "wake_material", "tinted_material", "runway_material"):
+           "stars_material", "emissive_material", "glow_material", "lamp_glow_material", "waterfall_material", "wake_material", "tinted_material", "runway_material"):
     globals()[_n] = cached_material(globals()[_n])
 
 
@@ -918,7 +942,7 @@ def build_places_only(meta, mats, wn1, wn2):
         elif isinstance(a, unreal.IslandScatter):
             scatter = a
     log(f"places-only: removed {n} actors")
-    keep = places.build({"spawn": spawn, "simple_material": simple_material, "emissive_material": emissive_material, "glow_material": glow_material,
+    keep = places.build({"spawn": spawn, "simple_material": simple_material, "emissive_material": emissive_material, "glow_material": glow_material, "lamp_glow_material": lamp_glow_material,
                          "log": log, "mats": mats, "meta": meta, "tools_out": TOOLS_OUT, "import_folder": import_fbx_folder,
                          "waterfall_material": lambda: waterfall_material(f"{mats}/M_Waterfall", wn2), "water": m_water,
                          "window_material": lambda: window_material(f"{mats}/M_B_Windows", wn1),
@@ -1252,7 +1276,7 @@ def main():
     importlib.reload(places)
     place_keep = []
     try:
-        place_keep = places.build({"spawn": spawn, "simple_material": simple_material, "emissive_material": emissive_material, "glow_material": glow_material,
+        place_keep = places.build({"spawn": spawn, "simple_material": simple_material, "emissive_material": emissive_material, "glow_material": glow_material, "lamp_glow_material": lamp_glow_material,
                                    "log": log, "mats": mats, "meta": meta, "tools_out": TOOLS_OUT, "import_folder": import_fbx_folder,
                                    "waterfall_material": lambda: waterfall_material(f"{mats}/M_Waterfall", wn2), "water": m_water,
                                    "window_material": lambda: window_material(f"{mats}/M_B_Windows", wn1),

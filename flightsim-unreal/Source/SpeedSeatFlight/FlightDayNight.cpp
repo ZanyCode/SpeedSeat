@@ -19,6 +19,7 @@
 float AFlightDayNight::Hour = 11.f;
 float AFlightDayNight::Speed = 0.f;
 float AFlightDayNight::NightFactor = 0.f;
+float AFlightDayNight::LampFactor = 0.f;
 
 namespace
 {
@@ -102,18 +103,25 @@ void AFlightDayNight::Apply()
 	const float DayAngle = (Hour - 12.25f) / 12.25f * PI;          // 0 at noon
 	const float SunElev = 90.f - FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(0.94f * FMath::Cos(DayAngle) - 0.05f, -1.f, 1.f)));
 	const float SunAz = 180.f + FMath::RadiansToDegrees(FMath::Atan2(FMath::Sin(DayAngle), 0.35f * FMath::Cos(DayAngle) + 0.1f)); // from north, clockwise
-	NightFactor = 1.f - FMath::SmoothStep(-9.f, 3.f, SunElev);
+	// Twilight: the sky stays bright until the sun is well below the horizon (about 6 deg civil, 12 deg nautical)
+	NightFactor = 1.f - FMath::SmoothStep(-16.f, -6.f, SunElev);
+	LampFactor = 1.f - FMath::SmoothStep(-4.f, 4.f, SunElev);
 	FlightAudio::GTimeOfDayHours = Hour;
 
 	if (UDirectionalLightComponent* S = Sun.Get())
 	{
 		// light points away from the sun: pitch = -elevation, yaw = azimuth + 180
 		S->GetOwner()->SetActorRotation(FRotator(-SunElev, SunAz + 180.f, 0.f));
-		const float Up = FMath::SmoothStep(-4.f, 10.f, SunElev);
-		S->SetIntensity(10.f * Up);
+		// The atmosphere dims and reddens the low sun itself. Doing it here as well made the whole sunset sky orange
+		// and the twilight black, because the sky is lit by this light.
+		// Below the horizon it only lights the sky. The boost makes up for the lower limit of the auto exposure (needed
+		// for dark nights), which otherwise turned the twilight darker than the night.
+		// Exponential, like real twilight fades: a smooth step made 18:18 brighter than 18:09.
+		const float Twilight = FMath::Min(FMath::Exp(0.5f * FMath::Max(0.f, 1.f - SunElev)), 30.f);
+		S->SetIntensity(10.f * Twilight * FMath::SmoothStep(-18.f, -9.f, SunElev));
 		S->SetUseTemperature(true);
-		S->SetTemperature(FMath::Lerp(2600.f, 6000.f, FMath::SmoothStep(0.f, 25.f, SunElev)));
-		S->SetVisibility(SunElev > -6.f);
+		S->SetTemperature(5800.f);
+		S->SetVisibility(SunElev > -18.f);
 	}
 	if (USkyLightComponent* Sl = Sky.Get())
 	{
@@ -129,8 +137,10 @@ void AFlightDayNight::Apply()
 	{
 		const float MoonElev = FMath::Clamp(-SunElev * 0.8f + 10.f, -30.f, 65.f);
 		M->GetOwner()->SetActorRotation(FRotator(-MoonElev, SunAz, 0.f));
-		M->SetIntensity(1.2f * NightFactor * FMath::SmoothStep(0.f, 10.f, MoonElev));
-		M->SetVisibility(NightFactor > 0.02f);
+		// moonlight comes in during twilight, before the stars
+		const float MoonFactor = 1.f - FMath::SmoothStep(-6.f, 1.f, SunElev);
+		M->SetIntensity(0.6f * MoonFactor * FMath::SmoothStep(0.f, 10.f, MoonElev));
+		M->SetVisibility(MoonFactor > 0.02f);
 	}
 	for (const TWeakObjectPtr<AActor>& A : Stars)
 	{
@@ -141,12 +151,13 @@ void AFlightDayNight::Apply()
 		if (!NightLights[i].IsValid()) continue;
 		if (ULightComponent* Lc = NightLights[i]->FindComponentByClass<ULightComponent>())
 		{
-			Lc->SetIntensity(NightLightBase[i] * FMath::SmoothStep(0.2f, 0.7f, NightFactor));
-			Lc->SetVisibility(NightFactor > 0.2f);
+			Lc->SetIntensity(NightLightBase[i] * LampFactor);
+			Lc->SetVisibility(LampFactor > 0.02f);
 		}
 	}
 	if (Mpc)
 	{
 		UKismetMaterialLibrary::SetScalarParameterValue(this, Mpc, TEXT("Night"), NightFactor);
+		UKismetMaterialLibrary::SetScalarParameterValue(this, Mpc, TEXT("Lamps"), LampFactor);
 	}
 }
