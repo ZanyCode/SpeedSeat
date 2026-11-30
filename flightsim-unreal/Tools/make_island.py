@@ -170,9 +170,82 @@ print("erosion", round(_time.time() - _t0, 1), "s, max change", round(float(np.a
 
 # ---------------------------------------------------------------- hero stamps (after the erosion) ---
 # 1. waterfall: a sheer 30 m wall across barranca 1 with an amphitheatre and a plunge pool at its foot
-_wall = ss(1198, 1204, WF_ALONG) * ss(130, 70, WF_D)
+# 9 m wide step: 6 m was about two grid cells, the slanted edge became scallops with a zigzag in the rock
+_wall = ss(1196.5, 1205.5, WF_ALONG) * ss(130, 70, WF_D)
 _pool = np.exp(-(((WF_ALONG - 1222) / 16.0) ** 2 + (WF_D / 26.0) ** 2))
 h = np.where(is_land, h - np.minimum(_wall * 30 + _pool * 7, np.maximum(h - 2.0, 0)), h).astype(np.float32)
+# 1b. real basin, outlet, brook and a channel above the lip (graphics R13: the pool was a disc on the meadow, because the
+#     ground fell 17 m within 25 m from the foot of the wall). WN = distance from the cliff edge down the valley,
+#     WA = along the edge; the edge runs s = -4.7 - 0.4 l (s along the valley heading, l across it).
+_hd = math.radians(angles[1])
+_ws = (X - WF[0]) * math.cos(_hd) + (Y - WF[1]) * math.sin(_hd)
+_wl = -(X - WF[0]) * math.sin(_hd) + (Y - WF[1]) * math.cos(_hd)
+_kn = math.hypot(1.0, 0.4)
+WN = ((_ws + 4.7) + 0.4 * _wl) / _kn
+WA = (_wl - 0.4 * (_ws + 4.7)) / _kn
+
+
+def _wxy(n_, a_):
+    """World x, y of edge coordinates (n, a)."""
+    s_, l_ = (n_ - 0.4 * a_) / _kn - 4.7, (a_ + 0.4 * n_) / _kn
+    return (WF[0] + s_ * math.cos(_hd) - l_ * math.sin(_hd), WF[1] + s_ * math.sin(_hd) + l_ * math.cos(_hd))
+
+
+def _hat(x_, y_):
+    return float(ndimage.map_coordinates(h, [[(x_ + HALF) / SPACING], [(y_ + HALF) / SPACING]], order=1)[0])
+
+
+_near = np.hypot(X - WF[0], Y - WF[1]) < 260
+_rim = min(_hat(WF[0] + 30 * math.cos(_hd) - l_ * math.sin(_hd), WF[1] + 30 * math.sin(_hd) + l_ * math.cos(_hd)) for l_ in (-6, -3, 0, 3, 6))
+POOL_Z = _rim - 0.7
+_bq = np.hypot((WN - 17.0) / 17.5, WA / 15.0) * (1 + 0.16 * noise(420, 2, seed=611))
+_bt = np.where(_bq < 1, POOL_Z - 3.0 * (1 - _bq ** 2), POOL_Z + (_bq - 1) * 14.0)      # banks of about 40 degrees
+_bw = ss(0.5, 3.5, WN) * _near
+h = np.where(_bt < h, h * (1 - _bw) + _bt * _bw, h).astype(np.float32)
+# channel above the lip, winding a little
+LIP_Z = _hat(*_wxy(-4.0, 0.0)) - 2.5
+_ca = np.abs(WA - 2.0 * np.sin(np.clip(-WN, 0, 200) / 11.0))
+_ct = LIP_Z - 0.9 + 0.07 * np.maximum(-WN, 0) + 0.10 * _ca ** 2      # water at LIP_Z: 0.9 m deep, 6 m wide
+_cw = ss(-75, -45, WN) * ss(3.0, 0.5, WN) * ss(22, 14, _ca) * _near
+h = np.where(_ct < h, h * (1 - _cw) + _ct * _cw, h).astype(np.float32)
+WF_TOP = []
+for _n in range(0, 61, 3):
+    _a = 2.0 * math.sin(_n / 11.0)
+    _x, _y = _wxy(-float(_n), _a)
+    WF_TOP.append([_x, _y, LIP_Z + 0.07 * _n])
+# brook: from the outlet, always towards the lowest ground ahead, within 70 degrees of the valley direction
+_hs = ndimage.gaussian_filter(np.where(_near, h, 0), 1.0) / np.maximum(ndimage.gaussian_filter(_near.astype(np.float32), 1.0), 1e-3)
+_h0, h = h, _hs
+_x, _y = WF[0] + 27 * math.cos(_hd), WF[1] + 27 * math.sin(_hd)
+_z, _dir, WF_BROOK = POOL_Z - 0.7, _hd, []
+for _k in range(60):
+    WF_BROOK.append([_x, _y, _z])
+    _opt = []
+    for _da in np.radians(np.arange(-40, 41, 10)):
+        _d2 = _dir + float(_da)
+        if abs((_d2 - _hd + math.pi) % (2 * math.pi) - math.pi) > math.radians(70):
+            continue
+        _opt.append((_hat(_x + 7 * math.cos(_d2), _y + 7 * math.sin(_d2)) + 0.25 * abs(float(_da)), _d2))
+    _dir = min(_opt)[1]
+    _x, _y = _x + 2.5 * math.cos(_dir), _y + 2.5 * math.sin(_dir)
+    _z = min(_z - 0.02, _hat(_x, _y) - 1.2)                                             # the bed never rises
+h = _h0
+_dist = np.full(h.shape, 1e3, np.float32)
+_bed = np.zeros(h.shape, np.float32)
+for (_x0, _y0, _z0), (_x1, _y1, _z1) in zip(WF_BROOK[:-1], WF_BROOK[1:]):
+    _t = np.clip(((X - _x0) * (_x1 - _x0) + (Y - _y0) * (_y1 - _y0)) / 6.25, 0, 1)
+    _d = np.hypot(X - _x0 - _t * (_x1 - _x0), Y - _y0 - _t * (_y1 - _y0))
+    _m = _d < _dist
+    _dist = np.where(_m, _d, _dist)
+    _bed = np.where(_m, _z0 + _t * (_z1 - _z0), _bed)
+_t = _bed + 0.12 * _dist ** 2                                                         # water 0.7 m above the bed: 4.8 m wide
+_w = ss(12, 7, _dist)
+h = np.where(_t < h, h * (1 - _w) + _t * _w, h).astype(np.float32)
+# wet gravel: beds and a strip of bank with a ragged outline (channel B of T_IslandMasks)
+_wn = 1 + 0.35 * noise(700, 2, seed=612)
+WETBED = np.maximum.reduce([ss(1.30, 1.06, _bq * (0.9 + 0.1 * _wn)) * ss(0.0, 2.0, WN), ss(5.2, 3.0, _dist * _wn),
+                            ss(6.0, 3.6, _ca * _wn) * ss(-62, -50, WN) * ss(2.0, 0.0, WN)]) * _near
+print(f"waterfall: lip {LIP_Z:.1f} m, pool {POOL_Z:.1f} m, brook to {WF_BROOK[-1][2]:.1f} m")
 # 2. canyon run: deeper and narrower in its middle part, for flying below the rim
 _can = np.exp(-(CAN_D / 42.0) ** 2.4) * ss(0.12, 0.25, CAN_T) * ss(0.8, 0.62, CAN_T)
 h = np.where(is_land, h - np.minimum(_can * 45, np.maximum(h - 4.0, 0)), h).astype(np.float32)
@@ -440,11 +513,11 @@ print("village lots", len(lots), "streets", len(streets))
 rgb = Image.fromarray(np.ascontiguousarray((np.clip(out_col, 0, 1) ** (1 / 2.2) * 255).astype(np.uint8).transpose(1, 0, 2)), "RGB").resize((4096, 4096), Image.LANCZOS)
 rgb.putalpha(Image.fromarray(np.ascontiguousarray((land_alpha * 255).astype(np.uint8).T), "L").resize((4096, 4096), Image.LANCZOS))
 rgb.save(os.path.join(OUT, "textures", "T_IslandColor.png"))
-# R = forest canopy density, G = surf on the seaward reef side, B unused
+# R = forest canopy density, G = surf on the seaward reef side, B = wet gravel at the waterfall, pool and brook
 # no painted forest floor where places.py keeps the trees out (330 m box around the plaza, soft edge)
 _vbox = np.maximum(np.abs(X - PLAZA[0]), np.abs(Y - PLAZA[1]))
 canopy = canopy * ss(315, 345, _vbox)
-_msk = np.stack([canopy * (h > 1.6), SURF * (h < 0), np.zeros_like(h)], -1)
+_msk = np.stack([canopy * (h > 1.6), SURF * (h < 0), WETBED], -1)
 Image.fromarray(np.ascontiguousarray((np.clip(_msk, 0, 1) * 255).astype(np.uint8).transpose(1, 0, 2)), "RGB").resize((4096, 4096), Image.LANCZOS).save(
     os.path.join(OUT, "textures", "T_IslandMasks.png"))
 # seamless, smooth noise for the forest floor (band-passed white noise; T_MacroNoise has flat steps and a seam,
@@ -470,7 +543,8 @@ pois = {
     "volcano_crater": {"pos": [VOLC[0], VOLC[1], CRATER_LAKE], "radius": crater_r},
     "piton": {"pos": [PITON[0], PITON[1], ground(*PITON)]},
     "observatory_hill": {"pos": [OBS[0], OBS[1], ground(*OBS)]},
-    "waterfall": {"pos": [WF[0], WF[1], ground(*WF)], "heading_deg": angles[1]},
+    "waterfall": {"pos": [WF[0], WF[1], ground(*WF)], "heading_deg": angles[1], "pool_z": POOL_Z, "lip_z": LIP_Z,
+                  "edge": [list(_wxy(0.0, 0.0)), list(_wxy(1.0, 0.0))], "top_stream": WF_TOP, "brook": WF_BROOK},
     "village": {"pos": [VILLAGE[0], VILLAGE[1], ground(*VILLAGE)], "radius": 420},
     "bays": {k: list(v) for k, v in BAYS.items()},
     "cays": {k: [v[0], v[1], v[2], ground(v[0], v[1])] for k, v in CAYS.items()},

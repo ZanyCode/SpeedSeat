@@ -547,70 +547,98 @@ def build(ctx):
             break
     log(f"harbour: pier at ({x:.0f}, {y:.0f}), {nb} boats at anchor, beach bar {beach_bar_done}")
 
-    # waterfall: a falling sheet over the 38 m step of barranca 1, a pool at its foot
+    # waterfall: terrain (basin, brook, channel above the lip) from Tools/make_island.py, water meshes fitted to it by
+    # Tools/build_waterfall.py (origin = the POI at sea level, world axes)
     wf = meta["pois"].get("waterfall")
-    if wf and "waterfall_material" in ctx:
+    wf_dir = os.path.join(tools_out, "waterfall")
+    if wf and "brook" in wf and os.path.isdir(wf_dir) and "pool_material" in ctx:
+        wx, wy = wf["pos"][0], wf["pos"][1]
+        (e0x, e0y), (e1x, e1y) = wf["edge"]
+        nx_, ny_ = e1x - e0x, e1y - e0y                       # from the cliff edge down the valley
+        nrm_ = math.degrees(math.atan2(ny_, nx_))
+        pool_z = wf["pool_z"]
+        wmesh = ctx["import_folder"](wf_dir, "/Game/Flight/Waterfall")
+        m_fall, m_still, m_flow = ctx["waterfall_material"](), ctx["pool_material"](False), ctx["pool_material"](True)
+        for name_, mesh_ in sorted(wmesh.items()):
+            if "Rock" in name_:
+                continue
+            a = spawn(unreal.StaticMeshActor, (wx * 100, wy * 100, 0), (0, 0, 0), name_)
+            c_ = a.static_mesh_component
+            c_.set_static_mesh(mesh_)
+            c_.set_material(0, m_fall if "Fall" in name_ else m_still if "Pool" in name_ else m_flow)
+            c_.set_collision_profile_name("NoCollision")
+            c_.set_editor_property("cast_shadow", False)
+            # draw order of the see-through layers: pool, brook, falling water, spray
+            c_.set_editor_property("translucency_sort_priority", 2 if "Fall" in name_ else 0 if "Pool" in name_ else 1)
+            a.set_folder_path("Places/Waterfall")
+            if "Pool" in name_:
+                a.tags = [unreal.Name("Ocean")]
+        if "mist_material" in ctx:
+            # rising spray: cards at different angles, so it has a body from every side (distance from the edge, along it,
+            # turn, width, height)
+            m_mist = ctx["mist_material"]()
+            plane = unreal.load_asset("/Engine/BasicShapes/Plane")
+            for k_, (n_, a_, turn_, w_, h_) in enumerate(((5.0, 0.0, 0, 15.0, 17.0), (6.5, -2.5, 38, 12.0, 13.0),
+                                                          (7.0, 2.5, -42, 12.0, 14.0), (9.0, 0.5, 8, 18.0, 9.0))):
+                gx_, gy_ = e0x + nx_ * n_ - ny_ * a_, e0y + ny_ * n_ + nx_ * a_
+                a = spawn(unreal.StaticMeshActor, (gx_ * 100, gy_ * 100, (pool_z - 1.0 + h_ / 2) * 100), (90.0, nrm_ + turn_, 0), f"WaterfallMist_{k_}")
+                c_ = a.static_mesh_component
+                c_.set_static_mesh(plane)
+                a.set_actor_scale3d(unreal.Vector(h_, w_, 1))
+                c_.set_material(0, m_mist)
+                c_.set_collision_profile_name("NoCollision")
+                c_.set_editor_property("cast_shadow", False)
+                c_.set_editor_property("translucency_sort_priority", 3)
+                a.set_folder_path("Places/Waterfall")
+        # boulders: along the shore of the pool, on both banks of the brook and of the channel above the lip
+        rocks_ = [v_ for k_, v_ in sorted(wmesh.items()) if "Rock" in k_]
+        n_rock = 0
+        if rocks_ and "boulder_material" in ctx:
+            rr = random.Random(77)
+            m_rock = ctx["boulder_material"]()
+
+            def boulder(x_, y_, size_):
+                inst(rr.choice(rocks_), (x_ * 100, y_ * 100, (H(x_, y_) + 0.12 * size_) * 100), rr.uniform(0, 360), (size_, size_, size_ * rr.uniform(0.75, 1.0)),
+                     ((0, m_rock),), folder="Places/Waterfall", pitch=rr.uniform(-15, 15), roll=rr.uniform(-15, 15))
+
+            for k_ in range(64):
+                t_ = 2 * math.pi * (k_ + rr.uniform(-0.4, 0.4)) / 64
+                r_ = 4.0
+                while r_ < 22:
+                    qn, qa = 17.0 + r_ * math.cos(t_), r_ * math.sin(t_)
+                    x_, y_ = e0x + nx_ * qn - ny_ * qa, e0y + ny_ * qn + nx_ * qa
+                    if H(x_, y_) > pool_z - 0.15:
+                        break
+                    r_ += 0.25
+                if r_ < 22 and rr.random() < 0.75:
+                    boulder(x_, y_, rr.choice((0.25, 0.35, 0.5, 0.5, 0.8, 1.1)))
+                    n_rock += 1
+            (sx_, sy_), (s2x, s2y) = wf["top_stream"][16][:2], wf["top_stream"][13][:2]
+            for k_ in range(16):
+                f_ = rr.uniform(-0.15, 0.45)
+                boulder(sx_ + (s2x - sx_) * f_ + rr.uniform(-2.6, 2.6), sy_ + (s2y - sy_) * f_ + rr.uniform(-2.6, 2.6), rr.choice((0.4, 0.6, 0.8, 1.1, 1.4)))
+                n_rock += 1
+            for pts_, lo_, hi_, step_ in ((wf["brook"][2:], 2.0, 3.4, 1), (wf["top_stream"][2:17], 2.6, 4.0, 1)):
+                for k_ in range(0, len(pts_) - 1, step_):
+                    (x0_, y0_), (x1_, y1_) = pts_[k_][:2], pts_[k_ + 1][:2]
+                    d_ = math.hypot(x1_ - x0_, y1_ - y0_) or 1.0
+                    for side_ in (-1, 1):
+                        if rr.random() < 0.6:
+                            o_ = side_ * rr.uniform(lo_, hi_)
+                            boulder(x0_ - (y1_ - y0_) / d_ * o_, y0_ + (x1_ - x0_) / d_ * o_, rr.choice((0.18, 0.25, 0.35, 0.5, 0.7)))
+                            n_rock += 1
+        log(f"waterfall: {n_rock} boulders")
+        log(f"waterfall: {len(wmesh)} meshes, lip {wf['lip_z']:.1f} m, pool {pool_z:.1f} m, brook {len(wf['brook'])} points")
+        # no trees in the basin, the brook and the channel, and a free view down the valley
+        keep.append(((e0x + nx_ * 18, e0y + ny_ * 18), (24, 21, nrm_)))
+        for pts_, half_ in ((wf["brook"], 5), (wf["top_stream"], 6)):
+            for k_ in range(0, len(pts_) - 1, 4):
+                q0, q1 = pts_[k_], pts_[min(k_ + 4, len(pts_) - 1)]
+                d_ = math.hypot(q1[0] - q0[0], q1[1] - q0[1])
+                keep.append((((q0[0] + q1[0]) / 2, (q0[1] + q1[1]) / 2),
+                             (d_ / 2 + 2, half_, math.degrees(math.atan2(q1[1] - q0[1], q1[0] - q0[0])))))
         hd_ = math.radians(wf.get("heading_deg", 238.0))
         dx_, dy_ = math.cos(hd_), math.sin(hd_)
-        wx, wy = wf["pos"][0], wf["pos"][1]
-        # The cliff crosses the valley at an angle. For several lines along the valley, find where the ground drops
-        # through half the wall height, fit a straight edge through those points and hang the sheet on it.
-        px_, py_ = -dy_, dx_
-
-        def G(s_, l_):
-            return H(wx + dx_ * s_ + px_ * l_, wy + dy_ * s_ + py_ * l_)
-
-        edge = []
-        for l_ in (-9, -6, -3, 0, 3, 6, 9):
-            # steepest 5 m drop between 20 m upstream and 10 m downstream
-            s_best = max((q * 0.5 for q in range(-40, 21)), key=lambda q: G(q - 2.5, l_) - G(q + 2.5, l_))
-            edge.append((l_, s_best, G(s_best - 4, l_), G(s_best + 4, l_)))
-        n_ = len(edge)
-        ml = sum(e[0] for e in edge) / n_
-        ms = sum(e[1] for e in edge) / n_
-        slope_ = sum((e[0] - ml) * (e[1] - ms) for e in edge) / sum((e[0] - ml) ** 2 for e in edge)
-        s0_ = ms - slope_ * ml
-        top = min(e[2] for e in edge)              # lowest lip under the sheet: no corner above the cliff edge
-        foot = sorted(e[3] for e in edge)[n_ // 2]
-        hgt_ = max(top - foot, 8.0) + 1.0          # 1 m into the ground at the foot, top edge at the lip
-        nrm_ = hd_ - math.atan(slope_)             # sheet normal: square to the fitted edge, facing down the valley
-        nx_, ny_ = math.cos(nrm_), math.sin(nrm_)
-        ex_, ey_ = wx + dx_ * s0_, wy + dy_ * s0_
-        m_wf = ctx["waterfall_material"]()
-        plane = unreal.load_asset("/Engine/BasicShapes/Plane")
-        for k_, (w_, off_) in enumerate(((15.0, 2.0), (9.0, 2.8))):
-            a = spawn(unreal.StaticMeshActor, ((ex_ + nx_ * off_) * 100, (ey_ + ny_ * off_) * 100, (top - hgt_ / 2) * 100),
-                      (90.0, math.degrees(nrm_), 0), f"Waterfall_{k_}")
-            a.static_mesh_component.set_static_mesh(plane)
-            a.set_actor_scale3d(unreal.Vector(hgt_, w_, 1))
-            a.static_mesh_component.set_material(0, m_wf)
-            a.static_mesh_component.set_collision_profile_name("NoCollision")
-            a.set_folder_path("Places/Waterfall")
-        # spray at the foot: a few soft cards facing down the valley, at different depths and sizes
-        if "mist_material" in ctx:
-            m_mist = ctx["mist_material"]()
-            for k_, (side_, out_, up_, size_) in enumerate(((0.0, 3.5, 8.0, 18.0), (-4.5, 4.5, 6.0, 13.0), (4.5, 5.0, 6.5, 14.0), (0.5, 6.0, 5.0, 16.0))):
-                gx_ = ex_ + nx_ * out_ - ny_ * side_
-                gy_ = ey_ + ny_ * out_ + nx_ * side_
-                a = spawn(unreal.StaticMeshActor, (gx_ * 100, gy_ * 100, (foot + up_) * 100), (90.0, math.degrees(nrm_), 0), f"WaterfallMist_{k_}")
-                a.static_mesh_component.set_static_mesh(plane)
-                a.set_actor_scale3d(unreal.Vector(size_, size_ * 0.9, 1))
-                a.static_mesh_component.set_material(0, m_mist)
-                a.static_mesh_component.set_collision_profile_name("NoCollision")
-                a.static_mesh_component.set_editor_property("cast_shadow", False)
-                a.set_folder_path("Places/Waterfall")
-        # pool on the flat ground below the fall (it was buried ~9 m deep), just above the terrain
-        pz_ = G(32, 0) + 0.5
-        pool = spawn(unreal.StaticMeshActor, ((wx + dx_ * 32) * 100, (wy + dy_ * 32) * 100, pz_ * 100), (0, 0, 0), "WaterfallPool")
-        pool.static_mesh_component.set_static_mesh(unreal.load_asset("/Engine/BasicShapes/Cylinder"))
-        pool.set_actor_scale3d(unreal.Vector(16, 16, 0.01))
-        # not the sea material: inland its depth map reads "very shallow" and turns the whole pool into foam
-        pool.static_mesh_component.set_material(0, simple_material(f"{mats}/M_B_WaterfallPool", (0.02, 0.09, 0.09), 0.06))
-        pool.static_mesh_component.set_collision_profile_name("NoCollision")
-        pool.set_folder_path("Places/Waterfall")   # so a places-only build replaces it instead of adding another
-        pool.tags = [unreal.Name("Ocean")]
-        log(f"waterfall: lip {top:.1f} m, foot {foot:.1f} m, edge turned {math.degrees(math.atan(slope_)):.0f} deg, pool {pz_:.1f} m")
-        # keep the pool and the view down the valley free of trees (they hid the fall from the valley)
         keep.append(((wx + dx_ * 40, wy + dy_ * 40), (50, 18, math.degrees(hd_))))
 
     # lighthouse
