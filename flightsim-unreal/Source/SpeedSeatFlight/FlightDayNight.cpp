@@ -133,8 +133,9 @@ void AFlightDayNight::Apply()
 		S->SetIntensity(10.f * Twilight * FMath::SmoothStep(-18.f, -9.f, SunElev));
 		S->SetUseTemperature(true);
 		S->SetTemperature(5800.f);
-		// Close to the horizon only deep red light gets through the air and painted whole cliffs red (backlog 55,
-		// confirmed with the directional lights switched off).
+		// Close to the horizon only pure red light gets through the air (wall RGB 42,0,0 with the sky light off). It is
+		// the smaller part of the red cliffs of backlog 55, the red evening sky is the larger one (rot47 test). Tinting
+		// the sky light for that moment was tried and dropped: every version made the ground brighter again (rot50, rot51).
 		S->SetDiffuseScale(FMath::SmoothStep(-0.5f, 5.f, SunElev));
 		S->SetVisibility(SunElev > -18.f);
 	}

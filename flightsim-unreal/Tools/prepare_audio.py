@@ -96,4 +96,7 @@ for line in (open(lic_file, encoding="utf-8") if os.path.exists(lic_file) else [
     subprocess.run(cmd, check=True)
     lines.append(f"{name}.wav: \"{title[5:]}\" by {artist}, {lic}, {url}")
     print("ok", name)
-open(os.path.join(DST, "CREDITS-audio.txt"), "w", encoding="utf-8").write("\n".join(lines) + "\n")
+NOTE = ("Changes: every recording was converted to mono 48 kHz, high-passed and adjusted in volume. Freesound recordings were "
+        "also cut to the parts used, short one-shot sounds faded in and out. Steady insect tones were reduced in: "
+        + ", ".join(r["clip"] for r in rows if r["kind"] == "bed" and r["mode"] == "detone") + ".")
+open(os.path.join(DST, "CREDITS-audio.txt"), "w", encoding="utf-8").write("\n".join([NOTE, ""] + lines) + "\n")

@@ -441,6 +441,9 @@ rgb = Image.fromarray(np.ascontiguousarray((np.clip(out_col, 0, 1) ** (1 / 2.2) 
 rgb.putalpha(Image.fromarray(np.ascontiguousarray((land_alpha * 255).astype(np.uint8).T), "L").resize((4096, 4096), Image.LANCZOS))
 rgb.save(os.path.join(OUT, "textures", "T_IslandColor.png"))
 # R = forest canopy density, G = surf on the seaward reef side, B unused
+# no painted forest floor where places.py keeps the trees out (330 m box around the plaza, soft edge)
+_vbox = np.maximum(np.abs(X - PLAZA[0]), np.abs(Y - PLAZA[1]))
+canopy = canopy * ss(315, 345, _vbox)
 _msk = np.stack([canopy * (h > 1.6), SURF * (h < 0), np.zeros_like(h)], -1)
 Image.fromarray(np.ascontiguousarray((np.clip(_msk, 0, 1) * 255).astype(np.uint8).transpose(1, 0, 2)), "RGB").resize((4096, 4096), Image.LANCZOS).save(
     os.path.join(OUT, "textures", "T_IslandMasks.png"))

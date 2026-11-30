@@ -320,10 +320,6 @@ def landscape_material(path, t):
     nz = mask(m, vn, "b", -2250, 1900)
     steep = op(m, unreal.MaterialExpressionSubtract, const(m, 1.0, -2100, 1950), smoothstep(m, nz, 0.5, 0.68, -2100, 1900), -1950, 1900)
     rock_t = op(m, unreal.MaterialExpressionMultiply, rock, const(m, (0.78, 0.72, 0.64), -1700, 1700), -1550, 1650)  # lerp has no RGB output (was black)
-    less = expr(m, unreal.MaterialExpressionDesaturation, -1500, 1750)        # strongly orange photo: glowed red at sunset (backlog 55)
-    MEL.connect_material_expressions(rock_t, "", less, "")
-    MEL.connect_material_expressions(const(m, 0.45, -1650, 1800), "", less, "Fraction")
-    rock_t = less
     # basalt: the rock gets dark grey-brown above ~320 m (volcano cone)
     zb = smoothstep(m, mask(m, wp2, "b", -1700, 1850), 32000.0, 45000.0, -1550, 1850)
     grey = expr(m, unreal.MaterialExpressionDesaturation, -1550, 2000)      # the cliff texture is orange, basalt is not
@@ -1358,10 +1354,8 @@ def main():
     keep_c, keep_s = [], []
     keep_c.append(unreal.Vector(cx * 100, cy * 100, 0))
     keep_s.append(unreal.Vector(rw["length"] / 2 + 120, 75, rw["heading_deg"]))
-    vil = pois.get("village")
-    if vil:
-        keep_c.append(unreal.Vector(vil["pos"][0] * 100, vil["pos"][1] * 100, 0))
-        keep_s.append(unreal.Vector(260, 260, 20))
+    # (no box around pois["village"]: that is the centre from before the village moved to the coast. It removed trees
+    # but not their painted forest floor: the dark patch of backlog 56. places.py returns the box around the plaza.)
     for (kx, ky), (hx, hy, kyaw) in place_keep:
         keep_c.append(unreal.Vector(kx * 100, ky * 100, 0))
         keep_s.append(unreal.Vector(hx, hy, kyaw))
