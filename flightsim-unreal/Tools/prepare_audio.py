@@ -34,11 +34,17 @@ ff = shutil.which("ffmpeg")
 if not ff:
     raise SystemExit("ffmpeg not found")
 sys.path.insert(0, HERE)
+import deband_insects  # noqa: E402
 import detone_insects  # noqa: E402
 
 lines = []
 
 # ---------------------------------------------------------------- 1. Freesound segments (audio_sources.tsv)
+# beds that can contain insect choruses (Tools/deband_insects.py)
+DEBAND = ("jungle_", "village_", "surf_lagoon_")
+# clips that stand out against their set although all are normalised to the same LUFS (audio critic R5)
+GAIN_DB = {"jungle_day_5": -7}
+debanded = []
 HP_BY_PREFIX = {"jungle_": 100, "village_": 60, "dog_": 90, "church_bell_": 60}
 with open(os.path.join(HERE, "audio_sources.tsv"), encoding="utf-8") as f:
     rows = [r for r in csv.DictReader((l for l in f if not l.startswith("#")), delimiter="\t")]
@@ -68,7 +74,13 @@ for r in rows:
         if r["mode"] == "detone":
             detone_insects.main(raw, raw + ".dt.wav")
             os.replace(raw + ".dt.wav", raw)
-        subprocess.run([ff, "-y", "-loglevel", "error", "-i", raw, "-af", "loudnorm=I=-24:TP=-2:LRA=11", "-ar", "48000",
+        if clip.startswith(DEBAND):
+            band, cut = deband_insects.main(raw, raw + ".db.wav")
+            os.replace(raw + ".db.wav", raw)
+            print(f"deband {clip}: strongest at {band:.0f} Hz, median {cut:.1f} dB")
+            debanded.append(clip)
+        subprocess.run([ff, "-y", "-loglevel", "error", "-i", raw, "-af",
+                        "loudnorm=I=-24:TP=-2:LRA=11" + (f",volume={GAIN_DB[clip]}dB" if clip in GAIN_DB else ""), "-ar", "48000",
                         "-c:a", "pcm_s16le", out], check=True)
         os.remove(raw)
     lic = r["license"] + (f" ({r['license_url']})" if r["license_url"] else "")
@@ -140,5 +152,6 @@ for line in (open(lic_file, encoding="utf-8") if os.path.exists(lic_file) else [
     print("ok", label)
 NOTE = ("Changes: every recording was converted to mono 48 kHz, high-passed and adjusted in volume. Freesound recordings were "
         "also cut to the parts used, the gull recordings to single calls, short one-shot sounds faded in and out. Steady insect tones were reduced in: "
-        + ", ".join(r["clip"] for r in rows if r["kind"] == "bed" and r["mode"] == "detone") + ".")
+        + ", ".join(r["clip"] for r in rows if r["kind"] == "bed" and r["mode"] == "detone")
+        + ". Loud, steady insect choruses were turned down in: " + ", ".join(debanded) + ".")
 open(os.path.join(DST, "CREDITS-audio.txt"), "w", encoding="utf-8").write("\n".join([NOTE, ""] + lines) + "\n")

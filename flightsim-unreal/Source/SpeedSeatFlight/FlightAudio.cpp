@@ -576,7 +576,7 @@ void FAircraftSoundGen::Render(float* Out, int32 Frames)
 			const float Mono = Air + Wind + Buf + Crash;
 			float L = AirLp[0].P(Mono * GL) + Horn * (1.f + 0.25f * CockpitS) + Flap;
 			float Rt = AirLp[1].P(Mono * GR) + Horn * (1.f - 0.25f * CockpitS) + Flap;
-			const float G = P.VolMaster * FadeS;
+			const float G = P.VolMaster * FadeS * FMath::Lerp(1.f, 0.60f, CockpitS);   // cockpit about 4.4 dB quieter
 			L = OutHp[0].P(L); Rt = OutHp[1].P(Rt);   // no infrasound
 			Out[(Base + i) * 2] = SoftClip(L * G);
 			Out[(Base + i) * 2 + 1] = SoftClip(Rt * G);
@@ -613,11 +613,12 @@ void FAmbientSoundGen::SetupRecordings()
 {
 	using namespace FlightAudio;
 	const FSampleBank& Bank = FSampleBank::Get();
-	// Clip set <Prefix><number>. A missing set only leaves a warning (no fallback to the old recordings with insect tones).
+	// Clip set <Prefix><number>. A missing set is an error in the log. Surf,
+	// waterfall and leaves then stay synthetic, animals stay silent (synthetic insects sounded like one steady tone).
 	auto Bed = [&](FGrainBed& G, const TCHAR* Prefix, float Gain, int32 Part = -1)
 	{
 		TArray<const FClip*> Set = Bank.FindAll(Prefix);
-		if (Set.Num() == 0) UE_LOG(LogTemp, Warning, TEXT("Sound recordings missing: %s*"), Prefix);
+		if (Set.Num() == 0) UE_LOG(LogTemp, Error, TEXT("Sound recordings missing: %s*"), Prefix);
 		if (Part >= 0 && Set.Num() >= 4)
 		{
 			TArray<const FClip*> Half;
@@ -708,7 +709,7 @@ void FAmbientSoundGen::StartCall(FVoice& Vc, int32 Slot)
 	int32 No = 0;
 	auto Add = [&](ECall C, float W)
 	{
-		if ((C == Voices && bRecVillage) || (C == Bark && RecDogs.Srcs.Num() > 0)) return;   // recorded instead
+		if ((C == Voices && bRecVillage) || C == Bark || C == Rooster) return;   // recorded instead (animals: never synthetic)
 		if (No < 8) Opt[No++] = { C, W };
 	};
 	const bool bNight = IsNight(), bDusk = IsDusk();
@@ -1167,7 +1168,7 @@ void FAmbientSoundGen::Render(float* OutMono, int32 Frames)
 	NightMix += ((IsNight() ? 1.f : 0.f) - NightMix) * FMath::Min(1.f, Frames * Dt / 20.f);
 	const bool bDawn = RecDay2.IsSet() && Hour > 5.f && Hour < 7.f;
 	DawnMix += ((bDawn ? 1.f : 0.f) - DawnMix) * FMath::Min(1.f, Frames * Dt / 20.f);
-	const bool bAnimalsRecorded = bRecBeds && (Kind == EAmbientKind::Jungle || Kind == EAmbientKind::DryForest || Kind == EAmbientKind::Palms || Kind == EAmbientKind::Gulls);
+	const bool bNoSynthAnimals = (Kind == EAmbientKind::Jungle || Kind == EAmbientKind::DryForest || Kind == EAmbientKind::Palms || Kind == EAmbientKind::Gulls);
 	for (int32 i = 0; i < Frames; ++i)
 	{
 		float S = 0.f;
@@ -1189,7 +1190,7 @@ void FAmbientSoundGen::Render(float* OutMono, int32 Frames)
 			S += RecDogs.Next(R, Dt);
 			if (RecBell.Cur || (Hour >= 7.f && Hour < 22.f)) S += RecBell.Next(R, Dt);   // no new bell at night
 		}
-		for (int32 v = 0; v < (bAnimalsRecorded ? 0 : NumVoices); ++v)
+		for (int32 v = 0; v < (bNoSynthAnimals ? 0 : NumVoices); ++v)
 		{
 			FVoice& Vc = V[v];
 			if (Vc.Type == None)

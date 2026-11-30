@@ -117,6 +117,41 @@ bool FAudioBedsTest::RunTest(const FString&)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FAudioClipsTest, "SpeedSeat.Audio.Clips", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FAudioClipsTest::RunTest(const FString&)
+{
+	FlightAudio::FSampleBank& Bank = FlightAudio::FSampleBank::Get();
+	Bank.LoadAll();
+	// every clip of the list must load
+	TArray<FString> Lines;
+	const FString List = FPaths::Combine(FPaths::ProjectDir(), TEXT("Tools"), TEXT("audio_sources.tsv"));
+	if (!TestTrue(TEXT("audio_sources.tsv can be read"), FFileHelper::LoadFileToStringArray(Lines, *List))) return false;
+	int32 Checked = 0;
+	bool bHeader = true;
+	for (const FString& Line : Lines)
+	{
+		if (Line.IsEmpty() || Line.StartsWith(TEXT("#"))) continue;
+		if (bHeader) { bHeader = false; continue; }
+		FString Clip, Rest;
+		if (!Line.Split(TEXT("\t"), &Clip, &Rest)) continue;
+		const FlightAudio::FClip* Found = Bank.Find(*Clip);
+		TestTrue(FString::Printf(TEXT("clip %s is loaded"), *Clip), Found && Found->N > 4800);
+		++Checked;
+	}
+	TestTrue(TEXT("the list has at least 40 clips"), Checked >= 40);
+	for (const TCHAR* Name : { TEXT("rooster_1"), TEXT("rooster_2") })
+	{
+		TestTrue(FString::Printf(TEXT("clip %s is loaded"), Name), Bank.Find(Name) != nullptr);
+	}
+	// and every set the game plays must have clips
+	for (const TCHAR* Prefix : { TEXT("surf_beach_"), TEXT("surf_reef_"), TEXT("surf_cliff_"), TEXT("surf_lagoon_"), TEXT("waterfall_"), TEXT("jungle_day_"),
+		TEXT("jungle_night_"), TEXT("village_day_"), TEXT("village_dawn_"), TEXT("village_night_"), TEXT("gull_call_"), TEXT("dog_"), TEXT("church_bell_") })
+	{
+		TestTrue(FString::Printf(TEXT("set %s* has clips"), Prefix), Bank.FindAll(Prefix).Num() > 0);
+	}
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FAudioRenderTest, "SpeedSeat.Audio.Render", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 bool FAudioRenderTest::RunTest(const FString&)
 {

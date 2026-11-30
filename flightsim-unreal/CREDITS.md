@@ -11,17 +11,17 @@ coast_land_rocks_02, sand_rocks_small_01 (rocks), coast_sand_01, aerial_beach_01
 brown_mud_leaves_01 (ground detail), asphalt_02 (runway).
 
 ## Sound recordings (Freesound)
-55 clips from 46 recordings, listed in `Tools/audio_sources.tsv` (loaded by `Tools/fetch_freesound_audio.py`, converted by
+52 clips from 44 recordings, listed in `Tools/audio_sources.tsv` (loaded by `Tools/fetch_freesound_audio.py`, converted by
 `Tools/prepare_audio.py`). Changes to the recordings: cut to the seconds given, converted to mono 48 kHz, high-passed and adjusted in volume (one-shot sounds also faded in and out).
-Steady insect tones were reduced with `Tools/detone_insects.py` in: jungle_day_2, jungle_day_3, jungle_day_4, jungle_day_5, jungle_day_6, jungle_day_7, jungle_day_8, jungle_night_1, jungle_night_2, jungle_night_3, jungle_night_4, jungle_night_5, jungle_night_6, jungle_night_7, surf_lagoon_1, village_day_1, village_day_2, village_day_3, village_day_4, village_day_6, village_dawn_1, village_night_1.
+Steady insect tones were reduced with `Tools/detone_insects.py` in: jungle_day_3, jungle_day_4, jungle_day_5, jungle_day_7, jungle_day_8, jungle_night_1, jungle_night_2, jungle_night_3, jungle_night_5, jungle_night_6, jungle_night_7, surf_lagoon_1, village_dawn_1, village_day_1, village_day_2, village_day_3, village_day_4, village_day_6, village_night_1.
+Loud, steady insect choruses were turned down with `Tools/deband_insects.py` in the jungle, village and lagoon clips.
 
 CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), attribution required:
 
 | Clips | Recording | Author |
 |---|---|---|
 | jungle_day_1 | [Costa Rica Rainforest](https://freesound.org/people/RTB45/sounds/459925/) | RTB45 |
-| jungle_day_2 | [Amazon Jungle - Day](https://freesound.org/people/RTB45/sounds/473569/) | RTB45 |
-| jungle_day_6, jungle_day_7 | [AMBTrop_Daytime tropical forest_Tim Kahn_MKH80208030st](https://freesound.org/people/tim.kahn/sounds/813632/) | tim.kahn |
+| jungle_day_7 | [AMBTrop_Daytime tropical forest_Tim Kahn_MKH80208030st](https://freesound.org/people/tim.kahn/sounds/813632/) | tim.kahn |
 | surf_beach_2 | [Costa Rica - Pacific Coast Waves](https://freesound.org/people/RTB45/sounds/459337/) | RTB45 |
 | surf_reef_1 | [Midway Island Surf](https://freesound.org/people/GaryEdstrom/sounds/164043/) | GaryEdstrom |
 | surf_reef_3 | [Ballena Beach - Costa Rica](https://freesound.org/people/RTB45/sounds/459924/) | RTB45 |
