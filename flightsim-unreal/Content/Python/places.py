@@ -91,7 +91,7 @@ def build_eggs(ctx, H, place_fn, rp, log):
             return cache[slot]
         if slot.startswith("M_Rb") and "glow_material" in ctx:
             # rainbow: faint additive light instead of an opaque pastel arch (graphics R7)
-            m = ctx["glow_material"](f"{mats}/M_E_{slot[2:]}", EGG_EMISSIVE[slot], 0.05)
+            m = ctx["glow_material"](f"{mats}/M_E_{slot[2:]}", EGG_EMISSIVE[slot], 0.005)
         elif slot in EGG_EMISSIVE:
             m = ctx["emissive_material"](f"{mats}/M_E_{slot[2:]}", EGG_EMISSIVE[slot], 2.5)
         elif slot in EGG_COLORS:
@@ -159,8 +159,8 @@ def build_eggs(ctx, H, place_fn, rp, log):
     egg("egg_duck", -2700, 820, 0.0, 70, "duck", "Die Riesen-Gummiente", 140, 90, anim="bob", scale=3.0)
     wf = P["waterfall"]["pos"]
     hd = math.radians(P["waterfall"]["heading_deg"])
-    rx, ry = wf[0] + math.cos(hd) * 40, wf[1] + math.sin(hd) * 40
-    egg("egg_rainbow", rx, ry, H(rx, ry) + 2, P["waterfall"]["heading_deg"], "waterfall", "Versteckter Wasserfall mit Regenbogen", 160, 120, collide=False, scale=0.6)
+    rx, ry = wf[0] + math.cos(hd) * 14, wf[1] + math.sin(hd) * 14      # in the spray at the foot
+    egg("egg_rainbow", rx, ry, H(rx, ry) + 2, P["waterfall"]["heading_deg"], "waterfall", "Versteckter Wasserfall mit Regenbogen", 160, 120, collide=False, scale=0.4)
     lh = P["lighthouse"]["pos"]
     m_marker = egg("egg_bottle", lh[0] + 3, lh[1] + 3, H(lh[0], lh[1]) + 0.2, 0, "lighthouse", "Leuchtturm Punta Este", 110, 110, scale=0.3, collide=False)
     hc = cays["hammock_cay"]
@@ -583,6 +583,19 @@ def build(ctx):
             a.static_mesh_component.set_material(0, m_wf)
             a.static_mesh_component.set_collision_profile_name("NoCollision")
             a.set_folder_path("Places/Waterfall")
+        # spray at the foot: a few soft cards facing down the valley, at different depths and sizes
+        if "mist_material" in ctx:
+            m_mist = ctx["mist_material"]()
+            for k_, (side_, out_, up_, size_) in enumerate(((0.0, 4.0, 4.0, 22.0), (-5.0, 6.5, 2.5, 16.0), (5.5, 7.5, 3.0, 18.0), (0.5, 10.0, 1.5, 20.0))):
+                gx_ = ex_ + nx_ * out_ - ny_ * side_
+                gy_ = ey_ + ny_ * out_ + nx_ * side_
+                a = spawn(unreal.StaticMeshActor, (gx_ * 100, gy_ * 100, (foot + up_) * 100), (90.0, math.degrees(nrm_), 0), f"WaterfallMist_{k_}")
+                a.static_mesh_component.set_static_mesh(plane)
+                a.set_actor_scale3d(unreal.Vector(size_ * 0.6, size_, 1))
+                a.static_mesh_component.set_material(0, m_mist)
+                a.static_mesh_component.set_collision_profile_name("NoCollision")
+                a.static_mesh_component.set_editor_property("cast_shadow", False)
+                a.set_folder_path("Places/Waterfall")
         # pool on the flat ground below the fall (it was buried ~9 m deep), just above the terrain
         pz_ = G(32, 0) + 0.5
         pool = spawn(unreal.StaticMeshActor, ((wx + dx_ * 32) * 100, (wy + dy_ * 32) * 100, pz_ * 100), (0, 0, 0), "WaterfallPool")

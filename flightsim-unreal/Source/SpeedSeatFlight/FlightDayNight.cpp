@@ -9,6 +9,7 @@
 #include "Engine/SkyLight.h"
 #include "EngineUtils.h"
 #include "FlightAudio.h"
+#include "HAL/IConsoleManager.h"
 #include "Kismet/KismetMaterialLibrary.h"
 #include "Materials/MaterialParameterCollection.h"
 #include "Misc/CommandLine.h"
@@ -75,7 +76,17 @@ void AFlightDayNight::BeginPlay()
 				(A->ActorHasTag(TEXT("Sun")) ? Sun : Moon) = C;
 			}
 		}
-		else if (A->ActorHasTag(TEXT("Stars"))) Stars.Add(A);
+		else if (A->ActorHasTag(TEXT("Stars")))
+		{
+			Stars.Add(A);
+			// not in the sky capture: on Niedrig the bright star texture lit the whole ground at night (backlog 52)
+			A->ForEachComponent<UPrimitiveComponent>(false, [](UPrimitiveComponent* P)
+			{
+				P->bVisibleInReflectionCaptures = false;
+				P->bVisibleInRealTimeSkyCaptures = false;
+				P->MarkRenderStateDirty();
+			});
+		}
 		else if (A->ActorHasTag(TEXT("NightLight")))
 		{
 			NightLights.Add(A);
@@ -107,6 +118,7 @@ void AFlightDayNight::Apply()
 	NightFactor = 1.f - FMath::SmoothStep(-16.f, -6.f, SunElev);
 	LampFactor = 1.f - FMath::SmoothStep(-4.f, 4.f, SunElev);
 	FlightAudio::GTimeOfDayHours = Hour;
+	bool bRecaptureSky = false;
 
 	if (UDirectionalLightComponent* S = Sun.Get())
 	{
@@ -126,11 +138,20 @@ void AFlightDayNight::Apply()
 	if (USkyLightComponent* Sl = Sky.Get())
 	{
 		// solid lower hemisphere = light from the sea: follows the daylight, otherwise the waves glow at night
-		const float Scale = FMath::Lerp(1.f, 0.01f, NightFactor);
+		// Follows the sun, not NightFactor (that only starts at -6 deg): the daytime blue from below made light blue
+		// spots on the waves at sunset (graphics R11.3)
+		const float Scale = FMath::Lerp(0.01f, 1.f, FMath::SmoothStep(-4.f, 20.f, SunElev));
 		if (FMath::Abs(Scale - SkyLowerScale) > 0.005f)
 		{
 			SkyLowerScale = Scale;
 			Sl->SetLowerHemisphereColor(SkyLowerBase * Scale);
+		}
+		// Niedrig has no real time sky capture: without this the light of the first capture stays all evening (backlog 52)
+		static const IConsoleVariable* RealTime = IConsoleManager::Get().FindConsoleVariable(TEXT("r.SkyLight.RealTimeReflectionCapture"));
+		if (RealTime && RealTime->GetInt() == 0 && FMath::Abs(SunElev - SkyCapturedElev) >= 2.f)
+		{
+			SkyCapturedElev = SunElev;
+			bRecaptureSky = true;    // after the sun and the moon are set below
 		}
 	}
 	if (UDirectionalLightComponent* M = Moon.Get())
@@ -139,8 +160,15 @@ void AFlightDayNight::Apply()
 		M->GetOwner()->SetActorRotation(FRotator(-MoonElev, SunAz, 0.f));
 		// moonlight comes in during twilight, before the stars
 		const float MoonFactor = 1.f - FMath::SmoothStep(-6.f, 1.f, SunElev);
-		M->SetIntensity(0.6f * MoonFactor * FMath::SmoothStep(0.f, 10.f, MoonElev));
+		// Same light on flat ground at every height of the moon: with a fixed strength the rising moon made the ground
+		// brighter from 18:45 (0.17) to 22:00 (0.48) (graphics R11.1)
+		M->SetIntensity(0.08f / FMath::Sin(FMath::DegreesToRadians(FMath::Max(MoonElev, 12.f))) * MoonFactor * FMath::SmoothStep(0.f, 10.f, MoonElev));
 		M->SetVisibility(MoonFactor > 0.02f);
+	}
+	if (bRecaptureSky && Sky.IsValid())
+	{
+		Sky->RecaptureSky();
+		UE_LOG(LogTemp, Display, TEXT("Sky light captured again at sun elevation %.1f"), SunElev);
 	}
 	for (const TWeakObjectPtr<AActor>& A : Stars)
 	{

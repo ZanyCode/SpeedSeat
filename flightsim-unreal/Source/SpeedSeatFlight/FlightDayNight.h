@@ -39,6 +39,7 @@ private:
 	TWeakObjectPtr<class USkyLightComponent> Sky;
 	FLinearColor SkyLowerBase = FLinearColor::Black;
 	float SkyLowerScale = -1.f;
+	float SkyCapturedElev = 1000.f;   // sun elevation of the last sky capture (presets without real time capture)
 	TArray<TWeakObjectPtr<AActor>> Stars, NightLights;
 	TArray<float> NightLightBase;
 	UPROPERTY() TObjectPtr<UMaterialParameterCollection> Mpc;

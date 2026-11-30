@@ -276,6 +276,12 @@ lava = landm * np.clip(ss(430, 520, h) + ss(0.6, 0.9, np.cos(np.arctan2(Y - VOLC
 dry = landm * lee * ss(4, 12, h) * ss(260, 150, h) * (1 - cloud) * noair
 rain = landm * ss(3, 25, h) * (1 - dry) * (1 - cloud) * (1 - lava) * (1 - grass) * (1 - plantation) * ss(-0.1, 0.4, zn + 0.25) * (1 - beach_palm * 0.7) * noair * (1 - ss(380, 450, h))
 rain = np.maximum(rain, canyon_mask * landm * 0.9 * (1 - lava) * noair)
+# Hidden Falls lies in dense rainforest, although this side of the island is dry (backlog 47)
+_wfz = ss(420, 230, np.hypot(X - WF[0], Y - WF[1]) + 60 * (zn2 - 0.5)) * landm * noair
+rain = np.maximum(rain, _wfz)
+dry = dry * (1 - _wfz)
+grass = grass * (1 - _wfz)
+plantation = plantation * (1 - _wfz)
 _fq = np.percentile(FLOW[landm > 0], [85, 95, 97.5, 99.5])
 print("flow percentiles", np.round(_fq, 2))
 STREAM = ss(_fq[2], _fq[3], FLOW) * landm

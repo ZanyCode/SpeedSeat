@@ -499,13 +499,21 @@ def emissive_material(path, color, strength=5.0, night_boost=False):
     return m
 
 
+def day_factor(m, x, y, night=0.03):
+    """1 by day, `night` once the lamps are on: unlit materials would glow in the dark otherwise."""
+    # already dim at sunset (Lamps about 0.5), like everything around it
+    return lerp(m, const(m, 1.0, x - 200, y), const(m, night, x - 200, y + 60),
+                smoothstep(m, night_param(m, x - 400, y + 120, "Lamps"), 0.0, 0.65, x - 200, y + 120), x, y)
+
+
 def glow_material(path, color, strength=0.35):
     """Additive, unlit, faint: for things that are only light (the rainbow in the waterfall spray)."""
     m = new_material(path)
     m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_ADDITIVE)
     m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
     m.set_editor_property("two_sided", True)
-    out(m, const(m, tuple(c * strength for c in color), 0, 120), unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    out(m, op(m, unreal.MaterialExpressionMultiply, const(m, tuple(c * strength for c in color), -300, 120), day_factor(m, -300, 300, 0.0), -100, 150),
+        unreal.MaterialProperty.MP_EMISSIVE_COLOR)
     finish(m)
     return m
 
@@ -550,8 +558,51 @@ def waterfall_material(path, noise_tex):
         acc = mask(m, smp, "r", -800, 200) if acc is None else op(m, unreal.MaterialExpressionMultiply, acc, mask(m, smp, "g", -800, 400), -650, 300)
     streak = smoothstep(m, acc, 0.15, 0.55, -500, 300)
     col = lerp(m, const(m, (0.35, 0.55, 0.6), -400, 100), const(m, (0.85, 0.92, 0.95), -400, 160), streak, -250, 150)
-    out(m, col, unreal.MaterialProperty.MP_EMISSIVE_COLOR)
-    out(m, lerp(m, const(m, 0.15, -400, 400), const(m, 0.8, -400, 460), streak, -250, 400), unreal.MaterialProperty.MP_OPACITY)
+    out(m, op(m, unreal.MaterialExpressionMultiply, col, day_factor(m, -300, -150), -100, 50), unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    op_w = lerp(m, const(m, 0.15, -400, 400), const(m, 0.8, -400, 460), streak, -250, 400)
+    # frayed sides (V runs across the sheet) and a soft lip and foot (U runs along the height) instead of a hard rectangle
+    uv0 = expr(m, unreal.MaterialExpressionTextureCoordinate, -1400, 800)
+
+    def edge(chan, width, y):
+        c = mask(m, uv0, chan, -1200, y)
+        tri = op(m, unreal.MaterialExpressionMultiply, c, op(m, unreal.MaterialExpressionSubtract, const(m, 1.0, -1200, y + 60), c, -1050, y + 40), -900, y)
+        return tri, width
+    side, w_s = edge("g", 0.16, 800)
+    side = op(m, unreal.MaterialExpressionAdd, side, op(m, unreal.MaterialExpressionMultiply, acc, const(m, 0.10, -900, 920), -800, 900), -650, 850)
+    ends, w_e = edge("r", 0.05, 1050)
+    fade = op(m, unreal.MaterialExpressionMultiply, smoothstep(m, side, 0.05, w_s, -500, 850), smoothstep(m, ends, 0.0, w_e, -500, 1050), -300, 950)
+    out(m, op(m, unreal.MaterialExpressionMultiply, op_w, fade, -150, 600), unreal.MaterialProperty.MP_OPACITY)
+    finish(m)
+    return m
+
+
+def mist_material(path, noise_tex):
+    """Soft drifting spray cloud on a card: round falloff times two slowly moving noise layers."""
+    m = new_material(path)
+    m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
+    m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
+    m.set_editor_property("two_sided", True)
+    uv = expr(m, unreal.MaterialExpressionTextureCoordinate, -1400, 0)
+    d = op(m, unreal.MaterialExpressionDistance, uv, const(m, (0.5, 0.5), -1400, 100), -1200, 50)
+    fall = op(m, unreal.MaterialExpressionSubtract, const(m, 1.0, -1000, -50), smoothstep(m, d, 0.08, 0.48, -1000, 50), -850, 0)
+    t = expr(m, unreal.MaterialExpressionTime, -1400, 300)
+    acc = None
+    for k, (sx, sy, tile) in enumerate(((0.010, 0.030, 0.13), (-0.015, 0.020, 0.23))):
+        u2 = expr(m, unreal.MaterialExpressionTextureCoordinate, -1400, 400 + k * 200)
+        u2.set_editor_property("u_tiling", tile)
+        u2.set_editor_property("v_tiling", tile)
+        p = expr(m, unreal.MaterialExpressionPanner, -1200, 400 + k * 200)
+        p.set_editor_property("speed_x", sx)
+        p.set_editor_property("speed_y", sy)
+        MEL.connect_material_expressions(u2, "", p, "Coordinate")
+        MEL.connect_material_expressions(t, "", p, "Time")
+        n = mask(m, sample(m, noise_tex, p, -1000, 400 + k * 200), "r", -800, 400 + k * 200)
+        acc = n if acc is None else op(m, unreal.MaterialExpressionAdd, acc, n, -650, 450)
+    dens = smoothstep(m, acc, 0.0, 1.7, -500, 450)     # soft: no dark holes in the spray
+    day = day_factor(m, -400, 720)
+    out(m, op(m, unreal.MaterialExpressionMultiply, const(m, (0.75, 0.82, 0.85), -400, 600), day, -250, 650), unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    out(m, op(m, unreal.MaterialExpressionMultiply, op(m, unreal.MaterialExpressionMultiply, fall, dens, -350, 200), const(m, 0.5, -350, 300), -200, 250),
+        unreal.MaterialProperty.MP_OPACITY)
     finish(m)
     return m
 
@@ -657,7 +708,7 @@ def runway_material(path, asphalt_d, asphalt_n, markings):
 # ------------------------------------------------------------------ world ---
 
 for _n in ("simple_material", "glass_material", "prop_disc_material", "landscape_material", "water_material", "window_material",
-           "stars_material", "emissive_material", "glow_material", "lamp_glow_material", "waterfall_material", "wake_material", "tinted_material", "runway_material"):
+           "stars_material", "emissive_material", "glow_material", "lamp_glow_material", "mist_material", "waterfall_material", "wake_material", "tinted_material", "runway_material"):
     globals()[_n] = cached_material(globals()[_n])
 
 
@@ -944,7 +995,7 @@ def build_places_only(meta, mats, wn1, wn2):
     log(f"places-only: removed {n} actors")
     keep = places.build({"spawn": spawn, "simple_material": simple_material, "emissive_material": emissive_material, "glow_material": glow_material, "lamp_glow_material": lamp_glow_material,
                          "log": log, "mats": mats, "meta": meta, "tools_out": TOOLS_OUT, "import_folder": import_fbx_folder,
-                         "waterfall_material": lambda: waterfall_material(f"{mats}/M_Waterfall", wn2), "water": m_water,
+                         "waterfall_material": lambda: waterfall_material(f"{mats}/M_Waterfall", wn2), "mist_material": lambda: mist_material(f"{mats}/M_Mist", unreal.load_asset("/Game/Flight/Textures/T_CrownNoise")), "water": m_water,
                          "window_material": lambda: window_material(f"{mats}/M_B_Windows", wn1),
                          "wake_material": lambda: wake_material(f"{mats}/M_Wake"), "tinted_material": tinted_material})
     if scatter:
@@ -1278,7 +1329,7 @@ def main():
     try:
         place_keep = places.build({"spawn": spawn, "simple_material": simple_material, "emissive_material": emissive_material, "glow_material": glow_material, "lamp_glow_material": lamp_glow_material,
                                    "log": log, "mats": mats, "meta": meta, "tools_out": TOOLS_OUT, "import_folder": import_fbx_folder,
-                                   "waterfall_material": lambda: waterfall_material(f"{mats}/M_Waterfall", wn2), "water": m_water,
+                                   "waterfall_material": lambda: waterfall_material(f"{mats}/M_Waterfall", wn2), "mist_material": lambda: mist_material(f"{mats}/M_Mist", unreal.load_asset("/Game/Flight/Textures/T_CrownNoise")), "water": m_water,
                                    "window_material": lambda: window_material(f"{mats}/M_B_Windows", wn1),
                                    "wake_material": lambda: wake_material(f"{mats}/M_Wake"), "tinted_material": tinted_material})
     except Exception as e:  # noqa: BLE001

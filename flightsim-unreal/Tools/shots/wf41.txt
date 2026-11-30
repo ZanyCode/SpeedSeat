@@ -1,0 +1,5 @@
+# view 04 moved to the clearing: the old place (-410, -420) is inside the new rainforest
+04_wasserfall, -350, -323, 98, 58, -6, 70
+04c_wasserfall_seite, -305, -330, 110, 100, -18, 75
+04d_wasserfall_nacht@22.0, -350, -323, 98, 58, -6, 70
+04e_wasserfall_abend@18.15, -350, -323, 98, 58, -6, 70
