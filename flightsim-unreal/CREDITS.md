@@ -13,7 +13,7 @@ brown_mud_leaves_01 (ground detail), asphalt_02 (runway).
 ## Sound recordings (Freesound)
 55 clips from 46 recordings, listed in `Tools/audio_sources.tsv` (loaded by `Tools/fetch_freesound_audio.py`, converted by
 `Tools/prepare_audio.py`). Changes to the recordings: cut to the seconds given, converted to mono 48 kHz, high-passed and adjusted in volume (one-shot sounds also faded in and out).
-Steady insect tones were reduced with `Tools/detone_insects.py` in: jungle_day_2, jungle_day_3, jungle_day_4, jungle_day_5, jungle_day_6, jungle_day_7, jungle_day_8, jungle_night_1, jungle_night_2, jungle_night_3, jungle_night_4, jungle_night_5, jungle_night_6, jungle_night_7, village_day_2, village_day_3, village_day_4, village_day_6, village_day_7, village_night_1.
+Steady insect tones were reduced with `Tools/detone_insects.py` in: jungle_day_2, jungle_day_3, jungle_day_4, jungle_day_5, jungle_day_6, jungle_day_7, jungle_day_8, jungle_night_1, jungle_night_2, jungle_night_3, jungle_night_4, jungle_night_5, jungle_night_6, jungle_night_7, surf_reef_2, village_day_1, village_day_2, village_day_3, village_day_4, village_day_6, village_day_7, village_night_1.
 
 CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), attribution required:
 

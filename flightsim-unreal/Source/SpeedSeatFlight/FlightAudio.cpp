@@ -148,7 +148,8 @@ namespace FlightAudio
 		for (const TPair<FName, FClip*>& P : Clips)
 		{
 			const FString Name = P.Key.ToString();
-			if (Name.StartsWith(Prefix) && P.Value->N > 48000 / 10) Names.Add(Name);
+			// a set is <Prefix><number>: "waterfall_" must not pick up the old clip "waterfall_rapids"
+			if (Name.StartsWith(Prefix) && Name.Mid(FCString::Strlen(Prefix)).IsNumeric() && P.Value->N > 48000 / 10) Names.Add(Name);
 		}
 		Names.Sort();
 		TArray<const FClip*> Out;
@@ -1154,7 +1155,7 @@ void FAmbientSoundGen::Render(float* OutMono, int32 Frames)
 			const bool bSurf = Kind == EAmbientKind::SurfBeach || Kind == EAmbientKind::SurfReef || Kind == EAmbientKind::SurfCliff || Kind == EAmbientKind::Waterfall;
 			if (bSurf || Kind == EAmbientKind::Gulls) S += RecDay.Next(R, Sr) + RecDay2.Next(R, Sr);
 			else S += (RecDay.Next(R, Sr) + RecDay2.Next(R, Sr)) * (1.f - NightMix) + (RecNight.Next(R, Sr) + RecNight2.Next(R, Sr)) * NightMix;
-			S += RecCalls.Next(R, Dt);
+			if (RecCalls.Cur || !IsNight()) S += RecCalls.Next(R, Dt);   // gulls: no new calls at night
 			if (!bSurf && Kind != EAmbientKind::Gulls) S += Bed() * 0.5f;   // leaf rustle stays synthetic
 		}
 		else
