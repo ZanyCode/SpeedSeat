@@ -177,6 +177,22 @@ h = np.where(is_land, h - np.minimum(_wall * 30 + _pool * 7, np.maximum(h - 2.0,
 _can = np.exp(-(CAN_D / 42.0) ** 2.4) * ss(0.12, 0.25, CAN_T) * ss(0.8, 0.62, CAN_T)
 h = np.where(is_land, h - np.minimum(_can * 45, np.maximum(h - 4.0, 0)), h).astype(np.float32)
 STAMP_ROCK = np.maximum(_wall * ss(120, 60, WF_D), _can * 0.8)
+# 3. volcano cone: the erosion is blocked near the crater (fully to 1.3 r, fading out at 1.8 r), which left a smooth
+#    cone. Winding V-shaped gullies with sharp ribs between them, plus an uneven rim (critic R9.4, motif 05).
+_va = np.arctan2(Y - VOLC[1], X - VOLC[0])
+_vw = 0.07 * noise(30, 2, seed=501) + 0.015 * noise(160, 2, seed=502)     # gentle bends (0.3 rad curled like wax)
+VGULLY = np.zeros((N, N), np.float32)
+for _k, _amp, _ph in ((11, 0.50, 0.4), (19, 0.32, 1.7), (31, 0.18, 2.9)):  # whole numbers: no seam around the cone
+    VGULLY += _amp * (1 - np.arcsin(np.abs(np.sin(_k * (_va + _vw) + _ph))) / (math.pi / 2))   # sharp valleys and ribs
+VCONE = ss(crater_r + 10, crater_r + 90, vd) * ss(820, 480, vd) * is_land
+_rim = np.exp(-((vd - crater_r - 5) / 40.0) ** 2) * is_land
+h = (h - VCONE * (VGULLY * 26 * (0.75 + 0.5 * noise(60, 2, seed=504)) + 3.5 * noise(500, 2, seed=505))
+     + _rim * 14 * noise(120, 3, seed=503)).astype(np.float32)
+# crater bowl: the cut above only shifted the cone down, its tip still stood in the middle (596 m) and the lake disc
+# floated ~37 m above the moat around it. Flat floor, lake filled up to the crater walls.
+CRATER_LAKE = 532.0
+_bowl = ss(205, 130, vd)
+h = (h * (1 - _bowl) + (514 + 5 * noise(90, 2, seed=506)) * _bowl).astype(np.float32)
 
 lt = coast_d_out / reef_w
 lagoon_floor = -1.2 - 2.6 * ss(0, 0.35, lt) + 0.7 * noise(30, 3, seed=8)
@@ -234,7 +250,6 @@ for _x, _y in _stacks:
     h = np.maximum(h, np.where(_d < _r * 2.2, _t - 2, -1e3)).astype(np.float32)
 print("sea stacks", len(_stacks))
 h = np.clip(h, -60, 715).astype(np.float32)
-CRATER_LAKE = float(h[np.unravel_index(np.argmin(np.where(vd < crater_r * 0.5, h, 1e9)), h.shape)]) + 25.0
 raw = np.clip(np.round(h * 100.0 / Z_SCALE * 128.0 + 32768), 0, 65535).astype("<u2")
 os.makedirs(OUT, exist_ok=True)
 raw.T.copy().tofile(os.path.join(OUT, "island_height.r16"))
@@ -302,11 +317,16 @@ for zone, c in ((rain, C(0.07, 0.15, 0.05)), (dry, C(0.26, 0.29, 0.15)), (cloud,
 # reads from 1-3 km when the tree instances are culled (preset Niedrig on the GTX 965M; graphics R7 / Aufsicht R5)
 # (applied in the landscape material, channel R of T_IslandMasks: only where the dense forest layers really grow)
 canopy = np.clip(1.4 * (rain + cloud), 0, 1)
+# volcano: dark basalt (albedo ~0.05) with rusty scoria patches and almost black gully floors; only on the cone,
+# so that cliffs and lava elsewhere keep their colour
+_basalt = mix(C(0.055, 0.050, 0.047), C(0.120, 0.060, 0.038), ss(0.50, 0.78, zn2) * 0.8)
+_basalt = mix(_basalt, C(0.022, 0.021, 0.022), VCONE * ss(0.25, 0.6, VGULLY))
+col = mix(col, _basalt, np.clip(lava * 1.3, 0, 1) * ss(1100, 800, vd))
 col *= (0.82 + 0.36 * n1)[..., None]
 out_col = np.where((h < 0)[..., None], under, np.where((h < 2.4)[..., None], beach, mix(beach, col, ss(2.4, 4.5, h))))
 land_alpha = ss(2.4, 4.5, h)
 os.makedirs(os.path.join(OUT, "textures"), exist_ok=True)
-out_col = mix(out_col, C(0.33, 0.31, 0.27), STREAM * 0.7 * (h > 3))
+out_col = mix(out_col, C(0.33, 0.31, 0.27), STREAM * 0.7 * (h > 3) * ss(500, 800, vd))   # no pale stream beds on the volcano
 
 # ---------------------------------------------------------------- village streets + lots ---
 # Streets parallel to the bay shore plus cross lanes (slightly wobbly), painted into the colour map;

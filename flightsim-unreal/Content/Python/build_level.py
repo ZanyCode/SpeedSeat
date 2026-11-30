@@ -322,7 +322,10 @@ def landscape_material(path, t):
     rock_t = op(m, unreal.MaterialExpressionMultiply, rock, const(m, (0.78, 0.72, 0.64), -1700, 1700), -1550, 1650)  # lerp has no RGB output (was black)
     # basalt: the rock gets dark grey-brown above ~320 m (volcano cone)
     zb = smoothstep(m, mask(m, wp2, "b", -1700, 1850), 32000.0, 45000.0, -1550, 1850)
-    rock_b = lerp(m, rock_t, op(m, unreal.MaterialExpressionMultiply, rock_t, const(m, (0.38, 0.36, 0.35), -1550, 1950), -1400, 1950), zb, -1250, 1850)
+    grey = expr(m, unreal.MaterialExpressionDesaturation, -1550, 2000)      # the cliff texture is orange, basalt is not
+    MEL.connect_material_expressions(rock_t, "", grey, "")
+    MEL.connect_material_expressions(const(m, 0.85, -1700, 2000), "", grey, "Fraction")
+    rock_b = lerp(m, rock_t, op(m, unreal.MaterialExpressionMultiply, grey, const(m, (0.38, 0.36, 0.35), -1550, 1950), -1400, 1950), zb, -1250, 1850)
     # no rock under water: the steep reef edge around the cays stays sand (G4)
     steep_dry = op(m, unreal.MaterialExpressionMultiply, steep, smoothstep(m, mask(m, wp2, "b", -1700, 2050), -400.0, -50.0, -1550, 2050), -1400, 2000)
     col = lerp(m, col0, rock_b, steep_dry, -550, 500)
@@ -1238,7 +1241,7 @@ def main():
         # round, opaque milky-turquoise volcanic lake (the sea material would draw shore foam everywhere:
         # the crater is not in the sea depth map)
         lake.static_mesh_component.set_static_mesh(unreal.load_asset("/Engine/BasicShapes/Cylinder"))
-        lake.set_actor_scale3d(unreal.Vector(cr["radius"] * 1.5, cr["radius"] * 1.5, 0.01))
+        lake.set_actor_scale3d(unreal.Vector(cr["radius"] * 2.2, cr["radius"] * 2.2, 0.01))   # edge hidden inside the crater wall
         lake.static_mesh_component.set_material(0, simple_material(f"{mats}/M_CraterLake", (0.12, 0.42, 0.40), 0.06, spec=0.6))
         lake.static_mesh_component.set_collision_profile_name("NoCollision")
         lake.tags = [unreal.Name("Ocean")]
