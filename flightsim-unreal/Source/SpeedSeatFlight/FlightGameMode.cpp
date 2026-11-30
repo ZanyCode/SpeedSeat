@@ -61,19 +61,27 @@ const TArray<FText>& FFlightGraphics::PresetNames()
 	return N;
 }
 
-void FFlightGraphics::ApplyPreset(int32 Level, bool bSetResolution)
+void FFlightGraphics::ApplyPreset(int32 Level, bool bSetResolution, bool bSave)
 {
 	Level = FMath::Clamp(Level, 0, 4);
 	UGameUserSettings* S = UGameUserSettings::GetGameUserSettings();
 	S->SetOverallScalabilityLevel(Level);
-	if (bSetResolution)
+	// Render resolution in real percent, upscaled by TSR (FXAA on Niedrig). The "normalized" API maps 0..1 to
+	// 0..100 %, not 50..100 %: using it rendered Episch at 34 % instead of 67 %.
+	static const float ResPercent[] = { 75.f, 100.f, 80.f, 67.f, 100.f };
+	float Percent = ResPercent[Level];
+	if (!bSetResolution)
 	{
-		// render resolution per preset, upscaled by TSR (FXAA on Niedrig): Episch at 67 % reaches ~40 fps on an
-		// RTX 3050 in 1080p (graphics R7, criterion D); the user can still change it in the menu
-		static const float ResPercent[] = { 75.f, 100.f, 80.f, 67.f, 100.f };
-		S->SetResolutionScaleNormalized(FMath::Clamp((ResPercent[Level] - 50.f) / 50.f, 0.f, 1.f));
+		// The player's own value comes from settings.ini, not from GameUserSettings.ini: the engine writes that file
+		// on every exit, so a -gfx test run would leak its resolution into the next normal start.
+		FConfigFile Saved;
+		Saved.Read(GfxSettingsPath());
+		FString Text;
+		if (Saved.GetString(TEXT("graphics"), TEXT("resolution"), Text)) Percent = FMath::Clamp(FCString::Atof(*Text), 50.f, 100.f);
 	}
-	S->ApplySettings(false);
+	S->SetResolutionScaleValueEx(Percent);
+	if (bSave) S->ApplySettings(false);      // also writes GameUserSettings.ini
+	else S->ApplyNonResolutionSettings();
 
 	// Extras on top of DefaultScalability.ini that are not part of a scalability group.
 	// Low: no TSR (expensive on Maxwell), FXAA, upscale from 75 %.
@@ -87,9 +95,11 @@ void FFlightGraphics::ApplyPreset(int32 Level, bool bSetResolution)
 	SetCVar(TEXT("r.Lumen.HardwareRayTracing"), (Level >= 4 && GRHISupportsRayTracing) ? 1 : 0);
 	SetCVarF(TEXT("foliage.LODDistanceScale"), Level == 0 ? 0.8f : Level == 1 ? 0.8f : Level == 2 ? 1.f : Level == 3 ? 1.5f : 2.5f);
 
+	if (!bSave) return;
 	FConfigFile Cfg;
 	Cfg.Read(GfxSettingsPath());
 	Cfg.SetInt64(TEXT("graphics"), TEXT("preset"), Level);
+	Cfg.SetString(TEXT("graphics"), TEXT("resolution"), *FString::Printf(TEXT("%.0f"), Percent));
 	Cfg.SetString(TEXT("graphics"), TEXT("detected"), TEXT("true"));
 	Cfg.Dirty = true;
 	Cfg.Write(GfxSettingsPath());
@@ -107,13 +117,21 @@ int32 FFlightGraphics::CurrentPreset()
 void FFlightGraphics::SetResolutionScale(float Percent)
 {
 	UGameUserSettings* S = UGameUserSettings::GetGameUserSettings();
-	S->SetResolutionScaleNormalized(FMath::Clamp((Percent - 50.f) / 50.f, 0.f, 1.f));
+	Percent = FMath::Clamp(Percent, 50.f, 100.f);
+	S->SetResolutionScaleValueEx(Percent);
 	S->ApplySettings(false);
+	FConfigFile Cfg;
+	Cfg.Read(GfxSettingsPath());
+	Cfg.SetString(TEXT("graphics"), TEXT("resolution"), *FString::Printf(TEXT("%.0f"), Percent));
+	Cfg.Dirty = true;
+	Cfg.Write(GfxSettingsPath());
 }
 
 float FFlightGraphics::GetResolutionScale()
 {
-	return 50.f + 50.f * UGameUserSettings::GetGameUserSettings()->GetResolutionScaleNormalized();
+	float Norm, Percent, MinPercent, MaxPercent;
+	UGameUserSettings::GetGameUserSettings()->GetResolutionScaleInformationEx(Norm, Percent, MinPercent, MaxPercent);
+	return Percent;
 }
 
 void FFlightGraphics::SetVSync(bool b)
@@ -152,7 +170,7 @@ void FFlightGraphics::ApplyStartupSettings()
 	int32 Forced = -1;
 	if (FParse::Value(FCommandLine::Get(), TEXT("gfx="), Forced))
 	{
-		ApplyPreset(Forced);
+		ApplyPreset(Forced, true, false);   // -gfx is for test runs: never overwrite the player's saved settings
 		return;
 	}
 	FConfigFile Cfg;

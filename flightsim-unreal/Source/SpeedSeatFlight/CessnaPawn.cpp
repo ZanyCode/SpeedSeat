@@ -783,8 +783,9 @@ void ACessnaPawn::UpdateShots(float Dt)
 		UE_LOG(LogTemp, Display, TEXT("Shot %s"), *File);
 		if (PerfN > 0)
 		{
-			UE_LOG(LogTemp, Display, TEXT("ShotPerf %s frame=%.1f ms game=%.1f ms render=%.1f ms gpu=%.1f ms (%d frames)"), *ShotName,
-				PerfFrame / PerfN, PerfGame / PerfN, PerfRender / PerfN, PerfGpu / PerfN, PerfN);
+			UE_LOG(LogTemp, Display, TEXT("ShotPerf %s frame=%.1f ms game=%.1f ms render=%.1f ms gpu=%.1f ms (%d frames) screenpercentage=%.0f"), *ShotName,
+				PerfFrame / PerfN, PerfGame / PerfN, PerfRender / PerfN, PerfGpu / PerfN, PerfN,
+				IConsoleManager::Get().FindConsoleVariable(TEXT("r.ScreenPercentage"))->GetFloat());
 		}
 		PerfFrame = PerfGame = PerfRender = PerfGpu = 0; PerfN = 0;
 	}
