@@ -320,6 +320,10 @@ def landscape_material(path, t):
     nz = mask(m, vn, "b", -2250, 1900)
     steep = op(m, unreal.MaterialExpressionSubtract, const(m, 1.0, -2100, 1950), smoothstep(m, nz, 0.5, 0.68, -2100, 1900), -1950, 1900)
     rock_t = op(m, unreal.MaterialExpressionMultiply, rock, const(m, (0.78, 0.72, 0.64), -1700, 1700), -1550, 1650)  # lerp has no RGB output (was black)
+    less = expr(m, unreal.MaterialExpressionDesaturation, -1500, 1750)        # strongly orange photo: glowed red at sunset (backlog 55)
+    MEL.connect_material_expressions(rock_t, "", less, "")
+    MEL.connect_material_expressions(const(m, 0.45, -1650, 1800), "", less, "Fraction")
+    rock_t = less
     # basalt: the rock gets dark grey-brown above ~320 m (volcano cone)
     zb = smoothstep(m, mask(m, wp2, "b", -1700, 1850), 32000.0, 45000.0, -1550, 1850)
     grey = expr(m, unreal.MaterialExpressionDesaturation, -1550, 2000)      # the cliff texture is orange, basalt is not
@@ -473,14 +477,21 @@ def window_material(path, noise_tex):
     return m
 
 
-def stars_material(path, stars_tex):
+def stars_material(path, stars_tex, milky_tex):
     m = new_material(path)
     m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_ADDITIVE)
     m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
     m.set_editor_property("two_sided", True)
     s_ = sample(m, stars_tex, None, -800, 0)
-    e = op(m, unreal.MaterialExpressionMultiply, op(m, unreal.MaterialExpressionMultiply, s_, night_param(m, -800, 200), -600, 100, "RGB"),
-           const(m, 6.0, -600, 250), -400, 150)
+    e = op(m, unreal.MaterialExpressionMultiply, s_, const(m, 12.0, -800, 150), -650, 0, "RGB")
+    mw = op(m, unreal.MaterialExpressionMultiply, mask(m, sample(m, milky_tex, None, -1100, -300), "r", -900, -300), const(m, (0.0125, 0.0130, 0.0140), -900, -200), -700, -250)
+    e = op(m, unreal.MaterialExpressionMultiply, op(m, unreal.MaterialExpressionAdd, e, mw, -500, -50), night_param(m, -800, 250), -400, 100)
+    # extinction: the long way through the air near the horizon swallows the stars (graphics R11.2)
+    d = op(m, unreal.MaterialExpressionSubtract, expr(m, unreal.MaterialExpressionWorldPosition, -1000, 500),
+           expr(m, unreal.MaterialExpressionCameraPositionWS, -1000, 600), -800, 550)
+    n = expr(m, unreal.MaterialExpressionNormalize, -650, 550)
+    MEL.connect_material_expressions(d, "", n, "VectorInput")
+    e = op(m, unreal.MaterialExpressionMultiply, e, smoothstep(m, mask(m, n, "b", -500, 550), 0.0, 0.35, -350, 550), -200, 250)
     out(m, e, unreal.MaterialProperty.MP_EMISSIVE_COLOR)
     finish(m)
     return m
@@ -587,7 +598,7 @@ def mist_material(path, noise_tex):
     fall = op(m, unreal.MaterialExpressionSubtract, const(m, 1.0, -1000, -50), smoothstep(m, d, 0.08, 0.48, -1000, 50), -850, 0)
     t = expr(m, unreal.MaterialExpressionTime, -1400, 300)
     acc = None
-    for k, (sx, sy, tile) in enumerate(((0.010, 0.030, 0.13), (-0.015, 0.020, 0.23))):
+    for k, (sx, sy, tile) in enumerate(((-0.045, 0.008, 0.13), (-0.070, -0.010, 0.23))):
         u2 = expr(m, unreal.MaterialExpressionTextureCoordinate, -1400, 400 + k * 200)
         u2.set_editor_property("u_tiling", tile)
         u2.set_editor_property("v_tiling", tile)
@@ -1218,12 +1229,17 @@ def main():
     mlc.set_editor_property("light_color", unreal.Color(r=180, g=200, b=255, a=255))
     mlc.set_editor_property("mobility", unreal.ComponentMobility.MOVABLE)
     moon.tags = [unreal.Name("Moon")]
-    star_tex = tex(os.path.join(TOOLS_OUT, "textures", "T_Stars.png"))
+    star_tex = tex(os.path.join(TOOLS_OUT, "textures", "T_Stars.png"))      # Tools/make_stars.py
+    if star_tex and star_tex.get_editor_property("mip_gen_settings") != unreal.TextureMipGenSettings.TMGS_NO_MIPMAPS:
+        # single-texel stars: mips would wash them out, BC1 would smear them; BC7 is 32 MB instead of 128 MB
+        star_tex.set_editor_property("mip_gen_settings", unreal.TextureMipGenSettings.TMGS_NO_MIPMAPS)
+        star_tex.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_BC7)
+        EAL.save_loaded_asset(star_tex)
     if star_tex:
         stars = spawn(unreal.StaticMeshActor, (0, 0, 0), label="Stars")
         stars.static_mesh_component.set_static_mesh(unreal.load_asset("/Engine/BasicShapes/Sphere"))
         stars.set_actor_scale3d(unreal.Vector(100000, 100000, 100000))
-        stars.static_mesh_component.set_material(0, stars_material(f"{mats}/M_Stars", star_tex))
+        stars.static_mesh_component.set_material(0, stars_material(f"{mats}/M_Stars", star_tex, tex(os.path.join(TOOLS_OUT, "textures", "T_MilkyWay.png"), srgb=False)))
         stars.static_mesh_component.set_collision_profile_name("NoCollision")
         stars.static_mesh_component.set_editor_property("cast_shadow", False)
         stars.tags = [unreal.Name("Stars")]

@@ -17,6 +17,7 @@ backend needs no change; the Telemetry view shows "SpeedSeat Flight (Cessna)".
 ## Building from source
 Requirements: UE 5.8, Visual Studio 2022 Build Tools, Python 3 with numpy/scipy/Pillow/numba, Blender 5.2, ffmpeg.
 
+0. `python Tools/make_stars.py` (night sky texture)
 1. `python Tools/make_island.py` (heightmap, erosion, zones, colour map, village layout, sound points; copy `Tools/out/zones/*.png` to `Content/Data/`)
 2. Blender scripts (`blender -b -P Tools/<script>.py`): `build_cessna.py`, `build_cockpit.py`, `build_vegetation.py`, `build_buildings.py`, `build_eggs.py`, `build_life.py`
 3. `python Tools/fetch_polyhaven.py`, `python Tools/fetch_commons_audio.py batch Downloads/audio_batch.txt`, `python Tools/prepare_audio.py`

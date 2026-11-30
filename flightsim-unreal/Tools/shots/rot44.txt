@@ -1,0 +1,5 @@
+# red rock wall: evening in steps, then compare with the directional lights off (decimal hours)
+a_1730@17.5, -350, -323, 98, 58, -6, 70
+b_1757@17.95, -350, -323, 98, 58, -6, 70
+c_1809@18.15, -350, -323, 98, 58, -6, 70
+d_1818@18.3, -350, -323, 98, 58, -6, 70

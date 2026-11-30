@@ -133,6 +133,9 @@ void AFlightDayNight::Apply()
 		S->SetIntensity(10.f * Twilight * FMath::SmoothStep(-18.f, -9.f, SunElev));
 		S->SetUseTemperature(true);
 		S->SetTemperature(5800.f);
+		// Close to the horizon only deep red light gets through the air and painted whole cliffs red (backlog 55,
+		// confirmed with the directional lights switched off).
+		S->SetDiffuseScale(FMath::SmoothStep(-0.5f, 5.f, SunElev));
 		S->SetVisibility(SunElev > -18.f);
 	}
 	if (USkyLightComponent* Sl = Sky.Get())
