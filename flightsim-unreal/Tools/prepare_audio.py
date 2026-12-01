@@ -45,7 +45,7 @@ DEBAND = ("jungle_", "village_", "surf_lagoon_")
 # clips that stand out against their set although all are normalised to the same LUFS (audio critic R5)
 GAIN_DB = {"jungle_day_5": -7}
 debanded = []
-HP_BY_PREFIX = {"jungle_": 100, "village_": 60, "dog_": 90, "church_bell_": 60}
+HP_BY_PREFIX = {"jungle_": 100, "village_": 60, "dog_": 90, "church_strike_": 60}
 with open(os.path.join(HERE, "audio_sources.tsv"), encoding="utf-8") as f:
     rows = [r for r in csv.DictReader((l for l in f if not l.startswith("#")), delimiter="\t")]
 for r in rows:
@@ -60,7 +60,7 @@ for r in rows:
     cut = [ff, "-y", "-loglevel", "error", "-ss", r["start"], "-t", r["length"], "-i", src, "-ac", "1", "-ar", "48000"]
     if r["kind"] == "shot":
         L = float(r["length"])
-        fo = 1.5 if clip.startswith("church_bell_") else 0.3
+        fo = 2.5 if clip.startswith("church_strike_") else 0.3
         af = f"highpass=f={hp}:p=1,afade=t=in:d=0.02,afade=t=out:st={max(L - fo, 0):.2f}:d={fo}"
         subprocess.run(cut + ["-af", af, "-c:a", "pcm_s16le", raw], check=True)
         with wave.open(raw, "rb") as w:

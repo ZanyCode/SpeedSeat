@@ -11,7 +11,7 @@ coast_land_rocks_02, sand_rocks_small_01 (rocks), coast_sand_01, aerial_beach_01
 brown_mud_leaves_01 (ground detail), asphalt_02 (runway).
 
 ## Sound recordings (Freesound)
-52 clips from 44 recordings, listed in `Tools/audio_sources.tsv` (loaded by `Tools/fetch_freesound_audio.py`, converted by
+48 clips from 41 recordings, listed in `Tools/audio_sources.tsv` (loaded by `Tools/fetch_freesound_audio.py`, converted by
 `Tools/prepare_audio.py`). Changes to the recordings: cut to the seconds given, converted to mono 48 kHz, high-passed and adjusted in volume (one-shot sounds also faded in and out).
 Steady insect tones were reduced with `Tools/detone_insects.py` in: jungle_day_3, jungle_day_4, jungle_day_5, jungle_day_7, jungle_day_8, jungle_night_1, jungle_night_2, jungle_night_3, jungle_night_5, jungle_night_6, jungle_night_7, surf_lagoon_1, village_dawn_1, village_day_1, village_day_2, village_day_3, village_day_4, village_day_6, village_night_1.
 Loud, steady insect choruses were turned down with `Tools/deband_insects.py` in the jungle, village and lagoon clips.
@@ -35,7 +35,7 @@ CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), attribution required:
 | village_day_6 | [Zimbabwe, kylä / Zimbabwe, lively village, people talking, children playing, a rooster crowing](https://freesound.org/people/YleArkisto/sounds/303309/) | YleArkisto |
 | village_night_1 | [Evening Ambience: House Near Beach with Crickets and Waves](https://freesound.org/people/Federico_Casazza/sounds/803555/) | Federico_Casazza |
 
-CC0 1.0, no attribution required, with thanks to: alberto_cendra_woodman, aurelien.leveque, black_trillium, Clément_Baudet, craigsmith, el_boss, felix.blume, GirlWithSoundRecorder, gladkiy, jerry.berumen, jonasrocha, kyles, lutherclement, organicmanpl, richwise, rozhkovkirill, SarahAGGross, TRP.
+CC0 1.0, no attribution required, with thanks to: alberto_cendra_woodman, black_trillium, Clément_Baudet, craigsmith, el_boss, felix.blume, gladkiy, jerry.berumen, jonasrocha, kyles, lutherclement, richwise, rozhkovkirill, SarahAGGross, TRP.
 
 Every clip with its source page: `Content/Data/audio/CREDITS-audio.txt`.
 

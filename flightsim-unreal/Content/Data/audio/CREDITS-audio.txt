@@ -45,13 +45,9 @@ dog_02.wav: "dog barks in the distance 2" by rozhkovkirill (Freesound), CC0 1.0 
 dog_03.wav: "dog barks in the distance 2" by rozhkovkirill (Freesound), CC0 1.0 (http://creativecommons.org/publicdomain/zero/1.0/), https://freesound.org/people/rozhkovkirill/sounds/724918/
 dog_04.wav: "Dog barking" by felix.blume (Freesound), CC0 1.0 (http://creativecommons.org/publicdomain/zero/1.0/), https://freesound.org/people/felix.blume/sounds/832435/
 dog_05.wav: "Dog barking" by felix.blume (Freesound), CC0 1.0 (http://creativecommons.org/publicdomain/zero/1.0/), https://freesound.org/people/felix.blume/sounds/832435/
-church_bell_1.wav: "Jungle church bell.wav" by aurelien.leveque (Freesound), CC0 1.0 (http://creativecommons.org/publicdomain/zero/1.0/), https://freesound.org/people/aurelien.leveque/sounds/417636/
-church_bell_2.wav: "church_bell_near.wav" by jerry.berumen (Freesound), CC0 1.0 (http://creativecommons.org/publicdomain/zero/1.0/), https://freesound.org/people/jerry.berumen/sounds/511680/
-church_bell_3.wav: "church_bell_near.wav" by jerry.berumen (Freesound), CC0 1.0 (http://creativecommons.org/publicdomain/zero/1.0/), https://freesound.org/people/jerry.berumen/sounds/511680/
-church_bell_4.wav: "Bell of St. Joseph Church, Vela Luka" by GirlWithSoundRecorder (Freesound), CC0 1.0 (http://creativecommons.org/publicdomain/zero/1.0/), https://freesound.org/people/GirlWithSoundRecorder/sounds/752358/
-church_bell_5.wav: "Bell of St. Joseph Church, Vela Luka" by GirlWithSoundRecorder (Freesound), CC0 1.0 (http://creativecommons.org/publicdomain/zero/1.0/), https://freesound.org/people/GirlWithSoundRecorder/sounds/752358/
-church_bell_6.wav: "Bell of St. Joseph Church, Vela Luka" by GirlWithSoundRecorder (Freesound), CC0 1.0 (http://creativecommons.org/publicdomain/zero/1.0/), https://freesound.org/people/GirlWithSoundRecorder/sounds/752358/
-church_bell_7.wav: "bell of the Jasienica church" by organicmanpl (Freesound), CC0 1.0 (http://creativecommons.org/publicdomain/zero/1.0/), https://freesound.org/people/organicmanpl/sounds/745203/
+church_strike_1.wav: "church_bell_near.wav" by jerry.berumen (Freesound), CC0 1.0 (http://creativecommons.org/publicdomain/zero/1.0/), https://freesound.org/people/jerry.berumen/sounds/511680/
+church_strike_2.wav: "church_bell_near.wav" by jerry.berumen (Freesound), CC0 1.0 (http://creativecommons.org/publicdomain/zero/1.0/), https://freesound.org/people/jerry.berumen/sounds/511680/
+church_strike_3.wav: "church_bell_near.wav" by jerry.berumen (Freesound), CC0 1.0 (http://creativecommons.org/publicdomain/zero/1.0/), https://freesound.org/people/jerry.berumen/sounds/511680/
 gull_call_01.wav to gull_call_12.wav: "Gull 1.ogg" by avphillips, Public domain, https://commons.wikimedia.org/wiki/File%3AGull%201.ogg
 gull_call_13.wav to gull_call_20.wav: "Gull 2.ogg" by avphillips, Public domain, https://commons.wikimedia.org/wiki/File%3AGull%202.ogg
 gull_call_21.wav to gull_call_40.wav: "XC707075 - European Herring Gull - Larus argentatus.mp3" by Sonothèque ADVL, CC0, https://commons.wikimedia.org/wiki/File%3AXC707075%20-%20European%20Herring%20Gull%20-%20Larus%20argentatus.mp3

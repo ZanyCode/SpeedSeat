@@ -3,7 +3,7 @@
 detone_insects.py removes narrow tones; a chorus of cicadas or crickets is a band 200-600 Hz wide and stays. This step
 uses the measure of audio_check.py ("Insekten-Band"): every 1/6-octave band from 1.4 to 11.5 kHz against the median of
 its neighbours (+-0.75 octaves, without the bands directly beside it). Only where a band stays more than LIMIT dB above
-them for most of 10 s it is lowered to LIMIT dB (level measured over 1 s). Short calls (birds, frogs, voices) pass.
+them for most of 10 s it is lowered towards LIMIT dB (level over 1 s, gain over 2.5 s, at most MAX_CUT dB). Short calls (birds, frogs, voices) pass.
 Mono 16-bit wav in and out."""
 import sys
 
@@ -12,6 +12,7 @@ import numpy as np
 from detone_insects import movavg, rd, wr
 
 LIMIT = 5.0
+MAX_CUT = 20.0      # dB in total per band
 
 
 def main(src, dst, passes=5):
@@ -46,7 +47,8 @@ def main(src, dst, passes=5):
             cut[:, k] = np.where(steady, np.maximum(over - LIMIT, 0), 0)
         if cut.max() < 0.3:
             break
-        cut = movavg(cut, half_s, 0)                       # about 1 s, no pumping
+        cut = movavg(cut, int(1.25 * r / hop), 0)          # about 2.5 s: 1 s could be heard pumping (audio critic R6)
+        cut = np.minimum(cut, np.maximum(MAX_CUT - total, 0))
         total += cut
         for i in range(0, nf, 2000):
             j = min(nf, i + 2000)

@@ -331,6 +331,48 @@ namespace FlightAudio
 		return Y * Gain;
 	}
 
+	void FBellStrikes::Toll(int32 Strikes, FRng& R)
+	{
+		if (Srcs.Num() == 0) return;
+		for (const FClip* Clip : Srcs) Clip->TouchAsync(0, Clip->N);
+		Left = Strikes;
+		Wait = 0.5f;
+		Gap = R.Range(2.5f, 3.f);   // a clock strikes evenly
+	}
+
+	float FBellStrikes::Next(FRng& R, float Dt)
+	{
+		if (Left > 0)
+		{
+			Wait -= Dt;
+			if (Wait <= 0.f)
+			{
+				const FClip* Clip = Srcs[0];
+				do { Clip = Srcs[R.Int(0, Srcs.Num() - 1)]; } while (Clip == Last && Srcs.Num() > 1);
+				Last = Clip;
+				// a free voice, otherwise the oldest one (it has almost faded out)
+				FVoice* Best = &V[0];
+				for (FVoice& Vc : V)
+				{
+					if (!Vc.Clip) { Best = &Vc; break; }
+					if (Vc.Pos > Best->Pos) Best = &Vc;
+				}
+				*Best = { Clip, 0.0, R.Range(0.996f, 1.004f), Gain * R.Range(0.85f, 1.f) };
+				--Left;
+				Wait = Gap + R.Range(-0.04f, 0.04f);
+			}
+		}
+		float Y = 0.f;
+		for (FVoice& Vc : V)
+		{
+			if (!Vc.Clip) continue;
+			Y += Vc.Clip->At(Vc.Pos) * Vc.G;
+			Vc.Pos += Vc.Rate;
+			if (int32(Vc.Pos) + 1 >= Vc.Clip->N) Vc.Clip = nullptr;
+		}
+		return Y;
+	}
+
 	float FOneShots::Next(FRng& R, float Dt)
 	{
 		if (Srcs.Num() == 0) return 0.f;
@@ -394,6 +436,7 @@ void FAircraftSoundGen::UpdateBlock(float BlockDt)
 	DopS += (FMath::Clamp(P.Doppler, 0.6f, 1.6f) - DopS) * K(0.05f);
 	DistS += (FMath::Max(P.DistanceM, 1.f) - DistS) * K(0.05f);
 	PanS += (FMath::Clamp(P.Pan, -1.f, 1.f) - PanS) * K(0.05f);
+	AspS += (FMath::Clamp(P.AspectCos, -1.f, 1.f) - AspS) * K(0.08f);
 	FadeS += (P.Fade - FadeS) * K(0.08f);
 	CockpitS += ((P.bCockpit ? 1.f : 0.f) - CockpitS) * K(0.03f);
 	const float HornT = P.bOnGround ? 0.f : FMath::SmoothStep(0.15f, 0.6f, P.StallWarning);
@@ -407,7 +450,8 @@ void FAircraftSoundGen::UpdateBlock(float BlockDt)
 
 	const float WantCabin = FMath::Lerp(16000.f, 6500.f, CockpitS);   // audio critic R2: 3.4 kHz sounded like a telephone
 	if (FMath::Abs(WantCabin - CabinFc) > 50.f) { CabinFc = WantCabin; CabinLp.Lp(CabinFc, 0.6f, Sr); }
-	const float AirExt = FMath::Clamp(18000.f * FMath::Exp(-DistS / 450.f) + 900.f, 900.f, 18000.f);
+	// duller behind the aircraft, where the fuselage and the tail cover the propeller
+	const float AirExt = FMath::Clamp((18000.f * FMath::Exp(-DistS / 450.f) + 900.f) * (1.f + 0.6f * FMath::Min(AspS, 0.f)), 900.f, 18000.f);
 	const float WantAir = FMath::Lerp(AirExt, 18000.f, CockpitS);
 	if (FMath::Abs(WantAir - AirFc) > 80.f) { AirFc = WantAir; AirLp[0].Lp(AirFc, 0.6f, Sr); AirLp[1].Lp(AirFc, 0.6f, Sr); }
 	WindHi.Bp(450.f + 14.f * IasS, 0.6f, Sr);
@@ -456,6 +500,9 @@ void FAircraftSoundGen::Render(float* Out, int32 Frames)
 		const float PropSlap = 0.06f * FMath::Pow(RpmN, 3.5f) * (1.f + Ext * 1.5f) * P.VolEngine * Running * On(2);
 		const float WindL = FMath::Clamp(FMath::Square(IasS / 55.f), 0.f, 1.8f) + FMath::Abs(P.BetaDeg) / 15.f * 0.6f + FMath::Max(P.AlphaDeg - 10.f, 0.f) / 8.f * 0.3f;
 		const float WindG = WindL * (0.30f * CockpitS + 0.15f * Ext) * P.VolEffects * On(4);
+		// outside: a propeller is loudest in its own plane and quiet along its axis, the exhaust is louder from behind
+		const float PropDir = FMath::Lerp(0.40f + 0.75f * (1.f - AspS * AspS), 1.f, CockpitS);
+		const float EngDir = FMath::Lerp(1.f - 0.30f * AspS, 1.f, CockpitS);
 		const float DistG = FMath::Lerp(FMath::Clamp(14.f / DistS, 0.f, 1.3f), 1.f, CockpitS);
 		const float PanA = (PanS * Ext + 1.f) * PI * 0.25f;
 		const float GL = FMath::Cos(PanA) * 1.4142f, GR = FMath::Sin(PanA) * 1.4142f;
@@ -484,7 +531,7 @@ void FAircraftSoundGen::Render(float* Out, int32 Frames)
 			const float E = X + Nb * (0.15f + 0.5f * LoadS) * 0.3f;
 			float Eng = Ex[0].P(E) * (0.35f + 0.65f * RpmN) + Ex[1].P(E) * 0.7f + Ex[2].P(E) * 0.5f + Ex[3].P(E) * (0.15f + 0.45f * LoadS) + Ex[4].P(E) * (0.05f + 0.35f * LoadS);
 			Eng += BodyLp.P(E) * 0.6f + RaspHp.P(Nb) * (0.05f + 0.25f * LoadS) * (0.4f + Ext);
-			Eng *= EngG;
+			Eng *= EngG * EngDir;
 
 			// ---- propeller: blade pass harmonics + blade slap ----
 			BladePhase += BladeHz * Dt;
@@ -494,7 +541,7 @@ void FAircraftSoundGen::Render(float* Out, int32 Frames)
 			float C = 0.5f + 0.5f * FMath::Cos(W);
 			C *= C; C *= C; C *= C;
 			const float Slap = SlapBp.P(R.S11() * C * 3.f);
-			const float Prop = Tone * PropTone + Slap * PropSlap;
+			const float Prop = (Tone * PropTone + Slap * PropSlap) * PropDir;
 
 			// ---- ground: rolling rumble, grass bumps, touchdown ----
 			float Ground = RollLp2.P(RollLp.P(R.S11())) * RollS * (P.bRunway ? 0.9f : 1.6f) * 2.5f;
@@ -694,8 +741,8 @@ void FAmbientSoundGen::SetupRecordings()
 		Start(RecDogs, 0.7f, 20.f, 90.f);
 		if (Role == 3)   // one church
 		{
-			RecBell.Srcs = Bank.FindAll(TEXT("church_bell_"));
-			Start(RecBell, 0.6f, 300.f, 900.f);
+			RecBell.Srcs = Bank.FindAll(TEXT("church_strike_"));
+			if (RecBell.Srcs.Num() == 0) UE_LOG(LogTemp, Error, TEXT("Sound recordings missing: church_strike_*"));
 		}
 		break;
 	default: break;
@@ -1160,7 +1207,7 @@ void FAmbientSoundGen::Render(float* OutMono, int32 Frames)
 			LastBellHour = H;
 			if (H >= 7 && H <= 21)
 			{
-				if (RecBell.Srcs.Num() > 0) RecBell.Wait = 0.f;   // a recorded bell on the hour (without the strike count)
+				if (RecBell.Srcs.Num() > 0) RecBell.Toll(H % 12 == 0 ? 12 : H % 12, R);
 				else bBellPending = true;
 			}
 		}
@@ -1188,7 +1235,7 @@ void FAmbientSoundGen::Render(float* OutMono, int32 Frames)
 		{
 			if (Hour > 5.f && Hour < 9.f) S += RecMorning.Next(R, Dt);
 			S += RecDogs.Next(R, Dt);
-			if (RecBell.Cur || (Hour >= 7.f && Hour < 22.f)) S += RecBell.Next(R, Dt);   // no new bell at night
+			S += RecBell.Next(R, Dt);
 		}
 		for (int32 v = 0; v < (bNoSynthAnimals ? 0 : NumVoices); ++v)
 		{

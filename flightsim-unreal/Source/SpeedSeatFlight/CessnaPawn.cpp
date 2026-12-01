@@ -600,6 +600,7 @@ void ACessnaPawn::UpdateSound(float Dt)
 		const FVector Rel = GetActorLocation() - Cam->GetCameraLocation();
 		const float Dist = Rel.Size() * 0.01f;
 		S.DistanceM = Dist;
+		S.AspectCos = FVector::DotProduct(-Rel.GetSafeNormal(), GetActorForwardVector());
 		S.Pan = FVector::DotProduct(Rel.GetSafeNormal(), Cam->GetCameraRotation().RotateVector(FVector(0, 1, 0)));
 		float Vr = 0.f;
 		if (PrevCamDist >= 0.f && PrevSoundCam == CameraMode && Dt > 0.f) Vr = FMath::Clamp((Dist - PrevCamDist) / Dt, -150.f, 150.f);

@@ -128,6 +128,19 @@ namespace FlightAudio
 		int32 PlayFrames(const FSlot& Sl, double Pos, FRng& R, float Sr) const;
 	};
 
+	/** The church clock: single strikes of one bell, every strike rings out while the next ones start. */
+	struct FBellStrikes
+	{
+		struct FVoice { const FClip* Clip = nullptr; double Pos = 0.0; float Rate = 1.f, G = 0.f; };
+		TArray<const FClip*> Srcs;
+		FVoice V[4];
+		const FClip* Last = nullptr;
+		int32 Left = 0;
+		float Wait = 0.f, Gap = 2.75f, Gain = 0.6f;
+		void Toll(int32 Strikes, FRng& R);
+		float Next(FRng& R, float Dt);
+	};
+
 	/** Recorded calls with random pauses and +-6 % pitch: one at a time, or groups of up to MaxGroup different calls. */
 	struct FOneShots
 	{
@@ -150,6 +163,7 @@ struct SPEEDSEATFLIGHT_API FAircraftSoundParams
 	float GroundSpeedMs = 0.f, Brake = 0.f, FlapRate = 0.f;
 	bool bCockpit = true;
 	float DistanceM = 0.f, Doppler = 1.f, Pan = 0.f;   // exterior views: camera -> aircraft
+	float AspectCos = 0.f;                             // exterior views: +1 = listener ahead of the nose, 0 = beside, -1 = behind
 	int32 TouchdownCount = 0;
 	float TouchdownSink = 0.f;
 	int32 ClickCount = 0;
@@ -174,7 +188,7 @@ private:
 	FlightAudio::FPink Pink, Pink2;
 	// smoothed state
 	float RpmS = 0.f, LoadS = 0.f, IasS = 0.f, DopS = 1.f, DistS = 1.f, PanS = 0.f, FadeS = 0.f, CockpitS = 1.f;
-	float HornS = 0.f, BuffetS = 0.f, RollS = 0.f, FlapS = 0.f, BrakeS = 0.f;
+	float AspS = 0.f, HornS = 0.f, BuffetS = 0.f, RollS = 0.f, FlapS = 0.f, BrakeS = 0.f;
 	// engine
 	float FirePhase = 0.f, FireJit = 0.f, Exc = 0.f, NoiseBurst = 0.f;
 	int32 Cyl = 0;
@@ -262,7 +276,8 @@ private:
 	bool bBellPending = false;
 	// recordings (if present): day / night beds and recorded calls
 	FlightAudio::FGrainBed RecDay, RecNight, RecDay2, RecNight2;
-	FlightAudio::FOneShots RecCalls, RecMorning, RecDogs, RecBell;
+	FlightAudio::FOneShots RecCalls, RecMorning, RecDogs;
+	FlightAudio::FBellStrikes RecBell;
 	bool bRecBeds = false;
 	bool bRecVillage = false;    // real voices in the village recordings: no synthetic ones
 	float NightMix = 0.f, DawnMix = 0.f;

@@ -145,7 +145,7 @@ bool FAudioClipsTest::RunTest(const FString&)
 	}
 	// and every set the game plays must have clips
 	for (const TCHAR* Prefix : { TEXT("surf_beach_"), TEXT("surf_reef_"), TEXT("surf_cliff_"), TEXT("surf_lagoon_"), TEXT("waterfall_"), TEXT("jungle_day_"),
-		TEXT("jungle_night_"), TEXT("village_day_"), TEXT("village_dawn_"), TEXT("village_night_"), TEXT("gull_call_"), TEXT("dog_"), TEXT("church_bell_") })
+		TEXT("jungle_night_"), TEXT("village_day_"), TEXT("village_dawn_"), TEXT("village_night_"), TEXT("gull_call_"), TEXT("dog_"), TEXT("church_strike_") })
 	{
 		TestTrue(FString::Printf(TEXT("set %s* has clips"), Prefix), Bank.FindAll(Prefix).Num() > 0);
 	}
@@ -238,9 +238,34 @@ bool FAudioRenderTest::RunTest(const FString&)
 		const float Vr = 50.f * X / P.DistanceM;
 		P.Doppler = 343.f / (343.f + Vr);
 		P.Pan = FMath::Clamp(X / 60.f, -1.f, 1.f);
+		P.AspectCos = -X / P.DistanceM;   // flies along +X, the camera stands at X = 0
 	});
 	Stats(TEXT("05_vorbeiflug_aussen"), A);
 	WriteWav(TEXT("05_vorbeiflug_aussen"), A, 2);
+
+	// 6: the same distance from five directions (30 m, no Doppler): directivity
+	static const TCHAR* DirNames[] = { TEXT("06_richtung_0_vorn"), TEXT("06_richtung_45"), TEXT("06_richtung_90_seite"), TEXT("06_richtung_135"), TEXT("06_richtung_180_hinten") };
+	float SideRms = 0.f, FrontRms = 0.f;
+	for (int32 k = 0; k < 5; ++k)
+	{
+		const float Aspect = FMath::Cos(FMath::DegreesToRadians(45.f * k));
+		A = RenderAircraft(5.f, ~0u, [Aspect](float, FAircraftSoundParams& P)
+		{
+			P = Cruise();
+			P.bCockpit = false;
+			P.DistanceM = 30.f;
+			P.AspectCos = Aspect;
+		});
+		Stats(DirNames[k], A);
+		WriteWav(DirNames[k], A, 2);
+		double Sum = 0.0;
+		const int32 From = A.Num() / 2;   // the first seconds settle
+		for (int32 i = From; i < A.Num(); ++i) Sum += double(A[i]) * A[i];
+		const float Rms = float(FMath::Sqrt(Sum / (A.Num() - From)));
+		if (k == 0) FrontRms = Rms;
+		if (k == 2) SideRms = Rms;
+	}
+	TestTrue(TEXT("outside, the aircraft is louder from the side than from the front"), SideRms > FrontRms * 1.2f);
 
 	// ambience, one emitter each
 	struct FAmb { EAmbientKind K; const TCHAR* Name; float Sec; float Hour; int32 Role; };
