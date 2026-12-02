@@ -403,9 +403,11 @@ parts["Rudder"] = {"hinge": list(ru_hinge), "axis": [0, 0, 1], "hinge_top": [-5.
 # slim: about as wide as the fin root, a narrow cross section with a rounded top (exponent below 2), leaving the
 # fuselage back tangentially and running without a kink into the fin leading edge at ~22 % of the fin height
 # (graphics R4: it was a box as wide as the fuselage back)
-dorsal = loft("Dorsal", [(-2.4, 0.004, 0.79, 0.74, 1.6), (-3.0, 0.014, 0.69, 0.58, 1.5), (-3.6, 0.024, 0.645, 0.47, 1.4),
-                         (-4.2, 0.032, 0.63, 0.38, 1.4), (-4.45, 0.034, 0.73, 0.37, 1.4), (-4.62, 0.004, 0.84, 0.37, 1.4)], 14,
-              lambda x, y, z: 0)
+# top edge one straight line from the fuselage back behind the rear window to the fin leading edge (x -4.5, z 0.80):
+# the extra support points made a V notch and a second tip (graphics R5)
+_dt = lambda x: 0.79 + (x + 2.4) / (-4.5 + 2.4) * (0.80 - 0.79)
+dorsal = loft("Dorsal", [(-2.4, 0.004, _dt(-2.4), 0.74, 1.6), (-3.0, 0.014, _dt(-3.0), 0.58, 1.5), (-3.6, 0.024, _dt(-3.6), 0.47, 1.4),
+                         (-4.2, 0.032, _dt(-4.2), 0.38, 1.4), (-4.5, 0.034, _dt(-4.5), 0.37, 1.4)], 14, lambda x, y, z: 0, cap_end=False)
 tail_objs.append(new_obj("Dorsal", dorsal, [M_PAINT]))
 tail = join(tail_objs, "Tail")
 

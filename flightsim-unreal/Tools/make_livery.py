@@ -35,6 +35,9 @@ for px in np.arange(-5.2, 2.0, 0.92):
 # light weathering: exhaust soot streak along the lower right cowling and a little grime low on the belly
 soot = np.exp(-((zs + 0.42) / 0.07) ** 2) * np.clip((1.45 - xs) / 1.6, 0, 1) * np.clip((xs + 0.6) / 0.6, 0, 1)
 grime = np.clip((-0.25 - zs) / 0.35, 0, 1) * 0.08
+# the belly picks up green-yellow bounce light from the ground: tint it slightly blue so it reads white-grey
+belly = np.clip((-0.15 - zs) / 0.35, 0, 1)
+img = img * (1 - belly[..., None] * np.array([0.10, 0.07, -0.12]))
 base = Image.fromarray((np.clip(img * (1 - 0.36 * soot[..., None] - 2.0 * grime[..., None]), 0, 1) * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(1.2))
 
 
