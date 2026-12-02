@@ -38,9 +38,10 @@ class B:
             self.slots.append(n)
         return self.slots.index(n)
 
-    def quad(self, vs, uvs, m):
+    def quad(self, vs, uvs, m, smooth=False):
         f = self.bm.faces.new([self.bm.verts.new(v) for v in vs])
         f.material_index = self.s(m)
+        f.smooth = smooth          # curved parts (tubes, knobs, glareshield) shaded round instead of in facets (main critic R12)
         for l, uv in zip(f.loops, uvs):
             l[self.uv].uv = uv
         return f
@@ -109,7 +110,7 @@ def tube(b, pts, r, m, n=10):
         rings.append([p + (u * math.cos(2 * math.pi * k / n) + v * math.sin(2 * math.pi * k / n)) * r for k in range(n)])
     for i in range(len(pts) - 1):
         for k in range(n):
-            b.quad([rings[i][k], rings[i][(k + 1) % n], rings[i + 1][(k + 1) % n], rings[i + 1][k]], [(0, 0), (1, 0), (1, 1), (0, 1)], m)
+            b.quad([rings[i][k], rings[i][(k + 1) % n], rings[i + 1][(k + 1) % n], rings[i + 1][k]], [(0, 0), (1, 0), (1, 1), (0, 1)], m, True)
     for end, rr in ((0, rings[0][::-1]), (1, rings[-1])):
         f = b.bm.faces.new([b.bm.verts.new(v) for v in rr])
         f.material_index = b.s(m)
@@ -121,7 +122,7 @@ def cyl_x(b, c, r, depth, m, n=16):
     for k in range(n):
         a0, a1 = 2 * math.pi * k / n, 2 * math.pi * (k + 1) / n
         p = lambda a, x: (x, cy + r * math.cos(a), cz + r * math.sin(a))
-        b.quad([p(a0, cx), p(a1, cx), p(a1, cx - depth), p(a0, cx - depth)], [(0, 0), (1, 0), (1, 1), (0, 1)], m)
+        b.quad([p(a0, cx), p(a1, cx), p(a1, cx - depth), p(a0, cx - depth)], [(0, 0), (1, 0), (1, 1), (0, 1)], m, True)
     f = b.bm.faces.new([b.bm.verts.new((cx - depth, cy + r * math.cos(2 * math.pi * k / n), cz + r * math.sin(2 * math.pi * k / n))) for k in range(n)])
     f.material_index = b.s(m)
 
@@ -131,7 +132,7 @@ def cyl_y(b, c, r, width, m, n=16):
     for k in range(n):
         a0, a1 = 2 * math.pi * k / n, 2 * math.pi * (k + 1) / n
         p = lambda a, y: (cx + r * math.cos(a), y, cz + r * math.sin(a))
-        b.quad([p(a0, cy - width / 2), p(a1, cy - width / 2), p(a1, cy + width / 2), p(a0, cy + width / 2)], [(0, 0), (1, 0), (1, 1), (0, 1)], m)
+        b.quad([p(a0, cy - width / 2), p(a1, cy - width / 2), p(a1, cy + width / 2), p(a0, cy + width / 2)], [(0, 0), (1, 0), (1, 1), (0, 1)], m, True)
     for yy in (cy - width / 2, cy + width / 2):
         f = b.bm.faces.new([b.bm.verts.new((cx + r * math.cos(2 * math.pi * k / n), yy, cz + r * math.sin(2 * math.pi * k / n))) for k in range(n)])
         f.material_index = b.s(m)
@@ -151,8 +152,8 @@ for yy in (y0 + 0.01, y1 - 0.01):
     b.box((PX - 0.012, yy, (Z0 + Z1) / 2), (0.025, 0.02, Z1 - Z0 + 0.04), "M_PanelTrim")
 # glareshield: padded hump over the whole panel, rounded towards the pilot, rising to the windshield
 prof = []
-for k in range(9):
-    a = math.pi * 0.5 * k / 8
+for k in range(17):
+    a = math.pi * 0.5 * k / 16
     prof.append((PX - 0.07 + 0.07 * (1 - math.cos(a)) - 0.0, Z1 + 0.012 + 0.07 * math.sin(a)))
 prof += [(PX + 0.10, Z1 + 0.085), (PX + 0.30, Z1 + 0.12), (PX + 0.38, Z1 + 0.13)]
 prof = [(PX - 0.07, Z1 - 0.01)] + prof
@@ -162,7 +163,7 @@ for i in range(len(prof) - 1):
     for j in range(NY):
         ya, yb = y0 - W * j / NY, y0 - W * (j + 1) / NY
         bulge = lambda yv: 0.012 * math.cos(math.pi * yv / W)   # slightly higher in the middle
-        b.quad([(xa, ya, za + bulge(ya)), (xa, yb, za + bulge(yb)), (xb, yb, zb + bulge(yb)), (xb, ya, zb + bulge(ya))], [(0, 0), (1, 0), (1, 1), (0, 1)], "M_Glareshield")
+        b.quad([(xa, ya, za + bulge(ya)), (xa, yb, za + bulge(yb)), (xb, yb, zb + bulge(yb)), (xb, ya, zb + bulge(ya))], [(0, 0), (1, 0), (1, 1), (0, 1)], "M_Glareshield", True)
 # whiskey compass on a short post, centre of the glareshield
 b.box((PX - 0.04, 0.0, Z1 + 0.105), (0.02, 0.02, 0.05), "M_Panel")
 b.box((PX - 0.06, 0.0, Z1 + 0.15), (0.07, 0.075, 0.06), "M_Panel")
@@ -197,7 +198,7 @@ for side in (1, -1):
     b.box((1.1, y * 0.99, -0.05), (0.2, 0.02, 0.95), "M_Liner")   # footwell side wall up to the panel
     # door upholstery panel: inset panel, armrest with grab handle, door handle, map pocket
     b.box((0.05, y * 0.985, 0.05), (1.0, 0.012, 0.6), "M_DoorPanel")
-    b.box((-0.15, y * 0.94, 0.08), (0.55, 0.07, 0.06), "M_Seat")
+    tube(b, [(0.13, y * 0.945, 0.07), (0.1, y * 0.94, 0.085), (-0.38, y * 0.94, 0.085), (-0.42, y * 0.945, 0.07)], 0.032, "M_Seat", 14)
     tube(b, [(0.15, y * 0.95, 0.20), (0.1, y * 0.93, 0.26), (-0.1, y * 0.93, 0.26), (-0.15, y * 0.95, 0.20)], 0.012, "M_Knob")
     b.box((0.40, y * 0.96, 0.18), (0.08, 0.03, 0.02), "M_Metal")
     b.box((0.25, y * 0.965, -0.22), (0.35, 0.03, 0.18), "M_PanelTrim")
@@ -233,11 +234,18 @@ b.export("SM_Cessna_Interior")
 y = B()
 # pivot at the panel, column runs aft; the whole part moves fore/aft and rotates about X
 cyl_x(y, (0.0, 0.0, 0.0), 0.014, 0.21, "M_Metal", 12)
-y.box((-0.225, 0, 0), (0.03, 0.06, 0.05), "M_Yoke")
+cyl_x(y, (-0.205, 0.0, 0.0), 0.034, 0.04, "M_Yoke", 20)                   # round hub with the logo plate
+cyl_x(y, (-0.243, 0.0, 0.0), 0.024, 0.004, "M_PanelTrim", 20)
 for side in (1, -1):
-    # ram-horn grip: out sideways, then up and slightly back
-    tube(y, [(-0.225, 0.0, 0.0), (-0.235, side * 0.06, -0.005), (-0.24, side * 0.11, 0.005), (-0.245, side * 0.15, 0.035), (-0.245, side * 0.165, 0.075), (-0.24, side * 0.16, 0.105)], 0.013, "M_Yoke")
-    y.box((-0.236, side * 0.06, 0.02), (0.01, 0.012, 0.012), "M_KnobRed")   # PTT switch
+    # ram-horn grip: a smooth curve out sideways, then up and slightly back
+    horn = []
+    for k in range(13):
+        t = k / 12
+        a = t * math.pi * 0.62
+        horn.append((-0.225 - 0.02 * t, side * (0.02 + 0.14 * math.sin(a)), -0.012 + 0.11 * (1 - math.cos(a)) ** 1.3))
+    tube(y, horn, 0.012, "M_Yoke", 12)
+    tube(y, horn[7:], 0.0165, "M_Grip", 12)                                    # rubber grip on the upper horn
+    cyl_y(y, (-0.234, side * 0.075, 0.012), 0.006, 0.012, "M_KnobRed", 10)   # PTT switch
 y.export("SM_Cessna_Yoke")
 
 # ---------------------------------------------------------------- gauge parts (unit size) ---

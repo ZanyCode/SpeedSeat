@@ -1331,6 +1331,7 @@ def main():
         "M_DomeLight": simple_material(f"{mats}/M_DomeLight", (0.9, 0.9, 0.85), 0.3),
         "M_SeatEdge": simple_material(f"{mats}/M_SeatEdge", (0.10, 0.07, 0.05), 0.7),
         "M_Yoke": simple_material(f"{mats}/M_Yoke", (0.04, 0.04, 0.045), 0.5),
+        "M_Grip": simple_material(f"{mats}/M_Grip", (0.025, 0.025, 0.025), 0.9),
         "M_Pedal": simple_material(f"{mats}/M_Pedal", (0.08, 0.08, 0.08), 0.6),
         "M_Seat": simple_material(f"{mats}/M_Seat", (0.16, 0.12, 0.09), 0.7),
         "M_Knob": simple_material(f"{mats}/M_Knob", (0.02, 0.02, 0.02), 0.4),
