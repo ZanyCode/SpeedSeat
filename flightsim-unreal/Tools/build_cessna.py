@@ -510,7 +510,7 @@ nose_objs.append(new_obj("TailLight", bm, [M_NAVWHITE]))
 bm = bmesh.new()
 bmesh.ops.create_uvsphere(bm, u_segments=12, v_segments=8, radius=0.035)
 for v in bm.verts:
-    v.co.z = v.co.z * 1.4 + 0.36 + 1.25 + 0.02
+    v.co.z = v.co.z * 1.4 + 0.36 + 1.25 + 0.075   # sits on top of the fin tip (it was buried in the fin: R8 saw no beacon)
     v.co.x += -5.05 - 0.15
 nose_objs.append(new_obj("Beacon", bm, [M_BEACON]))
 for side in (1, -1):
@@ -518,8 +518,8 @@ for side in (1, -1):
     bm = bmesh.new()
     bmesh.ops.create_uvsphere(bm, u_segments=10, v_segments=6, radius=0.022)
     for v in bm.verts:
-        v.co.x += le - 0.20
-        v.co.y += side * 5.6
+        v.co.x += le - 0.25
+        v.co.y += side * 5.65     # outside the rounded tip cap (inside it at 5.6, R8 saw no strobes)
         v.co.z += z
     nose_objs.append(new_obj("Strobe", bm, [M_STROBE]))
 nose = join(nose_objs, "NoseDetails")

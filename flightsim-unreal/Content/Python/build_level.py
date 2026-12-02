@@ -577,6 +577,8 @@ def flash_material(path, color, strength, period, duty, offset=0.0):
     fr = expr(m, unreal.MaterialExpressionFrac, -400, 240)
     MEL.connect_material_expressions(ph, "", fr, "")
     # 1 inside the first `duty` of each period, 0 after
+    if os.environ.get("SSF_FLASH_TEST"):
+        duty = 0.98          # control build: lights permanently on, to check that they are visible at all
     pulse = op(m, unreal.MaterialExpressionSubtract, const(m, 1.0, -250, 300), smoothstep(m, fr, duty * 0.4, duty, -250, 240), -150, 260)
     em = op(m, unreal.MaterialExpressionMultiply, const(m, tuple(c * strength for c in color), -250, 120), pulse, -100, 160)
     out(m, em, unreal.MaterialProperty.MP_EMISSIVE_COLOR)
@@ -1374,8 +1376,8 @@ def main():
         "M_PropTip": simple_material(f"{mats}/M_PropTip", (0.85, 0.65, 0.03), 0.4),
         "M_Spinner": simple_material(f"{mats}/M_Spinner", (0.82, 0.82, 0.8), 0.2, clearcoat=True),
         "M_PaintUnder": simple_material(f"{mats}/M_PaintUnder", (0.70, 0.75, 0.96), 0.45),   # blue tint cancels the green-yellow bounce light from the ground (measured B ~0.78 R)
-        "M_NavRed": emissive_material(f"{mats}/M_NavRed", (1.0, 0.05, 0.03), 1.2, True),
-        "M_NavGreen": emissive_material(f"{mats}/M_NavGreen", (0.05, 1.0, 0.25), 1.2, True),
+        "M_NavRed": emissive_material(f"{mats}/M_NavRed", (1.0, 0.05, 0.03), 0.6, True),
+        "M_NavGreen": emissive_material(f"{mats}/M_NavGreen", (0.05, 1.0, 0.25), 0.6, True),
         "M_NavWhite": emissive_material(f"{mats}/M_NavWhite", (1.0, 1.0, 0.95), 1.2, True),
         "M_Beacon": flash_material(f"{mats}/M_Beacon", (1.0, 0.06, 0.02), 40.0, 1.1, 0.12),
         "M_Strobe": flash_material(f"{mats}/M_Strobe", (1.0, 1.0, 1.0), 90.0, 1.4, 0.05, 0.5),
