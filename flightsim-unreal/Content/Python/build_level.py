@@ -249,6 +249,10 @@ def glass_material(path):
     fres.set_editor_property("exponent", 4.0)
     fres.set_editor_property("base_reflect_fraction", 0.15)
     opac = lerp(m, const(m, 0.04, -400, 500), const(m, 0.35, -400, 560), fres, -200, 450)
+    # seen from outside (camera more than ~2 m away) tinted like real cabin glass: nearly clear glass made the cabin
+    # look open in the chase views (Cessna close-ups); from the pilot's seat it stays clear
+    far = smoothstep(m, expr(m, unreal.MaterialExpressionPixelDepth, -600, 650), 150.0, 400.0, -400, 650)
+    opac = lerp(m, opac, op(m, unreal.MaterialExpressionAdd, opac, const(m, 0.45, -400, 720), -250, 700), far, -100, 500)
     out(m, opac, unreal.MaterialProperty.MP_OPACITY)
     finish(m)
     return m

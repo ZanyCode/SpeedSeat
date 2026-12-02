@@ -97,8 +97,15 @@ class B:
             for l, uv in zip(f.loops, uvs):
                 l[self.uv].uv = uv
 
-    def export(self, name):
+    def export(self, name, clamp_to_skin=False):
         bmesh.ops.remove_doubles(self.bm, verts=self.bm.verts, dist=1e-6)
+        if clamp_to_skin:
+            # keep the cabin inside the fuselage skin: side walls, trims and pillars poked through the curved skin
+            # near the roof and the floor and showed outside as dark slabs and loose bars (Cessna close-ups)
+            for v in self.bm.verts:
+                lim = skin_half_width(v.co.x, v.co.z) - 0.015
+                if abs(v.co.y) > lim:
+                    v.co.y = math.copysign(max(lim, 0.0), v.co.y)
         bmesh.ops.recalc_face_normals(self.bm, faces=self.bm.faces)
         me = bpy.data.meshes.new(name)
         self.bm.to_mesh(me)
@@ -116,6 +123,23 @@ class B:
 
 
 # ---------------------------------------------------------------- helpers ---
+# fuselage sections of build_cessna.py: (x, half width, top z, bottom z, superellipse exponent)
+FUS = [(2.30, 0.30, 0.18, -0.30, 2.2), (2.22, 0.42, 0.30, -0.42, 2.4), (2.00, 0.48, 0.42, -0.50, 2.6), (1.60, 0.53, 0.55, -0.55, 2.8),
+       (1.25, 0.56, 0.62, -0.56, 3.0), (0.90, 0.57, 0.84, -0.57, 3.2), (0.55, 0.57, 1.02, -0.57, 3.4), (0.20, 0.57, 1.06, -0.57, 3.4),
+       (-0.60, 0.56, 1.06, -0.56, 3.4), (-1.30, 0.53, 1.04, -0.52, 3.2), (-1.90, 0.45, 0.92, -0.42, 3.0), (-2.60, 0.34, 0.72, -0.26, 2.8)]
+
+
+def skin_half_width(x, z):
+    """Inner half width of the fuselage at x, height z (linear between the sections, superellipse across)."""
+    x = min(max(x, FUS[-1][0]), FUS[0][0])
+    for a, b in zip(FUS, FUS[1:]):
+        if b[0] <= x <= a[0]:
+            t = (a[0] - x) / (a[0] - b[0])
+            w, top, bot, e = (a[k] + (b[k] - a[k]) * t for k in range(1, 5))
+            break
+    zc, hz = (top + bot) / 2, (top - bot) / 2
+    q = min(abs(z - zc) / hz, 1.0)
+    return w * (1 - q ** e) ** (1 / e)
 def tube(b, pts, r, m, n=10):
     """Round tube along a polyline (yoke horns, grab handles)."""
     rings = []
@@ -253,7 +277,7 @@ for sy in (0.27, -0.27):
             b.rbox((sx - 0.26, sy + bs * 0.19, 0.12), (0.06, 0.05, 0.6), 0.02, "M_SeatEdge")
         b.rbox((sx - 0.31, sy, 0.55), (0.09, 0.24, 0.16), 0.035, "M_Seat")
         b.box((sx - 0.31, sy, 0.43), (0.03, 0.03, 0.08), "M_Metal")
-b.export("SM_Cessna_Interior")
+b.export("SM_Cessna_Interior", clamp_to_skin=True)
 
 # ---------------------------------------------------------------- yoke ---
 y = B()

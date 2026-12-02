@@ -109,6 +109,9 @@ def interp_sections(sections, step=0.08):
     return out
 
 
+FACE_ANGLE = [0.0]
+
+
 def loft(name, sections, n, mat_fn, cap_start=True, cap_end=True, uv_box=None):
     """sections: list of (x, w, top, bot, e). mat_fn(x, y, z) -> material index.
     uv_box = (xmin, xmax, zmin, zmax): side projection UVs (livery texture)."""
@@ -123,6 +126,7 @@ def loft(name, sections, n, mat_fn, cap_start=True, cap_end=True, uv_box=None):
             j = (i + 1) % n
             f = bm.faces.new((a[i], a[j], b[j], b[i]))
             c = f.calc_center_median()
+            FACE_ANGLE[0] = 2 * math.pi * (i + 0.5) / n      # position around the ring (0 = +Y side, pi/2 = top)
             f.material_index = mat_fn(c.x, c.y, c.z)
             if uv_layer:
                 x0, x1, z0, z1 = uv_box
@@ -281,11 +285,14 @@ FUS = [
 
 def fus_mat(x, y, z):
     # 0 paint, 1 stripe, 2 glass, 3 red pinstripe
-    if 0.55 < x < 1.25 and z > 0.55:
+    # Window edges follow the loft's rings and its lines around the section (the angle), not z: z thresholds cut the
+    # curved skin diagonally and left saw teeth behind the windshield (Cessna close-ups)
+    s = math.sin(FACE_ANGLE[0])
+    if 0.58 < x < 1.22 and s > 0.42:
         return 2  # windshield
-    if -1.85 < x < 0.55 and 0.42 < z < 0.98 and abs(y) > 0.38:
+    if -1.85 < x < 0.55 and 0.08 < s < 0.80:
         return 2  # side windows
-    if -1.85 < x < -0.5 and z > 1.0 and abs(y) < 0.3:
+    if -1.85 < x < -0.5 and s > 0.93:
         return 2  # roof window
     return 0
 
