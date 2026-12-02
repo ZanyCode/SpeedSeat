@@ -219,7 +219,16 @@ void AFlightHUD::DrawMenu(ACessnaPawn* P)
 	Button(TEXT("Beenden"), "quit", X + 680, Y, 160);
 	Y += 60;
 
-	if (Page == EPage::Main)
+	if (Page == EPage::Start)
+	{
+		Text(TEXT("Cessna 172 ueber der Karibikinsel  -  der SpeedSeat bewegt sich mit"), X, Y, Dim); Y += 50;
+		Button(TEXT("Fliegen: Start auf der Piste"), "start_runway", X, Y, 560, 48); Y += 64;
+		Button(TEXT("Fliegen: in der Luft (400 m)"), "start_air", X, Y, 560, 48); Y += 64;
+		Button(TEXT("Rundflug ueber die Insel (Autopilot)"), "start_tour", X, Y, 560, 48); Y += 64;
+		Button(TEXT("Einstellungen"), "start_settings", X, Y, 560, 48); Y += 80;
+		Text(TEXT("Esc: Menue im Flug   C: Kamera   H: Instrumente   R: Neustart"), X, Y, Dim, 0.9f);
+	}
+	else if (Page == EPage::Main)
 	{
 		Button(FString::Printf(TEXT("Kamera: %s"), *CameraName(P->CameraMode)), "camera", X, Y, 420); Y += 50;
 		Button(TEXT("Zurueck zur Startbahn"), "reset_runway", X, Y, 420); Y += 50;
@@ -410,9 +419,18 @@ void AFlightHUD::NotifyHitBoxClick(FName Box)
 	else if (S == TEXT("seat_toggle") && P->Telemetry) { P->Telemetry->bEnabled = !P->Telemetry->bEnabled; P->Telemetry->SaveMenuSettings(); }
 	else if (S == TEXT("quit")) UKismetSystemLibrary::QuitGame(this, GetOwningPlayerController(), EQuitPreference::Quit, false);
 	else if (S == TEXT("camera")) P->CameraMode = EFlightCamera((uint8(P->CameraMode) + 1) % 4);
+	else if (S == TEXT("start_runway")) { Page = EPage::Main; P->bAutopilot = false; P->ResetToRunway(); P->SetMenuOpen(false); }
+	else if (S == TEXT("start_air")) { Page = EPage::Main; P->bAutopilot = false; P->ResetAirborne(); P->SetMenuOpen(false); }
+	else if (S == TEXT("start_tour"))
+	{
+		Page = EPage::Main;
+		P->StartTour();                // until the player takes over (menu: Demo-Autopilot aus) or quits
+		P->SetMenuOpen(false);
+	}
+	else if (S == TEXT("start_settings")) Page = EPage::Main;
 	else if (S == TEXT("reset_runway")) { P->bAutopilot = false; P->ResetToRunway(); P->SetMenuOpen(false); }
 	else if (S == TEXT("reset_air")) { P->ResetAirborne(); P->SetMenuOpen(false); }
-	else if (S == TEXT("autopilot")) P->bAutopilot = !P->bAutopilot;
+	else if (S == TEXT("autopilot")) { if (P->bAutopilot) P->StopTour(); else P->bAutopilot = true; }
 	else if (S.StartsWith(TEXT("gfx_")))
 	{
 		if (S == TEXT("gfx_auto")) FFlightGraphics::AutoDetect();

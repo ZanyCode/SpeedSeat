@@ -90,6 +90,9 @@ public:
 	UFUNCTION(BlueprintCallable) void ResetToRunway();
 	UFUNCTION(BlueprintCallable) void ResetAirborne(float AltitudeM = 400.f, float SpeedKt = 100.f);
 	void SetMenuOpen(bool bOpen);
+	/** Main menu "Rundflug": sightseeing autopilot without end; turning the autopilot off ends it. */
+	void StartTour();
+	void StopTour();
 	bool IsMenuOpen() const { return bMenuOpen; }
 	/** Sound page of the menu open: keep the sound playing so the sliders can be heard. */
 	bool bSoundPreview = false;
@@ -125,6 +128,8 @@ private:
 	float TourTime = 0.f;
 	int32 TourWp = 0;
 	void UpdateTour(float Dt);
+	/** Main menu on a normal start (not in photo / demo / tour runs, not with -nomenu, -airborne or -start=). */
+	bool bStartScreen = false;
 	// -menushots[=preset]: screenshots of the pause menu pages (Saved/Screenshots/menu_*.png) for the docs; with a
 	// preset number it then selects that graphics preset through the menu code (saved to settings.ini) and quits,
 	// so a second run can show that the choice survived the restart

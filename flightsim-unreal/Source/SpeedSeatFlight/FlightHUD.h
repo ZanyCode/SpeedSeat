@@ -15,9 +15,11 @@ public:
 	AFlightHUD();
 	virtual void DrawHUD() override;
 	virtual void NotifyHitBoxClick(FName BoxName) override;
+	/** Main menu at game start: how to fly (runway, in the air, sightseeing flight) and the settings. */
+	void ShowStartPage() { Page = EPage::Start; }
 
 private:
-	enum class EPage : uint8 { Main, Graphics, Controls, Sound };
+	enum class EPage : uint8 { Main, Graphics, Controls, Sound, Start };
 	EPage Page = EPage::Main;
 	FString EggMsgShown;
 	float EggMsgTimer = 0.f;

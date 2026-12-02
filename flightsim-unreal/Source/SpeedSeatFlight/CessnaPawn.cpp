@@ -272,6 +272,11 @@ void ACessnaPawn::BeginPlay()
 	GetWorld()->SpawnActor<AFlightLife>(FVector::ZeroVector, FRotator::ZeroRotator, Sp);
 	PrevFlapNotch = FlapNotch;
 	PrevTrim = Model.Controls.Trim;
+	{
+		const TCHAR* Cl = FCommandLine::Get();
+		bStartScreen = !bDemo && !bTour && !bMenuShots && ShotIndex < 0 && !FParse::Param(Cl, TEXT("nomenu"))
+			&& !FParse::Param(Cl, TEXT("airborne")) && !FString(Cl).Contains(TEXT("-start=")) && !bAutopilot;
+	}
 }
 
 void ACessnaPawn::FindRunwayStart()
@@ -508,6 +513,21 @@ void ACessnaPawn::UpdateDemo(float Dt)
 	}
 }
 
+void ACessnaPawn::StartTour()
+{
+	bTour = true;
+	bAutopilot = true;
+	TourDuration = 1.0e9f;
+	TourTime = 0.f;
+	ResetAirborne();
+}
+
+void ACessnaPawn::StopTour()
+{
+	bTour = false;
+	bAutopilot = false;
+}
+
 void ACessnaPawn::UpdateTour(float Dt)
 {
 	TourTime += Dt;
@@ -537,17 +557,19 @@ void ACessnaPawn::UpdateMenuShots(float Dt)
 	APlayerController* Pc = Cast<APlayerController>(GetController());
 	AFlightHUD* Hud = Pc ? Cast<AFlightHUD>(Pc->GetHUD()) : nullptr;
 	if (!Hud) return;
-	static const TCHAR* Pages[] = { TEXT(""), TEXT("page_graphics"), TEXT("page_controls"), TEXT("page_sound") };
-	static const TCHAR* Names[] = { TEXT("menu_1_haupt"), TEXT("menu_2_grafik"), TEXT("menu_3_steuerung"), TEXT("menu_4_ton") };
+	static const TCHAR* Pages[] = { TEXT("start"), TEXT(""), TEXT("page_graphics"), TEXT("page_controls"), TEXT("page_sound") };
+	static const TCHAR* Names[] = { TEXT("menu_0_start"), TEXT("menu_1_haupt"), TEXT("menu_2_grafik"), TEXT("menu_3_steuerung"), TEXT("menu_4_ton") };
+	constexpr int32 NumSteps = 2 * UE_ARRAY_COUNT(Pages);
 	const float T0 = 10.f, Step = 2.5f;
-	if (MenuShotStep < 8 && MenuShotTime > T0 + MenuShotStep * Step)
+	if (MenuShotStep < NumSteps && MenuShotTime > T0 + MenuShotStep * Step)
 	{
 		const int32 I = MenuShotStep / 2;
 		if (MenuShotStep % 2 == 0)
 		{
 			// open the menu on the main page, then click to the page (same as the mouse would)
 			if (!bMenuOpen) SetMenuOpen(true);
-			if (I > 0)
+			if (I == 0) Hud->ShowStartPage();
+			else
 			{
 				Hud->NotifyHitBoxClick(TEXT("resume"));
 				SetMenuOpen(true);
@@ -562,7 +584,7 @@ void ACessnaPawn::UpdateMenuShots(float Dt)
 		}
 		++MenuShotStep;
 	}
-	if (MenuShotStep == 8 && MenuShotTime > T0 + 8 * Step + 1.f)
+	if (MenuShotStep == NumSteps && MenuShotTime > T0 + NumSteps * Step + 1.f)
 	{
 		++MenuShotStep;
 		if (MenuShotPreset >= 0)
@@ -571,7 +593,7 @@ void ACessnaPawn::UpdateMenuShots(float Dt)
 			UE_LOG(LogTemp, Display, TEXT("MenuShot: preset %d selected and saved"), MenuShotPreset);
 		}
 	}
-	if (MenuShotStep == 9 && MenuShotTime > T0 + 8 * Step + 3.f)
+	if (MenuShotStep == NumSteps + 1 && MenuShotTime > T0 + NumSteps * Step + 3.f)
 	{
 		++MenuShotStep;
 		UE_LOG(LogTemp, Display, TEXT("MenuShot finished, quitting"));
@@ -585,6 +607,16 @@ void ACessnaPawn::Tick(float DeltaSeconds)
 	const float Dt = FMath::Min(DeltaSeconds, 0.1f);
 	if (bDemo) UpdateDemo(Dt);
 	if (bTour) UpdateTour(Dt);
+	if (bStartScreen)
+	{
+		APlayerController* Pc0 = Cast<APlayerController>(GetController());
+		if (AFlightHUD* Hud = Pc0 ? Cast<AFlightHUD>(Pc0->GetHUD()) : nullptr)
+		{
+			bStartScreen = false;
+			SetMenuOpen(true);
+			Hud->ShowStartPage();
+		}
+	}
 	if (bMenuShots) UpdateMenuShots(Dt);
 	if (ShotIndex >= 0) { UpdateShots(Dt); return; }
 
