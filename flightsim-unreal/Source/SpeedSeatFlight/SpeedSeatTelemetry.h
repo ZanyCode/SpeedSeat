@@ -65,4 +65,14 @@ private:
 
 	FVector2D LiveCues(const FFlightModel& M) const;
 	void Send(const FFlightModel& M, const FVector2D& Cues);
+
+	// Packets leave on a steady clock from their own thread (RateHz), not once per rendered frame: on Episch the frame
+	// rate is 44-58 fps, so the seat got 44-58 packets/s (critic R23). The game thread only builds the newest packet.
+	class FSendThread;
+	FSendThread* Sender = nullptr;
+	FRunnableThread* SenderThread = nullptr;
+	FCriticalSection ReadyLock;
+	TArray<uint8> Ready;
+	double ReadyTime = 0.0;
+	void SendLatest();
 };

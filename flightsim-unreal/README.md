@@ -23,7 +23,9 @@ Requirements: UE 5.8, Visual Studio 2022 Build Tools, Python 3 with numpy/scipy/
 3. `python Tools/fetch_polyhaven.py`, `python Tools/fetch_commons_audio.py batch Downloads/audio_batch.txt`, `python Tools/prepare_audio.py`
 4. `Build.bat SpeedSeatFlightEditor Win64 Development -Project=<path>/SpeedSeatFlight.uproject`
 5. Level: `UnrealEditor.exe SpeedSeatFlight.uproject -ExecutePythonScript=Content/Python/build_level.py` (env `SSF_QUIT=1` closes the editor afterwards)
-6. Package: `RunUAT BuildCookRun -project=... -platform=Win64 -clientconfig=Development -build -cook -stage -pak -archive -archivedirectory=Build/Package`
+6. Package: `RunUAT BuildCookRun -project=... -platform=Win64 -clientconfig=Shipping -build -cook -stage -pak -iostore -archive -archivedirectory=Build/Package`
+   (Shipping for players: a Development package opens Unreal's trace control port TCP 1985 on all adapters, and Windows asks
+   for a firewall exception on the first start; the game itself only sends to 127.0.0.1)
 
 Tests: `UnrealEditor-Cmd.exe SpeedSeatFlight.uproject -ExecCmds="Automation RunTests SpeedSeat;Quit" -unattended -nullrhi`
 (21 tests: flight model against the C172 POH and the physics review, sound clips and offline sound renders into `Saved/AudioRender`).

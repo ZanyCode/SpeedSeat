@@ -2,7 +2,7 @@
 	"FileVersion": 3,
 	"EngineAssociation": "5.8",
 	"Category": "",
-	"Description": "SpeedSeat Flight (Unreal prototype): Caribbean Cessna with SpeedSeat telemetry",
+	"Description": "SpeedSeat Flight: Caribbean Cessna with SpeedSeat telemetry",
 	"Modules": [
 		{
 			"Name": "SpeedSeatFlight",
@@ -19,6 +19,9 @@
 		{ "Name": "PythonScriptPlugin", "Enabled": true },
 		{ "Name": "EditorScriptingUtilities", "Enabled": true },
 		{ "Name": "Water", "Enabled": true },
-		{ "Name": "ModelingToolsEditorMode", "Enabled": false }
+		{ "Name": "ModelingToolsEditorMode", "Enabled": false },
+		{ "Name": "UdpMessaging", "Enabled": false },
+		{ "Name": "TcpMessaging", "Enabled": false },
+		{ "Name": "MetaHumanSDK", "Enabled": false }
 	]
 }

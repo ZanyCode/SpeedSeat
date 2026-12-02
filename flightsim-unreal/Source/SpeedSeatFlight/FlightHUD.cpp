@@ -210,7 +210,7 @@ void AFlightHUD::DrawMenu(ACessnaPawn* P)
 	const float X = W * 0.5f - 420;
 	float Y = 120;
 	Panel(X - 20, Y - 30, 880, 860, 0.85f);
-	Text(TEXT("SpeedSeat Flight  -  Unreal-Prototyp"), X, Y - 14, Accent, 1.5f);
+	Text(TEXT("SpeedSeat Flight"), X, Y - 14, Accent, 1.5f);
 	Y += 40;
 	Button(TEXT("Weiter"), "resume", X, Y, 160);
 	Button(TEXT("Grafik"), "page_graphics", X + 175, Y, 160, 34, Page == EPage::Graphics);

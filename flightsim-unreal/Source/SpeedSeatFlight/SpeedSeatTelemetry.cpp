@@ -6,6 +6,35 @@
 #include "Misc/ConfigCacheIni.h"
 #include "Misc/Paths.h"
 #include "Math/UnrealMathUtility.h"
+#include "HAL/Runnable.h"
+#include "HAL/RunnableThread.h"
+#include "HAL/PlatformProcess.h"
+#include "Misc/ScopeLock.h"
+
+class FSpeedSeatTelemetry::FSendThread : public FRunnable
+{
+public:
+	explicit FSendThread(FSpeedSeatTelemetry& InOwner) : Owner(InOwner) {}
+	virtual uint32 Run() override
+	{
+		const double Period = 1.0 / FMath::Max(Owner.RateHz, 1.f);
+		double Next = FPlatformTime::Seconds();
+		while (!bStop)
+		{
+			Next += Period;
+			const double Wait = Next - FPlatformTime::Seconds();
+			if (Wait > 0.0) FPlatformProcess::SleepNoStats(float(Wait));
+			else if (Wait < -0.25) Next = FPlatformTime::Seconds();   // after a long stall do not burst to catch up
+			Owner.SendLatest();
+		}
+		return 0;
+	}
+	virtual void Stop() override { bStop = true; }
+	TAtomic<bool> bStop{ false };
+
+private:
+	FSpeedSeatTelemetry& Owner;
+};
 
 namespace
 {
@@ -41,15 +70,54 @@ FSpeedSeatTelemetry::FSpeedSeatTelemetry()
 		bool bValid = false;
 		Addr->SetIp(*Host, bValid);
 		Addr->SetPort(Port);
+		// bind to the loopback adapter when the seat backend runs on this PC: an unbound socket is bound to all
+		// adapters on the first send, and Windows then asks for a firewall exception on the first start (critic R23)
+		if (Socket && bValid && Host.StartsWith(TEXT("127.")))
+		{
+			TSharedRef<FInternetAddr> Local = Ss->CreateInternetAddr();
+			bool bLocalValid = false;
+			Local->SetIp(TEXT("127.0.0.1"), bLocalValid);
+			Local->SetPort(0);
+			if (!Socket->Bind(*Local))
+			{
+				UE_LOG(LogTemp, Warning, TEXT("SpeedSeat telemetry: could not bind to 127.0.0.1"));
+			}
+		}
 		if (!bValid)
 		{
 			UE_LOG(LogTemp, Warning, TEXT("SpeedSeat telemetry: invalid host '%s'"), *Host);
 		}
 	}
+	if (Socket)
+	{
+		Sender = new FSendThread(*this);
+		SenderThread = FRunnableThread::Create(Sender, TEXT("SpeedSeatTelemetrySend"), 0, TPri_AboveNormal);
+	}
+}
+
+void FSpeedSeatTelemetry::SendLatest()
+{
+	TArray<uint8> P;
+	{
+		FScopeLock L(&ReadyLock);
+		// nothing new for half a second (game paused in the debugger, loading): send nothing rather than stale data
+		if (Ready.Num() == 0 || FPlatformTime::Seconds() - ReadyTime > 0.5) return;
+		P = Ready;
+	}
+	int32 Sent = 0;
+	bLastSendOk = Socket->SendTo(P.GetData(), P.Num(), Sent, *Addr) && Sent == P.Num();
 }
 
 FSpeedSeatTelemetry::~FSpeedSeatTelemetry()
 {
+	if (SenderThread)
+	{
+		SenderThread->Kill(true);       // calls Stop() and waits
+		delete SenderThread;
+		SenderThread = nullptr;
+	}
+	delete Sender;
+	Sender = nullptr;
 	if (Socket)
 	{
 		Socket->Close();
@@ -144,13 +212,7 @@ void FSpeedSeatTelemetry::Tick(float Dt, const FFlightModel& Model, bool bLive, 
 	}
 	Fade = FMath::Min(Fade + Dt / TelemetryFadeTime, 1.f);
 
-	Accum += Dt;
-	const float Interval = 1.f / RateHz;
-	if (Accum < Interval)
-	{
-		return;
-	}
-	Accum = FMath::Fmod(Accum, Interval);
+	// the newest packet is built every frame; FSendThread sends it at RateHz
 
 	const FVector2D Target = bLiveState ? LiveCues(Model) : FVector2D::ZeroVector;
 	const float T = FMath::SmoothStep(0.f, 1.f, Fade);
@@ -207,6 +269,7 @@ void FSpeedSeatTelemetry::Send(const FFlightModel& M, const FVector2D& Cues)
 	Put<float>(P, O + 52, FMath::DegreesToRadians(Pitch));
 	Put<float>(P, O + 56, FMath::DegreesToRadians(Roll));
 
-	int32 Sent = 0;
-	bLastSendOk = Socket->SendTo(P.GetData(), P.Num(), Sent, *Addr) && Sent == P.Num();
+	FScopeLock L(&ReadyLock);
+	Ready = P;
+	ReadyTime = FPlatformTime::Seconds();
 }
