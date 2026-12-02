@@ -871,15 +871,34 @@ def building_textures():
     return BTEX
 
 
-def tinted_material(path, color, rough, kind, metal=0.0):
-    """Colour x detail texture + normal map on the building UVs (1 UV = 2 m). kind: plaster | corrugated | planks."""
+def instance_color(m, index, x=-1000, y=200):
+    """RGB from per-instance custom data floats index..index+2 (one material for every colour variant)."""
+    ch = []
+    for k in range(3):
+        e = expr(m, unreal.MaterialExpressionPerInstanceCustomData, x, y + 70 * k)
+        e.set_editor_property("data_index", index + k)
+        e.set_editor_property("const_default_value", 0.6)
+        ch.append(e)
+    rg = op(m, unreal.MaterialExpressionAppendVector, ch[0], ch[1], x + 150, y)
+    return op(m, unreal.MaterialExpressionAppendVector, rg, ch[2], x + 300, y + 50)
+
+
+def tinted_material(path, color, rough, kind, metal=0.0, custom_index=None):
+    """Colour x detail texture + normal map on the building UVs (1 UV = 2 m). kind: plaster | corrugated | planks |
+    None (flat). custom_index: the colour comes from per-instance custom data (village props: one batch per mesh
+    instead of one per colour combination, main critic R21: Niedrig was render-thread bound)."""
     bt = building_textures()
-    alb, nrm = {"plaster": ("plaster", "plaster_n"), "corrugated": ("corr", "corr_n"), "planks": ("planks", "planks_n")}[kind]
-    if alb not in bt:
+    alb, nrm = {"plaster": ("plaster", "plaster_n"), "corrugated": ("corr", "corr_n"), "planks": ("planks", "planks_n"),
+                None: ("-", "-")}[kind]
+    if alb not in bt and custom_index is None:
         return simple_material(path, color, rough, metal=metal)
     m = new_material(path)
-    a = sample(m, bt[alb], None, -800, 0)
-    out(m, op(m, unreal.MaterialExpressionMultiply, a, const(m, color, -800, 200), -500, 100, "RGB"), unreal.MaterialProperty.MP_BASE_COLOR)
+    col_ = instance_color(m, custom_index) if custom_index is not None else const(m, color, -800, 200)
+    if alb in bt:
+        a = sample(m, bt[alb], None, -800, 0)
+        out(m, op(m, unreal.MaterialExpressionMultiply, a, col_, -500, 100, "RGB"), unreal.MaterialProperty.MP_BASE_COLOR)
+    else:
+        out(m, col_, unreal.MaterialProperty.MP_BASE_COLOR)
     if nrm in bt:
         out(m, sample(m, bt[nrm], None, -800, 400, normal=True), unreal.MaterialProperty.MP_NORMAL, "RGB")
     out(m, const(m, rough, -300, 300), unreal.MaterialProperty.MP_ROUGHNESS)

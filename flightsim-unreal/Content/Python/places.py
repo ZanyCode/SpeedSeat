@@ -49,6 +49,11 @@ VARIANTS = {"M_Wall": WALL_COLORS, "M_Roof": ROOF_COLORS, "M_Shutter": SHUTTER_C
             "M_Feather": FEATHER_COLORS, "M_Cloth": CLOTH_COLORS}
 
 
+# per-instance custom data layout for the colour variants (3 floats each, up to 9 per mesh)
+VAR_IDX = {"M_Wall": 0, "M_Roof": 3, "M_Shutter": 6, "M_Hull": 0, "M_Sign": 3, "M_Awning": 6, "M_Skin": 0, "M_Shirt": 3,
+           "M_Pants": 6, "M_Feather": 0, "M_Cloth": 0}
+
+
 class Height:
     def __init__(self, path, n, spacing, z_scale):
         self.n, self.sp, self.half = n, spacing, (n - 1) * spacing / 2
@@ -284,6 +289,15 @@ def build(ctx):
         mcache[key] = m
         return m
 
+    def MV(slot):
+        """One material per variant slot that takes its colour from the instance (instanced props only)."""
+        key = (slot, "per-instance")
+        if key not in mcache:
+            kind = KIND.get(slot, (0.7 if slot != "M_Hull" else 0.35, None))
+            mcache[key] = ctx["tinted_material"](f"{mats}/M_BV_{slot[2:]}", (0.6, 0.6, 0.6), kind[0], kind[1],
+                                                 kind[2] if len(kind) > 2 else 0.0, custom_index=VAR_IDX[slot])
+        return mcache[key]
+
     for name, mesh in meshes.items():
         for i, sm in enumerate(mesh.static_materials):
             slot = str(sm.material_slot_name).split(".")[0]
@@ -300,11 +314,12 @@ def build(ctx):
     # each: ~900 actors became a few dozen, which makes the level build and loading much faster (orga lever 2).
     batches = {}
 
-    def inst(mesh, loc_cm, yaw=0.0, scale=(1.0, 1.0, 1.0), mats_=None, folder="Places", collide=True, pitch=0.0, roll=0.0):
+    def inst(mesh, loc_cm, yaw=0.0, scale=(1.0, 1.0, 1.0), mats_=None, folder="Places", collide=True, pitch=0.0, roll=0.0, custom=None):
         mats_ = tuple(mats_ or ())
         key = (mesh.get_path_name(), tuple((i, m_.get_path_name()) for i, m_ in mats_), collide, folder)
-        b = batches.setdefault(key, {"mesh": mesh, "mats": mats_, "collide": collide, "folder": folder, "xf": []})
+        b = batches.setdefault(key, {"mesh": mesh, "mats": mats_, "collide": collide, "folder": folder, "xf": [], "cd": []})
         b["xf"].append(unreal.Transform(unreal.Vector(*loc_cm), unreal.Rotator(roll=roll, pitch=pitch, yaw=yaw), unreal.Vector(*scale)))
+        b["cd"].append(custom)
         count["n"] += 1
 
     def flush_batches():
@@ -337,7 +352,14 @@ def build(ctx):
             local = []
             for t in xf:
                 local.append(unreal.Transform(t.translation - c0, t.rotation.rotator(), t.scale3d))
+            has_cd = any(b["cd"])
+            if has_cd:
+                comp.set_num_custom_data_floats(9)
             comp.add_instances(local, False)
+            if has_cd:
+                for k_, cd in enumerate(b["cd"]):
+                    for j_, v_ in enumerate(cd or ()):
+                        comp.set_custom_data_value(k_, j_, float(v_), False)
             a.set_folder_path(b["folder"])
             n_act += 1
         log(f"places: {sum(len(b['xf']) for b in batches.values())} instances in {n_act} instanced actors")
@@ -349,14 +371,20 @@ def build(ctx):
             return None
         zz = H(x, y) if z is None else z
         over = []
+        cols = {}
         if variant:
             for i, sm in enumerate(mesh.static_materials):
                 slot = str(sm.material_slot_name).split(".")[0]
                 if slot in VARIANTS:
-                    over.append((i, M(slot, rnd.choice(VARIANTS[slot]))))
+                    cols[(i, slot)] = rnd.choice(VARIANTS[slot])
         if not label:
-            inst(mesh, (x * 100, y * 100, zz * 100), yaw_deg, (scale, scale, scale), over)
+            custom = [0.6] * 9
+            for (i, slot), c_ in cols.items():
+                over.append((i, MV(slot)))
+                custom[VAR_IDX[slot]:VAR_IDX[slot] + 3] = list(c_)
+            inst(mesh, (x * 100, y * 100, zz * 100), yaw_deg, (scale, scale, scale), over, custom=custom if cols else None)
             return None
+        over = [(i, M(slot, c_)) for (i, slot), c_ in cols.items()]
         a = spawn(unreal.StaticMeshActor, (x * 100, y * 100, zz * 100), (0, yaw_deg, 0), label)
         c = a.static_mesh_component
         c.set_static_mesh(mesh)
@@ -842,14 +870,15 @@ def build(ctx):
         if nm not in meshes:
             continue
         yw = math.degrees(to_bay) + 180 + lr.uniform(-25, 25)          # bow up the beach
-        over_ = []
+        over_, cust_ = [], [0.6] * 9
         for i_, sm in enumerate(meshes[nm].static_materials):
             slot = str(sm.material_slot_name).split(".")[0]
             if slot in VARIANTS:
-                over_.append((i_, M(slot, lr.choice(VARIANTS[slot]))))
+                over_.append((i_, MV(slot)))
+                cust_[VAR_IDX[slot]:VAR_IDX[slot] + 3] = list(lr.choice(VARIANTS[slot]))
         # instanced like the other props (the spawned actors did not show up in the game)
         inst(meshes[nm], (bx_ * 100, by_ * 100, (H(bx_, by_) + 0.85) * 100), yw, (1.0, 1.0, 1.0), over_, folder="Places/Village",
-             pitch=lr.uniform(2, 5), roll=lr.uniform(-9, 9))
+             pitch=lr.uniform(2, 5), roll=lr.uniform(-9, 9), custom=cust_)
         occupied.append((bx_, by_, 4.5))
         beached.append([round(bx_, 1), round(by_, 1), round(yw, 0)])
         n_boat += 1
