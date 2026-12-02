@@ -152,6 +152,15 @@ def catalina():
     """PBY-5A Catalina, 1:1: 19.5 m hull, 31.7 m parasol wing, blisters, wingtip floats down. On the lagoon floor:
     keel sunk ~0.6 m into the sand, corals grown around it, a few fish. Placement z = floor - 0.6 (places.py)."""
     m = Model("egg_catalina")
+
+    def growth(c):
+        # 80 years on the lagoon floor: rust streaks and algae in patches (graphics R22 N2: plain grey like a toy)
+        v = math.sin(c.x * 1.9 + c.y * 1.3) + math.cos(c.z * 3.7 - c.x * 0.9 + c.y * 0.6)
+        if v > 1.25:
+            return "M_Rust"
+        if v < -1.3:
+            return "M_Algae"
+        return None
     st = [(9.75, 0.06, 2.0, 1.45), (9.4, 0.55, 2.4, 0.8), (8.6, 0.9, 2.62, 0.38), (7.0, 1.05, 2.75, 0.12), (5.0, 1.1, 3.0, 0.02), (3.0, 1.1, 3.08, 0.0),
           (0.0, 1.1, 3.0, 0.0), (-0.55, 1.07, 2.97, 0.0), (-0.75, 1.05, 2.96, 0.38), (-3.0, 0.96, 2.88, 0.62), (-5.0, 0.76, 2.8, 1.12),
           (-7.0, 0.52, 2.76, 1.68), (-8.6, 0.34, 2.8, 2.1), (-9.85, 0.12, 2.86, 2.45)]
@@ -176,7 +185,7 @@ def catalina():
             return "M_TowerGlass"                    # windscreen
         if 4.2 < c.x < 6.0 and abs(n.y) > 0.75 and c.z > 2.35:
             return "M_TowerGlass"
-        return "M_HullWhite" if c.z < 1.05 else "M_CatalinaBlue"
+        return growth(c) or ("M_HullWhite" if c.z < 1.05 else "M_CatalinaBlue")
     m.add(loft(rings), "M_CatalinaBlue", smooth=True, slot_fn=hull_slot)
     for s in (1, -1):    # waist blisters
         m.add(ellipsoid((-3.6, s * 0.82, 2.25), (1.05, 0.5, 0.72), 16, 10), "M_TowerGlass", smooth=True)
@@ -185,7 +194,7 @@ def catalina():
     wsec = [(2.6, 0.0, 4.5, 4.4, 0.18, 0), (2.6, 9.0, 4.5, 4.4, 0.17, 0), (2.25, 14.0, 4.5, 2.7, 0.13, -1), (1.95, 15.6, 4.5, 2.0, 0.11, -1.5),
             (1.6, 15.85, 4.5, 1.2, 0.07, -1.5)]
     w = wing(wsec, 20, 0.03)
-    under = lambda c, n: "M_HullWhite" if n.z < -0.4 else "M_CatalinaBlue"
+    under = lambda c, n: "M_HullWhite" if n.z < -0.4 else "M_CatalinaBlue"     # wing faces are too big for patches
     m.add(w, "M_CatalinaBlue", smooth=True, slot_fn=under)
     m.add(mirror_y(w), "M_CatalinaBlue", smooth=True, slot_fn=under)
     for s in (1, -1):
@@ -219,7 +228,7 @@ def catalina():
         if abs(y) < 1.6 and abs(x) < 10:
             continue
         kind = rnd.random()
-        slot = "M_Coral" if rnd.random() < 0.65 else "M_HullWhite"
+        slot = "M_Coral" if rnd.random() < 0.65 else "M_CoralB"
         if kind < 0.4:      # brain coral
             rr = rnd.uniform(0.6, 1.4)
             m.add(ellipsoid((x, y, 0.45), (rr, rr * 0.9, rr * 0.7), 12, 7, 0.18, k, flat_bottom=0.3), slot, smooth=True)
