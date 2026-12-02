@@ -522,6 +522,11 @@ for side in (1, -1):
         v.co.y += side * 5.65     # outside the rounded tip cap (inside it at 5.6, R8 saw no strobes)
         v.co.z += z
     nose_objs.append(new_obj("Strobe", bm, [M_STROBE]))
+# light lenses go into their own mesh: the game keeps it out of Lumen so the emissive lenses don't paint their
+# own wing tips red/green (graphics R9: red smear on the right wing tip at night)
+light_objs = [o for o in nose_objs if o.name.split(".")[0] in ("NavLight", "TailLight", "Beacon", "Strobe", "LandingLight")]
+nose_objs = [o for o in nose_objs if o not in light_objs]
+lights = join(light_objs, "Lights")
 nose = join(nose_objs, "NoseDetails")
 
 # ------------------------------------------------------------------ interior ---
@@ -608,6 +613,7 @@ parts["PropDisc"] = {"hinge": [PROP_X, 0, 0], "axis": [1, 0, 0]}
 bpy.data.objects.remove(interior, do_unlink=True)   # the cockpit comes from build_cockpit.py
 body = join([fus, wing, tail, gear, nose], "Airframe")
 parts["Airframe"] = {"hinge": [0, 0, 0], "axis": [0, 0, 1]}
+parts["Lights"] = {"hinge": [0, 0, 0], "axis": [0, 0, 1]}
 
 
 def set_origin(ob, p):

@@ -89,6 +89,14 @@ ACessnaPawn::ACessnaPawn()
 	}
 	RudderAxis = FVector(-0.25f, 0.f, 0.968f);
 
+	// Light lenses: emissive, but not part of the Lumen scene, otherwise the red and green lenses tint their own
+	// wing tips (graphics review: red smear at night).
+	Lights = MakePart(this, TEXT("Lights"), Airframe);
+	if (UStaticMesh* M = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Flight/Cessna/SM_Cessna_Lights.SM_Cessna_Lights"), nullptr, LOAD_NoWarn | LOAD_Quiet)) Lights->SetStaticMesh(M);
+	Lights->bAffectDynamicIndirectLighting = false;
+	Lights->bAffectDistanceFieldLighting = false;
+	Lights->SetCastShadow(false);
+
 	// Cockpit (Tools/build_cockpit.py): interior, two yokes, instruments.
 	Interior = MakePart(this, TEXT("Interior"), Airframe);
 	if (UStaticMesh* M = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Flight/Cessna/SM_Cessna_Interior.SM_Cessna_Interior"), nullptr, LOAD_NoWarn | LOAD_Quiet)) Interior->SetStaticMesh(M);

@@ -51,6 +51,8 @@ public:
 	/** Synthesised engine, propeller, wind and effects (FlightAudio.h). */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<UAircraftSynth> AircraftSound;
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<UStaticMeshComponent> Interior;
+	/** Light lenses (nav, beacon, strobes, landing light); kept out of Lumen so they don't light their own wing tips. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<UStaticMeshComponent> Lights;
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<UStaticMeshComponent> YokeL;
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<UStaticMeshComponent> YokeR;
 	/** Instrument needles / discs, one per entry of CockpitGauges (+ the altimeter's 1000 ft hand). */
