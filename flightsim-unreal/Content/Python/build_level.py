@@ -485,8 +485,19 @@ def flight_mpc():
         p.set_editor_property("parameter_name", n)
         p.set_editor_property("default_value", 0.0)
         params.append(p)
+    vparams = list(mpc.get_editor_property("vector_parameters"))
+    vhave = {str(p.get_editor_property("parameter_name")) for p in vparams}
+    vmissing = [n for n in ("SunDir", "SunTint") if n not in vhave]
+    for n in vmissing:
+        p = unreal.CollectionVectorParameter()
+        p.set_editor_property("parameter_name", n)
+        p.set_editor_property("default_value", unreal.LinearColor(0.0, 0.0, 1.0, 0.0) if n == "SunDir" else unreal.LinearColor(1.0, 1.0, 1.0, 1.0))
+        vparams.append(p)
     if missing:
         mpc.set_editor_property("scalar_parameters", params)
+    if vmissing:
+        mpc.set_editor_property("vector_parameters", vparams)
+    if missing or vmissing:
         EAL.save_loaded_asset(mpc)
     return mpc
 
@@ -747,6 +758,63 @@ def boulder_material(path, rock_tex, tint=(0.52, 0.50, 0.46), rough=0.55):
     return m
 
 
+def low_cloud_material(path, noise_tex):
+    """Niedrig has no volumetric clouds (graphics R10.1, R19 L1): a cloud layer at 2.2 km painted on a sky dome. The
+    view ray is cut with the layer, so the clouds move against each other when flying. Lit in the sun colour (MPC
+    SunTint, its alpha = daylight), brighter towards the sun, with a glow around the sun (R19 L3). Texture reads only."""
+    M_, A_, S_, D_ = unreal.MaterialExpressionMultiply, unreal.MaterialExpressionAdd, unreal.MaterialExpressionSubtract, unreal.MaterialExpressionDivide
+    m = new_material(path)
+    m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
+    m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
+    m.set_editor_property("two_sided", True)
+    wp = expr(m, unreal.MaterialExpressionWorldPosition, -2600, 0)
+    cam = expr(m, unreal.MaterialExpressionCameraPositionWS, -2600, 120)
+    d = expr(m, unreal.MaterialExpressionNormalize, -2200, 50)
+    MEL.connect_material_expressions(op(m, S_, wp, cam, -2400, 50), "", d, "VectorInput")
+    dz = mask(m, d, "b", -2000, 120)
+    dz_c = op(m, unreal.MaterialExpressionMax, dz, const(m, 0.03, -2000, 200), -1850, 150)
+    up = op(m, S_, const(m, 220000.0, -2000, 260), mask(m, cam, "b", -2200, 260), -1850, 260)
+    dist = op(m, D_, up, dz_c, -1700, 200)
+    plane = op(m, A_, mask(m, cam, "rg", -2200, 340), op(m, M_, mask(m, d, "rg", -2000, 340), dist, -1700, 340), -1550, 300)
+    t = expr(m, unreal.MaterialExpressionTime, -1700, 480)
+
+    def layer(tile, wind, y):
+        uv = op(m, A_, op(m, D_, plane, const(m, tile, -1400, y), -1250, y), op(m, M_, t, const(m, wind, -1400, y + 60), -1250, y + 60), -1100, y)
+        return mask(m, sample(m, noise_tex, uv, -950, y), "r", -800, y)
+    n = op(m, A_, op(m, M_, layer(2300000.0, (0.0007, 0.0002), 500), const(m, 0.62, -700, 560), -600, 520),
+           op(m, M_, layer(700000.0, (0.0013, -0.0005), 700), const(m, 0.38, -700, 760), -600, 720), -450, 600)
+    cover = smoothstep(m, n, 0.52, 0.80, -300, 600)
+    thick = smoothstep(m, n, 0.70, 0.95, -300, 700)
+    fade = op(m, M_, smoothstep(m, dz, 0.03, 0.28, -1700, 0), smoothstep(m, up, 0.0, 30000.0, -1700, -100), -1500, -50)
+    dot = expr(m, unreal.MaterialExpressionDotProduct, -1850, 950)
+    MEL.connect_material_expressions(d, "", dot, "A")
+    MEL.connect_material_expressions(mask(m, night_param(m, -2200, 900, "SunDir"), "rgb", -2000, 900), "", dot, "B")
+    sun = expr(m, unreal.MaterialExpressionSaturate, -1700, 950)
+    MEL.connect_material_expressions(dot, "", sun, "")
+    tint = mask(m, night_param(m, -2200, 1100, "SunTint"), "rgb", -2000, 1100)
+    bright = mask(m, night_param(m, -2200, 1200, "SunTint"), "a", -2000, 1200)
+
+    def pw(e, k, y):
+        # the Power node takes "Base" and "Exponent", not A/B (an empty Base failed the whole material)
+        e_ = expr(m, unreal.MaterialExpressionPower, -1350, y)
+        MEL.connect_material_expressions(e, "", e_, "Base")
+        e_.set_editor_property("const_exponent", float(k))
+        return e_
+    lit = op(m, M_, tint, op(m, A_, const(m, 0.72, -1200, 1000), op(m, M_, pw(sun, 6.0, 1000), const(m, 0.55, -1200, 1060), -1050, 1030), -900, 1000), -750, 1000)
+    col = op(m, M_, op(m, A_, lit, const(m, (0.20, 0.25, 0.33), -900, 1150), -650, 1050),
+             lerp(m, const(m, 1.0, -800, 1250), const(m, 0.62, -800, 1300), thick, -650, 1250), -500, 1100)
+    glow = op(m, A_, op(m, M_, pw(sun, 700.0, 1400), const(m, 6.0, -1200, 1400), -1050, 1400),
+              op(m, M_, pw(sun, 24.0, 1500), const(m, 0.30, -1200, 1500), -1050, 1500), -900, 1450)
+    em = op(m, M_, op(m, A_, op(m, M_, col, cover, -350, 1100), op(m, M_, tint, glow, -750, 1450), -250, 1200), bright, -100, 1200)
+    out(m, em, unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    glow_a = expr(m, unreal.MaterialExpressionSaturate, -600, 1500)
+    MEL.connect_material_expressions(glow, "", glow_a, "")
+    alpha = op(m, M_, op(m, unreal.MaterialExpressionMax, op(m, M_, cover, const(m, 0.9, -500, 700), -350, 650), glow_a, -250, 700), fade, -100, 600)
+    out(m, alpha, unreal.MaterialProperty.MP_OPACITY)
+    finish(m)
+    return m
+
+
 def wake_material(path):
     m = new_material(path)
     m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
@@ -975,7 +1043,8 @@ VEG_MESH = os.path.join(TOOLS_OUT, "vegmesh")
 LEAF_TEX = {"M_LeafPalm": ("T_PalmFrond", (0.75, 0.72, 0.6)), "M_LeafCluster": ("T_LeafCluster", (0.55, 0.6, 0.45)),
             "M_LeafCluster2": ("T_LeafCluster2", (0.6, 0.62, 0.48)), "M_LeafFlame": ("T_LeafFlame", (1.0, 1.0, 1.0)),
             "M_LeafPink": ("T_LeafPink", (1.0, 1.0, 1.0)), "M_LeafFern": ("T_FernFrond", (0.8, 0.8, 0.7)),
-            "M_LeafBanana": ("T_BananaLeaf", (1.0, 1.0, 1.0)), "M_LeafGrass": ("T_GrassBlades", (1.0, 1.0, 1.0))}
+            "M_LeafBanana": ("T_BananaLeaf", (1.0, 1.0, 1.0)), "M_LeafGrass": ("T_GrassBlades", (1.0, 1.0, 1.0)),
+            "M_LeafGrassDry": ("T_GrassBlades", (1.65, 1.15, 0.42))}
 
 
 def mask(m, src, chans, x=0, y=0):
@@ -1087,7 +1156,7 @@ def import_vegetation(mats):
     for slot, (texname, tint) in LEAF_TEX.items():
         t_ = tex(os.path.join(VEG_TEX, texname + ".png"), "/Game/Flight/Textures/Vegetation")
         # grass blades: higher clip, so the far mips (averaged alpha) do not turn into green squares (graphics G6)
-        mat[slot] = foliage_material(f"{mats}/M_{slot[2:]}", t_, tint, 0.6 if slot == "M_LeafGrass" else 0.35)
+        mat[slot] = foliage_material(f"{mats}/M_{slot[2:]}", t_, tint, 0.6 if slot in ("M_LeafGrass", "M_LeafGrassDry") else 0.35)
     mat["M_Bark"] = bark_material(f"{mats}/M_Bark", tex(os.path.join(VEG_TEX, "T_Bark.png"), "/Game/Flight/Textures/Vegetation"), 1.0)
     mat["M_PalmTrunk"] = bark_material(f"{mats}/M_PalmTrunk", tex(os.path.join(VEG_TEX, "T_PalmTrunk.png"), "/Game/Flight/Textures/Vegetation"), 1.0)
     mat["M_Agave"] = color_plant_material(f"{mats}/M_Agave", (0.28, 0.38, 0.30))
@@ -1412,6 +1481,16 @@ def main():
         clouds.volumetric_cloud_component.set_editor_property("layer_height", 2.5)
     except Exception:  # noqa: BLE001
         pass
+    dome = spawn(unreal.StaticMeshActor, (0, 0, 0), label="LowCloudDome")
+    dome.static_mesh_component.set_static_mesh(unreal.load_asset("/Engine/BasicShapes/Sphere"))
+    dome.set_actor_scale3d(unreal.Vector(120000.0, 120000.0, 120000.0))                   # 60 km radius
+    dome.static_mesh_component.set_material(0, low_cloud_material(f"{mats}/M_LowClouds", unreal.load_asset("/Game/Flight/Textures/T_CrownNoise")))
+    dome.static_mesh_component.set_collision_profile_name("NoCollision")
+    dome.static_mesh_component.set_editor_property("cast_shadow", False)
+    dome.static_mesh_component.set_editor_property("translucency_sort_priority", -100)
+    dome.static_mesh_component.set_editor_property("visible_in_reflection_captures", False)
+    dome.tags = [unreal.Name("LowClouds")]
+    dome.set_actor_hidden_in_game(True)
     # No ExponentialHeightFog: it painted the far sea dark navy right below a bright sky, which was the hard strip on
     # the horizon (graphics G5; proven with r.Fog 0). SkyAtmosphere already adds the aerial haze.
     pp = spawn(unreal.PostProcessVolume, (0, 0, 0), label="PostProcess")
@@ -1560,7 +1639,8 @@ def main():
         layer("ferns", P("SM_Fern"), 3500, RAIN, smin=0.8, smax=1.5, cull=350, shadow=False, align=0.6, slope=50),
         layer("cloud forest", P("SM_TreeFern_A", "SM_TreeFern_B"), 2200, CLOUD, smin=0.9, smax=1.6, cull=3000, slope=45, collide=True),
         layer("cloud forest trees", P("SM_RainTree_B"), 900, CLOUD, smin=0.6, smax=0.9, cull=4000, slope=45, collide=True),
-        layer("dry forest", P("SM_Cactus_A", "SM_Cactus_B"), 600, DRY, smin=0.8, smax=1.4, clump=0.5, noise=80, cull=2500, collide=True),
+        layer("dry forest", P("SM_Agave", "SM_Palm_C", "SM_Bush_B"), 600, DRY, smin=0.45, smax=0.9, clump=0.5, noise=80, cull=2500, collide=True),
+        layer("dry grass carpet", P("SM_GrassDry"), 60000, DRY, smin=0.7, smax=1.3, clump=0.35, noise=25, cull=140, shadow=False, align=0.8, sink=2),
         layer("agave", P("SM_Agave"), 900, DRY, smin=0.8, smax=1.5, cull=1200),
         layer("dry bushes", P("SM_Bush_B"), 500, DRY, smin=0.6, smax=1.0, cull=1500),
         layer("dry grass", P("SM_Grass"), 12000, DRY, smin=0.7, smax=1.6, clump=0.55, noise=45, cull=320, shadow=False, align=0.7, sink=3),

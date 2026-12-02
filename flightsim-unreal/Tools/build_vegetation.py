@@ -19,7 +19,7 @@ OUT = sys.argv[sys.argv.index("--") + 1] if "--" in sys.argv else os.path.join(o
 os.makedirs(OUT, exist_ok=True)
 
 MAT_NAMES = ["M_Bark", "M_PalmTrunk", "M_LeafPalm", "M_LeafCluster", "M_LeafCluster2", "M_LeafFlame", "M_LeafPink",
-             "M_LeafFern", "M_LeafBanana", "M_LeafGrass", "M_Agave", "M_Cactus", "M_Coconut"]
+             "M_LeafFern", "M_LeafBanana", "M_LeafGrass", "M_LeafGrassDry", "M_Agave", "M_Cactus", "M_Coconut"]
 
 
 def reset():
@@ -370,7 +370,7 @@ def main():
         "SM_TreeFern_A": tree_fern(30), "SM_TreeFern_B": tree_fern(31),
         "SM_Fern": fern(40), "SM_Bush_A": bush(50), "SM_Bush_B": bush(51, "M_LeafCluster", 1.8),
         "SM_Bougainvillea": bush(52, "M_LeafPink", 1.6),
-        "SM_Grass": grass_clump(60), "SM_Cane": grass_clump(61, 3.2, "M_LeafGrass", 7, 1.6),
+        "SM_Grass": grass_clump(60), "SM_GrassDry": grass_clump(62, 0.5, "M_LeafGrassDry", 7, 2.4), "SM_Cane": grass_clump(61, 3.2, "M_LeafGrass", 7, 1.6),
         "SM_Agave": agave(70), "SM_Cactus_A": cactus(80), "SM_Cactus_B": cactus(81),
         "SM_Mangrove_A": mangrove(90), "SM_Mangrove_B": mangrove(91),
     }

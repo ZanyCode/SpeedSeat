@@ -87,6 +87,10 @@ void AFlightDayNight::BeginPlay()
 				P->MarkRenderStateDirty();
 			});
 		}
+		else if (A->ActorHasTag(TEXT("LowClouds")))
+		{
+			LowClouds.Add(A);
+		}
 		else if (A->ActorHasTag(TEXT("NightLight")))
 		{
 			NightLights.Add(A);
@@ -191,5 +195,20 @@ void AFlightDayNight::Apply()
 	{
 		UKismetMaterialLibrary::SetScalarParameterValue(this, Mpc, TEXT("Night"), NightFactor);
 		UKismetMaterialLibrary::SetScalarParameterValue(this, Mpc, TEXT("Lamps"), LampFactor);
+		// for the Niedrig cloud dome: direction to the sun, its colour (warm near the horizon) and the daylight in alpha
+		const float E = FMath::DegreesToRadians(SunElev), Az = FMath::DegreesToRadians(SunAz);
+		const FVector Dir(FMath::Cos(E) * FMath::Cos(Az), FMath::Cos(E) * FMath::Sin(Az), FMath::Sin(E));
+		const FLinearColor Warm(1.f, 0.45f, 0.20f), Day(1.f, 0.98f, 0.94f);
+		FLinearColor Tint = FMath::Lerp(Warm, Day, FMath::SmoothStep(0.f, 18.f, SunElev));
+		Tint.A = FMath::Lerp(0.03f, 1.f, FMath::SmoothStep(-9.f, 4.f, SunElev));
+		UKismetMaterialLibrary::SetVectorParameterValue(this, Mpc, TEXT("SunDir"), FLinearColor(Dir.X, Dir.Y, Dir.Z, 0.f));
+		UKismetMaterialLibrary::SetVectorParameterValue(this, Mpc, TEXT("SunTint"), Tint);
+	}
+	// the painted cloud layer only where the volumetric clouds are off (Niedrig); follows a preset change at once
+	static const IConsoleVariable* Vc = IConsoleManager::Get().FindConsoleVariable(TEXT("r.VolumetricCloud"));
+	const bool bLowClouds = Vc && Vc->GetInt() == 0;
+	for (const TWeakObjectPtr<AActor>& A : LowClouds)
+	{
+		if (A.IsValid() && A->IsHidden() == bLowClouds) A->SetActorHiddenInGame(!bLowClouds);
 	}
 }
