@@ -157,6 +157,9 @@ def build_eggs(ctx, H, place_fn, rp, log):
     lx, ly = vc[0] - 0.62 * 950, vc[1] - 0.62 * 950
     rwc = meta["runway"]["center"]
     face = math.degrees(math.atan2(rwc[1] - ly, rwc[0] - lx)) + 180.0   # readable from the runway (the text mesh faces -X)
+    if "letters" in P:                       # on the levelled terrace from make_island, turned closer to the contour
+        lx, ly = P["letters"]["pos"][0], P["letters"]["pos"][1]
+        face = P["letters"]["face_deg"]
     lz = min(H(lx + math.cos(math.radians(face + 90)) * d_, ly + math.sin(math.radians(face + 90)) * d_) for d_ in range(-120, 121, 20))
     egg("egg_letters", lx, ly, lz - 2, face, "letters", "SpeedSeat-Schriftzug am Vulkan", 320, 280, scale=1.6)
     egg_keep.append(((lx, ly), (60, 200, face)))

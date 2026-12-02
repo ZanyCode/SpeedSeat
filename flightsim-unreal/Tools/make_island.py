@@ -358,6 +358,18 @@ _lgw = 1 - ss(0, 35, _lgd)
 _lgt = float(np.median(h[_lgd == 0]))
 h = np.where(is_land, h * (1 - _lgw) + _lgt * _lgw, h).astype(np.float32)
 print(f"cane logo ground levelled at {_lgt:.1f} m")
+# terrace for the SPEEDSEAT letters on the volcano flank (places.py reads pois.letters): the 200 m long text stood at
+# the lowest point of a slope that rose 50 m along it, so SPEE was buried and only DSEAT showed (content R10.5).
+# Turned closer to the contour (11 m instead of 52 m along it) and set on a levelled shelf.
+LETTERS = (VOLC[0] - 0.62 * 950, VOLC[1] - 0.62 * 950, 37.0)
+_la = math.radians(LETTERS[2] + 90)
+_lu = (X - LETTERS[0]) * math.cos(_la) + (Y - LETTERS[1]) * math.sin(_la)
+_lv = -(X - LETTERS[0]) * math.sin(_la) + (Y - LETTERS[1]) * math.cos(_la)
+_ld = np.hypot(np.maximum(np.abs(_lu) - 108, 0), np.maximum(np.abs(_lv) - 10, 0))
+_lw2 = 1 - ss(0, 40, _ld)
+_lt = float(np.median(h[_ld == 0]))
+h = np.where(is_land, h * (1 - _lw2) + _lt * _lw2, h).astype(np.float32)
+print(f"letters terrace at {_lt:.1f} m")
 h = np.clip(h, -60, 715).astype(np.float32)
 raw = np.clip(np.round(h * 100.0 / Z_SCALE * 128.0 + 32768), 0, 65535).astype("<u2")
 os.makedirs(OUT, exist_ok=True)
@@ -699,6 +711,7 @@ def ground(x, y):
 
 pois = {
     "volcano_crater": {"pos": [VOLC[0], VOLC[1], CRATER_LAKE], "radius": crater_r},
+    "letters": {"pos": [LETTERS[0], LETTERS[1], _lt], "face_deg": LETTERS[2]},
     "piton": {"pos": [PITON[0], PITON[1], ground(*PITON)]},
     "observatory_hill": {"pos": [OBS[0], OBS[1], ground(*OBS)]},
     "waterfall": {"pos": [WF[0], WF[1], ground(*WF)], "heading_deg": angles[1], "pool_z": POOL_Z, "lip_z": LIP_Z,
