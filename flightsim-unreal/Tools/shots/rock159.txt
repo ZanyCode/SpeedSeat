@@ -1,0 +1,4 @@
+# world-projected rock
+egg_sea_arch, 731, 4096, 25.0, -105, -11.3, 60
+04_wasserfall, -350, -323, 98, 58, -6, 70
+z_letztes, 731, 4096, 25.0, -105, -11.3, 60

@@ -751,11 +751,29 @@ def pool_material(path, normal_tex, noise_tex, flow, lake=False):
     return m
 
 
-def boulder_material(path, rock_tex, tint=(0.52, 0.50, 0.46), rough=0.55):
-    """Dark, damp river boulders (the rock texture is orange: desaturated and tinted)."""
+def boulder_material(path, rock_tex, tint=(0.52, 0.50, 0.46), rough=0.55, world=False):
+    """Dark, damp river boulders (the rock texture is orange: desaturated and tinted). world=True: the texture is
+    projected from the world in three directions and blended by the normal, so large sculpted rocks (the sea arch,
+    graphics R23/R24: a small scale pattern following the triangles) show no UV seams or per-face tiling."""
     m = new_material(path)
     grey = expr(m, unreal.MaterialExpressionDesaturation, -500, 0)
-    MEL.connect_material_expressions(sample(m, rock_tex, None, -800, 0), "RGB", grey, "")
+    if world:
+        wp = expr(m, unreal.MaterialExpressionWorldPosition, -1700, 0)
+        nrm = expr(m, unreal.MaterialExpressionVertexNormalWS, -1700, 300)
+        tile = 900.0
+
+        def proj(ch, y):
+            return sample(m, rock_tex, op(m, unreal.MaterialExpressionDivide, mask(m, wp, ch, -1500, y), const(m, tile, -1500, y + 50), -1350, y), -1150, y)
+        side_x = proj("gb", -200)        # faces looking along X
+        side_y = proj("rb", 0)           # faces looking along Y
+        top = proj("rg", 200)
+        ax = expr(m, unreal.MaterialExpressionAbs, -1500, 400)
+        MEL.connect_material_expressions(nrm, "", ax, "")
+        sides = lerp(m, side_y, side_x, smoothstep(m, mask(m, ax, "r", -1350, 400), 0.35, 0.75, -1200, 400), -950, 0)
+        tex_ = lerp(m, sides, top, smoothstep(m, mask(m, ax, "b", -1350, 500), 0.55, 0.85, -1200, 500), -800, 100)
+        MEL.connect_material_expressions(tex_, "", grey, "")
+    else:
+        MEL.connect_material_expressions(sample(m, rock_tex, None, -800, 0), "RGB", grey, "")
     MEL.connect_material_expressions(const(m, 0.8, -800, 200), "", grey, "Fraction")
     out(m, op(m, unreal.MaterialExpressionMultiply, grey, const(m, tint, -500, 100), -300, 0), unreal.MaterialProperty.MP_BASE_COLOR)
     out(m, const(m, rough, -300, 200), unreal.MaterialProperty.MP_ROUGHNESS)
@@ -1232,7 +1250,7 @@ def build_places_only(meta, mats, wn1, wn2):
     log(f"places-only: removed {n} actors")
     keep = places.build({"spawn": spawn, "simple_material": simple_material, "emissive_material": emissive_material, "glow_material": glow_material, "lamp_glow_material": lamp_glow_material,
                          "log": log, "mats": mats, "meta": meta, "tools_out": TOOLS_OUT, "import_folder": import_fbx_folder,
-                         "waterfall_material": lambda: waterfall_material(f"{mats}/M_Waterfall", wn2, unreal.load_asset("/Game/Flight/Textures/T_CrownNoise")), "boulder_material": lambda: boulder_material(f"{mats}/M_Boulder", unreal.load_asset("/Game/Flight/Textures/rock_face_03_diff_2k")), "pool_material": lambda flow: pool_material(f"{mats}/M_Pool{'Flow' if flow else 'Still'}", wn2, unreal.load_asset("/Game/Flight/Textures/T_CrownNoise"), flow), "mist_material": lambda: mist_material(f"{mats}/M_Mist", unreal.load_asset("/Game/Flight/Textures/T_CrownNoise")), "water": m_water,
+                         "waterfall_material": lambda: waterfall_material(f"{mats}/M_Waterfall", wn2, unreal.load_asset("/Game/Flight/Textures/T_CrownNoise")), "boulder_material": lambda: boulder_material(f"{mats}/M_BoulderW", unreal.load_asset("/Game/Flight/Textures/rock_face_03_diff_2k"), world=True), "pool_material": lambda flow: pool_material(f"{mats}/M_Pool{'Flow' if flow else 'Still'}", wn2, unreal.load_asset("/Game/Flight/Textures/T_CrownNoise"), flow), "mist_material": lambda: mist_material(f"{mats}/M_Mist", unreal.load_asset("/Game/Flight/Textures/T_CrownNoise")), "water": m_water,
                          "window_material": lambda: window_material(f"{mats}/M_B_Windows", wn1),
                          "wake_material": lambda: wake_material(f"{mats}/M_Wake"), "tinted_material": tinted_material})
     if scatter:
@@ -1582,7 +1600,7 @@ def main():
     try:
         place_keep = places.build({"spawn": spawn, "simple_material": simple_material, "emissive_material": emissive_material, "glow_material": glow_material, "lamp_glow_material": lamp_glow_material,
                                    "log": log, "mats": mats, "meta": meta, "tools_out": TOOLS_OUT, "import_folder": import_fbx_folder,
-                                   "waterfall_material": lambda: waterfall_material(f"{mats}/M_Waterfall", wn2, unreal.load_asset("/Game/Flight/Textures/T_CrownNoise")), "boulder_material": lambda: boulder_material(f"{mats}/M_Boulder", unreal.load_asset("/Game/Flight/Textures/rock_face_03_diff_2k")), "pool_material": lambda flow: pool_material(f"{mats}/M_Pool{'Flow' if flow else 'Still'}", wn2, unreal.load_asset("/Game/Flight/Textures/T_CrownNoise"), flow), "mist_material": lambda: mist_material(f"{mats}/M_Mist", unreal.load_asset("/Game/Flight/Textures/T_CrownNoise")), "water": m_water,
+                                   "waterfall_material": lambda: waterfall_material(f"{mats}/M_Waterfall", wn2, unreal.load_asset("/Game/Flight/Textures/T_CrownNoise")), "boulder_material": lambda: boulder_material(f"{mats}/M_BoulderW", unreal.load_asset("/Game/Flight/Textures/rock_face_03_diff_2k"), world=True), "pool_material": lambda flow: pool_material(f"{mats}/M_Pool{'Flow' if flow else 'Still'}", wn2, unreal.load_asset("/Game/Flight/Textures/T_CrownNoise"), flow), "mist_material": lambda: mist_material(f"{mats}/M_Mist", unreal.load_asset("/Game/Flight/Textures/T_CrownNoise")), "water": m_water,
                                    "window_material": lambda: window_material(f"{mats}/M_B_Windows", wn1),
                                    "wake_material": lambda: wake_material(f"{mats}/M_Wake"), "tinted_material": tinted_material})
     except Exception as e:  # noqa: BLE001
