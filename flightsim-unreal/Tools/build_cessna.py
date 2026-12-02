@@ -229,7 +229,7 @@ def cylinder_between(name, a, b, r, material, segs=12, flatten=1.0):
     return ob
 
 
-def wheel(name, center, radius=0.2, width=0.14):
+def wheel(name, center, radius=0.2, width=0.11):
     bm = bmesh.new()
     bmesh.ops.create_cone(bm, cap_ends=True, segments=24, radius1=radius, radius2=radius, depth=width)
     for v in bm.verts:
@@ -250,7 +250,7 @@ def fairing(name, center):
         x = v.co.x
         v.co.x = x * (0.36 if x > 0 else 0.78)
         taper = 1.0 if x > 0 else (1.0 - 0.55 * (-x) ** 1.5)
-        v.co.y *= 0.12 * taper
+        v.co.y *= 0.15 * taper      # wider than the tyre: no black ring through the side (graphics R3)
         v.co.z = v.co.z * 0.26 * (1.0 if x > 0 else (1.0 - 0.35 * (-x) ** 1.5)) + (0.0 if x > 0 else 0.05 * (-x) ** 2)
     bmesh.ops.delete(bm, geom=[v for v in bm.verts if v.co.z < -0.205], context="VERTS")
     ob = new_obj(name, bm, [M_PAINT])
@@ -365,6 +365,12 @@ for side in (1, -1):
     wing_objs.append(cylinder_between("Strut", (0.0, side * 0.55, -0.42), (0.15, side * 3.05, WING_Z + 2.55 * math.tan(DIHEDRAL) - 0.07), 0.05, M_PAINT, flatten=0.35))
 
 wing = join(wing_objs, "Wing")
+# underside of the wing a little grey and rougher: the white underside picked up the green ground light (graphics R2/R3)
+M_UNDER = mat("M_PaintUnder", (0.70, 0.71, 0.72), 0.7)
+wing.data.materials.append(M_UNDER)
+for p_ in wing.data.polygons:
+    if p_.normal.z < -0.5 and p_.material_index == 0:
+        p_.material_index = len(wing.data.materials) - 1
 
 # ------------------------------------------------------------------ tail ---
 tail_objs = []
@@ -392,19 +398,22 @@ tail_objs.append(fin)
 ru_hinge = Vector((-4.20 - 1.55 * 0.62, 0, 0.36))
 parts["Rudder"] = {"hinge": list(ru_hinge), "axis": [0, 0, 1], "hinge_top": [-5.05 - 0.70 * 0.62 + 0.0, 0, 1.61]}
 # dorsal fin: a smooth fillet that grows out of the fuselage top into the fin's leading edge (was a separate bulge)
-dorsal = loft("Dorsal", [(-2.7, 0.01, 0.735, 0.70, 2), (-3.4, 0.05, 0.75, 0.50, 2.2), (-4.1, 0.075, 0.775, 0.42, 2.4),
-                         (-4.55, 0.06, 0.82, 0.40, 2.4), (-4.62, 0.01, 0.84, 0.40, 2.0)], 14, lambda x, y, z: 0)
+# triangular: starts flush on the fuselage back behind the rear window, top edge rising gently to a third of the
+# fin height at its leading edge (graphics R3: a box with a vertical front)
+dorsal = loft("Dorsal", [(-2.0, 0.008, 0.905, 0.86, 2), (-2.8, 0.03, 0.875, 0.62, 2.2), (-3.6, 0.05, 0.85, 0.46, 2.4),
+                         (-4.3, 0.07, 0.82, 0.38, 2.4), (-4.6, 0.02, 0.80, 0.36, 2.0)], 14, lambda x, y, z: 0)
 tail_objs.append(new_obj("Dorsal", dorsal, [M_PAINT]))
 tail = join(tail_objs, "Tail")
 
 # ------------------------------------------------------------------ gear ---
 gear_objs = []
 for side in (1, -1):
-    gear_objs.append(cylinder_between("Leg", (-0.35, side * 0.5, -0.5), (-0.35, side * 1.18, -1.0), 0.06, M_PAINT, flatten=0.2))
+    # spring steel leg: a band wide fore and aft, thin across (flatten scales the local x = world x here)
+    gear_objs.append(cylinder_between("Leg", (-0.35, side * 0.5, -0.5), (-0.35, side * 1.18, -1.0), 0.022, M_PAINT, flatten=3.6))
     gear_objs.append(wheel("Wheel", (-0.35, side * 1.25, -1.0)))
     gear_objs.append(fairing("Pant", (-0.35, side * 1.25, -1.0)))
 gear_objs.append(cylinder_between("NoseLeg", (1.65, 0, -0.45), (1.6, 0, -1.0), 0.04, M_METAL))
-gear_objs.append(wheel("NoseWheel", (1.6, 0, -1.03), 0.17, 0.12))
+gear_objs.append(wheel("NoseWheel", (1.6, 0, -1.03), 0.17, 0.09))
 gear_objs.append(fairing("NosePant", (1.6, 0, -1.03)))
 gear = join(gear_objs, "Gear")
 

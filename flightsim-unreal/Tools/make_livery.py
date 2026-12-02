@@ -35,7 +35,7 @@ for px in np.arange(-5.2, 2.0, 0.92):
 # light weathering: exhaust soot streak along the lower right cowling and a little grime low on the belly
 soot = np.exp(-((zs + 0.42) / 0.07) ** 2) * np.clip((1.45 - xs) / 1.6, 0, 1) * np.clip((xs + 0.6) / 0.6, 0, 1)
 grime = np.clip((-0.25 - zs) / 0.35, 0, 1) * 0.08
-base = Image.fromarray((np.clip(img * (1 - 0.18 * soot[..., None] - grime[..., None]), 0, 1) * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(1.2))
+base = Image.fromarray((np.clip(img * (1 - 0.36 * soot[..., None] - 2.0 * grime[..., None]), 0, 1) * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(1.2))
 
 
 def px(x, z):
@@ -53,7 +53,7 @@ def side_image(mirror_text):
     for x in np.arange(-5.0, 1.9, 0.115):                                                          # rivet rows
         for zz in (-0.40, 0.98):
             cx, cy = px(x, zz)
-            d.ellipse([cx - 2, cy - 2, cx + 2, cy + 2], fill=(200, 201, 203))
+            d.ellipse([cx - 3, cy - 3, cx + 3, cy + 3], fill=(176, 178, 181))
     txt = Image.new("RGBA", (900, 160), (0, 0, 0, 0))
     font = ImageFont.truetype("C:/Windows/Fonts/arialbd.ttf", 130)
     ImageDraw.Draw(txt).text((10, 5), "N172SS", font=font, fill=(20, 32, 70, 255))
