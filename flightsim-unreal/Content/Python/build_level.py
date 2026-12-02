@@ -781,9 +781,14 @@ def low_cloud_material(path, noise_tex):
     def layer(tile, wind, y):
         uv = op(m, A_, op(m, D_, plane, const(m, tile, -1400, y), -1250, y), op(m, M_, t, const(m, wind, -1400, y + 60), -1250, y + 60), -1100, y)
         return mask(m, sample(m, noise_tex, uv, -950, y), "r", -800, y)
-    n = op(m, A_, op(m, M_, layer(2300000.0, (0.0007, 0.0002), 500), const(m, 0.62, -700, 560), -600, 520),
-           op(m, M_, layer(700000.0, (0.0013, -0.0005), 700), const(m, 0.38, -700, 760), -600, 720), -450, 600)
-    cover = smoothstep(m, n, 0.52, 0.80, -300, 600)
+    n = op(m, A_, op(m, M_, layer(3400000.0, (0.0007, 0.0002), 500), const(m, 0.70, -700, 560), -600, 520),
+           op(m, M_, layer(1100000.0, (0.0013, -0.0005), 700), const(m, 0.30, -700, 760), -600, 720), -450, 600)
+    # graphics R21: the layer read as even flakes like wallpaper. A 90 km noise groups them into fields with clear sky
+    # between, and towards the horizon the layer closes up (flatter and denser, as a real layer looks from below)
+    macro = op(m, M_, op(m, S_, layer(9000000.0, (0.0002, 0.0001), 300), const(m, 0.5, -700, 360), -600, 320), const(m, 0.7, -700, 400), -450, 350)
+    near_h = op(m, M_, op(m, S_, const(m, 1.0, -700, 440), smoothstep(m, dz, 0.03, 0.22, -900, 440), -600, 440), const(m, 0.10, -700, 480), -450, 450)
+    n = op(m, A_, op(m, A_, n, macro, -350, 450), near_h, -250, 500)
+    cover = smoothstep(m, n, 0.54, 0.80, -300, 600)
     thick = smoothstep(m, n, 0.70, 0.95, -300, 700)
     fade = op(m, M_, smoothstep(m, dz, 0.03, 0.28, -1700, 0), smoothstep(m, up, 0.0, 30000.0, -1700, -100), -1500, -50)
     dot = expr(m, unreal.MaterialExpressionDotProduct, -1850, 950)
@@ -800,7 +805,7 @@ def low_cloud_material(path, noise_tex):
         MEL.connect_material_expressions(e, "", e_, "Base")
         e_.set_editor_property("const_exponent", float(k))
         return e_
-    lit = op(m, M_, tint, op(m, A_, const(m, 0.72, -1200, 1000), op(m, M_, pw(sun, 6.0, 1000), const(m, 0.55, -1200, 1060), -1050, 1030), -900, 1000), -750, 1000)
+    lit = op(m, M_, pw(tint, 1.6, 900), op(m, A_, const(m, 0.72, -1200, 1000), op(m, M_, pw(sun, 6.0, 1000), const(m, 0.55, -1200, 1060), -1050, 1030), -900, 1000), -750, 1000)
     col = op(m, M_, op(m, A_, lit, const(m, (0.20, 0.25, 0.33), -900, 1150), -650, 1050),
              lerp(m, const(m, 1.0, -800, 1250), const(m, 0.62, -800, 1300), thick, -650, 1250), -500, 1100)
     glow = op(m, A_, op(m, M_, pw(sun, 700.0, 1400), const(m, 6.0, -1200, 1400), -1050, 1400),
