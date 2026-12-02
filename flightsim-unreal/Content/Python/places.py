@@ -18,6 +18,12 @@ ROOF_COLORS = [(0.55, 0.13, 0.08), (0.20, 0.42, 0.28), (0.18, 0.32, 0.55), (0.42
 SHUTTER_COLORS = [(0.10, 0.45, 0.30), (0.12, 0.35, 0.62), (0.92, 0.92, 0.9), (0.05, 0.55, 0.55), (0.55, 0.12, 0.1), (0.3, 0.2, 0.12)]
 HULL_COLORS = [(0.85, 0.2, 0.15), (0.12, 0.45, 0.75), (0.95, 0.75, 0.15), (0.15, 0.55, 0.35), (0.9, 0.9, 0.88)]
 SIGN_COLORS = [(0.8, 0.1, 0.08), (0.95, 0.75, 0.1), (0.1, 0.35, 0.75), (0.1, 0.55, 0.3)]
+SKIN_COLORS = [(0.36, 0.22, 0.14), (0.25, 0.15, 0.09), (0.55, 0.38, 0.26), (0.45, 0.3, 0.2), (0.7, 0.52, 0.4)]
+SHIRT_COLORS = [(0.95, 0.95, 0.92), (0.85, 0.15, 0.12), (0.1, 0.4, 0.75), (0.98, 0.8, 0.2), (0.2, 0.6, 0.35), (0.95, 0.5, 0.65),
+                (0.45, 0.75, 0.9), (0.9, 0.55, 0.15)]
+PANTS_COLORS = [(0.12, 0.15, 0.25), (0.75, 0.68, 0.52), (0.2, 0.2, 0.2), (0.35, 0.3, 0.22), (0.9, 0.9, 0.88)]
+FEATHER_COLORS = [(0.92, 0.9, 0.85), (0.55, 0.3, 0.12), (0.25, 0.15, 0.08), (0.75, 0.45, 0.2)]
+CLOTH_COLORS = [(0.95, 0.95, 0.93), (0.9, 0.9, 0.8), (0.55, 0.75, 0.95), (0.95, 0.7, 0.75), (0.95, 0.85, 0.4)]
 
 FIXED = {
     "M_Trim": ((0.92, 0.92, 0.88), 0.6), "M_WindowGlass": ((0.04, 0.06, 0.08), 0.08), "M_Concrete": ((0.55, 0.54, 0.5), 0.85),
@@ -30,7 +36,7 @@ FIXED = {
     "M_SockWhite": ((0.95, 0.95, 0.95), 0.7), "M_TruckCab": ((0.85, 0.85, 0.82), 0.4), "M_Tank": ((0.8, 0.8, 0.8), 0.3),
     "M_Tire": ((0.03, 0.03, 0.03), 0.85), "M_LightRed": ((0.75, 0.08, 0.06), 0.5), "M_HullWhite": ((0.92, 0.92, 0.9), 0.3),
     "M_Deck": ((0.5, 0.38, 0.24), 0.8), "M_SailCover": ((0.1, 0.25, 0.5), 0.8), "M_HotelWall": ((0.98, 0.9, 0.75), 0.7),
-    "M_Door": ((0.3, 0.18, 0.1), 0.7),
+    "M_Door": ((0.3, 0.18, 0.1), 0.7), "M_Hair": ((0.05, 0.04, 0.03), 0.8),
 }
 EMISSIVE = {"M_LampRed": (1.0, 0.05, 0.02), "M_LampWhite": (1.0, 0.95, 0.85)}
 # surface kind per slot (graphics G8): (roughness, kind[, metallic])
@@ -39,7 +45,8 @@ KIND = {"M_Wall": (0.85, "plaster"), "M_HotelWall": (0.85, "plaster"), "M_Church
         "M_MetalWall": (0.5, "corrugated", 0.4), "M_HangarDoor": (0.5, "corrugated", 0.4),
         "M_Wood": (0.8, "planks"), "M_WoodDark": (0.85, "planks"), "M_Shutter": (0.7, "planks"), "M_Door": (0.7, "planks"), "M_Deck": (0.8, "planks")}
 VARIANTS = {"M_Wall": WALL_COLORS, "M_Roof": ROOF_COLORS, "M_Shutter": SHUTTER_COLORS, "M_Hull": HULL_COLORS, "M_Sign": SIGN_COLORS,
-            "M_Awning": SIGN_COLORS}
+            "M_Awning": SIGN_COLORS, "M_Skin": SKIN_COLORS, "M_Shirt": SHIRT_COLORS, "M_Pants": PANTS_COLORS,
+            "M_Feather": FEATHER_COLORS, "M_Cloth": CLOTH_COLORS}
 
 
 class Height:
@@ -291,6 +298,11 @@ def build(ctx):
             for i, m_ in b["mats"]:
                 comp.set_material(i, m_)
             if not b["collide"]:
+                comp.set_collision_profile_name("NoCollision")
+            # small village life is invisible from a few hundred metres: cull it there (Niedrig cost 1.6 ms otherwise)
+            cull_m = {"person_walk": 450, "person_stand": 450, "chicken": 150, "laundry_line": 400}.get(b["mesh"].get_name())
+            if cull_m:
+                comp.set_cull_distances(int(cull_m * 0.85 * 100), int(cull_m * 100))
                 comp.set_collision_profile_name("NoCollision")
             local = []
             for t in xf:
@@ -686,6 +698,120 @@ def build(ctx):
             beach_bar_done = True
             break
     log(f"harbour: pier at ({x:.0f}, {y:.0f}), {nb} boats at anchor, beach bar {beach_bar_done}")
+
+    # ------------------------------------------------------------------ life in the village (content R10, R11) ---
+    # villagers on the streets, the plaza, the pier and the beach; boats pulled up on the sand with fishermen;
+    # chickens and washing lines in the yards; more cars on the streets
+    lr = random.Random(4713)
+    n_ppl = n_boat = n_chk = n_wash = n_car = 0
+
+    def villager(px, py, yaw=None, walk=None):
+        nonlocal n_ppl
+        nm = ("person_walk" if (walk if walk is not None else lr.random() < 0.5) else "person_stand")
+        if nm in meshes and H(px, py) > 0.05:
+            place(nm, px, py, lr.uniform(0, 360) if yaw is None else yaw, z=H(px, py) - 0.02, scale=lr.uniform(0.92, 1.08))
+            n_ppl += 1
+
+    # streets: a walker every ~25 m on average, along the street direction
+    for st in lay["streets"]:
+        for k in range(1, len(st) - 1):
+            if lr.random() < 0.16:
+                (ax_, ay_), (bx_, by_) = st[k - 1], st[k + 1]
+                dirn = math.degrees(math.atan2(by_ - ay_, bx_ - ax_)) + lr.choice((0, 180))
+                off = lr.uniform(-2.5, 2.5)
+                sx_, sy_ = st[k]
+                nx_, ny_ = -(by_ - ay_), bx_ - ax_
+                ln = math.hypot(nx_, ny_) or 1.0
+                villager(sx_ + nx_ / ln * off, sy_ + ny_ / ln * off, dirn, True)
+    # plaza: groups standing together and a few crossing
+    for g in range(6):
+        a_ = lr.uniform(0, 2 * math.pi)
+        gx_, gy_ = VX + math.cos(a_) * lr.uniform(6, 24), VY + math.sin(a_) * lr.uniform(6, 24)
+        for m_ in range(lr.randint(2, 4)):
+            b_ = lr.uniform(0, 2 * math.pi)
+            px_, py_ = gx_ + math.cos(b_) * 0.8, gy_ + math.sin(b_) * 0.8
+            villager(px_, py_, math.degrees(b_) + 180, False)                 # facing the group's middle
+    for _ in range(8):
+        a_ = lr.uniform(0, 2 * math.pi)
+        villager(VX + math.cos(a_) * lr.uniform(3, 28), VY + math.sin(a_) * lr.uniform(3, 28), None, True)
+    # anglers and strollers on the pier
+    for k in range(1, 5):
+        px_, py_ = x + math.cos(to_bay) * (k * 17 - 8), y + math.sin(to_bay) * (k * 17 - 8)
+        side = 1.0 if k % 2 else -1.0
+        px_ += math.cos(to_bay + math.pi / 2) * side
+        py_ += math.sin(to_bay + math.pi / 2) * side
+        if "person_stand" in meshes:
+            place("person_stand", px_, py_, math.degrees(to_bay + (math.pi / 2 if side > 0 else -math.pi / 2)), z=1.4)
+            n_ppl += 1
+    # fishing boats pulled up on the beach on both sides of the pier, bow on the sand, a fisherman at some
+    for k in range(14):
+        a_ = to_bay + math.pi / 2 * (1 if k % 2 else -1)
+        bx_, by_ = x - math.cos(to_bay) * 6 + math.cos(a_) * (30 + (k // 2) * 22 + lr.uniform(-5, 5)), \
+            y - math.sin(to_bay) * 6 + math.sin(a_) * (30 + (k // 2) * 22 + lr.uniform(-5, 5))
+        # slide along the shore normal until the boat lies on the wet sand just above the water
+        for _ in range(60):
+            hh = H(bx_, by_)
+            if 0.15 < hh < 0.7:
+                break
+            st_ = 1.0 if hh <= 0.15 else -1.0                 # in the water: move inland, too high: towards the sea
+            bx_ -= math.cos(to_bay) * st_
+            by_ -= math.sin(to_bay) * st_
+        if not 0.15 < H(bx_, by_) < 0.7 or not free(bx_, by_, 4.5):
+            continue
+        nm = lr.choice(["boat_fishing", "boat_fishing", "boat_dinghy"])
+        if nm not in meshes:
+            continue
+        yw = math.degrees(to_bay) + 180 + lr.uniform(-25, 25)          # bow up the beach
+        a = spawn(unreal.StaticMeshActor, (bx_ * 100, by_ * 100, (H(bx_, by_) - 0.35) * 100), (lr.uniform(2, 5), yw, lr.uniform(-9, 9)),
+                  f"BeachedBoat_{n_boat}")
+        a.static_mesh_component.set_static_mesh(meshes[nm])
+        for i, sm in enumerate(meshes[nm].static_materials):
+            slot = str(sm.material_slot_name).split(".")[0]
+            if slot in VARIANTS:
+                a.static_mesh_component.set_material(i, M(slot, lr.choice(VARIANTS[slot])))
+        a.set_folder_path("Places/Village")
+        occupied.append((bx_, by_, 4.5))
+        n_boat += 1
+        if lr.random() < 0.5:
+            villager(bx_ + math.cos(to_bay + 1.2) * 2.6, by_ + math.sin(to_bay + 1.2) * 2.6, yw + 90, False)
+    # beach strollers
+    for _ in range(10):
+        a_ = to_bay + math.pi / 2 * lr.choice((1, -1))
+        d_ = lr.uniform(25, 260)
+        px_, py_ = x - math.cos(to_bay) * 10 + math.cos(a_) * d_, y - math.sin(to_bay) * 10 + math.sin(a_) * d_
+        for _ in range(40):
+            if 0.3 < H(px_, py_) < 1.5:
+                break
+            px_ -= math.cos(to_bay) * (1.0 if H(px_, py_) <= 0.3 else -1.0)
+            py_ -= math.sin(to_bay) * (1.0 if H(px_, py_) <= 0.3 else -1.0)
+        if 0.3 < H(px_, py_) < 1.5:
+            villager(px_, py_, math.degrees(a_) + lr.choice((0, 180)), True)
+    # yards: chickens, washing lines, cars on the street side
+    for lot in lots:
+        if lr.random() > 0.55:
+            continue
+        yawr = math.radians(lot["yaw"])
+        fx, fy = math.cos(yawr), math.sin(yawr)
+        if lr.random() < 0.35 and "chicken" in meshes:
+            cxp, cyp = lot["x"] - fx * 9 + lr.uniform(-3, 3), lot["y"] - fy * 9 + lr.uniform(-3, 3)
+            for _ in range(lr.randint(3, 7)):
+                qx, qy = cxp + lr.uniform(-2.5, 2.5), cyp + lr.uniform(-2.5, 2.5)
+                place("chicken", qx, qy, lr.uniform(0, 360), z=H(qx, qy) - 0.01)
+                n_chk += 1
+        if lr.random() < 0.3 and "laundry_line" in meshes:
+            wx_, wy_ = lot["x"] - fx * 8 + fy * 4, lot["y"] - fy * 8 - fx * 4
+            if free(wx_, wy_, 2.5):
+                place("laundry_line", wx_, wy_, lot["yaw"] + lr.uniform(-20, 20), z=H(wx_, wy_) - 0.05)
+                n_wash += 1
+        if lr.random() < 0.25 and "car" in meshes:
+            cxp, cyp = lot["x"] + fx * 11 + fy * lr.uniform(-6, 6), lot["y"] + fy * 11 - fx * lr.uniform(-6, 6)
+            if free(cxp, cyp, 2.6):
+                place("car", cxp, cyp, lot["yaw"] + 90 + lr.choice((0, 180)), z=H(cxp, cyp))
+                occupied.append((cxp, cyp, 2.6))
+                n_car += 1
+        if lr.random() < 0.3:
+            villager(lot["x"] + fx * 7 + lr.uniform(-2, 2), lot["y"] + fy * 7 + lr.uniform(-2, 2))
+    log(f"village life: {n_ppl} people, {n_boat} beached boats, {n_chk} chickens, {n_wash} washing lines, {n_car} extra cars")
 
     # waterfall: terrain (basin, brook, channel above the lip) from Tools/make_island.py, water meshes fitted to it by
     # Tools/build_waterfall.py (origin = the POI at sea level, world axes)

@@ -746,8 +746,53 @@ def fence_garden():
     reg("fence_garden", 0.2, 10.0, "prop")
 
 
-for f in (car, water_tank, fence_garden):
+def person(name, stride):
+    """A villager, about 1.7 m: legs, body, arms, head. stride > 0: walking (legs and arms apart along x)."""
+    b = B()
+    for s_ in (1, -1):
+        lx = s_ * stride
+        b.block(lx - 0.07, lx + 0.07, s_ * 0.1 - 0.07, s_ * 0.1 + 0.07, 0.0, 0.86, "M_Pants")
+        b.block(lx - 0.06 + 0.04, lx + 0.1, s_ * 0.1 - 0.06, s_ * 0.1 + 0.06, 0.0, 0.07, "M_Hair")      # shoes
+        ax = -s_ * stride * 0.8
+        b.block(ax - 0.05, ax + 0.05, s_ * 0.25 - 0.05, s_ * 0.25 + 0.05, 0.78, 1.42, "M_Skin")         # arm
+        b.block(ax - 0.06, ax + 0.06, s_ * 0.25 - 0.06, s_ * 0.25 + 0.06, 1.18, 1.44, "M_Shirt")       # sleeve
+    b.block(-0.11, 0.11, -0.2, 0.2, 0.82, 1.46, "M_Shirt")
+    b.cyl((0, 0, 1.46), 0.05, 0.05, 0.06, "M_Skin", 6)
+    b.cyl((0, 0, 1.52), 0.1, 0.095, 0.2, "M_Skin", 8)
+    b.cyl((0, 0, 1.66), 0.105, 0.06, 0.08, "M_Hair", 8)
+    b.export(name)
+    reg(name, 0.5, 0.6, "life")
+
+
+def chicken():
+    b = B()
+    b.block(-0.13, 0.11, -0.08, 0.08, 0.14, 0.32, "M_Feather")
+    b.block(0.08, 0.17, -0.05, 0.05, 0.28, 0.42, "M_Feather")
+    b.block(0.17, 0.22, -0.015, 0.015, 0.34, 0.37, "M_Fruit")                  # beak
+    b.block(0.1, 0.15, -0.01, 0.01, 0.42, 0.46, "M_LightRed")                 # comb
+    b.block(-0.2, -0.12, -0.05, 0.05, 0.25, 0.4, "M_Feather")                 # tail
+    for y in (-0.04, 0.04):
+        b.block(-0.01, 0.01, y - 0.01, y + 0.01, 0.0, 0.15, "M_Fruit")
+    b.export("chicken")
+    reg("chicken", 0.4, 0.2, "life")
+
+
+def laundry_line():
+    """Two posts, a line, five pieces of washing (colour variants)."""
+    b = B()
+    for y in (-2.5, 2.5):
+        b.block(-0.04, 0.04, y - 0.04, y + 0.04, 0.0, 1.9, "M_Wood")
+    b.block(-0.006, 0.006, -2.5, 2.5, 1.84, 1.85, "M_Trim")
+    for k, (y0, w, h) in enumerate(((-2.2, 0.6, 0.7), (-1.4, 0.5, 0.5), (-0.7, 0.8, 0.9), (0.4, 0.45, 0.6), (1.2, 0.9, 0.55))):
+        b.block(-0.01, 0.01, y0, y0 + w, 1.84 - h, 1.84, "M_Cloth" if k % 2 == 0 else "M_Sign")
+    b.export("laundry_line")
+    reg("laundry_line", 0.2, 5.2, "prop")
+
+
+for f in (car, water_tank, fence_garden, chicken, laundry_line):
     f()
+person("person_stand", 0.0)
+person("person_walk", 0.16)
 
 for f in (house_small, house_stilt, house_two, house_colonial, hut_fisher, church, market, distillery, hotel, school, shop,
           warehouse, gas_station, beach_bar, tower, hangar, terminal, windsock, fuel_truck, papi, runway_light, fence, pier,

@@ -283,7 +283,9 @@ _ls = vd + 10 * noise(60, 2, seed=615)
 _lbed = CRATER_LAKE - 0.2 - 3.0 * ss(204, 172, _ls) - 24.0 * ss(176, 80, _ls)
 _lw = ss(208, 198, vd)
 h = (h * (1 - _lw) + _lbed * _lw).astype(np.float32)
-LAKE_RIM = ss(CRATER_LAKE - 6.0, CRATER_LAKE - 1.5, h) * ss(CRATER_LAKE + 0.5, CRATER_LAKE, h) * (vd < 230)
+# pale sediment on the shelf fading out over the last 2.4 m of depth: at the waterline it shone through almost no water as a bright
+# green seam (graphics R21 K3); there the darker wet bed meets the shore
+LAKE_RIM = ss(CRATER_LAKE - 6.0, CRATER_LAKE - 2.5, h) * ss(CRATER_LAKE - 0.3, CRATER_LAKE - 2.4, h) * (vd < 230)
 
 lt = coast_d_out / reef_w
 lagoon_floor = -1.2 - 2.6 * ss(0, 0.35, lt) + 0.7 * noise(30, 3, seed=8)
@@ -451,7 +453,7 @@ _ash = np.sin(h / 2.6 + 3.0 * noise(45, 2, seed=510)) * (0.6 + 0.8 * np.clip(noi
 _ashm = ss(185, 205, vd) * ss(620, 330, vd)
 col = mix(col, C(0.17, 0.145, 0.12), np.clip(_ash - 0.35, 0, 1) * 0.9 * _ashm)
 col *= (1 - 0.35 * np.clip(-_ash, 0, 1) * _ashm)[..., None]
-col = mix(col, C(0.60, 0.56, 0.40), LAKE_RIM * 0.9)       # pale sediment on the shelf: a light rim through the water
+col = mix(col, C(0.50, 0.47, 0.36), LAKE_RIM * 0.9)       # pale sediment on the shelf: a light rim through the water
 col *= (0.82 + 0.36 * n1)[..., None]
 # sand to grass over 20-40 m with sandy and grassy patches (it was a hard line at one height); not at the runway
 # by height AND by distance from the shore: low land far inland (the village hinterland at 3-6 m) was sand otherwise
