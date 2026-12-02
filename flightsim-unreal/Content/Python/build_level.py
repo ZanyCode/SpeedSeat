@@ -1355,6 +1355,9 @@ def main():
         "M_Prop": simple_material(f"{mats}/M_Prop", (0.05, 0.05, 0.05), 0.45),
         "M_PropTip": simple_material(f"{mats}/M_PropTip", (0.85, 0.65, 0.03), 0.4),
         "M_Spinner": simple_material(f"{mats}/M_Spinner", (0.82, 0.82, 0.8), 0.2, clearcoat=True),
+        "M_NavRed": emissive_material(f"{mats}/M_NavRed", (1.0, 0.05, 0.03), 3.0, True),
+        "M_NavGreen": emissive_material(f"{mats}/M_NavGreen", (0.05, 1.0, 0.25), 3.0, True),
+        "M_NavWhite": emissive_material(f"{mats}/M_NavWhite", (1.0, 1.0, 0.95), 3.0, True),
         "M_PropDisc": prop_disc_material(f"{mats}/M_PropDisc"),
     }
     # cockpit (Tools/make_panel.py + build_cockpit.py)

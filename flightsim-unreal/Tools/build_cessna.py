@@ -59,6 +59,9 @@ M_PANEL = mat("M_Panel", (0.04, 0.04, 0.045), 0.5)
 M_PROP = mat("M_Prop", (0.06, 0.06, 0.06), 0.45)
 M_PROPTIP = mat("M_PropTip", (0.9, 0.75, 0.05), 0.4)
 M_SPINNER = mat("M_Spinner", (0.86, 0.86, 0.84), 0.25)
+M_NAVRED = mat("M_NavRed", (0.9, 0.05, 0.03), 0.2)
+M_NAVGREEN = mat("M_NavGreen", (0.05, 0.9, 0.2), 0.2)
+M_NAVWHITE = mat("M_NavWhite", (0.95, 0.95, 0.9), 0.2)
 M_DISC = mat("M_PropDisc", (0.1, 0.1, 0.1), 0.5, 0.0, 0.15)
 
 
@@ -385,7 +388,9 @@ for o in (fin, rud):
 tail_objs.append(fin)
 ru_hinge = Vector((-4.20 - 1.55 * 0.62, 0, 0.36))
 parts["Rudder"] = {"hinge": list(ru_hinge), "axis": [0, 0, 1], "hinge_top": [-5.05 - 0.70 * 0.62 + 0.0, 0, 1.61]}
-dorsal = loft("Dorsal", [(-2.6, 0.02, 0.73, 0.70, 2), (-3.8, 0.06, 0.70, 0.45, 2), (-4.3, 0.08, 0.75, 0.40, 2)], 10, lambda x, y, z: 0)
+# dorsal fin: a smooth fillet that grows out of the fuselage top into the fin's leading edge (was a separate bulge)
+dorsal = loft("Dorsal", [(-2.4, 0.01, 0.75, 0.72, 2), (-3.2, 0.05, 0.66, 0.50, 2.2), (-3.9, 0.08, 0.78, 0.42, 2.4),
+                         (-4.25, 0.095, 1.05, 0.38, 2.6), (-4.32, 0.02, 1.10, 0.38, 2.0)], 14, lambda x, y, z: 0)
 tail_objs.append(new_obj("Dorsal", dorsal, [M_PAINT]))
 tail = join(tail_objs, "Tail")
 
@@ -432,6 +437,22 @@ nose_objs.append(new_obj("LandingLight", bm, [M_GLASS]))
 nose_objs.append(cylinder_between("ComAnt", (-0.9, 0, 1.06), (-1.25, 0, 1.42), 0.008, M_TIRE, 6))
 nose_objs.append(cylinder_between("VorL", (-4.4, 0.0, 1.0), (-4.6, 0.45, 1.05), 0.006, M_METAL, 6))
 nose_objs.append(cylinder_between("VorR", (-4.4, 0.0, 1.0), (-4.6, -0.45, 1.05), 0.006, M_METAL, 6))
+# navigation lights: red left wing tip, green right, white on the tail cone; dorsal fin blended into the fin
+for side, m_ in ((1, M_NAVRED), (-1, M_NAVGREEN)):
+    le, ch, z = wing_station(5.5)
+    bm = bmesh.new()
+    bmesh.ops.create_uvsphere(bm, u_segments=12, v_segments=8, radius=0.045)
+    for v in bm.verts:
+        v.co.x += le - 0.05
+        v.co.y += side * 5.6
+        v.co.z += z
+    nose_objs.append(new_obj("NavLight", bm, [m_]))
+bm = bmesh.new()
+bmesh.ops.create_uvsphere(bm, u_segments=12, v_segments=8, radius=0.04)
+for v in bm.verts:
+    v.co.x += -5.80
+    v.co.z += 0.30
+nose_objs.append(new_obj("TailLight", bm, [M_NAVWHITE]))
 nose = join(nose_objs, "NoseDetails")
 
 # ------------------------------------------------------------------ interior ---
