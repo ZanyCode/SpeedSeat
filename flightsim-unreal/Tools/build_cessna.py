@@ -240,10 +240,13 @@ def fairing(name, center):
     bm = bmesh.new()
     bmesh.ops.create_uvsphere(bm, u_segments=20, v_segments=12, radius=1.0)
     for v in bm.verts:
-        v.co.x *= 0.42 if v.co.x > 0 else 0.55
-        v.co.y *= 0.11
-        v.co.z *= 0.24
-    bmesh.ops.delete(bm, geom=[v for v in bm.verts if v.co.z < -0.12], context="VERTS")
+        # teardrop wheel pant: blunt nose, long tapering tail, narrow (they read as balls before)
+        x = v.co.x
+        v.co.x = x * (0.36 if x > 0 else 0.78)
+        taper = 1.0 if x > 0 else (1.0 - 0.55 * (-x) ** 1.5)
+        v.co.y *= 0.12 * taper
+        v.co.z = v.co.z * 0.26 * (1.0 if x > 0 else (1.0 - 0.35 * (-x) ** 1.5)) + (0.0 if x > 0 else 0.05 * (-x) ** 2)
+    bmesh.ops.delete(bm, geom=[v for v in bm.verts if v.co.z < -0.13], context="VERTS")
     ob = new_obj(name, bm, [M_PAINT])
     ob.location = (center[0], center[1], center[2] + 0.06)
     return ob
@@ -344,7 +347,10 @@ for side in (1, -1):
         a0 = wing_station(y0)
         a1 = wing_station(y1)
         nm = f"{pname}{'L' if side > 0 else 'R'}"
-        o = surface(nm, side * y0, side * y1, a0[0], a1[0], a0[1], a1[1], a0[2], a1[2], HINGE_FRAC, 1.0, 0.12, M_PAINT)
+        # small gaps at the hinge line and at both ends: the flaps and ailerons read as separate surfaces
+        g0, g1 = y0 + 0.02, y1 - 0.02
+        b0, b1 = wing_station(g0), wing_station(g1)
+        o = surface(nm, side * g0, side * g1, b0[0], b1[0], b0[1], b1[1], b0[2], b1[2], HINGE_FRAC + 0.012, 1.0, 0.12, M_PAINT)
         hinge = Vector(((a0[0] - a0[1] * HINGE_FRAC + a1[0] - a1[1] * HINGE_FRAC) / 2, side * (y0 + y1) / 2, (a0[2] + a1[2]) / 2))
         parts[nm] = {"hinge": list(hinge), "axis": [0, 1, 0]}
         o["hinge"] = hinge
@@ -386,13 +392,47 @@ tail = join(tail_objs, "Tail")
 # ------------------------------------------------------------------ gear ---
 gear_objs = []
 for side in (1, -1):
-    gear_objs.append(cylinder_between("Leg", (-0.35, side * 0.5, -0.5), (-0.35, side * 1.18, -1.0), 0.035, M_METAL, flatten=0.4))
+    gear_objs.append(cylinder_between("Leg", (-0.35, side * 0.5, -0.5), (-0.35, side * 1.18, -1.0), 0.06, M_PAINT, flatten=0.2))
     gear_objs.append(wheel("Wheel", (-0.35, side * 1.25, -1.0)))
     gear_objs.append(fairing("Pant", (-0.35, side * 1.25, -1.0)))
 gear_objs.append(cylinder_between("NoseLeg", (1.65, 0, -0.45), (1.6, 0, -1.0), 0.04, M_METAL))
 gear_objs.append(wheel("NoseWheel", (1.6, 0, -1.03), 0.17, 0.12))
 gear_objs.append(fairing("NosePant", (1.6, 0, -1.03)))
 gear = join(gear_objs, "Gear")
+
+# ------------------------------------------------------------------ nose details (graphics Cessna close-up: smooth egg) ---
+nose_objs = []
+for sy in (0.17, -0.17):
+    # air intake: dark oval opening with a lip, either side of the spinner
+    bm = bmesh.new()
+    bmesh.ops.create_circle(bm, cap_ends=True, segments=20, radius=1.0)
+    for v in bm.verts:
+        v.co.x, v.co.y, v.co.z = 2.312, sy + v.co.x * 0.075, -0.04 + v.co.y * 0.055
+    nose_objs.append(new_obj("Intake", bm, [M_TIRE]))   # on the flat nose bowl in front of the cowling (x 2.30)
+    nose_objs.append(cylinder_between("IntakeLip", (2.29, sy, -0.04), (2.315, sy, -0.04), 0.085, M_PAINT, 20, flatten=0.7))
+# exhaust stack, lower right of the cowling
+nose_objs.append(cylinder_between("Exhaust", (1.55, -0.22, -0.40), (1.40, -0.25, -0.56), 0.032, M_METAL, 10))
+# cowling seam just behind the spinner and the cowl/fuselage joint: thin dark rings slightly proud of the skin
+for sx, w, top, bot in ((2.10, 0.465, 0.40, -0.48), (1.30, 0.565, 0.61, -0.565)):
+    pts = superellipse(48, w + 0.004, top + 0.004, bot - 0.004, 2.7 if sx > 2 else 3.0)
+    bm = bmesh.new()
+    a = [bm.verts.new((sx, y, z)) for y, z in pts]
+    b_ = [bm.verts.new((sx - 0.012, y, z)) for y, z in pts]
+    for i in range(48):
+        j = (i + 1) % 48
+        bm.faces.new((a[i], a[j], b_[j], b_[i]))
+    nose_objs.append(new_obj("Seam", bm, [M_TIRE]))
+# landing light in the cowl nose bowl
+bm = bmesh.new()
+bmesh.ops.create_circle(bm, cap_ends=True, segments=16, radius=1.0)
+for v in bm.verts:
+    v.co.x, v.co.y, v.co.z = 2.312, 0.0 + v.co.x * 0.035, -0.20 + v.co.y * 0.025
+nose_objs.append(new_obj("LandingLight", bm, [M_GLASS]))
+# antennas: COM whip on the roof and a VOR V on the fin
+nose_objs.append(cylinder_between("ComAnt", (-0.9, 0, 1.06), (-1.25, 0, 1.42), 0.008, M_TIRE, 6))
+nose_objs.append(cylinder_between("VorL", (-4.4, 0.0, 1.0), (-4.6, 0.45, 1.05), 0.006, M_METAL, 6))
+nose_objs.append(cylinder_between("VorR", (-4.4, 0.0, 1.0), (-4.6, -0.45, 1.05), 0.006, M_METAL, 6))
+nose = join(nose_objs, "NoseDetails")
 
 # ------------------------------------------------------------------ interior ---
 int_objs = []
@@ -476,7 +516,7 @@ parts["PropDisc"] = {"hinge": [PROP_X, 0, 0], "axis": [1, 0, 0]}
 
 # ------------------------------------------------------------------ export ---
 bpy.data.objects.remove(interior, do_unlink=True)   # the cockpit comes from build_cockpit.py
-body = join([fus, wing, tail, gear], "Airframe")
+body = join([fus, wing, tail, gear, nose], "Airframe")
 parts["Airframe"] = {"hinge": [0, 0, 0], "axis": [0, 0, 1]}
 
 

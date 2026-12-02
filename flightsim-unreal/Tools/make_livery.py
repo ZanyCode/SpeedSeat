@@ -31,7 +31,7 @@ img[pin & nose_fade & (xs < 1.7)] = red
 # subtle panel lines every ~0.9 m
 for px in np.arange(-5.2, 2.0, 0.92):
     col = int((px - X0) / (X1 - X0) * W)
-    img[:, col:col + 2] *= 0.86
+    img[:, col:col + 1] *= 0.93
 im = Image.fromarray((np.clip(img, 0, 1) ** (1 / 1.0) * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(1.2))
 os.makedirs(os.path.dirname(out), exist_ok=True)
 im.save(out)

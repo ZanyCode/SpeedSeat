@@ -264,7 +264,7 @@ def prop_disc_material(path):
     m.set_editor_property("two_sided", True)
     m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
     out(m, const(m, (0.01, 0.01, 0.01)), unreal.MaterialProperty.MP_EMISSIVE_COLOR)
-    out(m, const(m, 0.07, 0, 200), unreal.MaterialProperty.MP_OPACITY)
+    out(m, const(m, 0.16, 0, 200), unreal.MaterialProperty.MP_OPACITY)
     finish(m)
     return m
 

@@ -253,12 +253,15 @@ for side in (1, -1):
     tube(b, [(0.36, y * 0.95, 0.18), (0.40, y * 0.935, 0.185), (0.46, y * 0.935, 0.185)], 0.009, "M_Metal", 8)   # door handle
     # window frame trim around the side window (x -1.85..0.55, z 0.42..0.98)
     b.box((-0.65, y * 0.975, 0.43), (2.4, 0.03, 0.03), "M_PanelTrim")
-    b.box((-0.65, y * 0.975, 0.985), (2.4, 0.03, 0.03), "M_PanelTrim")
-    # door posts: slim, dark (A-pillar at the windshield, B-pillar behind the doors)
-    b.box((0.58, y * 0.985, 0.72), (0.035, 0.025, 0.58), "M_Pillar")
-    b.box((-0.55, y * 0.985, 0.72), (0.045, 0.025, 0.58), "M_Pillar")
+    # door posts as slim round tubes along the skin (graphics Cessna close-up: the boxes, squeezed into the curved
+    # skin, became two thick black diagonal bars across the windshield)
+    tube(b, [(0.60, side * (skin_half_width(0.60, 0.45) - 0.03), 0.45), (0.58, side * (skin_half_width(0.58, 0.75) - 0.03), 0.75),
+             (0.55, side * (skin_half_width(0.55, 0.97) - 0.03), 0.97)], 0.018, "M_Pillar", 8)
+    tube(b, [(-0.55, side * (skin_half_width(-0.55, 0.45) - 0.03), 0.45), (-0.55, side * (skin_half_width(-0.55, 0.97) - 0.03), 0.97)],
+         0.022, "M_Pillar", 8)
 # roof liner, rear bulkhead, centre windshield post
-b.quad([(1.0, 0.56, 1.03), (1.0, -0.56, 1.03), (-1.8, -0.56, 1.03), (-1.8, 0.56, 1.03)], [(0, 0), (1, 0), (1, 2), (0, 2)], "M_Liner")
+b.quad([(0.52, 0.52, 1.03), (0.52, -0.52, 1.03), (-1.8, -0.52, 1.03), (-1.8, 0.52, 1.03)], [(0, 0), (1, 0), (1, 2), (0, 2)], "M_Liner")
+tube(b, [(1.17, 0.0, 0.66), (0.86, 0.0, 0.86), (0.55, 0.0, 1.00)], 0.012, "M_Pillar", 8)    # thin centre windshield post
 b.quad([(-1.8, 0.56, -0.48), (-1.8, -0.56, -0.48), (-1.8, -0.56, 1.03), (-1.8, 0.56, 1.03)], [(0, 0), (1, 0), (1, 1), (0, 1)], "M_Liner")
 # wing carry-through with overhead console: air vents, dome light, speaker
 b.box((0.35, 0, 1.0), (0.3, 1.1, 0.07), "M_Liner")
