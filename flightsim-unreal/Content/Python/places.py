@@ -117,6 +117,7 @@ def build_eggs(ctx, H, place_fn, rp, log):
 
     n = {"eggs": 0}
     egg_keep = []
+    eggs_out = []
 
     def egg(mesh_name, x, y, z, yaw=0.0, egg_id=None, name=None, r=120, agl=100, anim=None, night=False, scale=1.0, pitch=0.0, roll=0.0, collide=True):
         mesh = meshes.get(mesh_name)
@@ -133,6 +134,9 @@ def build_eggs(ctx, H, place_fn, rp, log):
         tags = []
         if egg_id:
             tags += ["Egg", f"EggId:{egg_id}", f"EggName:{name}", f"EggR:{r}", f"EggAgl:{agl}"]
+            if egg_id not in {e_["id"] for e_ in eggs_out}:     # for the proof photos (one per egg, Tools/out/eggs_placed.json)
+                eggs_out.append({"id": egg_id, "name": name, "mesh": mesh_name, "x": round(x, 1), "y": round(y, 1), "z": round(z, 2),
+                                 "yaw": round(yaw, 1), "r": r, "agl": agl, "night": night})
         if anim:
             tags.append(f"Anim:{anim}")
         if night:
@@ -222,6 +226,8 @@ def build_eggs(ctx, H, place_fn, rp, log):
         egg("egg_ring", bx, by, best[0] + 6, math.degrees(math.atan2(dy, dx)), "canyon_race" if last else None,
             "Schlucht-Rennen geschafft" if last else None, 40, 70, collide=False, scale=1.4)
     log(f"easter eggs: {n['eggs']} objects")
+    json.dump(eggs_out, open(os.path.join(ctx["tools_out"], "eggs_placed.json"), "w"), indent=1)
+    log(f"eggs placed: {len(eggs_out)} with an id")
     return egg_keep
 
 
