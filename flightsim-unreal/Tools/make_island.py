@@ -549,7 +549,68 @@ for st in streets:
             yaw = math.degrees(math.atan2(-ux * side, uy * side))   # front (+X) faces the street
             lots.append({"x": round(cx_, 1), "y": round(cy_, 1), "yaw": round(yaw, 1), "d": round(math.hypot(cx_ - PLAZA[0], cy_ - PLAZA[1]), 1),
                          "h": round(hgt(cx_, cy_), 2)})
-json.dump({"centre": list(VILLAGE), "plaza": [PLAZA[0], PLAZA[1]], "to_bay_deg": math.degrees(_tb), "streets": [[[round(a, 1), round(b, 1)] for a, b in st] for st in streets],
+# fields, gardens and coconut groves around the village with tracks to the roads: a village never stands in an empty
+# meadow (critic R14, R17). Rectangles on flat land 140-520 m from the plaza, clear of roads, houses, the runway and
+# each other; the soil and its furrows are painted here, places.py plants the rows and the fences.
+_frng = np.random.default_rng(78)
+fields = []
+_fyaw = math.degrees(math.atan2(VU[1], VU[0]))
+for _u in np.arange(-480, 481, 34):
+    for _v in np.arange(-60, 541, 34):
+        _x, _y = vpt(_u + _frng.uniform(-9, 9), _v + _frng.uniform(-9, 9))
+        _d = math.hypot(_x - PLAZA[0], _y - PLAZA[1])
+        if not 140 < _d < 520 or _frng.random() > 0.55:
+            continue
+        _sx, _sy = _frng.uniform(22, 42), _frng.uniform(18, 34)
+        _yw = _fyaw + _frng.uniform(-12, 12)
+        _c, _s = math.cos(math.radians(_yw)), math.sin(math.radians(_yw))
+        _corners = [(_x + a * _c - b * _s, _y + a * _s + b * _c) for a in (-_sx / 2, 0, _sx / 2) for b in (-_sy / 2, 0, _sy / 2)]
+        _hs = [hgt(*p_) for p_ in _corners]
+        _i, _j = int(round((_x + HALF) / SPACING)), int(round((_y + HALF) / SPACING))
+        if min(_hs) < 2.8 or max(_hs) - min(_hs) > 3.0 or blend[_i, _j] > 0.05 or road_d[_i, _j] < 10 or lava[_i, _j] > 0.2:
+            continue
+        _r = math.hypot(_sx, _sy) / 2
+        if any(math.hypot(_x - l_["x"], _y - l_["y"]) < _r + 9 for l_ in lots):
+            continue
+        if any(math.hypot(_x - f_["x"], _y - f_["y"]) < _r + f_["r"] + 4 for f_ in fields):
+            continue
+        _crop = _frng.choice(["banana", "cane", "garden", "coco"], p=[0.32, 0.30, 0.24, 0.14])
+        fields.append({"x": round(_x, 1), "y": round(_y, 1), "sx": round(_sx, 1), "sy": round(_sy, 1), "yaw": round(_yw, 1),
+                       "r": round(_r, 1), "crop": str(_crop)})
+_fa = np.zeros((N, N), np.float32)
+_fu = np.zeros((N, N), np.float32)
+_fsoil = np.zeros((N, N), np.float32)
+for f_ in fields:
+    _c, _s = math.cos(math.radians(f_["yaw"])), math.sin(math.radians(f_["yaw"]))
+    _box = (np.abs(X - f_["x"]) < f_["r"] + 3) & (np.abs(Y - f_["y"]) < f_["r"] + 3)
+    _lu = (X - f_["x"]) * _c + (Y - f_["y"]) * _s
+    _lv = -(X - f_["x"]) * _s + (Y - f_["y"]) * _c
+    _in = ss(f_["sx"] / 2 + 1.0, f_["sx"] / 2 - 1.0, np.abs(_lu)) * ss(f_["sy"] / 2 + 1.0, f_["sy"] / 2 - 1.0, np.abs(_lv)) * _box
+    _fa = np.maximum(_fa, _in)
+    if f_["crop"] != "coco":
+        _fsoil = np.maximum(_fsoil, _in)
+        _fu = np.where(_in > 0, _lv, _fu)
+# soil with furrows along the rows (every 1.6 m, the colour map has 2.5 m pixels: the furrows read as a fine stripe)
+_furrow = 0.5 + 0.5 * np.cos(_fu * 2 * math.pi / 3.2)
+out_col = mix(out_col, C(0.30, 0.21, 0.13), _fsoil * 0.85)
+out_col = mix(out_col, C(0.17, 0.12, 0.08), _fsoil * _furrow * 0.45)
+out_col = mix(out_col, C(0.26, 0.30, 0.13), _fa * (1 - _fsoil) * 0.6)          # coconut groves: grass under the palms
+# tracks from the fields to the nearest road
+_track = np.zeros((N, N), bool)
+_road_pts = [p_ for st in streets for p_ in st]
+for f_ in fields:
+    if not _road_pts:
+        break
+    _q = min(_road_pts, key=lambda p_: (p_[0] - f_["x"]) ** 2 + (p_[1] - f_["y"]) ** 2)
+    if math.hypot(_q[0] - f_["x"], _q[1] - f_["y"]) > 190:
+        continue
+    for _t in np.linspace(0, 1, int(math.hypot(_q[0] - f_["x"], _q[1] - f_["y"]) / 1.5) + 2):
+        _x, _y = f_["x"] + (_q[0] - f_["x"]) * _t, f_["y"] + (_q[1] - f_["y"]) * _t
+        _track[int(round((_x + HALF) / SPACING)), int(round((_y + HALF) / SPACING))] = True
+_track_w = ss(2.4, 1.2, ndimage.distance_transform_edt(~_track) * SPACING) * (1 - _fa)
+out_col = mix(out_col, C(0.40, 0.33, 0.24), _track_w * 0.8 * (h > 1.0))
+print("village fields", len(fields), {c_: sum(1 for f_ in fields if f_["crop"] == c_) for c_ in ("banana", "cane", "garden", "coco")})
+json.dump({"centre": list(VILLAGE), "plaza": [PLAZA[0], PLAZA[1]], "to_bay_deg": math.degrees(_tb), "fields": fields, "streets": [[[round(a, 1), round(b, 1)] for a, b in st] for st in streets],
            "lots": lots}, open(os.path.join(OUT, "village_layout.json"), "w"))
 print("village lots", len(lots), "streets", len(streets))
 

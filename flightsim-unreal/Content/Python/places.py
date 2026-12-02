@@ -508,6 +508,50 @@ def build(ctx):
     log(f"street lamps: {nl}")
     keep.append(((VX, VY), (330, 330, 0)))
 
+    # ------------------------------------------------------------------ fields, gardens, coconut groves ---
+    veg_ = {n_: unreal.load_asset(f"/Game/Flight/Vegetation/{n_}") for n_ in
+            ("SM_Banana_A", "SM_Banana_B", "SM_Cane", "SM_Bush_A", "SM_Bush_B", "SM_Palm_A", "SM_Palm_B", "SM_Agave")}
+    fr = random.Random(4711)
+    n_plants = n_fence = 0
+    for f_ in lay.get("fields", []):
+        c_, s_ = math.cos(math.radians(f_["yaw"])), math.sin(math.radians(f_["yaw"]))
+
+        def at(a, b):
+            return f_["x"] + a * c_ - b * s_, f_["y"] + a * s_ + b * c_
+        crop = f_["crop"]
+        # rows along the long side: (row spacing, plant spacing, meshes, scale range, sink)
+        spec = {"banana": (3.6, 3.2, ("SM_Banana_A", "SM_Banana_B"), (0.8, 1.15), 0.2),
+                "cane": (1.7, 1.3, ("SM_Cane",), (0.85, 1.15), 0.1),
+                "garden": (1.4, 1.2, ("SM_Bush_A", "SM_Bush_B", "SM_Agave"), (0.25, 0.4), 0.05),
+                "coco": (8.0, 8.0, ("SM_Palm_A", "SM_Palm_B"), (0.8, 1.1), 0.3)}[crop]
+        rows, step, names, (s0, s1), sink = spec
+        meshes_ = [veg_[n_] for n_ in names if veg_.get(n_)]
+        if not meshes_:
+            continue
+        b = -f_["sy"] / 2 + rows / 2
+        while b < f_["sy"] / 2 - rows / 4:
+            a = -f_["sx"] / 2 + step / 2 + fr.uniform(0, step * 0.3)
+            while a < f_["sx"] / 2 - step / 4:
+                if fr.random() < 0.93:                             # a few gaps in every row
+                    jx = fr.uniform(-1.5, 1.5) if crop == "coco" else fr.uniform(-0.15, 0.15)
+                    px, py = at(a + jx, b + (fr.uniform(-1.5, 1.5) if crop == "coco" else 0.0))
+                    sc = fr.uniform(s0, s1)
+                    inst(fr.choice(meshes_), (px * 100, py * 100, (H(px, py) - sink) * 100), fr.uniform(0, 360), (sc, sc, sc),
+                         folder="Places/Fields", collide=crop in ("banana", "coco"))
+                    n_plants += 1
+                a += step
+            b += rows
+        # a fence on three sides of the banana fields and gardens, the side to the track stays open
+        if crop in ("banana", "garden") and "fence" in meshes:
+            for (a0, b0, yaw_off, length) in ((0, -f_["sy"] / 2 - 0.8, 0, f_["sx"]), (0, f_["sy"] / 2 + 0.8, 0, f_["sx"]),
+                                              (-f_["sx"] / 2 - 0.8, 0, 90, f_["sy"])):
+                px, py = at(a0, b0)
+                inst(meshes["fence"], (px * 100, py * 100, (H(px, py) - 0.05) * 100), f_["yaw"] + yaw_off, (length / 20.0, 1.0, 1.0),
+                     folder="Places/Fields", collide=False)
+                n_fence += 1
+        keep.append(((f_["x"], f_["y"]), (f_["sx"] / 2 + 3, f_["sy"] / 2 + 3, f_["yaw"])))
+    log(f"village fields: {len(lay.get('fields', []))}, {n_plants} plants, {n_fence} fence sides")
+
     # ------------------------------------------------------------------ harbour ---
     # walk from the village centre towards the bay until the water starts, then build the pier out
     x, y = VX, VY
