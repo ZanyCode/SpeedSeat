@@ -54,6 +54,24 @@ class B:
         for f in faces:
             self.quad([P[i] for i in f], [(0, 0), (uvscale, 0), (uvscale, uvscale), (0, uvscale)], m)
 
+    def rbox(self, c, size, r, m, seg=2, uvscale=1.0):
+        """Box with rounded edges (bevel radius r), shaded smooth: seats, pedestal, door upholstery (main critic R19:
+        the cockpit read as primitives)."""
+        t = bmesh.new()
+        bmesh.ops.create_cube(t, size=1.0)
+        for v in t.verts:
+            v.co = Vector((c[0] + v.co.x * size[0], c[1] + v.co.y * size[1], c[2] + v.co.z * size[2]))
+        r_ = min(r, min(size) * 0.45)
+        bmesh.ops.bevel(t, geom=list(t.edges) + list(t.verts), offset=r_, segments=seg, affect="EDGES", profile=0.5)
+        for f in t.faces:
+            vs = [tuple(v.co) for v in f.verts]
+            n = f.normal
+            # box projection along the dominant normal axis, 1 UV = 1 m * uvscale
+            ax = max(range(3), key=lambda i: abs(n[i]))
+            uu, vv = [(1, 2), (0, 2), (0, 1)][ax]
+            self.quad(vs, [(v[uu] * uvscale, v[vv] * uvscale) for v in vs], m, True)
+        t.free()
+
     def disc(self, c, r, m, seg=48, normal_x=-1, ring_inner=None):
         """Disc / ring in the Y-Z plane facing -X (aft). UV maps the unit square."""
         cx, cy, cz = c
@@ -169,22 +187,25 @@ b.box((PX - 0.04, 0.0, Z1 + 0.105), (0.02, 0.02, 0.05), "M_Panel")
 b.box((PX - 0.06, 0.0, Z1 + 0.15), (0.07, 0.075, 0.06), "M_Panel")
 b.quad([(PX - 0.096, 0.03, Z1 + 0.13), (PX - 0.096, -0.03, Z1 + 0.13), (PX - 0.096, -0.03, Z1 + 0.17), (PX - 0.096, 0.03, Z1 + 0.17)], [(0, 0), (1, 0), (1, 1), (0, 1)], "M_CompassFace")
 # lower panel, centre pedestal with throttle quadrant, trim wheel, fuel selector
-b.box((PX - 0.02, 0.0, -0.06), (0.16, 0.26, 0.12), "M_Panel")
-b.box((PX - 0.08, 0.0, -0.30), (0.34, 0.2, 0.36), "M_Panel")
+b.rbox((PX - 0.02, 0.0, -0.06), (0.16, 0.26, 0.12), 0.02, "M_Panel")
+b.rbox((PX - 0.08, 0.0, -0.30), (0.34, 0.2, 0.36), 0.03, "M_Panel")
 cyl_y(b, (PX - 0.16, 0.0, -0.2), 0.11, 0.02, "M_TrimWheel", 20)            # elevator trim wheel
 for kk in range(12):
     a = 2 * math.pi * kk / 12
     b.box((PX - 0.16 + 0.112 * math.cos(a), 0.0, -0.2 + 0.112 * math.sin(a)), (0.01, 0.024, 0.01), "M_Knob")
-b.box((PX - 0.19, 0.0, -0.46), (0.12, 0.16, 0.02), "M_Panel")             # fuel selector plate
-b.box((PX - 0.19, 0.0, -0.44), (0.09, 0.02, 0.02), "M_KnobRed")
+b.rbox((PX - 0.19, 0.0, -0.46), (0.12, 0.16, 0.02), 0.006, "M_PanelTrim")  # fuel selector plate
+b.rbox((PX - 0.19, 0.0, -0.44), (0.09, 0.022, 0.025), 0.009, "M_KnobRed")
 # throttle (black), mixture (red) plungers, carb heat
 for (yy, mk, ln) in ((0.03, "M_Knob", 0.12), (-0.05, "M_KnobRed", 0.09), (0.11, "M_Knob", 0.07)):
     cyl_x(b, (PX - 0.005, yy, 0.03), 0.006, ln, "M_Metal", 8)
     cyl_x(b, (PX - 0.005 - ln, yy, 0.03), 0.018, 0.022, mk, 14)
 # rudder pedals (two pairs) on the floor
 for py in (0.37, 0.19, -0.19, -0.37):
-    b.box((PX - 0.12, py, -0.33), (0.03, 0.09, 0.16), "M_Pedal")
-    b.box((PX - 0.07, py, -0.44), (0.12, 0.02, 0.02), "M_Metal")
+    tube(b, [(PX + 0.02, py, -0.12), (PX - 0.04, py, -0.22), (PX - 0.10, py, -0.30)], 0.012, "M_Metal", 8)   # pedal arm
+    for k in range(6):                                                                                    # tread plate, tilted back
+        z_ = -0.27 - k * 0.03
+        b.rbox((PX - 0.11 - k * 0.012, py, z_), (0.018, 0.10, 0.026), 0.006, "M_Pedal")
+    b.rbox((PX - 0.09, py, -0.245), (0.03, 0.10, 0.04), 0.01, "M_Metal")                                   # toe brake
 # firewall / footwell behind the pedals (otherwise the ground shows through under the panel)
 b.box((PX + 0.16, 0.0, -0.25), (0.04, 1.1, 0.52), "M_Carpet", 2.0)
 b.box((PX + 0.05, 0.0, -0.02), (0.22, 1.1, 0.04), "M_Panel")
@@ -197,11 +218,15 @@ for side in (1, -1):
     b.quad([(1.2, y, -0.52), (-1.8, y, -0.52), (-1.8, y, 0.42), (1.2, y, 0.42)][::sgn], [(0, 0), (2, 0), (2, 1), (0, 1)], "M_Liner")
     b.box((1.1, y * 0.99, -0.05), (0.2, 0.02, 0.95), "M_Liner")   # footwell side wall up to the panel
     # door upholstery panel: inset panel, armrest with grab handle, door handle, map pocket
-    b.box((0.05, y * 0.985, 0.05), (1.0, 0.012, 0.6), "M_DoorPanel")
+    b.rbox((0.05, y * 0.982, 0.05), (1.04, 0.03, 0.64), 0.012, "M_DoorPanel")
+    for k in range(5):                                   # pleated upholstery strips
+        b.rbox((-0.33 + k * 0.19, y * 0.962, 0.12), (0.16, 0.014, 0.36), 0.006, "M_Seat")
+    b.rbox((0.12, y * 0.955, -0.17), (0.6, 0.05, 0.16), 0.02, "M_DoorPanel")      # map pocket
+    cyl_y(b, (0.40, y * 0.95, 0.26), 0.028, 0.03, "M_Metal", 14)                   # window crank base
+    tube(b, [(0.40, y * 0.935, 0.26), (0.46, y * 0.93, 0.29), (0.48, y * 0.925, 0.31)], 0.007, "M_Metal", 8)
     tube(b, [(0.13, y * 0.945, 0.07), (0.1, y * 0.94, 0.085), (-0.38, y * 0.94, 0.085), (-0.42, y * 0.945, 0.07)], 0.032, "M_Seat", 14)
     tube(b, [(0.15, y * 0.95, 0.20), (0.1, y * 0.93, 0.26), (-0.1, y * 0.93, 0.26), (-0.15, y * 0.95, 0.20)], 0.012, "M_Knob")
-    b.box((0.40, y * 0.96, 0.18), (0.08, 0.03, 0.02), "M_Metal")
-    b.box((0.25, y * 0.965, -0.22), (0.35, 0.03, 0.18), "M_PanelTrim")
+    tube(b, [(0.36, y * 0.95, 0.18), (0.40, y * 0.935, 0.185), (0.46, y * 0.935, 0.185)], 0.009, "M_Metal", 8)   # door handle
     # window frame trim around the side window (x -1.85..0.55, z 0.42..0.98)
     b.box((-0.65, y * 0.975, 0.43), (2.4, 0.03, 0.03), "M_PanelTrim")
     b.box((-0.65, y * 0.975, 0.985), (2.4, 0.03, 0.03), "M_PanelTrim")
@@ -220,13 +245,13 @@ b.box((0.05, 0.0, 0.93), (0.08, 0.08, 0.01), "M_DomeLight")
 # seats: cushions with side bolsters, backrests, headrests
 for sy in (0.27, -0.27):
     for sx in (-0.2, -1.1):
-        b.box((sx, sy, -0.26), (0.5, 0.42, 0.12), "M_Seat")
+        b.rbox((sx, sy, -0.26), (0.5, 0.42, 0.12), 0.04, "M_Seat")
         for bs in (1, -1):
-            b.box((sx, sy + bs * 0.19, -0.19), (0.48, 0.05, 0.06), "M_SeatEdge")
-        b.box((sx - 0.29, sy, 0.12), (0.11, 0.42, 0.65), "M_Seat")
+            b.rbox((sx, sy + bs * 0.19, -0.19), (0.48, 0.05, 0.06), 0.02, "M_SeatEdge")
+        b.rbox((sx - 0.29, sy, 0.12), (0.11, 0.42, 0.65), 0.04, "M_Seat")
         for bs in (1, -1):
-            b.box((sx - 0.26, sy + bs * 0.19, 0.12), (0.06, 0.05, 0.6), "M_SeatEdge")
-        b.box((sx - 0.31, sy, 0.55), (0.09, 0.24, 0.16), "M_Seat")
+            b.rbox((sx - 0.26, sy + bs * 0.19, 0.12), (0.06, 0.05, 0.6), 0.02, "M_SeatEdge")
+        b.rbox((sx - 0.31, sy, 0.55), (0.09, 0.24, 0.16), 0.035, "M_Seat")
         b.box((sx - 0.31, sy, 0.43), (0.03, 0.03, 0.08), "M_Metal")
 b.export("SM_Cessna_Interior")
 
