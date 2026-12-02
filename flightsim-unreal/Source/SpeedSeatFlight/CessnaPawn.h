@@ -125,6 +125,14 @@ private:
 	float TourTime = 0.f;
 	int32 TourWp = 0;
 	void UpdateTour(float Dt);
+	// -menushots[=preset]: screenshots of the pause menu pages (Saved/Screenshots/menu_*.png) for the docs; with a
+	// preset number it then selects that graphics preset through the menu code (saved to settings.ini) and quits,
+	// so a second run can show that the choice survived the restart
+	bool bMenuShots = false;
+	int32 MenuShotPreset = -1;
+	float MenuShotTime = 0.f;
+	int32 MenuShotStep = 0;
+	void UpdateMenuShots(float Dt);
 	// -shotlist=<file>: fixed photo cameras for review screenshots (see Tools/shots/*.txt)
 	struct FShot { FString Name; FVector CamUe; FRotator CamRot; float Fov = 70.f; bool bPlane = false; FVector PlaneNed; float PlaneHeading = 0.f; float PlaneBank = 0.f; };
 	TArray<FShot> Shots;

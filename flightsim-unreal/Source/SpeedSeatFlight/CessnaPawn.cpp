@@ -16,6 +16,8 @@
 #include "FlightDayNight.h"
 #include "FlightEggs.h"
 #include "FlightLife.h"
+#include "FlightHUD.h"
+#include "FlightGameMode.h"
 #include "AudioMixerBlueprintLibrary.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Engine/Engine.h"
@@ -190,6 +192,10 @@ void ACessnaPawn::BeginPlay()
 		bAutopilot = true;
 		bHudVisible = false;
 		if (TourDuration <= 0.f) TourDuration = 1800.f;
+	}
+	if (FParse::Param(Cmd, TEXT("menushots")) || FParse::Value(Cmd, TEXT("menushots="), MenuShotPreset))
+	{
+		bMenuShots = true;
 	}
 	FString ShotFile;
 	if (FParse::Value(Cmd, TEXT("shotlist="), ShotFile, false))
@@ -524,12 +530,62 @@ void ACessnaPawn::UpdateTour(float Dt)
 	}
 }
 
+void ACessnaPawn::UpdateMenuShots(float Dt)
+{
+	if (GShaderCompilingManager && GShaderCompilingManager->GetNumRemainingJobs() > 0) { MenuShotTime = 0.f; return; }
+	MenuShotTime += Dt;
+	APlayerController* Pc = Cast<APlayerController>(GetController());
+	AFlightHUD* Hud = Pc ? Cast<AFlightHUD>(Pc->GetHUD()) : nullptr;
+	if (!Hud) return;
+	static const TCHAR* Pages[] = { TEXT(""), TEXT("page_graphics"), TEXT("page_controls"), TEXT("page_sound") };
+	static const TCHAR* Names[] = { TEXT("menu_1_haupt"), TEXT("menu_2_grafik"), TEXT("menu_3_steuerung"), TEXT("menu_4_ton") };
+	const float T0 = 10.f, Step = 2.5f;
+	if (MenuShotStep < 8 && MenuShotTime > T0 + MenuShotStep * Step)
+	{
+		const int32 I = MenuShotStep / 2;
+		if (MenuShotStep % 2 == 0)
+		{
+			// open the menu on the main page, then click to the page (same as the mouse would)
+			if (!bMenuOpen) SetMenuOpen(true);
+			if (I > 0)
+			{
+				Hud->NotifyHitBoxClick(TEXT("resume"));
+				SetMenuOpen(true);
+				Hud->NotifyHitBoxClick(Pages[I]);
+			}
+		}
+		else
+		{
+			const FString File = FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("Screenshots"), FString(Names[I]) + TEXT(".png"));
+			FScreenshotRequest::RequestScreenshot(File, true, false);
+			UE_LOG(LogTemp, Display, TEXT("MenuShot %s preset=%d"), *File, FFlightGraphics::CurrentPreset());
+		}
+		++MenuShotStep;
+	}
+	if (MenuShotStep == 8 && MenuShotTime > T0 + 8 * Step + 1.f)
+	{
+		++MenuShotStep;
+		if (MenuShotPreset >= 0)
+		{
+			FFlightGraphics::ApplyPreset(MenuShotPreset, false, true);   // what the menu button does
+			UE_LOG(LogTemp, Display, TEXT("MenuShot: preset %d selected and saved"), MenuShotPreset);
+		}
+	}
+	if (MenuShotStep == 9 && MenuShotTime > T0 + 8 * Step + 3.f)
+	{
+		++MenuShotStep;
+		UE_LOG(LogTemp, Display, TEXT("MenuShot finished, quitting"));
+		if (Pc) Pc->ConsoleCommand(TEXT("quit"));
+	}
+}
+
 void ACessnaPawn::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 	const float Dt = FMath::Min(DeltaSeconds, 0.1f);
 	if (bDemo) UpdateDemo(Dt);
 	if (bTour) UpdateTour(Dt);
+	if (bMenuShots) UpdateMenuShots(Dt);
 	if (ShotIndex >= 0) { UpdateShots(Dt); return; }
 
 	APlayerController* Pc = Cast<APlayerController>(GetController());
