@@ -33,6 +33,9 @@ public:
 	float TouchdownGain = 1.0f;   // backend scales the front cue by 0.07: 3 m/s -> ~20 % pitch pulse
 	float BuffetGain = 0.6f;
 	float RollSign = 1.f;
+	/** Overall seat motion in the pause menu (0..2, 1 = as configured): scales every cue (critic R23: no setting in the game). */
+	float Strength = 1.f;
+	void SaveMenuSettings() const;
 
 	float LastLongitudinal = 0.f;
 	float LastLateral = 0.f;

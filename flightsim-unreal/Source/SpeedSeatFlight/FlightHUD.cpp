@@ -238,7 +238,17 @@ void AFlightHUD::DrawMenu(ACessnaPawn* P)
 		{
 			Text(FString::Printf(TEXT("Easter Eggs gefunden: %d / %d   (tief fliegen lohnt sich)"), Eg->Found.Num(), Eg->Eggs.Num()), X, Y, Accent); Y += 34;
 		}
-		Text(TEXT("Telemetrie: UDP an 127.0.0.1:20777 (wie F1), Einstellungen in Saved/settings.ini"), X, Y, Dim, 0.9f);
+		if (P->Telemetry)
+		{
+			// seat motion strength and on/off, saved in settings.ini [telemetry] (the gains per axis stay in the file)
+			FSpeedSeatTelemetry& T = *P->Telemetry;
+			Text(FString::Printf(TEXT("Sitz-Bewegung  %d %%"), FMath::RoundToInt(T.Strength * 100.f)), X, Y + 6);
+			Button(TEXT("-"), "seat_down", X + 190, Y, 60);
+			Button(TEXT("+"), "seat_up", X + 256, Y, 60);
+			Button(T.bEnabled ? TEXT("Sitz: an") : TEXT("Sitz: aus"), "seat_toggle", X + 330, Y, 160, 34, T.bEnabled);
+			Y += 46;
+		}
+		Text(TEXT("Telemetrie: UDP an 127.0.0.1:20777 (wie F1), Feineinstellung je Achse in Saved/settings.ini"), X, Y, Dim, 0.9f);
 	}
 	else if (Page == EPage::Graphics)
 	{
@@ -391,6 +401,13 @@ void AFlightHUD::NotifyHitBoxClick(FName Box)
 		*Val = FMath::Clamp(FMath::RoundToFloat((*Val + Step) * 10.f) / 10.f, 0.f, 1.f);
 		V.Save();
 	}
+	else if ((S == TEXT("seat_up") || S == TEXT("seat_down")) && P->Telemetry)
+	{
+		FSpeedSeatTelemetry& T = *P->Telemetry;
+		T.Strength = FMath::Clamp(FMath::RoundToFloat((T.Strength + (S == TEXT("seat_up") ? 0.1f : -0.1f)) * 10.f) / 10.f, 0.f, 2.f);
+		T.SaveMenuSettings();
+	}
+	else if (S == TEXT("seat_toggle") && P->Telemetry) { P->Telemetry->bEnabled = !P->Telemetry->bEnabled; P->Telemetry->SaveMenuSettings(); }
 	else if (S == TEXT("quit")) UKismetSystemLibrary::QuitGame(this, GetOwningPlayerController(), EQuitPreference::Quit, false);
 	else if (S == TEXT("camera")) P->CameraMode = EFlightCamera((uint8(P->CameraMode) + 1) % 4);
 	else if (S == TEXT("reset_runway")) { P->bAutopilot = false; P->ResetToRunway(); P->SetMenuOpen(false); }

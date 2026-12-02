@@ -126,6 +126,18 @@ FSpeedSeatTelemetry::~FSpeedSeatTelemetry()
 	}
 }
 
+void FSpeedSeatTelemetry::SaveMenuSettings() const
+{
+	// only the values the menu changes, the rest of [telemetry] stays as the user wrote it
+	const FString Path = TelemetrySettingsPath();
+	FConfigFile Cfg;
+	Cfg.Read(Path);
+	Cfg.SetString(TEXT("telemetry"), TEXT("enabled"), bEnabled ? TEXT("true") : TEXT("false"));
+	Cfg.SetFloat(TEXT("telemetry"), TEXT("strength"), Strength);
+	Cfg.Dirty = true;
+	Cfg.Write(Path);
+}
+
 void FSpeedSeatTelemetry::LoadSettings()
 {
 	const FString Path = TelemetrySettingsPath();
@@ -165,6 +177,8 @@ void FSpeedSeatTelemetry::LoadSettings()
 	// the first defaults (0.12 / 0.06) were below what the seat can make felt: migrate untouched values
 	if (FMath::IsNearlyEqual(TouchdownGain, 0.12f)) TouchdownGain = 1.0f;
 	if (FMath::IsNearlyEqual(BuffetGain, 0.06f)) BuffetGain = 0.6f;
+	Cfg.GetFloat(S, TEXT("strength"), Strength);
+	Strength = FMath::Clamp(Strength, 0.f, 2.f);
 	bool Inv = false;
 	if (Cfg.GetBool(S, TEXT("invert_pitch"), Inv)) PitchSign = Inv ? -1.f : 1.f;
 	if (Cfg.GetBool(S, TEXT("invert_roll"), Inv)) RollSign = Inv ? -1.f : 1.f;
@@ -181,7 +195,7 @@ FVector2D FSpeedSeatTelemetry::LiveCues(const FFlightModel& M) const
 	const float Lateral = (-A.Y * LateralForceGain + FMath::Sin(FMath::DegreesToRadians(Roll)) * RollGain) * RollSign;
 	// touchdown bump (nose-down jolt) and stall buffet on top
 	const float Buffet = M.StallWarning > 0.3f && !M.bOnGround ? BuffetGain * M.StallWarning * FMath::Sin(BuffetPhase) : 0.f;
-	return FVector2D(Lateral + Buffet * 0.7f, Longitudinal - Bump + Buffet);
+	return FVector2D(Lateral + Buffet * 0.7f, Longitudinal - Bump + Buffet) * Strength;
 }
 
 void FSpeedSeatTelemetry::Tick(float Dt, const FFlightModel& Model, bool bLive, const FVector& PosUe)
