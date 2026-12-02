@@ -304,7 +304,7 @@ def grass_clump(seed, h=0.9, mat="M_LeafGrass", n=4, w=1.2):
         dx, dy = math.cos(a) * w / 2, math.sin(a) * w / 2
         ox, oy = random.uniform(-0.3, 0.3) * w, random.uniform(-0.3, 0.3) * w
         b.face([(ox - dx, oy - dy, 0), (ox + dx, oy + dy, 0), (ox + dx, oy + dy, h), (ox - dx, oy - dy, h)],
-               [(0, 1), (1, 1), (1, 0), (0, 0)], mat)
+               [(0, 0), (1, 0), (1, 1), (0, 1)], mat)   # roots (image bottom) at the ground: it stood upside down (G6)
     return b
 
 

@@ -277,6 +277,13 @@ h = (h - (_lh % 11.0) * 0.42 * ss(0.15, 0.7, (_lh % 11.0) / 11.0) * _lm).astype(
 CRATER_LAKE = 532.0
 _bowl = ss(205, 130, vd)
 h = (h * (1 - _bowl) + (514 + 5 * noise(90, 2, seed=506)) * _bowl).astype(np.float32)
+# lake bed: 0.2 m at the shore, about 3 m on a 30 m wide shelf, then down to 27 m (it was 18 m deep almost everywhere,
+# so the water had one colour, critic R16)
+_ls = vd + 10 * noise(60, 2, seed=615)
+_lbed = CRATER_LAKE - 0.2 - 3.0 * ss(204, 172, _ls) - 24.0 * ss(176, 80, _ls)
+_lw = ss(208, 198, vd)
+h = (h * (1 - _lw) + _lbed * _lw).astype(np.float32)
+LAKE_RIM = ss(CRATER_LAKE - 6.0, CRATER_LAKE - 1.5, h) * ss(CRATER_LAKE + 0.5, CRATER_LAKE, h) * (vd < 230)
 
 lt = coast_d_out / reef_w
 lagoon_floor = -1.2 - 2.6 * ss(0, 0.35, lt) + 0.7 * noise(30, 3, seed=8)
@@ -306,7 +313,12 @@ CAYS = {"castaway_cay": (-3700, -3300, 120), "skull_cay": (-4300, -1700, 160), "
 cn = noise(40, 2, seed=9)
 cn2 = noise(90, 2, seed=19)   # ~110 m lobes on the cay outline
 for (cx, cy, r) in CAYS.values():
-    cd = np.hypot(X - cx, Y - cy) * (1 + 0.3 * cn + 0.6 * cn2)   # irregular outline, not an ellipse (graphics R5.3)
+    _cr = np.hypot(X - cx, Y - cy)
+    _cf = 1 + 0.3 * cn + 0.6 * cn2                               # irregular outline, not an ellipse (graphics R5.3)
+    # further out the noise may only push the shelf down: low values made lone shallow spots 350-540 m away in deep
+    # water, bright cyan patches like decals (graphics R18)
+    _cf = _cf + (np.maximum(_cf, 1.0) - _cf) * ss(2.3 * r, 3.1 * r, _cr)   # the Electra wreck lies at 2.2 r
+    cd = _cr * _cf
     # shelf that keeps falling into the deep sea: the old one ended in a ~40 m wall at 2.5 r, whose grid-stepped face
     # showed through the water as a ring of dark stripes (graphics G4)
     h = np.maximum(h, -1.5 - (cd / r - 1) * 2 - np.maximum(cd / r - 1.5, 0) ** 2 * 8)
@@ -379,6 +391,9 @@ def save_zone(name, chans):
     Image.merge("RGBA", bands).save(os.path.join(OUT, "zones", name))
 
 
+# land without any zone (4 %, all of the southern point and strips behind the beaches) becomes grassland
+_free = landm * np.clip(1 - (beach_palm + rain + dry + cloud + mangrove + grass + plantation + lava), 0, 1) * ss(1.8, 3.2, h)
+grass = np.clip(grass + 0.8 * _free, 0, 1)
 print("zone means", [round(float(np.mean(z)), 4) for z in (beach_palm, rain, dry, cloud, mangrove, grass, plantation, lava)], "landm", float(landm.mean()), "slope med", float(np.median(slope[h > 2])))
 save_zone("zones_a.png", [beach_palm, rain, dry, cloud])
 save_zone("zones_b.png", [mangrove, grass, plantation, lava])
@@ -403,6 +418,14 @@ col = np.broadcast_to(C(0.30, 0.40, 0.14), (N, N, 3)).copy()
 for zone, c in ((rain, C(0.07, 0.15, 0.05)), (dry, C(0.26, 0.29, 0.15)), (cloud, C(0.10, 0.19, 0.08)), (grass, C(0.33, 0.45, 0.16)),
                 (plantation, C(0.30, 0.44, 0.15)), (lava, C(0.20, 0.18, 0.17)), (mangrove * landm, C(0.10, 0.17, 0.07))):
     col = mix(col, c, zone)
+# open land (dry zone, grassland): straw, dark olive scrub and red soil in patches of about 220, 40 and 11 m. The dry
+# zone (23 % of the land) had one even colour and looked like an empty lawn (critic R14)
+_open = landm * np.clip(1 - 1.5 * (rain + cloud + lava + mangrove), 0, 1) * (1 - 0.5 * blend)
+_o1, _o2, _o3 = noise(45, 3, seed=620), noise(260, 2, seed=621), noise(900, 2, seed=622)
+col = mix(col, C(0.40, 0.35, 0.18), ss(0.0, 0.40, _o1 + 0.5 * _o2) * 0.75 * _open)
+col = mix(col, C(0.13, 0.17, 0.065), ss(0.05, 0.45, -0.8 * _o1 + 0.7 * _o2) * 0.80 * _open)
+col = mix(col, C(0.28, 0.165, 0.10), ss(0.30, 0.55, 0.9 * _o2 + 0.5 * _o3 - 0.2 * _o1) * 0.65 * _open)
+col *= (1 + 0.30 * np.clip(_o3, -1, 1) * _open)[..., None]
 # canopy tint: wherever the scatter plants trees, the ground carries a dark crown green too, so the forest still
 # reads from 1-3 km when the tree instances are culled (preset Niedrig on the GTX 965M; graphics R7 / Aufsicht R5)
 # (applied in the landscape material, channel R of T_IslandMasks: only where the dense forest layers really grow)
@@ -417,9 +440,13 @@ _ash = np.sin(h / 2.6 + 3.0 * noise(45, 2, seed=510)) * (0.6 + 0.8 * np.clip(noi
 _ashm = ss(185, 205, vd) * ss(620, 330, vd)
 col = mix(col, C(0.17, 0.145, 0.12), np.clip(_ash - 0.35, 0, 1) * 0.9 * _ashm)
 col *= (1 - 0.35 * np.clip(-_ash, 0, 1) * _ashm)[..., None]
+col = mix(col, C(0.60, 0.56, 0.40), LAKE_RIM * 0.9)       # pale sediment on the shelf: a light rim through the water
 col *= (0.82 + 0.36 * n1)[..., None]
-out_col = np.where((h < 0)[..., None], under, np.where((h < 2.4)[..., None], beach, mix(beach, col, ss(2.4, 4.5, h))))
-land_alpha = ss(2.4, 4.5, h)
+# sand to grass over 20-40 m with sandy and grassy patches (it was a hard line at one height); not at the runway
+_sg = np.maximum(ss(2.4, 6.6, h + 1.5 * noise(150, 2, seed=623) + 0.8 * noise(600, 2, seed=624)), blend)
+_sg = _sg * ss(2.2, 2.8, h)
+out_col = np.where((h < 0)[..., None], under, mix(beach, col, _sg))
+land_alpha = _sg
 os.makedirs(os.path.join(OUT, "textures"), exist_ok=True)
 out_col = mix(out_col, C(0.33, 0.31, 0.27), STREAM * 0.7 * (h > 3) * ss(500, 800, vd))   # no pale stream beds on the volcano
 
@@ -536,8 +563,8 @@ _vbox = np.maximum(np.abs(X - PLAZA[0]), np.abs(Y - PLAZA[1]))
 canopy = canopy * ss(315, 345, _vbox)
 # wet shore around the crater lake
 _shore = h + 1.2 * noise(500, 2, seed=613)
-WETBED = np.maximum(WETBED, ss(CRATER_LAKE + 4.0, CRATER_LAKE + 1.2, _shore) * ss(CRATER_LAKE - 9.0, CRATER_LAKE - 3.0, h) * (vd < 260))
-_msk = [canopy * (h > 1.6), SURF * (h < 0), WETBED, np.clip(lava * 1.3, 0, 1) * ss(1100, 800, vd)]
+WETBED = np.maximum(WETBED, ss(CRATER_LAKE + 4.0, CRATER_LAKE + 1.2, _shore) * ss(CRATER_LAKE - 0.6, CRATER_LAKE - 0.1, h) * (vd < 260))
+_msk = [canopy * (h > 1.6), SURF * (h < 0), WETBED, np.clip(lava * 1.3, 0, 1) * ss(1100, 800, vd) * (1 - LAKE_RIM)]
 # every channel on its own: Pillow multiplies RGB with alpha before it resizes an RGBA image, which erased the forest
 # floor, the surf and the gravel wherever alpha (lava) is 0
 _chan = [Image.fromarray(np.ascontiguousarray((np.clip(c_, 0, 1) * 255).astype(np.uint8).T), "L").resize((4096, 4096), Image.LANCZOS) for c_ in _msk]
