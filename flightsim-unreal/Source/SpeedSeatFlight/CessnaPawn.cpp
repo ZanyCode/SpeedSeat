@@ -531,6 +531,22 @@ void ACessnaPawn::StopTour()
 void ACessnaPawn::UpdateTour(float Dt)
 {
 	TourTime += Dt;
+	{
+		// diagnostics for jerky outside views: per second the worst frame time, roll range and yaw rate range
+		static float Acc = 0.f, MaxDt = 0.f, MinRoll = 999.f, MaxRoll = -999.f, MinR = 999.f, MaxR = -999.f;
+		float Roll, Pitch, Heading;
+		Model.GetEulerDeg(Roll, Pitch, Heading);
+		Acc += Dt; MaxDt = FMath::Max(MaxDt, Dt);
+		MinRoll = FMath::Min(MinRoll, Roll); MaxRoll = FMath::Max(MaxRoll, Roll);
+		const float YawRate = FMath::RadiansToDegrees(Model.Omega.Z);
+		MinR = FMath::Min(MinR, YawRate); MaxR = FMath::Max(MaxR, YawRate);
+		if (Acc >= 1.f)
+		{
+			UE_LOG(LogTemp, Display, TEXT("TourDiag t=%.0f maxdt=%.0fms roll=%.1f..%.1f yawrate=%.1f..%.1f cam=%d alt=%.0f"), TourTime, MaxDt * 1000.f,
+				MinRoll, MaxRoll, MinR, MaxR, int32(CameraMode), -Model.PosNed.Z);
+			Acc = 0.f; MaxDt = 0.f; MinRoll = MinR = 999.f; MaxRoll = MaxR = -999.f;
+		}
+	}
 	// camera: 90 s chase, 60 s cockpit, 45 s slowly circling orbit, repeated
 	const float Cycle = FMath::Fmod(TourTime, 195.f);
 	const EFlightCamera Want = Cycle < 90.f ? EFlightCamera::Chase : Cycle < 150.f ? EFlightCamera::Cockpit : EFlightCamera::Orbit;
@@ -1002,11 +1018,14 @@ void ACessnaPawn::CalcCamera(float DeltaTime, FMinimalViewInfo& Out)
 	{
 		const FVector Fwd = T.GetRotation().GetForwardVector();
 		const FVector Flat = FVector(Fwd.X, Fwd.Y, 0).GetSafeNormal();
-		const FVector Want = Loc - Flat * 1300.f + FVector(0, 0, 350.f);
-		if (!bChaseInit) { ChaseLoc = Want; bChaseInit = true; }
-		ChaseLoc = FMath::VInterpTo(ChaseLoc, Want, DeltaTime, 4.f);
-		Out.Location = ChaseLoc;
-		Out.Rotation = (Loc + FVector(0, 0, 80.f) - ChaseLoc).Rotation();
+		// the camera's offset from the aircraft is smoothed, not its world position: a world-space lag grew with the
+		// speed (14 m at 55 m/s) and one long frame snapped it shut, so the aircraft jumped closer and then drifted
+		// back (Henry, tour video). ChaseLoc now holds the smoothed offset.
+		const FVector WantOff = -Flat * 1300.f + FVector(0, 0, 350.f);
+		if (!bChaseInit) { ChaseLoc = WantOff; bChaseInit = true; }
+		ChaseLoc = FMath::VInterpTo(ChaseLoc, WantOff, FMath::Min(DeltaTime, 1.f / 30.f), 2.5f);
+		Out.Location = Loc + ChaseLoc;
+		Out.Rotation = (FVector(0, 0, 80.f) - ChaseLoc).Rotation();
 		Out.FOV = 68.f;
 		break;
 	}

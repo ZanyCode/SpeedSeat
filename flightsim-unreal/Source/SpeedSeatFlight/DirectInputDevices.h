@@ -40,5 +40,6 @@ private:
 	TUniquePtr<FImpl> Impl;
 	TArray<FJoyDeviceState> Devices;
 	float EnumerateTimer = 0.f;
+	int32 LastRawDeviceCount = -1;
 	void Enumerate();
 };

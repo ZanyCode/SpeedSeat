@@ -63,6 +63,9 @@ FDirectInputDevices::FDirectInputDevices()
 		return;
 	}
 	Enumerate();
+	::UINT Count = 0;
+	GetRawInputDeviceList(nullptr, &Count, sizeof(RAWINPUTDEVICELIST));
+	LastRawDeviceCount = int32(Count);
 }
 
 FDirectInputDevices::~FDirectInputDevices() = default;
@@ -145,11 +148,20 @@ void FDirectInputDevices::Enumerate()
 
 void FDirectInputDevices::Poll(float DeltaSeconds)
 {
+	// Full DirectInput enumeration takes ~100 ms and ran every 3 s: the whole game hung briefly, the chase camera
+	// jumped closer (Henry, tour video). Now a cheap raw-input device count is checked every 2 s, and DirectInput
+	// only enumerates again when that count changes (a wheel or joystick plugged in or out).
 	EnumerateTimer += DeltaSeconds;
-	if (EnumerateTimer > 3.f)
+	if (EnumerateTimer > 2.f)
 	{
 		EnumerateTimer = 0.f;
-		Enumerate();
+		::UINT Count = 0;
+		GetRawInputDeviceList(nullptr, &Count, sizeof(RAWINPUTDEVICELIST));
+		if (int32(Count) != LastRawDeviceCount)
+		{
+			LastRawDeviceCount = int32(Count);
+			Enumerate();
+		}
 	}
 	Devices.SetNum(Impl->Devs.Num());
 	for (int32 i = 0; i < Impl->Devs.Num(); ++i)
