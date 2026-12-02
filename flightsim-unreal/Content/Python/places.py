@@ -136,7 +136,7 @@ def build_eggs(ctx, H, place_fn, rp, log):
             tags += ["Egg", f"EggId:{egg_id}", f"EggName:{name}", f"EggR:{r}", f"EggAgl:{agl}"]
             if egg_id not in {e_["id"] for e_ in eggs_out}:     # for the proof photos (one per egg, Tools/out/eggs_placed.json)
                 eggs_out.append({"id": egg_id, "name": name, "mesh": mesh_name, "x": round(x, 1), "y": round(y, 1), "z": round(z, 2),
-                                 "yaw": round(yaw, 1), "r": r, "agl": agl, "night": night})
+                                 "yaw": round(yaw, 1), "r": r, "agl": agl, "night": night, "anim": anim})
         if anim:
             tags.append(f"Anim:{anim}")
         if night:
@@ -368,7 +368,7 @@ def build(ctx):
     parts = [("SM_Cessna_Airframe", (0, 0, 0)), ("SM_Cessna_Propeller", (236, 0, 0)), ("SM_Cessna_FlapL", (-55.29, -187.5, 112.08)),
              ("SM_Cessna_FlapR", (-55.29, 187.5, 112.08)), ("SM_Cessna_AileronL", (-40.59, -417.5, 118.91)), ("SM_Cessna_AileronR", (-40.59, 417.5, 118.91)),
              ("SM_Cessna_Elevator", (-533, 0, 30)), ("SM_Cessna_Rudder", (-516.1, 0, 36))]
-    for k, (al, la, yaw) in enumerate(((-420, -78, -90), (-405, -78, -90), (-390, -78, -90))):
+    for k, (al, la, yaw) in enumerate(((-445, -80, -90), (-430, -80, -90), (-415, -80, -90), (-398, -78, -70), (-360, -82, -110), (-320, -86, -95))):
         x, y = rp(al, la)
         yawd = rw["heading_deg"] + yaw
         cyw, syw = math.cos(math.radians(yawd)), math.sin(math.radians(yawd))

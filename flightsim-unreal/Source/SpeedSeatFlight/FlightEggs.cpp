@@ -4,6 +4,7 @@
 #include "EngineUtils.h"
 #include "FlightDayNight.h"
 #include "Kismet/GameplayStatics.h"
+#include "Misc/CommandLine.h"
 #include "Misc/ConfigCacheIni.h"
 #include "Misc/Paths.h"
 
@@ -100,7 +101,10 @@ void AFlightEggs::Save() const
 void AFlightEggs::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
-	Time += DeltaSeconds;
+	// photo runs (-shotlist=) freeze the animations at time 0, so a circling shark or turtle is where the proof
+	// photo's camera expects it (Tools/egg_shots.py)
+	static const bool bPhotoRun = FString(FCommandLine::Get()).Contains(TEXT("-shotlist="));
+	if (!bPhotoRun) Time += DeltaSeconds;
 	const bool bNight = AFlightDayNight::NightFactor > 0.5f;
 	for (const FAnim& An : Anims)
 	{

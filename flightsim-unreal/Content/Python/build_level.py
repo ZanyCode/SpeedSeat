@@ -811,6 +811,8 @@ def low_cloud_material(path, noise_tex):
     glow = op(m, A_, op(m, M_, pw(sun, 700.0, 1400), const(m, 6.0, -1200, 1400), -1050, 1400),
               op(m, M_, pw(sun, 24.0, 1500), const(m, 0.30, -1200, 1500), -1050, 1500), -900, 1450)
     em = op(m, M_, op(m, A_, op(m, M_, col, cover, -350, 1100), op(m, M_, tint, glow, -750, 1450), -250, 1200), bright, -100, 1200)
+    # graphics R22 N5: the layer still glowed white at night (moonlight keeps "bright" above 0): dark grey at night
+    em = op(m, M_, em, op(m, S_, const(m, 1.0, -300, 1300), op(m, M_, night_param(m, -500, 1350, "Night"), const(m, 0.92, -500, 1400), -350, 1350), -200, 1320), -50, 1250)
     out(m, em, unreal.MaterialProperty.MP_EMISSIVE_COLOR)
     glow_a = expr(m, unreal.MaterialExpressionSaturate, -600, 1500)
     MEL.connect_material_expressions(glow, "", glow_a, "")

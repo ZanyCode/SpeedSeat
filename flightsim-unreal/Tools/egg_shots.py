@@ -27,7 +27,7 @@ def H(x, y):
 
 
 # distance (m) and height above the egg per egg; the default comes from the egg's find radius
-CLOSE = {"f1": (14, 2.5), "hammock": (12, 3), "bottle": (10, 3), "lighthouse": (90, 45), "shark": (130, 70), "big_shelly": (24, 9),
+CLOSE = {"f1": (14, 2.5), "hammock": (12, 3), "bottle": (10, 3), "lighthouse": (90, 45), "shark": (14, 4), "big_shelly": (16, 7),
          "duck": (40, 12), "catalina": (35, 18), "santa_maria": (40, 20), "electra": (40, 14), "ruin": (45, 20),
          "cane_logo": (5, 430), "letters": (260, 70), "ufo": (450, 110), "observatory": (60, 20), "sea_arch": (120, 25),
          "canyon_race": (90, 40), "kraken": (70, 25), "pirates": (120, 35), "throne": (25, 8), "waterfall": (110, 45)}
@@ -39,6 +39,9 @@ def main():
     L = [f"# one proof picture per easter egg ({len(eggs)}), made by Tools/egg_shots.py from Tools/out/eggs_placed.json"]
     for e in eggs:
         x, y, z = e["x"], e["y"], e["z"]
+        if (e.get("anim") or "").startswith("circle:"):
+            # photo runs freeze the egg animations at time 0 (AFlightEggs): a circling egg sits at base + (radius, 0)
+            x += float(e["anim"].split(":")[1])
         d, up = CLOSE.get(e["id"], (max(20.0, min(e["r"] * 0.35, 120.0)), max(8.0, min(e["r"] * 0.12, 40.0))))
         if e["id"] == "cane_logo":                      # from above, the text runs along 22 deg
             L.append(f"egg_{e['id']}, {x:.0f}, {y:.0f}, {H(x, y) + up:.0f}, 22, -89.9, 70")
