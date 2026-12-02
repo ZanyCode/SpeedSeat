@@ -26,10 +26,19 @@ Requirements: UE 5.8, Visual Studio 2022 Build Tools, Python 3 with numpy/scipy/
 6. Package: `RunUAT BuildCookRun -project=... -platform=Win64 -clientconfig=Development -build -cook -stage -pak -archive -archivedirectory=Build/Package`
 
 Tests: `UnrealEditor-Cmd.exe SpeedSeatFlight.uproject -ExecCmds="Automation RunTests SpeedSeat;Quit" -unattended -nullrhi`
-(13 flight-model tests against the C172 POH and the physics review, plus offline sound renders into `Saved/AudioRender`).
+(21 tests: flight model against the C172 POH and the physics review, sound clips and offline sound renders into `Saved/AudioRender`).
 
-Review screenshots: `UnrealEditor.exe SpeedSeatFlight.uproject /Game/Maps/Island -game -shotlist=Tools/shots/<list>.txt`;
-demo flight with screenshots `-demo=60`, audio recording `-recordaudio=60,name`.
+Review screenshots: `UnrealEditor.exe SpeedSeatFlight.uproject /Game/Maps/Island -game -shotlist=Tools/shots/<list>.txt`
+(photo runs freeze the easter-egg animations; `python Tools/egg_shots.py <list>` writes one proof photo per egg from
+`Tools/out/eggs_placed.json`). Demo flight with screenshots `-demo=60`, audio recording `-recordaudio=60,name`.
+
+Sightseeing flight: `-tour[=seconds]` (default 1800) - the autopilot flies 16 waypoints over all highlights, the camera
+alternates chase / cockpit / orbit, the game quits at the end. Used for the showcase video and the 30-minute endurance
+test; `python Tools/telemetry_check.py 1850 report.json` listens on UDP 20777 meanwhile (stop the SpeedSeat backend first)
+and reports packet rate, format and the longest gap.
+
+Performance (RTX 3050, 1080p, all ten review motifs): Episch 42-77 fps, Niedrig 100-220 fps; table in the review folder
+(`Saved/Kritik/leistung-perf149.md`).
 
 ## Layout
 | Path | What |
