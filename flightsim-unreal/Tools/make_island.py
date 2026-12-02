@@ -443,7 +443,9 @@ col *= (1 - 0.35 * np.clip(-_ash, 0, 1) * _ashm)[..., None]
 col = mix(col, C(0.60, 0.56, 0.40), LAKE_RIM * 0.9)       # pale sediment on the shelf: a light rim through the water
 col *= (0.82 + 0.36 * n1)[..., None]
 # sand to grass over 20-40 m with sandy and grassy patches (it was a hard line at one height); not at the runway
-_sg = np.maximum(ss(2.4, 6.6, h + 1.5 * noise(150, 2, seed=623) + 0.8 * noise(600, 2, seed=624)), blend)
+# by height AND by distance from the shore: low land far inland (the village hinterland at 3-6 m) was sand otherwise
+_sgn = 1.5 * noise(150, 2, seed=623) + 0.8 * noise(600, 2, seed=624)
+_sg = np.maximum.reduce([ss(2.4, 6.6, h + _sgn), ss(25.0, 70.0, coast_d_in + 12.0 * _sgn), blend])
 _sg = _sg * ss(2.2, 2.8, h)
 out_col = np.where((h < 0)[..., None], under, mix(beach, col, _sg))
 land_alpha = _sg
@@ -553,16 +555,22 @@ for st in streets:
 # meadow (critic R14, R17). Rectangles on flat land 140-520 m from the plaza, clear of roads, houses, the runway and
 # each other; the soil and its furrows are painted here, places.py plants the rows and the fences.
 _frng = np.random.default_rng(78)
+_farm = noise(55, 2, seed=630)                 # where the farmland clusters (about 180 m patches)
+_fdir = np.clip(noise(30, 2, seed=631) * 1.6, -1, 1)
 fields = []
 _fyaw = math.degrees(math.atan2(VU[1], VU[0]))
-for _u in np.arange(-480, 481, 34):
-    for _v in np.arange(-60, 541, 34):
+for _u in np.arange(-500, 501, 26):
+    for _v in np.arange(-60, 561, 26):
         _x, _y = vpt(_u + _frng.uniform(-9, 9), _v + _frng.uniform(-9, 9))
         _d = math.hypot(_x - PLAZA[0], _y - PLAZA[1])
-        if not 140 < _d < 520 or _frng.random() > 0.55:
+        # clustered, not a chessboard (first try from above): a low-frequency noise decides where farmland is, every
+        # cluster has its own direction, sizes vary from small plots to long strips
+        _i0, _j0 = int(round((_x + HALF) / SPACING)), int(round((_y + HALF) / SPACING))
+        if not 140 < _d < 540 or _frng.random() > 0.25 + 0.75 * float(ss(-0.25, 0.25, _farm[_i0, _j0])):
             continue
-        _sx, _sy = _frng.uniform(22, 42), _frng.uniform(18, 34)
-        _yw = _fyaw + _frng.uniform(-12, 12)
+        _long = _frng.random() < 0.35
+        _sx, _sy = (_frng.uniform(45, 75), _frng.uniform(12, 20)) if _long else (_frng.uniform(16, 44), _frng.uniform(14, 36))
+        _yw = _fyaw + float(_fdir[_i0, _j0]) * 35 + _frng.uniform(-6, 6)
         _c, _s = math.cos(math.radians(_yw)), math.sin(math.radians(_yw))
         _corners = [(_x + a * _c - b * _s, _y + a * _s + b * _c) for a in (-_sx / 2, 0, _sx / 2) for b in (-_sy / 2, 0, _sy / 2)]
         _hs = [hgt(*p_) for p_ in _corners]
