@@ -413,7 +413,7 @@ void AFlightHUD::NotifyHitBoxClick(FName Box)
 	else if ((S == TEXT("seat_up") || S == TEXT("seat_down")) && P->Telemetry)
 	{
 		FSpeedSeatTelemetry& T = *P->Telemetry;
-		T.Strength = FMath::Clamp(FMath::RoundToFloat((T.Strength + (S == TEXT("seat_up") ? 0.1f : -0.1f)) * 10.f) / 10.f, 0.f, 2.f);
+		T.Strength = FMath::Clamp(FMath::RoundToFloat((T.Strength + (S == TEXT("seat_up") ? 0.1f : -0.1f)) * 10.f) / 10.f, 0.f, 1.5f);   // the backend caps above
 		T.SaveMenuSettings();
 	}
 	else if (S == TEXT("seat_toggle") && P->Telemetry) { P->Telemetry->bEnabled = !P->Telemetry->bEnabled; P->Telemetry->SaveMenuSettings(); }

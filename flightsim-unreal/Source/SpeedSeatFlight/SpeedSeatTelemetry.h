@@ -33,13 +33,13 @@ public:
 	float TouchdownGain = 1.0f;   // backend scales the front cue by 0.07: 3 m/s -> ~20 % pitch pulse
 	float BuffetGain = 0.6f;
 	float RollSign = 1.f;
-	/** Overall seat motion in the pause menu (0..2, 1 = as configured): scales every cue (critic R23: no setting in the game). */
+	/** Overall seat motion in the pause menu (0..1.5, 1 = as configured): scales every cue (critic R23: no setting in the game). */
 	float Strength = 1.f;
 	void SaveMenuSettings() const;
 
 	float LastLongitudinal = 0.f;
 	float LastLateral = 0.f;
-	bool bLastSendOk = false;
+	TAtomic<bool> bLastSendOk{ false };
 
 	void LoadSettings();
 	/** bLive = false while paused / crashed: fade to neutral. PosUe in cm (for teleport detection). */
@@ -75,7 +75,12 @@ private:
 	FSendThread* Sender = nullptr;
 	FRunnableThread* SenderThread = nullptr;
 	FCriticalSection ReadyLock;
-	TArray<uint8> Ready;
-	double ReadyTime = 0.0;
+	// the last two frame samples: the sender interpolates between them one frame late (physics critic R07 P1:
+	// repeating the newest one made 15-17 % duplicates at 44-58 fps, half of all packets at 30 fps)
+	TArray<uint8> Ready, ReadyPrev;
+	double ReadyTime = 0.0, ReadyPrevTime = 0.0;
+	uint32 SendCount = 0;
+	double SendStart = 0.0;
+	float OffTime = 0.f;          // seconds since "Sitz: aus": fade to neutral first, then stop
 	void SendLatest();
 };

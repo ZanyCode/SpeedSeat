@@ -24,7 +24,7 @@ public:
 			Next += Period;
 			const double Wait = Next - FPlatformTime::Seconds();
 			if (Wait > 0.0) FPlatformProcess::SleepNoStats(float(Wait));
-			else if (Wait < -0.25) Next = FPlatformTime::Seconds();   // after a long stall do not burst to catch up
+			else if (Wait < -Period) Next = FPlatformTime::Seconds();   // after a stall send one packet, no burst (P2)
 			Owner.SendLatest();
 		}
 		return 0;
@@ -98,12 +98,37 @@ FSpeedSeatTelemetry::FSpeedSeatTelemetry()
 void FSpeedSeatTelemetry::SendLatest()
 {
 	TArray<uint8> P;
+	const double Now = FPlatformTime::Seconds();
 	{
 		FScopeLock L(&ReadyLock);
 		// nothing new for half a second (game paused in the debugger, loading): send nothing rather than stale data
-		if (Ready.Num() == 0 || FPlatformTime::Seconds() - ReadyTime > 0.5) return;
+		if (Ready.Num() == 0 || Now - ReadyTime > 0.5) return;
 		P = Ready;
+		// one frame late, linear between the last two samples (no extrapolation)
+		const double Span = ReadyTime - ReadyPrevTime;
+		if (ReadyPrev.Num() == Ready.Num() && Span > 1e-4 && Span < 0.25)
+		{
+			const float A = float(FMath::Clamp((Now - Span - ReadyPrevTime) / Span, 0.0, 1.0));
+			const int32 O = F1HeaderSize;
+			auto Lerp = [&](int32 Off)
+			{
+				float X0, X1;
+				FMemory::Memcpy(&X0, ReadyPrev.GetData() + O + Off, 4);
+				FMemory::Memcpy(&X1, Ready.GetData() + O + Off, 4);
+				const float X = X0 + (X1 - X0) * A;
+				FMemory::Memcpy(P.GetData() + O + Off, &X, 4);
+			};
+			for (int32 Off = 0; Off < 24; Off += 4) Lerp(Off);       // position, velocity
+			for (int32 Off = 36; Off < 60; Off += 4) Lerp(Off);      // g-forces, yaw, pitch, roll
+		}
 	}
+	// own session time and frame id per packet (P3)
+	if (SendStart == 0.0) SendStart = Now;
+	const float St = float(Now - SendStart);
+	const uint32 F = SendCount++;
+	FMemory::Memcpy(P.GetData() + 15, &St, 4);
+	FMemory::Memcpy(P.GetData() + 19, &F, 4);
+	FMemory::Memcpy(P.GetData() + 23, &F, 4);
 	int32 Sent = 0;
 	bLastSendOk = Socket->SendTo(P.GetData(), P.Num(), Sent, *Addr) && Sent == P.Num();
 }
@@ -178,7 +203,7 @@ void FSpeedSeatTelemetry::LoadSettings()
 	if (FMath::IsNearlyEqual(TouchdownGain, 0.12f)) TouchdownGain = 1.0f;
 	if (FMath::IsNearlyEqual(BuffetGain, 0.06f)) BuffetGain = 0.6f;
 	Cfg.GetFloat(S, TEXT("strength"), Strength);
-	Strength = FMath::Clamp(Strength, 0.f, 2.f);
+	Strength = FMath::Clamp(Strength, 0.f, 1.5f);
 	bool Inv = false;
 	if (Cfg.GetBool(S, TEXT("invert_pitch"), Inv)) PitchSign = Inv ? -1.f : 1.f;
 	if (Cfg.GetBool(S, TEXT("invert_roll"), Inv)) RollSign = Inv ? -1.f : 1.f;
@@ -200,9 +225,25 @@ FVector2D FSpeedSeatTelemetry::LiveCues(const FFlightModel& M) const
 
 void FSpeedSeatTelemetry::Tick(float Dt, const FFlightModel& Model, bool bLive, const FVector& PosUe)
 {
-	if (!bEnabled || !Socket)
+	if (!Socket)
 	{
 		return;
+	}
+	if (!bEnabled)
+	{
+		// "Sitz: aus" fades the seat to neutral over the fade time, then stops sending (P3)
+		if (OffTime > TelemetryFadeTime + 0.2f) return;
+		OffTime += Dt;
+		bLive = false;
+	}
+	else if (OffTime > 0.f)
+	{
+		// switched on again: start the filters fresh and fade in
+		OffTime = 0.f;
+		Lp1 = Lp2 = FVector(0, 0, -1);
+		From = FVector2D::ZeroVector;
+		Fade = 0.f;
+		bLiveState = !bLive;
 	}
 	SessionTime += Dt;
 	// filter the felt acceleration (Godot: 2 x 10 Hz)
@@ -284,6 +325,8 @@ void FSpeedSeatTelemetry::Send(const FFlightModel& M, const FVector2D& Cues)
 	Put<float>(P, O + 56, FMath::DegreesToRadians(Roll));
 
 	FScopeLock L(&ReadyLock);
+	ReadyPrev = MoveTemp(Ready);
+	ReadyPrevTime = ReadyTime;
 	Ready = P;
 	ReadyTime = FPlatformTime::Seconds();
 }
