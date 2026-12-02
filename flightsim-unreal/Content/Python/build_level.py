@@ -729,7 +729,7 @@ def pool_material(path, normal_tex, noise_tex, flow, lake=False):
         MEL.connect_material_expressions(c, "", p_, "Coordinate")
         n_ = sample(m, normal_tex, p_, -1100, 1200 + 200 * k, normal=True)
         nrm = n_ if nrm is None else op(m, A_, nrm, n_, -900, 1300, "RGB", "RGB")
-    soft = op(m, M_, nrm, const(m, (0.14, 0.14, 1.0) if flow else (0.025, 0.025, 1.0) if lake else (0.07, 0.07, 1.0), -900, 1420), -750, 1350)
+    soft = op(m, M_, nrm, const(m, (0.14, 0.14, 1.0) if flow else (0.05, 0.05, 1.0) if lake else (0.07, 0.07, 1.0), -900, 1420), -750, 1350)
     # ripples smaller than a pixel would only show as a moire grid
     far = smoothstep(m, expr(m, unreal.MaterialExpressionPixelDepth, -900, 1550), *((8000.0, 60000.0) if lake else (2500.0, 14000.0)), -750, 1500)
     n2_ = expr(m, unreal.MaterialExpressionNormalize, -400, 1400)
@@ -740,8 +740,8 @@ def pool_material(path, normal_tex, noise_tex, flow, lake=False):
     out(m, lerp(m, const(m, 0.02 if lake else 0.06, -300, 1000), const(m, 0.6, -300, 1060), foam, -150, 1000), unreal.MaterialProperty.MP_ROUGHNESS)
     out(m, const(m, 0.5, -300, 1120), unreal.MaterialProperty.MP_SPECULAR)
     wo = expr(m, unreal.MaterialExpressionSingleLayerWaterMaterialOutput, 200, 600)
-    for k, (n_a, n_b, v) in enumerate((("Scattering Coefficients", "ScatteringCoefficients", (0.00003, 0.00010, 0.00010) if lake else (0.0002, 0.00035, 0.0003)),
-                                       ("Absorption Coefficients", "AbsorptionCoefficients", (0.0045, 0.00110, 0.00125) if lake else (0.012, 0.006, 0.0075)),
+    for k, (n_a, n_b, v) in enumerate((("Scattering Coefficients", "ScatteringCoefficients", (0.00008, 0.00010, 0.00010) if lake else (0.0002, 0.00035, 0.0003)),
+                                       ("Absorption Coefficients", "AbsorptionCoefficients", (0.0028, 0.00110, 0.00125) if lake else (0.012, 0.006, 0.0075)),
                                        ("Phase G", "PhaseG", 0.1),
                                        ("Color Scale Behind Water", "ColorScaleBehindWater", 1.0))):
         c = const(m, v, 0, 600 + k * 70)
