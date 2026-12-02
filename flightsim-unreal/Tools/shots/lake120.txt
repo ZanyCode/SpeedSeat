@@ -1,0 +1,9 @@
+# crater lake reflections, perf check on the sea
+i_kratersee_nah, 480, 780, 560, 45, -16, 70
+f_krater, 340, 620, 660, 47, -22, 70
+n_krater_oben, 600, 900, 1000, 0, -89, 70
+i2_kratersee_abend@17.8, 480, 780, 560, 45, -16, 70
+01_cessna_lagune, -3058, -3470, 148, 40, -8, 62, -3020, -3440, 140, 38, 18
+r_landzunge, -4300, -900, 300, 40, -20, 70
+k_dorf_tag, -2480, -700, 70, -68, -13, 70
+z_letztes, -2480, -700, 70, -68, -13, 70

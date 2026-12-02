@@ -735,8 +735,8 @@ def pool_material(path, normal_tex, noise_tex, flow, lake=False):
     out(m, lerp(m, const(m, 0.02 if lake else 0.06, -300, 1000), const(m, 0.6, -300, 1060), foam, -150, 1000), unreal.MaterialProperty.MP_ROUGHNESS)
     out(m, const(m, 0.5, -300, 1120), unreal.MaterialProperty.MP_SPECULAR)
     wo = expr(m, unreal.MaterialExpressionSingleLayerWaterMaterialOutput, 200, 600)
-    for k, (n_a, n_b, v) in enumerate((("Scattering Coefficients", "ScatteringCoefficients", (0.00008, 0.00030, 0.00031) if lake else (0.0002, 0.00035, 0.0003)),
-                                       ("Absorption Coefficients", "AbsorptionCoefficients", (0.0040, 0.00080, 0.00068) if lake else (0.012, 0.006, 0.0075)),
+    for k, (n_a, n_b, v) in enumerate((("Scattering Coefficients", "ScatteringCoefficients", (0.00003, 0.00010, 0.00010) if lake else (0.0002, 0.00035, 0.0003)),
+                                       ("Absorption Coefficients", "AbsorptionCoefficients", (0.0045, 0.00110, 0.00125) if lake else (0.012, 0.006, 0.0075)),
                                        ("Phase G", "PhaseG", 0.1),
                                        ("Color Scale Behind Water", "ColorScaleBehindWater", 1.0))):
         c = const(m, v, 0, 600 + k * 70)

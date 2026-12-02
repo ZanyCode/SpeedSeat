@@ -108,7 +108,9 @@ void FFlightGraphics::ApplyPreset(int32 Level, bool bSetResolution, bool bSave)
 	SetCVarF(TEXT("r.LandscapeLOD0DistributionScale"), Level == 0 ? 0.8f : 1.f);
 	// cloud shadows cost 6-7 ms on an RTX 3050 (Episch, 1080p at 67 %, 3 runs each with and without): Kino only
 	SetCVar(TEXT("r.VolumetricCloud.ShadowMap"), Level >= 4 ? 1 : 0);
-	SetCVar(TEXT("r.Water.SingleLayer.Reflection"), Level >= 2 ? 2 : 1);
+	// Hoch: captures and sky only on water (cheap). Episch and Kino: the scene's own reflections (Lumen), otherwise the
+	// crater lake mirrored nothing of its walls (graphics R18 K1, R20 K1)
+	SetCVar(TEXT("r.Water.SingleLayer.Reflection"), Level == 2 ? 2 : 1);
 	// Cinematic: hardware ray traced Lumen where the GPU can (RTX), no other caps.
 	ForceCVar(TEXT("r.Lumen.HardwareRayTracing"), (Level >= 4 && GRHISupportsRayTracing) ? 1 : 0);
 	SetCVarF(TEXT("foliage.LODDistanceScale"), Level == 0 ? 0.8f : Level == 1 ? 0.8f : Level == 2 ? 1.f : Level == 3 ? 1.5f : 2.5f);
