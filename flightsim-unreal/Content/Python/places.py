@@ -74,7 +74,7 @@ EGG_COLORS = {
     "M_FlagBlack": ((0.02, 0.02, 0.02), 0.9), "M_SeatShell": ((0.05, 0.05, 0.06), 0.35), "M_SeatCloth": ((0.75, 0.08, 0.06), 0.8),
     "M_TurtleShell": ((0.22, 0.28, 0.12), 0.6), "M_TurtleSkin": ((0.35, 0.38, 0.28), 0.7), "M_DuckYellow": ((1.0, 0.82, 0.05), 0.35),
     "M_DuckBeak": ((1.0, 0.42, 0.05), 0.4), "M_Black": ((0.02, 0.02, 0.02), 0.4), "M_BottleGlass": ((0.15, 0.45, 0.25), 0.1),
-    "M_Paper": ((0.9, 0.85, 0.7), 0.9), "M_Aluminium": ((0.75, 0.76, 0.78), 0.35), "M_Kraken": ((0.55, 0.12, 0.22), 0.5),
+    "M_Paper": ((0.9, 0.85, 0.7), 0.9), "M_Aluminium": ((0.14, 0.15, 0.13), 0.6), "M_Kraken": ((0.55, 0.12, 0.22), 0.5),
     "M_KrakenEye": ((0.95, 0.85, 0.2), 0.3), "M_UfoMetal": ((0.6, 0.62, 0.66), 0.25), "M_UfoDome": ((0.25, 0.7, 0.5), 0.1),
     "M_ArchRock": ((0.42, 0.38, 0.33), 0.9), "M_RuinStone": ((0.55, 0.5, 0.4), 0.9), "M_CatalinaBlue": ((0.2, 0.3, 0.45), 0.6),
     "M_F1Red": ((0.75, 0.03, 0.03), 0.25), "M_Hammock": ((0.9, 0.3, 0.2), 0.9), "M_Shirt": ((0.3, 0.5, 0.8), 0.9),
@@ -103,7 +103,7 @@ def build_eggs(ctx, H, place_fn, rp, log):
             m = ctx["emissive_material"](f"{mats}/M_E_{slot[2:]}", EGG_EMISSIVE[slot], 2.5)
         elif slot in EGG_COLORS:
             c, r = EGG_COLORS[slot]
-            m = simple_material(f"{mats}/M_E_{slot[2:]}", c, r, metal=1.0 if slot in ("M_UfoMetal", "M_Aluminium") else 0.0)
+            m = simple_material(f"{mats}/M_E_{slot[2:]}", c, r, metal=1.0 if slot == "M_UfoMetal" else 0.35 if slot == "M_Aluminium" else 0.0)   # wrecks: dull, a mirror reflected the white sky
         else:
             c, r = FIXED.get(slot, ((0.6, 0.6, 0.6), 0.7))
             m = simple_material(f"{mats}/M_E_{slot[2:]}", c, r)
@@ -181,7 +181,7 @@ def build_eggs(ctx, H, place_fn, rp, log):
     lh = P["lighthouse"]["pos"]
     m_marker = egg("egg_bottle", lh[0] + 3, lh[1] + 3, H(lh[0], lh[1]) + 0.2, 0, "lighthouse", "Leuchtturm Punta Este", 110, 110, scale=0.3, collide=False)
     hc = cays["hammock_cay"]
-    egg("egg_electra", hc[0] - 120, hc[1] - 160, -1.9, 60, "electra", "Die verschollene Electra", 130, 80, roll=-15, pitch=-9)   # half sunk: tail and one wing out (graphics R5.3)
+    egg("egg_electra", hc[0] - 120, hc[1] - 160, -1.5, 60, "electra", "Die verschollene Electra", 130, 80, roll=-15, pitch=-9)   # half sunk: tail and one wing out (graphics R5.3)
     kx, ky = 1500, 5300
     egg("egg_kraken_head", kx, ky, 0.0, 270, "kraken", "Der Krake", 240, 130, scale=1.4)
     for k in range(8):
@@ -668,6 +668,53 @@ def build(ctx):
              collide=True, pitch=r_.pitch, roll=r_.roll)
         n_belt += 1
     log(f"palm belt: {n_belt} palms")
+
+    # ------------------------------------------------------------------ cays (content R11.5) ---
+    cr_ = random.Random(4714)
+    cube = unreal.load_asset("/Engine/BasicShapes/Cube")
+    n_cp = n_drift = 0
+    for cname, cv in meta["pois"]["cays"].items():
+        ccx, ccy, crad = cv[0], cv[1], cv[2]
+        land = [(ccx + math.cos(a_) * rr, ccy + math.sin(a_) * rr) for a_ in [k * 0.31 for k in range(21)] for rr in range(10, int(crad * 1.6), 9)]
+        dry = [p_ for p_ in land if H(*p_) > 0.9]
+        if not dry or not palms_:
+            continue
+        for g in range(cr_.randint(3, 5)):
+            gx_, gy_ = cr_.choice(dry)
+            for _ in range(cr_.randint(3, 6)):
+                px_, py_ = gx_ + cr_.uniform(-7, 7), gy_ + cr_.uniform(-7, 7)
+                if H(px_, py_) < 0.7:
+                    continue
+                out_ = math.degrees(math.atan2(py_ - ccy, px_ - ccx))
+                r_ = unreal.MathLibrary.compose_rotators(unreal.Rotator(roll=0, pitch=0, yaw=cr_.uniform(0, 360)),
+                                                         unreal.Rotator(roll=0, pitch=-cr_.uniform(5, 20), yaw=out_ + cr_.uniform(-40, 40)))
+                sc = cr_.uniform(0.95, 1.4)
+                inst(cr_.choice(palms_), (px_ * 100, py_ * 100, (H(px_, py_) - 0.3) * 100), r_.yaw, (sc, sc, sc), folder="Places/Cays",
+                     collide=True, pitch=r_.pitch, roll=r_.roll)
+                n_cp += 1
+        # the postcard palm: at the shore, leaning far out over the water
+        shore = [p_ for p_ in land if 0.5 < H(*p_) < 0.9]
+        if shore:
+            px_, py_ = cr_.choice(shore)
+            out_ = math.degrees(math.atan2(py_ - ccy, px_ - ccx))
+            r_ = unreal.MathLibrary.compose_rotators(unreal.Rotator(roll=0, pitch=0, yaw=cr_.uniform(0, 360)),
+                                                     unreal.Rotator(roll=0, pitch=-34, yaw=out_))
+            inst(palms_[0], (px_ * 100, py_ * 100, (H(px_, py_) - 0.4) * 100), r_.yaw, (1.35, 1.35, 1.35), folder="Places/Cays",
+                 collide=True, pitch=r_.pitch, roll=r_.roll)
+            n_cp += 1
+        # driftwood logs and washed-up crates on the beach
+        beach = [p_ for p_ in land if 0.25 < H(*p_) < 1.0]
+        for _ in range(cr_.randint(4, 8) if beach else 0):
+            px_, py_ = cr_.choice(beach)
+            if cr_.random() < 0.6:
+                inst(cyl_, (px_ * 100, py_ * 100, (H(px_, py_) + 0.12) * 100), cr_.uniform(0, 360), (0.28, 0.28, cr_.uniform(1.5, 3.5)) ,
+                     [(0, M("M_WoodDark"))], folder="Places/Cays", pitch=90.0, roll=cr_.uniform(0, 360))
+            else:
+                s_ = cr_.uniform(0.5, 0.9)
+                inst(cube, (px_ * 100, py_ * 100, (H(px_, py_) + s_ * 0.35) * 100), cr_.uniform(0, 360), (s_, s_ * 0.8, s_ * 0.7),
+                     [(0, M("M_Wood"))], folder="Places/Cays", roll=cr_.uniform(-12, 12))
+            n_drift += 1
+    log(f"cays: {n_cp} palms in groups, {n_drift} pieces of driftwood and crates")
 
     # ------------------------------------------------------------------ harbour ---
     # walk from the village centre towards the bay until the water starts, then build the pier out
