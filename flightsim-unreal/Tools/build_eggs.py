@@ -507,7 +507,7 @@ def santa_maria():
     ctr = len(v)
     v.append((-11.0, 0, 3.0))
     keep += [(base + i, base + i + 1, ctr) for i in range(len(st) - 1)]
-    m.add((v, keep), "M_WoodDark", solidify=0.3, recalc=False,
+    m.add((v, keep), "M_WoodDark", solidify=0.3, recalc=False, smooth=True,
           slot_fn=lambda c, n: "M_Wood" if 3.0 < c.z < 3.4 else "M_WoodDark")
     # exposed ribs in the hole
     for x in frange(-4.2, 3.4, 0.7):
@@ -800,7 +800,14 @@ def sea_arch():
             pos += Vector((noise.noise(pos * 0.35) * 1.2, noise.noise(pos * 0.35 + Vector((3, 1, 2))) * 1.2, 0))
             ring.append(tuple(pos))
         rings.append(ring)
-    top = lambda c, nn: "M_CaneDark" if nn.z > 0.75 and c.z > 30 else "M_ArchRock"
+    def top(c, nn):
+        # green cap on top, dark algae at the waterline; the rock gets a real texture in places.py (content R12: the
+        # arch read as beige plastic)
+        if nn.z > 0.75 and c.z > 30:
+            return "M_CaneDark"
+        if c.z < 1.2 + noise.noise(Vector((c.x * 0.2, c.y * 0.2, 1.0))) * 0.8:
+            return "M_Algae"
+        return "M_ArchRock"
     m.add(loft(rings), "M_ArchRock", smooth=True, slot_fn=top)
     # headland the arch grows out of (-Y side) and a sea stack (+Y, offset)
     m.add(ellipsoid((0, -62, 8), (34, 30, 36), 40, 22, 0.22, 4.0, flat_bottom=-6), "M_ArchRock", smooth=True, slot_fn=top)

@@ -76,7 +76,8 @@ EGG_COLORS = {
     "M_DuckBeak": ((1.0, 0.42, 0.05), 0.4), "M_Black": ((0.02, 0.02, 0.02), 0.4), "M_BottleGlass": ((0.15, 0.45, 0.25), 0.1),
     "M_Paper": ((0.9, 0.85, 0.7), 0.9), "M_Aluminium": ((0.14, 0.15, 0.13), 0.6), "M_Kraken": ((0.55, 0.12, 0.22), 0.5),
     "M_KrakenEye": ((0.95, 0.85, 0.2), 0.3), "M_UfoMetal": ((0.6, 0.62, 0.66), 0.25), "M_UfoDome": ((0.25, 0.7, 0.5), 0.1),
-    "M_ArchRock": ((0.42, 0.38, 0.33), 0.9), "M_RuinStone": ((0.55, 0.5, 0.4), 0.9), "M_CatalinaBlue": ((0.2, 0.3, 0.45), 0.6),
+    "M_ArchRock": ((0.42, 0.38, 0.33), 0.9), "M_WoodDark": ((0.10, 0.07, 0.045), 0.85), "M_Wood": ((0.17, 0.12, 0.075), 0.85),   # eggs only: wet, old wood (the wreck looked like cardboard)
+    "M_Algae": ((0.07, 0.11, 0.05), 0.6), "M_RuinStone": ((0.55, 0.5, 0.4), 0.9), "M_CatalinaBlue": ((0.2, 0.3, 0.45), 0.6),
     "M_F1Red": ((0.75, 0.03, 0.03), 0.25), "M_Hammock": ((0.9, 0.3, 0.2), 0.9), "M_Shirt": ((0.3, 0.5, 0.8), 0.9),
     "M_Skin": ((0.75, 0.55, 0.42), 0.7), "M_PilotCap": ((0.1, 0.15, 0.35), 0.8), "M_Shark": ((0.35, 0.38, 0.42), 0.5),
     "M_Dome": ((0.85, 0.86, 0.88), 0.4), "M_LetterWhite": ((0.95, 0.95, 0.92), 0.6),
@@ -101,6 +102,8 @@ def build_eggs(ctx, H, place_fn, rp, log):
             m = ctx["glow_material"](f"{mats}/M_E_{slot[2:]}", EGG_EMISSIVE[slot], 0.005)
         elif slot in EGG_EMISSIVE:
             m = ctx["emissive_material"](f"{mats}/M_E_{slot[2:]}", EGG_EMISSIVE[slot], 2.5)
+        elif slot == "M_ArchRock" and "boulder_material" in ctx:
+            m = ctx["boulder_material"]()        # real rock texture instead of a flat beige (content R12)
         elif slot in EGG_COLORS:
             c, r = EGG_COLORS[slot]
             m = simple_material(f"{mats}/M_E_{slot[2:]}", c, r, metal=1.0 if slot == "M_UfoMetal" else 0.35 if slot == "M_Aluminium" else 0.0)   # wrecks: dull, a mirror reflected the white sky

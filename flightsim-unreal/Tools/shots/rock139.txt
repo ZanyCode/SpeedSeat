@@ -1,0 +1,4 @@
+# one proof picture per easter egg (22), made by Tools/egg_shots.py from Tools/out/eggs_placed.json
+egg_santa_maria, -2860, -2915, 17.8, -8, -25.4, 60
+egg_sea_arch, 731, 4096, 25.0, -105, -11.3, 60
+z_letztes, -2860, -2915, 17.8, -8, -25.4, 60
