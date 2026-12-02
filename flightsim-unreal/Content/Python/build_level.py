@@ -1344,7 +1344,7 @@ def main():
     m_runway = runway_material(f"{mats}/M_Runway", asphalt_d, asphalt_n, markings)
     cessna_mats = {
         "M_Livery": simple_material(f"{mats}/M_CessnaLivery", (1, 1, 1), 0.22, texture=livery, clearcoat=True),
-        "M_Paint": simple_material(f"{mats}/M_CessnaPaint", (0.82, 0.82, 0.8), 0.22, clearcoat=True),
+        "M_Paint": simple_material(f"{mats}/M_CessnaPaint", (0.82, 0.82, 0.8), 0.32, clearcoat=True),   # 0.22 sparkled on the thin tail surfaces
         "M_Stripe": simple_material(f"{mats}/M_CessnaStripe", (0.04, 0.1, 0.32), 0.25),
         "M_StripeRed": simple_material(f"{mats}/M_CessnaRed", (0.55, 0.06, 0.05), 0.25),
         "M_Glass": glass_material(f"{mats}/M_CessnaGlass"),
@@ -1355,7 +1355,7 @@ def main():
         "M_Prop": simple_material(f"{mats}/M_Prop", (0.05, 0.05, 0.05), 0.45),
         "M_PropTip": simple_material(f"{mats}/M_PropTip", (0.85, 0.65, 0.03), 0.4),
         "M_Spinner": simple_material(f"{mats}/M_Spinner", (0.82, 0.82, 0.8), 0.2, clearcoat=True),
-        "M_PaintUnder": simple_material(f"{mats}/M_PaintUnder", (0.62, 0.63, 0.64), 0.7),
+        "M_PaintUnder": simple_material(f"{mats}/M_PaintUnder", (0.80, 0.82, 0.86), 0.45),   # cool tint against the green ground light
         "M_NavRed": emissive_material(f"{mats}/M_NavRed", (1.0, 0.05, 0.03), 1.2, True),
         "M_NavGreen": emissive_material(f"{mats}/M_NavGreen", (0.05, 1.0, 0.25), 1.2, True),
         "M_NavWhite": emissive_material(f"{mats}/M_NavWhite", (1.0, 1.0, 0.95), 1.2, True),
