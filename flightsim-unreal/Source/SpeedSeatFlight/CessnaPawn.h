@@ -118,6 +118,13 @@ private:
 	float DemoWait = 0.f;
 	int32 DemoShot = 0;
 	void UpdateDemo(float Dt);
+	// -tour[=seconds]: sightseeing flight over the island's highlights (default 30 min) for the showcase video;
+	// the autopilot follows waypoints, the camera alternates chase / cockpit / orbit, quits at the end
+	bool bTour = false;
+	float TourDuration = 1800.f;
+	float TourTime = 0.f;
+	int32 TourWp = 0;
+	void UpdateTour(float Dt);
 	// -shotlist=<file>: fixed photo cameras for review screenshots (see Tools/shots/*.txt)
 	struct FShot { FString Name; FVector CamUe; FRotator CamRot; float Fov = 70.f; bool bPlane = false; FVector PlaneNed; float PlaneHeading = 0.f; float PlaneBank = 0.f; };
 	TArray<FShot> Shots;

@@ -184,6 +184,13 @@ void ACessnaPawn::BeginPlay()
 		bAutopilot = true;
 		bHudVisible = false;
 	}
+	if (FParse::Param(Cmd, TEXT("tour")) || FParse::Value(Cmd, TEXT("tour="), TourDuration))
+	{
+		bTour = true;
+		bAutopilot = true;
+		bHudVisible = false;
+		if (TourDuration <= 0.f) TourDuration = 1800.f;
+	}
 	FString ShotFile;
 	if (FParse::Value(Cmd, TEXT("shotlist="), ShotFile, false))
 	{
@@ -394,9 +401,24 @@ void ACessnaPawn::ApplyActions(float Dt)
 	Model.Controls.Trim = FMath::Clamp(Model.Controls.Trim + Input.TrimRate * Dt * 0.25f, -1.f, 1.f);
 }
 
+namespace
+{
+	// Sightseeing route (north m, east m, altitude m): airport, Electra and Hammock Cay, Skull Cay with the galleon,
+	// village, Turtle Cay, sea arch, lighthouse, climb along the east coast, over the crater lake, observatory,
+	// Throne Cay, waterfall, back over the runway. Altitudes rise and fall gradually (C172 climbs ~3.5 m/s).
+	struct FTourWp { float N, E, Alt; };
+	const FTourWp TourRoute[] = {
+		{ -1500.f, -3400.f, 160.f }, { -2550.f, -4250.f, 120.f }, { -4300.f, -1750.f, 140.f }, { -2400.f, -1050.f, 160.f },
+		{ -4000.f, 1800.f, 180.f }, { 700.f, 4150.f, 220.f }, { 2650.f, 3400.f, 320.f }, { 3700.f, 1200.f, 620.f },
+		{ 2300.f, 950.f, 860.f }, { 600.f, 900.f, 880.f }, { -900.f, 700.f, 760.f }, { 2150.f, -1860.f, 480.f },
+		{ 3900.f, -2600.f, 260.f }, { 1500.f, -1200.f, 380.f }, { -350.f, -320.f, 330.f }, { -650.f, -2700.f, 180.f },
+	};
+}
+
 void ACessnaPawn::UpdateAutopilot(float Dt)
 {
 	// Demo autopilot (-autopilot): circles the island at ~300 m for screenshots / videos.
+	// With -tour it follows TourRoute instead.
 	ApTime += Dt;
 	float Roll, Pitch, Heading;
 	Model.GetEulerDeg(Roll, Pitch, Heading);
@@ -406,17 +428,30 @@ void ACessnaPawn::UpdateAutopilot(float Dt)
 	const FVector2D Radial = Dist > 1.f ? P / Dist : FVector2D(1, 0);
 	const FVector2D Tangent(-Radial.Y, Radial.X); // counter-clockwise seen from above? (NED: turns left)
 	const float Correction = FMath::Clamp((Dist - R) / R, -0.6f, 0.6f);
-	const FVector2D Want = (Tangent - Radial * Correction * 1.5f).GetSafeNormal();
+	FVector2D Want = (Tangent - Radial * Correction * 1.5f).GetSafeNormal();
+	float WantAlt = 280.f;
+	if (bTour)
+	{
+		const FTourWp& W = TourRoute[TourWp % UE_ARRAY_COUNT(TourRoute)];
+		const FVector2D To(W.N - P.X, W.E - P.Y);
+		if (To.Size() < 350.f)
+		{
+			++TourWp;
+			UE_LOG(LogTemp, Display, TEXT("Tour: waypoint %d reached at t=%.0f s, alt %.0f m"), TourWp, TourTime, -Model.PosNed.Z);
+		}
+		Want = To.GetSafeNormal();
+		WantAlt = W.Alt;
+	}
 	const float WantHeading = FMath::RadiansToDegrees(FMath::Atan2(Want.Y, Want.X));
 	const float HeadingErr = WrapDeg(WantHeading - Heading);
 	const float WantBank = FMath::Clamp(HeadingErr * 1.2f, -28.f, 28.f);
 	Model.Controls.Aileron = FMath::Clamp(0.04f * (WantBank - Roll) - 0.25f * Model.Omega.X, -1.f, 1.f);
 	const float Alt = -Model.PosNed.Z;
-	const float WantVs = FMath::Clamp((280.f - Alt) * 0.08f, -4.f, 4.f);
+	const float WantVs = FMath::Clamp((WantAlt - Alt) * 0.08f, -4.f, 4.f);
 	const float VsErr = WantVs - VerticalSpeedMs;
 	Model.Controls.Trim = FMath::Clamp(Model.Controls.Trim + VsErr * 0.02f * Dt, -1.f, 1.f);
 	Model.Controls.Elevator = FMath::Clamp(0.06f * VsErr - 0.8f * Model.Omega.Y, -1.f, 1.f);
-	Model.Controls.Throttle = 0.72f;
+	Model.Controls.Throttle = bTour ? (WantAlt - Alt > 40.f ? 1.f : 0.72f) : 0.72f;   // full power on the climbs
 	Model.Controls.Rudder = 0.f;
 	Model.Controls.bWheelRudderAir = true;   // demo autopilot flies coordinated turns
 }
@@ -467,11 +502,34 @@ void ACessnaPawn::UpdateDemo(float Dt)
 	}
 }
 
+void ACessnaPawn::UpdateTour(float Dt)
+{
+	TourTime += Dt;
+	// camera: 90 s chase, 60 s cockpit, 45 s slowly circling orbit, repeated
+	const float Cycle = FMath::Fmod(TourTime, 195.f);
+	const EFlightCamera Want = Cycle < 90.f ? EFlightCamera::Chase : Cycle < 150.f ? EFlightCamera::Cockpit : EFlightCamera::Orbit;
+	if (CameraMode != Want)
+	{
+		CameraMode = Want;
+		bChaseInit = false;
+		OrbitYaw = 200.f;
+		OrbitPitch = -12.f;
+	}
+	if (CameraMode == EFlightCamera::Orbit) OrbitYaw += 6.f * Dt;
+	if (CameraMode == EFlightCamera::Cockpit) LookYaw = 25.f * FMath::Sin(TourTime * 0.15f);
+	if (TourTime > TourDuration)
+	{
+		UE_LOG(LogTemp, Display, TEXT("Tour finished after %.0f s, %d waypoints, quitting"), TourTime, TourWp);
+		if (APlayerController* Pc = Cast<APlayerController>(GetController())) Pc->ConsoleCommand(TEXT("quit"));
+	}
+}
+
 void ACessnaPawn::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 	const float Dt = FMath::Min(DeltaSeconds, 0.1f);
 	if (bDemo) UpdateDemo(Dt);
+	if (bTour) UpdateTour(Dt);
 	if (ShotIndex >= 0) { UpdateShots(Dt); return; }
 
 	APlayerController* Pc = Cast<APlayerController>(GetController());
