@@ -110,7 +110,9 @@ void FFlightGraphics::ApplyPreset(int32 Level, bool bSetResolution, bool bSave)
 	SetCVar(TEXT("r.VolumetricCloud.ShadowMap"), Level >= 4 ? 1 : 0);
 	// Hoch: captures and sky only on water (cheap). Episch and Kino: the scene's own reflections (Lumen), otherwise the
 	// crater lake mirrored nothing of its walls (graphics R18 K1, R20 K1)
-	SetCVar(TEXT("r.Water.SingleLayer.Reflection"), Level == 2 ? 2 : 1);
+	// Episch / Kino: screen-space reflections only (3). The scene's Lumen reflections (1) mirrored the crater walls too,
+	// but left glowing cyan specks in shallow water (graphics R22 N1, R23 N6); SSR keeps the mirrored walls.
+	SetCVar(TEXT("r.Water.SingleLayer.Reflection"), Level == 2 ? 2 : (Level >= 3 ? 3 : 1));
 	// Cinematic: hardware ray traced Lumen where the GPU can (RTX), no other caps.
 	ForceCVar(TEXT("r.Lumen.HardwareRayTracing"), (Level >= 4 && GRHISupportsRayTracing) ? 1 : 0);
 	SetCVarF(TEXT("foliage.LODDistanceScale"), Level == 0 ? 0.8f : Level == 1 ? 0.8f : Level == 2 ? 1.f : Level == 3 ? 1.5f : 2.5f);
