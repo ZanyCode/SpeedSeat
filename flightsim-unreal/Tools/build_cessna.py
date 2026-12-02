@@ -367,12 +367,22 @@ for side in (1, -1):
     wing_objs.append(cylinder_between("Strut", (0.0, side * 0.55, -0.42), (0.15, side * 3.05, WING_Z + 2.55 * math.tan(DIHEDRAL) - 0.07), 0.05, M_PAINT, flatten=0.35))
 
 wing = join(wing_objs, "Wing")
-# underside of the wing a little grey and rougher: the white underside picked up the green ground light (graphics R2/R3)
+# underside of the wing a little grey and rougher: the white underside picked up the green ground light (graphics R2/R3).
+# Flaps and ailerons get the same underside, otherwise they read as separate plates under the wing (graphics R7).
 M_UNDER = mat("M_PaintUnder", (0.70, 0.71, 0.72), 0.7)
-wing.data.materials.append(M_UNDER)
-for p_ in wing.data.polygons:
-    if p_.normal.z < -0.5 and p_.material_index == 0:
-        p_.material_index = len(wing.data.materials) - 1
+
+
+def use_underside(ob):
+    ob.data.materials.append(M_UNDER)
+    for p_ in ob.data.polygons:
+        if p_.normal.z < -0.5 and p_.material_index == 0:
+            p_.material_index = len(ob.data.materials) - 1
+
+
+use_underside(wing)
+for nm_ in ("FlapL", "FlapR", "AileronL", "AileronR"):
+    if nm_ in bpy.data.objects:
+        use_underside(bpy.data.objects[nm_])
 
 # ------------------------------------------------------------------ tail ---
 tail_objs = []
@@ -422,7 +432,7 @@ _x0, _x1 = -2.25, -4.20 - 0.85 * 0.22
 _z0, _z1 = _fus_top(_x0), 0.36 + 0.22 * 1.25
 _dt = lambda x: _z0 + (x - _x0) / (_x1 - _x0) * (_z1 - _z0)
 dorsal = loft("Dorsal", [(x, w, max(_dt(x), _fus_top(x) + 0.002), _fus_top(x) - 0.08, 1.5)
-                         for x, w in ((_x0, 0.004), (-2.8, 0.014), (-3.4, 0.024), (-4.0, 0.031), (_x1 - 0.04, 0.034))],
+                         for x, w in ((_x0, 0.002), (-2.42, 0.006), (-2.8, 0.014), (-3.4, 0.024), (-4.0, 0.031), (_x1 - 0.04, 0.034))],
               14, lambda x, y, z: 0, cap_end=False)
 tail_objs.append(new_obj("Dorsal", dorsal, [M_PAINT]))
 tail = join(tail_objs, "Tail")
@@ -432,6 +442,13 @@ gear_objs = []
 for side in (1, -1):
     # spring steel leg: a band wide fore and aft, thin across (flatten scales the local x = world x here)
     gear_objs.append(cylinder_between("Leg", (-0.35, side * 0.5, -0.5), (-0.35, side * 1.18, -1.0), 0.022, M_PAINT, flatten=3.6))
+    # boarding step on the leg below the door (graphics R1 item 10)
+    bm = bmesh.new()
+    bmesh.ops.create_cube(bm, size=1.0)
+    for v in bm.verts:
+        v.co.x, v.co.y, v.co.z = -0.30 + v.co.x * 0.16, side * 0.76 + v.co.y * 0.10, -0.69 + v.co.z * 0.015
+    gear_objs.append(new_obj("Step", bm, [M_METAL]))
+    gear_objs.append(cylinder_between("StepArm", (-0.33, side * 0.72, -0.67), (-0.30, side * 0.76, -0.685), 0.012, M_METAL, 6))
     gear_objs.append(wheel("Wheel", (-0.35, side * 1.25, -1.0)))
     gear_objs.append(fairing("Pant", (-0.35, side * 1.25, -1.0)))
 gear_objs.append(cylinder_between("NoseLeg", (1.65, 0, -0.45), (1.6, 0, -1.0), 0.04, M_METAL))
