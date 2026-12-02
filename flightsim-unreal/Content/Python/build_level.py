@@ -415,8 +415,13 @@ def water_material(path, n1, n2):
     pd = expr(m, unreal.MaterialExpressionPixelDepth, -900, 900)
     fl = smoothstep(m, pd, 30000.0, 400000.0, -450, 600)
     mixed = lerp(m, flat, const(m, (0.0, 0.0, 1.2), -450, 500), fl, -350, 450)
+    # graphics R22 N3: on Niedrig (material quality Low, no SSR) steep ripples reflect the dark lower half of the
+    # reflection capture at sunset and the near sea showed black spots: half the ripple strength there
+    qs = expr(m, unreal.MaterialExpressionQualitySwitch, -300, 520)
+    MEL.connect_material_expressions(mixed, "", qs, "Default")
+    MEL.connect_material_expressions(op(m, unreal.MaterialExpressionMultiply, mixed, const(m, (0.5, 0.5, 1.0), -450, 580), -350, 560), "", qs, "Low")
     nrm = expr(m, unreal.MaterialExpressionNormalize, -250, 450)
-    MEL.connect_material_expressions(mixed, "", nrm, "VectorInput")
+    MEL.connect_material_expressions(qs, "", nrm, "VectorInput")
     out(m, nrm, unreal.MaterialProperty.MP_NORMAL)
 
     # baked depth map (Tools/make_island.py), mapped like the colour map: 0..1 = 0..30 m
@@ -1441,7 +1446,7 @@ def main():
     lc = sun.light_component
     lc.set_editor_property("intensity", 10.0)
     lc.set_editor_property("atmosphere_sun_light", True)
-    lc.set_editor_property("light_source_angle", 0.53)
+    lc.set_editor_property("light_source_angle", 1.4)       # graphics R22 W2: the sun disc was a small white dot
     lc.set_editor_property("mobility", unreal.ComponentMobility.MOVABLE)
     sun.tags = [unreal.Name("Sun")]
     moon = spawn(unreal.DirectionalLight, (0, 0, 50000), (-40, 20, 0), "Moon")

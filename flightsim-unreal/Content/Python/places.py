@@ -419,6 +419,7 @@ def build(ctx):
         lc_.set_editor_property("attenuation_radius", radius_m * 100.0)
         lc_.set_editor_property("light_color", unreal.Color(r=col[0], g=col[1], b=col[2], a=255))
         lc_.set_editor_property("cast_shadows", False)
+        lc_.set_editor_property("source_radius", 60.0)          # softer pool edge (graphics R22 N4)
         lc_.set_editor_property("mobility", unreal.ComponentMobility.MOVABLE)
         li.tags = [unreal.Name("NightLight")]
         li.set_folder_path("Places/Airport")
@@ -467,7 +468,7 @@ def build(ctx):
         x, y = rp(al, la)
         inst(cyl_, (x * 100, y * 100, elev * 100 + 600), 0, (0.18, 0.18, 12.0), [(0, M("M_Metal"))], folder="Places/Airport")
         inst(sph_, (x * 100, y * 100, elev * 100 + 1220), 0, (0.6, 0.6, 0.35), [(0, lamp_air)], folder="Places/Airport", collide=False)
-        flood(x, y, elev + 11.5, 9000.0, 75.0, (255, 214, 170), "Apron")
+        flood(x, y, elev + 11.5, 5500.0, 110.0, (255, 200, 140), "Apron")   # weaker, warmer, wider fade (N4)
     # hangar: warm light from the open door onto the apron, the tower cab and the windsock lit
     x, y = rp(-262, -110)
     flood(x, y, elev + 6.0, 6000.0, 40.0, (255, 196, 130), "Hangar")
