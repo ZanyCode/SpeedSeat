@@ -345,6 +345,17 @@ for _x, _y in _stacks:
     _t = _t - (_t % 4.0) * 0.6 * ss(0.3, 0.7, _p)             # 4 m ledges (layered basalt)
     h = np.maximum(h, np.where(_d < _r * 2.2, _t - 2, -1e3)).astype(np.float32)
 print("sea stacks", len(_stacks))
+# level ground under the SPEEDSEAT logo in the cane field (places.py: 0.38/0.93 x 520 m from the village, yaw -68, the
+# text runs along 22 deg): the 0.1 m thin letters lay flat at the mean height while the meadow rose 3 m along them, so
+# only "DSEAT" showed (graphics R14, backlog 58)
+_lgx, _lgy, _lga = VILLAGE[0] - 0.38 * 520, VILLAGE[1] + 0.93 * 520, math.radians(22.0)
+_lgu = (X - _lgx) * math.cos(_lga) + (Y - _lgy) * math.sin(_lga)
+_lgv = -(X - _lgx) * math.sin(_lga) + (Y - _lgy) * math.cos(_lga)
+_lgd = np.hypot(np.maximum(np.abs(_lgu) - 118, 0), np.maximum(np.abs(_lgv) - 20, 0))
+_lgw = 1 - ss(0, 35, _lgd)
+_lgt = float(np.median(h[_lgd == 0]))
+h = np.where(is_land, h * (1 - _lgw) + _lgt * _lgw, h).astype(np.float32)
+print(f"cane logo ground levelled at {_lgt:.1f} m")
 h = np.clip(h, -60, 715).astype(np.float32)
 raw = np.clip(np.round(h * 100.0 / Z_SCALE * 128.0 + 32768), 0, 65535).astype("<u2")
 os.makedirs(OUT, exist_ok=True)
@@ -618,7 +629,27 @@ for f_ in fields:
 _track_w = ss(2.4, 1.2, ndimage.distance_transform_edt(~_track) * SPACING) * (1 - _fa)
 out_col = mix(out_col, C(0.40, 0.33, 0.24), _track_w * 0.8 * (h > 1.0))
 print("village fields", len(fields), {c_: sum(1 for f_ in fields if f_["crop"] == c_) for c_ in ("banana", "cane", "garden", "coco")})
-json.dump({"centre": list(VILLAGE), "plaza": [PLAZA[0], PLAZA[1]], "to_bay_deg": math.degrees(_tb), "fields": fields, "streets": [[[round(a, 1), round(b, 1)] for a, b in st] for st in streets],
+# palm belt: tall coconut palms in a band at the back of the beaches, leaning towards the sea - the Caribbean landmark
+# that was missing (content R5.5, R10.3). Stretches with gaps; none on the runway plain, roads, lots, lava or cliffs.
+_pb = ss(5, 11, coast_d_in) * ss(44, 26, coast_d_in) * ss(0.8, 1.6, h) * ss(11, 7, h) * ss(24, 15, slope) * (1 - ss(0.0, 0.05, blend))
+_pb = _pb * ss(-0.30, 0.10, noise(70, 2, seed=640)) * (road_d > 7) * (lava < 0.2)
+_pbr = np.random.default_rng(641)
+_pbc = np.argwhere(_pbr.random((N, N)) < _pb * (SPACING * SPACING / 70.0))
+_cds = ndimage.gaussian_filter(coast_d_in, 4)
+_pgx, _pgy = np.gradient(_cds)
+_lot_pts = [(l_["x"], l_["y"]) for l_ in lots]
+palm_belt, _pgrid = [], {}
+for _i, _j in _pbc[_pbr.permutation(len(_pbc))]:
+    _x, _y = -HALF + _i * SPACING + _pbr.uniform(-1, 1), -HALF + _j * SPACING + _pbr.uniform(-1, 1)
+    _k = (int(_x // 6), int(_y // 6))
+    if any(math.hypot(_x - q[0], _y - q[1]) < 5.5 for a in (-1, 0, 1) for b in (-1, 0, 1) for q in _pgrid.get((_k[0] + a, _k[1] + b), ())):
+        continue
+    if any(math.hypot(_x - q[0], _y - q[1]) < 14 for q in _lot_pts):
+        continue
+    _pgrid.setdefault(_k, []).append((_x, _y))
+    palm_belt.append([round(_x, 1), round(_y, 1), round(math.degrees(math.atan2(-_pgy[_i, _j], -_pgx[_i, _j])), 0)])
+print("palm belt", len(palm_belt))
+json.dump({"centre": list(VILLAGE), "plaza": [PLAZA[0], PLAZA[1]], "to_bay_deg": math.degrees(_tb), "fields": fields, "palm_belt": palm_belt, "streets": [[[round(a, 1), round(b, 1)] for a, b in st] for st in streets],
            "lots": lots}, open(os.path.join(OUT, "village_layout.json"), "w"))
 print("village lots", len(lots), "streets", len(streets))
 

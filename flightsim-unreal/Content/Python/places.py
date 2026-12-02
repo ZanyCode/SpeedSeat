@@ -552,6 +552,21 @@ def build(ctx):
         keep.append(((f_["x"], f_["y"]), (f_["sx"] / 2 + 3, f_["sy"] / 2 + 3, f_["yaw"])))
     log(f"village fields: {len(lay.get('fields', []))}, {n_plants} plants, {n_fence} fence sides")
 
+    # ------------------------------------------------------------------ palm belt along the beaches ---
+    palms_ = [veg_[n_] for n_ in ("SM_Palm_A", "SM_Palm_B") if veg_.get(n_)]
+    pr = random.Random(4712)
+    n_belt = 0
+    for (bx, by, sea) in lay.get("palm_belt", []) if palms_ else []:
+        lean = pr.uniform(6, 22)
+        # spin the crown about the trunk first, then lean the trunk towards the sea (pitch < 0 tilts +Z towards +X)
+        r_ = unreal.MathLibrary.compose_rotators(unreal.Rotator(roll=0, pitch=0, yaw=pr.uniform(0, 360)),
+                                                 unreal.Rotator(roll=0, pitch=-lean, yaw=sea + pr.uniform(-25, 25)))
+        sc = pr.uniform(1.05, 1.5)
+        inst(pr.choice(palms_), (bx * 100, by * 100, (H(bx, by) - 0.3) * 100), r_.yaw, (sc, sc, sc), folder="Places/PalmBelt",
+             collide=True, pitch=r_.pitch, roll=r_.roll)
+        n_belt += 1
+    log(f"palm belt: {n_belt} palms")
+
     # ------------------------------------------------------------------ harbour ---
     # walk from the village centre towards the bay until the water starts, then build the pier out
     x, y = VX, VY

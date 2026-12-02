@@ -517,9 +517,9 @@ def window_material(path, noise_tex):
     wp = expr(m, unreal.MaterialExpressionWorldPosition, -1400, 300)
     uv = op(m, unreal.MaterialExpressionDivide, mask(m, wp, "rg", -1250, 300), const(m, 1700.0, -1250, 360), -1100, 300)
     n = sample(m, noise_tex, uv, -950, 300)
-    lit = smoothstep(m, mask(m, n, "r", -800, 300), 0.42, 0.46, -650, 300)
+    lit = smoothstep(m, mask(m, n, "r", -800, 300), 0.36, 0.40, -650, 300)
     glow = op(m, unreal.MaterialExpressionMultiply, op(m, unreal.MaterialExpressionMultiply, lit, night_param(m, -650, 420, "Lamps"), -500, 350),
-              const(m, (9.0, 5.6, 2.4), -500, 450), -350, 400)
+              const(m, (30.0, 18.0, 7.5), -500, 450), -350, 400)
     out(m, glow, unreal.MaterialProperty.MP_EMISSIVE_COLOR)
     finish(m)
     return m
