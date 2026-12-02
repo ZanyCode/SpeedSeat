@@ -133,9 +133,12 @@ def loft(name, sections, n, mat_fn, cap_start=True, cap_end=True, uv_box=None):
             f.material_index = mat_fn(c.x, c.y, c.z)
             if uv_layer:
                 x0, x1, z0, z1 = uv_box
+                right_side = c.y < 0
                 for l in f.loops:
                     co = l.vert.co
-                    l[uv_layer].uv = ((co.x - x0) / (x1 - x0), (co.z - z0) / (z1 - z0))
+                    u = (co.x - x0) / (x1 - x0)
+                    u = 0.5 + 0.5 * (1.0 - u) if right_side else 0.5 * u
+                    l[uv_layer].uv = (u, (co.z - z0) / (z1 - z0))
     if cap_start:
         f = bm.faces.new(list(reversed(rings[0])))
         f.material_index = mat_fn(sections[0][0], 0, 0)
@@ -249,9 +252,9 @@ def fairing(name, center):
         taper = 1.0 if x > 0 else (1.0 - 0.55 * (-x) ** 1.5)
         v.co.y *= 0.12 * taper
         v.co.z = v.co.z * 0.26 * (1.0 if x > 0 else (1.0 - 0.35 * (-x) ** 1.5)) + (0.0 if x > 0 else 0.05 * (-x) ** 2)
-    bmesh.ops.delete(bm, geom=[v for v in bm.verts if v.co.z < -0.13], context="VERTS")
+    bmesh.ops.delete(bm, geom=[v for v in bm.verts if v.co.z < -0.205], context="VERTS")
     ob = new_obj(name, bm, [M_PAINT])
-    ob.location = (center[0], center[1], center[2] + 0.06)
+    ob.location = (center[0], center[1], center[2] + 0.02)
     return ob
 
 
@@ -389,8 +392,8 @@ tail_objs.append(fin)
 ru_hinge = Vector((-4.20 - 1.55 * 0.62, 0, 0.36))
 parts["Rudder"] = {"hinge": list(ru_hinge), "axis": [0, 0, 1], "hinge_top": [-5.05 - 0.70 * 0.62 + 0.0, 0, 1.61]}
 # dorsal fin: a smooth fillet that grows out of the fuselage top into the fin's leading edge (was a separate bulge)
-dorsal = loft("Dorsal", [(-2.4, 0.01, 0.75, 0.72, 2), (-3.2, 0.05, 0.66, 0.50, 2.2), (-3.9, 0.08, 0.78, 0.42, 2.4),
-                         (-4.25, 0.095, 1.05, 0.38, 2.6), (-4.32, 0.02, 1.10, 0.38, 2.0)], 14, lambda x, y, z: 0)
+dorsal = loft("Dorsal", [(-2.7, 0.01, 0.735, 0.70, 2), (-3.4, 0.05, 0.75, 0.50, 2.2), (-4.1, 0.075, 0.775, 0.42, 2.4),
+                         (-4.55, 0.06, 0.82, 0.40, 2.4), (-4.62, 0.01, 0.84, 0.40, 2.0)], 14, lambda x, y, z: 0)
 tail_objs.append(new_obj("Dorsal", dorsal, [M_PAINT]))
 tail = join(tail_objs, "Tail")
 
@@ -407,14 +410,16 @@ gear = join(gear_objs, "Gear")
 
 # ------------------------------------------------------------------ nose details (graphics Cessna close-up: smooth egg) ---
 nose_objs = []
-for sy in (0.17, -0.17):
-    # air intake: dark oval opening with a lip, either side of the spinner
+for sy in (0.20, -0.20):
+    # air intake: dark flat oval low beside the spinner (round ones with lips read as eyes, graphics R2)
     bm = bmesh.new()
     bmesh.ops.create_circle(bm, cap_ends=True, segments=20, radius=1.0)
     for v in bm.verts:
-        v.co.x, v.co.y, v.co.z = 2.312, sy + v.co.x * 0.075, -0.04 + v.co.y * 0.055
-    nose_objs.append(new_obj("Intake", bm, [M_TIRE]))   # on the flat nose bowl in front of the cowling (x 2.30)
-    nose_objs.append(cylinder_between("IntakeLip", (2.29, sy, -0.04), (2.315, sy, -0.04), 0.085, M_PAINT, 20, flatten=0.7))
+        v.co.x, v.co.y, v.co.z = 2.312, sy + v.co.x * 0.085, -0.10 + v.co.y * 0.035
+    nose_objs.append(new_obj("Intake", bm, [M_TIRE]))
+sp_fixed = loft("SpinnerFixed", [(2.36 + 0.28, 0.005, 0.005, -0.005, 2), (2.36 + 0.22, 0.10, 0.10, -0.10, 2),
+                                 (2.36 + 0.10, 0.17, 0.17, -0.17, 2), (2.36 - 0.06, 0.19, 0.19, -0.19, 2)], 24, lambda x, y, z: 0)
+nose_objs.append(new_obj("SpinnerFixed", sp_fixed, [M_SPINNER]))
 # exhaust stack, lower right of the cowling
 nose_objs.append(cylinder_between("Exhaust", (1.55, -0.22, -0.40), (1.40, -0.25, -0.56), 0.032, M_METAL, 10))
 # cowling seam just behind the spinner and the cowl/fuselage joint: thin dark rings slightly proud of the skin
@@ -430,9 +435,10 @@ for sx, w, top, bot in ((2.10, 0.465, 0.40, -0.48), (1.30, 0.565, 0.61, -0.565))
 # landing light in the cowl nose bowl
 bm = bmesh.new()
 bmesh.ops.create_circle(bm, cap_ends=True, segments=16, radius=1.0)
-for v in bm.verts:
-    v.co.x, v.co.y, v.co.z = 2.312, 0.0 + v.co.x * 0.035, -0.20 + v.co.y * 0.025
-nose_objs.append(new_obj("LandingLight", bm, [M_GLASS]))
+le_, ch_, z_ = wing_station(2.2)
+for v in bm.verts:   # landing light in the left wing leading edge
+    v.co.x, v.co.y, v.co.z = le_ + 0.005, 2.2 + v.co.x * 0.09, z_ + v.co.y * 0.035
+nose_objs.append(new_obj("LandingLight", bm, [M_NAVWHITE]))
 # antennas: COM whip on the roof and a VOR V on the fin
 nose_objs.append(cylinder_between("ComAnt", (-0.9, 0, 1.06), (-1.25, 0, 1.42), 0.008, M_TIRE, 6))
 nose_objs.append(cylinder_between("VorL", (-4.4, 0.0, 1.0), (-4.6, 0.45, 1.05), 0.006, M_METAL, 6))
@@ -441,7 +447,7 @@ nose_objs.append(cylinder_between("VorR", (-4.4, 0.0, 1.0), (-4.6, -0.45, 1.05),
 for side, m_ in ((1, M_NAVRED), (-1, M_NAVGREEN)):
     le, ch, z = wing_station(5.5)
     bm = bmesh.new()
-    bmesh.ops.create_uvsphere(bm, u_segments=12, v_segments=8, radius=0.045)
+    bmesh.ops.create_uvsphere(bm, u_segments=12, v_segments=8, radius=0.028)
     for v in bm.verts:
         v.co.x += le - 0.05
         v.co.y += side * 5.6

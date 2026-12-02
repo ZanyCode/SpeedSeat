@@ -3,7 +3,7 @@ import os
 import sys
 
 import numpy as np
-from PIL import Image, ImageFilter
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 W, H = 4096, 1024
 X0, X1, Z0, Z1 = -5.8, 2.35, -0.65, 1.15
@@ -32,7 +32,42 @@ img[pin & nose_fade & (xs < 1.7)] = red
 for px in np.arange(-5.2, 2.0, 0.92):
     col = int((px - X0) / (X1 - X0) * W)
     img[:, col:col + 1] *= 0.93
-im = Image.fromarray((np.clip(img, 0, 1) ** (1 / 1.0) * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(1.2))
+# light weathering: exhaust soot streak along the lower right cowling and a little grime low on the belly
+soot = np.exp(-((zs + 0.42) / 0.07) ** 2) * np.clip((1.45 - xs) / 1.6, 0, 1) * np.clip((xs + 0.6) / 0.6, 0, 1)
+grime = np.clip((-0.25 - zs) / 0.35, 0, 1) * 0.08
+base = Image.fromarray((np.clip(img * (1 - 0.18 * soot[..., None] - grime[..., None]), 0, 1) * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(1.2))
+
+
+def px(x, z):
+    return int((x - X0) / (X1 - X0) * W), int((Z1 - z) / (Z1 - Z0) * H)
+
+
+def side_image(mirror_text):
+    """One fuselage side: door outline, handle, step, registration (graphics Cessna close-up: plain plastic)."""
+    im = base.copy()
+    d = ImageDraw.Draw(im)
+    seam = (118, 120, 122)
+    d.rounded_rectangle([px(-0.55, 0.98), px(0.55, -0.42)], radius=22, outline=seam, width=3)      # door
+    d.rounded_rectangle([px(-1.75, 0.98), px(-0.65, -0.30)], radius=22, outline=seam, width=3)     # rear door / baggage
+    d.rectangle([px(0.22, 0.22), px(0.38, 0.17)], fill=(150, 152, 156))                            # handle recess
+    for x in np.arange(-5.0, 1.9, 0.115):                                                          # rivet rows
+        for zz in (-0.40, 0.98):
+            cx, cy = px(x, zz)
+            d.ellipse([cx - 2, cy - 2, cx + 2, cy + 2], fill=(200, 201, 203))
+    txt = Image.new("RGBA", (900, 160), (0, 0, 0, 0))
+    font = ImageFont.truetype("C:/Windows/Fonts/arialbd.ttf", 130)
+    ImageDraw.Draw(txt).text((10, 5), "N172SS", font=font, fill=(20, 32, 70, 255))
+    if mirror_text:
+        txt = txt.transpose(Image.FLIP_LEFT_RIGHT)
+    x0, y0 = px(-3.9, 0.06)
+    im.paste(txt, (x0, y0), txt)
+    return im
+
+
+left, right = side_image(True), side_image(False)
+im = Image.new("RGB", (W * 2, H))
+im.paste(left, (0, 0))
+im.paste(right.transpose(Image.FLIP_LEFT_RIGHT), (W, 0))
 os.makedirs(os.path.dirname(out), exist_ok=True)
 im.save(out)
 print(out)
