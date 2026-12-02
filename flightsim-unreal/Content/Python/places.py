@@ -77,7 +77,7 @@ EGG_COLORS = {
     "M_Paper": ((0.9, 0.85, 0.7), 0.9), "M_Aluminium": ((0.14, 0.15, 0.13), 0.6), "M_Kraken": ((0.55, 0.12, 0.22), 0.5),
     "M_KrakenEye": ((0.95, 0.85, 0.2), 0.3), "M_UfoMetal": ((0.6, 0.62, 0.66), 0.25), "M_UfoDome": ((0.25, 0.7, 0.5), 0.1),
     "M_ArchRock": ((0.42, 0.38, 0.33), 0.9), "M_WoodDark": ((0.10, 0.07, 0.045), 0.85), "M_Wood": ((0.17, 0.12, 0.075), 0.85),   # eggs only: wet, old wood (the wreck looked like cardboard)
-    "M_Algae": ((0.07, 0.11, 0.05), 0.6), "M_RuinStone": ((0.55, 0.5, 0.4), 0.9), "M_CatalinaBlue": ((0.13, 0.17, 0.22), 0.75),
+    "M_Algae": ((0.035, 0.045, 0.025), 0.7), "M_RuinStone": ((0.55, 0.5, 0.4), 0.9), "M_CatalinaBlue": ((0.13, 0.17, 0.22), 0.75),
     "M_F1Red": ((0.75, 0.03, 0.03), 0.25), "M_Hammock": ((0.9, 0.3, 0.2), 0.9), "M_Shirt": ((0.3, 0.5, 0.8), 0.9),
     "M_Skin": ((0.75, 0.55, 0.42), 0.7), "M_PilotCap": ((0.1, 0.15, 0.35), 0.8), "M_Shark": ((0.35, 0.38, 0.42), 0.5),
     "M_Dome": ((0.85, 0.86, 0.88), 0.4), "M_LetterWhite": ((0.95, 0.95, 0.92), 0.6),
@@ -184,7 +184,16 @@ def build_eggs(ctx, H, place_fn, rp, log):
     lh = P["lighthouse"]["pos"]
     m_marker = egg("egg_bottle", lh[0] + 3, lh[1] + 3, H(lh[0], lh[1]) + 0.2, 0, "lighthouse", "Leuchtturm Punta Este", 110, 110, scale=0.3, collide=False)
     hc = cays["hammock_cay"]
-    egg("egg_electra", hc[0] - 120, hc[1] - 160, -1.5, 60, "electra", "Die verschollene Electra", 130, 80, roll=-15, pitch=-9)   # half sunk: tail and one wing out (graphics R5.3)
+    # the Electra rests on the sand in ~2 m of water off Hammock Cay: belly on the ground, cabin roof, tail and one
+    # wing above the surface (main critic R20: it floated on top)
+    ex_, ey_ = hc[0] - 120, hc[1] - 160
+    for k in range(500):
+        a_, r_ = k * 2.399, 60 + k * 0.6
+        tx_, ty_ = hc[0] + math.cos(a_) * r_, hc[1] + math.sin(a_) * r_
+        if all(-2.3 < H(tx_ + math.cos(math.radians(60)) * t_, ty_ + math.sin(math.radians(60)) * t_) < -1.6 for t_ in (-5, 0, 5)):
+            ex_, ey_ = tx_, ty_
+            break
+    egg("egg_electra", ex_, ey_, H(ex_, ey_) - 0.3, 60, "electra", "Die verschollene Electra", 130, 80, roll=-15, pitch=-9)
     kx, ky = 1500, 5300
     egg("egg_kraken_head", kx, ky, 0.0, 270, "kraken", "Der Krake", 240, 130, scale=1.4)
     for k in range(8):

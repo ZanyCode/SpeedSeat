@@ -105,9 +105,6 @@ def electra():
             return "M_TowerGlass"                     # cockpit side windows
         if -0.2 < c.x < 0.6 and n.y > 0.9 and c.z < zc + 0.35:
             return "M_Black"                          # cabin door outline (left side)
-        # rust and growth in patches, mostly low on the fuselage where the water reaches (main critic R19)
-        if math.sin(c.x * 2.3 + c.y * 1.7) + math.cos(c.z * 4.1 - c.x * 1.3) > (0.9 if c.z < zc - 0.3 else 1.45):
-            return "M_Rust"
         return "M_Aluminium"
     m.add(loft(rings), "M_Aluminium", smooth=True, slot_fn=fus_slot)
     dih = math.tan(math.radians(5))
@@ -830,7 +827,8 @@ def sea_arch():
             rr = r0 + 2.0 * noise.noise(Vector((math.cos(a) * 3, math.sin(a) * 3, cx * 0.1)))
             pts.append((rr, a))
         rr_ = [[(cx + r * math.cos(a), cy + r * math.sin(a), 0.1) for r, a in pts], [(cx + (r + 5) * math.cos(a), cy + (r + 5) * math.sin(a), 0.1) for r, a in pts]]
-        m.add(loft(rr_, False, False), "M_LetterWhite", solidify=0.15, recalc=False)
+        if False:      # the opaque white rings read as plates (graphics R23 R1); the sea's own shore foam is enough
+            m.add(loft(rr_, False, False), "M_LetterWhite", solidify=0.15, recalc=False)
     # seabirds on ledges / circling
     rnd = random.Random(11)
     for i in range(12):
