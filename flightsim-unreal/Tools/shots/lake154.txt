@@ -1,0 +1,5 @@
+# crater lake shore
+n_krater_oben, 600, 900, 1000, 0, -89, 70
+f_krater, 340, 620, 660, 47, -22, 70
+i_kratersee_nah, 480, 780, 560, 45, -16, 70
+z_letztes, 340, 620, 660, 47, -22, 70

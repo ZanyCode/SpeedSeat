@@ -279,10 +279,21 @@ _bowl = ss(205, 130, vd)
 h = (h * (1 - _bowl) + (514 + 5 * noise(90, 2, seed=506)) * _bowl).astype(np.float32)
 # lake bed: 0.2 m at the shore, about 3 m on a 30 m wide shelf, then down to 27 m (it was 18 m deep almost everywhere,
 # so the water had one colour, critic R16)
-_ls = vd + 10 * noise(60, 2, seed=615)
+# shore no longer a circle (content R11-R13, graphics K2): the shore radius varies with the angle (smooth periodic
+# lobes), a rocky spur reaches 45 m into the lake on the north-west side, and the shelf is wider on the east
+_th = np.arctan2(Y - VOLC[1], X - VOLC[0])
+_lob = (0.55 * np.sin(2 * _th + 0.7) + 0.35 * np.sin(3 * _th + 2.1) + 0.25 * np.sin(5 * _th + 4.0) + 0.15 * np.sin(7 * _th + 1.3))
+_spur = np.exp(-((np.angle(np.exp(1j * (_th - math.radians(135)))) / math.radians(9)) ** 2) * (205.0 / np.maximum(vd, 60.0)) ** 2)
+_shore = 205.0 - 16.0 * np.maximum(_lob, 0) - 45.0 * _spur
+_ls = vd + 10 * noise(60, 2, seed=615) + (205.0 - _shore) + 14.0 * np.cos(_th - math.radians(-20))
 _lbed = CRATER_LAKE - 0.2 - 3.0 * ss(204, 172, _ls) - 24.0 * ss(176, 80, _ls)
-_lw = ss(208, 198, vd)
+_lw = ss(_shore + 3, _shore - 7, vd)
 h = (h * (1 - _lw) + _lbed * _lw).astype(np.float32)
+# the land between the new shore and the old circle: a low beach / rock shelf rising from the water to the wall,
+# blended softly (a hard mask cut the spur out as a square notch, lake153)
+_lt = CRATER_LAKE + 0.4 + np.maximum(vd - _shore, 0) * 0.3 + 4.0 * _spur * ss(_shore, _shore + 30, vd)
+_lw2 = ss(_shore - 4, _shore + 4, vd) * ss(214, 204, vd) * ss(204.5, 200, _shore)
+h = np.maximum(h, h * (1 - _lw2) + _lt * _lw2).astype(np.float32)
 # pale sediment on the shelf fading out over the last 2.4 m of depth: at the waterline it shone through almost no water as a bright
 # green seam (graphics R21 K3); there the darker wet bed meets the shore
 LAKE_RIM = ss(CRATER_LAKE - 6.0, CRATER_LAKE - 2.5, h) * ss(CRATER_LAKE - 0.3, CRATER_LAKE - 2.4, h) * (vd < 230)
