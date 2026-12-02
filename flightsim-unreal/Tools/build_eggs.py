@@ -105,6 +105,9 @@ def electra():
             return "M_TowerGlass"                     # cockpit side windows
         if -0.2 < c.x < 0.6 and n.y > 0.9 and c.z < zc + 0.35:
             return "M_Black"                          # cabin door outline (left side)
+        # rust and growth in patches, mostly low on the fuselage where the water reaches (main critic R19)
+        if math.sin(c.x * 2.3 + c.y * 1.7) + math.cos(c.z * 4.1 - c.x * 1.3) > (0.9 if c.z < zc - 0.3 else 1.45):
+            return "M_Rust"
         return "M_Aluminium"
     m.add(loft(rings), "M_Aluminium", smooth=True, slot_fn=fus_slot)
     dih = math.tan(math.radians(5))
@@ -343,12 +346,14 @@ def galleon():
         r = R_(c.x)
         if c.z > r - 0.12 and n.z > 0.6:
             return "M_ShipGold"                     # gold rail cap
-        if 2.7 < c.z < 3.3 and abs(n.z) < 0.6:
-            return "M_ShipGold"                     # wale stripe
-        if r - 1.0 < c.z < r - 0.55 and abs(n.z) < 0.6 and abs(c.y) > 1.0:
-            return "M_ShipGold"                     # upper stripe
         return "M_ShipHull"
-    m.add(loft(rings), "M_ShipHull", smooth=False, slot_fn=hslot)
+    m.add(loft(rings), "M_ShipHull", smooth=True, slot_fn=hslot)          # smooth: the faceted hull read as a box (main critic R19)
+    # wale and upper stripe as thin mouldings along the hull: painted by face they turned whole tall faces at the
+    # rail steps into big yellow rectangles (main critic R19)
+    for s_ in (1, -1):
+        for zz, x0, x1 in ((3.0, -18.6, 18.0), (5.9, -6.0, 9.0)):
+            pts = [(x, s_ * (hull_y(B_(x), D_(x), R_(x), zz) + 0.06), zz) for x in frange(x0, x1, 0.8)]
+            m.add(tube(pts, 0.14, 6), "M_ShipGold")
     # stern gallery
     for z0 in (6.2, 8.8):
         m.add(box(-19.35, -18.95, -3.2, 3.2, z0, z0 + 1.8), "M_ShipGold")
@@ -383,6 +388,15 @@ def galleon():
         else:      # lateen mizzen
             m.add(tube([(x - 7.0, 0, 9.0), (x + 4.5, 0, 22.0)], 0.16, 6), "M_ShipHull")
             tri_sail(m, (x - 6.6, 0.2, 9.4), (x + 4.2, 0.2, 21.6), (x + 1.2, 0.2, 8.4), 0.6, "M_Sail")
+    # standing rigging: shrouds from the tops down to the rails, so the masts do not stand alone (main critic R19)
+    for i, (x, h, rr) in enumerate(masts):
+        zt = h * 0.56
+        for s_ in (1, -1):
+            for k in range(4):
+                xs = x - 1.2 + k * 0.8
+                yr = hull_y(B_(xs), D_(xs), R_(xs), R_(xs) - 0.2) * s_
+                m.add(tube([(xs, yr, R_(xs) - 0.2), (x, s_ * 1.4, zt)], 0.06, 4), "M_Sail")
+        m.add(tube([(x, 0, h * 0.97), (x + (6.0 if i < 2 else -6.0), 0, R_(x + (6.0 if i < 2 else -6.0)) + 0.2)], 0.07, 4), "M_Sail")   # stay
     # bowsprit + jib
     m.add(tube([(16.5, 0, 6.6), (30.0, 0, 11.6)], (0.4, 0.16), 8), "M_ShipHull")
     tri_sail(m, (29.0, 0.0, 11.1), (10.8, 0.0, 26.0), (18.5, 0.0, 8.6), 0.7, "M_Sail")
