@@ -528,6 +528,21 @@ def santa_maria():
         b = cr(beam, x, 1) * 0.86 - 0.3
         y1 = b if not (-4.0 < x < 3.0) else rnd.uniform(-0.5, 1.2)
         m.add(box(x - 0.22, x + 0.22, -b, y1, 3.3, 3.45), "M_Wood")
+    # wales: heavy planks along the hull (a carrack's typical horizontal ribs), broken where the side is torn open,
+    # so the hull no longer reads as a smooth box (content R13, main critic R20)
+    for s_ in (1, -1):
+        for zz in (1.6, 2.6, 3.6):
+            seg = []
+            for x in frange(-10.6, 10.8, 0.6):
+                b_, d_, r_ = cr(beam, x, 1), _pl(keel, x), _pl(rail, x)
+                if zz > r_ - 0.2 or (s_ > 0 and hole(Vector((x, 1.0, zz)))):
+                    if len(seg) > 1:
+                        m.add(tube(seg, 0.12, 5), "M_Wood")
+                    seg = []
+                    continue
+                seg.append((x, s_ * (hull_y(b_, d_, r_, zz, 0.86) + 0.08), zz))
+            if len(seg) > 1:
+                m.add(tube(seg, 0.12, 5), "M_Wood")
     # castles' decks
     m.add(box(-10.8, -7.0, -2.6, 2.6, 6.1, 6.25), "M_Wood")
     m.add(box(6.8, 10.5, -2.4, 2.4, 6.0, 6.15), "M_Wood")

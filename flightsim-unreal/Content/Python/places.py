@@ -772,6 +772,7 @@ def build(ctx):
     # villagers on the streets, the plaza, the pier and the beach; boats pulled up on the sand with fishermen;
     # chickens and washing lines in the yards; more cars on the streets
     lr = random.Random(4713)
+    beached = []
     n_ppl = n_boat = n_chk = n_wash = n_car = 0
 
     def villager(px, py, yaw=None, walk=None):
@@ -831,15 +832,16 @@ def build(ctx):
         if nm not in meshes:
             continue
         yw = math.degrees(to_bay) + 180 + lr.uniform(-25, 25)          # bow up the beach
-        a = spawn(unreal.StaticMeshActor, (bx_ * 100, by_ * 100, (H(bx_, by_) - 0.35) * 100), (lr.uniform(2, 5), yw, lr.uniform(-9, 9)),
-                  f"BeachedBoat_{n_boat}")
-        a.static_mesh_component.set_static_mesh(meshes[nm])
-        for i, sm in enumerate(meshes[nm].static_materials):
+        over_ = []
+        for i_, sm in enumerate(meshes[nm].static_materials):
             slot = str(sm.material_slot_name).split(".")[0]
             if slot in VARIANTS:
-                a.static_mesh_component.set_material(i, M(slot, lr.choice(VARIANTS[slot])))
-        a.set_folder_path("Places/Village")
+                over_.append((i_, M(slot, lr.choice(VARIANTS[slot]))))
+        # instanced like the other props (the spawned actors did not show up in the game)
+        inst(meshes[nm], (bx_ * 100, by_ * 100, (H(bx_, by_) + 0.85) * 100), yw, (1.0, 1.0, 1.0), over_, folder="Places/Village",
+             pitch=lr.uniform(2, 5), roll=lr.uniform(-9, 9))
         occupied.append((bx_, by_, 4.5))
+        beached.append([round(bx_, 1), round(by_, 1), round(yw, 0)])
         n_boat += 1
         if lr.random() < 0.5:
             villager(bx_ + math.cos(to_bay + 1.2) * 2.6, by_ + math.sin(to_bay + 1.2) * 2.6, yw + 90, False)
@@ -881,6 +883,7 @@ def build(ctx):
         if lr.random() < 0.3:
             villager(lot["x"] + fx * 7 + lr.uniform(-2, 2), lot["y"] + fy * 7 + lr.uniform(-2, 2))
     log(f"village life: {n_ppl} people, {n_boat} beached boats, {n_chk} chickens, {n_wash} washing lines, {n_car} extra cars")
+    json.dump(beached, open(os.path.join(tools_out, "beached_boats.json"), "w"))       # for the photo of the boats
 
     # waterfall: terrain (basin, brook, channel above the lip) from Tools/make_island.py, water meshes fitted to it by
     # Tools/build_waterfall.py (origin = the POI at sea level, world axes)
