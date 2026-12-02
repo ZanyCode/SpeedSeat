@@ -1,0 +1,9 @@
+# R24/R21 fixes: Electra motif camera, Santa Maria, arch, Niedrig village
+10_electra, -2590, -4289, 25, 50, -8, 60
+egg_santa_maria, -2860, -2915, 17.8, -8, -25.4, 60
+egg_sea_arch, 731, 4096, 25.0, -105, -11.3, 60
+egg_catalina, -2890, -2256, 15.0, 27, -25.9, 60
+03_dorf, -2140, -1510, 45, 112, -8, 70
+k_dorf_tag, -2480, -700, 70, -68, -13, 70
+09_dorf_nacht@21.5, -2480, -700, 70, -68, -13, 70
+z_letztes, -2480, -700, 70, -68, -13, 70

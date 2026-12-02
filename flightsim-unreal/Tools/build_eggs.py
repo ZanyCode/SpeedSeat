@@ -556,8 +556,10 @@ def santa_maria():
     sl = sail(m, 7.95, -4.6, 4.6, 13.4, 7.2, 0.8, "M_Paper", 1.05, 12, 10, torn, cross)
     # main mast broken off; the top lies over the starboard side into the water
     m.add(tube([(-0.5, 0, 0), (-0.5, 0, 6.5), (-0.35, 0.1, 7.6)], (0.45, 0.32), 8), "M_Wood")
-    m.add(tube([(-0.8, -0.6, 7.0), (-5.0, -6.0, 3.0), (-8.5, -10.5, -0.6)], (0.36, 0.24), 8), "M_Wood")
-    m.add(tube([(-5.8, -10.5, 0.5), (-3.8, -2.6, 4.6)], 0.12, 6), "M_Wood")           # its yard
+    # the broken top lies over the side and ends at the waterline (the wreck sits 2.2 m deep: local z 2.2 = surface);
+    # under water it showed as a cyan stroke (main critic R20/R21)
+    m.add(tube([(-0.8, -0.6, 7.0), (-4.0, -4.6, 4.6), (-6.2, -7.4, 2.9)], (0.36, 0.28), 8), "M_Wood")
+    m.add(tube([(-5.2, -7.6, 3.2), (-3.2, -2.6, 5.4)], 0.12, 6), "M_Wood")            # its yard
     m.add(tube([(-8.2, 0, 3.0), (-8.2, 0, 5.4), (-8.1, 0.1, 6.0)], (0.25, 0.2), 6), "M_Wood")   # mizzen stump
     m.add(tube([(10.5, 0, 5.5), (17.0, 0, 8.5)], (0.25, 0.12), 6), "M_Wood")          # bowsprit
     # loose rigging hanging down
@@ -825,7 +827,7 @@ def sea_arch():
         # green cap on top, dark algae at the waterline; the rock gets a real texture in places.py (content R12: the
         # arch read as beige plastic)
         if nn.z > 0.75 and c.z > 30:
-            return "M_CaneDark"
+            return "M_ArchMoss"            # dark scrub, not a bright green polygon (graphics R24)
         if c.z < 1.2 + noise.noise(Vector((c.x * 0.2, c.y * 0.2, 1.0))) * 0.8:
             return "M_Algae"
         return "M_ArchRock"

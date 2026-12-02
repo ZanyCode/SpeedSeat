@@ -16,7 +16,7 @@ WALL_COLORS = [(0.93, 0.62, 0.62), (0.98, 0.86, 0.45), (0.45, 0.78, 0.75), (0.95
                (0.75, 0.66, 0.88), (0.98, 0.72, 0.45), (0.55, 0.70, 0.92), (0.92, 0.80, 0.68), (0.85, 0.45, 0.42)]
 ROOF_COLORS = [(0.55, 0.13, 0.08), (0.20, 0.42, 0.28), (0.18, 0.32, 0.55), (0.42, 0.42, 0.42), (0.62, 0.30, 0.15), (0.75, 0.75, 0.72)]
 SHUTTER_COLORS = [(0.10, 0.45, 0.30), (0.12, 0.35, 0.62), (0.92, 0.92, 0.9), (0.05, 0.55, 0.55), (0.55, 0.12, 0.1), (0.3, 0.2, 0.12)]
-HULL_COLORS = [(0.85, 0.2, 0.15), (0.12, 0.45, 0.75), (0.95, 0.75, 0.15), (0.15, 0.55, 0.35), (0.9, 0.9, 0.88)]
+HULL_COLORS = [(0.55, 0.16, 0.12), (0.12, 0.28, 0.42), (0.62, 0.50, 0.18), (0.14, 0.34, 0.24), (0.72, 0.72, 0.68)]   # weathered paint (graphics R24: toy colours)
 SIGN_COLORS = [(0.8, 0.1, 0.08), (0.95, 0.75, 0.1), (0.1, 0.35, 0.75), (0.1, 0.55, 0.3)]
 SKIN_COLORS = [(0.36, 0.22, 0.14), (0.25, 0.15, 0.09), (0.55, 0.38, 0.26), (0.45, 0.3, 0.2), (0.7, 0.52, 0.4)]
 SHIRT_COLORS = [(0.95, 0.95, 0.92), (0.85, 0.15, 0.12), (0.1, 0.4, 0.75), (0.98, 0.8, 0.2), (0.2, 0.6, 0.35), (0.95, 0.5, 0.65),
@@ -74,14 +74,14 @@ EGG_COLORS = {
     "M_FlagBlack": ((0.02, 0.02, 0.02), 0.9), "M_SeatShell": ((0.05, 0.05, 0.06), 0.35), "M_SeatCloth": ((0.75, 0.08, 0.06), 0.8),
     "M_TurtleShell": ((0.22, 0.28, 0.12), 0.6), "M_TurtleSkin": ((0.35, 0.38, 0.28), 0.7), "M_DuckYellow": ((1.0, 0.82, 0.05), 0.35),
     "M_DuckBeak": ((1.0, 0.42, 0.05), 0.4), "M_Black": ((0.02, 0.02, 0.02), 0.4), "M_BottleGlass": ((0.15, 0.45, 0.25), 0.1),
-    "M_Paper": ((0.9, 0.85, 0.7), 0.9), "M_Aluminium": ((0.14, 0.15, 0.13), 0.6), "M_Kraken": ((0.55, 0.12, 0.22), 0.5),
+    "M_Paper": ((0.9, 0.85, 0.7), 0.9), "M_Aluminium": ((0.16, 0.13, 0.10), 0.65), "M_Kraken": ((0.55, 0.12, 0.22), 0.5),
     "M_KrakenEye": ((0.95, 0.85, 0.2), 0.3), "M_UfoMetal": ((0.6, 0.62, 0.66), 0.25), "M_UfoDome": ((0.25, 0.7, 0.5), 0.1),
     "M_ArchRock": ((0.42, 0.38, 0.33), 0.9), "M_WoodDark": ((0.10, 0.07, 0.045), 0.85), "M_Wood": ((0.17, 0.12, 0.075), 0.85),   # eggs only: wet, old wood (the wreck looked like cardboard)
     "M_Algae": ((0.035, 0.045, 0.025), 0.7), "M_RuinStone": ((0.55, 0.5, 0.4), 0.9), "M_CatalinaBlue": ((0.13, 0.17, 0.22), 0.75),
     "M_F1Red": ((0.75, 0.03, 0.03), 0.25), "M_Hammock": ((0.9, 0.3, 0.2), 0.9), "M_Shirt": ((0.3, 0.5, 0.8), 0.9),
     "M_Skin": ((0.75, 0.55, 0.42), 0.7), "M_PilotCap": ((0.1, 0.15, 0.35), 0.8), "M_Shark": ((0.35, 0.38, 0.42), 0.5),
     "M_Dome": ((0.85, 0.86, 0.88), 0.4), "M_LetterWhite": ((0.95, 0.95, 0.92), 0.6),
-    "M_SandText": ((0.55, 0.48, 0.36), 0.95), "M_CaneDark": ((0.12, 0.22, 0.06), 0.9),
+    "M_SandText": ((0.55, 0.48, 0.36), 0.95), "M_CaneDark": ((0.12, 0.22, 0.06), 0.9), "M_ArchMoss": ((0.05, 0.07, 0.03), 0.9),
     "M_Coral": ((0.42, 0.10, 0.08), 0.85), "M_CoralB": ((0.38, 0.28, 0.08), 0.9),   # darker, saturated (graphics R22 N2: pastel toys)
 }
 EGG_TEXTURED = {"M_TurtleShell": "plaster", "M_TurtleSkin": "plaster", "M_Shark": "plaster", "M_Sail": "plaster", "M_Paper": "plaster",
@@ -328,6 +328,9 @@ def build(ctx):
                 comp.set_collision_profile_name("NoCollision")
             # small village life is invisible from a few hundred metres: cull it there (Niedrig cost 1.6 ms otherwise)
             cull_m = {"person_walk": 450, "person_stand": 450, "chicken": 150, "laundry_line": 400}.get(b["mesh"].get_name())
+            # field crops and garden plants: invisible as single plants beyond ~700 m, the painted soil carries the
+            # fields there (main critic R21: Niedrig village above 8 ms)
+            cull_m = cull_m or {"Places/Fields": 700, "Places/Gardens": 600}.get(b["folder"])
             if cull_m:
                 comp.set_cull_distances(int(cull_m * 0.85 * 100), int(cull_m * 100))
                 comp.set_collision_profile_name("NoCollision")
@@ -617,8 +620,9 @@ def build(ctx):
             inst(sph, (lx * 100, ly * 100, gz * 100 + 500), 0, (0.35, 0.35, 0.35), [(0, lamp_m)], folder="Places/Lamps", collide=False)
             li = spawn(unreal.PointLight, (lx * 100, ly * 100, gz * 100 + 470), (0, 0, 0), f"LampLight_{nl}")
             lc_ = li.point_light_component
-            lc_.set_editor_property("intensity", 900.0)
-            lc_.set_editor_property("attenuation_radius", 2200.0)
+            lc_.set_editor_property("intensity", 700.0)
+            lc_.set_editor_property("attenuation_radius", 3000.0)        # wider, softer fade (graphics R24: hard pools on Niedrig)
+            lc_.set_editor_property("source_radius", 40.0)
             lc_.set_editor_property("light_color", unreal.Color(r=255, g=190, b=120, a=255))
             lc_.set_editor_property("cast_shadows", False)
             lc_.set_editor_property("mobility", unreal.ComponentMobility.MOVABLE)
