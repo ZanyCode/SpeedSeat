@@ -84,6 +84,8 @@ EGG_COLORS = {
     "M_SandText": ((0.55, 0.48, 0.36), 0.95), "M_CaneDark": ((0.12, 0.22, 0.06), 0.9),
     "M_Coral": ((0.42, 0.10, 0.08), 0.85), "M_CoralB": ((0.38, 0.28, 0.08), 0.9),   # darker, saturated (graphics R22 N2: pastel toys)
 }
+EGG_TEXTURED = {"M_TurtleShell": "plaster", "M_TurtleSkin": "plaster", "M_Shark": "plaster", "M_Sail": "plaster", "M_Paper": "plaster",
+                "M_ShipHull": "planks", "M_WoodDark": "planks", "M_Wood": "planks", "M_CatalinaBlue": "plaster", "M_Aluminium": "plaster"}
 EGG_EMISSIVE = {"M_RingOrange": (1.0, 0.45, 0.05), "M_UfoLight": (0.3, 1.0, 0.5), "M_UfoBeam": (0.3, 1.0, 0.6), "M_RbRed": (1.0, 0.1, 0.1), "M_RbOrange": (1.0, 0.5, 0.1),
                 "M_RbYellow": (1.0, 0.95, 0.2), "M_RbGreen": (0.2, 1.0, 0.3), "M_RbBlue": (0.2, 0.4, 1.0), "M_RbViolet": (0.6, 0.2, 1.0)}
 
@@ -104,6 +106,10 @@ def build_eggs(ctx, H, place_fn, rp, log):
             m = ctx["emissive_material"](f"{mats}/M_E_{slot[2:]}", EGG_EMISSIVE[slot], 2.5)
         elif slot == "M_ArchRock" and "boulder_material" in ctx:
             m = ctx["boulder_material"]()        # real rock texture instead of a flat beige (content R12)
+        elif slot in EGG_TEXTURED and slot in EGG_COLORS and "tinted_material" in ctx:
+            # detail texture + normal instead of a flat colour (graphics R23 N7: turtle, shark fin, sails, hulls)
+            c, r = EGG_COLORS[slot]
+            m = ctx["tinted_material"](f"{mats}/M_ET_{slot[2:]}", c, r, EGG_TEXTURED[slot])
         elif slot in EGG_COLORS:
             c, r = EGG_COLORS[slot]
             m = simple_material(f"{mats}/M_E_{slot[2:]}", c, r, metal=1.0 if slot == "M_UfoMetal" else 0.35 if slot == "M_Aluminium" else 0.0)   # wrecks: dull, a mirror reflected the white sky
