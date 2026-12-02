@@ -62,6 +62,8 @@ M_SPINNER = mat("M_Spinner", (0.86, 0.86, 0.84), 0.25)
 M_NAVRED = mat("M_NavRed", (0.9, 0.05, 0.03), 0.2)
 M_NAVGREEN = mat("M_NavGreen", (0.05, 0.9, 0.2), 0.2)
 M_NAVWHITE = mat("M_NavWhite", (0.95, 0.95, 0.9), 0.2)
+M_BEACON = mat("M_Beacon", (0.5, 0.05, 0.03), 0.2)
+M_STROBE = mat("M_Strobe", (0.9, 0.9, 0.9), 0.2)
 M_DISC = mat("M_PropDisc", (0.1, 0.1, 0.1), 0.5, 0.0, 0.15)
 
 
@@ -488,6 +490,21 @@ for v in bm.verts:
     v.co.x += -5.80
     v.co.z += 0.30
 nose_objs.append(new_obj("TailLight", bm, [M_NAVWHITE]))
+bm = bmesh.new()
+bmesh.ops.create_uvsphere(bm, u_segments=12, v_segments=8, radius=0.035)
+for v in bm.verts:
+    v.co.z = v.co.z * 1.4 + 0.36 + 1.25 + 0.02
+    v.co.x += -5.05 - 0.15
+nose_objs.append(new_obj("Beacon", bm, [M_BEACON]))
+for side in (1, -1):
+    le, ch, z = wing_station(5.5)
+    bm = bmesh.new()
+    bmesh.ops.create_uvsphere(bm, u_segments=10, v_segments=6, radius=0.022)
+    for v in bm.verts:
+        v.co.x += le - 0.20
+        v.co.y += side * 5.6
+        v.co.z += z
+    nose_objs.append(new_obj("Strobe", bm, [M_STROBE]))
 nose = join(nose_objs, "NoseDetails")
 
 # ------------------------------------------------------------------ interior ---

@@ -567,6 +567,24 @@ def emissive_material(path, color, strength=5.0, night_boost=False):
     return m
 
 
+def flash_material(path, color, strength, period, duty, offset=0.0):
+    """Anti-collision light: dark lens, short bright flash every `period` seconds (beacon, wing strobes)."""
+    m = new_material(path)
+    out(m, const(m, tuple(c * 0.4 for c in color)), unreal.MaterialProperty.MP_BASE_COLOR)
+    t = expr(m, unreal.MaterialExpressionTime, -900, 200)
+    ph = op(m, unreal.MaterialExpressionAdd, op(m, unreal.MaterialExpressionMultiply, t, const(m, 1.0 / period, -900, 260), -700, 220),
+            const(m, offset, -700, 300), -550, 240)
+    fr = expr(m, unreal.MaterialExpressionFrac, -400, 240)
+    MEL.connect_material_expressions(ph, "", fr, "")
+    # 1 inside the first `duty` of each period, 0 after
+    pulse = op(m, unreal.MaterialExpressionSubtract, const(m, 1.0, -250, 300), smoothstep(m, fr, duty * 0.4, duty, -250, 240), -150, 260)
+    em = op(m, unreal.MaterialExpressionMultiply, const(m, tuple(c * strength for c in color), -250, 120), pulse, -100, 160)
+    out(m, em, unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    out(m, const(m, 0.3, 0, 240), unreal.MaterialProperty.MP_ROUGHNESS)
+    finish(m)
+    return m
+
+
 def day_factor(m, x, y, night=0.03):
     """1 by day, `night` once the lamps are on: unlit materials would glow in the dark otherwise."""
     # already dim at sunset (Lamps about 0.5), like everything around it
@@ -1359,6 +1377,8 @@ def main():
         "M_NavRed": emissive_material(f"{mats}/M_NavRed", (1.0, 0.05, 0.03), 1.2, True),
         "M_NavGreen": emissive_material(f"{mats}/M_NavGreen", (0.05, 1.0, 0.25), 1.2, True),
         "M_NavWhite": emissive_material(f"{mats}/M_NavWhite", (1.0, 1.0, 0.95), 1.2, True),
+        "M_Beacon": flash_material(f"{mats}/M_Beacon", (1.0, 0.06, 0.02), 40.0, 1.1, 0.12),
+        "M_Strobe": flash_material(f"{mats}/M_Strobe", (1.0, 1.0, 1.0), 90.0, 1.4, 0.05, 0.5),
         "M_PropDisc": prop_disc_material(f"{mats}/M_PropDisc"),
     }
     # cockpit (Tools/make_panel.py + build_cockpit.py)
