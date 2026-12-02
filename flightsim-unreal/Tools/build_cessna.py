@@ -405,9 +405,23 @@ parts["Rudder"] = {"hinge": list(ru_hinge), "axis": [0, 0, 1], "hinge_top": [-5.
 # (graphics R4: it was a box as wide as the fuselage back)
 # top edge one straight line from the fuselage back behind the rear window to the fin leading edge (x -4.5, z 0.80):
 # the extra support points made a V notch and a second tip (graphics R5)
-_dt = lambda x: 0.79 + (x + 2.4) / (-4.5 + 2.4) * (0.80 - 0.79)
-dorsal = loft("Dorsal", [(-2.4, 0.004, _dt(-2.4), 0.74, 1.6), (-3.0, 0.014, _dt(-3.0), 0.58, 1.5), (-3.6, 0.024, _dt(-3.6), 0.47, 1.4),
-                         (-4.2, 0.032, _dt(-4.2), 0.38, 1.4), (-4.5, 0.034, _dt(-4.5), 0.37, 1.4)], 14, lambda x, y, z: 0, cap_end=False)
+# graphics R6: the line was level at roof height while the fuselage falls away (a tall board at the back). Now it
+# starts ON the fuselage surface 40 cm behind the rear window (x -2.25) and runs straight to the fin leading edge at
+# 22 % of the fin height (fin root z 0.36, height 1.25, LE x -4.20 - 0.85 * 0.22); height above the skin grows
+# steadily from 0 to ~22 cm.
+def _fus_top(x):
+    for (xa, _, ta, _, _), (xb, _, tb, _, _) in zip(FUS, FUS[1:]):
+        if xb <= x <= xa:
+            return ta + (x - xa) / (xb - xa) * (tb - ta)
+    return FUS[-1][2]
+
+
+_x0, _x1 = -2.25, -4.20 - 0.85 * 0.22
+_z0, _z1 = _fus_top(_x0), 0.36 + 0.22 * 1.25
+_dt = lambda x: _z0 + (x - _x0) / (_x1 - _x0) * (_z1 - _z0)
+dorsal = loft("Dorsal", [(x, w, max(_dt(x), _fus_top(x) + 0.002), _fus_top(x) - 0.08, 1.5)
+                         for x, w in ((_x0, 0.004), (-2.8, 0.014), (-3.4, 0.024), (-4.0, 0.031), (_x1 - 0.04, 0.034))],
+              14, lambda x, y, z: 0, cap_end=False)
 tail_objs.append(new_obj("Dorsal", dorsal, [M_PAINT]))
 tail = join(tail_objs, "Tail")
 
