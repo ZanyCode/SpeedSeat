@@ -373,6 +373,87 @@ def build(ctx):
             if "lamp_glow_material" in ctx:
                 inst(unreal.load_asset("/Engine/BasicShapes/Sphere"), (x * 100, y * 100, elev * 100 + 41), 0, (0.2, 0.2, 0.2),
                      [(0, ctx["lamp_glow_material"](f"{mats}/M_B_RunwayGlow", (1.0, 0.93, 0.75)))], folder="Places/Airport", collide=False)
+    # ---- dusk set (main critic R13-R18, motif 07): threshold and end bars, PAPI lights, blue taxiway edge, apron
+    # floodlights, a lit hangar and windsock. Glows use the additive lamp material (about 3 px wide at any distance),
+    # floodlights are point lights that the day/night cycle switches on (tag NightLight).
+    sph_ = unreal.load_asset("/Engine/BasicShapes/Sphere")
+    cyl_ = unreal.load_asset("/Engine/BasicShapes/Cylinder")
+    n_glow = n_flood = 0
+
+    def glow(x, y, z, name, col, s=0.2):
+        nonlocal n_glow
+        if "lamp_glow_material" in ctx:
+            inst(sph_, (x * 100, y * 100, z * 100), 0, (s, s, s), [(0, ctx["lamp_glow_material"](f"{mats}/M_B_{name}", col))],
+                 folder="Places/Airport", collide=False)
+            n_glow += 1
+
+    def flood(x, y, z, inten, radius_m, col, name):
+        nonlocal n_flood
+        li = spawn(unreal.PointLight, (x * 100, y * 100, z * 100), (0, 0, 0), f"AirportLight_{name}_{n_flood}")
+        lc_ = li.point_light_component
+        lc_.set_editor_property("intensity", inten)
+        lc_.set_editor_property("attenuation_radius", radius_m * 100.0)
+        lc_.set_editor_property("light_color", unreal.Color(r=col[0], g=col[1], b=col[2], a=255))
+        lc_.set_editor_property("cast_shadows", False)
+        lc_.set_editor_property("mobility", unreal.ComponentMobility.MOVABLE)
+        li.tags = [unreal.Name("NightLight")]
+        li.set_folder_path("Places/Airport")
+        n_flood += 1
+
+    W = rw["width"]
+    for sgn in (1, -1):
+        end = sgn * rw["length"] / 2
+        for k in range(12):
+            la = -W / 2 - 1.5 + k * (W + 3) / 11
+            x, y = rp(end + sgn * 3.0, la)                      # green threshold bar before the landing end
+            glow(x, y, elev + 0.4, "ThresholdGreen", (0.15, 1.0, 0.35))
+            x, y = rp(end - sgn * 1.0, la)                      # red runway-end bar
+            glow(x, y, elev + 0.4, "EndRed", (1.0, 0.07, 0.03))
+    # PAPI: one light per unit; on the glide path the two units nearest the runway show red, the outer two white
+    papi_m = meshes.get("papi")
+    if papi_m:
+        bb = papi_m.get_bounding_box()
+        side = 1.0 if (bb.min.y + bb.max.y) > 0 else -1.0         # which way the four units run in the mesh
+        for sgn in (1, -1):
+            px0, py0 = rp(sgn * (rw["length"] / 2 - 300), -22)
+            yw = math.radians(rw["heading_deg"] + (0 if sgn < 0 else 180))
+            units = []
+            for i in range(4):
+                lx_, ly_ = 0.6, side * 9.0 * i
+                ux, uy = px0 + lx_ * math.cos(yw) - ly_ * math.sin(yw), py0 + lx_ * math.sin(yw) + ly_ * math.cos(yw)
+                units.append((abs((ux - cx) * right[0] + (uy - cy) * right[1]), ux, uy))
+            units.sort()
+            for j, (_, ux, uy) in enumerate(units):
+                if j < 2:
+                    glow(ux, uy, elev + 0.3, "PapiRed", (1.0, 0.05, 0.02), 0.35)
+                else:
+                    glow(ux, uy, elev + 0.3, "PapiWhite", (1.0, 0.95, 0.85), 0.35)
+    # taxiway from the apron to the runway: blue edge lights on both sides, and along the apron edge
+    for k in range(5):
+        la = -60 + k * 9.5
+        for al in (-307, -293):
+            x, y = rp(al, la)
+            glow(x, y, elev + 0.3, "TaxiBlue", (0.15, 0.35, 1.0))
+    for k in range(12):
+        x, y = rp(-470 + k * 14, -60)
+        glow(x, y, elev + 0.3, "TaxiBlue", (0.15, 0.35, 1.0))
+    # apron floodlight masts (12 m) between the buildings
+    lamp_air = ctx["emissive_material"](f"{mats}/M_B_FloodLamp", (1.0, 0.88, 0.7), 10.0, True)
+    for al, la in ((-430, -100), (-330, -100), (-215, -100)):
+        x, y = rp(al, la)
+        inst(cyl_, (x * 100, y * 100, elev * 100 + 600), 0, (0.18, 0.18, 12.0), [(0, M("M_Metal"))], folder="Places/Airport")
+        inst(sph_, (x * 100, y * 100, elev * 100 + 1220), 0, (0.6, 0.6, 0.35), [(0, lamp_air)], folder="Places/Airport", collide=False)
+        flood(x, y, elev + 11.5, 9000.0, 75.0, (255, 214, 170), "Apron")
+    # hangar: warm light from the open door onto the apron, the tower cab and the windsock lit
+    x, y = rp(-262, -110)
+    flood(x, y, elev + 6.0, 6000.0, 40.0, (255, 196, 130), "Hangar")
+    x, y = rp(-262, -124)
+    flood(x, y, elev + 7.0, 4000.0, 25.0, (255, 220, 180), "HangarInside")
+    x, y = rp(-478, -118)
+    flood(x, y, elev + 15.0, 1500.0, 20.0, (190, 220, 255), "Tower")
+    x, y = rp(rw["length"] / 2 - 260, -44)
+    flood(x, y, H(x, y) + 3.0, 1500.0, 14.0, (255, 230, 200), "Windsock")
+    log(f"airport dusk set: {n_glow} lamps, {n_flood} floodlights")
     # fence along the apron side
     for i in range(14):
         x, y = rp(-560 + i * 20, -160)
