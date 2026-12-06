@@ -730,8 +730,8 @@ void ACessnaPawn::Tick(float DeltaSeconds)
 
 	if (Telemetry)
 	{
-		const bool bLive = !bMenuOpen && !Model.bCrashed;
-		Telemetry->Tick(Dt, Model, bLive, GetActorLocation());
+		const bool bLive = !Model.bCrashed;
+		Telemetry->Tick(Dt, Model, bLive, bMenuOpen, GetActorLocation());
 	}
 }
 
