@@ -223,11 +223,33 @@ FVector2D FSpeedSeatTelemetry::LiveCues(const FFlightModel& M) const
 	return FVector2D(Lateral + Buffet * 0.7f, Longitudinal - Bump + Buffet) * Strength;
 }
 
-void FSpeedSeatTelemetry::Tick(float Dt, const FFlightModel& Model, bool bLive, const FVector& PosUe)
+void FSpeedSeatTelemetry::Tick(float Dt, const FFlightModel& Model, bool bLive, bool bPaused, const FVector& PosUe)
 {
 	if (!Socket)
 	{
 		return;
+	}
+	if (bPaused)
+	{
+		// Esc menu: no packets at all (Henry 2026-12-06), so the seat stays where it is instead of being driven
+		// to neutral. Drop the prepared samples, otherwise the sender thread would repeat them for another 0.5 s.
+		if (!bPausedState)
+		{
+			bPausedState = true;
+			FScopeLock L(&ReadyLock);
+			Ready.Reset();
+			ReadyPrev.Reset();
+		}
+		LastLateral = LastLongitudinal = 0.f;
+		return;
+	}
+	if (bPausedState)
+	{
+		// back from the pause: fade in from neutral over the fade time, like after a reset
+		bPausedState = false;
+		From = Out = FVector2D::ZeroVector;
+		Fade = 0.f;
+		bLiveState = bLive;
 	}
 	if (!bEnabled)
 	{

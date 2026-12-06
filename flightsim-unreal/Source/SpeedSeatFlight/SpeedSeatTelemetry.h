@@ -12,7 +12,8 @@ class FFlightModel;
  *
  * "Car-equivalent" cues: nose up = accelerating car (seat tilts back), right bank = car
  * turning left (seat lowers its right side). Gains in <Saved>/settings.ini [telemetry].
- * Pausing / crashing / resetting fades the cues to neutral over one second.
+ * Crashing / resetting fades the cues to neutral over one second. While the game is paused (Esc menu) no packets
+ * are sent at all, so the seat stays still; after the pause the cues fade in from neutral.
  */
 class SPEEDSEATFLIGHT_API FSpeedSeatTelemetry
 {
@@ -42,8 +43,9 @@ public:
 	TAtomic<bool> bLastSendOk{ false };
 
 	void LoadSettings();
-	/** bLive = false while paused / crashed: fade to neutral. PosUe in cm (for teleport detection). */
-	void Tick(float Dt, const FFlightModel& Model, bool bLive, const FVector& PosUe);
+	/** bLive = false while crashed: fade to neutral. bPaused = true while the game is paused: send nothing.
+	 *  PosUe in cm (for teleport detection). */
+	void Tick(float Dt, const FFlightModel& Model, bool bLive, bool bPaused, const FVector& PosUe);
 
 	static constexpr uint16 PacketFormat = 2172; // "Cessna 172": >= 2023 -> F1 25 layout in the backend
 
@@ -82,5 +84,6 @@ private:
 	uint32 SendCount = 0;
 	double SendStart = 0.0;
 	float OffTime = 0.f;          // seconds since "Sitz: aus": fade to neutral first, then stop
+	bool bPausedState = false;    // game paused: the sender thread has nothing to send
 	void SendLatest();
 };
