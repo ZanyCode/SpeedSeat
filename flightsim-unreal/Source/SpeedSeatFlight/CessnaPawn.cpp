@@ -800,10 +800,12 @@ void ACessnaPawn::Tick(float DeltaSeconds)
 		}
 		else if (bRecordingAudio && RecordAudioTime > RecordAudioSeconds)
 		{
-			UAudioMixerBlueprintLibrary::StopRecordingOutput(this, EAudioRecordingExportType::WavFile, RecordAudioName, FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("BouncedWavFiles")));
+			UAudioMixerBlueprintLibrary::StopRecordingOutput(this, EAudioRecordingExportType::WavFile, RecordAudioName, FPaths::ConvertRelativePathToFull(FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("BouncedWavFiles"))));
 			RecordAudioSeconds = 0.f;
 			UE_LOG(LogTemp, Display, TEXT("Audio recording written: %s"), *RecordAudioName);
-			if (APlayerController* Pq = Cast<APlayerController>(GetController())) Pq->ConsoleCommand(TEXT("quit"));
+			// the file is written in the background: quit only when it is done
+			FTimerHandle QuitTimer;
+			GetWorldTimerManager().SetTimer(QuitTimer, FTimerDelegate::CreateWeakLambda(this, [this]() { if (APlayerController* Pq = Cast<APlayerController>(GetController())) Pq->ConsoleCommand(TEXT("quit")); }), 3.f, false);
 		}
 	}
 
