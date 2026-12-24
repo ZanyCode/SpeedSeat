@@ -438,6 +438,14 @@ def water_material(path, n1, n2):
     muv = op(m, unreal.MaterialExpressionDivide, sh, const(m, MAP["extent"], -1100, 860), -950, 800)
     ds = sample(m, MAP["depth"], muv, -800, 800)
     d = op(m, unreal.MaterialExpressionMultiply, ds, ds, -650, 800, "R", "R")
+    # outside the island square the clamped maps must not count: far away the GPU samples small mips, whose edge texels
+    # average in the reef and the shallows, so the foam drew a bright band from the island edge to the horizon (Henry)
+    ctr = op(m, unreal.MaterialExpressionSubtract, muv, const(m, (0.5, 0.5), -950, 700), -800, 700)
+    ab_ = expr(m, unreal.MaterialExpressionAbs, -700, 700)
+    MEL.connect_material_expressions(ctr, "", ab_, "")
+    edge = op(m, unreal.MaterialExpressionMax, mask(m, ab_, "r", -600, 680), mask(m, ab_, "g", -600, 720), -500, 700)
+    inside = op(m, unreal.MaterialExpressionSubtract, const(m, 1.0, -450, 640), smoothstep(m, edge, 0.47, 0.495, -450, 700), -350, 680)
+    d = lerp(m, const(m, 1.0, -500, 760), d, inside, -400, 800)
     # foam: shore line (< ~0.5 m) broken up by a moving noise from the ripple normal map
     fuv = world_uv(m, 700, -1600, 1200)
     fp = expr(m, unreal.MaterialExpressionPanner, -1300, 1200)
@@ -452,7 +460,7 @@ def water_material(path, n1, n2):
     # glowing neon-cyan line before (graphics G1)
     foam = op(m, unreal.MaterialExpressionMultiply, shore, lerp(m, const(m, 0.3, -600, 1250), const(m, 1.0, -600, 1300), noise, -450, 1200), -300, 1050)
     # surf on the seaward side of the reef from the baked mask (broken up there), 15 .. 55 % opaque
-    surf = op(m, unreal.MaterialExpressionMultiply, mask(m, sample(m, MAP["masks"], muv, -800, 1450), "g", -650, 1450),
+    surf = op(m, unreal.MaterialExpressionMultiply, op(m, unreal.MaterialExpressionMultiply, mask(m, sample(m, MAP["masks"], muv, -800, 1450), "g", -650, 1450), inside, -560, 1450),
               lerp(m, const(m, 0.15, -600, 1500), const(m, 0.55, -600, 1550), noise, -450, 1500), -300, 1400)
     foam = op(m, unreal.MaterialExpressionMax, foam, surf, -200, 1200)
     out(m, const(m, (0.9, 0.94, 0.94), -300, 900), unreal.MaterialProperty.MP_BASE_COLOR)
