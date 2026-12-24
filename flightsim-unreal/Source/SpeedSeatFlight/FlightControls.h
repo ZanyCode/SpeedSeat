@@ -36,6 +36,9 @@ public:
 	/** Writes key = value into [general] of controls.ini and reloads. */
 	void SetGeneralOption(const FString& Key, const FString& Value);
 	float StickyElevator = 0.f;
+	/** Jet: the elevator buttons ask for g, so they spring back to neutral instead of staying where you leave them. */
+	bool bSpringElevator = false;
+	void SetKeyThrottle(float T) { KeyThrottle = T; }
 	bool bAutoRudder = false;
 
 	/** One-shot actions this frame. */

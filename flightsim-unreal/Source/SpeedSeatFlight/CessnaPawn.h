@@ -2,7 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Pawn.h"
-#include "FlightModel.h"
+#include "PlayerModel.h"
 #include "FlightControls.h"
 #include "SpeedSeatTelemetry.h"
 #include "CessnaPawn.generated.h"
@@ -11,6 +11,7 @@ class UStaticMeshComponent;
 class UAudioComponent;
 class UAircraftSynth;
 class AFlightSoundscape;
+class UEurofighterRig;
 
 UENUM(BlueprintType)
 enum class EFlightCamera : uint8
@@ -22,7 +23,7 @@ enum class EFlightCamera : uint8
 };
 
 /**
- * The player's Cessna 172. Owns the flight model (FFlightModel, fixed 240 Hz steps), reads the
+ * The player's aircraft: Cessna 172 or, chosen in the menu, the Eurofighter (UEurofighterRig, FJetModel). Owns the flight model (FFlightModel, fixed 240 Hz steps), reads the
  * controls (keyboard + DirectInput wheel/joystick), streams SpeedSeat telemetry and provides
  * the cameras (cockpit, chase, orbit, tower) through CalcCamera.
  */
@@ -62,6 +63,9 @@ public:
 	/** Weak shadowless fill light in the cockpit, only in the cockpit view without Lumen (preset "Niedrig"). */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<class UPointLightComponent> CockpitFill;
 
+	/** The second aircraft's model, shown instead of the Cessna's parts while bJet. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<UEurofighterRig> Eurofighter;
+
 	/** Mesh offset: the model's origin relative to the CG (cm, UE axes), applied to Airframe. */
 	UPROPERTY(EditAnywhere, Category = "Model") FVector ModelOffset = FVector::ZeroVector;
 	UPROPERTY(EditAnywhere, Category = "Model") FVector PropellerAxis = FVector(1, 0, 0);
@@ -78,7 +82,7 @@ public:
 	UPROPERTY(EditAnywhere, Category = "World") float SeaLevel = 0.f;
 
 	// ---- state for the HUD ----
-	FFlightModel Model;
+	FPlayerModel Model;
 	FFlightControlsInput Input;
 	TUniquePtr<FSpeedSeatTelemetry> Telemetry;
 	EFlightCamera CameraMode = EFlightCamera::Chase;
@@ -92,6 +96,12 @@ public:
 	UFUNCTION(BlueprintCallable) void ResetToRunway();
 	UFUNCTION(BlueprintCallable) void ResetAirborne(float AltitudeM = 400.f, float SpeedKt = 100.f);
 	void SetMenuOpen(bool bOpen);
+	/** Change the aircraft; the caller resets the flight afterwards. bSave: remember it for the next start (settings.ini [aircraft]). */
+	void SetJet(bool bJet, bool bSave);
+	bool IsJet() const { return Model.bJet; }
+	FVector PilotEye() const;
+	/** Cockpit view, also in cockpit photos of a shot list. */
+	bool InCockpitView() const;
 	/** Main menu "Rundflug": sightseeing autopilot without end; turning the autopilot off ends it. */
 	void StartTour();
 	void StopTour();
@@ -156,6 +166,7 @@ private:
 	void SyncTransform();
 	void AnimateParts(float Dt);
 	void UpdateAutopilot(float Dt);
+	void UpdateJetAutopilot(const FVector2D& Want, float WantAlt, float Heading, float Roll);
 	void RotatePart(UStaticMeshComponent* C, const FVector& Axis, float Deg);
 	void AnimateCockpit(float Dt);
 	FVector YokeRest = FVector::ZeroVector;

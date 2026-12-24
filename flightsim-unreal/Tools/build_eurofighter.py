@@ -401,6 +401,28 @@ for sgn, tag in ((1, "L"), (-1, "R")):
     glow.append(new_obj("Glow" + tag, bm, [M_GLOW], recalc=False))
 parts["Glow"] = {"hinge": [0, 0, 0], "axis": [1, 0, 0]}
 glow = join(glow, "Glow")
+# afterburner flames: an outer cone and a short inner core per nozzle; v runs along the flame (0 = nozzle), u = 0 outer, 1 core.
+# The game's additive material fades them with the thrust, the previews leave them out.
+bm = bmesh.new()
+uvf = bm.loops.layers.uv.verify()
+for sgn in (1, -1):
+    for core, prof in ((0, ((0.0, 21.5), (0.1, 23), (0.3, 21), (0.55, 16), (0.8, 9), (1.0, 2))), (1, ((0.0, 14), (0.12, 15), (0.3, 11), (0.5, 4)))):
+        rows = [([bm.verts.new((sx(1808) - v * 4.6, sgn * h(30) + h(r) * math.cos(2 * math.pi * i / 24), sz(265.5) + h(r) * math.sin(2 * math.pi * i / 24))) for i in range(24)], v) for v, r in prof]
+        for (ra, va), (rb, vb) in zip(rows, rows[1:]):
+            for i in range(24):
+                f = bm.faces.new((ra[i], ra[(i + 1) % 24], rb[(i + 1) % 24], rb[i]))
+                f.smooth = True
+                for l, v in zip(f.loops, (va, va, vb, vb)):
+                    l[uvf].uv = (0.25 + 0.5 * core, v)
+bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+me = bpy.data.meshes.new("Flame")
+bm.to_mesh(me)
+bm.free()
+me.materials.append(mat("M_EfFlame", (1.0, 0.5, 0.2), 0.5, alpha=0.2))
+flame = bpy.data.objects.new("Flame", me)
+bpy.context.collection.objects.link(flame)
+flame.hide_render = True
+parts["Flame"] = {"hinge": [sx(1808), 0, sz(265.5)], "axis": [1, 0, 0]}
 
 # ------------------------------------------------------------------ wings ---
 WZ = sz(284)

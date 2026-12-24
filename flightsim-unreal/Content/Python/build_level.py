@@ -1290,6 +1290,149 @@ def import_vegetation(mats):
     return out_
 
 
+# ------------------------------------------------------------------ Eurofighter ---
+
+def scalar_param(m, name, default, x=0, y=0):
+    e = expr(m, unreal.MaterialExpressionScalarParameter, x, y)
+    e.set_editor_property("parameter_name", name)
+    e.set_editor_property("default_value", default)
+    return e
+
+
+def screen_material(path, texture, version=1):
+    """Cockpit display: the game swaps the texture parameter "Screen" for its live render target."""
+    m = new_material(path)
+    s_ = expr(m, unreal.MaterialExpressionTextureSampleParameter2D, -600, 0)
+    s_.set_editor_property("parameter_name", "Screen")
+    s_.set_editor_property("texture", texture)
+    out(m, const(m, (0.004, 0.005, 0.006)), unreal.MaterialProperty.MP_BASE_COLOR)
+    out(m, op(m, unreal.MaterialExpressionMultiply, s_, scalar_param(m, "Brightness", 2.0, -600, 250), -300, 100, "RGB"), unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    out(m, const(m, 0.25, -300, 300), unreal.MaterialProperty.MP_ROUGHNESS)
+    finish(m)
+    return m
+
+
+def nozzle_glow_material(path, version=1):
+    """Turbine face: dull red at full dry thrust, white-orange with the afterburner ("Power" 0..1)."""
+    m = new_material(path)
+    out(m, const(m, (0.02, 0.018, 0.016)), unreal.MaterialProperty.MP_BASE_COLOR)
+    p = scalar_param(m, "Power", 0.0, -900, 0)
+    p2 = op(m, unreal.MaterialExpressionMultiply, p, p, -700, 60)
+    col = lerp(m, const(m, (0.5, 0.05, 0.01), -700, 150), const(m, (30.0, 11.0, 3.0), -700, 250), p2, -450, 150)
+    out(m, op(m, unreal.MaterialExpressionMultiply, col, p, -250, 100), unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    out(m, const(m, 0.7, -250, 250), unreal.MaterialProperty.MP_ROUGHNESS)
+    finish(m)
+    return m
+
+
+def flame_material(path, version=1):
+    """Afterburner: additive, unlit; u < 0.5 = outer flame, u > 0.5 = bright core with shock diamonds, v = along the flame."""
+    m = new_material(path)
+    m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_ADDITIVE)
+    m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
+    m.set_editor_property("two_sided", True)
+    c = expr(m, unreal.MaterialExpressionCustom, -500, 0)
+    c.set_editor_property("output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT3)
+    c.set_editor_property("code", """float v = saturate(1.0 - UV.y);     // FBX import flips v
+float core = step(0.5, UV.x);
+float edge = saturate(abs(dot(normalize(N), normalize(V))));
+float fl = 0.9 + 0.1 * sin(T * 61.0 + v * 9.0) * sin(T * 37.0);
+float fade = pow(1.0 - v, 1.6);
+float dia = 0.45 + 0.55 * pow(0.5 + 0.5 * cos(v * 44.0 - 0.6), 3.0);
+float3 outer = lerp(float3(0.55, 0.30, 0.95), float3(1.0, 0.33, 0.07), saturate(v * 2.2)) * fade * edge * edge * 1.6;
+float3 inner = float3(1.0, 0.72, 0.42) * pow(saturate(1.0 - v * 1.9), 1.2) * dia * edge * 2.2;
+return lerp(outer, inner, core) * fl * P * P;""")
+    ins = []
+    for n in ("UV", "N", "V", "T", "P"):
+        ci = unreal.CustomInput()
+        ci.set_editor_property("input_name", n)
+        ins.append(ci)
+    c.set_editor_property("inputs", ins)
+    for n, e in (("UV", expr(m, unreal.MaterialExpressionTextureCoordinate, -900, -100)), ("N", expr(m, unreal.MaterialExpressionVertexNormalWS, -900, 0)),
+                 ("V", expr(m, unreal.MaterialExpressionCameraVectorWS, -900, 100)), ("T", expr(m, unreal.MaterialExpressionTime, -900, 200)),
+                 ("P", scalar_param(m, "Power", 0.0, -900, 300))):
+        MEL.connect_material_expressions(e, "", c, n)
+    out(m, c, unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    finish(m)
+    return m
+
+
+def hud_glass_material(path, version=1):
+    m = new_material(path)
+    m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
+    m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
+    m.set_editor_property("two_sided", True)
+    out(m, const(m, (0.01, 0.03, 0.02)), unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    out(m, const(m, 0.10, 0, 100), unreal.MaterialProperty.MP_OPACITY)
+    finish(m)
+    return m
+
+
+for _n in ("screen_material", "nozzle_glow_material", "flame_material", "hud_glass_material"):
+    globals()[_n] = cached_material(globals()[_n])
+
+
+def import_eurofighter(mats):
+    """Second aircraft (Tools/build_eurofighter.py, make_eurofighter_livery.py, make_eurofighter_panel.py). Does not touch the level."""
+    src = os.path.join(TOOLS_OUT, "eurofighter")
+    dest = "/Game/Flight/Eurofighter"
+    if not os.path.isdir(src):
+        log("eurofighter: Tools/out/eurofighter is missing, skipped")
+        return
+    t_ = {n: tex(os.path.join(src, n + ".png"), dest) for n in ("T_Eurofighter_Livery", "T_Ef_MfdL", "T_Ef_MfdC", "T_Ef_MfdR", "T_Ef_Panel", "T_Ef_Map")}
+    t_["T_Ef_Map"].set_editor_property("address_x", unreal.TextureAddress.TA_CLAMP)
+    t_["T_Ef_Map"].set_editor_property("address_y", unreal.TextureAddress.TA_CLAMP)
+    EAL.save_loaded_asset(t_["T_Ef_Map"])
+    sm = lambda n, *a, **k: simple_material(f"{mats}/{n}", *a, **k)
+    by_slot = {
+        "M_EfLivery": sm("M_EfLivery", (1, 1, 1), 0.48, texture=t_["T_Eurofighter_Livery"]),
+        "M_EfDark": sm("M_EfDark", (0.012, 0.012, 0.014), 0.8), "M_EfSteel": sm("M_EfSteel", (0.42, 0.40, 0.38), 0.38, metal=1.0),
+        "M_EfNozzle": sm("M_EfNozzle", (0.085, 0.08, 0.078), 0.45, metal=0.8), "M_EfGlass": glass_material(f"{mats}/M_EfGlass"),
+        "M_EfFrame": sm("M_EfFrame", (0.10, 0.11, 0.12), 0.5), "M_EfTire": sm("M_EfTire", (0.025, 0.025, 0.025), 0.85, spec=0.3),
+        "M_EfGear": sm("M_EfGear", (0.72, 0.73, 0.72), 0.4), "M_EfSeat": sm("M_EfSeat", (0.05, 0.055, 0.05), 0.8),
+        "M_EfSuit": sm("M_EfSuit", (0.10, 0.12, 0.07), 0.9), "M_EfHelmet": sm("M_EfHelmet", (0.45, 0.46, 0.46), 0.3),
+        "M_EfCockpit": sm("M_EfCockpit", (0.045, 0.048, 0.05), 0.75), "M_EfGrip": sm("M_EfGrip", (0.02, 0.02, 0.022), 0.6),
+        "M_EfYellow": sm("M_EfYellow", (0.75, 0.55, 0.05), 0.5), "M_EfPanel": sm("M_EfPanel", (1, 1, 1), 0.6, texture=t_["T_Ef_Panel"]),
+        "M_EfNavRed": emissive_material(f"{mats}/M_EfNavRed", (1.0, 0.05, 0.03), 0.6, True),
+        "M_EfNavGreen": emissive_material(f"{mats}/M_EfNavGreen", (0.05, 1.0, 0.25), 0.6, True),
+        "M_EfNavWhite": emissive_material(f"{mats}/M_EfNavWhite", (1.0, 1.0, 0.95), 1.2, True),
+        "M_EfMfdL": screen_material(f"{mats}/M_EfMfdL", t_["T_Ef_MfdL"]), "M_EfMfdC": screen_material(f"{mats}/M_EfMfdC", t_["T_Ef_MfdC"]),
+        "M_EfMfdR": screen_material(f"{mats}/M_EfMfdR", t_["T_Ef_MfdR"]),
+        "M_EfGlow": nozzle_glow_material(f"{mats}/M_EfGlow"), "M_EfFlame": flame_material(f"{mats}/M_EfFlame", version=3),
+        "M_EfHudGlass": hud_glass_material(f"{mats}/M_EfHudGlass"),
+    }
+    n = 0
+    for f in sorted(os.listdir(src)):
+        if not f.endswith(".fbx"):
+            continue
+        name = os.path.splitext(f)[0]
+        task = unreal.AssetImportTask()
+        task.filename = os.path.join(src, f)
+        task.destination_path = dest
+        task.automated = task.replace_existing = task.save = True
+        o = unreal.FbxImportUI()
+        o.import_materials = o.import_textures = o.import_as_skeletal = False
+        o.static_mesh_import_data.combine_meshes = True
+        o.static_mesh_import_data.generate_lightmap_u_vs = False
+        o.static_mesh_import_data.auto_generate_collision = False
+        o.static_mesh_import_data.normal_import_method = unreal.FBXNormalImportMethod.FBXNIM_IMPORT_NORMALS
+        task.options = o
+        AT.import_asset_tasks([task])
+        mesh = unreal.load_asset(f"{dest}/{name}")
+        if not mesh:
+            log(f"eurofighter: {name} was not imported")
+            continue
+        for i, slot in enumerate(mesh.static_materials):
+            key = str(slot.material_slot_name).split(".")[0]
+            if key in by_slot:
+                mesh.set_material(i, by_slot[key])
+            else:
+                log(f"eurofighter: {name} has no material for slot {key}")
+        EAL.save_loaded_asset(mesh)
+        n += 1
+    log(f"eurofighter imported: {n} parts")
+
+
 def build_places_only(meta, mats, wn1, wn2):
     """Fast stage: keep landscape, water, sky, vegetation; delete and rebuild everything in the "Places" folders."""
     import importlib
@@ -1329,6 +1472,9 @@ def build_places_only(meta, mats, wn1, wn2):
 
 
 def main():
+    if os.environ.get("SSF_ONLY") == "eurofighter":
+        import_eurofighter("/Game/Flight/Materials")
+        return
     meta = json.load(open(os.path.join(TOOLS_OUT, "island_meta.json")))
     tx = os.path.join(TOOLS_OUT, "textures")
 
@@ -1477,6 +1623,7 @@ def main():
                         mesh.set_material(i, mat)
             EAL.save_loaded_asset(mesh)
     log("cessna imported")
+    import_eurofighter(mats)
 
     # --- vegetation: own tropical plant set (Tools/build_vegetation.py) + CC0 rocks ---
     veg = {k: import_polyhaven(k) for k in (

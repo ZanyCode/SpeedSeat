@@ -551,12 +551,13 @@ void FFlightControlsInput::Update(float Dt, const TFunctionRef<bool(const FKey&)
 	if (bUp != bDown)
 	{
 		StickyHold += Dt;
-		const float Rate = FMath::Min(StickyRate + StickyAccel * StickyHold, StickyMaxRate);
+		const float Rate = bSpringElevator ? 1.2f : FMath::Min(StickyRate + StickyAccel * StickyHold, StickyMaxRate);
 		StickyElevator = FMath::Clamp(StickyElevator + (bUp ? 1.f : -1.f) * Rate * Dt, -1.f, 1.f);
 	}
 	else
 	{
 		StickyHold = 0.f;
+		if (bSpringElevator) StickyElevator = FMath::FInterpConstantTo(StickyElevator, 0.f, Dt, 3.f);
 	}
 	if (Pressed.Contains("elevator_centre")) StickyElevator = 0.f;
 

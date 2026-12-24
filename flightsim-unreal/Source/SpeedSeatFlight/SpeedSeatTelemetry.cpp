@@ -269,9 +269,19 @@ void FSpeedSeatTelemetry::Tick(float Dt, const FFlightModel& Model, bool bLive, 
 
 	// the newest packet is built every frame; FSendThread sends it at RateHz
 
-	const FVector2D Target = bLiveState ? LiveCues(Model) : FVector2D::ZeroVector;
+	FVector2D Target = FVector2D::ZeroVector;
+	if (Jet && bLiveState) Target = JetCues.Update(Dt, *Jet, Lp2, Bump, Strength) * FVector2D(RollSign, PitchSign);
+	else JetCues.Reset();
+	if (!Jet && bLiveState) Target = LiveCues(Model);
+	const FVector2D Before = Out;
 	const float T = FMath::SmoothStep(0.f, 1.f, Fade);
 	Out = FMath::Lerp(From, Target, T);
+	if (Jet)
+	{
+		// also while fading in and out, and after changing from the Cessna: never faster than the jet's limits
+		Out.X = Before.X + FMath::Clamp(Out.X - Before.X, -FJetSeatCues::RateLat * Dt, FJetSeatCues::RateLat * Dt);
+		Out.Y = Before.Y + FMath::Clamp(Out.Y - Before.Y, -FJetSeatCues::RateLong * Dt, FJetSeatCues::RateLong * Dt);
+	}
 	LastLateral = Out.X;
 	LastLongitudinal = Out.Y;
 	Send(Model, Out);

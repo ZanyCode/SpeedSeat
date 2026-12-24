@@ -114,3 +114,23 @@ for i, s in enumerate(LAB):
                 d.text((x + 55, y + 46), ("ON", "SBY", "TX", "1", "2", "3", "A", "B", "RST")[r_ * 3 + c_], font=F(36), fill=G if on else (170, 174, 176), anchor="mm")
 im.save(os.path.join(OUT, "T_Ef_Panel.png"))
 print("PANEL_DONE", OUT)
+
+# moving map for the centre display: height colours with hill shading and depth-tinted sea, laid out like the landscape
+# (u = north, v = east, +-5040 m); needs Tools/out/island_height.r16 from make_island.py
+HERE = os.path.dirname(os.path.abspath(__file__))
+hf = os.environ.get("SSF_HEIGHT", os.path.join(HERE, "out", "island_height.r16"))
+if os.path.exists(hf):
+    import numpy as np
+    n = int(math.sqrt(os.path.getsize(hf) / 2))
+    a = np.fromfile(hf, "<u2").reshape(n, n)[::4, ::4].astype(np.float32)
+    zs = float(os.environ.get("SSF_ZSCALE", "280"))
+    z = (a - 32768.0) / 128.0 * zs / 100.0            # metres (Unreal landscape units)
+    dy, dx = np.gradient(z, 10.0)
+    shade = np.clip(1.0 + 0.9 * (dx - dy) / np.sqrt(1 + dx * dx + dy * dy), 0.55, 1.5)[..., None]
+    ramp = lambda xs, cs: np.stack([np.interp(z, xs, [c[i] for c in cs]) for i in range(3)], -1)
+    land = ramp([0, 4, 40, 200, 420, 560], [(196, 182, 132), (118, 142, 82), (78, 116, 60), (58, 92, 50), (104, 90, 66), (140, 128, 112)]) * shade
+    sea = ramp([-60, -20, -6, -1, 0], [(8, 28, 52), (10, 44, 74), (16, 78, 102), (42, 124, 134), (64, 146, 148)])
+    pic = Image.fromarray(np.clip(np.where(z[..., None] > 0, land, sea), 0, 255).astype(np.uint8)).resize((1024, 1024), Image.LANCZOS)
+    ImageDraw.Draw(pic).rectangle([0, 0, 1023, 1023], outline=(8, 28, 52), width=4)      # outside the island square the game repeats the edge
+    pic.save(os.path.join(OUT, "T_Ef_Map.png"))
+    print("MAP", round(float(z.min())), round(float(z.max())))

@@ -4,6 +4,8 @@
 
 class FSocket;
 class FFlightModel;
+class FJetModel;
+#include "JetSeatCues.h"
 
 /**
  * Streams the aircraft's motion to the SpeedSeat backend as an F1 25-shaped motion packet
@@ -44,6 +46,8 @@ public:
 	void LoadSettings();
 	/** bLive = false while paused / crashed: fade to neutral. PosUe in cm (for teleport detection). */
 	void Tick(float Dt, const FFlightModel& Model, bool bLive, const FVector& PosUe);
+	/** Set while the Eurofighter is flown: its cues go through FJetSeatCues, which limits their size and speed. */
+	const FJetModel* Jet = nullptr;
 
 	static constexpr uint16 PacketFormat = 2172; // "Cessna 172": >= 2023 -> F1 25 layout in the backend
 
@@ -66,6 +70,7 @@ private:
 	float Bump = 0.f;
 	float BuffetPhase = 0.f;
 
+	FJetSeatCues JetCues;
 	FVector2D LiveCues(const FFlightModel& M) const;
 	void Send(const FFlightModel& M, const FVector2D& Cues);
 
