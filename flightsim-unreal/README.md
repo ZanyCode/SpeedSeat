@@ -43,9 +43,9 @@ Review screenshots: `UnrealEditor.exe SpeedSeatFlight.uproject /Game/Maps/Island
 Sightseeing flight: `-tour[=seconds]` (default 1800) - the autopilot flies 16 waypoints over all highlights, the camera
 alternates chase / cockpit / orbit, the game quits at the end. Used for the showcase video and the 30-minute endurance
 test; `python Tools/telemetry_check.py 1850 report.json` listens on UDP 20777 meanwhile (stop the SpeedSeat backend first)
+and reports packet rate, format and the longest gap.
 `-telemetryport=20999` sends the seat packets of a run somewhere else, so tests do not move the seat; `SpeedSeat.Seat.FlightPackets` with that
 option and `python Tools/seat_packets.py 20999 170 <log> --limits` check the jet's seat cues from take-off to landing.
-and reports packet rate, format and the longest gap.
 
 Performance (RTX 3050, 1080p, all ten review motifs): Episch 42-77 fps, Niedrig 100-220 fps; table in the review folder
 (`Saved/Kritik/leistung-perf149.md`).
