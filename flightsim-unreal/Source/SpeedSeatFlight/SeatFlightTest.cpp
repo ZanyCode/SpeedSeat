@@ -47,7 +47,7 @@ bool FSeatFlightTest::RunTest(const FString&)
 			M.GetEulerDeg(Roll, Pitch, Heading);
 			Fly(T, Roll, Pitch);
 			M.Step(Dt);
-			Tele.Tick(Dt, M, true, FVector(M.PosNed.X, M.PosNed.Y, -M.PosNed.Z) * 100.0);
+			Tele.Tick(Dt, M, true, false, FVector(M.PosNed.X, M.PosNed.Y, -M.PosNed.Z) * 100.0);
 			Next += Dt;
 			const double Wait = Next - FPlatformTime::Seconds();
 			if (Wait > 0.0) FPlatformProcess::SleepNoStats(float(Wait));
@@ -56,7 +56,7 @@ bool FSeatFlightTest::RunTest(const FString&)
 
 	M.ResetOnRunway(FVector::ZeroVector, 0.f);
 	M.Controls = FFlightControls();
-	Phase(TEXT("stand"), 2.f, [&](float, float, float) {});
+	Phase(TEXT("stand"), 5.f, [&](float, float, float) {});
 	Phase(TEXT("takeoff"), bJet ? 16.f : 30.f, [&](float, float Roll, float Pitch)
 	{
 		M.Controls.Throttle = 1.f;

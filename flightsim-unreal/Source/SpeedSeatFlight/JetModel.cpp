@@ -35,6 +35,7 @@ void FJetModel::ResetOnRunway(const FVector& PosNedOnGround, float HeadingDeg)
 	bGearDown = true;
 	GearActual = 1.f;
 	AirbrakeActual = Spool = Afterburner = 0.f;
+	EngineRpm = 60.f;               // per cent, as in Step (the menu shows it before the first step)
 	LoadFactor = 1.f;
 	for (bool& B : JetTouch) B = true;
 }

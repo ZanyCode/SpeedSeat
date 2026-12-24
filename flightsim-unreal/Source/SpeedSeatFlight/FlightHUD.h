@@ -38,4 +38,5 @@ private:
 	void AircraftButtons(ACessnaPawn* P, float X, float Y);
 	void DrawMenu(ACessnaPawn* P);
 	void DrawControlsPage(ACessnaPawn* P, float X, float Y);
+	void DrawCalibrationNote(ACessnaPawn* P);
 };

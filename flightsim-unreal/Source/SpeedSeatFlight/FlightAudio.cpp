@@ -127,8 +127,58 @@ namespace FlightAudio
 	{
 		const int64 End = FMath::Min<int64>(From + Count, N);
 		volatile int16 Sink = 0;
-		for (int64 i = FMath::Max<int64>(From, 0); i < End; i += 2048) Sink = S[i];   // one read per 4 KB page
+		// one read per 4 KB page
+		if (S) for (int64 i = FMath::Max<int64>(From, 0); i < End; i += 2048) Sink = S[i];
+		else for (int64 i = FMath::Max<int64>(From, 0); i < End; i += BlockStep * 3) Sink = Packed[i / BlockStep * BlockBytes];
 		(void)Sink;
+	}
+
+	const int16* FClip::Block(int32 Index) const
+	{
+		static const int16 Steps[89] = { 7, 8, 9, 10, 11, 12, 13, 14, 16, 17, 19, 21, 23, 25, 28, 31, 34, 37, 41, 45, 50, 55, 60, 66,
+			73, 80, 88, 97, 107, 118, 130, 143, 157, 173, 190, 209, 230, 253, 279, 307, 337, 371, 408, 449, 494, 544, 598, 658, 724,
+			796, 876, 963, 1060, 1166, 1282, 1411, 1552, 1707, 1878, 2066, 2272, 2499, 2749, 3024, 3327, 3660, 4026, 4428, 4871, 5358,
+			5894, 6484, 7132, 7845, 8630, 9493, 10442, 11487, 12635, 13899, 15289, 16818, 18500, 20350, 22385, 24623, 27086, 29794, 32767 };
+		static const int8 StepMove[8] = { -1, -1, -1, -1, 2, 4, 6, 8 };
+		// Voices read forwards, so a block is decoded once per 43 ms and voice. Clips are never freed: a pointer is a safe key.
+		struct FSlot { const FClip* Clip = nullptr; int32 Index = -1; uint32 Used = 0; int16 Pcm[BlockStep + 1]; };
+		static constexpr int32 NumSlots = 64;
+		thread_local TUniquePtr<FSlot[]> Cache;
+		thread_local uint32 Clock = 0;
+		thread_local int32 LastSlot = 0;
+		if (!Cache) Cache = MakeUnique<FSlot[]>(NumSlots);
+		if (Cache[LastSlot].Clip == this && Cache[LastSlot].Index == Index) return Cache[LastSlot].Pcm;
+		++Clock;
+		int32 Oldest = 0;
+		for (int32 k = 0; k < NumSlots; ++k)
+		{
+			if (Cache[k].Clip == this && Cache[k].Index == Index)
+			{
+				Cache[k].Used = Clock;
+				LastSlot = k;
+				return Cache[k].Pcm;
+			}
+			if (Cache[k].Used < Cache[Oldest].Used) Oldest = k;
+		}
+		FSlot& Out = Cache[Oldest];
+		Out.Clip = this;
+		Out.Index = Index;
+		Out.Used = Clock;
+		LastSlot = Oldest;
+		const uint8* D = Packed + int64(Index) * BlockBytes;
+		int32 Value = int16(uint16(D[0]) | (uint16(D[1]) << 8));
+		int32 Step = FMath::Min<int32>(D[2], 88);
+		Out.Pcm[0] = int16(Value);
+		for (int32 i = 0; i < BlockStep; ++i)
+		{
+			const int32 Code = (D[4 + i / 2] >> ((i & 1) * 4)) & 15;
+			const int32 St = Steps[Step];
+			const int32 Diff = (St >> 3) + ((Code & 4) ? St : 0) + ((Code & 2) ? St >> 1 : 0) + ((Code & 1) ? St >> 2 : 0);
+			Value = FMath::Clamp((Code & 8) ? Value - Diff : Value + Diff, -32768, 32767);
+			Step = FMath::Clamp(Step + StepMove[Code & 7], 0, 88);
+			Out.Pcm[i + 1] = int16(Value);
+		}
+		return Out.Pcm;
 	}
 
 	void FClip::TouchAsync(int64 From, int64 Count) const
@@ -164,7 +214,10 @@ namespace FlightAudio
 		bLoaded = true;
 		const FString Dir = FPaths::Combine(FPaths::ProjectContentDir(), TEXT("Data"), TEXT("audio"));
 		TArray<FString> Files;
-		IFileManager::Get().FindFiles(Files, *FPaths::Combine(Dir, TEXT("*.wav")), true, false);
+		IFileManager::Get().FindFiles(Files, *FPaths::Combine(Dir, TEXT("*.ssad")), true, false);
+		TArray<FString> Wavs;
+		IFileManager::Get().FindFiles(Wavs, *FPaths::Combine(Dir, TEXT("*.wav")), true, false);
+		for (const FString& W : Wavs) if (!Files.Contains(FPaths::ChangeExtension(W, TEXT("ssad")))) Files.Add(W);
 		int32 Mapped = 0;
 		int64 InRam = 0;
 		for (const FString& F : Files)
@@ -199,6 +252,28 @@ namespace FlightAudio
 				}
 				Data = Clip->Bytes.GetData();
 				Size = Clip->Bytes.Num();
+			}
+			if (F.EndsWith(TEXT(".ssad")))
+			{
+				// "SSAD", then uint32: version, samples, sample rate, samples per block, blocks
+				uint32 H[6] = {};
+				if (Size >= 24) FMemory::Memcpy(H, Data, 24);
+				const bool bOk = H[0] == 0x44415353 && H[1] == 1 && H[2] <= uint32(MAX_int32) && H[4] == uint32(FClip::BlockStep + 1)
+					&& int64(H[5]) * FClip::BlockStep + 1 >= int64(H[2]) && 24 + int64(H[5]) * FClip::BlockBytes <= Size;
+				if (!bOk)
+				{
+					UE_LOG(LogTemp, Warning, TEXT("Sound recording skipped (damaged .ssad file): %s"), *F);
+					delete Region;
+					delete Handle;
+					delete Clip;
+					continue;
+				}
+				Clip->Packed = Data + 24;
+				Clip->N = int32(H[2]);
+				if (Region) ++Mapped;
+				else InRam += Size;
+				Clips.Add(FName(*FPaths::GetBaseFilename(F)), Clip);
+				continue;
 			}
 			// minimal RIFF parser: find "fmt " and "data"; only PCM 16 bit mono is accepted
 			int64 P = 12, DataOff = -1, DataLen = 0;

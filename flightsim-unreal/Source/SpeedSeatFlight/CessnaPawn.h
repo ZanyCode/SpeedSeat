@@ -74,7 +74,15 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Model") FVector RudderAxis = FVector(0, 0, 1);
 	UPROPERTY(EditAnywhere, Category = "Model") FVector FlapAxis = FVector(0, 1, 0);
 	/** Pilot eye point, cm, UE body axes (x fwd, y right, z up), relative to the CG. */
-	UPROPERTY(EditAnywhere, Category = "Camera") FVector EyePoint = FVector(-5.f, -28.f, 66.f);
+	UPROPERTY(EditAnywhere, Category = "Camera") FVector EyePoint = FVector(-5.f, -28.f, 84.f);
+	/** Cockpit view tilted down a little, so that the panel and the runway fill the screen and not the sky. */
+	UPROPERTY(EditAnywhere, Category = "Camera") float CockpitTilt = 5.f;
+	/** Seat height range (cm above the CG): below 66 the cowling hides the horizon, the roof liner is at 103. */
+	static constexpr float EyeHeightMin = 62.f;
+	static constexpr float EyeHeightMax = 92.f;
+	/** Eurofighter: seat height relative to the design eye point of the head-up display, cm. */
+	float JetEyeLift = 0.f;
+	static constexpr float JetEyeLiftMax = 6.f;
 	UPROPERTY(EditAnywhere, Category = "Camera") FVector TowerLocation = FVector(0, 0, 0);
 	UPROPERTY(EditAnywhere, Category = "Camera") float CockpitFov = 80.f;
 
@@ -121,6 +129,9 @@ private:
 	FVector ChaseLoc = FVector::ZeroVector;
 	bool bChaseInit = false;
 	float LookYaw = 0.f, LookPitch = 0.f;
+	bool bEyeHeightChanged = false;
+	void LoadEyeHeight();
+	void SaveEyeHeight() const;
 	float OrbitYaw = 180.f, OrbitPitch = -12.f, OrbitDist = 1600.f;
 	FVector PrevVelWorld = FVector::ZeroVector;
 	TMap<FName, FQuat> RestRotations;
@@ -151,7 +162,7 @@ private:
 	int32 MenuShotStep = 0;
 	void UpdateMenuShots(float Dt);
 	// -shotlist=<file>: fixed photo cameras for review screenshots (see Tools/shots/*.txt)
-	struct FShot { FString Name; FVector CamUe; FRotator CamRot; float Fov = 70.f; bool bPlane = false; FVector PlaneNed; float PlaneHeading = 0.f; float PlaneBank = 0.f; };
+	struct FShot { FString Name; FVector CamUe; FRotator CamRot; float Fov = 70.f; bool bPlane = false; FVector PlaneNed; float PlaneHeading = 0.f; float PlaneBank = 0.f; float PlanePitch = 0.f; float EyeHeight = 0.f; };
 	TArray<FShot> Shots;
 	int32 ShotIndex = -1;
 	float ShotTimer = 0.f;

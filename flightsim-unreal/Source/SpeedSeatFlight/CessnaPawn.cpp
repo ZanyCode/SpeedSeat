@@ -27,6 +27,7 @@
 #include "ShaderCompiler.h"
 #include "UnrealClient.h"
 #include "Misc/Paths.h"
+#include "Misc/ConfigCacheIni.h"
 #include "Misc/App.h"
 #include "Misc/FileHelper.h"
 #include "RenderCore.h"
@@ -181,6 +182,7 @@ void ACessnaPawn::BeginPlay()
 	}
 
 	Input.Load();
+	LoadEyeHeight();
 	Telemetry = MakeUnique<FSpeedSeatTelemetry>();
 	Telemetry->Jet = Model.Jet();
 	Model.GroundQuery = [this](const FVector& Ned) { return QueryGround(Ned); };
@@ -227,7 +229,7 @@ void ACessnaPawn::BeginPlay()
 			if (P.Num() < 7) continue;
 			FShot S;
 			S.Name = P[0].TrimStartAndEnd();
-			// name, cam north m, cam east m, cam alt m, yaw, pitch, fov [, plane north, plane east, plane alt, heading, bank]
+			// name, cam north m, cam east m, cam alt m, yaw, pitch, fov [, plane north, plane east, plane alt, heading, bank, plane pitch, eye height cm]
 			S.CamUe = FVector(FCString::Atof(*P[1]), FCString::Atof(*P[2]), FCString::Atof(*P[3])) * 100.f;
 			S.CamRot = FRotator(FCString::Atof(*P[5]), FCString::Atof(*P[4]), 0.f);
 			S.Fov = FCString::Atof(*P[6]);
@@ -237,6 +239,8 @@ void ACessnaPawn::BeginPlay()
 				S.PlaneNed = FVector(FCString::Atof(*P[7]), FCString::Atof(*P[8]), -FCString::Atof(*P[9]));
 				S.PlaneHeading = FCString::Atof(*P[10]);
 				S.PlaneBank = P.Num() >= 12 ? FCString::Atof(*P[11]) : 0.f;
+				S.PlanePitch = P.Num() >= 13 ? FCString::Atof(*P[12]) : 0.f;
+				S.EyeHeight = P.Num() >= 14 ? FCString::Atof(*P[13]) : 0.f;
 			}
 			Shots.Add(S);
 		}
@@ -365,7 +369,7 @@ FGroundSample ACessnaPawn::QueryGround(const FVector& WorldNed) const
 	return S;
 }
 
-FVector ACessnaPawn::PilotEye() const { return Model.bJet ? UEurofighterRig::Eye : EyePoint; }
+FVector ACessnaPawn::PilotEye() const { return Model.bJet ? UEurofighterRig::Eye + FVector(0, 0, JetEyeLift) : EyePoint; }
 
 bool ACessnaPawn::InCockpitView() const
 {
@@ -391,8 +395,30 @@ void ACessnaPawn::SetJet(bool bJet, bool bSave)
 	Cfg.Write(Path);
 }
 
+void ACessnaPawn::LoadEyeHeight()
+{
+	FConfigFile Cfg;
+	Cfg.Read(FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("settings.ini")));
+	float H = 0.f;
+	if (Cfg.GetFloat(TEXT("view"), TEXT("eye_height"), H)) EyePoint.Z = FMath::Clamp(H, EyeHeightMin, EyeHeightMax);
+	if (Cfg.GetFloat(TEXT("view"), TEXT("jet_eye_lift"), H)) JetEyeLift = FMath::Clamp(H, -JetEyeLiftMax, JetEyeLiftMax);
+}
+
+void ACessnaPawn::SaveEyeHeight() const
+{
+	// only these values, the rest of settings.ini stays as it is
+	const FString Path = FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("settings.ini"));
+	FConfigFile Cfg;
+	Cfg.Read(Path);
+	Cfg.SetFloat(TEXT("view"), TEXT("eye_height"), float(EyePoint.Z));
+	Cfg.SetFloat(TEXT("view"), TEXT("jet_eye_lift"), JetEyeLift);
+	Cfg.Dirty = true;
+	Cfg.Write(Path);
+}
+
 void ACessnaPawn::ResetToRunway()
 {
+	LookYaw = LookPitch = 0.f;   // a nudged mouse must not leave the view in the sky
 	const FGroundSample G = QueryGround(UeToNed(RunwayStartUe));
 	FVector Ned = UeToNed(RunwayStartUe);
 	Ned.Z = G.GroundDown;
@@ -408,6 +434,7 @@ void ACessnaPawn::ResetToRunway()
 
 void ACessnaPawn::ResetAirborne(float AltitudeM, float SpeedKt)
 {
+	LookYaw = LookPitch = 0.f;
 	FVector Ned = UeToNed(RunwayStartUe);
 	const FVector Back = FRotator(0, RunwayHeadingDeg, 0).RotateVector(FVector(-1, 0, 0));
 	if (Model.bJet) { AltitudeM += 200.f; SpeedKt = FMath::Max(SpeedKt, 300.f); }
@@ -476,6 +503,19 @@ void ACessnaPawn::ApplyActions(float Dt)
 		CameraMode = EFlightCamera((uint8(CameraMode) + 1) % 4);
 		bChaseInit = false;
 		LookYaw = LookPitch = 0.f;
+	}
+	// seat height in the cockpit: moves while held, saved on release
+	const float Lift = (Input.IsHeld("view_up") ? 1.f : 0.f) - (Input.IsHeld("view_down") ? 1.f : 0.f);
+	if (Lift != 0.f && CameraMode == EFlightCamera::Cockpit)
+	{
+		if (Model.bJet) JetEyeLift = FMath::Clamp(JetEyeLift + Lift * 12.f * Dt, -JetEyeLiftMax, JetEyeLiftMax);
+		else EyePoint.Z = FMath::Clamp(float(EyePoint.Z) + Lift * 12.f * Dt, EyeHeightMin, EyeHeightMax);
+		bEyeHeightChanged = true;
+	}
+	else if (bEyeHeightChanged)
+	{
+		bEyeHeightChanged = false;
+		SaveEyeHeight();
 	}
 	Model.Controls.Trim = FMath::Clamp(Model.Controls.Trim + Input.TrimRate * Dt * 0.25f, -1.f, 1.f);
 }
@@ -811,8 +851,8 @@ void ACessnaPawn::Tick(float DeltaSeconds)
 
 	if (Telemetry)
 	{
-		const bool bLive = !bMenuOpen && !Model.bCrashed;
-		Telemetry->Tick(Dt, Model, bLive, GetActorLocation());
+		const bool bLive = !Model.bCrashed;
+		Telemetry->Tick(Dt, Model, bLive, bMenuOpen, GetActorLocation());
 	}
 }
 
@@ -1013,7 +1053,7 @@ void ACessnaPawn::UpdateShots(float Dt)
 		if (S.bPlane)
 		{
 			Model.ResetAirborne(S.PlaneNed, S.PlaneHeading, 50.f);
-			Model.Attitude = FQuat(FVector(0, 0, 1), FMath::DegreesToRadians(S.PlaneHeading)) * FQuat(FVector(1, 0, 0), FMath::DegreesToRadians(S.PlaneBank));
+			Model.Attitude = FQuat(FVector(0, 0, 1), FMath::DegreesToRadians(S.PlaneHeading)) * FQuat(FVector(0, 1, 0), FMath::DegreesToRadians(S.PlanePitch)) * FQuat(FVector(1, 0, 0), FMath::DegreesToRadians(S.PlaneBank));
 			Model.EngineRpm = 2400.f;
 			if (Model.bJet)
 			{
@@ -1097,7 +1137,9 @@ void ACessnaPawn::CalcCamera(float DeltaTime, FMinimalViewInfo& Out)
 	if (Shots.IsValidIndex(ShotIndex) && Shots[ShotIndex].Name.Contains(TEXT("cockpit")))
 	{
 		const FTransform Tc = GetActorTransform();
-		Out.Location = Tc.TransformPosition(PilotEye());
+		FVector Eye = PilotEye();
+		if (!Model.bJet && Shots[ShotIndex].EyeHeight > 0.f) Eye.Z = Shots[ShotIndex].EyeHeight;
+		Out.Location = Tc.TransformPosition(Eye);
 		Out.Rotation = (Tc.GetRotation() * Shots[ShotIndex].CamRot.Quaternion()).Rotator();
 		Out.FOV = Shots[ShotIndex].Fov;
 		return;
@@ -1117,7 +1159,7 @@ void ACessnaPawn::CalcCamera(float DeltaTime, FMinimalViewInfo& Out)
 	case EFlightCamera::Cockpit:
 	{
 		Out.Location = T.TransformPosition(PilotEye());
-		const FQuat Look = FRotator(-LookPitch - (Model.bJet ? 9.f : 0.f), LookYaw, 0).Quaternion();   // jet: displays in sight
+		const FQuat Look = FRotator(-LookPitch - (Model.bJet ? 9.f : CockpitTilt), LookYaw, 0).Quaternion();   // jet: displays in sight
 		Out.Rotation = (T.GetRotation() * Look).Rotator();
 		Out.FOV = CockpitFov;
 		break;

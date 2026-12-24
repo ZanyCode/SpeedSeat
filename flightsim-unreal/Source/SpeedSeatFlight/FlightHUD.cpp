@@ -39,6 +39,7 @@ namespace
 			{ "yaw_right", TEXT("Seitenruder rechts") }, { "flaps_down", TEXT("Klappen aus") }, { "flaps_up", TEXT("Klappen ein") },
 			{ "brake", TEXT("Bremse") }, { "parking_brake", TEXT("Parkbremse") }, { "trim_up", TEXT("Trimmung hoch") },
 			{ "trim_down", TEXT("Trimmung runter") }, { "camera_next", TEXT("Kamera") }, { "toggle_hud", TEXT("HUD") },
+			{ "wheel_reset", TEXT("Lenkrad neu einlernen") }, { "view_up", TEXT("Sitzhoehe hoch") }, { "view_down", TEXT("Sitzhoehe runter") },
 			{ "reset", TEXT("Zuruecksetzen") }, { "pause", TEXT("Menue") } };
 		const FString* S = L.Find(T);
 		return S ? *S : T.ToString();
@@ -93,11 +94,23 @@ void AFlightHUD::DrawHUD()
 	if (P->IsMenuOpen())
 	{
 		DrawMenu(P);
+		DrawCalibrationNote(P);
 		return;
 	}
 	if (P->IsJet() && P->InCockpitView()) DrawJetHud(P);
-	if (!P->bHudVisible) return;
-	DrawInstruments(P);
+	if (P->bHudVisible) DrawInstruments(P);
+	DrawCalibrationNote(P);
+}
+
+void AFlightHUD::DrawCalibrationNote(ACessnaPawn* P)
+{
+	const FFlightControlsInput& In = P->Input;
+	if (In.CalibrationTime <= -3.f) return;
+	const float X = Canvas->ClipX / Scale * 0.5f - 300.f;
+	Panel(X, 40, 600, 60, 0.7f);
+	const bool bWheel = In.GetDevices().Num() > 0;
+	Text(!bWheel ? TEXT("Kein Lenkrad gefunden") : In.CalibrationTime > 0.f ? TEXT("Pedale loslassen ...") : TEXT("Pedale sind neu eingelernt"),
+		X + 20, 54, !bWheel || In.CalibrationTime > 0.f ? Accent : Good, 1.3f);
 }
 
 void AFlightHUD::AircraftButtons(ACessnaPawn* P, float X, float Y)
@@ -111,7 +124,7 @@ void AFlightHUD::DrawJetHud(ACessnaPawn* P)
 {
 	const FJetModel& M = P->Model;
 	// everything is computed on the glass in cm (x right, y up): where the ray from the eye to a point far away crosses it
-	const FVector Eye = UEurofighterRig::Eye, Centre = UEurofighterRig::HudCentre, UpAxis = UEurofighterRig::HudUp;
+	const FVector Eye = P->PilotEye(), Centre = UEurofighterRig::HudCentre, UpAxis = UEurofighterRig::HudUp;
 	const FVector Normal = FVector::CrossProduct(FVector(0, 1, 0), UpAxis);
 	const float Hw = UEurofighterRig::HudHalfW - 0.8f, Hh = UEurofighterRig::HudHalfH - 0.6f;
 	const FTransform T = P->GetActorTransform();
@@ -379,7 +392,7 @@ void AFlightHUD::DrawMenu(ACessnaPawn* P)
 		Button(P->IsJet() ? TEXT("Fliegen: in der Luft (600 m)") : TEXT("Fliegen: in der Luft (400 m)"), "start_air", X, Y, 560, 48); Y += 64;
 		Button(TEXT("Rundflug ueber die Insel (Autopilot)"), "start_tour", X, Y, 560, 48); Y += 64;
 		Button(TEXT("Einstellungen"), "start_settings", X, Y, 560, 48); Y += 80;
-		Text(TEXT("Esc: Menue im Flug   C: Kamera   H: Instrumente   R: Neustart"), X, Y, Dim, 0.9f);
+		Text(TEXT("Esc: Menue im Flug   C: Kamera   H: Instrumente   R: Neustart   Pfeil hoch/runter: Sitzhoehe   L: Pedale neu einlernen"), X, Y, Dim, 0.9f);
 	}
 	else if (Page == EPage::Main)
 	{
@@ -523,7 +536,7 @@ void AFlightHUD::DrawControlsPage(ACessnaPawn* P, float X, float Y)
 	Y += 44;
 	Text(TEXT("Taste zuweisen:"), X, Y + 6, Dim, 0.9f);
 	static const FName Shown[] = { "elevator_up", "elevator_down", "elevator_centre", "yaw_left", "yaw_right", "flaps_down",
-		"flaps_up", "parking_brake", "trim_up", "trim_down", "camera_next", "reset", "pause" };
+		"flaps_up", "parking_brake", "trim_up", "trim_down", "camera_next", "reset", "pause", "view_up", "view_down" };
 	int32 i = 0;
 	for (const FName& A : Shown)
 	{
@@ -536,8 +549,10 @@ void AFlightHUD::DrawControlsPage(ACessnaPawn* P, float X, float Y)
 	Button(In.bWheelSteersGround ? TEXT("Lenkrad lenkt am Boden: an") : TEXT("Lenkrad lenkt am Boden: aus"), "opt_wheel_ground", X, Y, 300, 32, In.bWheelSteersGround);
 	Button(In.bWheelRudderAir ? TEXT("Lenkrad -> Seitenruder in der Luft: an") : TEXT("Lenkrad -> Seitenruder in der Luft: aus"), "opt_wheel_air", X + 310, Y, 330, 32, In.bWheelRudderAir);
 	Y += 40;
-	Button(TEXT("Standard wiederherstellen"), "controls_reset", X, Y, 300, 32);
-	Text(In.ConfigPath(), X + 320, Y + 6, Dim, 0.75f);
+	Button(TEXT("Lenkrad + Pedale neu einlernen (L)"), "wheel_reset", X, Y, 300, 32);
+	Button(TEXT("Standard wiederherstellen"), "controls_reset", X + 310, Y, 330, 32);
+	Y += 38;
+	Text(In.ConfigPath(), X, Y, Dim, 0.75f);
 	if (In.IsCapturing() && GetOwningPlayerController() && GetOwningPlayerController()->WasInputKeyJustPressed(EKeys::Escape))
 	{
 		In.CancelCapture();
@@ -606,6 +621,7 @@ void AFlightHUD::NotifyHitBoxClick(FName Box)
 	else if (S == TEXT("vsync")) FFlightGraphics::SetVSync(!FFlightGraphics::GetVSync());
 	else if (S.StartsWith(TEXT("bindaxis_"))) P->Input.BeginCapture(FName(*S.RightChop(9)), false);
 	else if (S.StartsWith(TEXT("bindbtn_"))) P->Input.BeginCapture(FName(*S.RightChop(8)), true);
+	else if (S == TEXT("wheel_reset")) P->Input.RecalibrateWheel();
 	else if (S == TEXT("controls_reset")) P->Input.ResetToDefaults();
 	else if (S == TEXT("opt_wheel_ground")) P->Input.SetGeneralOption(TEXT("wheel_steers_ground"), P->Input.bWheelSteersGround ? TEXT("false") : TEXT("true"));
 	else if (S == TEXT("opt_wheel_air")) P->Input.SetGeneralOption(TEXT("wheel_rudder_air"), P->Input.bWheelRudderAir ? TEXT("false") : TEXT("true"));

@@ -152,6 +152,55 @@ bool FAudioClipsTest::RunTest(const FString&)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FAudioCompressedTest, "SpeedSeat.Audio.Compressed", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FAudioCompressedTest::RunTest(const FString&)
+{
+	// two blocks by hand: 100, then codes 0 (small steps up) / 8 (small steps down); neighbouring blocks share an edge sample
+	using namespace FlightAudio;
+	FClip* Clip = new FClip();
+	Clip->Bytes.SetNumZeroed(FClip::BlockBytes * 2);
+	uint8* D = Clip->Bytes.GetData();
+	D[0] = 100;                                                        // first sample 100, step index 0
+	D[4] = 0x47;                                                       // codes 7 and 4
+	FMemory::Memset(D + FClip::BlockBytes + 4, 0x88, FClip::BlockStep / 2);
+	D[FClip::BlockBytes] = 0x18; D[FClip::BlockBytes + 1] = 0xFC;      // -1000
+	Clip->Packed = D;
+	Clip->N = FClip::BlockStep * 2 + 1;
+	auto Is = [&](double Pos, float Want) { return FMath::Abs(Clip->At(Pos) * 32768.f - Want) < 0.01f; };
+	TestTrue(TEXT("first sample"), Is(0.0, 100.f));
+	TestTrue(TEXT("code 7 at step 7: +11"), Is(1.0, 111.f));
+	TestTrue(TEXT("code 4 at step 16: +18"), Is(2.0, 129.f));
+	TestTrue(TEXT("halfway between two samples"), Is(0.5, 105.5f));
+	TestTrue(TEXT("second block starts with its own sample"), Is(double(FClip::BlockStep), -1000.f));
+	TestTrue(TEXT("outside is silent"), Clip->At(-1.0) == 0.f && Clip->At(double(Clip->N)) == 0.f);
+
+	// real recordings against their source, where Tools/out/audio exists (only on a computer that generated them)
+	FSampleBank& Bank = FSampleBank::Get();
+	Bank.LoadAll();
+	int32 Compared = 0;
+	for (const TPair<FName, FClip*>& P : Bank.Clips)
+	{
+		TArray64<uint8> W;
+		const FString Path = FPaths::Combine(FPaths::ProjectDir(), TEXT("Tools"), TEXT("out"), TEXT("audio"), P.Key.ToString() + TEXT(".wav"));
+		if (!P.Value->Packed || Compared >= 12 || !FPaths::FileExists(Path) || !FFileHelper::LoadFileToArray(W, *Path)) continue;
+		const int64 Off = W.Num() - int64(P.Value->N) * 2;             // ffmpeg writes the samples last
+		if (!TestTrue(FString::Printf(TEXT("%s has the length of its source"), *P.Key.ToString()), Off >= 44 && Off < 400)) continue;
+		const int16* Src = reinterpret_cast<const int16*>(W.GetData() + Off);
+		double Sig = 0.0, Err = 0.0;
+		for (int32 i = 0; i + 1 < P.Value->N; i += 7)
+		{
+			Sig += double(Src[i]) * Src[i];
+			Err += FMath::Square(double(P.Value->At(i)) * 32768.0 - Src[i]);
+		}
+		const double Snr = 10.0 * FMath::LogX(10.0, Sig / FMath::Max(Err, 1e-9));
+		AddInfo(FString::Printf(TEXT("%s: signal to noise %.1f dB"), *P.Key.ToString(), Snr));
+		TestTrue(FString::Printf(TEXT("%s sounds like its source"), *P.Key.ToString()), Snr > 12.0);
+		++Compared;
+	}
+	AddInfo(FString::Printf(TEXT("%d recordings compared"), Compared));
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FAudioRenderTest, "SpeedSeat.Audio.Render", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 bool FAudioRenderTest::RunTest(const FString&)
 {

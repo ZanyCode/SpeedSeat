@@ -226,11 +226,45 @@ FVector2D FSpeedSeatTelemetry::LiveCues(const FFlightModel& M) const
 	return FVector2D(Lateral + Buffet * 0.7f, Longitudinal - Bump + Buffet) * Strength;
 }
 
-void FSpeedSeatTelemetry::Tick(float Dt, const FFlightModel& Model, bool bLive, const FVector& PosUe)
+void FSpeedSeatTelemetry::Tick(float Dt, const FFlightModel& Model, bool bLive, bool bPaused, const FVector& PosUe)
 {
 	if (!Socket)
 	{
 		return;
+	}
+	if (!bWarmedUp)
+	{
+		// The first seconds load and compile in the background: one frame took 2.1 s, more hung for up to 0.2 s (laptop
+		// test 2026-12-24), and the seat jerked with them. Send nothing until the game has run smoothly for a moment.
+		const double Now = FPlatformTime::Seconds();
+		if (FirstTick == 0.0) FirstTick = SmoothSince = Now;
+		else if (Now - LastTick > WarmUpMaxFrame) SmoothSince = Now;
+		LastTick = Now;
+		if (Now - SmoothSince < WarmUpSmoothTime && Now - FirstTick < WarmUpLimit) return;
+		bWarmedUp = true;
+		bPausedState = true;   // starts like after a pause: fades in from neutral
+	}
+	if (bPaused)
+	{
+		// Esc menu: no packets at all (Henry 2026-12-06), so the seat stays where it is instead of being driven
+		// to neutral. Drop the prepared samples, otherwise the sender thread would repeat them for another 0.5 s.
+		if (!bPausedState)
+		{
+			bPausedState = true;
+			FScopeLock L(&ReadyLock);
+			Ready.Reset();
+			ReadyPrev.Reset();
+		}
+		LastLateral = LastLongitudinal = 0.f;
+		return;
+	}
+	if (bPausedState)
+	{
+		// back from the pause: fade in from neutral over the fade time, like after a reset
+		bPausedState = false;
+		From = Out = FVector2D::ZeroVector;
+		Fade = 0.f;
+		bLiveState = bLive;
 	}
 	if (!bEnabled)
 	{
@@ -251,12 +285,12 @@ void FSpeedSeatTelemetry::Tick(float Dt, const FFlightModel& Model, bool bLive, 
 	SessionTime += Dt;
 	// filter the felt acceleration (Godot: 2 x 10 Hz)
 	const float Alpha = Dt / (Dt + 1.f / (2.f * PI * 10.f));
-	Lp1 += (Model.SpecificForceAvg - Lp1) * Alpha;
+	Lp1 += (FSeatLimit::Force(Model.SpecificForceAvg) - Lp1) * Alpha;
 	Lp2 += (Lp1 - Lp2) * Alpha;
 	if (Model.TouchdownCount != LastTouchdowns)
 	{
 		LastTouchdowns = Model.TouchdownCount;
-		Bump = FMath::Max(Bump, TouchdownGain * FMath::Max(Model.LastTouchdownSink, 0.f));
+		Bump = FMath::Max(Bump, TouchdownGain * FSeatLimit::Sink(Model.LastTouchdownSink));
 	}
 	Bump = FMath::FInterpTo(Bump, 0.f, Dt, 6.f);
 	BuffetPhase += Dt * 2.f * PI * 8.f;
@@ -332,7 +366,7 @@ void FSpeedSeatTelemetry::Send(const FFlightModel& M, const FVector2D& Cues)
 	Put<int16>(P, O + 34, Unit16(Right.Z));
 	Put<float>(P, O + 36, float(Cues.X));            // gForceLateral
 	Put<float>(P, O + 40, float(Cues.Y));            // gForceLongitudinal
-	Put<float>(P, O + 44, -M.SpecificForceBody.Z);   // gForceVertical
+	Put<float>(P, O + 44, float(-FSeatLimit::Force(M.SpecificForceBody).Z));   // gForceVertical
 	Put<float>(P, O + 48, FMath::DegreesToRadians(Heading));
 	Put<float>(P, O + 52, FMath::DegreesToRadians(Pitch));
 	Put<float>(P, O + 56, FMath::DegreesToRadians(Roll));

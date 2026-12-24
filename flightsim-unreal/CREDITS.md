@@ -52,7 +52,7 @@ loudness-normalised and high-passed; the gulls are cut into single calls with sh
 Links to every source page: `Content/Data/audio/CREDITS-audio.txt`.
 
 ## Engine
-Unreal Engine 5.8, © Epic Games (Unreal Engine EULA).
+Unreal Engine 5.9, © Epic Games (Unreal Engine EULA).
 
 ## Easter eggs and animals
 Procedurally modelled with Blender scripts (Tools/build_eggs.py, Tools/build_life.py, Tools/eggkit.py), own work, no external assets.
