@@ -229,6 +229,18 @@ void FSpeedSeatTelemetry::Tick(float Dt, const FFlightModel& Model, bool bLive, 
 	{
 		return;
 	}
+	if (!bWarmedUp)
+	{
+		// The first seconds load and compile in the background: one frame took 2.1 s, more hung for up to 0.2 s (laptop
+		// test 2026-12-24), and the seat jerked with them. Send nothing until the game has run smoothly for a moment.
+		const double Now = FPlatformTime::Seconds();
+		if (FirstTick == 0.0) FirstTick = SmoothSince = Now;
+		else if (Now - LastTick > WarmUpMaxFrame) SmoothSince = Now;
+		LastTick = Now;
+		if (Now - SmoothSince < WarmUpSmoothTime && Now - FirstTick < WarmUpLimit) return;
+		bWarmedUp = true;
+		bPausedState = true;   // starts like after a pause: fades in from neutral
+	}
 	if (bPaused)
 	{
 		// Esc menu: no packets at all (Henry 2026-12-06), so the seat stays where it is instead of being driven

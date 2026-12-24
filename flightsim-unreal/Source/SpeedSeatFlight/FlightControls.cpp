@@ -47,7 +47,7 @@ const TArray<FName>& FFlightControlsInput::ButtonActions()
 	static TArray<FName> A = {
 		"elevator_up", "elevator_down", "elevator_centre", "yaw_left", "yaw_right", "flaps_down", "flaps_up",
 		"brake", "parking_brake", "trim_up", "trim_down", "camera_next", "toggle_hud", "reset", "pause",
-		"pitch_up", "pitch_down", "roll_left", "roll_right", "throttle_up", "throttle_down", "throttle_reset", "brake_left", "brake_right", "look" };
+		"pitch_up", "pitch_down", "roll_left", "roll_right", "throttle_up", "throttle_down", "throttle_reset", "brake_left", "brake_right", "look", "view_up", "view_down" };
 	return A;
 }
 
@@ -112,6 +112,8 @@ FString FFlightControlsInput::DefaultConfigText()
 "elevator_up = PageUp\n"
 "elevator_down = PageDown\n"
 "elevator_centre = Insert\n"
+"view_up = Up               ; seat height in the cockpit (saved)\n"
+"view_down = Down\n"
 "\n"
 "; ---- Thrustmaster T150 / TMX (DirectInput) ----\n"
 "[axis_t150_wheel]\n"
@@ -357,6 +359,17 @@ void FFlightControlsInput::Parse(const FString& Text)
 			}
 		}
 	}
+
+	// controls.ini files written before the seat height keys existed: arrow keys, unless the file uses them already
+	auto AddMissingKey = [this](FName Action, const FKey& Key)
+	{
+		if (!KeyBindings.ContainsByPredicate([&](const FKeyBinding& B) { return B.Action == Action || B.Key == Key; }))
+		{
+			KeyBindings.Add({ Action, Key });
+		}
+	};
+	AddMissingKey("view_up", EKeys::Up);
+	AddMissingKey("view_down", EKeys::Down);
 
 	// Wizard bindings replace the other bindings of the same function on that device.
 	TSet<int32> RemoveAxis, RemoveButtons;

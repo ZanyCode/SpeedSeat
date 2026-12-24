@@ -37,6 +37,7 @@ namespace
 			{ "yaw_right", TEXT("Seitenruder rechts") }, { "flaps_down", TEXT("Klappen aus") }, { "flaps_up", TEXT("Klappen ein") },
 			{ "brake", TEXT("Bremse") }, { "parking_brake", TEXT("Parkbremse") }, { "trim_up", TEXT("Trimmung hoch") },
 			{ "trim_down", TEXT("Trimmung runter") }, { "camera_next", TEXT("Kamera") }, { "toggle_hud", TEXT("HUD") },
+			{ "view_up", TEXT("Sitzhoehe hoch") }, { "view_down", TEXT("Sitzhoehe runter") },
 			{ "reset", TEXT("Zuruecksetzen") }, { "pause", TEXT("Menue") } };
 		const FString* S = L.Find(T);
 		return S ? *S : T.ToString();
@@ -226,7 +227,7 @@ void AFlightHUD::DrawMenu(ACessnaPawn* P)
 		Button(TEXT("Fliegen: in der Luft (400 m)"), "start_air", X, Y, 560, 48); Y += 64;
 		Button(TEXT("Rundflug ueber die Insel (Autopilot)"), "start_tour", X, Y, 560, 48); Y += 64;
 		Button(TEXT("Einstellungen"), "start_settings", X, Y, 560, 48); Y += 80;
-		Text(TEXT("Esc: Menue im Flug   C: Kamera   H: Instrumente   R: Neustart"), X, Y, Dim, 0.9f);
+		Text(TEXT("Esc: Menue im Flug   C: Kamera   H: Instrumente   R: Neustart   Pfeil hoch/runter: Sitzhoehe"), X, Y, Dim, 0.9f);
 	}
 	else if (Page == EPage::Main)
 	{
@@ -369,7 +370,7 @@ void AFlightHUD::DrawControlsPage(ACessnaPawn* P, float X, float Y)
 	Y += 44;
 	Text(TEXT("Taste zuweisen:"), X, Y + 6, Dim, 0.9f);
 	static const FName Shown[] = { "elevator_up", "elevator_down", "elevator_centre", "yaw_left", "yaw_right", "flaps_down",
-		"flaps_up", "parking_brake", "trim_up", "trim_down", "camera_next", "reset", "pause" };
+		"flaps_up", "parking_brake", "trim_up", "trim_down", "camera_next", "reset", "pause", "view_up", "view_down" };
 	int32 i = 0;
 	for (const FName& A : Shown)
 	{

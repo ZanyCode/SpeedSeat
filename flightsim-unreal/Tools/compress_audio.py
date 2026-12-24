@@ -1,4 +1,4 @@
-"""Compresses the field recordings for the game: Content/Data/audio/<clip>.wav -> <clip>.ssad (IMA ADPCM, 4:1).
+"""Compresses the field recordings for the game: Tools/out/audio/<clip>.wav -> Content/Data/audio/<clip>.ssad (IMA ADPCM, 4:1).
 
 The game memory-maps the recordings and reads them at any position (crossfaded sections, several voices on one clip),
 so the format must allow random access: fixed-size blocks that each start from a stored sample and step index.
@@ -20,6 +20,7 @@ import wave
 import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+WAV = os.path.join(HERE, "out", "audio")
 DIR = os.path.join(HERE, "..", "Content", "Data", "audio")
 B = 2049                                   # samples per block: 1 stored + 2048 coded = 1028 bytes
 STEPS = np.array([7, 8, 9, 10, 11, 12, 13, 14, 16, 17, 19, 21, 23, 25, 28, 31, 34, 37, 41, 45, 50, 55, 60, 66, 73, 80, 88, 97,
@@ -123,10 +124,10 @@ def decode(data, n):
 def main():
     check = "--check" in sys.argv
     tot_in = tot_out = 0
-    for f in sorted(os.listdir(DIR)):
+    for f in sorted(os.listdir(WAV)):
         if not f.endswith(".wav"):
             continue
-        src, dst = os.path.join(DIR, f), os.path.join(DIR, f[:-4] + ".ssad")
+        src, dst = os.path.join(WAV, f), os.path.join(DIR, f[:-4] + ".ssad")
         tot_in += os.path.getsize(src)
         if not check and os.path.exists(dst) and os.path.getmtime(dst) >= os.path.getmtime(src):
             tot_out += os.path.getsize(dst)
