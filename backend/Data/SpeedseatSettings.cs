@@ -194,6 +194,11 @@ public class SpeedseatSettings : ISpeedseatSettings
     private ConcurrentDictionary<string, ISubject<string?>> subjects = new ConcurrentDictionary<string, ISubject<string?>>();
     private readonly IServiceScopeFactory scopeFactory;
 
+    // Settings are read around ten times for every motor position. Each database read opens a
+    // new context and takes a global lock, which blocked thread pool threads until positions
+    // were sent hundreds of milliseconds late. Only the first read of a setting may hit SQLite.
+    private readonly ConcurrentDictionary<string, string?> valueCache = new ConcurrentDictionary<string, string?>();
+
     public SpeedseatSettings(IServiceScopeFactory scopeFactory)
     {
         this.scopeFactory = scopeFactory;
@@ -210,6 +215,7 @@ public class SpeedseatSettings : ISpeedseatSettings
 
                 subject.Where(x => x != null).Subscribe(x =>
                 {
+                    valueCache[id] = x;
                     using (var scope = scopeFactory.CreateScope())
                     {
                         var context = scope.ServiceProvider.GetRequiredService<SpeedseatContext>();
@@ -236,12 +242,15 @@ public class SpeedseatSettings : ISpeedseatSettings
 
     private T GetValue<T>(T defaultValue = default(T), [CallerMemberName] string id = "")
     {
-        using (var scope = scopeFactory.CreateScope())
+        var strVal = valueCache.GetOrAdd(id, key =>
         {
-            var context = scope.ServiceProvider.GetRequiredService<SpeedseatContext>();
-            var strVal = context.Get(id);
-            return strVal == null ? defaultValue : JsonSerializer.Deserialize<T>(strVal);
-        }
+            using (var scope = scopeFactory.CreateScope())
+            {
+                var context = scope.ServiceProvider.GetRequiredService<SpeedseatContext>();
+                return context.Get(key);
+            }
+        });
+        return strVal == null ? defaultValue : JsonSerializer.Deserialize<T>(strVal);
     }
 }
 
