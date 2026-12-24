@@ -1180,6 +1180,7 @@ def foliage_material(path, texture, tint_rgb=(1.0, 1.0, 1.0), clip=0.35):
     m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MASKED)
     m.set_editor_property("two_sided", True)
     m.set_editor_property("opacity_mask_clip_value", clip)
+    m.set_editor_property("dithered_lod_transition", True)   # blend into the far model instead of switching
     m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_TWO_SIDED_FOLIAGE)
     # one material per leaf texture (material-instance overrides made by script were ignored at runtime)
     leaf = sample(m, texture, None, -900, 0)
@@ -1195,7 +1196,9 @@ def foliage_material(path, texture, tint_rgb=(1.0, 1.0, 1.0), clip=0.35):
     MEL.connect_material_expressions(const(m, 0.3, -450, 220), "", ds, "Fraction")
     col = op(m, unreal.MaterialExpressionMultiply, ds, const(m, (0.8, 0.85, 0.88), -350, 220), -250, 150)
     out(m, col, unreal.MaterialProperty.MP_BASE_COLOR)
-    out(m, leaf, unreal.MaterialProperty.MP_OPACITY_MASK, "A")
+    # plants dissolve over the last fifth of their draw distance instead of popping in
+    fade = expr(m, unreal.MaterialExpressionPerInstanceFadeAmount, -450, 520)
+    out(m, op(m, unreal.MaterialExpressionMultiply, leaf, fade, -300, 520, "A", ""), unreal.MaterialProperty.MP_OPACITY_MASK)
     sub = op(m, unreal.MaterialExpressionMultiply, col, const(m, (0.35, 0.5, 0.15), -450, 300), -300, 300)
     out(m, sub, unreal.MaterialProperty.MP_SUBSURFACE_COLOR)
     out(m, const(m, 0.8, -300, 400), unreal.MaterialProperty.MP_ROUGHNESS)
@@ -1207,6 +1210,7 @@ def foliage_material(path, texture, tint_rgb=(1.0, 1.0, 1.0), clip=0.35):
 
 def bark_material(path, texture, tile_v=1.0):
     m = new_material(path)
+    m.set_editor_property("dithered_lod_transition", True)
     uv = expr(m, unreal.MaterialExpressionTextureCoordinate, -900, 0)
     uv.set_editor_property("u_tiling", 1.0)
     uv.set_editor_property("v_tiling", tile_v)
@@ -1893,7 +1897,7 @@ def main():
         layer("ferns", P("SM_Fern"), 3500, RAIN, smin=0.8, smax=1.5, cull=350, shadow=False, align=0.6, slope=50),
         layer("cloud forest", P("SM_TreeFern_A", "SM_TreeFern_B"), 2200, CLOUD, smin=0.9, smax=1.6, cull=3000, slope=45, collide=True),
         layer("cloud forest trees", P("SM_RainTree_B"), 900, CLOUD, smin=0.6, smax=0.9, cull=4000, slope=45, collide=True),
-        layer("dry forest", P("SM_Agave", "SM_Palm_C", "SM_Bush_B"), 600, DRY, smin=0.45, smax=0.9, clump=0.5, noise=80, cull=2500, collide=True),
+        layer("dry forest", P("SM_Agave", "SM_Palm_C", "SM_Bush_B"), 600, DRY, smin=0.45, smax=0.9, clump=0.5, noise=80, cull=3000, collide=True),
         layer("dry grass carpet", P("SM_GrassDry"), 60000, DRY, smin=0.7, smax=1.3, clump=0.35, noise=25, cull=140, shadow=False, align=0.8, sink=2),
         layer("agave", P("SM_Agave"), 900, DRY, smin=0.8, smax=1.5, cull=1200),
         layer("dry bushes", P("SM_Bush_B"), 500, DRY, smin=0.6, smax=1.0, cull=1500),
@@ -1909,7 +1913,7 @@ def main():
         layer("mangroves", P("SM_Mangrove_A", "SM_Mangrove_B"), 3500, MANG, smin=0.8, smax=1.3, clump=0.1, hmin=-1.2, hmax=2.0, water=True, collide=True),
         layer("grassland", P("SM_Grass"), 9000, GRASS, smin=0.8, smax=1.4, cull=350, shadow=False, align=0.8, sink=3),
         layer("grassland trees", P("SM_RainTree_B", "SM_Palm_A"), 40, GRASS, clump=0.0, collide=True),
-        layer("plantation banana", P("SM_Banana_A", "SM_Banana_B"), 1500, PLANT, clump=0.5, noise=70, cull=1500),
+        layer("plantation banana", P("SM_Banana_A", "SM_Banana_B"), 1500, PLANT, clump=0.5, noise=70, cull=3000),
         layer("plantation cane", P("SM_Cane"), 5000, PLANT, clump=0.6, noise=50, cull=800, shadow=False),
         layer("lava stones", basalt, 26000, LAVA, smin=0.16, smax=0.75, clump=0.55, noise=35, cull=450, shadow=False, align=0.5, tilt=40, slope=65, sink=8),
         layer("lava boulders", basalt, 1500, LAVA, smin=0.9, smax=2.8, clump=0.45, noise=90, cull=2500, collide=True, align=0.4, tilt=35, slope=60, sink=35),
