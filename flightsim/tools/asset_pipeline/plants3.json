@@ -1,0 +1,44 @@
+{
+ "out": "$ASSET_WORK/baked3",
+ "tmp": "$ASSET_WORK/tmp",
+ "imp_res": 128,
+ "samples": 16,
+ "tex": {
+  "palm_bark": "$ASSET_WORK/tex/palm_tree_bark/diff.jpg",
+  "palm_frond": "$ASSET_WORK/painted/palm_frond.png",
+  "palm_frond_dry": "$ASSET_WORK/painted/palm_frond_dry.png",
+  "coconut": "$ASSET_WORK/painted/coconut.png",
+  "banana_leaf": "$ASSET_WORK/painted/banana_leaf.png",
+  "fern_frond": "$ASSET_WORK/painted/fern_frond.png"
+ },
+ "plants": {
+  "rock_shelf": {
+   "src": "$ASSET_WORK/ph/coast_rocks_01/coast_rocks_01_1k.gltf",
+   "leaf_mode": "keep",
+   "leaf_mats": [
+    "__none"
+   ],
+   "wood_tris": 3500,
+   "static": true
+  },
+  "boulder": {
+   "src": "$ASSET_WORK/ph/boulder_01/boulder_01_1k.gltf",
+   "leaf_mode": "keep",
+   "leaf_mats": [
+    "__none"
+   ],
+   "wood_tris": 900,
+   "static": true,
+   "weld": 0.002
+  },
+  "boulder_dark": {
+   "src": "$ASSET_WORK/ph/namaqualand_boulder_02/namaqualand_boulder_02_1k.gltf",
+   "leaf_mode": "keep",
+   "leaf_mats": [
+    "__none"
+   ],
+   "wood_tris": 900,
+   "static": true
+  }
+ }
+}
