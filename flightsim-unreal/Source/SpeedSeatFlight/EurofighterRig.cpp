@@ -306,7 +306,7 @@ void UEurofighterRig::DrawScreen(int32 I, const FJetModel& M)
 		ScreenText(C, FString::Printf(TEXT("%.0f KM"), Range * 0.001f), 500, 23, 30, Cyan, 2);
 		const FVector2D ToRwy(-650.0 - N, -2700.0 - E);
 		Box(C, 0, 470, ScreenPx, 42, Grey);
-		ScreenText(C, FString::Printf(TEXT("PISTE %03d   %.1f KM"), FMath::RoundToInt(FMath::RadiansToDegrees(FMath::Atan2(ToRwy.Y, ToRwy.X)) + 360.0) % 360, ToRwy.Size() * 0.001), 256, 491, 28, White, 1);
+		ScreenText(C, FString::Printf(TEXT("PISTE %03d   %.1f KM"), FMath::RoundToInt32(FMath::RadiansToDegrees(FMath::Atan2(ToRwy.Y, ToRwy.X)) + 360.0) % 360, ToRwy.Size() * 0.001), 256, 491, 28, White, 1);
 	}
 	else
 	{
