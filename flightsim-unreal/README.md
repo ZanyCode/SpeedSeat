@@ -1,4 +1,4 @@
-# SpeedSeat Flight (Unreal Engine 5.8)
+# SpeedSeat Flight (Unreal Engine 5.9)
 
 A Cessna 172 over a Caribbean volcano island, made for the SpeedSeat motion seat. Successor of the Godot flight sim in `../flightsim/`.
 The seat gets an F1-25 motion packet (packetFormat 2172) on UDP `127.0.0.1:20777`, exactly like the Godot version, so the SpeedSeat
@@ -15,12 +15,12 @@ backend needs no change; the Telemetry view shows "SpeedSeat Flight (Cessna)".
 - Settings file: `Saved/settings.ini` ([telemetry] gains and signs, [graphics], [audio], [time], [eggs]).
 
 ## Building from source
-Requirements: UE 5.8, Visual Studio 2022 Build Tools, Python 3 with numpy/scipy/Pillow/numba, Blender 5.2, ffmpeg.
+Requirements: UE 5.9, Visual Studio 2022 Build Tools, Python 3 with numpy/scipy/Pillow/numba, Blender 5.2, ffmpeg.
 
 0. `python Tools/make_stars.py` (night sky texture)
 1. `python Tools/make_island.py` (heightmap, erosion, zones, colour map, village layout, sound points; copy `Tools/out/zones/*.png` to `Content/Data/`)
 2. Blender scripts (`blender -b -P Tools/<script>.py`): `build_cessna.py`, `build_cockpit.py`, `build_vegetation.py`, `build_buildings.py`, `build_eggs.py`, `build_life.py`
-3. `python Tools/fetch_polyhaven.py`, `python Tools/fetch_commons_audio.py batch Downloads/audio_batch.txt`, `python Tools/prepare_audio.py`
+3. `python Tools/fetch_polyhaven.py`, `python Tools/fetch_freesound_audio.py`, `python Tools/fetch_commons_audio.py batch Tools/audio_batch.txt`, `python Tools/prepare_audio.py`
 4. `Build.bat SpeedSeatFlightEditor Win64 Development -Project=<path>/SpeedSeatFlight.uproject`
 5. Level: `UnrealEditor.exe SpeedSeatFlight.uproject -ExecutePythonScript=Content/Python/build_level.py` (env `SSF_QUIT=1` closes the editor afterwards)
 6. Package: `RunUAT BuildCookRun -project=... -platform=Win64 -clientconfig=Shipping -build -cook -stage -pak -iostore -archive -archivedirectory=Build/Package`
