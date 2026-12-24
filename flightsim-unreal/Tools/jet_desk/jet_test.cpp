@@ -13,7 +13,7 @@ int main() {
 	for (float thr : { 1.f, 0.8f }) { auto m = Make(); m.ResetOnRunway(FVector(), 0); m.Controls.Throttle = thr; float t = 0, tl = -1, xl = 0, vl = 0, pm = 0;
 	  while (t < 45 && tl < 0 && !m.bCrashed) { m.Controls.Elevator = m.IasMs > 66 ? .6f : 0; m.Step(D); t += D; pm = std::max(pm, Eu(m).p); if (!m.bOnGround) { tl = t; xl = m.PosNed.X; vl = m.IasMs; } }
 	  CHECK(tl > 0 && xl < 900, "takeoff thr %.1f: %.1f s, %.0f m, %.0f kt, max pitch %.1f %s", thr, tl, xl, vl * 1.944, pm, m.CrashReason.S.c_str());
-	  m.bGearDown = false; for (int i = 0; i < 180; ++i) { m.Controls.Elevator = std::clamp((10.f - Eu(m).p) * .05f, 0.f, .5f); m.Step(D); } m.Controls.Elevator = 0; for (int i = 0; i < 600; ++i) m.Step(D);
+	  m.bGearDown = false; for (int i = 0; i < 180; ++i) { m.Controls.Elevator = std::clamp((5.f - (float)std::asin(-m.VelWorld().Z / m.VelWorld().Size()) * 57.3f) * .08f, 0.f, .5f); m.Step(D); } m.Controls.Elevator = 0; for (int i = 0; i < 600; ++i) m.Step(D);
 	  CHECK(!m.bCrashed && -m.PosNed.Z > 100 && m.GearActual == 0, "climbs away: h=%.0f v=%.0f kt pitch %.1f %s", -m.PosNed.Z, m.IasMs * 1.944, Eu(m).p, m.CrashReason.S.c_str()); }
 	{ auto m = Make(); m.ResetAirborne(FVector(0, 0, -500), 0, 150); m.Controls.Throttle = .45f; for (int i = 0; i < 60 * 30; ++i) m.Step(D);
 	  CHECK(fabs(-m.PosNed.Z - 500) < 60 && fabs(Eu(m).r) < 2, "hands off 30 s: h=%.0f v=%.0f kt roll %.2f", -m.PosNed.Z, m.IasMs * 1.944, Eu(m).r); }
