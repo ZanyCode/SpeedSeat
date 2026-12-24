@@ -1113,6 +1113,8 @@ def import_polyhaven(asset_id):
 
 VEG_TEX = os.path.join(TOOLS_OUT, "veg")
 VEG_MESH = os.path.join(TOOLS_OUT, "vegmesh")
+# screen size below which trees switch to their far model (~330 m for a rain tree, ~200 m for a palm)
+VEG_LOD1_SCREEN = 0.04
 LEAF_TEX = {"M_LeafPalm": ("T_PalmFrond", (0.75, 0.72, 0.6)), "M_LeafCluster": ("T_LeafCluster", (0.55, 0.6, 0.45)),
             "M_LeafCluster2": ("T_LeafCluster2", (0.6, 0.62, 0.48)), "M_LeafFlame": ("T_LeafFlame", (1.0, 1.0, 1.0)),
             "M_LeafPink": ("T_LeafPink", (1.0, 1.0, 1.0)), "M_LeafFern": ("T_FernFrond", (0.8, 0.8, 0.7)),
@@ -1236,13 +1238,12 @@ def import_vegetation(mats):
     mat["M_Cactus"] = color_plant_material(f"{mats}/M_Cactus", (0.16, 0.30, 0.12))
     mat["M_Coconut"] = color_plant_material(f"{mats}/M_Coconut", (0.30, 0.22, 0.08))
     out_ = {}
-    for f in sorted(os.listdir(VEG_MESH)):
-        if not f.endswith(".fbx"):
-            continue
-        name = os.path.splitext(f)[0]
+
+    def imp(fpath, dest):
+        name = os.path.splitext(os.path.basename(fpath))[0]
         t_ = unreal.AssetImportTask()
-        t_.filename = os.path.join(VEG_MESH, f)
-        t_.destination_path = folder
+        t_.filename = fpath
+        t_.destination_path = dest
         t_.automated = True
         t_.replace_existing = True
         t_.save = True
@@ -1256,16 +1257,34 @@ def import_vegetation(mats):
         o.static_mesh_import_data.normal_import_method = unreal.FBXNormalImportMethod.FBXNIM_IMPORT_NORMALS
         t_.options = o
         AT.import_asset_tasks([t_])
-        mesh = unreal.load_asset(f"{folder}/{name}")
+        mesh = unreal.load_asset(f"{dest}/{name}")
         if not mesh:
-            continue
+            return None
         for i, sm in enumerate(mesh.static_materials):
             slot = str(sm.material_slot_name).split(".")[0]
             for key, mm in mat.items():
                 if slot == key or slot.startswith(key + "_"):
                     mesh.set_material(i, mm)
+        return mesh
+
+    sme = unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem)
+    for f in sorted(os.listdir(VEG_MESH)):
+        if not f.endswith(".fbx"):
+            continue
+        name = os.path.splitext(f)[0]
+        mesh = imp(os.path.join(VEG_MESH, f), folder)
+        if not mesh:
+            continue
         mesh.set_editor_property("lod_group", "Foliage")
-        # simple collision box for trees so the aircraft can hit them
+        # far model as LOD 1 (Tools/build_vegetation.py, lod1/): a fifth of the leaf cards, so trees can stay visible
+        # across the whole island instead of being culled after 3 km (Henry: far trees vanished on the laptop)
+        far = os.path.join(VEG_MESH, "lod1", f)
+        if os.path.exists(far):
+            src = imp(far, folder + "/LOD1")
+            if src and sme.set_lod_from_static_mesh(mesh, 1, src, 0, True) == 1:
+                sme.set_lod_screen_sizes(mesh, [1.0, VEG_LOD1_SCREEN])
+            else:
+                log(f"vegetation: LOD 1 for {name} failed")
         EAL.save_loaded_asset(mesh)
         out_[name] = mesh
     return out_

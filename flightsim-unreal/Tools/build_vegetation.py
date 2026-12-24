@@ -118,7 +118,7 @@ class Builder:
         radii = [max(0.001, r * math.sin(math.pi * i / seg)) for i in range(seg + 1)]
         self.tube(path, radii, mat, 6)
 
-    def export(self, name, all_mats):
+    def export(self, name, all_mats, sub=""):
         me = bpy.data.meshes.new(name)
         self.bm.normal_update()
         self.bm.faces.index_update()
@@ -138,7 +138,7 @@ class Builder:
         bpy.ops.object.select_all(action="DESELECT")
         ob.select_set(True)
         bpy.context.view_layer.objects.active = ob
-        bpy.ops.export_scene.fbx(filepath=os.path.join(OUT, f"{name}.fbx"), use_selection=True, axis_forward="X", axis_up="Z",
+        bpy.ops.export_scene.fbx(filepath=os.path.join(OUT, sub, f"{name}.fbx"), use_selection=True, axis_forward="X", axis_up="Z",
                                  apply_unit_scale=True, mesh_smooth_type="FACE", add_leaf_bones=False, bake_space_transform=True)
         bpy.data.objects.remove(ob, do_unlink=True)
 
@@ -149,25 +149,26 @@ def rnd_rot():
 
 # ----------------------------------------------------------------------------- plants ---
 
-def palm(name, height, lean, seed):
+def palm(name, height, lean, seed, lod=0):
+    """lod=1: far model (same seed, so the same silhouette) with coarse trunk and fronds, no coconuts."""
     random.seed(seed)
     b = Builder()
     lean_dir = random.uniform(0, 2 * math.pi)
     pts, radii = [], []
-    n = 14
+    n = 14 if not lod else 5
     for i in range(n + 1):
         t = i / n
         off = lean * height * (t ** 1.7)
         pts.append((math.cos(lean_dir) * off, math.sin(lean_dir) * off, height * t))
         radii.append(0.22 * (1 - 0.35 * t) + (0.08 if i == 0 else 0))
-    b.tube(pts, radii, "M_PalmTrunk", 10, 0.25)
+    b.tube(pts, radii, "M_PalmTrunk", 10 if not lod else 5, 0.25)
     top = Vector(pts[-1])
     nf = random.randint(15, 19)
     for k in range(nf):
         az = 2 * math.pi * k / nf + random.uniform(-0.15, 0.15)
         up = random.uniform(-0.2, 0.75)  # initial elevation
         L = random.uniform(4.0, 5.2)
-        segs = 9
+        segs = 9 if not lod else 3
         path, widths = [], []
         d = Vector((math.cos(az) * math.cos(up), math.sin(az) * math.cos(up), math.sin(up)))
         p = top.copy()
@@ -179,21 +180,24 @@ def palm(name, height, lean, seed):
             p = p + d * (L / segs)
         side = Vector((-math.sin(az), math.cos(az), 0))
         b.strip(path, widths, Vector((0, 0, 1)).cross(side), "M_LeafPalm", random.uniform(-0.6, 0.6))
+    if lod:
+        return b
     for k in range(random.randint(3, 7)):
         a = random.uniform(0, 2 * math.pi)
         b.sphere((top.x + 0.28 * math.cos(a), top.y + 0.28 * math.sin(a), top.z - 0.35 - random.uniform(0, 0.2)), 0.13, "M_Coconut")
     return b
 
 
-def broadleaf(name, height, crown_r, leafmat, seed, n_cards=48, buttress=False, flat=False):
+def broadleaf(name, height, crown_r, leafmat, seed, n_cards=48, buttress=False, flat=False, lod=0):
+    """lod=1: far model (same seed): a fifth of the leaf cards at 1.7x size, coarse trunk and branches, no buttress."""
     random.seed(seed)
     b = Builder()
     trunk_h = height * (0.42 if not flat else 0.62)
     lean = (random.uniform(-0.6, 0.6), random.uniform(-0.6, 0.6))
     pts = [(lean[0] * (i / 8) ** 2, lean[1] * (i / 8) ** 2, trunk_h * i / 8) for i in range(9)]
     r0 = height * 0.025
-    b.tube(pts, [r0 * (1.6 if i == 0 and buttress else 1.0) * (1 - 0.5 * i / 8) for i in range(9)], "M_Bark", 8, 0.5)
-    if buttress:
+    b.tube(pts, [r0 * (1.6 if i == 0 and buttress else 1.0) * (1 - 0.5 * i / 8) for i in range(9)], "M_Bark", 8 if not lod else 4, 0.5)
+    if buttress and not lod:
         for k in range(5):
             a = 2 * math.pi * k / 5 + random.uniform(-0.2, 0.2)
             b.tube([(0, 0, 2.5), (math.cos(a) * 1.4, math.sin(a) * 1.4, 0.0)], [0.25, 0.1], "M_Bark", 5)
@@ -206,10 +210,13 @@ def broadleaf(name, height, crown_r, leafmat, seed, n_cards=48, buttress=False, 
         L = crown_r * random.uniform(0.6, 1.0)
         end = top + Vector((math.cos(a) * L, math.sin(a) * L, L * rise))
         mid = (top + end) / 2 + Vector((0, 0, L * 0.15))
-        b.tube([top, mid, end], [r0 * 0.6, r0 * 0.4, r0 * 0.15], "M_Bark", 6, 0.5)
+        b.tube([top, mid, end], [r0 * 0.6, r0 * 0.4, r0 * 0.15], "M_Bark", 6 if not lod else 3, 0.5)
         heads.append(end)
     crown_c = top + Vector((0, 0, crown_r * (0.25 if flat else 0.55)))
     b.crown = crown_c
+    card_scale = 1.0
+    if lod:
+        n_cards, card_scale = max(8, n_cards // 5), 1.7
     for i in range(n_cards):
         h = random.choice(heads)
         if random.random() < 0.5:
@@ -217,7 +224,7 @@ def broadleaf(name, height, crown_r, leafmat, seed, n_cards=48, buttress=False, 
         else:
             th, ph = random.uniform(0, 2 * math.pi), random.uniform(0, math.pi * 0.55)
             c = crown_c + Vector((math.cos(th) * math.sin(ph), math.sin(th) * math.sin(ph), math.cos(ph) * (0.45 if flat else 0.75))) * crown_r * random.uniform(0.55, 1.0)
-        b.card(c, crown_r * random.uniform(0.75, 1.15), rnd_rot(), leafmat)
+        b.card(c, crown_r * random.uniform(0.75, 1.15) * card_scale, rnd_rot(), leafmat)
     return b
 
 
@@ -374,8 +381,21 @@ def main():
         "SM_Agave": agave(70), "SM_Cactus_A": cactus(80), "SM_Cactus_B": cactus(81),
         "SM_Mangrove_A": mangrove(90), "SM_Mangrove_B": mangrove(91),
     }
+    # far models (static mesh LOD 1, attached in build_level.py): the trees stay visible across the whole island
+    far = {
+        "SM_Palm_A": lambda: palm("A", 11.0, 0.18, 1, lod=1), "SM_Palm_B": lambda: palm("B", 13.5, 0.32, 2, lod=1),
+        "SM_Palm_C": lambda: palm("C", 8.5, 0.08, 3, lod=1), "SM_Palm_D": lambda: palm("D", 15.0, 0.45, 4, lod=1),
+        "SM_RainTree_A": lambda: broadleaf("A", 22, 9.0, "M_LeafCluster", 10, 75, lod=1),
+        "SM_RainTree_B": lambda: broadleaf("B", 18, 7.5, "M_LeafCluster2", 11, 70, lod=1),
+        "SM_RainTree_C": lambda: broadleaf("C", 26, 10.0, "M_LeafCluster", 12, 90, lod=1),
+        "SM_Kapok": lambda: broadleaf("K", 38, 13.0, "M_LeafCluster2", 13, 90, buttress=True, flat=True, lod=1),
+        "SM_FlameTree": lambda: broadleaf("F", 11, 6.5, "M_LeafFlame", 14, 44, flat=True, lod=1),
+    }
     for name, b in plants.items():
         b.export(name, M)
+    os.makedirs(os.path.join(OUT, "lod1"), exist_ok=True)
+    for name, fn in far.items():
+        fn().export(name, M, "lod1")
     print("VEG_DONE", len(plants))
 
 

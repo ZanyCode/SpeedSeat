@@ -170,8 +170,17 @@ void AIslandScatter::Rebuild()
 			Components.Add(C);
 			return C;
 		};
+		// Trees (long-range layers) have a far model as LOD 1 (build_level.py): they stay visible across the whole
+		// island instead of vanishing after ~3 km on Niedrig (Henry, laptop). Far LOD costs little: few big cards.
+		static const float FarTreeCullByQuality[] = { 9000.f, 9500.f, 10000.f, 12000.f, 15000.f };
+		float LayerCull = Layer.CullDistanceM * CullScale;
+		if (Layer.CullDistanceM >= 3000.f)
+		{
+			LayerCull = FMath::Max(LayerCull, FarTreeCullByQuality[FMath::Clamp(BuiltQuality, 0, 4)]);
+			FParse::Value(FCommandLine::Get(), TEXT("scattertreecull="), LayerCull);   // measurements only (m, all tree layers)
+		}
 		TArray<UHierarchicalInstancedStaticMeshComponent*> Hism;
-		for (UStaticMesh* M : Meshes) Hism.Add(MakeComponent(M, Layer.CullDistanceM * CullScale));
+		for (UStaticMesh* M : Meshes) Hism.Add(MakeComponent(M, LayerCull));
 
 		FRandomStream Rng(Seed * 31 + L * 7919);
 		const double AreaKm2 = ExtentM * ExtentM / 1e6;

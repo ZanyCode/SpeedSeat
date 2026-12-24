@@ -1,0 +1,10 @@
+# airport spit: turquoise water cut off? grey band on the sea horizon? (Henry, laptop)
+a_draufsicht, -650, -2700, 3500, 30, -89, 70
+b_luft_sw, -2600, -3900, 600, 30, -25, 70
+c_piste_sw_180, -1213, -3025, 12, 180, -2, 75
+d_piste_sw_210, -1213, -3025, 12, 210, -2, 75
+e_piste_sw_250, -1213, -3025, 12, 250, -2, 75
+f_piste_sw_300, -1213, -3025, 12, 300, -2, 75
+g_piste_ne_30, -87, -2375, 12, 30, -2, 75
+h_piste_ne_90, -87, -2375, 12, 90, -2, 75
+z_letztes, -650, -2700, 3500, 30, -89, 70

@@ -315,6 +315,13 @@ _sw = 0.016 * np.clip(0.75 + 1.1 * noise(130, 2, seed=144), 0.05, 1.5)
 SURF = np.exp(-((lt - 1.03) / _sw) ** 2) * ss(0.02, 0.30, noise(190, 2, seed=145)) * _rgap * lagoon_side * (~is_land)
 open_sea = -np.minimum(coast_d_out * 0.06, 50) - 0.8 - luv * ss(0, 30, coast_d_out) * 12
 sea = lag * lagoon_side + open_sea * (1 - lagoon_side)
+# The heightmap ends 5040 m from the centre and the lagoon shelf in the south-west ran right up to that edge: the
+# turquoise water stopped in a straight line, and the surf mask, clamped at the texture border, drew a white streak
+# out to the horizon (Henry, view from the airport spit). The shelf now drops into deep water over the last 900 m.
+_edge = HALF - np.maximum(np.abs(X), np.abs(Y))
+_ew = ss(900, 300, _edge)
+sea = sea * (1 - _ew) + np.minimum(sea, -38 - 6 * noise(120, 2, seed=151)) * _ew
+SURF = SURF * ss(350, 800, _edge)
 h = np.where(is_land, h, sea)
 shore = np.where(is_land, coast_d_in, -coast_d_out)
 beachy = 1 - luv
