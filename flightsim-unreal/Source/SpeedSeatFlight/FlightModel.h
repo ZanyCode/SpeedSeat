@@ -70,6 +70,8 @@ struct FGroundSample
 class FFlightModel
 {
 public:
+	virtual ~FFlightModel() = default;
+
 	/** Ground query at a world NED point (x, y used). */
 	TFunction<FGroundSample(const FVector& WorldNed)> GroundQuery;
 
@@ -107,8 +109,8 @@ public:
 	float GustStrength = 0.7f;
 	FVector GustNed = FVector::ZeroVector;
 
-	void ResetOnRunway(const FVector& PosNedOnGround, float HeadingDeg);
-	void ResetAirborne(const FVector& PosNedCg, float HeadingDeg, float SpeedMs);
+	virtual void ResetOnRunway(const FVector& PosNedOnGround, float HeadingDeg);
+	virtual void ResetAirborne(const FVector& PosNedCg, float HeadingDeg, float SpeedMs);
 
 	/** Advance by Dt with internal fixed sub-steps. */
 	void Step(float Dt);
@@ -127,7 +129,7 @@ public:
 	/** Gear contact points in body coordinates (NED body, m, relative to CG). */
 	static const FVector GearNose, GearLeft, GearRight, TailSkid;
 
-private:
+protected:
 	float Accum = 0.f;
 	FVector LastVelWorld = FVector::ZeroVector;
 	FVector SfAccum = FVector::ZeroVector;
@@ -141,7 +143,7 @@ private:
 	float LastGroundDown = 0.f;   // ground below the aircraft (for the wind profile)
 	FRandomStream GustRng = FRandomStream(1492);
 	FVector AirVelBody() const;
-	void SubStepOnce(float H);
+	virtual void SubStepOnce(float H);
 	void ComputeForces(FVector& ForceBody, FVector& MomentBody, float& OutNoseLoad);
 	void GearForce(int32 Wheel, const FVector& PointBody, float Spring, float Damp, float SteerRad, bool bBraked,
 		FVector& ForceBody, FVector& MomentBody, float& OutLoad, bool& bTouch, bool& bWaterHit);

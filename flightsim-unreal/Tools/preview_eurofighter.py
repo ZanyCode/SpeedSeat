@@ -47,12 +47,20 @@ VIEWS = {  # position, target, lens, resolution, ortho scale
     "side": ((0.9, -40, 0.4), (0.9, 0, 0.4), 50, (1600, 640), 17.5),
     "top": ((0.9, 0, 40), (0.9, 0, 0), 50, (1600, 1100), 17.5),
     "cockpit": ((8.8, -4.4, 3.4), (4.6, 0, 0.7), 60, (1600, 900), 0),
+    "eye": ((4.71, 0, 1.0676), (5.71, 0, 0.72), 17, (1600, 900), 0),
+    "eyeup": ((4.71, 0, 1.0676), (5.71, 0, 1.0), 17, (1600, 900), 0),
+    "eyeleft": ((4.71, 0, 1.0676), (5.3, 0.45, 0.62), 17, (1600, 900), 0),
     "fly": ((13.5, 9.5, -4.6), (0.3, 0, 0.2), 48, (1600, 900), 0),
 }
+cam.data.clip_start = 0.02
 for v in argv or VIEWS:
     pos, tgt, lens, res, ortho = VIEWS[v]
     air = v in ("fly", "side", "top")
     g.hide_render = air
+    inside = v.startswith("eye")
+    bpy.data.objects["Pilot"].hide_render = inside
+    for n in ("Interior", "Stick", "Throttle"):
+        bpy.data.objects[n].hide_render = not inside
     for n in ("GearL", "GearR", "GearN"):
         bpy.data.objects[n].hide_render = v == "fly"
     cam.location = pos

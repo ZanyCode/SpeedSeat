@@ -76,6 +76,29 @@ M_GLOW = mat("M_EfGlow", (1.0, 0.38, 0.08), 0.5, emit=2.0)
 M_RED = mat("M_EfNavRed", (0.9, 0.04, 0.03), 0.2)
 M_GREEN = mat("M_EfNavGreen", (0.04, 0.85, 0.2), 0.2)
 M_WHITE = mat("M_EfNavWhite", (0.9, 0.9, 0.86), 0.2)
+M_CPIT = mat("M_EfCockpit", (0.045, 0.048, 0.05), 0.75)
+M_HUD = mat("M_EfHudGlass", (0.25, 0.4, 0.3), 0.03, 0.0, 0.10)
+M_GRIP = mat("M_EfGrip", (0.02, 0.02, 0.022), 0.6)
+M_YEL = mat("M_EfYellow", (0.75, 0.55, 0.05), 0.5)
+
+
+def tex_mat(name, file, emit):
+    m = mat(name, (0.1, 0.1, 0.1), 0.35)
+    f = os.path.join(OUT, file)
+    if os.path.exists(f):
+        nt = m.node_tree
+        t = nt.nodes.new("ShaderNodeTexImage")
+        t.image = bpy.data.images.load(f)
+        b = nt.nodes["Principled BSDF"]
+        nt.links.new(t.outputs["Color"], b.inputs["Base Color"])
+        if emit:
+            nt.links.new(t.outputs["Color"], b.inputs["Emission Color"])
+            b.inputs["Emission Strength"].default_value = emit
+    return m
+
+
+M_MFD = {k: tex_mat("M_EfMfd" + k, f"T_Ef_Mfd{k}.png", 1.2) for k in "LCR"}
+M_PANEL = tex_mat("M_EfPanel", "T_Ef_Panel.png", 0.0)
 
 # ------------------------------------------------------------------ helpers ---
 X0, X1 = -7.2, 9.3
@@ -520,25 +543,155 @@ c = sum((f.calc_center_median() for f in bm.faces), Vector()) / len(bm.faces)
 for f in bm.faces:
     if (c - f.calc_center_median()).dot(f.normal) < 0:
         f.normal_flip()
-air.append(new_obj("Tub", bm, [M_DARK], recalc=False))
-air.append(box("Coaming", (sx(1084), 0, sz(209)), (h(34), h(44), h(9)), M_DARK, Matrix.Rotation(math.radians(-8), 3, "Y")))
-air.append(box("HudGlass", (sx(1090), 0, sz(197)), (0.02, 0.26, 0.22), M_GLASS, Matrix.Rotation(math.radians(-35), 3, "Y")))
+pil = [new_obj("Tub", bm, [M_DARK], recalc=False)]     # outside view only: tub, seat, pilot
+pil.append(box("Coaming", (sx(1084), 0, sz(209)), (h(34), h(44), h(9)), M_DARK, Matrix.Rotation(math.radians(-8), 3, "Y")))
+pil.append(box("HudGlass", (sx(1090), 0, sz(197)), (0.02, 0.26, 0.22), M_GLASS, Matrix.Rotation(math.radians(-35), 3, "Y")))
 rec = Matrix.Rotation(math.radians(-18), 3, "Y")
-air.append(box("SeatBack", (sx(1172), 0, sz(210)), (0.16, 0.44, 1.05), M_SEAT, rec))
-air.append(box("SeatHead", (sx(1177), 0, sz(181)), (0.17, 0.34, 0.24), M_SEAT, rec))
-air.append(box("SeatPan", (sx(1150), 0, sz(236)), (0.5, 0.46, 0.14), M_SEAT))
-air.append(box("Torso", (sx(1158), 0, sz(206)), (0.27, 0.42, 0.6), M_SUIT, rec))
+pil.append(box("SeatBack", (sx(1172), 0, sz(210)), (0.16, 0.44, 1.05), M_SEAT, rec))
+pil.append(box("SeatHead", (sx(1177), 0, sz(181)), (0.17, 0.34, 0.24), M_SEAT, rec))
+pil.append(box("SeatPan", (sx(1150), 0, sz(236)), (0.5, 0.46, 0.14), M_SEAT))
+pil.append(box("Torso", (sx(1158), 0, sz(206)), (0.27, 0.42, 0.6), M_SUIT, rec))
 for y in (0.24, -0.24):
-    air.append(tube("Arm", (sx(1158), y, sz(196)), (sx(1140), y * 1.15, sz(213)), 0.062, M_SUIT, 0.05))
+    pil.append(tube("Arm", (sx(1158), y, sz(196)), (sx(1140), y * 1.15, sz(213)), 0.062, M_SUIT, 0.05))
 bm = bmesh.new()
 bmesh.ops.create_uvsphere(bm, u_segments=20, v_segments=14, radius=0.145)
 bm.transform(Matrix.Translation((sx(1161), 0, sz(182))) @ Matrix.Diagonal((1.12, 0.95, 1.05, 1)))
-air.append(new_obj("Helmet", bm, [M_HELMET]))
+pil.append(new_obj("Helmet", bm, [M_HELMET]))
 bm = bmesh.new()
 bmesh.ops.create_uvsphere(bm, u_segments=20, v_segments=14, radius=0.13)
 bm.transform(Matrix.Translation((sx(1158) + 0.02, 0, sz(182.5))) @ Matrix.Diagonal((1.12, 0.93, 0.72, 1)))
-air.append(new_obj("Visor", bm, [M_DARK]))
-air.append(box("Mask", (sx(1152), 0, sz(188.5)), (0.10, 0.11, 0.12), M_DARK))
+pil.append(new_obj("Visor", bm, [M_DARK]))
+pil.append(box("Mask", (sx(1152), 0, sz(188.5)), (0.10, 0.11, 0.12), M_DARK))
+
+join(pil, "Pilot")
+parts["Pilot"] = {"hinge": [0, 0, 0], "axis": [0, 0, 1]}
+
+# ------------------------------------------------------------------ cockpit seen from the pilot's eye ---
+EYE = Vector((sx(1152), 0, sz(182)))
+parts["_eye"] = list(EYE)
+
+
+def quad(name, c, right, up, w, hh, m, cell=None):
+    """Flat picture, facing the pilot; cell = (column, row) of the 4 x 4 legend sheet."""
+    c, right, up = Vector(c), Vector(right).normalized(), Vector(up).normalized()
+    bm = bmesh.new()
+    vs = [bm.verts.new(c + right * a * w / 2 + up * b * hh / 2) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+    f = bm.faces.new(vs)
+    uv = bm.loops.layers.uv.verify()
+    u0, v0, k = (0, 0, 1) if cell is None else (cell[0] / 4, 1 - (cell[1] + 1) / 4, 0.25)
+    for l, (a, b) in zip(f.loops, ((0, 0), (1, 0), (1, 1), (0, 1))):
+        l[uv].uv = (u0 + a * k, v0 + b * k)
+    me = bpy.data.meshes.new(name)
+    bm.to_mesh(me)
+    bm.free()
+    ob = bpy.data.objects.new(name, me)
+    bpy.context.collection.objects.link(ob)
+    me.materials.append(m)
+    return ob
+
+
+ck = []
+R = Vector((0, -1, 0))                       # the pilot's right
+tilt = math.radians(14)
+PU = Vector((math.sin(tilt), 0, math.cos(tilt)))   # panel "up", leaning away from the pilot at the top
+PN = Vector((-math.cos(tilt), 0, math.sin(tilt)))  # towards the pilot
+PC = EYE + Vector((0.70, 0, -0.425))          # middle of the main panel
+Mp = Matrix((-R, PU, PN)).transposed()       # box axes: x = left, y = up, z = towards the pilot
+
+
+def pbox(name, x, y, w, hh, t, m, z=0.0):
+    return box(name, PC + R * x + PU * y + PN * z, (w, hh, t), m, Mp)
+
+
+ck.append(pbox("Panel", 0, -0.055, 0.80, 0.33, 0.03, M_CPIT, -0.018))
+ck.append(pbox("PanelLow", 0, -0.30, 0.30, 0.26, 0.05, M_CPIT, -0.02))
+for k, x, y in (("L", -0.215, 0.035), ("C", 0.0, -0.045), ("R", 0.215, 0.035)):
+    ck.append(pbox("Bezel" + k, x, y, 0.205, 0.215, 0.022, M_GRIP, 0.004))
+    ck.append(quad("Mfd" + k, PC + R * x + PU * y + PN * 0.0165, R, PU, 0.163, 0.163, M_MFD[k]))
+    for i in range(6):                       # soft keys around the glass
+        for sx_ in (-1, 1):
+            ck.append(pbox("Key", x + sx_ * 0.092, y - 0.0675 + i * 0.027, 0.012, 0.016, 0.008, M_CPIT, 0.017))
+        ck.append(pbox("Key", x - 0.0675 + i * 0.027, y - 0.097, 0.016, 0.012, 0.008, M_CPIT, 0.017))
+for x, y, w, cell in ((-0.36, 0.05, 0.075, (0, 0)), (-0.36, -0.035, 0.075, (1, 0)), (0.36, 0.05, 0.075, (0, 1)), (0.36, -0.035, 0.075, (1, 1)),
+                      (-0.055, 0.135, 0.09, (3, 0)), (0.055, 0.135, 0.09, (2, 0)), (-0.07, -0.265, 0.12, (2, 2)), (0.07, -0.265, 0.12, (0, 2)),
+                      (-0.20, -0.135, 0.09, (0, 3)), (0.20, -0.135, 0.09, (1, 3))):
+    ck.append(quad("Leg", PC + R * x + PU * y + PN * (0.0075 if abs(y) < 0.2 else 0.0125), R, PU, w, w * (0.75 if y == 0.135 else 1), M_PANEL, cell))
+# gear lever with a round knob, left of the left display
+g0 = PC + R * -0.36 + PU * -0.125
+ck.append(tube("GearLever", g0, g0 + PN * 0.07 + PU * -0.03, 0.006, M_STEEL))
+ck.append(tube("GearKnob", g0 + PN * 0.062 + PU * -0.03 + R * -0.012, g0 + PN * 0.062 + PU * -0.03 + R * 0.012, 0.02, M_RED, n=20))
+# glare shield: arched hood over the panel, with the HUD unit on top
+rings = []
+for x, dz, hw in ((0.625, -0.222, 0.42), (0.66, -0.210, 0.425), (0.76, -0.208, 0.41), (0.92, -0.23, 0.37), (1.12, -0.28, 0.31)):
+    rr = []
+    for i in range(17):
+        q = -1 + 2 * i / 16
+        rr.append((EYE.x + x, q * hw, EYE.z + dz - 0.055 * abs(q) ** 3.2))
+    rr += [(a, b, c - 0.018) for a, b, c in reversed(rr)]
+    rings.append(rr)
+ck.append(new_obj("GlareShield", loft(rings), [M_CPIT]))
+ck.append(box("HudUnit", EYE + Vector((0.76, 0, -0.195)), (0.20, 0.17, 0.035), M_GRIP))
+ht = math.radians(32)
+HU, HN = Vector((math.sin(ht) * -1, 0, math.cos(ht))), Vector((-math.cos(ht), 0, -math.sin(ht)))
+hc = EYE + Vector((0.62, 0, -0.055))
+ck.append(quad("HudGlass", hc, R, HU, 0.30, 0.25, M_HUD))
+for y in (0.153, -0.153):
+    ck.append(tube("HudArm", EYE + Vector((0.69, y * 0.75, -0.205)), hc + Vector((0, y, 0)) + HU * 0.05, 0.005, M_GRIP))
+parts["_hud"] = {"centre": list(hc), "up": list(HU), "size": [0.30, 0.25]}
+# side consoles with legends, following the tub
+for sgn in (1, -1):
+    y = sgn * 0.375
+    ck.append(box("Console", (EYE.x + 0.12, y + sgn * 0.02, EYE.z - 0.60), (0.98, 0.21, 0.26), M_CPIT))
+    for i in range(5):
+        c = Vector((EYE.x + 0.50 - i * 0.175, y, EYE.z - 0.469))
+        ck.append(quad("CLeg", c, R, (1, 0, 0), 0.15, 0.16, M_PANEL, ((i + (0 if sgn > 0 else 2)) % 4, 2 + (i + (0 if sgn > 0 else 1)) % 2)))
+    # canopy rail with a handle
+    rings = [[(sx(p), sgn * h(canopy_half(p) * 0.94) + a, sz(skin_z(p, canopy_half(p) * 0.94)) + b) for a, b in ring2(10, 0.028, 0.03, 0, -0.05, 2.5, 2.5)] for p in (1062, 1080, 1100, 1125, 1150, 1180, 1210, 1230)]
+    ck.append(new_obj("Rail", loft(rings), [M_CPIT]))
+    # inner wall
+    bm = bmesh.new()
+    vs = [[bm.verts.new((sx(p), sgn * h(canopy_half(p) * f), z)) for f, z in ((0.93, sz(skin_z(p, canopy_half(p) * 0.93)) + 0.01), (0.93, EYE.z - 0.75))] for p in (1052, 1075, 1100, 1125, 1150, 1180, 1210, 1236)]
+    for a, b in zip(vs, vs[1:]):
+        f = bm.faces.new((a[0], a[1], b[1], b[0]))
+        f.normal_update()
+        if f.normal.y * sgn > 0:
+            f.normal_flip()
+    ck.append(new_obj("Wall", bm, [M_CPIT], recalc=False))
+ck.append(box("Floor", (EYE.x + 0.1, 0, EYE.z - 0.88), (1.9, 0.9, 0.04), M_CPIT))
+ck.append(box("FrontBulk", (EYE.x + 1.18, 0, EYE.z - 0.68), (0.04, 0.8, 0.6), M_CPIT))
+ck.append(box("SeatPan", (EYE.x + 0.12, 0, EYE.z - 0.66), (0.44, 0.44, 0.16), M_SEAT))
+ck.append(box("SeatBack", (EYE.x - 0.24, 0, EYE.z - 0.30), (0.14, 0.46, 0.95), M_SEAT, rec))
+ck.append(box("HeadBox", (EYE.x - 0.33, 0, EYE.z + 0.06), (0.20, 0.36, 0.30), M_SEAT, rec))
+ck.append(box("Bulk", (EYE.x - 0.62, 0, EYE.z - 0.45), (0.05, 0.85, 0.7), M_CPIT))
+bm = bmesh.new()                              # yellow-black ejection handle
+n1, n2 = 24, 8
+rings = []
+for i in range(n1):
+    a = 2 * math.pi * i / n1
+    c = Vector((EYE.x + 0.335, 0.055 * math.cos(a), EYE.z - 0.555 + 0.045 * math.sin(a)))
+    o = Vector((0, math.cos(a), math.sin(a)))
+    rings.append([bm.verts.new(c + o * 0.009 * math.cos(2 * math.pi * k / n2) + Vector((0.009 * math.sin(2 * math.pi * k / n2), 0, 0))) for k in range(n2)])
+for i in range(n1):
+    for k in range(n2):
+        a, b = rings[i], rings[(i + 1) % n1]
+        bm.faces.new((a[k], a[(k + 1) % n2], b[(k + 1) % n2], b[k])).material_index = (i // 3) % 2
+ck.append(new_obj("EjectRing", bm, [M_YEL, M_GRIP]))
+for y in (0.13, -0.13):                       # rudder pedals
+    ck.append(box("Pedal", (EYE.x + 1.02, y, EYE.z - 0.70), (0.03, 0.11, 0.16), M_STEEL, Matrix.Rotation(math.radians(-20), 3, "Y")))
+join(ck, "Interior")
+parts["Interior"] = {"hinge": [0, 0, 0], "axis": [0, 0, 1]}
+# stick (between the knees) and throttle (left console): own parts, they move with the controls
+sb = EYE + Vector((0.44, 0, -0.78))
+st_ = [tube("Shaft", sb, sb + Vector((-0.01, 0, 0.22)), 0.013, M_STEEL), tube("Boot", sb, sb + Vector((0, 0, 0.07)), 0.05, M_GRIP, 0.018),
+       box("Grip", sb + Vector((-0.012, 0, 0.275)), (0.042, 0.036, 0.13), M_GRIP, Matrix.Rotation(math.radians(8), 3, "Y")),
+       box("Head", sb + Vector((-0.004, 0, 0.345)), (0.055, 0.062, 0.045), M_GRIP),
+       box("Hat", sb + Vector((-0.012, 0.012, 0.372)), (0.014, 0.014, 0.014), M_RED)]
+join(st_, "Stick")
+parts["Stick"] = {"hinge": list(sb), "axis": [0, 1, 0]}
+tb = EYE + Vector((0.26, 0.375, -0.50))
+join([tube("TShaft", tb, tb + Vector((0, 0, 0.12)), 0.014, M_STEEL), box("TGrip", tb + Vector((0.01, -0.01, 0.145)), (0.09, 0.11, 0.055), M_GRIP),
+      box("TBtn", tb + Vector((-0.03, -0.045, 0.176)), (0.016, 0.016, 0.012), M_RED)], "Throttle")
+parts["Throttle"] = {"hinge": list(tb), "axis": [0, 1, 0]}
 
 # probes, IRST ball left of the windscreen, refuelling probe door is only paint
 bm = bmesh.new()
@@ -590,6 +743,7 @@ parts["Lights"] = {"hinge": [0, 0, 0], "axis": [0, 0, 1]}
 join(air, "Airframe")
 parts["Airframe"] = {"hinge": [0, 0, 0], "axis": [0, 0, 1]}
 tris = {}
+extra = {k: parts.pop(k) for k in list(parts) if k.startswith("_")}      # eye point and HUD glass for the game
 for name, info in parts.items():
     ob = bpy.data.objects[name]
     p = Vector(info["hinge"])
@@ -616,6 +770,6 @@ if "--render-only" not in argv:
         info["ue_location_cm"] = [p[0] * 100, -p[1] * 100, p[2] * 100]
         info["ue_axis"] = [a[0], -a[1], a[2]]
     with open(os.path.join(OUT, "parts.json"), "w") as f:
-        json.dump(parts, f, indent=2)
+        json.dump({**parts, **extra}, f, indent=2)
 bpy.ops.wm.save_as_mainfile(filepath=os.path.join(OUT, "eurofighter.blend"))
 print("EUROFIGHTER_DONE", OUT)
