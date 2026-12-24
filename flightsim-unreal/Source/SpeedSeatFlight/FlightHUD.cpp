@@ -411,7 +411,7 @@ void AFlightHUD::DrawMenu(ACessnaPawn* P)
 			Button(T.bEnabled ? TEXT("Sitz: an") : TEXT("Sitz: aus"), "seat_toggle", X + 330, Y, 160, 34, T.bEnabled);
 			Y += 46;
 		}
-		Text(TEXT("Telemetrie: UDP an 127.0.0.1:20777 (wie F1), Feineinstellung je Achse in Saved/settings.ini"), X, Y, Dim, 0.9f);
+		if (P->Telemetry) Text(FString::Printf(TEXT("Telemetrie: UDP an %s:%d (wie F1), Feineinstellung je Achse in Saved/settings.ini"), *P->Telemetry->Host, P->Telemetry->Port), X, Y, Dim, 0.9f);
 	}
 	else if (Page == EPage::Graphics)
 	{

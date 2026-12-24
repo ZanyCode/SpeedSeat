@@ -3,7 +3,9 @@
 #include "Sockets.h"
 #include "SocketSubsystem.h"
 #include "IPAddress.h"
+#include "Misc/CommandLine.h"
 #include "Misc/ConfigCacheIni.h"
+#include "Misc/Parse.h"
 #include "Misc/Paths.h"
 #include "Math/UnrealMathUtility.h"
 #include "HAL/Runnable.h"
@@ -61,6 +63,7 @@ FSpeedSeatTelemetry::FSpeedSeatTelemetry()
 	Packet.SetNumZeroed(F1HeaderSize + F1CarMotionSize * F1NumCars);
 	SessionUid = (uint64(FMath::Rand()) << 32) ^ uint64(FMath::Rand()) ^ uint64(FPlatformTime::Cycles64());
 	LoadSettings();
+	FParse::Value(FCommandLine::Get(), TEXT("telemetryport="), Port);   // test runs: any port but the seat's, not saved
 
 	ISocketSubsystem* Ss = ISocketSubsystem::Get(PLATFORM_SOCKETSUBSYSTEM);
 	if (Ss)

@@ -34,7 +34,7 @@ Requirements: UE 5.8, Visual Studio 2022 Build Tools, Python 3 with numpy/scipy/
    for a firewall exception on the first start; the game itself only sends to 127.0.0.1)
 
 Tests: `UnrealEditor-Cmd.exe SpeedSeatFlight.uproject -ExecCmds="Automation RunTests SpeedSeat;Quit" -unattended -nullrhi`
-(24 tests: jet and seat limits, flight model against the C172 POH and the physics review, sound clips and offline sound renders into `Saved/AudioRender`).
+(25 tests: jet and seat limits, flight model against the C172 POH and the physics review, sound clips and offline sound renders into `Saved/AudioRender`).
 
 Review screenshots: `UnrealEditor.exe SpeedSeatFlight.uproject /Game/Maps/Island -game -shotlist=Tools/shots/<list>.txt`
 (photo runs freeze the easter-egg animations; `python Tools/egg_shots.py <list>` writes one proof photo per egg from
@@ -43,6 +43,8 @@ Review screenshots: `UnrealEditor.exe SpeedSeatFlight.uproject /Game/Maps/Island
 Sightseeing flight: `-tour[=seconds]` (default 1800) - the autopilot flies 16 waypoints over all highlights, the camera
 alternates chase / cockpit / orbit, the game quits at the end. Used for the showcase video and the 30-minute endurance
 test; `python Tools/telemetry_check.py 1850 report.json` listens on UDP 20777 meanwhile (stop the SpeedSeat backend first)
+`-telemetryport=20999` sends the seat packets of a run somewhere else, so tests do not move the seat; `SpeedSeat.Seat.FlightPackets` with that
+option and `python Tools/seat_packets.py 20999 170 <log> --limits` check the jet's seat cues from take-off to landing.
 and reports packet rate, format and the longest gap.
 
 Performance (RTX 3050, 1080p, all ten review motifs): Episch 42-77 fps, Niedrig 100-220 fps; table in the review folder
