@@ -282,12 +282,12 @@ void FSpeedSeatTelemetry::Tick(float Dt, const FFlightModel& Model, bool bLive, 
 	SessionTime += Dt;
 	// filter the felt acceleration (Godot: 2 x 10 Hz)
 	const float Alpha = Dt / (Dt + 1.f / (2.f * PI * 10.f));
-	Lp1 += (Model.SpecificForceAvg - Lp1) * Alpha;
+	Lp1 += (FSeatLimit::Force(Model.SpecificForceAvg) - Lp1) * Alpha;
 	Lp2 += (Lp1 - Lp2) * Alpha;
 	if (Model.TouchdownCount != LastTouchdowns)
 	{
 		LastTouchdowns = Model.TouchdownCount;
-		Bump = FMath::Max(Bump, TouchdownGain * FMath::Max(Model.LastTouchdownSink, 0.f));
+		Bump = FMath::Max(Bump, TouchdownGain * FSeatLimit::Sink(Model.LastTouchdownSink));
 	}
 	Bump = FMath::FInterpTo(Bump, 0.f, Dt, 6.f);
 	BuffetPhase += Dt * 2.f * PI * 8.f;
@@ -353,7 +353,7 @@ void FSpeedSeatTelemetry::Send(const FFlightModel& M, const FVector2D& Cues)
 	Put<int16>(P, O + 34, Unit16(Right.Z));
 	Put<float>(P, O + 36, float(Cues.X));            // gForceLateral
 	Put<float>(P, O + 40, float(Cues.Y));            // gForceLongitudinal
-	Put<float>(P, O + 44, -M.SpecificForceBody.Z);   // gForceVertical
+	Put<float>(P, O + 44, float(-FSeatLimit::Force(M.SpecificForceBody).Z));   // gForceVertical
 	Put<float>(P, O + 48, FMath::DegreesToRadians(Heading));
 	Put<float>(P, O + 52, FMath::DegreesToRadians(Pitch));
 	Put<float>(P, O + 56, FMath::DegreesToRadians(Roll));

@@ -19,8 +19,14 @@ namespace
 	constexpr float NoseSpring = 45000.f;
 	constexpr float NoseDamp = 4500.f;
 	constexpr float HardLandingCompression = 0.40f;
-	constexpr float MainGearSinkLimit = 4.3f;  // m/s at contact -> crash (Godot)
-	constexpr float NoseGearSinkLimit = 3.0f;
+	// m/s at contact -> crash. Three times the Godot limits (4.3 / 3.0): Henry wants to land harder (2026-12-24).
+	constexpr float MainGearSinkLimit = 12.9f;
+	constexpr float NoseGearSinkLimit = 9.0f;
+	// Above the sink rate of a normal firm landing the gear gets harder, otherwise it would bottom out and the
+	// propeller would hit the ground long before the limits above.
+	constexpr float GearBumpFrom = 2.5f;       // m/s
+	constexpr float GearBumpDamp = 0.5f;       // extra damping per m/s above that
+	constexpr float GearFrictionLoad = 52000.f; // N per wheel: friction does not grow with the bump stop
 	constexpr float EngineLag = 0.35f;        // s
 
 	float Smooth01(float E0, float E1, float X)
@@ -163,7 +169,7 @@ void FFlightModel::GearForce(int32 Wheel, const FVector& Pb, float Spring, float
 	{
 		PendingTouchdownSink = FMath::Max(PendingTouchdownSink, Vclose);
 	}
-	// Too fast onto the ground: the gear breaks (Godot limits: 4.3 m/s mains, 3 m/s nose / tail),
+	// Too fast onto the ground: the gear breaks (limits above),
 	// judged only at the first contact of this wheel; while rolling the compression limit applies.
 	const float SinkLimit = (Pb.Y == 0.f) ? NoseGearSinkLimit : MainGearSinkLimit;
 	if (bFirstContact && Vclose > SinkLimit)
@@ -172,7 +178,7 @@ void FFlightModel::GearForce(int32 Wheel, const FVector& Pb, float Spring, float
 		CrashReason = TEXT("Harte Landung");
 		return;
 	}
-	float N = Spring * Pen * (-Nrm.Z) + Damp * Vclose;
+	float N = Spring * Pen * (-Nrm.Z) + Damp * Vclose * (1.f + GearBumpDamp * FMath::Max(Vclose - GearBumpFrom, 0.f));
 	N = FMath::Max(N, 0.f);
 	OutLoad = N;
 
@@ -190,8 +196,9 @@ void FFlightModel::GearForce(int32 Wheel, const FVector& Pb, float Spring, float
 	const float MuRoll = Gs.bRunway ? 0.02f : 0.07f;   // grass / sand roll harder
 	const float MuLong = MuRoll + (bBraked ? 0.55f * Brake : 0.f);
 	const float MuLat = 0.8f;
-	const float FLong = -FMath::Clamp(VLong * 4000.f, -MuLong * N, MuLong * N);
-	const float FLat = -FMath::Clamp(VLat * 6000.f, -MuLat * N, MuLat * N);
+	const float Nf = FMath::Min(N, GearFrictionLoad);
+	const float FLong = -FMath::Clamp(VLong * 4000.f, -MuLong * Nf, MuLong * Nf);
+	const float FLat = -FMath::Clamp(VLat * 6000.f, -MuLat * Nf, MuLat * Nf);
 
 	const FVector Fw = Nrm * N + Fwd * FLong + Side * FLat;   // Nrm points up (NED -Z)
 	const FVector Fb = Attitude.UnrotateVector(Fw);

@@ -58,6 +58,10 @@ public:
 	/** Text describing the last finished capture (for the menu). */
 	FString LastCaptureText;
 	void ResetToDefaults();
+	/** Find the wheel again and learn the rest position of the pedals again (menu button, key "wheel_reset"). */
+	void RecalibrateWheel() { bReconnect = true; }
+	/** Seconds left to keep the feet off the pedals; then down to -3 while the result is shown; -3 = nothing to show. */
+	float CalibrationTime = -3.f;
 	/** After a reset: keyboard throttle and the sticky elevator go back to neutral (like Godot). */
 	void ResetForRespawn();
 
@@ -72,8 +76,7 @@ private:
 		int32 Axis = 0;
 		bool bInvert = false;
 		bool bAutoRange = false;
-		bool bRangeLearned = false;
-		float RestSign = 0.f;
+		FPedalRange Range;
 		float Deadzone = 0.02f;
 		float Expo = 0.f;
 		float Sensitivity = 1.f;
@@ -109,7 +112,8 @@ private:
 	float StickyHold = 0.f;
 	float KeyPitch = 0.f, KeyRoll = 0.f, KeyYaw = 0.f, KeyThrottle = 0.f;
 	float YawButtonsRamp = 0.f;
-	float SettleTime = 0.f;
+	bool bReconnect = false;
+	float LearnDelay = 0.5f;
 
 	bool bCapturing = false;
 	bool bCaptureButton = false;
@@ -122,5 +126,5 @@ private:
 	void Parse(const FString& Text);
 	void UpdateCapture(float Dt);
 	void AppendWizardLines(const FString& Section, const TArray<FString>& Lines);
-	float ShapeAxis(FAxisBinding& B, float Raw);
+	float ShapeAxis(FAxisBinding& B, const FJoyDeviceState& D);
 };

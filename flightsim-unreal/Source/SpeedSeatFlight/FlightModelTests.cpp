@@ -206,10 +206,16 @@ bool FFlightHardLanding::RunTest(const FString&)
 		return M.bCrashed;
 	};
 	const bool bSoft = Drop(1.5f);
-	const bool bHard = Drop(5.5f);
-	LogMeasure(FString::Printf(TEXT("MEASURE touchdown 1.5 m/s crashed=%d, 5.5 m/s crashed=%d"), bSoft ? 1 : 0, bHard ? 1 : 0));
+	const bool bFirm = Drop(8.f);
+	const bool bHard = Drop(14.f);
+	LogMeasure(FString::Printf(TEXT("MEASURE touchdown 1.5 m/s crashed=%d, 8 m/s crashed=%d, 14 m/s crashed=%d"), bSoft ? 1 : 0, bFirm ? 1 : 0, bHard ? 1 : 0));
 	TestFalse(TEXT("1.5 m/s survives"), bSoft);
-	TestTrue(TEXT("5.5 m/s breaks the gear"), bHard);
+	TestFalse(TEXT("8 m/s survives (three times the old limits)"), bFirm);
+	TestTrue(TEXT("14 m/s breaks the gear"), bHard);
+	// the seat gets no more than from the hardest landing before
+	TestTrue(TEXT("seat force limited"), FSeatLimit::Force(FVector(8.f, 0.f, -44.f)).Size() < 6.51f);
+	TestTrue(TEXT("flight forces unchanged"), FSeatLimit::Force(FVector(0.3f, 0.2f, -3.8f)).Z == FVector(0.3f, 0.2f, -3.8f).Z);
+	TestTrue(TEXT("seat bump limited"), FMath::IsNearlyEqual(FSeatLimit::Sink(12.f), 4.3f));
 	return true;
 }
 
@@ -417,6 +423,28 @@ bool FFlightDiffBrake::RunTest(const FString&)
 	TestTrue(TEXT("both brakes ~straight"), FMath::Abs(HB) < 5.f);
 	TestTrue(TEXT("both brakes stop"), KtB < 1.f);
 	TestTrue(TEXT("one brake slows"), KtL < KtN && KtR < KtN);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FFlightPedalRange, "SpeedSeat.Flight.PedalRange", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FFlightPedalRange::RunTest(const FString&)
+{
+	// Henry 2026-12-24: the wheel came 23 min after the game start, the pedals (rest at +1) were learned as resting at 0
+	FPedalRange P;
+	TestTrue(TEXT("silent before the first report"), P.Update(0.f, 0.f) == 0.f);
+	TestTrue(TEXT("silent while settling"), P.Update(1.f, 0.3f) == 0.f);
+	TestTrue(TEXT("released = 0"), FMath::IsNearlyEqual(P.Update(1.f, 0.6f), 0.f));
+	TestTrue(TEXT("pressed = 1"), FMath::IsNearlyEqual(P.Update(-1.f, 1.f), 1.f));
+	// unplugged while pressed, comes back with the other rest position
+	TestTrue(TEXT("silent after a reconnect"), P.Update(-1.f, 0.1f) == 0.f);
+	TestTrue(TEXT("learned again"), FMath::IsNearlyEqual(P.Update(-1.f, 0.6f), 0.f));
+	TestTrue(TEXT("other direction"), FMath::IsNearlyEqual(P.Update(1.f, 1.f), 1.f));
+	FPedalRange C;
+	for (float T = 0.f; T < 3.2f; T += 0.1f) C.Update(0.f, T);
+	TestTrue(TEXT("combined pedals rest at 0"), C.bLearned && FMath::IsNearlyEqual(C.Update(0.8f, 3.3f), 0.8f));
+	FPedalRange M;
+	TestTrue(TEXT("manual: still pressed after 1 s"), M.Update(-1.f, 1.f, 2.f) == 0.f && !M.bLearned);
+	TestTrue(TEXT("manual: released after 2 s"), FMath::IsNearlyEqual(M.Update(1.f, 2.1f, 2.f), 0.f) && M.bLearned);
 	return true;
 }
 

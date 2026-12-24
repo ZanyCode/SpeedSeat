@@ -47,7 +47,7 @@ const TArray<FName>& FFlightControlsInput::ButtonActions()
 	static TArray<FName> A = {
 		"elevator_up", "elevator_down", "elevator_centre", "yaw_left", "yaw_right", "flaps_down", "flaps_up",
 		"brake", "parking_brake", "trim_up", "trim_down", "camera_next", "toggle_hud", "reset", "pause",
-		"pitch_up", "pitch_down", "roll_left", "roll_right", "throttle_up", "throttle_down", "throttle_reset", "brake_left", "brake_right", "look", "view_up", "view_down" };
+		"pitch_up", "pitch_down", "roll_left", "roll_right", "throttle_up", "throttle_down", "throttle_reset", "brake_left", "brake_right", "look", "view_up", "view_down", "wheel_reset" };
 	return A;
 }
 
@@ -114,6 +114,7 @@ FString FFlightControlsInput::DefaultConfigText()
 "elevator_centre = Insert\n"
 "view_up = Up               ; seat height in the cockpit (saved)\n"
 "view_down = Down\n"
+"wheel_reset = L            ; find the wheel again, learn the pedals again\n"
 "\n"
 "; ---- Thrustmaster T150 / TMX (DirectInput) ----\n"
 "[axis_t150_wheel]\n"
@@ -370,6 +371,7 @@ void FFlightControlsInput::Parse(const FString& Text)
 	};
 	AddMissingKey("view_up", EKeys::Up);
 	AddMissingKey("view_down", EKeys::Down);
+	AddMissingKey("wheel_reset", EKeys::L);
 
 	// Wizard bindings replace the other bindings of the same function on that device.
 	TSet<int32> RemoveAxis, RemoveButtons;
@@ -399,31 +401,15 @@ void FFlightControlsInput::Parse(const FString& Text)
 	for (int32 i = ButtonBindings.Num() - 1; i >= 0; --i) if (RemoveButtons.Contains(i)) ButtonBindings.RemoveAt(i);
 }
 
-float FFlightControlsInput::ShapeAxis(FAxisBinding& B, float Raw)
+float FFlightControlsInput::ShapeAxis(FAxisBinding& B, const FJoyDeviceState& D)
 {
+	const float Raw = D.Axes[B.Axis];
 	float V = B.bInvert ? -Raw : Raw;
 	if (B.Target == NThrottle || B.Target == NBrake || B.Target == NBrakeL || B.Target == NBrakeR)
 	{
 		if (B.bAutoRange)
 		{
-			// learn the rest position only once the device delivers real values (DirectInput reports 0
-			// right after acquiring) and the pedal clearly rests at an end
-			if (!B.bRangeLearned && SettleTime > 0.5f && FMath::Abs(V) > 0.5f)
-			{
-				B.RestSign = V > 0.f ? 1.f : -1.f;
-				B.bRangeLearned = true;
-			}
-			// a pedal that rests at 0 (combined mode, some drivers) never shows an end: after 3 s use 0..1
-			if (!B.bRangeLearned && SettleTime > 3.f)
-			{
-				B.RestSign = 0.f;
-				B.bRangeLearned = true;
-			}
-			if (!B.bRangeLearned)
-			{
-				return 0.f;
-			}
-			V = B.RestSign > 0.f ? (1.f - V) * 0.5f : (B.RestSign < 0.f ? (V + 1.f) * 0.5f : FMath::Max(V, 0.f));
+			V = B.Range.Update(V, D.LiveTime, LearnDelay);
 		}
 		else
 		{
@@ -442,8 +428,23 @@ float FFlightControlsInput::ShapeAxis(FAxisBinding& B, float Raw)
 
 void FFlightControlsInput::Update(float Dt, const TFunctionRef<bool(const FKey&)>& IsKeyDown)
 {
+	if (bReconnect)
+	{
+		bReconnect = false;
+		Devices.Reconnect();
+		LearnDelay = 2.f;            // time to take the feet off the pedals
+		CalibrationTime = LearnDelay + 0.2f;
+		ActiveSource.Reset();
+		KeyThrottle = 0.f;
+		ThrottleLatch.Reset();
+		for (FAxisBinding& B : AxisBindings)
+		{
+			B.Range = FPedalRange();
+			B.LastValue = TNumericLimits<float>::Max();
+		}
+	}
+	CalibrationTime = FMath::Max(CalibrationTime - Dt, -3.f);
 	Devices.Poll(Dt);
-	SettleTime += Dt;
 	const TArray<FJoyDeviceState>& Devs = Devices.GetDevices();
 
 	if (bCapturing)
@@ -490,6 +491,8 @@ void FFlightControlsInput::Update(float Dt, const TFunctionRef<bool(const FKey&)
 		Held.Reset();
 	}
 
+	if (Pressed.Contains("wheel_reset")) bReconnect = true;   // works in the menu too
+
 	// Keyboard axes (spring back to centre).
 	auto KeyAxis = [&](float& Val, FName Neg, FName Pos)
 	{
@@ -533,7 +536,7 @@ void FFlightControlsInput::Update(float Dt, const TFunctionRef<bool(const FKey&)
 		for (const FJoyDeviceState& D : Devs)
 		{
 			if (!D.bConnected || !SpecMatches(B.DeviceSpec, D.Name) || B.Axis < 0 || B.Axis >= FJoyDeviceState::NumAxes) continue;
-			const float V = ShapeAxis(B, D.Axes[B.Axis]);
+			const float V = ShapeAxis(B, D);
 			if (B.LastValue == TNumericLimits<float>::Max())
 			{
 				B.RefValue = V;
