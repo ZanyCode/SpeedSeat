@@ -292,6 +292,14 @@ void FSpeedSeatTelemetry::Tick(float Dt, const FFlightModel& Model, bool bLive, 
 		LastTouchdowns = Model.TouchdownCount;
 		Bump = FMath::Max(Bump, TouchdownGain * FSeatLimit::Sink(Model.LastTouchdownSink));
 	}
+	if (Model.ImpactCount != LastImpacts)
+	{
+		// hitting something: the same jolt as a hard landing, never more
+		LastImpacts = Model.ImpactCount;
+		Bump = FMath::Max(Bump, TouchdownGain * FSeatLimit::Sink(Model.LastImpactSpeed));
+	}
+	// from the first damage until the seat has faded in again after the reset
+	BoundedTime = !Jet && Model.Damage.Any() ? 2.f : FMath::Max(BoundedTime - Dt, 0.f);
 	Bump = FMath::FInterpTo(Bump, 0.f, Dt, 6.f);
 	BuffetPhase += Dt * 2.f * PI * 8.f;
 	const bool bJumped = LastPos.X == TNumericLimits<float>::Max() || FVector::Dist(PosUe, LastPos) > TeleportDistanceCm;
@@ -313,6 +321,7 @@ void FSpeedSeatTelemetry::Tick(float Dt, const FFlightModel& Model, bool bLive, 
 	const FVector2D Before = Out;
 	const float T = FMath::SmoothStep(0.f, 1.f, Fade);
 	Out = FMath::Lerp(From, Target, T);
+	if (BoundedTime > 0.f && !Jet) Out = FJetSeatCues::Bounded(Dt, Before, Out);
 	if (Jet)
 	{
 		// also while fading in and out, and after changing from the Cessna: never faster than the jet's limits

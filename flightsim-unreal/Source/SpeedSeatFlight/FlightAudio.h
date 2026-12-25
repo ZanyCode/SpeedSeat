@@ -173,6 +173,8 @@ struct SPEEDSEATFLIGHT_API FAircraftSoundParams
 	float AspectCos = 0.f;                             // exterior views: +1 = listener ahead of the nose, 0 = beside, -1 = behind
 	int32 TouchdownCount = 0;
 	float TouchdownSink = 0.f;
+	int32 ImpactCount = 0;                            // the airframe hits something (m/s)
+	float ImpactSpeed = 0.f;
 	int32 ClickCount = 0;
 	float Fade = 1.f;                                 // 0 while paused
 	float VolEngine = 1.f, VolEffects = 1.f, VolMaster = 1.f;
@@ -214,11 +216,11 @@ private:
 	FlightAudio::FBiquad HornBp1, HornBp2, FlapLp;
 	float FlapStopEnv = 0.f, PrevFlapMoving = 0.f;
 	// events
-	int32 LastTouchdown = -1, LastClick = -1;
+	int32 LastTouchdown = -1, LastClick = -1, LastImpact = -1;
 	bool bLastCrashed = false;
 	float ScreechT = 1e9f, ScreechDur = 0.f, ScreechAmp = 0.f, ScreechPh = 0.f;
 	float TdThump = 0.f, TdPh = 0.f, ClonkT = 1e9f, ClonkAmp = 0.f;
-	float ClickEnv = 0.f, CrashT = 1e9f;
+	float ClickEnv = 0.f, CrashT = 1e9f, CrashAmp = 1.f;
 	FlightAudio::FBiquad ScreechBp, ClickHp, CrashLp;
 	// output
 	FlightAudio::FBiquad CabinLp, CabinBoom, AirLp[2], OutHp[2];

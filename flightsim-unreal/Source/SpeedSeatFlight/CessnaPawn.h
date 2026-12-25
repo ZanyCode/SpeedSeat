@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Pawn.h"
 #include "PlayerModel.h"
+#include "FlightObstacles.h"
 #include "FlightControls.h"
 #include "SpeedSeatTelemetry.h"
 #include "CessnaPawn.generated.h"
@@ -12,6 +13,7 @@ class UAudioComponent;
 class UAircraftSynth;
 class AFlightSoundscape;
 class UEurofighterRig;
+class UCessnaDamageRig;
 
 UENUM(BlueprintType)
 enum class EFlightCamera : uint8
@@ -65,6 +67,9 @@ public:
 
 	/** The second aircraft's model, shown instead of the Cessna's parts while bJet. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<UEurofighterRig> Eurofighter;
+
+	/** The Cessna's break-off parts, shown from the first damage on. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<UCessnaDamageRig> DamageRig;
 
 	/** Mesh offset: the model's origin relative to the CG (cm, UE axes), applied to Airframe. */
 	UPROPERTY(EditAnywhere, Category = "Model") FVector ModelOffset = FVector::ZeroVector;
@@ -172,6 +177,7 @@ private:
 	void UpdateShots(float Dt);
 
 	FGroundSample QueryGround(const FVector& WorldNed) const;
+	FFlightObstacles Obstacles;
 	void FindRunwayStart();
 	void ApplyActions(float Dt);
 	void SyncTransform(bool bJump = true);

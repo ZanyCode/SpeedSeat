@@ -1,4 +1,5 @@
 #include "IslandScatter.h"
+#include "FlightObstacles.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
@@ -153,7 +154,8 @@ void AIslandScatter::Rebuild()
 			UHierarchicalInstancedStaticMeshComponent* C = NewObject<UHierarchicalInstancedStaticMeshComponent>(this);
 			C->SetStaticMesh(M);
 			C->SetMobility(EComponentMobility::Static);
-			C->SetCollisionEnabled(Layer.bCollision ? ECollisionEnabled::QueryOnly : ECollisionEnabled::NoCollision);
+			// plants: the Cessna hits them through FFlightObstacles, not through ten thousands of bodies in the physics scene
+			C->SetCollisionEnabled(Layer.bCollision && !FFlightObstacles::IsPlant(M) ? ECollisionEnabled::QueryOnly : ECollisionEnabled::NoCollision);
 			C->SetCollisionObjectType(ECC_WorldStatic);
 			// small plants (grass, ferns, bushes) cast no shadow: little to see, a lot of shadow-map cost
 			C->SetCastShadow(Layer.bCastShadow && M->GetBounds().SphereRadius > 150.f);
@@ -247,6 +249,7 @@ void AIslandScatter::Rebuild()
 		Total += LayerCount;
 		UE_LOG(LogTemp, Log, TEXT("IslandScatter: layer %s: %d"), *Layer.Name, LayerCount);
 	}
+	FFlightObstacles::PlantsChanged();
 	UE_LOG(LogTemp, Display, TEXT("IslandScatter: %d instances (foliage quality %d, density %.2f, cull %.2f, %d only near, near cull %.2f, %.2f s)"), Total, BuiltQuality, Density, CullScale, NearTotal, NearCull,
 		FPlatformTime::Seconds() - T0);
 }

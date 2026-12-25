@@ -9,7 +9,7 @@ backend needs no change; the Telemetry view shows "SpeedSeat Flight (Cessna)".
 - Graphics: Esc → Grafik: Niedrig / Mittel / Hoch / Episch / Kino, switchable without restart; first start detects the GPU.
 - Controls (Esc → Steuerung, saved in `Saved/controls.ini`): Thrustmaster T150 = ailerons on the wheel, paddles = elevator that stays
   where you leave it (left = nose up), D-pad = rudder / flaps, pedals = throttle / brake. Keyboard: W/S elevator, A/D ailerons, Q/E rudder,
-  Shift/Ctrl throttle, F/V flaps, B brake, P parking brake, Home/End trim, C camera, R reset, H HUD.
+  Shift/Ctrl throttle, F/V flaps, B brake, P parking brake, Home/End trim, C camera, R reset, H HUD, F1 key legend.
 - Aircraft: Cessna 172 or Eurofighter, chosen in the start and pause menu (saved, `[aircraft] type`; `-aircraft=eurofighter` for one run).
   In the jet the throttle lights the afterburner above 80 %, the flap keys (F/V) work the landing gear, the brake is the airbrake in the
   air, and the elevator paddles spring back to neutral: hands off, the flight control computer holds the path. The seat gets limited cues
@@ -23,7 +23,7 @@ Requirements: UE 5.9, Visual Studio 2022 Build Tools, Python 3 with numpy/scipy/
 
 0. `python Tools/make_stars.py` (night sky texture)
 1. `python Tools/make_island.py` (heightmap, erosion, zones, colour map, village layout, sound points; copy `Tools/out/zones/*.png` to `Content/Data/`)
-2. Blender scripts (`blender -b -P Tools/<script>.py`): `build_cessna.py`, `build_eurofighter.py`, `build_cockpit.py`, `build_vegetation.py`, `build_buildings.py`, `build_eggs.py`, `build_life.py`
+2. Blender scripts (`blender -b -P Tools/<script>.py`): `build_cessna.py`, `build_cessna_damage.py` (after it: the break-off parts), `build_eurofighter.py`, `build_cockpit.py`, `build_vegetation.py`, `build_buildings.py`, `build_eggs.py`, `build_life.py`
    Eurofighter textures before its Blender script: `python Tools/make_eurofighter_livery.py`, `python Tools/make_eurofighter_panel.py`.
    `SSF_ONLY=eurofighter` with `build_level.py` imports only the jet and leaves the level alone.
 3. `python Tools/fetch_polyhaven.py`, `python Tools/fetch_freesound_audio.py`, `python Tools/fetch_commons_audio.py batch Tools/audio_batch.txt`, `python Tools/prepare_audio.py`
@@ -53,7 +53,10 @@ Performance (RTX 3050, 1080p, all ten review motifs): Episch 42-77 fps, Niedrig 
 ## Layout
 | Path | What |
 |---|---|
-| `Source/SpeedSeatFlight/FlightModel.*` | 6-DOF C172 model (240 Hz) |
+| `Source/SpeedSeatFlight/FlightModel.*` | 6-DOF C172 model (240 Hz), including what missing or bent parts do to it |
+| `Source/SpeedSeatFlight/FlightDamage.cpp` | Cessna: contacts with ground, water, trees and solid things, what breaks at which speed. The flight never ends by itself, R resets and repairs |
+| `Source/SpeedSeatFlight/FlightObstacles.*` | what is near the Cessna: trees as trunk + crown shapes (no physics bodies), everything else by exact traces |
+| `Source/SpeedSeatFlight/CessnaDamage.*` | the visible break-off parts (`SM_CessnaD_*`, import alone with `Content/Python/import_cessna_damage.py`) |
 | `Source/SpeedSeatFlight/FlightControls.*`, `DirectInputDevices.*` | input, wheel profiles, binding wizard |
 | `Source/SpeedSeatFlight/SpeedSeatTelemetry.*` | seat telemetry (F1-25 packet) |
 | `Source/SpeedSeatFlight/CessnaPawn.*` | aircraft, cameras, cockpit animation, demo/shot modes |

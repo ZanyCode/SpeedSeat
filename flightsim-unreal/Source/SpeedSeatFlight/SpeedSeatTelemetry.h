@@ -70,6 +70,8 @@ private:
 	// 2-pole 10 Hz low-pass on the specific force (sub-step average in, no aliasing of gear springs)
 	FVector Lp1 = FVector(0, 0, -1), Lp2 = FVector(0, 0, -1);
 	int32 LastTouchdowns = 0;
+	int32 LastImpacts = 0;
+	float BoundedTime = 0.f;   // s left with the limits of the damaged aircraft
 	float Bump = 0.f;
 	float BuffetPhase = 0.f;
 
