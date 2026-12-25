@@ -12,14 +12,16 @@ struct FRms { double E = 0, I = 0, M = 0, P = 0; float Peak = 0, Map = 0; bool b
 
 static FRms Run(FEngineSound& S, float Rpm, float Load, float Seconds, bool bFiring = true, float Damage = 0, float Doppler = 1)
 {
-	FRms R; FEngineSoundParts B[32]; long n = 0; const int Blocks = int(Seconds * 1500);
+	FRms R; FEngineSoundParts B[32]; long n = 0; float Slow = 0; const int Blocks = int(Seconds * 1500);
 	for (int b = 0; b < Blocks; ++b)
 	{
 		S.Set(Rpm, Load, bFiring, Damage, Doppler);
 		S.Render(B, 32);
-		if (b < Blocks / 3) continue;
-		for (const FEngineSoundParts& X : B)
+		for (FEngineSoundParts& X : B)
 		{
+			Slow += (X.Exhaust - Slow) * 0.0046f;      // the steady flow below 35 Hz is not heard
+			X.Exhaust -= Slow;
+			if (b < Blocks / 3) continue;
 			R.E += X.Exhaust * X.Exhaust; R.I += X.Intake * X.Intake; R.M += X.Mechanical * X.Mechanical; R.P += X.Propeller * X.Propeller; ++n;
 			R.Peak = std::fmax(R.Peak, std::fabs(X.Exhaust));
 			R.bFinite = R.bFinite && std::isfinite(X.Exhaust + X.Intake + X.Mechanical + X.Propeller);

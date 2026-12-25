@@ -26,3 +26,9 @@ with open(os.path.join(out, "CessnaSound.h"), "w", encoding="utf-8") as f:
     f.write('#pragma once\n#include "FlightAudio.h"\n#include "EngineSound.h"\nnamespace FlightAudio {\n' + reson + helpers + "}\n" + gen)
 with open(os.path.join(out, "CessnaSound.cpp"), "w", encoding="utf-8") as f:
     f.write('#include "CessnaSound.h"\nusing namespace FlightAudio;\n' + body)
+jh = open(os.path.join(src, "JeepSound.h"), encoding="utf-8").read()
+jc = open(os.path.join(src, "JeepSound.cpp"), encoding="utf-8").read()
+with open(os.path.join(out, "JeepSound.h"), "w", encoding="utf-8") as f:
+    f.write('#pragma once\n#include "FlightAudio.h"\n#include "EngineSound.h"\n' + cut(jh, "/** What the jeep adds", "UCLASS()"))
+with open(os.path.join(out, "JeepSound.cpp"), "w", encoding="utf-8") as f:
+    f.write('#include "JeepSound.h"\nusing namespace FlightAudio;\n' + cut(jc, "FJeepSoundGen::FJeepSoundGen(", "UJeepSynth::UJeepSynth("))

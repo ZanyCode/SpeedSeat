@@ -579,8 +579,12 @@ void FAircraftSoundGen::Render(float* Out, int32 Frames)
 		const float PanA = (PanS * Ext + 1.f) * PI * 0.25f;
 		const float GL = FMath::Cos(PanA) * 1.4142f, GR = FMath::Sin(PanA) * 1.4142f;
 		const float Fx = P.VolEffects;
-		Engine.Set(RpmS, LoadS, !P.bEngineDead, P.EngineDamage, DopS);
-		Engine.Render(EngineBuf, N);
+		if (FadeS > 1e-4f || P.Fade > 0.f)
+		{
+			Engine.Set(RpmS, LoadS, !P.bEngineDead, P.EngineDamage, DopS);
+			Engine.Render(EngineBuf, N);
+		}
+		else FMemory::Memzero(EngineBuf, sizeof(EngineBuf));      // paused, or the jeep is driven: nothing to compute
 
 		for (int32 i = 0; i < N; ++i)
 		{

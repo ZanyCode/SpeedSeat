@@ -3,7 +3,7 @@
 #include "CoreMinimal.h"
 
 /** Everything the player can fly or drive. */
-enum class ECraft : uint8 { Cessna, Jet, Toy };
+enum class ECraft : uint8 { Cessna, Jet, Toy, Jeep };
 
 /**
  * One line per aircraft or vehicle. The choice at the first start, the start page, the pause menu, -aircraft=<Key> and
@@ -30,6 +30,8 @@ inline const TArray<FCraftInfo>& CraftList()
 			TEXT("Fliegen: Start auf der Piste"), TEXT("Fliegen: in der Luft (600 m)"), TEXT("Neustart auf der Piste") },
 		{ ECraft::Toy, TEXT("modellflugzeug"), TEXT("Modellflugzeug"), TEXT("Nur 30 cm gross: zwischen den Baeumen durch, geht nie kaputt"),
 			TEXT("Fliegen: Start am Waldrand"), TEXT("Fliegen: ueber den Baumkronen"), TEXT("Neustart am Waldrand") },
+		{ ECraft::Jeep, TEXT("jeep"), TEXT("Jeep"), TEXT("Gelaende-Parcours mit Rampen und Steilkurven, danach ueber die ganze Insel"),
+			TEXT("Fahren: Start am Parcours"), nullptr, TEXT("Zurueck zum Start des Parcours") },
 	};
 	return List;
 }

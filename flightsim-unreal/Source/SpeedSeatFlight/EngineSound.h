@@ -14,7 +14,7 @@
  */
 enum class EEngineSound { Cessna, Jeep };
 
-/** One sample, split by where it comes from. Each part is around 1 (rms) at full throttle, before its weight in the mix. */
+/** One sample, split by where it comes from. Each part is around 1 (rms) at full throttle, before its weight in the mix (the exhaust of the Cessna about 0.25 without its steady flow below 35 Hz). */
 struct FEngineSoundParts
 {
 	float Exhaust = 0.f, Intake = 0.f, Mechanical = 0.f, Propeller = 0.f;

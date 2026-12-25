@@ -93,7 +93,7 @@ namespace
 	{
 		const AActor* A = H.GetActor();
 		const UPrimitiveComponent* C = H.GetComponent();
-		return !C || C->GetClass()->GetName().Contains(TEXT("Landscape")) || (A && (A->ActorHasTag(TEXT("Runway")) || A->ActorHasTag(TEXT("Ocean"))));
+		return !C || C->GetClass()->GetName().Contains(TEXT("Landscape")) || C->ComponentHasTag(TEXT("Runway")) || (A && (A->ActorHasTag(TEXT("Runway")) || A->ActorHasTag(TEXT("Ocean"))));
 	}
 
 	/** How much (N s) the thing can take: 0 = too small to matter, 1e9 = a wall. bPole: thin and upright. */
@@ -107,6 +107,7 @@ namespace
 		if (const UInstancedStaticMeshComponent* I = Cast<UInstancedStaticMeshComponent>(C)) I->GetInstanceTransform(H.Item, T, true);
 		const FVector E = FVector(M->GetBounds().BoxExtent) * T.GetScale3D().GetAbs() * 0.01f;   // half size, m
 		const FString N = M->GetName();
+		if (N.StartsWith(TEXT("SM_Jeep_"))) return 1e9f;                                       // gate, boards and tyres of the jeep course
 		if (N.Contains(TEXT("fence"))) return 2000.f;
 		if (N.Contains(TEXT("windsock"))) { bPole = true; return 9000.f; }
 		if (N.StartsWith(TEXT("SM_Cessna"))) return 25000.f;                                     // the parked ones
@@ -202,7 +203,7 @@ void FFlightObstacles::FindSolids(UWorld* W, const FVector& P, float R)
 	{
 		const UPrimitiveComponent* C = O.GetComponent();
 		const AActor* A = O.GetActor();
-		if (!C || C->GetClass()->GetName().Contains(TEXT("Landscape")) || (A && A->ActorHasTag(TEXT("Runway")))) continue;
+		if (!C || C->GetClass()->GetName().Contains(TEXT("Landscape")) || C->ComponentHasTag(TEXT("Runway")) || (A && A->ActorHasTag(TEXT("Runway")))) continue;
 		bSolidNear = true;
 		break;
 	}

@@ -52,8 +52,8 @@ namespace FiringOrder
 		s.litres = 3.96; s.boreStroke = 1.135; s.compression = 8.8; s.idle = 750; s.redline = 5200; s.inertia = 0.25;
 		s.breath = 0.85; s.evo = 126; s.evc = 372; s.ivo = 348; s.ivc = 586; s.burnDur = 58; s.burnVar = 0.09;
 		s.headerDia = 0.040;
-		s.exhaust = { { 1.3, 0.057, 6000, 0.97 }, { 0.55, 0.170, 2400, 0.93 }, { 0.90, 0.054, 7000, 0.97 } };
-		s.steep = 0.9; s.crackle = 0.10; s.exNoise = 0.8; s.runnerLen = 0.30; s.plenum = 3.5; s.ductLen = 0.5;
+		s.exhaust = { { 1.0, 0.057, 3000, 0.80 }, { 0.40, 0.085, 1300, 0.80 }, { 1.60, 0.054, 4000, 0.85 } };
+		s.steep = 0.6; s.crackle = 0.10; s.exNoise = 0.8; s.airHz = 7000; s.runnerLen = 0.30; s.plenum = 3.5; s.ductLen = 0.5;
 		s.exLevel = 1; s.inLevel = 1; s.mechLevel = 1;
 		s.block = { { 780, 1750, 3300 } };
 		return s;
@@ -110,7 +110,7 @@ struct FEngineSound::FImpl
 	FImpl(EEngineSound InKind, float SampleRate) : Kind(InKind), Step(SimRate / SampleRate), Engine(SpecOf(InKind), false)
 	{
 		// measured by Tools/engine_desk (--levels); calibrating here would cost a tenth of a second at every start
-		if (InKind == EEngineSound::Jeep) Engine.setLevels(1.0 / 5137, 1.0 / 216, 1.0 / 1.05);
+		if (InKind == EEngineSound::Jeep) Engine.setLevels(1.0 / 550, 1.0 / 216, 1.0 / 1.05);
 		else Engine.setLevels(1.0 / 4270, 1.0 / 296, 1.0 / 0.143);
 		Engine.setIdleAir(0.010);
 		// mixture and pulse strength of each cylinder behind one carburettor: the uneven beat between the firings
@@ -166,8 +166,8 @@ void FEngineSound::Set(float Rpm, float Load, bool bFiring, float Damage, float 
 	I.Rpm = std::clamp(Rpm, 0.f, float(I.Engine.spec.redline) * 1.1f);
 	I.bFiring = bFiring;
 	I.Pitch = std::clamp(Doppler, 0.5f, 2.f);
-	// An aircraft carburettor never cuts the fuel, so the throttle stays a crack open. The jeep is allowed to coast.
-	const float Least = I.Kind == EEngineSound::Cessna ? 0.03f : 0.f;
+	// A carburettor never cuts the fuel, so the throttle stays a crack open and the engine burbles when it coasts.
+	const float Least = 0.03f;
 	I.Gas = Least + (1.f - Least) * std::clamp(Load, 0.f, 1.f);
 	I.Damage = std::clamp(Damage, 0.f, 1.f);
 	// one cylinder goes first, then a second one, the others only stumble
