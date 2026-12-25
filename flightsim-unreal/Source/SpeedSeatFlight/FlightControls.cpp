@@ -53,9 +53,9 @@ namespace
 	{
 		if (IsT150(Device))
 		{
+			// which pedal sits on Y and which on Rz differs (Henry's are the other way round than the default), so no "Gaspedal" here
 			if (Axis == 0) return TEXT("Lenkrad drehen");
-			if (Axis == 1) return TEXT("Gaspedal");
-			if (Axis == 5) return TEXT("Bremspedal");
+			if (Axis == 1 || Axis == 5) return FString::Printf(TEXT("Pedal (Achse %s)"), FJoyDeviceState::AxisName(Axis));
 		}
 		return FString(TEXT("Achse ")) + FJoyDeviceState::AxisName(Axis);
 	}
@@ -970,6 +970,27 @@ FString FFlightControlsInput::AxisText(FName Target) const
 		for (const FAxisBinding& B : AxisBindings) if (B.Target == Target && SpecMatches(B.DeviceSpec, D)) Out.AddUnique(AxisLabel(B.Axis, D));
 	}
 	return FString::Join(Out, TEXT(" / "));
+}
+
+TArray<FFlightControlsInput::FDouble> FFlightControlsInput::DoubleBindings() const
+{
+	TArray<FDouble> All;
+	auto Add = [&](ECapture Kind, const FString& Name, FName Action)
+	{
+		if (Action == FName("throttle_reset") && !IsLatchThrottle()) return;   // does nothing in this mode
+		FDouble* D = All.FindByPredicate([&](const FDouble& X) { return X.Kind == Kind && X.Name == Name; });
+		if (!D) D = &All.Add_GetRef({ Kind, Name, {} });
+		D->Actions.AddUnique(Action);
+	};
+	for (const FKeyBinding& B : KeyBindings) Add(ECapture::Key, KeyName(B.Key), B.Action);
+	const TArray<FString> Shown = ShownDevices();
+	for (const FString& Dev : Shown)
+	{
+		const FString Suffix = Shown.Num() > 1 ? FString::Printf(TEXT(" (%s)"), *Dev) : FString();
+		for (const FButtonBinding& B : ButtonBindings) if (SpecMatches(B.DeviceSpec, Dev)) Add(ECapture::Button, ButtonName(BindingValue(B), Dev) + Suffix, B.Action);
+		for (const FAxisBinding& B : AxisBindings) if (SpecMatches(B.DeviceSpec, Dev)) Add(ECapture::Axis, AxisLabel(B.Axis, Dev) + Suffix, B.Target);
+	}
+	return All.FilterByPredicate([](const FDouble& D) { return D.Actions.Num() > 1; });
 }
 
 bool FFlightControlsInput::IsButtonHeld(FName Action) const

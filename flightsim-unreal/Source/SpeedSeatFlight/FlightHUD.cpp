@@ -587,14 +587,14 @@ void AFlightHUD::DrawLegend(ACessnaPawn* P, float Alpha)
 	FitText((Toggle.IsEmpty() ? FString() : Toggle + TEXT(": Legende ein / aus     ")) + TEXT("Aendern: Esc, dann Steuerung"), 34, Y + 6, W - 28, Soft, 0.85f);
 }
 
-void AFlightHUD::BindingCell(const FString& Label, FName Id, float X, float Y, float W, bool bListening, bool bUsed)
+void AFlightHUD::BindingCell(const FString& Label, FName Id, float X, float Y, float W, bool bListening, bool bUsed, bool bDouble)
 {
 	const float H = 27.f;
 	float Mx = -1.f, My = -1.f;
 	if (const APlayerController* Pc = GetOwningPlayerController()) Pc->GetMousePosition(Mx, My);
 	const bool bHover = Mx >= X * Scale && Mx <= (X + W) * Scale && My >= Y * Scale && My <= (Y + H) * Scale;
-	const FLinearColor Edge = bListening ? Accent : bUsed ? Good : bHover ? FLinearColor::White : FLinearColor(0.35f, 0.42f, 0.5f);
-	const FLinearColor Fill = bListening ? FLinearColor(0.9f, 0.6f, 0.1f, 1.f) : bUsed ? FLinearColor(0.1f, 0.4f, 0.15f, 1.f) : bHover ? FLinearColor(0.22f, 0.3f, 0.42f, 1.f) : FLinearColor(0.1f, 0.14f, 0.2f, 1.f);
+	const FLinearColor Edge = bListening ? Accent : bUsed ? Good : bHover ? FLinearColor::White : bDouble ? Warn : FLinearColor(0.35f, 0.42f, 0.5f);
+	const FLinearColor Fill = bListening ? FLinearColor(0.9f, 0.6f, 0.1f, 1.f) : bUsed ? FLinearColor(0.1f, 0.4f, 0.15f, 1.f) : bDouble ? FLinearColor(0.45f, 0.04f, 0.04f, 1.f) : bHover ? FLinearColor(0.22f, 0.3f, 0.42f, 1.f) : FLinearColor(0.1f, 0.14f, 0.2f, 1.f);
 	DrawRect(Edge, X * Scale, Y * Scale, W * Scale, H * Scale);
 	DrawRect(Fill, X * Scale + 1.5f, Y * Scale + 1.5f, W * Scale - 3.f, H * Scale - 3.f);
 	if (bListening) FitText(TEXT("wartet ..."), X + 9, Y + 3, W - 18, FLinearColor::Black, 0.85f);
@@ -610,6 +610,9 @@ void AFlightHUD::DrawControlsPage(ACessnaPawn* P, float X, float Y)
 	APlayerController* Pc = GetOwningPlayerController();
 	X -= 160;                                                   // this page is wider than the others
 	const float KeyX = X + 350, KeyW = 165, DevX = X + 700, DevW = 150, Gap = 6;
+
+	const TArray<FFlightControlsInput::FDouble> Doubles = In.DoubleBindings();
+	auto IsDouble = [&](ECapture Kind, FName A) { return Doubles.ContainsByPredicate([&](const FFlightControlsInput::FDouble& D) { return D.Kind == Kind && D.Actions.Contains(A); }); };
 
 	// what to do, or what just happened
 	if (In.IsCapturing())
@@ -627,6 +630,18 @@ void AFlightHUD::DrawControlsPage(ACessnaPawn* P, float X, float Y)
 		FitText(FString::Printf(TEXT("%s     (Esc bricht ab, noch %.0f s)"), *Ask, In.CaptureSecondsLeft()), X + 12, Y + 5, 1136, FLinearColor::Black, 1.f);
 	}
 	else if (!In.LastCaptureText.IsEmpty()) FitText(In.LastCaptureText, X, Y + 5, 1160, In.bLastCaptureOk ? Good : Accent, 1.f);
+	else if (Doubles.Num())
+	{
+		FString S;
+		for (const FFlightControlsInput::FDouble& D : Doubles)
+		{
+			TArray<FString> Names;
+			for (const FName& A : D.Actions) Names.Add(FString::Printf(TEXT("\"%s\""), *FFlightControlsInput::ActionLabel(A)));
+			S += FString::Printf(TEXT("%s%s = %s"), S.IsEmpty() ? TEXT("") : TEXT(";  "), *D.Name, *FString::Join(Names, TEXT(" und ")));
+		}
+		DrawRect(FLinearColor(0.45f, 0.04f, 0.04f, 1.f), X * Scale, Y * Scale, 1160 * Scale, 34 * Scale);
+		FitText(FString::Printf(TEXT("Doppelt belegt: %s.  Zum Aendern auf ein rotes Feld klicken."), *S), X + 12, Y + 5, 1136, FLinearColor::White, 1.f);
+	}
 	else FitText(TEXT("Zum Aendern auf ein Feld klicken und dann die neue Taste druecken. Was du gerade benutzt, leuchtet gruen."), X, Y + 5, 1160, FLinearColor::White, 1.f);
 	Y += 42;
 
@@ -647,7 +662,7 @@ void AFlightHUD::DrawControlsPage(ACessnaPawn* P, float X, float Y)
 		{
 			float V = 0.f;
 			const bool bLive = In.AxisPosition(R.Axis, V);
-			BindingCell(In.AxisText(R.Axis), FName(*(TEXT("bindaxis_") + R.Axis.ToString())), Dx, Y, DevW, In.IsCapturing(R.Axis, ECapture::Axis), false);
+			BindingCell(In.AxisText(R.Axis), FName(*(TEXT("bindaxis_") + R.Axis.ToString())), Dx, Y, DevW, In.IsCapturing(R.Axis, ECapture::Axis), false, IsDouble(ECapture::Axis, R.Axis));
 			if (bLive)
 			{
 				// where the wheel / pedal is right now
@@ -662,13 +677,13 @@ void AFlightHUD::DrawControlsPage(ACessnaPawn* P, float X, float Y)
 			{
 				bool bDown = false;
 				for (const FKey& K : In.KeysOf(A)) bDown |= Pc && Pc->IsInputKeyDown(K);
-				BindingCell(In.KeyText(A), FName(*(TEXT("bindkey_") + A.ToString())), Kx, Y, KeyW, In.IsCapturing(A, ECapture::Key), bDown);
+				BindingCell(In.KeyText(A), FName(*(TEXT("bindkey_") + A.ToString())), Kx, Y, KeyW, In.IsCapturing(A, ECapture::Key), bDown, IsDouble(ECapture::Key, A));
 				Kx += KeyW + Gap;
 			}
 			const FString Btn = In.ButtonText(A);
 			if (R.bButtons || !Btn.IsEmpty())
 			{
-				BindingCell(Btn, FName(*(TEXT("bindbtn_") + A.ToString())), Dx, Y, DevW, In.IsCapturing(A, ECapture::Button), In.IsButtonHeld(A));
+				BindingCell(Btn, FName(*(TEXT("bindbtn_") + A.ToString())), Dx, Y, DevW, In.IsCapturing(A, ECapture::Button), In.IsButtonHeld(A), IsDouble(ECapture::Button, A));
 				Dx += DevW + Gap;
 			}
 		}

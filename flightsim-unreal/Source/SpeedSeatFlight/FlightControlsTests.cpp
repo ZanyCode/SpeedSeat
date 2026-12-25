@@ -69,6 +69,24 @@ bool FControlsBindingTest::RunTest(const FString&)
 	bDown = true; In.Update(1.f / 60.f, Keys);
 	TestTrue(TEXT("fires on the next press"), In.WasPressed("camera_next"));
 
+	// Henry's laptop: pedals the other way round, button 4 used twice. Reported, not changed.
+	Write(TEXT("[keys]\nreset = R\n[buttons_t150]\ndevice = \"T150\"\ncamera_next = 4\ntoggle_hud = 4\nreset = 8\n")
+		TEXT("[axis_t150_gas]\ntarget = throttle\ndevice = \"T150\"\naxis = 5\n[axis_t150_brake]\ntarget = brake\ndevice = \"T150\"\naxis = 1\n"));
+	FString Before, After;
+	FFileHelper::LoadFileToString(Before, *File);
+	In.Load();
+	TestFalse(TEXT("throttle is not called brake pedal"), In.AxisText("throttle").Contains(TEXT("Brems")));
+	TestFalse(TEXT("brake is not called throttle pedal"), In.AxisText("brake").Contains(TEXT("Gas")));
+	TestNotEqual(TEXT("the pedals have different names"), In.AxisText("throttle"), In.AxisText("brake"));
+	const TArray<FFlightControlsInput::FDouble> D = In.DoubleBindings();
+	if (TestEqual(TEXT("one double binding"), D.Num(), 1))
+	{
+		TestEqual(TEXT("its button"), D[0].Name, FString(TEXT("Knopf 4")));
+		TestTrue(TEXT("its actions"), D[0].Actions.Num() == 2 && D[0].Actions.Contains("camera_next") && D[0].Actions.Contains("toggle_hud"));
+	}
+	FFileHelper::LoadFileToString(After, *File);
+	TestEqual(TEXT("file untouched"), After, Before);
+
 	IFileManager::Get().Delete(*File);
 	return true;
 }

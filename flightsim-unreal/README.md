@@ -12,8 +12,8 @@ backend needs no change; the Telemetry view shows "SpeedSeat Flight (Cessna)".
   Shift/Ctrl throttle, F/V flaps, B brake, P parking brake, Home/End trim, C camera, R reset, H HUD, F1 key legend.
 - Aircraft: Cessna 172 or Eurofighter, chosen in the start and pause menu (saved, `[aircraft] type`; `-aircraft=eurofighter` for one run).
   In the jet the throttle lights the afterburner above 80 %, the flap keys (F/V) work the landing gear, the brake is the airbrake in the
-  air, and the elevator paddles spring back to neutral: hands off, the flight control computer holds the path. The seat gets limited cues
-  (`JetSeatCues.h`): size and speed stay bounded whatever the jet does.
+  air, and the elevator paddles spring back to neutral: hands off, the flight control computer holds the path. The seat moves like in the
+  Cessna (bank left = seat left, nose up = seat back); only jumps are smoothed out (`JetSeatCues.h`).
 - Time of day and how fast it runs: Esc → Tageszeit. Sound: Esc → Ton (5 volume sliders).
 - 22 easter eggs: fly low, the HUD tells you when you found one (counter in the menu, saved).
 - Settings file: `Saved/settings.ini` ([telemetry] gains and signs, [graphics], [audio], [time], [eggs]).

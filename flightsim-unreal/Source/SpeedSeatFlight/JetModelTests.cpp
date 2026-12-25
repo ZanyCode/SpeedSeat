@@ -50,7 +50,6 @@ bool FJetSeatTest::RunTest(const FString&)
 	// wild flying: full rolls, full pull and push, afterburner on and off
 	FPlayerModel M = MakePlayer(true);
 	M.ResetAirborne(FVector(0, 0, -4000.f), 0.f, 200.f);
-	FJetSeatCues Cues;
 	FRandomStream R(7);
 	FVector2D Last(0, 0), MaxOut(0, 0), MaxRate(0, 0);
 	const float Dt = 1.f / 60.f;
@@ -65,14 +64,14 @@ bool FJetSeatTest::RunTest(const FString&)
 		}
 		if (-M.PosNed.Z < 1500.f) M.PosNed.Z = -4000.f;
 		M.Step(Dt);
-		const FVector2D O = Cues.Update(Dt, M, M.SpecificForceAvg, 0.f, 1.5f);
+		const FVector2D O = FJetSeatCues::Limited(Dt, Last, FJetSeatCues::Attitude(M, M.SpecificForceAvg, FSeatGains(), true) * 1.5f);
 		MaxOut = FVector2D(FMath::Max(MaxOut.X, FMath::Abs(O.X)), FMath::Max(MaxOut.Y, FMath::Abs(O.Y)));
 		MaxRate = FVector2D(FMath::Max(MaxRate.X, FMath::Abs(O.X - Last.X) / Dt), FMath::Max(MaxRate.Y, FMath::Abs(O.Y - Last.Y) / Dt));
 		Last = O;
 	}
 	AddInfo(FString::Printf(TEXT("seat cues: lateral %.2f (%.1f/s), longitudinal %.2f (%.1f/s)"), MaxOut.X, MaxRate.X, MaxOut.Y, MaxRate.Y));
-	TestTrue(TEXT("size"), MaxOut.X <= FJetSeatCues::MaxLat + 0.01f && MaxOut.Y <= FJetSeatCues::MaxLong + 0.01f);
-	TestTrue(TEXT("speed"), MaxRate.X <= FJetSeatCues::RateLat + 0.05f && MaxRate.Y <= FJetSeatCues::RateLong + 0.05f);
+	TestTrue(TEXT("size"), MaxOut.X <= FJetSeatCues::JetMaxLat + 0.01f && MaxOut.Y <= FJetSeatCues::JetMaxLong + 0.01f);
+	TestTrue(TEXT("speed"), MaxRate.X <= FJetSeatCues::JetRateLat + 0.05f && MaxRate.Y <= FJetSeatCues::JetRateLong + 0.05f);
 	return true;
 }
 

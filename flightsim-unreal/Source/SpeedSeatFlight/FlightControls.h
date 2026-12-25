@@ -62,6 +62,16 @@ public:
 	FString ButtonText(FName Action) const;
 	FString AxisText(FName Target) const;
 	bool IsButtonHeld(FName Action) const;
+	enum class ECapture : uint8 { Axis, Button, Key };
+	/** One key, button or axis that does several things at once. */
+	struct FDouble
+	{
+		ECapture Kind;
+		FString Name;            // "Knopf 4"
+		TArray<FName> Actions;
+	};
+	/** Everything that is bound twice on the keyboard or on the shown wheel (only reported, never changed). */
+	TArray<FDouble> DoubleBindings() const;
 	/** Raw position -1..1 of the bound axis; false if no such device is connected. */
 	bool AxisPosition(FName Target, float& Out) const;
 	/** Names of the connected wheels / joysticks (no 3D mice). */
@@ -71,7 +81,6 @@ public:
 	static FString ActionLabel(FName Action);
 
 	// ---- binding wizard (Esc -> Steuerung) ----
-	enum class ECapture : uint8 { Axis, Button, Key };
 	/** Start listening for an axis movement, a button of the wheel / joystick or a key. */
 	void BeginCapture(FName Target, ECapture Kind);
 	/** Binds the key to the action (replaces its keys) and takes it away from any other action. */

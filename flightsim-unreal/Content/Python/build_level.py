@@ -388,7 +388,7 @@ def landscape_material(path, t):
 MAP = {}
 
 
-def water_material(path, n1, n2):
+def water_material(path, n1, n2, noise_tex=None):
     """Single Layer Water: the renderer absorbs/scatters light along the real water depth behind the
     surface (landscape), so the lagoon shows its sand floor in turquoise and the open sea turns deep
     blue, and it reflects the sky (Lumen / SSR) with a sun glint. Foam (Opacity input of the SLW
@@ -424,9 +424,6 @@ def water_material(path, n1, n2):
     qs = expr(m, unreal.MaterialExpressionQualitySwitch, -300, 520)
     MEL.connect_material_expressions(mixed, "", qs, "Default")
     MEL.connect_material_expressions(op(m, unreal.MaterialExpressionMultiply, mixed, const(m, (0.5, 0.5, 1.0), -450, 580), -350, 560), "", qs, "Low")
-    nrm = expr(m, unreal.MaterialExpressionNormalize, -250, 450)
-    MEL.connect_material_expressions(qs, "", nrm, "VectorInput")
-    out(m, nrm, unreal.MaterialProperty.MP_NORMAL)
 
     # baked depth map (Tools/make_island.py), mapped like the colour map: 0..1 = 0..30 m
     wp = expr(m, unreal.MaterialExpressionWorldPosition, -1400, 800)
@@ -446,6 +443,16 @@ def water_material(path, n1, n2):
     edge = op(m, unreal.MaterialExpressionMax, mask(m, ab_, "r", -600, 680), mask(m, ab_, "g", -600, 720), -500, 700)
     inside = op(m, unreal.MaterialExpressionSubtract, const(m, 1.0, -450, 640), smoothstep(m, edge, 0.47, 0.495, -450, 700), -350, 680)
     d = lerp(m, const(m, 1.0, -500, 760), d, inside, -400, 800)
+    # swamp water (T_SwampWater from Tools/make_island.py): standing water among the mangroves, almost no ripples, brown-
+    # green and murky, with floating mats of algae and leaves (Henry: the mangroves should be properly swampy)
+    sw = op(m, unreal.MaterialExpressionMultiply, mask(m, sample(m, MAP["swamp"], muv, -800, 1700), "r", -650, 1700), inside, -500, 1700)
+    # only the shallow water among the roots: fades out between 1.5 and 3.6 m depth, so the open lagoon next to the
+    # swamp keeps its turquoise instead of a bright green seam
+    sw = op(m, unreal.MaterialExpressionMultiply, sw, op(m, unreal.MaterialExpressionSubtract, const(m, 1.0, -650, 1640), smoothstep(m, d, 0.05, 0.12, -650, 1600), -550, 1620), -450, 1680)
+    calm = lerp(m, qs, const(m, (0.0, 0.0, 1.0), -400, 560), op(m, unreal.MaterialExpressionMultiply, sw, const(m, 0.8, -500, 1760), -400, 1740), -300, 500)
+    nrm = expr(m, unreal.MaterialExpressionNormalize, -250, 450)
+    MEL.connect_material_expressions(calm, "", nrm, "VectorInput")
+    out(m, nrm, unreal.MaterialProperty.MP_NORMAL)
     # foam: shore line (< ~0.5 m) broken up by a moving noise from the ripple normal map
     fuv = world_uv(m, 700, -1600, 1200)
     fp = expr(m, unreal.MaterialExpressionPanner, -1300, 1200)
@@ -463,12 +470,22 @@ def water_material(path, n1, n2):
     surf = op(m, unreal.MaterialExpressionMultiply, op(m, unreal.MaterialExpressionMultiply, mask(m, sample(m, MAP["masks"], muv, -800, 1450), "g", -650, 1450), inside, -560, 1450),
               lerp(m, const(m, 0.15, -600, 1500), const(m, 0.55, -600, 1550), noise, -450, 1500), -300, 1400)
     foam = op(m, unreal.MaterialExpressionMax, foam, surf, -200, 1200)
-    out(m, const(m, (0.9, 0.94, 0.94), -300, 900), unreal.MaterialProperty.MP_BASE_COLOR)
-    out(m, foam, unreal.MaterialProperty.MP_OPACITY)
+    # no surf foam on the standing swamp water; instead still mats of algae and fallen leaves, in patches (two noise
+    # scales) and denser towards the roots
+    foam = op(m, unreal.MaterialExpressionMultiply, foam, op(m, unreal.MaterialExpressionSubtract, const(m, 1.0, -400, 1800), sw, -300, 1800), -200, 1300)
+    nt_ = noise_tex or n2
+    scum_a = mask(m, sample(m, nt_, world_uv(m, 2300, -1600, 1900), -1300, 1900), "r", -1100, 1900)
+    scum_b = mask(m, sample(m, nt_, world_uv(m, 9000, -1600, 2000), -1300, 2000), "r", -1100, 2000)
+    scum = smoothstep(m, op(m, unreal.MaterialExpressionAdd, scum_a, op(m, unreal.MaterialExpressionMultiply, scum_b, const(m, 0.5, -1000, 2050), -900, 2000), -800, 1950), 0.98, 1.14, -650, 1950)
+    scum = op(m, unreal.MaterialExpressionMultiply, scum, op(m, unreal.MaterialExpressionMultiply, smoothstep(m, sw, 0.35, 0.9, -650, 2050), const(m, 0.9, -650, 2100), -500, 2050), -400, 1950)
+    film = op(m, unreal.MaterialExpressionMax, foam, scum, -200, 1400)
+    algae = lerp(m, const(m, (0.045, 0.052, 0.02), -400, 2150), const(m, (0.085, 0.068, 0.03), -400, 2200), scum_b, -300, 2150)
+    out(m, lerp(m, const(m, (0.9, 0.94, 0.94), -300, 900), algae, smoothstep(m, sw, 0.3, 0.6, -400, 2250), -150, 950), unreal.MaterialProperty.MP_BASE_COLOR)
+    out(m, film, unreal.MaterialProperty.MP_OPACITY)
     # far away the waves are smaller than a pixel: their slopes become roughness, otherwise the open sea mirrors
     # the clouds like a calm lake (graphics G13)
     rough = lerp(m, const(m, 0.03, -500, 0), const(m, 0.3, -500, 40), smoothstep(m, pd, 30000.0, 300000.0, -500, 80), -350, 0)
-    out(m, lerp(m, rough, const(m, 0.6, -300, 40), foam, -150, 0), unreal.MaterialProperty.MP_ROUGHNESS)
+    out(m, lerp(m, rough, const(m, 0.6, -300, 40), film, -150, 0), unreal.MaterialProperty.MP_ROUGHNESS)
     out(m, const(m, 0.5, -300, 60), unreal.MaterialProperty.MP_SPECULAR)
 
     wo = expr(m, unreal.MaterialExpressionSingleLayerWaterMaterialOutput, 200, 600)
@@ -477,8 +494,12 @@ def water_material(path, n1, n2):
            ("Absorption Coefficients", "AbsorptionCoefficients", (0.0045, 0.0007, 0.00035)),
            ("Phase G", "PhaseG", 0.1),
            ("Color Scale Behind Water", "ColorScaleBehindWater", 1.0))
+    # swamp: tea-brown, green-tinged, murky water (absorbs blue most, scatters a lot): the mud floor vanishes after a few
+    # decimetres instead of shining through in turquoise
+    murky = {"Scattering Coefficients": (0.0009, 0.001, 0.0005), "Absorption Coefficients": (0.009, 0.014, 0.03),
+             "Phase G": 0.1, "Color Scale Behind Water": 0.25}
     for k, (n_a, n_b, v) in enumerate(ins):
-        c = const(m, v, 0, 600 + k * 70)
+        c = lerp(m, const(m, v, -100, 600 + k * 70), const(m, murky[n_a], -100, 630 + k * 70), sw, 0, 600 + k * 70)
         if not MEL.connect_material_expressions(c, "", wo, n_a):
             MEL.connect_material_expressions(c, "", wo, n_b)
     finish(m)
@@ -1521,7 +1542,8 @@ def main():
 
     # --- materials ---
     m_land = landscape_material(f"{mats}/M_Island", t)
-    MAP.update(x0=t["x0"], extent=t["extent"], masks=t["masks"], depth=tex(os.path.join(tx, "T_WaterDepth.png"), srgb=False))
+    MAP.update(x0=t["x0"], extent=t["extent"], masks=t["masks"], depth=tex(os.path.join(tx, "T_WaterDepth.png"), srgb=False),
+               swamp=tex(os.path.join(tx, "T_SwampWater.png"), srgb=False))
     MAP["depth"].set_editor_property("address_x", unreal.TextureAddress.TA_CLAMP)
     MAP["depth"].set_editor_property("address_y", unreal.TextureAddress.TA_CLAMP)
     MAP["depth"].set_editor_property("filter", unreal.TextureFilter.TF_BILINEAR)
@@ -1530,7 +1552,7 @@ def main():
     t["colormap"].set_editor_property("address_y", unreal.TextureAddress.TA_CLAMP)
     EAL.save_loaded_asset(MAP["depth"])
     EAL.save_loaded_asset(t["colormap"])
-    m_water = water_material(f"{mats}/M_Ocean", wn1, wn2)
+    m_water = water_material(f"{mats}/M_Ocean", wn1, wn2, t.get("crown"))
     if os.environ.get("SSF_DEBUG_WATER") == "1":
         m_water = new_material(f"{mats}/M_OceanDebug")
         m_water.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
@@ -1917,9 +1939,11 @@ def main():
         layer("beach bushes", P("SM_Bush_B"), 800, BEACH, hmin=2.6, smin=0.4, smax=0.9, clump=0.6, noise=50, cull=700),
         # mangrove swamp (Henry: more mangrove-like): a dense belt of red mangroves on stilt roots in the shallow water,
         # young root tangles at the seaward edge and breathing roots in the mud between them
-        layer("mangroves", P("SM_Mangrove_A", "SM_Mangrove_B", "SM_Mangrove_C"), 7000, MANG, smin=0.8, smax=1.25, clump=0.35, noise=40, hmin=-1.2, hmax=2.0, water=True, collide=True),
-        layer("mangrove fringe", P("SM_MangroveFringe"), 5000, MANG, power=0.5, smin=0.7, smax=1.3, clump=0.5, noise=30, hmin=-1.6, hmax=0.6, water=True, cull=2500, sink=10),
-        layer("pneumatophores", P("SM_Pneumatophores"), 9000, MANG, smin=0.7, smax=1.3, clump=0.4, noise=25, hmin=-0.4, hmax=1.2, water=True, cull=350, shadow=False, sink=0),
+        layer("mangroves", P("SM_Mangrove_A", "SM_Mangrove_B", "SM_Mangrove_C"), 11000, MANG, smin=0.8, smax=1.25, clump=0.35, noise=40, hmin=-1.2, hmax=2.0, water=True, collide=True),
+        layer("mangrove fringe", P("SM_MangroveFringe"), 10000, MANG, power=0.5, smin=0.7, smax=1.3, clump=0.5, noise=30, hmin=-1.6, hmax=0.6, water=True, cull=2500, sink=10),
+        layer("pneumatophores", P("SM_Pneumatophores"), 24000, MANG, smin=0.7, smax=1.3, clump=0.4, noise=25, hmin=-0.4, hmax=1.2, water=True, cull=350, shadow=False, sink=0),
+        # swamp deadwood (Henry: properly swampy): fallen, bleached trunks in the mud and dead trees still standing
+        layer("swamp deadwood", P("SM_DeadLog", "SM_DeadLog", "SM_DeadSnag"), 500, MANG, smin=0.8, smax=1.3, clump=0.3, noise=40, hmin=-0.8, hmax=1.3, water=True, cull=2500, sink=15),
         layer("grassland", P("SM_Grass"), 9000, GRASS, smin=0.8, smax=1.4, cull=350, shadow=False, align=0.8, sink=3),
         layer("grassland trees", P("SM_RainTree_B", "SM_Palm_A", "SM_Palm_B", "SM_Palm_C"), 110, GRASS, clump=0.0, collide=True),
         layer("plantation banana", P("SM_Banana_A", "SM_Banana_B"), 1500, PLANT, clump=0.5, noise=70, cull=3000),
