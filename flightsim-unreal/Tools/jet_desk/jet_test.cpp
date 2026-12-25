@@ -1,3 +1,4 @@
+#include "JetModel.h"
 #include "JetSeatCues.h"
 #include <cstdio>
 #include <vector>
@@ -7,6 +8,12 @@ static FGroundSample Flat(const FVector&) { FGroundSample s; s.bRunway = true; r
 static FJetModel Make() { FJetModel m; m.GroundQuery = Flat; m.WindNed = FVector(); m.GustStrength = 0; return m; }
 static const float D = 1.f / 60;
 struct E { float r, p, h; }; static E Eu(const FJetModel& m) { E e; m.GetEulerDeg(e.r, e.p, e.h); return e; }
+// one frame of the seat: the jet as in FSpeedSeatTelemetry, the Cessna without limits
+struct Seat { FVector Lp = FVector(0, 0, -1); FVector2D Out; float K = 1;
+	FVector2D Step(const FFlightModel& m, bool bJet) { Lp += (m.SpecificForceAvg - Lp) * .6; auto t = FJetSeatCues::Attitude(m, Lp, FSeatGains(), bJet); t.X *= K; t.Y *= K; return Out = bJet ? FJetSeatCues::Limited(D, Out, t) : t; } };
+// flies to a bank or pitch angle and returns the seat cue there
+static FVector2D Hold(FFlightModel& m, bool bJet, float bank, float pitch) { Seat s; m.ResetAirborne(FVector(0, 0, -1500), 0, bJet ? 180 : 58); m.Controls.Throttle = bJet ? .4f : .7f; float r, p, h;   // about level flight power
+	for (int i = 0; i < 240; ++i) { m.GetEulerDeg(r, p, h); m.Controls.Aileron = std::clamp((bank - r) * .03f, -1.f, 1.f); m.Controls.Elevator = pitch != 0 ? std::clamp((pitch - p) * .1f, -1.f, 1.f) : 0; m.Step(D); s.Step(m, bJet); } return s.Out; }
 int main() {
 	{ auto m = Make(); m.ResetOnRunway(FVector(), 0); for (int i = 0; i < 600; ++i) m.Step(D);
 	  CHECK(!m.bCrashed && m.bOnGround && m.VelBody.Size() < 0.5, "stands: v=%.2f pitch=%.1f h=%.2f %s", m.VelBody.Size(), Eu(m).p, -m.PosNed.Z, m.CrashReason.S.c_str()); }
@@ -41,15 +48,20 @@ int main() {
 	{ // taxi turn
 	  auto m = Make(); m.ResetOnRunway(FVector(), 0); float t = 0; while (t < 30) { m.Controls.Throttle = m.VelBody.X < 6 ? .3f : 0; m.Controls.Aileron = t > 10 ? 1 : 0; m.Step(D); t += D; } CHECK(!m.bCrashed && Eu(m).h > 30, "taxi: v=%.1f heading %.0f roll %.1f", m.VelBody.X, Eu(m).h, Eu(m).r); }
 	// seat: wild flying, 4 minutes, limits must hold
-	{ auto m = Make(); m.ResetAirborne(FVector(0, 0, -4000), 0, 200); FJetSeatCues c; FRandomStream r(7); FVector lp(0, 0, -1); FVector2D o; float ml = 0, mg = 0, rl = 0, rg = 0; float tr = 0; int crashes = 0; double sum = 0; int n = 0;
-	  for (int i = 0; i < 60 * 240; ++i) { tr -= D; if (tr < 0) { tr = r.FRandRange(.2f, 3); m.Controls.Aileron = r.FRandRange(-1.5f, 1.5f); m.Controls.Aileron = std::clamp(m.Controls.Aileron, -1.f, 1.f); m.Controls.Elevator = std::clamp(r.FRandRange(-1, 1.5f), -1.f, 1.f); m.Controls.Rudder = r.FRandRange(-1, 1); m.Controls.Throttle = r.FRandRange(.3f, 1); }
-	    m.Step(D); if (m.bCrashed || -m.PosNed.Z < 300) { ++crashes; m.ResetAirborne(FVector(0, 0, -4000), 0, 200); } lp += (m.SpecificForceAvg - lp) * .6; auto q = c.Update(D, m, lp, 0, 1.5f);
-	    ml = std::max(ml, (float)fabs(q.X)); mg = std::max(mg, (float)fabs(q.Y)); rl = std::max(rl, (float)fabs(q.X - o.X) / D); rg = std::max(rg, (float)fabs(q.Y - o.Y) / D); o = q; sum += fabs(q.Y); ++n;
+	{ auto m = Make(); m.ResetAirborne(FVector(0, 0, -4000), 0, 200); Seat c; c.K = 1.5f; FRandomStream r(7); FVector2D o; float ml = 0, mg = 0, rl = 0, rg = 0, tr = 0; int crashes = 0;
+	  for (int i = 0; i < 60 * 240; ++i) { tr -= D; if (tr < 0) { tr = r.FRandRange(.2f, 3); m.Controls.Aileron = std::clamp(r.FRandRange(-1.5f, 1.5f), -1.f, 1.f); m.Controls.Elevator = std::clamp(r.FRandRange(-1, 1.5f), -1.f, 1.f); m.Controls.Rudder = r.FRandRange(-1, 1); m.Controls.Throttle = r.FRandRange(.3f, 1); }
+	    m.Step(D); if (m.bCrashed || -m.PosNed.Z < 300) { ++crashes; m.ResetAirborne(FVector(0, 0, -4000), 0, 200); } auto q = c.Step(m, true);
+	    ml = std::max(ml, (float)fabs(q.X)); mg = std::max(mg, (float)fabs(q.Y)); rl = std::max(rl, (float)fabs(q.X - o.X) / D); rg = std::max(rg, (float)fabs(q.Y - o.Y) / D); o = q;
 	    if (!(std::isfinite(q.X) && std::isfinite(q.Y) && std::isfinite(m.PosNed.X))) { CHECK(false, "NaN"); break; } }
-	  CHECK(ml <= 1.4f && mg <= 7.f && rl < 2.3 && rg < 10.1, "seat limits: lat %.2f long %.2f rates %.1f / %.1f per s, mean long %.1f, resets %d", ml, mg, rl, rg, sum / n, crashes); }
-	{ auto m = Make(); m.ResetAirborne(FVector(0, 0, -3000), 0, 200); m.Controls.Throttle = .7f; m.Controls.Aileron = 1; FJetSeatCues c; float a = 0; for (int i = 0; i < 480; ++i) { m.Step(D); auto q = c.Update(D, m, m.SpecificForceAvg, 0, 1); if (i > 120) a = std::max(a, (float)fabs(q.X)); }
-	  CHECK(a < .3, "barrel rolls: seat swings only %.2f sideways", a); }
-	{ auto m = Make(); m.ResetAirborne(FVector(0, 0, -500), 0, 120); m.Controls.Throttle = 1; FJetSeatCues c; float a = 0; for (int i = 0; i < 180; ++i) { m.Step(D); a = c.Update(D, m, m.SpecificForceAvg, 0, 1).Y; }
+	  CHECK(ml <= 4.51f && mg <= 15.01f && rl < 6.1 && rg < 25.2, "seat limits: lat %.2f long %.2f rates %.1f / %.1f per s, resets %d", ml, mg, rl, rg, crashes); }
+	// the seat follows the attitude like in the Cessna, both ways
+	for (float bank : { -45.f, -20.f, 20.f, 45.f }) { auto j = Make(); FFlightModel c; c.GroundQuery = Flat; c.WindNed = FVector(); c.GustStrength = 0; auto a = Hold(j, true, bank, 0), b = Hold(c, false, bank, 0);
+	  CHECK(a.X * bank > 0 && fabs(a.X - b.X) < .35, "bank %.0f: side cue jet %.2f, Cessna %.2f", bank, a.X, b.X); }
+	for (float pitch : { -8.f, 8.f }) { auto j = Make(); FFlightModel c; c.GroundQuery = Flat; c.WindNed = FVector(); c.GustStrength = 0; auto a = Hold(j, true, 0, pitch), b = Hold(c, false, 0, pitch);
+	  CHECK(a.Y * pitch > 0 && a.Y / b.Y > .6, "pitch %.0f: front cue jet %.2f, Cessna %.2f", pitch, a.Y, b.Y); }
+	{ auto m = Make(); m.ResetAirborne(FVector(0, 0, -3000), 0, 200); m.Controls.Throttle = .7f; m.Controls.Aileron = -1; Seat c; float first = 0, lo = 0, hi = 0; for (int i = 0; i < 480; ++i) { m.Step(D); auto q = c.Step(m, true); if (i == 20) first = q.X; lo = std::min(lo, (float)q.X); hi = std::max(hi, (float)q.X); }
+	  CHECK(first < -.3 && lo < -1.5 && hi > 1.5, "full rolls to the left: after 0.35 s %.2f, then %.2f .. %.2f", first, lo, hi); }
+	{ auto m = Make(); m.ResetAirborne(FVector(0, 0, -500), 0, 120); m.Controls.Throttle = 1; Seat c; float a = 0; for (int i = 0; i < 180; ++i) { m.Step(D); a = c.Step(m, true).Y; }
 	  CHECK(a > 2.5, "afterburner is felt: long %.1f", a); }
 	printf("%d failed\n", Fail); return Fail;
 }

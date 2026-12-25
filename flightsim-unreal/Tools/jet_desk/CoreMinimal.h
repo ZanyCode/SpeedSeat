@@ -6,11 +6,16 @@
 #include <cstdint>
 #include <functional>
 #include <string>
+#include <unordered_map>
+#include <vector>
 #define TEXT(x) x
 #define PI 3.14159265358979f
-typedef uint8_t uint8; typedef uint32_t uint32; typedef int32_t int32;
+typedef uint8_t uint8; typedef uint32_t uint32; typedef int32_t int32; typedef uint64_t uint64;
+#define UE_ARRAY_COUNT(a) int32(sizeof(a) / sizeof((a)[0]))
 struct FString { std::string S; FString() {} FString(const char* C) : S(C) {} void Reset() { S.clear(); } };
 template <class T> using TFunction = std::function<T>;
+template <class T> struct TArray { std::vector<char> V; int32 Num() const { return int32(V.size()); } void Init(T x, int32 n) { V.assign(n, char(x)); } T& operator[](int32 i) { return reinterpret_cast<T&>(V[i]); } };   // for TArray<bool>
+template <class K, class T> struct TMap { std::unordered_map<K, T> M; int32 Num() const { return int32(M.size()); } void Reset() { M.clear(); } T FindRef(const K& k) const { auto i = M.find(k); return i == M.end() ? T() : i->second; } T& FindOrAdd(const K& k) { return M[k]; } };
 struct FMath {
 	template <class A, class B> static auto Max(A a, B b) { return a > b ? a : b; }
 	template <class A, class B> static auto Min(A a, B b) { return a < b ? a : b; }
@@ -36,6 +41,8 @@ struct FVector {
 	FVector operator+(const FVector& o) const { return { X + o.X, Y + o.Y, Z + o.Z }; } FVector operator-(const FVector& o) const { return { X - o.X, Y - o.Y, Z - o.Z }; }
 	FVector operator-() const { return { -X, -Y, -Z }; } FVector operator*(double k) const { return { X * k, Y * k, Z * k }; } FVector operator/(double k) const { return *this * (1 / k); }
 	FVector& operator+=(const FVector& o) { return *this = *this + o; } FVector& operator*=(double k) { return *this = *this * k; }
+	FVector operator/(const FVector& o) const { return { X / o.X, Y / o.Y, Z / o.Z }; } FVector& operator-=(const FVector& o) { return *this = *this - o; } bool IsZero() const { return X == 0 && Y == 0 && Z == 0; }
+	FVector GetClampedToMaxSize(double m) const { double n = Size(); return n > m ? *this * (m / n) : *this; }
 	double Size() const { return std::sqrt(SizeSquared()); } double SizeSquared() const { return X * X + Y * Y + Z * Z; }
 	FVector GetSafeNormal() const { double n = Size(); return n > 1e-8 ? *this / n : FVector(); }
 	static double DotProduct(const FVector& a, const FVector& b) { return a.X * b.X + a.Y * b.Y + a.Z * b.Z; }
@@ -53,4 +60,4 @@ struct FQuat {
 	FVector UnrotateVector(const FVector& v) const { return FQuat(-X, -Y, -Z, W).RotateVector(v); }
 };
 inline const FQuat FQuat::Identity;
-struct FRandomStream { uint32 S; FRandomStream(int32 s) : S(s) {} float FRandRange(float a, float b) { S = S * 196314165u + 907633515u; return a + (b - a) * float(S >> 8) / 16777216.f; } };
+struct FRandomStream { uint32 S; FRandomStream(int32 s) : S(s) {} float FRand() { return FRandRange(0, 1); } float FRandRange(float a, float b) { S = S * 196314165u + 907633515u; return a + (b - a) * float(S >> 8) / 16777216.f; } };

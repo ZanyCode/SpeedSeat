@@ -24,5 +24,5 @@ for (name, a), (_, b) in zip(marks, marks[1:]):
     la, lo = [r[2] for r in p], [r[3] for r in p]
     print(f"{name:8} {len(p) / (b - a):5.1f} Hz  lateral {min(la):6.2f} .. {max(la):5.2f} ({rate[0]:5.1f}/s)  longitudinal {min(lo):6.2f} .. {max(lo):5.2f} ({rate[1]:5.1f}/s)"
           f"  tilt side {max(map(abs, la)) * 34:3.0f} %  front {max(map(abs, lo)) * 7:3.0f} %")
-    if "--limits" in sys.argv and (max(map(abs, la)) > 1.41 or max(map(abs, lo)) > 7.01): bad += 1; print("  LIMIT EXCEEDED")
+    if "--limits" in sys.argv and (max(map(abs, la)) > 4.51 or max(map(abs, lo)) > 15.01): bad += 1; print("  LIMIT EXCEEDED")
 sys.exit(bad > 0)

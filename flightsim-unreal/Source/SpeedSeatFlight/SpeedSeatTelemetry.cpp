@@ -214,13 +214,9 @@ void FSpeedSeatTelemetry::LoadSettings()
 
 FVector2D FSpeedSeatTelemetry::LiveCues(const FFlightModel& M) const
 {
-	float Roll, Pitch, Heading;
-	M.GetEulerDeg(Roll, Pitch, Heading);
-	const FVector& A = Lp2; // filtered specific force, g, body NED (x fwd, y right, z down)
-	const float Longitudinal = (A.X * LongitudinalForceGain + FMath::Sin(FMath::DegreesToRadians(Pitch)) * PitchGain) * PitchSign;
-	// Lateral cue with the F1 sign convention (as the Godot version since 2026-11-29), so the
-	// backend side-tilt setting that is right for F1 ("Reverse") is right here too.
-	const float Lateral = (-A.Y * LateralForceGain + FMath::Sin(FMath::DegreesToRadians(Roll)) * RollGain) * RollSign;
+	// Lp2: filtered specific force, g, body NED (x fwd, y right, z down)
+	const FVector2D Flight = FJetSeatCues::Attitude(M, Lp2, { PitchGain, RollGain, LongitudinalForceGain, LateralForceGain }, Jet != nullptr);
+	const float Longitudinal = float(Flight.Y) * PitchSign, Lateral = float(Flight.X) * RollSign;
 	// touchdown bump (nose-down jolt) and stall buffet on top
 	const float Buffet = M.StallWarning > 0.3f && !M.bOnGround ? BuffetGain * M.StallWarning * FMath::Sin(BuffetPhase) : 0.f;
 	return FVector2D(Lateral + Buffet * 0.7f, Longitudinal - Bump + Buffet) * Strength;
@@ -315,19 +311,12 @@ void FSpeedSeatTelemetry::Tick(float Dt, const FFlightModel& Model, bool bLive, 
 	// the newest packet is built every frame; FSendThread sends it at RateHz
 
 	FVector2D Target = FVector2D::ZeroVector;
-	if (Jet && bLiveState) Target = JetCues.Update(Dt, *Jet, Lp2, Bump, Strength) * FVector2D(RollSign, PitchSign);
-	else JetCues.Reset();
-	if (!Jet && bLiveState) Target = LiveCues(Model);
+	if (bLiveState) Target = LiveCues(Model);   // the same for both aircraft
 	const FVector2D Before = Out;
 	const float T = FMath::SmoothStep(0.f, 1.f, Fade);
 	Out = FMath::Lerp(From, Target, T);
 	if (BoundedTime > 0.f && !Jet) Out = FJetSeatCues::Bounded(Dt, Before, Out);
-	if (Jet)
-	{
-		// also while fading in and out, and after changing from the Cessna: never faster than the jet's limits
-		Out.X = Before.X + FMath::Clamp(Out.X - Before.X, -FJetSeatCues::RateLat * Dt, FJetSeatCues::RateLat * Dt);
-		Out.Y = Before.Y + FMath::Clamp(Out.Y - Before.Y, -FJetSeatCues::RateLong * Dt, FJetSeatCues::RateLong * Dt);
-	}
+	if (Jet) Out = FJetSeatCues::Limited(Dt, Before, Out);   // also while fading and after changing from the Cessna
 	LastLateral = Out.X;
 	LastLongitudinal = Out.Y;
 	Send(Model, Out);
