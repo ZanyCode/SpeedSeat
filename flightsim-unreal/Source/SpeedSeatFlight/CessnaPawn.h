@@ -174,7 +174,7 @@ private:
 	FGroundSample QueryGround(const FVector& WorldNed) const;
 	void FindRunwayStart();
 	void ApplyActions(float Dt);
-	void SyncTransform();
+	void SyncTransform(bool bJump = true);
 	void AnimateParts(float Dt);
 	void UpdateAutopilot(float Dt);
 	void UpdateJetAutopilot(const FVector2D& Want, float WantAlt, float Heading, float Roll);
