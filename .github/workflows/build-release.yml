@@ -2,7 +2,15 @@ name: Build & Release
 
 # Every push to main produces a new GitHub release containing the single-file
 # backend exe (with frontend + matching ESP32 firmware embedded) and the
-# firmware.bin as a separate asset for manual USB flashing.
+# firmware.bin as a separate asset for manual USB flashing, plus the flight simulator zip.
+#
+# The simulator is packaged on a PC with Unreal (not possible here) and uploaded with
+# tools/upload-flightsim.ps1. backend/flightsim_package.json says which zip belongs to this
+# commit; it is copied from whichever release already has it (the draft made by the script,
+# later the previous release).
+#
+# The release becomes visible only when all files are attached; if any step fails, nothing
+# is published. "Run workflow" on a branch makes a draft that only maintainers can see.
 on:
   push:
     branches:
@@ -23,6 +31,24 @@ jobs:
 
     steps:
     - uses: actions/checkout@v4
+
+    - name: Fetch flight simulator package
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        FILE=$(jq -r .file backend/flightsim_package.json)
+        SHA=$(jq -r .sha256 backend/flightsim_package.json)
+        gh api "repos/${GITHUB_REPOSITORY}/releases" --paginate \
+          --jq ".[].assets[] | select(.digest == \"sha256:${SHA}\") | .id" > /tmp/asset_ids
+        ID=$(head -n 1 /tmp/asset_ids)
+        if [ -z "$ID" ]; then
+          echo "::error::No release contains the flight simulator package ${SHA}. Upload it with tools/upload-flightsim.ps1."
+          exit 1
+        fi
+        mkdir -p release
+        gh api -H "Accept: application/octet-stream" "repos/${GITHUB_REPOSITORY}/releases/assets/${ID}" > "release/${FILE}"
+        echo "${SHA}  release/${FILE}" | sha256sum -c -
+        test "$(stat -c %s "release/${FILE}")" = "$(jq -r .size backend/flightsim_package.json)"
 
     - name: Use Node.js
       uses: actions/setup-node@v4
@@ -66,16 +92,12 @@ jobs:
         dotnet restore
         dotnet publish -c Release -o publish -p:Version=${VERSION} -p:PublishReadyToRun=true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true --self-contained true -r win-x64
 
+    # gh creates a draft, uploads all files and publishes it only after the last upload.
     - name: Create Release and Upload Artifacts
-      uses: softprops/action-gh-release@v2
       env:
-        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      with:
-        tag_name: ${{ env.VERSION }}
-        name: Release ${{ env.VERSION }}
-        generate_release_notes: true
-        draft: false
-        prerelease: false
-        files: |
-          ./backend/publish/speedseat.exe
-          ./backend/firmware.bin
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        DRAFT=""
+        if [ "${GITHUB_REF}" != "refs/heads/main" ]; then DRAFT="--draft"; fi
+        gh release create "${VERSION}" --title "Release ${VERSION}" --target "${GITHUB_SHA}" --generate-notes ${DRAFT} \
+          backend/publish/speedseat.exe backend/firmware.bin release/*.zip

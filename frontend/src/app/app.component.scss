@@ -105,6 +105,11 @@
   border-bottom-color: #ffb74d;
 }
 
+.flight-sim-progress {
+  flex: 1 1 120px;
+  width: auto;
+}
+
 .fatal-error-overlay {
   background: #000000e4;
   color: red;

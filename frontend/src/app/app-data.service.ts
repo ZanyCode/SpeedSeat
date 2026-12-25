@@ -11,6 +11,15 @@ export interface UpdateInfo {
   error: string | null;
 }
 
+export interface FlightSimStatus {
+  state: 'idle' | 'downloading' | 'installing' | 'starting' | 'running' | 'failed';
+  message: string;
+  percent: number | null;
+  available: boolean;
+  installed: boolean;
+  downloadSize: number;
+}
+
 @Injectable({
   providedIn: 'root'
 })
@@ -45,6 +54,20 @@ export class AppDataService {
   // Progress of the in-place self-update pushed by the backend (downloading / restarting / failed).
   public onUpdateInstallState(callback: (state: string, message: string) => void) {
     this.connection.on('updateInstallState', callback);
+  }
+
+  public async getFlightSimStatus() {
+    return await this.connection.invoke<FlightSimStatus>("GetFlightSimStatus");
+  }
+
+  // Starts the flight simulator on the PC, installing it first if necessary. Resolves at once;
+  // progress arrives via onFlightSimState.
+  public async launchFlightSim() {
+    await this.connection.invoke("LaunchFlightSim");
+  }
+
+  public onFlightSimState(callback: (status: FlightSimStatus) => void) {
+    this.connection.on('flightSimState', callback);
   }
 
   // Asks whichever backend currently answers on the port for its version, over a throwaway

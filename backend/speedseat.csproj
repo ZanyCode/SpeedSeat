@@ -28,6 +28,9 @@
       <!-- Created by CI before publish: the matching ESP32 firmware for OTA updates. -->
       <EmbeddedResource Include="firmware.bin" Condition="Exists('firmware.bin')" LogicalName="speedseat.firmware.bin" />
       <EmbeddedResource Include="firmware_version.txt" Condition="Exists('firmware_version.txt')" LogicalName="speedseat.firmware_version.txt" />
+      <!-- Which flight simulator zip belongs to this version (name, size, hash). The zip itself is
+           a release asset and is downloaded by FlightSimService on demand. -->
+      <EmbeddedResource Include="flightsim_package.json" Condition="Exists('flightsim_package.json')" LogicalName="speedseat.flightsim_package.json" />
       <!-- Created by CI before publish: bundled USB-flash payload (standalone esptool + full
            ESP32 image set) used by the "Flash via USB" button for first-time / recovery flashing. -->
       <EmbeddedResource Include="esptool.exe" Condition="Exists('esptool.exe')" LogicalName="speedseat.esptool.exe" />

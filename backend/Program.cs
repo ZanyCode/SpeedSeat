@@ -43,6 +43,7 @@ try
     builder.Services.AddSingleton<FirmwareUpdateService>();
     builder.Services.AddSingleton<UpdateCheckService>();
     builder.Services.AddSingleton<SelfUpdateService>();
+    builder.Services.AddSingleton<FlightSimService>();
     builder.Services.AddSingleton<UsbFlashService>();
     builder.Services.AddSingleton<IFrontendLogger, FrontendLogger>();
     builder.Services.AddTransient<IDeviceConnectionFactory, DeviceConnectionFactory>();

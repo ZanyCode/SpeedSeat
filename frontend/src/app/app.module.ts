@@ -30,6 +30,7 @@ import { ActionSettingComponent } from './seat-settings/action-setting/action-se
 import {MatProgressSpinnerModule} from '@angular/material/progress-spinner';
 import {ScrollingModule as ExperimentalScrollingModule} from '@angular/cdk-experimental/scrolling';
 import {ScrollingModule } from '@angular/cdk/scrolling';
+import {MatProgressBarModule} from '@angular/material/progress-bar';
 import {MatDialogModule} from '@angular/material/dialog';
 
 PlotlyModule.plotlyjs = PlotlyJS;
@@ -66,6 +67,7 @@ PlotlyModule.plotlyjs = PlotlyJS;
     FormsModule,
     CurveEditorModule,
     MatProgressSpinnerModule,
+    MatProgressBarModule,
     ScrollingModule,
     ExperimentalScrollingModule,
     MatDialogModule
