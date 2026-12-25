@@ -806,7 +806,7 @@ void ACessnaPawn::Tick(float DeltaSeconds)
 				if (bAutopilot) ResetAirborne(); else ResetToRunway();
 			}
 		}
-		SyncTransform();
+		SyncTransform(false);
 		AnimateParts(Dt);
 
 		// Mouse look (cockpit) / orbit.
@@ -913,12 +913,14 @@ void ACessnaPawn::UpdateSound(float Dt)
 	}
 }
 
-void ACessnaPawn::SyncTransform()
+void ACessnaPawn::SyncTransform(bool bJump)
 {
 	const FVector F = Model.Attitude.RotateVector(FVector(1, 0, 0));
 	const FVector R = Model.Attitude.RotateVector(FVector(0, 1, 0));
 	const FRotator Rot = FRotationMatrix::MakeFromXY(FVector(F.X, F.Y, -F.Z), FVector(R.X, R.Y, -R.Z)).Rotator();
-	SetActorLocationAndRotation(NedToUe(Model.PosNed), Rot, false, nullptr, ETeleportType::TeleportPhysics);
+	// Teleport only for real jumps: since Unreal 5.9 a teleport also drops the motion vectors, and doing it every frame
+	// left the flying aircraft jagged and smeared under TSR (Henry).
+	SetActorLocationAndRotation(NedToUe(Model.PosNed), Rot, false, nullptr, bJump ? ETeleportType::TeleportPhysics : ETeleportType::None);
 }
 
 void ACessnaPawn::RotatePart(UStaticMeshComponent* C, const FVector& Axis, float Deg)
