@@ -388,6 +388,25 @@ _lw2 = 1 - ss(0, 40, _ld)
 _lt = float(np.median(h[_ld == 0]))
 h = np.where(is_land, h * (1 - _lw2) + _lt * _lw2, h).astype(np.float32)
 print(f"letters terrace at {_lt:.1f} m")
+# ---------------------------------------------------------------- mangrove swamp ---
+# Henry: the mangroves should be "properly swampy". On the lagoon coast the low land behind the shore sinks to a tidal mud
+# flat around sea level with low hummocks, cut by winding, branching tidal creeks that the sea fills. Only lowered, never
+# raised; the village, the airport and the cays stay as they are.
+_cdi = ndimage.distance_transform_edt(h > 0) * SPACING
+_cdo = ndimage.distance_transform_edt(h <= 0) * SPACING
+_zn = noise(10, 4, seed=21) * 0.5 + 0.5   # the same field the mangrove zone uses below
+SWAMP = (lagoon_side * ss(0.3, 0.5, _zn) * ss(480, 220, _cdi) * ss(160, 40, _cdo) * (1 - blend * 0.97) * (1 - vb)
+         * ss(700, 950, np.hypot(X - VILLAGE[0], Y - VILLAGE[1])) * ss(15.0, 7.0, h)).astype(np.float32)
+for _c in CAYS.values():
+    SWAMP *= ss(_c[2] + 60, _c[2] + 160, np.hypot(X - _c[0], Y - _c[1]))
+_n1 = np.abs(noise(55, 3, seed=801))
+_n2 = np.abs(noise(130, 2, seed=802))
+CREEK = np.maximum(ss(0.07, 0.025, _n1), 0.8 * ss(0.045, 0.015, _n2) * ss(0.35, 0.15, _n1)).astype(np.float32)
+_flat = 0.25 + 0.3 * noise(220, 2, seed=803)
+_st = _flat * (1 - CREEK) - 1.9 * CREEK          # creeks 1.9 m deep: the mangroves keep them open (hmin of the layers)
+h = (h * (1 - SWAMP) + np.minimum(h, _st) * SWAMP).astype(np.float32)
+print(f"swamp: {float((SWAMP > 0.5).sum()) * SPACING ** 2 / 1e6:.2f} km2, creeks {float(((SWAMP > 0.5) & (CREEK > 0.5)).sum()) * SPACING ** 2 / 1e6:.3f} km2")
+del _cdi, _cdo, _zn, _n1, _n2, _flat, _st
 h = np.clip(h, -60, 715).astype(np.float32)
 raw = np.clip(np.round(h * 100.0 / Z_SCALE * 128.0 + 32768), 0, 65535).astype("<u2")
 os.makedirs(OUT, exist_ok=True)
@@ -405,6 +424,8 @@ landm = (h > 1.6).astype(np.float32)
 noair = 1 - blend * 0.97
 beach_palm = landm * ss(1.6, 3.0, h) * ss(260, 60, coast_d_in) * ss(30, 18, slope) * noair
 mangrove = ((h > -0.9) & (h < 1.5)) * lagoon_side * ss(0.35, 0.6, zn) * ss(400, 0, coast_d_out + coast_d_in * 3) * noair
+# the swamp flats are mangrove forest wall to wall (the creeks stay open through the height limits of the layers)
+mangrove = np.maximum(mangrove, SWAMP * ((h > -1.6) & (h < 1.5)))
 # no mangroves on the cays (their trunks showed as a ring of dark stripes through the water, graphics G4)
 for _c in CAYS.values():
     mangrove = mangrove * ss(_c[2] + 60, _c[2] + 160, np.hypot(X - _c[0], Y - _c[1]))
@@ -459,7 +480,7 @@ under = mix(under, C(0.13, 0.12, 0.09), np.clip(np.exp(-((lt - 1.0) / 0.13) ** 2
 beach = mix(C(0.62, 0.56, 0.43), C(0.86, 0.79, 0.62), ss(-0.2, 0.9, h))
 # mangrove swamp: dark silt instead of white sand, on the bank and under the water around the trees, so the shallow
 # water there looks murky brown-green (Henry: the mangroves were not mangrove-like at all)
-_mud = np.clip(ndimage.gaussian_filter(mangrove.astype(np.float32), 8) * 2.5, 0, 1)
+_mud = np.clip(ndimage.gaussian_filter(np.maximum(mangrove, SWAMP).astype(np.float32), 8) * 2.5, 0, 1)
 _silt = mix(C(0.16, 0.13, 0.075), C(0.22, 0.19, 0.11), zn)
 under = mix(under, _silt, _mud * ss(-5.0, -0.8, h) * 0.9)
 beach = mix(beach, _silt * 0.85, _mud)
@@ -500,6 +521,12 @@ out_col = np.where((h < 0)[..., None], under, mix(beach, col, _sg))
 land_alpha = _sg
 os.makedirs(os.path.join(OUT, "textures"), exist_ok=True)
 out_col = mix(out_col, C(0.33, 0.31, 0.27), STREAM * 0.7 * (h > 3) * ss(500, 800, vd))   # no pale stream beds on the volcano
+# the swamp floor between the mangroves is wet, black-brown mud with patches of leaf litter, not pale sand (Henry: swampy)
+# (the sun and exposure lift a 0.2 albedo to a pale beige from the air: wet mud has to be really dark)
+_swmud = mix(C(0.040, 0.036, 0.026), C(0.070, 0.060, 0.040), zn2)
+_swmud = mix(_swmud, C(0.050, 0.056, 0.026), ss(0.55, 0.75, zn) * 0.6)
+out_col = mix(out_col, _swmud, SWAMP * ss(2.2, 0.9, h) * 0.95)
+del _swmud
 
 # ---------------------------------------------------------------- village streets + lots ---
 # Streets parallel to the bay shore plus cross lanes (slightly wobbly), painted into the colour map;
@@ -724,6 +751,11 @@ depth = np.clip(-h / 30.0, 0, 1)
 depth[:6, :] = depth[-6:, :] = 1.0   # the material clamps the texture: a shallow edge pixel would streak to the horizon
 depth[:, :6] = depth[:, -6:] = 1.0
 Image.fromarray(np.ascontiguousarray((np.sqrt(depth) * 255).astype(np.uint8).T), "L").resize((4096, 4096), Image.LANCZOS).save(os.path.join(OUT, "textures", "T_WaterDepth.png"))
+# swamp water: where the water material turns murky brown-green, calm and covered with algae and leaves (mangroves + swamp)
+_swm = np.clip(ndimage.gaussian_filter(np.maximum(mangrove, SWAMP).astype(np.float32), 10) * 2.0, 0, 1)
+Image.fromarray(np.ascontiguousarray((_swm * 255).astype(np.uint8).T), "L").resize((2048, 2048), Image.BILINEAR).save(os.path.join(OUT, "textures", "T_SwampWater.png"))
+print(f"swamp water: {float((_swm > 0.5).sum()) * SPACING ** 2 / 1e6:.2f} km2")
+del _swm
 
 
 # ---------------------------------------------------------------- POIs + meta ---

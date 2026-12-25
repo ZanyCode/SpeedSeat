@@ -445,6 +445,45 @@ def pneumatophores(seed):
     return b
 
 
+def dead_log(seed):
+    """A fallen, bleached mangrove trunk half sunk in the mud, with broken branch stubs (swamp deadwood)."""
+    random.seed(seed)
+    b = Builder()
+    L, az = random.uniform(5.0, 8.0), random.uniform(0, 2 * math.pi)
+    d = Vector((math.cos(az), math.sin(az), 0))
+    side = Vector((-d.y, d.x, 0))
+    pts = [d * (L * (i / 6 - 0.5)) + side * (0.4 * math.sin(i * 1.3)) + Vector((0, 0, 0.05 + 0.08 * math.sin(i))) for i in range(7)]
+    b.tube(pts, [0.26 - 0.02 * i for i in range(7)], "M_Bark", 7, 0.5)
+    for k in range(random.randint(3, 5)):
+        p = Vector(pts[random.randint(1, 5)])
+        a = random.uniform(0, 2 * math.pi)
+        tip = p + Vector((math.cos(a) * 0.5, math.sin(a) * 0.5, random.uniform(0.3, 1.2)))
+        b.tube([p, tip], [0.09, 0.04], "M_Bark", 4, 0.5)
+    # the root plate of the fallen tree: a fan of stubby roots standing up at one end
+    e = Vector(pts[0])
+    for k in range(9):
+        a = az + math.pi + random.uniform(-1.3, 1.3)
+        b.tube([e, e + Vector((math.cos(a) * 0.9, math.sin(a) * 0.9, random.uniform(0.4, 1.4)))], [0.07, 0.025], "M_Bark", 3, 0.5)
+    return b
+
+
+def dead_snag(seed):
+    """A dead mangrove still standing: a grey trunk on stilt roots with a few broken limbs and no leaves."""
+    random.seed(seed)
+    b = Builder()
+    top = Vector((random.uniform(-0.4, 0.4), random.uniform(-0.4, 0.4), random.uniform(3.5, 5.5)))
+    base = Vector((0, 0, 0.6))
+    b.tube([base, base + (top - base) * 0.5 + Vector((0.2, -0.1, 0)), top], [0.16, 0.11, 0.06], "M_Bark", 6, 0.5)
+    for k in range(10):
+        start = base + (top - base) * random.uniform(0.0, 0.25)
+        _prop_root(b, start, 2 * math.pi * k / 10 + random.uniform(-0.3, 0.3), random.uniform(1.0, 2.2), -0.9, 0.05, 4, 5)
+    for k in range(random.randint(2, 4)):
+        p = base + (top - base) * random.uniform(0.45, 0.9)
+        a = random.uniform(0, 2 * math.pi)
+        b.tube([p, p + Vector((math.cos(a) * 1.4, math.sin(a) * 1.4, random.uniform(0.3, 1.0)))], [0.06, 0.025], "M_Bark", 4, 0.5)
+    return b
+
+
 def main():
     reset()
     M = mats()
@@ -463,6 +502,7 @@ def main():
         "SM_Agave": agave(70), "SM_Cactus_A": cactus(80), "SM_Cactus_B": cactus(81),
         "SM_Mangrove_A": mangrove(90), "SM_Mangrove_B": mangrove(91, 8.0, 5.2, 26), "SM_Mangrove_C": mangrove(92, 5.0, 3.6, 18),
         "SM_MangroveFringe": mangrove_fringe(93), "SM_Pneumatophores": pneumatophores(94),
+        "SM_DeadLog": dead_log(95), "SM_DeadSnag": dead_snag(96),
     }
     # far models (static mesh LOD 1, attached in build_level.py): the trees stay visible across the whole island
     far = {
