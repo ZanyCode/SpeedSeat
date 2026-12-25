@@ -1891,7 +1891,9 @@ def main():
         # palm forests along the coast (Henry: real palm forests, five times as dense): a closed crown roof of mixed
         # heights over young palms; the far model (lod1/) is two thirds of the fronds, so a forest stays affordable
         layer("beach palms", P("SM_Palm_A", "SM_Palm_B", "SM_Palm_C", "SM_Palm_D"), 16000, BEACH, smin=0.7, smax=1.25, clump=0.3, noise=60, collide=True, tilt=12),
-        layer("young palms", P("SM_Palm_C", "SM_Palm_A"), 8000, BEACH, smin=0.28, smax=0.55, clump=0.4, noise=50, cull=2500, tilt=10),
+        # young palms under the crown roof cast no shadow: it would fall into the shade of the tall palms anyway, and the
+        # palm forest cost 4-8 fps on Episch
+        layer("young palms", P("SM_Palm_C", "SM_Palm_A"), 8000, BEACH, smin=0.28, smax=0.55, clump=0.4, noise=50, cull=2500, shadow=False, tilt=10),
         layer("rainforest canopy", P("SM_RainTree_A", "SM_RainTree_B", "SM_RainTree_C"), 2600, RAIN, smin=0.8, smax=1.3, clump=0.15, noise=90, collide=True, slope=42),
         layer("rainforest emergents", P("SM_Kapok"), 45, RAIN, smin=0.8, smax=1.2, clump=0.0, collide=True, cull=8000),
         layer("rainforest palms", P("SM_Palm_B", "SM_Palm_D"), 3000, RAIN, smin=1.0, smax=1.4, collide=True, tilt=6),
