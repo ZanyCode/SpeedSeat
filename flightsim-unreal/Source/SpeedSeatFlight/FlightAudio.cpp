@@ -585,11 +585,11 @@ void FAircraftSoundGen::Render(float* Out, int32 Frames)
 		for (int32 i = 0; i < N; ++i)
 		{
 			// ---- engine and propeller: outside the open exhaust, inside its lows through the firewall and the block's clatter ----
-			const FEngineSoundParts& En = EngineBuf[i];
-			const float Outside = En.Exhaust + 0.25f * En.Intake + 0.10f * En.Mechanical;
-			const float Inside = WallLp.P(En.Exhaust) + 0.10f * En.Exhaust + WallBlock.P(0.30f * En.Intake + 0.30f * En.Mechanical) + 0.05f * En.Mechanical;
+			const FEngineSoundParts& Part = EngineBuf[i];
+			const float Outside = Part.Exhaust + 0.25f * Part.Intake + 0.10f * Part.Mechanical;
+			const float Inside = WallLp.P(Part.Exhaust) + 0.10f * Part.Exhaust + WallBlock.P(0.30f * Part.Intake + 0.30f * Part.Mechanical) + 0.05f * Part.Mechanical;
 			const float Eng = FMath::Lerp(Outside, Inside, CockpitS) * EngG * EngDir;
-			const float Prop = En.Propeller * PropG * PropDir;
+			const float Prop = Part.Propeller * PropG * PropDir;
 
 			// ---- ground: rolling rumble, grass bumps, touchdown ----
 			float Ground = RollLp2.P(RollLp.P(R.S11())) * RollS * (P.bRunway ? 0.9f : 1.6f) * 2.5f;
