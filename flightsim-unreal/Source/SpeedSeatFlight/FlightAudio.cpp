@@ -568,7 +568,7 @@ void FAircraftSoundGen::Render(float* Out, int32 Frames)
 		const int32 N = FMath::Min(32, Frames - Base);
 		UpdateBlock(N * Dt);
 		const float Ext = 1.f - CockpitS;
-		const float EngG = FMath::Lerp(0.30f, 0.23f, CockpitS) * (1.f + 1.6f * FMath::Clamp((1300.f - RpmS) / 600.f, 0.f, 1.f)) * P.VolEngine * On(1);   // idling a little louder than life
+		const float EngG = FMath::Lerp(0.30f, 0.23f, CockpitS) * (1.f + (P.bEngineDead ? 0.f : 1.6f) * FMath::Clamp((1300.f - RpmS) / 600.f, 0.f, 1.f)) * P.VolEngine * On(1);   // idling a little louder than life, a dead engine is not
 		const float PropG = FMath::Lerp(0.085f, 0.07f, CockpitS) * P.VolEngine * On(2);
 		const float WindL = FMath::Clamp(FMath::Square(IasS / 55.f), 0.f, 1.8f) + FMath::Abs(P.BetaDeg) / 15.f * 0.6f + FMath::Max(P.AlphaDeg - 10.f, 0.f) / 8.f * 0.3f;
 		const float WindG = WindL * (0.30f * CockpitS + 0.15f * Ext) * P.VolEffects * On(4);
