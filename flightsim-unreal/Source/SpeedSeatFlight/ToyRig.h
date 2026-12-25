@@ -19,7 +19,8 @@ public:
 	static const FVector Eye;
 	/** Creates the parts on first use, then only shows or hides them. */
 	void SetShown(bool bShow);
-	void Animate(float Dt, const FFlightModel& M);
+	/** bOnboard: seen from the on-board camera, right behind the propeller; the turning disc would cover half the picture. */
+	void Animate(float Dt, const FFlightModel& M, bool bOnboard);
 
 private:
 	UPROPERTY() TArray<TObjectPtr<UStaticMesh>> Meshes;
