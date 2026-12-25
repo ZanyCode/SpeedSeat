@@ -68,11 +68,24 @@ namespace
 		return R;
 	}
 
+	/** Label of a row in the jeep, nullptr = the row does nothing here. */
+	const TCHAR* JeepLabel(const FControlRow& R)
+	{
+		static const TMap<FName, const TCHAR*> Other = {
+			{ "roll_left", TEXT("Lenken: links / rechts") }, { "pitch_down", TEXT("Gas / Bremse, im Stand rueckwaerts") },
+			{ "elevator_down", TEXT("Gang: vorwaerts / rueckwaerts") }, { "elevator_centre", nullptr }, { "yaw_left", nullptr }, { "trim_down", nullptr },
+			{ "throttle_down", TEXT("Gas") }, { "throttle_reset", nullptr }, { "brake_left", nullptr }, { "parking_brake", TEXT("Handbremse an / aus") },
+			{ "flaps_up", TEXT("Jeep aufrichten / Hupe") } };
+		const TCHAR* const* L = Other.Find(R.A);
+		return L ? *L : R.Label;
+	}
+
 	/** Label of a row for this aircraft, nullptr = the row does nothing here. */
 	const TCHAR* RowLabel(const FControlRow& R, ECraft Craft, bool bLatch)
 	{
 		const bool bJet = Craft == ECraft::Jet;
 		if (R.A == FName("reset")) return CraftInfo(Craft).ResetLabel;
+		if (Craft == ECraft::Jeep) return JeepLabel(R);
 		if (Craft == ECraft::Toy)
 		{
 			// flies itself straight and level: no trim, flaps, wheel brakes or seat height
@@ -84,6 +97,12 @@ namespace
 		if (R.A == FName("throttle_reset") && !bLatch) return nullptr;
 		if (!bJet || !R.JetLabel) return R.Label;
 		return *R.JetLabel ? R.JetLabel : nullptr;
+	}
+
+	const TCHAR* GroupLabel(const FControlRow& R, bool bJeep)
+	{
+		if (!bJeep || !R.Group) return R.Group;
+		return R.A == FName("roll_left") ? TEXT("Fahren") : R.A == FName("throttle_down") ? TEXT("Gas und Bremsen") : R.Group;
 	}
 
 	/** Only the first of several keys, for the legend. */
@@ -402,6 +421,31 @@ void AFlightHUD::DrawJetHud(ACessnaPawn* P)
 	Pen.Flush(Canvas, SE_BLEND_Translucent);
 }
 
+void AFlightHUD::DrawJeepPanels(ACessnaPawn* P)
+{
+	const FJeepModel& M = P->Model;
+	const float W = Canvas->ClipX / Scale, Y0 = 1080.f - 200, X1 = W - 440;
+	float Roll, Pitch, Heading;
+	M.GetEulerDeg(Roll, Pitch, Heading);
+	Panel(20, Y0, 420, 180);
+	Text(FString::Printf(TEXT("%3.0f km/h"), FMath::Abs(M.SpeedKmh())), 36, Y0 + 10, FLinearColor::White, 1.8f);
+	Text(TEXT("Tempo"), 36, Y0 + 52, Dim, 0.8f);
+	Text(M.Gear < 0 ? FString(TEXT("R")) : FString::FromInt(M.Gear), 260, Y0 + 10, M.Gear < 0 ? Accent : FLinearColor::White, 1.8f);
+	Text(TEXT("Gang"), 260, Y0 + 52, Dim, 0.8f);
+	Text(FString::Printf(TEXT("Steigung %+3.0f Grad"), Pitch), 36, Y0 + 84);
+	Text(FString::Printf(TEXT("Schraeglage %+3.0f"), Roll), 220, Y0 + 84);
+	Text(FString::Printf(TEXT("Hoehe %4.0f m"), -M.PosNed.Z), 36, Y0 + 114);
+	Text(FString::Printf(TEXT("Richtung %03.0f"), Heading), 220, Y0 + 114);
+	Panel(X1, Y0, 420, 180);
+	Text(FString::Printf(TEXT("Gas %3.0f %%   %4.0f U/min"), M.Controls.Throttle * 100.f, M.EngineRpm), X1 + 16, Y0 + 12);
+	Text(M.Controls.bParkingBrake ? TEXT("HANDBREMSE") : M.Controls.Brake > 0.05f ? TEXT("Bremse") : TEXT(""), X1 + 16, Y0 + 42, M.Controls.bParkingBrake ? Warn : Accent);
+	if (M.Tipped > 0.5f)
+	{
+		Panel(W * 0.5f - 270, 36, 540, 46, 0.5f);
+		FitText(P->Input.KeyText("flaps_up") + TEXT(": Jeep aufrichten (geht gleich von selbst)"), W * 0.5f - 250, 44, 500, FLinearColor::White, 1.2f);
+	}
+}
+
 void AFlightHUD::DrawInstruments(ACessnaPawn* P)
 {
 	const FFlightModel& M = P->Model;
@@ -415,8 +459,12 @@ void AFlightHUD::DrawInstruments(ACessnaPawn* P)
 	const float LegendAlpha = bLegendPinned ? 1.f : FMath::Clamp(15.f - HintTimer, 0.f, 1.f);
 	if (LegendAlpha > 0.f) DrawLegend(P, LegendAlpha);
 
-	// Primary flight data, bottom left.
 	const float Y0 = H - 200;
+	const float X1 = W - 440;
+	if (P->IsJeep()) DrawJeepPanels(P);
+	else
+	{
+	// Primary flight data, bottom left.
 	Panel(20, Y0, 420, 180);
 	if (P->IsToy())
 	{
@@ -441,7 +489,6 @@ void AFlightHUD::DrawInstruments(ACessnaPawn* P)
 	}
 
 	// Engine / config, bottom right.
-	const float X1 = W - 440;
 	Panel(X1, Y0, 420, 180);
 	if (const FJetModel* J = P->Model.Jet())
 	{
@@ -465,6 +512,7 @@ void AFlightHUD::DrawInstruments(ACessnaPawn* P)
 	}
 	Text(M.Controls.bParkingBrake ? TEXT("PARKBREMSE") : (M.Controls.Brake > 0.05f ? (P->IsJet() && !M.bOnGround ? TEXT("Luftbremse") : TEXT("Bremse")) : TEXT("")), X1 + 220, Y0 + 72,
 		M.Controls.bParkingBrake ? Warn : Accent);
+	}
 	if (P->Telemetry)
 	{
 		const FSpeedSeatTelemetry& T = *P->Telemetry;
@@ -553,7 +601,7 @@ void AFlightHUD::DrawMenu(ACessnaPawn* P)
 		AircraftButtons(P, X, Y); Y += 56;
 		Button(Craft.StartHere, "start_runway", X, Y, 560, 48); Y += 64;
 		if (Craft.StartAir) { Button(Craft.StartAir, "start_air", X, Y, 560, 48); Y += 64; }
-		Button(TEXT("Rundflug ueber die Insel (Autopilot)"), "start_tour", X, Y, 560, 48); Y += 64;
+		if (!P->IsJeep()) { Button(TEXT("Rundflug ueber die Insel (Autopilot)"), "start_tour", X, Y, 560, 48); Y += 64; }
 		Button(TEXT("Einstellungen"), "start_settings", X, Y, 560, 48); Y += 80;
 		const FFlightControlsInput& In = P->Input;
 		Text(FString::Printf(TEXT("Esc: Menue im Flug   %s: alle Tasten anzeigen   %s: Kamera   %s: Instrumente   %s: Neustart   %s: Pedale neu einlernen"),
@@ -565,7 +613,7 @@ void AFlightHUD::DrawMenu(ACessnaPawn* P)
 		Button(FString::Printf(TEXT("Kamera: %s"), *CameraName(P->CameraMode)), "camera", X, Y, 420); Y += 50;
 		Button(Craft.ResetLabel, "reset_runway", X, Y, 420); Y += 50;
 		if (Craft.StartAir) { Button(Craft.StartAir, "reset_air", X, Y, 420); Y += 50; }
-		Button(P->bAutopilot ? TEXT("Demo-Autopilot: an") : TEXT("Demo-Autopilot: aus"), "autopilot", X, Y, 420, 34, P->bAutopilot); Y += 60;
+		if (!P->IsJeep()) { Button(P->bAutopilot ? TEXT("Demo-Autopilot: an") : TEXT("Demo-Autopilot: aus"), "autopilot", X, Y, 420, 34, P->bAutopilot); Y += 60; }
 		Text(FString::Printf(TEXT("Tageszeit  %02d:%02d"), int32(AFlightDayNight::Hour), int32(FMath::Fmod(AFlightDayNight::Hour, 1.f) * 60.f)), X, Y + 6);
 		static const TCHAR* TimeNames[5] = { TEXT("Morgen"), TEXT("Mittag"), TEXT("Nachmittag"), TEXT("Abendrot"), TEXT("Nacht") };
 		for (int32 i = 0; i < 5; ++i) Button(TimeNames[i], FName(*FString::Printf(TEXT("tod_%d"), i)), X + 190 + i * 128, Y, 122);
@@ -671,7 +719,7 @@ void AFlightHUD::DrawLegend(ACessnaPawn* P, float Alpha)
 	const TCHAR* Group = nullptr;
 	for (const FControlRow& R : ControlRows())
 	{
-		if (R.Group) Group = R.Group;
+		if (R.Group) Group = GroupLabel(R, P->IsJeep());
 		const TCHAR* Label = RowLabel(R, P->Craft(), In.IsLatchThrottle());
 		if (!Label) continue;
 		FString Keys = R.A == FName("pause") ? FString(TEXT("Esc")) : FirstOf(In.KeyText(R.A));
@@ -771,7 +819,7 @@ void AFlightHUD::DrawControlsPage(ACessnaPawn* P, float X, float Y)
 
 	for (const FControlRow& R : ControlRows())
 	{
-		if (R.Group) { Text(R.Group, X, Y, Accent); Y += 28; }
+		if (R.Group) { Text(GroupLabel(R, P->IsJeep()), X, Y, Accent); Y += 28; }
 		const TCHAR* Label = RowLabel(R, P->Craft(), In.IsLatchThrottle());
 		if (!Label) continue;
 		FitText(Label, X, Y + 3, KeyX - X - 12, FLinearColor::White, 0.95f);

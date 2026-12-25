@@ -12,9 +12,13 @@ backend needs no change; the Telemetry view shows "SpeedSeat Flight (Cessna)".
   Shift/Ctrl throttle, F/V flaps, B brake, P parking brake, Home/End trim, C camera, R reset, H HUD, F1 key legend.
 - The first start asks what to fly (mouse; arrows + Enter or the number; steering wheel or D-pad + any wheel button). Later starts
   propose the last choice; Esc → "Anderes Flugzeug oder Fahrzeug" changes it any time. Saved in `[aircraft] type`;
-  `-aircraft=eurofighter` or `-aircraft=modellflugzeug` for one run. The list is `Craft.h`.
+  `-aircraft=eurofighter`, `-aircraft=modellflugzeug` or `-aircraft=jeep` for one run. The list is `Craft.h`.
 - Model plane (30 cm, 3 to 14 m/s): starts at the edge of a wood, lifts off by itself with throttle, flies level hands off, wheel = bank,
   paddles / stick = climb. It bounces off trunks, branches, roots, walls, ground and water and never breaks.
+- Jeep: drives anywhere on the island and starts at its own course (ramps, washboard, banked curves, hill, crater, boulders) in the savanna 1.6 km north of the runway.
+  Wheel + pedals (right / left paddle: forwards / backwards) or W, S (brakes, then backwards), A, D; P handbrake, V puts it back on its wheels, F horn, R back to the course. It takes no damage.
+  Test run: `-aircraft=jeep -autopilot -nomenu -telemetryport=20999` drives laps and logs a line per second.
+  `-aircraft=jeep -jeepcheck -nomenu -telemetryport=20999` also steers, rolls it over and drives across the island, takes pictures and quits.
 - In the jet the throttle lights the afterburner above 80 %, the flap keys (F/V) work the landing gear, the brake is the airbrake in the
   air, and the elevator paddles spring back to neutral: hands off, the flight control computer holds the path. The seat moves like in the
   Cessna (bank left = seat left, nose up = seat back); only jumps are smoothed out (`JetSeatCues.h`).
@@ -32,6 +36,7 @@ Requirements: UE 5.9, Visual Studio 2022 Build Tools, Python 3 with numpy/scipy/
    Model plane: `blender -b -P Tools/build_modelplane.py`, then `build_level.py` with `SSF_ONLY=modelplane` (no level build). After changes to
    `build_vegetation.py` also run `blender -b -P Tools/make_tree_limbs.py` (branches and roots as obstacles, `TreeLimbs.inl`).
    `SSF_ONLY=eurofighter` with `build_level.py` imports only the jet and leaves the level alone.
+   Jeep and its course: `python Tools/make_jeep_textures.py`, `blender -b -P Tools/build_jeep.py` (`-- --render` for previews), then `Content/Python/import_jeep.py` in the editor (needs the ground textures of `build_level.py`, no level build).
 3. `python Tools/fetch_polyhaven.py`, `python Tools/fetch_freesound_audio.py`, `python Tools/fetch_commons_audio.py batch Tools/audio_batch.txt`, `python Tools/prepare_audio.py`
 4. `Build.bat SpeedSeatFlightEditor Win64 Development -Project=<path>/SpeedSeatFlight.uproject`
 5. Level: `UnrealEditor.exe SpeedSeatFlight.uproject -ExecutePythonScript=Content/Python/build_level.py` (env `SSF_QUIT=1` closes the editor afterwards)
@@ -67,6 +72,8 @@ Performance (RTX 3050, 1080p, all ten review motifs): Episch 42-77 fps, Niedrig 
 | `Source/SpeedSeatFlight/SpeedSeatTelemetry.*` | seat telemetry (F1-25 packet) |
 | `Source/SpeedSeatFlight/CessnaPawn.*` | aircraft, cameras, cockpit animation, demo/shot modes |
 | `Source/SpeedSeatFlight/JetModel.*`, `JetSeatCues.h`, `JetSound.*`, `EurofighterRig.*`, `PlayerModel.h` | Eurofighter: fly-by-wire flight model, seat limits, sound, 3D model and cockpit displays; `PlayerModel` switches between the aircraft (desk tests: `Tools/jet_desk`) |
+| `Source/SpeedSeatFlight/JeepModel.*`, `JeepRig.*`, `JeepSound.*` | jeep: driving model on four sprung wheels, 3D model, sound (desk tests: `Tools/jeep_desk`) |
+| `Source/SpeedSeatFlight/JeepCourseShape.h`, `JeepCourse.*` | shape of the course and the actor that lays it over the landscape when the game starts |
 | `Source/SpeedSeatFlight/Craft.h`, `ToyModel.*`, `ToyRig.*`, `ToySound.*`, `TreeLimbs.inl` | list of everything to fly or drive; model plane: flight model with bouncing, 3D model, sound, branches and roots of every plant (generated) |
 | `Source/SpeedSeatFlight/FlightAudio.*` | synthesised engine/effects, recorded ambience, soundscape |
 | `Source/SpeedSeatFlight/FlightDayNight.*`, `FlightEggs.*`, `FlightLife.*` | day/night, easter eggs, boats/birds/dolphins |

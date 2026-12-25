@@ -38,6 +38,8 @@ public:
 	float StickyElevator = 0.f;
 	/** Jet: the elevator buttons ask for g, so they spring back to neutral instead of staying where you leave them. */
 	bool bSpringElevator = false;
+	/** Jeep: the paddles change the direction, the throttle keys are a pedal and the pedal is not held. */
+	bool bDriving = false;
 	void SetKeyThrottle(float T) { KeyThrottle = T; }
 	bool bAutoRudder = false;
 
