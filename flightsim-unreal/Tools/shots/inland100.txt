@@ -1,0 +1,18 @@
+# inland, crater lake, cays (decimal hours); ground cameras get their height from the terrain (check100.py)
+b_lava_nah, 940, 885, 518.7, 34, -10, 60
+f_krater, 340, 620, 660, 47, -22, 70
+i_kratersee_nah, 480, 780, 560, 45, -16, 70
+n_krater_oben, 600, 900, 1000, 0, -89, 70
+j_riff, -3600, -2500, 350, 60, -25, 70
+k_dorf_tag, -2480, -700, 70, -68, -13, 70
+l_dorf_oben, -2350, -1050, 650, 0, -89.9, 70
+o_savanne_flug, 1090, -2000, 88.7, 200, -12, 70
+p_savanne_boden, 1090, -2000, 30.9, 200, -3, 70
+q_strandrand, -2150, -600, 22.4, 100, -6, 70
+r_landzunge, -4300, -900, 300, 40, -20, 70
+01_cessna_lagune, -3058, -3470, 148, 40, -8, 62, -3020, -3440, 140, 38, 18
+02_cockpit_anflug, 0, 0, 0, 0, -8, 80, -1350, -3100, 90, 30, 0
+05_vulkan, -900, -300, 900, 38, -24, 70
+09_dorf_nacht@21.5, -2480, -700, 70, -68, -13, 70
+z_savanne_abend@17.75, 1090, -2000, 88.7, 200, -12, 70
+z2_savanne_abend@17.75, 1090, -2000, 88.7, 200, -12, 70

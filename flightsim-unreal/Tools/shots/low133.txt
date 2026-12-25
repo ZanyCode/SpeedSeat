@@ -1,0 +1,7 @@
+# Low: clouds in fields, sunset, smaller shadow cascade; savanna ground on Episch
+01_cessna_lagune, -3058, -3470, 148, 40, -8, 62, -3020, -3440, 140, 38, 18
+08_sonnenuntergang@17.95, -2600, -4300, 120, 265, -3, 70, -2480, -4420, 110, 265, -8
+o_savanne_flug, 1090, -2000, 88.7, 200, -12, 70
+p_savanne_boden, 1090, -2000, 30.9, 200, -3, 70
+k_dorf_tag, -2480, -700, 70, -68, -13, 70
+z_letztes, -2480, -700, 70, -68, -13, 70

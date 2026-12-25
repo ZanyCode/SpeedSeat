@@ -1,0 +1,8 @@
+# water at the edge of the island square + far trees with LOD 1 (Henry, 2026-12-24)
+a_draufsicht, -650, -2700, 3500, 30, -89, 70
+b_luft_sw, -2600, -3900, 600, 30, -25, 70
+c_600_west, -2600, -3900, 600, 270, -4, 70
+d_baeume_vulkan, -2600, -3900, 300, 50, -4, 70
+e_baeume_weit, -3800, -4200, 900, 45, -8, 70
+f_baeume_nah, -1500, -1500, 120, 60, -6, 70
+z_letztes, -650, -2700, 3500, 30, -89, 70

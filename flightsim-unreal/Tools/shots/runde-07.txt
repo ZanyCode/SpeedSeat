@@ -1,0 +1,6 @@
+# name, cam north m, cam east m, cam alt m, yaw, pitch, fov [, plane north, east, alt, heading, bank]
+02b_cockpit_nah, 0, 0, 0, 0, -22, 70, -1350, -3100, 90, 30, 0
+l01_boote_bucht, -2400, -2350, 70, 30, -12, 70
+l02_moewen_cay, -3820, -3440, 35, 50, 3, 70
+05_vulkan, -900, -300, 900, 38, -24, 70
+e02_schriftzug, -1400, -1800, 300, 40, -6, 55

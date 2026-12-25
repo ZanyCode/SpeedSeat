@@ -1,0 +1,12 @@
+# lava rocks with and without their own material (backlog 66)
+a_vulkan, -900, -300, 900, 38, -24, 70
+b_lava_nah, 940, 885, 510, 34, -20, 60
+c_lava_hang, 925, 1370, 460, 238, -20, 60
+d_lava_oben, 973, 909, 560, 56, -87, 60
+e_vulkan_abend@17.75, -900, -300, 900, 38, -24, 70
+f_krater, 340, 620, 660, 47, -22, 70
+g_lava_boden, 965, 900, 502.6, 20, -8, 70
+h_wasserfall, -311, -313, 80, 93, -8, 70
+i_kratersee_nah, 480, 780, 560, 45, -16, 70
+j_riff, -3600, -2500, 350, 60, -25, 70
+k_becken_oben, -316, -300, 100, 85, -45, 70

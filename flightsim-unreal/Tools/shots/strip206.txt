@@ -1,0 +1,5 @@
+# what is the white strip on the sea west of the island?
+a_oben_west, -1500, -13000, 8000, 270, -89, 80
+b_oben_west2, -1500, -21000, 8000, 270, -89, 80
+c_seitlich, -6000, -12000, 1500, 0, -12, 70
+z_letztes, -1500, -13000, 8000, 270, -89, 80

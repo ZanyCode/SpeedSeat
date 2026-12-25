@@ -1,0 +1,5 @@
+# crater lake near field
+i_kratersee_nah, 480, 780, 560, 45, -16, 70
+f_krater, 340, 620, 660, 47, -22, 70
+i2_kratersee_abend@17.8, 480, 780, 560, 45, -16, 70
+z_letztes, 480, 780, 560, 45, -16, 70

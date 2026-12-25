@@ -1,0 +1,9 @@
+# village life, beached boats, crater lake shore
+u_platz, -2252, -1187, 4.7, -94, -4, 70
+u_strand_boote, -2166, -1264, 3.6, -143, -6, 70
+u_dorf_tiefflug, -2166, -1450, 45, 112, -9, 70
+y_strand_dorf, -2560, -1250, 5.5, 20, -3, 70
+k_dorf_tag, -2480, -700, 70, -68, -13, 70
+i_kratersee_nah, 480, 780, 560, 45, -16, 70
+f_krater, 340, 620, 660, 47, -22, 70
+z_letztes, -2480, -700, 70, -68, -13, 70

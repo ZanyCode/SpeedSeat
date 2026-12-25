@@ -1,0 +1,6 @@
+# name, cam north m, cam east m, cam alt m, yaw, pitch, fov [, plane north, east, alt, heading, bank]
+02_cockpit_anflug, 0, 0, 0, 0, -8, 80, -1350, -3100, 90, 30, 0
+19_dorf_strasse, -2330, -1060, 14, -68, -5, 75
+05_vulkan, -900, -300, 900, 38, -24, 70
+10_sterne_verfolger@23.0, -3058, -3470, 148, 40, 10, 70, -3020, -3440, 140, 38, 5
+10_electra, -2790, -4440, 25, 50, -8, 60

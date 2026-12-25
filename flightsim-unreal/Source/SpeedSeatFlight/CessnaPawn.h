@@ -1,0 +1,201 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/Pawn.h"
+#include "PlayerModel.h"
+#include "FlightObstacles.h"
+#include "FlightControls.h"
+#include "SpeedSeatTelemetry.h"
+#include "CessnaPawn.generated.h"
+
+class UStaticMeshComponent;
+class UAudioComponent;
+class UAircraftSynth;
+class AFlightSoundscape;
+class UEurofighterRig;
+class UCessnaDamageRig;
+
+UENUM(BlueprintType)
+enum class EFlightCamera : uint8
+{
+	Cockpit,
+	Chase,
+	Orbit,
+	Tower
+};
+
+/**
+ * The player's aircraft: Cessna 172 or, chosen in the menu, the Eurofighter (UEurofighterRig, FJetModel). Owns the flight model (FFlightModel, fixed 240 Hz steps), reads the
+ * controls (keyboard + DirectInput wheel/joystick), streams SpeedSeat telemetry and provides
+ * the cameras (cockpit, chase, orbit, tower) through CalcCamera.
+ */
+UCLASS()
+class SPEEDSEATFLIGHT_API ACessnaPawn : public APawn
+{
+	GENERATED_BODY()
+
+public:
+	ACessnaPawn();
+
+	virtual void BeginPlay() override;
+	virtual void Tick(float DeltaSeconds) override;
+	virtual void CalcCamera(float DeltaTime, struct FMinimalViewInfo& OutResult) override;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<USceneComponent> Root;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<UStaticMeshComponent> Airframe;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<UStaticMeshComponent> Propeller;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<UStaticMeshComponent> AileronL;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<UStaticMeshComponent> AileronR;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<UStaticMeshComponent> Elevator;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<UStaticMeshComponent> Rudder;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<UStaticMeshComponent> FlapL;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<UStaticMeshComponent> FlapR;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<UStaticMeshComponent> PropDisc;
+	/** Synthesised engine, propeller, wind and effects (FlightAudio.h). */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<UAircraftSynth> AircraftSound;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<UStaticMeshComponent> Interior;
+	/** Light lenses (nav, beacon, strobes, landing light); kept out of Lumen so they don't light their own wing tips. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<UStaticMeshComponent> Lights;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<UStaticMeshComponent> YokeL;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<UStaticMeshComponent> YokeR;
+	/** Instrument needles / discs, one per entry of CockpitGauges (+ the altimeter's 1000 ft hand). */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TArray<TObjectPtr<UStaticMeshComponent>> GaugeParts;
+	/** Cover glass in front of each round instrument (gets the airframe's window glass material in BeginPlay). */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TArray<TObjectPtr<UStaticMeshComponent>> GaugeGlass;
+	/** Weak shadowless fill light in the cockpit, only in the cockpit view without Lumen (preset "Niedrig"). */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<class UPointLightComponent> CockpitFill;
+
+	/** The second aircraft's model, shown instead of the Cessna's parts while bJet. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<UEurofighterRig> Eurofighter;
+
+	/** The Cessna's break-off parts, shown from the first damage on. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<UCessnaDamageRig> DamageRig;
+
+	/** Mesh offset: the model's origin relative to the CG (cm, UE axes), applied to Airframe. */
+	UPROPERTY(EditAnywhere, Category = "Model") FVector ModelOffset = FVector::ZeroVector;
+	UPROPERTY(EditAnywhere, Category = "Model") FVector PropellerAxis = FVector(1, 0, 0);
+	UPROPERTY(EditAnywhere, Category = "Model") FVector AileronAxis = FVector(0, 1, 0);
+	UPROPERTY(EditAnywhere, Category = "Model") FVector ElevatorAxis = FVector(0, 1, 0);
+	UPROPERTY(EditAnywhere, Category = "Model") FVector RudderAxis = FVector(0, 0, 1);
+	UPROPERTY(EditAnywhere, Category = "Model") FVector FlapAxis = FVector(0, 1, 0);
+	/** Pilot eye point, cm, UE body axes (x fwd, y right, z up), relative to the CG. */
+	UPROPERTY(EditAnywhere, Category = "Camera") FVector EyePoint = FVector(-5.f, -28.f, 84.f);
+	/** Cockpit view tilted down a little, so that the panel and the runway fill the screen and not the sky. */
+	UPROPERTY(EditAnywhere, Category = "Camera") float CockpitTilt = 5.f;
+	/** Seat height range (cm above the CG): below 66 the cowling hides the horizon, the roof liner is at 103. */
+	static constexpr float EyeHeightMin = 62.f;
+	static constexpr float EyeHeightMax = 92.f;
+	/** Eurofighter: seat height relative to the design eye point of the head-up display, cm. */
+	float JetEyeLift = 0.f;
+	static constexpr float JetEyeLiftMax = 6.f;
+	UPROPERTY(EditAnywhere, Category = "Camera") FVector TowerLocation = FVector(0, 0, 0);
+	UPROPERTY(EditAnywhere, Category = "Camera") float CockpitFov = 80.f;
+
+	/** Sea level in UE units (cm): ground below it is water. */
+	UPROPERTY(EditAnywhere, Category = "World") float SeaLevel = 0.f;
+
+	// ---- state for the HUD ----
+	FPlayerModel Model;
+	FFlightControlsInput Input;
+	TUniquePtr<FSpeedSeatTelemetry> Telemetry;
+	EFlightCamera CameraMode = EFlightCamera::Chase;
+	bool bHudVisible = true;
+	bool bAutopilot = false;
+	float CrashTimer = 0.f;
+	float VerticalSpeedMs = 0.f;
+	float AltitudeAglM = 0.f;
+	int32 FlapNotch = 0;
+
+	UFUNCTION(BlueprintCallable) void ResetToRunway();
+	UFUNCTION(BlueprintCallable) void ResetAirborne(float AltitudeM = 400.f, float SpeedKt = 100.f);
+	void SetMenuOpen(bool bOpen);
+	/** Change the aircraft; the caller resets the flight afterwards. bSave: remember it for the next start (settings.ini [aircraft]). */
+	void SetJet(bool bJet, bool bSave);
+	bool IsJet() const { return Model.bJet; }
+	FVector PilotEye() const;
+	/** Cockpit view, also in cockpit photos of a shot list. */
+	bool InCockpitView() const;
+	/** Main menu "Rundflug": sightseeing autopilot without end; turning the autopilot off ends it. */
+	void StartTour();
+	void StopTour();
+	bool IsMenuOpen() const { return bMenuOpen; }
+	/** Sound page of the menu open: keep the sound playing so the sliders can be heard. */
+	bool bSoundPreview = false;
+	void RefreshSound() { UpdateSound(0.f); }
+
+	/** UE <-> flight model frames. */
+	static FVector NedToUe(const FVector& Ned) { return FVector(Ned.X, Ned.Y, -Ned.Z) * 100.f; }
+	static FVector UeToNed(const FVector& Ue) { return FVector(Ue.X, Ue.Y, -Ue.Z) * 0.01f; }
+
+private:
+	bool bMenuOpen = false;
+	FVector RunwayStartUe = FVector::ZeroVector;
+	float RunwayHeadingDeg = 0.f;
+	FVector ChaseLoc = FVector::ZeroVector;
+	bool bChaseInit = false;
+	float LookYaw = 0.f, LookPitch = 0.f;
+	bool bEyeHeightChanged = false;
+	void LoadEyeHeight();
+	void SaveEyeHeight() const;
+	float OrbitYaw = 180.f, OrbitPitch = -12.f, OrbitDist = 1600.f;
+	FVector PrevVelWorld = FVector::ZeroVector;
+	TMap<FName, FQuat> RestRotations;
+	float PropAngle = 0.f;
+	float ApTime = 0.f;
+	// -demo[=seconds]: autopilot, cycles the cameras, takes screenshots, quits (for videos / previews)
+	bool bDemo = false;
+	float DemoDuration = 60.f;
+	float DemoTime = 0.f;
+	float DemoWait = 0.f;
+	int32 DemoShot = 0;
+	void UpdateDemo(float Dt);
+	// -tour[=seconds]: sightseeing flight over the island's highlights (default 30 min) for the showcase video;
+	// the autopilot follows waypoints, the camera alternates chase / cockpit / orbit, quits at the end
+	bool bTour = false;
+	float TourDuration = 1800.f;
+	float TourTime = 0.f;
+	int32 TourWp = 0;
+	void UpdateTour(float Dt);
+	/** Main menu on a normal start (not in photo / demo / tour runs, not with -nomenu, -airborne or -start=). */
+	bool bStartScreen = false;
+	// -menushots[=preset]: screenshots of the pause menu pages (Saved/Screenshots/menu_*.png) for the docs; with a
+	// preset number it then selects that graphics preset through the menu code (saved to settings.ini) and quits,
+	// so a second run can show that the choice survived the restart
+	bool bMenuShots = false;
+	int32 MenuShotPreset = -1;
+	float MenuShotTime = 0.f;
+	int32 MenuShotStep = 0;
+	void UpdateMenuShots(float Dt);
+	// -shotlist=<file>: fixed photo cameras for review screenshots (see Tools/shots/*.txt)
+	struct FShot { FString Name; FVector CamUe; FRotator CamRot; float Fov = 70.f; bool bPlane = false; FVector PlaneNed; float PlaneHeading = 0.f; float PlaneBank = 0.f; float PlanePitch = 0.f; float EyeHeight = 0.f; };
+	TArray<FShot> Shots;
+	int32 ShotIndex = -1;
+	float ShotTimer = 0.f;
+	// frame timings over the 2 s before each shot, logged as "ShotPerf" (graphics: Low vs Epic comparison)
+	double PerfFrame = 0, PerfGame = 0, PerfRender = 0, PerfGpu = 0, PerfWorst = 0; int32 PerfN = 0;
+	FString ShotDir;
+	void UpdateShots(float Dt);
+
+	FGroundSample QueryGround(const FVector& WorldNed) const;
+	FFlightObstacles Obstacles;
+	void FindRunwayStart();
+	void ApplyActions(float Dt);
+	void SyncTransform(bool bJump = true);
+	void AnimateParts(float Dt);
+	void UpdateAutopilot(float Dt);
+	void UpdateJetAutopilot(const FVector2D& Want, float WantAlt, float Heading, float Roll);
+	void RotatePart(UStaticMeshComponent* C, const FVector& Axis, float Deg);
+	void AnimateCockpit(float Dt);
+	FVector YokeRest = FVector::ZeroVector;
+	// sound
+	UPROPERTY() TObjectPtr<AFlightSoundscape> Soundscape;
+	float PrevFlapsActual = 0.f, PrevCamDist = -1.f, PrevTrim = 0.f;
+	int32 SoundClicks = 0, PrevFlapNotch = 0;
+	EFlightCamera PrevSoundCam = EFlightCamera::Chase;
+	void UpdateSound(float Dt);
+	// -recordaudio=<seconds>[,name]: records the game's audio output to Saved/BouncedWavFiles/<name>.wav
+	float RecordAudioSeconds = 0.f, RecordAudioTime = 0.f;
+	FString RecordAudioName;
+	bool bRecordingAudio = false;
+	float ClockTime = 0.f;
+};

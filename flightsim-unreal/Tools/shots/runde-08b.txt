@@ -1,0 +1,5 @@
+# name, cam north m, cam east m, cam alt m, yaw, pitch, fov
+14_dorf_vom_meer, -2140, -1510, 45, 112, -8, 70
+17_dorf_oben, -2300, -1050, 750, 0, -89.9, 70
+19_dorf_strasse, -2330, -1060, 14, -68, -5, 75
+14b_dorf_60m, -2480, -700, 90, -68, -13, 70

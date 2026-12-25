@@ -1,0 +1,3 @@
+# one proof picture per easter egg (22), made by Tools/egg_shots.py from Tools/out/eggs_placed.json
+egg_catalina, -2890, -2256, 15.0, 27, -25.9, 60
+z_letztes, -2890, -2256, 15.0, 27, -25.9, 60

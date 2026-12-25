@@ -1,0 +1,5 @@
+# beached boats and the Santa Maria
+u_boote_0, -2264, -1285, 4.5, -91, -10, 70
+u_boote_1, -2281, -1288, 4.5, -91, -10, 70
+egg_santa_maria, -2860, -2915, 17.8, -8, -25.4, 60
+z_letztes, -2264, -1285, 4.5, -91, -10, 70

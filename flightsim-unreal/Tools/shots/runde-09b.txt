@@ -1,0 +1,4 @@
+# name, cam north m, cam east m, cam alt m, yaw, pitch, fov
+19_dorf_strasse, -2330, -1060, 14, -68, -5, 75
+19b_dorf_nah, -2290, -1170, 8, -100, -6, 60
+08_flughafen, -1019, -2821, 30, -60, -8, 75

@@ -1,0 +1,4 @@
+# Santa Maria mast, Electra motif closer
+10_electra, -2565, -4258, 16, 48, -9, 60
+egg_santa_maria, -2860, -2915, 17.8, -8, -25.4, 60
+z_letztes, -2860, -2915, 17.8, -8, -25.4, 60

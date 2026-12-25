@@ -1,0 +1,9 @@
+# Eurofighter review (-aircraft=eurofighter): name, cam north, east, alt, yaw, pitch, fov, plane north, east, alt, heading, bank
+ef_hero_ab,-1480,-2985,405,140,-4,50,-1494,-2973,404,80,18
+ef_side_gear,-1500,-2985,400,90,0,55,-1500,-2968,400,0,0
+ef_rear_ab,-1524,-2990,408,38,-12,55,-1505,-2975,402,20,0
+ef_brake,-1512,-2985,410,45,-25,55,-1500,-2973,402,60,0
+ef_top_turn,-1500,-2990,420,60,-45,55,-1490,-2973,400,100,55
+ef_cockpit,0,0,0,0,0,80,-2400,-3700,350,30,0
+ef_cockpit_down,0,0,0,0,-28,80,-2400,-3700,350,30,20
+ef_cockpit_left,0,0,0,-55,-15,80,-2400,-3700,350,30,0
