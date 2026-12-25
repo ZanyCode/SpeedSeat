@@ -388,6 +388,12 @@ def landscape_material(path, t):
 MAP = {}
 
 
+def expr_sat(m, src, x=0, y=0):
+    e = expr(m, unreal.MaterialExpressionSaturate, x, y)
+    MEL.connect_material_expressions(src, "", e, "")
+    return e
+
+
 def water_material(path, n1, n2, noise_tex=None):
     """Single Layer Water: the renderer absorbs/scatters light along the real water depth behind the
     surface (landscape), so the lagoon shows its sand floor in turquoise and the open sea turns deep
@@ -446,9 +452,8 @@ def water_material(path, n1, n2, noise_tex=None):
     # swamp water (T_SwampWater from Tools/make_island.py): standing water among the mangroves, almost no ripples, brown-
     # green and murky, with floating mats of algae and leaves (Henry: the mangroves should be properly swampy)
     sw = op(m, unreal.MaterialExpressionMultiply, mask(m, sample(m, MAP["swamp"], muv, -800, 1700), "r", -650, 1700), inside, -500, 1700)
-    # only the shallow water among the roots: fades out between 1.5 and 3.6 m depth, so the open lagoon next to the
-    # swamp keeps its turquoise instead of a bright green seam
-    sw = op(m, unreal.MaterialExpressionMultiply, sw, op(m, unreal.MaterialExpressionSubtract, const(m, 1.0, -650, 1640), smoothstep(m, d, 0.05, 0.12, -650, 1600), -550, 1620), -450, 1680)
+    # (no fade by depth: it traced the edge of a deeper, angular basin in the lagoon floor as a sharp turquoise corner;
+    # the mask itself ends ~25 m off the roots)
     calm = lerp(m, qs, const(m, (0.0, 0.0, 1.0), -400, 560), op(m, unreal.MaterialExpressionMultiply, sw, const(m, 0.8, -500, 1760), -400, 1740), -300, 500)
     nrm = expr(m, unreal.MaterialExpressionNormalize, -250, 450)
     MEL.connect_material_expressions(calm, "", nrm, "VectorInput")
@@ -498,8 +503,12 @@ def water_material(path, n1, n2, noise_tex=None):
     # decimetres instead of shining through in turquoise
     murky = {"Scattering Coefficients": (0.0009, 0.001, 0.0005), "Absorption Coefficients": (0.009, 0.014, 0.03),
              "Phase G": 0.1, "Color Scale Behind Water": 0.25}
+    # per channel: red turns murky first and blue last. A plain blend absorbed the blue but not yet the red half way
+    # and drew a vivid green seam where the swamp water meets the lagoon
+    sw_rgb = op(m, unreal.MaterialExpressionMultiply, sw, const(m, (2.5, 1.6, 1.0), -250, 520), -150, 520)
+    sw_rgb = expr_sat(m, sw_rgb, -50, 520)
     for k, (n_a, n_b, v) in enumerate(ins):
-        c = lerp(m, const(m, v, -100, 600 + k * 70), const(m, murky[n_a], -100, 630 + k * 70), sw, 0, 600 + k * 70)
+        c = lerp(m, const(m, v, -100, 600 + k * 70), const(m, murky[n_a], -100, 630 + k * 70), sw_rgb if isinstance(v, tuple) else sw, 0, 600 + k * 70)
         if not MEL.connect_material_expressions(c, "", wo, n_a):
             MEL.connect_material_expressions(c, "", wo, n_b)
     finish(m)
@@ -1466,6 +1475,68 @@ def import_eurofighter(mats):
     log(f"eurofighter imported: {n} parts")
 
 
+def prop_disc_material(path, version=1):
+    """Turning propeller of the model plane: a faint orange disc."""
+    m = new_material(path)
+    m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
+    m.set_editor_property("two_sided", True)
+    out(m, const(m, (0.75, 0.20, 0.02)), unreal.MaterialProperty.MP_BASE_COLOR)
+    out(m, const(m, 0.6, 0, 200), unreal.MaterialProperty.MP_ROUGHNESS)
+    out(m, const(m, 0.13, 0, 300), unreal.MaterialProperty.MP_OPACITY)
+    finish(m)
+    return m
+
+
+prop_disc_material = cached_material(prop_disc_material)
+
+
+def import_modelplane(mats):
+    """The 30 cm model plane (Tools/build_modelplane.py). Does not touch the level."""
+    src = os.path.join(TOOLS_OUT, "modelplane")
+    dest = "/Game/Flight/ModelPlane"
+    if not os.path.isdir(src):
+        log("modelplane: Tools/out/modelplane is missing, skipped (the game then shows a small Cessna)")
+        return
+    sm = lambda n, *a, **k: simple_material(f"{mats}/{n}", *a, **k)
+    by_slot = {
+        "M_MpWhite": sm("M_MpWhite", (0.80, 0.80, 0.77), 0.55), "M_MpYellow": sm("M_MpYellow", (0.85, 0.50, 0.02), 0.5),
+        "M_MpRed": sm("M_MpRed", (0.62, 0.03, 0.02), 0.45), "M_MpDark": sm("M_MpDark", (0.02, 0.02, 0.022), 0.6),
+        "M_MpTire": sm("M_MpTire", (0.03, 0.03, 0.03), 0.9, spec=0.3), "M_MpSteel": sm("M_MpSteel", (0.55, 0.55, 0.56), 0.3, metal=1.0),
+        "M_MpProp": sm("M_MpProp", (0.75, 0.20, 0.02), 0.35), "M_MpBand": sm("M_MpBand", (0.33, 0.16, 0.06), 0.7),
+        "M_MpCanopy": sm("M_MpCanopy", (0.02, 0.05, 0.09), 0.08), "M_MpDisc": prop_disc_material(f"{mats}/M_MpDisc"),
+    }
+    n = 0
+    for f in sorted(os.listdir(src)):
+        if not f.endswith(".fbx"):
+            continue
+        name = os.path.splitext(f)[0]
+        task = unreal.AssetImportTask()
+        task.filename = os.path.join(src, f)
+        task.destination_path = dest
+        task.automated = task.replace_existing = task.save = True
+        o = unreal.FbxImportUI()
+        o.import_materials = o.import_textures = o.import_as_skeletal = False
+        o.static_mesh_import_data.combine_meshes = True
+        o.static_mesh_import_data.generate_lightmap_u_vs = False
+        o.static_mesh_import_data.auto_generate_collision = False
+        o.static_mesh_import_data.normal_import_method = unreal.FBXNormalImportMethod.FBXNIM_IMPORT_NORMALS
+        task.options = o
+        AT.import_asset_tasks([task])
+        mesh = unreal.load_asset(f"{dest}/{name}")
+        if not mesh:
+            log(f"modelplane: {name} was not imported")
+            continue
+        for i, slot in enumerate(mesh.static_materials):
+            key = str(slot.material_slot_name).split(".")[0]
+            if key in by_slot:
+                mesh.set_material(i, by_slot[key])
+            else:
+                log(f"modelplane: {name} has no material for slot {key}")
+        EAL.save_loaded_asset(mesh)
+        n += 1
+    log(f"modelplane imported: {n} parts")
+
+
 def build_places_only(meta, mats, wn1, wn2):
     """Fast stage: keep landscape, water, sky, vegetation; delete and rebuild everything in the "Places" folders."""
     import importlib
@@ -1505,6 +1576,9 @@ def build_places_only(meta, mats, wn1, wn2):
 
 
 def main():
+    if os.environ.get("SSF_ONLY") == "modelplane":
+        import_modelplane("/Game/Flight/Materials")
+        return
     if os.environ.get("SSF_ONLY") == "eurofighter":
         import_eurofighter("/Game/Flight/Materials")
         return
@@ -1658,6 +1732,7 @@ def main():
             EAL.save_loaded_asset(mesh)
     log("cessna imported")
     import_eurofighter(mats)
+    import_modelplane(mats)
 
     # --- vegetation: own tropical plant set (Tools/build_vegetation.py) + CC0 rocks ---
     veg = {k: import_polyhaven(k) for k in (

@@ -1,6 +1,6 @@
 #pragma once
 
-#include "JetModel.h"
+#include "ToyModel.h"
 
 /** Forward / reverse from the pedals and keys. Engine-free: tested with the driving model. */
 struct FJeepShifter
@@ -50,7 +50,7 @@ private:
  * controls of the flight model (Aileron = steering wheel, Throttle, Brake, bParkingBrake = handbrake), so telemetry, camera and
  * sound treat it like the aircraft. It takes no damage: it bounces off, rolls over and can be put back on its wheels.
  */
-class FJeepModel : public FJetModel
+class FJeepModel : public FToyModel
 {
 public:
 	bool bReverse = false;

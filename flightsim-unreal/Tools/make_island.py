@@ -402,7 +402,7 @@ for _c in CAYS.values():
 _n1 = np.abs(noise(55, 3, seed=801))
 _n2 = np.abs(noise(130, 2, seed=802))
 CREEK = np.maximum(ss(0.07, 0.025, _n1), 0.8 * ss(0.045, 0.015, _n2) * ss(0.35, 0.15, _n1)).astype(np.float32)
-_flat = 0.25 + 0.3 * noise(220, 2, seed=803)
+_flat = 0.4 + 0.25 * noise(220, 2, seed=803)    # the flats stay above the water also where the landscape gets coarse
 _st = _flat * (1 - CREEK) - 1.9 * CREEK          # creeks 1.9 m deep: the mangroves keep them open (hmin of the layers)
 h = (h * (1 - SWAMP) + np.minimum(h, _st) * SWAMP).astype(np.float32)
 print(f"swamp: {float((SWAMP > 0.5).sum()) * SPACING ** 2 / 1e6:.2f} km2, creeks {float(((SWAMP > 0.5) & (CREEK > 0.5)).sum()) * SPACING ** 2 / 1e6:.3f} km2")
@@ -518,7 +518,9 @@ _sgn = 1.5 * noise(150, 2, seed=623) + 0.8 * noise(600, 2, seed=624)
 _sg = np.maximum.reduce([ss(2.4, 6.6, h + _sgn), ss(25.0, 70.0, coast_d_in + 12.0 * _sgn), blend])
 _sg = _sg * ss(2.2, 2.8, h)
 out_col = np.where((h < 0)[..., None], under, mix(beach, col, _sg))
-land_alpha = _sg
+# the swamp flats count as land in the material (forest-floor detail, matt), not as wet beach sand: with the beach
+# roughness the dark mud reflected the sky and read pale beige from the air
+land_alpha = np.maximum(_sg, SWAMP * ss(-0.3, 0.2, h))
 os.makedirs(os.path.join(OUT, "textures"), exist_ok=True)
 out_col = mix(out_col, C(0.33, 0.31, 0.27), STREAM * 0.7 * (h > 3) * ss(500, 800, vd))   # no pale stream beds on the volcano
 # the swamp floor between the mangroves is wet, black-brown mud with patches of leaf litter, not pale sand (Henry: swampy)
@@ -752,7 +754,7 @@ depth[:6, :] = depth[-6:, :] = 1.0   # the material clamps the texture: a shallo
 depth[:, :6] = depth[:, -6:] = 1.0
 Image.fromarray(np.ascontiguousarray((np.sqrt(depth) * 255).astype(np.uint8).T), "L").resize((4096, 4096), Image.LANCZOS).save(os.path.join(OUT, "textures", "T_WaterDepth.png"))
 # swamp water: where the water material turns murky brown-green, calm and covered with algae and leaves (mangroves + swamp)
-_swm = np.clip(ndimage.gaussian_filter(np.maximum(mangrove, SWAMP).astype(np.float32), 10) * 2.0, 0, 1)
+_swm = np.clip(ndimage.gaussian_filter(np.maximum(mangrove, SWAMP).astype(np.float32), 5) * 2.0, 0, 1)   # ends ~25 m off the roots
 Image.fromarray(np.ascontiguousarray((_swm * 255).astype(np.uint8).T), "L").resize((2048, 2048), Image.BILINEAR).save(os.path.join(OUT, "textures", "T_SwampWater.png"))
 print(f"swamp water: {float((_swm > 0.5).sum()) * SPACING ** 2 / 1e6:.2f} km2")
 del _swm

@@ -24,7 +24,7 @@ bool FJeepLapTest::RunTest(const FString&)
 		return 25.f + FMath::Max(FShape::At(U, V).Height, 0.f);
 	};
 	FPlayerModel M;
-	M.bJeep = true;
+	M.SetCraft(ECraft::Jeep);
 	M.GroundQuery = [&Height](const FVector& P)
 	{
 		const float N = float(P.X), E = float(P.Y), D = 0.1f;

@@ -15,6 +15,7 @@ class AFlightSoundscape;
 class UEurofighterRig;
 class UJeepRig;
 class UCessnaDamageRig;
+class UToyRig;
 
 UENUM(BlueprintType)
 enum class EFlightCamera : uint8
@@ -72,6 +73,9 @@ public:
 	/** The jeep's model and sound, shown while Model.IsJeep(). */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<UJeepRig> Jeep;
 
+	/** The model plane, 30 cm. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<UToyRig> Toy;
+
 	/** The Cessna's break-off parts, shown from the first damage on. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<UCessnaDamageRig> DamageRig;
 
@@ -116,10 +120,14 @@ public:
 	UFUNCTION(BlueprintCallable) void ResetToRunway();
 	UFUNCTION(BlueprintCallable) void ResetAirborne(float AltitudeM = 400.f, float SpeedKt = 100.f);
 	void SetMenuOpen(bool bOpen);
-	/** Change the aircraft; the caller resets the flight afterwards. bSave: remember it for the next start (settings.ini [aircraft]). */
-	void SetJet(bool bJet, bool bSave, bool bJeep = false);
+	/** Change what is flown (Craft.h); the caller resets the flight afterwards. bSave: remember it for the next start (settings.ini [aircraft]). */
+	void SetCraft(ECraft Craft, bool bSave);
+	ECraft Craft() const { return Model.Craft; }
 	bool IsJeep() const { return Model.IsJeep(); }
 	bool IsJet() const { return Model.bJet; }
+	bool IsToy() const { return Model.IsToy(); }
+	/** Cockpit, chase, orbit, tower; without the tower for the model plane, it would be invisible from there. */
+	void NextCamera();
 	FVector PilotEye() const;
 	/** Cockpit view, also in cockpit photos of a shot list. */
 	bool InCockpitView() const;
@@ -143,6 +151,17 @@ private:
 	bool bChaseInit = false;
 	float LookYaw = 0.f, LookPitch = 0.f;
 	bool bEyeHeightChanged = false;
+	/** First start: ask what to fly before anything else (until something was chosen there once). */
+	bool bAskCraft = false;
+	// model plane
+	FVector ToyStart = FVector::ZeroVector;      // NED, on the ground at the edge of a wood
+	float ToyStartHeading = 0.f;
+	bool bToyStartFound = false;
+	void FindToyStart();
+	void UpdateToyAutopilot(const FVector2D& Want, float Heading);
+	/** Pulls the camera in when a trunk, a wall or the ground is between it and the model plane. */
+	FVector FreeCamera(const FVector& From, const FVector& Offset, float DeltaTime);
+	float CamPull = 1.f;
 	void LoadEyeHeight();
 	void SaveEyeHeight() const;
 	float OrbitYaw = 180.f, OrbitPitch = -12.f, OrbitDist = 1600.f;
