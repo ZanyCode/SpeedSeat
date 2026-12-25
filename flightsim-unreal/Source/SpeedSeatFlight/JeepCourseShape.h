@@ -25,6 +25,7 @@ struct FJeepCourseShape
 		float Track = 0.f;     // 0..1 packed earth of the track
 		float Rock = 0.f;      // 0..1 boulders
 		float Soil = 0.f;      // 0..1 heaped earth
+		float Cover = 0.f;     // 0..1 how much of the natural ground the earth hides; 0 before the mesh dives below it
 	};
 
 	/** Along the track (0 at the west end of the northern straight, clockwise) and across (+ = outside). */
@@ -139,6 +140,8 @@ struct FJeepCourseShape
 		R.Soil = FMath::Clamp(FMath::Max(H, Mound) / 0.4f, 0.f, 1.f);
 		// where nothing is built the mesh dives below the grass, so one can drive on and off everywhere
 		const float Shown = FMath::Max(FMath::Max(1.f - Ramp(Side, HalfWidth, HalfWidth + 3.f), FMath::Clamp(FMath::Max(H, Mound) / 0.35f, 0.f, 1.f)), R.Rock);
+		// the edge fades out on the ground itself, so it fits whatever grows there
+		R.Cover = FMath::Max(FMath::Max(1.f - Ramp(Side, HalfWidth - 1.6f, HalfWidth + 0.7f), Ramp(FMath::Max(H, Mound), 0.29f, 0.6f)), Ramp(R.Rock, 0.83f, 1.f));
 		R.Height = H + FMath::Max(Mound, 0.f) + Rock + FMath::Lerp(-0.35f, 0.07f, Shown);
 		return R;
 	}

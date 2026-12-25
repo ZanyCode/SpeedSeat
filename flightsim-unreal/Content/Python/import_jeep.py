@@ -92,7 +92,8 @@ def glass(name):
 
 
 def course(name):
-    """Vertex colour: R = packed earth of the track, G = boulders, B = heaped earth; the rest is dry grass."""
+    """Vertex colour: R = packed earth of the track, G = boulders, B = heaped earth, A = cover:
+    towards 0 the earth thins out in patches and the landscape below shows, whatever it looks like."""
     m = material(name)
     wp = MEL.create_material_expression(m, unreal.MaterialExpressionWorldPosition, -2200, 0)
     xy = node(m, unreal.MaterialExpressionComponentMask, -2050, 0, **{"": wp})
@@ -117,17 +118,26 @@ def course(name):
     def mix(a, b, chan, x, y):
         return node(m, unreal.MaterialExpressionLinearInterpolate, x, y, A=a, B=b, Alpha=(vc, chan))
 
-    grass = tint(tex("aerial_grass_rock_diff_2k", 700, 0), (0.95, 0.88, 0.60), 0.25, 0)
-    soil = tint(tex("forest_ground_04_diff_2k", 400, 200), (1.25, 0.88, 0.56), 0.65, 200)
+    soil = tint(tex("forest_ground_04_diff_2k", 400, 200), (1.10, 0.76, 0.50), 0.65, 200)
     # two scales of the same texture hide the tiling of the long straights
     sand = tint((node(m, unreal.MaterialExpressionLinearInterpolate, -1350, 430, A=(tex("coast_sand_01_diff_2k", 330, 400), "RGB"),
                      B=(tex("coast_sand_01_diff_2k", 1730, 560), "RGB"), Alpha=num(m, 0.5, 620)), ""), (0.86, 0.56, 0.34), 0.45, 420)
     rock = tint(tex("rock_face_03_diff_2k", 500, 700), (0.62, 0.58, 0.52), 0.75, 700)
-    base = mix(mix(mix(grass, soil, "B", -700, 100), sand, "R", -500, 200), rock, "G", -300, 300)
+    base = mix(mix(soil, sand, "R", -500, 200), rock, "G", -300, 300)
     MEL.connect_material_property(base, "", MP.MP_BASE_COLOR)
     n1, n2, n3 = (tex(a, s, y, True) for a, s, y in (("forest_ground_04_nor_gl_2k", 400, 1000), ("coast_sand_01_nor_gl_2k", 330, 1200), ("rock_face_03_nor_gl_2k", 500, 1400)))
     # the textures are made for OpenGL (green up); world X / Y projection on a mesh without tangents: only the relief matters
     MEL.connect_material_property(mix(mix((n1, "RGB"), (n2, "RGB"), "R", -500, 1000), (n3, "RGB"), "G", -300, 1100), "", MP.MP_NORMAL)
+    # edge: 1.7 * cover - 0.7 * patches, dithered
+    m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MASKED)
+    patches = node(m, unreal.MaterialExpressionSaturate, -900, 1750, **{"": node(m, unreal.MaterialExpressionMultiply, -1050, 1750, A=(tex("coast_sand_01_diff_2k", 610, 1750), "R"), B=num(m, 1.6, 1800))})
+    edge = node(m, unreal.MaterialExpressionSubtract, -700, 1750, A=node(m, unreal.MaterialExpressionMultiply, -850, 1650, A=(vc, "A"), B=num(m, 1.7, 1700)),
+                B=node(m, unreal.MaterialExpressionMultiply, -800, 1850, A=patches, B=num(m, 0.7, 1900)))
+    dither = MEL.create_material_expression(m, unreal.MaterialExpressionMaterialFunctionCall, -500, 1750)
+    dither.set_material_function(unreal.load_asset("/Engine/Functions/Engine_MaterialFunctions02/Utility/DitherTemporalAA"))
+    if not MEL.connect_material_expressions(node(m, unreal.MaterialExpressionSaturate, -600, 1750, **{"": edge}), "", dither, "Alpha Threshold"):
+        raise RuntimeError("course: cannot connect the dither")
+    MEL.connect_material_property(dither, "", MP.MP_OPACITY_MASK)
     MEL.connect_material_property(num(m, 0.92, 1500), "", MP.MP_ROUGHNESS)
     MEL.connect_material_property(num(m, 0.2, 1600), "", MP.MP_SPECULAR)
     return finish(m)
