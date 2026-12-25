@@ -8,7 +8,8 @@ all textures drawn by script (`Tools/make_*.py`), the jet, wind and effect sound
 ## Poly Haven (CC0, https://polyhaven.com)
 Textures and models, no attribution required: rock_face_03 (cliffs), rock_face_01, coast_rocks_01, coast_rocks_02,
 coast_land_rocks_02, sand_rocks_small_01 (rocks), coast_sand_01, aerial_beach_01, aerial_grass_rock, forest_ground_04,
-brown_mud_leaves_01 (ground detail), asphalt_02 (runway).
+brown_mud_leaves_01 (ground detail), forrest_ground_01, leaves_forest_ground, red_laterite_soil_stones, brown_mud_02,
+shell_floor_01 (ground close up), bark_brown_02, palm_bark, fever_tree_bark (trunks), asphalt_02 (runway).
 
 ## Firing Order (MIT, https://github.com/Meenic/firing-order)
 The engine and propeller sound of the Cessna and the engine sound of the jeep are computed with the engine simulation of Firing Order by Meenic

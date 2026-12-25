@@ -17,7 +17,7 @@
 namespace
 {
 	// the plaza of the village (Tools/out/village_layout.json) and the way to the bay
-	const FVector Plaza(-2255.0, -1232.0, 0.0);
+	const FVector Plaza(-2228.0, -1298.0, 0.0);
 	constexpr float PlazaHeading = -68.f;
 	constexpr float ThinWood = 0.09f;       // m: roots and twigs thinner than this give way to a person
 	constexpr float DoorReach = 2.2f;       // m from the vehicle's hull
