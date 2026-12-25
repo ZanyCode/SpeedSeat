@@ -248,9 +248,15 @@ void FJeepModel::HitObstacles()
 			const bool bGives = Hit.MaxImpulse < 5000.f;
 			const float Left = bGives ? Hit.MaxImpulse - ImpulseTaken.FindRef(Hit.Id) : 1e9f;
 			if (Left <= 0.f) continue;
-			// pushed back level: climbing up a trunk or a wall would throw the jeep over
+			// Pushed back along the floor of the jeep, not level: on a hill a level push would lift the nose and throw the
+			// jeep over. Nor does it climb up a trunk or a wall.
 			FVector N = Hit.Normal;
-			if (FMath::Abs(float(N.Z)) < 0.7f) N.Z = 0.f;
+			if (FMath::Abs(float(N.Z)) < 0.7f)
+			{
+				N.Z = 0.f;
+				const FVector Up = Attitude.RotateVector(FVector(0, 0, -1));
+				if (Up.Z < -0.5f) N -= Up * FVector::DotProduct(N, Up);
+			}
 			N = N.GetSafeNormal();
 			if (N.SizeSquared() < 0.5) continue;
 			const FVector P = Attitude.UnrotateVector(Hit.Point - PosNed);
