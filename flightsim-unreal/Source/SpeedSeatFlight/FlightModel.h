@@ -37,6 +37,49 @@ struct FFlightControls
  * Lowering: throttle_down (key/button) ramps the held value down, never below the pedal; throttle_reset drops it
  * to the pedal position at once. Engine-free so it is unit tested with the flight model; FlightControls wires it.
  */
+/** Limits for the seat: the hardest touchdown the gear survived until 2026-12-24 (4.3 m/s, 6.5 g). Since then the gear
+ *  takes three times as much, but the real seat must not be hit harder than before. */
+struct FSeatLimit
+{
+	static constexpr float MaxG = 6.5f;
+	static constexpr float MaxSink = 4.3f;
+	static FVector Force(const FVector& G)
+	{
+		const float S = float(G.Size());
+		return S > MaxG ? G * (MaxG / S) : G;
+	}
+	static float Sink(float V) { return FMath::Clamp(V, 0.f, MaxSink); }
+};
+
+/** Pedal with range = auto: learns whether it rests at +1 or -1. LiveTime = seconds since the device delivers data;
+ *  it starts again after every reconnect, and so does the learning (the wheel may be switched on after the game). */
+struct FPedalRange
+{
+	bool bLearned = false;
+	float RestSign = 0.f;
+	float SeenLiveTime = 0.f;
+
+	/** Raw axis -1..1 to pedal travel 0..1; 0 until the rest position is known. */
+	float Update(float V, float LiveTime, float Delay = 0.5f)
+	{
+		if (LiveTime < SeenLiveTime) bLearned = false;
+		SeenLiveTime = LiveTime;
+		if (!bLearned && LiveTime > Delay && FMath::Abs(V) > 0.5f)
+		{
+			RestSign = V > 0.f ? 1.f : -1.f;
+			bLearned = true;
+		}
+		// a pedal that rests at 0 (combined mode, some drivers) never shows an end: use 0..1
+		if (!bLearned && LiveTime > Delay + 2.5f)
+		{
+			RestSign = 0.f;
+			bLearned = true;
+		}
+		if (!bLearned) return 0.f;
+		return RestSign > 0.f ? (1.f - V) * 0.5f : (RestSign < 0.f ? (V + 1.f) * 0.5f : FMath::Max(V, 0.f));
+	}
+};
+
 struct FThrottleLatch
 {
 	float Held = 0.f;
@@ -70,6 +113,8 @@ struct FGroundSample
 class FFlightModel
 {
 public:
+	virtual ~FFlightModel() = default;
+
 	/** Ground query at a world NED point (x, y used). */
 	TFunction<FGroundSample(const FVector& WorldNed)> GroundQuery;
 
@@ -107,8 +152,8 @@ public:
 	float GustStrength = 0.7f;
 	FVector GustNed = FVector::ZeroVector;
 
-	void ResetOnRunway(const FVector& PosNedOnGround, float HeadingDeg);
-	void ResetAirborne(const FVector& PosNedCg, float HeadingDeg, float SpeedMs);
+	virtual void ResetOnRunway(const FVector& PosNedOnGround, float HeadingDeg);
+	virtual void ResetAirborne(const FVector& PosNedCg, float HeadingDeg, float SpeedMs);
 
 	/** Advance by Dt with internal fixed sub-steps. */
 	void Step(float Dt);
@@ -127,7 +172,7 @@ public:
 	/** Gear contact points in body coordinates (NED body, m, relative to CG). */
 	static const FVector GearNose, GearLeft, GearRight, TailSkid;
 
-private:
+protected:
 	float Accum = 0.f;
 	FVector LastVelWorld = FVector::ZeroVector;
 	FVector SfAccum = FVector::ZeroVector;
@@ -141,7 +186,7 @@ private:
 	float LastGroundDown = 0.f;   // ground below the aircraft (for the wind profile)
 	FRandomStream GustRng = FRandomStream(1492);
 	FVector AirVelBody() const;
-	void SubStepOnce(float H);
+	virtual void SubStepOnce(float H);
 	void ComputeForces(FVector& ForceBody, FVector& MomentBody, float& OutNoseLoad);
 	void GearForce(int32 Wheel, const FVector& PointBody, float Spring, float Damp, float SteerRad, bool bBraked,
 		FVector& ForceBody, FVector& MomentBody, float& OutLoad, bool& bTouch, bool& bWaterHit);

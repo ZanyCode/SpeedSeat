@@ -1,0 +1,58 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Components/SceneComponent.h"
+#include "EurofighterRig.generated.h"
+
+class FJetModel;
+class UStaticMesh;
+class UStaticMeshComponent;
+class UMaterialInstanceDynamic;
+class UTextureRenderTarget2D;
+class UTexture2D;
+class UPointLightComponent;
+class UCanvas;
+
+/**
+ * The Eurofighter's 3D model (Tools/build_eurofighter.py): moves the control surfaces, landing gear, airbrake, stick and
+ * throttle, fades nozzle glow and afterburner flame with the thrust and draws the three cockpit displays (attitude, moving
+ * map, engines and systems). The head-up display is drawn by AFlightHUD.
+ */
+UCLASS()
+class UEurofighterRig : public USceneComponent
+{
+	GENERATED_BODY()
+public:
+	UEurofighterRig();
+
+	/** Pilot's eye, cm, UE body axes, relative to the CG (parts.json "_eye"). */
+	static const FVector Eye;
+	/** Head-up display glass: centre, up direction and half size, cm (parts.json "_hud"). */
+	static const FVector HudCentre, HudUp;
+	static constexpr float HudHalfW = 15.f, HudHalfH = 12.5f;
+
+	/** Creates the parts on first use, then only shows or hides them. */
+	void SetShown(bool bShow);
+	void Animate(float Dt, const FJetModel& M, bool bCockpitView, float NightFactor);
+
+private:
+	UPROPERTY() TArray<TObjectPtr<UStaticMesh>> Meshes;
+	UPROPERTY() TObjectPtr<UTexture2D> MapTexture;
+	UPROPERTY(Transient) TArray<TObjectPtr<UStaticMeshComponent>> Parts;
+	UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> GlowMat;
+	UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> FlameMat;
+	UPROPERTY(Transient) TArray<TObjectPtr<UTextureRenderTarget2D>> Screens;
+	UPROPERTY(Transient) TArray<TObjectPtr<UMaterialInstanceDynamic>> ScreenMats;
+	UPROPERTY(Transient) TObjectPtr<UPointLightComponent> BurnerLight;
+	UPROPERTY(Transient) TObjectPtr<UPointLightComponent> CockpitFill;
+	bool bShown = false;
+	float ScreenTimer = 0.f;
+	int32 NextScreen = 0;
+	float Fuel = 4300.f;
+	/** Surface positions follow the flight control computer with the speed of real actuators. */
+	float Pitch = 0.f, Roll = 0.f, Yaw = 0.f;
+
+	void Build();
+	void Turn(int32 Part, const FVector& Axis, float Deg);
+	void DrawScreen(int32 I, const FJetModel& M);
+};

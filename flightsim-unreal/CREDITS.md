@@ -1,9 +1,9 @@
 # Credits – SpeedSeat Flight (Unreal)
 
 Everything not listed here is made for this project: the island (procedural, `Tools/make_island.py` with erosion),
-the Cessna 172, cockpit, buildings, boats, easter eggs, birds and dolphins (procedural Blender scripts in `Tools/`),
-all textures drawn by script (`Tools/make_*.py`), the engine, propeller, wind and effect sounds (synthesised at runtime,
-`Source/SpeedSeatFlight/FlightAudio.cpp`).
+the Cessna 172, the Eurofighter (proportions read off the public-domain drawing `Eurofighter_Typhoon_line_drawing.svg` by Inductiveload, Wikimedia Commons), cockpits, buildings, boats, easter eggs, birds and dolphins (procedural Blender scripts in `Tools/`),
+all textures drawn by script (`Tools/make_*.py`), the engine, jet, propeller, wind and effect sounds (synthesised at runtime,
+`Source/SpeedSeatFlight/FlightAudio.cpp`, `JetSound.cpp`).
 
 ## Poly Haven (CC0, https://polyhaven.com)
 Textures and models, no attribution required: rock_face_03 (cliffs), rock_face_01, coast_rocks_01, coast_rocks_02,
@@ -52,7 +52,7 @@ loudness-normalised and high-passed; the gulls are cut into single calls with sh
 Links to every source page: `Content/Data/audio/CREDITS-audio.txt`.
 
 ## Engine
-Unreal Engine 5.8, © Epic Games (Unreal Engine EULA).
+Unreal Engine 5.9, © Epic Games (Unreal Engine EULA).
 
 ## Easter eggs and animals
 Procedurally modelled with Blender scripts (Tools/build_eggs.py, Tools/build_life.py, Tools/eggkit.py), own work, no external assets.

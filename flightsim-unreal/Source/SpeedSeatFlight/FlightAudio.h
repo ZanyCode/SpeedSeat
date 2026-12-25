@@ -74,21 +74,28 @@ namespace FlightAudio
 	/** One recording, 16 bit mono. The samples stay in the memory-mapped file (or Bytes, if mapping failed). */
 	struct FClip
 	{
-		const int16* S = nullptr;
+		const int16* S = nullptr;           // 16 bit PCM, or
+		const uint8* Packed = nullptr;      // compressed blocks (.ssad, IMA ADPCM, see Tools/compress_audio.py)
 		int32 N = 0;
 		TArray64<uint8> Bytes;
+		static constexpr int32 BlockStep = 2048;                        // samples from block to block; neighbours share one
+		static constexpr int32 BlockBytes = 4 + BlockStep / 2;
 		float At(double Pos) const
 		{
 			const int32 I = int32(Pos);
-			return (I >= 0 && I + 1 < N) ? FMath::Lerp(float(S[I]), float(S[I + 1]), float(Pos - I)) * (1.f / 32768.f) : 0.f;
+			if (I < 0 || I + 1 >= N) return 0.f;
+			const int16* P = S ? S + I : Block(I / BlockStep) + I % BlockStep;   // I and I + 1 are always in one block
+			return FMath::Lerp(float(P[0]), float(P[1]), float(Pos - I)) * (1.f / 32768.f);
 		}
+		/** Decoded block (BlockStep + 1 samples) from a small per-thread cache; valid until this thread's next call. */
+		const int16* Block(int32 Index) const;
 		/** Reads From..From+Count once, so that the pages are in memory before the audio thread needs them. */
 		void Touch(int64 From, int64 Count) const;
 		void TouchAsync(int64 From, int64 Count) const;
 	};
 
 	/**
-	 * Field recordings (Content/Data/audio/*.wav, mono 48 kHz 16 bit, made by Tools/prepare_audio.py from
+	 * Field recordings (Content/Data/audio/*.ssad or *.wav, mono 48 kHz, made by Tools/prepare_audio.py + compress_audio.py from
 	 * free recordings, see CREDITS.md). Memory-mapped: the ambience set is ~1.1 GB, as float arrays in RAM it
 	 * would be twice that. Opened on the game thread before any voice starts, never freed.
 	 */
@@ -315,13 +322,19 @@ class SPEEDSEATFLIGHT_API UAircraftSynth : public USynthComponent
 	GENERATED_BODY()
 public:
 	UAircraftSynth(const FObjectInitializer& Init);
-	void SetParams(const FAircraftSoundParams& In);
+	/** Jet: the Eurofighter sound plays instead of the Cessna's (nullptr = Cessna). */
+	void SetParams(const FAircraftSoundParams& In, const struct FJetSoundParams* Jet = nullptr);
 	virtual bool Init(int32& SampleRate) override;
 	virtual int32 OnGenerateAudio(float* OutAudio, int32 NumSamples) override;
 private:
 	FCriticalSection Lock;
 	FAircraftSoundParams Pending;
 	TUniquePtr<FAircraftSoundGen> Gen;
+	TSharedPtr<class FJetSoundGen> JetGen;
+	TSharedPtr<struct FJetSoundParams> PendingJet;
+	bool bPendingJet = false;
+	float JetMix = 0.f;              // 0 = Cessna, 1 = jet: short cross-fade when the aircraft is changed
+	TArray<float> MixBuffer;
 };
 
 UCLASS()

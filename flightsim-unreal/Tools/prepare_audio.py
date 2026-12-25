@@ -1,4 +1,5 @@
-"""Converts the downloaded free recordings to what the game loads: Content/Data/audio/<clip>.wav, mono, 48 kHz, 16 bit.
+"""Converts the downloaded free recordings to Tools/out/audio/<clip>.wav, mono, 48 kHz, 16 bit; Tools/compress_audio.py then
+makes the Content/Data/audio/<clip>.ssad files that the game loads and the repository versions (Git LFS).
 Writes Content/Data/audio/CREDITS-audio.txt.
 
 Two sources:
@@ -12,8 +13,8 @@ High-pass is a single gentle pole: the former double 2nd-order high-pass made a 
 reports as a "Dauerton" at 70-180 Hz.
 
 Every clip from source 1 passed `audio_check.py` (no X) when it was added; re-check after changing a row:
-    python <kritik>/audio/audio_check.py Content/Data/audio/<bed>.wav            (beds: no switch)
-    python <kritik>/audio/audio_check.py --allow-tonal Content/Data/audio/<shot>.wav   (bells, dogs: tonal on purpose)
+    python <kritik>/audio/audio_check.py Tools/out/audio/<bed>.wav            (beds: no switch)
+    python <kritik>/audio/audio_check.py --allow-tonal Tools/out/audio/<shot>.wav   (bells, dogs: tonal on purpose)
 
 Run:  python Tools/prepare_audio.py
 """
@@ -28,8 +29,10 @@ import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SRC = os.path.join(HERE, "..", "Downloads", "audio")
-DST = os.path.join(HERE, "..", "Content", "Data", "audio")
+DST = os.path.join(HERE, "out", "audio")
+GAME = os.path.join(HERE, "..", "Content", "Data", "audio")
 os.makedirs(DST, exist_ok=True)
+os.makedirs(GAME, exist_ok=True)
 ff = shutil.which("ffmpeg")
 if not ff:
     raise SystemExit("ffmpeg not found")
@@ -154,4 +157,4 @@ NOTE = ("Changes: every recording was converted to mono 48 kHz, high-passed and 
         "also cut to the parts used, the gull recordings to single calls, short one-shot sounds faded in and out. Steady insect tones were reduced in: "
         + ", ".join(r["clip"] for r in rows if r["kind"] == "bed" and r["mode"] == "detone")
         + ". Loud, steady insect choruses were turned down in: " + ", ".join(debanded) + ".")
-open(os.path.join(DST, "CREDITS-audio.txt"), "w", encoding="utf-8").write("\n".join([NOTE, ""] + lines) + "\n")
+open(os.path.join(GAME, "CREDITS-audio.txt"), "w", encoding="utf-8").write("\n".join([NOTE, ""] + lines) + "\n")

@@ -1180,6 +1180,7 @@ def foliage_material(path, texture, tint_rgb=(1.0, 1.0, 1.0), clip=0.35):
     m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MASKED)
     m.set_editor_property("two_sided", True)
     m.set_editor_property("opacity_mask_clip_value", clip)
+    m.set_editor_property("dithered_lod_transition", True)   # blend into the far model instead of switching
     m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_TWO_SIDED_FOLIAGE)
     # one material per leaf texture (material-instance overrides made by script were ignored at runtime)
     leaf = sample(m, texture, None, -900, 0)
@@ -1195,7 +1196,9 @@ def foliage_material(path, texture, tint_rgb=(1.0, 1.0, 1.0), clip=0.35):
     MEL.connect_material_expressions(const(m, 0.3, -450, 220), "", ds, "Fraction")
     col = op(m, unreal.MaterialExpressionMultiply, ds, const(m, (0.8, 0.85, 0.88), -350, 220), -250, 150)
     out(m, col, unreal.MaterialProperty.MP_BASE_COLOR)
-    out(m, leaf, unreal.MaterialProperty.MP_OPACITY_MASK, "A")
+    # plants dissolve over the last fifth of their draw distance instead of popping in
+    fade = expr(m, unreal.MaterialExpressionPerInstanceFadeAmount, -450, 520)
+    out(m, op(m, unreal.MaterialExpressionMultiply, leaf, fade, -300, 520, "A", ""), unreal.MaterialProperty.MP_OPACITY_MASK)
     sub = op(m, unreal.MaterialExpressionMultiply, col, const(m, (0.35, 0.5, 0.15), -450, 300), -300, 300)
     out(m, sub, unreal.MaterialProperty.MP_SUBSURFACE_COLOR)
     out(m, const(m, 0.8, -300, 400), unreal.MaterialProperty.MP_ROUGHNESS)
@@ -1207,6 +1210,7 @@ def foliage_material(path, texture, tint_rgb=(1.0, 1.0, 1.0), clip=0.35):
 
 def bark_material(path, texture, tile_v=1.0):
     m = new_material(path)
+    m.set_editor_property("dithered_lod_transition", True)
     uv = expr(m, unreal.MaterialExpressionTextureCoordinate, -900, 0)
     uv.set_editor_property("u_tiling", 1.0)
     uv.set_editor_property("v_tiling", tile_v)
@@ -1298,6 +1302,149 @@ def import_vegetation(mats):
     return out_
 
 
+# ------------------------------------------------------------------ Eurofighter ---
+
+def scalar_param(m, name, default, x=0, y=0):
+    e = expr(m, unreal.MaterialExpressionScalarParameter, x, y)
+    e.set_editor_property("parameter_name", name)
+    e.set_editor_property("default_value", default)
+    return e
+
+
+def screen_material(path, texture, version=1):
+    """Cockpit display: the game swaps the texture parameter "Screen" for its live render target."""
+    m = new_material(path)
+    s_ = expr(m, unreal.MaterialExpressionTextureSampleParameter2D, -600, 0)
+    s_.set_editor_property("parameter_name", "Screen")
+    s_.set_editor_property("texture", texture)
+    out(m, const(m, (0.004, 0.005, 0.006)), unreal.MaterialProperty.MP_BASE_COLOR)
+    out(m, op(m, unreal.MaterialExpressionMultiply, s_, scalar_param(m, "Brightness", 2.0, -600, 250), -300, 100, "RGB"), unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    out(m, const(m, 0.25, -300, 300), unreal.MaterialProperty.MP_ROUGHNESS)
+    finish(m)
+    return m
+
+
+def nozzle_glow_material(path, version=1):
+    """Turbine face: dull red at full dry thrust, white-orange with the afterburner ("Power" 0..1)."""
+    m = new_material(path)
+    out(m, const(m, (0.02, 0.018, 0.016)), unreal.MaterialProperty.MP_BASE_COLOR)
+    p = scalar_param(m, "Power", 0.0, -900, 0)
+    p2 = op(m, unreal.MaterialExpressionMultiply, p, p, -700, 60)
+    col = lerp(m, const(m, (0.5, 0.05, 0.01), -700, 150), const(m, (30.0, 11.0, 3.0), -700, 250), p2, -450, 150)
+    out(m, op(m, unreal.MaterialExpressionMultiply, col, p, -250, 100), unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    out(m, const(m, 0.7, -250, 250), unreal.MaterialProperty.MP_ROUGHNESS)
+    finish(m)
+    return m
+
+
+def flame_material(path, version=1):
+    """Afterburner: additive, unlit; u < 0.5 = outer flame, u > 0.5 = bright core with shock diamonds, v = along the flame."""
+    m = new_material(path)
+    m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_ADDITIVE)
+    m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
+    m.set_editor_property("two_sided", True)
+    c = expr(m, unreal.MaterialExpressionCustom, -500, 0)
+    c.set_editor_property("output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT3)
+    c.set_editor_property("code", """float v = saturate(1.0 - UV.y);     // FBX import flips v
+float core = step(0.5, UV.x);
+float edge = saturate(abs(dot(normalize(N), normalize(V))));
+float fl = 0.9 + 0.1 * sin(T * 61.0 + v * 9.0) * sin(T * 37.0);
+float fade = pow(1.0 - v, 1.6);
+float dia = 0.45 + 0.55 * pow(0.5 + 0.5 * cos(v * 44.0 - 0.6), 3.0);
+float3 outer = lerp(float3(0.55, 0.30, 0.95), float3(1.0, 0.33, 0.07), saturate(v * 2.2)) * fade * edge * edge * 1.6;
+float3 inner = float3(1.0, 0.72, 0.42) * pow(saturate(1.0 - v * 1.9), 1.2) * dia * edge * 2.2;
+return lerp(outer, inner, core) * fl * P * P;""")
+    ins = []
+    for n in ("UV", "N", "V", "T", "P"):
+        ci = unreal.CustomInput()
+        ci.set_editor_property("input_name", n)
+        ins.append(ci)
+    c.set_editor_property("inputs", ins)
+    for n, e in (("UV", expr(m, unreal.MaterialExpressionTextureCoordinate, -900, -100)), ("N", expr(m, unreal.MaterialExpressionVertexNormalWS, -900, 0)),
+                 ("V", expr(m, unreal.MaterialExpressionCameraVectorWS, -900, 100)), ("T", expr(m, unreal.MaterialExpressionTime, -900, 200)),
+                 ("P", scalar_param(m, "Power", 0.0, -900, 300))):
+        MEL.connect_material_expressions(e, "", c, n)
+    out(m, c, unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    finish(m)
+    return m
+
+
+def hud_glass_material(path, version=1):
+    m = new_material(path)
+    m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
+    m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
+    m.set_editor_property("two_sided", True)
+    out(m, const(m, (0.01, 0.03, 0.02)), unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    out(m, const(m, 0.10, 0, 100), unreal.MaterialProperty.MP_OPACITY)
+    finish(m)
+    return m
+
+
+for _n in ("screen_material", "nozzle_glow_material", "flame_material", "hud_glass_material"):
+    globals()[_n] = cached_material(globals()[_n])
+
+
+def import_eurofighter(mats):
+    """Second aircraft (Tools/build_eurofighter.py, make_eurofighter_livery.py, make_eurofighter_panel.py). Does not touch the level."""
+    src = os.path.join(TOOLS_OUT, "eurofighter")
+    dest = "/Game/Flight/Eurofighter"
+    if not os.path.isdir(src):
+        log("eurofighter: Tools/out/eurofighter is missing, skipped")
+        return
+    t_ = {n: tex(os.path.join(src, n + ".png"), dest) for n in ("T_Eurofighter_Livery", "T_Ef_MfdL", "T_Ef_MfdC", "T_Ef_MfdR", "T_Ef_Panel", "T_Ef_Map")}
+    t_["T_Ef_Map"].set_editor_property("address_x", unreal.TextureAddress.TA_CLAMP)
+    t_["T_Ef_Map"].set_editor_property("address_y", unreal.TextureAddress.TA_CLAMP)
+    EAL.save_loaded_asset(t_["T_Ef_Map"])
+    sm = lambda n, *a, **k: simple_material(f"{mats}/{n}", *a, **k)
+    by_slot = {
+        "M_EfLivery": sm("M_EfLivery", (1, 1, 1), 0.48, texture=t_["T_Eurofighter_Livery"]),
+        "M_EfDark": sm("M_EfDark", (0.012, 0.012, 0.014), 0.8), "M_EfSteel": sm("M_EfSteel", (0.42, 0.40, 0.38), 0.38, metal=1.0),
+        "M_EfNozzle": sm("M_EfNozzle", (0.085, 0.08, 0.078), 0.45, metal=0.8), "M_EfGlass": glass_material(f"{mats}/M_EfGlass"),
+        "M_EfFrame": sm("M_EfFrame", (0.10, 0.11, 0.12), 0.5), "M_EfTire": sm("M_EfTire", (0.025, 0.025, 0.025), 0.85, spec=0.3),
+        "M_EfGear": sm("M_EfGear", (0.72, 0.73, 0.72), 0.4), "M_EfSeat": sm("M_EfSeat", (0.05, 0.055, 0.05), 0.8),
+        "M_EfSuit": sm("M_EfSuit", (0.10, 0.12, 0.07), 0.9), "M_EfHelmet": sm("M_EfHelmet", (0.45, 0.46, 0.46), 0.3),
+        "M_EfCockpit": sm("M_EfCockpit", (0.045, 0.048, 0.05), 0.75), "M_EfGrip": sm("M_EfGrip", (0.02, 0.02, 0.022), 0.6),
+        "M_EfYellow": sm("M_EfYellow", (0.75, 0.55, 0.05), 0.5), "M_EfPanel": sm("M_EfPanel", (1, 1, 1), 0.6, texture=t_["T_Ef_Panel"]),
+        "M_EfNavRed": emissive_material(f"{mats}/M_EfNavRed", (1.0, 0.05, 0.03), 0.6, True),
+        "M_EfNavGreen": emissive_material(f"{mats}/M_EfNavGreen", (0.05, 1.0, 0.25), 0.6, True),
+        "M_EfNavWhite": emissive_material(f"{mats}/M_EfNavWhite", (1.0, 1.0, 0.95), 1.2, True),
+        "M_EfMfdL": screen_material(f"{mats}/M_EfMfdL", t_["T_Ef_MfdL"]), "M_EfMfdC": screen_material(f"{mats}/M_EfMfdC", t_["T_Ef_MfdC"]),
+        "M_EfMfdR": screen_material(f"{mats}/M_EfMfdR", t_["T_Ef_MfdR"]),
+        "M_EfGlow": nozzle_glow_material(f"{mats}/M_EfGlow"), "M_EfFlame": flame_material(f"{mats}/M_EfFlame", version=3),
+        "M_EfHudGlass": hud_glass_material(f"{mats}/M_EfHudGlass"),
+    }
+    n = 0
+    for f in sorted(os.listdir(src)):
+        if not f.endswith(".fbx"):
+            continue
+        name = os.path.splitext(f)[0]
+        task = unreal.AssetImportTask()
+        task.filename = os.path.join(src, f)
+        task.destination_path = dest
+        task.automated = task.replace_existing = task.save = True
+        o = unreal.FbxImportUI()
+        o.import_materials = o.import_textures = o.import_as_skeletal = False
+        o.static_mesh_import_data.combine_meshes = True
+        o.static_mesh_import_data.generate_lightmap_u_vs = False
+        o.static_mesh_import_data.auto_generate_collision = False
+        o.static_mesh_import_data.normal_import_method = unreal.FBXNormalImportMethod.FBXNIM_IMPORT_NORMALS
+        task.options = o
+        AT.import_asset_tasks([task])
+        mesh = unreal.load_asset(f"{dest}/{name}")
+        if not mesh:
+            log(f"eurofighter: {name} was not imported")
+            continue
+        for i, slot in enumerate(mesh.static_materials):
+            key = str(slot.material_slot_name).split(".")[0]
+            if key in by_slot:
+                mesh.set_material(i, by_slot[key])
+            else:
+                log(f"eurofighter: {name} has no material for slot {key}")
+        EAL.save_loaded_asset(mesh)
+        n += 1
+    log(f"eurofighter imported: {n} parts")
+
+
 def build_places_only(meta, mats, wn1, wn2):
     """Fast stage: keep landscape, water, sky, vegetation; delete and rebuild everything in the "Places" folders."""
     import importlib
@@ -1337,6 +1484,9 @@ def build_places_only(meta, mats, wn1, wn2):
 
 
 def main():
+    if os.environ.get("SSF_ONLY") == "eurofighter":
+        import_eurofighter("/Game/Flight/Materials")
+        return
     meta = json.load(open(os.path.join(TOOLS_OUT, "island_meta.json")))
     tx = os.path.join(TOOLS_OUT, "textures")
 
@@ -1485,6 +1635,7 @@ def main():
                         mesh.set_material(i, mat)
             EAL.save_loaded_asset(mesh)
     log("cessna imported")
+    import_eurofighter(mats)
 
     # --- vegetation: own tropical plant set (Tools/build_vegetation.py) + CC0 rocks ---
     veg = {k: import_polyhaven(k) for k in (
@@ -1737,16 +1888,16 @@ def main():
         setup_nanite(mesh, 0.3)
     rocks_coast = veg["coast_rocks_01"] + veg["coast_rocks_02"] + veg["coast_land_rocks_02"]
     layers = [
-        layer("beach palms", P("SM_Palm_A", "SM_Palm_B", "SM_Palm_C", "SM_Palm_D"), 1400, BEACH, smin=0.85, smax=1.2, clump=0.25, noise=60, collide=True, tilt=12),
+        layer("beach palms", P("SM_Palm_A", "SM_Palm_B", "SM_Palm_C", "SM_Palm_D"), 3200, BEACH, smin=0.85, smax=1.2, clump=0.25, noise=60, collide=True, tilt=12),
         layer("rainforest canopy", P("SM_RainTree_A", "SM_RainTree_B", "SM_RainTree_C"), 2600, RAIN, smin=0.8, smax=1.3, clump=0.15, noise=90, collide=True, slope=42),
         layer("rainforest emergents", P("SM_Kapok"), 45, RAIN, smin=0.8, smax=1.2, clump=0.0, collide=True, cull=8000),
-        layer("rainforest palms", P("SM_Palm_B", "SM_Palm_D"), 250, RAIN, smin=1.0, smax=1.4, collide=True, tilt=6),
+        layer("rainforest palms", P("SM_Palm_B", "SM_Palm_D"), 600, RAIN, smin=1.0, smax=1.4, collide=True, tilt=6),
         layer("flame trees", P("SM_FlameTree"), 18, GRASS, smin=0.9, smax=1.3, clump=0.0, collide=True, cull=6000),
         layer("understory", P("SM_TreeFern_A", "SM_Banana_A", "SM_Bush_A", "SM_Bush_B"), 1800, RAIN, smin=0.8, smax=1.3, cull=900, slope=45),
         layer("ferns", P("SM_Fern"), 3500, RAIN, smin=0.8, smax=1.5, cull=350, shadow=False, align=0.6, slope=50),
         layer("cloud forest", P("SM_TreeFern_A", "SM_TreeFern_B"), 2200, CLOUD, smin=0.9, smax=1.6, cull=3000, slope=45, collide=True),
         layer("cloud forest trees", P("SM_RainTree_B"), 900, CLOUD, smin=0.6, smax=0.9, cull=4000, slope=45, collide=True),
-        layer("dry forest", P("SM_Agave", "SM_Palm_C", "SM_Bush_B"), 600, DRY, smin=0.45, smax=0.9, clump=0.5, noise=80, cull=2500, collide=True),
+        layer("dry forest", P("SM_Agave", "SM_Palm_C", "SM_Bush_B"), 600, DRY, smin=0.45, smax=0.9, clump=0.5, noise=80, cull=3000, collide=True),
         layer("dry grass carpet", P("SM_GrassDry"), 60000, DRY, smin=0.7, smax=1.3, clump=0.35, noise=25, cull=140, shadow=False, align=0.8, sink=2),
         layer("agave", P("SM_Agave"), 900, DRY, smin=0.8, smax=1.5, cull=1200),
         layer("dry bushes", P("SM_Bush_B"), 500, DRY, smin=0.6, smax=1.0, cull=1500),
@@ -1761,13 +1912,13 @@ def main():
         layer("beach bushes", P("SM_Bush_B"), 800, BEACH, hmin=2.6, smin=0.4, smax=0.9, clump=0.6, noise=50, cull=700),
         layer("mangroves", P("SM_Mangrove_A", "SM_Mangrove_B"), 3500, MANG, smin=0.8, smax=1.3, clump=0.1, hmin=-1.2, hmax=2.0, water=True, collide=True),
         layer("grassland", P("SM_Grass"), 9000, GRASS, smin=0.8, smax=1.4, cull=350, shadow=False, align=0.8, sink=3),
-        layer("grassland trees", P("SM_RainTree_B", "SM_Palm_A"), 40, GRASS, clump=0.0, collide=True),
-        layer("plantation banana", P("SM_Banana_A", "SM_Banana_B"), 1500, PLANT, clump=0.5, noise=70, cull=1500),
+        layer("grassland trees", P("SM_RainTree_B", "SM_Palm_A", "SM_Palm_B", "SM_Palm_C"), 110, GRASS, clump=0.0, collide=True),
+        layer("plantation banana", P("SM_Banana_A", "SM_Banana_B"), 1500, PLANT, clump=0.5, noise=70, cull=3000),
         layer("plantation cane", P("SM_Cane"), 5000, PLANT, clump=0.6, noise=50, cull=800, shadow=False),
         layer("lava stones", basalt, 26000, LAVA, smin=0.16, smax=0.75, clump=0.55, noise=35, cull=450, shadow=False, align=0.5, tilt=40, slope=65, sink=8),
         layer("lava boulders", basalt, 1500, LAVA, smin=0.9, smax=2.8, clump=0.45, noise=90, cull=2500, collide=True, align=0.4, tilt=35, slope=60, sink=35),
         layer("coast rocks", rocks_coast, 22, None, hmin=-1.0, hmax=6.0, minslope=12.0, slope=70, smin=0.12, smax=0.3, clump=0.6, noise=200, collide=True, align=0.6),
-        layer("cay palms", P("SM_Palm_A", "SM_Palm_B", "SM_Palm_C"), 60, BEACH, power=0.5, smin=0.9, smax=1.2, clump=0.0, collide=True, tilt=15),
+        layer("cay palms", P("SM_Palm_A", "SM_Palm_B", "SM_Palm_C"), 150, BEACH, power=0.5, smin=0.9, smax=1.2, clump=0.0, collide=True, tilt=15),
     ]
     if QUICK:
         for L in layers:

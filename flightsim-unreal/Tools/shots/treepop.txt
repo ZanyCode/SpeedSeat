@@ -1,0 +1,9 @@
+# far trees while approaching: compare with -scattercull=30 -scattertreecull=40000 (nothing culled)
+anflug_1800, -1306, -624, 520, 38.7, -10, 60
+anflug_1500, -1071, -437, 520, 38.7, -10, 60
+anflug_1400, -993, -375, 520, 38.7, -10, 60
+anflug_1300, -915, -312, 520, 38.7, -10, 60
+anflug_1000, -681, -125, 520, 38.7, -10, 60
+vulkan_3km, -2600, -3900, 300, 50, -4, 70
+insel_5km, -3800, -4200, 900, 45, -8, 70
+kueste, -1500, -1500, 120, 60, -6, 70

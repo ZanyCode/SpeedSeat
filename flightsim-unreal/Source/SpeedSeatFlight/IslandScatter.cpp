@@ -130,7 +130,7 @@ void AIslandScatter::Rebuild()
 	// Far forest thinning: this share of the trees in long-range layers is only drawn up to NearCull x the layer's
 	// distance. The rest keeps the full range, so far hills stay green (a shorter range for all trees left the volcano
 	// bare from the lagoon), and close up the forest is as dense as before.
-	static const float NearShareByQuality[] = { 0.f, 0.f, 0.f, 0.4f, 0.f };   // Episch only
+	static const float NearShareByQuality[] = { 0.f, 0.f, 0.f, 0.f, 0.f };   // off: on Episch 40 % of the trees popped in at 1.4 km (Henry)
 	float NearShare = NearShareByQuality[FMath::Clamp(BuiltQuality, 0, 4)];
 	float NearCull = 0.25f;   // of 4 km x 1.4 = 1.4 km for most trees on Episch
 	FParse::Value(FCommandLine::Get(), TEXT("scatternearshare="), NearShare);

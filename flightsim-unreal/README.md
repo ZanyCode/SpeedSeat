@@ -1,4 +1,4 @@
-# SpeedSeat Flight (Unreal Engine 5.8)
+# SpeedSeat Flight (Unreal Engine 5.9)
 
 A Cessna 172 over a Caribbean volcano island, made for the SpeedSeat motion seat. Successor of the Godot flight sim in `../flightsim/`.
 The seat gets an F1-25 motion packet (packetFormat 2172) on UDP `127.0.0.1:20777`, exactly like the Godot version, so the SpeedSeat
@@ -10,17 +10,23 @@ backend needs no change; the Telemetry view shows "SpeedSeat Flight (Cessna)".
 - Controls (Esc → Steuerung, saved in `Saved/controls.ini`): Thrustmaster T150 = ailerons on the wheel, paddles = elevator that stays
   where you leave it (left = nose up), D-pad = rudder / flaps, pedals = throttle / brake. Keyboard: W/S elevator, A/D ailerons, Q/E rudder,
   Shift/Ctrl throttle, F/V flaps, B brake, P parking brake, Home/End trim, C camera, R reset, H HUD.
+- Aircraft: Cessna 172 or Eurofighter, chosen in the start and pause menu (saved, `[aircraft] type`; `-aircraft=eurofighter` for one run).
+  In the jet the throttle lights the afterburner above 80 %, the flap keys (F/V) work the landing gear, the brake is the airbrake in the
+  air, and the elevator paddles spring back to neutral: hands off, the flight control computer holds the path. The seat gets limited cues
+  (`JetSeatCues.h`): size and speed stay bounded whatever the jet does.
 - Time of day and how fast it runs: Esc → Tageszeit. Sound: Esc → Ton (5 volume sliders).
 - 22 easter eggs: fly low, the HUD tells you when you found one (counter in the menu, saved).
 - Settings file: `Saved/settings.ini` ([telemetry] gains and signs, [graphics], [audio], [time], [eggs]).
 
 ## Building from source
-Requirements: UE 5.8, Visual Studio 2022 Build Tools, Python 3 with numpy/scipy/Pillow/numba, Blender 5.2, ffmpeg.
+Requirements: UE 5.9, Visual Studio 2022 Build Tools, Python 3 with numpy/scipy/Pillow/numba, Blender 5.2, ffmpeg.
 
 0. `python Tools/make_stars.py` (night sky texture)
 1. `python Tools/make_island.py` (heightmap, erosion, zones, colour map, village layout, sound points; copy `Tools/out/zones/*.png` to `Content/Data/`)
-2. Blender scripts (`blender -b -P Tools/<script>.py`): `build_cessna.py`, `build_cockpit.py`, `build_vegetation.py`, `build_buildings.py`, `build_eggs.py`, `build_life.py`
-3. `python Tools/fetch_polyhaven.py`, `python Tools/fetch_commons_audio.py batch Downloads/audio_batch.txt`, `python Tools/prepare_audio.py`
+2. Blender scripts (`blender -b -P Tools/<script>.py`): `build_cessna.py`, `build_eurofighter.py`, `build_cockpit.py`, `build_vegetation.py`, `build_buildings.py`, `build_eggs.py`, `build_life.py`
+   Eurofighter textures before its Blender script: `python Tools/make_eurofighter_livery.py`, `python Tools/make_eurofighter_panel.py`.
+   `SSF_ONLY=eurofighter` with `build_level.py` imports only the jet and leaves the level alone.
+3. `python Tools/fetch_polyhaven.py`, `python Tools/fetch_freesound_audio.py`, `python Tools/fetch_commons_audio.py batch Tools/audio_batch.txt`, `python Tools/prepare_audio.py`
 4. `Build.bat SpeedSeatFlightEditor Win64 Development -Project=<path>/SpeedSeatFlight.uproject`
 5. Level: `UnrealEditor.exe SpeedSeatFlight.uproject -ExecutePythonScript=Content/Python/build_level.py` (env `SSF_QUIT=1` closes the editor afterwards)
 6. Package: `RunUAT BuildCookRun -project=... -platform=Win64 -clientconfig=Shipping -build -cook -stage -pak -iostore -archive -archivedirectory=Build/Package`
@@ -28,7 +34,7 @@ Requirements: UE 5.8, Visual Studio 2022 Build Tools, Python 3 with numpy/scipy/
    for a firewall exception on the first start; the game itself only sends to 127.0.0.1)
 
 Tests: `UnrealEditor-Cmd.exe SpeedSeatFlight.uproject -ExecCmds="Automation RunTests SpeedSeat;Quit" -unattended -nullrhi`
-(21 tests: flight model against the C172 POH and the physics review, sound clips and offline sound renders into `Saved/AudioRender`).
+(25 tests: jet and seat limits, flight model against the C172 POH and the physics review, sound clips and offline sound renders into `Saved/AudioRender`).
 
 Review screenshots: `UnrealEditor.exe SpeedSeatFlight.uproject /Game/Maps/Island -game -shotlist=Tools/shots/<list>.txt`
 (photo runs freeze the easter-egg animations; `python Tools/egg_shots.py <list>` writes one proof photo per egg from
@@ -38,6 +44,8 @@ Sightseeing flight: `-tour[=seconds]` (default 1800) - the autopilot flies 16 wa
 alternates chase / cockpit / orbit, the game quits at the end. Used for the showcase video and the 30-minute endurance
 test; `python Tools/telemetry_check.py 1850 report.json` listens on UDP 20777 meanwhile (stop the SpeedSeat backend first)
 and reports packet rate, format and the longest gap.
+`-telemetryport=20999` sends the seat packets of a run somewhere else, so tests do not move the seat; `SpeedSeat.Seat.FlightPackets` with that
+option and `python Tools/seat_packets.py 20999 170 <log> --limits` check the jet's seat cues from take-off to landing.
 
 Performance (RTX 3050, 1080p, all ten review motifs): Episch 42-77 fps, Niedrig 100-220 fps; table in the review folder
 (`Saved/Kritik/leistung-perf149.md`).
@@ -49,6 +57,7 @@ Performance (RTX 3050, 1080p, all ten review motifs): Episch 42-77 fps, Niedrig 
 | `Source/SpeedSeatFlight/FlightControls.*`, `DirectInputDevices.*` | input, wheel profiles, binding wizard |
 | `Source/SpeedSeatFlight/SpeedSeatTelemetry.*` | seat telemetry (F1-25 packet) |
 | `Source/SpeedSeatFlight/CessnaPawn.*` | aircraft, cameras, cockpit animation, demo/shot modes |
+| `Source/SpeedSeatFlight/JetModel.*`, `JetSeatCues.h`, `JetSound.*`, `EurofighterRig.*`, `PlayerModel.h` | Eurofighter: fly-by-wire flight model, seat limits, sound, 3D model and cockpit displays; `PlayerModel` switches between the aircraft (desk tests: `Tools/jet_desk`) |
 | `Source/SpeedSeatFlight/FlightAudio.*` | synthesised engine/effects, recorded ambience, soundscape |
 | `Source/SpeedSeatFlight/FlightDayNight.*`, `FlightEggs.*`, `FlightLife.*` | day/night, easter eggs, boats/birds/dolphins |
 | `Source/SpeedSeatFlight/IslandScatter.*` | vegetation scatter from the zone maps |

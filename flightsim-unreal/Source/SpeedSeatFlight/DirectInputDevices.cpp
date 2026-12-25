@@ -24,6 +24,8 @@ struct FDirectInputDevices::FImpl
 		GUID Instance;
 		FString Name;
 		bool bAxisPresent[FJoyDeviceState::NumAxes] = {};
+		float LiveTime = 0.f;
+		bool bLive = false;
 	};
 	TArray<FDev> Devs;
 
@@ -69,6 +71,17 @@ FDirectInputDevices::FDirectInputDevices()
 }
 
 FDirectInputDevices::~FDirectInputDevices() = default;
+
+void FDirectInputDevices::Reconnect()
+{
+	for (FImpl::FDev& D : Impl->Devs)
+	{
+		D.Device->Unacquire();
+		D.Device->Release();
+	}
+	Impl->Devs.Reset();
+	Enumerate();
+}
 
 void FDirectInputDevices::Enumerate()
 {
@@ -182,6 +195,8 @@ void FDirectInputDevices::Poll(float DeltaSeconds)
 		{
 			D.Device->Acquire();
 			S.bConnected = false;
+			D.bLive = false;
+			D.LiveTime = S.LiveTime = 0.f;
 			continue;
 		}
 		S.bConnected = true;
@@ -190,6 +205,10 @@ void FDirectInputDevices::Poll(float DeltaSeconds)
 		{
 			S.Axes[a] = D.bAxisPresent[a] ? FMath::Clamp(Raw[a] / 10000.f, -1.f, 1.f) : 0.f;
 		}
+		// all axes exactly 0: no report from the device yet
+		for (int32 a = 0; a < FJoyDeviceState::NumAxes; ++a) if (S.Axes[a] != 0.f) D.bLive = true;
+		if (D.bLive) D.LiveTime += DeltaSeconds;
+		S.LiveTime = D.LiveTime;
 		for (int32 b = 0; b < FJoyDeviceState::NumButtons; ++b)
 		{
 			S.Buttons[b] = (Js.rgbButtons[b] & 0x80) != 0;
@@ -205,6 +224,7 @@ struct FDirectInputDevices::FImpl {};
 FDirectInputDevices::FDirectInputDevices() : Impl(MakeUnique<FImpl>()) {}
 FDirectInputDevices::~FDirectInputDevices() = default;
 void FDirectInputDevices::Enumerate() {}
+void FDirectInputDevices::Reconnect() {}
 void FDirectInputDevices::Poll(float) {}
 
 #endif

@@ -15,6 +15,8 @@ struct FJoyDeviceState
 	/** POV hat 0 in degrees (0 = up, 90 = right), -1 = centred. */
 	int32 Pov = -1;
 	bool bConnected = false;
+	/** Seconds since the device delivers real values (0 right after it was connected: DirectInput then reports 0 everywhere). */
+	float LiveTime = 0.f;
 
 	static const TCHAR* AxisName(int32 Index);
 };
@@ -32,6 +34,9 @@ public:
 
 	/** Call once per frame (game thread). Re-enumerates devices every few seconds. */
 	void Poll(float DeltaSeconds);
+
+	/** Drops every device and looks for them again. */
+	void Reconnect();
 
 	const TArray<FJoyDeviceState>& GetDevices() const { return Devices; }
 

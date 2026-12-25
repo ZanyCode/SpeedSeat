@@ -15,7 +15,10 @@ import os
 import sys
 import time
 
-UE = r"C:\Program Files\Epic Games\UE_5.8"
+# engine folder: UE_ROOT, else the usual install locations
+UE = os.environ.get("UE_ROOT") or next(
+    (p for p in (r"E:\Epic Games\UE_5.9", r"C:\Program Files\Epic Games\UE_5.9") if os.path.isdir(p)),
+    r"C:\Program Files\Epic Games\UE_5.9")
 sys.path.insert(0, os.path.join(UE, r"Engine\Plugins\Experimental\PythonScriptPlugin\Content\Python"))
 import remote_execution as rex  # noqa: E402
 

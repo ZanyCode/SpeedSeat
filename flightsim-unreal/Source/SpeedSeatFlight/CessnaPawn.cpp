@@ -12,6 +12,9 @@
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInterface.h"
 #include "CockpitLayout.h"
+#include "EurofighterRig.h"
+#include "JetSound.h"
+#include "Misc/ConfigCacheIni.h"
 #include "FlightAudio.h"
 #include "FlightDayNight.h"
 #include "FlightEggs.h"
@@ -24,6 +27,7 @@
 #include "ShaderCompiler.h"
 #include "UnrealClient.h"
 #include "Misc/Paths.h"
+#include "Misc/ConfigCacheIni.h"
 #include "Misc/App.h"
 #include "Misc/FileHelper.h"
 #include "RenderCore.h"
@@ -151,6 +155,8 @@ ACessnaPawn::ACessnaPawn()
 	CockpitFill->SetCastShadows(false);
 	CockpitFill->SetLightColor(FLinearColor(1.f, 0.95f, 0.88f));
 	CockpitFill->SetVisibility(false);
+	Eurofighter = CreateDefaultSubobject<UEurofighterRig>(TEXT("Eurofighter"));
+	Eurofighter->SetupAttachment(Root);
 	AircraftSound = CreateDefaultSubobject<UAircraftSynth>(TEXT("AircraftSound"));
 	AircraftSound->SetupAttachment(Root);
 }
@@ -176,7 +182,9 @@ void ACessnaPawn::BeginPlay()
 	}
 
 	Input.Load();
+	LoadEyeHeight();
 	Telemetry = MakeUnique<FSpeedSeatTelemetry>();
+	Telemetry->Jet = Model.Jet();
 	Model.GroundQuery = [this](const FVector& Ned) { return QueryGround(Ned); };
 	FindRunwayStart();
 
@@ -221,7 +229,7 @@ void ACessnaPawn::BeginPlay()
 			if (P.Num() < 7) continue;
 			FShot S;
 			S.Name = P[0].TrimStartAndEnd();
-			// name, cam north m, cam east m, cam alt m, yaw, pitch, fov [, plane north, plane east, plane alt, heading, bank]
+			// name, cam north m, cam east m, cam alt m, yaw, pitch, fov [, plane north, plane east, plane alt, heading, bank, plane pitch, eye height cm]
 			S.CamUe = FVector(FCString::Atof(*P[1]), FCString::Atof(*P[2]), FCString::Atof(*P[3])) * 100.f;
 			S.CamRot = FRotator(FCString::Atof(*P[5]), FCString::Atof(*P[4]), 0.f);
 			S.Fov = FCString::Atof(*P[6]);
@@ -231,11 +239,24 @@ void ACessnaPawn::BeginPlay()
 				S.PlaneNed = FVector(FCString::Atof(*P[7]), FCString::Atof(*P[8]), -FCString::Atof(*P[9]));
 				S.PlaneHeading = FCString::Atof(*P[10]);
 				S.PlaneBank = P.Num() >= 12 ? FCString::Atof(*P[11]) : 0.f;
+				S.PlanePitch = P.Num() >= 13 ? FCString::Atof(*P[12]) : 0.f;
+				S.EyeHeight = P.Num() >= 14 ? FCString::Atof(*P[13]) : 0.f;
 			}
 			Shots.Add(S);
 		}
 		ShotIndex = Shots.Num() ? 0 : -1;
 		bHudVisible = false;
+	}
+	{
+		// aircraft: -aircraft=cessna|eurofighter, else the choice from the menu (photo, demo and tour runs: the Cessna)
+		FString Craft;
+		if (!FParse::Value(Cmd, TEXT("aircraft="), Craft) && !bDemo && !bTour && ShotIndex < 0)
+		{
+			FConfigFile Cfg;
+			Cfg.Read(FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("settings.ini")));
+			Cfg.GetString(TEXT("aircraft"), TEXT("type"), Craft);
+		}
+		if (Craft == TEXT("eurofighter")) SetJet(true, false);
 	}
 	FString StartStr;
 	if (FParse::Value(Cmd, TEXT("start="), StartStr, false))
@@ -348,8 +369,56 @@ FGroundSample ACessnaPawn::QueryGround(const FVector& WorldNed) const
 	return S;
 }
 
+FVector ACessnaPawn::PilotEye() const { return Model.bJet ? UEurofighterRig::Eye + FVector(0, 0, JetEyeLift) : EyePoint; }
+
+bool ACessnaPawn::InCockpitView() const
+{
+	return Shots.IsValidIndex(ShotIndex) ? Shots[ShotIndex].Name.Contains(TEXT("cockpit")) : CameraMode == EFlightCamera::Cockpit;
+}
+
+void ACessnaPawn::SetJet(bool bJet, bool bSave)
+{
+	Model.bJet = bJet;
+	Airframe->SetHiddenInGame(bJet, true);        // the Cessna and everything attached to it
+	Eurofighter->SetShown(bJet);
+	Input.bSpringElevator = bJet;
+	Input.StickyElevator = 0.f;
+	OrbitDist = bJet ? 2600.f : 1600.f;
+	bChaseInit = false;
+	if (Telemetry) Telemetry->Jet = Model.Jet();
+	if (!bSave) return;
+	const FString Path = FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("settings.ini"));
+	FConfigFile Cfg;
+	Cfg.Read(Path);
+	Cfg.SetString(TEXT("aircraft"), TEXT("type"), bJet ? TEXT("eurofighter") : TEXT("cessna"));
+	Cfg.Dirty = true;
+	Cfg.Write(Path);
+}
+
+void ACessnaPawn::LoadEyeHeight()
+{
+	FConfigFile Cfg;
+	Cfg.Read(FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("settings.ini")));
+	float H = 0.f;
+	if (Cfg.GetFloat(TEXT("view"), TEXT("eye_height"), H)) EyePoint.Z = FMath::Clamp(H, EyeHeightMin, EyeHeightMax);
+	if (Cfg.GetFloat(TEXT("view"), TEXT("jet_eye_lift"), H)) JetEyeLift = FMath::Clamp(H, -JetEyeLiftMax, JetEyeLiftMax);
+}
+
+void ACessnaPawn::SaveEyeHeight() const
+{
+	// only these values, the rest of settings.ini stays as it is
+	const FString Path = FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("settings.ini"));
+	FConfigFile Cfg;
+	Cfg.Read(Path);
+	Cfg.SetFloat(TEXT("view"), TEXT("eye_height"), float(EyePoint.Z));
+	Cfg.SetFloat(TEXT("view"), TEXT("jet_eye_lift"), JetEyeLift);
+	Cfg.Dirty = true;
+	Cfg.Write(Path);
+}
+
 void ACessnaPawn::ResetToRunway()
 {
+	LookYaw = LookPitch = 0.f;   // a nudged mouse must not leave the view in the sky
 	const FGroundSample G = QueryGround(UeToNed(RunwayStartUe));
 	FVector Ned = UeToNed(RunwayStartUe);
 	Ned.Z = G.GroundDown;
@@ -365,14 +434,23 @@ void ACessnaPawn::ResetToRunway()
 
 void ACessnaPawn::ResetAirborne(float AltitudeM, float SpeedKt)
 {
+	LookYaw = LookPitch = 0.f;
 	FVector Ned = UeToNed(RunwayStartUe);
 	const FVector Back = FRotator(0, RunwayHeadingDeg, 0).RotateVector(FVector(-1, 0, 0));
-	Ned += FVector(Back.X, Back.Y, 0) * 3000.f;
+	if (Model.bJet) { AltitudeM += 200.f; SpeedKt = FMath::Max(SpeedKt, 300.f); }
+	Ned += FVector(Back.X, Back.Y, 0) * (Model.bJet ? 5000.f : 3000.f);
 	Ned.Z = -AltitudeM;
 	Model.ResetAirborne(Ned, RunwayHeadingDeg, SpeedKt * 0.5144f);
 	Model.Controls = FFlightControls();
 	Model.Controls.Throttle = 0.65f;
 	Model.Controls.Trim = 0.1f;
+	if (Model.bJet)
+	{
+		// keep flying until the player touches the throttle
+		Model.Controls.Throttle = 0.4f;
+		Input.ResetForRespawn();
+		Input.SetKeyThrottle(0.4f);
+	}
 	FlapNotch = 0;
 	CrashTimer = 0.f;
 	bChaseInit = false;
@@ -406,8 +484,17 @@ void ACessnaPawn::ApplyActions(float Dt)
 	if (Input.WasPressed("pause")) SetMenuOpen(!bMenuOpen);
 	if (bMenuOpen) return;
 
-	if (Input.WasPressed("flaps_down")) FlapNotch = FMath::Min(FlapNotch + 1, 3);
-	if (Input.WasPressed("flaps_up")) FlapNotch = FMath::Max(FlapNotch - 1, 0);
+	if (Model.bJet)
+	{
+		// the jet sets its flaperons itself: the flap keys work the landing gear
+		if (Input.WasPressed("flaps_down") && !Model.bGearDown) { Model.bGearDown = true; ++SoundClicks; }
+		if (Input.WasPressed("flaps_up") && !Model.bOnGround && Model.bGearDown) { Model.bGearDown = false; ++SoundClicks; }
+	}
+	else
+	{
+		if (Input.WasPressed("flaps_down")) FlapNotch = FMath::Min(FlapNotch + 1, 3);
+		if (Input.WasPressed("flaps_up")) FlapNotch = FMath::Max(FlapNotch - 1, 0);
+	}
 	if (Input.WasPressed("parking_brake")) Model.Controls.bParkingBrake = !Model.Controls.bParkingBrake;
 	if (Input.WasPressed("toggle_hud")) bHudVisible = !bHudVisible;
 	if (Input.WasPressed("reset")) ResetToRunway();
@@ -416,6 +503,19 @@ void ACessnaPawn::ApplyActions(float Dt)
 		CameraMode = EFlightCamera((uint8(CameraMode) + 1) % 4);
 		bChaseInit = false;
 		LookYaw = LookPitch = 0.f;
+	}
+	// seat height in the cockpit: moves while held, saved on release
+	const float Lift = (Input.IsHeld("view_up") ? 1.f : 0.f) - (Input.IsHeld("view_down") ? 1.f : 0.f);
+	if (Lift != 0.f && CameraMode == EFlightCamera::Cockpit)
+	{
+		if (Model.bJet) JetEyeLift = FMath::Clamp(JetEyeLift + Lift * 12.f * Dt, -JetEyeLiftMax, JetEyeLiftMax);
+		else EyePoint.Z = FMath::Clamp(float(EyePoint.Z) + Lift * 12.f * Dt, EyeHeightMin, EyeHeightMax);
+		bEyeHeightChanged = true;
+	}
+	else if (bEyeHeightChanged)
+	{
+		bEyeHeightChanged = false;
+		SaveEyeHeight();
 	}
 	Model.Controls.Trim = FMath::Clamp(Model.Controls.Trim + Input.TrimRate * Dt * 0.25f, -1.f, 1.f);
 }
@@ -453,7 +553,9 @@ void ACessnaPawn::UpdateAutopilot(float Dt)
 	{
 		const FTourWp& W = TourRoute[TourWp % UE_ARRAY_COUNT(TourRoute)];
 		const FVector2D To(W.N - P.X, W.E - P.Y);
-		if (To.Size() < 350.f)
+		// the jet turns with 1.8 km radius: it also goes on when it has flown past a point, instead of circling around it
+		const bool bPassed = Model.bJet && To.Size() < 4000.f && FMath::Abs(WrapDeg(FMath::RadiansToDegrees(FMath::Atan2(To.Y, To.X)) - Heading)) > 80.f;
+		if (bPassed || To.Size() < (Model.bJet ? 900.f : 350.f))
 		{
 			++TourWp;
 			UE_LOG(LogTemp, Display, TEXT("Tour: waypoint %d reached at t=%.0f s, alt %.0f m"), TourWp, TourTime, -Model.PosNed.Z);
@@ -461,6 +563,7 @@ void ACessnaPawn::UpdateAutopilot(float Dt)
 		Want = To.GetSafeNormal();
 		WantAlt = W.Alt;
 	}
+	if (Model.bJet) { UpdateJetAutopilot(Want, WantAlt, Heading, Roll); return; }
 	const float WantHeading = FMath::RadiansToDegrees(FMath::Atan2(Want.Y, Want.X));
 	const float HeadingErr = WrapDeg(WantHeading - Heading);
 	const float WantBank = FMath::Clamp(HeadingErr * 1.2f, -28.f, 28.f);
@@ -473,6 +576,22 @@ void ACessnaPawn::UpdateAutopilot(float Dt)
 	Model.Controls.Throttle = bTour ? (WantAlt - Alt > 40.f ? 1.f : 0.72f) : 0.72f;   // full power on the climbs
 	Model.Controls.Rudder = 0.f;
 	Model.Controls.bWheelRudderAir = true;   // demo autopilot flies coordinated turns
+}
+
+void ACessnaPawn::UpdateJetAutopilot(const FVector2D& Want, float WantAlt, float Heading, float Roll)
+{
+	// 330 kt, steep turns, 250 m above the Cessna's route
+	const float HeadingErr = WrapDeg(FMath::RadiansToDegrees(FMath::Atan2(Want.Y, Want.X)) - Heading);
+	const float WantBank = FMath::Clamp(HeadingErr * 1.5f, -58.f, 58.f);
+	Model.Controls.Aileron = FMath::Clamp(0.03f * (WantBank - Roll) - 0.12f * Model.Omega.X, -0.6f, 0.6f);
+	const FVector V = Model.VelWorld();
+	const float Gamma = FMath::RadiansToDegrees(FMath::Asin(FMath::Clamp(-V.Z / FMath::Max(V.Size(), 1.0), -1.0, 1.0)));
+	const float WantGamma = FMath::Clamp((WantAlt + 250.f + Model.PosNed.Z) * 0.05f, -8.f, 12.f);
+	Model.Controls.Elevator = FMath::Clamp((WantGamma - Gamma) * 0.04f, -0.2f, 0.3f);
+	Model.Controls.Throttle = FMath::Clamp(0.35f + (170.f - Model.IasMs) * 0.02f, 0.f, 0.78f);
+	Model.Controls.Rudder = 0.f;
+	Model.Controls.Brake = 0.f;
+	Model.bGearDown = false;
 }
 
 void ACessnaPawn::UpdateDemo(float Dt)
@@ -677,7 +796,7 @@ void ACessnaPawn::Tick(float DeltaSeconds)
 		const FVector V = Model.VelWorld();
 		VerticalSpeedMs = -V.Z;
 		const FGroundSample G = QueryGround(Model.PosNed);
-		AltitudeAglM = G.GroundDown - Model.PosNed.Z - 1.13f;
+		AltitudeAglM = G.GroundDown - Model.PosNed.Z - (Model.bJet ? 2.11f : 1.13f);
 
 		if (Model.bCrashed)
 		{
@@ -687,7 +806,7 @@ void ACessnaPawn::Tick(float DeltaSeconds)
 				if (bAutopilot) ResetAirborne(); else ResetToRunway();
 			}
 		}
-		SyncTransform();
+		SyncTransform(false);
 		AnimateParts(Dt);
 
 		// Mouse look (cockpit) / orbit.
@@ -721,17 +840,19 @@ void ACessnaPawn::Tick(float DeltaSeconds)
 		}
 		else if (bRecordingAudio && RecordAudioTime > RecordAudioSeconds)
 		{
-			UAudioMixerBlueprintLibrary::StopRecordingOutput(this, EAudioRecordingExportType::WavFile, RecordAudioName, FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("BouncedWavFiles")));
+			UAudioMixerBlueprintLibrary::StopRecordingOutput(this, EAudioRecordingExportType::WavFile, RecordAudioName, FPaths::ConvertRelativePathToFull(FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("BouncedWavFiles"))));
 			RecordAudioSeconds = 0.f;
 			UE_LOG(LogTemp, Display, TEXT("Audio recording written: %s"), *RecordAudioName);
-			if (APlayerController* Pq = Cast<APlayerController>(GetController())) Pq->ConsoleCommand(TEXT("quit"));
+			// the file is written in the background: quit only when it is done
+			FTimerHandle QuitTimer;
+			GetWorldTimerManager().SetTimer(QuitTimer, FTimerDelegate::CreateWeakLambda(this, [this]() { if (APlayerController* Pq = Cast<APlayerController>(GetController())) Pq->ConsoleCommand(TEXT("quit")); }), 3.f, false);
 		}
 	}
 
 	if (Telemetry)
 	{
-		const bool bLive = !bMenuOpen && !Model.bCrashed;
-		Telemetry->Tick(Dt, Model, bLive, GetActorLocation());
+		const bool bLive = !Model.bCrashed;
+		Telemetry->Tick(Dt, Model, bLive, bMenuOpen, GetActorLocation());
 	}
 }
 
@@ -740,6 +861,8 @@ void ACessnaPawn::UpdateSound(float Dt)
 	if (!AircraftSound) return;
 	FAircraftSoundParams S;
 	S.Rpm = Model.EngineRpm;
+	FJetSoundParams J;
+	if (Model.bJet) { J.Spool = Model.Spool; J.Afterburner = Model.Afterburner; J.Airbrake = Model.AirbrakeActual; J.Gear = Model.GearActual; }
 	S.Load = FMath::Clamp(Model.ThrottleActual, 0.f, 1.f);
 	S.IasMs = Model.IasMs;
 	S.BetaDeg = Model.BetaDeg;
@@ -782,20 +905,22 @@ void ACessnaPawn::UpdateSound(float Dt)
 	S.VolMaster = Vol.Master;
 	S.VolEngine = Vol.Engine;
 	S.VolEffects = Vol.Effects;
-	AircraftSound->SetParams(S);
+	AircraftSound->SetParams(S, Model.bJet ? &J : nullptr);
 	if (Soundscape)
 	{
-		Soundscape->Masking = S.bCockpit ? FMath::Clamp((Model.EngineRpm - 600.f) / 1200.f, 0.f, 1.f) : 0.f;
+		Soundscape->Masking = S.bCockpit ? (Model.bJet ? 1.f : FMath::Clamp((Model.EngineRpm - 600.f) / 1200.f, 0.f, 1.f)) : 0.f;
 		Soundscape->bPaused = bMuted;
 	}
 }
 
-void ACessnaPawn::SyncTransform()
+void ACessnaPawn::SyncTransform(bool bJump)
 {
 	const FVector F = Model.Attitude.RotateVector(FVector(1, 0, 0));
 	const FVector R = Model.Attitude.RotateVector(FVector(0, 1, 0));
 	const FRotator Rot = FRotationMatrix::MakeFromXY(FVector(F.X, F.Y, -F.Z), FVector(R.X, R.Y, -R.Z)).Rotator();
-	SetActorLocationAndRotation(NedToUe(Model.PosNed), Rot, false, nullptr, ETeleportType::TeleportPhysics);
+	// Teleport only for real jumps: since Unreal 5.9 a teleport also drops the motion vectors, and doing it every frame
+	// left the flying aircraft jagged and smeared under TSR (Henry).
+	SetActorLocationAndRotation(NedToUe(Model.PosNed), Rot, false, nullptr, bJump ? ETeleportType::TeleportPhysics : ETeleportType::None);
 }
 
 void ACessnaPawn::RotatePart(UStaticMeshComponent* C, const FVector& Axis, float Deg)
@@ -885,6 +1010,12 @@ void ACessnaPawn::AnimateCockpit(float Dt)
 
 void ACessnaPawn::AnimateParts(float Dt)
 {
+	if (Model.bJet)
+	{
+		if (CockpitFill) CockpitFill->SetVisibility(false);
+		Eurofighter->Animate(Dt, Model, InCockpitView(), AFlightDayNight::NightFactor);
+		return;
+	}
 	AnimateCockpit(Dt);
 	const FFlightControls& C = Model.Controls;
 	// +angle about +Y raises the trailing edge, +angle about +Z moves it to the left.
@@ -924,8 +1055,19 @@ void ACessnaPawn::UpdateShots(float Dt)
 		if (S.bPlane)
 		{
 			Model.ResetAirborne(S.PlaneNed, S.PlaneHeading, 50.f);
-			Model.Attitude = FQuat(FVector(0, 0, 1), FMath::DegreesToRadians(S.PlaneHeading)) * FQuat(FVector(1, 0, 0), FMath::DegreesToRadians(S.PlaneBank));
+			Model.Attitude = FQuat(FVector(0, 0, 1), FMath::DegreesToRadians(S.PlaneHeading)) * FQuat(FVector(0, 1, 0), FMath::DegreesToRadians(S.PlanePitch)) * FQuat(FVector(1, 0, 0), FMath::DegreesToRadians(S.PlaneBank));
 			Model.EngineRpm = 2400.f;
+			if (Model.bJet)
+			{
+				// photo names set the scene: _ab = afterburner, _gear = landing gear down, _brake = airbrake
+				Model.AlphaDeg = 4.f;
+				Model.IasMs = 180.f;
+				Model.EngineRpm = 96.f;
+				Model.Spool = 0.9f;
+				Model.Afterburner = S.Name.Contains(TEXT("_ab")) ? 1.f : 0.f;
+				Model.GearActual = S.Name.Contains(TEXT("_gear")) ? 1.f : 0.f;
+				Model.AirbrakeActual = S.Name.Contains(TEXT("_brake")) ? 1.f : 0.f;
+			}
 			SyncTransform();
 			SetActorHiddenInGame(false);
 		}
@@ -997,7 +1139,9 @@ void ACessnaPawn::CalcCamera(float DeltaTime, FMinimalViewInfo& Out)
 	if (Shots.IsValidIndex(ShotIndex) && Shots[ShotIndex].Name.Contains(TEXT("cockpit")))
 	{
 		const FTransform Tc = GetActorTransform();
-		Out.Location = Tc.TransformPosition(EyePoint);
+		FVector Eye = PilotEye();
+		if (!Model.bJet && Shots[ShotIndex].EyeHeight > 0.f) Eye.Z = Shots[ShotIndex].EyeHeight;
+		Out.Location = Tc.TransformPosition(Eye);
 		Out.Rotation = (Tc.GetRotation() * Shots[ShotIndex].CamRot.Quaternion()).Rotator();
 		Out.FOV = Shots[ShotIndex].Fov;
 		return;
@@ -1016,8 +1160,8 @@ void ACessnaPawn::CalcCamera(float DeltaTime, FMinimalViewInfo& Out)
 	{
 	case EFlightCamera::Cockpit:
 	{
-		Out.Location = T.TransformPosition(EyePoint);
-		const FQuat Look = FRotator(-LookPitch, LookYaw, 0).Quaternion();
+		Out.Location = T.TransformPosition(PilotEye());
+		const FQuat Look = FRotator(-LookPitch - (Model.bJet ? 9.f : CockpitTilt), LookYaw, 0).Quaternion();   // jet: displays in sight
 		Out.Rotation = (T.GetRotation() * Look).Rotator();
 		Out.FOV = CockpitFov;
 		break;
@@ -1029,7 +1173,7 @@ void ACessnaPawn::CalcCamera(float DeltaTime, FMinimalViewInfo& Out)
 		// the camera's offset from the aircraft is smoothed, not its world position: a world-space lag grew with the
 		// speed (14 m at 55 m/s) and one long frame snapped it shut, so the aircraft jumped closer and then drifted
 		// back (Henry, tour video). ChaseLoc now holds the smoothed offset.
-		const FVector WantOff = -Flat * 1300.f + FVector(0, 0, 350.f);
+		const FVector WantOff = Model.bJet ? -Flat * 2300.f + FVector(0, 0, 520.f) : -Flat * 1300.f + FVector(0, 0, 350.f);
 		if (!bChaseInit) { ChaseLoc = WantOff; bChaseInit = true; }
 		ChaseLoc = FMath::VInterpTo(ChaseLoc, WantOff, FMath::Min(DeltaTime, 1.f / 30.f), 2.5f);
 		Out.Location = Loc + ChaseLoc;

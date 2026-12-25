@@ -4,6 +4,8 @@
 
 class FSocket;
 class FFlightModel;
+class FJetModel;
+#include "JetSeatCues.h"
 
 /**
  * Streams the aircraft's motion to the SpeedSeat backend as an F1 25-shaped motion packet
@@ -12,7 +14,9 @@ class FFlightModel;
  *
  * "Car-equivalent" cues: nose up = accelerating car (seat tilts back), right bank = car
  * turning left (seat lowers its right side). Gains in <Saved>/settings.ini [telemetry].
- * Pausing / crashing / resetting fades the cues to neutral over one second.
+ * Crashing / resetting fades the cues to neutral over one second. While the game is paused (Esc menu) no packets
+ * are sent at all, so the seat stays still; after the pause the cues fade in from neutral. The same after the start:
+ * nothing is sent until the game has finished loading and runs smoothly.
  */
 class SPEEDSEATFLIGHT_API FSpeedSeatTelemetry
 {
@@ -42,8 +46,11 @@ public:
 	TAtomic<bool> bLastSendOk{ false };
 
 	void LoadSettings();
-	/** bLive = false while paused / crashed: fade to neutral. PosUe in cm (for teleport detection). */
-	void Tick(float Dt, const FFlightModel& Model, bool bLive, const FVector& PosUe);
+	/** bLive = false while crashed: fade to neutral. bPaused = true while the game is paused: send nothing.
+	 *  PosUe in cm (for teleport detection). */
+	void Tick(float Dt, const FFlightModel& Model, bool bLive, bool bPaused, const FVector& PosUe);
+	/** Set while the Eurofighter is flown: its cues go through FJetSeatCues, which limits their size and speed. */
+	const FJetModel* Jet = nullptr;
 
 	static constexpr uint16 PacketFormat = 2172; // "Cessna 172": >= 2023 -> F1 25 layout in the backend
 
@@ -66,6 +73,7 @@ private:
 	float Bump = 0.f;
 	float BuffetPhase = 0.f;
 
+	FJetSeatCues JetCues;
 	FVector2D LiveCues(const FFlightModel& M) const;
 	void Send(const FFlightModel& M, const FVector2D& Cues);
 
@@ -82,5 +90,12 @@ private:
 	uint32 SendCount = 0;
 	double SendStart = 0.0;
 	float OffTime = 0.f;          // seconds since "Sitz: aus": fade to neutral first, then stop
+	bool bPausedState = false;    // game paused: the sender thread has nothing to send
+	// after the start: wait until no frame took longer than WarmUpMaxFrame for WarmUpSmoothTime, at most WarmUpLimit
+	static constexpr double WarmUpMaxFrame = 0.08;
+	static constexpr double WarmUpSmoothTime = 3.0;
+	static constexpr double WarmUpLimit = 30.0;
+	bool bWarmedUp = false;
+	double FirstTick = 0.0, LastTick = 0.0, SmoothSince = 0.0;
 	void SendLatest();
 };
