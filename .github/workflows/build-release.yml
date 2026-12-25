@@ -97,7 +97,9 @@ jobs:
       env:
         GH_TOKEN: ${{ github.token }}
       run: |
-        DRAFT=""
-        if [ "${GITHUB_REF}" != "refs/heads/main" ]; then DRAFT="--draft"; fi
-        gh release create "${VERSION}" --title "Release ${VERSION}" --target "${GITHUB_SHA}" --generate-notes ${DRAFT} \
+        # On main the tag goes to the tip of main. An explicit --target needs extra rights as soon
+        # as the commit changes a workflow file, so only the drafts for testing use it.
+        OPTIONS=""
+        if [ "${GITHUB_REF}" != "refs/heads/main" ]; then OPTIONS="--draft --target ${GITHUB_SHA}"; fi
+        gh release create "${VERSION}" --title "Release ${VERSION}" --generate-notes ${OPTIONS} \
           backend/publish/speedseat.exe backend/firmware.bin release/*.zip
