@@ -152,6 +152,54 @@ bool FJeepSeatTest::RunTest(const FString&)
 	return true;
 }
 
+/** The same banked right-hand curve (24 deg, radius 50 m): slowly the seat leans right, at the fitting speed not at all, fast left. */
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FJeepBankTest, "SpeedSeat.Jeep.BankedCurve", JeepFlags)
+bool FJeepBankTest::RunTest(const FString&)
+{
+	constexpr float R = 50.f, Dt = 1.f / 60.f;
+	const float K = FMath::Tan(FMath::DegreesToRadians(24.f)), Fair = FMath::Sqrt(R * 9.81f * K);
+	float Last = 99.f;
+	for (float Speed = 5.f; Speed <= 21.f; Speed += 2.f)
+	{
+		FPlayerModel M;
+		M.SetCraft(ECraft::Jeep);
+		M.GroundQuery = [K](const FVector& P)
+		{
+			const float Out = FMath::Max(float(FVector2D(P.X, P.Y).Size()), 1.f);
+			FGroundSample G;
+			G.GroundDown = -100.f - Out * K;
+			G.Normal = FVector(-K * P.X / Out, -K * P.Y / Out, -1.f).GetSafeNormal();
+			G.bRunway = true;
+			return G;
+		};
+		M.ResetOnRunway(FVector(0, -R, -100.f - R * K), 0.f);
+		M.Controls = FFlightControls();
+		M.VelBody.X = Speed;
+		FVector Lp(0, 0, -1), Sum(0, 0, 0);
+		float V = 0.f;
+		int32 N = 0;
+		for (float T = 0.f; T < 14.f; T += Dt)
+		{
+			float Roll, Pitch, Heading;
+			M.GetEulerDeg(Roll, Pitch, Heading);
+			const float Out = float(FVector2D(M.PosNed.X, M.PosNed.Y).Size());
+			const float Err = FMath::UnwindDegrees(FMath::RadiansToDegrees(FMath::Atan2(float(M.PosNed.X), -float(M.PosNed.Y))) + (Out - R) * 4.f - Heading);
+			M.Controls.Aileron = FMath::Clamp((3.f + Err * 0.8f) / 32.f * (1.f + Speed * Speed / 169.f), -1.f, 1.f);
+			M.Controls.Throttle = FMath::Clamp((Speed - float(M.VelBody.X)) * 0.5f + 0.08f, 0.f, 1.f);
+			M.Step(Dt);
+			Lp += (M.SpecificForceAvg - Lp) * 0.4f;
+			if (T > 7.f) { Sum += Lp; V += float(M.VelBody.X); ++N; }
+		}
+		V /= N;
+		const float Side = float(FJetSeatCues::Car(Sum / float(N), FSeatGains()).X);
+		AddInfo(FString::Printf(TEXT("%.0f km/h (level at %.0f): seat side %+.2f"), V * 3.6f, Fair * 3.6f, Side));
+		TestTrue(TEXT("slow = right, fitting = level, fast = left"), V < Fair - 1.5f ? Side > 0.f : V > Fair + 1.5f ? Side < 0.f : FMath::Abs(Side) < 0.5f);
+		TestTrue(TEXT("steadily from right to left"), Side < Last);
+		Last = Side;
+	}
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FJeepSoundTest, "SpeedSeat.Jeep.Sound", JeepFlags)
 bool FJeepSoundTest::RunTest(const FString&)
 {
