@@ -234,5 +234,8 @@ void FToyModel::SubStepOnce(float H)
 	AlphaDeg = BetaDeg = 0.f;
 	// felt acceleration; the hit itself reaches the seat as a small, bounded jolt (ImpactCount)
 	const FVector Felt = ((V - V0) / H / G).GetClampedToMaxSize(3.f);
-	SpecificForceBody = Attitude.UnrotateVector(Felt - FVector(0, 0, 1));
+	// the seat shows the attitude like in the Cessna: the sideways shove of a bump would tilt it against the bank for a moment
+	const FVector Level = Attitude.UnrotateVector(FVector(0, 0, -1));
+	SpecificForceBody = Level + Attitude.UnrotateVector(Felt);
+	if (SinceImpact < 1.f) SpecificForceBody.Y = Level.Y * 0.1;
 }
