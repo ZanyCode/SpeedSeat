@@ -1888,10 +1888,10 @@ def main():
         setup_nanite(mesh, 0.3)
     rocks_coast = veg["coast_rocks_01"] + veg["coast_rocks_02"] + veg["coast_land_rocks_02"]
     layers = [
-        layer("beach palms", P("SM_Palm_A", "SM_Palm_B", "SM_Palm_C", "SM_Palm_D"), 1400, BEACH, smin=0.85, smax=1.2, clump=0.25, noise=60, collide=True, tilt=12),
+        layer("beach palms", P("SM_Palm_A", "SM_Palm_B", "SM_Palm_C", "SM_Palm_D"), 3200, BEACH, smin=0.85, smax=1.2, clump=0.25, noise=60, collide=True, tilt=12),
         layer("rainforest canopy", P("SM_RainTree_A", "SM_RainTree_B", "SM_RainTree_C"), 2600, RAIN, smin=0.8, smax=1.3, clump=0.15, noise=90, collide=True, slope=42),
         layer("rainforest emergents", P("SM_Kapok"), 45, RAIN, smin=0.8, smax=1.2, clump=0.0, collide=True, cull=8000),
-        layer("rainforest palms", P("SM_Palm_B", "SM_Palm_D"), 250, RAIN, smin=1.0, smax=1.4, collide=True, tilt=6),
+        layer("rainforest palms", P("SM_Palm_B", "SM_Palm_D"), 600, RAIN, smin=1.0, smax=1.4, collide=True, tilt=6),
         layer("flame trees", P("SM_FlameTree"), 18, GRASS, smin=0.9, smax=1.3, clump=0.0, collide=True, cull=6000),
         layer("understory", P("SM_TreeFern_A", "SM_Banana_A", "SM_Bush_A", "SM_Bush_B"), 1800, RAIN, smin=0.8, smax=1.3, cull=900, slope=45),
         layer("ferns", P("SM_Fern"), 3500, RAIN, smin=0.8, smax=1.5, cull=350, shadow=False, align=0.6, slope=50),
@@ -1912,13 +1912,13 @@ def main():
         layer("beach bushes", P("SM_Bush_B"), 800, BEACH, hmin=2.6, smin=0.4, smax=0.9, clump=0.6, noise=50, cull=700),
         layer("mangroves", P("SM_Mangrove_A", "SM_Mangrove_B"), 3500, MANG, smin=0.8, smax=1.3, clump=0.1, hmin=-1.2, hmax=2.0, water=True, collide=True),
         layer("grassland", P("SM_Grass"), 9000, GRASS, smin=0.8, smax=1.4, cull=350, shadow=False, align=0.8, sink=3),
-        layer("grassland trees", P("SM_RainTree_B", "SM_Palm_A"), 40, GRASS, clump=0.0, collide=True),
+        layer("grassland trees", P("SM_RainTree_B", "SM_Palm_A", "SM_Palm_B", "SM_Palm_C"), 110, GRASS, clump=0.0, collide=True),
         layer("plantation banana", P("SM_Banana_A", "SM_Banana_B"), 1500, PLANT, clump=0.5, noise=70, cull=3000),
         layer("plantation cane", P("SM_Cane"), 5000, PLANT, clump=0.6, noise=50, cull=800, shadow=False),
         layer("lava stones", basalt, 26000, LAVA, smin=0.16, smax=0.75, clump=0.55, noise=35, cull=450, shadow=False, align=0.5, tilt=40, slope=65, sink=8),
         layer("lava boulders", basalt, 1500, LAVA, smin=0.9, smax=2.8, clump=0.45, noise=90, cull=2500, collide=True, align=0.4, tilt=35, slope=60, sink=35),
         layer("coast rocks", rocks_coast, 22, None, hmin=-1.0, hmax=6.0, minslope=12.0, slope=70, smin=0.12, smax=0.3, clump=0.6, noise=200, collide=True, align=0.6),
-        layer("cay palms", P("SM_Palm_A", "SM_Palm_B", "SM_Palm_C"), 60, BEACH, power=0.5, smin=0.9, smax=1.2, clump=0.0, collide=True, tilt=15),
+        layer("cay palms", P("SM_Palm_A", "SM_Palm_B", "SM_Palm_C"), 150, BEACH, power=0.5, smin=0.9, smax=1.2, clump=0.0, collide=True, tilt=15),
     ]
     if QUICK:
         for L in layers:

@@ -160,14 +160,14 @@ def palm(name, height, lean, seed, lod=0):
         t = i / n
         off = lean * height * (t ** 1.7)
         pts.append((math.cos(lean_dir) * off, math.sin(lean_dir) * off, height * t))
-        radii.append(0.22 * (1 - 0.35 * t) + (0.08 if i == 0 else 0))
+        radii.append(0.3 * (1 - 0.35 * t) + (0.1 if i == 0 else 0))
     b.tube(pts, radii, "M_PalmTrunk", 10 if not lod else 5, 0.25)
     top = Vector(pts[-1])
     nf = random.randint(15, 19)
     for k in range(nf):
         az = 2 * math.pi * k / nf + random.uniform(-0.15, 0.15)
-        up = random.uniform(-0.2, 0.75)  # initial elevation
-        L = random.uniform(4.0, 5.2)
+        up = random.uniform(-0.1, 0.8)  # initial elevation
+        L = random.uniform(5.6, 7.0)   # mature coconut palm: fronds 5-6 m and more (Henry: palms looked puny next to the trees)
         segs = 9 if not lod else 3
         path, widths = [], []
         d = Vector((math.cos(az) * math.cos(up), math.sin(az) * math.cos(up), math.sin(up)))
@@ -175,8 +175,8 @@ def palm(name, height, lean, seed, lod=0):
         for s in range(segs + 1):
             t = s / segs
             path.append(p.copy())
-            widths.append(1.5 * math.sin(math.pi * (0.12 + 0.88 * t)) ** 0.5 + 0.05)
-            d = (d + Vector((0, 0, -0.22 - 0.1 * random.random()))).normalized()
+            widths.append(2.0 * math.sin(math.pi * (0.12 + 0.88 * t)) ** 0.5 + 0.05)
+            d = (d + Vector((0, 0, -0.13 - 0.07 * random.random()))).normalized()   # arching out, not hanging
             p = p + d * (L / segs)
         side = Vector((-math.sin(az), math.cos(az), 0))
         b.strip(path, widths, Vector((0, 0, 1)).cross(side), "M_LeafPalm", random.uniform(-0.6, 0.6))
@@ -184,7 +184,7 @@ def palm(name, height, lean, seed, lod=0):
         return b
     for k in range(random.randint(3, 7)):
         a = random.uniform(0, 2 * math.pi)
-        b.sphere((top.x + 0.28 * math.cos(a), top.y + 0.28 * math.sin(a), top.z - 0.35 - random.uniform(0, 0.2)), 0.13, "M_Coconut")
+        b.sphere((top.x + 0.36 * math.cos(a), top.y + 0.36 * math.sin(a), top.z - 0.4 - random.uniform(0, 0.25)), 0.16, "M_Coconut")
     return b
 
 
@@ -367,8 +367,8 @@ def main():
     reset()
     M = mats()
     plants = {
-        "SM_Palm_A": palm("A", 11.0, 0.18, 1), "SM_Palm_B": palm("B", 13.5, 0.32, 2), "SM_Palm_C": palm("C", 8.5, 0.08, 3),
-        "SM_Palm_D": palm("D", 15.0, 0.45, 4),
+        "SM_Palm_A": palm("A", 16.0, 0.18, 1), "SM_Palm_B": palm("B", 19.0, 0.32, 2), "SM_Palm_C": palm("C", 12.5, 0.08, 3),
+        "SM_Palm_D": palm("D", 22.0, 0.45, 4),
         "SM_RainTree_A": broadleaf("A", 22, 9.0, "M_LeafCluster", 10, 75), "SM_RainTree_B": broadleaf("B", 18, 7.5, "M_LeafCluster2", 11, 70),
         "SM_RainTree_C": broadleaf("C", 26, 10.0, "M_LeafCluster", 12, 90),
         "SM_Kapok": broadleaf("K", 38, 13.0, "M_LeafCluster2", 13, 90, buttress=True, flat=True),
@@ -383,8 +383,8 @@ def main():
     }
     # far models (static mesh LOD 1, attached in build_level.py): the trees stay visible across the whole island
     far = {
-        "SM_Palm_A": lambda: palm("A", 11.0, 0.18, 1, lod=1), "SM_Palm_B": lambda: palm("B", 13.5, 0.32, 2, lod=1),
-        "SM_Palm_C": lambda: palm("C", 8.5, 0.08, 3, lod=1), "SM_Palm_D": lambda: palm("D", 15.0, 0.45, 4, lod=1),
+        "SM_Palm_A": lambda: palm("A", 16.0, 0.18, 1, lod=1), "SM_Palm_B": lambda: palm("B", 19.0, 0.32, 2, lod=1),
+        "SM_Palm_C": lambda: palm("C", 12.5, 0.08, 3, lod=1), "SM_Palm_D": lambda: palm("D", 22.0, 0.45, 4, lod=1),
         "SM_RainTree_A": lambda: broadleaf("A", 22, 9.0, "M_LeafCluster", 10, 75, lod=1),
         "SM_RainTree_B": lambda: broadleaf("B", 18, 7.5, "M_LeafCluster2", 11, 70, lod=1),
         "SM_RainTree_C": lambda: broadleaf("C", 26, 10.0, "M_LeafCluster", 12, 90, lod=1),

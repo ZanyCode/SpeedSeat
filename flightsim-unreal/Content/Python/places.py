@@ -709,15 +709,24 @@ def build(ctx):
     palms_ = [veg_[n_] for n_ in ("SM_Palm_A", "SM_Palm_B") if veg_.get(n_)]
     pr = random.Random(4712)
     n_belt = 0
-    for (bx, by, sea) in lay.get("palm_belt", []) if palms_ else []:
-        lean = pr.uniform(6, 22)
-        # spin the crown about the trunk first, then lean the trunk towards the sea (pitch < 0 tilts +Z towards +X)
-        r_ = unreal.MathLibrary.compose_rotators(unreal.Rotator(roll=0, pitch=0, yaw=pr.uniform(0, 360)),
-                                                 unreal.Rotator(roll=0, pitch=-lean, yaw=sea + pr.uniform(-25, 25)))
-        sc = pr.uniform(1.05, 1.5)
-        inst(pr.choice(palms_), (bx * 100, by * 100, (H(bx, by) - 0.3) * 100), r_.yaw, (sc, sc, sc), folder="Places/PalmBelt",
-             collide=True, pitch=r_.pitch, roll=r_.roll)
-        n_belt += 1
+    lot_xy = [(l_["x"], l_["y"]) for l_ in lay.get("lots", [])]
+    for (bx0, by0, sea) in lay.get("palm_belt", []) if palms_ else []:
+        # every belt palm stands in a small group: up to two more palms 4-8 m away (Henry: many more palms)
+        spots = [(bx0, by0)]
+        for _ in range(pr.choice((0, 1, 1, 2))):
+            a_, r0 = pr.uniform(0, 2 * math.pi), pr.uniform(4.0, 8.0)
+            qx, qy = bx0 + math.cos(a_) * r0, by0 + math.sin(a_) * r0
+            if 0.8 < H(qx, qy) < 11 and all(math.hypot(qx - lx, qy - ly) > 14 for lx, ly in lot_xy):
+                spots.append((qx, qy))
+        for bx, by in spots:
+            lean = pr.uniform(6, 22)
+            # spin the crown about the trunk first, then lean the trunk towards the sea (pitch < 0 tilts +Z towards +X)
+            r_ = unreal.MathLibrary.compose_rotators(unreal.Rotator(roll=0, pitch=0, yaw=pr.uniform(0, 360)),
+                                                     unreal.Rotator(roll=0, pitch=-lean, yaw=sea + pr.uniform(-25, 25)))
+            sc = pr.uniform(0.9, 1.3)
+            inst(pr.choice(palms_), (bx * 100, by * 100, (H(bx, by) - 0.3) * 100), r_.yaw, (sc, sc, sc), folder="Places/PalmBelt",
+                 collide=True, pitch=r_.pitch, roll=r_.roll)
+            n_belt += 1
     log(f"palm belt: {n_belt} palms")
 
     # ------------------------------------------------------------------ cays (content R11.5) ---
@@ -750,7 +759,7 @@ def build(ctx):
             out_ = math.degrees(math.atan2(py_ - ccy, px_ - ccx))
             r_ = unreal.MathLibrary.compose_rotators(unreal.Rotator(roll=0, pitch=0, yaw=cr_.uniform(0, 360)),
                                                      unreal.Rotator(roll=0, pitch=-34, yaw=out_))
-            inst(palms_[0], (px_ * 100, py_ * 100, (H(px_, py_) - 0.4) * 100), r_.yaw, (1.35, 1.35, 1.35), folder="Places/Cays",
+            inst(palms_[0], (px_ * 100, py_ * 100, (H(px_, py_) - 0.4) * 100), r_.yaw, (1.1, 1.1, 1.1), folder="Places/Cays",
                  collide=True, pitch=r_.pitch, roll=r_.roll)
             n_cp += 1
         # driftwood logs and washed-up crates on the beach
