@@ -17,14 +17,14 @@
 namespace
 {
 	using HudText::EWeight;
-	const FLinearColor Accent(1.f, 0.56f, 0.08f);
+	const FLinearColor Accent(1.f, 0.40f, 0.03f);
 	const FLinearColor AccentDeep(1.f, 0.30f, 0.02f);
 	const FLinearColor White(1.f, 1.f, 1.f);
 	const FLinearColor Dim(0.50f, 0.58f, 0.68f);
 	const FLinearColor Warn(1.f, 0.09f, 0.06f);
 	const FLinearColor Good(0.14f, 0.90f, 0.36f);
-	const FLinearColor GlassTop(0.020f, 0.032f, 0.052f), GlassBottom(0.006f, 0.010f, 0.018f);   // panels
-	const FLinearColor KeyTop(0.050f, 0.074f, 0.112f), KeyBottom(0.030f, 0.046f, 0.074f);       // buttons
+	const FLinearColor GlassTop(0.0070f, 0.0120f, 0.0210f), GlassBottom(0.0020f, 0.0035f, 0.0070f);   // panels
+	const FLinearColor KeyTop(0.026f, 0.042f, 0.070f), KeyBottom(0.014f, 0.024f, 0.042f);       // buttons
 	const FLinearColor Ink(0.012f, 0.010f, 0.008f);                                             // text on the accent colour
 
 	FLinearColor Fade(FLinearColor C, float A) { C.A *= A; return C; }
@@ -181,7 +181,7 @@ void AFlightHUD::Button(const FString& Label, FName Id, float X, float Y, float 
 	const bool bHover = Hovered(X, Y, W, H);
 	FCanvasPen Pen;
 	const float R = FMath::Min(9.f, H * 0.5f) * Scale, Px = X * Scale, Py = Y * Scale, Pw = W * Scale, Ph = H * Scale;
-	if (bActive) Pen.RoundBox(Px, Py, Pw, Ph, R, bHover ? FLinearColor(1.f, 0.66f, 0.18f) : Accent, bHover ? Accent : FLinearColor(0.95f, 0.40f, 0.03f));
+	if (bActive) Pen.RoundBox(Px, Py, Pw, Ph, R, bHover ? FLinearColor(1.f, 0.52f, 0.10f) : Accent, bHover ? Accent : FLinearColor(0.92f, 0.26f, 0.012f));
 	else
 	{
 		Pen.RoundBox(Px, Py, Pw, Ph, R, bHover ? KeyTop * 2.2f : KeyTop, bHover ? KeyBottom * 2.2f : KeyBottom);
@@ -797,7 +797,8 @@ void AFlightHUD::DrawMenu(ACessnaPawn* P)
 	const bool bWide = Page == EPage::Controls;
 	const float Px = bWide ? X - 190 : X - 40, Pw = bWide ? 1220 : 920;
 	float Y = 120;
-	Panel(Px, 74, Pw, 968, 0.94f);
+	const float Ph = Page == EPage::Controls ? 920.f : Page == EPage::Choose ? 812.f : Page == EPage::Main ? 700.f : Page == EPage::Start ? 600.f : 560.f;
+	Panel(Px, 74, Pw, Ph, 0.95f);
 	{
 		const float T = Label(TEXT("SPEEDSEAT"), X, Y - 8, 34, White, true, 0.f, 0.f, 3.f);
 		Label(TEXT("FLIGHT"), X + T + 8, Y - 8, 34, Accent, true, 0.f, 0.f, 3.f);
@@ -1053,7 +1054,7 @@ void AFlightHUD::DrawControlsPage(ACessnaPawn* P, float X, float Y)
 		Bar.Flush(Canvas);
 		FitText(FString::Printf(TEXT("Doppelt belegt: %s.  Zum Ändern auf ein rotes Feld klicken."), *S), X + 12, Y + 5, 1136, White, 1.f);
 	}
-	else FitText(TEXT("Zum Ändern auf ein Feld klicken und dann die neue Taste drücken. Was du gerade benutzt, leuchtet gruen."), X, Y + 5, 1160, White, 1.f);
+	else FitText(TEXT("Zum Ändern auf ein Feld klicken und dann die neue Taste drücken. Was du gerade benutzt, leuchtet grün."), X, Y + 5, 1160, White, 1.f);
 	Y += 42;
 
 	const TArray<FString> Wheels = In.WheelNames();

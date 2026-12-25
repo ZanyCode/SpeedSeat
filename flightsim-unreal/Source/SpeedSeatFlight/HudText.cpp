@@ -1,6 +1,7 @@
 #include "HudText.h"
 #include "CanvasItem.h"
 #include "Engine/Canvas.h"
+#include "Engine/Font.h"
 #include "Fonts/CompositeFont.h"
 #include "Fonts/FontMeasure.h"
 #include "Fonts/SlateFontInfo.h"
@@ -37,6 +38,20 @@ namespace HudText
 			return Font;
 		}
 
+		/** A canvas text without a UFont draws nothing. Only its type matters here, the glyphs come from Info(). */
+		const UFont* Carrier()
+		{
+			static const UFont* Font = []()
+			{
+				UFont* F = NewObject<UFont>(GetTransientPackage(), NAME_None, RF_Transient);
+				F->FontCacheType = EFontCacheType::Runtime;
+				F->RuntimeFontSource = ERuntimeFontSource::CoreStyleDefault;
+				F->AddToRoot();
+				return F;
+			}();
+			return Font;
+		}
+
 		FSlateFontInfo Info(float Px, EWeight W)
 		{
 			// Slate sizes are points at 96 dpi. Whole pixels, so shrinking text does not fill the glyph atlas with sizes.
@@ -57,8 +72,8 @@ namespace HudText
 			auto Item = [&](float Dx, float Dy, const FLinearColor& C)
 			{
 				FCanvasTextItem T(FVector2D(FMath::RoundToFloat(X) + Dx, FMath::RoundToFloat(Top) + Dy), FText::FromString(S), F, C);
+				T.Font = Carrier();
 				T.HorizSpacingAdjust = Spacing;
-				T.BlendMode = SE_BLEND_Translucent;
 				Canvas->DrawItem(T);
 			};
 			if (Shadow > 0.f)
