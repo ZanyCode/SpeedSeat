@@ -13,7 +13,7 @@ class FJetModel;
  * exactly like the Godot version (flightsim/scripts/telemetry/speedseat_telemetry.gd).
  *
  * "Car-equivalent" cues: nose up = accelerating car (seat tilts back), right bank = car
- * turning left (seat lowers its right side). Gains in <Saved>/settings.ini [telemetry].
+ * turning left (seat lowers its right side). The jeep sends the forces of a real car instead (FJetSeatCues::Car). Gains in <Saved>/settings.ini [telemetry].
  * Crashing / resetting fades the cues to neutral over one second. While the game is paused (Esc menu) no packets
  * are sent at all, so the seat stays still; after the pause the cues fade in from neutral. The same after the start:
  * nothing is sent until the game has finished loading and runs smoothly.
@@ -51,6 +51,8 @@ public:
 	void Tick(float Dt, const FFlightModel& Model, bool bLive, bool bPaused, const FVector& PosUe);
 	/** Set while the Eurofighter is flown: the same cues as in the Cessna, but without jumps (FJetSeatCues::Limited). */
 	const FJetModel* Jet = nullptr;
+	/** Set while the jeep is driven: the seat shows the forces, not the position. No jumps either. */
+	bool bJeep = false;
 
 	static constexpr uint16 PacketFormat = 2172; // "Cessna 172": >= 2023 -> F1 25 layout in the backend
 

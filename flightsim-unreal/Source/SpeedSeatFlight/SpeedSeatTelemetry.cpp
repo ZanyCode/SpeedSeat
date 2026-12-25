@@ -215,7 +215,8 @@ void FSpeedSeatTelemetry::LoadSettings()
 FVector2D FSpeedSeatTelemetry::LiveCues(const FFlightModel& M) const
 {
 	// Lp2: filtered specific force, g, body NED (x fwd, y right, z down)
-	const FVector2D Flight = FJetSeatCues::Attitude(M, Lp2, { PitchGain, RollGain, LongitudinalForceGain, LateralForceGain }, Jet != nullptr);
+	const FSeatGains Gains = { PitchGain, RollGain, LongitudinalForceGain, LateralForceGain };
+	const FVector2D Flight = bJeep ? FJetSeatCues::Car(Lp2, Gains) : FJetSeatCues::Attitude(M, Lp2, Gains, Jet != nullptr);
 	const float Longitudinal = float(Flight.Y) * PitchSign, Lateral = float(Flight.X) * RollSign;
 	// touchdown bump (nose-down jolt) and stall buffet on top
 	const float Buffet = M.StallWarning > 0.3f && !M.bOnGround ? BuffetGain * M.StallWarning * FMath::Sin(BuffetPhase) : 0.f;
@@ -311,12 +312,12 @@ void FSpeedSeatTelemetry::Tick(float Dt, const FFlightModel& Model, bool bLive, 
 	// the newest packet is built every frame; FSendThread sends it at RateHz
 
 	FVector2D Target = FVector2D::ZeroVector;
-	if (bLiveState) Target = LiveCues(Model);   // the same for both aircraft
+	if (bLiveState) Target = LiveCues(Model);
 	const FVector2D Before = Out;
 	const float T = FMath::SmoothStep(0.f, 1.f, Fade);
 	Out = FMath::Lerp(From, Target, T);
 	if (BoundedTime > 0.f && !Jet) Out = FJetSeatCues::Bounded(Dt, Before, Out);
-	if (Jet) Out = FJetSeatCues::Limited(Dt, Before, Out);   // also while fading and after changing from the Cessna
+	if (Jet || bJeep) Out = FJetSeatCues::Limited(Dt, Before, Out);   // also while fading and after changing from the Cessna
 	LastLateral = Out.X;
 	LastLongitudinal = Out.Y;
 	Send(Model, Out);

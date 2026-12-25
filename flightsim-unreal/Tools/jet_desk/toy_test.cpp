@@ -1,0 +1,86 @@
+// Model plane: flies itself, turns tightly, bounces off everything and gets away again, never NaN, never below ground.
+#include "PlayerModel.h"
+#include "JetSeatCues.h"
+#include <cstdio>
+static int Bad = 0;
+#define CHECK(c, ...) do { const bool bPass = (c); if (!bPass) ++Bad; printf("%s ", bPass ? "ok  " : "FAIL"); printf(__VA_ARGS__); printf("\n"); } while (0)
+
+struct Trunk { double X, Y, R; };
+struct World
+{
+	std::vector<Trunk> Trunks;
+	std::vector<std::pair<FVector, double>> Walls;    // free side: dot(N, P) > D
+	std::function<float(double, double)> Down = [](double, double) { return 0.f; };
+	bool bWater = false;
+	bool Ball(const FVector& P, const FVector& V, float R, FObstacleHit& H) const
+	{
+		double Best = 0; bool b = false;
+		auto Take = [&](const FVector& N, double Depth) { if (Depth > Best) { Best = Depth; H.Normal = N; H.Depth = float(Depth); b = true; } };
+		for (auto& T : Trunks) { FVector D(P.X - T.X, P.Y - T.Y, 0); Take(D.GetSafeNormal(), T.R + R - D.Size()); }
+		for (auto& W : Walls) Take(W.first, R - (FVector::DotProduct(W.first, P) - W.second));
+		return b;
+	}
+	void Attach(FPlayerModel& M)
+	{
+		M.SetCraft(ECraft::Toy);
+		M.bObstaclesNear = true;
+		M.GroundQuery = [this](const FVector& P) { FGroundSample G; G.GroundDown = Down(P.X, P.Y); double e = 0.02;
+			G.Normal = FVector((Down(P.X + e, P.Y) - Down(P.X - e, P.Y)) / (2 * e), (Down(P.X, P.Y + e) - Down(P.X, P.Y - e)) / (2 * e), -1).GetSafeNormal(); G.bWater = bWater; return G; };
+		M.BallQuery = [this](const FVector& P, const FVector& V, float R, FObstacleHit& H) { return Ball(P, V, R, H); };
+	}
+};
+static bool Sane(const FPlayerModel& M) { return std::isfinite(M.PosNed.Size()) && std::isfinite(M.VelBody.Size()) && std::isfinite(M.SpecificForceAvg.Size()) && M.PosNed.Size() < 1e5; }
+
+int main()
+{
+	{	World W; FPlayerModel M; W.Attach(M); M.ResetAirborne(FVector(0, 0, -30), 0, 8); M.Controls.Throttle = 0.4f;
+		for (int i = 0; i < 1200; ++i) M.Step(1 / 60.f);
+		float r, p, h; M.GetEulerDeg(r, p, h);
+		CHECK(std::abs(M.PosNed.Z + 30) < 3 && std::abs(r) < 4 && std::abs(M.PosNed.Y) < 12, "hands off 20 s: height %.1f side %.1f bank %.1f speed %.1f", -M.PosNed.Z, M.PosNed.Y, r, M.IasMs); }
+	for (float Thr : { 0.1f, 0.4f, 1.f })
+	{	World W; FPlayerModel M; W.Attach(M); M.ResetAirborne(FVector(0, 0, -30), 0, 8); M.Controls.Throttle = Thr;
+		for (int i = 0; i < 180; ++i) M.Step(1 / 60.f);
+		M.Controls.Aileron = 1; for (int i = 0; i < 120; ++i) M.Step(1 / 60.f);
+		double y0 = 1e9, y1 = -1e9, z0 = M.PosNed.Z; for (int i = 0; i < 600; ++i) { M.Step(1 / 60.f); y0 = std::min(y0, M.PosNed.Y); y1 = std::max(y1, M.PosNed.Y); }
+		CHECK((y1 - y0) / 2 < 12 && std::abs(M.PosNed.Z - z0) < 5, "full wheel, throttle %.1f: radius %.1f m speed %.1f height change %.1f", Thr, (y1 - y0) / 2, M.IasMs, z0 - M.PosNed.Z); }
+	{	World W; FPlayerModel M; W.Attach(M); M.ResetOnRunway(FVector(0, 0, 0), 0); M.Controls.Throttle = 0.5f; int n = 0;
+		while (n < 600 && M.PosNed.Z > -1) { M.Step(1 / 60.f); ++n; }
+		CHECK(n < 300, "take-off by itself: 1 m high after %.1f s and %.1f m", n / 60.f, M.PosNed.X);
+		M.Controls.Throttle = 0; for (int i = 0; i < 1800; ++i) M.Step(1 / 60.f);
+		CHECK(M.bOnGround && M.IasMs < 0.05f, "lands without power and stands: height %.3f speed %.3f", -M.PosNed.Z, M.IasMs); }
+	for (double Off : { 0.0, 0.05, 0.2, 0.3 }) for (float Thr : { 0.f, 0.4f, 1.f }) for (float Steer : { 0.f, 0.7f })
+	{	World W; W.Trunks.push_back({ 10, Off, 0.25 }); FPlayerModel M; W.Attach(M); M.ResetAirborne(FVector(0, 0, -5), 0, 8); M.Controls.Throttle = Thr;
+		bool s = true; double deep = 0; int hits = 0;
+		for (int i = 0; i < 480; ++i) { if (i > 50) M.Controls.Aileron = Steer; M.Step(1 / 60.f); s &= Sane(M); double d = FVector(M.PosNed.X - 10, M.PosNed.Y - Off, 0).Size(); deep = std::max(deep, 0.37 - d); }
+		double away = FVector(M.PosNed.X - 10, M.PosNed.Y - Off, 0).Size();
+		bool ok = s && deep < 0.1 && (Thr == 0 || Steer != 0 || away > 5); if (!ok || (Off == 0 && Thr > 0.3f && Steer == 0)) CHECK(ok, "trunk offset %.2f throttle %.1f wheel %.1f: %d hits, deepest %.3f m, then %.1f m away", Off, Thr, Steer, M.ImpactCount, deep, away); }
+	{	World W; W.Walls = { { FVector(-1, 0, 0), -10 }, { FVector(0, -1, 0), -3 } }; FPlayerModel M; W.Attach(M); M.ResetAirborne(FVector(0, 0, -5), 20, 8); M.Controls.Throttle = 0.6f;
+		bool s = true; double mx = 0; for (int i = 0; i < 900; ++i) { M.Step(1 / 60.f); s &= Sane(M); mx = std::max({ mx, M.PosNed.X - 10, M.PosNed.Y - 3 }); }
+		CHECK(s && mx <= 0.0 && FVector(M.PosNed.X - 10, M.PosNed.Y - 3, 0).Size() > 6, "corner of two walls: gets out, now %.1f %.1f", M.PosNed.X, M.PosNed.Y); }
+	{	World W; W.Walls = { { FVector(-1, 0, 0), -2 }, { FVector(1, 0, 0), -2 }, { FVector(0, -1, 0), -2 }, { FVector(0, 1, 0), -2 }, { FVector(0, 0, 1), -3 } }; FPlayerModel M; W.Attach(M); M.ResetAirborne(FVector(0, 0, -1), 33, 8);
+		FRandomStream R(5); bool s = true; double mx = 0; float maxg = 0, stuck = 0, worst = 0; FVector last = M.PosNed;
+		for (int i = 0; i < 60 * 300; ++i) { if (i % 40 == 0) { M.Controls.Aileron = R.FRandRange(-1, 1); M.Controls.Elevator = R.FRandRange(-1, 1); M.Controls.Throttle = R.FRandRange(0.2f, 1); M.Controls.Rudder = R.FRandRange(-1, 1); }
+			M.Step(i % 7 ? 1 / 60.f : 1 / 23.f); s &= Sane(M); mx = std::max({ mx, std::abs(M.PosNed.X) - 2, std::abs(M.PosNed.Y) - 2, M.PosNed.Z, -3 - M.PosNed.Z }); maxg = std::max(maxg, float(M.SpecificForceAvg.Size()));
+			stuck = M.IasMs < 0.5f ? stuck + 1 / 60.f : 0; worst = std::max(worst, stuck); }
+		CHECK(s && mx <= 0 && worst < 2, "5 min of wild flying in a 4 m room: outside by %.3f, longest standstill %.1f s, max %.1f g, %d hits", mx, worst, maxg, M.ImpactCount);
+		CHECK(!M.Damage.Any() && !M.bCrashed, "nothing broken"); }
+	for (float Slope : { 0.3f, 1.f, 3.f, 20.f })
+	{	World W; W.Down = [=](double x, double) { return x < 15 ? 0.f : float(-(std::min(x, 40.0) - 15) * Slope); }; FPlayerModel M; W.Attach(M); M.ResetAirborne(FVector(0, 0, -1), 0, 8); M.Controls.Throttle = 0.6f;
+		bool s = true; double under = 0; float still = 0, worst = 0; for (int i = 0; i < 1200; ++i) { M.Step(1 / 60.f); s &= Sane(M); under = std::max(under, M.PosNed.Z - W.Down(M.PosNed.X, 0)); still = M.IasMs < 0.5f ? still + 1 / 60.f : 0; worst = std::max(worst, still); }
+		CHECK(s && under <= 0 && worst < 1.5f, "slope %.1f: under ground %.3f, standstill %.1f s, now %.0f %.0f height %.0f", Slope, under, worst, M.PosNed.X, M.PosNed.Y, -M.PosNed.Z); }
+	{	World W; W.bWater = true; FPlayerModel M; W.Attach(M); M.ResetAirborne(FVector(0, 0, -1), 0, 8); M.Controls.Throttle = 0; for (int i = 0; i < 1200; ++i) M.Step(1 / 60.f);
+		bool f = M.PosNed.Z < 0; M.Controls.Throttle = 0.5f; for (int i = 0; i < 300; ++i) M.Step(1 / 60.f);
+		CHECK(f && !M.bCrashed && M.PosNed.Z < -0.5, "water: floats, then lifts off again to %.1f m", -M.PosNed.Z); }
+	{	// smooth at uneven frame times
+		World W; FPlayerModel M; W.Attach(M); M.ResetAirborne(FVector(0, 0, -30), 0, 8); M.Controls.Throttle = 0.4f; for (int i = 0; i < 300; ++i) M.Step(1 / 60.f);
+		double worst = 0; for (int i = 0; i < 200; ++i) { float d = i % 3 ? 0.0131f : 0.0217f; double x = M.PosNed.X; M.Step(d); worst = std::max(worst, std::abs((M.PosNed.X - x) / d - M.IasMs)); }
+		CHECK(worst < 0.1, "frame judder %.4f m/s", worst); }
+	for (double Off : { 0.0, 0.2, 0.4 })
+	{	// the seat shows the attitude like in the Cessna (bank right = seat right), also while it swings away from a trunk
+		World W; W.Trunks.push_back({ 30, Off, 0.25 }); FPlayerModel M; W.Attach(M); M.ResetAirborne(FVector(0, 0, -5), 0, 8); M.Controls.Throttle = 0.4f; float opp = 0, most = 0;
+		for (int i = 0; i < 900; ++i) { if (i > 600) M.Controls.Aileron = Off > 0.1 ? 0.6f : -0.6f; M.Step(1 / 60.f); float r, p, h; M.GetEulerDeg(r, p, h); const float x = float(FJetSeatCues::Attitude(M, M.SpecificForceAvg, FSeatGains(), true).X);
+			most = std::max(most, std::abs(x)); if (std::abs(r) > 8) opp = std::max(opp, r > 0 ? -x : x); }
+		CHECK(M.ImpactCount > 0 && opp <= 0 && most > 1.5f, "seat leans with the bank after a bump at offset %.1f: against it %.2f, most %.2f", Off, opp, most); }
+	printf("%d failed\n", Bad);
+	return Bad;
+}

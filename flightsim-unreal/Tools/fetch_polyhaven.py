@@ -11,7 +11,12 @@ MODELS = ["island_tree_01", "island_tree_02", "island_tree_03", "jacaranda_tree"
           "coast_rocks_01", "coast_rocks_02", "coast_land_rocks_02", "rock_face_01", "sand_rocks_small_01",
           "modular_wooden_pier"]
 TEXTURES = ["coast_sand_01", "aerial_beach_01", "aerial_grass_rock", "forest_ground_04", "rock_face_03",
-            "asphalt_02", "brown_mud_leaves_01"]
+            "asphalt_02", "brown_mud_leaves_01",
+            # close-up ground (0.3-60 m, model plane and low passes): meadow, leaf litter, red tropical soil, wet mud,
+            # beach sand with shells (real sizes 2 / 1.26 / 2 / 1.3 / 3 m)
+            "forrest_ground_01", "leaves_forest_ground", "red_laterite_soil_stones", "brown_mud_02", "shell_floor_01",
+            # trunks seen close up: broadleaf / mangrove bark, ringed palm trunk, green banana pseudostem
+            "bark_brown_02", "palm_bark", "fever_tree_bark"]
 UA = {"User-Agent": "speedseat-flight-asset-fetch"}
 
 

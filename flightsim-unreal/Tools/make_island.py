@@ -61,11 +61,27 @@ VOLC = (600.0, 900.0)
 Xw = X + noise(3, 5, seed=1) * 520
 Yw = Y + noise(3, 5, seed=2) * 520
 land = 1.0 - np.sqrt((Xw / 2650.0) ** 2 + (Yw / 3650.0) ** 2)
-for (cx, cy, rx, ry, w) in ((-500, -4050, 700, 1100, 0.9), (2300, 2900, 700, 650, 0.8), (-2900, -400, 500, 700, 0.6)):
-    land = np.maximum(land, w * (1 - np.sqrt(((Xw - cx) / rx) ** 2 + ((Yw - cy) / ry) ** 2)))
+
+
+# Soft minimum / maximum (rounding ~100-200 m): with hard ones the shapes met in sharp corners, and the lagoon coast
+# around the airport and the swamp ran in straight arcs with kinks (Henry: the swamp is "sehr eckig").
+def _smin(a, b, k=0.04):
+    return np.minimum(a, b) - k * np.log1p(np.exp(-np.abs(a - b) / k))
+
+
+def _smax(a, b, k=0.03):
+    return -_smin(-a, -b, k)
+
+
+
+# the west spit used to reach past the edge of the 10 km map and was cut off in a straight line there (Henry: "Linie von
+# gestern"); it now ends in a rounded, warped tip well inside the map
+for (cx, cy, rx, ry, w) in ((-500, -3550, 660, 650, 0.9), (2300, 2900, 700, 650, 0.8), (-2900, -400, 500, 700, 0.6)):
+    land = _smax(land, w * (1 - np.sqrt(((Xw - cx) / rx) ** 2 + ((Yw - cy) / ry) ** 2)))
 BAYS = {"lagoon_bay": (-1900, -2100, 950), "north_bay": (2650, -700, 620), "east_cove": (250, 3650, 520), "south_bay": (-2650, 900, 640)}
-for (cx, cy, r) in BAYS.values():
-    land = np.minimum(land, (np.hypot(Xw - cx, Yw - cy) / r - 1.0) * 0.6)
+for _k, (cx, cy, r) in enumerate(BAYS.values()):
+    _bw = 110 * noise(16, 3, seed=167 + _k)     # the bay shores wind instead of following a circle
+    land = _smin(land, ((np.hypot(Xw - cx, Yw - cy) + _bw) / r - 1.0) * 0.6, 0.05)
 
 # runway plain: make sure there is land under it
 RWY = {"center": [-650.0, -2700.0], "heading_deg": 30.0, "length": 1300.0, "width": 30.0, "elevation": 6.0}
@@ -75,7 +91,14 @@ lx = (X - rx) * math.cos(hd) + (Y - ry) * math.sin(hd)
 ly = -(X - rx) * math.sin(hd) + (Y - ry) * math.cos(hd)
 rd = np.hypot(np.maximum(np.abs(lx) - RWY["length"] / 2 - 150, 0), np.maximum(np.abs(ly) - 130, 0))
 blend = 1 - ss(0, 260, rd)
-land = np.maximum(land, (blend - 0.02) * 0.3)
+# The plain around the runway is a rounded rectangle: where it reached the sea the coast and the swamp ran in straight
+# lines with corners (Henry: the swamp is "sehr eckig"). Outside the flat core its edge now meanders (+-230 m).
+_rdn = rd + ss(0, 140, rd) * (160 * noise(9, 3, seed=162) + 70 * noise(28, 2, seed=163))
+blend_c = 1 - ss(0, 260, _rdn)
+land = _smax(land, (blend_c - 0.02) * 0.3, 0.02)
+# nothing ends at the map edge: land stays at least ~600 m inside it
+_edge0 = HALF - np.maximum(np.abs(X), np.abs(Y))
+land = np.minimum(land, (_edge0 - 900 + 300 * noise(7, 3, seed=161)) / 1500)
 
 is_land = land > 0
 coast_d_in = ndimage.distance_transform_edt(is_land) * SPACING
@@ -144,7 +167,8 @@ vb = 1 - ss(250, 520, vdist)
 h = np.where(is_land, h * (1 - vb * 0.75) + vb * 0.75 * np.clip(h, 2.5 + 2.8 * ss(60, 200, coast_d_in), 14), h)
 
 # ---------------------------------------------------------------- sea floor ---
-lagoon_side = ss(-0.2, 0.55, np.cos(theta - math.radians(-120)))
+# the edge of the lagoon sector is warped: as a ray from the island centre it drew a straight line through the water
+lagoon_side = ss(-0.2, 0.55, np.cos(theta - math.radians(-120) + 0.35 * noise(4, 3, seed=166)))
 reef_w = 650 + 220 * noise(5, 3, seed=7)
 # ---------------------------------------------------------------- erosion ---
 # Hydraulic + thermal erosion (Tools/erosion.py) on a 10 m grid: winding, branching valleys,
@@ -395,7 +419,9 @@ print(f"letters terrace at {_lt:.1f} m")
 _cdi = ndimage.distance_transform_edt(h > 0) * SPACING
 _cdo = ndimage.distance_transform_edt(h <= 0) * SPACING
 _zn = noise(10, 4, seed=21) * 0.5 + 0.5   # the same field the mangrove zone uses below
-SWAMP = (lagoon_side * ss(0.3, 0.5, _zn) * ss(480, 220, _cdi) * ss(160, 40, _cdo) * (1 - blend * 0.97) * (1 - vb)
+# the inland edge varies (0 .. 700 m from the shore) so the swamp frays into meadow and palms instead of a band
+_sww = 450 * noise(14, 3, seed=164)
+SWAMP = (lagoon_side * ss(0.3, 0.5, _zn) * ss(480 + _sww, 220 + _sww, _cdi) * ss(160, 40, _cdo) * (1 - blend_c * 0.97) * (1 - vb)
          * ss(700, 950, np.hypot(X - VILLAGE[0], Y - VILLAGE[1])) * ss(15.0, 7.0, h)).astype(np.float32)
 for _c in CAYS.values():
     SWAMP *= ss(_c[2] + 60, _c[2] + 160, np.hypot(X - _c[0], Y - _c[1]))
@@ -406,7 +432,9 @@ _flat = 0.4 + 0.25 * noise(220, 2, seed=803)    # the flats stay above the water
 _st = _flat * (1 - CREEK) - 1.9 * CREEK          # creeks 1.9 m deep: the mangroves keep them open (hmin of the layers)
 h = (h * (1 - SWAMP) + np.minimum(h, _st) * SWAMP).astype(np.float32)
 print(f"swamp: {float((SWAMP > 0.5).sum()) * SPACING ** 2 / 1e6:.2f} km2, creeks {float(((SWAMP > 0.5) & (CREEK > 0.5)).sum()) * SPACING ** 2 / 1e6:.3f} km2")
-del _cdi, _cdo, _zn, _n1, _n2, _flat, _st
+del _cdi, _cdo, _zn, _n1, _n2, _flat, _st, _sww
+# murky water drifts out of the swamp in soft, uneven plumes, not as an even band along the shore
+PLUME = ss(-0.1, 0.5, noise(16, 3, seed=165)).astype(np.float32)
 h = np.clip(h, -60, 715).astype(np.float32)
 raw = np.clip(np.round(h * 100.0 / Z_SCALE * 128.0 + 32768), 0, 65535).astype("<u2")
 os.makedirs(OUT, exist_ok=True)
@@ -421,7 +449,7 @@ lee = ss(0.1, 0.8, np.cos(theta - math.radians(-100)))
 zn = noise(10, 4, seed=21) * 0.5 + 0.5
 zn2 = noise(25, 3, seed=22) * 0.5 + 0.5
 landm = (h > 1.6).astype(np.float32)
-noair = 1 - blend * 0.97
+noair = 1 - blend_c * 0.97
 beach_palm = landm * ss(1.6, 3.0, h) * ss(260, 60, coast_d_in) * ss(30, 18, slope) * noair
 mangrove = ((h > -0.9) & (h < 1.5)) * lagoon_side * ss(0.35, 0.6, zn) * ss(400, 0, coast_d_out + coast_d_in * 3) * noair
 # the swamp flats are mangrove forest wall to wall (the creeks stay open through the height limits of the layers)
@@ -480,10 +508,15 @@ under = mix(under, C(0.13, 0.12, 0.09), np.clip(np.exp(-((lt - 1.0) / 0.13) ** 2
 beach = mix(C(0.62, 0.56, 0.43), C(0.86, 0.79, 0.62), ss(-0.2, 0.9, h))
 # mangrove swamp: dark silt instead of white sand, on the bank and under the water around the trees, so the shallow
 # water there looks murky brown-green (Henry: the mangroves were not mangrove-like at all)
-_mud = np.clip(ndimage.gaussian_filter(np.maximum(mangrove, SWAMP).astype(np.float32), 8) * 2.5, 0, 1)
+# Only the swamp itself turns the beach to silt; a mangrove fringe elsewhere on the lagoon coast just darkens the sand
+# a little (the whole lagoon shore around the airport spit had turned dark brown).
+_mud = np.clip(ndimage.gaussian_filter(SWAMP, 8) * 2.5, 0, 1)
+_mfr = np.clip(ndimage.gaussian_filter(mangrove.astype(np.float32), 8) * 2.0, 0, 1) * (1 - _mud)
+_mudw = np.clip(_mud * (0.3 + 0.7 * PLUME) + ndimage.gaussian_filter(SWAMP, 30) * 3.0 * PLUME, 0, 1)
 _silt = mix(C(0.16, 0.13, 0.075), C(0.22, 0.19, 0.11), zn)
-under = mix(under, _silt, _mud * ss(-5.0, -0.8, h) * 0.9)
+under = mix(under, _silt, np.maximum(_mudw, 0.3 * _mfr) * ss(-5.0, -0.8, h) * 0.9)
 beach = mix(beach, _silt * 0.85, _mud)
+beach = mix(beach, beach * C(0.78, 0.76, 0.72), _mfr * 0.6)
 col = np.broadcast_to(C(0.30, 0.40, 0.14), (N, N, 3)).copy()
 for zone, c in ((rain, C(0.07, 0.15, 0.05)), (dry, C(0.26, 0.29, 0.15)), (cloud, C(0.10, 0.19, 0.08)), (grass, C(0.33, 0.45, 0.16)),
                 (plantation, C(0.30, 0.44, 0.15)), (lava, C(0.20, 0.18, 0.17)), (mangrove * landm, C(0.10, 0.17, 0.07))):
@@ -754,7 +787,8 @@ depth[:6, :] = depth[-6:, :] = 1.0   # the material clamps the texture: a shallo
 depth[:, :6] = depth[:, -6:] = 1.0
 Image.fromarray(np.ascontiguousarray((np.sqrt(depth) * 255).astype(np.uint8).T), "L").resize((4096, 4096), Image.LANCZOS).save(os.path.join(OUT, "textures", "T_WaterDepth.png"))
 # swamp water: where the water material turns murky brown-green, calm and covered with algae and leaves (mangroves + swamp)
-_swm = np.clip(ndimage.gaussian_filter(np.maximum(mangrove, SWAMP).astype(np.float32), 5) * 2.0, 0, 1)   # ends ~25 m off the roots
+_swm = np.clip(ndimage.gaussian_filter(np.maximum(mangrove * 0.3, SWAMP).astype(np.float32), 5) * 2.0 * (0.25 + 0.75 * PLUME)
+               + ndimage.gaussian_filter(SWAMP, 25) * 2.5 * PLUME, 0, 1)   # ~25 m off the roots, plumes further out
 Image.fromarray(np.ascontiguousarray((_swm * 255).astype(np.uint8).T), "L").resize((2048, 2048), Image.BILINEAR).save(os.path.join(OUT, "textures", "T_SwampWater.png"))
 print(f"swamp water: {float((_swm > 0.5).sum()) * SPACING ** 2 / 1e6:.2f} km2")
 del _swm

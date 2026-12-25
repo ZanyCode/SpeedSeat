@@ -114,7 +114,7 @@ const TArray<FName>& FFlightControlsInput::ButtonActions()
 	static TArray<FName> A = {
 		"elevator_up", "elevator_down", "elevator_centre", "yaw_left", "yaw_right", "flaps_down", "flaps_up",
 		"brake", "parking_brake", "trim_up", "trim_down", "camera_next", "toggle_hud", "reset", "pause",
-		"pitch_up", "pitch_down", "roll_left", "roll_right", "throttle_up", "throttle_down", "throttle_reset", "brake_left", "brake_right", "look", "view_up", "view_down", "wheel_reset", "toggle_legend" };
+		"pitch_up", "pitch_down", "roll_left", "roll_right", "throttle_up", "throttle_down", "throttle_reset", "brake_left", "brake_right", "look", "view_up", "view_down", "wheel_reset", "toggle_legend", "jump", "use" };
 	return A;
 }
 
@@ -132,7 +132,8 @@ FString FFlightControlsInput::ActionLabel(FName Action)
 		{ "flaps_up", TEXT("Klappen / Fahrwerk ein") }, { "flaps_down", TEXT("Klappen / Fahrwerk aus") }, { "parking_brake", TEXT("Parkbremse") },
 		{ "camera_next", TEXT("Kamera wechseln") }, { "toggle_hud", TEXT("Instrumente an / aus") }, { "toggle_legend", TEXT("Tastenlegende an / aus") },
 		{ "view_down", TEXT("Sitz runter") }, { "view_up", TEXT("Sitz hoch") }, { "reset", TEXT("Neustart auf der Piste") }, { "pause", TEXT("Menue") },
-		{ "wheel_reset", TEXT("Lenkrad neu einlernen") }, { "look", TEXT("Blick geradeaus") } };
+		{ "wheel_reset", TEXT("Lenkrad neu einlernen") }, { "look", TEXT("Blick geradeaus") },
+		{ "jump", TEXT("Springen") }, { "use", TEXT("Aussteigen / einsteigen") } };
 	const FString* S = L.Find(Action);
 	return S ? *S : Action.ToString();
 }
@@ -161,7 +162,8 @@ FString FFlightControlsInput::DefaultConfigText()
 "; Actions: toggle_legend (key legend, top left), elevator_up / elevator_down (sticky elevator, hold for more), elevator_centre,\n"
 ";          yaw_left / yaw_right, flaps_down / flaps_up, brake, parking_brake, trim_up / trim_down,\n"
 ";          camera_next, toggle_hud, reset, pause, pitch_up / pitch_down, roll_left / roll_right,\n"
-";          throttle_up / throttle_down, throttle_reset (latch mode), brake_left / brake_right (toe brakes)\n"
+";          throttle_up / throttle_down, throttle_reset (latch mode), brake_left / brake_right (toe brakes),\n"
+";          use (get out / in), jump (on foot; there W A S D are pitch_* and roll_*, running is throttle_up)\n"
 "\n"
 "[general]\n"
 "auto_rudder = auto          ; auto = on when a wheel (no rudder axis) is used, on, off\n"
@@ -202,6 +204,8 @@ FString FFlightControlsInput::DefaultConfigText()
 "elevator_centre = Insert\n"
 "view_up = Up               ; seat height in the cockpit (saved)\n"
 "view_down = Down\n"
+"jump = SpaceBar            ; on foot\n"
+"use = G                    ; get out of the standing vehicle, get in again\n"
 "wheel_reset = L            ; find the wheel again, learn the pedals again\n"
 "\n"
 "; ---- Thrustmaster T150 / TMX (DirectInput) ----\n"
@@ -465,6 +469,8 @@ void FFlightControlsInput::Parse(const FString& Text)
 	AddMissingKey("view_down", EKeys::Down);
 	AddMissingKey("wheel_reset", EKeys::L);
 	AddMissingKey("toggle_legend", EKeys::F1);
+	AddMissingKey("jump", EKeys::SpaceBar);
+	AddMissingKey("use", EKeys::G);
 
 	// Wizard bindings replace the other bindings of the same function on that device.
 	TSet<int32> RemoveAxis, RemoveButtons;
@@ -593,10 +599,11 @@ void FFlightControlsInput::Update(float Dt, const TFunctionRef<bool(const FKey&)
 	// latch mode with a throttle pedal: the keys lower / reset the held value instead of taking over
 	bool bThrottleAxis = false;
 	for (const FAxisBinding& B : AxisBindings) if (B.Target == NThrottle) for (const FJoyDeviceState& D : Devs) if (D.bConnected && SpecMatches(B.DeviceSpec, D.Name)) bThrottleAxis = true;
-	const bool bLatch = ThrottleMode == TEXT("latch") && bThrottleAxis;
+	const bool bLatch = ThrottleMode == TEXT("latch") && bThrottleAxis && !bDriving;
 	bool bKeyThrottle = false;
 	if (!bLatch && Held.Contains("throttle_up")) { KeyThrottle += KeyThrottleRate * Dt; bKeyThrottle = true; }
 	if (!bLatch && Held.Contains("throttle_down")) { KeyThrottle -= KeyThrottleRate * Dt; bKeyThrottle = true; }
+	if (bDriving) KeyThrottle = Held.Contains("throttle_up") ? 1.f : 0.f;
 	KeyThrottle = FMath::Clamp(KeyThrottle, 0.f, 1.f);
 
 	// Device axes: last moved source wins.
@@ -661,7 +668,7 @@ void FFlightControlsInput::Update(float Dt, const TFunctionRef<bool(const FKey&)
 		StickyHold = 0.f;
 		if (bSpringElevator) StickyElevator = FMath::FInterpConstantTo(StickyElevator, 0.f, Dt, 3.f);
 	}
-	if (Pressed.Contains("elevator_centre")) StickyElevator = 0.f;
+	if (bDriving || Pressed.Contains("elevator_centre")) StickyElevator = 0.f;
 
 	// D-pad / key rudder is a held action, ramped like the keyboard axes (no jolt in the seat).
 	const float YawWant = (Held.Contains("yaw_right") ? 1.f : 0.f) - (Held.Contains("yaw_left") ? 1.f : 0.f);

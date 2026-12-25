@@ -1,5 +1,6 @@
 #include "IslandScatter.h"
 #include "FlightObstacles.h"
+#include "JeepCourse.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
@@ -226,7 +227,10 @@ void AIslandScatter::Rebuild()
 			const FQuat Yaw(FVector::UpVector, Rng.FRand() * 2.f * PI);
 			const float S = FMath::Lerp(Layer.ScaleMin, Layer.ScaleMax, Rng.FRand());
 			const FVector Loc = Hit.ImpactPoint - Up * Layer.SinkCm - GetActorLocation();
-			PerMesh[Rng.RandHelper(Hism.Num())].Add(FTransform(Align * Yaw, Loc, FVector(S)));
+			const int32 Which = Rng.RandHelper(Hism.Num());
+			// only here, after all the dice: no other plant of the island moves
+			if (AJeepCourse::KeepsClear(Hit.ImpactPoint, Layer.CullDistanceM >= 500.f)) continue;
+			PerMesh[Which].Add(FTransform(Align * Yaw, Loc, FVector(S)));
 		}
 		int32 LayerCount = 0;
 		for (int32 m = 0; m < Hism.Num(); ++m)

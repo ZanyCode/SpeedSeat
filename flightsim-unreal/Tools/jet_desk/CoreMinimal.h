@@ -4,7 +4,10 @@
 #include <cfloat>
 #include <cmath>
 #include <cstdint>
+#include <cstring>
 #include <functional>
+#include <initializer_list>
+#include <type_traits>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -12,10 +15,20 @@
 #define PI 3.14159265358979f
 typedef uint8_t uint8; typedef uint32_t uint32; typedef int32_t int32; typedef uint64_t uint64;
 #define UE_ARRAY_COUNT(a) int32(sizeof(a) / sizeof((a)[0]))
-struct FString { std::string S; FString() {} FString(const char* C) : S(C) {} void Reset() { S.clear(); } };
+struct FString { std::string S; FString() {} FString(const char* C) : S(C) {} void Reset() { S.clear(); } bool Equals(const FString& o, int = 0) const { return S == o.S; } bool operator==(const char* o) const { return S == o; } const char* operator*() const { return S.c_str(); } };
+struct ESearchCase { enum Type { CaseSensitive, IgnoreCase }; };
 template <class T> using TFunction = std::function<T>;
-template <class T> struct TArray { std::vector<char> V; int32 Num() const { return int32(V.size()); } void Init(T x, int32 n) { V.assign(n, char(x)); } T& operator[](int32 i) { return reinterpret_cast<T&>(V[i]); } };   // for TArray<bool>
+typedef char TCHAR;
+template <class T> struct TArray
+{
+	typedef std::conditional_t<std::is_same_v<T, bool>, char, T> E; std::vector<E> V;      // no packed vector<bool>
+	TArray() {} TArray(std::initializer_list<T> L) { for (const T& x : L) V.push_back(E(x)); }
+	int32 Num() const { return int32(V.size()); } void Init(T x, int32 n) { V.assign(n, E(x)); }
+	T& operator[](int32 i) { return reinterpret_cast<T&>(V[i]); } const T& operator[](int32 i) const { return reinterpret_cast<const T&>(V[i]); }
+	auto begin() const { return V.begin(); } auto end() const { return V.end(); }
+};
 template <class K, class T> struct TMap { std::unordered_map<K, T> M; int32 Num() const { return int32(M.size()); } void Reset() { M.clear(); } T FindRef(const K& k) const { auto i = M.find(k); return i == M.end() ? T() : i->second; } T& FindOrAdd(const K& k) { return M[k]; } };
+struct FMemory { static void Memzero(void* P, size_t N) { std::memset(P, 0, N); } };
 struct FMath {
 	template <class A, class B> static auto Max(A a, B b) { return a > b ? a : b; }
 	template <class A, class B> static auto Min(A a, B b) { return a < b ? a : b; }

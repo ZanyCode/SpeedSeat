@@ -316,6 +316,20 @@ bool FAudioRenderTest::RunTest(const FString&)
 	}
 	TestTrue(TEXT("outside, the aircraft is louder from the side than from the front"), SideRms > FrontRms * 1.2f);
 
+	// 7: a damaged engine (cylinders drop out, knocking) and a dead one turned by the wind
+	auto EngineRms = [&](const TCHAR* Name, float Rpm, float Damage, bool bDead)
+	{
+		TArray<float> X = RenderAircraft(6.f, 1u, [=](float, FAircraftSoundParams& P) { P = Cruise(); P.Rpm = Rpm; P.EngineDamage = Damage; P.bEngineDead = bDead; });
+		Stats(Name, X);
+		WriteWav(Name, X, 2);
+		double Sum = 0.0;
+		for (int32 i = X.Num() / 2; i < X.Num(); ++i) Sum += double(X[i]) * X[i];
+		return float(FMath::Sqrt(Sum / (X.Num() / 2)));
+	};
+	const float Hurt = EngineRms(TEXT("07_motor_beschaedigt"), 1900.f, 0.5f, false), Dead = EngineRms(TEXT("07_motor_tot"), 500.f, 1.f, true);
+	TestTrue(TEXT("a damaged engine is heard"), Hurt > 0.02f);
+	TestTrue(TEXT("a dead engine only breathes and knocks"), Dead < Hurt * 0.5f);
+
 	// ambience, one emitter each
 	struct FAmb { EAmbientKind K; const TCHAR* Name; float Sec; float Hour; int32 Role; };
 	const FAmb AmbOld[] = {

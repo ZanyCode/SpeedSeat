@@ -269,10 +269,115 @@ def prop_disc_material(path):
     return m
 
 
-def landscape_material(path, t):
+def wsample(m, texture, uv, x=0, y=0, normal=False):
+    """texture sample on the shared wrap sampler: the landscape material has more textures than sampler slots"""
+    e = sample(m, texture, uv, x, y, normal=normal)
+    e.set_editor_property("sampler_source", unreal.SamplerSourceMode.SSM_WRAP_WORLD_GROUP_SETTINGS)
+    return e
+
+
+def qswitch(m, default, low, x=0, y=0):
+    """material quality switch: Low (Niedrig) takes `low`, Medium and High take `default`"""
+    e = expr(m, unreal.MaterialExpressionQualitySwitch, x, y)
+    MEL.connect_material_expressions(default, "", e, "Default")
+    MEL.connect_material_expressions(low, "", e, "Low")
+    return e
+
+
+# close-up ground (model plane, low passes): Poly Haven CC0 sets, real size in cm, mean linear colour of the diffuse,
+# roughness, and the channel of T_GroundCover (make_groundcover.py) that places it; "dirt" takes what is left on land
+NEAR_GROUND = [
+    ("meadow", "forrest_ground_01", 200.0, (0.2925, 0.2491, 0.1148), 0.92, "r"),
+    ("forest", "leaves_forest_ground", 126.0, (0.1943, 0.1128, 0.0398), 0.85, "g"),
+    ("beach", "shell_floor_01", 300.0, (0.2958, 0.2406, 0.1805), 0.88, "b"),
+    ("mud", "brown_mud_02", 130.0, (0.0753, 0.0580, 0.0365), 0.35, "a"),
+    ("dirt", "red_laterite_soil_stones", 200.0, (0.1310, 0.0455, 0.0236), 0.90, None),
+]
+GC_W = {}   # landscape grass weights (meadow / forest / beach), filled by landscape_material
+
+
+def tchan(m, smp, ch, x=0, y=0):
+    """one channel of a texture sample; alpha comes from the sample's own A output (its default output is RGB)"""
+    if ch != "a":
+        return mask(m, smp, ch, x, y)
+    e = expr(m, unreal.MaterialExpressionComponentMask, x, y)
+    for c in "rgba":
+        e.set_editor_property(c, c == "r")
+    MEL.connect_material_expressions(smp, "A", e, "")
+    return e
+
+
+def near_ground(m, t, map_uv):
+    """Close-up ground detail (0-70 m): one Poly Haven set per kind of ground, placed by T_GroundCover.
+    Returns (colour ratio, normal, roughness): the ratio multiplies the colour map like the old detail does
+    (texel colour / mean colour of the texture), so the island keeps its colours from the air."""
+    M, A, S = unreal.MaterialExpressionMultiply, unreal.MaterialExpressionAdd, unreal.MaterialExpressionSubtract
+    x0, y0 = -5200, 2600
+    gc = wsample(m, t["groundcover"], map_uv, x0, y0)
+    for nm, ch in (("meadow", "r"), ("forest", "g"), ("beach", "b")):
+        GC_W[nm] = mask(m, gc, ch, x0 + 200, y0 + {"r": 0, "g": 60, "b": 120}[ch])
+    # UV wobble from a low-frequency noise: breaks the straight grid of the 1.3-3 m tiles at shallow angles
+    # (was 23 m noise x 0.45 tiles: the offset changed faster than the texture and smeared it into long streaks)
+    wn = mask(m, wsample(m, t["crown"], world_uv(m, 9000.0, x0 - 600, y0 - 300), x0 - 200, y0 - 300), "r", x0, y0 - 300)
+    wob = op(m, M, op(m, S, wn, const(m, 0.5, x0, y0 - 240), x0 + 150, y0 - 300), const(m, 0.15, x0 + 150, y0 - 240), x0 + 300, y0 - 300)
+    wob2 = op(m, unreal.MaterialExpressionAppendVector, wob, op(m, M, wob, const(m, -0.7, x0 + 300, y0 - 240), x0 + 450, y0 - 260), x0 + 600, y0 - 300)
+    sum_w = sum_c = sum_n = sum_r = None
+    for k, (nm, tid, tile, mean, rough, ch) in enumerate(NEAR_GROUND):
+        y = y0 + 300 + k * 500
+        uv = op(m, A, world_uv(m, tile, x0 - 600, y), wob2, x0 - 150, y)
+        d = wsample(m, t["near_" + nm + "_d"], uv, x0, y)
+        n = wsample(m, t["near_" + nm + "_n"], uv, x0, y + 150, normal=True)
+        ratio = op(m, unreal.MaterialExpressionDivide, mask(m, d, "rgb", x0 + 200, y), const(m, mean, x0 + 200, y + 60), x0 + 350, y)
+        ratio = lerp(m, const(m, (1.0, 1.0, 1.0), x0 + 350, y + 60), ratio, const(m, 0.85, x0 + 350, y + 120), x0 + 500, y)
+        ratio = expr_clamp(m, ratio, 0.12, 2.4, x0 + 650, y)
+        lum = mask(m, expr_desat(m, ratio, x0 + 800, y), "r", x0 + 950, y)
+        if ch:
+            w = tchan(m, gc, ch, x0 + 200, y + 250)
+        else:
+            tot = op(m, A, op(m, A, mask(m, gc, "r", x0, y + 250), mask(m, gc, "g", x0, y + 300), x0 + 150, y + 250),
+                     op(m, A, mask(m, gc, "b", x0, y + 350), tchan(m, gc, "a", x0, y + 400), x0 + 150, y + 350), x0 + 300, y + 250)
+            w = expr_sat(m, op(m, S, const(m, 1.0, x0 + 300, y + 320), tot, x0 + 450, y + 250), x0 + 600, y + 250)
+        # height-like blend: where two grounds meet, the brighter (higher) texels win: stones and tufts break the edge
+        wh = op(m, M, op(m, M, w, w, x0 + 750, y + 250), op(m, A, lum, const(m, 0.3, x0 + 950, y + 320), x0 + 1100, y + 250), x0 + 1250, y + 250)
+        c_ = op(m, M, ratio, wh, x0 + 1400, y)
+        n_ = op(m, M, n, wh, x0 + 1400, y + 150)
+        r_ = op(m, M, const(m, rough, x0 + 1250, y + 380), wh, x0 + 1400, y + 380)
+        if sum_w is None:
+            sum_w, sum_c, sum_n, sum_r = wh, c_, n_, r_
+        else:
+            sum_w = op(m, A, sum_w, wh, x0 + 1600, y + 250)
+            sum_c = op(m, A, sum_c, c_, x0 + 1600, y)
+            sum_n = op(m, A, sum_n, n_, x0 + 1600, y + 150)
+            sum_r = op(m, A, sum_r, r_, x0 + 1600, y + 380)
+    den = op(m, unreal.MaterialExpressionMax, sum_w, const(m, 0.0001, x0 + 1700, y0 + 2900), x0 + 1850, y0 + 2850)
+    col = op(m, unreal.MaterialExpressionDivide, sum_c, den, x0 + 2000, y0 + 2600)
+    nrm = expr(m, unreal.MaterialExpressionNormalize, x0 + 2000, y0 + 2750)
+    MEL.connect_material_expressions(sum_n, "", nrm, "")
+    rgh = op(m, unreal.MaterialExpressionDivide, sum_r, den, x0 + 2000, y0 + 2900)
+    return col, nrm, rgh
+
+
+def expr_clamp(m, src, lo, hi, x=0, y=0):
+    e = expr(m, unreal.MaterialExpressionClamp, x, y)
+    MEL.connect_material_expressions(src, "", e, "")
+    e.set_editor_property("min_default", float(lo))
+    e.set_editor_property("max_default", float(hi))
+    return e
+
+
+def expr_desat(m, src, x=0, y=0):
+    e = expr(m, unreal.MaterialExpressionDesaturation, x, y)
+    MEL.connect_material_expressions(src, "", e, "")
+    MEL.connect_material_expressions(const(m, 1.0, x - 150, y + 60), "", e, "Fraction")
+    return e
+
+
+def landscape_material(path, t, grass=""):
     """Colour map (satellite-style albedo from Tools/make_colormap.py) x tiled detail textures.
     The colour map carries the large-scale look (jungle, beaches, lagoon floor); detail textures
-    add close-up structure and fade out with distance."""
+    add close-up structure and fade out with distance.
+    `grass` (the GROUND_COVER table) only enters the cache key: the grass maps saved with the landscape are only valid
+    for the material they were built with, so a changed grass type has to rebuild the material too."""
     m = new_material(path)
     wp = expr(m, unreal.MaterialExpressionWorldPosition, -2400, 0)
     xy = expr(m, unreal.MaterialExpressionComponentMask, -2250, 0)
@@ -297,7 +402,22 @@ def landscape_material(path, t):
     lumf = op(m, unreal.MaterialExpressionMultiply, lum, const(m, 2.2, -1250, 560), -1100, 500)
     dist = expr(m, unreal.MaterialExpressionPixelDepth, -1250, 650)
     fade = smoothstep(m, dist, 3000.0, 40000.0, -1100, 650)
-    detail = lerp(m, lumf, const(m, (1.0, 1.0, 1.0), -1100, 720), fade, -900, 550)
+    detail_low = lerp(m, lumf, const(m, (1.0, 1.0, 1.0), -1100, 720), fade, -900, 550)
+    # close-up ground (Henry: the ground looked dull next to the 30 cm model plane): full from 0 to 25 m, gone at 70 m.
+    # Niedrig (material quality Low) keeps the old material: no extra texture reads on the GTX 965M.
+    near_c, near_n, near_r = near_ground(m, t, map_uv)
+    nearf = op(m, unreal.MaterialExpressionSubtract, const(m, 1.0, -1250, 780), smoothstep(m, dist, 6000.0, 16000.0, -1250, 820), -1100, 780)
+    detail_hi = lerp(m, lerp(m, lumf, near_c, nearf, -1000, 600), const(m, (1.0, 1.0, 1.0), -1000, 680), fade, -900, 620)
+    # meadow beyond the grass (Henry, model plane: the grass ended at a line, behind it the ground was lighter and
+    # smooth): out to ~300 m the meadow ground takes the mean colour of the lawn in front of it (measured: lawn /
+    # plain ground = 0.78 / 0.67 / 0.61 beyond the close-up detail, 0.93 within it) with blotchy light and dark patches
+    L_ = unreal.MaterialExpressionMultiply
+    lawn = lerp(m, const(m, (0.8, 0.69, 0.62), -1250, 1000), const(m, (0.93, 0.93, 0.9), -1250, 1060), nearf, -1100, 1000)
+    blot = mask(m, sample(m, t["crown"], world_uv(m, 4100.0, -1600, 1150), -1400, 1150), "r", -1250, 1150)
+    lawn = op(m, L_, lawn, lerp(m, const(m, 0.86, -1100, 1150), const(m, 1.12, -1100, 1210), blot, -950, 1150), -950, 1000)
+    lw = op(m, L_, GC_W["meadow"], op(m, unreal.MaterialExpressionSubtract, const(m, 1.0, -1250, 1280), smoothstep(m, dist, 30000.0, 90000.0, -1250, 1320), -1100, 1280), -950, 1280)
+    detail_hi = op(m, L_, detail_hi, lerp(m, const(m, (1.0, 1.0, 1.0), -950, 1220), lawn, lw, -800, 1100), -700, 1000)
+    detail = qswitch(m, detail_hi, detail_low, -800, 560)
     col0 = op(m, unreal.MaterialExpressionMultiply, cmap, detail, -700, 300, "RGB", "")
     # forest floor (graphics R8.2): dark green under the dense forest, fully from ~800 m on, with crown-sized light
     # and dark patches. A thinned forest (Niedrig) reads as a closed canopy, also where the trees are culled.
@@ -309,6 +429,10 @@ def landscape_material(path, t):
     floor_w = op(m, unreal.MaterialExpressionMultiply, mask(m, fmask, "r", -1500, -300),
                  lerp(m, const(m, 0.45, -1400, -250), const(m, 0.95, -1400, -200), smoothstep(m, dist, 15000.0, 80000.0, -1400, -150), -1200, -220),
                  -1000, -300)
+    # close up the leaf litter shows through the dark green floor tint
+    floor_w = qswitch(m, op(m, unreal.MaterialExpressionMultiply, floor_w,
+                            op(m, unreal.MaterialExpressionSubtract, const(m, 1.0, -1000, -150), op(m, unreal.MaterialExpressionMultiply, nearf, const(m, 0.6, -1150, -120), -1000, -120), -900, -150),
+                            -800, -250), floor_w, -700, -300)
     col0 = lerp(m, col0, floor_c, floor_w, -800, 100)
     # bare lava: the structure of the rock texture on top of the basalt colour. Two layers of different scale and
     # direction, mixed in patches, so that the 6.5 m tile cannot be seen as a pattern from above (graphics R17).
@@ -374,12 +498,14 @@ def landscape_material(path, t):
     nrm = lerp(m, sand_n, forest_n, cmap, -1100, 800, "A")
     flat = const(m, (0.0, 0.0, 1.0), -1100, 900)
     nrm2 = lerp(m, nrm, flat, fade, -900, 850)
+    nrm2 = qswitch(m, lerp(m, nrm2, near_n, nearf, -850, 900), nrm2, -800, 850)
     lava_n = lerp(m, lerp(m, sample(m, t["rock_n"], uv_l1, -1700, 1200, normal=True), sample(m, t["rock_n"], uv_l2, -1700, 1350, normal=True),
                          patch, -1300, 1250), flat,
                   smoothstep(m, dist, 12000.0, 70000.0, -1100, 1250), -900, 1200)
     nrm2 = lerp(m, nrm2, lava_n, fmask, -750, 900, "A")
     out(m, nrm2, unreal.MaterialProperty.MP_NORMAL)
-    out(m, lerp(m, const(m, 0.55, -700, 900), const(m, 0.85, -700, 960), cmap, -500, 900, "A"), unreal.MaterialProperty.MP_ROUGHNESS)
+    rough = lerp(m, const(m, 0.55, -700, 900), const(m, 0.85, -700, 960), cmap, -500, 900, "A")
+    out(m, qswitch(m, lerp(m, rough, near_r, nearf, -400, 960), rough, -300, 900), unreal.MaterialProperty.MP_ROUGHNESS)
     out(m, const(m, 0.3, -500, 1000), unreal.MaterialProperty.MP_SPECULAR)
     finish(m)
     return m
@@ -1238,14 +1364,73 @@ def foliage_material(path, texture, tint_rgb=(1.0, 1.0, 1.0), clip=0.35):
     return m
 
 
-def bark_material(path, texture, tile_v=1.0):
+def ground_grass_material(path, texture, cmap, x0, extent, noise, tip=(0.95, 1.15, 0.6), clip=0.5):
+    """Short ground grass (SM_GC_Sward / Tuft): the blades take their colour from the island colour map under them, so the
+    meadow and its grass are one colour family; the lower half of each card runs out into the plain ground colour
+    (no dark band or straight edge where the card meets the ground), the tips are a greener, lighter version of it.
+    The meshes carry upward normals, so grass and ground are lit alike (Henry: "Rasen hässlich", single dark tufts)."""
+    m = new_material(path)
+    m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MASKED)
+    m.set_editor_property("two_sided", True)
+    m.set_editor_property("opacity_mask_clip_value", clip)
+    m.set_editor_property("dithered_lod_transition", True)
+    m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_TWO_SIDED_FOLIAGE)
+    leaf = sample(m, texture, None, -900, 0)
+    wp = expr(m, unreal.MaterialExpressionWorldPosition, -1500, -300)
+    xy = mask(m, wp, "rg", -1350, -300)
+    shifted = op(m, unreal.MaterialExpressionSubtract, xy, const(m, (x0, x0), -1350, -220), -1200, -300)
+    muv = op(m, unreal.MaterialExpressionDivide, shifted, const(m, extent, -1200, -220), -1050, -300)
+    ground = sample(m, cmap, muv, -900, -300)
+    lum = expr(m, unreal.MaterialExpressionDesaturation, -700, 0)
+    MEL.connect_material_expressions(leaf, "RGB", lum, "")
+    MEL.connect_material_expressions(const(m, 1.0, -800, 60), "", lum, "Fraction")
+    shade = op(m, unreal.MaterialExpressionAdd, op(m, unreal.MaterialExpressionMultiply, lum, const(m, 1.9, -600, 60), -500, 0, "R", ""),
+               const(m, 0.3, -500, 60), -400, 0)
+    rnd = expr(m, unreal.MaterialExpressionPerInstanceRandom, -900, 380)
+    var = lerp(m, const(m, (0.85, 0.88, 0.8), -750, 420), const(m, (1.08, 1.05, 0.95), -750, 480), rnd, -600, 400)
+    # blade colour: the ground colour pulled a third of the way towards a fresh leaf green (all olive looked flat)
+    gtip = op(m, unreal.MaterialExpressionMultiply, ground, const(m, tuple(tip), -700, -200), -550, -250, "RGB", "")
+    gtip = lerp(m, gtip, const(m, (0.2, 0.34, 0.08), -550, -150), const(m, 0.35, -550, -100), -450, -200)
+    tipc = op(m, unreal.MaterialExpressionMultiply, gtip, op(m, unreal.MaterialExpressionMultiply, shade, var, -400, 200), -300, -200)
+    tc = expr(m, unreal.MaterialExpressionTextureCoordinate, -900, 600)
+    v = mask(m, tc, "g", -750, 600)                       # 0 at the tips, 1 at the foot of the card
+    basef = smoothstep(m, v, 0.82, 0.99, -600, 600)          # short foot: a long light fade looked like mist
+    col = lerp(m, tipc, op(m, unreal.MaterialExpressionMultiply, ground, const(m, 0.8, -500, -350), -400, -350, "RGB", ""), basef, -150, -100)
+    out(m, col, unreal.MaterialProperty.MP_BASE_COLOR)
+    fade = expr(m, unreal.MaterialExpressionPerInstanceFadeAmount, -450, 520)
+    # the meadow ends at a wandering line (35-75 m) instead of the fixed cull distance
+    nz = mask(m, sample(m, noise, world_uv(m, 2500.0, -1100, 760), -900, 760), "r", -750, 760)
+    lim = op(m, unreal.MaterialExpressionAdd, const(m, 3500.0, -600, 820), op(m, unreal.MaterialExpressionMultiply, nz, const(m, 4000.0, -750, 820), -600, 760), -450, 760)
+    pd = expr(m, unreal.MaterialExpressionPixelDepth, -600, 880)
+    irr = expr_sat(m, op(m, unreal.MaterialExpressionDivide, op(m, unreal.MaterialExpressionSubtract, lim, pd, -450, 840), const(m, 600.0, -450, 900), -300, 840), -150, 840)
+    out(m, op(m, unreal.MaterialExpressionMultiply, op(m, unreal.MaterialExpressionMultiply, leaf, fade, -300, 520, "A", ""), irr, -150, 600),
+        unreal.MaterialProperty.MP_OPACITY_MASK)
+    out(m, op(m, unreal.MaterialExpressionMultiply, col, const(m, (0.3, 0.45, 0.12), -300, 300), -150, 300), unreal.MaterialProperty.MP_SUBSURFACE_COLOR)
+    out(m, const(m, 0.9, -300, 400), unreal.MaterialProperty.MP_ROUGHNESS)
+    out(m, const(m, 0.2, -300, 460), unreal.MaterialProperty.MP_SPECULAR)
+    # world-space normal straight up on both faces: a two-sided material flips the (mesh) normal on the back face,
+    # which lit half of the blade cards from below and drew dark scribbles on the meadow
+    m.set_editor_property("tangent_space_normal", False)
+    out(m, const(m, (0.0, 0.0, 1.0), -300, 640), unreal.MaterialProperty.MP_NORMAL)
+    wind_wpo(m, 0.5)
+    finish(m)
+    return m
+
+
+def bark_material(path, texture, tile_v=1.0, normal=None, tint=(1.0, 1.0, 1.0), tile_u=1.0):
     m = new_material(path)
     m.set_editor_property("dithered_lod_transition", True)
     uv = expr(m, unreal.MaterialExpressionTextureCoordinate, -900, 0)
-    uv.set_editor_property("u_tiling", 1.0)
+    uv.set_editor_property("u_tiling", tile_u)
     uv.set_editor_property("v_tiling", tile_v)
     s_ = sample(m, texture, uv, -600, 0)
-    out(m, s_, unreal.MaterialProperty.MP_BASE_COLOR, "RGB")
+    if tuple(tint) != (1.0, 1.0, 1.0):
+        s_ = op(m, unreal.MaterialExpressionMultiply, s_, const(m, tuple(tint), -600, 120), -450, 0, "RGB", "")
+        out(m, s_, unreal.MaterialProperty.MP_BASE_COLOR)
+    else:
+        out(m, s_, unreal.MaterialProperty.MP_BASE_COLOR, "RGB")
+    if normal:
+        out(m, sample(m, normal, uv, -600, 300, normal=True), unreal.MaterialProperty.MP_NORMAL, "RGB")
     out(m, const(m, 0.85, -300, 200), unreal.MaterialProperty.MP_ROUGHNESS)
     wind_wpo(m, 0.6)
     finish(m)
@@ -1263,22 +1448,54 @@ def color_plant_material(path, color, rough=0.6):
     return m
 
 
-for _n in ("foliage_material", "bark_material", "color_plant_material"):
+def ground_bit_material(path, color, rough=0.6, texture=None):
+    """pebbles and shells of the close-up ground cover: no wind, colour varies per piece"""
+    m = new_material(path)
+    rnd = expr(m, unreal.MaterialExpressionPerInstanceRandom, -900, 100)
+    c = lerp(m, const(m, tuple(v * 0.7 for v in color), -750, 0), const(m, tuple(min(1.0, v * 1.15) for v in color), -750, 60), rnd, -600, 0)
+    if texture:
+        g = expr_desat(m, sample(m, texture, None, -900, 200), -750, 200)
+        c = op(m, unreal.MaterialExpressionMultiply, c, op(m, unreal.MaterialExpressionMultiply, g, const(m, 2.4, -750, 260), -600, 200), -450, 100)
+    out(m, c, unreal.MaterialProperty.MP_BASE_COLOR)
+    out(m, const(m, rough, -300, 200), unreal.MaterialProperty.MP_ROUGHNESS)
+    finish(m)
+    return m
+
+
+for _n in ("foliage_material", "bark_material", "color_plant_material", "ground_bit_material"):
     globals()[_n] = cached_material(globals()[_n])
 
 
-def import_vegetation(mats):
+def import_vegetation(mats, grass_map=None):
     folder = "/Game/Flight/Vegetation"
     mat = {}
     for slot, (texname, tint) in LEAF_TEX.items():
         t_ = tex(os.path.join(VEG_TEX, texname + ".png"), "/Game/Flight/Textures/Vegetation")
         # grass blades: higher clip, so the far mips (averaged alpha) do not turn into green squares (graphics G6)
         mat[slot] = foliage_material(f"{mats}/M_{slot[2:]}", t_, tint, 0.6 if slot in ("M_LeafGrass", "M_LeafGrassDry") else 0.35)
-    mat["M_Bark"] = bark_material(f"{mats}/M_Bark", tex(os.path.join(VEG_TEX, "T_Bark.png"), "/Game/Flight/Textures/Vegetation"), 1.0)
-    mat["M_PalmTrunk"] = bark_material(f"{mats}/M_PalmTrunk", tex(os.path.join(VEG_TEX, "T_PalmTrunk.png"), "/Game/Flight/Textures/Vegetation"), 1.0)
+    # trunks (Henry, model plane: smooth pale banana stems; the other trunks were flat close up): Poly Haven CC0 bark
+    # with its normal map; broadleaf / mangrove bark (1 m), ringed palm trunk (1.86 m), green banana pseudostem
+    def ph_bark(tid):
+        return (tex(os.path.join(PH, tid, f"{tid}_diff_2k.jpg")), tex(os.path.join(PH, tid, f"{tid}_nor_gl_2k.jpg"), normal=True))
+    bd, bn = ph_bark("bark_brown_02")
+    mat["M_Bark"] = bark_material(f"{mats}/M_Bark", bd, 2.0, bn, (1.1, 1.0, 0.92), 3.0)
+    pd_, pn = ph_bark("palm_bark")
+    mat["M_PalmTrunk"] = bark_material(f"{mats}/M_PalmTrunk", pd_, 2.15, pn, (1.15, 1.08, 0.98), 0.75)
+    fd, fn = ph_bark("fever_tree_bark")
+    mat["M_BananaStem"] = bark_material(f"{mats}/M_BananaStem", fd, 0.35, fn, (0.95, 1.05, 0.7), 1.0)
     mat["M_Agave"] = color_plant_material(f"{mats}/M_Agave", (0.28, 0.38, 0.30))
     mat["M_Cactus"] = color_plant_material(f"{mats}/M_Cactus", (0.16, 0.30, 0.12))
     mat["M_Coconut"] = color_plant_material(f"{mats}/M_Coconut", (0.30, 0.22, 0.08))
+    # close-up ground cover (SM_GC_*): pebbles with the rock texture, shells, fallen leaves
+    mat["M_Pebble"] = ground_bit_material(f"{mats}/M_Pebble", (0.55, 0.52, 0.47), 0.7,
+                                          tex(os.path.join(PH, "rock_face_03", "rock_face_03_diff_2k.jpg")))
+    mat["M_Shell"] = ground_bit_material(f"{mats}/M_Shell", (0.86, 0.78, 0.68), 0.45)
+    mat["M_LeafLitter"] = foliage_material(f"{mats}/M_LeafLitter", tex(os.path.join(VEG_TEX, "T_LeafCluster2.png"), "/Game/Flight/Textures/Vegetation"),
+                                           (1.25, 0.72, 0.32), 0.35)
+    if grass_map:   # (colour map, x0, extent): the ground grass takes the colour of the ground under it
+        blades = tex(os.path.join(VEG_TEX, "T_GrassBlades.png"), "/Game/Flight/Textures/Vegetation")
+        mat["M_GroundGrass"] = ground_grass_material(f"{mats}/M_GroundGrass", blades, *grass_map)
+        mat["M_GroundGrassDry"] = ground_grass_material(f"{mats}/M_GroundGrassDry", blades, *grass_map, tip=(1.25, 1.1, 0.6))
     out_ = {}
 
     def imp(fpath, dest):
@@ -1330,6 +1547,104 @@ def import_vegetation(mats):
         EAL.save_loaded_asset(mesh)
         out_[name] = mesh
     return out_
+
+
+# ------------------------------------------------------------- close-up ground cover ---
+# (cull distances in cm, density in pieces per 10 m2 at Episch; Unreal scales it per preset with grass.DensityScale and
+# the range with grass.CullDistanceScale, Config/DefaultScalability.ini). Landscape grass is only spawned around the
+# camera and has no collision: the jeep drives through it, the flight model never sees it.
+GROUND_COVER = {
+    # (mesh, instances per 100 m2 (UE grass density counts per 10 x 10 m), cull start cm, cull end cm, scale min, max).
+    # The meadow is closed short grass: 2 x 2 m patches with ~90 short blades each (SM_GC_Sward), together covering the
+    # ground out to ~90 m (Episch); further out the grass structure of the ground material takes over. Tall tufts only as
+    # rare accents (Henry: "viel zu wenig Rasen", "Rasen hässlich": the single dark tufts read as dots). No far sward
+    # ring: patches out to 130 m cost 40-70 ms on Episch (big masked cards at grazing angles).
+    "meadow": [("SM_GC_SwardDense", 14, 1000, 1500, 0.9, 1.2), ("SM_GC_Sward", 22, 2500, 6000, 0.9, 1.2), ("SM_GC_SwardDry", 6, 2500, 6000, 0.9, 1.2),
+               ("SM_GC_SwardLong", 3, 2000, 5000, 0.8, 1.2), ("SM_GC_TuftTall", 3, 2000, 6000, 0.8, 1.3),
+               ("SM_GC_Tuft", 6, 1200, 3500, 0.7, 1.2), ("SM_GC_Rosette", 15, 800, 2500, 0.6, 1.4),
+               ("SM_Fern", 3, 1500, 4000, 0.15, 0.32), ("SM_GC_Pebbles", 3, 600, 2000, 0.6, 1.3)],
+    "forest": [("SM_GC_Leaves", 60, 1000, 3000, 0.7, 1.4), ("SM_GC_Twigs", 8, 800, 2500, 0.7, 1.3),
+               ("SM_Fern", 10, 1500, 4000, 0.2, 0.45), ("SM_GC_Rosette", 10, 800, 2500, 0.6, 1.3),
+               ("SM_GC_Sward", 4, 1500, 3500, 0.8, 1.1), ("SM_GC_TuftTall", 2, 2000, 6000, 1.0, 1.6),
+               ("SM_GC_Stones", 2, 1000, 3000, 0.6, 1.3)],
+    "beach": [("SM_GC_Shells", 12, 500, 1800, 0.7, 1.5), ("SM_GC_Pebbles", 8, 600, 2000, 0.5, 1.2),
+              ("SM_GC_SwardDry", 2, 1500, 3500, 0.6, 1.0), ("SM_GC_TuftDry", 4, 2000, 6000, 0.5, 1.1),
+              ("SM_GC_Stones", 2, 1000, 3000, 0.5, 1.1)],
+}
+
+
+def _set(obj, name, value):
+    """GrassVariety fields are per-platform values in newer engines and plain numbers in older ones"""
+    for v in (value, None):
+        try:
+            if v is None:
+                pp = (unreal.PerPlatformInt if isinstance(value, int) else unreal.PerPlatformFloat)()
+                pp.set_editor_property("default", value)
+                obj.set_editor_property(name, pp)
+            else:
+                obj.set_editor_property(name, v)
+            return True
+        except Exception:  # noqa: BLE001
+            continue
+    log(f"ground cover: cannot set {name}")
+    return False
+
+
+def add_ground_cover(m_land, plants):
+    """Landscape grass types from GROUND_COVER, fed by the weights of T_GroundCover in the landscape material."""
+    dest = "/Game/Flight/Vegetation/Ground"
+    types = []
+    for nm, vs in GROUND_COVER.items():
+        varieties = []
+        for mesh_name, dens, c0, c1, smin, smax in vs:
+            mesh = plants.get(mesh_name)
+            if not mesh:
+                log(f"ground cover: {mesh_name} missing")
+                continue
+            v = unreal.GrassVariety()
+            v.set_editor_property("grass_mesh", mesh)
+            _set(v, "grass_density", float(dens))
+            _set(v, "start_cull_distance", int(c0))
+            _set(v, "end_cull_distance", int(c1))
+            v.set_editor_property("scaling", unreal.GrassScaling.UNIFORM)
+            v.set_editor_property("scale_x", unreal.FloatInterval(smin, smax))
+            v.set_editor_property("random_rotation", True)
+            v.set_editor_property("align_to_surface", True)
+            v.set_editor_property("use_grid", True)
+            v.set_editor_property("placement_jitter", 1.0)
+            # no contact shadows: under short ground-coloured grass they drew dark smudges on the ground
+            for prop, val in (("cast_dynamic_shadow", False), ("cast_contact_shadow", False), ("receives_decals", False),
+                              ("use_landscape_lightmap", False)):
+                try:
+                    v.set_editor_property(prop, val)
+                except Exception:  # noqa: BLE001
+                    pass
+            varieties.append(v)
+        path = f"{dest}/GT_{nm.capitalize()}"
+        gt = unreal.load_asset(path) if EAL.does_asset_exist(path) else None
+        if not gt:
+            fac = unreal.LandscapeGrassTypeFactory() if hasattr(unreal, "LandscapeGrassTypeFactory") else None
+            gt = AT.create_asset(f"GT_{nm.capitalize()}", dest, unreal.LandscapeGrassType, fac)
+        gt.set_editor_property("grass_varieties", varieties)
+        EAL.save_loaded_asset(gt)
+        types.append((nm, gt))
+    if not GC_W:
+        # the grass types are updated in place; the cached landscape material already points at them
+        log("ground cover: grass types updated, landscape material from the cache")
+        return
+    go = expr(m_land, unreal.MaterialExpressionLandscapeGrassOutput, -3000, 2400)
+    ins = []
+    for nm, gt in types:
+        gi = unreal.GrassInput()
+        gi.set_editor_property("name", nm)
+        gi.set_editor_property("grass_type", gt)
+        ins.append(gi)
+    go.set_editor_property("grass_types", ins)
+    for nm, _ in types:
+        MEL.connect_material_expressions(GC_W[nm], "", go, nm)
+    MEL.recompile_material(m_land)
+    EAL.save_loaded_asset(m_land)
+    log("ground cover: " + ", ".join(f"{nm} {len(GROUND_COVER[nm])} kinds" for nm, _ in types))
 
 
 # ------------------------------------------------------------------ Eurofighter ---
@@ -1475,6 +1790,68 @@ def import_eurofighter(mats):
     log(f"eurofighter imported: {n} parts")
 
 
+def prop_disc_material(path, version=1):
+    """Turning propeller of the model plane: a faint orange disc."""
+    m = new_material(path)
+    m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
+    m.set_editor_property("two_sided", True)
+    out(m, const(m, (0.75, 0.20, 0.02)), unreal.MaterialProperty.MP_BASE_COLOR)
+    out(m, const(m, 0.6, 0, 200), unreal.MaterialProperty.MP_ROUGHNESS)
+    out(m, const(m, 0.13, 0, 300), unreal.MaterialProperty.MP_OPACITY)
+    finish(m)
+    return m
+
+
+prop_disc_material = cached_material(prop_disc_material)
+
+
+def import_modelplane(mats):
+    """The 30 cm model plane (Tools/build_modelplane.py). Does not touch the level."""
+    src = os.path.join(TOOLS_OUT, "modelplane")
+    dest = "/Game/Flight/ModelPlane"
+    if not os.path.isdir(src):
+        log("modelplane: Tools/out/modelplane is missing, skipped (the game then shows a small Cessna)")
+        return
+    sm = lambda n, *a, **k: simple_material(f"{mats}/{n}", *a, **k)
+    by_slot = {
+        "M_MpWhite": sm("M_MpWhite", (0.80, 0.80, 0.77), 0.55), "M_MpYellow": sm("M_MpYellow", (0.85, 0.50, 0.02), 0.5),
+        "M_MpRed": sm("M_MpRed", (0.62, 0.03, 0.02), 0.45), "M_MpDark": sm("M_MpDark", (0.02, 0.02, 0.022), 0.6),
+        "M_MpTire": sm("M_MpTire", (0.03, 0.03, 0.03), 0.9, spec=0.3), "M_MpSteel": sm("M_MpSteel", (0.55, 0.55, 0.56), 0.3, metal=1.0),
+        "M_MpProp": sm("M_MpProp", (0.75, 0.20, 0.02), 0.35), "M_MpBand": sm("M_MpBand", (0.33, 0.16, 0.06), 0.7),
+        "M_MpCanopy": sm("M_MpCanopy", (0.02, 0.05, 0.09), 0.08), "M_MpDisc": prop_disc_material(f"{mats}/M_MpDisc"),
+    }
+    n = 0
+    for f in sorted(os.listdir(src)):
+        if not f.endswith(".fbx"):
+            continue
+        name = os.path.splitext(f)[0]
+        task = unreal.AssetImportTask()
+        task.filename = os.path.join(src, f)
+        task.destination_path = dest
+        task.automated = task.replace_existing = task.save = True
+        o = unreal.FbxImportUI()
+        o.import_materials = o.import_textures = o.import_as_skeletal = False
+        o.static_mesh_import_data.combine_meshes = True
+        o.static_mesh_import_data.generate_lightmap_u_vs = False
+        o.static_mesh_import_data.auto_generate_collision = False
+        o.static_mesh_import_data.normal_import_method = unreal.FBXNormalImportMethod.FBXNIM_IMPORT_NORMALS
+        task.options = o
+        AT.import_asset_tasks([task])
+        mesh = unreal.load_asset(f"{dest}/{name}")
+        if not mesh:
+            log(f"modelplane: {name} was not imported")
+            continue
+        for i, slot in enumerate(mesh.static_materials):
+            key = str(slot.material_slot_name).split(".")[0]
+            if key in by_slot:
+                mesh.set_material(i, by_slot[key])
+            else:
+                log(f"modelplane: {name} has no material for slot {key}")
+        EAL.save_loaded_asset(mesh)
+        n += 1
+    log(f"modelplane imported: {n} parts")
+
+
 def build_places_only(meta, mats, wn1, wn2):
     """Fast stage: keep landscape, water, sky, vegetation; delete and rebuild everything in the "Places" folders."""
     import importlib
@@ -1514,6 +1891,9 @@ def build_places_only(meta, mats, wn1, wn2):
 
 
 def main():
+    if os.environ.get("SSF_ONLY") == "modelplane":
+        import_modelplane("/Game/Flight/Materials")
+        return
     if os.environ.get("SSF_ONLY") == "eurofighter":
         import_eurofighter("/Game/Flight/Materials")
         return
@@ -1534,9 +1914,13 @@ def main():
         "colormap": tex(os.path.join(tx, "T_IslandColor.png")),
         "masks": tex(os.path.join(tx, "T_IslandMasks.png"), srgb=False),
         "crown": tex(os.path.join(tx, "T_CrownNoise.png"), srgb=False),
+        "groundcover": tex(os.path.join(tx, "T_GroundCover.png"), srgb=False),
         "x0": meta["landscape_location_cm"][0],
         "extent": (meta["size"] - 1) * meta["spacing_m"] * 100.0,
     }
+    for nm, tid, *_ in NEAR_GROUND:
+        t["near_" + nm + "_d"] = tex(os.path.join(PH, tid, f"{tid}_diff_2k.jpg"))
+        t["near_" + nm + "_n"] = tex(os.path.join(PH, tid, f"{tid}_nor_gl_2k.jpg"), normal=True)
     asphalt_d = tex(os.path.join(PH, "asphalt_02", "asphalt_02_diff_2k.jpg"))
     asphalt_n = tex(os.path.join(PH, "asphalt_02", "asphalt_02_nor_gl_2k.jpg"), normal=True)
     markings = tex(os.path.join(tx, "T_RunwayMarkings.png"), srgb=False)
@@ -1550,7 +1934,12 @@ def main():
         return
 
     # --- materials ---
-    m_land = landscape_material(f"{mats}/M_Island", t)
+    # never streamed: the grass maps are rendered from this texture, and with only its small mips resident the
+    # kept-clear areas (jeep track, plaza, village lanes) blurred away and grass grew on them
+    if not t["groundcover"].never_stream:
+        t["groundcover"].set_editor_property("never_stream", True)
+        EAL.save_loaded_asset(t["groundcover"])
+    m_land = landscape_material(f"{mats}/M_Island", t, repr(GROUND_COVER))
     MAP.update(x0=t["x0"], extent=t["extent"], masks=t["masks"], depth=tex(os.path.join(tx, "T_WaterDepth.png"), srgb=False),
                swamp=tex(os.path.join(tx, "T_SwampWater.png"), srgb=False))
     MAP["depth"].set_editor_property("address_x", unreal.TextureAddress.TA_CLAMP)
@@ -1667,6 +2056,7 @@ def main():
             EAL.save_loaded_asset(mesh)
     log("cessna imported")
     import_eurofighter(mats)
+    import_modelplane(mats)
 
     # --- vegetation: own tropical plant set (Tools/build_vegetation.py) + CC0 rocks ---
     veg = {k: import_polyhaven(k) for k in (
@@ -1675,8 +2065,9 @@ def main():
         for mesh in ms:
             allow_instances(mesh)
             setup_nanite(mesh, 0.03)
-    plants = import_vegetation(mats)
+    plants = import_vegetation(mats, (t["colormap"], t["x0"], t["extent"], t["crown"]))
     log("vegetation imported: " + ", ".join(sorted(plants.keys())))
+    add_ground_cover(m_land, plants)
 
     # --- level ---
     if EAL.does_asset_exist("/Game/Maps/Island"):
@@ -1933,18 +2324,17 @@ def main():
         layer("ferns", P("SM_Fern"), 3500, RAIN, smin=0.8, smax=1.5, cull=350, shadow=False, align=0.6, slope=50),
         layer("cloud forest", P("SM_TreeFern_A", "SM_TreeFern_B"), 2200, CLOUD, smin=0.9, smax=1.6, cull=3000, slope=45, collide=True),
         layer("cloud forest trees", P("SM_RainTree_B"), 900, CLOUD, smin=0.6, smax=0.9, cull=4000, slope=45, collide=True),
+        # (the old grass layers "dry grass carpet", "dry grass", "grassland" and "beach grass" - flat patches with hard
+        # edges on bare ground, Henry: "Rasen hässlich" - are replaced by the landscape grass, see GROUND_COVER)
         layer("dry forest", P("SM_Agave", "SM_Palm_C", "SM_Bush_B"), 600, DRY, smin=0.45, smax=0.9, clump=0.5, noise=80, cull=3000, collide=True),
-        layer("dry grass carpet", P("SM_GrassDry"), 60000, DRY, smin=0.7, smax=1.3, clump=0.35, noise=25, cull=140, shadow=False, align=0.8, sink=2),
         layer("agave", P("SM_Agave"), 900, DRY, smin=0.8, smax=1.5, cull=1200),
         layer("dry bushes", P("SM_Bush_B"), 500, DRY, smin=0.6, smax=1.0, cull=1500),
-        layer("dry grass", P("SM_Grass"), 12000, DRY, smin=0.7, smax=1.6, clump=0.55, noise=45, cull=320, shadow=False, align=0.7, sink=3),
         layer("savanna trees", P("SM_RainTree_B", "SM_RainTree_C"), 340, DRY, smin=0.45, smax=0.85, clump=0.7, noise=170, cull=3200, collide=True),
         layer("savanna flame trees", P("SM_FlameTree"), 14, DRY, smin=0.7, smax=1.1, clump=0.3, collide=True, cull=5000),
         layer("savanna bushes", P("SM_Bush_A", "SM_Bush_B"), 3600, DRY, smin=0.6, smax=1.6, clump=0.6, noise=70, cull=1000),
         layer("savanna flowers", P("SM_Bougainvillea"), 160, DRY, smin=0.6, smax=1.1, clump=0.6, noise=90, cull=900),
         layer("savanna stones", basalt, 900, DRY, smin=0.15, smax=0.8, clump=0.6, noise=80, cull=400, shadow=False, align=0.5, tilt=35, sink=10),
         layer("meadow bushes", P("SM_Bush_A", "SM_Bush_B"), 1500, GRASS, smin=0.5, smax=1.2, clump=0.65, noise=70, cull=900),
-        layer("beach grass", P("SM_Grass"), 6000, BEACH, hmin=2.3, smin=0.6, smax=1.1, clump=0.6, noise=30, cull=280, shadow=False, align=0.8, sink=3),
         layer("beach bushes", P("SM_Bush_B"), 800, BEACH, hmin=2.6, smin=0.4, smax=0.9, clump=0.6, noise=50, cull=700),
         # mangrove swamp (Henry: more mangrove-like): a dense belt of red mangroves on stilt roots in the shallow water,
         # young root tangles at the seaward edge and breathing roots in the mud between them
@@ -1953,7 +2343,6 @@ def main():
         layer("pneumatophores", P("SM_Pneumatophores"), 24000, MANG, smin=0.7, smax=1.3, clump=0.4, noise=25, hmin=-0.4, hmax=1.2, water=True, cull=350, shadow=False, sink=0),
         # swamp deadwood (Henry: properly swampy): fallen, bleached trunks in the mud and dead trees still standing
         layer("swamp deadwood", P("SM_DeadLog", "SM_DeadLog", "SM_DeadSnag"), 500, MANG, smin=0.8, smax=1.3, clump=0.3, noise=40, hmin=-0.8, hmax=1.3, water=True, cull=2500, sink=15),
-        layer("grassland", P("SM_Grass"), 9000, GRASS, smin=0.8, smax=1.4, cull=350, shadow=False, align=0.8, sink=3),
         layer("grassland trees", P("SM_RainTree_B", "SM_Palm_A", "SM_Palm_B", "SM_Palm_C"), 110, GRASS, clump=0.0, collide=True),
         layer("plantation banana", P("SM_Banana_A", "SM_Banana_B"), 1500, PLANT, clump=0.5, noise=70, cull=3000),
         layer("plantation cane", P("SM_Cane"), 5000, PLANT, clump=0.6, noise=50, cull=800, shadow=False),

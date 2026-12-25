@@ -70,6 +70,13 @@ const TArray<FText>& FFlightGraphics::PresetNames()
 void FFlightGraphics::ApplyPreset(int32 Level, bool bSetResolution, bool bSave)
 {
 	Level = FMath::Clamp(Level, 0, 4);
+	// When grass.* changes, the engine rebuilds all landscape grass at once. At startup there is no camera yet, and then
+	// it does so for the whole island without any culling: 27 million pieces, 50-430 ms per frame, on Episch even a
+	// broken picture (GPU-Scene overflow). So the change is reported while the grass is off; afterwards it grows back
+	// around the camera, piece by piece.
+	IConsoleVariable* Grass = IConsoleManager::Get().FindConsoleVariable(TEXT("grass.Enable"));
+	const int32 GrassOn = Grass ? Grass->GetInt() : 0;
+	if (Grass) Grass->SetWithCurrentPriority(0);
 	UGameUserSettings* S = UGameUserSettings::GetGameUserSettings();
 	S->SetOverallScalabilityLevel(Level);
 	// Episch: Lumen one step down saves 2-5 ms on an RTX 3050. Together with the far forest thinning in IslandScatter
@@ -116,6 +123,9 @@ void FFlightGraphics::ApplyPreset(int32 Level, bool bSetResolution, bool bSave)
 	// Cinematic: hardware ray traced Lumen where the GPU can (RTX), no other caps.
 	ForceCVar(TEXT("r.Lumen.HardwareRayTracing"), (Level >= 4 && GRHISupportsRayTracing) ? 1 : 0);
 	SetCVarF(TEXT("foliage.LODDistanceScale"), Level == 0 ? 0.8f : Level == 1 ? 0.8f : Level == 2 ? 1.f : Level == 3 ? 1.5f : 2.5f);
+
+	IConsoleManager::Get().CallAllConsoleVariableSinks();   // the engine sees the new grass values here, with the grass off
+	if (Grass) Grass->SetWithCurrentPriority(GrassOn);
 
 	// what is really active now, not what was asked for
 	FString Active;

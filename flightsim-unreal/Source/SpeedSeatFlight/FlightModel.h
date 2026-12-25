@@ -107,6 +107,8 @@ struct FGroundSample
 	float GroundDown = 0.f;  // world z (NED, m) of the surface below the point
 	bool bWater = false;
 	bool bRunway = false;    // paved: less rolling friction
+	bool bLoose = false;     // the packed earth of the jeep course (bRunway is set too: aircraft roll on it like on a runway)
+	float WaterDown = 0.f;   // world z of the water surface (bWater): the sea, or a lake
 	bool bSolid = false;     // a building, ship or rock, not the terrain: from the side it is a wall, not ground
 	FVector Normal = FVector(0, 0, -1);  // surface normal, NED (up = -Z)
 };
@@ -137,6 +139,7 @@ struct FObstacleHit
 	FVector Point = FVector::ZeroVector;
 	FVector Normal = FVector(0, 0, -1);   // away from the obstacle
 	float MaxImpulse = 1e9f;              // N s it can take before it gives way (thin trunks, fences, cars)
+	float Depth = 0.f;                    // m the ball is inside the obstacle (FToyModel::BallQuery)
 	uint64 Id = 0;
 };
 
