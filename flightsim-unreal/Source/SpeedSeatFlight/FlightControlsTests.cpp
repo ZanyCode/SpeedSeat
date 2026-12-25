@@ -6,6 +6,8 @@
 #include "Misc/Paths.h"
 #include "HAL/FileManager.h"
 #include "FlightControls.h"
+#include "GameFramework/InputSettings.h"
+#include "GameFramework/PlayerInput.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 
@@ -68,6 +70,20 @@ bool FControlsBindingTest::RunTest(const FString&)
 	TestTrue(TEXT("fires on the next press"), In.WasPressed("camera_next"));
 
 	IFileManager::Get().Delete(*File);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FControlsEngineKeysTest, "SpeedSeat.Flight.Controls.EngineKeys",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
+bool FControlsEngineKeysTest::RunTest(const FString&)
+{
+	// the engine's F1 = wireframe must be gone from the input class the game uses (Config/DefaultInput.ini)
+	const UPlayerInput* In = GetDefault<UPlayerInput>(UInputSettings::GetDefaultPlayerInputClass());
+	for (const FKeyBind& B : In->DebugExecBindings)
+	{
+		AddInfo(FString::Printf(TEXT("engine key %s = %s"), *B.Key.ToString(), *B.Command));
+		TestFalse(TEXT("no debug view on a function key"), B.Command.StartsWith(TEXT("viewmode")));
+	}
 	return true;
 }
 

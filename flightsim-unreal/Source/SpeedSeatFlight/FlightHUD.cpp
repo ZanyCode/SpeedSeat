@@ -402,7 +402,7 @@ void AFlightHUD::DrawMenu(ACessnaPawn* P)
 	const float W = Canvas->ClipX / Scale;
 	const float X = W * 0.5f - 420;
 	float Y = 120;
-	if (Page == EPage::Controls) Panel(X - 180, Y - 30, 1200, 980, 0.9f);
+	if (Page == EPage::Controls) Panel(X - 180, Y - 30, 1200, 890, 0.9f);
 	else Panel(X - 20, Y - 30, 880, 860, 0.85f);
 	Text(TEXT("SpeedSeat Flight"), X, Y - 14, Accent, 1.5f);
 	Y += 40;
@@ -746,7 +746,7 @@ void AFlightHUD::NotifyHitBoxClick(FName Box)
 		else if (S.StartsWith(TEXT("bindaxis_"))) P->Input.BeginCapture(FName(*S.RightChop(9)), FFlightControlsInput::ECapture::Axis);
 		else P->Input.BeginCapture(FName(*S.RightChop(8)), FFlightControlsInput::ECapture::Button);
 	}
-	else if (S == TEXT("legend")) ToggleLegend();
+	else if (S == TEXT("legend")) bLegendPinned = true;
 	else if (S == TEXT("wheel_reset")) P->Input.RecalibrateWheel();
 	else if (S == TEXT("controls_reset"))
 	{
