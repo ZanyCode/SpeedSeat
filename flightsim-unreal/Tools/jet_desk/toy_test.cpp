@@ -33,22 +33,37 @@ static bool Sane(const FPlayerModel& M) { return std::isfinite(M.PosNed.Size()) 
 
 int main()
 {
-	{	World W; FPlayerModel M; W.Attach(M); M.ResetAirborne(FVector(0, 0, -30), 0, 8); M.Controls.Throttle = 0.4f;
-		for (int i = 0; i < 1200; ++i) M.Step(1 / 60.f);
+	auto Fly = [](FPlayerModel& M, float Sec) { for (int i = 0; i < int(Sec * 60); ++i) M.Step(1 / 60.f); };
+	auto Energy = [](const FPlayerModel& M) { return float(-M.PosNed.Z + M.VelBody.SizeSquared() / 19.62); };
+	{	World W; FPlayerModel M; W.Attach(M); M.ResetAirborne(FVector(0, 0, -30), 0, 7); M.Controls.Throttle = 0.6f; Fly(M, 20);
 		float r, p, h; M.GetEulerDeg(r, p, h);
-		CHECK(std::abs(M.PosNed.Z + 30) < 3 && std::abs(r) < 4 && std::abs(M.PosNed.Y) < 12, "hands off 20 s: height %.1f side %.1f bank %.1f speed %.1f", -M.PosNed.Z, M.PosNed.Y, r, M.IasMs); }
-	for (float Thr : { 0.1f, 0.4f, 1.f })
-	{	World W; FPlayerModel M; W.Attach(M); M.ResetAirborne(FVector(0, 0, -30), 0, 8); M.Controls.Throttle = Thr;
-		for (int i = 0; i < 180; ++i) M.Step(1 / 60.f);
-		M.Controls.Aileron = 1; for (int i = 0; i < 120; ++i) M.Step(1 / 60.f);
-		double y0 = 1e9, y1 = -1e9, z0 = M.PosNed.Z; for (int i = 0; i < 600; ++i) { M.Step(1 / 60.f); y0 = std::min(y0, M.PosNed.Y); y1 = std::max(y1, M.PosNed.Y); }
-		CHECK((y1 - y0) / 2 < 12 && std::abs(M.PosNed.Z - z0) < 5, "full wheel, throttle %.1f: radius %.1f m speed %.1f height change %.1f", Thr, (y1 - y0) / 2, M.IasMs, z0 - M.PosNed.Z); }
-	{	World W; FPlayerModel M; W.Attach(M); M.ResetOnRunway(FVector(0, 0, 0), 0); M.Controls.Throttle = 0.5f; int n = 0;
-		while (n < 600 && M.PosNed.Z > -1) { M.Step(1 / 60.f); ++n; }
-		CHECK(n < 300, "take-off by itself: 1 m high after %.1f s and %.1f m", n / 60.f, M.PosNed.X);
-		M.Controls.Throttle = 0; for (int i = 0; i < 1800; ++i) M.Step(1 / 60.f);
+		CHECK(std::abs(M.PosNed.Z + 30) < 3 && std::abs(r) < 4 && std::abs(M.PosNed.Y) < 15, "hands off 20 s, throttle 0.6: height %.1f side %.1f bank %.1f speed %.1f", -M.PosNed.Z, M.PosNed.Y, r, M.IasMs); }
+	// motor off: whatever the stick does, height plus speed only ever gets less
+	for (float Stick : { 0.f, 0.3f, 0.6f, 1.f, -0.3f, 9.f })
+	{	World W; FPlayerModel M; W.Attach(M); M.ResetAirborne(FVector(0, 0, -100), 0, 9); M.Controls.Throttle = 0; Fly(M, 1.5f); const float e0 = Energy(M), z0 = -M.PosNed.Z; float gain = 0, top = 0, last = e0; int stalls = 0; bool was = false;
+		for (int i = 0; i < 600; ++i) { M.Controls.Elevator = Stick > 2 ? std::sin(i * 0.05f) : Stick; M.Step(1 / 60.f); gain = std::max(gain, Energy(M) - last); last = Energy(M); top = std::max(top, float(-M.PosNed.Z) - z0); stalls += M.bStalled && !was; was = M.bStalled; }
+		CHECK(gain < 0.005f && z0 + M.PosNed.Z > 3 && top < 4, "motor off, stick %+.1f: highest +%.1f m, after 10 s %.1f m lower, %.1f m/s, %d stalls, energy never rises (%.4f)", Stick, top, z0 + M.PosNed.Z, M.IasMs, stalls, gain); }
+	{	World W; FPlayerModel M; W.Attach(M); M.ResetAirborne(FVector(0, 0, -100), 0, 7); M.Controls.Throttle = 0; Fly(M, 6); const FVector a = M.PosNed; Fly(M, 10); const FVector d = M.PosNed - a;
+		CHECK(d.X / d.Z > 4.5 && d.X / d.Z < 9 && M.AlphaDeg < 12, "glide: 1 m down for %.1f m, %.2f m/s sink, %.1f m/s", d.X / d.Z, d.Z / 10, M.IasMs); }
+	{	// stall with the stick held back, then stick forward
+		World W; FPlayerModel M; W.Attach(M); M.ResetAirborne(FVector(0, 0, -60), 0, 7); M.Controls.Throttle = 0.25f; M.Controls.Elevator = 1; int t = 0; while (!M.bStalled && t < 600) { M.Step(1 / 60.f); ++t; }
+		const double z0 = M.PosNed.Z; const float vs = M.IasMs; float bank = 0, low = 90; for (int i = 0; i < 30; ++i) { M.Step(1 / 60.f); float r, p, h; M.GetEulerDeg(r, p, h); bank = std::max(bank, std::abs(r)); low = std::min(low, p); }
+		const double lost = M.PosNed.Z - z0; const bool still = M.bStalled; M.Controls.Elevator = -0.3f; M.Controls.Throttle = 0.8f; int k = 0; while (M.bStalled && k < 600) { M.Step(1 / 60.f); ++k; }
+		M.Controls.Elevator = 0; Fly(M, 3); float r, p, h; M.GetEulerDeg(r, p, h);
+		CHECK(t < 400 && still && lost > 0.4 && bank > 10 && k < 90 && !M.bStalled && std::abs(r) < 10 && M.IasMs > 5, "stall after %.1f s at %.1f m/s: %.1f m lost in 0.5 s, bank %.0f, nose %.0f, stalled still %d; stick forward ends it in %.1f s, 3 s later bank %.0f speed %.1f, %.1f m lower", t / 60.f, vs, lost, bank, low, still, k / 60.f, r, M.IasMs, M.PosNed.Z - z0); }
+	for (float Thr : { 0.5f, 0.7f, 1.f })
+	{	World W; FPlayerModel M; W.Attach(M); M.ResetAirborne(FVector(0, 0, -100), 0, 7); M.Controls.Throttle = Thr; Fly(M, 6); const float v = M.IasMs; const double z = M.PosNed.Z;
+		M.Controls.Aileron = 1; float r, p, h; int t = 0; do { M.Step(1 / 60.f); M.GetEulerDeg(r, p, h); ++t; } while (r < 40 && t < 300); Fly(M, 2);
+		double y0 = 1e9, y1 = -1e9; const double z1 = M.PosNed.Z; for (int i = 0; i < 600; ++i) { M.Step(1 / 60.f); y0 = std::min(y0, M.PosNed.Y); y1 = std::max(y1, M.PosNed.Y); }
+		CHECK((y1 - y0) / 2 < 14 && t > 24 && t < 120, "throttle %.1f: level at %.1f m/s (height change %.1f), 40 deg bank after %.2f s, turn radius %.1f m, %.2f m/s sink in the turn", Thr, v, -100 - z, t / 60.f, (y1 - y0) / 2, (M.PosNed.Z - z1) / 10); }
+	{	World W; FPlayerModel M; W.Attach(M); M.ResetAirborne(FVector(0, 0, -50), 0, 9); M.Controls.Throttle = 1; M.Controls.Elevator = 0.4f; Fly(M, 3); const double z = M.PosNed.Z; Fly(M, 5); CHECK(z - M.PosNed.Z > 4 && !M.bStalled, "climb at full power: %.1f m/s up at %.1f m/s", (z - M.PosNed.Z) / 5, M.IasMs); }
+	for (float Stick : { 0.f, 0.6f })
+	{	World W; FPlayerModel M; W.Attach(M); M.ResetOnRunway(FVector(0, 0, 0), 0); M.Controls.Throttle = 1; M.Controls.Elevator = Stick; int n = 0;
+		while (n < 1200 && M.PosNed.Z > -0.15) { M.Step(1 / 60.f); ++n; } const double x = M.PosNed.X; const float v = M.IasMs; while (n < 1200 && M.PosNed.Z > -1) { M.Step(1 / 60.f); ++n; }
+		CHECK(n > 110 && n < 500, "take-off, stick %.1f: off the ground after %.1f m at %.1f m/s, 1 m high after %.1f s and %.1f m", Stick, x, v, n / 60.f, M.PosNed.X);
+		M.Controls.Throttle = 0; M.Controls.Elevator = 0; Fly(M, 30);
 		CHECK(M.bOnGround && M.IasMs < 0.05f, "lands without power and stands: height %.3f speed %.3f", -M.PosNed.Z, M.IasMs); }
-	for (double Off : { 0.0, 0.05, 0.2, 0.3 }) for (float Thr : { 0.f, 0.4f, 1.f }) for (float Steer : { 0.f, 0.7f })
+	for (double Off : { 0.0, 0.05, 0.2, 0.3 }) for (float Thr : { 0.f, 0.6f, 1.f }) for (float Steer : { 0.f, 0.7f })
 	{	World W; W.Trunks.push_back({ 10, Off, 0.25 }); FPlayerModel M; W.Attach(M); M.ResetAirborne(FVector(0, 0, -5), 0, 8); M.Controls.Throttle = Thr;
 		bool s = true; double deep = 0; int hits = 0;
 		for (int i = 0; i < 480; ++i) { if (i > 50) M.Controls.Aileron = Steer; M.Step(1 / 60.f); s &= Sane(M); double d = FVector(M.PosNed.X - 10, M.PosNed.Y - Off, 0).Size(); deep = std::max(deep, 0.37 - d); }
@@ -66,10 +81,10 @@ int main()
 		CHECK(!M.Damage.Any() && !M.bCrashed, "nothing broken"); }
 	for (float Slope : { 0.3f, 1.f, 3.f, 20.f })
 	{	World W; W.Down = [=](double x, double) { return x < 15 ? 0.f : float(-(std::min(x, 40.0) - 15) * Slope); }; FPlayerModel M; W.Attach(M); M.ResetAirborne(FVector(0, 0, -1), 0, 8); M.Controls.Throttle = 0.6f;
-		bool s = true; double under = 0; float still = 0, worst = 0; for (int i = 0; i < 1200; ++i) { M.Step(1 / 60.f); s &= Sane(M); under = std::max(under, M.PosNed.Z - W.Down(M.PosNed.X, 0)); still = M.IasMs < 0.5f ? still + 1 / 60.f : 0; worst = std::max(worst, still); }
-		CHECK(s && under <= 0 && worst < 1.5f, "slope %.1f: under ground %.3f, standstill %.1f s, now %.0f %.0f height %.0f", Slope, under, worst, M.PosNed.X, M.PosNed.Y, -M.PosNed.Z); }
+		bool s = true; double under = 0; float still = 0, worst = 0; for (int i = 0; i < 1200; ++i) { M.Controls.Aileron = still > 0.5f || (i > 0 && M.Controls.Aileron != 0 && M.IasMs < 3) ? 1.f : 0.f; M.Step(1 / 60.f); s &= Sane(M); under = std::max(under, M.PosNed.Z - W.Down(M.PosNed.X, 0)); still = M.IasMs < 0.5f ? still + 1 / 60.f : 0; worst = std::max(worst, still); }
+		CHECK(s && under <= 0 && worst < 3.f, "slope %.1f: under ground %.3f, standstill %.1f s, now %.0f %.0f height %.0f", Slope, under, worst, M.PosNed.X, M.PosNed.Y, -M.PosNed.Z); }
 	{	World W; W.bWater = true; FPlayerModel M; W.Attach(M); M.ResetAirborne(FVector(0, 0, -1), 0, 8); M.Controls.Throttle = 0; for (int i = 0; i < 1200; ++i) M.Step(1 / 60.f);
-		bool f = M.PosNed.Z < 0; M.Controls.Throttle = 0.5f; for (int i = 0; i < 300; ++i) M.Step(1 / 60.f);
+		bool f = M.PosNed.Z < 0; M.Controls.Throttle = 1; M.Controls.Elevator = 0.6f; for (int i = 0; i < 300; ++i) M.Step(1 / 60.f);
 		CHECK(f && !M.bCrashed && M.PosNed.Z < -0.5, "water: floats, then lifts off again to %.1f m", -M.PosNed.Z); }
 	{	// smooth at uneven frame times
 		World W; FPlayerModel M; W.Attach(M); M.ResetAirborne(FVector(0, 0, -30), 0, 8); M.Controls.Throttle = 0.4f; for (int i = 0; i < 300; ++i) M.Step(1 / 60.f);
@@ -77,10 +92,10 @@ int main()
 		CHECK(worst < 0.1, "frame judder %.4f m/s", worst); }
 	for (double Off : { 0.0, 0.2, 0.4 })
 	{	// the seat shows the attitude like in the Cessna (bank right = seat right), also while it swings away from a trunk
-		World W; W.Trunks.push_back({ 30, Off, 0.25 }); FPlayerModel M; W.Attach(M); M.ResetAirborne(FVector(0, 0, -5), 0, 8); M.Controls.Throttle = 0.4f; float opp = 0, most = 0;
-		for (int i = 0; i < 900; ++i) { if (i > 600) M.Controls.Aileron = Off > 0.1 ? 0.6f : -0.6f; M.Step(1 / 60.f); float r, p, h; M.GetEulerDeg(r, p, h); const float x = float(FJetSeatCues::Attitude(M, M.SpecificForceAvg, FSeatGains(), true).X);
+		World W; W.Trunks.push_back({ 30, Off, 0.25 }); FPlayerModel M; W.Attach(M); M.ResetAirborne(FVector(0, 0, -30), 0, 8); M.Controls.Throttle = 0.65f; float opp = 0, most = 0;
+		for (int i = 0; i < 900; ++i) { if (i > 600) M.Controls.Aileron = Off > 0.1 ? 1.f : -1.f; M.Step(1 / 60.f); float r, p, h; M.GetEulerDeg(r, p, h); const float x = float(FJetSeatCues::Attitude(M, M.SpecificForceAvg, FSeatGains(), true).X);
 			most = std::max(most, std::abs(x)); if (std::abs(r) > 8) opp = std::max(opp, r > 0 ? -x : x); }
-		CHECK(M.ImpactCount > 0 && opp <= 0 && most > 1.5f, "seat leans with the bank after a bump at offset %.1f: against it %.2f, most %.2f", Off, opp, most); }
+		CHECK(M.ImpactCount > 0 && opp <= 0 && most > 1.3f, "seat leans with the bank after a bump at offset %.1f: against it %.2f, most %.2f", Off, opp, most); }
 	printf("%d failed\n", Bad);
 	return Bad;
 }

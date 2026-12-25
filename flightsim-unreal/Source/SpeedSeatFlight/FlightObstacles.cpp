@@ -440,6 +440,7 @@ bool FFlightObstacles::FindForestEdge(UWorld* W, const FVector& From, TFunctionR
 			const FVector2D P((Cells[k].C.X + (q % 8 + 0.5) / 8.0) * CellCm, (Cells[k].C.Y + (q / 8 + 0.5) / 8.0) * CellCm);
 			float Clear = 1e9f;
 			int32 Around = 0;
+			TArray<FVector2D, TInlineAllocator<256>> Near;
 			FVector2D Sum = FVector2D::ZeroVector;
 			for (int32 X = -1; X <= 1; ++X)
 			{
@@ -452,6 +453,7 @@ bool FFlightObstacles::FindForestEdge(UWorld* W, const FVector& From, TFunctionR
 						const FVector2D D = FVector2D(Trees[I].Loc.X, Trees[I].Loc.Y) - P;
 						const float Dist = float(D.Size());
 						Clear = FMath::Min(Clear, Dist);
+						if (Dist < 2400.f) Near.Add(D);
 						if (Dist < 3000.f && IsTree(I)) { ++Around; Sum += D / FMath::Max(Dist, 1.f); }
 					}
 				}
@@ -463,9 +465,23 @@ bool FFlightObstacles::FindForestEdge(UWorld* W, const FVector& From, TFunctionR
 			const FVector Ned(P.X * 0.01, P.Y * 0.01, From.Z - 300.0);
 			const FGroundSample G = Ground(Ned);
 			if (G.bWater || G.bSolid || G.bRunway || G.GroundDown > -0.6f || G.Normal.Z > -0.94) continue;
+			// the take-off run: 22 m long and 3 m wide without a plant, as close to the direction of the wood as there is one
+			const float Wood = FMath::RadiansToDegrees(FMath::Atan2(float(Sum.Y), float(Sum.X)));
+			float Run = 1e9f;
+			for (int32 a = 0; a < 36 && Run > 1e8f; ++a)
+			{
+				const float H = Wood + ((a & 1) ? -5.f : 5.f) * ((a + 1) / 2);
+				const FVector2D Dir(FMath::Cos(FMath::DegreesToRadians(H)), FMath::Sin(FMath::DegreesToRadians(H)));
+				if (Near.ContainsByPredicate([&](const FVector2D& D) { const double Al = D.X * Dir.X + D.Y * Dir.Y; return Al > 0.0 && Al < 2200.0 && FMath::Abs(D.X * Dir.Y - D.Y * Dir.X) < 150.0; })) continue;
+				// not uphill, into water or over something solid
+				const FGroundSample End = Ground(Ned + FVector(Dir.X, Dir.Y, 0) * 11.0);
+				if (End.bWater || End.bSolid || G.GroundDown - End.GroundDown > 0.9f) continue;
+				Run = H;
+			}
+			if (Run > 1e8f) continue;
 			BestScore = Score;
 			Out = FVector(Ned.X, Ned.Y, G.GroundDown);
-			HeadingDeg = FMath::RadiansToDegrees(FMath::Atan2(float(Sum.Y), float(Sum.X)));
+			HeadingDeg = Run;
 		}
 	}
 	return BestScore > -1e8f;

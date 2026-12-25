@@ -616,10 +616,10 @@ void ACessnaPawn::ResetAirborne(float AltitudeM, float SpeedKt)
 	}
 	if (Model.IsToy())
 	{
-		Model.Controls.Throttle = 0.35f;
+		Model.Controls.Throttle = 0.55f;      // level flight
 		Model.Controls.Trim = 0.f;
 		Input.ResetForRespawn();
-		Input.SetKeyThrottle(0.35f);
+		Input.SetKeyThrottle(0.55f);
 	}
 	FlapNotch = 0;
 	CrashTimer = 0.f;
@@ -777,8 +777,8 @@ void ACessnaPawn::UpdateToyAutopilot(const FVector2D& Want, float Heading)
 	const float HeadingErr = WrapDeg(FMath::RadiansToDegrees(FMath::Atan2(Want.Y, Want.X)) - Heading);
 	Model.Controls.Aileron = FMath::Clamp(HeadingErr / 40.f, -0.7f, 0.7f);
 	// after a start in the air it comes down slowly (about 1 m/s), rising ground is followed at once
-	Model.Controls.Elevator = FMath::Clamp((12.f - AltitudeAglM) * 0.08f, -0.12f, 0.8f);
-	Model.Controls.Throttle = 0.6f;
+	Model.Controls.Elevator = FMath::Clamp((12.f - AltitudeAglM) * 0.08f, -0.12f, 0.4f);
+	Model.Controls.Throttle = AltitudeAglM < 9.f ? 1.f : 0.65f;
 	Model.Controls.Rudder = Model.Controls.Brake = Model.Controls.Trim = 0.f;
 }
 
