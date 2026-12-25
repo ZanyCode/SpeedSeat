@@ -3,14 +3,14 @@
 #include "CoreMinimal.h"
 #include "Components/SynthComponent.h"
 #include "GameFramework/Actor.h"
+#include "EngineSound.h"
 #include <atomic>
 #include "FlightAudio.generated.h"
 
 /**
  * Aircraft sounds are synthesised at runtime (48 kHz). Nature and village use field recordings where they
  * exist (FSampleBank, see CREDITS.md), otherwise synthesis:
- *  - FAircraftSoundGen: engine (per-cylinder exhaust pulses into fixed exhaust resonances, load
- *    changes the timbre), propeller (blade-pass harmonics + blade slap), wind, stall horn, buffet,
+ *  - FAircraftSoundGen: engine and propeller (FEngineSound, simulated cylinder by cylinder), wind, stall horn, buffet,
  *    tyres, flap motor, clicks, crash. Cockpit / exterior mix with distance, pan and Doppler.
  *  - FAmbientSoundGen: generative surf, jungle birds (7 species), frogs, crickets, cicadas, gulls,
  *    village (dogs, rooster, hens, hammering, voices, steel pan, church bell), waterfall, palms.
@@ -165,6 +165,8 @@ namespace FlightAudio
 /** State of the aircraft for the sound, set from the game thread every frame. */
 struct SPEEDSEATFLIGHT_API FAircraftSoundParams
 {
+	float EngineDamage = 0.f;                         // 0 whole .. 1: cylinders drop out, the block knocks
+	bool bEngineDead = false;                         // no combustion, a turning engine only pumps air
 	float Rpm = 0.f, Load = 0.f, IasMs = 0.f, BetaDeg = 0.f, AlphaDeg = 0.f, StallWarning = 0.f;
 	bool bStalled = false, bOnGround = true, bRunway = true, bWater = false, bCrashed = false;
 	float GroundSpeedMs = 0.f, Brake = 0.f, FlapRate = 0.f;
@@ -199,14 +201,9 @@ private:
 	float RpmS = 0.f, LoadS = 0.f, IasS = 0.f, DopS = 1.f, DistS = 1.f, PanS = 0.f, FadeS = 0.f, CockpitS = 1.f;
 	float AspS = 0.f, HornS = 0.f, BuffetS = 0.f, RollS = 0.f, FlapS = 0.f, BrakeS = 0.f;
 	// engine
-	float FirePhase = 0.f, FireJit = 0.f, Exc = 0.f, NoiseBurst = 0.f;
-	int32 Cyl = 0;
-	float CylGain[4] = { 1.f, 0.9f, 1.07f, 0.95f };
-	FlightAudio::FResonator Ex[5];
-	FlightAudio::FBiquad BodyLp, RaspHp;
-	// propeller
-	float BladePhase = 0.f;
-	FlightAudio::FBiquad SlapBp;
+	FEngineSound Engine;
+	FEngineSoundParts EngineBuf[32];
+	FlightAudio::FBiquad WallLp, WallBlock;   // what the firewall and the floor let through
 	// wind / buffet / ground
 	FlightAudio::FBiquad WindLo, WindHi, WindHi2, BuffetLp, RattleBp, RollLp, RollLp2;
 	float ThumpEnv = 0.f, ThumpPh = 0.f, ThumpF = 50.f;

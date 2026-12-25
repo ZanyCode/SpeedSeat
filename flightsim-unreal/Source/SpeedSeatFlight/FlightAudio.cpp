@@ -478,16 +478,10 @@ namespace FlightAudio
 
 // ======================================================================= aircraft ===
 
-FAircraftSoundGen::FAircraftSoundGen(float InSampleRate) : Sr(InSampleRate), Dt(1.f / InSampleRate)
+FAircraftSoundGen::FAircraftSoundGen(float InSampleRate) : Sr(InSampleRate), Dt(1.f / InSampleRate), Engine(EEngineSound::Cessna, InSampleRate)
 {
-	Ex[0].Set(88.f, 0.030f, Sr);
-	Ex[1].Set(176.f, 0.018f, Sr);
-	Ex[2].Set(300.f, 0.010f, Sr);
-	Ex[3].Set(640.f, 0.005f, Sr);
-	Ex[4].Set(1500.f, 0.0025f, Sr);
-	BodyLp.Lp(500.f, 0.7f, Sr);
-	RaspHp.Hp(2500.f, 0.7f, Sr);
-	SlapBp.Bp(1100.f, 0.8f, Sr);
+	WallLp.Lp(240.f, 0.6f, Sr);
+	WallBlock.Lp(1500.f, 0.6f, Sr);
 	WindLo.Lp(180.f, 0.7f, Sr);
 	BuffetLp.Lp(120.f, 0.7f, Sr);
 	RattleBp.Bp(260.f, 1.2f, Sr);
@@ -573,15 +567,9 @@ void FAircraftSoundGen::Render(float* Out, int32 Frames)
 	{
 		const int32 N = FMath::Min(32, Frames - Base);
 		UpdateBlock(N * Dt);
-		const float RpmN = RpmS / 2700.f;
-		const float Running = FMath::SmoothStep(150.f, 450.f, RpmS);
-		const float Idle = FMath::Clamp((1300.f - RpmS) / 600.f, 0.f, 1.f);
-		const float FireHz = RpmS / 30.f * DopS;
-		const float BladeHz = RpmS / 30.f * DopS;
 		const float Ext = 1.f - CockpitS;
-		const float EngG = 0.055f * (0.35f + 0.65f * LoadS) * (0.55f + 0.45f * RpmN) * P.VolEngine * Running * On(1);
-		const float PropTone = 0.10f * FMath::Pow(RpmN, 2.2f) * (1.f + Ext * 0.6f) * P.VolEngine * Running * On(2);
-		const float PropSlap = 0.06f * FMath::Pow(RpmN, 3.5f) * (1.f + Ext * 1.5f) * P.VolEngine * Running * On(2);
+		const float EngG = FMath::Lerp(0.30f, 0.23f, CockpitS) * (1.f + 1.6f * FMath::Clamp((1300.f - RpmS) / 600.f, 0.f, 1.f)) * P.VolEngine * On(1);   // idling a little louder than life
+		const float PropG = FMath::Lerp(0.085f, 0.07f, CockpitS) * P.VolEngine * On(2);
 		const float WindL = FMath::Clamp(FMath::Square(IasS / 55.f), 0.f, 1.8f) + FMath::Abs(P.BetaDeg) / 15.f * 0.6f + FMath::Max(P.AlphaDeg - 10.f, 0.f) / 8.f * 0.3f;
 		const float WindG = WindL * (0.30f * CockpitS + 0.15f * Ext) * P.VolEffects * On(4);
 		// outside: a propeller is loudest in its own plane and quiet along its axis, the exhaust is louder from behind
@@ -591,41 +579,17 @@ void FAircraftSoundGen::Render(float* Out, int32 Frames)
 		const float PanA = (PanS * Ext + 1.f) * PI * 0.25f;
 		const float GL = FMath::Cos(PanA) * 1.4142f, GR = FMath::Sin(PanA) * 1.4142f;
 		const float Fx = P.VolEffects;
+		Engine.Set(RpmS, LoadS, !P.bEngineDead, P.EngineDamage, DopS);
+		Engine.Render(EngineBuf, N);
 
 		for (int32 i = 0; i < N; ++i)
 		{
-			// ---- engine: one exhaust pulse per firing (4 cyl, 4 stroke: 2 per revolution) ----
-			if (RpmS > 120.f)
-			{
-				FirePhase += FireHz * Dt * (1.f + FireJit);
-				if (FirePhase >= 1.f)
-				{
-					FirePhase -= 1.f;
-					Cyl = (Cyl + 1) & 3;
-					const float A = CylGain[Cyl] * (1.f + R.S11() * (0.05f + 0.25f * Idle));
-					Exc += A;
-					NoiseBurst = A;
-					FireJit = R.S11() * (0.01f + 0.06f * Idle);
-				}
-			}
-			const float X = Exc;
-			Exc *= 0.6f;
-			const float Nb = NoiseBurst * R.S11();
-			NoiseBurst *= 0.9931f;
-			const float E = X + Nb * (0.15f + 0.5f * LoadS) * 0.3f;
-			float Eng = Ex[0].P(E) * (0.35f + 0.65f * RpmN) + Ex[1].P(E) * 0.7f + Ex[2].P(E) * 0.5f + Ex[3].P(E) * (0.15f + 0.45f * LoadS) + Ex[4].P(E) * (0.05f + 0.35f * LoadS);
-			Eng += BodyLp.P(E) * 0.6f + RaspHp.P(Nb) * (0.05f + 0.25f * LoadS) * (0.4f + Ext);
-			Eng *= EngG * EngDir;
-
-			// ---- propeller: blade pass harmonics + blade slap ----
-			BladePhase += BladeHz * Dt;
-			if (BladePhase >= 1.f) BladePhase -= 1.f;
-			const float W = 2.f * PI * BladePhase;
-			const float Tone = FMath::Sin(W) + 0.55f * FMath::Sin(2 * W) + 0.35f * FMath::Sin(3 * W) + 0.22f * FMath::Sin(4 * W) + 0.12f * FMath::Sin(5 * W) + 0.08f * FMath::Sin(6 * W);
-			float C = 0.5f + 0.5f * FMath::Cos(W);
-			C *= C; C *= C; C *= C;
-			const float Slap = SlapBp.P(R.S11() * C * 3.f);
-			const float Prop = (Tone * PropTone + Slap * PropSlap) * PropDir;
+			// ---- engine and propeller: outside the open exhaust, inside its lows through the firewall and the block's clatter ----
+			const FEngineSoundParts& En = EngineBuf[i];
+			const float Outside = En.Exhaust + 0.25f * En.Intake + 0.10f * En.Mechanical;
+			const float Inside = WallLp.P(En.Exhaust) + 0.10f * En.Exhaust + WallBlock.P(0.30f * En.Intake + 0.30f * En.Mechanical) + 0.05f * En.Mechanical;
+			const float Eng = FMath::Lerp(Outside, Inside, CockpitS) * EngG * EngDir;
+			const float Prop = En.Propeller * PropG * PropDir;
 
 			// ---- ground: rolling rumble, grass bumps, touchdown ----
 			float Ground = RollLp2.P(RollLp.P(R.S11())) * RollS * (P.bRunway ? 0.9f : 1.6f) * 2.5f;

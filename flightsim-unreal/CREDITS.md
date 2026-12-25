@@ -2,13 +2,41 @@
 
 Everything not listed here is made for this project: the island (procedural, `Tools/make_island.py` with erosion),
 the Cessna 172, the Eurofighter (proportions read off the public-domain drawing `Eurofighter_Typhoon_line_drawing.svg` by Inductiveload, Wikimedia Commons), cockpits, buildings, boats, easter eggs, birds and dolphins (procedural Blender scripts in `Tools/`),
-all textures drawn by script (`Tools/make_*.py`), the engine, jet, propeller, wind and effect sounds (synthesised at runtime,
+all textures drawn by script (`Tools/make_*.py`), the jet, wind and effect sounds (synthesised at runtime,
 `Source/SpeedSeatFlight/FlightAudio.cpp`, `JetSound.cpp`).
 
 ## Poly Haven (CC0, https://polyhaven.com)
 Textures and models, no attribution required: rock_face_03 (cliffs), rock_face_01, coast_rocks_01, coast_rocks_02,
 coast_land_rocks_02, sand_rocks_small_01 (rocks), coast_sand_01, aerial_beach_01, aerial_grass_rock, forest_ground_04,
 brown_mud_leaves_01 (ground detail), asphalt_02 (runway).
+
+## Firing Order (MIT, https://github.com/Meenic/firing-order)
+The engine and propeller sound of the Cessna and the engine sound of the jeep are computed with the engine simulation of Firing Order by Meenic
+(`Source/SpeedSeatFlight/ThirdParty/FiringOrder`, sections 1 to 4 of commit 0c00b52 with small changes marked "SpeedSeat"; the two engines are our own entries).
+
+```
+MIT License
+
+Copyright (c) 2026 Meenic
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
 
 ## Sound recordings (Freesound)
 48 clips from 41 recordings, listed in `Tools/audio_sources.tsv` (loaded by `Tools/fetch_freesound_audio.py`, converted by

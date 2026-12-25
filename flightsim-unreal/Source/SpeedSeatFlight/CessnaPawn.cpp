@@ -979,6 +979,8 @@ void ACessnaPawn::UpdateSound(float Dt)
 	FJetSoundParams J;
 	if (Model.bJet) { J.Spool = Model.Spool; J.Afterburner = Model.Afterburner; J.Airbrake = Model.AirbrakeActual; J.Gear = Model.GearActual; }
 	S.Load = FMath::Clamp(Model.ThrottleActual, 0.f, 1.f);
+	S.EngineDamage = Model.Damage.Of(EAirPart::Engine);
+	S.bEngineDead = Model.Damage.EngineDead();
 	S.IasMs = Model.IasMs;
 	S.BetaDeg = Model.BetaDeg;
 	S.AlphaDeg = Model.AlphaDeg;
