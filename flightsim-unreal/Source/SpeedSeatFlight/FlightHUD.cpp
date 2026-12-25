@@ -196,12 +196,13 @@ void AFlightHUD::DrawHUD()
 void AFlightHUD::DrawDamageNote(ACessnaPawn* P)
 {
 	// The flight goes on whatever is broken; this only names the key, also with the instruments switched off.
-	if (P->Craft() != ECraft::Cessna || !P->Model.Damage.Any()) return;
+	const bool bToy = P->IsToy();
+	if (bToy ? !P->Model.IsWreck() : P->Craft() != ECraft::Cessna || !P->Model.Damage.Any()) return;
 	FString Key = P->Input.KeyText("reset");
 	const FString Button = P->Input.ButtonText("reset");
 	if (Key.IsEmpty()) Key = Button;
 	else if (!Button.IsEmpty()) Key += TEXT(" / ") + Button;
-	const FString S = Key.IsEmpty() ? FString(TEXT("Beschaedigt     Esc: Menue, dann neu starten")) : Key + TEXT(": Abbrechen und neu starten");
+	const FString S = bToy ? FString(TEXT("Kaputt     Am Boden geht es gleich mit einem heilen weiter")) : Key.IsEmpty() ? FString(TEXT("Beschaedigt     Esc: Menue, dann neu starten")) : Key + TEXT(": Abbrechen und neu starten");
 	const float W = Canvas->ClipX / Scale;
 	Panel(W * 0.5f - 270, 36, 540, 46, 0.5f);
 	FitText(S, W * 0.5f - 250, 44, 500, FLinearColor::White, 1.2f);

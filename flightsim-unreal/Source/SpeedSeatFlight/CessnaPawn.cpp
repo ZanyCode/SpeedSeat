@@ -496,6 +496,7 @@ void ACessnaPawn::SetCraft(ECraft NewCraft, bool bSave)
 	ForgetParked();
 	if (Model.IsWalker()) CameraMode = CameraBeforeWalk;
 	DamageRig->Repair();   // before hiding: pieces lying around belong to the Cessna
+	Toy->Repair();
 	Model.SetCraft(NewCraft);
 	Airframe->SetHiddenInGame(NewCraft != ECraft::Cessna, true);        // the Cessna and everything attached to it
 	Eurofighter->SetShown(bJet);
@@ -577,6 +578,7 @@ void ACessnaPawn::ResetToRunway()
 		Model.ResetOnRunway(Ned, RunwayHeadingDeg);
 	}
 	if (!Parked) DamageRig->Repair();
+	Toy->Repair();
 	Model.Controls = FFlightControls();
 	Input.ResetForRespawn();
 	FlapNotch = 0;
@@ -604,6 +606,7 @@ void ACessnaPawn::ResetAirborne(float AltitudeM, float SpeedKt)
 	}
 	Model.ResetAirborne(Ned, StartHeading, SpeedKt * 0.5144f);
 	DamageRig->Repair();
+	Toy->Repair();
 	Model.Controls = FFlightControls();
 	Model.Controls.Throttle = 0.65f;
 	Model.Controls.Trim = 0.1f;
@@ -780,6 +783,23 @@ void ACessnaPawn::UpdateToyAutopilot(const FVector2D& Want, float Heading)
 	Model.Controls.Elevator = FMath::Clamp((12.f - AltitudeAglM) * 0.08f, -0.12f, 0.4f);
 	Model.Controls.Throttle = AltitudeAglM < 9.f ? 1.f : 0.65f;
 	Model.Controls.Rudder = Model.Controls.Brake = Model.Controls.Trim = 0.f;
+}
+
+void ACessnaPawn::NextToy()
+{
+	// in the air where the last one still flew well; broken before it got going: from the start again
+	FVector Place;
+	float Heading;
+	if (!Model.TakeLastGoodPlace(Place, Heading)) { ResetToRunway(); return; }
+	Model.ResetAirborne(Place, Heading, 7.f);
+	Toy->Repair();
+	Model.Controls = FFlightControls();
+	Model.Controls.Throttle = 0.55f;      // level flight
+	Input.ResetForRespawn();
+	Input.SetKeyThrottle(0.55f);
+	bChaseInit = false;
+	PrevVelWorld = Model.VelWorld();
+	SyncTransform();
 }
 
 void ACessnaPawn::FindToyStart()
@@ -1037,8 +1057,10 @@ void ACessnaPawn::Tick(float DeltaSeconds)
 
 		// The Cessna never ends the flight by itself: it stays damaged until the player resets it. Only the unattended
 		// demo and video runs start again.
-		const bool bWrecked = Model.Damage.EngineDead() && Model.VelBody.Size() < 1.f && (bDemo || (bTour && TourDuration < 1.0e8f));
-		if (Model.bCrashed || bWrecked)
+		// A wrecked model plane is replaced by a whole one after a moment.
+		const bool bWrecked = !Model.IsToy() && Model.Damage.EngineDead() && Model.VelBody.Size() < 1.f && (bDemo || (bTour && TourDuration < 1.0e8f));
+		if (Model.IsToy() && Model.WreckTime > 2.5f) NextToy();
+		else if (Model.bCrashed || bWrecked)
 		{
 			CrashTimer += Dt;
 			if (CrashTimer > 4.f)
@@ -1293,6 +1315,8 @@ void ACessnaPawn::AnimateParts(float Dt)
 	{
 		if (CockpitFill) CockpitFill->SetVisibility(false);
 		Toy->Animate(Dt, Model, CameraMode == EFlightCamera::Cockpit);
+		const FVector W = Model.Attitude.RotateVector(Model.Omega);
+		Toy->UpdateDamage(Dt, Model.Damage, NedToUe(Model.VelWorld()), FVector(-W.X, -W.Y, W.Z), [this](const FVector& Ned) { return QueryGround(Ned); });
 		return;
 	}
 	AnimateCockpit(Dt);
