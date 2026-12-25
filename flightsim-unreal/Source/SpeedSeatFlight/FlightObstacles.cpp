@@ -31,8 +31,11 @@ namespace
 		{ TEXT("SM_FlameTree"), 8.0f, 0.21f, 0.f, 0.f, 8.4f, 6.2f, 2.8f, 0.8f },
 		{ TEXT("SM_TreeFern_A"), 4.6f, 0.13f, 0.1f, -0.25f, 4.8f, 2.2f, 1.0f, 0.3f },
 		{ TEXT("SM_TreeFern_B"), 4.6f, 0.13f, 0.1f, -0.25f, 4.8f, 2.2f, 1.0f, 0.3f },
-		{ TEXT("SM_Mangrove_A"), 3.8f, 0.16f, 0.f, 0.f, 4.8f, 2.8f, 1.6f, 0.9f },
-		{ TEXT("SM_Mangrove_B"), 3.8f, 0.16f, 0.f, 0.f, 4.8f, 2.8f, 1.6f, 0.9f },
+		// red mangroves: the "trunk" is the stilt-root tangle around the stems
+		{ TEXT("SM_Mangrove_A"), 3.6f, 1.2f, 0.f, 0.f, 5.1f, 4.5f, 1.4f, 0.95f },
+		{ TEXT("SM_Mangrove_B"), 4.5f, 1.4f, 0.f, 0.f, 6.2f, 5.2f, 1.7f, 0.95f },
+		{ TEXT("SM_Mangrove_C"), 2.8f, 1.0f, 0.f, 0.f, 3.9f, 3.6f, 1.1f, 0.95f },
+		{ TEXT("SM_MangroveFringe"), 2.2f, 0.8f, 0.f, 0.f, 2.5f, 1.5f, 0.5f, 0.6f },
 	};
 
 	int32 ShapeOf(const UStaticMesh* M)

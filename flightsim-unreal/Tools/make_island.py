@@ -457,6 +457,12 @@ under = mix(C(0.64, 0.60, 0.50), C(0.32, 0.36, 0.30), ss(-2, -25, h) * 0.9 + (zn
 # reef crest: dark, patchy coral instead of bright sand (it shone as a neon-cyan line through the water, graphics G1)
 under = mix(under, C(0.13, 0.12, 0.09), np.clip(np.exp(-((lt - 1.0) / 0.13) ** 2) * lagoon_side * 1.5, 0, 1) * (0.6 + 0.4 * zn) * (h < 0))
 beach = mix(C(0.62, 0.56, 0.43), C(0.86, 0.79, 0.62), ss(-0.2, 0.9, h))
+# mangrove swamp: dark silt instead of white sand, on the bank and under the water around the trees, so the shallow
+# water there looks murky brown-green (Henry: the mangroves were not mangrove-like at all)
+_mud = np.clip(ndimage.gaussian_filter(mangrove.astype(np.float32), 8) * 2.5, 0, 1)
+_silt = mix(C(0.16, 0.13, 0.075), C(0.22, 0.19, 0.11), zn)
+under = mix(under, _silt, _mud * ss(-5.0, -0.8, h) * 0.9)
+beach = mix(beach, _silt * 0.85, _mud)
 col = np.broadcast_to(C(0.30, 0.40, 0.14), (N, N, 3)).copy()
 for zone, c in ((rain, C(0.07, 0.15, 0.05)), (dry, C(0.26, 0.29, 0.15)), (cloud, C(0.10, 0.19, 0.08)), (grass, C(0.33, 0.45, 0.16)),
                 (plantation, C(0.30, 0.44, 0.15)), (lava, C(0.20, 0.18, 0.17)), (mangrove * landm, C(0.10, 0.17, 0.07))):

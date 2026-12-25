@@ -19,7 +19,7 @@ OUT = sys.argv[sys.argv.index("--") + 1] if "--" in sys.argv else os.path.join(o
 os.makedirs(OUT, exist_ok=True)
 
 MAT_NAMES = ["M_Bark", "M_PalmTrunk", "M_LeafPalm", "M_LeafCluster", "M_LeafCluster2", "M_LeafFlame", "M_LeafPink",
-             "M_LeafFern", "M_LeafBanana", "M_LeafGrass", "M_LeafGrassDry", "M_Agave", "M_Cactus", "M_Coconut"]
+             "M_LeafFern", "M_LeafBanana", "M_LeafGrass", "M_LeafGrassDry", "M_Agave", "M_Cactus", "M_Coconut", "M_LeafMangrove"]
 
 
 def reset():
@@ -343,23 +343,105 @@ def cactus(seed):
     return b
 
 
-def mangrove(seed):
+def _bez(p0, p1, p2, p3, n):
+    p0, p1, p2, p3 = Vector(p0), Vector(p1), Vector(p2), Vector(p3)
+    return [p0 * (1 - t) ** 3 + p1 * 3 * t * (1 - t) ** 2 + p2 * 3 * t * t * (1 - t) + p3 * t ** 3 for t in [i / n for i in range(n + 1)]]
+
+
+def _prop_root(b, start, az, reach, foot_z, r0, segs, n):
+    """Red-mangrove stilt root: leaves the stem outwards and a little upwards, arches over and drops into the mud."""
+    out = Vector((math.cos(az), math.sin(az), 0))
+    start = Vector(start)
+    foot = start + out * reach
+    foot.z = foot_z
+    p1 = start + out * (reach * 0.35) + Vector((0, 0, 0.35 + 0.15 * reach))
+    p2 = foot + Vector((0, 0, (start.z - foot_z) * 0.85)) - out * (reach * 0.12)
+    path = _bez(start, p1, p2, foot, n)
+    b.tube(path, [r0 * (1 - 0.35 * i / n) for i in range(n + 1)], "M_Bark", segs, 0.6)
+    return path
+
+
+def mangrove(seed, height=6.5, crown_r=4.5, n_props=22, lod=0):
+    """Red mangrove (Rhizophora mangle): several short stems on a tangle of arching stilt roots that stand in the
+    water, aerial roots dropping from the branches, a dense, low, dark dome of leaves. lod=1: far model."""
     random.seed(seed)
     b = Builder()
-    trunk = Vector((0, 0, 1.6))
-    for k in range(9):
-        a = 2 * math.pi * k / 9 + random.uniform(-0.2, 0.2)
-        r = random.uniform(1.0, 1.8)
-        foot = Vector((math.cos(a) * r, math.sin(a) * r, -0.6))
-        mid = (trunk + foot) / 2 + Vector((math.cos(a) * 0.3, math.sin(a) * 0.3, 0.4))
-        b.tube([trunk, mid, foot], [0.07, 0.06, 0.05], "M_Bark", 5)
-    b.tube([trunk, trunk + Vector((0, 0, 2.2))], [0.12, 0.08], "M_Bark", 6)
-    c0 = trunk + Vector((0, 0, 3.2))
-    b.crown = c0
-    for i in range(26):
-        th, ph = random.uniform(0, 2 * math.pi), random.uniform(0, math.pi * 0.6)
-        c = c0 + Vector((math.cos(th) * math.sin(ph) * 2.6, math.sin(th) * math.sin(ph) * 2.6, math.cos(ph) * 1.2))
-        b.card(c, random.uniform(1.8, 2.6), rnd_rot(), "M_LeafCluster2")
+    foot_z = -0.9                      # roots end below the water line (the scatter sinks the plant 20 cm more)
+    n = 6 if not lod else 3
+    segs = 5 if not lod else 3
+    stems = []
+    for k in range(random.randint(2, 3)):
+        a = random.uniform(0, 2 * math.pi)
+        base = Vector((math.cos(a) * 0.25, math.sin(a) * 0.25, 0.9))
+        top = Vector((math.cos(a) * random.uniform(0.6, 1.4), math.sin(a) * random.uniform(0.6, 1.4), height * random.uniform(0.5, 0.62)))
+        mid = (base + top) / 2 + Vector((random.uniform(-0.3, 0.3), random.uniform(-0.3, 0.3), 0))
+        b.tube([base, mid, top], [0.14, 0.11, 0.08], "M_Bark", 7 if not lod else 4, 0.5)
+        stems.append((base, top))
+    # stilt roots from the lower stems, in two rings: short steep ones and long arches out into the water
+    for k in range(n_props if not lod else n_props // 2):
+        base, top = stems[k % len(stems)]
+        t = random.uniform(0.0, 0.45)
+        start = base + (top - base) * t
+        az = 2 * math.pi * k / n_props + random.uniform(-0.25, 0.25)
+        reach = random.uniform(1.4, 2.4) if k % 2 else random.uniform(2.4, 3.9)
+        path = _prop_root(b, start, az, reach, foot_z, random.uniform(0.055, 0.08), segs, n)
+        if not lod and random.random() < 0.55:
+            # roots fork: a second arch from the top of the first one, further out
+            _prop_root(b, path[n // 2], az + random.uniform(-0.6, 0.6), random.uniform(1.0, 2.0), foot_z, 0.04, 4, 5)
+    # branches spreading out under the crown, aerial roots hanging from them straight into the water
+    branch_ends = []
+    for k in range(7 if not lod else 4):
+        base, top = random.choice(stems)
+        a = random.uniform(0, 2 * math.pi)
+        end = Vector((math.cos(a) * crown_r * random.uniform(0.5, 0.85), math.sin(a) * crown_r * random.uniform(0.5, 0.85), height * random.uniform(0.62, 0.8)))
+        b.tube([top, (top + end) / 2 + Vector((0, 0, 0.4)), end], [0.07, 0.05, 0.03], "M_Bark", 5 if not lod else 3, 0.5)
+        branch_ends.append(((top + end) / 2, end))
+    if not lod:
+        for k in range(9):
+            mid, end = random.choice(branch_ends)
+            s0 = mid + (end - mid) * random.uniform(0.1, 0.9)
+            drift = Vector((random.uniform(-0.4, 0.4), random.uniform(-0.4, 0.4), 0))
+            path = [s0, s0 + drift * 0.3 + Vector((0, 0, -(s0.z - foot_z) * 0.5)), s0 + drift + Vector((0, 0, -(s0.z - foot_z)))]
+            b.tube(path, [0.025, 0.028, 0.035], "M_Bark", 4, 0.6)
+    # crown: dense, low, slightly flattened dome, deep in the middle so no sky shows through
+    c0 = Vector((0, 0, height * 0.78))
+    b.crown = c0 - Vector((0, 0, 1.0))
+    n_cards = 80 if not lod else 18
+    for i in range(n_cards):
+        th = random.uniform(0, 2 * math.pi)
+        rr = crown_r * math.sqrt(random.uniform(0.05, 1.0))
+        dz = (1 - (rr / crown_r) ** 2) ** 0.5 * height * 0.22 * random.uniform(0.3, 1.0) - random.uniform(0, 0.5)
+        c = c0 + Vector((math.cos(th) * rr, math.sin(th) * rr, dz))
+        b.card(c, random.uniform(1.6, 2.4) * (1.0 if not lod else 1.8), rnd_rot(), "M_LeafMangrove")
+    return b
+
+
+def mangrove_fringe(seed):
+    """Young mangroves at the seaward edge: a knee-high tangle of stilt roots in the water with a small crown."""
+    random.seed(seed)
+    b = Builder()
+    base, top = Vector((0, 0, 0.5)), Vector((random.uniform(-0.3, 0.3), random.uniform(-0.3, 0.3), 2.2))
+    b.tube([base, top], [0.07, 0.04], "M_Bark", 5, 0.5)
+    for k in range(14):
+        start = base + (top - base) * random.uniform(0.0, 0.4)
+        _prop_root(b, start, 2 * math.pi * k / 14 + random.uniform(-0.3, 0.3), random.uniform(0.8, 2.0), -0.9, 0.035, 4, 5)
+    c0 = top + Vector((0, 0, 0.3))
+    b.crown = c0 - Vector((0, 0, 0.6))
+    for i in range(18):
+        th, rr = random.uniform(0, 2 * math.pi), random.uniform(0, 1.5)
+        b.card(c0 + Vector((math.cos(th) * rr, math.sin(th) * rr, random.uniform(-0.3, 0.4))), random.uniform(1.0, 1.5), rnd_rot(), "M_LeafMangrove")
+    return b
+
+
+def pneumatophores(seed):
+    """Black-mangrove breathing roots: a field of pencil-thin spikes standing out of the mud."""
+    random.seed(seed)
+    b = Builder()
+    for k in range(60):
+        a, r = random.uniform(0, 2 * math.pi), 2.6 * math.sqrt(random.random())
+        p = Vector((math.cos(a) * r, math.sin(a) * r, -0.3))
+        h = random.uniform(0.25, 0.55)
+        b.tube([p, p + Vector((random.uniform(-0.03, 0.03), random.uniform(-0.03, 0.03), h))], [0.018, 0.008], "M_Bark", 3, 1.0)
     return b
 
 
@@ -379,7 +461,8 @@ def main():
         "SM_Bougainvillea": bush(52, "M_LeafPink", 1.6),
         "SM_Grass": grass_clump(60), "SM_GrassDry": grass_clump(62, 0.5, "M_LeafGrassDry", 7, 2.4), "SM_Cane": grass_clump(61, 3.2, "M_LeafGrass", 7, 1.6),
         "SM_Agave": agave(70), "SM_Cactus_A": cactus(80), "SM_Cactus_B": cactus(81),
-        "SM_Mangrove_A": mangrove(90), "SM_Mangrove_B": mangrove(91),
+        "SM_Mangrove_A": mangrove(90), "SM_Mangrove_B": mangrove(91, 8.0, 5.2, 26), "SM_Mangrove_C": mangrove(92, 5.0, 3.6, 18),
+        "SM_MangroveFringe": mangrove_fringe(93), "SM_Pneumatophores": pneumatophores(94),
     }
     # far models (static mesh LOD 1, attached in build_level.py): the trees stay visible across the whole island
     far = {
@@ -390,6 +473,8 @@ def main():
         "SM_RainTree_C": lambda: broadleaf("C", 26, 10.0, "M_LeafCluster", 12, 90, lod=1),
         "SM_Kapok": lambda: broadleaf("K", 38, 13.0, "M_LeafCluster2", 13, 90, buttress=True, flat=True, lod=1),
         "SM_FlameTree": lambda: broadleaf("F", 11, 6.5, "M_LeafFlame", 14, 44, flat=True, lod=1),
+        "SM_Mangrove_A": lambda: mangrove(90, lod=1), "SM_Mangrove_B": lambda: mangrove(91, 8.0, 5.2, 26, lod=1),
+        "SM_Mangrove_C": lambda: mangrove(92, 5.0, 3.6, 18, lod=1),
     }
     for name, b in plants.items():
         b.export(name, M)

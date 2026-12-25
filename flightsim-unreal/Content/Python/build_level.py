@@ -1127,7 +1127,7 @@ LEAF_TEX = {"M_LeafPalm": ("T_PalmFrond", (0.75, 0.72, 0.6)), "M_LeafCluster": (
             "M_LeafCluster2": ("T_LeafCluster2", (0.6, 0.62, 0.48)), "M_LeafFlame": ("T_LeafFlame", (1.0, 1.0, 1.0)),
             "M_LeafPink": ("T_LeafPink", (1.0, 1.0, 1.0)), "M_LeafFern": ("T_FernFrond", (0.8, 0.8, 0.7)),
             "M_LeafBanana": ("T_BananaLeaf", (1.0, 1.0, 1.0)), "M_LeafGrass": ("T_GrassBlades", (1.0, 1.0, 1.0)),
-            "M_LeafGrassDry": ("T_GrassBlades", (1.65, 1.15, 0.42))}
+            "M_LeafGrassDry": ("T_GrassBlades", (1.65, 1.15, 0.42)), "M_LeafMangrove": ("T_LeafCluster2", (0.36, 0.44, 0.27))}
 
 
 def mask(m, src, chans, x=0, y=0):
@@ -1910,7 +1910,11 @@ def main():
         layer("meadow bushes", P("SM_Bush_A", "SM_Bush_B"), 1500, GRASS, smin=0.5, smax=1.2, clump=0.65, noise=70, cull=900),
         layer("beach grass", P("SM_Grass"), 6000, BEACH, hmin=2.3, smin=0.6, smax=1.1, clump=0.6, noise=30, cull=280, shadow=False, align=0.8, sink=3),
         layer("beach bushes", P("SM_Bush_B"), 800, BEACH, hmin=2.6, smin=0.4, smax=0.9, clump=0.6, noise=50, cull=700),
-        layer("mangroves", P("SM_Mangrove_A", "SM_Mangrove_B"), 3500, MANG, smin=0.8, smax=1.3, clump=0.1, hmin=-1.2, hmax=2.0, water=True, collide=True),
+        # mangrove swamp (Henry: more mangrove-like): a dense belt of red mangroves on stilt roots in the shallow water,
+        # young root tangles at the seaward edge and breathing roots in the mud between them
+        layer("mangroves", P("SM_Mangrove_A", "SM_Mangrove_B", "SM_Mangrove_C"), 7000, MANG, smin=0.8, smax=1.25, clump=0.35, noise=40, hmin=-1.2, hmax=2.0, water=True, collide=True),
+        layer("mangrove fringe", P("SM_MangroveFringe"), 5000, MANG, power=0.5, smin=0.7, smax=1.3, clump=0.5, noise=30, hmin=-1.6, hmax=0.6, water=True, cull=2500, sink=10),
+        layer("pneumatophores", P("SM_Pneumatophores"), 9000, MANG, smin=0.7, smax=1.3, clump=0.4, noise=25, hmin=-0.4, hmax=1.2, water=True, cull=350, shadow=False, sink=0),
         layer("grassland", P("SM_Grass"), 9000, GRASS, smin=0.8, smax=1.4, cull=350, shadow=False, align=0.8, sink=3),
         layer("grassland trees", P("SM_RainTree_B", "SM_Palm_A", "SM_Palm_B", "SM_Palm_C"), 110, GRASS, clump=0.0, collide=True),
         layer("plantation banana", P("SM_Banana_A", "SM_Banana_B"), 1500, PLANT, clump=0.5, noise=70, cull=3000),
