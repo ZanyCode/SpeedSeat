@@ -13,7 +13,9 @@ class UAudioComponent;
 class UAircraftSynth;
 class AFlightSoundscape;
 class UEurofighterRig;
+class UJeepRig;
 class UCessnaDamageRig;
+class UToyRig;
 
 UENUM(BlueprintType)
 enum class EFlightCamera : uint8
@@ -68,6 +70,12 @@ public:
 	/** The second aircraft's model, shown instead of the Cessna's parts while bJet. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<UEurofighterRig> Eurofighter;
 
+	/** The jeep's model and sound, shown while Model.IsJeep(). */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<UJeepRig> Jeep;
+
+	/** The model plane, 30 cm. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<UToyRig> Toy;
+
 	/** The Cessna's break-off parts, shown from the first damage on. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<UCessnaDamageRig> DamageRig;
 
@@ -88,6 +96,9 @@ public:
 	/** Eurofighter: seat height relative to the design eye point of the head-up display, cm. */
 	float JetEyeLift = 0.f;
 	static constexpr float JetEyeLiftMax = 6.f;
+	/** Jeep: seat height, cm. */
+	float JeepEyeLift = 0.f;
+	static constexpr float JeepEyeLiftMax = 10.f;
 	UPROPERTY(EditAnywhere, Category = "Camera") FVector TowerLocation = FVector(0, 0, 0);
 	UPROPERTY(EditAnywhere, Category = "Camera") float CockpitFov = 80.f;
 
@@ -109,9 +120,14 @@ public:
 	UFUNCTION(BlueprintCallable) void ResetToRunway();
 	UFUNCTION(BlueprintCallable) void ResetAirborne(float AltitudeM = 400.f, float SpeedKt = 100.f);
 	void SetMenuOpen(bool bOpen);
-	/** Change the aircraft; the caller resets the flight afterwards. bSave: remember it for the next start (settings.ini [aircraft]). */
-	void SetJet(bool bJet, bool bSave);
+	/** Change what is flown (Craft.h); the caller resets the flight afterwards. bSave: remember it for the next start (settings.ini [aircraft]). */
+	void SetCraft(ECraft Craft, bool bSave);
+	ECraft Craft() const { return Model.Craft; }
+	bool IsJeep() const { return Model.IsJeep(); }
 	bool IsJet() const { return Model.bJet; }
+	bool IsToy() const { return Model.IsToy(); }
+	/** Cockpit, chase, orbit, tower; without the tower for the model plane, it would be invisible from there. */
+	void NextCamera();
 	FVector PilotEye() const;
 	/** Cockpit view, also in cockpit photos of a shot list. */
 	bool InCockpitView() const;
@@ -135,6 +151,17 @@ private:
 	bool bChaseInit = false;
 	float LookYaw = 0.f, LookPitch = 0.f;
 	bool bEyeHeightChanged = false;
+	/** First start: ask what to fly before anything else (until something was chosen there once). */
+	bool bAskCraft = false;
+	// model plane
+	FVector ToyStart = FVector::ZeroVector;      // NED, on the ground at the edge of a wood
+	float ToyStartHeading = 0.f;
+	bool bToyStartFound = false;
+	void FindToyStart();
+	void UpdateToyAutopilot(const FVector2D& Want, float Heading);
+	/** Pulls the camera in when a trunk, a wall or the ground is between it and the model plane. */
+	FVector FreeCamera(const FVector& From, const FVector& Offset, float DeltaTime);
+	float CamPull = 1.f;
 	void LoadEyeHeight();
 	void SaveEyeHeight() const;
 	float OrbitYaw = 180.f, OrbitPitch = -12.f, OrbitDist = 1600.f;
@@ -177,7 +204,18 @@ private:
 	void UpdateShots(float Dt);
 
 	FGroundSample QueryGround(const FVector& WorldNed) const;
+	FGroundSample QueryJeepGround(const FVector& WorldNed) const;
+	/** The water surface: the jeep drives on the bottom, not on the sea. */
+	TArray<TWeakObjectPtr<AActor>> Oceans;
 	FFlightObstacles Obstacles;
+	FJeepShifter Shifter;
+	void DriveJeep(float Dt);
+	void UpdateJeepAutopilot(float Dt);
+	/** -jeepcheck: a lap, steering, a rollover and drives across the island, logged and with pictures; then it quits (JeepCheck.cpp). */
+	void UpdateJeepCheck(float Dt);
+	bool bJeepCheck = false;
+	float CheckTime = 0.f;
+	int32 CheckStep = -1;
 	void FindRunwayStart();
 	void ApplyActions(float Dt);
 	void SyncTransform(bool bJump = true);

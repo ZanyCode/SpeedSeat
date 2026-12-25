@@ -9,7 +9,7 @@ public class SpeedSeatFlight : ModuleRules
 
 		PublicDependencyModuleNames.AddRange(new string[] {
 			"Core", "CoreUObject", "Engine", "InputCore", "Sockets", "Networking",
-			"Slate", "SlateCore", "UMG", "RenderCore", "RHI", "ImageWrapper", "AudioMixer", "AudioExtensions"
+			"Slate", "SlateCore", "UMG", "RenderCore", "RHI", "ImageWrapper", "AudioMixer", "AudioExtensions", "ProceduralMeshComponent"
 		});
 
 		if (Target.Platform == UnrealTargetPlatform.Win64)

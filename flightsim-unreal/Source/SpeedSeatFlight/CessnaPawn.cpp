@@ -13,6 +13,11 @@
 #include "Materials/MaterialInterface.h"
 #include "CockpitLayout.h"
 #include "EurofighterRig.h"
+#include "JeepCourse.h"
+#include "JeepCourseShape.h"
+#include "JeepRig.h"
+#include "JeepSound.h"
+#include "ToyRig.h"
 #include "CessnaDamage.h"
 #include "JetSound.h"
 #include "Misc/ConfigCacheIni.h"
@@ -161,6 +166,10 @@ ACessnaPawn::ACessnaPawn()
 	DamageRig->Build(this, Airframe, Elevator, Lights, Propeller, AileronL, AileronR, Rudder);
 	Eurofighter = CreateDefaultSubobject<UEurofighterRig>(TEXT("Eurofighter"));
 	Eurofighter->SetupAttachment(Root);
+	Jeep = CreateDefaultSubobject<UJeepRig>(TEXT("Jeep"));
+	Jeep->SetupAttachment(Root);
+	Toy = CreateDefaultSubobject<UToyRig>(TEXT("Toy"));
+	Toy->SetupAttachment(Root);
 	AircraftSound = CreateDefaultSubobject<UAircraftSynth>(TEXT("AircraftSound"));
 	AircraftSound->SetupAttachment(Root);
 }
@@ -191,8 +200,16 @@ void ACessnaPawn::BeginPlay()
 	Telemetry->Jet = Model.Jet();
 	Model.GroundQuery = [this](const FVector& Ned) { return QueryGround(Ned); };
 	Model.ObstacleQuery = [this](const FVector& A, const FVector& B, const FVector& V, float R, FObstacleHit& Hit) { return Obstacles.Query(A, B, V, R, Hit); };
+	Model.BallQuery = [this](const FVector& P, const FVector& V, float R, FObstacleHit& Hit) { return Obstacles.QueryBall(P, V, R, Hit); };
 	Model.FoliageQuery = [this](const FVector& P) { return Obstacles.Foliage(P); };
 	FindRunwayStart();
+	for (TActorIterator<AActor> It(GetWorld()); It; ++It) if (It->ActorHasTag(TEXT("Ocean"))) Oceans.Add(*It);
+	{
+		// before the start: the jeep stands on it
+		FActorSpawnParameters Sp;
+		Sp.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		GetWorld()->SpawnActor<AJeepCourse>(FVector::ZeroVector, FRotator::ZeroRotator, Sp);
+	}
 
 	const TCHAR* Cmd = FCommandLine::Get();
 	FString View;
@@ -202,6 +219,7 @@ void ACessnaPawn::BeginPlay()
 			: View == TEXT("tower") ? EFlightCamera::Tower : EFlightCamera::Chase;
 	}
 	bAutopilot = FParse::Param(Cmd, TEXT("autopilot"));
+	bJeepCheck = FParse::Param(Cmd, TEXT("jeepcheck"));
 	if (FParse::Param(Cmd, TEXT("demo")) || FParse::Value(Cmd, TEXT("demo="), DemoDuration))
 	{
 		bDemo = true;
@@ -254,15 +272,18 @@ void ACessnaPawn::BeginPlay()
 		bHudVisible = false;
 	}
 	{
-		// aircraft: -aircraft=cessna|eurofighter, else the choice from the menu (photo, demo and tour runs: the Cessna)
+		// aircraft: -aircraft=<key from Craft.h>, else the choice from the menu (photo, demo and tour runs: the Cessna)
 		FString Craft;
 		if (!FParse::Value(Cmd, TEXT("aircraft="), Craft) && !bDemo && !bTour && ShotIndex < 0)
 		{
 			FConfigFile Cfg;
 			Cfg.Read(FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("settings.ini")));
 			Cfg.GetString(TEXT("aircraft"), TEXT("type"), Craft);
+			bool bAsked = false;
+			Cfg.GetBool(TEXT("aircraft"), TEXT("asked"), bAsked);
+			bAskCraft = !bAsked;
 		}
-		if (Craft == TEXT("eurofighter")) SetJet(true, false);
+		if (const FCraftInfo* Info = FindCraft(Craft); Info && Info->Craft != ECraft::Cessna) SetCraft(Info->Craft, false);
 	}
 	FString StartStr;
 	if (FParse::Value(Cmd, TEXT("start="), StartStr, false))
@@ -344,16 +365,100 @@ void ACessnaPawn::FindRunwayStart()
 	}
 }
 
-FGroundSample ACessnaPawn::QueryGround(const FVector& WorldNed) const
+FGroundSample ACessnaPawn::QueryJeepGround(const FVector& WorldNed) const
 {
+	// From just above the point, so that a roof or a bridge over the jeep is not its ground; the sea bed counts, not the water.
 	FGroundSample S;
 	const FVector P = NedToUe(WorldNed);
-	const FVector Start(P.X, P.Y, P.Z + 300.f);
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(JeepGround), true, this);
+	for (const TWeakObjectPtr<AActor>& O : Oceans) if (O.IsValid()) Params.AddIgnoredActor(O.Get());
+	const FCollisionObjectQueryParams Types(ECC_WorldStatic);
+	const FVector End(P.X, P.Y, FMath::Min(P.Z, SeaLevel) - 100000.f);
+	FHitResult Hit;
+	if (!GetWorld()->LineTraceSingleByObjectType(Hit, FVector(P.X, P.Y, P.Z + 80.f), End, Types, Params)
+		&& !GetWorld()->LineTraceSingleByObjectType(Hit, FVector(P.X, P.Y, P.Z + 60000.f), End, Types, Params))
+	{
+		S.GroundDown = 1e5f;
+		S.bWater = true;
+		return S;
+	}
+	const UPrimitiveComponent* C = Hit.GetComponent();
+	S.bLoose = C && C->ComponentHasTag(TEXT("JeepCourse"));
+	S.bRunway = (C && C->ComponentHasTag(TEXT("Runway"))) || (Hit.GetActor() && Hit.GetActor()->ActorHasTag(TEXT("Runway")));
+	S.bSolid = !S.bRunway && !(C && C->GetClass()->GetName().Contains(TEXT("Landscape")));
+	S.Normal = FVector(Hit.ImpactNormal.X, Hit.ImpactNormal.Y, -Hit.ImpactNormal.Z);
+	float GroundZ = float(Hit.ImpactPoint.Z);
+	S.bWater = GroundZ < SeaLevel;
+	if (!S.bRunway && !S.bSolid)
+	{
+		// the same bumps in the grass as for the aircraft
+		const float Xm = P.X * 0.01f, Ym = P.Y * 0.01f;
+		GroundZ += 3.f * (FMath::Sin(Xm * 0.73f) * FMath::Sin(Ym * 0.91f) + 0.5f * FMath::Sin(Xm * 2.3f + Ym * 1.7f));
+	}
+	S.GroundDown = -GroundZ * 0.01f;
+	return S;
+}
+
+void ACessnaPawn::DriveJeep(float Dt)
+{
+	float Gas = 0.f, Brake = 0.f;
+	Shifter.Update(Dt, float(Model.VelBody.X), Input.Throttle, FMath::Max3(Input.Brake, Input.BrakeLeft, Input.BrakeRight),
+		Input.IsHeld("pitch_down"), Input.IsHeld("pitch_up"), Input.WasPressed("elevator_down"), Input.WasPressed("elevator_up"), Gas, Brake);
+	Model.bReverse = Shifter.bReverse;
+	Model.Controls.Aileron = Input.Roll;
+	Model.Controls.Throttle = Gas;
+	Model.Controls.Brake = Brake;
+	Model.Controls.Elevator = Model.Controls.Rudder = 0.f;
+}
+
+void ACessnaPawn::UpdateJeepAutopilot(float Dt)
+{
+	// for test runs (-aircraft=jeep -autopilot): round the course at about 40 km/h
+	float U, V, S, D, Tu, Tv, Du, Dv, N, E, Roll, Pitch, Heading;
+	FJeepCourseShape::FromWorld(float(Model.PosNed.X), float(Model.PosNed.Y), U, V);
+	FJeepCourseShape::Along(U, V, S, D);
+	FJeepCourseShape::Centre(S + 9.f, Tu, Tv, Du, Dv);
+	FJeepCourseShape::ToWorld(Tu, Tv, N, E);
+	Model.GetEulerDeg(Roll, Pitch, Heading);
+	const float Err = WrapDeg(FMath::RadiansToDegrees(FMath::Atan2(E - float(Model.PosNed.Y), N - float(Model.PosNed.X))) - Heading);
+	const float Miss = 11.f - float(Model.VelBody.X);
+	Model.bReverse = false;
+	Model.Controls.Aileron = FMath::Clamp(Err / 22.f, -1.f, 1.f);
+	Model.Controls.Throttle = FMath::Clamp(Miss * 0.25f, 0.f, 1.f);
+	Model.Controls.Brake = FMath::Clamp(-Miss * 0.15f, 0.f, 0.6f);
+	ApTime += Dt;
+	if (FMath::FloorToInt32(ApTime) != FMath::FloorToInt32(ApTime - Dt))
+	{
+		UE_LOG(LogTemp, Display, TEXT("Jeep: t=%.0f s=%.0f off=%.1f m %.0f km/h roll %.0f pitch %.0f up %.2f m, bumps %d jumps %d rescues %d, seat %.2f / %.2f"), ApTime, S, D, Model.SpeedKmh(), Roll, Pitch,
+			AltitudeAglM, Model.ImpactCount, Model.TouchdownCount, Model.RescueCount, Telemetry ? Telemetry->LastLateral : 0.f, Telemetry ? Telemetry->LastLongitudinal : 0.f);
+	}
+}
+
+FGroundSample ACessnaPawn::QueryGround(const FVector& WorldNed) const
+{
+	if (Model.IsJeep()) return QueryJeepGround(WorldNed);
+	FGroundSample S;
+	const FVector P = NedToUe(WorldNed);
+	const bool bToy = Model.IsToy();
+	const FVector Start(P.X, P.Y, P.Z + (bToy ? 40.f : 300.f));   // the model plane also flies under roofs and branches
 	const FVector End(P.X, P.Y, FMath::Min(P.Z, SeaLevel) - 100000.f);
 	FHitResult Hit;
 	// Cessna: the real triangles, so that the simple hull of an arch or a hangar is not ground in mid-air
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(CessnaGround), !Model.bJet, this);
 	const bool bHit = GetWorld()->LineTraceSingleByObjectType(Hit, Start, End, FCollisionObjectQueryParams(ECC_WorldStatic), Params);
+	if (bToy && !(bHit && Hit.ImpactPoint.Z >= SeaLevel))
+	{
+		// nothing below: over the sea, or it slipped under the terrain, then the terrain above is its ground
+		TArray<FHitResult> Above;
+		GetWorld()->LineTraceMultiByObjectType(Above, FVector(P.X, P.Y, P.Z + 60000.f), Start, FCollisionObjectQueryParams(ECC_WorldStatic), Params);
+		for (const FHitResult& H : Above)
+		{
+			const UPrimitiveComponent* C = H.GetComponent();
+			if (!C || !C->GetClass()->GetName().Contains(TEXT("Landscape")) || H.ImpactPoint.Z < SeaLevel) continue;
+			S.GroundDown = -float(H.ImpactPoint.Z) * 0.01f;
+			return S;
+		}
+	}
 	float GroundZ = (bHit && !(Hit.GetActor() && Hit.GetActor()->ActorHasTag(TEXT("Ocean")))) ? Hit.ImpactPoint.Z : -1e7f;
 	if (GroundZ < SeaLevel)
 	{
@@ -366,7 +471,7 @@ FGroundSample ACessnaPawn::QueryGround(const FVector& WorldNed) const
 		S.bRunway = (C && C->ComponentHasTag(TEXT("Runway"))) || (Hit.GetActor() && Hit.GetActor()->ActorHasTag(TEXT("Runway")));
 		S.bSolid = !S.bRunway && !(C && C->GetClass()->GetName().Contains(TEXT("Landscape")));
 		S.Normal = FVector(Hit.ImpactNormal.X, Hit.ImpactNormal.Y, -Hit.ImpactNormal.Z);
-		if (!S.bRunway)
+		if (!S.bRunway && !bToy)
 		{
 			// grass / sand is uneven: a few cm of bumps you feel through the gear and the seat
 			const float Xm = P.X * 0.01f, Ym = P.Y * 0.01f;
@@ -377,29 +482,40 @@ FGroundSample ACessnaPawn::QueryGround(const FVector& WorldNed) const
 	return S;
 }
 
-FVector ACessnaPawn::PilotEye() const { return Model.bJet ? UEurofighterRig::Eye + FVector(0, 0, JetEyeLift) : EyePoint; }
+FVector ACessnaPawn::PilotEye() const { return Model.IsJeep() ? UJeepRig::Eye + FVector(0, 0, JeepEyeLift) : Model.IsToy() ? UToyRig::Eye : Model.bJet ? UEurofighterRig::Eye + FVector(0, 0, JetEyeLift) : EyePoint; }
 
 bool ACessnaPawn::InCockpitView() const
 {
 	return Shots.IsValidIndex(ShotIndex) ? Shots[ShotIndex].Name.Contains(TEXT("cockpit")) : CameraMode == EFlightCamera::Cockpit;
 }
 
-void ACessnaPawn::SetJet(bool bJet, bool bSave)
+void ACessnaPawn::SetCraft(ECraft NewCraft, bool bSave)
 {
+	const bool bJet = NewCraft == ECraft::Jet, bToy = NewCraft == ECraft::Toy, bJeep = NewCraft == ECraft::Jeep;
 	DamageRig->Repair();   // before hiding: pieces lying around belong to the Cessna
-	Model.bJet = bJet;
-	Airframe->SetHiddenInGame(bJet, true);        // the Cessna and everything attached to it
+	Model.SetCraft(NewCraft);
+	Airframe->SetHiddenInGame(NewCraft != ECraft::Cessna, true);        // the Cessna and everything attached to it
 	Eurofighter->SetShown(bJet);
-	Input.bSpringElevator = bJet;
+	Toy->SetShown(bToy);
+	Jeep->SetShown(bJeep);
+	Input.bDriving = bJeep;
+	Input.bSpringElevator = bJet || bToy;
 	Input.StickyElevator = 0.f;
-	OrbitDist = bJet ? 2600.f : 1600.f;
+	OrbitDist = bJeep ? 900.f : bToy ? 110.f : bJet ? 2600.f : 1600.f;
+	CamPull = 1.f;
+	if (bToy && CameraMode == EFlightCamera::Tower) CameraMode = EFlightCamera::Chase;
 	bChaseInit = false;
-	if (Telemetry) Telemetry->Jet = Model.Jet();
+	if (Telemetry)
+	{
+		Telemetry->Jet = bJet || bToy ? &Model : nullptr;   // both turn fast: same cues, without jumps
+		Telemetry->bJeep = bJeep;
+	}
 	if (!bSave) return;
 	const FString Path = FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("settings.ini"));
 	FConfigFile Cfg;
 	Cfg.Read(Path);
-	Cfg.SetString(TEXT("aircraft"), TEXT("type"), bJet ? TEXT("eurofighter") : TEXT("cessna"));
+	Cfg.SetString(TEXT("aircraft"), TEXT("type"), CraftInfo(NewCraft).Key);
+	Cfg.SetBool(TEXT("aircraft"), TEXT("asked"), true);
 	Cfg.Dirty = true;
 	Cfg.Write(Path);
 }
@@ -410,6 +526,7 @@ void ACessnaPawn::LoadEyeHeight()
 	Cfg.Read(FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("settings.ini")));
 	float H = 0.f;
 	if (Cfg.GetFloat(TEXT("view"), TEXT("eye_height"), H)) EyePoint.Z = FMath::Clamp(H, EyeHeightMin, EyeHeightMax);
+	if (Cfg.GetFloat(TEXT("view"), TEXT("jeep_eye_lift"), H)) JeepEyeLift = FMath::Clamp(H, -JeepEyeLiftMax, JeepEyeLiftMax);
 	if (Cfg.GetFloat(TEXT("view"), TEXT("jet_eye_lift"), H)) JetEyeLift = FMath::Clamp(H, -JetEyeLiftMax, JetEyeLiftMax);
 }
 
@@ -421,6 +538,7 @@ void ACessnaPawn::SaveEyeHeight() const
 	Cfg.Read(Path);
 	Cfg.SetFloat(TEXT("view"), TEXT("eye_height"), float(EyePoint.Z));
 	Cfg.SetFloat(TEXT("view"), TEXT("jet_eye_lift"), JetEyeLift);
+	Cfg.SetFloat(TEXT("view"), TEXT("jeep_eye_lift"), JeepEyeLift);
 	Cfg.Dirty = true;
 	Cfg.Write(Path);
 }
@@ -428,10 +546,25 @@ void ACessnaPawn::SaveEyeHeight() const
 void ACessnaPawn::ResetToRunway()
 {
 	LookYaw = LookPitch = 0.f;   // a nudged mouse must not leave the view in the sky
-	const FGroundSample G = QueryGround(UeToNed(RunwayStartUe));
-	FVector Ned = UeToNed(RunwayStartUe);
-	Ned.Z = G.GroundDown;
-	Model.ResetOnRunway(Ned, RunwayHeadingDeg);
+	Shifter.Reset();
+	if (Model.IsJeep())
+	{
+		FVector Ned = UeToNed(AJeepCourse::StartUe(20000.f));   // at its course, on the ground below
+		Ned.Z = QueryGround(Ned).GroundDown;
+		Model.ResetOnRunway(Ned, AJeepCourse::StartHeadingDeg);
+	}
+	else if (Model.IsToy())
+	{
+		FindToyStart();
+		Model.ResetOnRunway(ToyStart, ToyStartHeading);
+	}
+	else
+	{
+		const FGroundSample G = QueryGround(UeToNed(RunwayStartUe));
+		FVector Ned = UeToNed(RunwayStartUe);
+		Ned.Z = G.GroundDown;
+		Model.ResetOnRunway(Ned, RunwayHeadingDeg);
+	}
 	DamageRig->Repair();
 	Model.Controls = FFlightControls();
 	Input.ResetForRespawn();
@@ -444,13 +577,21 @@ void ACessnaPawn::ResetToRunway()
 
 void ACessnaPawn::ResetAirborne(float AltitudeM, float SpeedKt)
 {
+	if (Model.IsJeep()) { ResetToRunway(); return; }
 	LookYaw = LookPitch = 0.f;
 	FVector Ned = UeToNed(RunwayStartUe);
 	const FVector Back = FRotator(0, RunwayHeadingDeg, 0).RotateVector(FVector(-1, 0, 0));
 	if (Model.bJet) { AltitudeM += 200.f; SpeedKt = FMath::Max(SpeedKt, 300.f); }
 	Ned += FVector(Back.X, Back.Y, 0) * (Model.bJet ? 5000.f : 3000.f);
 	Ned.Z = -AltitudeM;
-	Model.ResetAirborne(Ned, RunwayHeadingDeg, SpeedKt * 0.5144f);
+	float StartHeading = RunwayHeadingDeg;
+	if (Model.IsToy())
+	{
+		FindToyStart();
+		Ned = ToyStart - FVector(0, 0, 32.f);      // just above the tree tops
+		StartHeading = ToyStartHeading;
+	}
+	Model.ResetAirborne(Ned, StartHeading, SpeedKt * 0.5144f);
 	DamageRig->Repair();
 	Model.Controls = FFlightControls();
 	Model.Controls.Throttle = 0.65f;
@@ -461,6 +602,13 @@ void ACessnaPawn::ResetAirborne(float AltitudeM, float SpeedKt)
 		Model.Controls.Throttle = 0.4f;
 		Input.ResetForRespawn();
 		Input.SetKeyThrottle(0.4f);
+	}
+	if (Model.IsToy())
+	{
+		Model.Controls.Throttle = 0.35f;
+		Model.Controls.Trim = 0.f;
+		Input.ResetForRespawn();
+		Input.SetKeyThrottle(0.35f);
 	}
 	FlapNotch = 0;
 	CrashTimer = 0.f;
@@ -495,13 +643,17 @@ void ACessnaPawn::ApplyActions(float Dt)
 	if (Input.WasPressed("pause")) SetMenuOpen(!bMenuOpen);
 	if (bMenuOpen) return;
 
-	if (Model.bJet)
+	if (Model.IsJeep())
+	{
+		if (Input.WasPressed("flaps_up")) { Model.PutUpright(); SyncTransform(); }   // flaps_down is the horn
+	}
+	else if (Model.bJet)
 	{
 		// the jet sets its flaperons itself: the flap keys work the landing gear
 		if (Input.WasPressed("flaps_down") && !Model.bGearDown) { Model.bGearDown = true; ++SoundClicks; }
 		if (Input.WasPressed("flaps_up") && !Model.bOnGround && Model.bGearDown) { Model.bGearDown = false; ++SoundClicks; }
 	}
-	else
+	else if (!Model.IsToy())
 	{
 		if (Input.WasPressed("flaps_down")) FlapNotch = FMath::Min(FlapNotch + 1, 3);
 		if (Input.WasPressed("flaps_up")) FlapNotch = FMath::Max(FlapNotch - 1, 0);
@@ -511,15 +663,16 @@ void ACessnaPawn::ApplyActions(float Dt)
 	if (Input.WasPressed("reset")) ResetToRunway();
 	if (Input.WasPressed("camera_next"))
 	{
-		CameraMode = EFlightCamera((uint8(CameraMode) + 1) % 4);
+		NextCamera();
 		bChaseInit = false;
 		LookYaw = LookPitch = 0.f;
 	}
 	// seat height in the cockpit: moves while held, saved on release
 	const float Lift = (Input.IsHeld("view_up") ? 1.f : 0.f) - (Input.IsHeld("view_down") ? 1.f : 0.f);
-	if (Lift != 0.f && CameraMode == EFlightCamera::Cockpit)
+	if (Lift != 0.f && CameraMode == EFlightCamera::Cockpit && !Model.IsToy())
 	{
-		if (Model.bJet) JetEyeLift = FMath::Clamp(JetEyeLift + Lift * 12.f * Dt, -JetEyeLiftMax, JetEyeLiftMax);
+		if (Model.IsJeep()) JeepEyeLift = FMath::Clamp(JeepEyeLift + Lift * 12.f * Dt, -JeepEyeLiftMax, JeepEyeLiftMax);
+		else if (Model.bJet) JetEyeLift = FMath::Clamp(JetEyeLift + Lift * 12.f * Dt, -JetEyeLiftMax, JetEyeLiftMax);
 		else EyePoint.Z = FMath::Clamp(float(EyePoint.Z) + Lift * 12.f * Dt, EyeHeightMin, EyeHeightMax);
 		bEyeHeightChanged = true;
 	}
@@ -528,7 +681,7 @@ void ACessnaPawn::ApplyActions(float Dt)
 		bEyeHeightChanged = false;
 		SaveEyeHeight();
 	}
-	Model.Controls.Trim = FMath::Clamp(Model.Controls.Trim + Input.TrimRate * Dt * 0.25f, -1.f, 1.f);
+	if (!Model.IsJeep()) Model.Controls.Trim = FMath::Clamp(Model.Controls.Trim + Input.TrimRate * Dt * 0.25f, -1.f, 1.f);
 }
 
 namespace
@@ -575,6 +728,7 @@ void ACessnaPawn::UpdateAutopilot(float Dt)
 		WantAlt = W.Alt;
 	}
 	if (Model.bJet) { UpdateJetAutopilot(Want, WantAlt, Heading, Roll); return; }
+	if (Model.IsToy()) { UpdateToyAutopilot(Want, Heading); return; }
 	const float WantHeading = FMath::RadiansToDegrees(FMath::Atan2(Want.Y, Want.X));
 	const float HeadingErr = WrapDeg(WantHeading - Heading);
 	const float WantBank = FMath::Clamp(HeadingErr * 1.2f, -28.f, 28.f);
@@ -603,6 +757,38 @@ void ACessnaPawn::UpdateJetAutopilot(const FVector2D& Want, float WantAlt, float
 	Model.Controls.Rudder = 0.f;
 	Model.Controls.Brake = 0.f;
 	Model.bGearDown = false;
+}
+
+void ACessnaPawn::UpdateToyAutopilot(const FVector2D& Want, float Heading)
+{
+	// along the same route, but low over the ground; what stands in the way is bumped into
+	const float HeadingErr = WrapDeg(FMath::RadiansToDegrees(FMath::Atan2(Want.Y, Want.X)) - Heading);
+	Model.Controls.Aileron = FMath::Clamp(HeadingErr / 40.f, -0.7f, 0.7f);
+	// after a start in the air it comes down slowly (about 1 m/s), rising ground is followed at once
+	Model.Controls.Elevator = FMath::Clamp((12.f - AltitudeAglM) * 0.08f, -0.12f, 0.8f);
+	Model.Controls.Throttle = 0.6f;
+	Model.Controls.Rudder = Model.Controls.Brake = Model.Controls.Trim = 0.f;
+}
+
+void ACessnaPawn::FindToyStart()
+{
+	if (bToyStartFound) return;
+	const FVector Runway = UeToNed(RunwayStartUe);
+	bToyStartFound = Obstacles.FindForestEdge(GetWorld(), Runway, [this](const FVector& Ned) { return QueryGround(Ned); }, ToyStart, ToyStartHeading);
+	if (!bToyStartFound)
+	{
+		// no wood found (plants not placed yet): beside the runway start, asked again next time
+		ToyStart = Runway;
+		ToyStart.Z = QueryGround(Runway - FVector(0, 0, 1.0)).GroundDown;
+		ToyStartHeading = RunwayHeadingDeg;
+	}
+	UE_LOG(LogTemp, Display, TEXT("Model plane start: %s m, heading %.0f, %s"), *ToyStart.ToCompactString(), ToyStartHeading, bToyStartFound ? TEXT("edge of a wood") : TEXT("runway"));
+}
+
+void ACessnaPawn::NextCamera()
+{
+	CameraMode = EFlightCamera((uint8(CameraMode) + 1) % 4);
+	if (Model.IsToy() && CameraMode == EFlightCamera::Tower) CameraMode = EFlightCamera::Cockpit;
 }
 
 void ACessnaPawn::UpdateDemo(float Dt)
@@ -711,8 +897,8 @@ void ACessnaPawn::UpdateMenuShots(float Dt)
 	APlayerController* Pc = Cast<APlayerController>(GetController());
 	AFlightHUD* Hud = Pc ? Cast<AFlightHUD>(Pc->GetHUD()) : nullptr;
 	if (!Hud) return;
-	static const TCHAR* Pages[] = { TEXT("start"), TEXT(""), TEXT("page_graphics"), TEXT("page_controls"), TEXT("page_sound"), TEXT("page_controls"), TEXT("legend") };
-	static const TCHAR* Names[] = { TEXT("menu_0_start"), TEXT("menu_1_haupt"), TEXT("menu_2_grafik"), TEXT("menu_3_steuerung"), TEXT("menu_4_ton"), TEXT("menu_5_neue_taste"), TEXT("menu_6_legende") };
+	static const TCHAR* Pages[] = { TEXT("start"), TEXT(""), TEXT("page_graphics"), TEXT("page_controls"), TEXT("page_sound"), TEXT("page_controls"), TEXT("legend"), TEXT("page_choose") };
+	static const TCHAR* Names[] = { TEXT("menu_0_start"), TEXT("menu_1_haupt"), TEXT("menu_2_grafik"), TEXT("menu_3_steuerung"), TEXT("menu_4_ton"), TEXT("menu_5_neue_taste"), TEXT("menu_6_legende"), TEXT("menu_7_auswahl") };
 	constexpr int32 NumSteps = 2 * UE_ARRAY_COUNT(Pages);
 	const float T0 = 10.f, Step = 2.5f;
 	if (MenuShotStep < NumSteps && MenuShotTime > T0 + MenuShotStep * Step)
@@ -770,7 +956,8 @@ void ACessnaPawn::Tick(float DeltaSeconds)
 		{
 			bStartScreen = false;
 			SetMenuOpen(true);
-			Hud->ShowStartPage();
+			if (bAskCraft) Hud->ShowChoosePage();
+			else Hud->ShowStartPage();
 		}
 	}
 	if (bMenuShots) UpdateMenuShots(Dt);
@@ -787,7 +974,11 @@ void ACessnaPawn::Tick(float DeltaSeconds)
 
 	if (!bMenuOpen)
 	{
-		if (bAutopilot)
+		if (Model.IsJeep())
+		{
+			if (bJeepCheck) UpdateJeepCheck(Dt); else if (bAutopilot) UpdateJeepAutopilot(Dt); else DriveJeep(Dt);
+		}
+		else if (bAutopilot)
 		{
 			UpdateAutopilot(Dt);
 		}
@@ -805,7 +996,12 @@ void ACessnaPawn::Tick(float DeltaSeconds)
 		}
 		Model.Controls.Flaps = FlapNotch / 3.f;
 		Model.bObstaclesNear = false;
-		if (!Model.bJet)
+		if (Model.IsToy())
+		{
+			Obstacles.GatherSmall(GetWorld(), this, Model.PosNed, 1.5f + float(Model.VelBody.Size()) * Dt);
+			Model.bObstaclesNear = Obstacles.AnySmallNear();
+		}
+		else if (!Model.bJet)
 		{
 			Obstacles.Gather(GetWorld(), this, Model.PosNed, 8.f + float(Model.VelBody.Size()) * Dt);
 			Model.bObstaclesNear = Obstacles.AnyNear();
@@ -822,7 +1018,7 @@ void ACessnaPawn::Tick(float DeltaSeconds)
 		const FVector V = Model.VelWorld();
 		VerticalSpeedMs = -V.Z;
 		const FGroundSample G = QueryGround(Model.PosNed);
-		AltitudeAglM = G.GroundDown - Model.PosNed.Z - (Model.bJet ? 2.11f : 1.13f);
+		AltitudeAglM = G.GroundDown - Model.PosNed.Z - (Model.IsJeep() ? FJeepModel::RestHeight : Model.IsToy() ? FToyModel::WheelHeight : Model.bJet ? 2.11f : 1.13f);
 
 		// The Cessna never ends the flight by itself: it stays damaged until the player resets it. Only the unattended
 		// demo and video runs start again.
@@ -893,6 +1089,8 @@ void ACessnaPawn::UpdateSound(float Dt)
 	FJetSoundParams J;
 	if (Model.bJet) { J.Spool = Model.Spool; J.Afterburner = Model.Afterburner; J.Airbrake = Model.AirbrakeActual; J.Gear = Model.GearActual; }
 	S.Load = FMath::Clamp(Model.ThrottleActual, 0.f, 1.f);
+	S.EngineDamage = Model.Damage.Of(EAirPart::Engine);
+	S.bEngineDead = Model.Damage.EngineDead();
 	S.IasMs = Model.IasMs;
 	S.BetaDeg = Model.BetaDeg;
 	S.AlphaDeg = Model.AlphaDeg;
@@ -936,10 +1134,21 @@ void ACessnaPawn::UpdateSound(float Dt)
 	S.VolMaster = Vol.Master;
 	S.VolEngine = Vol.Engine;
 	S.VolEffects = Vol.Effects;
-	AircraftSound->SetParams(S, Model.bJet ? &J : nullptr);
+	if (Model.IsJeep() && Jeep->Sound)
+	{
+		FJeepSoundParams Js;
+		Js.Slip = Model.SlipAmount;
+		Js.bLoose = !G.bRunway || G.bLoose;
+		Js.bWheelsDown = Model.WheelDown[0] || Model.WheelDown[1] || Model.WheelDown[2] || Model.WheelDown[3];
+		Js.bHorn = Input.IsHeld("flaps_down");
+		Js.Water = FMath::Clamp(Model.WaterDepth / 0.5f, 0.f, 1.f);
+		Jeep->Sound->SetParams(S, Js);
+		S.Fade = 0.f;      // the aircraft are silent
+	}
+	AircraftSound->SetParams(S, Model.bJet ? &J : nullptr, Model.IsToy());
 	if (Soundscape)
 	{
-		Soundscape->Masking = S.bCockpit ? (Model.bJet ? 1.f : FMath::Clamp((Model.EngineRpm - 600.f) / 1200.f, 0.f, 1.f)) : 0.f;
+		Soundscape->Masking = S.bCockpit ? (Model.IsJeep() ? 0.5f : Model.bJet ? 1.f : FMath::Clamp((Model.EngineRpm - 600.f) / 1200.f, 0.f, 1.f)) : 0.f;
 		Soundscape->bPaused = bMuted;
 	}
 }
@@ -1041,10 +1250,22 @@ void ACessnaPawn::AnimateCockpit(float Dt)
 
 void ACessnaPawn::AnimateParts(float Dt)
 {
+	if (Model.IsJeep())
+	{
+		if (CockpitFill) CockpitFill->SetVisibility(false);
+		Jeep->Animate(Dt, Model, InCockpitView(), AFlightDayNight::NightFactor);
+		return;
+	}
 	if (Model.bJet)
 	{
 		if (CockpitFill) CockpitFill->SetVisibility(false);
 		Eurofighter->Animate(Dt, Model, InCockpitView(), AFlightDayNight::NightFactor);
+		return;
+	}
+	if (Model.IsToy())
+	{
+		if (CockpitFill) CockpitFill->SetVisibility(false);
+		Toy->Animate(Dt, Model, CameraMode == EFlightCamera::Cockpit);
 		return;
 	}
 	AnimateCockpit(Dt);
@@ -1094,7 +1315,7 @@ void ACessnaPawn::UpdateShots(float Dt)
 		if (S.bPlane)
 		{
 			Model.ResetAirborne(S.PlaneNed, S.PlaneHeading, 50.f);
-			Model.Attitude = FQuat(FVector(0, 0, 1), FMath::DegreesToRadians(S.PlaneHeading)) * FQuat(FVector(0, 1, 0), FMath::DegreesToRadians(S.PlanePitch)) * FQuat(FVector(1, 0, 0), FMath::DegreesToRadians(S.PlaneBank));
+			if (!Model.IsJeep()) Model.Attitude = FQuat(FVector(0, 0, 1), FMath::DegreesToRadians(S.PlaneHeading)) * FQuat(FVector(0, 1, 0), FMath::DegreesToRadians(S.PlanePitch)) * FQuat(FVector(1, 0, 0), FMath::DegreesToRadians(S.PlaneBank));
 			Model.EngineRpm = 2400.f;
 			if (Model.bJet)
 			{
@@ -1200,9 +1421,10 @@ void ACessnaPawn::CalcCamera(float DeltaTime, FMinimalViewInfo& Out)
 	case EFlightCamera::Cockpit:
 	{
 		Out.Location = T.TransformPosition(PilotEye());
-		const FQuat Look = FRotator(-LookPitch - (Model.bJet ? 9.f : CockpitTilt), LookYaw, 0).Quaternion();   // jet: displays in sight
+		const FQuat Look = FRotator(-LookPitch - (Model.IsToy() ? 3.f : Model.bJet ? 9.f : CockpitTilt), LookYaw, 0).Quaternion();   // jet: displays in sight
 		Out.Rotation = (T.GetRotation() * Look).Rotator();
 		Out.FOV = CockpitFov;
+		if (Model.IsToy()) { Out.FOV = 90.f; Out.PerspectiveNearClipPlane = 1.f; }
 		break;
 	}
 	case EFlightCamera::Chase:
@@ -1212,10 +1434,33 @@ void ACessnaPawn::CalcCamera(float DeltaTime, FMinimalViewInfo& Out)
 		// the camera's offset from the aircraft is smoothed, not its world position: a world-space lag grew with the
 		// speed (14 m at 55 m/s) and one long frame snapped it shut, so the aircraft jumped closer and then drifted
 		// back (Henry, tour video). ChaseLoc now holds the smoothed offset.
-		const FVector WantOff = Model.bJet ? -Flat * 2300.f + FVector(0, 0, 520.f) : -Flat * 1300.f + FVector(0, 0, 350.f);
+		const bool bJeep = Model.IsJeep();
+		const FVector WantOff = bJeep ? -Flat * 680.f + FVector(0, 0, 270.f) : Model.bJet ? -Flat * 2300.f + FVector(0, 0, 520.f) : -Flat * 1300.f + FVector(0, 0, 350.f);
+		if (Model.IsToy())
+		{
+			// 95 cm behind it and close to the ground: trunks and roots are as big as they are for the plane
+			const FVector ToyOff = -Flat * 95.f + FVector(0, 0, 27.f);
+			if (!bChaseInit) { ChaseLoc = ToyOff; bChaseInit = true; }
+			ChaseLoc = FMath::VInterpTo(ChaseLoc, ToyOff, FMath::Min(DeltaTime, 1.f / 30.f), 5.f);
+			const FVector Off = FreeCamera(Loc, ChaseLoc, DeltaTime);
+			Out.Location = Loc + Off;
+			Out.Rotation = (FVector(0, 0, 9.f) - Off).Rotation();
+			Out.FOV = 78.f;
+			Out.PerspectiveNearClipPlane = 1.f;
+			break;
+		}
 		if (!bChaseInit) { ChaseLoc = WantOff; bChaseInit = true; }
-		ChaseLoc = FMath::VInterpTo(ChaseLoc, WantOff, FMath::Min(DeltaTime, 1.f / 30.f), 2.5f);
+		ChaseLoc = FMath::VInterpTo(ChaseLoc, WantOff, FMath::Min(DeltaTime, 1.f / 30.f), bJeep ? 4.f : 2.5f);
 		Out.Location = Loc + ChaseLoc;
+		if (bJeep)
+		{
+			// behind a hilltop the ground would be in the way
+			const float Floor = -QueryGround(UeToNed(Out.Location + FVector(0, 0, 300.f))).GroundDown * 100.f + 70.f;
+			Out.Location.Z = FMath::Max(Out.Location.Z, double(Floor));
+			Out.Rotation = (Loc + FVector(0, 0, 80.f) - Out.Location).Rotation();
+			Out.FOV = 72.f;
+			break;
+		}
 		Out.Rotation = (FVector(0, 0, 80.f) - ChaseLoc).Rotation();
 		Out.FOV = 68.f;
 		break;
@@ -1224,6 +1469,11 @@ void ACessnaPawn::CalcCamera(float DeltaTime, FMinimalViewInfo& Out)
 	{
 		const FRotator R(OrbitPitch, OrbitYaw + GetActorRotation().Yaw, 0);
 		Out.Location = Loc - R.Vector() * OrbitDist;
+		if (Model.IsToy())
+		{
+			Out.Location = Loc + FreeCamera(Loc, -R.Vector() * OrbitDist, DeltaTime);
+			Out.PerspectiveNearClipPlane = 1.f;
+		}
 		Out.Rotation = R;
 		break;
 	}
@@ -1237,4 +1487,27 @@ void ACessnaPawn::CalcCamera(float DeltaTime, FMinimalViewInfo& Out)
 	}
 	}
 	Out.PostProcessBlendWeight = 0.f;
+}
+
+FVector ACessnaPawn::FreeCamera(const FVector& From, const FVector& Offset, float DeltaTime)
+{
+	float Free = 1.f;
+	constexpr float Ball = 4.f;      // cm
+	FHitResult Hit;
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(ToyCamera), true, this);
+	if (GetWorld()->SweepSingleByObjectType(Hit, From, From + Offset, FQuat::Identity, FCollisionObjectQueryParams(ECC_WorldStatic), FCollisionShape::MakeSphere(Ball), Params)
+		&& !Hit.bStartPenetrating) Free = Hit.Time;
+	// the sea has no collision everywhere: stay above it
+	if (Offset.Z < 0.f && From.Z + Offset.Z * Free < SeaLevel + 5.f) Free = FMath::Clamp(float((From.Z - SeaLevel - 5.f) / -Offset.Z), 0.05f, Free);
+	const int32 Steps = FMath::CeilToInt32(float(Offset.Size()) / 5.f);
+	for (int32 i = 3; i <= Steps; ++i)
+	{
+		const float T = float(i) / Steps;
+		FObstacleHit Wood;
+		if (T >= Free) break;
+		if (Obstacles.QueryLimbs(UeToNed(From + Offset * T), Ball * 0.01f, Wood)) { Free = float(i - 1) / Steps; break; }
+	}
+	// in at once, out again gently
+	CamPull = Free < CamPull ? Free : FMath::FInterpTo(CamPull, Free, DeltaTime, 4.f);
+	return Offset * FMath::Max(CamPull, 0.12f);
 }

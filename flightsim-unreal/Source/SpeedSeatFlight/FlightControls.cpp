@@ -593,10 +593,11 @@ void FFlightControlsInput::Update(float Dt, const TFunctionRef<bool(const FKey&)
 	// latch mode with a throttle pedal: the keys lower / reset the held value instead of taking over
 	bool bThrottleAxis = false;
 	for (const FAxisBinding& B : AxisBindings) if (B.Target == NThrottle) for (const FJoyDeviceState& D : Devs) if (D.bConnected && SpecMatches(B.DeviceSpec, D.Name)) bThrottleAxis = true;
-	const bool bLatch = ThrottleMode == TEXT("latch") && bThrottleAxis;
+	const bool bLatch = ThrottleMode == TEXT("latch") && bThrottleAxis && !bDriving;
 	bool bKeyThrottle = false;
 	if (!bLatch && Held.Contains("throttle_up")) { KeyThrottle += KeyThrottleRate * Dt; bKeyThrottle = true; }
 	if (!bLatch && Held.Contains("throttle_down")) { KeyThrottle -= KeyThrottleRate * Dt; bKeyThrottle = true; }
+	if (bDriving) KeyThrottle = Held.Contains("throttle_up") ? 1.f : 0.f;
 	KeyThrottle = FMath::Clamp(KeyThrottle, 0.f, 1.f);
 
 	// Device axes: last moved source wins.
@@ -661,7 +662,7 @@ void FFlightControlsInput::Update(float Dt, const TFunctionRef<bool(const FKey&)
 		StickyHold = 0.f;
 		if (bSpringElevator) StickyElevator = FMath::FInterpConstantTo(StickyElevator, 0.f, Dt, 3.f);
 	}
-	if (Pressed.Contains("elevator_centre")) StickyElevator = 0.f;
+	if (bDriving || Pressed.Contains("elevator_centre")) StickyElevator = 0.f;
 
 	// D-pad / key rudder is a held action, ramped like the keyboard axes (no jolt in the seat).
 	const float YawWant = (Held.Contains("yaw_right") ? 1.f : 0.f) - (Held.Contains("yaw_left") ? 1.f : 0.f);

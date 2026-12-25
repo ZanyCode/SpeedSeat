@@ -19,6 +19,7 @@
 		{ "Name": "PythonScriptPlugin", "Enabled": true },
 		{ "Name": "EditorScriptingUtilities", "Enabled": true },
 		{ "Name": "Water", "Enabled": true },
+		{ "Name": "ProceduralMeshComponent", "Enabled": true },
 		{ "Name": "ModelingToolsEditorMode", "Enabled": false },
 		{ "Name": "UdpMessaging", "Enabled": false },
 		{ "Name": "TcpMessaging", "Enabled": false },

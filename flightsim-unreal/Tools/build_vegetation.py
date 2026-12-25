@@ -4,7 +4,8 @@ Run:  blender -b -P Tools/build_vegetation.py -- <out_dir>
 Origin at the foot of each plant, Z up, metres. Leaves are alpha-masked cards / strips using
 the textures from make_veg_textures.py; material slot names tell build_level.py which
 material to assign (M_Bark, M_PalmTrunk, M_LeafPalm, M_LeafCluster, M_LeafCluster2,
-M_LeafFlame, M_LeafPink, M_LeafFern, M_LeafBanana, M_LeafGrass, M_Agave, M_Cactus, M_Coconut).
+M_LeafFlame, M_LeafPink, M_LeafFern, M_LeafBanana, M_LeafGrass, M_Agave, M_Cactus, M_Coconut, M_Pebble, M_Shell,
+M_LeafLitter). SM_GC_* are the small close-up ground cover pieces (landscape grass, around the camera only).
 """
 import math
 import os
@@ -19,7 +20,8 @@ OUT = sys.argv[sys.argv.index("--") + 1] if "--" in sys.argv else os.path.join(o
 os.makedirs(OUT, exist_ok=True)
 
 MAT_NAMES = ["M_Bark", "M_PalmTrunk", "M_LeafPalm", "M_LeafCluster", "M_LeafCluster2", "M_LeafFlame", "M_LeafPink",
-             "M_LeafFern", "M_LeafBanana", "M_LeafGrass", "M_LeafGrassDry", "M_Agave", "M_Cactus", "M_Coconut", "M_LeafMangrove"]
+             "M_LeafFern", "M_LeafBanana", "M_LeafGrass", "M_LeafGrassDry", "M_Agave", "M_Cactus", "M_Coconut", "M_LeafMangrove",
+             "M_Pebble", "M_Shell", "M_LeafLitter", "M_BananaStem"]
 
 
 def reset():
@@ -234,7 +236,7 @@ def banana(seed):
     for stem in range(random.randint(1, 3)):
         o = Vector((random.uniform(-0.6, 0.6), random.uniform(-0.6, 0.6), 0)) if stem else Vector((0, 0, 0))
         h = random.uniform(2.2, 3.4)
-        b.tube([o, o + Vector((0, 0, h))], [0.14, 0.1], "M_Agave", 7)
+        b.tube([o, o + Vector((0, 0, h * 0.5)), o + Vector((0, 0, h))], [0.14, 0.12, 0.1], "M_BananaStem", 9)
         for k in range(random.randint(6, 9)):
             az = random.uniform(0, 2 * math.pi)
             up = random.uniform(0.6, 1.25)
@@ -484,6 +486,143 @@ def dead_snag(seed):
     return b
 
 
+# ------------------------------------------------- close-up ground cover (SM_GC_*) ---
+# Small things on the ground, spawned only around the camera by the landscape grass (build_level.py, GT_*):
+# seen from the 30 cm model plane and on low passes. Cheap: a few dozen triangles each, no collision.
+
+def gc_tuft(seed, h=0.32, mat="M_LeafGrass", n=5, w=0.34):
+    """fine grass tuft: bent blade cards fanning out from one root (two segments, so the tips lean over)"""
+    random.seed(seed)
+    b = Builder()
+    for k in range(n):
+        a = math.pi * k / n + random.uniform(-0.3, 0.3)
+        lean = random.uniform(0.05, 0.16)
+        la = random.uniform(0, 2 * math.pi)
+        dx, dy = math.cos(a) * w / 2, math.sin(a) * w / 2
+        ox, oy = random.uniform(-0.25, 0.25) * w, random.uniform(-0.25, 0.25) * w
+        hh = h * random.uniform(0.7, 1.15)
+        mx, my = ox + math.cos(la) * lean * 0.35, oy + math.sin(la) * lean * 0.35
+        tx, ty = ox + math.cos(la) * lean, oy + math.sin(la) * lean
+        b.face([(ox - dx, oy - dy, 0), (ox + dx, oy + dy, 0), (mx + dx, my + dy, hh * 0.55), (mx - dx, my - dy, hh * 0.55)],
+               [(0, 0), (1, 0), (1, 0.55), (0, 0.55)], mat)
+        b.face([(mx - dx, my - dy, hh * 0.55), (mx + dx, my + dy, hh * 0.55), (tx + dx, ty + dy, hh), (tx - dx, ty - dy, hh)],
+               [(0, 0.55), (1, 0.55), (1, 1), (0, 1)], mat)
+    return b
+
+
+def gc_rosette(seed, mat="M_LeafCluster2", r=0.16, n=6):
+    """low herb / clover rosette: leaf cards lying almost flat around the centre"""
+    random.seed(seed)
+    b = Builder()
+    b.crown = Vector((0, 0, -0.2))
+    for k in range(n):
+        az = 2 * math.pi * k / n + random.uniform(-0.3, 0.3)
+        c = Vector((math.cos(az) * r * 0.55, math.sin(az) * r * 0.55, 0.03 + random.uniform(0, 0.04)))
+        rot = Matrix.Rotation(az, 3, "Z") @ Matrix.Rotation(random.uniform(0.15, 0.5), 3, "Y")
+        b.card(c, r * random.uniform(0.8, 1.2), rot, mat)
+    return b
+
+
+def _pebble(b, c, r, squash, mat, seed):
+    """one pebble: a jittered octahedron subdivided once (32 faces), flattened, half sunk into the ground"""
+    rnd = random.Random(seed)
+    top, bot = Vector((0, 0, 1)), Vector((0, 0, -1))
+    eq = [Vector((math.cos(a), math.sin(a), 0)) for a in (0, math.pi / 2, math.pi, 1.5 * math.pi)]
+    tris = []
+    for i in range(4):
+        tris.append((top, eq[i], eq[(i + 1) % 4]))
+        tris.append((bot, eq[(i + 1) % 4], eq[i]))
+    cache = {}
+
+    def P(v):
+        k = tuple(round(x, 4) for x in v)
+        if k not in cache:
+            n = v.normalized()
+            j = 1.0 + rnd.uniform(-0.18, 0.18)
+            cache[k] = Vector((c[0] + n.x * r * j, c[1] + n.y * r * j * 0.85, c[2] + n.z * r * squash * j))
+        return cache[k]
+
+    for a, bb, cc in tris:
+        ab, bc, ca = (a + bb) / 2, (bb + cc) / 2, (cc + a) / 2
+        for t in ((a, ab, ca), (ab, bb, bc), (ca, bc, cc), (ab, bc, ca)):
+            vs = [P(v) for v in t]
+            b.face(vs, [((v.x + v.z) * 2.0, (v.y - v.z) * 2.0) for v in vs], mat)
+
+
+def gc_pebbles(seed, n=5, spread=0.35, rmin=0.025, rmax=0.07):
+    random.seed(seed)
+    b = Builder()
+    for k in range(n):
+        r = random.uniform(rmin, rmax)
+        c = (random.uniform(-spread, spread), random.uniform(-spread, spread), -r * 0.25)
+        _pebble(b, c, r, random.uniform(0.45, 0.8), "M_Pebble", seed * 31 + k)
+    return b
+
+
+def gc_leaves(seed, n=9, spread=0.45):
+    """fallen leaves: small bent cards lying on the ground"""
+    random.seed(seed)
+    b = Builder()
+    for k in range(n):
+        c = Vector((random.uniform(-spread, spread), random.uniform(-spread, spread), 0.012 + 0.004 * k))
+        s = random.uniform(0.13, 0.22)
+        rot = Matrix.Rotation(random.uniform(0, 2 * math.pi), 3, "Z")
+        hx, hy = rot @ Vector((s / 2, 0, 0)), rot @ Vector((0, s / 2, 0))
+        curl = Vector((0, 0, random.uniform(0.01, 0.035)))
+        # two quads: the leaf is bent up along its middle
+        b.face([c - hx - hy + curl, c - hy, c + hy, c - hx + hy + curl], [(0, 1), (0.5, 1), (0.5, 0), (0, 0)], "M_LeafLitter")
+        b.face([c - hy, c + hx - hy + curl, c + hx + hy + curl, c + hy], [(0.5, 1), (1, 1), (1, 0), (0.5, 0)], "M_LeafLitter")
+    return b
+
+
+def gc_twigs(seed, n=3):
+    """dead twigs lying on the forest floor, one fork each"""
+    random.seed(seed)
+    b = Builder()
+    for k in range(n):
+        L = random.uniform(0.3, 0.7)
+        az = random.uniform(0, 2 * math.pi)
+        d = Vector((math.cos(az), math.sin(az), 0))
+        o = Vector((random.uniform(-0.3, 0.3), random.uniform(-0.3, 0.3), 0.012))
+        side = Vector((-d.y, d.x, 0)) * random.uniform(-0.05, 0.05)
+        pts = [o, o + d * L * 0.5 + side, o + d * L + side * 0.5]
+        r0 = random.uniform(0.008, 0.016)
+        b.tube(pts, [r0, r0 * 0.8, r0 * 0.4], "M_Bark", 4, 2.0)
+        fa = az + random.choice((-1, 1)) * random.uniform(0.4, 0.9)
+        f0 = pts[1]
+        b.tube([f0, f0 + Vector((math.cos(fa), math.sin(fa), 0.02)) * L * 0.35], [r0 * 0.6, r0 * 0.25], "M_Bark", 3, 2.0)
+    return b
+
+
+def _shell(b, c, size, az, mat):
+    """a small cone / cockle shell: ribbed half dome lying on the sand"""
+    segs, rings = 7, 3
+    rot = Matrix.Rotation(az, 3, "Z")
+    prev = None
+    for i in range(rings + 1):
+        t = i / rings
+        rr = size * math.sin(math.pi * 0.5 * (0.15 + 0.85 * t)) * 0.5
+        z = size * 0.35 * math.cos(math.pi * 0.5 * t)
+        ring = []
+        for k in range(segs + 1):
+            a = math.pi * k / segs                       # half: the open side faces down
+            rib = 1.0 + 0.08 * math.cos(k * 3.0)
+            ring.append(Vector(c) + rot @ Vector((math.cos(a) * rr * rib, math.sin(a) * rr * 1.2 * rib - size * 0.15, z)))
+        if prev:
+            for k in range(segs):
+                b.face([prev[k], ring[k], ring[k + 1], prev[k + 1]], [(k / segs, t), (k / segs, t), ((k + 1) / segs, t), ((k + 1) / segs, t)], mat)
+        prev = ring
+
+
+def gc_shells(seed, n=4, spread=0.35):
+    random.seed(seed)
+    b = Builder()
+    for k in range(n):
+        _shell(b, (random.uniform(-spread, spread), random.uniform(-spread, spread), -0.004), random.uniform(0.03, 0.07),
+               random.uniform(0, 2 * math.pi), "M_Shell")
+    return b
+
+
 def main():
     reset()
     M = mats()
@@ -503,6 +642,10 @@ def main():
         "SM_Mangrove_A": mangrove(90), "SM_Mangrove_B": mangrove(91, 8.0, 5.2, 26), "SM_Mangrove_C": mangrove(92, 5.0, 3.6, 18),
         "SM_MangroveFringe": mangrove_fringe(93), "SM_Pneumatophores": pneumatophores(94),
         "SM_DeadLog": dead_log(95), "SM_DeadSnag": dead_snag(96),
+        "SM_GC_Tuft": gc_tuft(100), "SM_GC_TuftDry": gc_tuft(101, 0.26, "M_LeafGrassDry", 6, 0.3),
+        "SM_GC_TuftTall": gc_tuft(102, 0.55, "M_LeafGrass", 6, 0.42), "SM_GC_Rosette": gc_rosette(103),
+        "SM_GC_Pebbles": gc_pebbles(104), "SM_GC_Stones": gc_pebbles(105, 3, 0.4, 0.06, 0.16),
+        "SM_GC_Leaves": gc_leaves(106), "SM_GC_Twigs": gc_twigs(107), "SM_GC_Shells": gc_shells(108),
     }
     # far models (static mesh LOD 1, attached in build_level.py): the trees stay visible across the whole island
     far = {
