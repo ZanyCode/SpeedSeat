@@ -37,6 +37,19 @@ struct FJetSeatCues
 			float(Force.X) * G.Longitudinal + FMath::Sin(FMath::DegreesToRadians(Pitch)) * G.Pitch);
 	}
 
+	/**
+	 * For cars, something else than for aircraft (Henry 2026-12-25): an aircraft's seat shows its position, a car's seat the
+	 * forces. Right-hand curve = pushed to the left = seat left; gas = seat back; brakes = seat forward. Nothing is added
+	 * from the attitude: the felt force contains gravity, so a jeep that stands leaning to the left tilts the seat left,
+	 * and a banked curve taken at the right speed leaves it level.
+	 * Full tilt (2.9 / 14.3) at 0.8 g sideways and 1.1 g along, with the default gains.
+	 */
+	static constexpr float CarSide = 1.2f, CarAlong = 2.6f;
+	static FVector2D Car(const FVector& Force, const FSeatGains& G)
+	{
+		return FVector2D(-float(Force.Y) * G.Lateral * CarSide, float(Force.X) * G.Longitudinal * CarAlong);
+	}
+
 	/** For the jet: follows the target within the jet's size and speed limits. */
 	static FVector2D Limited(float Dt, const FVector2D& Before, const FVector2D& Target)
 	{

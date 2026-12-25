@@ -17,6 +17,7 @@ backend needs no change; the Telemetry view shows "SpeedSeat Flight (Cessna)".
   paddles / stick = climb. It bounces off trunks, branches, roots, walls, ground and water and never breaks.
 - Jeep: drives anywhere on the island and starts at its own course (ramps, washboard, banked curves, hill, crater, boulders) in the savanna 1.6 km north of the runway.
   Wheel + pedals (right / left paddle: forwards / backwards) or W, S (brakes, then backwards), A, D; P handbrake, V puts it back on its wheels, F horn, R back to the course. It takes no damage.
+  The seat moves as in a car, not as in the aircraft: it shows the forces (right-hand curve = seat left, gas = back, brakes = forward) and lies on slopes as the jeep does.
   Test run: `-aircraft=jeep -autopilot -nomenu -telemetryport=20999` drives laps and logs a line per second.
   `-aircraft=jeep -jeepcheck -nomenu -telemetryport=20999` also steers, rolls it over and drives across the island, takes pictures and quits.
 - In the jet the throttle lights the afterburner above 80 %, the flap keys (F/V) work the landing gear, the brake is the airbrake in the
