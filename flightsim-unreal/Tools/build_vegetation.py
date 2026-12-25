@@ -163,7 +163,9 @@ def palm(name, height, lean, seed, lod=0):
         radii.append(0.3 * (1 - 0.35 * t) + (0.1 if i == 0 else 0))
     b.tube(pts, radii, "M_PalmTrunk", 10 if not lod else 5, 0.25)
     top = Vector(pts[-1])
-    nf = random.randint(15, 19)
+    # fewer, narrower fronds than before: from above a crown has to read as a star of single fronds with gaps, the
+    # wide overlapping fronds merged into a green disc (Henry: "from above the palms look like small green circles")
+    nf = random.randint(12, 15)
     for k in range(nf):
         az = 2 * math.pi * k / nf + random.uniform(-0.15, 0.15)
         up = random.uniform(-0.1, 0.8)  # initial elevation
@@ -175,11 +177,14 @@ def palm(name, height, lean, seed, lod=0):
         for s in range(segs + 1):
             t = s / segs
             path.append(p.copy())
-            widths.append(2.0 * math.sin(math.pi * (0.12 + 0.88 * t)) ** 0.5 + 0.05)
+            widths.append((1.4 if not lod else 1.15) * math.sin(math.pi * (0.12 + 0.88 * t)) ** 0.5 + 0.05)
             d = (d + Vector((0, 0, -0.13 - 0.07 * random.random()))).normalized()   # arching out, not hanging
             p = p + d * (L / segs)
         side = Vector((-math.sin(az), math.cos(az), 0))
-        b.strip(path, widths, Vector((0, 0, 1)).cross(side), "M_LeafPalm", random.uniform(-0.6, 0.6))
+        twist = random.uniform(-0.6, 0.6)
+        if lod and k % 3 == 2:
+            continue      # far model: two of three fronds (same random sequence, so the rest match the near model)
+        b.strip(path, widths, Vector((0, 0, 1)).cross(side), "M_LeafPalm", twist)
     if lod:
         return b
     for k in range(random.randint(3, 7)):
