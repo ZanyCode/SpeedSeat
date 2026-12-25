@@ -1,5 +1,6 @@
 // Model plane: flies itself, turns tightly, bounces off everything and gets away again, never NaN, never below ground.
 #include "PlayerModel.h"
+#include "JetSeatCues.h"
 #include <cstdio>
 static int Bad = 0;
 #define CHECK(c, ...) do { const bool bPass = (c); if (!bPass) ++Bad; printf("%s ", bPass ? "ok  " : "FAIL"); printf(__VA_ARGS__); printf("\n"); } while (0)
@@ -74,6 +75,12 @@ int main()
 		World W; FPlayerModel M; W.Attach(M); M.ResetAirborne(FVector(0, 0, -30), 0, 8); M.Controls.Throttle = 0.4f; for (int i = 0; i < 300; ++i) M.Step(1 / 60.f);
 		double worst = 0; for (int i = 0; i < 200; ++i) { float d = i % 3 ? 0.0131f : 0.0217f; double x = M.PosNed.X; M.Step(d); worst = std::max(worst, std::abs((M.PosNed.X - x) / d - M.IasMs)); }
 		CHECK(worst < 0.1, "frame judder %.4f m/s", worst); }
+	for (double Off : { 0.0, 0.2, 0.4 })
+	{	// the seat shows the attitude like in the Cessna (bank right = seat right), also while it swings away from a trunk
+		World W; W.Trunks.push_back({ 30, Off, 0.25 }); FPlayerModel M; W.Attach(M); M.ResetAirborne(FVector(0, 0, -5), 0, 8); M.Controls.Throttle = 0.4f; float opp = 0, most = 0;
+		for (int i = 0; i < 900; ++i) { if (i > 600) M.Controls.Aileron = Off > 0.1 ? 0.6f : -0.6f; M.Step(1 / 60.f); float r, p, h; M.GetEulerDeg(r, p, h); const float x = float(FJetSeatCues::Attitude(M, M.SpecificForceAvg, FSeatGains(), true).X);
+			most = std::max(most, std::abs(x)); if (std::abs(r) > 8) opp = std::max(opp, r > 0 ? -x : x); }
+		CHECK(M.ImpactCount > 0 && opp <= 0 && most > 1.5f, "seat leans with the bank after a bump at offset %.1f: against it %.2f, most %.2f", Off, opp, most); }
 	printf("%d failed\n", Bad);
 	return Bad;
 }
