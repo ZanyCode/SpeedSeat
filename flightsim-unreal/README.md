@@ -9,7 +9,7 @@ backend needs no change; the Telemetry view shows "SpeedSeat Flight (Cessna)".
 - Graphics: Esc → Grafik: Niedrig / Mittel / Hoch / Episch / Kino, switchable without restart; first start detects the GPU.
 - Controls (Esc → Steuerung, saved in `Saved/controls.ini`): Thrustmaster T150 = ailerons on the wheel, paddles = elevator that stays
   where you leave it (left = nose up), D-pad = rudder / flaps, pedals = throttle / brake. Keyboard: W/S elevator, A/D ailerons, Q/E rudder,
-  Shift/Ctrl throttle, F/V flaps, B brake, P parking brake, Home/End trim, C camera, R reset, H HUD.
+  Shift/Ctrl throttle, F/V flaps, B brake, P parking brake, Home/End trim, C camera, R reset, H HUD, F1 key legend.
 - Aircraft: Cessna 172 or Eurofighter, chosen in the start and pause menu (saved, `[aircraft] type`; `-aircraft=eurofighter` for one run).
   In the jet the throttle lights the afterburner above 80 %, the flap keys (F/V) work the landing gear, the brake is the airbrake in the
   air, and the elevator paddles spring back to neutral: hands off, the flight control computer holds the path. The seat gets limited cues

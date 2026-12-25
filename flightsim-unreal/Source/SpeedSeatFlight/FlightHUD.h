@@ -26,7 +26,8 @@ private:
 	float Scale = 1.f;
 	float HintTimer = 0.f;
 	float FpsSmoothed = 60.f;
-	int32 ControlsScroll = 0;
+	bool bLegendPinned = false;      // key legend switched on by hand (F1); it also shows by itself for the first 15 s
+	double ResetAskedAt = -100.0;    // "Standard wiederherstellen" wants a second click
 
 	ACessnaPawn* Plane() const;
 	void Text(const FString& S, float X, float Y, const FLinearColor& C = FLinearColor::White, float Size = 1.f, bool bShadow = true);
@@ -38,5 +39,11 @@ private:
 	void AircraftButtons(ACessnaPawn* P, float X, float Y);
 	void DrawMenu(ACessnaPawn* P);
 	void DrawControlsPage(ACessnaPawn* P, float X, float Y);
+	/** One clickable binding: the text shrinks to fit, lights up while used; "+ zuweisen" if empty. */
+	void BindingCell(const FString& Label, FName Id, float X, float Y, float W, bool bListening, bool bUsed);
+	/** Text that shrinks to the given width. */
+	void FitText(const FString& S, float X, float Y, float W, const FLinearColor& C, float Size);
+	void ToggleLegend();
+	void DrawLegend(ACessnaPawn* P, float Alpha);
 	void DrawCalibrationNote(ACessnaPawn* P);
 };
