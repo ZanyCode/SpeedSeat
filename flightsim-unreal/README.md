@@ -11,6 +11,9 @@ backend needs no change; the Telemetry view shows "SpeedSeat Flight (Cessna)".
   where you leave it (left = nose up), D-pad = rudder / flaps, pedals = throttle / brake. Keyboard: W/S elevator, A/D ailerons, Q/E rudder,
   Shift/Ctrl throttle, F/V flaps, B brake, P parking brake, Home/End trim, C camera, R reset, H HUD, F1 key legend.
 - Aircraft: Cessna 172 or Eurofighter, chosen in the start and pause menu (saved, `[aircraft] type`; `-aircraft=eurofighter` for one run).
+- Jeep (`-aircraft=jeep`): drives anywhere on the island and starts at its own course (ramps, washboard, banked curves, hill, crater, boulders) in the savanna 1.6 km north of the runway.
+  Wheel + pedals (right / left paddle: forwards / backwards) or W, S (brakes, then backwards), A, D; P handbrake, V puts it back on its wheels, F horn, R back to the course. It takes no damage.
+  Test run: `-aircraft=jeep -autopilot -nomenu -telemetryport=20999` drives laps and logs a line per second.
   In the jet the throttle lights the afterburner above 80 %, the flap keys (F/V) work the landing gear, the brake is the airbrake in the
   air, and the elevator paddles spring back to neutral: hands off, the flight control computer holds the path. The seat moves like in the
   Cessna (bank left = seat left, nose up = seat back); only jumps are smoothed out (`JetSeatCues.h`).
@@ -26,6 +29,7 @@ Requirements: UE 5.9, Visual Studio 2022 Build Tools, Python 3 with numpy/scipy/
 2. Blender scripts (`blender -b -P Tools/<script>.py`): `build_cessna.py`, `build_cessna_damage.py` (after it: the break-off parts), `build_eurofighter.py`, `build_cockpit.py`, `build_vegetation.py`, `build_buildings.py`, `build_eggs.py`, `build_life.py`
    Eurofighter textures before its Blender script: `python Tools/make_eurofighter_livery.py`, `python Tools/make_eurofighter_panel.py`.
    `SSF_ONLY=eurofighter` with `build_level.py` imports only the jet and leaves the level alone.
+   Jeep and its course: `python Tools/make_jeep_textures.py`, `blender -b -P Tools/build_jeep.py` (`-- --render` for previews), then `Content/Python/import_jeep.py` in the editor (needs the ground textures of `build_level.py`, no level build).
 3. `python Tools/fetch_polyhaven.py`, `python Tools/fetch_freesound_audio.py`, `python Tools/fetch_commons_audio.py batch Tools/audio_batch.txt`, `python Tools/prepare_audio.py`
 4. `Build.bat SpeedSeatFlightEditor Win64 Development -Project=<path>/SpeedSeatFlight.uproject`
 5. Level: `UnrealEditor.exe SpeedSeatFlight.uproject -ExecutePythonScript=Content/Python/build_level.py` (env `SSF_QUIT=1` closes the editor afterwards)
@@ -61,6 +65,8 @@ Performance (RTX 3050, 1080p, all ten review motifs): Episch 42-77 fps, Niedrig 
 | `Source/SpeedSeatFlight/SpeedSeatTelemetry.*` | seat telemetry (F1-25 packet) |
 | `Source/SpeedSeatFlight/CessnaPawn.*` | aircraft, cameras, cockpit animation, demo/shot modes |
 | `Source/SpeedSeatFlight/JetModel.*`, `JetSeatCues.h`, `JetSound.*`, `EurofighterRig.*`, `PlayerModel.h` | Eurofighter: fly-by-wire flight model, seat limits, sound, 3D model and cockpit displays; `PlayerModel` switches between the aircraft (desk tests: `Tools/jet_desk`) |
+| `Source/SpeedSeatFlight/JeepModel.*`, `JeepRig.*`, `JeepSound.*` | jeep: driving model on four sprung wheels, 3D model, sound (desk tests: `Tools/jeep_desk`) |
+| `Source/SpeedSeatFlight/JeepCourseShape.h`, `JeepCourse.*` | shape of the course and the actor that lays it over the landscape when the game starts |
 | `Source/SpeedSeatFlight/FlightAudio.*` | synthesised engine/effects, recorded ambience, soundscape |
 | `Source/SpeedSeatFlight/FlightDayNight.*`, `FlightEggs.*`, `FlightLife.*` | day/night, easter eggs, boats/birds/dolphins |
 | `Source/SpeedSeatFlight/IslandScatter.*` | vegetation scatter from the zone maps |

@@ -96,10 +96,10 @@ void FJeepModel::ResetOnRunway(const FVector& P, float HeadingDeg)
 void FJeepModel::ResetAirborne(const FVector& P, float HeadingDeg, float SpeedMs)
 {
 	// a jeep starts on the ground
-	FVector G = P;
-	if (GroundQuery) G.Z = GroundQuery(P).GroundDown;
+	FVector At = P;
+	if (GroundQuery) At.Z = GroundQuery(P).GroundDown;
 	(void)SpeedMs;
-	ResetOnRunway(G, HeadingDeg);
+	ResetOnRunway(At, HeadingDeg);
 }
 
 void FJeepModel::PutUpright()
@@ -127,17 +127,17 @@ void FJeepModel::WheelForce(int32 I, float H, FVector& FWorld, FVector& MBody)
 	for (const float Ahead : { 0.f, 0.22f, -0.22f })
 	{
 		const FVector P = Hub + Roll * Ahead;
-		const FGroundSample G = GroundQuery ? GroundQuery(P) : FGroundSample();
-		const FVector N = UpOf(G);
-		const float Below = float(P.Z) + WheelR - G.GroundDown;
-		if (G.bSolid && Below > WallHeight + 0.12f) continue;   // beside a wall, not on it
+		const FGroundSample Gs = GroundQuery ? GroundQuery(P) : FGroundSample();
+		const FVector N = UpOf(Gs);
+		const float Below = float(P.Z) + WheelR - Gs.GroundDown;
+		if (Gs.bSolid && Below > WallHeight + 0.12f) continue;   // beside a wall, not on it
 		const float Lean = float(FVector::DotProduct(N, Up));
 		if (Lean < 0.3f) continue;                              // lying on the side: the body carries it
 		// distance of the hub from the ground plane, seen along the normal
-		const FVector OnGround(P.X, P.Y, G.GroundDown);
+		const FVector OnGround(P.X, P.Y, Gs.GroundDown);
 		const float Dist = float(FVector::DotProduct(Hub - OnGround, N));
 		const float In = (WheelR - Dist) / Lean - (Ahead != 0.f ? 0.07f : 0.f);   // the ball is round
-		if (In > Press) { Press = In; Nrm = N; bPaved = G.bRunway && !G.bLoose; bLoose = G.bLoose; }
+		if (In > Press) { Press = In; Nrm = N; bPaved = Gs.bRunway && !Gs.bLoose; bLoose = Gs.bLoose; }
 	}
 	Press = FMath::Clamp(Press, 0.f, 0.8f);
 	WheelDown[I] = Press > 0.f;
@@ -208,11 +208,11 @@ void FJeepModel::BodyForces(FVector& FWorld, FVector& MBody)
 	for (const FVector& P : BodyPoints)
 	{
 		const FVector Pw = PosNed + Attitude.RotateVector(P);
-		const FGroundSample G = GroundQuery ? GroundQuery(Pw) : FGroundSample();
-		const float In = (float(Pw.Z) - G.GroundDown) * float(-UpOf(G).Z);
-		if (In <= 0.f || (G.bSolid && In > 0.5f)) continue;
+		const FGroundSample Gs = GroundQuery ? GroundQuery(Pw) : FGroundSample();
+		const float In = (float(Pw.Z) - Gs.GroundDown) * float(-UpOf(Gs).Z);
+		if (In <= 0.f || (Gs.bSolid && In > 0.5f)) continue;
 		bHullContact = true;
-		const FVector N = UpOf(G), V = JeepPointVel(P);
+		const FVector N = UpOf(Gs), V = JeepPointVel(P);
 		const float Closing = -float(FVector::DotProduct(V, N));
 		NoteImpact(Closing);
 		const float Fn = FMath::Clamp(45000.f * FMath::Min(In, 0.5f) + 9000.f * Closing, 0.f, 80000.f);

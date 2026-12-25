@@ -73,6 +73,24 @@ namespace
 		return *R.JetLabel ? R.JetLabel : nullptr;
 	}
 
+	/** Label of a row in the jeep, nullptr = the row does nothing here. */
+	const TCHAR* JeepLabel(const FControlRow& R)
+	{
+		static const TMap<FName, const TCHAR*> Other = {
+			{ "roll_left", TEXT("Lenken: links / rechts") }, { "pitch_down", TEXT("Gas / Bremse, im Stand rueckwaerts") },
+			{ "elevator_down", TEXT("Gang: vorwaerts / rueckwaerts") }, { "elevator_centre", nullptr }, { "yaw_left", nullptr }, { "trim_down", nullptr },
+			{ "throttle_down", TEXT("Gas") }, { "throttle_reset", nullptr }, { "brake_left", nullptr }, { "parking_brake", TEXT("Handbremse an / aus") },
+			{ "flaps_up", TEXT("Jeep aufrichten / Hupe") }, { "reset", TEXT("Zurueck zum Start des Parcours") } };
+		const TCHAR* const* L = Other.Find(R.A);
+		return L ? *L : R.Label;
+	}
+
+	const TCHAR* GroupLabel(const FControlRow& R, bool bJeep)
+	{
+		if (!bJeep || !R.Group) return R.Group;
+		return R.A == FName("roll_left") ? TEXT("Fahren") : R.A == FName("throttle_down") ? TEXT("Gas und Bremsen") : R.Group;
+	}
+
 	/** Only the first of several keys, for the legend. */
 	FString FirstOf(const FString& S)
 	{
@@ -301,6 +319,31 @@ void AFlightHUD::DrawJetHud(ACessnaPawn* P)
 	Pen.Flush(Canvas, SE_BLEND_Translucent);
 }
 
+void AFlightHUD::DrawJeepPanels(ACessnaPawn* P)
+{
+	const FJeepModel& M = P->Model;
+	const float W = Canvas->ClipX / Scale, Y0 = 1080.f - 200, X1 = W - 440;
+	float Roll, Pitch, Heading;
+	M.GetEulerDeg(Roll, Pitch, Heading);
+	Panel(20, Y0, 420, 180);
+	Text(FString::Printf(TEXT("%3.0f km/h"), FMath::Abs(M.SpeedKmh())), 36, Y0 + 10, FLinearColor::White, 1.8f);
+	Text(TEXT("Tempo"), 36, Y0 + 52, Dim, 0.8f);
+	Text(M.Gear < 0 ? FString(TEXT("R")) : FString::FromInt(M.Gear), 260, Y0 + 10, M.Gear < 0 ? Accent : FLinearColor::White, 1.8f);
+	Text(TEXT("Gang"), 260, Y0 + 52, Dim, 0.8f);
+	Text(FString::Printf(TEXT("Steigung %+3.0f Grad"), Pitch), 36, Y0 + 84);
+	Text(FString::Printf(TEXT("Schraeglage %+3.0f"), Roll), 220, Y0 + 84);
+	Text(FString::Printf(TEXT("Hoehe %4.0f m"), -M.PosNed.Z), 36, Y0 + 114);
+	Text(FString::Printf(TEXT("Richtung %03.0f"), Heading), 220, Y0 + 114);
+	Panel(X1, Y0, 420, 180);
+	Text(FString::Printf(TEXT("Gas %3.0f %%   %4.0f U/min"), M.Controls.Throttle * 100.f, M.EngineRpm), X1 + 16, Y0 + 12);
+	Text(M.Controls.bParkingBrake ? TEXT("HANDBREMSE") : M.Controls.Brake > 0.05f ? TEXT("Bremse") : TEXT(""), X1 + 16, Y0 + 42, M.Controls.bParkingBrake ? Warn : Accent);
+	if (M.Tipped > 0.5f)
+	{
+		Panel(W * 0.5f - 270, 36, 540, 46, 0.5f);
+		FitText(P->Input.KeyText("flaps_up") + TEXT(": Jeep aufrichten (geht gleich von selbst)"), W * 0.5f - 250, 44, 500, FLinearColor::White, 1.2f);
+	}
+}
+
 void AFlightHUD::DrawInstruments(ACessnaPawn* P)
 {
 	const FFlightModel& M = P->Model;
@@ -314,8 +357,12 @@ void AFlightHUD::DrawInstruments(ACessnaPawn* P)
 	const float LegendAlpha = bLegendPinned ? 1.f : FMath::Clamp(15.f - HintTimer, 0.f, 1.f);
 	if (LegendAlpha > 0.f) DrawLegend(P, LegendAlpha);
 
-	// Primary flight data, bottom left.
 	const float Y0 = H - 200;
+	const float X1 = W - 440;
+	if (P->IsJeep()) DrawJeepPanels(P);
+	else
+	{
+	// Primary flight data, bottom left.
 	Panel(20, Y0, 420, 180);
 	Text(FString::Printf(TEXT("%3.0f kt"), M.IasMs * 1.9438f), 36, Y0 + 10, FLinearColor::White, 1.8f);
 	Text(TEXT("Fahrt"), 36, Y0 + 52, Dim, 0.8f);
@@ -328,7 +375,6 @@ void AFlightHUD::DrawInstruments(ACessnaPawn* P)
 	Text(FString::Printf(TEXT("AoA %+4.1f"), M.AlphaDeg), 36, Y0 + 144, Dim, 0.9f);
 
 	// Engine / config, bottom right.
-	const float X1 = W - 440;
 	Panel(X1, Y0, 420, 180);
 	if (const FJetModel* J = P->Model.Jet())
 	{
@@ -348,6 +394,7 @@ void AFlightHUD::DrawInstruments(ACessnaPawn* P)
 	}
 	Text(M.Controls.bParkingBrake ? TEXT("PARKBREMSE") : (M.Controls.Brake > 0.05f ? (P->IsJet() && !M.bOnGround ? TEXT("Luftbremse") : TEXT("Bremse")) : TEXT("")), X1 + 220, Y0 + 72,
 		M.Controls.bParkingBrake ? Warn : Accent);
+	}
 	if (P->Telemetry)
 	{
 		const FSpeedSeatTelemetry& T = *P->Telemetry;
@@ -357,7 +404,7 @@ void AFlightHUD::DrawInstruments(ACessnaPawn* P)
 	}
 	Text(FString::Printf(TEXT("%s   %.0f fps   %s"), *CameraName(P->CameraMode), FpsSmoothed,
 		*FFlightGraphics::PresetNames()[FFlightGraphics::CurrentPreset()].ToString()), X1 + 16, Y0 + 140, Dim, 0.85f);
-	if (P->Input.bAutoRudder && !P->IsJet())
+	if (P->Input.bAutoRudder && !P->IsJet() && !P->IsJeep())
 	{
 		Text(TEXT("Auto-Seitenruder"), X1 + 280, Y0 + 12, Dim, 0.8f);
 	}
@@ -367,7 +414,7 @@ void AFlightHUD::DrawInstruments(ACessnaPawn* P)
 	}
 
 	// Elevator and trim bars beside the right panel (the paddles hold their position: you must see where it is)
-	if (!P->IsJet())
+	if (!P->IsJet() && !P->IsJeep())
 	{
 		const float Bx = X1 - 70, By = Y0, Bh = 180;
 		Panel(Bx, By, 56, Bh, 0.5f);
@@ -552,8 +599,8 @@ void AFlightHUD::DrawLegend(ACessnaPawn* P, float Alpha)
 	const TCHAR* Group = nullptr;
 	for (const FControlRow& R : ControlRows())
 	{
-		if (R.Group) Group = R.Group;
-		const TCHAR* Label = RowLabel(R, P->IsJet(), In.IsLatchThrottle());
+		if (R.Group) Group = GroupLabel(R, P->IsJeep());
+		const TCHAR* Label = P->IsJeep() ? JeepLabel(R) : RowLabel(R, P->IsJet(), In.IsLatchThrottle());
 		if (!Label) continue;
 		FString Keys = R.A == FName("pause") ? FString(TEXT("Esc")) : FirstOf(In.KeyText(R.A));
 		if (!R.B.IsNone()) Keys = Join(Keys, FirstOf(In.KeyText(R.B)));
@@ -652,8 +699,8 @@ void AFlightHUD::DrawControlsPage(ACessnaPawn* P, float X, float Y)
 
 	for (const FControlRow& R : ControlRows())
 	{
-		if (R.Group) { Text(R.Group, X, Y, Accent); Y += 28; }
-		const TCHAR* Label = RowLabel(R, P->IsJet(), In.IsLatchThrottle());
+		if (R.Group) { Text(GroupLabel(R, P->IsJeep()), X, Y, Accent); Y += 28; }
+		const TCHAR* Label = P->IsJeep() ? JeepLabel(R) : RowLabel(R, P->IsJet(), In.IsLatchThrottle());
 		if (!Label) continue;
 		FitText(Label, X, Y + 3, KeyX - X - 12, FLinearColor::White, 0.95f);
 		float Kx = KeyX, Dx = DevX;

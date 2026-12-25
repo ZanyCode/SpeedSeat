@@ -13,6 +13,7 @@ class UAudioComponent;
 class UAircraftSynth;
 class AFlightSoundscape;
 class UEurofighterRig;
+class UJeepRig;
 class UCessnaDamageRig;
 
 UENUM(BlueprintType)
@@ -68,6 +69,9 @@ public:
 	/** The second aircraft's model, shown instead of the Cessna's parts while bJet. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<UEurofighterRig> Eurofighter;
 
+	/** The jeep's model and sound, shown while Model.IsJeep(). */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<UJeepRig> Jeep;
+
 	/** The Cessna's break-off parts, shown from the first damage on. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<UCessnaDamageRig> DamageRig;
 
@@ -88,6 +92,9 @@ public:
 	/** Eurofighter: seat height relative to the design eye point of the head-up display, cm. */
 	float JetEyeLift = 0.f;
 	static constexpr float JetEyeLiftMax = 6.f;
+	/** Jeep: seat height, cm. */
+	float JeepEyeLift = 0.f;
+	static constexpr float JeepEyeLiftMax = 10.f;
 	UPROPERTY(EditAnywhere, Category = "Camera") FVector TowerLocation = FVector(0, 0, 0);
 	UPROPERTY(EditAnywhere, Category = "Camera") float CockpitFov = 80.f;
 
@@ -110,7 +117,8 @@ public:
 	UFUNCTION(BlueprintCallable) void ResetAirborne(float AltitudeM = 400.f, float SpeedKt = 100.f);
 	void SetMenuOpen(bool bOpen);
 	/** Change the aircraft; the caller resets the flight afterwards. bSave: remember it for the next start (settings.ini [aircraft]). */
-	void SetJet(bool bJet, bool bSave);
+	void SetJet(bool bJet, bool bSave, bool bJeep = false);
+	bool IsJeep() const { return Model.IsJeep(); }
 	bool IsJet() const { return Model.bJet; }
 	FVector PilotEye() const;
 	/** Cockpit view, also in cockpit photos of a shot list. */
@@ -177,7 +185,13 @@ private:
 	void UpdateShots(float Dt);
 
 	FGroundSample QueryGround(const FVector& WorldNed) const;
+	FGroundSample QueryJeepGround(const FVector& WorldNed) const;
+	/** The water surface: the jeep drives on the bottom, not on the sea. */
+	TArray<TWeakObjectPtr<AActor>> Oceans;
 	FFlightObstacles Obstacles;
+	FJeepShifter Shifter;
+	void DriveJeep(float Dt);
+	void UpdateJeepAutopilot(float Dt);
 	void FindRunwayStart();
 	void ApplyActions(float Dt);
 	void SyncTransform(bool bJump = true);

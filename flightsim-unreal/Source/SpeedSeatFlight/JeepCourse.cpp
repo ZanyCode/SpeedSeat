@@ -111,7 +111,7 @@ void AJeepCourse::BuildTile(int32 U0, int32 V0, int32 Nu, int32 Nv, UMaterialInt
 			const int32 A = J * (Nu + 1) + I, B = A + 1, C = A + Nu + 1, D = C + 1;
 			if (!Seen[A] && !Seen[B] && !Seen[C] && !Seen[D]) continue;   // all of it is under the grass
 			// U = east (+Y), V = south (-X): this order faces up in Unreal
-			Tris.Append({ A, B, C, B, D, C });
+			Tris.Append({ A, C, B, B, C, D });
 		}
 	}
 	UProceduralMeshComponent* M = NewObject<UProceduralMeshComponent>(this);
@@ -121,11 +121,11 @@ void AJeepCourse::BuildTile(int32 U0, int32 V0, int32 Nu, int32 Nv, UMaterialInt
 	M->ComponentTags.Add(TEXT("Runway"));     // ground for every vehicle, not an obstacle
 	M->ComponentTags.Add(TEXT("JeepCourse"));
 	M->SetWorldLocation(Origin);
-	M->RegisterComponent();
-	M->CreateMeshSection_LinearColor(0, Verts, Tris, Normals, Uv, Colors, Tangents, true, false);
 	M->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
 	M->SetCollisionObjectType(ECC_WorldStatic);
 	M->SetCollisionResponseToAllChannels(ECR_Ignore);   // found by the vehicles' object traces; the plants' traces look for the landscape
+	M->RegisterComponent();
+	M->CreateMeshSection_LinearColor(0, Verts, Tris, Normals, Uv, Colors, Tangents, true, false);
 	if (Mat) M->SetMaterial(0, Mat);
 	Tiles.Add(M);
 }
@@ -159,7 +159,7 @@ void AJeepCourse::PlaceProps()
 			const float Yaw = FMath::RadiansToDegrees(FMath::Atan2(Du, -Dv));       // driving direction as a heading
 			// outside = left of the way round
 			const float Ou = Dv, Ov = -Du;
-			Put(Arrow, U + Ou * 9.5f, V + Ov * 9.5f, Yaw + 38.f);
+			Put(Arrow, U + Ou * 9.5f, V + Ov * 9.5f, Yaw - 36.f);
 			Put(Tyres, U - Ou * 7.2f, V - Ov * 7.2f, I * 40.f);
 		}
 	}

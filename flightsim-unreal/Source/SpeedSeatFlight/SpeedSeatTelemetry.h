@@ -51,6 +51,8 @@ public:
 	void Tick(float Dt, const FFlightModel& Model, bool bLive, bool bPaused, const FVector& PosUe);
 	/** Set while the Eurofighter is flown: the same cues as in the Cessna, but without jumps (FJetSeatCues::Limited). */
 	const FJetModel* Jet = nullptr;
+	/** Set while the jeep is driven: gas, brakes and curves count more than in the air, slopes the same. No jumps either. */
+	bool bJeep = false;
 
 	static constexpr uint16 PacketFormat = 2172; // "Cessna 172": >= 2023 -> F1 25 layout in the backend
 
