@@ -10,10 +10,15 @@
 #include <functional>
 #include <string>
 #include <type_traits>
+#include <unordered_map>
+#include <vector>
 
 using int32 = int32_t;
 using uint32 = uint32_t;
 using uint8 = uint8_t;
+using int64 = int64_t;
+using uint64 = uint64_t;
+#define UE_ARRAY_COUNT(A) (sizeof(A) / sizeof((A)[0]))
 #define TEXT(x) x
 #define SMALL_NUMBER (1.e-8f)
 #define KINDA_SMALL_NUMBER (1.e-4f)
@@ -24,6 +29,32 @@ typedef char TCHAR;
 
 template <typename F> using TFunction = std::function<F>;
 template <typename F> using TFunctionRef = std::function<F>;
+
+template <typename T> class TArray
+{
+	// not vector<T> directly: vector<bool> has no bool& to hand out
+	struct FItem { T V; };
+	std::vector<FItem> Items;
+public:
+	void Init(const T& Value, int32 Count) { Items.assign(Count, FItem{ Value }); }
+	void Reset() { Items.clear(); }
+	void Empty() { Items.clear(); }
+	int32 Add(const T& Value) { Items.push_back(FItem{ Value }); return Num() - 1; }
+	int32 Num() const { return (int32)Items.size(); }
+	T& operator[](int32 i) { return Items[i].V; }
+	const T& operator[](int32 i) const { return Items[i].V; }
+};
+
+template <typename K, typename V> class TMap
+{
+	std::unordered_map<K, V> Items;
+public:
+	void Reset() { Items.clear(); }
+	void Empty() { Items.clear(); }
+	int32 Num() const { return (int32)Items.size(); }
+	V FindRef(const K& Key) const { const auto It = Items.find(Key); return It == Items.end() ? V() : It->second; }
+	V& FindOrAdd(const K& Key) { return Items[Key]; }
+};
 
 struct FMath
 {
@@ -66,6 +97,7 @@ struct FVector
 	FVector operator-() const { return { -X, -Y, -Z }; }
 	FVector operator*(double S) const { return { X * S, Y * S, Z * S }; }
 	FVector operator/(double S) const { return { X / S, Y / S, Z / S }; }
+	FVector operator/(const FVector& V) const { return { X / V.X, Y / V.Y, Z / V.Z }; }
 	FVector& operator+=(const FVector& V) { X += V.X; Y += V.Y; Z += V.Z; return *this; }
 	FVector& operator-=(const FVector& V) { X -= V.X; Y -= V.Y; Z -= V.Z; return *this; }
 	FVector& operator*=(double S) { X *= S; Y *= S; Z *= S; return *this; }
@@ -75,6 +107,8 @@ struct FVector
 	double SizeSquared() const { return X * X + Y * Y + Z * Z; }
 	double Size() const { return std::sqrt(SizeSquared()); }
 	double Size2D() const { return std::sqrt(X * X + Y * Y); }
+	bool IsZero() const { return X == 0 && Y == 0 && Z == 0; }
+	FVector GetClampedToMaxSize(double Max) const { if (Max < KINDA_SMALL_NUMBER) return ZeroVector; const double S = SizeSquared(); return S > Max * Max ? *this * (Max / std::sqrt(S)) : *this; }
 	bool IsNearlyZero(double Tol = KINDA_SMALL_NUMBER) const { return std::fabs(X) <= Tol && std::fabs(Y) <= Tol && std::fabs(Z) <= Tol; }
 	FVector GetSafeNormal(double Tol = SMALL_NUMBER) const { const double S = SizeSquared(); if (S == 1.0) return *this; if (S < Tol) return ZeroVector; return *this * (1.0 / std::sqrt(S)); }
 	bool ContainsNaN() const { return !std::isfinite(X) || !std::isfinite(Y) || !std::isfinite(Z); }
