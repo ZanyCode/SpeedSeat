@@ -40,7 +40,7 @@ private:
 	void DrawMenu(ACessnaPawn* P);
 	void DrawControlsPage(ACessnaPawn* P, float X, float Y);
 	/** One clickable binding: the text shrinks to fit, lights up while used; "+ zuweisen" if empty. */
-	void BindingCell(const FString& Label, FName Id, float X, float Y, float W, bool bListening, bool bUsed);
+	void BindingCell(const FString& Label, FName Id, float X, float Y, float W, bool bListening, bool bUsed, bool bDouble);
 	/** Text that shrinks to the given width. */
 	void FitText(const FString& S, float X, float Y, float W, const FLinearColor& C, float Size);
 	void ToggleLegend();
