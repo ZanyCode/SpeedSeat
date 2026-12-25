@@ -104,12 +104,42 @@ for lt in vl["lots"]:
     dr.ellipse([cx_ - r_, cy_ - r_, cx_ + r_, cy_ + r_], fill=255)
 for f_ in vl["fields"]:
     rect(f_["x"], f_["y"], 0, 0, f_["yaw"], -f_["sx"] / 2 - 2, f_["sx"] / 2 + 2, -f_["sy"] / 2 - 2, f_["sy"] / 2 + 2)
-# the jeep course in the north (JeepCourseShape.h: centre N 600 / E -1640, 2 x 156 m east-west, 2 x 90 m north-south):
-# its track and jumps are a mesh of their own laid over the landscape at game start, so nothing may grow under it
-rect(600.0, -1640.0, 0, 0, 0.0, -93.0, 93.0, -159.0, 159.0)
 pz = to_px(*vl["plaza"])
 dr.ellipse([pz[0] - 32 / px, pz[1] - 32 / px, pz[0] + 32 / px, pz[1] + 32 / px], fill=255)
 blocked = (np.asarray(block, dtype=np.float32) / 255.0).T
+
+
+def jeep_course():
+    """Where the jeep course (Source/SpeedSeatFlight/JeepCourseShape.h, a mesh laid over the landscape at game start)
+    covers the ground: the track with a few metres of verge, the banked outer edges of the curves, the hill, the crater
+    and the boulder field inside the loop. Everything else inside its 318 x 186 m stays meadow (a whole free rectangle
+    would have been a bare patch with straight edges). The edge wanders by +-1.5 m. Keep in step with that file."""
+    cn, ce, straight, radius, hw = 600.0, -1640.0, 80.0, 50.0, 6.0
+    U, V = Y - ce, cn - X                     # course frame: U east, V south
+    d = np.where(U > straight, np.hypot(U - straight, V) - radius,
+                 np.where(U < -straight, np.hypot(U + straight, V) - radius, np.abs(V) - radius))
+    curve = np.abs(U) > straight
+    wob = 1.5 * noise_field(9.0, 31)
+    ang = np.where(U > 0, np.arctan2(U - straight, -V), np.arctan2(-straight - U, V))   # 0 .. pi through each curve
+    ends = np.clip(ang / 0.56, 0, 1) * np.clip((math.pi - ang) / 0.56, 0, 1) * curve     # banks fade in over 28 m
+    m = (d > -(hw + 3.0 + wob)) & (d < hw + 3.0 + 8.0 * ends + wob)   # track; banked earth outside the curves
+    xh = U + 38.0
+    rh = np.hypot(xh, V)
+    m |= rh < 3.0 + 27.0 - np.where(rh > 0.1, xh / np.maximum(rh, 0.1), 0) * 7.5 + 2.0 + wob    # hill
+    m |= np.abs(np.hypot(U - 14.0, V) - 13.0) < 8.0 + wob                                     # crater rim
+    m |= ((U - 63.0) / (21.0 + wob)) ** 4 + (V / (26.0 + wob)) ** 4 < 1.0                      # boulder field
+    return m & (np.abs(U) < 160.0) & (np.abs(V) < 95.0)
+
+
+def noise_field(cell_m, seed):
+    """smooth value noise in -1 .. 1 with cells of about cell_m"""
+    rng = np.random.default_rng(seed)
+    n = int(EXT / cell_m) + 2
+    g = rng.uniform(-1, 1, (n, n)).astype(np.float32)
+    return ndimage.zoom(g, (R + 2) / n, order=3)[:R, :R]
+
+
+blocked = np.maximum(blocked, jeep_course().astype(np.float32))
 blocked = np.clip(ndimage.gaussian_filter(blocked, 0.8) * 1.6, 0, 1)
 del block, dr
 

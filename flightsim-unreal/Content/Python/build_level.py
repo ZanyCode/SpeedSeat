@@ -1354,6 +1354,53 @@ def foliage_material(path, texture, tint_rgb=(1.0, 1.0, 1.0), clip=0.35):
     return m
 
 
+def ground_grass_material(path, texture, cmap, x0, extent, tip=(0.95, 1.15, 0.6), clip=0.5):
+    """Short ground grass (SM_GC_Sward / Tuft): the blades take their colour from the island colour map under them, so the
+    meadow and its grass are one colour family; the lower half of each card runs out into the plain ground colour
+    (no dark band or straight edge where the card meets the ground), the tips are a greener, lighter version of it.
+    The meshes carry upward normals, so grass and ground are lit alike (Henry: "Rasen hässlich", single dark tufts)."""
+    m = new_material(path)
+    m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MASKED)
+    m.set_editor_property("two_sided", True)
+    m.set_editor_property("opacity_mask_clip_value", clip)
+    m.set_editor_property("dithered_lod_transition", True)
+    m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_TWO_SIDED_FOLIAGE)
+    leaf = sample(m, texture, None, -900, 0)
+    wp = expr(m, unreal.MaterialExpressionWorldPosition, -1500, -300)
+    xy = mask(m, wp, "rg", -1350, -300)
+    shifted = op(m, unreal.MaterialExpressionSubtract, xy, const(m, (x0, x0), -1350, -220), -1200, -300)
+    muv = op(m, unreal.MaterialExpressionDivide, shifted, const(m, extent, -1200, -220), -1050, -300)
+    ground = sample(m, cmap, muv, -900, -300)
+    lum = expr(m, unreal.MaterialExpressionDesaturation, -700, 0)
+    MEL.connect_material_expressions(leaf, "RGB", lum, "")
+    MEL.connect_material_expressions(const(m, 1.0, -800, 60), "", lum, "Fraction")
+    shade = op(m, unreal.MaterialExpressionAdd, op(m, unreal.MaterialExpressionMultiply, lum, const(m, 1.9, -600, 60), -500, 0, "R", ""),
+               const(m, 0.3, -500, 60), -400, 0)
+    rnd = expr(m, unreal.MaterialExpressionPerInstanceRandom, -900, 380)
+    var = lerp(m, const(m, (0.85, 0.88, 0.8), -750, 420), const(m, (1.08, 1.05, 0.95), -750, 480), rnd, -600, 400)
+    # blade colour: the ground colour pulled a third of the way towards a fresh leaf green (all olive looked flat)
+    gtip = op(m, unreal.MaterialExpressionMultiply, ground, const(m, tuple(tip), -700, -200), -550, -250, "RGB", "")
+    gtip = lerp(m, gtip, const(m, (0.2, 0.34, 0.08), -550, -150), const(m, 0.35, -550, -100), -450, -200)
+    tipc = op(m, unreal.MaterialExpressionMultiply, gtip, op(m, unreal.MaterialExpressionMultiply, shade, var, -400, 200), -300, -200)
+    tc = expr(m, unreal.MaterialExpressionTextureCoordinate, -900, 600)
+    v = mask(m, tc, "g", -750, 600)                       # 0 at the tips, 1 at the foot of the card
+    basef = smoothstep(m, v, 0.45, 0.95, -600, 600)
+    col = lerp(m, tipc, op(m, unreal.MaterialExpressionMultiply, ground, const(m, 0.92, -500, -350), -400, -350, "RGB", ""), basef, -150, -100)
+    out(m, col, unreal.MaterialProperty.MP_BASE_COLOR)
+    fade = expr(m, unreal.MaterialExpressionPerInstanceFadeAmount, -450, 520)
+    out(m, op(m, unreal.MaterialExpressionMultiply, leaf, fade, -300, 520, "A", ""), unreal.MaterialProperty.MP_OPACITY_MASK)
+    out(m, op(m, unreal.MaterialExpressionMultiply, col, const(m, (0.3, 0.45, 0.12), -300, 300), -150, 300), unreal.MaterialProperty.MP_SUBSURFACE_COLOR)
+    out(m, const(m, 0.9, -300, 400), unreal.MaterialProperty.MP_ROUGHNESS)
+    out(m, const(m, 0.2, -300, 460), unreal.MaterialProperty.MP_SPECULAR)
+    # world-space normal straight up on both faces: a two-sided material flips the (mesh) normal on the back face,
+    # which lit half of the blade cards from below and drew dark scribbles on the meadow
+    m.set_editor_property("tangent_space_normal", False)
+    out(m, const(m, (0.0, 0.0, 1.0), -300, 640), unreal.MaterialProperty.MP_NORMAL)
+    wind_wpo(m, 0.5)
+    finish(m)
+    return m
+
+
 def bark_material(path, texture, tile_v=1.0, normal=None, tint=(1.0, 1.0, 1.0), tile_u=1.0):
     m = new_material(path)
     m.set_editor_property("dithered_lod_transition", True)
@@ -1403,7 +1450,7 @@ for _n in ("foliage_material", "bark_material", "color_plant_material", "ground_
     globals()[_n] = cached_material(globals()[_n])
 
 
-def import_vegetation(mats):
+def import_vegetation(mats, grass_map=None):
     folder = "/Game/Flight/Vegetation"
     mat = {}
     for slot, (texname, tint) in LEAF_TEX.items():
@@ -1429,6 +1476,10 @@ def import_vegetation(mats):
     mat["M_Shell"] = ground_bit_material(f"{mats}/M_Shell", (0.86, 0.78, 0.68), 0.45)
     mat["M_LeafLitter"] = foliage_material(f"{mats}/M_LeafLitter", tex(os.path.join(VEG_TEX, "T_LeafCluster2.png"), "/Game/Flight/Textures/Vegetation"),
                                            (1.25, 0.72, 0.32), 0.35)
+    if grass_map:   # (colour map, x0, extent): the ground grass takes the colour of the ground under it
+        blades = tex(os.path.join(VEG_TEX, "T_GrassBlades.png"), "/Game/Flight/Textures/Vegetation")
+        mat["M_GroundGrass"] = ground_grass_material(f"{mats}/M_GroundGrass", blades, *grass_map)
+        mat["M_GroundGrassDry"] = ground_grass_material(f"{mats}/M_GroundGrassDry", blades, *grass_map, (1.25, 1.1, 0.6))
     out_ = {}
 
     def imp(fpath, dest):
@@ -1487,21 +1538,22 @@ def import_vegetation(mats):
 # the range with grass.CullDistanceScale, Config/DefaultScalability.ini). Landscape grass is only spawned around the
 # camera and has no collision: the jeep drives through it, the flight model never sees it.
 GROUND_COVER = {
-    # (mesh, instances per 10 m2, cull start cm, cull end cm, scale min, max). The meadow is covered out to ~150 m (Henry:
-    # "viel zu wenig Rasen" at palm-crown height): fine tufts near the camera, then fewer, broader tufts further out, and
-    # beyond that the grass structure in the ground material. Replaces the old flat grass patches of the scatter layers.
-    # Landscape grass builds every instance of a ~160 m subsection near the camera, whatever the cull distance: about 30 %
-    # more instances than these (Tuft 220, TuftTall 35 + 14) tripled the frame time on Episch, even at 300 m altitude.
-    "meadow": [("SM_GC_Tuft", 150, 1500, 4500, 0.8, 1.6), ("SM_GC_TuftDry", 30, 1500, 4500, 0.7, 1.3),
-               ("SM_GC_TuftTall", 25, 3000, 9000, 0.8, 1.4), ("SM_GC_Rosette", 25, 800, 2500, 0.6, 1.4),
-               ("SM_GC_TuftTall", 9, 8000, 15000, 1.5, 2.3), ("SM_Fern", 3, 1500, 4000, 0.15, 0.32),
-               ("SM_GC_Pebbles", 3, 600, 2000, 0.6, 1.3)],
+    # (mesh, instances per 100 m2 (UE grass density counts per 10 x 10 m), cull start cm, cull end cm, scale min, max).
+    # The meadow is closed short grass: 2 x 2 m patches with ~90 short blades each (SM_GC_Sward), together covering the
+    # ground out to ~90 m (Episch); further out the grass structure of the ground material takes over. Tall tufts only as
+    # rare accents (Henry: "viel zu wenig Rasen", "Rasen hässlich": the single dark tufts read as dots). No far sward
+    # ring: patches out to 130 m cost 40-70 ms on Episch (big masked cards at grazing angles).
+    "meadow": [("SM_GC_Sward", 22, 2500, 6000, 0.9, 1.2), ("SM_GC_SwardDry", 6, 2500, 6000, 0.9, 1.2),
+               ("SM_GC_SwardLong", 3, 2000, 5000, 0.8, 1.2), ("SM_GC_TuftTall", 3, 2000, 6000, 0.8, 1.3),
+               ("SM_GC_Tuft", 6, 1200, 3500, 0.7, 1.2), ("SM_GC_Rosette", 15, 800, 2500, 0.6, 1.4),
+               ("SM_Fern", 3, 1500, 4000, 0.15, 0.32), ("SM_GC_Pebbles", 3, 600, 2000, 0.6, 1.3)],
     "forest": [("SM_GC_Leaves", 60, 1000, 3000, 0.7, 1.4), ("SM_GC_Twigs", 8, 800, 2500, 0.7, 1.3),
                ("SM_Fern", 10, 1500, 4000, 0.2, 0.45), ("SM_GC_Rosette", 10, 800, 2500, 0.6, 1.3),
-               ("SM_GC_Tuft", 18, 1500, 4500, 0.6, 1.1), ("SM_GC_TuftTall", 4, 4000, 10000, 1.0, 1.6),
+               ("SM_GC_Sward", 4, 1500, 3500, 0.8, 1.1), ("SM_GC_TuftTall", 2, 2000, 6000, 1.0, 1.6),
                ("SM_GC_Stones", 2, 1000, 3000, 0.6, 1.3)],
     "beach": [("SM_GC_Shells", 12, 500, 1800, 0.7, 1.5), ("SM_GC_Pebbles", 8, 600, 2000, 0.5, 1.2),
-              ("SM_GC_TuftDry", 8, 2500, 8000, 0.5, 1.1), ("SM_GC_Stones", 2, 1000, 3000, 0.5, 1.1)],
+              ("SM_GC_SwardDry", 2, 1500, 3500, 0.6, 1.0), ("SM_GC_TuftDry", 4, 2000, 6000, 0.5, 1.1),
+              ("SM_GC_Stones", 2, 1000, 3000, 0.5, 1.1)],
 }
 
 
@@ -1544,7 +1596,8 @@ def add_ground_cover(m_land, plants):
             v.set_editor_property("align_to_surface", True)
             v.set_editor_property("use_grid", True)
             v.set_editor_property("placement_jitter", 1.0)
-            for prop, val in (("cast_dynamic_shadow", False), ("cast_contact_shadow", True), ("receives_decals", False),
+            # no contact shadows: under short ground-coloured grass they drew dark smudges on the ground
+            for prop, val in (("cast_dynamic_shadow", False), ("cast_contact_shadow", False), ("receives_decals", False),
                               ("use_landscape_lightmap", False)):
                 try:
                     v.set_editor_property(prop, val)
@@ -1865,6 +1918,11 @@ def main():
         return
 
     # --- materials ---
+    # never streamed: the grass maps are rendered from this texture, and with only its small mips resident the
+    # kept-clear areas (jeep track, plaza, village lanes) blurred away and grass grew on them
+    if not t["groundcover"].never_stream:
+        t["groundcover"].set_editor_property("never_stream", True)
+        EAL.save_loaded_asset(t["groundcover"])
     m_land = landscape_material(f"{mats}/M_Island", t, repr(GROUND_COVER))
     MAP.update(x0=t["x0"], extent=t["extent"], masks=t["masks"], depth=tex(os.path.join(tx, "T_WaterDepth.png"), srgb=False),
                swamp=tex(os.path.join(tx, "T_SwampWater.png"), srgb=False))
@@ -1991,7 +2049,7 @@ def main():
         for mesh in ms:
             allow_instances(mesh)
             setup_nanite(mesh, 0.03)
-    plants = import_vegetation(mats)
+    plants = import_vegetation(mats, (t["colormap"], t["x0"], t["extent"]))
     log("vegetation imported: " + ", ".join(sorted(plants.keys())))
     add_ground_cover(m_land, plants)
 

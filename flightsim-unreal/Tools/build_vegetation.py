@@ -21,7 +21,7 @@ os.makedirs(OUT, exist_ok=True)
 
 MAT_NAMES = ["M_Bark", "M_PalmTrunk", "M_LeafPalm", "M_LeafCluster", "M_LeafCluster2", "M_LeafFlame", "M_LeafPink",
              "M_LeafFern", "M_LeafBanana", "M_LeafGrass", "M_LeafGrassDry", "M_Agave", "M_Cactus", "M_Coconut", "M_LeafMangrove",
-             "M_Pebble", "M_Shell", "M_LeafLitter", "M_BananaStem"]
+             "M_Pebble", "M_Shell", "M_LeafLitter", "M_BananaStem", "M_GroundGrass", "M_GroundGrassDry"]
 
 
 def reset():
@@ -47,6 +47,7 @@ class Builder:
         self.slots = []
         self.face_normals = {}   # face index -> custom normal (cards: pointing out of the crown)
         self.crown = None
+        self.up_normals = False  # ground grass: every normal straight up, so it is lit like the ground under it
 
     def slot(self, name):
         if name not in self.slots:
@@ -126,7 +127,9 @@ class Builder:
         self.bm.faces.index_update()
         self.bm.to_mesh(me)
         self.bm.free()
-        if self.face_normals:
+        if self.up_normals:
+            me.normals_split_custom_set([(0.0, 0.0, 1.0)] * len(me.loops))
+        elif self.face_normals:
             loop_normals = []
             for poly in me.polygons:
                 n = self.face_normals.get(poly.index)
@@ -490,10 +493,35 @@ def dead_snag(seed):
 # Small things on the ground, spawned only around the camera by the landscape grass (build_level.py, GT_*):
 # seen from the 30 cm model plane and on low passes. Cheap: a few dozen triangles each, no collision.
 
-def gc_tuft(seed, h=0.32, mat="M_LeafGrass", n=5, w=0.34):
-    """fine grass tuft: bent blade cards fanning out from one root (two segments, so the tips lean over)"""
+def gc_sward(seed, size=2.0, n=60, h=(0.07, 0.16), mat="M_GroundGrass", sink=0.04, wid=(0.3, 0.5)):
+    """Short closed grass: one patch of about size x size m (2 x 2 m) with many short blade cards in all directions (Henry: far
+    too little grass, the single tufts read as dots). The cards start a few cm below the ground, so their straight
+    lower edge is hidden, and the base takes the ground colour in the material (M_GroundGrass)."""
+    rnd = random.Random(seed)
+    b = Builder()
+    b.up_normals = True
+    for _ in range(n):
+        cx, cy = rnd.uniform(-0.5, 0.5) * size, rnd.uniform(-0.5, 0.5) * size
+        a = rnd.uniform(0, math.pi)
+        w = rnd.uniform(*wid)
+        hh = rnd.uniform(*h)
+        dx, dy = math.cos(a) * w / 2, math.sin(a) * w / 2
+        la = rnd.uniform(0, 2 * math.pi)
+        lean = hh * rnd.uniform(0.15, 0.5)
+        tx, ty = cx + math.cos(la) * lean, cy + math.sin(la) * lean
+        u0 = rnd.uniform(0, 0.6)
+        u1 = u0 + w * 1.2          # blades keep about their proportions on the 2:1 texture
+        b.face([(cx - dx, cy - dy, -sink), (cx + dx, cy + dy, -sink), (tx + dx, ty + dy, hh), (tx - dx, ty - dy, hh)],
+               [(u0, 0), (u1, 0), (u1, 1), (u0, 1)], mat)
+    return b
+
+
+def gc_tuft(seed, h=0.32, mat="M_GroundGrass", n=5, w=0.34):
+    """grass tuft for accents: bent blade cards fanning out from one root (two segments, so the tips lean over);
+    sunk 4 cm, normals up like the sward"""
     random.seed(seed)
     b = Builder()
+    b.up_normals = True
     for k in range(n):
         a = math.pi * k / n + random.uniform(-0.3, 0.3)
         lean = random.uniform(0.05, 0.16)
@@ -503,7 +531,7 @@ def gc_tuft(seed, h=0.32, mat="M_LeafGrass", n=5, w=0.34):
         hh = h * random.uniform(0.7, 1.15)
         mx, my = ox + math.cos(la) * lean * 0.35, oy + math.sin(la) * lean * 0.35
         tx, ty = ox + math.cos(la) * lean, oy + math.sin(la) * lean
-        b.face([(ox - dx, oy - dy, 0), (ox + dx, oy + dy, 0), (mx + dx, my + dy, hh * 0.55), (mx - dx, my - dy, hh * 0.55)],
+        b.face([(ox - dx, oy - dy, -0.04), (ox + dx, oy + dy, -0.04), (mx + dx, my + dy, hh * 0.55), (mx - dx, my - dy, hh * 0.55)],
                [(0, 0), (1, 0), (1, 0.55), (0, 0.55)], mat)
         b.face([(mx - dx, my - dy, hh * 0.55), (mx + dx, my + dy, hh * 0.55), (tx + dx, ty + dy, hh), (tx - dx, ty - dy, hh)],
                [(0, 0.55), (1, 0.55), (1, 1), (0, 1)], mat)
@@ -642,8 +670,10 @@ def main():
         "SM_Mangrove_A": mangrove(90), "SM_Mangrove_B": mangrove(91, 8.0, 5.2, 26), "SM_Mangrove_C": mangrove(92, 5.0, 3.6, 18),
         "SM_MangroveFringe": mangrove_fringe(93), "SM_Pneumatophores": pneumatophores(94),
         "SM_DeadLog": dead_log(95), "SM_DeadSnag": dead_snag(96),
-        "SM_GC_Tuft": gc_tuft(100), "SM_GC_TuftDry": gc_tuft(101, 0.26, "M_LeafGrassDry", 6, 0.3),
-        "SM_GC_TuftTall": gc_tuft(102, 0.55, "M_LeafGrass", 6, 0.42), "SM_GC_Rosette": gc_rosette(103),
+        "SM_GC_Tuft": gc_tuft(100), "SM_GC_TuftDry": gc_tuft(101, 0.26, "M_GroundGrassDry", 6, 0.3),
+        "SM_GC_TuftTall": gc_tuft(102, 0.55, "M_GroundGrass", 6, 0.42),
+        "SM_GC_Sward": gc_sward(110), "SM_GC_SwardDry": gc_sward(111, mat="M_GroundGrassDry", h=(0.06, 0.13)),
+        "SM_GC_SwardLong": gc_sward(112, 2.0, 45, (0.14, 0.28)), "SM_GC_Rosette": gc_rosette(103),
         "SM_GC_Pebbles": gc_pebbles(104), "SM_GC_Stones": gc_pebbles(105, 3, 0.4, 0.06, 0.16),
         "SM_GC_Leaves": gc_leaves(106), "SM_GC_Twigs": gc_twigs(107), "SM_GC_Shells": gc_shells(108),
     }
