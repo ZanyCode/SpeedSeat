@@ -96,7 +96,7 @@ void AJeepCourse::BuildTile(int32 U0, int32 V0, int32 Nu, int32 Nv, UMaterialInt
 			const float Du = (SurfaceAt(U + E, V) - SurfaceAt(U - E, V)) / (2.f * E), Dv = (SurfaceAt(U, V + E) - SurfaceAt(U, V - E)) / (2.f * E);
 			Normals.Add(FVector(Dv, -Du, 1.f).GetSafeNormal());     // north = -V, east = +U
 			Uv.Add(FVector2D(U, V) * 0.25f);
-			Colors.Add(FLinearColor(S.Track, S.Rock, S.Soil, 1.f));
+			Colors.Add(FLinearColor(S.Track, S.Rock, S.Soil, S.Cover));
 			Tangents.Add(FProcMeshTangent(FVector(1, 0, 0), false));
 			const bool bUp = S.Height > -0.33f;
 			Seen.Add(bUp);
