@@ -176,7 +176,7 @@ Each command entry defines:
 | `AUTO_SAVE` | Auto-saves to EEPROM on every change (off by default) |
 | `ANALYZE_MOTION_CERNEL` | Sends random move commands for stress-testing |
 | `DEBUG` | Enables `printPosition()` serial debug output |
-| `LINK_DIAGNOSTICS` | WiFi link debugging (`src/linkdiag.cpp`): the ESP pings the WiFi gateway every 40 ms in a background task and prints slow/lost replies, RSSI and WiFi disconnects to USB serial (`DIAG ...` lines). Off by default |
+| `LINK_DIAGNOSTICS` | WiFi link debugging (`src/linkdiag.cpp`): prints slow/lost replies of the gateway keep-alive ping (which always runs, every 40 ms) and RSSI to USB serial (`DIAG ...` lines). Off by default |
 
 ---
 
@@ -224,6 +224,10 @@ A phone hotspot is one radio doing two jobs; it leaves the hotspot channel when 
 - The "Gentle acceleration near target" setting (command 24) was removed again.
 
 **Cause 4 — settings read from SQLite for every position (fixed 2026-12-24)**: every read of a `SpeedseatSettings` property opened a new `SpeedseatContext`, whose constructor runs `EnsureCreated()` under a global lock. With about ten reads per motor position this blocked thread pool threads; on a loaded PC positions then left the backend 0.3–1 s late (up to 6.8 s once) while pings to seat and gateway stayed normal. In the log: gaps between `TX` lines without `STALL`, and `TELE` dropping to 2 packets/s (the pool adds one thread per 500 ms). Values are now cached in memory (`valueCache`), writes still go to the database. Measured with the backend pinned to one CPU core, 1800 telemetry packets in 30 s: before ~1200 positions sent with gaps up to 1.1 s, after ~1797 with at most 171 ms.
+
+**Seat online but unreachable behind a phone hotspot (2026-12-25)**: the seat was logged in at the hotspot and had an IP, but answered only for ~1 s every 8-12 s (or not at all), so the backend found it and then lost the connection request. Not the cause: laptop band (2.4 and 5 GHz the same), hotspot channel (13 and 2), hotspot restart, ESP reboot, reboot loop (nothing on serial). With firmware that pings the gateway every 40 ms it was reachable at once (80 of 80 pings, before 0 of 80), so `startLinkKeepAlive()` now always runs. Why the phone stops delivering to a silent ESP is not proven, and no control run with the old firmware was made afterwards. WiFi drops (with reason code) and every new IP (with BSSID, channel, RSSI) are now always printed to USB serial.
+
+**Backend quits ~2 s after start (fixed 2026-12-25)**: if a SpeedSeat window from an earlier run is still open, Edge hands the page to it and the new process exits at once, which the backend took for "window closed". Exits within 5 s are now ignored; closing that older window then no longer stops the backend.
 
 **How to repeat the investigation**:
 1. Run the backend with `SPEEDSEAT_DIAG_DIR=<dir>` (and `SPEEDSEAT_DIAG_GATEWAY=<AP IP>` when the AP is not the IPv4 default gateway, as with phone hotspots). Look for `TIMEOUT` lines and for gaps between `ACK` lines; compare `PING seat` against `PING gateway` — both slow at once means PC/AP side, only the seat slow means seat side.

@@ -117,7 +117,15 @@ public class CommandService
         waitingForConnection = true;
         int timeoutMs = options.CurrentValue.ConnectionResponseTimeoutMs;
         frontendLogger.Log($"Connection Attempt: Sending Initiate-Connection command to Microcontroller and waiting for response. Specified Timeout from config.json: {timeoutMs}mS");
-        await WriteCommand(new Command(Command.InitiateConnectionCommandId, null, null, null, false, false));
+        var initiateResult = await WriteCommand(new Command(Command.InitiateConnectionCommandId, null, null, null, false, false));
+        if (initiateResult != WriteResult.Success)
+        {
+            // Nothing will confirm a request the seat never acknowledged. Give up right away so
+            // the auto-connect loop can search again instead of missing the seat's next reply.
+            waitingForConnection = false;
+            this.Disconnect();
+            return false;
+        }
         bool connectionConfirmationReceived = true;
         if (waitingForConnection)
             connectionConfirmationReceived = await waitingForConnectionSemaphore.WaitAsync(timeoutMs);

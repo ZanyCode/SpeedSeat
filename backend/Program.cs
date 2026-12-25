@@ -196,8 +196,16 @@ void OpenAppWindow(string url, IHostApplicationLifetime lifetime)
     var proc = LaunchAppWindow(url);
     if (proc != null)
     {
+        // Close the window -> close the backend. If a window from an earlier run is still open,
+        // the browser hands the page over to it and the new process ends right away: nobody
+        // closed anything then, so the backend must keep running.
+        var startedAt = DateTime.UtcNow;
+        proc.Exited += (_, _) =>
+        {
+            if (DateTime.UtcNow - startedAt > TimeSpan.FromSeconds(5))
+                Environment.Exit(0);
+        };
         proc.EnableRaisingEvents = true;
-        proc.Exited += (_, _) => Environment.Exit(0); // close the window -> close the backend
     }
     else
     {

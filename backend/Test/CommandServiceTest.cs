@@ -54,6 +54,22 @@ public class CommandServiceTest
     }
 
     [TestMethod]
+    public async Task ConnectShouldGiveUpWithoutWaitingForConfirmationIfRequestIsNeverAcknowledged()
+    {
+        // Arrange
+        configOptionsMock.SetupGet(x => x.CurrentValue).Returns(new Config { ConnectionResponseTimeoutMs = 20000, CommandSendRetryIntervalMs = 50 });
+
+        // Act
+        var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+        bool result = await sut.Connect("");
+
+        // Assert
+        Assert.IsFalse(result);
+        Assert.IsFalse(sut.IsConnected);
+        Assert.IsTrue(stopwatch.ElapsedMilliseconds < 5000);
+    }
+
+    [TestMethod]
     public async Task CommandServiceShouldSuccessfullySendCommandIfResponseReceived()
     {
         // Arrange
