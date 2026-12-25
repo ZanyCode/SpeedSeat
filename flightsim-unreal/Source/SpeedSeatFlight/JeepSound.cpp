@@ -2,12 +2,9 @@
 
 using namespace FlightAudio;
 
-FJeepSoundGen::FJeepSoundGen(float InSampleRate) : Sr(InSampleRate), Dt(1.f / InSampleRate)
+FJeepSoundGen::FJeepSoundGen(float InSampleRate) : Sr(InSampleRate), Dt(1.f / InSampleRate), Engine(EEngineSound::Jeep, InSampleRate)
 {
-	ExLow.Bp(92.f, 1.6f, Sr);
-	ExMid.Bp(215.f, 2.2f, Sr);
-	ExHigh.Bp(560.f, 1.4f, Sr);
-	IntakeBp.Bp(330.f, 1.2f, Sr);
+	BodyLp.Lp(420.f, 0.6f, Sr);
 	StoneHp.Hp(1400.f, 0.7f, Sr);
 	SlideBp.Bp(850.f, 0.6f, Sr);
 	SquealBp.Bp(980.f, 9.f, Sr);
@@ -35,12 +32,10 @@ void FJeepSoundGen::UpdateBlock(float BlockDt)
 	FadeS += (P.Fade - FadeS) * K(0.08f);
 	CockpitS += ((P.bCockpit ? 1.f : 0.f) - CockpitS) * K(0.05f);
 
-	ExLp.Lp(700.f + 2600.f * LoadS + 0.35f * RpmS, 0.7f, Sr);
 	RollLp.Lp(110.f + 9.f * SpeedS, 0.7f, Sr);
 	RollBp.Bp(380.f + 14.f * SpeedS, 0.6f, Sr);
 	WindBp.Bp(330.f + 12.f * SpeedS, 0.6f, Sr);
 	AirLp.Lp(FMath::Lerp(FMath::Clamp(16000.f * FMath::Exp(-DistS / 250.f) + 500.f, 500.f, 16000.f), 16000.f, CockpitS), 0.6f, Sr);
-	PulseDecay = FMath::Exp(-Dt / (0.0016f + 0.6f / FMath::Max(RpmS, 300.f)));
 
 	if (LastTouchdown < 0) LastTouchdown = P.TouchdownCount;
 	if (P.TouchdownCount != LastTouchdown)
@@ -69,10 +64,15 @@ void FJeepSoundGen::Render(float* Out, int32 Frames)
 		UpdateBlock(N * Dt);
 		const float Ext = 1.f - CockpitS, Eng = P.VolEngine, Fx = P.VolEffects;
 		const float Near = FMath::Lerp(FMath::Clamp(9.f / DistS, 0.f, 1.2f), 0.85f, CockpitS);
-		const float Revs = FMath::Clamp((RpmS - 700.f) / 4500.f, 0.f, 1.2f);
-		const float Fire = RpmS / 60.f * 3.f * DopS;      // six cylinders, four strokes
-		const float EngG = (0.34f + 0.42f * LoadS + 0.20f * Revs) * Eng * Near;
-		const float IntakeG = (0.05f + 0.35f * LoadS) * Revs * Eng * Near;
+		// louder with gas and revs; idling is lifted, a real engine is far quieter there than at full throttle
+		const float Low = FMath::Clamp((1700.f - RpmS) / 900.f, 0.f, 1.f);
+		const float EngG = FMath::Lerp(0.36f, 0.32f, CockpitS) * (0.55f + 0.45f * LoadS) * (0.5f + 0.5f * FMath::Min(RpmS / 4500.f, 1.f)) * (1.f + 14.f * Low * (1.f - LoadS)) * Eng * Near;
+		if (FadeS > 1e-4f || P.Fade > 0.f)
+		{
+			Engine.Set(RpmS, LoadS, true, 0.f, DopS);
+			Engine.Render(EngineBuf, N);
+		}
+		else FMemory::Memzero(EngineBuf, sizeof(EngineBuf));      // paused: nothing to compute
 		const float Roll = FMath::Clamp(SpeedS / 25.f, 0.f, 1.3f) * DownS;
 		const float RollG = Roll * Fx * Near, StoneProb = 260.f * Roll * LooseS * Dt;
 		const float WindG = FMath::Square(FMath::Clamp(SpeedS / 38.f, 0.f, 1.1f)) * (0.55f * CockpitS + 0.08f * Ext) * Fx;
@@ -84,18 +84,11 @@ void FJeepSoundGen::Render(float* Out, int32 Frames)
 		{
 			const float W = R.S11(), W2 = R.S11(), Pa = PinkA.P(W), Pb = PinkB.P(W2);
 			Brown += (W - Brown) * 0.01f;
-			// one pulse per firing, every cylinder a little different, so it never sounds like an organ pipe
-			FirePh += Fire * Dt;
-			if (FirePh >= 1.f)
-			{
-				FirePh -= 1.f;
-				Cylinder = (Cylinder + 1) % 6;
-				Pulse += CylGain[Cylinder] * (1.f + 0.16f * R.S11() * (1.3f - LoadS));
-			}
-			Pulse *= PulseDecay;
-			const float Px = ExLp.P(Pulse * (1.f + 0.25f * W * LoadS) - 0.35f);
-			float Y = (ExLow.P(Px) * 1.9f + ExMid.P(Px) * (0.8f + 0.6f * LoadS) + ExHigh.P(Px) * (0.25f + 0.75f * LoadS) * (0.3f + Revs)) * EngG;
-			Y += IntakeBp.P(Pa * (0.4f + Pulse)) * IntakeG;
+			// outside the tailpipe, in the open body its lows, the intake and the valve gear in front of the driver
+			const FEngineSoundParts& Part = EngineBuf[i];
+			const float Outside = Part.Exhaust + 0.25f * Part.Intake + 0.12f * Part.Mechanical;
+			const float Inside = 0.9f * BodyLp.P(Part.Exhaust) + 0.35f * Part.Exhaust + 0.35f * Part.Intake + 0.16f * Part.Mechanical;
+			float Y = FMath::Lerp(Outside, Inside, CockpitS) * EngG;
 			// tyres: rumble and stones on earth, a hum on tarmac
 			const float Ground = RollLp.P(Brown * 13.f + Pa * 0.5f) * FMath::Lerp(0.35f, 0.75f, LooseS) + RollBp.P(Pb) * FMath::Lerp(0.30f, 0.22f, LooseS);
 			if (R.F() < StoneProb) Pebble = R.Range(-1.f, 1.f);

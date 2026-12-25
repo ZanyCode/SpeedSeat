@@ -764,7 +764,8 @@ void ACessnaPawn::UpdateToyAutopilot(const FVector2D& Want, float Heading)
 	// along the same route, but low over the ground; what stands in the way is bumped into
 	const float HeadingErr = WrapDeg(FMath::RadiansToDegrees(FMath::Atan2(Want.Y, Want.X)) - Heading);
 	Model.Controls.Aileron = FMath::Clamp(HeadingErr / 40.f, -0.7f, 0.7f);
-	Model.Controls.Elevator = FMath::Clamp((9.f - AltitudeAglM) * 0.08f, -0.35f, 0.8f);
+	// after a start in the air it comes down slowly (about 1 m/s), rising ground is followed at once
+	Model.Controls.Elevator = FMath::Clamp((12.f - AltitudeAglM) * 0.08f, -0.12f, 0.8f);
 	Model.Controls.Throttle = 0.6f;
 	Model.Controls.Rudder = Model.Controls.Brake = Model.Controls.Trim = 0.f;
 }
@@ -1088,6 +1089,8 @@ void ACessnaPawn::UpdateSound(float Dt)
 	FJetSoundParams J;
 	if (Model.bJet) { J.Spool = Model.Spool; J.Afterburner = Model.Afterburner; J.Airbrake = Model.AirbrakeActual; J.Gear = Model.GearActual; }
 	S.Load = FMath::Clamp(Model.ThrottleActual, 0.f, 1.f);
+	S.EngineDamage = Model.Damage.Of(EAirPart::Engine);
+	S.bEngineDead = Model.Damage.EngineDead();
 	S.IasMs = Model.IasMs;
 	S.BetaDeg = Model.BetaDeg;
 	S.AlphaDeg = Model.AlphaDeg;
@@ -1262,7 +1265,7 @@ void ACessnaPawn::AnimateParts(float Dt)
 	if (Model.IsToy())
 	{
 		if (CockpitFill) CockpitFill->SetVisibility(false);
-		Toy->Animate(Dt, Model);
+		Toy->Animate(Dt, Model, CameraMode == EFlightCamera::Cockpit);
 		return;
 	}
 	AnimateCockpit(Dt);

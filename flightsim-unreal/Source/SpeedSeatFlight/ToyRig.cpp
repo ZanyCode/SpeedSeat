@@ -60,7 +60,7 @@ void UToyRig::SetShown(bool bShow)
 	for (UStaticMeshComponent* C : Parts) C->SetHiddenInGame(!bShow);
 }
 
-void UToyRig::Animate(float Dt, const FFlightModel& M)
+void UToyRig::Animate(float Dt, const FFlightModel& M, bool bOnboard)
 {
 	if (Parts.Num() != NumParts) return;
 	Pitch = FMath::FInterpConstantTo(Pitch, FMath::Clamp(M.Controls.Elevator, -1.f, 1.f), Dt, 7.f);
@@ -76,5 +76,5 @@ void UToyRig::Animate(float Dt, const FFlightModel& M)
 	Turn(Propeller, FVector(1, 0, 0), PropAngle);
 	const bool bFast = M.EngineRpm > 1200.f;
 	Parts[Propeller]->SetVisibility(!bFast);
-	Parts[PropDisc]->SetVisibility(bFast);
+	Parts[PropDisc]->SetVisibility(bFast && !bOnboard);
 }

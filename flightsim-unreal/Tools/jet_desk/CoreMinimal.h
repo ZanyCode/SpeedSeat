@@ -4,6 +4,7 @@
 #include <cfloat>
 #include <cmath>
 #include <cstdint>
+#include <cstring>
 #include <functional>
 #include <initializer_list>
 #include <type_traits>
@@ -27,6 +28,7 @@ template <class T> struct TArray
 	auto begin() const { return V.begin(); } auto end() const { return V.end(); }
 };
 template <class K, class T> struct TMap { std::unordered_map<K, T> M; int32 Num() const { return int32(M.size()); } void Reset() { M.clear(); } T FindRef(const K& k) const { auto i = M.find(k); return i == M.end() ? T() : i->second; } T& FindOrAdd(const K& k) { return M[k]; } };
+struct FMemory { static void Memzero(void* P, size_t N) { std::memset(P, 0, N); } };
 struct FMath {
 	template <class A, class B> static auto Max(A a, B b) { return a > b ? a : b; }
 	template <class A, class B> static auto Min(A a, B b) { return a < b ? a : b; }
