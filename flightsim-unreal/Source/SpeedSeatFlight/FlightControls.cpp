@@ -30,6 +30,73 @@ namespace
 		return Line;
 	}
 
+	bool IsPedal(FName T) { return T == NThrottle || T == NBrake || T == NBrakeL || T == NBrakeR; }
+
+	bool IsT150(const FString& Name)
+	{
+		for (const TCHAR* S : { TEXT("T150"), TEXT("TMX"), TEXT("044F:B677"), TEXT("044F:B67F") }) if (Name.Contains(S)) return true;
+		return Name.Contains(TEXT("Thrustmaster")) && Name.Contains(TEXT("150"));
+	}
+
+	FString ButtonName(const FString& Value, const FString& Device)
+	{
+		if (Value == TEXT("pov_up")) return TEXT("Steuerkreuz hoch");
+		if (Value == TEXT("pov_down")) return TEXT("Steuerkreuz runter");
+		if (Value == TEXT("pov_left")) return TEXT("Steuerkreuz links");
+		if (Value == TEXT("pov_right")) return TEXT("Steuerkreuz rechts");
+		if (IsT150(Device) && Value == TEXT("0")) return TEXT("Wippe links");
+		if (IsT150(Device) && Value == TEXT("1")) return TEXT("Wippe rechts");
+		return TEXT("Knopf ") + Value;
+	}
+
+	FString AxisLabel(int32 Axis, const FString& Device)
+	{
+		if (IsT150(Device))
+		{
+			if (Axis == 0) return TEXT("Lenkrad drehen");
+			if (Axis == 1) return TEXT("Gaspedal");
+			if (Axis == 5) return TEXT("Bremspedal");
+		}
+		return FString(TEXT("Achse ")) + FJoyDeviceState::AxisName(Axis);
+	}
+
+	FString KeyName(const FKey& K)
+	{
+		static const TMap<FKey, FString> L = {
+			{ EKeys::LeftShift, TEXT("Shift links") }, { EKeys::RightShift, TEXT("Shift rechts") },
+			{ EKeys::LeftControl, TEXT("Strg links") }, { EKeys::RightControl, TEXT("Strg rechts") },
+			{ EKeys::LeftAlt, TEXT("Alt") }, { EKeys::RightAlt, TEXT("Alt Gr") },
+			{ EKeys::Add, TEXT("Num +") }, { EKeys::Subtract, TEXT("Num -") }, { EKeys::Multiply, TEXT("Num *") },
+			{ EKeys::Divide, TEXT("Num /") }, { EKeys::Decimal, TEXT("Num ,") },
+			{ EKeys::BackSpace, TEXT("Ruecktaste") }, { EKeys::SpaceBar, TEXT("Leertaste") }, { EKeys::Enter, TEXT("Enter") },
+			{ EKeys::Tab, TEXT("Tab") }, { EKeys::CapsLock, TEXT("Feststelltaste") }, { EKeys::Escape, TEXT("Esc") },
+			{ EKeys::Home, TEXT("Pos1") }, { EKeys::End, TEXT("Ende") }, { EKeys::PageUp, TEXT("Bild hoch") }, { EKeys::PageDown, TEXT("Bild runter") },
+			{ EKeys::Insert, TEXT("Einfg") }, { EKeys::Delete, TEXT("Entf") },
+			{ EKeys::Up, TEXT("Pfeil hoch") }, { EKeys::Down, TEXT("Pfeil runter") }, { EKeys::Left, TEXT("Pfeil links") }, { EKeys::Right, TEXT("Pfeil rechts") },
+			{ EKeys::Comma, TEXT("Komma") }, { EKeys::Period, TEXT("Punkt") } };
+		const FString* S = L.Find(K);
+		return S ? *S : K.GetDisplayName(false).ToString();
+	}
+
+	/** Keys that can be bound: no mouse, gamepad or touch; not the ones the game or Windows needs itself. */
+	const TArray<FKey>& BindableKeys()
+	{
+		static const TArray<FKey> Keys = []
+		{
+			TArray<FKey> All, Out;
+			EKeys::GetAllKeys(All);
+			for (const FKey& K : All)
+			{
+				if (!K.IsBindableInBlueprints() || K.IsMouseButton() || K.IsGamepadKey() || K.IsTouch() || K.IsGesture() || K.IsAnalog()) continue;
+				if (K == EKeys::AnyKey || K == EKeys::Escape || K == EKeys::F11 || K == EKeys::Tilde || K == EKeys::Caret
+					|| K == EKeys::LeftCommand || K == EKeys::RightCommand || K == EKeys::MouseScrollUp || K == EKeys::MouseScrollDown) continue;
+				Out.Add(K);
+			}
+			return Out;
+		}();
+		return Keys;
+	}
+
 	bool ParseBool(const FString& V)
 	{
 		return V.Equals(TEXT("true"), ESearchCase::IgnoreCase) || V == TEXT("1") || V.Equals(TEXT("yes"), ESearchCase::IgnoreCase);
@@ -47,12 +114,32 @@ const TArray<FName>& FFlightControlsInput::ButtonActions()
 	static TArray<FName> A = {
 		"elevator_up", "elevator_down", "elevator_centre", "yaw_left", "yaw_right", "flaps_down", "flaps_up",
 		"brake", "parking_brake", "trim_up", "trim_down", "camera_next", "toggle_hud", "reset", "pause",
-		"pitch_up", "pitch_down", "roll_left", "roll_right", "throttle_up", "throttle_down", "throttle_reset", "brake_left", "brake_right", "look", "view_up", "view_down", "wheel_reset" };
+		"pitch_up", "pitch_down", "roll_left", "roll_right", "throttle_up", "throttle_down", "throttle_reset", "brake_left", "brake_right", "look", "view_up", "view_down", "wheel_reset", "toggle_legend" };
 	return A;
+}
+
+FString FFlightControlsInput::ActionLabel(FName Action)
+{
+	static const TMap<FName, FString> L = {
+		{ NRoll, TEXT("Querruder") }, { NPitch, TEXT("Hoehenruder") }, { NYaw, TEXT("Seitenruder") }, { NThrottle, TEXT("Gas") },
+		{ NBrake, TEXT("Bremse") }, { NBrakeL, TEXT("Bremse links") }, { NBrakeR, TEXT("Bremse rechts") },
+		{ "roll_left", TEXT("nach links neigen") }, { "roll_right", TEXT("nach rechts neigen") },
+		{ "pitch_down", TEXT("Nase runter") }, { "pitch_up", TEXT("Nase hoch") },
+		{ "elevator_down", TEXT("Hoehenruder runter stellen") }, { "elevator_up", TEXT("Hoehenruder hoch stellen") }, { "elevator_centre", TEXT("Hoehenruder zur Mitte") },
+		{ "yaw_left", TEXT("Seitenruder links") }, { "yaw_right", TEXT("Seitenruder rechts") },
+		{ "trim_down", TEXT("Trimmung runter") }, { "trim_up", TEXT("Trimmung hoch") },
+		{ "throttle_down", TEXT("weniger Gas") }, { "throttle_up", TEXT("mehr Gas") }, { "throttle_reset", TEXT("Gas folgt wieder dem Pedal") },
+		{ "flaps_up", TEXT("Klappen / Fahrwerk ein") }, { "flaps_down", TEXT("Klappen / Fahrwerk aus") }, { "parking_brake", TEXT("Parkbremse") },
+		{ "camera_next", TEXT("Kamera wechseln") }, { "toggle_hud", TEXT("Instrumente an / aus") }, { "toggle_legend", TEXT("Tastenlegende an / aus") },
+		{ "view_down", TEXT("Sitz runter") }, { "view_up", TEXT("Sitz hoch") }, { "reset", TEXT("Neustart auf der Piste") }, { "pause", TEXT("Menue") },
+		{ "wheel_reset", TEXT("Lenkrad neu einlernen") }, { "look", TEXT("Blick geradeaus") } };
+	const FString* S = L.Find(Action);
+	return S ? *S : Action.ToString();
 }
 
 FString FFlightControlsInput::ConfigPath() const
 {
+	if (!ConfigFile.IsEmpty()) return ConfigFile;
 	return FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("controls.ini"));
 }
 
@@ -69,9 +156,9 @@ FString FFlightControlsInput::DefaultConfigText()
 ";             invert = true/false, range = full | auto (pedal: learns whether it rests at +1 or -1)\n"
 ";             deadzone (0..1), expo (0..1, softer centre), sensitivity (1 = full travel)\n"
 "; [buttons_*] device = ..., <action> = button numbers \"0, 5\" or pov_up / pov_down / pov_left / pov_right\n"
-"; [keys]      <action> = Unreal key names, several separated by commas\n"
+"; [keys]      <action> = Unreal key names, several separated by commas; none = no key\n"
 ";\n"
-"; Actions: elevator_up / elevator_down (sticky elevator, hold for more), elevator_centre,\n"
+"; Actions: toggle_legend (key legend, top left), elevator_up / elevator_down (sticky elevator, hold for more), elevator_centre,\n"
 ";          yaw_left / yaw_right, flaps_down / flaps_up, brake, parking_brake, trim_up / trim_down,\n"
 ";          camera_next, toggle_hud, reset, pause, pitch_up / pitch_down, roll_left / roll_right,\n"
 ";          throttle_up / throttle_down, throttle_reset (latch mode), brake_left / brake_right (toe brakes)\n"
@@ -109,6 +196,7 @@ FString FFlightControlsInput::DefaultConfigText()
 "camera_next = C\n"
 "reset = R\n"
 "toggle_hud = H\n"
+"toggle_legend = F1         ; key legend on / off\n"
 "elevator_up = PageUp\n"
 "elevator_down = PageDown\n"
 "elevator_centre = Insert\n"
@@ -276,6 +364,8 @@ void FFlightControlsInput::Parse(const FString& Text)
 	}
 
 	TArray<int32> WizardAxis, WizardButtons;
+	TArray<TPair<FName, FString>> WizardActions;   // action, device: also those set to "none"
+	TSet<FName> KeyActions;                        // every action named in [keys], also those set to "none"
 	for (const FSection& S : Sections)
 	{
 		auto Get = [&](const TCHAR* Key, const FString& Def) {
@@ -301,6 +391,7 @@ void FFlightControlsInput::Parse(const FString& Text)
 		{
 			for (const auto& P : S.Kv)
 			{
+				KeyActions.Add(FName(*P.Key));
 				TArray<FString> Keys;
 				P.Value.ParseIntoArray(Keys, TEXT(","));
 				for (FString K : Keys)
@@ -337,6 +428,7 @@ void FFlightControlsInput::Parse(const FString& Text)
 			for (const auto& P : S.Kv)
 			{
 				if (P.Key == TEXT("device")) continue;
+				if (bWizard) WizardActions.Add({ FName(*P.Key), Dev });
 				TArray<FString> Vals;
 				P.Value.ParseIntoArray(Vals, TEXT(","));
 				for (FString V : Vals)
@@ -361,10 +453,10 @@ void FFlightControlsInput::Parse(const FString& Text)
 		}
 	}
 
-	// controls.ini files written before the seat height keys existed: arrow keys, unless the file uses them already
-	auto AddMissingKey = [this](FName Action, const FKey& Key)
+	// controls.ini files written before these actions existed: the default key, unless the file uses it already
+	auto AddMissingKey = [&](FName Action, const FKey& Key)
 	{
-		if (!KeyBindings.ContainsByPredicate([&](const FKeyBinding& B) { return B.Action == Action || B.Key == Key; }))
+		if (!KeyActions.Contains(Action) && !KeyBindings.ContainsByPredicate([&](const FKeyBinding& B) { return B.Action == Action || B.Key == Key; }))
 		{
 			KeyBindings.Add({ Action, Key });
 		}
@@ -372,6 +464,7 @@ void FFlightControlsInput::Parse(const FString& Text)
 	AddMissingKey("view_up", EKeys::Up);
 	AddMissingKey("view_down", EKeys::Down);
 	AddMissingKey("wheel_reset", EKeys::L);
+	AddMissingKey("toggle_legend", EKeys::F1);
 
 	// Wizard bindings replace the other bindings of the same function on that device.
 	TSet<int32> RemoveAxis, RemoveButtons;
@@ -386,12 +479,12 @@ void FFlightControlsInput::Parse(const FString& Text)
 			}
 		}
 	}
-	for (int32 W : WizardButtons)
+	for (const TPair<FName, FString>& W : WizardActions)
 	{
 		for (int32 i = 0; i < ButtonBindings.Num(); ++i)
 		{
-			if (!WizardButtons.Contains(i) && ButtonBindings[i].Action == ButtonBindings[W].Action
-				&& SpecMatches(ButtonBindings[i].DeviceSpec, ButtonBindings[W].DeviceSpec))
+			if (!WizardButtons.Contains(i) && ButtonBindings[i].Action == W.Key
+				&& SpecMatches(ButtonBindings[i].DeviceSpec, W.Value))
 			{
 				RemoveButtons.Add(i);
 			}
@@ -449,7 +542,7 @@ void FFlightControlsInput::Update(float Dt, const TFunctionRef<bool(const FKey&)
 
 	if (bCapturing)
 	{
-		UpdateCapture(Dt);
+		UpdateCapture(Dt, IsKeyDown);
 	}
 
 	// Held actions from keys and buttons.
@@ -463,22 +556,15 @@ void FFlightControlsInput::Update(float Dt, const TFunctionRef<bool(const FKey&)
 	{
 		for (const FJoyDeviceState& D : Devs)
 		{
-			if (!D.bConnected || !SpecMatches(B.DeviceSpec, D.Name)) continue;
-			bool bDown = false;
-			if (B.Button >= 0 && B.Button < FJoyDeviceState::NumButtons)
-			{
-				bDown = D.Buttons[B.Button];
-			}
-			else if (B.PovDir >= 0 && D.Pov >= 0)
-			{
-				const int32 Dir = B.PovDir * 90;
-				const int32 Diff = FMath::Abs(((D.Pov - Dir) % 360 + 540) % 360 - 180);
-				bDown = Diff <= 45;
-			}
-			if (bDown) Held.Add(B.Action);
+			if (IsBindingDown(B, D)) Held.Add(B.Action);
 		}
 	}
 	Pressed.Reset();
+	if (bCaptureEnded)
+	{
+		HeldLast.Append(Held);   // the key that was just bound must not trigger its new action
+		bCaptureEnded = false;
+	}
 	if (!bCapturing)
 	{
 		for (const FName& H : Held)
@@ -605,20 +691,46 @@ void FFlightControlsInput::Update(float Dt, const TFunctionRef<bool(const FKey&)
 
 // ------------------------------------------------------------------ binding wizard ---
 
-void FFlightControlsInput::BeginCapture(FName Target, bool bButton)
+void FFlightControlsInput::BeginCapture(FName Target, ECapture Kind)
 {
 	bCapturing = true;
-	bCaptureButton = bButton;
+	CaptureKind = Kind;
 	CaptureTargetName = Target;
 	CaptureTime = 0.f;
 	CaptureRest.Reset();
 	LastCaptureText.Reset();
 }
 
-void FFlightControlsInput::UpdateCapture(float Dt)
+void FFlightControlsInput::EndCapture(const FString& Text, bool bOk)
+{
+	bCapturing = false;
+	bCaptureEnded = true;
+	LastCaptureText = Text;
+	bLastCaptureOk = bOk;
+}
+
+void FFlightControlsInput::UpdateCapture(float Dt, const TFunctionRef<bool(const FKey&)>& IsKeyDown)
 {
 	const TArray<FJoyDeviceState>& Devs = Devices.GetDevices();
 	CaptureTime += Dt;
+	if (CaptureTime > CaptureTimeout)
+	{
+		EndCapture(TEXT("Nichts erkannt, es bleibt alles wie vorher."), false);
+		return;
+	}
+	if (CaptureKind == ECapture::Key)
+	{
+		if (CaptureTime < 0.15f) return;
+		for (const FKey& K : BindableKeys())
+		{
+			if (IsKeyDown(K))
+			{
+				AssignKey(CaptureTargetName, K);
+				return;
+			}
+		}
+		return;
+	}
 	if (CaptureRest.Num() != Devs.Num())
 	{
 		CaptureRest.Reset();
@@ -635,26 +747,19 @@ void FFlightControlsInput::UpdateCapture(float Dt)
 	for (int32 d = 0; d < Devs.Num(); ++d)
 	{
 		const FJoyDeviceState& D = Devs[d];
-		if (bCaptureButton)
+		if (CaptureKind == ECapture::Button)
 		{
 			for (int32 b = 0; b < FJoyDeviceState::NumButtons; ++b)
 			{
 				if (D.Buttons[b])
 				{
-					AppendWizardLines(FString::Printf(TEXT("buttons_wizard_%s"), *CaptureTargetName.ToString()),
-						{ FString::Printf(TEXT("device = \"%s\""), *D.Name), FString::Printf(TEXT("%s = %d"), *CaptureTargetName.ToString(), b) });
-					LastCaptureText = FString::Printf(TEXT("%s = Taste %d (%s)"), *CaptureTargetName.ToString(), b, *D.Name);
-					bCapturing = false;
+					AssignButton(CaptureTargetName, D.Name, FString::FromInt(b));
 					return;
 				}
 			}
 			if (D.Pov >= 0)
 			{
-				const TCHAR* Dir = D.Pov < 45 || D.Pov >= 315 ? TEXT("pov_up") : D.Pov < 135 ? TEXT("pov_right") : D.Pov < 225 ? TEXT("pov_down") : TEXT("pov_left");
-				AppendWizardLines(FString::Printf(TEXT("buttons_wizard_%s"), *CaptureTargetName.ToString()),
-					{ FString::Printf(TEXT("device = \"%s\""), *D.Name), FString::Printf(TEXT("%s = %s"), *CaptureTargetName.ToString(), Dir) });
-				LastCaptureText = FString::Printf(TEXT("%s = %s (%s)"), *CaptureTargetName.ToString(), Dir, *D.Name);
-				bCapturing = false;
+				AssignButton(CaptureTargetName, D.Name, D.Pov < 45 || D.Pov >= 315 ? TEXT("pov_up") : D.Pov < 135 ? TEXT("pov_right") : D.Pov < 225 ? TEXT("pov_down") : TEXT("pov_left"));
 				return;
 			}
 		}
@@ -670,35 +775,226 @@ void FFlightControlsInput::UpdateCapture(float Dt)
 			}
 			if (Best >= 0 && BestDev > 0.5f)
 			{
-				const bool bPedal = CaptureTargetName == NThrottle || CaptureTargetName == NBrake || CaptureTargetName == NBrakeL || CaptureTargetName == NBrakeR;
 				const float Delta = D.Axes[Best] - CaptureRest[d][Best];
 				TArray<FString> Lines = {
 					FString::Printf(TEXT("target = %s"), *CaptureTargetName.ToString()),
 					FString::Printf(TEXT("device = \"%s\""), *D.Name),
 					FString::Printf(TEXT("axis = %d"), Best) };
-				if (bPedal)
+				if (IsPedal(CaptureTargetName))
 				{
 					Lines.Add(TEXT("range = auto"));
 					Lines.Add(TEXT("deadzone = 0.03"));
 				}
 				else
 				{
-					// Moved towards "positive" (right / nose up / yaw right): keep the sign.
+					// Moved towards "positive" (right / nose up / yaw right): keep the sign. The feel stays as it was on this device.
+					const FAxisBinding* Old = AxisBindings.FindByPredicate([&](const FAxisBinding& B) { return B.Target == CaptureTargetName && SpecMatches(B.DeviceSpec, D.Name); });
 					Lines.Add(FString::Printf(TEXT("invert = %s"), Delta < 0.f ? TEXT("true") : TEXT("false")));
-					Lines.Add(TEXT("deadzone = 0.02"));
+					Lines.Add(FString::Printf(TEXT("deadzone = %g"), Old ? Old->Deadzone : 0.02f));
+					Lines.Add(FString::Printf(TEXT("expo = %g"), Old ? Old->Expo : 0.f));
+					Lines.Add(FString::Printf(TEXT("sensitivity = %g"), Old ? Old->Sensitivity : 1.f));
+				}
+				FString Note;
+				for (const FAxisBinding& B : AxisBindings)
+				{
+					if (B.Target != CaptureTargetName && B.Axis == Best && SpecMatches(B.DeviceSpec, D.Name)) Note = FString::Printf(TEXT("  Achtung: steuert auch \"%s\"."), *ActionLabel(B.Target));
 				}
 				AppendWizardLines(FString::Printf(TEXT("axis_wizard_%s"), *CaptureTargetName.ToString()), Lines);
-				LastCaptureText = FString::Printf(TEXT("%s = Achse %s (%s)"), *CaptureTargetName.ToString(), FJoyDeviceState::AxisName(Best), *D.Name);
-				bCapturing = false;
+				EndCapture(FString::Printf(TEXT("Gespeichert: %s = %s.%s"), *ActionLabel(CaptureTargetName), *AxisLabel(Best, D.Name), *Note), true);
 				return;
 			}
 		}
 	}
-	if (CaptureTime > 10.f)
+}
+
+void FFlightControlsInput::AssignKey(FName Action, const FKey& Key)
+{
+	TMap<FName, TArray<FKey>> Changes;
+	Changes.Add(Action, { Key });
+	FString Note;
+	for (const FKeyBinding& B : KeyBindings)
 	{
-		bCapturing = false;
-		LastCaptureText = TEXT("Nichts erkannt (Zeit abgelaufen)");
+		if (B.Key != Key || B.Action == Action) continue;
+		TArray<FKey> Rest = KeysOf(B.Action);
+		Rest.Remove(Key);
+		Changes.Add(B.Action, Rest);
+		Note += Rest.Num() ? FString::Printf(TEXT("  Vorher bei \"%s\"."), *ActionLabel(B.Action)) : FString::Printf(TEXT("  Achtung: \"%s\" hat jetzt keine Taste mehr."), *ActionLabel(B.Action));
 	}
+	WriteKeys(Changes);
+	EndCapture(FString::Printf(TEXT("Gespeichert: %s = %s.%s"), *ActionLabel(Action), *KeyName(Key), *Note), true);
+}
+
+void FFlightControlsInput::AssignButton(FName Action, const FString& Device, const FString& Value)
+{
+	// what the other actions keep on this device
+	TMap<FName, TArray<FString>> Others;
+	TSet<FName> Lose;
+	for (const FButtonBinding& B : ButtonBindings)
+	{
+		if (B.Action == Action || !SpecMatches(B.DeviceSpec, Device)) continue;
+		TArray<FString>& Rest = Others.FindOrAdd(B.Action);
+		if (BindingValue(B) == Value) Lose.Add(B.Action);
+		else Rest.AddUnique(BindingValue(B));
+	}
+	FString Note;
+	auto Write = [&](FName A, const FString& V)
+	{
+		AppendWizardLines(FString::Printf(TEXT("buttons_wizard_%s"), *A.ToString()),
+			{ FString::Printf(TEXT("device = \"%s\""), *Device), FString::Printf(TEXT("%s = %s"), *A.ToString(), *V) });
+	};
+	for (const FName& L : Lose)
+	{
+		const TArray<FString>& Rest = Others[L];
+		Write(L, Rest.Num() ? FString::Join(Rest, TEXT(", ")) : TEXT("none"));
+		Note += Rest.Num() ? FString::Printf(TEXT("  Vorher bei \"%s\"."), *ActionLabel(L)) : FString::Printf(TEXT("  Achtung: \"%s\" hat am Lenkrad jetzt keinen Knopf mehr."), *ActionLabel(L));
+	}
+	Write(Action, Value);
+	EndCapture(FString::Printf(TEXT("Gespeichert: %s = %s.%s"), *ActionLabel(Action), *ButtonName(Value, Device), *Note), true);
+}
+
+void FFlightControlsInput::WriteKeys(const TMap<FName, TArray<FKey>>& Changes)
+{
+	FString Text;
+	FFileHelper::LoadFileToString(Text, *ConfigPath());
+	TArray<FString> In, Out;
+	Text.ParseIntoArrayLines(In, false);
+	auto LineOf = [&](FName Action)
+	{
+		TArray<FString> Names;
+		for (const FKey& K : Changes[Action]) Names.Add(K.ToString());
+		return FString::Printf(TEXT("%s = %s"), *Action.ToString(), Names.Num() ? *FString::Join(Names, TEXT(", ")) : TEXT("none"));
+	};
+	TSet<FName> Written;
+	bool bInKeys = false;
+	int32 KeysAt = -1;
+	for (const FString& Raw : In)
+	{
+		const FString T = StripComment(Raw).TrimStartAndEnd();
+		if (T.StartsWith(TEXT("[")))
+		{
+			bInKeys = T == TEXT("[keys]");
+			Out.Add(Raw);
+			if (bInKeys) KeysAt = Out.Num();
+			continue;
+		}
+		FString K, V;
+		if (bInKeys && T.Split(TEXT("="), &K, &V))
+		{
+			const FName Action(*K.TrimStartAndEnd().ToLower());
+			if (Changes.Contains(Action))
+			{
+				if (!Written.Contains(Action)) Out.Add(LineOf(Action));
+				Written.Add(Action);
+				continue;
+			}
+		}
+		Out.Add(Raw);
+	}
+	if (KeysAt < 0)
+	{
+		Out.Add(TEXT("[keys]"));
+		KeysAt = Out.Num();
+	}
+	for (const auto& C : Changes) if (!Written.Contains(C.Key)) Out.Insert(LineOf(C.Key), KeysAt);
+	FFileHelper::SaveStringToFile(FString::Join(Out, TEXT("\n")), *ConfigPath(), FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
+	Load();
+}
+
+// ------------------------------------------------------------------ what is bound ---
+
+bool FFlightControlsInput::IsBindingDown(const FButtonBinding& B, const FJoyDeviceState& D)
+{
+	if (!D.bConnected || !SpecMatches(B.DeviceSpec, D.Name)) return false;
+	if (B.Button >= 0 && B.Button < FJoyDeviceState::NumButtons) return D.Buttons[B.Button];
+	if (B.PovDir < 0 || D.Pov < 0) return false;
+	return FMath::Abs(((D.Pov - B.PovDir * 90) % 360 + 540) % 360 - 180) <= 45;
+}
+
+FString FFlightControlsInput::BindingValue(const FButtonBinding& B)
+{
+	static const TCHAR* Pov[4] = { TEXT("pov_up"), TEXT("pov_right"), TEXT("pov_down"), TEXT("pov_left") };
+	return B.PovDir >= 0 ? FString(Pov[B.PovDir & 3]) : FString::FromInt(B.Button);
+}
+
+TArray<FString> FFlightControlsInput::WheelNames() const
+{
+	TArray<FString> Out;
+	for (const FJoyDeviceState& D : Devices.GetDevices())
+	{
+		if (D.bConnected && !SpecMatches(TEXT("SpaceMouse|3Dconnexion"), D.Name)) Out.AddUnique(D.Name);
+	}
+	return Out;
+}
+
+TArray<FString> FFlightControlsInput::ShownDevices() const
+{
+	TArray<FString> Out = WheelNames();
+	if (Out.Num()) return Out;
+	// the menu writes full device names, the default profiles only patterns
+	auto IsName = [](const FString& S) { return !S.IsEmpty() && !S.Contains(TEXT("|")) && !S.StartsWith(TEXT("!")); };
+	for (const FAxisBinding& B : AxisBindings) if (IsName(B.DeviceSpec)) Out.AddUnique(B.DeviceSpec);
+	for (const FButtonBinding& B : ButtonBindings) if (IsName(B.DeviceSpec)) Out.AddUnique(B.DeviceSpec);
+	if (Out.Num() == 0) Out.Add(TEXT("Thrustmaster T150"));
+	return Out;
+}
+
+const TArray<FKey> FFlightControlsInput::KeysOf(FName Action) const
+{
+	TArray<FKey> Out;
+	for (const FKeyBinding& B : KeyBindings) if (B.Action == Action) Out.AddUnique(B.Key);
+	return Out;
+}
+
+FString FFlightControlsInput::KeyText(FName Action) const
+{
+	TArray<FString> Out;
+	for (const FKey& K : KeysOf(Action)) Out.Add(KeyName(K));
+	return FString::Join(Out, TEXT(" / "));
+}
+
+FString FFlightControlsInput::ButtonText(FName Action) const
+{
+	TArray<FString> Out;
+	for (const FString& D : ShownDevices())
+	{
+		for (const FButtonBinding& B : ButtonBindings) if (B.Action == Action && SpecMatches(B.DeviceSpec, D)) Out.AddUnique(ButtonName(BindingValue(B), D));
+	}
+	return FString::Join(Out, TEXT(" / "));
+}
+
+FString FFlightControlsInput::AxisText(FName Target) const
+{
+	TArray<FString> Out;
+	for (const FString& D : ShownDevices())
+	{
+		for (const FAxisBinding& B : AxisBindings) if (B.Target == Target && SpecMatches(B.DeviceSpec, D)) Out.AddUnique(AxisLabel(B.Axis, D));
+	}
+	return FString::Join(Out, TEXT(" / "));
+}
+
+bool FFlightControlsInput::IsButtonHeld(FName Action) const
+{
+	for (const FButtonBinding& B : ButtonBindings)
+	{
+		if (B.Action != Action) continue;
+		for (const FJoyDeviceState& D : Devices.GetDevices()) if (IsBindingDown(B, D)) return true;
+	}
+	return false;
+}
+
+bool FFlightControlsInput::AxisPosition(FName Target, float& Out) const
+{
+	for (const FAxisBinding& B : AxisBindings)
+	{
+		if (B.Target != Target || B.Axis < 0 || B.Axis >= FJoyDeviceState::NumAxes) continue;
+		for (const FJoyDeviceState& D : Devices.GetDevices())
+		{
+			if (!D.bConnected || !SpecMatches(B.DeviceSpec, D.Name)) continue;
+			Out = B.bInvert ? -D.Axes[B.Axis] : D.Axes[B.Axis];
+			return true;
+		}
+	}
+	return false;
 }
 
 void FFlightControlsInput::SetGeneralOption(const FString& Key, const FString& Value)

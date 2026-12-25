@@ -5,6 +5,7 @@ public class SpeedSeatFlight : ModuleRules
 	public SpeedSeatFlight(ReadOnlyTargetRules Target) : base(Target)
 	{
 		PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
+		bUseUnity = false;   // file-local names (Sr, Pen) clash when files are merged, depending on which ones git reports as changed
 
 		PublicDependencyModuleNames.AddRange(new string[] {
 			"Core", "CoreUObject", "Engine", "InputCore", "Sockets", "Networking",

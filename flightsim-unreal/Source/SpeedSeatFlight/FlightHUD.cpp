@@ -29,20 +29,55 @@ namespace
 		}
 	}
 
-	FString TargetLabel(FName T)
+	/** One line of the controls page and of the key legend. Two actions = two directions, in the order of the label. */
+	struct FControlRow
 	{
-		static const TMap<FName, FString> L = {
-			{ "roll", TEXT("Querruder") }, { "pitch", TEXT("Hoehenruder") }, { "yaw", TEXT("Seitenruder") },
-			{ "throttle", TEXT("Gas") }, { "brake", TEXT("Bremse") },
-			{ "elevator_up", TEXT("Hoehenruder hoch (halten)") }, { "elevator_down", TEXT("Hoehenruder runter (halten)") },
-			{ "elevator_centre", TEXT("Hoehenruder mitte") }, { "yaw_left", TEXT("Seitenruder links") },
-			{ "yaw_right", TEXT("Seitenruder rechts") }, { "flaps_down", TEXT("Klappen aus") }, { "flaps_up", TEXT("Klappen ein") },
-			{ "brake", TEXT("Bremse") }, { "parking_brake", TEXT("Parkbremse") }, { "trim_up", TEXT("Trimmung hoch") },
-			{ "trim_down", TEXT("Trimmung runter") }, { "camera_next", TEXT("Kamera") }, { "toggle_hud", TEXT("HUD") },
-			{ "wheel_reset", TEXT("Lenkrad neu einlernen") }, { "view_up", TEXT("Sitzhoehe hoch") }, { "view_down", TEXT("Sitzhoehe runter") },
-			{ "reset", TEXT("Zuruecksetzen") }, { "pause", TEXT("Menue") } };
-		const FString* S = L.Find(T);
-		return S ? *S : T.ToString();
+		const TCHAR* Group;          // set on the first row of a group
+		const TCHAR* Label;
+		const TCHAR* JetLabel;       // nullptr = same, "" = not in the Eurofighter
+		FName A, B;                  // actions (keys and buttons)
+		FName Axis;
+		bool bButtons;               // offer the buttons even if none is bound
+	};
+
+	const TArray<FControlRow>& ControlRows()
+	{
+		static const TArray<FControlRow> R = {
+			{ TEXT("Fliegen"), TEXT("Neigen: links / rechts"), nullptr, "roll_left", "roll_right", "roll", false },
+			{ nullptr, TEXT("Nase: runter / hoch"), nullptr, "pitch_down", "pitch_up", "pitch", false },
+			{ nullptr, TEXT("Nase runter / hoch, bleibt stehen"), TEXT("Nase runter / hoch, federt zurueck"), "elevator_down", "elevator_up", NAME_None, true },
+			{ nullptr, TEXT("Hoehenruder zur Mitte"), TEXT(""), "elevator_centre", NAME_None, NAME_None, true },
+			{ nullptr, TEXT("Seitenruder: links / rechts"), nullptr, "yaw_left", "yaw_right", "yaw", true },
+			{ nullptr, TEXT("Trimmung: runter / hoch"), TEXT(""), "trim_down", "trim_up", NAME_None, true },
+			{ TEXT("Gas, Bremsen, Klappen"), TEXT("Gas: weniger / mehr"), nullptr, "throttle_down", "throttle_up", "throttle", false },
+			{ nullptr, TEXT("Gas folgt wieder dem Pedal"), nullptr, "throttle_reset", NAME_None, NAME_None, true },
+			{ nullptr, TEXT("Bremse"), TEXT("Radbremse, in der Luft Luftbremse"), "brake", NAME_None, "brake", false },
+			{ nullptr, TEXT("Radbremse einzeln: links / rechts"), nullptr, "brake_left", "brake_right", NAME_None, false },
+			{ nullptr, TEXT("Parkbremse an / aus"), nullptr, "parking_brake", NAME_None, NAME_None, true },
+			{ nullptr, TEXT("Klappen: einfahren / ausfahren"), TEXT("Fahrwerk: einfahren / ausfahren"), "flaps_up", "flaps_down", NAME_None, true },
+			{ TEXT("Ansicht und Spiel"), TEXT("Kamera wechseln"), nullptr, "camera_next", NAME_None, NAME_None, true },
+			{ nullptr, TEXT("Sitzhoehe: runter / hoch"), nullptr, "view_down", "view_up", NAME_None, true },
+			{ nullptr, TEXT("Instrumente an / aus"), nullptr, "toggle_hud", NAME_None, NAME_None, true },
+			{ nullptr, TEXT("Tastenlegende an / aus"), nullptr, "toggle_legend", NAME_None, NAME_None, true },
+			{ nullptr, TEXT("Neustart auf der Piste"), nullptr, "reset", NAME_None, NAME_None, true },
+			{ nullptr, TEXT("Menue"), nullptr, "pause", NAME_None, NAME_None, true },
+			{ nullptr, TEXT("Lenkrad und Pedale neu einlernen"), nullptr, "wheel_reset", NAME_None, NAME_None, false } };
+		return R;
+	}
+
+	/** Label of a row for this aircraft, nullptr = the row does nothing here. */
+	const TCHAR* RowLabel(const FControlRow& R, bool bJet, bool bLatch)
+	{
+		if (R.A == FName("throttle_reset") && !bLatch) return nullptr;
+		if (!bJet || !R.JetLabel) return R.Label;
+		return *R.JetLabel ? R.JetLabel : nullptr;
+	}
+
+	/** Only the first of several keys, for the legend. */
+	FString FirstOf(const FString& S)
+	{
+		FString L, Rest;
+		return S.Split(TEXT(" / "), &L, &Rest) ? L : S;
 	}
 }
 
@@ -98,7 +133,9 @@ void AFlightHUD::DrawHUD()
 		return;
 	}
 	if (P->IsJet() && P->InCockpitView()) DrawJetHud(P);
+	if (P->Input.WasPressed("toggle_legend")) ToggleLegend();
 	if (P->bHudVisible) DrawInstruments(P);
+	else if (bLegendPinned) DrawLegend(P, 1.f);
 	DrawCalibrationNote(P);
 }
 
@@ -257,19 +294,10 @@ void AFlightHUD::DrawInstruments(ACessnaPawn* P)
 	const float W = Canvas->ClipX / Scale;
 	const float H = 1080.f;
 
-	// Key hints, top left, fade out after 15 s.
+	// Key legend, top left: by itself for the first 15 s, then with F1.
 	HintTimer += GetWorld()->GetDeltaSeconds();
-	if (HintTimer < 15.f)
-	{
-		const float A = FMath::Clamp(15.f - HintTimer, 0.f, 1.f);
-		Panel(20, 20, 520, 170, 0.4f * A);
-		const FLinearColor C(1, 1, 1, A);
-		Text(TEXT("W/S Hoehenruder   A/D Querruder   Q/E Seitenruder"), 34, 30, C, 0.9f);
-		Text(P->IsJet() ? TEXT("Shift/Strg Gas (ab 80 % Nachbrenner)   F/V Fahrwerk aus/ein") : TEXT("Shift/Strg Gas   F/V Klappen   B Bremse   P Parkbremse"), 34, 56, C, 0.9f);
-		Text(P->IsJet() ? TEXT("B Luftbremse / Radbremse   P Parkbremse   C Kamera   R Reset") : TEXT("Pos1/Ende Trimmung   C Kamera   R Reset   H HUD"), 34, 82, C, 0.9f);
-		Text(TEXT("Lenkrad: Querruder, Wippen Hoehenruder (halten), Steuerkreuz Seitenruder"), 34, 108, C, 0.9f);
-		Text(TEXT("Esc Menue: Grafik, Steuerung"), 34, 134, C, 0.9f);
-	}
+	const float LegendAlpha = bLegendPinned ? 1.f : FMath::Clamp(15.f - HintTimer, 0.f, 1.f);
+	if (LegendAlpha > 0.f) DrawLegend(P, LegendAlpha);
 
 	// Primary flight data, bottom left.
 	const float Y0 = H - 200;
@@ -374,7 +402,8 @@ void AFlightHUD::DrawMenu(ACessnaPawn* P)
 	const float W = Canvas->ClipX / Scale;
 	const float X = W * 0.5f - 420;
 	float Y = 120;
-	Panel(X - 20, Y - 30, 880, 860, 0.85f);
+	if (Page == EPage::Controls) Panel(X - 180, Y - 30, 1200, 890, 0.9f);
+	else Panel(X - 20, Y - 30, 880, 860, 0.85f);
 	Text(TEXT("SpeedSeat Flight"), X, Y - 14, Accent, 1.5f);
 	Y += 40;
 	Button(TEXT("Weiter"), "resume", X, Y, 160);
@@ -392,7 +421,9 @@ void AFlightHUD::DrawMenu(ACessnaPawn* P)
 		Button(P->IsJet() ? TEXT("Fliegen: in der Luft (600 m)") : TEXT("Fliegen: in der Luft (400 m)"), "start_air", X, Y, 560, 48); Y += 64;
 		Button(TEXT("Rundflug ueber die Insel (Autopilot)"), "start_tour", X, Y, 560, 48); Y += 64;
 		Button(TEXT("Einstellungen"), "start_settings", X, Y, 560, 48); Y += 80;
-		Text(TEXT("Esc: Menue im Flug   C: Kamera   H: Instrumente   R: Neustart   Pfeil hoch/runter: Sitzhoehe   L: Pedale neu einlernen"), X, Y, Dim, 0.9f);
+		const FFlightControlsInput& In = P->Input;
+		Text(FString::Printf(TEXT("Esc: Menue im Flug   %s: alle Tasten anzeigen   %s: Kamera   %s: Instrumente   %s: Neustart   %s: Pedale neu einlernen"),
+			*In.KeyText("toggle_legend"), *In.KeyText("camera_next"), *In.KeyText("toggle_hud"), *In.KeyText("reset"), *In.KeyText("wheel_reset")), X, Y, Dim, 0.9f);
 	}
 	else if (Page == EPage::Main)
 	{
@@ -481,79 +512,160 @@ void AFlightHUD::DrawMenu(ACessnaPawn* P)
 	}
 }
 
+void AFlightHUD::FitText(const FString& S, float X, float Y, float W, const FLinearColor& C, float Size)
+{
+	float Tw = 0.f, Th = 0.f;
+	GetTextSize(S, Tw, Th, GEngine->GetMediumFont(), Scale * Size * 1.15f);
+	const float K = Tw > W * Scale ? W * Scale / Tw : 1.f;
+	Text(S, X, Y + Th / Scale * (1.f - K) * 0.5f, C, Size * K, false);
+}
+
+void AFlightHUD::ToggleLegend()
+{
+	const bool bVisible = bLegendPinned || HintTimer < 15.f;
+	bLegendPinned = !bVisible;
+	HintTimer = 15.f;
+}
+
+void AFlightHUD::DrawLegend(ACessnaPawn* P, float Alpha)
+{
+	const FFlightControlsInput& In = P->Input;
+	const bool bWheel = In.WheelNames().Num() > 0;
+	struct FLine { FString Label, Keys, Wheel; bool bGroup; };
+	TArray<FLine> Lines;
+	auto Join = [](const FString& A, const FString& B) { return A.IsEmpty() ? B : B.IsEmpty() ? A : A + TEXT("  /  ") + B; };
+	const TCHAR* Group = nullptr;
+	for (const FControlRow& R : ControlRows())
+	{
+		if (R.Group) Group = R.Group;
+		const TCHAR* Label = RowLabel(R, P->IsJet(), In.IsLatchThrottle());
+		if (!Label) continue;
+		FString Keys = R.A == FName("pause") ? FString(TEXT("Esc")) : FirstOf(In.KeyText(R.A));
+		if (!R.B.IsNone()) Keys = Join(Keys, FirstOf(In.KeyText(R.B)));
+		FString Wheel;
+		if (bWheel)
+		{
+			Wheel = FirstOf(In.ButtonText(R.A));
+			if (!R.B.IsNone()) Wheel = Join(Wheel, FirstOf(In.ButtonText(R.B)));
+			if (!R.Axis.IsNone()) Wheel = Join(In.AxisText(R.Axis), Wheel);
+		}
+		if (Keys.IsEmpty() && Wheel.IsEmpty()) continue;
+		if (Group) { Lines.Add({ Group, TEXT(""), TEXT(""), true }); Group = nullptr; }
+		Lines.Add({ Label, Keys, Wheel, false });
+	}
+	const float RowH = 25.f, W = bWheel ? 860.f : 570.f;
+	Panel(20, 20, W, Lines.Num() * RowH + 54, 0.62f * Alpha);
+	float Y = 28;
+	const FLinearColor White(1, 1, 1, Alpha), Key(Accent.R, Accent.G, Accent.B, Alpha), Soft(Dim.R, Dim.G, Dim.B, Alpha);
+	for (const FLine& L : Lines)
+	{
+		if (L.bGroup) FitText(L.Label, 34, Y, 300, Soft, 0.8f);
+		else
+		{
+			FitText(L.Label, 34, Y, 290, White, 0.85f);
+			FitText(L.Keys, 334, Y, 244, Key, 0.85f);
+			if (bWheel) FitText(L.Wheel, 594, Y, 274, Key, 0.85f);
+		}
+		Y += RowH;
+	}
+	const FString Toggle = In.KeyText("toggle_legend");
+	FitText((Toggle.IsEmpty() ? FString() : Toggle + TEXT(": Legende ein / aus     ")) + TEXT("Aendern: Esc, dann Steuerung"), 34, Y + 6, W - 28, Soft, 0.85f);
+}
+
+void AFlightHUD::BindingCell(const FString& Label, FName Id, float X, float Y, float W, bool bListening, bool bUsed)
+{
+	const float H = 27.f;
+	float Mx = -1.f, My = -1.f;
+	if (const APlayerController* Pc = GetOwningPlayerController()) Pc->GetMousePosition(Mx, My);
+	const bool bHover = Mx >= X * Scale && Mx <= (X + W) * Scale && My >= Y * Scale && My <= (Y + H) * Scale;
+	const FLinearColor Edge = bListening ? Accent : bUsed ? Good : bHover ? FLinearColor::White : FLinearColor(0.35f, 0.42f, 0.5f);
+	const FLinearColor Fill = bListening ? FLinearColor(0.9f, 0.6f, 0.1f, 1.f) : bUsed ? FLinearColor(0.1f, 0.4f, 0.15f, 1.f) : bHover ? FLinearColor(0.22f, 0.3f, 0.42f, 1.f) : FLinearColor(0.1f, 0.14f, 0.2f, 1.f);
+	DrawRect(Edge, X * Scale, Y * Scale, W * Scale, H * Scale);
+	DrawRect(Fill, X * Scale + 1.5f, Y * Scale + 1.5f, W * Scale - 3.f, H * Scale - 3.f);
+	if (bListening) FitText(TEXT("wartet ..."), X + 9, Y + 3, W - 18, FLinearColor::Black, 0.85f);
+	else if (Label.IsEmpty()) FitText(TEXT("+ zuweisen"), X + 9, Y + 3, W - 18, FLinearColor(0.5f, 0.55f, 0.6f), 0.8f);
+	else FitText(Label, X + 9, Y + 3, W - 18, FLinearColor::White, 0.85f);
+	AddHitBox(FVector2D(X * Scale, Y * Scale), FVector2D(W * Scale, H * Scale), Id, true);
+}
+
 void AFlightHUD::DrawControlsPage(ACessnaPawn* P, float X, float Y)
 {
+	using ECapture = FFlightControlsInput::ECapture;
 	FFlightControlsInput& In = P->Input;
-	const TArray<FJoyDeviceState>& Devs = In.GetDevices();
-	if (Devs.Num() == 0)
-	{
-		Text(TEXT("Kein Lenkrad / Joystick gefunden (DirectInput)."), X, Y, Dim);
-		Y += 34;
-	}
-	for (const FJoyDeviceState& D : Devs)
-	{
-		Text(D.Name, X, Y, Accent, 0.95f);
-		Y += 26;
-		for (int32 a = 0; a < FJoyDeviceState::NumAxes; ++a)
-		{
-			if (!D.bAxisPresent[a]) continue;
-			const float Bx = X + (a % 4) * 210;
-			const float By = Y + (a / 4) * 26;
-			Text(FString::Printf(TEXT("%d %s"), a, FJoyDeviceState::AxisName(a)), Bx, By, Dim, 0.8f);
-			DrawRect(FLinearColor(0.2f, 0.2f, 0.2f, 0.9f), (Bx + 90) * Scale, (By + 6) * Scale, 100 * Scale, 10 * Scale);
-			DrawRect(Accent, (Bx + 140 + D.Axes[a] * 50 - 2) * Scale, (By + 3) * Scale, 4 * Scale, 16 * Scale);
-		}
-		Y += 56;
-		FString Btns;
-		for (int32 b = 0; b < FJoyDeviceState::NumButtons; ++b) if (D.Buttons[b]) Btns += FString::Printf(TEXT("%d "), b);
-		Text(FString::Printf(TEXT("Tasten gedrueckt: %s   Steuerkreuz: %s"), Btns.IsEmpty() ? TEXT("-") : *Btns,
-			D.Pov < 0 ? TEXT("-") : *FString::Printf(TEXT("%d Grad"), D.Pov)), X, Y, FLinearColor::White, 0.85f);
-		Y += 34;
-	}
+	APlayerController* Pc = GetOwningPlayerController();
+	X -= 160;                                                   // this page is wider than the others
+	const float KeyX = X + 350, KeyW = 165, DevX = X + 700, DevW = 150, Gap = 6;
 
-	Text(FString::Printf(TEXT("Werte jetzt: Quer %+.2f  Hoehe %+.2f  Seite %+.2f  Gas %.2f  Bremse %.2f"),
-		In.Roll, In.Pitch, In.Yaw, In.Throttle, In.Brake), X, Y, Good, 0.85f);
-	Y += 36;
-
+	// what to do, or what just happened
 	if (In.IsCapturing())
 	{
-		Text(FString::Printf(TEXT("Jetzt %s bewegen / druecken ...  (Esc bricht ab)"), *TargetLabel(In.CaptureTarget())), X, Y, Accent);
-		Y += 34;
+		const FName T = In.CaptureTarget();
+		const FString What = FFlightControlsInput::ActionLabel(T);
+		FString Ask;
+		if (In.CaptureWhat() == ECapture::Key) Ask = FString::Printf(TEXT("Druecke jetzt die neue Taste fuer \"%s\""), *What);
+		else if (In.CaptureWhat() == ECapture::Button) Ask = FString::Printf(TEXT("Druecke jetzt am Lenkrad oder Joystick den Knopf fuer \"%s\""), *What);
+		else if (T == FName("roll")) Ask = TEXT("Drehe das Lenkrad (oder den Joystick) jetzt nach RECHTS");
+		else if (T == FName("pitch")) Ask = TEXT("Ziehe den Joystick jetzt zu dir (Nase hoch)");
+		else if (T == FName("yaw")) Ask = TEXT("Bewege das Seitenruder jetzt nach RECHTS");
+		else Ask = FString::Printf(TEXT("Tritt jetzt das Pedal fuer \"%s\" ganz durch"), *What);
+		DrawRect(FLinearColor(0.9f, 0.6f, 0.1f, 1.f), X * Scale, Y * Scale, 1160 * Scale, 34 * Scale);
+		FitText(FString::Printf(TEXT("%s     (Esc bricht ab, noch %.0f s)"), *Ask, In.CaptureSecondsLeft()), X + 12, Y + 5, 1136, FLinearColor::Black, 1.f);
 	}
-	else if (!In.LastCaptureText.IsEmpty())
+	else if (!In.LastCaptureText.IsEmpty()) FitText(In.LastCaptureText, X, Y + 5, 1160, In.bLastCaptureOk ? Good : Accent, 1.f);
+	else FitText(TEXT("Zum Aendern auf ein Feld klicken und dann die neue Taste druecken. Was du gerade benutzt, leuchtet gruen."), X, Y + 5, 1160, FLinearColor::White, 1.f);
+	Y += 42;
+
+	const TArray<FString> Wheels = In.WheelNames();
+	Text(TEXT("Tastatur"), KeyX, Y, Accent);
+	FitText(Wheels.Num() ? TEXT("Lenkrad / Joystick: ") + FString::Join(Wheels, TEXT(", ")) : FString(TEXT("Lenkrad / Joystick (gerade nicht angeschlossen)")), DevX, Y, 460, Wheels.Num() ? Accent : Dim, 1.f);
+	Y += 4;
+
+	for (const FControlRow& R : ControlRows())
 	{
-		Text(FString::Printf(TEXT("Gespeichert: %s"), *In.LastCaptureText), X, Y, Good, 0.9f);
-		Y += 34;
+		if (R.Group) { Text(R.Group, X, Y, Accent); Y += 28; }
+		const TCHAR* Label = RowLabel(R, P->IsJet(), In.IsLatchThrottle());
+		if (!Label) continue;
+		FitText(Label, X, Y + 3, KeyX - X - 12, FLinearColor::White, 0.95f);
+		float Kx = KeyX, Dx = DevX;
+		if (R.A == FName("pause")) { FitText(TEXT("Esc (immer)"), Kx + 9, Y + 3, KeyW - 18, Dim, 0.85f); Kx += KeyW + Gap; }
+		if (!R.Axis.IsNone())
+		{
+			float V = 0.f;
+			const bool bLive = In.AxisPosition(R.Axis, V);
+			BindingCell(In.AxisText(R.Axis), FName(*(TEXT("bindaxis_") + R.Axis.ToString())), Dx, Y, DevW, In.IsCapturing(R.Axis, ECapture::Axis), false);
+			if (bLive)
+			{
+				// where the wheel / pedal is right now
+				DrawRect(Good, (Dx + 3 + (FMath::Clamp(V, -1.f, 1.f) + 1.f) * 0.5f * (DevW - 14)) * Scale, (Y + 22) * Scale, 8 * Scale, 4 * Scale);
+			}
+			Dx += DevW + Gap;
+		}
+		for (const FName& A : { R.A, R.B })
+		{
+			if (A.IsNone()) continue;
+			if (A != FName("pause") || !In.KeyText(A).IsEmpty())
+			{
+				bool bDown = false;
+				for (const FKey& K : In.KeysOf(A)) bDown |= Pc && Pc->IsInputKeyDown(K);
+				BindingCell(In.KeyText(A), FName(*(TEXT("bindkey_") + A.ToString())), Kx, Y, KeyW, In.IsCapturing(A, ECapture::Key), bDown);
+				Kx += KeyW + Gap;
+			}
+			const FString Btn = In.ButtonText(A);
+			if (R.bButtons || !Btn.IsEmpty())
+			{
+				BindingCell(Btn, FName(*(TEXT("bindbtn_") + A.ToString())), Dx, Y, DevW, In.IsCapturing(A, ECapture::Button), In.IsButtonHeld(A));
+				Dx += DevW + Gap;
+			}
+		}
+		Y += 30;
 	}
 
-	Text(TEXT("Achse zuweisen:"), X, Y + 6, Dim, 0.9f);
-	float Bx = X + 170;
-	for (const FName& T : FFlightControlsInput::AxisTargets())
-	{
-		Button(TargetLabel(T), FName(*(TEXT("bindaxis_") + T.ToString())), Bx, Y, 128, 32);
-		Bx += 136;
-	}
-	Y += 44;
-	Text(TEXT("Taste zuweisen:"), X, Y + 6, Dim, 0.9f);
-	static const FName Shown[] = { "elevator_up", "elevator_down", "elevator_centre", "yaw_left", "yaw_right", "flaps_down",
-		"flaps_up", "parking_brake", "trim_up", "trim_down", "camera_next", "reset", "pause", "view_up", "view_down" };
-	int32 i = 0;
-	for (const FName& A : Shown)
-	{
-		const float Cx = X + 170 + (i % 3) * 225;
-		const float Cy = Y + (i / 3) * 40;
-		Button(TargetLabel(A), FName(*(TEXT("bindbtn_") + A.ToString())), Cx, Cy, 215, 32);
-		++i;
-	}
-	Y += ((i + 2) / 3) * 40 + 16;
-	Button(In.bWheelSteersGround ? TEXT("Lenkrad lenkt am Boden: an") : TEXT("Lenkrad lenkt am Boden: aus"), "opt_wheel_ground", X, Y, 300, 32, In.bWheelSteersGround);
-	Button(In.bWheelRudderAir ? TEXT("Lenkrad -> Seitenruder in der Luft: an") : TEXT("Lenkrad -> Seitenruder in der Luft: aus"), "opt_wheel_air", X + 310, Y, 330, 32, In.bWheelRudderAir);
-	Y += 40;
-	Button(TEXT("Lenkrad + Pedale neu einlernen (L)"), "wheel_reset", X, Y, 300, 32);
-	Button(TEXT("Standard wiederherstellen"), "controls_reset", X + 310, Y, 330, 32);
-	Y += 38;
-	Text(In.ConfigPath(), X, Y, Dim, 0.75f);
-	if (In.IsCapturing() && GetOwningPlayerController() && GetOwningPlayerController()->WasInputKeyJustPressed(EKeys::Escape))
+	Y += 10;
+	Button(In.bWheelSteersGround ? TEXT("Lenkrad lenkt am Boden: an") : TEXT("Lenkrad lenkt am Boden: aus"), "opt_wheel_ground", X, Y, 330, 32, In.bWheelSteersGround);
+	Button(In.bWheelRudderAir ? TEXT("Lenkrad bewegt Seitenruder in der Luft: an") : TEXT("Lenkrad bewegt Seitenruder in der Luft: aus"), "opt_wheel_air", X + 340, Y, 450, 32, In.bWheelRudderAir);
+	const bool bSure = FPlatformTime::Seconds() - ResetAskedAt < 5.0;
+	Button(bSure ? TEXT("Wirklich? Nochmal klicken") : TEXT("Alles auf Standard zuruecksetzen"), "controls_reset", X + 800, Y, 360, 32, bSure);
+	if (In.IsCapturing() && Pc && Pc->WasInputKeyJustPressed(EKeys::Escape))
 	{
 		In.CancelCapture();
 	}
@@ -564,6 +676,9 @@ void AFlightHUD::NotifyHitBoxClick(FName Box)
 	ACessnaPawn* P = Plane();
 	if (!P) return;
 	const FString S = Box.ToString();
+	if (!S.StartsWith(TEXT("bind"))) P->Input.CancelCapture();
+	if (S != TEXT("controls_reset")) ResetAskedAt = -100.0;
+	if (S.StartsWith(TEXT("page_"))) P->Input.LastCaptureText.Reset();
 	if (S == TEXT("resume")) { P->SetMenuOpen(false); Page = EPage::Main; }
 	else if (S == TEXT("page_graphics")) Page = Page == EPage::Graphics ? EPage::Main : EPage::Graphics;
 	else if (S == TEXT("page_controls")) Page = Page == EPage::Controls ? EPage::Main : EPage::Controls;
@@ -619,10 +734,32 @@ void AFlightHUD::NotifyHitBoxClick(FName Box)
 	else if (S == TEXT("res_down")) FFlightGraphics::SetResolutionScale(FFlightGraphics::GetResolutionScale() - 5.f);
 	else if (S == TEXT("res_up")) FFlightGraphics::SetResolutionScale(FFlightGraphics::GetResolutionScale() + 5.f);
 	else if (S == TEXT("vsync")) FFlightGraphics::SetVSync(!FFlightGraphics::GetVSync());
-	else if (S.StartsWith(TEXT("bindaxis_"))) P->Input.BeginCapture(FName(*S.RightChop(9)), false);
-	else if (S.StartsWith(TEXT("bindbtn_"))) P->Input.BeginCapture(FName(*S.RightChop(8)), true);
+	else if (S.StartsWith(TEXT("bindkey_"))) P->Input.BeginCapture(FName(*S.RightChop(8)), FFlightControlsInput::ECapture::Key);
+	else if (S.StartsWith(TEXT("bindaxis_")) || S.StartsWith(TEXT("bindbtn_")))
+	{
+		if (P->Input.WheelNames().Num() == 0)
+		{
+			P->Input.CancelCapture();
+			P->Input.LastCaptureText = TEXT("Dafuer muss das Lenkrad oder der Joystick angeschlossen sein. Tasten der Tastatur gehen auch ohne.");
+			P->Input.bLastCaptureOk = false;
+		}
+		else if (S.StartsWith(TEXT("bindaxis_"))) P->Input.BeginCapture(FName(*S.RightChop(9)), FFlightControlsInput::ECapture::Axis);
+		else P->Input.BeginCapture(FName(*S.RightChop(8)), FFlightControlsInput::ECapture::Button);
+	}
+	else if (S == TEXT("legend")) bLegendPinned = true;
 	else if (S == TEXT("wheel_reset")) P->Input.RecalibrateWheel();
-	else if (S == TEXT("controls_reset")) P->Input.ResetToDefaults();
+	else if (S == TEXT("controls_reset"))
+	{
+		// a single click must not throw away the player's own bindings
+		if (FPlatformTime::Seconds() - ResetAskedAt < 5.0)
+		{
+			ResetAskedAt = -100.0;
+			P->Input.ResetToDefaults();
+			P->Input.LastCaptureText = TEXT("Alle Belegungen sind wieder auf Standard.");
+			P->Input.bLastCaptureOk = true;
+		}
+		else ResetAskedAt = FPlatformTime::Seconds();
+	}
 	else if (S == TEXT("opt_wheel_ground")) P->Input.SetGeneralOption(TEXT("wheel_steers_ground"), P->Input.bWheelSteersGround ? TEXT("false") : TEXT("true"));
 	else if (S == TEXT("opt_wheel_air")) P->Input.SetGeneralOption(TEXT("wheel_rudder_air"), P->Input.bWheelRudderAir ? TEXT("false") : TEXT("true"));
 }

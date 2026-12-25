@@ -700,8 +700,8 @@ void ACessnaPawn::UpdateMenuShots(float Dt)
 	APlayerController* Pc = Cast<APlayerController>(GetController());
 	AFlightHUD* Hud = Pc ? Cast<AFlightHUD>(Pc->GetHUD()) : nullptr;
 	if (!Hud) return;
-	static const TCHAR* Pages[] = { TEXT("start"), TEXT(""), TEXT("page_graphics"), TEXT("page_controls"), TEXT("page_sound") };
-	static const TCHAR* Names[] = { TEXT("menu_0_start"), TEXT("menu_1_haupt"), TEXT("menu_2_grafik"), TEXT("menu_3_steuerung"), TEXT("menu_4_ton") };
+	static const TCHAR* Pages[] = { TEXT("start"), TEXT(""), TEXT("page_graphics"), TEXT("page_controls"), TEXT("page_sound"), TEXT("page_controls"), TEXT("legend") };
+	static const TCHAR* Names[] = { TEXT("menu_0_start"), TEXT("menu_1_haupt"), TEXT("menu_2_grafik"), TEXT("menu_3_steuerung"), TEXT("menu_4_ton"), TEXT("menu_5_neue_taste"), TEXT("menu_6_legende") };
 	constexpr int32 NumSteps = 2 * UE_ARRAY_COUNT(Pages);
 	const float T0 = 10.f, Step = 2.5f;
 	if (MenuShotStep < NumSteps && MenuShotTime > T0 + MenuShotStep * Step)
@@ -716,7 +716,9 @@ void ACessnaPawn::UpdateMenuShots(float Dt)
 			{
 				Hud->NotifyHitBoxClick(TEXT("resume"));
 				SetMenuOpen(true);
+				if (I == 6) SetMenuOpen(false);
 				Hud->NotifyHitBoxClick(Pages[I]);
+				if (I == 5) Hud->NotifyHitBoxClick(TEXT("bindkey_camera_next"));
 			}
 		}
 		else

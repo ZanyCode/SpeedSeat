@@ -51,15 +51,42 @@ public:
 	const TArray<FJoyDeviceState>& GetDevices() const { return Devices.GetDevices(); }
 
 	FString ConfigPath() const;
+	/** Tests: another file instead of <Saved>/controls.ini. */
+	FString ConfigFile;
+
+	// ---- what is bound right now (Esc -> Steuerung, key legend) ----
+	/** Keys of an action as Henry finds them on the keyboard ("Shift links / Num +"), empty = none. */
+	FString KeyText(FName Action) const;
+	const TArray<FKey> KeysOf(FName Action) const;
+	/** Buttons / axis of the wheel or joystick, empty = none. Without a device: the bindings that will be used once it is plugged in. */
+	FString ButtonText(FName Action) const;
+	FString AxisText(FName Target) const;
+	bool IsButtonHeld(FName Action) const;
+	/** Raw position -1..1 of the bound axis; false if no such device is connected. */
+	bool AxisPosition(FName Target, float& Out) const;
+	/** Names of the connected wheels / joysticks (no 3D mice). */
+	TArray<FString> WheelNames() const;
+	bool IsLatchThrottle() const { return ThrottleMode == TEXT("latch"); }
+	/** German name of an action or axis for the menu. */
+	static FString ActionLabel(FName Action);
 
 	// ---- binding wizard (Esc -> Steuerung) ----
-	/** Start listening: bButton = false waits for an axis movement, true for a button. */
-	void BeginCapture(FName Target, bool bButton);
+	enum class ECapture : uint8 { Axis, Button, Key };
+	/** Start listening for an axis movement, a button of the wheel / joystick or a key. */
+	void BeginCapture(FName Target, ECapture Kind);
+	/** Binds the key to the action (replaces its keys) and takes it away from any other action. */
+	void AssignKey(FName Action, const FKey& Key);
+	/** Same for a button of a device; Value = "3" or "pov_up". */
+	void AssignButton(FName Action, const FString& Device, const FString& Value);
 	void CancelCapture() { bCapturing = false; }
 	bool IsCapturing() const { return bCapturing; }
+	bool IsCapturing(FName Target, ECapture Kind) const { return bCapturing && CaptureTargetName == Target && CaptureKind == Kind; }
+	ECapture CaptureWhat() const { return CaptureKind; }
 	FName CaptureTarget() const { return CaptureTargetName; }
+	float CaptureSecondsLeft() const { return FMath::Max(CaptureTimeout - CaptureTime, 0.f); }
 	/** Text describing the last finished capture (for the menu). */
 	FString LastCaptureText;
+	bool bLastCaptureOk = false;
 	void ResetToDefaults();
 	/** Find the wheel again and learn the rest position of the pedals again (menu button, key "wheel_reset"). */
 	void RecalibrateWheel() { bReconnect = true; }
@@ -119,7 +146,9 @@ private:
 	float LearnDelay = 0.5f;
 
 	bool bCapturing = false;
-	bool bCaptureButton = false;
+	bool bCaptureEnded = false;
+	ECapture CaptureKind = ECapture::Axis;
+	static constexpr float CaptureTimeout = 10.f;
 	FName CaptureTargetName;
 	TArray<TArray<float>> CaptureRest;
 	float CaptureTime = 0.f;
@@ -127,7 +156,14 @@ private:
 	static bool SpecMatches(const FString& Spec, const FString& Name);
 	static FString DefaultConfigText();
 	void Parse(const FString& Text);
-	void UpdateCapture(float Dt);
+	void UpdateCapture(float Dt, const TFunctionRef<bool(const FKey&)>& IsKeyDown);
+	void EndCapture(const FString& Text, bool bOk);
+	static bool IsBindingDown(const FButtonBinding& B, const FJoyDeviceState& D);
+	/** Devices whose bindings are shown: the connected ones, else the one bound in the menu before, else the T150. */
+	TArray<FString> ShownDevices() const;
+	static FString BindingValue(const FButtonBinding& B);
+	/** Replaces the line of an action in [keys]. */
+	void WriteKeys(const TMap<FName, TArray<FKey>>& Changes);
 	void AppendWizardLines(const FString& Section, const TArray<FString>& Lines);
 	float ShapeAxis(FAxisBinding& B, const FJoyDeviceState& D);
 };
