@@ -1,0 +1,98 @@
+#pragma once
+
+#include "JetModel.h"
+
+/** Forward / reverse from the pedals and keys. Engine-free: tested with the driving model. */
+struct FJeepShifter
+{
+	bool bReverse = false;
+	float BackHeld = 0.f;   // s the brake key is held while standing
+
+	/**
+	 * Gas / Brake: pedals (0..1). bKeyGas / bKeyBack: W and S (S brakes, and drives backwards from a standstill).
+	 * bForward / bBack: the paddles of the wheel, each selects its direction. Speed: forward speed in m/s.
+	 */
+	void Update(float Dt, float Speed, float Gas, float Brake, bool bKeyGas, bool bKeyBack, bool bForward, bool bBack, float& OutGas, float& OutBrake)
+	{
+		if (bForward) bReverse = false;
+		if (bBack) bReverse = true;
+		if (Gas > 0.05f || Brake > 0.05f) BackHeld = 0.f;
+		if (bKeyBack && !bKeyGas && !bReverse)
+		{
+			BackHeld = FMath::Abs(Speed) < 0.6f ? BackHeld + Dt : 0.f;
+			if (BackHeld > 0.25f) { bReverse = true; bByKey = true; }
+		}
+		else BackHeld = 0.f;
+		if (bBack) bByKey = false;
+		OutGas = Gas;
+		OutBrake = Brake;
+		if (bReverse && bByKey)
+		{
+			// keyboard: S drives backwards, W brakes and then drives forward again
+			if (bKeyBack) OutGas = 1.f;
+			else if (bKeyGas && Speed < -0.6f) OutBrake = 1.f;
+			else if (bKeyGas || Gas > 0.05f) { bReverse = bByKey = false; OutGas = FMath::Max(Gas, bKeyGas ? 1.f : 0.f); }
+		}
+		else
+		{
+			if (bKeyGas) OutGas = 1.f;
+			if (bKeyBack) OutBrake = 1.f;
+		}
+	}
+	void Reset() { bReverse = bByKey = false; BackHeld = 0.f; }
+
+private:
+	bool bByKey = false;
+};
+
+/**
+ * Off-road jeep: rigid body on four sprung wheels with friction tyres and four-wheel drive. It uses the state, frames and
+ * controls of the flight model (Aileron = steering wheel, Throttle, Brake, bParkingBrake = handbrake), so telemetry, camera and
+ * sound treat it like the aircraft. It takes no damage: it bounces off, rolls over and can be put back on its wheels.
+ */
+class FJeepModel : public FJetModel
+{
+public:
+	bool bReverse = false;
+	int32 Gear = 1;                   // -1 = reverse, 1..5
+	float SteerDeg = 0.f;             // front wheels, + = right
+	float WheelSpin[4] = {};          // rolled angle, rad, for the 3D model
+	float WheelDrop[4] = {};          // m below the fully compressed position, 0..Travel
+	bool WheelDown[4] = {};           // touches the ground
+	float SlipAmount = 0.f;           // 0..1, how hard the tyres slide (sound, dust)
+	float Tipped = 0.f;               // s lying on the side or the roof without moving
+	float WaterDepth = 0.f;           // m the wheels are under water
+	int32 RescueCount = 0;            // put back by itself (deep water, lying on the roof, lost below the world)
+
+	virtual void ResetOnRunway(const FVector& PosNedOnGround, float HeadingDeg) override;
+	virtual void ResetAirborne(const FVector& PosNedCg, float HeadingDeg, float SpeedMs) override;
+	/** Back on the wheels, here, in the same direction. */
+	void PutUpright();
+	float SpeedKmh() const { return float(VelBody.X) * 3.6f; }
+
+	static constexpr float JeepMass = 1500.f;
+	static constexpr float WheelR = 0.38f;
+	static constexpr float RestHeight = 0.68f;     // centre of gravity above the ground when it stands
+	static constexpr float AxleX = 1.22f, TrackY = 0.78f;
+	static constexpr float HubTop = 0.10f;         // body z of the hub at full compression
+	static constexpr float Travel = 0.31f;         // to full droop
+	static constexpr float MaxSteerDeg = 32.f;
+
+protected:
+	virtual void SubStepOnce(float H) override;
+
+private:
+	struct FWheel { FVector Grip = FVector(0, 0, 0); float Spin = 0.f; };   // Grip: tyre deflection (x along, y across), m
+	FWheel Wheels[4];
+	float Load[4] = {}, LoadShare[4] = { 0.25f, 0.25f, 0.25f, 0.25f };   // N on each wheel, share of the drive force
+	FVector DryPos = FVector(0, 0, 0);
+	float DryHeading = 0.f, DeepTime = 0.f, DryTimer = 0.f;
+	float EngineLoad = 0.f, JeepAirTime = 0.f, Sink = 0.f;
+	bool bJeepWasDown = true;
+	void WheelForce(int32 I, float H, FVector& FWorld, FVector& MBody);
+	void BodyForces(FVector& FWorld, FVector& MBody);
+	void HitObstacles();
+	void Rescue(float H);
+	void PlaceOn(const FVector& Ground, float HeadingDeg, float Clear);
+	FVector JeepPointVel(const FVector& P) const { return Attitude.RotateVector(VelBody + FVector::CrossProduct(Omega, P)); }
+};
