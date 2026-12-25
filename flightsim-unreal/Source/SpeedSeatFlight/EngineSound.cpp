@@ -133,9 +133,9 @@ struct FEngineSound::FImpl
 		Engine.hold(Rpm * (1.f + Wander * (0.002f + 0.012f * Idle)), Gas, false, bFiring);
 		if (Damage > 0.05f && Rpm > 100.f)
 		{
-			// a loose bearing: one knock per turn, each a little different
+			// a loose bearing: one knock per turn, each a little different, far softer when no combustion hits it
 			KnockPhase += Rpm / 60.f / SimRate;
-			if (KnockPhase >= 1.f) { KnockPhase -= 1.f; Engine.click(Damage * (6.0 + 8.0 * Rng.uni()) * (Kind == EEngineSound::Jeep ? 3.5 : 1.0)); }
+			if (KnockPhase >= 1.f) { KnockPhase -= 1.f; Engine.click(Damage * (bFiring ? 0.75 : 0.30) * (6.0 + 8.0 * Rng.uni()) * (Kind == EEngineSound::Jeep ? 4.7 : 1.0)); }
 		}
 		for (int n = 0; n < 2; ++n)
 		{

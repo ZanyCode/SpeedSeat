@@ -33,6 +33,6 @@ int main(int argc, char** argv)
 	Render(D, "flyby", 12, L, [](float T, FP& P) { P = At(2400, 0.75f, 55, false); const float X = (T - 6) * 50; P.DistanceM = std::sqrt(X * X + 900); P.Doppler = 343 / (343 + 50 * X / P.DistanceM); P.Pan = std::clamp(X / 60, -1.f, 1.f); P.AspectCos = -X / P.DistanceM; });
 #ifndef OLD_SOUND
 	Render(D, "in_hurt", 9, L, [](float, FP& P) { P = At(1900, 0.75f, 45); P.EngineDamage = 0.5f; });
-	Render(D, "in_dead", 9, L, [](float, FP& P) { P = At(500, 0.75f, 45); P.bEngineDead = true; });
+	Render(D, "in_dead", 9, L, [](float, FP& P) { P = At(500, 0.75f, 45); P.EngineDamage = 1; P.bEngineDead = true; });      // as in SpeedSeat.Audio.Render
 #endif
 }
