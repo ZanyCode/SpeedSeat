@@ -18,6 +18,8 @@ namespace
 	constexpr float TopSpeed = 40.f, TopReverse = 11.f; // m/s
 	constexpr float GearTop[] = { 9.f, 16.f, 24.f, 33.f, 43.f };   // m/s at MaxRpm
 	constexpr float IdleRpm = 800.f, MaxRpm = 5200.f;
+	// low range on steep ground, slowly: more force and tyres that dig in, so that the jeep gets up almost every hill
+	constexpr float CrawlDrive = 9000.f, CrawlGrip = 0.45f, CrawlSide = 0.35f;
 	constexpr float WallHeight = 0.45f;                 // a solid thing higher than this is a wall for the wheel, not a step
 
 	// body: corners that can touch the ground (body NED, m, from the centre of gravity)
@@ -164,13 +166,17 @@ void FJeepModel::WheelForce(int32 I, float H, FVector& FWorld, FVector& MBody)
 	const FVector Fwd = (Roll - Nrm * FVector::DotProduct(Roll, Nrm)).GetSafeNormal();
 	const FVector Side = FVector::CrossProduct(Fwd, Nrm);   // to the right
 	const float VLong = float(FVector::DotProduct(V, Fwd)), VSide = float(FVector::DotProduct(V, Side));
-	const float Mu = (bPaved ? 1.0f : bLoose ? 0.88f : 0.72f) * (WaterDepth > 0.1f ? 0.8f : 1.f);
-	const float Grip = Mu * FMath::Min(N, 16000.f);
-
 	const float Speed = float(VelBody.X);
+	const float Crawl = bPaved ? 0.f : Between(1.f + float(Nrm.Z), 0.05f, 0.16f) * (1.f - Between(FMath::Abs(Speed), 6.f, 12.f));   // from 18 degrees, all of it from 33
+	const float Mu = (bPaved ? 1.0f : bLoose ? 0.88f : 0.72f) * (WaterDepth > 0.1f ? 0.8f : 1.f);
+	const float Carried = FMath::Min(N, 16000.f);
+	const float Grip = (Mu + CrawlGrip * Crawl) * Carried;
+	// sideways less of it: with full grip across the slope it would roll over instead of sliding down a little
+	const float SideScale = (Mu + CrawlGrip * Crawl) / (Mu + CrawlGrip * CrawlSide * Crawl);
+
 	float Drive = 0.f;
-	if (bReverse) Drive = -FMath::Min(9000.f, Power / FMath::Max(-Speed, 1.f)) * ThrottleActual * (1.f - Between(-Speed, TopReverse - 2.f, TopReverse));
-	else Drive = FMath::Min(MaxDrive, Power / FMath::Max(Speed, 1.f)) * ThrottleActual * (1.f - Between(Speed, TopSpeed - 5.f, TopSpeed));
+	if (bReverse) Drive = -FMath::Min(9000.f + CrawlDrive * Crawl, Power / FMath::Max(-Speed, 1.f)) * ThrottleActual * (1.f - Between(-Speed, TopReverse - 2.f, TopReverse));
+	else Drive = FMath::Min(MaxDrive + CrawlDrive * Crawl, Power / FMath::Max(Speed, 1.f)) * ThrottleActual * (1.f - Between(Speed, TopSpeed - 5.f, TopSpeed));
 	Drive *= LoadShare[I];   // locked differentials: the force goes where the grip is
 	float Hold = RollDrag + (1.f - ThrottleActual) * 170.f + BrakeForce * FMath::Clamp(Controls.Brake, 0.f, 1.f) * (bFront ? 1.15f : 0.85f);
 	const bool bLocked = Controls.bParkingBrake && !bFront;
@@ -181,7 +187,7 @@ void FJeepModel::WheelForce(int32 I, float H, FVector& FWorld, FVector& MBody)
 	W.Grip.Y += (VSide - FMath::Abs(bLocked ? 0.f : VLong) / Relax * float(W.Grip.Y)) * H;
 	float FLong = Drive + FMath::Clamp(-Tread * float(W.Grip.X) - TreadDamp * VLong, -Hold, Hold);
 	float FSide = -Tread * float(W.Grip.Y) - TreadDamp * VSide * (1.f - 0.8f * Between(FMath::Abs(VLong), 0.5f, 4.f));
-	const float Want = FMath::Sqrt(FLong * FLong + FSide * FSide);
+	const float Want = FMath::Sqrt(FLong * FLong + FSide * FSide * SideScale * SideScale);
 	if (Want > Grip)
 	{
 		// sliding: a locked wheel pulls against its motion, a rolling one shares its grip between both directions
