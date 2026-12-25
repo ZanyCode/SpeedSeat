@@ -219,6 +219,7 @@ void ACessnaPawn::BeginPlay()
 			: View == TEXT("tower") ? EFlightCamera::Tower : EFlightCamera::Chase;
 	}
 	bAutopilot = FParse::Param(Cmd, TEXT("autopilot"));
+	bJeepCheck = FParse::Param(Cmd, TEXT("jeepcheck"));
 	if (FParse::Param(Cmd, TEXT("demo")) || FParse::Value(Cmd, TEXT("demo="), DemoDuration))
 	{
 		bDemo = true;
@@ -974,7 +975,7 @@ void ACessnaPawn::Tick(float DeltaSeconds)
 	{
 		if (Model.IsJeep())
 		{
-			if (bAutopilot) UpdateJeepAutopilot(Dt); else DriveJeep(Dt);
+			if (bJeepCheck) UpdateJeepCheck(Dt); else if (bAutopilot) UpdateJeepAutopilot(Dt); else DriveJeep(Dt);
 		}
 		else if (bAutopilot)
 		{

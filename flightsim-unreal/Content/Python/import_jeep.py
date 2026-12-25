@@ -35,12 +35,6 @@ def import_file(path, options=None):
 
 
 def material(name):
-    """An existing one is emptied and filled again, so that the meshes keep their reference."""
-    path = f"{DEST}/{name}"
-    if EAL.does_asset_exist(path):
-        m = unreal.load_asset(path)
-        MEL.delete_all_material_expressions(m)
-        return m
     return AT.create_asset(name, DEST, unreal.Material, unreal.MaterialFactoryNew())
 
 
@@ -140,6 +134,9 @@ def course(name):
 
 
 def main():
+    # from scratch: emptying the materials of an earlier run crashes the 5.9 editor
+    if EAL.does_directory_exist(DEST):
+        EAL.delete_directory(DEST)
     t = {n: import_file(os.path.join(SRC, n + ".png")) for n in ("T_Jeep_Dials", "T_Jeep_Signs")}
     slots = {
         "M_JeepPaint": simple("M_JeepPaint", (0.62, 0.22, 0.03), 0.35),

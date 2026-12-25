@@ -211,6 +211,11 @@ private:
 	FJeepShifter Shifter;
 	void DriveJeep(float Dt);
 	void UpdateJeepAutopilot(float Dt);
+	/** -jeepcheck: a lap, steering, a rollover and drives across the island, logged and with pictures; then it quits (JeepCheck.cpp). */
+	void UpdateJeepCheck(float Dt);
+	bool bJeepCheck = false;
+	float CheckTime = 0.f;
+	int32 CheckStep = -1;
 	void FindRunwayStart();
 	void ApplyActions(float Dt);
 	void SyncTransform(bool bJump = true);
