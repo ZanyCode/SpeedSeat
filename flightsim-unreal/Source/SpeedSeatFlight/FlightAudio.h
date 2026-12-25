@@ -325,7 +325,7 @@ class SPEEDSEATFLIGHT_API UAircraftSynth : public USynthComponent
 public:
 	UAircraftSynth(const FObjectInitializer& Init);
 	/** Jet: the Eurofighter sound plays instead of the Cessna's (nullptr = Cessna). */
-	void SetParams(const FAircraftSoundParams& In, const struct FJetSoundParams* Jet = nullptr);
+	void SetParams(const FAircraftSoundParams& In, const struct FJetSoundParams* Jet = nullptr, bool bToy = false);
 	virtual bool Init(int32& SampleRate) override;
 	virtual int32 OnGenerateAudio(float* OutAudio, int32 NumSamples) override;
 private:
@@ -333,6 +333,8 @@ private:
 	FAircraftSoundParams Pending;
 	TUniquePtr<FAircraftSoundGen> Gen;
 	TSharedPtr<class FJetSoundGen> JetGen;
+	TSharedPtr<class FToySoundGen> ToyGen;   // model plane
+	bool bPendingToy = false;
 	TSharedPtr<struct FJetSoundParams> PendingJet;
 	bool bPendingJet = false;
 	float JetMix = 0.f;              // 0 = Cessna, 1 = jet: short cross-fade when the aircraft is changed

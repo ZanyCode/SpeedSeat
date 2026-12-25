@@ -17,9 +17,11 @@ public:
 	virtual void NotifyHitBoxClick(FName BoxName) override;
 	/** Main menu at game start: how to fly (runway, in the air, sightseeing flight) and the settings. */
 	void ShowStartPage() { Page = EPage::Start; }
+	/** First start: what to fly or drive; choosing starts right away. */
+	void ShowChoosePage() { Page = EPage::Choose; }
 
 private:
-	enum class EPage : uint8 { Main, Graphics, Controls, Sound, Start };
+	enum class EPage : uint8 { Main, Graphics, Controls, Sound, Start, Choose };
 	EPage Page = EPage::Main;
 	FString EggMsgShown;
 	float EggMsgTimer = 0.f;
@@ -28,6 +30,17 @@ private:
 	float FpsSmoothed = 60.f;
 	bool bLegendPinned = false;      // key legend switched on by hand (F1); it also shows by itself for the first 15 s
 	double ResetAskedAt = -100.0;    // "Standard wiederherstellen" wants a second click
+
+	// Menu without a mouse: arrows / Enter, number keys, steering wheel, hat and buttons walk through the drawn buttons.
+	struct FMenuItem { FName Id; FVector2D Pos, Size; };
+	TArray<FMenuItem> Items;         // in drawing order, refilled every frame
+	FName Focus;
+	EPage FocusPage = EPage::Main;
+	bool bNavReady = false;          // false = what is held now does not count until it is released
+	TSet<FName> NavHeld;
+	float NavRepeat = 0.f;
+	void NavigateMenu(ACessnaPawn* P);
+	void DrawChoosePage(ACessnaPawn* P, float X, float Y);
 
 	ACessnaPawn* Plane() const;
 	void Text(const FString& S, float X, float Y, const FLinearColor& C = FLinearColor::White, float Size = 1.f, bool bShadow = true);

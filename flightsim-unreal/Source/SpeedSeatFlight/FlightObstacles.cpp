@@ -40,6 +40,41 @@ namespace
 		{ TEXT("SM_DeadSnag"), 4.7f, 0.9f, 0.f, 0.f, 4.0f, 1.2f, 0.6f, 0.f },
 	};
 
+	/** Trunks, branches and roots one by one, for the model plane (m at scale 1, UE axes). */
+	struct FLimb { float Ax, Ay, Az, Bx, By, Bz, Ra, Rb; };
+	struct FLimbSet { const TCHAR* Mesh; const FLimb* Limbs; int32 Num; };
+#include "TreeLimbs.inl"
+
+	/** Ball around all limbs of a set, m at scale 1. */
+	const TArray<FVector4f>& LimbBounds()
+	{
+		static const TArray<FVector4f> B = []
+		{
+			TArray<FVector4f> Out;
+			for (const FLimbSet& S : LimbSets)
+			{
+				FBox3f Box(ForceInit);
+				for (int32 i = 0; i < S.Num; ++i)
+				{
+					const FLimb& L = S.Limbs[i];
+					Box += FBox3f::BuildAABB(FVector3f(L.Ax, L.Ay, L.Az), FVector3f(L.Ra));
+					Box += FBox3f::BuildAABB(FVector3f(L.Bx, L.By, L.Bz), FVector3f(L.Rb));
+				}
+				const FVector3f C = Box.GetCenter();
+				Out.Add(FVector4f(C.X, C.Y, C.Z, Box.GetExtent().Size()));
+			}
+			return Out;
+		}();
+		return B;
+	}
+
+	int32 LimbsOf(const UStaticMesh* M)
+	{
+		const FString N = M ? M->GetName() : FString();
+		for (int32 i = 0; i < UE_ARRAY_COUNT(LimbSets); ++i) if (N == LimbSets[i].Mesh) return i;
+		return INDEX_NONE;
+	}
+
 	int32 ShapeOf(const UStaticMesh* M)
 	{
 		if (M)
@@ -93,6 +128,7 @@ void FFlightObstacles::BuildTrees(UWorld* W)
 	Trees.Reset();
 	Grid.Reset();
 	NearTrees.Reset();
+	NearLimbs.Reset();
 	for (TActorIterator<AActor> It(W); It; ++It)
 	{
 		TInlineComponentArray<UInstancedStaticMeshComponent*> Comps(*It);
@@ -102,7 +138,8 @@ void FFlightObstacles::BuildTrees(UWorld* W)
 			// the leaves would otherwise count as ground and walls in the exact traces
 			if (C->GetCollisionEnabled() != ECollisionEnabled::NoCollision) C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 			const int32 Shape = ShapeOf(C->GetStaticMesh());
-			if (Shape == INDEX_NONE) continue;
+			const int32 Limbs = LimbsOf(C->GetStaticMesh());
+			if (Shape == INDEX_NONE && Limbs == INDEX_NONE) continue;
 			const int32 N = C->GetInstanceCount();
 			Trees.Reserve(Trees.Num() + N);
 			for (int32 i = 0; i < N; ++i)
@@ -111,7 +148,7 @@ void FFlightObstacles::BuildTrees(UWorld* W)
 				if (!C->GetInstanceTransform(i, T, true)) continue;
 				const FVector L = T.GetLocation();
 				Grid.FindOrAdd(FIntPoint(FMath::FloorToInt32(L.X / CellCm), FMath::FloorToInt32(L.Y / CellCm))).Add(Trees.Num());
-				Trees.Add({ FVector3f(L), FQuat4f(T.GetRotation()), float(T.GetScale3D().Z), Shape });
+				Trees.Add({ FVector3f(L), FQuat4f(T.GetRotation()), float(T.GetScale3D().Z), Shape, Limbs });
 			}
 		}
 	}
@@ -139,6 +176,7 @@ void FFlightObstacles::Gather(UWorld* W, const AActor* InSelf, const FVector& Po
 			for (const int32 I : *Cell)
 			{
 				const FTree& T = Trees[I];
+				if (T.Shape == INDEX_NONE) continue;
 				const FTreeShape& S = Shapes[T.Shape];
 				const float Top = (S.CrownZ + S.CrownH) * T.Scale * 100.f;
 				const float Wide = (S.CrownR + FMath::Abs(S.LeanX) + FMath::Abs(S.LeanY)) * T.Scale * 100.f + R;
@@ -148,9 +186,14 @@ void FFlightObstacles::Gather(UWorld* W, const AActor* InSelf, const FVector& Po
 		}
 	}
 
+	FindSolids(W, P, R);
+}
+
+void FFlightObstacles::FindSolids(UWorld* W, const FVector& P, float R)
+{
 	bSolidNear = false;
 	TArray<FOverlapResult> Over;
-	FCollisionQueryParams Params(SCENE_QUERY_STAT(FlightObstaclesNear), true, InSelf);
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(FlightObstaclesNear), true, Self.Get());
 	FCollisionObjectQueryParams Types;
 	Types.AddObjectTypesToQuery(ECC_WorldStatic);
 	Types.AddObjectTypesToQuery(ECC_WorldDynamic);
@@ -260,4 +303,168 @@ float FFlightObstacles::Foliage(const FVector& P) const
 		if (FMath::Square(L.X / S.CrownR) + FMath::Square(L.Y / S.CrownR) + FMath::Square(L.Z / S.CrownH) < 1.f) return S.Leaves;
 	}
 	return 0.f;
+}
+
+// ------------------------------------------------------------------------------------------------ model plane ---
+
+void FFlightObstacles::GatherSmall(UWorld* W, const AActor* InSelf, const FVector& PosNed, float Reach)
+{
+	World = W;
+	Self = InSelf;
+	if (BuiltVersion != PlantVersion) BuildTrees(W);
+	const FVector P = ToUe(PosNed);
+	const float R = Reach * 100.f;
+	NearTrees.Reset();      // Foliage() looks at these
+	NearLimbs.Reset();
+	const float Side = R + 2200.f;
+	const FIntPoint C0(FMath::FloorToInt32((P.X - Side) / CellCm), FMath::FloorToInt32((P.Y - Side) / CellCm));
+	const FIntPoint C1(FMath::FloorToInt32((P.X + Side) / CellCm), FMath::FloorToInt32((P.Y + Side) / CellCm));
+	for (int32 X = C0.X; X <= C1.X; ++X)
+	{
+		for (int32 Y = C0.Y; Y <= C1.Y; ++Y)
+		{
+			const TArray<int32>* Cell = Grid.Find(FIntPoint(X, Y));
+			if (!Cell) continue;
+			for (const int32 I : *Cell)
+			{
+				const FTree& T = Trees[I];
+				const FVector D = P - FVector(T.Loc);
+				if (T.Shape != INDEX_NONE)
+				{
+					const FTreeShape& S = Shapes[T.Shape];
+					const float Wide = (S.CrownR + FMath::Abs(S.LeanX) + FMath::Abs(S.LeanY)) * T.Scale * 100.f + R;
+					if (FMath::Square(D.X) + FMath::Square(D.Y) < FMath::Square(Wide)) NearTrees.Add(I);
+				}
+				if (T.Limbs != INDEX_NONE)
+				{
+					const FVector4f& B = LimbBounds()[T.Limbs];
+					const FVector C = FVector(FQuat4f(T.Rot).RotateVector(FVector3f(B.X, B.Y, B.Z))) * (T.Scale * 100.f);
+					if (FVector::DistSquared(D, C) < FMath::Square(B.W * T.Scale * 100.f + R)) NearLimbs.Add(I);
+				}
+			}
+		}
+	}
+	FindSolids(W, P, R);
+}
+
+bool FFlightObstacles::QueryLimbs(const FVector& P, float Radius, FObstacleHit& Hit) const
+{
+	const FVector Pu = ToUe(P);
+	float Best = 0.f;
+	for (const int32 I : NearLimbs)
+	{
+		const FTree& T = Trees[I];
+		const FTransform Tf(FQuat(T.Rot), FVector(T.Loc), FVector(T.Scale));
+		const FVector3f L(Tf.InverseTransformPosition(Pu) * 0.01);      // the ball in the tree's own frame, m
+		const float R = Radius / T.Scale;
+		const FVector4f& Bd = LimbBounds()[T.Limbs];
+		if (FVector3f::DistSquared(L, FVector3f(Bd.X, Bd.Y, Bd.Z)) > FMath::Square(Bd.W + R)) continue;
+		const FLimbSet& Set = LimbSets[T.Limbs];
+		for (int32 K = 0; K < Set.Num; ++K)
+		{
+			const FLimb& M = Set.Limbs[K];
+			const FVector3f A(M.Ax, M.Ay, M.Az), AB(M.Bx - M.Ax, M.By - M.Ay, M.Bz - M.Az);
+			const float U = FMath::Clamp(FVector3f::DotProduct(L - A, AB) / FMath::Max(AB.SizeSquared(), 1e-6f), 0.f, 1.f);
+			const FVector3f D = L - (A + AB * U);
+			const float Touch = FMath::Lerp(M.Ra, M.Rb, U) + R, D2 = D.SizeSquared();
+			if (D2 >= Touch * Touch) continue;
+			const float Dist = FMath::Sqrt(D2), Deep = (Touch - Dist) * T.Scale;
+			if (Deep <= Best) continue;
+			Best = Deep;
+			// dead centre: out to any side of the limb
+			FVector3f N = Dist > 1e-4f ? D / Dist : FVector3f::CrossProduct(AB, FMath::Abs(AB.Z) > 0.7f * AB.Size() ? FVector3f(1, 0, 0) : FVector3f(0, 0, 1)).GetSafeNormal();
+			Hit.Normal = DirToNed(Tf.TransformVectorNoScale(FVector(N)));
+			Hit.Point = P - Hit.Normal * Radius;
+			Hit.Depth = Deep;
+			Hit.MaxImpulse = 1e9f;
+			Hit.Id = uint64(I) + 1;
+		}
+	}
+	return Best > 0.f;
+}
+
+bool FFlightObstacles::QueryBall(const FVector& P, const FVector& V, float Radius, FObstacleHit& Hit) const
+{
+	if (QueryLimbs(P, Radius, Hit)) return true;
+	const UWorld* W = World.Get();
+	if (!bSolidNear || !W) return false;
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(FlightObstaclesBall), true, Self.Get());   // the real triangles
+	FCollisionObjectQueryParams Types;
+	Types.AddObjectTypesToQuery(ECC_WorldStatic);
+	Types.AddObjectTypesToQuery(ECC_WorldDynamic);
+	const FVector Dir = V.SizeSquared() > 1e-4 ? V.GetSafeNormal() : FVector(0, 0, 1);
+	const FVector From = P - (V * 0.005 + Dir * 0.02), To = P + Dir * 0.005;
+	TArray<FHitResult> Hits;
+	W->SweepMultiByObjectType(Hits, ToUe(From), ToUe(To), FQuat::Identity, Types, FCollisionShape::MakeSphere(Radius * 100.f), Params);
+	for (const FHitResult& H : Hits)
+	{
+		if (IsGround(H)) continue;      // the ground is the flight model's own business
+		const FVector N = DirToNed(FVector(H.bStartPenetrating ? H.Normal : H.ImpactNormal)).GetSafeNormal();
+		if (N.IsNearlyZero() || (!H.bStartPenetrating && FVector::DotProduct(N, V) >= 0.0)) continue;
+		// a floor (roof, pier, rock) it can roll on: the ground query sees it too and lets the wheels down to it
+		const double Above = H.bStartPenetrating ? Radius - H.PenetrationDepth * 0.01 : FVector::DotProduct(N, P - ToNed(FVector(H.ImpactPoint)));
+		if (N.Z < -0.7 && Above > 0.03) continue;
+		Hit.Point = ToNed(FVector(H.ImpactPoint));
+		Hit.Normal = N;
+		Hit.Depth = H.bStartPenetrating ? H.PenetrationDepth * 0.01f : 0.f;
+		Hit.MaxImpulse = 1e9f;
+		Hit.Id = 1ull << 63;
+		return true;
+	}
+	return false;
+}
+
+bool FFlightObstacles::FindForestEdge(UWorld* W, const FVector& From, TFunctionRef<FGroundSample(const FVector&)> Ground, FVector& Out, float& HeadingDeg)
+{
+	if (BuiltVersion != PlantVersion) BuildTrees(W);
+	const FVector F = ToUe(From);
+	auto IsTree = [this](int32 I) { return Trees[I].Shape != INDEX_NONE && Shapes[Trees[I].Shape].TrunkTop > 7.f; };
+	// woods: cells of 32 m with at least 5 real trees, the nearest ones first, not right beside the runway
+	struct FCell { FIntPoint C; double D; };
+	TArray<FCell> Cells;
+	for (const TPair<FIntPoint, TArray<int32>>& C : Grid)
+	{
+		int32 N = 0;
+		for (const int32 I : C.Value) N += IsTree(I) ? 1 : 0;
+		const double D = FVector2D((C.Key.X + 0.5) * CellCm - F.X, (C.Key.Y + 0.5) * CellCm - F.Y).Size();
+		if (N >= 5 && D > 8000.0) Cells.Add({ C.Key, D });
+	}
+	Cells.Sort([](const FCell& A, const FCell& B) { return A.D < B.D; });
+	float BestScore = -1e9f;
+	for (int32 k = 0; k < FMath::Min(Cells.Num(), 24); ++k)
+	{
+		for (int32 q = 0; q < 64; ++q)
+		{
+			const FVector2D P((Cells[k].C.X + (q % 8 + 0.5) / 8.0) * CellCm, (Cells[k].C.Y + (q / 8 + 0.5) / 8.0) * CellCm);
+			float Clear = 1e9f;
+			int32 Around = 0;
+			FVector2D Sum = FVector2D::ZeroVector;
+			for (int32 X = -1; X <= 1; ++X)
+			{
+				for (int32 Y = -1; Y <= 1; ++Y)
+				{
+					const TArray<int32>* Cell = Grid.Find(Cells[k].C + FIntPoint(X, Y));
+					if (!Cell) continue;
+					for (const int32 I : *Cell)
+					{
+						const FVector2D D = FVector2D(Trees[I].Loc.X, Trees[I].Loc.Y) - P;
+						const float Dist = float(D.Size());
+						Clear = FMath::Min(Clear, Dist);
+						if (Dist < 3000.f && IsTree(I)) { ++Around; Sum += D / FMath::Max(Dist, 1.f); }
+					}
+				}
+			}
+			// free of trunks and roots for 5 m, many trees, most of them on one side
+			if (Clear < 500.f || Around < 5) continue;
+			const float Score = FMath::Min(Around, 25) + float(Sum.Size()) - float(Cells[k].D) / 6000.f;
+			if (Score <= BestScore) continue;
+			const FVector Ned(P.X * 0.01, P.Y * 0.01, From.Z - 300.0);
+			const FGroundSample G = Ground(Ned);
+			if (G.bWater || G.bSolid || G.bRunway || G.GroundDown > -0.6f || G.Normal.Z > -0.94) continue;
+			BestScore = Score;
+			Out = FVector(Ned.X, Ned.Y, G.GroundDown);
+			HeadingDeg = FMath::RadiansToDegrees(FMath::Atan2(float(Sum.Y), float(Sum.X)));
+		}
+	}
+	return BestScore > -1e8f;
 }

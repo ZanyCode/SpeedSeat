@@ -1,5 +1,6 @@
 #include "FlightAudio.h"
 #include "JetSound.h"
+#include "ToySound.h"
 #include "Async/Async.h"
 #include "Async/MappedFileHandle.h"
 #include "GenericPlatform/GenericPlatformFile.h"
@@ -1376,10 +1377,11 @@ UAircraftSynth::UAircraftSynth(const FObjectInitializer& Init) : Super(Init)
 	bAllowSpatialization = false;
 }
 
-void UAircraftSynth::SetParams(const FAircraftSoundParams& In, const FJetSoundParams* Jet)
+void UAircraftSynth::SetParams(const FAircraftSoundParams& In, const FJetSoundParams* Jet, bool bToy)
 {
 	FScopeLock L(&Lock);
 	Pending = In;
+	bPendingToy = bToy;
 	bPendingJet = Jet != nullptr;
 	if (Jet) PendingJet = MakeShared<FJetSoundParams>(*Jet);
 }
@@ -1389,19 +1391,22 @@ bool UAircraftSynth::Init(int32& SampleRate)
 	NumChannels = 2;
 	Gen = MakeUnique<FAircraftSoundGen>(float(SampleRate));
 	JetGen = MakeShared<FJetSoundGen>(float(SampleRate));
+	ToyGen = MakeShared<FToySoundGen>(float(SampleRate));
 	return true;
 }
 
 int32 UAircraftSynth::OnGenerateAudio(float* OutAudio, int32 NumSamples)
 {
-	if (!Gen || !JetGen) { FMemory::Memzero(OutAudio, NumSamples * sizeof(float)); return NumSamples; }
-	bool bJet = false;
+	if (!Gen || !JetGen || !ToyGen) { FMemory::Memzero(OutAudio, NumSamples * sizeof(float)); return NumSamples; }
+	bool bJet = false, bToy = false;
 	{
 		FScopeLock L(&Lock);
-		Gen->P = JetGen->P = Pending;
+		Gen->P = JetGen->P = ToyGen->P = Pending;
+		bToy = bPendingToy;
 		if (PendingJet) JetGen->J = *PendingJet;
 		bJet = bPendingJet;
 	}
+	if (bToy) { ToyGen->Render(OutAudio, NumSamples / 2); return NumSamples; }   // changed in the menu, where it is silent
 	const float Want = bJet ? 1.f : 0.f;
 	if (JetMix == Want)
 	{

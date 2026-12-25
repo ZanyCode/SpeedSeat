@@ -1475,6 +1475,68 @@ def import_eurofighter(mats):
     log(f"eurofighter imported: {n} parts")
 
 
+def prop_disc_material(path, version=1):
+    """Turning propeller of the model plane: a faint orange disc."""
+    m = new_material(path)
+    m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
+    m.set_editor_property("two_sided", True)
+    out(m, const(m, (0.75, 0.20, 0.02)), unreal.MaterialProperty.MP_BASE_COLOR)
+    out(m, const(m, 0.6, 0, 200), unreal.MaterialProperty.MP_ROUGHNESS)
+    out(m, const(m, 0.13, 0, 300), unreal.MaterialProperty.MP_OPACITY)
+    finish(m)
+    return m
+
+
+prop_disc_material = cached_material(prop_disc_material)
+
+
+def import_modelplane(mats):
+    """The 30 cm model plane (Tools/build_modelplane.py). Does not touch the level."""
+    src = os.path.join(TOOLS_OUT, "modelplane")
+    dest = "/Game/Flight/ModelPlane"
+    if not os.path.isdir(src):
+        log("modelplane: Tools/out/modelplane is missing, skipped (the game then shows a small Cessna)")
+        return
+    sm = lambda n, *a, **k: simple_material(f"{mats}/{n}", *a, **k)
+    by_slot = {
+        "M_MpWhite": sm("M_MpWhite", (0.80, 0.80, 0.77), 0.55), "M_MpYellow": sm("M_MpYellow", (0.85, 0.50, 0.02), 0.5),
+        "M_MpRed": sm("M_MpRed", (0.62, 0.03, 0.02), 0.45), "M_MpDark": sm("M_MpDark", (0.02, 0.02, 0.022), 0.6),
+        "M_MpTire": sm("M_MpTire", (0.03, 0.03, 0.03), 0.9, spec=0.3), "M_MpSteel": sm("M_MpSteel", (0.55, 0.55, 0.56), 0.3, metal=1.0),
+        "M_MpProp": sm("M_MpProp", (0.75, 0.20, 0.02), 0.35), "M_MpBand": sm("M_MpBand", (0.33, 0.16, 0.06), 0.7),
+        "M_MpCanopy": sm("M_MpCanopy", (0.02, 0.05, 0.09), 0.08), "M_MpDisc": prop_disc_material(f"{mats}/M_MpDisc"),
+    }
+    n = 0
+    for f in sorted(os.listdir(src)):
+        if not f.endswith(".fbx"):
+            continue
+        name = os.path.splitext(f)[0]
+        task = unreal.AssetImportTask()
+        task.filename = os.path.join(src, f)
+        task.destination_path = dest
+        task.automated = task.replace_existing = task.save = True
+        o = unreal.FbxImportUI()
+        o.import_materials = o.import_textures = o.import_as_skeletal = False
+        o.static_mesh_import_data.combine_meshes = True
+        o.static_mesh_import_data.generate_lightmap_u_vs = False
+        o.static_mesh_import_data.auto_generate_collision = False
+        o.static_mesh_import_data.normal_import_method = unreal.FBXNormalImportMethod.FBXNIM_IMPORT_NORMALS
+        task.options = o
+        AT.import_asset_tasks([task])
+        mesh = unreal.load_asset(f"{dest}/{name}")
+        if not mesh:
+            log(f"modelplane: {name} was not imported")
+            continue
+        for i, slot in enumerate(mesh.static_materials):
+            key = str(slot.material_slot_name).split(".")[0]
+            if key in by_slot:
+                mesh.set_material(i, by_slot[key])
+            else:
+                log(f"modelplane: {name} has no material for slot {key}")
+        EAL.save_loaded_asset(mesh)
+        n += 1
+    log(f"modelplane imported: {n} parts")
+
+
 def build_places_only(meta, mats, wn1, wn2):
     """Fast stage: keep landscape, water, sky, vegetation; delete and rebuild everything in the "Places" folders."""
     import importlib
@@ -1514,6 +1576,9 @@ def build_places_only(meta, mats, wn1, wn2):
 
 
 def main():
+    if os.environ.get("SSF_ONLY") == "modelplane":
+        import_modelplane("/Game/Flight/Materials")
+        return
     if os.environ.get("SSF_ONLY") == "eurofighter":
         import_eurofighter("/Game/Flight/Materials")
         return
@@ -1667,6 +1732,7 @@ def main():
             EAL.save_loaded_asset(mesh)
     log("cessna imported")
     import_eurofighter(mats)
+    import_modelplane(mats)
 
     # --- vegetation: own tropical plant set (Tools/build_vegetation.py) + CC0 rocks ---
     veg = {k: import_polyhaven(k) for k in (

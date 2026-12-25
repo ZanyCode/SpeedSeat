@@ -137,6 +137,7 @@ struct FObstacleHit
 	FVector Point = FVector::ZeroVector;
 	FVector Normal = FVector(0, 0, -1);   // away from the obstacle
 	float MaxImpulse = 1e9f;              // N s it can take before it gives way (thin trunks, fences, cars)
+	float Depth = 0.f;                    // m the ball is inside the obstacle (FToyModel::BallQuery)
 	uint64 Id = 0;
 };
 
