@@ -82,6 +82,7 @@ Performance (RTX 3050, 1080p, all ten review motifs): Episch 42-77 fps, Niedrig 
 | `Source/SpeedSeatFlight/Craft.h`, `ToyModel.*`, `ToyRig.*`, `ToySound.*`, `TreeLimbs.inl` | list of everything to fly or drive; model plane: flight model with bouncing, 3D model, sound, branches and roots of every plant (generated) |
 | `Source/SpeedSeatFlight/FlightAudio.*` | mix of the Cessna, synthesised effects, recorded ambience, soundscape |
 | `Source/SpeedSeatFlight/EngineSound.*`, `ThirdParty/FiringOrder` | piston engines of the Cessna and the jeep, simulated live from rpm, throttle and damage (desk tests: `Tools/engine_desk`) |
+| `Source/SpeedSeatFlight/FlightHUD.*`, `HudText.*`, `CanvasPen.h` | menu and instruments; text in its exact pixel size (never scale a canvas font, that is what looked pixelated), shapes with smooth edges |
 | `Source/SpeedSeatFlight/FlightDayNight.*`, `FlightEggs.*`, `FlightLife.*` | day/night, easter eggs, boats/birds/dolphins |
 | `Source/SpeedSeatFlight/IslandScatter.*` | vegetation scatter from the zone maps |
 | `Content/Python/build_level.py`, `places.py` | builds the level: materials, landscape, water, sky, airport, village, harbour, eggs, life |

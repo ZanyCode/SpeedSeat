@@ -1,6 +1,7 @@
 #include "EurofighterRig.h"
 #include "JetModel.h"
 #include "CanvasPen.h"
+#include "HudText.h"
 #include "Components/PointLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/Canvas.h"
@@ -51,13 +52,7 @@ namespace
 	void ScreenText(UCanvas*, const FString& S, float X, float Y, float Px, const FLinearColor& Col, int32 Align = 0) { Texts.Add({ S, X, Y, Px, Col, Align }); }
 	void DrawQueuedText(UCanvas* C, const FString& S, float X, float Y, float Px, const FLinearColor& Col, int32 Align)
 	{
-		UFont* F = GEngine->GetLargeFont();
-		float W = 0.f, H = 0.f;
-		C->StrLen(F, S, W, H);
-		const float K = Px / FMath::Max(H, 1.f);
-		FCanvasTextItem T(FVector2D(X - (Align == 0 ? 0.f : Align == 1 ? 0.5f * W * K : W * K), Y - 0.5f * Px), FText::FromString(S), F, Col);
-		T.Scale = FVector2D(K, K);
-		C->DrawItem(T);
+		HudText::Draw(C, S, X, Y, Px * 0.95f, Col, HudText::EWeight::SemiBold, 0.5f * Align);
 	}
 
 	FCanvasPen Pen;             // game thread only, emptied by every DrawScreen
@@ -330,7 +325,7 @@ void UEurofighterRig::DrawScreen(int32 I, const FJetModel& M)
 		Box(C, 36, 322, 440.f * Fuel / 5000.f, 14, Fuel < 800.f ? Red : Green);
 		auto Row = [&](float Y, const TCHAR* K, const TCHAR* V, const FLinearColor& Col) { ScreenText(C, K, 36, Y, 26, White); ScreenText(C, V, 476, Y, 28, Col, 2); };
 		const float G = M.GearActual;
-		Row(372, TEXT("FAHRWERK"), G > 0.99f ? TEXT("AUS") : G < 0.01f ? TEXT("EIN") : TEXT("LAEUFT"), G > 0.01f && G < 0.99f ? Yellow : Green);
+		Row(372, TEXT("FAHRWERK"), G > 0.99f ? TEXT("AUS") : G < 0.01f ? TEXT("EIN") : TEXT("LÄUFT"), G > 0.01f && G < 0.99f ? Yellow : Green);
 		Row(414, TEXT("LUFTBREMSE"), M.AirbrakeActual > 0.02f ? TEXT("AUS") : TEXT("EIN"), M.AirbrakeActual > 0.02f ? Yellow : Green);
 		Row(456, TEXT("NACHBRENNER"), M.Afterburner > 0.05f ? TEXT("AN") : TEXT("AUS"), M.Afterburner > 0.05f ? Yellow : Green);
 	}

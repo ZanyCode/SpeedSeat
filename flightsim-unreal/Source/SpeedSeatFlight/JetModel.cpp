@@ -314,7 +314,7 @@ void FJetModel::CheckJetCrash()
 		if (Pw.Z > Gs.GroundDown)
 		{
 			bCrashed = true;
-			CrashReason = Gs.bWater ? TEXT("Ins Wasser gestuerzt") : TEXT("Bodenberuehrung");
+			CrashReason = Gs.bWater ? TEXT("Ins Wasser gestürzt") : TEXT("Bodenberührung");
 			return;
 		}
 	}

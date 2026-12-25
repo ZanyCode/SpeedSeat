@@ -5,6 +5,7 @@
 #include "FlightHUD.generated.h"
 
 class ACessnaPawn;
+enum class ECraft : uint8;
 
 /** Flight instruments overlay + the Esc menu (Grafik, Steuerung with live device view and binding). */
 UCLASS()
@@ -43,6 +44,22 @@ private:
 	void DrawChoosePage(ACessnaPawn* P, float X, float Y);
 
 	ACessnaPawn* Plane() const;
+	// Positions and sizes are in 1080ths of the screen height, HudText and FCanvasPen work in real pixels (times Scale).
+	/** Yc = middle of the capitals; returns the width. */
+	float Label(const FString& S, float X, float Yc, float Px, const FLinearColor& C, bool bBold = false, float Align = 0.f, float Shadow = 0.f, float Spacing = 0.f);
+	/** Message at the top in the middle; several are stacked. */
+	void Toast(const FString& S, const FLinearColor& C, float Alpha = 1.f);
+	float ToastY = 84.f;
+	/** Small lit sign with its right end at Right; returns where the next one ends. */
+	float Chip(const FString& S, float Right, float Yc, const FLinearColor& C);
+	float ChipX = 0.f;
+	/** Small name with a big value under it. */
+	void Stat(const TCHAR* Name, const FString& Value, float X, float Y, const FLinearColor& C = FLinearColor::White, const TCHAR* Unit = nullptr);
+	/** Round dial with the number in the middle; red from RedFrom on, bHot = red anyway. */
+	void Gauge(float Cx, float Cy, float Value, float Max, const FString& Number, const TCHAR* Unit, float RedFrom, bool bHot = false);
+	void DrawCompass(float Heading);
+	void DrawCraftIcon(ECraft Craft, float Cx, float Cy, float Size, const FLinearColor& C);
+	bool Hovered(float X, float Y, float W, float H) const;
 	void Text(const FString& S, float X, float Y, const FLinearColor& C = FLinearColor::White, float Size = 1.f, bool bShadow = true);
 	void Panel(float X, float Y, float W, float H, float Alpha = 0.45f);
 	void Button(const FString& Label, FName Id, float X, float Y, float W, float H = 34.f, bool bActive = false);

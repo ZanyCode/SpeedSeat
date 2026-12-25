@@ -86,3 +86,5 @@ Unreal Engine 5.9, © Epic Games (Unreal Engine EULA).
 ## Easter eggs and animals
 Procedurally modelled with Blender scripts (Tools/build_eggs.py, Tools/build_life.py, Tools/eggkit.py), own work, no external assets.
 
+## Saira Semi Condensed (SIL Open Font License 1.1, https://github.com/google/fonts/tree/main/ofl/sairasemicondensed)
+Font of the menu, the instruments and the Eurofighter's displays, by The Saira Project Authors (`Content/Data/fonts`, licence text in `OFL.txt` there).

@@ -4,6 +4,7 @@
 #include "FlightEggs.h"
 #include "CessnaPawn.h"
 #include "CanvasPen.h"
+#include "HudText.h"
 #include "EurofighterRig.h"
 #include "FlightGameMode.h"
 #include "GameFramework/PlayerController.h"
@@ -11,15 +12,22 @@
 #include "Misc/App.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
-#include "Engine/Font.h"
 #include "Kismet/KismetSystemLibrary.h"
 
 namespace
 {
-	const FLinearColor Accent(1.f, 0.78f, 0.25f);
-	const FLinearColor Dim(0.75f, 0.78f, 0.8f);
-	const FLinearColor Warn(1.f, 0.25f, 0.2f);
-	const FLinearColor Good(0.4f, 1.f, 0.5f);
+	using HudText::EWeight;
+	const FLinearColor Accent(1.f, 0.56f, 0.08f);
+	const FLinearColor AccentDeep(1.f, 0.30f, 0.02f);
+	const FLinearColor White(1.f, 1.f, 1.f);
+	const FLinearColor Dim(0.50f, 0.58f, 0.68f);
+	const FLinearColor Warn(1.f, 0.09f, 0.06f);
+	const FLinearColor Good(0.14f, 0.90f, 0.36f);
+	const FLinearColor GlassTop(0.020f, 0.032f, 0.052f), GlassBottom(0.006f, 0.010f, 0.018f);   // panels
+	const FLinearColor KeyTop(0.050f, 0.074f, 0.112f), KeyBottom(0.030f, 0.046f, 0.074f);       // buttons
+	const FLinearColor Ink(0.012f, 0.010f, 0.008f);                                             // text on the accent colour
+
+	FLinearColor Fade(FLinearColor C, float A) { C.A *= A; return C; }
 
 	FString CameraName(EFlightCamera C)
 	{
@@ -48,8 +56,8 @@ namespace
 		static const TArray<FControlRow> R = {
 			{ TEXT("Fliegen"), TEXT("Neigen: links / rechts"), nullptr, "roll_left", "roll_right", "roll", false },
 			{ nullptr, TEXT("Nase: runter / hoch"), nullptr, "pitch_down", "pitch_up", "pitch", false },
-			{ nullptr, TEXT("Nase runter / hoch, bleibt stehen"), TEXT("Nase runter / hoch, federt zurueck"), "elevator_down", "elevator_up", NAME_None, true },
-			{ nullptr, TEXT("Hoehenruder zur Mitte"), TEXT(""), "elevator_centre", NAME_None, NAME_None, true },
+			{ nullptr, TEXT("Nase runter / hoch, bleibt stehen"), TEXT("Nase runter / hoch, federt zurück"), "elevator_down", "elevator_up", NAME_None, true },
+			{ nullptr, TEXT("Höhenruder zur Mitte"), TEXT(""), "elevator_centre", NAME_None, NAME_None, true },
 			{ nullptr, TEXT("Seitenruder: links / rechts"), nullptr, "yaw_left", "yaw_right", "yaw", true },
 			{ nullptr, TEXT("Rennen"), TEXT(""), "throttle_up", NAME_None, NAME_None, false },      // these two: on foot
 			{ nullptr, TEXT("Springen"), TEXT(""), "jump", NAME_None, NAME_None, false },
@@ -62,11 +70,11 @@ namespace
 			{ nullptr, TEXT("Klappen: einfahren / ausfahren"), TEXT("Fahrwerk: einfahren / ausfahren"), "flaps_up", "flaps_down", NAME_None, true },
 			{ TEXT("Ansicht und Spiel"), TEXT("Kamera wechseln"), nullptr, "camera_next", NAME_None, NAME_None, true },
 			{ nullptr, TEXT("Aussteigen (im Stand)"), nullptr, "use", NAME_None, NAME_None, true },
-			{ nullptr, TEXT("Sitzhoehe: runter / hoch"), nullptr, "view_down", "view_up", NAME_None, true },
+			{ nullptr, TEXT("Sitzhöhe: runter / hoch"), nullptr, "view_down", "view_up", NAME_None, true },
 			{ nullptr, TEXT("Instrumente an / aus"), nullptr, "toggle_hud", NAME_None, NAME_None, true },
 			{ nullptr, TEXT("Tastenlegende an / aus"), nullptr, "toggle_legend", NAME_None, NAME_None, true },
 			{ nullptr, TEXT("Neustart auf der Piste"), nullptr, "reset", NAME_None, NAME_None, true },
-			{ nullptr, TEXT("Menue"), nullptr, "pause", NAME_None, NAME_None, true },
+			{ nullptr, TEXT("Menü"), nullptr, "pause", NAME_None, NAME_None, true },
 			{ nullptr, TEXT("Lenkrad und Pedale neu einlernen"), nullptr, "wheel_reset", NAME_None, NAME_None, false } };
 		return R;
 	}
@@ -75,8 +83,8 @@ namespace
 	const TCHAR* JeepLabel(const FControlRow& R)
 	{
 		static const TMap<FName, const TCHAR*> Other = {
-			{ "roll_left", TEXT("Lenken: links / rechts") }, { "pitch_down", TEXT("Gas / Bremse, im Stand rueckwaerts") },
-			{ "elevator_down", TEXT("Gang: vorwaerts / rueckwaerts") }, { "elevator_centre", nullptr }, { "yaw_left", nullptr }, { "trim_down", nullptr },
+			{ "roll_left", TEXT("Lenken: links / rechts") }, { "pitch_down", TEXT("Gas / Bremse, im Stand rückwärts") },
+			{ "elevator_down", TEXT("Gang: vorwärts / rückwärts") }, { "elevator_centre", nullptr }, { "yaw_left", nullptr }, { "trim_down", nullptr },
 			{ "throttle_down", TEXT("Gas") }, { "throttle_reset", nullptr }, { "brake_left", nullptr }, { "parking_brake", TEXT("Handbremse an / aus") },
 			{ "flaps_up", TEXT("Jeep aufrichten / Hupe") } };
 		const TCHAR* const* L = Other.Find(R.A);
@@ -87,9 +95,9 @@ namespace
 	const TCHAR* WalkLabel(const FControlRow& R)
 	{
 		static const TMap<FName, const TCHAR*> Only = {
-			{ "roll_left", TEXT("Seitwaerts: links / rechts") }, { "pitch_down", TEXT("Vorwaerts / rueckwaerts") }, { "yaw_left", TEXT("Umdrehen (oder Maus): links / rechts") },
+			{ "roll_left", TEXT("Seitwärts: links / rechts") }, { "pitch_down", TEXT("Vorwärts / rückwärts") }, { "yaw_left", TEXT("Umdrehen (oder Maus): links / rechts") },
 			{ "throttle_up", TEXT("Rennen") }, { "jump", TEXT("Springen") }, { "use", TEXT("Einsteigen (am Fahrzeug)") },
-			{ "toggle_hud", TEXT("Instrumente an / aus") }, { "toggle_legend", TEXT("Tastenlegende an / aus") }, { "pause", TEXT("Menue") } };
+			{ "toggle_hud", TEXT("Instrumente an / aus") }, { "toggle_legend", TEXT("Tastenlegende an / aus") }, { "pause", TEXT("Menü") } };
 		const TCHAR* const* L = Only.Find(R.A);
 		return L ? *L : nullptr;
 	}
@@ -142,29 +150,139 @@ ACessnaPawn* AFlightHUD::Plane() const
 
 void AFlightHUD::Text(const FString& S, float X, float Y, const FLinearColor& C, float Size, bool bShadow)
 {
-	UFont* F = GEngine->GetMediumFont();
-	const float Sz = Scale * Size * 1.15f;
-	if (bShadow)
-	{
-		DrawText(S, FLinearColor(0, 0, 0, 0.7f), X * Scale + 2, Y * Scale + 2, F, Sz);
-	}
-	DrawText(S, C, X * Scale, Y * Scale, F, Sz);
+	HudText::Draw(Canvas, S, X * Scale, (Y + 11.f * Size) * Scale, 18.f * Size * Scale, C, EWeight::Medium, 0.f, bShadow ? 0.6f : 0.f);
+}
+
+float AFlightHUD::Label(const FString& S, float X, float Yc, float Px, const FLinearColor& C, bool bBold, float Align, float Shadow, float Spacing)
+{
+	const EWeight W = bBold ? EWeight::Bold : EWeight::Medium;
+	HudText::Draw(Canvas, S, X * Scale, Yc * Scale, Px * Scale, C, W, Align, Shadow, Spacing * Scale);
+	return HudText::Width(S, Px * Scale, W, Spacing * Scale) / Scale;
 }
 
 void AFlightHUD::Panel(float X, float Y, float W, float H, float Alpha)
 {
-	DrawRect(FLinearColor(0.02f, 0.03f, 0.05f, Alpha), X * Scale, Y * Scale, W * Scale, H * Scale);
+	FCanvasPen Pen;
+	const float R = FMath::Min(14.f, H * 0.5f) * Scale;
+	Pen.RoundBox(X * Scale, Y * Scale, W * Scale, H * Scale, R, Fade(GlassTop, Alpha), Fade(GlassBottom, Alpha));
+	Pen.RoundFrame(X * Scale, Y * Scale, W * Scale, H * Scale, R, FMath::Max(1.f, Scale), FLinearColor(0.45f, 0.62f, 0.85f, 0.30f * Alpha), FLinearColor(0.45f, 0.62f, 0.85f, 0.06f * Alpha));
+	Pen.Flush(Canvas);
+}
+
+bool AFlightHUD::Hovered(float X, float Y, float W, float H) const
+{
+	float Mx = -1.f, My = -1.f;
+	const APlayerController* Pc = GetOwningPlayerController();
+	return Pc && Pc->bShowMouseCursor && Pc->GetMousePosition(Mx, My) && Mx >= X * Scale && Mx <= (X + W) * Scale && My >= Y * Scale && My <= (Y + H) * Scale;
 }
 
 void AFlightHUD::Button(const FString& Label, FName Id, float X, float Y, float W, float H, bool bActive)
 {
-	DrawRect(bActive ? FLinearColor(0.9f, 0.6f, 0.1f, 0.85f) : FLinearColor(0.15f, 0.2f, 0.28f, 0.9f), X * Scale, Y * Scale, W * Scale, H * Scale);
-	Text(Label, X + 12, Y + 6, bActive ? FLinearColor::Black : FLinearColor::White, 1.f, false);
+	const bool bHover = Hovered(X, Y, W, H);
+	FCanvasPen Pen;
+	const float R = FMath::Min(9.f, H * 0.5f) * Scale, Px = X * Scale, Py = Y * Scale, Pw = W * Scale, Ph = H * Scale;
+	if (bActive) Pen.RoundBox(Px, Py, Pw, Ph, R, bHover ? FLinearColor(1.f, 0.66f, 0.18f) : Accent, bHover ? Accent : FLinearColor(0.95f, 0.40f, 0.03f));
+	else
+	{
+		Pen.RoundBox(Px, Py, Pw, Ph, R, bHover ? KeyTop * 2.2f : KeyTop, bHover ? KeyBottom * 2.2f : KeyBottom);
+		Pen.RoundFrame(Px, Py, Pw, Ph, R, FMath::Max(1.f, Scale), bHover ? Fade(Accent, 0.9f) : FLinearColor(0.45f, 0.62f, 0.85f, 0.28f), bHover ? Fade(Accent, 0.6f) : FLinearColor(0.45f, 0.62f, 0.85f, 0.10f));
+	}
+	Pen.Flush(Canvas);
+	if (!Label.IsEmpty())
+	{
+		// short buttons (tabs, + and -) centred, long ones left like a list
+		const float Size = H > 40.f ? 23.f : 18.f, Tw = HudText::Width(Label, Size * Scale, EWeight::SemiBold) / Scale;
+		const float Fit = FMath::Min(1.f, (W - 16.f) / FMath::Max(Tw, 1.f));
+		const bool bCentre = W < 200.f;
+		HudText::Draw(Canvas, Label, (bCentre ? X + W * 0.5f : X + (H > 40.f ? 22.f : 14.f)) * Scale, (Y + H * 0.5f) * Scale, Size * Fit * Scale, bActive ? Ink : White, EWeight::SemiBold, bCentre ? 0.5f : 0.f);
+	}
 	if (!Id.IsNone())
 	{
 		AddHitBox(FVector2D(X * Scale, Y * Scale), FVector2D(W * Scale, H * Scale), Id, true);
 		Items.Add({ Id, FVector2D(X, Y), FVector2D(W, H) });
 	}
+}
+
+void AFlightHUD::Toast(const FString& S, const FLinearColor& C, float Alpha)
+{
+	const float W = Canvas->ClipX / Scale, Px = 23.f, Tw = HudText::Width(S, Px * Scale, EWeight::SemiBold) / Scale;
+	Panel(W * 0.5f - Tw * 0.5f - 30.f, ToastY, Tw + 60.f, 48.f, 0.86f * Alpha);
+	FCanvasPen Pen;
+	Pen.RoundBox((W * 0.5f - Tw * 0.5f - 16.f) * Scale, (ToastY + 14.f) * Scale, 4.f * Scale, 20.f * Scale, 2.f * Scale, Fade(C, Alpha));
+	Pen.Flush(Canvas);
+	HudText::Draw(Canvas, S, (W * 0.5f + 4.f) * Scale, (ToastY + 24.f) * Scale, Px * Scale, Fade(White, Alpha), EWeight::SemiBold, 0.5f);
+	ToastY += 58.f;
+}
+
+float AFlightHUD::Chip(const FString& S, float Right, float Yc, const FLinearColor& C)
+{
+	const float Px = 17.f, W = HudText::Width(S, Px * Scale, EWeight::Bold, Scale) / Scale + 26.f;
+	FCanvasPen Pen;
+	Pen.RoundBox((Right - W) * Scale, (Yc - 15.f) * Scale, W * Scale, 30.f * Scale, 15.f * Scale, C);
+	Pen.Flush(Canvas);
+	HudText::Draw(Canvas, S, (Right - W * 0.5f) * Scale, Yc * Scale, Px * Scale, C.R > 0.9f && C.G < 0.2f ? White : Ink, EWeight::Bold, 0.5f, 0.f, Scale);
+	return Right - W - 8.f;
+}
+
+void AFlightHUD::Stat(const TCHAR* Name, const FString& Value, float X, float Y, const FLinearColor& C, const TCHAR* Unit)
+{
+	HudText::Draw(Canvas, Name, X * Scale, Y * Scale, 14.f * Scale, Dim, EWeight::SemiBold, 0.f, 0.f, 0.8f * Scale);
+	HudText::DrawNumber(Canvas, Value, X * Scale, (Y + 25.f) * Scale, 26.f * Scale, C);
+	if (Unit) HudText::Draw(Canvas, Unit, (X + 5.f) * Scale + HudText::NumberWidth(Value, 26.f * Scale), (Y + 28.f) * Scale, 15.f * Scale, Dim, EWeight::Medium);
+}
+
+void AFlightHUD::Gauge(float Cx, float Cy, float Value, float Max, const FString& Number, const TCHAR* Unit, float RedFrom, bool bHot)
+{
+	const FVector2D O(Cx * Scale, Cy * Scale);
+	const float R = 74.f * Scale, W = 11.f * Scale, From = -130.f, Span = 260.f;
+	const float T = FMath::Clamp(Value / FMath::Max(Max, 0.001f), 0.f, 1.f);
+	FCanvasPen Pen;
+	Pen.Arc(O, R, W, From, From + Span, FLinearColor(0.35f, 0.5f, 0.7f, 0.16f), FLinearColor(0.35f, 0.5f, 0.7f, 0.16f));
+	if (RedFrom < Max) Pen.Arc(O, R + 10.f * Scale, 3.f * Scale, From + Span * RedFrom / Max, From + Span, Warn, Warn);
+	const bool bRed = Value >= RedFrom || bHot;
+	if (T > 0.004f)
+	{
+		const FLinearColor C0 = bRed ? AccentDeep : FLinearColor(0.02f, 0.30f, 0.85f), C1 = bRed ? Warn : FLinearColor(0.10f, 0.85f, 1.f);
+		const float End = From + Span * T;
+		Pen.Arc(O, R, W, From, End, C0, C1);
+		auto Dir = [](float Deg) { const double A = FMath::DegreesToRadians(double(Deg)); return FVector2D(FMath::Sin(A), -FMath::Cos(A)); };
+		Pen.Disk(O + Dir(From) * R, W * 0.5f, C0);
+		Pen.Disk(O + Dir(End) * R, W * 0.5f, C1);
+		Pen.Disk(O + Dir(End) * R, W * 0.24f, White);
+	}
+	for (int32 i = 0; i <= 10; ++i)
+	{
+		const double A = FMath::DegreesToRadians(double(From + Span * i / 10.f));
+		const FVector2D D(FMath::Sin(A), -FMath::Cos(A));
+		Pen.Line(O + D * (R - 12.f * Scale), O + D * (R - (i % 5 ? 16.f : 20.f) * Scale), Fade(White, i % 5 ? 0.30f : 0.65f), 1.6f * Scale);
+	}
+	Pen.Flush(Canvas);
+	const float Px = Number.Len() > 3 ? 38.f : 48.f;
+	HudText::DrawNumber(Canvas, Number, Cx * Scale, (Cy - 2.f) * Scale, Px * Scale, White, EWeight::Bold, 0.5f);
+	HudText::Draw(Canvas, Unit, Cx * Scale, (Cy + 33.f) * Scale, 16.f * Scale, Dim, EWeight::SemiBold, 0.5f);
+}
+
+void AFlightHUD::DrawCompass(float Heading)
+{
+	const float Cx = Canvas->ClipX / Scale * 0.5f, Y = 20.f, Half = 210.f, PerDeg = 4.2f;
+	Panel(Cx - Half - 14.f, Y, 2.f * Half + 28.f, 48.f, 0.62f);
+	FCanvasPen Pen;
+	auto EdgeFade = [&](float Dx) { return FMath::Clamp((Half - FMath::Abs(Dx)) / 60.f, 0.f, 1.f) * FMath::Clamp((FMath::Abs(Dx) - 30.f) / 14.f, 0.f, 1.f); };
+	for (int32 k = FMath::CeilToInt((Heading - Half / PerDeg) / 5.f); k * 5 <= Heading + Half / PerDeg; ++k)
+	{
+		const float Dx = (k * 5 - Heading) * PerDeg, A = EdgeFade(Dx);
+		const int32 Deg = ((k * 5) % 360 + 360) % 360;
+		Pen.Line(FVector2D(Cx + Dx, Y + 47.f) * Scale, FVector2D(Cx + Dx, Y + (Deg % 15 ? 41.f : 37.f)) * Scale, Fade(White, A * (Deg % 15 ? 0.35f : 0.75f)), 1.5f * Scale);
+		if (Deg % 30 == 0)
+		{
+			const bool bMain = Deg % 90 == 0;
+			static const TCHAR* Names[4] = { TEXT("N"), TEXT("O"), TEXT("S"), TEXT("W") };
+			HudText::Draw(Canvas, bMain ? FString(Names[Deg / 90]) : FString::FromInt(Deg), (Cx + Dx) * Scale, (Y + 20.f) * Scale, (bMain ? 21.f : 16.f) * Scale, Fade(bMain ? Accent : White, A), bMain ? EWeight::Bold : EWeight::Medium, 0.5f);
+		}
+	}
+	Pen.Convex({ FVector2D(Cx, Y + 40.f) * Scale, FVector2D(Cx + 6.f, Y + 48.f) * Scale, FVector2D(Cx - 6.f, Y + 48.f) * Scale }, Accent);
+	Pen.Flush(Canvas);
+	HudText::DrawNumber(Canvas, FString::Printf(TEXT("%03d"), (FMath::RoundToInt(Heading) % 360 + 360) % 360), Cx * Scale, (Y + 21.f) * Scale, 26.f * Scale, White, EWeight::Bold, 0.5f);
 }
 
 void AFlightHUD::DrawHUD()
@@ -178,6 +296,7 @@ void AFlightHUD::DrawHUD()
 
 	if (P->IsMenuOpen())
 	{
+		ToastY = 16.f;
 		Items.Reset();
 		DrawMenu(P);
 		DrawCalibrationNote(P);
@@ -185,6 +304,7 @@ void AFlightHUD::DrawHUD()
 		return;
 	}
 	bNavReady = false;
+	ToastY = 84.f;
 	if (P->IsJet() && P->InCockpitView()) DrawJetHud(P);
 	if (P->Input.WasPressed("toggle_legend")) ToggleLegend();
 	if (P->bHudVisible) DrawInstruments(P);
@@ -201,47 +321,96 @@ void AFlightHUD::DrawDamageNote(ACessnaPawn* P)
 	const FString Button = P->Input.ButtonText("reset");
 	if (Key.IsEmpty()) Key = Button;
 	else if (!Button.IsEmpty()) Key += TEXT(" / ") + Button;
-	const FString S = Key.IsEmpty() ? FString(TEXT("Beschaedigt     Esc: Menue, dann neu starten")) : Key + TEXT(": Abbrechen und neu starten");
-	const float W = Canvas->ClipX / Scale;
-	Panel(W * 0.5f - 270, 36, 540, 46, 0.5f);
-	FitText(S, W * 0.5f - 250, 44, 500, FLinearColor::White, 1.2f);
+	const FString S = Key.IsEmpty() ? FString(TEXT("Beschädigt     Esc: Menü, dann neu starten")) : Key + TEXT(": Abbrechen und neu starten");
+	Toast(S, Warn);
 }
 
 void AFlightHUD::DrawCalibrationNote(ACessnaPawn* P)
 {
 	const FFlightControlsInput& In = P->Input;
 	if (In.CalibrationTime <= -3.f) return;
-	const float X = Canvas->ClipX / Scale * 0.5f - 300.f;
-	Panel(X, 40, 600, 60, 0.7f);
 	const bool bWheel = In.GetDevices().Num() > 0;
-	Text(!bWheel ? TEXT("Kein Lenkrad gefunden") : In.CalibrationTime > 0.f ? TEXT("Pedale loslassen ...") : TEXT("Pedale sind neu eingelernt"),
-		X + 20, 54, !bWheel || In.CalibrationTime > 0.f ? Accent : Good, 1.3f);
+	Toast(!bWheel ? TEXT("Kein Lenkrad gefunden") : In.CalibrationTime > 0.f ? TEXT("Pedale loslassen ...") : TEXT("Pedale sind neu eingelernt"),
+		!bWheel || In.CalibrationTime > 0.f ? Accent : Good);
+}
+
+void AFlightHUD::DrawCraftIcon(ECraft Craft, float Cx, float Cy, float Size, const FLinearColor& C)
+{
+	// seen from above, the jeep and the walker from the side; unit square -1..1
+	FCanvasPen Pen;
+	auto At = [&](float X, float Y) { return FVector2D(Cx + X * Size, Cy + Y * Size) * Scale; };
+	auto Shape = [&](std::initializer_list<FVector2f> Pts, bool bMirror)
+	{
+		TArray<FVector2D> P, Q;
+		for (const FVector2f& V : Pts) { P.Add(At(V.X, V.Y)); Q.Add(At(-V.X, V.Y)); }
+		Pen.Convex(P, C);
+		if (bMirror) Pen.Convex(Q, C);
+	};
+	const float Lw = Size * Scale;
+	switch (Craft)
+	{
+	case ECraft::Jet:
+		Shape({ { 0, -1.f }, { 0.11f, -0.62f }, { 0.15f, 0.85f }, { -0.15f, 0.85f }, { -0.11f, -0.62f } }, false);
+		Shape({ { 0.13f, -0.25f }, { 0.82f, 0.62f }, { 0.82f, 0.74f }, { 0.13f, 0.74f } }, true);
+		Shape({ { 0.10f, -0.62f }, { 0.36f, -0.42f }, { 0.36f, -0.34f }, { 0.10f, -0.42f } }, true);
+		break;
+	case ECraft::Jeep:
+		Shape({ { -0.95f, 0.f }, { 0.95f, 0.f }, { 0.95f, 0.38f }, { -0.95f, 0.38f } }, false);
+		Pen.Line(At(-0.80f, 0.f), At(-0.72f, -0.52f), C, 0.09f * Lw);
+		Pen.Line(At(-0.76f, -0.52f), At(0.18f, -0.52f), C, 0.11f * Lw);
+		Pen.Line(At(0.14f, -0.52f), At(0.34f, 0.f), C, 0.09f * Lw);
+		Pen.Disk(At(-0.55f, 0.42f), 0.27f * Lw, C);
+		Pen.Disk(At(0.55f, 0.42f), 0.27f * Lw, C);
+		break;
+	case ECraft::Walker:
+		Pen.Disk(At(0.05f, -0.76f), 0.19f * Lw, C);
+		Pen.Line(At(0.f, -0.48f), At(-0.04f, 0.12f), C, 0.26f * Lw);
+		Pen.Line(At(-0.02f, 0.08f), At(0.30f, 0.50f), C, 0.16f * Lw);
+		Pen.Line(At(0.30f, 0.46f), At(0.28f, 0.95f), C, 0.15f * Lw);
+		Pen.Line(At(-0.04f, 0.08f), At(-0.20f, 0.52f), C, 0.16f * Lw);
+		Pen.Line(At(-0.18f, 0.50f), At(-0.50f, 0.88f), C, 0.15f * Lw);
+		Pen.Line(At(0.f, -0.44f), At(0.36f, -0.10f), C, 0.12f * Lw);
+		Pen.Line(At(0.f, -0.44f), At(-0.36f, -0.06f), C, 0.12f * Lw);
+		break;
+	default:
+	{
+		// Cessna; the model plane smaller, with its propeller turning circle
+		const float K = Craft == ECraft::Toy ? 0.78f : 1.f;
+		Shape({ { 0.f, -0.82f * K }, { 0.13f * K, -0.70f * K }, { 0.13f * K, 0.05f * K }, { 0.05f * K, 0.80f * K }, { -0.05f * K, 0.80f * K }, { -0.13f * K, 0.05f * K }, { -0.13f * K, -0.70f * K } }, false);
+		Shape({ { -1.f * K, -0.38f * K }, { 1.f * K, -0.38f * K }, { 0.94f * K, -0.10f * K }, { -0.94f * K, -0.10f * K } }, false);
+		Shape({ { -0.36f * K, 0.60f * K }, { 0.36f * K, 0.60f * K }, { 0.32f * K, 0.78f * K }, { -0.32f * K, 0.78f * K } }, false);
+		Pen.Line(At(-0.34f * K, -0.84f * K), At(0.34f * K, -0.84f * K), C, 0.07f * Lw);
+		if (Craft == ECraft::Toy) Pen.Arc(At(0.f, 0.f), 0.98f * Lw, 0.05f * Lw, 0.f, 360.f, Fade(C, 0.5f), Fade(C, 0.5f));
+	}
+	}
+	Pen.Flush(Canvas);
 }
 
 void AFlightHUD::AircraftButtons(ACessnaPawn* P, float X, float Y)
 {
-	Text(CraftInfo(P->Craft()).Name, X, Y + 5, Accent, 1.15f);
-	Button(TEXT("Anderes Flugzeug oder Fahrzeug"), "page_choose", X + 230, Y, 330, 34);
+	DrawCraftIcon(P->Craft(), X + 20, Y + 17, 19, Accent);
+	Label(CraftInfo(P->Craft()).Name, X + 52, Y + 17, 26, White, true);
+	Button(TEXT("Anderes Flugzeug oder Fahrzeug"), "page_choose", X + 260, Y, 330, 34);
 }
 
 void AFlightHUD::DrawChoosePage(ACessnaPawn* P, float X, float Y)
 {
-	Text(TEXT("Womit willst du los?"), X, Y, FLinearColor::White, 1.7f); Y += 58;
+	Label(TEXT("Womit willst du los?"), X, Y + 18, 36, White, true); Y += 56;
 	int32 Number = 1;
 	for (const FCraftInfo& C : CraftList())
 	{
 		const bool bNow = C.Craft == P->Craft();
-		Button(TEXT(""), FName(*FString::Printf(TEXT("craft_%s"), C.Key)), X, Y, 840, 82, bNow);
-		const FLinearColor Ink = bNow ? FLinearColor::Black : FLinearColor::White;
-		Text(FString::Printf(TEXT("%d"), Number++), X + 18, Y + 20, bNow ? FLinearColor::Black : Accent, 1.7f, false);
-		Text(C.Name, X + 66, Y + 9, Ink, 1.5f, false);
-		Text(C.About, X + 66, Y + 48, Ink, 0.95f, false);
-		Y += 96;
+		Button(TEXT(""), FName(*FString::Printf(TEXT("craft_%s"), C.Key)), X, Y, 840, 86, bNow);
+		DrawCraftIcon(C.Craft, X + 56, Y + 43, 31, bNow ? Ink : Accent);
+		Label(C.Name, X + 112, Y + 30, 28, bNow ? Ink : White, true);
+		Label(C.About, X + 112, Y + 61, 18, bNow ? Ink : Dim);
+		Label(FString::FromInt(Number++), X + 812, Y + 43, 34, bNow ? Fade(Ink, 0.6f) : Fade(Dim, 0.6f), true, 1.f);
+		Y += 98;
 	}
-	Y += 6;
-	Text(TEXT("Maus: anklicken     Tastatur: Pfeiltasten und Enter, oder die Zahl"), X, Y, Dim, 0.95f); Y += 28;
-	if (P->Input.WheelNames().Num() > 0) { Text(TEXT("Lenkrad: drehen oder Steuerkreuz, dann ein Knopf"), X, Y, Dim, 0.95f); Y += 28; }
-	Text(TEXT("Wechseln geht jederzeit: Esc, dann \"Anderes Flugzeug oder Fahrzeug\""), X, Y, Dim, 0.95f);
+	Y += 4;
+	Text(TEXT("Maus: anklicken     Tastatur: Pfeiltasten und Enter, oder die Zahl"), X, Y, Dim, 0.95f, false); Y += 28;
+	if (P->Input.WheelNames().Num() > 0) { Text(TEXT("Lenkrad: drehen oder Steuerkreuz, dann ein Knopf"), X, Y, Dim, 0.95f, false); Y += 28; }
+	Text(TEXT("Wechseln geht jederzeit: Esc, dann \"Anderes Flugzeug oder Fahrzeug\""), X, Y, Dim, 0.95f, false);
 }
 
 void AFlightHUD::NavigateMenu(ACessnaPawn* P)
@@ -302,9 +471,10 @@ void AFlightHUD::NavigateMenu(ACessnaPawn* P)
 	}
 	if (const FMenuItem* I = Items.FindByPredicate([this](const FMenuItem& It) { return It.Id == Focus; }))
 	{
-		const float X = I->Pos.X - 5, Y = I->Pos.Y - 5, W = I->Size.X + 10, H = I->Size.Y + 10, T = 4;
-		for (const FVector4f& R : { FVector4f(X, Y, W, T), FVector4f(X, Y + H - T, W, T), FVector4f(X, Y, T, H), FVector4f(X + W - T, Y, T, H) })
-			DrawRect(FLinearColor::White, R.X * Scale, R.Y * Scale, R.Z * Scale, R.W * Scale);
+		FCanvasPen Pen;
+		const float Pulse = 0.75f + 0.25f * FMath::Sin(float(FMath::Fmod(FPlatformTime::Seconds(), 100.0)) * 5.f);
+		Pen.RoundFrame((I->Pos.X - 5) * Scale, (I->Pos.Y - 5) * Scale, (I->Size.X + 10) * Scale, (I->Size.Y + 10) * Scale, 13.f * Scale, 3.f * Scale, Fade(White, Pulse), Fade(White, Pulse));
+		Pen.Flush(Canvas);
 	}
 	if (!Go.IsNone()) NotifyHitBoxClick(Go);
 }
@@ -358,13 +528,8 @@ void AFlightHUD::DrawJetHud(ACessnaPawn* P)
 	auto Label = [&](const FString& S, FVector2D G, float HeightCm, float Align)   // Align 0 left, 0.5 middle, 1 right
 	{
 		if (FMath::Abs(G.X) > Hw || FMath::Abs(G.Y) > Hh) return;
-		UFont* F = GEngine->GetLargeFont();
-		float W = 0.f, H = 0.f;
-		GetTextSize(S, W, H, F, 1.f);
-		const float K = HeightCm * PxCm / FMath::Max(H, 1.f);
 		const FVector2D Q = Screen(G);
-		DrawText(S, FLinearColor(0.f, 0.05f, 0.f, 0.55f), Q.X - W * K * Align + 1.5f, Q.Y - H * K * 0.5f + 1.5f, F, K);   // readable over bright grass
-		DrawText(S, Col, Q.X - W * K * Align, Q.Y - H * K * 0.5f, F, K);
+		HudText::Draw(Canvas, S, Q.X, Q.Y, HeightCm * PxCm * 0.95f, Col, EWeight::SemiBold, Align, 0.7f);   // dark edge: readable over bright grass
 	};
 
 	float Roll, Pitch, Heading;
@@ -422,7 +587,7 @@ void AFlightHUD::DrawJetHud(ACessnaPawn* P)
 	Label(FString::Printf(TEXT("A %.0f"), M.AlphaDeg), FVector2D(-Tx, Y - 8.0), 1.05f, 0.f);
 	Label(FString::Printf(TEXT("R %.0f"), FMath::Max(P->AltitudeAglM, 0.f) * 3.2808f), FVector2D(Tx, Y - 5.4), 1.05f, 1.f);
 	if (M.Afterburner > 0.05f) Label(TEXT("NB"), FVector2D(Tx, Y - 6.7), 1.05f, 1.f);
-	if (M.GearActual > 0.01f) Label(M.GearActual > 0.99f ? TEXT("FAHRWERK") : TEXT("FW LAEUFT"), FVector2D(Tx, Y - 8.0), 1.05f, 1.f);
+	if (M.GearActual > 0.01f) Label(M.GearActual > 0.99f ? TEXT("FAHRWERK") : TEXT("FW LÄUFT"), FVector2D(Tx, Y - 8.0), 1.05f, 1.f);
 	if (M.AirbrakeActual > 0.05f) Label(TEXT("BREMSE"), FVector2D(Tx, Y - 9.2), 1.05f, 1.f);
 	// heading scale along the top
 	const double Ht = Hh - 2.2;
@@ -435,49 +600,52 @@ void AFlightHUD::DrawJetHud(ACessnaPawn* P)
 		Seg(FVector2D(Hx, Ht - 0.1), FVector2D(Hx, Ht - (k % 2 ? 0.4 : 0.7)));
 	}
 	if (M.StallWarning > 0.5f && !M.bOnGround) Label(TEXT("ANSTELLWINKEL"), FVector2D(0, -4.0), 1.0f, 0.5f);
-	Pen.Flush(Canvas, SE_BLEND_Translucent);
+	Pen.Flush(Canvas);
+}
+
+namespace
+{
+	constexpr float ClusterW = 470.f, ClusterH = 196.f, ClusterY = 1080.f - 24.f - ClusterH;
+	FString Signed(float V, int32 Digits = 0)
+	{
+		// no "-0"
+		const float Unit = Digits ? 10.f : 1.f, R = FMath::RoundToFloat(V * Unit) / Unit;
+		return R == 0.f ? FString(Digits ? TEXT("0.0") : TEXT("0")) : Digits ? FString::Printf(TEXT("%+.1f"), R) : FString::Printf(TEXT("%+.0f"), R);
+	}
+	FString Whole(float V) { return FString::FromInt(FMath::RoundToInt(V)); }
 }
 
 void AFlightHUD::DrawJeepPanels(ACessnaPawn* P)
 {
 	const FJeepModel& M = P->Model;
-	const float W = Canvas->ClipX / Scale, Y0 = 1080.f - 200, X1 = W - 440;
+	const float X1 = Canvas->ClipX / Scale - 24.f - ClusterW;
 	float Roll, Pitch, Heading;
 	M.GetEulerDeg(Roll, Pitch, Heading);
-	Panel(20, Y0, 420, 180);
-	Text(FString::Printf(TEXT("%3.0f km/h"), FMath::Abs(M.SpeedKmh())), 36, Y0 + 10, FLinearColor::White, 1.8f);
-	Text(TEXT("Tempo"), 36, Y0 + 52, Dim, 0.8f);
-	Text(M.Gear < 0 ? FString(TEXT("R")) : FString::FromInt(M.Gear), 260, Y0 + 10, M.Gear < 0 ? Accent : FLinearColor::White, 1.8f);
-	Text(TEXT("Gang"), 260, Y0 + 52, Dim, 0.8f);
-	Text(FString::Printf(TEXT("Steigung %+3.0f Grad"), Pitch), 36, Y0 + 84);
-	Text(FString::Printf(TEXT("Schraeglage %+3.0f"), Roll), 220, Y0 + 84);
-	Text(FString::Printf(TEXT("Hoehe %4.0f m"), -M.PosNed.Z), 36, Y0 + 114);
-	Text(FString::Printf(TEXT("Richtung %03.0f"), Heading), 220, Y0 + 114);
-	Panel(X1, Y0, 420, 180);
-	Text(FString::Printf(TEXT("Gas %3.0f %%   %4.0f U/min"), M.Controls.Throttle * 100.f, M.EngineRpm), X1 + 16, Y0 + 12);
-	Text(M.Controls.bParkingBrake ? TEXT("HANDBREMSE") : M.Controls.Brake > 0.05f ? TEXT("Bremse") : TEXT(""), X1 + 16, Y0 + 42, M.Controls.bParkingBrake ? Warn : Accent);
-	if (M.Tipped > 0.5f)
-	{
-		Panel(W * 0.5f - 270, 36, 540, 46, 0.5f);
-		FitText(P->Input.KeyText("flaps_up") + TEXT(": Jeep aufrichten (geht gleich von selbst)"), W * 0.5f - 250, 44, 500, FLinearColor::White, 1.2f);
-	}
+	Panel(24, ClusterY, ClusterW, ClusterH, 0.72f);
+	const float Kmh = FMath::Abs(M.SpeedKmh());
+	Gauge(24 + 104, ClusterY + 104, Kmh, 160.f, Whole(Kmh), TEXT("km/h"), 1.0e6f);
+	const float C1 = 24 + 216, C2 = 24 + 344;
+	Stat(TEXT("STEIGUNG"), Signed(Pitch), C1, ClusterY + 42, White, TEXT("Grad"));
+	Stat(TEXT("SCHRÄGLAGE"), Signed(Roll), C2, ClusterY + 42, White, TEXT("Grad"));
+	Stat(TEXT("HÖHE"), Whole(-M.PosNed.Z), C1, ClusterY + 118, White, TEXT("m"));
+	Panel(X1, ClusterY, ClusterW, ClusterH, 0.72f);
+	Gauge(X1 + ClusterW - 104, ClusterY + 104, M.EngineRpm, 6000.f, Whole(M.EngineRpm), TEXT("U/min"), 5000.f);
+	Stat(TEXT("GANG"), M.Gear < 0 ? FString(TEXT("R")) : FString::FromInt(M.Gear), X1 + 24, ClusterY + 42, M.Gear < 0 ? Accent : White);
+	Stat(TEXT("GAS"), Whole(M.Controls.Throttle * 100.f), X1 + 146, ClusterY + 42, White, TEXT("%"));
+	if (M.Controls.bParkingBrake) ChipX = Chip(TEXT("HANDBREMSE"), ChipX, ClusterY - 24, Warn);
+	else if (M.Controls.Brake > 0.05f) ChipX = Chip(TEXT("BREMSE"), ChipX, ClusterY - 24, Accent);
+	if (M.Tipped > 0.5f) Toast(P->Input.KeyText("flaps_up") + TEXT(": Jeep aufrichten (geht gleich von selbst)"), Accent);
 }
 
 void AFlightHUD::DrawWalkPanel(ACessnaPawn* P)
 {
 	const FWalkModel& M = P->Model;
-	const float W = Canvas->ClipX / Scale, Y0 = 1080.f - 200, X1 = W - 440;
-	Panel(20, Y0, 420, 180);
-	Text(FString::Printf(TEXT("%2.0f km/h"), M.VelBody.Size() * 3.6f), 36, Y0 + 10, FLinearColor::White, 1.8f);
-	Text(M.bSwimming ? TEXT("schwimmt") : M.WaterDepth > 0.1f ? TEXT("watet") : M.Mud > 0.4f ? TEXT("Sumpf") : TEXT("Tempo"), 36, Y0 + 52, Dim, 0.8f);
-	Text(FString::Printf(TEXT("Hoehe %.0f m"), FMath::Max(-(M.PosNed.Z + FWalkModel::BodyCentre), 0.0)), 36, Y0 + 84);
-	Text(FString::Printf(TEXT("Richtung %03.0f"), FRotator::ClampAxis(M.Walk.HeadingDeg)), 220, Y0 + 84);
-	Panel(X1, Y0, 420, 180);
-	if (P->CanGetIn())
-	{
-		Panel(W * 0.5f - 170, 36, 340, 46, 0.5f);
-		FitText(P->Input.KeyText("use") + TEXT(": Einsteigen"), W * 0.5f - 150, 44, 300, FLinearColor::White, 1.2f);
-	}
+	Panel(24, ClusterY, ClusterW - 60, ClusterH, 0.72f);
+	const float Kmh = M.VelBody.Size() * 3.6f;
+	Gauge(24 + 104, ClusterY + 104, Kmh, 30.f, Whole(Kmh), TEXT("km/h"), 1.0e6f);
+	Stat(TEXT("HÖHE"), Whole(FMath::Max(-(M.PosNed.Z + FWalkModel::BodyCentre), 0.0)), 24 + 216, ClusterY + 42, White, TEXT("m"));
+	if (const TCHAR* Ground = M.bSwimming ? TEXT("schwimmt") : M.WaterDepth > 0.1f ? TEXT("watet") : M.Mud > 0.4f ? TEXT("Sumpf") : nullptr) Stat(TEXT("UNTERGRUND"), Ground, 24 + 216, ClusterY + 118, Accent);
+	if (P->CanGetIn()) Toast(P->Input.KeyText("use") + TEXT(": Einsteigen"), Accent);
 }
 
 void AFlightHUD::DrawInstruments(ACessnaPawn* P)
@@ -485,6 +653,7 @@ void AFlightHUD::DrawInstruments(ACessnaPawn* P)
 	const FFlightModel& M = P->Model;
 	float Roll, Pitch, Heading;
 	M.GetEulerDeg(Roll, Pitch, Heading);
+	if (P->IsWalker()) Heading = FRotator::ClampAxis(static_cast<const FWalkModel&>(P->Model).Walk.HeadingDeg);
 	const float W = Canvas->ClipX / Scale;
 	const float H = 1080.f;
 
@@ -492,97 +661,103 @@ void AFlightHUD::DrawInstruments(ACessnaPawn* P)
 	HintTimer += GetWorld()->GetDeltaSeconds();
 	const float LegendAlpha = bLegendPinned ? 1.f : FMath::Clamp(15.f - HintTimer, 0.f, 1.f);
 	if (LegendAlpha > 0.f) DrawLegend(P, LegendAlpha);
+	// The heading along the top; the jet's own head-up display has one, and the wide legend needs the room.
+	const bool bWideLegend = LegendAlpha > 0.f && P->Input.WheelNames().Num() > 0;
+	if (!bWideLegend && !(P->IsJet() && P->InCockpitView())) DrawCompass(Heading);
 
-	const float Y0 = H - 200;
-	const float X1 = W - 440;
+	const float Y0 = ClusterY, X1 = W - 24.f - ClusterW;
+	ChipX = W - 24.f;
 	if (P->IsWalker()) DrawWalkPanel(P);
 	else if (P->IsJeep()) DrawJeepPanels(P);
 	else
 	{
-	// Primary flight data, bottom left.
-	Panel(20, Y0, 420, 180);
-	if (P->IsToy())
-	{
-		Text(FString::Printf(TEXT("%2.0f km/h"), M.IasMs * 3.6f), 36, Y0 + 10, FLinearColor::White, 1.8f);
-		Text(TEXT("Tempo"), 36, Y0 + 52, Dim, 0.8f);
-		Text(FString::Printf(TEXT("%.1f m"), FMath::Max(P->AltitudeAglM, 0.f)), 220, Y0 + 10, FLinearColor::White, 1.8f);
-		Text(TEXT("ueber dem Boden"), 220, Y0 + 52, Dim, 0.8f);
-		Text(FString::Printf(TEXT("Meereshoehe %.0f m"), -M.PosNed.Z), 36, Y0 + 84);
-		Text(FString::Printf(TEXT("Kurs %03.0f"), Heading), 36, Y0 + 114);
-	}
-	else
-	{
-	Text(FString::Printf(TEXT("%3.0f kt"), M.IasMs * 1.9438f), 36, Y0 + 10, FLinearColor::White, 1.8f);
-	Text(TEXT("Fahrt"), 36, Y0 + 52, Dim, 0.8f);
-	Text(FString::Printf(TEXT("%5.0f ft"), -M.PosNed.Z * 3.2808f), 220, Y0 + 10, FLinearColor::White, 1.8f);
-	Text(TEXT("Hoehe (MSL)"), 220, Y0 + 52, Dim, 0.8f);
-	Text(FString::Printf(TEXT("VS %+5.0f fpm"), P->VerticalSpeedMs * 196.85f), 36, Y0 + 84);
-	Text(FString::Printf(TEXT("HDG %03.0f"), Heading), 220, Y0 + 84);
-	Text(FString::Printf(TEXT("AGL %4.0f ft"), FMath::Max(P->AltitudeAglM, 0.f) * 3.2808f), 36, Y0 + 114);
-	Text(FString::Printf(TEXT("Lage %+3.0f / %+3.0f"), Pitch, Roll), 220, Y0 + 114);
-	Text(FString::Printf(TEXT("AoA %+4.1f"), M.AlphaDeg), 36, Y0 + 144, Dim, 0.9f);
+		// Primary flight data, bottom left: speed dial and the numbers beside it.
+		const float C1 = 24 + 216, C2 = 24 + 344, R1 = Y0 + 32, R2 = Y0 + 86, R3 = Y0 + 140;
+		Panel(24, Y0, ClusterW, ClusterH, 0.72f);
+		if (P->IsToy())
+		{
+			const float Kmh = M.IasMs * 3.6f;
+			Gauge(24 + 104, Y0 + 104, Kmh, 60.f, Whole(Kmh), TEXT("km/h"), 1.0e6f);
+			Stat(TEXT("ÜBER DEM BODEN"), FString::Printf(TEXT("%.1f"), FMath::Max(P->AltitudeAglM, 0.f)), C1, Y0 + 42, White, TEXT("m"));
+			Stat(TEXT("MEERESHÖHE"), Whole(-M.PosNed.Z), C1, Y0 + 118, White, TEXT("m"));
+		}
+		else
+		{
+			const float Kt = M.IasMs * 1.9438f;
+			Gauge(24 + 104, Y0 + 104, Kt, P->IsJet() ? 800.f : 180.f, Whole(Kt), TEXT("Knoten"), P->IsJet() ? 1.0e6f : 158.f);
+			Stat(TEXT("HÖHE"), Whole(-M.PosNed.Z * 3.2808f), C1, R1, White, TEXT("ft"));
+			Stat(TEXT("STEIGEN"), Signed(FMath::RoundToFloat(P->VerticalSpeedMs * 19.685f) * 10.f), C2, R1, White, TEXT("ft/min"));
+			Stat(TEXT("ÜBER GRUND"), Whole(FMath::Max(P->AltitudeAglM, 0.f) * 3.2808f), C1, R2, White, TEXT("ft"));
+			Stat(TEXT("ANSTELLW."), Signed(M.AlphaDeg, 1), C2, R2);
+			Stat(TEXT("NASE"), Signed(Pitch), C1, R3, White, TEXT("Grad"));
+			Stat(TEXT("NEIGUNG"), Signed(Roll), C2, R3, White, TEXT("Grad"));
+		}
+
+		// Engine / config, bottom right, mirrored.
+		const float D1 = X1 + 24, D2 = X1 + 146, Gx = X1 + ClusterW - 104;
+		Panel(X1, Y0, ClusterW, ClusterH, 0.72f);
+		const float Gas = M.Controls.Throttle * 100.f;
+		if (const FJetModel* J = P->Model.Jet())
+		{
+			const bool bBurner = J->Afterburner > 0.05f;
+			Gauge(Gx, Y0 + 104, M.EngineRpm, 110.f, Whole(M.EngineRpm), TEXT("% N"), 1.0e6f, bBurner);
+			Stat(TEXT("GAS"), Whole(Gas), D1, R1, White, TEXT("%"));
+			const bool bMoves = J->GearActual > 0.01f && J->GearActual < 0.99f;
+			Stat(TEXT("FAHRWERK"), bMoves ? TEXT("fährt") : J->GearActual > 0.5f ? TEXT("aus") : TEXT("ein"), D2, R1, bMoves ? Accent : White);
+			Stat(TEXT("MACH"), FString::Printf(TEXT("%.2f"), J->Mach), D1, R2);
+			Stat(TEXT("LAST"), FString::Printf(TEXT("%.1f"), J->LoadFactor), D2, R2, J->LoadFactor > 7.5f ? Warn : White, TEXT("g"));
+			if (bBurner) ChipX = Chip(TEXT("NACHBRENNER"), ChipX, Y0 - 24, Accent);
+		}
+		else if (P->IsToy()) Gauge(Gx, Y0 + 104, Gas, 100.f, Whole(Gas), TEXT("% Gas"), 1.0e6f);
+		else
+		{
+			Gauge(Gx, Y0 + 104, M.EngineRpm, 3000.f, Whole(M.EngineRpm), TEXT("U/min"), 2700.f);
+			Stat(TEXT("GAS"), Whole(Gas), D1, R1, White, TEXT("%"));
+			Stat(TEXT("KLAPPEN"), Whole(M.FlapsActual * 30.f), D2, R1, M.FlapsActual > 0.02f ? Accent : White, TEXT("Grad"));
+			Stat(TEXT("HÖHENRUDER"), Signed(M.Controls.Elevator * 100.f), D1, R2, White, TEXT("%"));
+			Stat(TEXT("TRIMMUNG"), Signed(M.Controls.Trim * 100.f), D2, R2, White, TEXT("%"));
+		}
+		if (M.Controls.bParkingBrake) ChipX = Chip(TEXT("PARKBREMSE"), ChipX, Y0 - 24, Warn);
+		else if (M.Controls.Brake > 0.05f) ChipX = Chip(P->IsJet() && !M.bOnGround ? TEXT("LUFTBREMSE") : TEXT("BREMSE"), ChipX, Y0 - 24, Accent);
 	}
 
-	// Engine / config, bottom right.
-	Panel(X1, Y0, 420, 180);
-	if (const FJetModel* J = P->Model.Jet())
-	{
-		Text(FString::Printf(TEXT("Gas %3.0f %%   %3.0f %% N"), M.Controls.Throttle * 100.f, M.EngineRpm), X1 + 16, Y0 + 12);
-		if (J->Afterburner > 0.05f) Text(TEXT("NACHBRENNER"), X1 + 250, Y0 + 12, Accent);
-		Text(J->GearActual > 0.99f ? TEXT("Fahrwerk aus") : J->GearActual < 0.01f ? TEXT("Fahrwerk ein") : TEXT("Fahrwerk faehrt"), X1 + 16, Y0 + 42,
-			J->GearActual > 0.01f && J->GearActual < 0.99f ? Accent : FLinearColor::White);
-		Text(FString::Printf(TEXT("Mach %.2f"), J->Mach), X1 + 220, Y0 + 42);
-		Text(FString::Printf(TEXT("%.1f g"), J->LoadFactor), X1 + 16, Y0 + 72);
-	}
-	else if (P->IsToy())
-	{
-		Text(FString::Printf(TEXT("Gas %3.0f %%"), M.Controls.Throttle * 100.f), X1 + 16, Y0 + 12);
-	}
-	else
-	{
-		Text(FString::Printf(TEXT("Gas %3.0f %%   %4.0f U/min"), M.Controls.Throttle * 100.f, M.EngineRpm), X1 + 16, Y0 + 12);
-		Text(FString::Printf(TEXT("Klappen %2.0f Grad"), M.FlapsActual * 30.f), X1 + 16, Y0 + 42);
-		Text(FString::Printf(TEXT("Trimmung %+4.0f %%"), M.Controls.Trim * 100.f), X1 + 220, Y0 + 42);
-		Text(FString::Printf(TEXT("Hoehenruder %+4.0f %%"), M.Controls.Elevator * 100.f), X1 + 16, Y0 + 72);
-	}
-	Text(M.Controls.bParkingBrake ? TEXT("PARKBREMSE") : (M.Controls.Brake > 0.05f ? (P->IsJet() && !M.bOnGround ? TEXT("Luftbremse") : TEXT("Bremse")) : TEXT("")), X1 + 220, Y0 + 72,
-		M.Controls.bParkingBrake ? Warn : Accent);
-	}
+	// Seat, camera and frame rate: two small lines at the bottom of the right panel.
+	if (P->IsWalker()) Panel(X1 + 200, Y0 + 124, ClusterW - 200, ClusterH - 124, 0.72f);
+	const float Sx = X1 + (P->IsWalker() ? 224.f : 24.f);
 	if (P->Telemetry)
 	{
 		const FSpeedSeatTelemetry& T = *P->Telemetry;
 		const bool bOk = T.bEnabled && T.bLastSendOk;
-		Text(bOk ? FString::Printf(TEXT("SpeedSeat: sendet (seitl. %+.2f, vorn %+.2f)"), T.LastLateral, T.LastLongitudinal)
-			: TEXT("SpeedSeat: aus"), X1 + 16, Y0 + 104, bOk ? Good : Dim, 0.9f);
+		FCanvasPen Pen;
+		if (bOk) Pen.Disk(FVector2D(Sx + 5, Y0 + 148) * Scale, 9.f * Scale, Fade(Good, 0.25f));
+		Pen.Disk(FVector2D(Sx + 5, Y0 + 148) * Scale, 5.f * Scale, bOk ? Good : Dim);
+		Pen.Flush(Canvas);
+		const float Tw = Label(bOk ? TEXT("Sitz") : TEXT("Sitz aus"), Sx + 20, Y0 + 148, 16, bOk ? White : Dim);
+		if (bOk) HudText::DrawNumber(Canvas, FString::Printf(TEXT("%+.1f   %+.1f"), T.LastLateral, T.LastLongitudinal), (Sx + 34 + Tw) * Scale, (Y0 + 148) * Scale, 16.f * Scale, Dim, EWeight::Medium);
 	}
-	Text(FString::Printf(TEXT("%s   %.0f fps   %s"), P->IsWalker() ? TEXT("Zu Fuss") : *CameraName(P->CameraMode), FpsSmoothed,
-		*FFlightGraphics::PresetNames()[FFlightGraphics::CurrentPreset()].ToString()), X1 + 16, Y0 + 140, Dim, 0.85f);
-	if (P->Input.bAutoRudder && P->Craft() == ECraft::Cessna)
-	{
-		Text(TEXT("Auto-Seitenruder"), X1 + 280, Y0 + 12, Dim, 0.8f);
-	}
-	if (P->bAutopilot)
-	{
-		Text(TEXT("AUTOPILOT (Demo)"), W * 0.5f - 90, 20, Accent);
-	}
+	Label(FString::Printf(TEXT("%s  ·  %.0f fps  ·  %s"), P->IsWalker() ? TEXT("Zu Fuß") : *CameraName(P->CameraMode), FpsSmoothed,
+		*FFlightGraphics::PresetNames()[FFlightGraphics::CurrentPreset()].ToString()), Sx, Y0 + 173, 15, Dim);
+	if (P->Input.bAutoRudder && P->Craft() == ECraft::Cessna) ChipX = Chip(TEXT("AUTO-SEITENRUDER"), ChipX, Y0 - 24, Dim);
+	if (P->bAutopilot) ChipX = Chip(TEXT("AUTOPILOT"), ChipX, Y0 - 24, Good);
 
 	// Elevator and trim bars beside the right panel (the paddles hold their position: you must see where it is)
 	if (P->Craft() == ECraft::Cessna)
 	{
-		const float Bx = X1 - 70, By = Y0, Bh = 180;
-		Panel(Bx, By, 56, Bh, 0.5f);
-		const float Cy = By + Bh * 0.5f;
-		DrawRect(FLinearColor(1, 1, 1, 0.25f), (Bx + 6) * Scale, Cy * Scale, 44 * Scale, 1.5f * Scale);
-		auto Bar = [&](float V, float X, const FLinearColor& Col)
+		const float Bw = 76, Bx = X1 - Bw - 12, Cy = Y0 + 84, Half = 62;
+		Panel(Bx, Y0, Bw, ClusterH, 0.72f);
+		FCanvasPen Pen;
+		auto Bar = [&](float V, float X, const TCHAR* Name, const FLinearColor& Col)
 		{
-			const float Len = FMath::Clamp(V, -1.f, 1.f) * (Bh * 0.5f - 12);
-			const float Top = Len > 0 ? Cy - Len : Cy;
-			DrawRect(Col, X * Scale, Top * Scale, 14 * Scale, FMath::Abs(Len) * Scale);
+			const float Len = FMath::Clamp(V, -1.f, 1.f) * Half, Top = Cy - FMath::Max(Len, 0.f), Hb = FMath::Abs(Len);
+			Pen.RoundBox((X - 6) * Scale, (Cy - Half - 4) * Scale, 12 * Scale, (2 * Half + 8) * Scale, 6 * Scale, FLinearColor(0.35f, 0.5f, 0.7f, 0.16f));
+			if (Hb > 0.5f) Pen.Box((X - 6) * Scale, Top * Scale, 12 * Scale, Hb * Scale, Fade(Col, 0.55f));
+			Pen.RoundBox((X - 11) * Scale, (Cy - Len - 3) * Scale, 22 * Scale, 6 * Scale, 3 * Scale, Col);
+			Label(Name, X, Y0 + 172, 14, Dim, true, 0.5f);
 		};
-		Bar(M.Controls.Elevator, Bx + 10, Accent);
-		Bar(M.Controls.Trim, Bx + 32, Good);
-		Text(TEXT("H"), Bx + 12, By + Bh - 22, Dim, 0.7f);
-		Text(TEXT("T"), Bx + 34, By + Bh - 22, Dim, 0.7f);
+		Bar(M.Controls.Elevator, Bx + 24, TEXT("HR"), Accent);
+		Bar(M.Controls.Trim, Bx + 52, TEXT("TR"), Good);
+		Pen.Line(FVector2D(Bx + 10, Cy) * Scale, FVector2D(Bx + Bw - 10, Cy) * Scale, Fade(White, 0.35f), Scale);
+		Pen.Flush(Canvas);
 	}
 
 	if (const AFlightEggs* Eg = AFlightEggs::Get(GetWorld()))
@@ -591,21 +766,24 @@ void AFlightHUD::DrawInstruments(ACessnaPawn* P)
 		if (EggMsgTimer > 0.f)
 		{
 			EggMsgTimer -= GetWorld()->GetDeltaSeconds();
-			const float A = FMath::Clamp(EggMsgTimer, 0.f, 1.f);
-			Panel(W * 0.5f - 330, 90, 660, 64, 0.6f * A);
-			Text(EggMsgShown, W * 0.5f - 310, 104, FLinearColor(1.f, 0.85f, 0.3f, A), 1.4f);
+			Toast(EggMsgShown, Accent, FMath::Clamp(EggMsgTimer, 0.f, 1.f));
 		}
 	}
 
 	if (M.StallWarning > 0.5f && !M.bOnGround)
 	{
-		Text(P->IsJet() ? TEXT("ANSTELLWINKEL") : TEXT("STALL"), W * 0.5f - 50, H * 0.3f, Warn, 2.2f);
+		const FString S = P->IsJet() ? TEXT("ANSTELLWINKEL") : TEXT("STALL");
+		const float Pulse = 0.72f + 0.28f * FMath::Sin(GetWorld()->GetTimeSeconds() * 14.f), Tw = HudText::Width(S, 40.f * Scale, EWeight::Bold, 3.f * Scale) / Scale + 60.f;
+		FCanvasPen Pen;
+		Pen.RoundBox((W - Tw) * 0.5f * Scale, (H * 0.3f - 32) * Scale, Tw * Scale, 64 * Scale, 14 * Scale, Fade(Warn, 0.9f * Pulse), Fade(FLinearColor(0.6f, 0.02f, 0.02f), 0.9f * Pulse));
+		Pen.Flush(Canvas);
+		Label(S, W * 0.5f, H * 0.3f, 40, White, true, 0.5f, 0.f, 3.f);
 	}
 	if (M.bCrashed)
 	{
-		Panel(W * 0.5f - 260, H * 0.42f, 520, 110, 0.6f);
-		Text(M.CrashReason, W * 0.5f - 230, H * 0.42f + 14, Warn, 1.8f);
-		Text(TEXT("Neustart gleich, oder R"), W * 0.5f - 230, H * 0.42f + 66, FLinearColor::White);
+		Panel(W * 0.5f - 300, H * 0.42f, 600, 130, 0.9f);
+		Label(M.CrashReason, W * 0.5f, H * 0.42f + 44, 38, Warn, true, 0.5f);
+		Label(TEXT("Neustart gleich, oder R"), W * 0.5f, H * 0.42f + 92, 20, White, false, 0.5f);
 	}
 }
 
@@ -613,18 +791,25 @@ void AFlightHUD::DrawMenu(ACessnaPawn* P)
 {
 	const bool bPreview = Page == EPage::Sound;
 	if (P->bSoundPreview != bPreview) { P->bSoundPreview = bPreview; P->RefreshSound(); }
-	DrawRect(FLinearColor(0, 0, 0, 0.55f), 0, 0, Canvas->ClipX, Canvas->ClipY);
+	DrawRect(FLinearColor(0.002f, 0.004f, 0.008f, 0.62f), 0, 0, Canvas->ClipX, Canvas->ClipY);
 	const float W = Canvas->ClipX / Scale;
 	const float X = W * 0.5f - 420;
+	const bool bWide = Page == EPage::Controls;
+	const float Px = bWide ? X - 190 : X - 40, Pw = bWide ? 1220 : 920;
 	float Y = 120;
-	if (Page == EPage::Controls) Panel(X - 180, Y - 30, 1200, 925, 0.9f);
-	else Panel(X - 20, Y - 30, 880, 860, 0.85f);
-	Text(TEXT("SpeedSeat Flight"), X, Y - 14, Accent, 1.5f);
+	Panel(Px, 74, Pw, 968, 0.94f);
+	{
+		const float T = Label(TEXT("SPEEDSEAT"), X, Y - 8, 34, White, true, 0.f, 0.f, 3.f);
+		Label(TEXT("FLIGHT"), X + T + 8, Y - 8, 34, Accent, true, 0.f, 0.f, 3.f);
+		FCanvasPen Pen;
+		Pen.Quad(FVector2D(X, 139) * Scale, Accent, FVector2D(X + 840, 139) * Scale, FCanvasPen::Clear(Accent), FVector2D(X + 840, 141) * Scale, FCanvasPen::Clear(Accent), FVector2D(X, 141) * Scale, Accent);
+		Pen.Flush(Canvas);
+	}
 	Y += 40;
 	Button(TEXT("Weiter"), "resume", X, Y, 160);
-	Button(TEXT("Grafik"), "page_graphics", X + 175, Y, 160, 34, Page == EPage::Graphics);
-	Button(TEXT("Steuerung"), "page_controls", X + 350, Y, 160, 34, Page == EPage::Controls);
-	Button(TEXT("Ton"), "page_sound", X + 525, Y, 140, 34, Page == EPage::Sound);
+	Button(TEXT("Grafik"), "page_graphics", X + 170, Y, 160, 34, Page == EPage::Graphics);
+	Button(TEXT("Steuerung"), "page_controls", X + 340, Y, 160, 34, Page == EPage::Controls);
+	Button(TEXT("Ton"), "page_sound", X + 510, Y, 160, 34, Page == EPage::Sound);
 	Button(TEXT("Beenden"), "quit", X + 680, Y, 160);
 	Y += 60;
 
@@ -636,11 +821,11 @@ void AFlightHUD::DrawMenu(ACessnaPawn* P)
 		AircraftButtons(P, X, Y); Y += 56;
 		Button(Craft.StartHere, "start_runway", X, Y, 560, 48); Y += 64;
 		if (Craft.StartAir) { Button(Craft.StartAir, "start_air", X, Y, 560, 48); Y += 64; }
-		if (!P->IsJeep() && !P->IsWalker()) { Button(TEXT("Rundflug ueber die Insel (Autopilot)"), "start_tour", X, Y, 560, 48); Y += 64; }
+		if (!P->IsJeep() && !P->IsWalker()) { Button(TEXT("Rundflug über die Insel (Autopilot)"), "start_tour", X, Y, 560, 48); Y += 64; }
 		Button(TEXT("Einstellungen"), "start_settings", X, Y, 560, 48); Y += 80;
 		const FFlightControlsInput& In = P->Input;
-		Text(FString::Printf(TEXT("Esc: Menue im Flug   %s: alle Tasten anzeigen   %s: Kamera   %s: Instrumente   %s: Neustart   %s: Pedale neu einlernen"),
-			*In.KeyText("toggle_legend"), *In.KeyText("camera_next"), *In.KeyText("toggle_hud"), *In.KeyText("reset"), *In.KeyText("wheel_reset")), X, Y, Dim, 0.9f);
+		Text(FString::Printf(TEXT("Esc: Menü im Flug   %s: alle Tasten anzeigen   %s: Kamera   %s: Instrumente   %s: Neustart   %s: Pedale neu einlernen"),
+			*In.KeyText("toggle_legend"), *In.KeyText("camera_next"), *In.KeyText("toggle_hud"), *In.KeyText("reset"), *In.KeyText("wheel_reset")), X, Y, Dim, 0.9f, false);
 	}
 	else if (Page == EPage::Main)
 	{
@@ -653,7 +838,7 @@ void AFlightHUD::DrawMenu(ACessnaPawn* P)
 		static const TCHAR* TimeNames[5] = { TEXT("Morgen"), TEXT("Mittag"), TEXT("Nachmittag"), TEXT("Abendrot"), TEXT("Nacht") };
 		for (int32 i = 0; i < 5; ++i) Button(TimeNames[i], FName(*FString::Printf(TEXT("tod_%d"), i)), X + 190 + i * 128, Y, 122);
 		Y += 46;
-		Text(TEXT("Zeit laeuft"), X, Y + 6);
+		Text(TEXT("Zeit läuft"), X, Y + 6);
 		static const float Speeds[4] = { 0.f, 1.f, 30.f, 120.f };
 		static const TCHAR* SpeedNames[4] = { TEXT("steht"), TEXT("echt"), TEXT("30x"), TEXT("120x") };
 		for (int32 i = 0; i < 4; ++i) Button(SpeedNames[i], FName(*FString::Printf(TEXT("tspd_%d"), i)), X + 190 + i * 128, Y, 122, 34, FMath::IsNearlyEqual(AFlightDayNight::Speed, Speeds[i]));
@@ -672,7 +857,7 @@ void AFlightHUD::DrawMenu(ACessnaPawn* P)
 			Button(T.bEnabled ? TEXT("Sitz: an") : TEXT("Sitz: aus"), "seat_toggle", X + 330, Y, 160, 34, T.bEnabled);
 			Y += 46;
 		}
-		if (P->Telemetry) Text(FString::Printf(TEXT("Telemetrie: UDP an %s:%d (wie F1), Feineinstellung je Achse in Saved/settings.ini"), *P->Telemetry->Host, P->Telemetry->Port), X, Y, Dim, 0.9f);
+		if (P->Telemetry) Text(FString::Printf(TEXT("Telemetrie: UDP an %s:%d (wie F1), Feineinstellung je Achse in Saved/settings.ini"), *P->Telemetry->Host, P->Telemetry->Port), X, Y, Dim, 0.9f, false);
 	}
 	else if (Page == EPage::Graphics)
 	{
@@ -684,21 +869,21 @@ void AFlightHUD::DrawMenu(ACessnaPawn* P)
 		}
 		Y += 50;
 		static const TCHAR* Desc[5] = {
-			TEXT("Niedrig: fuer alte Laptops (GTX 965M): ohne Lumen/Wolken, FXAA, 75 % Aufloesung"),
+			TEXT("Niedrig: für alte Laptops (GTX 965M): ohne Lumen/Wolken, FXAA, 75 % Auflösung"),
 			TEXT("Mittel: Wolken, TAA, weniger Vegetation"),
 			TEXT("Hoch: Lumen GI + Reflexionen, Nanite, virtuelle Schatten"),
 			TEXT("Episch: volle Vegetation und Sichtweite"),
 			TEXT("Kino: keine Grenzen, Raytracing-Lumen auf RTX-Karten") };
-		Text(Desc[Cur], X, Y, FLinearColor::White, 0.9f); Y += 44;
-		Text(FString::Printf(TEXT("3D-Aufloesung: %.0f %%"), FFlightGraphics::GetResolutionScale()), X, Y + 6);
+		Text(Desc[Cur], X, Y, White, 0.9f); Y += 44;
+		Text(FString::Printf(TEXT("3D-Auflösung: %.0f %%"), FFlightGraphics::GetResolutionScale()), X, Y + 6);
 		Button(TEXT("-"), "res_down", X + 300, Y, 50);
 		Button(TEXT("+"), "res_up", X + 360, Y, 50);
 		Y += 50;
 		Button(FFlightGraphics::GetVSync() ? TEXT("VSync: an") : TEXT("VSync: aus"), "vsync", X, Y, 300); Y += 50;
 		Button(TEXT("Automatisch erkennen"), "gfx_auto", X, Y, 300); Y += 60;
-		Text(FString::Printf(TEXT("Renderer: %s"), *FFlightGraphics::RhiDescription()), X, Y, Dim, 0.9f); Y += 28;
-		Text(FString::Printf(TEXT("%.0f fps"), FpsSmoothed), X, Y, Dim, 0.9f); Y += 28;
-		Text(TEXT("Startet die Grafikkarte nicht: Start-FlightSim.bat compat (DirectX 11)."), X, Y, Dim, 0.9f);
+		Text(FString::Printf(TEXT("Renderer: %s"), *FFlightGraphics::RhiDescription()), X, Y, Dim, 0.9f, false); Y += 28;
+		Text(FString::Printf(TEXT("%.0f fps"), FpsSmoothed), X, Y, Dim, 0.9f, false); Y += 28;
+		Text(TEXT("Startet die Grafikkarte nicht: Start-FlightSim.bat compat (DirectX 11)."), X, Y, Dim, 0.9f, false);
 	}
 	else if (Page == EPage::Sound)
 	{
@@ -706,22 +891,25 @@ void AFlightHUD::DrawMenu(ACessnaPawn* P)
 		struct FRow { const TCHAR* Label; float* Val; const TCHAR* Id; };
 		const FRow Rows[] = { { TEXT("Gesamt"), &V.Master, TEXT("master") }, { TEXT("Motor und Propeller"), &V.Engine, TEXT("engine") },
 			{ TEXT("Effekte (Wind, Reifen, Stallhorn, Klappen)"), &V.Effects, TEXT("effects") }, { TEXT("Umgebung (Brandung, Tiere, Dorf)"), &V.Ambience, TEXT("ambience") },
-			{ TEXT("Menue-Klicks"), &V.Ui, TEXT("ui") } };
+			{ TEXT("Menü-Klicks"), &V.Ui, TEXT("ui") } };
 		for (const FRow& Rw : Rows)
 		{
 			Text(Rw.Label, X, Y + 6);
 			const float Bx = X + 430;
-			DrawRect(FLinearColor(0.15f, 0.15f, 0.15f, 1.f), (Bx) * Scale, (Y + 12) * Scale, 200 * Scale, 10 * Scale);
-			DrawRect(Accent, (Bx) * Scale, (Y + 12) * Scale, 200 * *Rw.Val * Scale, 10 * Scale);
-			Text(FString::Printf(TEXT("%3.0f %%"), *Rw.Val * 100.f), Bx + 210, Y + 6);
+			FCanvasPen Pen;
+			Pen.RoundBox(Bx * Scale, (Y + 13) * Scale, 200 * Scale, 8 * Scale, 4 * Scale, KeyTop * 1.6f);
+			Pen.RoundBox(Bx * Scale, (Y + 13) * Scale, FMath::Max(8.f, 200 * *Rw.Val) * Scale, 8 * Scale, 4 * Scale, Accent);
+			Pen.Disk(FVector2D(Bx + FMath::Max(4.f, 200 * *Rw.Val), Y + 17) * Scale, 9 * Scale, White);
+			Pen.Flush(Canvas);
+			HudText::DrawNumber(Canvas, FString::Printf(TEXT("%.0f %%"), *Rw.Val * 100.f), (Bx + 276) * Scale, (Y + 17) * Scale, 18 * Scale, White, EWeight::SemiBold, 1.f);
 			Button(TEXT("-"), FName(*FString::Printf(TEXT("vol_dn_%s"), Rw.Id)), Bx + 290, Y, 44);
 			Button(TEXT("+"), FName(*FString::Printf(TEXT("vol_up_%s"), Rw.Id)), Bx + 340, Y, 44);
 			Y += 48;
 		}
 		Y += 20;
-		Text(TEXT("Alle Geraeusche werden live erzeugt (48 kHz): Motor nach Drehzahl und Last, Propeller, Wind,"), X, Y, Dim, 0.9f); Y += 26;
-		Text(TEXT("Stallhorn, Reifen, Klappen; Brandung, Voegel, Froesche, Dorf, Wasserfall raeumlich nach Position."), X, Y, Dim, 0.9f); Y += 26;
-		Text(TEXT("Waehrend diese Seite offen ist, laeuft der Ton weiter, sonst ist er in der Pause aus."), X, Y, Dim, 0.9f);
+		Text(TEXT("Alle Geräusche werden live erzeugt (48 kHz): Motor nach Drehzahl und Last, Propeller, Wind,"), X, Y, Dim, 0.9f, false); Y += 26;
+		Text(TEXT("Stallhorn, Reifen, Klappen; Brandung, Vögel, Frösche, Dorf, Wasserfall räumlich nach Position."), X, Y, Dim, 0.9f, false); Y += 26;
+		Text(TEXT("Während diese Seite offen ist, läuft der Ton weiter, sonst ist er in der Pause aus."), X, Y, Dim, 0.9f, false);
 	}
 	else
 	{
@@ -731,10 +919,9 @@ void AFlightHUD::DrawMenu(ACessnaPawn* P)
 
 void AFlightHUD::FitText(const FString& S, float X, float Y, float W, const FLinearColor& C, float Size)
 {
-	float Tw = 0.f, Th = 0.f;
-	GetTextSize(S, Tw, Th, GEngine->GetMediumFont(), Scale * Size * 1.15f);
+	const float Px = 18.f * Size * Scale, Tw = HudText::Width(S, Px);
 	const float K = Tw > W * Scale ? W * Scale / Tw : 1.f;
-	Text(S, X, Y + Th / Scale * (1.f - K) * 0.5f, C, Size * K, false);
+	HudText::Draw(Canvas, S, X * Scale, (Y + 11.f * Size) * Scale, FMath::FloorToFloat(Px * K), C);
 }
 
 void AFlightHUD::ToggleLegend()
@@ -770,38 +957,56 @@ void AFlightHUD::DrawLegend(ACessnaPawn* P, float Alpha)
 		if (Group) { Lines.Add({ Group, TEXT(""), TEXT(""), true }); Group = nullptr; }
 		Lines.Add({ Label, Keys, Wheel, false });
 	}
-	const float RowH = 25.f, W = bWheel ? 860.f : 570.f;
-	Panel(20, 20, W, Lines.Num() * RowH + 54, 0.62f * Alpha);
-	float Y = 28;
-	const FLinearColor White(1, 1, 1, Alpha), Key(Accent.R, Accent.G, Accent.B, Alpha), Soft(Dim.R, Dim.G, Dim.B, Alpha);
+	const float RowH = 26.f, W = bWheel ? 880.f : 590.f;
+	Panel(24, 20, W, Lines.Num() * RowH + 60, 0.80f * Alpha);
+	float Y = 32;
+	// every key in its own little cap; too many of them: all smaller
+	auto Caps = [&](const FString& All, float X, float Room)
+	{
+		TArray<FString> Parts;
+		All.ParseIntoArray(Parts, TEXT("  /  "));
+		float Px = 15.f, Total = 0.f;
+		auto Measure = [&]() { Total = 0.f; for (const FString& S : Parts) Total += HudText::Width(S, Px * Scale, EWeight::SemiBold) / Scale + 22.f; };
+		for (Measure(); Total > Room && Px > 9.f; Measure()) Px -= 1.f;
+		for (const FString& S : Parts)
+		{
+			const float Cw = HudText::Width(S, Px * Scale, EWeight::SemiBold) / Scale + 16.f;
+			FCanvasPen Pen;
+			Pen.RoundBox(X * Scale, (Y + 1) * Scale, Cw * Scale, 22 * Scale, 5 * Scale, Fade(KeyTop * 1.8f, Alpha), Fade(KeyBottom * 1.8f, Alpha));
+			Pen.RoundFrame(X * Scale, (Y + 1) * Scale, Cw * Scale, 22 * Scale, 5 * Scale, FMath::Max(1.f, Scale), Fade(Accent, 0.55f * Alpha), Fade(Accent, 0.25f * Alpha));
+			Pen.Flush(Canvas);
+			HudText::Draw(Canvas, S, (X + Cw * 0.5f) * Scale, (Y + 12) * Scale, Px * Scale, Fade(White, Alpha), EWeight::SemiBold, 0.5f);
+			X += Cw + 6.f;
+		}
+	};
 	for (const FLine& L : Lines)
 	{
-		if (L.bGroup) FitText(L.Label, 34, Y, 300, Soft, 0.8f);
+		if (L.bGroup) Label(L.Label.ToUpper(), 40, Y + 13, 14, Fade(Accent, Alpha), true, 0.f, 0.f, 1.f);
 		else
 		{
-			FitText(L.Label, 34, Y, 290, White, 0.85f);
-			FitText(L.Keys, 334, Y, 244, Key, 0.85f);
-			if (bWheel) FitText(L.Wheel, 594, Y, 274, Key, 0.85f);
+			FitText(L.Label, 40, Y + 2, 290, Fade(White, Alpha), 0.92f);
+			Caps(L.Keys, 340, 260);
+			if (bWheel) Caps(L.Wheel, 610, 284);
 		}
 		Y += RowH;
 	}
 	const FString Toggle = In.KeyText("toggle_legend");
-	FitText((Toggle.IsEmpty() ? FString() : Toggle + TEXT(": Legende ein / aus     ")) + TEXT("Aendern: Esc, dann Steuerung"), 34, Y + 6, W - 28, Soft, 0.85f);
+	FitText((Toggle.IsEmpty() ? FString() : Toggle + TEXT(": Legende ein / aus     ")) + TEXT("Ändern: Esc, dann Steuerung"), 40, Y + 8, W - 32, Fade(Dim, Alpha), 0.85f);
 }
 
 void AFlightHUD::BindingCell(const FString& Label, FName Id, float X, float Y, float W, bool bListening, bool bUsed, bool bDouble)
 {
 	const float H = 27.f;
-	float Mx = -1.f, My = -1.f;
-	if (const APlayerController* Pc = GetOwningPlayerController()) Pc->GetMousePosition(Mx, My);
-	const bool bHover = Mx >= X * Scale && Mx <= (X + W) * Scale && My >= Y * Scale && My <= (Y + H) * Scale;
-	const FLinearColor Edge = bListening ? Accent : bUsed ? Good : bHover ? FLinearColor::White : bDouble ? Warn : FLinearColor(0.35f, 0.42f, 0.5f);
-	const FLinearColor Fill = bListening ? FLinearColor(0.9f, 0.6f, 0.1f, 1.f) : bUsed ? FLinearColor(0.1f, 0.4f, 0.15f, 1.f) : bDouble ? FLinearColor(0.45f, 0.04f, 0.04f, 1.f) : bHover ? FLinearColor(0.22f, 0.3f, 0.42f, 1.f) : FLinearColor(0.1f, 0.14f, 0.2f, 1.f);
-	DrawRect(Edge, X * Scale, Y * Scale, W * Scale, H * Scale);
-	DrawRect(Fill, X * Scale + 1.5f, Y * Scale + 1.5f, W * Scale - 3.f, H * Scale - 3.f);
-	if (bListening) FitText(TEXT("wartet ..."), X + 9, Y + 3, W - 18, FLinearColor::Black, 0.85f);
-	else if (Label.IsEmpty()) FitText(TEXT("+ zuweisen"), X + 9, Y + 3, W - 18, FLinearColor(0.5f, 0.55f, 0.6f), 0.8f);
-	else FitText(Label, X + 9, Y + 3, W - 18, FLinearColor::White, 0.85f);
+	const bool bHover = Hovered(X, Y, W, H);
+	const FLinearColor Edge = bListening ? Accent : bUsed ? Good : bHover ? Accent : bDouble ? Warn : FLinearColor(0.45f, 0.62f, 0.85f, 0.25f);
+	const FLinearColor Fill = bListening ? Accent : bUsed ? FLinearColor(0.02f, 0.22f, 0.07f) : bDouble ? FLinearColor(0.30f, 0.015f, 0.015f) : bHover ? KeyTop * 2.2f : KeyTop;
+	FCanvasPen Pen;
+	Pen.RoundBox(X * Scale, Y * Scale, W * Scale, H * Scale, 6 * Scale, Fill);
+	Pen.RoundFrame(X * Scale, Y * Scale, W * Scale, H * Scale, 6 * Scale, FMath::Max(1.f, 1.3f * Scale), Edge, Edge);
+	Pen.Flush(Canvas);
+	if (bListening) FitText(TEXT("wartet ..."), X + 9, Y + 3, W - 18, Ink, 0.9f);
+	else if (Label.IsEmpty()) FitText(TEXT("+ zuweisen"), X + 9, Y + 3, W - 18, Fade(Dim, 0.7f), 0.85f);
+	else FitText(Label, X + 9, Y + 3, W - 18, White, 0.9f);
 	AddHitBox(FVector2D(X * Scale, Y * Scale), FVector2D(W * Scale, H * Scale), Id, true);
 }
 
@@ -822,14 +1027,16 @@ void AFlightHUD::DrawControlsPage(ACessnaPawn* P, float X, float Y)
 		const FName T = In.CaptureTarget();
 		const FString What = FFlightControlsInput::ActionLabel(T);
 		FString Ask;
-		if (In.CaptureWhat() == ECapture::Key) Ask = FString::Printf(TEXT("Druecke jetzt die neue Taste fuer \"%s\""), *What);
-		else if (In.CaptureWhat() == ECapture::Button) Ask = FString::Printf(TEXT("Druecke jetzt am Lenkrad oder Joystick den Knopf fuer \"%s\""), *What);
+		if (In.CaptureWhat() == ECapture::Key) Ask = FString::Printf(TEXT("Drücke jetzt die neue Taste für \"%s\""), *What);
+		else if (In.CaptureWhat() == ECapture::Button) Ask = FString::Printf(TEXT("Drücke jetzt am Lenkrad oder Joystick den Knopf für \"%s\""), *What);
 		else if (T == FName("roll")) Ask = TEXT("Drehe das Lenkrad (oder den Joystick) jetzt nach RECHTS");
 		else if (T == FName("pitch")) Ask = TEXT("Ziehe den Joystick jetzt zu dir (Nase hoch)");
 		else if (T == FName("yaw")) Ask = TEXT("Bewege das Seitenruder jetzt nach RECHTS");
-		else Ask = FString::Printf(TEXT("Tritt jetzt das Pedal fuer \"%s\" ganz durch"), *What);
-		DrawRect(FLinearColor(0.9f, 0.6f, 0.1f, 1.f), X * Scale, Y * Scale, 1160 * Scale, 34 * Scale);
-		FitText(FString::Printf(TEXT("%s     (Esc bricht ab, noch %.0f s)"), *Ask, In.CaptureSecondsLeft()), X + 12, Y + 5, 1136, FLinearColor::Black, 1.f);
+		else Ask = FString::Printf(TEXT("Tritt jetzt das Pedal für \"%s\" ganz durch"), *What);
+		FCanvasPen Bar;
+		Bar.RoundBox(X * Scale, Y * Scale, 1160 * Scale, 34 * Scale, 8 * Scale, Accent);
+		Bar.Flush(Canvas);
+		FitText(FString::Printf(TEXT("%s     (Esc bricht ab, noch %.0f s)"), *Ask, In.CaptureSecondsLeft()), X + 12, Y + 5, 1136, Ink, 1.f);
 	}
 	else if (!In.LastCaptureText.IsEmpty()) FitText(In.LastCaptureText, X, Y + 5, 1160, In.bLastCaptureOk ? Good : Accent, 1.f);
 	else if (Doubles.Num())
@@ -841,10 +1048,12 @@ void AFlightHUD::DrawControlsPage(ACessnaPawn* P, float X, float Y)
 			for (const FName& A : D.Actions) Names.Add(FString::Printf(TEXT("\"%s\""), *FFlightControlsInput::ActionLabel(A)));
 			S += FString::Printf(TEXT("%s%s = %s"), S.IsEmpty() ? TEXT("") : TEXT(";  "), *D.Name, *FString::Join(Names, TEXT(" und ")));
 		}
-		DrawRect(FLinearColor(0.45f, 0.04f, 0.04f, 1.f), X * Scale, Y * Scale, 1160 * Scale, 34 * Scale);
-		FitText(FString::Printf(TEXT("Doppelt belegt: %s.  Zum Aendern auf ein rotes Feld klicken."), *S), X + 12, Y + 5, 1136, FLinearColor::White, 1.f);
+		FCanvasPen Bar;
+		Bar.RoundBox(X * Scale, Y * Scale, 1160 * Scale, 34 * Scale, 8 * Scale, FLinearColor(0.30f, 0.015f, 0.015f));
+		Bar.Flush(Canvas);
+		FitText(FString::Printf(TEXT("Doppelt belegt: %s.  Zum Ändern auf ein rotes Feld klicken."), *S), X + 12, Y + 5, 1136, White, 1.f);
 	}
-	else FitText(TEXT("Zum Aendern auf ein Feld klicken und dann die neue Taste druecken. Was du gerade benutzt, leuchtet gruen."), X, Y + 5, 1160, FLinearColor::White, 1.f);
+	else FitText(TEXT("Zum Ändern auf ein Feld klicken und dann die neue Taste drücken. Was du gerade benutzt, leuchtet gruen."), X, Y + 5, 1160, White, 1.f);
 	Y += 42;
 
 	const TArray<FString> Wheels = In.WheelNames();
@@ -854,10 +1063,10 @@ void AFlightHUD::DrawControlsPage(ACessnaPawn* P, float X, float Y)
 
 	for (const FControlRow& R : ControlRows())
 	{
-		if (const TCHAR* Group = GroupLabel(R, P->Craft())) { Text(Group, X, Y, Accent); Y += 28; }
+		if (const TCHAR* Group = GroupLabel(R, P->Craft())) { Label(FString(Group).ToUpper(), X, Y + 14, 15, Accent, true, 0.f, 0.f, 1.f); Y += 28; }
 		const TCHAR* Label = RowLabel(R, P->Craft(), In.IsLatchThrottle());
 		if (!Label) continue;
-		FitText(Label, X, Y + 3, KeyX - X - 12, FLinearColor::White, 0.95f);
+		FitText(Label, X, Y + 3, KeyX - X - 12, White, 0.95f);
 		float Kx = KeyX, Dx = DevX;
 		if (R.A == FName("pause")) { FitText(TEXT("Esc (immer)"), Kx + 9, Y + 3, KeyW - 18, Dim, 0.85f); Kx += KeyW + Gap; }
 		if (!R.Axis.IsNone())
@@ -868,7 +1077,9 @@ void AFlightHUD::DrawControlsPage(ACessnaPawn* P, float X, float Y)
 			if (bLive)
 			{
 				// where the wheel / pedal is right now
-				DrawRect(Good, (Dx + 3 + (FMath::Clamp(V, -1.f, 1.f) + 1.f) * 0.5f * (DevW - 14)) * Scale, (Y + 22) * Scale, 8 * Scale, 4 * Scale);
+				FCanvasPen Dot;
+				Dot.RoundBox((Dx + 4 + (FMath::Clamp(V, -1.f, 1.f) + 1.f) * 0.5f * (DevW - 20)) * Scale, (Y + 21) * Scale, 12 * Scale, 4 * Scale, 2 * Scale, Good);
+				Dot.Flush(Canvas);
 			}
 			Dx += DevW + Gap;
 		}
@@ -896,7 +1107,7 @@ void AFlightHUD::DrawControlsPage(ACessnaPawn* P, float X, float Y)
 	Button(In.bWheelSteersGround ? TEXT("Lenkrad lenkt am Boden: an") : TEXT("Lenkrad lenkt am Boden: aus"), "opt_wheel_ground", X, Y, 330, 32, In.bWheelSteersGround);
 	Button(In.bWheelRudderAir ? TEXT("Lenkrad bewegt Seitenruder in der Luft: an") : TEXT("Lenkrad bewegt Seitenruder in der Luft: aus"), "opt_wheel_air", X + 340, Y, 450, 32, In.bWheelRudderAir);
 	const bool bSure = FPlatformTime::Seconds() - ResetAskedAt < 5.0;
-	Button(bSure ? TEXT("Wirklich? Nochmal klicken") : TEXT("Alles auf Standard zuruecksetzen"), "controls_reset", X + 800, Y, 360, 32, bSure);
+	Button(bSure ? TEXT("Wirklich? Nochmal klicken") : TEXT("Alles auf Standard zurücksetzen"), "controls_reset", X + 800, Y, 360, 32, bSure);
 	if (In.IsCapturing() && Pc && Pc->WasInputKeyJustPressed(EKeys::Escape))
 	{
 		In.CancelCapture();
@@ -974,7 +1185,7 @@ void AFlightHUD::NotifyHitBoxClick(FName Box)
 		if (P->Input.WheelNames().Num() == 0)
 		{
 			P->Input.CancelCapture();
-			P->Input.LastCaptureText = TEXT("Dafuer muss das Lenkrad oder der Joystick angeschlossen sein. Tasten der Tastatur gehen auch ohne.");
+			P->Input.LastCaptureText = TEXT("Dafür muss das Lenkrad oder der Joystick angeschlossen sein. Tasten der Tastatur gehen auch ohne.");
 			P->Input.bLastCaptureOk = false;
 		}
 		else if (S.StartsWith(TEXT("bindaxis_"))) P->Input.BeginCapture(FName(*S.RightChop(9)), FFlightControlsInput::ECapture::Axis);

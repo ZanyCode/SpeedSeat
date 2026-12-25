@@ -24,16 +24,16 @@ struct FCraftInfo
 inline const TArray<FCraftInfo>& CraftList()
 {
 	static const TArray<FCraftInfo> List = {
-		{ ECraft::Cessna, TEXT("cessna"), TEXT("Cessna 172"), TEXT("Gemuetlich ueber die Insel, kann beschaedigt werden"),
+		{ ECraft::Cessna, TEXT("cessna"), TEXT("Cessna 172"), TEXT("Gemütlich über die Insel, kann beschädigt werden"),
 			TEXT("Fliegen: Start auf der Piste"), TEXT("Fliegen: in der Luft (400 m)"), TEXT("Neustart auf der Piste") },
 		{ ECraft::Jet, TEXT("eurofighter"), TEXT("Eurofighter"), TEXT("Sehr schnell, mit Nachbrenner"),
 			TEXT("Fliegen: Start auf der Piste"), TEXT("Fliegen: in der Luft (600 m)"), TEXT("Neustart auf der Piste") },
-		{ ECraft::Toy, TEXT("modellflugzeug"), TEXT("Modellflugzeug"), TEXT("Nur 30 cm gross: zwischen den Baeumen durch, geht nie kaputt"),
-			TEXT("Fliegen: Start am Waldrand"), TEXT("Fliegen: ueber den Baumkronen"), TEXT("Neustart am Waldrand") },
-		{ ECraft::Jeep, TEXT("jeep"), TEXT("Jeep"), TEXT("Gelaende-Parcours mit Rampen und Steilkurven, danach ueber die ganze Insel"),
-			TEXT("Fahren: Start am Parcours"), nullptr, TEXT("Zurueck zum Start des Parcours") },
-		{ ECraft::Walker, TEXT("zufuss"), TEXT("Zu Fuss"), TEXT("Laufen, rennen, springen und schwimmen, mit Maus und Tastatur"),
-			TEXT("Loslaufen: im Dorf"), nullptr, TEXT("Zurueck ins Dorf") },
+		{ ECraft::Toy, TEXT("modellflugzeug"), TEXT("Modellflugzeug"), TEXT("Nur 30 cm groß: zwischen den Bäumen durch, geht nie kaputt"),
+			TEXT("Fliegen: Start am Waldrand"), TEXT("Fliegen: über den Baumkronen"), TEXT("Neustart am Waldrand") },
+		{ ECraft::Jeep, TEXT("jeep"), TEXT("Jeep"), TEXT("Gelände-Parcours mit Rampen und Steilkurven, danach über die ganze Insel"),
+			TEXT("Fahren: Start am Parcours"), nullptr, TEXT("Zurück zum Start des Parcours") },
+		{ ECraft::Walker, TEXT("zufuss"), TEXT("Zu Fuß"), TEXT("Laufen, rennen, springen und schwimmen, mit Maus und Tastatur"),
+			TEXT("Loslaufen: im Dorf"), nullptr, TEXT("Zurück ins Dorf") },
 	};
 	return List;
 }

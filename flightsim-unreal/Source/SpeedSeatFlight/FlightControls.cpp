@@ -68,7 +68,7 @@ namespace
 			{ EKeys::LeftAlt, TEXT("Alt") }, { EKeys::RightAlt, TEXT("Alt Gr") },
 			{ EKeys::Add, TEXT("Num +") }, { EKeys::Subtract, TEXT("Num -") }, { EKeys::Multiply, TEXT("Num *") },
 			{ EKeys::Divide, TEXT("Num /") }, { EKeys::Decimal, TEXT("Num ,") },
-			{ EKeys::BackSpace, TEXT("Ruecktaste") }, { EKeys::SpaceBar, TEXT("Leertaste") }, { EKeys::Enter, TEXT("Enter") },
+			{ EKeys::BackSpace, TEXT("Rücktaste") }, { EKeys::SpaceBar, TEXT("Leertaste") }, { EKeys::Enter, TEXT("Enter") },
 			{ EKeys::Tab, TEXT("Tab") }, { EKeys::CapsLock, TEXT("Feststelltaste") }, { EKeys::Escape, TEXT("Esc") },
 			{ EKeys::Home, TEXT("Pos1") }, { EKeys::End, TEXT("Ende") }, { EKeys::PageUp, TEXT("Bild hoch") }, { EKeys::PageDown, TEXT("Bild runter") },
 			{ EKeys::Insert, TEXT("Einfg") }, { EKeys::Delete, TEXT("Entf") },
@@ -121,17 +121,17 @@ const TArray<FName>& FFlightControlsInput::ButtonActions()
 FString FFlightControlsInput::ActionLabel(FName Action)
 {
 	static const TMap<FName, FString> L = {
-		{ NRoll, TEXT("Querruder") }, { NPitch, TEXT("Hoehenruder") }, { NYaw, TEXT("Seitenruder") }, { NThrottle, TEXT("Gas") },
+		{ NRoll, TEXT("Querruder") }, { NPitch, TEXT("Höhenruder") }, { NYaw, TEXT("Seitenruder") }, { NThrottle, TEXT("Gas") },
 		{ NBrake, TEXT("Bremse") }, { NBrakeL, TEXT("Bremse links") }, { NBrakeR, TEXT("Bremse rechts") },
 		{ "roll_left", TEXT("nach links neigen") }, { "roll_right", TEXT("nach rechts neigen") },
 		{ "pitch_down", TEXT("Nase runter") }, { "pitch_up", TEXT("Nase hoch") },
-		{ "elevator_down", TEXT("Hoehenruder runter stellen") }, { "elevator_up", TEXT("Hoehenruder hoch stellen") }, { "elevator_centre", TEXT("Hoehenruder zur Mitte") },
+		{ "elevator_down", TEXT("Höhenruder runter stellen") }, { "elevator_up", TEXT("Höhenruder hoch stellen") }, { "elevator_centre", TEXT("Höhenruder zur Mitte") },
 		{ "yaw_left", TEXT("Seitenruder links") }, { "yaw_right", TEXT("Seitenruder rechts") },
 		{ "trim_down", TEXT("Trimmung runter") }, { "trim_up", TEXT("Trimmung hoch") },
 		{ "throttle_down", TEXT("weniger Gas") }, { "throttle_up", TEXT("mehr Gas") }, { "throttle_reset", TEXT("Gas folgt wieder dem Pedal") },
 		{ "flaps_up", TEXT("Klappen / Fahrwerk ein") }, { "flaps_down", TEXT("Klappen / Fahrwerk aus") }, { "parking_brake", TEXT("Parkbremse") },
 		{ "camera_next", TEXT("Kamera wechseln") }, { "toggle_hud", TEXT("Instrumente an / aus") }, { "toggle_legend", TEXT("Tastenlegende an / aus") },
-		{ "view_down", TEXT("Sitz runter") }, { "view_up", TEXT("Sitz hoch") }, { "reset", TEXT("Neustart auf der Piste") }, { "pause", TEXT("Menue") },
+		{ "view_down", TEXT("Sitz runter") }, { "view_up", TEXT("Sitz hoch") }, { "reset", TEXT("Neustart auf der Piste") }, { "pause", TEXT("Menü") },
 		{ "wheel_reset", TEXT("Lenkrad neu einlernen") }, { "look", TEXT("Blick geradeaus") },
 		{ "jump", TEXT("Springen") }, { "use", TEXT("Aussteigen / einsteigen") } };
 	const FString* S = L.Find(Action);
