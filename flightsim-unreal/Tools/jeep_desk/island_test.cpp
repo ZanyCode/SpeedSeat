@@ -19,6 +19,10 @@ int main(int c, char** v) {
 		m.ResetOnRunway(FVector(0, 0, -500), head); m.Controls.Throttle = thr; float r, p, h; for (int i = 0; i < 480; ++i) m.Step(D); m.GetEulerDeg(r, p, h);
 		printf("thr %.1f slope %2.0f heading %2.0f: up %6.1f m, along %6.1f, v %5.1f, rescues %d\n", thr, deg, head, m.PosNed.X, m.PosNed.Y, m.VelBody.X, m.RescueCount); }
 	FILE* f = c > 1 ? fopen(v[1], "rb") : nullptr; if (!f) return 0; R.resize(size_t(N) * N); if (fread(R.data(), 2, R.size(), f) != R.size()) return 1; fclose(f);
+	// the hills of JeepCheck.cpp, straight up with full throttle
+	for (FVector q : { FVector(-2310, 1600, 345), FVector(-2290, 1780, 345), FVector(-190, 560, 330), FVector(-280, 650, 30) }) {
+		FJeepModel m; m.GroundQuery = Ground; m.ResetOnRunway(FVector(q.X, q.Y, -H(q.X, q.Y)), q.Z); m.Controls.Throttle = 1; float steep = 0, z = H(q.X, q.Y); for (int i = 0; i < 720; ++i) { m.Step(D); steep = std::max(steep, Slope(m.PosNed)); }
+		printf("hill %5.0f %5.0f: %.0f m up in 12 s, %.0f m along, steepest %.0f deg, now %.0f km/h, rescues %d\n", q.X, q.Y, -m.PosNed.Z - z, std::hypot(m.PosNed.X - q.X, m.PosNed.Y - q.Y), steep, m.SpeedKmh(), m.RescueCount); }
 	for (float thr : { .6f, 1.f }) {
 		int Runs = 0, Stuck = 0, Turned = 0, Wet = 0, Bins[7] = {}, All[7] = {}; double Dist = 0;
 		while (Runs < 1500) {
