@@ -64,7 +64,8 @@ def node(m, cls, x, y, **inputs):
     e = MEL.create_material_expression(m, cls, x, y)
     for k, v in inputs.items():
         src, pin = v if isinstance(v, tuple) else (v, "")
-        MEL.connect_material_expressions(src, pin, e, k)
+        if not MEL.connect_material_expressions(src, pin, e, k):
+            raise RuntimeError(f"{m.get_name()}: cannot connect {cls.__name__}.{k}")
     return e
 
 
@@ -104,6 +105,7 @@ def course(name):
     xy.set_editor_property("r", True)
     xy.set_editor_property("g", True)
     xy.set_editor_property("b", False)
+    xy.set_editor_property("a", False)
     vc = MEL.create_material_expression(m, unreal.MaterialExpressionVertexColor, -1200, 900)
 
     def tex(asset, tile, y, normal=False):
@@ -115,7 +117,7 @@ def course(name):
         return t
 
     def tint(t, c, grey, y):
-        d = node(m, unreal.MaterialExpressionDesaturation, -1200, y, **{"": (t, "RGB"), "Fraction": num(m, grey, y + 60)})
+        d = node(m, unreal.MaterialExpressionDesaturation, -1200, y, **{"": t if isinstance(t, tuple) else (t, "RGB"), "Fraction": num(m, grey, y + 60)})
         return node(m, unreal.MaterialExpressionMultiply, -1000, y, A=d, B=num(m, c, y + 90))
 
     def mix(a, b, chan, x, y):
@@ -124,8 +126,8 @@ def course(name):
     grass = tint(tex("aerial_grass_rock_diff_2k", 700, 0), (0.95, 0.88, 0.60), 0.25, 0)
     soil = tint(tex("forest_ground_04_diff_2k", 400, 200), (1.25, 0.88, 0.56), 0.65, 200)
     # two scales of the same texture hide the tiling of the long straights
-    sand = tint(node(m, unreal.MaterialExpressionLinearInterpolate, -1350, 430, A=(tex("coast_sand_01_diff_2k", 330, 400), "RGB"),
-                     B=(tex("coast_sand_01_diff_2k", 1730, 560), "RGB"), Alpha=num(m, 0.5, 620)), (0.86, 0.56, 0.34), 0.45, 420)
+    sand = tint((node(m, unreal.MaterialExpressionLinearInterpolate, -1350, 430, A=(tex("coast_sand_01_diff_2k", 330, 400), "RGB"),
+                     B=(tex("coast_sand_01_diff_2k", 1730, 560), "RGB"), Alpha=num(m, 0.5, 620)), ""), (0.86, 0.56, 0.34), 0.45, 420)
     rock = tint(tex("rock_face_03_diff_2k", 500, 700), (0.62, 0.58, 0.52), 0.75, 700)
     base = mix(mix(mix(grass, soil, "B", -700, 100), sand, "R", -500, 200), rock, "G", -300, 300)
     MEL.connect_material_property(base, "", MP.MP_BASE_COLOR)
