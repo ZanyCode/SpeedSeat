@@ -388,6 +388,12 @@ def landscape_material(path, t):
 MAP = {}
 
 
+def expr_sat(m, src, x=0, y=0):
+    e = expr(m, unreal.MaterialExpressionSaturate, x, y)
+    MEL.connect_material_expressions(src, "", e, "")
+    return e
+
+
 def water_material(path, n1, n2, noise_tex=None):
     """Single Layer Water: the renderer absorbs/scatters light along the real water depth behind the
     surface (landscape), so the lagoon shows its sand floor in turquoise and the open sea turns deep
@@ -446,9 +452,8 @@ def water_material(path, n1, n2, noise_tex=None):
     # swamp water (T_SwampWater from Tools/make_island.py): standing water among the mangroves, almost no ripples, brown-
     # green and murky, with floating mats of algae and leaves (Henry: the mangroves should be properly swampy)
     sw = op(m, unreal.MaterialExpressionMultiply, mask(m, sample(m, MAP["swamp"], muv, -800, 1700), "r", -650, 1700), inside, -500, 1700)
-    # only the shallow water among the roots: fades out between 1.5 and 3.6 m depth, so the open lagoon next to the
-    # swamp keeps its turquoise instead of a bright green seam
-    sw = op(m, unreal.MaterialExpressionMultiply, sw, op(m, unreal.MaterialExpressionSubtract, const(m, 1.0, -650, 1640), smoothstep(m, d, 0.05, 0.12, -650, 1600), -550, 1620), -450, 1680)
+    # (no fade by depth: it traced the edge of a deeper, angular basin in the lagoon floor as a sharp turquoise corner;
+    # the mask itself ends ~25 m off the roots)
     calm = lerp(m, qs, const(m, (0.0, 0.0, 1.0), -400, 560), op(m, unreal.MaterialExpressionMultiply, sw, const(m, 0.8, -500, 1760), -400, 1740), -300, 500)
     nrm = expr(m, unreal.MaterialExpressionNormalize, -250, 450)
     MEL.connect_material_expressions(calm, "", nrm, "VectorInput")
@@ -498,8 +503,12 @@ def water_material(path, n1, n2, noise_tex=None):
     # decimetres instead of shining through in turquoise
     murky = {"Scattering Coefficients": (0.0009, 0.001, 0.0005), "Absorption Coefficients": (0.009, 0.014, 0.03),
              "Phase G": 0.1, "Color Scale Behind Water": 0.25}
+    # per channel: red turns murky first and blue last. A plain blend absorbed the blue but not yet the red half way
+    # and drew a vivid green seam where the swamp water meets the lagoon
+    sw_rgb = op(m, unreal.MaterialExpressionMultiply, sw, const(m, (2.5, 1.6, 1.0), -250, 520), -150, 520)
+    sw_rgb = expr_sat(m, sw_rgb, -50, 520)
     for k, (n_a, n_b, v) in enumerate(ins):
-        c = lerp(m, const(m, v, -100, 600 + k * 70), const(m, murky[n_a], -100, 630 + k * 70), sw, 0, 600 + k * 70)
+        c = lerp(m, const(m, v, -100, 600 + k * 70), const(m, murky[n_a], -100, 630 + k * 70), sw_rgb if isinstance(v, tuple) else sw, 0, 600 + k * 70)
         if not MEL.connect_material_expressions(c, "", wo, n_a):
             MEL.connect_material_expressions(c, "", wo, n_b)
     finish(m)
