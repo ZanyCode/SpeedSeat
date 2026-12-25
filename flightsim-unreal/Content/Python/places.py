@@ -711,10 +711,11 @@ def build(ctx):
     n_belt = 0
     lot_xy = [(l_["x"], l_["y"]) for l_ in lay.get("lots", [])]
     for (bx0, by0, sea) in lay.get("palm_belt", []) if palms_ else []:
-        # every belt palm stands in a small group: up to two more palms 4-8 m away (Henry: many more palms)
+        # every belt palm stands in a grove: three to seven more palms 3.5-12 m away (Henry: palm forests, five times
+        # as dense as the groups of one to three before)
         spots = [(bx0, by0)]
-        for _ in range(pr.choice((0, 1, 1, 2))):
-            a_, r0 = pr.uniform(0, 2 * math.pi), pr.uniform(4.0, 8.0)
+        for _ in range(pr.randint(3, 7)):
+            a_, r0 = pr.uniform(0, 2 * math.pi), pr.uniform(3.5, 12.0)
             qx, qy = bx0 + math.cos(a_) * r0, by0 + math.sin(a_) * r0
             if 0.8 < H(qx, qy) < 11 and all(math.hypot(qx - lx, qy - ly) > 14 for lx, ly in lot_xy):
                 spots.append((qx, qy))
@@ -739,9 +740,9 @@ def build(ctx):
         dry = [p_ for p_ in land if H(*p_) > 0.9]
         if not dry or not palms_:
             continue
-        for g in range(cr_.randint(3, 5)):
+        for g in range(cr_.randint(12, 20)):
             gx_, gy_ = cr_.choice(dry)
-            for _ in range(cr_.randint(3, 6)):
+            for _ in range(cr_.randint(4, 7)):
                 px_, py_ = gx_ + cr_.uniform(-7, 7), gy_ + cr_.uniform(-7, 7)
                 if H(px_, py_) < 0.7:
                     continue
