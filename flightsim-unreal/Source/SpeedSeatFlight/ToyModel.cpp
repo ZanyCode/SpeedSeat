@@ -8,19 +8,13 @@ namespace
 		while (A < -PI) A += 2.f * PI;
 		return A;
 	}
-	/** Critically damped-ish spring towards a wanted angle. */
-	void Follow(float& Rate, float Angle, float Want, float W, float MaxRate, float H)
-	{
-		Rate += (W * W * (Want - Angle) - 1.8f * W * Rate) * H;
-		Rate = FMath::Clamp(Rate, -MaxRate, MaxRate);
-	}
+	float Deg(float D) { return FMath::DegreesToRadians(D); }
 }
 
 void FToyModel::ResetToy()
 {
-	RollRate = PitchRate = YawRate = 0.f;
+	Sep = 0.f;
 	SwingTime = PushTime = 0.f;
-	bClimbOut = false;
 	SlopeN = FVector(0, 0, -1);
 	bStalled = false;
 	StallWarning = 0.f;
@@ -40,8 +34,8 @@ void FToyModel::ResetOnRunway(const FVector& P, float HeadingDeg)
 
 void FToyModel::ResetAirborne(const FVector& P, float HeadingDeg, float SpeedMs)
 {
-	FFlightModel::ResetAirborne(P, HeadingDeg, FMath::Clamp(SpeedMs, MinSpeed, MaxSpeed));
-	ThrottleActual = 0.35f;
+	FFlightModel::ResetAirborne(P, HeadingDeg, FMath::Clamp(SpeedMs, 6.f, 9.f));
+	ThrottleActual = 0.5f;
 	ResetToy();
 }
 
@@ -105,79 +99,125 @@ void FToyModel::SubStepOnce(float H)
 	Clock = FMath::Fmod(Clock + H, 1000.f);
 	SinceImpact += H;
 	const float Thr = FMath::Clamp(Controls.Throttle, 0.f, 1.f);
-	ThrottleActual += (Thr - ThrottleActual) * FMath::Min(H / 0.12f, 1.f);
-	EngineRpm += ((Thr > 0.01f ? 3000.f + 9000.f * ThrottleActual : 0.f) - EngineRpm) * FMath::Min(H * 8.f, 1.f);
+	const bool bDrive = Thr > 0.03f;
+	ThrottleActual += (Thr - ThrottleActual) * FMath::Min(H / 0.35f, 1.f);      // motor and propeller spool up
+	EngineRpm += ((bDrive ? 3000.f + 9000.f * ThrottleActual : 0.f) - EngineRpm) * FMath::Min(H * 6.f, 1.f);
+	const float Prop = FMath::Clamp(EngineRpm / 12000.f, 0.f, 1.f);
 
 	FVector V = VelWorld();
 	const FVector V0 = V;
 	const float Speed = float(V.Size());
 	float RollDeg, PitchDeg, HeadingDeg;
 	GetEulerDeg(RollDeg, PitchDeg, HeadingDeg);
-	float Phi = FMath::DegreesToRadians(RollDeg), Theta = FMath::DegreesToRadians(PitchDeg), Psi = FMath::DegreesToRadians(HeadingDeg);
-	const FVector Flat(FMath::Cos(Psi), FMath::Sin(Psi), 0), FlatR(-FMath::Sin(Psi), FMath::Cos(Psi), 0);
-	const bool bDrive = Thr > 0.03f;
+	const float Phi = Deg(RollDeg), Theta = Deg(PitchDeg), Psi = Deg(HeadingDeg);
+	const float CosTheta = FMath::Max(FMath::Cos(Theta), 0.2f);
+	const FVector Vb = Attitude.UnrotateVector(V);
+	const float Slow = FMath::Clamp(Speed / 1.5f, 0.f, 1.f);                      // standing still there is no angle of attack
+	const float Alpha = FMath::Atan2(float(Vb.Z), FMath::Max(float(Vb.X), Speed < 0.1f ? 0.1f : -100.f)) * Slow;
+	const float Beta = Speed > 0.1f ? FMath::Asin(FMath::Clamp(float(Vb.Y) / Speed, -1.f, 1.f)) * Slow : 0.f;
+	const float Gamma = Speed > 0.5f ? FMath::Asin(FMath::Clamp(-float(V.Z) / Speed, -1.f, 1.f)) : Theta;
 
-	// --- what the pilot asks for ---
+	// --- stall: the flow separates beyond StallDeg and only comes back well below it ---
+	const float AlphaDegNow = FMath::RadiansToDegrees(Alpha);
+	const bool bWasStalled = Sep > 0.5f;
+	const float WantSep = bOnGround ? 0.f : FMath::Clamp((FMath::Abs(AlphaDegNow) - (bWasStalled ? 9.f : StallDeg)) / 3.f, 0.f, 1.f);
+	Sep += (WantSep - Sep) * FMath::Min(H / 0.12f, 1.f);
+	if (!bWasStalled && Sep > 0.5f) DropSide = FMath::Abs(Phi) > 0.12f ? FMath::Sign(Phi) : (FMath::Sin(Clock * 5.f) >= 0.f ? 1.f : -1.f);
+
+	// --- forces per mass ---
+	const float Brake = FMath::Clamp(FMath::Max(Controls.Brake, Controls.bParkingBrake ? 1.f : 0.f), 0.f, 1.f);
+	const float Q = LiftK * Speed * Speed;
+	const float Attached = CL0 + CLAlpha * FMath::Clamp(Alpha, -0.3f, 0.3f);
+	const float CL = FMath::Lerp(Attached, 0.75f * FMath::Sin(2.f * Alpha), Sep);
+	const float SinA = FMath::Sin(Alpha);
+	float CD = CD0 + CDInduced * Attached * Attached * (1.f - Sep) + Sep * (0.12f + 1.3f * SinA * SinA) + 0.10f * Brake;
+	if (!bOnGround) CD += 0.12f * Leaves;                                        // brushing through a crown
+	CD += 0.5f * FMath::Square(FMath::Sin(Beta));
+	const FVector Nose = Attitude.RotateVector(FVector(1, 0, 0)), Right = Attitude.RotateVector(FVector(0, 1, 0));
+	const FVector Dir = Speed > 0.05f ? V / Speed : Nose;
+	const FVector LiftDir = FVector::CrossProduct(Dir, Right).GetSafeNormal() * -1.0;      // up, at right angles to the flow
+	const float LiftAcc = Q * CL;
+	const float Thrust = G * ThrustG * FMath::Max(Prop * (Prop - FMath::Max(float(Vb.X), 0.f) / PitchSpeed), 0.f);
+	FVector Acc = FVector(0, 0, G) + LiftDir * LiftAcc - Dir * (Q * CD) + Nose * Thrust - Right * (Q * 1.4f * FMath::Sin(Beta));
+
+	// --- what the pilot asks for, as turning rates of the body ---
 	const float Stick = FMath::Clamp(Controls.Elevator + Controls.Trim * 0.3f, -1.f, 1.f);
-	float WantPhi = Controls.Aileron * FMath::DegreesToRadians(MaxBankDeg);
-	float WantTheta = Stick * FMath::DegreesToRadians(MaxClimbDeg);
-	float WantYaw = 0.f;
+	// air over the tail: from the speed and a little from the propeller
+	const float Grip = FMath::Clamp((Speed * Speed + 5.f * Prop) / 25.f, 0.04f, 1.f);
+	float P, Qr, R;
 	if (bOnGround)
 	{
-		// sits on the slope; with throttle it lifts off by itself unless the stick is pushed
+		// sits on the slope; the stick lifts the nose once there is enough air over the tail
+		const FVector Flat(FMath::Cos(Psi), FMath::Sin(Psi), 0), FlatR(-FMath::Sin(Psi), FMath::Cos(Psi), 0);
 		const float Nz = FMath::Min(float(SlopeN.Z), -0.3f);
 		const float Up = FMath::Atan2(float(FVector::DotProduct(SlopeN, Flat)) / Nz, 1.f);
 		const float Bank = -FMath::Atan2(float(FVector::DotProduct(SlopeN, FlatR)) / Nz, 1.f);
-		WantTheta = FMath::Max(WantTheta, Up);
-		if (bDrive && Stick > -0.1f && Speed > 2.2f) WantTheta = FMath::Max(WantTheta, Up + 0.10f);
-		WantPhi = Bank;
+		const float Rotate = FMath::Max(Stick, 0.f) * Deg(10.f) * FMath::Clamp((Speed - 3.4f) / 1.2f, 0.f, 1.f);
 		const float Steer = FMath::Clamp((Controls.bWheelSteersGround ? Controls.Aileron : 0.f) + Controls.Rudder, -1.f, 1.f);
-		WantYaw = Steer * 2.6f * FMath::Clamp(Speed / 1.5f, 0.f, 1.f);
+		P = 8.f * (Bank - Phi);
+		Qr = FMath::Clamp(6.f * (Up + Rotate - Theta), -4.f, Theta < Up - 0.02f ? 4.f : 0.7f);
+		R = Steer * 1.4f * FMath::Clamp((Speed + 1.2f * Prop) / 1.5f, 0.f, 1.f);      // the propeller blows at the rudder: it also turns on the spot
 	}
 	else
 	{
-		if (!bDrive) WantTheta -= 0.12f;                  // no power: a flat glide
-		else if (bClimbOut) WantTheta = FMath::Max(WantTheta, 0.26f);
-		WantPhi += 0.02f * FMath::Sin(Clock * 2.3f) + 0.012f * FMath::Sin(Clock * 5.1f);   // never quite still
-		WantTheta += 0.010f * FMath::Sin(Clock * 1.7f);
-		WantYaw = FMath::Clamp(G * FMath::Tan(Phi) / FMath::Max(Speed, 3.f), -3.2f, 3.2f) + Controls.Rudder * 1.6f;
+		float WantPhi = Controls.Aileron * Deg(MaxBankDeg);
+		WantPhi += 0.015f * FMath::Sin(Clock * 2.3f) + 0.009f * FMath::Sin(Clock * 5.1f);   // never quite still
+		if (SwingTime > 0.f) WantPhi *= 0.3f;
+		// trimmed for level flight; with a lot of power it climbs a little by itself
+		const float WantGamma = Stick * Deg(MaxClimbDeg) + Deg(3.f) * FMath::Clamp((Thr - 0.7f) / 0.3f, 0.f, 1.f);
+		// lift for the wanted path. The angle of attack is limited; only a stick well back pulls it into the stall
+		const float Load = FMath::Cos(Gamma) / FMath::Max(FMath::Cos(Phi), 0.5f) + FMath::Clamp((WantGamma - Gamma > 0.5f ? 3.5f : 1.6f) * (WantGamma - Gamma) * Speed / G, -1.f, 2.5f);
+		const float Pull = FMath::Clamp((Stick - 0.45f) / 0.35f, 0.f, 1.f);
+		float WantAlpha = (G * FMath::Clamp(Load, -0.6f, 3.5f) / FMath::Max(Q, 0.5f) - CL0) / CLAlpha;
+		WantAlpha = FMath::Clamp(WantAlpha, Deg(-8.f), Deg(FMath::Lerp(SafeAlphaDeg, 22.f, Pull)));
+		if (Sep > 0.3f && Stick < 0.45f) WantAlpha = FMath::Min(WantAlpha, Deg(2.f - 6.f * FMath::Max(-Stick, 0.f)));
+
+		// the nose follows the curving path (that alone keeps the angles), the surfaces correct what is left
+		const FVector Turn = Speed > 1.f ? FVector::CrossProduct(Dir, Acc) / FMath::Max(Speed, 2.5f) : FVector::ZeroVector;
+		const FVector TurnB = Attitude.UnrotateVector(Turn);
+		P = FMath::Clamp(4.5f * WrapRad(WantPhi - Phi), -2.6f, 2.6f) * Grip * (1.f - 0.7f * Sep) + float(TurnB.X) * Grip;
+		Qr = float(TurnB.Y) * Grip + FMath::Clamp(4.5f * (WantAlpha - Alpha), -2.5f, 1.6f) * Grip;
+		R = float(TurnB.Z) * Grip + 5.f * Beta * Grip + Controls.Rudder * 0.8f * Grip;
+		// stalled: the nose falls and one wing drops
+		P += Sep * DropSide * 1.5f * (1.f - 0.6f * FMath::Clamp(FMath::Abs(Phi), 0.f, 1.2f));
+		Qr -= Sep * 0.9f;
+		// hardly any speed: heavy nose, it tips forward
+		Qr -= FMath::Clamp(1.f - Speed / 3.f, 0.f, 1.f) * 1.4f * FMath::Clamp(Theta + 0.5f, 0.f, 1.f);
 	}
 	if (PushTime > 0.f)
 	{
 		PushTime -= H;
-		WantTheta = PushPitch > 0.f ? FMath::Max(WantTheta, PushPitch) : FMath::Min(WantTheta, PushPitch);
+		if (!bOnGround) Qr = FMath::Clamp(5.f * (PushPitch - Theta), -2.5f, 2.5f);
 	}
 	if (SwingTime > 0.f)
 	{
 		SwingTime -= H;
-		WantYaw = FMath::Clamp(WrapRad(SwingTo - Psi) * 9.f, -6.f, 6.f);
-		if (!bOnGround) WantPhi = FMath::Clamp(WantYaw * 0.12f, -0.6f, 0.6f);
+		const float Yaw = FMath::Clamp(WrapRad(SwingTo - Psi) * 9.f, -6.f, 6.f);
+		P -= Yaw * FMath::Sin(Theta);
+		Qr += Yaw * FMath::Sin(Phi) * CosTheta;
+		R = Yaw * FMath::Cos(Phi) * CosTheta;
 	}
 
-	// --- attitude ---
-	Follow(RollRate, Phi, WantPhi, 11.f, 9.f, H);
-	Follow(PitchRate, Theta, WantTheta, 8.f, 5.f, H);
-	YawRate += (WantYaw - YawRate) * FMath::Min(H * 12.f, 1.f);
-	Phi = FMath::Clamp(Phi + RollRate * H, -1.4f, 1.4f);
-	Theta = FMath::Clamp(Theta + PitchRate * H, -1.2f, 1.2f);
-	Psi += YawRate * H;
-	Attitude = FQuat(FVector(0, 0, 1), Psi) * FQuat(FVector(0, 1, 0), Theta) * FQuat(FVector(1, 0, 0), Phi);
+	// --- attitude: the surfaces turn it with some inertia ---
+	const float Lag = FMath::Min(H * (SwingTime > 0.f || bOnGround ? 14.f : 9.f), 1.f);
+	Omega += (FVector(P, Qr, R) - Omega) * Lag;
+	const float Rate = float(Omega.Size());
+	if (Rate > 1e-5f) Attitude = Attitude * FQuat(Omega / Rate, Rate * H);
 	Attitude.Normalize();
-	Omega = FVector(RollRate - YawRate * FMath::Sin(Theta), PitchRate * FMath::Cos(Phi) + YawRate * FMath::Sin(Phi) * FMath::Cos(Theta),
-		-PitchRate * FMath::Sin(Phi) + YawRate * FMath::Cos(Phi) * FMath::Cos(Theta));
 
-	// --- speed: follows the nose, uphill slower, downhill faster ---
-	const FVector Nose = Attitude.RotateVector(FVector(1, 0, 0));
-	const float Brake = FMath::Clamp(FMath::Max(Controls.Brake, Controls.bParkingBrake ? 1.f : 0.f), 0.f, 1.f);
-	float Want = MinSpeed + (MaxSpeed - MinSpeed) * ThrottleActual;
-	if (bOnGround) Want = bDrive && Brake < 0.5f ? Want : 0.f;
-	else Want = FMath::Max(FMath::Lerp(Want, 2.6f, Brake) - 4.f * FMath::Sin(Theta), 2.6f);
-	if (Leaves > 0.f && !bOnGround) Want = FMath::Max(Want * (1.f - 0.3f * Leaves), 2.6f);
-	const float Along = float(FVector::DotProduct(V, Nose));
-	const FVector Slip = V - Nose * Along;
-	const float Lift = bOnGround ? 1.f : FMath::Clamp(FMath::Square(Speed / 2.2f), 0.f, 1.f);   // too slow after a hit: it sags
-	FVector Acc = Nose * FMath::Clamp((Want - Along) / 0.45f, -9.f, 11.f) - Slip * ((bOnGround ? 9.f : 7.f) * Lift);
-	Acc += FVector(0, 0, G * (1.f - Lift));
+	// --- wheels ---
+	if (bOnGround)
+	{
+		const FVector Side = FVector::CrossProduct(SlopeN * -1.0, Nose).GetSafeNormal();
+		const FVector Ahead = FVector::CrossProduct(Side, SlopeN * -1.0).GetSafeNormal();
+		const float Along = float(FVector::DotProduct(V, Ahead)), Across = float(FVector::DotProduct(V, Side));
+		const float Weight = FMath::Clamp(1.f - LiftAcc / G, 0.f, 1.f);
+		const float Friction = G * Weight * (bDrive ? 0.07f + 0.45f * Brake : 0.35f);           // short grass; motor off: it stays put
+		const float Push = float(FVector::DotProduct(Acc, Ahead));
+		if (FMath::Abs(Along) < 0.05f && FMath::Abs(Push) < Friction) Acc -= Ahead * Push + Ahead * (Along / 0.05f);
+		else Acc -= Ahead * (FMath::Sign(Along != 0.f ? Along : Push) * FMath::Min(Friction, FMath::Abs(Along) / H + FMath::Abs(Push)));
+		Acc -= Side * FMath::Clamp(Across * 9.f, -12.f, 12.f);
+	}
 	V += Acc * H;
 	PosNed += V * H;
 
@@ -186,7 +226,6 @@ void FToyModel::SubStepOnce(float H)
 	bOnGround = false;
 	FGroundSample Gs = GroundQuery ? GroundQuery(PosNed) : FGroundSample();
 	const float Pen = float(PosNed.Z) + WheelHeight - Gs.GroundDown;
-	if (Pen < -1.f || !bDrive || FMath::Abs(Stick) > 0.15f) bClimbOut = false;
 	if (Pen > -0.004f)
 	{
 		FVector N = Gs.bWater ? FVector(0, 0, -1) : Gs.Normal.GetSafeNormal();
@@ -215,7 +254,6 @@ void FToyModel::SubStepOnce(float H)
 		else
 		{
 			bOnGround = true;
-			bClimbOut = true;
 			SlopeN = N;
 			if (!bWas && Closing > 0.8f)
 			{
@@ -231,11 +269,14 @@ void FToyModel::SubStepOnce(float H)
 	// --- outputs ---
 	VelBody = Attitude.UnrotateVector(V);
 	AirspeedMs = IasMs = float(V.Size());
-	AlphaDeg = BetaDeg = 0.f;
+	AlphaDeg = bOnGround ? 0.f : AlphaDegNow;
+	BetaDeg = FMath::RadiansToDegrees(Beta);
+	bStalled = !bOnGround && Sep > 0.5f;
+	StallWarning = bOnGround ? 0.f : FMath::Max(Sep, FMath::Clamp((AlphaDegNow - 10.5f) / 6.f, 0.f, 0.6f)) * FMath::Clamp(Speed / 2.f, 0.f, 1.f);
 	// felt acceleration; the hit itself reaches the seat as a small, bounded jolt (ImpactCount)
 	const FVector Felt = ((V - V0) / H / G).GetClampedToMaxSize(3.f);
-	// the seat shows the attitude like in the Cessna: the sideways shove of a bump would tilt it against the bank for a moment
+	// the seat shows the attitude like in the Cessna: sideways shoves (a bump, a slip) would tilt it against the bank
 	const FVector Level = Attitude.UnrotateVector(FVector(0, 0, -1));
 	SpecificForceBody = Level + Attitude.UnrotateVector(Felt);
-	if (SinceImpact < 1.f) SpecificForceBody.Y = Level.Y * 0.1;
+	SpecificForceBody.Y = Level.Y * 0.1;
 }

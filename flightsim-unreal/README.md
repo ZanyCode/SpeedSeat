@@ -13,7 +13,8 @@ backend needs no change; the Telemetry view shows "SpeedSeat Flight (Cessna)".
 - The first start asks what to fly (mouse; arrows + Enter or the number; steering wheel or D-pad + any wheel button). Later starts
   propose the last choice; Esc → "Anderes Flugzeug oder Fahrzeug" changes it any time. Saved in `[aircraft] type`;
   `-aircraft=eurofighter`, `-aircraft=modellflugzeug` or `-aircraft=jeep` for one run. The list is `Craft.h`.
-- Model plane (30 cm, 3 to 14 m/s): starts at the edge of a wood, lifts off by itself with throttle, flies level hands off, wheel = bank,
+- Model plane (30 cm, 20 g, stalls at about 4 m/s, 10 m/s at most): starts at the edge of a wood, needs 6 to 7 m of run at full power and then the
+  stick back, flies level hands off with about half throttle, glides 7 m per metre of height without the motor, stalls with the stick held back; wheel = bank,
   paddles / stick = climb. It bounces off trunks, branches, roots, walls, ground and water and never breaks.
 - Jeep: drives anywhere on the island and starts at its own course (ramps, washboard, banked curves, hill, crater, boulders) in the savanna 1.6 km north of the runway.
   Wheel + pedals (right / left paddle: forwards / backwards) or W, S (brakes, then backwards), A, D; P handbrake, V puts it back on its wheels, F horn, R back to the course. It takes no damage.
