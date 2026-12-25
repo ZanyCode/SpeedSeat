@@ -7,7 +7,7 @@ const FVector UToyRig::Eye(3.2f, 0.f, 4.6f);
 
 namespace
 {
-	enum EPart { Airframe, Propeller, PropDisc, AileronL, AileronR, Elevator, Rudder, NumParts };
+	enum EPart { Airframe, Propeller, PropDisc, AileronL, AileronR, Elevator, Rudder, WingPieceL, WingPieceR, TailPiece, FinPiece, GearPiece, NumParts };
 	// hinge positions from Tools/out/modelplane/parts.json and Tools/out/cessna/parts.json (cm, UE axes)
 	struct FPartDef { const TCHAR* Name; FVector Loc, CessnaLoc; };
 	const FPartDef Defs[NumParts] = {
@@ -18,7 +18,18 @@ namespace
 		{ TEXT("AileronR"), FVector(-1.256, 9.25, 3.277), FVector(-40.59, 417.5, 118.91) },
 		{ TEXT("Elevator"), FVector(-13.12, 0, 0.85), FVector(-533, 0, 30) },
 		{ TEXT("Rudder"), FVector(-13.235, 0, 0.85), FVector(-516.1, 0, 36) },
+		{ TEXT("WingL"), FVector::ZeroVector, FVector::ZeroVector },
+		{ TEXT("WingR"), FVector::ZeroVector, FVector::ZeroVector },
+		{ TEXT("Tail"), FVector::ZeroVector, FVector::ZeroVector },
+		{ TEXT("Fin"), FVector::ZeroVector, FVector::ZeroVector },
+		{ TEXT("Gear"), FVector::ZeroVector, FVector::ZeroVector },
 	};
+	// the piece (UToyRig::EPiece) each part leaves with; -1 = stays
+	const int32 PieceOf[NumParts] = { -1, 5, 5, 0, 1, 2, 3, 0, 1, 2, 3, 4 };
+	const EAirPart PieceParts[] = { EAirPart::TipLeft, EAirPart::TipRight, EAirPart::StabLeft, EAirPart::Fin, EAirPart::GearLeft, EAirPart::Propeller };
+	// middle of each piece (cm) and the axis it lies flat on
+	const FVector PieceMiddle[] = { FVector(0.2, -10.2, 3.1), FVector(0.2, 10.2, 3.1), FVector(-12.6, 0, 0.85), FVector(-13, 0, 3.2), FVector(3.4, 0, -4), FVector(8.85, 0, 0) };
+	const FVector PieceFlat[] = { FVector(0, 0, 1), FVector(0, 0, 1), FVector(0, 0, 1), FVector(0, 1, 0), FVector(1, 0, 0), FVector(1, 0, 0) };
 	constexpr float CessnaScale = 30.f / 1100.f;
 }
 
@@ -33,6 +44,10 @@ UToyRig::UToyRig()
 			const FString Path = FString::Printf(TEXT("%s%s.%s%s"), Set, D.Name, Set + FString(Set).Find(TEXT("SM_")), D.Name);
 			Meshes.Add(LoadObject<UStaticMesh>(nullptr, *Path, nullptr, LOAD_NoWarn | LOAD_Quiet));
 		}
+		// the airframe without what can come off; the older import only has the whole one
+		UStaticMesh* Body = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Flight/ModelPlane/SM_Model_Body.SM_Model_Body"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+		if (Body && Meshes[WingPieceL] && Meshes[WingPieceR] && Meshes[TailPiece] && Meshes[FinPiece] && Meshes[GearPiece]) Meshes[Airframe] = Body;
+		else for (int32 i = WingPieceL; i < NumParts; ++i) Meshes[i] = nullptr;
 		if (Meshes[Airframe]) break;
 	}
 }
@@ -43,10 +58,17 @@ void UToyRig::SetShown(bool bShow)
 	{
 		const bool bCessna = Meshes[Airframe] && Meshes[Airframe]->GetName().StartsWith(TEXT("SM_Cessna"));
 		if (bCessna) UE_LOG(LogTemp, Warning, TEXT("Model plane: /Game/Flight/ModelPlane is not imported (SSF_ONLY=modelplane), showing a small Cessna"));
+		for (int32 i = 0; i < NumPieces; ++i)
+		{
+			USceneComponent* P = NewObject<USceneComponent>(GetOwner(), *FString::Printf(TEXT("ToyPivot_%d"), i));
+			P->SetupAttachment(this);
+			P->RegisterComponent();
+			Pivots.Add(P);
+		}
 		for (int32 i = 0; i < NumParts; ++i)
 		{
 			UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(GetOwner(), *FString::Printf(TEXT("Toy_%s"), Defs[i].Name));
-			C->SetupAttachment(this);
+			C->SetupAttachment(PieceOf[i] < 0 ? static_cast<USceneComponent*>(this) : Pivots[PieceOf[i]].Get());
 			C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 			C->SetGenerateOverlapEvents(false);
 			C->SetRelativeLocation(bCessna ? Defs[i].CessnaLoc * CessnaScale : Defs[i].Loc);
@@ -77,4 +99,76 @@ void UToyRig::Animate(float Dt, const FFlightModel& M, bool bOnboard)
 	const bool bFast = M.EngineRpm > 1200.f;
 	Parts[Propeller]->SetVisibility(!bFast);
 	Parts[PropDisc]->SetVisibility(bFast && !bOnboard);
+}
+
+void UToyRig::UpdateDamage(float Dt, const FAirframeDamage& D, const FVector& VelUe, const FVector& OmegaUe, const TFunctionRef<FGroundSample(const FVector& Ned)>& Ground)
+{
+	if (!D.Any() || Parts.Num() != NumParts) return;
+	bTouched = true;
+	if (D.IsLost(EAirPart::Propeller))
+	{
+		Parts[Propeller]->SetVisibility(true);
+		Parts[PropDisc]->SetVisibility(false);
+	}
+	const FVector Centre = GetComponentLocation();
+	for (int32 i = 0; i < NumPieces; ++i)
+	{
+		USceneComponent* C = Pivots[i];
+		FDebris& B = Debris[i];
+		const bool bWhole = i != Prop && !Parts[WingPieceL]->GetStaticMesh();      // older import: the airframe is one piece
+		if (!B.bLoose && !D.IsLost(PieceParts[i]))
+		{
+			if (i > WingR || bWhole) continue;
+			// a bent wing: up and back about the cut
+			const float Side = i == WingL ? -1.f : 1.f, Bent = D.Of(PieceParts[i]);
+			const FVector Cut(0, 5.45 * Side, 2.7);
+			const FQuat Q = FQuat(FVector(1, 0, 0), FMath::DegreesToRadians(16.f * Bent * Side)) * FQuat(FVector(0, 0, 1), FMath::DegreesToRadians(8.f * Bent * Side));
+			C->SetRelativeLocationAndRotation(Cut - Q.RotateVector(Cut), Q);
+			continue;
+		}
+		if (bWhole) continue;
+		if (!B.bLoose)
+		{
+			C->DetachFromComponent(FDetachmentTransformRules::KeepWorldTransform);
+			B.bLoose = true;
+			B.Rot = C->GetComponentQuat();
+			B.Pos = C->GetComponentTransform().TransformPosition(PieceMiddle[i]);
+			const FVector Arm = B.Pos - Centre;
+			B.Vel = VelUe * 0.8 + FVector::CrossProduct(OmegaUe, Arm) + Arm.GetSafeNormal() * FMath::FRandRange(60.f, 180.f) + FVector(0, 0, FMath::FRandRange(40.f, 160.f));
+			B.Spin = OmegaUe + FMath::VRand() * FMath::FRandRange(5.f, 14.f);
+		}
+		if (B.bRest) continue;
+		B.Vel.Z -= 981.f * Dt;
+		B.Vel *= FMath::Exp(-(i == Prop || i == Gear ? 0.3f : 1.6f) * Dt);         // foam flutters down
+		B.Pos += B.Vel * Dt;
+		if (const float W = float(B.Spin.Size()); W > 1e-3f) B.Rot = FQuat(B.Spin / W, W * Dt) * B.Rot;
+		const FGroundSample G = Ground(FVector(B.Pos.X, B.Pos.Y, -B.Pos.Z) * 0.01f);
+		const float Floor = -G.GroundDown * 100.f + (G.bWater ? 0.f : 0.7f);
+		if (B.Pos.Z < Floor)
+		{
+			B.Pos.Z = Floor;
+			B.Vel.Z = G.bWater ? 0.f : FMath::Abs(B.Vel.Z) * 0.35f;
+			const float Slide = FMath::Exp(-5.f * Dt);
+			B.Vel.X *= Slide;
+			B.Vel.Y *= Slide;
+			B.Spin *= Slide;
+			const FVector Flat = B.Rot.RotateVector(PieceFlat[i]);
+			const FVector Up = FVector(G.Normal.X, G.Normal.Y, -G.Normal.Z).GetSafeNormal() * (Flat.Z < 0.f ? -1.f : 1.f);
+			B.Rot = FQuat::Slerp(B.Rot, FQuat::FindBetweenNormals(Flat, Up) * B.Rot, FMath::Min(Dt * 8.f, 1.f)).GetNormalized();
+			if (B.Vel.SizeSquared() < 400.f && B.Spin.SizeSquared() < 0.05f && FMath::Abs(FVector::DotProduct(Flat, Up)) > 0.995f) B.bRest = true;
+		}
+		C->SetWorldLocationAndRotation(B.Pos - B.Rot.RotateVector(PieceMiddle[i]), B.Rot);
+	}
+}
+
+void UToyRig::Repair()
+{
+	if (!bTouched) return;
+	bTouched = false;
+	for (int32 i = 0; i < Pivots.Num(); ++i)
+	{
+		if (Debris[i].bLoose) Pivots[i]->AttachToComponent(this, FAttachmentTransformRules::KeepRelativeTransform);
+		Debris[i] = FDebris();
+		Pivots[i]->SetRelativeTransform(FTransform::Identity, false, nullptr, ETeleportType::TeleportPhysics);
+	}
 }

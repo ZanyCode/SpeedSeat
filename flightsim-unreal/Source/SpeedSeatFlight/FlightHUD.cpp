@@ -316,12 +316,13 @@ void AFlightHUD::DrawHUD()
 void AFlightHUD::DrawDamageNote(ACessnaPawn* P)
 {
 	// The flight goes on whatever is broken; this only names the key, also with the instruments switched off.
-	if (P->Craft() != ECraft::Cessna || !P->Model.Damage.Any()) return;
+	const bool bToy = P->IsToy();
+	if (bToy ? !P->Model.IsWreck() : P->Craft() != ECraft::Cessna || !P->Model.Damage.Any()) return;
 	FString Key = P->Input.KeyText("reset");
 	const FString Button = P->Input.ButtonText("reset");
 	if (Key.IsEmpty()) Key = Button;
 	else if (!Button.IsEmpty()) Key += TEXT(" / ") + Button;
-	const FString S = Key.IsEmpty() ? FString(TEXT("Beschädigt     Esc: Menü, dann neu starten")) : Key + TEXT(": Abbrechen und neu starten");
+	const FString S = bToy ? FString(TEXT("Kaputt     Am Boden geht es gleich mit einem heilen weiter")) : Key.IsEmpty() ? FString(TEXT("Beschädigt     Esc: Menü, dann neu starten")) : Key + TEXT(": Abbrechen und neu starten");
 	Toast(S, Warn);
 }
 

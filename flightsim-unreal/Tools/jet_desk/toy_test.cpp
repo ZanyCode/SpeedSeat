@@ -1,3 +1,4 @@
+#include <string>
 // Model plane: flies itself, turns tightly, bounces off everything and gets away again, never NaN, never below ground.
 #include "PlayerModel.h"
 #include "JetSeatCues.h"
@@ -68,21 +69,37 @@ int main()
 		bool s = true; double deep = 0; int hits = 0;
 		for (int i = 0; i < 480; ++i) { if (i > 50) M.Controls.Aileron = Steer; M.Step(1 / 60.f); s &= Sane(M); double d = FVector(M.PosNed.X - 10, M.PosNed.Y - Off, 0).Size(); deep = std::max(deep, 0.37 - d); }
 		double away = FVector(M.PosNed.X - 10, M.PosNed.Y - Off, 0).Size();
-		bool ok = s && deep < 0.1 && (Thr == 0 || Steer != 0 || away > 5); if (!ok || (Off == 0 && Thr > 0.3f && Steer == 0)) CHECK(ok, "trunk offset %.2f throttle %.1f wheel %.1f: %d hits, deepest %.3f m, then %.1f m away", Off, Thr, Steer, M.ImpactCount, deep, away); }
+		bool ok = s && deep < 0.1 && (Thr == 0 || Steer != 0 || away > 5 || M.WreckTime > 2); if (!ok || (Off == 0 && Thr > 0.3f && Steer == 0)) CHECK(ok, "trunk offset %.2f throttle %.1f wheel %.1f: %d hits, deepest %.3f m, then %.1f m away, wreck lies %.1f s", Off, Thr, Steer, M.ImpactCount, deep, away, M.WreckTime); }
 	{	World W; W.Walls = { { FVector(-1, 0, 0), -10 }, { FVector(0, -1, 0), -3 } }; FPlayerModel M; W.Attach(M); M.ResetAirborne(FVector(0, 0, -5), 20, 8); M.Controls.Throttle = 0.6f;
 		bool s = true; double mx = 0; for (int i = 0; i < 900; ++i) { M.Step(1 / 60.f); s &= Sane(M); mx = std::max({ mx, M.PosNed.X - 10, M.PosNed.Y - 3 }); }
-		CHECK(s && mx <= 0.0 && FVector(M.PosNed.X - 10, M.PosNed.Y - 3, 0).Size() > 6, "corner of two walls: gets out, now %.1f %.1f", M.PosNed.X, M.PosNed.Y); }
+		CHECK(s && mx <= 0.0 && FVector(M.PosNed.X - 10, M.PosNed.Y - 3, 0).Size() > 6 || (mx <= 0 && M.WreckTime > 2), "corner of two walls: gets out, now %.1f %.1f", M.PosNed.X, M.PosNed.Y); }
 	{	World W; W.Walls = { { FVector(-1, 0, 0), -2 }, { FVector(1, 0, 0), -2 }, { FVector(0, -1, 0), -2 }, { FVector(0, 1, 0), -2 }, { FVector(0, 0, 1), -3 } }; FPlayerModel M; W.Attach(M); M.ResetAirborne(FVector(0, 0, -1), 33, 8);
-		FRandomStream R(5); bool s = true; double mx = 0; float maxg = 0, stuck = 0, worst = 0; FVector last = M.PosNed;
+		FRandomStream R(5); bool s = true; int wrecks = 0; double mx = 0; float maxg = 0, stuck = 0, worst = 0; FVector last = M.PosNed;
 		for (int i = 0; i < 60 * 300; ++i) { if (i % 40 == 0) { M.Controls.Aileron = R.FRandRange(-1, 1); M.Controls.Elevator = R.FRandRange(-1, 1); M.Controls.Throttle = R.FRandRange(0.2f, 1); M.Controls.Rudder = R.FRandRange(-1, 1); }
+			if (M.WreckTime > 2.5f) { ++wrecks; M.ResetAirborne(FVector(0, 0, -1), float(i % 360), 6); }
 			M.Step(i % 7 ? 1 / 60.f : 1 / 23.f); s &= Sane(M); mx = std::max({ mx, std::abs(M.PosNed.X) - 2, std::abs(M.PosNed.Y) - 2, M.PosNed.Z, -3 - M.PosNed.Z }); maxg = std::max(maxg, float(M.SpecificForceAvg.Size()));
 			stuck = M.IasMs < 0.5f ? stuck + 1 / 60.f : 0; worst = std::max(worst, stuck); }
-		CHECK(s && mx <= 0 && worst < 2, "5 min of wild flying in a 4 m room: outside by %.3f, longest standstill %.1f s, max %.1f g, %d hits", mx, worst, maxg, M.ImpactCount);
-		CHECK(!M.Damage.Any() && !M.bCrashed, "nothing broken"); }
+		CHECK(s && mx <= 0 && worst < 4, "5 min of wild flying in a 4 m room: outside by %.3f, longest standstill %.1f s, max %.1f g, %d hits, %d wrecks", mx, worst, maxg, M.ImpactCount, wrecks);
+		CHECK(wrecks > 5 && !M.bCrashed, "it breaks and starts again"); }
+	auto Lost = [](const FPlayerModel& M) { std::string t; const char* n[] = { "", "gear", "", "prop", "", "", "wingL", "wingR", "", "", "", "", "tail", "", "fin" }; for (int i = 0; i < 15; ++i) if (M.Damage.Lost[i]) t += std::string(" ") + n[i]; return t.empty() ? std::string(" nothing") : t; };
+	// against a wall at different speeds: a tap is forgiven, more speed breaks more
+	int lastN = -1; for (float V : { 1.5f, 2.3f, 4.f, 6.f, 7.5f, 10.f })
+	{	World W; W.Walls = { { FVector(-1, 0, 0), -5 } }; FPlayerModel M; W.Attach(M); M.ResetAirborne(FVector(4.86, 0, -30), 0, 7); M.VelBody = FVector(V, 0, 0); M.Controls.Throttle = 0.6f; M.Step(1 / 60.f); M.Step(1 / 60.f);
+		int n = 0; for (bool b : M.Damage.Lost) n += b; const std::string l = Lost(M); Fly(M, 14); CHECK(n >= lastN && (V < 2.4f ? n == 0 : V < 6 || n > 0) && Sane(M), "wall at %.1f m/s: lost%s; 14 s later wreck %d lying %.1f s", V, l.c_str(), M.IsWreck(), M.WreckTime); lastN = n; }
+	{	World W; W.Trunks.push_back({ 10, 0.30, 0.25 }); FPlayerModel M; W.Attach(M); M.ResetAirborne(FVector(0, 0, -20), 0, 9); M.Controls.Throttle = 1; int i = 0; while (!M.Damage.Any() && i++ < 300) M.Step(1 / 60.f); CHECK(true, "clips a trunk on the right: lost%s, right wing bent %.2f, left %.2f", Lost(M).c_str(), M.Damage.Of(EAirPart::TipRight), M.Damage.Of(EAirPart::TipLeft)); }
+	// what the loss of each part does, from 40 m with the stick in the middle
+	for (EAirPart Part : { EAirPart::Propeller, EAirPart::TipLeft, EAirPart::TipRight, EAirPart::StabLeft, EAirPart::Fin, EAirPart::GearLeft })
+	{	World W; FPlayerModel M; W.Attach(M); M.ResetAirborne(FVector(0, 0, -40), 0, 7); M.Controls.Throttle = 0.6f; Fly(M, 1); M.Damage.Lost[int(Part)] = true; M.Damage.Level[int(Part)] = 1; ++M.Damage.Changes;
+		Fly(M, 1); float r, p, h; M.GetEulerDeg(r, p, h); int t = 60; float top = 0; while (!M.bOnGround && t < 3600) { M.Step(1 / 60.f); ++t; top = std::max(top, float(-M.PosNed.Z)); } const std::string l = Lost(M); const float d = float(FVector(M.PosNed.X, M.PosNed.Y, 0).Size()); Fly(M, 6);
+		CHECK(Sane(M) && top < 45, "without%s: after 1 s bank %.0f nose %.0f, down after %.1f s, %.0f m away, then lost%s, lying %.1f s", l.substr(0, l.size()).c_str(), r, p, t / 60.f, d, Lost(M).c_str(), M.WreckTime); }
+	{	// goes on from a place it flew through, 3 s before; the next one is older
+		World W; W.Walls = { { FVector(-1, 0, 0), -60 } }; FPlayerModel M; W.Attach(M); M.ResetOnRunway(FVector(0, 0, 0), 0); FVector q; float qh; const bool none = !M.TakeLastGoodPlace(q, qh); M.ResetAirborne(FVector(0, 0, -8), 0, 7); M.Controls.Throttle = 0.65f; for (int i = 0; i < 1200 && !M.IsWreck(); ++i) M.Step(1 / 60.f); const bool wr = M.IsWreck(); Fly(M, 4);
+		FVector p; float h; const bool got = M.TakeLastGoodPlace(p, h); M.ResetAirborne(p, h, 7); const bool whole = !M.Damage.Any(); Fly(M, 1); FVector p2; float h2; const bool again = M.TakeLastGoodPlace(p2, h2);
+		CHECK(none && wr && M.WreckTime == 0 && got && whole && again && p.X < 50 && p.X > 15 && p2.X < p.X, "wall at 60 m: goes on from %.0f m, height %.1f; next time from %.0f m", p.X, -p.Z, p2.X); }
 	for (float Slope : { 0.3f, 1.f, 3.f, 20.f })
 	{	World W; W.Down = [=](double x, double) { return x < 15 ? 0.f : float(-(std::min(x, 40.0) - 15) * Slope); }; FPlayerModel M; W.Attach(M); M.ResetAirborne(FVector(0, 0, -1), 0, 8); M.Controls.Throttle = 0.6f;
 		bool s = true; double under = 0; float still = 0, worst = 0; for (int i = 0; i < 1200; ++i) { M.Controls.Aileron = still > 0.5f || (i > 0 && M.Controls.Aileron != 0 && M.IasMs < 3) ? 1.f : 0.f; M.Step(1 / 60.f); s &= Sane(M); under = std::max(under, M.PosNed.Z - W.Down(M.PosNed.X, 0)); still = M.IasMs < 0.5f ? still + 1 / 60.f : 0; worst = std::max(worst, still); }
-		CHECK(s && under <= 0 && worst < 3.f, "slope %.1f: under ground %.3f, standstill %.1f s, now %.0f %.0f height %.0f", Slope, under, worst, M.PosNed.X, M.PosNed.Y, -M.PosNed.Z); }
+		CHECK(s && under <= 0 && (worst < 3.f || M.IsWreck()), "slope %.1f: under ground %.3f, standstill %.1f s, now %.0f %.0f height %.0f", Slope, under, worst, M.PosNed.X, M.PosNed.Y, -M.PosNed.Z); }
 	{	World W; W.bWater = true; FPlayerModel M; W.Attach(M); M.ResetAirborne(FVector(0, 0, -1), 0, 8); M.Controls.Throttle = 0; for (int i = 0; i < 1200; ++i) M.Step(1 / 60.f);
 		bool f = M.PosNed.Z < 0; M.Controls.Throttle = 1; M.Controls.Elevator = 0.6f; for (int i = 0; i < 300; ++i) M.Step(1 / 60.f);
 		CHECK(f && !M.bCrashed && M.PosNed.Z < -0.5, "water: floats, then lifts off again to %.1f m", -M.PosNed.Z); }
