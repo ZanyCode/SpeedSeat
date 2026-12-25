@@ -509,10 +509,13 @@ def gc_sward(seed, size=2.0, n=60, h=(0.07, 0.16), mat="M_GroundGrass", sink=0.0
         la = rnd.uniform(0, 2 * math.pi)
         lean = hh * rnd.uniform(0.15, 0.5)
         tx, ty = cx + math.cos(la) * lean, cy + math.sin(la) * lean
-        u0 = rnd.uniform(0, 0.6)
-        u1 = u0 + w * 1.2          # blades keep about their proportions on the 2:1 texture
+        # the blade texture shows ~0.6 x 0.3 m of grass: short cards take only its upper part (the tips), so the
+        # blades are not squashed into a jagged saw edge
+        vs = min(1.0, (hh + sink) / 0.3)
+        u0 = rnd.uniform(0, 0.4)
+        u1 = u0 + w / 0.6
         b.face([(cx - dx, cy - dy, -sink), (cx + dx, cy + dy, -sink), (tx + dx, ty + dy, hh), (tx - dx, ty - dy, hh)],
-               [(u0, 0), (u1, 0), (u1, 1), (u0, 1)], mat)
+               [(u0, 1 - vs), (u1, 1 - vs), (u1, 1), (u0, 1)], mat)
     return b
 
 
@@ -673,7 +676,7 @@ def main():
         "SM_GC_Tuft": gc_tuft(100), "SM_GC_TuftDry": gc_tuft(101, 0.26, "M_GroundGrassDry", 6, 0.3),
         "SM_GC_TuftTall": gc_tuft(102, 0.55, "M_GroundGrass", 6, 0.42),
         "SM_GC_Sward": gc_sward(110), "SM_GC_SwardDry": gc_sward(111, mat="M_GroundGrassDry", h=(0.06, 0.13)),
-        "SM_GC_SwardLong": gc_sward(112, 2.0, 45, (0.14, 0.28)), "SM_GC_Rosette": gc_rosette(103),
+        "SM_GC_SwardLong": gc_sward(112, 2.0, 45, (0.14, 0.28)), "SM_GC_SwardDense": gc_sward(113, 2.0, 150, (0.06, 0.14)), "SM_GC_Rosette": gc_rosette(103),
         "SM_GC_Pebbles": gc_pebbles(104), "SM_GC_Stones": gc_pebbles(105, 3, 0.4, 0.06, 0.16),
         "SM_GC_Leaves": gc_leaves(106), "SM_GC_Twigs": gc_twigs(107), "SM_GC_Shells": gc_shells(108),
     }
