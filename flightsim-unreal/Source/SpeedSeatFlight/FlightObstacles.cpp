@@ -348,7 +348,7 @@ void FFlightObstacles::GatherSmall(UWorld* W, const AActor* InSelf, const FVecto
 	FindSolids(W, P, R);
 }
 
-bool FFlightObstacles::QueryLimbs(const FVector& P, float Radius, FObstacleHit& Hit) const
+bool FFlightObstacles::QueryLimbs(const FVector& P, float Radius, FObstacleHit& Hit, float Thinnest) const
 {
 	const FVector Pu = ToUe(P);
 	float Best = 0.f;
@@ -364,6 +364,7 @@ bool FFlightObstacles::QueryLimbs(const FVector& P, float Radius, FObstacleHit& 
 		for (int32 K = 0; K < Set.Num; ++K)
 		{
 			const FLimb& M = Set.Limbs[K];
+			if (FMath::Max(M.Ra, M.Rb) * T.Scale < Thinnest) continue;
 			const FVector3f A(M.Ax, M.Ay, M.Az), AB(M.Bx - M.Ax, M.By - M.Ay, M.Bz - M.Az);
 			const float U = FMath::Clamp(FVector3f::DotProduct(L - A, AB) / FMath::Max(AB.SizeSquared(), 1e-6f), 0.f, 1.f);
 			const FVector3f D = L - (A + AB * U);
@@ -384,9 +385,9 @@ bool FFlightObstacles::QueryLimbs(const FVector& P, float Radius, FObstacleHit& 
 	return Best > 0.f;
 }
 
-bool FFlightObstacles::QueryBall(const FVector& P, const FVector& V, float Radius, FObstacleHit& Hit) const
+bool FFlightObstacles::QueryBall(const FVector& P, const FVector& V, float Radius, FObstacleHit& Hit, float Thinnest) const
 {
-	if (QueryLimbs(P, Radius, Hit)) return true;
+	if (QueryLimbs(P, Radius, Hit, Thinnest)) return true;
 	const UWorld* W = World.Get();
 	if (!bSolidNear || !W) return false;
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(FlightObstaclesBall), true, Self.Get());   // the real triangles
