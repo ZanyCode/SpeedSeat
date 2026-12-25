@@ -203,12 +203,13 @@ bool FFlightHardLanding::RunTest(const FString&)
 		M.VelBody = FVector(30.f, 0.f, SinkMs);
 		M.Controls.Elevator = 0.f;
 		Fly(M, 3.f, [](float) {});
-		return M.bCrashed;
+		TestFalse(TEXT("the flight goes on"), M.bCrashed);
+		return M.Damage.Any();
 	};
 	const bool bSoft = Drop(1.5f);
 	const bool bFirm = Drop(8.f);
 	const bool bHard = Drop(14.f);
-	LogMeasure(FString::Printf(TEXT("MEASURE touchdown 1.5 m/s crashed=%d, 8 m/s crashed=%d, 14 m/s crashed=%d"), bSoft ? 1 : 0, bFirm ? 1 : 0, bHard ? 1 : 0));
+	LogMeasure(FString::Printf(TEXT("MEASURE touchdown 1.5 m/s damaged=%d, 8 m/s damaged=%d, 14 m/s damaged=%d"), bSoft ? 1 : 0, bFirm ? 1 : 0, bHard ? 1 : 0));
 	TestFalse(TEXT("1.5 m/s survives"), bSoft);
 	TestFalse(TEXT("8 m/s survives (three times the old limits)"), bFirm);
 	TestTrue(TEXT("14 m/s breaks the gear"), bHard);

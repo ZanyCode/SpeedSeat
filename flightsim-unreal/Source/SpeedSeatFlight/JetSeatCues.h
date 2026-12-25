@@ -26,6 +26,13 @@ struct FJetSeatCues
 		return A <= H ? X : FMath::Sign(X) * (H + H * (1.f - FMath::Exp(-(A - H) / H)));
 	}
 
+	/** For the damaged Cessna: a tumbling wreck swings the seat no further and no faster than the jet may. */
+	static FVector2D Bounded(float Dt, const FVector2D& Before, const FVector2D& Target)
+	{
+		return FVector2D(Before.X + FMath::Clamp(Soft(float(Target.X), MaxLat) - float(Before.X), -RateLat * Dt, RateLat * Dt),
+			Before.Y + FMath::Clamp(Soft(float(Target.Y), MaxLong) - float(Before.Y), -RateLong * Dt, RateLong * Dt));
+	}
+
 	/** Force: filtered specific force in g (body NED). Bump: touchdown jolt. */
 	FVector2D Update(float Dt, const FJetModel& M, const FVector& Force, float Bump, float Strength)
 	{

@@ -45,5 +45,6 @@ private:
 	void FitText(const FString& S, float X, float Y, float W, const FLinearColor& C, float Size);
 	void ToggleLegend();
 	void DrawLegend(ACessnaPawn* P, float Alpha);
+	void DrawDamageNote(ACessnaPawn* P);
 	void DrawCalibrationNote(ACessnaPawn* P);
 };

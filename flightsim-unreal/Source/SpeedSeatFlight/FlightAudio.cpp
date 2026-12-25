@@ -551,7 +551,14 @@ void FAircraftSoundGen::UpdateBlock(float BlockDt)
 	}
 	if (LastClick < 0) LastClick = P.ClickCount;
 	if (P.ClickCount != LastClick) { LastClick = P.ClickCount; ClickEnv = 1.f; }
-	if (P.bCrashed && !bLastCrashed) CrashT = 0.f;
+	if (P.bCrashed && !bLastCrashed) { CrashT = 0.f; CrashAmp = 1.f; }
+	if (LastImpact < 0) LastImpact = P.ImpactCount;
+	if (P.ImpactCount != LastImpact)
+	{
+		LastImpact = P.ImpactCount;
+		CrashT = 0.f;
+		CrashAmp = FMath::Clamp(P.ImpactSpeed / 12.f, 0.15f, 1.f);
+	}
 	bLastCrashed = P.bCrashed;
 	const bool bFlapMoving = FMath::Abs(P.FlapRate) > 0.005f;
 	if (PrevFlapMoving > 0.5f && !bFlapMoving) FlapStopEnv = 1.f;
@@ -693,7 +700,7 @@ void FAircraftSoundGen::Render(float* Out, int32 Frames)
 				Crash = CrashLp.P(R.S11()) * FMath::Exp(-CrashT / 0.5f) * 3.f
 					+ (FMath::Sin(2.f * PI * 310.f * CrashT) * 0.3f + FMath::Sin(2.f * PI * 787.f * CrashT) * 0.25f + FMath::Sin(2.f * PI * 1453.f * CrashT) * 0.15f) * FMath::Exp(-CrashT / 0.9f) * 0.8f;
 				CrashT += Dt;
-				Crash *= Fx * 0.5f * On(64) * FMath::Lerp(DistG, 1.f, CockpitS);
+				Crash *= CrashAmp * Fx * 0.5f * On(64) * FMath::Lerp(DistG, 1.f, CockpitS);
 			}
 
 			const float Mono = Air + Wind + Buf + Crash;

@@ -13,6 +13,7 @@
 #include "Materials/MaterialInterface.h"
 #include "CockpitLayout.h"
 #include "EurofighterRig.h"
+#include "CessnaDamage.h"
 #include "JetSound.h"
 #include "Misc/ConfigCacheIni.h"
 #include "FlightAudio.h"
@@ -155,6 +156,9 @@ ACessnaPawn::ACessnaPawn()
 	CockpitFill->SetCastShadows(false);
 	CockpitFill->SetLightColor(FLinearColor(1.f, 0.95f, 0.88f));
 	CockpitFill->SetVisibility(false);
+	DamageRig = CreateDefaultSubobject<UCessnaDamageRig>(TEXT("DamageRig"));
+	DamageRig->SetupAttachment(Airframe);
+	DamageRig->Build(this, Airframe, Elevator, Lights, Propeller, AileronL, AileronR, Rudder);
 	Eurofighter = CreateDefaultSubobject<UEurofighterRig>(TEXT("Eurofighter"));
 	Eurofighter->SetupAttachment(Root);
 	AircraftSound = CreateDefaultSubobject<UAircraftSynth>(TEXT("AircraftSound"));
@@ -186,6 +190,8 @@ void ACessnaPawn::BeginPlay()
 	Telemetry = MakeUnique<FSpeedSeatTelemetry>();
 	Telemetry->Jet = Model.Jet();
 	Model.GroundQuery = [this](const FVector& Ned) { return QueryGround(Ned); };
+	Model.ObstacleQuery = [this](const FVector& A, const FVector& B, const FVector& V, float R, FObstacleHit& Hit) { return Obstacles.Query(A, B, V, R, Hit); };
+	Model.FoliageQuery = [this](const FVector& P) { return Obstacles.Foliage(P); };
 	FindRunwayStart();
 
 	const TCHAR* Cmd = FCommandLine::Get();
@@ -345,7 +351,8 @@ FGroundSample ACessnaPawn::QueryGround(const FVector& WorldNed) const
 	const FVector Start(P.X, P.Y, P.Z + 300.f);
 	const FVector End(P.X, P.Y, FMath::Min(P.Z, SeaLevel) - 100000.f);
 	FHitResult Hit;
-	FCollisionQueryParams Params(SCENE_QUERY_STAT(CessnaGround), false, this);
+	// Cessna: the real triangles, so that the simple hull of an arch or a hangar is not ground in mid-air
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(CessnaGround), !Model.bJet, this);
 	const bool bHit = GetWorld()->LineTraceSingleByObjectType(Hit, Start, End, FCollisionObjectQueryParams(ECC_WorldStatic), Params);
 	float GroundZ = (bHit && !(Hit.GetActor() && Hit.GetActor()->ActorHasTag(TEXT("Ocean")))) ? Hit.ImpactPoint.Z : -1e7f;
 	if (GroundZ < SeaLevel)
@@ -357,6 +364,7 @@ FGroundSample ACessnaPawn::QueryGround(const FVector& WorldNed) const
 	{
 		const UPrimitiveComponent* C = Hit.GetComponent();
 		S.bRunway = (C && C->ComponentHasTag(TEXT("Runway"))) || (Hit.GetActor() && Hit.GetActor()->ActorHasTag(TEXT("Runway")));
+		S.bSolid = !S.bRunway && !(C && C->GetClass()->GetName().Contains(TEXT("Landscape")));
 		S.Normal = FVector(Hit.ImpactNormal.X, Hit.ImpactNormal.Y, -Hit.ImpactNormal.Z);
 		if (!S.bRunway)
 		{
@@ -378,6 +386,7 @@ bool ACessnaPawn::InCockpitView() const
 
 void ACessnaPawn::SetJet(bool bJet, bool bSave)
 {
+	DamageRig->Repair();   // before hiding: pieces lying around belong to the Cessna
 	Model.bJet = bJet;
 	Airframe->SetHiddenInGame(bJet, true);        // the Cessna and everything attached to it
 	Eurofighter->SetShown(bJet);
@@ -423,6 +432,7 @@ void ACessnaPawn::ResetToRunway()
 	FVector Ned = UeToNed(RunwayStartUe);
 	Ned.Z = G.GroundDown;
 	Model.ResetOnRunway(Ned, RunwayHeadingDeg);
+	DamageRig->Repair();
 	Model.Controls = FFlightControls();
 	Input.ResetForRespawn();
 	FlapNotch = 0;
@@ -441,6 +451,7 @@ void ACessnaPawn::ResetAirborne(float AltitudeM, float SpeedKt)
 	Ned += FVector(Back.X, Back.Y, 0) * (Model.bJet ? 5000.f : 3000.f);
 	Ned.Z = -AltitudeM;
 	Model.ResetAirborne(Ned, RunwayHeadingDeg, SpeedKt * 0.5144f);
+	DamageRig->Repair();
 	Model.Controls = FFlightControls();
 	Model.Controls.Throttle = 0.65f;
 	Model.Controls.Trim = 0.1f;
@@ -793,14 +804,30 @@ void ACessnaPawn::Tick(float DeltaSeconds)
 			Model.Controls.bWheelRudderAir = Input.bWheelRudderAir;
 		}
 		Model.Controls.Flaps = FlapNotch / 3.f;
+		Model.bObstaclesNear = false;
+		if (!Model.bJet)
+		{
+			Obstacles.Gather(GetWorld(), this, Model.PosNed, 8.f + float(Model.VelBody.Size()) * Dt);
+			Model.bObstaclesNear = Obstacles.AnyNear();
+		}
+		const int32 WasDamaged = Model.Damage.Changes;
 		Model.Step(Dt);
+		if (!Model.bJet && Model.Damage.Changes != WasDamaged)
+		{
+			FString Lost;
+			for (int32 i = 0; i < int32(EAirPart::Count); ++i) if (Model.Damage.Lost[i]) Lost += FString::Printf(TEXT(" %d"), i);
+			UE_LOG(LogTemp, Verbose, TEXT("Damage: pos %s m, %.1f m/s, impacts %d (%.1f m/s), lost parts:%s"), *Model.PosNed.ToCompactString(), Model.VelBody.Size(), Model.ImpactCount, Model.LastImpactSpeed, *Lost);
+		}
 
 		const FVector V = Model.VelWorld();
 		VerticalSpeedMs = -V.Z;
 		const FGroundSample G = QueryGround(Model.PosNed);
 		AltitudeAglM = G.GroundDown - Model.PosNed.Z - (Model.bJet ? 2.11f : 1.13f);
 
-		if (Model.bCrashed)
+		// The Cessna never ends the flight by itself: it stays damaged until the player resets it. Only the unattended
+		// demo and video runs start again.
+		const bool bWrecked = Model.Damage.EngineDead() && Model.VelBody.Size() < 1.f && (bDemo || (bTour && TourDuration < 1.0e8f));
+		if (Model.bCrashed || bWrecked)
 		{
 			CrashTimer += Dt;
 			if (CrashTimer > 4.f)
@@ -886,6 +913,8 @@ void ACessnaPawn::UpdateSound(float Dt)
 	S.ClickCount = SoundClicks;
 	S.TouchdownCount = Model.TouchdownCount;
 	S.TouchdownSink = Model.LastTouchdownSink;
+	S.ImpactCount = Model.ImpactCount;
+	S.ImpactSpeed = Model.LastImpactSpeed;
 	S.bCockpit = CameraMode == EFlightCamera::Cockpit;
 	const bool bMuted = bMenuOpen && !bSoundPreview;
 	S.Fade = bMuted ? 0.f : 1.f;
@@ -1023,10 +1052,17 @@ void ACessnaPawn::AnimateParts(float Dt)
 	// +angle about +Y raises the trailing edge, +angle about +Z moves it to the left.
 	RotatePart(AileronL, AileronAxis, -C.Aileron * 17.f);
 	RotatePart(AileronR, AileronAxis, C.Aileron * 17.f);
-	RotatePart(Elevator, ElevatorAxis, FMath::Clamp(C.Elevator + C.Trim * 0.35f, -1.f, 1.f) * 25.f);
+	const float ElevatorDeg = FMath::Clamp(C.Elevator + C.Trim * 0.35f, -1.f, 1.f) * 25.f;
+	RotatePart(Elevator, ElevatorAxis, ElevatorDeg);
 	RotatePart(Rudder, RudderAxis, -C.Rudder * 16.f);
 	RotatePart(FlapL, FlapAxis, -Model.FlapsActual * 30.f);
 	RotatePart(FlapR, FlapAxis, -Model.FlapsActual * 30.f);
+	{
+		const FVector W = Model.Attitude.RotateVector(Model.Omega);
+		// NED -> UE mirrors one axis, so a rotation vector changes its sign on the other two
+		DamageRig->Update(Dt, Model.Damage, NedToUe(Model.VelWorld()), FVector(-W.X, -W.Y, W.Z), ElevatorDeg, [this](const FVector& Ned) { return QueryGround(Ned); });
+	}
+	UStaticMeshComponent* Prop = DamageRig->PropellerNow();
 	PropAngle = FMath::Fmod(PropAngle + Model.EngineRpm / 60.f * 360.f * Dt, 360.f);
 	const bool bFast = Model.EngineRpm > 1200.f;
 	// Above ~1200 rpm a stroboscopic blade looks wrong: show the blurred disc instead.
@@ -1035,9 +1071,10 @@ void ACessnaPawn::AnimateParts(float Dt)
 		// from the cockpit the disc read as a bright half circle in the windscreen (graphics R7): hide it there
 		const bool bCockpitView = CameraMode == EFlightCamera::Cockpit || (Shots.IsValidIndex(ShotIndex) && Shots[ShotIndex].Name.Contains(TEXT("cockpit")));
 		PropDisc->SetVisibility(bFast && !bCockpitView);
-		Propeller->SetVisibility(!bFast);
+		Propeller->SetVisibility(!bFast && Prop == Propeller);
+		if (Prop != Propeller) Prop->SetVisibility(!bFast);
 	}
-	RotatePart(Propeller, PropellerAxis, PropAngle);
+	RotatePart(Prop, PropellerAxis, PropAngle);
 }
 
 void ACessnaPawn::UpdateShots(float Dt)

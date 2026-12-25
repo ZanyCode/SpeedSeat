@@ -62,6 +62,10 @@ void AFlightLife::BeginPlay()
 					UStaticMesh* M = BoatMeshes[Rng.RandRange(0, 2)];
 					if (!M) continue;
 					B.Hull = AddPart(M);
+					// the Cessna can hit them; only its own object traces see this
+					B.Hull->SetCollisionResponseToAllChannels(ECR_Ignore);
+					B.Hull->SetCollisionObjectType(ECC_WorldDynamic);
+					B.Hull->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
 					if (Wake) B.Wake = AddPart(Wake, false);
 					B.C = C + FVector(Rng.FRandRange(-0.3f, 0.3f), Rng.FRandRange(-0.3f, 0.3f), 0.f) * Radius;
 					B.R = Radius * Rng.FRandRange(0.5f, 1.f);

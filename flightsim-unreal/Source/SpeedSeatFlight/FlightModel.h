@@ -107,7 +107,37 @@ struct FGroundSample
 	float GroundDown = 0.f;  // world z (NED, m) of the surface below the point
 	bool bWater = false;
 	bool bRunway = false;    // paved: less rolling friction
+	bool bSolid = false;     // a building, ship or rock, not the terrain: from the side it is a wall, not ground
 	FVector Normal = FVector(0, 0, -1);  // surface normal, NED (up = -Z)
+};
+
+/** Parts of the Cessna that take damage. The wings break in two steps: the tip, then everything outside the strut. */
+enum class EAirPart : uint8
+{
+	GearNose, GearLeft, GearRight, Propeller, Engine, Fuselage,
+	TipLeft, TipRight, OuterLeft, OuterRight, WingLeft, WingRight,
+	StabLeft, StabRight, Fin, Count
+};
+
+struct FAirframeDamage
+{
+	float Level[int32(EAirPart::Count)] = {};   // 0 = whole, 1 = wrecked
+	bool Lost[int32(EAirPart::Count)] = {};     // broken off
+	bool bFlooded = false;                      // water in the engine
+	int32 Changes = 0;                          // counts up with every visible change
+	float Of(EAirPart P) const { return Level[int32(P)]; }
+	bool IsLost(EAirPart P) const { return Lost[int32(P)]; }
+	bool Any() const { return Changes > 0; }
+	bool EngineDead() const { return bFlooded || Of(EAirPart::Propeller) >= 1.f || Of(EAirPart::Engine) >= 0.8f; }
+};
+
+/** Contact of a part of the aircraft with a tree, building, ship or rock (world NED). */
+struct FObstacleHit
+{
+	FVector Point = FVector::ZeroVector;
+	FVector Normal = FVector(0, 0, -1);   // away from the obstacle
+	float MaxImpulse = 1e9f;              // N s it can take before it gives way (thin trunks, fences, cars)
+	uint64 Id = 0;
 };
 
 class FFlightModel
@@ -117,6 +147,20 @@ public:
 
 	/** Ground query at a world NED point (x, y used). */
 	TFunction<FGroundSample(const FVector& WorldNed)> GroundQuery;
+
+	/** Does the part between A and B (world NED, moving with V) touch an obstacle? Only asked while bObstaclesNear. */
+	TFunction<bool(const FVector& A, const FVector& B, const FVector& V, float Radius, FObstacleHit& Hit)> ObstacleQuery;
+	/** Density of leaves and twigs (0..1) at a world NED point. Only asked while bObstaclesNear. */
+	TFunction<float(const FVector& P)> FoliageQuery;
+	bool bObstaclesNear = false;
+
+	// --- damage (Cessna): the flight never ends by itself, the aircraft only gets worse. A reset repairs it. ---
+	FAirframeDamage Damage;
+	/** Impacts for the sound and the seat, at most one per 0.35 s; speed in m/s. */
+	int32 ImpactCount = 0;
+	float LastImpactSpeed = 0.f;
+	/** Something hits this part with this speed (m/s). Returns the largest impulse (N s) the part passes on. */
+	float StrikePart(EAirPart Part, float Speed);
 
 	// --- state ---
 	FVector PosNed = FVector::ZeroVector;    // CG position, m
@@ -190,5 +234,23 @@ protected:
 	void ComputeForces(FVector& ForceBody, FVector& MomentBody, float& OutNoseLoad);
 	void GearForce(int32 Wheel, const FVector& PointBody, float Spring, float Damp, float SteerRad, bool bBraked,
 		FVector& ForceBody, FVector& MomentBody, float& OutLoad, bool& bTouch, bool& bWaterHit);
-	void CheckCrash();
+	static const FVector InertiaDiag;        // Ixx, Iyy, Izz (kg m^2)
+	static constexpr float EnginePowerLoss = 0.75f;
+	FRandomStream DamageRng = FRandomStream(172);
+	TMap<uint64, float> ImpulseTaken;        // per obstacle: what it has already taken
+	TArray<bool> HullTouching;
+	bool bHullContact = false;
+	float SinceImpact = 1.f;
+	FVector FeltImpulse = FVector::ZeroVector;   // N s, world, from the structure's contacts in this sub-step
+	void AddImpulse(const FVector& Pb, const FVector& JWorld);
+	void ResetDamage();
+	void SetLevel(EAirPart Part, float Level);
+	void BreakPart(EAirPart Part);
+	void NoteImpact(float Speed);
+	FVector PointVelWorld(const FVector& Pb) const { return Attitude.RotateVector(VelBody + FVector::CrossProduct(Omega, Pb)); }
+	/** Stops the closing speed of a body point along the normal, with friction; returns the impulse (N s) used. */
+	float ContactImpulse(const FVector& Pb, const FVector& NrmWorld, float Push, float MaxImpulse, float Mu);
+	/** Ground, water, obstacles and leaves against the structure (everything but the wheels). */
+	void HandleContacts(float H);
+	void HandleObstacles(float H);
 };
