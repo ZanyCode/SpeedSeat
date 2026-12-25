@@ -10,8 +10,9 @@
  *    moves the surfaces: hands off it keeps out of the stall, with the stick well back it does not;
  *  - in the stall the lift breaks down, a wing and the nose drop; stick forward and speed end it;
  *  - it takes off like a plane: a few metres of run, then stick back (or, hands off, more speed);
- *  - it bounces off everything and is never damaged: after a bump the nose swings along the obstacle, so it does not
- *    stay stuck in front of a trunk.
+ *  - it bounces off everything; after a light bump the nose swings along the obstacle, so it does not stay stuck in front
+ *    of a trunk. Harder hits bend and tear off the part that was hit (FAirframeDamage: Propeller, TipLeft / TipRight = the
+ *    outer wings, StabLeft = the whole tailplane, Fin, GearLeft = the undercarriage), and it flies the way it then would.
  * No wind: 8 kt of trade wind would be nearly as fast as the plane itself.
  */
 class FToyModel : public FJetModel
@@ -30,6 +31,12 @@ public:
 	static constexpr float StallDeg = 14.f, SafeAlphaDeg = 9.f;        // hands off the stabiliser stays below SafeAlphaDeg
 	/** 0 = clean flow, 1 = fully stalled. */
 	float Separation() const { return Sep; }
+	/** Something is missing that it cannot take off without. */
+	bool IsWreck() const;
+	/** Seconds the wreck has been lying on the ground (or hanging in a tree). */
+	float WreckTime = 0.f;
+	/** Where it flew undamaged a few seconds ago: a free place to go on from. Each place is given out once; false = none. */
+	bool TakeLastGoodPlace(FVector& Pos, float& HeadingDeg);
 
 	virtual void ResetOnRunway(const FVector& PosNedOnGround, float HeadingDeg) override;
 	virtual void ResetAirborne(const FVector& PosNedCg, float HeadingDeg, float SpeedMs) override;
@@ -46,6 +53,15 @@ private:
 	float Clock = 0.f;
 	float Leaves = 0.f;                                     // density of the crown it is in
 	FVector SlopeN = FVector(0, 0, -1);
+	struct FPlace { FVector Pos = FVector::ZeroVector; float HeadingDeg = 0.f, Time = 0.f; };
+	static constexpr int32 MaxTrail = 16;
+	FPlace Trail[MaxTrail];                                 // every half second, oldest first
+	int32 NumTrail = 0;
+	float Time = 0.f;
+	void KeepPlace(float HeadingDeg);
+	/** Damage from a hit with this closing speed; N points from the obstacle to the plane. */
+	void Strike(float Closing, const FVector& N, bool bGround);
+	void Hurt(EAirPart Part, float Speed, float From, float Break);
 	void ResetToy();
 	/** Takes the speed into the surface away and bounces; returns the closing speed. */
 	float Bounce(FVector& V, const FVector& N);

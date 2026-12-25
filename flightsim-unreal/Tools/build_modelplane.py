@@ -1,4 +1,4 @@
-"""Builds the 30 cm model plane (foam trainer with rubber-banded wing) and exports one FBX per moving part.
+"""Builds the 30 cm model plane (foam trainer with rubber-banded wing) and exports one FBX per part that moves or can break off.
 
 Run:  blender -b -P Tools/build_modelplane.py -- [out_dir] [--preview]
 
@@ -142,6 +142,7 @@ def slab(le, te, t, z, y, f0=0.0, f1=1.0, vertical=False, camber=0.03):
 
 
 parts, air = {}, []
+pieces = {"WingL": [], "WingR": [], "Tail": [], "Fin": [], "Gear": []}   # what breaks off; the origin stays the CG
 
 # ------------------------------------------------------------------ fuselage ---
 rows = [  # x, half width, top z, bottom z (cm)
@@ -191,10 +192,11 @@ def wing_section(y, f0=0.0, f1=1.0):
 
 
 for sgn in (1, -1):
+    wing = pieces["WingL" if sgn > 0 else "WingR"]
     for ys, f1 in (((0, 2.5, 5.45), 1.0), ((5.45, 8, 10.5, 13.05), HINGE - 0.012), ((13.05, 13.6, 14.2, 14.7, 15.0), 1.0)):
         def paint(k, c, tip=ys[0] > 13):
             return 1 if tip or (abs(c.y) > 0.105 and abs(c.y) < 0.125) else 0
-        air.append(obj("Wing", loft([wing_section(sgn * y, 0.0, f1) for y in ys], True, paint), ["M_MpYellow", "M_MpRed"], 50))
+        (air if ys[0] == 0 else wing).append(obj("Wing", loft([wing_section(sgn * y, 0.0, f1) for y in ys], True, paint), ["M_MpYellow", "M_MpRed"], 50))
     # aileron, hinged on the top skin
     y0, y1 = 5.6, 12.9
     a = obj("AileronL" if sgn > 0 else "AileronR", loft([wing_section(sgn * y, HINGE + 0.012, 1.0) for y in (y0, (y0 + y1) / 2, y1)]), ["M_MpRed"], 50)
@@ -203,8 +205,8 @@ for sgn in (1, -1):
     hx = le - HINGE * (le - te)
     parts[a.name] = {"hinge": [hx, sgn * ym * CM, WING_Z + ym * CM * DIHEDRAL + 0.0028]}
     # servo, horn and pushrod under the wing
-    air.append(box("Servo", (0.006, sgn * 0.078, WING_Z + 0.078 * DIHEDRAL - 0.003), (0.010, 0.006, 0.004), "M_MpDark"))
-    air.append(tube("Rod", [(0.004, sgn * 0.078, WING_Z - 0.0012), (hx + 0.001, sgn * 0.078, WING_Z + 0.0005)], 0.0004, "M_MpSteel", 6))
+    wing.append(box("Servo", (0.006, sgn * 0.078, WING_Z + 0.078 * DIHEDRAL - 0.003), (0.010, 0.006, 0.004), "M_MpDark"))
+    wing.append(tube("Rod", [(0.004, sgn * 0.078, WING_Z - 0.0012), (hx + 0.001, sgn * 0.078, WING_Z + 0.0005)], 0.0004, "M_MpSteel", 6))
     # rubber bands over the wing, from peg to peg
     air.append(tube("Band", [(0.034, sgn * 0.0145, 0.014), (0.030, sgn * 0.012, WING_Z + 0.0035), (0.018, sgn * 0.004, WING_Z + 0.0078), (0.0, -sgn * 0.004, WING_Z + 0.0062),
                              (-0.024, -sgn * 0.012, WING_Z + 0.0018), (-0.030, -sgn * 0.0145, 0.013)], 0.0007, "M_MpBand", 8))
@@ -236,6 +238,7 @@ for v in txt.data.vertices:
     f = min(max((le - x) / (le - te), 0.0), 1.0)
     h = 0.5 * (0.2969 * math.sqrt(f) - 0.126 * f - 0.3516 * f * f + 0.2843 * f**3 - 0.1036 * f**4) + 0.002 + 0.12 * f * (1 - f)
     v.co.z += WING_Z + abs(y) * DIHEDRAL + h * (le - te) + 0.0002
+print("NAME half width cm %.2f" % (100 * max(abs(v.co.y) for v in txt.data.vertices)))
 if txt.data.uv_layers.active is None:
     txt.data.uv_layers.new(name="UVMap")
 air.append(txt)
@@ -253,7 +256,7 @@ def tail(y, f0, f1):
 
 
 ys = (-5.2, -4.8, -4, -2, 0, 2, 4, 4.8, 5.2)
-air.append(obj("Stab", loft([tail(y, 0.0, 0.62) for y in ys], True, lambda k, c: 1 if abs(c.y) > 0.04 else 0), ["M_MpYellow", "M_MpRed"], 50))
+pieces["Tail"].append(obj("Stab", loft([tail(y, 0.0, 0.62) for y in ys], True, lambda k, c: 1 if abs(c.y) > 0.04 else 0), ["M_MpYellow", "M_MpRed"], 50))
 el = obj("Elevator", loft([tail(y, 0.645, 1.0) for y in ys]), ["M_MpRed"], 50)
 parts["Elevator"] = {"hinge": [-0.106 - 0.63 * 0.040, 0, TZ]}
 
@@ -265,20 +268,20 @@ def fin(z, f0, f1):
 
 
 zs = (0.1, 1.5, 3, 4.2, 4.8, 5.0)
-air.append(obj("Fin", loft([fin(z, 0.0, 0.62) for z in zs], True, lambda k, c: 1 if c.z > TZ + 0.03 else 0), ["M_MpYellow", "M_MpRed"], 50))
+pieces["Fin"].append(obj("Fin", loft([fin(z, 0.0, 0.62) for z in zs], True, lambda k, c: 1 if c.z > TZ + 0.03 else 0), ["M_MpYellow", "M_MpRed"], 50))
 ru = obj("Rudder", loft([fin(z, 0.645, 1.0) for z in zs]), ["M_MpRed"], 50)
 parts["Rudder"] = {"hinge": [-0.104 - 0.63 * 0.045, 0, TZ]}
 for s in (1, -1):
-    air.append(tube("TailRod", [(-0.035, s * 0.0135, 0.004), (-0.129, s * 0.004, TZ + (0.004 if s > 0 else -0.004))], 0.0004, "M_MpSteel", 6))
+    pieces["Tail"].append(tube("TailRod", [(-0.035, s * 0.0135, 0.004), (-0.129, s * 0.004, TZ + (0.004 if s > 0 else -0.004))], 0.0004, "M_MpSteel", 6))
 
 # ------------------------------------------------------------------ gear ---
 R = 0.0115
 for s in (1, -1):
-    air.append(tube("Leg", [(0.030, s * 0.006, -0.0165), (0.031, s * 0.014, -0.020), (0.034, s * 0.041, -0.052 + R), (0.034, s * 0.050, -0.052 + R)], 0.0009, "M_MpSteel", 8))
+    pieces["Gear"].append(tube("Leg", [(0.030, s * 0.006, -0.0165), (0.031, s * 0.014, -0.020), (0.034, s * 0.041, -0.052 + R), (0.034, s * 0.050, -0.052 + R)], 0.0009, "M_MpSteel", 8))
     prof = [(-0.5, 0.45), (-0.5, 0.8), (-0.35, 0.95), (0, 1.0), (0.35, 0.95), (0.5, 0.8), (0.5, 0.45)]
     c = (0.034, s * 0.0455, -0.052 + R)
-    air.append(obj("Tyre", loft([[(c[0] + R * f * math.cos(2 * math.pi * i / 28), c[1] + a * 0.006, c[2] + R * f * math.sin(2 * math.pi * i / 28)) for i in range(28)] for a, f in prof]), ["M_MpTire"]))
-    air.append(tube("Hub", [(c[0], c[1] - 0.0033, c[2]), (c[0], c[1] + 0.0033, c[2])], R * 0.48, "M_MpWhite", 20))
+    pieces["Gear"].append(obj("Tyre", loft([[(c[0] + R * f * math.cos(2 * math.pi * i / 28), c[1] + a * 0.006, c[2] + R * f * math.sin(2 * math.pi * i / 28)) for i in range(28)] for a, f in prof]), ["M_MpTire"]))
+    pieces["Gear"].append(tube("Hub", [(c[0], c[1] - 0.0033, c[2]), (c[0], c[1] + 0.0033, c[2])], R * 0.48, "M_MpWhite", 20))
 air.append(tube("Skid", [(-0.118, 0, 0.004), (-0.128, 0, -0.012), (-0.136, 0, -0.0145)], 0.0008, "M_MpSteel", 8))
 
 # ------------------------------------------------------------------ propeller ---
@@ -310,8 +313,11 @@ disc = obj("PropDisc", bm, ["M_MpDisc"])
 disc.location = (PX, 0, 0)
 parts["PropDisc"] = {"hinge": [PX, 0, 0], "local": True}
 
-join(air, "Airframe")
-parts["Airframe"] = {"hinge": [0, 0, 0]}
+join(air, "Body")
+parts["Body"] = {"hinge": [0, 0, 0]}
+for name, objs in pieces.items():
+    join(objs, name)
+    parts[name] = {"hinge": [0, 0, 0]}
 
 for name, info in parts.items():
     ob = bpy.data.objects[name]

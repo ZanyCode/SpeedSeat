@@ -165,6 +165,7 @@ private:
 	float ToyStartHeading = 0.f;
 	bool bToyStartFound = false;
 	void FindToyStart();
+	void NextToy();
 	void UpdateToyAutopilot(const FVector2D& Want, float Heading);
 	/** Pulls the camera in when a trunk, a wall or the ground is between it and the model plane. */
 	FVector FreeCamera(const FVector& From, const FVector& Offset, float DeltaTime);

@@ -28,7 +28,7 @@ inline const TArray<FCraftInfo>& CraftList()
 			TEXT("Fliegen: Start auf der Piste"), TEXT("Fliegen: in der Luft (400 m)"), TEXT("Neustart auf der Piste") },
 		{ ECraft::Jet, TEXT("eurofighter"), TEXT("Eurofighter"), TEXT("Sehr schnell, mit Nachbrenner"),
 			TEXT("Fliegen: Start auf der Piste"), TEXT("Fliegen: in der Luft (600 m)"), TEXT("Neustart auf der Piste") },
-		{ ECraft::Toy, TEXT("modellflugzeug"), TEXT("Modellflugzeug"), TEXT("Nur 30 cm gross: zwischen den Baeumen durch, geht nie kaputt"),
+		{ ECraft::Toy, TEXT("modellflugzeug"), TEXT("Modellflugzeug"), TEXT("Nur 30 cm gross: zwischen den Baeumen durch, aber zerbrechlich"),
 			TEXT("Fliegen: Start am Waldrand"), TEXT("Fliegen: ueber den Baumkronen"), TEXT("Neustart am Waldrand") },
 		{ ECraft::Jeep, TEXT("jeep"), TEXT("Jeep"), TEXT("Gelaende-Parcours mit Rampen und Steilkurven, danach ueber die ganze Insel"),
 			TEXT("Fahren: Start am Parcours"), nullptr, TEXT("Zurueck zum Start des Parcours") },
