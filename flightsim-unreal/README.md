@@ -19,6 +19,9 @@ backend needs no change; the Telemetry view shows "SpeedSeat Flight (Cessna)".
   Wheel + pedals (right / left paddle: forwards / backwards) or W, S (brakes, then backwards), A, D; P handbrake, V puts it back on its wheels, F horn, R back to the course. It takes no damage.
   Test run: `-aircraft=jeep -autopilot -nomenu -telemetryport=20999` drives laps and logs a line per second.
   `-aircraft=jeep -jeepcheck -nomenu -telemetryport=20999` also steers, rolls it over and drives across the island, takes pictures and quits.
+- On foot (`-aircraft=zufuss`): starts on the plaza of the village. Mouse to look, W A S D to walk, Shift runs, Space jumps, swims in deep
+  water; steep slopes, walls, trunks and thick branches stop you, swamp and water slow you down, falls do no harm. The seat stays level.
+  G gets out of the standing Cessna, Eurofighter or jeep, and in again when you are next to it; it waits where you left it.
 - In the jet the throttle lights the afterburner above 80 %, the flap keys (F/V) work the landing gear, the brake is the airbrake in the
   air, and the elevator paddles spring back to neutral: hands off, the flight control computer holds the path. The seat moves like in the
   Cessna (bank left = seat left, nose up = seat back); only jumps are smoothed out (`JetSeatCues.h`).
@@ -73,6 +76,7 @@ Performance (RTX 3050, 1080p, all ten review motifs): Episch 42-77 fps, Niedrig 
 | `Source/SpeedSeatFlight/CessnaPawn.*` | aircraft, cameras, cockpit animation, demo/shot modes |
 | `Source/SpeedSeatFlight/JetModel.*`, `JetSeatCues.h`, `JetSound.*`, `EurofighterRig.*`, `PlayerModel.h` | Eurofighter: fly-by-wire flight model, seat limits, sound, 3D model and cockpit displays; `PlayerModel` switches between the aircraft (desk tests: `Tools/jet_desk`) |
 | `Source/SpeedSeatFlight/JeepModel.*`, `JeepRig.*`, `JeepSound.*` | jeep: driving model on four sprung wheels, 3D model, sound (desk tests: `Tools/jeep_desk`) |
+| `Source/SpeedSeatFlight/WalkModel.*`, `WalkPawn.cpp`, `WalkSound.*` | the person on foot: movement, ground, start, getting out and in, footsteps (desk tests: `Tools/walk_desk`, checks in `WalkScenarios.h`) |
 | `Source/SpeedSeatFlight/JeepCourseShape.h`, `JeepCourse.*` | shape of the course and the actor that lays it over the landscape when the game starts |
 | `Source/SpeedSeatFlight/Craft.h`, `ToyModel.*`, `ToyRig.*`, `ToySound.*`, `TreeLimbs.inl` | list of everything to fly or drive; model plane: flight model with bouncing, 3D model, sound, branches and roots of every plant (generated) |
 | `Source/SpeedSeatFlight/FlightAudio.*` | mix of the Cessna, synthesised effects, recorded ambience, soundscape |

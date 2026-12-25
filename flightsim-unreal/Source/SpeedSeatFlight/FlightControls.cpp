@@ -114,7 +114,7 @@ const TArray<FName>& FFlightControlsInput::ButtonActions()
 	static TArray<FName> A = {
 		"elevator_up", "elevator_down", "elevator_centre", "yaw_left", "yaw_right", "flaps_down", "flaps_up",
 		"brake", "parking_brake", "trim_up", "trim_down", "camera_next", "toggle_hud", "reset", "pause",
-		"pitch_up", "pitch_down", "roll_left", "roll_right", "throttle_up", "throttle_down", "throttle_reset", "brake_left", "brake_right", "look", "view_up", "view_down", "wheel_reset", "toggle_legend" };
+		"pitch_up", "pitch_down", "roll_left", "roll_right", "throttle_up", "throttle_down", "throttle_reset", "brake_left", "brake_right", "look", "view_up", "view_down", "wheel_reset", "toggle_legend", "jump", "use" };
 	return A;
 }
 
@@ -132,7 +132,8 @@ FString FFlightControlsInput::ActionLabel(FName Action)
 		{ "flaps_up", TEXT("Klappen / Fahrwerk ein") }, { "flaps_down", TEXT("Klappen / Fahrwerk aus") }, { "parking_brake", TEXT("Parkbremse") },
 		{ "camera_next", TEXT("Kamera wechseln") }, { "toggle_hud", TEXT("Instrumente an / aus") }, { "toggle_legend", TEXT("Tastenlegende an / aus") },
 		{ "view_down", TEXT("Sitz runter") }, { "view_up", TEXT("Sitz hoch") }, { "reset", TEXT("Neustart auf der Piste") }, { "pause", TEXT("Menue") },
-		{ "wheel_reset", TEXT("Lenkrad neu einlernen") }, { "look", TEXT("Blick geradeaus") } };
+		{ "wheel_reset", TEXT("Lenkrad neu einlernen") }, { "look", TEXT("Blick geradeaus") },
+		{ "jump", TEXT("Springen") }, { "use", TEXT("Aussteigen / einsteigen") } };
 	const FString* S = L.Find(Action);
 	return S ? *S : Action.ToString();
 }
@@ -161,7 +162,8 @@ FString FFlightControlsInput::DefaultConfigText()
 "; Actions: toggle_legend (key legend, top left), elevator_up / elevator_down (sticky elevator, hold for more), elevator_centre,\n"
 ";          yaw_left / yaw_right, flaps_down / flaps_up, brake, parking_brake, trim_up / trim_down,\n"
 ";          camera_next, toggle_hud, reset, pause, pitch_up / pitch_down, roll_left / roll_right,\n"
-";          throttle_up / throttle_down, throttle_reset (latch mode), brake_left / brake_right (toe brakes)\n"
+";          throttle_up / throttle_down, throttle_reset (latch mode), brake_left / brake_right (toe brakes),\n"
+";          use (get out / in), jump (on foot; there W A S D are pitch_* and roll_*, running is throttle_up)\n"
 "\n"
 "[general]\n"
 "auto_rudder = auto          ; auto = on when a wheel (no rudder axis) is used, on, off\n"
@@ -202,6 +204,8 @@ FString FFlightControlsInput::DefaultConfigText()
 "elevator_centre = Insert\n"
 "view_up = Up               ; seat height in the cockpit (saved)\n"
 "view_down = Down\n"
+"jump = SpaceBar            ; on foot\n"
+"use = G                    ; get out of the standing vehicle, get in again\n"
 "wheel_reset = L            ; find the wheel again, learn the pedals again\n"
 "\n"
 "; ---- Thrustmaster T150 / TMX (DirectInput) ----\n"
@@ -465,6 +469,8 @@ void FFlightControlsInput::Parse(const FString& Text)
 	AddMissingKey("view_down", EKeys::Down);
 	AddMissingKey("wheel_reset", EKeys::L);
 	AddMissingKey("toggle_legend", EKeys::F1);
+	AddMissingKey("jump", EKeys::SpaceBar);
+	AddMissingKey("use", EKeys::G);
 
 	// Wizard bindings replace the other bindings of the same function on that device.
 	TSet<int32> RemoveAxis, RemoveButtons;

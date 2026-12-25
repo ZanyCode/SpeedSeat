@@ -16,6 +16,7 @@ class UEurofighterRig;
 class UJeepRig;
 class UCessnaDamageRig;
 class UToyRig;
+class UWalkSynth;
 
 UENUM(BlueprintType)
 enum class EFlightCamera : uint8
@@ -126,6 +127,12 @@ public:
 	bool IsJeep() const { return Model.IsJeep(); }
 	bool IsJet() const { return Model.bJet; }
 	bool IsToy() const { return Model.IsToy(); }
+	bool IsWalker() const { return Model.IsWalker(); }
+	/** Out of the standing Cessna, jet or jeep and on by foot; it waits there to be used again. */
+	bool CanGetOut() const;
+	bool CanGetIn() const;
+	void GetOut();
+	void GetIn();
 	/** Cockpit, chase, orbit, tower; without the tower for the model plane, it would be invisible from there. */
 	void NextCamera();
 	FVector PilotEye() const;
@@ -209,6 +216,24 @@ private:
 	TArray<TWeakObjectPtr<AActor>> Oceans;
 	FFlightObstacles Obstacles;
 	FJeepShifter Shifter;
+	// on foot (WalkPawn.cpp)
+	struct FWalkLake { FVector Centre, Size; };       // cm; Centre.Z = surface
+	TArray<FWalkLake> Lakes;
+	TUniquePtr<FPlayerModel> Parked;                  // the vehicle the person got out of
+	FTransform ParkedRest;                            // its rig relative to the pawn
+	EFlightCamera CameraBeforeWalk = EFlightCamera::Chase;
+	TWeakObjectPtr<class AIslandScatter> Scatter;
+	uint8 WalkGround = 0;                             // EWalkGround
+	UPROPERTY(Transient) TObjectPtr<UWalkSynth> WalkSynth;
+	FGroundSample QueryWalkGround(const FVector& WorldNed) const;
+	bool HitBall(const FVector& P, const FVector& V, float R, FObstacleHit& Hit) const;
+	void ResetWalk();
+	void DriveWalk(float Dt);
+	void ForgetParked();
+	USceneComponent* RigOf(ECraft C) const;
+	void UpdateWalkSound(float Fade, float Volume);
+	/** Input, orbit distance and seat cues that belong to what is flown, driven or walked. */
+	void ApplyCraftModes();
 	void DriveJeep(float Dt);
 	void UpdateJeepAutopilot(float Dt);
 	/** -jeepcheck: a lap, steering, a rollover and drives across the island, logged and with pictures; then it quits (JeepCheck.cpp). */

@@ -48,6 +48,7 @@ private:
 	void Button(const FString& Label, FName Id, float X, float Y, float W, float H = 34.f, bool bActive = false);
 	void DrawInstruments(ACessnaPawn* P);
 	void DrawJeepPanels(ACessnaPawn* P);
+	void DrawWalkPanel(ACessnaPawn* P);
 	/** Eurofighter: symbols on the head-up display glass (flight path, horizon, speed, height, g). */
 	void DrawJetHud(ACessnaPawn* P);
 	void AircraftButtons(ACessnaPawn* P, float X, float Y);
