@@ -471,10 +471,10 @@ bool FFlightObstacles::FindForestEdge(UWorld* W, const FVector& From, TFunctionR
 			for (int32 a = 0; a < 36 && Run > 1e8f; ++a)
 			{
 				const float H = Wood + ((a & 1) ? -5.f : 5.f) * ((a + 1) / 2);
-				const FVector2D F(FMath::Cos(FMath::DegreesToRadians(H)), FMath::Sin(FMath::DegreesToRadians(H)));
-				if (Near.ContainsByPredicate([&](const FVector2D& D) { const double Al = D.X * F.X + D.Y * F.Y; return Al > 0.0 && Al < 2200.0 && FMath::Abs(D.X * F.Y - D.Y * F.X) < 150.0; })) continue;
+				const FVector2D Dir(FMath::Cos(FMath::DegreesToRadians(H)), FMath::Sin(FMath::DegreesToRadians(H)));
+				if (Near.ContainsByPredicate([&](const FVector2D& D) { const double Al = D.X * Dir.X + D.Y * Dir.Y; return Al > 0.0 && Al < 2200.0 && FMath::Abs(D.X * Dir.Y - D.Y * Dir.X) < 150.0; })) continue;
 				// not uphill, into water or over something solid
-				const FGroundSample End = Ground(Ned + FVector(F.X, F.Y, 0) * 11.0);
+				const FGroundSample End = Ground(Ned + FVector(Dir.X, Dir.Y, 0) * 11.0);
 				if (End.bWater || End.bSolid || G.GroundDown - End.GroundDown > 0.9f) continue;
 				Run = H;
 			}
