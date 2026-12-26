@@ -194,6 +194,7 @@ void ACessnaPawn::BeginPlay()
 		RestRotations.Add(C->GetFName(), C->GetRelativeRotation().Quaternion());
 	}
 
+	if (bRemote) { StartRemote(); return; }
 	Input.Load();
 	LoadEyeHeight();
 	Telemetry = MakeUnique<FSpeedSeatTelemetry>();
@@ -332,6 +333,8 @@ void ACessnaPawn::BeginPlay()
 		const TCHAR* Cl = FCommandLine::Get();
 		bStartScreen = !bDemo && !bTour && !bMenuShots && ShotIndex < 0 && !FParse::Param(Cl, TEXT("nomenu"))
 			&& !FParse::Param(Cl, TEXT("airborne")) && !FString(Cl).Contains(TEXT("-start=")) && !bAutopilot;
+		if (!bDemo && !bTour && !bMenuShots && !bJeepCheck && ShotIndex < 0 && !FParse::Param(Cl, TEXT("nonet"))) Net = MakeUnique<FFlightNet>(*this);
+		FParse::Value(Cl, TEXT("netcheck="), NetCheck, false);
 	}
 }
 
@@ -562,18 +565,21 @@ void ACessnaPawn::ResetToRunway()
 	else if (Model.IsJeep())
 	{
 		FVector Ned = UeToNed(AJeepCourse::StartUe(20000.f));   // at its course, on the ground below
+		Ned = FreeStart(Ned, AJeepCourse::StartHeadingDeg, 8.f, 0.f);
 		Ned.Z = QueryGround(Ned).GroundDown;
 		Model.ResetOnRunway(Ned, AJeepCourse::StartHeadingDeg);
 	}
 	else if (Model.IsToy())
 	{
 		FindToyStart();
-		Model.ResetOnRunway(ToyStart, ToyStartHeading);
+		FVector Ned = FreeStart(ToyStart, ToyStartHeading, 0.f, 1.f);
+		if (Ned != ToyStart) Ned.Z = QueryGround(Ned - FVector(0, 0, 0.3)).GroundDown;
+		Model.ResetOnRunway(Ned, ToyStartHeading);
 	}
 	else
 	{
-		const FGroundSample G = QueryGround(UeToNed(RunwayStartUe));
-		FVector Ned = UeToNed(RunwayStartUe);
+		FVector Ned = FreeStart(UeToNed(RunwayStartUe), RunwayHeadingDeg, 35.f, 0.f);
+		const FGroundSample G = QueryGround(Ned);
 		Ned.Z = G.GroundDown;
 		Model.ResetOnRunway(Ned, RunwayHeadingDeg);
 	}
@@ -586,6 +592,8 @@ void ACessnaPawn::ResetToRunway()
 	bChaseInit = false;
 	PrevVelWorld = FVector::ZeroVector;
 	SyncTransform();
+	bFreshStart = true;
+	FreshStartNed = Model.PosNed;
 }
 
 void ACessnaPawn::ResetAirborne(float AltitudeM, float SpeedKt)
@@ -604,6 +612,8 @@ void ACessnaPawn::ResetAirborne(float AltitudeM, float SpeedKt)
 		Ned = ToyStart - FVector(0, 0, 32.f);      // just above the tree tops
 		StartHeading = ToyStartHeading;
 	}
+	Ned = FreeStart(Ned, StartHeading, 0.f, Model.IsToy() ? 2.f : 40.f);
+	bFreshStart = false;
 	Model.ResetAirborne(Ned, StartHeading, SpeedKt * 0.5144f);
 	DamageRig->Repair();
 	Toy->Repair();
@@ -1121,6 +1131,13 @@ void ACessnaPawn::Tick(float DeltaSeconds)
 		const bool bLive = !Model.bCrashed && !Model.IsWalker();      // on foot the seat stays level
 		Telemetry->Tick(Dt, Model, bLive, bMenuOpen, GetActorLocation());
 	}
+	if (Net) { Net->Tick(DeltaSeconds); UpdateNetCheck(DeltaSeconds); }
+}
+
+void ACessnaPawn::EndPlay(const EEndPlayReason::Type Reason)
+{
+	Net.Reset();      // says goodbye
+	Super::EndPlay(Reason);
 }
 
 void ACessnaPawn::UpdateSound(float Dt)
@@ -1157,7 +1174,7 @@ void ACessnaPawn::UpdateSound(float Dt)
 	S.ImpactSpeed = Model.LastImpactSpeed;
 	S.bCockpit = CameraMode == EFlightCamera::Cockpit && !Model.IsWalker();
 	const bool bMuted = bMenuOpen && !bSoundPreview;
-	S.Fade = bMuted ? 0.f : 1.f;
+	S.Fade = bMuted ? 0.f : RemoteVolume;
 	// exterior views: distance, side and Doppler from the camera
 	if (APlayerCameraManager* Cam = UGameplayStatics::GetPlayerCameraManager(this, 0))
 	{
@@ -1182,12 +1199,12 @@ void ACessnaPawn::UpdateSound(float Dt)
 		Js.Slip = Model.SlipAmount;
 		Js.bLoose = !G.bRunway || G.bLoose;
 		Js.bWheelsDown = Model.WheelDown[0] || Model.WheelDown[1] || Model.WheelDown[2] || Model.WheelDown[3];
-		Js.bHorn = Input.IsHeld("flaps_down");
+		Js.bHorn = bRemote ? bRemoteHorn : Input.IsHeld("flaps_down");
 		Js.Water = FMath::Clamp(Model.WaterDepth / 0.5f, 0.f, 1.f);
 		Jeep->Sound->SetParams(S, Js);
 		S.Fade = 0.f;      // the aircraft are silent
 	}
-	UpdateWalkSound(S.Fade, Vol.Effects * Vol.Master);
+	if (!bRemote) UpdateWalkSound(S.Fade, Vol.Effects * Vol.Master);
 	if (Model.IsWalker()) S.Fade = 0.f;
 	AircraftSound->SetParams(S, Model.bJet ? &J : nullptr, Model.IsToy());
 	if (Soundscape)
@@ -1201,6 +1218,7 @@ void ACessnaPawn::SyncTransform(bool bJump)
 {
 	const FVector F = Model.Attitude.RotateVector(FVector(1, 0, 0));
 	const FVector R = Model.Attitude.RotateVector(FVector(0, 1, 0));
+	if (bJump) ++NetJumps;
 	const FRotator Rot = FRotationMatrix::MakeFromXY(FVector(F.X, F.Y, -F.Z), FVector(R.X, R.Y, -R.Z)).Rotator();
 	// Teleport only for real jumps: since Unreal 5.9 a teleport also drops the motion vectors, and doing it every frame
 	// left the flying aircraft jagged and smeared under TSR (Henry).
@@ -1457,6 +1475,7 @@ void ACessnaPawn::CalcCamera(float DeltaTime, FMinimalViewInfo& Out)
 		Out.FOV = Shots[ShotIndex].Fov;
 		return;
 	}
+	if (NetCheckCamera(Out)) return;
 	if (Shots.IsValidIndex(ShotIndex))
 	{
 		Out.Location = Shots[ShotIndex].CamUe;

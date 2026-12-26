@@ -78,5 +78,8 @@ private:
 	void ToggleLegend();
 	void DrawLegend(ACessnaPawn* P, float Alpha);
 	void DrawDamageNote(ACessnaPawn* P);
+	/** Where the other players are, and who came or left. */
+	void DrawPlayers(ACessnaPawn* P);
+	void DrawNetNote(ACessnaPawn* P);
 	void DrawCalibrationNote(ACessnaPawn* P);
 };

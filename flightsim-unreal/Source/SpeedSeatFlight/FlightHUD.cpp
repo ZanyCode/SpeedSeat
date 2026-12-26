@@ -7,6 +7,7 @@
 #include "HudText.h"
 #include "EurofighterRig.h"
 #include "FlightGameMode.h"
+#include "Camera/PlayerCameraManager.h"
 #include "GameFramework/PlayerController.h"
 #include "InputCoreTypes.h"
 #include "Misc/App.h"
@@ -300,6 +301,7 @@ void AFlightHUD::DrawHUD()
 		Items.Reset();
 		DrawMenu(P);
 		DrawCalibrationNote(P);
+		DrawNetNote(P);
 		NavigateMenu(P);      // last: it may close the menu
 		return;
 	}
@@ -307,10 +309,65 @@ void AFlightHUD::DrawHUD()
 	ToastY = 84.f;
 	if (P->IsJet() && P->InCockpitView()) DrawJetHud(P);
 	if (P->Input.WasPressed("toggle_legend")) ToggleLegend();
-	if (P->bHudVisible) DrawInstruments(P);
+	if (P->bHudVisible) { DrawPlayers(P); DrawInstruments(P); }
 	else if (bLegendPinned) DrawLegend(P, 1.f);
 	DrawDamageNote(P);
 	DrawCalibrationNote(P);
+	DrawNetNote(P);
+}
+
+void AFlightHUD::DrawNetNote(ACessnaPawn* P)
+{
+	if (!P->Net) return;
+	const float Left = 5.f - float(FPlatformTime::Seconds() - P->Net->MessageTime);
+	if (Left > 0.f) Toast(P->Net->Message, P->Net->bMessageGood ? Good : Accent, FMath::Min(Left, 1.f));
+}
+
+void AFlightHUD::DrawPlayers(ACessnaPawn* P)
+{
+	const APlayerCameraManager* Cam = GetOwningPlayerController() ? GetOwningPlayerController()->PlayerCameraManager : nullptr;
+	if (!P->Net || !Cam) return;
+	const float W = Canvas->ClipX / Scale, H = 1080.f;
+	const TArray<FFlightNet::FPeer>& Peers = P->Net->GetPeers();
+	for (const FFlightNet::FPeer& Peer : Peers)
+	{
+		const ACessnaPawn* O = Peer.Pawn.Get();
+		if (!O) continue;
+		const float Size = O->IsToy() ? 0.3f : O->IsWalker() ? 1.f : O->IsJeep() ? 2.f : 5.f;      // m
+		const FVector Top = O->GetActorLocation() + FVector(0, 0, Size * 100.f);
+		const float Dist = float(FVector::Dist(O->GetActorLocation(), P->GetActorLocation())) * 0.01f;
+		const float Alpha = FMath::Clamp(Dist / (Size * 4.f) - 1.f, 0.f, 0.9f);      // side by side no sign is needed
+		if (Alpha <= 0.f) continue;
+		const FVector V = Cam->GetCameraRotation().UnrotateVector(Top - Cam->GetCameraLocation());
+		float X = 0.f, Y = 0.f;
+		bool bInside = false;
+		if (V.X > 1.0)
+		{
+			const FVector S = Canvas->Project(Top, false);
+			X = float(S.X) / Scale;
+			Y = float(S.Y) / Scale;
+			bInside = X > 90.f && X < W - 90.f && Y > 130.f && Y < H - 60.f;
+		}
+		const FString Name = (Peers.Num() > 1 ? FString::Printf(TEXT("Mitspieler %d"), Peer.Number) : FString(TEXT("Mitspieler")))
+			+ (Dist < 1000.f ? FString::Printf(TEXT("  %.0f m"), Dist) : FString::Printf(TEXT("  %.1f km"), Dist * 0.001f));
+		FCanvasPen Pen;
+		if (bInside)
+		{
+			const FVector2D Tip(X, Y - 6.f);
+			Pen.Tri(Tip * Scale, (Tip + FVector2D(-8, -11)) * Scale, (Tip + FVector2D(8, -11)) * Scale, Fade(Good, Alpha));
+			Pen.Flush(Canvas);
+			Label(Name, X, Y - 32.f, 19, Fade(White, Alpha), true, 0.5f, 1.f);
+			continue;
+		}
+		// out of sight: an arrow on an ellipse shows where to turn
+		FVector2D D(V.Y, -V.Z);
+		if (D.IsNearlyZero()) D = FVector2D(1, 0);
+		D.Normalize();
+		const FVector2D At(W * 0.5f + D.X * W * 0.36f, H * 0.47f + D.Y * H * 0.27f), Side(-D.Y, D.X);
+		Pen.Tri((At + D * 16.f) * Scale, (At + Side * 10.f) * Scale, (At - Side * 10.f) * Scale, Fade(Good, Alpha));
+		Pen.Flush(Canvas);
+		Label(Name, float(At.X - D.X * 80.f), float(At.Y - D.Y * 26.f), 19, Fade(White, Alpha), true, 0.5f, 1.f);
+	}
 }
 
 void AFlightHUD::DrawDamageNote(ACessnaPawn* P)

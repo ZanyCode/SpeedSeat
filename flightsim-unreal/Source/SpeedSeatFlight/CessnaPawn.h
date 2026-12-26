@@ -6,6 +6,7 @@
 #include "FlightObstacles.h"
 #include "FlightControls.h"
 #include "SpeedSeatTelemetry.h"
+#include "FlightNet.h"
 #include "CessnaPawn.generated.h"
 
 class UStaticMeshComponent;
@@ -42,6 +43,7 @@ public:
 
 	virtual void BeginPlay() override;
 	virtual void Tick(float DeltaSeconds) override;
+	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 	virtual void CalcCamera(float DeltaTime, struct FMinimalViewInfo& OutResult) override;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<USceneComponent> Root;
@@ -110,6 +112,8 @@ public:
 	FPlayerModel Model;
 	FFlightControlsInput Input;
 	TUniquePtr<FSpeedSeatTelemetry> Telemetry;
+	/** The other players in the home network; none in photo, demo and test runs. */
+	TUniquePtr<FFlightNet> Net;
 	EFlightCamera CameraMode = EFlightCamera::Chase;
 	bool bHudVisible = true;
 	bool bAutopilot = false;
@@ -150,7 +154,32 @@ public:
 	static FVector NedToUe(const FVector& Ned) { return FVector(Ned.X, Ned.Y, -Ned.Z) * 100.f; }
 	static FVector UeToNed(const FVector& Ue) { return FVector(Ue.X, Ue.Y, -Ue.Z) * 0.01f; }
 
+	// ---- playing together (RemotePawn.cpp) ----
+	/** What the others get to know. */
+	void FillNetState(FNetState& S) const;
+	/** A pawn that shows another player. */
+	static ACessnaPawn* SpawnRemote(ACessnaPawn& Local);
+	void ShowRemote(const FNetState& S, const FVector& Pos, const FQuat& Att, bool bJump, float Dt, const ACessnaPawn& Local);
+	bool IsRemote() const { return bRemote; }
+	/** Two players standing at the same start: one moves on. */
+	void LeaveSharedStart();
+
 private:
+	bool bRemote = false, bRemoteShown = false, bRemoteHorn = false;
+	float RemoteVolume = 1.f, PersonWay = 0.f;
+	uint16 NetJumps = 0;
+	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> Person;
+	UPROPERTY(Transient) TArray<TObjectPtr<class UStaticMesh>> PersonMeshes;
+	void StartRemote();
+	void ShowRemoteCraft(const FNetState& S);
+	/** The start place, or the next free one if another player stands there (m ahead / to the right). */
+	FVector FreeStart(const FVector& Ned, float HeadingDeg, float Ahead, float Aside) const;
+	FString NetCheck;
+	float NetCheckTime = 0.f;
+	void UpdateNetCheck(float Dt);
+	bool NetCheckCamera(struct FMinimalViewInfo& Out) const;
+	bool bFreshStart = false;
+	FVector FreshStartNed = FVector::ZeroVector;
 	bool bMenuOpen = false;
 	FVector RunwayStartUe = FVector::ZeroVector;
 	float RunwayHeadingDeg = 0.f;

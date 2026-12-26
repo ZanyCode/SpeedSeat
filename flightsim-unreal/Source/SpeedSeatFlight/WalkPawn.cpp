@@ -108,6 +108,7 @@ void ACessnaPawn::ResetWalk()
 			P.Z = -80.0;
 			const FGroundSample G = QueryWalkGround(P);
 			if (G.bWater || G.bSolid || G.Normal.Z > -0.96) continue;
+			if (FreeStart(P, 0.f, 0.f, 1.5f) != P) continue;      // another player stands there
 			P.Z = G.GroundDown;
 			FObstacleHit Hit;
 			if (Obstacles.QueryBall(P - FVector(0, 0, 1.1), FVector(0, 0, 0), 0.7f, Hit)) continue;
@@ -124,7 +125,7 @@ void ACessnaPawn::ResetWalk()
 void ACessnaPawn::DriveWalk(float Dt)
 {
 	auto Key = [this](FName Plus, FName Minus) { return (Input.IsHeld(Plus) ? 1.f : 0.f) - (Input.IsHeld(Minus) ? 1.f : 0.f); };
-	Model.Walk.Forward = Key("pitch_down", "pitch_up");
+	Model.Walk.Forward = NetCheckTime > 8.f && NetCheck.Contains(TEXT("walk")) ? 1.f : Key("pitch_down", "pitch_up");
 	Model.Walk.Right = Key("roll_right", "roll_left");
 	Model.Walk.bRun = Input.IsHeld("throttle_up");
 	Model.Walk.HeadingDeg = FRotator::NormalizeAxis(Model.Walk.HeadingDeg + Key("yaw_right", "yaw_left") * 110.f * Dt);      // without a mouse

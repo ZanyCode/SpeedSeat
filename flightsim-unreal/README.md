@@ -51,6 +51,14 @@ Requirements: UE 5.9, Visual Studio 2022 Build Tools, Python 3 with numpy/scipy/
    (Shipping for players: a Development package opens Unreal's trace control port TCP 1985 on all adapters, and Windows asks
    for a firewall exception on the first start; the game itself only sends to 127.0.0.1)
 
+Playing together: two games of the same version in one home network find each other by themselves (`FlightNet.h`), without a host or a menu.
+Every game broadcasts on UDP 20790 (20791-20793 for more games on one PC) and sends its own state 60 times a second to the others, which show it as a
+second `ACessnaPawn` (`RemotePawn.cpp`). Each PC computes only its own flight: no collisions between players yet, broken-off pieces and the time of day
+are not shared. Raise `FNetState::VersionValue` with every change of the packet. Windows asks once per PC (and folder) whether the game may use the
+network; without that the other one is not found. Off with `-nonet` and in photo, demo, tour and jeepcheck runs. Test with two copies of the package:
+`-nomenu -telemetryport=20999 -netcheck=look` (`look` = camera on the other one, `out` gets out, `walk` walks, `break` damages; logs `NetCheck:` lines,
+pictures in Saved/Screenshots/net_*.png).
+
 Tests: `UnrealEditor-Cmd.exe SpeedSeatFlight.uproject -ExecCmds="Automation RunTests SpeedSeat;Quit" -unattended -nullrhi`
 (25 tests: jet and seat limits, flight model against the C172 POH and the physics review, sound clips and offline sound renders into `Saved/AudioRender`).
 
