@@ -17,13 +17,18 @@ public:
 	virtual void DrawHUD() override;
 	virtual void NotifyHitBoxClick(FName BoxName) override;
 	/** Main menu at game start: how to fly (runway, in the air, sightseeing flight) and the settings. */
-	void ShowStartPage() { Page = EPage::Start; }
+	void ShowStartPage() { Page = Home = EPage::Start; }
 	/** First start: what to fly or drive; choosing starts right away. */
-	void ShowChoosePage() { Page = EPage::Choose; }
+	void ShowChoosePage() { Page = EPage::Choose; Home = EPage::Start; }
+	/** Esc in the open menu: from any page to its first page; false = already there, the menu closes. */
+	bool MenuBack();
+	/** The menu closed: next time it opens on the main page. */
+	void MenuClosed() { Page = Home = EPage::Main; }
 
 private:
 	enum class EPage : uint8 { Main, Graphics, Controls, Sound, Start, Choose };
 	EPage Page = EPage::Main;
+	EPage Home = EPage::Main;        // where "Zurück" and Esc lead: the start page before the first flight, else the main page
 	FString EggMsgShown;
 	float EggMsgTimer = 0.f;
 	float Scale = 1.f;

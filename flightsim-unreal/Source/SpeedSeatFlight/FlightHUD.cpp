@@ -479,7 +479,7 @@ void AFlightHUD::NavigateMenu(ACessnaPawn* P)
 	if (FocusPage != Page || !bNavReady)
 	{
 		FocusPage = Page;
-		Focus = Page == EPage::Choose ? FName(*FString::Printf(TEXT("craft_%s"), CraftInfo(P->Craft()).Key)) : Page == EPage::Start ? FName("start_runway") : NAME_None;
+		Focus = Page == EPage::Choose ? FName(*FString::Printf(TEXT("craft_%s"), CraftInfo(P->Craft()).Key)) : Page == EPage::Start ? FName("start_runway") : Page == EPage::Main ? FName("resume") : NAME_None;
 	}
 
 	TSet<FName> Now;
@@ -855,7 +855,7 @@ void AFlightHUD::DrawMenu(ACessnaPawn* P)
 	const bool bWide = Page == EPage::Controls;
 	const float Px = bWide ? X - 190 : X - 40, Pw = bWide ? 1220 : 920;
 	float Y = 120;
-	const float Ph = Page == EPage::Controls ? 920.f : Page == EPage::Choose ? 812.f : Page == EPage::Main ? 700.f : Page == EPage::Start ? 600.f : 560.f;
+	const float Ph = Page == EPage::Controls ? 920.f : Page == EPage::Choose ? 812.f : Page == EPage::Main ? 770.f : Page == EPage::Start ? 600.f : 560.f;
 	Panel(Px, 74, Pw, Ph, 0.95f);
 	{
 		const float T = Label(TEXT("SPEEDSEAT"), X, Y - 8, 34, White, true, 0.f, 0.f, 3.f);
@@ -864,12 +864,14 @@ void AFlightHUD::DrawMenu(ACessnaPawn* P)
 		Pen.Quad(FVector2D(X, 139) * Scale, Accent, FVector2D(X + 840, 139) * Scale, FCanvasPen::Clear(Accent), FVector2D(X + 840, 141) * Scale, FCanvasPen::Clear(Accent), FVector2D(X, 141) * Scale, Accent);
 		Pen.Flush(Canvas);
 	}
+	if (Page != Home) Button(TEXT("Zurück  (Esc)"), "back", X + 680, 91, 160, 38);
 	Y += 40;
-	Button(TEXT("Weiter"), "resume", X, Y, 160);
-	Button(TEXT("Grafik"), "page_graphics", X + 170, Y, 160, 34, Page == EPage::Graphics);
-	Button(TEXT("Steuerung"), "page_controls", X + 340, Y, 160, 34, Page == EPage::Controls);
-	Button(TEXT("Ton"), "page_sound", X + 510, Y, 160, 34, Page == EPage::Sound);
-	Button(TEXT("Beenden"), "quit", X + 680, Y, 160);
+	// this row only changes the page; what does something (fly on, quit) stands on the main page
+	Button(Home == EPage::Start ? TEXT("Start") : TEXT("Hauptmenü"), "page_home", X, Y, 160, 34, Page == Home);
+	Button(TEXT("Fahrzeuge"), "page_choose", X + 170, Y, 160, 34, Page == EPage::Choose);
+	Button(TEXT("Grafik"), "page_graphics", X + 340, Y, 160, 34, Page == EPage::Graphics);
+	Button(TEXT("Steuerung"), "page_controls", X + 510, Y, 160, 34, Page == EPage::Controls);
+	Button(TEXT("Ton"), "page_sound", X + 680, Y, 160, 34, Page == EPage::Sound);
 	Y += 60;
 
 	const FCraftInfo& Craft = CraftInfo(P->Craft());
@@ -877,7 +879,8 @@ void AFlightHUD::DrawMenu(ACessnaPawn* P)
 	else if (Page == EPage::Start)
 	{
 		Text(FString::Printf(TEXT("%s auf der Karibikinsel  -  der SpeedSeat bewegt sich mit"), Craft.Name), X, Y, Dim); Y += 44;
-		AircraftButtons(P, X, Y); Y += 56;
+		AircraftButtons(P, X, Y);
+		Button(TEXT("Spiel beenden"), "quit", X + 680, Y, 160); Y += 56;
 		Button(Craft.StartHere, "start_runway", X, Y, 560, 48); Y += 64;
 		if (Craft.StartAir) { Button(Craft.StartAir, "start_air", X, Y, 560, 48); Y += 64; }
 		if (!P->IsJeep() && !P->IsWalker()) { Button(TEXT("Rundflug über die Insel (Autopilot)"), "start_tour", X, Y, 560, 48); Y += 64; }
@@ -888,6 +891,8 @@ void AFlightHUD::DrawMenu(ACessnaPawn* P)
 	}
 	else if (Page == EPage::Main)
 	{
+		Button(P->IsWalker() ? TEXT("Weiterlaufen  (Esc)") : P->IsJeep() ? TEXT("Weiterfahren  (Esc)") : TEXT("Weiterfliegen  (Esc)"), "resume", X, Y, 420, 48);
+		Button(TEXT("Spiel beenden"), "quit", X + 680, Y, 160, 48); Y += 68;
 		AircraftButtons(P, X, Y); Y += 50;
 		if (!P->IsWalker()) { Button(FString::Printf(TEXT("Kamera: %s"), *CameraName(P->CameraMode)), "camera", X, Y, 420); Y += 50; }
 		Button(Craft.ResetLabel, "reset_runway", X, Y, 420); Y += 50;
@@ -1176,6 +1181,13 @@ void AFlightHUD::DrawControlsPage(ACessnaPawn* P, float X, float Y)
 	}
 }
 
+bool AFlightHUD::MenuBack()
+{
+	if (Page == Home) return false;
+	NotifyHitBoxClick("back");
+	return true;
+}
+
 void AFlightHUD::NotifyHitBoxClick(FName Box)
 {
 	ACessnaPawn* P = Plane();
@@ -1183,12 +1195,13 @@ void AFlightHUD::NotifyHitBoxClick(FName Box)
 	const FString S = Box.ToString();
 	if (!S.StartsWith(TEXT("bind"))) P->Input.CancelCapture();
 	if (S != TEXT("controls_reset")) ResetAskedAt = -100.0;
-	if (S.StartsWith(TEXT("page_"))) P->Input.LastCaptureText.Reset();
+	if (S.StartsWith(TEXT("page_")) || S == TEXT("back")) P->Input.LastCaptureText.Reset();
 	if (S == TEXT("page_choose")) Page = EPage::Choose;
-	else if (S == TEXT("resume")) { P->SetMenuOpen(false); Page = EPage::Main; }
-	else if (S == TEXT("page_graphics")) Page = Page == EPage::Graphics ? EPage::Main : EPage::Graphics;
-	else if (S == TEXT("page_controls")) Page = Page == EPage::Controls ? EPage::Main : EPage::Controls;
-	else if (S == TEXT("page_sound")) Page = Page == EPage::Sound ? EPage::Main : EPage::Sound;
+	else if (S == TEXT("back") || S == TEXT("page_home")) Page = Home;
+	else if (S == TEXT("resume")) P->SetMenuOpen(false);
+	else if (S == TEXT("page_graphics")) Page = EPage::Graphics;
+	else if (S == TEXT("page_controls")) Page = EPage::Controls;
+	else if (S == TEXT("page_sound")) Page = EPage::Sound;
 	else if (S.StartsWith(TEXT("tod_"))) { static const float H[5] = { 7.2f, 12.f, 16.f, 17.9f, 22.f }; AFlightDayNight::SetHour(H[FCString::Atoi(*S.RightChop(4))]); AFlightDayNight::Save(); }
 	else if (S.StartsWith(TEXT("tspd_"))) { static const float Sp[4] = { 0.f, 1.f, 30.f, 120.f }; AFlightDayNight::SetSpeed(Sp[FCString::Atoi(*S.RightChop(5))]); AFlightDayNight::Save(); }
 	else if (S.StartsWith(TEXT("vol_")))

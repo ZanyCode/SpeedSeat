@@ -125,6 +125,8 @@ public:
 	UFUNCTION(BlueprintCallable) void ResetToRunway();
 	UFUNCTION(BlueprintCallable) void ResetAirborne(float AltitudeM = 400.f, float SpeedKt = 100.f);
 	void SetMenuOpen(bool bOpen);
+	/** Esc or the menu button: opens the menu, goes back to its first page, or closes it. */
+	void MenuKey();
 	/** Change what is flown (Craft.h); the caller resets the flight afterwards. bSave: remember it for the next start (settings.ini [aircraft]). */
 	void SetCraft(ECraft Craft, bool bSave);
 	ECraft Craft() const { return Model.Craft; }
