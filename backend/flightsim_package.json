@@ -1,7 +1,7 @@
 {
-    "version":  "2026-12-26.2",
+    "version":  "2026-12-26.3",
     "file":  "SpeedSeatFlight-win64.zip",
-    "size":  845794993,
-    "unpackedSize":  1048172318,
-    "sha256":  "fad40ed05b1050c03b14e1ed0ac670beca28185cdf77f1b6bc0e4fbfce650ce4"
+    "size":  845794680,
+    "unpackedSize":  1048170270,
+    "sha256":  "fa6ab6d7b7ce15ac648815ec37b4db4cb86fb2ffe6302c5a8af5040c32badaa5"
 }
