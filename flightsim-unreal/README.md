@@ -49,7 +49,7 @@ Requirements: UE 5.9, Visual Studio 2022 Build Tools, Python 3 with numpy/scipy/
 5. Level: `UnrealEditor.exe SpeedSeatFlight.uproject -ExecutePythonScript=Content/Python/build_level.py` (env `SSF_QUIT=1` closes the editor afterwards)
 6. Package: `RunUAT BuildCookRun -project=... -platform=Win64 -clientconfig=Shipping -build -cook -stage -pak -iostore -archive -archivedirectory=Build/Package`
    (Shipping for players: a Development package opens Unreal's trace control port TCP 1985 on all adapters, and Windows asks
-   for a firewall exception on the first start; the game itself only sends to 127.0.0.1)
+   for a firewall exception on the first start; the game itself asks once for the home network, see "Playing together")
 
 Playing together: two games of the same version in one home network find each other by themselves (`FlightNet.h`), without a host or a menu.
 Every game broadcasts on UDP 20790 (20791-20793 for more games on one PC) and sends its own state 60 times a second to the others, which show it as a

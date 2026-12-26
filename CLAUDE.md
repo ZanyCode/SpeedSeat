@@ -88,7 +88,7 @@ All backend communication is over SignalR (not REST). Hub URLs: `/hub/manual`, `
 
 ### Flight simulator (`flightsim-unreal/`)
 
-SpeedSeat Flight: a Cessna 172 or Eurofighter over a Caribbean island. It sends an **F1 25-shaped motion packet** to `127.0.0.1:20777` with `packetFormat` **2172**, so the backend parses it with the F1 25 layout unchanged and the Telemetry view shows "SpeedSeat Flight" (`TelemetryComponent.gameName`). The generated assets are not in git, so it can only be packaged on a PC with Unreal and the assets, not by CI.
+SpeedSeat Flight: a Cessna 172 or Eurofighter over a Caribbean island. It sends an **F1 25-shaped motion packet** to `127.0.0.1:20777` with `packetFormat` **2172**, so the backend parses it with the F1 25 layout unchanged and the Telemetry view shows "SpeedSeat Flight" (`TelemetryComponent.gameName`). Two games of the same version in one home network find each other automatically over UDP 20790-20793 and show each other (`FlightNet.h`; off with `-nonet`). The generated assets are not in git, so it can only be packaged on a PC with Unreal and the assets, not by CI.
 
 ### Microcontroller (`microcontroller/`)
 
