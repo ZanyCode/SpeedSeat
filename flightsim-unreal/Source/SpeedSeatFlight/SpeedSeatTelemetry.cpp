@@ -217,7 +217,7 @@ FVector2D FSpeedSeatTelemetry::LiveCues(const FFlightModel& M) const
 	// Lp2: filtered specific force, g, body NED (x fwd, y right, z down)
 	const FSeatGains Gains = { PitchGain, RollGain, LongitudinalForceGain, LateralForceGain };
 	const FVector2D Flight = bJeep ? FJetSeatCues::Car(Lp2, Gains) : FJetSeatCues::Attitude(M, Lp2, Gains, Jet != nullptr);
-	const float Longitudinal = float(Flight.Y) * PitchSign, Lateral = float(Flight.X) * RollSign;
+	const float Longitudinal = float(Flight.Y) * PitchSign, Lateral = float(Flight.X) * RollSign * (bToy ? FJetSeatCues::ToySide : 1.f);
 	// touchdown bump (nose-down jolt) and stall buffet on top
 	const float Buffet = M.StallWarning > 0.3f && !M.bOnGround ? BuffetGain * M.StallWarning * FMath::Sin(BuffetPhase) : 0.f;
 	return FVector2D(Lateral + Buffet * 0.7f, Longitudinal - Bump + Buffet) * Strength;

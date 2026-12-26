@@ -53,6 +53,8 @@ public:
 	const FJetModel* Jet = nullptr;
 	/** Set while the jeep is driven: the seat shows the forces, not the position. No jumps either. */
 	bool bJeep = false;
+	/** Set while the model plane is flown: leans further to the side (FJetSeatCues::ToySide). */
+	bool bToy = false;
 
 	static constexpr uint16 PacketFormat = 2172; // "Cessna 172": >= 2023 -> F1 25 layout in the backend
 

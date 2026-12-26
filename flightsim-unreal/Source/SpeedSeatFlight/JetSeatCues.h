@@ -37,6 +37,10 @@ struct FJetSeatCues
 			float(Force.X) * G.Longitudinal + FMath::Sin(FMath::DegreesToRadians(Pitch)) * G.Pitch);
 	}
 
+	/** The model plane leans the seat this much further to the side (Henry 2026-12-26: "ungefähr 50% mehr Ausschlag"). Its
+	 *  largest bank of 45 degrees was 79 % of full tilt at the default multiplier; now full tilt is reached at about 37 degrees. */
+	static constexpr float ToySide = 1.5f;
+
 	/**
 	 * For cars, something else than for aircraft (Henry 2026-12-25): an aircraft's seat shows its position, a car's seat the
 	 * forces. Right-hand curve = pushed to the left = seat left; gas = seat back; brakes = seat forward. Nothing is added

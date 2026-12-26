@@ -113,6 +113,10 @@ int main()
 		for (int i = 0; i < 900; ++i) { if (i > 600) M.Controls.Aileron = Off > 0.1 ? 1.f : -1.f; M.Step(1 / 60.f); float r, p, h; M.GetEulerDeg(r, p, h); const float x = float(FJetSeatCues::Attitude(M, M.SpecificForceAvg, FSeatGains(), true).X);
 			most = std::max(most, std::abs(x)); if (std::abs(r) > 8) opp = std::max(opp, r > 0 ? -x : x); }
 		CHECK(M.ImpactCount > 0 && opp <= 0 && most > 1.3f, "seat leans with the bank after a bump at offset %.1f: against it %.2f, most %.2f", Off, opp, most); }
+	{	// how far the seat leans at a steady full bank, of the full tilt of the backend's default settings (0.34)
+		World W; FPlayerModel M; W.Attach(M); M.ResetAirborne(FVector(0, 0, -100), 0, 8); M.Controls.Throttle = 0.65f; M.Controls.Aileron = 1; Fly(M, 3); float r, p, h; M.GetEulerDeg(r, p, h);
+		const float x = float(FJetSeatCues::Attitude(M, M.SpecificForceAvg, FSeatGains(), true).X) * 0.34f; M.Controls.Aileron = 0.5f; Fly(M, 3); float r2; M.GetEulerDeg(r2, p, h); const float y = float(FJetSeatCues::Attitude(M, M.SpecificForceAvg, FSeatGains(), true).X) * 0.34f;
+		CHECK(y * FJetSeatCues::ToySide < 1 && x * FJetSeatCues::ToySide > 1, "seat: bank %.0f = %.2f of full tilt (without ToySide %.2f), bank %.0f = %.2f (%.2f)", r2, y * FJetSeatCues::ToySide, y, r, x * FJetSeatCues::ToySide, x); }
 	printf("%d failed\n", Bad);
 	return Bad;
 }

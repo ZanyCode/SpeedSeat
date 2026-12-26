@@ -531,6 +531,7 @@ void ACessnaPawn::ApplyCraftModes()
 	{
 		Telemetry->Jet = bJet || bToy ? &Model : nullptr;   // both turn fast: same cues, without jumps
 		Telemetry->bJeep = bJeep;
+		Telemetry->bToy = bToy;
 	}
 }
 
