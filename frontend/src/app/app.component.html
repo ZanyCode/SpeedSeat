@@ -69,6 +69,12 @@
       <span>SpeedSeat</span>
       <span class="toolbar-spacer"></span>
       <span *ngIf="updateInfo" class="version-label">v{{updateInfo.currentVersion}}</span>
+      <button *ngIf="flightSim?.available" mat-raised-button class="ms-3" (click)="launchFlightSim()"
+        [disabled]="flightSimBusy || flightSim?.state === 'running'" aria-label="Start flight simulator"
+        [title]="flightSim?.installed ? '' : 'Downloads and installs the simulator first (' + ((flightSim?.downloadSize ?? 0) / 1000000 | number:'1.0-0') + ' MB)'">
+        <mat-icon>flight_takeoff</mat-icon>
+        <span *ngIf="(isHandset$ | async) === false">Start Flight Simulator</span>
+      </button>
       <button *ngIf="updateInfo?.updateAvailable" mat-raised-button color="accent" class="ms-3"
         (click)="installUpdate()" [disabled]="updateInstalling">
         <mat-icon>download</mat-icon>
@@ -84,6 +90,15 @@
       <mat-icon class="me-2"
         *ngIf="firmwareState === 'otaFailed' || firmwareState === 'otaUnavailable'">warning</mat-icon>
       <span>{{firmwareMessage}}</span>
+    </div>
+
+    <!-- Flight simulator: download / installation progress and errors -->
+    <div *ngIf="flightSim && (flightSimBusy || flightSim.state === 'failed')" class="firmware-banner flight-sim-banner"
+      [class.firmware-banner-warn]="flightSim.state === 'failed'">
+      <mat-icon class="me-2">{{flightSim.state === 'failed' ? 'warning' : 'flight_takeoff'}}</mat-icon>
+      <span>{{flightSim.message}}<span *ngIf="flightSim.percent !== null"> {{flightSim.percent}}%</span></span>
+      <mat-progress-bar *ngIf="flightSimBusy" class="flight-sim-progress ms-3"
+        [mode]="flightSim.percent === null ? 'indeterminate' : 'determinate'" [value]="flightSim.percent ?? 0"></mat-progress-bar>
     </div>
     <div class="col overflow-hidden">
       <div class="overflow-auto upper-section position-relative">

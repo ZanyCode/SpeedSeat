@@ -2,13 +2,14 @@
 
 ## What this project is
 
-SpeedSeat is a motion-simulator racing seat controller. It drives three stepper-motor axes (FrontLeft, FrontRight, Back) to tilt a seat in real time based on F1 2020 / F1 25 game telemetry or manual input. The system has three parts:
+SpeedSeat is a motion-simulator racing seat controller. It drives three stepper-motor axes (FrontLeft, FrontRight, Back) to tilt a seat in real time based on F1 2020 / F1 25 game telemetry, the bundled flight simulator, or manual input. The system has three parts plus the flight simulator:
 
 | Layer | Tech | Entry point |
 |---|---|---|
 | Backend | C# / ASP.NET Core 6 / SignalR | `backend/speedseat.sln` → run `speedseat` project |
 | Frontend | Angular 13 / Angular Material / Plotly | `frontend/` → `npm i && npm run start` |
 | Microcontroller | C++ / Arduino / PlatformIO (ESP32) | `microcontroller/platformio.ini` |
+| Flight simulator | Unreal Engine 5.9 / C++ | `flightsim-unreal/` (see `flightsim-unreal/README.md`) |
 
 In production the backend embeds the compiled frontend (`wwwroot/`) as a manifest-embedded resource and serves it from its own Kestrel process on **port 5000**. In development, Angular dev server runs on **port 4200** independently.
 
@@ -67,6 +68,8 @@ Serial monitor speed: **38400 baud**.
 
 **Self-update** (`Processing/UpdateCheckService.cs` + `Processing/SelfUpdateService.cs`): at boot the backend queries the latest public GitHub release (`ZanyCode/SpeedSeat`) and compares it with its assembly version (set by CI via `-p:Version`); `InfoHub.GetUpdateInfo` exposes the result and the frontend toolbar shows an **Install update** button when one exists. Clicking it calls `InfoHub.InstallUpdate` → `SelfUpdateService`, which downloads the release's `speedseat.exe` next to the running one and swaps it **in place** (rename running exe → `<exe>.old`, move new file into its place, relaunch with `--updated` so it doesn't open a second browser, then `Environment.Exit`; the leftover `.old` is deleted on next boot via `CleanupOldVersion`). This keeps the SQLite DB + `config.json` (both next to the exe) across updates. Progress is pushed via the `updateInstallState` event; the frontend shows a full-screen overlay and reloads onto the new backend. If the in-place swap isn't possible (running under `dotnet run`, missing permissions, failed download) it returns false and the frontend **falls back** to opening the download URL in the browser.
 
+**Flight simulator button** (`Processing/FlightSimService.cs`, `Processing/GraphicsCapabilities.cs`): the toolbar button **Start Flight Simulator** (`InfoHub.LaunchFlightSim`, status via `GetFlightSimStatus` and the `flightSimState` event) starts SpeedSeat Flight on the backend's PC. If the simulator is missing or its hash differs from the package this exe belongs to, it first downloads `SpeedSeatFlight-win64.zip` from the release with the exe's own version (resumable, SHA-256 checked) and installs it per user into `%LOCALAPPDATA%\Programs\SpeedSeatFlight\app`. The old version is replaced only after the new one is completely unpacked, and is started as it is when an update fails (offline). Player settings are in `%LOCALAPPDATA%\SpeedSeatFlight\Saved` and never touched. DirectX 12 is used when the graphics card has shader model 6.6 and enough memory (4 GB with mesh shaders, otherwise 6 GB), else `-dx11`; a DX12 start that fails within 60 s is repeated with DX11 and remembered in the `use-dx11` file. The game exe is started directly, so the VC++ runtime DLLs must lie next to it in the zip. The button is hidden when the build has no `flightsim_package.json`. For tests: `SPEEDSEAT_FLIGHTSIM_URL`, `SPEEDSEAT_FLIGHTSIM_DIR` and `SPEEDSEAT_FLIGHTSIM_ARGS` (e.g. `-telemetryport=20999`, so the seat does not move).
+
 **Firmware OTA** (`Processing/FirmwareUpdateService.cs`): each release embeds the matching ESP32 `firmware.bin` + `firmware_version.txt` (created by CI next to the csproj, see `.gitignore`). After every successful connect the backend sends a version read request (0x40); on mismatch it sends 0x41 and the ESP downloads `http://<pc>:5000/firmware.bin`, flashes it (`Update.h`) and restarts. Progress is pushed via the `firmwareUpdateState` event on the connection hub; the frontend shows a big full-screen overlay during `updating` and `ConnectionManager` reconnects automatically once the seat is back. If the seat doesn't report a version at all, the backend still attempts the update once per run (every firmware in the field supports OTA, so a missing answer means a stuck or lost handshake, not an old seat); only if the version is still missing after that does it ask for a USB flash.
 
 **Releases must tolerate each other's commands**: a seat is always on a different firmware release than the backend right before an update, so the MC may report settings the backend doesn't know (added later or removed again). The backend acknowledges unknown command IDs with `0xFF` and ignores them — answering `0xFE` made older firmwares resend the command forever, which blocked their version report and with it the update (release 0.2.74 hit this after command 24 was removed). The firmware in turn gives up a rejected value after `MAX_RESEND_ATTEMPTS`.
@@ -82,6 +85,10 @@ Angular SPA with Angular Material UI. Main views:
 - **Telemetry** — live Plotly chart of front/side tilt; the source game (F1 2020–2025) is detected automatically from the incoming packets and shown as a status, streaming is always on (no buttons). Its numeric settings (multipliers, caps, acceleration boost) are locked until their lock button is clicked, like the seat settings
 
 All backend communication is over SignalR (not REST). Hub URLs: `/hub/manual`, `/hub/connection`, `/hub/info`, `/hub/programSettings`, `/hub/seatSettings`, `/hub/telemetry`.
+
+### Flight simulator (`flightsim-unreal/`)
+
+SpeedSeat Flight: a Cessna 172 or Eurofighter over a Caribbean island. It sends an **F1 25-shaped motion packet** to `127.0.0.1:20777` with `packetFormat` **2172**, so the backend parses it with the F1 25 layout unchanged and the Telemetry view shows "SpeedSeat Flight" (`TelemetryComponent.gameName`). The generated assets are not in git, so it can only be packaged on a PC with Unreal and the assets, not by CI.
 
 ### Microcontroller (`microcontroller/`)
 
@@ -140,7 +147,7 @@ Target: **AZ-Delivery DevKit v4 (ESP32)**. Built with PlatformIO.
 | 0x41 | PC→MC | Start OTA firmware update; Value1 = HTTP port of the backend (5000). ESP downloads `/firmware.bin` from the sender IP, flashes, restarts (UDP/WiFi builds only) |
 | 0x42 | PC→MC | Reset EEPROM (still handled by the MC; the backend no longer sends it — the Reset-EEPROM UI was removed) |
 
-**Motor position stream (0x00) is fire-and-forget**: `CommandService` sends every motor position the moment it exists and neither waits for its ack nor resends it — the next, newer position replaces a lost one (the way games stream state). The MC still acks each position; the backend only uses "anything received" as a liveness signal and drops the connection after 60 positions in a row without any reply (~1.5 s). All other commands keep the 3-attempt retry with `commandSendRetryIntervalMs`; because acks carry no ID they wait 80 ms after the last position so a position ack can't be mistaken for theirs.
+**Motor position stream (0x00) is fire-and-forget**: `CommandService` sends every motor position the moment it exists and neither waits for its ack nor resends it — the next, newer position replaces a lost one (the way games stream state). The MC still acks each position; the backend only uses "anything received" as a liveness signal and drops the connection after more than 60 positions in a row and 2.5 s without any reply (the firmware is silent for 1.3 s while `Beeping::doubleBeep()` runs after the enable switch is flipped). All other commands keep the 3-attempt retry with `commandSendRetryIntervalMs`; because acks carry no ID they wait 80 ms after the last position so a position ack can't be mistaken for theirs.
 
 **MC receive framing**: `communication::execute()` frames the byte stream by content — a lone `0xFF`/`0xFE` between commands is an answer (no command ID byte has that value), anything else is an 8-byte command — and takes one command per pass. Commands therefore may arrive back to back (they do after every WiFi stall); the old "read everything, then count bytes" logic treated that as overflow and discarded them.
 
@@ -176,7 +183,7 @@ Each command entry defines:
 | `AUTO_SAVE` | Auto-saves to EEPROM on every change (off by default) |
 | `ANALYZE_MOTION_CERNEL` | Sends random move commands for stress-testing |
 | `DEBUG` | Enables `printPosition()` serial debug output |
-| `LINK_DIAGNOSTICS` | WiFi link debugging (`src/linkdiag.cpp`): the ESP pings the WiFi gateway every 40 ms in a background task and prints slow/lost replies, RSSI and WiFi disconnects to USB serial (`DIAG ...` lines). Off by default |
+| `LINK_DIAGNOSTICS` | WiFi link debugging (`src/linkdiag.cpp`): prints slow/lost replies of the gateway keep-alive ping (which always runs, every 40 ms) and RSSI to USB serial (`DIAG ...` lines). Off by default |
 
 ---
 
@@ -196,7 +203,11 @@ All persisted in SQLite. Properties expose `IObservable<T>` variants (`*Obs`) fo
 
 ## Build & release
 
-**Every push to `main` creates a GitHub release** (`.github/workflows/build-release.yml`): version `0.2.<run_number>.0`, firmware version `<run_number>`. The workflow builds the frontend (Angular outputs directly to `backend/wwwroot/`), builds the ESP32 firmware with `FW_VERSION_NUMBER` set, copies `firmware.bin`/`firmware_version.txt` into `backend/`, copies the rest of the USB-flash payload (`bootloader.bin`, `partitions.bin`, `boot_app0.bin`) and downloads the standalone Windows `esptool.exe` into `backend/` (all gitignored, embedded by the csproj), then publishes the single-file self-contained `speedseat.exe` with `-p:Version`. Release assets: `speedseat.exe` and `firmware.bin`.
+**Every push to `main` creates a GitHub release** (`.github/workflows/build-release.yml`): version `0.2.<run_number>.0`, firmware version `<run_number>`. The workflow builds the frontend (Angular outputs directly to `backend/wwwroot/`), builds the ESP32 firmware with `FW_VERSION_NUMBER` set, copies `firmware.bin`/`firmware_version.txt` into `backend/`, copies the rest of the USB-flash payload (`bootloader.bin`, `partitions.bin`, `boot_app0.bin`) and downloads the standalone Windows `esptool.exe` into `backend/` (all gitignored, embedded by the csproj), then publishes the single-file self-contained `speedseat.exe` with `-p:Version`. Release assets: `speedseat.exe`, `firmware.bin` and `SpeedSeatFlight-win64.zip`. The ESP32 platform is pinned in `platformio.ini`; raise it only on purpose and test the firmware build first.
+
+The release is created as a draft and published only once every file is attached. Running the workflow by hand on a branch makes a draft release for testing. **Never attach a second `.exe` to a release**: `UpdateCheckService` of released versions installs the first `.exe` asset it finds.
+
+**New flight simulator version**: package it with Unreal (`flightsim-unreal/README.md`), zip the content of the `Windows` folder (with the VC++ runtime DLLs next to `SpeedSeatFlight-Win64-Shipping.exe`, without `.pdb`) and run `tools/upload-flightsim.ps1 -Zip <zip> -Version <version>`. It uploads the zip to the draft release `flightsim-package` and writes `backend/flightsim_package.json`; commit that file. The workflow finds the zip by its SHA-256 in any release (so later releases reuse it from the previous one) and fails without publishing if it is missing.
 
 Backend, frontend and firmware must always be released together — the update chain (GitHub release check → exe download → firmware OTA on next connect) assumes their versions match.
 
@@ -222,6 +233,12 @@ A phone hotspot is one radio doing two jobs; it leaves the hotspot channel when 
 - *One corner hangs for up to a second* (`Axis::_move`, `AxisMove.h`): the accelerate/decelerate decision was only taken when a step was made. An axis that had braked to a crawl has its next step up to 1 s away and ignored a new, distant target until then. It now switches back to accelerating between steps as soon as the target lies beyond the braking distance.
 - *Kick shortly after telemetry starts* (`Axis::moveAbsoluteSteps` / `Smoothy`): the smoothing filter is only used while `gamingActive` (more than 5 commands/s, evaluated once per second). While bypassed its buffer kept the positions of the previous session (zeros after boot), so the first filtered outputs lunged toward those. The buffer now follows the unfiltered position while the filter is bypassed.
 - The "Gentle acceleration near target" setting (command 24) was removed again.
+
+**Cause 4 — settings read from SQLite for every position (fixed 2026-12-24)**: every read of a `SpeedseatSettings` property opened a new `SpeedseatContext`, whose constructor runs `EnsureCreated()` under a global lock. With about ten reads per motor position this blocked thread pool threads; on a loaded PC positions then left the backend 0.3–1 s late (up to 6.8 s once) while pings to seat and gateway stayed normal. In the log: gaps between `TX` lines without `STALL`, and `TELE` dropping to 2 packets/s (the pool adds one thread per 500 ms). Values are now cached in memory (`valueCache`), writes still go to the database. Measured with the backend pinned to one CPU core, 1800 telemetry packets in 30 s: before ~1200 positions sent with gaps up to 1.1 s, after ~1797 with at most 171 ms.
+
+**Seat online but unreachable behind a phone hotspot (2026-12-25)**: the seat was logged in at the hotspot and had an IP, but answered only for ~1 s every 8-12 s (or not at all), so the backend found it and then lost the connection request. Not the cause: laptop band (2.4 and 5 GHz the same), hotspot channel (13 and 2), hotspot restart, ESP reboot, reboot loop (nothing on serial). With firmware that pings the gateway every 40 ms it was reachable at once (80 of 80 pings, before 0 of 80), so `startLinkKeepAlive()` now always runs. Why the phone stops delivering to a silent ESP is not proven, and no control run with the old firmware was made afterwards. 31 minutes of flying afterwards: 2 of 7008 pings lost, median 14 ms, 0.27 % of 110115 positions unacknowledged; one 2.5 s disconnect while pings kept working, which matches the enable switch beep (see above), not the network. WiFi drops (with reason code) and every new IP (with BSSID, channel, RSSI) are now always printed to USB serial.
+
+**Backend quits ~2 s after start (fixed 2026-12-25)**: if a SpeedSeat window from an earlier run is still open, Edge hands the page to it and the new process exits at once, which the backend took for "window closed". Exits within 5 s are now ignored; closing that older window then no longer stops the backend.
 
 **How to repeat the investigation**:
 1. Run the backend with `SPEEDSEAT_DIAG_DIR=<dir>` (and `SPEEDSEAT_DIAG_GATEWAY=<AP IP>` when the AP is not the IPv4 default gateway, as with phone hotspots). Look for `TIMEOUT` lines and for gaps between `ACK` lines; compare `PING seat` against `PING gateway` — both slow at once means PC/AP side, only the seat slow means seat side.

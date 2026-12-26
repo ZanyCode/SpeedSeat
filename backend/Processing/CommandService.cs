@@ -82,7 +82,10 @@ public class CommandService
                 byte[] data = new byte[currentConnection.BytesToRead];
                 currentConnection.Read(data, 0, data.Length);
                 if (data.Length > 0)
+                {
                     positionsSinceLastReceive = 0;
+                    lastReceivedAtMs = ConnectionDiagnostics.NowMs;
+                }
                 foreach (var dataByte in data)
                 {
                     if (!isReadingCommand && (dataByte == 0xFF || dataByte == 0xFE))
@@ -117,7 +120,15 @@ public class CommandService
         waitingForConnection = true;
         int timeoutMs = options.CurrentValue.ConnectionResponseTimeoutMs;
         frontendLogger.Log($"Connection Attempt: Sending Initiate-Connection command to Microcontroller and waiting for response. Specified Timeout from config.json: {timeoutMs}mS");
-        await WriteCommand(new Command(Command.InitiateConnectionCommandId, null, null, null, false, false));
+        var initiateResult = await WriteCommand(new Command(Command.InitiateConnectionCommandId, null, null, null, false, false));
+        if (initiateResult != WriteResult.Success)
+        {
+            // Nothing will confirm a request the seat never acknowledged. Give up right away so
+            // the auto-connect loop can search again instead of missing the seat's next reply.
+            waitingForConnection = false;
+            this.Disconnect();
+            return false;
+        }
         bool connectionConfirmationReceived = true;
         if (waitingForConnection)
             connectionConfirmationReceived = await waitingForConnectionSemaphore.WaitAsync(timeoutMs);
@@ -265,9 +276,13 @@ public class CommandService
     // added up to visible hiccups whenever the link dropped several packets in a row.
     // The microcontroller still acks every position; those acks only prove the link is alive.
 
-    // This many positions in a row without receiving anything from the microcontroller count
-    // as a dead link (~1.5s at telemetry rate).
+    // This many positions in a row and this much time without receiving anything from the
+    // microcontroller count as a dead link. The time matters: the firmware doesn't answer for
+    // 1.3s while it beeps after the enable switch was flipped, and at 60 positions/s the count
+    // alone was reached after 1s, so every flip of the switch dropped the connection.
     private const int MaxPositionsWithoutReply = 60;
+    private const int MaxSilenceMs = 2500;
+    private double lastReceivedAtMs = double.MinValue;
     private int positionsSinceLastReceive = 0;
 
     // Acks carry no ID, so the ack of a just-sent position could be mistaken for the ack of a
@@ -298,10 +313,11 @@ public class CommandService
 
             if (isPositionStream)
             {
-                if (++positionsSinceLastReceive > MaxPositionsWithoutReply)
+                if (++positionsSinceLastReceive > MaxPositionsWithoutReply && ConnectionDiagnostics.NowMs - lastReceivedAtMs > MaxSilenceMs)
                 {
+                    int positionsWithoutReply = positionsSinceLastReceive;
                     positionsSinceLastReceive = 0;
-                    throw new Exception($"No response from controller for {MaxPositionsWithoutReply} motor position commands in a row.");
+                    throw new Exception($"No response from controller for {positionsWithoutReply} motor position commands in a row.");
                 }
 
                 ConnectionDiagnostics.Event("TX", Convert.ToHexString(data));

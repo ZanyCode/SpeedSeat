@@ -54,6 +54,22 @@ public class CommandServiceTest
     }
 
     [TestMethod]
+    public async Task ConnectShouldGiveUpWithoutWaitingForConfirmationIfRequestIsNeverAcknowledged()
+    {
+        // Arrange
+        configOptionsMock.SetupGet(x => x.CurrentValue).Returns(new Config { ConnectionResponseTimeoutMs = 20000, CommandSendRetryIntervalMs = 50 });
+
+        // Act
+        var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+        bool result = await sut.Connect("");
+
+        // Assert
+        Assert.IsFalse(result);
+        Assert.IsFalse(sut.IsConnected);
+        Assert.IsTrue(stopwatch.ElapsedMilliseconds < 5000);
+    }
+
+    [TestMethod]
     public async Task CommandServiceShouldSuccessfullySendCommandIfResponseReceived()
     {
         // Arrange
@@ -114,6 +130,31 @@ public class CommandServiceTest
         portConnectionMock.Verify(x => x.Write(It.IsAny<byte[]>(), It.IsAny<int>(), It.IsAny<int>()), Times.Exactly(3));
         Assert.AreEqual(WriteResult.Success, result);
         Assert.IsTrue(sut.IsConnected);
+    }
+
+    [TestMethod]
+    public async Task ShortSilenceShouldNotDropConnectionButLongSilenceShould()
+    {
+        // Arrange
+        SetupPortResponses(new Dictionary<byte, Func<byte[], byte[]>>
+        {
+            [Command.InitiateConnectionCommandId] = x => new Command(Command.ConnectionInitiatedCommandId, null, null, null, false, false).ToByteArray()
+        });
+        await sut.Connect("");
+        await Task.Delay(50);
+        SetupPortResponses(alwaysSendAckByte: false);
+        var position = new Command(Command.MotorPositionCommandId, value1: null, value2: null, value3: null, false, false, "Position");
+
+        // Act + Assert: the firmware is silent for 1.3s while it beeps, at 60 positions/s
+        for (int i = 0; i < 100; i++)
+            await sut.WriteCommand(position);
+        await Task.Delay(1300);
+        Assert.AreEqual(WriteResult.Success, await sut.WriteCommand(position));
+        Assert.IsTrue(sut.IsConnected);
+
+        await Task.Delay(1500);
+        Assert.AreEqual(WriteResult.WriteError, await sut.WriteCommand(position));
+        Assert.IsFalse(sut.IsConnected);
     }
 
     [TestMethod]

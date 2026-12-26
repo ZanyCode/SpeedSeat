@@ -1,5 +1,7 @@
 #include "transport.h"
+#include "linkdiag.h"
 #include <WiFi.h>
+#include <esp_wifi.h>
 #include <WiFiManager.h>
 
 // Must match SpeedseatUdpProtocol in backend/Processing/UdpConnection.cs
@@ -8,6 +10,19 @@ static const char *DISCOVERY_RESPONSE = "SPEEDSEAT_ESP32";
 
 void UdpTransport::begin(uint16_t port)
 {
+    // Always log WiFi drops and reconnects to USB serial. They are rare, and without the reason
+    // code a seat that is online but unreachable can't be told apart from a network problem.
+    WiFi.onEvent([](WiFiEvent_t event, WiFiEventInfo_t info) {
+        Serial.printf("WiFi t=%lu disconnected, reason=%d\n", millis(), info.wifi_sta_disconnected.reason);
+    }, ARDUINO_EVENT_WIFI_STA_DISCONNECTED);
+    WiFi.onEvent([](WiFiEvent_t event, WiFiEventInfo_t info) {
+        wifi_ap_record_t ap = {};
+        esp_wifi_sta_get_ap_info(&ap);
+        Serial.printf("WiFi t=%lu got IP %s, bssid=%s, channel=%d+%d, rssi=%d, auth=%d\n", millis(), WiFi.localIP().toString().c_str(),
+                      WiFi.BSSIDstr().c_str(), ap.primary, ap.second, ap.rssi, ap.authmode);
+        startLinkKeepAlive();
+    }, ARDUINO_EVENT_WIFI_STA_GOT_IP);
+
     WiFi.mode(WIFI_STA);
 
     // No hard-coded credentials: WiFiManager tries the last saved network and, if that

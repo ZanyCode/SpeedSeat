@@ -1,13 +1,16 @@
 #include "configuration.h"
-#ifdef LINK_DIAGNOSTICS
 #include "linkdiag.h"
 #include "Arduino.h"
 #include <WiFi.h>
 #include "ping/ping_sock.h"
 
+static const uint32_t PING_INTERVAL_MS = 40;
+
+static esp_ping_handle_t pingHandle = nullptr;
+
+#ifdef LINK_DIAGNOSTICS
 // Replies slower than this are printed; faster ones are only counted.
 static const uint32_t SLOW_PING_MS = 25;
-static const uint32_t PING_INTERVAL_MS = 40;
 static const uint32_t SUMMARY_INTERVAL_MS = 10000;
 
 static uint32_t pingCount = 0;
@@ -46,12 +49,17 @@ static void onPingTimeout(esp_ping_handle_t handle, void *args)
     Serial.printf("DIAG t=%lu gwping=LOST\n", millis());
     printSummaryIfDue();
 }
+#endif
 
-void startLinkDiagnostics()
+void startLinkKeepAlive()
 {
-    WiFi.onEvent([](WiFiEvent_t event, WiFiEventInfo_t info) {
-        Serial.printf("DIAG t=%lu wifi disconnected, reason=%d\n", millis(), info.wifi_sta_disconnected.reason);
-    }, ARDUINO_EVENT_WIFI_STA_DISCONNECTED);
+    // The gateway can be a different one after a reconnect (phone hotspots pick a new subnet)
+    if (pingHandle != nullptr)
+    {
+        esp_ping_stop(pingHandle);
+        esp_ping_delete_session(pingHandle);
+        pingHandle = nullptr;
+    }
 
     esp_ping_config_t config = ESP_PING_DEFAULT_CONFIG();
     IPAddress gateway = WiFi.gatewayIP();
@@ -62,19 +70,19 @@ void startLinkDiagnostics()
     config.timeout_ms = 1000;
 
     esp_ping_callbacks_t callbacks = {};
+#ifdef LINK_DIAGNOSTICS
     callbacks.on_ping_success = onPingSuccess;
     callbacks.on_ping_timeout = onPingTimeout;
+#endif
 
-    esp_ping_handle_t handle;
-    if (esp_ping_new_session(&config, &callbacks, &handle) == ESP_OK)
+    if (esp_ping_new_session(&config, &callbacks, &pingHandle) == ESP_OK)
     {
-        esp_ping_start(handle);
-        Serial.printf("DIAG link diagnostics started, pinging gateway %s every %ums, channel %d, rssi %d\n",
-                      gateway.toString().c_str(), PING_INTERVAL_MS, WiFi.channel(), WiFi.RSSI());
+        esp_ping_start(pingHandle);
+        Serial.printf("WiFi keep-alive: pinging gateway %s every %ums\n", gateway.toString().c_str(), PING_INTERVAL_MS);
     }
     else
     {
-        Serial.println("DIAG could not start ping session");
+        pingHandle = nullptr;
+        Serial.println("WiFi keep-alive: could not start ping session");
     }
 }
-#endif

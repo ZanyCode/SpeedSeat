@@ -2,7 +2,7 @@
 
 A Cessna 172 over a Caribbean volcano island, made for the SpeedSeat motion seat. Successor of the Godot flight sim in `../flightsim/`.
 The seat gets an F1-25 motion packet (packetFormat 2172) on UDP `127.0.0.1:20777`, exactly like the Godot version, so the SpeedSeat
-backend needs no change; the Telemetry view shows "SpeedSeat Flight (Cessna)".
+backend needs no change; the Telemetry view shows "SpeedSeat Flight".
 
 ## Playing
 - Packaged game: `Start-FlightSim.bat` (DirectX 12; `Start-FlightSim.bat compat` starts with DirectX 11 for old GPUs such as a GTX 965M).

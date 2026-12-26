@@ -15,9 +15,10 @@ public class InfoHub : Hub
     private readonly IOptionsMonitor<Config> options;
     private readonly UpdateCheckService updateCheckService;
     private readonly SelfUpdateService selfUpdateService;
+    private readonly FlightSimService flightSimService;
     private IAsyncEnumerable<string> logMessages;
 
-    public InfoHub(IHttpContextAccessor ctx, IWebHostEnvironment env, IFrontendLogger logger, IOptionsMonitor<Config> options, UpdateCheckService updateCheckService, SelfUpdateService selfUpdateService)
+    public InfoHub(IHttpContextAccessor ctx, IWebHostEnvironment env, IFrontendLogger logger, IOptionsMonitor<Config> options, UpdateCheckService updateCheckService, SelfUpdateService selfUpdateService, FlightSimService flightSimService)
     {
         this.ctx = ctx;
         this.env = env;
@@ -25,6 +26,7 @@ public class InfoHub : Hub
         this.options = options;
         this.updateCheckService = updateCheckService;
         this.selfUpdateService = selfUpdateService;
+        this.flightSimService = flightSimService;
     }
 
     public async Task<UpdateInfo> GetUpdateInfo()
@@ -39,6 +41,18 @@ public class InfoHub : Hub
     public async Task<bool> InstallUpdate()
     {
         return await selfUpdateService.InstallUpdate();
+    }
+
+    public FlightSimStatus GetFlightSimStatus()
+    {
+        return flightSimService.GetStatus();
+    }
+
+    // Starts the flight simulator on this PC, downloading and installing it first if necessary.
+    // Returns at once; progress is pushed to all clients via the "flightSimState" event.
+    public void LaunchFlightSim()
+    {
+        flightSimService.Launch();
     }
 
     public string GetOwnUrl()

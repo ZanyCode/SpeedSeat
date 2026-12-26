@@ -21,8 +21,8 @@
 //define to spit out Serial information about state of the loop. Usefull when micocontroller crashes.
 //#define DEBUG
 
-//WiFi link debugging: the ESP pings the WiFi gateway in the background and prints slow/lost
-//replies, RSSI and WiFi disconnects to the USB serial log (lines starting with "DIAG").
+//WiFi link debugging: prints slow/lost replies of the keep-alive ping (src/linkdiag.cpp, always
+//running) and RSSI to the USB serial log (lines starting with "DIAG").
 //#define LINK_DIAGNOSTICS
 
 //Numeric firmware version reported to the PC for the OTA update handshake.

@@ -2,7 +2,7 @@ import { ChangeDetectorRef, Component, ElementRef, Inject, OnDestroy, OnInit, Vi
 import { BreakpointObserver, Breakpoints } from '@angular/cdk/layout';
 import { Observable, Subscription } from 'rxjs';
 import { map, shareReplay } from 'rxjs/operators';
-import { AppDataService, UpdateInfo } from './app-data.service';
+import { AppDataService, FlightSimStatus, UpdateInfo } from './app-data.service';
 import { ConnectionDataService } from './connection-data.service';
 import { AppEventsService } from './app-events.service';
 import { MatDialog, MatDialogRef, MAT_DIALOG_DATA } from '@angular/material/dialog';
@@ -32,6 +32,9 @@ export class AppComponent implements OnInit, OnDestroy {
 
   // Backend update check (GitHub releases)
   updateInfo: UpdateInfo | undefined = undefined;
+
+  // Flight simulator: installed on demand, runs on the PC of the backend
+  flightSim: FlightSimStatus | undefined = undefined;
 
   // Firmware version handshake / OTA status
   firmwareState: string | undefined = undefined;
@@ -77,6 +80,9 @@ export class AppComponent implements OnInit, OnDestroy {
         this.data.getUpdateInfo().then(info => this.updateInfo = info);
         this.data.onUpdateInstallState((state, message) => this.onUpdateInstallState(state, message));
 
+        this.data.onFlightSimState(status => this.flightSim = status);
+        this.data.getFlightSimStatus().then(status => this.flightSim = status);
+
         this.connectionService.init().then(async () => {
           this.connectionService.onConnectionStateChanged(isConnected => this.onConnectionStateChanged(isConnected));
           this.connectionService.onFirmwareUpdateState((state, message) => this.onFirmwareUpdateState(state, message));
@@ -92,6 +98,15 @@ export class AppComponent implements OnInit, OnDestroy {
         });
       }
     });
+  }
+
+  get flightSimBusy() {
+    return ['downloading', 'installing', 'starting'].includes(this.flightSim?.state ?? '');
+  }
+
+  async launchFlightSim() {
+    if (!this.flightSimBusy)
+      await this.data.launchFlightSim();
   }
 
   async installUpdate() {

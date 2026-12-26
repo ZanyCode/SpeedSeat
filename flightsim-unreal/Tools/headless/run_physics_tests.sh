@@ -15,7 +15,7 @@ if [[ "${1:-}" == "--csv" ]]; then
   OUT="${OUT}_csv"
 fi
 "$CXX" -std=c++17 -O2 -Wno-unused-parameter "${DEFS[@]}" -I"$HERE/ue_shim" -I"$SRC" \
-  "$SRC/FlightModel.cpp" "$SRC/FlightModelTests.cpp" "$HERE/run_tests.cpp" -o "$OUT"
+  "$SRC/FlightModel.cpp" "$SRC/FlightDamage.cpp" "$SRC/FlightModelTests.cpp" "$HERE/run_tests.cpp" -o "$OUT"
 if [[ -n "$CSV" ]]; then
   "$OUT" SpeedSeat.Flight.TelemetryTrace | tee >(grep -v '^CSV ' >&2) | sed -n 's/^CSV //p' > "$CSV"
   echo "wrote $CSV ($(($(wc -l < "$CSV") - 1)) frames at 60 Hz)" >&2
