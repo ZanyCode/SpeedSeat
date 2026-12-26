@@ -8,7 +8,7 @@ backend needs no change; the Telemetry view shows "SpeedSeat Flight".
 - Packaged game: `Start-FlightSim.bat` (DirectX 12; `Start-FlightSim.bat compat` starts with DirectX 11 for old GPUs such as a GTX 965M).
 - Graphics: Esc → Grafik: Niedrig / Mittel / Hoch / Episch / Kino, switchable without restart; first start detects the GPU.
 - Controls (Esc → Steuerung, saved in `Saved/controls.ini`): Thrustmaster T150 = ailerons on the wheel, paddles = elevator that stays
-  where you leave it (left = nose up), D-pad = rudder / flaps, pedals = throttle / brake. Keyboard: W/S elevator, A/D ailerons, Q/E rudder,
+  where you leave it (right = nose up), D-pad = rudder / flaps, pedals = throttle / brake. Keyboard: W/S elevator, A/D ailerons, Q/E rudder,
   Shift/Ctrl throttle, F/V flaps, B brake, P parking brake, Home/End trim, C camera, R reset, H HUD, F1 key legend.
 - The first start asks what to fly (mouse; arrows + Enter or the number; steering wheel or D-pad + any wheel button). Later starts
   propose the last choice; Esc → "Anderes Flugzeug oder Fahrzeug" changes it any time. Saved in `[aircraft] type`;
@@ -19,7 +19,7 @@ backend needs no change; the Telemetry view shows "SpeedSeat Flight".
   harder hits bend and tear off propeller, wings, tail, fin or wheels, and it flies the way it then would. 2.5 s after a wreck came to rest a whole one goes on
   from where it flew 3 s before (R: from the start).
 - Jeep: drives anywhere on the island and starts at its own course (ramps, washboard, banked curves, hill, crater, boulders) in the savanna 1.6 km north of the runway.
-  Wheel + pedals (right / left paddle: forwards / backwards) or W, S (brakes, then backwards), A, D; P handbrake, V puts it back on its wheels, F horn, R back to the course. It takes no damage.
+  Wheel + pedals (left / right paddle: forwards / backwards) or W, S (brakes, then backwards), A, D; P handbrake, V puts it back on its wheels, F horn, R back to the course. It takes no damage.
   The seat moves as in a car, not as in the aircraft: it shows the forces (right-hand curve = seat left, gas = back, brakes = forward) and lies on slopes as the jeep does.
   Test run: `-aircraft=jeep -autopilot -nomenu -telemetryport=20999` drives laps and logs a line per second.
   `-aircraft=jeep -jeepcheck -nomenu -telemetryport=20999` also steers, rolls it over and drives across the island, takes pictures and quits.

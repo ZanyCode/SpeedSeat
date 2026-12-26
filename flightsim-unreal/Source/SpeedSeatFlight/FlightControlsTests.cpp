@@ -87,6 +87,16 @@ bool FControlsBindingTest::RunTest(const FString&)
 	FFileHelper::LoadFileToString(After, *File);
 	TestEqual(TEXT("file untouched"), After, Before);
 
+	// "reset to defaults" and a new PC: pedals and paddles as Henry has them (2026-12-26)
+	In.ResetToDefaults();
+	FFileHelper::LoadFileToString(After, *File);
+	TestTrue(TEXT("defaults written"), After.Contains(TEXT("[buttons_t150]")) && After.Contains(TEXT("[axis_any_roll]")));
+	TestTrue(TEXT("gas on Rz"), In.AxisText("throttle").Contains(TEXT("Rz")));
+	TestTrue(TEXT("brake on Y"), In.AxisText("brake").Contains(TEXT("Y")));
+	TestEqual(TEXT("right paddle = nose up"), In.ButtonText("elevator_up"), FString(TEXT("Wippe rechts")));
+	TestEqual(TEXT("left paddle = nose down"), In.ButtonText("elevator_down"), FString(TEXT("Wippe links")));
+	TestEqual(TEXT("nothing bound twice"), In.DoubleBindings().Num(), 0);
+
 	IFileManager::Get().Delete(*File);
 	return true;
 }

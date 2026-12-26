@@ -53,7 +53,7 @@ namespace
 	{
 		if (IsT150(Device))
 		{
-			// which pedal sits on Y and which on Rz differs (Henry's are the other way round than the default), so no "Gaspedal" here
+			// which pedal sits on Y and which on Rz differs (controls.ini files from before 2026-12-26 have them the other way round), so no "Gaspedal" here
 			if (Axis == 0) return TEXT("Lenkrad drehen");
 			if (Axis == 1 || Axis == 5) return FString::Printf(TEXT("Pedal (Achse %s)"), FJoyDeviceState::AxisName(Axis));
 		}
@@ -220,23 +220,23 @@ FString FFlightControlsInput::DefaultConfigText()
 "[axis_t150_gas]\n"
 "target = throttle\n"
 "device = \"T150|Thrustmaster+150|TMX|044F:B677|044F:B67F\"\n"
-"axis = 1\n"
+"axis = 5\n"
 "range = auto\n"
 "deadzone = 0.02\n"
 "\n"
 "[axis_t150_brake]\n"
 "target = brake\n"
 "device = \"T150|Thrustmaster+150|TMX|044F:B677|044F:B67F\"\n"
-"axis = 5\n"
+"axis = 1\n"
 "range = auto\n"
 "deadzone = 0.04\n"
 "\n"
 "[buttons_t150]\n"
 "device = \"T150|Thrustmaster+150|TMX|044F:B677|044F:B67F\"\n"
-"; Paddles: button 0 = left, 1 = right (T150). Henry's choice: left = nose up, right = nose down.\n"
+"; Paddles: button 0 = left, 1 = right (T150). Henry's choice since 2026-12-26: right = nose up, left = nose down.\n"
 "; If nose up / down feel the wrong way round, just swap the two numbers below.\n"
-"elevator_up = 0            ; left paddle: nose up, sticky (hold for more)\n"
-"elevator_down = 1          ; right paddle: nose down, sticky\n"
+"elevator_up = 1            ; right paddle: nose up, sticky (hold for more); jeep: backwards\n"
+"elevator_down = 0          ; left paddle: nose down, sticky; jeep: forwards\n"
 "elevator_centre = 2\n"
 "parking_brake = 3\n"
 "toggle_hud = 4\n"
