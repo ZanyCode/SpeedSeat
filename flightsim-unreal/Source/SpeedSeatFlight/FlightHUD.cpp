@@ -1159,6 +1159,9 @@ void AFlightHUD::DrawControlsPage(ACessnaPawn* P, float X, float Y)
 				Dx += DevW + Gap;
 			}
 		}
+		// the same as the key, for everyone who does not know the key
+		if (R.A == FName("wheel_reset"))
+			Button(In.CalibrationTime > 0.f ? TEXT("Füße von den Pedalen lassen ...") : TEXT("Jetzt neu einlernen (Füße von den Pedalen)"), "wheel_reset", Dx, Y, DevX + 3 * DevW + 2 * Gap - Dx, 27, true);
 		Y += 30;
 	}
 
