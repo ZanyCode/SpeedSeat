@@ -658,14 +658,23 @@ void ACessnaPawn::SetMenuOpen(bool bOpen)
 		else
 		{
 			Pc->SetInputMode(FInputModeGameOnly());
+			if (AFlightHUD* Hud = Cast<AFlightHUD>(Pc->GetHUD())) Hud->MenuClosed();
 		}
 	}
 	UGameplayStatics::SetGamePaused(this, bOpen);
 }
 
+void ACessnaPawn::MenuKey()
+{
+	const APlayerController* Pc = Cast<APlayerController>(GetController());
+	AFlightHUD* Hud = Pc ? Cast<AFlightHUD>(Pc->GetHUD()) : nullptr;
+	if (bMenuOpen && Hud && Hud->MenuBack()) return;
+	SetMenuOpen(!bMenuOpen);
+}
+
 void ACessnaPawn::ApplyActions(float Dt)
 {
-	if (Input.WasPressed("pause")) SetMenuOpen(!bMenuOpen);
+	if (Input.WasPressed("pause")) MenuKey();
 	if (bMenuOpen) return;
 
 	if (Model.IsJeep())
@@ -982,6 +991,18 @@ void ACessnaPawn::UpdateMenuShots(float Dt)
 	if (MenuShotStep == NumSteps + 1 && MenuShotTime > T0 + NumSteps * Step + 3.f)
 	{
 		++MenuShotStep;
+		// Esc: from every page to the main page with the menu still open, from there out of the menu
+		for (const TCHAR* Sub : { TEXT("page_choose"), TEXT("page_graphics"), TEXT("page_controls"), TEXT("page_sound") })
+		{
+			SetMenuOpen(false);
+			MenuKey();
+			const bool bOpened = bMenuOpen;
+			Hud->NotifyHitBoxClick(Sub);
+			MenuKey();
+			const bool bStayed = bMenuOpen;
+			MenuKey();
+			UE_LOG(LogTemp, Display, TEXT("MenuShot Esc from %s: %s"), Sub, bOpened && bStayed && !bMenuOpen ? TEXT("ok") : TEXT("WRONG"));
+		}
 		UE_LOG(LogTemp, Display, TEXT("MenuShot finished, quitting"));
 		if (Pc) Pc->ConsoleCommand(TEXT("quit"));
 	}
@@ -1012,7 +1033,7 @@ void ACessnaPawn::Tick(float DeltaSeconds)
 	Input.Update(Dt, IsKeyDown);
 	if (Pc && Pc->WasInputKeyJustPressed(EKeys::Escape) && !Input.IsCapturing())
 	{
-		SetMenuOpen(!bMenuOpen);
+		MenuKey();
 	}
 	ApplyActions(Dt);
 
