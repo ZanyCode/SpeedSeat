@@ -13,7 +13,7 @@ backend needs no change; the Telemetry view shows "SpeedSeat Flight (Cessna)".
 - The first start asks what to fly (mouse; arrows + Enter or the number; steering wheel or D-pad + any wheel button). Later starts
   propose the last choice; Esc → "Anderes Flugzeug oder Fahrzeug" changes it any time. Saved in `[aircraft] type`;
   `-aircraft=eurofighter`, `-aircraft=modellflugzeug` or `-aircraft=jeep` for one run. The list is `Craft.h`.
-- Model plane (30 cm, 20 g, stalls at about 4 m/s, 10 m/s at most): starts at the edge of a wood, needs 6 to 7 m of run at full power and then the
+- Model plane (30 cm, 20 g, stalls at about 4 m/s, 11 m/s at most): starts at the edge of a wood, needs 5 to 6 m of run at full power and then the
   stick back, flies level hands off with about half throttle, glides 7 m per metre of height without the motor, stalls with the stick held back; wheel = bank,
   paddles / stick = climb. It bounces off trunks, branches, roots, walls, ground and water. Taps below 2.4 m/s do nothing,
   harder hits bend and tear off propeller, wings, tail, fin or wheels, and it flies the way it then would. 2.5 s after a wreck came to rest a whole one goes on

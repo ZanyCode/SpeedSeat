@@ -91,7 +91,7 @@ int main()
 	for (EAirPart Part : { EAirPart::Propeller, EAirPart::TipLeft, EAirPart::TipRight, EAirPart::StabLeft, EAirPart::Fin, EAirPart::GearLeft })
 	{	World W; FPlayerModel M; W.Attach(M); M.ResetAirborne(FVector(0, 0, -40), 0, 7); M.Controls.Throttle = 0.6f; Fly(M, 1); M.Damage.Lost[int(Part)] = true; M.Damage.Level[int(Part)] = 1; ++M.Damage.Changes;
 		Fly(M, 1); float r, p, h; M.GetEulerDeg(r, p, h); int t = 60; float top = 0; while (!M.bOnGround && t < 3600) { M.Step(1 / 60.f); ++t; top = std::max(top, float(-M.PosNed.Z)); } const std::string l = Lost(M); const float d = float(FVector(M.PosNed.X, M.PosNed.Y, 0).Size()); Fly(M, 6);
-		CHECK(Sane(M) && top < 45, "without%s: after 1 s bank %.0f nose %.0f, down after %.1f s, %.0f m away, then lost%s, lying %.1f s", l.substr(0, l.size()).c_str(), r, p, t / 60.f, d, Lost(M).c_str(), M.WreckTime); }
+		CHECK(Sane(M) && top < 50, "without%s: after 1 s bank %.0f nose %.0f, down after %.1f s, %.0f m away, then lost%s, lying %.1f s", l.substr(0, l.size()).c_str(), r, p, t / 60.f, d, Lost(M).c_str(), M.WreckTime); }
 	{	// goes on from a place it flew through, 3 s before; the next one is older
 		World W; W.Walls = { { FVector(-1, 0, 0), -60 } }; FPlayerModel M; W.Attach(M); M.ResetOnRunway(FVector(0, 0, 0), 0); FVector q; float qh; const bool none = !M.TakeLastGoodPlace(q, qh); M.ResetAirborne(FVector(0, 0, -8), 0, 7); M.Controls.Throttle = 0.65f; for (int i = 0; i < 1200 && !M.IsWreck(); ++i) M.Step(1 / 60.f); const bool wr = M.IsWreck(); Fly(M, 4);
 		FVector p; float h; const bool got = M.TakeLastGoodPlace(p, h); M.ResetAirborne(p, h, 7); const bool whole = !M.Damage.Any(); Fly(M, 1); FVector p2; float h2; const bool again = M.TakeLastGoodPlace(p2, h2);

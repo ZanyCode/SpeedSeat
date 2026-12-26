@@ -27,7 +27,7 @@ public:
 	static constexpr float LiftK = 0.55f;                              // rho S / 2m, 1/m
 	static constexpr float CL0 = 0.35f, CLAlpha = 4.5f;                // per rad
 	static constexpr float CD0 = 0.05f, CDInduced = 0.085f;
-	static constexpr float ThrustG = 0.46f, PitchSpeed = 28.f;         // standing thrust / weight, speed where the propeller gives none
+	static constexpr float ThrustG = 0.621f, PitchSpeed = 28.f;         // standing thrust / weight, speed where the propeller gives none
 	static constexpr float StallDeg = 14.f, SafeAlphaDeg = 9.f;        // hands off the stabiliser stays below SafeAlphaDeg
 	/** 0 = clean flow, 1 = fully stalled. */
 	float Separation() const { return Sep; }

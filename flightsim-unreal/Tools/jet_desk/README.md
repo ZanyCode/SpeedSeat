@@ -8,4 +8,4 @@ Flight model, seat cues and sound of the Eurofighter, built without the engine (
 
 Model plane (hands off, turn radius, trunks, corners, a small room, slopes, water; exit code = failed checks):
 
-    cl /std:c++20 /O2 /EHsc /I . /I ..\..\Source\SpeedSeatFlight toy_test.cpp ..\..\Source\SpeedSeatFlight\ToyModel.cpp ..\..\Source\SpeedSeatFlight\JetModel.cpp ..\..\Source\SpeedSeatFlight\FlightModel.cpp ..\..\Source\SpeedSeatFlight\FlightDamage.cpp
+    cl /std:c++20 /O2 /EHsc /I . /I ..\..\Source\SpeedSeatFlight toy_test.cpp ..\..\Source\SpeedSeatFlight\ToyModel.cpp ..\..\Source\SpeedSeatFlight\JeepModel.cpp ..\..\Source\SpeedSeatFlight\WalkModel.cpp ..\..\Source\SpeedSeatFlight\JetModel.cpp ..\..\Source\SpeedSeatFlight\FlightModel.cpp ..\..\Source\SpeedSeatFlight\FlightDamage.cpp
