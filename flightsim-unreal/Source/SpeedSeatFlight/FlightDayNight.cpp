@@ -8,14 +8,19 @@
 #include "Components/SkyLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/VolumetricCloudComponent.h"
+#include "Engine/Canvas.h"
 #include "Engine/DirectionalLight.h"
 #include "Engine/ExponentialHeightFog.h"
 #include "Engine/PostProcessVolume.h"
 #include "Engine/SkyLight.h"
+#include "Engine/TextureRenderTarget2D.h"
 #include "EngineUtils.h"
 #include "FlightAudio.h"
 #include "HAL/IConsoleManager.h"
+#include "Kismet/GameplayStatics.h"
 #include "Kismet/KismetMaterialLibrary.h"
+#include "Kismet/KismetRenderingLibrary.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "Materials/MaterialParameterCollection.h"
 #include "Misc/CommandLine.h"
@@ -42,14 +47,14 @@ namespace
 	// Mie = haze and glow around sun and moon, AirDepth = how fast distance fades into the air.
 	const float LightRowsDefault[][NumColumns] = {
 		//  Elev  Sky   sky colour          EvMin EvMax Bias  Moon  Lamps  Sat   Contr gain                 Mist   Ozone air                  Mie   Depth
-		{ -90.f, 9.00f, 0.62f, 0.82f, 1.30f, 1.00f, 1.60f, 0.60f, 0.32f, 0.40f, 0.86f, 1.02f, 0.98f, 0.99f, 1.05f, 0.000f, 1.0f, 0.56f, 0.50f, 0.35f, 2.5f, 2.0f },
-		{ -12.f, 9.00f, 0.62f, 0.82f, 1.30f, 1.00f, 1.60f, 0.60f, 0.32f, 0.40f, 0.86f, 1.02f, 0.98f, 0.99f, 1.05f, 0.000f, 1.0f, 0.56f, 0.50f, 0.35f, 2.5f, 2.0f },
-		{  -9.f, 2.50f, 0.62f, 0.84f, 1.35f, 1.00f, 1.80f, 0.60f, 0.25f, 0.40f, 0.90f, 1.01f, 0.98f, 1.00f, 1.04f, 0.000f, 1.0f, 0.85f, 0.80f, 0.70f, 1.6f, 2.0f },
-		{  -6.f, 0.90f, 0.62f, 0.86f, 1.40f, 1.00f, 2.00f, 0.60f, 0.15f, 0.40f, 0.95f, 1.00f, 1.00f, 1.00f, 1.02f, 0.000f, 1.0f, 1.00f, 1.00f, 1.00f, 1.0f, 2.0f },
-		{  -2.f, 1.00f, 0.80f, 0.92f, 1.20f, 1.00f, 3.00f, 0.60f, 0.00f, 0.45f, 0.98f, 1.00f, 1.00f, 1.00f, 1.00f, 0.000f, 1.0f, 1.00f, 1.00f, 1.00f, 1.0f, 2.0f },
-		{   3.f, 2.00f, 1.15f, 0.95f, 0.85f, 1.00f, 4.00f, 0.60f, 0.00f, 0.50f, 1.02f, 1.02f, 1.03f, 0.99f, 0.95f, 0.010f, 0.3f, 1.00f, 1.00f, 1.00f, 1.0f, 2.0f },
-		{   6.f, 1.60f, 0.92f, 0.98f, 1.12f, 1.00f, 4.20f, 0.85f, 0.00f, 0.50f, 0.98f, 1.03f, 1.02f, 1.00f, 0.98f, 0.040f, 0.4f, 1.00f, 1.00f, 1.00f, 1.0f, 2.2f },
-		{  12.f, 1.20f, 1.00f, 1.00f, 1.00f, 1.20f, 4.40f, 0.70f, 0.00f, 0.55f, 1.04f, 1.05f, 1.01f, 1.00f, 0.99f, 0.006f, 0.1f, 1.00f, 1.00f, 1.00f, 1.0f, 2.8f },
+		{ -90.f, 9.00f, 0.66f, 0.84f, 1.22f, 1.00f, 1.60f, 0.60f, 0.34f, 0.40f, 0.66f, 1.03f, 0.99f, 1.00f, 1.03f, 0.000f, 1.0f, 0.56f, 0.52f, 0.40f, 2.5f, 2.0f },
+		{ -12.f, 9.00f, 0.66f, 0.84f, 1.22f, 1.00f, 1.60f, 0.60f, 0.34f, 0.40f, 0.66f, 1.03f, 0.99f, 1.00f, 1.03f, 0.000f, 1.0f, 0.56f, 0.52f, 0.40f, 2.5f, 2.0f },
+		{  -9.f, 1.80f, 0.70f, 0.85f, 1.25f, 1.00f, 1.80f, 0.60f, 0.25f, 0.40f, 0.80f, 1.01f, 1.00f, 1.00f, 1.02f, 0.000f, 1.0f, 0.85f, 0.85f, 0.80f, 1.6f, 2.0f },
+		{  -6.f, 1.30f, 0.66f, 0.84f, 1.25f, 1.00f, 2.00f, 0.60f, 0.15f, 0.40f, 0.86f, 1.00f, 1.00f, 1.00f, 1.00f, 0.000f, 1.0f, 1.00f, 1.00f, 1.00f, 1.0f, 2.0f },
+		{  -2.f, 1.10f, 0.86f, 0.90f, 1.12f, 1.00f, 3.00f, 0.60f, 0.00f, 0.45f, 0.96f, 1.00f, 1.00f, 1.00f, 1.00f, 0.000f, 1.0f, 1.00f, 1.00f, 1.00f, 1.0f, 2.0f },
+		{   3.f, 2.00f, 1.15f, 0.95f, 0.85f, 1.00f, 4.00f, 0.60f, 0.00f, 0.50f, 1.02f, 1.02f, 1.03f, 0.99f, 0.95f, 0.010f, 0.155f, 1.00f, 1.00f, 1.00f, 1.0f, 2.0f },
+		{   6.f, 1.60f, 0.92f, 0.98f, 1.12f, 1.00f, 4.20f, 0.85f, 0.00f, 0.50f, 0.98f, 1.03f, 1.02f, 1.00f, 0.98f, 0.040f, 0.2f, 1.00f, 1.00f, 1.00f, 1.0f, 2.8f },
+		{  12.f, 1.20f, 1.00f, 1.00f, 1.00f, 1.20f, 4.40f, 0.70f, 0.00f, 0.55f, 1.04f, 1.05f, 1.01f, 1.00f, 0.99f, 0.006f, 0.05f, 1.00f, 1.00f, 1.00f, 1.0f, 2.8f },
 		{  20.f, 1.00f, 1.00f, 1.00f, 1.00f, 1.40f, 4.60f, 0.60f, 0.00f, 0.60f, 1.08f, 1.05f, 1.00f, 1.00f, 1.00f, 0.000f, 0.0f, 1.00f, 1.00f, 1.00f, 1.0f, 3.4f },
 		{  90.f, 1.00f, 1.00f, 1.00f, 1.00f, 1.40f, 4.60f, 0.60f, 0.00f, 0.60f, 1.08f, 1.05f, 1.00f, 1.00f, 1.00f, 0.000f, 0.0f, 1.00f, 1.00f, 1.00f, 1.0f, 3.4f } };
 
@@ -210,7 +215,11 @@ void AFlightDayNight::SetUpSky()
 	{
 		UStaticMeshComponent* Dome = A->FindComponentByClass<UStaticMeshComponent>();
 		if (!Dome) continue;
-		if (Low) Dome->SetMaterial(0, Low);
+		if (Low)
+		{
+			CloudView = UMaterialInstanceDynamic::Create(Low, this);
+			Dome->SetMaterial(0, CloudView);
+		}
 		if (!High) continue;
 		// the thin high clouds of the other presets: the same dome with another material
 		UStaticMeshComponent* D = NewObject<UStaticMeshComponent>(A.Get());
@@ -239,6 +248,98 @@ void AFlightDayNight::SetUpSky()
 			Haze->SetFogMaxOpacity(0.85f);
 		}
 	}
+}
+
+static TAutoConsoleVariable<int32> CVarCloudTiles(TEXT("flight.CloudTiles"), 1,
+	TEXT("Niedrig: tiles of the cloud panorama painted per frame (of 64). 0 = the clouds stand still; 16 to measure what a tile costs."));
+
+/**
+ * Clouds of Niedrig: a panorama of the sky, painted one tile per frame (cloud_bake_material in build_level.py). Marching the
+ * clouds for every pixel of every frame left so few steps that their edges fell apart. Two panoramas: one is shown while the
+ * other is painted, then they are blended. The dome moves each one to where its clouds are seen from the camera.
+ */
+void AFlightDayNight::PaintClouds(bool bOn, const FVector& ToLight)
+{
+	constexpr int32 Width = 4096, Height = 1024, Columns = 8, Tiles = 64, BlendFrames = 24;
+	if (!bOn || !CloudView)
+	{
+		if (Panorama[0]) { Panorama[0] = Panorama[1] = nullptr; }
+		return;
+	}
+	const APlayerCameraManager* Cam = UGameplayStatics::GetPlayerCameraManager(this, 0);
+	if (!Cam) return;
+	const FVector At = Cam->GetCameraLocation() * 0.01;
+	const float Now = GetWorld()->GetTimeSeconds();
+	const FVector Wind(-6.5, 2.0, 0.0);                             // m/s, CLOUDS in build_level.py
+	if (!Panorama[0])
+	{
+		UMaterialInterface* M = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Flight/Sky/MI_CloudBake.MI_CloudBake"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+		if (!M) return;
+		CloudBake = UMaterialInstanceDynamic::Create(M, this);
+		for (TObjectPtr<UTextureRenderTarget2D>& P : Panorama)
+		{
+			P = UKismetRenderingLibrary::CreateRenderTarget2D(this, Width, Height, RTF_RGBA8, FLinearColor::Black);
+			P->AddressX = TA_Wrap;
+			P->AddressY = TA_Clamp;
+			P->Filter = TF_Bilinear;
+			P->UpdateResource();
+		}
+		PaintStep = -1;
+	}
+	// a jump of the camera or of the clock: paint everything at once
+	const bool bJump = PaintStep < 0 || FVector::Dist(At, PaintedFrom[Shown]) > 2500.0 || (ToLight | PaintedLight[Shown]) < 0.985;
+	auto Begin = [&](int32 Which)
+	{
+		PaintedFrom[Which] = At;
+		PaintedLight[Which] = ToLight;
+		PaintedTime[Which] = Now;
+		CloudBake->SetVectorParameterValue(TEXT("Cam"), FLinearColor(At.X, At.Y, At.Z, 0.f));
+		CloudBake->SetVectorParameterValue(TEXT("Sun"), FLinearColor(ToLight.X, ToLight.Y, ToLight.Z, 0.f));
+		CloudBake->SetVectorParameterValue(TEXT("Wind"), FLinearColor(-Wind.X * Now, -Wind.Y * Now, 0.f, 0.f));
+	};
+	auto Paint = [&](int32 Which, int32 First, int32 Count)
+	{
+		UCanvas* Canvas = nullptr;
+		FVector2D Size;
+		FDrawToRenderTargetContext Context;
+		UKismetRenderingLibrary::BeginDrawCanvasToRenderTarget(this, Panorama[Which], Canvas, Size, Context);
+		const FVector2D Part(1.0 / Columns, double(Columns) / Tiles);
+		for (int32 i = First; Canvas && i < First + Count; ++i)
+		{
+			const FVector2D Uv = FVector2D(i % Columns, i / Columns) * Part;
+			Canvas->K2_DrawMaterial(CloudBake, Uv * FVector2D(Width, Height), Part * FVector2D(Width, Height), Uv, Part);
+		}
+		UKismetRenderingLibrary::EndDrawCanvasToRenderTarget(this, Context);
+	};
+	float Blend = 0.f;
+	if (bJump)
+	{
+		Begin(Shown);
+		Paint(Shown, 0, Tiles);
+		PaintStep = 0;
+	}
+	else
+	{
+		const int32 Next = 1 - Shown;
+		if (PaintStep == 0) Begin(Next);
+		const int32 Count = FMath::Clamp(CVarCloudTiles.GetValueOnGameThread(), 0, 16);
+		if (PaintStep < Tiles && Count > 0) Paint(Next, PaintStep, FMath::Min(Count, Tiles - PaintStep));
+		else if (PaintStep >= Tiles) Blend = FMath::Min(float(PaintStep - Tiles + 1) / BlendFrames, 1.f);
+		PaintStep = PaintStep < Tiles ? FMath::Min(PaintStep + Count, Tiles) : PaintStep + 1;
+		if (PaintStep >= Tiles + BlendFrames)
+		{
+			Shown = Next;
+			PaintStep = 0;
+			Blend = 0.f;
+		}
+	}
+	// the clouds drifted since they were painted: the same as if the camera had been further on
+	const int32 Next = 1 - Shown;
+	const FVector A = PaintedFrom[Shown] + Wind * (Now - PaintedTime[Shown]), B = PaintedFrom[Next] + Wind * (Now - PaintedTime[Next]);
+	CloudView->SetTextureParameterValue(TEXT("PanoA"), Panorama[Shown]);
+	CloudView->SetTextureParameterValue(TEXT("PanoB"), Panorama[Next]);
+	CloudView->SetVectorParameterValue(TEXT("CamA"), FLinearColor(A.X, A.Y, A.Z, 0.f));
+	CloudView->SetVectorParameterValue(TEXT("CamB"), FLinearColor(B.X, B.Y, B.Z, Blend));
 }
 
 void AFlightDayNight::Tick(float DeltaSeconds)
@@ -274,7 +375,7 @@ void AFlightDayNight::Apply()
 		// Below the horizon it only lights the sky. The boost makes up for the lower limit of the auto exposure (needed
 		// for dark nights), which otherwise turned the twilight darker than the night.
 		// Exponential, like real twilight fades: a smooth step made 18:18 brighter than 18:09.
-		const float Twilight = FMath::Min(FMath::Exp(0.62f * FMath::Max(0.f, 1.f - SunElev)), 50.f);
+		const float Twilight = FMath::Min(FMath::Exp(0.82f * FMath::Max(0.f, 1.f - SunElev)), 150.f);
 		S->SetIntensity(10.f * Twilight * FMath::SmoothStep(-18.f, -9.f, SunElev));
 		S->SetUseTemperature(true);
 		S->SetTemperature(FMath::Lerp(5800.f, 6300.f, FMath::SmoothStep(5.f, 25.f, SunElev)));
@@ -336,7 +437,7 @@ void AFlightDayNight::Apply()
 		// clean blue by day, the plain colours of the atmosphere at sunset
 		At->SetSkyLuminanceFactor(FMath::Lerp(FLinearColor::White, AirTint, FMath::SmoothStep(4.f, 20.f, SunElev)));
 		At->SetSkyAndAerialPerspectiveLuminanceFactor(FLinearColor(Light[AirR], Light[AirG], Light[AirB]));
-		At->SetOtherAbsorption(FMath::Lerp(FLinearColor(0.345561f, 1.f, 0.045189f), FLinearColor(1.4f, 0.9f, 0.06f), Light[Ozone]));
+		At->SetOtherAbsorption(FMath::Lerp(FLinearColor(0.345561f, 1.f, 0.045189f), FLinearColor(2.4f, 1.25f, 0.05f), Light[Ozone]));
 		At->SetMieScatteringScale(MieBase * Light[Mie]);
 		At->SetAerialPespectiveViewDistanceScale(Light[AirDepth]);
 	}
@@ -388,6 +489,10 @@ void AFlightDayNight::Apply()
 		{
 			if (Dome->bHiddenInGame == bLowClouds) Dome->SetHiddenInGame(!bLowClouds);
 		}
+	}
+	{
+		const UDirectionalLightComponent* L = SunElev > -4.f || !Moon.IsValid() ? Sun.Get() : Moon.Get();
+		PaintClouds(bLowClouds, L ? -L->GetForwardVector() : FVector::UpVector);
 	}
 	for (const TWeakObjectPtr<UStaticMeshComponent>& D : HighClouds)
 	{

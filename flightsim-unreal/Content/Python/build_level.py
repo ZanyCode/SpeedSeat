@@ -1341,7 +1341,7 @@ def cloud_material(path, cmap, noise3d):
     cons = hlsl(m, f"""float2 uv = LWCToFloat(P).xy * 0.01 {CLOUD_UV};
 float km = length(LWCToFloat(P).xy - LWCToFloat(C).xy) * 0.00001;
 float2 mt = Texture2DSampleLevel(M, MSampler, uv, clamp(km * 0.05, 0.0, 2.0)).rg;
-return float3(step(0.004, mt.g) * step(km, 72.0) * step(H, 0.97), km, mt.r);""",
+return float3(step(0.004, mt.g) * step(km, 56.0) * step(H, 0.97), km, mt.r);""",
                 {"P": wp, "T": t, "H": (at, "NormAltitudeInLayer"), "M": tm, "C": expr(m, unreal.MaterialExpressionCameraPositionWS, -1400, 600)}, x=-1000)
     adv = expr(m, unreal.MaterialExpressionVolumetricAdvancedMaterialOutput, 0, 500)
     MEL.connect_material_expressions(cons, "", adv, "ConservativeDensity")
@@ -1353,7 +1353,7 @@ float KM = C.y, MIP = clamp(KM * 0.05, 0.0, 2.0);
 float base = smoothstep(0.0, 0.035, H - (1.0 - small) * 0.02);
 // light of the sky: little at the flat base and deep inside
 float ao = lerp(0.42, 1.0, saturate(H / max(top, 0.10))) * lerp(1.0, 0.72, saturate(d * 4.0));
-return float2(smoothstep(0.0, 0.07, d) * step(0.02, top) * base * smoothstep(72.0, 58.0, KM) * 0.045, ao);""",
+return float2(smoothstep(0.0, 0.07, d) * step(0.02, top) * base * smoothstep(56.0, 26.0, KM) * 0.045, ao);""",
                 {"C": cons, "P": wp, "T": t, "H": (at, "NormAltitudeInLayer"), "V": nv, "M": tm}, "FLOAT2", x=-600)
     out(m, mask(m, dens, "r", -300, 0), unreal.MaterialProperty.MP_SUBSURFACE_COLOR)
     out(m, mask(m, dens, "g", -300, 100), unreal.MaterialProperty.MP_AMBIENT_OCCLUSION)
@@ -1442,33 +1442,37 @@ def alpha_of(m, e, x=-200, y=200):
     return al
 
 
-def low_cloud_material(path, cmap, noise3d, cirrus):
-    """Niedrig has no volumetric clouds (graphics R10.1, R19 L1): the same clouds, marched in 24 long steps on a sky dome and
-    lit once per pixel instead of at every step. Steps get longer with the distance to the next cloud."""
+def vec_param(m, name, x=0, y=0):
+    e = expr(m, unreal.MaterialExpressionVectorParameter, x, y)
+    e.set_editor_property("parameter_name", name)
+    return e
+
+
+def cloud_bake_material(path, cmap, noise3d):
+    """Niedrig has no volumetric clouds (graphics R10.1, R19 L1). AFlightDayNight paints the same clouds with this material into
+    a panorama, one tile per frame, so every ray can take many short steps. U = direction from +X, V = root of the sine of the
+    elevation. Red = cover, green = light of the sun or moon, blue = light of the sky (both already times the cover)."""
     m = new_material(path)
-    m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
+    m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_OPAQUE)
     m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
-    m.set_editor_property("two_sided", True)
-    m.set_editor_property("use_translucency_vertex_fog", False)     # the dome is 60 km away: its haze would cover the clouds in front of it
     LAY, BASE, R = CLOUDS["height"], CLOUDS["base"], 6360000.0
-    r = hlsl(m, f"""float3 cam = LWCToFloat(C) * 0.01;
-float3 v = normalize(LWCToFloat(P) * 0.01 - cam);
+    r = hlsl(m, f"""float3 cam = Cam.xyz, S = Sun.xyz;
 float up = {BASE} - cam.z;
-if (v.z < 0.002 || up < 0.0) return 0.0.xxxx;
-{CIRRUS}
+if (up < 0.0) return 0.0.xxx;
+float az = UV.x * 6.2831853, sn = max(UV.y * UV.y, 0.002), cn = sqrt(1.0 - sn * sn);
+float3 v = float3(cos(az) * cn, sin(az) * cn, sn);
 float t0 = 2.0 * up / (v.z + sqrt(v.z * v.z + 2.0 * up / {R}));                          // where the ray enters and leaves the layer, on the round earth
 float te = 2.0 * (up + {LAY}) / (v.z + sqrt(v.z * v.z + 2.0 * (up + {LAY}) / {R}));
-te = min(te, t0 + 16000.0);
-float2 wind = float2({CLOUDS['wind'][0]}, {CLOUDS['wind'][1]}) * -T;
-float KM = t0 * 0.001, MIP = clamp(log2(t0 * 0.0011 / 25.4 / max(v.z, 0.12)), 0.0, 4.0);
-float t = t0, tr = 1.0, wt = 0.0, ws = 0.0, wn = 0.0;
-for (int i = 0; i < 24; i++)
+te = min(te, t0 + 20000.0);
+float KM = t0 * 0.001, MIP = clamp(log2(t0 * 0.0016 / 25.4 / max(v.z, 0.12)), 0.0, 4.0);
+float t = t0, tr = 1.0, wt = 0.0, ws = 0.0, sl = 0.0, sa = 0.0;
+[loop] for (int i = 0; i < 128; i++)
 {{
     float3 p = cam + v * t;
     float H = (p.z + t * t / {2 * R} - {BASE}) / {LAY};
     if (H > 0.95 || t > te) break;
     H = max(H, 0.0);
-    float2 q = p.xy + wind;
+    float2 q = p.xy + Wind.xy;
     float2 mt = Texture2DSampleLevel(M, MSampler, q / {CLOUDS['period']}, MIP).rg;
     float e = -0.12, puff = 0.5;
     if (mt.g > 0.004)
@@ -1476,41 +1480,78 @@ for (int i = 0; i < 24; i++)
         {CLOUD_SHAPE}
         e = d; puff = big * 0.55 + small * 0.45;
     }}
-    float dt = e > 0.0 ? max(t * 0.011, 40.0) : max(min(-e, 0.35) * {LAY * 0.75}, t * 0.011 + 25.0);
-    float soft = 0.012 + dt / {LAY} * 0.25;
-    float s = smoothstep(-soft * 0.4, soft, e) * smoothstep(0.0, 0.03, H + 0.012);
-    float w = tr * (1.0 - exp(-s * min(dt, 130.0) * 0.028));
-    wt += w; ws += w * t; wn += w * puff; tr -= w;
-    if (tr < 0.03) {{ tr = 0.0; break; }}
+    float dt = e > 0.0 ? max(t * 0.0035, 18.0) : max(min(-e, 0.3) * {LAY * 0.55}, t * 0.0035 + 10.0);
+    float s = smoothstep(0.0, 0.075, e) * smoothstep(0.0, 0.05, H + 0.008);
+    float w = tr * (1.0 - exp(-s * dt * 0.028));
+    if (w > 0.002)
+    {{
+        float od = 0.0;                                      // how much cloud lies towards the light
+        od += clamp((Texture2DSampleLevel(M, MSampler, (q + S.xy * 110.0) / {CLOUDS['period']}, MIP).r - H - S.z * {110 / LAY:.4f} - 0.04) * 5.0, 0.0, 1.2);
+        od += clamp((Texture2DSampleLevel(M, MSampler, (q + S.xy * 280.0) / {CLOUDS['period']}, MIP).r - H - S.z * {280 / LAY:.4f} - 0.04) * 4.0, 0.0, 1.2);
+        od += clamp((Texture2DSampleLevel(M, MSampler, (q + S.xy * 560.0) / {CLOUDS['period']}, MIP).r - H - S.z * {560 / LAY:.4f} - 0.04) * 4.0, 0.0, 1.2);
+        sl += w * (exp(-od * 1.3) * 0.8 + 0.2 * exp(-od * 0.25)) * (0.30 + 1.15 * puff);
+        sa += w * (0.46 + 0.54 * saturate(H / max(mt.r, 0.10))) * (0.55 + 0.7 * puff);
+    }}
+    wt += w; ws += w * t; tr -= w;
+    if (tr < 0.02) break;
     t += dt;
 }}
-float cover = 1.0 - tr;
-float3 col = icecol;
-float a = icea;
-if (cover > 0.003)
+float ht = ws / max(wt, 0.0001);
+float haze = exp(-ht / 38000.0) * saturate((1.0 - tr) * 1.02) / max(1.0 - tr, 0.0001);        // the haze in front of a cloud is the sky behind it
+return float3(1.0 - tr, sl / 1.5, sa / 1.3) * haze;""",
+             {"UV": expr(m, unreal.MaterialExpressionTextureCoordinate, -1000, 0), "Cam": vec_param(m, "Cam", -1000, 100), "Sun": vec_param(m, "Sun", -1000, 200),
+              "Wind": vec_param(m, "Wind", -1000, 300), "M": tex_object(m, cmap, -1000, 600), "V": tex_object(m, noise3d, -1000, 700)})
+    out(m, r, unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    finish(m)
+    return m
+
+
+def low_cloud_material(path, cmap, cirrus):
+    """The sky dome of Niedrig: shows the two last panoramas of cloud_bake_material, each moved to where its clouds are seen from
+    here, with the colours of this moment. Also the thin high clouds, a round sun and its glow."""
+    m = new_material(path)
+    m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_ALPHA_COMPOSITE)
+    m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
+    m.set_editor_property("two_sided", True)
+    m.set_editor_property("use_translucency_vertex_fog", False)     # the dome is 60 km away: its haze would cover the clouds in front of it
+    BASE, R = CLOUDS["base"], 6360000.0
+    pano = []
+    for k in "AB":
+        e = expr(m, unreal.MaterialExpressionTextureObjectParameter, -1000, 600 if k == "A" else 700)
+        e.set_editor_property("parameter_name", "Pano" + k)
+        e.set_editor_property("texture", cmap)
+        e.set_editor_property("sampler_type", unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR)
+        pano.append(e)
+    r = hlsl(m, f"""float3 cam = LWCToFloat(C) * 0.01;
+float3 v = normalize(LWCToFloat(P) * 0.01 - cam);
+float up = {BASE} - cam.z;
+if (v.z < 0.002) return 0.0.xxxx;
+{CIRRUS}
+// The engine's sun is a hard white dot without glow here
+float ang = length(v - D0), low = 1.0 - smoothstep(0.05, 0.35, D0.z);
+float disc = smoothstep(0.0165, 0.0135, ang) * step(0.001, L0.r);
+float3 col = L0 * (disc * 5.0 + (0.70 * exp(-ang / 0.024) + 0.12 * exp(-ang / 0.08)) * (0.25 + 0.75 * low) * (1.0 - disc));
+float a = disc;
+col = col * (1.0 - icea) + icecol * icea; a = 1.0 - (1.0 - a) * (1.0 - icea);
+if (up > 0.0)
 {{
-    float ht = ws / wt, puff = wn / wt;
-    float3 p = cam + v * ht;
-    float H = max((p.z + ht * ht / {2 * R} - {BASE}) / {LAY}, 0.0);
-    float2 q = p.xy + wind;
-    float topm = Texture2DSampleLevel(M, MSampler, q / {CLOUDS['period']}, MIP).r;
+    float mid = up + 420.0;                                 // height of the clouds' visible side
+    float3 p = v * (2.0 * mid / (v.z + sqrt(v.z * v.z + 2.0 * mid / {R}))) + cam;
+    float3 da = normalize(p - CamA.xyz), db = normalize(p - CamB.xyz);
+    float3 ca = Texture2DSampleLevel(PA, PASampler, float2(atan2(da.y, da.x) / 6.2831853, sqrt(max(da.z, 0.0))), 0).rgb;
+    float3 cb = Texture2DSampleLevel(PB, PBSampler, float2(atan2(db.y, db.x) / 6.2831853, sqrt(max(db.z, 0.0))), 0).rgb;
+    float3 c = lerp(ca, cb, CamB.w) * smoothstep(0.0, 0.02, v.z) * smoothstep(0.0, 120.0, up);
     bool day = HL0.r > HL1.r;
     float3 S = day ? D0 : D1, sun = day ? L0 : L1;
-    float od = 0.0;                                      // how much cloud lies towards the light
-    od += clamp((Texture2DSampleLevel(M, MSampler, (q + S.xy * 130.0) / {CLOUDS['period']}, MIP).r - H - S.z * {130 / LAY:.4f} - 0.05) * 7.0, 0.0, 1.8);
-    od += clamp((Texture2DSampleLevel(M, MSampler, (q + S.xy * 420.0) / {CLOUDS['period']}, MIP).r - H - S.z * {420 / LAY:.4f} - 0.05) * 6.0, 0.0, 1.8);
     float cs = max(dot(v, S), 0.0);
-    float lit = (exp(-od * 1.3) * 0.8 + 0.2 * exp(-od * 0.25)) * (0.30 + 1.15 * puff);
-    float rim = pow(cs, 8.0) * (1.0 - smoothstep(0.2, 0.95, cover)) * 2.0;
-    float ao = 0.38 + 0.62 * saturate(H / max(topm, 0.10));
-    float3 cl = sun * (lit * (0.75 - 0.3 * cs) * 0.22 + rim * 0.30) + A * ao * (0.55 + 0.7 * puff);
-    cover *= exp(-ht / 38000.0) * smoothstep(0.0, 0.02, v.z) * smoothstep(0.0, 120.0, up);        // the haze in front of it is the sky behind it
-    a = cover + icea * (1.0 - cover);
-    col = (cl * cover + icecol * icea * (1.0 - cover)) / max(a, 0.001);
+    float rim = pow(cs, 8.0) * (1.0 - smoothstep(0.2, 0.95, c.r)) * 2.0;
+    float3 cl = sun * (c.g * 1.5 * (0.75 - 0.3 * cs) * 0.22 + rim * 0.30 * c.r) + A * c.b * 1.3;
+    col = col * (1.0 - c.r) + cl; a = 1.0 - (1.0 - a) * (1.0 - c.r);
 }}
 return float4(col, a);""",
              {"P": expr(m, unreal.MaterialExpressionWorldPosition, -1000, 0), "T": expr(m, unreal.MaterialExpressionTime, -1000, 200),
-              "M": tex_object(m, cmap, -1000, 600), "V": tex_object(m, noise3d, -1000, 700), "I": tex_object(m, cirrus, -1000, 800), **sky_light_nodes(m, -1800, 0)}, "FLOAT4")
+              "CamA": (vec_param(m, "CamA", -1000, 300), "RGBA"), "CamB": (vec_param(m, "CamB", -1000, 400), "RGBA"),
+              "PA": pano[0], "PB": pano[1], "I": tex_object(m, cirrus, -1000, 800), **sky_light_nodes(m, -1800, 0)}, "FLOAT4")
     out(m, mask(m, r, "rgb", -200, 0), unreal.MaterialProperty.MP_EMISSIVE_COLOR)
     out(m, alpha_of(m, r), unreal.MaterialProperty.MP_OPACITY)
     finish(m)
@@ -1538,7 +1579,7 @@ def sky_materials(mats=None):
     star_tex = tex(os.path.join(TOOLS_OUT, "textures", "T_Stars.png"))      # Tools/make_stars.py
     milky = tex(os.path.join(TOOLS_OUT, "textures", "T_MilkyWay.png"), srgb=False)
     return {n: sky_instance(n, p) for n, p in (("MI_Clouds", cloud_material(f"{mats}/M_Clouds", cm, cn)), ("MI_CloudShadow", cloud_shadow_material(f"{mats}/M_CloudShadow", cm)),
-                                               ("MI_LowClouds", low_cloud_material(f"{mats}/M_LowClouds", cm, cn, ci)), ("MI_HighClouds", high_cloud_material(f"{mats}/M_HighClouds", ci)),
+                                               ("MI_LowClouds", low_cloud_material(f"{mats}/M_LowClouds", cm, ci)), ("MI_CloudBake", cloud_bake_material(f"{mats}/M_CloudBake", cm, cn)), ("MI_HighClouds", high_cloud_material(f"{mats}/M_HighClouds", ci)),
                                                ("MI_Stars", stars_material(f"{mats}/M_Stars", star_tex, milky)))}
 
 
@@ -1677,7 +1718,7 @@ def runway_material(path, asphalt_d, asphalt_n, markings):
 # ------------------------------------------------------------------ world ---
 
 for _n in ("simple_material", "glass_material", "prop_disc_material", "landscape_material", "water_material", "window_material",
-           "stars_material", "emissive_material", "glow_material", "lamp_glow_material", "mist_material", "waterfall_material", "pool_material", "boulder_material", "scan_rock_material", "wake_material", "tinted_material", "runway_material", "cloud_material", "cloud_shadow_material", "low_cloud_material", "high_cloud_material"):
+           "stars_material", "emissive_material", "glow_material", "lamp_glow_material", "mist_material", "waterfall_material", "pool_material", "boulder_material", "scan_rock_material", "wake_material", "tinted_material", "runway_material", "cloud_material", "cloud_shadow_material", "low_cloud_material", "cloud_bake_material", "high_cloud_material"):
     globals()[_n] = cached_material(globals()[_n])
 
 
