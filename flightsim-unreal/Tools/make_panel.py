@@ -485,6 +485,9 @@ for y, z, r in [(q[1], q[2], q[3]) for q in GAUGES + STATIC]:
     pool = np.maximum(pool, (1.0 / (1.0 + 1.1 * d2) ** 2 * 1.15).astype(np.float32))
 for y, z, sy, sz, k in ((0.40, 0.125, 0.13, 0.030, 0.30), (0.28, 0.020, 0.22, 0.020, 0.18), (-0.08, 0.130, 0.10, 0.035, 0.28), (-0.38, 0.385, 0.09, 0.060, 0.30)):
     pool = np.maximum(pool, (k * np.exp(-((yy - y) / sy) ** 2 - ((zz - z) / sz) ** 2)).astype(np.float32))
+for q in [(-0.075, it_['z0'], it_['z1']) for it_ in layout_radio]:      # what spills over from the lamps and displays onto the radio housings
+    box = np.clip((0.080 - np.abs(yy - q[0])) / 0.006, 0, 1) * np.clip((zz - q[1]) / 0.004, 0, 1) * np.clip((q[2] - zz) / 0.004, 0, 1)
+    pool = np.maximum(pool, (box * (0.50 + 0.35 * np.exp(-((zz - q[2]) / 0.012) ** 2))).astype(np.float32))
 orm = np.stack([gw, r2, np.clip(pool, 0, 1)], -1)
 Image.fromarray((orm * 255).astype(np.uint8)).save(os.path.join(OUT, "T_Panel_ORM.png"))
 

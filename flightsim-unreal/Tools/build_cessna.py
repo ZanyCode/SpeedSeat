@@ -474,7 +474,7 @@ for s in (1, -1):
     lip = [[], [], []]
     for y in (0.605, 1.2, 1.9, 2.55, 3.15, 3.8, 4.4, 5.195):
         le, ch, z = S.wing_station(y)
-        for row_, (f, dz) in zip(lip, ((HINGE - 0.016, 0.0002), (HINGE - 0.010, 0.0036), (HINGE + 0.0075, 0.0034))):
+        for row_, (f, dz) in zip(lip, ((HINGE - 0.016, 0.0002), (HINGE - 0.010, 0.0036), (HINGE + 0.0005, 0.0034))):
             row_.append((le - f * ch, s * y, z + S.airfoil(f)[0] * ch + dz))
     lip.append([(x_, y_, z_ - 0.0030) for x_, y_, z_ in lip[-1]])
     lip.append([(x_ + 0.030, y_, z_ - 0.0008) for x_, y_, z_ in lip[-1]])
@@ -734,8 +734,13 @@ for s in (1, -1):
     body.tube([(a, b, c_ - 0.022) for a, b, c_ in p], 0.0045, PARTS, BLACK, n=6)
     # fairing where the leg meets the belly
     body.tube([(-0.34, s * 0.40, -0.47), (-0.342, s * 0.52, -0.545), (-0.344, s * 0.62, -0.601)], [0.115, 0.085, 0.056], LIVERY, n=14, squash=0.42, uvfn=lambda q: S.uv("white", 0.5, 0.5))
-    body.box((-0.385, min(s * 0.70, s * 0.80), -0.650), (-0.265, max(s * 0.70, s * 0.80), -0.638), PARTS, BLACK, bevel=0.004)
-    body.tube([(-0.33, s * 0.745, -0.70), (-0.325, s * 0.75, -0.645)], 0.009, METAL, n=8)
+    # step: painted plate with a worn anti-slip pad, on a bracket that is clamped round the leg
+    body.box((-0.375, min(s * 0.685, s * 0.805), -0.640), (-0.255, max(s * 0.685, s * 0.805), -0.626), PARTS, (0.50, 0.50, 0.49), bevel=0.006)
+    body.box((-0.367, min(s * 0.693, s * 0.797), -0.628), (-0.263, max(s * 0.693, s * 0.797), -0.6235), PARTS, (0.15, 0.15, 0.15), bevel=0.002)
+    for x_ in (-0.345, -0.315, -0.285):
+        body.box((x_ - 0.004, min(s * 0.700, s * 0.790), -0.625), (x_ + 0.004, max(s * 0.700, s * 0.790), -0.6215), PARTS, (0.24, 0.24, 0.24))
+    body.tube([(-0.345, s * 0.735, -0.690), (-0.335, s * 0.742, -0.660), (-0.320, s * 0.745, -0.634)], [0.020, 0.013, 0.017], PARTS, (0.42, 0.42, 0.42), n=10)
+    body.tube([(-0.348, s * 0.705, -0.640 - 0.018), (-0.348, s * 0.775, -0.640 - 0.066)], 0.050, PARTS, (0.45, 0.45, 0.45), n=14, squash=0.46)
     c = Vector((-0.35, s * 1.25, -1.0))
     wheel(body, c, 0.200, 0.140)
     body.lathe([(-0.004, 0.02), (-0.004, 0.105), (0.004, 0.105), (0.004, 0.02)], (c.x, c.y - s * 0.085, c.z), (0, 1, 0), METAL, n=24)
@@ -769,7 +774,13 @@ for s in (1, -1):
 for y_ in (0.22, -0.22):
     xa = -0.62
     za = S.wing_station(0.4)[2] + S.airfoil((0.62 + 0.62) / 1.63)[0] * 1.63 - 0.02
-    body.tube([(xa, y_, 1.13), (xa - 0.02, y_, 1.20), (xa - 0.10, y_, 1.36), (xa - 0.20, y_, 1.52)], [0.020, 0.012, 0.007, 0.004], PARTS, (0.75, 0.75, 0.74), n=8, squash=0.5)
+    # swept blades: thin whips looked like scratches on the wing from above
+    blade = []
+    for q, z_ in ((0.0, 1.135), (0.06, 1.165), (0.35, 1.22), (0.70, 1.30), (0.93, 1.352), (1.0, 1.360)):
+        ch_, x_ = 0.105 - 0.055 * q, xa + 0.05 - 0.115 * q
+        w_ = 0.011 * (1 - 0.55 * q) * (0.35 if q == 1.0 else 1.0)
+        blade.append([(x_ - ch_ * f_, y_ + sd * w_ * t_, z_) for f_, t_, sd in ((0, 0, 1), (0.12, 0.7, 1), (0.40, 1.0, 1), (0.75, 0.6, 1), (1.0, 0.05, 1), (0.75, 0.6, -1), (0.40, 1.0, -1), (0.12, 0.7, -1))])
+    body.rings(blade, PARTS, (0.62, 0.62, 0.61), caps=(False, True), flip=True)
 body.lathe([(0.0, 0.055), (0.012, 0.052), (0.018, 0.035), (0.020, 0.0)], (-0.30, 0.0, 1.183), (0, 0, 1), PARTS, (0.8, 0.8, 0.79), n=18)
 body.tube([(-2.9, 0.0, 0.60), (-3.02, 0.06, 0.78), (-3.1, 0.07, 0.90)], [0.006, 0.003, 0.002], PARTS, BLACK, n=6)
 for s in (1, -1):

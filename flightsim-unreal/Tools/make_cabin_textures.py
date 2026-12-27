@@ -60,21 +60,21 @@ hole = np.hypot((X + (row % 2) * p / 2) % p - p / 2, Y % p - p / 2)
 dent, rim = np.clip((4.2 - hole) / 1.5, 0, 1), np.exp(-((hole - 5.4) / 1.5) ** 2)
 e, i = cells(140, 31)
 grain = np.clip(e / 0.4, 0, 1)
-save("Fabric", 0.35 * grain - 2.2 * gaussian_filter(dent, 0.8, mode="wrap") + 0.25 * rim, 0.84 * (1 - 0.80 * dent) + 0.02 * (grain - 0.7) + 0.012 * rim, 0.9)
+save("Fabric", 0.35 * grain - 2.2 * gaussian_filter(dent, 0.8, mode="wrap") + 0.25 * rim, 0.84 * (1 - 0.55 * dent) + 0.02 * (grain - 0.7) + 0.012 * rim, 0.9)
 # propeller at speed: what a camera sees, two fans with soft edges, thin over the whole disc, a pale band at the tips
 r = np.hypot(X - N / 2 + 0.5, Y - N / 2 + 0.5) / (N / 2)
 t = np.arctan2(X - N / 2 + 0.5, N / 2 - 0.5 - Y)
 chord = np.interp(r, [0.0, 0.14, 0.34, 0.48, 0.76, 0.91, 0.96, 0.98], [0.10, 0.13, 0.20, 0.205, 0.19, 0.15, 0.09, 0.0])
 d = np.abs((t + np.pi / 2) % np.pi - np.pi / 2)                      # angle to the nearer blade
 half = 0.36
-fan = np.clip((half + 0.30 - d) / 0.50, 0, 1)
-fan = fan * fan * (3 - 2 * fan)
-cover = np.clip(chord / np.maximum(r, 0.10) / (2 * half) * 1.25, 0, 0.78)
-al = cover * (0.12 + 0.88 * fan) * np.clip((r - 0.10) / 0.03, 0, 1) * np.clip((0.972 - r) / 0.012, 0, 1)
+fan = 0.5 + 0.5 * np.cos(2 * d)                                       # many turns per picture: an even disc, only slightly darker where the blades stood last
+cover = np.clip(gaussian_filter(chord, 6) / np.maximum(r, 0.10) * 0.80, 0, 0.50)
+rim = np.clip((0.980 - r) / 0.06, 0, 1)
+al = cover * (0.74 + 0.34 * fan) * np.clip((r - 0.10) / 0.06, 0, 1) * rim * rim * (3 - 2 * rim)
 col = np.zeros((N, N, 3), np.float32) + np.array([62, 63, 66])
-w = np.clip(1 - np.abs(r - 0.83) / 0.034, 0, 1)[..., None] ** 0.5
+w = np.exp(-((r - 0.83) / 0.05) ** 2)[..., None] * 0.6
 col = col * (1 - w) + np.array([120, 119, 116]) * w
-w = np.clip((r - 0.862) / 0.012, 0, 1)[..., None]
+w = np.clip((r - 0.84) / 0.08, 0, 1)[..., None]
 col = col * (1 - w) + np.array([112, 112, 112]) * w
 Image.fromarray(np.concatenate([col, al[..., None] * 255], -1).astype(np.uint8), "RGBA").save(os.path.join(OUT, "T_Cessna_PropBlur.png"))
 # windows: fine polishing scratches, a few longer ones, dust specks

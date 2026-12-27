@@ -18,14 +18,14 @@ OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "out", "cessna")
 os.makedirs(OUT, exist_ok=True)
 N = S.TEX
 rng = np.random.default_rng(172)
-WHITE = np.array([0.90, 0.90, 0.885])
+WHITE = np.array([0.63, 0.63, 0.617])     # aircraft white; brighter paint is clipped in the sun, and no highlight shows on it
 NAVY = np.array([0.020, 0.038, 0.125])
 RED = np.array([0.52, 0.030, 0.028])
 SS = 2      # drawing in double size, for smooth edges
 
 col = np.ones((N, N, 3), np.float32) * WHITE.astype(np.float32)
 hgt = np.zeros((N, N), np.float32)       # relief in mm
-rough = np.full((N, N), 0.38, np.float32)
+rough = np.full((N, N), 0.25, np.float32)
 metal = np.zeros((N, N), np.float32)
 occ = np.ones((N, N), np.float32)
 
@@ -78,15 +78,17 @@ class R:
         self.paint(m * 0.62, (0.16, 0.16, 0.165))
         self.dirt += gaussian_filter(m, 3) * 0.8
 
-    def lap(self, pts, width=0.016, depth=0.35):
+    def lap(self, pts, width=0.016, depth=0.60):
         """overlapping skins: a small step, no dark gap"""
         q = [self.p(*p) for p in pts]
         m = self.mask(lambda d: d.line(q, fill=255, width=max(2, round(width * self.px * SS))))
         self.hgt += gaussian_filter(m, 0.8) * depth
         self.occ *= 1 - 0.10 * gaussian_filter(m, 1.5)
+        edge = self.mask(lambda d: d.line(q, fill=255, width=max(2, round(0.0045 * self.px * SS))))
+        self.paint(edge * 0.42, (0.20, 0.20, 0.20))
         self.dirt += gaussian_filter(m, 2.5) * 0.35
 
-    def rivets(self, pts, pitch=0.028, r=0.0030, high=0.55, screw=False):
+    def rivets(self, pts, pitch=0.030, r=0.0042, high=0.85, screw=False):
         at = []
         for (a0, b0), (a1, b1) in zip(pts, pts[1:]):
             ln = math.hypot(a1 - a0, b1 - b0)
@@ -105,13 +107,18 @@ class R:
             self.paint(m * 0.7, (0.42, 0.42, 0.43))
         else:
             self.hgt += gaussian_filter(m, 0.6) * high
-            self.paint(m * 0.22, (0.42, 0.42, 0.42))
+            self.paint(m * 0.30, (0.36, 0.36, 0.36))
+            # grime along the row: keeps it readable from the chase camera, where single rivets are smaller than a pixel
+            q = [self.p(*x) for x in pts]
+            row = self.mask(lambda d: d.line(q, fill=255, width=max(2, round(0.011 * self.px * SS))))
+            self.paint(gaussian_filter(row, 1.6) * 0.13, (0.24, 0.235, 0.22))
         self.occ *= 1 - 0.40 * np.clip(gaussian_filter(m, 1.6) * 1.6 - m, 0, 1)
         self.dirt += gaussian_filter(m, 2.0) * 0.30
 
     def quilt(self, a, la, b, lb, amp, seed):
         """sheet metal between ribs and spars: every field bulges or sinks a little, is drawn in along the rivets and has its own gloss.
         a, b: coordinate of every pixel, la, lb: where the ribs and spars are"""
+        amp = amp * 1.45
         rg = np.random.default_rng(seed)
         la, lb = np.sort(np.asarray(la, np.float32)), np.sort(np.asarray(lb, np.float32))
         i, k = np.clip(np.searchsorted(la, a) - 1, 0, len(la) - 2), np.clip(np.searchsorted(lb, b) - 1, 0, len(lb) - 2)
@@ -123,8 +130,8 @@ class R:
         self.hgt += amp * size[i, k] * np.sin(np.pi * u) * np.sin(np.pi * np.clip(v + skew * v * (1 - v), 0, 1))
         self.hgt += amp * 0.45 * (np.minimum(np.minimum(u, 1 - u) * 5, 1) ** 0.7) * (np.minimum(np.minimum(v, 1 - v) * 5, 1) ** 0.7)
         self.hgt += amp * 0.22 * noise(self.h, self.w, 26, seed + 7)
-        self.rough += rg.normal(0, 0.020, n)[i, k]
-        self.col *= (1 + rg.normal(-0.008, 0.010, n)[i, k])[..., None]
+        self.rough += rg.normal(0, 0.035, n)[i, k]
+        self.col *= (1 + rg.normal(-0.012, 0.020, n)[i, k])[..., None]
 
     def poly(self, pts):
         return self.mask(lambda d: d.polygon([self.p(*p) for p in pts], fill=255))
@@ -243,7 +250,7 @@ def top():
         r.rivets([(fx, 0.55), (fx, -0.55)], 0.03)
     chips(r, np.clip((x - 1.95) / 0.35, 0, 1) * 0.8, 60)
     r.dirt += np.clip((x - 1.1) / 1.2, 0, 1) * 0.05
-    r.weather(61, 0.8)
+    r.weather(61, 1.1)
 
 
 def bottom():
@@ -290,6 +297,10 @@ def wing(name):
     zone = zone * np.clip(np.abs(y - 3.15) / 0.02 - 1.5, 0, 1)
     r.hgt += bead * zone * 2.6
     r.occ *= 1 - 0.10 * (1 - bead) * zone
+    # the gap in front of flap and aileron: the nose of the surface lies in the dark under the lip of the wing
+    gap = np.clip((0.7525 - fx) / 0.002 + 0.5, 0, 1) * (fx > 0.7395) * (y > 0.60) * (y < 5.20)
+    r.paint(gap * 0.92, (0.035, 0.035, 0.037))
+    r.occ *= 1 - 0.6 * gap
     # tip colours
     aa = 1.3 / r.px
     step = lambda v: np.clip(v / aa + 0.5, 0, 1)       # noqa: E731
@@ -307,10 +318,21 @@ def wing(name):
         r.dirt += np.clip(1 - d / 0.2, 0, 1) * 0.25
         # spilt fuel that dried on its way back, dirty hands and hoses round the cap
         run = np.clip((c[1] - x) / 0.06, 0, 1) * np.clip(1 - (c[1] - x) / 1.05, 0, 1)
-        for off, wide, k_ in ((0.0, 0.035, 0.62), (0.052, 0.016, 0.50), (-0.036, 0.012, 0.45)):
+        for off, wide, k_ in ((0.0, 0.040, 0.70), (0.055, 0.018, 0.60), (-0.040, 0.014, 0.55), (0.095, 0.010, 0.35)):
             bend = off * (1 + 0.5 * (c[1] - x)) + 0.010 * np.sin((x + off) * 9)
-            r.paint(np.exp(-((y - c[0] - bend) / wide) ** 2) * run * k_, (0.52, 0.50, 0.42))
+            r.paint(np.exp(-((y - c[0] - bend) / wide) ** 2) * run * k_, (0.40, 0.375, 0.29))
         r.rough += np.exp(-((y - c[0]) / 0.07) ** 2) * run * 0.16
+        # anti-slip strip beside the cap, for the one who refuels: black grit, worn grey in the middle
+        x0_ = S.wing_station(1.3)[0] - 0.10
+        m = r.poly(S.rounded([(1.16, x0_), (1.46, x0_), (1.46, x0_ - 0.52), (1.16, x0_ - 0.52)], 0.03))
+        grit = noise(r.h, r.w, 0.8, 87)
+        worn = np.clip(0.35 + 0.35 * noise(r.h, r.w, 22, 88), 0, 0.75) * np.exp(-((y - 1.31) / 0.10) ** 2)
+        r.paint(m * 0.94, (0.045, 0.045, 0.047))
+        r.paint(m * worn * 0.35, (0.30, 0.30, 0.295))
+        r.hgt += m * (0.5 + 0.22 * grit)
+        r.rough += m * 0.5
+        # exhaust and engine oil that the propeller blast carries over the inner wing
+        r.dirt += np.exp(-((y - 0.72) / 0.22) ** 2) * np.clip((fx - 0.05) / 0.5, 0, 1) * 0.10 * np.clip(0.8 + 0.6 * noise(r.h, r.w, 4, 89, (7, 0.4)), 0, 2)
         # (no print here: both wings share the picture, on the left one it would be mirrored)
     else:
         for yy in (0.95, 1.75, 2.35, 3.45, 4.25, 4.95):          # inspection covers
@@ -325,7 +347,7 @@ def wing(name):
     r.paint(gaussian_filter(bugs.astype(np.float32), 0.6) * 0.75, (0.17, 0.15, 0.09))
     chips(r, edge * 0.75, 82)
     r.dirt += np.clip((fx - 0.55) / 0.5, 0, 1) * 0.06
-    r.weather(84 + upper, 0.85 if upper else 0.55, along=1)
+    r.weather(84 + upper, 1.15 if upper else 0.65, along=1)
 
 
 def fin():
@@ -378,7 +400,7 @@ def stab(name):
     if name == "stabbot":
         r.col *= np.array([0.93, 0.945, 0.975], np.float32)
     chips(r, np.clip(1 - f / 0.04, 0, 1) * (f > -0.02) * 0.7, 95)
-    r.weather(96 + len(name), 0.9, along=1)
+    r.weather(96 + len(name), 1.15, along=1)
 
 
 def small():
