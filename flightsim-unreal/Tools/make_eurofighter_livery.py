@@ -21,8 +21,8 @@ from eurofighter_shape import h, sx, sz, tx  # noqa: E402
 OUT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "out", "eurofighter")
 os.makedirs(OUT, exist_ok=True)
 N = L.ATLAS
-GREY, GREY_D, RADOME, LINE, LINE_L = (139, 146, 151), (127, 134, 139), (108, 114, 119), (92, 98, 102), (116, 123, 127)
-IM = {"c": Image.new("RGB", (N, N), GREY), "h": Image.new("L", (N, N), 128), "r": Image.new("L", (N, N), 118), "m": Image.new("L", (N, N), 0), "g": Image.new("L", (N, N), 0)}
+GREY, GREY_D, RADOME, LINE, LINE_L = (139, 146, 151), (127, 134, 139), (104, 110, 115), (66, 71, 75), (101, 107, 111)
+IM = {"c": Image.new("RGB", (N, N), GREY), "h": Image.new("L", (N, N), 128), "r": Image.new("L", (N, N), 98), "m": Image.new("L", (N, N), 0), "g": Image.new("L", (N, N), 0)}
 DR = {k: ImageDraw.Draw(v) for k, v in IM.items()}      # g = where dirt starts and runs aft
 rng = np.random.default_rng(8)
 
@@ -39,8 +39,9 @@ def scale(view):
 
 def line(view, pts, col=LINE, w=2, deep=18, dirt=70, rivets=0.0, side=1):
     q = [P(view, *p) for p in pts]
-    DR["c"].line(q, fill=col, width=w, joint="curve")
-    DR["h"].line(q, fill=128 - deep, width=w, joint="curve")
+    if w:
+        DR["c"].line(q, fill=col, width=w, joint="curve")
+        DR["h"].line(q, fill=128 - deep, width=w, joint="curve")
     if dirt:
         DR["g"].line(q, fill=dirt, width=w)
     if rivets:
@@ -58,7 +59,7 @@ def line(view, pts, col=LINE, w=2, deep=18, dirt=70, rivets=0.0, side=1):
 def rivet(x, y, r=1.0):
     DR["h"].ellipse([x - r, y - r, x + r, y + r], fill=118)
     c = IM["c"].getpixel((min(max(int(x), 0), N - 1), min(max(int(y), 0), N - 1)))
-    DR["c"].ellipse([x - r, y - r, x + r, y + r], fill=tuple(int(v * 0.90) for v in c))
+    DR["c"].ellipse([x - r, y - r, x + r, y + r], fill=tuple(int(v * 0.70) for v in c))
 
 
 def poly(view, pts, fill=None, col=LINE, w=2, deep=18, dirt=70, rivets=0.0, raised=0):
@@ -93,12 +94,69 @@ def panel(view, x0, y0, x1, y1, r=0.03, rivets=0.055, fill=None, raised=0, text=
                 rivet(x, box[1] + m + i * s_)
 
 
+def skin(view, at, a, b, size, big=1.0, seed=0, loose=0.75):
+    """Irregular panels: the field a x b (own coordinates, at() turns them into metres) is divided again and again at uneven
+    places. Every panel gets its own grey, its own sheen, its own line weight and sometimes a row of fasteners."""
+    q = np.random.default_rng(100 + seed)
+
+    def panel_(a0, a1, b0, b1, deep):
+        p = [at(a0, b0), at(a1, b0), at(a1, b1), at(a0, b1)]
+        w, hh = math.dist(p[0], p[1]), math.dist(p[1], p[2])
+        if max(w, hh) > size * big * (0.6 + 1.0 * q.random()) and min(w, hh) > 0.12 and (deep < 1 or max(w, hh) > 1.6 * size or q.random() < loose):
+            t = 0.5 + (q.random() - 0.5) * 0.56
+            if w > hh * (0.75 + 0.5 * q.random()):
+                m = a0 + (a1 - a0) * t
+                return panel_(a0, m, b0, b1, deep + 1), panel_(m, a1, b0, b1, deep + 1)
+            m = b0 + (b1 - b0) * t
+            return panel_(a0, a1, b0, m, deep + 1), panel_(a0, a1, m, b1, deep + 1)
+        g = float(np.clip(q.normal(0, 5.4), -11, 11)) - (9 if q.random() < 0.08 else 0)
+        warm = q.normal(0, 1.4)
+        px = [P(view, *c) for c in p]
+        DR["c"].polygon(px, fill=tuple(int(c + g + d) for c, d in zip(GREY, (warm, 0, -warm))))
+        DR["r"].polygon(px, fill=int(np.clip(98 + q.normal(0, 17), 62, 150)))
+        kind = q.random()
+        w_, deep_, col = (3, 24, LINE) if kind < 0.22 else (2, 16, LINE) if kind < 0.60 else (1, 10, LINE_L)
+        riv = 0.0 if q.random() < 0.35 else float(q.choice([0.034, 0.045, 0.060]))
+        line(view, p + [p[0]], col, w_, deep_, 95 if w_ > 1 else 40, riv)
+        if riv and q.random() < 0.25:                      # second row, where a frame lies below
+            i = int(q.integers(0, 4))
+            c = np.mean(p, axis=0)
+            e = [tuple(np.asarray(v) + (c - np.asarray(v)) * 0.10) for v in (p[i], p[(i + 1) % 4])]
+            line(view, e, tuple(int(x) for x in GREY), 0, 0, 0, riv)
+    panel_(a[0], a[1], b[0], b[1], 0)
+
+
+STREAKS = []                                               # view, x, across, length, width, strength, colour (0 soot, 1 brown oil)
+
+
+def streak(view, x, v, ln, wd, amount, tone=0):
+    STREAKS.append((view, x, v, ln, wd, amount * 1.2, tone))
+
+
+def touch_up(view, x, v, w, hh, k):
+    """paint put on by hand over a repair: another grey, more matt"""
+    q = [(x + w * math.cos(t) * (0.42 + 0.13 * rng.random()), v + hh * math.sin(t) * (0.42 + 0.13 * rng.random())) for t in np.linspace(0, 2 * math.pi, 14)[:-1]]
+    px = [P(view, *c) for c in q]
+    DR["c"].polygon(px, fill=tuple(int(c + k) for c in GREY))
+    DR["r"].polygon(px, fill=138)
+
+
 def shade():
     k = int(rng.integers(-5, 5))
     return tuple(c + k for c in GREY)
 
 
 SIDES, FLATS = ("left", "right"), ("top", "bot")
+# ---- skins of the body: main frames at uneven distances, the same in all views, irregular panels between them
+FR = (1003, 1034, 1088, 1112, 1165, 1212, 1239, 1312, 1346, 1410, 1438, 1521, 1549, 1636, 1652, 1744)
+for i, (p0, p1) in enumerate(zip(FR, FR[1:])):
+    m = lambda a, b: (a, b)      # noqa: E731
+    for v, (b0, b1), sz_ in (("left", (sz(332), sz(196)), 0.85), ("right", (sz(332), sz(196)), 0.85), ("top", (-0.78, 0.78), 0.8), ("bot", (-1.28, 1.28), 0.9)):
+        skin(v, m, (sx(p1), sx(p0)), (b0, b1), sz_, 1.0 if i % 3 else 1.5, 40 * i + {"left": 1, "right": 2, "top": 3, "bot": 4}[v])
+        if v in ("left", "right"):
+            line(v, [(sx(p1), b0), (sx(p1), b1)], w=3, deep=24, dirt=110, rivets=0.04)
+        else:
+            line(v, [(sx(p1), b0), (sx(p1), b1)], w=3, deep=24, dirt=110, rivets=0.04)
 # ---- radome with its lightning strips, IRST side
 for v in SIDES:
     poly(v, [(sx(1003), -1.3), (9.6, -1.3), (9.6, 1.3), (sx(1003), 1.3)], RADOME, w=0)
@@ -110,21 +168,14 @@ for v in FLATS:
     line(v, [(sx(1003), -0.75), (sx(1003), 0.75)], w=3, deep=26)
     line(v, [(sx(880), 0), (sx(1000), 0)], (92, 97, 101), 2, -8, 0)
 
-# ---- fuselage frames, long seams, access panels
-FR = (1034, 1060, 1100, 1130, 1165, 1187, 1212, 1239, 1282, 1320, 1346, 1392, 1438, 1490, 1549, 1600, 1652, 1700, 1736)
-for i, px in enumerate(FR):
-    big = i % 3 == 0
-    for v in SIDES:
-        line(v, [(sx(px), sz(332)), (sx(px), sz(196))], LINE if big else LINE_L, 2, 18 if big else 11, 80 if big else 40, 0.045, 1 if i % 2 else -1)
-    line("top", [(sx(px), -0.78), (sx(px), 0.78)], LINE if big else LINE_L, 2, 18 if big else 11, 80 if big else 40, 0.045)
-    line("bot", [(sx(px), -1.28), (sx(px), 1.28)], LINE if big else LINE_L, 2, 18 if big else 11, 80 if big else 40, 0.045)
+# ---- access doors: few, each with its own shape, size and fastening
 for v in SIDES:
-    line(v, [(sx(1010), sz(247)), (sx(1140), sz(246)), (sx(1240), sz(251)), (sx(1500), sz(258)), (sx(1740), sz(266))], rivets=0.045)
-    line(v, [(sx(1155), sz(212)), (sx(1300), sz(214)), (sx(1600), sz(226)), (sx(1740), sz(240))], rivets=0.045, side=-1)
-    line(v, [(sx(1165), sz(303)), (sx(1500), sz(303)), (sx(1740), sz(288))], LINE_L, 2, 12, 40, 0.05)
-    for px, py, w, hh in ((1040, 226, 16, 11), (1072, 254, 20, 12), (1108, 232, 15, 9), (1142, 259, 16, 10), (1170, 222, 13, 12), (1218, 222, 16, 11), (1246, 232, 24, 9), (1356, 231, 22, 15), (1398, 233, 26, 13), (1446, 235, 28, 15), (1504, 240, 26, 14),
-                          (1356, 262, 24, 9), (1410, 266, 30, 8), (1562, 243, 24, 12), (1612, 250, 28, 13), (1662, 254, 24, 12), (1706, 262, 20, 12), (1500, 292, 26, 9), (1590, 291, 32, 9), (1390, 293, 26, 9), (1240, 306, 26, 11), (1196, 308, 18, 9), (1650, 284, 26, 8)):
-        panel(v, sx(px + w), sz(py + hh), sx(px), sz(py), 0.03, 0.05 if w > 17 else 0.06, fill=shade())
+    line(v, [(sx(1155), sz(212)), (sx(1300), sz(214)), (sx(1600), sz(226)), (sx(1740), sz(240))], w=3, deep=22, rivets=0.045, side=-1)
+    d = 0 if v == "left" else 1                            # the two sides are not mirror images
+    for px, py, w, hh, r, riv in ((1041, 229, 21, 8, 0.02, 0.04), (1070, 256, 9, 9, 0.066, 0.05), (1096 + 6 * d, 231, 12, 17, 0.02, 0.035), (1143, 262, 31, 7, 0.05, 0.045), (1219, 219, 10, 10, 0.07, 0.05),
+                                  (1357, 226, 47, 20, 0.05, 0.034), (1420, 252 - 8 * d, 14, 9, 0.02, 0.06), (1462, 239, 17, 26, 0.03, 0.036), (1530, 246 + 9 * d, 9, 6, 0.045, 0), (1566, 238, 52, 13, 0.02, 0.034),
+                                  (1640, 262, 11, 11, 0.08, 0.045), (1700, 251, 25, 19, 0.06, 0.036), (1504, 290, 40, 8, 0.02, 0.04), (1380, 298, 13, 8, 0.05, 0.05), (1600, 296, 18, 6, 0.02, 0.05), (1238, 306, 26, 11, 0.02, 0.05)):
+        panel(v, sx(px + w), sz(py + hh), sx(px), sz(py), r, riv, fill=shade())
     # heat exchanger grille above the intake, bleed slots behind it
     k = scale(v)
     for i in range(12):
@@ -140,10 +191,9 @@ for v in SIDES:
 for v in ("bot",):
     for y in (-0.62, 0.62):
         line(v, [(sx(1165), y), (sx(1740), y * 0.8)], rivets=0.045)
-    line(v, [(sx(1330), 0), (sx(1740), 0)], LINE_L, 2, 11, 40, 0.05)
-    for px, y, w, hh in ((1070, -0.13, 30, 0.26), (1120, -0.15, 24, 0.30), (1010, -0.10, 22, 0.20), (1335, 0.16, 26, 0.24), (1335, -0.40, 26, 0.24), (1512, 0.12, 40, 0.30), (1512, -0.42, 40, 0.30), (1570, 0.12, 44, 0.34), (1570, -0.46, 44, 0.34),
-                         (1632, 0.10, 46, 0.40), (1632, -0.50, 46, 0.40), (1690, 0.10, 40, 0.38), (1690, -0.48, 40, 0.38), (1360, 0.66, 40, 0.20), (1360, -0.86, 40, 0.20), (1180, 0.36, 30, 0.24), (1180, -0.60, 30, 0.24)):
-        panel(v, sx(px + w), y, sx(px), y + hh, 0.03, 0.05, fill=shade())
+    for px, y, w, hh, r in ((1068, -0.13, 34, 0.26, 0.02), (1122, -0.10, 14, 0.20, 0.09), (1335, 0.10, 44, 0.36, 0.04), (1340, -0.46, 22, 0.20, 0.02), (1508, 0.06, 62, 0.46, 0.05), (1512, -0.40, 30, 0.30, 0.02), (1590, -0.52, 88, 0.44, 0.05),
+                            (1602, 0.18, 24, 0.20, 0.08), (1690, 0.10, 44, 0.42, 0.04), (1696, -0.44, 20, 0.30, 0.02), (1360, 0.70, 56, 0.16, 0.02), (1380, -0.84, 22, 0.18, 0.07), (1184, 0.36, 40, 0.20, 0.02), (1176, -0.60, 18, 0.26, 0.04)):
+        panel(v, sx(px + w), y, sx(px), y + hh, r, 0.038, fill=shade())
     for s in (-1, 1):                           # drains
         for px in (1450, 1530, 1600):
             x_, y_ = P(v, sx(px), s * 0.05)
@@ -151,8 +201,8 @@ for v in ("bot",):
             DR["g"].ellipse([x_ - 4, y_ - 4, x_ + 4, y_ + 4], fill=255)
 for y in (-0.40, 0.40):                          # top: spine edges, panels
     line("top", [(sx(1262), y), (sx(1600), y * 0.92), (sx(1740), y * 0.7)], rivets=0.045)
-for px, y, w, hh in ((1398, -0.16, 26, 0.32), (1430, -0.16, 34, 0.32), (1472, -0.14, 30, 0.28), (1512, -0.14, 40, 0.28), (1330, 0.45, 30, 0.22), (1330, -0.67, 30, 0.22), (1440, 0.45, 34, 0.24), (1440, -0.69, 34, 0.24), (1520, 0.44, 40, 0.24), (1520, -0.68, 40, 0.24), (1610, 0.4, 36, 0.24), (1610, -0.64, 36, 0.24)):
-    panel("top", sx(px + w), y, sx(px), y + hh, 0.03, 0.05, fill=shade())
+for px, y, w, hh, r in ((1398, -0.16, 22, 0.32, 0.02), (1436, -0.10, 44, 0.20, 0.05), (1500, -0.17, 17, 0.34, 0.03), (1540, -0.12, 52, 0.24, 0.02), (1326, 0.46, 44, 0.20, 0.03), (1340, -0.68, 20, 0.22, 0.08), (1450, 0.42, 22, 0.30, 0.02), (1420, -0.66, 58, 0.20, 0.03), (1534, 0.46, 60, 0.20, 0.05), (1560, -0.62, 24, 0.20, 0.02), (1650, 0.3, 26, 0.26, 0.09)):
+    panel("top", sx(px + w), y, sx(px), y + hh, r, 0.038, fill=shade())
 poly("top", [(sx(1284), h(20)), (sx(1391), h(20)), (sx(1391), -h(20)), (sx(1284), -h(20))], w=3, deep=24)
 
 # ---- wings: skins, slats, spars and ribs with fasteners, tanks' panels, walkway
@@ -165,17 +215,26 @@ for v in ("wtop", "wbot"):
     line(v, [(fr(0, 0.115), yy(0)), (fr(1, 0.115), yy(1))], w=3, deep=24, dirt=90)
     line(v, [(fr(0, 0.125), yy(0)), (fr(1, 0.125), yy(1))], LINE_L, 1, 0, 0, rivets=0.04)
     line(v, [(hi(-0.1), yy(-0.1)), (hi(1), yy(1))], w=3, deep=22, dirt=90)
-    for f in (0.24, 0.37, 0.50, 0.63, 0.75):
-        b = min(1.0, 1.25 - f * 0.3)
-        line(v, [(fr(-0.05, f), yy(-0.05)), (fr(b, f), yy(b))], LINE_L, 2, 10, 35, 0.045, 1 if f < 0.5 else -1)
-    for i, q in enumerate((0.03, 0.14, 0.25, 0.36, 0.47, 0.58, 0.69, 0.80, 0.90)):
-        a, b = fr(q, 0.125), hi(q) + 0.05
-        line(v, [(a, yy(q)), (b, yy(q))], LINE if i % 3 == 0 else LINE_L, 2, 16 if i % 3 == 0 else 10, 30, 0.05)
-    for q in (0.505,):
-        line(v, [(hi(q), yy(q)), (te(q), yy(q))], w=3, deep=22)
-    for q, f, w, d in ((0.08, 0.30, 0.55, 0.30), (0.19, 0.44, 0.45, 0.30), (0.30, 0.30, 0.42, 0.28), (0.41, 0.55, 0.36, 0.28), (0.52, 0.33, 0.30, 0.26), (0.63, 0.50, 0.28, 0.24), (0.08, 0.62, 0.50, 0.30), (0.30, 0.66, 0.36, 0.28), (0.74, 0.40, 0.22, 0.22)):
-        x_ = fr(q + 0.05, f)
-        panel(v, x_ - w / 2, yy(q) + 0.05, x_ + w / 2, yy(q) + 0.05 + d, 0.05, 0.045, fill=shade())
+    n_ = 0 if v == "wtop" else 7                          # spars run along the span, the skins between them are divided unevenly
+    sp = (0.0, 0.17, 0.42, 0.58, 0.83, 1.0) if v == "wtop" else (0.0, 0.26, 0.37, 0.70, 1.0)
+    wing = lambda q, g: (fr(q, 0.125) + (hi(q) - fr(q, 0.125)) * g, yy(q))      # noqa: E731
+    for i, (g0, g1) in enumerate(zip(sp, sp[1:])):
+        skin(v, wing, (-0.05, 1.0), (g0, g1), 0.95, 1.0 if i % 2 else 1.5, 700 + 10 * n_ + i)
+        line(v, [wing(-0.05, g1), wing(1.0, g1)], w=2 + i % 2, deep=20, dirt=90, rivets=0.04)
+    slat = lambda q, g: (le(q) + 0.15 + (fr(q, 0.115) - le(q) - 0.15) * g, yy(q))      # noqa: E731
+    for q0, q1 in ((-0.05, 0.31), (0.31, 0.505), (0.505, 1.0)):
+        k_ = shade()
+        poly(v, [slat(q0, 0), slat(q1, 0), slat(q1, 1), slat(q0, 1)], k_, LINE, 2, 16, 60)
+    flap = lambda q, g: (hi(q) + (te(q) - hi(q)) * g, yy(q))      # noqa: E731
+    for q0, q1 in ((-0.05, 0.22), (0.22, 0.505), (0.505, 0.70), (0.70, 1.0)):
+        poly(v, [flap(q0, 0), flap(q1, 0), flap(q1, 1.1), flap(q0, 1.1)], shade(), LINE if q0 != 0.22 else LINE_L, 2, 14, 60, rivets=0.05)
+    line(v, [(hi(-0.1), yy(-0.1)), (hi(1), yy(1))], w=4, deep=24, dirt=120)
+    line(v, [(hi(0.505), yy(0.505)), (te(0.505), yy(0.505))], w=3, deep=22)
+    for q, f, w, d, r in ((0.08, 0.30, 0.62, 0.20, 0.03), (0.19, 0.46, 0.24, 0.24, 0.12), (0.33, 0.28, 0.50, 0.16, 0.02), (0.41, 0.57, 0.20, 0.34, 0.04), (0.60, 0.40, 0.34, 0.14, 0.02), (0.10, 0.66, 0.30, 0.42, 0.05), (0.74, 0.42, 0.15, 0.15, 0.075)):
+        x_ = fr(q + 0.05, f if v == "wtop" else 0.95 - f)
+        panel(v, x_ - w / 2, yy(q) + 0.05, x_ + w / 2, yy(q) + 0.05 + d, r, 0.038, fill=shade())
+    for q in (0.15, 0.32, 0.62, 0.80):
+        streak(v, hi(q) - 0.10, yy(q), 0.75, 0.07, 0.42, 1)
     for q in (0.15, 0.32, 0.62, 0.80):           # hinges of the flaperon
         panel(v, hi(q) - 0.16, yy(q) - 0.05, hi(q) + 0.12, yy(q) + 0.05, 0.02, 0.05, raised=6)
     line(v, [(te(0) + 0.10, yy(0)), (te(1) + 0.08, yy(1))], LINE_L, 1, 6, 0, 0.05)
@@ -207,12 +266,41 @@ for v in ("finl", "finr"):
     line(v, [(sx(1780), sz(62)), (sx(1900), sz(62))], w=3, deep=22)
     line(v, [(sx(fh(232)), sz(232)), (sx(fh(62)), sz(62))], w=3, deep=24, dirt=90)
     line(v, [(sx(fl(228) + 12), sz(228)), (sx(fl(62) + 9), sz(62))], LINE, 2, 14, 60, 0.045)
-    for f in (0.38, 0.62, 0.84):
-        line(v, [(sx(fl(228) + (fh(228) - fl(228)) * f), sz(228)), (sx(fl(66) + (fh(66) - fl(66)) * f), sz(66))], LINE_L, 2, 10, 30, 0.045)
-    for py in (90, 118, 146, 174, 202):
-        line(v, [(sx(fl(py) + 10), sz(py)), (sx(ft(py)), sz(py))], LINE_L, 2, 10, 0, 0.05)
+    fin = lambda a, py: (sx(fl(py) + 10 + (fh(py) - fl(py) - 10) * a), sz(py))      # noqa: E731
+    for i, (a0, a1) in enumerate(((0.0, 0.30), (0.30, 0.72), (0.72, 1.0))):
+        skin(v, fin, (a1, a0), (226, 64), 1.5, 1.0, 900 + i + (5 if v == "finl" else 0))
+    for p0, p1 in ((230, 176), (176, 131), (131, 64)):
+        poly(v, [(sx(fh(p0)), sz(p0)), (sx(fh(p1)), sz(p1)), (sx(ft(p1) + 4), sz(p1)), (sx(ft(p0) + 4), sz(p0))], shade(), LINE_L, 2, 12, 40, rivets=0.045)
+    line(v, [(sx(fh(232)), sz(232)), (sx(fh(62)), sz(62))], w=4, deep=24, dirt=110)
     panel(v, sx(1748), sz(206), sx(1712), sz(184), 0.03, 0.05)
     panel(v, sx(1770), sz(140), sx(1752), sz(124), 0.03, 0.05)
+
+
+# ---- repairs and where the dirt comes from: gun, vents, bleed slots, APU, drains, engine bays
+for v in SIDES + FLATS:
+    for _ in range(9):
+        a_, b_ = sorted((L.PAINT[v][2][0] * 0.7, L.PAINT[v][2][1] * 0.7))
+        touch_up(v, rng.uniform(-6.0, 5.6), rng.uniform(a_, b_), rng.uniform(0.10, 0.42), rng.uniform(0.07, 0.22), int(rng.choice([-11, -8, 7, 9])))
+for v in ("wtop", "wbot"):
+    for _ in range(8):
+        y_ = rng.uniform(1.1, 4.6)
+        a_, b_, _c = Q.wing_frac(y_)
+        touch_up(v, rng.uniform(b_ + 0.6, a_ - 0.4), y_, rng.uniform(0.15, 0.5), rng.uniform(0.10, 0.26), int(rng.choice([-11, -8, 7, 9])))
+for v in SIDES:
+    streak(v, sx(1290), sz(272), 2.2, 0.22, 0.55)
+    streak(v, sx(1690), sz(235), 1.2, 0.13, 0.75)
+    streak(v, sx(1406), sz(236), 1.3, 0.10, 0.40, 1)
+    streak(v, sx(1480), sz(262), 1.6, 0.07, 0.45, 1)
+    streak(v, sx(1090), sz(240), 0.9, 0.05, 0.30, 1)
+streak("right", sx(1195), sz(258), 1.9, 0.17, 0.80)            # gun port
+streak("left", sx(1575), sz(246), 1.7, 0.17, 0.85)             # exhaust of the auxiliary power unit
+for s_ in (-1, 1):
+    for px in (1450, 1530, 1600):
+        streak("bot", sx(px), s_ * 0.05, 1.7, 0.05, 0.65, 1)
+    streak("bot", sx(1690), s_ * 0.3, 1.0, 0.34, 0.45)
+    streak("bot", -0.72, s_ * 0.75, 1.5, 0.45, 0.32, 1)
+    streak("top", sx(1330), s_ * 0.52, 1.8, 0.12, 0.35)
+streak("right", sx(1195), sz(258), 0.35, 0.10, 0.6)
 
 
 # ---- markings
@@ -294,19 +382,32 @@ for i, v in enumerate(L.PAINT):
     fine = lfilter([0.010], [1, -0.990], (noise(hh, w, 1.5, 12, 60 + i) > 1.7).astype(np.float32)[:, ::-1], axis=1)[:, ::-1]
     cloud, mid = noise(hh, w, 60, 600, 80 + i), noise(hh, w, 8, 70, 90 + i)
     soft = gaussian_filter(g, 3.0)
-    dirt = np.clip(2.3 * run + 1.2 * fine + 0.55 * soft, 0, 0.5)
+    dirt = np.clip(2.6 * run + 1.5 * fine + 0.60 * soft, 0, 0.55)
+    kx, ky = w / (a1 - a0), hh / (L.PAINT[v][2][1] - L.PAINT[v][2][0])
+    soil = np.zeros((2, hh, w), np.float32)
+    lanes = gaussian_filter1d(noise(hh, w, 1.5, 14, 140 + i), 60, axis=1)
+    lanes = np.clip(0.62 + 0.55 * lanes / (lanes.std() + 1e-6), 0.05, 1.5)
+    for sv, x_, v_s, ln, wd, amount, tone in STREAKS:
+        if sv != v:
+            continue
+        back = (x_ - np.linspace(a0, a1, w)[None, :]) / ln                       # 0 at the source, 1 at the end
+        off = (np.linspace(L.PAINT[v][2][1], L.PAINT[v][2][0], hh)[:, None] - v_s) / (wd * 0.5 * (1 + 0.7 * np.clip(back, 0, 1)))
+        soil[tone] += amount * np.where(back > 0, np.clip(1 - back, 0, 1) ** 1.3 * np.clip(back * 14, 0, 1), 0) * np.exp(-off ** 2) * lanes
+    soil = np.clip(soil, 0, 0.8)
     xs = np.linspace(a0, a1, w)[None, :]
     soot = np.clip((-3.7 - xs) / 1.6, 0, 1) ** 1.5 if v in ("left", "right", "top", "bot") else 0
-    lum = 1 + 0.015 * cloud + 0.010 * mid
+    lum = 1 + 0.028 * cloud + 0.016 * mid
     c = C[s] * lum[..., None]
     c = c * (1 - 0.55 * dirt[..., None]) + np.array([0.20, 0.18, 0.15]) * 0.12 * dirt[..., None]
+    c = c * (1 - soil[0][..., None]) + np.array([0.075, 0.070, 0.066]) * soil[0][..., None]
+    c = c * (1 - soil[1][..., None]) + np.array([0.19, 0.155, 0.115]) * soil[1][..., None]
     if not np.isscalar(soot):
         soot = soot * np.clip(0.62 + 0.10 * cloud + 0.05 * mid, 0, 1)
         c = c * (1 - 0.40 * soot[..., None])
     # touched-up patches in a slightly different grey
     patch = (noise(hh, w, 30, 160, 100 + i) > 2.35) * 0.05
     C[s] = c * (1 + patch[..., None])
-    R[s] = np.clip(R[s] + 0.05 * cloud * 0.5 + 0.25 * dirt + 0.02 * mid, 0.25, 0.9)
+    R[s] = np.clip(R[s] + 0.035 * cloud + 0.30 * dirt + 0.03 * mid + 0.30 * soil[0] - 0.10 * soil[1], 0.22, 0.9)
     # skins are never quite flat between the ribs
     H[s] += 1.6 * noise(hh, w, 26, 90, 120 + i)
 

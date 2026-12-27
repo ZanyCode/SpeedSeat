@@ -60,12 +60,13 @@ CAP = ["HYD L", "HYD R", "ÖL L", "ÖL R", "GEN L", "GEN R", "TANK L", "TANK R",
 for i, s in enumerate(CAP):
     item("mp", "C", -0.0765 + (i % 4) * 0.051, 0.126 - (i // 4) * 0.021, s, "off")
 # left: radio, landing gear
-plate("mp", -0.462, 0.050, -0.324, 0.146, "FUNK 1")
-item("mp", "D", -0.393, 0.115, "123.450", 0.062)
+plate("mp", -0.462, 0.050, -0.324, 0.146, "")
+item("mp", "X", -0.393, 0.0985, "FUNK 1", 0.0056)
+item("mp", "D", -0.393, 0.119, "123.450", 0.062)
 item("mp", "K", -0.436, 0.075, "LAUT", 6)
 item("mp", "K", -0.350, 0.075, "FREQ", 0)
-item("mp", "P", -0.404, 0.074, "SQL", 0)
-item("mp", "P", -0.381, 0.074, "SND", 1)
+item("mp", "P", -0.404, 0.076, "SQL", 0)
+item("mp", "P", -0.381, 0.076, "SND", 1)
 plate("mp", -0.462, -0.072, -0.324, 0.046, "FAHRWERK")
 for x, s in ((-0.443, "L"), (-0.421, "B"), (-0.399, "R")):
     item("mp", "C", x, 0.004 if s != "B" else 0.014, s, "off")
@@ -80,11 +81,9 @@ item("mp", "R", 0.393, 0.084, "cab")
 plate("mp", 0.324, -0.072, 0.462, 0.032, "UHR")
 item("mp", "R", 0.393, -0.024, "clock")
 # lower row
-plate("mp", -0.462, -0.208, -0.290, -0.078, "AUSSENLICHT")
+plate("mp", -0.462, -0.150, -0.290, -0.078, "AUSSENLICHT")
 for i, (s, t) in enumerate((("LANDUNG", "EIN"), ("ROLLEN", "EIN"), ("POSITION", "HELL"), ("BLITZ", "EIN"))):
-    item("mp", "T", -0.440 + (i % 4) * 0.0425, -0.120, s, t)
-for i, (s, t) in enumerate((("FORM", "HELL"), ("SONDE", "AUS"), ("SCHEIBE", "HEIZ"), ("TAG", "NACHT"))):
-    item("mp", "T", -0.440 + (i % 4) * 0.0425, -0.176, s, t)
+    item("mp", "T", -0.440 + (i % 4) * 0.0425, -0.122, s, t)
 plate("mp", -0.284, -0.208, -0.110, -0.078, "SELBSTSCHUTZ")
 for i, s in enumerate(("ESM", "ECM", "DÜPPEL", "FACKEL", "LEIN", "LASER")):
     item("mp", "P", -0.258 + (i % 3) * 0.030, -0.113 - (i // 3) * 0.032, s, i == 0)
@@ -100,12 +99,9 @@ item("mp", "G", 0.184, -0.170, "HAHN R", "AUF")
 item("mp", "T", 0.222, -0.170, "PUMPE L", "EIN")
 item("mp", "T", 0.258, -0.170, "PUMPE R", "EIN")
 item("mp", "K", 0.244, -0.116, "ZÜNDUNG", 3)
-plate("mp", 0.290, -0.208, 0.462, -0.078, "ELEKTRIK")
+plate("mp", 0.290, -0.150, 0.462, -0.078, "ELEKTRIK")
 for i, (s, t) in enumerate((("BATT", "EIN"), ("GEN L", "EIN"), ("GEN R", "EIN"), ("EXTERN", "AUS"))):
-    item("mp", "T", 0.314 + i * 0.0415, -0.120, s, t)
-item("mp", "P", 0.316, -0.176, "APU", 1)
-item("mp", "P", 0.348, -0.176, "TEST", 0)
-item("mp", "K", 0.422, -0.172, "BUS", 4)
+    item("mp", "T", 0.314 + i * 0.0415, -0.122, s, t)
 
 # pedestal between the knees: way points
 plate("ped", -0.142, 0.110, 0.142, 0.292, "WEGPUNKT")

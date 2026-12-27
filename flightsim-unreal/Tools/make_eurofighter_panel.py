@@ -152,6 +152,10 @@ class Pan:
         if raised:
             DR["h"].text(q, t, font=f, fill=133, anchor=anchor)
 
+    def fit(s, t, h, width):
+        """height of the letters, smaller if the word would get wider than width"""
+        return min(h, h * width * s.k / max(1, DR["c"].textlength(t, font=fnt(h * s.k * 1.36))))
+
     def disc(s, ch, x, y, r, fill, outline=None, w=1):
         q = s.p(x, y)
         DR[ch].ellipse([q[0] - r * s.k, q[1] - r * s.k, q[0] + r * s.k, q[1] + r * s.k], fill=fill, outline=outline, width=w)
@@ -180,8 +184,8 @@ def draw_item(P, kind, x, y, tx):
     if kind == "T":
         P.disc("c", x, y, 0.0062, (34, 35, 36))
         P.disc("h", x, y, 0.0062, 120)
-        P.text(x, y - 0.0135, tx[0], 0.0031 if len(tx[0]) < 8 else 0.0026)
-        P.text(x, y + 0.0135, tx[1], 0.0027, DIM, lit=110)
+        P.text(x, y - 0.0142, tx[0], P.fit(tx[0], 0.0046, 0.034))
+        P.text(x, y + 0.0142, tx[1], P.fit(tx[1], 0.0040, 0.032), DIM, lit=110)
     elif kind == "G":
         P.rect("c", (x - 0.0095, y - 0.012, x + 0.0095, y + 0.012), (150, 120, 22), 0.001)
         px_, py_, qx, qy = [int(v) for v in P.box(x - 0.0095, y - 0.012, x + 0.0095, y + 0.012)]
@@ -190,8 +194,8 @@ def draw_item(P, kind, x, y, tx):
         for i in range(-60, 120, 11):
             d_.polygon([(i, 0), (i + 5.5, 0), (i + 5.5 - t.height, t.height), (i - t.height, t.height)], fill=(18, 18, 18))
         IM["c"].paste(t, (px_, py_))
-        P.text(x, y - 0.0165, tx[0], 0.0031 if len(tx[0]) < 9 else 0.0027)
-        P.text(x, y + 0.0165, tx[1], 0.0027, DIM, lit=110)
+        P.text(x, y - 0.0170, tx[0], P.fit(tx[0], 0.0046, 0.036))
+        P.text(x, y + 0.0170, tx[1], P.fit(tx[1], 0.0040, 0.034), DIM, lit=110)
     elif kind == "K":
         r = 0.0125
         P.disc("c", x, y, r * 0.86, (30, 31, 32))
@@ -201,7 +205,7 @@ def draw_item(P, kind, x, y, tx):
             c, s_ = math.sin(a), math.cos(a)
             for ch, col in (("c", PRINT), ("e", 170)):
                 P.line(ch, [(x + c * r * 1.02, y + s_ * r * 1.02), (x + c * r * 1.28, y + s_ * r * 1.28)], col, 0.0008)
-        P.text(x, y - 0.0195, tx[0], 0.0031 if len(tx[0]) < 9 else 0.0027)
+        P.text(x, y - 0.0200, tx[0], P.fit(tx[0], 0.0046, 0.036))
     elif kind == "P":
         a = 0.0095
         P.rect("c", (x - a - 0.0012, y - a - 0.0012, x + a + 0.0012, y + a + 0.0012), (12, 13, 13), 0.0015)
@@ -212,7 +216,7 @@ def draw_item(P, kind, x, y, tx):
         rows_ = tx[0].split(" ")
         h_ = 0.0046 if len(tx[0]) <= 2 else 0.0036 if max(map(len, rows_)) <= 4 else 0.0028
         for i, t in enumerate(rows_):
-            P.text(x, y + ((len(rows_) - 1) / 2 - i) * h_ * 1.35 + (0.0012 if tx[1] else 0), t, h_)
+            P.text(x, y + ((len(rows_) - 1) / 2 - i) * h_ * 1.35 + (0.0012 if tx[1] else 0), t, P.fit(t, 0.0052, 0.0175))
         if tx[1]:
             P.rect("c", (x - a * 0.5, y - a * 0.72, x + a * 0.5, y - a * 0.56), (110, 235, 120))
             P.rect("e", (x - a * 0.5, y - a * 0.72, x + a * 0.5, y - a * 0.56), 255)
@@ -238,7 +242,7 @@ def draw_item(P, kind, x, y, tx):
     elif kind == "S":
         P.disc("h", x, y, 0.0078, 122)
         P.disc("c", x, y, 0.0078, (30, 31, 31))
-        P.text(x, y - 0.0125, tx[0], 0.0034)
+        P.text(x, y - 0.0125, tx[0], 0.0044)
     elif kind == "R":
         gauge(P, x, y, tx[0])
     elif kind == "X":
@@ -293,10 +297,10 @@ for name in ("mp", "ped", "hud", "cl", "cr", "wl", "wr", "lamp"):
         for a, b in ((x0 + ex, y0 + ex), (x1 - ex, y0 + ex), (x0 + ex, y1 - ex), (x1 - ex, y1 - ex)):
             screw(P, a, b)
         if title:
-            f = fnt(0.0046 * P.k * 1.36)
+            f = fnt(0.0056 * P.k * 1.36)
             half = DR["c"].textlength(title, font=f) / P.k / 2 + 0.004
             ty, cx_ = y1 - 0.0085, (x0 + x1) / 2
-            P.text(cx_, ty, title, 0.0046)
+            P.text(cx_, ty, title, 0.0056)
             for sgn in (-1, 1):                    # bracket line left and right of the title
                 P.line("c", [(cx_ + sgn * half, ty), (cx_ + sgn * ((x1 - x0) / 2 - 0.016), ty)], DIM, 0.0006)
     for pn, kind, a, b, tx in L.ITEMS:
@@ -324,7 +328,7 @@ P.rect("h", (0.078, 0.455, 0.112, 0.735), 70, 0.01)
 for t, yy in (("NB", 0.715), ("MAX", 0.655), ("REISE", 0.590), ("LEER", 0.520), ("AUS", 0.470)):
     P.text(0.036, yy, t, 0.0062)
     P.line("c", [(0.060, yy), (0.074, yy)], PRINT, 0.0012)
-P.text(0.150, 0.755, "SCHUBHEBEL", 0.0046)
+P.text(0.150, 0.755, "SCHUBHEBEL", 0.0056)
 
 # the panels' wear: worn edges, dust, fingerprints in the roughness
 C = np.asarray(IM["c"]).astype(np.float32) / 255

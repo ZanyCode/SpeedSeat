@@ -29,7 +29,7 @@ SHOTS = args[args.index("--shots") + 1].split(",") if "--shots" in args else []
 for o in list(bpy.data.objects):
     bpy.data.objects.remove(o, do_unlink=True)
 random.seed(5)
-SLOTS = ["M_EfCockpit", "M_EfMfdL", "M_EfMfdC", "M_EfMfdR", "M_EfHudGlass", "M_EfCanopyIn"]
+SLOTS = ["M_EfCockpit", "M_EfMfdL", "M_EfMfdC", "M_EfMfdR", "M_EfHudGlass", "M_EfCanopyIn", "M_EfMirror"]
 CK, ML, MC, MR, HG, CI = range(6)
 BLACK, DARK, GUN, GREY, MID, LIGHT, OLIVE, RED, YEL, STEEL = ((0.030, 0.030, 0.032), (0.060, 0.062, 0.066), (0.095, 0.100, 0.106), (0.16, 0.17, 0.18), (0.26, 0.27, 0.28),
                                                               (0.62, 0.62, 0.60), (0.13, 0.135, 0.095), (0.70, 0.03, 0.02), (0.85, 0.60, 0.06), (0.75, 0.75, 0.74))
@@ -544,12 +544,13 @@ k.sweep([p - u * 0.0165 for p, u in zip(path, ups)], rsec(0.030, 0.006, 0.0025, 
 for i in range(6, 76, 4):
     for a in (-0.0205, 0.0205):
         k.lathe([(0, 0.0036), (0.0012, 0.003), (0.0016, 0)], path[i] - ups[i] * 0.0148 + Vector((a, 0, 0)), -ups[i], "metal", MID, n=6)
+MIRRORS = []
 for sg in (-1, 1):                              # mirrors and grab handles
     i = 22 if sg > 0 else 58                    # path runs from left (+y) to right
     p, u = path[i], ups[i]
     c_ = p - u * 0.046 + Vector((-0.035, 0, 0))
     k.tube([p - u * 0.012, p - u * 0.030 + Vector((-0.004, 0, 0)), c_ + Vector((0.020, 0, 0))], 0.006, "metal", DARK, n=8)
-    aim = (Vector(L.EYE) - c_).normalized() + Vector((-1, sg * 0.18, 0.02)).normalized()      # shows what is behind the tail
+    aim = (Vector(L.EYE) - c_).normalized() + Vector((-1, sg * -0.045, 0.02)).normalized()      # shows what is behind the tail
     zv = aim.normalized()
     xv = Vector((0, 0, 1)).cross(zv).normalized()
     MM = Matrix.Translation(c_) @ Matrix((xv, zv.cross(xv), zv)).transposed().to_4x4()
@@ -557,8 +558,12 @@ for sg in (-1, 1):                              # mirrors and grab handles
     def mirror():
         k.rings([[(x, y, z) for x, y in rsec(w, h_, r, 4)] for w, h_, r, z in ((0.070, 0.028, 0.012, -0.022), (0.112, 0.050, 0.014, -0.010), (0.124, 0.058, 0.014, 0.0), (0.124, 0.058, 0.014, 0.005), (0.116, 0.050, 0.011, 0.005), (0.115, 0.049, 0.011, 0.001))],
                 "paint", BLACK, None, True, (True, False), True)
-        x_, y_, w_, h__ = L.REG["mirror"]
-        k.face([k.bm.verts.new((x, y, 0.001)) for x, y in rsec(0.115, 0.049, 0.011, 4)], CK, WHITE, lambda p: ((x_ + w_ * (0.5 + p.x * 6)) / L.ATLAS, 1 - (y_ + h__ * (0.5 + p.y * 6)) / L.ATLAS), False)
+        # picture of what is behind (make_eurofighter_mirrors.py): upper half = left mirror
+        f_ = k.face([k.bm.verts.new((x, y, 0.001)) for x, y in rsec(0.115, 0.049, 0.011, 4)], SLOTS.index("M_EfMirror"), WHITE, None, False)
+        for lp in f_.loops:
+            c = lp.vert.co
+            lp[k.uv].uv = (0.5 - c.x / 0.115, (0.75 if sg > 0 else 0.25) + c.y / 0.049 * 0.5)
+    MIRRORS.append([list(r) for r in MM])
     k.place(MM, mirror)
     j = 6 if sg > 0 else 74
     a, b = path[j], path[j + (6 if sg > 0 else -6)]
@@ -589,10 +594,10 @@ rx = Matrix.Rotation(math.radians(-19), 4, "Y")
 k.rbox(B(-0.245, 0, -0.37), (0.10, 0.36, 0.60), 0.035, "fabric", PADC, rx, puff=0.014)
 for sg in (-1, 1):
     k.rbox(B(-0.27, sg * 0.215, -0.38), (0.16, 0.05, 0.70), 0.015, "paint", GUN, rx)
-k.rbox(B(-0.41, 0, -0.02), (0.14, 0.34, 0.24), 0.04, "leather", BLACK, rx, puff=0.010)
-k.rbox(B(-0.49, 0, 0.02), (0.17, 0.42, 0.30), 0.03, "paint", GUN, rx, seg=3)
+k.rbox(B(-0.41, 0, -0.03), (0.12, 0.25, 0.20), 0.04, "leather", (0.10, 0.045, 0.03), rx, puff=0.010)
+k.rbox(B(-0.49, 0, -0.015), (0.15, 0.27, 0.21), 0.03, "paint", GREY, rx, seg=3)
 for sg in (-1, 1):
-    k.rbox(B(-0.47, sg * 0.225, 0.0), (0.10, 0.035, 0.26), 0.012, "paint", DARK, rx)
+    k.rbox(B(-0.47, sg * 0.152, -0.02), (0.09, 0.030, 0.18), 0.012, "paint", GUN, rx)
 
 
 def strap(pts, w=0.042, up=(0, 0, 1), colour=(0.20, 0.21, 0.17)):
@@ -919,7 +924,7 @@ finish(lamp, "GearLamps", ao=False)
 finish(g_, "HudGlass", ao=False)
 finish(cg, "CanopyIn", ao=False)
 cm = lambda v: [round(v[0] * 100, 2), round(-v[1] * 100, 2), round(v[2] * 100, 2)]      # noqa: E731
-json.dump({"eye": cm(L.EYE), "hud": cm(HC), "hud_up": [round(HU.x, 5), 0, round(HU.z, 5)], "hud_half": [gw * 100, gh * 100], "stick": cm(SB), "throttle": cm(TB)},
+json.dump({"eye": cm(L.EYE), "hud": cm(HC), "hud_up": [round(HU.x, 5), 0, round(HU.z, 5)], "hud_half": [gw * 100, gh * 100], "stick": cm(SB), "throttle": cm(TB), "mirrors": MIRRORS},
           open(os.path.join(OUT, "cockpit_parts.json"), "w"), indent=1)
 bpy.ops.wm.save_as_mainfile(filepath=os.path.join(OUT, "cockpit.blend"))
 
