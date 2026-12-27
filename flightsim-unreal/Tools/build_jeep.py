@@ -1,4 +1,4 @@
-"""Builds the jeep, its driver and the props of its course in Blender and exports one FBX per part.
+"""Builds the jeep, and the props of its course in Blender and exports one FBX per part.
 
 Run:  python Tools/make_jeep_textures.py
       blender -b -P Tools/build_jeep.py [-- --render [view,view]] [--noao] [--only Body,Wheel]
@@ -152,6 +152,9 @@ STEEL = Look("M_JeepParts", (0.50, 0.50, 0.49), .34, 1.0)
 ZINC = Look("M_JeepParts", (0.36, 0.36, 0.35), .5, .9)
 RIM = Look("M_JeepParts", (0.55, 0.54, 0.51), .42, .35)
 RED = Look("M_JeepParts", (0.45, 0.035, 0.02), .38)
+HOOK = Look("M_JeepParts", (0.23, 0.008, 0.006), .36, dust=.25)
+FLAP = Look("M_JeepParts", (0.016, 0.0155, 0.015), .80, dust=.75)
+GAP = Look("M_JeepParts", (0.004, 0.004, 0.004), .9, dust=.25)            # dark joint between two sheets
 OLIVE = Look("M_JeepParts", (0.075, 0.085, 0.040), .5)
 CARPET = Look("M_JeepParts", (0.030, 0.029, 0.027), .9, dust=1.3)
 ROPE = Look("M_JeepFabric", (0.42, 0.33, 0.20), .9)
@@ -573,13 +576,20 @@ def want(name):
 
 
 def body_dust(co, n):
-    """dust: the lower half, behind the wheels, everything that lies flat"""
-    low = 1 - sstep(-0.12, 0.34, co.z)
-    wheel = max(0.0, 1 - min(math.hypot(co.x - x, co.z - HUB) for x in (AX - .25, -AX - .25)) / .75)
-    flat = max(0.0, n.z) * .17
-    outside = 1 if abs(co.y) > .56 or co.x > 1.5 or co.x < -1.6 or co.z < -.1 else .45
-    v = (.47 * low + .46 * wheel * (abs(co.y) > .5) + flat + .09) * outside
-    return v + .10 * noise.noise(co * 3.1)
+    """dust and mud: thrown up and back by the wheels, along the sill, a little on what lies flat; inside only the floor"""
+    outside = abs(co.y) > .56 or co.x > 1.5 or co.x < -1.6 or co.z < -.1
+    low = 1 - sstep(-.13, .13, co.z)
+    k = 0.0
+    for x in (AX, -AX):
+        back, up = x - co.x, co.z - HUB                                                         # a fan behind the wheel, dense near it
+        d = math.hypot(back, up)
+        k = max(k, sstep(-.25, .45, back / max(d, .01)) * sstep(1.15, .38, d) * sstep(.42, .60, abs(co.y)))
+    v = .42 * low + .52 * k + .09 * max(0.0, n.z) + .05
+    if n.z < -.3 and co.z < .3:                                                                 # under wings and floor
+        v += .25
+    if not outside:
+        v = .40 * (1 - sstep(-.09, .02, co.z)) + .04
+    return v + .13 * noise.noise(co * 2.3) * (v > .1) + .05 * noise.noise(co * 7.0)
 
 
 # ------------------------------------------------------------------ body ---
@@ -615,7 +625,7 @@ def build_body():
     b.hull([(-.60, -.13, -.11), (.42, -.15, -.11), (.42, .15, -.11), (-.60, .13, -.11), (-.60, -.085, -.02), (.42, -.10, .03), (.42, .10, .03), (-.60, .085, -.02)], CARPET, .02, grid=.12)
 
     # ---- tub: outer skin with a rolled upper edge, door cut-outs, rear wheel arches
-    arch = [(-AX + .47 * math.cos(a), -.175 + .455 * math.sin(a)) for a in (math.pi * k / 14 for k in range(15))]
+    arch = [(-AX + .47 * math.cos(a), -.175 + .455 * math.sin(a)) for a in (math.pi * k / 24 for k in range(25))]
     arch = [(x, max(z, -.13)) for x, z in arch]
     top = [(-1.675, .44), (-.52, .44), (-.475, .425), (-.44, .38), (-.40, .20), (-.365, .125), (-.29, .085), (.27, .085), (.345, .125), (.38, .19), (.45, .44), (.475, .485), (.51, .50), (.60, .50)]
     prof = [(-1.675, -.13)] + arch[::-1] + [(.60, -.13)] + top[::-1]
@@ -645,16 +655,34 @@ def build_body():
     b.box(-1.712, -1.690, -.53, -.40, .33, .375, BLACK, .006)
     b.tube([(-1.715, -.42, .352), (-1.73, -.44, .352), (-1.73, -.51, .352)], .008, STEEL, 8)
 
+    # joints, hinges and fasteners of the sheets; the entry has a reinforced edge
+    for s in (1, -1):
+        y = s * (W + .0004)
+        for x, z0, z1 in ((.548, -.125, .425), (-.512, -.125, .405)):                             # cowl to tub, tub to rear quarter
+            b.box(x - .0022, x + .0022, min(y, y - s * .002), max(y, y + s * .0010), z0, z1, GAP, 0)
+            for k in range(6):
+                b.bolt((x - .022, y, z0 + .05 + (z1 - z0 - .10) * k / 5), (0, s, 0), PAINT, .0050, .0030)
+        for x0, x1, z in ((-1.64, -1.55, .395), (.565, .60, -.10)):            # folded bead along the sill
+            b.tube([(x0, y, z), (x1, y, z)], .0065, PAINT, 8)
+        for x in (.505, .505):
+            for z in (.18, .36):                                                                   # hinges for the doors that are not fitted
+                b.box(x - .030, x + .010, min(y, y + s * .007), max(y, y + s * .007), z - .021, z + .021, PAINT, .003)
+                b.tube([(x - .034, y + s * .008, z - .027), (x - .034, y + s * .008, z + .027)], .0085, PAINT, 12)
+                for dz in (-.011, .011):
+                    b.bolt((x - .008, y + s * .007, z + dz), (0, s, 0), ZINC, .0048, .0035)
+        b.lathe([(.040, 0), (.040, .004), (.034, .007), (.031, .004), (.030, -.004), (0, -.004)], PAINT, T((-1.42, y, .335)) @ (Matrix() if s > 0 else Matrix.Rotation(math.pi, 4, "Z")), 32) if s > 0 else None
+        b.lathe([(.024, -.003), (.025, .010), (.021, .015), (0, .016)], BLACK, T((-1.42, y, .335)), 24) if s > 0 else None      # fuel cap
+
     # ---- bonnet: one shell, closed to the sides; gap to the fixed sides below it
     rows = []
-    for i in range(19):
-        t = i / 18
+    for i in range(25):
+        t = i / 24
         x = .592 + (1.592 - .592) * t
         w = .605 - .125 * t
         dive = max(0.0, (x - 1.49) / .102) ** 2.4 * .055
         side = []
-        for a in range(6):                              # round shoulder, radius 6.5 cm
-            q = rad(90 * a / 5)
+        for a in range(9):                              # round shoulder, radius 5.5 cm
+            q = rad(90 * a / 8)
             side.append((w - .055 + .055 * math.cos(q), -.055 + .055 * math.sin(q)))
         half = [(w + .004, -.15), (w + .003, -.10)] + side + [(w - .055 - (w - .055) * k / 7, 0) for k in range(1, 8)]
         row = []
@@ -729,8 +757,8 @@ def build_body():
             b.skin([[(p[0], s * p[1], p[2]) for p in r] for r in rows_], look, sharp=45, **k)
 
     front = [(.625, -.13), (.70, .02), (.80, .17), (.90, .265), (1.0, .318), (1.10, .345), (1.25, .352), (1.40, .348), (1.52, .335), (1.62, .305), (1.695, .255), (1.735, .19), (1.75, .12)]
-    front = [tuple(p) for p in _spline(front, 2)]
-    crown = [(.46, .006), (.55, .006), (.66, .005), (.76, .002), (.815, -.003), (.838, -.011), (.847, -.025), (.848, -.045)]
+    front = [tuple(p) for p in _spline(front, 4)]
+    crown = [(.46, .006), (.52, .006), (.528, .0095), (.540, .0105), (.552, .0095), (.560, .006), (.66, .005), (.76, .002), (.800, -.001), (.822, -.0055), (.836, -.0125), (.844, -.022), (.847, -.033), (.848, -.046)]      # a pressed bead, a rolled edge
     sweep(front, crown, PAINT, solid=.005)
     apron = [p for p in front if p[0] > .95]
     b.plate([(.95, .02), (1.60, .02), (1.70, .09)] + apron[::-1], "xz", .462, .470, PAINT, .002, mirror=True, grid=.14, seg=1)
@@ -739,7 +767,7 @@ def build_body():
     rear = [(-AX + .555 * math.cos(a) * (1.0 if math.cos(a) > 0 else .96), -.185 + .53 * math.sin(a) ** .82) for a in (math.pi * (.03 + .94 * k / 24) for k in range(25))]
     rflare = [(W - .004, .020), (W + .012, .012), (.70, .006), (.80, .002), (.88, -.004), (.92, -.014), (.934, -.030), (.935, -.054), (.926, -.056)]
     sweep(rear, rflare, PLASTIC, solid=.005)
-    for path, ys in ((front[3:-3:4], .85), (rear[3:-3:4], .664)):
+    for path, ys in ((front[6:-6:8], .85), (rear[3:-3:4], .664)):
         for x, z in path:
             for s in (1, -1):
                 c = AX if x > 0 else -AX
@@ -751,7 +779,17 @@ def build_body():
     for k in range(9):
         b.box(-.40 + .075 * k, -.36 + .075 * k, .705, .765, -.166, -.160, RUBBER, 0, mirror=True)
     for x in (-.62 - .0, ):
-        b.box(-1.80, -1.788, .66, .90, -.42, -.06, RUBBER, .003, mirror=True, grid=.1)
+        for s in (1, -1):                                                                        # hangs from a steel strip, bends back at the bottom, ribs across
+            rows_ = []
+            for k in range(13):
+                t = k / 12
+                wid = .118 - .030 * max(0.0, (t - .86) / .14) ** 2
+                dx = -.050 * t * t - .006 * math.sin(t * 5)
+                rows_.append([(-1.790 + dx - .012 * (1 - (2 * u - 1) ** 2) * t + (.0025 if k % 3 == 1 and 1 < k < 11 else 0), s * (.780 + (2 * u - 1) * wid), -.055 - .36 * t) for u in (0, .1, .3, .5, .7, .9, 1)])
+            b.skin(rows_, FLAP, solid=.006, sharp=40)
+            b.box(-1.800, -1.782, s * .780 - .122, s * .780 + .122, -.078, -.052, BLACK, .003)
+            for y in (-.09, 0, .09):
+                b.bolt((-1.800, s * .780 + y, -.065), (-1, 0, 0), ZINC, .0065)
 
     # ---- front bumper with winch, shackles, plate
     b.plate(rrect(0, -.055, 1.56, .135, .02), "yz", 1.755, 1.785, BLACK, .006, grid=.3, seg=1, holes=[rrect(0, -.045, .26, .055, .02, 3)] + [rrect(s * .60, -.055, .10, .03, .014, 3) for s in (1, -1)])
@@ -780,7 +818,7 @@ def build_body():
     b.box(-1.81, -1.74, -.76, .76, -.125, -.005, BLACK, .012, grid=.15)
     for s in (1, -1):
         b.hull([(-1.80, s * .70, -.125), (-1.62, s * .70, -.125), (-1.62, s * .80, -.125), (-1.77, s * .80, -.125), (-1.80, s * .70, -.005), (-1.62, s * .70, -.005), (-1.62, s * .80, -.005), (-1.77, s * .80, -.005)], BLACK, .012)
-        b.tube([(-1.812, s * .50 - .03, -.07), (-1.845, s * .50 - .03, -.075), (-1.86, s * .50, -.078), (-1.845, s * .50 + .03, -.075), (-1.812, s * .50 + .03, -.07)], .010, RED, 10)
+        b.tube([(-1.812, s * .50 - .03, -.07), (-1.845, s * .50 - .03, -.075), (-1.86, s * .50, -.078), (-1.845, s * .50 + .03, -.075), (-1.812, s * .50 + .03, -.07)], .011, HOOK, 12)
         b.box(-1.718, -1.690, s * .555 - .052, s * .555 + .052, .085, .300, PLASTIC, .010)
         b.box(-1.725, -1.69, s * .555 - .045, s * .555 + .045, .015, .072, PLASTIC, .006)
         # triangular reflector stays
@@ -824,8 +862,8 @@ def build_body():
         b.lathe([(.013, 0), (.013, .010), (.008, .016), (0, .016)], PLASTIC, T(ws(piv.y, .034, .014)) @ nrm.to_track_quat("Y", "Z").to_matrix().to_4x4(), 12)
         b.tube([a0, a0 + (a1 - a0) * .5 + nrm * .010, a1], [.0065, .005, .004], PLASTIC, 6)
         b.tube([ws(piv.y - .10, .083, .016), ws(piv.y - .53, .094, .016)], [.0055, .0055], RUBBER, 6)
-    b.box(-.012, .012, -.115, .115, -.030, .030, PLASTIC, .009, m=T(ws(0, H - .105, -.075)) @ Matrix.Rotation(rad(-6), 4, "Y") @ Matrix.Rotation(rad(-14), 4, "Z"))
-    mm = T(ws(0, H - .105, -.075)) @ Matrix.Rotation(rad(-6), 4, "Y") @ Matrix.Rotation(rad(-14), 4, "Z")
+    b.box(-.012, .012, -.115, .115, -.030, .030, PLASTIC, .009, m=T(ws(0, H - .105, -.075)) @ Matrix.Rotation(rad(-17.5), 4, "Z") @ Matrix.Rotation(rad(-8), 4, "Y"))
+    mm = T(ws(0, H - .105, -.075)) @ Matrix.Rotation(rad(-17.5), 4, "Z") @ Matrix.Rotation(rad(-8), 4, "Y")
     b.picture([mm @ Vector(p) for p in ((-.0125, .108, -.024), (-.0125, -.108, -.024), (-.0125, -.108, .024), (-.0125, .108, .024))], (0, 0, 1, 1), MIRRORL)
     b.tube([ws(0, H - .03, -.012), ws(0, H - .08, -.06)], .006, PLASTIC, 8)
 
@@ -866,7 +904,17 @@ def build_body():
     b.plate(pod, "yz", DX + .003, .43, PLASTIC, .006)
     b.plate(rrect(DY, DZ + .006, .392, .200, .055, 6), "yz", DX - .040, DX + .02, PLASTIC, .004, holes=[rrect(DY, DZ, .352, .166, .040, 6)])
     b.picture([(DX, DY + .16, DZ - .08), (DX, DY - .16, DZ - .08), (DX, DY - .16, DZ + .08), (DX, DY + .16, DZ + .08)], "dials", ATLASL.with_(rough=.35, metal=.35))
+    for y in (DY + .08, DY - .08):                                                             # turned rings around the dials
+        b.lathe([(.0735, .002), (.0740, -.004), (.0765, -.0075), (.0790, -.006), (.0800, .000), (.0800, .004)], STEEL.with_(colour=(.42, .42, .41), rough=.22, dust=0), T((DX - .001, y, DZ)) @ RX, 56)
+    for y, z in ((DY + .168, DZ + .066), (DY - .168, DZ + .066), (DY + .168, DZ - .066), (DY - .168, DZ - .066)):
+        b.bolt((DX - .0005, y, z), (-1, 0, 0), BLACK, .0034, .002)
+    for k in range(66):                                                                        # stitches along the padding
+        y = -.590 + 1.18 * k / 65
+        if abs(y - DY) > .20:
+            b.box(.3588, .3612, y - .0050, y + .0050, .4972, .4992, ROPE.with_(mat="M_JeepParts", colour=(.10, .065, .030), dust=.2), 0)
     XF = .3895
+    for y, z in ((-.180, .440), (-.560, .440), (-.180, .280), (-.560, .280), (.112, .440), (.545, .300)):
+        b.bolt((XF + .001, y, z), (-1, 0, 0), BLACK, .0040, .0026)
     for i in range(2):                                                                       # small round instruments
         y = .035 - .0 - i * .092
         u0, v0, u1, v1 = region("small")
@@ -900,7 +948,11 @@ def build_body():
     b.tube([q + Vector((0, .03, 0)), q + Vector((-.012, .115, .012)), q + Vector((-.016, .150, .016))], [.005, .0055, .008], PLASTIC, 8)
     b.tube([q + Vector((0, -.03, 0)), q + Vector((-.012, -.115, .012)), q + Vector((-.016, -.145, .014))], [.005, .0055, .008], PLASTIC, 8)
     # folded map and a hand radio on the passenger's side of the padding
-    b.picture([(.375, -.13, .5085), (.375, -.33, .5075), (.485, -.30, .5055), (.485, -.10, .5075)], "map", ATLASL.with_(rough=.9, dust=0, colour=(.72, .68, .58)), sub=(0, 0, .5, 1))
+    for k in range(4):                                                                        # four folds, the paper stands up between them
+        xa, xb = .368 + .030 * k, .368 + .030 * (k + 1)
+        za, zb = (.5075, .5150) if k % 2 == 0 else (.5150, .5075)
+        c = [(xa, .092 - .02 * k / 4, za), (xa, -.108 - .02 * k / 4, za), (xb, -.108 - .02 * (k + 1) / 4, zb), (xb, .092 - .02 * (k + 1) / 4, zb)]
+        b.picture(c, "map", ATLASL.with_(rough=.9, dust=0, colour=(.72, .68, .58)), sub=(0, k / 4, .5, (k + 1) / 4))
     # pedals, levers
     for y, w in ((.17, .032), (.30, .038), (.42, .034)):
         b.tube([(.50, y, .16), (.40, y, -.02)], .009, BLACK, 8)
@@ -996,7 +1048,7 @@ def build_body():
         mm = T((.497, s * .800, .665)) @ Matrix.Rotation(rad(-12 * s if s > 0 else 20), 4, "Z") @ Matrix.Rotation(rad(-3), 4, "Y")
         b.box(-.004, .036, -.085, .085, -.062, .062, PLASTIC, .016, seg=3, m=mm)
         c = [mm @ Vector((-.0048, y, z)) for y, z in ((.074, -.051), (-.074, -.051), (-.074, .051), (.074, .051))]
-        b.picture(c, (0, 0, 1, 1), MIRRORL)
+        b.picture(c, (1, 0, 2, 1), MIRRORL)
 
     # ---- decals: along the bonnet's sides, compass on the sill in front of the rear wheels
     for s in (1, -1):
@@ -1162,23 +1214,27 @@ def build_spring():
 # ------------------------------------------------------------------ steering wheel, turns around its own X axis ---
 def build_steering():
     st = Part("Steering")
-    n = 72
+    n = 96
     ring, r = [], []
     for k in range(n):
         a = 2 * math.pi * k / n
         ring.append((0, .185 * math.cos(a), .185 * math.sin(a)))
-        r.append(.0148 + .0011 * math.cos(k * 2 * math.pi / 4))                               # finger grips
+        r.append(.0150)
     grip = Look("M_JeepParts", (.034, .024, .018), .48, dust=.5)
-    st.tube(ring, r, grip, 10, closed=True)
-    st.tube([(p[0] - .0, p[1] * (.185 - .0149) / .185, p[2] * (.185 - .0149) / .185) for p in ring[::2]], .0016, ROPE.with_(mat="M_JeepParts"), 4, closed=True)
+    st.tube(ring, r, grip, 18, closed=True)
+    for a, k in ((a, k) for a in (0, 180, 270) for k in (-1, 1)):                                # leather ends in a seam beside each spoke
+        c, s_ = math.cos(rad(a + 7 * k)), math.sin(rad(a + 7 * k))
+        t_ = Vector((0, -s_, c))
+        q_ = Vector((0, .185 * c, .185 * s_))
+        st.tube([q_ + Vector((math.sin(rad(b_)), math.cos(rad(b_)) * c, math.cos(rad(b_)) * s_)) * .0160 for b_ in range(0, 360, 20)], .0010, grip.with_(colour=(.016, .012, .010)), 5, closed=True)
     for a in (0, 180, 270):
         c, s_ = math.cos(rad(a)), math.sin(rad(a))
         q = lambda x, d, e: (x, d * c - e * s_, d * s_ + e * c)      # noqa: E731
         for e in (-.011, .011):
             st.tube([q(.022, .040, e * 1.3), q(.010, .11, e * .9), q(.002, .176, e)], .0042, STEEL.with_(rough=.28), 8)
         st.skin([[q(.0215, .04, -.012), q(.0215, .04, .012)], [q(.0095, .11, -.009), q(.0095, .11, .009)], [q(.002, .176, -.010), q(.002, .176, .010)]], STEEL.with_(rough=.28), solid=.003)
-    st.lathe([(0, .045), (.044, .045), (.050, .035), (.050, .010), (.046, .002), (.034, -.006), (.030, -.012), (0, -.014)], PLASTIC, RX, 28)
-    st.disc((-.0148, 0, 0), (-1, 0, 0), .026, "logo", ATLASL.with_(rough=.3), .001, 24)
+    st.lathe([(0, .045), (.044, .045), (.050, .035), (.050, .010), (.046, .002), (.034, -.006), (.030, -.012), (0, -.014)], PLASTIC, RX, 48)
+    st.disc((-.0148, 0, 0), (-1, 0, 0), .026, "logo", ATLASL.with_(rough=.3), .001, 36)
     for k in range(6):
         a = 2 * math.pi * k / 6 + .3
         st.bolt((-.0042, .036 * math.cos(a), .036 * math.sin(a)), (-1, 0, 0), STEEL, .0046, .0035)
@@ -1267,38 +1323,7 @@ for name, fn in (("Body", build_body), ("Glass", build_glass), ("Lamps", build_l
         obs[name] = fn()
 for k, v in sorted(STAT.items(), key=lambda q: -q[1])[:45]:
     print("STAT", k, v, open(__file__, encoding="utf-8").read().splitlines()[k - 1].strip()[:110])
-if not ONLY or "Driver" in ONLY:
-    import jeep_driver
-    obs["Driver"], obs["Arms"] = jeep_driver.build(globals())
 print("steering at", tuple(SW), "tilt deg", math.degrees(TILT), "dials", DX, DY, DZ, "+-0.08")
-
-
-def pose_arms():
-    """the same as UJeepRig::PoseArms"""
-    hand, fore, upper = obs["Arms"]
-    SHOULDER, UPPER, FORE = ARM["shoulder"], ARM["up"], ARM["fore"]
-    axis = Vector((math.cos(TILT), 0, -math.sin(TILT)))
-    vup = Vector((math.sin(TILT), 0, math.cos(TILT)))
-    th = rad(68)
-    out = Vector((0, 1, 0)) * math.sin(th) + vup * math.cos(th)
-    along = (vup - out * vup.dot(out)).normalized()
-    m = Matrix((axis, along, out)).transposed()
-    grip = SW + out * .185
-    hand.matrix_world = Matrix.Translation(grip) @ m.to_4x4()
-    wrist = grip + m @ ARM["wrist"]
-    d = wrist - SHOULDER
-    L = min(d.length, UPPER + FORE - .002)
-    c = (UPPER ** 2 + L ** 2 - FORE ** 2) / (2 * UPPER * L)
-    pole = Vector((-.55, .75, -.80))
-    pole = (pole - d.normalized() * pole.dot(d.normalized())).normalized()
-    elbow = SHOULDER + d.normalized() * UPPER * c + pole * UPPER * math.sqrt(max(0, 1 - c * c))
-    print("arm reach", round(d.length, 3), "elbow", [round(v, 3) for v in elbow])
-    upper.matrix_world = Matrix.Translation(SHOULDER) @ (elbow - SHOULDER).to_track_quat("X", "Z").to_matrix().to_4x4()
-    fore.matrix_world = Matrix.Translation(wrist) @ (wrist - elbow).to_track_quat("X", "Z").to_matrix().to_4x4()
-    for o in (hand, fore, upper):
-        q = o.copy()
-        bpy.context.collection.objects.link(q)
-        q.matrix_world = Matrix.Translation((0, 2 * DY, 0)) @ Matrix.Scale(-1, 4, (0, 1, 0)) @ o.matrix_world
 
 
 if RENDER:
@@ -1323,8 +1348,6 @@ if RENDER:
     if "Needle" in obs:
         obs["Needle"].location = (.332, .40, .485)
         put(obs["Needle"], (.332, .24, .485), (rad(60), 0, 0))
-    if "Arms" in obs:
-        pose_arms()
     bpy.ops.mesh.primitive_plane_add(size=80, location=(0, 0, GROUND))
     for m in bpy.data.materials:                                                                # the game does not draw the back of a face: magenta here
         if m.use_nodes and m.name.startswith("M_Jeep") and m.name not in ("M_JeepGlass", "M_JeepSigns"):

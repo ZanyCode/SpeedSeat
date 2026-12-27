@@ -1,9 +1,12 @@
 #include "JeepRig.h"
 #include "JeepModel.h"
 #include "JeepSound.h"
+#include "Components/SceneCaptureComponent2D.h"
 #include "Components/SpotLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
+#include "Engine/TextureRenderTarget2D.h"
+#include "HAL/IConsoleManager.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "ProceduralMeshComponent.h"
 
@@ -32,6 +35,7 @@ namespace
 	constexpr float RimRadius = 18.5f, HoldDeg = 68.f, SlipDeg = 52.f;      // hands: angle from the top of the wheel, how far they go along with it
 	const FVector Shoulder(-27.61f, -50.35f, 59.34f);                          // left
 	constexpr float UpperArmLength = 24.80f, ForearmLength = 27.62f;
+	constexpr float BehindFov = 100.f;       // the still pictures T_Jeep_RearIn and T_Jeep_RearOut were taken with it too
 }
 
 UJeepRig::UJeepRig()
@@ -103,12 +107,57 @@ void UJeepRig::Build()
 	Sound->RegisterComponent();
 }
 
+void UJeepRig::UpdateMirrors(bool bCockpitView)
+{
+	if (!Mirror) return;
+	static const auto* Quality = IConsoleManager::Get().FindConsoleVariable(TEXT("sg.ReflectionQuality"));
+	const bool bLive = bCockpitView && Quality && Quality->GetInt() >= 2;
+	if (bLive && Behind.Num() == 0)
+	{
+		for (int32 I = 0; I < 2; ++I)
+		{
+			UTextureRenderTarget2D* Picture = NewObject<UTextureRenderTarget2D>(this);
+			Picture->ClearColor = FLinearColor::Black;
+			Picture->AddressX = Picture->AddressY = TA_Clamp;
+			Picture->InitCustomFormat(I ? 384 : 512, I ? 216 : 288, PF_FloatRGBA, true);
+			USceneCaptureComponent2D* C = NewObject<USceneCaptureComponent2D>(GetOwner());
+			C->SetupAttachment(Sprung);
+			C->SetRelativeLocationAndRotation((I ? FVector(-235.f, -30.f, 75.f) : FVector(21.f, 0.f, 97.f)) - FVector(0.f, 0.f, LeanAt), FRotator(0.f, 180.f, 0.f));
+			C->FOVAngle = BehindFov;
+			C->TextureTarget = Picture;
+			C->CaptureSource = SCS_SceneColorHDRNoAlpha;
+			C->bCaptureEveryFrame = C->bCaptureOnMovement = false;
+			C->bAlwaysPersistRenderingState = false;
+			C->LODDistanceFactor = 2.f;
+			C->MaxViewDistanceOverride = 120000.f;
+			// a picture of a few centimetres: sun, sky and surfaces are enough
+			C->ShowFlags.SetLumenGlobalIllumination(false);
+			C->ShowFlags.SetLumenReflections(false);
+			C->ShowFlags.SetScreenSpaceReflections(false);
+			C->ShowFlags.SetAmbientOcclusion(false);
+			C->ShowFlags.SetContactShadows(false);
+			C->ShowFlags.SetVolumetricFog(false);
+			C->ShowFlags.SetMotionBlur(false);
+			C->ShowFlags.SetBloom(false);
+			if (DustMesh) C->HideComponent(DustMesh);          // a wall of dust in every mirror
+			C->RegisterComponent();
+			Behind.Add(C);
+			Mirror->SetTextureParameterValue(I ? TEXT("RearOut") : TEXT("RearIn"), Picture);
+		}
+	}
+	if (Behind.Num()) Mirror->SetScalarParameterValue(TEXT("Live"), bLive ? 1.f : 0.f);
+	if (!bLive) return;
+	Behind[NextBehind]->CaptureSceneDeferred();
+	NextBehind = 1 - NextBehind;
+}
+
 void UJeepRig::SetShown(bool bShow)
 {
 	if (bShow && Parts.Num() == 0) Build();
 	for (UStaticMeshComponent* C : Parts) C->SetHiddenInGame(!bShow);
 	if (DustMesh) DustMesh->SetHiddenInGame(!bShow);
 	if (PrintMesh) PrintMesh->SetHiddenInGame(!bShow);
+	if (ShadeMesh) ShadeMesh->SetHiddenInGame(!bShow);
 	if (Puffs.Num()) ClearTrail();
 	if (!bShow) for (USpotLightComponent* L : Beams) L->SetVisibility(false);
 	if (Sound)
@@ -189,11 +238,8 @@ void UJeepRig::Animate(float Dt, const FJeepModel& M, bool bCockpitView, float N
 	if (bCockpitView) Lean = Goal;
 	else if (Dt > 0.f) Lean = FMath::Vector2DInterpTo(Lean, Goal, Dt, 5.f);
 	Sprung->SetRelativeRotation(FRotator(Lean.X, 0.f, -Lean.Y));
-	if (Mirror)
-	{
-		const FVector Fwd = GetForwardVector();
-		Mirror->SetVectorParameterValue(TEXT("Heading"), FLinearColor(Fwd.X, Fwd.Y, GroundKind[1] == 2 ? 1.f : 0.f, 0.f));
-	}
+	UpdateMirrors(bCockpitView);
+	if (Parts[Steering]->ForcedLodModel != (bCockpitView ? 1 : 0)) Parts[Steering]->SetForcedLodModel(bCockpitView ? 1 : 0);      // 40 cm in front of the eye
 	Parts[Steering]->SetRelativeRotation(FRotator(SteeringTilt, 0.f, 0.f).Quaternion() * FRotator(0.f, 0.f, Turn).Quaternion());
 	Parts[NeedleSpeed]->SetRelativeRotation(FRotator(0.f, 0.f, -120.f + 240.f * FMath::Clamp(FMath::Abs(M.SpeedKmh()) / 160.f, 0.f, 1.f)));
 	Parts[NeedleRpm]->SetRelativeRotation(FRotator(0.f, 0.f, -120.f + 240.f * FMath::Clamp(M.EngineRpm / 6000.f, 0.f, 1.f)));

@@ -5,6 +5,7 @@
 #include "Camera/PlayerCameraManager.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
+#include "HAL/IConsoleManager.h"
 #include "Kismet/GameplayStatics.h"
 #include "Materials/MaterialInterface.h"
 #include "ProceduralMeshComponent.h"
@@ -70,7 +71,53 @@ void UJeepRig::BuildTrail()
 		}
 	}
 	PrintMesh = MakeMesh(this, TEXT("JeepPrints"), TEXT("M_JeepTyreTrack"), NumPrints * 4, Tris);
+	ShadeMesh = MakeMesh(this, TEXT("JeepShade"), TEXT("M_JeepShade"), 4, { 0, 1, 2, 0, 2, 3 });
+	ShadeMesh->SetTranslucentSortPriority(-1);          // under the dust and over the prints
 	Puffs.SetNum(NumPuffs);
+}
+
+void UJeepRig::WriteShade(const FJeepModel& M)
+{
+	// one card through the four points where the tyres stand; the material knows where body and tyres are (metres in the UV)
+	const FTransform T = GetComponentTransform();
+	const float X = FJeepModel::AxleX * 100.f, Y = FJeepModel::TrackY * 100.f;
+	FVector Foot[4];
+	float Down = 0.f;
+	for (int32 W = 0; W < 4; ++W)
+	{
+		Foot[W] = T.TransformPosition(FVector(W < 2 ? X : -X, W % 2 ? Y : -Y, -(FJeepModel::HubTop + M.WheelDrop[W] + FJeepModel::WheelR) * 100.f));
+		if (M.WheelDown[W]) Down += 0.25f;
+	}
+	static const auto* Quality = IConsoleManager::Get().FindConsoleVariable(TEXT("sg.ShadowQuality"));
+	// the coarse shadow map of Niedrig tears the car's shadow into loose spots: there the card paints it, as long as the car stands on its wheels
+	const bool bLow = Quality && Quality->GetInt() <= 0, bPaint = bLow && Down >= 0.5f && M.WaterDepth <= 0.f;
+	for (UStaticMeshComponent* C : Parts)
+	{
+		if (!C) continue;
+		if (bPaint && C->CastShadow) { C->SetCastShadow(false); Unshaded.Add(C); }
+	}
+	if (!bPaint && Unshaded.Num())
+	{
+		for (UStaticMeshComponent* C : Unshaded) if (C) C->SetCastShadow(true);
+		Unshaded.Reset();
+	}
+	const float Strength = (M.WaterDepth > 0.f ? 0.f : Down) * (bLow ? 1.f : 0.6f);
+	const FVector2D Ahead = FVector2D(T.GetUnitAxis(EAxis::X)).GetSafeNormal();
+	const FVector Mid = (Foot[0] + Foot[1] + Foot[2] + Foot[3]) * 0.25, Along = (Foot[0] + Foot[1] - Foot[2] - Foot[3]) / (4.0 * X), Across = (Foot[1] + Foot[3] - Foot[0] - Foot[2]) / (4.0 * Y);
+	const FVector Up = FVector::CrossProduct(Along, Across).GetSafeNormal() * 1.2;
+	TArray<FVector> Pos, Nrm;
+	TArray<FVector2D> Uv, Heading;
+	TArray<FLinearColor> Col;
+	const FVector2D Size = bPaint ? FVector2D(3.6, 2.8) : FVector2D(2.4, 1.5);
+	for (const FVector2D& Corner : { FVector2D(1, -1), FVector2D(1, 1), FVector2D(-1, 1), FVector2D(-1, -1) })
+	{
+		const FVector2D C = Corner * Size;
+		Pos.Add(Mid + (Along * C.X + Across * C.Y) * 100.0 + Up);
+		Uv.Add(C);
+		Heading.Add(Ahead);
+		Col.Add(FLinearColor(bPaint ? 1.f : 0.f, 1.f, 1.f, Strength));
+	}
+	ShadeMesh->UpdateMeshSection_LinearColor(0, Pos, Nrm, Uv, Heading, TArray<FVector2D>(), TArray<FVector2D>(), Col, TArray<FProcMeshTangent>(), false);
 }
 
 void UJeepRig::ClearTrail()
@@ -97,6 +144,7 @@ void UJeepRig::Puff(const FVector& At, const FVector& Vel, const FLinearColor& T
 
 void UJeepRig::UpdateTrail(float Dt, const FJeepModel& M)
 {
+	if (ShadeMesh) WriteShade(M);
 	if (!DustMesh || !PrintMesh || Dt <= 0.f) return;
 	const FTransform T = GetComponentTransform();
 	const FVector Up = T.GetUnitAxis(EAxis::Z);

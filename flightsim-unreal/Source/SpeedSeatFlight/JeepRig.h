@@ -11,6 +11,7 @@ class USpotLightComponent;
 class UJeepSynth;
 class UProceduralMeshComponent;
 class UMaterialInstanceDynamic;
+class USceneCaptureComponent2D;
 
 /** The jeep's 3D model (Tools/build_jeep.py): wheels, axles and springs follow the driving model, the dials and the steering
  *  wheel work, the driver's hands hold the wheel, headlights at night, dust and tyre prints (JeepTrail.cpp). Also owns its sound. */
@@ -35,6 +36,11 @@ private:
 	UPROPERTY(Transient) TArray<TObjectPtr<USpotLightComponent>> Beams;
 	UPROPERTY(Transient) TObjectPtr<USceneComponent> Sprung;        // everything that rests on the springs
 	UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> Mirror;
+	/** What the mirrors show from the seat: [0] behind the inside mirror, [1] behind the car for the ones on the doors. Small and by
+	 *  turns, one per picture; not on Niedrig and Mittel, there the mirrors keep their still pictures. */
+	UPROPERTY(Transient) TArray<TObjectPtr<USceneCaptureComponent2D>> Behind;
+	int32 NextBehind = 0;
+	void UpdateMirrors(bool bCockpitView);
 	FVector LastVel = FVector::ZeroVector;
 	FVector2D Lean = FVector2D::ZeroVector;        // degrees: nose up, to the right
 	void Build();
@@ -53,10 +59,13 @@ private:
 	bool bTrailMoved = false, bDustShown = false;
 	UPROPERTY(Transient) TObjectPtr<UProceduralMeshComponent> DustMesh;
 	UPROPERTY(Transient) TObjectPtr<UProceduralMeshComponent> PrintMesh;
+	UPROPERTY(Transient) TArray<TObjectPtr<UStaticMeshComponent>> Unshaded;      // cast no shadow while the card paints it
+	UPROPERTY(Transient) TObjectPtr<UProceduralMeshComponent> ShadeMesh;      // the dark ground under the car and the tyres
 	void BuildTrail();
 	void ClearTrail();
 	void UpdateTrail(float Dt, const FJeepModel& M);
 	void Puff(const FVector& At, const FVector& Vel, const FLinearColor& Tint, float Size, float Life, float Alpha, bool bGrit);
 	void Print(int32 Side, const FVector& Foot, const FVector& Up, bool bDown);
 	void WritePrints();
+	void WriteShade(const FJeepModel& M);
 };

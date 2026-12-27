@@ -23,10 +23,10 @@ MEL, EAL, AT, P = unreal.MaterialEditingLibrary, unreal.EditorAssetLibrary, unre
 MUL, ADD, SUB = unreal.MaterialExpressionMultiply, unreal.MaterialExpressionAdd, unreal.MaterialExpressionSubtract
 C1, C2, C3, C4 = (getattr(unreal.CustomMaterialOutputType, f"CMOT_FLOAT{k}") for k in range(1, 5))
 
-LODS = {   # share of the triangles and screen size of LOD 0, 1, 2, ...; outlines near the eye (rims, hub, hands, face) are never thinned out
-    "Body": ((0.44, 1.0), (0.24, 0.38), (0.09, 0.14), (0.03, 0.05)), "Wheel": ((1.0, 1.0), (0.60, 0.17), (0.22, 0.07), (0.08, 0.025)),
-    "Driver": ((0.50, 1.0), (0.30, 0.22), (0.12, 0.09), (0.05, 0.03)), "Hand": ((1.0, 1.0), (0.35, 0.13), (0.10, 0.03)), "Steering": ((1.0, 1.0), (0.45, 0.20), (0.15, 0.06)),      # from outside hands and wheel show their second step
-    "Forearm": ((1.0, 1.0), (0.35, 0.16), (0.12, 0.04)), "UpperArm": ((1.0, 1.0), (0.35, 0.16), (0.12, 0.04)), "Lamps": ((0.55, 1.0), (0.22, 0.20)),
+LODS = {   # share of the triangles and screen size of LOD 0, 1, 2, ...; outlines near the eye (rims, hub) are never thinned out
+    "Body": ((0.45, 1.0), (0.20, 0.38), (0.09, 0.14), (0.03, 0.05)), "Wheel": ((1.0, 1.0), (0.60, 0.17), (0.22, 0.07), (0.08, 0.025)),
+    "Steering": ((1.0, 1.0), (0.28, 0.20), (0.15, 0.06)),      # from outside the wheel shows its second step
+    "Lamps": ((0.55, 1.0), (0.22, 0.20)),
     "Axle": ((0.80, 1.0), (0.30, 0.15)), "Spring": ((1.0, 1.0), (0.30, 0.10)),
 }
 
@@ -114,8 +114,8 @@ def dusty(name, T, coat=False, normal=None, bump=1.0, wood=False):
         B.out(m, code(m, C3, f"return normalize(float3(N.xy * {bump:.2f} * (1 - D * .7), N.z));", -600, 1100, N=(n, "RGB"), D=d), P.MP_NORMAL)
     if coat:
         m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_CLEAR_COAT)
-        B.out(m, code(m, C1, "return saturate(.62 - D * 1.1);", -600, 700, D=d), P.MP_CUSTOM_DATA0)
-        B.out(m, code(m, C1, "return saturate(.16 + G.g * .14 + G.b * .25 + D * .5);", -600, 800, G=(g, "RGB"), D=d), P.MP_CUSTOM_DATA1)
+        B.out(m, code(m, C1, "return saturate(.95 - D * 1.2);", -600, 700, D=d), P.MP_CUSTOM_DATA0)
+        B.out(m, code(m, C1, "return saturate(.055 + G.g * .07 + G.b * .16 + D * .5);", -600, 800, G=(g, "RGB"), D=d), P.MP_CUSTOM_DATA1)
     return done(m)
 
 
@@ -161,29 +161,65 @@ def glass(name, T):
 
 
 def mirror(name, T):
-    """No second view of the world (too dear). The sky comes from the sky light, trees and grass from a picture around the jeep; on the
-    course the track behind the car is worked out from the place where the mirrored ray meets the ground (Heading: UJeepRig)."""
+    """Shows a picture taken backwards from the car (100 degrees wide), laid on the glass left to right like a mirror
+    that is set for the driver, with the horizon above its middle. On Hoch it is a live one from
+    UJeepRig::UpdateMirrors (RearIn, RearOut, Live = 1), otherwise a still picture taken in the game. Doors: u from 1 to 2."""
     m = material(name)
-    r = B.expr(m, unreal.MaterialExpressionReflectionVectorWS, -1400, 0)
-    h = B.expr(m, unreal.MaterialExpressionVectorParameter, -1400, 300)
-    h.set_editor_property("parameter_name", "Heading")
-    h.set_editor_property("default_value", unreal.LinearColor(1, 0, 0, 0))
-    uv = code(m, C2, "float3 r = normalize(R); return float2(atan2(r.y, r.x) / 6.2832 * 2, saturate((20 - degrees(asin(r.z))) / 60));", -1200, 0, R=r)
-    t = B.sample(m, T["T_Jeep_Mirror"], uv, -1000, 0)
-    t.set_editor_property("mip_value_mode", unreal.TextureMipValueMode.TMVM_MIP_LEVEL)
-    MEL.connect_material_expressions(B.const(m, 0.0, -1200, 200), "", t, "MipValue")
-    wp = B.expr(m, unreal.MaterialExpressionWorldPosition, -1400, 500)
-    spot = code(m, C4, """float3 r = normalize(R); float down = max(-r.z, .004); float2 g = r.xy / down * 1.35, f = normalize(H.xy + .0001);
-return float4(dot(g, f), dot(g, float2(-f.y, f.x)), length(g), H.z * step(.004, -r.z));""", -1100, 400, R=r, H=h)      # metres along, across, away; on the course
-    grain = B.sample(m, T["T_Jeep_Grunge"], code(m, C2, "return float2(P.x * .06 + dot(W.xy, W.xy) * 0, P.y * .17);", -850, 600, P=spot, W=wp), -650, 600, linear=True)
-    land = code(m, C3, """float bend = P.x * P.x * .0016;
-float on = P.w * (1 - smoothstep(8.0, 10.0, abs(P.y + bend) + G.g * 1.4)) * smoothstep(110, 70, P.z);
-float ruts = .82 + .30 * G.r - .16 * exp(-pow((abs(P.y) - .8) / .22, 2));
-return lerp(T, float3(.150, .105, .080) * ruts * (.75 + .5 * G.b), on);""", -350, 300, T=(t, "RGB"), P=spot, G=(grain, "RGB"))
-    B.out(m, code(m, C3, "return .80 * (1 - A);", -500, 0, A=(t, "A")), P.MP_BASE_COLOR)
-    B.out(m, B.const(m, 1.0, -500, 100), P.MP_METALLIC)
-    B.out(m, B.const(m, 0.05, -500, 200), P.MP_ROUGHNESS)
-    B.out(m, code(m, C3, "return T * A * 1.5 * D;", -100, 300, T=land, A=(t, "A"), D=B.day_factor(m, -900, 900, 0.02)), P.MP_EMISSIVE_COLOR)
+    live = B.expr(m, unreal.MaterialExpressionScalarParameter, -1500, 600)
+    live.set_editor_property("parameter_name", "Live")
+    uv = code(m, C2, """float2 q = frac(S) - .5; bool door = S.x >= 1;
+return float2(.5 - q.x * (door ? .44 : .66), (door ? .55 : .52) + q.y * (door ? .52 : .27));""", -1200, 0, S=coords(m, 0, -1500, 0))
+    pic = []
+    for k, n in enumerate(("RearIn", "RearOut")):
+        t = B.expr(m, unreal.MaterialExpressionTextureSampleParameter2D, -900, 300 * k)
+        t.set_editor_property("parameter_name", n)
+        t.set_editor_property("texture", T["T_Jeep_" + n])
+        MEL.connect_material_expressions(uv, "", t, "UVs")
+        pic.append(t)
+    seen = code(m, C3, """float3 t = lerp(A, B, step(1.0, S.x));
+float2 e = abs(frac(S) - .5) * 2; float rim = smoothstep(1.0, .93, max(e.x, e.y));        // the glass is ground at its edge
+return lerp(t * 1.5 * D, t, L) * .86 * lerp(.35, 1, rim);""", -400, 0, A=(pic[0], "RGB"), B=(pic[1], "RGB"), S=coords(m, 0, -900, 700), L=live, D=B.day_factor(m, -900, 900, 0.02))
+    B.out(m, B.const(m, 0.004, -400, 200), P.MP_BASE_COLOR)
+    B.out(m, B.const(m, 0.08, -400, 300), P.MP_ROUGHNESS)
+    B.out(m, B.const(m, 0.35, -400, 400), P.MP_SPECULAR)
+    B.out(m, seen, P.MP_EMISSIVE_COLOR)
+    return done(m)
+
+
+def shade(name, T):
+    """the ground under the car gets less light from the sky, least where the tyres stand; UV = metres, vertex alpha = strength (JeepTrail.cpp)"""
+    m = material(name)
+    m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MODULATE)
+    m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
+    m.set_editor_property("two_sided", True)
+    vc = B.expr(m, unreal.MaterialExpressionVertexColor, -900, 300)
+    B.out(m, code(m, C3, """float2 q = abs(P), o = q - float2(1.45, .52);
+float body = 1 - smoothstep(-.45, .55, length(max(o, 0)) + min(max(o.x, o.y), 0));
+float2 w = (q - float2(1.22, .78)) / float2(.26, .19);
+float dark = 1 - (1 - .66 * body) * (1 - .78 * exp(-dot(w, w)));
+dark *= smoothstep(2.4, 2.0, q.x) * smoothstep(1.5, 1.2, q.y);
+float sun = 0;
+if (R > .01 && S.z > .03)
+{   // Niedrig: the shadow of the car itself, swept from the sill up to the roof (metres)
+    float2 s = -float2(dot(S.xy, F), dot(S.xy, float2(-F.y, F.x))) / max(S.z, .3);
+    float d = 9, c = 9;
+    for (int i = 0; i < 7; i++)
+    {
+        float h = lerp(.30, 1.08, i / 6.0); float2 b = abs(P - s * h) - float2(i < 1 ? 1.45 : 1.72, i < 1 ? .66 : .78);
+        d = min(d, length(max(b, 0)) + min(max(b.x, b.y), 0));
+        float2 t = abs(P - s * (h - .30) * .97), k = abs(t - float2(1.22, .80)) - float2(.36, .13);
+        d = min(d, length(max(k, 0)) + min(max(k.x, k.y), 0));
+        float2 u = abs(P + float2(.45 + .10 * i / 6.0, 0) - s * lerp(1.08, 1.72, i / 6.0)), g = float2(.80, .62);
+        c = min(c, length(u - g) - .03);
+        if (i > 5) c = min(c, abs(max(u.x - g.x, u.y - g.y)) - .03);
+    }
+    sun = max(1 - smoothstep(-.03, .07, d), .75 * (1 - smoothstep(-.02, .05, c))) * .60 * smoothstep(.03, .15, S.z) * R;
+    sun *= smoothstep(3.6, 3.1, q.x) * smoothstep(2.8, 2.3, q.y);
+}
+return lerp(1, float3(.03, .028, .03), saturate(dark * A)) * (1 - sun * A);""", -500, 0, P=coords(m, 0, -900, 0), A=(vc, "A"), R=(vc, "R"), F=coords(m, 1, -900, 150),
+        S=B.mask(m, B.night_param(m, -1300, 450, "SunDir"), "rgb", -1100, 450)), P.MP_EMISSIVE_COLOR)
+    wp, cam = B.expr(m, unreal.MaterialExpressionWorldPosition, -900, 600), B.expr(m, unreal.MaterialExpressionCameraPositionWS, -900, 750)
+    B.out(m, code(m, C3, "float3 d = C - P; float l = length(d); return d / max(l, 1) * min(l * .010, 12);", -500, 600, P=wp, C=cam), P.MP_WORLD_POSITION_OFFSET)
     return done(m)
 
 
@@ -256,7 +292,7 @@ def main():
     T = {n: picture(n, **k) for n, k in {
         "T_Jeep_Atlas": {}, "T_Jeep_Grunge": dict(linear=True), "T_Jeep_Fabric_N": dict(normal=True), "T_Jeep_Plastic_N": dict(normal=True), "T_Jeep_Skin_N": dict(normal=True), "T_Jeep_Wood": {},
         "T_Jeep_Dust": dict(clamp="xy"), "T_Jeep_TyreTrack": dict(linear=True, clamp="x"),
-        "T_Jeep_Signs": dict(clamp="xy"), "T_Jeep_Mirror": dict(clamp="y"), "T_Jeep_Glass": dict(linear=True, clamp="xy")}.items()}
+        "T_Jeep_Signs": dict(clamp="xy"), "T_Jeep_RearIn": dict(clamp="xy"), "T_Jeep_RearOut": dict(clamp="xy"), "T_Jeep_Glass": dict(linear=True, clamp="xy")}.items()}
     slots = {
         "M_JeepPaint": attempt(dusty, "M_JeepPaint", T, coat=True), "M_JeepParts": attempt(dusty, "M_JeepParts", T, normal=T["T_Jeep_Plastic_N"], bump=0.25),
         "M_JeepFabric": attempt(dusty, "M_JeepFabric", T, normal=T["T_Jeep_Fabric_N"], bump=0.9), "M_JeepSkin": attempt(dusty, "M_JeepSkin", T, normal=T["T_Jeep_Skin_N"], bump=0.45), "M_JeepWood": attempt(dusty, "M_JeepWood", T, wood=True),
@@ -264,8 +300,9 @@ def main():
     }
     attempt(dust, "M_JeepDust", T)
     attempt(tyre_track, "M_JeepTyreTrack", T)
+    attempt(shade, "M_JeepShade", T)
     sme = unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem)
-    files = [f for f in sorted(glob.glob(os.path.join(SRC, "SM_Jeep_*.fbx"))) if not re.search("Gate|TyreStack|Arrow", f)]
+    files = [f for f in sorted(glob.glob(os.path.join(SRC, "SM_Jeep_*.fbx"))) if not re.search("Gate|TyreStack|Arrow|Driver|Hand|Forearm|UpperArm", f)]
     n = 0
     for f in files:
         o = unreal.FbxImportUI()
