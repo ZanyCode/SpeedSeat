@@ -93,6 +93,17 @@ namespace
 	}
 }
 
+void ACessnaPawn::KeepDecalsOff()
+{
+	PartsWithoutDecals = GetComponents().Num();
+	ForEachComponent<UPrimitiveComponent>(true, [](UPrimitiveComponent* C)
+	{
+		if (!C->bReceivesDecals) return;
+		C->bReceivesDecals = false;
+		C->MarkRenderStateDirty();
+	});
+}
+
 void ACessnaPawn::PrepareMenuView()
 {
 	if (bRemote) return;
@@ -112,13 +123,7 @@ void ACessnaPawn::PrepareMenuView()
 		Person->SetRelativeLocation(FVector(0, 0, -100.f * FWalkModel::BodyCentre));
 		Person->RegisterComponent();
 	}
-	// the soil of the village and the airfield is one large decal: it must not lie on the vehicle and on the person too
-	ForEachComponent<UPrimitiveComponent>(true, [](UPrimitiveComponent* C)
-	{
-		if (!C->bReceivesDecals) return;
-		C->bReceivesDecals = false;
-		C->MarkRenderStateDirty();
-	});
+	KeepDecalsOff();
 	if (bMenuOpen) PrestreamTextures(8.f, true);      // seen from close by all of a sudden, while the streaming still thinks of the flight
 	if (Person)
 	{

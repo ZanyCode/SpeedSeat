@@ -989,6 +989,7 @@ void ACessnaPawn::UpdateGrass(APlayerController* Pc)
 void ACessnaPawn::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
+	if (GetComponents().Num() != PartsWithoutDecals) KeepDecalsOff();      // another vehicle, wreckage or the person came along
 	const float Dt = FMath::Min(DeltaSeconds, 0.1f);
 	if (bDemo) UpdateDemo(Dt);
 	if (bTour) UpdateTour(Dt);

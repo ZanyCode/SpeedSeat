@@ -251,6 +251,9 @@ private:
 	float MenuYaw = 0.f;
 	UPROPERTY(Transient) TObjectPtr<UPointLightComponent> MenuLight;
 	void PrepareMenuView();
+	/** The soil of the village and the airfield is one large decal: it must not lie on the vehicles and on the person too. */
+	void KeepDecalsOff();
+	int32 PartsWithoutDecals = 0;
 	void MenuCamera(struct FMinimalViewInfo& Out) const;
 	// -shotlist=<file>: fixed photo cameras for review screenshots (see Tools/shots/*.txt)
 	struct FShot { FString Name; FVector CamUe; FRotator CamRot; float Fov = 70.f; bool bPlane = false; FVector PlaneNed; float PlaneHeading = 0.f; float PlaneBank = 0.f; float PlanePitch = 0.f; float EyeHeight = 0.f; };
