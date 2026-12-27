@@ -314,6 +314,7 @@ void AFlightHUD::DrawHUD()
 	DrawDamageNote(P);
 	DrawCalibrationNote(P);
 	DrawNetNote(P);
+	if (P->NoticeLeft > 0.f) Toast(P->Notice, Accent, FMath::Min(P->NoticeLeft, 1.f));
 }
 
 void AFlightHUD::DrawNetNote(ACessnaPawn* P)

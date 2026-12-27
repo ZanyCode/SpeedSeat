@@ -1,0 +1,261 @@
+"""Material of the meadow that the game computes blade by blade (Source/SpeedSeatFlight/FieldGrass.*).
+
+  UnrealEditor.exe SpeedSeatFlight.uproject /Engine/Maps/Entry -ExecutePythonScript=<abs path>/build_field_grass.py
+  (env SSF_QUIT=1 closes the editor afterwards; no level build, about a minute)
+
+All shape is in the vertex shader below: the mesh only brings the root of each blade, a place along / across it and dice.
+Needs T_CrownNoise, T_GroundCover and T_IslandColor from build_level.py.
+"""
+import json
+import os
+
+import unreal
+
+PROJ = unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir())
+MEL, EAL = unreal.MaterialEditingLibrary, unreal.EditorAssetLibrary
+PKG, NAME = "/Game/Flight/FieldGrass", "M_FieldGrass"
+meta = json.load(open(os.path.join(PROJ, "Tools", "out", "island_meta.json")))
+X0 = float(meta["landscape_location_cm"][0])
+EXTENT = (meta["size"] - 1) * meta["spacing_m"] * 100.0
+
+VERTEX = r"""
+// --- place ---
+float2 cell = floor(Root.xy / 150.0);
+float tileRnd = frac(52.9829189 * frac(dot(cell, float2(0.06711056, 0.00583715))));
+float rank = Uv1.x, kind = Uv2.x, t = Uv0.x, s = Uv0.y;
+float ra = frac(Uv1.y + tileRnd * 7.31), rb = frac(ra * 57.31 + rank * 13.7), rc = frac(rb * 71.7 + ra * 3.1);
+float d = length(Rel);
+float2 f = frac(Root.xy / H4);
+float ground = lerp(lerp(H0, H1, f.x), lerp(H2, H3, f.x), f.y);
+float3 groundN = normalize(float3(-lerp(H1 - H0, H3 - H2, f.y) / H4, -lerp(H2 - H0, H3 - H1, f.x) / H4, 1.0));
+float n1 = Noise.SampleLevel(NoiseSampler, Root.xy / 2300.0, 0).r;
+float n2 = Noise.SampleLevel(NoiseSampler, Root.yx / 11000.0 + 0.37, 0).r;
+float cover = Cover.SampleLevel(CoverSampler, (Root.xy - X0) / Extent, 0).r;
+
+// --- how many, how big ---
+float keep = pow(575.0 / max(d, 1.0), 1.35);                    // FieldGrass.cpp: Near
+float grow = saturate((keep - rank) / (0.15 * min(keep, 1.0)));
+float edge = Far * (0.78 + 0.22 * n2);
+float fade = saturate((d - edge * 0.35) / (edge * 0.62));
+grow *= saturate((1.0 - fade) * 2.5) * smoothstep(0.25, 0.65, cover + (rb - 0.5) * 0.35);
+float canopy = 7.0 + 13.0 * n1 + 8.0 * n2 * n2;
+float H = canopy * (0.55 + 0.75 * rb);
+float W = 0.25 * Wide * pow(max(1.0, d / 540.0), 1.22) * (0.65 + 0.7 * rc);
+float ang = Uv2.y + tileRnd * 6.2832;
+float2 dir = float2(cos(ang), sin(ang));
+float b = 0.25 + 0.95 * ra * ra + 0.2 * n1;
+
+// --- the curve of the blade ---
+float3 p, tn;
+float w;
+if (kind > 0.5 && kind < 1.5)
+{   // old blades lying in the sward
+    float L = 6.0 + 7.0 * rb;
+    p = float3(dir * L * t, 0.6 + 1.6 * rc * sin(3.1416 * t));
+    tn = float3(dir, 0.0);
+    w = W * 1.5 * (1.0 - t * t);
+}
+else
+{
+    bool stem = kind > 1.5;
+    if (stem) { H = H * 1.3 + 6.0; b *= 0.45; }
+    p = float3(dir * H * b * 0.8 * t * t, H * (t - 0.33 * b * t * t));
+    tn = float3(dir * b * 1.6 * t, 1.0 - 0.66 * b * t);
+    w = W * (1.0 - pow(t, 2.4)) * (0.65 + 0.35 * saturate(t * 4.0));
+    if (stem) w = (t > 0.69 && t < 0.95) ? max(0.17, W * 0.62) : W * 0.34 * (1.0 - 0.5 * t);
+    // wind: gusts run over the meadow, every blade also trembles for itself
+    float2 windDir = float2(0.86, 0.51);
+    float gust = Noise.SampleLevel(NoiseSampler, (Root.xy - windDir * Time * 330.0) / 5200.0, 0).r;
+    float sway = (gust * gust * 0.75 + 0.05 * sin(Time * (2.6 + 2.2 * ra) + ra * 40.0)) * t * t;
+    float2 lean = windDir * sway * H * (stem ? 0.55 : 0.8);
+    p.xy += lean;
+    p.z -= dot(lean, lean) / (2.2 * H);
+    // pressed down by the player
+    float2 away = Root.xy - Push.xy;
+    float press = Push.w > 0.0 ? (1.0 - smoothstep(0.45, 1.0, length(away) / Push.w)) * step(abs(Root.z - Push.z), Push.w * 1.2 + 25.0) : 0.0;
+    p.xy += normalize(away + 0.01) * press * H * 0.75 * t;
+    p.z *= lerp(1.0, 0.22, press);
+}
+
+// --- width and light ---
+float3 toCam = -Rel / max(d, 1.0);
+float3 side = float3(-dir.y, dir.x, 0.0);
+float2 r2 = normalize(float2(-Rel.y, Rel.x) + 0.001);
+if (dot(side.xy, r2) < 0.0) r2 = -r2;
+side.xy = normalize(lerp(side.xy, r2, 0.65 * saturate(d / 900.0)));   // far blades show their flat side
+float3 n = normalize(cross(side, tn));
+if (dot(n, toCam) < 0.0) n = -n;
+n = normalize(n + side * s * 0.6);
+Nrm = normalize(lerp(n, groundN, lerp(0.45, 0.85, saturate(d / 2500.0))));
+if (kind > 2.5)
+{   // the felt: dives under the ground where the meadow ends
+    float up = smoothstep(0.35, 0.8, cover) * saturate((1.0 - fade) * 2.0);
+    OutA = float4(0.0, 1.0, n1, 0.0);
+    OutB = float4(kind, fade, 0.0, 0.0);
+    Nrm = groundN;
+    return float3(0.0, 0.0, ground + lerp(-14.0, 1.4, up));
+}
+float deep = saturate(p.z / max(canopy * 0.85, 1.0));
+float ao = lerp(lerp(0.16, 1.0, deep), 0.8, 0.45 * saturate(d / 4000.0));
+ao = lerp(ao, 1.0, fade);
+float dry = step(rc, 0.07 + 0.30 * saturate(n2 * 1.6 - 0.45));
+OutA = float4(t, ao, saturate(ra * 0.55 + n1 * 0.6), dry);
+OutB = float4(kind, fade, s, rb);
+return p * grow + side * w * s * grow + float3(0.0, 0.0, ground - 0.4);
+"""
+
+COLOR = r"""
+float t = A.x, ao = A.y, hue = A.z, dry = A.w, kind = B.x, fade = B.y, s = B.z, r = B.w;
+float3 green = lerp(float3(0.036, 0.092, 0.014), float3(0.125, 0.195, 0.036), hue);
+green = lerp(green, Ground * float3(0.55, 0.74, 0.40), 0.35);
+green *= lerp(0.8, 1.2, t);
+float3 straw = lerp(float3(0.26, 0.21, 0.095), float3(0.38, 0.32, 0.17), r);
+float3 c = lerp(green, straw, dry * saturate(0.35 + t));
+c = lerp(c, straw * 0.9, (1.0 - dry) * smoothstep(0.86, 1.0, t) * step(0.55, r));   // brown tips
+if (kind > 0.5 && kind < 1.5) c = lerp(float3(0.10, 0.085, 0.04), float3(0.24, 0.19, 0.09), r);
+if (kind > 1.5) c = lerp(float3(0.13, 0.17, 0.05), float3(0.24, 0.185, 0.095), smoothstep(0.55, 0.72, t));
+if (kind > 2.5)
+{
+    // the close-up meadow ground of the landscape, in the shade of the blades
+    float3 felt = Texture2DSample(Felt, FeltSampler, Xy.xy / 170.0).rgb * float3(0.17, 0.22, 0.16);
+    felt = lerp(felt, dot(felt, float3(0.4, 0.5, 0.1)) * float3(0.86, 1.12, 0.34), 0.75);   // old, matted grass, not bare soil
+    felt *= 0.55 + 0.9 * Texture2DSample(Noise, NoiseSampler, Xy.yx / 310.0).r;
+    return lerp(felt, Ground * float3(0.50, 0.56, 0.36), saturate(fade * 1.5) * 0.7);
+}
+c *= lerp(0.78, 1.0, saturate(abs(s) * 1.6));                                         // midrib
+c *= ao;
+return lerp(c, Ground * float3(1.0, 1.0, 0.86), pow(fade, 0.65));
+"""
+
+
+def expr(m, cls, x=0, y=0):
+    return MEL.create_material_expression(m, cls, x, y)
+
+
+def scalar(m, name, v):
+    e = expr(m, unreal.MaterialExpressionScalarParameter)
+    e.set_editor_property("parameter_name", name)
+    e.set_editor_property("default_value", v)
+    return e
+
+
+def const(m, v):
+    e = expr(m, unreal.MaterialExpressionConstant)
+    e.set_editor_property("r", v)
+    return e
+
+
+def custom(m, code, inputs, out_type, extra=()):
+    e = expr(m, unreal.MaterialExpressionCustom)
+    ins = []
+    for n in inputs:
+        i = unreal.CustomInput()
+        i.set_editor_property("input_name", n)
+        ins.append(i)
+    e.set_editor_property("inputs", ins)
+    outs = []
+    for n, t in extra:
+        o = unreal.CustomOutput()
+        o.set_editor_property("output_name", n)
+        o.set_editor_property("output_type", t)
+        outs.append(o)
+    e.set_editor_property("additional_outputs", outs)
+    e.set_editor_property("output_type", out_type)
+    e.set_editor_property("code", code)
+    for n, (src, pin) in inputs.items():
+        if not MEL.connect_material_expressions(src, pin, e, n):
+            raise RuntimeError(f"cannot connect {n}")
+    return e
+
+
+def main():
+    full = f"{PKG}/{NAME}"
+    if EAL.does_asset_exist(full):
+        m = unreal.load_asset(full)
+        MEL.delete_all_material_expressions(m)
+    else:
+        m = unreal.AssetToolsHelpers.get_asset_tools().create_asset(NAME, PKG, unreal.Material, unreal.MaterialFactoryNew())
+    m.set_editor_property("two_sided", True)
+    m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_TWO_SIDED_FOLIAGE)
+    m.set_editor_property("tangent_space_normal", False)
+    m.set_editor_property("used_with_instanced_static_meshes", True)
+    W = unreal.WorldPositionIncludedOffsets
+    wp = expr(m, unreal.MaterialExpressionWorldPosition)
+    wp.set_editor_property("world_position_shader_offset", W.WPT_EXCLUDE_ALL_SHADER_OFFSETS)
+    root = expr(m, unreal.MaterialExpressionTruncateLWC)
+    MEL.connect_material_expressions(wp, "", root, "")
+    rel = expr(m, unreal.MaterialExpressionWorldPosition)
+    rel.set_editor_property("world_position_shader_offset", W.WPT_CAMERA_RELATIVE_NO_OFFSETS)
+    uv = []
+    for i in range(3):
+        u = expr(m, unreal.MaterialExpressionTextureCoordinate)
+        u.set_editor_property("coordinate_index", i)
+        uv.append(u)
+    data = []
+    for i in range(5):
+        c = expr(m, unreal.MaterialExpressionPerInstanceCustomData)
+        c.set_editor_property("data_index", i)
+        c.set_editor_property("const_default_value", 0.0 if i < 4 else 150.0)
+        data.append(c)
+    noise, cover = expr(m, unreal.MaterialExpressionTextureObject), expr(m, unreal.MaterialExpressionTextureObject)
+    noise.set_editor_property("texture", unreal.load_asset("/Game/Flight/Textures/T_CrownNoise"))
+    cover.set_editor_property("texture", unreal.load_asset("/Game/Flight/Textures/T_GroundCover"))
+    for e in (noise, cover):
+        tx = e.get_editor_property("texture")
+        tc = unreal.TextureCompressionSettings
+        cs = tx.get_editor_property("compression_settings")
+        st = unreal.MaterialSamplerType
+        e.set_editor_property("sampler_type", st.SAMPLERTYPE_LINEAR_GRAYSCALE if cs == tc.TC_GRAYSCALE else st.SAMPLERTYPE_MASKS if cs == tc.TC_MASKS else st.SAMPLERTYPE_LINEAR_COLOR)
+        unreal.log_warning(f"[field_grass] {tx.get_name()}: {cs}, srgb {tx.get_editor_property('srgb')}")
+    felt = expr(m, unreal.MaterialExpressionTextureObject)
+    felt.set_editor_property("texture", unreal.load_asset("/Game/Flight/Textures/forrest_ground_01_diff_2k"))
+    push = expr(m, unreal.MaterialExpressionVectorParameter)
+    push.set_editor_property("parameter_name", "Push")
+    push.set_editor_property("default_value", unreal.LinearColor(0, 0, 0, 0))
+    time = expr(m, unreal.MaterialExpressionTime)
+    f3, f4 = unreal.CustomMaterialOutputType.CMOT_FLOAT3, unreal.CustomMaterialOutputType.CMOT_FLOAT4
+    ins = {"Root": (root, ""), "Rel": (rel, ""), "Time": (time, ""), "Uv0": (uv[0], ""), "Uv1": (uv[1], ""), "Uv2": (uv[2], ""),
+           "Far": (scalar(m, "Far", 7500.0), ""), "Wide": (scalar(m, "Wide", 1.0), ""), "Push": (push, "RGBA"),
+           "Noise": (noise, ""), "Cover": (cover, ""), "X0": (const(m, X0), ""), "Extent": (const(m, EXTENT), "")}
+    for i in range(5):
+        ins[f"H{i}"] = (data[i], "")
+    v = custom(m, VERTEX, ins, f3, (("OutA", f4), ("OutB", f4), ("Nrm", f3)))
+    MP = unreal.MaterialProperty
+    MEL.connect_material_property(v, "return", MP.MP_WORLD_POSITION_OFFSET)
+
+    def to_pixel(pin):
+        e = expr(m, unreal.MaterialExpressionVertexInterpolator)
+        if not MEL.connect_material_expressions(v, pin, e, ""):
+            raise RuntimeError("cannot connect " + pin)
+        return e
+    a, b, n = to_pixel("OutA"), to_pixel("OutB"), to_pixel("Nrm")
+    # colour of the ground under it
+    muv = custom(m, "return (Root.xy - X0) / Extent;", {"Root": (root, ""), "X0": (const(m, X0), ""), "Extent": (const(m, EXTENT), "")},
+                 unreal.CustomMaterialOutputType.CMOT_FLOAT2)
+    g = expr(m, unreal.MaterialExpressionTextureSample)
+    g.set_editor_property("texture", unreal.load_asset("/Game/Flight/Textures/T_IslandColor"))
+    MEL.connect_material_expressions(muv, "", g, "UVs")
+    col = custom(m, COLOR, {"A": (a, ""), "B": (b, ""), "Ground": (g, "RGB"), "Noise": (noise, ""), "Felt": (felt, ""), "Xy": (root, "")}, f3)
+    MEL.connect_material_property(col, "", MP.MP_BASE_COLOR)
+    sss = custom(m, "return Col * float3(0.52, 0.70, 0.20) * (Kind.x > 0.5 ? 0.3 : 1.0);", {"Col": (col, ""), "Kind": (b, "")}, f3)
+    MEL.connect_material_property(sss, "", MP.MP_SUBSURFACE_COLOR)
+    nn = expr(m, unreal.MaterialExpressionNormalize)
+    MEL.connect_material_expressions(n, "", nn, "")
+    MEL.connect_material_property(nn, "", MP.MP_NORMAL)
+    rough = custom(m, "return lerp(0.48, 0.85, saturate(B.y + (B.x > 2.5 ? 1.0 : B.x > 0.5 ? 0.5 : 0.0) + (1.0 - A.y) * 0.5));", {"A": (a, ""), "B": (b, "")},
+                   unreal.CustomMaterialOutputType.CMOT_FLOAT1)
+    MEL.connect_material_property(rough, "", MP.MP_ROUGHNESS)
+    spec = custom(m, "return B.x > 2.5 ? 0.0 : 0.38 * A.y * (1.0 - B.y);", {"A": (a, ""), "B": (b, "")}, unreal.CustomMaterialOutputType.CMOT_FLOAT1)
+    MEL.connect_material_property(spec, "", MP.MP_SPECULAR)
+    occ = custom(m, "return A.y;", {"A": (a, "")}, unreal.CustomMaterialOutputType.CMOT_FLOAT1)
+    MEL.connect_material_property(occ, "", MP.MP_AMBIENT_OCCLUSION)
+    MEL.recompile_material(m)
+    EAL.save_loaded_asset(m)
+    unreal.log_warning("[field_grass] saved " + full)
+
+
+try:
+    main()
+finally:
+    if os.environ.get("SSF_QUIT") == "1":
+        unreal.SystemLibrary.quit_editor()

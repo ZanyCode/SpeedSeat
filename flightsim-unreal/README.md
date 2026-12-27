@@ -47,6 +47,7 @@ Requirements: UE 5.9, Visual Studio 2022 Build Tools, Python 3 with numpy/scipy/
 3. `python Tools/fetch_polyhaven.py`, `python Tools/fetch_freesound_audio.py`, `python Tools/fetch_commons_audio.py batch Tools/audio_batch.txt`, `python Tools/prepare_audio.py`
 4. `Build.bat SpeedSeatFlightEditor Win64 Development -Project=<path>/SpeedSeatFlight.uproject`
 5. Level: `UnrealEditor.exe SpeedSeatFlight.uproject -ExecutePythonScript=Content/Python/build_level.py` (env `SSF_QUIT=1` closes the editor afterwards)
+   After changes to the meadow material only: `Content/Python/build_field_grass.py` in the editor, no level build.
 6. Package: `RunUAT BuildCookRun -project=... -platform=Win64 -clientconfig=Shipping -build -cook -stage -pak -iostore -archive -archivedirectory=Build/Package`
    (Shipping for players: a Development package opens Unreal's trace control port TCP 1985 on all adapters, and Windows asks
    for a firewall exception on the first start; the game itself asks once for the home network, see "Playing together")
@@ -96,6 +97,7 @@ Performance (RTX 3050, 1080p, all ten review motifs): Episch 42-77 fps, Niedrig 
 | `Source/SpeedSeatFlight/FlightHUD.*`, `HudText.*`, `CanvasPen.h` | menu and instruments; text in its exact pixel size (never scale a canvas font, that is what looked pixelated), shapes with smooth edges |
 | `Source/SpeedSeatFlight/FlightDayNight.*`, `FlightEggs.*`, `FlightLife.*` | day/night, easter eggs, boats/birds/dolphins |
 | `Source/SpeedSeatFlight/IslandScatter.*` | vegetation scatter from the zone maps |
+| `Source/SpeedSeatFlight/FieldGrass.*`, `Content/Python/build_field_grass.py` | the meadow: every blade is computed when the game starts and laid out around the camera, the material gives it shape, wind and colour; nothing of it is stored in the package. Key N or `-altesgras` shows the old grass cards |
 | `Content/Python/build_level.py`, `places.py` | builds the level: materials, landscape, water, sky, airport, village, harbour, eggs, life |
 | `Tools/` | generators (island, textures, Blender models, audio) |
 

@@ -13,6 +13,7 @@ class UStaticMeshComponent;
 class UAudioComponent;
 class UAircraftSynth;
 class AFlightSoundscape;
+class AFieldGrass;
 class UEurofighterRig;
 class UJeepRig;
 class UCessnaDamageRig;
@@ -284,6 +285,13 @@ private:
 	FVector YokeRest = FVector::ZeroVector;
 	// sound
 	UPROPERTY() TObjectPtr<AFlightSoundscape> Soundscape;
+	UPROPERTY() TObjectPtr<AFieldGrass> Grass;
+	void UpdateGrass(class APlayerController* Pc);
+public:
+	/** What the HUD says for a moment after a switch (key N: new and old grass, for comparing). */
+	FString Notice;
+	float NoticeLeft = 0.f;
+private:
 	float PrevFlapsActual = 0.f, PrevCamDist = -1.f, PrevTrim = 0.f;
 	int32 SoundClicks = 0, PrevFlapNotch = 0;
 	EFlightCamera PrevSoundCam = EFlightCamera::Chase;
