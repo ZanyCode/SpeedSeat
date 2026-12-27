@@ -594,7 +594,18 @@ def palm(name, height, lean, seed, lod=0):
         pts.append((math.cos(lean_dir) * off - math.sin(lean_dir) * w, math.sin(lean_dir) * off + math.cos(lean_dir) * w, height * t - (0.3 if i == 0 else 0)))
         radii.append((0.15 + 0.06 * (1 - t) + 0.17 * math.exp(-height * t / 0.55)) * (1 + (0.05 * math.sin(i * 2.3) if lod == 0 else 0)))
     ph = rnd.uniform(0, 6)
-    b.tube(pts, radii, "M_PalmTrunk", (11, 6, 4, 3)[lod], 0.5, (lambda a, z: 1 + 0.05 * math.cos(2 * a + ph) + 0.10 * math.exp(-z / 0.4) * math.cos(5 * a + ph)) if lod == 0 else None)
+    if lod < 2:                                  # swollen foot that runs out into a skirt of thin roots, no polygon edge on the ground
+        foot = [(-0.45, 0.30), (0.02, 0.60), (0.09, 0.47), (0.22, 0.38), (0.45, 0.30)] if lod == 0 else [(-0.45, 0.30), (0.02, 0.55), (0.25, 0.37)]
+        x1, y1, z1 = pts[1]
+        pts = [(x1 * (max(z, 0) / z1) ** 1.7, y1 * (max(z, 0) / z1) ** 1.7, z) for z, _ in foot] + pts[1:]
+        radii = [r_ for _, r_ in foot] + radii[1:]
+        own = random.Random(seed * 991)
+        for k in range(26 if lod == 0 else 0):
+            a = 2 * math.pi * k / 26 + own.uniform(-0.1, 0.1)
+            o, q = Vector((math.cos(a), math.sin(a), 0)), own.uniform(0.62, 0.95)
+            b.tube([o * 0.36 + Vector((0, 0, own.uniform(0.12, 0.26))), o * (0.36 + q) / 2 + Vector((0, 0, own.uniform(0.06, 0.12))), o * q + Vector((0, 0, -0.06))],
+                   [0.022, 0.026, 0.012], "M_PalmTrunk", 3, 0.5, None, [0.6, 0.5, 0.4])
+    b.tube(pts, radii, "M_PalmTrunk", (11, 6, 4, 3)[lod], 0.5, (lambda a, z: 1 + 0.05 * math.cos(2 * a + ph) + 0.12 * math.exp(-max(z - 0.45, 0) / 0.4) * math.cos(5 * a + ph)) if lod == 0 else None)
     top = Vector(pts[-1])
     nf = 27
     ga = math.pi * (3 - math.sqrt(5))
