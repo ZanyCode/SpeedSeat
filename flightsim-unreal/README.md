@@ -44,13 +44,44 @@ Git LFS comes with Git for Windows.
 - **Without a login** everything works as before, without being asked; the assets are then text files of about 130 bytes, which Unreal cannot open.
 - **What is there**: `Content/Flight` and `Content/Maps` (all generated models, textures, materials and the map) and `Content/Data/audio/*.ssad`
   (the recordings). With them a fresh clone can be opened, compiled and packaged (steps 4 and 6 below) without generating anything.
-- **Adding an asset**: put it under `Content/Added/` (`/Game/Added` in the editor), commit and push. `build_level.py` rebuilds the map, so what is
+- **Adding an asset**: from Fab with `Tools/fab.py` (next section), others under `Content/Added/` (`/Game/Added` in the editor), commit and push. `build_level.py` rebuilds the map, so what is
   placed in it by hand is lost on the next run.
 - **Changing a generated asset**: run its script again and commit the changed files, together with `Content/Data/zones_*.png` if `make_island.py` ran.
   `Tools/out/` and `Downloads/` are not versioned, so `build_level.py` needs steps 0 to 3 below once in every clone.
 - A wrong login makes the pull fail with `smudge filter lfs failed`. Delete the entry `git:https://assets.zanytek.org` in the Windows
   Credential Manager and pull again.
 - GitHub Actions does not get the assets.
+
+## Finding and adding assets from Fab (Megascans)
+`Tools/fab.py` searches Fab, shows pictures of the results and brings the chosen assets into the project, without anybody clicking anything.
+All of Quixel's Megascans (about 9400 models and plants, 11000 surfaces, 2200 decals) and Megaplants (50 trees and shrubs) were free there on 2026-12-27.
+
+```
+python Tools/fab.py search "mossy cliff" --type 3d-model --count 24 --sheet Tools/out/cliffs.jpg   # look at the picture, then choose
+python Tools/fab.py search "beach sand" --type material          # also: decal, hdri; plants are 3d-model
+python Tools/fab.py search "coast rock" --source polyhaven       # CC0; to use one, add its id to Tools/fetch_polyhaven.py
+python Tools/fab.py show <listingId>                             # real size in metres, texel density, tags, licence
+python Tools/fab.py add <listingId> <listingId> [--tier low|mid|high|raw]     # mid = 2K textures (default), high = 4K
+python Tools/fab.py library                                      # what the signed-in Epic account owns
+python Tools/fab.py restore                                      # downloads what Tools/fab_assets.json lists and Content lacks
+```
+
+- Searching works on any PC. `add` and `library` need Unreal 5.9 and use the Fab tools for agents that Epic ships with it, signed in as the Unreal
+  editor is. If they report that nobody is signed in: open the Fab tab in the Unreal editor and sign in there once (a person has to do that).
+- They open a small project of their own (`Downloads/fab/Intake`) in a minimised second editor and close it again, so the flight simulator can stay
+  open. An asset takes about 10 to 30 seconds. The very first Megascan in a new clone takes about 10 minutes, because Unreal compiles Fab's base materials.
+- `add` writes the assets to `Content/Fab/Megascans/<3D|Plants|Surfaces|Decals>/<name>/<quality>/...` (`/Game/Fab/...`; do not move them, they refer to
+  each other by path), notes them in `Tools/fab_assets.json` with triangle count and size, and adds their folder to `.gitignore`'s exceptions.
+  Commit all three; the assets go through Git LFS. Another `--tier` is another path, so change the references and delete the old folder.
+- **Placing them**: through the scripts, `build_level.py` rebuilds the map. `find_meshes("/Game/Fab/Megascans/3D/<name>")` gives the meshes for `spawn()`
+  or a `ScatterLayer`; call `allow_instances()` for scattered ones and `setup_nanite()` for large rocks (3D scans come with one LOD and without Nanite).
+  Surfaces are material instances with separate `T_*_B`, `_N` and `_ORM` textures, which the project's own landscape material can use.
+- **Megaplants** are whole trees as skeletal meshes with Nanite foliage and need the plugin `ProceduralVegetationEditor` in `SpeedSeatFlight.uproject`. The
+  island scatter only places static meshes. Not tried in the game yet, nor under DirectX 11; Megascans plants are simple static meshes with LODs.
+- **Licence**: Fab Standard License. The assets may be used in the published game and shared with the people who work on it, but not passed on by
+  themselves, so never put them in normal Git or a public download. Name what the game uses in `CREDITS.md`.
+- Search for what is needed instead of copying the catalogue: Fab forbids scraping and allows 500 searches an hour (https://www.fab.com/llms.txt).
+- While `add` or `library` runs, the second editor takes commands from any program on this PC (127.0.0.1:8137, no password). It is closed at the end.
 
 ## Building from source
 With the assets from Git LFS (see "Assets") only steps 4 and 6 are needed; the others generate the assets.

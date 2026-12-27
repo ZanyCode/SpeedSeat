@@ -207,6 +207,8 @@ All persisted in SQLite. Properties expose `IObservable<T>` variants (`*Obs`) fo
 
 The release is created as a draft and published only once every file is attached. Running the workflow by hand on a branch makes a draft release for testing. **Never attach a second `.exe` to a release**: `UpdateCheckService` of released versions installs the first `.exe` asset it finds.
 
+**Finding new assets for the flight simulator** (rocks, cliffs, plants, ground surfaces, decals): `flightsim-unreal/Tools/fab.py` searches all free Quixel Megascans on Fab with pictures and downloads and imports the chosen ones unattended. Use it when better or more assets would help, the user does not have to pick them (`flightsim-unreal/README.md`, "Finding and adding assets from Fab").
+
 **Large game assets** are in Git LFS on `https://assets.zanytek.org`, not on GitHub (`.lfsconfig`; `flightsim-unreal/README.md`, "Assets"). A clone gets only small text files in their place until `git config lfs.fetchexclude none` is set in it and a login is there; check that before building with Unreal. The workflows run without them.
 
 **New flight simulator version**: package it with Unreal (`flightsim-unreal/README.md`), zip the content of the `Windows` folder (with the VC++ runtime DLLs next to `SpeedSeatFlight-Win64-Shipping.exe`, without `.pdb`) and run `tools/upload-flightsim.ps1 -Zip <zip> -Version <version>`. It uploads the zip to the draft release `flightsim-package` and writes `backend/flightsim_package.json`; commit that file. The workflow finds the zip by its SHA-256 in any release (so later releases reuse it from the previous one) and fails without publishing if it is missing.
