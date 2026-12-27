@@ -104,6 +104,33 @@ def boat_fishing(k):
     k.beam((-2.6, -0.75, 0.80), (2.0, -0.55, 0.95), 0.05, 0.05, WOOD)                     # oar
 
 
+def boat_cradle(k):
+    """two trestles under a boat on land (keel at 0.29 m)"""
+    for x in (-1.45, 1.35):
+        k.box(x - 0.08, x + 0.08, -0.85, 0.85, 0.14, 0.29, WOOD, bottom=True)
+        for s in (-1, 1):
+            k.box(x - 0.07, x + 0.07, s * 0.72 - 0.07, s * 0.72 + 0.07, -0.05, 0.62, WOOD)
+            k.beam((x - 0.4, s * 0.72, 0.0), (x, s * 0.72, 0.45), 0.05, 0.07, WOOD)
+            k.beam((x + 0.4, s * 0.72, 0.0), (x, s * 0.72, 0.45), 0.05, 0.07, WOOD)
+
+
+def drift(k):
+    """sand and earth washed against a wall: 2 m along y, wall at x = 0. The decal of the ground colours it"""
+    n = 9 if k.lod == 0 else 5
+    st = St("smooth", (0.36, 0.28, 0.19), dirt=False)
+    rows = []
+    for i in range(n):
+        t = i / (n - 1)
+        e = math.sin(math.pi * t) ** 0.6 if 0 < i < n - 1 else 0.0
+        w = e * (0.34 + 0.09 * math.sin(7.0 * t + 1.3) + 0.05 * math.sin(17.0 * t))
+        h = e * (0.10 + 0.03 * math.sin(5.0 * t + 2.0))
+        y = -1.0 + 2.0 * t
+        rows.append([(-0.12, y, h - 0.004), (0.02 + w * 0.30, y, h * 0.72), (0.03 + w * 0.65, y, h * 0.28), (0.04 + w, y, -0.03)])
+    for a, b in zip(rows[:-1], rows[1:]):
+        for j in range(3):
+            k.poly([a[j], a[j + 1], b[j + 1], b[j]], st, smooth=True)
+
+
 def boat_dinghy(k):
     hb, sh = hull(k, 3.7, 1.45, 0.18, 0.42, 0.24, n=9, deck=lambda t: 0.04, wall=0.035)
     for t in (0.12, 0.42, 0.72):
@@ -173,7 +200,7 @@ def pier(k):
     for i, x in enumerate((-3.3, 0.0, 3.3)):
         k.box(x - 0.08, x + 0.08, -1.6, 1.6, z - 0.46, z - 0.28, WOOD, bottom=True)
         for y in (-1.35, 1.35):
-            top = z + (0.55 if (i == 1) else 0.0) - 0.05
+            top = z + (0.55 if i == 1 or y > 0 else 0.0) - 0.05
             k.quiet = 0
             k.cyl((x, y, -6.0), 0.15, 0.125, 6.0 + top, WOOD, 10)
             k.quiet = 1

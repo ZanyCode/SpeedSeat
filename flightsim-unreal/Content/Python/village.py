@@ -14,11 +14,11 @@ import build_level as B
 import kit
 
 # metres after which small things are no longer drawn (Niedrig has no time for them)
-CULL = {"person_stand": 450, "person_walk": 450, "person_woman": 450, "person_carry": 450, "person_sit": 350, "person_child": 400, "person_lean": 450, "person_talk": 450, "person_shopper": 450, "person_porter": 450, "person_sit_b": 350, "domino_table": 300, "vendor": 500, "net_heap": 400, "chicken": 130, "laundry_line": 400,
+CULL = {"drift": 110, "shed": 1300, "boat_cradle": 400, "person_stand": 450, "person_walk": 450, "person_woman": 450, "person_carry": 450, "person_sit": 350, "person_child": 400, "person_lean": 450, "person_talk": 450, "person_shopper": 450, "person_porter": 450, "person_sit_b": 350, "domino_table": 300, "vendor": 500, "net_heap": 400, "chicken": 130, "laundry_line": 400,
         "crate_stack": 260, "bin_barrel": 260, "bench": 380, "kerb": 380, "wire": 450, "fence_garden": 650, "wall_garden": 900, "fence": 700, "water_tank": 900, "cones": 300,
         "well": 700, "tree_ring": 700, "boat_dinghy": 1500, "lamp_post": 1500, "car": 1300, "pickup": 1300}
-NO_COLLISION = {"chicken", "laundry_line", "wire", "kerb", "cones"} | {n for n in CULL if n.startswith("person")}
-NO_SHADOW = {"wire", "kerb", "SM_Cessna_Hulls"}
+NO_COLLISION = {"drift", "chicken", "laundry_line", "wire", "kerb", "cones"} | {n for n in CULL if n.startswith("person")}
+NO_SHADOW = {"drift", "wire", "kerb", "SM_Cessna_Hulls"}
 HULLS = [(0.05, 0.17, 0.30), (0.42, 0.09, 0.06), (0.50, 0.36, 0.08), (0.05, 0.22, 0.19), (0.58, 0.56, 0.50), (0.10, 0.30, 0.42)]
 BANDS = [(0.58, 0.56, 0.50), (0.48, 0.33, 0.05), (0.03, 0.17, 0.20), (0.40, 0.07, 0.05)]
 
@@ -79,7 +79,7 @@ def ground(spawn, meta, tools_out, only=None):
         q = rp(v["along"] + v["size"] / 2, v["lat"] + v["size"] / 2)
         kit.ground_decal(spawn, "GroundAirfield", m, q[0], q[1], z, yaw, v["size"], v["size"], 25.0, 1)
         q = rp(0.0, -55.0)
-        kit.ground_decal(spawn, "GroundMown", kit.mown_material(meta), q[0], q[1], z, yaw, 1424.0, 234.0, 25.0, -1)
+        kit.ground_decal(spawn, "GroundMown", kit.mown_material(meta, os.path.join(tx, "T_GroundAirfield.png"), (float(v["along"]), float(v["lat"]), float(v["size"]))), q[0], q[1], z, yaw, 1424.0, 234.0, 25.0, -1)
         L, W = p["runway"]["size"]
         o = rp(-L / 2, -W / 2)
         m = kit.ground_material("Runway", os.path.join(tx, "T_GroundRunway.png"), (o[0], o[1], yaw, L, W), sand_slice=4)
@@ -88,7 +88,7 @@ def ground(spawn, meta, tools_out, only=None):
 
 # ------------------------------------------------------------------ airfield ---
 AIRFIELD = [("terminal", -380, -124, None), ("hangar", -262, -141, None), ("hangar_small", -222, -136, None), ("tower", -478, -118, None), ("fuel_station", -326, -112, None)]
-PARKED = ((-441, -78, -90), (-426, -78.5, -88), (-411, -77.5, -91), (-394, -78, -90), (-358, -78, -92), (-238.6, -119, -88), (-258.8, -141.2, -86))
+PARKED = ((-441, -78, -90), (-426, -78.5, -88), (-411, -77.5, -91), (-394, -78, -90), (-358, -78, -92), (-238.6, -119, -88), (-260.6, -140.6, -87))
 CESSNA = [("SM_Cessna_Airframe", (0, 0, 0)), ("SM_Cessna_Propeller", (236, 0, 0)), ("SM_Cessna_FlapL", (-55.29, -187.5, 112.08)), ("SM_Cessna_FlapR", (-55.29, 187.5, 112.08)),
           ("SM_Cessna_AileronL", (-40.59, -417.5, 118.91)), ("SM_Cessna_AileronR", (-40.59, 417.5, 118.91)), ("SM_Cessna_Elevator", (-533, 0, 30)), ("SM_Cessna_Rudder", (-516.1, 0, 36))]
 
@@ -214,16 +214,17 @@ def village(c):
     for h in p["houses"]:
         b, a = boxes[h["m"]], math.radians(h["yaw"])
         at = lambda u, v: (h["x"] + u * math.cos(a) - v * math.sin(a), h["y"] + u * math.sin(a) + v * math.cos(a))      # noqa: E731, B023
+        near = [q for q in p["people"] if abs(q["x"] - h["x"]) < 16 and abs(q["y"] - h["y"]) < 16]
         for _ in range(g.randint(2, 5)):                            # low shrubs close to the walls
             side = g.choice((-1, 1))
             u, v = (g.uniform(b[0], b[3]), side * (b[4] + g.uniform(0.7, 1.3))) if g.random() < 0.6 else (b[0] - g.uniform(0.7, 1.4), g.uniform(b[1], b[4]))
             x, y = at(u, v)
             m = plants[g.choice(["SM_Bush_A", "SM_Taro_A", "SM_Taro_C", "SM_Xanadu_A", "SM_Agave", "SM_Bush_B", "SM_Bougainvillea"])]
-            if m:
+            if m and all((x - q["x"]) ** 2 + (y - q["y"]) ** 2 > 2.2 for q in near):
                 s = g.uniform(0.35, 0.7)
                 c.inst(m, (x * 100, y * 100, c.H(x, y) * 100 - 6), g.uniform(0, 360), (s, s, s), folder="Places/Gardens", collide=False)
                 n += 1
-        for _ in range(g.choice((2, 3, 4, 5))):                    # mango, breadfruit, flame trees, palms and bananas between the houses
+        for _ in range(g.choice((3, 4, 5, 6))):                    # mango, breadfruit, flame trees, palms and bananas between the houses
             x, y = at(b[0] - g.uniform(2.5, 9), g.uniform(-10, 10)) if g.random() < 0.7 else at(g.uniform(b[0], b[3] + 2), g.choice((-1, 1)) * (b[4] + g.uniform(2.0, 5.0)))
             m = plants[g.choice(["SM_Palm_A", "SM_Palm_C", "SM_Banana_A", "SM_Banana_B", "SM_Banana_A", "SM_Palm_B", "SM_FlameTree", "SM_RainTree_A", "SM_RainTree_B", "SM_RainTree_C", "SM_RainTree_A", "SM_Kapok"])]
             if m and free(x, y, 2.6):
@@ -231,6 +232,15 @@ def village(c):
                 fence_m.append((x, y))
                 s = g.uniform(0.30, 0.46) if big else g.uniform(0.75, 1.1)
                 c.inst(m, (x * 100, y * 100, c.H(x, y) * 100 - 20), g.uniform(0, 360), (s, s, s), folder="Places/Trees", collide=False)
+                n += 1
+    for ax, ay, bx, by in p.get("hedges", ()):                      # hedges between the lots
+        L = math.hypot(bx - ax, by - ay)
+        kind = plants[g.choice(["SM_Bush_A", "SM_Bush_B", "SM_Bush_A", "SM_Bougainvillea"])]
+        for i in range(int(L / 0.85) + 1):
+            x, y = ax + (bx - ax) * i * 0.85 / L + g.gauss(0, 0.08), ay + (by - ay) * i * 0.85 / L + g.gauss(0, 0.08)
+            if kind and g.random() < 0.94:
+                s = g.uniform(0.42, 0.58)
+                c.inst(kind, (x * 100, y * 100, c.H(x, y) * 100 - 8), g.uniform(0, 360), (s, s, s * g.uniform(0.8, 1.1)), folder="Places/Gardens", collide=False)
                 n += 1
     c.log(f"village: {len(p['houses'])} houses, {len(p['props'])} props, {len(p['people'])} people, {len(p['fences'])} pieces of fence, {len(p['poles'])} lamps, {n} garden plants")
     dressing(c, boxes)
@@ -243,8 +253,8 @@ def small_things():
 
 
 SMALL = {"Leaves": 0.30, "Twigs": 0.7}                              # the carpet of leaves of the forest is 3 m wide
-WALLS = ["Tuft"] * 5 + ["TuftDry"] * 4 + ["Rosette"] * 5 + ["Pebbles"] * 3 + ["Stones"] * 2 + ["TuftTall"] * 2 + ["Twigs"]
-EDGE = ["Pebbles"] * 6 + ["Stones"] * 3 + ["TuftDry"] * 4 + ["Rosette"] * 4 + ["Tuft"] * 3 + ["Twigs"]
+WALLS = ["Tuft"] * 9 + ["TuftDry"] + ["Rosette"] * 5 + ["Pebbles"] * 3 + ["Stones"] * 2 + ["TuftTall"] * 2 + ["Twigs"]
+EDGE = ["Pebbles"] * 6 + ["Stones"] * 3 + ["TuftDry"] + ["Rosette"] * 4 + ["Tuft"] * 3 + ["Twigs"]
 
 
 AIR_EDGE = [k for k in EDGE if k != "Leaves"]
@@ -324,6 +334,13 @@ def dressing(c, boxes):
         s = g.uniform(s0, s1) * SMALL.get(kind, 1.0)
         c.inst(M[kind], (x * 100, y * 100, z * 100 - 1.0), g.uniform(0, 360), (s, s, s * g.uniform(0.8, 1.15)), folder="Places/Dressing", collide=False)
         n += 1
+    heaps = 0
+
+    def heap(x, y, yaw, s):
+        nonlocal heaps
+        if c.H(x, y) > getattr(c, "dry", 0.6) and way(x, y) > 0.0:
+            put(c, "drift", x, y, c.H(x, y) - 0.025, yaw, None, "Places/Dressing2", (s * g.uniform(0.8, 1.3), s, s * g.uniform(0.6, 1.2)))
+            heaps += 1
     for h in P["houses"]:
         b, a = boxes[h["m"]], math.radians(h["yaw"])
         co, si = math.cos(a), math.sin(a)
@@ -338,8 +355,14 @@ def dressing(c, boxes):
                 if 0.5 + 0.5 * math.sin(t * 1.3 + ph) + g.uniform(-0.3, 0.3) > 0.25 and not (front and abs(v) < 1.3):
                     o = abs(g.gauss(0.0, 0.30)) - 0.05
                     u, v = u + nx * o, v + ny * o
-                    drop(g.choice(WALLS), h["x"] + u * co - v * si, h["y"] + u * si + v * co)
-                t += g.uniform(0.35, 0.85)
+                    drop(g.choice(WALLS), h["x"] + u * co - v * si, h["y"] + u * si + v * co, 0.35, 0.95)
+                t += g.uniform(0.16, 0.48)
+            t = g.uniform(0.6, 1.4)
+            while t < L - 0.5:                                      # sand and earth washed against the wall
+                u, v = ax + (bx - ax) * t / L - nx * 0.06, ay + (by - ay) * t / L - ny * 0.06
+                if not (front and abs(v) < 1.7) and g.random() < 0.8:
+                    heap(h["x"] + u * co - v * si, h["y"] + u * si + v * co, h["yaw"] + math.degrees(math.atan2(ny, nx)), g.uniform(0.7, 1.35))
+                t += g.uniform(1.3, 2.4)
         for _ in range(9):                                          # and scattered over the yard
             u, v = g.uniform(b[0] - 6, b[3] + 3), g.uniform(-b[4] - 4, -b[1] + 4)
             if not (x0 < u < x1 and y0 < v < y1):
@@ -351,11 +374,16 @@ def dressing(c, boxes):
         while t < L:
             o = g.gauss(0.0, 0.16) + (0.18 if f["m"] == "wall_garden" else 0.0) * g.choice((-1, 1))
             drop(g.choice(WALLS), ax + (bx - ax) * t / L - (by - ay) / L * o, ay + (by - ay) * t / L + (bx - ax) / L * o, off=0.05)
-            t += g.uniform(0.45, 1.3)
+            t += g.uniform(0.18, 0.55)
+        for sd in (-1, 1):
+            if g.random() < (0.8 if f["m"] == "wall_garden" else 0.45):
+                t = g.uniform(0.25, 0.75)
+                heap(ax + (bx - ax) * t, ay + (by - ay) * t, math.degrees(math.atan2(bx - ax, -(by - ay))) + (0 if sd > 0 else 180), g.uniform(0.6, 1.1) if f["m"] == "wall_garden" else g.uniform(0.45, 0.8))
     for q in P["poles"]:
         for _ in range(4):
             a = g.uniform(0, 6.28)
             drop(g.choice(WALLS), q["x"] + math.cos(a) * 0.22, q["y"] + math.sin(a) * 0.22, off=0.0)
+        heap(q["x"], q["y"], g.uniform(0, 360), 0.6)
     for s in P["streets"]:
         pts = dense(s["pts"], 1.0)
         for (ax, ay), (bx, by) in zip(pts[:-1], pts[1:]):
@@ -371,7 +399,7 @@ def dressing(c, boxes):
     for _ in range(170):                                            # weeds and sand between the slabs, more at the rim
         a, r = g.uniform(0, 6.28), pr * g.random() ** 0.35
         drop(g.choice(("Rosette", "Pebbles", "TuftDry", "Leaves", "Rosette")), px + math.cos(a) * r, py + math.sin(a) * r, 0.35, 0.75, -9)
-    c.log(f"dressing: {n} small plants, stones and leaves")
+    c.log(f"dressing: {n} small plants, stones and leaves, {heaps} drifts at walls and posts")
 
 
 def dense(pts, step):

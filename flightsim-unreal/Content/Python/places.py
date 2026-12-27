@@ -244,7 +244,12 @@ def build_eggs(ctx, H, place_fn, rp, log):
             beside(key_, x_, y_, w_, dz_, pitch=pi_, scale=1.25)
     # what lies on the ground around the landmarks: trodden sand, ash and footprints at the camp, soil against the walls, worn paths
     import kit
-    ground = lambda name_, kind_, x_, y_, yaw_, l_, w_, o_=2: kit.ground_decal(spawn, "Landmark" + name_, landmarks.special(kind_), x_, y_, H(x_, y_), yaw_, l_, w_, 6.0, o_)      # noqa: E731
+    for a_ in unreal.get_editor_subsystem(unreal.EditorActorSubsystem).get_all_level_actors():
+        if isinstance(a_, unreal.DecalActor) and a_.get_actor_label().startswith("Landmark"):
+            a_.destroy_actor()                              # of an earlier build that gave them no folder, so clear_stage did not find them
+
+    def ground(name_, kind_, x_, y_, yaw_, l_, w_, o_=2):
+        kit.ground_decal(spawn, "Landmark" + name_, landmarks.special(kind_), x_, y_, H(x_, y_), yaw_, l_, w_, 6.0, o_).set_folder_path("Places/EasterEggs")
     ground("Camp", "camp", sk[0] + 30, sk[1] + 20, 125, 30, 30)
     for name_, (x_, y_), yaw_, r_wall, start in (("Ruin", (rx_, ry_), 20, 10.5, 13.0), ("Observatory", P["observatory_hill"]["pos"][:2], 135, 10.0, 12.0), ("Lighthouse", lh[:2], 0, 5.2, 6.0)):
         ground(name_ + "Soil", "apron", x_, y_, yaw_, r_wall / 0.31, r_wall / 0.31)
@@ -283,8 +288,10 @@ def build_eggs(ctx, H, place_fn, rp, log):
         meshes["palm_" + kind_] = unreal.load_asset(f"/Game/Flight/Vegetation/Plants/SM_Palm_{kind_}")
         egg("palm_" + kind_, px_, py_, H(px_, py_) - 0.1, 30 + 90 * s_)
     egg_keep.append(((hc[0], hc[1]), (9, 9, 30)))
+    # free lines of sight: to the observatory's door, through the race's last ring, over the lighthouse to the sea, up to the cane field
+    egg_keep += [((2084, -1884), (14, 7, 315)), ((-1880, 61), (34, 9, 200)), ((2572, 3331), (36, 9, 35)), ((-2537, -542), (18, 60, -68))]
     egg_keep.append(((ca[0], ca[1]), (30, 30, 90)))
-    shark_ = egg("egg_shark", ca[0] - 30, ca[1], -0.55, 0, "shark", "Haifischflosse um Castaway Cay", 230, 60, anim="circle:210:280", collide=False)     # round the whole cay, always over 2 m of water
+    shark_ = egg("egg_shark", ca[0] - 30, ca[1], -0.9, 0, "shark", "Haifischflosse um Castaway Cay", 230, 60, anim="circle:210:280", collide=False)     # round the whole cay, always over 2 m of water
     if shark_:
         shark_.static_mesh_component.set_cast_shadow(False)     # its sharp shadow on the sand made it float above the water
     ob = P["observatory_hill"]["pos"]
@@ -317,7 +324,8 @@ def dress_eggs(H, meta, inst, batches, log):
     """around the landmarks: palms set earlier that stand in or in front of one are taken out again, ferns grow round the ruin"""
     P = meta["pois"]
     cays = P["cays"]
-    free = [(cays["throne_cay"], 22), ((cays["skull_cay"][0] + 30, cays["skull_cay"][1] + 20), 21), (cays["castaway_cay"], 32),
+    free = [(cays["throne_cay"], 22), ((cays["skull_cay"][0] + 30, cays["skull_cay"][1] + 20), 21), (cays["castaway_cay"], 32), ((cays["castaway_cay"][0] + 40, cays["castaway_cay"][1]), 13),
+            ((cays["skull_cay"][0] + 42, cays["skull_cay"][1] + 11), 10), ((cays["skull_cay"][0] + 17, cays["skull_cay"][1] + 28), 7),
             (cays["hammock_cay"], 9), (P["lighthouse"]["pos"], 40), ((P["lighthouse"]["pos"][0] + 85, P["lighthouse"]["pos"][1] + 5), 85)]
     gone = 0
     for b in batches.values():
@@ -473,7 +481,7 @@ def build(ctx):
                                                                          new_class=unreal.HierarchicalInstancedStaticMeshComponent))
             comp = lib.get_object(lib.get_data(h))
             comp.set_static_mesh(b["mesh"])
-            comp.set_editor_property("receives_decals", False)              # streets, yards and fields are decals for the ground, not for plants and houses
+            comp.set_editor_property("receives_decals", b["mesh"].get_name() == "drift")              # streets, yards and fields are decals for the ground, not for plants and houses
             for i, m_ in b["mats"]:
                 comp.set_material(i, m_)
             if not b["collide"]:
@@ -580,7 +588,7 @@ def build(ctx):
                  folder="Places/Airport", collide=False)
             n_glow += 1
 
-    def flood(x, y, z, inten, radius_m, col, name):
+    def flood(x, y, z, inten, radius_m, col, name, night=True):
         nonlocal n_flood
         li = spawn(unreal.PointLight, (x * 100, y * 100, z * 100), (0, 0, 0), f"AirportLight_{name}_{n_flood}")
         lc_ = li.point_light_component
@@ -590,7 +598,7 @@ def build(ctx):
         lc_.set_editor_property("cast_shadows", False)
         lc_.set_editor_property("source_radius", 60.0)          # softer pool edge (graphics R22 N4)
         lc_.set_editor_property("mobility", unreal.ComponentMobility.MOVABLE)
-        li.tags = [unreal.Name("NightLight")]
+        li.tags = [unreal.Name("NightLight")] if night else []
         li.set_folder_path("Places/Airport")
         n_flood += 1
 
@@ -645,8 +653,8 @@ def build(ctx):
     # hangar: warm light from the open door onto the apron, the tower cab and the windsock lit
     x, y = rp(-262, -128)
     flood(x, y, elev + 6.0, 6000.0, 40.0, (255, 196, 130), "Hangar")
-    x, y = rp(-262, -145)
-    flood(x, y, elev + 7.0, 4000.0, 25.0, (255, 220, 180), "HangarInside")
+    x, y = rp(-262, -140)                                       # burns by day as well: the hall was a black hole
+    flood(x, y, elev + 5.6, 8000.0, 17.0, (255, 236, 212), "HangarInside", night=False)
     x, y = rp(-478, -118)
     flood(x, y, elev + 15.0, 1500.0, 20.0, (190, 220, 255), "Tower")
     x, y = rp(rw["length"] / 2 - 260, -44)
@@ -709,16 +717,16 @@ def build(ctx):
         dry = [p_ for p_ in land if H(*p_) > 0.9]
         if not dry or not palms_:
             continue
-        for g in range(cr_.randint(12, 20)):
+        for g in range(cr_.randint(7, 11)):          # loose groups with sand between them, not a palisade
             gx_, gy_ = cr_.choice(dry)
-            for _ in range(cr_.randint(4, 7)):
-                px_, py_ = gx_ + cr_.uniform(-7, 7), gy_ + cr_.uniform(-7, 7)
+            for _ in range(cr_.randint(2, 5)):
+                px_, py_ = gx_ + cr_.uniform(-8, 8), gy_ + cr_.uniform(-8, 8)
                 if H(px_, py_) < 0.7:
                     continue
                 out_ = math.degrees(math.atan2(py_ - ccy, px_ - ccx))
                 r_ = unreal.MathLibrary.compose_rotators(unreal.Rotator(roll=0, pitch=0, yaw=cr_.uniform(0, 360)),
                                                          unreal.Rotator(roll=0, pitch=-cr_.uniform(5, 20), yaw=out_ + cr_.uniform(-40, 40)))
-                sc = cr_.uniform(0.95, 1.4)
+                sc = cr_.uniform(0.6, 1.4)
                 inst(cr_.choice(palms_), (px_ * 100, py_ * 100, (H(px_, py_) - 0.3) * 100), r_.yaw, (sc, sc, sc), folder="Places/Cays",
                      collide=True, pitch=r_.pitch, roll=r_.roll)
                 n_cp += 1

@@ -36,12 +36,12 @@ for m in list(bpy.data.meshes):
     bpy.data.meshes.remove(m)
 
 # name: number of models (3 = with two reduced ones, 1 = flat things that need none)
-MODELS = {build_houses: "house_small house_cottage house_stilt house_two house_block house_colonial hut_fisher shop church market distillery hotel school warehouse gas_station beach_bar",
+MODELS = {build_houses: "house_small house_cottage house_stilt house_two house_block house_colonial shed hut_fisher shop church market distillery hotel school warehouse gas_station beach_bar",
           build_airfield: "hangar hangar_small terminal tower fuel_station fuel_truck windsock papi runway_light flood_mast container cones ground_gear paving SM_Cessna_Hulls",
-          build_props: "boat_fishing boat_dinghy boat_yacht pier pier_head car pickup water_tank fence_garden wall_garden fence lamp_post wire bench bin_barrel crate_stack laundry_line chicken kerb tree_ring well domino_table vendor net_heap",
+          build_props: "boat_fishing boat_cradle drift boat_dinghy boat_yacht pier pier_head car pickup water_tank fence_garden wall_garden fence lamp_post wire bench bin_barrel crate_stack laundry_line chicken kerb tree_ring well domino_table vendor net_heap",
           build_people: "person_stand person_walk person_woman person_carry person_sit person_child person_lean person_talk person_shopper person_porter person_sit_b"}
 FLAT = {"paving", "SM_Cessna_Hulls"}
-NO_HULLS = {"wire", "kerb", "laundry_line", "chicken", "cones", "paving", "runway_light"}          # and the people
+NO_HULLS = {"drift", "wire", "kerb", "laundry_line", "chicken", "cones", "paving", "runway_light"}          # and the people
 ONE_HULL = {"fence", "fence_garden", "bench", "bin_barrel", "crate_stack", "container", "ground_gear"}            # the block around it
 
 

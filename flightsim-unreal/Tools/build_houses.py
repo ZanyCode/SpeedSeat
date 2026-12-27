@@ -301,22 +301,52 @@ def house_colonial(k):
     ps = [y0 + 0.15 + (y1 - y0 - 0.3) * i / 5 for i in range(6)]
     porch(k, x1, 4.9, y0, y1, f2, 6.75, 6.25, ps, cross=False, floor=WOOD)
     for y in ps:                                      # heavy columns below
-        k.box(4.62, 4.96, y - 0.17, y + 0.17, b, f2 - 0.45, STONE, top=False)
+        if k.lod:
+            k.box(4.62, 4.96, y - 0.17, y + 0.17, b, f2 - 0.45, STONE, top=False)
+        else:                                         # single blocks, no two laid quite the same
+            k.block(4.62, 4.96, y - 0.17, y + 0.17, b, f2 - 0.45)
+            k.quiet += 1
+            z, n_ = b - 0.02, 9
+            for i in range(n_):
+                h_ = (f2 - 0.43 - b) / n_
+                u, v, w = k.rnd.uniform(-0.012, 0.012), k.rnd.uniform(-0.012, 0.012), k.rnd.uniform(0.165, 0.192)
+                k.box(4.79 + u - w, 4.79 + u + w, y + v - w, y + v + w, z, z + h_ - 0.012, STONE)
+                z += h_
+            k.box(4.65, 4.93, y - 0.14, y + 0.14, b, f2 - 0.45, CONC, top=False)
+            k.quiet -= 1
         k.box(4.56, 5.02, y - 0.23, y + 0.23, f2 - 0.45, f2 - 0.3, TRIM, bottom=True)
     k.box(4.6, 4.98, y0, y1, f2 - 0.3, f2 - 0.1, TRIM, bottom=True)
     k.steps(5.0, 0, 2.2, b, STONE)
-    for y in (-3.1, 3.1):
-        k.box(x1 + 0.1, x1 + 0.55, y - 0.8, y + 0.8, b + 0.4, b + 0.46, WOOD, bottom=True)
-        for s in (-0.6, 0.6):
+    for y in (-1.8, 1.8):                             # benches below the windows, not in front of the doors
+        k.box(x1 + 0.1, x1 + 0.55, y - 0.7, y + 0.7, b + 0.4, b + 0.46, WOOD, bottom=True)
+        for s in (-0.5, 0.5):
             k.box(x1 + 0.12, x1 + 0.5, y + s - 0.04, y + s + 0.04, b, b + 0.4, WOOD)
     pot(k, 4.4, -1.6, b, 0.22)
     pot(k, 4.4, 1.6, b, 0.22)
     chair(k, 3.6, -3.6, f2, 0, WOOD)
     chair(k, 3.6, 2.0, f2, 0, WOOD)
     k.push(0, y1, 0, 90)
-    k.ac(0, 1.0, 5.0)
+    k.ac(0, 1.3, 3.95)
     meter(k, 0, 4.2, 1.4, 6.4)
     k.pop()
+
+
+def shed(k):
+    """shed of boards and old sheets behind a house, with a roof over the firewood"""
+    x0, x1, y0, y1, ze = -1.2, 1.2, -1.6, 1.2, 2.15
+    k.eave = ze
+    k.body(x0, x1, y0, y1, 0.05, ze, CLAP, {"x+": [D(1.4, 0.05, 0.9, h=1.8)], "y+": [W(1.2, 1.1, 0.6, 0.6, 0)]})
+    k.eave = None
+    k.box(x0 - 0.03, x1 + 0.03, y0 - 0.03, y1 + 0.03, -0.5, 0.06, BLOCK)
+    k.gable(x0, x1, y0, y1, ze, ze + 0.75, CORR, CLAP, over=0.22, end=0.2, axis="y", gutter=False, vent=False)
+    k.push(0, y1, 0, 90)
+    k.lean(0, 1.15, x0, x1, 2.1, 1.8, CORR)
+    k.pop()
+    for x in (x0 + 0.05, x1 - 0.05):
+        k.box(x - 0.05, x + 0.05, y1 + 1.0, y1 + 1.1, -0.4, 1.78, WOOD)
+    if k.lod < 2:
+        for i in range(9):
+            k.cyl((x0 + 0.2, y1 + 0.2 + 0.17 * (i % 5) + 0.08 * (i // 5), 0.08 + 0.15 * (i // 5)), 0.075, 0.075, 1.5, WOOD, 7, axis="x")
 
 
 def hut_fisher(k):

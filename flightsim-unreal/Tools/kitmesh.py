@@ -176,7 +176,7 @@ class K:
             k = max(range(3), key=lambda i: size[i])
             g = tuple(1.0 if i == k else 0.0 for i in range(3))
             self.uo = (self.rnd.random(), self.rnd.random())
-        if self.lod == 0 and st.sl in ("concrete", "plaster", "block") and not skip and top and by[0] > 0.11 and by[2] < 9:
+        if self.lod == 0 and st.sl in ("concrete", "plaster", "block", "stone") and not skip and top and by[0] > 0.11 and by[2] < 9:
             e = min(0.022, by[0] * 0.12)                            # broken edges: they catch the light
             ring = lambda m, z: [(x0 + m, y0 + m + e, z), (x0 + m + e, y0 + m, z), (x1 - m - e, y0 + m, z), (x1 - m, y0 + m + e, z),      # noqa: E731
                                  (x1 - m, y1 - m - e, z), (x1 - m - e, y1 - m, z), (x0 + m + e, y1 - m, z), (x0 + m, y1 - m - e, z)]
@@ -650,7 +650,7 @@ class K:
         """steps from the ground (z = 0) up to z, descending towards +x"""
         m = max(1, round(z / rise))
         for i in range(m):
-            self.box(x + i * run, x + (i + 1) * run, y - w / 2, y + w / 2, 0 if self.lod < 2 else 0, z * (m - i) / (m + 0.0) - z / m * 0.0, st, skip="x-" if i else "")
+            self.box(x + i * run, x + (i + 1) * run, y - w / 2, y + w / 2, -0.5, z * (m - i) / (m + 0.0) - z / m * 0.0, st, skip="x-" if i else "")
         if side and self.lod < 2:
             for s in (-1, 1):
                 self.beam((x, y + s * w / 2, z + 0.9), (x + m * run, y + s * w / 2, 0.95), 0.05, 0.05, side)
@@ -666,7 +666,8 @@ class K:
             self.cyl((x + 0.321, y - 0.1, z + 0.29), 0.23, 0.23, 0.012, DARKM, 14, axis="x")
             self.cyl((x + 0.33, y - 0.1, z + 0.29), 0.06, 0.05, 0.02, WHITE, 8, axis="x")
             for s in (-0.3, 0.3):
-                self.box(x, x + 0.34, y + s - 0.02, y + s + 0.02, z - 0.04, z, METAL)
+                self.box(x, x + 0.36, y + s - 0.02, y + s + 0.02, z - 0.04, z, METAL)
+                self.beam((x, y + s, z - 0.30), (x + 0.33, y + s, z - 0.03), 0.03, 0.03, METAL)
             self.pipe([(x + 0.05, y + 0.42, z + 0.1), (x + 0.03, y + 0.5, z + 0.05), (x + 0.03, y + 0.5, z - 0.25), (x - 0.05, y + 0.5, z - 0.3)], 0.02, WHITE)      # into the wall
 
     def dish(self, x, y, z, yaw=30.0):
