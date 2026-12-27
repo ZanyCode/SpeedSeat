@@ -323,7 +323,7 @@ def person_carry(k):
 def person_sit(k):
     """old man with a straw hat sitting (seat at 0.45 m)"""
     p = arms(26, 26, 18, 18, 40, 40)
-    p["lowerarm01.L"], p["lowerarm01.R"] = (0, -36, -34), (0, -36, 34)
+    p["lowerarm01.L"], p["lowerarm01.R"] = (0, -8, -20), (0, -8, 20)
     p.update({"root": (0, 0, 0), "upperleg01.L": (6, -86, 0), "lowerleg01.L": (0, 84, 0), "upperleg01.R": (-6, -84, 0), "lowerleg01.R": (0, 78, 0), "spine04": (0, 6, 0), "spine02": (0, 8, 0), "head": (0, -8, 10)})
     person(k, [("african-male-old", 1)], p, bottom="long", sleeve=0.6, hat="straw")
 
