@@ -37,10 +37,12 @@ for m in list(bpy.data.meshes):
 
 # name: number of models (3 = with two reduced ones, 1 = flat things that need none)
 MODELS = {build_houses: "house_small house_cottage house_stilt house_two house_block house_colonial hut_fisher shop church market distillery hotel school warehouse gas_station beach_bar",
-          build_airfield: "hangar hangar_small terminal tower fuel_station fuel_truck windsock papi runway_light flood_mast container cones paving",
+          build_airfield: "hangar hangar_small terminal tower fuel_station fuel_truck windsock papi runway_light flood_mast container cones paving SM_Cessna_Hulls",
           build_props: "boat_fishing boat_dinghy boat_yacht pier pier_head car pickup water_tank fence_garden wall_garden fence lamp_post wire bench bin_barrel crate_stack laundry_line chicken kerb tree_ring well",
           build_people: "person_stand person_walk person_woman person_carry person_sit person_child"}
-FLAT = {"paving"}
+FLAT = {"paving", "SM_Cessna_Hulls"}
+NO_HULLS = {"wire", "kerb", "laundry_line", "chicken", "cones", "paving", "runway_light"}          # and the people
+ONE_HULL = {"fence", "fence_garden", "bench", "bin_barrel", "crate_stack", "container"}            # the block around it
 
 
 def mat(name):
@@ -238,10 +240,13 @@ def main():
                 if lod == 0:
                     bb = [Vector(c) for c in ob.bound_box]
                     lo, hi = [min(c[i] for c in bb) for i in range(3)], [max(c[i] for c in bb) for i in range(3)]
-                kitmesh.export(ob, os.path.join(KIT_OUT, *(() if lod == 0 else (f"lod{lod}",)), f"{name}.fbx"))
+                    hulls = [] if name in NO_HULLS or name.startswith("person") else k.solids()
+                    if name in ONE_HULL:
+                        hulls = [[Vector((x, y, z)) for x in (lo[0], hi[0]) for y in (lo[1], hi[1]) for z in (lo[2], hi[2])]]
+                kitmesh.export(ob, os.path.join(KIT_OUT, *(() if lod == 0 else (f"lod{lod}",)), f"{name}.fbx"), hulls if lod == 0 else ())
                 bpy.data.objects.remove(ob, do_unlink=True)
-            kit[name] = {"size": [round(hi[0] - lo[0], 2), round(hi[1] - lo[1], 2)], "box": [round(v, 2) for v in (*lo, *hi)], "tris": tris}
-            print("KIT", name, tris, kit[name]["size"], flush=True)
+            kit[name] = {"size": [round(hi[0] - lo[0], 2), round(hi[1] - lo[1], 2)], "box": [round(v, 2) for v in (*lo, *hi)], "tris": tris, "hulls": len(hulls)}
+            print("KIT", name, tris, kit[name]["size"], "hulls", len(hulls), flush=True)
     json.dump(kit, open(path, "w"), indent=1)
     if not ONLY or "lighthouse" in ONLY:
         lighthouse()

@@ -17,8 +17,8 @@ import kit
 CULL = {"person_stand": 450, "person_walk": 450, "person_woman": 450, "person_carry": 450, "person_sit": 350, "person_child": 400, "chicken": 130, "laundry_line": 400,
         "crate_stack": 260, "bin_barrel": 260, "bench": 380, "kerb": 380, "wire": 450, "fence_garden": 650, "wall_garden": 900, "fence": 700, "water_tank": 900, "cones": 300,
         "well": 700, "tree_ring": 700, "boat_dinghy": 1500, "lamp_post": 1500, "car": 1300, "pickup": 1300}
-NO_COLLISION = {"chicken", "laundry_line", "wire", "kerb", "crate_stack", "bin_barrel", "cones", "bench"} | {n for n in CULL if n.startswith("person")}
-NO_SHADOW = {"wire", "kerb"}
+NO_COLLISION = {"chicken", "laundry_line", "wire", "kerb", "cones"} | {n for n in CULL if n.startswith("person")}
+NO_SHADOW = {"wire", "kerb", "SM_Cessna_Hulls"}
 HULLS = [(0.05, 0.17, 0.30), (0.42, 0.09, 0.06), (0.50, 0.36, 0.08), (0.05, 0.22, 0.19), (0.58, 0.56, 0.50), (0.10, 0.30, 0.42)]
 BANDS = [(0.58, 0.56, 0.50), (0.48, 0.33, 0.05), (0.03, 0.17, 0.20), (0.40, 0.07, 0.05)]
 
@@ -106,7 +106,8 @@ def airfield(c):
         for pn, off in CESSNA:
             pm = unreal.load_asset(f"/Game/Flight/Cessna/{pn}")
             if pm:
-                c.inst(pm, (x * 100 + off[0] * cw - off[1] * sw, y * 100 + off[0] * sw + off[1] * cw, elev * 100 + 111 + off[2]), w, folder=A)
+                c.inst(pm, (x * 100 + off[0] * cw - off[1] * sw, y * 100 + off[0] * sw + off[1] * cw, elev * 100 + 111 + off[2]), w, folder=A, collide=False)
+        put(c, "SM_Cessna_Hulls", x, y, elev + 1.11, w, None, A)                     # collision only, not drawn
         if k % 2 == 0:
             put(c, "cones", *c.rp(a + 6.6, l + 1.0), elev + 0.01, r.uniform(0, 360), None, A)
     put(c, "windsock", *c.rp(rw["length"] / 2 - 260, -48), c.H(*c.rp(rw["length"] / 2 - 260, -48)) - 0.02, 180.0, None, A)

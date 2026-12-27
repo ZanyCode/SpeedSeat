@@ -40,6 +40,7 @@ def hall(k, x0, x1, y0, y1, ze, zr, doors, wall, number, trim=BLUE, leaves=(0.5,
     zm = (y0 + y1) / 2
     for X, s in ((x1, 1), (x0, -1)):                    # closed gables
         t = [(X, y0, ze), (X, y1, ze), (X, zm, zr)]
+        k.solid([(X - s * o, y, z_) for _, y, z_ in t for o in (0, 0.2)])
         k.poly(t if s > 0 else [t[1], t[0], t[2]], wall)
         if k.lod < 2:                                   # louvred vent under the ridge
             k.box(X - 0.03 if s < 0 else X, X if s < 0 else X + 0.03, zm - 0.8, zm + 0.8, zr - 1.65, zr - 0.95, trim, bottom=True)
@@ -50,6 +51,7 @@ def hall(k, x0, x1, y0, y1, ze, zr, doors, wall, number, trim=BLUE, leaves=(0.5,
         k.poly([(x0, y1 - e, z), (x1, y1 - e, z), (x1, y1 - e, ze), (x0, y1 - e, ze)], In, ao=0.55)
         k.poly([(x0 + e, y0, z), (x0 + e, y1, z), (x0 + e, y1, ze), (x0 + e, zm, zr), (x0 + e, y0, ze)], In, ao=0.5)
         k.poly([(x0, y0, 0.07), (x1 + 0.4, y0, 0.07), (x1 + 0.4, y1, 0.07), (x0, y1, 0.07)], CONC.but(col=(0.30, 0.29, 0.27), dirt=False), ao=0.8)
+        k.quiet += 1
         n = max(3, int(D_ / 4.4))
         for i in range(n + 1):                          # frames with lattice
             x = x0 + 0.25 + (D_ - 0.5) * i / n
@@ -70,6 +72,7 @@ def hall(k, x0, x1, y0, y1, ze, zr, doors, wall, number, trim=BLUE, leaves=(0.5,
                 for s in (-1, 1):
                     y = zm + s * L / 2 * (1 - f)
                     k.beam((x0, y, ze + (zr - ze) * f - 0.06), (x1, y, ze + (zr - ze) * f - 0.06), 0.06, 0.1, STEEL)
+        k.quiet -= 1
     k.eave = None
     k.gable(x0, x1, y0, y1, ze, zr, CORR.but(tint=0, col=(0.45, 0.45, 0.43)), wall, over=0.35, end=0.3, fascia=trim, rafters=False, wall_ends=False)
     # corner and door posts, rail, doors
@@ -398,3 +401,15 @@ def paving(k):
         k.poly([(x, y, 0) for x, y in p], s, [(x, y) for x, y in p])
     for a, b in zip(out, out[1:] + out[:1]):
         k.poly([(b[0], b[1], 0), (a[0], a[1], 0), (a[0], a[1], -0.5), (b[0], b[1], -0.5)], s, [(0, 0), (1, 0), (1, 1), (0, 1)])
+
+
+def SM_Cessna_Hulls(k):
+    """what one can bump into at a parked Cessna: never drawn, stands in for the 36000 triangles of the aircraft (origin = centre of gravity)"""
+    st = DARKM
+    for x0, x1, w, z0, z1 in ((0.95, 2.35, 0.48, -0.55, 0.42), (-1.5, 0.95, 0.55, -0.62, 1.2), (-5.6, -1.5, 0.22, -0.25, 0.5)):
+        k.box(x0, x1, -w, w, z0, z1, st)
+    k.box(-0.75, 0.8, -5.5, 5.5, 1.08, 1.28, st)                                   # wing
+    k.box(-5.75, -4.6, -1.7, 1.7, 0.24, 0.36, st)                                  # tailplane
+    k.box(-5.9, -4.7, -0.06, 0.06, 0.4, 1.6, st)                                   # fin
+    for x, y in ((1.35, 0), (-0.45, 1.25), (-0.45, -1.25)):                        # wheels
+        k.block(x - 0.2, x + 0.2, y - 0.12, y + 0.12, -1.1, -0.5)

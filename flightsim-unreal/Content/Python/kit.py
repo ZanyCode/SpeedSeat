@@ -206,7 +206,7 @@ float n = Na.r, f = Nb.r;
 float dS = Map.r * 8.0, dA = Map.g * 8.0;
 float e = (n - 0.5) * 1.7 + (f - 0.5) * 0.9;
 float sand = smoothstep(2.95, 2.15, dS + e);
-float asph = smoothstep(2.66, 2.50, dA + (f - 0.5) * 0.55 + (n - 0.5) * 0.25);
+float asph = smoothstep(2.66, 2.50, dA + (f - 0.5) * 0.26 + (n - 0.5) * 0.34);
 float hole = smoothstep(0.80, 0.84, n * 0.6 + f * 0.45) * smoothstep(1.0, 1.8, dA + 0.6);         // holes in the asphalt, more at the sides
 asph *= 1.0 - hole;
 float verge = smoothstep(4.3, 2.9, dA + e);
@@ -230,6 +230,9 @@ float v = dot(p.xy, FDir) / 1.05;                                               
 float far = saturate(1.6 - fwidth(v) * 3.0);                                        // too fine to draw from far away
 float rid = 0.5 + 0.5 * cos(6.28318 * v) * far;
 c *= lerp(0.50, 1.25, rid);
+float gro = frac(p.x / 61.0 + 0.35 * sin(p.y / 47.0)) ;                              // dry and moist patches, weeds and seedlings
+c *= float3(1.12, 1.06, 0.92) * lerp(0.78, 1.30, saturate(Na.r * 1.5 - 0.25)) * lerp(0.92, 1.10, smoothstep(0.0, 0.5, abs(gro - 0.5)));
+c = lerp(c, float3(0.115, 0.150, 0.040) * (0.7 + 0.6 * Nb.r), smoothstep(0.50, 0.72, Nb.r * 0.65 + Na.r * 0.45) * lerp(0.35, 0.60, rid));
 c = lerp(c, Ce.rgb * (0.82 + 0.36 * Na.r), W.z);
 float3 s = Cs.rgb * (0.80 + 0.40 * Na.r);
 float2 pq = p.xy - Plaza.xy;                                                        // the plaza: old stone slabs in rings, sand in the joints and at the rim
@@ -496,9 +499,12 @@ def meshes(only=None):
             if len(files) > 1:
                 d = DIST["people" if name.startswith("person") else "small" if name in SMALL else "large" if name in LARGE else "house"]
                 sme.set_lod_screen_sizes(mesh, B.lod_screens(mesh, d))
+            hulls = sme.get_convex_collision_count(mesh) + sme.get_simple_collision_count(mesh)
+            if hulls != info[name].get("hulls", 0):
+                B.log(f"kit: {name} has {hulls} collision shapes instead of {info[name].get('hulls', 0)}")
             body = mesh.get_editor_property("body_setup")
             if body:
-                body.set_editor_property("collision_trace_flag", unreal.CollisionTraceFlag.CTF_USE_COMPLEX_AS_SIMPLE)
+                body.set_editor_property("collision_trace_flag", unreal.CollisionTraceFlag.CTF_USE_SIMPLE_AS_COMPLEX if hulls else unreal.CollisionTraceFlag.CTF_USE_COMPLEX_AS_SIMPLE)
             if len(files) > 1 and name not in ("windsock", "runway_light", "pier", "pier_head"):
                 mesh.set_editor_property("lod_for_collision", 1)
         dirty = bool(new or not had)

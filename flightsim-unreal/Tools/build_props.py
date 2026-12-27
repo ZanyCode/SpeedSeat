@@ -157,6 +157,8 @@ def pier(k):
     z = 1.4
     n = 40 if k.lod == 0 else 1
     r = k.rnd
+    k.block(-5, 5, -1.55, 1.55, z - 0.28, z)
+    k.quiet = 1                                         # the planks are no collision shapes of their own
     if k.lod == 0:
         for i in range(n):                              # single planks with small differences
             x = -5 + 10 * i / n
@@ -172,7 +174,9 @@ def pier(k):
         k.box(x - 0.08, x + 0.08, -1.6, 1.6, z - 0.46, z - 0.28, WOOD, bottom=True)
         for y in (-1.35, 1.35):
             top = z + (0.55 if (i == 1) else 0.0) - 0.05
+            k.quiet = 0
             k.cyl((x, y, -6.0), 0.15, 0.125, 6.0 + top, WOOD, 10)
+            k.quiet = 1
             if k.lod < 2:                               # weed and shells in the tide zone
                 k.cyl((x, y, -1.2), 0.165, 0.165, 1.45, St("stone", (0.25, 0.33, 0.2), dirt=False), 10, cap=False)
         if k.lod < 2:
@@ -192,6 +196,8 @@ def pier_head(k):
     z = 1.4
     r = k.rnd
     n = 28 if k.lod == 0 else 1
+    k.block(-0.2, 6.2, -3.4, 3.4, z - 0.28, z)
+    k.quiet = 1
     for i in range(n):
         x = -0.2 + 6.4 * i / n
         g = r.uniform(0.7, 1.15) if n > 1 else 0.95
@@ -202,10 +208,14 @@ def pier_head(k):
     for x in (0.2, 3.0, 5.9):
         k.box(x - 0.08, x + 0.08, -3.4, 3.4, z - 0.46, z - 0.28, WOOD, bottom=True)
         for y in (-3.2, 3.2):
+            k.quiet = 0
             k.cyl((x, y, -6), 0.16, 0.13, 6 + z + (0.6 if x > 1 else 0), WOOD, 10)
+            k.quiet = 1
             if k.lod < 2:
                 k.cyl((x, y, -1.2), 0.175, 0.175, 1.45, St("stone", (0.25, 0.33, 0.2), dirt=False), 10, cap=False)
+    k.quiet = 0
     k.cyl((5.7, 0, z), 0.06, 0.05, 3.2, METAL, 8)
+    k.quiet = 1
     k.cyl((5.7, 0, z + 3.2), 0.16, 0.16, 0.28, St("smooth", (0.5, 0.05, 0.04), dirt=False), 10)
     k.crate(1.2, 2.4, z, 0.8, 0.6, 0.35, yaw=10, fill=(0.42, 0.45, 0.47))
     k.crate(1.4, 1.5, z, 0.8, 0.6, 0.35, yaw=-12)

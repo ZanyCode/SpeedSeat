@@ -73,6 +73,7 @@ class K:
         self.base = 0.0
         self.ao = 1.0
         self.rnd = random.Random(seed)
+        self.hulls, self.quiet = [], 0       # convex collision shapes (lists of points), only for LOD 0
 
     # ---- frame
     def push(self, x=0, y=0, z=0, yaw=0.0, pitch=0.0, roll=0.0, scale=1.0):
@@ -83,6 +84,29 @@ class K:
 
     def pop(self):
         self.m = self.stack.pop()
+
+    # ---- collision
+    def solid(self, pts):
+        """convex collision shape around the points (own frame)"""
+        if self.lod == 0 and not self.quiet:
+            self.hulls.append([self.m @ Vector(p) for p in pts])
+
+    def block(self, x0, x1, y0, y1, z0, z1):
+        self.solid([(x, y, z) for x in (x0, x1) for y in (y0, y1) for z in (z0, z1)])
+
+    def solids(self, most=48):
+        """the shapes worth keeping: none inside another one, the largest first"""
+        S = []
+        for h in self.hulls:
+            lo, hi = Vector([min(p[i] for p in h) for i in range(3)]), Vector([max(p[i] for p in h) for i in range(3)])
+            S.append(((hi - lo).length, lo, hi, h, math.prod(max(0.01, v) for v in hi - lo)))
+        S.sort(key=lambda s: -s[4])
+        res = []
+        for s in S:
+            full = lambda q: len(q[3]) == 8 and all(min(abs(p[i] - q[1][i]), abs(p[i] - q[2][i])) < 0.002 for p in q[3] for i in range(3))      # noqa: E731
+            if not any(full(q) and all(s[1][i] > q[1][i] - 0.03 and s[2][i] < q[2][i] + 0.03 for i in range(3)) for q in res):
+                res.append(s)
+        return [s[3] for s in sorted(res, key=lambda s: -s[0])[:most]]
 
     # ---- faces
     def poly(self, vs, st, uv=None, smooth=False, ao=None, grain=None):
@@ -143,6 +167,9 @@ class K:
         P = [(x, y, z) for x in (x0, x1) for y in (y0, y1) for z in (z0, z1)]
         d = {"x-": (0, 1, 3, 2), "x+": (4, 6, 7, 5), "y-": (0, 4, 5, 1), "y+": (2, 3, 7, 6), "t": (1, 5, 7, 3), "b": (0, 2, 6, 4)}
         size = (x1 - x0, y1 - y0, z1 - z0)
+        by = sorted(size)
+        if (by[1] > 0.55 and by[2] > 0.7 and by[0] > 0.025) or (size[2] > 1.4 and min(size[0], size[1]) > 0.07) or (by[2] > 3.0 and by[1] > 0.12):
+            self.block(x0, x1, y0, y1, z0, z1)
         g = None
         old = self.uo
         if st.sl == "wood":
@@ -165,6 +192,8 @@ class K:
         u = s.cross(d).normalized() * (h / 2)
         q = lambda p: [p - s - u, p + s - u, p + s + u, p - s + u]      # noqa: E731
         A, B = q(a), q(b)
+        if (b - a).length > 1.4 and min(w, h) > 0.05 and abs(d.z) > 0.9:
+            self.solid(A + B)
         for i in range(4):
             j = (i + 1) % 4
             self.poly([A[j], A[i], B[i], B[j]], st, grain=d)
@@ -179,6 +208,8 @@ class K:
         def p(r, a, t):
             x, y = r * math.cos(a), r * math.sin(a)
             return {"z": (cx + x, cy + y, cz + t), "x": (cx + t, cy + x, cz + y), "y": (cx + y, cy + t, cz + x)}[axis]
+        if (h > 1.2 and max(r0, r1) > 0.035) or max(r0, r1) > 0.4:
+            self.solid([p(r, math.pi * (i + 0.5) / 4, t) for r, t in ((r0, 0), (max(r1, 0.01), h)) for i in range(8)])
         per = 2 * math.pi * max(r0, r1) / TILE.get(getattr(st, "sl", "smooth"), 2)
         hh = h / TILE.get(getattr(st, "sl", "smooth"), 2)
         for k in range(int(n * arc)):
@@ -192,10 +223,14 @@ class K:
 
     def lathe(self, c, prof, st, n=14):
         """turned body from (radius, height) pairs"""
+        if max(p[0] for p in prof) > 0.4:
+            self.solid([(c[0] + max(r, 0.01) * math.cos(math.pi * (i + 0.5) / 4), c[1] + max(r, 0.01) * math.sin(math.pi * (i + 0.5) / 4), c[2] + z) for r, z in prof for i in range(8)])
+        self.quiet += 1
         for (r0, z0), (r1, z1) in zip(prof[:-1], prof[1:]):
             if r0 < 1e-4:                    # closed at the bottom: rarely seen
                 continue
             self.cyl((c[0], c[1], c[2] + z0), r0, r1, z1 - z0, st, n, cap=False)
+        self.quiet -= 1
 
     def loft(self, rings, st, smooth=True, close=True, uvk=None, ends=(False, False)):
         """rings: lists of points of equal length; faces between neighbours"""
@@ -204,6 +239,11 @@ class K:
         for a, b in zip(rings[:-1], rings[1:]):
             run.append(run[-1] + max((Vector(p) - Vector(q)).length for p, q in zip(a, b)) / T)
         m = len(rings[0])
+        span = [max(p[i] for r in rings for p in r) - min(p[i] for r in rings for p in r) for i in range(3)]
+        if max(span) > 1.5 and min(span) > 0.3:                 # hull of a boat, body of a car: in three pieces
+            cut = sorted({round(i * (len(rings) - 1) / 3) for i in range(4)})
+            for a, b in zip(cut[:-1], cut[1:]):
+                self.solid([p for r in rings[a:b + 1] for p in r])
         for i in range(len(rings) - 1):
             A, B = rings[i], rings[i + 1]
             s = 0.0
@@ -220,6 +260,7 @@ class K:
     def sheet(self, pts, th, st, under=None, edge=None, grain=None):
         """roof plane with a thickness; pts counter-clockwise from above"""
         self.poly(pts, st, grain=grain)
+        self.solid([(p[0], p[1], p[2] - t) for p in pts for t in (0, max(th, 0.12))])
         if self.lod == 2:
             self.poly(list(reversed(pts)), under or st, ao=0.45)
             return
@@ -272,6 +313,11 @@ class K:
                 self.poly([B[i], B[j], F[j], F[i]], s, grain=gr, **k)
 
         ops = [dict(o) for o in ops]
+        gate = next((o for o in ops if o.get("kind") == "none"), None)                  # an opening one can drive through
+        for u0, u1, a, b in [(0, L, z0, z1)] if gate is None else [(0, gate["u"] - gate["w"] / 2, z0, z1), (gate["u"] + gate["w"] / 2, L, z0, z1),
+                                                                   (0, L, gate["z"] + gate["h"], z1)]:
+            if u1 - u0 > 0.1 and b - a > 0.1:
+                self.solid([P(u, z, o) for u in (u0, u1) for z in (a, b) for o in (0.0, -0.2)])
         if self.lod < 2:
             us = sorted({0.0, L} | {o["u"] + s * o["w"] / 2 for o in ops for s in (-1, 1)})
             zs = sorted({z0, z1} | {v for o in ops for v in (o["z"], o["z"] + o["h"])})
@@ -385,8 +431,11 @@ class K:
     def body(self, x0, x1, y0, y1, z0, z1, st, ops=None, **k):
         """four walls; ops: {"x+": [...], "y+": ..., "x-": ..., "y-": ...}, u counted from the left end seen from outside"""
         ops = ops or {}
+        self.block(x0, x1, y0, y1, z0, z1)
+        self.quiet += 1
         for s, a, b in (("x+", (x1, y0), (x1, y1)), ("y+", (x1, y1), (x0, y1)), ("x-", (x0, y1), (x0, y0)), ("y-", (x0, y0), (x1, y0))):
             self.wall(a, b, z0, z1, st, ops.get(s, ()), **k)
+        self.quiet -= 1
 
     # ---- roofs
     def gable(self, x0, x1, y0, y1, ze, zr, st, wall, over=0.45, end=0.35, th=0.05, axis="x", fascia=TRIM, rafters=True, gutter=True, wall_ends=True, vent=True):
@@ -715,13 +764,31 @@ def triangles(ob):
     return sum(len(p.vertices) - 2 for p in ob.data.polygons)
 
 
-def export(ob, path):
+def export(ob, path, hulls=()):
+    """hulls: point lists; they become the simple collision shapes UCX_<name>_<nn>"""
     os.makedirs(os.path.dirname(path), exist_ok=True)
     bpy.ops.object.select_all(action="DESELECT")
+    extra = []
+    for i, pts in enumerate(hulls):
+        bm = bmesh.new()
+        for p in pts:
+            bm.verts.new(p)
+        bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=0.004)
+        out = bmesh.ops.convex_hull(bm, input=bm.verts)
+        bmesh.ops.delete(bm, geom=[g for g in {*out["geom_interior"], *out["geom_unused"]} if isinstance(g, bmesh.types.BMVert)], context="VERTS")
+        me = bpy.data.meshes.new(f"UCX_{ob.name}_{i:02d}")
+        bm.to_mesh(me)
+        bm.free()
+        u = bpy.data.objects.new(me.name, me)
+        bpy.context.collection.objects.link(u)
+        u.select_set(True)
+        extra.append(u)
     ob.select_set(True)
     bpy.context.view_layer.objects.active = ob
     bpy.ops.export_scene.fbx(filepath=path, use_selection=True, axis_forward="X", axis_up="Z", apply_unit_scale=True, mesh_smooth_type="FACE",
                              add_leaf_bones=False, bake_space_transform=True, colors_type="LINEAR", use_triangles=True)
+    for u in extra:
+        bpy.data.objects.remove(u, do_unlink=True)
 
 
 # ---------------------------------------------------------------- pictures while modelling
