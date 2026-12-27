@@ -4,7 +4,7 @@
   kit_material(), glass_material()   the two materials of every model (what a face looks like is in its vertices, Tools/kitmesh.py)
   ground_material(...)               deferred decal that draws streets, yards and fields from a map (Tools/make_village.py)
   runway_material(), apron_material()
-  meshes()     Tools/out/kit/mesh/*.fbx with their LODs -> /Game/Flight/Buildings
+  meshes()     Tools/out/kit/mesh/*.fbx with their LODs -> /Game/Flight/Kit/Meshes
 """
 import hashlib
 import json
@@ -18,7 +18,7 @@ import build_level as B
 EAL, MEL, MP = B.EAL, B.MEL, unreal.MaterialProperty
 KIT = os.path.join(B.TOOLS_OUT, "kit")
 HOME = "/Game/Flight/Kit"
-DEST = "/Game/Flight/Buildings"
+DEST = "/Game/Flight/Kit/Meshes"
 # distances in metres at which the two reduced models take over: (small things, houses)
 DIST = {"small": (22.0, 70.0), "people": (14.0, 45.0), "house": (55.0, 170.0), "large": (90.0, 260.0)}
 SMALL = {"chicken", "crate_stack", "bench", "bin_barrel", "kerb", "cones", "runway_light", "fence_garden", "wall_garden", "laundry_line", "boat_dinghy", "water_tank", "tree_ring", "well"}
@@ -124,11 +124,11 @@ float3 paint = (s > 0.5 && inst.x >= 0.0) ? inst : VC.rgb * VC.rgb;
 float3 c = C.rgb * lerp(float3(1, 1, 1), paint, C.a);
 float weather = U2.x < 49.0 ? 1.0 : 0.0;
 float n = Na.r, st = Nb.r;
-c *= 1.0 + (n - 0.5) * 0.30 * weather;                                              // faded and freshly painted parts
-float drip = smoothstep(0.52, 0.80, st) * smoothstep(3.0, 0.2, U2.y) * weather;     // dark streaks below the eaves
-c *= 1.0 - 0.30 * drip;
+c *= 1.0 + (n - 0.5) * 0.22 * weather;                                              // faded and freshly painted parts
+float drip = smoothstep(0.60, 0.90, st) * smoothstep(1.8, 0.1, U2.y) * smoothstep(0.35, 0.65, n) * weather;     // dark streaks below the eaves
+c *= 1.0 - 0.26 * drip;
 float splash = weather * saturate(1.0 - U2.x / (0.25 + 0.95 * n)) ;                 // earth thrown up by the rain
-c = lerp(c, float3(0.150, 0.105, 0.065) * (0.7 + 0.6 * C.g), splash * 0.62);
+c = lerp(c, float3(0.150, 0.105, 0.065) * (0.7 + 0.6 * C.g), splash * 0.50);
 c *= lerp(0.66, 1.0, saturate(U2.y / 0.55));
 c *= lerp(0.55, 1.0, VC.a);
 R = saturate(N.b + splash * 0.2);
@@ -147,7 +147,7 @@ def kit_material():
         wp = B.expr(m, unreal.MaterialExpressionWorldPosition, -1500, 300)
         uvs = B.hlsl(m, "return float3(U0, round(U1.x));", {"U0": u0, "U1": u1}, x=-1100)
         na = B.hlsl(m, "float3 p = LWCToFloat(P) * 0.01; return float2(p.x + p.y * 0.83, p.z * 1.4 + p.y * 0.3) / 7.0;", {"P": wp}, "FLOAT2", -1100, 300)
-        nb = B.hlsl(m, "float3 p = LWCToFloat(P) * 0.01; return float2((p.x + p.y) / 1.3, p.z / 19.0 + (p.x - p.y) * 0.02);", {"P": wp}, "FLOAT2", -1100, 400)
+        nb = B.hlsl(m, "float3 p = LWCToFloat(P) * 0.01; return float2((p.x + p.y) / 4.2, p.z / 23.0 + (p.x - p.y) * 0.02);", {"P": wp}, "FLOAT2", -1100, 400)
         vc = B.expr(m, unreal.MaterialExpressionVertexColor, -1500, 500)
         va = B.expr(m, unreal.MaterialExpressionAppendVector, -1300, 500)
         MEL.connect_material_expressions(vc, "", va, "A")
@@ -416,7 +416,8 @@ def _import(path, dest):
     name = os.path.splitext(os.path.basename(path))[0]
     t = unreal.AssetImportTask()
     t.filename, t.destination_path = path, dest
-    t.automated = t.replace_existing = t.save = True
+    t.automated = t.replace_existing = True
+    t.save = False                                                  # saved once, with its LODs and materials
     o = unreal.FbxImportUI()
     o.import_materials = o.import_textures = o.import_as_skeletal = False
     d = o.static_mesh_import_data
@@ -444,6 +445,7 @@ def meshes(only=None):
         new, stamp, now = _stamp("mesh_" + name, files)
         mesh = unreal.load_asset(f"{DEST}/{name}") if EAL.does_asset_exist(f"{DEST}/{name}") else None
         mk, gl = mk or kit_material(), gl or glass_material()
+        had = mesh
         if new or not mesh:
             if mesh:                                                # an older mesh keeps its settings otherwise
                 for k in range(mesh.get_num_lods() - 1, 0, -1):
@@ -466,10 +468,11 @@ def meshes(only=None):
                 sme.set_lod_build_settings(ms, lod, bs)
             settings(mesh)
             for k, f in enumerate(files[1:], 1):
-                low = _import(f, f"{DEST}/LOD{k}")
+                low = _import(f, f"/Game/Flight/Kit/Tmp{k}")
                 settings(low)
                 if sme.set_lod_from_static_mesh(mesh, k, low, 0, True) != k:
                     B.log(f"kit: LOD {k} of {name} failed")
+                EAL.delete_loaded_asset(low)
             if len(files) > 1:
                 d = DIST["people" if name.startswith("person") else "small" if name in SMALL else "large" if name in LARGE else "house"]
                 sme.set_lod_screen_sizes(mesh, B.lod_screens(mesh, d))
@@ -478,15 +481,17 @@ def meshes(only=None):
                 body.set_editor_property("collision_trace_flag", unreal.CollisionTraceFlag.CTF_USE_COMPLEX_AS_SIMPLE)
             if len(files) > 1 and name not in ("windsock", "runway_light", "pier", "pier_head"):
                 mesh.set_editor_property("lod_for_collision", 1)
-            _done(stamp, now)
-        dirty = new
+        dirty = bool(new or not had)
         for i, sm in enumerate(mesh.static_materials):
             want = gl if "Glass" in str(sm.material_slot_name) else mk
             if sm.material_interface != want:
                 mesh.set_material(i, want)
                 dirty = True
         if dirty:
-            EAL.save_loaded_asset(mesh)
+            if EAL.save_loaded_asset(mesh):
+                _done(stamp, now)
+            else:
+                B.log(f"kit: {name} could not be saved (another editor holds the file?)")
         res[name] = mesh
     B.log(f"kit: {len(res)} meshes")
     return res

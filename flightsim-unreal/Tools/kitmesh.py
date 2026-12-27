@@ -167,10 +167,10 @@ class K:
         A, B = q(a), q(b)
         for i in range(4):
             j = (i + 1) % 4
-            self.poly([A[i], A[j], B[j], B[i]], st, grain=d)
+            self.poly([A[j], A[i], B[i], B[j]], st, grain=d)
         if self.lod == 0:
-            self.poly([A[3], A[2], A[1], A[0]], st)
-            self.poly(B, st)
+            self.poly(A, st)
+            self.poly(B[::-1], st)
 
     def cyl(self, c, r0, r1, h, st, n=12, cap=True, bottom=False, axis="z", smooth=True, vscale=1.0, arc=1.0):
         n = max(5, int(n * (1.0, 0.6, 0.4)[self.lod])) if n > 5 else n

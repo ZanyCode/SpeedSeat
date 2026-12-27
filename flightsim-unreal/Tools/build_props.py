@@ -239,7 +239,7 @@ def vehicle(k, stations, cab, wheels, r=0.34, paint=St("smooth", (0.5, 0.1, 0.06
         return [(x, -w + c, a), (x, -w, a + c), (x, -w * 1.0, a + (b - a) * 0.55), (x, -w + 0.05, b - 0.05), (x, -w + 0.13, b),
                 (x, w - 0.13, b), (x, w - 0.05, b - 0.05), (x, w * 1.0, a + (b - a) * 0.55), (x, w, a + c), (x, w - c, a)]
     R = [ring(*s) for s in stations]
-    k.loft([list(r_) for r_ in R], paint, ends=(True, True))
+    k.loft([list(r_)[::-1] for r_ in R], paint, ends=(True, True))
     x0, x1, x2, x3, wb, wt, z0, z1 = cab
     B = [(x0, -wb, z0), (x3, -wb, z0), (x3, wb, z0), (x0, wb, z0)]
     T = [(x1, -wt, z1), (x2, -wt, z1), (x2, wt, z1), (x1, wt, z1)]
@@ -454,7 +454,7 @@ def laundry_line(k):
                 q = [P[i][j + 1], P[i + 1][j + 1], P[i + 1][j], P[i][j]]
                 uv = [(i / n * w * 2, -(j + 1) / m * h * 2), ((i + 1) / n * w * 2, -(j + 1) / m * h * 2), ((i + 1) / n * w * 2, -j / m * h * 2), (i / n * w * 2, -j / m * h * 2)]
                 k.poly(q, st, uv, True)
-                k.poly(q[::-1], st, uv[::-1], True)
+                k.poly([(p[0] - 0.006, p[1], p[2]) for p in q[::-1]], st, uv[::-1], True)      # apart: equal faces would be merged
     cloth(0.28, -2.3, 1.5, 1.25, A)
     cloth(0.28, -0.6, 0.72, 0.78, B, "shirt")
     cloth(0.28, 0.3, 0.45, 0.95, C, "pants")

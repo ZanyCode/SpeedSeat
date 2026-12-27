@@ -544,7 +544,8 @@ def box(a0, a1, l0, l1, r=3.0):
 
 
 grav = np.minimum.reduce([box(-460, -200, -146, -104), box(-460, -200, -108, -40.5), box(-312, -288, -44, -14), box(-492, -455, -134, -96), box(-420, -340, -172, -140), box(-352, -300, -196, -150)])
-Ra = np.maximum(0, grav + 1.5)
+wob = sum(ndimage.zoom(np.random.default_rng(s_).uniform(-1, 1, (n_, n_)).astype(np.float32), AN / n_, order=3)[:AN, :AN] * w_ for s_, n_, w_ in ((3, 32, 4.5), (4, 128, 1.6)))
+Ra = np.maximum(0, grav + 1.5 + wob * np.clip((np.abs(la + 90) - 30) / 25, 0.35, 1))      # no ruler-straight edges in the grass
 road = [(-326, -147), (-326, -178), (-331, -205), (-345, -236), (-368, -268), (-396, -300), (-420, -335), (-436, -372), (-446, -425)]
 fr = lambda a, l: ((a - AO[0]) / AS * AN, (l - AO[1]) / AS * AN)      # noqa: E731
 Ga = sdf([(smooth(resample(road, 6), 1.5), 2.6), ([(-326, -147), (-262, -146.5)], 2.0)], (AN, AN), fr, AS / AN)
