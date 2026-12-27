@@ -172,7 +172,22 @@ void UEurofighterRig::SetShown(bool bShow)
 {
 	if (bShow && Parts.Num() == 0) Build();
 	bShown = bShow;
-	for (UStaticMeshComponent* C : Parts) C->SetVisibility(bShow);
+	TArray<UTexture*> Used;
+	for (UStaticMeshComponent* C : Parts)
+	{
+		C->SetVisibility(bShow);
+		if (bShow) C->GetUsedTextures(Used, EMaterialQualityLevel::High);
+	}
+	// the player sits in it at once: its few textures are read now, so that markings and labels are sharp in the first picture
+	for (UTexture* T : TSet<UTexture*>(Used))
+	{
+		if (UTexture2D* T2 = Cast<UTexture2D>(T); T2 && T2->GetName().Contains(TEXT("_E")))      // T_Eurofighter_..., T_Ef_...
+		{
+			T2->BlockOnAnyAsyncBuild();
+			T2->SetForceMipLevelsToBeResident(20.f);
+			T2->WaitForStreaming();
+		}
+	}
 	if (!bShow && BurnerLight) { BurnerLight->SetVisibility(false); CockpitFill->SetVisibility(false); FootLight->SetVisibility(false); }
 	Fuel = 4300.f;
 }
@@ -211,8 +226,8 @@ void UEurofighterRig::Animate(float Dt, const FJetModel& M, bool bCockpitView, f
 	Hinge(WheelR, 88.f * Up);
 	Hinge(WheelN, 95.f * Up);
 	{
-		// in the air the oleo legs are stretched; near the ground the wheel stays on it and pushes the piston in. The wheel points
-		// of the flight model are those of the loaded leg
+		// in the air the oleo legs are stretched; near the ground the wheel stays on it and pushes the piston in, up to 12 cm above the
+		// wheel points of the flight model: its springs carry the standing aircraft about 9 cm below them. 1 cm is left for the flat tyre
 		const FVector* Contact[3] = { &FJetModel::JetLeft, &FJetModel::JetRight, &FJetModel::JetNose };
 		const float Locked = FMath::SmoothStep(0.92f, 1.f, M.GearActual);
 		for (int32 i = 0; i < 3; ++i)
@@ -221,7 +236,8 @@ void UEurofighterRig::Animate(float Dt, const FJetModel& M, bool bCockpitView, f
 			if (Locked > 0.f && M.GroundQuery)
 			{
 				const FVector P = M.PosNed + M.Attitude.RotateVector(*Contact[i]);
-				Want = FMath::Clamp(float(M.GroundQuery(P).GroundDown - P.Z) * 100.f, 0.f, StrutTravel);
+				const float Gap = float(M.GroundQuery(P).GroundDown - P.Z) * 100.f;
+				Want = FMath::Clamp(Gap < 0.f ? Gap + FMath::Min(1.f, -Gap) : Gap, -12.f, StrutTravel);
 				Strut[i] = Want;
 			}
 			Strut[i] += (Want - Strut[i]) * K;
@@ -252,7 +268,7 @@ void UEurofighterRig::Animate(float Dt, const FJetModel& M, bool bCockpitView, f
 		Parts[Flame]->SetRelativeScale3D(FVector(0.45f + 0.55f * Ab, 1.f, 1.f));
 	}
 	BurnerLight->SetVisibility(bFlame);
-	if (bFlame) BurnerLight->SetIntensity(Ab * FMath::Lerp(3000.f, 900.f, NightFactor));
+	if (bFlame) BurnerLight->SetIntensity(Ab * FMath::Lerp(6000.f, 1300.f, NightFactor));
 	CockpitFill->SetVisibility(bCockpitView);
 	FootLight->SetVisibility(bCockpitView);
 	FootLight->SetIntensity(FMath::Lerp(110.f, 1.5f, NightFactor));
@@ -387,7 +403,7 @@ void UEurofighterRig::DrawScreen(int32 I, const FJetModel& M)
 		}
 		Line(C, FVector2D(30, 274), FVector2D(482, 274), Grey, 2.f);
 		ScreenText(C, TEXT("KRAFTSTOFF"), 36, 300, 24, White);
-		ScreenText(C, FString::Printf(TEXT("%d KG"), FMath::RoundToInt32(Fuel * 0.1f) * 10), 476, 300, 28, Fuel < 800.f ? Red : Green, 2);
+		ScreenText(C, FString::Printf(TEXT("%d KG"), FMath::RoundToInt32(Fuel * 0.01f) * 100), 476, 300, 28, Fuel < 800.f ? Red : Green, 2);
 		Box(C, 36, 322, 440, 14, Grey);
 		Box(C, 36, 322, 440.f * Fuel / 5000.f, 14, Fuel < 800.f ? Red : Green);
 		auto Row = [&](float Y, const TCHAR* K, const TCHAR* V, const FLinearColor& Col) { ScreenText(C, K, 36, Y, 26, White); ScreenText(C, V, 476, Y, 28, Col, 2); };
