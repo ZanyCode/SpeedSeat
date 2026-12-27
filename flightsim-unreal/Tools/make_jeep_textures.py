@@ -228,7 +228,8 @@ def atlas():
         cream, dark = (232, 220, 186, 255), (30, 52, 60, 255)
         d.polygon([(0, 150 * K), (w, 150 * K), (w - 40 * K, 172 * K), (0, 172 * K)], fill=cream)
         d.polygon([(0, 184 * K), (w - 62 * K, 184 * K), (w - 90 * K, 198 * K), (0, 198 * K)], fill=dark)
-        text(d, (w * .46, 82 * K), "ISLA SERENA", 92 * K, cream)
+        d.rounded_rectangle((26 * K, 14 * K, w - 26 * K, 140 * K), 26 * K, fill=cream)
+        text(d, (w * .5, 78 * K), "ISLA SERENA", 104 * K, dark)
         text(d, (w * .46, 226 * K), "EXPEDITION  &  RETTUNG", 34 * K, cream)
     put("stripe", (232, 220, 186, 0), stripe)
 
@@ -305,6 +306,9 @@ def cloth():
     normal(gaussian_filter(weave, .7, mode="wrap") * .55 + 0.10 * noise(n, 1.2, 32) + .5 * noise(n, 22, 33), 0.9, "T_Jeep_Fabric_N")
     cell = gaussian_filter(np.random.default_rng(5).standard_normal((n, n)).astype(np.float32), 2.2, mode="wrap")
     normal(np.clip(np.abs(cell) / cell.std(), 0, .9) * .55 + .08 * noise(n, 1, 41), 0.8, "T_Jeep_Plastic_N")
+    # skin: fine crossing lines and pores
+    pore = smooth(1.3, 2.6, noise(n, 1.1, 42))
+    normal(.35 * np.abs(noise(n, 2.0, 43, (1, 2.4))) + .30 * np.abs(noise(n, 2.0, 44, (2.4, 1))) - .5 * pore + .25 * noise(n, 14, 45), 0.35, "T_Jeep_Skin_N")
 
 
 # ---------------------------------------------------------------- the course

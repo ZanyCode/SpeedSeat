@@ -496,100 +496,6 @@ def bake(ob):
 
 disc.hide_render = True
 
-# ------------------------------------------------------------------ ground around the model ---
-# What lies and grows there at true size, 24 cm squares that UToyRig lays around the plane. Vertex colour, alpha = height / 10 cm.
-import random      # noqa: E402
-
-MATS["M_MpLitter"] = MATS["M_MpParts"].copy()
-MATS["M_MpLitter"].name = "M_MpLitter"
-STRAW, GREEN, DEAD, STONE = (.42, .33, .15), (.13, .19, .045), (.20, .105, .045), (.23, .20, .165)
-
-
-litters = []
-
-
-def litter(name, make, seed):
-    rnd, faces = random.Random(seed), []
-    make(rnd, faces)
-    bm = bmesh.new()
-    lay = bm.loops.layers.float_color.new("Col")
-    for pts, c in faces:
-        f = bm.faces.new([bm.verts.new(p) for p in pts])
-        f.smooth = True
-        for lp in f.loops:
-            lp[lay] = (*c, min(1, max(0, lp.vert.co.z / .10)))
-    me = bpy.data.meshes.new(name)
-    bm.to_mesh(me)
-    bm.free()
-    me.materials.append(MATS["M_MpLitter"])
-    o = bpy.data.objects.new(name, me)
-    o.hide_render = True
-    bpy.context.collection.objects.link(o)
-    litters.append(o)
-
-
-def shade(rnd, c, k=.35):
-    v, w = 1 + rnd.uniform(-k, k), rnd.uniform(-.08, .08)
-    return (c[0] * v * (1 + w), c[1] * v, c[2] * v * (1 - w))
-
-
-def grass(rnd, out):
-    for _ in range(5):
-        cx, cy = rnd.uniform(-.11, .11), rnd.uniform(-.11, .11)
-        for _ in range(rnd.randint(7, 12)):
-            a, h, w = rnd.uniform(0, 2 * math.pi), rnd.uniform(.015, .058), rnd.uniform(.0004, .0009)
-            x, y, lean = cx + rnd.gauss(0, .009), cy + rnd.gauss(0, .009), rnd.uniform(.1, .9) * h
-            u, s_ = (math.cos(a), math.sin(a)), (-math.sin(a) * w, math.cos(a) * w)
-            c = shade(rnd, GREEN if rnd.random() < .45 else STRAW)
-            q = [(x, y, -.004), (x + u[0] * lean * .3, y + u[1] * lean * .3, h * .62), (x + u[0] * lean, y + u[1] * lean, h * .92)]
-            d = tuple(v * .45 for v in c)
-            out.append(([(q[0][0] - s_[0], q[0][1] - s_[1], q[0][2]), (q[0][0] + s_[0], q[0][1] + s_[1], q[0][2]), (q[1][0] + s_[0] * .8, q[1][1] + s_[1] * .8, q[1][2]), (q[1][0] - s_[0] * .8, q[1][1] - s_[1] * .8, q[1][2])], tuple((v + e) / 2 for v, e in zip(c, d))))
-            out.append(([(q[1][0] - s_[0] * .8, q[1][1] - s_[1] * .8, q[1][2]), (q[1][0] + s_[0] * .8, q[1][1] + s_[1] * .8, q[1][2]), q[2]], c))
-
-
-def straw(rnd, out):
-    for _ in range(20):                                                                         # stalks, one across the other
-        a, l_, w = rnd.uniform(0, math.pi), .006 + .034 * rnd.random() ** 2, rnd.uniform(.0003, .0007)
-        x, y, z0, z1 = rnd.uniform(-.12, .12), rnd.uniform(-.12, .12), rnd.uniform(.0005, .004), rnd.uniform(.0005, .009)
-        u, s_ = (math.cos(a) * l_, math.sin(a) * l_), (-math.sin(a) * w, math.cos(a) * w)
-        c = shade(rnd, STRAW)
-        A, B, up = (x - u[0], y - u[1], z0), (x + u[0], y + u[1], z1), w * 1.2
-        for k in (1, -1):                                                                      # a roof: two sides, never edge-on
-            out.append(([(A[0] + k * s_[0], A[1] + k * s_[1], A[2] - up), (B[0] + k * s_[0], B[1] + k * s_[1], B[2] - up), (B[0], B[1], B[2]), (A[0], A[1], A[2])], c))
-    for _ in range(3):                                                                          # dead leaves, folded along the middle and curled
-        a, l_ = rnd.uniform(0, 2 * math.pi), rnd.uniform(.007, .015)
-        x, y, w, z = rnd.uniform(-.11, .11), rnd.uniform(-.11, .11), l_ * rnd.uniform(.32, .5), rnd.uniform(.001, .004)
-        m = Matrix.Translation((x, y, z)) @ Matrix.Rotation(a, 4, "Z") @ Matrix.Rotation(rnd.uniform(-.25, .25), 4, "X")
-        c = shade(rnd, DEAD if rnd.random() < .7 else STRAW, .3)
-        mid = [(t * l_, 0, .25 * l_ * t * t) for t in (-1, -.72, -.3, .2, .65, 1)]
-        for k in (1, -1):
-            e = [(t * l_, k * w * v, .25 * l_ * t * t + w * .5) for t, v in ((-.72, .55), (-.3, .95), (.2, .92), (.65, .5))]
-            out.append(([tuple(m @ Vector(p)) for p in (mid[0], mid[1], e[0])], c))
-            for q in range(3):
-                out.append(([tuple(m @ Vector(p)) for p in (mid[q + 1], mid[q + 2], e[q + 1], e[q])], c))
-            out.append(([tuple(m @ Vector(p)) for p in (mid[4], mid[5], e[3])], c))
-
-
-def stones(rnd, out):
-    for k in range(13):
-        r = .0085 * rnd.random() ** 2.2 + .0016
-        x, y, c = rnd.uniform(-.115, .115), rnd.uniform(-.115, .115), shade(rnd, STONE, .4)
-        bm = bmesh.new()
-        bmesh.ops.create_icosphere(bm, subdivisions=2 if r > .005 else 1, radius=1)
-        q = [rnd.uniform(.7, 1.25) for _ in range(3)]
-        n0 = [Vector([rnd.gauss(0, 1) for _ in range(3)]).normalized() for _ in range(5)]
-        for v in bm.verts:
-            f = min([1.0] + [.80 / max(v.co.dot(n), .01) for n in n0])                           # a few flat sides
-            v.co = Vector((v.co.x * q[0], v.co.y * q[1], v.co.z * q[2] * .7)) * r * f + Vector((x, y, r * .22))
-        for f in bm.faces:
-            if f.calc_center_median().z > -.001:
-                out.append(([tuple(v.co) for v in f.verts], tuple(v * (1.0 if f.normal.z > -.2 else .6) for v in c)))
-        bm.free()
-
-
-litter("LitterGrass", grass, 3)
-litter("LitterStraw", straw, 5)
-litter("LitterStones", stones, 8)
 if "--noao" not in argv:
     for name in parts:
         if name != "PropDisc":
@@ -606,14 +512,6 @@ for name, info in parts.items():
     ob.location = loc
     h = info["hinge"]
     info["ue_location_cm"] = [round(h[0] * 100, 3), round(-h[1] * 100, 3), round(h[2] * 100, 3)]
-for ob in litters:
-    bpy.ops.object.select_all(action="DESELECT")
-    ob.hide_set(False)
-    ob.select_set(True)
-    bpy.context.view_layer.objects.active = ob
-    print("LITTER", ob.name, sum(len(q.vertices) - 2 for q in ob.data.polygons))
-    bpy.ops.export_scene.fbx(filepath=os.path.join(OUT, f"SM_Model_{ob.name}.fbx"), use_selection=True, axis_forward="X", axis_up="Z",
-                             apply_unit_scale=True, global_scale=1.0, mesh_smooth_type="FACE", add_leaf_bones=False, bake_space_transform=True, colors_type="LINEAR")
 with open(os.path.join(OUT, "parts.json"), "w") as f:
     json.dump(parts, f, indent=2)
 print("PARTS", {k: v["ue_location_cm"] for k, v in parts.items()})
@@ -634,14 +532,6 @@ if "--preview" in argv:
     me = bpy.data.meshes.new("G")
     me.from_pydata([(-3, -3, -0.052), (3, -3, -0.052), (3, 3, -0.052), (-3, 3, -0.052)], [], [(0, 1, 2, 3)])
     g = bpy.data.objects.new("G", me)
-    for i in range(-3, 4):
-        for j in range(-3, 4):
-            for o in litters:
-                c = o.copy()
-                c.hide_render = False
-                c.location = (i * .2, j * .2, -.052)
-                c.rotation_euler = (0, 0, random.Random(i * 31 + j * 7).uniform(0, 6))
-                sc.collection.objects.link(c)
     gm = bpy.data.materials.new("Grass")
     gm.use_nodes = True
     next(q for q in gm.node_tree.nodes if q.type == "BSDF_PRINCIPLED").inputs["Base Color"].default_value = (0.09, 0.16, 0.04, 1)

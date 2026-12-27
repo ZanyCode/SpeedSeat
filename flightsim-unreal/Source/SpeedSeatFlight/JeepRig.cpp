@@ -4,6 +4,7 @@
 #include "Components/SpotLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "ProceduralMeshComponent.h"
 
 const FVector UJeepRig::Eye(-20.f, -32.f, 84.f);
@@ -26,10 +27,11 @@ namespace
 	const FVector SteeringAt(17.f, -32.f, 50.f), SpeedAt(33.2f, -40.f, 48.5f), RpmAt(33.2f, -24.f, 48.5f), SpareAt(-190.f, 0.f, 22.f);
 	constexpr float SteeringTilt = -24.f;
 	constexpr float SteeringTurn = 216.f;    // like the real wheel at full lock (40 % of the T150's travel)
-	constexpr float SpringY = 50.f, SpringTop = 12.f;
+	constexpr float LeanAt = -25.f;          // cm; the body leans around this height
+	constexpr float SpringY = 45.f, SpringTop = 12.f;
 	constexpr float RimRadius = 18.5f, HoldDeg = 68.f, SlipDeg = 52.f;      // hands: angle from the top of the wheel, how far they go along with it
-	const FVector Shoulder(-30.f, -50.5f, 56.5f);                          // left
-	constexpr float UpperArmLength = 28.5f, ForearmLength = 25.5f;
+	const FVector Shoulder(-27.61f, -50.35f, 59.34f);                          // left
+	constexpr float UpperArmLength = 24.80f, ForearmLength = 27.62f;
 }
 
 UJeepRig::UJeepRig()
@@ -42,14 +44,19 @@ void UJeepRig::Build()
 	// only now: a flight without the jeep does not carry its models and textures
 	for (const TCHAR* N : MeshNames)
 	{
-		const FString Path = FString::Printf(TEXT("/Game/Flight/Jeep/Kit/SM_Jeep_%s.SM_Jeep_%s"), N, N);
+		const FString Path = FString::Printf(TEXT("/Game/Flight/Jeep/Car/SM_Jeep_%s.SM_Jeep_%s"), N, N);
 		Meshes.Add(LoadObject<UStaticMesh>(nullptr, *Path, nullptr, LOAD_NoWarn | LOAD_Quiet));
 	}
 	AActor* Owner = GetOwner();
+	Sprung = NewObject<USceneComponent>(Owner, TEXT("JeepSprung"));
+	Sprung->SetupAttachment(this);
+	Sprung->SetRelativeLocation(FVector(0.f, 0.f, LeanAt));
+	Sprung->RegisterComponent();
 	for (int32 i = 0; i < NumParts; ++i)
 	{
 		UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(Owner, *FString::Printf(TEXT("Jeep_%d"), i));
-		C->SetupAttachment(this);
+		const bool bOnWheels = i >= Wheel0 && i < Arm0;
+		C->SetupAttachment(bOnWheels ? this : Sprung.Get());
 		C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		C->SetGenerateOverlapEvents(false);
 		C->SetStaticMesh(Meshes[MeshOf(i)]);
@@ -59,19 +66,26 @@ void UJeepRig::Build()
 			C->bAffectDistanceFieldLighting = false;
 			C->SetCastShadow(false);
 		}
+		if (!bOnWheels) C->SetRelativeLocation(FVector(0.f, 0.f, -LeanAt));
 		C->RegisterComponent();
 		Parts.Add(C);
 	}
-	Parts[Steering]->SetRelativeLocation(SteeringAt);
-	Parts[NeedleSpeed]->SetRelativeLocation(SpeedAt);
-	Parts[NeedleRpm]->SetRelativeLocation(RpmAt);
-	Parts[Spare]->SetRelativeLocationAndRotation(SpareAt, FRotator(0.f, -90.f, 0.f));
+	const FVector Down(0.f, 0.f, LeanAt);
+	Parts[Steering]->SetRelativeLocation(SteeringAt - Down);
+	Parts[NeedleSpeed]->SetRelativeLocation(SpeedAt - Down);
+	Parts[NeedleRpm]->SetRelativeLocation(RpmAt - Down);
+	Parts[Spare]->SetRelativeLocationAndRotation(SpareAt - Down, FRotator(0.f, -90.f, 0.f));
+	for (int32 i = 0; i < Parts[Body]->GetNumMaterials(); ++i)
+	{
+		const UMaterialInterface* Mat = Parts[Body]->GetMaterial(i);
+		if (Mat && Mat->GetName().StartsWith(TEXT("M_JeepMirror"))) Mirror = Parts[Body]->CreateDynamicMaterialInstance(i);
+	}
 	BuildTrail();
 	for (int32 i = 0; i < 2; ++i)
 	{
 		USpotLightComponent* L = NewObject<USpotLightComponent>(Owner, *FString::Printf(TEXT("JeepBeam_%d"), i));
-		L->SetupAttachment(this);
-		L->SetRelativeLocationAndRotation(FVector(172.f, i ? 38.5f : -38.5f, 24.f), FRotator(-4.f, i ? 3.f : -3.f, 0.f));
+		L->SetupAttachment(Sprung);
+		L->SetRelativeLocationAndRotation(FVector(172.f, i ? 38.5f : -38.5f, 24.f - LeanAt), FRotator(-4.f, i ? 3.f : -3.f, 0.f));
 		L->SetIntensityUnits(ELightUnits::Candelas);
 		L->SetInnerConeAngle(12.f);
 		L->SetOuterConeAngle(34.f);
@@ -115,11 +129,11 @@ void UJeepRig::PoseArms(float TurnDeg)
 		const FVector Rim = FVector(0, 1, 0) * FMath::Cos(A) + High * FMath::Sin(A);       // towards the top
 		// axes of the mesh: X into the dash, Y along the rim, Z away from the hub; the mesh is a right hand
 		const FQuat Hand = FMatrix(Axis, Rim, Out, FVector::ZeroVector).ToQuat();
-		const FVector Grip = SteeringAt + Out * RimRadius, Wrist = Grip + Hand.RotateVector(FVector(-8.f, -0.6f, 1.4f));
+		const FVector Grip = SteeringAt + Out * RimRadius, Wrist = Grip + Hand.RotateVector(FVector(-9.86f, -5.88f, 3.87f));
 		const FVector D = Wrist - Shoulder, Dir = D.GetSafeNormal();
 		const float L = FMath::Min(float(D.Size()), UpperArmLength + ForearmLength - 0.2f);
 		const float Cos = FMath::Clamp((FMath::Square(UpperArmLength) + L * L - FMath::Square(ForearmLength)) / (2.f * UpperArmLength * L), -1.f, 1.f);
-		const FVector Pole(-15.f, -45.f, -100.f);
+		const FVector Pole(-55.f, -75.f, -80.f);
 		const FVector Elbow = Shoulder + Dir * UpperArmLength * Cos + (Pole - Dir * (Pole | Dir)).GetSafeNormal() * UpperArmLength * FMath::Sqrt(1.f - Cos * Cos);
 		const FQuat Fore = FRotationMatrix::MakeFromXZ(Wrist - Elbow, FVector::UpVector).ToQuat(), Upper = FRotationMatrix::MakeFromXZ(Elbow - Shoulder, FVector::UpVector).ToQuat();
 		auto Put = [this, S](int32 Part, FVector At, FQuat Q, bool bFlip)
@@ -129,7 +143,7 @@ void UJeepRig::PoseArms(float TurnDeg)
 				At.Y = 2.f * SteeringAt.Y - At.Y;
 				Q = FQuat(-Q.X, Q.Y, -Q.Z, Q.W);
 			}
-			Parts[Part]->SetRelativeTransform(FTransform(Q, At, FVector(1.f, bFlip ? -1.f : 1.f, 1.f)));
+			Parts[Part]->SetRelativeTransform(FTransform(Q, At - FVector(0.f, 0.f, LeanAt), FVector(1.f, bFlip ? -1.f : 1.f, 1.f)));
 		};
 		Put(Arm0 + S * 3, Grip, Hand, S == 0);
 		Put(Arm0 + S * 3 + 1, Wrist, Fore, S == 1);
@@ -165,6 +179,19 @@ void UJeepRig::Animate(float Dt, const FJeepModel& M, bool bCockpitView, float N
 	const float Turn = FMath::Clamp(M.Controls.Aileron, -1.f, 1.f) * SteeringTurn;
 	PoseArms(Turn);
 	UpdateTrail(Dt, M);
+	// the springs give way: squat, dive and lean on top of what the driving model does; the eye in the car stays where it is
+	const FVector V = M.VelBody;
+	const FVector Force = Dt > 0.f ? (V - LastVel) / Dt + FVector::CrossProduct(M.Omega, V) : FVector::ZeroVector;
+	LastVel = V;
+	const FVector2D Goal = bCockpitView ? FVector2D::ZeroVector : FVector2D(FMath::Clamp(Force.X * 0.42, -3.2, 3.2), FMath::Clamp(Force.Y * 0.50, -4.5, 4.5));
+	if (bCockpitView) Lean = Goal;
+	else if (Dt > 0.f) Lean = FMath::Vector2DInterpTo(Lean, Goal, Dt, 5.f);
+	Sprung->SetRelativeRotation(FRotator(Lean.X, 0.f, -Lean.Y));
+	if (Mirror)
+	{
+		const FVector Fwd = GetForwardVector();
+		Mirror->SetVectorParameterValue(TEXT("Heading"), FLinearColor(Fwd.X, Fwd.Y, GroundKind[1] == 2 ? 1.f : 0.f, 0.f));
+	}
 	Parts[Steering]->SetRelativeRotation(FRotator(SteeringTilt, 0.f, 0.f).Quaternion() * FRotator(0.f, 0.f, Turn).Quaternion());
 	Parts[NeedleSpeed]->SetRelativeRotation(FRotator(0.f, 0.f, -120.f + 240.f * FMath::Clamp(FMath::Abs(M.SpeedKmh()) / 160.f, 0.f, 1.f)));
 	Parts[NeedleRpm]->SetRelativeRotation(FRotator(0.f, 0.f, -120.f + 240.f * FMath::Clamp(M.EngineRpm / 6000.f, 0.f, 1.f)));

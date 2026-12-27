@@ -45,6 +45,7 @@ private:
 	float PropAngle = 0.f, DiscAngle = 0.f, Sit = 0.f;
 	UPROPERTY(Transient) TArray<TObjectPtr<UInstancedStaticMeshComponent>> Litter;
 	TArray<FIntPoint> Cells;               // which square of the world each instance lies on
+	TArray<uint8> Bands;                   // how far from the plane it was when it was laid
 	int32 NextCell = 0;
 	/** Surfaces follow the stick with the speed of small servos. */
 	float Pitch = 0.f, Roll = 0.f, Yaw = 0.f;

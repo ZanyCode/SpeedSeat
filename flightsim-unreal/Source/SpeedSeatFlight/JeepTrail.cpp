@@ -11,7 +11,7 @@
 
 namespace
 {
-	constexpr int32 NumPuffs = 96;
+	constexpr int32 NumPuffs = 220;
 	constexpr int32 NumPrints = 180;          // points of each of the two prints
 	constexpr float PrintStep = 38.f;         // cm between them
 	constexpr float PrintHalf = 14.5f;        // half width, cm
@@ -47,7 +47,7 @@ namespace
 		TArray<FLinearColor> C;
 		P.SetNumZeroed(Verts); N.Init(FVector::UpVector, Verts); Uv.SetNumZeroed(Verts); C.Init(FLinearColor(0, 0, 0, 0), Verts);
 		M->CreateMeshSection_LinearColor(0, P, Tris, N, Uv, C, TArray<FProcMeshTangent>(), false, false);
-		const FString Path = FString::Printf(TEXT("/Game/Flight/Jeep/Kit/%s.%s"), Material, Material);
+		const FString Path = FString::Printf(TEXT("/Game/Flight/Jeep/Car/%s.%s"), Material, Material);
 		if (UMaterialInterface* Mat = LoadObject<UMaterialInterface>(nullptr, *Path, nullptr, LOAD_NoWarn | LOAD_Quiet)) M->SetMaterial(0, Mat);
 		else M->SetVisibility(false);
 		return M;
@@ -119,7 +119,7 @@ void UJeepRig::UpdateTrail(float Dt, const FJeepModel& M)
 		if (!bDown || GroundKind[W / 2] == 0 || Speed < 1.2f) { Travelled[W] = 0.f; continue; }
 		const bool bEarth = GroundKind[W / 2] == 2;
 		Travelled[W] += (Speed + Slip * 5.f) * Dt;
-		const float Every = W < 2 ? 2.6f : 1.05f;
+		const float Every = W < 2 ? 1.7f : 0.75f;
 		if (Travelled[W] < Every) continue;
 		Travelled[W] = FMath::Fmod(Travelled[W], Every);
 		const float Power = FMath::Clamp(Fade(Speed, 1.f, 11.f) + Slip * 0.45f, 0.f, 1.2f);
@@ -128,11 +128,12 @@ void UJeepRig::UpdateTrail(float Dt, const FJeepModel& M)
 		const FVector Drift = Vel * Rnd.FRandRange(0.10f, 0.30f) + Side * Rnd.FRandRange(10.f, 70.f) + FVector(Rnd.FRandRange(-30.f, 30.f), Rnd.FRandRange(-30.f, 30.f), Rnd.FRandRange(50.f, 130.f) * (0.4f + 0.6f * Power));
 		const FLinearColor Tint = bEarth ? FLinearColor(0.56f, 0.42f, 0.29f) : FLinearColor(0.46f, 0.39f, 0.27f);
 		const float Shade = Rnd.FRandRange(0.88f, 1.08f);
-		Puff(Foot - Vel.GetSafeNormal() * 22.f + FVector(0, 0, 10), Drift, Tint * Shade, 26.f + 22.f * Power, Rnd.FRandRange(1.5f, 2.7f), (bEarth ? 0.50f : 0.17f) * Power * (W < 2 ? 0.6f : 1.f), false);
-		if (bEarth && W >= 2 && Rnd.FRand() < 0.35f * Power + Slip * 0.5f)
+		Puff(Foot - Vel.GetSafeNormal() * 22.f + FVector(0, 0, 10), Drift, Tint * Shade, 30.f + 26.f * Power, Rnd.FRandRange(2.6f, 4.6f), (bEarth ? 0.62f : 0.24f) * Power * (W < 2 ? 0.6f : 1.f), false);
+		for (int32 K = 0; bEarth && K < (W < 2 ? 1 : 2); ++K)
 		{
-			const FVector Throw = Vel * Rnd.FRandRange(0.45f, 0.75f) + Side * Rnd.FRandRange(0.f, 60.f) + FVector(0, 0, Rnd.FRandRange(140.f, 280.f));
-			Puff(Foot + FVector(0, 0, 8), Throw, FLinearColor(0.34f, 0.23f, 0.15f), 15.f, Rnd.FRandRange(0.40f, 0.65f), 0.9f, true);
+			if (Rnd.FRand() > 0.55f * Power + Slip * 0.5f) continue;
+			const FVector Throw = Vel * Rnd.FRandRange(0.40f, 0.80f) + Side * Rnd.FRandRange(-20.f, 110.f) + FVector(0, 0, Rnd.FRandRange(160.f, 340.f));
+			Puff(Foot + FVector(0, 0, 8), Throw, FLinearColor(0.30f, 0.17f, 0.095f), 17.f, Rnd.FRandRange(0.45f, 0.75f), 1.f, true);
 		}
 	}
 
@@ -164,9 +165,9 @@ void UJeepRig::UpdateTrail(float Dt, const FJeepModel& M)
 			P.Vel = FMath::VInterpTo(P.Vel, FVector(35, 20, 14), Dt, 2.4f);
 		}
 		P.Pos += P.Vel * Dt;
-		const float Size = bGrit ? P.Size * (1.f + 1.6f * X) : P.Size * (1.f + 4.6f * FMath::Sqrt(X));
+		const float Size = bGrit ? P.Size * (1.f + 1.6f * X) : P.Size * (1.f + 4.4f * FMath::Sqrt(X));
 		const float Near = Fade(float(FVector::Dist(P.Pos, Viewer)), Size * 0.7f, Size * 2.0f + 60.f);      // never a wall in front of the eyes
-		const float A = P.Alpha * Fade(X, 0.f, 0.08f) * FMath::Square(1.f - X) * Near;
+		const float A = P.Alpha * Fade(X, 0.f, 0.08f) * FMath::Pow(1.f - X, 1.4f) * Near;
 		const float Turn = P.Turn + (bGrit ? 5.f : 0.35f) * P.Age;
 		const FVector Ax = (Right * FMath::Cos(Turn) + High * FMath::Sin(Turn)) * Size, Ay = (High * FMath::Cos(Turn) - Right * FMath::Sin(Turn)) * Size;
 		const FVector At = P.Pos + FVector(0, 0, bGrit ? 0.f : Size * 0.35f);

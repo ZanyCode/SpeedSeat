@@ -4,6 +4,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "HAL/IConsoleManager.h"
+#include "Misc/Paths.h"
 
 const FVector UToyRig::Eye(-1.f, 0.f, 5.3f);      // taped on the wing: nose, strap and propeller are in the picture
 
@@ -36,8 +37,17 @@ namespace
 	// ground around the plane: squares of 20 cm in a ring buffer
 	constexpr float CellSize = 20.f;
 	const FIntPoint NoCell(MAX_int32, MAX_int32);
-	const TCHAR* const LitterNames[] = { TEXT("Grass"), TEXT("Straw"), TEXT("Stones") };
-	const float LitterShare[] = { 0.62f, 0.85f, 0.45f };
+	/** What grows and lies there: scanned plants of the island at the size a 30 cm plane meets. */
+	struct FLitter { const TCHAR* Path; float Share, Small, Big, Sink; bool bStands; };
+	const FLitter Litters[] = {
+		{ TEXT("/Game/Fab/Megascans/Plants/Wild_Grass_vlkhcbxia/Medium/vlkhcbxia_tier_2/StaticMeshes/SM_vlkhcbxia_VarH"), 0.55f, 0.40f, 0.80f, 0.4f, true },
+		{ TEXT("/Game/Fab/Megascans/Plants/Wild_Grass_vlkhcbxia/Medium/vlkhcbxia_tier_2/StaticMeshes/SM_vlkhcbxia_VarG"), 0.50f, 0.40f, 0.80f, 0.4f, true },
+		{ TEXT("/Game/Fab/Megascans/Plants/Thatching_Grass_uddmcgbia/Medium/uddmcgbia_tier_2/StaticMeshes/SM_uddmcgbia_VarC"), 0.45f, 0.35f, 0.75f, 0.4f, true },
+		{ TEXT("/Game/Fab/Megascans/Plants/Thatching_Grass_uddmcgbia/Medium/uddmcgbia_tier_2/StaticMeshes/SM_uddmcgbia_VarG"), 0.90f, 0.60f, 1.20f, -0.15f, false },
+		{ TEXT("/Game/Fab/Megascans/Plants/Thatching_Grass_uddmcgbia/Medium/uddmcgbia_tier_2/StaticMeshes/SM_uddmcgbia_VarE"), 0.90f, 0.70f, 1.40f, -0.20f, false },
+		{ TEXT("/Game/Fab/Megascans/Plants/Dead_Leaves_rbtpO/Medium/rbtpO_tier_2/StaticMeshes/SM_rbtpO_VarB"), 0.13f, 0.16f, 0.30f, 0.3f, false },
+		{ TEXT("/Game/Flight/ModelPlane/Kit/SM_Model_Pebble"), 0.40f, 0.012f, 0.036f, 0.3f, false },
+	};
 	constexpr float SitDeg = 12.2f;                       // until the tail skid touches the ground
 	const FVector Axle(3.4, 0, -4.05);
 }
@@ -109,7 +119,8 @@ void UToyRig::Surround(float Dt, float Speed, const TFunctionRef<FGroundSample(c
 	SetRelativeTransform(FTransform(Q, Axle - Q.RotateVector(Axle)));
 
 	static const auto* Quality = IConsoleManager::Get().FindConsoleVariable(TEXT("sg.FoliageQuality"));
-	const int32 Radius = Quality && Quality->GetInt() <= 0 ? 7 : 14, Side = 2 * Radius;
+	const bool bLow = Quality && Quality->GetInt() <= 0;
+	const int32 Radius = bLow ? 8 : 18, Side = 2 * Radius;
 	if (Litter.Num() && Cells.Num() != Side * Side)
 	{
 		for (UInstancedStaticMeshComponent* C : Litter) C->DestroyComponent();
@@ -118,10 +129,11 @@ void UToyRig::Surround(float Dt, float Speed, const TFunctionRef<FGroundSample(c
 	}
 	if (Litter.Num() == 0)
 	{
-		for (const TCHAR* N : LitterNames)
+		TArray<FTransform> None;
+		None.Init(FTransform(FQuat::Identity, FVector::ZeroVector, FVector::ZeroVector), Side * Side);
+		for (const FLitter& L : Litters)
 		{
-			const FString Path = FString::Printf(TEXT("/Game/Flight/ModelPlane/Kit/SM_Model_Litter%s.SM_Model_Litter%s"), N, N);
-			UStaticMesh* Mesh = LoadObject<UStaticMesh>(nullptr, *Path, nullptr, LOAD_NoWarn | LOAD_Quiet);
+			const FString Path = FString::Printf(TEXT("%s.%s"), L.Path, *FPaths::GetBaseFilename(L.Path));
 			UInstancedStaticMeshComponent* C = NewObject<UInstancedStaticMeshComponent>(GetOwner());
 			C->SetupAttachment(GetOwner()->GetRootComponent());
 			C->SetUsingAbsoluteLocation(true);
@@ -131,43 +143,56 @@ void UToyRig::Surround(float Dt, float Speed, const TFunctionRef<FGroundSample(c
 			C->SetGenerateOverlapEvents(false);
 			C->bAffectDistanceFieldLighting = false;
 			C->bAffectDynamicIndirectLighting = false;
-			C->SetCastShadow(Radius > 7);
+			C->SetCastShadow(!bLow);
+			UStaticMesh* Mesh = LoadObject<UStaticMesh>(nullptr, *Path, nullptr, LOAD_NoWarn | LOAD_Quiet);
 			C->SetStaticMesh(Mesh);
+			if (Mesh && L.bStands) C->SetForcedLodModel(FMath::Min(bLow ? 3 : 2, Mesh->GetNumLODs()));
 			C->RegisterComponent();
-			TArray<FTransform> None;
-			None.Init(FTransform(FQuat::Identity, FVector::ZeroVector, FVector::ZeroVector), Side * Side);
 			C->AddInstances(None, false, true);
 			Litter.Add(C);
 		}
 		Cells.Init(NoCell, Side * Side);
+		Bands.Init(0, Side * Side);
 	}
 	const bool bNear = Above < 300.f;
 	for (UInstancedStaticMeshComponent* C : Litter) if (C->IsVisible() != bNear) C->SetVisibility(bNear);
 	if (!bNear) return;
-	// the squares that have come into reach replace those left behind, a few in each frame
+	// the squares that have come into reach replace those left behind, a few in each frame; towards the rim there is less and less
 	const FIntPoint Mid(FMath::FloorToInt32(At.X / CellSize), FMath::FloorToInt32(At.Y / CellSize));
-	int32 Left = 40;
+	int32 Left = 48;
 	bool bMoved = false;
+	auto Wrap = [Side, Radius](int32 Slot, int32 M) { const int32 Low = M - Radius; return Low + (((Slot - Low) % Side) + Side) % Side; };
 	for (int32 K = 0; K < Cells.Num() && Left > 0; ++K)
 	{
 		NextCell = (NextCell + 1) % Cells.Num();
-		const int32 Sx = NextCell % Side, Sy = NextCell / Side;
-		auto Wrap = [Side, Radius](int32 Slot, int32 M) { const int32 Low = M - Radius; return Low + (((Slot - Low) % Side) + Side) % Side; };
-		const FIntPoint Cell(Wrap(Sx, Mid.X), Wrap(Sy, Mid.Y));
-		if (Cells[NextCell] == Cell) continue;
+		const FIntPoint Cell(Wrap(NextCell % Side, Mid.X), Wrap(NextCell / Side, Mid.Y));
+		const float Far = FVector2D((Cell.X + 0.5f) * CellSize - At.X, (Cell.Y + 0.5f) * CellSize - At.Y).Size();
+		const uint8 Band = uint8(FMath::Min(Far / 25.f, 250.f));
+		if (Cells[NextCell] == Cell && Bands[NextCell] == Band) continue;
 		Cells[NextCell] = Cell;
+		Bands[NextCell] = Band;
 		--Left;
 		bMoved = true;
-		FRandomStream Rnd(int32(HashCombineFast(GetTypeHash(Cell.X), GetTypeHash(Cell.Y))));
-		const FVector P((Cell.X + Rnd.FRandRange(0.25f, 0.75f)) * CellSize, (Cell.Y + Rnd.FRandRange(0.25f, 0.75f)) * CellSize, At.Z);
-		const FGroundSample G = Below(P);
-		const bool bBare = G.bWater || G.bRunway || G.bSolid;
-		const FVector Up = FVector(G.Normal.X, G.Normal.Y, -G.Normal.Z).GetSafeNormal();
+		const float Rim = 1.f - FMath::SmoothStep(0.30f, 0.98f, Far / (Radius * CellSize));
+		const float Low = FMath::Lerp(0.45f, 1.f, FMath::SmoothStep(14.f, 45.f, Far));             // trodden down where the plane stands
+		FRandomStream Dice(int32(HashCombineFast(GetTypeHash(Cell.X), GetTypeHash(Cell.Y))));
 		for (int32 I = 0; I < Litter.Num(); ++I)
 		{
-			const bool bHere = Rnd.FRand() < LitterShare[I] && !bBare;
-			const float Heading = Rnd.FRandRange(0.f, 2.f * PI), Size = Rnd.FRandRange(0.75f, 1.2f);
-			const FTransform T(FQuat::FindBetweenNormals(FVector::UpVector, Up) * FQuat(FVector::UpVector, Heading), FVector(P.X, P.Y, -G.GroundDown * 100.f), FVector(bHere ? Size : 0.f));
+			const FLitter& L = Litters[I];
+			const float Px = Dice.FRand(), Py = Dice.FRand(), Heading = Dice.FRandRange(0.f, 2.f * PI), Size = Dice.FRand(), Chance = Dice.FRand();
+			FTransform T(FQuat::Identity, At, FVector::ZeroVector);
+			const float Room = L.Share * Rim - Chance;
+			if (Room > 0.f)
+			{
+				const FVector P((Cell.X + Px) * CellSize, (Cell.Y + Py) * CellSize, At.Z);
+				const FGroundSample G = Below(P);                                                  // each piece on its own spot of the ground
+				if (!G.bWater && !G.bRunway && !G.bSolid)
+				{
+					const FVector Up = FVector(G.Normal.X, G.Normal.Y, -G.Normal.Z).GetSafeNormal();
+					const float S = FMath::Lerp(L.Small, L.Big, Size) * (L.bStands ? Low : 1.f) * FMath::Min(1.f, 0.35f + Room * 6.f);
+					T = FTransform(FQuat::FindBetweenNormals(FVector::UpVector, Up) * FQuat(FVector::UpVector, Heading), FVector(P.X, P.Y, -G.GroundDown * 100.f) - Up * L.Sink, FVector(S));
+				}
+			}
 			Litter[I]->UpdateInstanceTransform(NextCell, T, true, false, true);
 		}
 	}

@@ -165,7 +165,7 @@ def main():
     pts = np.stack([(gx + .5 * (gy % 2)).ravel(), gy.ravel()], 1) * g + rng.normal(0, .20 * g, (gx.size, 2))
     y, x = np.mgrid[0:SIZE, 0:SIZE]
     dist, idx = cKDTree(pts).query(np.stack([x.ravel(), y.ravel()], 1), k=2, workers=-1)
-    edge = (1 - S(0, 6.0, (dist[:, 1] - dist[:, 0]).reshape(SIZE, SIZE))).astype(np.float32)
+    edge = (1 - S(0, 4.0, (dist[:, 1] - dist[:, 0]).reshape(SIZE, SIZE))).astype(np.float32)
     tone = rng.random(len(pts))[idx[:, 0]].reshape(SIZE, SIZE).astype(np.float32)
 
     # ---- chips where it touches the ground and branches: foam shows
@@ -184,14 +184,14 @@ def main():
         wear += .75 * np.exp(-np.abs(ys - q) / 14) * (np.abs(xs - 640) < 700)
     q = spot("fus_low", 0, 0)
     wear += .45 * np.exp(-((ys - q[1]) / 60) ** 2) * (xs < 1370)
-    chip = S(1.40, 1.86, wear * 1.1 + .55 * N(5, 21) + .25 * N(1.6, 22))
+    chip = S(1.52, 1.86, wear * (1.0 + .38 * N(75, 31)) + .50 * N(6, 21) + .30 * N(1.6, 22))         # here a cluster, there none
     dirt = S(.6, 2.4, wear * 1.3 + .8 * N(26, 23) + .5 * N(5, 24))
     low = np.zeros((SIZE, SIZE), np.float32)
     for name in ("fus_low", "wing_low", "stab_low"):
         x0, y0 = SKIN[name][:2]
         low[y0:y0 + (384 if name == "wing_low" else 290 if name == "stab_low" else 190), x0:x0 + (2030 if name == "wing_low" else 668 if name == "stab_low" else 1366)] = 1
 
-    a *= (1 - .045 * edge + .022 * (tone - .5) * 2)[..., None]
+    a *= (1 - .08 * edge + .045 * (tone - .5) * 2)[..., None]
     a *= (1 + .025 * N(60, 25))[..., None]
     foam = np.array([.72, .715, .68]) * (1 - .16 * edge + .05 * tone)[..., None]
     rim = gaussian_filter(chip, 2.2)                                                           # the paint ends in a step: its shadow lies on the bare foam
@@ -200,12 +200,12 @@ def main():
     a *= (1 - .55 * seam)[..., None]
     a = a * (1 - .16 * tape[..., None]) + .11 * tape[..., None]
     stain = np.array([.13, .15, .055])
-    k = (dirt * (.06 + .20 * low))[..., None]
+    k = (dirt * (.10 + .26 * low))[..., None]
     a = a * (1 - k) + stain * k
-    rough = .66 + .06 * edge + .22 * chip + .12 * dirt - .34 * tape + .03 * N(9, 26)
+    rough = .84 + .06 * edge + .10 * chip + .08 * dirt - .45 * tape + .03 * N(9, 26)
     srgb = np.where(a <= .0031308, a * 12.92, 1.055 * np.clip(a, 1e-6, 1) ** (1 / 2.4) - .055)
     Image.fromarray((np.clip(np.dstack([srgb, rough]), 0, 1) * 255).astype(np.uint8)).save(os.path.join(OUT, "T_Mp_Skin.png"))
-    h = -.62 * gaussian_filter(edge, .8) - 2.2 * gaussian_filter(seam, .8) - 3.0 * gaussian_filter(chip, .8) + .8 * gaussian_filter(tape, .7) - 4.0 * S(1.7, 3.2, N(13, 27)) + .03 * N(1.2, 28) - .8 * N(45, 29) * .8
+    h = -.62 * gaussian_filter(edge, .8) - 2.2 * gaussian_filter(seam, .8) - 3.0 * gaussian_filter(chip, .8) + .8 * gaussian_filter(tape, .7) - 3.0 * S(1.9, 3.2, N(13, 27)) + .03 * N(1.2, 28) - .25 * N(45, 29)
     dx, dy = (np.roll(h, -1, 1) - np.roll(h, 1, 1)) * .11, (np.roll(h, -1, 0) - np.roll(h, 1, 0)) * .11
     n = np.stack([-dx, -dy, np.ones_like(dx)], -1)
     n /= np.linalg.norm(n, axis=-1, keepdims=True)
@@ -217,8 +217,8 @@ def main():
     r, t = np.hypot(x, y), np.arctan2(y, x)
     blade = np.exp(-(((t % math.pi) - math.pi / 2) / (.62 + .10 * r)) ** 2)
     w = np.clip(np.sin(np.clip(r * .85 + .12, 0, 1) * math.pi), 0, 1)
-    al = (.13 + .15 * blade * w) * S(1.0, .96, r) * S(.06, .14, r)
-    tip = S(.88, .90, r)[..., None]
+    al = (.030 + .085 * blade * w) * S(1.0, .84, r) * S(.06, .20, r)
+    tip = np.zeros((m, m, 1))
     c = np.array([.62, .17, .02]) * (1 - tip) + np.array([.80, .78, .70]) * tip
     c = c * (.88 + .12 * blade[..., None])
     srgb = np.where(c <= .0031308, c * 12.92, 1.055 * np.clip(c, 1e-6, 1) ** (1 / 2.4) - .055)

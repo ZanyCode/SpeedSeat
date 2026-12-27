@@ -6,7 +6,7 @@ import unreal
 import stage
 
 stage.new("jeep", ground="sand")
-D = "/Game/Flight/Jeep/Kit/SM_Jeep_"
+D = "/Game/Flight/Jeep/Car/SM_Jeep_"
 Z = 0.68
 for n in ("Body", "Glass", "Lamps", "Driver"):
     stage.put(D + n, (0, 0, Z))
@@ -21,9 +21,9 @@ a = stage.put(D + "Steering", (0.17, -0.32, Z + 0.50))
 a.set_actor_rotation(unreal.Rotator(pitch=-24, yaw=0, roll=0), False)
 for y in (-0.40, -0.24):
     stage.put(D + "Needle", (0.332, y, Z + 0.485))
-stage.put(D + "Gate", (-16, 0, 0))
-stage.put(D + "Arrow", (-9, 4, 0), yaw=180)
-stage.put(D + "TyreStack", (-8, -4, 0))
+stage.put("/Game/Flight/Jeep/Kit/SM_Jeep_Gate", (-16, 0, 0))
+stage.put("/Game/Flight/Jeep/Kit/SM_Jeep_Arrow", (-9, 4, 0), yaw=180)
+stage.put("/Game/Flight/Jeep/Kit/SM_Jeep_TyreStack", (-8, -4, 0))
 stage.cam("front", (3.9, -2.7, 1.25), look=(0.1, 0.1, 0.75), fov=50)
 stage.cam("side", (0.3, -5.6, 1.4), look=(0, 0, 0.85), fov=45)
 stage.cam("back", (-4.1, 2.5, 1.9), look=(-0.2, 0, 0.8), fov=50)

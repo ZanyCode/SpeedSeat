@@ -10,6 +10,7 @@ class UStaticMeshComponent;
 class USpotLightComponent;
 class UJeepSynth;
 class UProceduralMeshComponent;
+class UMaterialInstanceDynamic;
 
 /** The jeep's 3D model (Tools/build_jeep.py): wheels, axles and springs follow the driving model, the dials and the steering
  *  wheel work, the driver's hands hold the wheel, headlights at night, dust and tyre prints (JeepTrail.cpp). Also owns its sound. */
@@ -32,6 +33,10 @@ private:
 	UPROPERTY() TArray<TObjectPtr<UStaticMesh>> Meshes;
 	UPROPERTY(Transient) TArray<TObjectPtr<UStaticMeshComponent>> Parts;
 	UPROPERTY(Transient) TArray<TObjectPtr<USpotLightComponent>> Beams;
+	UPROPERTY(Transient) TObjectPtr<USceneComponent> Sprung;        // everything that rests on the springs
+	UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> Mirror;
+	FVector LastVel = FVector::ZeroVector;
+	FVector2D Lean = FVector2D::ZeroVector;        // degrees: nose up, to the right
 	void Build();
 	void PoseArms(float TurnDeg);
 

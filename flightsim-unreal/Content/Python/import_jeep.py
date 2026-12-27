@@ -23,10 +23,10 @@ MEL, EAL, AT, P = unreal.MaterialEditingLibrary, unreal.EditorAssetLibrary, unre
 MUL, ADD, SUB = unreal.MaterialExpressionMultiply, unreal.MaterialExpressionAdd, unreal.MaterialExpressionSubtract
 C1, C2, C3, C4 = (getattr(unreal.CustomMaterialOutputType, f"CMOT_FLOAT{k}") for k in range(1, 5))
 
-LODS = {   # share of the triangles and screen size of LOD 0, 1, 2, ...
-    "Body": ((0.58, 1.0), (0.30, 0.38), (0.10, 0.14), (0.03, 0.05)), "Wheel": ((0.62, 1.0), (0.34, 0.16), (0.10, 0.06), (0.03, 0.02)),
-    "Driver": ((0.62, 1.0), (0.30, 0.16), (0.08, 0.05)), "Hand": ((0.75, 1.0), (0.25, 0.05)), "Steering": ((0.80, 1.0), (0.25, 0.10)),
-    "Forearm": ((1.0, 1.0), (0.25, 0.05)), "UpperArm": ((1.0, 1.0), (0.25, 0.05)), "Lamps": ((1.0, 1.0), (0.25, 0.20)),
+LODS = {   # share of the triangles and screen size of LOD 0, 1, 2, ...; outlines near the eye (rims, hub, hands, face) are never thinned out
+    "Body": ((0.62, 1.0), (0.30, 0.38), (0.10, 0.14), (0.03, 0.05)), "Wheel": ((1.0, 1.0), (0.60, 0.17), (0.20, 0.07), (0.05, 0.025)),
+    "Driver": ((1.0, 1.0), (0.45, 0.22), (0.15, 0.09), (0.05, 0.03)), "Hand": ((1.0, 1.0), (0.35, 0.06), (0.10, 0.02)), "Steering": ((1.0, 1.0), (0.45, 0.14), (0.15, 0.05)),
+    "Forearm": ((1.0, 1.0), (0.35, 0.07)), "UpperArm": ((1.0, 1.0), (0.35, 0.07)), "Lamps": ((1.0, 1.0), (0.25, 0.20)),
     "Axle": ((1.0, 1.0), (0.25, 0.15)), "Spring": ((1.0, 1.0), (0.20, 0.10)),
 }
 
@@ -110,12 +110,12 @@ def dusty(name, T, coat=False, normal=None, bump=1.0, wood=False):
         B.out(m, code(m, C1, "return saturate(1 - S.y) * (1 - D);", -600, 500, S=s, D=d), P.MP_METALLIC)
     B.out(m, code(m, C1, "return .5 * (1 - D * .8);", -600, 600, D=d), P.MP_SPECULAR)
     if normal:
-        n = B.sample(m, normal, coords(m, 0, -1400, 1100, 8.0 if name == "M_JeepFabric" else 5.0), -1200, 1100, normal=True)
+        n = B.sample(m, normal, coords(m, 0, -1400, 1100, {"M_JeepFabric": 8.0, "M_JeepSkin": 14.0}.get(name, 5.0)), -1200, 1100, normal=True)
         B.out(m, code(m, C3, f"return normalize(float3(N.xy * {bump:.2f} * (1 - D * .7), N.z));", -600, 1100, N=(n, "RGB"), D=d), P.MP_NORMAL)
     if coat:
         m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_CLEAR_COAT)
-        B.out(m, code(m, C1, "return saturate(1 - D * 1.3);", -600, 700, D=d), P.MP_CUSTOM_DATA0)
-        B.out(m, code(m, C1, "return saturate(.05 + G.g * .10 + G.b * .25 + D * .5);", -600, 800, G=(g, "RGB"), D=d), P.MP_CUSTOM_DATA1)
+        B.out(m, code(m, C1, "return saturate(.62 - D * 1.1);", -600, 700, D=d), P.MP_CUSTOM_DATA0)
+        B.out(m, code(m, C1, "return saturate(.16 + G.g * .14 + G.b * .25 + D * .5);", -600, 800, G=(g, "RGB"), D=d), P.MP_CUSTOM_DATA1)
     return done(m)
 
 
@@ -161,17 +161,29 @@ def glass(name, T):
 
 
 def mirror(name, T):
-    """No second view of the world (too dear): the sky comes from the sky light, the land from a picture around the jeep."""
+    """No second view of the world (too dear). The sky comes from the sky light, trees and grass from a picture around the jeep; on the
+    course the track behind the car is worked out from the place where the mirrored ray meets the ground (Heading: UJeepRig)."""
     m = material(name)
     r = B.expr(m, unreal.MaterialExpressionReflectionVectorWS, -1400, 0)
+    h = B.expr(m, unreal.MaterialExpressionVectorParameter, -1400, 300)
+    h.set_editor_property("parameter_name", "Heading")
+    h.set_editor_property("default_value", unreal.LinearColor(1, 0, 0, 0))
     uv = code(m, C2, "float3 r = normalize(R); return float2(atan2(r.y, r.x) / 6.2832 * 2, saturate((20 - degrees(asin(r.z))) / 60));", -1200, 0, R=r)
     t = B.sample(m, T["T_Jeep_Mirror"], uv, -1000, 0)
     t.set_editor_property("mip_value_mode", unreal.TextureMipValueMode.TMVM_MIP_LEVEL)
-    MEL.connect_material_expressions(B.const(m, 1.0, -1200, 200), "", t, "MipValue")
+    MEL.connect_material_expressions(B.const(m, 0.0, -1200, 200), "", t, "MipValue")
+    wp = B.expr(m, unreal.MaterialExpressionWorldPosition, -1400, 500)
+    spot = code(m, C4, """float3 r = normalize(R); float down = max(-r.z, .004); float2 g = r.xy / down * 1.35, f = normalize(H.xy + .0001);
+return float4(dot(g, f), dot(g, float2(-f.y, f.x)), length(g), H.z * step(.004, -r.z));""", -1100, 400, R=r, H=h)      # metres along, across, away; on the course
+    grain = B.sample(m, T["T_Jeep_Grunge"], code(m, C2, "return float2(P.x * .02 + dot(W.xy, W.xy) * 0, P.y * .11);", -850, 600, P=spot, W=wp), -650, 600, linear=True)
+    land = code(m, C3, """float bend = P.x * P.x * .0016;
+float on = P.w * (1 - smoothstep(4.6, 6.2, abs(P.y + bend) + G.g * 1.4)) * smoothstep(110, 70, P.z);
+float ruts = .82 + .30 * G.r - .16 * exp(-pow((abs(P.y) - .8) / .22, 2));
+return lerp(T, float3(.40, .215, .115) * ruts, on);""", -350, 300, T=(t, "RGB"), P=spot, G=(grain, "RGB"))
     B.out(m, code(m, C3, "return .80 * (1 - A);", -500, 0, A=(t, "A")), P.MP_BASE_COLOR)
     B.out(m, B.const(m, 1.0, -500, 100), P.MP_METALLIC)
     B.out(m, B.const(m, 0.05, -500, 200), P.MP_ROUGHNESS)
-    B.out(m, code(m, C3, "return T * A * 1.5 * D;", -500, 300, T=(t, "RGB"), A=(t, "A"), D=B.day_factor(m, -900, 400, 0.02)), P.MP_EMISSIVE_COLOR)
+    B.out(m, code(m, C3, "return T * A * 1.5 * D;", -100, 300, T=land, A=(t, "A"), D=B.day_factor(m, -900, 900, 0.02)), P.MP_EMISSIVE_COLOR)
     return done(m)
 
 
@@ -242,12 +254,12 @@ def main():
     if left:
         raise RuntimeError(f"another program keeps these open, nothing was imported: {left}")
     T = {n: picture(n, **k) for n, k in {
-        "T_Jeep_Atlas": {}, "T_Jeep_Grunge": dict(linear=True), "T_Jeep_Fabric_N": dict(normal=True), "T_Jeep_Plastic_N": dict(normal=True), "T_Jeep_Wood": {},
+        "T_Jeep_Atlas": {}, "T_Jeep_Grunge": dict(linear=True), "T_Jeep_Fabric_N": dict(normal=True), "T_Jeep_Plastic_N": dict(normal=True), "T_Jeep_Skin_N": dict(normal=True), "T_Jeep_Wood": {},
         "T_Jeep_Dust": dict(clamp="xy"), "T_Jeep_TyreTrack": dict(linear=True, clamp="x"),
         "T_Jeep_Signs": dict(clamp="xy"), "T_Jeep_Mirror": dict(clamp="y"), "T_Jeep_Glass": dict(linear=True, clamp="xy")}.items()}
     slots = {
         "M_JeepPaint": attempt(dusty, "M_JeepPaint", T, coat=True), "M_JeepParts": attempt(dusty, "M_JeepParts", T, normal=T["T_Jeep_Plastic_N"], bump=0.25),
-        "M_JeepFabric": attempt(dusty, "M_JeepFabric", T, normal=T["T_Jeep_Fabric_N"], bump=0.9), "M_JeepWood": attempt(dusty, "M_JeepWood", T, wood=True),
+        "M_JeepFabric": attempt(dusty, "M_JeepFabric", T, normal=T["T_Jeep_Fabric_N"], bump=0.9), "M_JeepSkin": attempt(dusty, "M_JeepSkin", T, normal=T["T_Jeep_Skin_N"], bump=0.45), "M_JeepWood": attempt(dusty, "M_JeepWood", T, wood=True),
         "M_JeepAtlas": attempt(pictures, "M_JeepAtlas", T), "M_JeepSigns": attempt(painted, "M_JeepSigns", T), "M_JeepGlass": attempt(glass, "M_JeepGlass", T), "M_JeepMirror": attempt(mirror, "M_JeepMirror", T),
     }
     attempt(dust, "M_JeepDust", T)

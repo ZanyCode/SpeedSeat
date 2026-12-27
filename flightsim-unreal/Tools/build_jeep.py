@@ -16,6 +16,7 @@ import random
 import re
 import sys
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bmesh
 import bpy
 from mathutils import Matrix, Vector, noise
@@ -46,7 +47,7 @@ STAT = {}
 
 def make_mats():
     """preview versions of what import_jeep.py makes in Unreal"""
-    for name in ("M_JeepPaint", "M_JeepParts", "M_JeepFabric", "M_JeepAtlas", "M_JeepGlass", "M_JeepMirror", "M_JeepWood", "M_JeepSigns"):
+    for name in ("M_JeepPaint", "M_JeepParts", "M_JeepFabric", "M_JeepAtlas", "M_JeepGlass", "M_JeepMirror", "M_JeepWood", "M_JeepSigns", "M_JeepSkin"):
         m = bpy.data.materials.new(name)
         m.use_nodes = True
         nt = m.node_tree
@@ -862,12 +863,9 @@ def build_body():
     b.plate(pod, "yz", DX + .003, .43, PLASTIC, .006)
     b.plate(rrect(DY, DZ + .006, .392, .200, .055, 6), "yz", DX - .040, DX + .02, PLASTIC, .004, holes=[rrect(DY, DZ, .352, .166, .040, 6)])
     b.picture([(DX, DY + .16, DZ - .08), (DX, DY - .16, DZ - .08), (DX, DY - .16, DZ + .08), (DX, DY + .16, DZ + .08)], "dials", ATLASL.with_(rough=.35, metal=.35))
-    for s in (1, -1):
-        b.lathe([(.0725, .004), (.0725, -.006), (.0765, -.009), (.0800, -.006), (.0800, .004)], STEEL.with_(rough=.25), T((DX, DY + s * .08, DZ)) @ RX, 40)
     XF = .3895
     for i in range(2):                                                                       # small round instruments
         y = .035 - .0 - i * .092
-        b.lathe([(.036, .006), (.036, -.006), (.039, -.008), (.042, -.005), (.042, .006)], STEEL.with_(rough=.25), T((XF, y, .395)) @ RX, 28)
         u0, v0, u1, v1 = region("small")
         b.picture([(XF - .002, y + .036, .359), (XF - .002, y - .036, .359), (XF - .002, y - .036, .431), (XF - .002, y + .036, .431)], (u0 + (u1 - u0) * (i * .5 + .02), v0, u0 + (u1 - u0) * (i * .5 + .48), v1), ATLASL.with_(metal=.35))
     b.box(XF - .004, XF + .01, -.118, .098, .266, .347, PLASTIC, .003)
@@ -1040,7 +1038,12 @@ def build_glass():
 
 
 def build_lamps():
+    """lamps, and the rings around the dials: this small mesh is never thinned out near by"""
     l = Part("Lamps")
+    for s in (1, -1):
+        l.lathe([(.0725, .004), (.0725, -.006), (.0765, -.009), (.0800, -.006), (.0800, .004)], STEEL.with_(rough=.25, dust=0), T((DX, DY + s * .08, DZ)) @ RX, 56)
+    for y in (.035, -.057):
+        l.lathe([(.036, .006), (.036, -.006), (.039, -.008), (.042, -.005), (.042, .006)], STEEL.with_(rough=.25, dust=0), T((.3895, y, .395)) @ RX, 40)
     head, dim = ATLASL.with_(rough=.06, metal=1.0), ATLASL.with_(rough=.10, metal=.25)
     for y in (-.385, .385):
         l.disc((1.619, y, .245), (1, 0, 0), .1015, "head", head, .020, 32)
@@ -1057,7 +1060,7 @@ def build_lamps():
                     c = ob.data.vertices[ob.data.loops[li].vertex_index].co
                     ob.data.uv_layers["UVMap"].data[li].uv = (u0 + (u1 - u0) * (c.y - s * .555 + .044) / .088, v0 + (v1 - v0) * (c.z - z0) / (z1 - z0))
         l.picture([(-1.7258, s * .555 + .038, .021), (-1.7258, s * .555 - .038, .021), (-1.7258, s * .555 - .038, .066), (-1.7258, s * .555 + .038, .066)], "white", dim.with_(metal=.1))
-    return l.finish(ao=0)
+    return l.finish(ao=0, dusty=lambda co, n: 0)
 
 
 # ------------------------------------------------------------------ wheel, outer side = +Y ---
@@ -1126,7 +1129,7 @@ def build_axle():
         ax.bolt((.100, .10 + .080 * math.cos(a), .080 * math.sin(a)), (1, 0, 0), ZINC, .006)
     for s in (1, -1):
         ax.lathe([(0, -.03), (.12, -.03), (.13, -.02), (.13, .02), (0, .03)], ZINC.with_(colour=(.10, .08, .07), rough=.7), T((0, s * .66, 0)), 22)
-        ax.box(-.05, .05, s * .50 - .035, s * .50 + .035, .036, .050, BLACK, .004)
+        ax.box(-.05, .05, s * .45 - .035, s * .45 + .035, .036, .050, BLACK, .004)
         ax.tube([(-.03, s * .42, .02), (-.10, s * .36, .30)], .019, RED, 12)                  # damper
         ax.tube([(-.02, s * .42, -.02), (-.035, s * .42, .05)], .026, RED, 12)
     ax.tube([(.09, -.60, -.01), (.09, .60, -.01)], .012, ZINC, 8)
@@ -1163,7 +1166,7 @@ def build_steering():
     st.disc((-.0148, 0, 0), (-1, 0, 0), .026, "logo", ATLASL.with_(rough=.3), .001, 24)
     for k in range(6):
         a = 2 * math.pi * k / 6 + .3
-        st.bolt((.0005, .040 * math.cos(a), .040 * math.sin(a)), (-1, 0, 0), STEEL, .0032, .003)
+        st.bolt((-.0042, .036 * math.cos(a), .036 * math.sin(a)), (-1, 0, 0), STEEL, .0046, .0035)
     return st.finish(ao=.08, dusty=lambda co, n: .06, floor=.45)
 
 
@@ -1176,182 +1179,10 @@ def build_needle():
 
 
 # ------------------------------------------------------------------ driver ---
-SKIN = Look("M_JeepParts", (.44, .245, .150), .52, dust=.05)
 SHIRT = Look("M_JeepFabric", (.105, .185, .290), .9, dust=.35)
 TROUSERS = Look("M_JeepFabric", (.200, .165, .115), .9, dust=.6)
 BOOT = Look("M_JeepParts", (.085, .046, .025), .6)
-GLOVE = Look("M_JeepParts", (.215, .125, .060), .62, dust=.4)
 HAT = Look("M_JeepFabric", (.47, .385, .245), .9, dust=.3)
-HAIR = Look("M_JeepParts", (.045, .028, .018), .7, dust=0)
-
-
-def organic(part, prims, voxel, tris, folds=(), smooth=6):
-    """One skin over capsules (a, b, ra, rb, look) and ellipsoids (centre, radii, look): remeshed, smoothed, thinned out. Each face takes the
-    look of the nearest shape. folds: (centre, radius, direction, wave, depth) of wrinkles in cloth."""
-    bm = bmesh.new()
-    for p in prims:
-        t = bmesh.new()
-        if len(p) == 5:
-            a, b_, ra, rb, _ = p
-            a, b_ = Vector(a), Vector(b_)
-            q = (b_ - a).to_track_quat("Z", "Y").to_matrix().to_4x4()
-            bmesh.ops.create_uvsphere(t, u_segments=20, v_segments=16, radius=1)
-            L = (b_ - a).length
-            for v in t.verts:
-                top = v.co.z > 0
-                v.co = a + q @ Vector((v.co.x * (rb if top else ra), v.co.y * (rb if top else ra), v.co.z * (rb if top else ra) + (L if top else 0)))
-        else:
-            c, r_, _ = p
-            bmesh.ops.create_uvsphere(t, u_segments=24, v_segments=16, radius=1)
-            for v in t.verts:
-                v.co = Vector(c) + Vector((v.co.x * r_[0], v.co.y * r_[1], v.co.z * r_[2]))
-        me = bpy.data.meshes.new("t")
-        t.to_mesh(me)
-        t.free()
-        bm.from_mesh(me)
-    me = bpy.data.meshes.new(part.name)
-    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-    bm.to_mesh(me)
-    bm.free()
-    ob = bpy.data.objects.new(part.name, me)
-    bpy.context.collection.objects.link(ob)
-    m = ob.modifiers.new("r", "REMESH")
-    m.mode, m.voxel_size = "VOXEL", voxel
-    m = ob.modifiers.new("s", "SMOOTH")
-    m.factor, m.iterations = .5, smooth
-    Part._apply(ob)
-    me = ob.data
-    for v in me.vertices:
-        for c, r_, d, wave, depth in folds:
-            q = v.co - Vector(c)
-            f = max(0.0, 1 - q.length / r_)
-            if f:
-                s = q.dot(Vector(d).normalized()) / wave + 1.6 * noise.noise(v.co * 9)
-                v.co += v.normal * depth * f * (abs(math.sin(s * math.pi)) - .5)
-    m = ob.modifiers.new("d", "DECIMATE")
-    m.ratio = min(1.0, tris / max(1, sum(len(p.vertices) - 2 for p in me.polygons)))
-    Part._apply(ob)
-    me = ob.data
-    me.polygons.foreach_set("use_smooth", [True] * len(me.polygons))
-    looks = [p[-1] for p in prims]
-
-    def dist(p, co):
-        if len(p) == 5:
-            a, b_ = Vector(p[0]), Vector(p[1])
-            t = max(0, min(1, (co - a).dot(b_ - a) / max((b_ - a).length_squared, 1e-9)))
-            return (co - a.lerp(b_, t)).length - (p[2] + (p[3] - p[2]) * t)
-        q = co - Vector(p[0])
-        return (Vector((q.x / p[1][0], q.y / p[1][1], q.z / p[1][2])).length - 1) * min(p[1])
-    mats = list(dict.fromkeys(l.mat for l in looks))
-    Part._paint(me, looks[0], None)
-    me.materials.clear()
-    for x in mats:
-        me.materials.append(MATS[x])
-    col, sf = me.color_attributes["Col"], me.uv_layers["Surface"]
-    for f in me.polygons:
-        l = looks[min(range(len(prims)), key=lambda i: dist(prims[i], f.center))]
-        f.material_index = mats.index(l.mat)
-        for li in f.loop_indices:
-            col.data[li].color = (*l.colour, l.dust * .5)
-            sf.data[li].uv = (l.rough, l.metal)
-    part.obs.append(ob)
-    return ob
-
-
-SHOULDER = Vector((-.300, DY + .185, .565))           # left one; UJeepRig has the same numbers
-UPPER, FORE = .285, .255
-
-
-def build_driver():
-    d = Part("Driver")
-    y = DY
-    pr = [((-.275, y, .125), (.135, .165, .105), TROUSERS), ((-.300, y, .27), (.118, .150, .13), SHIRT), ((-.315, y, .42), (.120, .165, .15), SHIRT),
-          ((-.315, y, .53), (.105, .165, .085), SHIRT), ((-.315, y - .10, .575), (-.315, y + .10, .575), .062, .062, SHIRT), ((-.305, y, .60), (-.296, y, .655), .062, .056, SHIRT),
-          ((-.245, y, .30), (.085, .115, .10), SHIRT)]
-    for s in (1, -1):
-        pr += [((-.315, y + s * .10, .575), (-.300, y + s * .185, .562), .062, .066, SHIRT),
-               ((-.23, y + s * .085, .140), (.125, y + s * .115, .235), .088, .066, TROUSERS), ((.125, y + s * .115, .235), (.300, y + s * .105, -.005), .062, .048, TROUSERS),
-               ((.30, y + s * .105, -.005), (.315, y + s * .105, -.030), .056, .054, TROUSERS)]
-    organic(d, pr, .010, 4000, [((-.24, y, .22), .16, (0, .25, 1), .034, .009), ((-.28, y + .17, .53), .13, (.4, -1, .5), .030, .007), ((-.28, y - .17, .53), .13, (.4, 1, .5), .030, .007),
-                                ((.11, y + .115, .24), .14, (1, 0, -.5), .030, .007), ((.11, y - .115, .24), .14, (1, 0, -.5), .030, .007), ((.29, y + .105, .03), .10, (.2, 0, 1), .024, .008), ((.29, y - .105, .03), .10, (.2, 0, 1), .024, .008)], 4)
-    for s in (1, -1):
-        organic(d, [((.310, y + s * .105, -.02), (.325, y + s * .105, -.055), .047, .046, BOOT), ((.335, y + s * .105, -.055), (.42, y + s * .107, -.045), .044, .042, BOOT), ((.42, y + s * .107, -.045), (.47, y + s * .108, -.030), .042, .034, BOOT)], .008, 420)
-    # head: skull, jaw, cheeks, nose, ears, chin beard; neck in the collar
-    h = Vector((-.262, y, .800))
-    at = lambda a, b_, c: tuple(h + Vector((a, b_, c)))      # noqa: E731
-    pr = [((-.300, y, .62), (-.278, y, .74), .055, .052, SKIN), (at(-.014, 0, .030), (.096, .074, .092), SKIN), (at(.022, 0, -.030), (.068, .056, .080), SKIN), (at(.050, 0, -.072), (.030, .030, .026), SKIN),
-          (at(.076, 0, -.004), at(.098, 0, -.030), .008, .0135, SKIN), (at(.080, 0, -.052), (.012, .024, .010), SKIN), (at(.070, 0, .022), (.018, .048, .012), SKIN),
-          (at(-.045, 0, .005), (.068, .073, .080), HAIR)]
-    for s in (1, -1):
-        pr += [(at(-.012, s * .076, -.006), (.020, .009, .030), SKIN), (at(.055, s * .034, -.026), (.026, .022, .024), SKIN)]
-    organic(d, pr, .0055, 1900, smooth=4)
-    # collar, sunglasses with temples, belt across the chest
-    d.lathe([(.062, .0), (.074, .012), (.078, .032), (.070, .040), (.064, .034)], SHIRT, T((-.297, y, .632)) @ Matrix.Rotation(rad(-9), 4, "Y") @ UPM, 22)
-    dark = Look("M_JeepParts", (.008, .008, .009), .12, dust=0)
-    for s in (1, -1):
-        d.box(-.004, .004, -.026, .026, -.019, .019, dark, .004, m=T(at(.0835, s * .032, .004)) @ Matrix.Rotation(rad(-s * 16), 4, "Z"), seg=3)
-        d.tube([at(.078, s * .056, .012), at(.02, s * .076, .012), at(-.02, s * .080, .004)], .003, dark, 6)
-    d.tube([at(.088, .010, .010), at(.088, -.010, .010)], .003, dark, 6)
-    # hat: pinched crown, brim curled up at the sides
-    bm = bmesh.new()
-    rows = []
-    prof = [(.0, .118), (.030, .118), (.058, .116), (.078, .104), (.086, .080), (.092, .040), (.096, .006), (.100, .0), (.125, -.002), (.150, -.003), (.172, -.002), (.186, .002), (.187, -.002), (.150, -.007), (.100, -.006)]
-    for r_, z in prof:
-        row = []
-        for k in range(36):
-            a = 2 * math.pi * k / 36
-            x_, y_ = r_ * 1.10 * math.cos(a), r_ * .96 * math.sin(a)
-            zz = z
-            if r_ > .099:
-                e = (r_ - .099) / .088
-                zz += e * e * (.050 * abs(math.sin(a)) ** 2.5 - .020 * math.cos(a) ** 2)
-            elif z > .07:
-                zz -= .022 * math.exp(-(y_ / .020) ** 2) * sstep(-.09, .02, x_ + .02)
-                y_ *= 1 - .20 * sstep(.0, .09, x_) * (z - .07) / .05
-            row.append(bm.verts.new(Vector(at(-.004, 0, .052)) + Matrix.Rotation(rad(5), 3, "Y") @ Vector((x_, y_, zz))))
-        rows.append(row)
-    for A, B in zip(rows, rows[1:]):
-        for k in range(36):
-            j = (k + 1) % 36
-            if (A[k].co - A[j].co).length < 1e-6:
-                if k == 0:
-                    pass
-                bm.faces.new((A[k], B[j], B[k])) if (B[k].co - B[j].co).length > 1e-6 else None
-            else:
-                bm.faces.new((A[k], A[j], B[j], B[k]))
-    bmesh.ops.remove_doubles(bm, verts=bm.verts[:], dist=1e-5)
-    d.add(bm, HAT, sharp=70, solid=.004)
-    band = Matrix.Translation(at(-.004, 0, .052)) @ Matrix.Rotation(rad(5), 4, "Y") @ Matrix.Diagonal((1.10, .96, 1, 1))
-    d.lathe([(.0965, .006), (.0975, .008), (.0950, .030), (.0935, .031)], WEB.with_(colour=(.05, .03, .02)), band @ UPM, 36)
-    path = _spline([(-.40, y + .235, .60), (-.325, y + .150, .645), (-.225, y + .080, .555), (-.178, y - .01, .42), (-.165, y - .09, .28), (-.215, y - .175, .150)], 5)
-    d.skin([[Vector(p) + Vector((.004, -.012, -.019)), Vector(p) + Vector((.004, .012, .019))] for p in path], WEB, solid=.002)
-    return d.finish(ao=.12, dusty=lambda co, n: .10 + .35 * (1 - sstep(-.05, .2, co.z)), floor=.30)
-
-
-def build_arms():
-    """left arm; the right one is its mirror picture. Hand: origin on the rim, X along the steering column, Y along the rim (up), Z away from the
-    hub. Forearm: origin at the wrist, elbow at -X. Upper arm: origin at the shoulder, elbow at +X."""
-    h = Part("Hand")
-    pr = [((-.082, -.006, .014), (-.040, .0, .030), .026, .028, GLOVE), ((-.040, -.020, .034), (-.004, -.022, .040), .021, .014, GLOVE), ((-.040, .012, .032), (-.004, .020, .040), .021, .014, GLOVE), ((-.040, -.004, .034), (-.004, 0, .041), .021, .014, GLOVE)]
-    for k, yy in enumerate((-.033, -.011, .011, .033)):
-        e = (.90, 1.0, 1.04, .98)[k]
-        c = [(-.004, yy, .038), (.024 * e, yy * 1.02, .030), (.031 * e, yy * 1.03, .004), (.018, yy * 1.02, -.018)]
-        r = (.0100, .0092, .0085, .0080)
-        pr += [(c[i], c[i + 1], r[i], r[i + 1], GLOVE) for i in range(3)]
-    pr += [((-.052, .012, .022), (-.034, .034, .012), .017, .012, GLOVE), ((-.034, .034, .012), (-.026, .060, -.002), .0115, .0095, GLOVE)]
-    organic(h, pr, .0038, 1700, smooth=3)
-    h.lathe([(.025, 0), (.028, .003), (.0295, .026), (.0275, .029), (.024, .026)], GLOVE.with_(colour=(.17, .095, .045)), T((-.066, -.005, .017)) @ Matrix.Rotation(rad(90), 4, "Z") @ Matrix.Rotation(rad(12), 4, "X"), 18, solid=.003)
-    hand = h.finish(ao=.04, dusty=lambda co, n: .10, floor=.35)
-
-    f = Part("Forearm")
-    organic(f, [((.0, 0, 0), (-.08, 0, 0), .0255, .031, SKIN), ((-.08, 0, 0), (-.17, 0, -.002), .034, .041, SKIN), ((-.17, 0, -.002), (-FORE, 0, 0), .042, .046, SKIN), ((-.175, 0, 0), (-FORE, 0, 0), .050, .054, SHIRT)], .0065, 800, [((-.22, 0, 0), .07, (1, .3, 0), .022, .006)], 3)
-    f.lathe([(.047, 0), (.054, .004), (.0555, .024), (.050, .028)], SHIRT, T((-.158, 0, 0)) @ Matrix.Rotation(rad(90), 4, "Z"), 18)
-    fore = f.finish(ao=.05, dusty=lambda co, n: .10, floor=.4)
-
-    u = Part("UpperArm")
-    organic(u, [((0, 0, 0), (.10, 0, 0), .068, .061, SHIRT), ((.10, 0, 0), (UPPER, 0, 0), .061, .054, SHIRT)], .009, 700, [((.06, 0, 0), .11, (1, .4, .2), .035, .007), ((UPPER, 0, 0), .10, (1, -.3, .2), .026, .007)], 3)
-    up = u.finish(ao=.06, dusty=lambda co, n: .10, floor=.4)
-    return hand, fore, up
 
 
 # ------------------------------------------------------------------ course props, origin on the ground ---
@@ -1416,17 +1247,21 @@ def build_props():
 # ------------------------------------------------------------------ build, preview ---
 obs = {}
 for name, fn in (("Body", build_body), ("Glass", build_glass), ("Lamps", build_lamps), ("Wheel", build_wheel), ("Axle", build_axle), ("Spring", build_spring),
-                 ("Steering", build_steering), ("Needle", build_needle), ("Driver", build_driver), ("Arms", build_arms), ("Props", build_props)):
+                 ("Steering", build_steering), ("Needle", build_needle), ("Props", build_props)):
     if want(name):
         obs[name] = fn()
 for k, v in sorted(STAT.items(), key=lambda q: -q[1])[:45]:
     print("STAT", k, v, open(__file__, encoding="utf-8").read().splitlines()[k - 1].strip()[:110])
-print("steering at", tuple(SW), "tilt deg", math.degrees(TILT), "dials", DX, DY, DZ, "+-0.08, shoulder", tuple(SHOULDER), "arm", UPPER, FORE)
+if not ONLY or "Driver" in ONLY:
+    import jeep_driver
+    obs["Driver"], obs["Arms"] = jeep_driver.build(globals())
+print("steering at", tuple(SW), "tilt deg", math.degrees(TILT), "dials", DX, DY, DZ, "+-0.08")
 
 
 def pose_arms():
     """the same as UJeepRig::PoseArms"""
     hand, fore, upper = obs["Arms"]
+    SHOULDER, UPPER, FORE = ARM["shoulder"], ARM["up"], ARM["fore"]
     axis = Vector((math.cos(TILT), 0, -math.sin(TILT)))
     vup = Vector((math.sin(TILT), 0, math.cos(TILT)))
     th = rad(68)
@@ -1435,11 +1270,11 @@ def pose_arms():
     m = Matrix((axis, along, out)).transposed()
     grip = SW + out * .185
     hand.matrix_world = Matrix.Translation(grip) @ m.to_4x4()
-    wrist = grip + m @ Vector((-.080, -.006, .014))
+    wrist = grip + m @ ARM["wrist"]
     d = wrist - SHOULDER
     L = min(d.length, UPPER + FORE - .002)
     c = (UPPER ** 2 + L ** 2 - FORE ** 2) / (2 * UPPER * L)
-    pole = Vector((-.15, .45, -1))
+    pole = Vector((-.55, .75, -.80))
     pole = (pole - d.normalized() * pole.dot(d.normalized())).normalized()
     elbow = SHOULDER + d.normalized() * UPPER * c + pole * UPPER * math.sqrt(max(0, 1 - c * c))
     print("arm reach", round(d.length, 3), "elbow", [round(v, 3) for v in elbow])
@@ -1524,7 +1359,7 @@ if RENDER:
         print("no GPU:", e)
     sc.render.resolution_x, sc.render.resolution_y = 1280, 800
     for name, loc, at, fov in (("front", (3.9, 2.7, .55), (.1, -.1, .05), 50), ("side", (.3, 5.6, .7), (0, 0, .15), 45), ("back", (-4.1, -2.5, 1.2), (-.2, 0, .1), 50), ("detail", (1.7, 2.6, .75), (.55, .4, .15), 45),
-                               ("cockpit", (-.20, .32, .84), (.6, .30, .73), 80), ("dash", (-.20, .32, .84), (.35, .24, .52), 75), ("driver", (.95, 1.35, 1.0), (-.15, .32, .55), 45), ("rearin", (-1.9, 1.1, 1.7), (-.5, 0, .2), 60), ("props", (-14, 30, 3), (0, 32, 2), 70)):
+                               ("cockpit", (-.20, .32, .84), (.6, .30, .73), 80), ("dash", (-.20, .32, .84), (.35, .24, .52), 75), ("driver", (.95, 1.35, 1.0), (-.15, .32, .55), 45), ("face", (.30, .52, .84), (-.18, .33, .76), 40), ("grip", (-.10, .20, .78), (.15, .50, .56), 45), ("knuckles", (.75, .75, .75), (.17, .47, .56), 25), ("rearin", (-1.9, 1.1, 1.7), (-.5, 0, .2), 60), ("props", (-14, 30, 3), (0, 32, 2), 70)):
         if VIEWS and name not in VIEWS:
             continue
         if "Driver" in obs:
@@ -1535,3 +1370,10 @@ if RENDER:
         cam.data.clip_start = .02
         sc.render.filepath = os.path.join(OUT, f"preview_{name}.png")
         bpy.ops.render.render(write_still=True)
+if "--probe" in ARGS:
+    dg = bpy.context.evaluated_depsgraph_get()
+    for a_ in range(0, 26, 3):
+        o_ = Vector((.30, .52, .84))
+        t_ = Vector((-.15, .32, .60 + a_ * .005))
+        h_ = sc.ray_cast(dg, o_, (t_ - o_).normalized())
+        print("PROBE", round(t_.z, 3), h_[0], [round(v, 3) for v in h_[1]], [round(v, 2) for v in h_[2]], h_[4].name if h_[4] else "", h_[4].data.materials[h_[4].data.polygons[h_[3]].material_index].name if h_[4] else "", "BACK" if h_[2].dot(t_ - o_) > 0 else "")
