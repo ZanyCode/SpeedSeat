@@ -551,7 +551,7 @@ fr = lambda a, l: ((a - AO[0]) / AS * AN, (l - AO[1]) / AS * AN)      # noqa: E7
 Ga = sdf([(smooth(resample(road, 6), 1.5), 2.6), ([(-326, -147), (-262, -146.5)], 2.0)], (AN, AN), fr, AS / AN)
 W = Image.new("L", (AN, AN), 0)
 wd = ImageDraw.Draw(W)
-for pts_ in ([(-326, -150), (-380, -146), (-478, -134)], [(-478, -112), (-455, -100)], [(-225, -108), (-190, -95), (-175, -60), (-190, -25)], [(-460, -60), (-500, -40), (-560, -30)]):
+for pts_ in ([(-326, -150), (-380, -146), (-478, -134)], [(-478, -112), (-455, -100)]):
     wd.line([fr(*p) for p in pts_], fill=235, width=9, joint="curve")
 Ba = ndimage.gaussian_filter(np.asarray(W, np.float32) / 255, 3.0)
 save("T_GroundAirfield.png", Ra, Ga, Ba, np.zeros_like(Ba))

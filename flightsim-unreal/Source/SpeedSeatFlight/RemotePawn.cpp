@@ -128,7 +128,7 @@ void ACessnaPawn::ShowRemoteCraft(const FNetState& S)
 	{
 		// the villagers' models, legs apart and together
 		for (const TCHAR* N : { TEXT("person_stand"), TEXT("person_walk") })
-			PersonMeshes.Add(LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Game/Flight/Buildings/%s.%s"), N, N), nullptr, LOAD_NoWarn | LOAD_Quiet));
+			PersonMeshes.Add(LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Game/Flight/Kit/Meshes/%s.%s"), N, N), nullptr, LOAD_NoWarn | LOAD_Quiet));
 		Person = NewObject<UStaticMeshComponent>(this, TEXT("Person"));
 		Person->SetupAttachment(Root);
 		Person->SetCollisionEnabled(ECollisionEnabled::NoCollision);
