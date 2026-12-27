@@ -160,12 +160,15 @@ class Builder:
                     q, uv = q[:3], uv[:3]
                 self.face([c + d * r for d in q], uv, mat, q, [(0.75, 0.5, 0.0)] * len(q))
 
-    def card(self, atlas, cell, M, size, shade, corners=8, droop=0.0, rnd=0.5, flutter=1.0, squash=1.0):
-        """one twig: M = base at the origin, along +Y, face to +Z. shade(point, card normal) -> (normal, light)"""
+    def card(self, atlas, cell, M, size, shade, corners=8, droop=0.0, rnd=0.5, flutter=1.0, squash=1.0, fold=0.0):
+        """one twig: M = base at the origin, along +Y, face to +Z; `fold`: bent along its stem like an open book, so it is never a line from the side. shade(point, card normal) -> (normal, light)"""
         info = CARDS[atlas][cell]
         u0, v0, u1, v1 = info["uv"]
         hull = fewer(info["hull"], corners)
         parts = [hull] if not droop else [clip_poly(hull, 0.45, True), clip_poly(hull, 0.45, False)]
+        if fold:
+            flip = [(y, x) for x, y in hull]
+            parts = [[(x, y) for y, x in clip_poly(flip, 0.5, low)] for low in (True, False)]
         cn = (M.to_3x3() @ Vector((0, 0, 1))).normalized()
         y0 = 0.5 if cell == "ball" else 0.0
         for poly in parts:
@@ -173,7 +176,7 @@ class Builder:
                 continue
             P, N, C, UV = [], [], [], []
             for x, y in poly:
-                p = M @ Vector(((x - 0.5) * size, (y - y0) * size * squash, -droop * max(0.0, y - 0.45) ** 1.5 * size))
+                p = M @ Vector(((x - 0.5) * size, (y - y0) * size * squash, -droop * max(0.0, y - 0.45) ** 1.5 * size - fold * abs(x - 0.5) * size))
                 n, light = shade(p, cn)
                 P.append(p)
                 N.append(n)
@@ -291,7 +294,7 @@ class Tree:
         deep = sum(max(0.0, 1.05 - L.rel(p).length) for L in self.lobes)
         h = (p.z - self.zlo) / max(self.zhi - self.zlo, 0.1)
         out = min(1.0, (p - self.centre).length / self.reach)
-        return max(0.45, min(1.0, (1.0 - 0.62 * min(1.0, deep)) * (0.55 + 0.45 * max(0.0, min(1.0, h))) * (0.55 + 0.55 * out)))
+        return max(0.36, min(1.0, (1.0 - 0.62 * min(1.0, deep)) * (0.55 + 0.45 * max(0.0, min(1.0, h))) * (0.55 + 0.55 * out)))
 
     def shade(self, p, cn):
         L = min(self.lobes, key=lambda q: q.rel(p).length)
@@ -299,6 +302,11 @@ class Tree:
         n = a.normalized() * 0.95 + b.normalized() * 0.4 + Vector((0, 0, 0.3)) if a.length > 1e-3 and b.length > 1e-3 else Vector((0, 0, 1))
         cn = cn if cn.dot(n) > 0 else -cn
         return (n.normalized() + cn * 0.2).normalized(), self.light(p)
+
+    def shade_leafy(self, p, cn):
+        """near by every sprig catches the light its own way"""
+        n, light = self.shade(p, cn)
+        return (n + (cn if cn.dot(n) > 0 else -cn) * 0.45).normalized(), light
 
     def wood(self, b, mat, rmin, segs, every=1, shape=None, smooth=0.0):
         """tubes along the branches, thickest child first"""
@@ -334,9 +342,11 @@ class Tree:
         n = self.trunk - 1
         b.tube([self.P[0], self.P[n // 2], self.P[n], self.centre], [self.r[0], self.r[n // 2], self.r[n], self.r[n] * 0.6], mat, 3, 1.0)
 
-    def twigs(self, b, atlas, n, size, corners, droop, flowers=False, up=0.75, seed=1, ref=None):
-        """twig cards at the ends of the branches"""
+    def twigs(self, b, atlas, n, size, corners, droop, flowers=False, up=0.75, seed=1, ref=None, lying=0.55):
+        """twig cards at the ends of the branches. `lying`: share that lies on the surface of its lump and faces outwards (seen from
+        anywhere outside it shows its leaves); the others point outwards and make the ragged outline. All of them level looked like slabs."""
         rnd = random.Random(seed)
+        near = "s0" in CARDS[atlas]
         thin = [i for i in range(self.trunk, len(self.P)) if self.r[i] < self.r0 * 0.16 or not self.kids[i]]
         ends = [i for i in thin if not self.kids[i]]
         rnd.shuffle(ends)
@@ -360,13 +370,27 @@ class Tree:
             x.normalize()
             z = x.cross(d).normalized()
             s = size * rnd.uniform(0.78, 1.18)
+            if rnd.random() < (lying if near else 0.6):
+                z = (o * 0.9 + Vector((rnd.gauss(0, 0.38), rnd.gauss(0, 0.38), 0.30 + rnd.gauss(0, 0.30)))).normalized()
+                g = d * 0.4 + Vector((rnd.gauss(0, 0.8), rnd.gauss(0, 0.8), rnd.gauss(0.1, 0.6)))
+                g -= z * (g.dot(z) - 0.30 * g.length)
+                d = g.normalized() if g.length > 0.05 else d
+                x = d.cross(z).normalized()
+                z = x.cross(d).normalized()
             base = q.lerp(p, rnd.uniform(0.0, 0.9)) - d * (0.05 * s + 0.6 * (size - (ref or size)))      # bigger cards of the far models reach further in, not out
             M = Matrix(((x.x, d.x, z.x, base.x), (x.y, d.y, z.y, base.y), (x.z, d.z, z.z, base.z), (0, 0, 0, 1)))
-            cell = f"t{rnd.randrange(3)}"
-            if flowers:
+            if near:
+                M.translation += Vector((rnd.gauss(0, 0.22), rnd.gauss(0, 0.22), rnd.gauss(0, 0.18))) * s
+            cell = f"s{rnd.randrange(4)}" if near else f"t{rnd.randrange(3)}"
+            if flowers and near:
+                cell = f"s{min(3, max(0, int((p.z - self.zlo) / (self.zhi - self.zlo) * 3.4 + rnd.gauss(0, 0.8))))}"
+            elif flowers:
                 h = (p.z - self.zlo) / (self.zhi - self.zlo)
                 cell = "t2" if rnd.random() < (h - 0.35) * 1.8 else "t1" if rnd.random() < 0.35 else "t0"
-            b.card(atlas, cell, M, s, self.shade, corners, droop * rnd.uniform(0.5, 1.4), rnd.random())
+            if near:
+                b.card(atlas, cell, M, s, self.shade_leafy, corners, droop, rnd.random(), fold=rnd.uniform(0.25, 0.8) if droop else 0.0)
+            else:
+                b.card(atlas, cell, M, s, self.shade, corners, droop * rnd.uniform(0.5, 1.4), rnd.random(), fold=0.0)
 
     def balls(self, b, atlas, per_lobe, scale, seed=2, corners=6, drop=0.0):
         """far models: every lobe is one or two pictures of a lump of foliage"""
@@ -488,7 +512,7 @@ def broadleaf(kind, lod=0):
     else:                # 10 m, crown 6.5 m
         t = Tree(rnd, 2.6, plate(rnd, (0, 0, 8.6), 7.0, 2.5, 19, 2.0, 0.55), 0.27, (0.3, -0.3), 0.5)
     roots = kind in "CK"
-    sh = flare(rnd, 0.9 if not roots else 0.35, rnd.randint(4, 6), 0.7 if kind != "K" else 1.6)
+    sh = flare(rnd, 1.25 if not roots else 0.35, rnd.randint(4, 6), 0.6 if kind != "K" else 1.6, 0.16)
     if lod < 2:
         if roots:
             buttresses(b, rnd, 6 if kind == "K" else 5, 5.5 if kind == "K" else 3.0, 3.4 if kind == "K" else 2.1, t.r0, 6 if lod == 0 else 2)
@@ -496,11 +520,11 @@ def broadleaf(kind, lod=0):
             lianas(b, rnd, t, 4)
     f = kind == "F"
     if lod == 0:
-        t.wood(b, "M_Bark", t.r0 * 0.045, 12, 1, sh, smooth=0.12)
-        t.twigs(b, atlas, n0, size, 8, 0.35, f)
+        t.wood(b, "M_Bark", t.r0 * 0.055, 11, 1, sh, smooth=0.12)
+        t.twigs(b, atlas + "S", int(n0 * 2.3), size * 0.56, 5, 0.25, f)
     elif lod == 1:
         t.wood(b, "M_Bark", t.r0 * 0.15, 6, 2, sh)
-        t.twigs(b, atlas, int(n0 * 0.36), size * 1.5, 5, 0.0, f, ref=size)
+        t.twigs(b, atlas + "S", int(n0 * 0.56), size * 1.08, 5, 0.0, f, ref=size * 0.7)
     elif lod == 2:
         t.wood(b, "M_Bark", t.r0 * 0.36, 4, 4)
         t.twigs(b, atlas, int(n0 * 0.16), size * 2.2, 5, 0.0, f, ref=size)
@@ -533,10 +557,16 @@ def shrub(atlas, seed, R, H, n_stems, size, n0, lod=0, foot=0.12):
     for k, t in enumerate(trees):
         if lod == 0:
             t.wood(b, "M_Bark", 0.006, 5)
-            t.twigs(b, atlas, n0 // n_stems, size, 8, 0.4, atlas in ("Bract", "Flame"), seed=k)
+            if atlas + "S" in CARDS:
+                t.twigs(b, atlas + "S", int(n0 * 2.2) // n_stems, size * 0.60, 5, 0.3, seed=k)
+            else:
+                t.twigs(b, atlas, n0 // n_stems, size, 8, 0.4, atlas in ("Bract", "Flame"), seed=k)
         elif lod == 1:
             t.wood(b, "M_Bark", 0.016, 3, 2)
-            t.twigs(b, atlas, max(3, int(n0 * 0.34) // n_stems), size * 1.5, 5, 0.0, atlas in ("Bract", "Flame"), seed=k)
+            if atlas + "S" in CARDS:
+                t.twigs(b, atlas + "S", max(3, int(n0 * 0.8) // n_stems), size * 0.95, 5, 0.0, seed=k)
+            else:
+                t.twigs(b, atlas, max(3, int(n0 * 0.34) // n_stems), size * 1.5, 5, 0.0, atlas in ("Bract", "Flame"), seed=k)
         else:       # few large twigs instead of one ball per lump: from far away the outline stays ragged
             t.twigs(b, atlas, max(4, int(n0 * 0.17) // n_stems), size * 2.1, 4, 0.0, atlas in ("Bract", "Flame"), seed=k, ref=size * 1.4)
     return b
@@ -546,11 +576,16 @@ def sapling(atlas, seed, H, size, n0, lod=0):
     """young tree of the undergrowth: a thin stem with a few loose sprays"""
     rnd = random.Random(seed)
     b = Builder()
-    lobes = [Lobe((rnd.gauss(0, 0.16) * H * (1.3 - q), rnd.gauss(0, 0.16) * H * (1.3 - q), H * q), H * 0.17, H * 0.12) for q in (0.45, 0.58, 0.7, 0.8, 0.92)]
+    lobes = [Lobe((rnd.gauss(0, 0.16) * H * (1.3 - q), rnd.gauss(0, 0.16) * H * (1.3 - q), H * q), H * 0.13 * (1.35 - 0.6 * q), H * 0.08) for q in (0.36, 0.46, 0.55, 0.64, 0.72, 0.80, 0.88, 0.96)]
     t = Tree(rnd, H * 0.34, lobes, 0.011 * H, (rnd.uniform(-0.2, 0.2), rnd.uniform(-0.2, 0.2)), 0.24, (0, 0, -0.1), 10, 0.15, 0.006)
     if lod < 2:
         t.wood(b, "M_Bark", 0.008 if lod == 0 else 0.02, 5 if lod == 0 else 3, 1 + 2 * lod)
-        t.twigs(b, atlas, n0 if lod == 0 else n0 // 3, size * (1 + 0.5 * lod), 8 - 3 * lod, 0.45 if lod == 0 else 0.0)
+        if lod == 0:
+            t.twigs(b, atlas + "S", int(n0 * 1.9), size * 0.55, 5, 0.3)
+        elif lod == 1:
+            t.twigs(b, atlas + "S", int(n0 * 0.7), size * 0.95, 5, 0.0)
+        else:
+            t.twigs(b, atlas, n0 // 3, size * 1.5, 5, 0.0)
     else:
         t.stick(b, "M_Bark")        # without it the crown floats
         t.balls(b, atlas, 1, 1.4, corners=4)
@@ -824,10 +859,10 @@ def mangrove(seed, height=6.5, crown_r=4.5, n_props=22, lod=0):
     for k, t in enumerate(stems):
         if lod == 0:
             t.wood(b, "M_Bark", 0.014, 8, smooth=0.03)
-            t.twigs(b, "Mangrove", 560 // k_st, 1.5 * crown_r / 4.5, 8, 0.3, seed=k)
+            t.twigs(b, "MangroveS", 1150 // k_st, 0.95 * crown_r / 4.5, 5, 0.3, seed=k)
         elif lod == 1:
             t.wood(b, "M_Bark", 0.035, 4, 2)
-            t.twigs(b, "Mangrove", 190 // k_st, 2.3 * crown_r / 4.5, 5, 0.0, seed=k)
+            t.twigs(b, "MangroveS", 380 // k_st, 1.65 * crown_r / 4.5, 5, 0.0, seed=k)
         elif lod == 2:
             t.wood(b, "M_Bark", 0.07, 3, 4)
     if lod >= 2:
@@ -848,7 +883,7 @@ def mangrove_fringe(seed, lod=0):
         _prop_root(b, t.P[0].lerp(t.P[t.trunk - 1], rnd.uniform(0.0, 0.4)), 2 * math.pi * k / 14 + rnd.uniform(-0.3, 0.3), rnd.uniform(0.8, 2.0), -0.9, 0.028, 4 - lod, 5 - 2 * lod)
     if lod == 0:
         t.wood(b, "M_Bark", 0.01, 5)
-        t.twigs(b, "Mangrove", 75, 0.95, 8, 0.3)
+        t.twigs(b, "MangroveS", 150, 0.62, 5, 0.3)
     else:
         t.wood(b, "M_Bark", 0.03, 3, 3)
         t.balls(b, "Mangrove", 1, 1.4, corners=4)

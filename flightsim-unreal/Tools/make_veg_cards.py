@@ -528,6 +528,44 @@ def tree_atlas(name, res, make, L, seed, R=1.5, n_ball=90, top=None):
     atlas(name, res, res, cells)
 
 
+def sprig(rnd, L, kind, leaf, n_side=5, per=3, gain=(1, 1, 1), sat=1.0, width=1.0, whorl=4, wood=(0.10, 0.08, 0.05)):
+    """end of a branch with few single leaves, each turned its own way, and air between them: for the crowns seen from near"""
+    S = Scene()
+    main = stem_path(rnd, L * 0.74, 0.3 * rnd.choice((-1, 1)))
+    S.tube(main, [0.0060 * L * (1 - 0.75 * i / 10) + 0.0015 for i in range(11)], wood)
+
+    def one(p, a, size, z=0.0):
+        S.leaf(rnd.choice(SPRITES[kind]), Matrix.Translation(p + Vector((0, 0, z))) @ rot(z=a, x=rnd.uniform(-0.55, 0.65), y=rnd.uniform(-0.95, 0.95)), size, bright(rnd, 0.68, 1.22, 0.10), gain, sat,
+               bend=rnd.uniform(0.2, 1.0), fold=0.35, width=width)
+    side = rnd.choice((-1, 1))
+    for i in range(n_side):
+        t = 0.06 + 0.88 * (i + rnd.uniform(-0.15, 0.15)) / n_side
+        p, a = along(main, t)
+        side = -side
+        b = a - side * rnd.uniform(0.6, 1.05)
+        z = rnd.uniform(-0.10, 0.12) * L
+        pts = [p + (Vector((-math.sin(b), math.cos(b), 0)) * L * rnd.uniform(0.27, 0.40) * (1.15 - 0.55 * t) + Vector((0, 0, z))) * k / 5 for k in range(6)]
+        S.tube(pts, [0.0028 * L * (1 - 0.1 * k) for k in range(6)], wood, 5)
+        for k in range(per):
+            q, _ = along(pts, 0.25 + 0.73 * k / max(per - 1, 1))
+            one(q, b + (0.85 if k % 2 else -0.85) * (0.35 if k == per - 1 else 1.0) * rnd.uniform(0.7, 1.2), leaf * rnd.uniform(0.72, 1.08))
+        if rnd.random() < 0.6:
+            one(p, a + side * rnd.uniform(0.7, 1.1), leaf * rnd.uniform(0.6, 0.9))
+    p, a = along(main, 0.999)
+    for k in range(whorl):
+        one(p, a + (k - (whorl - 1) / 2) * 0.75 + rnd.uniform(-0.2, 0.2), leaf * rnd.uniform(0.65, 1.0))
+    return S
+
+
+def sprig_atlas(name, make, L, seed, res=2048):
+    """four sprigs of L metres"""
+    if ONLY and name not in ONLY:
+        return
+    rnd = random.Random(seed)
+    r = res // 2
+    atlas(name, res, res, [(f"s{i}", make(rnd, i), -L / 2, -0.02 * L, L, L, (r * (i % 2), r * (i // 2), r, r)) for i in range(4)])
+
+
 def frond(rnd, L, kind, n, leaflet, half, gain, sat, gaps=0.0, droop=0.5, rachis=(0.30, 0.30, 0.10), lo=0.75, hi=1.15, fwd0=1.15, fwd1=0.45, width=1.0):
     """a pinnate frond along +Y, L metres long: leaflets left and right, longest in the middle"""
     S = Scene()
@@ -574,6 +612,14 @@ def main():
     tree_atlas("Bract", 1024, lambda r, i: bract_twig(r, i), 1.0, 13, top=True)
     # small leathery leaves in whorls at the ends of the shoots
     tree_atlas("Mangrove", 2048, lambda r, i: twig(r, 1.2, "mangrove", 0.095, 0.030, 11, 0.34, whorl=6, layers=2, gain=(0.42, 0.62, 0.30), sat=1.25), 1.2, 15)
+    # the same species near by: single leaves instead of whole branches
+    AO_DIST[0], AO_DARK[0] = 0.07, 0.50
+    sprig_atlas("FigS", lambda r, i: sprig(r, 0.95, "fig", 0.215, 9, 5, (0.80, 1.05, 0.75)), 0.95, 103)
+    sprig_atlas("SmallS", lambda r, i: sprig(r, 0.80, "small", 0.155, 10, 5, (1.0, 1.0, 0.62), width=0.74), 0.80, 105)
+    sprig_atlas("HeartS", lambda r, i: sprig(r, 0.75, "heart", 0.150, 8, 4, (0.62, 0.74, 0.6), width=0.85), 0.75, 111)
+    sprig_atlas("MangroveS", lambda r, i: sprig(r, 0.70, "mangrove", 0.130, 10, 5, (0.42, 0.62, 0.30), 1.25, whorl=6), 0.70, 115)
+    sprig_atlas("FeatherS", lambda r, i: feather_twig(r, 1.0, 0.44, 6 + i % 2, gain=(0.75, 0.95, 0.65)), 1.0, 107)
+    sprig_atlas("FlameS", lambda r, i: feather_twig(r, 1.0, 0.42, 6, flowers=(0.0, 0.2, 0.55, 1.0)[i], gain=(0.75, 0.95, 0.65)), 1.0, 109)
     # palm: four fronds side by side (green, green with gaps, yellowing, dead)
     AO_DIST[0], AO_DARK[0] = 0.08, 0.45
     rnd = random.Random(21)

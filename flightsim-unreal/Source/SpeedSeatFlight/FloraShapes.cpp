@@ -338,9 +338,11 @@ TArray<FloraShapes::FTop> FloraShapes::Plant(FMeshDescription& Out, int32 Kind, 
 		P.Bend = 0.25f;
 		for (int32 i = 0; i < 6; ++i)
 		{
-			float Yaw = i * 1.047f + Rnd(-0.3f, 0.3f);
-			V3 At(0, 0, 1.f);
-			for (int32 k = 0; k < 11; ++k)
+			// all to one side, unequal lengths: runners in all directions were a star, the same one everywhere
+			static const int32 Joints[] = { 15, 6, 11, 8, 17, 9 };
+			float Yaw = (i - 2.5f) * 0.36f + Rnd(-0.35f, 0.35f);
+			V3 At(Rnd(-25.f, 25.f), (i - 2.5f) * 9.f + Rnd(-14.f, 14.f), 1.f);
+			for (int32 k = 0; k < Joints[i]; ++k)
 			{
 				Yaw += Rnd(-0.35f, 0.35f);
 				const V3 Next(At.X + FMath::Cos(Yaw) * 9.f, At.Y + FMath::Sin(Yaw) * 9.f, Rnd(0.5f, 1.8f));
