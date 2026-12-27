@@ -39,6 +39,7 @@ WORK = os.path.join(PROJECT, "Saved", "Overhaul")
 QUEUE = os.path.join(WORK, "queue")
 TIMINGS = os.path.join(WORK, "timings.csv")
 SLOTS = int(os.environ.get("SSF_SLOTS", "4"))
+PATIENCE = 600      # s a job that needs the PC alone lets others pass, before the places are kept empty for it
 AGENT = os.environ.get("SSF_AGENT", "lead")
 UE = os.environ.get("UE_ROOT") or next(
     (p for p in (r"D:\unrealengine\UE_5.9", r"E:\Epic Games\UE_5.9", r"C:\Program Files\Epic Games\UE_5.9") if os.path.isdir(p)), "")
@@ -108,7 +109,7 @@ def note(kind, what, waited, ran, ok):
 
 
 def acquire(what, alone=False):
-    """wait for a place; jobs that need the PC alone go before everyone who came later"""
+    """wait for a place; a job that needs the PC alone gets it after PATIENCE at the latest"""
     me = {"pid": os.getpid(), "agent": AGENT, "what": what, "alone": alone, "since": time.time()}
     t0, said = time.time(), 0
     while True:
@@ -121,9 +122,9 @@ def acquire(what, alone=False):
             if alone:
                 free = not running
             elif what == "compile":
-                free = not compiling and not any(r["alone"] for r in running) and not any(w["alone"] for w in before)
+                free = not compiling and not any(r["alone"] for r in running)
             else:
-                free = len(running) < SLOTS and not compiling and not any(r["alone"] for r in running) and not any(w["alone"] or w["what"] == "compile" for w in before)
+                free = len(running) < SLOTS and not compiling and not any(r["alone"] for r in running) and not any(w["alone"] and time.time() - w["since"] > PATIENCE or w["what"] == "compile" for w in before)
             if free:
                 s["waiting"] = [w for w in s["waiting"] if w["pid"] != me["pid"]]
                 s["running"].append(me)
@@ -300,7 +301,7 @@ def studio_host():
                 idle = time.time()
                 continue
             with state() as s:
-                wanted = any(w["alone"] for w in s["waiting"]) or (len(s["waiting"]) > 0 and time.time() - idle > 120)
+                wanted = any(w["alone"] and time.time() - w["since"] > PATIENCE for w in s["waiting"]) or (len(s["waiting"]) > 0 and time.time() - idle > 40)
             if wanted or time.time() - idle > 900 or os.path.exists(os.path.join(d, "stop")):
                 break
         open(os.path.join(d, "stop"), "w").close()

@@ -96,6 +96,13 @@ def log_size():
     return os.path.getsize(LOG)
 
 
+def release():
+    try:
+        unreal.IslandBuilderLibrary.release_asset_files()
+    except AttributeError:
+        pass
+
+
 def whole_job(j):
     """the job, then saving again what was locked, then letting go of all files"""
     start = log_size()
@@ -103,6 +110,7 @@ def whole_job(j):
     log_size()
     todo, t0 = failed_saves(start), time.time()
     while todo:
+        release()       # two studios could otherwise wait for each other's files
         if time.time() - t0 > 600:
             LINES.append("FAILED to save, another program keeps these files open: " + ", ".join(todo))
             break
@@ -114,10 +122,7 @@ def whole_job(j):
         unreal.EditorLoadingAndSavingUtils.save_packages(packages, False)
         log_size()
         todo = failed_saves(mark)
-    try:
-        unreal.IslandBuilderLibrary.release_asset_files()
-    except AttributeError:
-        pass
+    release()
     return views
 
 
