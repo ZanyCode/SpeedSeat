@@ -14,24 +14,23 @@ cut = src.rindex("\nmain()")
 ns = {"__name__": "vegetation", "__file__": os.path.join(HERE, "build_vegetation.py")}
 exec(compile(src[:cut], "build_vegetation.py", "exec"), ns)
 
-WOOD = {"M_Bark", "M_PalmTrunk", "M_Cactus"}
-MIN_R = 0.02                       # thinner: gives way (breathing roots, twig ends)
+WOOD = {"M_Bark", "M_PalmTrunk", "M_Cactus", "M_BananaStem"}
+MIN_R = 0.06                       # thinner: gives way (breathing roots, lianas, twig ends)
 tube0 = ns["Builder"].tube
 limbs = {}
 
 
-def tube(self, path, radii, mat, segs=8, v_scale=1.0):
-    if mat in WOOD or (mat == "M_Agave" and len(path) == 2 and radii[0] == 0.14):      # banana stems
+def tube(self, path, radii, mat, *a, **k):
+    if mat in WOOD:
         for i in range(len(path) - 1):
             if max(radii[i], radii[i + 1]) > MIN_R:
                 self.__dict__.setdefault("limbs", []).append((tuple(path[i]), tuple(path[i + 1]), radii[i], radii[i + 1]))
-    tube0(self, path, radii, mat, segs, v_scale)
+    tube0(self, path, radii, mat, *a, **k)
 
 
-def export(self, name, all_mats, sub=""):
+def export(self, name, sub=""):
     if not sub and getattr(self, "limbs", None):
         limbs[name] = self.limbs
-    self.bm.free()
 
 
 ns["Builder"].tube = tube
