@@ -390,10 +390,10 @@ FGroundSample ACessnaPawn::QueryJeepGround(const FVector& WorldNed) const
 	const FVector P = NedToUe(WorldNed);
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(JeepGround), true, this);
 	for (const TWeakObjectPtr<AActor>& O : Oceans) if (O.IsValid()) Params.AddIgnoredActor(O.Get());
-	const FCollisionObjectQueryParams Types(ECC_WorldStatic);
+	const FCollisionObjectQueryParams Types = FFlightObstacles::Solid();
 	const FVector End(P.X, P.Y, FMath::Min(P.Z, SeaLevel) - 100000.f);
 	FHitResult Hit;
-	if (!GetWorld()->LineTraceSingleByObjectType(Hit, FVector(P.X, P.Y, P.Z + 80.f), End, Types, Params)
+	if (!FFlightObstacles::TraceGround(GetWorld(), Hit, FVector(P.X, P.Y, P.Z + 80.f), End, Params)
 		&& !GetWorld()->LineTraceSingleByObjectType(Hit, FVector(P.X, P.Y, P.Z + 60000.f), End, Types, Params))
 	{
 		S.GroundDown = 1e5f;
@@ -464,12 +464,12 @@ FGroundSample ACessnaPawn::QueryGround(const FVector& WorldNed) const
 	FHitResult Hit;
 	// the real triangles, so that the simple hull of an arch or a hangar is not ground in mid-air
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(CessnaGround), true, this);
-	const bool bHit = GetWorld()->LineTraceSingleByObjectType(Hit, Start, End, FCollisionObjectQueryParams(ECC_WorldStatic), Params);
+	const bool bHit = bToy ? GetWorld()->LineTraceSingleByObjectType(Hit, Start, End, FFlightObstacles::Solid(), Params) : FFlightObstacles::TraceGround(GetWorld(), Hit, Start, End, Params);
 	if (bToy && !(bHit && Hit.ImpactPoint.Z >= SeaLevel))
 	{
 		// nothing below: over the sea, or it slipped under the terrain, then the terrain above is its ground
 		TArray<FHitResult> Above;
-		GetWorld()->LineTraceMultiByObjectType(Above, FVector(P.X, P.Y, P.Z + 60000.f), Start, FCollisionObjectQueryParams(ECC_WorldStatic), Params);
+		GetWorld()->LineTraceMultiByObjectType(Above, FVector(P.X, P.Y, P.Z + 60000.f), Start, FFlightObstacles::Solid(), Params);
 		for (const FHitResult& H : Above)
 		{
 			const UPrimitiveComponent* C = H.GetComponent();
@@ -1051,6 +1051,7 @@ void ACessnaPawn::Tick(float DeltaSeconds)
 		if (Model.IsToy() && Model.WreckTime > 2.5f) NextToy();
 		else if (Model.bCrashed || bWrecked)
 		{
+			if (CrashTimer == 0.f) UE_LOG(LogTemp, Display, TEXT("Crash: %s at %s m, %.0f m/s"), *Model.CrashReason, *Model.PosNed.ToCompactString(), Model.VelBody.Size());
 			CrashTimer += Dt;
 			if (CrashTimer > 4.f)
 			{
@@ -1565,7 +1566,7 @@ FVector ACessnaPawn::FreeCamera(const FVector& From, const FVector& Offset, floa
 	constexpr float Ball = 4.f;      // cm
 	FHitResult Hit;
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(ToyCamera), true, this);
-	if (GetWorld()->SweepSingleByObjectType(Hit, From, From + Offset, FQuat::Identity, FCollisionObjectQueryParams(ECC_WorldStatic), FCollisionShape::MakeSphere(Ball), Params)
+	if (GetWorld()->SweepSingleByObjectType(Hit, From, From + Offset, FQuat::Identity, FFlightObstacles::Solid(), FCollisionShape::MakeSphere(Ball), Params)
 		&& !Hit.bStartPenetrating) Free = Hit.Time;
 	// the sea has no collision everywhere: stay above it
 	if (Offset.Z < 0.f && From.Z + Offset.Z * Free < SeaLevel + 5.f) Free = FMath::Clamp(float((From.Z - SeaLevel - 5.f) / -Offset.Z), 0.05f, Free);

@@ -117,6 +117,26 @@ namespace
 	}
 }
 
+FCollisionObjectQueryParams FFlightObstacles::Solid()
+{
+	FCollisionObjectQueryParams Types;
+	Types.AddObjectTypesToQuery(ECC_WorldStatic);
+	Types.AddObjectTypesToQuery(ECC_WorldDynamic);
+	return Types;
+}
+
+bool FFlightObstacles::TraceGround(const UWorld* W, FHitResult& Hit, const FVector& From, const FVector& To, FCollisionQueryParams Params)
+{
+	for (int32 i = 0; i < 3; ++i)
+	{
+		if (!W->LineTraceSingleByObjectType(Hit, From, To, Solid(), Params)) return false;
+		const UInstancedStaticMeshComponent* C = Cast<UInstancedStaticMeshComponent>(Hit.GetComponent());
+		if (!C || !C->GetStaticMesh() || C->GetStaticMesh()->GetBounds().SphereRadius > 60.f) return true;
+		Params.AddIgnoredComponent(C);
+	}
+	return true;
+}
+
 bool FFlightObstacles::IsPlant(const UStaticMesh* Mesh)
 {
 	return Mesh && Mesh->GetPathName().Contains(TEXT("/Flight/Vegetation/"));
@@ -195,9 +215,7 @@ void FFlightObstacles::FindSolids(UWorld* W, const FVector& P, float R)
 	bSolidNear = false;
 	TArray<FOverlapResult> Over;
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(FlightObstaclesNear), true, Self.Get());
-	FCollisionObjectQueryParams Types;
-	Types.AddObjectTypesToQuery(ECC_WorldStatic);
-	Types.AddObjectTypesToQuery(ECC_WorldDynamic);
+	const FCollisionObjectQueryParams Types = Solid();
 	W->OverlapMultiByObjectType(Over, P, FQuat::Identity, Types, FCollisionShape::MakeSphere(R), Params);
 	for (const FOverlapResult& O : Over)
 	{
@@ -251,9 +269,7 @@ bool FFlightObstacles::QuerySolids(const FVector& A, const FVector& B, const FVe
 	const UWorld* W = World.Get();
 	if (!W) return false;
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(FlightObstacles), true, Self.Get());   // the real triangles: gates and hangars stay open
-	FCollisionObjectQueryParams Types;
-	Types.AddObjectTypesToQuery(ECC_WorldStatic);
-	Types.AddObjectTypesToQuery(ECC_WorldDynamic);
+	const FCollisionObjectQueryParams Types = Solid();
 	TArray<FHitResult> Hits;
 	const FVector Dir = V.GetSafeNormal();
 
@@ -391,9 +407,7 @@ bool FFlightObstacles::QueryBall(const FVector& P, const FVector& V, float Radiu
 	const UWorld* W = World.Get();
 	if (!bSolidNear || !W) return false;
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(FlightObstaclesBall), true, Self.Get());   // the real triangles
-	FCollisionObjectQueryParams Types;
-	Types.AddObjectTypesToQuery(ECC_WorldStatic);
-	Types.AddObjectTypesToQuery(ECC_WorldDynamic);
+	const FCollisionObjectQueryParams Types = Solid();
 	const FVector Dir = V.SizeSquared() > 1e-4 ? V.GetSafeNormal() : FVector(0, 0, 1);
 	const FVector From = P - (V * 0.005 + Dir * 0.02), To = P + Dir * 0.005;
 	TArray<FHitResult> Hits;

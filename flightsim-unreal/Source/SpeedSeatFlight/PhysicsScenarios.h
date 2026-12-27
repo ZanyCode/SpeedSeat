@@ -314,6 +314,13 @@ namespace PhysicsScenarios
 				R.For(5.f);
 				Report(TEXT("Eurofighter against a cliff at Mach 1: stopped at (m)"), Fps, float(R.M.PosNed.X), 985.f, 1002.f);
 			}
+			{   // rolls under the eaves of a hangar: the roof above the wing is not ground
+				FRun R(TEXT("jet_eaves"), Fps, ECraft::Jet, Log);
+				R.M.GroundQuery = [](const FVector& P) { FGroundSample S; S.bRunway = true; if (P.X > 20.0 && P.X < 40.0 && P.Y > 3.0) { S.GroundDown = -4.f; S.bSolid = true; S.bRunway = false; } return S; };
+				R.M.ResetOnRunway(FVector(0, 0, 0), 0.f);
+				R.For(25.f, [&](float) { R.M.Controls.Throttle = R.M.VelBody.X < 6.f ? 0.4f : 0.f; });
+				Report(TEXT("Eurofighter rolls under the eaves of a hangar and on (m)"), Fps, R.M.bCrashed ? -1.f : float(R.M.PosNed.X), 60.f, 400.f);
+			}
 			for (const float Half : { 0.25f, 6.f })
 			{   // a palm trunk or a house in the way, asked for like FFlightObstacles does
 				int32 Through = 0;

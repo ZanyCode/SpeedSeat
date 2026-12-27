@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "CollisionQueryParams.h"
 #include "FlightModel.h"
 
 class UStaticMesh;
@@ -31,6 +32,12 @@ public:
 	/** A clearing at the edge of a wood near From (NED, m), and the heading towards the trees. */
 	bool FindForestEdge(UWorld* World, const FVector& From, TFunctionRef<FGroundSample(const FVector&)> Ground, FVector& Out, float& HeadingDeg);
 
+	/** Everything one can stand on or fly into: what places.py puts down (houses, piers, boats, fences) is WorldDynamic, although it
+	 *  never moves; rocks, ruins and the terrain are WorldStatic. */
+	static FCollisionObjectQueryParams Solid();
+	/** First ground or solid thing on the way down for the wheels of an aircraft or the jeep: goes through things that are too small
+	 *  to matter (runway lights), which would be a step of 0.3 m at take-off speed. */
+	static bool TraceGround(const UWorld* World, FHitResult& Hit, const FVector& From, const FVector& To, FCollisionQueryParams Params);
 	/** Plants are handled here, never by the physics scene. */
 	static bool IsPlant(const UStaticMesh* Mesh);
 	/** IslandScatter calls this when it has placed its plants anew. */

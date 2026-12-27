@@ -56,8 +56,12 @@ public:
 	V& FindOrAdd(const K& Key) { return Items[Key]; }
 };
 
+struct FVector;
 struct FMath
 {
+	static float Sign(float X) { return X > 0.f ? 1.f : X < 0.f ? -1.f : 0.f; }
+	static float Exp(float X) { return std::exp(X); }
+	static void SegmentDistToSegmentSafe(const FVector& A1, const FVector& B1, const FVector& A2, const FVector& B2, FVector& P1, FVector& P2);
 	template <typename A, typename B, typename C> static auto Clamp(A X, B Lo, C Hi) { using T = std::common_type_t<A, B, C>; return X < (T)Lo ? (T)Lo : (X > (T)Hi ? (T)Hi : (T)X); }
 	template <typename A, typename B> static auto Max(A X, B Y) { using T = std::common_type_t<A, B>; return (T)X > (T)Y ? (T)X : (T)Y; }
 	template <typename A, typename B> static auto Min(A X, B Y) { using T = std::common_type_t<A, B>; return (T)X < (T)Y ? (T)X : (T)Y; }
@@ -176,3 +180,24 @@ public:
 };
 
 #define UE_LOG(Cat, Verb, Fmt, ...) do { std::printf(Fmt, ##__VA_ARGS__); std::printf("\n"); } while (0)
+
+struct FVector2D
+{
+	double X = 0, Y = 0;
+	FVector2D() {}
+	FVector2D(double InX, double InY) : X(InX), Y(InY) {}
+};
+
+/** Nearest points of two segments. */
+inline void FMath::SegmentDistToSegmentSafe(const FVector& A1, const FVector& B1, const FVector& A2, const FVector& B2, FVector& P1, FVector& P2)
+{
+	const FVector D1 = B1 - A1, D2 = B2 - A2, R = A1 - A2;
+	const double A = FVector::DotProduct(D1, D1), E = FVector::DotProduct(D2, D2), F = FVector::DotProduct(D2, R), C = FVector::DotProduct(D1, R), B = FVector::DotProduct(D1, D2);
+	auto Unit = [](double V) { return V < 0.0 ? 0.0 : V > 1.0 ? 1.0 : V; };
+	const double Den = A * E - B * B;
+	double S = Den > 1e-12 ? Unit((B * F - C * E) / Den) : 0.0;
+	double T = E > 1e-12 ? (B * S + F) / E : 0.0;
+	if (T < 0.0 || T > 1.0) { T = Unit(T); S = A > 1e-12 ? Unit((B * T - C) / A) : 0.0; }
+	P1 = A1 + D1 * S;
+	P2 = A2 + D2 * T;
+}

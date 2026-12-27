@@ -63,7 +63,7 @@ void FJetModel::Wheel(int32 I, const FVector& P, float Spring, float Damp, float
 	const FGroundSample Gs = GroundQuery ? GroundQuery(Pw) : FGroundSample();
 	const float Pen = Pw.Z - Gs.GroundDown;
 	if (I == 0) NoseWheelLoadN = 0.f;
-	if (Pen <= 0.f)
+	if (Pen <= 0.f || (Gs.bSolid && Pen > 0.6f))   // under the roof of a hangar, not on it (walls: CheckJetObstacles)
 	{
 		JetTouch[I] = false;
 		return;
@@ -333,7 +333,7 @@ void FJetModel::CheckJetCrash()
 	{
 		const FVector Pw = PosNed + Attitude.RotateVector(Pb);
 		const FGroundSample Gs = GroundQuery(Pw);
-		if (Pw.Z > Gs.GroundDown)
+		if (Pw.Z > Gs.GroundDown && !(Gs.bSolid && Pw.Z > Gs.GroundDown + 0.6f))
 		{
 			bCrashed = true;
 			CrashReason = Gs.bWater ? TEXT("Ins Wasser gestürzt") : TEXT("Bodenberührung");

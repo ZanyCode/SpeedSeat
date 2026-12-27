@@ -18,6 +18,12 @@ Rules that keep this working:
 - If the flight model needs another engine helper, add it to `ue_shim/CoreMinimal.h` with UE semantics.
 - The Unreal run stays the reference before a release; the headless run is for fast iteration and CI.
 
+## All vehicles on Windows
+`python Tools/physics_desk/run.py` builds and runs every check that needs no engine with Visual Studio's compiler (about 30 s): Cessna, Eurofighter,
+model plane, jeep, person, the flight and damage tests above, and `PhysicsScenarios.h`: published numbers, equal behaviour at 30, 40, 60 and 144 fps,
+even motion on the screen, and the seat at every start, reset, change of vehicle, pause and touchdown. `physics --csv <folder>` writes the time series.
+`SpeedSeat.Physics.*` runs the same inside Unreal, `SpeedSeat.Level.*` flies at the real houses and palms of the island (`LevelPhysicsTests.cpp`).
+
 ## Seat-cue trace against the backend (Kriterium C, on the PC with the seat)
 1. `./run_physics_tests.sh --csv trace.csv` (or take `flightsim-unreal-kritik/physik/werkstatt-c/telemetrie-trace.csv`):
    takeoff, 45° turn and landing as 60-Hz seat cues (columns `lateral`, `longitudinal` = the values the sim sends).

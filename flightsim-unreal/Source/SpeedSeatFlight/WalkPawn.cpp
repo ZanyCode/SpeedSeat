@@ -46,7 +46,7 @@ FGroundSample ACessnaPawn::QueryWalkGround(const FVector& WorldNed) const
 	const FVector P = NedToUe(WorldNed);
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(WalkGround), true, this);
 	for (const TWeakObjectPtr<AActor>& O : Oceans) if (O.IsValid()) Params.AddIgnoredActor(O.Get());
-	const FCollisionObjectQueryParams Types(ECC_WorldStatic);
+	const FCollisionObjectQueryParams Types = FFlightObstacles::Solid();
 	auto IsLand = [](const FHitResult& H) { const UPrimitiveComponent* C = H.GetComponent(); return C && C->GetClass()->GetName().Contains(TEXT("Landscape")); };
 	FHitResult Hit;
 	bool bHit = GetWorld()->LineTraceSingleByObjectType(Hit, P + FVector(0, 0, 5.f), FVector(P.X, P.Y, FMath::Min(P.Z, double(SeaLevel)) - 100000.f), Types, Params);
@@ -153,7 +153,7 @@ void ACessnaPawn::DriveWalk(float Dt)
 			FHitResult Hit;
 			FCollisionQueryParams Params(SCENE_QUERY_STAT(WalkSurface), true, this);
 			const FVector U = NedToUe(Feet);
-			if (GetWorld()->LineTraceSingleByObjectType(Hit, U + FVector(0, 0, 40), U - FVector(0, 0, 60), FCollisionObjectQueryParams(ECC_WorldStatic), Params))
+			if (GetWorld()->LineTraceSingleByObjectType(Hit, U + FVector(0, 0, 40), U - FVector(0, 0, 60), FFlightObstacles::Solid(), Params))
 			{
 				const UStaticMeshComponent* C = Cast<UStaticMeshComponent>(Hit.GetComponent());
 				const FString Name = C && C->GetStaticMesh() ? C->GetStaticMesh()->GetName().ToLower() : FString();
