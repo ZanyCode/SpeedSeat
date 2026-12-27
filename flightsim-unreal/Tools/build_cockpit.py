@@ -726,6 +726,9 @@ pi = Cabin()
 SHIRT, TROUSER, SKIN, HAIR, SHOE = (0.62, 0.64, 0.66), (0.030, 0.036, 0.055), (0.42, 0.235, 0.155), (0.030, 0.020, 0.014), (0.015, 0.013, 0.012)
 
 
+INTO = [pi]                 # mesh that limb and blob write to
+
+
 def limb(pts, r, col, n=14):
     """smooth limb through points"""
     pts = [Vector(p) for p in pts]
@@ -738,37 +741,110 @@ def limb(pts, r, col, n=14):
             rs.append(r[i] + (r[i + 1] - r[i]) * t)
     sm.append(pts[-1])
     rs.append(r[-1])
-    pi.tube(sm, rs, PIL, col, n=n)
+    INTO[0].tube(sm, rs, PIL, col, n=n)
 
 
-def blob(c_, r, col, seg=18):
+def blob(c_, r, col, seg=18, turn=None):
     t = bmesh.new()
     bmesh.ops.create_uvsphere(t, u_segments=seg, v_segments=12, radius=1.0)
-    pi.merge(t, PIL, col, None, Matrix.Translation(c_) @ Matrix.Diagonal((*r, 1)))
+    INTO[0].merge(t, PIL, col, None, Matrix.Translation(c_) @ (turn or Matrix()) @ Matrix.Diagonal((*r, 1)))
+
+
+def fused(make, col, voxel, smooth, tris):
+    """the pieces that make() builds, melted into one smooth body"""
+    INTO[0] = Cabin()
+    make()
+    me = bpy.data.meshes.new("fused")
+    bmesh.ops.recalc_face_normals(INTO[0].bm, faces=INTO[0].bm.faces)
+    INTO[0].bm.to_mesh(me)
+    INTO[0] = pi
+    ob = bpy.data.objects.new("fused", me)
+    bpy.context.collection.objects.link(ob)
+    q = ob.modifiers.new("r", "REMESH")
+    q.mode, q.voxel_size = "VOXEL", voxel
+    q = ob.modifiers.new("s", "SMOOTH")
+    q.factor, q.iterations = 0.5, smooth
+    dg = bpy.context.evaluated_depsgraph_get()
+    n = sum(len(f.vertices) - 2 for f in ob.evaluated_get(dg).data.polygons)
+    q = ob.modifiers.new("d", "DECIMATE")
+    q.ratio = min(1.0, tris / n)
+    t = bmesh.new()
+    t.from_mesh(ob.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh())
+    bpy.data.objects.remove(ob, do_unlink=True)
+    pi.merge(t, PIL, col, None, Matrix())
 
 
 Y = YOKE_Y
-# torso: sections from the seat to the neck
-secs = [(-0.13, 0.02, 0.165, 0.120), (-0.125, 0.10, 0.160, 0.115), (-0.135, 0.22, 0.160, 0.112), (-0.150, 0.34, 0.178, 0.115), (-0.165, 0.44, 0.196, 0.112), (-0.175, 0.51, 0.190, 0.098),
-        (-0.178, 0.555, 0.145, 0.080), (-0.175, 0.585, 0.080, 0.062), (-0.168, 0.61, 0.054, 0.055)]
-pi.rings([[Vector((x + d * math.cos(a), Y + w * math.copysign(abs(math.sin(a)) ** 0.8, math.sin(a)), z)) for a in (2 * math.pi * k / 28 for k in range(28))] for x, z, w, d in secs], PIL, SHIRT, caps=(True, True), flip=True)
-limb([(-0.166, Y, 0.60), (-0.155, Y, 0.665)], [0.052, 0.050], SKIN)
-blob((-0.140, Y, 0.755), (0.098, 0.076, 0.118), SKIN)
-blob((-0.126, Y, 0.700), (0.074, 0.060, 0.062), SKIN)
-blob((-0.158, Y, 0.785), (0.098, 0.082, 0.103), HAIR)
-blob((-0.045, Y, 0.742), (0.018, 0.014, 0.020), SKIN, 10)
+LENS, SHELL, CAP = (0.008, 0.008, 0.010), (0.020, 0.045, 0.030), (0.020, 0.035, 0.085)
+
+
+def shirt():
+    # torso: sections from the seat to the neck
+    secs = [(-0.13, 0.02, 0.165, 0.120), (-0.125, 0.10, 0.160, 0.115), (-0.135, 0.22, 0.160, 0.112), (-0.150, 0.34, 0.178, 0.115), (-0.165, 0.44, 0.190, 0.112),
+            (-0.175, 0.51, 0.175, 0.092), (-0.178, 0.555, 0.115, 0.074), (-0.175, 0.590, 0.066, 0.064)]
+    INTO[0].rings([[Vector((x + d * math.cos(a), Y + w * math.copysign(abs(math.sin(a)) ** 0.8, math.sin(a)), z)) for a in (2 * math.pi * k / 28 for k in range(28))] for x, z, w, d in secs], PIL, SHIRT, caps=(True, True), flip=True)
+    for s in (1, -1):
+        blob((-0.168, Y + s * 0.166, 0.482), (0.068, 0.062, 0.064), SHIRT)
+        limb([(-0.166, Y + s * 0.185, 0.470), (-0.115, Y + s * 0.222, 0.330), (-0.040, Y + s * 0.232, 0.225)], [0.060, 0.054, 0.054], SHIRT)
+
+
+def trousers():
+    blob((-0.13, Y, 0.045), (0.130, 0.165, 0.085), TROUSER)
+    for s in (1, -1):
+        limb([(-0.10, Y + s * 0.085, 0.045), (0.12, Y + s * 0.095, 0.075), (0.36, Y + s * 0.105, 0.050)], [0.090, 0.084, 0.066], TROUSER)
+        limb([(0.36, Y + s * 0.105, 0.050), (0.50, Y + s * 0.095, -0.12), (0.72, Y + s * 0.088, -0.335)], [0.066, 0.058, 0.045], TROUSER)
+
+
+def head():
+    limb([(-0.172, Y, 0.57), (-0.158, Y, 0.665)], [0.054, 0.050], SKIN)
+    blob((-0.140, Y, 0.765), (0.096, 0.074, 0.108), SKIN)
+    blob((-0.106, Y, 0.700), (0.056, 0.050, 0.044), SKIN)                                    # jaw
+    blob((-0.058, Y, 0.672), (0.020, 0.026, 0.018), SKIN)                                    # chin
+    blob((-0.052, Y, 0.703), (0.012, 0.024, 0.012), SKIN)                                    # mouth
+    limb([(-0.050, Y, 0.772), (-0.036, Y, 0.735)], [0.009, 0.014], SKIN)                     # nose
+    blob((-0.060, Y, 0.790), (0.022, 0.050, 0.012), SKIN)                                    # brow
+
+
+def arm(s):
+    def f():
+        limb([(-0.060, Y + s * 0.233, 0.235), (0.14, Y + s * 0.215, 0.185), (0.40, Y + s * 0.165, 0.150)], [0.046, 0.041, 0.028], SKIN)
+        limb([(0.39, Y + s * 0.166, 0.150), (0.47, Y + s * 0.160, 0.152)], [0.028, 0.036], SKIN)
+        for k in range(4):                                                                    # fingers round the grip
+            z = 0.185 - k * 0.022
+            limb([(0.475, Y + s * 0.180, z), (0.512, Y + s * 0.172, z), (0.520, Y + s * 0.142, z), (0.492, Y + s * 0.130, z)], [0.011, 0.011, 0.010, 0.009], SKIN, 8)
+        limb([(0.455, Y + s * 0.140, 0.170), (0.488, Y + s * 0.126, 0.200)], [0.013, 0.010], SKIN, 8)
+    return f
+
+
+fused(shirt, SHIRT, 0.012, 7, 1300)
+fused(trousers, TROUSER, 0.014, 6, 900)
+fused(head, SKIN, 0.006, 5, 1500)
 for s in (1, -1):
-    blob((-0.150, Y + s * 0.086, 0.752), (0.040, 0.022, 0.048), (0.020, 0.045, 0.030))       # headset
-    blob((-0.068, Y + s * 0.029, 0.770), (0.024, 0.031, 0.021), (0.008, 0.008, 0.010), 14)     # sunglasses with their arms
-    pi.tube([(-0.066, Y + s * 0.050, 0.775), (-0.110, Y + s * 0.078, 0.775), (-0.150, Y + s * 0.082, 0.770)], 0.004, PIL, (0.008, 0.008, 0.010), n=6)
-    limb([(-0.170, Y + s * 0.175, 0.495), (-0.115, Y + s * 0.225, 0.330), (-0.030, Y + s * 0.235, 0.215)], [0.062, 0.052, 0.048], SHIRT)
-    limb([(-0.035, Y + s * 0.235, 0.220), (0.14, Y + s * 0.215, 0.185), (0.40, Y + s * 0.165, 0.150)], [0.043, 0.038, 0.028], SKIN)
-    blob((0.475, Y + s * 0.158, 0.150), (0.050, 0.034, 0.048), SKIN, 12)
-    limb([(-0.10, Y + s * 0.085, 0.045), (0.12, Y + s * 0.095, 0.075), (0.36, Y + s * 0.105, 0.055)], [0.092, 0.084, 0.064], TROUSER)
-    limb([(0.355, Y + s * 0.105, 0.060), (0.50, Y + s * 0.095, -0.12), (0.72, Y + s * 0.088, -0.335)], [0.064, 0.056, 0.042], TROUSER)
+    fused(arm(s), SKIN, 0.007, 3, 700)
     limb([(0.70, Y + s * 0.088, -0.395), (0.80, Y + s * 0.088, -0.355), (0.865, Y + s * 0.088, -0.290)], [0.045, 0.043, 0.034], SHOE)
-pi.tube([(-0.150, Y + 0.088 * math.sin(a), 0.755 + 0.130 * math.cos(a)) for a in (math.pi * (k / 12 - 0.5) for k in range(13))], 0.010, PIL, (0.02, 0.02, 0.02), n=8)
-pi.tube([(-0.135, Y + 0.095, 0.735), (-0.075, Y + 0.085, 0.700), (-0.040, Y + 0.040, 0.690)], 0.004, PIL, (0.02, 0.02, 0.02), n=6)
+    blob((-0.150, Y + s * 0.084, 0.748), (0.042, 0.020, 0.050), SHELL)                        # headset
+    # sunglasses: thin lenses that follow the face, and their arms
+    blob((-0.0405, Y + s * 0.030, 0.768), (0.004, 0.0245, 0.0185), LENS, 14, Matrix.Rotation(s * 0.30, 4, "Z"))
+    pi.tube([(-0.050, Y + s * 0.052, 0.774), (-0.095, Y + s * 0.078, 0.774), (-0.135, Y + s * 0.080, 0.768)], 0.0028, PIL, LENS, n=6)
+pi.tube([(-0.040, Y + 0.010, 0.775), (-0.036, Y, 0.777), (-0.040, Y - 0.010, 0.775)], 0.0025, PIL, LENS, n=6)
+
+
+def cap_ring(t, grow=0.0):
+    """ring round the head at the angle t above the cap's rim"""
+    return [Vector((-0.146 + (0.108 + grow) * math.cos(t) * math.cos(a), Y + (0.084 + grow) * math.cos(t) * math.sin(a), 0.797 + 0.022 * math.cos(a) * math.cos(t) + 0.090 * math.sin(t))) for a in (2 * math.pi * k / 28 for k in range(28))]
+
+
+pi.rings([cap_ring(-0.22, -0.003)] + [cap_ring(t) for t in (-0.22, 0.0, 0.25, 0.5, 0.75, 1.0, 1.25, 1.45)], PIL, CAP, caps=(False, True))
+visor = []
+for t, dz in ((0.0, 0.0), (0.35, -0.003), (0.7, -0.010), (1.0, -0.020)):                         # visor, bent down at the sides
+    visor.append([Vector((-0.146 + 0.106 * math.cos(a) + 0.066 * t * math.cos(a * 0.9), Y + 0.083 * math.sin(a), 0.812 + dz - 0.022 * (a / 1.15) ** 2)) for a in (1.15 * (k / 8 - 1) for k in range(17))])
+pi.rings(visor, PIL, CAP, close=False)
+pi.rings([[p - Vector((0, 0, 0.004)) for p in r] for r in visor], PIL, (0.012, 0.02, 0.05), close=False, flip=True)
+# hair below the cap at the back
+pi.rings([[Vector((-0.146 - 0.100 * math.cos(a) * w, Y + 0.080 * math.sin(a) * w, z)) for a in (1.35 * (k / 8 - 1) for k in range(17))] for z, w in ((0.800, 1.0), (0.765, 1.02), (0.735, 0.97), (0.712, 0.84))], PIL, HAIR, close=False)
+pi.tube([(-0.150, Y + 0.090 * math.sin(a), 0.752 + 0.146 * math.cos(a)) for a in (math.pi * (k / 12 - 0.5) for k in range(13))], 0.009, PIL, (0.02, 0.02, 0.02), n=8)
+pi.tube([(-0.130, Y + 0.094, 0.725), (-0.070, Y + 0.078, 0.698), (-0.036, Y + 0.030, 0.694)], 0.0035, PIL, (0.02, 0.02, 0.02), n=6)
+blob((-0.034, Y + 0.022, 0.694), (0.008, 0.012, 0.008), (0.012, 0.012, 0.012), 10)
 
 # ------------------------------------------------------------------ occlusion, export ---
 
