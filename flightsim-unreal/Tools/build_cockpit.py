@@ -333,7 +333,7 @@ for row in rims:
     near = [onto(fine[i]) for i in keep]
     prof = [(-0.034, -0.006), (-0.034, 0.0055), (-0.0325, 0.0072), (-0.029, 0.0080), (-0.006, 0.0088), (-0.001, 0.0078), (0.0015, 0.0045), (0.002, 0.0)]
     rings = [[fine[i] + fr[i][1] * t + fr[i][2] * d for i in keep] for t, d in prof]
-    seal = [[p + q * t + w * d for p, q, w in near] for t, d in ((0.001, 0.016), (0.004, 0.019), (0.012, 0.020), (0.0195, 0.0175), (0.0225, 0.012), (0.0225, 0.0045))]
+    seal = [[p + q * t + w * d for p, q, w in near] for t, d in ((0.001, 0.0225), (0.004, 0.0255), (0.012, 0.0265), (0.0205, 0.0240), (0.0245, 0.0175), (0.0245, 0.0045))]
     flip = (rings[0][1] - rings[0][0]).cross(rings[1][0] - rings[0][0]).dot(fr[0][1]) > 0          # the outer edge looks away from the opening
     c.rings(rings, PLA, TRIM, flip=flip)
     c.rings([rings[-1], seal[0]], PLA, SEAL, flip=flip)
