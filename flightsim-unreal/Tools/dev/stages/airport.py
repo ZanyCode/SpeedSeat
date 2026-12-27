@@ -34,6 +34,8 @@ def inst(mesh, loc, yaw=0.0, scale=(1, 1, 1), mats_=None, folder="", collide=Tru
     a.static_mesh_component.set_static_mesh(mesh)
     a.set_actor_scale3d(unreal.Vector(*scale))
     a.static_mesh_component.set_editor_property("receives_decals", False)
+    if mesh.get_name() == "SM_Cessna_Hulls":            # only for the collision, as in places.flush_batches
+        a.static_mesh_component.set_editor_property("visible", False)
     for i, m in mats_ or ():
         a.static_mesh_component.set_material(i, m)
 
