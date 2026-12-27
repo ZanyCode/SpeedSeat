@@ -430,7 +430,7 @@ for _ in range(500):
 scr = np.asarray(scr, np.float32) / 255
 a = a * (1 + plate[..., None] * (0.05 * fine + 0.05 * big)[..., None]) + plate[..., None] * scr[..., None] * np.array([0.26, 0.25, 0.23])
 Image.fromarray((np.clip(a, 0, 1) * 255).astype(np.uint8)).save(os.path.join(OUT, "T_Panel.png"))
-r2 = np.clip(ro + plate * (0.05 * big - 0.12 * scr), 0.1, 1)
+r2 = np.clip(ro + plate * (0.02 * big - 0.12 * scr), 0.1, 1)
 orm = np.stack([gw, r2, np.zeros_like(r2)], -1)
 Image.fromarray((orm * 255).astype(np.uint8)).save(os.path.join(OUT, "T_Panel_ORM.png"))
 
@@ -463,9 +463,9 @@ SKY, EARTH = (48, 128, 200), (112, 68, 32)
 d.rectangle([N, 0, 2 * N, N / 2], fill=SKY)
 d.rectangle([N, N / 2, 2 * N, N], fill=EARTH)
 d.rectangle([N, N / 2 - 9, 2 * N, N / 2 + 9], fill=(245, 245, 240))
-for p in (-30, -25, -20, -15, -10, -5, 5, 10, 15, 20, 25, 30):
-    y, w = N / 2 - p / 180 * N, (0.19 if p % 10 == 0 else 0.09) * N
-    d.line([N * 1.5 - w, y, N * 1.5 + w, y], fill=(245, 245, 240), width=11)
+for p in (-20, -10, 10, 20):
+    y, w = N / 2 - p / 180 * N, (0.10 if p % 20 else 0.15) * N
+    d.line([N * 1.5 - w, y, N * 1.5 + w, y], fill=(245, 245, 240), width=14)
     if p % 10 == 0:
         for s in (-1, 1):
             d.text((N * 1.5 + s * (w + 70), y), str(abs(p)), font=fnt(80), fill=(245, 245, 240), anchor="mm")

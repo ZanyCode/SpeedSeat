@@ -25,7 +25,7 @@ SS = 2      # drawing in double size, for smooth edges
 
 col = np.ones((N, N, 3), np.float32) * WHITE.astype(np.float32)
 hgt = np.zeros((N, N), np.float32)       # relief in mm
-rough = np.full((N, N), 0.30, np.float32)
+rough = np.full((N, N), 0.38, np.float32)
 metal = np.zeros((N, N), np.float32)
 occ = np.ones((N, N), np.float32)
 
@@ -119,9 +119,9 @@ class R:
         big = noise(h, w, 60, seed)
         fine = noise(h, w, 6, seed + 1, st)
         streaks = gaussian_filter(self.dirt, (0.8, 26) if along == 0 else (26, 0.8)) * 2.2
-        d = np.clip(self.dirt * 0.55 + streaks * np.clip(0.5 + 0.5 * fine, 0, 1.5) + 0.035 * np.clip(big + fine * 0.7, 0, 3), 0, 1) * amount
+        d = np.clip(self.dirt * 0.55 + streaks * np.clip(0.5 + 0.5 * fine, 0, 1.5) + 0.022 * np.clip(big + fine * 0.35, 0, 3), 0, 1) * amount
         self.col *= (1 - d[..., None] * np.array([0.42, 0.47, 0.56], np.float32))
-        self.rough += 0.035 * big + 0.02 * fine + d * 0.35
+        self.rough += 0.030 * big + 0.007 * fine + d * 0.35
         c = np.clip(self.chip, 0, 1)
         self.paint(c, (0.56, 0.57, 0.58))
         self.metal[:] = np.maximum(self.metal, c * 0.85)

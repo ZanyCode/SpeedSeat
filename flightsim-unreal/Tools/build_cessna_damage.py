@@ -18,6 +18,7 @@ from mathutils import Matrix, Vector, noise
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import cessna_shape as S_  # noqa: E402
+from cessna_mesh import clean  # noqa: E402
 
 OUT = sys.argv[sys.argv.index("--") + 1] if "--" in sys.argv else os.path.join(os.path.dirname(os.path.abspath(__file__)), "out", "cessna")
 bpy.ops.wm.open_mainfile(filepath=os.path.join(OUT, "cessna.blend"))
@@ -239,7 +240,7 @@ def bent_propeller(src):
 
 def export(name, bm, mats, loc=(0, 0, 0)):
     me = bpy.data.meshes.new(name)
-    bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context="VERTS")
+    clean(bm)
     used = sorted({f.material_index for f in bm.faces})
     for f in bm.faces:
         f.material_index = used.index(f.material_index)

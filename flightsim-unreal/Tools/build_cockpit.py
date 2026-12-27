@@ -16,11 +16,12 @@ import sys
 import bmesh
 import bpy
 from mathutils import Matrix, Vector
+from mathutils.bvhtree import BVHTree
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import cessna_shape as S  # noqa: E402
-from cessna_mesh import Mesh, boolean, loops_of, orient, prism, raw, thin  # noqa: E402
+from cessna_mesh import Mesh, boolean, clean, loops_of, orient, prism, raw, thin  # noqa: E402
 
 args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 OUT = args[0] if args and not args[0].startswith("-") else os.path.join(HERE, "out", "cessna")
@@ -33,8 +34,8 @@ random.seed(4)
 
 SLOTS = ["M_PanelFace", "M_Plastic", "M_Leather", "M_Carpet", "M_Fabric", "M_Metal", "M_Glass", "M_Needle", "M_GaugeDisc", "M_Pilot"]
 FACE, PLA, LEA, CAR, FAB, MET, GLA, NEE, GDI, PIL = range(len(SLOTS))
-BLACK, DARK, ANTH, GREY, LIGHT, RED, WHITE = (0.010, 0.010, 0.011), (0.022, 0.022, 0.024), (0.045, 0.045, 0.048), (0.16, 0.155, 0.15), (0.34, 0.325, 0.30), (0.40, 0.015, 0.012), (0.62, 0.61, 0.58)
-SEAT, SEAT2, DOORC, CARPET, ROOF, GLARE = (0.115, 0.095, 0.078), (0.045, 0.040, 0.036), (0.20, 0.180, 0.155), (0.060, 0.058, 0.060), (0.50, 0.485, 0.45), (0.020, 0.020, 0.021)
+BLACK, DARK, ANTH, GREY, LIGHT, RED, WHITE = (0.010, 0.010, 0.011), (0.022, 0.022, 0.024), (0.045, 0.045, 0.048), (0.27, 0.265, 0.25), (0.46, 0.445, 0.41), (0.40, 0.015, 0.012), (0.62, 0.61, 0.58)
+SEAT, SEAT2, DOORC, CARPET, ROOF, GLARE = (0.17, 0.140, 0.112), (0.060, 0.054, 0.048), (0.33, 0.300, 0.255), (0.075, 0.074, 0.078), (0.66, 0.645, 0.60), (0.020, 0.020, 0.021)
 INSET = 0.035
 CEIL, SILL, FLOOR = 0.985, 0.440, -0.440
 
@@ -159,10 +160,15 @@ class Cabin(Mesh):
 
 
 def wall(x, z, s, off=0.0):
-    """point on the cabin lining"""
+    """point on the cabin lining (the mesh itself, which is flatter than the curve it comes from)"""
+    if LINING:
+        hit = LINING[0].ray_cast(Vector((x, 0, z)), Vector((0, s, 0)))[0]
+        if hit:
+            return Vector((x, s * (abs(hit.y) - off), z))
     return Vector((x, s * (S.half_width(x, z, INSET) - off), z))
 
 
+LINING = []
 c = Cabin()
 # ------------------------------------------------------------------ lining ---
 FRONT, BACK = 1.17, -2.12
@@ -179,6 +185,7 @@ for a, b in zip(rr, rr[1:]):
 bm.faces.new(rr[0][::-1])
 bm.faces.new(rr[-1])
 bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+LINING.append(BVHTree.FromBMesh(bm))
 shell = raw("lining", bm)
 cut = []
 for k, poly in (("ws", S.WINDSHIELD), ("back", S.BACK_WINDOW), ("doorL", S.DOOR_WINDOW), ("rearL", S.REAR_WINDOW), ("doorR", S.DOOR_WINDOW), ("rearR", S.REAR_WINDOW)):
@@ -189,9 +196,9 @@ bmesh.ops.delete(bm, geom=[f for f in bm.faces if f.material_index == 1], contex
 bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context="VERTS")
 bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=0.001)
 rims = loops_of(bm)
-for z in (CEIL, SILL, FLOOR):
+for z in (CEIL, 0.955, SILL, FLOOR):
     bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], plane_co=(0, 0, z), plane_no=(0, 0, 1))
-for x in (0.5, -1.10, PX + 0.02):
+for x in (0.5, -1.10, -1.20, PX + 0.02):
     bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], plane_co=(x, 0, 0), plane_no=(1, 0, 0))
 bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 4])
 m = {v: c.bm.verts.new(v.co) for v in bm.verts}
@@ -221,11 +228,15 @@ for i in range(23):
         r.append((x, t * y, CEIL + 0.004 - 0.008 * abs(t) ** 6 + 0.006 - sag))
     rows.append(r)
 c.rings(rows, FAB, ROOF, close=False, flip=True)
-c.rings([[(p[0], p[1], 1.2) for p in rows[0]], rows[0]], PLA, LIGHT, close=False, flip=True)
-c.rings([rows[-1], [(p[0], p[1], 1.2) for p in rows[-1]]], PLA, LIGHT, close=False, flip=True)
+c.rings([[(p[0], p[1], 1.02) for p in rows[0]], rows[0]], PLA, LIGHT, close=False, flip=True)
+c.rings([rows[-1], [(p[0], p[1], 1.02) for p in rows[-1]]], PLA, LIGHT, close=False, flip=True)
 
 # trim around the windows
 for row in rims:
+    if min(abs(p.y) for p in row) > 0.2:              # side windows: the reveal from the lining out to the pane
+        q = thin(row, 0.008)
+        edge = [[Vector((p.x, p.y, p.z)) for p in q], [Vector((p.x, math.copysign(S.half_width(p.x, p.z) - 0.006, p.y), p.z)) for p in q]]
+        c.rings(edge, PLA, GREY)
     row = thin(row, 0.008)
     n = len(row)
     cen = sum(row, Vector()) / n
@@ -748,7 +759,8 @@ blob((-0.158, Y, 0.785), (0.098, 0.082, 0.103), HAIR)
 blob((-0.045, Y, 0.742), (0.018, 0.014, 0.020), SKIN, 10)
 for s in (1, -1):
     blob((-0.150, Y + s * 0.086, 0.752), (0.040, 0.022, 0.048), (0.020, 0.045, 0.030))       # headset
-    blob((-0.066, Y + s * 0.032, 0.772), (0.014, 0.027, 0.019), (0.008, 0.008, 0.010), 12)     # sunglasses
+    blob((-0.068, Y + s * 0.029, 0.770), (0.024, 0.031, 0.021), (0.008, 0.008, 0.010), 14)     # sunglasses with their arms
+    pi.tube([(-0.066, Y + s * 0.050, 0.775), (-0.110, Y + s * 0.078, 0.775), (-0.150, Y + s * 0.082, 0.770)], 0.004, PIL, (0.008, 0.008, 0.010), n=6)
     limb([(-0.170, Y + s * 0.175, 0.495), (-0.115, Y + s * 0.225, 0.330), (-0.030, Y + s * 0.235, 0.215)], [0.062, 0.052, 0.048], SHIRT)
     limb([(-0.035, Y + s * 0.235, 0.220), (0.14, Y + s * 0.215, 0.185), (0.40, Y + s * 0.165, 0.150)], [0.043, 0.038, 0.028], SKIN)
     blob((0.475, Y + s * 0.158, 0.150), (0.050, 0.034, 0.048), SKIN, 12)
@@ -761,7 +773,7 @@ pi.tube([(-0.135, Y + 0.095, 0.735), (-0.075, Y + 0.085, 0.700), (-0.040, Y + 0.
 # ------------------------------------------------------------------ occlusion, export ---
 
 
-def finish(mesh, name, ao=False, floor=0.28):
+def finish(mesh, name, ao=False, floor=0.42):
     me = bpy.data.meshes.new(name)
     mesh.bm.to_mesh(me)
     mesh.bm.free()
@@ -772,7 +784,7 @@ def finish(mesh, name, ao=False, floor=0.28):
     if ao and "--noao" not in args:
         sc = bpy.context.scene
         sc.render.engine = "CYCLES"
-        sc.cycles.samples = 64
+        sc.cycles.samples = 256
         sc.render.bake.target = "VERTEX_COLORS"
         sc.world = sc.world or bpy.data.worlds.new("W")
         sc.world.light_settings.distance = 0.45
@@ -789,7 +801,7 @@ def finish(mesh, name, ao=False, floor=0.28):
         for p in me.polygons:
             for li in p.loop_indices:
                 k = ao_.data[li].color[0]
-                k = 1.0 if p.material_index == GLA else max(floor, min(1.0, floor + (1.08 - floor) * k)) if p.material_index != FACE else max(0.55, min(1.0, 0.5 + 0.6 * k))
+                k = 1.0 if p.material_index == GLA else max(floor, min(1.0, floor + (1.12 - floor) * k)) if p.material_index != FACE else max(0.55, min(1.0, 0.5 + 0.6 * k))
                 q = col.data[li].color
                 col.data[li].color = (q[0] * k, q[1] * k, q[2] * k, 1)
         me.color_attributes.remove(me.color_attributes["AO"])
@@ -822,6 +834,8 @@ g_ = Cabin()
 for f in glass_faces:
     g_.face([g_.bm.verts.new(v.co) for v in f.verts], GLA, smooth=False)
 bmesh.ops.delete(c.bm, geom=glass_faces, context="FACES")
+for q in (c, y_, pi, ne, di, ba, pl, co):
+    clean(q.bm)
 orient([(c.bm, (0, 0, 0))], [(-0.05, 0.28, 0.84), (0.0, -0.28, 0.75), (0.35, 0.0, 0.6), (0.3, 0.28, 0.35), (0.3, 0.0, 0.1), (-0.7, 0.0, 0.75), (0.45, 0.2, -0.1), (0.45, -0.2, -0.1),
                              (-0.7, 0.35, 0.4), (-0.7, -0.35, 0.4), (0.62, 0.3, 0.3), (0.62, -0.08, 0.33), (0.62, -0.35, 0.3), (0.62, 0.3, 0.08), (0.62, -0.08, 0.2), (0.55, 0.0, 0.5), (-1.75, 0.0, 0.4), (0.4, 0.05, -0.2)], 40000)
 around = [(math.cos(k * math.pi / 4) * 1.6, math.sin(k * math.pi / 4) * 1.6 + 0.1, z) for k in range(8) for z in (-1.2, 0.2, 1.6)]

@@ -24,7 +24,7 @@ from mathutils.bvhtree import BVHTree
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import cessna_shape as S  # noqa: E402
-from cessna_mesh import Mesh, boolean, ellipse, loops_of, orient, prism, prism_x, raw, thin  # noqa: E402
+from cessna_mesh import Mesh, boolean, clean, ellipse, loops_of, orient, prism, prism_x, raw, thin  # noqa: E402
 
 args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 OUT = args[0] if args and not args[0].startswith("-") else os.path.join(HERE, "out", "cessna")
@@ -219,7 +219,7 @@ for row in openings:
         body.face([body.bm.verts.new(p) for p in r2], PARTS, BLACK)
         continue
     # black rubber seal on the outside, painted frame, then the reveal that reaches through to the cabin lining
-    frame(row, [(-0.004, -0.0015), (0.004, -0.0025), (0.017, -0.0010), (0.019, 0.006), (0.020, 0.050)],
+    frame(row, [(-0.004, -0.0015), (0.004, -0.0025), (0.017, -0.0010), (0.019, 0.006), (0.020, 0.050 if abs(c.y) < 0.2 else 0.020)],
           [(PARTS, RUBBER)] * 3 + [(PARTS, (0.13, 0.126, 0.12))])
 # panes, 4 mm below the skin
 for k in WIN:
@@ -325,20 +325,22 @@ for s in (1, -1):
         lifting(body, s, st(ys), 0, HINGE, wpos, 0.12, 0.02, wing_uv(True), wing_uv(False), open_back=True, ends=ends, xs_=FX_FIX)
     for y0, y1 in ((S.ROOT_Y, 0.6), (5.2, 5.5)):
         lifting(body, s, st([y0, y1]), HINGE, 1.0, wpos, 0.12, 0.02, wing_uv(True), wing_uv(False), xs_=[HINGE, 0.82, 0.91, 1.0], ends=(y0 > 1, y0 < 1))
-    # the wing's upper skin runs across the cabin roof
+    # the wing runs across the cabin roof: its nose hangs over the top of the windscreen, the underside ends on the roof
     rows = []
     for y in (0.0, 0.15, 0.30, S.ROOT_Y + 0.004):
         le, ch, z = S.wing_station(max(y, 0.0))
         r = []
-        for f in (0.055, 0.075, 0.10, 0.13, 0.17, 0.22, 0.30, 0.38, 0.47, 0.56, 0.65, 0.74, 0.82, 0.90, 0.97, 1.02):
+        z = S.wing_station(S.ROOT_Y)[2]
+        x_ = le - 0.105 * ch
+        r.append((x_, s * y, min(S.section(x_)[1], z + S.airfoil(0.105)[1] * ch) - 0.004))
+        for f in (0.10, 0.06, 0.035, 0.018, 0.008, 0.0025):
+            r.append((le - f * ch, s * y, z + S.airfoil(f)[1] * ch))
+        for f in FX_FIX[:-1] + [0.74, 0.82, 0.90, 0.97, 1.02]:
             x_ = le - f * ch
-            t = min(max((f - 0.055) / 0.13, 0), 1)
-            t = t * t * (3 - 2 * t)
-            foil = S.wing_station(S.ROOT_Y)[2] + S.airfoil(f)[0] * ch
+            foil = z + S.airfoil(f)[0] * ch
             if f > 0.94:
                 foil = min(foil, S.section(x_)[1] + (0.004 if f < 1 else -0.004))
-            low = S.section(x_)[1] - 0.004
-            r.append((x_, s * y, low + (foil + 0.0015 - low) * t))
+            r.append((x_, s * y, foil + (0.0015 if f > 0.05 else 0.0)))
         rows.append(r)
     body.rings(rows, LIVERY, uvfn=lambda p: S.uv("top", p.x, p.y), close=False, flip=s > 0)
     # drooped tip: the section shrinks towards the chord line while it bends down
@@ -734,6 +736,8 @@ parts["Lights"] = {"hinge": [0, 0, 0], "axis": [0, 0, 1], "mesh": lamps}
 # ------------------------------------------------------------------ objects, normals, occlusion, export ---
 body.bm.verts.index_update()
 skin_ids = {v.index for v in SKIN_VERTS if v.is_valid}
+for i in parts.values():
+    clean(i["mesh"].bm)
 orient([(i["mesh"].bm, i["hinge"] if n == "Propeller" else (0, 0, 0)) for n, i in parts.items() if n != "PropDisc"],
        [(math.cos(k * math.pi / 6) * r, math.sin(k * math.pi / 6) * r, z) for r in (7.5, 3.5) for k in range(12) for z in (-1.1, 0.3, 1.8, 4.5)], 9000, (5.7, 5.7, 1.5), (GLASS,))
 objs = {}
@@ -781,6 +785,22 @@ if "--noao" not in args:
         for p in ob.data.polygons:
             for li in p.loop_indices:
                 mat_of[li] = p.material_index
+        # a single vertex under a hinge or an antenna would spread a dark smear over the paint around it: not darker than most of its neighbours
+        vao = {}
+        for lp in ob.data.loops:
+            if mat_of[lp.index] == LIVERY:
+                vao.setdefault(lp.vertex_index, []).append(ao.data[lp.index].color[0])
+        vao = {v: sum(q) / len(q) for v, q in vao.items()}
+        near = {}
+        for e in ob.data.edges:
+            for v, w in (e.vertices, e.vertices[::-1]):
+                if v in vao and w in vao:
+                    near.setdefault(v, []).append(vao[w])
+        for lp in ob.data.loops:
+            q = sorted(near.get(lp.vertex_index, ()))
+            if mat_of[lp.index] == LIVERY and q:
+                k = max(ao.data[lp.index].color[0], q[len(q) * 2 // 3] * 0.95)
+                ao.data[lp.index].color = (k, k, k, 1)
         for i in range(len(ob.data.loops)):
             if mat_of[i] == GLASS:
                 continue

@@ -213,3 +213,11 @@ def orient(meshes, eyes, rays, aim=None, clear=()):
     for bm, _ in meshes:
         bmesh.ops.reverse_faces(bm, faces=[f for k in turned if home[k] is bm for f in pieces[k]])
     print("ORIENT", len(turned), "of", len(pieces), "pieces turned round")
+
+
+def clean(bm):
+    """triangles only, none without area: Unreal's importer refuses a whole mesh because of one flat polygon"""
+    bmesh.ops.triangulate(bm, faces=bm.faces)
+    bmesh.ops.delete(bm, geom=[f for f in bm.faces if f.calc_area() < 1e-9], context="FACES")
+    bmesh.ops.delete(bm, geom=[e for e in bm.edges if not e.link_faces], context="EDGES")
+    bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context="VERTS")
