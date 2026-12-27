@@ -45,8 +45,8 @@ namespace
 		{ 0.7f, 2300.f, 0.02f, 1.3f, 0.8f, 1.35f, 60.f },     // Lantana
 		{ 1.6f, 1300.f, 0.06f, 1.0f, 0.75f, 1.15f, 60.f },    // Turnera
 		{ 0.6f, 1900.f, 0.05f, 1.2f, 0.75f, 1.1f, 60.f },     // Milkweed
-		{ 0.55f, 900.f, 0.18f, 1.6f, 0.6f, 1.25f, 60.f },     // Fern
-		{ 0.22f, 1400.f, 0.04f, 2.2f, 0.75f, 1.25f, 60.f },   // Heliconia
+		{ 0.50f, 900.f, 0.06f, 1.4f, 0.6f, 1.25f, 60.f },     // Fern
+		{ 0.45f, 650.f, 0.0f, 2.0f, 0.75f, 1.25f, 60.f },     // Heliconia
 		{ 1.3f, 800.f, 0.05f, 1.0f, 0.8f, 1.2f, 60.f },       // Impatiens
 		{ 0.42f, 1700.f, 0.04f, 1.6f, 0.8f, 1.3f, 70.f },     // BeachVine
 		{ 0.40f, 1300.f, 0.05f, 1.9f, 0.7f, 1.15f, 90.f },    // SeaOats
@@ -78,8 +78,8 @@ namespace
 		const float Edge = FMath::Clamp(4.f * FMath::Min(W.X, 1.f) * W.Y, 0.f, 1.f);
 		switch (Kind)
 		{
-		case Fern:       return FMath::Max(Edge, 0.6f * W.Y);
-		case Heliconia:  return FMath::Max(Edge, 0.22f * W.Y);
+		case Fern:       return 0.45f * Edge * W.Y + 0.6f * FMath::SmoothStep(0.45f, 0.95f, W.Y);
+		case Heliconia:  return FMath::SmoothStep(0.35f, 0.8f, W.Y) * 0.5f;
 		case Impatiens:  return FMath::Max(Edge, 0.3f * W.Y);
 		case BeachVine: case SeaOats: return FMath::Max(W.Z - W.Y, 0.f);
 		case Cattail: case SpiderLily: return FMath::SmoothStep(0.3f, 0.8f, W.W);
@@ -236,7 +236,7 @@ void AFieldFlora::Sow(const FIntPoint& C, TArray<FPlant>& Out) const
 		const float Luck = R.FRand();
 		if (Fits < 0.03f) continue;
 		const FHabit& H = Habits[K];
-		const float Patch = FMath::SmoothStep(0.58f, 0.86f, Patches(X0 / H.Patch, Y0 / H.Patch, K));
+		const float Patch = FMath::SmoothStep(K == Heliconia ? 0.8f : 0.58f, K == Heliconia ? 0.92f : 0.86f, Patches(X0 / H.Patch, Y0 / H.Patch, K));
 		const int32 N = FMath::FloorToInt32(H.PerM2 * Cell * Cell * 1e-4f * Fits * (H.Rare + Patch) * Amount[BuiltQuality] + Luck);
 		for (int32 i = 0; i < N; ++i)
 		{

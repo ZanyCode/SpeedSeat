@@ -1543,6 +1543,12 @@ void ACessnaPawn::CalcCamera(float DeltaTime, FMinimalViewInfo& Out)
 	if (Shots.IsValidIndex(ShotIndex))
 	{
 		Out.Location = Shots[ShotIndex].CamUe;
+		// "_tempo" in the name: rushes along the view at 160 m/s and is at the place when the picture is taken
+		if (Shots[ShotIndex].Name.Contains(TEXT("_tempo")))
+		{
+			const float Settle = ShotIndex == 0 ? 8.f : 4.f;
+			Out.Location += FRotator(0.f, Shots[ShotIndex].CamRot.Yaw, 0.f).Vector() * 16000.f * FMath::Min(ShotTimer - Settle, 0.f);
+		}
 		Out.Rotation = Shots[ShotIndex].CamRot;
 		Out.FOV = Shots[ShotIndex].Fov;
 		return;

@@ -37,7 +37,7 @@ backend needs no change; the Telemetry view shows "SpeedSeat Flight".
 Requirements: UE 5.9, Visual Studio 2022 Build Tools, Python 3 with numpy/scipy/Pillow/numba, Blender 5.2, ffmpeg.
 
 0. `python Tools/make_stars.py` (night sky texture)
-1. `python Tools/make_island.py` (heightmap, erosion, zones, colour map, village layout, sound points; copy `Tools/out/zones/*.png` to `Content/Data/`), then `python Tools/make_groundcover.py` (which ground lies where, for the close-up view)
+1. `python Tools/make_island.py` (heightmap, erosion, zones, colour map, village layout, sound points; copy `Tools/out/zones/*.png` to `Content/Data/`), then `python Tools/make_groundcover.py` (which ground lies where, for the close-up view), then `python Tools/match_meadow_ground.py --new` (gives the meadow in the colour map the mean colour of the grass on it; `Content/Python/import_island_color.py` imports only that map)
 2. Blender scripts (`blender -b -P Tools/<script>.py`): `build_cessna.py`, `build_cessna_damage.py` (after it: the break-off parts), `build_eurofighter.py`, `build_cockpit.py`, `build_vegetation.py`, `build_buildings.py`, `build_eggs.py`, `build_life.py`
    Eurofighter textures before its Blender script: `python Tools/make_eurofighter_livery.py`, `python Tools/make_eurofighter_panel.py`.
    Model plane: `blender -b -P Tools/build_modelplane.py`, then `build_level.py` with `SSF_ONLY=modelplane` (no level build). After changes to
@@ -97,6 +97,7 @@ Performance (RTX 3050, 1080p, all ten review motifs): Episch 42-77 fps, Niedrig 
 | `Source/SpeedSeatFlight/FlightHUD.*`, `HudText.*`, `CanvasPen.h` | menu and instruments; text in its exact pixel size (never scale a canvas font, that is what looked pixelated), shapes with smooth edges |
 | `Source/SpeedSeatFlight/FlightDayNight.*`, `FlightEggs.*`, `FlightLife.*` | day/night, easter eggs, boats/birds/dolphins |
 | `Source/SpeedSeatFlight/IslandScatter.*` | vegetation scatter from the zone maps |
+| `Source/SpeedSeatFlight/FieldFlora.*`, `FloraShapes.*`, `Content/Data/groundcover.png` | 12 plants and 8 insects, also computed at the start: `FloraShapes` builds them, `FieldFlora` sows them by area (meadow, wood edge, beach, swamp from `groundcover.png`) and moves the insects; key N switches them together with the grass |
 | `Source/SpeedSeatFlight/FieldGrass.*`, `Content/Python/build_field_grass.py` | the meadow: every blade is computed when the game starts and laid out around the camera, the material gives it shape, wind and colour; nothing of it is stored in the package. Key N or `-altesgras` shows the old grass cards |
 | `Content/Python/build_level.py`, `places.py` | builds the level: materials, landscape, water, sky, airport, village, harbour, eggs, life |
 | `Tools/` | generators (island, textures, Blender models, audio) |

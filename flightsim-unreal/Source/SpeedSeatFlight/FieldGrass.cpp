@@ -17,15 +17,15 @@
 namespace
 {
 	// Keep(d) = (Near / d)^1.35: share of the blades that still stand at the distance d (cm), all within Near. Same in the material.
-	constexpr float Near = 575.f;
+	constexpr float Near = 300.f;
 	// ranks in the mesh of each ring, and where Keep has come down to that; the first ring only has smoother curves
-	constexpr float RankTo[] = { 1.f, 1.f, 0.7f, 0.5f, 0.32f, 0.2f, 0.125f, 0.08f, 0.05f };
-	constexpr float RingFrom[] = { 0.f, 300.f, 749.f, 961.f, 1337.f, 1894.f, 2683.f, 3735.f, 5290.f };
-	constexpr int32 FirstSimple = 5;                                      // from here on a blade is a single triangle
-	constexpr int32 FirstBig = 6;                                         // from here on tiles of 3 x 3 m
-	constexpr float Margin = 150.f;                                       // how far the camera moves between two layouts
+	constexpr float RankTo[] = { 1.f, 1.f, 0.6f, 0.4f, 0.25f, 0.15f, 0.09f, 0.055f, 0.033f, 0.02f };
+	constexpr float RingFrom[] = { 0.f, 50.f, 438.f, 592.f, 838.f, 1223.f, 1786.f, 2572.f, 3754.f, 5441.f };
+	constexpr int32 FirstSimple = 4;                                      // from here on a blade is a single triangle
+	constexpr int32 FirstBig = 6;                                         // from here on tiles of 2.5 x 2.5 m
+	constexpr float Margin = 100.f;                                       // how far the camera moves between two layouts
 	constexpr float FarByQuality[] = { 3500.f, 5000.f, 6500.f, 7500.f, 11000.f };
-	constexpr float BladesByQuality[] = { 700.f, 1300.f, 2000.f, 2400.f, 3800.f };   // per m2
+	constexpr float BladesByQuality[] = { 1500.f, 3500.f, 8000.f, 12000.f, 16000.f };   // per m2
 
 	enum EKind { Blade = 0, Litter = 1, Stem = 2, Mat = 3 };
 
@@ -43,7 +43,7 @@ namespace
 	{
 		FRandomStream R(172);
 		TArray<FVector2f> Tufts;
-		for (int32 i = 0; i < 70; ++i) Tufts.Add(FVector2f(R.FRand(), R.FRand()));
+		for (int32 i = 0; i < 46; ++i) Tufts.Add(FVector2f(R.FRand(), R.FRand()));
 		TArray<FBlade> Out;
 		Out.Reserve(N);
 		for (int32 i = 0; i < N; ++i)
@@ -120,7 +120,7 @@ namespace
 			{
 				const FVertexID V = D.CreateVertex();
 				// a hair inside the tile: the shader finds the tile from the place
-				A.GetVertexPositions()[V] = FVector3f(FMath::Clamp(X * Size / N, 0.02f, Size - 0.02f), FMath::Clamp(Y * Size / N, 0.02f, Size - 0.02f), 0.f);
+				A.GetVertexPositions()[V] = FVector3f(FMath::Clamp(X * Size / N, 0.1f, Size - 0.1f), FMath::Clamp(Y * Size / N, 0.1f, Size - 0.1f), 0.f);
 				const FVertexInstanceID C = D.CreateVertexInstance(V);
 				A.GetVertexInstanceUVs().Set(C, 0, FVector2f(0, 0));
 				A.GetVertexInstanceUVs().Set(C, 1, FVector2f(0, 0.5f));
@@ -177,6 +177,16 @@ void AFieldGrass::OldGrass(bool bShow)
 	if (!T) return;
 	if (OldDensity.IsEmpty()) for (const FGrassVariety& V : T->GrassVarieties) OldDensity.Add(V.GrassDensity.Default);
 	for (int32 i = 0; i < T->GrassVarieties.Num(); ++i) T->GrassVarieties[i].GrassDensity.Default = bShow ? OldDensity[i] : 0.f;
+	// and the few cards of grass in the forest, dark squares next to the blades
+	if (ULandscapeGrassType* F = LoadObject<ULandscapeGrassType>(nullptr, TEXT("/Game/Flight/Vegetation/Ground/GT_Forest.GT_Forest")))
+	{
+		if (OldForest.IsEmpty()) for (const FGrassVariety& V : F->GrassVarieties) OldForest.Add(V.GrassDensity.Default);
+		for (int32 i = 0; i < F->GrassVarieties.Num(); ++i)
+		{
+			const FString N = GetNameSafe(F->GrassVarieties[i].GrassMesh);
+			if (N.Contains(TEXT("Sward")) || N.Contains(TEXT("Tuft")) || N.Contains(TEXT("Rosette"))) F->GrassVarieties[i].GrassDensity.Default = bShow ? OldForest[i] : 0.f;
+		}
+	}
 	for (TActorIterator<ALandscapeProxy> It(GetWorld()); It; ++It) It->FlushGrassComponents(nullptr, false);
 }
 
@@ -211,8 +221,8 @@ void AFieldGrass::BuildMeshes(int32 Q)
 		FStaticMaterial Slot(Mat, TEXT("Grass"));
 		Slot.UVChannelData = FMeshUVChannelInfo(1.f);   // texture streaming asks for it, a mesh made at runtime has none
 		M->GetStaticMaterials().Add(Slot);
-		M->SetPositiveBoundsExtension(FVector(40, 40, 260));
-		M->SetNegativeBoundsExtension(FVector(40, 40, 20));
+		M->SetPositiveBoundsExtension(FVector(60, 60, 260));
+		M->SetNegativeBoundsExtension(FVector(60, 60, 20));
 		UStaticMesh::FBuildMeshDescriptionsParams P;
 		P.bFastBuild = true;
 		P.bCommitMeshDescription = false;
@@ -242,7 +252,7 @@ void AFieldGrass::BuildMeshes(int32 Q)
 		Ring[K]->SetMaterial(0, Mat);
 	}
 	Mat->SetScalarParameterValue(TEXT("Far"), FarByQuality[Q]);
-	Mat->SetScalarParameterValue(TEXT("Wide"), FMath::Sqrt(2400.f / BladesByQuality[Q]));
+	Mat->SetScalarParameterValue(TEXT("Wide"), 0.85f * FMath::Sqrt(12000.f / BladesByQuality[Q]));
 	BuiltAt = FVector(1e9);
 	FString Counts;
 	for (int32 T : Tris) Counts += FString::Printf(TEXT(" %d"), T);
@@ -254,8 +264,22 @@ bool AFieldGrass::Height(const FIntPoint& C, int32& Budget, float& Out)
 	if (const float* H = Heights.Find(C)) { Out = *H; return true; }
 	if (Budget <= 0) return false;
 	--Budget;
-	const TOptional<float> H = Land->GetHeightAtLocation(FVector(C.X * Tile, C.Y * Tile, 0.f));
+	const TOptional<float> H = Land->GetHeightAtLocation(FVector(C.X * Tile * 2.f, C.Y * Tile * 2.f, 0.f));
 	Out = Heights.Add(C, H.Get(-1e6f));
+	return true;
+}
+
+bool AFieldGrass::TileHeight(const FIntPoint& C, int32& Budget, float& Out)
+{
+	// Exactly the two triangles the landscape draws (diagonal from corner 0,0 to 1,1). Heights taken at any other places
+	// cut through the ground: the felt sank under it in long straight stripes.
+	const FIntPoint L(FMath::FloorToInt32(C.X * 0.5f), FMath::FloorToInt32(C.Y * 0.5f));
+	const bool bX = (C.X & 1) != 0, bY = (C.Y & 1) != 0;
+	float A, B;
+	if (!Height(L, Budget, A)) return false;
+	if (!bX && !bY) { Out = A; return true; }
+	if (!Height(L + FIntPoint(bX, bY), Budget, B)) return false;
+	Out = 0.5f * (A + B);
 	return true;
 }
 
@@ -272,7 +296,7 @@ void AFieldGrass::Place(const FVector& Cam)
 	{
 		float H[4];
 		for (int32 i = 0; i < 4; ++i)
-			if (!Height(FIntPoint(C.X + (i & 1) * Side, C.Y + (i >> 1) * Side), Budget, H[i])) { bIncomplete = true; return; }
+			if (!TileHeight(FIntPoint(C.X + (i & 1) * Side, C.Y + (i >> 1) * Side), Budget, H[i])) { bIncomplete = true; return; }
 		const float Low = FMath::Min(FMath::Min(H[0], H[1]), FMath::Min(H[2], H[3]));
 		if (Low < 0.f) return;                                        // sea and lagoon
 		At[K].Emplace(FVector(C.X * Tile, C.Y * Tile, Low));

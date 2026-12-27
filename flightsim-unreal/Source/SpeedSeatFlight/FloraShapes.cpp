@@ -293,9 +293,9 @@ TArray<FloraShapes::FTop> FloraShapes::Plant(FMeshDescription& Out, int32 Kind, 
 		break;
 	case Heliconia:    // lobster claw: paddle leaves and hanging red and yellow boats
 		P.Bend = 0.10f;
-		for (int32 i = 0; i < 7; ++i)
+		for (int32 i = 0; i < 13; ++i)
 		{
-			const float Yaw = i * 2.4f + Rnd(-0.3f, 0.3f), H = Rnd(55, 105);
+			const float Yaw = i * 2.4f + Rnd(-0.3f, 0.3f), H = i < 7 ? Rnd(55, 105) : Rnd(12, 45);
 			const V3 T = Stem(V3(Rnd(-9, 9), Rnd(-9, 9), 0), Yaw, H, Rnd(4, 14), 1.3f, Green * 1.1f);
 			FPen::FLeaf L;
 			L.Yaw = Yaw; L.Rise = Rnd(1.15f, 1.4f); L.Droop = Rnd(1.0f, 1.6f); L.Len = Rnd(62, 95); L.Width = Rnd(17, 24);

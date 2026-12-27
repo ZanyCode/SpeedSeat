@@ -162,7 +162,7 @@ for c_ in (meadow, forest, beach, mud):
 os.makedirs(TX, exist_ok=True)
 Image.merge("RGBA", out).save(os.path.join(TX, "T_GroundCover.png"))
 # small copy for the game itself (FieldFlora.cpp: which flowers and insects belong where)
-small = np.asarray(Image.merge("RGBA", out).resize((2048, 2048), Image.BOX)).astype(int)
+small = np.dstack([np.asarray(c_.resize((2048, 2048), Image.BOX)).astype(int) for c_ in out])   # not as RGBA: Pillow would multiply by alpha
 Image.fromarray((np.round(small / 17) * 17).clip(0, 255).astype(np.uint8), "RGBA").save(os.path.join(OUT, "..", "..", "Content", "Data", "groundcover.png"), optimize=True)
 land = h > 0.3
 for n_, c_ in zip(("meadow", "forest", "beach", "swamp mud", "blocked"), (meadow, forest, beach, mud, blocked)):

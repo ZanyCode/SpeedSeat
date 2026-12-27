@@ -20,30 +20,39 @@ EXTENT = (meta["size"] - 1) * meta["spacing_m"] * 100.0
 
 VERTEX = r"""
 // --- place ---
-float2 cell = floor(Root.xy / 150.0);
+float2 cell = floor(Root.xy / 125.0);
 float tileRnd = frac(52.9829189 * frac(dot(cell, float2(0.06711056, 0.00583715))));
 float rank = Uv1.x, kind = Uv2.x, t = Uv0.x, s = Uv0.y;
 float ra = frac(Uv1.y + tileRnd * 7.31), rb = frac(ra * 57.31 + rank * 13.7), rc = frac(rb * 71.7 + ra * 3.1);
 float d = length(Rel);
 float2 f = frac(Root.xy / H4);
-float ground = lerp(lerp(H0, H1, f.x), lerp(H2, H3, f.x), f.y);
+// the same two triangles as the landscape
+float2 rise = f.x >= f.y ? float2(H1 - H0, H3 - H1) : float2(H3 - H2, H2 - H0);
+float ground = H0 + rise.x * f.x + rise.y * f.y;
 float3 groundN = normalize(float3(-lerp(H1 - H0, H3 - H2, f.y) / H4, -lerp(H2 - H0, H3 - H1, f.x) / H4, 1.0));
 float n1 = Noise.SampleLevel(NoiseSampler, Root.xy / 2300.0, 0).r;
 float n2 = Noise.SampleLevel(NoiseSampler, Root.yx / 11000.0 + 0.37, 0).r;
+float n3 = Noise.SampleLevel(NoiseSampler, Root.xy / 610.0 + 0.61, 0).r;
+float n4 = Noise.SampleLevel(NoiseSampler, Root.yx / 1500.0 + 0.13, 0).r;
 float cover = Cover.SampleLevel(CoverSampler, (Root.xy - X0) / Extent, 0).r;
 
 // --- how many, how big ---
-float keep = pow(575.0 / max(d, 1.0), 1.35);                    // FieldGrass.cpp: Near
+float keep = pow(300.0 / max(d, 1.0), 1.35);                    // FieldGrass.cpp: Near
 float grow = saturate((keep - rank) / (0.15 * min(keep, 1.0)));
 float edge = Far * (0.78 + 0.22 * n2);
 float fade = saturate((d - edge * 0.35) / (edge * 0.62));
-grow *= saturate((1.0 - fade) * 2.5) * smoothstep(0.25, 0.65, cover + (rb - 0.5) * 0.35);
-float canopy = 7.0 + 13.0 * n1 + 8.0 * n2 * n2;
-float H = canopy * (0.55 + 0.75 * rb);
-float W = 0.25 * Wide * pow(max(1.0, d / 540.0), 1.22) * (0.65 + 0.7 * rc);
+grow *= saturate((1.0 - fade) * 1.8 - rc * 0.8) * smoothstep(0.25, 0.65, cover + (rb - 0.5) * 0.35);
+// no lawn: tussocks that stand out, low matted places between them, single blades far above the rest
+float tussock = smoothstep(0.42, 0.72, n3) * (0.35 + 0.65 * n4);
+float canopy = (6.0 + 12.0 * n1 + 8.0 * n2 * n2) * lerp(0.62, 2.0, tussock);
+float H = canopy * (0.35 + 0.62 * rb + 0.75 * pow(rc, 7.0));
+float W = 0.25 * lerp(0.85, 1.35, tussock) * Wide * pow(max(1.0, d / 540.0), 1.22) * (0.65 + 0.7 * rc);
 float ang = Uv2.y + tileRnd * 6.2832;
 float2 dir = float2(cos(ang), sin(ang));
-float b = 0.25 + 0.95 * ra * ra + 0.2 * n1;
+// whole patches lie over to one side
+float lodge = 6.2832 * n4 * 2.0;
+dir = normalize(dir + float2(cos(lodge), sin(lodge)) * 1.1 * smoothstep(0.45, 0.8, n1));
+float b = 0.2 + 1.15 * ra * ra + 0.45 * n1;
 
 // --- the curve of the blade ---
 float3 p, tn;
@@ -89,17 +98,18 @@ n = normalize(n + side * s * 0.6);
 Nrm = normalize(lerp(n, groundN, lerp(0.45, 0.85, saturate(d / 2500.0))));
 if (kind > 2.5)
 {   // the felt: dives under the ground where the meadow ends
-    float up = smoothstep(0.35, 0.8, cover) * saturate((1.0 - fade) * 2.0);
-    OutA = float4(0.0, 1.0, n1, 0.0);
+    // it has to stay up wherever blades grow: sinking slowly with the cover it met the ground in a hard line across the meadow
+    float up = smoothstep(0.16, 0.24, cover) * saturate((1.0 - fade) * 12.0);
+    OutA = float4(0.0, 1.0, n1, cover);
     OutB = float4(kind, fade, 0.0, 0.0);
     Nrm = groundN;
-    return float3(0.0, 0.0, ground + lerp(-14.0, 1.4, up));
+    return float3(0.0, 0.0, ground + lerp(-14.0, 1.4 + d * 0.0012, up));
 }
 float deep = saturate(p.z / max(canopy * 0.85, 1.0));
 float ao = lerp(lerp(0.16, 1.0, deep), 0.8, 0.45 * saturate(d / 4000.0));
 ao = lerp(ao, 1.0, fade);
-float dry = step(rc, 0.07 + 0.30 * saturate(n2 * 1.6 - 0.45));
-OutA = float4(t, ao, saturate(ra * 0.55 + n1 * 0.6), dry);
+float dry = step(rc, 0.10 + 0.34 * saturate(n2 * 1.6 - 0.45) + 0.22 * tussock);
+OutA = float4(t, ao, saturate(ra * 0.5 + n1 * 0.45 + n4 * 0.35 - 0.1), dry);
 OutB = float4(kind, fade, s, rb);
 return p * grow + side * w * s * grow + float3(0.0, 0.0, ground - 0.4);
 """
@@ -107,7 +117,7 @@ return p * grow + side * w * s * grow + float3(0.0, 0.0, ground - 0.4);
 COLOR = r"""
 float t = A.x, ao = A.y, hue = A.z, dry = A.w, kind = B.x, fade = B.y, s = B.z, r = B.w;
 float3 green = lerp(float3(0.036, 0.092, 0.014), float3(0.125, 0.195, 0.036), hue);
-green = lerp(green, Ground * float3(0.55, 0.74, 0.40), 0.35);
+green = lerp(green, Ground * float3(1.75, 1.95, 1.50), 0.40);
 green *= lerp(0.8, 1.2, t);
 float3 straw = lerp(float3(0.26, 0.21, 0.095), float3(0.38, 0.32, 0.17), r);
 float3 c = lerp(green, straw, dry * saturate(0.35 + t));
@@ -120,11 +130,16 @@ if (kind > 2.5)
     float3 felt = Texture2DSample(Felt, FeltSampler, Xy.xy / 170.0).rgb * float3(0.17, 0.22, 0.16);
     felt = lerp(felt, dot(felt, float3(0.4, 0.5, 0.1)) * float3(0.86, 1.12, 0.34), 0.75);   // old, matted grass, not bare soil
     felt *= 0.55 + 0.9 * Texture2DSample(Noise, NoiseSampler, Xy.yx / 310.0).r;
-    return lerp(felt, Ground * float3(0.50, 0.56, 0.36), saturate(fade * 1.5) * 0.7);
+    // seen from the air: the grain and the dark gaps of the grass that is too far away for blades
+    float g1 = Texture2DSample(Noise, NoiseSampler, Xy.xy / 95.0).r, g2 = Texture2DSample(Noise, NoiseSampler, Xy.yx / 430.0 + 0.3).r;
+    float grain = lerp(lerp(0.5, 1.3, smoothstep(0.25, 0.75, g1)) * lerp(0.72, 1.22, smoothstep(0.3, 0.7, g2)), 1.0, saturate(fade * 1.15));
+    // towards the edge of the meadow it takes the colour of the bare ground, in patches
+    float thin = 1.0 - smoothstep(0.25, 0.75, dry + (g2 - 0.5) * 0.5);
+    return lerp(grain, 1.0, thin) * lerp(felt, Ground * lerp(0.9, float3(1.14, 1.0, 1.1), fade), saturate(max(fade * 1.6, thin)));
 }
 c *= lerp(0.78, 1.0, saturate(abs(s) * 1.6));                                         // midrib
-c *= ao;
-return lerp(c, Ground * float3(1.0, 1.0, 0.86), pow(fade, 0.65));
+c *= ao * 1.4;
+return lerp(c, Ground * float3(1.14, 1.0, 1.1), pow(fade, 0.65));
 """
 
 
@@ -195,7 +210,7 @@ def main():
     for i in range(5):
         c = expr(m, unreal.MaterialExpressionPerInstanceCustomData)
         c.set_editor_property("data_index", i)
-        c.set_editor_property("const_default_value", 0.0 if i < 4 else 150.0)
+        c.set_editor_property("const_default_value", 0.0 if i < 4 else 125.0)
         data.append(c)
     noise, cover = expr(m, unreal.MaterialExpressionTextureObject), expr(m, unreal.MaterialExpressionTextureObject)
     noise.set_editor_property("texture", unreal.load_asset("/Game/Flight/Textures/T_CrownNoise"))
@@ -237,7 +252,7 @@ def main():
     MEL.connect_material_expressions(muv, "", g, "UVs")
     col = custom(m, COLOR, {"A": (a, ""), "B": (b, ""), "Ground": (g, "RGB"), "Noise": (noise, ""), "Felt": (felt, ""), "Xy": (root, "")}, f3)
     MEL.connect_material_property(col, "", MP.MP_BASE_COLOR)
-    sss = custom(m, "return Col * float3(0.52, 0.70, 0.20) * (Kind.x > 0.5 ? 0.3 : 1.0);", {"Col": (col, ""), "Kind": (b, "")}, f3)
+    sss = custom(m, "return Col * float3(0.52, 0.70, 0.20) * (Kind.x > 0.5 ? 0.3 : 1.0) * (1.0 - Kind.y);", {"Col": (col, ""), "Kind": (b, "")}, f3)
     MEL.connect_material_property(sss, "", MP.MP_SUBSURFACE_COLOR)
     nn = expr(m, unreal.MaterialExpressionNormalize)
     MEL.connect_material_expressions(n, "", nn, "")
@@ -245,7 +260,7 @@ def main():
     rough = custom(m, "return lerp(0.48, 0.85, saturate(B.y + (B.x > 2.5 ? 1.0 : B.x > 0.5 ? 0.5 : 0.0) + (1.0 - A.y) * 0.5));", {"A": (a, ""), "B": (b, "")},
                    unreal.CustomMaterialOutputType.CMOT_FLOAT1)
     MEL.connect_material_property(rough, "", MP.MP_ROUGHNESS)
-    spec = custom(m, "return B.x > 2.5 ? 0.0 : 0.38 * A.y * (1.0 - B.y);", {"A": (a, ""), "B": (b, "")}, unreal.CustomMaterialOutputType.CMOT_FLOAT1)
+    spec = custom(m, "return lerp(B.x > 2.5 ? 0.0 : 0.38 * A.y, 0.3, B.y * B.y);", {"A": (a, ""), "B": (b, "")}, unreal.CustomMaterialOutputType.CMOT_FLOAT1)
     MEL.connect_material_property(spec, "", MP.MP_SPECULAR)
     occ = custom(m, "return A.y;", {"A": (a, "")}, unreal.CustomMaterialOutputType.CMOT_FLOAT1)
     MEL.connect_material_property(occ, "", MP.MP_AMBIENT_OCCLUSION)
@@ -281,7 +296,7 @@ return q - p;
 
 FLORA_COLOR = r"""
 float3 c = float3(Uv1.xy, Uv2.x);
-float3 leaf = c * lerp(float3(0.78, 0.80, 0.85), float3(1.25, 1.14, 0.95), A.y);
+float3 leaf = c * lerp(float3(1.0, 0.86, 0.80), float3(1.65, 1.22, 0.95), A.y);
 float3 petal = c * lerp(0.88, 1.06, A.y);
 return saturate(lerp(c, lerp(leaf, petal, Uv0.y), A.w)) * A.x;
 """

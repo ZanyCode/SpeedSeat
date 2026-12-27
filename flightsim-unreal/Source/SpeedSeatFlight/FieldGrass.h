@@ -12,7 +12,7 @@ struct FMeshDescription;
 
 /**
  * The meadow: single blades of grass, computed while the game runs. Nothing of it is stored in the package except the
- * material M_FieldGrass (Content/Python/build_field_grass.py): the code throws the dice for one tile of 1.5 x 1.5 m once at
+ * material M_FieldGrass (Content/Python/build_field_grass.py): the code throws the dice for one tile of 1.25 x 1.25 m once at
  * the start and lays it on a grid around the camera; the vertex shader gives every blade its height, bend, wind and colour
  * from its place in the world, so no two tiles look alike.
  *
@@ -36,15 +36,15 @@ public:
 	void SetPusher(const FVector& Ue, float RadiusCm) { PushAt = Ue; PushRadius = RadiusCm; }
 
 private:
-	static constexpr float Tile = 150.f;       // cm
-	static constexpr int32 Rings = 9;
+	static constexpr float Tile = 125.f;       // cm: half a square of the landscape, on its grid
+	static constexpr int32 Rings = 10;
 	UPROPERTY(Transient) TArray<TObjectPtr<UInstancedStaticMeshComponent>> Ring;
 	UPROPERTY(Transient) TArray<TObjectPtr<UStaticMesh>> Meshes;
 	UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> Mat;
 	TWeakObjectPtr<ALandscapeProxy> Land;
-	/** Ground height at the corners of the grid (cm). */
+	/** Ground height at the corners of the landscape squares (cm). */
 	TMap<FIntPoint, float> Heights;
-	TArray<float> OldDensity;
+	TArray<float> OldDensity, OldForest;
 	FVector BuiltAt = FVector(1e9);
 	FVector PushAt = FVector::ZeroVector;
 	float PushRadius = 0.f;
@@ -54,5 +54,6 @@ private:
 	void BuildMeshes(int32 Quality);
 	void Place(const FVector& Cam);
 	bool Height(const FIntPoint& Corner, int32& Budget, float& Out);
+	bool TileHeight(const FIntPoint& Corner, int32& Budget, float& Out);
 	void OldGrass(bool bShow);
 };
