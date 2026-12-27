@@ -233,6 +233,7 @@ private:
 	int32 MenuShotPreset = -1;
 	float MenuShotTime = 0.f;
 	int32 MenuShotStep = 0;
+	int32 MenuShotKeys = 0;          // key presses of the check that the arrows reach the choice of vehicles
 	void UpdateMenuShots(float Dt);
 	// -shotlist=<file>: fixed photo cameras for review screenshots (see Tools/shots/*.txt)
 	struct FShot { FString Name; FVector CamUe; FRotator CamRot; float Fov = 70.f; bool bPlane = false; FVector PlaneNed; float PlaneHeading = 0.f; float PlaneBank = 0.f; float PlanePitch = 0.f; float EyeHeight = 0.f; };

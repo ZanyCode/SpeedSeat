@@ -1008,8 +1008,27 @@ void ACessnaPawn::UpdateMenuShots(float Dt)
 			MenuKey();
 			UE_LOG(LogTemp, Display, TEXT("MenuShot Esc from %s: %s"), Sub, bOpened && bStayed && !bMenuOpen ? TEXT("ok") : TEXT("WRONG"));
 		}
-		UE_LOG(LogTemp, Display, TEXT("MenuShot finished, quitting"));
-		if (Pc) Pc->ConsoleCommand(TEXT("quit"));
+		SetMenuOpen(true);
+		Hud->ShowStartPage();
+	}
+	// without a mouse: arrow up from the start page until "Fahrzeuge", then Enter (the wheel takes the same way)
+	if (MenuShotStep >= NumSteps + 2 && MenuShotTime > T0 + NumSteps * Step + 4.f + (MenuShotStep - NumSteps - 2) * 0.2f)
+	{
+		const int32 I = MenuShotStep++ - NumSteps - 2;
+		static FKey Key;
+		if (I % 2 == 0)
+		{
+			if (Hud->IsChoosing() || MenuShotKeys > 20)
+			{
+				UE_LOG(LogTemp, Display, TEXT("MenuShot vehicles by keys: %s after %d presses"), Hud->IsChoosing() ? TEXT("ok") : TEXT("WRONG"), MenuShotKeys);
+				UE_LOG(LogTemp, Display, TEXT("MenuShot finished, quitting"));
+				Pc->ConsoleCommand(TEXT("quit"));
+				return;
+			}
+			Key = Hud->MenuFocus() == FName("page_choose") ? EKeys::Enter : EKeys::Up;
+			++MenuShotKeys;
+		}
+		Pc->InputKey(FInputKeyEventArgs::CreateSimulated(Key, I % 2 == 0 ? IE_Pressed : IE_Released, I % 2 == 0 ? 1.f : 0.f));
 	}
 }
 

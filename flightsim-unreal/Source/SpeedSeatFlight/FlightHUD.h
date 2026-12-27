@@ -22,6 +22,9 @@ public:
 	void ShowChoosePage() { Page = EPage::Choose; Home = EPage::Start; }
 	/** Esc in the open menu: from any page to its first page; false = already there, the menu closes. */
 	bool MenuBack();
+	/** What keyboard and wheel stand on, and whether the choice of vehicles is open (menu check). */
+	FName MenuFocus() const { return Focus; }
+	bool IsChoosing() const { return Page == EPage::Choose; }
 	/** The menu closed: next time it opens on the main page. */
 	void MenuClosed() { Page = Home = EPage::Main; }
 
@@ -73,7 +76,7 @@ private:
 	void DrawWalkPanel(ACessnaPawn* P);
 	/** Eurofighter: symbols on the head-up display glass (flight path, horizon, speed, height, g). */
 	void DrawJetHud(ACessnaPawn* P);
-	void AircraftButtons(ACessnaPawn* P, float X, float Y);
+	void CraftTitle(ACessnaPawn* P, float X, float Y);
 	void DrawMenu(ACessnaPawn* P);
 	void DrawControlsPage(ACessnaPawn* P, float X, float Y);
 	/** One clickable binding: the text shrinks to fit, lights up while used; "+ zuweisen" if empty. */

@@ -445,11 +445,10 @@ void AFlightHUD::DrawCraftIcon(ECraft Craft, float Cx, float Cy, float Size, con
 	Pen.Flush(Canvas);
 }
 
-void AFlightHUD::AircraftButtons(ACessnaPawn* P, float X, float Y)
+void AFlightHUD::CraftTitle(ACessnaPawn* P, float X, float Y)
 {
 	DrawCraftIcon(P->Craft(), X + 20, Y + 17, 19, Accent);
 	Label(CraftInfo(P->Craft()).Name, X + 52, Y + 17, 26, White, true);
-	Button(TEXT("Anderes Flugzeug oder Fahrzeug"), "page_choose", X + 260, Y, 330, 34);
 }
 
 void AFlightHUD::DrawChoosePage(ACessnaPawn* P, float X, float Y)
@@ -469,7 +468,7 @@ void AFlightHUD::DrawChoosePage(ACessnaPawn* P, float X, float Y)
 	Y += 4;
 	Text(TEXT("Maus: anklicken     Tastatur: Pfeiltasten und Enter, oder die Zahl"), X, Y, Dim, 0.95f, false); Y += 28;
 	if (P->Input.WheelNames().Num() > 0) { Text(TEXT("Lenkrad: drehen oder Steuerkreuz, dann ein Knopf"), X, Y, Dim, 0.95f, false); Y += 28; }
-	Text(TEXT("Wechseln geht jederzeit: Esc, dann \"Anderes Flugzeug oder Fahrzeug\""), X, Y, Dim, 0.95f, false);
+	Text(TEXT("Wechseln geht jederzeit: Esc, dann oben \"Fahrzeuge\""), X, Y, Dim, 0.95f, false);
 }
 
 void AFlightHUD::NavigateMenu(ACessnaPawn* P)
@@ -880,7 +879,7 @@ void AFlightHUD::DrawMenu(ACessnaPawn* P)
 	else if (Page == EPage::Start)
 	{
 		Text(FString::Printf(TEXT("%s auf der Karibikinsel  -  der SpeedSeat bewegt sich mit"), Craft.Name), X, Y, Dim); Y += 44;
-		AircraftButtons(P, X, Y);
+		CraftTitle(P, X, Y);
 		Button(TEXT("Spiel beenden"), "quit", X + 680, Y, 160); Y += 56;
 		Button(Craft.StartHere, "start_runway", X, Y, 560, 48); Y += 64;
 		if (Craft.StartAir) { Button(Craft.StartAir, "start_air", X, Y, 560, 48); Y += 64; }
@@ -894,7 +893,7 @@ void AFlightHUD::DrawMenu(ACessnaPawn* P)
 	{
 		Button(P->IsWalker() ? TEXT("Weiterlaufen  (Esc)") : P->IsJeep() ? TEXT("Weiterfahren  (Esc)") : TEXT("Weiterfliegen  (Esc)"), "resume", X, Y, 420, 48);
 		Button(TEXT("Spiel beenden"), "quit", X + 680, Y, 160, 48); Y += 68;
-		AircraftButtons(P, X, Y); Y += 50;
+		CraftTitle(P, X, Y); Y += 50;
 		if (!P->IsWalker()) { Button(FString::Printf(TEXT("Kamera: %s"), *CameraName(P->CameraMode)), "camera", X, Y, 420); Y += 50; }
 		Button(Craft.ResetLabel, "reset_runway", X, Y, 420); Y += 50;
 		if (Craft.StartAir) { Button(Craft.StartAir, "reset_air", X, Y, 420); Y += 50; }

@@ -11,7 +11,7 @@ backend needs no change; the Telemetry view shows "SpeedSeat Flight".
   where you leave it (right = nose up), D-pad = rudder / flaps, pedals = throttle / brake. Keyboard: W/S elevator, A/D ailerons, Q/E rudder,
   Shift/Ctrl throttle, F/V flaps, B brake, P parking brake, Home/End trim, C camera, R reset, H HUD, F1 key legend.
 - The first start asks what to fly (mouse; arrows + Enter or the number; steering wheel or D-pad + any wheel button). Later starts
-  propose the last choice; Esc → "Anderes Flugzeug oder Fahrzeug" changes it any time. Saved in `[aircraft] type`;
+  propose the last choice; Esc → tab "Fahrzeuge" changes it any time. Saved in `[aircraft] type`;
   `-aircraft=eurofighter`, `-aircraft=modellflugzeug` or `-aircraft=jeep` for one run. The list is `Craft.h`.
 - Model plane (30 cm, 20 g, stalls at about 4 m/s, 11 m/s at most): starts at the edge of a wood, needs 5 to 6 m of run at full power and then the
   stick back, flies level hands off with about half throttle, glides 7 m per metre of height without the motor, stalls with the stick held back; wheel = bank,
