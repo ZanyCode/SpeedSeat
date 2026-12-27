@@ -222,7 +222,11 @@ void AJeepCourse::BuildLookTile(int32 I0, int32 J0, UMaterialInterface* Mat)
 		if (M.Triangles().Num() == 0) return;
 	}
 	UStaticMesh* Mesh = NewObject<UStaticMesh>(this);
-	Mesh->GetStaticMaterials().Add(FStaticMaterial(Mat, TEXT("Earth"), TEXT("Earth")));
+	FStaticMaterial Slot(Mat, TEXT("Earth"));
+#if WITH_EDITORONLY_DATA
+	Slot.ImportedMaterialSlotName = TEXT("Earth");      // (the packaged game does not have it)
+#endif
+	Mesh->GetStaticMaterials().Add(Slot);
 	UStaticMesh::FBuildMeshDescriptionsParams P;
 	P.bMarkPackageDirty = false;
 	P.bCommitMeshDescription = false;
