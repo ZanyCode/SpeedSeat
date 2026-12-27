@@ -8,13 +8,15 @@
     python Tools/dev/ssf.py run -- <game arguments>                                           # the game from the editor build
     python Tools/dev/ssf.py perf --gfx 0 --dx11                                               # frame times, alone on the PC
     python Tools/dev/ssf.py bench [--pkg Build/PackageBench/Windows] [--only jeep]            # the laptop's benchmark (Benchmark.bat)
+    python Tools/dev/ssf.py budget [SM_Palm] [--bad]                                          # triangles, materials, textures against the laptop's budget
     python Tools/dev/ssf.py package | sheet <folder> | status | stop | timings
 
 Set SSF_AGENT=<name> (or --agent) so that the timings show who waited for what.
 
-Who may run at the same time: up to SLOTS programs that draw; a compile, a package and a frame time measurement run alone.
+Who may run at the same time: up to SLOTS programs that draw; a package and a frame time measurement run alone;
+a compile only keeps others from starting for its minute.
 `stage`, `py` and `level` go to a studio: an Unreal editor without a window that stays open between calls, so only the first
-call pays for its start. A studio closes itself when somebody waits for a compile, or after 15 idle minutes. The game always
+call pays for its start. A studio closes itself when somebody waits for a package or a measurement, or after 15 idle minutes. The game always
 runs with -telemetryport=20999 (the motion seat never moves) and its own settings folder.
 """
 import argparse
@@ -36,7 +38,7 @@ UPROJECT = os.path.join(PROJECT, "SpeedSeatFlight.uproject")
 WORK = os.path.join(PROJECT, "Saved", "Overhaul")
 QUEUE = os.path.join(WORK, "queue")
 TIMINGS = os.path.join(WORK, "timings.csv")
-SLOTS = int(os.environ.get("SSF_SLOTS", "3"))
+SLOTS = int(os.environ.get("SSF_SLOTS", "4"))
 AGENT = os.environ.get("SSF_AGENT", "lead")
 UE = os.environ.get("UE_ROOT") or next(
     (p for p in (r"D:\unrealengine\UE_5.9", r"E:\Epic Games\UE_5.9", r"C:\Program Files\Epic Games\UE_5.9") if os.path.isdir(p)), "")
@@ -108,7 +110,13 @@ def acquire(what, alone=False):
                 s["waiting"].append(me)
             running = s["running"]
             before = [w for w in s["waiting"] if w["since"] < me["since"] and w["pid"] != me["pid"]]
-            free = not running if alone else (len(running) < SLOTS and not any(r["alone"] for r in running) and not any(w["alone"] for w in before))
+            compiling = any(r["what"] == "compile" for r in running)      # nothing starts while the modules are being linked
+            if alone:
+                free = not running
+            elif what == "compile":
+                free = not compiling and not any(r["alone"] for r in running) and not any(w["alone"] for w in before)
+            else:
+                free = len(running) < SLOTS and not compiling and not any(r["alone"] for r in running) and not any(w["alone"] or w["what"] == "compile" for w in before)
             if free:
                 s["waiting"] = [w for w in s["waiting"] if w["pid"] != me["pid"]]
                 s["running"].append(me)
@@ -409,13 +417,38 @@ def ubt(target, config):
 
 
 def cmd_compile(a):
-    return job("compile", "compile", lambda: ubt("SpeedSeatFlightEditor", "Development"), alone=True)
+    """Editors may stay open: Windows lets a loaded DLL be renamed, so the linker can write the new one next to it."""
+    def go():
+        for f in glob.glob(os.path.join(PROJECT, "Binaries", "Win64", "*.old*")):
+            with contextlib.suppress(OSError):
+                os.remove(f)
+        for f in glob.glob(os.path.join(PROJECT, "Binaries", "Win64", "UnrealEditor-SpeedSeatFlight*.*")):
+            if f.endswith((".dll", ".pdb")):
+                shutil.copy2(f, f + ".new")
+                try:
+                    os.replace(f, f"{f}.old{int(time.time())}")
+                    os.replace(f + ".new", f)       # same content and time stamp, but nobody has it open
+                except OSError:
+                    os.remove(f + ".new")
+        return ubt("SpeedSeatFlightEditor", "Development")
+    rc = job("compile", "compile", go)
+    if not rc:
+        print("[ssf] a studio that is already open keeps the old code; `ssf.py stop` closes yours if it needs the new one")
+    return rc
 
 
 def cmd_package(a):
     out = os.path.abspath(a.out or os.path.join(PROJECT, "Build", "PackageOverhaul"))
 
     def go():
+        # where the plants stand is worked out here once instead of at every start of the game (IslandScatter.cpp)
+        if ubt("SpeedSeatFlightEditor", "Development") == 0:
+            baked = os.path.join(PROJECT, "Content", "Data", "scatter.bin")
+            with contextlib.suppress(OSError):
+                os.remove(baked)
+            subprocess.run([EDITOR, UPROJECT, "/Game/Maps/Island", "-game", "-bakescatter", "-nullrhi", "-nosound", "-nonet", "-nomenu", "-telemetryport=20999", "-unattended", "-nosplash",
+                            f"-userdir={os.path.join(WORK, 'user', AGENT)}\\", f"-abslog={os.path.join(WORK, 'bakescatter.log')}"], creationflags=NOWIN, timeout=1500)
+            print("[ssf] plants", f"baked, {os.path.getsize(baked) / 1e6:.0f} MB" if os.path.exists(baked) else "NOT baked (the game places them at the start), see bakescatter.log")
         log = os.path.join(WORK, "package.log")
         with open(log, "w") as f:
             rc = subprocess.run([os.path.join(UE, r"Engine\Build\BatchFiles\RunUAT.bat"), "BuildCookRun", f"-project={UPROJECT}", "-noP4", "-unattended", "-utf8output", "-platform=Win64",
@@ -455,6 +488,79 @@ def cmd_bench(a):
     rc = job(f"bench gfx{a.gfx}{' ' + a.only if a.only else ''}", "perf", lambda: start_game(a, extra, os.path.join(out, "bench.log"), 1200), True)
     print(open(result, encoding="utf-8-sig").read() if os.path.exists(result) else "[ssf] no result")
     return rc
+
+
+# what an asset may cost before `budget` points at it (README, "Minimum hardware")
+LIMITS = {"tris_no_lod": 500, "tris_scattered": 12000, "tris_single": 60000, "last_lod": 0.35, "sections": 4, "texture": 2048, "texture_mb": 6.0, "ps_opaque": 350, "ps_masked": 250, "samples": 14}
+
+
+def judge(d):
+    """reasons per mesh, material and texture"""
+    bad = {}
+    for p, m in d["meshes"].items():
+        t, w = m["tris"], []
+        if len(t) == 1 and t[0] > LIMITS["tris_no_lod"]:
+            w.append("no LODs" + (" (DirectX 11 draws the Nanite fallback at every distance)" if m["nanite"] else ""))
+        if m["scattered"] and t[0] > LIMITS["tris_scattered"]:
+            w.append(f"more than {LIMITS['tris_scattered']} triangles, but scattered in numbers")
+        elif t[0] > LIMITS["tris_single"]:
+            w.append(f"more than {LIMITS['tris_single']} triangles")
+        if len(t) > 1 and t[-1] > LIMITS["tris_no_lod"] and t[-1] > t[0] * LIMITS["last_lod"]:
+            w.append(f"last LOD still has {t[-1] / t[0]:.0%} of the triangles")
+        if m["sections"] > LIMITS["sections"]:
+            w.append(f"{m['sections']} materials = draw calls each time")
+        bad[p] = w
+    for p, m in d["materials"].items():
+        limit = LIMITS["ps_opaque" if m["blend"] == "OPAQUE" else "ps_masked"]
+        bad[p] = ([f"more than {limit} instructions ({m['blend'].lower()})"] if m.get("ps", 0) > limit else []) + ([f"{m['samples']} texture reads"] if m.get("samples", 0) > LIMITS["samples"] else [])
+    for p, t in d["textures"].items():
+        bad[p] = []
+        if "w" in t and p.startswith("/Game/"):
+            if max(t["w"], t["h"]) > LIMITS["texture"]:
+                bad[p].append(f"larger than {LIMITS['texture']}")
+            if not t["mips"]:
+                bad[p].append("no mips")
+            if t["mb"] > LIMITS["texture_mb"]:
+                bad[p].append(f"{t['mb']:.0f} MB")
+    return bad
+
+
+def cmd_budget(a):
+    out = os.path.abspath(a.out)
+    os.makedirs(out, exist_ok=True)
+    res = os.path.join(out, "budget.json")
+    env = {"BUDGET_OUT": res, "BUDGET_FILTER": a.filter or "", "BUDGET_MAP": int(a.map or not a.filter)}
+    r = studio_job("budget " + (a.filter or "island"), {"kind": "py", "script": os.path.join(HERE, "budget.py"), "env": env})
+    if not r["ok"]:
+        return 1
+    d = json.load(open(res))
+    bad = judge(d)
+    short = lambda p: p.split(".")[-1]
+    lines = []
+    M = sorted(d["meshes"].items(), key=lambda kv: -kv[1]["tris"][0] * max(1, (kv[1]["use"] or [0, 1])[1]))
+    lines.append(f"{'mesh':34s} {'triangles per LOD':34s} {'size m':>6s} mats  parts instances(Niedrig) shadow  what breaks the budget")
+    for p, m in M:
+        if a.bad and not bad[p]:
+            continue
+        u = m["use"] or ["-", "-", "-"]
+        lines.append(f"{short(p)[:34]:34s} {' / '.join(map(str, m['tris'])) + (' N' if m['nanite'] else ''):34s} {m['radius'] * 2:6.1f} {m['sections']:4d} {u[0]:>6} {u[1]:>10} {u[2]:>8}         {'!! ' + '; '.join(bad[p]) if bad[p] else ''}")
+    lines.append(f"\n{'material':34s} {'blend':12s} pixel vertex reads textures")
+    for p, m in sorted(d["materials"].items(), key=lambda kv: -kv[1].get("ps", 0)):
+        if a.bad and not bad[p]:
+            continue
+        lines.append(f"{short(p)[:34]:34s} {m['blend']:12s} {m.get('ps', -1):5d} {m.get('vs', -1):6d} {m.get('samples', -1):5d} {len(m['textures']):5d}   {'!! ' + '; '.join(bad[p]) if bad[p] else ''}")
+    lines.append(f"\n{'texture':34s} size         format            MB")
+    for p, t in sorted(d["textures"].items(), key=lambda kv: -kv[1].get("mb", 0)):
+        if "w" in t and not (a.bad and not bad[p]):
+            size = f"{t['w']}x{t['h']}"
+            lines.append(f"{short(p)[:34]:34s} {size:12s} {t['comp']:15s} {t['mb']:5.1f}   {'!! ' + '; '.join(bad[p]) if bad[p] else ''}")
+    lines.append(f"\n{len(d['meshes'])} meshes, {sum(m['tris'][0] for m in d['meshes'].values()) / 1e6:.1f} M triangles once each; {len(d['materials'])} materials; {len(d['textures'])} textures, "
+                 f"{sum(t.get('mb', 0) for t in d['textures'].values()):.0f} MB in full size; {sum(bool(v) for v in bad.values())} above the budget (!!)")
+    text = "\n".join(lines)
+    open(os.path.join(out, "budget.txt"), "w", encoding="utf-8").write(text + "\n")
+    print(text)
+    print("report:", os.path.join(out, "budget.txt"))
+    return 0
 
 
 def cmd_status(a):
@@ -512,6 +618,11 @@ def main():
     q.add_argument("--dx12", action="store_true")
     q.add_argument("--only", help="parts of scene names, joined with +: jeep+dorf")
     q.add_argument("--out", default=os.path.join(WORK, "perf", "bench"))
+    q = add("budget", cmd_budget)
+    q.add_argument("filter", nargs="?", help="regular expression for mesh paths, e.g. Megascans/3D or SM_Palm; without it: everything on the island")
+    q.add_argument("--map", action="store_true", help="with a filter: also load the map and count what is placed")
+    q.add_argument("--bad", action="store_true", help="only what is above the budget")
+    q.add_argument("--out", default=os.path.join(WORK, "perf", "budget"))
     q = add("stage", cmd_stage)
     q.add_argument("scene")
     q.add_argument("extra", nargs="*", help="NAME=value for the scene script")
