@@ -206,6 +206,9 @@ class Part:
     def add(self, bm, look, sharp=35, bevel=0.0, seg=2, grid=0.0, warp=None, solid=0.0, uv=None, recalc=True, weighted=True, tint=None, flip=False):
         """bevel: rounded edges; grid: cut into cells of this size (for occlusion and dust); warp(co) moves the points afterwards;
         solid: thickness of a sheet; uv(co, normal) -> atlas coordinates"""
+        if self.name in ("Body", "Lamps", "Axle", "Steering"):                                 # the car has 60 000 triangles in all: no second row on edges of a few mm
+            seg = 1 if bevel <= .0065 else min(seg, 2)
+            grid *= 1.0 if warp else 1.4
         if recalc:
             bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
         if flip:                                                                               # an open shell seen from its inside
@@ -921,7 +924,7 @@ def build_body():
                 if abs(v) < .62:
                     z -= .0065 * (1 - abs(math.sin((co.x + .45) / .062 * math.pi))) ** 3
             return (co.x, co.y, z)
-        b.box(-.46, .05, y0 - .225, y0 + .225, .0, .125, CANVAS, .035, seg=3, grid=.052, warp=cushion, sharp=60, tint=lambda co: (1.12, 1.12, 1.10) if abs(co.y - y0) < .143 and co.x < .02 else (.34, .30, .28))
+        b.box(-.46, .05, y0 - .225, y0 + .225, .0, .125, CANVAS, .035, seg=2, grid=.075, warp=cushion, sharp=60, tint=lambda co: (1.12, 1.12, 1.10) if abs(co.y - y0) < .143 and co.x < .02 else (.34, .30, .28))
         b.tube(bend([(-.43, y0 - .150, .122), (.02, y0 - .150, .135), (.035, y0, .135), (.02, y0 + .150, .135), (-.43, y0 + .150, .122)], .04, 3), .0045, VINYL, 6)
         lean = T((-.44, 0, .10)) @ Matrix.Rotation(rad(-14), 4, "Y") @ T((.44, 0, -.10))
         def back(co):
@@ -932,7 +935,7 @@ def build_body():
                 if abs(v) < .62:
                     x -= .0065 * (1 - abs(math.sin((co.z + .02) / .062 * math.pi))) ** 3
             return lean @ Vector((x, y, co.z))
-        b.box(-.565, -.455, y0 - .225, y0 + .225, .06, .66, CANVAS, .035, seg=3, grid=.055, warp=back, sharp=60, tint=lambda co: (1.12, 1.12, 1.10) if abs(co.y - y0) < .135 and .10 < co.z < .60 else (.34, .30, .28))
+        b.box(-.565, -.455, y0 - .225, y0 + .225, .06, .66, CANVAS, .035, seg=2, grid=.080, warp=back, sharp=60, tint=lambda co: (1.12, 1.12, 1.10) if abs(co.y - y0) < .135 and .10 < co.z < .60 else (.34, .30, .28))
         b.box(-.572, -.560, y0 - .165, y0 + .165, .12, .60, VINYL, .005, m=lean, grid=.1)
         b.tube([lean @ Vector((-.452 + (.012 if z < .5 else 0), y0 + yy, z)) for yy, z in ((-.140, .12), (-.140, .40), (-.120, .58), (-.08, .63), (.08, .63), (.120, .58), (.140, .40), (.140, .12))], .0045, VINYL, 6)
         b.box(-.555, -.470, y0 - .125, y0 + .125, .705, .875, CANVAS, .035, seg=3, warp=lambda co: lean @ Vector((co.x + .012 * (1 - ((co.y - y0) / .125) ** 2) * (co.x > -.51), co.y, co.z)), sharp=60)
@@ -1071,13 +1074,13 @@ def build_wheel():
         u0, v0, u1, v1 = region("tyre")
         k = -1 if co.y > 0 else 1
         return (u0 + u1) / 2 + k * co.x / .38 * (u1 - u0) / 2, (v0 + v1) / 2 + co.z / .38 * (v1 - v0) / 2
-    tread = [(.349, -.120), (.355, -.108), (.357, 0.0), (.355, .108), (.349, .120)]
+    tread = [(.349, -.120), (.357, -.09), (.357, .09), (.349, .120)]
     w.lathe(tread, RUBBER, sides=44, sharp=60)
     wall = [(.349, .120), (.338, .1290), (.315, .1335), (.285, .1330), (.255, .1290), (.232, .1215), (.216, .113)]
     side = ATLASL.with_(rough=.82, metal=0)
     side.dust = 0
-    for s in (1, -1):
-        w.lathe([(r, s * y) for r, y in wall], side, sides=44, sharp=60, uv=side_uv)
+    for s, line in ((1, wall), (-1, [wall[0], wall[2], wall[-1]])):                              # nobody sees the inner side from near
+        w.lathe([(r, s * y) for r, y in line], side, sides=44, sharp=60, uv=side_uv)
     n = 24
     for k in range(n):                                                                         # staggered lugs with bevelled flanks
         a = 2 * math.pi * k / n
@@ -1088,9 +1091,16 @@ def build_wheel():
                 low = [(-w0 - .003, y0 - .002), (w0 + .003, y0 - .002), (w0 + .003 + sk, y1 + .002), (-w0 - .003 + sk, y1 + .002)]
                 hi = [(-w0 + .003, y0 + .002), (w0 - .003, y0 + .002), (w0 - .003 + sk, y1 - .004), (-w0 + .003 + sk, y1 - .004)]
                 pts = [m @ Vector((x, s * y, lo)) for x, y in low] + [m @ Vector((x, s * y, top)) for x, y in hi]
-                w.hull([tuple(p) for p in pts], RUBBER, 0)
+                bm = bmesh.new()                                                                # without the face that lies on the tyre
+                v = [bm.verts.new(p) for p in pts]
+                for f in ((v[4], v[5], v[6], v[7]), *((v[i], v[(i + 1) % 4], v[4 + (i + 1) % 4], v[4 + i]) for i in range(4))):
+                    f = bm.faces.new(f)
+                    f.normal_update()
+                    if f.normal.dot(m @ Vector((0, 0, 1)) if f.verts[0] is v[4] and f.verts[2] is v[6] else f.calc_center_median() - sum(pts, Vector()) / 8) < 0:
+                        f.normal_flip()
+                w.add(bm, RUBBER, recalc=False)
     # steel rim: flange, well, disc with real holes, hub
-    w.lathe([(.224, .1185), (.230, .1180), (.232, .1130), (.224, .1100), (.214, .1085), (.206, .1000), (.203, .080), (.190, .070), (.186, .02), (.190, -.05), (.206, -.095), (.216, -.110), (.230, -.1180)], RIM, sides=32, solid=.004)
+    w.lathe([(.232, .1130), (.230, .1180), (.224, .1185), (.219, .1100), (.206, .1020), (.203, .080), (.190, .070), (.186, .02), (.206, -.095), (.230, -.1180)], RIM, sides=36, flip=True)
     disc = [(.187, .030), (.180, .046), (.165, .052)]
     w.lathe(disc, RIM, sides=36)
     bm = bmesh.new()
@@ -1103,15 +1113,20 @@ def build_wheel():
     es = [bm.edges.new((r[i], r[(i + 1) % len(r)])) for r in ring_v for i in range(len(r))]
     bmesh.ops.triangle_fill(bm, use_beauty=True, edges=es)
     bmesh.ops.delete(bm, geom=[f for f in bm.faces if f.calc_center_median().xz.length < .108 or any((f.calc_center_median().xz - Vector((.1385 * math.cos(a), .1385 * math.sin(a)))).length < .013 for a in (2 * math.pi * (k + .5) / 8 for k in range(8)))], context="FACES")
-    w.add(bm, RIM, solid=.006)
-    w.lathe([(.108, .052), (.100, .058), (.088, .060), (.070, .058), (.060, .050), (.060, .02)], RIM, sides=30)
-    w.lathe([(0, .098), (.030, .098), (.036, .094), (.038, .082), (.045, .078), (.047, .060), (.052, .056), (.060, .050)], BLACK, sides=26)
+    w.add(bm, RIM)
+    w.lathe([(.108, .052), (.100, .058), (.088, .060), (.070, .058), (.060, .050)], RIM, sides=24)
+    w.lathe([(0, .098), (.030, .098), (.036, .094), (.038, .082), (.045, .078), (.047, .060), (.060, .050)], BLACK, sides=20)
     for k in range(5):
         a = 2 * math.pi * k / 5
-        w.lathe([(0, .078), (.006, .078), (.0105, .073), (.0105, .055), (.014, .053)], STEEL, T((.0800 * math.cos(a), 0, .0800 * math.sin(a))), 6)
+        w.lathe([(0, .078), (.0100, .075), (.0110, .053)], STEEL, T((.0800 * math.cos(a), 0, .0800 * math.sin(a))), 6)
     w.lathe([(0, .100), (.012, .100), (.012, .097)], RED, sides=6)
     w.tube([(.196, .070, .02), (.190, .100, .02)], .004, BLACK, 6)
-    w.lathe([(.188, -.02), (.155, -.02), (.155, -.06), (.05, -.065), (.05, .02)], ZINC.with_(colour=(.12, .09, .07), rough=.7), sides=30)       # brake drum
+    w.lathe([(.188, -.02), (.155, -.02), (.155, -.06), (.05, -.065)], ZINC.with_(colour=(.12, .09, .07), rough=.7), sides=18)
+    bm = bmesh.new()                                                                            # its front, seen through the holes
+    bm.faces.new([bm.verts.new((.186 * math.cos(-2 * math.pi * k / 18), .012, .186 * math.sin(-2 * math.pi * k / 18))) for k in range(18)]).normal_update()
+    if next(iter(bm.faces)).normal.y < 0:
+        bmesh.ops.reverse_faces(bm, faces=bm.faces)
+    w.add(bm, ZINC.with_(colour=(.05, .04, .034), rough=.8), recalc=False)       # brake drum
 
     def dusty(co, n):
         r = math.hypot(co.x, co.z)
@@ -1122,10 +1137,10 @@ def build_wheel():
 def build_axle():
     ax = Part("Axle")                                                                          # origin in the middle between the hubs
     ax.tube([(0, y, 0) for y in (-.70, -.4, -.1, .02, .22, .4, .70)], [.040, .038, .052, .075, .052, .038, .040], BLACK, 14)
-    ax.ball((0, .10, 0), .125, BLACK, (.95, .85, 1), seg=22)
+    ax.ball((0, .10, 0), .125, BLACK, (.95, .85, 1), seg=16)
     ax.lathe([(.088, 0), (.088, .012), (.075, .022), (0, .030)], BLACK, T((.090, .10, 0)) @ RX, 20)
-    for k in range(10):
-        a = 2 * math.pi * k / 10
+    for k in range(6):
+        a = 2 * math.pi * k / 6
         ax.bolt((.100, .10 + .080 * math.cos(a), .080 * math.sin(a)), (1, 0, 0), ZINC, .006)
     for s in (1, -1):
         ax.lathe([(0, -.03), (.12, -.03), (.13, -.02), (.13, .02), (0, .03)], ZINC.with_(colour=(.10, .08, .07), rough=.7), T((0, s * .66, 0)), 22)
@@ -1138,7 +1153,7 @@ def build_axle():
 
 def build_spring():
     sp = Part("Spring")                                                                        # 1 m tall, scaled by the rig
-    sp.tube([(.055 * math.cos(t * .42), .055 * math.sin(t * .42), t / 90) for t in range(91)], .0085, RED, 6)
+    sp.tube([(.055 * math.cos(t * .76), .055 * math.sin(t * .76), t / 50) for t in range(51)], .0085, RED, 5)
     sp.tube([(0, 0, 0), (0, 0, .55)], .024, BLACK, 10)
     sp.tube([(0, 0, .5), (0, 0, 1)], .015, STEEL, 8)
     return sp.finish(ao=.08, dusty=lambda co, n: .30)
@@ -1155,7 +1170,7 @@ def build_steering():
         r.append(.0148 + .0011 * math.cos(k * 2 * math.pi / 4))                               # finger grips
     grip = Look("M_JeepParts", (.034, .024, .018), .48, dust=.5)
     st.tube(ring, r, grip, 10, closed=True)
-    st.tube([(p[0] - .0, p[1] * (.185 - .0149) / .185, p[2] * (.185 - .0149) / .185) for p in ring[::2]], .0016, ROPE, 5, closed=True)
+    st.tube([(p[0] - .0, p[1] * (.185 - .0149) / .185, p[2] * (.185 - .0149) / .185) for p in ring[::2]], .0016, ROPE.with_(mat="M_JeepParts"), 4, closed=True)
     for a in (0, 180, 270):
         c, s_ = math.cos(rad(a)), math.sin(rad(a))
         q = lambda x, d, e: (x, d * c - e * s_, d * s_ + e * c)      # noqa: E731

@@ -2763,7 +2763,20 @@ def modelplane_plant(path, folder, tone_a, tone_b):
     return m
 
 
-for _n in ("modelplane_skin", "modelplane_parts", "modelplane_pebble", "modelplane_plant"):
+def modelplane_blade(path, picture, normal):
+    """thin moulded plastic: the light from behind comes through (alpha of the picture = how much)"""
+    m = new_material(path)
+    m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_TWO_SIDED_FOLIAGE)
+    s, vc = sample(m, picture, None, -900, 0), expr(m, unreal.MaterialExpressionVertexColor, -900, 300)
+    out(m, hlsl(m, "return S * V;", {"S": (s, "RGB"), "V": vc}, x=-400), unreal.MaterialProperty.MP_BASE_COLOR)
+    out(m, hlsl(m, "return S * float3(1.0, .85, .6) * A * 1.1;", {"S": (s, "RGB"), "A": (s, "A")}, x=-400, y=200), unreal.MaterialProperty.MP_SUBSURFACE_COLOR)
+    out(m, sample(m, normal, None, -900, 600, normal=True), unreal.MaterialProperty.MP_NORMAL, "RGB")
+    out(m, const(m, 0.34, -400, 450), unreal.MaterialProperty.MP_ROUGHNESS)
+    finish(m)
+    return m
+
+
+for _n in ("modelplane_skin", "modelplane_parts", "modelplane_pebble", "modelplane_plant", "modelplane_blade"):
     globals()[_n] = cached_material(globals()[_n])
 
 
@@ -2777,6 +2790,7 @@ def import_modelplane(mats):
     pic = lambda n, **k: tex(os.path.join(src, n + ".png"), dest, **k)      # noqa: E731
     by_slot = {
         "M_MpSkin": modelplane_skin(f"{mats}/M_MpSkin", pic("T_Mp_Skin"), pic("T_Mp_Skin_N", normal=True)), "M_MpParts": modelplane_parts(f"{mats}/M_MpParts"),
+        "M_MpBlade": modelplane_blade(f"{mats}/M_MpBlade", pic("T_Mp_Blade"), pic("T_Mp_Blade_N", normal=True)),
         "M_MpCanopy": cessna_glass(f"{mats}/M_MpCanopy", 0.10, 0.35, 0.0), "M_MpDisc": cessna_prop_blur(f"{mats}/M_MpPropBlur", pic("T_Mp_PropBlur"), 1.6),
     }
     n = 0

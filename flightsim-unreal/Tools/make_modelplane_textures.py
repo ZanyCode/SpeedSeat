@@ -1,6 +1,7 @@
 """Skin of the 30 cm model plane: painted foam with its beads, stickers, tape and scuffs -> Tools/out/modelplane/T_Mp_*.png (own drawings).
 
     T_Mp_Skin      colour, alpha = roughness;  T_Mp_Skin_N   beads, seams and dents (DirectX);  T_Mp_PropBlur   the turning propeller
+    T_Mp_Blade     moulded plastic of the propeller, alpha = how much light comes through;  T_Mp_Blade_N
 build_modelplane.py takes the layout (SKIN, skin_uv) from here, so this part needs nothing but Python.
 """
 import math
@@ -215,16 +216,67 @@ def main():
     m = 512
     y, x = (np.mgrid[0:m, 0:m] + .5) / m * 2 - 1
     r, t = np.hypot(x, y), np.arctan2(y, x)
-    blade = np.exp(-(((t % math.pi) - math.pi / 2) / (.62 + .10 * r)) ** 2)
+    blade = np.exp(-(((t % math.pi) - math.pi / 2) / (.46 + .10 * r)) ** 2)
     w = np.clip(np.sin(np.clip(r * .85 + .12, 0, 1) * math.pi), 0, 1)
-    al = (.038 + .092 * blade * w) * S(1.0, .84, r) * S(.06, .20, r)
+    al = (.055 + .150 * blade * w + .045 * np.exp(-((r - .90) / .05) ** 2)) * S(1.0, .84, r) * S(.06, .20, r)
     tip = np.zeros((m, m, 1))
     c = np.array([.62, .17, .02]) * (1 - tip) + np.array([.80, .78, .70]) * tip
     c = c * (.88 + .12 * blade[..., None])
     srgb = np.where(c <= .0031308, c * 12.92, 1.055 * np.clip(c, 1e-6, 1) ** (1 / 2.4) - .055)
     Image.fromarray((np.clip(np.dstack([srgb, al]), 0, 1) * 255).astype(np.uint8)).save(os.path.join(OUT, "T_Mp_PropBlur.png"))
+    # ---- the propeller itself: along = root to tip, upper half = front. Raised print, ejector marks, flow lines, a ridge where the mould was closed
+    bw, bh = 1024, 256
+    v, u = (np.mgrid[0:bh, 0:bw] + .5) / np.array([bh, bw])[:, None, None]
+    half = (v * 2) % 1.0                                                                       # across one side
+    chord = np.abs(half - .5) / .46                                                            # 0 middle, 1 edge
+    mark = Image.new("L", (bw, bh), 0)
+    g = ImageDraw.Draw(mark)
+    f = ImageFont.truetype("arialbd.ttf", 58)
+    g.text((250, 32), "80 x 45", font=f, fill=255)
+    g.text((590, 38), "R", font=f, fill=255)
+    g.text((300, 164), "PA 6", font=ImageFont.truetype("arialbd.ttf", 46), fill=255)
+    marks = gaussian_filter(np.asarray(mark, np.float32) / 255, 1.0)
+    pins = np.zeros((bh, bw), np.float32)
+    for x0, y0, r0 in ((150, 64, 21), (720, 64, 15), (170, 192, 21), (560, 192, 17), (800, 192, 12)):
+        q_ = np.hypot(u * bw - x0, v * bh - y0)
+        pins += np.exp(-((q_ - r0) / 2.0) ** 2) - .5 * (q_ < r0 - 2)
+    flow = gaussian_filter(np.random.default_rng(3).standard_normal((bh, bw)).astype(np.float32), (2.2, 70), mode="wrap")
+    flow /= flow.std()
+    ridge = np.exp(-((chord - .93) / .035) ** 2)
+    hb = 1.5 * marks + 1.1 * pins + 1.3 * ridge + .10 * flow
+    base = np.array([.70, .165, .016]) * (1 + .05 * flow + .38 * marks - .22 * np.clip(-pins, 0, 1) + .30 * np.clip(pins, 0, 1) + .16 * ridge)[..., None]
+    base = base * (1 - .22 * S(.30, .0, u)[..., None])                                         # grease and dust near the hub
+    thin = np.clip(.30 + .45 * chord ** 2 + .35 * S(.45, 1.0, u) - .12 * marks + .05 * flow, 0, 1)
+    srgb = np.where(base <= .0031308, base * 12.92, 1.055 * np.clip(base, 1e-6, 1) ** (1 / 2.4) - .055)
+    Image.fromarray((np.clip(np.dstack([srgb, thin]), 0, 1) * 255).astype(np.uint8)).save(os.path.join(OUT, "T_Mp_Blade.png"))
+    dx, dy = (np.roll(hb, -1, 1) - np.roll(hb, 1, 1)) * .55, (np.roll(hb, -1, 0) - np.roll(hb, 1, 0)) * .55
+    n = np.stack([-dx, -dy, np.ones_like(dx)], -1)
+    n /= np.linalg.norm(n, axis=-1, keepdims=True)
+    Image.fromarray((n * 127.5 + 127.5).astype(np.uint8)).save(os.path.join(OUT, "T_Mp_Blade_N.png"))
     print("textures written to", OUT)
 
 
+def shadow():
+    """what the parked plane keeps from the ground: red = outline, green = where it touches, blue = wide shade; 48 cm, forward = right, left = up"""
+    import numpy as np
+    from PIL import Image, ImageDraw
+    from scipy.ndimage import gaussian_filter
+    tris = np.load(os.path.join(OUT, "outline.npy"))
+    n = 512
+    pic, touch = Image.new("L", (n, n), 0), np.zeros((n, n))
+    pen, low = ImageDraw.Draw(pic), tris[..., 2].min()
+    for t in tris:
+        q = [(n / 2 + x / .48 * n, n / 2 - y / .48 * n) for x, y, _ in t]
+        pen.polygon(q, fill=255)
+        for (a, b), z in zip(q, t[:, 2]):
+            if z < low + .003 and 0 <= a < n and 0 <= b < n:
+                touch[int(b), int(a)] = 1
+    dark, near = np.asarray(pic, float) / 255, gaussian_filter(touch, 7)
+    out = np.dstack([gaussian_filter(dark, 3.5), near / near.max(), gaussian_filter(dark, 26)])
+    Image.fromarray((np.clip(out, 0, 1) * 255).astype(np.uint8)).save(os.path.join(OUT, "T_Mp_Shadow.png"))
+    print("shadow of", len(tris), "triangles")
+
+
 if __name__ == "__main__":
-    main()
+    import sys
+    shadow() if "--shadow" in sys.argv else main()

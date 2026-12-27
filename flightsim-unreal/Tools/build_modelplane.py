@@ -33,7 +33,7 @@ LOOKS = {
 }
 NORMALS = {}
 MATS = {}
-for n in ("M_MpSkin", "M_MpParts", "M_MpCanopy", "M_MpDisc"):
+for n in ("M_MpSkin", "M_MpParts", "M_MpBlade", "M_MpCanopy", "M_MpDisc"):
     m = bpy.data.materials.new(n)
     m.use_nodes = True
     nt = m.node_tree
@@ -58,6 +58,12 @@ for n in ("M_MpSkin", "M_MpParts", "M_MpCanopy", "M_MpDisc"):
         nm.inputs[0].default_value = .6
         nt.links.new(t2.outputs[0], nm.inputs[1])
         nt.links.new(nm.outputs[0], b.inputs["Normal"])
+    elif n == "M_MpBlade":
+        t = nt.nodes.new("ShaderNodeTexImage")
+        t.image = bpy.data.images.load(os.path.join(OUT, "T_Mp_Blade.png"))
+        t.image.alpha_mode = "CHANNEL_PACKED"
+        nt.links.new(t.outputs[0], b.inputs["Base Color"])
+        b.inputs["Roughness"].default_value = .32
     elif n == "M_MpParts":
         nt.links.new(vc.outputs[0], b.inputs["Base Color"])
         u = nt.nodes.new("ShaderNodeUVMap")
@@ -432,7 +438,13 @@ for s in (0, 1):
             u, v = w * math.cos(a), 0.0007 * math.sin(a)
             ring.append((u * math.sin(tw) + v * math.cos(tw), u * math.cos(tw) - v * math.sin(tw), r))
         secs.append(ring)
-    b = obj("Blade", loft(secs), "Prop", 60)
+    b = obj("Blade", loft(secs), "M_MpBlade", 60)
+    lay = b.data.uv_layers["UVMap"].data                                                       # along the blade, across it; front and back have their own half
+    for p in b.data.polygons:
+        ks = [divmod(b.data.loops[li].vertex_index, 12) for li in p.loop_indices]
+        front = sum(math.sin(2 * math.pi * i / 12) for _, i in ks) >= 0
+        for li, (k, i) in zip(p.loop_indices, ks):
+            lay[li].uv = (k / 8, 1 - (.25 + .23 * math.cos(2 * math.pi * i / 12) + (0 if front else .5)))
     b.data.transform(Matrix.Rotation(math.pi * s, 4, "X"))
     blades.append(b)
 turn = lambda prof, n_=24: loft([[(x, r * math.cos(2 * math.pi * i / n_), r * math.sin(2 * math.pi * i / n_)) for i in range(n_)] for x, r in prof])      # noqa: E731
@@ -456,6 +468,14 @@ parts["Body"] = {"hinge": [0, 0, 0]}
 for name, objs in pieces.items():
     join(objs, name)
     parts[name] = {"hinge": [0, 0, 0]}
+
+# the plane seen from above, for its shadow on the ground (make_modelplane_textures.py --shadow draws it)
+import numpy as np      # noqa: E402
+flat, solid = [], [o for o in bpy.data.objects if o.type == "MESH" and o.name != "PropDisc"]
+for o in solid:
+    w = [o.matrix_world @ v.co for v in o.data.vertices]
+    flat += [[tuple(w[i]) for i in (p.vertices[0], p.vertices[k], p.vertices[k + 1])] for p in o.data.polygons for k in range(1, len(p.vertices) - 1)]
+np.save(os.path.join(OUT, "outline.npy"), np.array(flat, np.float32))
 
 for name, info in parts.items():
     ob = bpy.data.objects[name]

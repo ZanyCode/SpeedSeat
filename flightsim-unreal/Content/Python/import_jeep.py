@@ -24,10 +24,10 @@ MUL, ADD, SUB = unreal.MaterialExpressionMultiply, unreal.MaterialExpressionAdd,
 C1, C2, C3, C4 = (getattr(unreal.CustomMaterialOutputType, f"CMOT_FLOAT{k}") for k in range(1, 5))
 
 LODS = {   # share of the triangles and screen size of LOD 0, 1, 2, ...; outlines near the eye (rims, hub, hands, face) are never thinned out
-    "Body": ((0.62, 1.0), (0.30, 0.38), (0.10, 0.14), (0.03, 0.05)), "Wheel": ((1.0, 1.0), (0.60, 0.17), (0.20, 0.07), (0.05, 0.025)),
-    "Driver": ((1.0, 1.0), (0.45, 0.22), (0.15, 0.09), (0.05, 0.03)), "Hand": ((1.0, 1.0), (0.35, 0.06), (0.10, 0.02)), "Steering": ((1.0, 1.0), (0.45, 0.14), (0.15, 0.05)),
-    "Forearm": ((1.0, 1.0), (0.35, 0.07)), "UpperArm": ((1.0, 1.0), (0.35, 0.07)), "Lamps": ((1.0, 1.0), (0.25, 0.20)),
-    "Axle": ((1.0, 1.0), (0.25, 0.15)), "Spring": ((1.0, 1.0), (0.20, 0.10)),
+    "Body": ((0.44, 1.0), (0.24, 0.38), (0.09, 0.14), (0.03, 0.05)), "Wheel": ((1.0, 1.0), (0.60, 0.17), (0.22, 0.07), (0.08, 0.025)),
+    "Driver": ((0.50, 1.0), (0.30, 0.22), (0.12, 0.09), (0.05, 0.03)), "Hand": ((1.0, 1.0), (0.35, 0.13), (0.10, 0.03)), "Steering": ((1.0, 1.0), (0.45, 0.20), (0.15, 0.06)),      # from outside hands and wheel show their second step
+    "Forearm": ((1.0, 1.0), (0.35, 0.16), (0.12, 0.04)), "UpperArm": ((1.0, 1.0), (0.35, 0.16), (0.12, 0.04)), "Lamps": ((0.55, 1.0), (0.22, 0.20)),
+    "Axle": ((0.80, 1.0), (0.30, 0.15)), "Spring": ((1.0, 1.0), (0.30, 0.10)),
 }
 
 
@@ -175,11 +175,11 @@ def mirror(name, T):
     wp = B.expr(m, unreal.MaterialExpressionWorldPosition, -1400, 500)
     spot = code(m, C4, """float3 r = normalize(R); float down = max(-r.z, .004); float2 g = r.xy / down * 1.35, f = normalize(H.xy + .0001);
 return float4(dot(g, f), dot(g, float2(-f.y, f.x)), length(g), H.z * step(.004, -r.z));""", -1100, 400, R=r, H=h)      # metres along, across, away; on the course
-    grain = B.sample(m, T["T_Jeep_Grunge"], code(m, C2, "return float2(P.x * .02 + dot(W.xy, W.xy) * 0, P.y * .11);", -850, 600, P=spot, W=wp), -650, 600, linear=True)
+    grain = B.sample(m, T["T_Jeep_Grunge"], code(m, C2, "return float2(P.x * .06 + dot(W.xy, W.xy) * 0, P.y * .17);", -850, 600, P=spot, W=wp), -650, 600, linear=True)
     land = code(m, C3, """float bend = P.x * P.x * .0016;
-float on = P.w * (1 - smoothstep(4.6, 6.2, abs(P.y + bend) + G.g * 1.4)) * smoothstep(110, 70, P.z);
+float on = P.w * (1 - smoothstep(8.0, 10.0, abs(P.y + bend) + G.g * 1.4)) * smoothstep(110, 70, P.z);
 float ruts = .82 + .30 * G.r - .16 * exp(-pow((abs(P.y) - .8) / .22, 2));
-return lerp(T, float3(.40, .215, .115) * ruts, on);""", -350, 300, T=(t, "RGB"), P=spot, G=(grain, "RGB"))
+return lerp(T, float3(.150, .105, .080) * ruts * (.75 + .5 * G.b), on);""", -350, 300, T=(t, "RGB"), P=spot, G=(grain, "RGB"))
     B.out(m, code(m, C3, "return .80 * (1 - A);", -500, 0, A=(t, "A")), P.MP_BASE_COLOR)
     B.out(m, B.const(m, 1.0, -500, 100), P.MP_METALLIC)
     B.out(m, B.const(m, 0.05, -500, 200), P.MP_ROUGHNESS)
