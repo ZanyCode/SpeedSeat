@@ -83,7 +83,14 @@ def state():
         yield s
         tmp = path + f".{os.getpid()}"
         json.dump(s, open(tmp, "w"), indent=1)
-        os.replace(tmp, path)
+        for i in range(100):        # virus scanners and people looking at the file hold it for moments
+            try:
+                os.replace(tmp, path)
+                break
+            except PermissionError:
+                if i == 99:
+                    raise
+                time.sleep(0.05)
     finally:
         guard.seek(0)
         msvcrt.locking(guard.fileno(), msvcrt.LK_UNLCK, 1)
