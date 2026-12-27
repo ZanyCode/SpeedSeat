@@ -1286,7 +1286,7 @@ void ACessnaPawn::AnimateCockpit(float Dt)
 		static float LumenFill = 220.f;   // dark leather and plastic of the cabin; the old bright cabin needed 120
 		static const bool bFillParam = FParse::Value(FCommandLine::Get(), TEXT("cockpitfill="), LumenFill);   // for tests
 		(void)bFillParam;
-		CockpitFill->SetIntensity((bNoLumen ? 60.f : LumenFill) * FMath::Lerp(1.f, 0.25f, AFlightDayNight::NightFactor));
+		CockpitFill->SetIntensity((bNoLumen ? 60.f : LumenFill) * FMath::Lerp(1.f, 0.14f, AFlightDayNight::NightFactor));
 		// at night it is the red-orange flood light under the glareshield
 		CockpitFill->SetLightColor(FMath::Lerp(FLinearColor(1.f, 0.95f, 0.88f), FLinearColor(1.f, 0.42f, 0.16f), AFlightDayNight::NightFactor));
 		if (CockpitFill->IsVisible() != bOn)
@@ -1419,20 +1419,25 @@ void ACessnaPawn::PlaceShot(const FShot& S)
 	FString Base, HourStr;
 	if (S.Name.Split(TEXT("@"), &Base, &HourStr)) { AFlightDayNight::SetHour(FCString::Atof(*HourStr)); AFlightDayNight::SetSpeed(0.f); }
 	else AFlightDayNight::SetHour(11.f);
-	// -shotvars=;r.A=0;r.B=1: one console variable per picture, set after the graphics preset and taken back with the next picture
+	// -shotvars=;r.A=0;r.B=1+r.C=2: console variables per picture, set after the graphics preset and taken back with the next picture
 	static const TArray<FString> Vars = []() { FString V; TArray<FString> A; if (FParse::Value(FCommandLine::Get(), TEXT("shotvars="), V, false)) V.ParseIntoArray(A, TEXT(";"), false); return A; }();
-	static FString Before;
-	const FString Back = Before, Now = Vars.IsValidIndex(ShotIndex) ? Vars[ShotIndex] : FString();
-	Before.Empty();
-	for (const FString* One : { &Back, &Now })
+	static TArray<FString> Before;
+	const TArray<FString> Back = MoveTemp(Before);
+	TArray<FString> Now;
+	if (Vars.IsValidIndex(ShotIndex)) Vars[ShotIndex].ParseIntoArray(Now, TEXT("+"));
+	Before.Reset();
+	for (const TArray<FString>* List : { &Back, &static_cast<const TArray<FString>&>(Now) })
 	{
-		FString N, V;
-		IConsoleVariable* C = One->Split(TEXT("="), &N, &V) ? IConsoleManager::Get().FindConsoleVariable(*N) : nullptr;
-		if (!C) continue;
-		const FString Old = C->GetString();
-		C->SetWithCurrentPriority(*V);
-		if (One == &Now) Before = N + TEXT("=") + Old;
-		UE_LOG(LogTemp, Display, TEXT("Shot %s: %s=%s (was %s)"), *S.Name, *N, *C->GetString(), *Old);
+		for (const FString& One : *List)
+		{
+			FString N, V;
+			IConsoleVariable* C = One.Split(TEXT("="), &N, &V) ? IConsoleManager::Get().FindConsoleVariable(*N) : nullptr;
+			if (!C) continue;
+			const FString Old = C->GetString();
+			C->SetWithCurrentPriority(*V);
+			if (List == &Now) Before.Add(N + TEXT("=") + Old);
+			UE_LOG(LogTemp, Display, TEXT("Shot %s: %s=%s (was %s)"), *S.Name, *N, *C->GetString(), *Old);
+		}
 	}
 	if (S.bPlane)
 	{
