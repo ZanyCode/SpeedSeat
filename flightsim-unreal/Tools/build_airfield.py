@@ -24,7 +24,7 @@ def hall(k, x0, x1, y0, y1, ze, zr, doors, wall, number, trim=BLUE, leaves=(0.5,
     """portal frame hangar, gable towards the apron, sliding doors on rails. doors: (width, height); leaves: how far each side is open (0..1)"""
     dw, dh = doors
     p = 0.75                                            # masonry base
-    k.box(x0, x1 + 0.4, y0, y1, -1.9, 0.06, CONC)
+    k.box(x0, x1 + 0.4, y0, y1, -1.9, -0.02, CONC)            # its top lies well below the floor, otherwise the two flicker
     for a, c, d, e in ((x0, x1, y0 - 0.02, y0 + 0.2), (x0, x1, y1 - 0.2, y1 + 0.02), (x0 - 0.02, x0 + 0.2, y0, y1), (x1 - 0.2, x1 + 0.02, y0, -dw / 2), (x1 - 0.2, x1 + 0.02, dw / 2, y1)):
         k.box(a, c, d, e, -1.9, p, BLOCK, bottom=False)
         k.box(a - 0.03, c + 0.03, d - 0.03, e + 0.03, p, p + 0.06, CONC, bottom=True)
@@ -50,15 +50,16 @@ def hall(k, x0, x1, y0, y1, ze, zr, doors, wall, number, trim=BLUE, leaves=(0.5,
         k.poly([(x1, y0 + e, z), (x0, y0 + e, z), (x0, y0 + e, ze), (x1, y0 + e, ze)], In, ao=0.85)
         k.poly([(x0, y1 - e, z), (x1, y1 - e, z), (x1, y1 - e, ze), (x0, y1 - e, ze)], In, ao=0.85)
         k.poly([(x0 + e, y0, z), (x0 + e, y1, z), (x0 + e, y1, ze), (x0 + e, zm, zr), (x0 + e, y0, ze)], In, ao=0.8)
-        k.poly([(x0, y0, 0.07), (x1 + 0.4, y0, 0.07), (x1 + 0.4, y1, 0.07), (x0, y1, 0.07)], CONC.but(col=(0.25, 0.245, 0.23), dirt=False), ao=0.95)
+        k.poly([(x0, y0, 0.12), (x1 + 0.4, y0, 0.12), (x1 + 0.4, y1, 0.12), (x0, y1, 0.12)], CONC.but(col=(0.25, 0.245, 0.23), dirt=False), ao=0.95)
+        k.poly([(x1 + 0.4, y0, 0.12), (x1 + 1.1, y0, 0.0), (x1 + 1.1, y1, 0.0), (x1 + 0.4, y1, 0.12)], CONC, ao=0.95)            # ramp at the door
         for i in range(26 if k.lod == 0 else 0):            # oil, paint and tyre marks on the floor
             sx, sy, sr = k.rnd.uniform(x0 + 1.5, x1 - 0.5), k.rnd.uniform(y0 + 1.5, y1 - 1.5), k.rnd.choice((0.18, 0.3, 0.45, 0.9))
             ph = k.rnd.uniform(0, 6)
             g_ = k.rnd.uniform(0.035, 0.13)
-            k.poly([(sx + sr * (1 + 0.28 * math.sin(3 * q + ph)) * math.cos(q), sy + sr * (0.8 + 0.25 * math.sin(2 * q + ph)) * math.sin(q), 0.078 + 0.0004 * i) for q in [j * math.pi / 7 for j in range(14)]],
+            k.poly([(sx + sr * (1 + 0.28 * math.sin(3 * q + ph)) * math.cos(q), sy + sr * (0.8 + 0.25 * math.sin(2 * q + ph)) * math.sin(q), 0.128 + 0.0015 * i) for q in [j * math.pi / 7 for j in range(14)]],
                    CONC.but(col=(g_, g_ * 0.95, g_ * 0.85), dirt=False), ao=0.95)
         for s in (-1, 1):
-            k.poly([(x0 + 4, s * 1.25 - 0.11, 0.077), (x1 + 0.3, s * 1.25 - 0.11, 0.077), (x1 + 0.3, s * 1.25 + 0.11, 0.077), (x0 + 4, s * 1.25 + 0.11, 0.077)], CONC.but(col=(0.17, 0.165, 0.155), dirt=False), ao=0.95)
+            k.poly([(x0 + 4, s * 1.25 - 0.11, 0.126), (x1 + 0.3, s * 1.25 - 0.11, 0.126), (x1 + 0.3, s * 1.25 + 0.11, 0.126), (x0 + 4, s * 1.25 + 0.11, 0.126)], CONC.but(col=(0.17, 0.165, 0.155), dirt=False), ao=0.95)
         k.quiet += 1
         n = max(3, int(D_ / 4.4))
         for i in range(n + 1):                          # frames with lattice
@@ -102,7 +103,7 @@ def hall(k, x0, x1, y0, y1, ze, zr, doors, wall, number, trim=BLUE, leaves=(0.5,
                     k.box(xo + 0.07, xo + 0.095, *q, trim, bottom=True)
                 k.box(xo + 0.095, xo + 0.14, c - s * w * 0.38 - 0.03, c - s * w * 0.38 + 0.03, 1.0, 1.4, YEL)
     if k.lod == 0:
-        k.box(x1 + 0.4, x1 + 0.46, y0 + 0.2, y1 - 0.2, 0.055, 0.075, STEEL)
+        k.box(x1 + 0.4, x1 + 0.46, y0 + 0.2, y1 - 0.2, 0.10, 0.135, STEEL)
         for y in (-dw / 2, dw / 2):                     # guard posts and lamps
             k.cyl((x1 + 0.8, y, 0), 0.09, 0.09, 1.0, YEL, 10)
             k.pipe([(x1 + 0.05, y, dh + 0.75), (x1 + 0.75, y, dh + 0.95)], 0.03, METAL, 5)

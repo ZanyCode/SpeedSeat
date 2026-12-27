@@ -20,7 +20,7 @@ KIT = os.path.join(B.TOOLS_OUT, "kit")
 HOME = "/Game/Flight/Kit"
 DEST = "/Game/Flight/Kit/Meshes"
 # distances in metres at which the two reduced models take over: (small things, houses)
-DIST = {"small": (22.0, 70.0), "people": (14.0, 45.0), "house": (55.0, 170.0), "large": (90.0, 260.0)}
+DIST = {"small": (22.0, 70.0), "house": (55.0, 170.0), "large": (90.0, 260.0)}
 SMALL = {"chicken", "crate_stack", "bench", "bin_barrel", "kerb", "cones", "runway_light", "fence_garden", "wall_garden", "laundry_line", "boat_dinghy", "water_tank", "tree_ring", "well"}
 LARGE = {"hangar", "hotel", "church", "tower", "terminal", "distillery", "school", "warehouse", "hangar_small", "boat_yacht", "windsock"}
 
@@ -340,7 +340,7 @@ if (pj < Plaza.z) {
   s = lerp(s, Ce.rgb * 0.75, jo * 0.8);
   s = lerp(s, float3(0.36, 0.29, 0.205) * 0.9, smoothstep(0.42, 0.95, Nb.r * 0.6 + Na.r * 0.45 + (Ht - 0.5) * 0.5 + smoothstep(Plaza.z - 5.0, Plaza.z, pj) * 0.25) * 0.8);
 }
-float rut = smoothstep(0.42, 0.12, abs(dS - 0.80 + (Nb.r - 0.5) * 0.25)) * step(0.02, dS);          // wheel tracks: packed, darker
+float rut = smoothstep(0.42, 0.12, abs(dS - 0.80 + (Nb.r - 0.5) * 0.25)) * step(0.02, dS) * step(0.0, Plaza.z);          // wheel tracks (streets only, not round the gravel of the airfield): packed, darker
 s *= 1.0 - 0.52 * rut * smoothstep(0.30, 0.6, Na.r + 0.15);
 c = lerp(c, Cg.rgb * float3(0.86, 0.76, 0.66), stone * 0.65 * W.z * (1.0 - W.w));
 c = lerp(c, float3(0.070, 0.050, 0.026) * (0.6 + 0.9 * Nb.r), W.z * smoothstep(1.75, 1.45, p.z) * step(p.z, 1.75) * step(Map.b, 0.12) * (1.0 - W.w));     // seaweed, bits of wood
@@ -592,7 +592,7 @@ else if (ch.x > 0.66) { float cr_ = 0.5 + 0.8 * ch.z, dd = cp.x + cp.y * (0.7 + 
 c = lerp(c, lerp(c * 0.32, float3(0.022, 0.021, 0.020), tarry), crack * 0.9);
 // oil and fuel where the aircraft stand, dark tracks of the tyres on the way there
 static const float PA[6] = {-441.0, -426.0, -411.0, -394.0, -358.0, -326.0};
-float oil = smoothstep(0.60, 0.78, k * 0.55 + f * 0.50) * 0.45 * (exp(-pow((l + 77.0) / 6.0, 2.0)) + exp(-pow((a + 335.0) / 9.0, 2.0) - pow((l + 100.0) / 7.0, 2.0)) + exp(-pow((a + 262.0) / 7.0, 2.0) - pow((l + 122.0) / 8.0, 2.0)));
+float oil = smoothstep(0.62, 1.00, k * 0.55 + f * 0.50) * 0.35 * (exp(-pow((l + 77.0) / 6.0, 2.0)) + exp(-pow((a + 335.0) / 9.0, 2.0) - pow((l + 100.0) / 7.0, 2.0)) + exp(-pow((a + 262.0) / 7.0, 2.0) - pow((l + 122.0) / 8.0, 2.0)));
 for (int i = 0; i < 6; i++) { float2 d = float2(a - PA[i], (l + 78.0)); oil += 0.85 * exp(-dot(d, d) / 1.6) * smoothstep(0.30, 0.62, f + 0.1); }
 c = lerp(c, float3(0.030, 0.026, 0.022), saturate(oil) * 0.75);
 float tr = exp(-pow((abs(l + 58.0) - 1.25) / 0.45, 2.0)) + exp(-pow((abs(a + 300.0) - 1.25) / 0.45, 2.0)) * step(-60.0, l);
@@ -691,7 +691,7 @@ def meshes(only=None):
     res, held = {}, []
     mk = gl = None
     for name in sorted(info):
-        if only and name not in only:
+        if only and name not in only or name.startswith("person_"):
             continue
         files = [f for f in (os.path.join(src, *d, name + ".fbx") for d in ((), ("lod1",), ("lod2",))) if os.path.exists(f)]
         new, stamp, now = _stamp("mesh_" + name, files, ";2" if info[name].get("hulls") else "")
@@ -726,7 +726,7 @@ def meshes(only=None):
                     B.log(f"kit: LOD {k} of {name} failed")
                 EAL.delete_loaded_asset(low)
             if len(files) > 1:
-                d = DIST["people" if name.startswith("person") else "small" if name in SMALL else "large" if name in LARGE else "house"]
+                d = DIST["small" if name in SMALL else "large" if name in LARGE else "house"]
                 sme.set_lod_screen_sizes(mesh, B.lod_screens(mesh, d))
             hulls = sme.get_convex_collision_count(mesh) + sme.get_simple_collision_count(mesh)
             if hulls != info[name].get("hulls", 0):
@@ -756,6 +756,9 @@ def meshes(only=None):
     held = [h for h in held if h[1] in late]
     for h in held:
         B.log(f"kit: {h[0]} could not be saved (another editor holds the file?)")
+    if not only or any(n.startswith("person_") for n in only):       # the people have their own textures
+        import import_people
+        res.update(import_people.meshes(only))
     B.log(f"kit: {len(res)} meshes")
     return res
 

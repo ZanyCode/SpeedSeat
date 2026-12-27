@@ -117,11 +117,12 @@ def airfield(c):
         x, y = c.rp(a, l)
         w = head + yaw + 180.0
         cw, sw = math.cos(math.radians(w)), math.sin(math.radians(w))
+        up = 0.08 if l < -130 else 0.0                              # on the floor of the hangar
         for pn, off in CESSNA:
             pm = unreal.load_asset(f"/Game/Flight/Cessna/{pn}")
             if pm:
-                c.inst(pm, (x * 100 + off[0] * cw - off[1] * sw, y * 100 + off[0] * sw + off[1] * cw, elev * 100 + 111 + off[2]), w, folder=A, collide=False)
-        put(c, "SM_Cessna_Hulls", x, y, elev + 1.11, w, None, A)                     # collision only, not drawn
+                c.inst(pm, (x * 100 + off[0] * cw - off[1] * sw, y * 100 + off[0] * sw + off[1] * cw, (elev + up) * 100 + 111 + off[2]), w, folder=A, collide=False)
+        put(c, "SM_Cessna_Hulls", x, y, elev + up + 1.11, w, None, A)                     # collision only, not drawn
         if k % 2 == 0 and k < 5:
             put(c, "cones", *c.rp(a + 6.6, l + 1.0), elev + 0.01, r.uniform(0, 360), None, A)
     put(c, "windsock", *c.rp(rw["length"] / 2 - 260, -48), c.H(*c.rp(rw["length"] / 2 - 260, -48)) - 0.02, 180.0, None, A)

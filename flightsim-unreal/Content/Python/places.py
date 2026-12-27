@@ -170,13 +170,22 @@ def build_eggs(ctx, H, place_fn, rp, log):
         n["eggs"] += 1
         return a
 
+    def foam(kind_, x, y, yaw, sx, sy):
+        """churned water on the surface (Tools/build_landmarks.py foam): sx, sy = half length and half width in metres"""
+        f_ = egg("egg_foam_" + kind_, x, y, 0.09, yaw, collide=False)
+        if f_:
+            f_.set_actor_scale3d(unreal.Vector(sx, sy, 1.0))
+            f_.static_mesh_component.set_cast_shadow(False)
+
     P = meta["pois"]
     cays = P["cays"]
     # --- the 13 from Godot ---
     egg("egg_wreck", -2820, -2920, -1.5, 40, "santa_maria", "Wrack der Santa Maria", 130, 80, roll=14, pitch=-4)
+    foam("hull", -2820 - 1.0, -2920 - 0.6, 40, 11.0, 4.6)
     sk = cays["skull_cay"]
     egg("egg_pirate_camp", sk[0] + 30, sk[1] + 20, H(sk[0] + 30, sk[1] + 20) + 0.05, 125, scale=1.5)
     egg("egg_galleon", sk[0] + 210, sk[1] + 170, 0.0, 125, "pirates", "Piratenversteck auf Skull Cay", 260, 150, scale=1.3)
+    foam("hull", sk[0] + 211, sk[1] + 168.6, 125, 23.0, 7.4)
     if "egg_camp_fx" in meshes:                             # flame and smoke over the camp fire, seen from far away
         fx_ = egg("egg_camp_fx", sk[0] + 30, sk[1] + 20, H(sk[0] + 30, sk[1] + 20) + 0.05, 125, scale=1.5, collide=False)
         fx_.static_mesh_component.set_cast_shadow(False)
@@ -197,8 +206,9 @@ def build_eggs(ctx, H, place_fn, rp, log):
     egg("egg_turtle", tu[0] + 170, tu[1], -0.4, 0, "big_shelly", "Big Shelly, die Riesenschildkröte", 140, 80, anim="circle:70:95")
     ca = cays["castaway_cay"]
     egg("egg_hello_pilot", ca[0], ca[1], H(ca[0], ca[1]) + 0.05, 0, "castaway", "Gestrandet: HELLO PILOT", 110, 150)
-    egg("egg_bottle", 2500, -900, 0.0, 30, "bottle", "Flaschenpost", 60, 40, anim="bob", collide=False)
+    egg("egg_bottle", 2500, -900, 0.0, 140, "bottle", "Flaschenpost", 60, 40, anim="bob", collide=False)
     egg("egg_duck", -2700, 820, 0.0, 70, "duck", "Die Riesen-Gummiente", 140, 90, anim="bob", scale=3.0)
+    foam("hull", -2700.5, 818.6, 70, 15.0, 11.5)
     wf = P["waterfall"]["pos"]
     hd = math.radians(P["waterfall"]["heading_deg"])
     rx, ry = wf[0] + math.cos(hd) * 14, wf[1] + math.sin(hd) * 14      # in the spray at the foot
@@ -214,12 +224,19 @@ def build_eggs(ctx, H, place_fn, rp, log):
     egg("egg_electra", ex_, ey_, H(ex_, ey_) - 0.1, 60, "electra", "Die verschollene Electra", 130, 80, roll=-9, pitch=-5)
     egg("egg_electra_tip", ex_ - 6, ey_ - 11, H(ex_ - 6, ey_ - 11) + 0.1, 130, roll=8)
     kx, ky = 1500, 5300
-    egg("egg_kraken_head", kx, ky, 0.0, 270, "kraken", "Der Krake", 240, 130, scale=1.4)
+    egg("egg_kraken_head", kx, ky, 0.0, 20, "kraken", "Der Krake", 240, 130, scale=1.4)          # one eye looks out to sea, the other to the island
+    foam("ring", kx + 1.8, ky + 0.7, 20, 15.5, 14.5)
     # arms of four poses around the head, one holds a fishing boat: (mesh, angle, distance, yaw, scale)
-    for k, (n_, a_, r_, w_, s_) in enumerate((("a", 40, 13, 40, 1.35), ("b", 95, 12, 80, 1.4), ("d", 150, 11, 170, 1.4), ("a", 200, 17, 250, 1.2), ("c", 250, 13, 230, 1.35),
-                                              ("d", 300, 12, 320, 1.4), ("b", -12, 14, -30, 1.25), ("boat", 65, 21, 20, 1.45))):
-        a = math.radians(a_)
-        egg("egg_tentacle_" + n_, kx + math.cos(a) * r_, ky + math.sin(a) * r_, -0.6, w_, anim=f"tentacle:{k * 0.8:.1f}", scale=s_)
+    dips = {"a": ((0, 0),), "b": ((0, 0), (12.4, -2.0)), "c": ((0, 0),), "d": ((0, 0), (8.4, 0.0), (14.3, 1.6)), "boat": ((0, 0),)}          # where each pose goes through the surface
+    rk = random.Random(3)
+    for k, (n_, a_, r_, w_, s_) in enumerate((("a", 34, 17, 40, 1.35), ("b", 142, 13, 128, 1.4), ("d", 176, 12, 190, 1.4), ("a", 215, 17, 255, 1.2), ("c", 252, 14, 230, 1.35),
+                                              ("d", 300, 13, 320, 1.4), ("b", -14, 15, -30, 1.25), ("boat", 62, 23, 20, 1.45))):
+        a, b_ = math.radians(a_), math.radians(w_)
+        ax_, ay_ = kx + math.cos(a) * r_, ky + math.sin(a) * r_
+        egg("egg_tentacle_" + n_, ax_, ay_, -0.6, w_, anim=f"tentacle:{k * 0.8:.1f}", scale=s_)
+        for u_, v_ in dips[n_]:
+            q_ = rk.uniform(3.9, 5.4) * (1.0 if u_ == 0 else 0.62)
+            foam("ring", ax_ + (u_ * math.cos(b_) - v_ * math.sin(b_)) * s_, ay_ + (u_ * math.sin(b_) + v_ * math.cos(b_)) * s_, rk.uniform(0, 360), q_, q_ * rk.uniform(0.75, 1.1))
     egg("egg_ufo", vc[0], vc[1], vc[2] + 90, 0, "ufo", "UFO über dem Krater (nur nachts)", 320, 400, anim="spin", night=True, collide=False)
     # --- new in Unreal ---
     sa = P["sea_arch"]["pos"]
@@ -251,6 +268,11 @@ def build_eggs(ctx, H, place_fn, rp, log):
     def ground(name_, kind_, x_, y_, yaw_, l_, w_, o_=2):
         kit.ground_decal(spawn, "Landmark" + name_, landmarks.special(kind_), x_, y_, H(x_, y_), yaw_, l_, w_, 6.0, o_).set_folder_path("Places/EasterEggs")
     ground("Camp", "camp", sk[0] + 30, sk[1] + 20, 125, 30, 30)
+    ground("Castaway", "camp", ca[0] - 7.6, ca[1] - 1.0, 40, 22, 22)              # the castaway's: round his fire and his shelter, and where he builds the raft
+    ground("CastawayRaft", "camp", ca[0] + 6.5, ca[1] + 11, 200, 13, 13, 3)
+    ground("LighthouseGravel", "gravel", lh[0], lh[1], 0, 19, 19, 3)
+    ob_ = P["observatory_hill"]["pos"]
+    ground("ObservatoryGravel", "gravel", ob_[0] - 11.5, ob_[1] + 11.5, 135, 13, 11, 3)          # in front of the stairs
     for name_, (x_, y_), yaw_, r_wall, start in (("Ruin", (rx_, ry_), 20, 10.5, 13.0), ("Observatory", P["observatory_hill"]["pos"][:2], 135, 10.0, 12.0), ("Lighthouse", lh[:2], 0, 5.2, 6.0)):
         ground(name_ + "Soil", "apron", x_, y_, yaw_, r_wall / 0.31, r_wall / 0.31)
         c_, s_ = math.cos(math.radians(yaw_)), math.sin(math.radians(yaw_))
@@ -281,7 +303,11 @@ def build_eggs(ctx, H, place_fn, rp, log):
     egg("egg_f1", hx - 3, hy + 2, meta["runway"]["elevation"] + 0.05, meta["runway"]["heading_deg"] + 90, "f1", "F1-Bolide im Hangar", 70, 40)
     vil = P["village"]["pos"]
     cx_, cy_ = vil[0] - 0.38 * 520, vil[1] + 0.93 * 520
-    egg("egg_cane_logo", cx_, cy_, H(cx_, cy_) + 0.25, -68, "cane_logo", "SpeedSeat im Zuckerrohrfeld", 260, 600, collide=False)
+    logo_ = egg("egg_cane_logo", cx_, cy_, H(cx_, cy_) + 0.25, -68, "cane_logo", "SpeedSeat im Zuckerrohrfeld", 260, 600, collide=False, scale=1.3)
+    if logo_:                                               # the letters are real cane (dress_eggs); the flat mesh only marks the place
+        logo_.static_mesh_component.set_visibility(False)
+    field_ = kit.ground_decal(spawn, "LandmarkCaneField", landmarks.special("field"), cx_, cy_, H(cx_, cy_) + 1, 22, 256, 58, 14.0, 1)          # ploughed soil: the green letters stand out
+    field_.set_folder_path("Places/EasterEggs")
     egg("egg_hammock", hc[0], hc[1], H(hc[0], hc[1]) + 0.1, 30, "hammock", "Nicht stören: Pilot in der Hängematte", 70, 60)
     for s_, kind_ in ((-1, "A"), (1, "C")):                 # the two palms it hangs on
         px_, py_ = hc[0] + s_ * 3.1 * math.cos(math.radians(30)), hc[1] + s_ * 3.1 * math.sin(math.radians(30))
@@ -289,17 +315,15 @@ def build_eggs(ctx, H, place_fn, rp, log):
         egg("palm_" + kind_, px_, py_, H(px_, py_) - 0.1, 30 + 90 * s_)
     egg_keep.append(((hc[0], hc[1]), (9, 9, 30)))
     # free lines of sight: to the observatory's door, through the race's last ring, over the lighthouse to the sea, up to the cane field
-    egg_keep += [((2084, -1884), (14, 7, 315)), ((-1880, 61), (34, 9, 200)), ((2572, 3331), (36, 9, 35)), ((-2537, -542), (18, 60, -68))]
+    egg_keep += [((2084, -1884), (14, 7, 315)), ((-1880, 61), (34, 9, 200)), ((2572, 3331), (36, 9, 35)), ((-2524, -640), (75, 75, -68))]
     egg_keep.append(((ca[0], ca[1]), (30, 30, 90)))
-    shark_ = egg("egg_shark", ca[0] - 30, ca[1], -0.9, 0, "shark", "Haifischflosse um Castaway Cay", 230, 60, anim="circle:210:280", collide=False)     # round the whole cay, always over 2 m of water
-    if shark_:
-        shark_.static_mesh_component.set_cast_shadow(False)     # its sharp shadow on the sand made it float above the water
+    egg("egg_shark", ca[0] - 30, ca[1], -0.3, 0, "shark", "Haifischflosse um Castaway Cay", 230, 60, anim="circle:210:280", collide=False)     # round the whole cay, always over 2 m of water
     ob = P["observatory_hill"]["pos"]
     egg("egg_observatory", ob[0], ob[1], H(ob[0], ob[1]) - 0.9, 135, "observatory", "Sternwarte auf dem Nordhügel", 110, 100)
     egg_keep.append(((ob[0], ob[1]), (30, 30, 135)))
-    egg_keep.append(((lh[0], lh[1]), (40, 40, 0)))
+    egg_keep.append(((lh[0], lh[1]), (55, 55, 0)))
     egg_keep.append(((lh[0] + 85, lh[1] + 5), (60, 80, 0)))                                      # the headland towards the sea is open
-    egg_keep.append(((cx_, cy_), (42, 112, -68)))
+    egg_keep.append(((cx_, cy_), (62, 150, -68)))
     # canyon race: 5 rings along the canyon run, found at the last one
     b0 = P["barrancas"][0]
     (x0, y0), (x1, y1) = b0["from"], b0["to"]
@@ -311,8 +335,8 @@ def build_eggs(ctx, H, place_fn, rp, log):
         best = min(((H(px + nx * s_, py + ny * s_), s_) for s_ in range(-200, 201, 10)))
         bx, by = px + nx * best[1], py + ny * best[1]
         last = k == 4
-        egg_keep.append(((bx, by), (45, 34, math.degrees(math.atan2(dy, dx)))))        # the way through the ring is free of trees
-        egg("egg_ring", bx, by, best[0] + 20, math.degrees(math.atan2(dy, dx)), "canyon_race" if last else None,
+        egg_keep.append(((bx, by), (60, 42, math.degrees(math.atan2(dy, dx)))))        # the way through the ring is free of trees
+        egg("egg_ring", bx, by, best[0] + 25, math.degrees(math.atan2(dy, dx)), "canyon_race" if last else None,
             "Schlucht-Rennen geschafft" if last else None, 40, 70, collide=False, scale=1.4)
     log(f"easter eggs: {n['eggs']} objects")
     json.dump(eggs_out, open(os.path.join(ctx["tools_out"], "eggs_placed.json"), "w"), indent=1)
@@ -326,7 +350,7 @@ def dress_eggs(H, meta, inst, batches, log):
     cays = P["cays"]
     free = [(cays["throne_cay"], 22), ((cays["skull_cay"][0] + 30, cays["skull_cay"][1] + 20), 21), (cays["castaway_cay"], 32), ((cays["castaway_cay"][0] + 40, cays["castaway_cay"][1]), 13),
             ((cays["skull_cay"][0] + 42, cays["skull_cay"][1] + 11), 10), ((cays["skull_cay"][0] + 17, cays["skull_cay"][1] + 28), 7),
-            (cays["hammock_cay"], 9), (P["lighthouse"]["pos"], 40), ((P["lighthouse"]["pos"][0] + 85, P["lighthouse"]["pos"][1] + 5), 85)]
+            (cays["hammock_cay"], 9), (P["lighthouse"]["pos"], 55), ((P["lighthouse"]["pos"][0] + 85, P["lighthouse"]["pos"][1] + 5), 85)]
     gone = 0
     for b in batches.values():
         if b["folder"] not in ("Places/Cays", "Places/PalmBelt"):
@@ -337,7 +361,7 @@ def dress_eggs(H, meta, inst, batches, log):
     rnd = random.Random(77)
     plant = lambda k_: unreal.load_asset(f"/Game/Flight/Vegetation/Plants/SM_{k_}")      # noqa: E731
     herbs = [m for m in map(plant, ("Fern", "LadyFern_A", "LadyFern_B", "LadyFern_C", "LadyFern_D", "Taro_A", "Taro_C", "Taro_E", "Xanadu_A", "Xanadu_C")) if m]
-    litter = [m for m in map(plant, ("GC_Leaves", "GC_Twigs", "GC_Twigs", "GC_Stones", "GC_Rosette", "GC_Tuft")) if m]
+    litter = [m for m in map(plant, ("GC_Stones", "GC_Rosette", "GC_Tuft", "GC_Tuft", "GC_TuftTall", "GC_Sward")) if m]
     tree = plant("TreeFern_B")
     n = 0
     for i_ in range(560 if herbs and tree and litter else 0):
@@ -357,8 +381,10 @@ def dress_eggs(H, meta, inst, batches, log):
         x0, y0 = P["village"]["pos"][0] - 0.38 * 520, P["village"]["pos"][1] + 0.93 * 520
         c, s = math.cos(math.radians(-68)), math.sin(math.radians(-68))
         for u, v in json.load(open(pts)):
-            x, y, k = x0 + u * c + v * s, y0 + u * s - v * c, rnd.uniform(0.9, 1.3)
-            inst(cane, (x * 100, y * 100, H(x, y) * 100), rnd.uniform(0, 360), (k, k, k), folder="Places/EasterEggs", collide=False)
+            for _ in range(2):
+                k = rnd.uniform(1.0, 1.5)
+                x, y = x0 + 1.3 * (u * c + v * s) + rnd.uniform(-.9, .9), y0 + 1.3 * (u * s - v * c) + rnd.uniform(-.9, .9)
+                inst(cane, (x * 100, y * 100, H(x, y) * 100), rnd.uniform(0, 360), (k, k, k), folder="Places/EasterEggs", collide=False)
     # stones and low plants where a foundation meets the ground
     rocks = [unreal.load_asset(f"/Game/Fab/Megascans/3D/Tundra_Icelandic_Rock_Boulder_Volcanic_Medium_{k_}/Medium/SM_{k_[3:]}_tier_2/StaticMeshes/SM_{k_[3:]}_tier_2") for k_ in ("25_yicrbes", "32_yibmaat")]
     rocks = [(m, max(m.get_bounds().box_extent.x, m.get_bounds().box_extent.y) / 50) for m in rocks if m]          # mesh, width in metres
@@ -375,7 +401,7 @@ def dress_eggs(H, meta, inst, batches, log):
             k = rnd.uniform(0.3, 1.0) * big / w
             inst(m, (x * 100, y * 100, (H(x, y) - 0.12 * k * w) * 100), rnd.uniform(0, 360), (k, k, k * rnd.uniform(0.7, 1.0)), folder="Places/EasterEggs", collide=False)
     ob, lh, tc = P["observatory_hill"]["pos"], P["lighthouse"]["pos"], cays["throne_cay"]
-    for (x0, y0), r, cnt, big, plants, gap in ((ob[:2], 10.3, 60, 1.1, 0.5, 135), (lh[:2], 5.7, 34, 0.9, 0.5, 0), (tc[:2], 8.6, 16, 0.8, 0.3, 200)):
+    for (x0, y0), r, cnt, big, plants, gap in ((ob[:2], 10.3, 60, 1.1, 0.5, 135), (lh[:2], 6.5, 34, 0.9, 0.5, 0), (tc[:2], 8.6, 16, 0.8, 0.3, 200)):
         for i in range(cnt * 5 if tuft and gap < 200 else 0):                            # grass, leaves and twigs, thinner outwards (not on the sand of the throne)
             a, q = rnd.uniform(0, 360), r * (0.97 + 0.55 * rnd.random() ** 1.8)
             if abs((a - gap + 180) % 360 - 180) > 14:
@@ -385,6 +411,36 @@ def dress_eggs(H, meta, inst, batches, log):
             a = i / cnt * 360 + rnd.uniform(-4, 4)
             if abs((a - gap + 180) % 360 - 180) > 22:             # the way to the door stays free
                 edge(x0 + math.cos(math.radians(a)) * r, y0 + math.sin(math.radians(a)) * r, big, plants, 0.5)
+    # the way to each door: stones along both edges, grass behind them, pebbles on it (the decals LandmarkXPath0..2 of build_eggs)
+    sward = [m for m in map(plant, ("GC_Sward", "GC_SwardDense", "GC_SwardLong", "GC_Tuft", "GC_TuftTall")) if m]
+    pebble = plant("GC_Pebbles")
+    for (x0, y0), yaw, start in (((1250, 2050), 20, 13.0), (ob[:2], 135, 12.0), (lh[:2], 0, 8.0)):
+        c, s = math.cos(math.radians(yaw)), math.sin(math.radians(yaw))
+        for i in range(190):
+            t = start + 34 * (i / 190) + rnd.uniform(-.3, .3)
+            mid = 5.2 * max(0.0, (t - start - 8) / 30) ** 1.6                              # the bend of the path
+            side = rnd.choice((-1, 1))
+            kind_ = i % 5
+            v = mid + side * (1.75 + rnd.uniform(-.15, .25) if kind_ == 0 else rnd.uniform(0, 1.3) if kind_ == 1 else 2.2 + 5.5 * rnd.random() ** 1.6)
+            x, y = x0 + c * t - s * v, y0 + s * t + c * v
+            if kind_ == 0 and rocks:
+                m, w = rnd.choice(rocks)
+                k = rnd.uniform(0.28, 0.55) / w
+                inst(m, (x * 100, y * 100, (H(x, y) - 0.10) * 100), rnd.uniform(0, 360), (k, k, k * rnd.uniform(0.7, 1.0)), folder="Places/EasterEggs", collide=False)
+            elif kind_ == 1 and pebble:
+                k = rnd.uniform(0.7, 1.2)
+                inst(pebble, (x * 100, y * 100, (H(x, y) - 0.01) * 100), rnd.uniform(0, 360), (k, k, k), folder="Places/EasterEggs", collide=False)
+            elif kind_ > 1 and sward:
+                k = rnd.uniform(0.9, 1.4)
+                inst(rnd.choice(sward), (x * 100, y * 100, (H(x, y) - 0.03) * 100), rnd.uniform(0, 360), (k, k, k), folder="Places/EasterEggs", collide=False)
+    for (x0, y0), r0, r1, cnt, gap in ((ob[:2], 10.8, 27, 420, 135), (lh[:2], 9.2, 27, 420, 0), ((1250, 2050), 14.5, 34, 520, 20)):          # closed grass round the walls, thinner outwards
+        for i in range(cnt if sward else 0):
+            a, q = rnd.uniform(0, 360), r0 + (r1 - r0) * rnd.random() ** 1.3
+            off = q * abs(math.sin(math.radians((a - gap + 180) % 360 - 180)))
+            if abs((a - gap + 180) % 360 - 180) < 90 and off < 2.2:
+                continue
+            x, y, k = x0 + math.cos(math.radians(a)) * q, y0 + math.sin(math.radians(a)) * q, rnd.uniform(0.9, 1.4)
+            inst(rnd.choice(sward), (x * 100, y * 100, (H(x, y) - 0.03) * 100), rnd.uniform(0, 360), (k, k, k), folder="Places/EasterEggs", collide=False)
     if "letters" in P:
         (x0, y0), a = P["letters"]["pos"][:2], math.radians(P["letters"]["face_deg"])
         for i in range(150):
@@ -654,7 +710,7 @@ def build(ctx):
     x, y = rp(-262, -128)
     flood(x, y, elev + 6.0, 6000.0, 40.0, (255, 196, 130), "Hangar")
     x, y = rp(-262, -140)                                       # burns by day as well: the hall was a black hole
-    flood(x, y, elev + 5.0, 1500.0, 17.0, (255, 236, 212), "HangarInside", night=False)
+    flood(x, y, elev + 5.0, 2600.0, 17.0, (255, 236, 212), "HangarInside", night=False)
     x, y = rp(-478, -118)
     flood(x, y, elev + 15.0, 1500.0, 20.0, (190, 220, 255), "Tower")
     x, y = rp(rw["length"] / 2 - 260, -44)

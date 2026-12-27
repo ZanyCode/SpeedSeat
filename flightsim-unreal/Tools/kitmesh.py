@@ -285,7 +285,7 @@ class K:
                 lo = [a_.lerp(b_, t0) + up_, c_.lerp(d_, t0) + up_]
                 self.uo = (old[0], self.rnd.random())
                 self.poly([lo[0], lo[1], c_.lerp(d_, t1), *([a_.lerp(b_, t1)] if len(pts) > 3 or t1 < 1 else [])], st)
-                self.poly([lo[0] - up_ * 1.6, lo[1] - up_ * 1.6, lo[1], lo[0]], st, ao=0.45)
+                self.poly([lo[0] - up_ * 1.6, lo[1] - up_ * 1.6, lo[1], lo[0]], st, ao=0.85)            # hardly darker: a black edge breaks into dashes from afar
             self.uo = old
         else:
             self.poly(pts, st, grain=grain)
