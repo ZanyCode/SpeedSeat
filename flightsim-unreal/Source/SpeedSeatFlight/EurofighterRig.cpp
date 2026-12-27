@@ -16,13 +16,14 @@
 #include "Misc/Parse.h"
 
 const FVector UEurofighterRig::Eye(471.f, 0.f, 106.76f);
-const FVector UEurofighterRig::HudCentre(533.f, 0.f, 101.26f);
+const FVector UEurofighterRig::HudCentre(533.f, 0.f, 101.56f);
 const FVector UEurofighterRig::HudUp(-0.52992f, 0.f, 0.84805f);
 
 namespace
 {
-	enum EPart { Airframe, Glow, Flame, FlaperonL, FlaperonR, CanardL, CanardR, RudderFin, Airbrake, Pilot, Interior, Stick, ThrottleGrip, GearL, GearR, GearN, NavLights, NumParts };
-	// hinge positions and axes from Tools/out/eurofighter/parts.json (cm, UE axes)
+	enum EPart { Airframe, Glow, Flame, FlaperonL, FlaperonR, CanardL, CanardR, RudderFin, Airbrake, Pilot, Interior, Stick, ThrottleGrip, GearL, GearR, GearN, NavLights,
+		DoorML, DoorMR, DoorNL, DoorNR, GearLamps, HudGlass, CanopyIn, NumParts };
+	// hinge positions and axes from Tools/out/eurofighter/parts.json and cockpit_parts.json (cm, UE axes)
 	struct FPartDef { const TCHAR* Name; FVector Loc, Axis; };
 	const FPartDef Defs[NumParts] = {
 		{ TEXT("Airframe"), FVector(0, 0, 0), FVector(1, 0, 0) },
@@ -33,19 +34,26 @@ namespace
 		{ TEXT("CanardL"), FVector(558.92, -67.51, -2.08), FVector(0, -1, 0) },
 		{ TEXT("CanardR"), FVector(558.92, 67.51, -2.08), FVector(0, -1, 0) },
 		{ TEXT("Rudder"), FVector(-460.01, 0, 51.81), FVector(-0.5145, 0, 0.8575) },
-		{ TEXT("Airbrake"), FVector(263.76, 0, 92.63), FVector(0, -1, 0) },
+		{ TEXT("Airbrake"), FVector(262.19, 0, 95.24), FVector(0, -1, 0) },
 		{ TEXT("Pilot"), FVector(0, 0, 0), FVector(1, 0, 0) },
 		{ TEXT("Interior"), FVector(0, 0, 0), FVector(1, 0, 0) },
 		{ TEXT("Stick"), FVector(515.0, 0, 28.76), FVector(0, -1, 0) },
-		{ TEXT("Throttle"), FVector(497.0, -37.5, 56.76), FVector(0, -1, 0) },
-		{ TEXT("GearL"), FVector(-28.26, -131.88, -59.66), FVector(1, 0, 0) },
-		{ TEXT("GearR"), FVector(-28.26, 131.88, -59.66), FVector(1, 0, 0) },
-		{ TEXT("GearN"), FVector(354.82, 0, -106.76), FVector(0, -1, 0) },
+		{ TEXT("Throttle"), FVector(496.0, -39.2, 47.76), FVector(0, -1, 0) },
+		{ TEXT("GearL"), FVector(-28.26, -150.0, -58.09), FVector(1, 0, 0) },
+		{ TEXT("GearR"), FVector(-28.26, 150.0, -58.09), FVector(1, 0, 0) },
+		{ TEXT("GearN"), FVector(354.82, 0, -102.05), FVector(0, -1, 0) },
 		{ TEXT("Lights"), FVector(0, 0, 0), FVector(1, 0, 0) },
+		{ TEXT("DoorML"), FVector(0, -5.5, -106.58), FVector(1, 0, 0) },
+		{ TEXT("DoorMR"), FVector(0, 5.5, -106.58), FVector(1, 0, 0) },
+		{ TEXT("DoorNL"), FVector(0, -20.8, -112.82), FVector(1, 0, 0) },
+		{ TEXT("DoorNR"), FVector(0, 20.8, -112.82), FVector(1, 0, 0) },
+		{ TEXT("GearLamps"), FVector(0, 0, 0), FVector(1, 0, 0) },
+		{ TEXT("HudGlass"), FVector(0, 0, 0), FVector(1, 0, 0) },
+		{ TEXT("CanopyIn"), FVector(0, 0, 0), FVector(1, 0, 0) },
 	};
 
 	constexpr float ScreenPx = 512.f;
-	const FLinearColor Green(0.06f, 0.82f, 0.16f), Cyan(0.06f, 0.55f, 0.80f), White(0.75f, 0.78f, 0.80f), Yellow(0.86f, 0.62f, 0.06f), Red(0.9f, 0.05f, 0.03f), Grey(0.05f, 0.065f, 0.075f);
+	const FLinearColor Green(0.06f, 0.82f, 0.16f), Cyan(0.06f, 0.55f, 0.80f), White(0.75f, 0.78f, 0.80f), Yellow(0.86f, 0.62f, 0.06f), Red(0.9f, 0.05f, 0.03f), Grey(0.05f, 0.065f, 0.075f), Dark(0.0015f, 0.003f, 0.004f);
 
 	struct FQueuedText { FString S; float X, Y, Px; FLinearColor Col; int32 Align; };
 	TArray<FQueuedText> Texts;  // drawn after the shapes
@@ -102,7 +110,7 @@ void UEurofighterRig::Build()
 		C->RegisterComponent();
 		Parts.Add(C);
 	}
-	for (int32 i : { int32(Glow), int32(Flame), int32(NavLights) })
+	for (int32 i : { int32(Glow), int32(Flame), int32(NavLights), int32(GearLamps), int32(HudGlass), int32(CanopyIn) })
 	{
 		// not part of the Lumen scene, like the Cessna's lenses: they would tint their own aircraft
 		Parts[i]->bAffectDynamicIndirectLighting = false;
@@ -171,17 +179,23 @@ void UEurofighterRig::Animate(float Dt, const FJetModel& M, bool bCockpitView, f
 	Hinge(CanardR, Canard);
 	Hinge(RudderFin, Yaw * 18.f);
 	Hinge(Airbrake, M.AirbrakeActual * 48.f);
-	const float Up = 1.f - FMath::SmoothStep(0.f, 1.f, M.GearActual);
+	// the doors open first, then the legs come out of the bays
+	const float Open = FMath::SmoothStep(0.f, 0.25f, M.GearActual), Up = 1.f - FMath::SmoothStep(0.18f, 1.f, M.GearActual);
+	Hinge(DoorML, 84.f * Open);
+	Hinge(DoorMR, -84.f * Open);
+	Hinge(DoorNL, -82.f * Open);
+	Hinge(DoorNR, 82.f * Open);
 	Hinge(GearL, -88.f * Up);
 	Hinge(GearR, 88.f * Up);
 	Hinge(GearN, 95.f * Up);
-	// retracted legs would stick out of the closed bays: hidden once they are up
-	for (int32 i : { int32(GearL), int32(GearR), int32(GearN) }) Parts[i]->SetVisibility(M.GearActual > 0.02f);
 	Parts[Stick]->SetRelativeRotation(FQuat(FVector(1, 0, 0), FMath::DegreesToRadians(M.Controls.Aileron * -12.f)) * FQuat(FVector(0, 1, 0), FMath::DegreesToRadians(-M.Controls.Elevator * 12.f)));
+	// the bays are flatter than the wheels: the legs are gone before the doors are closed
+	for (int32 i : { int32(GearL), int32(GearR), int32(GearN) }) Parts[i]->SetVisibility(M.GearActual > 0.10f);
 	Turn(ThrottleGrip, FVector(0, 1, 0), (M.Controls.Throttle - 0.5f) * 50.f);
 
 	Parts[Pilot]->SetVisibility(!bCockpitView);
-	for (int32 i : { int32(Interior), int32(Stick), int32(ThrottleGrip) }) Parts[i]->SetVisibility(bCockpitView);
+	Parts[CanopyIn]->SetVisibility(bCockpitView);
+	Parts[GearLamps]->SetVisibility(bCockpitView && M.GearActual > 0.99f);
 
 	const float Ab = M.Afterburner;
 	if (GlowMat) GlowMat->SetScalarParameterValue(TEXT("Power"), FMath::Max(0.12f + 0.3f * M.Spool, Ab));
@@ -211,6 +225,12 @@ void UEurofighterRig::Animate(float Dt, const FJetModel& M, bool bCockpitView, f
 			NextScreen = (NextScreen + 1) % 3;
 		}
 	}
+}
+
+float UEurofighterRig::ShownMach(const FJetModel& M)
+{
+	const double Kelvin = FMath::Max(288.15 + 0.0065 * M.PosNed.Z, 200.0);
+	return M.VelBody.Size() / FMath::Sqrt(1.4 * 287.05 * Kelvin);
 }
 
 void UEurofighterRig::DrawScreen(int32 I, const FJetModel& M)
@@ -265,7 +285,7 @@ void UEurofighterRig::DrawScreen(int32 I, const FJetModel& M)
 		Box(C, O.X - 3, O.Y - 3, 6, 6, Yellow);
 		ScreenText(C, FString::Printf(TEXT("%.0f kt"), M.IasMs * 1.9438f), 14, 28, 34, Green);
 		ScreenText(C, FString::Printf(TEXT("%.0f ft"), -M.PosNed.Z * 3.2808f), 498, 28, 34, Green, 2);
-		ScreenText(C, FString::Printf(TEXT("M %.2f"), M.Mach), 14, 484, 30, White);
+		ScreenText(C, FString::Printf(TEXT("M %.2f"), ShownMach(M)), 14, 484, 30, White);
 		ScreenText(C, FString::Printf(TEXT("%.1f g"), M.LoadFactor), 498, 484, 30, M.LoadFactor > 7.5f ? Red : White, 2);
 	}
 	else if (I == 1)
@@ -277,7 +297,7 @@ void UEurofighterRig::DrawScreen(int32 I, const FJetModel& M)
 		{
 			Pen.Flush(C);
 			auto Uv = [&](float Sx, float Sy) { return FVector2D((N - Sy * Range + 5040.0) / 10080.0, (E + Sx * Range + 5040.0) / 10080.0); };
-			const FLinearColor Tint(0.8f, 0.8f, 0.8f);
+			const FLinearColor Tint(0.45f, 0.45f, 0.45f);
 			const FVector2D P[4] = { FVector2D(0, 0), FVector2D(ScreenPx, 0), FVector2D(ScreenPx, ScreenPx), FVector2D(0, ScreenPx) };
 			const FVector2D U[4] = { Uv(-1, -1), Uv(1, -1), Uv(1, 1), Uv(-1, 1) };
 			for (int32 k = 0; k < 2; ++k)
@@ -296,11 +316,11 @@ void UEurofighterRig::DrawScreen(int32 I, const FJetModel& M)
 		const FVector2D F(FMath::Sin(Hr), -FMath::Cos(Hr)), Rt2(-F.Y, F.X);
 		Line(C, O, O + F * 230.f, Yellow, 1.5f);
 		Poly(C, { O + F * 22.f, O - F * 16.f + Rt2 * 15.f, O - F * 8.f, O - F * 16.f - Rt2 * 15.f }, Yellow);
-		Box(C, 0, 0, ScreenPx, 46, Grey);
+		Box(C, 0, 0, ScreenPx, 46, Dark);
 		ScreenText(C, FString::Printf(TEXT("KURS %03d"), FMath::RoundToInt(Heading + 360.f) % 360), 12, 23, 30, Green);
 		ScreenText(C, FString::Printf(TEXT("%.0f KM"), Range * 0.001f), 500, 23, 30, Cyan, 2);
 		const FVector2D ToRwy(-650.0 - N, -2700.0 - E);
-		Box(C, 0, 470, ScreenPx, 42, Grey);
+		Box(C, 0, 470, ScreenPx, 42, Dark);
 		ScreenText(C, FString::Printf(TEXT("PISTE %03d   %.1f KM"), FMath::RoundToInt32(FMath::RadiansToDegrees(FMath::Atan2(ToRwy.Y, ToRwy.X)) + 360.0) % 360, ToRwy.Size() * 0.001), 256, 491, 28, White, 1);
 	}
 	else

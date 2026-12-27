@@ -14,7 +14,7 @@ class UPointLightComponent;
 class UCanvas;
 
 /**
- * The Eurofighter's 3D model (Tools/build_eurofighter.py): moves the control surfaces, landing gear, airbrake, stick and
+ * The Eurofighter's 3D model (Tools/build_eurofighter.py, build_eurofighter_cockpit.py): moves the control surfaces, landing gear, airbrake, stick and
  * throttle, fades nozzle glow and afterburner flame with the thrust and draws the three cockpit displays (attitude, moving
  * map, engines and systems). The head-up display is drawn by AFlightHUD.
  */
@@ -25,11 +25,13 @@ class UEurofighterRig : public USceneComponent
 public:
 	UEurofighterRig();
 
-	/** Pilot's eye, cm, UE body axes, relative to the CG (parts.json "_eye"). */
+	/** Pilot's eye, cm, UE body axes, relative to the CG (cockpit_parts.json). */
 	static const FVector Eye;
-	/** Head-up display glass: centre, up direction and half size, cm (parts.json "_hud"). */
+	/** Head-up display glass: centre, up direction and half size, cm (cockpit_parts.json). */
 	static const FVector HudCentre, HudUp;
-	static constexpr float HudHalfW = 15.f, HudHalfH = 12.5f;
+	static constexpr float HudHalfW = 18.f, HudHalfH = 13.5f;
+	/** Mach number for the displays: from speed and height, so it is also right while the simulation stands still. */
+	static float ShownMach(const FJetModel& M);
 
 	/** Creates the parts on first use, then only shows or hides them. */
 	void SetShown(bool bShow);
