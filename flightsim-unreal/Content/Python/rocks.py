@@ -1,12 +1,11 @@
 """Scanned rocks placed one by one (stage "rocks" of build_level.py): the cliff behind the waterfall, the rubble at its foot, the
 stones along the pool, the brook and the channel above it, crags on the crater rim. Loose stones of the plain and the lava are
 layers of the scatter. Meshes and materials: SCANS / scan_rock in build_level.py. Positions follow Tools/out/island_height.r16."""
-import json
+import array
 import math
 import os
 import random
 
-import numpy as np
 import unreal
 
 FRONT = -90      # the rock face of the scanned cliffs looks along +Y; behind it they are open
@@ -15,7 +14,7 @@ FRONT = -90      # the rock face of the scanned cliffs looks along +Y; behind it
 class Ground:
     def __init__(self, B, meta):
         self.n, self.sp = meta["size"], meta["spacing_m"]
-        raw = np.fromfile(os.path.join(B.TOOLS_OUT, "island_height.r16"), "<u2").reshape(self.n, self.n)
+        raw = array.array("H", open(os.path.join(B.TOOLS_OUT, "island_height.r16"), "rb").read())
         self.h = raw
         self.k = meta["z_scale"] / 12800.0
         self.half = (self.n - 1) * self.sp / 2
@@ -24,7 +23,7 @@ class Ground:
         fi, fj = (x + self.half) / self.sp, (y + self.half) / self.sp
         i, j = int(fi), int(fj)
         a, b = fi - i, fj - j
-        g = lambda p, q: (float(self.h[q, p]) - 32768) * self.k      # noqa: E731
+        g = lambda p, q: (self.h[q * self.n + p] - 32768) * self.k      # noqa: E731
         return (g(i, j) * (1 - a) + g(i + 1, j) * a) * (1 - b) + (g(i, j + 1) * (1 - a) + g(i + 1, j + 1) * a) * b
 
     def normal(self, x, y, e=3.0):
@@ -121,8 +120,8 @@ def waterfall(meta, H, put):
         n = wall(a, H(*W(-9, a)) - 1.5)
         if n is None:
             continue
-        x, y = W(n - r.uniform(0.0, 2.5), a)
-        put(r.choice(("ledge", "ledge", "boulder_a", "boulder_b")), "cliff", x, y, H(x, y) - 0.9, down + FRONT + r.uniform(-30, 30), r.uniform(0.7, 1.4), roll=r.uniform(-8, 8), pitch=r.uniform(-8, 8))
+        x, y = W(n - r.uniform(1.5, 4.0), a)
+        put(r.choice(("ledge", "ledge", "boulder_a", "boulder_b")), "cliff", x, y, min(H(x, y), H(*W(n + 0.5, a)) + 1.5) - 1.1, down + FRONT + r.uniform(-30, 30), r.uniform(0.7, 1.4), roll=r.uniform(-8, 8), pitch=r.uniform(-8, 8))
 
     def stone(x, y, size, look, sink=0.25, z=None):
         kind = r.choice(("boulder_a", "boulder_b"))

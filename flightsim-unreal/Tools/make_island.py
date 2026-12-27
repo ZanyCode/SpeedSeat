@@ -412,6 +412,11 @@ h = (h + _crag * (15.0 * _rg - 7.0)).astype(np.float32)
 # buttresses and gullies between them on the upper cone, where the streams are still small
 _bt = np.clip(1 - np.abs(noise(75, 3, seed=663)) * 3.2, -0.6, 1.0)
 h = (h + ss(240, 290, vd) * ss(760, 420, vd) * is_land * 9.0 * _bt * (1 - RELIEF_KEEP)).astype(np.float32)
+# steep coast: not steeper than the 2.5 m grid can draw. The former step from the sea to 15 m in one cell became a row of teeth
+# (a "fence") seen from the volcano; now a broken slope of 35 to 50 degrees
+_cap = coast_d_in * (0.72 + 0.5 * np.clip(noise(90, 3, seed=664), -0.5, 0.9)) + 0.3
+_cc = (1 - RELIEF_KEEP) * ss(75, 45, coast_d_in) * is_land
+h = np.where(h > _cap, h * (1 - _cc) + _cap * _cc, h).astype(np.float32)
 # the review camera on the lava stands on fixed ground
 _i, _j = int(round((940.0 + HALF) / SPACING)), int(round((885.0 + HALF) / SPACING))
 h = (h + (511.7 - float(h[_i - 2:_i + 3, _j - 2:_j + 3].max())) * _vpt(940, 885, 12, 110)).astype(np.float32)
