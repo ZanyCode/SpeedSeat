@@ -90,6 +90,7 @@ def build(B, G):
     waterfall(meta, H, put, plant)
     crater(meta, H, put)
     lava(meta, H, put)
+    headland(meta, H, put)
     arch(meta, put, plant, B)
     flush()
     B.log("rocks: " + ", ".join(f"{k} {v}" for k, v in sorted(count.items())))
@@ -172,7 +173,7 @@ def waterfall(meta, H, put, plant):
 
     def stone(x, y, size, look, sink=0.25, z=None):
         kind = r.choice(("boulder_a", "boulder_b"))
-        g = H(x, y) if z is None else z
+        g = min(H(x + a * 0.35 * size, y + b * 0.35 * size) for a, b in ((0, 0), (1, 0), (-1, 0), (0, 1), (0, -1))) if z is None else z
         put(kind, look, x, y, g - sink * 0.6 * size, r.uniform(0, 360), (size * r.uniform(0.85, 1.2), size * r.uniform(0.85, 1.2), size * r.uniform(0.8, 1.15)),
             pitch=r.uniform(-20, 20), roll=r.uniform(-20, 20), collide=size > 0.7, cull=0 if size > 1.2 else 250)
 
@@ -193,6 +194,22 @@ def waterfall(meta, H, put, plant):
         if H(x, y) < pool - 1.6 or abs(a) > 58:
             continue
         stone(x, y, r.uniform(1.2, 3.6) * (1 - 0.65 * f) if r.random() < 0.4 else r.uniform(0.35, 1.1), "wet" if H(x, y) < pool + 0.5 else "cliff")
+    # ... and blocks that fell further, up both banks of the basin, with ferns between them
+    for k in range(44):
+        a = r.choice((-1, 1)) * r.uniform(10, 52)
+        x, y = W(r.uniform(3.5, 9.0) + 14 * r.random() ** 2, a)
+        z = H(x, y)
+        if z < pool + 0.3:
+            continue
+        size = r.choice((0.9, 1.4, 2.0, 2.8, 3.8))
+        stone(x, y, size, "cliff", sink=0.55)
+        for g in range(3):
+            t, q = r.uniform(0, 2 * math.pi), size * r.uniform(0.5, 1.3)
+            px, py = x + q * math.cos(t), y + q * math.sin(t)
+            if g < 2:
+                stone(px, py, size * r.uniform(0.15, 0.4), "cliff", sink=0.5)
+            else:
+                plant(px, py, H(px, py) - 0.05, r.choice(("SM_LadyFern_D", "SM_LadyFern_A", "SM_Fern", "SM_Taro_C", "SM_Xanadu_A")), r.uniform(0.8, 1.7))
     # the shore of the pool: uneven groups, some half in the water
     t = 0.0
     while t < 2 * math.pi:
@@ -209,21 +226,39 @@ def waterfall(meta, H, put, plant):
                 q = rr + r.uniform(-0.6, 1.4)
                 bed(*W(17 + q * math.cos(t), q * math.sin(t)), r.uniform(0.7, 1.3), "wet")
         t += r.choice((0.08, 0.14, 0.2, 0.3))
-    # both banks and the bed of the brook, and of the channel above the lip
-    for pts, lo, hi in ((wf["brook"][2:], 1.2, 4.2), (wf["top_stream"][2:17], 1.6, 4.6)):
+    # the brook and the channel above the lip: boulders on every step with gaps for the water, large ones along both edges, cobbles
+    # between them, thinning out into the bank, ferns behind
+    for pts, half, steps in ((wf["brook"][2:46], 2.3, True), (wf["top_stream"][2:17], 2.9, False)):
         for k in range(len(pts) - 1):
-            (x0, y0), (x1, y1) = pts[k][:2], pts[k + 1][:2]
+            (x0, y0, z0), (x1, y1, z1) = pts[k][:3], pts[k + 1][:3]
             d = math.hypot(x1 - x0, y1 - y0) or 1.0
+            tx, ty = (x1 - x0) / d, (y1 - y0) / d
+            P = lambda f, o: (x0 + tx * d * f - ty * o, y0 + ty * d * f + tx * o)      # noqa: E731
+            if steps and z0 - z1 > 0.5:                          # a step: a broken row of boulders holds the pool above it
+                gap = r.uniform(-1.2, 1.2)
+                for o in (-2.3, -1.4, -0.5, 0.4, 1.3, 2.2):
+                    o += r.uniform(-0.25, 0.25)
+                    if abs(o - gap) > 0.55:
+                        size = r.uniform(1.1, 1.8)
+                        x, y = P(r.uniform(-0.1, 0.15), o)
+                        stone(x, y, size, "wet", z=min(z0, H(x, y), H(x + tx * 0.5 * size, y + ty * 0.5 * size)) + 0.15, sink=0.3)
+                for g in range(3):                               # blocks at its foot
+                    x, y = P(r.uniform(0.7, 1.1), r.uniform(-1.8, 1.8))
+                    stone(x, y, r.uniform(0.5, 1.0), "wet", sink=0.2)
+            elif r.random() < 0.45:
+                x, y = P(r.random(), r.uniform(-1.3, 1.3))
+                stone(x, y, r.uniform(0.7, 1.4), "wet", sink=0.25)
             for side in (-1, 1):
-                for g in range(max(2, int(d * r.uniform(2.4, 4.6)))):
-                    o, f = side * (lo + (hi - lo) * 2.2 * r.random() ** 2.2), r.random()
-                    x, y = x0 + (x1 - x0) * f - (y1 - y0) / d * o, y0 + (y1 - y0) * f + (x1 - x0) / d * o
-                    if r.random() < 0.45:
-                        bed(x, y, r.uniform(0.5, 1.1), "wet" if abs(o) < 2.4 else "cliff")
-                    else:
-                        stone(x, y, min(0.18 / max(r.random(), 0.02) ** 0.8, 2.4) * (1 if abs(o) < hi else 0.6), "wet" if abs(o) < 2.4 else "cliff", sink=0.6)
-            if r.random() < 0.35:                               # a stone that the water has to go round
-                stone(x0 + r.uniform(-0.8, 0.8), y0 + r.uniform(-0.8, 0.8), r.uniform(0.6, 1.2), "wet", sink=0.5)
+                x, y = P(r.random(), side * (half + r.uniform(0.0, 0.6)))
+                stone(x, y, r.uniform(0.7, 2.0), "wet", sink=0.55)
+                x, y = P(r.random(), side * (half + r.uniform(0.1, 1.0)))
+                bed(x, y, r.uniform(0.5, 0.9), "wet")
+                for g in range(2):
+                    x, y = P(r.random(), side * (half + 0.4 + 4.5 * r.random() ** 1.8))
+                    stone(x, y, min(0.2 / max(r.random(), 0.05) ** 0.7, 1.6), "cliff", sink=0.6)
+                if r.random() < 0.8:
+                    x, y = P(r.random(), side * (half + r.uniform(1.0, 4.0)))
+                    plant(x, y, H(x, y) - 0.05, r.choice(("SM_LadyFern_D", "SM_LadyFern_A", "SM_Fern", "SM_Taro_A", "SM_Taro_C", "SM_Xanadu_A")), r.uniform(0.7, 1.5))
 
 
 def group(H, put, r, x, y, size, look="basalt", n=9, spread=2.2):
@@ -245,35 +280,43 @@ def group(H, put, r, x, y, size, look="basalt", n=9, spread=2.2):
 
 
 def crater(meta, H, put):
-    """crags in the steep walls of the crater, groups of blocks with their rubble on the rim and the upper flanks"""
+    """fallen blocks with their rubble at the foot of the crater wall; the wall and its ledges are the ground itself"""
     cx, cy = meta["pois"]["volcano_crater"]["pos"][:2]
     r = random.Random(8)
-    for k in range(900):
-        t, q = r.uniform(0, 2 * math.pi), r.uniform(208, 330)
+    for k in range(70):
+        t, q = r.uniform(0, 2 * math.pi), 208.5 + 12 * r.random() ** 1.5
         x, y = cx + q * math.cos(t), cy + q * math.sin(t)
-        nx, ny, nz = H.normal(x, y, 4.0)
-        if math.hypot(x - 940, y - 885) < 22:                       # free view for the review camera
-            continue
-        if nz < 0.86 and q < 290:                                   # wall: a crag that sits deep in it
-            s = r.uniform(1.1, 2.8)
-            put("dolerite_a", "basalt", x - nx * 1.0 * s, y - ny * 1.0 * s, H(x, y) - 2.6 * s, math.degrees(math.atan2(ny, nx)) + FRONT + r.uniform(-15, 15),
-                (s * r.choice((-1, 1)) * r.uniform(0.9, 1.3), s, s * r.uniform(0.8, 1.2)), pitch=r.uniform(-7, 7), roll=r.uniform(-7, 7), cull=2600)
-        elif k % 7 == 0:
-            group(H, put, r, x, y, r.uniform(1.5, 4.0), n=7)
+        if 531.0 < H(x, y) < 545.0:
+            group(H, put, r, x, y, r.choice((0.8, 1.2, 1.8, 2.6)), n=5)
+
+
+def slab(H, put, r, x, y, size):
+    """a broken plate of lava crust, sunk and tilted, with splinters along one edge"""
+    nx, ny, nz = H.normal(x, y, 3.0)
+    yaw = r.uniform(0, 360)
+    c, w = math.cos(math.radians(yaw)), math.sin(math.radians(yaw))
+    m = size / 4.4
+    put("ledge", "basalt", x, y, H(x, y) - 1.45 * m * 0.75, yaw, (m * r.uniform(0.8, 1.2), m * r.uniform(1.0, 1.5), m * 0.75),
+        pitch=-math.degrees(math.atan2(nx * c + ny * w, nz)) + r.uniform(-9, 9), roll=math.degrees(math.atan2(-nx * w + ny * c, nz)) + r.uniform(-9, 9), collide=True, cull=0 if size > 3 else 600)
+    for g in range(4):
+        t, q = r.uniform(0, 2 * math.pi), size * r.uniform(0.45, 0.8)
+        s = size * r.uniform(0.08, 0.26)
+        px, py = x + q * math.cos(t), y + q * math.sin(t)
+        put(r.choice(("boulder_a", "boulder_b")), "basalt", px, py, H(px, py) - 0.35 * s, r.uniform(0, 360), s, pitch=r.uniform(-20, 20), roll=r.uniform(-20, 20), collide=s > 0.7, cull=350)
 
 
 def lava(meta, H, put):
     """the lava field: broken slabs and blocks along the fronts of the flows, where the ground makes a step"""
     cx, cy = meta["pois"]["volcano_crater"]["pos"][:2]
     r = random.Random(21)
+    for k in range(60):                                             # the slope in front of the review camera, where the look-out is
+        t, q = math.radians(34 + r.uniform(-32, 32)), 7 + 95 * r.random() ** 1.3
+        slab(H, put, r, 940 + q * math.cos(t), 885 + q * math.sin(t), r.uniform(1.6, 3.6) * (1 + q / 90))
     done = 0
-    for k in range(34):                                             # the part in front of the review camera, a slope with a wide view
-        t, q = math.radians(34 + r.uniform(-28, 28)), r.uniform(9, 110)
-        group(H, put, r, 940 + q * math.cos(t), 885 + q * math.sin(t), r.uniform(0.5, 1.1) * (1 + q / 40), n=8)
     for k in range(5000):
-        if done >= 230:
+        if done >= 110:
             break
-        near = r.random() < 0.45                                    # more of them where players and the review camera look
+        near = r.random() < 0.45
         t, q = (r.gauss(-0.04, 0.35), r.uniform(330, 480)) if near else (r.uniform(0, 2 * math.pi), r.uniform(300, 560))
         x, y = cx + q * math.cos(t), cy + q * math.sin(t)
         if math.hypot(x - 940, y - 885) < 14 or H(x, y) < 330:
@@ -281,8 +324,38 @@ def lava(meta, H, put):
         a, b = H.normal(x, y, 3.0)[2], H.normal(x, y, 14.0)[2]
         if b - a < 0.035:                                           # only at a step
             continue
-        group(H, put, r, x, y, r.choice((0.9, 1.3, 1.8, 2.6, 3.6)), n=6)
+        if done % 2:
+            slab(H, put, r, x, y, r.uniform(2.0, 5.0))
+        else:
+            group(H, put, r, x, y, r.choice((0.9, 1.3, 1.8, 2.6)), n=4)
         done += 1
+
+
+def headland(meta, H, put):
+    """the cliff below the lighthouse: rock faces where the ground is steepest, fallen blocks in the surf"""
+    lx, ly = meta["pois"]["lighthouse"]["pos"][:2]
+    r = random.Random(31)
+    for k in range(76):
+        t = math.radians(-35 + 155 * (k + r.random()) / 76)
+        c, w = math.cos(t), math.sin(t)
+        q = next((q / 2 for q in range(60, 400) if H(lx + c * q / 2, ly + w * q / 2) < 9.0), None)
+        if q is None:
+            continue
+        x, y = lx + c * q, ly + w * q
+        nx, ny, nz = H.normal(x, y, 3.0)
+        if nz < 0.72 and k % 2 == 0:
+            s = r.uniform(1.3, 2.2)
+            put("dolerite_a", "cliff", x - nx * 0.9 * s, y - ny * 0.9 * s, r.uniform(1.0, 9.0), math.degrees(math.atan2(ny, nx)) + FRONT + r.uniform(-12, 12),
+                (s * r.choice((-1, 1)) * r.uniform(0.9, 1.2), s, s * r.uniform(0.9, 1.3)), pitch=r.uniform(-5, 5), roll=r.uniform(-6, 6))
+        f = next((v / 2 for v in range(int(q * 2), int(q * 2) + 90) if H(lx + c * v / 2, ly + w * v / 2) < 0.2), None)
+        if f:
+            for g in range(2):
+                o = f + r.uniform(-9, 4)
+                size = r.choice((1.2, 1.8, 2.8, 4.2))
+                px, py = lx + c * o + r.uniform(-4, 4), ly + w * o + r.uniform(-4, 4)
+                if H(px, py) > 4.0:                                # not on the edge of the cliff
+                    continue
+                put(r.choice(("boulder_a", "boulder_b")), "arch", px, py, min(H(px, py), H(px + c * 0.35 * size, py + w * 0.35 * size)) - 0.15 * size, r.uniform(0, 360), size, pitch=r.uniform(-20, 20), roll=r.uniform(-20, 20))
 
 
 def arch(meta, put, plant, B):
@@ -332,7 +405,7 @@ def arch(meta, put, plant, B):
                 if abs(yy) < 24 and abs(xx) < 34:                   # the way through stays free
                     continue
                 put(r.choice(("boulder_a", "boulder_b")), "arch", *world(xx, yy), -0.30 * k + r.uniform(-0.6, 0.3), r.uniform(0, 360),
-                    (k * r.uniform(0.8, 1.3), k * r.uniform(0.8, 1.3), k), pitch=r.uniform(-25, 25), roll=r.uniform(-25, 25), collide=False)
+                    (k * r.uniform(0.8, 1.3), k * r.uniform(0.8, 1.3), k), pitch=r.uniform(-25, 25), roll=r.uniform(-25, 25))
     for x, y, z in d["spots"]:
         if r.random() < 0.55:
             plant(*world(x, y), z - 0.45, r.choice(("SM_Bush_A", "SM_Bush_B", "SM_GC_TuftTall", "SM_GC_TuftTall", "SM_Agave", "SM_GC_SwardLong")), r.uniform(0.6, 1.2))

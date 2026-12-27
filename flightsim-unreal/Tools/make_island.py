@@ -254,6 +254,14 @@ for _k in range(60):
     _x, _y = _x + 2.5 * math.cos(_dir), _y + 2.5 * math.sin(_dir)
     _z = min(_z - 0.02, _hat(_x, _y) - 1.2)                                             # the bed never rises
 h = _h0
+# the bed falls in steps: short pools, then a drop within one grid cell
+_k, _srng = 3, np.random.default_rng(12)
+while _k < len(WF_BROOK) - 4:
+    _m = 2 if WF_BROOK[_k][2] - WF_BROOK[_k + 2][2] > 1.6 else int(_srng.integers(2, 5))
+    _zl = min(WF_BROOK[_k + _m - 1][2], WF_BROOK[_k - 1][2] - 0.05)
+    for _j in range(_m):
+        WF_BROOK[_k + _j][2] = _zl - 0.02 * _j
+    _k += _m
 _dist = np.full(h.shape, 1e3, np.float32)
 _bed = np.zeros(h.shape, np.float32)
 for (_x0, _y0, _z0), (_x1, _y1, _z1) in zip(WF_BROOK[:-1], WF_BROOK[1:]):
@@ -416,12 +424,22 @@ h = (h + ss(240, 290, vd) * ss(760, 420, vd) * is_land * 9.0 * _bt * (1 - RELIEF
 _ang = np.arctan2(Y - VOLC[1], X - VOLC[0])
 _da = np.abs((_ang + 1.35 + math.pi + 0.16 * noise(60, 2, seed=667)) % (2 * math.pi) - math.pi)
 _rim = np.clip(0.62 + 1.0 * noise(44, 2, seed=665), 0.12, 1.25) * ss(0.10, 0.42, _da) + 0.06
-h = (h + 58.0 * _rim * ss(211, 243, vd + 7 * noise(130, 2, seed=666)) * ss(470, 262, vd) * is_land).astype(np.float32)
+h = (h + 58.0 * _rim * ss(212, 236, vd + 9 * noise(130, 2, seed=666)) * ss(470, 262, vd) * is_land).astype(np.float32)
 _b = ss(0.36, 0.14, _da) * ss(206, 217, vd) * ss(340, 268, vd) * is_land
 h = (h * (1 - _b) + np.minimum(h, 536.0) * _b).astype(np.float32)
 # noise finer than two grid cells became a saw blade of single triangles along the rim
 _sm = ss(208, 222, vd) * ss(420, 330, vd)
 h = (h * (1 - _sm) + ndimage.gaussian_filter(h, 1.6) * _sm).astype(np.float32)
+# the wall inside breaks into ledges, and scree fans lean against its foot
+_in = ss(208, 214, vd) * ss(262, 246, vd) * is_land * ss(534, 540, h)
+_t = h / 13.0 + 0.9 * noise(90, 2, seed=675)
+_s = np.floor(_t)
+h = (h + _in * 13.0 * (_s + ss(0.50, 0.95, _t - _s) - _t) * np.clip(0.75 + 0.9 * noise(70, 2, seed=676), 0.25, 1.0)).astype(np.float32)
+_fan = 30.0 * ss(0.0, 0.34, noise(46, 2, seed=677)) * (1 - _b)
+_fz = 532.0 + np.minimum(0.72 * np.maximum(vd - 208.0, 0), _fan)
+_fw = ss(207, 210, vd) * ss(262, 250, vd) * (_fan > 1.0)
+h = np.where((_fw > 0) & (_fz > h), h * (1 - _fw) + _fz * _fw, h).astype(np.float32)
+del _in, _fan, _fz, _fw
 # lava flows on the upper cone: lobes that end in steps of 2 to 3 m, and cracks between their slabs
 _lv = ss(250, 285, vd) * ss(900, 640, vd) * is_land * (1 - RELIEF_KEEP)
 _t = noise(120, 2, seed=670) * 3.0 + vd / 90.0 + 0.30 * noise(620, 2, seed=674)       # ragged fronts
@@ -440,6 +458,12 @@ _cds = ndimage.gaussian_filter(coast_d_in, 2.2)
 _cap = _cds * (0.72 + 0.5 * np.clip(noise(90, 3, seed=664), -0.5, 0.9)) + 0.3
 _cc = np.maximum(1 - RELIEF_KEEP, _vpt(2600, 3350, 260, 330) * ss(62, 50, _cds)) * ss(75, 45, coast_d_in) * is_land
 h = np.where(h > _cap, h * (1 - _cc) + _cap * _cc, h).astype(np.float32)
+# the headland of the lighthouse ends in a cliff of about 20 m
+_ce = ndimage.gaussian_filter(_cds, 2.0) + 7.0 * noise(120, 2, seed=678) + 3.0 * noise(330, 2, seed=679)
+_ct = (21.5 + 3.0 * noise(60, 2, seed=680)) * ss(3.5, 17.0, _ce)       # over five cells: over two it was a row of teeth
+_cl = _vpt(2600, 3350, 125, 210) * is_land
+h = np.where(_ct > h, h * (1 - _cl) + _ct * _cl, h).astype(np.float32)
+del _ce, _ct, _cl
 # the review camera on the lava stands on fixed ground
 _i, _j = int(round((940.0 + HALF) / SPACING)), int(round((885.0 + HALF) / SPACING))
 h = (h + (511.7 - float(h[_i - 2:_i + 3, _j - 2:_j + 3].max())) * _vpt(940, 885, 12, 110)).astype(np.float32)
@@ -541,6 +565,10 @@ def save_zone(name, chans):
 _free = landm * np.clip(1 - (beach_palm + rain + dry + cloud + mangrove + grass + plantation + lava), 0, 1) * ss(1.8, 3.2, h)
 grass = np.clip(grass + 0.8 * _free, 0, 1)
 print("zone means", [round(float(np.mean(z)), 4) for z in (beach_palm, rain, dry, cloud, mangrove, grass, plantation, lava)], "landm", float(landm.mean()), "slope med", float(np.median(slope[h > 2])))
+_nst = np.ones(h.shape, np.float32)
+for _x, _y in _stacks:
+    _nst *= ss(62, 75, np.hypot(X - _x, Y - _y))
+beach_palm, rain, dry, cloud = (z_ * _nst for z_ in (beach_palm, rain, dry, cloud))
 save_zone("zones_a.png", [beach_palm, rain, dry, cloud])
 save_zone("zones_b.png", [mangrove, grass, plantation, lava])
 
@@ -619,6 +647,8 @@ out_col = mix(out_col, C(0.23, 0.20, 0.145), _inland * ss(4.0, 2.7, h) * ss(0.16
 _swmud = mix(C(0.040, 0.036, 0.026), C(0.070, 0.060, 0.040), zn2)
 _swmud = mix(_swmud, C(0.050, 0.056, 0.026), ss(0.55, 0.75, zn) * 0.6)
 out_col = mix(out_col, _swmud, SWAMP * ss(2.2, 0.9, h) * 0.95)
+# along the open water the mud gives way to a ragged strip of damp sand
+out_col = mix(out_col, C(0.235, 0.20, 0.145), SWAMP * ss(34.0, 10.0, coast_d_in + 14.0 * noise(330, 2, seed=681)) * ss(-0.8, 0.0, h) * 0.85)
 del _swmud
 
 # ---------------------------------------------------------------- village streets + lots ---

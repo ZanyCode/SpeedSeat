@@ -36,3 +36,9 @@ stage.cam("sumpf", (76, -3499, 2.6), yaw=60, pitch=-14, fov=75)
 stage.cam("sumpf_hoch", (76, -3499, 40), yaw=60, pitch=-30, fov=75)
 stage.cam("felsbogen", (731, 4096, 25), yaw=-105, pitch=-11.3, fov=60)
 stage.cam("leuchtturm", (2788, 3482, 30), yaw=215, pitch=1.7, fov=50)
+stage.cam("leuchtturm_seite", (2790, 3470, 45), yaw=212, pitch=-10, fov=70)
+stage.cam("bach_nah", (-346, -322, 52), yaw=62, pitch=-4, fov=70)
+# the water of the fall: without it the bed of the brook cannot be judged
+for n_, a_ in B.import_fbx_folder(os.path.join(B.TOOLS_OUT, "waterfall"), "/Game/Flight/Waterfall").items():
+    if "Rock" not in n_ and "Fall" not in n_:
+        stage.put(a_, (meta["pois"]["waterfall"]["pos"][0], meta["pois"]["waterfall"]["pos"][1], 0), material=B.pool_material(f"{stage.MATS}/M_Pool{int('Pool' not in n_)}", unreal.load_asset("/Game/Flight/Textures/T_WaterNormal2"), unreal.load_asset("/Game/Flight/Textures/T_CrownNoise"), "Pool" not in n_))
