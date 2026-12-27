@@ -6,6 +6,7 @@ Content/Added/** filter=lfs diff=lfs merge=lfs -text
 Content/Fab/** filter=lfs diff=lfs merge=lfs -text
 Content/Splash/** filter=lfs diff=lfs merge=lfs -text
 Content/Data/menu/** filter=lfs diff=lfs merge=lfs -text
+Content/Data/zones_*.png filter=lfs diff=lfs merge=lfs -text
 
 # The same for these file types anywhere in the flight simulator, such as the recordings (Content/Data/audio/*.ssad).
 *.ssad filter=lfs diff=lfs merge=lfs -text

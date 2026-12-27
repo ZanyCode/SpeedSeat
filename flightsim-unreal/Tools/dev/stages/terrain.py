@@ -13,6 +13,9 @@ meta = G["meta"]
 sp = meta["spacing_m"] * 100
 land = unreal.IslandBuilderLibrary.create_landscape_from_r16(
     os.path.join(B.TOOLS_OUT, "island_height.r16"), meta["size"], unreal.Vector(*meta["landscape_location_cm"]), unreal.Vector(sp, sp, meta["z_scale"]), m)
+arch = B.import_fbx_folder(os.path.join(B.TOOLS_OUT, "eggs"), "/Game/Flight/Eggs")["egg_sea_arch"]
+sa = meta["pois"]["sea_arch"]
+stage.put(arch, (sa["pos"][0], sa["pos"][1], 0), yaw=sa["heading_deg"], material=B.boulder_material(f"{stage.MATS}/M_BoulderW", None))
 B.stage_rocks(G)
 for x, y, z in ((1075, -2010, 29.0), (1060, -1995, 29.0)):
     stage.person((x, y, z))
@@ -31,3 +34,5 @@ stage.cam("kratersee", (480, 780, 560), yaw=45, pitch=-16, fov=70)
 stage.cam("hoch", (2600, -3000, 1500), yaw=140, pitch=-32, fov=70)
 stage.cam("sumpf", (76, -3499, 2.6), yaw=60, pitch=-14, fov=75)
 stage.cam("sumpf_hoch", (76, -3499, 40), yaw=60, pitch=-30, fov=75)
+stage.cam("felsbogen", (731, 4096, 25), yaw=-105, pitch=-11.3, fov=60)
+stage.cam("leuchtturm", (2788, 3482, 30), yaw=215, pitch=1.7, fov=50)

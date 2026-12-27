@@ -408,17 +408,37 @@ del _h0
 # the crater rim: broken crags and notches instead of a smooth bead (ridged noise, sharp upwards)
 _rg = 1 - np.abs(noise(110, 2, seed=660)) * 2.6 - np.abs(noise(260, 2, seed=661)) * 1.2
 _crag = np.exp(-((vd - 238 - 14 * noise(60, 2, seed=662)) / 30.0) ** 2) * ss(214, 226, vd) * is_land
-h = (h + _crag * (15.0 * _rg - 7.0)).astype(np.float32)
+h = (h + _crag * (10.0 * _rg - 5.0)).astype(np.float32)
 # buttresses and gullies between them on the upper cone, where the streams are still small
 _bt = np.clip(1 - np.abs(noise(75, 3, seed=663)) * 3.2, -0.6, 1.0)
 h = (h + ss(240, 290, vd) * ss(760, 420, vd) * is_land * 9.0 * _bt * (1 - RELIEF_KEEP)).astype(np.float32)
+# the rim stands well above the lake, at an uneven height, with one breach to the west-south-west; the inside is a steep wall
+_ang = np.arctan2(Y - VOLC[1], X - VOLC[0])
+_da = np.abs((_ang + 1.35 + math.pi + 0.16 * noise(60, 2, seed=667)) % (2 * math.pi) - math.pi)
+_rim = np.clip(0.62 + 1.0 * noise(44, 2, seed=665), 0.12, 1.25) * ss(0.10, 0.42, _da) + 0.06
+h = (h + 58.0 * _rim * ss(211, 243, vd + 7 * noise(130, 2, seed=666)) * ss(470, 262, vd) * is_land).astype(np.float32)
+_b = ss(0.36, 0.14, _da) * ss(206, 217, vd) * ss(340, 268, vd) * is_land
+h = (h * (1 - _b) + np.minimum(h, 536.0) * _b).astype(np.float32)
 # noise finer than two grid cells became a saw blade of single triangles along the rim
 _sm = ss(208, 222, vd) * ss(420, 330, vd)
 h = (h * (1 - _sm) + ndimage.gaussian_filter(h, 1.6) * _sm).astype(np.float32)
+# lava flows on the upper cone: lobes that end in steps of 2 to 3 m, and cracks between their slabs
+_lv = ss(250, 285, vd) * ss(900, 640, vd) * is_land * (1 - RELIEF_KEEP)
+_t = noise(120, 2, seed=670) * 3.0 + vd / 90.0 + 0.30 * noise(620, 2, seed=674)       # ragged fronts
+_lw = 0.08 + 0.92 * ss(0.02, 0.38, noise(34, 2, seed=673))                              # they come and go: a step all around would look like a map
+_s = np.floor(_t)
+_s = _s + ss(0.80, 0.98, _t - _s) - _t
+h = (h + _lv * (4.0 * _s * _lw - 1.6 * ss(0.05, 0.0, np.abs(noise(190, 2, seed=671))))).astype(np.float32)
+# drainage lines of the dry plain: narrow beds with a broken edge in the shallow washes
+_gu = ss(0.10, 0.45, ndimage.gaussian_filter(ss(10.2, 11.4, FLOW), 1.4)) * ss(9, 15, h) * ss(150, 90, h) * ss(700, 900, vd) * (1 - RELIEF_KEEP) * is_land
+h = (h - 1.5 * _gu).astype(np.float32)
+del _ang, _da, _rim, _b, _lv, _lw, _t, _s, _gu
 # steep coast: not steeper than the 2.5 m grid can draw. The former step from the sea to 15 m in one cell became a row of teeth
 # (a "fence") seen from the volcano; now a broken slope of 35 to 50 degrees
-_cap = coast_d_in * (0.72 + 0.5 * np.clip(noise(90, 3, seed=664), -0.5, 0.9)) + 0.3
-_cc = (1 - RELIEF_KEEP) * ss(75, 45, coast_d_in) * is_land
+# (the distance is smoothed: measured from single cells it made a row of ribs, seen from the sea below the lighthouse)
+_cds = ndimage.gaussian_filter(coast_d_in, 2.2)
+_cap = _cds * (0.72 + 0.5 * np.clip(noise(90, 3, seed=664), -0.5, 0.9)) + 0.3
+_cc = np.maximum(1 - RELIEF_KEEP, _vpt(2600, 3350, 260, 330) * ss(62, 50, _cds)) * ss(75, 45, coast_d_in) * is_land
 h = np.where(h > _cap, h * (1 - _cc) + _cap * _cc, h).astype(np.float32)
 # the review camera on the lava stands on fixed ground
 _i, _j = int(round((940.0 + HALF) / SPACING)), int(round((885.0 + HALF) / SPACING))
@@ -536,7 +556,7 @@ def C(*c):
 
 n1 = noise(14, 4, seed=31) * 0.5 + 0.5
 # sea floor sand a bit darker: no neon-cyan rim in the shallows (graphics G1)
-under = mix(C(0.64, 0.60, 0.50), C(0.32, 0.36, 0.30), ss(-2, -25, h) * 0.9 + (zn2 > 0.66) * 0.35 * ss(-0.5, -3, h))
+under = mix(C(0.64, 0.60, 0.50), C(0.32, 0.36, 0.30), ss(-2, -25, h) * 0.9 + ss(0.52, 0.80, zn2) * 0.35 * ss(-0.5, -3, h))
 # reef crest: dark, patchy coral instead of bright sand (it shone as a neon-cyan line through the water, graphics G1)
 under = mix(under, C(0.13, 0.12, 0.09), np.clip(np.exp(-((lt - 1.0) / 0.13) ** 2) * lagoon_side * 1.5, 0, 1) * (0.6 + 0.4 * zn) * (h < 0))
 beach = mix(C(0.62, 0.56, 0.43), C(0.86, 0.79, 0.62), ss(-0.2, 0.9, h))

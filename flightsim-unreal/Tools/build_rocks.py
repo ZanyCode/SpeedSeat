@@ -7,6 +7,7 @@ from the world (rock_material in build_level.py), so no UVs are needed.
 Run:  blender.exe -b -P Tools/build_rocks.py [-- preview]
 Writes Tools/out/eggs/egg_sea_arch.fbx (opening axis X, 46 m wide, 38 m high, centre of the gap at the origin).
 """
+import json
 import os
 import sys
 
@@ -215,11 +216,34 @@ def arch():
     # the way through stays free: 41 m wide and 34 m high at least
     gate = np.maximum((np.abs(y) / 20.5) ** 2.4 + (np.maximum(z, 0) / 34.0) ** 2.4 - 1, -1) * 12
     d = np.where(gate < 0, np.maximum(d, -gate), d)
-    for _ in range(1):                                   # no spikes thinner than the grid
+    for f in (np.maximum, np.minimum):      # no spikes thinner than two cells
         for ax in range(3):
-            d = (np.roll(d, 1, ax) + 2 * d + np.roll(d, -1, ax)) / 4
+            d = f(f(np.roll(d, 1, ax), np.roll(d, -1, ax)), d)
+    for ax in range(3):
+        d = (np.roll(d, 1, ax) + 3 * d + np.roll(d, -1, ax)) / 5
     d = np.maximum(d, -(z - lo[2] - 1.0))
+    # places on the flat tops for shrubs (Content/Python/rocks.py)
+    ins = d < 0
+    top = np.where(ins.any(2), ins.shape[2] - 1 - np.argmax(ins[:, :, ::-1], 2), 0) * cell + lo[2]
+    r, spots = np.random.default_rng(3), []
+    for _ in range(9000):
+        i, j = r.integers(3, top.shape[0] - 3), r.integers(3, top.shape[1] - 3)
+        w = top[i - 2:i + 3, j - 2:j + 3]
+        p = (float(lo[0] + i * cell), float(lo[1] + j * cell), float(w.min()))
+        if w.min() > 8 and w.max() - w.min() < 1.9 and all((p[0] - s[0]) ** 2 + (p[1] - s[1]) ** 2 > 2.6 for s in spots):
+            spots.append(p)
     v, q = surface(d, lo, cell)
+    # places on the walls for scanned blocks with sharp edges, outside the way through
+    e1, e2 = v[q[:, 1]] - v[q[:, 0]], v[q[:, 3]] - v[q[:, 0]]
+    nn = np.cross(e1, e2)
+    nn /= np.maximum(np.linalg.norm(nn, axis=1), 1e-6)[:, None]
+    c = v[q].mean(1)
+    walls = []
+    for i in r.permutation(len(c)):
+        x0, y0, z0 = c[i]
+        if abs(nn[i, 2]) < 0.4 and 1 < z0 < 34 and abs(y0) > 25 and nn[i, 1] * -np.sign(y0) < 0.6 and all((x0 - w[0]) ** 2 + (y0 - w[1]) ** 2 + (z0 - w[2]) ** 2 > 50 for w in walls):
+            walls.append([float(k) for k in (*c[i], *nn[i])])
+    json.dump({"spots": spots, "walls": walls, "box": [[float(k) for k in v.min(0)], [float(k) for k in v.max(0)]]}, open(os.path.join(HERE, "out", "eggs", "arch_tops.json"), "w"))
     return export("egg_sea_arch", os.path.join(HERE, "out", "eggs"), v, q, 46000, "M_ArchRock")
 
 
