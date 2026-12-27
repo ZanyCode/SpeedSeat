@@ -1,0 +1,9 @@
+# Where the large game assets are stored: a Git LFS server of our own, for approved people only
+# (flightsim-unreal/README.md, "Assets"). GitHub holds only a small text file for each of them.
+[lfs]
+	url = https://assets.zanytek.org/api/zanycode/speedseat
+	# Nobody is asked for a login just to get the code. Approved people switch the assets on once per
+	# clone: git config lfs.fetchexclude none
+	fetchexclude = *
+	# The server has no file locks.
+	locksverify = false
