@@ -11,7 +11,7 @@ backend needs no change; the Telemetry view shows "SpeedSeat Flight".
   where you leave it (right = nose up), D-pad = rudder / flaps, pedals = throttle / brake. Keyboard: W/S elevator, A/D ailerons, Q/E rudder,
   Shift/Ctrl throttle, F/V flaps, B brake, P parking brake, Home/End trim, C camera, R reset, H HUD, F1 all keys.
 - The first start asks what to fly (mouse; arrows + Enter or the number; steering wheel or D-pad + any wheel button). Later starts
-  propose the last choice; Esc → "Anderes Flugzeug oder Fahrzeug" changes it any time. Saved in `[aircraft] type`;
+  propose the last choice; Esc → tab "Fahrzeuge" changes it any time. Saved in `[aircraft] type`;
   `-aircraft=eurofighter`, `-aircraft=modellflugzeug` or `-aircraft=jeep` for one run. The list is `Craft.h`.
 - Model plane (30 cm, 20 g, stalls at about 4 m/s, 11 m/s at most): starts at the edge of a wood, needs 5 to 6 m of run at full power and then the
   stick back, flies level hands off with about half throttle, glides 7 m per metre of height without the motor, stalls with the stick held back; wheel = bank,
@@ -172,7 +172,7 @@ without a login, set `SPEEDSEAT_SKIP_ASSET_CHECK=1` first, otherwise the asset c
 Requirements: UE 5.9, Visual Studio 2022 Build Tools, Python 3 with numpy/scipy/Pillow/numba, Blender 5.2, ffmpeg.
 
 0. `python Tools/make_stars.py` (night sky), `python Tools/make_clouds.py` (cloud map); after step 1 also `python Tools/make_seamaps.py` (waves, foam, depth and reef of the sea)
-1. `python Tools/make_island.py` (heightmap, erosion, zones, colour map, village layout, sound points; copy `Tools/out/zones/*.png` to `Content/Data/`), then `python Tools/make_groundcover.py` (which ground lies where, for the close-up view)
+1. `python Tools/make_island.py` (heightmap, erosion, zones, colour map, village layout, sound points; copy `Tools/out/zones/*.png` to `Content/Data/`), then `python Tools/make_groundcover.py` (which ground lies where, for the close-up view), then `python Tools/match_meadow_ground.py --new` (gives the meadow in the colour map the mean colour of the grass on it; `Content/Python/import_island_color.py` imports only that map)
 2. Blender scripts (`blender -b -P Tools/<script>.py`): `build_cessna.py`, `build_cessna_damage.py` (after it: the break-off parts), `build_eurofighter.py`, `build_cockpit.py`, `build_vegetation.py`, `build_buildings.py`, `build_eggs.py`, `build_life.py`
    Cessna: `python Tools/make_livery.py`, `make_panel.py` and `make_cabin_textures.py` before `build_cessna.py` and `build_cockpit.py` (its shape is in `cessna_shape.py`,
    previews with `preview_cessna.py`); `SSF_STAGE=cessna` with `build_level.py` imports only the Cessna.
@@ -189,6 +189,7 @@ Requirements: UE 5.9, Visual Studio 2022 Build Tools, Python 3 with numpy/scipy/
 3. `python Tools/fetch_polyhaven.py`, `python Tools/fetch_freesound_audio.py`, `python Tools/fetch_commons_audio.py batch Tools/audio_batch.txt`, `python Tools/prepare_audio.py`
 4. `Build.bat SpeedSeatFlightEditor Win64 Development -Project=<path>/SpeedSeatFlight.uproject`
 5. Level: `UnrealEditor.exe SpeedSeatFlight.uproject -ExecutePythonScript=Content/Python/build_level.py` (env `SSF_QUIT=1` closes the editor afterwards)
+   After changes to the meadow material only: `Content/Python/build_field_grass.py` in the editor, no level build.
 6. Package: `RunUAT BuildCookRun -project=... -platform=Win64 -clientconfig=Shipping -build -cook -stage -pak -iostore -archive -archivedirectory=Build/Package`
    (Shipping for players: a Development package opens Unreal's trace control port TCP 1985 on all adapters, and Windows asks
    for a firewall exception on the first start; the game itself asks once for the home network, see "Playing together")
@@ -241,6 +242,8 @@ Performance (RTX 3050, 1080p, all ten review motifs): Episch 42-77 fps, Niedrig 
 | `Source/SpeedSeatFlightLoading`, `Content/Data/menu`, `Content/Splash` | loading screen from the first second; pictures of the vehicles for the menu. Take them again with `python Tools/menu_pictures.py` when vehicles or island look different |
 | `Source/SpeedSeatFlight/FlightDayNight.*`, `FlightEggs.*`, `FlightLife.*` | day/night, easter eggs, boats/birds/dolphins |
 | `Source/SpeedSeatFlight/IslandScatter.*` | vegetation scatter from the zone maps |
+| `Source/SpeedSeatFlight/FieldFlora.*`, `FloraShapes.*`, `Content/Data/groundcover.png` | 12 plants and 8 insects, also computed at the start: `FloraShapes` builds them, `FieldFlora` sows them by area (meadow, wood edge, beach, swamp from `groundcover.png`) and moves the insects; key N switches them together with the grass |
+| `Source/SpeedSeatFlight/FieldGrass.*`, `Content/Python/build_field_grass.py` | the meadow: every blade is computed when the game starts and laid out around the camera, the material gives it shape, wind and colour; nothing of it is stored in the package. Key N or `-altesgras` shows the old grass cards |
 | `Content/Python/build_level.py`, `places.py` | builds the level: materials, landscape, water, sky, airport, village, harbour, eggs, life |
 | `Tools/` | generators (island, textures, Blender models, audio) |
 

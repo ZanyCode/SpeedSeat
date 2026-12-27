@@ -14,6 +14,8 @@ class UStaticMeshComponent;
 class UAudioComponent;
 class UAircraftSynth;
 class AFlightSoundscape;
+class AFieldGrass;
+class AFieldFlora;
 class UEurofighterRig;
 class UJeepRig;
 class UCessnaDamageRig;
@@ -243,6 +245,7 @@ private:
 	int32 MenuShotPreset = -1;
 	float MenuShotTime = 0.f;
 	int32 MenuShotStep = 0;
+	int32 MenuShotKeys = 0;          // key presses of the check that the arrows reach the choice of vehicles
 	void UpdateMenuShots(float Dt);
 	// the view of the own vehicle behind the menu (MenuScene.cpp)
 	float MenuYaw = 0.f;
@@ -312,6 +315,14 @@ private:
 	float PropDiscAngle = 0.f;
 	// sound
 	UPROPERTY() TObjectPtr<AFlightSoundscape> Soundscape;
+	UPROPERTY() TObjectPtr<AFieldGrass> Grass;
+	UPROPERTY() TObjectPtr<AFieldFlora> Flora;
+	void UpdateGrass(class APlayerController* Pc);
+public:
+	/** What the HUD says for a moment after a switch (key N: new and old grass, for comparing). */
+	FString Notice;
+	float NoticeLeft = 0.f;
+private:
 	float PrevFlapsActual = 0.f, PrevCamDist = -1.f, PrevTrim = 0.f;
 	int32 SoundClicks = 0, PrevFlapNotch = 0;
 	EFlightCamera PrevSoundCam = EFlightCamera::Chase;

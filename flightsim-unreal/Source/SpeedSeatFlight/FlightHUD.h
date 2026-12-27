@@ -26,6 +26,9 @@ public:
 	void ShowCurtain();
 	/** Esc in the open menu: from any page to its first page; false = already there, the menu closes. */
 	bool MenuBack();
+	/** What keyboard and wheel stand on, and whether the choice of vehicles is open (menu check). */
+	FName MenuFocus() const { return Focus; }
+	bool IsChoosing() const { return Page == EPage::Choose; }
 	/** The menu closed: next time it opens on the main page. */
 	void MenuClosed();
 	/** The line with the most important keys at the bottom: shown again for its first seconds, or gone. */

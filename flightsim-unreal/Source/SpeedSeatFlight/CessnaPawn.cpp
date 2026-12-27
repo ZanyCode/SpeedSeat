@@ -25,6 +25,8 @@
 #include "FlightAudio.h"
 #include "FlightDayNight.h"
 #include "FlightEggs.h"
+#include "FieldFlora.h"
+#include "FieldGrass.h"
 #include "FlightLife.h"
 #include "FlightHUD.h"
 #include "FlightBench.h"
@@ -320,6 +322,9 @@ void ACessnaPawn::BeginPlay()
 	Soundscape = GetWorld()->SpawnActor<AFlightSoundscape>(FVector::ZeroVector, FRotator::ZeroRotator, Sp);
 	GetWorld()->SpawnActor<AFlightDayNight>(FVector::ZeroVector, FRotator::ZeroRotator, Sp);
 	GetWorld()->SpawnActor<AFlightEggs>(FVector::ZeroVector, FRotator::ZeroRotator, Sp);
+	Grass = GetWorld()->SpawnActor<AFieldGrass>(FVector::ZeroVector, FRotator::ZeroRotator, Sp);
+	Flora = GetWorld()->SpawnActor<AFieldFlora>(FVector::ZeroVector, FRotator::ZeroRotator, Sp);
+	if (Flora && Grass) Flora->SetShown(Grass->IsNew());
 	GetWorld()->SpawnActor<AFlightLife>(FVector::ZeroVector, FRotator::ZeroRotator, Sp);
 	PrevFlapNotch = FlapNotch;
 	PrevTrim = Model.Controls.Trim;
@@ -961,6 +966,22 @@ void ACessnaPawn::UpdateTour(float Dt)
 	}
 }
 
+void ACessnaPawn::UpdateGrass(APlayerController* Pc)
+{
+	if (!Grass) return;
+	if (Pc && Pc->WasInputKeyJustPressed(EKeys::N) && !Input.IsCapturing() && !bMenuOpen)
+	{
+		Grass->SetNew(!Grass->IsNew());
+		if (Flora) Flora->SetShown(Grass->IsNew());
+		Notice = Grass->IsNew() ? TEXT("Gras: neu (N wechselt)") : TEXT("Gras: alt (N wechselt)");
+		NoticeLeft = 2.5f;
+	}
+	const FVector At = NedToUe(Model.PosNed);
+	const float Radius = Model.IsJeep() ? 170.f : Model.IsToy() ? 16.f : Model.IsWalker() ? 45.f : 140.f;
+	Grass->SetPusher(At, Radius);
+	if (Flora) Flora->SetPusher(At, Radius);
+}
+
 void ACessnaPawn::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
@@ -994,6 +1015,8 @@ void ACessnaPawn::Tick(float DeltaSeconds)
 		}
 		ApplyActions(Dt);
 	}
+	NoticeLeft = FMath::Max(NoticeLeft - Dt, 0.f);
+	UpdateGrass(Pc);
 
 	if (!bMenuOpen)
 	{
@@ -1514,6 +1537,12 @@ void ACessnaPawn::CalcCamera(float DeltaTime, FMinimalViewInfo& Out)
 	if (Shots.IsValidIndex(ShotIndex))
 	{
 		Out.Location = Shots[ShotIndex].CamUe;
+		// "_tempo" in the name: rushes along the view at 160 m/s and is at the place when the picture is taken
+		if (Shots[ShotIndex].Name.Contains(TEXT("_tempo")))
+		{
+			const float Settle = ShotIndex == 0 ? 8.f : 4.f;
+			Out.Location += FRotator(0.f, Shots[ShotIndex].CamRot.Yaw, 0.f).Vector() * 16000.f * FMath::Min(ShotTimer - Settle, 0.f);
+		}
 		Out.Rotation = Shots[ShotIndex].CamRot;
 		Out.FOV = Shots[ShotIndex].Fov;
 		return;
