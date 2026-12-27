@@ -14,7 +14,7 @@ import build_level as B
 import kit
 
 # metres after which small things are no longer drawn (Niedrig has no time for them)
-CULL = {"drift": 110, "shed": 1300, "trestles": 400, "person_stand": 450, "person_walk": 450, "person_woman": 450, "person_carry": 450, "person_sit": 350, "person_child": 400, "person_lean": 450, "person_talk": 450, "person_shopper": 450, "person_porter": 450, "person_sit_b": 350, "domino_table": 300, "vendor": 500, "net_heap": 400, "chicken": 130, "laundry_line": 400,
+CULL = {"drift": 110, "shed": 1300, "trestles": 400, "person_stand": 450, "person_walk": 450, "person_woman": 450, "person_carry": 450, "person_sit": 350, "person_child": 400, "person_lean": 450, "person_talk": 450, "person_shopper": 450, "person_mech": 450, "person_marshal": 450, "person_sweep": 450, "person_porter": 450, "person_sit_b": 350, "domino_table": 300, "vendor": 500, "net_heap": 400, "chicken": 130, "laundry_line": 400,
         "crate_stack": 260, "bin_barrel": 260, "bench": 380, "kerb": 380, "wire": 450, "fence_garden": 650, "wall_garden": 900, "fence": 700, "water_tank": 900, "cones": 300,
         "well": 700, "tree_ring": 700, "boat_dinghy": 1500, "lamp_post": 1500, "car": 1300, "pickup": 1300}
 NO_COLLISION = {"drift", "chicken", "laundry_line", "wire", "kerb", "cones"} | {n for n in CULL if n.startswith("person")}
@@ -32,6 +32,9 @@ def _cd(c):
 
 
 def put(c, name, x, y, z, yaw=0.0, cols=None, folder="Places/Village", scale=(1, 1, 1), pitch=0.0, roll=0.0):
+    if name not in c.kit and name.startswith("person_"):           # a figure that is not imported yet
+        B.log(f"village: {name} is missing, person_stand takes its place")
+        name = "person_stand"
     c.inst(c.kit[name], (x * 100, y * 100, z * 100), yaw, scale, folder=folder, collide=name not in NO_COLLISION, custom=_cd(cols), pitch=pitch, roll=roll)
 
 
@@ -130,8 +133,8 @@ def airfield(c):
                                ("bin_barrel", -368.0, -133.6, 0, None), ("bin_barrel", -248.2, -128.0, 0, None), ("bin_barrel", -247.5, -128.5, 0, None), ("bin_barrel", -248.0, -129.1, 0, None), ("crate_stack", -243, -146, 200, None), ("crate_stack", -211, -141, 20, None), ("bench", -472, -112.5, 90, None),
                                ("crate_stack", -272, -149, 120, None)):
         put(c, nm, *c.rp(a, l), elev - 0.02, head + yaw, None if col is None else (*col, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5), A)
-    for nm, a, l, yaw, z in (("person_stand", -423.5, -73.5, 200, 0.02), ("person_woman", -422.6, -72.6, 20, 0.02), ("person_walk", -372, -104, 60, 0.02), ("person_stand", -331, -98.5, 150, 0.02),
-                             ("person_sit", -376.0, -121.5 + 0.77, 90, 0.23), ("person_stand", -270.4, -124.6, 5, 0.02),
+    for nm, a, l, yaw, z in (("person_stand", -423.5, -73.5, 200, 0.02), ("person_woman", -422.6, -72.6, 20, 0.02), ("person_walk", -372, -104, 60, 0.02), ("person_marshal", -331, -98.5, 150, 0.02),
+                             ("person_sit", -376.0, -121.5 + 0.77, 90, 0.23), ("person_mech", -270.4, -124.6, 5, 0.02),
                              ("person_talk", -268.6, -124.9, 175, 0.02), ("person_porter", -240, -112, 250, 0.02), ("person_talk", -423.4, -72.2, 290, 0.02), ("person_shopper", -384, -108, 120, 0.02)):
         cl = (*r.choice(((0.17, 0.085, 0.05), (0.11, 0.055, 0.035), (0.24, 0.13, 0.08), (0.33, 0.20, 0.13))), *r.choice(((0.62, 0.61, 0.56), (0.06, 0.17, 0.33), (0.60, 0.42, 0.08), (0.42, 0.07, 0.05))),
               *r.choice(((0.05, 0.07, 0.12), (0.36, 0.30, 0.20), (0.15, 0.12, 0.08))))

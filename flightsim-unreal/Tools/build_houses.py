@@ -311,7 +311,7 @@ def house_colonial(k):
             for i in range(n_):
                 h_ = (f2 - 0.43 - b) / n_
                 u, v, w = k.rnd.uniform(-0.012, 0.012), k.rnd.uniform(-0.012, 0.012), k.rnd.uniform(0.165, 0.192)
-                k.box(4.79 + u - w, 4.79 + u + w, y + v - w, y + v + w, z, z + h_ - 0.012, St("concrete", tuple(v_ * k.rnd.uniform(0.84, 1.14) for v_ in (0.56, 0.46, 0.31))))
+                k.box(4.79 + u - w, 4.79 + u + w, y + v - w, y + v + w, z, z + h_ - 0.012, (lambda g_: St("concrete", (0.50 * g_, 0.43 * g_, 0.31 * g_)))(k.rnd.uniform(0.86, 1.10)))
                 z += h_
             k.box(4.65, 4.93, y - 0.14, y + 0.14, b, f2 - 0.45, CONC, top=False)
             k.quiet -= 1
