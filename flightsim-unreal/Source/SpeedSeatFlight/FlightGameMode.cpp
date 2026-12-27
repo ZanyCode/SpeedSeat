@@ -212,6 +212,7 @@ int32 FFlightGraphics::AutoDetect()
 
 void FFlightGraphics::ApplyStartupSettings()
 {
+	UnblockReadbacks();
 	int32 Forced = FFlightBench::Active() ? 0 : -1;
 	if (FParse::Value(FCommandLine::Get(), TEXT("gfx="), Forced) || Forced >= 0)
 	{

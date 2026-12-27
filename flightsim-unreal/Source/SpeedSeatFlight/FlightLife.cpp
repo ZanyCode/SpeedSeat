@@ -2,6 +2,7 @@
 
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
+#include "Camera/PlayerCameraManager.h"
 #include "EngineUtils.h"
 #include "Kismet/GameplayStatics.h"
 
@@ -35,8 +36,8 @@ UStaticMeshComponent* AFlightLife::AddPart(UStaticMesh* M, bool bShadow)
 void AFlightLife::BeginPlay()
 {
 	Super::BeginPlay();
-	UStaticMesh* BoatMeshes[] = { LoadLife(TEXT("/Game/Flight/Buildings/boat_yacht.boat_yacht")), LoadLife(TEXT("/Game/Flight/Buildings/boat_fishing.boat_fishing")),
-		LoadLife(TEXT("/Game/Flight/Buildings/boat_dinghy.boat_dinghy")) };
+	UStaticMesh* BoatMeshes[] = { LoadLife(TEXT("/Game/Flight/Kit/Meshes/boat_yacht.boat_yacht")), LoadLife(TEXT("/Game/Flight/Kit/Meshes/boat_fishing.boat_fishing")),
+		LoadLife(TEXT("/Game/Flight/Kit/Meshes/boat_dinghy.boat_dinghy")) };
 	UStaticMesh* Wake = LoadLife(TEXT("/Game/Flight/Life/wake.wake"));
 	UStaticMesh* GullB = LoadLife(TEXT("/Game/Flight/Life/bird_gull_body.bird_gull_body"));
 	UStaticMesh* GullW = LoadLife(TEXT("/Game/Flight/Life/bird_gull_wing.bird_gull_wing"));
@@ -89,6 +90,7 @@ void AFlightLife::BeginPlay()
 					Bd.WingL = AddPart(Wing);
 					Bd.WingR = AddPart(Wing);
 					Bd.WingR->SetRelativeScale3D(FVector(1.f, -1.f, 1.f));
+					Bd.bBig = bFrig;
 					Bd.C = C;
 					Bd.R = Radius * Rng.FRandRange(0.4f, 1.f);
 					Bd.H = FCString::Atof(*P[3]) * 100.f * Rng.FRandRange(0.7f, 1.3f);
@@ -124,11 +126,20 @@ void AFlightLife::Tick(float Dt)
 	FVector Plane = FVector(1e12f);
 	if (const APawn* P = UGameplayStatics::GetPlayerPawn(this, 0)) Plane = P->GetActorLocation();
 
-	for (FBoat& B : Boats)
+	// What nobody can see does not move: every moved part costs the game thread, the render thread and an upload to the
+	// graphics card, and together they were 2 ms per frame on Niedrig (trace of 2026-12-27).
+	FVector Eye = Plane;
+	if (const APlayerCameraManager* Cam = UGameplayStatics::GetPlayerCameraManager(this, 0)) Eye = Cam->GetCameraLocation();
+	++Frame;
+
+	for (int32 i = 0; i < Boats.Num(); ++i)
 	{
+		FBoat& B = Boats[i];
 		// ellipse loop, speed along the path roughly constant
 		B.Phase += B.Dir * B.Speed / FMath::Max(B.R, 1000.f) * Dt;
 		const FVector Pos = B.C + FVector(FMath::Cos(B.Phase) * B.R, FMath::Sin(B.Phase) * B.R * B.Ecc, 20.f + 15.f * FMath::Sin(Time * 1.3f + B.Phase * 7.f));
+		// beyond 3 km every eighth frame: less than a fifth of a pixel per step
+		if (FVector::DistSquared(Pos, Eye) > FMath::Square(300000.0) && (Frame + i) % 8 != 0 && Frame > 1) continue;
 		const FVector Tan = FVector(-FMath::Sin(B.Phase) * B.R, FMath::Cos(B.Phase) * B.R * B.Ecc, 0.f) * B.Dir;
 		const FRotator Rot(1.5f * FMath::Sin(Time * 1.1f + B.Phase * 3.f), Tan.Rotation().Yaw, 2.f * FMath::Sin(Time * 0.8f + B.Phase * 5.f));
 		B.Hull->SetWorldLocationAndRotation(Pos, Rot);
@@ -160,14 +171,21 @@ void AFlightLife::Tick(float Dt)
 			Bd.Pos += Vel * Dt;
 		}
 		const FRotator Rot(0.f, Vel.Rotation().Yaw, Bd.Dir * 18.f);
+		// a gull (1.3 m) is a pixel wide at 1.2 km, a frigatebird (2.3 m) at 2 km
+		const double Range = (Bd.bBig ? 200000.0 : 120000.0) * (Bd.bShown ? 1.05 : 1.0);
+		const bool bShow = FVector::DistSquared(Bd.Pos, Eye) < FMath::Square(Range);
+		if (bShow != Bd.bShown)
+		{
+			Bd.bShown = bShow;
+			for (UStaticMeshComponent* C : { Bd.Body, Bd.WingL, Bd.WingR }) C->SetVisibility(bShow);
+		}
+		if (!bShow) continue;
 		Bd.Body->SetWorldLocationAndRotation(Bd.Pos, Rot);
 		// flapping, with gliding pauses
 		const float Glide = FMath::Sin(Time * 0.4f + Bd.Phase) > 0.3f && Bd.Scatter <= 0.f ? 0.15f : 1.f;
 		const float Flap = 35.f * Glide * FMath::Sin(Time * Bd.FlapRate * 2.f * PI + Bd.Phase) + 5.f;
-		Bd.WingL->SetWorldLocationAndRotation(Bd.Pos, Rot);
-		Bd.WingL->AddLocalRotation(FRotator(0.f, 0.f, -Flap));
-		Bd.WingR->SetWorldLocationAndRotation(Bd.Pos, Rot);
-		Bd.WingR->AddLocalRotation(FRotator(0.f, 0.f, Flap));
+		Bd.WingL->SetWorldLocationAndRotation(Bd.Pos, Rot.Quaternion() * FRotator(0.f, 0.f, -Flap).Quaternion());
+		Bd.WingR->SetWorldLocationAndRotation(Bd.Pos, Rot.Quaternion() * FRotator(0.f, 0.f, Flap).Quaternion());
 	}
 
 	for (FDolphin& D : Dolphins)

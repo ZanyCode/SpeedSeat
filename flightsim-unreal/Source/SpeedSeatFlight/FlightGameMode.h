@@ -40,4 +40,6 @@ struct SPEEDSEATFLIGHT_API FFlightGraphics
 	/** First start: auto-detect once, later starts keep the saved choice. -gfx=N overrides. */
 	static void ApplyStartupSettings();
 	static FString RhiDescription();
+	/** DirectX 11: saves the render thread one wait per frame (FlightRhi.cpp). */
+	static void UnblockReadbacks();
 };
