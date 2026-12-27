@@ -119,7 +119,7 @@ def texture(path):
     if isinstance(t, unreal.Texture2D):
         # of the source: a texture that is still being built says 32 x 32
         w, h = t.blueprint_get_size_x(), t.blueprint_get_size_y()
-        d = re.match(r"(\d+)x(\d+)", str(AR.get_asset_by_object_path(path).get_tag_value("Dimensions") or ""))
+        d = re.match(r"(\d+)x(\d+)", str(AR.get_asset_by_object_path(unreal.SoftObjectPath(path)).get_tag_value("Dimensions") or ""))
         if d:
             w, h = int(d[1]), int(d[2])
         top = prop(t, "max_texture_size", 0) or 0

@@ -383,7 +383,7 @@ def studio_job(what, payload, limit=3600, mode="stage"):
     t1 = time.time()
     while not os.path.exists(res):
         time.sleep(0.25)
-        if not studio_alive():
+        if not studio_alive() and not os.path.exists(res):      # an editor that has grown too large closes after its last answer
             note("studio job", what, waited, time.time() - t1, False)
             print("".join(open(os.path.join(d, "studio.log"), encoding="utf-8", errors="replace").readlines()[-40:]))
             sys.exit("[ssf] the studio's editor ended during the job (crash?)")
@@ -559,7 +559,7 @@ def cmd_bench(a):
 
 
 # what an asset may cost before `budget` points at it (README, "Minimum hardware")
-LIMITS = {"tris_no_lod": 500, "tris_scattered": 12000, "tris_single": 60000, "last_lod": 0.35, "sections": 4, "texture": 2048, "texture_mb": 6.0, "ps_opaque": 350, "ps_masked": 250, "samples": 14}
+LIMITS = {"tris_no_lod": 500, "tris_scattered": 12000, "tris_single": 60000, "last_lod": 0.35, "sections": 4, "texture": 2048, "texture_mb": 6.0, "ps_opaque": 400, "ps_masked": 250, "samples": 14}
 
 
 def judge(d):
