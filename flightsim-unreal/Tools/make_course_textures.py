@@ -1,0 +1,267 @@
+"""Maps of the jeep course, each used exactly once along the whole course, so nothing repeats -> Tools/out/course
+
+    python Tools/make_course_textures.py            (about a minute; needs the C++ build tools, like the desk tests)
+
+The shape comes from the game's own headers (JeepCourseShape.h, JeepCourseLook.h): a small C++ program built here samples them.
+  T_Course_Land_N/_M   312 x 180 m, u = east, v = south. N: slopes of the erosion gullies, clods and old wheel marks on the heaps.
+                       M: R hollows and ridges (0.5 = level), G how much of the ground is the course's earth, B grass, A gravel; between
+                       the boulders (inside the box ROCKS) A is the rock instead
+  T_Course_Track_N/_M  the track unrolled in four rows of a quarter of the lap, 16 m wide. N: slope along and across (outwards).
+                       M: R height of the ruts, G how packed, B damp, A loose gravel
+"""
+import math
+import os
+import subprocess
+import sys
+import tempfile
+
+import numpy as np
+from PIL import Image
+from scipy.ndimage import gaussian_filter, gaussian_filter1d, map_coordinates
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.join(HERE, "physics_desk"))
+OUT = os.path.join(HERE, "out", "course")
+SRC = os.path.join(os.path.dirname(HERE), "Source", "SpeedSeatFlight")
+HU, HV, STRAIGHT, RADIUS, HALF = 156.0, 90.0, 80.0, 50.0, 6.0
+LENGTH = 4 * STRAIGHT + 2 * math.pi * RADIUS
+W, H = 2048, 1024                       # land maps
+N, ROWS, PAD, WIDE = 2048, 4, 32, 16.0  # track maps: PAD pixels of overlap at both ends of a row, WIDE metres across
+ROCKS = (42.0, 84.0, 27.0)              # u from, u to, |v| below
+
+
+def ss(a, b, x):
+    t = np.clip((x - a) / (b - a), 0, 1)
+    return t * t * (3 - 2 * t)
+
+
+DUMP = r"""
+#include "CoreMinimal.h"
+#include "JeepCourseLook.h"
+#include <cstdio>
+#include <vector>
+int main(int, char** a) {
+    const int W = 2048, H = 1024; typedef FJeepCourseShape F;
+    std::vector<float> o; o.reserve(size_t(W) * H * 9);
+    for (int j = 0; j < H; ++j) for (int i = 0; i < W; ++i) {
+        const float u = ((i + .5f) / W * 2 - 1) * F::HalfU, v = ((j + .5f) / H * 2 - 1) * F::HalfV;
+        const F::FSample s = F::At(u, v); float al, d; F::Along(u, v, al, d);
+        const float r[9] = { s.Height, s.Track, s.Rock, s.Heap, al, d, FJeepCourseLook::Apron(u, v, s), FJeepCourseLook::Surface(u, v, 0, 0), FJeepCourseLook::Grass(u, v, s) };
+        o.insert(o.end(), r, r + 9);
+    }
+    FILE* f = fopen(a[1], "wb"); fwrite(o.data(), 4, o.size(), f); fclose(f); return 0; }
+"""
+
+
+def shape():
+    import run
+    d = tempfile.mkdtemp(prefix="ssf_course_")
+    open(os.path.join(d, "dump.cpp"), "w").write(DUMP)
+    with open(os.path.join(d, "b.bat"), "w") as f:
+        f.write(f'@call "{run.vcvars()}" >nul\n@cd /d "{d}"\n@cl /nologo /std:c++20 /O2 /EHsc /D_CRT_SECURE_NO_WARNINGS /I "{HERE}\\jet_desk" /I "{SRC}" dump.cpp /Fedump.exe || exit /b 1\n@"{d}\\dump.exe" shape.bin\n')
+    r = subprocess.run(["cmd", "/c", os.path.join(d, "b.bat")], capture_output=True, text=True, errors="replace")
+    if r.returncode:
+        sys.exit(r.stdout[-4000:] + r.stderr[-1000:])
+    return np.fromfile(os.path.join(d, "shape.bin"), np.float32).reshape(H, W, 9).transpose(2, 0, 1)
+
+
+def noise(shape_, cell, seed, wrap=False):
+    """smooth noise, sigma 1; cell = size of its lumps in pixels (rows, columns)"""
+    c = cell if isinstance(cell, tuple) else (cell, cell)
+    a = np.random.default_rng(seed).standard_normal(shape_).astype(np.float32)
+    a = gaussian_filter(a, c, mode="wrap" if wrap else "reflect")
+    return a / a.std()
+
+
+def save(a, name):
+    Image.fromarray((np.clip(a, 0, 1) * 255 + .5).astype(np.uint8)).save(os.path.join(OUT, name + ".png"))
+
+
+def slopes(h, dx, dy, k):
+    gy, gx = np.gradient(h, dy, dx)
+    n = np.dstack([-gx * k, -gy * k, np.ones_like(h)])
+    n /= np.linalg.norm(n, axis=2, keepdims=True)
+    return n
+
+
+def shaded(n, base, light=(-.55, -.45, .70)):
+    s = np.clip((n * np.array(light) / np.linalg.norm(light)).sum(2), 0, 1)
+    return np.clip(base * (.25 + 1.05 * s[..., None]), 0, 1) ** (1 / 2.2)
+
+
+def land():
+    from erosion import erode
+    Hh, Tr, Rock, Heap, Al, D, Apron, Sf, Grass = shape()
+    du, dv = 2 * HU / W, 2 * HV / H
+    side = np.abs(D)
+    u = ((np.arange(W) + .5) / W * 2 - 1) * HU
+    v = ((np.arange(H) + .5) / H * 2 - 1) * HV
+    U, V = np.meshgrid(u, v)
+    r = np.random.default_rng(8)
+
+    # ---- rain has worked on the heaps since the bulldozer left
+    mound = ss(.12, .7, Heap) * ss(HALF - .4, HALF + 1.2, side)
+    rough = .17 * noise((H, W), 21, 1) + .12 * noise((H, W), 9, 4) + .055 * noise((H, W), 4, 2) + .02 * noise((H, W), 1.6, 3)
+    h0 = (Heap + rough * mound + 2).astype(np.float32)
+    h1, flow = erode(h0.copy(), (du + dv) / 2, droplets=230000, seed=5, protect=(1 - mound).astype(np.float32), talus_deg=42.0, cap=7.0, ero=.45, life=130)
+    cut = np.clip(h1 - h0, -.50, .30) * mound
+    flow = np.log1p(flow)
+    flow = np.clip(flow / np.percentile(flow[mound > .5], 99), 0, 1) * mound
+    # clods where the earth was tipped, thicker towards the foot of the slopes
+    clod = np.clip(noise((H, W), 1.15, 6) - .8, 0, 2) * .035 + np.clip(noise((H, W), 2.3, 7) - 1.1, 0, 2) * .06
+    foot = ss(2.6, .3, Heap) * mound
+    clod *= mound * (.35 + .65 * np.clip(foot + .5 * noise((H, W), 22, 9), 0, 1)) * (1 - .6 * flow)
+    # wheel marks: over the hill, round and through the crater, off the track and back on it
+    marks = np.zeros((H, W), np.float32)
+
+    def drive(pts, depth):
+        p = np.array(pts, float)
+        t = np.linspace(0, len(p) - 1, 1400)
+        k = np.arange(len(p))
+        x = gaussian_filter1d(np.interp(t, k, p[:, 0]), 1400 / len(p) * .35, mode="nearest")
+        y = gaussian_filter1d(np.interp(t, k, p[:, 1]), 1400 / len(p) * .35, mode="nearest")
+        tx, ty = np.gradient(x), np.gradient(y)
+        q = np.hypot(tx, ty) + 1e-6
+        for s in (-.78, .78):
+            ax, ay = x - ty / q * s, y + tx / q * s
+            m = np.zeros((H, W), np.float32)
+            i, j = (ax + HU) / du, (ay + HV) / dv
+            # 0.16 m per pixel, so splat the marks finely and blur a little
+            for f in np.linspace(0, 1, 6)[:-1]:
+                a = np.clip(i[:-1] + np.diff(i) * f, 0, W - 1).astype(int)
+                b = np.clip(j[:-1] + np.diff(j) * f, 0, H - 1).astype(int)
+                m[b, a] = 1
+            m = gaussian_filter(m, .8)
+            np.maximum(marks, np.clip(m * 2.2, 0, 1) * depth, out=marks)
+    for k in range(9):
+        o = r.normal(0, 2.6)
+        drive([(-76 + r.uniform(-4, 4), o * 2 + r.uniform(-8, 8)), (-60, o * 1.6), (-46, o), (-36, o * .7), (-24, o * 1.4), (-10, o * 2 + r.uniform(-4, 4))], r.uniform(.5, 1))
+    for k in range(5):
+        a0, rr = r.uniform(0, 6.3), 13 + r.normal(0, 1.2)
+        drive([(14 + rr * math.cos(a0 + b), rr * math.sin(a0 + b)) for b in np.linspace(0, r.uniform(3, 6), 14)], r.uniform(.4, .9))
+    for k in range(4):
+        a0 = r.uniform(0, 6.3)
+        drive([(14 + q * math.cos(a0), q * math.sin(a0)) for q in (-24, -14, -5, 0, 6, 14, 24)], r.uniform(.5, 1))
+    marks *= ss(.05, .5, Heap)
+    clod *= 1 - marks
+
+    # ---- where the course's earth ends: torn, over several metres
+    n1, n2, n3 = noise((H, W), (5.0 / dv / 2, 5.0 / du / 2), 11), noise((H, W), (1.6 / dv / 2, 1.6 / du / 2), 12), noise((H, W), 1.6, 13)
+    beside = 1 - ss(HALF + .3, HALF + 5.6, side + .75 * n1 + .55 * n2 + .30 * n3)
+    on = ss(.10, 1.0, Heap + .30 * n1 + .17 * n2 + .08 * n3 + .30 * flow)
+    earth = np.maximum(beside, on)
+    # old grass on the quiet parts: up from the foot in tongues between the gullies, a few islands higher up
+    grass = ss(.25, .75, Grass + .16 * n2 + .14 * n3 - .7 * flow - .6 * marks) * ss(.02, .15, Heap)
+    # between track and verge a few tufts survive as well
+    grass = np.maximum(grass, ss(.9, 2.0, n1 * .5 + n2 * .8 + n3 * .3) * ss(HALF + 1.2, HALF + 3.0, side) * (1 - ss(.1, .5, Heap)))
+    earth *= ss(.05, .45, Apron)
+    rocks = ss(.35, .8, Rock)
+    box = (U > ROCKS[0]) & (U < ROCKS[1]) & (np.abs(V) < ROCKS[2])
+    earth = np.maximum(earth, ss(.12, .5, Rock + .12 * n3) * (Rock > .02))
+    berm = np.exp(-((side + .35 * n2 - HALF - 1.7) / 1.15) ** 2)
+    gravel = np.clip(berm * (.55 + .35 * n2) + ss(.55, .95, flow) * .75 + .55 * foot * ss(.2, 1.4, n1 + n3 * .5) + .35 * np.clip(n2 - 1, 0, 1), 0, 1)
+    near = np.maximum(ss(ROCKS[0] - 3, ROCKS[0], U) * ss(ROCKS[1] + 3, ROCKS[1], U) * ss(ROCKS[2] + 3, ROCKS[2], np.abs(V)), 0)
+    a = np.where(box, rocks, gravel * (1 - near))
+
+    relief = cut + clod - .045 * marks + rough * mound * .8
+    relief += (1 - mound) * .012 * n3 * earth * ss(HALF - 1, HALF + 1, side) + berm * .02 * noise((H, W), 1.3, 17)
+    n = slopes(relief, du, dv, 1.8)
+    save(n * .5 + .5, "T_Course_Land_N")
+    hollow = np.clip(.5 + 3.2 * (relief - gaussian_filter(relief, 7)) + 4.0 * (relief - gaussian_filter(relief, 1.6)) - .30 * ss(.45, .95, flow) * mound, 0, 1)
+    save(np.dstack([hollow, earth, grass, a]), "T_Course_Land_M")
+    # preview: how it will be lit, over the real slopes
+    whole = slopes(Hh + relief, du, dv, 1.0)
+    c = np.array([.24, .125, .070]) * (.55 + .9 * hollow[..., None])
+    c = c * (1 - .45 * flow[..., None])
+    c = c * (1 - grass[..., None]) + np.array([.20, .165, .08]) * grass[..., None]
+    c = c * earth[..., None] + np.array([.24, .20, .11]) * (1 - earth[..., None])
+    save(shaded(whole, c * 2.0), "preview_land")
+    print(f"land: gullies {cut.min() * 100:.0f} cm, fans {cut.max() * 100:.0f} cm, visible relief {relief.std() * 100:.1f} cm rms")
+
+
+def track():
+    """every wheel that has gone round lately; metres everywhere"""
+    along = LENGTH * np.arange(N * ROWS // 4 * 4) / (N * ROWS)
+    m = len(along)                                                    # 8192 samples of 7.7 cm
+    ph = along / LENGTH * 2 * math.pi
+    across = ((np.arange(N // ROWS) + .5) / (N // ROWS) - .5) * WIDE     # 512 samples of 3.1 cm
+    y = across[:, None].astype(np.float32)
+    r = np.random.default_rng(21)
+    curve = math.pi * RADIUS
+    # the usual line: wide into the curves, over the bank and down to the inside
+    line = np.zeros(m)
+    for s0 in (2 * STRAIGHT, 4 * STRAIGHT + curve):
+        t = (along - s0) / curve
+        line += np.where((t > -.25) & (t < 1.25), 1.3 * np.exp(-((t - .02) / .13) ** 2) - 1.5 * np.exp(-((t - .5) / .22) ** 2) + 1.4 * np.exp(-((t - 1.02) / .15) ** 2), 0)
+    line = gaussian_filter1d(line, 60, mode="wrap")
+    h = np.zeros((len(across), m), np.float32)
+    packed = np.zeros_like(h)
+
+    def wobble(n_lo, n_hi, amp):
+        q = np.zeros(m)
+        for _ in range(7):
+            k = int(r.integers(n_lo, n_hi))
+            q += r.normal(0, amp / 2.6) * np.sin(ph * k + r.uniform(0, 6.3))
+        return q
+    total = 15
+    for k in range(total):
+        late = k / (total - 1)
+        stray = r.normal(0, 1.15) if k % 4 else r.uniform(-4.4, 4.4)
+        c = line * r.uniform(.7, 1.15) + stray + wobble(2, 14, .75) + wobble(14, 50, .16)
+        c = np.clip(c, -4.9, 4.9)
+        # nobody drives the whole lap in one line: a pass comes and goes
+        there = ss(-.5, .35, wobble(3, 24, 1.0) + .25 * late)[None, :]
+        deep = (.40 + .60 * late) * r.uniform(.7, 1.1) * there
+        for s in (-.78, .78):
+            q = (y - (c + s)[None, :].astype(np.float32)) / .135
+            bed = np.exp(-np.abs(q) ** 4) * deep
+            lip = np.exp(-((np.abs(q) - 1.55) / .38) ** 2) * deep
+            h = h * (1 - .62 * bed) - .030 * bed + .014 * lip * (1 + .5 * np.sin(along * 9 + k)[None, :])
+            packed = np.maximum(packed * (1 - .05 * lip), bed)
+    loose = noise(h.shape, (3.0, 1.3), 31, True)
+    lumps = noise(h.shape, (11.0, 5.0), 32, True)
+    patch = noise(h.shape, (40.0, 60.0), 33, True)
+    side = np.abs(y) * np.ones_like(h)
+    out = ss(3.8, 6.2, side + .35 * lumps * .5)
+    gravel = np.clip((.18 + .9 * out + .16 * patch) * (1 - .85 * packed) + .10 * np.clip(lumps, 0, 2), 0, 1)
+    h += (.0055 * loose + .011 * lumps) * (1 - .6 * packed)
+    # swept earth lies higher towards the edges
+    h += .012 * ss(2.5, 5.5, side) * (1 + .4 * patch)
+    # damp: hollows of the washboard, the foot of the jumps, long shady patches
+    damp = .55 * ss(.35, 1.3, patch) + .5 * ss(.6, 1.6, noise(h.shape, (60.0, 22.0), 34, True))
+    for s0, wd, a in ((88, 5, .9), (129, 6, .6), (331, 5, .8), (346, 4, .7), (369, 5, .7), (433, 7, .8), (41, 1.6, .7), (48, 1.6, .8), (55, 1.6, .8), (62, 1.6, .8), (69, 1.6, .7), (76, 1.6, .6)):
+        damp += a * np.exp(-((along - s0) / wd) ** 2)[None, :] * np.exp(-(y / 4.2) ** 2) * np.clip(.8 + .35 * lumps, 0, 1.3)
+    damp = np.clip(damp * (.75 + .5 * packed), 0, 1)
+    fade = 1 - ss(6.2, 7.8, side)
+    h *= fade
+    ds, dd = LENGTH / m, WIDE / len(across)
+    gd, gs = np.gradient(np.hstack([h[:, -4:], h, h[:, :4]]), dd, ds)
+    gd, gs = gd[:, 4:-4], gs[:, 4:-4]
+    n = np.dstack([-gs * .95, -gd * .95, np.ones_like(h)])
+    n /= np.linalg.norm(n, axis=2, keepdims=True)
+    mask = np.dstack([np.clip(.5 + h * 6.5, 0, 1), packed, damp, gravel])
+
+    def rows(a):
+        """a quarter of the lap per row, with a little of the neighbours at both ends"""
+        q = m / ROWS / (N - 2 * PAD)
+        res = np.zeros((N, N, a.shape[2]), np.float32)
+        for i in range(ROWS):
+            x = (i * m / ROWS + (np.arange(N) + .5 - PAD) * q - .5) % m
+            x0 = np.floor(x).astype(int)
+            f = (x - x0)[None, :, None]
+            res[i * N // ROWS:(i + 1) * N // ROWS] = a[:, x0 % m] * (1 - f) + a[:, (x0 + 1) % m] * f
+        return res
+    save(rows(n) * .5 + .5, "T_Course_Track_N")
+    save(rows(mask), "T_Course_Track_M")
+    c = np.array([.25, .135, .078]) * (.62 + .75 * mask[..., :1]) * (1 - .5 * damp[..., None])
+    save(shaded(n, c * 2.1)[:, :2048], "preview_track")
+    print(f"track: ruts {h.min() * 100:.1f} .. {h.max() * 100:.1f} cm")
+
+
+if __name__ == "__main__":
+    os.makedirs(OUT, exist_ok=True)
+    if "track" not in sys.argv[1:]:
+        land()
+    if "land" not in sys.argv[1:]:
+        track()

@@ -1,9 +1,15 @@
-"""Imports the props of the jeep course (gate, tyre stacks, arrow; Tools/out/jeep) and makes the materials of the course.
+"""Imports what belongs to the jeep course (gate and arrow boards from Tools/out/jeep; maps, tyre stacks, gravel, stones and clods from
+Tools/out/course) and makes its materials.
 
-    UnrealEditor-Cmd.exe SpeedSeatFlight.uproject -ExecutePythonScript=Content/Python/import_course.py
+    python Tools/make_course_textures.py; blender -b -P Tools/build_course_props.py; blender -b -P Tools/build_jeep.py
+    python Tools/dev/ssf.py py Content/Python/import_course.py          (SSF_COURSE=material: only the material of the ground)
 
-Everything goes to /Game/Flight/Jeep/Kit, which holds nothing else and is emptied first; the car is import_jeep.py.
+Everything goes to /Game/Flight/Jeep/Course, which holds nothing else and is emptied first; the car is import_jeep.py. A running game keeps
+the files it shows open, so try things in a folder of your own: SSF_KIT=Trial here and for the test scene, -dpcvars=ssf.CourseKit=Trial for the game.
+The ground of the course ends in the look of the landscape: M_JeepCourse contains the landscape's own shader (ground_node() in
+build_level.py), so run this again after a change there.
 """
+import glob
 import os
 import time
 import traceback
@@ -12,14 +18,19 @@ import unreal
 
 import build_level as B
 
-DEST = "/Game/Flight/Jeep/Kit"
+DEST = "/Game/Flight/Jeep/" + os.environ.get("SSF_KIT", "Course")
 SRC = os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir()), "Tools", "out", "jeep")
+OWN = os.path.join(os.path.dirname(SRC), "course")
+FILES = os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_content_dir()), *DEST.split("/")[2:])
 MEL, EAL, AT, P = unreal.MaterialEditingLibrary, unreal.EditorAssetLibrary, unreal.AssetToolsHelpers.get_asset_tools(), unreal.MaterialProperty
 MUL, ADD, SUB = unreal.MaterialExpressionMultiply, unreal.MaterialExpressionAdd, unreal.MaterialExpressionSubtract
 C1, C2, C3, C4 = (getattr(unreal.CustomMaterialOutputType, f"CMOT_FLOAT{k}") for k in range(1, 5))
 
 LODS = {   # share of the triangles and screen size of LOD 0, 1, 2, ...
-    "Gate": ((1.0, 1.0), (0.35, 0.30), (0.10, 0.08)), "TyreStack": ((1.0, 1.0), (0.30, 0.10), (0.08, 0.03)), "Arrow": ((1.0, 1.0), (0.30, 0.10)),
+    "Jeep_Gate": ((1.0, 1.0), (0.35, 0.30), (0.10, 0.08)), "Jeep_Arrow": ((1.0, 1.0), (0.30, 0.10)),
+    "Course_Tyres_A": ((1.0, 1.0), (0.30, 0.16), (0.08, 0.05)), "Course_Tyres_B": ((1.0, 1.0), (0.30, 0.16), (0.08, 0.05)), "Course_Tyres_C": ((1.0, 1.0), (0.30, 0.16), (0.08, 0.05)),
+    "Course_Gravel_A": ((1.0, 1.0), (0.45, 0.12), (0.20, 0.06)), "Course_Gravel_B": ((1.0, 1.0), (0.45, 0.12), (0.20, 0.06)),
+    "Course_Stones": ((1.0, 1.0), (0.30, 0.07), (0.10, 0.025)), "Course_Clods": ((0.8, 1.0), (0.25, 0.09), (0.08, 0.035)),
 }
 
 
@@ -36,8 +47,10 @@ def import_file(path, options=None):
     return unreal.load_asset(f"{DEST}/{os.path.splitext(os.path.basename(path))[0]}")
 
 
-def picture(name, linear=False, normal=False, clamp=""):
-    t = import_file(os.path.join(SRC, name + ".png"))
+def picture(name, linear=False, normal=False, clamp="", src=None, fine=False):
+    t = import_file(os.path.join(src or SRC, name + ".png"))
+    if fine:       # four masks that have nothing to do with each other
+        t.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_BC7)
     if normal:
         t.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_NORMALMAP)
     if linear or normal:
@@ -54,6 +67,9 @@ def material(name):
 
 def done(m):
     B.finish(m)
+    # waits for the shaders; a material that does not compile shows a checkerboard in the game and says so only in the log
+    if MEL.get_statistics(m).num_pixel_shader_instructions <= 0:
+        raise RuntimeError(f"{m.get_name()} does not compile, see 'Failed to compile' in the log")
     return m
 
 
@@ -120,52 +136,244 @@ def painted(name, T):
     return done(m)
 
 
-def course(name, T):
-    """Vertex colour: R = the track with its ruts, G = boulders, B = heaped earth, A = cover: towards 0 the earth thins out in patches and
-    the landscape below shows, whatever it looks like. Second UV: along the track and across it (T_Jeep_Track)."""
-    m = material(name)
-    wp = B.expr(m, unreal.MaterialExpressionWorldPosition, -2200, 0)
-    vc = B.expr(m, unreal.MaterialExpressionVertexColor, -1600, 1500)
-    ground = lambda asset: unreal.load_asset(f"/Game/Flight/Textures/{asset}")      # noqa: E731
+# U = east, V = south, S along the track, D across it (+ = outside), as in JeepCourseShape.h; metres. Every map is read once over the whole
+# course (Tools/make_course_textures.py), scanned surfaces give the grain. SSF_LOW: Niedrig.
+COURSE_HLSL = """
+struct FEarth
+{
+    SamplerState S; float D; float2 c, cx, cy, q, qx, qy;
+    float L(float3 a) { return dot(a, float3(0.3, 0.59, 0.11)); }
+    float3 Mean(Texture2D t) { return max(t.SampleLevel(S, float2(0.5, 0.5), 12).rgb, 0.004); }
+    // a scanned surface as ratio to its mean (a) and slope (n): near one size, further away a turned, larger copy of it
+    void Get(Texture2D T, Texture2D NT, float tile, float far_, out float3 a, out float2 n)
+    {
+        float3 m = Mean(T); a = 1; n = 0;
+        float fn = 1 - smoothstep(14.0, 55.0, D), ff = 1 - smoothstep(160.0, 420.0, D);
+#if SSF_LOW
+        if (D < 120.0) { fn = 1 - smoothstep(35.0, 120.0, D); a = lerp(a, T.SampleGrad(S, c / tile, cx / tile, cy / tile).rgb / m, fn); n = (NT.SampleGrad(S, c / tile, cx / tile, cy / tile).rg * 2 - 1) * fn; }
+#else
+        if (D < 420.0) { a = lerp(a, T.SampleGrad(S, q / far_, qx / far_, qy / far_).rgb / m, ff * 0.8); n = mul(NT.SampleGrad(S, q / far_, qx / far_, qy / far_).rg * 2 - 1, float2x2(0.799, -0.602, 0.602, 0.799)) * ff * 0.8; }
+        if (D < 55.0) { float3 b = T.SampleGrad(S, c / tile, cx / tile, cy / tile).rgb / m; a = lerp(a, b * lerp(1.0.xxx, a, 0.5), fn); n = lerp(n, (NT.SampleGrad(S, c / tile, cx / tile, cy / tile).rg * 2 - 1) + n * 0.5, fn); }
+#endif
+        // the pale stones of the scans would look like spots of paint: what is brighter than the earth is held back
+        float l = L(a); a = clamp(a * (l > 1.0 ? (1 + (l - 1) / (1 + 1.0 * (l - 1))) / l : 1), 0.05, 2.0);
+    }
+};
+OutN = normalize(VN); OutR = 0.92;
+if (Cov < 0.004) return 0;
+FEarth E; E.S = View.MaterialTextureBilinearWrapedSampler; E.D = Dist * 0.01;
+float3 wp = LWCToFloat(P) * 0.01;
+float2 c = float2(wp.y - EAST, NORTH - wp.x), cx = float2(PX.y, -PX.x) * 0.01, cy = float2(PY.y, -PY.x) * 0.01;
+E.c = c; E.cx = cx; E.cy = cy;
+float2x2 R1 = float2x2(0.799, -0.602, 0.602, 0.799);
+E.q = mul(R1, c) + 17.0; E.qx = mul(R1, cx); E.qy = mul(R1, cy);
+// ---- place along and across the track
+float along, across; float2 dir, outw;
+if (abs(c.x) > STRAIGHT)
+{
+    float2 r = c - float2(sign(c.x) * STRAIGHT, 0); float l = max(length(r), 0.1);
+    across = l - RADIUS; outw = r / l; dir = float2(-outw.y, outw.x);
+    along = c.x > 0 ? 2 * STRAIGHT + atan2(r.x, -r.y) * RADIUS : 4 * STRAIGHT + 3.14159265 * RADIUS + atan2(-r.x, r.y) * RADIUS;
+}
+else if (c.y < 0) { along = c.x + STRAIGHT; across = -c.y - RADIUS; dir = float2(1, 0); outw = float2(0, -1); }
+else { along = 3 * STRAIGHT - c.x + 3.14159265 * RADIUS; across = c.y - RADIUS; dir = float2(-1, 0); outw = float2(0, 1); }
+float2 tx = float2(dot(cx, dir), dot(cx, outw)), ty = float2(dot(cy, dir), dot(cy, outw));
+float side = abs(across);
+// ---- its own maps
+float2 lu = c / float2(LANDU, LANDV) + 0.5;
+float4 lm = LandM.SampleGrad(E.S, lu, cx / float2(LANDU, LANDV), cy / float2(LANDU, LANDV));
+float2 ln = LandN.SampleGrad(E.S, lu, cx / float2(LANDU, LANDV), cy / float2(LANDU, LANDV)).rg * 2 - 1;
+float4 tm = float4(0.5, 0, 0, 0); float2 tn = 0;
+if (side < 7.9)
+{
+    float t = along / LENGTH * 4.0, row = min(floor(t), 3.0);
+    float2 k = float2(4.0 / LENGTH * KEEP, 1.0 / WIDE / 4.0);
+    float2 uv = float2((1 - KEEP) * 0.5 + (t - row) * KEEP, (row + across / WIDE + 0.5) / 4.0);
+    tm = TrkM.SampleGrad(E.S, uv, tx * k, ty * k);
+    float2 n = TrkN.SampleGrad(E.S, uv, tx * k, ty * k).rg * 2 - 1;
+    tn = dir * n.x + outw * n.y;
+}
+float on = 1 - smoothstep(5.2, 7.2, side + (tm.r - 0.5) * 1.5 + (lm.r - 0.5));       // the track proper
+bool field = c.x > 42.0 && c.x < 84.0 && abs(c.y) < 27.0;
+float rock = field ? lm.a : 0, gravel = lerp(field ? 0 : lm.a, tm.a, on), packed = tm.g * on, damp = tm.b * on, hollow = lerp(lm.r, tm.r, on);
+float4 m1 = Macro.SampleGrad(E.S, c / 47.0, cx / 47.0, cy / 47.0), m2 = Macro.SampleGrad(E.S, E.q / 173.0, E.qx / 173.0, E.qy / 173.0);
+float dry = saturate(0.5 + (m1.b - 0.35) * 0.9 + (m2.b - 0.35) * 1.1);
+// ---- the grain
+float3 a; float2 n;
+E.Get(LatT, LatN, 1.9, 5.7, a, n);
+a = max(lerp(1.0.xxx, a, 1.25), 0.05); n *= 1.15;
+#if !SSF_LOW
+float crumbly = saturate(1 - packed * 1.6) * lerp(1.0, 0.55, on);
+if (crumbly > 0.02)
+{
+    float3 b; float2 bn; E.Get(CloT, CloN, 1.55, 4.7, b, bn);
+    float w = smoothstep(0.25, 0.75, crumbly + (E.L(b) - 1) * 0.35);
+    a = lerp(a, b, w); n = lerp(n, bn * 1.25, w);
+}
+// the treads of the last tyres, only where one has pressed the earth
+if (packed > 0.10 && E.D < 28.0)
+{
+    float foot = max(length(tx), length(ty)), w = smoothstep(0.12, 0.55, packed + (m1.r - 0.5) * 0.5) * saturate(1.6 - foot / 0.022) * (1 - smoothstep(16.0, 28.0, E.D));
+    float t = along / 0.092 + abs(frac(across / 0.235) - 0.5) * 1.5, bar = sin(6.2832 * t) * saturate(0.4 + E.L(a) * 0.6);
+    n = n * (1 - 0.35 * w) + dir * cos(6.2832 * t) * 0.42 * w; a *= 1 + 0.16 * bar * w;
+}
+#endif
+float3 earth = lerp(float3(0.178, 0.103, 0.066), float3(0.262, 0.172, 0.115), dry);
+earth = lerp(earth, float3(0.165, 0.093, 0.060), packed * 0.55);
+earth = lerp(earth, float3(0.088, 0.050, 0.034), damp * 0.85);
+float3 col = earth * lerp(E.L(a).xxx, a, 0.5);
+float rough = lerp(0.95, 0.58, damp * 0.9);
+// ---- stones on top: they stand out of the earth, so the brightest of the scan come first
+if (gravel > 0.03)
+{
+    float3 b; float2 bn; E.Get(RkyT, RkyN, 2.3, 6.1, b, bn);
+    float w = smoothstep(0.42, 0.78, gravel * 0.85 + (E.L(b) - 1) * 0.42);
+    float3 g = lerp(earth * 1.05, float3(0.215, 0.158, 0.115), 0.5) * lerp(E.L(b).xxx, b, 0.6);
+    col = lerp(col, g, w); n = lerp(n, bn * 1.2, w); rough = lerp(rough, 0.86, w);
+}
+if (rock > 0.02)
+{
+    float3 b; float2 bn; E.Get(RokT, RokN, 3.1, 7.9, b, bn);
+    float w = smoothstep(0.35, 0.65, rock + (E.L(b) - 1) * 0.3);
+    col = lerp(col, float3(0.175, 0.128, 0.094) * b * lerp(0.7, 1.2, dry), w); n = lerp(n, bn * 1.3, w); rough = lerp(rough, 0.85, w);
+}
+if (lm.b * (1 - on) > 0.02)
+{
+    float3 b; float2 bn; E.Get(GraT, GraN, 2.0, 5.3, b, bn);
+    float w = smoothstep(0.30, 0.85, lm.b * (1 - on) * (1 - rock) * 0.85 + (E.L(b) - 1) * 0.60);
+    col = lerp(col, lerp(float3(0.155, 0.118, 0.060), float3(0.245, 0.190, 0.108), dry) * lerp(E.L(b).xxx, b, 0.5), w); n = lerp(n, bn, w);
+}
+// light does not reach the bottom of ruts and gullies
+col *= lerp(1.0, clamp(0.35 + 1.3 * hollow, 0.35, 1.35), 0.85);
+float2 s = lerp(ln, tn, on) + n * 0.75 * (1 - smoothstep(60.0, 400.0, E.D) * 0.6);
+OutN = normalize(normalize(VN) + float3(-s.y, s.x, 0));
+OutR = rough;
+return saturate(col);
+"""
+SHAPE = {"NORTH": "600.0", "EAST": "(-1640.0)", "STRAIGHT": "80.0", "RADIUS": "50.0", "LENGTH": "634.159265", "WIDE": "16.0", "KEEP": "0.96875", "LANDU": "312.0", "LANDV": "180.0"}
 
-    def world(asset, tile, y, normal=False):
-        return B.sample(m, ground(asset), code(m, C2, f"return P.xy / {tile:.1f};", -1900, y, P=wp), -1600, y, normal=normal)
-    ruts = coords(m, 1, -1900, 100)
-    td, tn = B.sample(m, T["T_Jeep_Track_D"], ruts, -1600, 100), B.sample(m, T["T_Jeep_Track_N"], ruts, -1600, 300, normal=True)
-    soil, soil_n = world("red_laterite_soil_stones_diff_2k", 420.0, 500), world("red_laterite_soil_stones_nor_gl_2k", 420.0, 700, True)
-    wide = world("red_laterite_soil_stones_diff_2k", 2630.0, 900)
-    rock, rock_n = world("rock_face_03_diff_2k", 500.0, 1100), world("rock_face_03_nor_gl_2k", 500.0, 1300, True)
-    # the ruts end in a ragged line: the relief of the picture shifts the border
-    mask = code(m, C1, "return smoothstep(.25, .75, V.r + (H - .55) * .9 * (1 - V.r) * V.r * 4);", -1200, 100, V=vc, H=(td, "A"))
-    base = code(m, C3, """float grey = dot(S, float3(.3, .6, .1)), big = dot(W, float3(.3, .6, .1));
-float3 s = lerp(grey.xxx, S, .40) * lerp(.70, 1.35, saturate(big * 5)) * float3(2.1, 2.2, 1.75);
-float3 k = min(K, .46);
-float3 t = lerp(dot(k, float3(.3, .6, .1)).xxx, k, .38) * lerp(.72, 1.22, saturate(big * 5)) * float3(1.02, .96, .80);
-float3 r = lerp(dot(R, float3(.3, .6, .1)).xxx, R, .3) * float3(.72, .64, .55);
-return lerp(lerp(s, t, M), r, V.g);""", -800, 100, S=(soil, "RGB"), W=(wide, "RGB"), K=(td, "RGB"), R=(rock, "RGB"), M=mask, V=vc)
-    B.out(m, base, P.MP_BASE_COLOR)
-    B.out(m, code(m, C3, "float3 a = lerp(lerp(S, K, M), R, V.g); return normalize(float3(a.xy, max(a.z, .2)));", -800, 500, S=(soil_n, "RGB"), K=(tn, "RGB"), R=(rock_n, "RGB"), M=mask, V=vc), P.MP_NORMAL)
-    m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MASKED)
-    edge = code(m, C1, "float n = lerp(dot(S, float3(.3, .6, .1)) * 2.2, dot(W, float3(.3, .6, .1)) * 2.2, .55); return saturate((A * 1.9 - .45 - saturate(n)) * 3.0 + .5);", -800, 900,
-                S=(soil, "RGB"), W=(wide, "RGB"), A=(vc, "A"))
-    # full cover never gets holes
-    edge = code(m, C1, "return max(E, saturate(A * 8 - 7));", -600, 900, E=edge, A=(vc, "A"))
-    dither = B.expr(m, unreal.MaterialExpressionMaterialFunctionCall, -400, 900)
-    dither.set_material_function(unreal.load_asset("/Engine/Functions/Engine_MaterialFunctions02/Utility/DitherTemporalAA"))
-    if not MEL.connect_material_expressions(edge, "", dither, "Alpha Threshold"):
-        raise RuntimeError("course: cannot connect the dither")
-    B.out(m, dither, P.MP_OPACITY_MASK)
-    B.out(m, B.const(m, 0.93, -400, 700), P.MP_ROUGHNESS)
-    B.out(m, B.const(m, 0.18, -400, 800), P.MP_SPECULAR)
+
+def ground_input(m, x, y):
+    """the inputs both shaders share, as in landscape_material()"""
+    wp = B.expr(m, unreal.MaterialExpressionWorldPosition, x, y)
+    rel = B.expr(m, unreal.MaterialExpressionWorldPosition, x, y + 200)
+    rel.set_editor_property("world_position_shader_offset", unreal.WorldPositionIncludedOffsets.WPT_CAMERA_RELATIVE)
+    ddx, ddy = B.expr(m, unreal.MaterialExpressionDDX, x + 200, y + 200), B.expr(m, unreal.MaterialExpressionDDY, x + 200, y + 300)
+    MEL.connect_material_expressions(rel, "", ddx, "")
+    MEL.connect_material_expressions(rel, "", ddy, "")
+    return {"P": (wp, ""), "VN": (B.expr(m, unreal.MaterialExpressionVertexNormalWS, x, y + 400), ""), "PX": (ddx, ""), "PY": (ddy, ""),
+            "Dist": (B.expr(m, unreal.MaterialExpressionPixelDepth, x, y + 500), "")}
+
+
+def shader(m, name, text, ins, textures, y):
+    """HLSL with the outputs colour, OutN (world normal) and OutR (roughness); textures: name -> (asset, sampler type)"""
+    c = B.expr(m, unreal.MaterialExpressionCustom, -600, y)
+    c.set_editor_property("output_type", C3)
+    c.set_editor_property("description", name)
+    c.set_editor_property("code", text)
+    outs = []
+    for n, k in (("OutN", C3), ("OutR", C1)):
+        o = unreal.CustomOutput()
+        o.set_editor_property("output_name", n)
+        o.set_editor_property("output_type", k)
+        outs.append(o)
+    c.set_editor_property("additional_outputs", outs)
+    ins = dict(ins)
+    for k, (n, (t, kind)) in enumerate(textures.items()):
+        if not t:
+            raise RuntimeError(f"{name}: texture {n} is missing")
+        e = B.expr(m, unreal.MaterialExpressionTextureObject, -1300, y + k * 90)
+        e.set_editor_property("texture", t)
+        e.set_editor_property("sampler_type", getattr(unreal.MaterialSamplerType, "SAMPLERTYPE_" + kind))
+        ins[n] = (e, "")
+    pins = []
+    for n in ins:
+        i = unreal.CustomInput()
+        i.set_editor_property("input_name", n)
+        pins.append(i)
+    c.set_editor_property("inputs", pins)
+    for n, (e, o) in ins.items():
+        if not MEL.connect_material_expressions(e, o, c, n):
+            raise RuntimeError(f"{name}: cannot connect {n}")
+    return c
+
+
+def course(name, T):
+    """The earth of the course (COURSE_HLSL) over the landscape's own shader: T_Course_Land_M.g says how much of the earth lies here, and where
+    it thins out the mesh looks exactly like the landscape next to it. Opaque: nothing dithered, no edge."""
+    t = B.load_shared()["t"]
+    m = material(name)
+    m.set_editor_property("tangent_space_normal", False)
+    ins = ground_input(m, -2600, 0)
+    wp = ins["P"][0]
+    scan = lambda folder, q, c: unreal.load_asset(f"/Game/Fab/Megascans/Surfaces/{folder}_{q}/Medium/{q}_tier_2/Textures/T_{q}_2K_{c}")      # noqa: E731
+    rocky = ("Desert_Outback_Ground_Dirt_Rocky_09", "xisbchvs")
+    # how much earth: the map, torn by the stones of the gravel scan
+    cuv = code(m, C2, f"float3 w = LWCToFloat(P) * 0.01; return float2((w.y - {SHAPE['EAST']}) / {SHAPE['LANDU']}, ({SHAPE['NORTH']} - w.x) / {SHAPE['LANDV']}) + 0.5;", -2200, -600, P=wp)
+    lm = B.wsample(m, T["T_Course_Land_M"], cuv, -1900, -600)
+    brk = B.wsample(m, scan(*rocky, "B"), code(m, C2, "return LWCToFloat(P).xy / 310.0;", -2200, -400, P=wp), -1900, -400)
+    cov = code(m, C1, "float n = saturate(dot(B, float3(0.3, 0.59, 0.11)) * 2.6) - 0.5; return smoothstep(0.30, 0.74, G + n * 0.75 * saturate(4.0 * G * (1.0 - G) + 0.05));", -1500, -500, G=(lm, "G"), B=(brk, "RGB"))
+    ins["Cov"] = (cov, "")
+    N_, C_, L_ = "NORMAL", "COLOR", "LINEAR_COLOR"
+    peb = lambda a: unreal.load_asset(f"/Game/Flight/Textures/{a}")      # noqa: E731
+    tex = {"LandN": (T["T_Course_Land_N"], N_), "LandM": (T["T_Course_Land_M"], L_), "TrkN": (T["T_Course_Track_N"], N_), "TrkM": (T["T_Course_Track_M"], L_),
+           "LatT": (peb("red_laterite_soil_stones_diff_2k"), C_), "LatN": (peb("red_laterite_soil_stones_nor_gl_2k"), N_),
+           "CloT": (scan("Soil", "olxjG0", "B"), C_), "CloN": (scan("Soil", "olxjG0", "N"), N_), "RkyT": (scan(*rocky, "B"), C_), "RkyN": (scan(*rocky, "N"), N_),
+           "GraT": (t["dry_d"], C_), "GraN": (t["dry_n"], N_), "RokT": (t["rock_d"], C_), "RokN": (t["rock_n"], N_), "Macro": (t["macro"], L_)}
+    # the landscape, exactly as landscape_material() feeds it, left out where the earth covers it
+    shifted = B.op(m, SUB, B.mask(m, wp, "rg", -2250, 1500), B.const(m, (t["x0"], t["x0"]), -2250, 1580), -2100, 1500)
+    muv = B.op(m, unreal.MaterialExpressionDivide, shifted, B.const(m, t["extent"], -2100, 1580), -1950, 1500)
+    cm, ms, gc = (B.wsample(m, t[k], muv, -1700, 1500 + 200 * i) for i, k in enumerate(("colormap", "masks", "groundcover")))
+    lin = dict(ins, Cm=(cm, "RGB"), CmA=(cm, "A"), Ms=(ms, "RGB"), MsA=(ms, "A"), Gc=(gc, "RGB"), GcA=(gc, "A"))
+    defs = "".join(f"#undef {k}\n#define {k} {v}\n" for k, v in SHAPE.items())
+    done_ = {}
+    for low in (0, 1):
+        head = f"#undef SSF_LOW\n#define SSF_LOW {low}\n"
+        e = shader(m, f"Course {low}", head + defs + COURSE_HLSL + "".join(f"#undef {k}\n" for k in SHAPE), ins, tex, 3000 + 2500 * low)
+        g = B.ground_node(m, t, lin, low, 8000 + 2500 * low)      # the landscape's own node, so that a change there arrives here
+        g.set_editor_property("code", "OutN = normalize(VN); OutR = 0.92; if (Cov > 0.996) return 0;\n" + g.get_editor_property("code"))
+        for o in ("return", "OutN", "OutR"):
+            q = B.expr(m, unreal.MaterialExpressionLinearInterpolate, -300, 3000 + 2500 * low)
+            MEL.connect_material_expressions(g, o, q, "A")
+            MEL.connect_material_expressions(e, o, q, "B")
+            MEL.connect_material_expressions(cov, "", q, "Alpha")
+            done_[o, low] = q
+    for o, p in (("return", P.MP_BASE_COLOR), ("OutN", P.MP_NORMAL), ("OutR", P.MP_ROUGHNESS)):
+        B.out(m, B.qswitch(m, done_[o, 0], done_[o, 1], 0, 0), p)
+    B.out(m, B.const(m, 0.3, 0, 400), P.MP_SPECULAR)
+    return done(m)
+
+
+def loose(name, T):
+    """gravel, stones, clods, tyres: vertex colour with the grain of a scan, earth where its alpha says so; each one a little different"""
+    m = material(name)
+    m.set_editor_property("used_with_instanced_static_meshes", True)
+    vc = B.expr(m, unreal.MaterialExpressionVertexColor, -1200, 0)
+    t = B.sample(m, unreal.load_asset("/Game/Fab/Megascans/Surfaces/Soil_olxjG0/Medium/olxjG0_tier_2/Textures/T_olxjG0_2K_B"), coords(m, 0, -1500, 300, 2.0), -1200, 300)
+    n = B.sample(m, unreal.load_asset("/Game/Fab/Megascans/Surfaces/Soil_olxjG0/Medium/olxjG0_tier_2/Textures/T_olxjG0_2K_N"), coords(m, 0, -1500, 600, 2.0), -1200, 600, normal=True)
+    rnd = B.expr(m, unreal.MaterialExpressionPerInstanceRandom, -1200, 900)
+    tx = B.expr(m, unreal.MaterialExpressionTextureObject, -1500, 1100)
+    tx.set_editor_property("texture", unreal.load_asset("/Game/Fab/Megascans/Surfaces/Soil_olxjG0/Medium/olxjG0_tier_2/Textures/T_olxjG0_2K_B"))
+    B.out(m, code(m, C3, """float3 w = float3(.3, .59, .11);
+float g = clamp(dot(T, w) / max(dot(Tx.SampleLevel(TxSampler, float2(.5, .5), 12).rgb, w), .004), .35, 1.7);
+float e = saturate((A * 1.35 + (g - 1) * .5 - .35) * 1.5);
+return lerp(C * lerp(.75, 1.2, saturate(g * .6)), float3(.240, .152, .100) * g, e * .85) * lerp(.85, 1.2, R);""", -600, 0, T=(t, "RGB"), C=vc, A=(vc, "A"), R=rnd, Tx=tx), P.MP_BASE_COLOR)
+    B.out(m, code(m, C3, "return normalize(float3(N.xy * .7, N.z));", -600, 600, N=(n, "RGB")), P.MP_NORMAL)
+    B.out(m, code(m, C1, "return lerp(.72, .95, saturate(A * 1.5));", -600, 300, A=(vc, "A")), P.MP_ROUGHNESS)
+    B.out(m, B.const(m, 0.25, -600, 400), P.MP_SPECULAR)
     return done(m)
 
 
 def stone(name):
     """scattered along the track: a scanned boulder, small, in the colour of the earth"""
     m = material(name)
+    m.set_editor_property("used_with_instanced_static_meshes", True)
     root = "/Game/Fab/Megascans/3D/Tundra_Icelandic_Rock_Boulder_Volcanic_Medium_32_yibmaat/Medium/SM_yibmaat_tier_2/Textures/T_yibmaat_2k_"
     t = B.sample(m, unreal.load_asset(root + "B"), None, -900, 0)
-    B.out(m, code(m, C3, "return dot(T, float3(.3, .6, .1)) * float3(2.6, 1.95, 1.40) + float3(.05, .03, .015);", -500, 0, T=(t, "RGB")), P.MP_BASE_COLOR)
+    tx = B.expr(m, unreal.MaterialExpressionTextureObject, -900, 700)
+    tx.set_editor_property("texture", unreal.load_asset(root + "B"))
+    B.out(m, code(m, C3, """float3 w = float3(.3, .59, .11);
+return clamp(dot(T, w) / max(dot(Tx.SampleLevel(TxSampler, float2(.5, .5), 12).rgb, w), .004), .3, 1.8) * float3(.230, .165, .118);""", -500, 0, T=(t, "RGB"), Tx=tx), P.MP_BASE_COLOR)
     B.out(m, B.sample(m, unreal.load_asset(root + "N"), None, -900, 300, normal=True), P.MP_NORMAL, "RGB")
     B.out(m, B.const(m, 0.9, -500, 400), P.MP_ROUGHNESS)
     B.out(m, B.const(m, 0.2, -500, 500), P.MP_SPECULAR)
@@ -256,7 +464,7 @@ def main():
                 mesh.set_material(i, slots[key])
             else:
                 unreal.log_error(f"[course] {name}: no material for slot {key}")
-        steps = LODS.get(name.replace("SM_Jeep_", ""))
+        steps = LODS.get(name[3:])
         if steps:
             r = unreal.StaticMeshReductionOptions()
             r.auto_compute_lod_screen_size = False

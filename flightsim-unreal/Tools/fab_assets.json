@@ -575,6 +575,23 @@
   ]
  },
  {
+  "listing": "8f29c375-0294-4682-a264-aba5c156c039",
+  "title": "Desert Outback Ground Dirt Rocky 09",
+  "type": "material",
+  "url": "https://www.fab.com/listings/8f29c375-0294-4682-a264-aba5c156c039",
+  "tier": "mid",
+  "seller": "Quixel Megascans",
+  "plugins": [],
+  "skeletal": [],
+  "files": [
+   "Fab/Megascans/Surfaces/Desert_Outback_Ground_Dirt_Rocky_09_xisbchvs/Medium/xisbchvs_tier_2/Materials/MI_xisbchvs.uasset",
+   "Fab/Megascans/Surfaces/Desert_Outback_Ground_Dirt_Rocky_09_xisbchvs/Medium/xisbchvs_tier_2/Textures/T_xisbchvs_2K_B.uasset",
+   "Fab/Megascans/Surfaces/Desert_Outback_Ground_Dirt_Rocky_09_xisbchvs/Medium/xisbchvs_tier_2/Textures/T_xisbchvs_2K_N.uasset",
+   "Fab/Megascans/Surfaces/Desert_Outback_Ground_Dirt_Rocky_09_xisbchvs/Medium/xisbchvs_tier_2/Textures/T_xisbchvs_2K_ORM.uasset"
+  ],
+  "meshes": []
+ },
+ {
   "listing": "823c168e-17da-4d93-91f6-59bf40b5d8d3",
   "title": "Fallen Tree",
   "type": "3d-model",
@@ -1039,6 +1056,23 @@
    "Fab/Megascans/Surfaces/Rippled_Lava_Rock_vlzheg0n/Medium/vlzheg0n_tier_2/Textures/T_vlzheg0n_2K_B.uasset",
    "Fab/Megascans/Surfaces/Rippled_Lava_Rock_vlzheg0n/Medium/vlzheg0n_tier_2/Textures/T_vlzheg0n_2K_N.uasset",
    "Fab/Megascans/Surfaces/Rippled_Lava_Rock_vlzheg0n/Medium/vlzheg0n_tier_2/Textures/T_vlzheg0n_2K_ORM.uasset"
+  ],
+  "meshes": []
+ },
+ {
+  "listing": "e5fa88e1-4cb6-46c3-8b4f-1c75ea58ce82",
+  "title": "Soil",
+  "type": "material",
+  "url": "https://www.fab.com/listings/e5fa88e1-4cb6-46c3-8b4f-1c75ea58ce82",
+  "tier": "mid",
+  "seller": "Quixel Megascans",
+  "plugins": [],
+  "skeletal": [],
+  "files": [
+   "Fab/Megascans/Surfaces/Soil_olxjG0/Medium/olxjG0_tier_2/Materials/MI_olxjG0.uasset",
+   "Fab/Megascans/Surfaces/Soil_olxjG0/Medium/olxjG0_tier_2/Textures/T_olxjG0_2K_B.uasset",
+   "Fab/Megascans/Surfaces/Soil_olxjG0/Medium/olxjG0_tier_2/Textures/T_olxjG0_2K_N.uasset",
+   "Fab/Megascans/Surfaces/Soil_olxjG0/Medium/olxjG0_tier_2/Textures/T_olxjG0_2K_ORM.uasset"
   ],
   "meshes": []
  },
