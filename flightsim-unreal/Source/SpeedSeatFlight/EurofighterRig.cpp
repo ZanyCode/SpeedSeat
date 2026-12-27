@@ -352,7 +352,7 @@ void UEurofighterRig::DrawScreen(int32 I, const FJetModel& M)
 		auto Row = [&](float Y, const TCHAR* K, const TCHAR* V, const FLinearColor& Col) { ScreenText(C, K, 36, Y, 26, White); ScreenText(C, V, 476, Y, 28, Col, 2); };
 		const float G = M.GearActual;
 		Row(372, TEXT("FAHRWERK"), G > 0.99f ? TEXT("AUS") : G < 0.01f ? TEXT("EIN") : TEXT("LÄUFT"), G > 0.01f && G < 0.99f ? Yellow : Green);
-		Row(414, TEXT("LUFTBREMSE"), M.AirbrakeActual > 0.02f ? TEXT("AUS") : TEXT("EIN"), M.AirbrakeActual > 0.02f ? Yellow : Green);
+		Row(414, TEXT("LUFTBREMSE"), M.AirbrakeActual > 0.02f ? TEXT("OFFEN") : TEXT("ZU"), M.AirbrakeActual > 0.02f ? Yellow : Green);
 		Row(456, TEXT("NACHBRENNER"), M.Afterburner > 0.05f ? TEXT("AN") : TEXT("AUS"), M.Afterburner > 0.05f ? Yellow : Green);
 	}
 	Pen.Flush(C);
