@@ -126,6 +126,13 @@ def heavy(what):
     return what.startswith("shots") and not re.search(r"gfx[01]\b", what)
 
 
+def starving(what, running, before):
+    """Games fit into one place more than studios. While a studio has been waiting for minutes, new games therefore leave
+    places free for it: otherwise game followed game, and studios waited 12 times as long as games."""
+    game = lambda w: w.startswith(("shots", "run"))
+    return game(what) and sum(game(r["what"]) for r in running) >= 2 and any(w["what"] == "studio" and time.time() - w["since"] > 120 for w in before)
+
+
 def room(what, running):
     """is there a place for one more editor or game? Games are short and mostly use the graphics card, so one may run on top"""
     if heavy(what) and sum(heavy(r["what"]) for r in running) >= HEAVY:
@@ -160,6 +167,8 @@ def acquire(what, alone=False):
                 free = not any(r["what"].startswith("compile") or r["alone"] for r in running)
             else:
                 free = room(what, running) and not compiling and not any(r["alone"] for r in running) and not any(w["alone"] and time.time() - w["since"] > PATIENCE or w["what"] == "compile" or not w["alone"] and not w["what"].startswith("compile") and room(w["what"], running) for w in before)      # first come, first served
+            if free and starving(what, running, before):
+                free = False
             if what.startswith(("shots", "run", "bench")) and map_is_being_saved():
                 free = False
             if free:
