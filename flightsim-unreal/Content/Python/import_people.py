@@ -1,0 +1,204 @@
+"""The people (Tools/build_people.py) in the game: textures, material, meshes with four LODs. Called by kit.py; alone:
+python Tools/dev/ssf.py py Content/Python/import_people.py     (environment SSF_ONLY=person_walk,... or crew)
+
+Every person has one texture pair and one material instance of M_People: T_<name>_C = colour, alpha = cut out (hair, brows), T_<name>_N = normal
+(red, green) and shade (blue). Vertex colour: red = top, green = trousers or skirt (both coloured by the instance, the texture's mean there
+is 0.5), blue = skin, alpha = roughness. Custom data of an instance: 0-2 skin, 3-5 top, 6-8 lower part, linear; negative = the person's own.
+"""
+import glob
+import json
+import os
+
+import unreal
+
+import build_level as B
+
+EAL, MEL, MP = B.EAL, B.MEL, unreal.MaterialProperty
+SRC = os.path.join(B.TOOLS_OUT, "people")
+HOME = "/Game/Flight/People"
+DEST = "/Game/Flight/Kit/Meshes"
+DIST = (9.0, 26.0, 75.0)               # metres at which the reduced models take over
+
+COLOUR = """
+float3 c = C.rgb;
+float3 top = D1.x >= 0.0 ? D1 : Top, low = D2.x >= 0.0 ? D2 : Low;
+c *= lerp(1.0, 2.0 * top, VC.r) * lerp(1.0, 2.0 * low, VC.g);
+float3 skin = D0.x >= 0.0 ? clamp(pow(D0 / float3(0.17, 0.085, 0.05), 0.45), 0.72, 1.32) : 1.0;      // not everybody has the same skin
+c *= lerp(1.0, skin, VC.b);
+float2 t = (N.rg * 2.0 - 1.0) * float2(1.0, 1.0);
+Nrm = float3(t, sqrt(saturate(1.0 - dot(t, t))));
+float ao = N.b;
+c *= lerp(1.0, ao, 0.35);
+A = ao;
+// skin: oily where it is lit from the side, matt on the palms (they are bright)
+R = VC.a - VC.b * 0.06 * saturate(1.0 - dot(C.rgb, 1.0) * 1.2);
+S = lerp(0.35, 0.45, VC.b);
+return c;
+"""
+
+
+def _material(cut):
+    import kit
+
+    def make(m):
+        if cut:
+            m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MASKED)
+            m.set_editor_property("two_sided", True)
+            m.set_editor_property("opacity_mask_clip_value", 0.35)
+        s = []
+        for i, (n, srgb) in enumerate((("C", True), ("N", False))):
+            e = B.expr(m, unreal.MaterialExpressionTextureSampleParameter2D, -1000, i * 300)
+            e.set_editor_property("parameter_name", n)
+            t = unreal.load_asset(f"{HOME}/T_person_stand_{n}")
+            e.set_editor_property("texture", t)
+            e.set_editor_property("sampler_type", unreal.MaterialSamplerType.SAMPLERTYPE_COLOR if srgb else unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR)
+            s.append(e)
+        p = {}
+        for i, n in enumerate(("Top", "Low")):
+            e = B.expr(m, unreal.MaterialExpressionVectorParameter, -1000, 600 + i * 200)
+            e.set_editor_property("parameter_name", n)
+            e.set_editor_property("default_value", unreal.LinearColor(.4, .4, .4, 1))
+            p[n] = (e, "")
+        vc = B.expr(m, unreal.MaterialExpressionVertexColor, -1300, 1000)
+        va = B.expr(m, unreal.MaterialExpressionAppendVector, -1000, 1000)
+        MEL.connect_material_expressions(vc, "", va, "A")
+        MEL.connect_material_expressions(vc, "A", va, "B")
+        c = B.custom_node(m, COLOUR, {"C": (s[0], "RGB"), "N": (s[1], "RGB"), "VC": (va, ""), **p, "D0": (kit._custom3(m, 0, 1200), ""), "D1": (kit._custom3(m, 3, 1300), ""), "D2": (kit._custom3(m, 6, 1400), "")},
+                          {"R": "FLOAT1", "A": "FLOAT1", "S": "FLOAT1", "Nrm": "FLOAT3"})
+        B.out(m, c, MP.MP_BASE_COLOR, "return")
+        for q, n in ((MP.MP_ROUGHNESS, "R"), (MP.MP_AMBIENT_OCCLUSION, "A"), (MP.MP_SPECULAR, "S"), (MP.MP_NORMAL, "Nrm")):
+            B.out(m, c, q, n)
+        if cut:
+            B.out(m, s[0], MP.MP_OPACITY_MASK, "A")
+    return kit.cached("M_PeopleCut" if cut else "M_People", (COLOUR, cut, 1), make)
+
+
+def _texture(src, home, name, kind):
+    t = B.tex(os.path.join(src, f"T_{name}_{kind}.png"), home, srgb=kind == "C")
+    want = {"compression_settings": unreal.TextureCompressionSettings.TC_BC7, "max_texture_size": 2048 if kind == "C" or name == "arms" else 1024, "lod_group": unreal.TextureGroup.TEXTUREGROUP_WORLD}
+    ch = False
+    for k, v in want.items():
+        if t.get_editor_property(k) != v:
+            t.set_editor_property(k, v)
+            ch = True
+    if ch:
+        EAL.save_loaded_asset(t)
+    return t
+
+
+def _instance(home, name, slot, info, C, N):
+    path = f"{home}/MI_{name}{'_Cut' if slot else ''}"
+    mi = unreal.load_asset(path) if EAL.does_asset_exist(path) else B.AT.create_asset(path.rsplit("/", 1)[1], home, unreal.MaterialInstanceConstant, unreal.MaterialInstanceConstantFactoryNew())
+    p = _material(bool(slot))
+    if mi.get_editor_property("parent") != p:
+        MEL.set_material_instance_parent(mi, p)
+    MEL.set_material_instance_texture_parameter_value(mi, "C", C)
+    MEL.set_material_instance_texture_parameter_value(mi, "N", N)
+    for k, v in (("Top", info["top"]), ("Low", info["low"])):
+        MEL.set_material_instance_vector_parameter_value(mi, k, unreal.LinearColor(*v, 1))
+    MEL.update_material_instance(mi)
+    EAL.save_loaded_asset(mi)
+    return mi
+
+
+def _figure(src, home, name, info, dest, dist, solid):
+    """one texture pair -> {mesh name: StaticMesh}; a figure can consist of several meshes (driver's arms)"""
+    import kit
+    import saving
+    sme = unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem)
+    res, mis = {}, None
+    for part in info["tris"]:
+        files = [os.path.join(src, part + s + ".fbx") for s in ("", "_lod1", "_lod2", "_lod3")]
+        tx = [os.path.join(src, f"T_{name}_{k}.png") for k in "CN"]
+        new, stamp, now = kit._stamp("people_" + part, files + tx, f";{dist};4")
+        asset = f"{dest}/{part}"
+        mesh = unreal.load_asset(asset) if EAL.does_asset_exist(asset) else None
+        if mesh and not new:
+            res[part] = mesh
+            continue
+        if mis is None:
+            C, N = _texture(src, home, name, "C"), _texture(src, home, name, "N")
+            mis = [_instance(home, name, i, info, C, N) for i in (0, 1)]
+        if mesh and mesh.get_num_lods() > 1:
+            sme.remove_lods(mesh)
+        mesh = kit._import(files[0], dest)
+        if not mesh:
+            B.log(f"people: {part} was not imported")
+            continue
+        ns = mesh.get_editor_property("nanite_settings")
+        if ns.enabled:
+            ns.enabled = False
+            mesh.set_editor_property("nanite_settings", ns)
+
+        def settings(ms):
+            bs = sme.get_lod_build_settings(ms, 0)
+            bs.set_editor_property("recompute_normals", False)
+            bs.set_editor_property("recompute_tangents", True)
+            bs.set_editor_property("generate_lightmap_u_vs", False)
+            sme.set_lod_build_settings(ms, 0, bs)
+
+        def dress(ms):
+            for i, sm in enumerate(ms.static_materials):
+                ms.set_material(i, mis["Cut" in str(sm.material_slot_name)])
+        settings(mesh)
+        dress(mesh)
+        for k, f in enumerate(files[1:], 1):
+            low = kit._import(f, f"/Game/Flight/Kit/TmpP{k}")
+            settings(low)
+            dress(low)
+            if sme.set_lod_from_static_mesh(mesh, k, low, 0, True) != k:
+                B.log(f"people: LOD {k} of {part} failed")
+            EAL.delete_loaded_asset(low)
+        sme.set_lod_screen_sizes(mesh, B.lod_screens(mesh, dist))
+        dress(mesh)
+        body = mesh.get_editor_property("body_setup")
+        if body and solid:
+            body.set_editor_property("collision_trace_flag", unreal.CollisionTraceFlag.CTF_USE_COMPLEX_AS_SIMPLE)
+        if not saving.save(mesh):
+            kit._done(stamp, now)
+        else:
+            B.log(f"people: {part} could not be saved")
+        b = mesh.get_bounding_box()
+        B.log(f"people: {part} {[mesh.get_num_triangles(k) for k in range(mesh.get_num_lods())]} min {[round(v) for v in b.min.to_tuple()]} max {[round(v) for v in b.max.to_tuple()]}")
+        res[part] = mesh
+    return res
+
+
+def _infos(src):
+    return {os.path.basename(p)[:-5]: json.load(open(p)) for p in sorted(glob.glob(os.path.join(src, "*.json")))}
+
+
+def _there(dest, start, only):
+    """a clone without the generated files: the meshes as they are in Git"""
+    res = {}
+    for a in EAL.list_assets(dest, False):
+        n = a.rsplit("/", 1)[1].split(".")[0]
+        if n.startswith(start) and (not only or n in only):
+            res[n] = unreal.load_asset(a)
+    return res
+
+
+def meshes(only=None):
+    """{name: StaticMesh} of the people in the village and on the airfield; new or changed files are imported"""
+    res = _there(DEST, "person_", only)
+    for name, info in _infos(SRC).items():
+        if not only or name in only:
+            res.update(_figure(SRC, HOME, name, info, DEST, DIST, True))
+    B.log(f"people: {len(res)} meshes")
+    return res
+
+
+def crew():
+    """driver of the jeep and pilot of the Cessna (Tools/build_crew.py)"""
+    src, res = os.path.join(B.TOOLS_OUT, "crew"), {}
+    for name, info in _infos(src).items():
+        res.update(_figure(src, HOME + "/Crew", name, info, HOME + "/Crew", (4.0, 14.0, 45.0), False))
+    return res
+
+
+if __name__ == "__main__":
+    o = os.environ.get("SSF_ONLY", "")
+    if o != "crew":
+        meshes(set(o.split(",")) if o else None)
+    if o in ("", "crew"):
+        crew()
