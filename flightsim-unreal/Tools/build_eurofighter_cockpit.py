@@ -271,16 +271,34 @@ def big_lever(x, y, colour):
     k.rbox((x, y + 0.004, 0.037), (0.034, 0.030, 0.014), 0.005, "stripes" if colour == YEL else "plastic", WHITE if colour == YEL else colour, seg=3)
 
 
+PLATE_H = (0.0030, 0.0055, 0.0040)
+
+
 def switches(panel):
     for i, (p, kind, x, y, tx_) in enumerate(L.ITEMS):
         if p != panel:
             continue
+        up_ = next((PLATE_H[j % 3] for j, q in enumerate(L.PLATES) if q[0] == p and q[6] == 1 and q[1] < x < q[3] and q[2] < y < q[4]), 0) if panel in ("cl", "cr") else 0
+        n0 = len(k.bm.verts)
+        switch(i, panel, kind, x, y, tx_)
+        if up_:
+            k.bm.verts.ensure_lookup_table()
+            for v in k.bm.verts[n0:]:
+                v.co.z += up_
+
+
+def switch(i, panel, kind, x, y, tx_):
+    if 1:
         if kind == "T":
             toggle(x, y, tx_[1] not in ("AUS", "NACHT", "SICHER") and i % 5 != 3)
         elif kind == "G":
             guard(x, y)
         elif kind == "K":
-            rotary(x, y, tx_[1], i * 3 + 1)
+            if panel in ("cl", "cr") and i % 3 == 0:      # bar knob, grey
+                k.lathe([(0, 0.0112), (0.0018, 0.0112), (0.0024, 0.0098)], (x, y, 0), (0, 0, 1), "metal", DARK, n=20)
+                k.rbox((x, y, 0.0080), (0.0062, 0.0205, 0.0125), 0.0016, "plastic", GREY, Matrix.Rotation(math.radians((i * 37) % 120 - 60), 4, "Z"))
+            else:
+                rotary(x, y, tx_[1], i * 3 + 1)
         elif kind == "P":
             push(panel, x, y)
         elif kind == "S":
@@ -289,6 +307,12 @@ def switches(panel):
             ring_gauge(x, y)
         elif kind == "L":
             gear_lever(x, y) if tx_[0] == "gear" else big_lever(x, y, YEL if tx_[0] == "canopy" else GREY)
+        elif kind == "W":
+            k.lathe([(-0.0055, 0.004), (-0.0055, 0.0105), (0.0055, 0.0105), (0.0055, 0.004)], (x, y, -0.0040), (1, 0, 0), "knurl", GUN, n=22)
+        elif kind == "V":
+            zz = ((i * 5) % 7 - 3) * 0.005
+            k.rbox((x, y + zz, 0.0035), (0.0032, 0.004, 0.007), 0.0008, "metal", DARK)
+            k.rbox((x, y + zz, 0.0085), (0.0125, 0.0085, 0.0055), 0.0016, "plastic", GREY if i % 2 else BLACK)
         elif kind == "D" and panel != "ped":
             for s in (-1, 1):
                 k.rbox((x + s * (tx_[1] / 2 + 0.002), y, 0.002), (0.0035, 0.024, 0.004), 0.001, "metal", DARK)
@@ -442,6 +466,9 @@ for sg, pan in ((-1, "cl"), (1, "cr")):
         for y in (0.965, 0.0):                   # front and rear end
             q = [(0, y, 0), (0.2, y, 0), (0.2, y, -0.44), (0, y, -0.44)]
             k.face([k.bm.verts.new(p) for p in (q if y == 0 else q[::-1])], "paint", GUN, None, False)
+        for i, (pn, x0, y0, x1, y1, title, tn) in enumerate(L.PLATES):      # each box has its own front plate, some stand higher than others
+            if pn == pan and tn == 1:
+                push(pan, (x0 + x1) / 2, (y0 + y1) / 2, (x1 - x0) / 2, (y1 - y0) / 2, PLATE_H[i % 3])
         switches(pan)
         for i in range(4):                       # fasteners along the side
             k.lathe([(0, 0.006), (0.0015, 0.005), (0.002, 0)], (xi + d * 0.011, 0.12 + i * 0.24, -0.06), (d, 0, 0), "metal", MID, n=10)

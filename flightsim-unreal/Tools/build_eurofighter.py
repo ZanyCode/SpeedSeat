@@ -543,10 +543,12 @@ bmesh.ops.reverse_faces(air.bm, faces=fs)
 ab = part("Airbrake", (sx(1285), 0, body_z(1285, 0) + 0.004), (0, 1, 0))
 
 
-def door(mesh, x0, x1, y0, y1, zf, off, thick, nx, ny, mat, back="bay", colour=WHITE, xf=None):
+def door(mesh, x0_, x1_, y0, y1, zf, off, thick, nx, ny, mat, back="bay", colour=WHITE, xf=None):
     """plate that follows a skin; zf(x, y) = height of the skin; off outwards (sign gives the side)"""
     s = 1 if off > 0 else -1
-    g = [[Vector((x0 + (x1 - x0) * i / nx, y0 + (y1 - y0) * j / ny, 0)) for j in range(ny + 1)] for i in range(nx + 1)]
+    end = lambda e, y: e(y) if callable(e) else e      # noqa: E731  (front and rear edge may run slanted)
+    ys_ = [y0 + (y1 - y0) * j / ny for j in range(ny + 1)]
+    g = [[Vector((end(x0_, y) + (end(x1_, y) - end(x0_, y)) * i / nx, y, 0)) for y in ys_] for i in range(nx + 1)]
     outer = [[Vector((p.x, p.y, zf(p.x, p.y) + off)) for p in r] for r in g]
     inn = [[p - Vector((0, 0, s * thick)) for p in r] for r in outer]
 
@@ -627,6 +629,7 @@ for sgn in (1, -1):
                         lp[air.uv].uv = L.surf_uv(name, (i % 5 + 0.08 + 0.84 * b / 6) / 5, 1 - a / (len(rows) - 1))
     # inside: divergent petals, throat, convergent part, flame holder in front of the glowing face
     turned([(sx(1813), h(22.9)), (sx(1812.6), h(21.9)), (sx(1800), h(20.6)), (sx(1786), h(18.9)), (sx(1780), h(18.6))], "nozzle", (0.60, 0.56, 0.54), n=60, rep=3, flip=False)
+    turned([(sx(1811), h(23.15)), (sx(1813.4), h(23.25)), (sx(1814.6), h(22.9)), (sx(1814.6), h(22.3)), (sx(1813), h(21.85)), (sx(1810), h(21.6))], "hot", (0.42, 0.38, 0.36), n=72, rep=2)      # round lip over the ends of the leaves
     turned([(sx(1780), h(18.6)), (sx(1768), h(20.0)), (sx(1740), h(21.5)), (sx(1722), h(21.5))], "hot", (0.13, 0.11, 0.10), n=48, rep=2)
     for r in (0.10, 0.20, 0.295):
         rr = [[(sx(1727) + 0.02 * math.cos(b), y0 + (r + 0.013 * math.sin(b)) * math.cos(2 * math.pi * i / 32), z0 + (r + 0.013 * math.sin(b)) * math.sin(2 * math.pi * i / 32)) for b in (0, 1.57, 3.14, 4.71)] for i in range(33)]
@@ -634,7 +637,7 @@ for sgn in (1, -1):
     for i in range(10):
         a = 2 * math.pi * i / 10
         air.tube([(sx(1727), y0 + 0.05 * math.cos(a), z0 + 0.05 * math.sin(a)), (sx(1727), y0 + 0.33 * math.cos(a), z0 + 0.33 * math.sin(a))], 0.009, "metal", (0.25, 0.22, 0.2), n=5)
-    gl = [[glow.bm.verts.new(q) for q in ringp(sx(1723), h(21.4) * k, 40)] for k in (1.0, 0.66, 0.33, 0.02)]      # v = 1 in the middle
+    gl = [[glow.bm.verts.new(q) for q in ringp(sx(1723), h(21.4) * k, 40)] for k in (1.0, 0.66, 0.33, 0.02)]      # its picture is drawn by the material
     for k in range(3):
         for i in range(40):
             f_ = glow.face((gl[k][i], gl[k + 1][i], gl[k + 1][(i + 1) % 40], gl[k][(i + 1) % 40]), GLO, WHITE, None, False)
@@ -642,7 +645,7 @@ for sgn in (1, -1):
             if f_.normal.x > 0:
                 f_.normal_flip()
             for lp in f_.loops:
-                lp[glow.uv].uv = (0.5, 1 - math.hypot(lp.vert.co.y - y0, lp.vert.co.z - z0) / h(21.4))
+                lp[glow.uv].uv = (0.5 + (lp.vert.co.y - y0) / h(43), 0.5 + (lp.vert.co.z - z0) / h(43))
     # flame, u = kind (0.75 core, 0.25 plume around it, 1.25 glow on the inner petals), v = along it; plain tapering skins that begin
     # at the ring of the nozzle, the shock diamonds are drawn by the material
     for u_, x0_, ln_, seg_, prof in ((0.75, 1804, 5.4, 20, ((0.0, 20.6), (0.03, 20.4), (0.08, 19.2), (0.16, 17.6), (0.28, 15.4), (0.42, 13.0), (0.56, 10.6), (0.70, 8.0), (0.84, 5.2), (0.94, 2.8), (1.0, 1.0))),
@@ -841,10 +844,16 @@ for sgn, tag in ((1, "L"), (-1, "R")):
     x0, x1, _, _ = BAY[tag]
     ya, yb = sorted((sgn * 0.625, sgn * 1.585))      # follows belly and wing root when it is shut
     ld = part("LegDoor" + tag, top, (1, 0, 0), retract_deg=-88 * sgn)      # stays when the leg is hidden in the closed bay
-    door(ld, x0 + 0.008, x1 - 0.008, ya, yb, zlow, -0.004, 0.022, 6, 16, lambda p: "body" if abs(p.y) < h(77) else "wbot", "white")
+    cut_ = lambda y: 0.25 * min(max((1.02 - abs(y)) / 0.40, 0), 1)      # noqa: E731  (tapers towards the wheel; the corners belong to the inner door)
+    door(ld, lambda y: x0 + 0.008 + cut_(y), lambda y: x1 - 0.008 - cut_(y), ya, yb, zlow, -0.004, 0.016, 6, 16, lambda p: "body" if abs(p.y) < h(77) else "wbot", "white")
     for q in (0.2, 0.75):
         yq = sgn * (0.625 + 0.96 * q)
-        ld.rbox(((x0 + x1) / 2, yq, zlow((x0 + x1) / 2, yq) + 0.045), (x1 - x0 - 0.12, 0.03, 0.03), 0.004, "white", WC)
+        ld.rbox(((x0 + x1) / 2, yq, zlow((x0 + x1) / 2, yq) + 0.045), (x1 - x0 - 0.12 - 2 * cut_(yq), 0.03, 0.03), 0.004, "white", WC)
+    for q in (-0.10, 0.10):                                       # ribs along it, hinge arms at its upper edge
+        for a_, b_ in ((0.70, 1.02), (1.02, 1.50)):
+            p_, q_ = Vector(((x0 + x1) / 2 + q, sgn * a_, zlow(q - 0.29, sgn * a_) + 0.030)), Vector(((x0 + x1) / 2 + q * (1 if a_ < 1 else 1.0), sgn * b_, zlow(q - 0.29, sgn * b_) + 0.030))
+            ld.tube([p_, q_], 0.011, "white", WC, n=6)
+        ld.tube([Vector(((x0 + x1) / 2 + q * 2.4, sgn * 1.46, zlow(q * 2.4 - 0.29, sgn * 1.46) + 0.02)), Vector(((x0 + x1) / 2 + q * 2.4, sgn * 1.53, top.z - 0.05))], 0.020, "metal", WD, n=8)
     for q in (0.12, 0.70):                                        # rods between leg and door
         ld.tube([(x0 + q, sgn * 0.90, zlow(x0 + q, sgn * 0.90) + 0.03), (top.x - 0.06 + (q - 0.41) * 0.3, sgn * 0.98, top.z)], 0.014, "metal", WD, n=8)
     R = Matrix.Translation(top) @ Matrix.Rotation(math.radians(88 * sgn), 4, "X") @ Matrix.Translation(-top)
@@ -854,7 +863,10 @@ for sgn, tag in ((1, "L"), (-1, "R")):
     hy = sgn * 0.055
     dm = part("DoorM" + tag, (0, hy, zlow(-0.3, hy)), (1, 0, 0), open_deg=-86 * sgn)
     ya, yb = sorted((hy, sgn * 0.617))
-    door(dm, x0 + 0.008, x1 - 0.008, ya, yb, zlow, -0.004, 0.022, 6, 8, "body", "white")
+    door(dm, x0 + 0.008, x1 - 0.008, ya, yb, zlow, -0.004, 0.016, 6, 8, "body", "white")
+    ya, yb = sorted((sgn * 0.6172, sgn * 1.005))                  # skin in the two corners of the bay beside the leg's door
+    door(air, x0 - 0.002, lambda y: x0 + cut_(y), ya, yb, zlow, -0.004, 0.016, 2, 5, "body", "white")
+    door(air, lambda y: x1 - cut_(y), x1 + 0.002, ya, yb, zlow, -0.004, 0.016, 2, 5, "body", "white")
     for q in (0.12, 0.42, 0.70):
         dm.rbox((x0 + q, sgn * 0.33, zlow(x0 + q, sgn * 0.33) + 0.05), (0.03, 0.48, 0.035), 0.004, "white", WC)
     # things in the bay

@@ -17,7 +17,8 @@ sys.path.insert(0, HERE)
 import eurofighter_layout as L  # noqa: E402
 
 OUT = os.path.join(HERE, "out", "eurofighter")
-WIDE = 0.42                                                # < 1: slightly convex glass, shows more than a flat one
+WIDE = 0.27                                                # < 1: slightly convex glass, shows more than a flat one
+UP = 0.08                                                  # tangent of the angle by which the picture looks higher
 W, H = 0.115, 0.049                                        # glass of one mirror, metres (build_eurofighter_cockpit.py)
 bpy.ops.wm.open_mainfile(filepath=os.path.join(OUT, "eurofighter.blend"))
 with bpy.data.libraries.load(os.path.join(OUT, "cockpit.blend")) as (src, dst):
@@ -53,7 +54,9 @@ for i, rows in enumerate(json.load(open(os.path.join(OUT, "cockpit_parts.json"))
     cam.matrix_world = Matrix.Translation(M @ Vector((e.x, e.y, -e.z))) @ Matrix((X, Y, Z)).transposed().to_4x4()
     cam.data.sensor_width = 36
     cam.data.lens = 36 * e.z / W * WIDE
-    cam.data.shift_x, cam.data.shift_y = e.x / W * WIDE, -e.y / W * WIDE
+    # turned a little outwards and up: less pilot, more sky and fin (the material raises its horizon by the same angle, UP)
+    cam.data.shift_x, cam.data.shift_y = e.x / W * WIDE + (-0.13 if i == 0 else 0.13), -e.y / W * WIDE + UP * e.z / W * WIDE
+    print("MIRROR", i, "distance", round(e.z, 3))
     cam.data.clip_start, cam.data.clip_end = e.z + 0.03, 60
     sc.render.filepath = os.path.join(OUT, f"mirror_{i}.png")
     bpy.ops.render.render(write_still=True)

@@ -21,7 +21,7 @@ from eurofighter_shape import h, sx, sz, tx  # noqa: E402
 OUT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "out", "eurofighter")
 os.makedirs(OUT, exist_ok=True)
 N = L.ATLAS
-GREY, GREY_D, RADOME = (152, 156, 158), (148, 152, 154), (130, 134, 137)
+GREY, GREY_D, RADOME = (140, 145, 148), (136, 141, 144), (121, 126, 129)
 LINE, LINE_L = tuple(int(c * 0.72) for c in GREY), tuple(int(c * 0.84) for c in GREY)      # a gap of 2 to 4 mm: one texel, a little darker than the paint
 IM = {"c": Image.new("RGB", (N, N), GREY), "h": Image.new("L", (N, N), 128), "r": Image.new("L", (N, N), 98), "m": Image.new("L", (N, N), 0), "g": Image.new("L", (N, N), 0)}
 DR = {k: ImageDraw.Draw(v) for k, v in IM.items()}      # g = where dirt starts and runs aft
@@ -109,12 +109,49 @@ def sheen(view, pts, k):
     DR["r"].polygon([P(view, *q) for q in pts], fill=98 + k)
 
 
+def tone(view, pts, k, rough=0):
+    """a skin painted at another time: a few percent lighter or darker (k) and another finish"""
+    q = [P(view, *p) for p in pts]
+    DR["c"].polygon(q, fill=tuple(int(round(c * (1 + k))) for c in GREY))
+    DR["r"].polygon(q, fill=98 + rough)
+
+
+def skins(view, pt, table, ln=0.05):
+    """skins between spars and ribs: (across 0, 1, along 0, 1, tone, finish); a joint shows as hairline with one row of rivets"""
+    for a0_, a1_, g0, g1, k, ro in table:
+        tone(view, [pt(a0_, g0), pt(a1_, g0), pt(a1_, g1), pt(a0_, g1)], k, ro)
+    for a0_, a1_, g0, g1, k, ro in table:
+        if g1 < 0.99:
+            line(view, [pt(a0_, g1), pt(a1_, g1)], LINE_L, 1, 13, 12, ln)
+        if a1_ < 0.99:
+            line(view, [pt(a1_, g0), pt(a1_, g1)], LINE_L, 1, 13, 10, ln)
+
+
 JOINTS = (1003, 1212, 1438, 1636, 1744)                    # radome, front, centre and rear body, nozzle bay
 for v, (b0, b1) in (("left", (-1.37, 1.447)), ("right", (-1.37, 1.447)), ("top", (-0.8, 0.8)), ("bot", (-1.3, 1.3))):
     for k_, (p0, p1) in zip((-6, 9, -8, 7), zip(JOINTS, JOINTS[1:])):
         sheen(v, [(sx(p1), b0), (sx(p0), b0), (sx(p0), b1), (sx(p1), b1)], k_)
     poly(v, [(sx(1003), b0), (9.6, b0), (9.6, b1), (sx(1003), b1)], RADOME, w=0)
     sheen(v, [(sx(1003), b0), (9.6, b0), (9.6, b1), (sx(1003), b1)], 14)
+    if v in SIDES:                                         # skins of the body: along the frames, none like its neighbour
+        for p0, p1, z0, z1, k, ro in ((1003, 1098, 200, 262, 0.018, 6), (1098, 1212, 228, 262, -0.014, -8), (1003, 1120, 262, 284, -0.02, 4), (1212, 1330, 215, 250, 0.022, 8), (1330, 1438, 205, 246, -0.018, -6),
+                                      (1438, 1556, 200, 240, 0.014, 10), (1556, 1636, 205, 262, -0.024, -9), (1636, 1744, 205, 250, 0.020, 6)):
+            tone(v, [(sx(p1), sz(z1)), (sx(p0), sz(z1)), (sx(p0), sz(z0)), (sx(p1), sz(z0))], k, ro)
+        for p0, p1, z in ((1003, 1212, 262), (1212, 1330, 250), (1330, 1438, 246), (1438, 1556, 240), (1636, 1744, 250)):
+            line(v, [(sx(p1), sz(z)), (sx(p0), sz(z))], LINE_L, 1, 11, 8, 0.05)
+        for px, z0, z1 in ((1330, 205, 250), (1556, 200, 262)):
+            line(v, [(sx(px), sz(z0)), (sx(px), sz(z1))], LINE_L, 1, 11, 8, 0.05)
+    elif v == "top":                                       # spine: covers of its duct, shoulders beside it
+        for p0, p1, k, ro in ((1262, 1356, 0.020, 8), (1356, 1420, -0.018, -6), (1420, 1500, 0.012, 4), (1500, 1590, -0.026, 9), (1590, 1668, 0.016, -7), (1668, 1762, -0.012, 6)):
+            tone(v, [(sx(p1), -0.33), (sx(p0), -0.35), (sx(p0), 0.35), (sx(p1), 0.33)], k, ro)
+            line(v, [(sx(p1), -0.33), (sx(p1), 0.33)], LINE_L, 1, 13, 14, 0.05)
+        for sg, tab in ((1, ((1262, 1372, -0.022, 5), (1372, 1500, 0.018, -7), (1500, 1610, -0.012, 8), (1610, 1744, 0.020, -4))), (-1, ((1262, 1340, 0.014, -6), (1340, 1470, -0.020, 6), (1470, 1610, 0.022, 9), (1610, 1744, -0.016, -5)))):
+            for p0, p1, k, ro in tab:
+                tone(v, [(sx(p1), sg * 0.36), (sx(p0), sg * 0.37), (sx(p0), sg * 0.8), (sx(p1), sg * 0.8)], k, ro)
+                line(v, [(sx(p1), sg * 0.36), (sx(p1), sg * 0.8)], LINE_L, 1, 13, 10, 0.05)
+    else:
+        for p0, p1, y0, y1, k, ro in ((1444, 1556, -0.86, 0.0, -0.018, 7), (1556, 1744, 0.0, 0.80, 0.014, -5)):
+            tone(v, [(sx(p1), y0), (sx(p0), y0), (sx(p0), y1), (sx(p1), y1)], k, ro)
     for px in JOINTS:
         line(v, [(sx(px), b0), (sx(px), b1)], dirt=30, rivets=0.055 if px > 1003 else 0.0)
 for v in SIDES:
@@ -125,8 +162,9 @@ for v in SIDES:
     panel(v, sx(1600), sz(262), sx(1548), sz(238), 0.04, 0.05)                        # auxiliary gear box
     panel(v, sx(1728), sz(262), sx(1652), sz(240), 0.04, 0.05)                        # engine bay
     line(v, [(sx(1244), sz(268)), (sx(1300), sz(262)), (sx(1430), sz(259)), (sx(1600), sz(262)), (sx(1744), sz(268))], LINE_L)      # fairing of the wing root
-    for i in range(14):                                    # outlet grille of the heat exchanger
-        line(v, [(sx(1254 + i * 2.6), sz(266)), (sx(1255.5 + i * 2.6), sz(279))], (70, 73, 75), 2, 40, 40)
+    panel(v, sx(1294), sz(278.5), sx(1252), sz(267), 0.03, 0.045)                     # outlet louvre of the heat exchanger, its slats lie along the flow
+    for i in range(5):
+        line(v, [(sx(1290), sz(269.2 + i * 1.8)), (sx(1256), sz(269.2 + i * 1.8))], LINE, 2, 30, 14)
     for i in range(5):
         line(v, [(sx(1668 + i * 4), sz(228)), (sx(1670 + i * 4), sz(236))], (74, 77, 79), 2, 36, 40)
     a, b = sx(1130), sz(224)                               # rescue mark, steps
@@ -157,6 +195,29 @@ for v in ("wtop", "wbot"):
     fr = lambda q, f: le(q) + (te(q) - le(q)) * f      # noqa: E731
     sheen(v, [(fr(-0.1, 0.125), yy(-0.1)), (fr(1, 0.125), yy(1)), (hi(1), yy(1)), (hi(-0.1), yy(-0.1))], 5)
     sheen(v, [(hi(-0.1), yy(-0.1)), (hi(1), yy(1)), (te(1) - 0.1, yy(1)), (te(-0.1) - 0.1, yy(-0.1))], -8)
+    pt = lambda q, g: (fr(q, 0.135) + (hi(q) - fr(q, 0.135)) * g, yy(q))      # noqa: E731  (0 = front spar, 1 = rear spar)
+    if v == "wtop":
+        skins(v, pt, ((-0.1, 0.24, 0, 0.36, 0.016, 7), (0.24, 0.52, 0, 0.30, -0.020, -8), (0.52, 0.80, 0, 0.42, 0.024, 5), (0.80, 1, 0, 0.42, -0.010, -6),
+                      (-0.1, 0.13, 0.36, 1, -0.040, 34), (0.13, 0.52, 0.30, 0.66, 0.008, 9), (0.52, 0.71, 0.42, 1, -0.024, -9), (0.71, 1, 0.42, 1, 0.012, 7),
+                      (0.13, 0.31, 0.66, 1, 0.026, -5), (0.31, 0.52, 0.66, 1, -0.016, 8)))
+    else:
+        skins(v, pt, ((-0.1, 0.33, 0, 0.30, -0.014, 6), (0.33, 0.52, 0, 0.36, 0.018, -7), (0.52, 1, 0, 0.50, -0.020, 8), (-0.1, 0.33, 0.30, 1, 0.012, -6), (0.33, 0.52, 0.36, 1, -0.018, 7), (0.52, 0.76, 0.50, 1, 0.022, 5), (0.76, 1, 0.50, 1, -0.008, -8)))
+    for g0, qa, qb in ((0.18, 0.0, 0.52), (0.50, 0.14, 0.52), (0.22, 0.52, 1.0), (0.72, 0.52, 1.0), (0.83, 0.14, 0.52)):      # rows over the stringers
+        line(v, [pt(qa, g0), pt(qb, g0)], LINE_L, 0, 0, 0, 0.06)
+    tone(v, [(le(-0.1), yy(-0.1)), (le(0.52), yy(0.52)), (fr(0.52, 0.115), yy(0.52)), (fr(-0.1, 0.115), yy(-0.1))], 0.022, -10)      # slats, flaps
+    tone(v, [(le(0.52), yy(0.52)), (le(1), yy(1)), (fr(1, 0.115), yy(1)), (fr(0.52, 0.115), yy(0.52))], 0.008, -6)
+    tone(v, [(hi(-0.1), yy(-0.1)), (hi(0.505), yy(0.505)), (te(0.505) - 0.1, yy(0.505)), (te(-0.1) - 0.1, yy(-0.1))], -0.026, 6)
+    tone(v, [(hi(0.505), yy(0.505)), (hi(1), yy(1)), (te(1) - 0.1, yy(1)), (te(0.505) - 0.1, yy(0.505))], 0.010, -5)
+    for q, g, ln_, wd_ in ((0.20, 0.22, 0.26, 0.17), (0.42, 0.80, 0.22, 0.15), (0.63, 0.24, 0.20, 0.13), (0.86, 0.66, 0.18, 0.12)):      # hatches with their run-off
+        x_, y_ = pt(q, g)
+        panel(v, x_ - ln_ / 2, y_ - wd_ / 2, x_ + ln_ / 2, y_ + wd_ / 2, 0.03, 0.04)
+        streak(v, x_ - ln_ / 2, y_, 0.75, wd_ * 0.7, 0.10, 1)
+    for q in (0.24, 0.52, 0.77):                           # the slats in four pieces, seen from the cockpit too
+        line(v, [(le(q), yy(q)), (fr(q, 0.115), yy(q))], LINE, 1, 20, 24)
+    for f_ in (0.030, 0.095):
+        line(v, [(fr(0, f_), yy(0)), (fr(1, f_), yy(1))], LINE_L, 0, 0, 0, 0.05)
+    for q in (0.06, 0.29, 0.47, 0.60, 0.79, 0.95):         # tracks of the slats
+        streak(v, fr(q, 0.12), yy(q), 0.42, 0.045, 0.13)
     line(v, [(fr(0, 0.115), yy(0)), (fr(1, 0.115), yy(1))], deep=24, dirt=40)
     line(v, [(hi(-0.1), yy(-0.1)), (hi(1), yy(1))], deep=24, dirt=50)
     line(v, [(hi(0.505), yy(0.505)), (te(0.505), yy(0.505))], deep=20)
@@ -167,14 +228,21 @@ for v in ("wtop", "wbot"):
         for q0, f, w, d in ((0.10, 0.45, 0.70, 0.36), (0.33, 0.45, 0.60, 0.30)):
             x_ = fr(q0 + 0.05, f)
             panel(v, x_ - w / 2, yy(q0) + 0.05, x_ + w / 2, yy(q0) + 0.05 + d, 0.05, 0.045)
-    for q in (0.10, 0.37, 0.62, 0.86):                     # grease of the hinges
-        streak(v, hi(q) - 0.05, yy(q), 0.55, 0.05, 0.16, 1)
-line("wtop", [(sx(1480), h(100)), (tx(1650), h(100))], (120, 123, 124), 1, 0, 0)
+    for q, k in ((0.10, 0.24), (0.27, 0.13), (0.43, 0.20), (0.62, 0.24), (0.78, 0.12), (0.91, 0.18)):      # grease of the hinges
+        streak(v, hi(q) - 0.02, yy(q), 0.62, 0.055, k, 1)
+    if v == "wtop":                                        # edge of the walkway
+        w0 = [pt(-0.02, 0.38), pt(0.125, 0.38), pt(0.125, 0.98), pt(-0.02, 0.98)]
+        line(v, w0, (104, 108, 110), 3, 0, 0)
 # main gear and nose gear doors
 for s in (1, -1):
     x0, x1 = -0.70, 0.12
     poly("bot", [(x0, s * 0.055), (x1, s * 0.055), (x1, s * 1.28), (x0, s * 1.28)], deep=24, dirt=40)
     poly("bot", [(sx(1226) - 1.62, 0), (sx(1226) + 0.14, 0), (sx(1226) + 0.14, s * 0.21), (sx(1226) - 1.62, s * 0.21)], deep=24, dirt=40)
+for v in ("bot", "wbot"):                                  # the leg's door is a trapezium, its corners stay with the inner door
+    for s in ((1, -1) if v == "bot" else (1,)):
+        for x_, k in ((-0.70, 1), (0.12, -1)):
+            line(v, [(x_, s * 1.02), (x_ + k * 0.25, s * 0.62)], deep=24, dirt=30)
+        line(v, [(-0.70, s * 0.62), (0.12, s * 0.62)], deep=24, dirt=30)
 poly("wbot", [(-0.70, 0.86), (0.12, 0.86), (0.12, 1.59), (-0.70, 1.59)], deep=24, dirt=40)
 
 # ---- fin: rudder, tip, leading edge
@@ -182,6 +250,16 @@ for v in ("finl", "finr"):
     fl = lambda py: 1613 + (191 - py) * (1800 - 1613) / (191 - 55.5)      # noqa: E731
     fh = lambda py: 1745 + (217 - py) * (1838 - 1745) / (217 - 62)      # noqa: E731
     poly(v, [(sx(1780), sz(62)), (sx(1900), sz(62)), (sx(1900), sz(20)), (sx(1780), sz(20))], RADOME, w=0)
+    fp = lambda py, g: (sx(fl(py) + 12 + (fh(py) - fl(py) - 12) * g), sz(py))      # noqa: E731
+    for p0, p1, g0, g1, k, ro in ((62, 104, 0, 1, 0.018, 6), (104, 150, 0, 0.55, -0.020, -7), (104, 138, 0.55, 1, 0.010, 8), (150, 232, 0, 0.55, 0.022, 5), (138, 232, 0.55, 1, -0.012, -8)):
+        tone(v, [fp(p0, g0), fp(p0, g1), fp(p1, g1), fp(p1, g0)], k, ro)
+        line(v, [fp(p1, g0), fp(p1, g1)], LINE_L, 1, 13, 10, 0.05)
+    line(v, [fp(104, 0.55), fp(214, 0.55)], LINE_L, 1, 13, 10, 0.05)
+    tone(v, [(sx(fh(232)), sz(232)), (sx(fh(62)), sz(62)), (sx(1900), sz(62)), (sx(1900), sz(232))], -0.024, 7)
+    for g in (0.27, 0.78):
+        line(v, [fp(108, g), fp(210, g)], LINE_L, 0, 0, 0, 0.06)
+    for py, k in ((84, 0.16), (122, 0.22), (158, 0.13), (196, 0.24)):
+        streak(v, sx(fh(py)) - 0.02, sz(py), 0.55, 0.05, k, 1)
     line(v, [(sx(1780), sz(62)), (sx(1900), sz(62))])
     line(v, [(sx(fh(232)), sz(232)), (sx(fh(62)), sz(62))], deep=24, dirt=40)
     line(v, [(sx(fl(228) + 12), sz(228)), (sx(fl(62) + 9), sz(62))], LINE_L, 1, 12, 0, 0.055)
@@ -192,6 +270,8 @@ for v in SIDES:
     streak(v, sx(1291), sz(272), 1.6, 0.17, 0.20)
     streak(v, sx(1690), sz(232), 0.9, 0.10, 0.30)
     streak(v, sx(1480), sz(262), 1.2, 0.04, 0.14, 1)
+    for px, py, ln_, k in ((1098, 262, 0.8, 0.13), (1160, 268, 0.9, 0.16), (1392, 238, 0.7, 0.20), (1600, 262, 0.9, 0.18), (1330, 250, 0.6, 0.10)):
+        streak(v, sx(px), sz(py) + 0.03, ln_, 0.035, k, 1)
 streak("right", sx(1195), sz(258), 1.3, 0.12, 0.34)        # gun port
 streak("left", sx(1575), sz(246), 1.3, 0.13, 0.38)         # exhaust of the auxiliary power unit
 for s_ in (-1, 1):
