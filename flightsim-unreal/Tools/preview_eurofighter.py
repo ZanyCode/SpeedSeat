@@ -74,6 +74,7 @@ for v in argv or VIEWS:
         ang = i.get("retract_deg", 0) if up else i.get("open_deg", 0)
         o.rotation_mode = "QUATERNION"
         o.rotation_quaternion = Quaternion(Vector(i["axis"]), math.radians(ang))
+        o.location = Vector(i["hinge"]) + (Vector(i["slide"]) * 0.22 if v == "side" and "slide" in i else Vector())      # in the air the legs hang out
     bpy.data.objects["Flame"].hide_render = v != "fly"
     cam.location = pos
     dirv = Vector(tgt) - Vector(pos)

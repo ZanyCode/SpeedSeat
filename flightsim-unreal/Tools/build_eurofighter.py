@@ -284,7 +284,7 @@ COWL = [(1160, 57.5, 325), (1175, 59, 325.5), (1200, 61.5, 325.5), (1225, 64, 32
 
 def cowl_ring(p, w, bot, inset=0.0, floor=0.0, m=30):
     fw, _, fm, fb = Q.at(Q.FUS, p)
-    gap = 5.0 - 4.5 * Q._smooth((p - 1215) / 80)
+    gap = 8.5 - 8.0 * Q._smooth((p - 1200) / 100)      # splitter gap: the boundary layer of the belly runs past the intake
 
     def top(y):
         q = min(abs(y) / fw, 0.93)
@@ -297,7 +297,7 @@ def cowl_ring(p, w, bot, inset=0.0, floor=0.0, m=30):
         a = math.pi * i / m
         u = -math.cos(a)
         y = u * w
-        e = abs(u) ** 2.7
+        e = abs(u) ** 2.35                     # smiling lip: deep in the middle, drawn up at the corners
         pts.append((y, bot - (bot - side) * e))
     tw = w - 1.5
     for i in range(1, m):
@@ -435,7 +435,7 @@ for sgn, tag in ((1, "L"), (-1, "R")):
     add_cut(ob, [cutter], air, lambda f: "wtop" if f.normal.z > 0 else "wbot")
     surface(air, [st(h(50), 0.5, 1), st(YI - 0.006, 0.5, 1)], ("wtop", "wbot"))
     # slats: shells a little larger than the nose of the wing, in two pieces
-    for a, b in ((h(88), h(206)), (h(207.2), h(334))):
+    for a, b in ((h(88), h(206)), (h(207.6), h(334))):
         surface(air, [st(a + (b - a) * k / 4, 0, 0.115, 0.016) for k in range(5)], ("wtop", "wbot"), (0.93, 0.93, 0.94), n=8)
     # flaperon, inner and outer half in one part
     hin = Vector((Q.wing_frac(YI)[2], sgn * YI, WZ))
@@ -473,10 +473,11 @@ for sgn, tag in ((1, "L"), (-1, "R")):
             for q in (-0.35, 0.35):
                 air.rbox(((x0 + x1) / 2 - 0.1 + q, y, zc - 0.05 - dp - 0.03), (0.16, 0.09, 0.06), 0.015, "metal", (0.35, 0.35, 0.35))
     # flap drive fairings under the wing
-    for yy in (172, 240):
+    for yy in (112, 172, 240, 300):
         le, te, hi = Q.wing_frac(h(yy))
         zc = Q.wing_z(h(yy)) - 0.055
-        fp = [(hi + 0.95, 0.008), (hi + 0.8, 0.03), (hi + 0.45, 0.062), (hi + 0.05, 0.075), (hi - 0.3, 0.05), (hi - 0.52, 0.018), (hi - 0.56, 0.004)]
+        fk = 1.35 - 0.0022 * (yy - 112)      # housings of the actuators
+        fp = [(hi + 1.05 * fk, 0.008), (hi + 0.88 * fk, 0.03 * fk), (hi + 0.45, 0.066 * fk), (hi + 0.05, 0.080 * fk), (hi - 0.28, 0.056 * fk), (hi - 0.50, 0.020), (hi - 0.54, 0.004)]
         air.solid([[(x, sgn * h(yy) + r * 0.8 * math.cos(2 * math.pi * i / 14), zc + r * math.sin(2 * math.pi * i / 14)) for i in range(14)] for x, r in fp], "plain")
     # canard on its spindle, 14 degrees down
     r0, r1 = h(34), h(123)
@@ -633,14 +634,19 @@ for sgn in (1, -1):
     for i in range(10):
         a = 2 * math.pi * i / 10
         air.tube([(sx(1727), y0 + 0.05 * math.cos(a), z0 + 0.05 * math.sin(a)), (sx(1727), y0 + 0.33 * math.cos(a), z0 + 0.33 * math.sin(a))], 0.009, "metal", (0.25, 0.22, 0.2), n=5)
-    glow.face([glow.bm.verts.new(q) for q in ringp(sx(1723), h(21.4), 40)][::-1], GLO, WHITE, None, False)
-    # flame, u = kind (0.75 core of shock diamonds, 0.25 mantle, 1.25 glow on the inner petals), v = along it; it begins inside the
-    # nozzle and fades in there, so the rim itself is its edge
-    dia = [(0.0, 13.0)]
-    for i in range(7):
-        a_, s_, w_ = i * 0.105, 1 - i * 0.105, 0.105
-        dia += [(a_ + w_ * 0.30, 12.4 * s_), (a_ + w_ * 0.62, 9.0 * s_), (a_ + w_ * 0.80, 10.4 * s_), (a_ + w_, 13.6 * (s_ - 0.105))]
-    for u_, x0_, ln_, seg_, prof in ((0.75, 1800, 4.7, 18, dia), (0.25, 1798, 4.9, 24, ((0.0, 19.0), (0.05, 21.0), (0.13, 21.5), (0.3, 19), (0.55, 14), (0.8, 8), (1.0, 2)))):
+    gl = [[glow.bm.verts.new(q) for q in ringp(sx(1723), h(21.4) * k, 40)] for k in (1.0, 0.66, 0.33, 0.02)]      # v = 1 in the middle
+    for k in range(3):
+        for i in range(40):
+            f_ = glow.face((gl[k][i], gl[k + 1][i], gl[k + 1][(i + 1) % 40], gl[k][(i + 1) % 40]), GLO, WHITE, None, False)
+            f_.normal_update()
+            if f_.normal.x > 0:
+                f_.normal_flip()
+            for lp in f_.loops:
+                lp[glow.uv].uv = (0.5, 1 - math.hypot(lp.vert.co.y - y0, lp.vert.co.z - z0) / h(21.4))
+    # flame, u = kind (0.75 core, 0.25 plume around it, 1.25 glow on the inner petals), v = along it; plain tapering skins that begin
+    # at the ring of the nozzle, the shock diamonds are drawn by the material
+    for u_, x0_, ln_, seg_, prof in ((0.75, 1804, 5.4, 20, ((0.0, 20.6), (0.03, 20.4), (0.08, 19.2), (0.16, 17.6), (0.28, 15.4), (0.42, 13.0), (0.56, 10.6), (0.70, 8.0), (0.84, 5.2), (0.94, 2.8), (1.0, 1.0))),
+                                     (0.25, 1812, 6.4, 24, ((0.0, 21.6), (0.03, 22.4), (0.08, 23.0), (0.18, 22.6), (0.32, 20.6), (0.48, 17.2), (0.64, 13.2), (0.80, 8.8), (0.92, 4.6), (1.0, 1.5)))):
         vr = [([flame.bm.verts.new(q) for q in ringp(sx(x0_) - v * ln_, h(r), seg_)], v) for v, r in prof]
         for (ra, va), (rb, vb) in zip(vr, vr[1:]):
             for i in range(seg_):
@@ -791,7 +797,7 @@ def zcowl(x, y):
     p = Q.px_of(x)
     if p < 1322:
         w, b = Q.at(COWL, p)
-        z = min(z, sz(b - (b - 291) * (abs(y) / h(w)) ** 2.7))
+        z = min(z, sz(b - (b - 291) * (abs(y) / h(w)) ** 2.35))
     return z
 
 
@@ -799,52 +805,58 @@ for sgn, tag in ((1, "L"), (-1, "R")):
     top, c = Vector((H_M.x, sgn * H_M.y, H_M.z)), Vector((C_M.x, sgn * C_M.y, C_M.z))
     g = part("Gear" + tag, top, (1, 0, 0), retract_deg=-88 * sgn)
     r, w = h(22), 0.25
-    wheel(g, c, r, w, sgn)
     foot = Vector((c.x + 0.02, c.y - sgn * 0.20, c.z + 0.02))
     d = (foot - top)
     L_ = d.length
     d.normalize()
-    turn(g, top, d, [(-0.10, 0.0), (-0.10, 0.075), (0.02, 0.095), (0.10, 0.095), (0.13, 0.080), (L_ * 0.50, 0.076), (L_ * 0.51, 0.094), (L_ * 0.57, 0.094), (L_ * 0.58, 0.074), (L_ * 0.58, 0.050)], "white", WC, 20)
-    turn(g, top, d, [(L_ * 0.55, 0.056), (L_ * 0.93, 0.056)], "metal", (1.25, 1.25, 1.28), 20)
-    turn(g, top, d, [(L_ * 0.85, 0.056), (L_ * 0.86, 0.076), (L_ * 1.05, 0.078), (L_ * 1.07, 0.04), (L_ * 1.07, 0)], "white", WC, 16)
-    g.tube([foot - Vector((0, sgn * 0.05, 0)), foot + Vector((0, sgn * 0.20, 0))], 0.045, "metal", WD, n=14)
-    g.tube([top + Vector((0.34, 0, 0.02)), top - Vector((0.34, 0, -0.02))], 0.055, "white", WC, n=14)
+    s_ = part("Wheel" + tag, top, (1, 0, 0), retract_deg=-88 * sgn, slide=[*d])      # hangs out of the cylinder until the wheel carries the aircraft
+    wheel(s_, c, r, w, sgn)
+    turn(g, top, d, [(-0.10, 0.0), (-0.10, 0.090), (0.02, 0.118), (0.12, 0.118), (0.16, 0.100), (L_ * 0.48, 0.096), (L_ * 0.49, 0.116), (L_ * 0.57, 0.116), (L_ * 0.58, 0.094), (L_ * 0.58, 0.069)], "white", WC, 24)
+    turn(s_, top, d, [(L_ * 0.30, 0.0), (L_ * 0.30, 0.068), (L_ * 0.93, 0.068)], "metal", (1.25, 1.25, 1.28), 20)
+    turn(s_, top, d, [(L_ * 0.83, 0.068), (L_ * 0.845, 0.094), (L_ * 1.05, 0.096), (L_ * 1.07, 0.05), (L_ * 1.07, 0)], "white", WC, 20)
+    s_.tube([foot - Vector((0, sgn * 0.06, 0)), foot + Vector((0, sgn * 0.20, 0))], 0.056, "metal", WD, n=16)
+    g.tube([top + Vector((0.38, 0, 0.02)), top - Vector((0.38, 0, -0.02))], 0.066, "white", WC, n=14)
+    for q in (1, -1):                                             # rail on which the upper scissor link slides
+        g.tube([top + d * L_ * 0.18 + Vector((0.115, q * 0.045, 0)), top + d * L_ * 0.575 + Vector((0.125, q * 0.045, 0))], 0.010, "metal", WD, n=6)
     for q in (0.30, -0.30):
-        g.tube([top + Vector((q, 0, 0.01)), top + d * 0.30 + Vector((q * 0.10, 0, 0))], [0.036, 0.040], "white", WC, n=10)
+        g.tube([top + Vector((q, 0, 0.01)), top + d * 0.34 + Vector((q * 0.12, 0, 0))], [0.044, 0.052], "white", WC, n=10)
     side_ = Vector((0, -sgn, 0))
     x0_ = BAY[tag][0]
     j = top + d * L_ * 0.50 + side_ * 0.06                        # side stay, folding, with its jack
     k1 = Vector((x0_ + 0.06, sgn * (abs(top.y) - 0.05), top.z - 0.03))
-    g.tube([j, j.lerp(k1, 0.5) + Vector((0, 0, -0.03)), k1], [0.026, 0.032, 0.028], "white", WC, n=10)
+    g.tube([j, j.lerp(k1, 0.5) + Vector((0, 0, -0.03)), k1], [0.034, 0.042, 0.036], "white", WC, n=10)
     g.tube([j + Vector((0.0, 0, 0.12)), j.lerp(k1, 0.72) + Vector((0, 0, 0.03))], 0.017, "metal", WC, n=8)
-    scissors(g, top + d * L_ * 0.545, top + d * L_ * 0.95, (1, 0, 0), 0.058)
+    scissors(s_, top + d * L_ * 0.40 + Vector((0.055, 0, 0)), top + d * L_ * 0.95 + Vector((0.030, 0, 0)), (1, 0, 0), 0.070)
     k0, k2 = Vector((BAY[tag][1] - 0.06, top.y - sgn * 0.02, top.z - 0.02)), top + d * L_ * 0.47 + Vector((0.07, 0, 0))      # drag brace to the front with its knee
-    g.tube([k0, k0.lerp(k2, 0.5) + Vector((0.02, 0, -0.02)), k2], [0.030, 0.034, 0.030], "white", WC, n=10)
+    g.tube([k0, k0.lerp(k2, 0.5) + Vector((0.02, 0, -0.02)), k2], [0.038, 0.044, 0.038], "white", WC, n=10)
     g.tube([k0.lerp(k2, 0.5) + Vector((0.02, 0.05, -0.02)), k0.lerp(k2, 0.5) + Vector((0.02, -0.05, -0.02))], 0.020, "metal", WD, n=10)
     for q, rr in ((-0.092, 0.012), (-0.118, 0.010)):
-        hose(g, [top + d * 0.12 + Vector((q, side_.y * 0.03, 0)), top + d * L_ * 0.45 + Vector((q, side_.y * 0.03, 0)), top + d * L_ * 0.66 + Vector((q - 0.07, side_.y * 0.05, 0)), top + d * L_ * 0.86 + Vector((q - 0.02, side_.y * 0.02, 0)), foot + Vector((-0.06, sgn * 0.09, 0.03))], rr)
+        hose(g, [top + d * 0.12 + Vector((q - 0.03, side_.y * 0.03, 0)), top + d * L_ * 0.35 + Vector((q - 0.03, side_.y * 0.03, 0)), top + d * L_ * 0.56 + Vector((q - 0.03, side_.y * 0.03, 0))], rr * 1.2)
+        hose(s_, [top + d * L_ * 0.34 + Vector((q - 0.03, side_.y * 0.03, 0)), top + d * L_ * 0.62 + Vector((q - 0.10, side_.y * 0.05, 0)), top + d * L_ * 0.84 + Vector((q - 0.05, side_.y * 0.02, 0)), foot + Vector((-0.07, sgn * 0.09, 0.03))], rr * 1.2)
     for q in (0.25, 0.42):
-        turn(g, top + d * L_ * q, d, [(0, 0.076), (0, 0.086), (0.028, 0.086), (0.028, 0.076)], "metal", (0.5, 0.5, 0.5), 16)
-    g.rbox(top + d * L_ * 0.36 + Vector((-0.085, 0, 0)), (0.05, 0.07, 0.10), 0.01, "metal", (0.6, 0.6, 0.6))
-    g.tube([foot + Vector((0.03, 0, -0.06)), foot + Vector((0.03, 0, -0.10))], 0.02, "metal", WC, n=8)
+        turn(g, top + d * L_ * q, d, [(0, 0.096), (0, 0.108), (0.030, 0.108), (0.030, 0.096)], "metal", (0.5, 0.5, 0.5), 16)
+    g.rbox(top + d * L_ * 0.36 + Vector((-0.110, 0, 0)), (0.05, 0.07, 0.10), 0.01, "metal", (0.6, 0.6, 0.6))
+    s_.tube([foot + Vector((0.03, 0, -0.06)), foot + Vector((0.03, 0, -0.10))], 0.02, "metal", WC, n=8)
     # leg door: shaped in the closed position, then turned with the leg
     x0, x1, _, _ = BAY[tag]
-    ya, yb = sorted((sgn * 1.13, sgn * 1.585))      # short: the strut below it stays in sight
+    ya, yb = sorted((sgn * 0.625, sgn * 1.585))      # follows belly and wing root when it is shut
     ld = part("LegDoor" + tag, top, (1, 0, 0), retract_deg=-88 * sgn)      # stays when the leg is hidden in the closed bay
-    door(ld, x0 + 0.008, x1 - 0.008, ya, yb, zlow, -0.004, 0.020, 6, 6, lambda p: "body" if abs(p.y) < h(77) else "wbot", "white")
+    door(ld, x0 + 0.008, x1 - 0.008, ya, yb, zlow, -0.004, 0.022, 6, 16, lambda p: "body" if abs(p.y) < h(77) else "wbot", "white")
     for q in (0.2, 0.75):
-        yq = sgn * (1.13 + 0.455 * q)
+        yq = sgn * (0.625 + 0.96 * q)
         ld.rbox(((x0 + x1) / 2, yq, zlow((x0 + x1) / 2, yq) + 0.045), (x1 - x0 - 0.12, 0.03, 0.03), 0.004, "white", WC)
+    for q in (0.12, 0.70):                                        # rods between leg and door
+        ld.tube([(x0 + q, sgn * 0.90, zlow(x0 + q, sgn * 0.90) + 0.03), (top.x - 0.06 + (q - 0.41) * 0.3, sgn * 0.98, top.z)], 0.014, "metal", WD, n=8)
     R = Matrix.Translation(top) @ Matrix.Rotation(math.radians(88 * sgn), 4, "X") @ Matrix.Translation(-top)
     for v in ld.bm.verts:
         v.co = R @ v.co
     # inner door on the belly, hinged beside the middle
     hy = sgn * 0.055
-    dm = part("DoorM" + tag, (0, hy, zlow(-0.3, hy)), (1, 0, 0), open_deg=84 * sgn)
-    ya, yb = sorted((hy, sgn * 1.122))
-    door(dm, x0 + 0.008, x1 - 0.008, ya, yb, zlow, -0.004, 0.022, 6, 10, "body", "white")
+    dm = part("DoorM" + tag, (0, hy, zlow(-0.3, hy)), (1, 0, 0), open_deg=-86 * sgn)
+    ya, yb = sorted((hy, sgn * 0.617))
+    door(dm, x0 + 0.008, x1 - 0.008, ya, yb, zlow, -0.004, 0.022, 6, 8, "body", "white")
     for q in (0.12, 0.42, 0.70):
-        dm.rbox((x0 + q, sgn * 0.56, zlow(x0 + q, sgn * 0.56) + 0.05), (0.03, 0.94, 0.035), 0.004, "white", WC)
+        dm.rbox((x0 + q, sgn * 0.33, zlow(x0 + q, sgn * 0.33) + 0.05), (0.03, 0.48, 0.035), 0.004, "white", WC)
     # things in the bay
     for q in range(5):
         hose(air, [(x0 + 0.06 + q * 0.03, sgn * 0.10, -0.595 - 0.012 * (q % 2)), (x0 + 0.06 + q * 0.03, sgn * 0.7, -0.60), (x0 + 0.10 + q * 0.03, sgn * 1.2, -0.60)], 0.009, (0.5, 0.5, 0.45) if q % 2 else (0.1, 0.1, 0.1), n=5)
@@ -855,33 +867,35 @@ for sgn, tag in ((1, "L"), (-1, "R")):
 top, c = H_N, C_N
 g = part("GearN", top, (0, 1, 0), retract_deg=95)
 r = h(14)
-wheel(g, c, r, 0.16, 1)
-turn(g, c + Vector((0, 0, 0)), (0, -1, 0), [(0.066, 0.13), (0.045, 0.10), (0.06, 0.05), (0.075, 0.0)], "white", (0.85, 0.85, 0.86), 24)
+d = (c + Vector((-0.03, 0, r + 0.075)) - top).normalized()
+s_ = part("WheelN", top, (0, 1, 0), retract_deg=95, slide=[*d])
+wheel(s_, c, r, 0.17, 1)
+turn(s_, c + Vector((0, 0, 0)), (0, -1, 0), [(0.066, 0.13), (0.045, 0.10), (0.06, 0.05), (0.075, 0.0)], "white", (0.85, 0.85, 0.86), 24)
 yk = c + Vector((-0.03, 0, r + 0.075))
 d = (yk - top)
 L_ = d.length
 d.normalize()
-turn(g, top, d, [(-0.06, 0), (-0.06, 0.06), (0.06, 0.078), (L_ * 0.48, 0.070), (L_ * 0.49, 0.088), (L_ * 0.56, 0.088), (L_ * 0.57, 0.066), (L_ * 0.57, 0.04)], "white", WC, 20)
-turn(g, top, d, [(L_ * 0.54, 0.047), (L_ * 0.96, 0.047)], "metal", (1.25, 1.25, 1.28), 18)
-g.rbox(yk, (0.13, 0.22, 0.09), 0.025, "white", WC)
+turn(g, top, d, [(-0.06, 0), (-0.06, 0.07), (0.06, 0.092), (L_ * 0.46, 0.082), (L_ * 0.47, 0.100), (L_ * 0.56, 0.100), (L_ * 0.57, 0.078), (L_ * 0.57, 0.054)], "white", WC, 20)
+turn(s_, top, d, [(L_ * 0.28, 0.0), (L_ * 0.28, 0.053), (L_ * 0.96, 0.053)], "metal", (1.25, 1.25, 1.28), 18)
+s_.rbox(yk, (0.15, 0.24, 0.10), 0.025, "white", WC)
 for s in (1, -1):
-    g.tube([yk + Vector((0, s * 0.095, 0)), yk + Vector((0.01, s * 0.112, -0.12)), c + Vector((0, s * 0.112, 0))], [0.038, 0.034, 0.040], "white", WC, n=10)
-    g.tube([c + Vector((0, s * 0.10, 0)), c + Vector((0, s * 0.140, 0))], 0.022, "metal", WD, n=10)
+    s_.tube([yk + Vector((0, s * 0.100, 0)), yk + Vector((0.01, s * 0.120, -0.12)), c + Vector((0, s * 0.120, 0))], [0.044, 0.040, 0.046], "white", WC, n=10)
+    s_.tube([c + Vector((0, s * 0.10, 0)), c + Vector((0, s * 0.150, 0))], 0.022, "metal", WD, n=10)
 g.tube([top + Vector((0, 0.17, 0.02)), top + Vector((0, -0.17, 0.02))], 0.034, "white", WC, n=12)
 for s in (1, -1):
-    g.tube([top + Vector((-0.62, s * 0.11, 0.05)), top + d * L_ * 0.42 + Vector((-0.04, s * 0.03, 0))], 0.029, "white", WC, n=8)
+    g.tube([top + Vector((-0.62, s * 0.11, 0.05)), top + d * L_ * 0.42 + Vector((-0.04, s * 0.03, 0))], 0.036, "white", WC, n=8)
 g.tube([top + Vector((-0.31, 0.10, 0.5 * (top + d * L_ * 0.42 - top).z + 0.02)), top + Vector((-0.31, -0.10, 0.5 * (d * L_ * 0.42).z + 0.02))], 0.012, "metal", WC, n=8)
-scissors(g, top + d * L_ * 0.55, top + d * L_ * 0.93, (1, 0, 0), 0.046)
-hose(g, [top + d * 0.10 + Vector((-0.07, 0.03, 0)), top + d * L_ * 0.5 + Vector((-0.08, 0.03, 0)), yk + Vector((-0.09, 0.05, 0.05)), c + Vector((-0.03, 0.125, 0.04))], 0.011)
+scissors(s_, top + d * L_ * 0.42 + Vector((0.040, 0, 0)), top + d * L_ * 0.93 + Vector((0.020, 0, 0)), (1, 0, 0), 0.054)
+hose(s_, [top + d * 0.10 + Vector((-0.07, 0.03, 0)), top + d * L_ * 0.5 + Vector((-0.08, 0.03, 0)), yk + Vector((-0.09, 0.05, 0.05)), c + Vector((-0.03, 0.125, 0.04))], 0.011)
 for s in (1, -1):                                       # taxi and landing lamps
-    b0 = top + d * L_ * 0.36 + Vector((0.095, s * 0.085, 0))
+    b0 = top + d * L_ * 0.36 + Vector((0.110, s * 0.105, 0))
     turn(g, b0, (1, 0, 0), [(-0.05, 0.0), (-0.05, 0.03), (0.0, 0.060), (0.018, 0.062), (0.020, 0.056)], "metal", (0.6, 0.6, 0.6), 18)
     g.face([g.bm.verts.new(b0 + Vector((0.016, 0.056 * math.cos(a), 0.056 * math.sin(a)))) for a in (2 * math.pi * i / 18 for i in range(18))], NW, WHITE, None, False)
 g.tube([top + d * L_ * 0.36 + Vector((0.05, 0.10, 0)), top + d * L_ * 0.36 + Vector((0.05, -0.10, 0))], 0.012, "white", WC, n=8)
 x0, x1, ya, yb = BAY["N"]
 for s, tag in ((1, "L"), (-1, "R")):                    # two long doors of the nose bay
     hy = s * 0.208
-    dn = part("DoorN" + tag, (0, hy, zcowl(2.9, hy)), (1, 0, 0), open_deg=-82 * s)
+    dn = part("DoorN" + tag, (0, hy, zcowl(2.9, hy)), (1, 0, 0), open_deg=84 * s)
     ya, yb = sorted((s * 0.003, hy))
     door(dn, x0 + 0.008, x1 - 0.008, ya, yb, zcowl, -0.004, 0.022, 12, 4, "body", "white")
     for q in (0.2, 0.7, 1.2, 1.6):

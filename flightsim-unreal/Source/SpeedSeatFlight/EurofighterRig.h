@@ -47,12 +47,15 @@ private:
 	UPROPERTY(Transient) TArray<TObjectPtr<UMaterialInstanceDynamic>> ScreenMats;
 	UPROPERTY(Transient) TObjectPtr<UPointLightComponent> BurnerLight;
 	UPROPERTY(Transient) TObjectPtr<UPointLightComponent> CockpitFill;
+	UPROPERTY(Transient) TObjectPtr<UPointLightComponent> FootLight;
 	bool bShown = false;
 	float ScreenTimer = 0.f;
 	int32 NextScreen = 0;
 	float Fuel = 4300.f;
 	/** Surface positions follow the flight control computer with the speed of real actuators. */
 	float Pitch = 0.f, Roll = 0.f, Yaw = 0.f;
+	/** How far the pistons of the legs hang out (left, right, nose), cm. */
+	float Strut[3] = { 0.f, 0.f, 0.f };
 
 	void Build();
 	void Turn(int32 Part, const FVector& Axis, float Deg);

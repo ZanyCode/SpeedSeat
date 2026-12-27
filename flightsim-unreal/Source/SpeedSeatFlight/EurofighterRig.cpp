@@ -22,7 +22,7 @@ const FVector UEurofighterRig::HudUp(-0.52992f, 0.f, 0.84805f);
 namespace
 {
 	enum EPart { Airframe, Glow, Flame, FlaperonL, FlaperonR, CanardL, CanardR, RudderFin, Airbrake, Pilot, Interior, Stick, ThrottleGrip, GearL, GearR, GearN, NavLights,
-		DoorML, DoorMR, DoorNL, DoorNR, GearLamps, HudGlass, CanopyIn, Canopy, LegDoorL, LegDoorR, NumParts };
+		DoorML, DoorMR, DoorNL, DoorNR, GearLamps, HudGlass, CanopyIn, Canopy, LegDoorL, LegDoorR, WheelL, WheelR, WheelN, NumParts };
 	// hinge positions and axes from Tools/out/eurofighter/parts.json and cockpit_parts.json (cm, UE axes)
 	struct FPartDef { const TCHAR* Name; FVector Loc, Axis; };
 	const FPartDef Defs[NumParts] = {
@@ -34,7 +34,7 @@ namespace
 		{ TEXT("CanardL"), FVector(558.92, -67.51, -2.08), FVector(0, -1, 0) },
 		{ TEXT("CanardR"), FVector(558.92, 67.51, -2.08), FVector(0, -1, 0) },
 		{ TEXT("Rudder"), FVector(-460.01, 0, 51.81), FVector(-0.5145, 0, 0.8575) },
-		{ TEXT("Airbrake"), FVector(262.19, 0, 95.24), FVector(0, -1, 0) },
+		{ TEXT("Airbrake"), FVector(262.19, 0, 96.98), FVector(0, -1, 0) },
 		{ TEXT("Pilot"), FVector(0, 0, 0), FVector(1, 0, 0) },
 		{ TEXT("Interior"), FVector(0, 0, 0), FVector(1, 0, 0) },
 		{ TEXT("Stick"), FVector(515.0, 0, 28.76), FVector(0, -1, 0) },
@@ -43,17 +43,32 @@ namespace
 		{ TEXT("GearR"), FVector(-28.26, 150.0, -58.09), FVector(1, 0, 0) },
 		{ TEXT("GearN"), FVector(354.82, 0, -102.05), FVector(0, -1, 0) },
 		{ TEXT("Lights"), FVector(0, 0, 0), FVector(1, 0, 0) },
-		{ TEXT("DoorML"), FVector(0, -5.5, -106.58), FVector(1, 0, 0) },
-		{ TEXT("DoorMR"), FVector(0, 5.5, -106.58), FVector(1, 0, 0) },
-		{ TEXT("DoorNL"), FVector(0, -20.8, -112.82), FVector(1, 0, 0) },
-		{ TEXT("DoorNR"), FVector(0, 20.8, -112.82), FVector(1, 0, 0) },
+		{ TEXT("DoorML"), FVector(0, -5.5, -106.71), FVector(1, 0, 0) },
+		{ TEXT("DoorMR"), FVector(0, 5.5, -106.71), FVector(1, 0, 0) },
+		{ TEXT("DoorNL"), FVector(0, -20.8, -112.38), FVector(1, 0, 0) },
+		{ TEXT("DoorNR"), FVector(0, 20.8, -112.38), FVector(1, 0, 0) },
 		{ TEXT("GearLamps"), FVector(0, 0, 0), FVector(1, 0, 0) },
 		{ TEXT("HudGlass"), FVector(0, 0, 0), FVector(1, 0, 0) },
 		{ TEXT("CanopyIn"), FVector(0, 0, 0), FVector(1, 0, 0) },
 		{ TEXT("Canopy"), FVector(0, 0, 0), FVector(1, 0, 0) },
 		{ TEXT("LegDoorL"), FVector(-28.26, -150.0, -58.09), FVector(1, 0, 0) },
 		{ TEXT("LegDoorR"), FVector(-28.26, 150.0, -58.09), FVector(1, 0, 0) },
+		{ TEXT("WheelL"), FVector(-28.26, -150.0, -58.09), FVector(1, 0, 0) },
+		{ TEXT("WheelR"), FVector(-28.26, 150.0, -58.09), FVector(1, 0, 0) },
+		{ TEXT("WheelN"), FVector(354.82, 0, -102.05), FVector(0, -1, 0) },
 	};
+
+	/** Folder below /Game/Flight with the parts; -efdir=... shows a trial version from a folder of its own (build_level.py, SSF_EF_DIR). */
+	FString PartsDir()
+	{
+		FString Dir = TEXT("Eurofighter");
+		FParse::Value(FCommandLine::Get(), TEXT("efdir="), Dir);
+		return Dir;
+	}
+
+	/** Direction in which the piston with the wheel hangs out of each leg (parts.json, slide), and how far while nothing rests on it. */
+	const FVector StrutDir[3] = { FVector(-0.0838, -0.0794, -0.9933), FVector(-0.0838, 0.0794, -0.9933), FVector(0.2391, 0, -0.9710) };
+	constexpr float StrutTravel = 22.f;
 
 	constexpr float ScreenPx = 512.f;
 	const FLinearColor Green(0.06f, 0.82f, 0.16f), Cyan(0.06f, 0.55f, 0.80f), White(0.75f, 0.78f, 0.80f), Yellow(0.86f, 0.62f, 0.06f), Red(0.9f, 0.05f, 0.03f), Grey(0.05f, 0.065f, 0.075f), Dark(0.0015f, 0.003f, 0.004f);
@@ -93,10 +108,10 @@ UEurofighterRig::UEurofighterRig()
 	PrimaryComponentTick.bCanEverTick = false;
 	for (const FPartDef& D : Defs)
 	{
-		const FString Path = FString::Printf(TEXT("/Game/Flight/Eurofighter/SM_Eurofighter_%s.SM_Eurofighter_%s"), D.Name, D.Name);
+		const FString Path = FString::Printf(TEXT("/Game/Flight/%s/SM_Eurofighter_%s.SM_Eurofighter_%s"), *PartsDir(), D.Name, D.Name);
 		Meshes.Add(LoadObject<UStaticMesh>(nullptr, *Path, nullptr, LOAD_NoWarn | LOAD_Quiet));
 	}
-	MapTexture = LoadObject<UTexture2D>(nullptr, TEXT("/Game/Flight/Eurofighter/T_Ef_Map.T_Ef_Map"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+	MapTexture = LoadObject<UTexture2D>(nullptr, *FString::Printf(TEXT("/Game/Flight/%s/T_Ef_Map.T_Ef_Map"), *PartsDir()), nullptr, LOAD_NoWarn | LOAD_Quiet);
 }
 
 void UEurofighterRig::Build()
@@ -148,8 +163,9 @@ void UEurofighterRig::Build()
 		L->RegisterComponent();
 		return L;
 	};
-	BurnerLight = Light(TEXT("Ef_BurnerLight"), FVector(-650.f, 0.f, -24.f), FLinearColor(1.f, 0.42f, 0.16f), 1600.f);
+	BurnerLight = Light(TEXT("Ef_BurnerLight"), FVector(-790.f, 0.f, -24.f), FLinearColor(1.f, 0.55f, 0.34f), 1300.f);
 	CockpitFill = Light(TEXT("Ef_CockpitFill"), FVector(500.f, 0.f, 92.f), FLinearColor(1.f, 0.97f, 0.92f), 150.f);
+	FootLight = Light(TEXT("Ef_FootLight"), FVector(532.f, 0.f, 42.f), FLinearColor(1.f, 0.96f, 0.90f), 95.f);
 }
 
 void UEurofighterRig::SetShown(bool bShow)
@@ -157,7 +173,7 @@ void UEurofighterRig::SetShown(bool bShow)
 	if (bShow && Parts.Num() == 0) Build();
 	bShown = bShow;
 	for (UStaticMeshComponent* C : Parts) C->SetVisibility(bShow);
-	if (!bShow && BurnerLight) { BurnerLight->SetVisibility(false); CockpitFill->SetVisibility(false); }
+	if (!bShow && BurnerLight) { BurnerLight->SetVisibility(false); CockpitFill->SetVisibility(false); FootLight->SetVisibility(false); }
 	Fuel = 4300.f;
 }
 
@@ -184,18 +200,39 @@ void UEurofighterRig::Animate(float Dt, const FJetModel& M, bool bCockpitView, f
 	Hinge(Airbrake, M.AirbrakeActual * 48.f);
 	// the doors open first, then the legs come out of the bays
 	const float Open = FMath::SmoothStep(0.f, 0.25f, M.GearActual), Up = 1.f - FMath::SmoothStep(0.18f, 1.f, M.GearActual);
-	Hinge(DoorML, 84.f * Open);
-	Hinge(DoorMR, -84.f * Open);
-	Hinge(DoorNL, -82.f * Open);
-	Hinge(DoorNR, 82.f * Open);
+	Hinge(DoorML, -86.f * Open);
+	Hinge(DoorMR, 86.f * Open);
+	Hinge(DoorNL, 84.f * Open);
+	Hinge(DoorNR, -84.f * Open);
 	Hinge(GearL, -88.f * Up);
 	Hinge(GearR, 88.f * Up);
 	Hinge(GearN, 95.f * Up);
+	Hinge(WheelL, -88.f * Up);
+	Hinge(WheelR, 88.f * Up);
+	Hinge(WheelN, 95.f * Up);
+	{
+		// in the air the oleo legs are stretched; near the ground the wheel stays on it and pushes the piston in. The wheel points
+		// of the flight model are those of the loaded leg
+		const FVector* Contact[3] = { &FJetModel::JetLeft, &FJetModel::JetRight, &FJetModel::JetNose };
+		const float Locked = FMath::SmoothStep(0.92f, 1.f, M.GearActual);
+		for (int32 i = 0; i < 3; ++i)
+		{
+			float Want = M.bOnGround ? 0.f : StrutTravel;
+			if (Locked > 0.f && M.GroundQuery)
+			{
+				const FVector P = M.PosNed + M.Attitude.RotateVector(*Contact[i]);
+				Want = FMath::Clamp(float(M.GroundQuery(P).GroundDown - P.Z) * 100.f, 0.f, StrutTravel);
+				Strut[i] = Want;
+			}
+			Strut[i] += (Want - Strut[i]) * K;
+			Parts[WheelL + i]->SetRelativeLocation(Defs[WheelL + i].Loc + StrutDir[i] * Strut[i] * Locked);
+		}
+	}
 	Hinge(LegDoorL, -88.f * Up);      // they close the bays when the legs are gone
 	Hinge(LegDoorR, 88.f * Up);
 	Parts[Stick]->SetRelativeRotation(FQuat(FVector(1, 0, 0), FMath::DegreesToRadians(M.Controls.Aileron * -12.f)) * FQuat(FVector(0, 1, 0), FMath::DegreesToRadians(-M.Controls.Elevator * 12.f)));
 	// the bays are flatter than the wheels: the legs are gone before the doors are closed
-	for (int32 i : { int32(GearL), int32(GearR), int32(GearN) }) Parts[i]->SetVisibility(M.GearActual > 0.10f);
+	for (int32 i : { int32(GearL), int32(GearR), int32(GearN), int32(WheelL), int32(WheelR), int32(WheelN) }) Parts[i]->SetVisibility(M.GearActual > 0.10f);
 	// the grips run along the slot of the console, from LEER to NB
 	Turn(ThrottleGrip, FVector(0, 1, 0), (M.Controls.Throttle - 0.5f) * 16.f);
 	Parts[ThrottleGrip]->SetRelativeLocation(Defs[ThrottleGrip].Loc + FVector(FMath::Lerp(-7.5f, 10.5f, M.Controls.Throttle), 0.f, 0.f));
@@ -215,8 +252,10 @@ void UEurofighterRig::Animate(float Dt, const FJetModel& M, bool bCockpitView, f
 		Parts[Flame]->SetRelativeScale3D(FVector(0.45f + 0.55f * Ab, 1.f, 1.f));
 	}
 	BurnerLight->SetVisibility(bFlame);
-	if (bFlame) BurnerLight->SetIntensity(Ab * FMath::Lerp(11000.f, 1200.f, NightFactor));
+	if (bFlame) BurnerLight->SetIntensity(Ab * FMath::Lerp(3000.f, 900.f, NightFactor));
 	CockpitFill->SetVisibility(bCockpitView);
+	FootLight->SetVisibility(bCockpitView);
+	FootLight->SetIntensity(FMath::Lerp(110.f, 1.5f, NightFactor));
 	CockpitFill->SetIntensity(FMath::Lerp(130.f, 2.f, NightFactor));
 
 	Fuel = FMath::Max(0.f, Fuel - Dt * (0.15f + 2.4f * M.Spool + 5.f * Ab));       // for the display only, the engines never stop
@@ -348,12 +387,12 @@ void UEurofighterRig::DrawScreen(int32 I, const FJetModel& M)
 		}
 		Line(C, FVector2D(30, 274), FVector2D(482, 274), Grey, 2.f);
 		ScreenText(C, TEXT("KRAFTSTOFF"), 36, 300, 24, White);
-		ScreenText(C, FString::Printf(TEXT("%.0f KG"), Fuel), 476, 300, 28, Fuel < 800.f ? Red : Green, 2);
+		ScreenText(C, FString::Printf(TEXT("%d KG"), FMath::RoundToInt32(Fuel * 0.1f) * 10), 476, 300, 28, Fuel < 800.f ? Red : Green, 2);
 		Box(C, 36, 322, 440, 14, Grey);
 		Box(C, 36, 322, 440.f * Fuel / 5000.f, 14, Fuel < 800.f ? Red : Green);
 		auto Row = [&](float Y, const TCHAR* K, const TCHAR* V, const FLinearColor& Col) { ScreenText(C, K, 36, Y, 26, White); ScreenText(C, V, 476, Y, 28, Col, 2); };
 		const float G = M.GearActual;
-		Row(372, TEXT("FAHRWERK"), G > 0.99f ? TEXT("AUS") : G < 0.01f ? TEXT("EIN") : TEXT("LÄUFT"), G > 0.01f && G < 0.99f ? Yellow : Green);
+		Row(372, TEXT("FAHRWERK"), G > 0.99f ? TEXT("UNTEN") : G < 0.01f ? TEXT("OBEN") : TEXT("LÄUFT"), G > 0.01f && G < 0.99f ? Yellow : Green);
 		Row(414, TEXT("LUFTBREMSE"), M.AirbrakeActual > 0.02f ? TEXT("OFFEN") : TEXT("ZU"), M.AirbrakeActual > 0.02f ? Yellow : Green);
 		Row(456, TEXT("NACHBRENNER"), M.Afterburner > 0.05f ? TEXT("AN") : TEXT("AUS"), M.Afterburner > 0.05f ? Yellow : Green);
 	}

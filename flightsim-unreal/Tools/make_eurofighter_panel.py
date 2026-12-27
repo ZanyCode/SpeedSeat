@@ -177,15 +177,17 @@ def screw(P, x, y, r=0.0026):
         P.line(ch, [(x - d[0], y - d[1]), (x + d[0], y + d[1])], col, 0.0007)
 
 
-ROW = {"off": ((26, 27, 25), (128, 122, 92), 0), "green": ((22, 74, 34), (170, 255, 176), 235), "amber": ((120, 78, 12), (255, 214, 120), 235)}
+ROW = {"off": ((26, 27, 25), (164, 158, 124), 0), "green": ((22, 74, 34), (170, 255, 176), 235), "amber": ((120, 78, 12), (255, 214, 120), 235)}
 
 
 def draw_item(P, kind, x, y, tx):
     if kind == "T":
         P.disc("c", x, y, 0.0062, (34, 35, 36))
         P.disc("h", x, y, 0.0062, 120)
-        P.text(x, y - 0.0142, tx[0], P.fit(tx[0], 0.0046, 0.034))
-        P.text(x, y + 0.0142, tx[1], P.fit(tx[1], 0.0040, 0.032), DIM, lit=110)
+        # on the upright panels the pilot looks down over the switch: the name stands above it, on the consoles below
+        s = 1 if P.n in ("mp", "ped") else -1
+        P.text(x, y + s * 0.0162, tx[0], P.fit(tx[0], 0.0064, 0.0355))
+        P.text(x, y - s * 0.0142, tx[1], P.fit(tx[1], 0.0042, 0.032), DIM, lit=110)
     elif kind == "G":
         P.rect("c", (x - 0.0095, y - 0.012, x + 0.0095, y + 0.012), (150, 120, 22), 0.001)
         px_, py_, qx, qy = [int(v) for v in P.box(x - 0.0095, y - 0.012, x + 0.0095, y + 0.012)]
@@ -194,8 +196,9 @@ def draw_item(P, kind, x, y, tx):
         for i in range(-60, 120, 11):
             d_.polygon([(i, 0), (i + 5.5, 0), (i + 5.5 - t.height, t.height), (i - t.height, t.height)], fill=(18, 18, 18))
         IM["c"].paste(t, (px_, py_))
-        P.text(x, y - 0.0205, tx[0], P.fit(tx[0], 0.0046, 0.036))
-        P.text(x, y + 0.0170, tx[1], P.fit(tx[1], 0.0040, 0.034), DIM, lit=110)
+        s = 1 if P.n in ("mp", "ped") else -1
+        P.text(x, y + s * 0.0205, tx[0], P.fit(tx[0], 0.0064, 0.042))
+        P.text(x, y - s * 0.0180, tx[1], P.fit(tx[1], 0.0042, 0.034), DIM, lit=110)
     elif kind == "K":
         r = 0.0125
         P.disc("c", x, y, r * 0.86, (30, 31, 32))
@@ -205,7 +208,7 @@ def draw_item(P, kind, x, y, tx):
             c, s_ = math.sin(a), math.cos(a)
             for ch, col in (("c", PRINT), ("e", 170)):
                 P.line(ch, [(x + c * r * 1.02, y + s_ * r * 1.02), (x + c * r * 1.28, y + s_ * r * 1.28)], col, 0.0008)
-        P.text(x, y - 0.0200, tx[0], P.fit(tx[0], 0.0046, 0.036))
+        P.text(x, y + (0.0205 if P.n in ("mp", "ped") else -0.0205), tx[0], P.fit(tx[0], 0.0064 if P.n != "hud" else 0.0046, 0.042))
     elif kind == "P":
         a = 0.0095
         P.rect("c", (x - a - 0.0012, y - a - 0.0012, x + a + 0.0012, y + a + 0.0012), (12, 13, 13), 0.0015)
@@ -227,10 +230,10 @@ def draw_item(P, kind, x, y, tx):
         P.rect("h", (x - w_, y - 0.0088, x + w_, y + 0.0088), 116, 0.0012)
         P.rect("c", (x - w_ + 0.001, y - 0.0078, x + w_ - 0.001, y + 0.0078), bg, 0.0008)
         P.rect("r", (x - w_ + 0.001, y - 0.0078, x + w_ - 0.001, y + 0.0078), 60, 0.0008)
-        P.text(x, y, tx[0], 0.0042 if len(tx[0]) < 7 else 0.0036, fg, lit=e, raised=False)
+        P.text(x, y, tx[0], P.fit(tx[0], 0.0066 if len(tx[0]) > 1 else 0.0056, w_ * 1.72), fg, lit=e, raised=False)
         if e:
             P.rect("e", (x - w_ + 0.001, y - 0.0078, x + w_ - 0.001, y + 0.0078), 60, 0.0008)
-            P.text(x, y, tx[0], 0.0042 if len(tx[0]) < 7 else 0.0036, fg, lit=e, raised=False)
+            P.text(x, y, tx[0], P.fit(tx[0], 0.0066 if len(tx[0]) > 1 else 0.0056, w_ * 1.72), fg, lit=e, raised=False)
     elif kind == "D":
         w_ = tx[1] / 2
         P.rect("c", (x - w_ - 0.003, y - 0.0125, x + w_ + 0.003, y + 0.0125), (16, 17, 18), 0.002)

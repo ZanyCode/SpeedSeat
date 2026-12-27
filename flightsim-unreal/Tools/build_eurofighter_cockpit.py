@@ -408,7 +408,17 @@ for sg in (-1, 1):
         if min(abs(f - q) for q in (-0.42, -0.12, 0.18, 0.48)) > 0.05:
             k.lathe([(0, 0.0045), (0.0012, 0.004), (0.002, 0.0)], B(f, sg * (w - 0.052), z + 0.0268), (0, 0, 1), "metal", MID, n=8)
 
-k.rings([[B(f, r, -0.99) for f in (-0.7, -0.2, 0.3, 0.8, 1.5)] for r in (-0.55, -0.2, 0.2, 0.55)], "paint", GUN, None, False, (False, False), False, flip=True)
+for sg in (-1, 1):                              # footwell: heel plates, runners of the pedals, cable looms
+    k.rbox(B(0.66, sg * 0.205, -0.984), (0.30, 0.13, 0.012), 0.004, "paint", MID)
+    for q in range(7):
+        k.rbox(B(0.54 + q * 0.04, sg * 0.205, -0.976), (0.010, 0.115, 0.006), 0.002, "rubber", BLACK)
+    for q in (-0.060, 0.060):
+        k.rbox(B(0.92, sg * 0.205 + q, -0.965), (0.42, 0.018, 0.034), 0.004, "metal", MID)
+    for q, col in ((0.0, (0.55, 0.42, 0.10)), (0.020, BLACK), (0.040, (0.30, 0.31, 0.30))):
+        k.tube([B(0.40, sg * 0.268, -0.72 - q), B(0.70, sg * 0.268, -0.74 - q), B(1.00, sg * 0.268, -0.70 - q)], 0.007, "hose", col, n=7)
+    for f in (0.50, 0.66, 0.82):
+        k.rbox(B(f, sg * 0.270, -0.752), (0.016, 0.014, 0.070), 0.003, "metal", STEEL)
+k.rings([[B(f, r, -0.99) for f in (-0.7, -0.2, 0.3, 0.8, 1.5)] for r in (-0.55, -0.2, 0.2, 0.55)], "paint", GREY, None, False, (False, False), False, flip=True)
 for f, rows in ((1.36, 1), (-0.66, -1)):
     ys, zs = [-0.56, -0.28, 0, 0.28, 0.56], [-1.0, -0.7, -0.5, -0.44 if rows > 0 else -0.37]
     k.rings([[B(f - (0.10 if rows < 0 and z < -0.6 else 0), y, z) for y in ys] for z in zs], "paint", GUN, None, False, (False, False), False, flip=rows > 0)
@@ -541,6 +551,10 @@ cen = Vector((bf, 0, bow[0][1]))
 ups = [(p - cen).normalized() + Vector((0, 0, 1e-4)) for p in path]
 k.sweep(path, rsec(0.052, 0.030, 0.007), "paint", GREY, up=ups)
 k.sweep([p - u * 0.0165 for p, u in zip(path, ups)], rsec(0.030, 0.006, 0.0025, 2), "rubber", BLACK, up=ups)
+k.sweep([p + u * 0.0165 + Vector((-0.022, 0, 0)) for p, u in zip(path, ups)], rsec(0.016, 0.010, 0.004, 2), "rubber", BLACK, up=ups)      # seal against the glass
+k.sweep([p + u * 0.004 + Vector((-0.0268, 0, 0)) for p, u in zip(path, ups)], rsec(0.0035, 0.017, 0.001, 1), "paint", GUN, up=ups)         # clamping strip with its bolts
+for i in range(3, 78, 3):
+    k.lathe([(0, 0.0052), (0.0022, 0.0050), (0.0034, 0.0036), (0.0034, 0.0)], path[i] + ups[i] * 0.004 + Vector((-0.0284, 0, 0)), (-1, 0, 0), "metal", STEEL, n=6)
 for i in range(6, 76, 4):
     for a in (-0.0205, 0.0205):
         k.lathe([(0, 0.0036), (0.0012, 0.003), (0.0016, 0)], path[i] - ups[i] * 0.0148 + Vector((a, 0, 0)), -ups[i], "metal", MID, n=6)
@@ -686,7 +700,7 @@ k.tube(p, [0.0145 if i % 2 else 0.0122 for i in range(len(p))], "rubber", (0.10,
 p = curve([B(-0.20, 0.27, -0.62), B(-0.05, 0.258, -0.605), B(0.12, 0.236, -0.63), B(0.20, 0.215, -0.66)], 6)
 k.tube(p, 0.007, "hose", STEEL, n=8)
 for sg in (-1, 1):
-    M = frame(B(0.99, sg * 0.205, -0.80), D(0, 1, 0), D(math.sin(math.radians(28)), 0, math.cos(math.radians(28))))
+    M = frame(B(0.845, sg * 0.205, -0.925), D(0, 1, 0), D(math.sin(math.radians(28)), 0, math.cos(math.radians(28))))
 
     def pedal():
         k.rbox((0, 0.06, 0), (0.095, 0.155, 0.014), 0.005, "metal", MID)
@@ -881,7 +895,9 @@ def finish(mesh, name, pivot=(0, 0, 0), ao=True, floor=0.22, hide=()):
         col, ao_ = me.color_attributes["Col"], me.color_attributes["AO"]
         for p in me.polygons:
             for li in p.loop_indices:
-                v = min(1.0, floor + (1.10 - floor) * ao_.data[li].color[0])
+                c = me.vertices[me.loops[li].vertex_index].co
+                lit = 0.42 * min(max((L.EYE[2] - 0.62 - c.z) / 0.12, 0), 1) if name == "Interior" and c.x > L.EYE[0] + 0.35 else 0.0      # lamps below the panel
+                v = min(1.0, max(floor, lit) + (1.10 - max(floor, lit)) * ao_.data[li].color[0])
                 q = col.data[li].color
                 col.data[li].color = (q[0] * v, q[1] * v, q[2] * v, 1)
         me.color_attributes.remove(me.color_attributes["AO"])

@@ -33,7 +33,7 @@ sc.view_settings.view_transform = "Standard"
 sc.render.film_transparent = True
 sc.render.image_settings.file_format = "PNG"
 sc.render.image_settings.color_mode = "RGBA"
-sc.render.resolution_x, sc.render.resolution_y, sc.render.resolution_percentage = 1024, round(1024 * H / W), 100
+sc.render.resolution_x, sc.render.resolution_y, sc.render.resolution_percentage = 1024, round(1024 * H / W), 200
 w = sc.world = bpy.data.worlds.new("Sky")
 w.use_nodes = True
 bg = next(n for n in w.node_tree.nodes if n.type == "BACKGROUND")
@@ -57,22 +57,22 @@ for i, rows in enumerate(json.load(open(os.path.join(OUT, "cockpit_parts.json"))
     cam.data.clip_start, cam.data.clip_end = e.z + 0.03, 60
     sc.render.filepath = os.path.join(OUT, f"mirror_{i}.png")
     bpy.ops.render.render(write_still=True)
-# both into one picture of 512 x 512: left mirror above, right mirror below (rows count from the bottom in Blender)
-both = np.zeros((512, 512, 4), np.float32)
+# both into one picture of 1024 x 1024: left mirror above, right mirror below (rows count from the bottom in Blender)
+both = np.zeros((1024, 1024, 4), np.float32)
 for i in (0, 1):
     im = bpy.data.images.load(os.path.join(OUT, f"mirror_{i}.png"))
     w_, h_ = im.size
     a = np.array(im.pixels[:], np.float32).reshape(h_, w_, 4)
     a[..., :3] *= a[..., 3:]
-    a = a.reshape(h_, w_ // 2, 2, 4).mean(2)
-    c = np.cumsum(np.concatenate([np.zeros((1, w_ // 2, 4), np.float32), a]), axis=0)
-    e = np.linspace(0, h_, 257)
+    a = a.reshape(h_, 1024, w_ // 1024, 4).mean(2)
+    c = np.cumsum(np.concatenate([np.zeros((1, 1024, 4), np.float32), a]), axis=0)
+    e = np.linspace(0, h_, 513)
     k = np.minimum(e.astype(int), h_ - 1)
     c = c[k] + (c[k + 1] - c[k]) * (e - k)[:, None, None]
-    a = np.diff(c, axis=0) / (h_ / 256)
+    a = np.diff(c, axis=0) / (h_ / 512)
     a[..., :3] /= np.maximum(a[..., 3:], 1e-4)
-    both[256 * i:256 * (i + 1)] = a
-im = bpy.data.images.new("T_Ef_Mirror", 512, 512, alpha=True)
+    both[512 * i:512 * (i + 1)] = a
+im = bpy.data.images.new("T_Ef_Mirror", 1024, 1024, alpha=True)
 im.pixels = both.ravel().tolist()
 im.filepath_raw, im.file_format = os.path.join(OUT, "T_Ef_Mirror.png"), "PNG"
 im.save()

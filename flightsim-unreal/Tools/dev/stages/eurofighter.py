@@ -8,7 +8,7 @@ import build_level as B
 import stage
 
 stage.new("eurofighter", ground="grey")
-D = "/Game/Flight/Eurofighter/SM_Eurofighter_"
+D = "/Game/Flight/" + os.environ.get("SSF_EF_DIR", "Eurofighter") + "/SM_Eurofighter_"
 src = os.path.join(B.TOOLS_OUT, "eurofighter")
 Z = 2.30
 parts = json.load(open(os.path.join(src, "parts.json")))
