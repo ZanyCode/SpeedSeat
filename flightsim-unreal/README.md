@@ -42,13 +42,19 @@ Git LFS comes with Git for Windows.
   In a clone that already exists: `git config lfs.fetchexclude none`, then `git lfs pull`.
   Git asks for name and password once and Windows remembers them. From then on `git pull` brings the assets along.
 - **Without a login** everything works as before, without being asked; the assets are then text files of about 130 bytes, which Unreal cannot open.
-- **Adding an asset**: put it under `Content/Added/` (`/Game/Added` in the editor), commit and push. Everything else under `Content/` is generated and ignored,
-  except `Content/Data/` and `Content/Python/`. `build_level.py` rebuilds the map, so what is placed in it by hand is lost on the next run.
+- **What is there**: `Content/Flight` and `Content/Maps` (all generated models, textures, materials and the map) and `Content/Data/audio/*.ssad`
+  (the recordings). With them a fresh clone can be opened, compiled and packaged (steps 4 and 6 below) without generating anything.
+- **Adding an asset**: put it under `Content/Added/` (`/Game/Added` in the editor), commit and push. `build_level.py` rebuilds the map, so what is
+  placed in it by hand is lost on the next run.
+- **Changing a generated asset**: run its script again and commit the changed files, together with `Content/Data/zones_*.png` if `make_island.py` ran.
+  `Tools/out/` and `Downloads/` are not versioned, so `build_level.py` needs steps 0 to 3 below once in every clone.
 - A wrong login makes the pull fail with `smudge filter lfs failed`. Delete the entry `git:https://assets.zanytek.org` in the Windows
   Credential Manager and pull again.
 - GitHub Actions does not get the assets.
 
 ## Building from source
+With the assets from Git LFS (see "Assets") only steps 4 and 6 are needed; the others generate the assets.
+
 Requirements: UE 5.9, Visual Studio 2022 Build Tools, Python 3 with numpy/scipy/Pillow/numba, Blender 5.2, ffmpeg.
 
 0. `python Tools/make_stars.py` (night sky texture)
