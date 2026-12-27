@@ -56,6 +56,9 @@ ASSET_STAGES = ("cessna", "eurofighter", "modelplane", "vegetation")      # of b
 
 # ---------------------------------------------------------------- who runs when
 
+SHARES_ASSETS = ("village", "terrain", "landmarks", "water")      # their scenes import what build_level.py imports
+
+
 def alive(pid):
     import ctypes
     k = ctypes.windll.kernel32
@@ -467,11 +470,22 @@ def open_studio(mode, t0):
         time.sleep(0.5)
 
 
+def island_is_built():
+    """another agent is building the island, which imports the assets of these areas too"""
+    try:
+        pid = int(open(os.path.join(QUEUE, "island")).read() or 0)
+    except (OSError, ValueError):
+        return False
+    return pid != os.getpid() and alive(pid)
+
+
 def studio_job(what, payload, limit=3600, mode="stage"):
     """send one job to this agent's studio (started when needed) and print what it logs"""
     d = studio_dir()
     os.makedirs(os.path.join(d, "in"), exist_ok=True)
     t0 = time.time()
+    while AGENT in SHARES_ASSETS and island_is_built():     # two editors that import the same asset at once crash
+        time.sleep(2)
     open_studio(mode, t0)       # another mode is another editor: a test scene never shows assets from before an import
     waited = time.time() - t0
     jid = f"{int(time.time() * 1000)}"
