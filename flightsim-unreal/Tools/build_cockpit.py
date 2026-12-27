@@ -669,7 +669,7 @@ rings = [[Vector((cx + dp, a * 0.80, cz + b * 0.8)) for a, b in outer], [Vector(
          [Vector((cx - dp, a * 0.93, cz + b * 0.93)) for a, b in outer], [Vector((cx - dp, a, cz + b)) for a, b in inner], [Vector((cx - dp + 0.008, a, cz + b)) for a, b in inner]]
 c.rings(rings, PLA, DARK, caps=(True, False), flip=True)
 c.rings([rings[-1], [Vector((cx - 0.004, p.y * 1.02, p.z)) for p in rings[-1]]], PLA, BLACK, flip=True)
-c.face([c.bm.verts.new(p + Vector((-0.005, 0, 0))) for p in rings[-1]][::-1], GLA, smooth=False)
+c.face([c.bm.verts.new(p + Vector((-0.005, 0, 0))) for p in rings[-1]][::-1], GLA, (0.10, 0.10, 0.10), smooth=False)
 c.rbox((cx - dp + 0.0065, 0, cz + 0.001), (0.001, 0.0012, 0.026), 0.0003, PLA, (0.8, 0.25, 0.02), seg=1)
 c.rbox((cx - dp - 0.0005, 0, cz - 0.0225), (0.002, 0.050, 0.012), 0.001, PLA, WHITE, seg=1)       # deviation card
 for s in (1, -1):

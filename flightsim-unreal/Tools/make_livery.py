@@ -196,6 +196,7 @@ def side(name):
     r.text("Skyhawk", 0.36 if name == "left" else -0.30, 0.315, 0.052, NAVY, "georgiai.ttf")
     r.text("100LL / 100 MIN. GRADE AVIATION GASOLINE", 0.33 if name == "left" else -0.32, 0.985, 0.010, (0.1, 0.1, 0.1), "arial.ttf")
     chips(r, np.clip((x - 1.9) / 0.4, 0, 1) * 0.8 + np.exp(-((x - 1.30) / 0.03) ** 2) * 0.7 + np.exp(-((x - 0.78) / 0.04) ** 2) * np.exp(-((z + 0.3) / 0.15) ** 2), 40 + len(name))
+    r.dirt *= np.clip((2.10 - x) / 0.12, 0, 1)          # the front face would show it drawn out
     r.weather(50 + len(name), 0.6)
 
 

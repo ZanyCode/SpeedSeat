@@ -1250,7 +1250,7 @@ void ACessnaPawn::AnimateCockpit(float Dt)
 		static float LumenFill = 220.f;   // dark leather and plastic of the cabin; the old bright cabin needed 120
 		static const bool bFillParam = FParse::Value(FCommandLine::Get(), TEXT("cockpitfill="), LumenFill);   // for tests
 		(void)bFillParam;
-		CockpitFill->SetIntensity((bNoLumen ? 60.f : LumenFill) * FMath::Lerp(1.f, 0.12f, AFlightDayNight::NightFactor));
+		CockpitFill->SetIntensity((bNoLumen ? 60.f : LumenFill) * FMath::Lerp(1.f, 0.25f, AFlightDayNight::NightFactor));
 		// at night it is the red-orange flood light under the glareshield
 		CockpitFill->SetLightColor(FMath::Lerp(FLinearColor(1.f, 0.95f, 0.88f), FLinearColor(1.f, 0.42f, 0.16f), AFlightDayNight::NightFactor));
 		if (CockpitFill->IsVisible() != bOn)
