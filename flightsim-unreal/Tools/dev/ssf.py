@@ -324,6 +324,7 @@ def studio_host():
             if not os.path.exists(os.path.join(d, "ready")):
                 if time.time() - t0 > 900:
                     break
+                idle = time.time()      # loading is not idling
                 continue
             busy = glob.glob(os.path.join(d, "in", "*.json")) or os.path.exists(os.path.join(d, "busy"))
             if busy:
