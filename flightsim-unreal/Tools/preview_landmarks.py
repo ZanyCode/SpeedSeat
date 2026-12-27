@@ -28,6 +28,11 @@ def material(slot):
     if not s:
         b.inputs["Base Color"].default_value = (1, 0, 1, 1)
         return m
+    if "special" in s:                       # glass, flame, smoke: only hinted at
+        b.inputs["Base Color"].default_value = {"glass": (0.01, 0.05, 0.02, 1), "flame": (1, 0.3, 0.02, 1)}.get(s["special"], (0.5, 0.5, 0.5, 1))
+        b.inputs["Roughness"].default_value, b.inputs["Alpha"].default_value = 0.07, 0.3
+        m.surface_render_method = "BLENDED"
+        return m
     tint = s.get("tint", [1, 1, 1])
     b.inputs["Metallic"].default_value = s.get("metal", 0.0)
     vc = N.new("ShaderNodeVertexColor")
@@ -114,7 +119,7 @@ def flat(name, c, r, a=1.0):
     return m
 
 
-WATER = ("kraken", "tentacle", "galleon", "wreck", "electra", "shark", "turtle", "duck", "catalina", "foam", "arch")
+WATER = ("kraken", "tentacle", "galleon", "wreck", "electra", "shark", "turtle", "duck", "catalina", "foam", "arch", "bottle")
 for spec in argv[1:] or [os.path.splitext(os.path.basename(f))[0] for f in sorted(glob.glob(SRC + "/*.fbx"))]:
     w = spec.split(":")
     name, az, el, zoom = w[0], float(w[1]) if len(w) > 1 else 25, float(w[2]) if len(w) > 2 else 20, float(w[3]) if len(w) > 3 else 1.0
@@ -124,6 +129,8 @@ for spec in argv[1:] or [os.path.splitext(os.path.basename(f))[0] for f in sorte
         bpy.data.materials.remove(m)
     bpy.ops.import_scene.fbx(filepath=os.path.join(SRC, name + ".fbx"), colors_type="LINEAR")
     lo, hi = Vector((1e9,) * 3), Vector((-1e9,) * 3)
+    for o in [o for o in bpy.context.scene.objects if o.name.startswith("UCX_")]:
+        bpy.data.objects.remove(o, do_unlink=True)
     for o in [o for o in bpy.context.scene.objects if o.type == "MESH"]:
         for i, ms in enumerate(o.material_slots):
             o.material_slots[i].material = material(ms.material.name.split(".")[0])

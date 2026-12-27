@@ -20,7 +20,8 @@ TEXTURES = ["coast_sand_01", "aerial_beach_01", "aerial_grass_rock", "forest_gro
 # landmarks (Tools/build_landmarks.py): id, size
 LANDMARKS = [("ship_pinnace", "2k"), ("dutch_ship_medium", "2k"), ("cannon_01", "1k"), ("treasure_chest", "1k"), ("wooden_barrels_01", "1k"),
              ("mossy_rock", "2k"), ("dark_wooden_planks", "2k"), ("rusty_metal_02", "2k"), ("worn_mossy_plasterwall", "2k"), ("coral_mud_01", "2k"),
-             ("rough_plaster_broken", "2k"), ("fabric_leather_02", "1k"), ("rough_linen", "1k")]
+             ("rough_plaster_broken", "2k"), ("fabric_leather_02", "1k"), ("rough_linen", "1k"),
+             ("large_sandstone_blocks_01", "2k")]
 UA = {"User-Agent": "speedseat-flight-asset-fetch"}
 
 

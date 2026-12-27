@@ -12,7 +12,7 @@ brown_mud_leaves_01 (ground detail), forrest_ground_01, leaves_forest_ground, re
 shell_floor_01 (ground close up), bark_brown_02, palm_bark, fever_tree_bark (trunks), asphalt_02 (runway).
 Leaves and grass blades cut out of the plant scans for the twig, frond and grass pictures (`Tools/make_leaf_sprites.py`): island_tree_01,
 tree_small_02, jacaranda_tree, shrub_01, shrub_03, shrub_04, fern_02, grass_medium_02, grass_bermuda_01.
-Landmarks: ship_pinnace, dutch_ship_medium (galleon, wreck), cannon_01, treasure_chest, wooden_barrels_01, mossy_rock, dark_wooden_planks,
+Landmarks: ship_pinnace, dutch_ship_medium (galleon, wreck), cannon_01, treasure_chest, wooden_barrels_01, mossy_rock, large_sandstone_blocks_01, dark_wooden_planks,
 rusty_metal_02, worn_mossy_plasterwall, coral_mud_01, rough_plaster_broken, fabric_leather_02, rough_linen.
 
 ## Firing Order (MIT, https://github.com/Meenic/firing-order)

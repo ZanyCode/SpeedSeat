@@ -216,36 +216,7 @@ def catalina():
     hs = wing([(-8.0, 0.0, 4.05, 2.1, 0.1, 0), (-8.25, 3.0, 4.05, 1.7, 0.09, 0), (-8.55, 4.2, 4.05, 1.1, 0.08, 0), (-8.7, 4.4, 4.05, 0.6, 0.06, 0)], 12, 0)
     m.add(hs, "M_CatalinaBlue", smooth=True)
     m.add(mirror_y(hs), "M_CatalinaBlue", smooth=True)
-    # reef: corals around the wreck (pink/orange + bleached white), some growing on the wing, fish over the cockpit
-    rnd = random.Random(7)
-    for k in range(26):
-        a = rnd.uniform(0, 2 * math.pi)
-        r = rnd.uniform(4.0, 17.0)
-        x, y = math.cos(a) * r * 1.1, math.sin(a) * r
-        if abs(y) < 1.6 and abs(x) < 10:
-            continue
-        kind = rnd.random()
-        slot = "M_Coral" if rnd.random() < 0.65 else "M_CoralB"
-        if kind < 0.4:      # brain coral
-            rr = rnd.uniform(0.6, 1.4)
-            m.add(ellipsoid((x, y, 0.45), (rr, rr * 0.9, rr * 0.7), 12, 7, 0.18, k, flat_bottom=0.3), slot, smooth=True)
-        elif kind < 0.8:    # branching coral
-            for b in range(rnd.randint(4, 7)):
-                ba = rnd.uniform(0, 2 * math.pi)
-                h = rnd.uniform(0.9, 2.0)
-                pts = [(x, y, 0.4), (x + math.cos(ba) * 0.3, y + math.sin(ba) * 0.3, 0.4 + h * 0.5), (x + math.cos(ba) * 0.6, y + math.sin(ba) * 0.6, 0.4 + h)]
-                m.add(tube(pts, (0.16, 0.07), 6), slot, smooth=True)
-        else:               # tube sponges
-            for b in range(rnd.randint(2, 4)):
-                ox, oy, h = x + rnd.uniform(-0.6, 0.6), y + rnd.uniform(-0.6, 0.6), rnd.uniform(0.8, 1.8)
-                m.add(lathe([(0.3, 0.0), (0.3, 0.3), (0.3 + h, 0.38), (0.3 + h, 0.28), (0.5, 0.0)], 10, (ox, oy, 0)), slot, smooth=True)
-    for x, y in ((1.5, 6.0), (2.0, -9.5), (0.5, -12.6), (2.2, 11.0)):
-        m.add(ellipsoid((x, y, 4.75), (0.5, 0.5, 0.35), 10, 6, 0.2, x), "M_Coral", smooth=True)
-    for k in range(14):        # fish school
-        fx, fy, fz = 7.0 + rnd.uniform(-2.5, 2.5), rnd.uniform(-3, 3), rnd.uniform(3.2, 4.0)
-        v, f = ellipsoid((fx, fy, fz), (0.3, 0.07, 0.14), 8, 5)
-        m.add((v, f), "M_Coral", smooth=True)
-        m.add(extrude_outline([(fx - 0.28, fz), (fx - 0.5, fz + 0.14), (fx - 0.5, fz - 0.14)], "XZ", 0.03, fy), "M_Coral")
+    # the corals around it are placed one by one on the sea floor (places.py)
     m.export(OUT, HERO)
 
 

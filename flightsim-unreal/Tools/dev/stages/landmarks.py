@@ -22,7 +22,7 @@ for m in OLD.values():
         if mat:
             m.set_material(i, mat)
 OLD.update(M)
-V = "/Game/Flight/Vegetation/"
+V = "/Game/Flight/Vegetation/Plants/"
 FAB = "/Game/Fab/Megascans/3D/"
 SEA = 1000.0                                  # everything beyond x = 700 m stands in the sea
 OCEAN = "/Game/Flight/Materials/Cache/" + os.path.basename(max(glob.glob(os.path.join(B.PROJ, "Content/Flight/Materials/Cache/M_Ocean_*.uasset")), key=os.path.getmtime))[:-7]
@@ -71,6 +71,11 @@ if want("shark"):
     at = (SEA + 100, 100)
     stage.put(M["egg_shark"], (*at, 0))
     orbit("shark", at, 12, 4, 50, 0)
+    stage.put(M["egg_bottle"], (at[0] + 60, at[1], 0))
+    orbit("bottle", (at[0] + 60, at[1]), 6.5, 2.2, 250, 0.2)
+    for k, n in enumerate(("brain", "branch", "sponge")):
+        stage.put(M["egg_reef_" + n], (at[0] + 100 + 3 * k, at[1], -2.4))
+    orbit("reef", (at[0] + 103, at[1]), 9, 5, 250, -2)
 if want("animals"):
     at = (SEA + 100, -100)
     stage.put(OLD["egg_turtle"], (*at, -0.4))
@@ -86,6 +91,13 @@ for k, (name, d, h, az, look) in enumerate((("lighthouse", 45, 24, 30, 13), ("ob
         stage.person((at[0] + 11, at[1] + 3))
         orbit(name, at, d, h, az, look)
         orbit(name + "_near", at, d * 0.5, h * 0.45, az + 25, look * 0.7)
+if want("small"):
+    import kit
+    at = (-90, -120)
+    kit.ground_decal(B.spawn, "Camp", landmarks.special("camp"), *at, 0, 0, 20, 20, 6.0, 2)          # scale 1 here, 1.5 on the island
+    stage.put(M["egg_camp_fx"], (*at, 0.05))
+    kit.ground_decal(B.spawn, "Path", landmarks.special("path"), 21, 120, 0, 0, 19, 4.6, 6.0, 3)
+    kit.ground_decal(B.spawn, "Soil", landmarks.special("apron"), 0, 120, 0, 0, 32, 32, 6.0, 2)
 for k, (name, d, h, look) in enumerate((("pirate_camp", 14, 5, 1), ("hammock", 9, 3, 1), ("hello_pilot", 32, 17, 0), ("ufo", 34, 14, 3), ("f1", 9, 3, 0.5))):
     if want("small"):
         at = (-90, -120 + 60 * k)

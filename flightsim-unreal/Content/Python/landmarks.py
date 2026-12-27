@@ -114,9 +114,21 @@ def _master():
     vc = B.expr(m, E.MaterialExpressionVertexColor, -1000, 1100)
     wp = B.expr(m, E.MaterialExpressionWorldPosition, -1000, 1200)
     wn = B.expr(m, E.MaterialExpressionVertexNormalWS, -1000, 1300)
-    names = {"UseTex": 1.0, "Desat": 0.0, "Macro": 0.4, "Up": 0.0, "Sea": 0.0, "Rough": 1.0, "Metal": 0.0, "Bump": 1.0, "Wet": 0.0, "Glow": 0.0}
+    names = {"UseTex": 1.0, "Desat": 0.0, "Macro": 0.4, "Up": 0.0, "Sea": 0.0, "Rough": 1.0, "Metal": 0.0, "Bump": 1.0, "Wet": 0.0, "Glow": 0.0, "Soft": 0.0}
     q = {k: par(k, v, 1400 + 80 * i) for i, (k, v) in enumerate(names.items())}
     q["Tint"], q["Growth"], q["Wear"] = par("Tint", (1.0, 1.0, 1.0), 2300), par("Growth", (0.05, 0.09, 0.02), 2400), par("Wear", (0.4, 0.38, 0.34), 2500)
+    # large plastered surfaces: a second, larger and turned sample hides that the texture repeats (a switch: only they pay for it)
+    big = B.expr(m, E.MaterialExpressionTextureSampleParameter2D, -1000, 150)
+    big.set_editor_property("parameter_name", "D")
+    big.set_editor_property("texture", E.load_asset("/Engine/EngineMaterials/DefaultDiffuse"))
+    MEL.connect_material_expressions(B.hlsl(m, "return float2(UV.x * 0.31 + UV.y * 0.17, UV.y * 0.31 - UV.x * 0.17) + 0.37;", {"UV": uv}, "FLOAT2", -1300, 150), "", big, "UVs")
+    mixed = B.hlsl(m, """float k = smoothstep(0.35, 0.65, N0.r + (N1.r - 0.5) * 0.5);
+return lerp(A, B, 0.25 + 0.6 * k);""", {"A": (d, "RGB"), "B": (big, "RGB"), "N0": (noise, "RGB"), "N1": (fine, "RGB")}, "FLOAT3", -800, 100)
+    sw = B.expr(m, E.MaterialExpressionStaticSwitchParameter, -600, 50)
+    sw.set_editor_property("parameter_name", "Break")
+    sw.set_editor_property("default_value", False)
+    MEL.connect_material_expressions(mixed, "", sw, "True")
+    MEL.connect_material_expressions(d, "RGB", sw, "False")
     # xyz = colour, w = how wet
     col = B.hlsl(m, """float3 c = lerp(1.0, D, UseTex);
 float lum = dot(c, float3(0.3, 0.59, 0.11));
@@ -127,14 +139,14 @@ float g = saturate((1.0 - VC.g) * 1.3 + Up * smoothstep(0.35, 0.95, WN.z));
 g = smoothstep(0.28, 0.62, g + (N0.r - 0.5) * 0.35 + (N1.r - 0.5) * 0.5 + (0.5 - detail) * 0.35) * step(0.001, (1.0 - VC.g) + Up);
 c = lerp(c, Growth * lerp(0.55, 1.6, detail), g * 0.88);
 float w = 1.0 - VC.b;
-w = smoothstep(0.42, 0.58, w + (N1.r - 0.5) * 1.1) * step(0.02, w);
+w = smoothstep(lerp(0.42, 0.05, Soft), lerp(0.58, 0.95, Soft), w + (N1.r - 0.5) * lerp(1.1, 0.15, Soft)) * step(0.02, w);
 c = lerp(c, Wear * lerp(0.7, 1.15, detail), w);
 float z = LWCToFloat(P).z * 0.01 + (N0.r - 0.5) * 0.55;
 float algae = Sea * smoothstep(0.38, 0.02, z), damp = Sea * smoothstep(1.15, 0.30, z);
 c = lerp(c, float3(0.030, 0.036, 0.016) * lerp(0.6, 1.5, detail), algae * 0.85);
 c *= lerp(1.0, 0.55, damp * (1.0 - algae));
 c *= lerp(0.55, 1.0, VC.r);
-return float4(c, max(damp, Wet));""", {"D": (d, "RGB"), "N0": (noise, "RGB"), "N1": (fine, "RGB"), "VC": (vc, ""), "WN": wn, "P": wp, **{k: q[k] for k in ("UseTex", "Desat", "Tint", "Macro", "Up", "Growth", "Wear", "Sea", "Wet")}},
+return float4(c, max(damp, Wet));""", {"D": (sw, ""), "N0": (noise, "RGB"), "N1": (fine, "RGB"), "VC": (vc, ""), "WN": wn, "P": wp, **{k: q[k] for k in ("UseTex", "Desat", "Tint", "Macro", "Up", "Growth", "Wear", "Sea", "Wet", "Soft")}},
                  "FLOAT4", -400, 0)
     B.out(m, B.mask(m, col, "rgb", -100, 0), P.MP_BASE_COLOR)
     rough = B.hlsl(m, "float r = lerp(1.0, R.g, UseTex) * Rough; return clamp(lerp(r, r * 0.42, C.w), 0.06, 1.0);",
@@ -162,9 +174,10 @@ def instance(slot, s, sets, master):
     t = sets.get(s.get("set"))
     num = {"UseTex": 1.0 if t else 0.0, "Desat": s.get("desat", 0.0), "Macro": s.get("macro", 0.35 if t else 0.15), "Up": s.get("up", 0.0), "Sea": s.get("sea", 0.0),
            "Rough": s.get("rough", 1.0 if t else 0.6), "Metal": s.get("metal", 0.0 if t and "R" in t else -0.001 if t else 0.0), "Bump": s.get("bump", 1.0), "Wet": s.get("wet", 0.0) * 0.6,
-           "Glow": s.get("glow", 0.0), "Size": s.get("size", t["size"] if t else 1.0), "VScale": s.get("vscale", 1.0)}
+           "Glow": s.get("glow", 0.0), "Soft": s.get("soft", 0.0), "Size": s.get("size", t["size"] if t else 1.0), "VScale": s.get("vscale", 1.0)}
     for k, v in num.items():
         MEL.set_material_instance_scalar_parameter_value(mi, k, float(v))
+    MEL.set_material_instance_static_switch_parameter_value(mi, "Break", bool(s.get("break")))
     for k, v in (("Tint", s.get("tint", [1, 1, 1])), ("Growth", s.get("growth", [0.05, 0.09, 0.02])), ("Wear", s.get("wear", [0.4, 0.38, 0.34]))):
         MEL.set_material_instance_vector_parameter_value(mi, k, unreal.LinearColor(*v, 1))
     if t:
@@ -182,6 +195,69 @@ def instance(slot, s, sets, master):
     MEL.update_material_instance(mi)
     _save(mi, name, now)
     return mi
+
+
+def special(kind):
+    """the few surfaces that are not solid: bottle glass, flame, smoke, what lies on the ground (decals)"""
+    src = open(__file__, encoding="utf-8").read()
+    key = hashlib.md5(src[src.index("def special"):src.index("LODS = ((")].encode()).hexdigest()[:8]
+    name = f"M_Lm{kind.capitalize()}_{key}"
+    full = f"{MATS}/{name}"
+    if EAL.does_asset_exist(full):
+        return unreal.load_asset(full)
+    m = AT.create_asset(name, MATS, unreal.Material, unreal.MaterialFactoryNew())
+    ex = lambda c, x=-900, y=0: B.expr(m, getattr(unreal, "MaterialExpression" + c), x, y)      # noqa: E731
+    NOISE = unreal.load_asset("/Game/Flight/Textures/T_CrownNoise")
+    if kind == "glass":                          # thin, no refraction: the green comes from the inner wall behind it
+        m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
+        m.set_editor_property("translucency_lighting_mode", unreal.TranslucencyLightingMode.TLM_SURFACE_PER_PIXEL_LIGHTING)
+        f = ex("Fresnel")
+        f.set_editor_property("exponent", 3.0)
+        f.set_editor_property("base_reflect_fraction", 0.04)
+        B.out(m, B.const(m, (0.010, 0.050, 0.020)), P.MP_BASE_COLOR)
+        B.out(m, B.const(m, 0.07, 0, 200), P.MP_ROUGHNESS)
+        B.out(m, B.const(m, 0.8, 0, 300), P.MP_SPECULAR)
+        B.out(m, B.hlsl(m, "return lerp(0.22, 0.85, F);", {"F": f}, "FLOAT1", -300, 400), P.MP_OPACITY)
+    elif kind == "beam":
+        m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_ADDITIVE)
+        m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
+        m.set_editor_property("two_sided", True)
+        B.out(m, B.hlsl(m, "return float3(0.10, 0.42, 0.24) * 0.10 * pow(abs(dot(normalize(N), V)), 1.5) * smoothstep(-60.0, -5.0, LWCToFloat(L).z * 0.01);",
+                        {"N": ex("VertexNormalWS"), "V": ex("CameraVectorWS", -900, 100), "L": ex("LocalPosition", -900, 200)}, "FLOAT3", -200, 0), P.MP_EMISSIVE_COLOR)
+    elif kind in ("flame", "smoke"):
+        m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_ADDITIVE if kind == "flame" else unreal.BlendMode.BLEND_TRANSLUCENT)
+        m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
+        m.set_editor_property("two_sided", False)
+        uv, tm = ex("TextureCoordinate"), ex("Time", -900, 100)
+        v, r = ("float2(UV.x * 1.0, UV.y * 0.55 - T * 0.85)", "float2(UV.x * 2.0 + 0.3, UV.y * 1.1 - T * 1.4)") if kind == "flame" else ("float2(UV.x, UV.y * 0.9 - T * 0.11)", "float2(UV.x * 2.0 + 0.3, UV.y * 2.1 - T * 0.19)")
+        a, b = (B.sample(m, NOISE, B.hlsl(m, f"return {q};", {"UV": uv, "T": tm}, "FLOAT2", -700, 100 * i), -500, 200 * i, linear=True) for i, q in enumerate((v, r)))
+        ins = {"UV": uv, "A": (a, "RGB"), "Q": (b, "RGB"), "N": ex("VertexNormalWS", -900, 300), "V": ex("CameraVectorWS", -900, 400)}
+        rim = "float f = saturate(dot(normalize(N), V)); f = f * f * (3.0 - 2.0 * f); float n = A.r * 0.6 + Q.r * 0.4; float h = UV.y;\n"          # soft towards the outline of the shell
+        if kind == "flame":
+            k = B.hlsl(m, rim + "float k = smoothstep(0.30 + h * 0.42, 0.62 + h * 0.36, n + f * 0.28) * f * (1.0 - h); return float3(1.0, 0.36 + 0.30 * k, 0.05 + 0.22 * k * k) * k * 7.0;", ins, "FLOAT3", -200, 0)
+            B.out(m, k, P.MP_EMISSIVE_COLOR)
+        else:
+            k = B.hlsl(m, rim + "return smoothstep(0.34 + h * 0.22, 0.78, n + 0.12) * f * smoothstep(0.0, 0.10, h) * (1.0 - h) * 0.62;", ins, "FLOAT1", -200, 200)
+            B.out(m, k, P.MP_OPACITY)
+            B.out(m, B.op(m, unreal.MaterialExpressionMultiply, B.const(m, (0.42, 0.42, 0.44), -400, 0), B.day_factor(m, -400, 0, 0.02), -100, 0), P.MP_EMISSIVE_COLOR)
+    else:                                        # "camp", "path", "apron": decals
+        m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
+        m.set_editor_property("material_domain", unreal.MaterialDomain.MD_DEFERRED_DECAL)
+        if kind == "camp":
+            s = B.sample(m, texture("Tools/out/textures/landmarks/T_LmCampGround_D.png", "D", 1024), None, -600, 0)
+            B.out(m, s, P.MP_BASE_COLOR, "RGB")
+            B.out(m, s, P.MP_OPACITY, "A")
+        else:
+            wp = ex("WorldPosition")
+            g = B.sample(m, unreal.load_asset(f"{TEX}/T_Lm_forrest_ground_01_diff_1k"), B.hlsl(m, "return LWCToFloat(P).xy / 210.0;", {"P": wp}, "FLOAT2", -700, 0), -500, 0)
+            k = B.sample(m, texture("Tools/out/textures/landmarks/T_LmGroundMask_R.png", "R", 512), None, -500, 300, linear=True)
+            tint = "float3(1.05, 0.86, 0.62)" if kind == "path" else "float3(0.66, 0.60, 0.44)"
+            B.out(m, B.hlsl(m, f"return lerp(dot(G, 0.333).xxx, G, 0.6) * {tint} * (0.75 + 0.5 * K.b);", {"G": (g, "RGB"), "K": (k, "RGB")}, "FLOAT3", -200, 0), P.MP_BASE_COLOR)
+            B.out(m, B.hlsl(m, "return K.%s * 0.92;" % ("r" if kind == "path" else "g"), {"K": (k, "RGB")}, "FLOAT1", -200, 300), P.MP_OPACITY)
+        B.out(m, B.const(m, 0.95, 0, 500), P.MP_ROUGHNESS)
+    B.finish(m)
+    EAL.save_loaded_asset(m, False)
+    return m
 
 
 LODS = ((1.0, 1.0), (0.45, 0.45), (0.16, 0.18), (0.04, 0.06))      # share of the triangles, screen size
@@ -261,7 +337,8 @@ def load(only=None):
                 if slot not in J["slots"]:
                     B.log(f"landmarks: no material for {slot} ({name})")
                     continue
-                cache[slot] = instance(slot, J["slots"][slot], J["sets"], master)
+                s = J["slots"][slot]
+                cache[slot] = special(s["special"]) if "special" in s else instance(slot, s, J["sets"], master)
             if m.get_material(i) != cache[slot]:
                 m.set_material(i, cache[slot])
                 changed = True

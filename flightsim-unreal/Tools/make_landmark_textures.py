@@ -283,6 +283,54 @@ def atlas():
         print("atlas", name, flush=True)
 
 
+def ground(n=1024):
+    """what lies on the ground around the landmarks: T_LmCampGround (30 m: ash, trodden sand, footprints; alpha = cover) and
+    T_LmGroundMask (red = a trodden path, green = soil and leaves around a wall; the wall itself ends at 0.62 of the radius)"""
+    r = np.random.default_rng(3)
+    y, x = np.mgrid[0:n, 0:n] / n * 30.0 - 15.0                       # metres, centre = the fire
+    a1, a2 = fbm(n, 2.2, 4), fbm(n, 1.2, 5)
+    d = np.hypot(x, y) + (a1 - 0.5) * 2.2
+    col = np.zeros((n, n, 3)) + (0.43, 0.34, 0.23)
+    al = np.clip(ss(d, 9.0, 2.0) * 0.55 * (0.4 + a2), 0, 1)           # trodden, darker sand
+    fire = ss(d, 2.7, 0.9)
+    col = mix(col, (0.045, 0.040, 0.036), fire)
+    al = np.maximum(al, fire * 0.92)
+    ash = ss(a2 + (1.2 - np.hypot(x, y)) * 0.25, 0.56, 0.72) * ss(np.hypot(x, y), 2.4, 0.4)
+    col = mix(col, (0.42, 0.40, 0.38), ash * 0.8)
+    im = Image.new("L", (n * 4, n * 4), 0)
+    dr = ImageDraw.Draw(im)
+    s = n * 4 / 30.0
+    spots = {"fire": (0, 0), "tent1": (-7.4, 5.6), "tent2": (-8.8, -5.6), "chest": (6.0, 1.5), "cross": (14.0, 0.5), "guns": (11.0, 5.0), "barrels": (2.9, -5.4), "sea": (1.0, 14.5), "sea2": (-3.0, -14.5)}
+    ways = [("fire", "tent1"), ("tent1", "fire"), ("fire", "tent2"), ("fire", "chest"), ("chest", "cross"), ("cross", "chest"), ("fire", "barrels"), ("barrels", "tent2"), ("chest", "guns"), ("fire", "sea"), ("tent2", "sea2"), ("sea", "tent1")]
+    for w, (p, q) in enumerate(ways):
+        p, q = np.array(spots[p], float) + r.normal(0, 0.5, 2), np.array(spots[q], float) + r.normal(0, 0.5, 2)
+        L = np.hypot(*(q - p))
+        u = (q - p) / L
+        v = np.array([-u[1], u[0]])
+        for k in range(int(L / 0.68)):
+            t = (k + 0.5) * 0.68 / L
+            c = p + (q - p) * t + v * (np.sin(t * 3.1) * 0.9 + (0.15 if k % 2 else -0.15)) + r.normal(0, 0.04, 2)
+            if np.hypot(*c) < 1.6:
+                continue
+            for off, l, b in ((0.07, 0.10, 0.065), (-0.09, 0.065, 0.055)):          # ball and heel
+                m = c + u * off
+                pts = [((m + u * l * np.cos(e) + v * b * np.sin(e)) + 15.0) * s for e in np.linspace(0, 6.28, 12, endpoint=False)]
+                dr.polygon([tuple(z) for z in pts], fill=255)
+    prints = np.asarray(im.resize((n, n), Image.LANCZOS), float) / 255
+    al = al * (1 - prints) + np.maximum(al, 0.75) * prints
+    col = mix(col, (0.27, 0.205, 0.135), prints * (1 - fire))
+    edge = ss(np.maximum(abs(x), abs(y)), 14.9, 13.0)
+    Image.fromarray((np.clip(np.dstack([col, al * edge]), 0, 1) * 255).round().astype(np.uint8)).save(os.path.join(OUT, "T_LmCampGround_D.png"))
+    n = 512
+    y, x = np.mgrid[0:n, 0:n] / n * 2 - 1.0
+    b1, b2 = fbm(n, 2.0, 8), fbm(n, 1.0, 9)
+    path = ss(abs(y + (b1 - 0.5) * 0.5) + (b2 - 0.5) * 0.9, 0.62, 0.22) * ss(abs(x) + (b2 - 0.5) * 0.3, 0.98, 0.70)
+    q = np.hypot(x, y)
+    ring = ss(q + (b1 - 0.5) * 0.42 + (b2 - 0.5) * 0.35, 0.93, 0.64) * ss(q, 0.99, 0.92)
+    Image.fromarray((np.clip(np.dstack([path, ring, b2]), 0, 1) * 255).round().astype(np.uint8)).save(os.path.join(OUT, "T_LmGroundMask_R.png"))
+    print("ground")
+
+
 if __name__ == "__main__":
-    for nm in sys.argv[1:] or ["kraken", "jolly", "cross", "electra", "small", "atlas"]:
+    for nm in sys.argv[1:] or ["kraken", "jolly", "cross", "electra", "ground", "small", "atlas"]:
         globals()[nm]()
