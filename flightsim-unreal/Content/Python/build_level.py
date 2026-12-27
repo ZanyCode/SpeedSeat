@@ -2150,22 +2150,32 @@ def nozzle_glow_material(path, version=1):
 
 
 def flame_material(path, version=1):
-    """Afterburner: additive, unlit; u < 0.5 = outer flame, u > 0.5 = bright core with shock diamonds, v = along the flame."""
+    """Afterburner: unlit; u = 0.25 mantle, 0.75 core with shock diamonds, 1.25 glow on the inner petals, v = along it.
+    It also covers a little of what is behind it: only added to a bright sky, every flame turns pink and pale."""
     m = new_material(path)
-    m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_ADDITIVE)
+    m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_ALPHA_COMPOSITE)
     m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
     m.set_editor_property("two_sided", True)
     c = expr(m, unreal.MaterialExpressionCustom, -500, 0)
-    c.set_editor_property("output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT3)
+    c.set_editor_property("output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT4)
     c.set_editor_property("code", """float v = saturate(1.0 - UV.y);     // FBX import flips v
-float core = step(0.5, UV.x);
 float edge = saturate(abs(dot(normalize(N), normalize(V))));
-float fl = 0.9 + 0.1 * sin(T * 61.0 + v * 9.0) * sin(T * 37.0);
-float fade = pow(1.0 - v, 1.6);
-float dia = 0.45 + 0.55 * pow(0.5 + 0.5 * cos(v * 44.0 - 0.6), 3.0);
-float3 outer = lerp(float3(0.55, 0.30, 0.95), float3(1.0, 0.33, 0.07), saturate(v * 2.2)) * fade * edge * edge * 1.6;
-float3 inner = float3(1.0, 0.72, 0.42) * pow(saturate(1.0 - v * 1.9), 1.2) * dia * edge * 2.2;
-return lerp(outer, inner, core) * fl * P * P;""")
+float fl = 0.92 + 0.08 * sin(T * 61.0 + v * 9.0) * sin(T * 37.0);
+float3 blue = float3(0.10, 0.09, 1.00), hot = float3(1.00, 0.42, 0.10);
+if (UV.x > 1.0)                          // glow on the inner petals, stronger towards the throat
+    return float4(float3(1.0, 0.30, 0.06) * (0.10 + 1.9 * v * v) * fl * P * P, 0.0);
+if (UV.x > 0.5)                          // core: every diamond flares up at its front and fades behind it
+{
+    float p = frac(v / 0.105);
+    float hit = 0.5 + 0.5 * cos(6.2832 * (p - 0.12));
+    float soft = pow(edge, 1.7);         // the outline melts into the mantle
+    float a = pow(saturate(1.0 - v / 0.76), 0.8) * (0.42 + 0.58 * hit * hit) * smoothstep(0.0, 0.05, v) * soft;
+    float3 col = lerp(blue + float3(0.25, 0.10, 0.0), lerp(float3(1.0, 0.66, 0.34), hot, saturate(v * 1.6)), saturate(0.25 + 0.9 * hit * soft + v));
+    return float4(col * a * 2.6 * fl * P * P, saturate(a * 0.70 * P));
+}
+float a = smoothstep(0.02, 0.10, v) * pow(1.0 - v, 1.5) * edge * edge;      // mantle: blue-violet, orange towards the end
+float3 col = lerp(blue, float3(1.0, 0.24, 0.05), smoothstep(0.10, 0.52, v));
+return float4(col * a * 0.85 * fl * P * P, saturate(a * 0.50 * P));""")
     ins = []
     for n in ("UV", "N", "V", "T", "P"):
         ci = unreal.CustomInput()
@@ -2176,7 +2186,40 @@ return lerp(outer, inner, core) * fl * P * P;""")
                  ("V", expr(m, unreal.MaterialExpressionCameraVectorWS, -900, 100)), ("T", expr(m, unreal.MaterialExpressionTime, -900, 200)),
                  ("P", scalar_param(m, "Power", 0.0, -900, 300))):
         MEL.connect_material_expressions(e, "", c, n)
-    out(m, c, unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    for prop, on in ((unreal.MaterialProperty.MP_EMISSIVE_COLOR, "rgb"), (unreal.MaterialProperty.MP_OPACITY, "a")):
+        k = expr(m, unreal.MaterialExpressionComponentMask, -250, 100 if on == "a" else 0)
+        for ch in "rgba":
+            k.set_editor_property(ch, ch in on)
+        MEL.connect_material_expressions(c, "", k, "")
+        out(m, k, prop)
+    finish(m)
+    return m
+
+
+def ef_mirror_material(path, picture, version=1):
+    """Mirror of the jet: picture of seat, pilot and fin (make_eurofighter_mirrors.py) before a horizon that lies where the
+    glass really reflects it, so it tilts with the aircraft; no second picture of the scene."""
+    m = new_material(path)
+    s = sample(m, picture, None, -900, 0)
+    c = expr(m, unreal.MaterialExpressionCustom, -500, 0)
+    c.set_editor_property("output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT3)
+    c.set_editor_property("code", """float h = normalize(R).z;
+float3 sky = lerp(float3(0.60, 0.72, 0.82), float3(0.13, 0.30, 0.62), saturate(h * 9.0));
+float3 sea = lerp(float3(0.16, 0.30, 0.37), float3(0.02, 0.11, 0.17), saturate(-h * 14.0));
+return lerp(lerp(sea, sky, smoothstep(-0.008, 0.008, h)), C, A) * 0.62;""")
+    ins = []
+    for n in ("R", "C", "A"):
+        ci = unreal.CustomInput()
+        ci.set_editor_property("input_name", n)
+        ins.append(ci)
+    c.set_editor_property("inputs", ins)
+    MEL.connect_material_expressions(expr(m, unreal.MaterialExpressionReflectionVectorWS, -900, 250), "", c, "R")
+    MEL.connect_material_expressions(s, "RGB", c, "C")
+    MEL.connect_material_expressions(s, "A", c, "A")
+    out(m, op(m, unreal.MaterialExpressionMultiply, c, day_factor(m, -500, 250, 0.03), -250, 50), unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    out(m, const(m, (0.0, 0.0, 0.0)), unreal.MaterialProperty.MP_BASE_COLOR)
+    out(m, const(m, 0.12, -250, 200), unreal.MaterialProperty.MP_ROUGHNESS)
+    out(m, const(m, 0.4, -250, 300), unreal.MaterialProperty.MP_SPECULAR)
     finish(m)
     return m
 
@@ -2220,7 +2263,7 @@ def ef_canopy_material(path, inside=False, version=1):
     return m
 
 
-for _n in ("screen_material", "nozzle_glow_material", "flame_material", "hud_glass_material", "ef_canopy_material"):
+for _n in ("screen_material", "nozzle_glow_material", "flame_material", "hud_glass_material", "ef_canopy_material", "ef_mirror_material"):
     globals()[_n] = cached_material(globals()[_n])
 
 
@@ -2254,7 +2297,8 @@ def import_eurofighter(mats):
         "M_EfNavWhite": emissive_material(f"{mats}/M_EfNavWhite", (1.0, 1.0, 0.95), 1.2, True),
         "M_EfMfdL": screen_material(f"{mats}/M_EfMfdL", pic("T_Ef_MfdL"), version=2), "M_EfMfdC": screen_material(f"{mats}/M_EfMfdC", pic("T_Ef_MfdC"), version=2),
         "M_EfMfdR": screen_material(f"{mats}/M_EfMfdR", pic("T_Ef_MfdR"), version=2),
-        "M_EfGlow": nozzle_glow_material(f"{mats}/M_EfGlow"), "M_EfFlame": flame_material(f"{mats}/M_EfFlame", version=3),
+        "M_EfGlow": nozzle_glow_material(f"{mats}/M_EfGlow"), "M_EfFlame": flame_material(f"{mats}/M_EfFlame", version=5),
+        "M_EfMirror": ef_mirror_material(f"{mats}/M_EfMirror", pic("T_Ef_Mirror"), version=2),
     }
     sme = unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem)
     n = 0
