@@ -37,11 +37,11 @@ SCALES = {
 }
 RADIO_Y = (0.005, -0.157)
 RADIOS = [("audio", 0.033), ("gps", 0.053), ("com1", 0.051), ("com2", 0.051), ("xpdr", 0.043), ("ap", 0.041)]
-SWITCHES = [("MASTER", 0.497, 2), ("PUMP", 0.452, 1), ("BCN", 0.428, 1), ("LAND", 0.404, 1), ("TAXI", 0.380, 1), ("NAV", 0.356, 1), ("STROBE", 0.332, 1), ("PITOT", 0.308, 1),
+SWITCHES = [("MASTER", 0.497, 2), ("PUMP", 0.454, 1), ("BCN", 0.431, 1), ("LAND", 0.407, 1), ("TAXI", 0.383, 1), ("NAV", 0.359, 1), ("STRB", 0.336, 1), ("PITOT", 0.314, 1),
             ("AVIONICS", 0.200, 2)]
 SWITCH_Z, CB_Z = 0.115, 0.012
 CBS = [("INST", 5), ("ALT FLD", 5), ("FLAP", 10), ("AVN 1", 5), ("AVN 2", 5), ("TURN", 5), ("LTS", 10), ("PITOT", 10), ("WARN", 5), ("FUEL", 5), ("NAV", 5), ("BCN", 5)]
-CB_Y = [0.500 - i * 0.034 for i in range(len(CBS))]
+CB_Y = [0.500 - i * 0.034 - (0.060 if i > 5 else 0) for i in range(len(CBS))]      # gap: the left yoke's shaft stands in front of it
 KNOBS = [("THROTTLE", -0.020, 0.105), ("MIXTURE", -0.092, 0.105), ("CABIN HT", -0.215, 0.130), ("CABIN AIR", -0.215, 0.062)]
 GLOVE = (-0.305, -0.505, 0.105, 0.280)
 CARD = (-0.330, -0.480, 0.118, 0.244)      # checklist on the door of the glove box: printed here, the mesh stands in front of the door
@@ -139,10 +139,10 @@ def dials():
         q.tick(v * 7.2, 0.88 if v % 5 else 0.80, 0.97, 0.014 if v % 5 else 0.028)
     for v in range(10):
         q.num(v * 36, 0.655, str(v), 0.175)
-    q.label(0, 0.36, "ALT", 0.09)
-    q.label(0, -0.30, "FEET", 0.07)
-    rect(q.y - 0.24 * q.r, q.z + 0.09 * q.r, q.y - 0.52 * q.r, q.z - 0.09 * q.r, (30, 30, 30), 0.0008, WHITE, 0.0004)
-    q.label(-0.38, 0.0, "29.92", 0.085)
+    q.label(0.30, 0.0, "ALT", 0.085)
+    q.label(-0.30, 0.0, "FEET", 0.070)
+    rect(q.y + 0.17 * q.r, q.z - 0.25 * q.r, q.y - 0.17 * q.r, q.z - 0.43 * q.r, (30, 30, 30), 0.0008, WHITE, 0.0004)
+    q.label(0, -0.34, "29.92", 0.085)
     q = G["vsi"]
     for v in range(-2000, 2001, 100):
         big = v % 500 == 0
@@ -150,10 +150,12 @@ def dials():
     for v in (-1500, -1000, -500, 0, 500, 1000, 1500):
         q.num(ang("vsi", v), 0.60, str(abs(v) // 100), 0.15)
     q.num(ang("vsi", 2000) + 5, 0.60, "20", 0.15)
-    q.label(-0.02, 0.27, "VERTICAL SPEED", 0.070)
-    q.label(-0.05, -0.27, "100 FT PER MIN", 0.066)
-    q.label(0.42, 0.20, "UP", 0.06)
-    q.label(0.42, -0.20, "DN", 0.06)
+    q.label(-0.06, 0.33, "VERTICAL", 0.068)
+    q.label(-0.06, 0.20, "SPEED", 0.068)
+    q.label(-0.06, -0.22, "100 FEET", 0.064)
+    q.label(-0.06, -0.34, "PER MIN", 0.064)
+    q.label(0.38, 0.13, "UP", 0.06)
+    q.label(0.38, -0.13, "DN", 0.06)
     q = G["rpm"]
     q.arc(ang("rpm", 2100), ang("rpm", 2700), 0.88, 0.97, GREEN)
     for v in range(0, 3501, 100):
@@ -171,7 +173,8 @@ def dials():
         q.tick(a, 0.80, 0.97, 0.05)
     q.num(-122, 0.80, "L", 0.13)
     q.num(122, 0.80, "R", 0.13)
-    q.label(0, 0.72, "TURN COORDINATOR", 0.068)
+    q.label(0, 0.50, "TURN", 0.070)
+    q.label(0, 0.37, "COORDINATOR", 0.070)
     q.label(0, -0.72, "2 MIN", 0.085)
     q.label(0, -0.86, "NO PITCH INFO", 0.050)
     p = [px(*q.at(180 + a, 0.50)) for a in range(-34, 35, 4)] + [px(*q.at(180 + a, 0.32)) for a in range(38, -39, -4)]
@@ -373,35 +376,37 @@ def prints():
     seam([(-0.240, 0.60), (-0.240, -0.10)])
     # annunciator strip above the six
     rect(0.281 + 0.085, 0.481, 0.281 - 0.085, 0.462, (12, 12, 12), 0.0015)
-    for k, (s, c) in enumerate((("L LOW FUEL R", (255, 170, 20)), ("OIL PRESS", (255, 40, 25)), ("L VAC R", (255, 170, 20)), ("VOLTS", (255, 40, 25)))):
-        text(0.281 + 0.0615 - k * 0.041, 0.4715, s, 0.0032, tuple(int(v * 0.30) for v in c))
+    for k, (s, c) in enumerate((("LOW FUEL", (255, 170, 20)), ("OIL PRESS", (255, 40, 25)), ("L VAC R", (255, 170, 20)), ("VOLTS", (255, 40, 25)))):
+        y_ = 0.281 + 0.0615 - k * 0.041
+        rect(y_ + 0.0190, 0.4785, y_ - 0.0190, 0.4645, tuple(int(12 + v * 0.10) for v in c), 0.0008, (58, 58, 56), 0.0003)      # unlit lamps behind coloured glass
+        text(y_, 0.4715, s, 0.0034, tuple(int(60 + v * 0.62) for v in c), lit=26)
     # rocker switches
     for s, y, n in SWITCHES:
         w = 0.019 * n
         text(y - (n - 1) * 0.0095, SWITCH_Z + 0.0240, s, 0.0036)
         if n == 1:
-            text(y, SWITCH_Z - 0.0215, "OFF", 0.0028, (190, 190, 185))
+            text(y, SWITCH_Z - 0.0260, "OFF", 0.0028, (190, 190, 185))
         elif s == "MASTER":
-            text(y, SWITCH_Z - 0.0215, "ALT", 0.0030)
-            text(y - 0.019, SWITCH_Z - 0.0215, "BAT", 0.0030)
+            text(y, SWITCH_Z - 0.0260, "ALT", 0.0030)
+            text(y - 0.019, SWITCH_Z - 0.0260, "BAT", 0.0030)
         else:
-            text(y, SWITCH_Z - 0.0215, "BUS 1", 0.0028)
-            text(y - 0.019, SWITCH_Z - 0.0215, "BUS 2", 0.0028)
+            text(y, SWITCH_Z - 0.0260, "BUS 1", 0.0028)
+            text(y - 0.019, SWITCH_Z - 0.0260, "BUS 2", 0.0028)
     for (s, a), y in zip(CBS, CB_Y):
         text(y, CB_Z + 0.0155, s, 0.0038)
     # ignition lock
     for a, s in ((-70, "OFF"), (-35, "R"), (0, "L"), (35, "BOTH"), (70, "START")):
         r = 0.0195
         text(0.4400 - math.sin(math.radians(a)) * r * 1.08, 0.190 + math.cos(math.radians(a)) * r, s, 0.0032)
-    text(0.4400, 0.170, "MAGNETOS", 0.0034)
+    text(0.4270, 0.1715, "MAGNETOS", 0.0034, anchor="lm")      # beside the key, not behind it
     # push-pull controls
-    text(-0.020, 0.137, "THROTTLE", 0.0046)
-    text(-0.020, 0.074, "PUSH OPEN", 0.0034)
-    text(-0.092, 0.137, "MIXTURE", 0.0046, (235, 120, 110))
-    text(-0.092, 0.074, "PULL LEAN", 0.0034)
+    text(-0.020, 0.1410, "THROTTLE", 0.0046)
+    text(-0.020, 0.1325, "PUSH OPEN", 0.0034)
+    text(-0.092, 0.1410, "MIXTURE", 0.0046, (235, 120, 110))
+    text(-0.092, 0.1325, "PULL LEAN", 0.0034)
     for s, y, z in KNOBS[2:]:
-        text(y, z + 0.024, s, 0.0038)
-        text(y, z - 0.021, "PULL ON", 0.0032)
+        text(y, z + 0.0290, s, 0.0038)
+        text(y, z + 0.0215, "PULL ON", 0.0032)
     # flap lever slot
     rect(-0.1705, 0.155, -0.1755, 0.075, (8, 8, 8), 0.002)
     for k, s in enumerate(("UP", "10", "20", "FULL")):
@@ -472,7 +477,15 @@ scr = np.asarray(scr, np.float32) / 255
 a = a * (1 + plate[..., None] * (0.05 * fine + 0.018 * big)[..., None]) + plate[..., None] * scr[..., None] * np.array([0.26, 0.25, 0.23])
 Image.fromarray((np.clip(a, 0, 1) * 255).astype(np.uint8)).save(os.path.join(OUT, "T_Panel.png"))
 r2 = np.clip(ro + plate * (0.02 * big - 0.12 * scr), 0.1, 1)
-orm = np.stack([gw, r2, np.zeros_like(r2)], -1)
+# light of the post lamps at night: one at the upper edge of every instrument, a weak strip above the switches, a map lamp on the right
+yy, zz = np.meshgrid(W / 2 - (np.arange(TW) + 0.5) * W / TW, Z1 - (np.arange(TH) + 0.5) * W / TW)
+pool = np.zeros((TH, TW), np.float32)
+for y, z, r in [(q[1], q[2], q[3]) for q in GAUGES + STATIC]:
+    d2 = ((yy - y) ** 2 + (zz - z - 0.95 * r) ** 2) / r ** 2
+    pool = np.maximum(pool, (1.0 / (1.0 + 1.1 * d2) ** 2 * 1.15).astype(np.float32))
+for y, z, sy, sz, k in ((0.40, 0.125, 0.13, 0.030, 0.30), (0.28, 0.020, 0.22, 0.020, 0.18), (-0.08, 0.130, 0.10, 0.035, 0.28), (-0.38, 0.385, 0.09, 0.060, 0.30)):
+    pool = np.maximum(pool, (k * np.exp(-((yy - y) / sy) ** 2 - ((zz - z) / sz) ** 2)).astype(np.float32))
+orm = np.stack([gw, r2, np.clip(pool, 0, 1)], -1)
 Image.fromarray((orm * 255).astype(np.uint8)).save(os.path.join(OUT, "T_Panel_ORM.png"))
 
 # ---------------------------------------------------------------- moving parts ---

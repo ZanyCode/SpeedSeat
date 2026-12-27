@@ -36,6 +36,12 @@ def noise(h, w, scale, seed, stretch=(1, 1)):
     return a / (a.std() + 1e-9)
 
 
+def soft(t):
+    """0..1 without a kink: the beads of the control surfaces run out, an abrupt end shows as spikes in the reflection"""
+    t = np.clip(t, 0, 1)
+    return t * t * (3 - 2 * t)
+
+
 class R:
     """one region, drawn in metres"""
 
@@ -203,7 +209,7 @@ def side(name):
         r.rivets([(1.00, -0.18), (1.01, -0.18)], 0.01, 0.010, screw=True)                                                      # static port
     # cooling air outlet edge and the soot of the exhaust below it
     soot = np.exp(-((z + 0.53) / 0.07) ** 2) * np.clip((1.25 - x) / 0.25, 0, 1) * np.clip((x + 1.9) / 2.6, 0, 1)
-    r.dirt += soot * (0.45 if name == "right" else 0.15)
+    r.dirt += soot * (0.95 if name == "right" else 0.45)
     oil = np.exp(-((z + 0.30) / 0.10) ** 2) * np.clip((1.31 - x) / 0.05, 0, 1) * np.clip((x + 0.2) / 1.5, 0, 1)
     r.dirt += oil * 0.22 * np.clip(noise(r.h, r.w, 4, 31, (0.35, 8)), 0, 2)
     # spray from the wheels low on the rear fuselage
@@ -250,7 +256,7 @@ def bottom():
     for yy in (0.3, 0.0, -0.3):
         r.rivets([(1.25, yy), (-2.0, yy)], 0.03)
     soot = np.exp(-((y + 0.20) / (0.06 + 0.03 * np.clip(1.4 - x, 0, 4))) ** 2) * np.clip((1.35 - x) / 0.1, 0, 1) * np.clip((x + 2.6) / 3.2, 0, 1)
-    r.dirt += soot * 1.2
+    r.dirt += soot * 1.9
     r.dirt += 0.12 * np.clip(noise(r.h, r.w, 5, 70, (0.4, 7)), 0, 2) * np.clip((1.3 - x), 0, 1)
     r.col *= np.array([0.93, 0.94, 0.97], np.float32)
     r.weather(71, 1.1)
@@ -280,7 +286,7 @@ def wing(name):
     r.rivets([L(5.225, 0.02), L(5.225, 0.98)], 0.05, 0.004, screw=True)
     # beaded skins of flaps and ailerons
     bead = np.exp(-(((y / 0.076) % 1.0 - 0.5) / 0.16) ** 2)
-    zone = np.clip((fx - 0.775) / 0.012, 0, 1) * np.clip((0.985 - fx) / 0.012, 0, 1) * ((y > 0.66) & (y < 5.16))
+    zone = soft((fx - 0.775) / 0.055) * soft((0.992 - fx) / 0.040) * ((y > 0.66) & (y < 5.16))
     zone = zone * np.clip(np.abs(y - 3.15) / 0.02 - 1.5, 0, 1)
     r.hgt += bead * zone * 2.6
     r.occ *= 1 - 0.10 * (1 - bead) * zone
@@ -342,7 +348,7 @@ def fin():
         r.rivets([(le(zz) - 0.03, zz), (xh(zz) + 0.04, zz)], 0.03)
     bead = np.exp(-(((z / 0.076) % 1.0 - 0.5) / 0.16) ** 2)
     d = xh(z) - x
-    zone = np.clip((d - 0.05) * 60, 0, 1) * np.clip((x + 5.70 - 0.12 * np.clip((1.61 - z) / 1.25, 0, 1)) * 60, 0, 1) * ((z > 0.42) & (z < 1.52))
+    zone = soft((d - 0.05) * 14) * soft((x + 5.71 - 0.12 * np.clip((1.61 - z) / 1.25, 0, 1)) * 18) * ((z > 0.42) & (z < 1.52))
     r.hgt += bead * zone * 2.6
     r.occ *= 1 - 0.10 * (1 - bead) * zone
     r.seam([(-4.9, 1.555), (-5.8, 1.555)], 0.004, 0.7)
@@ -364,7 +370,7 @@ def stab(name):
         r.rivets([pt(0.1, ff), pt(1.68, ff)], 0.03)
     r.seam([pt(0.08, 0.60), pt(1.72, 0.60)], 0.008, 1.4)
     bead = np.exp(-(((y / 0.076) % 1.0 - 0.5) / 0.16) ** 2)
-    zone = np.clip((f - 0.65) * 40, 0, 1) * np.clip((0.975 - f) * 50, 0, 1) * ((y > 0.2) & (y < 1.62))
+    zone = soft((f - 0.67) * 11) * soft((0.985 - f) * 18) * ((y > 0.2) & (y < 1.62))
     r.hgt += bead * zone * 2.6
     r.occ *= 1 - 0.10 * (1 - bead) * zone
     r.seam([pt(0.30, 0.86), pt(0.95, 0.86)], 0.005, 1.2)                  # trim tab

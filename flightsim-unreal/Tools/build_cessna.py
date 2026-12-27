@@ -230,7 +230,7 @@ for row in openings:
             body.rings([r0, r1], LIVERY, (0.75, 0.75, 0.75), lambda p: S.uv("white", 0.5, 0.5))
         if c.x > 1.9:                    # moulded duct, light in front, dark behind the cylinders
             rm = [[p.lerp(q, t) for p, q in zip(r1, r2)] for t in (0.0, 0.18, 0.45, 1.0)]
-            for (a, b), g_ in zip(zip(rm, rm[1:]), (0.30, 0.13, 0.035)):
+            for (a, b), g_ in zip(zip(rm, rm[1:]), (0.10, 0.030, 0.008)):
                 body.rings([a, b], PARTS, (g_, g_, g_))
         else:
             body.rings([r1, r2], PARTS, DARK)

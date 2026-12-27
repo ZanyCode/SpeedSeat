@@ -1,4 +1,4 @@
-"""Tiling surfaces of the Cessna's cabin, generated: leather, carpet, plastic grain, headliner fabric. And the turning propeller.
+"""Tiling surfaces of the Cessna's cabin, generated: leather, carpet, plastic grain, perforated vinyl of the headliner. And the turning propeller.
 
     python Tools/make_cabin_textures.py  ->  Tools/out/cessna/T_Cabin_<name>_D.png (brightness, around 0.8) and _N.png (normal, DirectX)
                                               T_Cessna_PropBlur.png (two blades blurred by the exposure; alpha = how much they cover)
@@ -53,10 +53,14 @@ save("Carpet", tuft * (0.7 + 0.6 * r) + 0.15 * noise(2, 13), 0.52 + 0.28 * tuft 
 # plastic: fine leatherette moulding grain
 e, i = cells(170, 21)
 save("Plastic", np.clip(e / 0.4, 0, 1) * 0.6 + 0.1 * noise(1.2, 22), 0.82 + 0.004 * noise(60, 23) + 0.008 * noise(5, 24), 0.55)
-# headliner: woven cloth, seen from 20 cm at most
-p = 2 * np.pi / 8
-weave = np.sin(X * p) * np.sign(np.sin(Y * p / 2)) + np.sin(Y * p) * np.sign(np.sin(X * p / 2))
-save("Fabric", gaussian_filter(weave, 0.8, mode="wrap") * 0.35 + 0.12 * noise(1.5, 32), 0.82 + 0.035 * weave + 0.025 * noise(30, 33) + 0.03 * noise(1.5, 34), 0.9)
+# headliner: perforated vinyl, a hole every 5 mm in shifted rows, fine leather grain between them, even in colour
+p = N / 32
+row = np.floor(Y / p)
+hole = np.hypot((X + (row % 2) * p / 2) % p - p / 2, Y % p - p / 2)
+dent, rim = np.clip((4.2 - hole) / 1.5, 0, 1), np.exp(-((hole - 5.4) / 1.5) ** 2)
+e, i = cells(140, 31)
+grain = np.clip(e / 0.4, 0, 1)
+save("Fabric", 0.35 * grain - 2.2 * gaussian_filter(dent, 0.8, mode="wrap") + 0.25 * rim, 0.84 * (1 - 0.80 * dent) + 0.02 * (grain - 0.7) + 0.012 * rim, 0.9)
 # propeller at speed: what a camera sees, two fans with soft edges, thin over the whole disc, a pale band at the tips
 r = np.hypot(X - N / 2 + 0.5, Y - N / 2 + 0.5) / (N / 2)
 t = np.arctan2(X - N / 2 + 0.5, N / 2 - 0.5 - Y)
