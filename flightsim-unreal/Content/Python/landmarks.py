@@ -77,7 +77,7 @@ def texture(rel, kind, size):
 
 def _master():
     src = open(__file__, encoding="utf-8").read()
-    key = hashlib.md5(src[src.index("def _master"):src.index("def instance")].encode()).hexdigest()[:8]
+    key = hashlib.md5(src[src.index("def _master"):src.rindex("def instance")].encode()).hexdigest()[:8]
     full = f"{MATS}/M_Landmark_{key}"
     if EAL.does_asset_exist(full):
         return unreal.load_asset(full)
@@ -146,12 +146,13 @@ float z = LWCToFloat(P).z * 0.01 + (N0.r - 0.5) * 0.55;
 float algae = Sea * smoothstep(0.38, 0.02, z), damp = Sea * smoothstep(1.15, 0.30, z);
 c = lerp(c, float3(0.030, 0.036, 0.016) * lerp(0.6, 1.5, detail), algae * 0.85);
 c *= lerp(1.0, 0.55, damp * (1.0 - algae));
+c = lerp(c, float3(0.004, 0.030, 0.050), step(0.6, Sea) * smoothstep(-0.2, -3.0, z) * 0.92);          // what goes on below the surface fades into the depth
 c *= lerp(0.55, 1.0, VC.r);
 return float4(c, max(damp, Wet));""", {"D": (sw, ""), "N0": (noise, "RGB"), "N1": (fine, "RGB"), "VC": (vc, ""), "WN": wn, "P": wp, **{k: q[k] for k in ("UseTex", "Desat", "Tint", "Macro", "Up", "Growth", "Wear", "Sea", "Wet", "Soft")}},
                  "FLOAT4", -400, 0)
     B.out(m, B.mask(m, col, "rgb", -100, 0), P.MP_BASE_COLOR)
-    rough = B.hlsl(m, "float r = lerp(1.0, R.g, UseTex) * Rough; return clamp(lerp(r, r * 0.42, C.w), 0.06, 1.0);",
-                   {"R": (r, "RGB"), "C": col, "UseTex": q["UseTex"], "Rough": q["Rough"]}, "FLOAT1", -100, 300)
+    rough = B.hlsl(m, "float r = lerp(1.0, R.g, UseTex) * Rough + (N1.r - 0.5) * 0.45 * Macro; return clamp(lerp(r, r * 0.42, C.w), 0.06, 1.0);",
+                   {"R": (r, "RGB"), "C": col, "UseTex": q["UseTex"], "Rough": q["Rough"], "N1": (fine, "RGB"), "Macro": q["Macro"]}, "FLOAT1", -100, 300)
     B.out(m, rough, P.MP_ROUGHNESS)
     B.out(m, B.hlsl(m, "return saturate(max(Metal, 0.0) + UseTex * R.b * step(0.0, Metal)) * VC.b;", {"R": (r, "RGB"), "UseTex": q["UseTex"], "Metal": q["Metal"], "VC": vc}, "FLOAT1", -100, 450), P.MP_METALLIC)
     B.out(m, B.hlsl(m, "return VC.r * lerp(1.0, R.r, UseTex);", {"R": (r, "RGB"), "VC": vc, "UseTex": q["UseTex"]}, "FLOAT1", -100, 600), P.MP_AMBIENT_OCCLUSION)
@@ -201,7 +202,7 @@ def instance(slot, s, sets, master):
 def special(kind):
     """the few surfaces that are not solid: bottle glass, flame, smoke, what lies on the ground (decals)"""
     src = open(__file__, encoding="utf-8").read()          # (a running editor builds the code it loaded: change the file only between two jobs)
-    key = hashlib.md5(src[src.index("def special"):src.index("LODS = ((")].encode()).hexdigest()[:8]
+    key = hashlib.md5(src[src.index("def special"):src.rindex("LODS = ((")].encode()).hexdigest()[:8]
     name = f"M_Lm{kind.capitalize()}_{key}"
     full = f"{MATS}/{name}"
     if EAL.does_asset_exist(full):
@@ -209,16 +210,29 @@ def special(kind):
     m = AT.create_asset(name, MATS, unreal.Material, unreal.MaterialFactoryNew())
     ex = lambda c, x=-900, y=0: B.expr(m, getattr(unreal, "MaterialExpression" + c), x, y)      # noqa: E731
     NOISE = unreal.load_asset("/Game/Flight/Textures/T_CrownNoise")
-    if kind == "glass":                          # thin, no refraction: the green comes from the inner wall behind it
+    if kind == "glass":                          # thin, no refraction: the green comes from the inner wall behind it. Unlit (lit it cost 1750 instructions):
+        m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)          # a sky that brightens towards the horizon, and the sun as a point of light
+        m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
+        ins = {"N": ex("VertexNormalWS"), "V": ex("CameraVectorWS", -900, 100), "L": ex("SkyAtmosphereLightDirection", -900, 200)}
+        head = "float3 n = normalize(N); float c = saturate(dot(n, V)); float F = 0.04 + 0.80 * pow(1.0 - c, 3.0);\n"
+        k = B.hlsl(m, head + """float3 r = reflect(-V, n);
+float3 sky = lerp(float3(0.62, 0.72, 0.80), float3(0.10, 0.22, 0.45), saturate(r.z)) * step(-0.05, r.z) + float3(0.01, 0.05, 0.10) * step(r.z, -0.05);
+float sun = pow(saturate(dot(r, normalize(L))), 350.0);
+return (float3(0.010, 0.060, 0.022) + sky * F + sun * 6.0) / max(lerp(0.22, 0.85, F), 0.01);""", ins, "FLOAT3", -400, 0)
+        B.out(m, B.op(m, unreal.MaterialExpressionMultiply, k, B.day_factor(m, -400, 300, 0.02), -100, 0), P.MP_EMISSIVE_COLOR)
+        B.out(m, B.hlsl(m, head + "return saturate(lerp(0.22, 0.85, F));", ins, "FLOAT1", -300, 400), P.MP_OPACITY)
+    elif kind == "foam":                         # churned water and wakes: flat meshes just above the surface; the strength is in the vertex colour (1 - green)
         m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
-        m.set_editor_property("translucency_lighting_mode", unreal.TranslucencyLightingMode.TLM_SURFACE_PER_PIXEL_LIGHTING)
-        f = ex("Fresnel")
-        f.set_editor_property("exponent", 3.0)
-        f.set_editor_property("base_reflect_fraction", 0.04)
-        B.out(m, B.const(m, (0.010, 0.050, 0.020)), P.MP_BASE_COLOR)
-        B.out(m, B.const(m, 0.07, 0, 200), P.MP_ROUGHNESS)
-        B.out(m, B.const(m, 0.8, 0, 300), P.MP_SPECULAR)
-        B.out(m, B.hlsl(m, "return lerp(0.22, 0.85, F);", {"F": f}, "FLOAT1", -300, 400), P.MP_OPACITY)
+        m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
+        m.set_editor_property("two_sided", True)
+        wp, tm, vc = ex("WorldPosition"), ex("Time", -900, 100), ex("VertexColor", -900, 200)
+        F = unreal.load_asset("/Game/Flight/Textures/T_Foam")
+        a, b = (B.sample(m, F, B.hlsl(m, f"float2 p = LWCToFloat(P).xy * 0.01; return {q};", {"P": wp, "T": tm}, "FLOAT2", -700, 150 * i), -500, 200 * i, linear=True)
+                for i, q in enumerate(("p / 3.7 + float2(0.021, -0.013) * T", "p.yx / 9.1 + float2(-0.011, 0.008) * T")))
+        ins = {"A": (a, "RGB"), "Q": (b, "RGB"), "C": (vc, "")}
+        head = "float s = 1.0 - C.g; float n = A.r * 0.6 + Q.r * 0.4; float k = saturate((s * 1.25 - (1.0 - n)) * 2.4);\n"
+        B.out(m, B.op(m, unreal.MaterialExpressionMultiply, B.hlsl(m, head + "return lerp(float3(0.30, 0.48, 0.55), float3(0.80, 0.85, 0.87), k);", ins, "FLOAT3", -300, 0), B.day_factor(m, -300, 300, 0.02), -100, 0), P.MP_EMISSIVE_COLOR)
+        B.out(m, B.hlsl(m, head + "return saturate(k * 0.80 + s * s * 0.16);", ins, "FLOAT1", -300, 400), P.MP_OPACITY)
     elif kind == "beam":
         m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_ADDITIVE)
         m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
@@ -235,7 +249,7 @@ def special(kind):
         ins = {"UV": uv, "A": (a, "RGB"), "Q": (b, "RGB"), "N": ex("VertexNormalWS", -900, 300), "V": ex("CameraVectorWS", -900, 400)}
         rim = "float f = saturate(dot(normalize(N), V)); f = f * f * (3.0 - 2.0 * f); float n = A.r * 0.6 + Q.r * 0.4; float h = UV.y;\n"          # soft towards the outline of the shell
         if kind == "flame":
-            k = B.hlsl(m, rim + "float k = smoothstep(0.10 + h * 0.55, 0.60 + h * 0.45, n + f * 0.30) * f * (1.0 - h); return float3(1.0, 0.36 + 0.30 * k, 0.05 + 0.22 * k * k) * k * 7.0;", ins, "FLOAT3", -200, 0)
+            k = B.hlsl(m, rim + "float k = smoothstep(0.30 + h * 0.45, 0.85 + h * 0.40, n + f * 0.35) * f * f * (1.0 - h * h); return float3(1.0, 0.26 + 0.34 * k, 0.03 + 0.20 * k * k) * k * 6.0;", ins, "FLOAT3", -200, 0)
             B.out(m, k, P.MP_EMISSIVE_COLOR)
         else:
             k = B.hlsl(m, rim + "return smoothstep(0.25 + h * 0.20, 0.85, n + 0.14) * f * smoothstep(0.0, 0.10, h) * (1.0 - h) * 0.62;", ins, "FLOAT1", -200, 200)
@@ -248,6 +262,17 @@ def special(kind):
             s = B.sample(m, texture("Tools/out/textures/landmarks/T_LmCampGround_D.png", "D", 1024), None, -600, 0)
             B.out(m, s, P.MP_BASE_COLOR, "RGB")
             B.out(m, s, P.MP_OPACITY, "A")
+        elif kind in ("gravel", "field"):       # trodden gravel in front of a door; ploughed soil under the letters of cane
+            wp, uv = ex("WorldPosition"), ex("TextureCoordinate", -900, 300)
+            g = B.sample(m, unreal.load_asset("/Game/Flight/Textures/red_laterite_soil_stones_diff_2k"), B.hlsl(m, "return LWCToFloat(P).xy / %s;" % ("260.0" if kind == "gravel" else "900.0"), {"P": wp}, "FLOAT2", -700, 0), -500, 0)
+            z = B.sample(m, NOISE, B.hlsl(m, "return LWCToFloat(P).xy / %s;" % ("900.0" if kind == "gravel" else "4100.0"), {"P": wp}, "FLOAT2", -700, 200), -500, 200, linear=True)
+            ins = {"G": (g, "RGB"), "N": (z, "RGB"), "UV": uv}
+            if kind == "gravel":
+                B.out(m, B.hlsl(m, "float l = dot(G, 0.333); return lerp(l.xxx, G, 0.15) * float3(1.9, 1.75, 1.5) * (0.8 + 0.4 * N.r);", ins, "FLOAT3", -200, 0), P.MP_BASE_COLOR)
+                B.out(m, B.hlsl(m, "float r = length(UV - 0.5) * 2.0; return smoothstep(1.0, 0.72, r + (N.r - 0.5) * 0.5 + (0.5 - dot(G, 0.333)) * 0.25) * 0.9;", ins, "FLOAT1", -200, 300), P.MP_OPACITY)
+            else:
+                B.out(m, B.hlsl(m, "float f = 0.82 + 0.18 * sin(UV.x * 58.0 * 6.2832 / 1.6); return lerp(dot(G, 0.333).xxx, G, 0.55) * float3(1.7, 1.35, 0.95) * f * (0.8 + 0.4 * N.r);", ins, "FLOAT3", -200, 0), P.MP_BASE_COLOR)
+                B.out(m, B.hlsl(m, "float2 e = min(UV, 1.0 - UV) * float2(58.0, 256.0); float d = min(e.x, e.y) + (N.r - 0.5) * 5.0; return smoothstep(1.5, 5.0, d) * 0.9;", ins, "FLOAT1", -200, 300), P.MP_OPACITY)
         else:
             wp = ex("WorldPosition")
             g = B.sample(m, unreal.load_asset(f"{TEX}/T_Lm_forrest_ground_01_diff_1k"), B.hlsl(m, "return LWCToFloat(P).xy / 210.0;", {"P": wp}, "FLOAT2", -700, 0), -500, 0)
@@ -289,7 +314,8 @@ def import_mesh(path):
     tris = m.get_num_triangles(0)
     op = unreal.StaticMeshReductionOptions()
     op.auto_compute_lod_screen_size = False
-    op.reduction_settings = [unreal.StaticMeshReductionSettings(p, s) for p, s in (LODS if tris > 3000 else LODS[:3])]
+    lods_ = LODS if tris > 3000 else LODS[:3] if tris > 600 else LODS[:1]
+    op.reduction_settings = [unreal.StaticMeshReductionSettings(p, s) for p, s in lods_]
     sub.set_lods(m, op)
     hulls = sub.get_convex_collision_count(m) + sub.get_simple_collision_count(m)          # UCX_ bodies of the FBX, else the mesh itself
     m.get_editor_property("body_setup").set_editor_property("collision_trace_flag", unreal.CollisionTraceFlag.CTF_USE_DEFAULT if hulls else unreal.CollisionTraceFlag.CTF_USE_COMPLEX_AS_SIMPLE)

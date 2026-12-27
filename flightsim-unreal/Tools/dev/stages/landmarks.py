@@ -41,6 +41,10 @@ for mat, z in (("water", 0), ("sand", -2.4)):
     stage.put("/Engine/BasicShapes/Plane", (SEA, 0, z), scale=(600, 600, 1), material=unreal.load_asset(OCEAN) if mat == "water" else stage.ground_material(mat))
 
 
+def foam(kind, x, y, yaw, sx, sy):
+    stage.put(M["egg_foam_" + kind], (x, y, 0.09), yaw=yaw).set_actor_scale3d(unreal.Vector(sx, sy, 1))
+
+
 def orbit(name, at, d, h, az, look=0.0, fov=60, hour=11.0):
     a = math.radians(az)
     stage.cam(name, (at[0] + math.cos(a) * d, at[1] + math.sin(a) * d, h), look=(at[0], at[1], look), fov=fov, hour=hour)
@@ -56,13 +60,18 @@ if want("ruin"):
     orbit("ruin_near", (14, 6), 14, 3, 0, 2.5)
 if want("kraken"):
     at = (SEA, 150)
-    stage.put(M["egg_kraken_head"], (*at, 0), scale=1.3)
-    for k, (n, a, r, yaw, s) in enumerate((("a", 40, 13, 40, 1.35), ("b", 95, 12, 80, 1.4), ("d", 150, 11, 170, 1.4), ("a", 200, 17, 250, 1.2), ("c", 250, 13, 230, 1.35),
-                                           ("d", 300, 12, 320, 1.4), ("b", -12, 14, -30, 1.25), ("boat", 65, 21, 20, 1.45))):
+    stage.put(M["egg_kraken_head"], (*at, 0), yaw=20, scale=1.4)
+    foam("ring", at[0] + 1.8, at[1] + 0.7, 20, 15.5, 14.5)
+    for k, (n, a, r, yaw, s) in enumerate((("a", 34, 17, 40, 1.35), ("b", 142, 13, 128, 1.4), ("d", 176, 12, 190, 1.4), ("a", 215, 17, 255, 1.2), ("c", 252, 14, 230, 1.35),
+                                           ("d", 300, 13, 320, 1.4), ("b", -14, 15, -30, 1.25), ("boat", 62, 23, 20, 1.45))):
         w = math.radians(a)
-        stage.put(M["egg_tentacle_" + n], (at[0] + math.cos(w) * r, at[1] + math.sin(w) * r, -0.6), yaw=yaw, scale=s)
+        x, y = at[0] + math.cos(w) * r, at[1] + math.sin(w) * r
+        stage.put(M["egg_tentacle_" + n], (x, y, -0.6), yaw=yaw, scale=s)
+        foam("ring", x, y, 70 * k, 4.6, 4.0)
+    orbit("kraken_review", at, 70, 25, 110, 3)
     orbit("kraken_front", at, 62, 22, 20, 3)
     orbit("kraken_side", at, 45, 6, 75, 4)
+    orbit("kraken_island", at, 60, 25, 270, 4)
 if want("galleon"):
     at = (SEA, 0)
     stage.put(M["egg_galleon"], (*at, -0.4), yaw=20, scale=1.25)
@@ -71,6 +80,7 @@ if want("galleon"):
 if want("wreck"):
     at = (SEA, -120)
     stage.put(M["egg_wreck"], (*at, -2.2), yaw=20, roll=14, pitch=-4, scale=1.15)
+    foam("hull", at[0] - 1, at[1] - 0.6, 20, 11.0, 4.6)
     orbit("wreck", at, 34, 11, -50, 2)
 if want("electra"):
     at = (SEA + 100, 0)
@@ -80,9 +90,10 @@ if want("electra"):
     orbit("electra_top", at, 22, 16, 200, 0)
 if want("shark"):
     at = (SEA + 100, 100)
-    stage.put(M["egg_shark"], (*at, 0))
+    stage.put(M["egg_shark"], (*at, -0.3))
     orbit("shark", at, 12, 4, 50, 0)
-    stage.put(M["egg_bottle"], (at[0] + 60, at[1], 0))
+    orbit("shark_side", at, 9, 5, 100, 0)
+    stage.put(M["egg_bottle"], (at[0] + 60, at[1], 0), yaw=350)
     orbit("bottle", (at[0] + 60, at[1]), 6.5, 2.2, 250, 0.2)
     for k, n in enumerate(("brain", "branch", "sponge")):
         stage.put(M["egg_reef_" + n], (at[0] + 100 + 3 * k, at[1], -2.4))
@@ -109,8 +120,16 @@ if want("small"):
     stage.put(M["egg_camp_fx"], (*at, 0.05))
     kit.ground_decal(B.spawn, "Path", landmarks.special("path"), 21, 120, 0, 0, 19, 4.6, 6.0, 3)
     kit.ground_decal(B.spawn, "Soil", landmarks.special("apron"), 0, 120, 0, 0, 32, 32, 6.0, 2)
+    kit.ground_decal(B.spawn, "Gravel", landmarks.special("gravel"), 0, 60, 0, 0, 19, 19, 6.0, 3)
+    kit.ground_decal(B.spawn, "Field", landmarks.special("field"), 120, -60, 0, 0, 120, 58, 6.0, 1)
+    orbit("field", (120, -60), 90, 60, 90, 0)
 for k, (name, d, h, look) in enumerate((("pirate_camp", 14, 5, 1), ("hammock", 9, 3, 1), ("hello_pilot", 32, 17, 0), ("ufo", 34, 14, 3), ("f1", 9, 3, 0.5))):
     if want("small"):
         at = (-90, -120 + 60 * k)
+        if name == "hello_pilot":
+            kit.ground_decal(B.spawn, "Castaway", landmarks.special("camp"), at[0] - 7.6, at[1] - 1.0, 0, 40, 22, 22, 6.0, 2)
+            stage.put(OLD["egg_ring"], (at[0] - 120, at[1], 0))
+            orbit("ring", (at[0] - 120, at[1]), 60, 24, 25, 16)
+            orbit("castaway_near", (at[0] - 8, at[1] - 2), 14, 5, 25, 0.8)
         stage.put(OLD["egg_" + name], (*at, 0.05))
         orbit(name, at, d, h, 0 if name == "hello_pilot" else 35, look)
