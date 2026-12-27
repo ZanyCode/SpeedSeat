@@ -62,6 +62,8 @@ What follows from it:
 takes the graphics card **about 7 ms, the target is 4 ms** (estimated 38 ms on the laptop, 25 ms would be 40 fps). It is the slowest
 of the fixed views. Geometry is the limit there, not pixels: 50 % resolution instead of 75 % saves 0.4 ms, no water 0.1 ms, no sun
 shadows 0.2 ms, but all view distances at a quarter save 1.8 ms.
+By group (`--vars hide=...`): without the trees 4.8 ms, without houses and props 6.5, without the other plants 6.8; ground cover
+and landscape make no measurable difference. The trees were measured with a last LOD of 74 to 198 triangles, seen up to 9 km.
 
 **Measuring on the laptop**: copy the packaged folder, double-click `Benchmark.bat`, wait about 4 minutes, send back
 `Benchmark-Ergebnis.txt` (next to it). It runs `-bench`: a flight, ten fixed views and two jeep drives on `Niedrig` with
