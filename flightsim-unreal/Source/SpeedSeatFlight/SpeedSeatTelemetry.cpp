@@ -152,6 +152,16 @@ FSpeedSeatTelemetry::~FSpeedSeatTelemetry()
 	}
 }
 
+void FSpeedSeatTelemetry::SetAxisStrength(bool bPitch, float To)
+{
+	float& Angle = bPitch ? PitchGain : RollGain;
+	float& Force = bPitch ? LongitudinalForceGain : LateralForceGain;
+	const float Now = AxisStrength(bPitch);
+	To = FMath::Clamp(To, 0.1f, 1.5f);
+	if (Now > 0.01f) { Angle *= To / Now; Force *= To / Now; }
+	else { Angle = To * (bPitch ? 25.f : 3.f); Force = To * (bPitch ? 5.f : 3.f); }      // was switched off by hand in the file
+}
+
 void FSpeedSeatTelemetry::SaveMenuSettings() const
 {
 	// only the values the menu changes, the rest of [telemetry] stays as the user wrote it
@@ -160,6 +170,12 @@ void FSpeedSeatTelemetry::SaveMenuSettings() const
 	Cfg.Read(Path);
 	Cfg.SetString(TEXT("telemetry"), TEXT("enabled"), bEnabled ? TEXT("true") : TEXT("false"));
 	Cfg.SetFloat(TEXT("telemetry"), TEXT("strength"), Strength);
+	Cfg.SetFloat(TEXT("telemetry"), TEXT("pitch_gain"), PitchGain);
+	Cfg.SetFloat(TEXT("telemetry"), TEXT("roll_gain"), RollGain);
+	Cfg.SetFloat(TEXT("telemetry"), TEXT("longitudinal_force_gain"), LongitudinalForceGain);
+	Cfg.SetFloat(TEXT("telemetry"), TEXT("lateral_force_gain"), LateralForceGain);
+	Cfg.SetString(TEXT("telemetry"), TEXT("invert_pitch"), PitchSign < 0.f ? TEXT("true") : TEXT("false"));
+	Cfg.SetString(TEXT("telemetry"), TEXT("invert_roll"), RollSign < 0.f ? TEXT("true") : TEXT("false"));
 	Cfg.Dirty = true;
 	Cfg.Write(Path);
 }

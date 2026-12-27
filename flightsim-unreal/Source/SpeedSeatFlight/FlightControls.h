@@ -94,6 +94,7 @@ public:
 	bool IsCapturing(FName Target, ECapture Kind) const { return bCapturing && CaptureTargetName == Target && CaptureKind == Kind; }
 	ECapture CaptureWhat() const { return CaptureKind; }
 	FName CaptureTarget() const { return CaptureTargetName; }
+	static constexpr float CaptureTimeout = 10.f;      // s
 	float CaptureSecondsLeft() const { return FMath::Max(CaptureTimeout - CaptureTime, 0.f); }
 	/** Text describing the last finished capture (for the menu). */
 	FString LastCaptureText;
@@ -159,7 +160,6 @@ private:
 	bool bCapturing = false;
 	bool bCaptureEnded = false;
 	ECapture CaptureKind = ECapture::Axis;
-	static constexpr float CaptureTimeout = 10.f;
 	FName CaptureTargetName;
 	TArray<TArray<float>> CaptureRest;
 	float CaptureTime = 0.f;

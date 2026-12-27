@@ -130,7 +130,7 @@ FString FFlightControlsInput::ActionLabel(FName Action)
 		{ "trim_down", TEXT("Trimmung runter") }, { "trim_up", TEXT("Trimmung hoch") },
 		{ "throttle_down", TEXT("weniger Gas") }, { "throttle_up", TEXT("mehr Gas") }, { "throttle_reset", TEXT("Gas folgt wieder dem Pedal") },
 		{ "flaps_up", TEXT("Klappen / Fahrwerk ein") }, { "flaps_down", TEXT("Klappen / Fahrwerk aus") }, { "parking_brake", TEXT("Parkbremse") },
-		{ "camera_next", TEXT("Kamera wechseln") }, { "toggle_hud", TEXT("Instrumente an / aus") }, { "toggle_legend", TEXT("Tastenlegende an / aus") },
+		{ "camera_next", TEXT("Kamera wechseln") }, { "toggle_hud", TEXT("Instrumente an / aus") }, { "toggle_legend", TEXT("Alle Tasten anzeigen") },
 		{ "view_down", TEXT("Sitz runter") }, { "view_up", TEXT("Sitz hoch") }, { "reset", TEXT("Neustart auf der Piste") }, { "pause", TEXT("Menü") },
 		{ "wheel_reset", TEXT("Lenkrad neu einlernen") }, { "look", TEXT("Blick geradeaus") },
 		{ "jump", TEXT("Springen") }, { "use", TEXT("Aussteigen / einsteigen") } };
@@ -159,7 +159,7 @@ FString FFlightControlsInput::DefaultConfigText()
 "; [buttons_*] device = ..., <action> = button numbers \"0, 5\" or pov_up / pov_down / pov_left / pov_right\n"
 "; [keys]      <action> = Unreal key names, several separated by commas; none = no key\n"
 ";\n"
-"; Actions: toggle_legend (key legend, top left), elevator_up / elevator_down (sticky elevator, hold for more), elevator_centre,\n"
+"; Actions: toggle_legend (page with all keys), elevator_up / elevator_down (sticky elevator, hold for more), elevator_centre,\n"
 ";          yaw_left / yaw_right, flaps_down / flaps_up, brake, parking_brake, trim_up / trim_down,\n"
 ";          camera_next, toggle_hud, reset, pause, pitch_up / pitch_down, roll_left / roll_right,\n"
 ";          throttle_up / throttle_down, throttle_reset (latch mode), brake_left / brake_right (toe brakes),\n"
@@ -198,7 +198,7 @@ FString FFlightControlsInput::DefaultConfigText()
 "camera_next = C\n"
 "reset = R\n"
 "toggle_hud = H\n"
-"toggle_legend = F1         ; key legend on / off\n"
+"toggle_legend = F1         ; page with all keys\n"
 "elevator_up = PageUp\n"
 "elevator_down = PageDown\n"
 "elevator_centre = Insert\n"

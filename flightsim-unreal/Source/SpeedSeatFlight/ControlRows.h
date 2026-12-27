@@ -38,7 +38,7 @@ namespace ControlTable
 			{ nullptr, TEXT("Aussteigen (im Stand)"), nullptr, "use", NAME_None, NAME_None, true },
 			{ nullptr, TEXT("Sitzhöhe: runter / hoch"), nullptr, "view_down", "view_up", NAME_None, true },
 			{ nullptr, TEXT("Instrumente an / aus"), nullptr, "toggle_hud", NAME_None, NAME_None, true },
-			{ nullptr, TEXT("Tastenlegende an / aus"), nullptr, "toggle_legend", NAME_None, NAME_None, true },
+			{ nullptr, TEXT("Alle Tasten anzeigen"), nullptr, "toggle_legend", NAME_None, NAME_None, true },
 			{ nullptr, TEXT("Neustart auf der Piste"), nullptr, "reset", NAME_None, NAME_None, true },
 			{ nullptr, TEXT("Menü"), nullptr, "pause", NAME_None, NAME_None, true },
 			{ nullptr, TEXT("Lenkrad und Pedale neu einlernen"), nullptr, "wheel_reset", NAME_None, NAME_None, false } };
@@ -63,7 +63,7 @@ namespace ControlTable
 		static const TMap<FName, const TCHAR*> Only = {
 			{ "roll_left", TEXT("Seitwärts: links / rechts") }, { "pitch_down", TEXT("Vorwärts / rückwärts") }, { "yaw_left", TEXT("Umdrehen (oder Maus): links / rechts") },
 			{ "throttle_up", TEXT("Rennen") }, { "jump", TEXT("Springen") }, { "use", TEXT("Einsteigen (am Fahrzeug)") },
-			{ "toggle_hud", TEXT("Instrumente an / aus") }, { "toggle_legend", TEXT("Tastenlegende an / aus") }, { "pause", TEXT("Menü") } };
+			{ "toggle_hud", TEXT("Instrumente an / aus") }, { "toggle_legend", TEXT("Alle Tasten anzeigen") }, { "pause", TEXT("Menü") } };
 		const TCHAR* const* L = Only.Find(R.A);
 		return L ? *L : nullptr;
 	}
@@ -101,5 +101,13 @@ namespace ControlTable
 	{
 		FString L, Rest;
 		return S.Split(TEXT(" / "), &L, &Rest) ? L : S;
+	}
+
+	/** The same without the side of the keyboard, where there is little room: "Shift links" -> "Shift". */
+	inline FString ShortKey(const FString& S)
+	{
+		FString K = FirstOf(S);
+		if (K.StartsWith(TEXT("Shift")) || K.StartsWith(TEXT("Strg"))) K.RemoveFromEnd(TEXT(" links"));
+		return K;
 	}
 }

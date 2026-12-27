@@ -5,11 +5,11 @@ The seat gets an F1-25 motion packet (packetFormat 2172) on UDP `127.0.0.1:20777
 backend needs no change; the Telemetry view shows "SpeedSeat Flight".
 
 ## Playing
-- Packaged game: `Start-FlightSim.bat` (DirectX 12; `Start-FlightSim.bat compat` starts with DirectX 11 for old GPUs such as a GTX 965M).
+- Packaged game: `Start-FlightSim.bat` (DirectX 12; `Start-FlightSim.bat compat` starts with DirectX 11 for old GPUs such as a GTX 965M; the player finds the same as a switch in the menu under Erweitert).
 - Graphics: Esc → Grafik: Niedrig / Mittel / Hoch / Episch / Kino, switchable without restart; first start detects the GPU.
 - Controls (Esc → Steuerung, saved in `Saved/controls.ini`): Thrustmaster T150 = ailerons on the wheel, paddles = elevator that stays
   where you leave it (right = nose up), D-pad = rudder / flaps, pedals = throttle / brake. Keyboard: W/S elevator, A/D ailerons, Q/E rudder,
-  Shift/Ctrl throttle, F/V flaps, B brake, P parking brake, Home/End trim, C camera, R reset, H HUD, F1 key legend.
+  Shift/Ctrl throttle, F/V flaps, B brake, P parking brake, Home/End trim, C camera, R reset, H HUD, F1 all keys.
 - The first start asks what to fly (mouse; arrows + Enter or the number; steering wheel or D-pad + any wheel button). Later starts
   propose the last choice; Esc → "Anderes Flugzeug oder Fahrzeug" changes it any time. Saved in `[aircraft] type`;
   `-aircraft=eurofighter`, `-aircraft=modellflugzeug` or `-aircraft=jeep` for one run. The list is `Craft.h`.

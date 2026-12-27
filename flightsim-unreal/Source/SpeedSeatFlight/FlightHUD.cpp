@@ -11,6 +11,7 @@
 #include "Engine/Engine.h"
 #include "GameFramework/PlayerController.h"
 #include "Misc/ConfigCacheIni.h"
+#include "Misc/App.h"
 #include "Misc/Paths.h"
 
 using HudText::EWeight;
@@ -102,7 +103,7 @@ bool AFlightHUD::Hovered(float X, float Y, float W, float H) const
 {
 	float Mx = -1.f, My = -1.f;
 	const APlayerController* Pc = GetOwningPlayerController();
-	return Pc && Pc->bShowMouseCursor && Pc->GetMousePosition(Mx, My) && Mx >= X * Scale && Mx <= (X + W) * Scale && My >= Y * Scale && My <= (Y + H) * Scale;
+	return !bModal && Pc && Pc->bShowMouseCursor && Pc->GetMousePosition(Mx, My) && Mx >= X * Scale && Mx <= (X + W) * Scale && My >= Y * Scale && My <= (Y + H) * Scale;
 }
 
 float AFlightHUD::KeyCap(const FString& S, float X, float Yc, float Px, float Alpha)
@@ -132,7 +133,7 @@ void AFlightHUD::DrawHUD()
 	Super::DrawHUD();
 	ACessnaPawn* P = Plane();
 	if (!P || !Canvas || bNothing) return;
-	const float Dt = GetWorld()->GetDeltaSeconds();
+	const float Dt = FApp::GetDeltaTime();
 	if (Dt > 0.f) FpsSmoothed = FMath::Lerp(FpsSmoothed, 1.f / Dt, 0.05f);
 
 	const bool bMenu = P->IsMenuOpen();
@@ -160,9 +161,8 @@ void AFlightHUD::DrawHUD()
 		return;
 	}
 	if (P->IsJet() && P->InCockpitView()) DrawJetHud(P);
-	if (P->Input.WasPressed("toggle_legend")) ToggleLegend();
+	if (P->Input.WasPressed("toggle_legend")) { OpenKeysPage(P, true); return; }
 	if (P->bHudVisible) { DrawPlayers(P); DrawInstruments(P); }
-	else if (bLegendPinned) DrawLegend(P, 1.f, true);
 	DrawDamageNote(P);
 	DrawCalibrationNote(P);
 	DrawNetNote(P);
@@ -301,7 +301,7 @@ void AFlightHUD::DrawCraftIcon(ECraft Craft, float Cx, float Cy, float Size, con
 
 namespace
 {
-	constexpr float PanelW = 366.f, PanelH = 116.f, Margin = 24.f;
+	constexpr float PanelW = 404.f, PanelH = 126.f, Margin = 24.f;
 	FString Signed(float V, int32 Digits = 0)
 	{
 		// no "-0"; a real minus sign
@@ -314,30 +314,41 @@ namespace
 	FString Decimal(float V, int32 Digits) { return FString::Printf(TEXT("%.*f"), Digits, V).Replace(TEXT("."), TEXT(",")); }
 }
 
-void AFlightHUD::Cluster(bool bRight, const FString& Number, const TCHAR* Unit, float Part, float RedFrom, bool bHot, const TArray<FReading>& Lines)
+void AFlightHUD::Cluster(bool bRight, const FString& Number, const TCHAR* Unit, float Part, float RedTo, float RedFrom, const TArray<FReading>& Lines)
 {
+	constexpr float Big = 156.f, Lw = 212.f, Uw = 52.f;      // the half with the large number; a line beside it: room for -12000 ft/min
 	const float X = bRight ? FullW - Margin - PanelW : Margin, Y = FullH - Margin - PanelH;
-	const float Cx = bRight ? X + PanelW - 80.f : X + 80.f, Lx = bRight ? X + 20.f : X + 166.f, Lw = 180.f;      // room for -12000 ft/min
+	const float Cx = bRight ? X + PanelW - Big * 0.5f - 4.f : X + Big * 0.5f + 4.f, Lx = bRight ? X + 20.f : X + Big + 20.f;
+	const bool bRed = Part >= RedFrom || Part < RedTo;
 	Panel(X, Y, PanelW, PanelH, 0.70f);
-	const bool bRed = bHot || Part >= RedFrom;
-	HudText::DrawNumber(Canvas, Number, Cx * Scale, (Y + 40.f) * Scale, 50.f * Scale, White, EWeight::SemiBold, 0.5f);
-	Label(Unit, Cx, Y + 75.f, 16.f, Dim, false, 0.5f);
+	HudText::DrawNumber(Canvas, Number, Cx * Scale, (Y + 40.f) * Scale, 52.f * Scale, bRed ? FLinearColor(1.f, 0.30f, 0.24f) : White, EWeight::SemiBold, 0.5f);
+	Label(Unit, Cx, Y + 77.f, 18.f, Soft, true, 0.5f);
 	FCanvasPen Pen;
-	const float Bw = 112.f, Bx = Cx - Bw * 0.5f, By = Y + 94.f;
-	Pen.RoundBox(Bx * Scale, By * Scale, Bw * Scale, 5.f * Scale, 2.5f * Scale, Fade(Edge, 0.22f));
-	if (RedFrom < 1.f) Pen.RoundBox((Bx + Bw * RedFrom) * Scale, By * Scale, Bw * (1.f - RedFrom) * Scale, 5.f * Scale, 2.5f * Scale, Fade(Warn, 0.55f));
+	// the bar: dark groove, red zones in it that are always visible, the value over it and a white end
+	const float Bw = 126.f, Bh = 10.f, Bx = Cx - Bw * 0.5f, By = Y + 97.f;
 	Part = FMath::Clamp(Part, 0.f, 1.f);
-	if (Part > 0.01f) Pen.RoundBox(Bx * Scale, By * Scale, FMath::Max(5.f, Bw * Part) * Scale, 5.f * Scale, 2.5f * Scale, bRed ? Warn : Blue);
-	Pen.Line(FVector2D(bRight ? X + PanelW - 154.f : X + 150.f, Y + 18.f) * Scale, FVector2D(bRight ? X + PanelW - 154.f : X + 150.f, Y + PanelH - 18.f) * Scale, Fade(Edge, 0.18f), FMath::Max(1.f, Scale));
+	Pen.RoundBox((Bx - 2.f) * Scale, (By - 2.f) * Scale, (Bw + 4.f) * Scale, (Bh + 4.f) * Scale, 4.f * Scale, FLinearColor(0.f, 0.f, 0.f, 0.55f));
+	Pen.Box(Bx * Scale, By * Scale, Bw * Scale, Bh * Scale, Fade(Edge, 0.20f));
+	const float Begin = bRed ? 0.f : RedTo;
+	Pen.Box((Bx + Bw * Begin) * Scale, By * Scale, Bw * FMath::Max(Part - Begin, 0.f) * Scale, Bh * Scale, bRed ? Warn : Blue);
+	auto Zone = [&](float A, float B)
+	{
+		Pen.Box((Bx + Bw * A) * Scale, By * Scale, Bw * (B - A) * Scale, Bh * Scale, Fade(Warn, bRed ? 1.f : 0.62f));
+	};
+	if (RedTo > 0.f) { Zone(0.f, RedTo); if (Part > RedTo) Pen.Box((Bx + Bw * RedTo) * Scale, By * Scale, 2.f * Scale, Bh * Scale, White); }
+	if (RedFrom < 1.f) { Zone(RedFrom, 1.f); Pen.Box((Bx + Bw * RedFrom - 2.f) * Scale, By * Scale, 2.f * Scale, Bh * Scale, White); }
+	Pen.RoundBox((Bx + Bw * Part - 2.5f) * Scale, (By - 4.f) * Scale, 5.f * Scale, (Bh + 8.f) * Scale, 2.f * Scale, White);
+	const float Dx = bRight ? X + PanelW - Big - 6.f : X + Big + 6.f;
+	Pen.Line(FVector2D(Dx, Y + 18.f) * Scale, FVector2D(Dx, Y + PanelH - 18.f) * Scale, Fade(Edge, 0.22f), FMath::Max(1.f, Scale));
 	Pen.Flush(Canvas);
-	const float Step = 31.f;
+	const float Step = 33.f;
 	float Ly = Y + PanelH * 0.5f - Step * 0.5f * (Lines.Num() - 1);
 	for (const FReading& R : Lines)
 	{
-		constexpr float Uw = 44.f;      // also without a unit: all values end at the same line
-		Label(R.Name, Lx, Ly, 16.f, Dim);
-		if (R.Unit) Label(R.Unit, Lx + Lw - Uw + 6.f, Ly, 15.f, Dim);
-		HudText::DrawNumber(Canvas, R.Value, (Lx + Lw - Uw) * Scale, Ly * Scale, 22.f * Scale, R.Color, EWeight::SemiBold, 1.f);
+		// also without a unit: all values end at the same line
+		Label(R.Name, Lx, Ly, 18.f, Soft, true);
+		if (R.Unit) Label(R.Unit, Lx + Lw - Uw + 6.f, Ly, 17.f, Soft);
+		HudText::DrawNumber(Canvas, R.Value, (Lx + Lw - Uw) * Scale, Ly * Scale, 24.f * Scale, R.Color, EWeight::SemiBold, 1.f);
 		Ly += Step;
 	}
 }
@@ -350,21 +361,27 @@ void AFlightHUD::MoreReadings(bool bRight, const TArray<FReading>& Lines, const 
 	Panel(X, Y, PanelW, H, 0.70f);
 	for (int32 i = 0; i < Lines.Num(); ++i)
 	{
-		const float Lx = X + 20.f + (i % 2) * 172.f, Ly = Y + 23.f + (i / 2) * 28.f;
-		Label(Lines[i].Name, Lx, Ly, 16.f, Dim);
+		const float Lx = X + 20.f + (i % 2) * 191.f, Ly = Y + 23.f + (i / 2) * 28.f;
+		Label(Lines[i].Name, Lx, Ly, 17.f, Soft);
 		const FString V = Lines[i].Unit ? Lines[i].Value + TEXT(" ") + Lines[i].Unit : Lines[i].Value;
-		HudText::DrawNumber(Canvas, V, (Lx + 154.f) * Scale, Ly * Scale, 18.f * Scale, Lines[i].Color, EWeight::SemiBold, 1.f);
+		HudText::DrawNumber(Canvas, V, (Lx + 173.f) * Scale, Ly * Scale, 19.f * Scale, Lines[i].Color, EWeight::SemiBold, 1.f);
 	}
-	if (!Foot.IsEmpty()) Fit(Foot, X + 20.f, Y + H - 21.f, PanelW - 40.f, 15.f, Dim);
+	if (!Foot.IsEmpty()) Fit(Foot, X + 20.f, Y + H - 21.f, PanelW - 40.f, 16.f, Soft);
 }
 
 float AFlightHUD::Chip(const FString& S, float Right, float Yc, const FLinearColor& C)
 {
-	const float Px = 16.f, W = HudText::Width(S, Px * Scale, EWeight::SemiBold) / Scale + 24.f;
+	const bool bWarning = C.R > 0.9f && C.G < 0.2f;
+	const float Px = 17.f, H = 32.f, Lamp = bWarning ? 0.f : 18.f, W = HudText::Width(S, Px * Scale, EWeight::SemiBold) / Scale + 28.f + Lamp;
 	FCanvasPen Pen;
-	Pen.RoundBox((Right - W) * Scale, (Yc - 14.f) * Scale, W * Scale, 28.f * Scale, 14.f * Scale, C);
+	if (bWarning) Pen.RoundBox((Right - W) * Scale, (Yc - H * 0.5f) * Scale, W * Scale, H * Scale, H * 0.5f * Scale, FLinearColor(0.75f, 0.03f, 0.02f, 0.92f));
+	else
+	{
+		Pen.RoundBox((Right - W) * Scale, (Yc - H * 0.5f) * Scale, W * Scale, H * Scale, H * 0.5f * Scale, Fade(GlassTop, 0.72f), Fade(GlassBottom, 0.72f));
+		Pen.Disk(FVector2D(Right - W + 19.f, Yc) * Scale, 5.f * Scale, C);
+	}
 	Pen.Flush(Canvas);
-	Label(S, Right - W * 0.5f, Yc, Px, C.R > 0.9f && C.G < 0.2f ? White : Ink, true, 0.5f);
+	Label(S, Right - 14.f, Yc, Px, White, true, 1.f);
 	return Right - W - 8.f;
 }
 
@@ -383,7 +400,7 @@ void AFlightHUD::DrawCompass(float Heading)
 		{
 			const bool bMain = Deg % 90 == 0;
 			static const TCHAR* Names[4] = { TEXT("N"), TEXT("O"), TEXT("S"), TEXT("W") };
-			Label(bMain ? FString(Names[Deg / 90]) : FString::FromInt(Deg), Cx + Dx, Y + 17.f, bMain ? 19.f : 16.f, Fade(bMain ? White : Dim, A), bMain, 0.5f);
+			Label(bMain ? FString(Names[Deg / 90]) : FString::FromInt(Deg), Cx + Dx, Y + 17.f, bMain ? 20.f : 17.f, Fade(bMain ? White : Soft, A), bMain, 0.5f);
 		}
 	}
 	Pen.Convex({ FVector2D(Cx, Y + 32.f) * Scale, FVector2D(Cx + 5.f, Y + 38.f) * Scale, FVector2D(Cx - 5.f, Y + 38.f) * Scale }, White);
@@ -398,10 +415,9 @@ void AFlightHUD::DrawInstruments(ACessnaPawn* P)
 	M.GetEulerDeg(Roll, Pitch, Heading);
 	if (P->IsWalker()) Heading = FRotator::ClampAxis(static_cast<const FWalkModel&>(P->Model).Walk.HeadingDeg);
 
-	// Key legend, top left: the most important keys by themselves for the first 15 s, all of them with F1.
+	// the most important keys in one line for the first seconds, all of them on their own page with F1
 	HintTimer += GetWorld()->GetDeltaSeconds();
-	const float LegendAlpha = bLegendPinned ? 1.f : FMath::Clamp(15.f - HintTimer, 0.f, 1.f);
-	if (LegendAlpha > 0.f) DrawLegend(P, LegendAlpha, bLegendPinned);
+	if (HintTimer < HintTime) DrawHints(P, FMath::Min(HintTime - HintTimer, 1.f));
 	// the jet's own head-up display has a heading scale
 	if (!(P->IsJet() && P->InCockpitView())) DrawCompass(Heading);
 
@@ -410,14 +426,14 @@ void AFlightHUD::DrawInstruments(ACessnaPawn* P)
 	bool bRightPanel = true;
 	const TCHAR* Brake = M.Controls.bParkingBrake ? TEXT("Parkbremse") : M.Controls.Brake > 0.05f ? TEXT("Bremse") : nullptr;
 	float ChipX = FullW - Margin;
-	const float ChipY = FullH - Margin - PanelH - 24.f - (bAllInstruments ? (P->IsWalker() || P->IsToy() || P->IsJeep() ? 52.f : 80.f) : 0.f);
+	const float ChipY = FullH - Margin - PanelH - 26.f - (bAllInstruments ? (P->IsWalker() || P->IsToy() || P->IsJeep() ? 52.f : 80.f) : 0.f);
 	if (P->IsWalker())
 	{
 		const FWalkModel& Wm = P->Model;
 		const float Kmh = Wm.VelBody.Size() * 3.6f;
-		TArray<FReading> L = { { TEXT("Höhe"), Whole(FMath::Max(-(Wm.PosNed.Z + FWalkModel::BodyCentre), 0.0)), TEXT("m"), White } };
+		TArray<FReading> L = { { TEXT("über Meer"), Whole(FMath::Max(-(Wm.PosNed.Z + FWalkModel::BodyCentre), 0.0)), TEXT("m"), White } };
 		if (const TCHAR* Ground = Wm.bSwimming ? TEXT("schwimmt") : Wm.WaterDepth > 0.1f ? TEXT("watet") : Wm.Mud > 0.4f ? TEXT("Sumpf") : nullptr) L.Add({ TEXT("Boden"), Ground, nullptr, White });
-		Cluster(false, Whole(Kmh), TEXT("km/h"), Kmh / 30.f, 2.f, false, L);
+		Cluster(false, Whole(Kmh), TEXT("km/h"), Kmh / 30.f, 0.f, 2.f, L);
 		if (P->CanGetIn()) Toast(P->Input.KeyText("use") + TEXT(": Einsteigen"), Good);
 		bRightPanel = false;
 	}
@@ -425,9 +441,9 @@ void AFlightHUD::DrawInstruments(ACessnaPawn* P)
 	{
 		const FJeepModel& J = P->Model;
 		const float Kmh = FMath::Abs(J.SpeedKmh());
-		Cluster(false, Whole(Kmh), TEXT("km/h"), Kmh / 160.f, 2.f, false, { { TEXT("Höhe"), Whole(High), TEXT("m"), White },
+		Cluster(false, Whole(Kmh), TEXT("km/h"), Kmh / 160.f, 0.f, 2.f, { { TEXT("über Meer"), Whole(High), TEXT("m"), White },
 			{ TEXT("Steigung"), Signed(Pitch), TEXT("°"), White }, { TEXT("Schräglage"), Signed(Roll), TEXT("°"), White } });
-		Cluster(true, Whole(J.EngineRpm), TEXT("U/min"), J.EngineRpm / 6000.f, 5000.f / 6000.f, false, { { TEXT("Gang"), J.Gear < 0 ? FString(TEXT("R")) : FString::FromInt(J.Gear), nullptr, White },
+		Cluster(true, Whole(J.EngineRpm), TEXT("U/min"), J.EngineRpm / 6000.f, 0.f, 5000.f / 6000.f, { { TEXT("Gang"), J.Gear < 0 ? FString(TEXT("R")) : FString::FromInt(J.Gear), nullptr, White },
 			{ TEXT("Gas"), Whole(Gas), TEXT("%"), White } });
 		if (M.Controls.bParkingBrake) Brake = TEXT("Handbremse");
 		if (J.Tipped > 0.5f) Toast(P->Input.KeyText("flaps_up") + TEXT(": Jeep aufrichten (geht gleich von selbst)"), Accent);
@@ -435,19 +451,21 @@ void AFlightHUD::DrawInstruments(ACessnaPawn* P)
 	else if (P->IsToy())
 	{
 		const float Kmh = M.IasMs * 3.6f;
-		Cluster(false, Whole(Kmh), TEXT("km/h"), Kmh / 60.f, 2.f, false, { { TEXT("Boden"), Decimal(Above, 1), TEXT("m"), White }, { TEXT("Höhe"), Whole(High), TEXT("m"), White } });
-		Cluster(true, Whole(Gas), TEXT("% Gas"), Gas / 100.f, 2.f, false, { { TEXT("Steigen"), Signed(P->VerticalSpeedMs, 1), TEXT("m/s"), White } });
+		Cluster(false, Whole(Kmh), TEXT("km/h"), Kmh / 60.f, 0.f, 2.f, { { TEXT("über Boden"), Decimal(Above, 1), TEXT("m"), White }, { TEXT("über Meer"), Whole(High), TEXT("m"), White } });
+		Cluster(true, Whole(Gas), TEXT("% Gas"), Gas / 100.f, 0.f, 2.f, { { TEXT("Steigen"), Signed(P->VerticalSpeedMs, 1), TEXT("m/s"), White } });
 	}
 	else
 	{
 		const float Kt = M.IasMs * 1.9438f;
-		Cluster(false, Whole(Kt), TEXT("Knoten"), Kt / (P->IsJet() ? 800.f : 180.f), P->IsJet() ? 2.f : 158.f / 180.f, false, { { TEXT("Höhe"), Whole(High * 3.2808f), TEXT("ft"), White },
-			{ TEXT("Boden"), Whole(Above * 3.2808f), TEXT("ft"), White }, { TEXT("Steigen"), Signed(FMath::RoundToFloat(P->VerticalSpeedMs * 19.685f) * 10.f), TEXT("ft/min"), White } });
+		// red: too slow to fly (Cessna without flaps 48 knots, not on the ground), faster than allowed
+		const bool bCessnaFlies = !P->IsJet() && !M.bOnGround;
+		Cluster(false, Whole(Kt), TEXT("Knoten"), Kt / (P->IsJet() ? 800.f : 180.f), bCessnaFlies ? 48.f / 180.f : 0.f, P->IsJet() ? 2.f : 158.f / 180.f, { { TEXT("über Meer"), Whole(High * 3.2808f), TEXT("ft"), White },
+			{ TEXT("über Boden"), Whole(Above * 3.2808f), TEXT("ft"), White }, { TEXT("Steigen"), Signed(FMath::RoundToFloat(P->VerticalSpeedMs * 19.685f) * 10.f), TEXT("ft/min"), White } });
 		More = { { TEXT("Nase"), Signed(Pitch), TEXT("°"), White }, { TEXT("Neigung"), Signed(Roll), TEXT("°"), White }, { TEXT("Anstellw."), Signed(M.AlphaDeg, 1), TEXT("°"), White } };
 		if (const FJetModel* J = P->Model.Jet())
 		{
 			const bool bBurner = J->Afterburner > 0.05f, bMoves = J->GearActual > 0.01f && J->GearActual < 0.99f;
-			Cluster(true, Whole(M.EngineRpm), TEXT("% Drehzahl"), M.EngineRpm / 110.f, 2.f, bBurner, { { TEXT("Gas"), Whole(Gas), TEXT("%"), White },
+			Cluster(true, Whole(M.EngineRpm), TEXT("% Drehzahl"), M.EngineRpm / 110.f, 0.f, 100.f / 110.f, { { TEXT("Gas"), Whole(Gas), TEXT("%"), White },
 				{ TEXT("Fahrwerk"), bMoves ? TEXT("fährt") : J->GearActual > 0.5f ? TEXT("aus") : TEXT("ein"), nullptr, White }, { TEXT("Last"), Decimal(J->LoadFactor, 1), TEXT("g"), J->LoadFactor > 7.5f ? Warn : White } });
 			MoreRight = { { TEXT("Mach"), Decimal(J->Mach, 2), nullptr, White } };
 			if (bBurner) ChipX = Chip(TEXT("Nachbrenner"), ChipX, ChipY, Accent);
@@ -455,22 +473,23 @@ void AFlightHUD::DrawInstruments(ACessnaPawn* P)
 		}
 		else
 		{
-			Cluster(true, Whole(M.EngineRpm), TEXT("U/min"), M.EngineRpm / 3000.f, 0.9f, false, { { TEXT("Gas"), Whole(Gas), TEXT("%"), White }, { TEXT("Klappen"), Whole(M.FlapsActual * 30.f), TEXT("°"), White } });
+			Cluster(true, Whole(M.EngineRpm), TEXT("U/min"), M.EngineRpm / 3000.f, 0.f, 0.9f, { { TEXT("Gas"), Whole(Gas), TEXT("%"), White }, { TEXT("Klappen"), Whole(M.FlapsActual * 30.f), TEXT("°"), White } });
 			MoreRight = { { TEXT("Höhenr."), Signed(M.Controls.Elevator * 100.f), TEXT("%"), White }, { TEXT("Trimmung"), Signed(M.Controls.Trim * 100.f), TEXT("%"), White } };
 			// elevator and trim as bars (the paddles hold their position: you must see where it is)
-			const float Bw = 92.f, Bx = FullW - Margin - PanelW - 8.f - Bw, By = FullH - Margin - PanelH, Cy = By + 46.f, Half = 30.f;
+			const float Bw = 108.f, Bx = FullW - Margin - PanelW - 8.f - Bw, By = FullH - Margin - PanelH, Cy = By + 50.f, Half = 32.f;
 			Panel(Bx, By, Bw, PanelH, 0.70f);
 			FCanvasPen Pen;
 			auto Bar = [&](float V, float X, const TCHAR* Name)
 			{
 				const float Len = FMath::Clamp(V, -1.f, 1.f) * Half;
-				Pen.RoundBox((X - 3) * Scale, (Cy - Half - 3) * Scale, 6 * Scale, (2 * Half + 6) * Scale, 3 * Scale, Fade(Edge, 0.22f));
-				if (FMath::Abs(Len) > 0.5f) Pen.Box((X - 3) * Scale, (Cy - FMath::Max(Len, 0.f)) * Scale, 6 * Scale, FMath::Abs(Len) * Scale, Blue);
+				Pen.RoundBox((X - 5) * Scale, (Cy - Half - 3) * Scale, 10 * Scale, (2 * Half + 6) * Scale, 3 * Scale, FLinearColor(0.f, 0.f, 0.f, 0.55f));
+				Pen.Box((X - 9) * Scale, (Cy - 1) * Scale, 18 * Scale, 2 * Scale, Fade(Soft, 0.6f));
+				if (FMath::Abs(Len) > 0.5f) Pen.Box((X - 4) * Scale, (Cy - FMath::Max(Len, 0.f)) * Scale, 8 * Scale, FMath::Abs(Len) * Scale, Blue);
 				Pen.RoundBox((X - 10) * Scale, (Cy - Len - 2.5f) * Scale, 20 * Scale, 5 * Scale, 2.5f * Scale, White);
-				Label(Name, X, By + 98.f, 14.f, Dim, false, 0.5f);
+				Label(Name, X, By + 106.f, 17.f, Soft, true, 0.5f);
 			};
-			Bar(M.Controls.Elevator, Bx + 26.f, TEXT("Ruder"));
-			Bar(M.Controls.Trim, Bx + 67.f, TEXT("Trim"));
+			Bar(M.Controls.Elevator, Bx + 30.f, TEXT("Höhe"));
+			Bar(M.Controls.Trim, Bx + 78.f, TEXT("Trim"));
 			Pen.Flush(Canvas);
 		}
 	}
@@ -516,64 +535,65 @@ void AFlightHUD::DrawInstruments(ACessnaPawn* P)
 	}
 }
 
-void AFlightHUD::ToggleLegend()
-{
-	bLegendPinned = !bLegendPinned;
-	HintTimer = 15.f;
-}
-
-void AFlightHUD::DrawLegend(ACessnaPawn* P, float Alpha, bool bAll)
+void AFlightHUD::DrawHints(ACessnaPawn* P, float Alpha)
 {
 	const FFlightControlsInput& In = P->Input;
 	const bool bWheel = In.WheelNames().Num() > 0;
-	struct FLine { FString Label, Keys, Wheel; bool bGroup; };
-	TArray<FLine> Lines;
-	static const TSet<FName> Short = { "roll_left", "pitch_down", "yaw_left", "throttle_down", "throttle_up", "brake", "jump", "flaps_up", "camera_next", "use", "reset", "pause" };
-	auto Join = [](const FString& A, const FString& B) { return A.IsEmpty() ? B : B.IsEmpty() ? A : A + TEXT("  /  ") + B; };
-	const TCHAR* Group = nullptr;
-	for (const FControlRow& R : ControlRows())
+	struct FHint { TArray<FString> Keys; const TCHAR* What; float W; };
+	TArray<FHint> Hints;
+	auto Add = [&](std::initializer_list<const TCHAR*> Actions, const TCHAR* What)
 	{
-		if (R.Group) Group = GroupLabel(R, P->Craft());
-		const TCHAR* Text = RowLabel(R, P->Craft(), In.IsLatchThrottle());
-		if (!Text || (!bAll && !Short.Contains(R.A))) continue;
-		FString Keys = R.A == FName("pause") ? FString(TEXT("Esc")) : FirstOf(In.KeyText(R.A));
-		if (!R.B.IsNone()) Keys = Join(Keys, FirstOf(In.KeyText(R.B)));
-		FString Wheel;
-		if (bWheel)
+		FHint H = { {}, What, TextWidth(What, 18.f) + 8.f };
+		for (const TCHAR* A : Actions)
 		{
-			Wheel = FirstOf(In.ButtonText(R.A));
-			if (!R.B.IsNone()) Wheel = Join(Wheel, FirstOf(In.ButtonText(R.B)));
-			if (!R.Axis.IsNone()) Wheel = Join(In.AxisText(R.Axis), Wheel);
+			FString Key = ShortKey(In.KeyText(A));
+			if (bWheel) if (const FString B = FirstOf(In.ButtonText(A)); !B.IsEmpty()) Key = B;
+			if (Key.IsEmpty()) continue;
+			H.W += FMath::Max(TextWidth(Key, 16.f, true) + 16.f, 25.6f) + 4.f;
+			H.Keys.Add(Key);
 		}
-		if (Keys.IsEmpty() && Wheel.IsEmpty()) continue;
-		if (Group && bAll) { Lines.Add({ Group, TEXT(""), TEXT(""), true }); Group = nullptr; }
-		Lines.Add({ Text, Keys, Wheel, false });
-	}
-	const FString Toggle = In.KeyText("toggle_legend");
-	const float RowH = bAll ? 27.f : 29.f, NameW = 246.f, KeysW = 176.f, WheelW = 236.f;
-	const float X = Margin, Y0 = 16.f, W = 18.f + NameW + KeysW + (bWheel ? WheelW : 0.f) + 10.f;
-	Panel(X, Y0, W, Lines.Num() * RowH + 52.f, 0.72f * Alpha);
-	float Y = Y0 + 10.f + RowH * 0.5f;
-	auto Caps = [&](const FString& All, float Cx, float Room)
-	{
-		TArray<FString> Parts;
-		All.ParseIntoArray(Parts, TEXT("  /  "));
-		float Px = 15.f, Total = 0.f;
-		auto Measure = [&]() { Total = 0.f; for (const FString& S : Parts) Total += FMath::Max(TextWidth(S, Px, true) + Px, Px * 1.6f) + 5.f; };
-		for (Measure(); Total > Room && Px > 10.f; Measure()) Px -= 1.f;
-		for (const FString& S : Parts) Cx += KeyCap(S, Cx, Y, Px, Alpha) + 5.f;
+		if (H.Keys.Num()) Hints.Add(H);
 	};
-	for (const FLine& L : Lines)
+	// who has a wheel sees how to steer
+	if (P->IsWalker())
 	{
-		if (L.bGroup) Label(Capitals(L.Label), X + 18.f, Y + 2.f, 14, Fade(Dim, Alpha), true, 0.f, 0.f, 1.f);
-		else
-		{
-			Fit(L.Label, X + 18.f, Y, NameW - 12.f, 17.f, Fade(White, Alpha));
-			Caps(L.Keys, X + 18.f + NameW, KeysW);
-			if (bWheel) Caps(L.Wheel, X + 18.f + NameW + KeysW, WheelW);
-		}
-		Y += RowH;
+		Add({ TEXT("pitch_down"), TEXT("roll_left"), TEXT("pitch_up"), TEXT("roll_right") }, TEXT("laufen"));
+		Add({ TEXT("throttle_up") }, TEXT("rennen"));
+		Add({ TEXT("jump") }, TEXT("springen"));
 	}
-	const FString Foot = bAll ? (Toggle.IsEmpty() ? FString() : Toggle + TEXT(": ausblenden   ")) + TEXT("Ändern: Esc, dann Steuerung") : Toggle.IsEmpty() ? FString(TEXT("Alle Tasten: Esc, dann Steuerung")) : Toggle + TEXT(": alle Tasten");
-	Fit(Foot, X + 18.f, Y + 4.f, W - 36.f, 16.f, Fade(Dim, Alpha));
+	else
+	{
+		if (!bWheel)
+		{
+			if (P->IsJeep())
+			{
+				Add({ TEXT("roll_left"), TEXT("roll_right") }, TEXT("lenken"));
+				Add({ TEXT("pitch_down"), TEXT("pitch_up") }, TEXT("Gas, Bremse"));
+			}
+			else
+			{
+				Add({ TEXT("pitch_down"), TEXT("roll_left"), TEXT("pitch_up"), TEXT("roll_right") }, TEXT("steuern"));
+				Add({ TEXT("throttle_up"), TEXT("throttle_down") }, TEXT("Gas"));
+			}
+		}
+		if (P->Craft() == ECraft::Cessna) Add({ TEXT("flaps_up"), TEXT("flaps_down") }, TEXT("Klappen"));
+		if (P->IsJet()) Add({ TEXT("flaps_up"), TEXT("flaps_down") }, TEXT("Fahrwerk"));
+		Add({ TEXT("camera_next") }, TEXT("Kamera"));
+	}
+	Add({ TEXT("toggle_legend") }, TEXT("alle Tasten"));
+	constexpr float Between = 18.f;
+	auto Total = [&]() { float W = -Between; for (const FHint& H : Hints) W += H.W + Between; return W; };
+	// between the instruments; on narrow screens the first ones, which everybody finds out alone, are left out
+	const float Room = FullW - 2.f * (Margin + PanelW + 128.f);
+	while (Hints.Num() > 2 && Total() > Room) Hints.RemoveAt(0);
+	const float W = Total(), Y = FullH - Margin - 22.f;
+	float X = FullW * 0.5f - W * 0.5f;
+	Panel(X - 20.f, Y - 22.f, W + 40.f, 44.f, 0.62f * Alpha);
+	for (const FHint& H : Hints)
+	{
+		float At = X;
+		for (const FString& K : H.Keys) At += KeyCap(K, At, Y, 16.f, Alpha) + 4.f;
+		Label(H.What, At + 4.f, Y, 18.f, Fade(White, Alpha));
+		X += H.W + Between;
+	}
 }

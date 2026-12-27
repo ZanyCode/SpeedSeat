@@ -3,7 +3,8 @@
     python Tools/menu_pictures.py            # start the game, take them, write Content/Data/menu and Content/Splash
     python Tools/menu_pictures.py --convert  # only convert the pictures of the last run
 
-The camera is the one of the menu (Source/SpeedSeatFlight/MenuScene.cpp), so a picture and the live view match.
+Per vehicle there are two: the large one behind the choice (in the air or at its start, with the camera of the menu, so it and
+the live view match) and the small one on the card, taken on a stage that is the same for all.
 """
 import os
 import subprocess
@@ -30,11 +31,12 @@ def main():
     for c in CRAFTS:
         im = Image.open(os.path.join(SHOTS, f"vehicle_{c}.png")).convert("RGB")
         im.save(os.path.join(OUT, f"vehicle_{c}.jpg"), quality=88, optimize=True)
-        # the small one on the card: the part right of the menu, where the vehicle is
+        # the small one on the card: alone on a plain floor, the same light and side for all (stage_ in MenuScene.cpp).
+        # Cut to the middle, 200 x 112 like the place on the card.
+        im = Image.open(os.path.join(SHOTS, f"stage_{c}.png")).convert("RGB")
         w, h = im.size
-        cx, cy, cw = 0.68 * w, 0.49 * h, 0.60 * w
-        ch = cw * 112 / 200
-        im.crop([round(v) for v in (cx - cw / 2, cy - ch / 2, cx + cw / 2, cy + ch / 2)]).resize((400, 224), Image.LANCZOS).save(os.path.join(OUT, f"vehicle_{c}_s.jpg"), quality=88, optimize=True)
+        ch = w * 112 / 200
+        im.crop((0, round((h - ch) / 2), w, round((h + ch) / 2))).resize((600, 336), Image.LANCZOS).save(os.path.join(OUT, f"vehicle_{c}_s.jpg"), quality=90, optimize=True)
     im = Image.open(os.path.join(SHOTS, "loading.png")).convert("RGB")
     im.save(os.path.join(OUT, "loading.jpg"), quality=88, optimize=True)
 

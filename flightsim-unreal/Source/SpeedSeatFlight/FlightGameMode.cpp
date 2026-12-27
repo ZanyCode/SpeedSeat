@@ -236,6 +236,19 @@ void FFlightGraphics::ApplyStartupSettings()
 	}
 }
 
+bool FFlightGraphics::GetDx11Wish()
+{
+	FString Name;
+	return GConfig->GetString(TEXT("D3DRHIPreference"), TEXT("PreferredRHI"), Name, GGameUserSettingsIni) && Name == TEXT("dx11");
+}
+
+void FFlightGraphics::SetDx11Wish(bool b)
+{
+	if (b) GConfig->SetString(TEXT("D3DRHIPreference"), TEXT("PreferredRHI"), TEXT("dx11"), GGameUserSettingsIni);
+	else GConfig->RemoveKey(TEXT("D3DRHIPreference"), TEXT("PreferredRHI"), GGameUserSettingsIni);
+	GConfig->Flush(false, GGameUserSettingsIni);
+}
+
 FString FFlightGraphics::RhiDescription()
 {
 	const TCHAR* Fl = GMaxRHIFeatureLevel >= ERHIFeatureLevel::SM6 ? TEXT("SM6") : TEXT("SM5");

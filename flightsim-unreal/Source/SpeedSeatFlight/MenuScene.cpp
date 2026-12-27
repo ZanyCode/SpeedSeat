@@ -10,10 +10,12 @@
 #include "Components/StaticMeshComponent.h"
 #include "Engine/DirectionalLight.h"
 #include "Engine/StaticMesh.h"
+#include "Engine/StaticMeshActor.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/PlayerController.h"
 #include "HAL/IConsoleManager.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "Misc/App.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
@@ -38,16 +40,65 @@ namespace
 		case ECraft::Toy: return { 0.66f, 0.02f, 9.f, 0.2f };
 		case ECraft::Jeep: return { 8.6f, 0.15f, 8.f, 2.f };
 		case ECraft::Walker: return { 8.5f, 0.3f, 3.f, 1.f };
-		default: return { 21.5f, 0.2f, 6.f, 5.f };
+		default: return { 23.5f, 0.2f, 6.f, 5.f };
 		}
 	}
 	constexpr float MenuFov = 40.f;
 	bool bLoadingPicture = false;      // the picture for the loading screen: from further away, more of the island
+
+	// The small pictures on the cards of the choice: every vehicle alone on the same plain floor, seen from the same side, with
+	// the sun from the same side and the same margin. The island is hidden for them (only in the -menupics run).
+	bool bStagePicture = false;
+	constexpr float StageFov = 25.f, StageYaw = 40.f, StageSun = 38.f;
+	FView StageViewOf(ECraft C)
+	{
+		// Dist: the vehicle fills about 85 % of the width or the height, whichever comes first
+		switch (C)
+		{
+		case ECraft::Jet: return { 31.f, 0.3f, 12.f, 8.f };
+		case ECraft::Toy: return { 0.64f, 0.02f, 12.f, 0.2f };
+		case ECraft::Jeep: return { 9.8f, 0.05f, 12.f, 2.f };
+		case ECraft::Walker: return { 6.9f, 0.f, 12.f, 1.f };
+		default: return { 22.f, 0.35f, 12.f, 5.f };
+		}
+	}
+	void SetStage(ACessnaPawn* P, float Clearance, float SunYaw)
+	{
+		UWorld* World = P->GetWorld();
+		static TWeakObjectPtr<AStaticMeshActor> Floor;
+		for (TActorIterator<AActor> It(World); It; ++It)
+		{
+			if (*It == P || *It == Floor.Get() || It->IsHidden()) continue;
+			bool bSeen = It->GetClass()->GetName().Contains(TEXT("Cloud"));
+			It->ForEachComponent<UPrimitiveComponent>(false, [&](const UPrimitiveComponent* C) { bSeen |= C->IsVisible(); });
+			if (bSeen) It->SetActorHiddenInGame(true);
+		}
+		FRotator R = P->GetActorRotation();
+		R.Yaw = SunYaw - StageSun - StageYaw;
+		R.Roll = 0.f;
+		if (P->IsJeep()) R.Pitch = 0.f;
+		P->SetActorLocationAndRotation(FVector(P->GetActorLocation().X, P->GetActorLocation().Y, 150000.f), R);      // above the island: the landscape cannot be hidden
+		if (!Floor.IsValid())
+		{
+			Floor = World->SpawnActor<AStaticMeshActor>();
+			UStaticMeshComponent* C = Floor->GetStaticMeshComponent();
+			C->SetMobility(EComponentMobility::Movable);
+			C->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Plane.Plane")));
+			C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			if (UMaterialInstanceDynamic* M = C->CreateDynamicMaterialInstance(0, LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"))))
+				M->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.10f, 0.15f, 0.22f));
+			Floor->SetActorScale3D(FVector(6000.f, 6000.f, 1.f));
+		}
+		Floor->SetActorLocation(P->GetActorLocation() - FVector(0, 0, Clearance * 100.f));
+	}
 }
 
 void ACessnaPawn::PrepareMenuView()
 {
 	if (bRemote) return;
+	// While the game is paused the engine does not add up the frames any more: without this, edges, leaves and soft shadows in
+	// the menu are as rough as in a single frame.
+	GetWorld()->bIsCameraMoveableWhenPaused = true;
 	// the person is only a camera while it walks, in the menu it is seen
 	if (Model.IsWalker() && !Person)
 	{
@@ -61,6 +112,14 @@ void ACessnaPawn::PrepareMenuView()
 		Person->SetRelativeLocation(FVector(0, 0, -100.f * FWalkModel::BodyCentre));
 		Person->RegisterComponent();
 	}
+	// the soil of the village and the airfield is one large decal: it must not lie on the vehicle and on the person too
+	ForEachComponent<UPrimitiveComponent>(true, [](UPrimitiveComponent* C)
+	{
+		if (!C->bReceivesDecals) return;
+		C->bReceivesDecals = false;
+		C->MarkRenderStateDirty();
+	});
+	if (bMenuOpen) PrestreamTextures(8.f, true);      // seen from close by all of a sudden, while the streaming still thinks of the flight
 	if (Person)
 	{
 		Person->SetHiddenInGame(!bMenuOpen || !Model.IsWalker());
@@ -92,7 +151,7 @@ void ACessnaPawn::PrepareMenuView()
 		const FVector From = At + FRotator(V.Pitch, Yaw, 0.f).Vector() * V.Dist * 100.f;
 		float Points = FMath::Abs(Off) > 90.f ? -1.3f : 0.f;
 		if (bSun) Points += FMath::Cos(FMath::DegreesToRadians(Yaw - SunYaw));
-		if (FMath::Abs(Off) != 38.f) Points -= 0.15f;
+		if (FMath::Abs(Off) != 38.f) Points -= FMath::Abs(Off) > 45.f ? 0.45f : 0.15f;      // from the side a vehicle is long and flat
 		FHitResult Hit;
 		FCollisionQueryParams Params(SCENE_QUERY_STAT(MenuCamera), false, this);
 		if (GetWorld()->LineTraceSingleByObjectType(Hit, At, From, FCollisionObjectQueryParams(ECC_WorldStatic), Params)) Points -= 3.f * (1.f - Hit.Time);
@@ -122,6 +181,21 @@ void ACessnaPawn::PrepareMenuView()
 
 void ACessnaPawn::MenuCamera(FMinimalViewInfo& Out) const
 {
+	// The clock of the materials stands still in the pause, but the step of the last frame stays: the engine would take the
+	// plants for moving in the wind and smear them. The next frame sets it again.
+	auto StopClock = [this]() { if (GetWorld()->IsPaused()) GetWorld()->DeltaTimeSeconds = 0.f; };
+	if (bStagePicture)
+	{
+		const FView S = StageViewOf(Model.Craft);
+		const FVector Middle = GetActorLocation() + FVector(0, 0, S.Up * 100.f);
+		Out.Location = Middle + FRotator(S.Pitch, GetActorRotation().Yaw + StageYaw, 0.f).Vector() * S.Dist * 100.f;
+		Out.Rotation = (Middle - Out.Location).Rotation();
+		Out.FOV = StageFov;
+		Out.PerspectiveNearClipPlane = Model.IsToy() ? 1.f : 10.f;
+		Out.PostProcessBlendWeight = 0.f;
+		StopClock();
+		return;
+	}
 	FView V = ViewOf(Model.Craft);
 	if (bLoadingPicture) { V.Dist *= 1.5f; V.Pitch = 9.f; }
 	const FVector At = GetActorLocation() + FVector(0, 0, V.Up * 100.f);
@@ -144,6 +218,7 @@ void ACessnaPawn::MenuCamera(FMinimalViewInfo& Out) const
 	Out.Rotation.Yaw -= FMath::RadiansToDegrees(FMath::Atan(Shift * FMath::Tan(FMath::DegreesToRadians(MenuFov * 0.5f))));
 	Out.Rotation.Pitch -= 1.2f;                                                // room for the name below it
 	Out.PostProcessBlendWeight = 0.f;
+	StopClock();
 }
 
 // ------------------------------------------------------------------ -menushots ---
@@ -160,7 +235,7 @@ void ACessnaPawn::UpdateMenuShots(float Dt)
 	AFlightHUD* Hud = Pc ? Cast<AFlightHUD>(Pc->GetHUD()) : nullptr;
 	if (!Hud) return;
 
-	struct FStep { FString Name, Click, Click2; FString Craft; bool bAir; int32 Legend; float Wait; };      // no Click: in the game
+	struct FStep { FString Name, Click, Click2; FString Craft; bool bAir; int32 Hints; float Wait; };      // no Click: in the game
 	static TArray<FStep> Steps;
 	if (Steps.Num() == 0)
 	{
@@ -169,6 +244,7 @@ void ACessnaPawn::UpdateMenuShots(float Dt)
 		{
 			for (const FCraftInfo& C : CraftList()) Steps.Add({ FString(TEXT("vehicle_")) + C.Key, TEXT("nothing"), FString(), C.Key, C.Craft == ECraft::Jet || C.Craft == ECraft::Cessna, 0, 7.f });
 			Steps.Add({ TEXT("loading"), TEXT("nothing"), FString(), TEXT("cessna"), true, 0, 14.f });
+			for (const FCraftInfo& C : CraftList()) Steps.Add({ FString(TEXT("stage_")) + C.Key, TEXT("nothing"), FString(), C.Key, false, 0, 5.f });      // last: hides the island
 		}
 		else
 		{
@@ -176,13 +252,13 @@ void ACessnaPawn::UpdateMenuShots(float Dt)
 				{ TEXT("menu_2_grafik"), TEXT("page_graphics"), FString(), FString(), false, 0, 2.5f }, { TEXT("menu_3_steuerung"), TEXT("page_controls"), TEXT("ctldev_0"), FString(), false, 0, 2.5f },
 				{ TEXT("menu_3_steuerung_lenkrad"), TEXT("page_controls"), TEXT("ctldev_1"), FString(), false, 0, 2.5f },
 				{ TEXT("menu_4_ton"), TEXT("page_sound"), FString(), FString(), false, 0, 2.5f }, { TEXT("menu_5_neue_taste"), TEXT("ctlgrp_2"), TEXT("bindkey_camera_next"), FString(), false, 0, 2.5f },
-				{ TEXT("menu_6_legende"), FString(), FString(), FString(), false, 2, 2.5f }, { TEXT("menu_7_auswahl"), TEXT("page_choose"), FString(), FString(), false, 0, 3.f },
+				{ TEXT("menu_6_tasten"), TEXT("page_keys"), FString(), FString(), false, 0, 2.5f }, { TEXT("menu_7_auswahl"), TEXT("page_choose"), FString(), FString(), false, 0, 3.f },
 				{ TEXT("menu_7_auswahl_jet"), TEXT("page_choose"), TEXT("craft_eurofighter"), FString(), false, 0, 3.f },
 				{ TEXT("menu_8_erweitert"), TEXT("page_advanced"), FString(), FString(), false, 0, 2.5f } };
 			for (const FCraftInfo& C : CraftList())
 			{
 				Steps.Add({ FString(TEXT("start_")) + C.Key, TEXT("start"), FString(), C.Key, false, 0, 4.f });
-				Steps.Add({ FString(TEXT("hud_")) + C.Key, FString(), FString(), C.Key, C.StartAir != nullptr, C.Craft == ECraft::Cessna ? 1 : 0, 6.f });
+				Steps.Add({ FString(TEXT("hud_")) + C.Key, FString(), FString(), C.Key, C.StartAir != nullptr, 1, 6.f });
 			}
 		}
 		FString Only;
@@ -205,23 +281,23 @@ void ACessnaPawn::UpdateMenuShots(float Dt)
 			if (bFirst && MenuShotTime < 8.f) return;      // textures and grass
 			SetMenuOpen(false);
 			bLoadingPicture = S.Name == TEXT("loading");
+			bStagePicture = S.Name.StartsWith(TEXT("stage_"));
 			if (!S.Craft.IsEmpty())
 			{
 				SetCraft(FindCraft(S.Craft)->Craft, false);
 				if (S.bAir) ResetAirborne(); else ResetToRunway();
 				if (S.bAir && S.Click == TEXT("nothing"))
 				{
-					// straight and level. East of the mountain with the morning sun behind the camera, or for the loading picture
-					// where a flight begins: the small island with the lagoon and the big one behind it
+					// straight and level, where a flight begins: calm sea, the small island with the lagoon and the big one behind it
 					if (bLoadingPicture) Model.ResetAirborne(Model.PosNed + FVector(170.f, 60.f, 60.f), 105.f, 55.f);
-					else Model.ResetAirborne(FVector(-300.f, 2700.f, -330.f), 158.f, Model.bJet ? 150.f : 55.f);
+					else Model.ResetAirborne(Model.PosNed + FVector(170.f, 60.f, 60.f), 105.f, Model.bJet ? 150.f : 55.f);
 					Model.Controls.Throttle = 0.65f;
 					SyncTransform();
 				}
 			}
 			Hud->bNothing = S.Click == TEXT("nothing");
 			bAutopilot = S.bAir && !Hud->bNothing;
-			Hud->SetLegend(S.Legend);
+			Hud->ShowHints(S.Hints != 0);
 			if (!S.Click.IsEmpty() && !S.bAir)
 			{
 				// open the menu on the main page, then click to the page (same as the mouse would)
@@ -231,6 +307,14 @@ void ACessnaPawn::UpdateMenuShots(float Dt)
 				else if (S.Click != TEXT("main") && S.Click != TEXT("nothing")) Hud->NotifyHitBoxClick(*S.Click);
 				if (S.Click2.StartsWith(TEXT("craft_"))) Hud->FocusOn(*S.Click2);
 				else if (!S.Click2.IsEmpty()) Hud->NotifyHitBoxClick(*S.Click2);
+				if (bStagePicture)
+				{
+					float SunYaw = 0.f;
+					for (TActorIterator<ADirectionalLight> It(GetWorld()); It; ++It)
+						if (It->ActorHasTag(TEXT("Sun"))) SunYaw = It->GetActorRotation().Yaw + 180.f;
+					SetStage(this, Model.IsWalker() ? FWalkModel::BodyCentre : Model.IsJeep() ? FJeepModel::RestHeight : Model.IsToy() ? FToyModel::WheelHeight : Model.bJet ? 2.11f : 1.13f, SunYaw);
+					if (Person) Person->SetWorldRotation(FRotator(0.f, GetActorRotation().Yaw, 0.f));
+				}
 			}
 		}
 		else
@@ -263,7 +347,7 @@ void ACessnaPawn::UpdateMenuShots(float Dt)
 	{
 		++MenuShotStep;
 		// Esc: from every page to the main page with the menu still open, from there out of the menu
-		for (const TCHAR* Sub : { TEXT("page_choose"), TEXT("page_graphics"), TEXT("page_controls"), TEXT("page_sound"), TEXT("page_advanced") })
+		for (const TCHAR* Sub : { TEXT("page_keys"), TEXT("page_choose"), TEXT("page_graphics"), TEXT("page_controls"), TEXT("page_sound"), TEXT("page_advanced") })
 		{
 			SetMenuOpen(false);
 			MenuKey();

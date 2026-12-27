@@ -1,5 +1,6 @@
 // The menu: one panel of fixed size on the left with the same grid on every page, on the right the player's own vehicle in
 // the running (paused) game, seen by ACessnaPawn::MenuCamera. Looking at another vehicle on the choice shows its picture.
+// Only the page with all keys (F1) takes the whole width.
 
 #include "FlightHUD.h"
 #include "CanvasPen.h"
@@ -23,7 +24,9 @@
 #include "InputCoreTypes.h"
 #include "Kismet/KismetSystemLibrary.h"
 #include "Misc/App.h"
+#include "Misc/CommandLine.h"
 #include "Misc/ConfigCacheIni.h"
+#include "Misc/Parse.h"
 #include "Misc/Paths.h"
 #include "Modules/ModuleManager.h"
 #include "TextureResource.h"
@@ -127,6 +130,7 @@ void AFlightHUD::DrawCurtain()
 void AFlightHUD::MenuClosed()
 {
 	Page = Home = EPage::Main;
+	bKeysOnly = bModal = false;
 	Pictures.Empty();             // 8 MB each on the graphics card
 	PicturesAsked.Empty();
 	bCurtain = false;
@@ -140,35 +144,60 @@ void AFlightHUD::Hit(FName Box, float X, float Y, float W, float H, bool bMouseO
 	if (!bMouseOnly) Items.Add({ Box, FVector2D(X, Y), FVector2D(W, H) });
 }
 
-void AFlightHUD::Button(const FString& Text, FName Box, float X, float Y, float W, float H, bool bActive)
+void AFlightHUD::Button(const FString& Text, FName Box, float X, float Y, float W, float H, ELook Look)
 {
 	const bool bHover = Hovered(X, Y, W, H);
 	FCanvasPen Pen;
 	const float R = 8.f * Scale, K = bHover ? 1.9f : 1.f;
-	if (bActive) Pen.RoundBox(X * Scale, Y * Scale, W * Scale, H * Scale, R, bHover ? FLinearColor(1.f, 0.52f, 0.10f) : Accent, bHover ? Accent : FLinearColor(0.92f, 0.28f, 0.015f));
+	if (Look == ELook::Main) Pen.RoundBox(X * Scale, Y * Scale, W * Scale, H * Scale, R, bHover ? FLinearColor(1.f, 0.52f, 0.10f) : Accent, bHover ? Accent : FLinearColor(0.92f, 0.28f, 0.015f));
+	else if (Look == ELook::Danger) Pen.RoundBox(X * Scale, Y * Scale, W * Scale, H * Scale, R, FLinearColor(0.60f, 0.03f, 0.02f), FLinearColor(0.42f, 0.02f, 0.015f));
 	else
 	{
-		Pen.RoundBox(X * Scale, Y * Scale, W * Scale, H * Scale, R, KeyTop * K, KeyBottom * K);
-		Pen.RoundFrame(X * Scale, Y * Scale, W * Scale, H * Scale, R, FMath::Max(1.f, Scale), Fade(Edge, bHover ? 0.6f : 0.28f), Fade(Edge, bHover ? 0.4f : 0.10f));
+		const bool bOn = Look == ELook::Chosen;
+		Pen.RoundBox(X * Scale, Y * Scale, W * Scale, H * Scale, R, bOn ? FLinearColor(0.085f, 0.165f, 0.31f) : KeyTop * K, bOn ? FLinearColor(0.055f, 0.115f, 0.23f) : KeyBottom * K);
+		Pen.RoundFrame(X * Scale, Y * Scale, W * Scale, H * Scale, R, FMath::Max(1.f, (bOn ? 2.f : 1.f) * Scale), Fade(Edge, bOn ? 0.95f : bHover ? 0.6f : 0.28f), Fade(Edge, bOn ? 0.95f : bHover ? 0.4f : 0.10f));
 	}
 	Pen.Flush(Canvas);
-	Fit(Text, X + W * 0.5f, Y + H * 0.5f, W - 20.f, 20.f, bActive ? Ink : White, true, 0.5f);
+	Fit(Text, X + W * 0.5f, Y + H * 0.5f, W - 20.f, 20.f, Look == ELook::Main ? Ink : White, true, 0.5f);
 	if (!Box.IsNone()) Hit(Box, X, Y, W, H);
 }
 
-void AFlightHUD::BigButton(const FString& Text, const FString& Sub, FName Box, float Y, float H)
+void AFlightHUD::BigButton(const FString& Text, const FString& Sub, FName Box, float Y, float H, bool bMain)
 {
-	const float K = Hovered(Cx, Y, Cw, H) ? 1.9f : 1.f;
+	const bool bHover = Hovered(Cx, Y, Cw, H);
+	const float K = bHover ? 1.9f : 1.f, R = 8.f * Scale;
+	const FLinearColor Text1 = bMain ? Ink : White, Text2 = bMain ? FLinearColor(0.10f, 0.035f, 0.005f) : Dim;
 	FCanvasPen Pen;
-	Pen.RoundBox(Cx * Scale, Y * Scale, Cw * Scale, H * Scale, 8.f * Scale, KeyTop * K, KeyBottom * K);
-	Pen.RoundFrame(Cx * Scale, Y * Scale, Cw * Scale, H * Scale, 8.f * Scale, FMath::Max(1.f, Scale), Fade(Edge, 0.28f * K), Fade(Edge, 0.12f * K));
-	const float Ax = Cx + Cw - 30.f, Ay = Y + H * 0.5f;
-	Pen.Line(FVector2D(Ax - 5, Ay - 9) * Scale, FVector2D(Ax + 4, Ay) * Scale, Dim, 2.4f * Scale);
-	Pen.Line(FVector2D(Ax + 4, Ay) * Scale, FVector2D(Ax - 5, Ay + 9) * Scale, Dim, 2.4f * Scale);
+	if (bMain) Pen.RoundBox(Cx * Scale, Y * Scale, Cw * Scale, H * Scale, R, bHover ? FLinearColor(1.f, 0.52f, 0.10f) : Accent, bHover ? Accent : FLinearColor(0.92f, 0.28f, 0.015f));
+	else
+	{
+		Pen.RoundBox(Cx * Scale, Y * Scale, Cw * Scale, H * Scale, R, KeyTop * K, KeyBottom * K);
+		Pen.RoundFrame(Cx * Scale, Y * Scale, Cw * Scale, H * Scale, R, FMath::Max(1.f, Scale), Fade(Edge, 0.28f * K), Fade(Edge, 0.12f * K));
+	}
+	const float Ax = Cx + Cw - 30.f, Ay = Y + H * 0.5f, Thick = bMain ? 3.2f : 2.4f;
+	Pen.Line(FVector2D(Ax - 5, Ay - 9) * Scale, FVector2D(Ax + 4, Ay) * Scale, bMain ? Ink : Dim, Thick * Scale);
+	Pen.Line(FVector2D(Ax + 4, Ay) * Scale, FVector2D(Ax - 5, Ay + 9) * Scale, bMain ? Ink : Dim, Thick * Scale);
 	Pen.Flush(Canvas);
-	Fit(Text, Cx + 22.f, Y + H * 0.5f - (Sub.IsEmpty() ? 0.f : 12.f), Cw - 80.f, 25.f, White, true);
-	if (!Sub.IsEmpty()) Fit(Sub, Cx + 22.f, Y + H * 0.5f + 16.f, Cw - 80.f, 18.f, Dim);
+	Fit(Text, Cx + 22.f, Y + H * 0.5f - (Sub.IsEmpty() ? 0.f : 12.f), Cw - 80.f, bMain ? 28.f : 25.f, Text1, true);
+	if (!Sub.IsEmpty()) Fit(Sub, Cx + 22.f, Y + H * 0.5f + 17.f, Cw - 80.f, 18.f, Text2, bMain);
 	Hit(Box, Cx, Y, Cw, H);
+}
+
+float AFlightHUD::SubTabs(const TArray<FString>& Names, const TArray<FName>& Ids, int32 Chosen, float Y)
+{
+	const float W = Cw / FMath::Max(Names.Num(), 1), H = 38.f;
+	FCanvasPen Pen;
+	for (int32 i = 0; i < Names.Num(); ++i)
+	{
+		const float X = Cx + i * W;
+		const bool bOn = i == Chosen, bHover = Hovered(X, Y, W, H);
+		Pen.Box(X * Scale, (Y + H - 1.f) * Scale, W * Scale, FMath::Max(1.f, Scale), Fade(Edge, 0.25f));
+		if (bOn) Pen.Box((X + 8.f) * Scale, (Y + H - 3.f) * Scale, (W - 16.f) * Scale, 3.f * Scale, White);
+		Pen.Flush(Canvas);
+		Fit(Names[i], X + W * 0.5f, Y + 17.f, W - 12.f, 19.f, bOn || bHover ? White : Dim, true, 0.5f);
+		Hit(Ids[i], X, Y, W, H);
+	}
+	return Y + H;
 }
 
 void AFlightHUD::SignButton(bool bPlus, FName Box, float X, float Y, float Size)
@@ -213,7 +242,7 @@ float AFlightHUD::Toggle(const FString& Name, const FString& Sub, FName Box, boo
 	const float H = Sub.IsEmpty() ? 52.f : 62.f, Mid = Y + (H - 4.f) * 0.5f, Sw = 58.f, Sh = 30.f, X = Cx + Cw - 16.f - Sw;
 	RowName(Name, Sub, Y, H, 470.f);
 	FCanvasPen Pen;
-	Pen.RoundBox(X * Scale, (Mid - Sh * 0.5f) * Scale, Sw * Scale, Sh * Scale, Sh * 0.5f * Scale, bOn ? Accent : KeyTop * 2.2f);
+	Pen.RoundBox(X * Scale, (Mid - Sh * 0.5f) * Scale, Sw * Scale, Sh * Scale, Sh * 0.5f * Scale, bOn ? On : KeyTop * 2.2f);
 	Pen.Disk(FVector2D(bOn ? X + Sw - Sh * 0.5f : X + Sh * 0.5f, Mid) * Scale, 11.f * Scale, White);
 	Pen.Flush(Canvas);
 	Label(OnOff(bOn), X - 14.f, Mid, 19.f, bOn ? White : Dim, true, 1.f);
@@ -221,15 +250,16 @@ float AFlightHUD::Toggle(const FString& Name, const FString& Sub, FName Box, boo
 	return Y + H;
 }
 
-float AFlightHUD::Stepper(const FString& Name, const FString& Sub, FName Down, FName Up, const FString& Value, float Part, float Y, const TCHAR* ClickId)
+float AFlightHUD::Stepper(const FString& Name, const FString& Sub, FName Down, FName Up, const FString& Value, float Part, float Y, const TCHAR* ClickId, float H)
 {
-	const float H = Sub.IsEmpty() ? 52.f : 62.f, Mid = Y + (H - 4.f) * 0.5f, B = 40.f, Bx = Cx + Cw - 10.f - B;
+	if (H <= 0.f) H = Sub.IsEmpty() ? 52.f : 62.f;
+	const float Mid = Y + (H - 4.f) * 0.5f, B = 40.f, Bx = Cx + Cw - 10.f - B;
 	RowName(Name, Sub, Y, H);
-	const float BarW = 112.f, BarX = Bx - 8.f - B - 76.f - BarW - 4.f;
+	const float BarW = 112.f, BarX = Bx - 8.f - B - 76.f - BarW - 14.f;
 	Part = FMath::Clamp(Part, 0.f, 1.f);
 	FCanvasPen Pen;
 	Pen.RoundBox(BarX * Scale, (Mid - 4.f) * Scale, BarW * Scale, 8.f * Scale, 4.f * Scale, KeyTop * 2.4f);
-	if (Part > 0.f) Pen.RoundBox(BarX * Scale, (Mid - 4.f) * Scale, FMath::Max(8.f, BarW * Part) * Scale, 8.f * Scale, 4.f * Scale, Accent);
+	if (Part > 0.f) Pen.RoundBox(BarX * Scale, (Mid - 4.f) * Scale, FMath::Max(8.f, BarW * Part) * Scale, 8.f * Scale, 4.f * Scale, On * 1.5f);
 	Pen.Disk(FVector2D(BarX + BarW * Part, Mid) * Scale, 9.f * Scale, White);
 	Pen.Flush(Canvas);
 	HudText::DrawNumber(Canvas, Value, (Bx - 8.f - B - 12.f) * Scale, Mid * Scale, 19.f * Scale, White, EWeight::SemiBold, 1.f);
@@ -242,7 +272,7 @@ float AFlightHUD::Stepper(const FString& Name, const FString& Sub, FName Down, F
 float AFlightHUD::Segments(const TArray<FString>& Names, const TCHAR* IdPrefix, int32 Chosen, float X, float Y, float W, float H)
 {
 	const float Each = (W - 6.f * (Names.Num() - 1)) / Names.Num();
-	for (int32 i = 0; i < Names.Num(); ++i) Button(Names[i], Id(IdPrefix, i), X + i * (Each + 6.f), Y, Each, H, i == Chosen);
+	for (int32 i = 0; i < Names.Num(); ++i) Button(Names[i], Id(IdPrefix, i), X + i * (Each + 6.f), Y, Each, H, i == Chosen ? ELook::Chosen : ELook::Plain);
 	return Y + H;
 }
 
@@ -301,6 +331,15 @@ void AFlightHUD::DrawBackdrop(ACessnaPawn* P)
 
 void AFlightHUD::DrawMenu(ACessnaPawn* P)
 {
+	const bool bListens = Page == EPage::Controls && P->Input.IsCapturing();
+	bModal = bListens;
+	if (!bListens && P->Input.WasPressed("toggle_legend"))
+	{
+		if (Page != EPage::Keys) OpenKeysPage(P, false);
+		else if (bKeysOnly) { P->SetMenuOpen(false); return; }
+		else Page = Home;
+	}
+	if (Page == EPage::Keys) { P->bSoundPreview = false; DrawKeysPage(P); return; }
 	const bool bPreview = Page == EPage::Sound;
 	if (P->bSoundPreview != bPreview) { P->bSoundPreview = bPreview; P->RefreshSound(); }
 	DrawBackdrop(P);
@@ -342,6 +381,7 @@ void AFlightHUD::DrawMenu(ACessnaPawn* P)
 	}
 	if (Page != Home) Button(TEXT("Zurück  (Esc)"), "back", Cx, FootY - 22.f, 180.f, 48.f);
 	if (Page == EPage::Start || Page == EPage::Main) Button(TEXT("Spiel beenden"), "quit", Cx + Cw - 180.f, FootY - 22.f, 180.f, 48.f);
+	if (bListens) DrawCapturePrompt(P);
 }
 
 // ------------------------------------------------------------------ pages ---
@@ -352,28 +392,69 @@ void AFlightHUD::DrawStartPage(ACessnaPawn* P)
 	const bool bFlies = !P->IsJeep() && !P->IsWalker();
 	Title(bFlies ? TEXT("Bereit zum Abheben") : P->IsJeep() ? TEXT("Bereit zum Losfahren") : TEXT("Bereit zum Loslaufen"),
 		P->IsWalker() ? TEXT("Zu Fuß bleibt der SpeedSeat ruhig.") : TEXT("Der SpeedSeat bewegt sich mit."));
+	const int32 Ways = 1 + (Craft.StartAir != nullptr) + bFlies;
+	const float WayH = Ways == 1 ? 112.f : 74.f;      // one way only: it gets the room
 	float Y = Section(P->IsJeep() ? TEXT("Fahren") : P->IsWalker() ? TEXT("Laufen") : TEXT("Fliegen"), Top);
 	const TCHAR* About = P->IsJeep() ? TEXT("Rampen und Steilkurven, danach die ganze Insel") : P->IsWalker() ? TEXT("Das Dorf und die Insel zu Fuß erkunden") : P->IsToy() ? TEXT("Vom Boden aus zwischen die Bäume")
 		: TEXT("Gas geben und von der Startbahn abheben");
-	BigButton(Craft.StartHere, About, "start_runway", Y, 74.f); Y += 82.f;
-	if (Craft.StartAir) { BigButton(Craft.StartAir, TEXT("Sofort fliegen, ohne Start"), "start_air", Y, 74.f); Y += 82.f; }
-	if (bFlies) { BigButton(TEXT("Rundflug über die Insel"), TEXT("Der Autopilot fliegt zu den schönsten Stellen"), "start_tour", Y, 74.f); Y += 82.f; }
-	Y = Section(TEXT("Vorher"), Y + 14.f);
-	Button(TEXT("Anderes Fahrzeug wählen"), "page_choose", Cx, Y, HalfW, 54.f);
-	Button(TEXT("Einstellungen"), "start_settings", Cx + HalfW + Gap, Y, HalfW, 54.f);
-	Y = Section(TEXT("Wichtige Tasten"), Y + 78.f);
+	BigButton(Craft.StartHere, About, "start_runway", Y, WayH, true); Y += WayH + 8.f;
+	if (Craft.StartAir) { BigButton(Craft.StartAir, TEXT("Sofort fliegen, ohne Start"), "start_air", Y, WayH); Y += WayH + 8.f; }
+	if (bFlies) { BigButton(TEXT("Rundflug über die Insel"), TEXT("Der Autopilot fliegt zu den schönsten Stellen"), "start_tour", Y, WayH); Y += WayH + 8.f; }
+	Y = DrawTimeOfDay(Y + 10.f, false);
+	Y = Section(TEXT("Vorher"), Y);
+	Button(TEXT("Anderes Fahrzeug wählen"), "page_choose", Cx, Y, HalfW, 50.f);
+	Button(TEXT("Einstellungen"), "start_settings", Cx + HalfW + Gap, Y, HalfW, 50.f);
+
+	// the keys that help everywhere, then those of the vehicle, as many as there is room for
+	Y = Section(TEXT("Wichtige Tasten"), Y + 68.f);
 	const FFlightControlsInput& In = P->Input;
-	const TPair<FString, const TCHAR*> Keys[] = { { TEXT("Esc"), TEXT("Menü") }, { In.KeyText("toggle_legend"), TEXT("alle Tasten anzeigen") }, { In.KeyText("camera_next"), TEXT("Kamera wechseln") },
-		{ In.KeyText("toggle_hud"), TEXT("Instrumente an / aus") }, { In.KeyText("reset"), TEXT("Neustart") }, { In.KeyText("wheel_reset"), TEXT("Pedale neu einlernen") } };
-	int32 N = 0;
-	for (const TPair<FString, const TCHAR*>& K : Keys)
+	struct FKeyLine { FString A, B; const TCHAR* What; };
+	TArray<FKeyLine> Keys = { { TEXT("Esc"), FString(), TEXT("Menü") }, { In.KeyText("toggle_legend"), FString(), TEXT("alle Tasten anzeigen") } };
+	if (!P->IsWalker()) Keys.Add({ In.KeyText("camera_next"), FString(), TEXT("Kamera wechseln") });
+	Keys.Add({ In.KeyText("toggle_hud"), FString(), TEXT("Instrumente an / aus") });
+	if (!P->IsWalker()) { Keys.Add({ In.KeyText("reset"), FString(), TEXT("Neustart") }); Keys.Add({ In.KeyText("wheel_reset"), FString(), TEXT("Pedale neu einlernen") }); }
+	for (const FControlRow& R : ControlRows())
 	{
-		if (K.Key.IsEmpty()) continue;
-		const float X = Cx + (N % 2) * (HalfW + Gap), Ky = Y + 14.f + (N / 2) * 38.f;
-		const float Kw = KeyCap(FirstOf(K.Key), X, Ky, 17.f);
-		Fit(K.Value, X + FMath::Max(Kw, 44.f) + 12.f, Ky, HalfW - FMath::Max(Kw, 44.f) - 12.f, 19.f, White);
+		static const TSet<FName> Shown = { "toggle_legend", "camera_next", "toggle_hud", "reset", "wheel_reset", "pause" };
+		if (const TCHAR* Text = RowLabel(R, P->Craft(), In.IsLatchThrottle()); Text && !Shown.Contains(R.A)) Keys.Add({ In.KeyText(R.A), R.B.IsNone() ? FString() : In.KeyText(R.B), Text });
+	}
+	constexpr float LineH = 36.f;
+	const int32 Most = 2 * FMath::Max(1, FMath::FloorToInt32((932.f - Y) / LineH));
+	int32 N = 0;
+	for (const FKeyLine& K : Keys)
+	{
+		if (K.A.IsEmpty() || N >= Most) continue;
+		const float X = Cx + (N % 2) * (HalfW + Gap), Ky = Y + 14.f + (N / 2) * LineH;
+		const FString A = ShortKey(K.A), B = ShortKey(K.B);
+		if (N > 5 && TextWidth(A + B, 16.f, true) + TextWidth(K.What, 19.f) > HalfW - 70.f) continue;      // does not fit in full size: on the page with all keys
+		float At = X + KeyCap(A, X, Ky, 16.f);
+		if (!B.IsEmpty()) At += 4.f + KeyCap(B, At + 4.f, Ky, 16.f);
+		At = FMath::Max(At, X + 44.f) + 12.f;
+		Fit(K.What, At, Ky, X + HalfW - At, 19.f, White);
 		++N;
 	}
+}
+
+/** Heading with the clock and the five times of day, the current one marked; with bSpeed also how fast time goes by. */
+float AFlightHUD::DrawTimeOfDay(float Y, bool bSpeed)
+{
+	const int32 Minutes = FMath::FloorToInt32(AFlightDayNight::Hour * 60.f) % 1440;
+	Y = Section(*FString::Printf(TEXT("Tageszeit  %02d:%02d Uhr"), Minutes / 60, Minutes % 60), Y);
+	// from when on each of them is what it looks like outside
+	static const float From[5] = { 5.f, 10.5f, 14.5f, 17.2f, 18.8f };
+	const float Hour = Minutes / 60.f;
+	int32 Time = 4;
+	for (int32 i = 0; i < 5; ++i) if (Hour >= From[i]) Time = i;
+	Y = Segments({ TEXT("Morgen"), TEXT("Mittag"), TEXT("Nachmittag"), TEXT("Abendrot"), TEXT("Nacht") }, TEXT("tod_"), Time, Cx, Y, Cw) + 8.f;
+	if (bSpeed)
+	{
+		static const float Speeds[4] = { 0.f, 1.f, 30.f, 120.f };
+		int32 Speed = -1;
+		for (int32 i = 0; i < 4; ++i) if (FMath::IsNearlyEqual(AFlightDayNight::Speed, Speeds[i])) Speed = i;
+		Label(TEXT("Die Zeit"), Cx + 4.f, Y + 22.f, 20.f, White);
+		Y = Segments({ TEXT("steht"), TEXT("läuft echt"), TEXT("30 × schneller"), TEXT("120 × schneller") }, TEXT("tspd_"), Speed, Cx + 96.f, Y, Cw - 96.f) + 8.f;
+	}
+	return Y + 6.f;
 }
 
 void AFlightHUD::DrawMainPage(ACessnaPawn* P)
@@ -383,36 +464,37 @@ void AFlightHUD::DrawMainPage(ACessnaPawn* P)
 	Title(Home == EPage::Start ? TEXT("Einstellungen") : TEXT("Pause"), FString::Printf(TEXT("Unterwegs: %s"), Craft.Name));
 	float Y = Top - 4.f;
 	const FString Go = Home == EPage::Start ? (P->IsWalker() ? TEXT("Loslaufen") : P->IsJeep() ? TEXT("Losfahren") : TEXT("Losfliegen")) : (P->IsWalker() ? TEXT("Weiterlaufen") : P->IsJeep() ? TEXT("Weiterfahren") : TEXT("Weiterfliegen"));
-	BigButton(Go, FString(), "resume", Y, 60.f); Y += 74.f;
+	BigButton(Go, FString(), "resume", Y, 64.f, true); Y += 78.f;
 	Y = Section(TEXT("Spiel"), Y);
-	int32 N = 0;
-	auto Cell = [&](const FString& S, FName Box, bool bOn = false) { Button(S, Box, Cx + (N % 2) * (HalfW + Gap), Y + (N / 2) * 54.f, HalfW, 46.f, bOn); ++N; };
-	Cell(Craft.ResetLabel, "reset_runway");
-	if (Craft.StartAir) Cell(Craft.StartAir, "reset_air");
-	if (!P->IsWalker()) Cell(FString::Printf(TEXT("Kamera: %s"), CameraText(P->CameraMode)), "camera");
-	if (bFlies) Cell(FString::Printf(TEXT("Autopilot: %s"), OnOff(P->bAutopilot)), "autopilot", P->bAutopilot);
-	Cell(TEXT("Anderes Fahrzeug wählen"), "page_choose");
-	Y += (N + 1) / 2 * 54.f + 10.f;
-
-	const int32 Minutes = FMath::FloorToInt32(AFlightDayNight::Hour * 60.f) % 1440;
-	Y = Section(*FString::Printf(TEXT("Tageszeit  %02d:%02d Uhr"), Minutes / 60, Minutes % 60), Y);
-	static const float Hours[5] = { 7.2f, 12.f, 16.f, 17.9f, 22.f }, Speeds[4] = { 0.f, 1.f, 30.f, 120.f };
-	int32 Time = -1, Speed = -1;
-	for (int32 i = 0; i < 5; ++i) if (FMath::Abs(AFlightDayNight::Hour - Hours[i]) < 0.1f) Time = i;
-	for (int32 i = 0; i < 4; ++i) if (FMath::IsNearlyEqual(AFlightDayNight::Speed, Speeds[i])) Speed = i;
-	Y = Segments({ TEXT("Morgen"), TEXT("Mittag"), TEXT("Nachmittag"), TEXT("Abendrot"), TEXT("Nacht") }, TEXT("tod_"), Time, Cx, Y, Cw) + 8.f;
-	Label(TEXT("Die Zeit"), Cx + 4.f, Y + 22.f, 20.f, White);
-	Y = Segments({ TEXT("steht"), TEXT("läuft echt"), TEXT("30 × schneller"), TEXT("120 × schneller") }, TEXT("tspd_"), Speed, Cx + 96.f, Y, Cw - 96.f) + 18.f;
+	struct FCell { FString Name; const TCHAR* Id; };
+	TArray<FCell> Cells = { { Craft.ResetLabel, TEXT("reset_runway") } };
+	if (Craft.StartAir) Cells.Add({ Craft.StartAir, TEXT("reset_air") });
+	if (!P->IsWalker()) Cells.Add({ FString::Printf(TEXT("Kamera: %s"), CameraText(P->CameraMode)), TEXT("camera") });
+	Cells.Add({ TEXT("Anderes Fahrzeug wählen"), TEXT("page_choose") });
+	for (int32 i = 0; i < Cells.Num(); ++i)      // the last one alone in its line takes the whole line
+		Button(Cells[i].Name, Cells[i].Id, Cx + (i % 2) * (HalfW + Gap), Y + (i / 2) * 54.f, i + 1 == Cells.Num() && i % 2 == 0 ? Cw : HalfW, 46.f);
+	Y += (Cells.Num() + 1) / 2 * 54.f;
+	if (bFlies) Y = Toggle(TEXT("Autopilot fliegt"), FString(), "autopilot", P->bAutopilot, Y);
+	Y = DrawTimeOfDay(Y + 10.f, true);
 
 	if (P->Telemetry)
 	{
 		const FSpeedSeatTelemetry& T = *P->Telemetry;
 		Y = Section(TEXT("SpeedSeat"), Y);
 		Y = Toggle(TEXT("Sitz bewegt sich mit"), FString(), "seat_toggle", T.bEnabled, Y);
-		Y = Stepper(TEXT("Stärke der Bewegung"), FString(), "seat_down", "seat_up", Whole(T.Strength * 100.f) + TEXT(" %"), T.Strength / 1.5f, Y) + 8.f;
+		Y = Stepper(TEXT("Stärke der Bewegung"), FString(), "seat_down", "seat_up", Whole(T.Strength * 100.f) + TEXT(" %"), T.Strength / 1.5f, Y) + 10.f;
 	}
 	if (const AFlightEggs* Eg = AFlightEggs::Get(GetWorld()))
-		Fit(FString::Printf(TEXT("%d von %d Überraschungen auf der Insel gefunden – tief fliegen lohnt sich"), Eg->Found.Num(), Eg->Eggs.Num()), Cx + 4.f, Y + 12.f, Cw - 8.f, 18.f, Dim);
+	{
+		Y = Section(TEXT("Überraschungen auf der Insel"), Y);
+		const float W = 300.f, X = Cx + Cw - 16.f - W, Mid = Y + 20.f, Part = Eg->Eggs.Num() ? float(Eg->Found.Num()) / Eg->Eggs.Num() : 0.f;
+		FCanvasPen Pen;
+		Pen.RoundBox(X * Scale, (Mid - 5.f) * Scale, W * Scale, 10.f * Scale, 5.f * Scale, KeyTop * 2.4f);
+		if (Part > 0.f) Pen.RoundBox(X * Scale, (Mid - 5.f) * Scale, FMath::Max(10.f, W * Part) * Scale, 10.f * Scale, 5.f * Scale, On * 1.5f);
+		Pen.Flush(Canvas);
+		Fit(FString::Printf(TEXT("%d von %d gefunden"), Eg->Found.Num(), Eg->Eggs.Num()), Cx + 16.f, Mid, Cw - W - 50.f, 20.f, White);
+		if (Y + 58.f < 936.f) Fit(TEXT("Tief fliegen und genau hinschauen lohnt sich."), Cx + 16.f, Y + 48.f, Cw - 32.f, 18.f, Dim);
+	}
 }
 
 void AFlightHUD::DrawChoosePage(ACessnaPawn* P)
@@ -495,11 +577,14 @@ void AFlightHUD::DrawSoundPage(ACessnaPawn* P)
 	const FRow Rows[] = { { TEXT("Gesamt"), TEXT("Alles zusammen"), V.Master, TEXT("master") }, { TEXT("Motor und Propeller"), TEXT("Motor, Turbine, Propeller"), V.Engine, TEXT("engine") },
 		{ TEXT("Effekte"), TEXT("Wind, Reifen, Klappen, Warnton"), V.Effects, TEXT("effects") }, { TEXT("Umgebung"), TEXT("Brandung, Tiere, Dorf"), V.Ambience, TEXT("ambience") },
 		{ TEXT("Klicks"), TEXT("Schalter und Hebel"), V.Ui, TEXT("ui") } };
-	float Y = Section(TEXT("Lautstärke"), Top);
+	float Y = Section(TEXT("Schnell einstellen"), Top);
+	const int32 Quick = V.Master < 0.05f ? 0 : FMath::IsNearlyEqual(V.Master, 0.3f, 0.01f) ? 1 : FMath::IsNearlyEqual(V.Master, 0.6f, 0.01f) ? 2 : V.Master > 0.95f ? 3 : -1;
+	Y = Segments({ TEXT("Stumm"), TEXT("Leise"), TEXT("Mittel"), TEXT("Laut") }, TEXT("vol_all_"), Quick, Cx, Y, Cw, 56.f) + 26.f;
+	Y = Section(TEXT("Lautstärke"), Y);
 	for (const FRow& R : Rows)
 	{
 		const FString Set = FString::Printf(TEXT("vol_to_%s_"), R.Key);
-		Y = Stepper(R.Name, R.Sub, FName(*FString::Printf(TEXT("vol_dn_%s"), R.Key)), FName(*FString::Printf(TEXT("vol_up_%s"), R.Key)), Whole(R.Val * 100.f) + TEXT(" %"), R.Val, Y, *Set) + 4.f;
+		Y = Stepper(R.Name, R.Sub, FName(*FString::Printf(TEXT("vol_dn_%s"), R.Key)), FName(*FString::Printf(TEXT("vol_up_%s"), R.Key)), Whole(R.Val * 100.f) + TEXT(" %"), R.Val, Y, *Set, 88.f) + 6.f;
 	}
 }
 
@@ -507,42 +592,48 @@ void AFlightHUD::DrawAdvancedPage(ACessnaPawn* P)
 {
 	Title(TEXT("Erweitert"), TEXT("Für Neugierige und zur Fehlersuche."));
 	float Y = Section(TEXT("Instrumente im Spiel"), Top);
-	Y = Segments({ TEXT("Kompakt"), TEXT("Ausführlich") }, TEXT("hudall_"), bAllInstruments ? 1 : 0, Cx, Y, Cw, 46.f) + 14.f;
+	Y = Segments({ TEXT("Kompakt"), TEXT("Ausführlich") }, TEXT("hudall_"), bAllInstruments ? 1 : 0, Cx, Y, Cw, 46.f) + 18.f;
 	Fit(TEXT("Ausführlich zeigt auch Lage, Trimmung, Bildrate und die Werte für den Sitz."), Cx + 4.f, Y, Cw - 8.f, 18.f, Dim);
-	auto Fact = [&](const TCHAR* Name, const FString& Value)
-	{
-		Label(Name, Cx + 4.f, Y + 12.f, 19.f, Dim);
-		Fit(Value, Cx + 210.f, Y + 12.f, Cw - 214.f, 19.f, White);
-		Y += 34.f;
-	};
+	Y += 26.f;
 	if (P->Telemetry)
 	{
-		Y = Section(TEXT("Verbindung zum SpeedSeat"), Y + 36.f);
-		Fact(TEXT("Adresse"), FString::Printf(TEXT("UDP %s, Port %d"), *P->Telemetry->Host, P->Telemetry->Port));
-		Fact(TEXT("Format"), TEXT("Bewegungsdaten wie F1 25"));
-		Fact(TEXT("Zustand"), !P->Telemetry->bEnabled ? TEXT("ausgeschaltet") : P->Telemetry->bLastSendOk ? TEXT("sendet") : TEXT("kann nicht senden"));
-		Fact(TEXT("Stärke je Achse"), TEXT("Datei Saved/settings.ini, Abschnitt [telemetry]"));
+		const FSpeedSeatTelemetry& T = *P->Telemetry;
+		Y = Section(TEXT("Sitz genau einstellen"), Y);
+		const float Tilt = T.AxisStrength(true), Lean = T.AxisStrength(false);
+		Y = Stepper(TEXT("Neigen vor und zurück"), FString(), "axis_pitch_dn", "axis_pitch_up", Whole(Tilt * 100.f) + TEXT(" %"), Tilt / 1.5f, Y);
+		Y = Stepper(TEXT("Neigen links und rechts"), FString(), "axis_roll_dn", "axis_roll_up", Whole(Lean * 100.f) + TEXT(" %"), Lean / 1.5f, Y);
+		Y = Toggle(TEXT("Vor und zurück vertauschen"), FString(), "invert_pitch", T.PitchSign < 0.f, Y);
+		Y = Toggle(TEXT("Links und rechts vertauschen"), FString(), "invert_roll", T.RollSign < 0.f, Y) + 14.f;
 	}
-	Y = Section(TEXT("Grafik"), Y + 20.f);
+	Y = Section(TEXT("Wenn die Grafik Probleme macht"), Y);
+	const bool bByStart = FParse::Param(FCommandLine::Get(), TEXT("dx11")) || FParse::Param(FCommandLine::Get(), TEXT("d3d11"));
+	if (bByStart) Fit(TEXT("DirectX 11 ist an, der Start hat es für diese Grafikkarte so gewählt."), Cx + 4.f, Y + 14.f, Cw - 8.f, 19.f, White), Y += 48.f;
+	else Y = Toggle(TEXT("Ältere Grafiktechnik (DirectX 11)"), TEXT("Hilft bei Abstürzen. Gilt ab dem nächsten Start."), "dx11", FFlightGraphics::GetDx11Wish(), Y) + 14.f;
+
+	Y = Section(TEXT("Technische Angaben"), Y);
+	auto Fact = [&](const TCHAR* Name, const FString& Value)
+	{
+		Label(Name, Cx + 4.f, Y + 11.f, 18.f, Dim);
+		Fit(Value, Cx + 150.f, Y + 11.f, Cw - 154.f, 18.f, White);
+		Y += 30.f;
+	};
+	if (P->Telemetry) Fact(TEXT("SpeedSeat"), FString::Printf(TEXT("%s an %s, Port %d, Format wie F1 25"), !P->Telemetry->bEnabled ? TEXT("ausgeschaltet, sonst") : P->Telemetry->bLastSendOk ? TEXT("sendet") : TEXT("sendet noch nicht"), *P->Telemetry->Host, P->Telemetry->Port));
 	static const TCHAR* Tech[5] = { TEXT("ohne Lumen und Wolken, FXAA"), TEXT("Lumen, Wolken, TAA"), TEXT("Lumen, Nanite, virtuelle Schatten, TSR"), TEXT("wie Hoch, volle Vegetation und Sichtweite"), TEXT("wie Episch, Lumen mit Raytracing (RTX)") };
 	Fact(TEXT("Grafikkarte"), FFlightGraphics::RhiDescription());
 	Fact(TEXT("Stufe"), FString::Printf(TEXT("%s: %s"), *FFlightGraphics::PresetNames()[FFlightGraphics::CurrentPreset()].ToString(), Tech[FFlightGraphics::CurrentPreset()]));
-	Fact(TEXT("Auflösung"), FString::Printf(TEXT("%.0f × %.0f, 3D-Bild mit %.0f %%"), Canvas->ClipX, Canvas->ClipY, FFlightGraphics::GetResolutionScale()));
-	Fact(TEXT("Bildrate"), FString::Printf(TEXT("%.0f Bilder pro Sekunde"), FpsSmoothed));
-	Y = Section(TEXT("Wenn das Spiel nicht startet"), Y + 20.f);
-	Wrap(TEXT("Start-FlightSim.bat compat startet mit DirectX 11 statt 12. Das hilft bei älteren Grafikkarten."), Cx + 4.f, Y + 12.f, Cw - 8.f, 19.f, White, 28.f);
+	Fact(TEXT("Bild"), FString::Printf(TEXT("%.0f × %.0f, 3D mit %.0f %%, %.0f Bilder pro Sekunde"), Canvas->ClipX, Canvas->ClipY, FFlightGraphics::GetResolutionScale(), FpsSmoothed));
 }
 
 void AFlightHUD::BindingCell(const FString& Text, FName Box, float X, float Y, float W, float H, bool bListening, bool bUsed, bool bDouble)
 {
 	const bool bHover = Hovered(X, Y, W, H);
-	const FLinearColor Line = bListening ? Accent : bUsed ? Good : bHover ? White : bDouble ? Warn : Fade(Edge, 0.28f);
-	const FLinearColor Fill = bListening ? Accent : bUsed ? FLinearColor(0.02f, 0.22f, 0.07f) : bDouble ? FLinearColor(0.30f, 0.015f, 0.015f) : bHover ? KeyTop * 2.2f : KeyTop * 1.3f;
+	const FLinearColor Line = bListening ? White : bUsed ? Good : bHover ? White : bDouble ? Warn : Fade(Edge, 0.28f);
+	const FLinearColor Fill = bListening ? KeyTop * 3.f : bUsed ? FLinearColor(0.02f, 0.22f, 0.07f) : bDouble ? FLinearColor(0.30f, 0.015f, 0.015f) : bHover ? KeyTop * 2.2f : KeyTop * 1.3f;
 	FCanvasPen Pen;
 	Pen.RoundBox(X * Scale, Y * Scale, W * Scale, H * Scale, 6 * Scale, Fill);
 	Pen.RoundFrame(X * Scale, Y * Scale, W * Scale, H * Scale, 6 * Scale, FMath::Max(1.f, 1.4f * Scale), Line, Line);
 	Pen.Flush(Canvas);
-	if (bListening) Fit(TEXT("wartet …"), X + W * 0.5f, Y + H * 0.5f, W - 12.f, 18.f, Ink, true, 0.5f);
+	if (bListening) Fit(TEXT("wartet …"), X + W * 0.5f, Y + H * 0.5f, W - 12.f, 18.f, White, true, 0.5f);
 	else if (Text.IsEmpty()) Fit(TEXT("+ zuweisen"), X + W * 0.5f, Y + H * 0.5f, W - 12.f, 17.f, Fade(Dim, 0.75f), false, 0.5f);
 	else Fit(Text, X + W * 0.5f, Y + H * 0.5f, W - 12.f, 18.f, White, false, 0.5f);
 	AddHitBox(FVector2D(X * Scale, Y * Scale), FVector2D(W * Scale, H * Scale), Box, true);
@@ -552,7 +643,7 @@ void AFlightHUD::DrawControlsPage(ACessnaPawn* P)
 {
 	using ECapture = FFlightControlsInput::ECapture;
 	FFlightControlsInput& In = P->Input;
-	APlayerController* Pc = GetOwningPlayerController();
+	const APlayerController* Pc = GetOwningPlayerController();
 	const TArray<FString> Wheels = In.WheelNames();
 	if (ControlsDevice < 0) ControlsDevice = Wheels.Num() ? 1 : 0;
 	const bool bWheel = ControlsDevice == 1;
@@ -565,20 +656,7 @@ void AFlightHUD::DrawControlsPage(ACessnaPawn* P)
 	float Y = Top - 6.f;
 	FString Say;
 	FLinearColor Fill = Fade(KeyTop, 0.5f), Ink2 = White;
-	if (In.IsCapturing())
-	{
-		const FName T = In.CaptureTarget();
-		const FString What = FFlightControlsInput::ActionLabel(T);
-		if (In.CaptureWhat() == ECapture::Key) Say = FString::Printf(TEXT("Drücke jetzt die neue Taste für „%s“."), *What);
-		else if (In.CaptureWhat() == ECapture::Button) Say = FString::Printf(TEXT("Drücke jetzt am Lenkrad oder Joystick den Knopf für „%s“."), *What);
-		else if (T == FName("roll")) Say = TEXT("Drehe das Lenkrad (oder den Joystick) jetzt nach RECHTS.");
-		else if (T == FName("pitch")) Say = TEXT("Ziehe den Joystick jetzt zu dir (Nase hoch).");
-		else if (T == FName("yaw")) Say = TEXT("Bewege das Seitenruder jetzt nach RECHTS.");
-		else Say = FString::Printf(TEXT("Tritt jetzt das Pedal für „%s“ ganz durch."), *What);
-		Say += FString::Printf(TEXT(" Noch %.0f s, Esc bricht ab."), In.CaptureSecondsLeft());
-		Fill = Accent;
-		Ink2 = Ink;
-	}
+	if (In.IsCapturing()) Say = TEXT("Zum Ändern auf ein Feld klicken und dann die neue Taste drücken.");
 	else if (!In.LastCaptureText.IsEmpty()) { Say = In.LastCaptureText; Ink2 = In.bLastCaptureOk ? Good : White; }
 	else if (Doubles.Num())
 	{
@@ -622,20 +700,21 @@ void AFlightHUD::DrawControlsPage(ACessnaPawn* P)
 		if (RowLabel(R, P->Craft(), In.IsLatchThrottle())) Groups.Last().Add(&R);
 	}
 	const FString GroupNames[] = { P->IsJeep() ? TEXT("Fahren") : P->IsWalker() ? TEXT("Laufen") : TEXT("Fliegen"), P->IsJeep() || P->IsToy() ? TEXT("Gas und Bremse") : P->IsJet() ? TEXT("Gas, Bremse, Fahrwerk") : TEXT("Gas, Bremse, Klappen"), TEXT("Ansicht und Spiel") };
-	int32 Used = 0;
-	for (const TArray<const FControlRow*>& G : Groups) Used += G.Num() > 0;
 	if (!Groups.IsValidIndex(ControlsGroup) || Groups[ControlsGroup].Num() == 0) ControlsGroup = 0;
-	const float Gw = (Cw - 6.f * (Used - 1)) / FMath::Max(Used, 1);
-	float Gx = Cx;
+	TArray<FString> TabNames;
+	TArray<FName> TabIds;
+	int32 Chosen = 0;
 	for (int32 i = 0; i < Groups.Num(); ++i)
 	{
 		if (!Groups[i].Num()) continue;
-		Button(GroupNames[FMath::Min(i, 2)], Id(TEXT("ctlgrp_"), i), Gx, Y, Gw, 44.f, i == ControlsGroup);
-		Gx += Gw + 6.f;
+		if (i == ControlsGroup) Chosen = TabNames.Num();
+		TabNames.Add(GroupNames[FMath::Min(i, 2)]);
+		TabIds.Add(Id(TEXT("ctlgrp_"), i));
 	}
-	Y += 54.f;
+	Y = SubTabs(TabNames, TabIds, Chosen, Y) + 12.f;
 
-	const float RowH = 45.f, CellH = 35.f, CellX = Cx + 262.f, CellsW = Cw - 262.f - 8.f, CellGap = 6.f;
+	// the switches of the wheel need 130 at the bottom; what is left over makes the rows higher
+	const float RowH = FMath::Clamp((930.f - (bWheel ? 146.f : 0.f) - Y) / FMath::Max(Groups[ControlsGroup].Num(), 1), 42.f, 62.f), CellH = FMath::Min(RowH - 9.f, 42.f), CellX = Cx + 262.f, CellsW = Cw - 262.f - 8.f, CellGap = 6.f;
 	const float CellW = bWheel ? (CellsW - 2.f * CellGap) / 3.f : (CellsW - CellGap) / 2.f;
 	int32 N = 0;
 	for (const FControlRow* Row : Groups[ControlsGroup])
@@ -683,17 +762,119 @@ void AFlightHUD::DrawControlsPage(ACessnaPawn* P)
 		Y += RowH;
 	}
 
-	Y = 834.f;
-	auto Switch = [&](const TCHAR* Name, FName Box, bool bOn, float X)
+	if (bWheel)
 	{
-		Button(FString::Printf(TEXT("%s: %s"), Name, OnOff(bOn)), Box, X, Y, HalfW, 42.f, bOn);
-	};
-	Switch(TEXT("Lenkrad lenkt am Boden"), "opt_wheel_ground", In.bWheelSteersGround, Cx);
-	Switch(TEXT("Lenkrad steuert Seitenruder"), "opt_wheel_air", In.bWheelRudderAir, Cx + HalfW + Gap);
+		Y = 930.f - 124.f;
+		Y = Toggle(TEXT("Lenkrad lenkt auch am Boden"), TEXT("Beim Rollen dreht das Lenkrad das Bugrad mit"), "opt_wheel_ground", In.bWheelSteersGround, Y);
+		Toggle(TEXT("Seitenruder in Kurven von selbst"), TEXT("In der Luft geht das Seitenruder mit dem Lenkrad mit"), "opt_wheel_air", In.bWheelRudderAir, Y);
+	}
 	const bool bSure = FPlatformTime::Seconds() - ResetAskedAt < 5.0;
-	Button(bSure ? TEXT("Wirklich alles? Nochmal klicken") : TEXT("Alles auf Standard zurücksetzen"), "controls_reset", Cx + Cw - HalfW, FootY - 22.f, HalfW, 48.f, bSure);
-	Fit(TEXT("Steuert das Lenkrad das Seitenruder, dann auch in der Luft."), Cx + 4.f, Y + 64.f, Cw - 8.f, 18.f, Dim);
+	Button(bSure ? TEXT("Wirklich alles? Nochmal klicken") : TEXT("Alles auf Standard zurücksetzen"), "controls_reset", Cx + Cw - HalfW, FootY - 22.f, HalfW, 48.f, bSure ? ELook::Danger : ELook::Plain);
 	if (In.IsCapturing() && Pc && Pc->WasInputKeyJustPressed(EKeys::Escape)) In.CancelCapture();
+}
+
+void AFlightHUD::DrawCapturePrompt(ACessnaPawn* P)
+{
+	using ECapture = FFlightControlsInput::ECapture;
+	const FFlightControlsInput& In = P->Input;
+	if (!In.IsCapturing()) return;
+	const FName T = In.CaptureTarget();
+	const bool bKey = In.CaptureWhat() == ECapture::Key, bButton = In.CaptureWhat() == ECapture::Button;
+	const FString Do = bKey ? TEXT("Drücke jetzt die neue Taste.") : bButton ? TEXT("Drücke jetzt den Knopf am Lenkrad oder Joystick.")
+		: T == FName("roll") ? TEXT("Drehe das Lenkrad (oder den Joystick) jetzt nach rechts.") : T == FName("pitch") ? TEXT("Ziehe den Joystick jetzt zu dir (Nase hoch).")
+		: T == FName("yaw") ? TEXT("Bewege das Seitenruder jetzt nach rechts.") : TEXT("Tritt das Pedal jetzt ganz durch.");
+	DrawRect(FLinearColor(0.001f, 0.003f, 0.008f, 0.74f), 0, 0, Canvas->ClipX, Canvas->ClipY);
+	const float W = 580.f, H = 232.f, X = Cx + (Cw - W) * 0.5f, Y = 440.f, Mid = X + W * 0.5f;
+	Panel(X, Y, W, H, 1.f);
+	FCanvasPen Pen;
+	Pen.RoundBox(X * Scale, Y * Scale, W * Scale, H * Scale, 12.f * Scale, KeyTop * 1.6f, KeyBottom * 1.2f);
+	Pen.RoundFrame(X * Scale, Y * Scale, W * Scale, H * Scale, 12.f * Scale, 3.f * Scale, Accent, Accent);
+	const float Bw = W - 64.f, Part = FMath::Clamp(In.CaptureSecondsLeft() / FFlightControlsInput::CaptureTimeout, 0.f, 1.f);
+	Pen.RoundBox((X + 32.f) * Scale, (Y + 146.f) * Scale, Bw * Scale, 8.f * Scale, 4.f * Scale, KeyTop * 3.f);
+	if (Part > 0.02f) Pen.RoundBox((X + 32.f) * Scale, (Y + 146.f) * Scale, Bw * Part * Scale, 8.f * Scale, 4.f * Scale, Accent);
+	Pen.Flush(Canvas);
+	Fit(FFlightControlsInput::ActionLabel(T), Mid, Y + 48.f, W - 64.f, 21.f, FLinearColor(0.70f, 0.78f, 0.88f), true, 0.5f);
+	Fit(Do, Mid, Y + 96.f, W - 64.f, 28.f, White, true, 0.5f);
+	const FString Off = TEXT("abbrechen");
+	const float Tw = TextWidth(Off, 19.f), Kw = TextWidth(TEXT("Esc"), 17.f, true) + 17.f, Kx = Mid - (Tw + Kw + 10.f) * 0.5f;
+	KeyCap(TEXT("Esc"), Kx, Y + 192.f, 17.f);
+	Label(Off, Kx + Kw + 10.f, Y + 192.f, 19.f, White);
+	// a click anywhere cancels too, and nothing below it can be clicked by accident
+	AddHitBox(FVector2D::ZeroVector, FVector2D(Canvas->ClipX, Canvas->ClipY), "capture_off", true, 9);
+}
+
+void AFlightHUD::OpenKeysPage(ACessnaPawn* P, bool bFromGame)
+{
+	if (bFromGame) P->SetMenuOpen(true);
+	Page = EPage::Keys;
+	bKeysOnly = bFromGame;
+	bNavReady = false;
+}
+
+void AFlightHUD::DrawKeysPage(ACessnaPawn* P)
+{
+	const FFlightControlsInput& In = P->Input;
+	const bool bWheel = In.WheelNames().Num() > 0;
+	const float X0 = PanelX, W = FullW - 2.f * PanelX, In0 = X0 + 40.f, InW = W - 80.f;
+	DrawRect(FLinearColor(0.002f, 0.005f, 0.014f, 0.45f), 0, 0, Canvas->ClipX, Canvas->ClipY);
+	Panel(X0, PanelY, W, PanelH, 0.92f);
+	Fit(TEXT("Alle Tasten"), In0, 96.f, InW * 0.5f, 40.f, White, true);
+	Fit(FString::Printf(TEXT("%s, das Spiel macht so lange Pause."), CraftInfo(P->Craft()).Name), In0, 138.f, InW * 0.6f, 20.f, Dim);
+
+	struct FLine { FString Name; TArray<FString> Keys, Wheel; };
+	struct FBlock { FString Name; TArray<FLine> Lines; };
+	TArray<FBlock> Blocks;
+	auto Split = [](const FString& A, const FString& B) { TArray<FString> R; if (!A.IsEmpty()) R.Add(FirstOf(A)); if (!B.IsEmpty()) R.Add(FirstOf(B)); return R; };
+	for (const FControlRow& R : ControlRows())
+	{
+		if (R.Group) if (const TCHAR* G = GroupLabel(R, P->Craft())) Blocks.Add({ G, {} });
+		const TCHAR* Text = RowLabel(R, P->Craft(), In.IsLatchThrottle());
+		if (!Text || !Blocks.Num()) continue;
+		FLine L = { Text, Split(R.A == FName("pause") ? FString(TEXT("Esc")) : In.KeyText(R.A), R.B.IsNone() ? FString() : In.KeyText(R.B)), {} };
+		if (bWheel)
+		{
+			L.Wheel = Split(In.ButtonText(R.A), R.B.IsNone() ? FString() : In.ButtonText(R.B));
+			if (!R.Axis.IsNone() && !In.AxisText(R.Axis).IsEmpty()) L.Wheel.Insert(In.AxisText(R.Axis), 0);
+		}
+		if (L.Keys.Num() || L.Wheel.Num()) Blocks.Last().Lines.Add(L);
+	}
+	Blocks.RemoveAll([](const FBlock& B) { return B.Lines.Num() == 0; });
+	int32 Most = 1;
+	for (const FBlock& B : Blocks) Most = FMath::Max(Most, B.Lines.Num());
+	const float Between = 40.f, Bw = (InW - Between * (Blocks.Num() - 1)) / FMath::Max(Blocks.Num(), 1), Y0 = 196.f;
+	const float RowH = FMath::Clamp((900.f - Y0 - 44.f) / Most, 40.f, bWheel ? 84.f : 72.f);
+	FCanvasPen Pen;
+	auto Caps = [&](const TArray<FString>& Keys, float Right, float Yc, float Room)
+	{
+		float Px = 19.f, Total = 0.f;
+		auto Measure = [&]() { Total = -6.f; for (const FString& S : Keys) Total += FMath::Max(TextWidth(S, Px, true) + Px, Px * 1.6f) + 6.f; };
+		for (Measure(); Total > Room && Px > 11.f; Measure()) Px -= 1.f;
+		float X = Right - Total;
+		for (const FString& S : Keys) X += KeyCap(S, X, Yc, Px) + 6.f;
+	};
+	for (int32 i = 0; i < Blocks.Num(); ++i)
+	{
+		const float X = In0 + i * (Bw + Between);
+		Label(Blocks[i].Name, X, Y0 + 8.f, 24.f, White, true);
+		Pen.Box(X * Scale, (Y0 + 30.f) * Scale, Bw * Scale, FMath::Max(1.f, 2.f * Scale), Fade(Edge, 0.35f));
+		float Y = Y0 + 44.f;
+		for (const FLine& L : Blocks[i].Lines)
+		{
+			Pen.RoundBox(X * Scale, Y * Scale, Bw * Scale, (RowH - 6.f) * Scale, 8.f * Scale, Fade(KeyTop, 0.6f));
+			Pen.Flush(Canvas);
+			const float Mid = Y + (RowH - 6.f) * 0.5f, KeysW = Bw * 0.44f;
+			Fit(L.Name, X + 16.f, Mid, Bw - KeysW - 40.f, 20.f, White);
+			const bool bBoth = L.Keys.Num() && L.Wheel.Num() && RowH >= 70.f;
+			if (L.Keys.Num()) Caps(L.Keys, X + Bw - 14.f, bBoth ? Mid - 18.f : Mid, KeysW);
+			if (L.Wheel.Num() && (bBoth || !L.Keys.Num())) Caps(L.Wheel, X + Bw - 14.f, bBoth ? Mid + 18.f : Mid, KeysW);
+			Y += RowH;
+		}
+	}
+	Pen.Box(In0 * Scale, 922.f * Scale, InW * Scale, FMath::Max(1.f, Scale), Fade(Edge, 0.25f));
+	Pen.Flush(Canvas);
+	const FString Go = Home == EPage::Start ? TEXT("Zurück  (Esc)") : TEXT("Weiterspielen  (Esc)");
+	Button(Go, bKeysOnly ? "resume" : "back", In0, 946.f, 300.f, 56.f, ELook::Main);
+	Button(TEXT("Tasten ändern"), "page_controls", In0 + 316.f, 946.f, 220.f, 56.f);
 }
 
 // ------------------------------------------------------------------ keys, wheel, clicks ---
@@ -707,7 +888,7 @@ void AFlightHUD::NavigateMenu(ACessnaPawn* P)
 	{
 		FocusPage = Page;
 		Focus = Page == EPage::Choose ? CraftId(CraftInfo(P->Craft())) : Page == EPage::Start ? FName("start_runway") : Page == EPage::Main ? FName("resume")
-			: Page == EPage::Graphics ? Id(TEXT("gfx_"), FFlightGraphics::CurrentPreset()) : Page == EPage::Sound ? FName("vol_dn_master") : Id(TEXT("hudall_"), bAllInstruments ? 1 : 0);
+			: Page == EPage::Graphics ? Id(TEXT("gfx_"), FFlightGraphics::CurrentPreset()) : Page == EPage::Sound ? Id(TEXT("vol_all_"), 3) : Page == EPage::Keys ? FName(bKeysOnly ? "resume" : "back") : Id(TEXT("hudall_"), bAllInstruments ? 1 : 0);
 	}
 	// the mouse takes the focus along when it moves, so only one thing is ever marked
 	FVector2D Mouse(-1, -1);
@@ -804,7 +985,7 @@ void AFlightHUD::NavigateMenu(ACessnaPawn* P)
 
 bool AFlightHUD::MenuBack()
 {
-	if (Page == Home) return false;
+	if (Page == Home || (Page == EPage::Keys && bKeysOnly)) return false;
 	NotifyHitBoxClick("back");
 	return true;
 }
@@ -841,6 +1022,13 @@ void AFlightHUD::NotifyHitBoxClick(FName Box)
 	else if (S.StartsWith(TEXT("vol_")))
 	{
 		FlightAudio::FVolumes& V = FlightAudio::FVolumes::Get();
+		if (S.StartsWith(TEXT("vol_all_")))
+		{
+			static const float All[4] = { 0.f, 0.3f, 0.6f, 1.f };
+			V.Master = All[FMath::Clamp(FCString::Atoi(*S.RightChop(8)), 0, 3)];
+			V.Save();
+			return;
+		}
 		FString Key = S.RightChop(7);      // vol_up_engine, vol_dn_engine, vol_to_engine_7
 		int32 To = -1;
 		if (S.StartsWith(TEXT("vol_to_"))) { FString Name, Part; Key.Split(TEXT("_"), &Name, &Part); Key = Name; To = FCString::Atoi(*Part); }
@@ -856,6 +1044,19 @@ void AFlightHUD::NotifyHitBoxClick(FName Box)
 		T.SaveMenuSettings();
 	}
 	else if (S == TEXT("seat_toggle") && P->Telemetry) { P->Telemetry->bEnabled = !P->Telemetry->bEnabled; P->Telemetry->SaveMenuSettings(); }
+	else if (S.StartsWith(TEXT("axis_")) && P->Telemetry)
+	{
+		const bool bPitch = S.StartsWith(TEXT("axis_pitch"));
+		P->Telemetry->SetAxisStrength(bPitch, FMath::RoundToFloat((P->Telemetry->AxisStrength(bPitch) + (S.EndsWith(TEXT("_up")) ? 0.1f : -0.1f)) * 10.f) / 10.f);
+		P->Telemetry->SaveMenuSettings();
+	}
+	else if (S.StartsWith(TEXT("invert_")) && P->Telemetry)
+	{
+		float& Sign = S == TEXT("invert_pitch") ? P->Telemetry->PitchSign : P->Telemetry->RollSign;
+		Sign = -Sign;
+		P->Telemetry->SaveMenuSettings();
+	}
+	else if (S == TEXT("dx11")) FFlightGraphics::SetDx11Wish(!FFlightGraphics::GetDx11Wish());
 	else if (S == TEXT("quit")) UKismetSystemLibrary::QuitGame(this, GetOwningPlayerController(), EQuitPreference::Quit, false);
 	else if (S == TEXT("camera")) P->NextCamera();
 	else if (S == TEXT("start_runway")) { Page = EPage::Main; P->bAutopilot = false; P->ResetToRunway(); P->SetMenuOpen(false); }
@@ -902,7 +1103,7 @@ void AFlightHUD::NotifyHitBoxClick(FName Box)
 		else if (S.StartsWith(TEXT("bindaxis_"))) P->Input.BeginCapture(FName(*S.RightChop(9)), FFlightControlsInput::ECapture::Axis);
 		else P->Input.BeginCapture(FName(*S.RightChop(8)), FFlightControlsInput::ECapture::Button);
 	}
-	else if (S == TEXT("legend")) bLegendPinned = true;
+	else if (S == TEXT("page_keys")) OpenKeysPage(P, false);
 	else if (S == TEXT("wheel_reset")) P->Input.RecalibrateWheel();
 	else if (S == TEXT("controls_reset"))
 	{

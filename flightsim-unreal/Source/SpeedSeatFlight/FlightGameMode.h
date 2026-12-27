@@ -35,6 +35,9 @@ struct SPEEDSEATFLIGHT_API FFlightGraphics
 	static float GetResolutionScale();
 	static void SetVSync(bool b);
 	static bool GetVSync();
+	/** DirectX 11 from the next start on, read by the engine itself ([D3DRHIPreference] of GameUserSettings.ini). -dx11 always wins. */
+	static bool GetDx11Wish();
+	static void SetDx11Wish(bool b);
 	/** Runs Unreal's hardware benchmark and picks a preset. */
 	static int32 AutoDetect();
 	/** First start: auto-detect once, later starts keep the saved choice. -gfx=N overrides. */

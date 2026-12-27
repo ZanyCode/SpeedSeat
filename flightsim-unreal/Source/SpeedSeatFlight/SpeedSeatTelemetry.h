@@ -25,6 +25,9 @@ public:
 	FString Host = TEXT("127.0.0.1");
 	int32 Port = 20777;
 	float RateHz = 60.f;
+	/** The strength of one axis in the menu, 1 = as delivered; scales the two gains of the axis together (0.1..1.5). */
+	float AxisStrength(bool bPitch) const { return bPitch ? PitchGain / 25.f : RollGain / 3.f; }
+	void SetAxisStrength(bool bPitch, float To);
 	void SaveMenuSettings() const;
 
 	TAtomic<bool> bLastSendOk{ false };
