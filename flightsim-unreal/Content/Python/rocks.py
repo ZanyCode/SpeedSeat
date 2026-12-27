@@ -8,6 +8,7 @@ import random
 
 import unreal
 
+SIZE = {"quarry": (13.9, 2.7, 6.5), "lava_cliff": (15.5, 2.5, 4.2), "dolerite_a": (6.9, 0.7, 4.2), "dolerite_b": (11.1, 1.3, 3.7), "nordic": (13.9, 4.2, 8.9)}      # width, front, height in m
 FRONT = -90      # the rock face of the scanned cliffs looks along +Y; behind it they are open
 
 
@@ -39,7 +40,7 @@ def build(B, G):
     batches = {}
     count = {}
 
-    def put(name, look, x, y, z, yaw, scale, pitch=0.0, roll=0.0, collide=False, cull=0.0):
+    def put(name, look, x, y, z, yaw, scale, pitch=0.0, roll=0.0, collide=True, cull=0.0):
         s = scale if isinstance(scale, tuple) else (scale, scale, scale)
         batches.setdefault((name, look, collide, cull), []).append(
             unreal.Transform(unreal.Vector(x * 100, y * 100, z * 100), unreal.Rotator(roll=roll, pitch=pitch, yaw=yaw), unreal.Vector(*s)))
@@ -62,6 +63,8 @@ def build(B, G):
             if not collide:
                 comp.set_collision_profile_name("NoCollision")
                 comp.set_collision_enabled(unreal.CollisionEnabled.NO_COLLISION)
+            else:
+                comp.set_collision_profile_name("BlockAll")          # ground for the vehicles (WorldStatic)
             if cull:
                 comp.set_cull_distances(int(cull * 80), int(cull * 100))
             comp.add_instances(xf, False, True)
@@ -93,29 +96,41 @@ def waterfall(meta, H, put):
             n -= 0.25
         return None
 
-    # the cliff: three rows of large pieces that overlap, each turned and scaled differently
-    kinds = ("quarry", "lava_cliff", "dolerite_a", "nordic", "dolerite_b")
+    # the cliff: rows of large pieces that overlap, each turned and scaled differently. The two wide scans have a strip of
+    # ground at the foot: only in the lowest row, where it lies in the soil
     a = -72.0
     while a < 74:
         foot = min(H(*W(n, a)) for n in (3.5, 5, 6.5))
         top = H(*W(-9, a))
-        z = foot - 1.0
+        z, low = foot - 1.0, True
         while z < top - 2.5:
             aa = a + r.uniform(-2.2, 2.2)
-            n = wall(aa, z + 3.0)
-            if n is not None and top - foot > 5:
-                kind = r.choice([k for k in kinds if k != last])
+            n, up = wall(aa, z + 3.0), 5.0
+            if n is not None and top - foot > 5 and H(*W(n - 2.5, aa)) - H(*W(n + 1.5, aa)) > 4.0:      # on a gentle slope they would stand alone, open behind
+                kind = r.choice([k for k in (("quarry", "lava_cliff", "dolerite_b") if low else ("dolerite_a", "dolerite_a", "dolerite_b")) if k != last or not low])
                 last = kind
                 s = r.uniform(1.15, 1.75) * min(1.0, (top - foot) / 22 + 0.35)
-                water = max(0.0, 1 - abs(aa) / 6.5)                 # behind the falling water nothing may stick out into it
-                x, y = W(n - 0.4 - 1.6 * water + r.uniform(-0.5, 0.7) * (1 - water), aa)
+                w, f, hi = SIZE[kind]
+                back = r.uniform(-0.1, 1.1)
+                if abs(aa) - w * s / 2 < 5.0:                       # behind the falling water nothing may stick out into it or stand above the lip
+                    kind = last = "dolerite_a"
+                    w, f, hi = SIZE[kind]
+                    s = r.uniform(1.1, 1.4)
+                    if abs(aa) - w * s / 2 < 4.5:
+                        back = f * s + 0.5
+                        z = min(z, lip - hi * s - 0.2)
+                x, y = W(n - back, aa)
+                if low and kind in ("quarry", "lava_cliff"):
+                    z = min(H(*W(n + 1.5, aa + q * w * s / 2)) for q in (-0.8, 0, 0.8)) - 0.22 * hi * s
+                low = False
+                up = hi * s * r.uniform(0.62, 0.78)                  # rows overlap: the pieces are open below and behind
                 put(kind, "wet" if abs(aa) < 10 else "cliff", x, y, z, down + FRONT + r.uniform(-14, 14), s, roll=r.uniform(-5, 5), pitch=r.uniform(-4, 4))
-            z += r.uniform(6.0, 8.5)
+            z += max(up, 2.0)
         a += r.uniform(6.0, 8.5)
     # ledges along the upper edge, so that grass and rock do not meet in one line
     for k in range(34):
         a = r.uniform(-66, 66)
-        if abs(a) < 5:
+        if abs(a) < 7:
             continue
         n = wall(a, H(*W(-9, a)) - 1.5)
         if n is None:
@@ -127,7 +142,7 @@ def waterfall(meta, H, put):
         kind = r.choice(("boulder_a", "boulder_b"))
         g = H(x, y) if z is None else z
         put(kind, look, x, y, g - sink * 0.6 * size, r.uniform(0, 360), (size * r.uniform(0.85, 1.2), size * r.uniform(0.85, 1.2), size * r.uniform(0.8, 1.15)),
-            pitch=r.uniform(-20, 20), roll=r.uniform(-20, 20), collide=size > 0.9, cull=0 if size > 1.2 else 250)
+            pitch=r.uniform(-20, 20), roll=r.uniform(-20, 20), collide=size > 0.7, cull=0 if size > 1.2 else 250)
 
     def bed(x, y, size, look):
         """a flat group of stones, tilted with the ground"""
@@ -136,7 +151,7 @@ def waterfall(meta, H, put):
         yaw = r.uniform(0, 360)
         c, s = math.cos(math.radians(yaw)), math.sin(math.radians(yaw))
         fwd, side = nx_ * c + ny_ * s, -nx_ * s + ny_ * c
-        put(kind, look, x, y, H(x, y) - 0.12 * size, yaw, size, pitch=-math.degrees(math.atan2(fwd, nz_)), roll=math.degrees(math.atan2(side, nz_)), cull=300)
+        put(kind, look, x, y, H(x, y) - 0.12 * size, yaw, size, pitch=-math.degrees(math.atan2(fwd, nz_)), roll=math.degrees(math.atan2(side, nz_)), collide=False, cull=300)
 
     # rubble at the foot: large blocks against the wall, smaller ones towards the water
     for k in range(170):
@@ -168,13 +183,13 @@ def waterfall(meta, H, put):
             (x0, y0), (x1, y1) = pts[k][:2], pts[k + 1][:2]
             d = math.hypot(x1 - x0, y1 - y0) or 1.0
             for side in (-1, 1):
-                for g in range(max(1, int(d * r.uniform(0.6, 1.5)))):
+                for g in range(max(1, int(d * r.uniform(1.2, 2.6)))):
                     o, f = side * (lo + (hi - lo) * r.random() ** 1.5), r.random()
                     x, y = x0 + (x1 - x0) * f - (y1 - y0) / d * o, y0 + (y1 - y0) * f + (x1 - x0) / d * o
                     if r.random() < 0.45:
                         bed(x, y, r.uniform(0.5, 1.1), "wet" if abs(o) < 2.4 else "cliff")
                     else:
-                        stone(x, y, r.choice((0.22, 0.3, 0.4, 0.55, 0.8, 1.2, 1.7)), "wet" if abs(o) < 2.4 else "cliff")
+                        stone(x, y, r.choice((0.22, 0.3, 0.4, 0.55, 0.8, 1.2, 1.7, 2.3)), "wet" if abs(o) < 2.4 else "cliff")
             if r.random() < 0.35:                               # a stone that the water has to go round
                 stone(x0 + r.uniform(-0.8, 0.8), y0 + r.uniform(-0.8, 0.8), r.uniform(0.6, 1.2), "wet", sink=0.35)
 
@@ -189,7 +204,7 @@ def crater(meta, H, put):
         nx, ny, nz = H.normal(x, y, 4.0)
         if nz > 0.88 or math.hypot(x - 940, y - 885) < 16:         # only where the ground is steep; free view for the review camera
             continue
-        kind = r.choice(("lava_cliff", "dolerite_a", "dolerite_b", "ledge"))
+        kind = r.choice(("dolerite_a", "dolerite_a", "dolerite_b", "ledge"))
         s = r.uniform(0.7, 1.6)
         put(kind, "basalt", x - nx * 0.8, y - ny * 0.8, H(x, y) - 1.5 * s, math.degrees(math.atan2(ny, nx)) + FRONT + r.uniform(-20, 20), s,
             pitch=r.uniform(-6, 6), roll=r.uniform(-6, 6), cull=2600)

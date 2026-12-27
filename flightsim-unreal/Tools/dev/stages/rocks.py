@@ -10,7 +10,7 @@ for k, name in enumerate(B.SCANS):
     mesh, mat = B.scan_rock(name, "cliff" if k > 3 else "basalt")
     sx, sy, sz = stage.size(mesh)
     w = max(sx, sy)
-    B.log(f"SCAN {name}: size {(sx, sy, sz)}, box {mesh.get_bounding_box().min} {mesh.get_bounding_box().max}, slots {len(mesh.static_materials)}")
+    B.log(f"SCAN {name}: size {(sx, sy, sz)}, box {mesh.get_bounding_box().min} {mesh.get_bounding_box().max}, slots {len(mesh.static_materials)}, triangles {[mesh.get_num_triangles(q) for q in range(mesh.get_num_lods())]}")
     y += w / 2 + 1
     stage.put(mesh, (0, y, 0), material=mat)
     stage.put(mesh, (0, y, 0 - 0), yaw=90, material=mat).set_actor_location(B.unreal.Vector(3000, y * 100, 0), False, False)

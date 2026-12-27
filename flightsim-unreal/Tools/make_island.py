@@ -412,6 +412,9 @@ h = (h + _crag * (15.0 * _rg - 7.0)).astype(np.float32)
 # buttresses and gullies between them on the upper cone, where the streams are still small
 _bt = np.clip(1 - np.abs(noise(75, 3, seed=663)) * 3.2, -0.6, 1.0)
 h = (h + ss(240, 290, vd) * ss(760, 420, vd) * is_land * 9.0 * _bt * (1 - RELIEF_KEEP)).astype(np.float32)
+# noise finer than two grid cells became a saw blade of single triangles along the rim
+_sm = ss(208, 222, vd) * ss(420, 330, vd)
+h = (h * (1 - _sm) + ndimage.gaussian_filter(h, 1.6) * _sm).astype(np.float32)
 # steep coast: not steeper than the 2.5 m grid can draw. The former step from the sea to 15 m in one cell became a row of teeth
 # (a "fence") seen from the volcano; now a broken slope of 35 to 50 degrees
 _cap = coast_d_in * (0.72 + 0.5 * np.clip(noise(90, 3, seed=664), -0.5, 0.9)) + 0.3

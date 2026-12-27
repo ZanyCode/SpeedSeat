@@ -10,6 +10,7 @@ Re-running rebuilds the map (assets are re-used when they already exist).
 import json
 import math
 import os
+import time
 
 import unreal
 
@@ -326,6 +327,38 @@ struct FGround
     float2 N(Texture2D t, float2 a, float2 ax, float2 ay, float tile) { return t.SampleGrad(S, a / tile, ax / tile, ay / tile).rg * 2 - 1; }
     float3 Mean(Texture2D t) { return max(t.SampleLevel(S, float2(0.5, 0.5), 12).rgb, 0.004); }
     float L(float3 c) { return dot(c, float3(0.3, 0.59, 0.11)); }
+    // colour and normal laid in hexagons, each with its own turn and offset (after Mikkelsen, "Practical Real-Time Hex-Tiling"):
+    // in squares the same dark patches stand in straight rows
+    void Hex(Texture2D T, Texture2D NT, float2 a, float2 ax, float2 ay, float tile, out float3 col, out float2 nor)
+    {
+        float2 uv = a / tile, dx = ax / tile, dy = ay / tile;
+        float2 sk = float2(uv.x * 2.2 - uv.y * 1.27017, uv.y * 2.54034), cell = floor(sk), f = frac(sk);
+        float z = 1 - f.x - f.y, s = z < 0 ? 1 : 0, s2 = 2 * s - 1, sq = 0;
+        float3 b = float3(-z * s2, s - f.y * s2, s - f.x * s2);
+        float2 v[3] = { cell + s, cell + float2(s, 1 - s), cell + float2(1 - s, s) };
+        col = 0; nor = 0;
+        [unroll] for (int k = 0; k < 3; ++k)
+        {
+            float3 h = frac(sin(float3(dot(v[k], float2(127.1, 311.7)), dot(v[k], float2(269.5, 183.3)), dot(v[k], float2(419.2, 371.9)))) * 43758.547);
+            float2 c; sincos(h.z * 6.2831853, c.y, c.x);
+            float2x2 R = float2x2(c.x, -c.y, c.y, c.x);
+            float2 u = mul(R, uv) + h.xy, gx = mul(R, dx), gy = mul(R, dy);
+            float3 t = T.SampleGrad(S, u, gx, gy).rgb;
+            float2 n2 = NT.SampleGrad(S, u, gx, gy).rg * 2 - 1;
+            float q = pow(max(b[k], 0.0), 5) * (0.25 + dot(t, 0.333));
+            col += t * q; nor += mul(n2, R) * q; sq += q;
+        }
+        col /= sq; nor /= sq;
+    }
+    // the cheap version for LOW: two offsets of the same texture, chosen by a slow noise
+    float Pick;
+    float3 Two(Texture2D T, float2 a, float2 ax, float2 ay, float tile)
+    {
+        float k = Pick * 9.0, i = floor(k), f = smoothstep(0.25, 0.75, k - i);
+        float3 c0 = T.SampleGrad(S, a / tile + sin(float2(3.0, 7.0) * i), ax / tile, ay / tile).rgb;
+        float3 c1 = T.SampleGrad(S, a / tile + sin(float2(3.0, 7.0) * (i + 1)), ax / tile, ay / tile).rgb;
+        return lerp(c0, c1, f);
+    }
     // one kind of ground: near size `tile`, a turned and larger copy `far_` that takes over with the distance
     void Add(Texture2D T, Texture2D NT, float w, float tile, float far_, float own, float ns, float rough)
     {
@@ -333,10 +366,11 @@ struct FGround
         float3 mean = Mean(T); float3 a = 1; float2 n = 0;
         float fn = 1 - smoothstep(16.0, 60.0, D), ff = 1 - smoothstep(180.0, 500.0, D);
 #if SSF_LOW
-        if (D < 180.0) { fn = 1 - smoothstep(60.0, 180.0, D); a = lerp(a, C(T, p, px, py, tile).rgb / mean, fn); n = N(NT, p, px, py, tile) * fn; }
+        if (D < 180.0) { fn = 1 - smoothstep(60.0, 180.0, D); a = lerp(a, Two(T, p, px, py, tile) / mean, fn); n = N(NT, p, px, py, tile) * fn; }
 #else
-        if (D < 500.0) { a = lerp(a, C(T, q, qx, qy, far_).rgb / mean, ff); n = mul(N(NT, q, qx, qy, far_), float2x2(0.799, -0.602, 0.602, 0.799)) * ff; }
-        if (D < 60.0) { float3 b = C(T, p, px, py, tile).rgb / mean; a = lerp(a, b * lerp(1.0.xxx, a, 0.35), fn); n = lerp(n, N(NT, p, px, py, tile) + n * 0.4, fn); }
+        float3 hc; float2 hn;
+        if (D < 500.0) { Hex(T, NT, p + 17.0, px, py, far_, hc, hn); a = lerp(a, hc / mean, ff); n = hn * ff; }
+        if (D < 60.0) { Hex(T, NT, p, px, py, tile, hc, hn); hc /= mean; a = lerp(a, hc * lerp(1.0.xxx, a, 0.35), fn); n = lerp(n, hn + n * 0.4, fn); }
 #endif
         a = lerp(1.0.xxx, clamp(a, 0.08, 2.6), Con);
         float wh = w * w * (saturate(L(a) * 0.5) + 0.15);
@@ -362,6 +396,7 @@ float4 m2 = G.C(Macro, q, qx, qy, 431.0);
 float fm = smoothstep(200.0, 800.0, d);                 // the 64 m pattern must not repeat visibly from the air
 m1 = lerp(m1, float4(0.5, 0.5, 0.275, 0.15), fm);
 float big = G.C(Crown, r, rx, ry, 1370.0).r;
+G.Pick = saturate(G.C(Crown, r, rx, ry, 97.0).r);
 
 // ---- how much of which ground
 float wSand = saturate(max(Gc.b, (1.0 - CmA) * saturate((3.0 - wp.z) * 0.7)));
@@ -387,6 +422,15 @@ G.Con = 1;
 G.Add(SoilT, SoilN, max(wSoil, wMud), 2.4, 5.1, 0.35, 0.9, lerp(0.92, 0.38, wMud));
 float3 col = G.SumC / G.SumW; float2 dn = G.SumN / G.SumW; float rough = G.SumR / G.SumW;
 
+// ---- the swamp: wet mud, darker and smooth in the hollows, still water in the deepest
+if (wMud > 0.02)
+{
+    float wetN = 0.55 * G.C(Crown, p, px, py, 23.0).r + 0.45 * G.C(Crown, r, rx, ry, 87.0).r;
+    float low = saturate(1.35 - G.L(col) / G.Lum * 0.55);
+    float wet = smoothstep(0.30, 0.62, wetN) * low * wMud, pool = smoothstep(0.60, 0.72, wetN + 0.12 * (low - 0.7)) * smoothstep(0.5, 0.9, wMud) * smoothstep(0.93, 0.98, Nv.z);
+    col = lerp(col, col * 0.55, wet); col = lerp(col, cm * float3(0.25, 0.27, 0.24), pool * 0.85);
+    rough = lerp(lerp(rough, 0.22, wet), 0.04, pool); dn *= 1 - pool * 0.96;
+}
 // ---- grassland: clumps, hollows and open soil, from the ground up to flying height
 float grassy = open * (1 - wSand);
 float tuft = (0.50 + 1.50 * m1.b) * (0.76 + 0.73 * m2.b);
@@ -781,6 +825,7 @@ float g = exp(-max(V.z, 0.0) * 7.0) * exp((side - 1.0) * 9.0) * smoothstep(150.0
 return float3(1.0, 0.62, 0.34) * g * 0.011 * L;""".replace("VILLAGE", "%.0f, %.0f" % VILLAGE_AT), {"V": n, "C": expr(m, unreal.MaterialExpressionCameraPositionWS, -1000, 750), "L": night_param(m, -1000, 850, "Night")}, x=-500, y=700)
     out(m, op(m, unreal.MaterialExpressionAdd, e, glow, -50, 300), unreal.MaterialProperty.MP_EMISSIVE_COLOR)
     m.set_editor_property("apply_cloud_fogging", True)              # no stars in front of the clouds
+    m.set_editor_property("compute_fog_per_pixel", True)
     finish(m)
     return m
 
@@ -1241,7 +1286,7 @@ float top = Texture2DSampleLevel(M, MSampler, (q.xy + bend) / {CLOUDS['period']}
 float big = Texture3DSampleLevel(V, VSampler, qn / 2300.0, 0).r;
 float small = Texture3DSampleLevel(V, VSampler, qn / 780.0, 0).g;
 float near = saturate(1.0 - KM / 22.0);
-float d = top - H - (1.0 - big) * 0.20 * min(1.0, top * 3.0 + 0.1) - (1.0 - small) * 0.075 * (near * 0.75 + 0.25) + 0.055;"""
+float d = top - H - (1.0 - big) * 0.20 * min(1.0, top * 3.0 + 0.1) - (1.0 - small) * 0.060 * (near * 0.75 + 0.25) + 0.050;"""
 
 
 def cloud_map():
@@ -1308,7 +1353,7 @@ float KM = C.y, MIP = clamp(KM * 0.05, 0.0, 2.0);
 float base = smoothstep(0.0, 0.035, H - (1.0 - small) * 0.02);
 // light of the sky: little at the flat base and deep inside
 float ao = lerp(0.42, 1.0, saturate(H / max(top, 0.10))) * lerp(1.0, 0.72, saturate(d * 4.0));
-return float2(smoothstep(0.0, 0.05, d) * step(0.02, top) * base * smoothstep(72.0, 58.0, KM) * 0.045, ao);""",
+return float2(smoothstep(0.0, 0.07, d) * step(0.02, top) * base * smoothstep(72.0, 58.0, KM) * 0.045, ao);""",
                 {"C": cons, "P": wp, "T": t, "H": (at, "NormAltitudeInLayer"), "V": nv, "M": tm}, "FLOAT2", x=-600)
     out(m, mask(m, dens, "r", -300, 0), unreal.MaterialProperty.MP_SUBSURFACE_COLOR)
     out(m, mask(m, dens, "g", -300, 100), unreal.MaterialProperty.MP_AMBIENT_OCCLUSION)
@@ -1364,7 +1409,7 @@ CIRRUS = """float reach = 8500.0 / (v.z + 0.06);
 float ice = Texture2DSampleLevel(I, ISampler, (cam.xy + v.xy * reach) / 42000.0 + float2(-9.0, 3.0) * -T / 42000.0, clamp(log2(reach / 26000.0), 0.0, 4.0)).r;
 float hs = max(dot(v, D0), 0.0), hm = max(dot(v, D1), 0.0);
 float3 icecol = (HL0 * (0.35 + 0.9 * pow(hs, 6.0)) + HL1 * (0.35 + 0.9 * pow(hm, 6.0))) * 0.24 + A * 0.5;
-float icea = ice * 0.42 * smoothstep(0.02, 0.18, v.z);
+float icea = ice * 0.30 * smoothstep(0.02, 0.18, v.z);
 """
 
 
@@ -1374,7 +1419,8 @@ def high_cloud_material(path, cirrus):
     m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
     m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
     m.set_editor_property("two_sided", True)
-    m.set_editor_property("apply_cloud_fogging", True)              # hidden by the clouds in front
+    m.set_editor_property("apply_cloud_fogging", True)              # hidden by the clouds in front, which only works per pixel
+    m.set_editor_property("compute_fog_per_pixel", True)
     r = hlsl(m, f"""float3 cam = LWCToFloat(C) * 0.01;
 float3 v = normalize(LWCToFloat(P) * 0.01 - cam);
 if (v.z < 0.02) return 0.0.xxxx;
@@ -1403,6 +1449,7 @@ def low_cloud_material(path, cmap, noise3d, cirrus):
     m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
     m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
     m.set_editor_property("two_sided", True)
+    m.set_editor_property("use_translucency_vertex_fog", False)     # the dome is 60 km away: its haze would cover the clouds in front of it
     LAY, BASE, R = CLOUDS["height"], CLOUDS["base"], 6360000.0
     r = hlsl(m, f"""float3 cam = LWCToFloat(C) * 0.01;
 float3 v = normalize(LWCToFloat(P) * 0.01 - cam);
@@ -1759,7 +1806,7 @@ def import_polyhaven(asset_id):
 
 VEG_MESH = os.path.join(TOOLS_OUT, "vegmesh")
 # twig, frond and grass pictures (Tools/make_veg_cards.py) and the tint each gets in its material
-CARD_TINT = {"Fig": (0.78, 0.88, 1.0), "Small": (0.82, 0.88, 0.95), "Feather": (0.85, 0.9, 1.0), "Flame": (1.0, 1.0, 1.0), "Heart": (1.0, 1.0, 1.2),
+CARD_TINT = {"Fig": (0.78, 0.88, 1.0), "Small": (0.82, 0.88, 0.95), "Feather": (0.85, 0.9, 1.0), "Flame": (1.0, 1.0, 1.0), "Heart": (1.0, 0.95, 0.72),
              "Bract": (0.62, 0.55, 0.52), "Mangrove": (0.85, 0.92, 0.9), "Palm": (0.74, 0.86, 0.95), "Fern": (0.9, 1.0, 1.0), "Grass": (1.0, 1.0, 1.0)}
 CARD_DIR = os.path.join(TOOLS_OUT, "veg")
 VEG_HOME = "/Game/Flight/Vegetation/Plants"      # the plants; C++ knows them by "/Flight/Vegetation/" and the name of the mesh
@@ -2116,7 +2163,7 @@ def import_vegetation(mats, grass_map=None, only=None):
         n = card_texture(os.path.join(CARD_DIR, f"T_Card_{name}_N.png"), True, size=1024)
         mat["M_Card" + name] = card_material(f"{mats}/M_Card{name}", d, n, tint, desat=0.28 if name == "Bract" else 0.12, thin=name not in ("Palm", "Fern", "Grass"))
         if name in ("Fig", "Heart"):
-            mat["M_Litter" + name] = card_material(f"{mats}/M_Litter{name}", d, n, (3.4, 1.6, 1.5), 0.33, (0.1, 0.1, 0.05), 0.35)
+            mat["M_Litter" + name] = card_material(f"{mats}/M_Litter{name}", d, n, (2.5, 1.0, 0.85), 0.33, (0.1, 0.1, 0.05), 0.15)
     tc = card_texture(os.path.join(CARD_DIR, "T_TreeCards.png"), size=1024)
     tn = tex(os.path.join(CARD_DIR, "T_TreeCards_N.png"), "/Game/Flight/Textures/Vegetation", srgb=False)
     if tn.get_editor_property("max_texture_size") != 1024 or tn.compression_settings != unreal.TextureCompressionSettings.TC_BC7:
@@ -2229,7 +2276,7 @@ GROUND_COVER = {
                ("SM_GC_Tuft", 6, 1200, 3500, 0.7, 1.2), ("SM_GC_Rosette", 15, 800, 2500, 0.6, 1.4),
                ("SM_Fern", 1, 1500, 4000, 0.3, 0.6), ("SM_GC_Pebbles", 3, 600, 2000, 0.6, 1.3)],
     # the undergrowth: leaf litter, fallen twigs, ferns, taro, philodendron, seedlings and young palms (scans, SCAN_PLANTS)
-    "forest": [("SM_GC_Leaves", 45, 1000, 3000, 0.7, 1.4), ("SM_GC_Twigs", 10, 800, 2500, 0.7, 1.5),
+    "forest": [("SM_GC_Leaves", 13, 1000, 3000, 0.6, 1.7), ("SM_GC_Twigs", 10, 800, 2500, 0.7, 1.5),
                ("SM_Fern", 6, 1500, 4500, 0.7, 1.4), ("SM_GC_Rosette", 12, 800, 2500, 0.8, 1.8),
                ("SM_LadyFern_A", 2, 2500, 6000, 0.8, 1.5), ("SM_LadyFern_D", 5, 2000, 5000, 0.8, 1.6),
                ("SM_Taro_A", 3, 2500, 7000, 0.8, 1.5), ("SM_Taro_C", 2, 2500, 7000, 0.8, 1.6), ("SM_Taro_F", 3, 2500, 7000, 0.8, 1.4),
@@ -2514,6 +2561,9 @@ EUROFIGHTER_LODS = {   # share of the triangles and screen size of LOD 1, 2, ...
 }
 
 
+EUROFIGHTER_TEX = ("T_Ef_Map", "T_Ef_MfdL", "T_Ef_MfdC", "T_Ef_MfdR", "T_Ef_Mirror", "T_Ef_Cockpit", "T_Ef_Cockpit_N", "T_Ef_Cockpit_ORM", "T_Eurofighter_Livery", "T_Eurofighter_Livery_N", "T_Eurofighter_Livery_ORM")
+
+
 def import_eurofighter(mats):
     """Second aircraft (Tools/make_eurofighter_livery.py, make_eurofighter_panel.py, build_eurofighter_cockpit.py, build_eurofighter.py). Does not touch the level."""
     src = os.path.join(TOOLS_OUT, "eurofighter")
@@ -2542,7 +2592,7 @@ def import_eurofighter(mats):
         "M_EfMirror": ef_mirror_material(f"{mats}/M_EfMirror", pic("T_Ef_Mirror"), version=3),
     }
     sme = unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem)
-    n = 0
+    n, held = 0, []
     for f in sorted(os.listdir(src)):
         if not f.endswith(".fbx"):
             continue
@@ -2580,10 +2630,17 @@ def import_eurofighter(mats):
             r.auto_compute_lod_screen_size = False
             r.reduction_settings = [unreal.StaticMeshReductionSettings(1.0, 1.0)] + [unreal.StaticMeshReductionSettings(p, s) for p, s in steps]
             sme.set_lods(mesh, r)
-        EAL.save_loaded_asset(mesh)
+        if not EAL.save_loaded_asset(mesh, False):
+            held.append(mesh)
         log(f"eurofighter: {name} {[mesh.get_num_triangles(k) for k in range(mesh.get_num_lods())]} triangles, {len(mesh.static_materials)} materials")
         n += 1
-    log(f"eurofighter imported: {n} parts")
+    held += [unreal.load_asset(f"{dest}/{t}") for t in EUROFIGHTER_TEX]      # a picture whose save was blocked would count as imported next time
+    for k in range(30):                                             # files held by another editor or game that is loading: later again
+        held = [a for a in held if not EAL.save_loaded_asset(a, False)]
+        if not held:
+            break
+        time.sleep(10)
+    log(f"eurofighter imported: {n} parts" + ("; NOT SAVED, held by another program: " + ", ".join(a.get_name() for a in held) if held else ""))
 
 
 def prop_disc_material(path, version=1):
@@ -3480,7 +3537,7 @@ def stage_scatter(G):
         layer("rainforest emergents", P("SM_Kapok"), 90, RAIN, smin=0.9, smax=1.3, clump=0.0, collide=True, cull=8000),
         layer("rainforest palms", P("SM_Palm_B", "SM_Palm_D"), 1300, RAIN, smin=1.0, smax=1.5, clump=0.5, noise=70, collide=True, tilt=6),
         layer("flame trees", P("SM_FlameTree"), 18, GRASS, smin=0.9, smax=1.3, clump=0.0, collide=True, cull=6000),
-        layer("understory", P("SM_TreeFern_A", "SM_Sapling_A", "SM_Bush_A", "SM_Sapling_A", "SM_Bush_B", "SM_Banana_A", "SM_Sapling_B"), 3200, RAIN, smin=0.8, smax=1.3, cull=900, slope=45),
+        layer("understory", P("SM_TreeFern_A", "SM_Sapling_A", "SM_Bush_A", "SM_Sapling_A", "SM_Bush_B", "SM_Banana_A", "SM_Sapling_B"), 9000, RAIN, smin=0.7, smax=1.4, cull=650, slope=45),
         layer("fallen trees", P("SM_DeadLog"), 160, RAIN, smin=0.7, smax=1.3, cull=400, sink=10, align=0.8),
         layer("cloud forest", P("SM_TreeFern_A", "SM_TreeFern_B"), 2200, CLOUD, smin=0.9, smax=1.6, cull=3000, slope=45, collide=True),
         layer("cloud forest trees", P("SM_RainTree_B"), 900, CLOUD, smin=0.6, smax=0.9, cull=4000, slope=45, collide=True),
