@@ -96,7 +96,14 @@ def state():
         json.dump(s, open(tmp, "w"), indent=1)
         for i in range(100):        # virus scanners and people looking at the file hold it for moments
             try:
-                os.replace(tmp, path)
+                for n in range(40):          # `ssf.py status` or a virus scanner may have the file open for a moment
+                    try:
+                        os.replace(tmp, path)
+                        break
+                    except PermissionError:
+                        if n == 39:
+                            raise
+                        time.sleep(0.05)
                 break
             except PermissionError:
                 if i == 99:
