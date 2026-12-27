@@ -32,6 +32,14 @@ def agl(name, n, e, up, yaw, pitch, fov=70):
     return f"{name}, {n}, {e}, {ground(n, e) + up:.2f}, {yaw}, {pitch}, {fov}"
 
 
+def rel(name, cam, look, fov, north, east, height=0.0, heading=0.0, bank=0.0, last=0.0):
+    """camera and the point it looks at: metres in front of, right of and above the vehicle (Source/SpeedSeatFlight/ShotRun.cpp);
+    last: seconds of driving (jeep, _course and _go) or nose up in degrees (model plane)"""
+    d = [look[i] - cam[i] for i in range(3)]
+    yaw, pitch = math.degrees(math.atan2(d[1], d[0])), math.degrees(math.atan2(d[2], math.hypot(d[0], d[1])))
+    return f"{name}, {cam[0]}, {cam[1]}, {cam[2]}, {yaw:.1f}, {pitch:.1f}, {fov}, {north}, {east}, {height}, {heading}, {bank}, {last}"
+
+
 # area -> (extra command line, lines). Plain strings are absolute views from earlier reviews.
 AREAS = {
     "01_terrain": ("", [
@@ -91,6 +99,28 @@ AREAS = {
         "ef_top_turn,-1500,-2990,420,60,-45,55,-1490,-2973,400,100,55",
         "ef_cockpit,0,0,0,0,0,80,-2400,-3700,350,30,0",
         "ef_cockpit_down,0,0,0,0,-28,80,-2400,-3700,350,30,20"]),
+    "10_jeep": ("-aircraft=jeep", [
+        rel("jeep_front_rel", (3.9, -2.7, 0.55), (0.1, 0.1, 0.05), 50, 650, -1712, heading=90),
+        rel("jeep_side_rel", (0.3, -5.6, 0.7), (0, 0, 0.15), 45, 1100, -1640, heading=20),
+        rel("jeep_rear_rel", (-4.1, 2.5, 1.2), (-0.2, 0, 0.1), 50, 650, -1712, heading=90),
+        rel("jeep_detail_rel", (1.7, -2.6, 0.75), (0.55, -0.4, 0.15), 45, 650, -1712, heading=90),
+        rel("jeep_chase_course_rel", (-6.8, 0, 2.7), (0, 0, 0.8), 72, 650, -1712, heading=90, last=9),
+        rel("jeep_dust_course_rel", (-9.5, -5.5, 1.6), (0, 0, 0.3), 60, 550, -1560, heading=270, last=7),
+        rel("jeep_curve_course_rel", (7.5, 3.2, 0.9), (0, 0, 0.2), 55, 650, -1580, heading=90, last=6),
+        rel("jeep_savanna_go_rel", (-6.8, 0, 2.7), (0, 0, 0.8), 72, 1100, -1640, heading=200, last=7),
+        "jeep_cockpit_course, 0, 0, 0, 0, -8, 80, 650, -1712, 0, 90, 0, 8",
+        "jeep_cockpit_dash, 0, 0, 0, 8, -30, 75, 650, -1712, 0, 90, 0, 0",
+        agl("course_overview", 720, -1790, 16, 118, -9),
+        agl("course_edge", 657.5, -1700, 1.5, 78, -9, 65),
+        agl("course_ramp", 640, -1645, 2.2, 62, -5, 65)]),
+    "10b_modelplane": ("-aircraft=modellflugzeug", [
+        rel("toy_front_wood_stand_rel", (0.34, -0.27, 0.10), (0, 0, 0.0), 45, 0, 0),
+        rel("toy_rear_wood_stand_rel", (-0.36, 0.24, 0.17), (0, 0, 0.0), 45, 0, 0),
+        rel("toy_near_wood_stand_rel", (0.16, -0.15, 0.09), (0.03, 0, 0.01), 45, 0, 0),
+        rel("toy_flight_wood_rel", (0.50, 0.42, -0.04), (0, 0, 0.0), 50, 6, 0, 2.2, bank=-28, last=6),
+        rel("toy_chase_wood_rel", (-0.95, 0, 0.27), (0, 0, 0.09), 78, 10, 0, 1.6, bank=15, last=4),
+        rel("toy_trees_wood_rel", (-1.7, 0.9, -0.3), (0.2, 0, 0.1), 65, 12, 0, 2.6, bank=35, last=3),
+        "toy_cockpit_wood, 0, 0, 0, 0, -3, 90, 6, 0, 1.8, 0, 10, 0"]),
     "11_landmarks": ("", [
         "egg_galleon, -3989, -1466, 35.0, -148, -15.8, 60",
         "egg_lighthouse, 2669, 3414, 68.3, -138, -26.1, 60",

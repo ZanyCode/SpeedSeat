@@ -246,6 +246,12 @@ private:
 	void UpdateShots(float Dt);
 	static bool ParseShot(const FString& Line, FShot& Out);
 	void PlaceShot(const FShot& S);
+	// ShotRun.cpp: jeep and model plane, standing, flying or driving, with the camera fixed to them
+	int32 ShotDriven = 0;
+	float ShotDriveTime(const FShot& S) const;
+	void PlaceShotVehicle(const FShot& S);
+	void RunShotVehicle(const FShot& S, float ToPicture);
+	bool ShotCamera(FMinimalViewInfo& Out) const;
 	/** -bench (FlightBench.cpp): sets up and drives the scenes; true = the rest of the tick runs as in a normal game. */
 	bool UpdateBench(float Dt);
 

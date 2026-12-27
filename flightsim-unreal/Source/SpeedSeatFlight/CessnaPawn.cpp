@@ -1427,6 +1427,7 @@ void ACessnaPawn::PlaceShot(const FShot& S)
 			Model.GearActual = S.Name.Contains(TEXT("_gear")) ? 1.f : 0.f;
 			Model.AirbrakeActual = S.Name.Contains(TEXT("_brake")) ? 1.f : 0.f;
 		}
+		PlaceShotVehicle(S);
 		SyncTransform();
 		SetActorHiddenInGame(false);
 	}
@@ -1448,11 +1449,12 @@ void ACessnaPawn::UpdateShots(float Dt)
 	{
 		PlaceShot(S);
 	}
-	AnimateParts(Dt);
 	ShotTimer += Dt;
 	// -shotsettle=<s>: time before each picture; the first one gets 4 s more
 	static const float SettleArg = []() { float V = 4.f; FParse::Value(FCommandLine::Get(), TEXT("shotsettle="), V); return FMath::Max(V, 0.5f); }();
-	const float Settle = ShotIndex == 0 ? SettleArg + 4.f : SettleArg;
+	const float Settle = (ShotIndex == 0 ? SettleArg + 4.f : SettleArg) + ShotDriveTime(S);
+	RunShotVehicle(S, Settle - ShotTimer);
+	AnimateParts(Dt);
 	// -profilegpu: one ProfileGPU dump per shot into the log, before the timing window so it does not distort it
 	static const bool bProfileGpu = FParse::Param(FCommandLine::Get(), TEXT("profilegpu"));
 	if (bProfileGpu && ShotTimer >= Settle - 2.5f && ShotTimer - Dt < Settle - 2.5f)
@@ -1520,7 +1522,7 @@ void ACessnaPawn::CalcCamera(float DeltaTime, FMinimalViewInfo& Out)
 		Out.FOV = Shots[ShotIndex].Fov;
 		return;
 	}
-	if (NetCheckCamera(Out)) return;
+	if (ShotCamera(Out) || NetCheckCamera(Out)) return;
 	if (Shots.IsValidIndex(ShotIndex))
 	{
 		Out.Location = Shots[ShotIndex].CamUe;
