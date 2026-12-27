@@ -134,6 +134,18 @@ def finish(jid, ok, views):
     os.replace(tmp, os.path.join(D, f"out_{jid}.json"))
     if os.path.exists(os.path.join(D, "busy")):
         os.remove(os.path.join(D, "busy"))
+    unreal.SystemLibrary.collect_garbage()
+    if committed() > 10:        # a long life with many meshes: the next job gets a fresh editor
+        open(os.path.join(D, "stop"), "w").close()
+
+
+def committed():
+    """GB this editor has reserved"""
+    m = (ctypes.c_size_t * 10)()
+    k = ctypes.windll.kernel32
+    k.GetCurrentProcess.restype = ctypes.c_void_p
+    k.K32GetProcessMemoryInfo(ctypes.c_void_p(k.GetCurrentProcess()), ctypes.byref(m), ctypes.sizeof(m))
+    return m[7] / 2**30       # PagefileUsage (cb and PageFaultCount share the first 8 bytes)
 
 
 def host_alive():

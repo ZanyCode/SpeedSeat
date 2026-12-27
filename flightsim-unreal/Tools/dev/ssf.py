@@ -22,6 +22,7 @@ runs with -telemetryport=20999 (the motion seat never moves) and its own setting
 import argparse
 import contextlib
 import csv
+import ctypes
 import glob
 import json
 import msvcrt
@@ -39,7 +40,7 @@ WORK = os.path.join(PROJECT, "Saved", "Overhaul")
 QUEUE = os.path.join(WORK, "queue")
 TIMINGS = os.path.join(WORK, "timings.csv")
 SLOTS = int(os.environ.get("SSF_SLOTS", "3"))
-PATIENCE = 600      # s a job that needs the PC alone lets others pass, before the places are kept empty for it
+PATIENCE = 3600     # s a job that needs the PC alone lets others pass, before the places are kept empty for it
 AGENT = os.environ.get("SSF_AGENT", "lead")
 UE = os.environ.get("UE_ROOT") or next(
     (p for p in (r"D:\unrealengine\UE_5.9", r"E:\Epic Games\UE_5.9", r"C:\Program Files\Epic Games\UE_5.9") if os.path.isdir(p)), "")
@@ -109,6 +110,21 @@ def note(kind, what, waited, ran, ok):
         w.writerow([time.strftime("%Y-%m-%d %H:%M:%S"), AGENT, kind, what, round(waited), round(ran), int(bool(ok))])
 
 
+def free_commit():
+    """GB that Windows can still promise to programs (memory plus page file); at 0 every program on the PC fails"""
+    m = (ctypes.c_ulonglong * 8)()
+    ctypes.cast(m, ctypes.POINTER(ctypes.c_ulong))[0] = 64
+    ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(m))
+    return m[4] / 2**30
+
+
+def room(what, running):
+    """is there a place for one more editor or game? Games are short and mostly use the graphics card, so one may run on top"""
+    n = len([r for r in running if not r["what"].startswith("compile")])
+    game = what.startswith(("shots", "run"))
+    return n == 0 or n < SLOTS + game and free_commit() > (8 if game else 14)
+
+
 def acquire(what, alone=False):
     """wait for a place; a job that needs the PC alone gets it after PATIENCE at the latest"""
     me = {"pid": os.getpid(), "agent": AGENT, "what": what, "alone": alone, "since": time.time() - (3600 if AGENT == "lead" else 0)}
@@ -125,7 +141,7 @@ def acquire(what, alone=False):
             elif what.startswith("compile"):
                 free = not any(r["what"].startswith("compile") or r["alone"] for r in running)
             else:
-                free = len([r for r in running if not r["what"].startswith("compile")]) < SLOTS and not compiling and not any(r["alone"] for r in running) and not any(w["alone"] and time.time() - w["since"] > PATIENCE or w["what"] == "compile" for w in before)
+                free = room(what, running) and not compiling and not any(r["alone"] for r in running) and not any(w["alone"] and time.time() - w["since"] > PATIENCE or w["what"] == "compile" for w in before)
             if free:
                 s["waiting"] = [w for w in s["waiting"] if w["pid"] != me["pid"]]
                 s["running"].append(me)
@@ -314,7 +330,7 @@ def studio_host():
                 idle = time.time()
                 continue
             with state() as s:
-                wanted = any(w["alone"] and time.time() - w["since"] > PATIENCE for w in s["waiting"]) or (len(s["waiting"]) > 0 and time.time() - idle > 40)
+                wanted = any(w["alone"] and time.time() - w["since"] > PATIENCE for w in s["waiting"]) or (len(s["waiting"]) > 0 and time.time() - idle > 20)
             if wanted or time.time() - idle > 900 or os.path.exists(os.path.join(d, "stop")):
                 break
         open(os.path.join(d, "stop"), "w").close()      # the studio quits by itself; an editor that is killed while it draws can hang in the driver
@@ -587,7 +603,8 @@ def cmd_budget(a):
         return 1
     d = json.load(open(res))
     bad = judge(d)
-    short = lambda p: p.split(".")[-1]
+    names = [p.split(".")[-1] for g in ("meshes", "materials", "textures") for p in d[g]]
+    short = lambda p: p.split(".")[-1] if names.count(p.split(".")[-1]) < 2 else p.split("/")[-2] + "/" + p.split(".")[-1]
     lines = []
     M = sorted(d["meshes"].items(), key=lambda kv: -kv[1]["tris"][0] * max(1, (kv[1]["use"] or [0, 1])[1]))
     lines.append(f"{'mesh':34s} {'triangles per LOD':34s} {'size m':>6s} mats  parts instances(Niedrig) shadow  what breaks the budget")
