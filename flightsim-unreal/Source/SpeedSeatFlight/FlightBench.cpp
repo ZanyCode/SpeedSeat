@@ -154,7 +154,7 @@ bool FFlightBench::Frame(double Real)
 	if (SceneTime > S.Settle)
 	{
 		// a region per scene for Unreal Insights (-trace=...)
-		if (Times.Num() == 0) TRACE_BEGIN_REGION(*FString::Printf(TEXT("%s %s"), PresetName(Preset), *S.Name));
+		if (Times.Num() == 0) { TRACE_BEGIN_REGION(*FString::Printf(TEXT("%s %s"), PresetName(Preset), *S.Name)); }
 		Times.Add(float(Real));
 		Sum.Time += Real;
 		Sum.Game += FPlatformTime::ToMilliseconds(GGameThreadTime);
