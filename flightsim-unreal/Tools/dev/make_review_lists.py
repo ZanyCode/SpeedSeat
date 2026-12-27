@@ -115,7 +115,11 @@ AREAS = {
         "jeep_cockpit_dash, 0, 0, 0, 8, -30, 75, 650, -1712, 0, 90, 0, 0",
         agl("course_overview", 720, -1790, 16, 118, -9),
         agl("course_edge", 657.5, -1700, 1.5, 78, -9, 65),
-        agl("course_ramp", 640, -1645, 2.2, 62, -5, 65)]),
+        agl("course_ramp", 640, -1645, 2.2, 62, -5, 65),
+        agl("course_overview2", 735, -1775, 78, 135, -23, 62),
+        agl("course_start", 646, -1722, 1.8, 84, -1, 75),
+        agl("course_ruts", 650.4, -1670, 0.9, 88, -9, 65),
+        agl("course_curve", 636, -1545, 2.0, 118, 0, 72)]),
     "10b_modelplane": ("-aircraft=modellflugzeug", [
         rel("toy_front_wood_stand_rel", (0.34, -0.27, 0.10), (0, 0, 0.0), 45, 0, 0),
         rel("toy_rear_wood_stand_rel", (-0.36, 0.24, 0.17), (0, 0, 0.0), 45, 0, 0),

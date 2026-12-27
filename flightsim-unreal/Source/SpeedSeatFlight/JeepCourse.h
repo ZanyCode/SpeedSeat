@@ -28,6 +28,8 @@ public:
 	static constexpr float StartHeadingDeg = 90.f;
 	/** Trees stay off the whole course, grass only off what is built (UE, cm). */
 	static bool KeepsClear(const FVector& Ue, bool bTree);
+	/** How far the visible ground lies above (+) the one the wheels roll on: ruts and lumps (UE, cm). */
+	static float SeenAbove(const FVector& Ue);
 
 private:
 	UPROPERTY(VisibleAnywhere) TObjectPtr<USceneComponent> Root;
@@ -50,6 +52,10 @@ private:
 	bool TraceLandscape(const FVector& Ue, float& HeightM) const;
 	void SampleLook();
 	void BuildLookTile(int32 I0, int32 J0, class UMaterialInterface* Mat);
+	/** The track with its ruts; the tiles leave it out. */
+	void BuildStrip(class UMaterialInterface* Mat);
+	void ShowMesh(const TArray<struct FMeshDescription>& Desc, const float* Sizes, const FVector& Origin, class UMaterialInterface* Mat);
+	class UHierarchicalInstancedStaticMeshComponent* Swarm(const FString& Path, float Reach);
 	void PlaceProps();
 	void Dress();
 	UPROPERTY(Transient) TArray<TObjectPtr<class UStaticMesh>> LookMeshes;

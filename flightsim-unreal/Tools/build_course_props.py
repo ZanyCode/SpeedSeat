@@ -1,9 +1,10 @@
-"""Loose things of the jeep course: gravel, stones, clods of earth and the painted tyre stacks -> Tools/out/course/SM_Course_*.fbx
+"""Everything that stands and lies at the jeep course: gravel, stones, clods, tyre stacks and walls, gate, arrow board, fence, banners,
+flags, marshal post -> Tools/out/course/SM_Course_*.fbx
 
     blender -b -P Tools/build_course_props.py [-- --render]
 
 Origin on the ground, 1 unit = 1 m. Vertex colour = colour with baked shade; its alpha = how much of the course's earth sticks to it.
-UV = box projection, one repeat per metre. Import: Content/Python/import_course.py.
+UV = box projection, one repeat per metre; timber and signs have the UVs of T_Course_Wood and T_Course_Signs (make_course_textures.py). Import: Content/Python/import_course.py.
 """
 import math
 import os
@@ -27,12 +28,14 @@ def sstep(a, b, x):
 
 class Part:
     def __init__(self, name):
-        self.name, self.bm = name, bmesh.new()
+        self.name, self.bm, self.slots = name, bmesh.new(), []
         self.col = self.bm.loops.layers.float_color.new("Col")
         self.uv = self.bm.loops.layers.uv.new("UVMap")
 
-    def add(self, verts, faces, color, smooth):
-        """color(co, normal) -> r, g, b, earth; smooth: for all faces or for each"""
+    def add(self, verts, faces, color, smooth, slot="M_CourseLoose", uvs=None):
+        """color(co, normal) -> r, g, b, earth; smooth: for all faces or for each; uvs: for each corner of each face"""
+        if slot not in self.slots:
+            self.slots.append(slot)
         v = [self.bm.verts.new(p) for p in verts]
         for k, f in enumerate(faces):
             try:
@@ -40,6 +43,10 @@ class Part:
             except ValueError:
                 continue
             face.smooth = smooth if isinstance(smooth, bool) else smooth[k]
+            face.material_index = self.slots.index(slot)
+            if uvs:
+                for lp, q in zip(face.loops, uvs[k]):
+                    lp[self.uv].uv = q
             face.normal_update()
         self.bm.verts.index_update()
         for x in v:
@@ -48,6 +55,8 @@ class Part:
             for lp in x.link_loops:
                 n = x.normal if lp.face.smooth else lp.face.normal
                 lp[self.col] = color(x.co, n)
+                if uvs:
+                    continue
                 a = [abs(k) for k in lp.face.normal]
                 k = a.index(max(a))
                 lp[self.uv].uv = (x.co.y, x.co.z) if k == 0 else (x.co.x, x.co.z) if k == 1 else (x.co.x, x.co.y)
@@ -90,7 +99,8 @@ class Part:
         self.bm.to_mesh(me)
         ob = bpy.data.objects.new(self.name, me)
         bpy.context.scene.collection.objects.link(ob)
-        me.materials.append(mat())
+        for s in self.slots:
+            me.materials.append(mat(s))
         me.color_attributes.active_color = me.color_attributes["Col"]
         me.color_attributes.render_color_index = 0
         for x in bpy.context.selected_objects:
@@ -103,17 +113,25 @@ class Part:
         ob.location = at
 
 
-def mat():
-    m = bpy.data.materials.get("M_CourseLoose")
+def mat(name="M_CourseLoose"):
+    m = bpy.data.materials.get(name)
     if m:
         return m
-    m = bpy.data.materials.new("M_CourseLoose")
+    m = bpy.data.materials.new(name)
     m.use_nodes = True
     vc = m.node_tree.nodes.new("ShaderNodeVertexColor")
     vc.layer_name = "Col"
     b = next(n for n in m.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
     b.inputs["Roughness"].default_value = .95
     m.node_tree.links.new(vc.outputs["Color"], b.inputs["Base Color"])
+    if name != "M_CourseLoose":
+        t = m.node_tree.nodes.new("ShaderNodeTexImage")
+        t.image = bpy.data.images.load(os.path.join(OUT, "T_Course_Wood.png" if name == "M_CourseWood" else "T_Course_Signs.png"))
+        x = m.node_tree.nodes.new("ShaderNodeVectorMath")
+        x.operation = "MULTIPLY"
+        m.node_tree.links.new(vc.outputs["Color"], x.inputs[0])
+        m.node_tree.links.new(t.outputs["Color"], x.inputs[1])
+        m.node_tree.links.new(x.outputs[0], b.inputs["Base Color"])
     return m
 
 
@@ -205,9 +223,301 @@ for name, stack, x in (("A", (None, WHITE, None), 8), ("B", (RED, WHITE, RED), 9
         p.rock((.40 * math.cos(a), .40 * math.sin(a), -.02), r2.uniform(.06, .15), EARTH, 2, .5, .6, True, .38, 1.0, 400 + i)
     p.finish((x, 0, 0))
 
+# ---- the venue. Fronts look to -Y, along the way is +X; the driver comes from -X
+def dirty(z, n):
+    """earth thrown up from below and dust lying on top"""
+    return max(0.0, min(1.0, .75 * (1 - sstep(.0, .9, z)) + .25 * max(n.z, 0) + .08))
+
+
+def pole(p, pts, r0, r1, seed, tint=1.0, seg=10, caps=True):
+    """round timber through pts: the grain runs along it, each pole shows another piece of the wood"""
+    pts = [Vector(q) for q in pts]
+    n, rs = len(pts), random.Random(seed)
+    u0, v0, off = rs.random(), rs.random(), Vector((seed * 1.7, seed * .3, 0))
+    vs, dist = [], [0.0]
+    for a, b in zip(pts, pts[1:]):
+        dist.append(dist[-1] + (b - a).length)
+    side = None
+    for i, q in enumerate(pts):
+        t = (pts[min(i + 1, n - 1)] - pts[max(i - 1, 0)]).normalized()
+        side = (side - t * side.dot(t)).normalized() if side else t.orthogonal().normalized()
+        up = t.cross(side)
+        r = r0 + (r1 - r0) * dist[i] / dist[-1]
+        for k in range(seg):
+            a = 2 * math.pi * k / seg
+            rr = r * (1 + .07 * noise.noise(Vector((math.cos(a), math.sin(a), dist[i] * 1.3)) + off))
+            vs.append(q + (side * math.cos(a) + up * math.sin(a)) * rr)
+    round_ = max(1, round(2 * math.pi * r0 / .6 * 2)) / 2      # whole half turns of the texture, so that its seam falls on itself for thick poles
+    fs, uv = [], []
+    for i in range(n - 1):
+        for k in range(seg):
+            fs.append((i * seg + k, i * seg + (k + 1) % seg, (i + 1) * seg + (k + 1) % seg, (i + 1) * seg + k))
+            a, b, c, d = u0 + k / seg * round_, u0 + (k + 1) / seg * round_, v0 + dist[i] / 1.4, v0 + dist[i + 1] / 1.4
+            uv.append(((a, c), (b, c), (b, d), (a, d)))
+    if caps:
+        for i, order in ((0, -1), (n - 1, 1)):
+            fs.append(tuple(i * seg + k for k in range(seg))[::order])
+            uv.append(tuple((u0 + .08 * math.cos(6.283 * k / seg), v0 + .03 * math.sin(6.283 * k / seg)) for k in range(seg))[::order])
+
+    def color(co, nn):
+        g = tint * (1 + .12 * noise.noise(co * 1.1 + off))
+        return (g, g * .985, g * .96, dirty(co.z, nn))
+    p.add(vs, fs, color, [len(f) == 4 and seg > 4 for f in fs], "M_CourseWood", uv)
+
+
+def board(p, lo, hi, seed, tint=1.0, m=None):
+    """sawn timber between two corners, the grain along its longest side"""
+    rs = random.Random(seed)
+    u0, v0 = rs.random(), rs.random()
+    d = [hi[i] - lo[i] for i in range(3)]
+    ax = d.index(max(d))
+    vs = [Vector((hi[0] if i & 1 else lo[0], hi[1] if i & 2 else lo[1], hi[2] if i & 4 else lo[2])) for i in range(8)]
+    fs = [(0, 4, 6, 2), (1, 3, 7, 5), (0, 1, 5, 4), (2, 6, 7, 3), (0, 2, 3, 1), (4, 5, 7, 6)]
+    uv = []
+    for k, f in enumerate(fs):
+        ot = [i for i in range(3) if i != ax and i != k // 2] or [0]
+        if k // 2 == ax:
+            ot = [i for i in range(3) if i != ax]
+            uv.append(tuple((u0 + vs[i][ot[0]] / .6, v0 + vs[i][ot[1]] / 1.4) for i in f))
+        else:
+            uv.append(tuple((u0 + k * .13 + vs[i][ot[0]] / .6, v0 + vs[i][ax] / 1.4) for i in f))
+    if m:
+        vs = [m @ v for v in vs]
+    p.add(vs, fs, lambda co, n: (tint * (.85 if n.z < -.5 else 1),) * 3 + (dirty(co.z, n),), False, "M_CourseWood", uv)
+
+
+def cloth(p, a, b, c, rect, nu=8, nv=4, bulge=.03, seed=0, back=(512, 640, 512, 128), eyes=0.0, thick=.004, shade=1.0):
+    """a printed sheet: a = lower left as read, b = lower right, c = upper left; rect in pixels of T_Course_Signs; the back is plain canvas"""
+    a, b, c = Vector(a), Vector(b), Vector(c)
+    n = (b - a).cross(c - a).normalized()       # towards the reader
+    off = Vector((seed * 2.3, seed, 0))
+    for face, r in ((1, rect), (-1, back)):
+        vs = []
+        for j in range(nv + 1):
+            for i in range(nu + 1):
+                s, t = i / nu, j / nv
+                q = a + (b - a) * s + (c - a) * t
+                w = math.sin(math.pi * s) ** .5 * (.4 + .6 * math.sin(math.pi * t)) if bulge else 0
+                q += n * (bulge * w * (noise.noise(q * 1.6 + off) * 1.6 + .5 * math.sin(s * 9 + t * 3 + seed)) + thick * face)
+                if eyes:      # hangs through between its eyelets
+                    q.z -= eyes * abs(math.sin(math.pi * s * 5)) * t * t
+                vs.append(q)
+        fs, uv = [], []
+        for j in range(nv):
+            for i in range(nu):
+                f = (j * (nu + 1) + i, j * (nu + 1) + i + 1, (j + 1) * (nu + 1) + i + 1, (j + 1) * (nu + 1) + i)
+                fs.append(f[::face])
+                pad = 3
+                q = [((r[0] + pad + (r[2] - 2 * pad) * x / nu) / 2048, 1 - (r[1] + r[3] - pad - (r[3] - 2 * pad) * y / nv) / 1024) for x, y in ((i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1))]
+                uv.append(tuple(q[::face]))
+        p.add(vs, fs, lambda co, nn: (shade, shade, shade, .55 * dirty(co.z, nn)), True, "M_CourseSign", uv)
+
+
+ROPE, STEEL = (.33, .25, .15), (.16, .15, .14)
+
+
+def lashing(p, at, axis, r, turns=5, wide=.026, tint=ROPE, seg=12):
+    at, axis = Vector(at), Vector(axis).normalized()
+    s = axis.orthogonal().normalized()
+    t = axis.cross(s)
+    for k in range(turns):
+        mid = at + axis * wide * (k - (turns - 1) / 2)
+        vs, fs = [], []
+        for i in range(seg):
+            a = 2 * math.pi * i / seg
+            d = s * math.cos(a) + t * math.sin(a)
+            for j, (x, y) in enumerate(((-.5, 0), (0, .55), (.5, 0))):
+                vs.append(mid + axis * wide * x * .98 + d * (r + wide * y))
+        for i in range(seg):
+            for j in range(2):
+                fs.append((i * 3 + j, ((i + 1) % seg) * 3 + j, ((i + 1) % seg) * 3 + j + 1, i * 3 + j + 1))
+        p.add(vs, fs, lambda co, n: tuple(c * (1 + .2 * noise.noise(co * 30)) for c in tint) + (.15,), True)
+
+
+def bags(p, at, n, seed, row=.42):
+    """sandbags in two layers round a foot"""
+    rs = random.Random(seed)
+    for k in range(n):
+        a = 2 * math.pi * k / n + rs.uniform(-.15, .15)
+        x, y = at[0] + row * math.cos(a), at[1] + row * math.sin(a)
+        vs, fs, S, R = [], [], 8, 6
+        m = Matrix.Translation((x, y, .08 + rs.uniform(-.015, .01))) @ Matrix.Rotation(a + math.pi / 2 + rs.uniform(-.25, .25), 4, "Z")
+        for i in range(S + 1):
+            s = i / S * 2 - 1
+            w = (1 - abs(s) ** 3.5) ** .5 * .92 + .08
+            for j in range(R):
+                b = 2 * math.pi * j / R
+                q = Vector((s * .27, .145 * w * math.cos(b), .085 * w * math.sin(b)))
+                vs.append(m @ (q * (1 + .08 * noise.noise(q * 9 + Vector((k, seed, 0))))))
+        for i in range(S):
+            for j in range(R):
+                fs.append((i * R + j, (i + 1) * R + j, (i + 1) * R + (j + 1) % R, i * R + (j + 1) % R))
+        t = rs.uniform(.85, 1.1)
+        p.add(vs, fs, lambda co, nn: (.40 * t * (.65 + .35 * max(nn.z, 0)), .33 * t * (.65 + .35 * max(nn.z, 0)), .22 * t * (.65 + .35 * max(nn.z, 0)), .35), True)
+
+
+def line(a, b, n, wob=0.0, seed=0):
+    a, b = Vector(a), Vector(b)
+    off = Vector((seed * 3.1, seed, 1))
+    return [a.lerp(b, k / n) + Vector((noise.noise(Vector((k * .7, 0, 0)) + off), noise.noise(Vector((0, k * .7, 5)) + off), 0)) * wob for k in range(n + 1)]
+
+
+# the gate stands across the way (its opening along Y), as the driver comes from -X
+p = Part("SM_Course_Gate")
+for s in (1, -1):
+    y = 7.2 * s
+    pole(p, line((0, y, -1.0), (.02, y - .02 * s, 5.75), 12, .03, 3 + s), .165, .135, 11 + s, 1.0, 16)
+    # braces end beside the post under a lashing, not inside it
+    for x in (1, -1):
+        foot, top = Vector((1.55 * x, y + .25 * s, -.5)), Vector((.13 * x, y + .14 * s, 3.25))
+        pole(p, line(foot, top + (top - foot).normalized() * .22, 7, .02, 20 + x + 5 * s), .085, .070, 30 + x + 5 * s, .93, 10)
+    lashing(p, (.0, y + .06 * s, 3.22), (0, 0, 1), .235, 7)
+    lashing(p, (.0, y, 5.36), (0, 0, 1), .172, 6)
+    lashing(p, (.0, y, 3.70), (0, 0, 1), .170, 4)
+    bags(p, (0, y), 7, 5 + s, .46)
+    for z in (3.86, 5.18):
+        pole(p, [(0, 3.02 * s, z), (0, 7.1 * s, z + .04)], .010, .010, 50, .35, 5, False)
+pole(p, line((.21, -7.7, 5.36), (.21, 7.7, 5.40), 14, .035, 9), .115, .100, 41, .97, 12)
+pole(p, line((.19, -7.4, 3.70), (.19, 7.4, 3.68), 12, .03, 10), .070, .062, 42, .9, 10)
+cloth(p, (0, 3.0, 3.82), (0, -3.0, 3.82), (0, 3.0, 5.27), (0, 0, 1024, 256), 24, 6, .045, 1, (1024, 0, 1024, 256), .05)
+# pennants from the gate's beam, left and right of the banner
+for s in (1, -1):
+    for k in range(7):
+        y, r_ = s * (3.45 + .5 * k), (0, 384, 80, 128) if k % 3 == 0 else (512, 384, 80, 128) if k % 3 == 1 else (1536, 384, 80, 128)
+        cloth(p, (.02, y + .17, 4.62 - .05 * (k % 2)), (.02, y - .17, 4.62 - .05 * (k % 2)), (.02, y + .17, 5.15), r_, 2, 3, .05, 60 + k + s, r_)
+p.finish((20, 0, 0))
+
+p = Part("SM_Course_Arrow")            # read from -X, points to the right (-Y)
+for s in (1, -1):
+    pole(p, line((.075, s * .78, -.6), (.075 + .02 * s, s * .78, 1.86), 6, .012, 3 + s), .055, .048, 70 + s, 1, 10)
+for k in range(3):
+    z = .755 + .318 * k
+    y0, y1 = -1.0 + .02 * (k % 2), 1.0 - .015 * k
+    board(p, (-.004, y0, z), (.024, y1, z + .306), 80 + k, .95)
+    q0, q1 = 512 + 256 * (2 - k) / 3, 256 / 3
+    cloth(p, (-.0045, y1, z + .003), (-.0045, y0, z + .003), (-.0045, y1, z + .303), (0, q0, 512, q1), 1, 1, 0, 0, (0, q0, 512, q1), 0, .0015)
+for s in (1, -1):
+    for k in range(3):
+        for z in (.83, .98):
+            p.rock((-.012, s * .78, z + .318 * k - .008), .022, STEEL, 1, .8, 0, True, 0, .1, 3)
+p.finish((20, 12, 0))
+
+p = Part("SM_Course_Fence")            # 4 m along +X: a post and two rails that lie on the next post
+pole(p, line((0, .0, -.7), (.015, .01, 1.22), 4, .015, 1), .070, .060, 90, .95, 10)
+pole(p, line((2.0, .02, -.7), (1.985, .0, 1.12), 4, .015, 2), .058, .050, 91, .9, 9)
+for k, z in enumerate((.48, 1.02)):
+    pole(p, line((-.14, -.10 - .012 * k, z + .02 * k), (4.16, -.10 + .012 * k, z - .015), 8, .035, 5 + k), .048, .040, 92 + k, 1.02 - .05 * k, 8)
+    lashing(p, (0, -.035, z + .01 * k), (0, 0, 1), .098, 3, .022, seg=9)
+p.finish((20, 20, 0))
+
+for i in range(4):
+    p = Part(f"SM_Course_Banner_{i + 1}")
+    cloth(p, (.42, -.165, .26), (3.58, -.165, .26), (.42, -.165, 1.05), (i * 512, 256, 512, 128), 14, 4, .035, i + 3, eyes=.03)
+    for x in (.42, 1.21, 2.0, 2.79, 3.58):
+        pole(p, [(x, -.160, 1.045), (x, -.10, 1.075)], .006, .006, 5, 1.2, 4, False)
+    p.finish((20, 23 + i * 2, 0))
+
+for i, at in enumerate(((0, 384, 512, 128), (512, 384, 512, 128))):
+    p = Part(f"SM_Course_Flag_{i + 1}")
+    pole(p, line((0, 0, -.6), (0, 0, 3.0), 5, .012, i) + [Vector((.05, 0, 3.30)), Vector((.17, 0, 3.52)), Vector((.36, 0, 3.62))], .026, .010, 110 + i, .55, 7)
+    # the flag is printed lying: its left end is at the top
+    nu, nv, r_ = 14, 4, at
+    vs = []
+    for a in range(nu + 1):
+        t = a / nu
+        z = 3.50 - 2.7 * t
+        x0 = .03 + .10 * sstep(3.0, 3.5, z)
+        wide = .74 * (1 - .10 * t) * sstep(-.35, .10, t) - .18 * sstep(.85, 1, t)
+        for b in range(nv + 1):
+            q = b / nv
+            vs.append(Vector((x0 + wide * q, .10 * q * math.sin(3.2 * q + 4.4 * t + i * 2) + .012, z + .10 * q - .16 * q * sstep(.8, 1, t) * -1)))
+    fs, uv = [], []
+    for a in range(nu):
+        for b in range(nv):
+            f = (a * (nv + 1) + b, (a + 1) * (nv + 1) + b, (a + 1) * (nv + 1) + b + 1, a * (nv + 1) + b + 1)
+            q = [((r_[0] + 3 + (r_[2] - 6) * x / nu) / 2048, 1 - (r_[1] + 3 + (r_[3] - 6) * y / nv) / 1024) for x, y in ((a, b), (a + 1, b), (a + 1, b + 1), (a, b + 1))]
+            fs.append(f)
+            uv.append(tuple(q))
+    plain = lambda co, n: (1, 1, 1, .12)      # noqa: E731
+    p.add(vs, fs, plain, True, "M_CourseSign", uv)
+    p.add([v + Vector((0, .004, 0)) for v in vs], [f[::-1] for f in fs], plain, True, "M_CourseSign", [u[::-1] for u in uv])
+    p.finish((20 + 2 * i, 32, 0))
+
+
+def light_tyre(p, m, paint, seed):
+    """for the walls: the tread is only hinted at; 640 triangles"""
+    N, ring = 20, [(.22, -.085), (.262, -.112), (.325, -.108), (.356, -.070), (.356, .070), (.325, .108), (.262, .112), (.22, .085)]
+    off = Vector((seed * 3.7, seed, 0))
+    vs, info = [], {}
+    for i in range(N * 2):
+        a = math.pi * i / N
+        for j, (r, y) in enumerate(ring):
+            rr = r - (.012 if i % 2 and j in (3, 4) else 0)
+            q = Vector((rr * math.cos(a), y, rr * math.sin(a)))
+            v = m @ q
+            vs.append(v)
+            info[tuple(round(c, 5) for c in v)] = (q, r)
+    R = len(ring)
+    fs = [(i * R + j, i * R + (j + 1) % R, ((i + 1) % (2 * N)) * R + (j + 1) % R, ((i + 1) % (2 * N)) * R + j) for i in range(2 * N) for j in range(R)]
+
+    def color(co, n):
+        q, r = info[tuple(round(c, 5) for c in co)]
+        rubber = Vector((.042, .040, .038)) * (1 + .5 * noise.noise(q * 14 + off))
+        c = rubber
+        if paint:
+            left = sstep(-.30, .05, .18 + .55 * noise.noise(q * 4.5 + off) + .3 * noise.noise(q * 15 + off)) * sstep(.21, .25, r)
+            c = rubber.lerp(Vector(paint) * (.85 + .2 * noise.noise(q * 9 + off)), left)
+        ao = .4 if r < .25 else 1.0
+        return (c.x * ao, c.y * ao, c.z * ao, max(0.0, min(1.0, .10 + .30 * noise.noise(q * 5 + off) + .30 * max(n.z, 0) + .45 * sstep(.30, .0, co.z))))
+    p.add(vs, fs, color, True)
+
+
+p = Part("SM_Course_TyreWall")         # 2.3 m along +X, two and three high, tied together
+r3 = random.Random(12)
+for c in range(3):
+    for l in range(3 if c != 1 else 2):
+        paint = (RED, WHITE)[(c + l) % 2] if (c + l) % 5 != 3 else None
+        m = Matrix.Translation((-.78 + .77 * c + r3.uniform(-.02, .02), r3.uniform(-.05, .05), .10 + .222 * l)) @ Matrix.Rotation(rad(r3.uniform(-2, 2)), 4, "X") @ Matrix.Rotation(r3.uniform(0, 6.3), 4, "Z") @ UPM
+        light_tyre(p, m, paint, c * 3 + l)
+# one lies across the lower column
+light_tyre(p, Matrix.Translation((.02, -.03, .53)) @ Matrix.Rotation(rad(9), 4, "Y") @ UPM, None, 14)
+for i in range(14):
+    a = i / 14 * 6.283
+    p.rock((1.12 * math.cos(a), .40 * math.sin(a), -.02), r3.uniform(.08, .18), EARTH, 2, .5, .6, True, .38, 1.0, 700 + i)
+p.finish((20, 36, 0))
+
+p = Part("SM_Course_Post")             # marshal post: a stand of timber with a striped canvas roof, front to -Y
+Q = 1.05
+for x in (-Q, Q):
+    for y in (-Q, Q):
+        pole(p, line((x, y, -.8), (x * .99, y * .99, 3.02 if y < 0 else 2.72), 6, .015, x * 3 + y), .070, .056, 130 + int(x * 2 + y * 5), .95, 10)
+    pole(p, line((x, -Q - .15, .82), (x, Q + .15, .82), 3, .01, 7), .055, .050, 140 + int(x), .9, 8)
+    pole(p, line((x * 1.03, -Q - .1, 1.92), (x * 1.03, Q + .1, 1.92), 3, .02, 8), .040, .036, 142 + int(x), 1, 8)
+    pole(p, line((x * .96, -Q, .10), (x * .96, Q, .78), 3, .01, 9), .038, .034, 144 + int(x), .85, 8)
+for k in range(9):
+    y = -Q - .06 + .237 * k
+    board(p, (-Q - .14 + .02 * (k % 3), y, .875), (Q + .13 - .015 * (k % 2), y + .218, .905), 150 + k, .92 + .05 * (k % 3))
+pole(p, line((-Q - .15, -Q - .05, 1.95), (Q + .15, -Q - .05, 1.93), 5, .02, 3), .042, .036, 160, 1, 8)
+pole(p, line((-Q - .2, -Q, 2.98), (Q + .2, -Q, 2.98), 4, .01, 4), .040, .036, 161, .95, 8)
+pole(p, line((-Q - .2, Q, 2.68), (Q + .2, Q, 2.68), 4, .01, 5), .040, .036, 162, .95, 8)
+cloth(p, (-Q - .32, -Q - .30, 3.075), (Q + .32, -Q - .30, 3.075), (-Q - .32, Q + .30, 2.70), (1024, 512, 1024, 512), 12, 10, .045, 5, (1024, 512, 1024, 512), 0, .006)
+cloth(p, (-Q - .32, -Q - .31, 2.84), (Q + .32, -Q - .31, 2.84), (-Q - .32, -Q - .31, 3.075), (1024, 512, 1024, 96), 12, 1, .02, 6, (1024, 512, 1024, 96))
+cloth(p, (-Q + .02, -Q - .12, 1.12), (Q - .02, -Q - .12, 1.12), (-Q + .02, -Q - .12, 1.64), (512, 512, 512, 128), 8, 3, .012, 7)
+# ladder at the back
+for x in (.35, .85):
+    pole(p, line((x, Q + .75, -.1), (x, Q + .02, 1.25), 3, .008, 11), .032, .030, 170, 1, 7)
+for k in range(4):
+    z = .18 + .24 * k
+    pole(p, [(.28, Q + .60 - .125 * k, z), (.92, Q + .60 - .125 * k, z)], .022, .022, 172 + k, 1.05, 6)
+bags(p, (-Q, -Q), 6, 21, .33)
+bags(p, (Q, -Q), 6, 22, .33)
+# a red bucket and a crate on the planks
+board(p, (.35, .35, .905), (.90, .80, 1.24), 180, .8)
+p.finish((20, 42, 0))
+
 if "--render" in sys.argv:
     sc = bpy.context.scene
-    bpy.ops.mesh.primitive_plane_add(size=60)
+    bpy.ops.mesh.primitive_plane_add(size=160)
     g = bpy.data.materials.new("G")
     g.use_nodes = True
     next(n for n in g.node_tree.nodes if n.type == "BSDF_PRINCIPLED").inputs["Base Color"].default_value = (.2, .11, .065, 1)
@@ -224,9 +534,11 @@ if "--render" in sys.argv:
     for e in ("CYCLES",):
         sc.render.engine = e
     sc.cycles.samples = 24
-    sc.render.resolution_x, sc.render.resolution_y = 1600, 800
+    sc.render.resolution_x, sc.render.resolution_y = 1200, 700
     sc.view_settings.view_transform = "Standard"
-    for nm, loc, look, lens in (("loose", (3, -4.2, 2.2), (3, 0, 0), 30), ("tyres", (9.6, -3.4, 1.5), (9.6, 0, .3), 32)):
+    for nm, loc, look, lens in (("loose", (3, -4.2, 2.2), (3, 0, 0), 30), ("tyres", (9.6, -3.4, 1.5), (9.6, 0, .3), 32),
+                               ("gate", (11, -5, 1.9), (20, 0, 2.6), 24), ("post", (16.5, 36.5, 1.9), (20, 42, 1.6), 30), ("fence", (17.5, 13.5, 1.7), (21.5, 21.5, .6), 24),
+                               ("wall", (18.4, 33.2, 1.2), (20, 36, .4), 32), ("wood", (18.9, 5.6, 1.6), (20, 7.2, 1.6), 24), ("arrow", (17.4, 12.4, 1.4), (20, 12, 1.1), 32), ("banner", (21.6, 16.8, 1.3), (21.8, 26, .5), 26), ("flag", (21, 26.5, 1.7), (21, 32, 1.9), 26)):
         cam.location, cam.data.lens = loc, lens
         cam.rotation_euler = (Vector(look) - Vector(loc)).to_track_quat("-Z", "Y").to_euler()
         sc.render.filepath = os.path.join(OUT, f"preview_{nm}.png")

@@ -1,6 +1,7 @@
 // What the jeep leaves behind: dust and flying grit from the wheels, tyre prints that fade. Both are cheap: two small meshes
 // written by the CPU, one draw call each, no particle system.
 #include "JeepRig.h"
+#include "JeepCourse.h"
 #include "JeepModel.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Engine/World.h"
@@ -253,6 +254,7 @@ void UJeepRig::Print(int32 Side, const FVector& Foot, const FVector& Up, bool bD
 	GroundKind[0] = GroundKind[1];
 	FPrint N;
 	N.At = bHit ? FVector(Hit.ImpactPoint) + Hit.ImpactNormal * 1.6f : Foot;
+	if (bCourse) N.At.Z += AJeepCourse::SeenAbove(N.At);              // the ruts one sees are not in the ground the wheels roll on
 	const FVector Along = P.Num() ? (N.At - P.Last().At).GetSafeNormal() : GetForwardVector();
 	N.Across = FVector::CrossProduct(bHit ? FVector(Hit.ImpactNormal) : Up, Along).GetSafeNormal() * PrintHalf;
 	N.Alpha = GroundKind[1] == 2 ? 1.f : GroundKind[1] == 1 ? 0.5f : 0.f;

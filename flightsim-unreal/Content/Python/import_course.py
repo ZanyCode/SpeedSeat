@@ -1,7 +1,7 @@
-"""Imports what belongs to the jeep course (gate and arrow boards from Tools/out/jeep; maps, tyre stacks, gravel, stones and clods from
+"""Imports what belongs to the jeep course (maps, gate, boards, fence, banners, flags, marshal post, tyres, gravel, stones and clods from
 Tools/out/course) and makes its materials.
 
-    python Tools/make_course_textures.py; blender -b -P Tools/build_course_props.py; blender -b -P Tools/build_jeep.py
+    python Tools/make_course_textures.py; blender -b -P Tools/build_course_props.py
     python Tools/dev/ssf.py py Content/Python/import_course.py          (SSF_COURSE=material: only the material of the ground)
 
 Everything goes to /Game/Flight/Jeep/Course, which holds nothing else and is emptied first; the car is import_jeep.py. A running game keeps
@@ -19,15 +19,16 @@ import unreal
 import build_level as B
 
 DEST = "/Game/Flight/Jeep/" + os.environ.get("SSF_KIT", "Course")
-SRC = os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir()), "Tools", "out", "jeep")
-OWN = os.path.join(os.path.dirname(SRC), "course")
+SRC = os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir()), "Tools", "out", "course")
 FILES = os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_content_dir()), *DEST.split("/")[2:])
 MEL, EAL, AT, P = unreal.MaterialEditingLibrary, unreal.EditorAssetLibrary, unreal.AssetToolsHelpers.get_asset_tools(), unreal.MaterialProperty
 MUL, ADD, SUB = unreal.MaterialExpressionMultiply, unreal.MaterialExpressionAdd, unreal.MaterialExpressionSubtract
 C1, C2, C3, C4 = (getattr(unreal.CustomMaterialOutputType, f"CMOT_FLOAT{k}") for k in range(1, 5))
 
 LODS = {   # share of the triangles and screen size of LOD 0, 1, 2, ...
-    "Jeep_Gate": ((1.0, 1.0), (0.35, 0.30), (0.10, 0.08)), "Jeep_Arrow": ((1.0, 1.0), (0.30, 0.10)),
+    "Course_Gate": ((1.0, 1.0), (0.40, 0.35), (0.15, 0.10)), "Course_Arrow": ((1.0, 1.0), (0.35, 0.10)), "Course_Fence": ((1.0, 1.0), (0.45, 0.20), (0.15, 0.07)),
+    "Course_Post": ((1.0, 1.0), (0.45, 0.30), (0.15, 0.10)), "Course_TyreWall": ((1.0, 1.0), (0.35, 0.22), (0.10, 0.07)),
+    **{f"Course_Banner_{k}": ((1.0, 1.0), (0.25, 0.12)) for k in range(1, 5)}, **{f"Course_Flag_{k}": ((1.0, 1.0), (0.35, 0.15)) for k in (1, 2)},
     "Course_Tyres_A": ((1.0, 1.0), (0.30, 0.16), (0.08, 0.05)), "Course_Tyres_B": ((1.0, 1.0), (0.30, 0.16), (0.08, 0.05)), "Course_Tyres_C": ((1.0, 1.0), (0.30, 0.16), (0.08, 0.05)),
     "Course_Gravel_A": ((1.0, 1.0), (0.45, 0.12), (0.20, 0.06)), "Course_Gravel_B": ((1.0, 1.0), (0.45, 0.12), (0.20, 0.06)),
     "Course_Stones": ((1.0, 1.0), (0.30, 0.07), (0.10, 0.025)), "Course_Clods": ((0.8, 1.0), (0.25, 0.09), (0.08, 0.035)),
@@ -47,8 +48,8 @@ def import_file(path, options=None):
     return unreal.load_asset(f"{DEST}/{os.path.splitext(os.path.basename(path))[0]}")
 
 
-def picture(name, linear=False, normal=False, clamp="", src=None, fine=False):
-    t = import_file(os.path.join(src or SRC, name + ".png"))
+def picture(name, linear=False, normal=False, clamp="", fine=False):
+    t = import_file(os.path.join(SRC, name + ".png"))
     if fine:       # four masks that have nothing to do with each other
         t.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_BC7)
     if normal:
@@ -70,7 +71,20 @@ def done(m):
     # waits for the shaders; a material that does not compile shows a checkerboard in the game and says so only in the log
     if MEL.get_statistics(m).num_pixel_shader_instructions <= 0:
         raise RuntimeError(f"{m.get_name()} does not compile, see 'Failed to compile' in the log")
-    return m
+    return on_disk(m)
+
+
+def on_disk(asset, limit=90):
+    """Saves until the file is there: while a running game has the old file open, Windows keeps its name taken after it was deleted
+    and the save fails with nothing but a line in the log"""
+    f = os.path.join(FILES, asset.get_name() + ".uasset")
+    t0 = time.time()
+    while not os.path.exists(f):
+        if time.time() - t0 > limit:
+            raise RuntimeError(f"{asset.get_name()} could not be written, a running program still has the old file")
+        time.sleep(3)
+        EAL.save_loaded_asset(asset, False)
+    return asset
 
 
 def code(m, out, text, x, y, **inputs):
@@ -99,40 +113,34 @@ def coords(m, channel, x, y, tile=1.0):
     return e
 
 
-def dusty(name, T, coat=False, normal=None, bump=1.0, wood=False):
-    """Vertex colour = colour with baked shade, its alpha = how much dust lies here (the picture decides where exactly);
-    second UV = roughness, 1 - metal (Unreal turns v around)."""
+def timber(name, T):
+    """weathered wood; vertex colour = tint, its alpha = how much earth sticks to it"""
     m = material(name)
+    m.set_editor_property("used_with_instanced_static_meshes", True)
     vc = B.expr(m, unreal.MaterialExpressionVertexColor, -1200, 0)
-    g = B.sample(m, T["T_Jeep_Grunge"], coords(m, 0, -1400, 300), -1200, 300, linear=True)
-    d = code(m, C1, "return min(saturate((A * 1.45 + G.r * .75 + G.g * .55 - 1.15) * 1.25), .82);", -900, 300, A=(vc, "A"), G=(g, "RGB"))
-    if wood:
-        w = B.sample(m, T["T_Jeep_Wood"], coords(m, 0, -1400, 650), -1200, 650)
-        base = code(m, C3, "return lerp(C * W * 1.5, float3(.25, .165, .098), D * .8);", -600, 0, C=vc, W=(w, "RGB"), D=d)
-    else:
-        base = code(m, C3, "return lerp(C, float3(.27, .178, .105) * lerp(.62, 1.25, G.r), D);", -600, 0, C=vc, D=d, G=(g, "RGB"))
-    B.out(m, base, P.MP_BASE_COLOR)
-    s = coords(m, 1, -1200, 900)
-    B.out(m, code(m, C1, "return saturate(max(S.x + (G.g - .5) * .12 + G.b * .10, D));", -600, 300, S=s, G=(g, "RGB"), D=d), P.MP_ROUGHNESS)
-    if not wood:
-        B.out(m, code(m, C1, "return saturate(1 - S.y) * (1 - D);", -600, 500, S=s, D=d), P.MP_METALLIC)
-    B.out(m, code(m, C1, "return .5 * (1 - D * .8);", -600, 600, D=d), P.MP_SPECULAR)
-    if normal:
-        n = B.sample(m, normal, coords(m, 0, -1400, 1100, 8.0 if name == "M_JeepFabric" else 5.0), -1200, 1100, normal=True)
-        B.out(m, code(m, C3, f"return normalize(float3(N.xy * {bump:.2f} * (1 - D * .7), N.z));", -600, 1100, N=(n, "RGB"), D=d), P.MP_NORMAL)
-    if coat:
-        m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_CLEAR_COAT)
-        B.out(m, code(m, C1, "return saturate(1 - D * 1.3);", -600, 700, D=d), P.MP_CUSTOM_DATA0)
-        B.out(m, code(m, C1, "return saturate(.05 + G.g * .10 + G.b * .25 + D * .5);", -600, 800, G=(g, "RGB"), D=d), P.MP_CUSTOM_DATA1)
+    w = B.sample(m, T["T_Course_Wood"], None, -1200, 300)
+    n = B.sample(m, T["T_Course_Wood_N"], None, -1200, 600, normal=True)
+    r = B.expr(m, unreal.MaterialExpressionPerInstanceRandom, -1200, 900)
+    d = code(m, C1, "float l = dot(W, float3(.3, .59, .11)); return saturate((A * 1.35 + (.22 - l) * 1.3 - .25) * 1.6) * .85;", -900, 300, A=(vc, "A"), W=(w, "RGB"))
+    B.out(m, code(m, C3, "return lerp(C * W * lerp(.88, 1.12, R), float3(.235, .148, .097) * (.7 + 1.2 * dot(W, float3(.3, .59, .11))), D);", -600, 0, C=vc, W=(w, "RGB"), D=d, R=r), P.MP_BASE_COLOR)
+    B.out(m, code(m, C3, "return normalize(float3(N.xy * lerp(1.1, .5, D), N.z));", -600, 600, N=(n, "RGB"), D=d), P.MP_NORMAL)
+    B.out(m, B.const(m, 0.86, -600, 300), P.MP_ROUGHNESS)
+    B.out(m, B.const(m, 0.3, -600, 400), P.MP_SPECULAR)
     return done(m)
 
 
 def painted(name, T):
+    """printed cloth and painted boards, dusty where the vertex colour's alpha says so; the sun shines through the cloth"""
     m = material(name)
-    m.set_editor_property("two_sided", True)
-    t = B.sample(m, T["T_Jeep_Signs"], None, -900, 0)
-    B.out(m, B.op(m, MUL, t, B.expr(m, unreal.MaterialExpressionVertexColor, -900, 300), -500, 0, "RGB", ""), P.MP_BASE_COLOR)
-    B.out(m, B.const(m, 0.75, -300, 300), P.MP_ROUGHNESS)
+    m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_TWO_SIDED_FOLIAGE)
+    m.set_editor_property("used_with_instanced_static_meshes", True)
+    t = B.sample(m, T["T_Course_Signs"], None, -900, 0)
+    vc = B.expr(m, unreal.MaterialExpressionVertexColor, -900, 300)
+    c = code(m, C3, "return lerp(T * C, float3(.250, .160, .104), saturate(A * 1.1) * .75);", -500, 0, T=(t, "RGB"), C=vc, A=(vc, "A"))
+    B.out(m, c, P.MP_BASE_COLOR)
+    B.out(m, B.op(m, MUL, c, B.const(m, 0.55, -500, 200), -250, 150), P.MP_SUBSURFACE_COLOR)
+    B.out(m, B.const(m, 0.78, -300, 300), P.MP_ROUGHNESS)
+    B.out(m, B.const(m, 0.3, -300, 400), P.MP_SPECULAR)
     return done(m)
 
 
@@ -161,7 +169,8 @@ struct FEarth
 };
 OutN = normalize(VN); OutR = 0.92;
 if (Cov < 0.004) return 0;
-FEarth E; E.S = View.MaterialTextureBilinearWrapedSampler; E.D = Dist * 0.01;
+// the sampler of a texture: anisotropic, unlike the shared ones; the ground is seen at a flat angle
+FEarth E; E.S = LatTSampler; E.D = Dist * 0.01;
 float3 wp = LWCToFloat(P) * 0.01;
 float2 c = float2(wp.y - EAST, NORTH - wp.x), cx = float2(PX.y, -PX.x) * 0.01, cy = float2(PY.y, -PY.x) * 0.01;
 E.c = c; E.cx = cx; E.cy = cy;
@@ -222,7 +231,7 @@ float3 earth = lerp(float3(0.178, 0.103, 0.066), float3(0.262, 0.172, 0.115), dr
 earth = lerp(earth, float3(0.165, 0.093, 0.060), packed * 0.55);
 earth = lerp(earth, float3(0.088, 0.050, 0.034), damp * 0.85);
 float3 col = earth * lerp(E.L(a).xxx, a, 0.5);
-float rough = lerp(0.95, 0.58, damp * 0.9);
+float rough = lerp(lerp(0.95, 0.80, packed), 0.58, damp * 0.9);
 // ---- stones on top: they stand out of the earth, so the brightest of the scan come first
 if (gravel > 0.03)
 {
@@ -324,7 +333,8 @@ def course(name, T):
     shifted = B.op(m, SUB, B.mask(m, wp, "rg", -2250, 1500), B.const(m, (t["x0"], t["x0"]), -2250, 1580), -2100, 1500)
     muv = B.op(m, unreal.MaterialExpressionDivide, shifted, B.const(m, t["extent"], -2100, 1580), -1950, 1500)
     cm, ms, gc = (B.wsample(m, t[k], muv, -1700, 1500 + 200 * i) for i, k in enumerate(("colormap", "masks", "groundcover")))
-    lin = dict(ins, Cm=(cm, "RGB"), CmA=(cm, "A"), Ms=(ms, "RGB"), MsA=(ms, "A"), Gc=(gc, "RGB"), GcA=(gc, "A"))
+    shade = B.wsample(m, t["treeshade"], muv, -1700, 2100)
+    lin = dict(ins, Cm=(cm, "RGB"), CmA=(cm, "A"), Ms=(ms, "RGB"), MsA=(ms, "A"), Gc=(gc, "RGB"), GcA=(gc, "A"), Ts=(shade, "R"))
     defs = "".join(f"#undef {k}\n#define {k} {v}\n" for k, v in SHAPE.items())
     done_ = {}
     for low in (0, 1):
@@ -417,13 +427,14 @@ def clear(limit=30):
 
 
 MAPS = {"T_Course_Land_N": dict(normal=True, clamp="xy"), "T_Course_Land_M": dict(linear=True, fine=True, clamp="xy"),
-        "T_Course_Track_N": dict(normal=True, clamp="xy"), "T_Course_Track_M": dict(linear=True, fine=True, clamp="xy")}
+        "T_Course_Track_N": dict(normal=True, clamp="xy"), "T_Course_Track_M": dict(linear=True, fine=True, clamp="xy"),
+        "T_Course_Wood": {}, "T_Course_Wood_N": dict(normal=True), "T_Course_Signs": dict(clamp="xy")}
 
 
 def main():
     if os.environ.get("SSF_COURSE") == "material":
         # only the ground, with the maps as they are now; a material in use cannot be emptied, so it is made again
-        T = {n: picture(n, src=OWN, **k) for n, k in MAPS.items()}
+        T = {n: picture(n, **k) for n, k in MAPS.items() if n.startswith(("T_Course_Land", "T_Course_Track"))}
         if EAL.does_asset_exist(f"{DEST}/M_JeepCourse"):
             EAL.delete_asset(f"{DEST}/M_JeepCourse")
         attempt(course, "M_JeepCourse", T)
@@ -432,18 +443,12 @@ def main():
     left = clear()
     if left:
         raise RuntimeError(f"another program keeps these open, nothing was imported: {left}")
-    T = {n: picture(n, **k) for n, k in {
-        "T_Jeep_Grunge": dict(linear=True), "T_Jeep_Plastic_N": dict(normal=True), "T_Jeep_Fabric_N": dict(normal=True), "T_Jeep_Wood": {}, "T_Jeep_Signs": dict(clamp="xy")}.items()}
-    T.update({n: picture(n, src=OWN, **k) for n, k in MAPS.items()})
-    slots = {
-        "M_JeepParts": attempt(dusty, "M_JeepParts", T, normal=T["T_Jeep_Plastic_N"], bump=0.25), "M_JeepWood": attempt(dusty, "M_JeepWood", T, wood=True),
-        "M_JeepFabric": attempt(dusty, "M_JeepFabric", T, normal=T["T_Jeep_Fabric_N"], bump=0.9), "M_JeepSigns": attempt(painted, "M_JeepSigns", T),
-        "M_CourseLoose": attempt(loose, "M_CourseLoose", T),
-    }
+    T = {n: picture(n, **k) for n, k in MAPS.items()}
+    slots = {"M_CourseLoose": attempt(loose, "M_CourseLoose", T), "M_CourseWood": attempt(timber, "M_CourseWood", T), "M_CourseSign": attempt(painted, "M_CourseSign", T)}
     attempt(course, "M_JeepCourse", T)
     attempt(stone, "M_JeepStone")
     sme = unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem)
-    files = [os.path.join(SRC if k.startswith("Jeep") else OWN, f"SM_{k}.fbx") for k in LODS]
+    files = [os.path.join(SRC, f"SM_{k}.fbx") for k in LODS]
     n = 0
     for f in files:
         o = unreal.FbxImportUI()
@@ -474,6 +479,8 @@ def main():
         b = mesh.get_bounding_box()
         log(f"{name} {[mesh.get_num_triangles(k) for k in range(mesh.get_num_lods())]} triangles, {len(mesh.static_materials)} materials, min {[round(v) for v in b.min.to_tuple()]} max {[round(v) for v in b.max.to_tuple()]}")
         n += 1
+    lost = [a for a in ["M_JeepCourse", "M_JeepStone", *slots, *MAPS, *("SM_" + k for k in LODS)] if not os.path.exists(os.path.join(FILES, a + ".uasset"))]
+    ERRORS.extend(a + " (no file)" for a in lost if a not in ERRORS)
     log(f"DONE {n} of {len(files)} parts" + (", FAILED: " + ", ".join(ERRORS) if ERRORS else ""))
 
 

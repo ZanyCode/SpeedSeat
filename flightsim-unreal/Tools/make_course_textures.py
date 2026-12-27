@@ -1,6 +1,6 @@
 """Maps of the jeep course, each used exactly once along the whole course, so nothing repeats -> Tools/out/course
 
-    python Tools/make_course_textures.py            (about a minute; needs the C++ build tools, like the desk tests)
+    python Tools/make_course_textures.py [land] [track] [wood] [signs]       (two minutes; needs the C++ build tools, like the desk tests)
 
 The shape comes from the game's own headers (JeepCourseShape.h, JeepCourseLook.h): a small C++ program built here samples them.
   T_Course_Land_N/_M   312 x 180 m, u = east, v = south. N: slopes of the erosion gullies, clods and old wheel marks on the heaps.
@@ -8,6 +8,7 @@ The shape comes from the game's own headers (JeepCourseShape.h, JeepCourseLook.h
                        the boulders (inside the box ROCKS) A is the rock instead
   T_Course_Track_N/_M  the track unrolled in four rows of a quarter of the lap, 16 m wide. N: slope along and across (outwards).
                        M: R height of the ruts, G how packed, B damp, A loose gravel
+  T_Course_Wood/_N, T_Course_Signs   timber and everything painted of gate, fences, boards, flags and marshal posts
 """
 import math
 import os
@@ -50,7 +51,14 @@ int main(int, char** a) {
         const float r[9] = { s.Height, s.Track, s.Rock, s.Heap, al, d, FJeepCourseLook::Apron(u, v, s), FJeepCourseLook::Surface(u, v, 0, 0), FJeepCourseLook::Grass(u, v, s) };
         o.insert(o.end(), r, r + 9);
     }
-    FILE* f = fopen(a[1], "wb"); fwrite(o.data(), 4, o.size(), f); fclose(f); return 0; }
+    // the ruts: rows across (outwards), columns along
+    const int M = 8192, K = 512; std::vector<float> h(size_t(M) * K), p(size_t(M) * K), l(size_t(M) * K);
+    for (int j = 0; j < K; ++j) for (int i = 0; i < M; ++i) {
+        const float s = F::Length * i / M, d = ((j + .5f) / K - .5f) * 16.f;
+        h[size_t(j) * M + i] = FJeepCourseLook::Ruts().At(s, d, p[size_t(j) * M + i]); l[size_t(j) * M + i] = FJeepCourseLook::Lip(s, d);
+    }
+    FILE* f = fopen(a[1], "wb"); fwrite(o.data(), 4, o.size(), f); fclose(f);
+    f = fopen(a[2], "wb"); for (auto* v : { &h, &p, &l }) fwrite(v->data(), 4, v->size(), f); fclose(f); return 0; }
 """
 
 
@@ -59,11 +67,11 @@ def shape():
     d = tempfile.mkdtemp(prefix="ssf_course_")
     open(os.path.join(d, "dump.cpp"), "w").write(DUMP)
     with open(os.path.join(d, "b.bat"), "w") as f:
-        f.write(f'@call "{run.vcvars()}" >nul\n@cd /d "{d}"\n@cl /nologo /std:c++20 /O2 /EHsc /D_CRT_SECURE_NO_WARNINGS /I "{HERE}\\jet_desk" /I "{SRC}" dump.cpp /Fedump.exe || exit /b 1\n@"{d}\\dump.exe" shape.bin\n')
+        f.write(f'@call "{run.vcvars()}" >nul\n@cd /d "{d}"\n@cl /nologo /std:c++20 /O2 /EHsc /D_CRT_SECURE_NO_WARNINGS /I "{HERE}\\jet_desk" /I "{SRC}" dump.cpp /Fedump.exe || exit /b 1\n@"{d}\\dump.exe" shape.bin ruts.bin\n')
     r = subprocess.run(["cmd", "/c", os.path.join(d, "b.bat")], capture_output=True, text=True, errors="replace")
     if r.returncode:
         sys.exit(r.stdout[-4000:] + r.stderr[-1000:])
-    return np.fromfile(os.path.join(d, "shape.bin"), np.float32).reshape(H, W, 9).transpose(2, 0, 1)
+    return np.fromfile(os.path.join(d, "shape.bin"), np.float32).reshape(H, W, 9).transpose(2, 0, 1), np.fromfile(os.path.join(d, "ruts.bin"), np.float32).reshape(3, 512, 8192)
 
 
 def noise(shape_, cell, seed, wrap=False):
@@ -90,9 +98,9 @@ def shaded(n, base, light=(-.55, -.45, .70)):
     return np.clip(base * (.25 + 1.05 * s[..., None]), 0, 1) ** (1 / 2.2)
 
 
-def land():
+def land(shape_):
     from erosion import erode
-    Hh, Tr, Rock, Heap, Al, D, Apron, Sf, Grass = shape()
+    Hh, Tr, Rock, Heap, Al, D, Apron, Sf, Grass = shape_
     du, dv = 2 * HU / W, 2 * HV / H
     side = np.abs(D)
     u = ((np.arange(W) + .5) / W * 2 - 1) * HU
@@ -180,54 +188,24 @@ def land():
     print(f"land: gullies {cut.min() * 100:.0f} cm, fans {cut.max() * 100:.0f} cm, visible relief {relief.std() * 100:.1f} cm rms")
 
 
-def track():
-    """every wheel that has gone round lately; metres everywhere"""
+def track(ruts):
+    """every wheel that has gone round lately (FRuts in JeepCourseLook.h, the same as in the mesh); metres everywhere"""
     along = LENGTH * np.arange(N * ROWS // 4 * 4) / (N * ROWS)
     m = len(along)                                                    # 8192 samples of 7.7 cm
     ph = along / LENGTH * 2 * math.pi
     across = ((np.arange(N // ROWS) + .5) / (N // ROWS) - .5) * WIDE     # 512 samples of 3.1 cm
     y = across[:, None].astype(np.float32)
-    r = np.random.default_rng(21)
-    curve = math.pi * RADIUS
-    # the usual line: wide into the curves, over the bank and down to the inside
-    line = np.zeros(m)
-    for s0 in (2 * STRAIGHT, 4 * STRAIGHT + curve):
-        t = (along - s0) / curve
-        line += np.where((t > -.25) & (t < 1.25), 1.3 * np.exp(-((t - .02) / .13) ** 2) - 1.5 * np.exp(-((t - .5) / .22) ** 2) + 1.4 * np.exp(-((t - 1.02) / .15) ** 2), 0)
-    line = gaussian_filter1d(line, 60, mode="wrap")
-    h = np.zeros((len(across), m), np.float32)
-    packed = np.zeros_like(h)
-
-    def wobble(n_lo, n_hi, amp):
-        q = np.zeros(m)
-        for _ in range(7):
-            k = int(r.integers(n_lo, n_hi))
-            q += r.normal(0, amp / 2.6) * np.sin(ph * k + r.uniform(0, 6.3))
-        return q
-    total = 15
-    for k in range(total):
-        late = k / (total - 1)
-        stray = r.normal(0, 1.15) if k % 4 else r.uniform(-4.4, 4.4)
-        c = line * r.uniform(.7, 1.15) + stray + wobble(2, 14, .75) + wobble(14, 50, .16)
-        c = np.clip(c, -4.9, 4.9)
-        # nobody drives the whole lap in one line: a pass comes and goes
-        there = ss(-.5, .35, wobble(3, 24, 1.0) + .25 * late)[None, :]
-        deep = (.40 + .60 * late) * r.uniform(.7, 1.1) * there
-        for s in (-.78, .78):
-            q = (y - (c + s)[None, :].astype(np.float32)) / .135
-            bed = np.exp(-np.abs(q) ** 4) * deep
-            lip = np.exp(-((np.abs(q) - 1.55) / .38) ** 2) * deep
-            h = h * (1 - .62 * bed) - .030 * bed + .014 * lip * (1 + .5 * np.sin(along * 9 + k)[None, :])
-            packed = np.maximum(packed * (1 - .05 * lip), bed)
+    h, packed, lip = (np.array(a) for a in ruts)
     loose = noise(h.shape, (3.0, 1.3), 31, True)
     lumps = noise(h.shape, (11.0, 5.0), 32, True)
     patch = noise(h.shape, (40.0, 60.0), 33, True)
     side = np.abs(y) * np.ones_like(h)
     out = ss(3.8, 6.2, side + .35 * lumps * .5)
     gravel = np.clip((.18 + .9 * out + .16 * patch) * (1 - .85 * packed) + .10 * np.clip(lumps, 0, 2), 0, 1)
-    h += (.0055 * loose + .011 * lumps) * (1 - .6 * packed)
+    h += (.0075 * loose + .013 * lumps) * (1 - .6 * packed)
     # swept earth lies higher towards the edges
     h += .012 * ss(2.5, 5.5, side) * (1 + .4 * patch)
+    gravel *= 1 - .9 * lip
     # damp: hollows of the washboard, the foot of the jumps, long shady patches
     damp = .55 * ss(.35, 1.3, patch) + .5 * ss(.6, 1.6, noise(h.shape, (60.0, 22.0), 34, True))
     for s0, wd, a in ((88, 5, .9), (129, 6, .6), (331, 5, .8), (346, 4, .7), (369, 5, .7), (433, 7, .8), (41, 1.6, .7), (48, 1.6, .8), (55, 1.6, .8), (62, 1.6, .8), (69, 1.6, .7), (76, 1.6, .6)):
@@ -259,9 +237,117 @@ def track():
     print(f"track: ruts {h.min() * 100:.1f} .. {h.max() * 100:.1f} cm")
 
 
+def wood():
+    """grey, sun-bleached round timber with its bark off, 1024 x 1024, repeats: u = 0.6 m round the pole, v = 1.4 m along the grain"""
+    n, S = 1024, (1024, 1024)
+    y, x = np.mgrid[0:n, 0:n].astype(np.float32)
+    # the grain bends round a few knots
+    bend = 9 * noise(S, (150, 60), 1, True) + 3 * noise(S, (60, 25), 2, True)
+    knots = np.zeros(S, np.float32)
+    r = np.random.default_rng(6)
+    for _ in range(7):
+        a, b, q = r.uniform(0, n), r.uniform(0, n), r.uniform(9, 20)
+        dx, dy = (x - a + n / 2) % n - n / 2, (y - b + n / 2) % n - n / 2
+        e = np.exp(-(dx / q) ** 2 / 2 - (dy / (q * 2.6)) ** 2 / 2)
+        bend += np.sign(dx) * 1.5 * q * np.exp(-(np.abs(dx) / (q * 2.2)) - (dy / (q * 4)) ** 2)
+        knots = np.maximum(knots, np.exp(-((np.hypot(dx / q, dy / q / 1.25)) / .8) ** 2))
+    def along(a):
+        return map_coordinates(a, [y, x + bend], order=1, mode="wrap")
+    fibre = along(noise(S, (46, .75), 3, True)) * .55 + along(noise(S, (120, 2.4), 4, True)) * .45
+    rings = along(noise(S, (260, 6.5), 5, True))
+    # cracks from drying: long, thin, dark, deeper in the middle
+    c = along(noise(S, (75, 1.1), 7, True))
+    open_ = ss(.3, 1.2, noise(S, (110, 40), 8, True))
+    crack = ss(1.75, 2.5, c) * (.35 + .65 * open_)
+    wide = along(noise(S, (130, 2.0), 9, True))
+    crack = np.maximum(crack, ss(2.2, 2.7, wide) * open_)
+    stain = noise(S, (120, 60), 10, True)
+    h = .35 * fibre + .5 * rings * .5 - 3.4 * crack + .8 * knots * (1 + .4 * np.sin(np.hypot(x - 512, y - 512)))
+    v = .47 + .050 * fibre + .055 * rings + .045 * stain
+    col = v[..., None] * np.array([1.08, .96, .82]) / .95
+    warm = ss(.2, 1.8, stain + .6 * rings)[..., None]
+    col = col * (1 - .35 * warm) + np.array([.52, .36, .235]) * (v / .47)[..., None] * .35 * warm
+    col *= (1 - .78 * crack - .45 * knots)[..., None]
+    save(col, "T_Course_Wood")
+    gy, gx = (np.roll(h, -1, 0) - np.roll(h, 1, 0)) / 2, (np.roll(h, -1, 1) - np.roll(h, 1, 1)) / 2
+    k = np.dstack([-gx * .55, -gy * .55, np.ones(S)])
+    save(k / np.linalg.norm(k, axis=2, keepdims=True) * .5 + .5, "T_Course_Wood_N")
+
+
+def signs():
+    """2048 x 1024: everything painted or printed at the course; the places are in SIGNS of build_course_props.py. All names are invented."""
+    from PIL import ImageDraw, ImageFont
+    K = 2
+    im = Image.new("RGB", (2048 * K, 1024 * K), (120, 116, 104))
+    d = ImageDraw.Draw(im)
+
+    def font(px, name="arialbd"):
+        return ImageFont.truetype(f"C:/Windows/Fonts/{name}.ttf", int(px * K))
+
+    def box(x, y, w, h, c):
+        d.rectangle((x * K, y * K, (x + w) * K - 1, (y + h) * K - 1), fill=c)
+
+    def text(x, y, s, px, c, w=None, name="arialbd"):
+        f = font(px, name)
+        while w and d.textlength(s, font=f) > w * K:
+            px -= 1
+            f = font(px, name)
+        d.text((x * K, y * K), s, font=f, fill=c, anchor="mm")
+    CREAM, BLACK, RED, BLUE, GREEN, YELLOW = (228, 220, 198), (26, 25, 24), (168, 42, 26), (28, 72, 112), (38, 88, 58), (214, 164, 28)
+    # the gate's banner, both sides: 0..1024 and 1024..2048 x 0..256
+    for x0, s in ((0, "SPEEDSEAT PARCOURS"), (1024, "WILLKOMMEN IN DER SAVANNE")):
+        for i in range(32):
+            for y in (0, 224):
+                box(x0 + i * 32, y, 32, 32, BLACK if (i + y // 224) % 2 else CREAM)
+        box(x0, 32, 1024, 192, RED)
+        text(x0 + 512, 130, s, 98, CREAM, 960)
+    # fence banners 512 x 128
+    B = [(BLUE, CREAM, "INSEL-RALLYE"), (CREAM, RED, "LATERIT-POKAL"), (GREEN, CREAM, "GELÄNDECLUB SAVANNE"), (YELLOW, BLACK, "ACHTUNG, SPRUNGHÜGEL!")]
+    for i, (bg, fg, s) in enumerate(B):
+        x = i * 512
+        box(x, 256, 512, 128, bg)
+        box(x, 262, 512, 7, fg)
+        box(x, 371, 512, 7, fg)
+        text(x + 256, 321, s, 74, fg, 440)
+    # flags, lying: the pole at the left, 512 x 128
+    for i, (a, b) in enumerate(((RED, CREAM), (YELLOW, BLACK), (BLUE, CREAM), (CREAM, RED))):
+        box(i * 512, 384, 512, 128, a)
+        for k in range(3):
+            x = i * 512 + 90 + 135 * k
+            d.polygon([(x * K, 384 * K), ((x + 50) * K, 384 * K), ((x + 95) * K, 448 * K), ((x + 50) * K, 512 * K), (x * K, 512 * K), ((x + 45) * K, 448 * K)], fill=b)
+    # arrow board 512 x 256, at 0, 512
+    box(0, 512, 512, 256, YELLOW)
+    for i in range(3):
+        x = 60 + 145 * i
+        d.polygon([(p * K, q * K) for p, q in ((x, 546), (x + 55, 546), (x + 125, 640), (x + 55, 734), (x, 734), (x + 70, 640))], fill=BLACK)
+    # marshal post board 512 x 128, at 512, 512; below it plain canvas for roofs and backs
+    box(512, 512, 512, 128, (206, 92, 26))
+    text(768, 578, "STRECKENPOSTEN", 60, CREAM, 460)
+    box(512, 640, 512, 128, (150, 142, 120))
+    box(1024, 512, 1024, 512, (196, 188, 164))
+    for i in range(0, 8, 2):
+        box(1024 + i * 128, 512, 128, 512, (196, 96, 38))
+    a = np.asarray(im.resize((2048, 1024), Image.LANCZOS)).astype(np.float32) / 255
+    # sun, dust and rain streaks; seams of the cloth
+    S = (1024, 2048)
+    bleach = (.5 + .5 * np.clip(noise(S, 60, 41), -1, 1))[..., None]
+    a = a * (1 - .10 * bleach) + .10 * bleach * np.array([.80, .76, .66])
+    dirt = ss(.5, 2.6, noise(S, 26, 42) + .7 * noise(S, 5, 43) + .8 * noise(S, (34, 3), 44))[..., None]
+    a = a * (1 - .30 * dirt) + np.array([.50, .33, .22]) * .30 * dirt
+    a *= (1 + .035 * noise(S, .7, 45) + .025 * noise(S, 9, 46))[..., None]
+    save(a, "T_Course_Signs")
+
+
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
-    if "track" not in sys.argv[1:]:
-        land()
-    if "land" not in sys.argv[1:]:
-        track()
+    want = sys.argv[1:] or ["land", "track", "wood", "signs"]
+    if "land" in want or "track" in want:
+        of, ruts = shape()
+        if "land" in want:
+            land(of)
+        if "track" in want:
+            track(ruts)
+    if "wood" in want:
+        wood()
+    if "signs" in want:
+        signs()

@@ -4,7 +4,8 @@
 
 /**
  * What one sees of the jeep course, as opposed to what the wheels roll on (FJeepCourseShape, unchanged by this): lumps of a few
- * centimetres, and an apron of thrown out earth that runs out on the natural ground over several metres. No engine in here either:
+ * centimetres, ruts with raised edges, sides washed out by the rain, and an apron of thrown out earth that runs out on the natural
+ * ground over several metres. No engine in here either:
  * Tools/make_course_textures.py builds its maps (ruts, erosion, where the earth ends) from the same functions.
  */
 struct FJeepCourseLook
@@ -21,7 +22,28 @@ struct FJeepCourseLook
 		return (Lo * (1.f - Sb) + Hi * Sb) * 2.f - 1.f;
 	}
 
-	/** Lumps on top of the shape, m (-0.06 .. +0.05); next to nothing where the wheels run. */
+	/** The ground pressed hard before the lips of the two jumps, 0 .. 1. */
+	static float Lip(float Along, float D)
+	{
+		const float T = Along - 2.f * FShape::Straight - PI * FShape::Radius;
+		const float On = FMath::Max(FMath::SmoothStep(95.5f, 98.5f, Along) * (1.f - FMath::SmoothStep(101.6f, 102.6f, Along)),
+			FMath::SmoothStep(20.f, 22.5f, T) * (1.f - FMath::SmoothStep(25.2f, 26.f, T)));
+		return On * (1.f - FMath::SmoothStep(4.6f, 6.2f, FMath::Abs(D) + 0.5f * Noise(Along * 1.3f, D * 0.8f, 63)));
+	}
+
+	/** What the rain has done to the sides of the jumps and banks, m: gullies down the slope, bites out of the upper edge, earth at the foot. */
+	static float Broken(float Along, float D, float Heap)
+	{
+		const float Side = FMath::Abs(D);
+		const float On = FMath::SmoothStep(6.7f, 7.6f, Side) * FMath::SmoothStep(0.10f, 0.55f, Heap);
+		if (On <= 0.f) return 0.f;
+		const float Bend = Along + 0.35f * Noise(Along / 1.7f, D / 1.4f, 64);
+		const float G = 1.f - FMath::Min(FMath::Abs(Noise(Bend / 1.15f, D / 4.5f, 61)) * 2.6f, 1.f), Fine = 1.f - FMath::Min(FMath::Abs(Noise(Bend / 0.55f, D / 2.6f, 65)) * 2.4f, 1.f);
+		const float Edge = FMath::SmoothStep(0.05f, 0.45f, Noise(Along / 1.9f, 3.5f, 62)) * (1.f - FMath::SmoothStep(7.6f, 9.0f, Side));
+		return On * (0.035f - 0.12f * G * G - 0.045f * Fine - 0.09f * Edge);
+	}
+
+	/** Lumps on top of the shape, m (-0.2 .. +0.09); next to nothing where the wheels run. */
 	static float Relief(float U, float V, const FShape::FSample& S)
 	{
 		float Along, D;
@@ -31,7 +53,7 @@ struct FJeepCourseLook
 		const float Mound = FMath::Clamp(S.Heap / 0.3f, 0.f, 1.f) * Off;
 		const float Verge = Off * (1.f - FMath::SmoothStep(FShape::HalfWidth + 2.5f, FShape::HalfWidth + 5.f, Side));
 		const float Big = Noise(U / 4.3f, V / 4.3f, 11), Mid = Noise(U / 1.7f + 5.f, V / 1.7f, 12), Small = Noise(U / 0.8f, V / 0.8f + 9.f, 13);
-		return FMath::Max(Mound * 0.9f, Verge * 0.6f) * (0.028f * Big + 0.022f * Mid + 0.012f * Small) - 0.004f * Off + 0.006f * (1.f - Off) * Mid;
+		return FMath::Max(Mound * 0.9f, Verge * 0.6f) * (0.036f * Big + 0.032f * Mid + 0.022f * Small) - 0.004f * Off + 0.006f * (1.f - Off) * Mid + Broken(Along, D, S.Heap);
 	}
 
 	/** Where the apron still lies on the natural ground, 1 .. 0. It ends in a ragged line; the material has faded out before. */
@@ -66,6 +88,86 @@ struct FJeepCourseLook
 		const float K = 0.06f, H = FMath::Clamp(0.5f + 0.5f * (Shape - Loose) / K, 0.f, 1.f);
 		return Loose * (1.f - H) + Shape * H + K * H * (1.f - H);
 	}
+
+	/**
+	 * The ruts of the last days, in metres above the ground the wheels roll on: beds pressed in up to 6 cm, the earth pushed up beside
+	 * them. Two passes in the usual line are the deepest. The wheels do not feel them.
+	 */
+	struct FRuts
+	{
+		static constexpr int32 Passes = 12, Stations = 1268;       // every half metre
+		float Middle[Passes][Stations], Deep[Passes][Stations];
+
+		FRuts()
+		{
+			const float Curve = PI * FShape::Radius;
+			for (int32 K = 0; K < Passes; ++K)
+			{
+				const float Late = float(K) / (Passes - 1);
+				const bool bMain = K >= Passes - 3;
+				const float Stray = bMain ? (K - (Passes - 2)) * 0.62f - 0.25f : (Dice(K, 1, 71) * 2.f - 1.f) * 3.6f;
+				const float Follow = bMain ? 1.f : 0.6f + 0.6f * Dice(K, 2, 71), Press = bMain ? 1.f : 0.35f + 0.45f * Late;
+				for (int32 I = 0; I < Stations; ++I)
+				{
+					const float S = I * FShape::Length / Stations;
+					// wide into the curves, over the bank and down to the inside
+					float Line = 0.f;
+					for (int32 C = 0; C < 2; ++C)
+					{
+						const float T = (S - (C ? 4.f * FShape::Straight + Curve : 2.f * FShape::Straight)) / Curve;
+						auto Hill = [T](float At, float Wide) { return FMath::Exp(-FMath::Square((T - At) / Wide)); };
+						Line += 1.3f * Hill(0.02f, 0.13f) - 1.5f * Hill(0.5f, 0.22f) + 1.4f * Hill(1.02f, 0.15f);
+					}
+					float Way = 0.f, There = 0.f;
+					for (int32 W = 0; W < 6; ++W)
+					{
+						const float Ph = S / FShape::Length * 2.f * PI, A = 6.283f * Dice(K, W, 72);
+						Way += (0.16f + 0.24f * Dice(K, W, 74)) * FMath::Sin(Ph * (2 + int32(14 * Dice(K, W, 73))) + A) + 0.05f * FMath::Sin(Ph * (16 + int32(40 * Dice(K, W, 75))) + 2.f * A);
+						There += 0.42f * FMath::Sin(Ph * (3 + int32(22 * Dice(K, W, 76))) + 3.f * A);
+					}
+					Middle[K][I] = FMath::Clamp(Line * Follow + Stray + Way * (bMain ? 0.7f : 1.f), -4.7f, 4.7f);
+					// nobody drives the whole lap in one line: a pass comes and goes
+					Deep[K][I] = Press * (bMain ? 0.45f + 0.55f * FMath::SmoothStep(-0.9f, 0.2f, There) : FMath::SmoothStep(-0.4f, 0.4f, There));
+				}
+			}
+		}
+
+		/** Height, m; Packed = 0 .. 1 where tyres have pressed the earth. */
+		float At(float Along, float D, float& Packed) const
+		{
+			Packed = 0.f;
+			const float Side = FMath::Abs(D);
+			if (Side > 6.6f) return 0.f;
+			const float X = Along / FShape::Length * Stations, F = X - FMath::FloorToFloat(X);
+			const int32 I = ((int32(FMath::FloorToFloat(X)) % Stations) + Stations) % Stations, J = (I + 1) % Stations;
+			float H = 0.f;
+			for (int32 K = 0; K < Passes; ++K)
+			{
+				const float P = Deep[K][I] * (1.f - F) + Deep[K][J] * F;
+				if (P < 0.02f) continue;
+				const float M = Middle[K][I] * (1.f - F) + Middle[K][J] * F;
+				for (int32 W = 0; W < 2; ++W)
+				{
+					const float Q = FMath::Abs(D - M - (W ? 0.78f : -0.78f)) / 0.135f;
+					if (Q > 3.2f) continue;
+					const float Bed = FMath::Exp(-Q * Q * Q * Q) * P;
+					// crumbs: the edge is torn, higher here and gone there
+					const float Torn = 0.65f + 0.75f * Noise(Along / 0.9f + K * 7.f, D / 0.5f, 81);
+					const float Lip = FMath::Exp(-FMath::Square((Q - 1.62f) / 0.42f)) * P * FMath::Max(Torn, 0.1f);
+					H = H * (1.f - 0.62f * Bed) - 0.046f * Bed + 0.030f * Lip;
+					Packed = FMath::Max(Packed * (1.f - 0.12f * Lip), Bed);
+				}
+			}
+			const float Hard = Lip(Along, D);
+			Packed = FMath::Max(Packed, 0.85f * Hard);
+			H *= (1.f - 0.65f * Hard) * (1.f - FMath::SmoothStep(5.4f, 6.5f, Side));
+			// the middle third of a ridge may stand up, a sharp crest may not reach the car's floor
+			return H > 0.035f ? 0.035f + 0.3f * (H - 0.035f) : H;
+		}
+	private:
+		static float Lip(float Along, float D) { return FJeepCourseLook::Lip(Along, D); }
+	};
+	static const FRuts& Ruts() { static const FRuts R; return R; }
 
 private:
 	static float Dice(int32 A, int32 B, int32 K)
