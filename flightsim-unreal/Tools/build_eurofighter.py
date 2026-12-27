@@ -40,6 +40,7 @@ GROUND_MAIN, GROUND_NOSE = sz(390), sz(405)
 def material(name):
     m = bpy.data.materials.new(name)
     m.use_nodes = True
+    m.use_backface_culling = True                       # like the game
     nt = m.node_tree
     b = next(n for n in nt.nodes if n.type == "BSDF_PRINCIPLED")
 

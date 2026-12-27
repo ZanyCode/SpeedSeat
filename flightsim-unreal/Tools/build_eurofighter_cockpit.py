@@ -39,6 +39,7 @@ WHITE = (1, 1, 1)
 def material(name):
     m = bpy.data.materials.new(name)
     m.use_nodes = True
+    m.use_backface_culling = True                       # like the game
     nt = m.node_tree
     b = next(n for n in nt.nodes if n.type == "BSDF_PRINCIPLED")
 
@@ -691,7 +692,7 @@ st.tube([SB + Vector((0, 0, 0.05)), SB + Vector((-0.004, 0, 0.175))], 0.0135, "m
 SEC = [  # height, forward offset, half depth, half width
     (0.158, 0.000, 0.020, 0.020), (0.163, 0.000, 0.031, 0.028), (0.170, 0.000, 0.033, 0.030), (0.178, 0.000, 0.028, 0.025), (0.190, 0.000, 0.0225, 0.0190), (0.205, 0.0005, 0.0220, 0.0182),
     (0.218, 0.001, 0.0235, 0.0188), (0.230, 0.002, 0.0225, 0.0190), (0.242, 0.003, 0.0238, 0.0192), (0.254, 0.004, 0.0222, 0.0188), (0.266, 0.005, 0.0232, 0.0188), (0.278, 0.006, 0.0218, 0.0190),
-    (0.290, 0.007, 0.0225, 0.0205), (0.302, 0.007, 0.0250, 0.0235), (0.316, 0.006, 0.0285, 0.0268), (0.332, 0.004, 0.0310, 0.0290), (0.346, 0.002, 0.0315, 0.0295), (0.358, 0.000, 0.0290, 0.0275), (0.366, -0.001, 0.0235, 0.0225), (0.370, -0.002, 0.0150, 0.0145)]
+    (0.290, 0.007, 0.0225, 0.0205), (0.302, 0.007, 0.0250, 0.0235), (0.316, 0.006, 0.0285, 0.0268), (0.332, 0.004, 0.0310, 0.0290), (0.346, 0.002, 0.0315, 0.0295), (0.358, 0.000, 0.0290, 0.0275), (0.3665, -0.001, 0.0235, 0.0225), (0.3712, -0.002, 0.0160, 0.0155), (0.3728, -0.002, 0.0080, 0.0078), (0.3731, -0.002, 0.0015, 0.0015)]
 n = 24
 rr = []
 for z, f, a, b in SEC:
@@ -787,6 +788,51 @@ def room(x, z):
     return max(w - 0.02, 0.0)
 
 
+def face_viewer(bm, name):
+    """the game draws one side only: closed shapes face outwards, open shells towards where they are seen from"""
+    from mathutils.bvhtree import BVHTree
+    bm.faces.ensure_lookup_table()
+    bm.normal_update()
+    tree = BVHTree.FromBMesh(bm)
+    e = Vector(L.EYE)
+    seats = [e, e + Vector((-0.1, 0.12, -0.05)), e + Vector((-0.1, -0.12, -0.05)), e + Vector((0.12, 0, 0.12)), e + Vector((-0.05, 0, -0.35)), e + Vector((0.5, 0, 0.9)), e + Vector((1.6, 0, 0.5)), e + Vector((0.3, 0.9, 0.9)), e + Vector((0.3, -0.9, 0.9)),
+             e + Vector((-1.2, 0, 0.6))]
+    seen, flipped = set(), 0
+    for f0 in bm.faces:
+        if f0.index in seen:
+            continue
+        part, stack, closed = [], [f0], True
+        seen.add(f0.index)
+        while stack:
+            f = stack.pop()
+            part.append(f)
+            for ed in f.edges:
+                if len(ed.link_faces) != 2:
+                    closed = False
+                for g in ed.link_faces:
+                    if g.index not in seen:
+                        seen.add(g.index)
+                        stack.append(g)
+        if closed:
+            c = part[0].calc_center_median()
+            vote = sum(f.normal.dot(f.calc_center_median() - c) * f.calc_area() for f in part)
+        else:
+            vote = 0.0
+            for k, q in enumerate(seats):
+                for f in part[::max(1, len(part) // 60)]:
+                    c = f.calc_center_median()
+                    for p in [c] + ([c.lerp(v.co, 0.85) for v in f.verts] if len(part) < 4 else []):      # something may stand in front of the middle
+                        d = p - q
+                        hit = tree.ray_cast(q, d.normalized(), d.length + 0.01)
+                        if hit[2] == f.index:
+                            vote -= math.copysign(f.calc_area(), f.normal.dot(d)) * (4 if k < 5 else 1)
+        if vote < 0:
+            for f in part:
+                f.normal_flip()
+            flipped += len(part)
+    print("COCKPIT", name, "turned faces:", flipped, "of", len(bm.faces))
+
+
 def finish(mesh, name, pivot=(0, 0, 0), ao=True, floor=0.22, hide=()):
     if name == "Interior":                              # nothing may stand out of the fuselage or the canopy
         moved = 0
@@ -796,6 +842,8 @@ def finish(mesh, name, pivot=(0, 0, 0), ao=True, floor=0.22, hide=()):
                 v.co.y = math.copysign(y, v.co.y)
                 moved += 1
         print("COCKPIT kept inside the skin:", moved, "points")
+    if name in ("Interior", "Stick", "Throttle"):
+        face_viewer(mesh.bm, name)
     me = bpy.data.meshes.new(name)
     mesh.bm.to_mesh(me)
     mesh.bm.free()

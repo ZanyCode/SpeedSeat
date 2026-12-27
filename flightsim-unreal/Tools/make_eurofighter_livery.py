@@ -267,9 +267,6 @@ for v, flip in (("right", False), ("left", True)):
     stencil(f, "NICHT DRÜCKEN", sx(1812), sz(150), 0.035, flip)
 for v in ("wtop", "wbot"):
     place(v, X, tx(1580), h(232), 0.85, 0.85, False)
-stencil("wtop", "NICHT BETRETEN", tx(1690), h(150), 0.045, False)
-stencil("wtop", "NICHT BETRETEN", tx(1690), h(270), 0.045, False)
-stencil("canard", "NICHT BETRETEN", 5.30, 1.15, 0.04, False)
 stencil("top", "LUFTBREMSE", sx(1338), 0.0, 0.05, False)
 
 # ------------------------------------------------------------------ dirt and wear, then normal map ---
@@ -297,7 +294,7 @@ for i, v in enumerate(L.PAINT):
     fine = lfilter([0.010], [1, -0.990], (noise(hh, w, 1.5, 12, 60 + i) > 1.7).astype(np.float32)[:, ::-1], axis=1)[:, ::-1]
     cloud, mid = noise(hh, w, 60, 600, 80 + i), noise(hh, w, 8, 70, 90 + i)
     soft = gaussian_filter(g, 3.0)
-    dirt = np.clip(1.5 * run + 0.9 * fine + 0.45 * soft, 0, 0.42)
+    dirt = np.clip(2.3 * run + 1.2 * fine + 0.55 * soft, 0, 0.5)
     xs = np.linspace(a0, a1, w)[None, :]
     soot = np.clip((-3.7 - xs) / 1.6, 0, 1) ** 1.5 if v in ("left", "right", "top", "bot") else 0
     lum = 1 + 0.015 * cloud + 0.010 * mid
