@@ -40,7 +40,7 @@ void ACessnaPawn::PlaceShotVehicle(const FShot& S)
 		At.Z = QueryGround(FVector(At.X, At.Y, Model.IsJeep() ? -500.0 : At.Z - 0.3)).GroundDown;
 		Model.ResetOnRunway(At, Heading);
 		Shifter.Reset();
-		if (Model.IsToy()) Model.EngineRpm = 0.f;
+		if (Model.IsToy()) Model.EngineRpm = Model.AirspeedMs = 0.f;
 		return;
 	}
 	Model.ResetAirborne(At, Heading, 8.f);
@@ -51,6 +51,7 @@ void ACessnaPawn::PlaceShotVehicle(const FShot& S)
 
 void ACessnaPawn::RunShotVehicle(const FShot& S, float ToPicture)
 {
+	if (S.bPlane) UpdateGrass(nullptr);        // the clearing and the pressed grass go to where the vehicle has been put
 	if (!Model.IsJeep() || !S.bPlane) return;
 	const float Drive = ShotDriveTime(S);
 	const int32 Want = FMath::RoundToInt32(Drive / DriveStep) - FMath::Max(FMath::FloorToInt32(ToPicture / DriveStep), 0);

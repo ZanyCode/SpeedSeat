@@ -45,9 +45,9 @@ namespace
 		{ TEXT("/Game/Flight/ModelPlane/Kit/SM_Model_vlkhcbxia_H"), 0.62f, 0.25f, 0.62f, 0.4f, true },
 		{ TEXT("/Game/Flight/ModelPlane/Kit/SM_Model_vlkhcbxia_G"), 0.62f, 0.25f, 0.60f, 0.4f, true },
 		{ TEXT("/Game/Flight/ModelPlane/Kit/SM_Model_uddmcgbia_C"), 0.45f, 0.35f, 0.75f, 0.4f, true },
-		{ TEXT("/Game/Flight/ModelPlane/Kit/SM_Model_uddmcgbia_G"), 0.90f, 0.60f, 1.20f, -0.15f, false },
-		{ TEXT("/Game/Flight/ModelPlane/Kit/SM_Model_uddmcgbia_E"), 0.90f, 0.70f, 1.40f, -0.20f, false },
-		{ TEXT("/Game/Flight/ModelPlane/Kit/SM_Model_rbtpO_B"), 0.13f, 0.16f, 0.30f, 0.3f, false },
+		{ TEXT("/Game/Flight/ModelPlane/Kit/SM_Model_uddmcgbia_G"), 0.90f, 0.60f, 1.20f, -0.80f, false },
+		{ TEXT("/Game/Flight/ModelPlane/Kit/SM_Model_uddmcgbia_E"), 0.90f, 0.70f, 1.40f, -0.80f, false },
+		{ TEXT("/Game/Flight/ModelPlane/Kit/SM_Model_rbtpO_B"), 0.13f, 0.16f, 0.30f, -0.4f, false },
 		{ TEXT("/Game/Flight/ModelPlane/Kit/SM_Model_Pebble"), 0.40f, 0.012f, 0.036f, 0.3f, false },
 	};
 	constexpr float SitDeg = 12.2f;                       // until the tail skid touches the ground
