@@ -317,6 +317,21 @@ class LM:
         self.objs_cache.append((V, F, U, slot, col))
         return V
 
+    def hull(self, pts):
+        """a convex collision body around these points (exported as UCX_<name>_<nn>); without any the mesh itself is used"""
+        bm = bmesh.new()
+        for p in pts:
+            bm.verts.new(tuple(p))
+        res = bmesh.ops.convex_hull(bm, input=bm.verts)
+        bmesh.ops.delete(bm, geom=list({v for v in res["geom_interior"] + res["geom_unused"] if isinstance(v, bmesh.types.BMVert)}), context="VERTS")
+        self.hulls = getattr(self, "hulls", [])
+        me = bpy.data.meshes.new(f"UCX_{self.name}_{len(self.hulls):02d}")
+        bm.to_mesh(me)
+        bm.free()
+        ob = bpy.data.objects.new(me.name, me)
+        bpy.context.collection.objects.link(ob)
+        self.hulls.append(ob)
+
     def flush(self, sharp=50.0):
         """join the collected blocks into one object per slot (one object per stone would be slow)"""
         by = {}
@@ -362,11 +377,14 @@ class LM:
                 by[n] = by.get(n, 0) + len(q.vertices) - 2
             print(f"WARNING {self.name}: {tris} triangles > {max_tris}: {by}")
         os.makedirs(out_dir, exist_ok=True)
+        for h in getattr(self, "hulls", []):
+            h.select_set(True)
         bpy.ops.export_scene.fbx(filepath=os.path.join(out_dir, f"{self.name}.fbx"), use_selection=True, axis_forward="X", axis_up="Z",
                                  apply_unit_scale=True, mesh_smooth_type="OFF", add_leaf_bones=False, bake_space_transform=True, colors_type="LINEAR",
                                  use_triangles=True, use_tspace=False)
-        bpy.data.objects.remove(ob, do_unlink=True)
-        print(f"LM {self.name}: {tris} tris, slots {STATS[self.name]['slots']}", flush=True)
+        for h in getattr(self, "hulls", []) + [ob]:
+            bpy.data.objects.remove(h, do_unlink=True)
+        print(f"LM {self.name}: {tris} tris, {len(getattr(self, 'hulls', []))} hulls, slots {STATS[self.name]['slots']}", flush=True)
         self.objs = []
         return tris
 

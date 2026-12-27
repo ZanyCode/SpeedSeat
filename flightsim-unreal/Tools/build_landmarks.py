@@ -382,10 +382,14 @@ def tentacle(name, key):
         m.loft(rg, "M_KrakenSucker", caps=(False, True), sharp=180)
         at += (r * 0.40) / 17.0 * 1.0 + 0.004
         row += 1
+    for i in range(0, n, 9):                                # collision: six pieces along the arm
+        m.hull([q for r_ in rings[i:min(i + 9, n) + 1:3] for q in r_[::2]])
     if name.endswith("boat"):
         i = int(0.74 * n)
         p, t, d, s, r = sucker[i]
         rowboat(m, Matrix.Translation(p + Vector((0.2, 0.4, 1.0 - 1.2))) @ Euler((math.radians(38), math.radians(-24), math.radians(70))).to_matrix().to_4x4())
+        B_ = Matrix.Translation(p + Vector((0.2, 0.4, -0.2))) @ Euler((math.radians(38), math.radians(-24), math.radians(70))).to_matrix().to_4x4()
+        m.hull([B_ @ Vector(c_) for c_ in box(-2.6, 2.6, -0.8, 0.8, 0.0, 0.7)[0]])
     m.export(OUT, 9000, ao=1.2)
 
 
@@ -1158,6 +1162,9 @@ def hello_pilot():
         m.tube([g + Vector((-1.9 + rnd.uniform(-.25, .25), -1.2 + 0.34 * i, 0)), g + Vector((1.9 + rnd.uniform(-.25, .25), -1.2 + 0.34 * i, 0))], (0.17, 0.14), "M_CampDrift", n=8)
     for xx in (-1.2, 1.2):
         m.tube([g + Vector((xx, -1.45, 0.2)), g + Vector((xx, 1.45, 0.2))], 0.07, "M_BoatWood", n=6)
+    m.hull([c + Vector(p) for p in ((1.4, -2.1, 2.1), (1.4, 2.1, 2.1), (1.2, -2.1, 0), (1.2, 2.1, 0), (-1.8, -2.1, 0), (-1.8, 2.1, 0))])
+    m.hull([f + Vector((r * math.cos(a), r * math.sin(a), z)) for r, z in ((0.8, 0), (0.15, 0.95)) for a in (0, 1.57, 3.14, 4.71)])
+    m.hull(transform(box(-2.1, 2.1, -1.45, 1.45, -0.15, 0.27), g, (0, 0, 0))[0])
     m.export(OUT, 24000, ao=0.5)
 
 
@@ -1197,6 +1204,7 @@ def pirate_camp():
                 U.append([(V[c][0], V[c][1] * 1.4) for c in F[-1]])
         ob = m.obj(V, F, "M_CampCanvas", uvs=U, sharp=180, col=lambda c, n: (max(0, 0.4 - c.z * 0.5) + 0.5 * max(0, nz(c.x, c.y, c.z, 0.9)), 0))
         ob.data.transform(T((cx, cy, 0)) @ R(rot))
+        m.hull([T((cx, cy, 0)) @ R(rot) @ Vector(p) for x in (-L / 2, L / 2) for p in ((x, -W, 0), (x, W, 0), (x, 0, H + 0.1))])
         for x in (-L / 2 + 0.05, L / 2 - 0.05):
             for s in (1, -1):
                 m.tube([T((cx, cy, 0)) @ R(rot) @ Vector(p) for p in ((x, s * 0.75, -0.2), (x, -s * 0.12, H + 0.28))], 0.045, "M_BoatWood", n=6)
@@ -1237,7 +1245,10 @@ def pirate_camp():
         pts = [c + p * t + Vector((0.12 * nz(t * 2, a), 0.15 * nz(a, t * 2), 0)) for t in frange(-1, 1, 0.2)]
         m.tube(pts, lambda t: 0.24 + 0.05 * nz(t * 10, a), "M_CampDrift", n=10)      # noqa: B023
     m.tube([(9.3, 2.2, -0.2), (9.55, 2.25, 0.95)], 0.02, "M_BoatWood", n=5)
-    m.export(OUT, 22000, ao=0.8)
+    m.hull([(x, y, z) for x in (-1.0, 1.0) for y in (-0.6, 0.6) for z in (0, 1.05)])            # fire, chest, barrels, guns
+    for x, y, r, h in ((4.0, 1.0, 0.5, 0.6), (1.9, -3.7, 0.7, 0.7), (7.6, 3.6, 0.8, 0.8), (7.9, -4.4, 0.8, 0.8)):
+        m.hull([(x + r * i, y + r * j, z) for i in (-1, 1) for j in (-1, 1) for z in (0, h)])
+    m.export(OUT, 30000, ao=0.8)
 
 
 def circle_disc(r, h, n=8):

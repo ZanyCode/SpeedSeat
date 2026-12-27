@@ -212,10 +212,11 @@ def import_mesh(path):
     op.auto_compute_lod_screen_size = False
     op.reduction_settings = [unreal.StaticMeshReductionSettings(p, s) for p, s in (LODS if tris > 3000 else LODS[:3])]
     sub.set_lods(m, op)
-    m.get_editor_property("body_setup").set_editor_property("collision_trace_flag", unreal.CollisionTraceFlag.CTF_USE_COMPLEX_AS_SIMPLE)
+    hulls = sub.get_convex_collision_count(m) + sub.get_simple_collision_count(m)          # UCX_ bodies of the FBX, else the mesh itself
+    m.get_editor_property("body_setup").set_editor_property("collision_trace_flag", unreal.CollisionTraceFlag.CTF_USE_DEFAULT if hulls else unreal.CollisionTraceFlag.CTF_USE_COMPLEX_AS_SIMPLE)
     m.set_editor_property("lod_for_collision", 1)
     _save(m, "mesh_" + name, now)
-    B.log(f"landmark {name}: {tris} triangles, {m.get_num_lods()} LODs")
+    B.log(f"landmark {name}: {tris} triangles, {m.get_num_lods()} LODs, {hulls} hulls")
     return m
 
 
