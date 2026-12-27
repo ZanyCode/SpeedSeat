@@ -1294,6 +1294,32 @@ def letters():
     m.export(OUT, 9000, ao=3.0)
 
 
+def bottle():
+    """Message in a bottle, 3.2 m, leaning in the water: thick green glass, torn label, cork with sealing wax, rope, barnacles below"""
+    m = LM("egg_bottle")
+    lean = Matrix.Rotation(math.radians(14), 4, "Y")
+    prof = [(-0.75, 0.0), (-0.70, 0.42), (-0.60, 0.51), (-0.45, 0.53), (1.05, 0.53), (1.25, 0.50), (1.45, 0.42), (1.62, 0.30), (1.78, 0.215), (2.35, 0.18), (2.38, 0.23), (2.50, 0.235), (2.53, 0.18), (2.53, 0.0)]
+    m.lathe(prof, "M_BottleGreen", 32, sharp=40)
+    n = 22
+    V = [(0.537 * math.cos(a), 0.537 * math.sin(a), z + 0.03 * nz(a * 4, z * 3)) for a in [-1.05 + 2.1 * i / n for i in range(n + 1)] for z in (0.02, 0.86)]
+    m.obj(V, [(2 * i, 2 * i + 2, 2 * i + 3, 2 * i + 1) for i in range(n)], "M_BottleLabel", sharp=180, col=lambda c, q: (0, max(0, abs(c.y) - 0.25) + 0.4 * max(0, nz(c.y * 3, c.z * 3, 1))))
+    m.text("SOS", 0.38, 0.02, "M_BottleWax", (0.548, 0, 0.45), (90, 0, 90), bold=0.01)
+    for v in m.objs[-1].data.vertices:                     # bent round the bottle
+        r, b = v.co.x, v.co.y / 0.548
+        v.co.x, v.co.y = r * math.cos(b), r * math.sin(b)
+    m.lathe([(2.45, 0.165), (2.72, 0.18), (2.76, 0.15), (2.76, 0.0)], "M_BottleCork", 16, sharp=40)
+    m.lathe([(2.36, 0.245), (2.50, 0.25), (2.56, 0.21), (2.57, 0.17)], "M_BottleWax", 20, sharp=60)
+    for k in range(3):
+        m.tube([(0.232 * math.cos(a), 0.232 * math.sin(a), 1.86 + 0.06 * k + 0.03 * math.sin(a)) for a in [2 * math.pi * i / 20 for i in range(21)]], 0.03, "M_CampDrift", n=5)
+    rnd = random.Random(2)
+    for k in range(40):
+        a, z, r = rnd.uniform(0, 6.28), rnd.uniform(-0.55, 0.05), rnd.uniform(0.025, 0.06)
+        m.add(ellipsoid((0.53 * math.cos(a), 0.53 * math.sin(a), z), (r, r, r * 0.9), 6, 4, 0.2, k), "M_CampStone", sharp=60)
+    for ob in m.objs:
+        ob.data.transform(lean)
+    m.export(OUT, 9000, ao=0.4)
+
+
 def f1():
     """Formula 1 car in the hangar, 5.6 x 2.0 m: sculpted body with undercut side pods, floor, wings of several elements, halo, slicks"""
     m = LM("egg_f1")
