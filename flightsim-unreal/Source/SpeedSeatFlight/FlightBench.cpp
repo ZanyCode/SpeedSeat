@@ -105,6 +105,10 @@ FFlightBench::FFlightBench()
 	FString Only;
 	if (FParse::Value(FCommandLine::Get(), TEXT("benchonly="), Only))
 	{
+		// the other places of JeepCheck.cpp, only when asked for (-benchonly=Platz)
+		Drive(TEXT("Platz 5"), EKind::Jeep, 9.f, FVector2D(1200, 400), 770.f);
+		Drive(TEXT("Platz 6"), EKind::Jeep, 9.f, FVector2D(-1200, -600), 847.f);
+		Drive(TEXT("Platz 7"), EKind::Jeep, 9.f, FVector2D(1500, -900), 924.f);
 		TArray<FString> Parts;
 		Only.ParseIntoArray(Parts, TEXT("+"));
 		Scenes.RemoveAll([&](const FScene& S) { return !Parts.ContainsByPredicate([&](const FString& P) { return S.Name.Contains(P); }); });
