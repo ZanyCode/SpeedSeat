@@ -55,6 +55,13 @@ What follows from it:
   `ssf.py perf ... --gfx 0 --dx11`: **graphics card at most 4 ms, game and render thread at most 14 ms each**. This is an
   estimate (the graphics card there is about 5.5 times slower, the processor about 1.6 times), not proof. Proof is only a
   measurement on the laptop.
+- With DirectX 11 the measured time of the graphics card contains the time it waits for the processor. If it is equal to
+  the render thread's, the processor is the limit; `ssf.py bench --dx12` shows what the card really needs.
+
+**Measuring on the laptop**: copy the packaged folder, double-click `Benchmark.bat`, wait about 4 minutes, send back
+`Benchmark-Ergebnis.txt` (next to it). It runs `-bench`: a flight, ten fixed views and two jeep drives on `Niedrig` with
+DirectX 11, then on `Mittel` if there were 50 fps. It uses its own settings folder, sends nothing to the seat, and the file
+has no computer or user names. `ssf.py bench [--pkg <folder>] [--only jeep+dorf]` does the same here.
 
 ## Assets
 The models, textures, sounds and the map go through Git LFS to a server of our own, `https://assets.zanytek.org`, for approved people only.
@@ -140,7 +147,13 @@ one PC, keeps the motion seat still (`-telemetryport=20999`) and writes the dura
 | `ssf.py stage Tools/dev/stages/<x>.py --out <dir>` | pictures of a small test scene with one asset, seconds instead of minutes (`Content/Python/stage.py`) |
 | `ssf.py shots <list> --out <dir> [--gfx 0 --dx11]` | the fixed review views on the real island (`Tools/shots/review`) |
 | `ssf.py level <stage>` | rebuild only a part of the island (`landscape`, `sky`, `places`, ...) or `all` |
+| `ssf.py bench` | the laptop's benchmark (see "Minimum hardware"); with `-- -trace=cpu,gpu,frame,region,bookmark -tracefile=<x.utrace>` and `Tools/dev/trace_stats.py <x.utrace>` it shows what the time is spent on |
+| `ssf.py budget [SM_Palm] [--bad]` | triangles per LOD, materials, textures and instances of the assets, `!!` = above the laptop's budget |
 | `ssf.py perf`, `compile`, `package` | measuring, compiling, packaging; these wait until nothing else runs |
+
+`package` also places all plants once (`-bakescatter`) and packs the result as `Content/Data/scatter.bin` (not in git), so that
+the game does not have to search the ground for hundreds of thousands of plants at every start. If the file does not fit
+the layers or, in the editor, the map any more, the game places them itself.
 
 A picture is judged by somebody who sees only the pictures, with the brief `Tools/dev/REVIEWER.md`. 7 of 10 is the goal.
 
