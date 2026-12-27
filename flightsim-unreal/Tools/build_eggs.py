@@ -1,5 +1,5 @@
 """Easter-egg models (Blender, procedural, no external assets): Electra, Catalina, pirate galleon + camp, Santa Maria
-wreck, racing-seat throne, Big Shelly, rubber duck, kraken, UFO, sea arch, Taino ruin, bottle, F1 car, hammock,
+wreck, racing-seat throne, Big Shelly, rubber duck, kraken, UFO, Taino ruin, bottle, F1 car, hammock,
 shark fin, observatory, rings, rainbow and the text eggs. Same conventions as build_buildings.py
 (+X front, +Y left, +Z up, metres, origin on the ground / at the waterline).
 
@@ -801,63 +801,6 @@ def ufo():
     m.export(OUT, SIDE)
 
 
-def sea_arch():
-    """Ojo del Diablo: rock arch with a fly-through opening 46 m wide / 38 m high, fused into a rocky headland on the -Y
-    side, a sea stack, surf foam round the feet, a green cap and seabirds. Opening axis = X, centre of the gap at the origin."""
-    m = Model("egg_sea_arch")
-    n, k = 64, 24
-    rings = []
-    for i in range(n + 1):
-        t = i / n
-        a = math.pi * t
-        cx_, cz_ = -35 * math.cos(a), max(-6.0, 52 * math.sin(a) - 6)
-        th = 11.0 + 10 * (1 - math.sin(math.pi * t)) ** 2
-        tang = Vector((0, math.sin(a) * 35, math.cos(a) * 52)).normalized()
-        rad = Vector((0, -tang.z, tang.y))
-        ring = []
-        for j in range(k):
-            b = 2 * math.pi * j / k
-            pos = Vector((0, cx_, cz_)) + Vector((1, 0, 0)) * math.cos(b) * th * 1.35 + rad * math.sin(b) * th
-            q = pos * 0.07
-            pos += Vector((noise.noise(q) * 5, noise.noise(q + Vector((5, 5, 5))) * 5, noise.noise(q + Vector((9, 9, 9))) * 4))
-            pos += Vector((noise.noise(pos * 0.35) * 1.2, noise.noise(pos * 0.35 + Vector((3, 1, 2))) * 1.2, 0))
-            ring.append(tuple(pos))
-        rings.append(ring)
-    def top(c, nn):
-        # green cap on top, dark algae at the waterline; the rock gets a real texture in places.py (content R12: the
-        # arch read as beige plastic)
-        if nn.z > 0.75 and c.z > 30:
-            return "M_ArchMoss"            # dark scrub, not a bright green polygon (graphics R24)
-        if c.z < 1.2 + noise.noise(Vector((c.x * 0.2, c.y * 0.2, 1.0))) * 0.8:
-            return "M_Algae"
-        return "M_ArchRock"
-    m.add(loft(rings), "M_ArchRock", smooth=True, slot_fn=top)
-    # headland the arch grows out of (-Y side) and a sea stack (+Y, offset)
-    m.add(ellipsoid((0, -62, 8), (34, 30, 36), 40, 22, 0.22, 4.0, flat_bottom=-6), "M_ArchRock", smooth=True, slot_fn=top)
-    m.add(ellipsoid((14, -40, 4), (16, 14, 20), 28, 16, 0.25, 7.0, flat_bottom=-6), "M_ArchRock", smooth=True, slot_fn=top)
-    m.add(ellipsoid((-30, 58, 10), (7, 6, 18), 20, 14, 0.2, 9.0, flat_bottom=-6), "M_ArchRock", smooth=True, slot_fn=top)
-    # foam
-    for (cx, cy, r0) in ((0, 35, 12), (0, -50, 38), (-30, 58, 8)):
-        pts = []
-        for j in range(36):
-            a = 2 * math.pi * j / 36
-            rr = r0 + 2.0 * noise.noise(Vector((math.cos(a) * 3, math.sin(a) * 3, cx * 0.1)))
-            pts.append((rr, a))
-        rr_ = [[(cx + r * math.cos(a), cy + r * math.sin(a), 0.1) for r, a in pts], [(cx + (r + 5) * math.cos(a), cy + (r + 5) * math.sin(a), 0.1) for r, a in pts]]
-        if False:      # the opaque white rings read as plates (graphics R23 R1); the sea's own shore foam is enough
-            m.add(loft(rr_, False, False), "M_LetterWhite", solidify=0.15, recalc=False)
-    # seabirds on ledges / circling
-    rnd = random.Random(11)
-    for i in range(12):
-        x, y, z = rnd.uniform(-20, 20), rnd.uniform(-30, 40), rnd.uniform(45, 70)
-        span = 1.6
-        for s in (1, -1):
-            m.add(extrude_outline([(x + 0.2, z), (x - 0.25, z), (x - 0.1, z + 0.12 * s)], "XZ", 0.03, y), "M_LetterWhite")
-            m.add(extrude_outline([(x + 0.15, y), (x - 0.15, y), (x - 0.05, y + s * span / 2), (x + 0.05, y + s * span / 2 * 0.9)], "XY", 0.03, z),
-                  "M_LetterWhite")
-    m.export(OUT, SIDE)
-
-
 def ruin():
     """Taino temple ruin: 4-tier stepped pyramid (20 m base) with a stair, a shrine with a dark doorway, a 5 m stone head
     and stelae, overgrown with moss and lianas."""
@@ -1096,7 +1039,7 @@ def letters():
     m.export(OUT, SIDE)
 
 
-ALL = [electra, catalina, galleon, pirate_camp, santa_maria, throne, turtle, duck, kraken, ufo, sea_arch, ruin, bottle, shark_fin,
+ALL = [electra, catalina, galleon, pirate_camp, santa_maria, throne, turtle, duck, kraken, ufo, ruin, bottle, shark_fin,
        f1_car, hammock, observatory, ring, rainbow, letters]
 argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 for fn in ALL:

@@ -10,6 +10,10 @@ Textures and models, no attribution required: rock_face_03 (cliffs), rock_face_0
 coast_land_rocks_02, sand_rocks_small_01 (rocks), coast_sand_01, aerial_beach_01, aerial_grass_rock, forest_ground_04,
 brown_mud_leaves_01 (ground detail), forrest_ground_01, leaves_forest_ground, red_laterite_soil_stones, brown_mud_02,
 shell_floor_01 (ground close up), bark_brown_02, palm_bark, fever_tree_bark (trunks), asphalt_02 (runway).
+Leaves and grass blades cut out of the plant scans for the twig, frond and grass pictures (`Tools/make_leaf_sprites.py`): island_tree_01,
+tree_small_02, jacaranda_tree, shrub_01, shrub_03, shrub_04, fern_02, grass_medium_02, grass_bermuda_01.
+Landmarks: ship_pinnace, dutch_ship_medium (galleon, wreck), cannon_01, treasure_chest, wooden_barrels_01, mossy_rock, dark_wooden_planks,
+rusty_metal_02, worn_mossy_plasterwall, coral_mud_01, rough_plaster_broken, fabric_leather_02, rough_linen.
 
 ## Firing Order (MIT, https://github.com/Meenic/firing-order)
 The engine and propeller sound of the Cessna and the engine sound of the jeep are computed with the engine simulation of Firing Order by Meenic
@@ -79,6 +83,9 @@ loudness-normalised and high-passed; the gulls are cut into single calls with sh
 | rooster_1, rooster_2 | Medium / Small rooster crowing | alys | Public domain |
 
 Links to every source page: `Content/Data/audio/CREDITS-audio.txt`.
+
+## Quixel Megascans (Fab Standard License, https://www.fab.com/eula)
+Scanned ground, rock and plants in `Content/Fab`, by Quixel. The list with the page of every asset: `Tools/fab_assets.json`.
 
 ## Engine
 Unreal Engine 5.9, © Epic Games (Unreal Engine EULA).

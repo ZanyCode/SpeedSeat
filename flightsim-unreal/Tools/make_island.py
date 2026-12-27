@@ -285,7 +285,7 @@ VCONE = ss(crater_r + 10, crater_r + 90, vd) * ss(820, 480, vd) * is_land
 _rim = np.exp(-((vd - crater_r - 5) / 40.0) ** 2) * is_land
 # the gullies are deep on some sides and almost missing on others (the even set looked turned on a lathe, R17)
 _gs = np.clip(0.75 + 1.1 * noise(18, 2, seed=507), 0.12, 1.6)
-h = (h - VCONE * (VGULLY * 26 * _gs * (0.75 + 0.5 * noise(60, 2, seed=504)) + 3.5 * noise(500, 2, seed=505))
+h = (h - VCONE * (VGULLY * 8 * _gs * (0.75 + 0.5 * noise(60, 2, seed=504)) + 3.5 * noise(500, 2, seed=505))
      + _rim * 14 * noise(120, 3, seed=503)).astype(np.float32)
 # breaches in the rim (at most 18 m: the lowest rim was 561 m, the lake is at 532 m)
 for _ang, _wid, _dep in ((0.55, 0.17, 18.0), (1.75, 0.07, 9.0), (2.65, 0.11, 13.0), (4.05, 0.24, 16.0), (5.25, 0.08, 11.0)):
@@ -389,6 +389,32 @@ for _x, _y in _stacks:
     _t = _t - (_t % 4.0) * 0.6 * ss(0.3, 0.7, _p)             # 4 m ledges (layered basalt)
     h = np.maximum(h, np.where(_d < _r * 2.2, _t - 2, -1e3)).astype(np.float32)
 print("sea stacks", len(_stacks))
+# 4. valleys, ravines and ridges cut by running water (Tools/terrain_relief.py): from the crater rim down to the plain, where
+# they end as shallow dry washes. The coast, the runway, the village, the jeep course, the waterfall, the lake, the swamp
+# and the ground under single buildings and under the review cameras stay as they are.
+from terrain_relief import island_relief
+_vpt = lambda x_, y_, r_in, r_out: ss(r_out, r_in, np.hypot(X - x_, Y - y_))      # noqa: E731
+RELIEF_KEEP = np.maximum.reduce([
+    np.clip(blend_c * 1.5, 0, 1), 1 - ss(560, 760, vdist), ss(236, 218, vd), _vpt(WF[0], WF[1], 300, 380), _vpt(WF[0] - 160, WF[1] - 260, 150, 260),
+    ss(230, 190, np.abs(Y + 1640)) * ss(170, 130, np.abs(X - 600)),
+    _vpt(OBS[0], OBS[1], 70, 140), _vpt(1250, 2050, 45, 90), _vpt(2600, 3350, 90, 160), _vpt(700, 3980, 120, 200)]
+    + [_vpt(x_, y_, 18, 45) for x_, y_ in ((1090, -2000), (600, -1500), (-200, 300), (-200, 500), (940, 885), (1293, 2064), (2144, -1859))]
+    + [_vpt(c_[0], c_[1], c_[2] * 3, c_[2] * 4) for c_ in CAYS.values()]).astype(np.float32)
+_h0 = h
+h, FLOW = island_relief(h, SPACING, RELIEF_KEEP, (h <= 2.0) | (vd < 205))
+h = np.where(is_land & (_h0 > 5), h, _h0).astype(np.float32)
+print("relief: cut", np.round(np.percentile((_h0 - h)[_h0 > 5], [1, 10, 50, 90, 99]), 1), "m, changed cells below 5 m:", int(((h != _h0) & (_h0 <= 5)).sum()))
+del _h0
+# the crater rim: broken crags and notches instead of a smooth bead (ridged noise, sharp upwards)
+_rg = 1 - np.abs(noise(110, 2, seed=660)) * 2.6 - np.abs(noise(260, 2, seed=661)) * 1.2
+_crag = np.exp(-((vd - 238 - 14 * noise(60, 2, seed=662)) / 30.0) ** 2) * ss(214, 226, vd) * is_land
+h = (h + _crag * (15.0 * _rg - 7.0)).astype(np.float32)
+# buttresses and gullies between them on the upper cone, where the streams are still small
+_bt = np.clip(1 - np.abs(noise(75, 3, seed=663)) * 3.2, -0.6, 1.0)
+h = (h + ss(240, 290, vd) * ss(760, 420, vd) * is_land * 9.0 * _bt * (1 - RELIEF_KEEP)).astype(np.float32)
+# the review camera on the lava stands on fixed ground
+_i, _j = int(round((940.0 + HALF) / SPACING)), int(round((885.0 + HALF) / SPACING))
+h = (h + (511.7 - float(h[_i - 2:_i + 3, _j - 2:_j + 3].max())) * _vpt(940, 885, 12, 110)).astype(np.float32)
 # level ground under the SPEEDSEAT logo in the cane field (places.py: 0.38/0.93 x 520 m from the village, yaw -68, the
 # text runs along 22 deg): the 0.1 m thin letters lay flat at the mean height while the meadow rose 3 m along them, so
 # only "DSEAT" showed (graphics R14, backlog 58)
@@ -445,7 +471,7 @@ gx, gy = np.gradient(h, SPACING)
 slope = np.degrees(np.arctan(np.hypot(gx, gy)))
 coast_d_in = ndimage.distance_transform_edt(h > 0) * SPACING
 coast_d_out = ndimage.distance_transform_edt(h <= 0) * SPACING
-lee = ss(0.1, 0.8, np.cos(theta - math.radians(-100)))
+lee = ss(0.1, 0.8, np.cos(theta - math.radians(-100)) + 0.42 * noise(11, 4, seed=670))      # a wandering edge between savanna and forest
 zn = noise(10, 4, seed=21) * 0.5 + 0.5
 zn2 = noise(25, 3, seed=22) * 0.5 + 0.5
 landm = (h > 1.6).astype(np.float32)
@@ -465,7 +491,7 @@ dry = landm * lee * ss(4, 12, h) * ss(260, 150, h) * (1 - cloud) * noair
 rain = landm * ss(3, 25, h) * (1 - dry) * (1 - cloud) * (1 - lava) * (1 - grass) * (1 - plantation) * ss(-0.1, 0.4, zn + 0.25) * (1 - beach_palm * 0.7) * noair * (1 - ss(380, 450, h))
 rain = np.maximum(rain, canyon_mask * landm * 0.9 * (1 - lava) * noair)
 # Hidden Falls lies in dense rainforest, although this side of the island is dry (backlog 47)
-_wfz = ss(420, 230, np.hypot(X - WF[0], Y - WF[1]) + 60 * (zn2 - 0.5)) * landm * noair
+_wfz = ss(420, 230, np.hypot(X - WF[0], Y - WF[1]) + 260 * (zn2 - 0.5)) * landm * noair
 rain = np.maximum(rain, _wfz)
 dry = dry * (1 - _wfz)
 grass = grass * (1 - _wfz)
@@ -517,17 +543,17 @@ _silt = mix(C(0.16, 0.13, 0.075), C(0.22, 0.19, 0.11), zn)
 under = mix(under, _silt, np.maximum(_mudw, 0.3 * _mfr) * ss(-5.0, -0.8, h) * 0.9)
 beach = mix(beach, _silt * 0.85, _mud)
 beach = mix(beach, beach * C(0.78, 0.76, 0.72), _mfr * 0.6)
-col = np.broadcast_to(C(0.30, 0.40, 0.14), (N, N, 3)).copy()
-for zone, c in ((rain, C(0.07, 0.15, 0.05)), (dry, C(0.26, 0.29, 0.15)), (cloud, C(0.10, 0.19, 0.08)), (grass, C(0.33, 0.45, 0.16)),
-                (plantation, C(0.30, 0.44, 0.15)), (lava, C(0.20, 0.18, 0.17)), (mangrove * landm, C(0.10, 0.17, 0.07))):
+col = np.broadcast_to(C(0.16, 0.195, 0.07), (N, N, 3)).copy()
+for zone, c in ((rain, C(0.075, 0.078, 0.036)), (dry, C(0.215, 0.195, 0.095)), (cloud, C(0.080, 0.105, 0.042)), (grass, C(0.165, 0.205, 0.070)),
+                (plantation, C(0.165, 0.22, 0.075)), (lava, C(0.085, 0.078, 0.074)), (mangrove * landm, C(0.08, 0.11, 0.05))):
     col = mix(col, c, zone)
 # open land (dry zone, grassland): straw, dark olive scrub and red soil in patches of about 220, 40 and 11 m. The dry
 # zone (23 % of the land) had one even colour and looked like an empty lawn (critic R14)
 _open = landm * np.clip(1 - 1.5 * (rain + cloud + lava + mangrove), 0, 1) * (1 - 0.5 * blend)
 _o1, _o2, _o3 = noise(45, 3, seed=620), noise(260, 2, seed=621), noise(900, 2, seed=622)
-col = mix(col, C(0.40, 0.35, 0.18), ss(0.0, 0.40, _o1 + 0.5 * _o2) * 0.75 * _open)
-col = mix(col, C(0.13, 0.17, 0.065), ss(0.05, 0.45, -0.8 * _o1 + 0.7 * _o2) * 0.80 * _open)
-col = mix(col, C(0.28, 0.165, 0.10), ss(0.30, 0.55, 0.9 * _o2 + 0.5 * _o3 - 0.2 * _o1) * 0.65 * _open)
+col = mix(col, C(0.285, 0.225, 0.110), ss(0.0, 0.40, _o1 + 0.5 * _o2) * 0.75 * _open)
+col = mix(col, C(0.105, 0.120, 0.045), ss(0.05, 0.45, -0.8 * _o1 + 0.7 * _o2) * 0.80 * _open)
+col = mix(col, C(0.210, 0.115, 0.068), ss(0.30, 0.55, 0.9 * _o2 + 0.5 * _o3 - 0.2 * _o1) * 0.65 * _open)
 col *= (1 + 0.30 * np.clip(_o3, -1, 1) * _open)[..., None]
 # canopy tint: wherever the scatter plants trees, the ground carries a dark crown green too, so the forest still
 # reads from 1-3 km when the tree instances are culled (preset Niedrig on the GTX 965M; graphics R7 / Aufsicht R5)
@@ -537,10 +563,10 @@ canopy = np.clip(1.4 * (rain + cloud), 0, 1)
 # so that cliffs and lava elsewhere keep their colour
 _basalt = mix(C(0.055, 0.050, 0.047), C(0.120, 0.060, 0.038), ss(0.50, 0.78, zn2) * 0.8)
 _basalt = mix(_basalt, C(0.022, 0.021, 0.022), VCONE * ss(0.25, 0.6, VGULLY))
-col = mix(col, _basalt, np.clip(lava * 1.3, 0, 1) * ss(1100, 800, vd))
+col = mix(col, _basalt, np.clip(lava * 1.3, 0, 1) * ss(1100, 800, vd + 300 * noise(40, 3, seed=671)))
 # lighter and darker ash layers on the upper cone and inside the crater
 _ash = np.sin(h / 2.6 + 3.0 * noise(45, 2, seed=510)) * (0.6 + 0.8 * np.clip(noise(30, 2, seed=511), -0.5, 0.7))
-_ashm = ss(185, 205, vd) * ss(620, 330, vd)
+_ashm = ss(185, 205, vd) * (0.25 * ss(620, 330, vd) + 0.75 * ss(270, 235, vd))      # clear bands only inside the crater
 col = mix(col, C(0.17, 0.145, 0.12), np.clip(_ash - 0.35, 0, 1) * 0.9 * _ashm)
 col *= (1 - 0.35 * np.clip(-_ash, 0, 1) * _ashm)[..., None]
 col = mix(col, C(0.50, 0.47, 0.36), LAKE_RIM * 0.9)       # pale sediment on the shelf: a light rim through the water
@@ -549,13 +575,17 @@ col *= (0.82 + 0.36 * n1)[..., None]
 # by height AND by distance from the shore: low land far inland (the village hinterland at 3-6 m) was sand otherwise
 _sgn = 1.5 * noise(150, 2, seed=623) + 0.8 * noise(600, 2, seed=624)
 _sg = np.maximum.reduce([ss(2.4, 6.6, h + _sgn), ss(25.0, 70.0, coast_d_in + 12.0 * _sgn), blend])
-_sg = _sg * ss(2.2, 2.8, h)
+# the flat floor of the valleys far inland lies below 2.8 m too: river meadow, not a beach
+_inland = ss(90.0, 170.0, coast_d_in + 30.0 * _sgn)
+_sg = np.maximum(_sg * ss(2.2, 2.8, h), _inland)
 out_col = np.where((h < 0)[..., None], under, mix(beach, col, _sg))
 # the swamp flats count as land in the material (forest-floor detail, matt), not as wet beach sand: with the beach
 # roughness the dark mud reflected the sky and read pale beige from the air
 land_alpha = np.maximum(_sg, SWAMP * ss(-0.3, 0.2, h))
 os.makedirs(os.path.join(OUT, "textures"), exist_ok=True)
-out_col = mix(out_col, C(0.33, 0.31, 0.27), STREAM * 0.7 * (h > 3) * ss(500, 800, vd))   # no pale stream beds on the volcano
+# dry beds: pale gravel and red earth in the bottom of the washes, broken up along the way
+out_col = mix(out_col, mix(C(0.24, 0.205, 0.15), C(0.20, 0.12, 0.075), n1), STREAM * 0.8 * (h > 3) * ss(500, 800, vd) * ss(-0.25, 0.2, noise(260, 2, seed=650)))
+out_col = mix(out_col, C(0.23, 0.20, 0.145), _inland * ss(4.0, 2.7, h) * ss(0.16, 0.05, np.abs(noise(60, 2, seed=651))) * 0.8)   # no pale stream beds on the volcano
 # the swamp floor between the mangroves is wet, black-brown mud with patches of leaf litter, not pale sand (Henry: swampy)
 # (the sun and exposure lift a 0.2 albedo to a pale beige from the air: wet mud has to be really dark)
 _swmud = mix(C(0.040, 0.036, 0.026), C(0.070, 0.060, 0.040), zn2)
@@ -638,7 +668,7 @@ out_col = mix(out_col, C(0.47, 0.42, 0.34), road_w * (h > 0.5))
 out_col = mix(out_col, C(0.62, 0.59, 0.53), plaza_w)
 # gardens: a little darker, mottled green inside the village
 garden = (vb > 0.5) * (h > 2.5) * (1 - road_w) * (1 - plaza_w) * ss(0.4, 0.7, zn)
-out_col = mix(out_col, C(0.20, 0.33, 0.12), garden * 0.6)
+out_col = mix(out_col, C(0.13, 0.19, 0.065), garden * 0.6)
 
 lots = []
 taken = []
@@ -711,9 +741,7 @@ for f_ in fields:
         _fu = np.where(_in > 0, _lv, _fu)
 # soil with furrows along the rows (every 1.6 m, the colour map has 2.5 m pixels: the furrows read as a fine stripe)
 _furrow = 0.5 + 0.5 * np.cos(_fu * 2 * math.pi / 3.2)
-out_col = mix(out_col, C(0.30, 0.21, 0.13), _fsoil * 0.85)
-out_col = mix(out_col, C(0.17, 0.12, 0.08), _fsoil * _furrow * 0.45)
-out_col = mix(out_col, C(0.26, 0.30, 0.13), _fa * (1 - _fsoil) * 0.6)          # coconut groves: grass under the palms
+# not painted here any more: Tools/make_village.py plans the plots and a decal (Content/Python/kit.py) draws soil and tracks
 # tracks from the fields to the nearest road
 _track = np.zeros((N, N), bool)
 _road_pts = [p_ for st in streets for p_ in st]
@@ -727,7 +755,6 @@ for f_ in fields:
         _x, _y = f_["x"] + (_q[0] - f_["x"]) * _t, f_["y"] + (_q[1] - f_["y"]) * _t
         _track[int(round((_x + HALF) / SPACING)), int(round((_y + HALF) / SPACING))] = True
 _track_w = ss(2.4, 1.2, ndimage.distance_transform_edt(~_track) * SPACING) * (1 - _fa)
-out_col = mix(out_col, C(0.40, 0.33, 0.24), _track_w * 0.8 * (h > 1.0))
 print("village fields", len(fields), {c_: sum(1 for f_ in fields if f_["crop"] == c_) for c_ in ("banana", "cane", "garden", "coco")})
 # palm belt: tall coconut palms in a band at the back of the beaches, leaning towards the sea - the Caribbean landmark
 # that was missing (content R5.5, R10.3). Stretches with gaps; none on the runway plain, roads, lots, lava or cliffs.

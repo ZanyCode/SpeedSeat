@@ -1,0 +1,250 @@
+"""Large rocks of the island (Blender, numpy): the sea arch Ojo del Diablo with its headland and stacks,.
+
+Every rock is a distance field: simple bodies, then layers of hard and soft rock, joints that break it into blocks, a notch
+that the surf has cut at the waterline; a closed surface is taken from it and reduced. The material projects its textures
+from the world (rock_material in build_level.py), so no UVs are needed.
+
+Run:  blender.exe -b -P Tools/build_rocks.py [-- preview]
+Writes Tools/out/eggs/egg_sea_arch.fbx (opening axis X, 46 m wide, 38 m high, centre of the gap at the origin).
+"""
+import os
+import sys
+
+import bpy
+import numpy as np
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+
+def lattice(shape, seed):
+    return np.random.default_rng(seed).random(shape, dtype=np.float32)
+
+
+def vnoise(x, y, z, cell, seed):
+    """value noise -1..1 at any points, `cell` metres (a number or one per axis)"""
+    c = np.broadcast_to(np.asarray(cell, np.float32), 3)
+    L = lattice((64, 64, 64), seed)
+    out = 0
+    fr, ix = [], []
+    for a, cc in zip((x, y, z), c):
+        g = a / cc + 1000.0
+        i = np.floor(g)
+        f = (g - i).astype(np.float32)
+        fr.append(f * f * (3 - 2 * f))
+        ix.append(i.astype(np.int32) % 64)
+    for k in range(8):
+        d = (k & 1, k >> 1 & 1, k >> 2 & 1)
+        w = 1
+        for f, b in zip(fr, d):
+            w = w * (f if b else 1 - f)
+        out = out + w * L[(ix[0] + d[0]) % 64, (ix[1] + d[1]) % 64, (ix[2] + d[2]) % 64]
+    return out * 2 - 1
+
+
+def blocks(x, y, z, cell, seed):
+    """cells of irregular blocks: (a random value -1..1 of the nearest cell, distance to the joint in metres)"""
+    c = np.asarray(cell, np.float32)
+    J = [lattice((32, 32, 32), seed + q) for q in range(4)]
+    g = [x / c[0] + 500, y / c[1] + 500, z / c[2] + 500]
+    b = [np.floor(a).astype(np.int32) for a in g]
+    d1 = np.full(x.shape, 9e9, np.float32)
+    d2 = d1.copy()
+    val = np.zeros(x.shape, np.float32)
+    for o in np.ndindex(3, 3, 3):
+        q = [bb + oo - 1 for bb, oo in zip(b, o)]
+        i = tuple(qq % 32 for qq in q)
+        d = sum((((qq + 0.15 + 0.7 * J[k][i] - gg) * c[k]).astype(np.float32)) ** 2 for k, (qq, gg) in enumerate(zip(q, g)))
+        near = d < d1
+        d2 = np.where(near, d1, np.minimum(d2, d))
+        val = np.where(near, J[3][i], val)
+        d1 = np.where(near, d, d1)
+    return val * 2 - 1, (np.sqrt(d2) - np.sqrt(d1)) / 2
+
+
+def strata(z, seed, thick=2.6):
+    """1D profile of hard and soft layers, 0 (hard, sticks out) .. 1 (soft, set back), with sharp upper edges"""
+    n = 400
+    r = np.random.default_rng(seed)
+    edges = np.cumsum(r.uniform(0.35, 1.65, n) * thick) - n * thick / 2
+    val = r.random(n).astype(np.float32)
+    k = np.clip(np.searchsorted(edges, z) - 1, 0, n - 2)
+    f = (z - edges[k]) / (edges[k + 1] - edges[k])
+    s = np.clip(f / 0.18, 0, 1)
+    return (val[k - 1] * (1 - s) + val[k] * s).astype(np.float32)
+
+
+def weather(d, x, y, z, seed):
+    """what weather and surf do to a smooth body with the distance field d (metres, negative inside)"""
+    bend = 3.0 * vnoise(x, y, z, (45, 45, 80), seed + 1) + 0.10 * x + 0.06 * y          # the layers dip and swing a little
+    hard = strata(z + bend, seed + 2, 3.4)
+    wx, wy = x + 3 * vnoise(x, y, z, 22, seed + 3), y + 3 * vnoise(x, y, z, 22, seed + 4)
+    big, crack = blocks(wx, wy, z, (11, 11, 26), seed + 5)              # tall joint blocks: vertical faces with corners
+    small, crack2 = blocks(wx, wy, z + bend, (4.2, 4.2, 5.5), seed + 15)
+    d = d + 2.0 * hard + 1.5 * big + 0.85 * small
+    d = d + 1.1 * np.clip(1 - crack / 0.8, 0, 1) + 0.5 * np.clip(1 - crack2 / 0.5, 0, 1)
+    d = d + 2.0 * vnoise(x, y, z, 26, seed + 6) + 0.7 * vnoise(x, y, z, 9, seed + 7) + 0.4 * vnoise(x, y, z, 2.6, seed + 8)
+    return d + 2.6 * np.exp(-((z - 1.6) / 1.7) ** 2) - 1.6 * np.exp(-((z + 1.6) / 1.4) ** 2)      # surf notch and the bench below it
+
+
+def smin(a, b, k):
+    h = np.clip(0.5 + 0.5 * (b - a) / k, 0, 1)
+    return b * (1 - h) + a * h - k * h * (1 - h)
+
+
+def body(x, y, z, c, r, top, p=2.6, taper=0.25, seed=0):
+    """upright rock tower: rounded box plan, tapering upwards, uneven flat top"""
+    t = np.clip(z / top, -0.3, 1)
+    s = 1 - taper * t
+    ang = np.arctan2(y - c[1], x - c[0])
+    lob = 1 + 0.13 * np.sin(3 * ang + seed) + 0.08 * np.sin(5 * ang + 2.1 * seed)
+    q = ((np.abs((x - c[0]) / (r[0] * s * lob)) ** p + np.abs((y - c[1]) / (r[1] * s * lob)) ** p) ** (1 / p) - 1) * min(r)
+    cap = z - top - 5.0 * vnoise(x, y, z * 0, 17, seed + 60)
+    return np.maximum(q, cap)
+
+
+def surface(field, lo, cell):
+    """naive surface nets of a 3D field (negative inside) -> vertices, quads"""
+    F = field
+    n = F.shape
+    ins = F < 0
+    cn = [s - 1 for s in n]
+    cnt = np.zeros(cn, np.float32)
+    pos = np.zeros((*cn, 3), np.float32)
+    idx = np.stack(np.meshgrid(*[np.arange(c, dtype=np.float32) for c in cn], indexing="ij"), -1)
+    for ax in range(3):
+        o1, o2 = [a for a in range(3) if a != ax]
+        for u in (0, 1):
+            for v in (0, 1):
+                s0 = [slice(0, cn[k]) for k in range(3)]
+                s0[o1], s0[o2] = slice(u, cn[o1] + u), slice(v, cn[o2] + v)
+                s1 = list(s0)
+                s1[ax] = slice(1, cn[ax] + 1)
+                a, b = F[tuple(s0)], F[tuple(s1)]
+                x = (a < 0) != (b < 0)
+                t = np.where(x, a / np.where(x, a - b, 1), 0)
+                off = np.zeros(3, np.float32)
+                off[o1], off[o2] = u, v
+                for k in range(3):
+                    pos[..., k] += np.where(x, idx[..., k] + (t if k == ax else off[k]), 0)
+                cnt += x
+    act = cnt > 0
+    ids = np.full(cn, -1, np.int64)
+    ids[act] = np.arange(int(act.sum()))
+    verts = pos[act] / cnt[act][:, None] * cell + np.asarray(lo, np.float32)
+    quads = []
+    for ax in range(3):
+        o1, o2 = (ax + 1) % 3, (ax + 2) % 3
+        s0 = [slice(1, n[k] - 1) for k in range(3)]
+        s0[ax] = slice(0, n[ax] - 1)
+        s1 = list(s0)
+        s1[ax] = slice(1, n[ax])
+        a, b = ins[tuple(s0)], ins[tuple(s1)]
+        at = np.argwhere(a != b)
+        flip = a[a != b]
+        at = at + np.array([0 if k == ax else 1 for k in range(3)])
+        e1, e2 = np.eye(3, dtype=int)[o1], np.eye(3, dtype=int)[o2]
+        q = [ids[tuple((at - d).T)] for d in (e1 + e2, e2, 0 * e1, e1)]
+        q = np.stack(q, 1)
+        q[~flip] = q[~flip][:, ::-1]
+        quads.append(q)
+    quads = np.concatenate(quads)
+    return verts, quads[(quads >= 0).all(1)]
+
+
+def grid(lo, hi, cell):
+    ax = [np.arange(a, b, cell, dtype=np.float32) for a, b in zip(lo, hi)]
+    return np.meshgrid(*ax, indexing="ij")
+
+
+def export(name, path, verts, quads, tris, slot):
+    me = bpy.data.meshes.new(name)
+    me.from_pydata(verts.tolist(), [], quads.tolist())
+    me.validate()
+    me.materials.append(bpy.data.materials.get(slot) or bpy.data.materials.new(slot))
+    ob = bpy.data.objects.new(name, me)
+    bpy.context.collection.objects.link(ob)
+    bpy.ops.object.select_all(action="DESELECT")
+    ob.select_set(True)
+    bpy.context.view_layer.objects.active = ob
+    # loose crumbs away: keep pieces of more than 60 vertices
+    bpy.ops.object.mode_set(mode="EDIT")
+    bpy.ops.mesh.separate(type="LOOSE")
+    bpy.ops.object.mode_set(mode="OBJECT")
+    parts = [o for o in bpy.context.selected_objects if len(o.data.vertices) > 60]
+    for o in [o for o in bpy.context.selected_objects if o not in parts]:
+        bpy.data.objects.remove(o, do_unlink=True)
+    bpy.context.view_layer.objects.active = parts[0]
+    if len(parts) > 1:
+        bpy.ops.object.join()
+    ob = bpy.context.view_layer.objects.active
+    ob.name = name
+    n0 = sum(len(p.vertices) - 2 for p in ob.data.polygons)
+    mod = ob.modifiers.new("d", "DECIMATE")
+    mod.ratio = min(1.0, tris / n0)
+    bpy.ops.object.modifier_apply(modifier="d")
+    bpy.ops.object.shade_smooth()
+    if not ob.data.uv_layers:
+        ob.data.uv_layers.new(name="UVMap")
+    os.makedirs(path, exist_ok=True)
+    bpy.ops.export_scene.fbx(filepath=os.path.join(path, name + ".fbx"), use_selection=True, axis_forward="X", axis_up="Z", apply_unit_scale=True,
+                             mesh_smooth_type="FACE", add_leaf_bones=False, bake_space_transform=True)
+    print(f"ROCK {name}: {n0} -> {sum(len(p.vertices) - 2 for p in ob.data.polygons)} triangles, box", [round(v, 1) for v in ob.dimensions])
+    ob.location = (0, 0, 0)
+    return ob
+
+
+def arch():
+    lo, hi, cell = (-46, -108, -9), (46, 80, 64), 0.62
+    x, y, z = grid(lo, hi, cell)
+    d = np.full(x.shape, 9e9, np.float32)
+    # the span: a leaning, uneven band of rock with a flat top, thick feet
+    for t in np.linspace(-0.12, 1.12, 56):
+        a = np.pi * t
+        cy, cz = -36.5 * np.cos(a), 50 * np.sin(a) - 6 + 2.5 * np.cos(a)
+        s = max(np.sin(a), 0)
+        th = 9.2 + 9.5 * (1 - s) ** 1.6
+        d = np.minimum(d, np.sqrt((x / 1.25 - 1.5 * np.cos(a)) ** 2 + (y - cy) ** 2 + (z - cz) ** 2) - th)
+    deck = np.maximum(np.maximum(np.abs(x) - 11.5, np.abs(y) - 26), np.maximum(z - 51.5, 41 - z))     # the flat roof
+    d = smin(d, deck, 5.0)
+    d = smin(d, body(x, y, z, (-2, -70), (31, 29), 39, seed=1), 7.0)
+    d = smin(d, body(x, y, z, (13, -44), (13, 13), 27, seed=4), 5.0)
+    d = np.minimum(d, body(x, y, z, (-29, 62), (8.0, 7.0), 31, taper=0.45, seed=2))
+    d = np.minimum(d, body(x, y, z, (15, 59), (6.5, 8.0), 9, taper=0.3, seed=7))
+    d = np.minimum(d, body(x, y, z, (29, -98), (7.0, 6.0), 14, taper=0.35, seed=9))
+    d = weather(d, x, y, z, 11)
+    # the way through stays free: 41 m wide and 34 m high at least
+    gate = np.maximum((np.abs(y) / 20.5) ** 2.4 + (np.maximum(z, 0) / 34.0) ** 2.4 - 1, -1) * 12
+    d = np.where(gate < 0, np.maximum(d, -gate), d)
+    for _ in range(1):                                   # no spikes thinner than the grid
+        for ax in range(3):
+            d = (np.roll(d, 1, ax) + 2 * d + np.roll(d, -1, ax)) / 4
+    d = np.maximum(d, -(z - lo[2] - 1.0))
+    v, q = surface(d, lo, cell)
+    return export("egg_sea_arch", os.path.join(HERE, "out", "eggs"), v, q, 46000, "M_ArchRock")
+
+
+def preview(name, cam, look):
+    """quick look: Saved/Overhaul/terrain/<name>.png"""
+    from mathutils import Vector
+    sc = bpy.context.scene
+    c = bpy.data.objects.new("c", bpy.data.cameras.new("c"))
+    c.data.angle = 1.05
+    sc.collection.objects.link(c)
+    c.location = cam
+    c.rotation_euler = (Vector(look) - Vector(cam)).to_track_quat("-Z", "Y").to_euler()
+    sc.camera = c
+    sc.render.engine = "BLENDER_WORKBENCH"
+    sc.display.shading.light = "STUDIO"
+    sc.display.shading.show_cavity = True
+    sc.display.shading.show_shadows = True
+    sc.render.resolution_x, sc.render.resolution_y = 1280, 720
+    sc.render.filepath = os.path.join(HERE, "..", "Saved", "Overhaul", "terrain", name)
+    bpy.ops.render.render(write_still=True)
+
+
+if __name__ == "__main__":
+    for o in list(bpy.data.objects):
+        bpy.data.objects.remove(o, do_unlink=True)
+    arch()
+    if "preview" in sys.argv:
+        preview("arch.png", (105, 45, 25), (0, -8, 18))

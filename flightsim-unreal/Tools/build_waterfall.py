@@ -7,7 +7,6 @@ Blender's +Y is Unreal's -Y, so every y is written negated.
 
   WF_Pool    UV0.x = distance from the impact point / 20 m, UV0.y = angle
   WF_Brook, WF_Top   UV0.x across (0..1), UV0.y = length / 4 m, growing downstream
-  WF_Rock_*  boulders of about 2 m, origin in the middle, box-projected UV (1 = 1.5 m)
   WF_Fall_*  UV0.x = 0 at the pool .. 1 at the lip, UV0.y across (same layout as an upright engine plane)
 """
 import array
@@ -18,7 +17,6 @@ import random
 
 import bmesh
 import bpy
-from mathutils import Vector, noise as mnoise
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, "out", "waterfall")
@@ -210,29 +208,4 @@ def fall(name, a0, half_top, half_foot, speed, seed):
 
 for k, (a0, ht, hf, v) in enumerate(((0.0, 2.7, 3.7, 3.4), (0.4, 1.5, 2.3, 4.0), (-2.6, 0.6, 1.2, 3.8), (2.7, 0.5, 1.0, 3.6))):
     fall(f"WF_Fall_{k}", a0, ht, hf, v, 40 + k)
-# ------------------------------------------------------------------ boulders
-for k in range(6):
-    rng = random.Random(90 + 7 * k)
-    bm = bmesh.new()
-    bmesh.ops.create_icosphere(bm, subdivisions=4, radius=1.0)
-    off = Vector((rng.uniform(0, 50), rng.uniform(0, 50), rng.uniform(0, 50)))
-    sx, sy, sz = rng.uniform(0.9, 1.45), rng.uniform(0.65, 1.1), rng.uniform(0.5, 1.0)
-    cuts = [(Vector((rng.gauss(0, 1), rng.gauss(0, 1), rng.gauss(0, 1))).normalized(), rng.uniform(0.42, 0.78)) for _ in range(rng.randint(10, 15))]
-    for v in bm.verts:
-        c = v.co.copy()
-        for nrm, lim in cuts:                                  # flat broken faces
-            over = c.dot(nrm) - lim
-            if over > 0:
-                c -= nrm * over * 0.97
-        c *= 1 + 0.12 * mnoise.noise(c * 1.4 + off) + 0.03 * mnoise.noise(c * 7.0 + off)
-        v.co = Vector((c.x * sx, c.y * sy, c.z * sz))
-    uv = bm.loops.layers.uv.new("UVMap")
-    bm.normal_update()
-    for face in bm.faces:
-        face.smooth = True
-        ax = max(range(3), key=lambda q: abs(face.normal[q]))
-        for loop in face.loops:
-            c = loop.vert.co
-            loop[uv].uv = [(c.y, c.z), (c.x, c.z), (c.x, c.y)][ax][0] / 1.5, [(c.y, c.z), (c.x, c.z), (c.x, c.y)][ax][1] / 1.5
-    print(f"WF rock {k}: {export_bm(bm, f'WF_Rock_{k}')} faces")
 print("WF done")

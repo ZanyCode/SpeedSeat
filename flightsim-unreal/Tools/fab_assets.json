@@ -1,0 +1,1833 @@
+[
+ {
+  "listing": "de222652-2e7f-45e0-9710-0bbed55a753e",
+  "title": "Alexandra Palm",
+  "type": "3d-model",
+  "url": "https://www.fab.com/listings/de222652-2e7f-45e0-9710-0bbed55a753e",
+  "tier": "mid",
+  "seller": "Quixel Megascans",
+  "plugins": [],
+  "skeletal": [],
+  "files": [
+   "Fab/Megascans/Plants/Alexandra_Palm_ukgkcilia/Medium/FoliageTypes/FT_ukgkcilia_VarA.uasset",
+   "Fab/Megascans/Plants/Alexandra_Palm_ukgkcilia/Medium/FoliageTypes/FT_ukgkcilia_VarB.uasset",
+   "Fab/Megascans/Plants/Alexandra_Palm_ukgkcilia/Medium/FoliageTypes/FT_ukgkcilia_VarC.uasset",
+   "Fab/Megascans/Plants/Alexandra_Palm_ukgkcilia/Medium/FoliageTypes/FT_ukgkcilia_VarD.uasset",
+   "Fab/Megascans/Plants/Alexandra_Palm_ukgkcilia/Medium/ukgkcilia_tier_2/Materials/MI_ukgkcilia.uasset",
+   "Fab/Megascans/Plants/Alexandra_Palm_ukgkcilia/Medium/ukgkcilia_tier_2/Materials/MI_ukgkcilia_Billboard.uasset",
+   "Fab/Megascans/Plants/Alexandra_Palm_ukgkcilia/Medium/ukgkcilia_tier_2/StaticMeshes/SM_ukgkcilia_VarA.uasset",
+   "Fab/Megascans/Plants/Alexandra_Palm_ukgkcilia/Medium/ukgkcilia_tier_2/StaticMeshes/SM_ukgkcilia_VarB.uasset",
+   "Fab/Megascans/Plants/Alexandra_Palm_ukgkcilia/Medium/ukgkcilia_tier_2/StaticMeshes/SM_ukgkcilia_VarC.uasset",
+   "Fab/Megascans/Plants/Alexandra_Palm_ukgkcilia/Medium/ukgkcilia_tier_2/StaticMeshes/SM_ukgkcilia_VarD.uasset",
+   "Fab/Megascans/Plants/Alexandra_Palm_ukgkcilia/Medium/ukgkcilia_tier_2/Textures/T_ukgkcilia_2K_B.uasset",
+   "Fab/Megascans/Plants/Alexandra_Palm_ukgkcilia/Medium/ukgkcilia_tier_2/Textures/T_ukgkcilia_2K_Billboard_B-O.uasset",
+   "Fab/Megascans/Plants/Alexandra_Palm_ukgkcilia/Medium/ukgkcilia_tier_2/Textures/T_ukgkcilia_2K_Billboard_N-T.uasset",
+   "Fab/Megascans/Plants/Alexandra_Palm_ukgkcilia/Medium/ukgkcilia_tier_2/Textures/T_ukgkcilia_2K_N.uasset",
+   "Fab/Megascans/Plants/Alexandra_Palm_ukgkcilia/Medium/ukgkcilia_tier_2/Textures/T_ukgkcilia_2K_ORT.uasset"
+  ],
+  "meshes": [
+   {
+    "mesh": "/Game/Fab/Megascans/Plants/Alexandra_Palm_ukgkcilia/Medium/ukgkcilia_tier_2/StaticMeshes/SM_ukgkcilia_VarD",
+    "triangles": 6675,
+    "lods": 4,
+    "nanite": false,
+    "size_m": [
+     0.91,
+     0.74,
+     1.08
+    ]
+   },
+   {
+    "mesh": "/Game/Fab/Megascans/Plants/Alexandra_Palm_ukgkcilia/Medium/ukgkcilia_tier_2/StaticMeshes/SM_ukgkcilia_VarC",
+    "triangles": 8439,
+    "lods": 4,
+    "nanite": false,
+    "size_m": [
+     1.31,
+     1.12,
+     1.6
+    ]
+   },
+   {
+    "mesh": "/Game/Fab/Megascans/Plants/Alexandra_Palm_ukgkcilia/Medium/ukgkcilia_tier_2/StaticMeshes/SM_ukgkcilia_VarB",
+    "triangles": 7449,
+    "lods": 4,
+    "nanite": false,
+    "size_m": [
+     0.96,
+     1.37,
+     1.73
+    ]
+   },
+   {
+    "mesh": "/Game/Fab/Megascans/Plants/Alexandra_Palm_ukgkcilia/Medium/ukgkcilia_tier_2/StaticMeshes/SM_ukgkcilia_VarA",
+    "triangles": 7822,
+    "lods": 4,
+    "nanite": false,
+    "size_m": [
+     1.74,
+     1.16,
+     1.46
+    ]
+   }
+  ]
+ },
+ {
+  "listing": "a671b417-5ff6-4029-a7a2-edf5b1e19184",
+  "title": "Aloe Vera",
+  "type": "3d-model",
+  "url": "https://www.fab.com/listings/a671b417-5ff6-4029-a7a2-edf5b1e19184",
+  "tier": "mid",
+  "seller": "Quixel Megascans",
+  "plugins": [],
+  "skeletal": [],
+  "files": [
+   "Fab/Megascans/Plants/Aloe_Vera_ve4tbbrha/Medium/FoliageTypes/FT_ve4tbbrha_VarA.uasset",
+   "Fab/Megascans/Plants/Aloe_Vera_ve4tbbrha/Medium/FoliageTypes/FT_ve4tbbrha_VarB.uasset",
+   "Fab/Megascans/Plants/Aloe_Vera_ve4tbbrha/Medium/FoliageTypes/FT_ve4tbbrha_VarC.uasset",
+   "Fab/Megascans/Plants/Aloe_Vera_ve4tbbrha/Medium/FoliageTypes/FT_ve4tbbrha_VarD.uasset",
+   "Fab/Megascans/Plants/Aloe_Vera_ve4tbbrha/Medium/FoliageTypes/FT_ve4tbbrha_VarE.uasset",
+   "Fab/Megascans/Plants/Aloe_Vera_ve4tbbrha/Medium/FoliageTypes/FT_ve4tbbrha_VarF.uasset",
+   "Fab/Megascans/Plants/Aloe_Vera_ve4tbbrha/Medium/ve4tbbrha_tier_2/Materials/MI_ve4tbbrha.uasset",
+   "Fab/Megascans/Plants/Aloe_Vera_ve4tbbrha/Medium/ve4tbbrha_tier_2/Materials/MI_ve4tbbrha_Billboard.uasset",
+   "Fab/Megascans/Plants/Aloe_Vera_ve4tbbrha/Medium/ve4tbbrha_tier_2/StaticMeshes/SM_ve4tbbrha_VarA.uasset",
+   "Fab/Megascans/Plants/Aloe_Vera_ve4tbbrha/Medium/ve4tbbrha_tier_2/StaticMeshes/SM_ve4tbbrha_VarB.uasset",
+   "Fab/Megascans/Plants/Aloe_Vera_ve4tbbrha/Medium/ve4tbbrha_tier_2/StaticMeshes/SM_ve4tbbrha_VarC.uasset",
+   "Fab/Megascans/Plants/Aloe_Vera_ve4tbbrha/Medium/ve4tbbrha_tier_2/StaticMeshes/SM_ve4tbbrha_VarD.uasset",
+   "Fab/Megascans/Plants/Aloe_Vera_ve4tbbrha/Medium/ve4tbbrha_tier_2/StaticMeshes/SM_ve4tbbrha_VarE.uasset",
+   "Fab/Megascans/Plants/Aloe_Vera_ve4tbbrha/Medium/ve4tbbrha_tier_2/StaticMeshes/SM_ve4tbbrha_VarF.uasset",
+   "Fab/Megascans/Plants/Aloe_Vera_ve4tbbrha/Medium/ve4tbbrha_tier_2/Textures/T_ve4tbbrha_2K_B.uasset",
+   "Fab/Megascans/Plants/Aloe_Vera_ve4tbbrha/Medium/ve4tbbrha_tier_2/Textures/T_ve4tbbrha_2K_Billboard_B-O.uasset",
+   "Fab/Megascans/Plants/Aloe_Vera_ve4tbbrha/Medium/ve4tbbrha_tier_2/Textures/T_ve4tbbrha_2K_Billboard_N-T.uasset",
+   "Fab/Megascans/Plants/Aloe_Vera_ve4tbbrha/Medium/ve4tbbrha_tier_2/Textures/T_ve4tbbrha_2K_N.uasset",
+   "Fab/Megascans/Plants/Aloe_Vera_ve4tbbrha/Medium/ve4tbbrha_tier_2/Textures/T_ve4tbbrha_2K_ORT.uasset"
+  ],
+  "meshes": [
+   {
+    "mesh": "/Game/Fab/Megascans/Plants/Aloe_Vera_ve4tbbrha/Medium/ve4tbbrha_tier_2/StaticMeshes/SM_ve4tbbrha_VarB",
+    "triangles": 22628,
+    "lods": 4,
+    "nanite": false,
+    "size_m": [
+     0.47,
+     0.47,
+     0.28
+    ]
+   },
+   {
+    "mesh": "/Game/Fab/Megascans/Plants/Aloe_Vera_ve4tbbrha/Medium/ve4tbbrha_tier_2/StaticMeshes/SM_ve4tbbrha_VarC",
+    "triangles": 25202,
+    "lods": 4,
+    "nanite": false,
+    "size_m": [
+     0.49,
+     0.51,
+     0.51
+    ]
+   },
+   {
+    "mesh": "/Game/Fab/Megascans/Plants/Aloe_Vera_ve4tbbrha/Medium/ve4tbbrha_tier_2/StaticMeshes/SM_ve4tbbrha_VarF",
+    "triangles": 23136,
+    "lods": 4,
+    "nanite": false,
+    "size_m": [
+     0.48,
+     0.53,
+     0.36
+    ]
+   },
+   {
+    "mesh": "/Game/Fab/Megascans/Plants/Aloe_Vera_ve4tbbrha/Medium/ve4tbbrha_tier_2/StaticMeshes/SM_ve4tbbrha_VarD",
+    "triangles": 59066,
+    "lods": 4,
+    "nanite": false,
+    "size_m": [
+     0.77,
+     0.87,
+     0.49
+    ]
+   },
+   {
+    "mesh": "/Game/Fab/Megascans/Plants/Aloe_Vera_ve4tbbrha/Medium/ve4tbbrha_tier_2/StaticMeshes/SM_ve4tbbrha_VarE",
+    "triangles": 52612,
+    "lods": 4,
+    "nanite": false,
+    "size_m": [
+     0.61,
+     0.67,
+     0.39
+    ]
+   },
+   {
+    "mesh": "/Game/Fab/Megascans/Plants/Aloe_Vera_ve4tbbrha/Medium/ve4tbbrha_tier_2/StaticMeshes/SM_ve4tbbrha_VarA",
+    "triangles": 73854,
+    "lods": 4,
+    "nanite": false,
+    "size_m": [
+     1.08,
+     0.81,
+     0.7
+    ]
+   }
+  ]
+ },
+ {
+  "listing": "8d54fd6b-4d87-4bba-94d6-8078253a9dc7",
+  "title": "Ancient Temple Lintel",
+  "type": "3d-model",
+  "url": "https://www.fab.com/listings/8d54fd6b-4d87-4bba-94d6-8078253a9dc7",
+  "tier": "low",
+  "seller": "Quixel Megascans",
+  "plugins": [],
+  "skeletal": [],
+  "files": [
+   "Fab/Megascans/3D/Ancient_Temple_Lintel_tjtpfb2fa/Low/tjtpfb2fa_tier_3/Materials/MI_tjtpfb2fa.uasset",
+   "Fab/Megascans/3D/Ancient_Temple_Lintel_tjtpfb2fa/Low/tjtpfb2fa_tier_3/StaticMeshes/tjtpfb2fa_tier_3.uasset",
+   "Fab/Megascans/3D/Ancient_Temple_Lintel_tjtpfb2fa/Low/tjtpfb2fa_tier_3/Textures/T_tjtpfb2fa_1K_B.uasset",
+   "Fab/Megascans/3D/Ancient_Temple_Lintel_tjtpfb2fa/Low/tjtpfb2fa_tier_3/Textures/T_tjtpfb2fa_1K_N.uasset",
+   "Fab/Megascans/3D/Ancient_Temple_Lintel_tjtpfb2fa/Low/tjtpfb2fa_tier_3/Textures/T_tjtpfb2fa_1K_ORM.uasset"
+  ],
+  "meshes": [
+   {
+    "mesh": "/Game/Fab/Megascans/3D/Ancient_Temple_Lintel_tjtpfb2fa/Low/tjtpfb2fa_tier_3/StaticMeshes/tjtpfb2fa_tier_3",
+    "triangles": 2326,
+    "lods": 1,
+    "nanite": true,
+    "size_m": [
+     2.12,
+     0.39,
+     0.76
+    ]
+   }
+  ]
+ },
+ {
+  "listing": "3b79f3b7-a1f3-4dfa-b340-d09d75dd4651",
+  "title": "Ancient Temple Stairs",
+  "type": "3d-model",
+  "url": "https://www.fab.com/listings/3b79f3b7-a1f3-4dfa-b340-d09d75dd4651",
+  "tier": "low",
+  "seller": "Quixel Megascans",
+  "plugins": [],
+  "skeletal": [],
+  "files": [
+   "Fab/Megascans/3D/Ancient_Temple_Stairs_tj1qafrfa/Low/tj1qafrfa_tier_3/Materials/MI_tj1qafrfa.uasset",
+   "Fab/Megascans/3D/Ancient_Temple_Stairs_tj1qafrfa/Low/tj1qafrfa_tier_3/StaticMeshes/tj1qafrfa_tier_3.uasset",
+   "Fab/Megascans/3D/Ancient_Temple_Stairs_tj1qafrfa/Low/tj1qafrfa_tier_3/Textures/T_tj1qafrfa_1K_B.uasset",
+   "Fab/Megascans/3D/Ancient_Temple_Stairs_tj1qafrfa/Low/tj1qafrfa_tier_3/Textures/T_tj1qafrfa_1K_F.uasset",
+   "Fab/Megascans/3D/Ancient_Temple_Stairs_tj1qafrfa/Low/tj1qafrfa_tier_3/Textures/T_tj1qafrfa_1K_N.uasset",
+   "Fab/Megascans/3D/Ancient_Temple_Stairs_tj1qafrfa/Low/tj1qafrfa_tier_3/Textures/T_tj1qafrfa_1K_ORM.uasset"
+  ],
+  "meshes": [
+   {
+    "mesh": "/Game/Fab/Megascans/3D/Ancient_Temple_Stairs_tj1qafrfa/Low/tj1qafrfa_tier_3/StaticMeshes/tj1qafrfa_tier_3",
+    "triangles": 1866,
+    "lods": 1,
+    "nanite": true,
+    "size_m": [
+     1.9,
+     1.38,
+     0.9
+    ]
+   }
+  ]
+ },
+ {
+  "listing": "414b67ce-9456-4447-9b14-051286e8863c",
+  "title": "Ancient Temple Stone",
+  "type": "3d-model",
+  "url": "https://www.fab.com/listings/414b67ce-9456-4447-9b14-051286e8863c",
+  "tier": "low",
+  "seller": "Quixel Megascans",
+  "plugins": [],
+  "skeletal": [],
+  "files": [
+   "Fab/Megascans/3D/Ancient_Temple_Stone_tiqpfiefa/Low/tiqpfiefa_tier_3/Materials/MI_tiqpfiefa.uasset",
+   "Fab/Megascans/3D/Ancient_Temple_Stone_tiqpfiefa/Low/tiqpfiefa_tier_3/StaticMeshes/tiqpfiefa_tier_3.uasset",
+   "Fab/Megascans/3D/Ancient_Temple_Stone_tiqpfiefa/Low/tiqpfiefa_tier_3/Textures/T_tiqpfiefa_1K_B.uasset",
+   "Fab/Megascans/3D/Ancient_Temple_Stone_tiqpfiefa/Low/tiqpfiefa_tier_3/Textures/T_tiqpfiefa_1K_N.uasset",
+   "Fab/Megascans/3D/Ancient_Temple_Stone_tiqpfiefa/Low/tiqpfiefa_tier_3/Textures/T_tiqpfiefa_1K_ORM.uasset"
+  ],
+  "meshes": [
+   {
+    "mesh": "/Game/Fab/Megascans/3D/Ancient_Temple_Stone_tiqpfiefa/Low/tiqpfiefa_tier_3/StaticMeshes/tiqpfiefa_tier_3",
+    "triangles": 644,
+    "lods": 1,
+    "nanite": true,
+    "size_m": [
+     0.24,
+     0.25,
+     0.6
+    ]
+   }
+  ]
+ },
+ {
+  "listing": "677a5a0d-aac5-4104-a791-f1d16671715d",
+  "title": "Ancient Temple Stone",
+  "type": "3d-model",
+  "url": "https://www.fab.com/listings/677a5a0d-aac5-4104-a791-f1d16671715d",
+  "tier": "low",
+  "seller": "Quixel Megascans",
+  "plugins": [],
+  "skeletal": [],
+  "files": [
+   "Fab/Megascans/3D/Ancient_Temple_Stone_tifmcjhfa/Low/tifmcjhfa_tier_3/Materials/MI_tifmcjhfa.uasset",
+   "Fab/Megascans/3D/Ancient_Temple_Stone_tifmcjhfa/Low/tifmcjhfa_tier_3/StaticMeshes/tifmcjhfa_tier_3.uasset",
+   "Fab/Megascans/3D/Ancient_Temple_Stone_tifmcjhfa/Low/tifmcjhfa_tier_3/Textures/T_tifmcjhfa_1K_B.uasset",
+   "Fab/Megascans/3D/Ancient_Temple_Stone_tifmcjhfa/Low/tifmcjhfa_tier_3/Textures/T_tifmcjhfa_1K_F.uasset",
+   "Fab/Megascans/3D/Ancient_Temple_Stone_tifmcjhfa/Low/tifmcjhfa_tier_3/Textures/T_tifmcjhfa_1K_N.uasset",
+   "Fab/Megascans/3D/Ancient_Temple_Stone_tifmcjhfa/Low/tifmcjhfa_tier_3/Textures/T_tifmcjhfa_1K_ORM.uasset"
+  ],
+  "meshes": [
+   {
+    "mesh": "/Game/Fab/Megascans/3D/Ancient_Temple_Stone_tifmcjhfa/Low/tifmcjhfa_tier_3/StaticMeshes/tifmcjhfa_tier_3",
+    "triangles": 612,
+    "lods": 1,
+    "nanite": true,
+    "size_m": [
+     0.36,
+     0.57,
+     0.27
+    ]
+   }
+  ]
+ },
+ {
+  "listing": "1a117f26-677e-4ad9-ab4b-f2177b6cda9c",
+  "title": "Ancient Temple Stones",
+  "type": "3d-model",
+  "url": "https://www.fab.com/listings/1a117f26-677e-4ad9-ab4b-f2177b6cda9c",
+  "tier": "low",
+  "seller": "Quixel Megascans",
+  "plugins": [],
+  "skeletal": [],
+  "files": [
+   "Fab/Megascans/3D/Ancient_Temple_Stones_tixjegefa/Low/tixjegefa_tier_3/Materials/MI_tixjegefa.uasset",
+   "Fab/Megascans/3D/Ancient_Temple_Stones_tixjegefa/Low/tixjegefa_tier_3/StaticMeshes/tixjegefa_tier_3.uasset",
+   "Fab/Megascans/3D/Ancient_Temple_Stones_tixjegefa/Low/tixjegefa_tier_3/Textures/T_tixjegefa_1K_B.uasset",
+   "Fab/Megascans/3D/Ancient_Temple_Stones_tixjegefa/Low/tixjegefa_tier_3/Textures/T_tixjegefa_1K_F.uasset",
+   "Fab/Megascans/3D/Ancient_Temple_Stones_tixjegefa/Low/tixjegefa_tier_3/Textures/T_tixjegefa_1K_N.uasset",
+   "Fab/Megascans/3D/Ancient_Temple_Stones_tixjegefa/Low/tixjegefa_tier_3/Textures/T_tixjegefa_1K_ORM.uasset"
+  ],
+  "meshes": [
+   {
+    "mesh": "/Game/Fab/Megascans/3D/Ancient_Temple_Stones_tixjegefa/Low/tixjegefa_tier_3/StaticMeshes/tixjegefa_tier_3",
+    "triangles": 1400,
+    "lods": 1,
+    "nanite": true,
+    "size_m": [
+     1.91,
+     1.0,
+     0.68
+    ]
+   }
+  ]
+ },
+ {
+  "listing": "23230101-157e-4b9f-a563-1a5794c22e9a",
+  "title": "Ancient Temple Stones",
+  "type": "3d-model",
+  "url": "https://www.fab.com/listings/23230101-157e-4b9f-a563-1a5794c22e9a",
+  "tier": "low",
+  "seller": "Quixel Megascans",
+  "plugins": [],
+  "skeletal": [],
+  "files": [
+   "Fab/Megascans/3D/Ancient_Temple_Stones_tijhcjqfa/Low/tijhcjqfa_tier_3/Materials/MI_tijhcjqfa.uasset",
+   "Fab/Megascans/3D/Ancient_Temple_Stones_tijhcjqfa/Low/tijhcjqfa_tier_3/StaticMeshes/tijhcjqfa_tier_3.uasset",
+   "Fab/Megascans/3D/Ancient_Temple_Stones_tijhcjqfa/Low/tijhcjqfa_tier_3/Textures/T_tijhcjqfa_1K_B.uasset",
+   "Fab/Megascans/3D/Ancient_Temple_Stones_tijhcjqfa/Low/tijhcjqfa_tier_3/Textures/T_tijhcjqfa_1K_F.uasset",
+   "Fab/Megascans/3D/Ancient_Temple_Stones_tijhcjqfa/Low/tijhcjqfa_tier_3/Textures/T_tijhcjqfa_1K_N.uasset",
+   "Fab/Megascans/3D/Ancient_Temple_Stones_tijhcjqfa/Low/tijhcjqfa_tier_3/Textures/T_tijhcjqfa_1K_ORM.uasset"
+  ],
+  "meshes": [
+   {
+    "mesh": "/Game/Fab/Megascans/3D/Ancient_Temple_Stones_tijhcjqfa/Low/tijhcjqfa_tier_3/StaticMeshes/tijhcjqfa_tier_3",
+    "triangles": 1456,
+    "lods": 1,
+    "nanite": true,
+    "size_m": [
+     1.96,
+     0.96,
+     0.71
+    ]
+   }
+  ]
+ },
+ {
+  "listing": "65df339a-ec8a-4a55-86c4-69b2d4517e8d",
+  "title": "Broadleaf Lady Palm",
+  "type": "3d-model",
+  "url": "https://www.fab.com/listings/65df339a-ec8a-4a55-86c4-69b2d4517e8d",
+  "tier": "mid",
+  "seller": "Quixel Megascans",
+  "plugins": [],
+  "skeletal": [],
+  "files": [
+   "Fab/Megascans/Plants/Broadleaf_Lady_Palm_shqke/Medium/FoliageTypes/FT_shqke_VarA.uasset",
+   "Fab/Megascans/Plants/Broadleaf_Lady_Palm_shqke/Medium/FoliageTypes/FT_shqke_VarB.uasset",
+   "Fab/Megascans/Plants/Broadleaf_Lady_Palm_shqke/Medium/FoliageTypes/FT_shqke_VarC.uasset",
+   "Fab/Megascans/Plants/Broadleaf_Lady_Palm_shqke/Medium/FoliageTypes/FT_shqke_VarD.uasset",
+   "Fab/Megascans/Plants/Broadleaf_Lady_Palm_shqke/Medium/FoliageTypes/FT_shqke_VarE.uasset",
+   "Fab/Megascans/Plants/Broadleaf_Lady_Palm_shqke/Medium/FoliageTypes/FT_shqke_VarF.uasset",
+   "Fab/Megascans/Plants/Broadleaf_Lady_Palm_shqke/Medium/shqke_tier_2/Materials/MI_shqke.uasset",
+   "Fab/Megascans/Plants/Broadleaf_Lady_Palm_shqke/Medium/shqke_tier_2/Materials/MI_shqke_Billboard.uasset",
+   "Fab/Megascans/Plants/Broadleaf_Lady_Palm_shqke/Medium/shqke_tier_2/StaticMeshes/SM_shqke_VarA.uasset",
+   "Fab/Megascans/Plants/Broadleaf_Lady_Palm_shqke/Medium/shqke_tier_2/StaticMeshes/SM_shqke_VarB.uasset",
+   "Fab/Megascans/Plants/Broadleaf_Lady_Palm_shqke/Medium/shqke_tier_2/StaticMeshes/SM_shqke_VarC.uasset",
+   "Fab/Megascans/Plants/Broadleaf_Lady_Palm_shqke/Medium/shqke_tier_2/StaticMeshes/SM_shqke_VarD.uasset",
+   "Fab/Megascans/Plants/Broadleaf_Lady_Palm_shqke/Medium/shqke_tier_2/StaticMeshes/SM_shqke_VarE.uasset",
+   "Fab/Megascans/Plants/Broadleaf_Lady_Palm_shqke/Medium/shqke_tier_2/StaticMeshes/SM_shqke_VarF.uasset",
+   "Fab/Megascans/Plants/Broadleaf_Lady_Palm_shqke/Medium/shqke_tier_2/Textures/T_shqke_2K_B.uasset",
+   "Fab/Megascans/Plants/Broadleaf_Lady_Palm_shqke/Medium/shqke_tier_2/Textures/T_shqke_2K_Billboard_B-O.uasset",
+   "Fab/Megascans/Plants/Broadleaf_Lady_Palm_shqke/Medium/shqke_tier_2/Textures/T_shqke_2K_Billboard_N-T.uasset",
+   "Fab/Megascans/Plants/Broadleaf_Lady_Palm_shqke/Medium/shqke_tier_2/Textures/T_shqke_2K_N.uasset",
+   "Fab/Megascans/Plants/Broadleaf_Lady_Palm_shqke/Medium/shqke_tier_2/Textures/T_shqke_2K_ORT.uasset"
+  ],
+  "meshes": [
+   {
+    "mesh": "/Game/Fab/Megascans/Plants/Broadleaf_Lady_Palm_shqke/Medium/shqke_tier_2/StaticMeshes/SM_shqke_VarF",
+    "triangles": 1392,
+    "lods": 3,
+    "nanite": false,
+    "size_m": [
+     0.96,
+     0.55,
+     0.71
+    ]
+   },
+   {
+    "mesh": "/Game/Fab/Megascans/Plants/Broadleaf_Lady_Palm_shqke/Medium/shqke_tier_2/StaticMeshes/SM_shqke_VarE",
+    "triangles": 914,
+    "lods": 3,
+    "nanite": false,
+    "size_m": [
+     0.69,
+     0.72,
+     1.36
+    ]
+   },
+   {
+    "mesh": "/Game/Fab/Megascans/Plants/Broadleaf_Lady_Palm_shqke/Medium/shqke_tier_2/StaticMeshes/SM_shqke_VarD",
+    "triangles": 1006,
+    "lods": 3,
+    "nanite": false,
+    "size_m": [
+     0.7,
+     0.78,
+     0.76
+    ]
+   },
+   {
+    "mesh": "/Game/Fab/Megascans/Plants/Broadleaf_Lady_Palm_shqke/Medium/shqke_tier_2/StaticMeshes/SM_shqke_VarC",
+    "triangles": 680,
+    "lods": 3,
+    "nanite": false,
+    "size_m": [
+     1.12,
+     1.03,
+     0.89
+    ]
+   },
+   {
+    "mesh": "/Game/Fab/Megascans/Plants/Broadleaf_Lady_Palm_shqke/Medium/shqke_tier_2/StaticMeshes/SM_shqke_VarB",
+    "triangles": 1060,
+    "lods": 3,
+    "nanite": false,
+    "size_m": [
+     0.87,
+     0.93,
+     1.2
+    ]
+   },
+   {
+    "mesh": "/Game/Fab/Megascans/Plants/Broadleaf_Lady_Palm_shqke/Medium/shqke_tier_2/StaticMeshes/SM_shqke_VarA",
+    "triangles": 1229,
+    "lods": 3,
+    "nanite": false,
+    "size_m": [
+     1.07,
+     1.05,
+     0.97
+    ]
+   }
+  ]
+ },
+ {
+  "listing": "082e031b-c83b-47d6-b099-fcacc7792878",
+  "title": "Common Fern",
+  "type": "3d-model",
+  "url": "https://www.fab.com/listings/082e031b-c83b-47d6-b099-fcacc7792878",
+  "tier": "mid",
+  "seller": "Quixel Megascans",
+  "plugins": [],
+  "skeletal": [],
+  "files": [
+   "Fab/Megascans/Plants/Common_Fern_rhDso/Medium/FoliageTypes/FT_rhDso_VarA.uasset",
+   "Fab/Megascans/Plants/Common_Fern_rhDso/Medium/FoliageTypes/FT_rhDso_VarB.uasset",
+   "Fab/Megascans/Plants/Common_Fern_rhDso/Medium/FoliageTypes/FT_rhDso_VarC.uasset",
+   "Fab/Megascans/Plants/Common_Fern_rhDso/Medium/rhDso_tier_2/Materials/MI_rhDso.uasset",
+   "Fab/Megascans/Plants/Common_Fern_rhDso/Medium/rhDso_tier_2/Materials/MI_rhDso_Billboard.uasset",
+   "Fab/Megascans/Plants/Common_Fern_rhDso/Medium/rhDso_tier_2/StaticMeshes/SM_rhDso_VarA.uasset",
+   "Fab/Megascans/Plants/Common_Fern_rhDso/Medium/rhDso_tier_2/StaticMeshes/SM_rhDso_VarB.uasset",
+   "Fab/Megascans/Plants/Common_Fern_rhDso/Medium/rhDso_tier_2/StaticMeshes/SM_rhDso_VarC.uasset",
+   "Fab/Megascans/Plants/Common_Fern_rhDso/Medium/rhDso_tier_2/Textures/T_rhDso_2K_B.uasset",
+   "Fab/Megascans/Plants/Common_Fern_rhDso/Medium/rhDso_tier_2/Textures/T_rhDso_2K_Billboard_B-O.uasset",
+   "Fab/Megascans/Plants/Common_Fern_rhDso/Medium/rhDso_tier_2/Textures/T_rhDso_2K_Billboard_N-T.uasset",
+   "Fab/Megascans/Plants/Common_Fern_rhDso/Medium/rhDso_tier_2/Textures/T_rhDso_2K_N.uasset",
+   "Fab/Megascans/Plants/Common_Fern_rhDso/Medium/rhDso_tier_2/Textures/T_rhDso_2K_ORT.uasset"
+  ],
+  "meshes": [
+   {
+    "mesh": "/Game/Fab/Megascans/Plants/Common_Fern_rhDso/Medium/rhDso_tier_2/StaticMeshes/SM_rhDso_VarC",
+    "triangles": 384,
+    "lods": 4,
+    "nanite": false,
+    "size_m": [
+     1.65,
+     1.7,
+     0.75
+    ]
+   },
+   {
+    "mesh": "/Game/Fab/Megascans/Plants/Common_Fern_rhDso/Medium/rhDso_tier_2/StaticMeshes/SM_rhDso_VarB",
+    "triangles": 516,
+    "lods": 4,
+    "nanite": false,
+    "size_m": [
+     1.73,
+     1.49,
+     0.69
+    ]
+   },
+   {
+    "mesh": "/Game/Fab/Megascans/Plants/Common_Fern_rhDso/Medium/rhDso_tier_2/StaticMeshes/SM_rhDso_VarA",
+    "triangles": 360,
+    "lods": 4,
+    "nanite": false,
+    "size_m": [
+     1.35,
+     1.42,
+     0.67
+    ]
+   }
+  ]
+ },
+ {
+  "listing": "1b8a6ba2-0883-468c-8bdf-b46b93babe59",
+  "title": "Dead Leaves",
+  "type": "3d-model",
+  "url": "https://www.fab.com/listings/1b8a6ba2-0883-468c-8bdf-b46b93babe59",
+  "tier": "mid",
+  "seller": "Quixel Megascans",
+  "plugins": [],
+  "skeletal": [],
+  "files": [
+   "Fab/Megascans/Plants/Dead_Leaves_rbtpO/Medium/FoliageTypes/FT_rbtpO_VarA.uasset",
+   "Fab/Megascans/Plants/Dead_Leaves_rbtpO/Medium/FoliageTypes/FT_rbtpO_VarB.uasset",
+   "Fab/Megascans/Plants/Dead_Leaves_rbtpO/Medium/FoliageTypes/FT_rbtpO_VarC.uasset",
+   "Fab/Megascans/Plants/Dead_Leaves_rbtpO/Medium/rbtpO_tier_2/Materials/MI_rbtpO.uasset",
+   "Fab/Megascans/Plants/Dead_Leaves_rbtpO/Medium/rbtpO_tier_2/Materials/MI_rbtpO_Billboard.uasset",
+   "Fab/Megascans/Plants/Dead_Leaves_rbtpO/Medium/rbtpO_tier_2/StaticMeshes/SM_rbtpO_VarA.uasset",
+   "Fab/Megascans/Plants/Dead_Leaves_rbtpO/Medium/rbtpO_tier_2/StaticMeshes/SM_rbtpO_VarB.uasset",
+   "Fab/Megascans/Plants/Dead_Leaves_rbtpO/Medium/rbtpO_tier_2/StaticMeshes/SM_rbtpO_VarC.uasset",
+   "Fab/Megascans/Plants/Dead_Leaves_rbtpO/Medium/rbtpO_tier_2/Textures/T_rbtpO_2K_B.uasset",
+   "Fab/Megascans/Plants/Dead_Leaves_rbtpO/Medium/rbtpO_tier_2/Textures/T_rbtpO_2K_Billboard_B-O.uasset",
+   "Fab/Megascans/Plants/Dead_Leaves_rbtpO/Medium/rbtpO_tier_2/Textures/T_rbtpO_2K_Billboard_N-T.uasset",
+   "Fab/Megascans/Plants/Dead_Leaves_rbtpO/Medium/rbtpO_tier_2/Textures/T_rbtpO_2K_N.uasset",
+   "Fab/Megascans/Plants/Dead_Leaves_rbtpO/Medium/rbtpO_tier_2/Textures/T_rbtpO_2K_ORT.uasset"
+  ],
+  "meshes": [
+   {
+    "mesh": "/Game/Fab/Megascans/Plants/Dead_Leaves_rbtpO/Medium/rbtpO_tier_2/StaticMeshes/SM_rbtpO_VarC",
+    "triangles": 1504,
+    "lods": 3,
+    "nanite": false,
+    "size_m": [
+     1.61,
+     1.65,
+     0.09
+    ]
+   },
+   {
+    "mesh": "/Game/Fab/Megascans/Plants/Dead_Leaves_rbtpO/Medium/rbtpO_tier_2/StaticMeshes/SM_rbtpO_VarB",
+    "triangles": 648,
+    "lods": 3,
+    "nanite": false,
+    "size_m": [
+     0.93,
+     0.99,
+     0.07
+    ]
+   },
+   {
+    "mesh": "/Game/Fab/Megascans/Plants/Dead_Leaves_rbtpO/Medium/rbtpO_tier_2/StaticMeshes/SM_rbtpO_VarA",
+    "triangles": 1835,
+    "lods": 3,
+    "nanite": false,
+    "size_m": [
+     1.69,
+     1.65,
+     0.08
+    ]
+   }
+  ]
+ },
+ {
+  "listing": "823c168e-17da-4d93-91f6-59bf40b5d8d3",
+  "title": "Fallen Tree",
+  "type": "3d-model",
+  "url": "https://www.fab.com/listings/823c168e-17da-4d93-91f6-59bf40b5d8d3",
+  "tier": "mid",
+  "seller": "Quixel Megascans",
+  "plugins": [],
+  "skeletal": [],
+  "files": [
+   "Fab/Megascans/3D/Fallen_Tree_rgtah/Medium/rgtah_tier_2/Materials/MI_rgtah.uasset",
+   "Fab/Megascans/3D/Fallen_Tree_rgtah/Medium/rgtah_tier_2/StaticMeshes/rgtah_tier_2.uasset",
+   "Fab/Megascans/3D/Fallen_Tree_rgtah/Medium/rgtah_tier_2/Textures/T_rgtah_2K_B.uasset",
+   "Fab/Megascans/3D/Fallen_Tree_rgtah/Medium/rgtah_tier_2/Textures/T_rgtah_2K_F.uasset",
+   "Fab/Megascans/3D/Fallen_Tree_rgtah/Medium/rgtah_tier_2/Textures/T_rgtah_2K_N.uasset",
+   "Fab/Megascans/3D/Fallen_Tree_rgtah/Medium/rgtah_tier_2/Textures/T_rgtah_2K_ORM.uasset"
+  ],
+  "meshes": [
+   {
+    "mesh": "/Game/Fab/Megascans/3D/Fallen_Tree_rgtah/Medium/rgtah_tier_2/StaticMeshes/rgtah_tier_2",
+    "triangles": 2942,
+    "lods": 1,
+    "nanite": true,
+    "size_m": [
+     2.6,
+     1.28,
+     0.79
+    ]
+   }
+  ]
+ },
+ {
+  "listing": "a4af7d69-ee26-4675-a8ae-fe1a192ceb2d",
+  "title": "Forest Floor",
+  "type": "material",
+  "url": "https://www.fab.com/listings/a4af7d69-ee26-4675-a8ae-fe1a192ceb2d",
+  "tier": "mid",
+  "seller": "Quixel Megascans",
+  "plugins": [],
+  "skeletal": [],
+  "files": [
+   "Fab/Megascans/Surfaces/Forest_Floor_vl1lbaolw/Medium/vl1lbaolw_tier_2/Materials/MI_vl1lbaolw.uasset",
+   "Fab/Megascans/Surfaces/Forest_Floor_vl1lbaolw/Medium/vl1lbaolw_tier_2/Textures/T_vl1lbaolw_2K_B.uasset",
+   "Fab/Megascans/Surfaces/Forest_Floor_vl1lbaolw/Medium/vl1lbaolw_tier_2/Textures/T_vl1lbaolw_2K_N.uasset",
+   "Fab/Megascans/Surfaces/Forest_Floor_vl1lbaolw/Medium/vl1lbaolw_tier_2/Textures/T_vl1lbaolw_2K_ORM.uasset"
+  ],
+  "meshes": []
+ },
+ {
+  "listing": "44a88bd9-fdbb-48c9-b8d0-6d3dcf8db034",
+  "title": "Grass Dried",
+  "type": "material",
+  "url": "https://www.fab.com/listings/44a88bd9-fdbb-48c9-b8d0-6d3dcf8db034",
+  "tier": "mid",
+  "seller": "Quixel Megascans",
+  "plugins": [],
+  "skeletal": [],
+  "files": [
+   "Fab/Megascans/Surfaces/Grass_Dried_pjvvL20/Medium/pjvvL20_tier_2/Materials/MI_pjvvL20.uasset",
+   "Fab/Megascans/Surfaces/Grass_Dried_pjvvL20/Medium/pjvvL20_tier_2/Textures/T_pjvvL20_2K_B.uasset",
+   "Fab/Megascans/Surfaces/Grass_Dried_pjvvL20/Medium/pjvvL20_tier_2/Textures/T_pjvvL20_2K_N.uasset",
+   "Fab/Megascans/Surfaces/Grass_Dried_pjvvL20/Medium/pjvvL20_tier_2/Textures/T_pjvvL20_2K_ORM.uasset"
+  ],
+  "meshes": []
+ },
+ {
+  "listing": "98359e0e-8b77-449e-b741-ee3ec8f51264",
+  "title": "Huge Banana Leaf",
+  "type": "decal",
+  "url": "https://www.fab.com/listings/98359e0e-8b77-449e-b741-ee3ec8f51264",
+  "tier": "mid",
+  "seller": "Quixel Megascans",
+  "plugins": [],
+  "skeletal": [],
+  "files": [
+   "Fab/Megascans/Decals/Huge_Banana_Leaf_slpmfhp/Medium/slpmfhp_tier_2/Materials/MI_slpmfhp.uasset",
+   "Fab/Megascans/Decals/Huge_Banana_Leaf_slpmfhp/Medium/slpmfhp_tier_2/Textures/T_slpmfhp_2K_B-O.uasset",
+   "Fab/Megascans/Decals/Huge_Banana_Leaf_slpmfhp/Medium/slpmfhp_tier_2/Textures/T_slpmfhp_2K_N.uasset",
+   "Fab/Megascans/Decals/Huge_Banana_Leaf_slpmfhp/Medium/slpmfhp_tier_2/Textures/T_slpmfhp_2K_ORM.uasset"
+  ],
+  "meshes": []
+ },
+ {
+  "listing": "e16b2143-5512-4460-bd0c-9270c4c6df51",
+  "title": "Huge Icelandic Lava Cliff",
+  "type": "3d-model",
+  "url": "https://www.fab.com/listings/e16b2143-5512-4460-bd0c-9270c4c6df51",
+  "tier": "mid",
+  "seller": "Quixel Megascans",
+  "plugins": [],
+  "skeletal": [],
+  "files": [
+   "Fab/Megascans/3D/Huge_Icelandic_Lava_Cliff_siEoZ/Medium/siEoZ_tier_2/Materials/MI_siEoZ.uasset",
+   "Fab/Megascans/3D/Huge_Icelandic_Lava_Cliff_siEoZ/Medium/siEoZ_tier_2/StaticMeshes/siEoZ_tier_2.uasset",
+   "Fab/Megascans/3D/Huge_Icelandic_Lava_Cliff_siEoZ/Medium/siEoZ_tier_2/Textures/T_siEoZ_2K_B.uasset",
+   "Fab/Megascans/3D/Huge_Icelandic_Lava_Cliff_siEoZ/Medium/siEoZ_tier_2/Textures/T_siEoZ_2K_N.uasset",
+   "Fab/Megascans/3D/Huge_Icelandic_Lava_Cliff_siEoZ/Medium/siEoZ_tier_2/Textures/T_siEoZ_2K_ORM.uasset"
+  ],
+  "meshes": [
+   {
+    "mesh": "/Game/Fab/Megascans/3D/Huge_Icelandic_Lava_Cliff_siEoZ/Medium/siEoZ_tier_2/StaticMeshes/siEoZ_tier_2",
+    "triangles": 6411,
+    "lods": 1,
+    "nanite": true,
+    "size_m": [
+     15.42,
+     5.15,
+     4.37
+    ]
+   }
+  ]
+ },
+ {
+  "listing": "b8f36286-30a9-4ed9-a770-bf27023505c1",
+  "title": "Huge Nordic Coastal Cliff",
+  "type": "3d-model",
+  "url": "https://www.fab.com/listings/b8f36286-30a9-4ed9-a770-bf27023505c1",
+  "tier": "mid",
+  "seller": "Quixel Megascans",
+  "plugins": [],
+  "skeletal": [],
+  "files": [
+   "Fab/Megascans/3D/Huge_Nordic_Coastal_Cliff_venrdcgga/Medium/venrdcgga_tier_2/Materials/MI_venrdcgga.uasset",
+   "Fab/Megascans/3D/Huge_Nordic_Coastal_Cliff_venrdcgga/Medium/venrdcgga_tier_2/StaticMeshes/venrdcgga_tier_2.uasset",
+   "Fab/Megascans/3D/Huge_Nordic_Coastal_Cliff_venrdcgga/Medium/venrdcgga_tier_2/Textures/T_venrdcgga_2K_B.uasset",
+   "Fab/Megascans/3D/Huge_Nordic_Coastal_Cliff_venrdcgga/Medium/venrdcgga_tier_2/Textures/T_venrdcgga_2K_F.uasset",
+   "Fab/Megascans/3D/Huge_Nordic_Coastal_Cliff_venrdcgga/Medium/venrdcgga_tier_2/Textures/T_venrdcgga_2K_N.uasset",
+   "Fab/Megascans/3D/Huge_Nordic_Coastal_Cliff_venrdcgga/Medium/venrdcgga_tier_2/Textures/T_venrdcgga_2K_ORM.uasset"
+  ],
+  "meshes": []
+ },
+ {
+  "listing": "b9060918-66ea-4603-9b61-277201151cbe",
+  "title": "Icelandic Mossy Lava Pebbles",
+  "type": "material",
+  "url": "https://www.fab.com/listings/b9060918-66ea-4603-9b61-277201151cbe",
+  "tier": "mid",
+  "seller": "Quixel Megascans",
+  "plugins": [],
+  "skeletal": [],
+  "files": [
+   "Fab/Megascans/Surfaces/Icelandic_Mossy_Lava_Pebbles_tdnmfjbg/Medium/tdnmfjbg_tier_2/Materials/MI_tdnmfjbg.uasset",
+   "Fab/Megascans/Surfaces/Icelandic_Mossy_Lava_Pebbles_tdnmfjbg/Medium/tdnmfjbg_tier_2/Textures/T_tdnmfjbg_2K_B.uasset",
+   "Fab/Megascans/Surfaces/Icelandic_Mossy_Lava_Pebbles_tdnmfjbg/Medium/tdnmfjbg_tier_2/Textures/T_tdnmfjbg_2K_N.uasset",
+   "Fab/Megascans/Surfaces/Icelandic_Mossy_Lava_Pebbles_tdnmfjbg/Medium/tdnmfjbg_tier_2/Textures/T_tdnmfjbg_2K_ORM.uasset"
+  ],
+  "meshes": []
+ },
+ {
+  "listing": "3eead001-af7f-4b65-afcc-89c368f089bc",
+  "title": "Lady Fern",
+  "type": "3d-model",
+  "url": "https://www.fab.com/listings/3eead001-af7f-4b65-afcc-89c368f089bc",
+  "tier": "mid",
+  "seller": "Quixel Megascans",
+  "plugins": [],
+  "skeletal": [],
+  "files": [
+   "Fab/Megascans/Plants/Lady_Fern_wdvlditia/Medium/FoliageTypes/FT_wdvlditia_VarA.uasset",
+   "Fab/Megascans/Plants/Lady_Fern_wdvlditia/Medium/FoliageTypes/FT_wdvlditia_VarB.uasset",
+   "Fab/Megascans/Plants/Lady_Fern_wdvlditia/Medium/FoliageTypes/FT_wdvlditia_VarC.uasset",
+   "Fab/Megascans/Plants/Lady_Fern_wdvlditia/Medium/FoliageTypes/FT_wdvlditia_VarD.uasset",
+   "Fab/Megascans/Plants/Lady_Fern_wdvlditia/Medium/FoliageTypes/FT_wdvlditia_VarE.uasset",
+   "Fab/Megascans/Plants/Lady_Fern_wdvlditia/Medium/FoliageTypes/FT_wdvlditia_VarF.uasset",
+   "Fab/Megascans/Plants/Lady_Fern_wdvlditia/Medium/FoliageTypes/FT_wdvlditia_VarG.uasset",
+   "Fab/Megascans/Plants/Lady_Fern_wdvlditia/Medium/FoliageTypes/FT_wdvlditia_VarH.uasset",
+   "Fab/Megascans/Plants/Lady_Fern_wdvlditia/Medium/FoliageTypes/FT_wdvlditia_VarI.uasset",
+   "Fab/Megascans/Plants/Lady_Fern_wdvlditia/Medium/wdvlditia_tier_2/Materials/MI_wdvlditia.uasset",
+   "Fab/Megascans/Plants/Lady_Fern_wdvlditia/Medium/wdvlditia_tier_2/Materials/MI_wdvlditia_Billboard.uasset",
+   "Fab/Megascans/Plants/Lady_Fern_wdvlditia/Medium/wdvlditia_tier_2/StaticMeshes/SM_wdvlditia_VarA.uasset",
+   "Fab/Megascans/Plants/Lady_Fern_wdvlditia/Medium/wdvlditia_tier_2/StaticMeshes/SM_wdvlditia_VarB.uasset",
+   "Fab/Megascans/Plants/Lady_Fern_wdvlditia/Medium/wdvlditia_tier_2/StaticMeshes/SM_wdvlditia_VarC.uasset",
+   "Fab/Megascans/Plants/Lady_Fern_wdvlditia/Medium/wdvlditia_tier_2/StaticMeshes/SM_wdvlditia_VarD.uasset",
+   "Fab/Megascans/Plants/Lady_Fern_wdvlditia/Medium/wdvlditia_tier_2/StaticMeshes/SM_wdvlditia_VarE.uasset",
+   "Fab/Megascans/Plants/Lady_Fern_wdvlditia/Medium/wdvlditia_tier_2/StaticMeshes/SM_wdvlditia_VarF.uasset",
+   "Fab/Megascans/Plants/Lady_Fern_wdvlditia/Medium/wdvlditia_tier_2/StaticMeshes/SM_wdvlditia_VarG.uasset",
+   "Fab/Megascans/Plants/Lady_Fern_wdvlditia/Medium/wdvlditia_tier_2/StaticMeshes/SM_wdvlditia_VarH.uasset",
+   "Fab/Megascans/Plants/Lady_Fern_wdvlditia/Medium/wdvlditia_tier_2/StaticMeshes/SM_wdvlditia_VarI.uasset",
+   "Fab/Megascans/Plants/Lady_Fern_wdvlditia/Medium/wdvlditia_tier_2/Textures/T_wdvlditia_2K_B.uasset",
+   "Fab/Megascans/Plants/Lady_Fern_wdvlditia/Medium/wdvlditia_tier_2/Textures/T_wdvlditia_2K_Billboard_B-O.uasset",
+   "Fab/Megascans/Plants/Lady_Fern_wdvlditia/Medium/wdvlditia_tier_2/Textures/T_wdvlditia_2K_Billboard_N-T.uasset",
+   "Fab/Megascans/Plants/Lady_Fern_wdvlditia/Medium/wdvlditia_tier_2/Textures/T_wdvlditia_2K_N.uasset",
+   "Fab/Megascans/Plants/Lady_Fern_wdvlditia/Medium/wdvlditia_tier_2/Textures/T_wdvlditia_2K_ORT.uasset"
+  ],
+  "meshes": [
+   {
+    "mesh": "/Game/Fab/Megascans/Plants/Lady_Fern_wdvlditia/Medium/wdvlditia_tier_2/StaticMeshes/SM_wdvlditia_VarI",
+    "triangles": 744,
+    "lods": 3,
+    "nanite": false,
+    "size_m": [
+     0.98,
+     1.06,
+     0.65
+    ]
+   },
+   {
+    "mesh": "/Game/Fab/Megascans/Plants/Lady_Fern_wdvlditia/Medium/wdvlditia_tier_2/StaticMeshes/SM_wdvlditia_VarH",
+    "triangles": 1267,
+    "lods": 3,
+    "nanite": false,
+    "size_m": [
+     1.27,
+     1.59,
+     0.81
+    ]
+   },
+   {
+    "mesh": "/Game/Fab/Megascans/Plants/Lady_Fern_wdvlditia/Medium/wdvlditia_tier_2/StaticMeshes/SM_wdvlditia_VarG",
+    "triangles": 1377,
+    "lods": 3,
+    "nanite": false,
+    "size_m": [
+     1.27,
+     1.36,
+     0.58
+    ]
+   },
+   {
+    "mesh": "/Game/Fab/Megascans/Plants/Lady_Fern_wdvlditia/Medium/wdvlditia_tier_2/StaticMeshes/SM_wdvlditia_VarF",
+    "triangles": 2181,
+    "lods": 3,
+    "nanite": false,
+    "size_m": [
+     1.34,
+     1.33,
+     0.85
+    ]
+   },
+   {
+    "mesh": "/Game/Fab/Megascans/Plants/Lady_Fern_wdvlditia/Medium/wdvlditia_tier_2/StaticMeshes/SM_wdvlditia_VarE",
+    "triangles": 2787,
+    "lods": 3,
+    "nanite": false,
+    "size_m": [
+     1.57,
+     1.75,
+     0.89
+    ]
+   },
+   {
+    "mesh": "/Game/Fab/Megascans/Plants/Lady_Fern_wdvlditia/Medium/wdvlditia_tier_2/StaticMeshes/SM_wdvlditia_VarD",
+    "triangles": 209,
+    "lods": 3,
+    "nanite": false,
+    "size_m": [
+     0.66,
+     0.48,
+     0.76
+    ]
+   },
+   {
+    "mesh": "/Game/Fab/Megascans/Plants/Lady_Fern_wdvlditia/Medium/wdvlditia_tier_2/StaticMeshes/SM_wdvlditia_VarC",
+    "triangles": 340,
+    "lods": 3,
+    "nanite": false,
+    "size_m": [
+     0.83,
+     0.89,
+     0.45
+    ]
+   },
+   {
+    "mesh": "/Game/Fab/Megascans/Plants/Lady_Fern_wdvlditia/Medium/wdvlditia_tier_2/StaticMeshes/SM_wdvlditia_VarB",
+    "triangles": 517,
+    "lods": 3,
+    "nanite": false,
+    "size_m": [
+     0.87,
+     0.64,
+     0.42
+    ]
+   },
+   {
+    "mesh": "/Game/Fab/Megascans/Plants/Lady_Fern_wdvlditia/Medium/wdvlditia_tier_2/StaticMeshes/SM_wdvlditia_VarA",
+    "triangles": 3064,
+    "lods": 3,
+    "nanite": false,
+    "size_m": [
+     1.89,
+     1.94,
+     1.01
+    ]
+   }
+  ]
+ },
+ {
+  "listing": "ae1dd131-647c-46c2-b701-28ee358cfd52",
+  "title": "Layered Rock Cliff",
+  "type": "material",
+  "url": "https://www.fab.com/listings/ae1dd131-647c-46c2-b701-28ee358cfd52",
+  "tier": "mid",
+  "seller": "Quixel Megascans",
+  "plugins": [],
+  "skeletal": [],
+  "files": [
+   "Fab/Megascans/Surfaces/Layered_Rock_Cliff_tl0jfgjya/Medium/tl0jfgjya_tier_2/Materials/MI_tl0jfgjya.uasset",
+   "Fab/Megascans/Surfaces/Layered_Rock_Cliff_tl0jfgjya/Medium/tl0jfgjya_tier_2/Textures/T_tl0jfgjya_2K_B.uasset",
+   "Fab/Megascans/Surfaces/Layered_Rock_Cliff_tl0jfgjya/Medium/tl0jfgjya_tier_2/Textures/T_tl0jfgjya_2K_N.uasset",
+   "Fab/Megascans/Surfaces/Layered_Rock_Cliff_tl0jfgjya/Medium/tl0jfgjya_tier_2/Textures/T_tl0jfgjya_2K_ORM.uasset"
+  ],
+  "meshes": []
+ },
+ {
+  "listing": "ace17ad9-84af-4eea-ba72-c207ab1746d7",
+  "title": "Money Plant",
+  "type": "3d-model",
+  "url": "https://www.fab.com/listings/ace17ad9-84af-4eea-ba72-c207ab1746d7",
+  "tier": "mid",
+  "seller": "Quixel Megascans",
+  "plugins": [],
+  "skeletal": [],
+  "files": [
+   "Fab/Megascans/Plants/Money_Plant_uchmfdyia/Medium/FoliageTypes/FT_uchmfdyia_VarA.uasset",
+   "Fab/Megascans/Plants/Money_Plant_uchmfdyia/Medium/FoliageTypes/FT_uchmfdyia_VarB.uasset",
+   "Fab/Megascans/Plants/Money_Plant_uchmfdyia/Medium/FoliageTypes/FT_uchmfdyia_VarC.uasset",
+   "Fab/Megascans/Plants/Money_Plant_uchmfdyia/Medium/FoliageTypes/FT_uchmfdyia_VarD.uasset",
+   "Fab/Megascans/Plants/Money_Plant_uchmfdyia/Medium/FoliageTypes/FT_uchmfdyia_VarE.uasset",
+   "Fab/Megascans/Plants/Money_Plant_uchmfdyia/Medium/FoliageTypes/FT_uchmfdyia_VarF.uasset",
+   "Fab/Megascans/Plants/Money_Plant_uchmfdyia/Medium/uchmfdyia_tier_2/Materials/MI_uchmfdyia.uasset",
+   "Fab/Megascans/Plants/Money_Plant_uchmfdyia/Medium/uchmfdyia_tier_2/Materials/MI_uchmfdyia_Billboard.uasset",
+   "Fab/Megascans/Plants/Money_Plant_uchmfdyia/Medium/uchmfdyia_tier_2/StaticMeshes/SM_uchmfdyia_VarA.uasset",
+   "Fab/Megascans/Plants/Money_Plant_uchmfdyia/Medium/uchmfdyia_tier_2/StaticMeshes/SM_uchmfdyia_VarB.uasset",
+   "Fab/Megascans/Plants/Money_Plant_uchmfdyia/Medium/uchmfdyia_tier_2/StaticMeshes/SM_uchmfdyia_VarC.uasset",
+   "Fab/Megascans/Plants/Money_Plant_uchmfdyia/Medium/uchmfdyia_tier_2/StaticMeshes/SM_uchmfdyia_VarD.uasset",
+   "Fab/Megascans/Plants/Money_Plant_uchmfdyia/Medium/uchmfdyia_tier_2/StaticMeshes/SM_uchmfdyia_VarE.uasset",
+   "Fab/Megascans/Plants/Money_Plant_uchmfdyia/Medium/uchmfdyia_tier_2/StaticMeshes/SM_uchmfdyia_VarF.uasset",
+   "Fab/Megascans/Plants/Money_Plant_uchmfdyia/Medium/uchmfdyia_tier_2/Textures/T_uchmfdyia_2K_B.uasset",
+   "Fab/Megascans/Plants/Money_Plant_uchmfdyia/Medium/uchmfdyia_tier_2/Textures/T_uchmfdyia_2K_Billboard_B-O.uasset",
+   "Fab/Megascans/Plants/Money_Plant_uchmfdyia/Medium/uchmfdyia_tier_2/Textures/T_uchmfdyia_2K_Billboard_N-T.uasset",
+   "Fab/Megascans/Plants/Money_Plant_uchmfdyia/Medium/uchmfdyia_tier_2/Textures/T_uchmfdyia_2K_N.uasset",
+   "Fab/Megascans/Plants/Money_Plant_uchmfdyia/Medium/uchmfdyia_tier_2/Textures/T_uchmfdyia_2K_ORT.uasset"
+  ],
+  "meshes": [
+   {
+    "mesh": "/Game/Fab/Megascans/Plants/Money_Plant_uchmfdyia/Medium/uchmfdyia_tier_2/StaticMeshes/SM_uchmfdyia_VarA",
+    "triangles": 1644,
+    "lods": 3,
+    "nanite": false,
+    "size_m": [
+     0.19,
+     0.22,
+     0.53
+    ]
+   },
+   {
+    "mesh": "/Game/Fab/Megascans/Plants/Money_Plant_uchmfdyia/Medium/uchmfdyia_tier_2/StaticMeshes/SM_uchmfdyia_VarB",
+    "triangles": 1875,
+    "lods": 3,
+    "nanite": false,
+    "size_m": [
+     0.17,
+     0.33,
+     0.41
+    ]
+   },
+   {
+    "mesh": "/Game/Fab/Megascans/Plants/Money_Plant_uchmfdyia/Medium/uchmfdyia_tier_2/StaticMeshes/SM_uchmfdyia_VarC",
+    "triangles": 1968,
+    "lods": 3,
+    "nanite": false,
+    "size_m": [
+     0.2,
+     0.17,
+     0.33
+    ]
+   },
+   {
+    "mesh": "/Game/Fab/Megascans/Plants/Money_Plant_uchmfdyia/Medium/uchmfdyia_tier_2/StaticMeshes/SM_uchmfdyia_VarD",
+    "triangles": 2014,
+    "lods": 3,
+    "nanite": false,
+    "size_m": [
+     0.38,
+     0.3,
+     0.11
+    ]
+   },
+   {
+    "mesh": "/Game/Fab/Megascans/Plants/Money_Plant_uchmfdyia/Medium/uchmfdyia_tier_2/StaticMeshes/SM_uchmfdyia_VarE",
+    "triangles": 1135,
+    "lods": 3,
+    "nanite": false,
+    "size_m": [
+     0.24,
+     0.24,
+     0.1
+    ]
+   },
+   {
+    "mesh": "/Game/Fab/Megascans/Plants/Money_Plant_uchmfdyia/Medium/uchmfdyia_tier_2/StaticMeshes/SM_uchmfdyia_VarF",
+    "triangles": 1604,
+    "lods": 3,
+    "nanite": false,
+    "size_m": [
+     0.19,
+     0.18,
+     0.11
+    ]
+   }
+  ]
+ },
+ {
+  "listing": "b56f2a31-9124-4bc6-9651-c6a26303199d",
+  "title": "Mossy Rocks",
+  "type": "3d-model",
+  "url": "https://www.fab.com/listings/b56f2a31-9124-4bc6-9651-c6a26303199d",
+  "tier": "mid",
+  "seller": "Quixel Megascans",
+  "plugins": [],
+  "skeletal": [],
+  "files": [
+   "Fab/Megascans/3D/Mossy_Rocks_tixjbfdfa/Medium/tixjbfdfa_tier_2/Materials/MI_tixjbfdfa.uasset",
+   "Fab/Megascans/3D/Mossy_Rocks_tixjbfdfa/Medium/tixjbfdfa_tier_2/StaticMeshes/tixjbfdfa_tier_2.uasset",
+   "Fab/Megascans/3D/Mossy_Rocks_tixjbfdfa/Medium/tixjbfdfa_tier_2/Textures/T_tixjbfdfa_2K_B.uasset",
+   "Fab/Megascans/3D/Mossy_Rocks_tixjbfdfa/Medium/tixjbfdfa_tier_2/Textures/T_tixjbfdfa_2K_F.uasset",
+   "Fab/Megascans/3D/Mossy_Rocks_tixjbfdfa/Medium/tixjbfdfa_tier_2/Textures/T_tixjbfdfa_2K_N.uasset",
+   "Fab/Megascans/3D/Mossy_Rocks_tixjbfdfa/Medium/tixjbfdfa_tier_2/Textures/T_tixjbfdfa_2K_ORM.uasset"
+  ],
+  "meshes": [
+   {
+    "mesh": "/Game/Fab/Megascans/3D/Mossy_Rocks_tixjbfdfa/Medium/tixjbfdfa_tier_2/StaticMeshes/tixjbfdfa_tier_2",
+    "triangles": 4980,
+    "lods": 1,
+    "nanite": true,
+    "size_m": [
+     1.85,
+     2.32,
+     0.29
+    ]
+   }
+  ]
+ },
+ {
+  "listing": "97662b16-c6f6-48c9-9cbc-25b1ccf7b7f6",
+  "title": "Quarry Cliff",
+  "type": "3d-model",
+  "url": "https://www.fab.com/listings/97662b16-c6f6-48c9-9cbc-25b1ccf7b7f6",
+  "tier": "mid",
+  "seller": "Quixel Megascans",
+  "plugins": [],
+  "skeletal": [],
+  "files": [
+   "Fab/Megascans/3D/Quarry_Cliff_ubhubhyda/Medium/ubhubhyda_tier_2/Materials/MI_ubhubhyda.uasset",
+   "Fab/Megascans/3D/Quarry_Cliff_ubhubhyda/Medium/ubhubhyda_tier_2/StaticMeshes/ubhubhyda_tier_2.uasset",
+   "Fab/Megascans/3D/Quarry_Cliff_ubhubhyda/Medium/ubhubhyda_tier_2/Textures/T_ubhubhyda_2K_B.uasset",
+   "Fab/Megascans/3D/Quarry_Cliff_ubhubhyda/Medium/ubhubhyda_tier_2/Textures/T_ubhubhyda_2K_N.uasset",
+   "Fab/Megascans/3D/Quarry_Cliff_ubhubhyda/Medium/ubhubhyda_tier_2/Textures/T_ubhubhyda_2K_ORM.uasset"
+  ],
+  "meshes": []
+ },
+ {
+  "listing": "2038403b-552c-49cd-8746-eb32d85f22b6",
+  "title": "Rippled Lava Rock",
+  "type": "material",
+  "url": "https://www.fab.com/listings/2038403b-552c-49cd-8746-eb32d85f22b6",
+  "tier": "mid",
+  "seller": "Quixel Megascans",
+  "plugins": [],
+  "skeletal": [],
+  "files": [
+   "Fab/Megascans/Surfaces/Rippled_Lava_Rock_vlzheg0n/Medium/vlzheg0n_tier_2/Materials/MI_vlzheg0n.uasset",
+   "Fab/Megascans/Surfaces/Rippled_Lava_Rock_vlzheg0n/Medium/vlzheg0n_tier_2/Textures/T_vlzheg0n_2K_B.uasset",
+   "Fab/Megascans/Surfaces/Rippled_Lava_Rock_vlzheg0n/Medium/vlzheg0n_tier_2/Textures/T_vlzheg0n_2K_N.uasset",
+   "Fab/Megascans/Surfaces/Rippled_Lava_Rock_vlzheg0n/Medium/vlzheg0n_tier_2/Textures/T_vlzheg0n_2K_ORM.uasset"
+  ],
+  "meshes": []
+ },
+ {
+  "listing": "9623f0a6-8772-4a6a-8b1d-1e6eb5c7c973",
+  "title": "Soil Ground",
+  "type": "material",
+  "url": "https://www.fab.com/listings/9623f0a6-8772-4a6a-8b1d-1e6eb5c7c973",
+  "tier": "mid",
+  "seller": "Quixel Megascans",
+  "plugins": [],
+  "skeletal": [],
+  "files": [
+   "Fab/Megascans/Surfaces/Soil_Ground_xd0lehn/Medium/xd0lehn_tier_2/Materials/MI_xd0lehn.uasset",
+   "Fab/Megascans/Surfaces/Soil_Ground_xd0lehn/Medium/xd0lehn_tier_2/Textures/T_xd0lehn_2K_B.uasset",
+   "Fab/Megascans/Surfaces/Soil_Ground_xd0lehn/Medium/xd0lehn_tier_2/Textures/T_xd0lehn_2K_N.uasset",
+   "Fab/Megascans/Surfaces/Soil_Ground_xd0lehn/Medium/xd0lehn_tier_2/Textures/T_xd0lehn_2K_ORM.uasset"
+  ],
+  "meshes": []
+ },
+ {
+  "listing": "77c77f1b-b3ee-4682-9579-91237914d15b",
+  "title": "Taro",
+  "type": "3d-model",
+  "url": "https://www.fab.com/listings/77c77f1b-b3ee-4682-9579-91237914d15b",
+  "tier": "mid",
+  "seller": "Quixel Megascans",
+  "plugins": [],
+  "skeletal": [],
+  "files": [
+   "Fab/Megascans/Plants/Taro_sjli7/Medium/FoliageTypes/FT_sjli7_VarA.uasset",
+   "Fab/Megascans/Plants/Taro_sjli7/Medium/FoliageTypes/FT_sjli7_VarB.uasset",
+   "Fab/Megascans/Plants/Taro_sjli7/Medium/FoliageTypes/FT_sjli7_VarC.uasset",
+   "Fab/Megascans/Plants/Taro_sjli7/Medium/FoliageTypes/FT_sjli7_VarD.uasset",
+   "Fab/Megascans/Plants/Taro_sjli7/Medium/FoliageTypes/FT_sjli7_VarE.uasset",
+   "Fab/Megascans/Plants/Taro_sjli7/Medium/FoliageTypes/FT_sjli7_VarF.uasset",
+   "Fab/Megascans/Plants/Taro_sjli7/Medium/sjli7_tier_2/Materials/MI_sjli7.uasset",
+   "Fab/Megascans/Plants/Taro_sjli7/Medium/sjli7_tier_2/Materials/MI_sjli7_Billboard.uasset",
+   "Fab/Megascans/Plants/Taro_sjli7/Medium/sjli7_tier_2/StaticMeshes/SM_sjli7_VarA.uasset",
+   "Fab/Megascans/Plants/Taro_sjli7/Medium/sjli7_tier_2/StaticMeshes/SM_sjli7_VarB.uasset",
+   "Fab/Megascans/Plants/Taro_sjli7/Medium/sjli7_tier_2/StaticMeshes/SM_sjli7_VarC.uasset",
+   "Fab/Megascans/Plants/Taro_sjli7/Medium/sjli7_tier_2/StaticMeshes/SM_sjli7_VarD.uasset",
+   "Fab/Megascans/Plants/Taro_sjli7/Medium/sjli7_tier_2/StaticMeshes/SM_sjli7_VarE.uasset",
+   "Fab/Megascans/Plants/Taro_sjli7/Medium/sjli7_tier_2/StaticMeshes/SM_sjli7_VarF.uasset",
+   "Fab/Megascans/Plants/Taro_sjli7/Medium/sjli7_tier_2/Textures/T_sjli7_2K_B.uasset",
+   "Fab/Megascans/Plants/Taro_sjli7/Medium/sjli7_tier_2/Textures/T_sjli7_2K_Billboard_B-O.uasset",
+   "Fab/Megascans/Plants/Taro_sjli7/Medium/sjli7_tier_2/Textures/T_sjli7_2K_Billboard_N-T.uasset",
+   "Fab/Megascans/Plants/Taro_sjli7/Medium/sjli7_tier_2/Textures/T_sjli7_2K_N.uasset",
+   "Fab/Megascans/Plants/Taro_sjli7/Medium/sjli7_tier_2/Textures/T_sjli7_2K_ORT.uasset"
+  ],
+  "meshes": [
+   {
+    "mesh": "/Game/Fab/Megascans/Plants/Taro_sjli7/Medium/sjli7_tier_2/StaticMeshes/SM_sjli7_VarA",
+    "triangles": 352,
+    "lods": 4,
+    "nanite": false,
+    "size_m": [
+     1.09,
+     1.07,
+     0.86
+    ]
+   },
+   {
+    "mesh": "/Game/Fab/Megascans/Plants/Taro_sjli7/Medium/sjli7_tier_2/StaticMeshes/SM_sjli7_VarB",
+    "triangles": 472,
+    "lods": 4,
+    "nanite": false,
+    "size_m": [
+     1.41,
+     1.15,
+     1.12
+    ]
+   },
+   {
+    "mesh": "/Game/Fab/Megascans/Plants/Taro_sjli7/Medium/sjli7_tier_2/StaticMeshes/SM_sjli7_VarC",
+    "triangles": 948,
+    "lods": 4,
+    "nanite": false,
+    "size_m": [
+     1.29,
+     1.27,
+     1.35
+    ]
+   },
+   {
+    "mesh": "/Game/Fab/Megascans/Plants/Taro_sjli7/Medium/sjli7_tier_2/StaticMeshes/SM_sjli7_VarD",
+    "triangles": 1296,
+    "lods": 4,
+    "nanite": false,
+    "size_m": [
+     1.31,
+     1.34,
+     1.16
+    ]
+   },
+   {
+    "mesh": "/Game/Fab/Megascans/Plants/Taro_sjli7/Medium/sjli7_tier_2/StaticMeshes/SM_sjli7_VarE",
+    "triangles": 594,
+    "lods": 4,
+    "nanite": false,
+    "size_m": [
+     1.64,
+     1.24,
+     1.07
+    ]
+   },
+   {
+    "mesh": "/Game/Fab/Megascans/Plants/Taro_sjli7/Medium/sjli7_tier_2/StaticMeshes/SM_sjli7_VarF",
+    "triangles": 587,
+    "lods": 4,
+    "nanite": false,
+    "size_m": [
+     1.24,
+     1.12,
+     1.06
+    ]
+   }
+  ]
+ },
+ {
+  "listing": "0311f445-453b-48d1-adcf-5d38162a5fa7",
+  "title": "Thatching Grass",
+  "type": "3d-model",
+  "url": "https://www.fab.com/listings/0311f445-453b-48d1-adcf-5d38162a5fa7",
+  "tier": "mid",
+  "seller": "Quixel Megascans",
+  "plugins": [],
+  "skeletal": [],
+  "files": [
+   "Fab/Megascans/Plants/Thatching_Grass_uddmcgbia/Medium/FoliageTypes/FT_uddmcgbia_VarA.uasset",
+   "Fab/Megascans/Plants/Thatching_Grass_uddmcgbia/Medium/FoliageTypes/FT_uddmcgbia_VarB.uasset",
+   "Fab/Megascans/Plants/Thatching_Grass_uddmcgbia/Medium/FoliageTypes/FT_uddmcgbia_VarC.uasset",
+   "Fab/Megascans/Plants/Thatching_Grass_uddmcgbia/Medium/FoliageTypes/FT_uddmcgbia_VarD.uasset",
+   "Fab/Megascans/Plants/Thatching_Grass_uddmcgbia/Medium/FoliageTypes/FT_uddmcgbia_VarE.uasset",
+   "Fab/Megascans/Plants/Thatching_Grass_uddmcgbia/Medium/FoliageTypes/FT_uddmcgbia_VarF.uasset",
+   "Fab/Megascans/Plants/Thatching_Grass_uddmcgbia/Medium/FoliageTypes/FT_uddmcgbia_VarG.uasset",
+   "Fab/Megascans/Plants/Thatching_Grass_uddmcgbia/Medium/FoliageTypes/FT_uddmcgbia_VarH.uasset",
+   "Fab/Megascans/Plants/Thatching_Grass_uddmcgbia/Medium/FoliageTypes/FT_uddmcgbia_VarI.uasset",
+   "Fab/Megascans/Plants/Thatching_Grass_uddmcgbia/Medium/FoliageTypes/FT_uddmcgbia_VarJ.uasset",
+   "Fab/Megascans/Plants/Thatching_Grass_uddmcgbia/Medium/FoliageTypes/FT_uddmcgbia_VarK.uasset",
+   "Fab/Megascans/Plants/Thatching_Grass_uddmcgbia/Medium/uddmcgbia_tier_2/Materials/MI_uddmcgbia.uasset",
+   "Fab/Megascans/Plants/Thatching_Grass_uddmcgbia/Medium/uddmcgbia_tier_2/Materials/MI_uddmcgbia_Billboard.uasset",
+   "Fab/Megascans/Plants/Thatching_Grass_uddmcgbia/Medium/uddmcgbia_tier_2/StaticMeshes/SM_uddmcgbia_VarA.uasset",
+   "Fab/Megascans/Plants/Thatching_Grass_uddmcgbia/Medium/uddmcgbia_tier_2/StaticMeshes/SM_uddmcgbia_VarB.uasset",
+   "Fab/Megascans/Plants/Thatching_Grass_uddmcgbia/Medium/uddmcgbia_tier_2/StaticMeshes/SM_uddmcgbia_VarC.uasset",
+   "Fab/Megascans/Plants/Thatching_Grass_uddmcgbia/Medium/uddmcgbia_tier_2/StaticMeshes/SM_uddmcgbia_VarD.uasset",
+   "Fab/Megascans/Plants/Thatching_Grass_uddmcgbia/Medium/uddmcgbia_tier_2/StaticMeshes/SM_uddmcgbia_VarE.uasset",
+   "Fab/Megascans/Plants/Thatching_Grass_uddmcgbia/Medium/uddmcgbia_tier_2/StaticMeshes/SM_uddmcgbia_VarF.uasset",
+   "Fab/Megascans/Plants/Thatching_Grass_uddmcgbia/Medium/uddmcgbia_tier_2/StaticMeshes/SM_uddmcgbia_VarG.uasset",
+   "Fab/Megascans/Plants/Thatching_Grass_uddmcgbia/Medium/uddmcgbia_tier_2/StaticMeshes/SM_uddmcgbia_VarH.uasset",
+   "Fab/Megascans/Plants/Thatching_Grass_uddmcgbia/Medium/uddmcgbia_tier_2/StaticMeshes/SM_uddmcgbia_VarI.uasset",
+   "Fab/Megascans/Plants/Thatching_Grass_uddmcgbia/Medium/uddmcgbia_tier_2/StaticMeshes/SM_uddmcgbia_VarJ.uasset",
+   "Fab/Megascans/Plants/Thatching_Grass_uddmcgbia/Medium/uddmcgbia_tier_2/StaticMeshes/SM_uddmcgbia_VarK.uasset",
+   "Fab/Megascans/Plants/Thatching_Grass_uddmcgbia/Medium/uddmcgbia_tier_2/Textures/T_uddmcgbia_2K_B.uasset",
+   "Fab/Megascans/Plants/Thatching_Grass_uddmcgbia/Medium/uddmcgbia_tier_2/Textures/T_uddmcgbia_2K_Billboard_B-O.uasset",
+   "Fab/Megascans/Plants/Thatching_Grass_uddmcgbia/Medium/uddmcgbia_tier_2/Textures/T_uddmcgbia_2K_Billboard_N-T.uasset",
+   "Fab/Megascans/Plants/Thatching_Grass_uddmcgbia/Medium/uddmcgbia_tier_2/Textures/T_uddmcgbia_2K_N.uasset",
+   "Fab/Megascans/Plants/Thatching_Grass_uddmcgbia/Medium/uddmcgbia_tier_2/Textures/T_uddmcgbia_2K_ORT.uasset"
+  ],
+  "meshes": [
+   {
+    "mesh": "/Game/Fab/Megascans/Plants/Thatching_Grass_uddmcgbia/Medium/uddmcgbia_tier_2/StaticMeshes/SM_uddmcgbia_VarI",
+    "triangles": 226,
+    "lods": 4,
+    "nanite": false,
+    "size_m": [
+     0.24,
+     0.27,
+     0.31
+    ]
+   },
+   {
+    "mesh": "/Game/Fab/Megascans/Plants/Thatching_Grass_uddmcgbia/Medium/uddmcgbia_tier_2/StaticMeshes/SM_uddmcgbia_VarH",
+    "triangles": 756,
+    "lods": 4,
+    "nanite": false,
+    "size_m": [
+     0.42,
+     0.33,
+     0.36
+    ]
+   },
+   {
+    "mesh": "/Game/Fab/Megascans/Plants/Thatching_Grass_uddmcgbia/Medium/uddmcgbia_tier_2/StaticMeshes/SM_uddmcgbia_VarG",
+    "triangles": 18,
+    "lods": 4,
+    "nanite": false,
+    "size_m": [
+     0.11,
+     0.15,
+     0.01
+    ]
+   },
+   {
+    "mesh": "/Game/Fab/Megascans/Plants/Thatching_Grass_uddmcgbia/Medium/uddmcgbia_tier_2/StaticMeshes/SM_uddmcgbia_VarF",
+    "triangles": 770,
+    "lods": 4,
+    "nanite": false,
+    "size_m": [
+     0.47,
+     0.41,
+     0.42
+    ]
+   },
+   {
+    "mesh": "/Game/Fab/Megascans/Plants/Thatching_Grass_uddmcgbia/Medium/uddmcgbia_tier_2/StaticMeshes/SM_uddmcgbia_VarE",
+    "triangles": 12,
+    "lods": 4,
+    "nanite": false,
+    "size_m": [
+     0.07,
+     0.07,
+     0.0
+    ]
+   },
+   {
+    "mesh": "/Game/Fab/Megascans/Plants/Thatching_Grass_uddmcgbia/Medium/uddmcgbia_tier_2/StaticMeshes/SM_uddmcgbia_VarD",
+    "triangles": 688,
+    "lods": 4,
+    "nanite": false,
+    "size_m": [
+     0.16,
+     0.11,
+     0.07
+    ]
+   },
+   {
+    "mesh": "/Game/Fab/Megascans/Plants/Thatching_Grass_uddmcgbia/Medium/uddmcgbia_tier_2/StaticMeshes/SM_uddmcgbia_VarC",
+    "triangles": 315,
+    "lods": 4,
+    "nanite": false,
+    "size_m": [
+     0.12,
+     0.1,
+     0.13
+    ]
+   },
+   {
+    "mesh": "/Game/Fab/Megascans/Plants/Thatching_Grass_uddmcgbia/Medium/uddmcgbia_tier_2/StaticMeshes/SM_uddmcgbia_VarB",
+    "triangles": 475,
+    "lods": 4,
+    "nanite": false,
+    "size_m": [
+     0.16,
+     0.15,
+     0.13
+    ]
+   },
+   {
+    "mesh": "/Game/Fab/Megascans/Plants/Thatching_Grass_uddmcgbia/Medium/uddmcgbia_tier_2/StaticMeshes/SM_uddmcgbia_VarA",
+    "triangles": 678,
+    "lods": 4,
+    "nanite": false,
+    "size_m": [
+     0.42,
+     0.48,
+     0.61
+    ]
+   },
+   {
+    "mesh": "/Game/Fab/Megascans/Plants/Thatching_Grass_uddmcgbia/Medium/uddmcgbia_tier_2/StaticMeshes/SM_uddmcgbia_VarJ",
+    "triangles": 549,
+    "lods": 4,
+    "nanite": false,
+    "size_m": [
+     0.23,
+     0.25,
+     0.24
+    ]
+   },
+   {
+    "mesh": "/Game/Fab/Megascans/Plants/Thatching_Grass_uddmcgbia/Medium/uddmcgbia_tier_2/StaticMeshes/SM_uddmcgbia_VarK",
+    "triangles": 636,
+    "lods": 4,
+    "nanite": false,
+    "size_m": [
+     0.23,
+     0.22,
+     0.19
+    ]
+   }
+  ]
+ },
+ {
+  "listing": "0b787346-d36d-41c4-9f33-9662b433e076",
+  "title": "Tufted Grass",
+  "type": "3d-model",
+  "url": "https://www.fab.com/listings/0b787346-d36d-41c4-9f33-9662b433e076",
+  "tier": "mid",
+  "seller": "Quixel Megascans",
+  "plugins": [],
+  "skeletal": [],
+  "files": [
+   "Fab/Megascans/Plants/Tufted_Grass_tdcnfcdr/Medium/FoliageTypes/FT_tdcnfcdr_VarA.uasset",
+   "Fab/Megascans/Plants/Tufted_Grass_tdcnfcdr/Medium/FoliageTypes/FT_tdcnfcdr_VarB.uasset",
+   "Fab/Megascans/Plants/Tufted_Grass_tdcnfcdr/Medium/FoliageTypes/FT_tdcnfcdr_VarC.uasset",
+   "Fab/Megascans/Plants/Tufted_Grass_tdcnfcdr/Medium/FoliageTypes/FT_tdcnfcdr_VarD.uasset",
+   "Fab/Megascans/Plants/Tufted_Grass_tdcnfcdr/Medium/FoliageTypes/FT_tdcnfcdr_VarE.uasset",
+   "Fab/Megascans/Plants/Tufted_Grass_tdcnfcdr/Medium/tdcnfcdr_tier_2/Materials/MI_tdcnfcdr.uasset",
+   "Fab/Megascans/Plants/Tufted_Grass_tdcnfcdr/Medium/tdcnfcdr_tier_2/Materials/MI_tdcnfcdr_Billboard.uasset",
+   "Fab/Megascans/Plants/Tufted_Grass_tdcnfcdr/Medium/tdcnfcdr_tier_2/StaticMeshes/SM_tdcnfcdr_VarA.uasset",
+   "Fab/Megascans/Plants/Tufted_Grass_tdcnfcdr/Medium/tdcnfcdr_tier_2/StaticMeshes/SM_tdcnfcdr_VarB.uasset",
+   "Fab/Megascans/Plants/Tufted_Grass_tdcnfcdr/Medium/tdcnfcdr_tier_2/StaticMeshes/SM_tdcnfcdr_VarC.uasset",
+   "Fab/Megascans/Plants/Tufted_Grass_tdcnfcdr/Medium/tdcnfcdr_tier_2/StaticMeshes/SM_tdcnfcdr_VarD.uasset",
+   "Fab/Megascans/Plants/Tufted_Grass_tdcnfcdr/Medium/tdcnfcdr_tier_2/StaticMeshes/SM_tdcnfcdr_VarE.uasset",
+   "Fab/Megascans/Plants/Tufted_Grass_tdcnfcdr/Medium/tdcnfcdr_tier_2/Textures/T_tdcnfcdr_2K_B.uasset",
+   "Fab/Megascans/Plants/Tufted_Grass_tdcnfcdr/Medium/tdcnfcdr_tier_2/Textures/T_tdcnfcdr_2K_Billboard_B-O.uasset",
+   "Fab/Megascans/Plants/Tufted_Grass_tdcnfcdr/Medium/tdcnfcdr_tier_2/Textures/T_tdcnfcdr_2K_Billboard_N-T.uasset",
+   "Fab/Megascans/Plants/Tufted_Grass_tdcnfcdr/Medium/tdcnfcdr_tier_2/Textures/T_tdcnfcdr_2K_N.uasset",
+   "Fab/Megascans/Plants/Tufted_Grass_tdcnfcdr/Medium/tdcnfcdr_tier_2/Textures/T_tdcnfcdr_2K_ORT.uasset"
+  ],
+  "meshes": [
+   {
+    "mesh": "/Game/Fab/Megascans/Plants/Tufted_Grass_tdcnfcdr/Medium/tdcnfcdr_tier_2/StaticMeshes/SM_tdcnfcdr_VarE",
+    "triangles": 544,
+    "lods": 3,
+    "nanite": false,
+    "size_m": [
+     0.46,
+     0.45,
+     0.33
+    ]
+   },
+   {
+    "mesh": "/Game/Fab/Megascans/Plants/Tufted_Grass_tdcnfcdr/Medium/tdcnfcdr_tier_2/StaticMeshes/SM_tdcnfcdr_VarD",
+    "triangles": 712,
+    "lods": 3,
+    "nanite": false,
+    "size_m": [
+     0.6,
+     0.58,
+     0.99
+    ]
+   },
+   {
+    "mesh": "/Game/Fab/Megascans/Plants/Tufted_Grass_tdcnfcdr/Medium/tdcnfcdr_tier_2/StaticMeshes/SM_tdcnfcdr_VarC",
+    "triangles": 1156,
+    "lods": 3,
+    "nanite": false,
+    "size_m": [
+     0.94,
+     0.94,
+     0.77
+    ]
+   },
+   {
+    "mesh": "/Game/Fab/Megascans/Plants/Tufted_Grass_tdcnfcdr/Medium/tdcnfcdr_tier_2/StaticMeshes/SM_tdcnfcdr_VarB",
+    "triangles": 1988,
+    "lods": 3,
+    "nanite": false,
+    "size_m": [
+     0.92,
+     1.01,
+     0.87
+    ]
+   },
+   {
+    "mesh": "/Game/Fab/Megascans/Plants/Tufted_Grass_tdcnfcdr/Medium/tdcnfcdr_tier_2/StaticMeshes/SM_tdcnfcdr_VarA",
+    "triangles": 3516,
+    "lods": 3,
+    "nanite": false,
+    "size_m": [
+     1.22,
+     1.1,
+     1.06
+    ]
+   }
+  ]
+ },
+ {
+  "listing": "7e4f196d-53e6-4a02-9109-6e6e728e948f",
+  "title": "Tundra Icelandic Rock Boulder Volcanic Medium 25",
+  "type": "3d-model",
+  "url": "https://www.fab.com/listings/7e4f196d-53e6-4a02-9109-6e6e728e948f",
+  "tier": "mid",
+  "seller": "Quixel Megascans",
+  "plugins": [],
+  "skeletal": [],
+  "files": [
+   "Fab/Megascans/3D/Tundra_Icelandic_Rock_Boulder_Volcanic_Medium_25_yicrbes/Medium/SM_yicrbes_tier_2/Materials/MI_yicrbes.uasset",
+   "Fab/Megascans/3D/Tundra_Icelandic_Rock_Boulder_Volcanic_Medium_25_yicrbes/Medium/SM_yicrbes_tier_2/StaticMeshes/SM_yicrbes_tier_2.uasset",
+   "Fab/Megascans/3D/Tundra_Icelandic_Rock_Boulder_Volcanic_Medium_25_yicrbes/Medium/SM_yicrbes_tier_2/Textures/T_yicrbes_2k_B.uasset",
+   "Fab/Megascans/3D/Tundra_Icelandic_Rock_Boulder_Volcanic_Medium_25_yicrbes/Medium/SM_yicrbes_tier_2/Textures/T_yicrbes_2k_N.uasset",
+   "Fab/Megascans/3D/Tundra_Icelandic_Rock_Boulder_Volcanic_Medium_25_yicrbes/Medium/SM_yicrbes_tier_2/Textures/T_yicrbes_2k_ORM.uasset"
+  ],
+  "meshes": [
+   {
+    "mesh": "/Game/Fab/Megascans/3D/Tundra_Icelandic_Rock_Boulder_Volcanic_Medium_25_yicrbes/Medium/SM_yicrbes_tier_2/StaticMeshes/SM_yicrbes_tier_2",
+    "triangles": 2526,
+    "lods": 1,
+    "nanite": true,
+    "size_m": [
+     0.96,
+     0.8,
+     0.56
+    ]
+   }
+  ]
+ },
+ {
+  "listing": "78860a9c-ba2b-4c42-b24a-7634d3603ffa",
+  "title": "Tundra Icelandic Rock Boulder Volcanic Medium 32",
+  "type": "3d-model",
+  "url": "https://www.fab.com/listings/78860a9c-ba2b-4c42-b24a-7634d3603ffa",
+  "tier": "mid",
+  "seller": "Quixel Megascans",
+  "plugins": [],
+  "skeletal": [],
+  "files": [
+   "Fab/Megascans/3D/Tundra_Icelandic_Rock_Boulder_Volcanic_Medium_32_yibmaat/Medium/SM_yibmaat_tier_2/Materials/MI_yibmaat.uasset",
+   "Fab/Megascans/3D/Tundra_Icelandic_Rock_Boulder_Volcanic_Medium_32_yibmaat/Medium/SM_yibmaat_tier_2/StaticMeshes/SM_yibmaat_tier_2.uasset",
+   "Fab/Megascans/3D/Tundra_Icelandic_Rock_Boulder_Volcanic_Medium_32_yibmaat/Medium/SM_yibmaat_tier_2/Textures/T_yibmaat_2k_B.uasset",
+   "Fab/Megascans/3D/Tundra_Icelandic_Rock_Boulder_Volcanic_Medium_32_yibmaat/Medium/SM_yibmaat_tier_2/Textures/T_yibmaat_2k_N.uasset",
+   "Fab/Megascans/3D/Tundra_Icelandic_Rock_Boulder_Volcanic_Medium_32_yibmaat/Medium/SM_yibmaat_tier_2/Textures/T_yibmaat_2k_ORM.uasset"
+  ],
+  "meshes": [
+   {
+    "mesh": "/Game/Fab/Megascans/3D/Tundra_Icelandic_Rock_Boulder_Volcanic_Medium_32_yibmaat/Medium/SM_yibmaat_tier_2/StaticMeshes/SM_yibmaat_tier_2",
+    "triangles": 2812,
+    "lods": 1,
+    "nanite": true,
+    "size_m": [
+     1.05,
+     0.72,
+     0.75
+    ]
+   }
+  ]
+ },
+ {
+  "listing": "b60979ad-2f59-4f87-879f-0b405469e9f4",
+  "title": "Tundra Icelandic Rock Cluster Volcanic Large 03",
+  "type": "3d-model",
+  "url": "https://www.fab.com/listings/b60979ad-2f59-4f87-879f-0b405469e9f4",
+  "tier": "mid",
+  "seller": "Quixel Megascans",
+  "plugins": [],
+  "skeletal": [],
+  "files": [
+   "Fab/Megascans/3D/Tundra_Icelandic_Rock_Cluster_Volcanic_Large_03_yh4kdib/Medium/SM_yh4kdib_tier_2/Materials/MI_yh4kdib.uasset",
+   "Fab/Megascans/3D/Tundra_Icelandic_Rock_Cluster_Volcanic_Large_03_yh4kdib/Medium/SM_yh4kdib_tier_2/StaticMeshes/SM_yh4kdib_tier_2.uasset",
+   "Fab/Megascans/3D/Tundra_Icelandic_Rock_Cluster_Volcanic_Large_03_yh4kdib/Medium/SM_yh4kdib_tier_2/Textures/T_yh4kdib_2k_B.uasset",
+   "Fab/Megascans/3D/Tundra_Icelandic_Rock_Cluster_Volcanic_Large_03_yh4kdib/Medium/SM_yh4kdib_tier_2/Textures/T_yh4kdib_2k_N.uasset",
+   "Fab/Megascans/3D/Tundra_Icelandic_Rock_Cluster_Volcanic_Large_03_yh4kdib/Medium/SM_yh4kdib_tier_2/Textures/T_yh4kdib_2k_ORM.uasset"
+  ],
+  "meshes": [
+   {
+    "mesh": "/Game/Fab/Megascans/3D/Tundra_Icelandic_Rock_Cluster_Volcanic_Large_03_yh4kdib/Medium/SM_yh4kdib_tier_2/StaticMeshes/SM_yh4kdib_tier_2",
+    "triangles": 3308,
+    "lods": 1,
+    "nanite": true,
+    "size_m": [
+     3.05,
+     2.76,
+     0.39
+    ]
+   }
+  ]
+ },
+ {
+  "listing": "4865797e-cf21-4b56-b366-4cc969765237",
+  "title": "Tundra Icelandic Rock Ledge Volcanic Large 11",
+  "type": "3d-model",
+  "url": "https://www.fab.com/listings/4865797e-cf21-4b56-b366-4cc969765237",
+  "tier": "mid",
+  "seller": "Quixel Megascans",
+  "plugins": [],
+  "skeletal": [],
+  "files": [
+   "Fab/Megascans/3D/Tundra_Icelandic_Rock_Ledge_Volcanic_Large_11_yicqdew/Medium/SM_yicqdew_tier_2/Materials/MI_yicqdew.uasset",
+   "Fab/Megascans/3D/Tundra_Icelandic_Rock_Ledge_Volcanic_Large_11_yicqdew/Medium/SM_yicqdew_tier_2/StaticMeshes/SM_yicqdew_tier_2.uasset",
+   "Fab/Megascans/3D/Tundra_Icelandic_Rock_Ledge_Volcanic_Large_11_yicqdew/Medium/SM_yicqdew_tier_2/Textures/T_yicqdew_2k_B.uasset",
+   "Fab/Megascans/3D/Tundra_Icelandic_Rock_Ledge_Volcanic_Large_11_yicqdew/Medium/SM_yicqdew_tier_2/Textures/T_yicqdew_2k_N.uasset",
+   "Fab/Megascans/3D/Tundra_Icelandic_Rock_Ledge_Volcanic_Large_11_yicqdew/Medium/SM_yicqdew_tier_2/Textures/T_yicqdew_2k_ORM.uasset"
+  ],
+  "meshes": [
+   {
+    "mesh": "/Game/Fab/Megascans/3D/Tundra_Icelandic_Rock_Ledge_Volcanic_Large_11_yicqdew/Medium/SM_yicqdew_tier_2/StaticMeshes/SM_yicqdew_tier_2",
+    "triangles": 5219,
+    "lods": 1,
+    "nanite": true,
+    "size_m": [
+     6.02,
+     2.91,
+     2.31
+    ]
+   }
+  ]
+ },
+ {
+  "listing": "ffe9295c-2de3-4d28-8855-c2b3e4a5a105",
+  "title": "Uncut Grass",
+  "type": "material",
+  "url": "https://www.fab.com/listings/ffe9295c-2de3-4d28-8855-c2b3e4a5a105",
+  "tier": "mid",
+  "seller": "Quixel Megascans",
+  "plugins": [],
+  "skeletal": [],
+  "files": [
+   "Fab/Megascans/Surfaces/Uncut_Grass_pkhgX0/Medium/pkhgX0_tier_2/Materials/MI_pkhgX0.uasset",
+   "Fab/Megascans/Surfaces/Uncut_Grass_pkhgX0/Medium/pkhgX0_tier_2/Textures/T_pkhgX0_2K_B.uasset",
+   "Fab/Megascans/Surfaces/Uncut_Grass_pkhgX0/Medium/pkhgX0_tier_2/Textures/T_pkhgX0_2K_N.uasset",
+   "Fab/Megascans/Surfaces/Uncut_Grass_pkhgX0/Medium/pkhgX0_tier_2/Textures/T_pkhgX0_2K_ORM.uasset"
+  ],
+  "meshes": []
+ },
+ {
+  "listing": "75f33c57-50f6-4efe-9194-0cf93b922e7f",
+  "title": "Volcanic Dolerite Cliff",
+  "type": "3d-model",
+  "url": "https://www.fab.com/listings/75f33c57-50f6-4efe-9194-0cf93b922e7f",
+  "tier": "mid",
+  "seller": "Quixel Megascans",
+  "plugins": [],
+  "skeletal": [],
+  "files": [
+   "Fab/Megascans/3D/Volcanic_Dolerite_Cliff_qkbtz/Medium/qkbtz_tier_2/Materials/MI_qkbtz.uasset",
+   "Fab/Megascans/3D/Volcanic_Dolerite_Cliff_qkbtz/Medium/qkbtz_tier_2/StaticMeshes/qkbtz_tier_2.uasset",
+   "Fab/Megascans/3D/Volcanic_Dolerite_Cliff_qkbtz/Medium/qkbtz_tier_2/Textures/T_qkbtz_2K_B.uasset",
+   "Fab/Megascans/3D/Volcanic_Dolerite_Cliff_qkbtz/Medium/qkbtz_tier_2/Textures/T_qkbtz_2K_N.uasset",
+   "Fab/Megascans/3D/Volcanic_Dolerite_Cliff_qkbtz/Medium/qkbtz_tier_2/Textures/T_qkbtz_2K_ORM.uasset"
+  ],
+  "meshes": []
+ },
+ {
+  "listing": "34b3862f-13bd-48f8-9dde-20ebe071f7a2",
+  "title": "Volcanic Dolerite Cliff",
+  "type": "3d-model",
+  "url": "https://www.fab.com/listings/34b3862f-13bd-48f8-9dde-20ebe071f7a2",
+  "tier": "mid",
+  "seller": "Quixel Megascans",
+  "plugins": [],
+  "skeletal": [],
+  "files": [
+   "Fab/Megascans/3D/Volcanic_Dolerite_Cliff_qkofQ/Medium/qkofQ_tier_2/Materials/MI_qkofQ.uasset",
+   "Fab/Megascans/3D/Volcanic_Dolerite_Cliff_qkofQ/Medium/qkofQ_tier_2/StaticMeshes/qkofQ_tier_2.uasset",
+   "Fab/Megascans/3D/Volcanic_Dolerite_Cliff_qkofQ/Medium/qkofQ_tier_2/Textures/T_qkofQ_2K_B.uasset",
+   "Fab/Megascans/3D/Volcanic_Dolerite_Cliff_qkofQ/Medium/qkofQ_tier_2/Textures/T_qkofQ_2K_N.uasset",
+   "Fab/Megascans/3D/Volcanic_Dolerite_Cliff_qkofQ/Medium/qkofQ_tier_2/Textures/T_qkofQ_2K_ORM.uasset"
+  ],
+  "meshes": [
+   {
+    "mesh": "/Game/Fab/Megascans/3D/Volcanic_Dolerite_Cliff_qkofQ/Medium/qkofQ_tier_2/StaticMeshes/qkofQ_tier_2",
+    "triangles": 4002,
+    "lods": 1,
+    "nanite": true,
+    "size_m": [
+     11.04,
+     2.61,
+     3.77
+    ]
+   }
+  ]
+ },
+ {
+  "listing": "50d9a417-73ed-4132-9421-6be3d4f7432e",
+  "title": "Wild Grass",
+  "type": "3d-model",
+  "url": "https://www.fab.com/listings/50d9a417-73ed-4132-9421-6be3d4f7432e",
+  "tier": "mid",
+  "seller": "Quixel Megascans",
+  "plugins": [],
+  "skeletal": [],
+  "files": [
+   "Fab/Megascans/Plants/Wild_Grass_vlkhcbxia/Medium/FoliageTypes/FT_vlkhcbxia_VarA.uasset",
+   "Fab/Megascans/Plants/Wild_Grass_vlkhcbxia/Medium/FoliageTypes/FT_vlkhcbxia_VarB.uasset",
+   "Fab/Megascans/Plants/Wild_Grass_vlkhcbxia/Medium/FoliageTypes/FT_vlkhcbxia_VarC.uasset",
+   "Fab/Megascans/Plants/Wild_Grass_vlkhcbxia/Medium/FoliageTypes/FT_vlkhcbxia_VarD.uasset",
+   "Fab/Megascans/Plants/Wild_Grass_vlkhcbxia/Medium/FoliageTypes/FT_vlkhcbxia_VarE.uasset",
+   "Fab/Megascans/Plants/Wild_Grass_vlkhcbxia/Medium/FoliageTypes/FT_vlkhcbxia_VarF.uasset",
+   "Fab/Megascans/Plants/Wild_Grass_vlkhcbxia/Medium/FoliageTypes/FT_vlkhcbxia_VarG.uasset",
+   "Fab/Megascans/Plants/Wild_Grass_vlkhcbxia/Medium/FoliageTypes/FT_vlkhcbxia_VarH.uasset",
+   "Fab/Megascans/Plants/Wild_Grass_vlkhcbxia/Medium/vlkhcbxia_tier_2/Materials/MI_vlkhcbxia.uasset",
+   "Fab/Megascans/Plants/Wild_Grass_vlkhcbxia/Medium/vlkhcbxia_tier_2/Materials/MI_vlkhcbxia_Billboard.uasset",
+   "Fab/Megascans/Plants/Wild_Grass_vlkhcbxia/Medium/vlkhcbxia_tier_2/StaticMeshes/SM_vlkhcbxia_VarA.uasset",
+   "Fab/Megascans/Plants/Wild_Grass_vlkhcbxia/Medium/vlkhcbxia_tier_2/StaticMeshes/SM_vlkhcbxia_VarB.uasset",
+   "Fab/Megascans/Plants/Wild_Grass_vlkhcbxia/Medium/vlkhcbxia_tier_2/StaticMeshes/SM_vlkhcbxia_VarC.uasset",
+   "Fab/Megascans/Plants/Wild_Grass_vlkhcbxia/Medium/vlkhcbxia_tier_2/StaticMeshes/SM_vlkhcbxia_VarD.uasset",
+   "Fab/Megascans/Plants/Wild_Grass_vlkhcbxia/Medium/vlkhcbxia_tier_2/StaticMeshes/SM_vlkhcbxia_VarE.uasset",
+   "Fab/Megascans/Plants/Wild_Grass_vlkhcbxia/Medium/vlkhcbxia_tier_2/StaticMeshes/SM_vlkhcbxia_VarF.uasset",
+   "Fab/Megascans/Plants/Wild_Grass_vlkhcbxia/Medium/vlkhcbxia_tier_2/StaticMeshes/SM_vlkhcbxia_VarG.uasset",
+   "Fab/Megascans/Plants/Wild_Grass_vlkhcbxia/Medium/vlkhcbxia_tier_2/StaticMeshes/SM_vlkhcbxia_VarH.uasset",
+   "Fab/Megascans/Plants/Wild_Grass_vlkhcbxia/Medium/vlkhcbxia_tier_2/Textures/T_vlkhcbxia_2K_B.uasset",
+   "Fab/Megascans/Plants/Wild_Grass_vlkhcbxia/Medium/vlkhcbxia_tier_2/Textures/T_vlkhcbxia_2K_Billboard_B-O.uasset",
+   "Fab/Megascans/Plants/Wild_Grass_vlkhcbxia/Medium/vlkhcbxia_tier_2/Textures/T_vlkhcbxia_2K_Billboard_N-T.uasset",
+   "Fab/Megascans/Plants/Wild_Grass_vlkhcbxia/Medium/vlkhcbxia_tier_2/Textures/T_vlkhcbxia_2K_N.uasset",
+   "Fab/Megascans/Plants/Wild_Grass_vlkhcbxia/Medium/vlkhcbxia_tier_2/Textures/T_vlkhcbxia_2K_ORT.uasset"
+  ],
+  "meshes": [
+   {
+    "mesh": "/Game/Fab/Megascans/Plants/Wild_Grass_vlkhcbxia/Medium/vlkhcbxia_tier_2/StaticMeshes/SM_vlkhcbxia_VarA",
+    "triangles": 1598,
+    "lods": 4,
+    "nanite": false,
+    "size_m": [
+     0.53,
+     0.49,
+     0.41
+    ]
+   },
+   {
+    "mesh": "/Game/Fab/Megascans/Plants/Wild_Grass_vlkhcbxia/Medium/vlkhcbxia_tier_2/StaticMeshes/SM_vlkhcbxia_VarD",
+    "triangles": 1246,
+    "lods": 4,
+    "nanite": false,
+    "size_m": [
+     0.36,
+     0.41,
+     0.27
+    ]
+   },
+   {
+    "mesh": "/Game/Fab/Megascans/Plants/Wild_Grass_vlkhcbxia/Medium/vlkhcbxia_tier_2/StaticMeshes/SM_vlkhcbxia_VarE",
+    "triangles": 728,
+    "lods": 4,
+    "nanite": false,
+    "size_m": [
+     0.41,
+     0.36,
+     0.18
+    ]
+   },
+   {
+    "mesh": "/Game/Fab/Megascans/Plants/Wild_Grass_vlkhcbxia/Medium/vlkhcbxia_tier_2/StaticMeshes/SM_vlkhcbxia_VarF",
+    "triangles": 2258,
+    "lods": 4,
+    "nanite": false,
+    "size_m": [
+     0.29,
+     0.29,
+     0.16
+    ]
+   },
+   {
+    "mesh": "/Game/Fab/Megascans/Plants/Wild_Grass_vlkhcbxia/Medium/vlkhcbxia_tier_2/StaticMeshes/SM_vlkhcbxia_VarG",
+    "triangles": 1078,
+    "lods": 4,
+    "nanite": false,
+    "size_m": [
+     0.25,
+     0.2,
+     0.11
+    ]
+   },
+   {
+    "mesh": "/Game/Fab/Megascans/Plants/Wild_Grass_vlkhcbxia/Medium/vlkhcbxia_tier_2/StaticMeshes/SM_vlkhcbxia_VarH",
+    "triangles": 1282,
+    "lods": 4,
+    "nanite": false,
+    "size_m": [
+     0.19,
+     0.26,
+     0.12
+    ]
+   },
+   {
+    "mesh": "/Game/Fab/Megascans/Plants/Wild_Grass_vlkhcbxia/Medium/vlkhcbxia_tier_2/StaticMeshes/SM_vlkhcbxia_VarB",
+    "triangles": 6240,
+    "lods": 4,
+    "nanite": false,
+    "size_m": [
+     0.55,
+     0.54,
+     0.17
+    ]
+   },
+   {
+    "mesh": "/Game/Fab/Megascans/Plants/Wild_Grass_vlkhcbxia/Medium/vlkhcbxia_tier_2/StaticMeshes/SM_vlkhcbxia_VarC",
+    "triangles": 3600,
+    "lods": 4,
+    "nanite": false,
+    "size_m": [
+     0.5,
+     0.48,
+     0.15
+    ]
+   }
+  ]
+ },
+ {
+  "listing": "088ff3a1-c25e-46a3-8d16-b1260c468212",
+  "title": "Xanadu",
+  "type": "3d-model",
+  "url": "https://www.fab.com/listings/088ff3a1-c25e-46a3-8d16-b1260c468212",
+  "tier": "mid",
+  "seller": "Quixel Megascans",
+  "plugins": [],
+  "skeletal": [],
+  "files": [
+   "Fab/Megascans/Plants/Xanadu_siroZ/Medium/FoliageTypes/FT_siroZ_VarA.uasset",
+   "Fab/Megascans/Plants/Xanadu_siroZ/Medium/FoliageTypes/FT_siroZ_VarB.uasset",
+   "Fab/Megascans/Plants/Xanadu_siroZ/Medium/FoliageTypes/FT_siroZ_VarC.uasset",
+   "Fab/Megascans/Plants/Xanadu_siroZ/Medium/FoliageTypes/FT_siroZ_VarD.uasset",
+   "Fab/Megascans/Plants/Xanadu_siroZ/Medium/FoliageTypes/FT_siroZ_VarE.uasset",
+   "Fab/Megascans/Plants/Xanadu_siroZ/Medium/FoliageTypes/FT_siroZ_VarF.uasset",
+   "Fab/Megascans/Plants/Xanadu_siroZ/Medium/FoliageTypes/FT_siroZ_VarG.uasset",
+   "Fab/Megascans/Plants/Xanadu_siroZ/Medium/siroZ_tier_2/Materials/MI_siroZ.uasset",
+   "Fab/Megascans/Plants/Xanadu_siroZ/Medium/siroZ_tier_2/Materials/MI_siroZ_Billboard.uasset",
+   "Fab/Megascans/Plants/Xanadu_siroZ/Medium/siroZ_tier_2/StaticMeshes/SM_siroZ_VarA.uasset",
+   "Fab/Megascans/Plants/Xanadu_siroZ/Medium/siroZ_tier_2/StaticMeshes/SM_siroZ_VarB.uasset",
+   "Fab/Megascans/Plants/Xanadu_siroZ/Medium/siroZ_tier_2/StaticMeshes/SM_siroZ_VarC.uasset",
+   "Fab/Megascans/Plants/Xanadu_siroZ/Medium/siroZ_tier_2/StaticMeshes/SM_siroZ_VarD.uasset",
+   "Fab/Megascans/Plants/Xanadu_siroZ/Medium/siroZ_tier_2/StaticMeshes/SM_siroZ_VarE.uasset",
+   "Fab/Megascans/Plants/Xanadu_siroZ/Medium/siroZ_tier_2/StaticMeshes/SM_siroZ_VarF.uasset",
+   "Fab/Megascans/Plants/Xanadu_siroZ/Medium/siroZ_tier_2/StaticMeshes/SM_siroZ_VarG.uasset",
+   "Fab/Megascans/Plants/Xanadu_siroZ/Medium/siroZ_tier_2/Textures/T_siroZ_2K_B.uasset",
+   "Fab/Megascans/Plants/Xanadu_siroZ/Medium/siroZ_tier_2/Textures/T_siroZ_2K_Billboard_B-O.uasset",
+   "Fab/Megascans/Plants/Xanadu_siroZ/Medium/siroZ_tier_2/Textures/T_siroZ_2K_Billboard_N-T.uasset",
+   "Fab/Megascans/Plants/Xanadu_siroZ/Medium/siroZ_tier_2/Textures/T_siroZ_2K_N.uasset",
+   "Fab/Megascans/Plants/Xanadu_siroZ/Medium/siroZ_tier_2/Textures/T_siroZ_2K_ORT.uasset"
+  ],
+  "meshes": [
+   {
+    "mesh": "/Game/Fab/Megascans/Plants/Xanadu_siroZ/Medium/siroZ_tier_2/StaticMeshes/SM_siroZ_VarG",
+    "triangles": 126,
+    "lods": 3,
+    "nanite": false,
+    "size_m": [
+     0.59,
+     0.72,
+     0.05
+    ]
+   },
+   {
+    "mesh": "/Game/Fab/Megascans/Plants/Xanadu_siroZ/Medium/siroZ_tier_2/StaticMeshes/SM_siroZ_VarF",
+    "triangles": 1519,
+    "lods": 3,
+    "nanite": false,
+    "size_m": [
+     1.07,
+     0.96,
+     0.55
+    ]
+   },
+   {
+    "mesh": "/Game/Fab/Megascans/Plants/Xanadu_siroZ/Medium/siroZ_tier_2/StaticMeshes/SM_siroZ_VarE",
+    "triangles": 2148,
+    "lods": 3,
+    "nanite": false,
+    "size_m": [
+     1.02,
+     1.04,
+     0.55
+    ]
+   },
+   {
+    "mesh": "/Game/Fab/Megascans/Plants/Xanadu_siroZ/Medium/siroZ_tier_2/StaticMeshes/SM_siroZ_VarD",
+    "triangles": 3031,
+    "lods": 3,
+    "nanite": false,
+    "size_m": [
+     1.03,
+     1.09,
+     0.57
+    ]
+   },
+   {
+    "mesh": "/Game/Fab/Megascans/Plants/Xanadu_siroZ/Medium/siroZ_tier_2/StaticMeshes/SM_siroZ_VarC",
+    "triangles": 1029,
+    "lods": 3,
+    "nanite": false,
+    "size_m": [
+     0.73,
+     0.72,
+     0.42
+    ]
+   },
+   {
+    "mesh": "/Game/Fab/Megascans/Plants/Xanadu_siroZ/Medium/siroZ_tier_2/StaticMeshes/SM_siroZ_VarB",
+    "triangles": 1158,
+    "lods": 3,
+    "nanite": false,
+    "size_m": [
+     0.97,
+     0.98,
+     0.65
+    ]
+   },
+   {
+    "mesh": "/Game/Fab/Megascans/Plants/Xanadu_siroZ/Medium/siroZ_tier_2/StaticMeshes/SM_siroZ_VarA",
+    "triangles": 1791,
+    "lods": 3,
+    "nanite": false,
+    "size_m": [
+     0.99,
+     0.99,
+     0.6
+    ]
+   }
+  ]
+ }
+]
