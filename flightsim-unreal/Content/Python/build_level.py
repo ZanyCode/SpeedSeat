@@ -2849,11 +2849,10 @@ def load_shared():
     markings = tex(os.path.join(tx, "T_RunwayMarkings.png"), srgb=False)
     wn1 = tex(os.path.join(tx, "T_WaterNormal.png"), normal=True)
     wn2 = tex(os.path.join(tx, "T_WaterNormal2.png"), normal=True)
-    livery = tex(os.path.join(TOOLS_OUT, "cessna", "T_Cessna_Livery.png"))
     mats = "/Game/Flight/Materials"
     MAP.update(x0=t["x0"], extent=t["extent"], masks=t["masks"], depth=tex(os.path.join(tx, "T_WaterDepth.png"), srgb=False),
                swamp=tex(os.path.join(tx, "T_SwampWater.png"), srgb=False))
-    G = {k: v for k, v in locals().items() if k in "t meta mats tx asphalt_d asphalt_n markings wn1 wn2 livery".split()}
+    G = {k: v for k, v in locals().items() if k in "t meta mats tx asphalt_d asphalt_n markings wn1 wn2".split()}
     G["plants"] = None
     G["m_land"] = lambda: _once(G, "_land", lambda: make_land_material(G))
     G["m_water"] = lambda: _once(G, "_water", lambda: make_water_material(G))
