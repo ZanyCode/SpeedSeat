@@ -1,0 +1,17 @@
+# Fails when a large asset went into normal Git instead of Git LFS (flightsim-unreal/README.md, "Assets").
+# By then it is already public: remove it from the branch's history, not only with a new commit.
+name: Assets in Git LFS
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash tools/assets/guard.sh

@@ -5,9 +5,6 @@
 #include "Editor.h"
 #include "Misc/FileHelper.h"
 #include "Materials/MaterialInterface.h"
-#include "Modules/ModuleManager.h"
-
-IMPLEMENT_MODULE(FDefaultModuleImpl, SpeedSeatFlightEditor);
 
 ALandscape* UIslandBuilderLibrary::CreateLandscapeFromR16(const FString& R16Path, int32 Size, FVector Location, FVector Scale, UMaterialInterface* Material)
 {

@@ -3,7 +3,7 @@
 [lfs]
 	url = https://assets.zanytek.org/api/zanycode/speedseat
 	# Nobody is asked for a login just to get the code. Approved people switch the assets on once per
-	# clone: git config lfs.fetchexclude none
+	# clone with tools/assets/setup.ps1. tools/assets/verify.ps1 stops builds and the Unreal editor without them.
 	fetchexclude = *
 	# The server has no file locks.
 	locksverify = false

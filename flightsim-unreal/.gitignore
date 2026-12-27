@@ -11,8 +11,9 @@ DerivedDataCache/
 Content/*
 !Content/Python/
 !Content/Data/
-# assets added by hand, stored through Git LFS (README.md, "Assets")
+# assets added by hand and from Fab, stored through Git LFS (README.md, "Assets")
 !Content/Added/
+!Content/Fab/
 # generated assets and map, also through Git LFS
 !Content/Flight/
 !Content/Maps/

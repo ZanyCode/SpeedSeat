@@ -1,3 +1,16 @@
+> [!IMPORTANT]
+> **Working on the flight simulator (`flightsim-unreal/`)? Its models, textures, sounds and map are not on GitHub.** They are in Git LFS on a
+> server of our own, for approved people, and a normal clone contains only placeholders for them. Run this once in every clone, on Windows:
+>
+> ```console
+> powershell -ExecutionPolicy Bypass -File tools\assets\setup.ps1
+> ```
+>
+> It asks for a login, downloads the assets, sets up Git LFS and checks the result. **The login comes from Tobi (ZanyCode).**
+> - Only want to play? No login needed: download `SpeedSeatFlight-win64.zip` from the [releases](https://github.com/ZanyCode/SpeedSeat/releases).
+> - Backend, frontend and firmware need none of this.
+> - More, also on adding assets: [flightsim-unreal/README.md, "Assets"](flightsim-unreal/README.md#assets).
+
 # Setup of Development environment
 ## Backend
 The backend is located in the ``backend`` folder of the repository. To start the project, just open the .sln file and run the "speedseat"-Project. No further configuration required, provided you have the correct dotnet-version installed

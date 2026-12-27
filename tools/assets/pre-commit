@@ -1,0 +1,10 @@
+#!/bin/sh
+# SpeedSeat: no asset into the public Git history, and no commit whose assets a push would forget to upload
+# (installed by tools/assets/setup.ps1)
+guard="$(git rev-parse --show-toplevel)/tools/assets/guard.sh"
+[ -f "$guard" ] || exit 0                      # a branch from before Git LFS
+if ! grep -qs 'git lfs' "$(git rev-parse --git-path hooks/pre-push)"; then
+  echo 'STOP: the Git LFS hook is missing, a push would not upload the assets. Run: git lfs install --local --force' >&2
+  exit 1
+fi
+exec bash "$guard"

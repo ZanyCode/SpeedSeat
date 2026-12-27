@@ -1,0 +1,3 @@
+# Scripts that bash runs: with Windows line endings it rejects them.
+*.sh text eol=lf
+tools/assets/pre-commit text eol=lf

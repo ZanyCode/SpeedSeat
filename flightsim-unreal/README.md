@@ -34,23 +34,46 @@ backend needs no change; the Telemetry view shows "SpeedSeat Flight".
 - Settings file: `Saved/settings.ini` ([telemetry] gains and signs, [graphics], [audio], [time], [eggs]).
 
 ## Assets
-The large files (`.uasset`, `.umap`, `.ssad`, ...; list in `.gitattributes`) go through Git LFS to a server of our own,
-`https://assets.zanytek.org`, for approved people only. `../.lfsconfig` points Git to it; GitHub holds a small text file for each of them.
-Git LFS comes with Git for Windows.
+The models, textures, sounds and the map go through Git LFS to a server of our own, `https://assets.zanytek.org`, for approved people only.
+`../.lfsconfig` points Git to it; GitHub, which is public, holds a small text file (placeholder) for each of them.
 
-- **First time, with a login** (from Tobi): `git clone -c lfs.fetchexclude=none git@github.com:ZanyCode/SpeedSeat.git`.
-  In a clone that already exists: `git config lfs.fetchexclude none`, then `git lfs pull`.
-  Git asks for name and password once and Windows remembers them. From then on `git pull` brings the assets along.
-- **Without a login** everything works as before, without being asked; the assets are then text files of about 130 bytes, which Unreal cannot open.
+### Setup, once per clone
+```
+powershell -ExecutionPolicy Bypass -File tools\assets\setup.ps1
+```
+Run it in the folder of the repository, in a new clone as well as in an old one. It asks for the login (from Tobi, ZanyCode on GitHub; Windows
+remembers it), downloads the assets, installs the Git hooks and checks the result. It ends with "Done" or with "NOT SET UP" and the reason.
+Running it again repairs a clone and continues an interrupted download. Git LFS itself comes with Git for Windows.
+From then on `git pull` brings assets along and `git push` uploads yours.
+
+- **Without a login** the rest of the repository works as before and Git asks for nothing. The simulator can then only be built after generating
+  all assets yourself: set the environment variable `SPEEDSEAT_SKIP_ASSET_CHECK=1` and follow all steps in "Building from source". To play,
+  download `SpeedSeatFlight-win64.zip` from the [releases](https://github.com/ZanyCode/SpeedSeat/releases).
 - **What is there**: `Content/Flight` and `Content/Maps` (all generated models, textures, materials and the map) and `Content/Data/audio/*.ssad`
-  (the recordings). With them a fresh clone can be opened, compiled and packaged (steps 4 and 6 below) without generating anything.
-- **Adding an asset**: from Fab with `Tools/fab.py` (next section), others under `Content/Added/` (`/Game/Added` in the editor), commit and push. `build_level.py` rebuilds the map, so what is
-  placed in it by hand is lost on the next run.
-- **Changing a generated asset**: run its script again and commit the changed files, together with `Content/Data/zones_*.png` if `make_island.py` ran.
-  `Tools/out/` and `Downloads/` are not versioned, so `build_level.py` needs steps 0 to 3 below once in every clone.
-- A wrong login makes the pull fail with `smudge filter lfs failed`. Delete the entry `git:https://assets.zanytek.org` in the Windows
-  Credential Manager and pull again.
+  (the recordings). With them only steps 4 and 6 of "Building from source" are needed.
 - GitHub Actions does not get the assets.
+
+### Checks
+| When | What | If something is wrong |
+|---|---|---|
+| Every compile and packaging, every start of the Unreal editor (also for scripts) | `tools/assets/verify.ps1`: no placeholders, nothing missing, Git LFS and its hooks active | Compile, packaging and scripts stop with the reason and the command above; the editor shows it in a window |
+| Every commit (hook, installed by the setup) | `tools/assets/guard.sh`: no asset outside Git LFS, no other file over 1 MB in `flightsim-unreal/` | The commit is refused, with the commands to repair it |
+| Every push, on GitHub (`check-assets.yml`; not with `[skip ci]` in the commit message) | the same, for people without the hook | The check turns red. The file is public by then, so take it out of the branch's history |
+
+To check by hand: `powershell -ExecutionPolicy Bypass -File tools\assets\verify.ps1` (prints nothing if all is well).
+
+### Adding and changing assets
+**Every new asset goes into Git LFS, never into normal Git.** That happens by itself in the right folder:
+
+- From Fab: `Tools/fab.py add` (next section) puts them into `Content/Fab/`.
+- Others: `Content/Added/` (`/Game/Added` in the editor).
+- Generated ones: run the script again and commit the changed files in `Content/Flight` and `Content/Maps`, together with `Content/Data/zones_*.png`
+  if `make_island.py` ran. `Tools/out/` and `Downloads/` are not versioned, so `build_level.py` needs steps 0 to 3 below once in every clone.
+- Recordings: `Content/Data/audio/*.ssad`.
+- A new folder in `Content/` needs a line in `.gitattributes` and one in `.gitignore`; a new file type elsewhere a line in `.gitattributes`.
+- `build_level.py` rebuilds the map, so what is placed in it by hand is lost on the next run.
+
+Then commit and push as usual. `git lfs ls-files` lists what is in Git LFS.
 
 ## Finding and adding assets from Fab (Megascans)
 `Tools/fab.py` searches Fab, shows pictures of the results and brings the chosen assets into the project, without anybody clicking anything.
@@ -84,7 +107,8 @@ python Tools/fab.py restore                                      # downloads wha
 - While `add` or `library` runs, the second editor takes commands from any program on this PC (127.0.0.1:8137, no password). It is closed at the end.
 
 ## Building from source
-With the assets from Git LFS (see "Assets") only steps 4 and 6 are needed; the others generate the assets.
+With the assets from Git LFS (see "Assets") only steps 4 and 6 are needed; the others generate the assets. To generate them in a clone
+without a login, set `SPEEDSEAT_SKIP_ASSET_CHECK=1` first, otherwise the asset check stops the compile and the editor scripts.
 
 Requirements: UE 5.9, Visual Studio 2022 Build Tools, Python 3 with numpy/scipy/Pillow/numba, Blender 5.2, ffmpeg.
 

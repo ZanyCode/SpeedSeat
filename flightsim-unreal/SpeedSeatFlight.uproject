@@ -15,6 +15,11 @@
 			"LoadingPhase": "PostEngineInit"
 		}
 	],
+	"PreBuildSteps": {
+		"Win64": [
+			"powershell -NoProfile -ExecutionPolicy Bypass -File \"$(ProjectDir)\\..\\tools\\assets\\verify.ps1\""
+		]
+	},
 	"Plugins": [
 		{ "Name": "PythonScriptPlugin", "Enabled": true },
 		{ "Name": "EditorScriptingUtilities", "Enabled": true },
