@@ -117,7 +117,14 @@ def texture(path):
     t = unreal.load_asset(path)
     r = {"class": t.get_class().get_name()}
     if isinstance(t, unreal.Texture2D):
+        # of the source: a texture that is still being built says 32 x 32
         w, h = t.blueprint_get_size_x(), t.blueprint_get_size_y()
+        d = re.match(r"(\d+)x(\d+)", str(AR.get_asset_by_object_path(path).get_tag_value("Dimensions") or ""))
+        if d:
+            w, h = int(d[1]), int(d[2])
+        top = prop(t, "max_texture_size", 0) or 0
+        while top and max(w, h) > top:
+            w, h = w // 2, h // 2
         comp = str(prop(t, "compression_settings")).split(".")[-1].split(":")[0].strip("<> ")
         mips = "NO_MIPMAPS" not in str(prop(t, "mip_gen_settings")) and (w & (w - 1)) == 0 and (h & (h - 1)) == 0
         per = BYTES.get(comp)
@@ -128,10 +135,13 @@ def texture(path):
 
 
 def main():
-    use, overrides, scatter = {}, {}, {}
+    use, overrides, scatter, extra = {}, {}, {}, set()
     if WITH_MAP:
         unreal.EditorLoadingAndSavingUtils.load_map("/Game/Maps/Island")
         use, overrides, scatter = placed()
+        for a in unreal.get_editor_subsystem(unreal.EditorActorSubsystem).get_all_level_actors():
+            if isinstance(a, unreal.LandscapeProxy) and prop(a, "landscape_material"):
+                extra.add(a.get_editor_property("landscape_material").get_path_name())
         paths = [p for p in use if FILTER.search(p)]
     else:
         paths = []
@@ -157,6 +167,12 @@ def main():
                 for t in mats[q]["textures"]:
                     if t not in texs:
                         texs[t] = texture(t)
+    for q in extra:
+        if FILTER.search(q):
+            mats[q] = material(q)
+            for t in mats[q]["textures"]:
+                texs.setdefault(t, None)
+                texs[t] = texs[t] or texture(t)
     json.dump({"meshes": meshes, "materials": mats, "textures": texs}, open(OUT, "w"), indent=1)
 
 
