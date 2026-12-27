@@ -433,7 +433,7 @@ def lianas(b, rnd, tree, n, segs=4):
         wide, turn = rnd.uniform(0.10, 0.30), rnd.uniform(0.8, 1.6)
         pts = [s.lerp(foot, i / m) + side * math.sin(math.pi * (i / m) ** 0.7) * 0.9
                + Vector((math.sin(i * turn + a), math.cos(i * turn * 0.8 + a), 0)) * wide * math.sin(math.pi * min(1, i / m * 1.15)) for i in range(m + 1)]
-        r = rnd.uniform(0.010, 0.026) * (1 if segs > 3 else 1.3)
+        r = rnd.uniform(0.014, 0.030) * (1 if segs > 3 else 1.3)
         b.tube(pts, [r * (1.35 - 0.5 * i / m) for i in range(m + 1)], "M_Bark", segs, 1.0, None, [0.95] * (m + 1))
 
 
@@ -484,7 +484,7 @@ def broadleaf(kind, lod=0):
     if lod < 2:
         if roots:
             buttresses(b, rnd, 6 if kind == "K" else 5, 5.5 if kind == "K" else 3.0, 3.4 if kind == "K" else 2.1, t.r0, 6 if lod == 0 else 2)
-        if kind in "AC":
+        if kind in "AC" and lod == 0:       # further away they break up into dashes
             lianas(b, rnd, t, 3 if kind == "A" else 4, 4 - lod)
     f = kind == "F"
     if lod == 0:
@@ -544,6 +544,7 @@ def sapling(atlas, seed, H, size, n0, lod=0):
         t.wood(b, "M_Bark", 0.008 if lod == 0 else 0.02, 5 if lod == 0 else 3, 1 + 2 * lod)
         t.twigs(b, atlas, n0 if lod == 0 else n0 // 3, size * (1 + 0.5 * lod), 8 - 3 * lod, 0.45 if lod == 0 else 0.0)
     else:
+        t.stick(b, "M_Bark")        # without it the crown floats
         t.balls(b, atlas, 1, 1.4, corners=4)
     return b
 

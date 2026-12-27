@@ -64,6 +64,11 @@ float lodge = 6.2832 * n4 * 2.0;
 dir = normalize(dir + float2(cos(lodge), sin(lodge)) * 1.1 * smoothstep(0.45, 0.8, n1) * (1.0 - mown));
 float b = 0.2 + 1.15 * ra * ra + 0.45 * n1;
 
+// the player, or cut short around a parked model plane, with a ragged edge
+float2 away = Root.xy - Push.xy;
+float press = Push.w > 0.0 ? (1.0 - smoothstep(0.45, 1.0, length(away) / Push.w)) * step(abs(Root.z - Push.z), Push.w * 1.2 + 25.0) : 0.0;
+grow *= 1.0 - Mown * saturate(press * 1.6 + (rb - 0.5) * 0.7 + (n3 - 0.5) * 0.9 - 0.15) * step(0.001, press);
+
 // --- the curve of the blade ---
 float3 p, tn;
 float w;
@@ -90,12 +95,8 @@ else
     p.xy += lean;
     p.z -= dot(lean, lean) / (2.2 * H);
     // pressed down by the player
-    float2 away = Root.xy - Push.xy;
-    float press = Push.w > 0.0 ? (1.0 - smoothstep(0.45, 1.0, length(away) / Push.w)) * step(abs(Root.z - Push.z), Push.w * 1.2 + 25.0) : 0.0;
     p.xy += normalize(away + 0.01) * press * H * 0.75 * t;
     p.z *= lerp(1.0, 0.22, press);
-    // cut short around a parked model plane, with a ragged edge
-    grow *= 1.0 - Mown * saturate(press * 1.6 + (rb - 0.5) * 0.7 + (n3 - 0.5) * 0.9 - 0.15) * step(0.001, press);
 }
 
 // --- width and light ---
@@ -111,7 +112,7 @@ Nrm = normalize(lerp(n, groundN, lerp(0.45, 0.85, saturate(d / 2500.0))));
 if (kind > 2.5)
 {   // the felt: dives under the ground where the meadow ends
     // it has to stay up wherever blades grow: sinking slowly with the cover it met the ground in a hard line across the meadow
-    float up = smoothstep(-0.05, 0.05, cover - 0.36 - (n3 - 0.5) * 0.35) * saturate((1.0 - fade) * 12.0) * (1.0 - smoothstep(0.55, 0.9, dryland));
+    float up = smoothstep(-0.05, 0.05, cover - 0.36 - (n3 - 0.5) * 0.35) * saturate((1.0 - fade) * 12.0) * (1.0 - smoothstep(0.55, 0.9, dryland)) * (1.0 - mown);      // the lawn is painted on the ground already
     OutA = float4(0.0, 1.0, n1, cover);
     OutB = float4(kind, fade, 0.0, 0.0);
     Nrm = groundN;
@@ -129,6 +130,7 @@ return p * grow + side * w * s * grow + float3(0.0, 0.0, ground - 0.4);
 COLOR = MOWN % "Xy.xy" + r"""
 float t = A.x, ao = A.y, hue = A.z, dry = A.w, kind = B.x, fade = B.y, s = B.z, r = B.w;
 float dryland = smoothstep(0.90, 1.02, Ground.r / max(Ground.g, 0.004));      // as in the vertex shader
+Ground = lerp(Ground, dot(Ground, float3(0.30, 0.59, 0.11)).xxx, 0.25);      // the ground material calms the meadow by the same share
 float3 green = lerp(float3(0.036, 0.092, 0.014), float3(0.125, 0.195, 0.036), hue);
 green = lerp(green, Ground * float3(1.80, 1.90, 1.45), 0.62);
 green = lerp(green, Ground * lerp(float3(1.25, 1.18, 1.05), float3(1.65, 1.55, 1.30), hue), 0.85 * mown);

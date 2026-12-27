@@ -46,7 +46,7 @@ namespace
 		{ 1.6f, 1300.f, 0.06f, 1.0f, 0.75f, 1.15f, 60.f },    // Turnera
 		{ 0.6f, 1900.f, 0.05f, 1.2f, 0.75f, 1.1f, 60.f },     // Milkweed
 		{ 0.50f, 900.f, 0.06f, 1.4f, 0.6f, 1.25f, 60.f },     // Fern
-		{ 0.45f, 650.f, 0.0f, 2.0f, 0.75f, 1.25f, 60.f },     // Heliconia
+		{ 0.45f, 650.f, 0.0f, 2.0f, 0.45f, 0.75f, 60.f },     // Heliconia
 		{ 1.3f, 800.f, 0.05f, 1.0f, 0.8f, 1.2f, 60.f },       // Impatiens
 		{ 0.42f, 1700.f, 0.04f, 1.6f, 0.8f, 1.3f, 70.f },     // BeachVine
 		{ 0.40f, 1300.f, 0.05f, 1.9f, 0.7f, 1.15f, 90.f },    // SeaOats
@@ -79,7 +79,7 @@ namespace
 		switch (Kind)
 		{
 		case Fern:       return 0.45f * Edge * W.Y + 0.6f * FMath::SmoothStep(0.45f, 0.95f, W.Y);
-		case Heliconia:  return FMath::SmoothStep(0.35f, 0.8f, W.Y) * 0.5f;
+		case Heliconia:  return FMath::SmoothStep(0.7f, 0.95f, W.Y) * 0.5f;      // in the forest, not in the savanna (half forest in the map)
 		case Impatiens:  return FMath::Max(Edge, 0.3f * W.Y);
 		case BeachVine: case SeaOats: return FMath::Max(W.Z - W.Y, 0.f);
 		case Cattail: case SpiderLily: return FMath::SmoothStep(0.3f, 0.8f, W.W);
