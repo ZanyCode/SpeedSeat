@@ -59,8 +59,9 @@ def airstrip(spawn, meta):
 
 def ground(spawn_, meta, tools_out, only=None):
     """the ground decals; those of earlier builds go first (without a folder clear_stage did not find them and they piled up)"""
+    kinds = (("GroundVillage",) if not only or "village" in only else ()) + (("GroundAirfield", "GroundRunway", "GroundMown") if not only or "airfield" in only else ())
     for a_ in unreal.get_editor_subsystem(unreal.EditorActorSubsystem).get_all_level_actors():
-        if isinstance(a_, unreal.DecalActor) and a_.get_actor_label().startswith(("GroundVillage", "GroundAirfield", "GroundRunway", "GroundMown")):
+        if isinstance(a_, unreal.DecalActor) and a_.get_actor_label().startswith(kinds):
             a_.destroy_actor()
 
     def spawn(*k):
