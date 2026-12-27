@@ -46,6 +46,9 @@ UE = os.environ.get("UE_ROOT") or next(
     (p for p in (r"D:\unrealengine\UE_5.9", r"E:\Epic Games\UE_5.9", r"C:\Program Files\Epic Games\UE_5.9") if os.path.isdir(p)), "")
 EDITOR = os.path.join(UE, r"Engine\Binaries\Win64\UnrealEditor.exe")
 NOWIN = 0x08000000
+# Unreal keeps the files of loaded assets open, and nobody else could save them. With this an open file can be replaced (the
+# one who has it open goes on reading the old one). Every editor and game has to be started with it.
+SHARE = "-ini:Engine:[ConsoleVariables]:file.allowdeleteopenfiles=1"
 ASSET_STAGES = ("cessna", "eurofighter", "modelplane", "vegetation")      # of build_level.py: they only import
 
 
@@ -223,7 +226,7 @@ def start_game(a, extra, log, limit=1500):
         exe = sorted(glob.glob(os.path.join(a.pkg, "SpeedSeatFlight", "Binaries", "Win64", "SpeedSeatFlight*.exe")))[-1]
         cmd = [exe]
     else:
-        cmd = [EDITOR, UPROJECT, "/Game/Maps/Island", "-game"]
+        cmd = [EDITOR, UPROJECT, "/Game/Maps/Island", "-game", SHARE]
     cmd += game_args(a, extra) + [f"-abslog={log}"]
     p = subprocess.Popen(cmd, creationflags=NOWIN)
     try:
@@ -325,7 +328,7 @@ def studio_host():
     def go():
         t0 = time.time()
         env = dict(os.environ, SSF_STUDIO=d, SSF_AGENT=AGENT, SSF_HOST=str(os.getpid()))
-        p = subprocess.Popen([EDITOR, UPROJECT, "/Engine/Maps/Entry", "-RenderOffscreen", "-unattended", "-nosplash", "-nosound", "-NoLiveCoding",
+        p = subprocess.Popen([EDITOR, UPROJECT, "/Engine/Maps/Entry", "-RenderOffscreen", "-unattended", "-nosplash", "-nosound", "-NoLiveCoding", SHARE,
                               "-ini:EditorPerProjectUserSettings:[/Script/UnrealEd.EditorPerformanceSettings]:bThrottleCPUWhenNotForeground=False", f"-abslog={os.path.join(d, 'studio.log')}",
                               "-ExecCmds=py " + os.path.join(HERE, "studio_server.py").replace("\\", "/")] + lean, creationflags=NOWIN, env=env)
         idle = time.time()
