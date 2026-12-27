@@ -22,6 +22,17 @@ for m in OLD.values():
         if mat:
             m.set_material(i, mat)
 OLD.update(M)
+_put = stage.put
+
+
+def put(*a, **k):                             # as on the island: the ground's decals stay off the landmarks
+    o = _put(*a, **k)
+    if hasattr(o, "static_mesh_component"):
+        o.static_mesh_component.set_editor_property("receives_decals", False)
+    return o
+
+
+stage.put = put
 V = "/Game/Flight/Vegetation/Plants/"
 FAB = "/Game/Fab/Megascans/3D/"
 SEA = 1000.0                                  # everything beyond x = 700 m stands in the sea

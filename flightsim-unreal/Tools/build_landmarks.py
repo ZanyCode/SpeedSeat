@@ -1003,7 +1003,7 @@ def shark():
         return stripe * 0.45, min(1.0, max(0, (-k + 0.10 + 0.10 * nz(c.x, c.y, c.z, 1.2)) * 1.3))
     m.loft(rings, "M_SharkSkin", sharp=180, col=shade)
 
-    def fin(root, tip, c0, c1, sweep, th=0.11, bow=0.0, trail=0.25):
+    def fin(root, tip, c0, c1, sweep, th=0.11, bow=0.0, trail=0.25, slot="M_SharkSkin"):
         root, tip = Vector(root), Vector(tip)
         rg = []
         side = (tip - root).normalized().cross(Vector((1, 0, 0))).normalized()
@@ -1012,9 +1012,9 @@ def shark():
             ch = c0 + (c1 - c0) * t ** 0.75
             p = root.lerp(tip, t) + Vector((-sweep * t ** 1.5 + bow * math.sin(math.pi * t), 0, 0))
             rg.append([p + Vector((ax * (1 - 0.0), 0, 0)) + side * ay for ax, ay in airfoil(ch, th * (1 - 0.4 * t), 14)])
-        m.loft(rg, "M_SharkSkin", sharp=180, col=lambda c, n: (0, 0.75 if n.z < -0.5 else 0.0))
+        m.loft(rg, slot, sharp=180, col=lambda c, n: (0, 0.75 if n.z < -0.5 else 0.0))
     top = lambda x: z0 + g(x, 3) + g(x, 2)      # noqa: E731
-    fin((0.75, bend(0.3), top(0.3) - 0.08), (0.45, bend(0.3), top(0.3) + 1.12), 1.12, 0.12, 0.52)                   # back fin
+    fin((0.75, bend(0.3), top(0.3) - 0.08), (0.45, bend(0.3), top(0.3) + 1.40), 1.20, 0.12, 0.66, slot="M_SharkFin")                   # back fin
     fin((-1.35, bend(-1.5), top(-1.5) - 0.04), (-1.5, bend(-1.5), top(-1.5) + 0.2), 0.3, 0.05, 0.12)
     fin((-2.05, bend(-2.2), z0 + 0.12), (-2.55, bend(-2.6), z0 + 0.78), 0.52, 0.06, 0.42, th=0.09)                   # tail, upper lobe
     fin((-2.10, bend(-2.2), z0 + 0.10), (-2.35, bend(-2.4), z0 - 0.42), 0.40, 0.05, 0.12, th=0.09)

@@ -173,7 +173,7 @@ def instance(slot, s, sets, master):
     mi = unreal.load_asset(full) if EAL.does_asset_exist(full) else AT.create_asset(name, MATS, unreal.MaterialInstanceConstant, unreal.MaterialInstanceConstantFactoryNew())
     MEL.set_material_instance_parent(mi, master)
     t = sets.get(s.get("set"))
-    num = {"UseTex": 1.0 if t else 0.0, "Desat": s.get("desat", 0.0), "Macro": s.get("macro", 0.35 if t else 0.15), "Up": s.get("up", 0.0), "Sea": s.get("sea", 0.0),
+    num = {"UseTex": s.get("usetex", 1.0) if t else 0.0, "Desat": s.get("desat", 0.0), "Macro": s.get("macro", 0.35 if t else 0.15), "Up": s.get("up", 0.0), "Sea": s.get("sea", 0.0),
            "Rough": s.get("rough", 1.0 if t else 0.6), "Metal": s.get("metal", 0.0 if t and "R" in t else -0.001 if t else 0.0), "Bump": s.get("bump", 1.0), "Wet": s.get("wet", 0.0) * 0.6,
            "Glow": s.get("glow", 0.0), "Soft": s.get("soft", 0.0), "Size": s.get("size", t["size"] if t else 1.0), "VScale": s.get("vscale", 1.0)}
     for k, v in num.items():
@@ -200,7 +200,7 @@ def instance(slot, s, sets, master):
 
 def special(kind):
     """the few surfaces that are not solid: bottle glass, flame, smoke, what lies on the ground (decals)"""
-    src = open(__file__, encoding="utf-8").read()
+    src = open(__file__, encoding="utf-8").read()          # (a running editor builds the code it loaded: change the file only between two jobs)
     key = hashlib.md5(src[src.index("def special"):src.index("LODS = ((")].encode()).hexdigest()[:8]
     name = f"M_Lm{kind.capitalize()}_{key}"
     full = f"{MATS}/{name}"
@@ -230,15 +230,15 @@ def special(kind):
         m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
         m.set_editor_property("two_sided", False)
         uv, tm = ex("TextureCoordinate"), ex("Time", -900, 100)
-        v, r = ("float2(UV.x * 1.0, UV.y * 0.55 - T * 0.85)", "float2(UV.x * 2.0 + 0.3, UV.y * 1.1 - T * 1.4)") if kind == "flame" else ("float2(UV.x, UV.y * 0.9 - T * 0.11)", "float2(UV.x * 2.0 + 0.3, UV.y * 2.1 - T * 0.19)")
+        v, r = ("float2(UV.x * 0.5, UV.y * 0.22 - T * 0.35)", "float2(UV.x * 1.0 + 0.3, UV.y * 0.45 - T * 0.6)") if kind == "flame" else ("float2(UV.x * 0.5, UV.y * 0.8 - T * 0.05)", "float2(UV.x * 1.0 + 0.3, UV.y * 1.7 - T * 0.09)")
         a, b = (B.sample(m, NOISE, B.hlsl(m, f"return {q};", {"UV": uv, "T": tm}, "FLOAT2", -700, 100 * i), -500, 200 * i, linear=True) for i, q in enumerate((v, r)))
         ins = {"UV": uv, "A": (a, "RGB"), "Q": (b, "RGB"), "N": ex("VertexNormalWS", -900, 300), "V": ex("CameraVectorWS", -900, 400)}
         rim = "float f = saturate(dot(normalize(N), V)); f = f * f * (3.0 - 2.0 * f); float n = A.r * 0.6 + Q.r * 0.4; float h = UV.y;\n"          # soft towards the outline of the shell
         if kind == "flame":
-            k = B.hlsl(m, rim + "float k = smoothstep(0.30 + h * 0.42, 0.62 + h * 0.36, n + f * 0.28) * f * (1.0 - h); return float3(1.0, 0.36 + 0.30 * k, 0.05 + 0.22 * k * k) * k * 7.0;", ins, "FLOAT3", -200, 0)
+            k = B.hlsl(m, rim + "float k = smoothstep(0.10 + h * 0.55, 0.60 + h * 0.45, n + f * 0.30) * f * (1.0 - h); return float3(1.0, 0.36 + 0.30 * k, 0.05 + 0.22 * k * k) * k * 7.0;", ins, "FLOAT3", -200, 0)
             B.out(m, k, P.MP_EMISSIVE_COLOR)
         else:
-            k = B.hlsl(m, rim + "return smoothstep(0.34 + h * 0.22, 0.78, n + 0.12) * f * smoothstep(0.0, 0.10, h) * (1.0 - h) * 0.62;", ins, "FLOAT1", -200, 200)
+            k = B.hlsl(m, rim + "return smoothstep(0.25 + h * 0.20, 0.85, n + 0.14) * f * smoothstep(0.0, 0.10, h) * (1.0 - h) * 0.62;", ins, "FLOAT1", -200, 200)
             B.out(m, k, P.MP_OPACITY)
             B.out(m, B.op(m, unreal.MaterialExpressionMultiply, B.const(m, (0.42, 0.42, 0.44), -400, 0), B.day_factor(m, -400, 0, 0.02), -100, 0), P.MP_EMISSIVE_COLOR)
     else:                                        # "camp", "path", "apron": decals
@@ -252,6 +252,7 @@ def special(kind):
             wp = ex("WorldPosition")
             g = B.sample(m, unreal.load_asset(f"{TEX}/T_Lm_forrest_ground_01_diff_1k"), B.hlsl(m, "return LWCToFloat(P).xy / 210.0;", {"P": wp}, "FLOAT2", -700, 0), -500, 0)
             k = B.sample(m, texture("Tools/out/textures/landmarks/T_LmGroundMask_R.png", "R", 512), None, -500, 300, linear=True)
+            k.set_editor_property("sampler_type", unreal.MaterialSamplerType.SAMPLERTYPE_MASKS)
             tint = "float3(1.05, 0.86, 0.62)" if kind == "path" else "float3(0.66, 0.60, 0.44)"
             B.out(m, B.hlsl(m, f"return lerp(dot(G, 0.333).xxx, G, 0.6) * {tint} * (0.75 + 0.5 * K.b);", {"G": (g, "RGB"), "K": (k, "RGB")}, "FLOAT3", -200, 0), P.MP_BASE_COLOR)
             B.out(m, B.hlsl(m, "return K.%s * 0.92;" % ("r" if kind == "path" else "g"), {"K": (k, "RGB")}, "FLOAT1", -200, 300), P.MP_OPACITY)
