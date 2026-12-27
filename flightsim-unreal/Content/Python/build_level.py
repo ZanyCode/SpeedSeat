@@ -1012,22 +1012,48 @@ def glow_material(path, color, strength=0.35):
     return m
 
 
-def lamp_glow_material(path, color, strength=40.0):
-    """Additive glow of small lamps, only while they are on: a small bright core in a soft halo. The sphere grows with the
-    distance, so the core stays about 3 pixels wide: a 20 cm runway lamp is far below one pixel from the approach
-    (backlog 51)."""
+RUNWAY_AT = (-650.0, -2700.0)       # centre of the runway in metres (Tools/make_island.py)
+# lamps of the airfield: colour, strength, visible from (0 = all sides, 1 = only when approaching this end, -1 = only from the runway)
+LAMPS = {"RunwayGlow": ((1.0, 0.90, 0.70), 16.0, 0), "ThresholdGreen": ((0.12, 1.0, 0.35), 12.0, 1), "EndRed": ((1.0, 0.06, 0.03), 12.0, -1),
+         "PapiRed": ((1.0, 0.05, 0.02), 26.0, 0), "PapiWhite": ((1.0, 0.95, 0.85), 26.0, 0), "TaxiBlue": ((0.12, 0.30, 1.0), 7.0, 0)}
+
+
+def lamp_glow_material(path, color, strength=16.0, side=0):
+    """Additive glow of small lamps, only while they are on: a point in a soft halo. The sphere grows more slowly than the distance, so
+    a lamp gets smaller and weaker far away but never falls between the pixels. It is drawn a little in front of the lamp: the ground
+    cut it in half. AFlightDayNight puts the instances MI_Lamp_* (LAMPS) on the lamps of the map."""
     m = new_material(path)
     m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_ADDITIVE)
     m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
     wp, cam = expr(m, unreal.MaterialExpressionWorldPosition, -1000, 400), expr(m, unreal.MaterialExpressionCameraPositionWS, -1000, 300)
     nrm = expr(m, unreal.MaterialExpressionVertexNormalWS, -1000, 500)
-    g = hlsl(m, """float f = saturate(dot(normalize(N), normalize(LWCToFloat(C) - LWCToFloat(P))));
-return pow(f, 24.0) + pow(f, 3.0) * 0.022;""", {"N": nrm, "C": cam, "P": wp}, "FLOAT1", x=-600, y=0)
+    g = hlsl(m, f"""float3 to = LWCToFloat(C) - LWCToFloat(P);
+float d = length(to) * 0.01;
+float f = saturate(dot(normalize(N), to / max(d * 100.0, 1.0)));
+float e = lerp(60.0, 7.0, saturate(d / 900.0));                     // the point gets softer when the whole lamp is only a few pixels
+float g = pow(f, e) + pow(f, 4.0) * 0.045;
+float2 outward = normalize(LWCToFloat(P).xy * 0.01 - float2({RUNWAY_AT[0]}, {RUNWAY_AT[1]}));
+float seen = {side} == 0 ? 1.0 : smoothstep(-0.02, 0.10, dot(normalize(to.xy), outward) * {float(side)});
+return g * seen / (1.0 + d / 700.0);""", {"N": nrm, "C": cam, "P": wp}, "FLOAT1", x=-600, y=0)
     em = op(m, unreal.MaterialExpressionMultiply, const(m, tuple(c * strength for c in color), -600, -100), night_param(m, -600, 120, "Lamps"), -400, 50)
     out(m, op(m, unreal.MaterialExpressionMultiply, em, g, -200, 0), unreal.MaterialProperty.MP_EMISSIVE_COLOR)
-    dist = op(m, unreal.MaterialExpressionDistance, cam, wp, -800, 350)
-    push = op(m, unreal.MaterialExpressionAdd, op(m, unreal.MaterialExpressionMultiply, dist, const(m, 0.0046, -800, 450), -600, 350), const(m, 25.0, -600, 450), -450, 350)
-    out(m, op(m, unreal.MaterialExpressionMultiply, nrm, push, -300, 400), unreal.MaterialProperty.MP_WORLD_POSITION_OFFSET)
+    push = hlsl(m, """float3 to = LWCToFloat(C) - LWCToFloat(P);
+float d = length(to), r = 7.0 + d * 0.0032 / (1.0 + d / 110000.0);
+return N * r + to / max(d, 1.0) * min(r * 14.0, d * 0.4);""", {"N": nrm, "C": cam, "P": wp}, x=-600, y=400)
+    out(m, push, unreal.MaterialProperty.MP_WORLD_POSITION_OFFSET)
+    finish(m)
+    return m
+
+
+def lamp_pool_material(path):
+    """The light of a runway lamp on the ground around it, on a flat square (AFlightDayNight adds them)"""
+    m = new_material(path)
+    m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_ADDITIVE)
+    m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
+    e = hlsl(m, """float r = saturate(1.0 - dot(UV * 2.0 - 1.0, UV * 2.0 - 1.0));
+return float3(1.0, 0.84, 0.58) * (r * r * 0.05 + pow(r, 12.0) * 0.10) * L;""",
+             {"UV": expr(m, unreal.MaterialExpressionTextureCoordinate, -800, 0), "L": night_param(m, -800, 150, "Lamps")})
+    out(m, e, unreal.MaterialProperty.MP_EMISSIVE_COLOR)
     finish(m)
     return m
 
@@ -1434,7 +1460,7 @@ float top = Texture2DSampleLevel(M, MSampler, (q.xy + bend) / {CLOUDS['period']}
 float big = Texture3DSampleLevel(V, VSampler, qn / 2300.0, 0).r;
 float small = Texture3DSampleLevel(V, VSampler, qn / 780.0, 0).g;
 float near = saturate(1.0 - KM / 22.0);
-float d = top - H - (1.0 - big) * 0.20 * min(1.0, top * 3.0 + 0.1) - (1.0 - small) * 0.060 * (near * 0.75 + 0.25) + 0.050;"""
+float d = top - H - (1.0 - big) * 0.23 * min(1.0, top * 3.0 + 0.1) - (1.0 - small) * 0.040 * (near * 0.5 + 0.5) + 0.050;"""
 
 
 def cloud_map():
@@ -1500,13 +1526,13 @@ float KM = C.y, MIP = clamp(KM * 0.05, 0.0, 2.0);
 {CLOUD_SHAPE}
 float base = smoothstep(0.0, 0.035, H - (1.0 - small) * 0.02);
 // light of the sky: little at the flat base and deep inside
-float ao = lerp(0.42, 1.0, saturate(H / max(top, 0.10))) * lerp(1.0, 0.72, saturate(d * 4.0));
-return float2(smoothstep(0.0, 0.07, d) * step(0.02, top) * base * smoothstep(56.0, 26.0, KM) * 0.045, ao);""",
+float ao = lerp(0.34, 1.0, saturate(H / max(top, 0.10))) * lerp(1.0, 0.72, saturate(d * 4.0));
+return float2(smoothstep(0.0, 0.055, d) * step(0.02, top) * base * smoothstep(56.0, 26.0, KM) * 0.055, ao);""",
                 {"C": cons, "P": wp, "T": t, "H": (at, "NormAltitudeInLayer"), "V": nv, "M": tm}, "FLOAT2", x=-600)
     out(m, mask(m, dens, "r", -300, 0), unreal.MaterialProperty.MP_SUBSURFACE_COLOR)
     out(m, mask(m, dens, "g", -300, 100), unreal.MaterialProperty.MP_AMBIENT_OCCLUSION)
     out(m, const(m, (1.0, 1.0, 1.0), -300, 200), unreal.MaterialProperty.MP_BASE_COLOR)
-    for k, v in (("const_phase_g", 0.75), ("const_phase_g2", -0.15), ("const_phase_blend", 0.5), ("multi_scattering_approximation_octave_count", 1),
+    for k, v in (("const_phase_g", 0.75), ("const_phase_g2", -0.15), ("const_phase_blend", 0.5), ("multi_scattering_approximation_octave_count", 2),
                  ("const_multi_scattering_contribution", 0.8), ("const_multi_scattering_occlusion", 0.2), ("const_multi_scattering_eccentricity", 0.4),
                  ("gray_scale_material", True), ("ground_contribution", False), ("ray_march_volume_shadow", True)):
         try:
@@ -1526,8 +1552,8 @@ def cloud_shadow_material(path, cmap):
 float3 d = normalize(S);
 float2 uv = (p.xy + d.xy / max(d.z, 0.12) * max({CLOUDS['base'] + 250.0} - p.z, 0.0)) {CLOUD_UV};
 float c = Texture2DSampleLevel(M, MSampler, uv, 1.0).r;
-float shade = smoothstep(0.05, 0.20, c) * saturate(({CLOUDS['base'] + 250.0} - p.z) / 300.0);
-return 1.0 - shade * 0.80 * smoothstep(0.10, 0.30, d.z);""",
+float shade = smoothstep(0.03, 0.13, c) * saturate(({CLOUDS['base'] + 250.0} - p.z) / 300.0);
+return 1.0 - shade * 0.92 * smoothstep(0.10, 0.30, d.z);""",
              {"P": expr(m, unreal.MaterialExpressionWorldPosition, -900, 0), "T": expr(m, unreal.MaterialExpressionTime, -900, 100),
               "S": mask(m, night_param(m, -900, 200, "SunDir"), "rgb", -700, 200), "M": tex_object(m, cmap, -900, 300)}, "FLOAT1")
     out(m, s, unreal.MaterialProperty.MP_EMISSIVE_COLOR)
@@ -1555,9 +1581,11 @@ def sky_light_nodes(m, x, y):
 
 CIRRUS = """float reach = 8500.0 / (v.z + 0.06);
 float ice = Texture2DSampleLevel(I, ISampler, (cam.xy + v.xy * reach) / 42000.0 + float2(-9.0, 3.0) * -T / 42000.0, clamp(log2(reach / 26000.0), 0.0, 4.0)).r;
+ice *= 0.72 + 0.56 * Texture2DSampleLevel(I, ISampler, (cam.xy + v.xy * reach) / 17000.0 + float2(-9.0, 3.0) * -T / 17000.0, clamp(log2(reach / 9000.0), 0.0, 5.0)).g;
 float hs = max(dot(v, D0), 0.0), hm = max(dot(v, D1), 0.0);
-float3 icecol = (HL0 * (0.35 + 0.9 * pow(hs, 6.0)) + HL1 * (0.35 + 0.9 * pow(hm, 6.0))) * 0.24 + A * 0.5;
-float icea = ice * 0.30 * smoothstep(0.02, 0.18, v.z);
+float dusk = 1.0 - smoothstep(0.03, 0.22, D0.z);                    // low sun: the light that already lost its blue
+float3 icecol = (lerp(HL0, L0 * float3(1.75, 1.12, 0.90), dusk * 0.85) * (0.35 + 0.9 * pow(hs, 6.0)) * (1.0 + 0.6 * dusk) + HL1 * (0.35 + 0.9 * pow(hm, 6.0))) * 0.24 + A * 0.5 * (1.0 - 0.7 * dusk);
+float icea = saturate(ice * 0.34) * smoothstep(0.02, 0.18, v.z);
 """
 
 
@@ -1613,8 +1641,9 @@ float t0 = 2.0 * up / (v.z + sqrt(v.z * v.z + 2.0 * up / {R}));                 
 float te = 2.0 * (up + {LAY}) / (v.z + sqrt(v.z * v.z + 2.0 * (up + {LAY}) / {R}));
 te = min(te, t0 + 20000.0);
 float KM = t0 * 0.001, MIP = clamp(log2(t0 * 0.0016 / 25.4 / max(v.z, 0.12)), 0.0, 4.0);
-float t = t0, tr = 1.0, wt = 0.0, ws = 0.0, sl = 0.0, sa = 0.0;
-[loop] for (int i = 0; i < 128; i++)
+float t = t0, tr = 1.0, wt = 0.0, ws = 0.0, sl = 0.0, sa = 0.0, last = 0.0;
+int fine = 0;
+[loop] for (int i = 0; i < 176; i++)
 {{
     float3 p = cam + v * t;
     float H = (p.z + t * t / {2 * R} - {BASE}) / {LAY};
@@ -1628,7 +1657,11 @@ float t = t0, tr = 1.0, wt = 0.0, ws = 0.0, sl = 0.0, sa = 0.0;
         {CLOUD_SHAPE}
         e = d; puff = big * 0.55 + small * 0.45;
     }}
-    float dt = e > 0.0 ? max(t * 0.0035, 18.0) : max(min(-e, 0.3) * {LAY * 0.55}, t * 0.0035 + 10.0);
+    float least = t * 0.0035 + 10.0;
+    if (e > 0.0 && last > least * 1.5) {{ t -= last * 0.94; last = 0.0; fine = 16; continue; }}      // a long step ended inside a cloud: back, and up to its edge in short ones
+    float dt = e > 0.0 ? max(t * 0.0035, 18.0) : max(min(-e, 0.3) * {LAY * 0.55}, least);
+    if (fine > 0) {{ dt = min(dt, least); fine--; }}
+    last = e > 0.0 ? 0.0 : dt;
     float s = smoothstep(0.0, 0.075, e) * smoothstep(0.0, 0.05, H + 0.008);
     float w = tr * (1.0 - exp(-s * dt * 0.028));
     if (w > 0.002)
@@ -1680,6 +1713,7 @@ float ang = length(v - D0), low = 1.0 - smoothstep(0.05, 0.35, D0.z);
 float disc = smoothstep(0.0165, 0.0135, ang) * step(0.001, L0.r);
 float3 col = L0 * (disc * 5.0 + (0.70 * exp(-ang / 0.024) + 0.12 * exp(-ang / 0.08)) * (0.25 + 0.75 * low) * (1.0 - disc));
 float a = disc;
+float3 sunny = col;
 col = col * (1.0 - icea) + icecol * icea; a = 1.0 - (1.0 - a) * (1.0 - icea);
 if (up > 0.0)
 {{
@@ -1694,7 +1728,9 @@ if (up > 0.0)
     float cs = max(dot(v, S), 0.0);
     float rim = pow(cs, 8.0) * (1.0 - smoothstep(0.2, 0.95, c.r)) * 2.0;
     float3 cl = sun * (c.g * 1.5 * (0.75 - 0.3 * cs) * 0.22 + rim * 0.30 * c.r) + A * c.b * 1.3;
-    col = col * (1.0 - c.r) + cl; a = 1.0 - (1.0 - a) * (1.0 - c.r);
+    float full = saturate(c.r * exp(length(p - cam) / 38000.0));
+    col = (sunny * (1.0 - icea * (1.0 - full)) + icecol * icea * (1.0 - full)) * (1.0 - c.r) + cl;
+    a = 1.0 - (1.0 - disc) * (1.0 - icea * (1.0 - full)) * (1.0 - c.r);
 }}
 return float4(col, a);""",
              {"P": expr(m, unreal.MaterialExpressionWorldPosition, -1000, 0), "T": expr(m, unreal.MaterialExpressionTime, -1000, 200),
@@ -1728,7 +1764,9 @@ def sky_materials(mats=None):
     milky = tex(os.path.join(TOOLS_OUT, "textures", "T_MilkyWay.png"), srgb=False)
     return {n: sky_instance(n, p) for n, p in (("MI_Clouds", cloud_material(f"{mats}/M_Clouds", cm, cn)), ("MI_CloudShadow", cloud_shadow_material(f"{mats}/M_CloudShadow", cm)),
                                                ("MI_LowClouds", low_cloud_material(f"{mats}/M_LowClouds", cm, ci)), ("MI_CloudBake", cloud_bake_material(f"{mats}/M_CloudBake", cm, cn)), ("MI_HighClouds", high_cloud_material(f"{mats}/M_HighClouds", ci)),
-                                               ("MI_Stars", stars_material(f"{mats}/M_Stars", star_tex, milky)))}
+                                               ("MI_Stars", stars_material(f"{mats}/M_Stars", star_tex, milky)),
+                                               ("MI_LampPool", lamp_pool_material(f"{mats}/M_LampPool")),
+                                               *((f"MI_Lamp_{k}", lamp_glow_material(f"{mats}/M_B_{k}", *v)) for k, v in LAMPS.items()))}
 
 
 def wake_material(path):
@@ -1866,7 +1904,7 @@ def runway_material(path, asphalt_d, asphalt_n, markings):
 # ------------------------------------------------------------------ world ---
 
 for _n in ("simple_material", "glass_material", "prop_disc_material", "landscape_material", "water_material", "window_material",
-           "stars_material", "emissive_material", "glow_material", "lamp_glow_material", "mist_material", "waterfall_material", "pool_material", "boulder_material", "scan_rock_material", "wake_material", "tinted_material", "runway_material", "cloud_material", "cloud_shadow_material", "low_cloud_material", "cloud_bake_material", "high_cloud_material"):
+           "stars_material", "emissive_material", "glow_material", "lamp_glow_material", "lamp_pool_material", "mist_material", "waterfall_material", "pool_material", "boulder_material", "scan_rock_material", "wake_material", "tinted_material", "runway_material", "cloud_material", "cloud_shadow_material", "low_cloud_material", "cloud_bake_material", "high_cloud_material"):
     globals()[_n] = cached_material(globals()[_n])
 
 

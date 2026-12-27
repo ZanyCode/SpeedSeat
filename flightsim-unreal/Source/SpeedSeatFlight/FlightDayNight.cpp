@@ -2,6 +2,7 @@
 
 #include "Components/DirectionalLightComponent.h"
 #include "Components/ExponentialHeightFogComponent.h"
+#include "Components/InstancedStaticMeshComponent.h"
 #include "Components/LightComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Components/SkyAtmosphereComponent.h"
@@ -13,6 +14,8 @@
 #include "Engine/ExponentialHeightFog.h"
 #include "Engine/PostProcessVolume.h"
 #include "Engine/SkyLight.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/StaticMeshActor.h"
 #include "Engine/TextureRenderTarget2D.h"
 #include "EngineUtils.h"
 #include "FlightAudio.h"
@@ -41,22 +44,22 @@ namespace
 	/** The light by height of the sun (degrees). Everything between two rows is blended. This table is the look of the
 	    day: other areas check their colours at Elev >= 20 (exposure EV100 1.4 .. 4.6, sun 10 lux, sky light 1). */
 	enum ELightColumn { Elev, SkyLight, SkyR, SkyG, SkyB, EvMin, EvMax, Bias, MoonLux, Lamps, Saturation, Contrast, GainR, GainG, GainB, Mist,
-		Ozone, AirR, AirG, AirB, Mie, AirDepth, NumColumns };
+		Ozone, AirR, AirG, AirB, Mie, AirDepth, ShadowSat, NumColumns };
 	// Mist = density of the ground mist. Ozone: 0 = the engine's colour of ozone, which takes only green out of the light and makes
 	// the twilight purple, 1 = the real one (orange and green), which leaves the blue of dusk. Air = brightness of the sky,
 	// Mie = haze and glow around sun and moon, AirDepth = how fast distance fades into the air.
 	const float LightRowsDefault[][NumColumns] = {
 		//  Elev  Sky   sky colour          EvMin EvMax Bias  Moon  Lamps  Sat   Contr gain                 Mist   Ozone air                  Mie   Depth
-		{ -90.f, 9.00f, 0.66f, 0.84f, 1.22f, 1.00f, 1.60f, 0.60f, 0.34f, 0.40f, 0.66f, 1.03f, 0.99f, 1.00f, 1.03f, 0.000f, 1.0f, 0.56f, 0.52f, 0.40f, 2.5f, 2.0f },
-		{ -12.f, 9.00f, 0.66f, 0.84f, 1.22f, 1.00f, 1.60f, 0.60f, 0.34f, 0.40f, 0.66f, 1.03f, 0.99f, 1.00f, 1.03f, 0.000f, 1.0f, 0.56f, 0.52f, 0.40f, 2.5f, 2.0f },
-		{  -9.f, 1.80f, 0.70f, 0.85f, 1.25f, 1.00f, 1.80f, 0.60f, 0.25f, 0.40f, 0.80f, 1.01f, 1.00f, 1.00f, 1.02f, 0.000f, 1.0f, 0.85f, 0.85f, 0.80f, 1.6f, 2.0f },
-		{  -6.f, 1.30f, 0.66f, 0.84f, 1.25f, 1.00f, 2.00f, 0.60f, 0.15f, 0.40f, 0.86f, 1.00f, 1.00f, 1.00f, 1.00f, 0.000f, 1.0f, 1.00f, 1.00f, 1.00f, 1.0f, 2.0f },
-		{  -2.f, 1.10f, 0.86f, 0.90f, 1.12f, 1.00f, 3.00f, 0.60f, 0.00f, 0.45f, 0.96f, 1.00f, 1.00f, 1.00f, 1.00f, 0.000f, 1.0f, 1.00f, 1.00f, 1.00f, 1.0f, 2.0f },
-		{   3.f, 2.00f, 1.15f, 0.95f, 0.85f, 1.00f, 4.00f, 0.60f, 0.00f, 0.50f, 1.02f, 1.02f, 1.03f, 0.99f, 0.95f, 0.010f, 0.155f, 1.00f, 1.00f, 1.00f, 1.0f, 2.0f },
-		{   6.f, 1.60f, 0.92f, 0.98f, 1.12f, 1.00f, 4.20f, 0.85f, 0.00f, 0.50f, 0.98f, 1.03f, 1.02f, 1.00f, 0.98f, 0.040f, 0.2f, 1.00f, 1.00f, 1.00f, 1.0f, 2.8f },
-		{  12.f, 1.20f, 1.00f, 1.00f, 1.00f, 1.20f, 4.40f, 0.70f, 0.00f, 0.55f, 1.04f, 1.05f, 1.01f, 1.00f, 0.99f, 0.006f, 0.05f, 1.00f, 1.00f, 1.00f, 1.0f, 2.8f },
-		{  20.f, 1.00f, 1.00f, 1.00f, 1.00f, 1.40f, 4.60f, 0.60f, 0.00f, 0.60f, 1.08f, 1.05f, 1.00f, 1.00f, 1.00f, 0.000f, 0.0f, 1.00f, 1.00f, 1.00f, 1.0f, 3.4f },
-		{  90.f, 1.00f, 1.00f, 1.00f, 1.00f, 1.40f, 4.60f, 0.60f, 0.00f, 0.60f, 1.08f, 1.05f, 1.00f, 1.00f, 1.00f, 0.000f, 0.0f, 1.00f, 1.00f, 1.00f, 1.0f, 3.4f } };
+		{ -90.f, 3.20f, 0.70f, 0.86f, 1.15f, 1.00f, 1.60f, 0.60f, 0.66f, 0.40f, 0.76f, 1.03f, 0.95f, 1.00f, 1.10f, 0.000f, 0.6f, 0.27f, 0.41f, 0.68f, 1.0f, 2.6f, 0.26f },
+		{ -12.f, 3.20f, 0.70f, 0.86f, 1.15f, 1.00f, 1.60f, 0.60f, 0.66f, 0.40f, 0.76f, 1.03f, 0.95f, 1.00f, 1.10f, 0.000f, 0.6f, 0.27f, 0.41f, 0.68f, 1.0f, 2.6f, 0.26f },
+		{ -9.f, 1.50f, 0.70f, 0.85f, 1.22f, 1.00f, 1.80f, 0.60f, 0.45f, 0.40f, 0.80f, 1.01f, 0.97f, 1.00f, 1.06f, 0.000f, 1.0f, 0.80f, 0.84f, 0.88f, 1.0f, 2.4f, 0.42f },
+		{ -6.f, 1.35f, 0.66f, 0.84f, 1.25f, 1.00f, 2.00f, 0.60f, 0.15f, 0.40f, 0.88f, 1.00f, 1.00f, 1.00f, 1.00f, 0.000f, 1.0f, 1.00f, 1.00f, 1.00f, 1.0f, 2.0f, 0.55f },
+		{  -2.f, 1.10f, 0.86f, 0.90f, 1.12f, 1.00f, 3.00f, 0.60f, 0.00f, 0.45f, 0.96f, 1.00f, 1.00f, 1.00f, 1.00f, 0.000f, 1.0f, 1.00f, 1.00f, 1.00f, 1.0f, 2.0f, 0.85f },
+		{   3.f, 2.00f, 1.15f, 0.95f, 0.85f, 1.00f, 4.00f, 0.60f, 0.00f, 0.50f, 1.02f, 1.02f, 1.03f, 0.99f, 0.95f, 0.010f, 0.155f, 1.00f, 1.00f, 1.00f, 1.0f, 2.0f, 1.00f },
+		{   6.f, 1.60f, 0.92f, 0.98f, 1.12f, 1.00f, 4.20f, 0.85f, 0.00f, 0.50f, 0.98f, 1.03f, 1.02f, 1.00f, 0.98f, 0.040f, 0.2f, 1.00f, 1.00f, 1.00f, 1.0f, 2.8f, 1.00f },
+		{  12.f, 1.20f, 1.00f, 1.00f, 1.00f, 1.20f, 4.40f, 0.70f, 0.00f, 0.55f, 1.04f, 1.05f, 1.01f, 1.00f, 0.99f, 0.006f, 0.05f, 1.00f, 1.00f, 1.00f, 1.0f, 2.8f, 1.00f },
+		{  20.f, 1.00f, 1.00f, 1.00f, 1.00f, 1.40f, 4.60f, 0.60f, 0.00f, 0.60f, 1.08f, 1.05f, 1.00f, 1.00f, 1.00f, 0.000f, 0.0f, 1.00f, 1.00f, 1.00f, 1.0f, 3.0f, 1.00f },
+		{  90.f, 1.00f, 1.00f, 1.00f, 1.00f, 1.40f, 4.60f, 0.60f, 0.00f, 0.60f, 1.08f, 1.09f, 1.00f, 1.00f, 1.00f, 0.000f, 0.0f, 0.95f, 0.99f, 1.05f, 0.8f, 2.6f, 1.00f } };
 
 	/** -lighttable=<file> (same columns, '#' = comment) replaces the table, to try values without compiling. */
 	const TArray<TArray<float>>& LightRows()
@@ -203,6 +206,7 @@ void AFlightDayNight::SetUpSky()
 		}
 	}
 	if (Shadow && Sun.IsValid()) Sun->SetLightFunctionMaterial(Shadow);
+	SetUpLamps();
 	for (const TWeakObjectPtr<AActor>& A : Stars)
 	{
 		A->ForEachComponent<UPrimitiveComponent>(false, [Star](UPrimitiveComponent* P)
@@ -248,6 +252,46 @@ void AFlightDayNight::SetUpSky()
 			Haze->SetFogMaxOpacity(0.85f);
 		}
 	}
+}
+
+/** Lamps of the airfield: the materials with fixed names (LAMPS in build_level.py), and the light of the runway lamps on the ground. */
+void AFlightDayNight::SetUpLamps()
+{
+	UStaticMesh* Plane = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Plane.Plane"));
+	UMaterialInterface* Pool = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Flight/Sky/MI_LampPool.MI_LampPool"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+	int32 Lamps = 0;
+	for (TActorIterator<AStaticMeshActor> It(GetWorld()); It; ++It)
+	{
+		TInlineComponentArray<UInstancedStaticMeshComponent*> Parts(*It);
+		for (UInstancedStaticMeshComponent* C : Parts)
+		{
+			const UMaterialInterface* Old = C->GetMaterial(0);
+			FString Name = Old ? Old->GetName() : FString();
+			if (!Name.RemoveFromStart(TEXT("M_B_"))) continue;
+			int32 Hash;
+			if (Name.FindLastChar(TEXT('_'), Hash)) Name.LeftInline(Hash);                       // the cache adds a hash
+			UMaterialInterface* M = LoadObject<UMaterialInterface>(nullptr, *FString::Printf(TEXT("/Game/Flight/Sky/MI_Lamp_%s.MI_Lamp_%s"), *Name, *Name), nullptr, LOAD_NoWarn | LOAD_Quiet);
+			if (!M) continue;
+			C->SetMaterial(0, M);
+			C->SetBoundsScale(40.f);                                                            // drawn larger and nearer than they stand
+			Lamps += C->GetInstanceCount();
+			if (Name != TEXT("RunwayGlow") || !Pool || !Plane) continue;
+			UInstancedStaticMeshComponent* D = NewObject<UInstancedStaticMeshComponent>(*It);
+			D->SetStaticMesh(Plane);
+			D->SetMaterial(0, Pool);
+			D->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			D->SetCastShadow(false);
+			D->bVisibleInReflectionCaptures = false;
+			D->bReceivesDecals = false;
+			D->RegisterComponent();
+			for (int32 i = 0; i < C->GetInstanceCount(); ++i)
+			{
+				FTransform T;
+				if (C->GetInstanceTransform(i, T, true)) D->AddInstance(FTransform(FRotator::ZeroRotator, T.GetLocation() - FVector(0.0, 0.0, 26.0), FVector(11.0, 11.0, 1.0)), true);
+			}
+		}
+	}
+	UE_LOG(LogTemp, Display, TEXT("Airfield lamps: %d with the materials of the sky"), Lamps);
 }
 
 static TAutoConsoleVariable<int32> CVarCloudTiles(TEXT("flight.CloudTiles"), 1,
@@ -378,7 +422,7 @@ void AFlightDayNight::Apply()
 		const float Twilight = FMath::Min(FMath::Exp(0.82f * FMath::Max(0.f, 1.f - SunElev)), 150.f);
 		S->SetIntensity(10.f * Twilight * FMath::SmoothStep(-18.f, -9.f, SunElev));
 		S->SetUseTemperature(true);
-		S->SetTemperature(FMath::Lerp(5800.f, 6300.f, FMath::SmoothStep(5.f, 25.f, SunElev)));
+		S->SetTemperature(FMath::Lerp(5800.f, 6500.f, FMath::SmoothStep(5.f, 25.f, SunElev)));
 		// Close to the horizon only pure red light gets through the air (wall RGB 42,0,0 with the sky light off). It is
 		// the smaller part of the red cliffs of backlog 55, the red evening sky is the larger one (rot47 test). Tinting
 		// the sky light for that moment was tried and dropped: every version made the ground brighter again (rot50, rot51).
@@ -390,7 +434,10 @@ void AFlightDayNight::Apply()
 		// The twilight sky is bright only in a narrow band, and a sky light spreads its average: without this factor the
 		// land stayed black under a glowing sky, and at night only the lamps were visible (blind review r0)
 		Sl->SetIntensity(Light[SkyLight]);
-		Sl->SetLightColor(FLinearColor(Light[SkyR], Light[SkyG], Light[SkyB]));
+		// Niedrig has no light bounced from the ground: with the sky alone every shaded wall was plain blue
+		static const IConsoleVariable* Capture = IConsoleManager::Get().FindConsoleVariable(TEXT("r.SkyLight.RealTimeReflectionCapture"));
+		const float Bounce = Capture && Capture->GetInt() == 0 ? FMath::SmoothStep(2.f, 15.f, SunElev) : 0.f;
+		Sl->SetLightColor(FLinearColor(Light[SkyR], Light[SkyG], Light[SkyB]) * FMath::Lerp(FLinearColor::White, FLinearColor(1.55f, 1.f, 0.62f), Bounce));
 		// solid lower hemisphere = light from the sea: follows the daylight, otherwise the waves glow at night
 		// Follows the sun, not NightFactor (that only starts at -6 deg): the daytime blue from below made light blue
 		// spots on the waves at sunset (graphics R11.3)
@@ -410,8 +457,11 @@ void AFlightDayNight::Apply()
 	}
 	if (UDirectionalLightComponent* M = Moon.Get())
 	{
-		const float MoonElev = FMath::Clamp(-SunElev * 0.8f + 10.f, -30.f, 65.f);
-		M->GetOwner()->SetActorRotation(FRotator(-MoonElev, SunAz, 0.f));
+		// Low in the west to north-west all night, slower than the real one: it glitters on the bay, rims the clouds and models the land
+		// from the side. Opposite the sun, as it was, it stood high behind the viewer and everything looked flat.
+		const float NightHour = FMath::Clamp(FMath::Fmod(Hour + 6.f, 24.f), 0.f, 13.f);        // since 18:00
+		const float MoonElev = 28.f - 1.1f * NightHour;
+		M->GetOwner()->SetActorRotation(FRotator(-MoonElev, 285.f + 4.f * NightHour + 180.f, 0.f));
 		// moonlight comes in during twilight, before the stars
 		const float MoonFactor = 1.f - FMath::SmoothStep(-6.f, 1.f, SunElev);
 		// Same light on flat ground at every height of the moon: with a fixed strength the rising moon made the ground
@@ -430,6 +480,12 @@ void AFlightDayNight::Apply()
 		P.bOverride_ColorSaturation = P.bOverride_ColorContrast = P.bOverride_ColorGain = true;
 		P.ColorSaturation = FVector4(1.f, 1.f, 1.f, Light[Saturation]);
 		P.ColorContrast = FVector4(1.f, 1.f, 1.f, Light[Contrast]);
+		// the eye sees no colours in the dark, but it does in the lamps
+		P.bOverride_ColorSaturationShadows = P.bOverride_ColorCorrectionShadowsMax = true;
+		P.ColorSaturationShadows = FVector4(1.f, 1.f, 1.f, Light[ShadowSat]);
+		P.ColorCorrectionShadowsMax = 0.36f;
+		P.bOverride_ColorSaturationHighlights = true;
+		P.ColorSaturationHighlights = FVector4(1.f, 1.f, 1.f, FMath::Clamp(1.f / Light[Saturation], 1.f, 1.7f));
 		P.ColorGain = FVector4(Light[GainR], Light[GainG], Light[GainB], 1.f);
 	}
 	if (USkyAtmosphereComponent* At = Air.Get())

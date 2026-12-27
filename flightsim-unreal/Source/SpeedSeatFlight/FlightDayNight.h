@@ -51,6 +51,7 @@ private:
 	UPROPERTY() TObjectPtr<UMaterialParameterCollection> Mpc;
 	void Apply();
 	void SetUpSky();
+	void SetUpLamps();
 	void PaintClouds(bool bOn, const FVector& ToLight);
 	UPROPERTY() TObjectPtr<class UTextureRenderTarget2D> Panorama[2];
 	UPROPERTY() TObjectPtr<class UMaterialInstanceDynamic> CloudBake;

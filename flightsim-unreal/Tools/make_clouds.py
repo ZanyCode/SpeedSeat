@@ -128,8 +128,11 @@ def bend(f, dx, dy):
 
 
 fibres = sum(a * streaks(sx, sy) for a, sx, sy in ((0.9, 60, 8), (0.6, 45, 3.5), (0.35, 30, 1.6), (0.2, 14, 0.9)))
-wx, wy = streaks(120, 120) * 16, streaks(140, 90) * 34
+wx, wy = streaks(160, 160) * 12, streaks(210, 130) * 26
 fibres = bend(fibres, wx + streaks(9, 9) * 3, wy + streaks(22, 9) * 2.4)
 patch = np.clip((bend(streaks(70, 38) * 0.8 + streaks(26, 14) * 0.45, wx, wy) - 0.25) / 1.5, 0, 1)
 ice = gaussian_filter(np.clip(patch * (0.36 + 0.17 * fibres / fibres.std()), 0, 1), 0.6, mode="wrap")
-Image.fromarray((np.clip(ice / np.percentile(ice, 99.7), 0, 1) * 255 + 0.5).astype(np.uint8)).save(OUT.replace("T_CloudMap", "T_Cirrus"))
+# green: strands alone, laid over the red a second time and four times as fine
+strands = sum(a * streaks(sx, sy) for a, sx, sy in ((0.6, 90, 6), (0.8, 70, 2.4), (0.7, 48, 1.1), (0.4, 26, 0.6)))
+strands = np.clip(0.5 + 0.22 * bend(strands, wx * 0.5, wy * 0.5 + streaks(40, 20) * 3) / strands.std(), 0, 1)
+Image.fromarray((np.dstack([np.clip(ice / np.percentile(ice, 99.7), 0, 1), strands, ice * 0]) * 255 + 0.5).astype(np.uint8)).save(OUT.replace("T_CloudMap", "T_Cirrus"))
