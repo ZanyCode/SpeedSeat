@@ -125,6 +125,14 @@ def room(what, running):
     return n == 0 or n < SLOTS + 1 + game and free_memory() > (7 if game else 14)
 
 
+def map_is_being_saved():
+    """build_level.py waits for the map file, which every running game holds open"""
+    try:
+        return time.time() - os.path.getmtime(os.path.join(QUEUE, "saving")) < 60
+    except OSError:
+        return False
+
+
 def acquire(what, alone=False):
     """wait for a place; a job that needs the PC alone gets it after PATIENCE at the latest"""
     me = {"pid": os.getpid(), "agent": AGENT, "what": what, "alone": alone, "since": time.time() - (3600 if AGENT == "lead" else 0)}
@@ -142,6 +150,8 @@ def acquire(what, alone=False):
                 free = not any(r["what"].startswith("compile") or r["alone"] for r in running)
             else:
                 free = room(what, running) and not compiling and not any(r["alone"] for r in running) and not any(w["alone"] and time.time() - w["since"] > PATIENCE or w["what"] == "compile" or not w["alone"] and not w["what"].startswith("compile") and room(w["what"], running) for w in before)      # first come, first served
+            if what.startswith(("shots", "run", "bench")) and map_is_being_saved():
+                free = False
             if free:
                 s["waiting"] = [w for w in s["waiting"] if w["pid"] != me["pid"]]
                 s["running"].append(me)

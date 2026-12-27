@@ -12,6 +12,8 @@ import random
 
 import unreal
 
+import landmarks
+
 WALL_COLORS = [(0.93, 0.62, 0.62), (0.98, 0.86, 0.45), (0.45, 0.78, 0.75), (0.95, 0.95, 0.92), (0.66, 0.85, 0.45),
                (0.75, 0.66, 0.88), (0.98, 0.72, 0.45), (0.55, 0.70, 0.92), (0.92, 0.80, 0.68), (0.85, 0.45, 0.42)]
 ROOF_COLORS = [(0.55, 0.13, 0.08), (0.20, 0.42, 0.28), (0.18, 0.32, 0.55), (0.42, 0.42, 0.42), (0.62, 0.30, 0.15), (0.75, 0.75, 0.72)]
@@ -104,7 +106,11 @@ def build_eggs(ctx, H, place_fn, rp, log):
     def mat_for(slot):
         if slot in cache:
             return cache[slot]
-        if slot.startswith("M_Rb") and "glow_material" in ctx:
+        if landmarks.egg_material(slot):                       # scanned surfaces, Tools/landmark_materials.json
+            m = landmarks.egg_material(slot)
+        elif slot == "M_UfoBeam":                              # light, not a solid cone
+            m = landmarks.special("beam")
+        elif slot.startswith("M_Rb") and "glow_material" in ctx:
             # rainbow: faint additive light instead of an opaque pastel arch (graphics R7)
             m = ctx["glow_material"](f"{mats}/M_E_{slot[2:]}", EGG_EMISSIVE[slot], 0.005)
         elif slot in EGG_EMISSIVE:
@@ -128,6 +134,9 @@ def build_eggs(ctx, H, place_fn, rp, log):
         for i, sm in enumerate(mesh.static_materials):
             mesh.set_material(i, mat_for(str(sm.material_slot_name).split(".")[0]))
         unreal.EditorAssetLibrary.save_loaded_asset(mesh)
+    import importlib
+    importlib.reload(landmarks)
+    meshes.update(landmarks.load())          # the modelled ones replace those of the same name
 
     n = {"eggs": 0}
     egg_keep = []
@@ -141,6 +150,7 @@ def build_eggs(ctx, H, place_fn, rp, log):
         a = spawn(unreal.StaticMeshActor, (x * 100, y * 100, z * 100), (pitch, yaw, roll), f"Egg_{mesh_name}_{n['eggs']}")
         a.static_mesh_component.set_static_mesh(mesh)
         a.static_mesh_component.set_mobility(unreal.ComponentMobility.MOVABLE)
+        a.static_mesh_component.set_editor_property("receives_decals", False)          # the apron's decal lay on the car in the hangar
         if scale != 1.0:
             a.set_actor_scale3d(unreal.Vector(scale, scale, scale))
         if not collide:
@@ -163,10 +173,13 @@ def build_eggs(ctx, H, place_fn, rp, log):
     P = meta["pois"]
     cays = P["cays"]
     # --- the 13 from Godot ---
-    egg("egg_wreck", -2820, -2920, -2.2, 40, "santa_maria", "Wrack der Santa Maria", 130, 80, roll=14, pitch=-4)
+    egg("egg_wreck", -2820, -2920, -1.5, 40, "santa_maria", "Wrack der Santa Maria", 130, 80, roll=14, pitch=-4)
     sk = cays["skull_cay"]
-    egg("egg_pirate_camp", sk[0] + 30, sk[1] + 20, H(sk[0] + 30, sk[1] + 20) + 0.05, 125, collide=False, scale=1.5)
-    egg("egg_galleon", sk[0] + 210, sk[1] + 170, 0.0, 125, "pirates", "Piratenversteck auf Skull Cay", 260, 150, scale=2.2)
+    egg("egg_pirate_camp", sk[0] + 30, sk[1] + 20, H(sk[0] + 30, sk[1] + 20) + 0.05, 125, scale=1.5)
+    egg("egg_galleon", sk[0] + 210, sk[1] + 170, 0.0, 125, "pirates", "Piratenversteck auf Skull Cay", 260, 150, scale=1.3)
+    if "egg_camp_fx" in meshes:                             # flame and smoke over the camp fire, seen from far away
+        fx_ = egg("egg_camp_fx", sk[0] + 30, sk[1] + 20, H(sk[0] + 30, sk[1] + 20) + 0.05, 125, scale=1.5, collide=False)
+        fx_.static_mesh_component.set_cast_shadow(False)
     vc = P["volcano_crater"]["pos"]
     lx, ly = vc[0] - 0.62 * 950, vc[1] - 0.62 * 950
     rwc = meta["runway"]["center"]
@@ -178,11 +191,12 @@ def build_eggs(ctx, H, place_fn, rp, log):
     egg("egg_letters", lx, ly, lz - 2, face, "letters", "SpeedSeat-Schriftzug am Vulkan", 320, 280, scale=1.6)
     egg_keep.append(((lx, ly), (60, 200, face)))
     tc = cays["throne_cay"]
-    egg("egg_throne", tc[0], tc[1], H(tc[0], tc[1]) + 0.2, 200, "throne", "Thron der Geschwindigkeit", 110, 100)
+    egg("egg_throne", tc[0], tc[1], H(tc[0], tc[1]) - 0.1, 200, "throne", "Thron der Geschwindigkeit", 110, 100)
+    egg_keep.append(((tc[0], tc[1]), (26, 26, 20)))
     tu = cays["turtle_cay"]
-    egg("egg_turtle", tu[0] + 170, tu[1], -0.4, 0, "big_shelly", "Big Shelly, die Riesenschildkroete", 140, 80, anim="circle:70:95")
+    egg("egg_turtle", tu[0] + 170, tu[1], -0.4, 0, "big_shelly", "Big Shelly, die Riesenschildkröte", 140, 80, anim="circle:70:95")
     ca = cays["castaway_cay"]
-    egg("egg_hello_pilot", ca[0], ca[1], H(ca[0], ca[1]) + 0.05, 0, "castaway", "Gestrandet: HELLO PILOT", 110, 150, collide=False)
+    egg("egg_hello_pilot", ca[0], ca[1], H(ca[0], ca[1]) + 0.05, 0, "castaway", "Gestrandet: HELLO PILOT", 110, 150)
     egg("egg_bottle", 2500, -900, 0.0, 30, "bottle", "Flaschenpost", 60, 40, anim="bob", collide=False)
     egg("egg_duck", -2700, 820, 0.0, 70, "duck", "Die Riesen-Gummiente", 140, 90, anim="bob", scale=3.0)
     wf = P["waterfall"]["pos"]
@@ -195,29 +209,48 @@ def build_eggs(ctx, H, place_fn, rp, log):
     lh = P["lighthouse"]["pos"]
     m_marker = egg("egg_bottle", lh[0] + 3, lh[1] + 3, H(lh[0], lh[1]) + 0.2, 0, "lighthouse", "Leuchtturm Punta Este", 110, 110, scale=0.3, collide=False)
     hc = cays["hammock_cay"]
-    # the Electra rests on the sand in ~2 m of water off Hammock Cay: belly on the ground, cabin roof, tail and one
-    # wing above the surface (main critic R20: it floated on top)
-    ex_, ey_ = hc[0] - 120, hc[1] - 160
-    for k in range(500):
-        a_, r_ = k * 2.399, 60 + k * 0.6
-        tx_, ty_ = hc[0] + math.cos(a_) * r_, hc[1] + math.sin(a_) * r_
-        if all(-2.3 < H(tx_ + math.cos(math.radians(60)) * t_, ty_ + math.sin(math.radians(60)) * t_) < -1.6 for t_ in (-5, 0, 5)):
-            ex_, ey_ = tx_, ty_
-            break
-    egg("egg_electra", ex_, ey_, H(ex_, ey_) - 0.3, 60, "electra", "Die verschollene Electra", 130, 80, roll=-15, pitch=-9)
+    # the Electra lies on the sand in 1.3 m of water off Hammock Cay: belly on the ground, cabin roof, wings and tail above the surface
+    ex_, ey_ = hc[0] + 73, hc[1] - 9
+    egg("egg_electra", ex_, ey_, H(ex_, ey_) - 0.1, 60, "electra", "Die verschollene Electra", 130, 80, roll=-9, pitch=-5)
+    egg("egg_electra_tip", ex_ - 6, ey_ - 11, H(ex_ - 6, ey_ - 11) + 0.1, 130, roll=8)
     kx, ky = 1500, 5300
     egg("egg_kraken_head", kx, ky, 0.0, 270, "kraken", "Der Krake", 240, 130, scale=1.4)
-    for k in range(8):
-        a = 2 * math.pi * k / 8
-        egg("egg_tentacle_boat" if k == 2 else "egg_tentacle", kx + math.cos(a) * 6, ky + math.sin(a) * 6, -0.5, math.degrees(a),
-            anim=f"tentacle:{k * 0.8:.1f}", collide=False, scale=1.5)
-    egg("egg_ufo", vc[0], vc[1], vc[2] + 90, 0, "ufo", "UFO ueber dem Krater (nur nachts)", 320, 400, anim="spin", night=True, collide=False)
+    # arms of four poses around the head, one holds a fishing boat: (mesh, angle, distance, yaw, scale)
+    for k, (n_, a_, r_, w_, s_) in enumerate((("a", 40, 13, 40, 1.35), ("b", 95, 12, 80, 1.4), ("d", 150, 11, 170, 1.4), ("a", 200, 17, 250, 1.2), ("c", 250, 13, 230, 1.35),
+                                              ("d", 300, 12, 320, 1.4), ("b", -12, 14, -30, 1.25), ("boat", 65, 21, 20, 1.45))):
+        a = math.radians(a_)
+        egg("egg_tentacle_" + n_, kx + math.cos(a) * r_, ky + math.sin(a) * r_, -0.6, w_, anim=f"tentacle:{k * 0.8:.1f}", scale=s_)
+    egg("egg_ufo", vc[0], vc[1], vc[2] + 90, 0, "ufo", "UFO über dem Krater (nur nachts)", 320, 400, anim="spin", night=True, collide=False)
     # --- new in Unreal ---
     sa = P["sea_arch"]["pos"]
     egg("egg_sea_arch", sa[0], sa[1], 0, P["sea_arch"]["heading_deg"], "sea_arch", "Durchflug: Ojo del Diablo", 45, 70)
     rx_, ry_ = next(((1250 + math.cos(k * 2.4) * k * 6, 2050 + math.sin(k * 2.4) * k * 6) for k in range(300) if H(1250 + math.cos(k * 2.4) * k * 6, 2050 + math.sin(k * 2.4) * k * 6) > 40), (1250, 2050))
-    egg("egg_ruin", rx_, ry_, H(rx_, ry_) - 0.5, 20, "ruin", "Taino-Tempelruine im Dschungel", 130, 110)
-    egg_keep.append(((rx_, ry_), (45, 45, 20)))
+    egg("egg_ruin", rx_, ry_, H(rx_, ry_) - 1.7, 20, "ruin", "Taino-Tempelruine im Dschungel", 130, 110)
+    egg_keep.append(((rx_, ry_), (38, 36, 20)))
+
+    def beside(mesh_, x_, y_, yaw_, dz=0.0, **k_):
+        """a piece near the ruin, given in its axes (metres), standing on its own ground"""
+        c_, s_ = math.cos(math.radians(20)), math.sin(math.radians(20))
+        px_, py_ = rx_ + x_ * c_ - y_ * s_, ry_ + x_ * s_ + y_ * c_
+        egg(mesh_, px_, py_, H(px_, py_) + dz, 20 + yaw_, **k_)
+    beside("egg_ruin_head", 17.5, 9.5, -8, -0.3, roll=4)
+    for i_, (stem, x_, y_, w_, dz_, pi_) in enumerate((("Ancient_Temple_Stones_tixjegefa", 19, -9, 30, -0.15, 0), ("Ancient_Temple_Stones_tijhcjqfa", 22, -4.5, 100, -0.2, 6),
+                                                       ("Ancient_Temple_Lintel_tjtpfb2fa", 23, 4, 65, -0.12, -8), ("Ancient_Temple_Stairs_tj1qafrfa", 15, -13, 200, -0.25, 5),
+                                                       ("Ancient_Temple_Stones_tixjegefa", 6, 17, 140, -0.2, -5), ("Ancient_Temple_Stones_tijhcjqfa", -4, -17, 250, -0.2, 4))):
+        key_ = stem.rsplit("_", 1)[1]
+        full_ = f"/Game/Fab/Megascans/3D/{stem}/Low/{key_}_tier_3/StaticMeshes/{key_}_tier_3"
+        if unreal.EditorAssetLibrary.does_asset_exist(full_):
+            meshes[key_] = unreal.load_asset(full_)
+            beside(key_, x_, y_, w_, dz_, pitch=pi_, scale=1.25)
+    # what lies on the ground around the landmarks: trodden sand, ash and footprints at the camp, soil against the walls, worn paths
+    import kit
+    ground = lambda name_, kind_, x_, y_, yaw_, l_, w_, o_=2: kit.ground_decal(spawn, "Landmark" + name_, landmarks.special(kind_), x_, y_, H(x_, y_), yaw_, l_, w_, 6.0, o_)      # noqa: E731
+    ground("Camp", "camp", sk[0] + 30, sk[1] + 20, 125, 30, 30)
+    for name_, (x_, y_), yaw_, r_wall, start in (("Ruin", (rx_, ry_), 20, 10.5, 13.0), ("Observatory", P["observatory_hill"]["pos"][:2], 135, 10.0, 12.0), ("Lighthouse", lh[:2], 0, 5.2, 6.0)):
+        ground(name_ + "Soil", "apron", x_, y_, yaw_, r_wall / 0.31, r_wall / 0.31)
+        c_, s_ = math.cos(math.radians(yaw_)), math.sin(math.radians(yaw_))
+        for k_, (at_, side_, bend_) in enumerate(((start + 8, 0.0, 4), (start + 23, 1.6, 10), (start + 38, 5.2, 18))):
+            ground(f"{name_}Path{k_}", "path", x_ + c_ * at_ - s_ * side_, y_ + s_ * at_ + c_ * side_, yaw_ + bend_, 19, 4.6, 3)
     # the Catalina lies on the lagoon floor in 2-4 m of water: search a spot of that depth near the reef
     cat = None
     for k in range(400):
@@ -229,15 +262,37 @@ def build_eggs(ctx, H, place_fn, rp, log):
             break
     if cat:
         egg("egg_catalina", cat[0], cat[1], H(*cat) - 0.6, 300, "catalina", "Versunkene Catalina in der Lagune", 120, 60, roll=6, collide=False)
-    hx, hy = rp(-262, -128)
+        rc = random.Random(9)                               # corals around it, each on its own piece of the sea floor
+        for k_ in range(34):
+            a_, r_ = rc.uniform(0, 2 * math.pi), rc.uniform(4.0, 21.0)
+            x_, y_ = cat[0] + math.cos(a_) * r_, cat[1] + math.sin(a_) * r_
+            c_, s_ = math.cos(math.radians(300)), math.sin(math.radians(300))
+            u_, v_ = (x_ - cat[0]) * c_ + (y_ - cat[1]) * s_, -(x_ - cat[0]) * s_ + (y_ - cat[1]) * c_
+            if (abs(v_) < 2.2 and abs(u_) < 11) or H(x_, y_) > -1.4:
+                continue
+            kind_ = rc.choice(("brain", "brain", "branch", "branch", "sponge"))
+            egg("egg_reef_" + kind_, x_, y_, H(x_, y_) - 0.02, rc.uniform(0, 360), scale=rc.uniform(0.7, 1.5), collide=False)
+    hx, hy = rp(-262, -149.5)
     egg("egg_f1", hx - 3, hy + 2, meta["runway"]["elevation"] + 0.05, meta["runway"]["heading_deg"] + 90, "f1", "F1-Bolide im Hangar", 70, 40)
     vil = P["village"]["pos"]
     cx_, cy_ = vil[0] - 0.38 * 520, vil[1] + 0.93 * 520
     egg("egg_cane_logo", cx_, cy_, H(cx_, cy_) + 0.25, -68, "cane_logo", "SpeedSeat im Zuckerrohrfeld", 260, 600, collide=False)
-    egg("egg_hammock", hc[0], hc[1], H(hc[0], hc[1]) + 0.1, 30, "hammock", "Nicht stoeren: Pilot in der Haengematte", 70, 60)
-    egg("egg_shark_fin", ca[0] + 90, ca[1], 0.0, 0, "shark", "Haifischflosse um Castaway Cay", 130, 60, anim="circle:90:40", collide=False)
+    egg("egg_hammock", hc[0], hc[1], H(hc[0], hc[1]) + 0.1, 30, "hammock", "Nicht stören: Pilot in der Hängematte", 70, 60)
+    for s_, kind_ in ((-1, "A"), (1, "C")):                 # the two palms it hangs on
+        px_, py_ = hc[0] + s_ * 3.1 * math.cos(math.radians(30)), hc[1] + s_ * 3.1 * math.sin(math.radians(30))
+        meshes["palm_" + kind_] = unreal.load_asset(f"/Game/Flight/Vegetation/Plants/SM_Palm_{kind_}")
+        egg("palm_" + kind_, px_, py_, H(px_, py_) - 0.1, 30 + 90 * s_)
+    egg_keep.append(((hc[0], hc[1]), (9, 9, 30)))
+    egg_keep.append(((ca[0], ca[1]), (30, 30, 90)))
+    shark_ = egg("egg_shark", ca[0] + 90, ca[1], -0.55, 0, "shark", "Haifischflosse um Castaway Cay", 130, 60, anim="circle:90:40", collide=False)
+    if shark_:
+        shark_.static_mesh_component.set_cast_shadow(False)     # its sharp shadow on the sand made it float above the water
     ob = P["observatory_hill"]["pos"]
-    egg("egg_observatory", ob[0], ob[1], H(ob[0], ob[1]) - 0.3, 135, "observatory", "Sternwarte auf dem Nordhuegel", 110, 100)
+    egg("egg_observatory", ob[0], ob[1], H(ob[0], ob[1]) - 0.9, 135, "observatory", "Sternwarte auf dem Nordhügel", 110, 100)
+    egg_keep.append(((ob[0], ob[1]), (30, 30, 135)))
+    egg_keep.append(((lh[0], lh[1]), (40, 40, 0)))
+    egg_keep.append(((lh[0] + 85, lh[1] + 5), (60, 80, 0)))                                      # the headland towards the sea is open
+    egg_keep.append(((cx_, cy_), (42, 112, -68)))
     # canyon race: 5 rings along the canyon run, found at the last one
     b0 = P["barrancas"][0]
     (x0, y0), (x1, y1) = b0["from"], b0["to"]
@@ -249,7 +304,8 @@ def build_eggs(ctx, H, place_fn, rp, log):
         best = min(((H(px + nx * s_, py + ny * s_), s_) for s_ in range(-200, 201, 10)))
         bx, by = px + nx * best[1], py + ny * best[1]
         last = k == 4
-        egg("egg_ring", bx, by, best[0] + 6, math.degrees(math.atan2(dy, dx)), "canyon_race" if last else None,
+        egg_keep.append(((bx, by), (45, 34, math.degrees(math.atan2(dy, dx)))))        # the way through the ring is free of trees
+        egg("egg_ring", bx, by, best[0] + 20, math.degrees(math.atan2(dy, dx)), "canyon_race" if last else None,
             "Schlucht-Rennen geschafft" if last else None, 40, 70, collide=False, scale=1.4)
     log(f"easter eggs: {n['eggs']} objects")
     json.dump(eggs_out, open(os.path.join(ctx["tools_out"], "eggs_placed.json"), "w"), indent=1)
@@ -257,13 +313,93 @@ def build_eggs(ctx, H, place_fn, rp, log):
     return egg_keep
 
 
+def dress_eggs(H, meta, inst, batches, log):
+    """around the landmarks: palms set earlier that stand in or in front of one are taken out again, ferns grow round the ruin"""
+    P = meta["pois"]
+    cays = P["cays"]
+    free = [(cays["throne_cay"], 22), ((cays["skull_cay"][0] + 30, cays["skull_cay"][1] + 20), 21), (cays["castaway_cay"], 32),
+            (cays["hammock_cay"], 9), (P["lighthouse"]["pos"], 40), ((P["lighthouse"]["pos"][0] + 85, P["lighthouse"]["pos"][1] + 5), 85)]
+    gone = 0
+    for b in batches.values():
+        if b["folder"] not in ("Places/Cays", "Places/PalmBelt"):
+            continue
+        ok = [all(math.hypot(t.translation.x / 100 - c[0], t.translation.y / 100 - c[1]) > r for c, r in free) for t in b["xf"]]
+        gone += ok.count(False)
+        b["xf"], b["cd"] = [t for t, k in zip(b["xf"], ok) if k], [t for t, k in zip(b["cd"], ok) if k]
+    rnd = random.Random(77)
+    plant = lambda k_: unreal.load_asset(f"/Game/Flight/Vegetation/Plants/SM_{k_}")      # noqa: E731
+    herbs = [m for m in map(plant, ("Fern", "LadyFern_A", "LadyFern_B", "LadyFern_C", "LadyFern_D", "Taro_A", "Taro_C", "Taro_E", "Xanadu_A", "Xanadu_C", "Sapling_A")) if m]
+    litter = [m for m in map(plant, ("GC_Leaves", "GC_Leaves", "GC_Twigs", "GC_Stones")) if m]
+    tree = plant("TreeFern_B")
+    n = 0
+    for i_ in range(560 if herbs and tree and litter else 0):
+        a, r = rnd.uniform(0, 2 * math.pi), 11.0 + 24 * rnd.random() ** 1.5          # densest at the foot of the walls
+        x, y = 1250 + math.cos(a) * r, 2050 + math.sin(a) * r
+        c, s = math.cos(math.radians(20)), math.sin(math.radians(20))
+        lx, ly = (x - 1250) * c + (y - 2050) * s, -(x - 1250) * s + (y - 2050) * c
+        if max(abs(lx), abs(ly)) < 11.0 or (lx > 0 and abs(ly) < 3.2):          # the building, the way to the stair
+            continue
+        big = rnd.random() < 0.04 and r > 22
+        k = rnd.uniform(0.8, 1.2) if big else rnd.uniform(1.0, 1.8)
+        inst(tree if big else rnd.choice(litter if i_ % 2 else herbs), (x * 100, y * 100, (H(x, y) - 0.08) * 100), rnd.uniform(0, 360), (k, k, k), folder="Places/EasterEggs", collide=False)
+        n += 1
+    # SPEEDSEAT in the fields: the letters are planted with sugar cane (points inside them: Tools/landmark_cane.json)
+    cane, pts = unreal.load_asset("/Game/Flight/Vegetation/Plants/SM_Cane"), os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir()), "Tools", "landmark_cane.json")
+    if cane and os.path.exists(pts):
+        x0, y0 = P["village"]["pos"][0] - 0.38 * 520, P["village"]["pos"][1] + 0.93 * 520
+        c, s = math.cos(math.radians(-68)), math.sin(math.radians(-68))
+        for u, v in json.load(open(pts)):
+            x, y, k = x0 + u * c + v * s, y0 + u * s - v * c, rnd.uniform(0.9, 1.3)
+            inst(cane, (x * 100, y * 100, H(x, y) * 100), rnd.uniform(0, 360), (k, k, k), folder="Places/EasterEggs", collide=False)
+    # stones and low plants where a foundation meets the ground
+    rocks = [unreal.load_asset(f"/Game/Fab/Megascans/3D/Tundra_Icelandic_Rock_Boulder_Volcanic_Medium_{k_}/Medium/SM_{k_[3:]}_tier_2/StaticMeshes/SM_{k_[3:]}_tier_2") for k_ in ("25_yicrbes", "32_yibmaat")]
+    rocks = [(m, max(m.get_bounds().box_extent.x, m.get_bounds().box_extent.y) / 50) for m in rocks if m]          # mesh, width in metres
+    low = [m for m in (unreal.load_asset("/Game/Flight/Vegetation/Plants/" + k_) for k_ in ("SM_Bush_A", "SM_Bush_B", "SM_Agave", "SM_Fern")) if m]
+    tuft = [m for m in map(plant, ("GC_Tuft", "GC_TuftTall", "GC_TuftDry", "GC_Leaves", "GC_Stones", "GC_Twigs")) if m]
+
+    def edge(x, y, big, plants, spread):
+        x, y = x + rnd.uniform(-spread, spread), y + rnd.uniform(-spread, spread)
+        if rnd.random() < plants and low:
+            k = rnd.uniform(0.35, 0.75)
+            inst(rnd.choice(low), (x * 100, y * 100, (H(x, y) - 0.06) * 100), rnd.uniform(0, 360), (k, k, k), folder="Places/EasterEggs", collide=False)
+        elif rocks:
+            m, w = rnd.choice(rocks)
+            k = rnd.uniform(0.3, 1.0) * big / w
+            inst(m, (x * 100, y * 100, (H(x, y) - 0.12 * k * w) * 100), rnd.uniform(0, 360), (k, k, k * rnd.uniform(0.7, 1.0)), folder="Places/EasterEggs", collide=False)
+    ob, lh, tc = P["observatory_hill"]["pos"], P["lighthouse"]["pos"], cays["throne_cay"]
+    for (x0, y0), r, cnt, big, plants, gap in ((ob[:2], 10.3, 60, 1.1, 0.5, 135), (lh[:2], 5.7, 34, 0.9, 0.5, 0), (tc[:2], 8.6, 16, 0.8, 0.3, 200)):
+        for i in range(cnt * 5 if tuft and gap < 200 else 0):                            # grass, leaves and twigs, thinner outwards (not on the sand of the throne)
+            a, q = rnd.uniform(0, 360), r * (0.97 + 0.55 * rnd.random() ** 1.8)
+            if abs((a - gap + 180) % 360 - 180) > 14:
+                x, y, k = x0 + math.cos(math.radians(a)) * q, y0 + math.sin(math.radians(a)) * q, rnd.uniform(0.9, 1.7)
+                inst(rnd.choice(tuft), (x * 100, y * 100, (H(x, y) - 0.03) * 100), rnd.uniform(0, 360), (k, k, k), folder="Places/EasterEggs", collide=False)
+        for i in range(cnt):
+            a = i / cnt * 360 + rnd.uniform(-4, 4)
+            if abs((a - gap + 180) % 360 - 180) > 22:             # the way to the door stays free
+                edge(x0 + math.cos(math.radians(a)) * r, y0 + math.sin(math.radians(a)) * r, big, plants, 0.5)
+    if "letters" in P:
+        (x0, y0), a = P["letters"]["pos"][:2], math.radians(P["letters"]["face_deg"])
+        for i in range(150):
+            v, u = rnd.uniform(-110, 110), rnd.choice((-1, 1)) * rnd.uniform(6.0, 9.0)
+            edge(x0 + math.cos(a) * u - math.sin(a) * v, y0 + math.sin(a) * u + math.cos(a) * v, 2.6, 0.45, 0.8)
+    log(f"landmarks: {gone} palms taken out, {n} ferns at the ruin")
+
+
 def build(ctx):
     spawn, simple_material, log, mats = ctx["spawn"], ctx["simple_material"], ctx["log"], ctx["mats"]
     meta, tools_out = ctx["meta"], ctx["tools_out"]
     H = Height(os.path.join(tools_out, "island_height.r16"), meta["size"], meta["spacing_m"], meta["z_scale"])
-    kit = json.load(open(os.path.join(tools_out, "buildings", "kit.json")))
     meshes = ctx["import_folder"](os.path.join(tools_out, "buildings"), "/Game/Flight/Buildings")
     rnd = random.Random(1492)
+    import importlib
+    import types
+    import kit
+    import village
+    importlib.reload(kit)
+    importlib.reload(village)
+    kit_meshes = kit.meshes()                       # village, airfield, harbour (their materials and colours are the kit's own)
+    kit_names = {m_.get_path_name() for m_ in kit_meshes.values()}
+    meshes = {n_: m_ for n_, m_ in meshes.items() if n_ not in kit_meshes}
 
     # materials: fixed ones + colour variants
     mcache = {}
@@ -337,18 +473,29 @@ def build(ctx):
                                                                          new_class=unreal.HierarchicalInstancedStaticMeshComponent))
             comp = lib.get_object(lib.get_data(h))
             comp.set_static_mesh(b["mesh"])
+            comp.set_editor_property("receives_decals", False)              # streets, yards and fields are decals for the ground, not for plants and houses
             for i, m_ in b["mats"]:
                 comp.set_material(i, m_)
             if not b["collide"]:
                 comp.set_collision_profile_name("NoCollision")
             # small village life is invisible from a few hundred metres: cull it there (Niedrig cost 1.6 ms otherwise)
-            cull_m = {"person_walk": 450, "person_stand": 450, "chicken": 150, "laundry_line": 400}.get(b["mesh"].get_name())
+            nm_ = b["mesh"].get_name()
+            cull_m = village.CULL.get(nm_) if b["mesh"].get_path_name() in kit_names else None
+            if b["mesh"].get_path_name() in kit_names:
+                if nm_ in village.NO_SHADOW:
+                    comp.set_editor_property("cast_shadow", False)
+                if nm_ == "SM_Cessna_Hulls":
+                    comp.set_editor_property("visible", False)              # only for the collision
             # field crops and garden plants: invisible as single plants beyond ~700 m, the painted soil carries the
             # fields there (main critic R21: Niedrig village above 8 ms)
-            cull_m = cull_m or {"Places/Fields": 700, "Places/Gardens": 600}.get(b["folder"])
+            crop_ = b["folder"] in ("Places/Fields", "Places/Gardens")
+            cull_m = cull_m or {"Places/Fields": 700, "Places/Gardens": 600, "Places/Dressing": 50}.get(b["folder"])
+            if b["folder"] == "Places/Dressing":
+                comp.set_editor_property("cast_shadow", False)
             if cull_m:
                 comp.set_cull_distances(int(cull_m * 0.85 * 100), int(cull_m * 100))
-                comp.set_collision_profile_name("NoCollision")
+                if crop_:
+                    comp.set_collision_profile_name("NoCollision")
             local = []
             for t in xf:
                 local.append(unreal.Transform(t.translation - c0, t.rotation.rotator(), t.scale3d))
@@ -407,41 +554,17 @@ def build(ctx):
     def rp(along, lat):
         return cx + fwd[0] * along + right[0] * lat, cy + fwd[1] * along + right[1] * lat
 
-    face_rwy = rw["heading_deg"] + 90.0  # building front towards the runway (buildings stand on its left)
-    for nm, al, la in (("terminal", -380, -128), ("hangar", -262, -128), ("tower", -478, -118)):
-        x, y = rp(al, la)
-        place(nm, x, y, face_rwy, z=elev - 0.05, variant=False)
-    x, y = rp(-345, -48)
-    place("fuel_truck", x, y, rw["heading_deg"] + 20, z=elev)
-    # parked Cessnas on the apron
-    parts = [("SM_Cessna_Airframe", (0, 0, 0)), ("SM_Cessna_Propeller", (236, 0, 0)), ("SM_Cessna_FlapL", (-55.29, -187.5, 112.08)),
-             ("SM_Cessna_FlapR", (-55.29, 187.5, 112.08)), ("SM_Cessna_AileronL", (-40.59, -417.5, 118.91)), ("SM_Cessna_AileronR", (-40.59, 417.5, 118.91)),
-             ("SM_Cessna_Elevator", (-533, 0, 30)), ("SM_Cessna_Rudder", (-516.1, 0, 36))]
-    for k, (al, la, yaw) in enumerate(((-445, -80, -90), (-430, -80, -90), (-415, -80, -90), (-398, -78, -70), (-360, -82, -110), (-320, -86, -95))):
-        x, y = rp(al, la)
-        yawd = rw["heading_deg"] + yaw
-        cyw, syw = math.cos(math.radians(yawd)), math.sin(math.radians(yawd))
-        for pn, off in parts:
-            pm = unreal.load_asset(f"/Game/Flight/Cessna/{pn}")
-            if not pm:
-                continue
-            ox, oy = off[0] * cyw - off[1] * syw, off[0] * syw + off[1] * cyw
-            inst(pm, (x * 100 + ox, y * 100 + oy, elev * 100 + 110 + off[2]), yawd, folder="Places/Airport")
-    # windsock beside the runway, pointing downwind (trade wind from the east -> sock points west)
-    x, y = rp(rw["length"] / 2 - 260, -48)
-    place("windsock", x, y, 180.0, z=H(x, y), variant=False, label="Windsock")
-    # PAPI on the left of both touchdown zones, runway edge lights
-    for sgn in (1, -1):
-        x, y = rp(sgn * (rw["length"] / 2 - 300), -22)
-        place("papi", x, y, rw["heading_deg"] + (0 if sgn < 0 else 180), z=elev, variant=False)
+    kitc = types.SimpleNamespace(ctx=ctx, inst=inst, spawn=spawn, H=H, rp=rp, log=log, mats=mats, meta=meta, tools_out=tools_out, kit=kit_meshes,
+                               info=json.load(open(os.path.join(tools_out, "kit", "mesh", "kit.json"))), plan=village.plan(tools_out))
+    village.airfield(kitc)
     n_l = int(rw["length"] / 60)
     for i in range(n_l + 1):
         al = -rw["length"] / 2 + i * rw["length"] / n_l
         for la in (-rw["width"] / 2 - 1.5, rw["width"] / 2 + 1.5):
             x, y = rp(al, la)
-            place("runway_light", x, y, 0, z=elev, variant=False)
+            village.put(kitc, "runway_light", x, y, elev, folder="Places/Airport")
             if "lamp_glow_material" in ctx:
-                inst(unreal.load_asset("/Engine/BasicShapes/Sphere"), (x * 100, y * 100, elev * 100 + 41), 0, (0.2, 0.2, 0.2),
+                inst(unreal.load_asset("/Engine/BasicShapes/Sphere"), (x * 100, y * 100, elev * 100 + 38), 0, (0.2, 0.2, 0.2),
                      [(0, ctx["lamp_glow_material"](f"{mats}/M_B_RunwayGlow", (1.0, 0.93, 0.75)))], folder="Places/Airport", collide=False)
     # ---- dusk set (main critic R13-R18, motif 07): threshold and end bars, PAPI lights, blue taxiway edge, apron
     # floodlights, a lit hangar and windsock. Glows use the additive lamp material (about 3 px wide at any distance),
@@ -481,7 +604,7 @@ def build(ctx):
             x, y = rp(end - sgn * 1.0, la)                      # red runway-end bar
             glow(x, y, elev + 0.4, "EndRed", (1.0, 0.07, 0.03))
     # PAPI: one light per unit; on the glide path the two units nearest the runway show red, the outer two white
-    papi_m = meshes.get("papi")
+    papi_m = kit_meshes.get("papi")
     if papi_m:
         bb = papi_m.get_bounding_box()
         side = 1.0 if (bb.min.y + bb.max.y) > 0 else -1.0         # which way the four units run in the mesh
@@ -490,46 +613,49 @@ def build(ctx):
             yw = math.radians(rw["heading_deg"] + (0 if sgn < 0 else 180))
             units = []
             for i in range(4):
-                lx_, ly_ = 0.6, side * 9.0 * i
+                lx_, ly_ = -0.6, side * 9.0 * i
                 ux, uy = px0 + lx_ * math.cos(yw) - ly_ * math.sin(yw), py0 + lx_ * math.sin(yw) + ly_ * math.cos(yw)
                 units.append((abs((ux - cx) * right[0] + (uy - cy) * right[1]), ux, uy))
             units.sort()
             for j, (_, ux, uy) in enumerate(units):
                 if j < 2:
-                    glow(ux, uy, elev + 0.3, "PapiRed", (1.0, 0.05, 0.02), 0.35)
+                    glow(ux, uy, elev + 0.46, "PapiRed", (1.0, 0.05, 0.02), 0.35)
                 else:
-                    glow(ux, uy, elev + 0.3, "PapiWhite", (1.0, 0.95, 0.85), 0.35)
+                    glow(ux, uy, elev + 0.46, "PapiWhite", (1.0, 0.95, 0.85), 0.35)
     # taxiway from the apron to the runway: blue edge lights on both sides, and along the apron edge
     for k in range(5):
         la = -60 + k * 9.5
         for al in (-307, -293):
             x, y = rp(al, la)
             glow(x, y, elev + 0.3, "TaxiBlue", (0.15, 0.35, 1.0))
-    for k in range(12):
-        x, y = rp(-470 + k * 14, -60)
-        glow(x, y, elev + 0.3, "TaxiBlue", (0.15, 0.35, 1.0))
+    for k in range(18):
+        a_ = -454 + k * 14.6
+        if not -318 < a_ < -282:
+            x, y = rp(a_, -41)
+            glow(x, y, elev + 0.3, "TaxiBlue", (0.15, 0.35, 1.0))
     # apron floodlight masts (12 m) between the buildings
     lamp_air = ctx["emissive_material"](f"{mats}/M_B_FloodLamp", (1.0, 0.88, 0.7), 10.0, True)
-    for al, la in ((-430, -100), (-330, -100), (-215, -100)):
+    for al, la in ((-428, -109), (-345, -109), (-204, -109)):
         x, y = rp(al, la)
-        inst(cyl_, (x * 100, y * 100, elev * 100 + 600), 0, (0.18, 0.18, 12.0), [(0, M("M_Metal"))], folder="Places/Airport")
-        inst(sph_, (x * 100, y * 100, elev * 100 + 1220), 0, (0.6, 0.6, 0.35), [(0, lamp_air)], folder="Places/Airport", collide=False)
+        village.put(kitc, "flood_mast", x, y, elev, rw["heading_deg"] + 90, folder="Places/Airport")
+        for o_ in (-0.95, 0.0, 0.95):
+            lx_, ly_ = rp(al + o_, la + 0.30)
+            inst(sph_, (lx_ * 100, ly_ * 100, elev * 100 + 1185), 0, (0.3, 0.3, 0.2), [(0, lamp_air)], folder="Places/Airport", collide=False)
         flood(x, y, elev + 11.5, 5500.0, 110.0, (255, 200, 140), "Apron")   # weaker, warmer, wider fade (N4)
     # hangar: warm light from the open door onto the apron, the tower cab and the windsock lit
-    x, y = rp(-262, -110)
+    x, y = rp(-262, -128)
     flood(x, y, elev + 6.0, 6000.0, 40.0, (255, 196, 130), "Hangar")
-    x, y = rp(-262, -124)
+    x, y = rp(-262, -145)
     flood(x, y, elev + 7.0, 4000.0, 25.0, (255, 220, 180), "HangarInside")
     x, y = rp(-478, -118)
     flood(x, y, elev + 15.0, 1500.0, 20.0, (190, 220, 255), "Tower")
     x, y = rp(rw["length"] / 2 - 260, -44)
     flood(x, y, H(x, y) + 3.0, 1500.0, 14.0, (255, 230, 200), "Windsock")
     log(f"airport dusk set: {n_glow} lamps, {n_flood} floodlights")
-    # fence along the apron side
-    for i in range(14):
-        x, y = rp(-560 + i * 20, -160)
-        place("fence", x, y, rw["heading_deg"], variant=False)
-    keep.append((rp(-380, -110), (190, 80, rw["heading_deg"])))
+    keep.append((rp(-350, -100), (185, 76, rw["heading_deg"])))
+    acc_ = kitc.plan["access_road"]
+    for (x0_, y0_), (x1_, y1_) in zip(acc_[:-1], acc_[1:]):
+        keep.append((((x0_ + x1_) / 2, (y0_ + y1_) / 2), (math.hypot(x1_ - x0_, y1_ - y0_) / 2 + 3, 6.0, math.degrees(math.atan2(y1_ - y0_, x1_ - x0_)))))
     log(f"airport placed ({count['n']} objects)")
 
     # ------------------------------------------------------------------ village ---
@@ -540,184 +666,27 @@ def build(ctx):
         VX, VY = _lay0["plaza"]   # the plaza sits on the coast road
     bay = meta["pois"]["bays"].get("lagoon_bay", [VX - 450, VY - 600, 900])
     to_bay = math.atan2(bay[1] - VY, bay[0] - VX)
-    occupied = []
-
-    def free(x, y, r):
-        for ox, oy, orr in occupied:
-            if (x - ox) ** 2 + (y - oy) ** 2 < (r + orr) ** 2:
-                return False
-        return True
-
-    def flat(x, y, sx, sy, yaw):
-        c, s = math.cos(math.radians(yaw)), math.sin(math.radians(yaw))
-        hs = []
-        for dx in (-sx / 2, 0, sx / 2):
-            for dy in (-sy / 2, 0, sy / 2):
-                hs.append(H(x + dx * c - dy * s, y + dx * s + dy * c))
-        return min(hs), max(hs)
-
-    roads = []
-    plaza_r = 31.0
-    # plaza: church, market, shops around it
-    def put(name, x, y, yaw, min_h=1.6, slack=2.8):
-        sx, sy = kit[name]["size"]
-        r = math.hypot(sx, sy) / 2
-        if not free(x, y, r):
-            return False
-        lo, hi = flat(x, y, sx, sy, yaw)
-        if lo < min_h or hi - lo > slack:
-            return False
-        place(name, x, y, yaw, z=lo - 0.15)
-        occupied.append((x, y, r))
-        return True
-
-    put("church", VX + math.cos(to_bay + math.pi) * (plaza_r + 14), VY + math.sin(to_bay + math.pi) * (plaza_r + 14), math.degrees(to_bay), slack=4)
-    put("market", VX + math.cos(to_bay + math.pi / 2) * (plaza_r + 6), VY + math.sin(to_bay + math.pi / 2) * (plaza_r + 6), math.degrees(to_bay - math.pi / 2), slack=3.5)
-    occupied.append((VX, VY, plaza_r))
-
-    # house lots along the streets painted into the colour map (Tools/make_island.py -> village_layout.json)
-    lay = json.load(open(os.path.join(tools_out, "village_layout.json")))
-    garden_meshes = [m_ for m_ in (unreal.load_asset(f"/Game/Flight/Vegetation/{n_}") for n_ in
-                     ("SM_Palm_A", "SM_Palm_C", "SM_Banana_A", "SM_Banana_B", "SM_Bougainvillea", "SM_Bush_A", "SM_Palm_B", "SM_Palm_A", "SM_Bougainvillea", "SM_Banana_A", "SM_FlameTree")) if m_]
-    centre_types = ["house_colonial", "shop", "house_two", "house_colonial", "shop", "hotel", "house_two"]
-    normal_types = ["house_small"] * 5 + ["house_cottage"] * 4 + ["house_two"] * 3 + ["house_stilt"] * 2 + ["house_colonial"]
-    coast_types = ["house_stilt", "hut_fisher", "hut_fisher", "house_cottage", "house_stilt"]
-    edge_types = ["warehouse", "distillery", "school", "gas_station"]
-    placed_special = set()
-    houses = 0
-    lots = lay["lots"]
-    rnd.shuffle(lots)
-    lots.sort(key=lambda l: l["d"])
-    for lot in lots:
-        d, hg = lot["d"], lot["h"]
-        if d < 110:
-            pool = centre_types
-        elif hg < 3.8:
-            pool = coast_types
-        elif d > 170 and len(placed_special) < len(edge_types) and rnd.random() < 0.3:
-            pool = [t_ for t_ in edge_types if t_ not in placed_special]
-        else:
-            pool = normal_types
-        name = rnd.choice(pool)
-        if name == "hotel" and "hotel" in placed_special:
-            name = "house_two"
-        if put(name, lot["x"], lot["y"], lot["yaw"] + rnd.uniform(-4, 4), slack=3.2):
-            houses += 1
-            # garden: palms, flowering trees, bananas around the house
-            sx_, sy_ = kit[name]["size"]
-            rr = math.hypot(sx_, sy_) / 2
-            # street props: a parked car, a water tank, a picket fence
-            yawr = math.radians(lot["yaw"])
-            fx, fy = math.cos(yawr), math.sin(yawr)            # towards the street
-            if rnd.random() < 0.3 and "car" in meshes:
-                cxp, cyp = lot["x"] + fx * (sx_ / 2 + 3.5) - fy * 3.0, lot["y"] + fy * (sx_ / 2 + 3.5) + fx * 3.0
-                place("car", cxp, cyp, lot["yaw"] + 90 + rnd.choice((0, 180)), z=H(cxp, cyp))
-            if rnd.random() < 0.35 and "water_tank" in meshes:
-                txp, typ = lot["x"] - fx * (sx_ / 2 + 1.5) + fy * (sy_ / 2 - 1.0), lot["y"] - fy * (sx_ / 2 + 1.5) - fx * (sy_ / 2 - 1.0)
-                place("water_tank", txp, typ, lot["yaw"], z=H(txp, typ) - 0.1, variant=False)
-            if rnd.random() < 0.4 and "fence_garden" in meshes:
-                fxp, fyp = lot["x"] + fx * (sx_ / 2 + 1.2), lot["y"] + fy * (sx_ / 2 + 1.2)
-                place("fence_garden", fxp, fyp, lot["yaw"], z=H(fxp, fyp) - 0.05, variant=False)
-            for _ in range(rnd.randint(1, 3)):
-                a_ = rnd.uniform(0, 2 * math.pi)
-                gx, gy = lot["x"] + math.cos(a_) * (rr + 2.5), lot["y"] + math.sin(a_) * (rr + 2.5)
-                pm = garden_meshes[rnd.randrange(len(garden_meshes))] if garden_meshes else None
-                if pm and free(gx, gy, 1.5):
-                    yw_ = rnd.uniform(0, 360)
-                    sc_ = rnd.uniform(0.8, 1.2)
-                    inst(pm, (gx * 100, gy * 100, H(gx, gy) * 100 - 20), yw_, (sc_, sc_, sc_), folder="Places/Gardens")
-            if name in edge_types or name == "hotel":
-                placed_special.add(name)
-        if houses >= 190:
-            break
-    log(f"village: {houses} buildings on {len(lots)} lots")
-    # street lamps: a post with a glowing lamp, and a point light that the day/night cycle switches on
-    lamp_m = ctx["emissive_material"](f"{mats}/M_B_StreetLamp", (1.0, 0.78, 0.45), 8.0, True)
-    post_m = M("M_Metal")
-    cyl = unreal.load_asset("/Engine/BasicShapes/Cylinder")
-    sph = unreal.load_asset("/Engine/BasicShapes/Sphere")
-    nl = 0
-    for st in lay["streets"]:
-        for k in range(0, len(st), 7):
-            sx_, sy_ = st[k]
-            lx, ly = sx_ + 4.2, sy_ + 4.2
-            if not free(lx, ly, 1.0):
-                continue
-            gz = H(lx, ly)
-            inst(cyl, (lx * 100, ly * 100, gz * 100 + 250), 0, (0.12, 0.12, 5.0), [(0, post_m)], folder="Places/Lamps")
-            inst(sph, (lx * 100, ly * 100, gz * 100 + 500), 0, (0.35, 0.35, 0.35), [(0, lamp_m)], folder="Places/Lamps", collide=False)
-            li = spawn(unreal.PointLight, (lx * 100, ly * 100, gz * 100 + 470), (0, 0, 0), f"LampLight_{nl}")
-            lc_ = li.point_light_component
-            lc_.set_editor_property("intensity", 700.0)
-            lc_.set_editor_property("attenuation_radius", 3000.0)        # wider, softer fade (graphics R24: hard pools on Niedrig)
-            lc_.set_editor_property("source_radius", 40.0)
-            lc_.set_editor_property("light_color", unreal.Color(r=255, g=190, b=120, a=255))
-            lc_.set_editor_property("cast_shadows", False)
-            lc_.set_editor_property("mobility", unreal.ComponentMobility.MOVABLE)
-            li.tags = [unreal.Name("NightLight")]
-            li.set_folder_path("Places/Lamps")
-            occupied.append((lx, ly, 1.0))
-            nl += 1
-    log(f"street lamps: {nl}")
+    village.village(kitc)
     keep.append(((VX, VY), (330, 330, 0)))
 
     # ------------------------------------------------------------------ fields, gardens, coconut groves ---
-    veg_ = {n_: unreal.load_asset(f"/Game/Flight/Vegetation/{n_}") for n_ in
-            ("SM_Banana_A", "SM_Banana_B", "SM_Cane", "SM_Bush_A", "SM_Bush_B", "SM_Palm_A", "SM_Palm_B", "SM_Agave")}
-    fr = random.Random(4711)
-    n_plants = n_fence = 0
-    for f_ in lay.get("fields", []):
-        c_, s_ = math.cos(math.radians(f_["yaw"])), math.sin(math.radians(f_["yaw"]))
-
-        def at(a, b):
-            return f_["x"] + a * c_ - b * s_, f_["y"] + a * s_ + b * c_
-        crop = f_["crop"]
-        # rows along the long side: (row spacing, plant spacing, meshes, scale range, sink)
-        spec = {"banana": (3.6, 3.2, ("SM_Banana_A", "SM_Banana_B"), (0.8, 1.15), 0.2),
-                "cane": (1.7, 1.3, ("SM_Cane",), (0.85, 1.15), 0.1),
-                "garden": (1.4, 1.2, ("SM_Bush_A", "SM_Bush_B", "SM_Agave"), (0.25, 0.4), 0.05),
-                "coco": (8.0, 8.0, ("SM_Palm_A", "SM_Palm_B"), (0.8, 1.1), 0.3)}[crop]
-        rows, step, names, (s0, s1), sink = spec
-        meshes_ = [veg_[n_] for n_ in names if veg_.get(n_)]
-        if not meshes_:
-            continue
-        b = -f_["sy"] / 2 + rows / 2
-        while b < f_["sy"] / 2 - rows / 4:
-            a = -f_["sx"] / 2 + step / 2 + fr.uniform(0, step * 0.3)
-            while a < f_["sx"] / 2 - step / 4:
-                if fr.random() < 0.93:                             # a few gaps in every row
-                    jx = fr.uniform(-1.5, 1.5) if crop == "coco" else fr.uniform(-0.15, 0.15)
-                    px, py = at(a + jx, b + (fr.uniform(-1.5, 1.5) if crop == "coco" else 0.0))
-                    sc = fr.uniform(s0, s1)
-                    inst(fr.choice(meshes_), (px * 100, py * 100, (H(px, py) - sink) * 100), fr.uniform(0, 360), (sc, sc, sc),
-                         folder="Places/Fields", collide=crop in ("banana", "coco"))
-                    n_plants += 1
-                a += step
-            b += rows
-        # a fence on three sides of the banana fields and gardens, the side to the track stays open
-        if crop in ("banana", "garden") and "fence" in meshes:
-            for (a0, b0, yaw_off, length) in ((0, -f_["sy"] / 2 - 0.8, 0, f_["sx"]), (0, f_["sy"] / 2 + 0.8, 0, f_["sx"]),
-                                              (-f_["sx"] / 2 - 0.8, 0, 90, f_["sy"])):
-                px, py = at(a0, b0)
-                inst(meshes["fence"], (px * 100, py * 100, (H(px, py) - 0.05) * 100), f_["yaw"] + yaw_off, (length / 20.0, 1.0, 1.0),
-                     folder="Places/Fields", collide=False)
-                n_fence += 1
-        keep.append(((f_["x"], f_["y"]), (f_["sx"] / 2 + 3, f_["sy"] / 2 + 3, f_["yaw"])))
-    log(f"village fields: {len(lay.get('fields', []))}, {n_plants} plants, {n_fence} fence sides")
+    veg_ = {n_: unreal.load_asset(f"/Game/Flight/Vegetation/Plants/{n_}") for n_ in
+            ("SM_Banana_A", "SM_Banana_B", "SM_Cane", "SM_Bush_A", "SM_Bush_B", "SM_Palm_A", "SM_Palm_B", "SM_Agave", "SM_Taro_A", "SM_Taro_C")}
+    village.farmland(kitc, veg_, keep)
 
     # ------------------------------------------------------------------ palm belt along the beaches ---
     palms_ = [veg_[n_] for n_ in ("SM_Palm_A", "SM_Palm_B") if veg_.get(n_)]
     pr = random.Random(4712)
     n_belt = 0
-    lot_xy = [(l_["x"], l_["y"]) for l_ in lay.get("lots", [])]
-    for (bx0, by0, sea) in lay.get("palm_belt", []) if palms_ else []:
+    lot_xy = [(l_["x"], l_["y"]) for l_ in kitc.plan["houses"]] + [tuple(q_) for s_ in kitc.plan["streets"] for q_ in s_["pts"]]
+    for (bx0, by0, sea) in kitc.plan["palm_belt"] if palms_ else []:
         # every belt palm stands in a grove: three to seven more palms 3.5-12 m away (Henry: palm forests, five times
         # as dense as the groups of one to three before)
         spots = [(bx0, by0)]
         for _ in range(pr.randint(3, 7)):
             a_, r0 = pr.uniform(0, 2 * math.pi), pr.uniform(3.5, 12.0)
             qx, qy = bx0 + math.cos(a_) * r0, by0 + math.sin(a_) * r0
-            if 0.8 < H(qx, qy) < 11 and all(math.hypot(qx - lx, qy - ly) > 14 for lx, ly in lot_xy):
+            if 0.8 < H(qx, qy) < 11 and all(math.hypot(qx - lx, qy - ly) > 9 for lx, ly in lot_xy):
                 spots.append((qx, qy))
         for bx, by in spots:
             lean = pr.uniform(6, 22)
@@ -785,154 +754,7 @@ def build(ctx):
             break
         x += math.cos(to_bay) * 4
         y += math.sin(to_bay) * 4
-    beach_bar_done = False
-    for k in range(8):
-        px, py = x + math.cos(to_bay) * (k * 10 - 4), y + math.sin(to_bay) * (k * 10 - 4)
-        place("pier", px, py, math.degrees(to_bay), z=0.0, variant=False)
-    end_x, end_y = x + math.cos(to_bay) * 70, y + math.sin(to_bay) * 70
-    for k, (nm, along, side) in enumerate((("boat_fishing", 20, 1), ("boat_yacht", 45, -1), ("boat_fishing", 60, 1), ("boat_dinghy", 30, -1), ("boat_fishing", 35, 1))):
-        bx = x + math.cos(to_bay) * along + math.cos(to_bay + math.pi / 2) * side * 4.2
-        by = y + math.sin(to_bay) * along + math.sin(to_bay + math.pi / 2) * side * 4.2
-        place(nm, bx, by, math.degrees(to_bay) + rnd.uniform(-8, 8), z=0.15)
-    # boats at anchor in the bay
-    nb = 0
-    for _ in range(200):
-        a = rnd.uniform(-1.0, 1.0) + to_bay
-        r = rnd.uniform(90, 520)
-        bx, by = x + math.cos(a) * r, y + math.sin(a) * r
-        if H(bx, by) > -1.6 or not free(bx, by, 12):
-            continue
-        place(rnd.choice(["boat_yacht", "boat_fishing", "boat_yacht", "boat_dinghy"]), bx, by, rnd.uniform(0, 360) if False else 75.0 + rnd.uniform(-20, 20), z=0.15)
-        occupied.append((bx, by, 12))
-        nb += 1
-        if nb >= 12:
-            break
-    # beach bar near the pier root, on the sand
-    for k in range(60):
-        a = to_bay + math.pi / 2 * (1 if k % 2 else -1)
-        bx, by = x - math.cos(to_bay) * 14 + math.cos(a) * (25 + k * 4), y - math.sin(to_bay) * 14 + math.sin(a) * (25 + k * 4)
-        if put("beach_bar", bx, by, math.degrees(to_bay), min_h=0.6, slack=2.0):
-            beach_bar_done = True
-            break
-    log(f"harbour: pier at ({x:.0f}, {y:.0f}), {nb} boats at anchor, beach bar {beach_bar_done}")
-
-    # ------------------------------------------------------------------ life in the village (content R10, R11) ---
-    # villagers on the streets, the plaza, the pier and the beach; boats pulled up on the sand with fishermen;
-    # chickens and washing lines in the yards; more cars on the streets
-    lr = random.Random(4713)
-    beached = []
-    n_ppl = n_boat = n_chk = n_wash = n_car = 0
-
-    def villager(px, py, yaw=None, walk=None):
-        nonlocal n_ppl
-        nm = ("person_walk" if (walk if walk is not None else lr.random() < 0.5) else "person_stand")
-        if nm in meshes and H(px, py) > 0.05:
-            place(nm, px, py, lr.uniform(0, 360) if yaw is None else yaw, z=H(px, py) - 0.02, scale=lr.uniform(0.92, 1.08))
-            n_ppl += 1
-
-    # streets: a walker every ~25 m on average, along the street direction
-    for st in lay["streets"]:
-        for k in range(1, len(st) - 1):
-            if lr.random() < 0.16:
-                (ax_, ay_), (bx_, by_) = st[k - 1], st[k + 1]
-                dirn = math.degrees(math.atan2(by_ - ay_, bx_ - ax_)) + lr.choice((0, 180))
-                off = lr.uniform(-2.5, 2.5)
-                sx_, sy_ = st[k]
-                nx_, ny_ = -(by_ - ay_), bx_ - ax_
-                ln = math.hypot(nx_, ny_) or 1.0
-                villager(sx_ + nx_ / ln * off, sy_ + ny_ / ln * off, dirn, True)
-    # plaza: groups standing together and a few crossing
-    for g in range(6):
-        a_ = lr.uniform(0, 2 * math.pi)
-        gx_, gy_ = VX + math.cos(a_) * lr.uniform(6, 24), VY + math.sin(a_) * lr.uniform(6, 24)
-        for m_ in range(lr.randint(2, 4)):
-            b_ = lr.uniform(0, 2 * math.pi)
-            px_, py_ = gx_ + math.cos(b_) * 0.8, gy_ + math.sin(b_) * 0.8
-            villager(px_, py_, math.degrees(b_) + 180, False)                 # facing the group's middle
-    for _ in range(8):
-        a_ = lr.uniform(0, 2 * math.pi)
-        villager(VX + math.cos(a_) * lr.uniform(3, 28), VY + math.sin(a_) * lr.uniform(3, 28), None, True)
-    # anglers and strollers on the pier
-    for k in range(1, 5):
-        px_, py_ = x + math.cos(to_bay) * (k * 17 - 8), y + math.sin(to_bay) * (k * 17 - 8)
-        side = 1.0 if k % 2 else -1.0
-        px_ += math.cos(to_bay + math.pi / 2) * side
-        py_ += math.sin(to_bay + math.pi / 2) * side
-        if "person_stand" in meshes:
-            place("person_stand", px_, py_, math.degrees(to_bay + (math.pi / 2 if side > 0 else -math.pi / 2)), z=1.4)
-            n_ppl += 1
-    # fishing boats pulled up on the beach on both sides of the pier, bow on the sand, a fisherman at some
-    for k in range(14):
-        a_ = to_bay + math.pi / 2 * (1 if k % 2 else -1)
-        bx_, by_ = x - math.cos(to_bay) * 6 + math.cos(a_) * (30 + (k // 2) * 22 + lr.uniform(-5, 5)), \
-            y - math.sin(to_bay) * 6 + math.sin(a_) * (30 + (k // 2) * 22 + lr.uniform(-5, 5))
-        # slide along the shore normal until the boat lies on the wet sand just above the water
-        for _ in range(60):
-            hh = H(bx_, by_)
-            if 0.15 < hh < 0.7:
-                break
-            st_ = 1.0 if hh <= 0.15 else -1.0                 # in the water: move inland, too high: towards the sea
-            bx_ -= math.cos(to_bay) * st_
-            by_ -= math.sin(to_bay) * st_
-        if not 0.15 < H(bx_, by_) < 0.7 or not free(bx_, by_, 4.5):
-            continue
-        nm = lr.choice(["boat_fishing", "boat_fishing", "boat_dinghy"])
-        if nm not in meshes:
-            continue
-        yw = math.degrees(to_bay) + 180 + lr.uniform(-25, 25)          # bow up the beach
-        over_, cust_ = [], [0.6] * 9
-        for i_, sm in enumerate(meshes[nm].static_materials):
-            slot = str(sm.material_slot_name).split(".")[0]
-            if slot in VARIANTS:
-                over_.append((i_, MV(slot)))
-                cust_[VAR_IDX[slot]:VAR_IDX[slot] + 3] = list(lr.choice(VARIANTS[slot]))
-        # instanced like the other props (the spawned actors did not show up in the game)
-        inst(meshes[nm], (bx_ * 100, by_ * 100, (H(bx_, by_) + 0.85) * 100), yw, (1.0, 1.0, 1.0), over_, folder="Places/Village",
-             pitch=lr.uniform(2, 5), roll=lr.uniform(-9, 9), custom=cust_)
-        occupied.append((bx_, by_, 4.5))
-        beached.append([round(bx_, 1), round(by_, 1), round(yw, 0)])
-        n_boat += 1
-        if lr.random() < 0.5:
-            villager(bx_ + math.cos(to_bay + 1.2) * 2.6, by_ + math.sin(to_bay + 1.2) * 2.6, yw + 90, False)
-    # beach strollers
-    for _ in range(10):
-        a_ = to_bay + math.pi / 2 * lr.choice((1, -1))
-        d_ = lr.uniform(25, 260)
-        px_, py_ = x - math.cos(to_bay) * 10 + math.cos(a_) * d_, y - math.sin(to_bay) * 10 + math.sin(a_) * d_
-        for _ in range(40):
-            if 0.3 < H(px_, py_) < 1.5:
-                break
-            px_ -= math.cos(to_bay) * (1.0 if H(px_, py_) <= 0.3 else -1.0)
-            py_ -= math.sin(to_bay) * (1.0 if H(px_, py_) <= 0.3 else -1.0)
-        if 0.3 < H(px_, py_) < 1.5:
-            villager(px_, py_, math.degrees(a_) + lr.choice((0, 180)), True)
-    # yards: chickens, washing lines, cars on the street side
-    for lot in lots:
-        if lr.random() > 0.55:
-            continue
-        yawr = math.radians(lot["yaw"])
-        fx, fy = math.cos(yawr), math.sin(yawr)
-        if lr.random() < 0.35 and "chicken" in meshes:
-            cxp, cyp = lot["x"] - fx * 9 + lr.uniform(-3, 3), lot["y"] - fy * 9 + lr.uniform(-3, 3)
-            for _ in range(lr.randint(3, 7)):
-                qx, qy = cxp + lr.uniform(-2.5, 2.5), cyp + lr.uniform(-2.5, 2.5)
-                place("chicken", qx, qy, lr.uniform(0, 360), z=H(qx, qy) - 0.01)
-                n_chk += 1
-        if lr.random() < 0.3 and "laundry_line" in meshes:
-            wx_, wy_ = lot["x"] - fx * 8 + fy * 4, lot["y"] - fy * 8 - fx * 4
-            if free(wx_, wy_, 2.5):
-                place("laundry_line", wx_, wy_, lot["yaw"] + lr.uniform(-20, 20), z=H(wx_, wy_) - 0.05)
-                n_wash += 1
-        if lr.random() < 0.25 and "car" in meshes:
-            cxp, cyp = lot["x"] + fx * 11 + fy * lr.uniform(-6, 6), lot["y"] + fy * 11 - fx * lr.uniform(-6, 6)
-            if free(cxp, cyp, 2.6):
-                place("car", cxp, cyp, lot["yaw"] + 90 + lr.choice((0, 180)), z=H(cxp, cyp))
-                occupied.append((cxp, cyp, 2.6))
-                n_car += 1
-        if lr.random() < 0.3:
-            villager(lot["x"] + fx * 7 + lr.uniform(-2, 2), lot["y"] + fy * 7 + lr.uniform(-2, 2))
-    log(f"village life: {n_ppl} people, {n_boat} beached boats, {n_chk} chickens, {n_wash} washing lines, {n_car} extra cars")
-    json.dump(beached, open(os.path.join(tools_out, "beached_boats.json"), "w"))       # for the photo of the boats
+    village.harbour(kitc, x, y, to_bay)
 
     # waterfall: terrain (basin, brook, channel above the lip) from Tools/make_island.py, water meshes fitted to it by
     # Tools/build_waterfall.py (origin = the POI at sea level, world axes)
@@ -977,54 +799,7 @@ def build(ctx):
                 c_.set_editor_property("cast_shadow", False)
                 c_.set_editor_property("translucency_sort_priority", 3)
                 a.set_folder_path("Places/Waterfall")
-        # boulders: along the shore of the pool, on both banks of the brook and of the channel above the lip
-        rocks_ = [v_ for k_, v_ in sorted(wmesh.items()) if "Rock" in k_]
-        n_rock = 0
-        if rocks_ and "boulder_material" in ctx:
-            rr = random.Random(77)
-            m_rock = ctx["boulder_material"]()
-
-            def boulder(x_, y_, size_):
-                inst(rr.choice(rocks_), (x_ * 100, y_ * 100, (H(x_, y_) + 0.12 * size_) * 100), rr.uniform(0, 360), (size_, size_, size_ * rr.uniform(0.75, 1.0)),
-                     ((0, m_rock),), folder="Places/Waterfall", pitch=rr.uniform(-15, 15), roll=rr.uniform(-15, 15))
-
-            # pool: groups of 1 to 5 stones with uneven gaps, some half in the water, now and then a big one
-            # (one stone every few metres looked like the edging of a flower bed)
-            t_ = rr.uniform(0, 0.3)
-            while t_ < 2 * math.pi:
-                r_ = 4.0
-                while r_ < 22:
-                    qn, qa = 17.0 + r_ * math.cos(t_), r_ * math.sin(t_)
-                    if H(e0x + nx_ * qn - ny_ * qa, e0y + ny_ * qn + nx_ * qa) > pool_z - 0.15:
-                        break
-                    r_ += 0.25
-                if r_ < 22:
-                    big = rr.random() < 0.28
-                    for g_ in range(rr.choice((1, 2, 2, 3, 4, 5))):
-                        r2, t2 = r_ + rr.uniform(-1.9, 1.5), t_ + rr.uniform(-1.5, 1.5) / r_
-                        qn, qa = 17.0 + r2 * math.cos(t2), r2 * math.sin(t2)
-                        boulder(e0x + nx_ * qn - ny_ * qa, e0y + ny_ * qn + nx_ * qa,
-                                rr.uniform(1.1, 1.9) if big and g_ == 0 else rr.choice((0.2, 0.3, 0.4, 0.55, 0.8)))
-                        n_rock += 1
-                t_ += rr.choice((0.12, 0.2, 0.3, 0.5, 0.75))
-            (sx_, sy_), (s2x, s2y) = wf["top_stream"][16][:2], wf["top_stream"][13][:2]
-            for k_ in range(16):
-                f_ = rr.uniform(-0.15, 0.45)
-                boulder(sx_ + (s2x - sx_) * f_ + rr.uniform(-2.6, 2.6), sy_ + (s2y - sy_) * f_ + rr.uniform(-2.6, 2.6), rr.choice((0.4, 0.6, 0.8, 1.1, 1.4)))
-                n_rock += 1
-            for pts_, lo_, hi_ in ((wf["brook"][2:], 1.4, 3.4), (wf["top_stream"][2:17], 1.8, 4.0)):
-                for side_ in (-1, 1):
-                    k_ = rr.randint(0, 2)
-                    while k_ < len(pts_) - 1:
-                        (x0_, y0_), (x1_, y1_) = pts_[k_][:2], pts_[k_ + 1][:2]
-                        d_ = math.hypot(x1_ - x0_, y1_ - y0_) or 1.0
-                        for _g in range(rr.choice((1, 2, 3, 4))):
-                            o_, f_ = side_ * rr.uniform(lo_, hi_), rr.uniform(-0.6, 0.9)
-                            boulder(x0_ + (x1_ - x0_) * f_ - (y1_ - y0_) / d_ * o_, y0_ + (y1_ - y0_) * f_ + (x1_ - x0_) / d_ * o_,
-                                    rr.choice((0.18, 0.25, 0.35, 0.5, 0.7, 1.0)))
-                            n_rock += 1
-                        k_ += rr.choice((1, 2, 3, 5))
-        log(f"waterfall: {n_rock} boulders")
+        # rocks of the cliff, the pool and the brook: Content/Python/rocks.py (stage rocks)
         log(f"waterfall: {len(wmesh)} meshes, lip {wf['lip_z']:.1f} m, pool {pool_z:.1f} m, brook {len(wf['brook'])} points")
         # no trees in the basin, the brook and the channel, and a free view down the valley
         keep.append(((e0x + nx_ * 18, e0y + ny_ * 18), (24, 21, nrm_)))
@@ -1041,10 +816,13 @@ def build(ctx):
     # lighthouse
     lh = meta["pois"].get("lighthouse")
     if lh:
+        meshes["lighthouse"] = landmarks.load(["egg_lighthouse"]).get("egg_lighthouse") or meshes.get("lighthouse")
         place("lighthouse", lh["pos"][0], lh["pos"][1], 0, z=H(lh["pos"][0], lh["pos"][1]) - 0.2, variant=False, label="Lighthouse")
-        place("house_cottage", lh["pos"][0] - 14, lh["pos"][1] - 10, 200, label="LighthouseKeeper")
+        hx_, hy_ = lh["pos"][0] - 14, lh["pos"][1] - 10
+        village.put(kitc, "house_cottage", hx_, hy_, H(hx_, hy_), 200, (0.66, 0.64, 0.56, 0.30, 0.075, 0.045, 0.07, 0.13, 0.26))
     try:
         keep += build_eggs(ctx, H, place, rp, log) or []
+        dress_eggs(H, meta, inst, batches, log)
     except Exception:  # noqa: BLE001
         import traceback
         log("eggs FAILED: " + traceback.format_exc())
