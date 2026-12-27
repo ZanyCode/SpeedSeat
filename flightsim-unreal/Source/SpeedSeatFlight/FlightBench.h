@@ -25,7 +25,7 @@ public:
 	struct FResult
 	{
 		int32 Scene = 0, Preset = 0, Frames = 0;
-		double Time = 0, Fps = 0, Low = 0, Worst = 0, Game = 0, Render = 0, Rhi = 0, Gpu = 0, Draws = 0, Tris = 0, Way = 0;
+		double Time = 0, Fps = 0, Low = 0, Worst = 0, Game = 0, Render = 0, Rhi = 0, Gpu = 0, Draws = 0, Tris = 0, Way = 0, Percent = 0;
 	};
 
 	/** This run is a benchmark. */

@@ -9,6 +9,11 @@
 #include "HAL/IConsoleManager.h"
 #include "Math/RandomStream.h"
 #include "Misc/FileHelper.h"
+#include "HAL/FileManager.h"
+#include "HAL/PlatformMisc.h"
+#include "Misc/Crc.h"
+#include "Serialization/MemoryReader.h"
+#include "Serialization/MemoryWriter.h"
 #include "Misc/Paths.h"
 #include "Modules/ModuleManager.h"
 #include "IImageWrapper.h"
@@ -31,9 +36,12 @@ namespace
 		const float A = Hash2(Xi, Yi, S), B = Hash2(Xi + 1, Yi, S), C = Hash2(Xi, Yi + 1, S), D = Hash2(Xi + 1, Yi + 1, S);
 		return FMath::Lerp(FMath::Lerp(A, B, Sx), FMath::Lerp(C, D, Sx), Sy);
 	}
+
+	int16 Quant(float V) { return int16(FMath::RoundToInt(FMath::Clamp(V, -1.f, 1.f) * 32767.f)); }
 }
 
 double AIslandScatter::LastBuildSeconds = 0;
+bool AIslandScatter::bLastBaked = false;
 
 AIslandScatter::AIslandScatter()
 {
@@ -114,6 +122,142 @@ void AIslandScatter::Tick(float DeltaSeconds)
 	}
 }
 
+void AIslandScatter::TraceLayer(int32 L, int32 Attempts, int32 NumMeshes, TArray<FPlant>& Out) const
+{
+	const FScatterLayer& Layer = ScatterLayers[L];
+	const UWorld* W = GetWorld();
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(IslandScatter), false, this);
+	FRandomStream Rng(Seed * 31 + L * 7919);
+	for (int32 i = 0; i < Attempts; ++i)
+	{
+		const float Xm = (Rng.FRand() - 0.5f) * ExtentM;
+		const float Ym = (Rng.FRand() - 0.5f) * ExtentM;
+		const FVector P(Xm * 100.f, Ym * 100.f, 0.f);
+		const float Z = Layer.ZoneMap >= 0 ? FMath::Pow(SampleZone(Layer.ZoneMap, Layer.ZoneChannel, P), Layer.ZonePower) : 1.f;
+		if (Rng.FRand() >= Z) continue;
+		if (Layer.Clumping > 0.f)
+		{
+			const float N = 0.65f * ValueNoise(Xm / Layer.NoiseScaleM, Ym / Layer.NoiseScaleM, Seed + L)
+				+ 0.35f * ValueNoise(Xm / Layer.NoiseScaleM * 3.f, Ym / Layer.NoiseScaleM * 3.f, Seed + L + 99);
+			if (N < Layer.Clumping * Rng.FRand()) continue;
+		}
+		if (InKeepOut(P)) continue;
+
+		FHitResult Hit;
+		if (!W->LineTraceSingleByChannel(Hit, P + FVector(0, 0, 90000), P - FVector(0, 0, 20000), ECC_Visibility, Params)) continue;
+		const AActor* A = Hit.GetActor();
+		if (A && (A->ActorHasTag(TEXT("Runway")) || A->ActorHasTag(TEXT("NoScatter")) || A->ActorHasTag(TEXT("Ocean")) || A == this)) continue;
+		if (Hit.GetComponent() && Hit.GetComponent()->IsA<UHierarchicalInstancedStaticMeshComponent>()) continue;
+		const float Hm = Hit.ImpactPoint.Z / 100.f;
+		if (Hm < Layer.MinHeightM || Hm > Layer.MaxHeightM) continue;
+		if (Hm < 0.2f && !Layer.bAllowInWater) continue;
+		const float Slope = FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(Hit.ImpactNormal.Z, -1.0, 1.0)));
+		if (Slope > Layer.MaxSlopeDeg || Slope < Layer.MinSlopeDeg) continue;
+
+		FVector Up = FMath::Lerp(FVector::UpVector, FVector(Hit.ImpactNormal), Layer.AlignToNormal).GetSafeNormal();
+		if (Layer.RandomTiltDeg > 0.f)
+		{
+			const float Tilt = FMath::DegreesToRadians(Layer.RandomTiltDeg * Rng.FRand());
+			const float Az = Rng.FRand() * 2.f * PI;
+			Up = (Up + FVector(FMath::Cos(Az), FMath::Sin(Az), 0) * FMath::Tan(Tilt)).GetSafeNormal();
+		}
+		const FQuat Align = FQuat::FindBetweenNormals(FVector::UpVector, Up);
+		const FQuat Yaw(FVector::UpVector, Rng.FRand() * 2.f * PI);
+		const float S = FMath::Lerp(Layer.ScaleMin, Layer.ScaleMax, Rng.FRand());
+		const FVector Loc = Hit.ImpactPoint - Up * Layer.SinkCm - GetActorLocation();
+		const int32 Which = Rng.RandHelper(NumMeshes);
+		// only here, after all the dice: no other plant of the island moves
+		if (AJeepCourse::KeepsClear(Hit.ImpactPoint, Layer.CullDistanceM >= 500.f)) continue;
+		const FQuat4f Q(Align * Yaw);
+		FPlant& O = Out.AddDefaulted_GetRef();
+		O.Pos = FVector3f(Loc);
+		O.Rot[0] = Quant(Q.X); O.Rot[1] = Quant(Q.Y); O.Rot[2] = Quant(Q.Z); O.Rot[3] = Quant(Q.W);
+		O.Scale = S;
+		O.Attempt = i;
+		O.Mesh = Which;
+	}
+}
+
+// ---- plants placed beforehand: -bakescatter writes Content/Data/scatter.bin (ssf.py package does it), which saves the traces at the start
+
+FString AIslandScatter::BakePath() { return FPaths::Combine(FPaths::ProjectContentDir(), TEXT("Data"), TEXT("scatter.bin")); }
+
+uint32 AIslandScatter::RulesCrc() const
+{
+	FString Rules = FString::Printf(TEXT("v1 %d %.2f"), Seed, ExtentM);
+	for (const FScatterLayer& L : ScatterLayers)
+	{
+		FString T;
+		FScatterLayer::StaticStruct()->ExportText(T, &L, nullptr, nullptr, PPF_None, nullptr);
+		Rules += T;
+	}
+	for (const FVector& V : KeepOutCentres) Rules += V.ToString();
+	for (const FVector& V : KeepOutHalfSizeYaw) Rules += V.ToString();
+	uint32 Crc = FCrc::StrCrc32(*Rules);
+	for (const FZoneImage& Z : Zones) Crc = FCrc::MemCrc32(Z.Rgba.GetData(), Z.Rgba.Num(), Crc);
+	return Crc;
+}
+
+void AIslandScatter::SaveBaked()
+{
+	TArray<uint8> Bytes;
+	FMemoryWriter W(Bytes);
+	uint32 Crc = RulesCrc();
+	int32 Num = Baked.Num();
+	W << Crc << Num;
+	for (TArray<FPlant>& P : Baked) { int32 N = P.Num(); W << N; W.Serialize(P.GetData(), int64(N) * sizeof(FPlant)); }
+	const bool bOk = FFileHelper::SaveArrayToFile(Bytes, *BakePath());
+	UE_LOG(LogTemp, Display, TEXT("IslandScatter: baked %.1f MB into %s: %s"), Bytes.Num() / 1048576.0, *BakePath(), bOk ? TEXT("ok") : TEXT("FAILED"));
+}
+
+bool AIslandScatter::LoadBaked()
+{
+	Baked.Reset();
+	TArray<uint8> Bytes;
+	if (!FFileHelper::LoadFileToArray(Bytes, *BakePath(), FILEREAD_Silent)) return false;
+#if WITH_EDITOR
+	// the map was built again since then
+	const FDateTime Map = IFileManager::Get().GetTimeStamp(*FPaths::Combine(FPaths::ProjectContentDir(), TEXT("Maps/Island.umap")));
+	if (Map > IFileManager::Get().GetTimeStamp(*BakePath())) return false;
+#endif
+	FMemoryReader R(Bytes);
+	uint32 Crc = 0;
+	int32 Num = 0;
+	R << Crc << Num;
+	if (Crc != RulesCrc() || Num != ScatterLayers.Num()) { UE_LOG(LogTemp, Display, TEXT("IslandScatter: scatter.bin is for other rules")); return false; }
+	Baked.SetNum(Num);
+	int32 Total = 0;
+	for (TArray<FPlant>& P : Baked)
+	{
+		int32 N = 0;
+		R << N;
+		if (N < 0 || int64(N) * int64(sizeof(FPlant)) > R.TotalSize() - R.Tell()) { Baked.Reset(); return false; }
+		P.SetNumUninitialized(N);
+		R.Serialize(P.GetData(), int64(N) * sizeof(FPlant));
+		Total += N;
+	}
+	// is the ground still where it was? A few hundred plants, spread over all layers
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(IslandScatter), false, this);
+	int32 Tested = 0, Wrong = 0, Next = 0, Seen = 0;
+	for (int32 L = 0; L < Num; ++L)
+	{
+		for (int32 i = Next - Seen; i < Baked[L].Num(); i += FMath::Max(1, Total / 400))
+		{
+			const FPlant& P = Baked[L][i];
+			const FVector Up = FQuat(P.Rot[0], P.Rot[1], P.Rot[2], P.Rot[3]).GetNormalized().GetUpVector();
+			const FVector G = FVector(P.Pos) + Up * ScatterLayers[L].SinkCm + GetActorLocation();
+			FHitResult Hit;
+			++Tested;
+			if (!GetWorld()->LineTraceSingleByChannel(Hit, FVector(G.X, G.Y, 90000), FVector(G.X, G.Y, -20000), ECC_Visibility, Params) || FMath::Abs(Hit.ImpactPoint.Z - G.Z) > 5.f) ++Wrong;
+			Next = Seen + i + FMath::Max(1, Total / 400);
+		}
+		Seen += Baked[L].Num();
+	}
+	// (a rock placed by an earlier layer may lie on a tested point later on, never at this moment)
+	if (Wrong * 100 > Tested) { UE_LOG(LogTemp, Warning, TEXT("IslandScatter: scatter.bin does not fit the island (%d of %d)"), Wrong, Tested); Baked.Reset(); return false; }
+	return true;
+}
+
 void AIslandScatter::Rebuild()
 {
 	const double T0 = FPlatformTime::Seconds();
@@ -141,8 +285,11 @@ void AIslandScatter::Rebuild()
 	FParse::Value(FCommandLine::Get(), TEXT("scatternearcull="), NearCull);
 	int32 NearTotal = 0;
 
-	UWorld* W = GetWorld();
-	FCollisionQueryParams Params(SCENE_QUERY_STAT(IslandScatter), false, this);
+	const bool bBake = FParse::Param(FCommandLine::Get(), TEXT("bakescatter"));
+	if (bBake) Density = DensityByQuality[4];
+	const bool bBaked = !bBake && !FParse::Param(FCommandLine::Get(), TEXT("nobakedscatter")) && LoadBaked();
+	if (bBake) { Baked.Reset(); Baked.SetNum(ScatterLayers.Num()); }
+	const double T1 = FPlatformTime::Seconds();
 	int32 Total = 0;
 
 	for (int32 L = 0; L < ScatterLayers.Num(); ++L)
@@ -187,53 +334,19 @@ void AIslandScatter::Rebuild()
 		TArray<UHierarchicalInstancedStaticMeshComponent*> Hism;
 		for (UStaticMesh* M : Meshes) Hism.Add(MakeComponent(M, LayerCull));
 
-		FRandomStream Rng(Seed * 31 + L * 7919);
-		const double AreaKm2 = ExtentM * ExtentM / 1e6;
-		const int32 Attempts = int32(Layer.DensityPerKm2 * Density * AreaKm2);
+		// attempts are always made in the same order: a lower density is the beginning of a higher one
+		const int32 Attempts = int32(Layer.DensityPerKm2 * Density * ExtentM * ExtentM / 1e6);
+		TArray<FPlant> Traced;
+		if (!bBaked) TraceLayer(L, Attempts, Meshes.Num(), Traced);
+		const TArray<FPlant>& Plants = bBaked ? Baked[L] : Traced;
 		TArray<TArray<FTransform>> PerMesh;
 		PerMesh.SetNum(Hism.Num());
-		for (int32 i = 0; i < Attempts; ++i)
+		for (const FPlant& P : Plants)
 		{
-			const float Xm = (Rng.FRand() - 0.5f) * ExtentM;
-			const float Ym = (Rng.FRand() - 0.5f) * ExtentM;
-			const FVector P(Xm * 100.f, Ym * 100.f, 0.f);
-			const float Z = Layer.ZoneMap >= 0 ? FMath::Pow(SampleZone(Layer.ZoneMap, Layer.ZoneChannel, P), Layer.ZonePower) : 1.f;
-			if (Rng.FRand() >= Z) continue;
-			if (Layer.Clumping > 0.f)
-			{
-				const float N = 0.65f * ValueNoise(Xm / Layer.NoiseScaleM, Ym / Layer.NoiseScaleM, Seed + L)
-					+ 0.35f * ValueNoise(Xm / Layer.NoiseScaleM * 3.f, Ym / Layer.NoiseScaleM * 3.f, Seed + L + 99);
-				if (N < Layer.Clumping * Rng.FRand()) continue;
-			}
-			if (InKeepOut(P)) continue;
-
-			FHitResult Hit;
-			if (!W->LineTraceSingleByChannel(Hit, P + FVector(0, 0, 90000), P - FVector(0, 0, 20000), ECC_Visibility, Params)) continue;
-			const AActor* A = Hit.GetActor();
-			if (A && (A->ActorHasTag(TEXT("Runway")) || A->ActorHasTag(TEXT("NoScatter")) || A->ActorHasTag(TEXT("Ocean")) || A == this)) continue;
-			if (Hit.GetComponent() && Hit.GetComponent()->IsA<UHierarchicalInstancedStaticMeshComponent>()) continue;
-			const float Hm = Hit.ImpactPoint.Z / 100.f;
-			if (Hm < Layer.MinHeightM || Hm > Layer.MaxHeightM) continue;
-			if (Hm < 0.2f && !Layer.bAllowInWater) continue;
-			const float Slope = FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(Hit.ImpactNormal.Z, -1.0, 1.0)));
-			if (Slope > Layer.MaxSlopeDeg || Slope < Layer.MinSlopeDeg) continue;
-
-			FVector Up = FMath::Lerp(FVector::UpVector, FVector(Hit.ImpactNormal), Layer.AlignToNormal).GetSafeNormal();
-			if (Layer.RandomTiltDeg > 0.f)
-			{
-				const float Tilt = FMath::DegreesToRadians(Layer.RandomTiltDeg * Rng.FRand());
-				const float Az = Rng.FRand() * 2.f * PI;
-				Up = (Up + FVector(FMath::Cos(Az), FMath::Sin(Az), 0) * FMath::Tan(Tilt)).GetSafeNormal();
-			}
-			const FQuat Align = FQuat::FindBetweenNormals(FVector::UpVector, Up);
-			const FQuat Yaw(FVector::UpVector, Rng.FRand() * 2.f * PI);
-			const float S = FMath::Lerp(Layer.ScaleMin, Layer.ScaleMax, Rng.FRand());
-			const FVector Loc = Hit.ImpactPoint - Up * Layer.SinkCm - GetActorLocation();
-			const int32 Which = Rng.RandHelper(Hism.Num());
-			// only here, after all the dice: no other plant of the island moves
-			if (AJeepCourse::KeepsClear(Hit.ImpactPoint, Layer.CullDistanceM >= 500.f)) continue;
-			PerMesh[Which].Add(FTransform(Align * Yaw, Loc, FVector(S)));
+			if (int32(P.Attempt) >= Attempts) break;
+			PerMesh[FMath::Min<int32>(P.Mesh, Hism.Num() - 1)].Add(FTransform(FQuat(P.Rot[0], P.Rot[1], P.Rot[2], P.Rot[3]).GetNormalized(), FVector(P.Pos), FVector(P.Scale)));
 		}
+		if (bBake) Baked[L] = MoveTemp(Traced);
 		int32 LayerCount = 0;
 		for (int32 m = 0; m < Hism.Num(); ++m)
 		{
@@ -255,8 +368,15 @@ void AIslandScatter::Rebuild()
 		Total += LayerCount;
 		UE_LOG(LogTemp, Log, TEXT("IslandScatter: layer %s: %d"), *Layer.Name, LayerCount);
 	}
+	if (bBake)
+	{
+		SaveBaked();
+		FPlatformMisc::RequestExit(false);
+	}
+	Baked.Empty();
 	FFlightObstacles::PlantsChanged();
+	bLastBaked = bBaked;
 	LastBuildSeconds = FPlatformTime::Seconds() - T0;
-	UE_LOG(LogTemp, Display, TEXT("IslandScatter: %d instances (foliage quality %d, density %.2f, cull %.2f, %d only near, near cull %.2f, %.2f s)"), Total, BuiltQuality, Density, CullScale, NearTotal, NearCull,
-		FPlatformTime::Seconds() - T0);
+	UE_LOG(LogTemp, Display, TEXT("IslandScatter: %d instances (foliage quality %d, density %.2f, cull %.2f, %d only near, near cull %.2f, %s, %.2f s of it reading %.2f s)"), Total, BuiltQuality, Density, CullScale, NearTotal, NearCull,
+		bBaked ? TEXT("baked") : TEXT("traced"), LastBuildSeconds, T1 - T0);
 }

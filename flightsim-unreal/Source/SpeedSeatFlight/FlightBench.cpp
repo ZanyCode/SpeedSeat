@@ -12,6 +12,7 @@
 #include "Misc/FileHelper.h"
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
+#include "ProfilingDebugging/MiscTrace.h"
 #include "RenderCore.h"
 #include "RenderTimer.h"
 #include "RHI.h"
@@ -119,6 +120,7 @@ void FFlightBench::Close()
 	R.Preset = Preset;
 	R.Frames = Times.Num();
 	R.Way = WayM;
+	R.Percent = FFlightGraphics::GetResolutionScale();
 	for (double* V : { &R.Game, &R.Render, &R.Rhi, &R.Gpu, &R.Draws, &R.Tris }) *V /= N;
 	R.Fps = N / FMath::Max(R.Time, 1e-6);
 	// 1 % low: the average of the slowest hundredth of the frames
@@ -151,6 +153,8 @@ bool FFlightBench::Frame(double Real)
 	const FScene& S = Scenes[Index];
 	if (SceneTime > S.Settle)
 	{
+		// a region per scene for Unreal Insights (-trace=...)
+		if (Times.Num() == 0) TRACE_BEGIN_REGION(*FString::Printf(TEXT("%s %s"), PresetName(Preset), *S.Name));
 		Times.Add(float(Real));
 		Sum.Time += Real;
 		Sum.Game += FPlatformTime::ToMilliseconds(GGameThreadTime);
@@ -161,6 +165,7 @@ bool FFlightBench::Frame(double Real)
 		Sum.Tris += GNumPrimitivesDrawnRHI[0];
 	}
 	if (SceneTime < S.Settle + S.Seconds) return false;
+	TRACE_END_REGION(*FString::Printf(TEXT("%s %s"), PresetName(Preset), *S.Name));
 	Close();
 	Times.Reset();
 	Sum = FResult();
@@ -271,15 +276,15 @@ void FFlightBench::Write(bool bComplete) const
 	if (GEngine && GEngine->GameViewport && GEngine->GameViewport->Viewport) Win = GEngine->GameViewport->Viewport->GetSizeXY();
 	FDisplayMetrics Dm;
 	FDisplayMetrics::RebuildDisplayMetrics(Dm);
-	T += FString::Printf(TEXT("Auflösung:      Spiel %d x %d, gerechnet mit %.0f %%; Bildschirm %d x %d\n\n"), Win.X, Win.Y, FFlightGraphics::GetResolutionScale(), Dm.PrimaryDisplayWidth, Dm.PrimaryDisplayHeight);
+	T += FString::Printf(TEXT("Auflösung:      Spiel %d x %d; Bildschirm %d x %d\n\n"), Win.X, Win.Y, Dm.PrimaryDisplayWidth, Dm.PrimaryDisplayHeight);
 
 	T += FString::Printf(TEXT("Ladezeit vom Start des Programms bis zum ersten Bild im Spiel: %.1f s\n"), FirstFrame);
-	T += FString::Printf(TEXT("  davon bis die Insel geladen ist %.1f s, Aufbau (Pflanzen, Strecke, ...) %.1f s, erste Bilder %.1f s; Pflanzen setzen %.2f s\n"), LevelLoaded, Started - LevelLoaded, FirstFrame - Started, AIslandScatter::LastBuildSeconds);
+	T += FString::Printf(TEXT("  davon bis die Insel geladen ist %.1f s, Aufbau (Pflanzen, Strecke, ...) %.1f s, erste Bilder %.1f s; Pflanzen setzen %.2f s (%s)\n"), LevelLoaded, Started - LevelLoaded, FirstFrame - Started, AIslandScatter::LastBuildSeconds, AIslandScatter::bLastBaked ? TEXT("aus der Datei") : TEXT("berechnet"));
 	T += FString::Printf(TEXT("Ruckler in den ersten %.0f s: %d Bilder über 50 ms, %d über 100 ms, %d über 250 ms, das längste %.0f ms nach %.1f s\n"), FirstMinute, Over50, Over100, Over250, FirstMinuteWorst * 1000.0, FirstMinuteWorstAt);
 
 	for (int32 P = 0; P < 5; ++P)
 	{
-		double Time = 0, Frames = 0, Slowest = 1e9;
+		double Time = 0, Frames = 0, Slowest = 1e9, Percent = 0;
 		FString Lines;
 		for (const FResult& R : Results)
 		{
@@ -290,10 +295,11 @@ void FFlightBench::Write(bool bComplete) const
 			Lines += TEXT("\n");
 			Time += R.Time;
 			Frames += R.Frames;
+			Percent = R.Percent;
 			Slowest = FMath::Min(Slowest, R.Fps);
 		}
 		if (Frames <= 0) continue;
-		T += FString::Printf(TEXT("\nEinstellung %s: im Mittel %.1f Bilder je Sekunde, langsamste Szene %.1f\n"), PresetName(P), Frames / Time, Slowest);
+		T += FString::Printf(TEXT("\nEinstellung %s, gerechnet mit %.0f %% der Auflösung: im Mittel %.1f Bilder je Sekunde, langsamste Szene %.1f\n"), PresetName(P), Percent, Frames / Time, Slowest);
 		T += FString::Printf(TEXT("%-18s %7s %7s %8s %7s %7s %7s %7s %9s %9s\n"), TEXT("Szene"), TEXT("fps"), TEXT("1%-low"), TEXT("max ms"), TEXT("Spiel"), TEXT("Render"), TEXT("RHI"), TEXT("GPU"), TEXT("Aufrufe"), TEXT("Tsd.Drei"));
 		T += Lines;
 	}

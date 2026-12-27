@@ -11,6 +11,9 @@ DerivedDataCache/
 Content/*
 !Content/Python/
 !Content/Data/
+# written by ssf.py package (IslandScatter.cpp)
+Content/Data/scatter.bin
+!Content/Splash/
 # assets added by hand and from Fab, stored through Git LFS (README.md, "Assets")
 !Content/Added/
 !Content/Fab/

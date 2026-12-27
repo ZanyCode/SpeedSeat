@@ -442,13 +442,15 @@ def cmd_package(a):
 
     def go():
         # where the plants stand is worked out here once instead of at every start of the game (IslandScatter.cpp)
-        if ubt("SpeedSeatFlightEditor", "Development") == 0:
-            baked = os.path.join(PROJECT, "Content", "Data", "scatter.bin")
-            with contextlib.suppress(OSError):
-                os.remove(baked)
-            subprocess.run([EDITOR, UPROJECT, "/Game/Maps/Island", "-game", "-bakescatter", "-nullrhi", "-nosound", "-nonet", "-nomenu", "-telemetryport=20999", "-unattended", "-nosplash",
-                            f"-userdir={os.path.join(WORK, 'user', AGENT)}\\", f"-abslog={os.path.join(WORK, 'bakescatter.log')}"], creationflags=NOWIN, timeout=1500)
-            print("[ssf] plants", f"baked, {os.path.getsize(baked) / 1e6:.0f} MB" if os.path.exists(baked) else "NOT baked (the game places them at the start), see bakescatter.log")
+        if ubt("SpeedSeatFlightEditor", "Development"):
+            print("[ssf] not packaged, the code does not compile")      # at once: everybody else is waiting
+            return 1
+        baked = os.path.join(PROJECT, "Content", "Data", "scatter.bin")
+        with contextlib.suppress(OSError):
+            os.remove(baked)
+        subprocess.run([EDITOR, UPROJECT, "/Game/Maps/Island", "-game", "-bakescatter", "-nullrhi", "-nosound", "-nonet", "-nomenu", "-telemetryport=20999", "-unattended", "-nosplash",
+                        f"-userdir={os.path.join(WORK, 'user', AGENT)}\\", f"-abslog={os.path.join(WORK, 'bakescatter.log')}"], creationflags=NOWIN, timeout=1500)
+        print("[ssf] plants", f"baked, {os.path.getsize(baked) / 1e6:.0f} MB" if os.path.exists(baked) else "NOT baked (the game places them at the start), see bakescatter.log")
         log = os.path.join(WORK, "package.log")
         with open(log, "w") as f:
             rc = subprocess.run([os.path.join(UE, r"Engine\Build\BatchFiles\RunUAT.bat"), "BuildCookRun", f"-project={UPROJECT}", "-noP4", "-unattended", "-utf8output", "-platform=Win64",
@@ -476,6 +478,14 @@ def cmd_run(a):
     return rc
 
 
+def gpu_clocks(path):
+    """what the graphics card really did meanwhile: load, clock, temperature, twice a second (stop with .terminate())"""
+    try:
+        return subprocess.Popen(["nvidia-smi", "--query-gpu=timestamp,utilization.gpu,clocks.gr,clocks.mem,pstate,power.draw,temperature.gpu", "--format=csv", "-lms", "500", "-f", path], creationflags=NOWIN)
+    except OSError:
+        return None
+
+
 def cmd_bench(a):
     """what Benchmark.bat does on the laptop, here without a window"""
     out = os.path.abspath(a.out)
@@ -485,7 +495,15 @@ def cmd_bench(a):
         os.remove(result)
     a.dx11 = not a.dx12
     extra = ["-bench", f"-benchfile={result}"] + ([f"-benchonly={a.only}"] if a.only else []) + a.extra
-    rc = job(f"bench gfx{a.gfx}{' ' + a.only if a.only else ''}", "perf", lambda: start_game(a, extra, os.path.join(out, "bench.log"), 1200), True)
+
+    def go():
+        smi = gpu_clocks(os.path.join(out, "gpu.csv"))
+        try:
+            return start_game(a, extra, os.path.join(out, "bench.log"), 1200)
+        finally:
+            if smi:
+                smi.terminate()
+    rc = job(f"bench gfx{a.gfx}{' ' + a.only if a.only else ''}", "perf", go, True)
     print(open(result, encoding="utf-8-sig").read() if os.path.exists(result) else "[ssf] no result")
     return rc
 

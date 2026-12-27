@@ -44,7 +44,8 @@ struct FScatterLayer
 
 /**
  * Places vegetation and rocks over the island at load time (deterministic seed), driven by the
- * zone maps from Tools/make_island.py (Content/Data/zones_a.png, zones_b.png).
+ * zone maps from Tools/make_island.py (Content/Data/zones_a.png, zones_b.png). A packaged game finds the places
+ * in Content/Data/scatter.bin (-bakescatter); if that does not fit the island it traces them as the editor build does.
  * Density follows the graphics preset (sg.FoliageQuality): "Niedrig" stays light for old
  * laptops, "Kino" is not capped.
  */
@@ -70,6 +71,7 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Scatter") void Rebuild();
 	/** How long the last Rebuild took (for FlightBench). */
 	static double LastBuildSeconds;
+	static bool bLastBaked;
 	/** Zone weight 0..1 at a world position (cm). */
 	float SampleZone(int32 Map, int32 Channel, const FVector& PosUe) const;
 
@@ -78,6 +80,15 @@ private:
 	int32 BuiltQuality = -1;
 	struct FZoneImage { int32 W = 0, H = 0; TArray<uint8> Rgba; };
 	FZoneImage Zones[2];
+	/** One plant as it is kept in Content/Data/scatter.bin. */
+	struct FPlant { FVector3f Pos; int16 Rot[4]; float Scale; uint32 Attempt : 24; uint32 Mesh : 8; };
+	static_assert(sizeof(FPlant) == 28);
+	TArray<TArray<FPlant>> Baked;      // per layer, only while Rebuild runs
+	void TraceLayer(int32 Layer, int32 Attempts, int32 NumMeshes, TArray<FPlant>& Out) const;
+	static FString BakePath();
+	uint32 RulesCrc() const;
+	void SaveBaked();
+	bool LoadBaked();
 	bool LoadZones();
 	bool InKeepOut(const FVector& PosUe) const;
 	static int32 FoliageQuality();
