@@ -171,10 +171,13 @@
    "size": 1.0
   },
   "linen": {
-   "D": "Downloads/polyhaven/rough_linen/rough_linen_diff_1k.jpg",
-   "N": "Downloads/polyhaven/rough_linen/rough_linen_nor_gl_1k.jpg",
-   "R": "Downloads/polyhaven/rough_linen/rough_linen_arm_1k.jpg",
-   "size": 0.6
+   "D": "Tools/out/textures/landmarks/small/rough_linen_diff_1k.jpg",
+   "N": "Tools/out/textures/landmarks/small/rough_linen_nor_gl_1k.jpg",
+   "R": "Tools/out/textures/landmarks/small/rough_linen_arm_1k.jpg",
+   "size": 0.6,
+   "D_from": "rough_linen/rough_linen_diff_1k.jpg",
+   "N_from": "rough_linen/rough_linen_nor_gl_1k.jpg",
+   "R_from": "rough_linen/rough_linen_arm_1k.jpg"
   },
   "chest": {
    "D": "Downloads/polyhaven/treasure_chest/textures/treasure_chest_diff_1k.jpg",
@@ -198,6 +201,24 @@
    "D": "Downloads/polyhaven/wooden_barrels_01/textures/wooden_barrels_01_barrel02_diff_1k.jpg",
    "N": "Downloads/polyhaven/wooden_barrels_01/textures/wooden_barrels_01_barrel02_nor_gl_1k.jpg",
    "R": "Downloads/polyhaven/wooden_barrels_01/textures/wooden_barrels_01_barrel02_arm_1k.jpg",
+   "size": 1.0
+  },
+  "ship_fittings": {
+   "D": "Tools/out/textures/landmarks/T_LmAtlas_ship_fittings_D.png",
+   "N": "Tools/out/textures/landmarks/T_LmAtlas_ship_fittings_N.png",
+   "R": "Tools/out/textures/landmarks/T_LmAtlas_ship_fittings_R.png",
+   "size": 1.0
+  },
+  "camp_props": {
+   "D": "Tools/out/textures/landmarks/T_LmAtlas_camp_props_D.png",
+   "N": "Tools/out/textures/landmarks/T_LmAtlas_camp_props_N.png",
+   "R": "Tools/out/textures/landmarks/T_LmAtlas_camp_props_R.png",
+   "size": 1.0
+  },
+  "sleeper": {
+   "D": "Tools/out/textures/landmarks/T_LmAtlas_sleeper_D.png",
+   "N": "Tools/out/textures/landmarks/T_LmAtlas_sleeper_N.png",
+   "R": "Tools/out/textures/landmarks/T_LmAtlas_sleeper_R.png",
    "size": 1.0
   }
  },
@@ -957,6 +978,65 @@
    ],
    "rough": 0.35,
    "metal": 0.8
+  },
+  "M_ShipFittings": {
+   "set": "ship_fittings",
+   "tint": [
+    1,
+    1,
+    1
+   ],
+   "sea": 1,
+   "two": 1
+  },
+  "M_CampProps": {
+   "set": "camp_props",
+   "tint": [
+    1,
+    1,
+    1
+   ]
+  },
+  "M_Sleeper": {
+   "set": "sleeper",
+   "tint": [
+    1,
+    1,
+    1
+   ]
+  },
+  "M_LetterFace": {
+   "set": "plaster",
+   "size": 6,
+   "tint": [
+    3.4,
+    3.3,
+    3.1
+   ],
+   "desat": 0.9,
+   "macro": 0.08,
+   "growth": [
+    0.5,
+    0.48,
+    0.42
+   ],
+   "rough": 0.9
+  },
+  "M_LetterSide": {
+   "set": "plaster",
+   "size": 4,
+   "tint": [
+    0.9,
+    0.87,
+    0.8
+   ],
+   "desat": 0.6,
+   "macro": 0.3,
+   "growth": [
+    0.12,
+    0.12,
+    0.07
+   ]
   }
  },
  "eggs": {
@@ -1197,6 +1277,171 @@
    "rough": 0.08,
    "macro": 0.1,
    "sea": 0.35
+  }
+ },
+ "atlases": {
+  "M_ShipFittings": {
+   "mesh": "egg_galleon",
+   "set": "ship_fittings",
+   "mat": {
+    "sea": 1,
+    "two": 1
+   },
+   "tiles": {
+    "M_PinnaceAft": [
+     0,
+     0,
+     1024,
+     1024
+    ],
+    "M_PinnaceDetails": [
+     1024,
+     0,
+     1024,
+     1024
+    ],
+    "M_PinnaceSails": [
+     0,
+     1024,
+     1024,
+     1024
+    ],
+    "M_PinnaceInterior": [
+     1024,
+     1024,
+     512,
+     512
+    ],
+    "M_JollyRoger": [
+     1536,
+     1024,
+     512,
+     512
+    ],
+    "M_BoatWood": [
+     1024,
+     1536,
+     512,
+     512
+    ],
+    "M_GunIron": [
+     1536,
+     1536,
+     512,
+     512
+    ]
+   }
+  },
+  "M_CampProps": {
+   "mesh": "egg_pirate_camp",
+   "set": "camp_props",
+   "mat": {},
+   "tiles": {
+    "M_CampChest": [
+     0,
+     0,
+     1024,
+     1024
+    ],
+    "M_CampCannon": [
+     1024,
+     0,
+     1024,
+     1024
+    ],
+    "M_CampBarrel": [
+     0,
+     1024,
+     1024,
+     1024
+    ],
+    "M_CampBarrelB": [
+     1024,
+     1024,
+     512,
+     512
+    ],
+    "M_CampStone": [
+     1536,
+     1024,
+     512,
+     512
+    ],
+    "M_CampChar": [
+     1024,
+     1536,
+     256,
+     256
+    ],
+    "M_GunIron": [
+     1536,
+     1536,
+     512,
+     512
+    ],
+    "M_BoatWood": [
+     1280,
+     1536,
+     256,
+     256
+    ],
+    "M_ThroneGold": [
+     1024,
+     1792,
+     512,
+     256
+    ]
+   }
+  },
+  "M_Sleeper": {
+   "mesh": "egg_hammock",
+   "set": "sleeper",
+   "size": 1024,
+   "mat": {},
+   "tiles": {
+    "M_PilotShirt": [
+     0,
+     0,
+     512,
+     512
+    ],
+    "M_PilotTrousers": [
+     512,
+     0,
+     512,
+     512
+    ],
+    "M_StrawHat": [
+     0,
+     512,
+     512,
+     512
+    ],
+    "M_BoatWood": [
+     512,
+     512,
+     512,
+     256
+    ],
+    "M_PilotSkin": [
+     512,
+     768,
+     128,
+     256
+    ],
+    "M_LetterPaint": [
+     640,
+     768,
+     128,
+     256
+    ],
+    "M_KrakenPupil": [
+     768,
+     768,
+     256,
+     256
+    ]
+   }
   }
  }
 }

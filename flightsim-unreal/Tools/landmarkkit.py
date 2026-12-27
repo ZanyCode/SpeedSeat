@@ -5,6 +5,7 @@ material (Content/Python/landmarks.py) needs, white = nothing special:
     R = ambient occlusion, G = 1 - growth (moss, algae), B = 1 - wear (bare edges, dirt streaks)
 Signed distance shapes (numpy) become meshes through surface nets, so stone heads and beasts have no visible joints.
 """
+import json
 import math
 import os
 
@@ -350,6 +351,7 @@ class LM:
             bpy.ops.object.join()
         ob = bpy.context.view_layer.objects.active
         ob.name = ob.data.name = self.name
+        to_atlas(ob.data, self.name)
         merge_slots(ob.data)
         tris = sum(len(p.vertices) - 2 for p in ob.data.polygons)
         STATS[self.name] = {"tris": tris, "slots": [m.name for m in ob.data.materials]}
@@ -367,6 +369,31 @@ class LM:
         print(f"LM {self.name}: {tris} tris, slots {STATS[self.name]['slots']}", flush=True)
         self.objs = []
         return tris
+
+
+def to_atlas(me, name):
+    """slots that share an atlas (Tools/landmark_materials.json): UVs into their tile, one material for all"""
+    J = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "landmark_materials.json"), encoding="utf-8"))
+    uv = me.uv_layers.active.data
+    for at, a in J["atlases"].items():
+        if a["mesh"] != name:
+            continue
+        n = a.get("size", 2048)
+        for slot, (x, y, w, h) in a["tiles"].items():
+            ids = [i for i, m in enumerate(me.materials) if m.name.split(".")[0] == slot]
+            loops = [li for p in me.polygons if p.material_index in ids for li in p.loop_indices]
+            if not loops:
+                continue
+            lo = [min(uv[li].uv[k] for li in loops) for k in (0, 1)]
+            hi = [max(uv[li].uv[k] for li in loops) for k in (0, 1)]
+            fit = min(lo) < -0.01 or max(hi) > 1.01        # a tiling surface: its whole range goes into the tile
+            if fit and J["slots"][slot].get("set"):
+                print(f"  {name} {slot}: {hi[0] - lo[0]:.1f} x {hi[1] - lo[1]:.1f} m fitted into its tile")
+            for li in loops:
+                q = [(uv[li].uv[k] - lo[k]) / max(hi[k] - lo[k], 1e-6) * 0.96 + 0.02 if fit else uv[li].uv[k] for k in (0, 1)]
+                uv[li].uv = ((x + q[0] * w) / n, 1 - (y + (1 - q[1]) * h) / n)
+            for i in ids:
+                me.materials[i] = mat(at)
 
 
 def merge_slots(me):

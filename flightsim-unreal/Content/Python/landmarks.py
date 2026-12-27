@@ -44,12 +44,17 @@ def texture(rel, kind, size):
         t.automated = t.replace_existing = t.save = True
         AT.import_asset_tasks([t])
         a = unreal.load_asset(full)
+        if kind == "D":                          # the import takes pale textures for normal maps
+            a.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_DEFAULT)
+            a.set_editor_property("lod_group", unreal.TextureGroup.TEXTUREGROUP_WORLD)
+            a.set_editor_property("flip_green_channel", False)
         if kind == "N":
             a.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_NORMALMAP)
             a.set_editor_property("flip_green_channel", True)
             a.set_editor_property("lod_group", unreal.TextureGroup.TEXTUREGROUP_WORLD_NORMAL_MAP)
         if kind == "R":
             a.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_MASKS)
+            a.set_editor_property("lod_group", unreal.TextureGroup.TEXTUREGROUP_WORLD)
         a.set_editor_property("srgb", kind == "D")
         a.set_editor_property("max_texture_size", size)
         EAL.save_loaded_asset(a)

@@ -1245,6 +1245,44 @@ def circle_disc(r, h, n=8):
     return v, [tuple(range(n))[::-1], tuple(range(n, 2 * n))] + [(k, (k + 1) % n, (k + 1) % n + n, k + n) for k in range(n)]
 
 
+def letters():
+    """SPEEDSEAT on the volcano: nine single letters, 17 m high (placed larger), 5 m deep, white faces, grey sides, each on its own footing; faces -X"""
+    m = LM("egg_letters")
+    H, gap, y = 17.0, 3.0, 0.0
+    parts = []
+    for ch in "SPEEDSEAT":
+        cu = bpy.data.curves.new("t", "FONT")
+        cu.body, cu.size, cu.extrude, cu.offset, cu.resolution_u = ch, 24.0, 2.5, 0.75, 4
+        t = bpy.data.objects.new("t", cu)
+        bpy.context.collection.objects.link(t)
+        bpy.context.view_layer.update()
+        me = bpy.data.meshes.new_from_object(t.evaluated_get(bpy.context.evaluated_depsgraph_get()))
+        P = [x.co.copy() for x in me.vertices]
+        x0, x1, z0, z1 = min(p.x for p in P), max(p.x for p in P), min(p.y for p in P), max(p.y for p in P)
+        k = H / (z1 - z0)
+        w = (x1 - x0) * k
+        V = [(-p.z, -(y + (p.x - x0) * k), (p.y - z0) * k + 1.5) for p in P]
+        front = [tuple(q.vertices) for q in me.polygons if q.normal.z > 0.9]
+        side = [tuple(q.vertices) for q in me.polygons if q.normal.z <= 0.9]
+        parts.append((V, front, side, y, w))
+        y += w + gap
+        bpy.data.objects.remove(t, do_unlink=True)
+    mid = (y - gap) / 2
+
+    def streak(c, n):
+        return max(0, 0.18 - (c.z - 1.5) * 0.02) + 0.25 * max(0, nz(c.x, c.y, c.z * 0.15, 0.5)), 0.0
+    for V, front, side, y0, w in parts:
+        V = [(a, b + mid, c) for a, b, c in V]
+        m.obj(V, front, "M_LetterFace", sharp=20)
+        m.obj(V, side, "M_LetterSide", sharp=40, col=streak)
+        m.add(box(-3.4, 3.4, mid - y0 - w - 0.6, mid - y0 + 0.6, -9.0, 1.5), "M_LetterSide", sharp=20, col=streak)
+        for f in (0.22, 0.78):                          # struts behind
+            yy = mid - y0 - w * f
+            m.tube([(2.4, yy, 12.0), (8.5, yy, -3.0)], 0.28, "M_LhIron", n=6)
+    print("LETTERS width", y - gap)
+    m.export(OUT, 9000, ao=3.0)
+
+
 def f1():
     """Formula 1 car in the hangar, 5.6 x 2.0 m: sculpted body with undercut side pods, floor, wings of several elements, halo, slicks"""
     m = LM("egg_f1")

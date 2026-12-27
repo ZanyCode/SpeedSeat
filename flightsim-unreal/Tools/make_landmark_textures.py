@@ -254,6 +254,35 @@ def _small_list():
     return sorted({s[c + "_from"] for s in J["sets"].values() for c in "DNR" if c + "_from" in s})
 
 
+def atlas():
+    """several surfaces of one mesh in one texture (fewer draw calls); tint, saturation and roughness of the slot are baked in"""
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    J = json.load(open(os.path.join(root, "Tools", "landmark_materials.json"), encoding="utf-8"))
+    for name, a in J["atlases"].items():
+        n = a.get("size", 2048)
+        im = {"D": np.zeros((n, n, 3)), "N": np.zeros((n, n, 3)) + (128, 128, 255), "R": np.zeros((n, n, 3)) + (255, 200, 0)}
+        for slot, (x, y, w, h) in a["tiles"].items():
+            s = J["slots"][slot]
+            t = J["sets"].get(s.get("set"), {})
+            rd = lambda c: np.asarray(Image.open(os.path.join(root, t[c])).convert("RGB").resize((w, h), Image.LANCZOS), float)      # noqa: E731,B023
+            c = np.ones((h, w, 3))
+            if "D" in t:
+                c = rd("D") / 255
+                c = np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
+            c = c + (c @ [0.3, 0.59, 0.11])[..., None] * s.get("desat", 0) - c * s.get("desat", 0)
+            c = np.clip(c * s.get("tint", [1, 1, 1]), 0, 1)
+            sl = (slice(y, y + h), slice(x, x + w))
+            im["D"][sl] = np.where(c <= 0.0031308, c * 12.92, 1.055 * c ** (1 / 2.4) - 0.055) * 255
+            if "N" in t:
+                im["N"][sl] = rd("N")
+            r = rd("R") if "R" in t else np.zeros((h, w, 3)) + (255, 255, 255 * s.get("metal", 0))
+            r[..., 1] *= s.get("rough", 1.0 if t else 0.6)
+            im["R"][sl] = r
+        for c, v in im.items():
+            Image.fromarray(np.clip(v, 0, 255).astype(np.uint8)).save(os.path.join(OUT, f"T_LmAtlas_{a['set']}_{c}.png"))
+        print("atlas", name, flush=True)
+
+
 if __name__ == "__main__":
-    for nm in sys.argv[1:] or ["kraken", "jolly", "cross", "electra", "small"]:
+    for nm in sys.argv[1:] or ["kraken", "jolly", "cross", "electra", "small", "atlas"]:
         globals()[nm]()
