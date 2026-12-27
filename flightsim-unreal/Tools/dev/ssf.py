@@ -637,6 +637,8 @@ def gpu_clocks(path):
 
 def cmd_bench(a):
     """what Benchmark.bat does on the laptop, here without a window"""
+    if a.vars and not a.only:
+        sys.exit("[ssf] --vars measures every view again for each variable, over 20 minutes in which nobody else can work: add --only <view>, e.g. --only Lagune")
     out = os.path.abspath(a.out)
     os.makedirs(out, exist_ok=True)
     result = os.path.join(out, "Benchmark-Ergebnis.txt")
