@@ -7,6 +7,7 @@
 
 class UStaticMesh;
 class UStaticMeshComponent;
+class UInstancedStaticMeshComponent;
 
 /**
  * The 30 cm model plane (Tools/build_modelplane.py). Broken parts fall off, bounce and stay where they land. Without its
@@ -26,10 +27,13 @@ public:
 	void Animate(float Dt, const FFlightModel& M, bool bOnboard);
 	/** After Animate. VelUe / OmegaUe: motion of the plane (cm/s, rad/s, UE world axes). Ground: height query in the model's frame. */
 	void UpdateDamage(float Dt, const FAirframeDamage& D, const FVector& VelUe, const FVector& OmegaUe, const TFunctionRef<FGroundSample(const FVector& Ned)>& Ground);
+	/** Grass, straw and pebbles at true size on the ground around the plane, and the tail on the ground while it stands. After Animate. */
+	void Surround(float Dt, float Speed, const TFunctionRef<FGroundSample(const FVector& Ned)>& Ground);
 	/** Puts everything back together. */
 	void Repair();
 
 private:
+	void LoadMeshes();
 	UPROPERTY() TArray<TObjectPtr<UStaticMesh>> Meshes;
 	UPROPERTY(Transient) TArray<TObjectPtr<UStaticMeshComponent>> Parts;
 	/** What can come off; all pivots sit at the CG, the parts hang on them. */
@@ -38,7 +42,10 @@ private:
 	struct FDebris { bool bLoose = false, bRest = false; FVector Pos = FVector::ZeroVector, Vel = FVector::ZeroVector, Spin = FVector::ZeroVector; FQuat Rot = FQuat::Identity; };
 	FDebris Debris[NumPieces];
 	bool bTouched = false;                 // something is bent or off
-	float PropAngle = 0.f;
+	float PropAngle = 0.f, DiscAngle = 0.f, Sit = 0.f;
+	UPROPERTY(Transient) TArray<TObjectPtr<UInstancedStaticMeshComponent>> Litter;
+	TArray<FIntPoint> Cells;               // which square of the world each instance lies on
+	int32 NextCell = 0;
 	/** Surfaces follow the stick with the speed of small servos. */
 	float Pitch = 0.f, Roll = 0.f, Yaw = 0.f;
 };

@@ -27,9 +27,9 @@ import make_modelplane_textures as skin      # noqa: E402
 # Colour, roughness, metal: they travel in the vertex colours and the second UV, one material draws all of them (build_level.py, import_modelplane)
 LOOKS = {
     "Dark": ((0.018, 0.018, 0.020), 0.50, 0), "Tire": ((0.022, 0.021, 0.020), 0.88, 0), "Steel": ((0.58, 0.57, 0.55), 0.28, 1), "Bell": ((0.10, 0.12, 0.17), 0.30, 1),
-    "Copper": ((0.55, 0.20, 0.07), 0.35, 1), "Prop": ((0.72, 0.17, 0.015), 0.30, 0), "Band": ((0.36, 0.215, 0.105), 0.60, 0), "Wood": ((0.46, 0.27, 0.12), 0.7, 0),
+    "Copper": ((0.30, 0.105, 0.035), 0.6, 0), "Prop": ((0.72, 0.17, 0.015), 0.30, 0), "Band": ((0.36, 0.215, 0.105), 0.60, 0), "Wood": ((0.46, 0.27, 0.12), 0.7, 0),
     "Red": ((0.45, 0.012, 0.007), 0.35, 0), "WireR": ((0.50, 0.02, 0.012), 0.45, 0), "WireY": ((0.65, 0.38, 0.02), 0.45, 0), "White": ((0.62, 0.61, 0.57), 0.55, 0),
-    "Servo": ((0.022, 0.050, 0.145), 0.32, 0), "Shrink": ((0.10, 0.012, 0.012), 0.35, 0), "Skin": ((0.50, 0.27, 0.16), 0.6, 0), "Cap": ((0.22, 0.10, 0.045), 0.7, 0),
+    "Servo": ((0.022, 0.050, 0.145), 0.32, 0), "Shrink": ((0.10, 0.012, 0.012), 0.35, 0), "Skin": ((0.50, 0.27, 0.16), 0.6, 0), "Cap": ((0.16, 0.070, 0.030), 0.6, 0), "Scarf": ((0.60, 0.58, 0.52), 0.8, 0), "Jacket": ((0.20, 0.125, 0.06), 0.75, 0), "Lens": ((0.10, 0.16, 0.18), 0.08, 0),
 }
 NORMALS = {}
 MATS = {}
@@ -225,10 +225,29 @@ for v in bm.verts:
 air.append(obj("Canopy", bm, "M_MpCanopy", 60))
 rim = [(CX + .0207 * math.cos(a), .0106 * math.sin(a), 0) for a in (2 * math.pi * k / 36 for k in range(37))]
 air.append(tube("Rim", [(x, y, CZ + .0002 - low(x)) for x, y, _ in rim], 0.00055, "Red", 6))
-air.append(ball("Pilot", (0.0385, 0, 0.0218), 0.0031, "Skin", 1.12))
-air.append(ball("Cap", (0.0381, 0, 0.0226), 0.0033, "Cap", 0.92))
-air.append(tube("Goggles", [(0.0405, -.0022, .0224), (0.0416, 0, .0224), (0.0405, .0022, .0224)], 0.0008, "Dark", 8))
-air.append(ball("Chest", (0.0375, 0, 0.0165), 0.0056, "Cap", 0.55))
+
+
+def blob(name, c, size, m, tilt=0.0):
+    bm = bmesh.new()
+    bmesh.ops.create_uvsphere(bm, u_segments=18, v_segments=12, radius=1)
+    bm.transform(Matrix.Translation(c) @ Matrix.Rotation(tilt, 4, "Y") @ Matrix.Diagonal((*size, 1)))
+    return obj(name, bm, m, 80)
+
+
+# the pilot, carved from foam and painted: shoulders, scarf, face with nose and chin, leather cap with ear flaps, goggles
+PX_, PZ_ = 0.0380, 0.0222
+air.append(blob("Shoulders", (PX_ - .001, 0, PZ_ - .0062), (.0030, .0064, .0032), "Jacket"))
+air.append(tube("Scarf", [(PX_ + .0024 * math.cos(a), .0024 * math.sin(a), PZ_ - .0031 + .0003 * math.sin(2 * a)) for a in (2 * math.pi * k / 16 for k in range(17))], .0009, "Scarf", 8))
+air.append(tube("ScarfEnd", [(PX_ - .002, .0012, PZ_ - .0031), (PX_ - .0050, .0022, PZ_ - .0028), (PX_ - .0082, .0020, PZ_ - .0036)], [.0009, .0012, .0008], "Scarf", 8))
+air.append(blob("Face", (PX_ + .0003, 0, PZ_), (.0026, .0023, .0031), "Skin"))
+air.append(blob("Chin", (PX_ + .0015, 0, PZ_ - .0021), (.0012, .0012, .0009), "Skin"))
+air.append(blob("Nose", (PX_ + .0030, 0, PZ_ - .0003), (.0008, .0006, .0009), "Skin", .3))
+air.append(blob("Cap", (PX_ - .0004, 0, PZ_ + .0008), (.0029, .0026, .0028), "Cap"))
+for s in (1, -1):
+    air.append(blob("Flap", (PX_ - .0002, s * .0022, PZ_ - .0011), (.0011, .0005, .0017), "Cap"))
+    air.append(tube("Goggle", [(PX_ + .0024, s * .0011, PZ_ + .0008), (PX_ + .0032, s * .0012, PZ_ + .0008)], [.0010, .0009], "Dark", 12))
+    air.append(tube("GoggleLens", [(PX_ + .00315, s * .0012, PZ_ + .0008), (PX_ + .0033, s * .0012, PZ_ + .0008)], .0007, "Lens", 12))
+air.append(tube("Strap2", [(PX_ - .0004 + .0030 * math.cos(a), .0027 * math.sin(a), PZ_ + .0009) for a in (2 * math.pi * k / 20 for k in range(21))], .00035, "Dark", 6))
 # motor: mount with screws, turning bell with slots, copper inside, collar and the rubber ring that holds the propeller
 air.append(tube("Mount", [(0.0750, 0, 0), (0.0762, 0, 0)], 0.0074, "Steel", 24))
 air.append(tube("Stator", [(0.0762, 0, 0), (0.0796, 0, 0)], 0.0058, "Copper", 18))
@@ -255,7 +274,14 @@ for k in range(25):
     c, s = math.cos(a), math.sin(a)
     strap.append((w * math.copysign(abs(c) ** .55, c), (t + b) / 2 + (t - b) / 2 * math.copysign(abs(s) ** .55, s)))
 air.append(obj("Strap", loft([[(.0530 + dx, y * CM * k, z * CM * k) for y, z in strap[:-1]] for dx, k in ((-.0036, 1.0), (-.0036, 1.05), (.0036, 1.05), (.0036, 1.0))], False), "Dark", 40))
-air.append(box("Buckle", (0.053, 0.0146, 0.0035), (0.0085, 0.0010, 0.0050), "Steel"))
+# buckle: a bent wire frame the strap runs through and back, its end sewn with light thread
+by = body(5.3)[0] * CM * 1.05
+air.append(tube("Buckle", [(.0530 + dx, by + .0008, .0035 + dz) for dx, dz in ((-.0046, -.0018), (-.0046, .0018), (.0046, .0018), (.0046, -.0018), (-.0046, -.0018), (-.0046, 0))], .00055, "Steel", 8))
+air.append(tube("BuckleBar", [(.0484, by + .0010, .0035), (.0576, by + .0010, .0035)], .0005, "Steel", 8))
+air.append(box("StrapEnd", (.0530, by + .0004, -.0035), (.0070, .0009, .0125), "Dark"))
+for k in range(7):
+    for x_, z_, w_, h_ in ((-.0026 + .00087 * k, -.0015, .0006, .00025), (-.0026 + .00087 * k, -.0085, .0006, .00025), (-.0028, -.0020 - .0009 * k, .00025, .0006), (.0028, -.0020 - .0009 * k, .00025, .0006)):
+        air.append(box("Stitch", (.0530 + x_, by + .00088, z_), (w_, .0002, h_), "White"))
 # aerial: tube with the bare end of the wire
 air.append(tube("Antenna", [(-0.050, 0.004, 0.014), (-0.055, 0.0044, 0.0205), (-0.062, 0.005, 0.0258), (-0.070, 0.006, 0.0302), (-0.078, 0.007, 0.034)], 0.0006, "White", 8))
 air.append(tube("Antenna", [(-0.078, 0.007, 0.034), (-0.090, 0.008, 0.0375)], 0.00025, "Dark", 5))
@@ -268,7 +294,7 @@ def wing_at(y):
     if a > 13.2:
         u = (a - 13.2) / 1.8
         r = math.sqrt(max(1 - u * u, 0.0))
-        le, te = 0.2 + 2.8 * (0.35 + 0.65 * r), 0.2 - 2.8 * (0.35 + 0.65 * r)
+        le, te = 0.2 + 2.8 * (0.14 + 0.86 * r), 0.2 - 2.8 * (0.14 + 0.86 * r)
     return le * CM, te * CM
 
 
@@ -282,7 +308,7 @@ def wing_section(y, f0=0.0, f1=1.0):
 
 for sgn in (1, -1):
     wing = pieces["WingL" if sgn > 0 else "WingR"]
-    for ys, f1 in (((0, 2.5, 5.45), 1.0), ((5.45, 8, 10.5, 13.05), HINGE - 0.012), ((13.05, 13.6, 14.2, 14.7, 15.0), 1.0)):
+    for ys, f1 in (((0, 2.5, 5.45), 1.0), ((5.45, 8, 10.5, 13.05), HINGE - 0.012), ((13.05, 13.3, 13.6, 13.9, 14.15, 14.4, 14.6, 14.76, 14.88, 14.96, 15.0), 1.0)):
         (air if ys[0] == 0 else wing).append(obj("Wing", loft([wing_section(sgn * y, 0.0, f1) for y in ys]), "skin:wing", 50))
     # aileron, hinged on the top skin
     y0, y1 = 5.6, 12.9
@@ -317,15 +343,16 @@ def on_wing(x, y, up=0.0):
 # rubber bands from peg to peg, crossed and straight, lying on the wing
 PEG = ((0.0355, 0.0125), (-0.0315, 0.0120))
 for y0, y1, lift in ((.0158, -.0158, .0004), (-.0158, .0158, .0011), (.0172, .0150, .0004), (-.0172, -.0150, .0004), (.0150, -.0172, .0004)):
-    pts = [(PEG[0][0] + .0008, y0, PEG[0][1] - .0010), (PEG[0][0] + .0010, y0, PEG[0][1] + .0010)]
-    for k in range(19):
-        x = .0305 - .0575 * k / 18
+    # a stretched band: straight from the peg to the front edge, then pressed into the foam, round the peg at both ends
+    pts = [(PEG[0][0] - .0012, y0, PEG[0][1] - .0014), (PEG[0][0] + .0006, y0, PEG[0][1] - .0019), (PEG[0][0] + .0019, y0, PEG[0][1] - .0002), (PEG[0][0] + .0014, y0, PEG[0][1] + .0016)]
+    for k in range(29):
+        x = .0299 - .0560 * (.5 - .5 * math.cos(math.pi * k / 28))
         y = y0 + (y1 - y0) * (PEG[0][0] - x) / (PEG[0][0] - PEG[1][0])
-        z = on_wing(x, y, lift + .0002)
+        z = on_wing(x, y, lift * .8)
         if z:
             pts.append((x, y, z))
-    pts += [(PEG[1][0] - .0010, y1, PEG[1][1] + .0010), (PEG[1][0] - .0008, y1, PEG[1][1] - .0010)]
-    air.append(tube("Band", pts, 0.00075, "Band", 6))
+    pts += [(PEG[1][0] - .0014, y1, PEG[1][1] + .0016), (PEG[1][0] - .0019, y1, PEG[1][1] - .0002), (PEG[1][0] - .0006, y1, PEG[1][1] - .0019), (PEG[1][0] + .0012, y1, PEG[1][1] - .0014)]
+    air.append(tube("Band", pts, 0.00062, "Band", 8))
 for x, z in PEG:
     air.append(tube("Peg", [(x, -0.0195, z), (x, -0.0190, z), (x, 0.0190, z), (x, 0.0195, z)], [.0009, .0013, .0013, .0009], "Wood", 12))
 
@@ -335,13 +362,13 @@ TZ = 0.0085
 
 def tail(y, f0, f1):
     a = abs(y) / 5.2
-    r = math.sqrt(max(1 - a**4, 0.02))
+    r = math.sqrt(max(1 - a**6, 0.01))
     le, te = (-10.6 - 0.8 * a) * CM, (-14.6 + 0.25 * (1 - r)) * CM
-    le = te + (le - te) * (0.4 + 0.6 * r)
+    le = te + (le - te) * (0.22 + 0.78 * r)
     return slab(le, te, 0.045, TZ, y * CM, f0, f1, camber=0.0)
 
 
-ys = (-5.2, -4.8, -4, -2, 0, 2, 4, 4.8, 5.2)
+ys = (-5.2, -5.17, -5.1, -5.0, -4.85, -4.65, -4.4, -4, -2, 0, 2, 4, 4.4, 4.65, 4.85, 5.0, 5.1, 5.17, 5.2)
 pieces["Tail"].append(obj("Stab", loft([tail(y, 0.0, 0.62) for y in ys]), "skin:stab", 50))
 el = obj("Elevator", loft([tail(y, 0.645, 1.0) for y in ys]), "skin:stab", 50)
 parts["Elevator"] = {"hinge": [-0.106 - 0.63 * 0.040, 0, TZ]}
@@ -468,6 +495,101 @@ def bake(ob):
 
 
 disc.hide_render = True
+
+# ------------------------------------------------------------------ ground around the model ---
+# What lies and grows there at true size, 24 cm squares that UToyRig lays around the plane. Vertex colour, alpha = height / 10 cm.
+import random      # noqa: E402
+
+MATS["M_MpLitter"] = MATS["M_MpParts"].copy()
+MATS["M_MpLitter"].name = "M_MpLitter"
+STRAW, GREEN, DEAD, STONE = (.42, .33, .15), (.13, .19, .045), (.20, .105, .045), (.23, .20, .165)
+
+
+litters = []
+
+
+def litter(name, make, seed):
+    rnd, faces = random.Random(seed), []
+    make(rnd, faces)
+    bm = bmesh.new()
+    lay = bm.loops.layers.float_color.new("Col")
+    for pts, c in faces:
+        f = bm.faces.new([bm.verts.new(p) for p in pts])
+        f.smooth = True
+        for lp in f.loops:
+            lp[lay] = (*c, min(1, max(0, lp.vert.co.z / .10)))
+    me = bpy.data.meshes.new(name)
+    bm.to_mesh(me)
+    bm.free()
+    me.materials.append(MATS["M_MpLitter"])
+    o = bpy.data.objects.new(name, me)
+    o.hide_render = True
+    bpy.context.collection.objects.link(o)
+    litters.append(o)
+
+
+def shade(rnd, c, k=.35):
+    v, w = 1 + rnd.uniform(-k, k), rnd.uniform(-.08, .08)
+    return (c[0] * v * (1 + w), c[1] * v, c[2] * v * (1 - w))
+
+
+def grass(rnd, out):
+    for _ in range(5):
+        cx, cy = rnd.uniform(-.11, .11), rnd.uniform(-.11, .11)
+        for _ in range(rnd.randint(7, 12)):
+            a, h, w = rnd.uniform(0, 2 * math.pi), rnd.uniform(.015, .058), rnd.uniform(.0004, .0009)
+            x, y, lean = cx + rnd.gauss(0, .009), cy + rnd.gauss(0, .009), rnd.uniform(.1, .9) * h
+            u, s_ = (math.cos(a), math.sin(a)), (-math.sin(a) * w, math.cos(a) * w)
+            c = shade(rnd, GREEN if rnd.random() < .45 else STRAW)
+            q = [(x, y, -.004), (x + u[0] * lean * .3, y + u[1] * lean * .3, h * .62), (x + u[0] * lean, y + u[1] * lean, h * .92)]
+            d = tuple(v * .45 for v in c)
+            out.append(([(q[0][0] - s_[0], q[0][1] - s_[1], q[0][2]), (q[0][0] + s_[0], q[0][1] + s_[1], q[0][2]), (q[1][0] + s_[0] * .8, q[1][1] + s_[1] * .8, q[1][2]), (q[1][0] - s_[0] * .8, q[1][1] - s_[1] * .8, q[1][2])], tuple((v + e) / 2 for v, e in zip(c, d))))
+            out.append(([(q[1][0] - s_[0] * .8, q[1][1] - s_[1] * .8, q[1][2]), (q[1][0] + s_[0] * .8, q[1][1] + s_[1] * .8, q[1][2]), q[2]], c))
+
+
+def straw(rnd, out):
+    for _ in range(20):                                                                         # stalks, one across the other
+        a, l_, w = rnd.uniform(0, math.pi), .006 + .034 * rnd.random() ** 2, rnd.uniform(.0003, .0007)
+        x, y, z0, z1 = rnd.uniform(-.12, .12), rnd.uniform(-.12, .12), rnd.uniform(.0005, .004), rnd.uniform(.0005, .009)
+        u, s_ = (math.cos(a) * l_, math.sin(a) * l_), (-math.sin(a) * w, math.cos(a) * w)
+        c = shade(rnd, STRAW)
+        A, B, up = (x - u[0], y - u[1], z0), (x + u[0], y + u[1], z1), w * 1.2
+        for k in (1, -1):                                                                      # a roof: two sides, never edge-on
+            out.append(([(A[0] + k * s_[0], A[1] + k * s_[1], A[2] - up), (B[0] + k * s_[0], B[1] + k * s_[1], B[2] - up), (B[0], B[1], B[2]), (A[0], A[1], A[2])], c))
+    for _ in range(3):                                                                          # dead leaves, folded along the middle and curled
+        a, l_ = rnd.uniform(0, 2 * math.pi), rnd.uniform(.007, .015)
+        x, y, w, z = rnd.uniform(-.11, .11), rnd.uniform(-.11, .11), l_ * rnd.uniform(.32, .5), rnd.uniform(.001, .004)
+        m = Matrix.Translation((x, y, z)) @ Matrix.Rotation(a, 4, "Z") @ Matrix.Rotation(rnd.uniform(-.25, .25), 4, "X")
+        c = shade(rnd, DEAD if rnd.random() < .7 else STRAW, .3)
+        mid = [(t * l_, 0, .25 * l_ * t * t) for t in (-1, -.72, -.3, .2, .65, 1)]
+        for k in (1, -1):
+            e = [(t * l_, k * w * v, .25 * l_ * t * t + w * .5) for t, v in ((-.72, .55), (-.3, .95), (.2, .92), (.65, .5))]
+            out.append(([tuple(m @ Vector(p)) for p in (mid[0], mid[1], e[0])], c))
+            for q in range(3):
+                out.append(([tuple(m @ Vector(p)) for p in (mid[q + 1], mid[q + 2], e[q + 1], e[q])], c))
+            out.append(([tuple(m @ Vector(p)) for p in (mid[4], mid[5], e[3])], c))
+
+
+def stones(rnd, out):
+    for k in range(13):
+        r = .0085 * rnd.random() ** 2.2 + .0016
+        x, y, c = rnd.uniform(-.115, .115), rnd.uniform(-.115, .115), shade(rnd, STONE, .4)
+        bm = bmesh.new()
+        bmesh.ops.create_icosphere(bm, subdivisions=2 if r > .005 else 1, radius=1)
+        q = [rnd.uniform(.7, 1.25) for _ in range(3)]
+        n0 = [Vector([rnd.gauss(0, 1) for _ in range(3)]).normalized() for _ in range(5)]
+        for v in bm.verts:
+            f = min([1.0] + [.80 / max(v.co.dot(n), .01) for n in n0])                           # a few flat sides
+            v.co = Vector((v.co.x * q[0], v.co.y * q[1], v.co.z * q[2] * .7)) * r * f + Vector((x, y, r * .22))
+        for f in bm.faces:
+            if f.calc_center_median().z > -.001:
+                out.append(([tuple(v.co) for v in f.verts], tuple(v * (1.0 if f.normal.z > -.2 else .6) for v in c)))
+        bm.free()
+
+
+litter("LitterGrass", grass, 3)
+litter("LitterStraw", straw, 5)
+litter("LitterStones", stones, 8)
 if "--noao" not in argv:
     for name in parts:
         if name != "PropDisc":
@@ -484,6 +606,14 @@ for name, info in parts.items():
     ob.location = loc
     h = info["hinge"]
     info["ue_location_cm"] = [round(h[0] * 100, 3), round(-h[1] * 100, 3), round(h[2] * 100, 3)]
+for ob in litters:
+    bpy.ops.object.select_all(action="DESELECT")
+    ob.hide_set(False)
+    ob.select_set(True)
+    bpy.context.view_layer.objects.active = ob
+    print("LITTER", ob.name, sum(len(q.vertices) - 2 for q in ob.data.polygons))
+    bpy.ops.export_scene.fbx(filepath=os.path.join(OUT, f"SM_Model_{ob.name}.fbx"), use_selection=True, axis_forward="X", axis_up="Z",
+                             apply_unit_scale=True, global_scale=1.0, mesh_smooth_type="FACE", add_leaf_bones=False, bake_space_transform=True, colors_type="LINEAR")
 with open(os.path.join(OUT, "parts.json"), "w") as f:
     json.dump(parts, f, indent=2)
 print("PARTS", {k: v["ue_location_cm"] for k, v in parts.items()})
@@ -504,17 +634,25 @@ if "--preview" in argv:
     me = bpy.data.meshes.new("G")
     me.from_pydata([(-3, -3, -0.052), (3, -3, -0.052), (3, 3, -0.052), (-3, 3, -0.052)], [], [(0, 1, 2, 3)])
     g = bpy.data.objects.new("G", me)
+    for i in range(-3, 4):
+        for j in range(-3, 4):
+            for o in litters:
+                c = o.copy()
+                c.hide_render = False
+                c.location = (i * .2, j * .2, -.052)
+                c.rotation_euler = (0, 0, random.Random(i * 31 + j * 7).uniform(0, 6))
+                sc.collection.objects.link(c)
     gm = bpy.data.materials.new("Grass")
     gm.use_nodes = True
     next(q for q in gm.node_tree.nodes if q.type == "BSDF_PRINCIPLED").inputs["Base Color"].default_value = (0.09, 0.16, 0.04, 1)
     me.materials.append(gm)
     sc.collection.objects.link(g)
     cam = bpy.data.objects.new("Cam", bpy.data.cameras.new("Cam"))
-    cam.data.clip_start = 0.005
+    cam.data.clip_start = 0.01
     sc.collection.objects.link(cam)
     sc.camera = cam
     sc.render.resolution_x, sc.render.resolution_y = 1200, 750
-    for v, pos, tgt, lens in (("front", (0.36, -0.27, 0.12), (0, 0, 0), 48), ("chase", (-0.42, 0.05, 0.20), (0.02, 0, 0.0), 45), ("low", (0.28, 0.30, -0.02), (0, 0, 0.005), 48), ("near", (0.16, -0.15, 0.09), (0.03, 0, 0.01), 43), ("tail", (-0.24, -0.13, 0.07), (-0.11, 0, 0.01), 43)):
+    for v, pos, tgt, lens in (("front", (0.36, -0.27, 0.12), (0, 0, 0), 48), ("chase", (-0.42, 0.05, 0.20), (0.02, 0, 0.0), 45), ("low", (0.28, 0.30, -0.02), (0, 0, 0.005), 48), ("near", (0.16, -0.15, 0.09), (0.03, 0, 0.01), 43), ("tail", (-0.24, -0.13, 0.07), (-0.11, 0, 0.01), 43), ("onboard", (-0.010, 0, 0.053), (0.99, 0, -0.07), 18)):
         cam.location = pos
         cam.rotation_euler = (Vector(tgt) - Vector(pos)).to_track_quat("-Z", "Y").to_euler()
         cam.data.lens = lens

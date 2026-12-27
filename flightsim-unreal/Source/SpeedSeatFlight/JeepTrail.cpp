@@ -1,0 +1,238 @@
+// What the jeep leaves behind: dust and flying grit from the wheels, tyre prints that fade. Both are cheap: two small meshes
+// written by the CPU, one draw call each, no particle system.
+#include "JeepRig.h"
+#include "JeepModel.h"
+#include "Camera/PlayerCameraManager.h"
+#include "Engine/World.h"
+#include "GameFramework/PlayerController.h"
+#include "Kismet/GameplayStatics.h"
+#include "Materials/MaterialInterface.h"
+#include "ProceduralMeshComponent.h"
+
+namespace
+{
+	constexpr int32 NumPuffs = 96;
+	constexpr int32 NumPrints = 180;          // points of each of the two prints
+	constexpr float PrintStep = 38.f;         // cm between them
+	constexpr float PrintHalf = 14.5f;        // half width, cm
+	constexpr float PrintLength = 50.f;       // cm of ground one picture of the tyre covers
+
+	float Fade(float X, float A, float B) { return FMath::SmoothStep(A, B, X); }
+
+	/** Untouched slots are drawn as nothing: all corners in one point. */
+	void Quads(int32 Num, TArray<int32>& Tris)
+	{
+		for (int32 I = 0; I < Num; ++I)
+		{
+			const int32 V = I * 4;
+			Tris.Append({ V, V + 1, V + 2, V, V + 2, V + 3 });
+		}
+	}
+
+	UProceduralMeshComponent* MakeMesh(USceneComponent* At, const TCHAR* Name, const TCHAR* Material, int32 Verts, const TArray<int32>& Tris)
+	{
+		UProceduralMeshComponent* M = NewObject<UProceduralMeshComponent>(At->GetOwner(), Name);
+		M->SetupAttachment(At);
+		M->SetUsingAbsoluteLocation(true);
+		M->SetUsingAbsoluteRotation(true);
+		M->SetUsingAbsoluteScale(true);
+		M->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		M->SetGenerateOverlapEvents(false);
+		M->SetCastShadow(false);
+		M->bAffectDynamicIndirectLighting = false;
+		M->bAffectDistanceFieldLighting = false;
+		M->RegisterComponent();
+		TArray<FVector> P, N;
+		TArray<FVector2D> Uv;
+		TArray<FLinearColor> C;
+		P.SetNumZeroed(Verts); N.Init(FVector::UpVector, Verts); Uv.SetNumZeroed(Verts); C.Init(FLinearColor(0, 0, 0, 0), Verts);
+		M->CreateMeshSection_LinearColor(0, P, Tris, N, Uv, C, TArray<FProcMeshTangent>(), false, false);
+		const FString Path = FString::Printf(TEXT("/Game/Flight/Jeep/Kit/%s.%s"), Material, Material);
+		if (UMaterialInterface* Mat = LoadObject<UMaterialInterface>(nullptr, *Path, nullptr, LOAD_NoWarn | LOAD_Quiet)) M->SetMaterial(0, Mat);
+		else M->SetVisibility(false);
+		return M;
+	}
+}
+
+void UJeepRig::BuildTrail()
+{
+	TArray<int32> Tris;
+	Quads(NumPuffs, Tris);
+	DustMesh = MakeMesh(this, TEXT("JeepDust"), TEXT("M_JeepDust"), NumPuffs * 4, Tris);
+	DustMesh->SetTranslucentSortPriority(2);
+	Tris.Reset();
+	for (int32 W = 0; W < 2; ++W)
+	{
+		for (int32 I = 0; I + 1 < NumPrints; ++I)
+		{
+			const int32 A = (W * NumPrints + I) * 2;
+			Tris.Append({ A, A + 1, A + 2, A + 1, A + 3, A + 2 });
+		}
+	}
+	PrintMesh = MakeMesh(this, TEXT("JeepPrints"), TEXT("M_JeepTyreTrack"), NumPrints * 4, Tris);
+	Puffs.SetNum(NumPuffs);
+}
+
+void UJeepRig::ClearTrail()
+{
+	for (FPuff& P : Puffs) P.Life = 0.f;
+	for (TArray<FPrint>& P : Prints) P.Reset();
+	bTrailMoved = true;
+}
+
+void UJeepRig::Puff(const FVector& At, const FVector& Vel, const FLinearColor& Tint, float Size, float Life, float Alpha, bool bGrit)
+{
+	FPuff& P = Puffs[NextPuff];
+	NextPuff = (NextPuff + 1) % NumPuffs;
+	P.Pos = At;
+	P.Vel = Vel;
+	P.Tint = Tint;
+	P.Size = Size;
+	P.Age = 0.f;
+	P.Life = Life;
+	P.Alpha = Alpha;
+	P.Turn = Rnd.FRandRange(0.f, 2.f * PI);
+	P.Cell = bGrit ? 3 : Rnd.RandRange(0, 2);
+}
+
+void UJeepRig::UpdateTrail(float Dt, const FJeepModel& M)
+{
+	if (!DustMesh || !PrintMesh || Dt <= 0.f) return;
+	const FTransform T = GetComponentTransform();
+	const FVector Up = T.GetUnitAxis(EAxis::Z);
+	const FVector Moved = T.GetLocation() - LastAt;
+	LastAt = T.GetLocation();
+	// put somewhere else (start, rescue, next picture): nothing connects the two places
+	if (Moved.SizeSquared() > FMath::Square(FMath::Max(300.0, 9000.0 * Dt))) { ClearTrail(); return; }
+	const FVector Vel = Moved / Dt;
+	const float Speed = float(Vel.Size()) * 0.01f;                   // m/s
+	const float Slip = FMath::Clamp(M.SlipAmount, 0.f, 1.f);
+
+	for (int32 W = 0; W < 4; ++W)
+	{
+		const FVector Hub(W < 2 ? FJeepModel::AxleX * 100.f : -FJeepModel::AxleX * 100.f, W % 2 ? FJeepModel::TrackY * 100.f : -FJeepModel::TrackY * 100.f,
+			-(FJeepModel::HubTop + M.WheelDrop[W]) * 100.f);
+		const FVector Foot = T.TransformPosition(Hub - FVector(0, 0, FJeepModel::WheelR * 100.f));
+		const bool bDown = M.WheelDown[W] && M.WaterDepth <= 0.f;
+		if (W >= 2) Print(W - 2, Foot, Up, bDown);
+		// what the wheel stands on: known from the last look at the ground
+		if (!bDown || GroundKind[W / 2] == 0 || Speed < 1.2f) { Travelled[W] = 0.f; continue; }
+		const bool bEarth = GroundKind[W / 2] == 2;
+		Travelled[W] += (Speed + Slip * 5.f) * Dt;
+		const float Every = W < 2 ? 2.6f : 1.05f;
+		if (Travelled[W] < Every) continue;
+		Travelled[W] = FMath::Fmod(Travelled[W], Every);
+		const float Power = FMath::Clamp(Fade(Speed, 1.f, 11.f) + Slip * 0.45f, 0.f, 1.2f);
+		const float Out = W % 2 ? 1.f : -1.f;
+		const FVector Side = T.GetUnitAxis(EAxis::Y) * Out;
+		const FVector Drift = Vel * Rnd.FRandRange(0.10f, 0.30f) + Side * Rnd.FRandRange(10.f, 70.f) + FVector(Rnd.FRandRange(-30.f, 30.f), Rnd.FRandRange(-30.f, 30.f), Rnd.FRandRange(50.f, 130.f) * (0.4f + 0.6f * Power));
+		const FLinearColor Tint = bEarth ? FLinearColor(0.56f, 0.42f, 0.29f) : FLinearColor(0.46f, 0.39f, 0.27f);
+		const float Shade = Rnd.FRandRange(0.88f, 1.08f);
+		Puff(Foot - Vel.GetSafeNormal() * 22.f + FVector(0, 0, 10), Drift, Tint * Shade, 26.f + 22.f * Power, Rnd.FRandRange(1.5f, 2.7f), (bEarth ? 0.50f : 0.17f) * Power * (W < 2 ? 0.6f : 1.f), false);
+		if (bEarth && W >= 2 && Rnd.FRand() < 0.35f * Power + Slip * 0.5f)
+		{
+			const FVector Throw = Vel * Rnd.FRandRange(0.45f, 0.75f) + Side * Rnd.FRandRange(0.f, 60.f) + FVector(0, 0, Rnd.FRandRange(140.f, 280.f));
+			Puff(Foot + FVector(0, 0, 8), Throw, FLinearColor(0.34f, 0.23f, 0.15f), 15.f, Rnd.FRandRange(0.40f, 0.65f), 0.9f, true);
+		}
+	}
+
+	const APlayerCameraManager* Cam = UGameplayStatics::GetPlayerCameraManager(this, 0);
+	if (!Cam) return;
+	const FRotationMatrix R(Cam->GetCameraRotation());
+	const FVector Right = R.GetUnitAxis(EAxis::Y), High = R.GetUnitAxis(EAxis::Z), Viewer = Cam->GetCameraLocation();
+	TArray<FVector> Pos, Nrm;
+	TArray<FVector2D> Uv;
+	TArray<FLinearColor> Col;
+	Pos.Reserve(NumPuffs * 4); Uv.Reserve(NumPuffs * 4); Col.Reserve(NumPuffs * 4);
+	bool bAny = false;
+	for (FPuff& P : Puffs)
+	{
+		P.Age += Dt;
+		if (P.Age >= P.Life)
+		{
+			P.Life = 0.f;
+			for (int32 K = 0; K < 4; ++K) { Pos.Add(LastAt); Uv.Add(FVector2D::ZeroVector); Col.Add(FLinearColor(0, 0, 0, 0)); }
+			continue;
+		}
+		bAny = true;
+		const bool bGrit = P.Cell == 3;
+		const float X = P.Age / P.Life;
+		if (bGrit) P.Vel.Z -= 981.f * Dt;
+		else
+		{
+			// the air stops it at once, the light wind carries it on
+			P.Vel = FMath::VInterpTo(P.Vel, FVector(35, 20, 14), Dt, 2.4f);
+		}
+		P.Pos += P.Vel * Dt;
+		const float Size = bGrit ? P.Size * (1.f + 1.6f * X) : P.Size * (1.f + 4.6f * FMath::Sqrt(X));
+		const float Near = Fade(float(FVector::Dist(P.Pos, Viewer)), Size * 0.7f, Size * 2.0f + 60.f);      // never a wall in front of the eyes
+		const float A = P.Alpha * Fade(X, 0.f, 0.08f) * FMath::Square(1.f - X) * Near;
+		const float Turn = P.Turn + (bGrit ? 5.f : 0.35f) * P.Age;
+		const FVector Ax = (Right * FMath::Cos(Turn) + High * FMath::Sin(Turn)) * Size, Ay = (High * FMath::Cos(Turn) - Right * FMath::Sin(Turn)) * Size;
+		const FVector At = P.Pos + FVector(0, 0, bGrit ? 0.f : Size * 0.35f);
+		const FVector2D C(P.Cell % 2 * 0.5f, P.Cell / 2 * 0.5f);
+		Pos.Append({ At - Ax - Ay, At + Ax - Ay, At + Ax + Ay, At - Ax + Ay });
+		Uv.Append({ C + FVector2D(0.004, 0.496), C + FVector2D(0.496, 0.496), C + FVector2D(0.496, 0.004), C + FVector2D(0.004, 0.004) });
+		const FLinearColor Tinted(P.Tint.R, P.Tint.G, P.Tint.B, A);
+		Col.Append({ Tinted, Tinted, Tinted, Tinted });
+	}
+	if (bAny || bDustShown) DustMesh->UpdateMeshSection_LinearColor(0, Pos, Nrm, Uv, Col, TArray<FProcMeshTangent>(), false);
+	bDustShown = bAny;
+	if (bTrailMoved) WritePrints();
+}
+
+void UJeepRig::Print(int32 Side, const FVector& Foot, const FVector& Up, bool bDown)
+{
+	TArray<FPrint>& P = Prints[Side];
+	if (!bDown)
+	{
+		if (P.Num() && P.Last().Alpha > 0.f) { P.Last().Alpha = 0.f; bTrailMoved = true; }      // in the air: the print ends here
+		return;
+	}
+	if (P.Num() && FVector::DistSquared2D(P.Last().At, Foot) < FMath::Square(PrintStep)) return;
+	// one look at the ground for each new point: height, slope and kind
+	FHitResult Hit;
+	FCollisionQueryParams Q(SCENE_QUERY_STAT(JeepPrint), false, GetOwner());
+	const bool bHit = GetWorld()->LineTraceSingleByObjectType(Hit, Foot + Up * 60.f, Foot - Up * 60.f, FCollisionObjectQueryParams(ECC_WorldStatic), Q);
+	const UPrimitiveComponent* C = Hit.GetComponent();
+	const bool bCourse = C && C->ComponentHasTag(TEXT("JeepCourse"));
+	const bool bLand = C && C->GetClass()->GetName().Contains(TEXT("Landscape"));
+	GroundKind[1] = !bHit ? 0 : bCourse ? 2 : bLand ? 1 : 0;           // 0 hard, 1 grass, 2 earth
+	GroundKind[0] = GroundKind[1];
+	FPrint N;
+	N.At = bHit ? FVector(Hit.ImpactPoint) + Hit.ImpactNormal * 1.6f : Foot;
+	const FVector Along = P.Num() ? (N.At - P.Last().At).GetSafeNormal() : GetForwardVector();
+	N.Across = FVector::CrossProduct(bHit ? FVector(Hit.ImpactNormal) : Up, Along).GetSafeNormal() * PrintHalf;
+	N.Alpha = GroundKind[1] == 2 ? 1.f : GroundKind[1] == 1 ? 0.5f : 0.f;
+	N.V = P.Num() ? P.Last().V + float(FVector::Dist(N.At, P.Last().At)) / PrintLength : 0.f;
+	if (P.Num() && P.Last().Alpha <= 0.f) P.Last().At = N.At;         // starts again after a jump
+	if (P.Num() >= NumPrints) P.RemoveAt(0, 1, EAllowShrinking::No);
+	P.Add(N);
+	bTrailMoved = true;
+}
+
+void UJeepRig::WritePrints()
+{
+	bTrailMoved = false;
+	TArray<FVector> Pos, Nrm;
+	TArray<FVector2D> Uv;
+	TArray<FLinearColor> Col;
+	Pos.Reserve(NumPrints * 4); Uv.Reserve(NumPrints * 4); Col.Reserve(NumPrints * 4);
+	for (const TArray<FPrint>& P : Prints)
+	{
+		// the newest point is the last one; unused slots collapse in front of the oldest
+		const int32 Unused = NumPrints - P.Num();
+		for (int32 I = 0; I < NumPrints; ++I)
+		{
+			if (P.Num() == 0) { Pos.Append({ LastAt, LastAt }); Uv.Append({ FVector2D::ZeroVector, FVector2D::ZeroVector }); Col.Append({ FLinearColor(0, 0, 0, 0), FLinearColor(0, 0, 0, 0) }); continue; }
+			const FPrint& Q = P[FMath::Max(I - Unused, 0)];
+			const float Old = I < Unused ? 0.f : Fade(float(I) / NumPrints, 0.02f, 0.45f);
+			const FVector A = I < Unused ? FVector::ZeroVector : Q.Across;
+			Pos.Append({ Q.At - A, Q.At + A });
+			Uv.Append({ FVector2D(0, Q.V), FVector2D(1, Q.V) });
+			const FLinearColor C(1, 1, 1, Q.Alpha * Old);
+			Col.Append({ C, C });
+		}
+	}
+	PrintMesh->UpdateMeshSection_LinearColor(0, Pos, Nrm, Uv, Col, TArray<FProcMeshTangent>(), false);
+}

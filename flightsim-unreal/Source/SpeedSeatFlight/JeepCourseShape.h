@@ -66,7 +66,7 @@ struct FJeepCourseShape
 		float S, D;
 		Along(U, V, S, D);
 		const float Curve = PI * Radius, Side = FMath::Abs(D);
-		const float Edge = 1.f - Ramp(Side, HalfWidth, HalfWidth + 3.5f);   // the shapes run out beside the track
+		const float Edge = 1.f - Ramp(Side, HalfWidth, HalfWidth + 5.f);     // the shapes run out beside the track
 		float H = 0.f, Mound = 0.f;
 		if (S < 2.f * Straight)
 		{
@@ -134,15 +134,22 @@ struct FJeepCourseShape
 			Rock *= Fade;
 		}
 
+		const float Heap = FMath::Max(H, Mound);
+		// a low, uneven lip of thrown up earth along both sides of the track
+		const float Wave = 0.5f + 0.5f * FMath::Sin(S * 0.83f + (D > 0.f ? 0.f : 2.1f)) * FMath::Sin(S * 0.29f + 1.f);
+		const float Lip = 0.11f * (0.35f + 0.65f * Wave) * FMath::Exp(-FMath::Square((Side - HalfWidth - 1.f) / 0.65f));
+
 		FSample R;
-		R.Track = 1.f - Ramp(Side, HalfWidth - 0.5f, HalfWidth + 1.5f);
+		R.Track = 1.f - Ramp(Side, HalfWidth - 0.9f, HalfWidth + 1.f);
 		R.Rock = FMath::Clamp(Rock / 0.12f, 0.f, 1.f);
-		R.Soil = FMath::Clamp(FMath::Max(H, Mound) / 0.4f, 0.f, 1.f);
+		R.Soil = FMath::Clamp(Heap / 0.4f, 0.f, 1.f);
 		// where nothing is built the mesh dives below the grass, so one can drive on and off everywhere
-		const float Shown = FMath::Max(FMath::Max(1.f - Ramp(Side, HalfWidth, HalfWidth + 3.f), FMath::Clamp(FMath::Max(H, Mound) / 0.35f, 0.f, 1.f)), R.Rock);
-		// the edge fades out on the ground itself, so it fits whatever grows there
-		R.Cover = FMath::Max(FMath::Max(1.f - Ramp(Side, HalfWidth - 1.6f, HalfWidth + 0.7f), Ramp(FMath::Max(H, Mound), 0.29f, 0.6f)), Ramp(R.Rock, 0.83f, 1.f));
-		R.Height = H + FMath::Max(Mound, 0.f) + Rock + FMath::Lerp(-0.35f, 0.07f, Shown);
+		const float Shown = FMath::Max(FMath::Max(1.f - Ramp(Side, HalfWidth + 2.8f, HalfWidth + 5.f), Ramp(Heap, 0.f, 0.5f)), R.Rock);
+		// (a heap comes up through it at a height of 0.2 m; earlier one would look below its edge)
+		// ... and has faded out in patches before that: the border is drawn by the material on the ground, never by the cut of two meshes
+		const float Ragged = 0.55f * FMath::Sin(S * 0.61f + D * 0.2f) + 0.35f * FMath::Sin(S * 1.73f + 0.7f);
+		R.Cover = FMath::Max(FMath::Max(1.f - Ramp(Side + Ragged, HalfWidth - 0.6f, HalfWidth + 2.4f), Ramp(Heap + 0.04f * Ragged, 0.17f, 0.27f)), Ramp(R.Rock, 0.83f, 1.f));
+		R.Height = H + FMath::Max(Mound, 0.f) + Rock + Lip + FMath::Lerp(-0.35f, 0.07f, Shown);
 		return R;
 	}
 

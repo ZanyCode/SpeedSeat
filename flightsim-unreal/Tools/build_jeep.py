@@ -166,17 +166,49 @@ def P(look):
 
 
 # ------------------------------------------------------------------ shapes ---
+def outward(me):
+    """Closed shells with their faces turned inside out are turned back: Blender draws both sides, the game only the outer one."""
+    bm = bmesh.new()
+    bm.from_mesh(me)
+    left, turn = set(bm.faces), []
+    while left:
+        isle, todo, closed = [], [left.pop()], True
+        while todo:
+            f = todo.pop()
+            isle.append(f)
+            for e in f.edges:
+                closed &= len(e.link_faces) == 2
+                for g in e.link_faces:
+                    if g in left:
+                        left.discard(g)
+                        todo.append(g)
+        if closed:
+            c = isle[0].verts[0].co
+            vol = 0.0
+            for f in isle:
+                v = [q.co - c for q in f.verts]
+                vol += sum(v[0].dot(v[i].cross(v[i + 1])) for i in range(1, len(v) - 1))
+            if vol < 0:
+                turn += isle
+    if turn:
+        bmesh.ops.reverse_faces(bm, faces=turn)
+        bm.to_mesh(me)
+    bm.free()
+
+
 class Part:
     """Collects the shapes of one exported mesh; every shape is its own object until finish()."""
 
     def __init__(self, name):
         self.name, self.obs = name, []
 
-    def add(self, bm, look, sharp=35, bevel=0.0, seg=2, grid=0.0, warp=None, solid=0.0, uv=None, recalc=True, weighted=True, tint=None):
+    def add(self, bm, look, sharp=35, bevel=0.0, seg=2, grid=0.0, warp=None, solid=0.0, uv=None, recalc=True, weighted=True, tint=None, flip=False):
         """bevel: rounded edges; grid: cut into cells of this size (for occlusion and dust); warp(co) moves the points afterwards;
         solid: thickness of a sheet; uv(co, normal) -> atlas coordinates"""
         if recalc:
             bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+        if flip:                                                                               # an open shell seen from its inside
+            bmesh.ops.reverse_faces(bm, faces=bm.faces)
         me = bpy.data.meshes.new(self.name)
         bm.to_mesh(me)
         bm.free()
@@ -200,6 +232,8 @@ class Part:
                     v.co = Vector(warp(v.co))
             bm.to_mesh(me)
             bm.free()
+        if recalc and not flip:
+            outward(me)
         me.polygons.foreach_set("use_smooth", [True] * len(me.polygons))
         me.set_sharp_from_angle(angle=rad(sharp))
         if bevel and weighted and not warp:
@@ -786,8 +820,8 @@ def build_body():
         b.lathe([(.013, 0), (.013, .010), (.008, .016), (0, .016)], PLASTIC, T(ws(piv.y, .034, .014)) @ nrm.to_track_quat("Y", "Z").to_matrix().to_4x4(), 12)
         b.tube([a0, a0 + (a1 - a0) * .5 + nrm * .010, a1], [.0065, .005, .004], PLASTIC, 6)
         b.tube([ws(piv.y - .10, .083, .016), ws(piv.y - .53, .094, .016)], [.0055, .0055], RUBBER, 6)
-    b.box(-.012, .012, -.115, .115, -.030, .030, PLASTIC, .009, m=T(ws(0, H - .105, -.075)) @ Matrix.Rotation(rad(10), 4, "Y") @ Matrix.Rotation(rad(-14), 4, "Z"))
-    mm = T(ws(0, H - .105, -.075)) @ Matrix.Rotation(rad(10), 4, "Y") @ Matrix.Rotation(rad(-14), 4, "Z")
+    b.box(-.012, .012, -.115, .115, -.030, .030, PLASTIC, .009, m=T(ws(0, H - .105, -.075)) @ Matrix.Rotation(rad(-6), 4, "Y") @ Matrix.Rotation(rad(-14), 4, "Z"))
+    mm = T(ws(0, H - .105, -.075)) @ Matrix.Rotation(rad(-6), 4, "Y") @ Matrix.Rotation(rad(-14), 4, "Z")
     b.picture([mm @ Vector(p) for p in ((-.0125, .108, -.024), (-.0125, -.108, -.024), (-.0125, -.108, .024), (-.0125, .108, .024))], (0, 0, 1, 1), MIRRORL)
     b.tube([ws(0, H - .03, -.012), ws(0, H - .08, -.06)], .006, PLASTIC, 8)
 
@@ -1053,7 +1087,7 @@ def build_wheel():
                 pts = [m @ Vector((x, s * y, lo)) for x, y in low] + [m @ Vector((x, s * y, top)) for x, y in hi]
                 w.hull([tuple(p) for p in pts], RUBBER, 0)
     # steel rim: flange, well, disc with real holes, hub
-    w.lathe([(.224, .1185), (.230, .1180), (.232, .1130), (.224, .1100), (.214, .1085), (.206, .1000), (.203, .080), (.190, .070), (.186, .02), (.190, -.05), (.206, -.095), (.216, -.110), (.230, -.1180)], RIM, sides=36)
+    w.lathe([(.224, .1185), (.230, .1180), (.232, .1130), (.224, .1100), (.214, .1085), (.206, .1000), (.203, .080), (.190, .070), (.186, .02), (.190, -.05), (.206, -.095), (.216, -.110), (.230, -.1180)], RIM, sides=32, solid=.004)
     disc = [(.187, .030), (.180, .046), (.165, .052)]
     w.lathe(disc, RIM, sides=36)
     bm = bmesh.new()
@@ -1286,7 +1320,7 @@ def build_driver():
             else:
                 bm.faces.new((A[k], A[j], B[j], B[k]))
     bmesh.ops.remove_doubles(bm, verts=bm.verts[:], dist=1e-5)
-    d.add(bm, HAT, sharp=70)
+    d.add(bm, HAT, sharp=70, solid=.004)
     band = Matrix.Translation(at(-.004, 0, .052)) @ Matrix.Rotation(rad(5), 4, "Y") @ Matrix.Diagonal((1.10, .96, 1, 1))
     d.lathe([(.0965, .006), (.0975, .008), (.0950, .030), (.0935, .031)], WEB.with_(colour=(.05, .03, .02)), band @ UPM, 36)
     path = _spline([(-.40, y + .235, .60), (-.325, y + .150, .645), (-.225, y + .080, .555), (-.178, y - .01, .42), (-.165, y - .09, .28), (-.215, y - .175, .150)], 5)
@@ -1306,7 +1340,7 @@ def build_arms():
         pr += [(c[i], c[i + 1], r[i], r[i + 1], GLOVE) for i in range(3)]
     pr += [((-.052, .012, .022), (-.034, .034, .012), .017, .012, GLOVE), ((-.034, .034, .012), (-.026, .060, -.002), .0115, .0095, GLOVE)]
     organic(h, pr, .0038, 1700, smooth=3)
-    h.lathe([(.025, 0), (.028, .003), (.0295, .026), (.0275, .029), (.024, .026)], GLOVE.with_(colour=(.17, .095, .045)), T((-.066, -.005, .017)) @ Matrix.Rotation(rad(90), 4, "Z") @ Matrix.Rotation(rad(12), 4, "X"), 18)
+    h.lathe([(.025, 0), (.028, .003), (.0295, .026), (.0275, .029), (.024, .026)], GLOVE.with_(colour=(.17, .095, .045)), T((-.066, -.005, .017)) @ Matrix.Rotation(rad(90), 4, "Z") @ Matrix.Rotation(rad(12), 4, "X"), 18, solid=.003)
     hand = h.finish(ao=.04, dusty=lambda co, n: .10, floor=.35)
 
     f = Part("Forearm")
@@ -1442,6 +1476,17 @@ if RENDER:
     if "Arms" in obs:
         pose_arms()
     bpy.ops.mesh.primitive_plane_add(size=80, location=(0, 0, GROUND))
+    for m in bpy.data.materials:                                                                # the game does not draw the back of a face: magenta here
+        if m.use_nodes and m.name.startswith("M_Jeep") and m.name not in ("M_JeepGlass", "M_JeepSigns"):
+            nt = m.node_tree
+            o = next(n for n in nt.nodes if n.type == "OUTPUT_MATERIAL")
+            was = o.inputs[0].links[0].from_socket
+            g, e, x = nt.nodes.new("ShaderNodeNewGeometry"), nt.nodes.new("ShaderNodeEmission"), nt.nodes.new("ShaderNodeMixShader")
+            e.inputs[0].default_value = (1, 0, 1, 1)
+            nt.links.new(g.outputs["Backfacing"], x.inputs[0])
+            nt.links.new(was, x.inputs[1])
+            nt.links.new(e.outputs[0], x.inputs[2])
+            nt.links.new(x.outputs[0], o.inputs[0])
     gm = bpy.data.materials.new("G")
     gm.use_nodes = True
     next(n for n in gm.node_tree.nodes if n.type == "BSDF_PRINCIPLED").inputs["Base Color"].default_value = (.30, .21, .12, 1)

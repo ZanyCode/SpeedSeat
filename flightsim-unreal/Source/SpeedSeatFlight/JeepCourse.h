@@ -38,4 +38,5 @@ private:
 	float SurfaceAt(float U, float V) const;
 	void BuildTile(int32 U0, int32 V0, int32 Nu, int32 Nv, class UMaterialInterface* Mat);
 	void PlaceProps();
+	void PlaceStones();
 };

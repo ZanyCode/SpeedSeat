@@ -1,9 +1,11 @@
 #include "ToyRig.h"
 #include "FlightModel.h"
+#include "Components/InstancedStaticMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
+#include "HAL/IConsoleManager.h"
 
-const FVector UToyRig::Eye(3.2f, 0.f, 4.6f);
+const FVector UToyRig::Eye(-1.f, 0.f, 5.3f);      // taped on the wing: nose, strap and propeller are in the picture
 
 namespace
 {
@@ -31,12 +33,23 @@ namespace
 	const FVector PieceMiddle[] = { FVector(0.2, -10.2, 3.1), FVector(0.2, 10.2, 3.1), FVector(-12.6, 0, 0.85), FVector(-13, 0, 3.2), FVector(3.4, 0, -4), FVector(8.85, 0, 0) };
 	const FVector PieceFlat[] = { FVector(0, 0, 1), FVector(0, 0, 1), FVector(0, 0, 1), FVector(0, 1, 0), FVector(1, 0, 0), FVector(1, 0, 0) };
 	constexpr float CessnaScale = 30.f / 1100.f;
+	// ground around the plane: squares of 20 cm in a ring buffer
+	constexpr float CellSize = 20.f;
+	const FIntPoint NoCell(MAX_int32, MAX_int32);
+	const TCHAR* const LitterNames[] = { TEXT("Grass"), TEXT("Straw"), TEXT("Stones") };
+	const float LitterShare[] = { 0.62f, 0.85f, 0.45f };
+	constexpr float SitDeg = 12.2f;                       // until the tail skid touches the ground
+	const FVector Axle(3.4, 0, -4.05);
 }
 
 UToyRig::UToyRig()
 {
 	PrimaryComponentTick.bCanEverTick = false;
-	for (const TCHAR* Set : { TEXT("/Game/Flight/ModelPlane/SM_Model_"), TEXT("/Game/Flight/Cessna/SM_Cessna_") })
+}
+
+void UToyRig::LoadMeshes()
+{
+	for (const TCHAR* Set : { TEXT("/Game/Flight/ModelPlane/Kit/SM_Model_"), TEXT("/Game/Flight/Cessna/SM_Cessna_") })
 	{
 		Meshes.Reset();
 		for (const FPartDef& D : Defs)
@@ -45,7 +58,7 @@ UToyRig::UToyRig()
 			Meshes.Add(LoadObject<UStaticMesh>(nullptr, *Path, nullptr, LOAD_NoWarn | LOAD_Quiet));
 		}
 		// the airframe without what can come off; the older import only has the whole one
-		UStaticMesh* Body = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Flight/ModelPlane/SM_Model_Body.SM_Model_Body"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+		UStaticMesh* Body = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Flight/ModelPlane/Kit/SM_Model_Body.SM_Model_Body"), nullptr, LOAD_NoWarn | LOAD_Quiet);
 		if (Body && Meshes[WingPieceL] && Meshes[WingPieceR] && Meshes[TailPiece] && Meshes[FinPiece] && Meshes[GearPiece]) Meshes[Airframe] = Body;
 		else for (int32 i = WingPieceL; i < NumParts; ++i) Meshes[i] = nullptr;
 		if (Meshes[Airframe]) break;
@@ -56,8 +69,9 @@ void UToyRig::SetShown(bool bShow)
 {
 	if (bShow && Parts.Num() == 0)
 	{
+		LoadMeshes();      // only now: a flight without it does not carry its models and textures
 		const bool bCessna = Meshes[Airframe] && Meshes[Airframe]->GetName().StartsWith(TEXT("SM_Cessna"));
-		if (bCessna) UE_LOG(LogTemp, Warning, TEXT("Model plane: /Game/Flight/ModelPlane is not imported (SSF_ONLY=modelplane), showing a small Cessna"));
+		if (bCessna) UE_LOG(LogTemp, Warning, TEXT("Model plane: /Game/Flight/ModelPlane/Kit is not imported (SSF_ONLY=modelplane), showing a small Cessna"));
 		for (int32 i = 0; i < NumPieces; ++i)
 		{
 			USceneComponent* P = NewObject<USceneComponent>(GetOwner(), *FString::Printf(TEXT("ToyPivot_%d"), i));
@@ -80,6 +94,84 @@ void UToyRig::SetShown(bool bShow)
 		}
 	}
 	for (UStaticMeshComponent* C : Parts) C->SetHiddenInGame(!bShow);
+	for (UInstancedStaticMeshComponent* C : Litter) C->SetHiddenInGame(!bShow);
+	for (FIntPoint& C : Cells) C = NoCell;
+}
+
+void UToyRig::Surround(float Dt, float Speed, const TFunctionRef<FGroundSample(const FVector& Ned)>& Ground)
+{
+	if (Parts.Num() != NumParts || Dt <= 0.f) return;
+	const FVector At = GetOwner()->GetActorLocation();
+	auto Below = [&Ground](const FVector& P) { return Ground(FVector(P.X, P.Y, -P.Z) * 0.01f); };
+	const float Above = float(At.Z) + Below(At).GroundDown * 100.f;                    // cm
+	Sit = FMath::FInterpConstantTo(Sit, Above < 9.f && Speed < 2.5f ? 1.f : 0.f, Dt, 3.f);
+	const FQuat Q(FVector(0, 1, 0), FMath::DegreesToRadians(-SitDeg * FMath::SmoothStep(0.f, 1.f, Sit)));
+	SetRelativeTransform(FTransform(Q, Axle - Q.RotateVector(Axle)));
+
+	static const auto* Quality = IConsoleManager::Get().FindConsoleVariable(TEXT("sg.FoliageQuality"));
+	const int32 Radius = Quality && Quality->GetInt() <= 0 ? 7 : 14, Side = 2 * Radius;
+	if (Litter.Num() && Cells.Num() != Side * Side)
+	{
+		for (UInstancedStaticMeshComponent* C : Litter) C->DestroyComponent();
+		Litter.Reset();
+		Cells.Reset();
+	}
+	if (Litter.Num() == 0)
+	{
+		for (const TCHAR* N : LitterNames)
+		{
+			const FString Path = FString::Printf(TEXT("/Game/Flight/ModelPlane/Kit/SM_Model_Litter%s.SM_Model_Litter%s"), N, N);
+			UStaticMesh* Mesh = LoadObject<UStaticMesh>(nullptr, *Path, nullptr, LOAD_NoWarn | LOAD_Quiet);
+			UInstancedStaticMeshComponent* C = NewObject<UInstancedStaticMeshComponent>(GetOwner());
+			C->SetupAttachment(GetOwner()->GetRootComponent());
+			C->SetUsingAbsoluteLocation(true);
+			C->SetUsingAbsoluteRotation(true);
+			C->SetUsingAbsoluteScale(true);
+			C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			C->SetGenerateOverlapEvents(false);
+			C->bAffectDistanceFieldLighting = false;
+			C->bAffectDynamicIndirectLighting = false;
+			C->SetCastShadow(Radius > 7);
+			C->SetStaticMesh(Mesh);
+			C->RegisterComponent();
+			TArray<FTransform> None;
+			None.Init(FTransform(FQuat::Identity, FVector::ZeroVector, FVector::ZeroVector), Side * Side);
+			C->AddInstances(None, false, true);
+			Litter.Add(C);
+		}
+		Cells.Init(NoCell, Side * Side);
+	}
+	const bool bNear = Above < 300.f;
+	for (UInstancedStaticMeshComponent* C : Litter) if (C->IsVisible() != bNear) C->SetVisibility(bNear);
+	if (!bNear) return;
+	// the squares that have come into reach replace those left behind, a few in each frame
+	const FIntPoint Mid(FMath::FloorToInt32(At.X / CellSize), FMath::FloorToInt32(At.Y / CellSize));
+	int32 Left = 40;
+	bool bMoved = false;
+	for (int32 K = 0; K < Cells.Num() && Left > 0; ++K)
+	{
+		NextCell = (NextCell + 1) % Cells.Num();
+		const int32 Sx = NextCell % Side, Sy = NextCell / Side;
+		auto Wrap = [Side, Radius](int32 Slot, int32 M) { const int32 Low = M - Radius; return Low + (((Slot - Low) % Side) + Side) % Side; };
+		const FIntPoint Cell(Wrap(Sx, Mid.X), Wrap(Sy, Mid.Y));
+		if (Cells[NextCell] == Cell) continue;
+		Cells[NextCell] = Cell;
+		--Left;
+		bMoved = true;
+		FRandomStream Rnd(int32(HashCombineFast(GetTypeHash(Cell.X), GetTypeHash(Cell.Y))));
+		const FVector P((Cell.X + Rnd.FRandRange(0.25f, 0.75f)) * CellSize, (Cell.Y + Rnd.FRandRange(0.25f, 0.75f)) * CellSize, At.Z);
+		const FGroundSample G = Below(P);
+		const bool bBare = G.bWater || G.bRunway || G.bSolid;
+		const FVector Up = FVector(G.Normal.X, G.Normal.Y, -G.Normal.Z).GetSafeNormal();
+		for (int32 I = 0; I < Litter.Num(); ++I)
+		{
+			const bool bHere = Rnd.FRand() < LitterShare[I] && !bBare;
+			const float Heading = Rnd.FRandRange(0.f, 2.f * PI), Size = Rnd.FRandRange(0.75f, 1.2f);
+			const FTransform T(FQuat::FindBetweenNormals(FVector::UpVector, Up) * FQuat(FVector::UpVector, Heading), FVector(P.X, P.Y, -G.GroundDown * 100.f), FVector(bHere ? Size : 0.f));
+			Litter[I]->UpdateInstanceTransform(NextCell, T, true, false, true);
+		}
+	}
+	if (bMoved) for (UInstancedStaticMeshComponent* C : Litter) C->MarkRenderStateDirty();
 }
 
 void UToyRig::Animate(float Dt, const FFlightModel& M, bool bOnboard)
@@ -96,9 +188,11 @@ void UToyRig::Animate(float Dt, const FFlightModel& M, bool bOnboard)
 	Turn(Rudder, FVector(0, 0, 1), -Yaw * 26.f);
 	PropAngle = FMath::Fmod(PropAngle + M.EngineRpm * 6.f * Dt, 360.f);
 	Turn(Propeller, FVector(1, 0, 0), PropAngle);
+	DiscAngle = FMath::Fmod(DiscAngle + 90.f * Dt, 360.f);      // two smeared blades, as the shutter of a camera shows them
+	Turn(PropDisc, FVector(1, 0, 0), DiscAngle);
 	const bool bFast = M.EngineRpm > 1200.f;
 	Parts[Propeller]->SetVisibility(!bFast);
-	Parts[PropDisc]->SetVisibility(bFast && !bOnboard);
+	Parts[PropDisc]->SetVisibility(bFast);
 }
 
 void UToyRig::UpdateDamage(float Dt, const FAirframeDamage& D, const FVector& VelUe, const FVector& OmegaUe, const TFunctionRef<FGroundSample(const FVector& Ned)>& Ground)
