@@ -758,7 +758,7 @@ def observatory():
 
     def worn(c, n):
         return max(0, 0.45 - c.z * 0.2) + max(0, nz(c.x, c.y, c.z * 0.2, 0.7)) * 0.55, 0.0
-    m.lathe([(-3.0, 9.6), (0.35, 9.5), (0.42, 9.35), (0.42, 5.5)], "M_ObStone", 40, sharp=35)
+    m.lathe([(-6.5, 9.9), (0.35, 9.5), (0.42, 9.35), (0.42, 5.5)], "M_ObStone", 40, sharp=35)
     m.lathe([(0.4, 6.35), (1.1, 6.35), (1.2, 6.1), (1.2, 6.0)] + [(h, 6.0) for h in frange(1.6, 5.2, 0.45)] + [(5.3, 6.15), (5.45, 6.45), (5.75, 6.55), (6.05, 6.55), (6.1, 6.3), (6.1, 5.9)],
             "M_ObWall", 48, sharp=35, col=worn)
     for k in range(16):
@@ -830,8 +830,8 @@ def observatory():
         for b, sl in ((box(5.95, 6.04, -0.42, 0.42, 2.2, 4.1), "M_LhGlass"), (box(5.95, 6.16, -0.58, 0.58, 4.1, 4.35), "M_ObWall"), (box(5.95, 6.22, -0.62, 0.62, 1.98, 2.2), "M_ObWall"),
                       (box(5.95, 6.1, -0.03, 0.03, 2.2, 4.1), "M_ObWall"), (box(5.95, 6.1, -0.42, 0.42, 3.1, 3.16), "M_ObWall")):
             m.add(transform(b, (0, 0, 0), (0, 0, a)), sl, sharp=20)
-    for k in range(6):
-        m.block((9.45 + 0.36 * k, 0, 0.1 - 0.17 * k), (0.46, 3.4, 0.6), slot="M_ObStone", bevel=0.03, rough=0.01, seed=k, chip=0.15)
+    for k in range(11):
+        m.block((9.45 + 0.36 * k, 0, 0.1 - 0.17 * k - 0.25), (0.46, 3.4, 1.1), slot="M_ObStone", bevel=0.03, rough=0.01, seed=k, chip=0.15)
     for k in range(48):
         a = 2 * math.pi * k / 48
         if abs((k * 7.5 + 180) % 360 - 180) < 13:
