@@ -389,8 +389,12 @@ def paving(k):
     A0, A1, L0, L1 = -455.0, -205.0, 42.0, 106.0       # apron; the taxiway leaves it at y = 42 towards the runway (y = 14)
     T0, T1, E = -307.0, -293.0, 14.0
     arc = lambda cx, cy, a0, a1, n=8: [(cx + R * math.cos(math.radians(a0 + (a1 - a0) * i / n)), cy + R * math.sin(math.radians(a0 + (a1 - a0) * i / n))) for i in range(n + 1)]      # noqa: E731
-    out = [(A0, L0)] + arc(T0 - R, L0 - R, 90, 0) + arc(T0 - R, E + R, 0, -90) + arc(T1 + R, E + R, 270, 180) + arc(T1 + R, L0 - R, 180, 90) + [(A1, L0), (A1, L1), (A0, L1)]
-    parts = [[(A0, L0), (A1, L0), (A1, L1), (A0, L1)]]
+    out = [(A0, L0)] + arc(T0 - R, L0 - R, 90, 0) + arc(T0 - R, E + R, 0, -90) + arc(T1 + R, E + R, 270, 180) + arc(T1 + R, L0 - R, 180, 90) + [(A1, L0), (A1, L1)]
+    ways = [(-228.0, -216.0, 124.0), (-272.0, -252.0, 130.0)]                         # lead-ins to the hangars
+    for w0, w1, l in ways:
+        out += [(w1, L1), (w1, l), (w0, l), (w0, L1)]
+    out += [(A0, L1)]
+    parts = [[(A0, L0), (A1, L0), (A1, L1), (A0, L1)]] + [[(w0, L1), (w1, L1), (w1, l), (w0, l)] for w0, w1, l in ways]
     neck = arc(T0 - R, L0 - R, 90, 0) + arc(T0 - R, E + R, 0, -90) + arc(T1 + R, E + R, 270, 180) + arc(T1 + R, L0 - R, 180, 90)
     m = len(neck) // 2
     left, right = neck[:m], neck[m:][::-1]
@@ -400,7 +404,9 @@ def paving(k):
     for p in parts:
         k.poly([(x, y, 0) for x, y in p], s, [(x, y) for x, y in p])
     for a, b in zip(out, out[1:] + out[:1]):
-        k.poly([(b[0], b[1], 0), (a[0], a[1], 0), (a[0], a[1], -0.5), (b[0], b[1], -0.5)], s, [(0, 0), (1, 0), (1, 1), (0, 1)])
+        L = math.dist(a, b)
+        n = ((b[1] - a[1]) / L * 1.1, (a[0] - b[0]) / L * 1.1)                        # the edge slopes down into the gravel
+        k.poly([(b[0], b[1], 0), (a[0], a[1], 0), (a[0] + n[0], a[1] + n[1], -0.3), (b[0] + n[0], b[1] + n[1], -0.3)], s, [(0, 0), (1, 0), (1, 1), (0, 1)])
 
 
 def SM_Cessna_Hulls(k):

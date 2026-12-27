@@ -61,7 +61,9 @@ streets = [{"pts": smooth(st), "kind": "asphalt" if i == 0 else "sand", "half": 
 # the road from the farmland into the village: through (-2330, -1060), then down to the second street and the plaza
 main = [(-2415, -865), (-2400, -905), (-2375, -950), (-2352, -1005), (-2330, -1060)]
 d_ = (cos(rad(-68)), sin(rad(-68)))
-main += [(-2330 + d_[0] * t, -1060 + d_[1] * t) for t in range(20, 181, 20)]
+for t in range(20, 181, 20):                              # not dead straight: it swings a few metres to and fro
+    o = 6.5 * sin((t - 45) / 135 * 2 * math.pi) if t > 45 else 0.0
+    main.append((-2330 + d_[0] * t - d_[1] * o, -1060 + d_[1] * t + d_[0] * o))
 stop = min(range(5, len(main)), key=lambda i: min(math.dist(main[i], p) for p in streets[2]["pts"]))
 main = main[:stop + 1]
 main[-1] = min(streets[2]["pts"], key=lambda p: math.dist(p, main[-1]))
@@ -83,6 +85,8 @@ def resample(pts, step=8.0):
 
 MAIN = len(streets)
 streets.append({"pts": smooth(resample(main), 1.0), "kind": "asphalt", "half": 2.7})
+# where the asphalt ends the road goes on as a track into the hills and loses itself in the grass
+streets.append({"pts": smooth(resample([(-2414, -868), (-2425, -838), (-2446, -806), (-2476, -782), (-2512, -766), (-2548, -744), (-2580, -712)]), 1.5), "kind": "sand", "half": 1.7, "fade": True})
 SEG = []                                                  # (a, b, half width, street)
 for i, s in enumerate(streets):
     SEG += [(a, b, s["half"], i) for a, b in zip(s["pts"][:-1], s["pts"][1:])]
@@ -177,6 +181,10 @@ def on_plaza(name, a, extra=1.0, **k):
     return try_house(name, PX + cos(a) * r, PY + sin(a) * r, deg(a) + 180, **k)
 
 
+# free views of the review pictures: (x, y, direction, length, half width); nothing is built there
+N_EV = []
+VIEWS = [rect(-2166, -1264, -143, (6, -9, 46, 9)), rect(-2166, -1264, -143, (-9, -7, 8, 7))]
+solids += VIEWS
 ring = [("church", TB + math.pi), ("market", TB + math.pi / 2)]
 for nm, a0 in ring:
     for q in range(60):
@@ -191,6 +199,22 @@ for nm in want:
         if on_plaza(nm, a, extra=rnd.uniform(0.6, 1.6), slack=3.0, margin=1.6):
             break
 
+# the old middle: more houses close to each other in a second row, turned as it came, reached by lanes of trodden earth
+yards = []
+for q in range(2600):
+    a, r = rnd.uniform(0, 6.283), rnd.uniform(PLAZA_R + 12, 128)
+    x, y = PX + cos(a) * r, PY + sin(a) * r
+    d, si = street_dist(x, y)
+    if not 9.0 < d < 34 or H(x, y) < 1.8 or len(yards) > 44:
+        continue
+    e = min(((math.dist((x, y), p), p) for p in streets[si]["pts"]))[1]
+    n = rnd.choice(["house_small", "house_cottage", "house_two", "house_block", "house_small", "house_cottage", "hut_fisher"])
+    if d < 9.0 + footprint(n)[2] + 1.5:                    # first row: left for the lots
+        continue
+    h = try_house(n, x, y, deg(math.atan2(e[1] - y, e[0] - x)) + rnd.choice((0, 0, 90, -90)) + rnd.uniform(-9, 9), margin=1.0, clear=1.6)
+    if h:
+        yards.append({"h": h, "lot": None, "street": si, "set": 2.2, "lane": e})
+print("second row", len(yards))
 # houses on the lots, front to the street
 lots = [dict(l, main=False) for l in lay["lots"]]
 pts = streets[MAIN]["pts"]
@@ -202,7 +226,6 @@ for i in range(1, len(pts) - 1, 2):
         lots.append({"x": x, "y": y, "yaw": deg(math.atan2(-ux * side, uy * side)), "d": math.dist((x, y), (PX, PY)), "h": H(x, y), "main": True})
 lots.sort(key=lambda l: (not l["main"], l["d"]))
 special = [("school", 150), ("gas_station", 130), ("distillery", 230), ("warehouse", 200)]
-yards = []
 prev = None
 for l in lots:
     if l["h"] < 1.7 or l["d"] > 470:
@@ -213,13 +236,15 @@ for l in lots:
     if l["d"] > 260 and rnd.random() < 0.22:              # the edge of the village is looser
         continue
     c, s = cos(rad(l["yaw"])), sin(rad(l["yaw"]))
+    j_ = rnd.uniform(-2.4, 2.4)                           # not one like the other
+    l["x"], l["y"] = l["x"] - s * j_, l["y"] + c * j_
     d0, si = street_dist(l["x"], l["y"])
     names = [n for n, dm in special if l["d"] > dm][:1] + [rnd.choice([p for p in pool if p != prev] or pool) for _ in range(4)] + ["house_small"]
     for n in names:
-        set_ = rnd.uniform(1.6, 3.6) if n not in ("shop", "house_block", "gas_station") else rnd.uniform(0.9, 1.5)
+        set_ = rnd.choice((rnd.uniform(0.9, 1.6), rnd.uniform(1.6, 3.6), rnd.uniform(3.0, 5.5))) if n not in ("shop", "house_block", "gas_station") else rnd.uniform(0.9, 1.5)
         k = d0 - streets[si]["half"] - set_ - footprint(n)[2]          # move along the front axis
         x, y = l["x"] + c * k, l["y"] + s * k
-        h = try_house(n, x, y, l["yaw"] + rnd.uniform(-2.5, 2.5))
+        h = try_house(n, x, y, l["yaw"] + rnd.uniform(-5, 5))
         if h:
             special = [q for q in special if q[0] != n]
             prev = n
@@ -260,6 +285,8 @@ def fence_line(kind, a, b, col):
         m = ((p[0] + q[0]) / 2, (p[1] + q[1]) / 2)
         yaw = deg(math.atan2(q[1] - p[1], q[0] - p[0]))
         thin = rect(m[0], m[1], yaw, (-L / n / 2 + 0.1, -0.1, L / n / 2 - 0.1, 0.1))
+        if any(math.dist(m, ((f_["a"][0] + f_["b"][0]) / 2, (f_["a"][1] + f_["b"][1]) / 2)) < 2.4 and abs(sin(rad(yaw) - math.atan2(f_["b"][1] - f_["a"][1], f_["b"][0] - f_["a"][0]))) < 0.5 for f_ in fences):
+            continue                                      # the neighbour's fence already stands there
         if hit(thin) or any(street_dist(*e)[0] < streets[street_dist(*e)[1]]["half"] + 0.45 for e in (p, q, m)):
             continue
         fences.append({"m": kind, "a": [round(p[0], 2), round(p[1], 2), round(H(*p), 2)], "b": [round(q[0], 2), round(q[1], 2), round(H(*q), 2)], "c": col})
@@ -270,11 +297,17 @@ SHIRT = [(0.62, 0.61, 0.56), (0.42, 0.07, 0.05), (0.06, 0.17, 0.33), (0.60, 0.42
 PANTS = [(0.05, 0.07, 0.12), (0.36, 0.30, 0.20), (0.05, 0.05, 0.055), (0.15, 0.12, 0.08), (0.40, 0.39, 0.35), (0.10, 0.15, 0.20)]
 
 
+CAMS = [(-2252, -1187), (-2330, -1060), (-2166, -1264)]
+
+
 def person(name, x, y, yaw, z=None):
+    if any(math.dist((x, y), q) < 5.5 for q in CAMS):         # nobody in front of the lens of a review picture
+        return
     people.append({"m": name, "x": round(x, 2), "y": round(y, 2), "z": round((H(x, y) if z is None else z) - 0.015, 2), "yaw": round(yaw, 1),
                    "c": [*rnd.choice(SKIN), *rnd.choice(SHIRT), *rnd.choice(PANTS)], "s": round(rnd.uniform(0.95, 1.05), 3)})
 
 
+LANES = []
 for yd in yards:
     h = yd["h"]
     f = footprint(h["m"])
@@ -288,7 +321,13 @@ for yd in yards:
     dr.polygon([to(*at(a, b)) for a, b in ((f[0] - 1.6, -(f[3] + 1.2)), (f[2] + 1.0, -(f[3] + 1.0)), (f[2] + 1.2, -f[1] + 1.0), (f[0] - 1.8, -f[1] + 1.3))], fill=210)
     dr.line([to(*at(f[2], 0)), to(*at(front + 1.6, 0))], fill=255, width=4)
     dr.ellipse([v + o for v, o in zip(to(*at(f[0] - 3.2, 0)) * 2, (-6, -6, 6, 6))], fill=230)
-    kind = rnd.random()
+    if yd.get("lane"):                                    # a lane to the street instead of a garden gate
+        e = yd["lane"]
+        p0 = at(f[2] + 0.5, 0)
+        m_ = ((p0[0] + e[0]) / 2 + rnd.uniform(-3, 3), (p0[1] + e[1]) / 2 + rnd.uniform(-3, 3))
+        LANES.append(resample(smooth([p0, m_, e], 0.6), 2.0))
+        dr.line([to(*p) for p in LANES[-1]], fill=255, width=5, joint="curve")
+    kind = rnd.random() if not yd.get("lane") else rnd.choice((0.8, 0.95, 0.95))
     col = rnd.choice([(0.62, 0.61, 0.56), (0.62, 0.61, 0.56), (0.03, 0.20, 0.21), (0.40, 0.27, 0.05), (0.26, 0.05, 0.035), (0.10, 0.18, 0.28)])
     cc = [0.6, 0.58, 0.5] * 2 + list(col)
     if h["m"] not in ("shop", "gas_station", "warehouse", "hut_fisher", "distillery"):
@@ -323,9 +362,90 @@ for yd in yards:
                 put("chicken", x, y, rnd.uniform(0, 360), solid=False, sink=0.0, scale=rnd.uniform(0.85, 1.15), cols=[*rnd.choice([(0.55, 0.53, 0.48), (0.26, 0.10, 0.03), (0.06, 0.04, 0.03), (0.36, 0.17, 0.05)]), 0.5, 0.5, 0.5, 0.5, 0.5, 0.5])
     if rnd.random() < 0.30:
         x, y = at(f[2] + rnd.uniform(0.7, 1.4), rnd.uniform(1.4, 3.0) * rnd.choice((-1, 1)))
-        person(rnd.choice(["person_stand", "person_woman"]), x, y, h["yaw"] + rnd.uniform(-40, 40))
+        person(rnd.choice(["person_stand", "person_woman", "person_shopper", "person_talk"]), x, y, h["yaw"] + rnd.uniform(-40, 40))
     if rnd.random() < 0.12:
         person("person_child", *at(f[0] - 3, rnd.uniform(-3, 3)), rnd.uniform(0, 360))
+
+TALKERS = ["person_talk", "person_stand", "person_woman", "person_shopper", "person_talk"]
+
+
+def group(gx, gy, n):
+    """people in a ring who talk with each other: the first one tells something"""
+    a = rnd.uniform(0, 6.28)
+    for k in range(n):
+        b = a + k * 2 * math.pi / n + rnd.uniform(-0.3, 0.3)
+        r = 0.55 + 0.07 * n
+        person("person_talk" if k == 0 else rnd.choice(TALKERS[1:]), gx + cos(b) * r, gy + sin(b) * r, deg(b) + 180 + rnd.uniform(-14, 14))
+
+
+def domino(x, y):
+    w = rnd.uniform(0, 360)
+    if not put("domino_table", x, y, w, sink=0.0, margin=0.3):
+        return False
+    for k in range(4):
+        a = w + 90 * k
+        if k < 3 or rnd.random() < 0.5:
+            person(rnd.choice(["person_sit", "person_sit_b", "person_sit"]), x + cos(rad(a)) * 0.74, y + sin(rad(a)) * 0.74, a + 180, z=H(x, y) + 0.01)
+    if rnd.random() < 0.7:                                # somebody looks on
+        person(rnd.choice(TALKERS), x + cos(rad(w + 45)) * 1.25, y + sin(rad(w + 45)) * 1.25, w + 225)
+    return True
+
+
+def stall(x, y, yaw):
+    if not put("vendor", x, y, yaw, cols=[0.5, 0.5, 0.5, *rnd.choice(SHIRT[1:6]), *rnd.choice([(0.03, 0.20, 0.21), (0.40, 0.27, 0.05), (0.26, 0.05, 0.035)])], sink=0.0, margin=0.3):
+        return False
+    a = rad(yaw)
+    person(rnd.choice(["person_woman", "person_talk", "person_shopper"]), x - cos(a) * 0.95 - sin(a) * 0.3, y - sin(a) * 0.95 + cos(a) * 0.3, yaw)
+    for b in (-0.5, 0.45):
+        if rnd.random() < 0.75:
+            person(rnd.choice(["person_shopper", "person_carry", "person_stand"]), x + cos(a) * 1.0 - sin(a) * b, y + sin(a) * 1.0 + cos(a) * b, yaw + 180 + rnd.uniform(-20, 20))
+    return True
+
+
+# something goes on where the review pictures look, and at a dozen other corners
+for (vx, vy, vd), things in (((-2252, -1187, -94), "gdsg"), ((-2330, -1060, -68), "sgdg"), ((-2166, -1264, -143), "gdbbn")):
+    for k, th in enumerate(things):
+        for q in range(120):
+            a, r = rad(vd + rnd.uniform(-24, 24)), rnd.uniform(9 + 3 * k, 17 + 5 * k)
+            x, y = vx + cos(a) * r, vy + sin(a) * r
+            d, si = street_dist(x, y)
+            free_ = [z_ for z_ in solids if not any(z_ is v_ for v_ in VIEWS)]
+            if d < streets[si]["half"] - 0.4 or d > 14 or any(overlap(z_, rect(x, y, 0, (-1.4, -1.4, 1.4, 1.4))) for z_ in free_):
+                continue
+            solids[:] = free_
+            ok = True
+            if th == "g":
+                group(x, y, rnd.randint(3, 4))
+                solids.append(rect(x, y, 0, (-1, -1, 1, 1)))
+            elif th == "d":
+                ok = domino(x, y)
+            elif th == "s":
+                ok = stall(x, y, vd + 180 + rnd.uniform(-50, 50))
+            elif th == "n":
+                ok = put("net_heap", x, y, rnd.uniform(0, 360), sink=0.0)
+            else:                                         # a boat under repair at the street corner
+                ok = put("boat_fishing", x, y, vd + rnd.choice((60, 120)) + rnd.uniform(-20, 20), cols=[*rnd.choice([(0.05, 0.17, 0.30), (0.42, 0.09, 0.06), (0.50, 0.36, 0.08)]), 0.5, 0.5, 0.5, 0.58, 0.56, 0.50], sink=-0.45, margin=0.6)
+                if ok:
+                    person("person_stand", x + 1.9, y + 0.6, 200)
+            solids.extend(VIEWS)
+            if ok:
+                N_EV.append(th)
+                break
+print("at the views", N_EV)
+N_EV = []
+for k in range(500):
+    st = rnd.choice([s_ for s_ in streets if "fade" not in s_])
+    i = rnd.randrange(1, len(st["pts"]) - 1)
+    ux, uy = st["pts"][i + 1][0] - st["pts"][i][0], st["pts"][i + 1][1] - st["pts"][i][1]
+    L, sd = math.hypot(ux, uy), rnd.choice((-1, 1))
+    x, y = st["pts"][i][0] - uy / L * sd * (st["half"] + 1.3), st["pts"][i][1] + ux / L * sd * (st["half"] + 1.3)
+    if math.dist((x, y), (PX, PY)) > 260 or H(x, y) < 1.6 or street_dist(x, y)[0] < st["half"] + 1.0 or any(math.dist((x, y), e) < 30 for e in N_EV):
+        continue
+    if domino(x, y) if k % 3 else stall(x, y, deg(math.atan2(-ux * sd, uy * sd))):
+        N_EV.append((x, y))
+    if len(N_EV) > 16:
+        break
+print("corners with a game or a stall", len(N_EV))
 
 # ------------------------------------------------------------------ along the streets ---
 CAR = [(0.50, 0.49, 0.45), (0.33, 0.04, 0.03), (0.05, 0.13, 0.27), (0.42, 0.30, 0.10), (0.10, 0.24, 0.22), (0.18, 0.18, 0.19), (0.30, 0.36, 0.38)]
@@ -343,6 +463,8 @@ def crowd(x, y, r):
 
 
 for si, st in enumerate(streets):
+    if "fade" in st:
+        continue
     P, half = st["pts"], st["half"]
     side = 1 if si % 2 else -1
     line = []
@@ -353,10 +475,15 @@ for si, st in enumerate(streets):
         if math.dist((x, y), (PX, PY)) < PLAZA_R - 2 or H(x, y) < 1.0:
             line = []
             continue
-        if i % 4 == 1 and other > 7 and not crowd(x, y, 16) and not hit(rect(x, y, 0, (-0.3, -0.3, 0.3, 0.3))):
+        if i % 4 == 1 and other > 7 and not crowd(x, y, 16) and not any(math.dist((x, y), q) < 7 for q in CAMS) and not hit(rect(x, y, 0, (-0.3, -0.3, 0.3, 0.3))):
             p = {"x": round(x, 2), "y": round(y, 2), "z": round(H(x, y), 2), "yaw": round(dirn + (-90 if side > 0 else 90), 1)}
             poles.append(p)
             solids.append(rect(x, y, 0, (-0.2, -0.2, 0.2, 0.2)))
+            if rnd.random() < 0.30:                       # somebody leans at the post
+                a = dirn + rnd.choice((0, 180)) + rnd.uniform(-25, 25)
+                person("person_lean", x + cos(rad(a)) * 0.10, y + sin(rad(a)) * 0.10, a)
+                if rnd.random() < 0.7:
+                    person(rnd.choice(TALKERS), x + cos(rad(a)) * 1.25, y + sin(rad(a)) * 1.25, a + 180 + rnd.uniform(-20, 20))
             if line and math.dist((line[-1]["x"], line[-1]["y"]), (x, y)) < 50:
                 wires.append([line[-1]["x"], line[-1]["y"], line[-1]["z"] + 6.95, p["x"], p["y"], p["z"] + 6.95])
             line.append(p)
@@ -366,12 +493,10 @@ for si, st in enumerate(streets):
                 put("car" if rnd.random() < 0.6 else "pickup", P[i][0] + nx * o, P[i][1] + ny * o, dirn + (180 if o > 0 else 0) + rnd.uniform(-3, 3), cols=[*rnd.choice(CAR)] + [0.5] * 6, margin=0.5, sink=0.02)
             if rnd.random() < 0.20:
                 o = rnd.uniform(-1.6, 1.6)
-                person(rnd.choice(["person_walk", "person_walk", "person_carry"]), P[i][0] + nx * o, P[i][1] + ny * o, dirn + rnd.choice((0, 180)) + rnd.uniform(-10, 10))
+                person(rnd.choice(["person_walk", "person_carry", "person_porter", "person_shopper", "person_walk"]), P[i][0] + nx * o, P[i][1] + ny * o, dirn + rnd.choice((0, 180)) + rnd.uniform(-10, 10))
             if rnd.random() < 0.05:
-                for k in range(rnd.randint(2, 3)):
-                    a = k * 2.2 + rnd.uniform(0, 1)
-                    o = side * (half - 0.3)
-                    person(rnd.choice(["person_stand", "person_woman"]), P[i][0] + nx * o + cos(a) * 0.62, P[i][1] + ny * o + sin(a) * 0.62, deg(a) + 180)
+                o = side * (half - 0.3)
+                group(P[i][0] + nx * o, P[i][1] + ny * o, rnd.randint(2, 4))
         # kerbs along the asphalt in the middle of the village
         if st["kind"] == "asphalt" and (math.dist(P[i], (PX, PY)) < 175) and other > 6.5 and math.dist(P[i], (PX, PY)) > PLAZA_R + 5:
             for sd in (1, -1):
@@ -398,27 +523,29 @@ for k in range(10):
     x, y = PX + cos(a) * (PLAZA_R - 3.0), PY + sin(a) * (PLAZA_R - 3.0)
     if street_dist(x, y)[0] > 4.5 and put("bench", x, y, deg(a) + 180, margin=0.4) and rnd.random() < 0.6:
         person("person_sit", x + cos(a) * 0.02, y + sin(a) * 0.02, deg(a) + 180)
-for g in range(7):
+for g in range(16):
     a, r = rnd.uniform(0, 6.28), rnd.uniform(7, 25)
     gx, gy = PX + cos(a) * r, PY + sin(a) * r
     if hit(rect(gx, gy, 0, (-1.2, -1.2, 1.2, 1.2))):
         continue
-    n = rnd.randint(2, 4)
-    for k in range(n):
-        b = a + k * 2 * math.pi / n + rnd.uniform(-0.3, 0.3)
-        person(rnd.choice(["person_stand", "person_woman", "person_stand"]), gx + cos(b) * 0.7, gy + sin(b) * 0.7, deg(b) + 180 + rnd.uniform(-15, 15))
+    if g % 4 == 1:
+        domino(gx, gy)
+    elif g % 4 == 3:
+        stall(gx, gy, rnd.uniform(0, 360))
+    else:
+        group(gx, gy, rnd.randint(2, 5))
 for k in range(9):
     a, r = rnd.uniform(0, 6.28), rnd.uniform(3, 27)
     x, y = PX + cos(a) * r, PY + sin(a) * r
     if not hit(rect(x, y, 0, (-0.5, -0.5, 0.5, 0.5))):
-        person(rnd.choice(["person_walk", "person_carry", "person_child", "person_walk"]), x, y, rnd.uniform(0, 360))
+        person(rnd.choice(["person_walk", "person_carry", "person_child", "person_porter", "person_shopper"]), x, y, rnd.uniform(0, 360))
 mk = next((h for h in houses if h["m"] == "market"), None)
 if mk:                                                    # customers and more goods in front of the market
     c, s = cos(rad(mk["yaw"])), sin(rad(mk["yaw"]))
     f = footprint("market")
     for k in range(6):
         a, b = f[2] + rnd.uniform(0.6, 1.8), rnd.uniform(-6, 6)
-        person(rnd.choice(["person_woman", "person_stand", "person_carry"]), mk["x"] + a * c - b * s, mk["y"] + a * s + b * c, mk["yaw"] + 180 + rnd.uniform(-35, 35))
+        person(rnd.choice(["person_woman", "person_stand", "person_carry", "person_shopper", "person_talk"]), mk["x"] + a * c - b * s, mk["y"] + a * s + b * c, mk["yaw"] + 180 + rnd.uniform(-35, 35))
     for b in (-6.5, 6.3, 3.4):
         put("crate_stack", mk["x"] + (f[2] + 0.8) * c - b * s, mk["y"] + (f[2] + 0.8) * s + b * c, mk["yaw"] + rnd.uniform(-20, 20))
 
@@ -475,7 +602,7 @@ tracks = [t for t in tracks if len(t) > 1]
 for st in streets:                                        # the lanes go on to the next farm track
     e = st["pts"][-1]
     ends = [p for t in tracks for p in t]
-    if ends and st is not streets[0] and st is not streets[1] and st is not streets[2]:
+    if ends and "fade" not in st and st is not streets[0] and st is not streets[1] and st is not streets[2]:
         q = min(ends, key=lambda p: math.dist(p, e))
         if 3 < math.dist(q, e) < 90:
             tracks.append([e, q])
@@ -513,7 +640,12 @@ SCALE = SZ / 2048
 big = (4096, 4096)
 to2 = lambda x, y: ((x - X0) / SZ * 4096, (y - Y0) / SZ * 4096)      # noqa: E731
 half_ = lambda a: a.reshape(2048, 2, 2048, 2).mean((1, 3))           # noqa: E731
-sand = [(s["pts"], s["half"]) for s in streets if s["kind"] == "sand"] + [(t, 1.25) for t in tracks]
+sand = [(s["pts"], s["half"]) for s in streets if s["kind"] == "sand" and "fade" not in s]
+for s in streets:
+    if "fade" in s:                                       # narrower and narrower
+        P_ = s["pts"]
+        sand += [(P_[i:i + 2], 1.7 - 1.7 * max(0, i - 6) / (len(P_) - 7)) for i in range(len(P_) - 1)]
+sand += [(t, 1.25) for t in tracks]
 R = half_(sdf(sand, big, to2, SCALE / 2))
 yy, xx = np.mgrid[0:2048, 0:2048]
 gx_, gy_ = X0 + (xx + 0.5) * SCALE, Y0 + (yy + 0.5) * SCALE
@@ -543,12 +675,14 @@ def box(a0, a1, l0, l1, r=3.0):
     return np.hypot(np.maximum(qx, 0), np.maximum(qy, 0)) + np.minimum(np.maximum(qx, qy), 0) - r
 
 
-grav = np.minimum.reduce([box(-460, -200, -146, -104), box(-460, -200, -108, -40.5), box(-312, -288, -44, -14), box(-492, -455, -134, -96), box(-420, -340, -172, -140), box(-352, -300, -196, -150)])
+grav = np.minimum.reduce([box(-457, -203, -108, -40.5), box(-312, -288, -44, -14), box(-488, -468, -128, -104),          # apron, taxiway, tower
+                          box(-398, -362, -138, -104), box(-420, -340, -170, -142), box(-342, -314, -160, -100),         # terminal with car park, fuel station and way in
+                          box(-277, -247, -157, -104), box(-233, -211, -147, -104), box(-206, -193, -149, -136), box(-344, -206, -153, -146)])     # hangars, containers, service lane
 wob = sum(ndimage.zoom(np.random.default_rng(s_).uniform(-1, 1, (n_, n_)).astype(np.float32), AN / n_, order=3)[:AN, :AN] * w_ for s_, n_, w_ in ((3, 32, 4.5), (4, 128, 1.6)))
 Ra = np.maximum(0, grav + 1.5 + wob * np.clip((np.abs(la + 90) - 30) / 25, 0.35, 1))      # no ruler-straight edges in the grass
 road = [(-326, -147), (-326, -178), (-331, -205), (-345, -236), (-368, -268), (-396, -300), (-420, -335), (-436, -372), (-446, -425)]
 fr = lambda a, l: ((a - AO[0]) / AS * AN, (l - AO[1]) / AS * AN)      # noqa: E731
-Ga = sdf([(smooth(resample(road, 6), 1.5), 2.6), ([(-326, -147), (-262, -146.5)], 2.0)], (AN, AN), fr, AS / AN)
+Ga = sdf([(smooth(resample(road, 6), 1.5), 2.6), ([(-326, -148), (-279, -149.5)], 1.8)], (AN, AN), fr, AS / AN)
 W = Image.new("L", (AN, AN), 0)
 wd = ImageDraw.Draw(W)
 for pts_ in ([(-326, -150), (-380, -146), (-478, -134)], [(-478, -112), (-455, -100)]):
@@ -565,7 +699,7 @@ save("T_GroundRunway.png", Rr, np.full_like(Rr, 99), Br, np.zeros_like(Rr))
 
 plan = {"plaza": [PX, PY, PLAZA_R], "to_bay_deg": lay["to_bay_deg"], "streets": [{"pts": [[round(a, 1), round(b, 1)] for a, b in s["pts"]], "kind": s["kind"], "half": s["half"]} for s in streets],
         "tracks": [[[round(float(a), 1), round(float(b), 1)] for a, b in t] for t in tracks], "houses": houses, "props": props, "fences": fences, "people": people, "poles": poles, "wires": wires, "kerbs": kerbs,
-        "trees": trees, "fields": fields, "palm_belt": belt, "access_road": [[round(v, 1) for v in rp(*p)] for p in road],
+        "trees": trees, "lanes": [[[round(float(a), 1), round(float(b), 1)] for a, b in l_] for l_ in LANES], "fields": fields, "palm_belt": belt, "access_road": [[round(v, 1) for v in rp(*p)] for p in road],
         "maps": {"village": {"x": X0, "y": Y0, "size": SZ}, "airfield": {"along": AO[0], "lat": AO[1], "size": AS}, "runway": {"size": RS}}}
 json.dump(plan, open(os.path.join(OUT, "village_plan.json"), "w"))
 print("fences", len(fences), "props", len(props), "people", len(people), "poles", len(poles), "wires", len(wires), "kerbs", len(kerbs), "palms", len(belt), "of", len(lay["palm_belt"]))
@@ -583,7 +717,7 @@ if "--picture" in sys.argv:
     im = Image.fromarray(base.astype(np.uint8))
     d = ImageDraw.Draw(im)
     for h in houses:
-        d.polygon([to(*p) for p in rect(h["x"], h["y"], h["yaw"], footprint(h["m"]))], fill=tuple(int(255 * v ** 0.45) for v in h["c"][3:6]), outline=(0, 0, 0))
+        d.polygon([to(*p) for p in rect(h["x"], h["y"], h["yaw"], footprint(h["m"]))], fill=tuple(int(255 * v ** 0.45) for v in (h["c"] or (0.5,) * 6)[3:6]), outline=(0, 0, 0))
     for f in fences:
         d.line([to(*f["a"][:2]), to(*f["b"][:2])], fill=(255, 255, 255) if f["m"] != "fence" else (90, 60, 30), width=1)
     for f in fields:

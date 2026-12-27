@@ -43,7 +43,7 @@ def _done(p, now):
 def _array(name, prefix, suffix, srgb):
     path = f"{HOME}/{name}"
     files = sorted(os.path.join(KIT, f) for f in os.listdir(KIT) if f.startswith(prefix) and f.endswith(suffix + ".png"))
-    new, stamp, now = _stamp(name, files)
+    new, stamp, now = _stamp(name, files, ";2")
     if EAL.does_asset_exist(path) and not new:
         return unreal.load_asset(path)
     src = B.import_files(files, f"{HOME}/Slices", replace=True)
@@ -52,6 +52,7 @@ def _array(name, prefix, suffix, srgb):
         t.set_editor_property("srgb", srgb)
         EAL.save_loaded_asset(t)
     a = unreal.load_asset(path) if EAL.does_asset_exist(path) else B.AT.create_asset(name, HOME, unreal.Texture2DArray, unreal.Texture2DArrayFactory())
+    a.set_editor_property("source_textures", src[:1])                # the array is only built anew when the list changes, not when the pictures in it do
     a.set_editor_property("source_textures", src)
     a.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_BC7)
     a.set_editor_property("srgb", srgb)
@@ -126,15 +127,36 @@ float3 c = C.rgb * lerp(float3(1, 1, 1), paint, C.a);
 float weather = U2.x < 49.0 ? 1.0 : 0.0;
 float n = Na.r, st = Nb.r;
 c *= 1.0 + (n - 0.5) * 0.22 * weather;                                              // faded and freshly painted parts
+float2 fo = 0;
+if (abs(U1.x - 12.0) < 0.5 && s > 1.5 && inst.x >= 0.0) {                           // clothes and washing: printed patterns and folds, by instance
+  float2 q = U0 * 0.30;                                                             // metres on the cloth
+  float r = frac(PR * 17.31 + s * 0.377), r2 = frac(r * 23.7), k = floor(r * 8.0);
+  float3 other = r2 < 0.45 ? float3(0.60, 0.58, 0.52) : (r2 < 0.65 ? float3(0.03, 0.05, 0.12) : (r2 < 0.85 ? float3(0.58, 0.38, 0.06) : float3(0.40, 0.05, 0.05)));
+  if (dot(abs(other - inst), 1.0) < 0.25) other = inst * 0.35;
+  float w = max(fwidth(q.x), fwidth(q.y)), a = 0.0, p = 0.05;
+  if (k == 2.0) { p = 0.045; a = smoothstep(-w, w, abs(frac(q.y / p) - 0.5) * p - 0.15 * p); }
+  else if (k == 3.0) { p = 0.06; float2 g = smoothstep(-w, w, (abs(frac(q / p) - 0.5) - 0.25) * p); a = (g.x + g.y) * 0.5; }
+  else if (k == 4.0) { p = 0.055; float2 g = frac(q / p + float2(0.5 * fmod(abs(floor(q.y / p)), 2.0), 0)) - 0.5; a = smoothstep(w, -w, length(g) * p - 0.014); }
+  else if (k >= 5.0 && k < 7.0) { p = k > 5.5 ? 0.15 : 0.075; float2 id = floor(q / p), g = frac(q / p) - 0.5; float h = frac(sin(dot(id, float2(12.99, 78.23))) * 43758.5);
+    g += (float2(h, frac(h * 7.7)) - 0.5) * 0.36; float an = atan2(g.y, g.x) + h * 6.28; a = smoothstep(w, -w, (length(g) - 0.17 - 0.11 * cos(an * 5.0)) * p);
+    a *= 1.0 - 0.7 * smoothstep(w, -w, (length(g) - 0.07) * p); }
+  a = lerp(a, 0.4 * step(1.5, k) * step(k, 6.5), saturate(w / p * 3.0 - 0.5));
+  c = lerp(c, C.rgb * other, a);
+  float f1 = q.x * 42.0 + 2.4 * sin(q.y * 9.0 + PR * 40.0) + 1.5 * sin(q.y * 23.0 + q.x * 11.0), fa = saturate(1.6 - fwidth(f1) * 0.7) * smoothstep(0.2, 0.7, 0.5 + 0.5 * sin(q.y * 7.0 + q.x * 13.0 + PR * 9.0));
+  c *= 1.0 - 0.22 * fa * (0.5 - 0.5 * sin(f1));
+  fo = float2(cos(f1), 0.25 * cos(f1)) * 0.30 * fa;
+}
 float drip = smoothstep(0.60, 0.90, st) * smoothstep(1.8, 0.1, below) * smoothstep(0.35, 0.65, n) * weather;     // dark streaks below the eaves
 c *= 1.0 - 0.26 * drip;
 float splash = weather * saturate(1.0 - U2.x / (0.25 + 0.95 * n)) ;                 // earth thrown up by the rain
 c = lerp(c, float3(0.150, 0.105, 0.065) * (0.7 + 0.6 * C.g), splash * 0.50);
+float mould = weather * smoothstep(0.55, 0.85, n * 0.55 + st * 0.35 + 0.35 * saturate(1.0 - U2.x / 0.7)) * (abs(U1.x - 7.0) < 0.5 || abs(U1.x - 2.0) < 0.5 || abs(U1.x - 10.0) < 0.5 ? 1.0 : 0.25);
+c = lerp(c, c * float3(0.42, 0.46, 0.36), mould * 0.55);                            // green-black growth on masonry near the ground
 c *= lerp(0.66, 1.0, saturate(below / 0.55));
 c *= lerp(0.55, 1.0, VC.a);
 R = saturate(N.b + splash * 0.2);
 A = VC.a * lerp(0.6, 1.0, N.a);
-float2 t = N.rg * 2.0 - 1.0;
+float2 t = N.rg * 2.0 - 1.0 + fo;
 Nrm = float3(t, sqrt(saturate(1.0 - dot(t, t))));
 return c;
 """
@@ -155,7 +177,7 @@ def kit_material():
         MEL.connect_material_expressions(vc, "A", va, "B")
         c4 = lambda e, y: _join(m, e, y)      # noqa: E731
         c = B.custom_node(m, KIT_COL, {"C": (c4(_sample(m, T["kc"], uvs, 0, True), 0), ""), "N": (c4(_sample(m, T["kn"], uvs, 200, False), 200), ""), "Na": (_sample(m, T["noise"], na, 400, False), "R"),
-                                       "Nb": (_sample(m, T["noise"], nb, 500, False), "R"), "VC": (va, ""), "U1": (u1, ""), "U2": (u2, ""), "D0": (_custom3(m, 0, 700), ""),
+                                       "Nb": (_sample(m, T["noise"], nb, 500, False), "R"), "VC": (va, ""), "U0": (u0, ""), "PR": (B.expr(m, unreal.MaterialExpressionPerInstanceRandom, -1500, 1000), ""), "U1": (u1, ""), "U2": (u2, ""), "D0": (_custom3(m, 0, 700), ""),
                                        "D1": (_custom3(m, 3, 800), ""), "D2": (_custom3(m, 6, 900), "")}, {"R": "FLOAT1", "A": "FLOAT1", "Nrm": "FLOAT3"})
         B.out(m, c, MP.MP_BASE_COLOR, "return")
         B.out(m, c, MP.MP_ROUGHNESS, "R")
@@ -183,9 +205,15 @@ float cur = (1.0 - shop) * step(0.30, r) * smoothstep(w + 0.01, w - 0.01, side +
 cur = max(cur, (1.0 - shop) * step(0.88, r));                                        // a few closed
 float fold = 0.72 + 0.28 * sin(P.x * 75.0 + r * 20.0);
 float3 cloth = lerp(float3(0.42, 0.38, 0.30), lerp(float3(0.30, 0.12, 0.09), float3(0.12, 0.22, 0.26), step(0.5, q)), step(0.45, q));
-float3 room = lerp(float3(0.010, 0.012, 0.013), float3(0.035, 0.032, 0.028), saturate(h) * 0.6);
-float lit = shop > 0.5 ? step(0.35, frac(PR * 3.3)) : step(0.42, frac(r * 3.1));
-E = Lamps * lit * float3(30.0, 18.0, 7.5) * (0.45 + 0.55 * h) * lerp(1.0, 0.35 * fold, cur) * lerp(1.0, 0.6, shop);
+float3 wallc = r < 0.33 ? float3(0.12, 0.10, 0.06) : (r < 0.66 ? float3(0.06, 0.10, 0.10) : float3(0.12, 0.07, 0.05));
+float2 rp = float2(P.x + (r - 0.5) * 0.6, h);                                        // the room behind: back wall, a picture or shelf, a doorway
+float3 room = wallc * lerp(0.16, 0.62, saturate(h * 0.9)) * (0.6 + 0.4 * smoothstep(0.0, 0.5, side));
+room = lerp(room, wallc.bgr * 1.3, 0.8 * step(abs(rp.x - 0.38), 0.12) * step(abs(rp.y - 0.62), 0.11));
+room = lerp(room, float3(0.012, 0.010, 0.008), step(abs(rp.x - 0.78), 0.12) * step(rp.y, 0.74));
+room *= lerp(1.0, 0.45, shop);
+float lit = shop > 0.5 ? step(0.35, frac(PR * 3.3)) : step(0.30, frac(r * 3.1));
+float3 warm = q < 0.62 ? float3(30.0, 16.0, 5.5) : (q < 0.88 ? float3(17.0, 7.6, 2.0) : float3(15.0, 15.5, 13.5));      // bulbs, dim lamps, a few neon tubes
+E = Lamps * lit * warm * (0.35 + 0.35 * frac(r * 51.7)) * (0.45 + 0.55 * h) * (0.55 + 3.0 * dot(room, 1.0)) * lerp(1.0, 0.35 * fold, cur) * lerp(1.0, 0.6, shop);
 return lerp(room, cloth * fold * 0.55, cur);
 """
 
@@ -200,18 +228,35 @@ def glass_material():
     return cached("M_KitGlass", (GLASS, 2), make)
 
 
+def street_glow(k, col, strength):
+    """glow of a street lamp while the lamps are on: small, about 1.5 pixels at least"""
+    def make(m):
+        m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_ADDITIVE)
+        m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
+        wp, cam = B.expr(m, unreal.MaterialExpressionWorldPosition, -1000, 400), B.expr(m, unreal.MaterialExpressionCameraPositionWS, -1000, 300)
+        nrm = B.expr(m, unreal.MaterialExpressionVertexNormalWS, -1000, 500)
+        g = B.hlsl(m, """float f = saturate(dot(normalize(N), normalize(LWCToFloat(C) - LWCToFloat(P))));
+return pow(f, 20.0) + pow(f, 3.0) * 0.03;""", {"N": nrm, "C": cam, "P": wp}, "FLOAT1", x=-600, y=0)
+        em = B.op(m, unreal.MaterialExpressionMultiply, B.const(m, tuple(c * strength for c in col), -600, -100), B.night_param(m, -600, 120, "Lamps"), -400, 50)
+        B.out(m, B.op(m, unreal.MaterialExpressionMultiply, em, g, -200, 0), MP.MP_EMISSIVE_COLOR)
+        push = B.hlsl(m, "return N * (6.0 + 0.0019 * length(LWCToFloat(C) - LWCToFloat(P)));", {"N": nrm, "C": cam, "P": wp}, x=-600, y=400)
+        B.out(m, push, MP.MP_WORLD_POSITION_OFFSET)
+    return cached(f"M_StreetGlow{k}", (k, col, strength, 1), make)
+
+
 # ------------------------------------------------------------------ ground ---
 # what lies where: Map = distance to sand street, to asphalt, trodden earth, tilled soil (make_village.py)
 G_WEIGHT = """
 float n = Na.r, f = Nb.r;
 float dS = Map.r * 8.0, dA = Map.g * 8.0;
-float e = (n - 0.5) * 1.7 + (f - 0.5) * 0.9;
-float sand = smoothstep(2.95, 2.15, dS + e);
+float g0 = (Ht - 0.5) * 1.1;                                                        // stones and lumps of the surface decide the edge: grains, not contour lines
+float e = (n - 0.5) * 1.1 + (f - 0.5) * 0.9 + g0;
+float sand = smoothstep(3.25, 1.75, dS + e);
 float asph = smoothstep(2.66, 2.50, dA + (f - 0.5) * 0.26 + (n - 0.5) * 0.34);
-float hole = smoothstep(0.80, 0.84, n * 0.6 + f * 0.45) * smoothstep(1.0, 1.8, dA + 0.6);         // holes in the asphalt, more at the sides
+float hole = smoothstep(0.80, 0.84, n * 0.6 + f * 0.42 + g0 * 0.10) * smoothstep(1.7, 2.3, dA + (n - 0.5) * 0.4);         // holes in the asphalt, more at the sides
 asph *= 1.0 - hole;
-float verge = smoothstep(4.3, 2.9, dA + e);
-float earth = smoothstep(0.30, 0.70, Map.b + (n - 0.5) * 0.55 + (f - 0.5) * 0.35) * 0.92;
+float verge = smoothstep(4.7, 2.7, dA + e);
+float earth = smoothstep(0.18, 0.86, Map.b + (n - 0.5) * 0.34 + (f - 0.5) * 0.30 + g0 * 0.35) * 0.92;
 float field = smoothstep(0.40, 0.60, Map.a + (f - 0.5) * 0.25);
 float base = max(sand, verge);
 W = float4(base, asph, earth, field);
@@ -228,14 +273,17 @@ float3 c = Cf.rgb;
 float3 p = LWCToFloat(P) * 0.01;
 float dS = Map.r * 8.0, dA = Map.g * 8.0;
 float v = dot(p.xy, FDir) / 1.05;                                                   // furrows, one direction for all fields
-float far = saturate(1.6 - fwidth(v) * 3.0);                                        // too fine to draw from far away
+float far = saturate(1.35 - fwidth(v) * 4.5);                                        // too fine to draw from far away
+v += (Na.r - 0.5) * 0.35;
 float rid = 0.5 + 0.5 * cos(6.28318 * v) * far;
 c *= lerp(0.50, 1.25, rid);
 float gro = frac(p.x / 61.0 + 0.35 * sin(p.y / 47.0)) ;                              // dry and moist patches, weeds and seedlings
 c *= float3(1.12, 1.06, 0.92) * lerp(0.78, 1.30, saturate(Na.r * 1.5 - 0.25)) * lerp(0.92, 1.10, smoothstep(0.0, 0.5, abs(gro - 0.5)));
 c = lerp(c, float3(0.115, 0.150, 0.040) * (0.7 + 0.6 * Nb.r), smoothstep(0.50, 0.72, Nb.r * 0.65 + Na.r * 0.45) * lerp(0.35, 0.60, rid));
-c = lerp(c, Ce.rgb * (0.82 + 0.36 * Na.r), W.z);
-float3 s = Cs.rgb * (0.80 + 0.40 * Na.r);
+c = lerp(Ce.rgb * (0.86 + 0.28 * Na.r) * lerp(0.80, 1.16, Ht), c, saturate(W.w * 1.2 / max(W.w + W.z, 0.001) - 0.1) * step(0.02, W.w));      // furrows and weeds only on the fields
+float3 s = Cs.rgb * (0.86 + 0.28 * Na.r);
+s *= lerp(0.78, 1.16, saturate(Ht));                                                // grains and small stones stand out
+s = lerp(s, float3(0.105, 0.085, 0.055), 0.45 * smoothstep(0.72, 0.80, Nk.r) * smoothstep(0.45, 0.7, Nb.r));        // bits of leaves and dry grass
 float2 pq = p.xy - Plaza.xy;                                                        // the plaza: old stone slabs in rings, sand in the joints and at the rim
 float pr = length(pq), pj = pr + ((Na.r - 0.5) * 1.7 + (Nb.r - 0.5) * 0.9) * 0.9;
 if (pj < Plaza.z) {
@@ -246,17 +294,18 @@ if (pj < Plaza.z) {
   s = Cs.rgb * float3(0.98, 0.90, 0.78) * (0.66 + 0.40 * id) * (0.80 + 0.40 * Na.r);
   float jo = smoothstep(0.030 + aw, 0.012, min(jt.x, jt.y)) * saturate(0.06 / aw);
   s = lerp(s, Ce.rgb * 0.75, jo * 0.8);
-  s = lerp(s, float3(0.36, 0.29, 0.205) * 0.9, smoothstep(0.52, 0.75, Nb.r * 0.6 + Na.r * 0.45 + smoothstep(Plaza.z - 5.0, Plaza.z, pj) * 0.25) * 0.8);
+  s = lerp(s, float3(0.36, 0.29, 0.205) * 0.9, smoothstep(0.42, 0.95, Nb.r * 0.6 + Na.r * 0.45 + (Ht - 0.5) * 0.5 + smoothstep(Plaza.z - 5.0, Plaza.z, pj) * 0.25) * 0.8);
 }
 float rut = smoothstep(0.42, 0.12, abs(dS - 0.80 + (Nb.r - 0.5) * 0.25)) * step(0.02, dS);          // wheel tracks: packed, darker
 s *= 1.0 - 0.24 * rut * smoothstep(0.35, 0.6, Na.r + 0.15);
 s = lerp(s, Ce.rgb * 1.12, smoothstep(1.7, 2.6, dS) * step(dS, 7.9) * 0.45);
 c = lerp(c, s, W.x);
-float3 a = Ca.rgb * (0.85 + 0.5 * Na.r);
+c = lerp(c, Cs.rgb * float3(0.62, 0.60, 0.56) * (0.6 + 0.8 * Ht), (1.0 - W.y) * smoothstep(3.25, 2.75, dA + (Nb.r - 0.5) * 0.5) * 0.75);     // gravel along the asphalt
+float3 a = Ca.rgb * (0.95 + 0.30 * Na.r);
 float crack = smoothstep(0.018, 0.004, abs(Na.r - 0.5)) * smoothstep(0.45, 0.6, Nb.r);
 a *= 1.0 - 0.55 * crack;
 a = lerp(a, a * 1.35 + 0.015, smoothstep(0.35, 0.05, abs(dA - 0.95)) * 0.55);                       // polished by the wheels
-a = lerp(a, Cs.rgb * 0.9, smoothstep(1.5, 2.6, dA + (Na.r - 0.5) * 2.4) * 0.60);                    // sand blown over the edges
+a = lerp(a, Cs.rgb * 0.9, smoothstep(1.6, 2.6, dA + (Na.r - 0.5) * 0.8 + (Nb.r - 0.5) * 1.1) * 0.60);                    // sand blown over the edges
 c = lerp(c, a, W.y);
 float2 t = (N.rg * 2.0 - 1.0) * lerp(1.0, 0.7, W.y);
 float slope = -sin(6.28318 * v) * 0.55 * far * W.w * (1.0 - max(W.x, max(W.y, W.z)));
@@ -295,7 +344,9 @@ def ground_material(name, tex_path, frame, furrow_deg=0.0, sand_slice=0, strengt
         na = _sample(m, T["noise"], B.hlsl(m, "return LWCToFloat(P).xy / 1900.0;", {"P": wp}, "FLOAT2", -1300, 200), 200, False)
         nb = _sample(m, T["noise"], B.hlsl(m, "float2 q = LWCToFloat(P).xy / 310.0; return float2(q.x * 0.8 + q.y * 0.6, q.y * 0.8 - q.x * 0.6);", {"P": wp}, "FLOAT2", -1300, 300), 300, False)
         pz = B.const(m, plaza)
-        w = B.custom_node(m, G_WEIGHT, {"Plaza": (pz, ""), "Map": (mj, ""), "Na": (na, "R"), "Nb": (nb, "R"), "P": (wp, ""), "SandSlice": (B.const(m, float(sand_slice)), "")}, {"W": "FLOAT4", "O": "FLOAT1"}, -900)
+        nk = _sample(m, T["noise"], B.hlsl(m, "return LWCToFloat(P).xy / 47.0;", {"P": wp}, "FLOAT2", -1300, 380), 380, False)
+        he = _sample(m, T["gc"], B.hlsl(m, f"return float3(LWCToFloat(P).xy / 240.0, {sand_slice:.1f});", {"P": wp}, x=-1300), 420, True)
+        w = B.custom_node(m, G_WEIGHT, {"Plaza": (pz, ""), "Map": (mj, ""), "Na": (na, "R"), "Nb": (nb, "R"), "Ht": (he, "A"), "P": (wp, ""), "SandSlice": (B.const(m, float(sand_slice)), "")}, {"W": "FLOAT4", "O": "FLOAT1"}, -900)
         t2 = lambda k: B.hlsl(m, f"return float3(LWCToFloat(P).xy / 240.0, {k:.1f});", {"P": wp}, x=-1000)      # noqa: E731
         f = math.radians(furrow_deg)
         fd = B.hlsl(m, f"return float2({-math.sin(f):.6f}, {math.cos(f):.6f});", {"P": wp}, "FLOAT2")
@@ -303,13 +354,13 @@ def ground_material(name, tex_path, frame, furrow_deg=0.0, sand_slice=0, strengt
         ss = B.hlsl(m, f"""float2 p = LWCToFloat(P).xy; float e = (Na - 0.5) * 1.7 + (Nb - 0.5) * 0.9;
 return float3(p / 240.0, length(p * 0.01 - Plaza.xy) + e * 0.9 < Plaza.z ? 5.0 : {sand_slice:.1f});""", {"P": wp, "Na": (na, "R"), "Nb": (nb, "R"), "Plaza": pz}, x=-1000)
         cs["Cs"] = (_sample(m, T["gc"], ss, 450, True), "RGB")
-        col = B.custom_node(m, G_COLOR, {**cs, "N": (_sample(m, T["gn"], (w, "return"), 900, False), "RGB"), "Map": (mj, ""), "Na": (na, "R"), "Nb": (nb, "R"), "P": (wp, ""), "W": (w, "W"), "FDir": (fd, ""), "Plaza": (pz, "")},
+        col = B.custom_node(m, G_COLOR, {**cs, "N": (_sample(m, T["gn"], (w, "return"), 900, False), "RGB"), "Map": (mj, ""), "Na": (na, "R"), "Nb": (nb, "R"), "Nk": (nk, "R"), "Ht": (he, "A"), "P": (wp, ""), "W": (w, "W"), "FDir": (fd, ""), "Plaza": (pz, "")},
                             {"Nrm": "FLOAT3", "R": "FLOAT1"}, -300)
         B.out(m, col, MP.MP_BASE_COLOR, "return")
         B.out(m, col, MP.MP_NORMAL, "Nrm")
         B.out(m, col, MP.MP_ROUGHNESS, "R")
         B.out(m, B.op(m, unreal.MaterialExpressionMultiply, w, B.const(m, float(strength)), a_out="O"), MP.MP_OPACITY)
-    return cached("M_Ground" + name, (G_WEIGHT, G_COLOR, tex_path[-24:], frame, furrow_deg, sand_slice, strength, plaza, 2), make)
+    return cached("M_Ground" + name, (G_WEIGHT, G_COLOR, tex_path[-24:], frame, furrow_deg, sand_slice, strength, plaza, 3), make)
 
 
 RUNWAY = """
@@ -321,7 +372,7 @@ float3 c = Ca.rgb * (1.25 + 0.75 * n);
 c = lerp(c, dot(c, 0.333).xxx * float3(1.06, 1.0, 0.92), 0.6);
 float2 cell = floor(float2(a / 17.0, l / 3.75));                                     // repaired pieces, darker or paler
 float h = frac(sin(dot(cell, float2(12.99, 78.23))) * 43758.5);
-c *= h > 0.93 ? 0.62 : (h > 0.88 ? 1.22 : 1.0);
+c *= h > 0.95 ? 0.76 : (h > 0.90 ? 1.10 : 1.0);
 float seam = abs(frac(l / 3.75 + 0.5) - 0.5) * 3.75;
 c *= 1.0 - 0.45 * smoothstep(0.05 + aw, 0.01, seam) * saturate(0.06 / aw) * step(0.35, f + n * 0.4);
 float crack = smoothstep(0.016, 0.003, abs(n - 0.47)) * smoothstep(0.42, 0.60, k);
@@ -359,8 +410,8 @@ float2 s = float2(a, l) / 5.0;
 float n = Na.r, f = Nb.r, k = Nk.r;
 float2 id = floor(s);
 float h = frac(sin(dot(id, float2(12.99, 78.23))) * 43758.5), h2 = frac(h * 91.7);
-float3 c = Cc.rgb * (0.72 + 0.26 * h) * (0.84 + 0.36 * n);
-c = lerp(c, Ca.rgb * 1.5, step(0.965, h2) * 0.8);                                   // a few slabs mended with asphalt
+float3 c = Cc.rgb * (0.80 + 0.11 * h) * (0.84 + 0.36 * n);
+c = lerp(c, Ca.rgb * 1.5, step(0.985, h2) * 0.55);                                   // a few slabs mended with asphalt
 float2 j2 = (0.5 - abs(frac(s) - 0.5)) * 5.0;
 float j = min(j2.x, j2.y), aw = max(max(fwidth(a), fwidth(l)), 0.012);
 float jo = smoothstep(0.022 + aw, 0.010, j) * saturate(0.045 / aw);
@@ -383,12 +434,14 @@ SEG(-446.0, -58.0, -212.0, -58.0)
 { float2 g = float2(a + 312.0, l + 46.0); if (g.x > 0.0 && g.y < 0.0) y = min(y, abs(length(g) - 12.0)); }
 { float2 g = float2(a + 288.0, l + 46.0); if (g.x < 0.0 && g.y < 0.0) y = min(y, abs(length(g) - 12.0)); }
 for (int u = 0; u < 6; u++) { SEG(PA[u], -58.0, PA[u], -80.5) SEG(PA[u] - 1.6, -80.5, PA[u] + 1.6, -80.5) }
-SEG(-262.0, -58.0, -262.0, -104.0)
+SEG(-262.0, -58.0, -262.0, -127.0)
+SEG(-222.0, -58.0, -222.0, -121.0)
+SEG(-222.0, -58.0, -212.0, -58.0)
 float ly = smoothstep(0.085 + aw * 0.5, 0.085 - aw * 0.5, y) * saturate(0.2 / aw);
 float hold = (smoothstep(0.1 + aw, 0.1, abs(l + 22.0)) + smoothstep(0.1 + aw, 0.1, abs(l + 22.6)) * step(0.5, frac(a / 1.8))) * step(abs(a + 300.0), 7.0);
 ly = max(ly, saturate(hold));
 float wear = smoothstep(0.66, 0.36, f * 0.6 + k * 0.4);
-c = lerp(c, float3(0.52, 0.34, 0.03) * (0.8 + 0.4 * n), ly * (1.0 - 0.7 * wear) * 0.92);
+c = lerp(c, float3(0.62, 0.39, 0.025) * (0.8 + 0.4 * n), ly * (1.0 - 0.45 * wear) * 0.95);
 R = lerp(0.88, 0.55, saturate(oil) * 0.8);
 return c;
 """

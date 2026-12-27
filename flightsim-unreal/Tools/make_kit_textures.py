@@ -67,6 +67,107 @@ def fetch():
         print("texture", tid, flush=True)
 
 
+def _normal(np, h, m_per_px):
+    """normal (OpenGL, green up) of a height map in metres"""
+    dx = (np.roll(h, -1, 1) - np.roll(h, 1, 1)) / (2 * m_per_px)
+    dy = (np.roll(h, -1, 0) - np.roll(h, 1, 0)) / (2 * m_per_px)
+    v = np.dstack([-dx, dy, np.ones_like(h)])
+    return v / np.linalg.norm(v, axis=2, keepdims=True) * 0.5 + 0.5
+
+
+def clapboard(np, S, noise, blur, wood, _src):
+    """14 flat overlapping boards of 14 cm: each one leans over the next lower one; joints, nails, worn paint. Rows run down the wall."""
+    g = np.random.default_rng(21)
+    y, x = np.mgrid[0:S, 0:S].astype(np.float32)
+    n_b = 14
+    wav = (noise(6, 41) - 0.5) * 3.0
+    v = ((y + wav) / S * n_b) % n_b
+    b, f = v.astype(int) % n_b, v % 1.0                              # f: 0 upper edge (under the board above) .. 1 lower edge
+    h = 0.004 + 0.011 * f                                            # the lower edge stands 1.5 cm proud
+    tone = 1.0 + (g.random(n_b)[b] - 0.5) * 0.10
+    shade = 1.0 - 0.50 * np.exp(-f / 0.055) - 0.16 * np.exp(-f / 0.22)                # shadow below the edge of the board above
+    edge = np.clip((f - 0.965) / 0.02, 0, 1)
+    grain = blur(noise(256, 42) * 0.5 + noise(128, 43) * 0.5, 0.6)
+    grain = np.asarray([np.roll(grain[(i * 3) % S], 37 * (i // 73)) for i in range(S)], np.float32)           # fine lines along the board
+    gl = blur(np.repeat(grain[:, ::4], 4, 1)[:, :S], 0.7) - 0.5
+    lum = np.clip(tone * shade * (1 + gl * 0.10) * (0.92 + 0.16 * noise(5, 44)), 0, 1.15) * 0.82
+    nail = np.zeros((S, S), np.float32)
+    for k in range(n_b):
+        off = int(g.random() * S)
+        row = int((k + 0.99) * S / n_b)
+        for q in range(2):                                           # butt joints, two in 2 m on every second board
+            if k % 2 == q % 2 or q == 0:
+                jx = (off + q * S // 2) % S
+                m = (np.abs((x - jx + S / 2) % S - S / 2) < 1.2) & (b == k)
+                lum[m] *= 0.45
+                h[m] -= 0.004
+        for q in range(4):
+            nx = (off + 10 + q * S // 4) % S
+            d2 = ((x - nx + S / 2) % S - S / 2) ** 2 + ((y - (row - 16)) % S) ** 2
+            nail = np.maximum(nail, np.exp(-d2 / 5.0))
+            nail = np.maximum(nail, 0.55 * np.exp(-(((x - nx + S / 2) % S - S / 2) ** 2) / 5.0) * np.clip(1 - ((y - (row - 16)) % S) / 26, 0, 1) * ((y - (row - 16)) % S < 26))
+    worn = noise(200, 45) * 0.30 + noise(60, 48) * 0.32 + noise(22, 46) * 0.20 + noise(7, 47) * 0.35 + 0.20 * np.exp(-(1 - f) / 0.10)
+    worn = np.clip((worn - 0.90) / 0.05, 0, 1)
+    worn = blur(worn, 0.7)
+    grey = wood.mean(2, keepdims=True) * np.array([3.6, 3.35, 3.0]) * shade[..., None]
+    col = lum[..., None] * np.array([1.0, 0.995, 0.98])
+    col = col * (1 - worn[..., None]) + np.clip(grey, 0, 0.6) * worn[..., None]
+    col = col * (1 - 0.65 * nail[..., None]) + np.array([0.16, 0.085, 0.05]) * 0.65 * nail[..., None]
+    mask = np.clip(1 - worn - 0.8 * nail, 0, 1)
+    nrm = _normal(np, h + gl * 0.0009 - worn * 0.0007, 2.0 / S)
+    return col, mask, nrm, 0.58 + 0.24 * worn + gl * 0.2, np.clip(1 - 0.55 * np.exp(-f / 0.10) - edge * 0.05, 0, 1)
+
+
+def corrugated(np, S, noise, blur, _wood, _src):
+    """zinc sheets, 25 ribs in 2 m, sheets of 1 m laid over each other at the side and every 2 m at the end; screws with rust runs"""
+    g = np.random.default_rng(22)
+    y, x = np.mgrid[0:S, 0:S].astype(np.float32)
+    ribs = 25
+    u = x / S * ribs
+    wave = 0.5 + 0.5 * np.cos(2 * np.pi * u)
+    h = wave * 0.017
+    half = S // 2
+    sheet = (x // half).astype(int) % 2
+    lapx = (x % half)
+    side = np.exp(-lapx / 3.0)                                       # edge of the upper sheet with its shadow
+    h += 0.0016 * (lapx < 40)
+    lap = (y - S * (0.08 + 0.05 * sheet)) % S                         # distance below the end of the sheet above
+    h += 0.0016 * (lap > S - 160)
+    under = np.exp(-lap / 6.0)
+    lum = (0.62 + 0.24 * wave ** 0.8) * (1 - 0.42 * side) * (1 - 0.62 * under)
+    lum *= (1.0 + (np.array([0.5, 0.62])[sheet] - 0.56) * 0.9) * (0.90 + 0.20 * noise(6, 51))
+    rust = np.zeros((S, S), np.float32)
+    head = np.zeros((S, S), np.float32)
+    for r in range(4):
+        sy = (int(S * (0.04 + r * 0.25))) % S
+        for k in range(0, ribs, 3):
+            sx = (k / ribs * S) % S
+            dx, dy = (x - sx + S / 2) % S - S / 2, (y - sy) % S
+            d2 = dx ** 2 + ((y - sy + S / 2) % S - S / 2) ** 2
+            head = np.maximum(head, np.exp(-d2 / 14.0))
+            L, a = 30 + 190 * g.random() ** 2, 0.25 + 0.75 * g.random()
+            rust = np.maximum(rust, a * np.exp(-dx ** 2 / (10 + 0.05 * dy)) * np.clip(1 - dy / L, 0, 1))
+            rust = np.maximum(rust, 0.8 * a * np.exp(-d2 / 60.0))
+    streak = blur(noise(180, 52), 0.5) * 0.4 + noise(40, 53) * 0.3 + noise(9, 54) * 0.5
+    rust = np.maximum(rust, np.clip((streak - 0.70) / 0.10, 0, 1) * np.clip(1 - lap / (S * 0.42), 0, 1) ** 1.4 * 0.95)        # rust starts below the overlap
+    rust = np.maximum(rust, np.clip((streak - 0.80) / 0.08, 0, 1) * 0.6)
+    rust = np.clip(blur(rust, 0.6), 0, 1)
+    tone = (0.75 + 0.5 * noise(90, 55))[..., None]
+    col = (lum * (1 - 0.9 * np.clip(rust * 2.2, 0, 1) * (rust < 0.99)))[..., None] * np.array([1.0, 1.0, 0.99]) * (1 - rust[..., None]) + np.array([0.250, 0.092, 0.034]) * tone * (0.55 + 0.6 * wave[..., None]) * rust[..., None]
+    col = col * (1 - 0.5 * head[..., None])
+    nrm = _normal(np, blur(h, 0.8) + head * 0.004, 2.0 / S)
+    return col, 1 - np.clip((rust - 0.35) / 0.4, 0, 1), nrm, 0.42 + 0.42 * rust + 0.10 * noise(12, 56), np.clip(1 - 0.5 * under - 0.25 * side - 0.25 * (1 - wave), 0, 1)
+
+
+def stained(np, S, noise, blur, _wood, src):
+    """the scanned concrete with water runs, dark damp blots and chipped spots"""
+    col, mask, n, rough, cav = src
+    run = blur(np.repeat(noise(24, 61)[:1], S, 0), 5.0) * 0.45 + noise(8, 62) * 0.75
+    dark = np.clip((run - 0.62) / 0.45, 0, 1) * 0.20 + np.clip((noise(11, 63) * 0.7 + noise(48, 64) * 0.3 - 0.55) / 0.25, 0, 1) * 0.22
+    col = col * (1 - dark[..., None] * np.array([0.85, 0.95, 1.05])) * (0.90 + 0.2 * noise(4, 65))[..., None]
+    return col, mask, n, np.clip(rough + dark * 0.15, 0, 1), cav
+
+
 def main():
     import numpy as np
     from PIL import Image, ImageDraw, ImageFont
@@ -157,6 +258,9 @@ def main():
             col *= (0.82 + 0.25 * noise(7, 8))[..., None]
             n = np.dstack([np.full((S, S), 0.5)] * 2 + [np.ones((S, S))])
             rough, cav = np.full((S, S), 0.6), np.ones((S, S))
+        made = {"clap": clapboard, "corr": corrugated, "concrete": stained}.get(name)
+        if made:
+            col, mask, n, rough, cav = made(np, S, noise, blur, lin(load("weathered_brown_planks", "diff")), (col, mask, n, rough, cav))
         srgb = np.clip(col, 0, 1) ** (1 / 2.2)
         c8 = np.dstack([srgb, np.clip(mask, 0, 1)])
         n8 = np.dstack([n[..., 0], 1 - n[..., 1], np.clip(rough, 0.05, 1), np.clip(cav, 0, 1)])      # green flipped: Unreal reads DirectX normals

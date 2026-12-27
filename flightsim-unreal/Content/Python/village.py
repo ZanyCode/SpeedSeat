@@ -14,7 +14,7 @@ import build_level as B
 import kit
 
 # metres after which small things are no longer drawn (Niedrig has no time for them)
-CULL = {"person_stand": 450, "person_walk": 450, "person_woman": 450, "person_carry": 450, "person_sit": 350, "person_child": 400, "chicken": 130, "laundry_line": 400,
+CULL = {"person_stand": 450, "person_walk": 450, "person_woman": 450, "person_carry": 450, "person_sit": 350, "person_child": 400, "person_lean": 450, "person_talk": 450, "person_shopper": 450, "person_porter": 450, "person_sit_b": 350, "domino_table": 300, "vendor": 500, "net_heap": 400, "chicken": 130, "laundry_line": 400,
         "crate_stack": 260, "bin_barrel": 260, "bench": 380, "kerb": 380, "wire": 450, "fence_garden": 650, "wall_garden": 900, "fence": 700, "water_tank": 900, "cones": 300,
         "well": 700, "tree_ring": 700, "boat_dinghy": 1500, "lamp_post": 1500, "car": 1300, "pickup": 1300}
 NO_COLLISION = {"chicken", "laundry_line", "wire", "kerb", "cones"} | {n for n in CULL if n.startswith("person")}
@@ -85,8 +85,8 @@ def ground(spawn, meta, tools_out, only=None):
 
 
 # ------------------------------------------------------------------ airfield ---
-AIRFIELD = [("terminal", -380, -124, None), ("hangar", -262, -119.5, None), ("hangar_small", -227, -114, None), ("tower", -478, -118, None), ("fuel_station", -326, -112, None)]
-PARKED = ((-441, -78, -90), (-426, -78.5, -88), (-411, -77.5, -91), (-394, -78, -90), (-358, -78, -92))
+AIRFIELD = [("terminal", -380, -124, None), ("hangar", -262, -141, None), ("hangar_small", -222, -136, None), ("tower", -478, -118, None), ("fuel_station", -326, -112, None)]
+PARKED = ((-441, -78, -90), (-426, -78.5, -88), (-411, -77.5, -91), (-394, -78, -90), (-358, -78, -92), (-238.6, -119, -88))
 CESSNA = [("SM_Cessna_Airframe", (0, 0, 0)), ("SM_Cessna_Propeller", (236, 0, 0)), ("SM_Cessna_FlapL", (-55.29, -187.5, 112.08)), ("SM_Cessna_FlapR", (-55.29, 187.5, 112.08)),
           ("SM_Cessna_AileronL", (-40.59, -417.5, 118.91)), ("SM_Cessna_AileronR", (-40.59, 417.5, 118.91)), ("SM_Cessna_Elevator", (-533, 0, 30)), ("SM_Cessna_Rudder", (-516.1, 0, 36))]
 
@@ -114,14 +114,17 @@ def airfield(c):
     for s in (1, -1):                                                # PAPI on the left of both touchdown zones, lenses to the approach
         put(c, "papi", *c.rp(s * (rw["length"] / 2 - 300), -22 * s if False else -22), elev, head + (0 if s < 0 else 180), None, A)
     # behind and between the buildings
-    for nm, a, l, yaw, col in (("container", -206, -136, 0, (0.10, 0.20, 0.33)), ("container", -206, -139.6, 2, (0.34, 0.08, 0.04)), ("pickup", -345, -156, 84, (0.33, 0.04, 0.03)),
+    for nm, a, l, yaw, col in (("container", -200, -141, 0, (0.10, 0.20, 0.33)), ("container", -200, -144.6, 2, (0.34, 0.08, 0.04)), ("pickup", -345, -156, 84, (0.33, 0.04, 0.03)),
                                ("car", -338, -156.5, 92, (0.50, 0.49, 0.45)), ("car", -318, -157, -88, (0.05, 0.13, 0.27)), ("water_tank", -396, -135, 90, None), ("bin_barrel", -368.8, -134, 0, None),
-                               ("bin_barrel", -368.0, -133.6, 0, None), ("crate_stack", -243, -133.5, 200, None), ("crate_stack", -212, -132, 20, None), ("bench", -472, -112.5, 90, None),
-                               ("crate_stack", -276, -124, 120, None)):
+                               ("bin_barrel", -368.0, -133.6, 0, None), ("bin_barrel", -248.2, -128.0, 0, None), ("bin_barrel", -247.5, -128.5, 0, None), ("bin_barrel", -248.0, -129.1, 0, None), ("crate_stack", -243, -146, 200, None), ("crate_stack", -211, -141, 20, None), ("bench", -472, -112.5, 90, None),
+                               ("crate_stack", -272, -149, 120, None)):
         put(c, nm, *c.rp(a, l), elev - 0.02, head + yaw, None if col is None else (*col, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5), A)
     for nm, a, l, yaw, z in (("person_stand", -423.5, -73.5, 200, 0.02), ("person_woman", -422.6, -72.6, 20, 0.02), ("person_walk", -372, -104, 60, 0.02), ("person_stand", -331, -98.5, 150, 0.02),
-                             ("person_sit", -376.0, -121.5 + 0.77, 90, 0.23), ("person_stand", -258, -109, 100, 0.03)):
-        put(c, nm, *c.rp(a, l), elev + z, head + yaw, None, A)
+                             ("person_sit", -376.0, -121.5 + 0.77, 90, 0.23), ("person_stand", -268.5, -124, 60, 0.02),
+                             ("person_talk", -267.6, -122.9, 235, 0.02), ("person_porter", -240, -112, 250, 0.02), ("person_talk", -423.4, -72.2, 290, 0.02), ("person_shopper", -384, -108, 120, 0.02)):
+        cl = (*r.choice(((0.17, 0.085, 0.05), (0.11, 0.055, 0.035), (0.24, 0.13, 0.08), (0.33, 0.20, 0.13))), *r.choice(((0.62, 0.61, 0.56), (0.06, 0.17, 0.33), (0.60, 0.42, 0.08), (0.42, 0.07, 0.05))),
+              *r.choice(((0.05, 0.07, 0.12), (0.36, 0.30, 0.20), (0.15, 0.12, 0.08))))
+        put(c, nm, *c.rp(a, l), elev + z, head + yaw, cl, A)
     # fence behind the buildings with a gap for the road, and to the sides
     for a in [x for x in range(-510, -170, 20) if not -345 < x < -307]:
         x, y = c.rp(a, -163)
@@ -130,6 +133,7 @@ def airfield(c):
         for a in (-520, -180):
             x, y = c.rp(a, l)
             put(c, "fence", x, y, c.H(x, y) - 0.05, head + 90, None, A)
+    dress_airfield(c)
     ground(c.spawn, c.meta, c.tools_out, {"airfield"})
 
 
@@ -157,18 +161,25 @@ def village(c):
         L, yaw = math.hypot(bx - ax, by - ay), math.degrees(math.atan2(by - ay, bx - ax))
         put(c, "kerb", (ax + bx) / 2, (ay + by) / 2, (az + bz) / 2, yaw - 90, None, "Places/Village", (1, L / 10.0, 1), roll=-math.degrees(math.atan2(bz - az, L)))
     # poles with a lamp and the wires; the lamps shine at night
-    lamp_m = c.ctx["emissive_material"](f"{c.mats}/M_B_StreetLamp", (1.0, 0.78, 0.45), 8.0, True)
-    glow_m = c.ctx["lamp_glow_material"](f"{c.mats}/M_B_StreetGlow", (1.0, 0.72, 0.40), 14.0)
+    lamp_m = c.ctx["emissive_material"](f"{c.mats}/M_B_StreetLamp", (1.0, 0.78, 0.45), 2.5, True)
+    lr = random.Random(57)
+    # old sodium lamps, newer warm ones, a few pale ones; every eleventh is broken
+    lamps = [(kit.street_glow(i, col_, st_), unreal.Color(r=rgb[0], g=rgb[1], b=rgb[2], a=255), li_) for i, (col_, st_, rgb, li_) in enumerate((
+        ((1.0, 0.55, 0.20), 4.0, (255, 160, 80), 520.0), ((1.0, 0.72, 0.42), 5.0, (255, 192, 125), 680.0), ((0.85, 0.92, 1.0), 4.0, (225, 235, 255), 520.0)))]
     sph = unreal.load_asset("/Engine/BasicShapes/Sphere")
     for k, q in enumerate(p["poles"]):
         put(c, "lamp_post", q["x"], q["y"], q["z"], q["yaw"], None, "Places/Lamps")
+        if lr.random() < 0.09:
+            continue
+        glow_m, colour, power = lamps[lr.choice((0, 0, 0, 1, 1, 1, 1, 2))]
+        power *= lr.uniform(0.65, 1.1)
         a = math.radians(q["yaw"])
         x, y, z = q["x"] + math.cos(a) * 1.48, q["y"] + math.sin(a) * 1.48, q["z"] + 5.30
         c.inst(sph, (x * 100, y * 100, z * 100), 0, (0.24, 0.24, 0.12), [(0, lamp_m)], folder="Places/Lamps", collide=False)
-        c.inst(sph, (x * 100, y * 100, z * 100), 0, (0.4, 0.4, 0.4), [(0, glow_m)], folder="Places/Lamps", collide=False)
+        c.inst(sph, (x * 100, y * 100, z * 100), 0, (0.22, 0.22, 0.22), [(0, glow_m)], folder="Places/Lamps", collide=False)
         li = c.spawn(unreal.PointLight, (x * 100, y * 100, z * 100 - 25), (0, 0, 0), f"LampLight_{k}")
         lc = li.point_light_component
-        for prop, val in (("intensity", 700.0), ("attenuation_radius", 3000.0), ("source_radius", 40.0), ("light_color", unreal.Color(r=255, g=190, b=120, a=255)), ("cast_shadows", False),
+        for prop, val in (("intensity", power), ("attenuation_radius", 3000.0), ("source_radius", 40.0), ("light_color", colour), ("cast_shadows", False),
                           ("mobility", unreal.ComponentMobility.MOVABLE)):
             lc.set_editor_property(prop, val)
         li.tags = [unreal.Name("NightLight")]
@@ -177,10 +188,10 @@ def village(c):
         L, yaw = math.hypot(bx - ax, by - ay), math.degrees(math.atan2(by - ay, bx - ax))
         put(c, "wire", (ax + bx) / 2, (ay + by) / 2, (az + bz) / 2, yaw - 90, None, "Places/Lamps", (1, L / 10.0, 1), roll=-math.degrees(math.atan2(bz - az, L)))
     plants = {n: unreal.load_asset(f"/Game/Flight/Vegetation/Plants/{n}") for n in
-              ("SM_Palm_A", "SM_Palm_B", "SM_Palm_C", "SM_Banana_A", "SM_Banana_B", "SM_Bougainvillea", "SM_Bush_A", "SM_Bush_B", "SM_FlameTree", "SM_RainTree_B", "SM_Cane", "SM_Agave", "SM_Taro_A", "SM_Taro_C", "SM_Xanadu_A")}
+              ("SM_Palm_A", "SM_Palm_B", "SM_Palm_C", "SM_Banana_A", "SM_Banana_B", "SM_Bougainvillea", "SM_Bush_A", "SM_Bush_B", "SM_FlameTree", "SM_RainTree_A", "SM_RainTree_B", "SM_RainTree_C", "SM_Kapok", "SM_Cane", "SM_Agave", "SM_Taro_A", "SM_Taro_C", "SM_Xanadu_A")}
     for n, x, y, z, s in p["trees"]:
         if plants.get(n):
-            c.inst(plants[n], (x * 100, y * 100, z * 100 + 25), 40.0, (s, s, s), folder="Places/Gardens")
+            c.inst(plants[n], (x * 100, y * 100, z * 100 + 25), 40.0, (s, s, s), folder="Places/Trees", collide=False)
     # gardens: shrubs at the walls and fences, a fruit tree or palm behind the house
     g = random.Random(31)
     n = 0
@@ -188,8 +199,12 @@ def village(c):
     streets = [q for s in p["streets"] for q in s["pts"]]
     houses = [(h["x"], h["y"], max(c.info[h["m"]]["size"]) / 2) for h in p["houses"]]
 
+    fence_m = [((f["a"][0] * (1 - t) + f["b"][0] * t), (f["a"][1] * (1 - t) + f["b"][1] * t)) for f in p["fences"] for t in (0.2, 0.8)]
+    lanes = [q for l in p.get("lanes", ()) for q in l]
+    streets += lanes
+
     def free(x, y, r):
-        return all((x - a) ** 2 + (y - b) ** 2 > (r + q * 0.85) ** 2 for a, b, q in houses) and all((x - a) ** 2 + (y - b) ** 2 > (r + 4.6) ** 2 for a, b in streets)
+        return all((x - a) ** 2 + (y - b) ** 2 > (r + q * 0.85) ** 2 for a, b, q in houses) and all((x - a) ** 2 + (y - b) ** 2 > 7.0 for a, b in fence_m) and all((x - a) ** 2 + (y - b) ** 2 > (r + 4.6) ** 2 for a, b in streets)
     for h in p["houses"]:
         b, a = boxes[h["m"]], math.radians(h["yaw"])
         at = lambda u, v: (h["x"] + u * math.cos(a) - v * math.sin(a), h["y"] + u * math.sin(a) + v * math.cos(a))      # noqa: E731, B023
@@ -202,16 +217,159 @@ def village(c):
                 s = g.uniform(0.35, 0.7)
                 c.inst(m, (x * 100, y * 100, c.H(x, y) * 100 - 6), g.uniform(0, 360), (s, s, s), folder="Places/Gardens", collide=False)
                 n += 1
-        for _ in range(g.choice((0, 1, 1, 2))):
-            x, y = at(b[0] - g.uniform(3.5, 8), g.uniform(-8, 8))
-            m = plants[g.choice(["SM_Palm_A", "SM_Palm_C", "SM_Banana_A", "SM_Banana_B", "SM_Banana_A", "SM_Palm_B", "SM_FlameTree", "SM_RainTree_B"])]
+        for _ in range(g.choice((2, 3, 4, 5))):                    # mango, breadfruit, flame trees, palms and bananas between the houses
+            x, y = at(b[0] - g.uniform(2.5, 9), g.uniform(-10, 10)) if g.random() < 0.7 else at(g.uniform(b[0], b[3] + 2), g.choice((-1, 1)) * (b[4] + g.uniform(2.0, 5.0)))
+            m = plants[g.choice(["SM_Palm_A", "SM_Palm_C", "SM_Banana_A", "SM_Banana_B", "SM_Banana_A", "SM_Palm_B", "SM_FlameTree", "SM_RainTree_A", "SM_RainTree_B", "SM_RainTree_C", "SM_RainTree_A", "SM_Kapok"])]
             if m and free(x, y, 2.6):
-                big = "Tree" in m.get_name()
-                s = g.uniform(0.30, 0.48) if big else g.uniform(0.75, 1.1)
-                c.inst(m, (x * 100, y * 100, c.H(x, y) * 100 - 20), g.uniform(0, 360), (s, s, s), folder="Places/Gardens")
+                big = "Tree" in m.get_name() or "Kapok" in m.get_name()
+                fence_m.append((x, y))
+                s = g.uniform(0.30, 0.46) if big else g.uniform(0.75, 1.1)
+                c.inst(m, (x * 100, y * 100, c.H(x, y) * 100 - 20), g.uniform(0, 360), (s, s, s), folder="Places/Trees", collide=False)
                 n += 1
     c.log(f"village: {len(p['houses'])} houses, {len(p['props'])} props, {len(p['people'])} people, {len(p['fences'])} pieces of fence, {len(p['poles'])} lamps, {n} garden plants")
+    dressing(c, boxes)
     ground(c.spawn, c.meta, c.tools_out, {"village"})
+
+
+def small_things():
+    M = {k: unreal.load_asset(f"/Game/Flight/Vegetation/Plants/SM_GC_{k}") for k in ("Tuft", "TuftDry", "TuftTall", "Rosette", "Pebbles", "Stones", "Leaves", "Twigs", "SwardDry", "Shells")}
+    return {k: m for k, m in M.items() if m}
+
+
+SMALL = {"Leaves": 0.30, "Twigs": 0.7}                              # the carpet of leaves of the forest is 3 m wide
+WALLS = ["Tuft"] * 5 + ["TuftDry"] * 4 + ["Rosette"] * 5 + ["Pebbles"] * 3 + ["Leaves"] * 3 + ["Stones"] * 2 + ["TuftTall"] * 2 + ["Twigs"]
+EDGE = ["Pebbles"] * 6 + ["Stones"] * 3 + ["TuftDry"] * 4 + ["Rosette"] * 4 + ["Tuft"] * 3 + ["Leaves"] * 3 + ["Twigs"]
+
+
+def dress_airfield(c):
+    """weeds and gravel along the runway and the apron, at the foot of the halls, in some joints of the slabs"""
+    g = random.Random(89)
+    M = small_things()
+    rw = c.meta["runway"]
+    n = 0
+
+    def drop(kind, a, l, s0=0.5, s1=1.0):
+        nonlocal n
+        if kind in M:
+            x, y = c.rp(a, l)
+            s = g.uniform(s0, s1) * SMALL.get(kind, 1.0)
+            c.inst(M[kind], (x * 100, y * 100, c.H(x, y) * 100 - 1.0), g.uniform(0, 360), (s, s, s), folder="Places/Dressing", collide=False)
+            n += 1
+    a = -rw["length"] / 2
+    while a < rw["length"] / 2:
+        for sd in (-1, 1):
+            if sd < 0 and -290 < a < -234:                          # the taxiway
+                continue
+            for _ in range(g.choice((0, 1, 1, 2))):
+                drop(g.choice(EDGE + ["TuftDry", "Tuft", "TuftTall"]), a + g.uniform(-0.5, 0.5), sd * (15.35 + abs(g.gauss(0, 1.1))), 0.5, 1.15)
+        a += 0.9
+    for a in range(-456, -204):                                     # apron: the long sides and both ends
+        for l in (-106.4, -41.6):
+            hall = l < -100 and (-279 < a < -245 or -231 < a < -213 or -343 < a < -309)
+            if not hall and not (l > -50 and -290 < a < -234) and g.random() < 0.8:
+                drop(g.choice(WALLS + EDGE), a + g.random(), l + g.gauss(0, 0.35) * 1.0)
+    for l in range(-106, -42):
+        for a in (-456.4, -203.6):
+            if g.random() < 0.8:
+                drop(g.choice(WALLS + EDGE), a + g.gauss(0, 0.35), l + g.random())
+    for nm, a0, l0, _ in AIRFIELD:                                  # front of a hall = towards the runway (+lat); its left side = +along
+        b = c.info[nm]["box"] if hasattr(c, "info") else (-6, -6, 0, 6, 6, 5)
+        for _ in range(int((b[3] - b[0] + b[4] - b[1]) * 2.4)):
+            if g.random() < 0.45:
+                drop(g.choice(WALLS), a0 + g.uniform(b[1], b[4]), l0 + b[0] + 0.3 - abs(g.gauss(0, 0.3)))
+            else:
+                s = g.choice((-1, 1))
+                drop(g.choice(WALLS), a0 + (b[4] - 0.35 + abs(g.gauss(0, 0.3)) if s > 0 else b[1] + 0.35 - abs(g.gauss(0, 0.3))), l0 + g.uniform(b[0], b[3] - 1))
+    for _ in range(240):                                            # weeds in the joints (slabs of 5 m)
+        a, l = 5 * g.randint(-91, -41), g.uniform(-106, -42)
+        if g.random() < 0.5:
+            a, l = g.uniform(-455, -205), 5 * g.randint(-21, -9)
+        for _ in range(g.randint(1, 4)):
+            drop(g.choice(("Rosette", "TuftDry", "Rosette", "Pebbles")), a + g.gauss(0, 0.35), l + g.gauss(0, 0.05), 0.3, 0.6)
+    c.log(f"dressing of the airfield: {n}")
+
+
+def dressing(c, boxes):
+    """what gathers where nobody walks: weeds, stones, leaves and twigs at the foot of walls, fences and posts and along the streets.
+    Small instances without shadow and collision that are gone after 50 m (places.py, folder Places/Dressing)."""
+    g = random.Random(83)
+    M = small_things()
+    cells = {}
+    P = c.plan
+    ways = [(q, s["half"]) for s in P["streets"] for q in dense(s["pts"], 1.5)] + [(q, 0.7) for l in P.get("lanes", ()) for q in dense(l, 1.0)]
+    for q, h in ways:
+        cells.setdefault((int(q[0] // 8), int(q[1] // 8)), []).append((*q, h))
+    px, py, pr = P["plaza"]
+    n = 0
+
+    def way(x, y):                                                  # how far outside of the nearest street or lane
+        i, j = int(x // 8), int(y // 8)
+        return min((math.hypot(x - a, y - b) - h for u in (-1, 0, 1) for v in (-1, 0, 1) for a, b, h in cells.get((i + u, j + v), ())), default=9.0)
+
+    def drop(kind, x, y, s0=0.55, s1=1.05, off=0.12):
+        nonlocal n
+        z = c.H(x, y)
+        if kind not in M or z < getattr(c, "dry", 0.6) or way(x, y) < off or (off > 0 and math.hypot(x - px, y - py) < pr - 1.5):
+            return
+        s = g.uniform(s0, s1) * SMALL.get(kind, 1.0)
+        c.inst(M[kind], (x * 100, y * 100, z * 100 - 1.0), g.uniform(0, 360), (s, s, s * g.uniform(0.8, 1.15)), folder="Places/Dressing", collide=False)
+        n += 1
+    for h in P["houses"]:
+        b, a = boxes[h["m"]], math.radians(h["yaw"])
+        co, si = math.cos(a), math.sin(a)
+        x0, x1, y0, y1 = b[0] + 0.35, b[3] - 0.25, -b[4] + 0.35, -b[1] - 0.35       # the walls stand a little inside of the eaves
+        ph = g.uniform(0, 9)
+        for (ax, ay), (bx, by), front in (((x0, y0), (x1, y0), 0), ((x1, y0), (x1, y1), 1), ((x1, y1), (x0, y1), 0), ((x0, y1), (x0, y0), 0)):
+            L = math.hypot(bx - ax, by - ay)
+            nx, ny = (by - ay) / L, -(bx - ax) / L
+            t = 0.2
+            while t < L:
+                u, v = ax + (bx - ax) * t / L, ay + (by - ay) * t / L
+                if 0.5 + 0.5 * math.sin(t * 1.3 + ph) + g.uniform(-0.3, 0.3) > 0.25 and not (front and abs(v) < 1.3):
+                    o = abs(g.gauss(0.0, 0.30)) - 0.05
+                    u, v = u + nx * o, v + ny * o
+                    drop(g.choice(WALLS), h["x"] + u * co - v * si, h["y"] + u * si + v * co)
+                t += g.uniform(0.35, 0.85)
+        for _ in range(9):                                          # and scattered over the yard
+            u, v = g.uniform(b[0] - 6, b[3] + 3), g.uniform(-b[4] - 4, -b[1] + 4)
+            if not (x0 < u < x1 and y0 < v < y1):
+                drop(g.choice(["SwardDry", "Rosette", "Leaves", "Leaves", "Pebbles", "TuftDry", "Twigs", "Stones"]), h["x"] + u * co - v * si, h["y"] + u * si + v * co, 0.6, 1.1)
+    for f in P["fences"]:
+        (ax, ay, _), (bx, by, _) = f["a"], f["b"]
+        L = max(0.1, math.hypot(bx - ax, by - ay))
+        t = g.uniform(0, 0.6)
+        while t < L:
+            o = g.gauss(0.0, 0.16) + (0.18 if f["m"] == "wall_garden" else 0.0) * g.choice((-1, 1))
+            drop(g.choice(WALLS), ax + (bx - ax) * t / L - (by - ay) / L * o, ay + (by - ay) * t / L + (bx - ax) / L * o, off=0.05)
+            t += g.uniform(0.45, 1.3)
+    for q in P["poles"]:
+        for _ in range(4):
+            a = g.uniform(0, 6.28)
+            drop(g.choice(WALLS), q["x"] + math.cos(a) * 0.22, q["y"] + math.sin(a) * 0.22, off=0.0)
+    for s in P["streets"]:
+        pts = dense(s["pts"], 1.0)
+        for (ax, ay), (bx, by) in zip(pts[:-1], pts[1:]):
+            L = max(0.05, math.hypot(bx - ax, by - ay))
+            for sd in (-1, 1):
+                for _ in range(g.choice((0, 1, 1, 2, 2))):
+                    o = s["half"] + 0.12 + abs(g.gauss(0, 0.65))
+                    drop(g.choice(EDGE), ax - (by - ay) / L * o * sd, ay + (bx - ax) / L * o * sd, 0.45, 0.95, 0.05)
+    for name, x, y, z, s in P["trees"]:                             # leaves under the trees of the plaza
+        for _ in range(14):
+            a, r = g.uniform(0, 6.28), g.uniform(2.4, 6.5)
+            drop(g.choice(("Leaves", "Leaves", "Twigs")), x + math.cos(a) * r, y + math.sin(a) * r, 0.5, 1.0, -9)
+    for _ in range(170):                                            # weeds and sand between the slabs, more at the rim
+        a, r = g.uniform(0, 6.28), pr * g.random() ** 0.35
+        drop(g.choice(("Rosette", "Pebbles", "TuftDry", "Leaves", "Rosette")), px + math.cos(a) * r, py + math.sin(a) * r, 0.35, 0.75, -9)
+    c.log(f"dressing: {n} small plants, stones and leaves")
+
+
+def dense(pts, step):
+    out = []
+    for a, b in zip(pts[:-1], pts[1:]):
+        k = max(1, int(math.dist(a, b) / step))
+        out += [(a[0] + (b[0] - a[0]) * i / k, a[1] + (b[1] - a[1]) * i / k) for i in range(k)]
+    return out + [tuple(pts[-1])]
 
 
 def farmland(c, veg, keep):
@@ -285,9 +443,14 @@ def harbour(c, x, y, to_bay):
         person(r.choice(["person_stand", "person_walk"]) if k < 5 else "person_stand", *at(k * 13 - 4, s * 0.9), 1.41, yaw + (90 * s if k % 3 else 180))
     # fishing boats pulled up on the sand, bow inland, resting on the keel and leaning to one side
     beached = []
-    for k in range(14):
-        side = 1 if k % 2 else -1
-        a, b = -6.0, side * (13 + (k // 2) * 15 + r.uniform(-3, 3))
+    spots = []
+    for b0, n_b in ((13, 3), (-15, 4), (47, 2), (-62, 3), (96, 3), (-118, 2)):       # in groups, as the crews work together
+        q = b0
+        for _ in range(n_b):
+            spots.append((q, b0))
+            q += (1 if b0 > 0 else -1) * r.uniform(3.6, 6.2)
+    for b, b0 in spots:
+        a = -6.0 + r.uniform(-1.5, 1.5)
         for _ in range(120):
             if 0.35 < c.H(*at(a, b)) < 0.95:
                 break
@@ -300,6 +463,9 @@ def harbour(c, x, y, to_bay):
         L = 3.0 if nm == "boat_fishing" else 1.5
         zb, zs = c.H(bx + cw * L, by + sw * L), c.H(bx - cw * L, by - sw * L)
         put(c, nm, bx, by, (zb + zs) / 2 + (0.22 if nm == "boat_fishing" else 0.11), w, boat(), "Places/Harbour", pitch=math.degrees(math.atan2(zb - zs, 2 * L)), roll=roll)
+        if r.random() < 0.6:                                         # nets, baskets and crates beside the boat
+            gx, gy = bx + sw * 2.3 - cw * r.uniform(-1.5, 1.5), by - cw * 2.3 - sw * r.uniform(-1.5, 1.5)
+            put(c, r.choice(("net_heap", "net_heap", "crate_stack")), gx, gy, c.H(gx, gy) - 0.02, r.uniform(0, 360), None, "Places/Harbour")
         beached.append([round(bx, 1), round(by, 1), round(w, 0)])
         if r.random() < 0.5:
             px, py = bx - sw * 2.2, by + cw * 2.2

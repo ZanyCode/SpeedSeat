@@ -40,7 +40,7 @@ def inst(mesh, loc, yaw=0.0, scale=(1, 1, 1), mats_=None, folder="", collide=Tru
 
 ctx = {"emissive_material": B.emissive_material, "lamp_glow_material": B.lamp_glow_material}
 K = kit.meshes()
-c = types.SimpleNamespace(ctx=ctx, inst=inst, spawn=B.spawn, H=lambda x, y: 0.0, log=B.log, meta=meta, mats=stage.MATS, tools_out=B.TOOLS_OUT, kit=K, plan=P,
+c = types.SimpleNamespace(dry=-1.0, ctx=ctx, inst=inst, spawn=B.spawn, H=lambda x, y: 0.0, log=B.log, meta=meta, mats=stage.MATS, tools_out=B.TOOLS_OUT, kit=K, plan=P,
                           info=json.load(open(os.path.join(B.TOOLS_OUT, "kit", "mesh", "kit.json"))))
 village.village(c)
 veg = {n: unreal.load_asset(f"/Game/Flight/Vegetation/Plants/{n}") for n in ("SM_Banana_A", "SM_Banana_B", "SM_Cane", "SM_Bush_A", "SM_Palm_A", "SM_Palm_B", "SM_Taro_A", "SM_Taro_C")}
@@ -55,6 +55,9 @@ for (nm, _), L in batch.items():
     comp.set_editor_property("receives_decals", False)
     for i, m in L[0][1]:
         comp.set_material(i, m)
+    if "SM_GC_" in nm:
+        comp.set_cull_distances(4250, 5000)
+        comp.set_editor_property("cast_shadow", False)
     comp.set_num_custom_data_floats(9)
     comp.add_instances([unreal.Transform(unreal.Vector(*q[2]), unreal.Rotator(roll=q[3][2], pitch=q[3][0], yaw=q[3][1]), unreal.Vector(*q[4])) for q in L], False)
     for i, q in enumerate(L):
@@ -70,3 +73,6 @@ cam("luft", (px + 120, py - 90, 80), look=(px, py + 40, 0), fov=70)
 cam("dorf_meer", (-2140, -1510, 45), yaw=112, pitch=-8, fov=70)
 cam("felder", (-2420, -900, 6), look=(-2500, -960, 0), fov=75)
 cam("nacht", (px + 24, py + 14, 1.8), look=(px - 10, py - 4, 2), fov=75, hour=18.4)
+cam("strand_boote", (-2166, -1264, 2), yaw=-143, fov=70)
+cam("wand", (-2252, -1187, 1.2), yaw=-60, pitch=-12, fov=60)
+cam("nacht_hoch", (-2480, -700, 70), yaw=-68, pitch=-13, fov=70, hour=18.4)

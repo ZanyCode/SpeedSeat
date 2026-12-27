@@ -549,3 +549,71 @@ def well(k):
 def ridge(k):
     """10 m of a ploughed garden bed along x"""
     k.loft([[(x, -0.45, -0.1), (x, -0.2, 0.10), (x, 0.2, 0.11), (x, 0.45, -0.1)][::-1] for x in (-5, -1.7, 1.6, 5)], St("stone", (0.3, 0.2, 0.13), dirt=False), close=False)
+
+
+def domino_table(k):
+    """table with a game of dominoes and four stools"""
+    k.box(-0.42, 0.42, -0.42, 0.42, 0.70, 0.735, St("boards", (0.10, 0.32, 0.30)), bottom=True)
+    for x in (-0.36, 0.36):
+        for y in (-0.36, 0.36):
+            k.box(x - 0.025, x + 0.025, y - 0.025, y + 0.025, 0, 0.70, WOOD)
+    for i in range(4):
+        k.push(yaw=90 * i)
+        k.box(0.58, 0.90, -0.17, 0.17, 0.41, 0.45, WOOD, bottom=True)
+        if k.lod < 2:
+            for x in (0.61, 0.87):
+                for y in (-0.14, 0.14):
+                    k.box(x - 0.018, x + 0.018, y - 0.018, y + 0.018, 0, 0.41, WOOD)
+        k.pop()
+    if k.lod == 0:
+        for i in range(11):
+            a = 0.3 + i * 0.5
+            k.push(0.05 * (i - 5), 0.07 * math.sin(a), 0.735, 90 * (i % 2) + 6 * math.sin(i * 7))
+            k.box(-0.024, 0.024, -0.012, 0.012, 0, 0.009, WHITE.but(dirt=False))
+            k.pop()
+        for a, c in ((0.6, (0.05, 0.12, 0.03)), (2.6, (0.16, 0.07, 0.01)), (4.4, (0.05, 0.12, 0.03))):
+            k.lathe((0.33 * math.cos(a), 0.33 * math.sin(a), 0.735), [(0.028, 0), (0.028, 0.12), (0.011, 0.17), (0.011, 0.21)], St("smooth", c, dirt=False), 8)
+
+
+def vendor(k):
+    """fruit cart with a parasol; the seller stands behind it (x < 0)"""
+    for y in (-0.62, 0.62):
+        k.tyre(-0.05, y, 0.33, 0.33, 0.07)
+    k.box(-0.45, 0.45, -0.95, 0.95, 0.62, 0.70, St("boards", (0.5, 0.36, 0.08), 3), bottom=True)
+    for s in (-1, 1):
+        a, b = sorted((s * 0.45, s * 0.42))
+        k.box(a, b, -0.95, 0.95, 0.70, 0.86, St("boards", (0.5, 0.36, 0.08), 3))
+        a, b = sorted((s * 0.95, s * 0.92))
+        k.box(-0.42, 0.42, a, b, 0.70, 0.86, St("boards", (0.5, 0.36, 0.08), 3))
+    for y in (-0.8, 0.8):
+        k.box(0.32, 0.38, y - 0.03, y + 0.03, 0, 0.62, WOOD)
+    F = ((0.62, 0.36, 0.03), (0.18, 0.34, 0.04), (0.62, 0.50, 0.05), (0.50, 0.08, 0.03))
+    for i, f in enumerate(F):
+        k.heap(0, -0.69 + i * 0.46, 0.80, 0.38, 0.20, f, size=(0.09, 0.15, 0.08, 0.08)[i], high=0.12)
+    k.pipe([(-0.38, 0.2, 0.7), (-0.38, 0.2, 2.35)], 0.022, WHITE, 6)
+    n = 8
+    for i in range(n):                                              # panels in two colours
+        a, b = 2 * math.pi * i / n, 2 * math.pi * (i + 1) / n
+        P = [(-0.38 + 1.25 * math.cos(q), 0.2 + 1.25 * math.sin(q), 1.98) for q in (a, b)]
+        M = [(-0.38 + 0.65 * math.cos(q), 0.2 + 0.65 * math.sin(q), 2.24) for q in (a, b)]
+        st = St("cloth", (0.55, 0.10, 0.06), 2, dirt=False) if i % 2 else St("cloth", (0.70, 0.68, 0.60), dirt=False)
+        k.sheet([P[0], P[1], M[1], M[0]], 0.008, st)
+        k.sheet([M[0], M[1], (-0.38, 0.2, 2.36)], 0.008, st)
+        if k.lod == 0:
+            k.sheet([(P[0][0], P[0][1], 1.84), (P[1][0], P[1][1], 1.84), P[1], P[0]], 0.006, st)
+
+
+def net_heap(k):
+    """fishing nets in a heap with floats, two baskets and an oar"""
+    st = St("cloth", (0.06, 0.15, 0.14), dirt=False)
+    k.lathe((0, 0, -0.04), [(0.95, 0), (0.80, 0.14), (0.55, 0.27), (0.30, 0.34), (0.001, 0.36)], st, 11)
+    k.lathe((0.55, 0.60, -0.04), [(0.60, 0), (0.46, 0.12), (0.20, 0.20), (0.001, 0.21)], st, 9)
+    if k.lod < 2:
+        for i in range(12):
+            a = i * 2.4
+            r = 0.45 + 0.4 * ((i * 7) % 5) / 5
+            k.lathe((r * math.cos(a), r * math.sin(a), 0.20 - 0.18 * (r - 0.45)), [(0.001, 0), (0.05, 0.03), (0.05, 0.07), (0.001, 0.10)], St("smooth", (0.62, 0.20, 0.03) if i % 3 else (0.6, 0.58, 0.5), dirt=False), 7)
+        for x, y in ((-0.95, 0.75), (-0.6, 1.1)):
+            k.lathe((x, y, 0), [(0.20, 0), (0.27, 0.30), (0.25, 0.30), (0.19, 0.04), (0.001, 0.04)], St("cloth", (0.40, 0.27, 0.12), dirt=False), 12)
+        k.beam((-1.3, -0.9, 0.03), (1.2, -0.75, 0.10), 0.05, 0.04, WOOD)
+

@@ -207,8 +207,8 @@ def person(k, targets, pose, top="shirt", bottom="shorts", sleeve=0.5, hat=None,
                 return False
             line = top_z - 0.055 - (0.075 if c[0] < head[0] + 0.02 else 0.0) - (0.05 if c[0] < head[0] - 0.02 else 0.0)
             return c[2] > line
-        part(scalp, 3, 0.010 if hair == "short" else 0.024)
-        if hair == "bun":
+        part(scalp, 2 if hair == "scarf" else 3, 0.010 if hair == "short" else 0.030 if hair == "scarf" else 0.024)
+        if hair in ("bun", "scarf"):
             b = bmesh.new()
             bmesh.ops.create_uvsphere(b, u_segments=10, v_segments=7, radius=0.05)
             c0 = Vector((head[0] - 0.115, 0, top_z - 0.10))
@@ -217,7 +217,7 @@ def person(k, targets, pose, top="shirt", bottom="shorts", sleeve=0.5, hat=None,
             for v in b.verts:
                 verts.append(np.array(v.co + c0)); wts.append(w)
             for f in b.faces:
-                faces.append(([base + v.index for v in f.verts], 3))
+                faces.append(([base + v.index for v in f.verts], 2 if hair == "scarf" else 3))
             b.free()
     if k.lod == 0:
         part(lambda g, c: g in ("helper-l-eye", "helper-r-eye"), 5, 0.0005)
@@ -281,7 +281,11 @@ M_, F_ = "african-male-young", "african-female-young"
 
 def arms(l_down=34, r_down=34, l_fwd=0, r_fwd=0, l_el=8, r_el=8):
     """upper arms from the 48 degree rest position towards the body, swing forward, bend of the elbow"""
-    return {"upperarm01.L": (-l_down, -l_fwd, 0), "upperarm01.R": (r_down, -r_fwd, 0), "lowerarm01.L": (0, -l_el, 0), "lowerarm01.R": (0, -r_el, 0)}
+    p = {"upperarm01.L": (-l_down, -l_fwd, 0), "upperarm01.R": (r_down, -r_fwd, 0), "lowerarm01.L": (0, -l_el, -0.40 * l_el), "lowerarm01.R": (0, -r_el, 0.40 * r_el)}
+    for f in range(2, 6):                                            # hands half closed, not spread
+        for j, w in ((1, 22 + 4 * f), (2, 34), (3, 20)):
+            p[f"finger{f}-{j}.L"], p[f"finger{f}-{j}.R"] = (-w, 0, 0), (w, 0, 0)
+    return p
 
 
 def person_stand(k):
@@ -301,8 +305,8 @@ def person_walk(k):
 
 def person_woman(k):
     """woman in a dress, hand on the hip"""
-    p = arms(8, 34, -8, 4, 0, 14)
-    p.update({"lowerarm01.L": (-78, -4, 0), "upperleg01.R": (0, -4, -6), "spine03": (2, 0, 0), "head": (0, 2, -16)})
+    p = arms(36, 34, 4, -4, 10, 16)
+    p.update({"upperleg01.R": (0, -4, -6), "spine03": (2, 0, 0), "head": (0, 2, -16)})
     person(k, [(F_, 1), ("universal-female-young-averagemuscle-maxweight", 0.45)], p, bottom="dress", sleeve=0.28, hair="bun")
 
 
@@ -318,6 +322,54 @@ def person_carry(k):
     if k.lod < 2:
         k.pipe([(0, 0.15 * math.cos(a), 0.15 + 0.21 * math.sin(a)) for a in (0, 0.5, 1.05, 1.57, 2.1, 2.65, 3.14)], 0.008, B, 4)
     k.pop()
+
+
+BASKET = St("cloth", (0.40, 0.27, 0.12), dirt=False, scale=0.7)
+
+
+def person_lean(k):
+    """young man leaning with his back against something behind him (x = 0), one foot up"""
+    p = arms(33, 35, -14, -12, 34, 30)
+    p.update({"root": (0, -9, 0), "upperleg01.L": (2, -34, 4), "lowerleg01.L": (0, 74, 0), "foot.L": (0, 6, 0), "upperleg01.R": (0, 3, -4), "spine03": (0, 5, 0), "head": (0, 8, 18)})
+    k.push(0.24, 0, 0)
+    person(k, [(M_, 1)], p, bottom="long", sleeve=0.45, hat="cap")
+    k.pop()
+
+
+def person_talk(k):
+    """older man telling something, one hand up"""
+    p = arms(35, 22, 2, 30, 12, 84)
+    p.update({"upperleg01.L": (0, -8, 6), "lowerleg01.L": (0, 6, 0), "upperleg01.R": (0, 3, -6), "spine03": (0, 3, -8), "spine01": (0, 3, 0), "head": (0, 2, -8)})
+    person(k, [("african-male-old", 0.8), ("universal-male-young-maxmuscle-averageweight", 0.0)], p, bottom="long", sleeve=0.62, hat="straw")
+
+
+def person_shopper(k):
+    """woman with a head scarf, blouse and long skirt, a bag in the hand, weight on one leg"""
+    p = arms(39, 36, 2, 8, 4, 62)
+    p.update({"upperleg01.L": (0, -3, 4), "upperleg01.R": (0, 2, -3), "spine03": (0, 2, 6), "head": (0, 2, 10)})
+    person(k, [(F_, 1), ("universal-female-young-averagemuscle-maxweight", 0.6)], p, bottom="skirt", sleeve=0.55, hair="scarf")
+    k.push(0.03, 0.335, 0.32, 8)
+    k.box(-0.17, 0.17, -0.055, 0.055, 0.0, 0.34, BASKET, bottom=True)
+    if k.lod < 2:
+        for y in (-0.04, 0.04):
+            k.pipe([(-0.09, y, 0.34), (-0.05, y * 0.5, 0.48), (0.05, y * 0.5, 0.48), (0.09, y, 0.34)], 0.007, BASKET, 4)
+    k.pop()
+
+
+def person_porter(k):
+    """man carrying a crate of fruit in front of him"""
+    p = arms(33, 33, 4, 4, 38, 38)
+    p["lowerarm01.L"], p["lowerarm01.R"] = (0, -38, -20), (0, -38, 20)
+    p.update({"upperleg01.L": (0, -18, 0), "lowerleg01.L": (0, 8, 0), "upperleg01.R": (0, 12, 0), "lowerleg01.R": (0, 20, 0), "foot.R": (0, 10, 0), "spine03": (0, -5, 0), "head": (0, 4, -6)})
+    person(k, [(M_, 1), ("universal-male-young-maxmuscle-averageweight", 0.6)], p, sleeve=0.4)
+    k.crate(0.40, 0, 0.93, w=0.34, d=0.50, h=0.24, fill=(0.62, 0.36, 0.03))
+
+
+def person_sit_b(k):
+    """woman in long trousers and blouse sitting, leaning forward to listen"""
+    p = arms(28, 30, 26, 14, 34, 52)
+    p.update({"upperleg01.L": (4, -84, 0), "lowerleg01.L": (0, 92, 0), "upperleg01.R": (-10, -86, 0), "lowerleg01.R": (0, 70, 0), "spine04": (0, 10, 0), "spine02": (0, 6, 4), "head": (0, -10, 14)})
+    person(k, [(F_, 1), ("universal-female-young-averagemuscle-maxweight", 0.3)], p, bottom="long", sleeve=0.35, hair="scarf")
 
 
 def person_sit(k):

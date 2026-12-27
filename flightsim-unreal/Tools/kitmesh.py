@@ -176,6 +176,19 @@ class K:
             k = max(range(3), key=lambda i: size[i])
             g = tuple(1.0 if i == k else 0.0 for i in range(3))
             self.uo = (self.rnd.random(), self.rnd.random())
+        if self.lod == 0 and st.sl in ("concrete", "plaster", "block") and not skip and top and by[0] > 0.11 and by[2] < 9:
+            e = min(0.022, by[0] * 0.12)                            # broken edges: they catch the light
+            ring = lambda m, z: [(x0 + m, y0 + m + e, z), (x0 + m + e, y0 + m, z), (x1 - m - e, y0 + m, z), (x1 - m, y0 + m + e, z),      # noqa: E731
+                                 (x1 - m, y1 - m - e, z), (x1 - m - e, y1 - m, z), (x0 + m + e, y1 - m, z), (x0 + m, y1 - m - e, z)]
+            A, B_, C_ = ring(0, z0), ring(0, z1 - e), ring(e, z1)
+            for i in range(8):
+                j = (i + 1) % 8
+                self.poly([A[i], A[j], B_[j], B_[i]], st, ao=ao)
+                self.poly([B_[i], B_[j], C_[j], C_[i]], st, ao=ao)
+            self.poly(C_, st, ao=ao)
+            if bottom:
+                self.poly(A[::-1], st, ao=ao)
+            return
         for s, f in d.items():
             if s in skip or (s == "t" and not top) or (s == "b" and not bottom):
                 continue
@@ -654,7 +667,7 @@ class K:
             self.cyl((x + 0.33, y - 0.1, z + 0.29), 0.06, 0.05, 0.02, WHITE, 8, axis="x")
             for s in (-0.3, 0.3):
                 self.box(x, x + 0.34, y + s - 0.02, y + s + 0.02, z - 0.04, z, METAL)
-            self.pipe([(x + 0.05, y + 0.42, z + 0.1), (x + 0.02, y + 0.5, z + 0.05), (x + 0.02, y + 0.5, z - 1.2)], 0.02, WHITE)
+            self.pipe([(x + 0.05, y + 0.42, z + 0.1), (x + 0.03, y + 0.5, z + 0.05), (x + 0.03, y + 0.5, z - 0.25), (x - 0.05, y + 0.5, z - 0.3)], 0.02, WHITE)      # into the wall
 
     def dish(self, x, y, z, yaw=30.0):
         if self.lod == 2:

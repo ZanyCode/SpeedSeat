@@ -79,11 +79,12 @@ def chair(k, x, y, z, yaw, st=None):
 def pot(k, x, y, z=0.0, r=0.16, col=(0.35, 0.13, 0.07)):
     k.lathe((x, y, z), [(r * 0.7, 0), (r, r * 1.7), (r * 1.1, r * 1.7), (r * 1.1, r * 2.0)], St("smooth", col), 10)
     if k.lod == 0:
-        for i in range(9):                       # leaves
+        for i in range(17):                      # narrow leaves that hang over
             a = i * 2.4
-            e = (x + math.cos(a) * r * 2.4, y + math.sin(a) * r * 2.4, z + r * (4.2 + 1.6 * math.sin(i * 1.7)))
-            m = (x + math.cos(a) * r * 1.1, y + math.sin(a) * r * 1.1, z + r * 4.4)
-            s = (-math.sin(a) * r * 0.45, math.cos(a) * r * 0.45)
+            w = 0.55 + 0.45 * ((i * 7) % 17) / 17          # outer ones flat, inner ones steep
+            e = (x + math.cos(a) * r * 2.5 * w, y + math.sin(a) * r * 2.5 * w, z + r * (5.6 - 3.0 * w * w + 0.4 * math.sin(i * 1.7)))
+            m = (x + math.cos(a) * r * 1.25 * w, y + math.sin(a) * r * 1.25 * w, z + r * (4.5 - 0.9 * w))
+            s = (-math.sin(a) * r * 0.19, math.cos(a) * r * 0.19)
             g = St("smooth", (0.05, 0.13 + 0.03 * (i % 3), 0.03), dirt=False)
             for rev in (0, 1):
                 q = [(x, y, z + r * 1.9), (m[0] + s[0], m[1] + s[1], m[2]), e, (m[0] - s[0], m[1] - s[1], m[2])]
