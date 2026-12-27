@@ -16,7 +16,10 @@ void AFlightHUD::DrawJetHud(ACessnaPawn* P)
 	const FVector Normal = FVector::CrossProduct(FVector(0, 1, 0), UpAxis);
 	const float Hw = UEurofighterRig::HudHalfW - 0.6f, Hh = UEurofighterRig::HudHalfH - 0.6f;
 	const FTransform T = P->GetActorTransform();
-	const FLinearColor Col(0.08f, 1.f, 0.2f, 1.f);
+	const FLinearColor Col(0.12f, 1.f, 0.24f, 1.f);
+	// the projector stands in front of the lowest part of the glass, the heading scale keeps the top for itself
+	const float Bottom = -7.6f;
+	float Top = Hh;
 	auto Glass = [&](const FVector& Dir, FVector2D& Out)      // Dir: aircraft axes
 	{
 		const double Dn = FVector::DotProduct(Dir, Normal);
@@ -37,13 +40,13 @@ void AFlightHUD::DrawJetHud(ACessnaPawn* P)
 	Screen(FVector2D(0, 0));
 	if (bBehind) return;                                          // looking backwards
 	const float PxCm = FVector2D::Distance(Screen(FVector2D(-5, 0)), Screen(FVector2D(5, 0))) * 0.1f;
-	const float Wd = FMath::Max(1.2f, PxCm * 0.10f);
+	const float Wd = FMath::Max(1.2f, PxCm * 0.12f);
 	auto Seg = [&](FVector2D A, FVector2D B)
 	{
 		// clip to the glass
 		double T0 = 0.0, T1 = 1.0;
 		const FVector2D D = B - A;
-		const double Pv[4] = { -D.X, D.X, -D.Y, D.Y }, Qv[4] = { A.X + Hw, Hw - A.X, A.Y + Hh, Hh - A.Y };
+		const double Pv[4] = { -D.X, D.X, -D.Y, D.Y }, Qv[4] = { A.X + Hw, Hw - A.X, A.Y - Bottom, Top - A.Y };
 		for (int32 i = 0; i < 4; ++i)
 		{
 			if (FMath::Abs(Pv[i]) < 1e-9) { if (Qv[i] < 0.0) return; continue; }
@@ -57,7 +60,7 @@ void AFlightHUD::DrawJetHud(ACessnaPawn* P)
 	};
 	auto Label = [&](const FString& S, FVector2D G, float HeightCm, float Align)   // Align 0 left, 0.5 middle, 1 right
 	{
-		if (FMath::Abs(G.X) > Hw || FMath::Abs(G.Y) > Hh) return;
+		if (FMath::Abs(G.X) > Hw || G.Y < Bottom || G.Y > Top) return;
 		const FVector2D Q = Screen(G);
 		HudText::Draw(Canvas, S, Q.X, Q.Y, HeightCm * PxCm * 0.95f, Col, EWeight::SemiBold, Align, 0.7f);   // dark edge: readable over bright grass
 	};
@@ -70,6 +73,7 @@ void AFlightHUD::DrawJetHud(ACessnaPawn* P)
 	{
 		return Glass(Q.UnrotateVector(FRotator(D, Q.Rotator().Yaw, 0.f).RotateVector(FVector(FMath::Cos(FMath::DegreesToRadians(Side)), FMath::Sin(FMath::DegreesToRadians(Side)), 0.f))), G);
 	};
+	Top = Hh - 3.6f;
 	const int32 Mid = FMath::RoundToInt(Pitch / 5.f) * 5;
 	for (int32 D = Mid - 15; D <= Mid + 15; D += 5)
 	{
@@ -79,6 +83,7 @@ void AFlightHUD::DrawJetHud(ACessnaPawn* P)
 		{
 			FVector2D A, B, E;
 			if (!World(D, S * In, A) || !World(D, S * Outer, B)) continue;
+			if (D != 0 && (FMath::Min(A.Y, B.Y) < Bottom + 0.3 || FMath::Max(A.Y, B.Y) > Top - 0.3)) continue;      // whole rungs only
 			if (D < 0)                                             // below the horizon: dashed
 			{
 				for (int32 k = 0; k < 3; ++k) Seg(FMath::Lerp(A, B, k / 3.0), FMath::Lerp(A, B, (k + 0.6) / 3.0));
@@ -94,7 +99,7 @@ void AFlightHUD::DrawJetHud(ACessnaPawn* P)
 	if (Vb.Size() > 15.0 && Glass(FVector(Vb.X, Vb.Y, -Vb.Z).GetSafeNormal(), V))
 	{
 		V.X = FMath::Clamp(V.X, -Hw + 1.6, Hw - 1.6);
-		V.Y = FMath::Clamp(V.Y, -Hh + 1.6, Hh - 1.6);
+		V.Y = FMath::Clamp(V.Y, Bottom + 0.6, Top - 1.0);
 		for (int32 k = 0; k < 12; ++k)
 		{
 			const double A0 = k * PI / 6.0, A1 = (k + 1) * PI / 6.0;
@@ -108,40 +113,41 @@ void AFlightHUD::DrawJetHud(ACessnaPawn* P)
 	FVector2D N0;
 	if (Glass(FVector(1, 0, 0), N0)) { Seg(N0 - FVector2D(0.5, 0), N0 + FVector2D(0.5, 0)); Seg(N0 - FVector2D(0, 0.5), N0 + FVector2D(0, 0.5)); }
 
+	Top = Hh;
 	// fixed read-outs: speed and height framed beside the horizon, the small ones in two columns below them
 	const double Tx = 15.4, Y = 1.6;
 	auto Frame = [&](double X0, double X1)
 	{
-		const double Y0 = Y - 1.15, Y1 = Y + 1.15;
+		const double Y0 = Y - 1.25, Y1 = Y + 1.25;
 		Seg(FVector2D(X0, Y0), FVector2D(X1, Y0));
 		Seg(FVector2D(X1, Y0), FVector2D(X1, Y1));
 		Seg(FVector2D(X1, Y1), FVector2D(X0, Y1));
 		Seg(FVector2D(X0, Y1), FVector2D(X0, Y0));
 	};
-	Frame(-Tx - 0.5, -Tx + 3.4);
-	Frame(Tx - 4.6, Tx + 0.5);
-	Label(FString::Printf(TEXT("%.0f"), M.IasMs * 1.9438f), FVector2D(-Tx + 3.0, Y), 1.45f, 1.f);
-	Label(FString::Printf(TEXT("%.0f"), -M.PosNed.Z * 3.2808f), FVector2D(Tx, Y), 1.45f, 1.f);
-	Label(TEXT("KT"), FVector2D(-Tx - 0.4, Y + 2.0), 0.85f, 0.f);
-	Label(TEXT("FT"), FVector2D(Tx + 0.4, Y + 2.0), 0.85f, 1.f);
+	Frame(-Tx - 0.5, -Tx + 3.8);
+	Frame(Tx - 5.4, Tx + 0.5);
+	Label(FString::Printf(TEXT("%.0f"), M.IasMs * 1.9438f), FVector2D(-Tx + 3.3, Y), 1.75f, 1.f);
+	Label(FString::Printf(TEXT("%.0f"), -M.PosNed.Z * 3.2808f), FVector2D(Tx, Y), 1.75f, 1.f);
+	Label(TEXT("KT"), FVector2D(-Tx - 0.4, Y + 2.2), 1.0f, 0.f);
+	Label(TEXT("FT"), FVector2D(Tx + 0.4, Y + 2.2), 1.0f, 1.f);
 	auto Row = [&](int32 N, bool bRight, const TCHAR* Name, const FString& Value)
 	{
-		const double Ry = Y - 3.4 - 1.45 * N;
-		Label(Name, FVector2D(bRight ? Tx - 4.4 : -Tx - 0.4, Ry), 0.95f, 0.f);
-		Label(Value, FVector2D(bRight ? Tx + 0.4 : -Tx + 3.4, Ry), 0.95f, 1.f);
+		const double Ry = Y - 3.4 - 1.6 * N;
+		Label(Name, FVector2D(bRight ? Tx - 5.2 : -Tx - 0.4, Ry), 1.15f, 0.f);
+		Label(Value, FVector2D(bRight ? Tx + 0.4 : -Tx + 3.8, Ry), 1.15f, 1.f);
 	};
 	Row(0, false, TEXT("M"), FString::Printf(TEXT("%.2f"), UEurofighterRig::ShownMach(M)));
 	Row(1, false, TEXT("G"), FString::Printf(TEXT("%.1f"), M.LoadFactor));
 	Row(2, false, TEXT("A"), FString::Printf(TEXT("%.0f"), M.AlphaDeg));
-	Row(0, true, TEXT("R"), FString::Printf(TEXT("%.0f"), FMath::Max(P->AltitudeAglM, 0.f) * 3.2808f));
+	if (P->AltitudeAglM > 0.f || M.bOnGround) Row(0, true, TEXT("R"), FString::Printf(TEXT("%.0f"), FMath::Max(P->AltitudeAglM, 0.f) * 3.2808f));
 	int32 Next = 1;                                               // states: only what is out or lit
-	auto State = [&](const TCHAR* S) { Label(S, FVector2D(Tx + 0.4, Y - 3.4 - 1.45 * Next++), 0.95f, 1.f); };
+	auto State = [&](const TCHAR* S) { Label(S, FVector2D(Tx + 0.4, Y - 3.4 - 1.6 * Next++), 1.15f, 1.f); };
 	if (M.Afterburner > 0.05f) State(TEXT("NB"));
 	if (M.GearActual > 0.01f) State(M.GearActual > 0.99f ? TEXT("FAHRWERK") : TEXT("FW LÄUFT"));
 	if (M.AirbrakeActual > 0.05f) State(TEXT("BREMSE"));
 	// heading scale along the top
 	const double Ht = Hh - 2.2;
-	Label(FString::Printf(TEXT("%03d"), FMath::RoundToInt(Heading + 360.f) % 360), FVector2D(0, Hh - 0.8), 1.2f, 0.5f);
+	Label(FString::Printf(TEXT("%03d"), FMath::RoundToInt(Heading + 360.f) % 360), FVector2D(0, Hh - 0.9), 1.5f, 0.5f);
 	Seg(FVector2D(0, Ht), FVector2D(-0.3, Ht + 0.5));
 	Seg(FVector2D(0, Ht), FVector2D(0.3, Ht + 0.5));
 	for (int32 k = FMath::CeilToInt((Heading - 15.f) / 5.f); k * 5 <= Heading + 15.f; ++k)

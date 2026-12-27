@@ -645,13 +645,14 @@ for sgn in (1, -1):
 air.solid([[(sx(p), y, z) for y, z in Q.ring2(20, h(w), sz(t), sz((t + b) / 2), sz(b), 2.4, 2.4)] for p, w, t, b in ((1735, 12, 236, 292), (1762, 9, 240, 288), (1785, 6, 246, 280), (1800, 3, 252, 270))], "plain", (0.8, 0.8, 0.8))
 
 # ------------------------------------------------------------------ canopy ---
+can = part("Canopy")                                    # own part: hidden while one sits in the cockpit
 secs = [1012, 1016, 1022, 1030, 1040, 1052, 1064, 1076, 1088, 1099, Q.BOW, 1118, 1130, 1142, 1154, 1166, 1178, 1190, 1202, 1214, 1226, 1236, 1246, 1255, 1262, 1267]
 NC = 33
 rows = [[Vector((sx(p), y, z)) for y, z in Q.canopy_section(p, NC)] for p in secs]
-vr = [[air.bm.verts.new(p) for p in r] for r in rows]
+vr = [[can.bm.verts.new(p) for p in r] for r in rows]
 for a, b in zip(vr, vr[1:]):
     for j in range(NC - 1):
-        air.face((a[j], b[j], b[j + 1], a[j + 1]), GLA, WHITE, None, True)
+        can.face((a[j], b[j], b[j + 1], a[j + 1]), GLA, WHITE, None, True)
 
 
 def strip(path, nrm, w0, w1, lift, mat, colour):
@@ -662,7 +663,7 @@ def strip(path, nrm, w0, w1, lift, mat, colour):
         nn = nrm[i].normalized()
         s = t.cross(nn).normalized()
         rr.append([p - s * w0 - nn * 0.012, p - s * w0 + nn * (lift * 0.6), p - s * (w0 - 0.008) + nn * lift, p + s * (w1 - 0.008) + nn * lift, p + s * w1 + nn * (lift * 0.6), p + s * w1 - nn * 0.012])
-    air.rings(rr, mat, colour, None, False, (False, False), True)
+    can.rings(rr, mat, colour, None, False, (False, False), True)
 
 
 i = secs.index(Q.BOW)
@@ -814,14 +815,13 @@ for sgn, tag in ((1, "L"), (-1, "R")):
     # leg door: shaped in the closed position, then turned with the leg
     x0, x1, _, _ = BAY[tag]
     ya, yb = sorted((sgn * 0.70, sgn * 1.585))
-    n0 = len(g.bm.verts)
-    door(g, x0 + 0.008, x1 - 0.008, ya, yb, zlow, -0.004, 0.028, 6, 8, lambda p: "body" if abs(p.y) < h(77) else "wbot", "white")
+    ld = part("LegDoor" + tag, top, (1, 0, 0), retract_deg=-88 * sgn)      # stays when the leg is hidden in the closed bay
+    door(ld, x0 + 0.008, x1 - 0.008, ya, yb, zlow, -0.004, 0.028, 6, 8, lambda p: "body" if abs(p.y) < h(77) else "wbot", "white")
     for q in (0.25, 0.55, 0.8):
         yq = sgn * (0.70 + 0.88 * q)
-        g.rbox(((x0 + x1) / 2, yq, zlow((x0 + x1) / 2, yq) + 0.045), (x1 - x0 - 0.12, 0.03, 0.03), 0.004, "white", WC)
-    g.bm.verts.ensure_lookup_table()
+        ld.rbox(((x0 + x1) / 2, yq, zlow((x0 + x1) / 2, yq) + 0.045), (x1 - x0 - 0.12, 0.03, 0.03), 0.004, "white", WC)
     R = Matrix.Translation(top) @ Matrix.Rotation(math.radians(88 * sgn), 4, "X") @ Matrix.Translation(-top)
-    for v in g.bm.verts[n0:]:
+    for v in ld.bm.verts:
         v.co = R @ v.co
     # inner door on the belly, hinged beside the middle
     hy = sgn * 0.055

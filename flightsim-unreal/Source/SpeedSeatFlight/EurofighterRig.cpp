@@ -22,7 +22,7 @@ const FVector UEurofighterRig::HudUp(-0.52992f, 0.f, 0.84805f);
 namespace
 {
 	enum EPart { Airframe, Glow, Flame, FlaperonL, FlaperonR, CanardL, CanardR, RudderFin, Airbrake, Pilot, Interior, Stick, ThrottleGrip, GearL, GearR, GearN, NavLights,
-		DoorML, DoorMR, DoorNL, DoorNR, GearLamps, HudGlass, CanopyIn, NumParts };
+		DoorML, DoorMR, DoorNL, DoorNR, GearLamps, HudGlass, CanopyIn, Canopy, LegDoorL, LegDoorR, NumParts };
 	// hinge positions and axes from Tools/out/eurofighter/parts.json and cockpit_parts.json (cm, UE axes)
 	struct FPartDef { const TCHAR* Name; FVector Loc, Axis; };
 	const FPartDef Defs[NumParts] = {
@@ -50,6 +50,9 @@ namespace
 		{ TEXT("GearLamps"), FVector(0, 0, 0), FVector(1, 0, 0) },
 		{ TEXT("HudGlass"), FVector(0, 0, 0), FVector(1, 0, 0) },
 		{ TEXT("CanopyIn"), FVector(0, 0, 0), FVector(1, 0, 0) },
+		{ TEXT("Canopy"), FVector(0, 0, 0), FVector(1, 0, 0) },
+		{ TEXT("LegDoorL"), FVector(-28.26, -150.0, -58.09), FVector(1, 0, 0) },
+		{ TEXT("LegDoorR"), FVector(-28.26, 150.0, -58.09), FVector(1, 0, 0) },
 	};
 
 	constexpr float ScreenPx = 512.f;
@@ -188,6 +191,8 @@ void UEurofighterRig::Animate(float Dt, const FJetModel& M, bool bCockpitView, f
 	Hinge(GearL, -88.f * Up);
 	Hinge(GearR, 88.f * Up);
 	Hinge(GearN, 95.f * Up);
+	Hinge(LegDoorL, -88.f * Up);      // they close the bays when the legs are gone
+	Hinge(LegDoorR, 88.f * Up);
 	Parts[Stick]->SetRelativeRotation(FQuat(FVector(1, 0, 0), FMath::DegreesToRadians(M.Controls.Aileron * -12.f)) * FQuat(FVector(0, 1, 0), FMath::DegreesToRadians(-M.Controls.Elevator * 12.f)));
 	// the bays are flatter than the wheels: the legs are gone before the doors are closed
 	for (int32 i : { int32(GearL), int32(GearR), int32(GearN) }) Parts[i]->SetVisibility(M.GearActual > 0.10f);
@@ -195,6 +200,7 @@ void UEurofighterRig::Animate(float Dt, const FJetModel& M, bool bCockpitView, f
 
 	Parts[Pilot]->SetVisibility(!bCockpitView);
 	Parts[CanopyIn]->SetVisibility(bCockpitView);
+	Parts[Canopy]->SetVisibility(!bCockpitView);      // glass and outer frame: the frame of the cockpit stands in the same place
 	Parts[GearLamps]->SetVisibility(bCockpitView && M.GearActual > 0.99f);
 
 	const float Ab = M.Afterburner;
@@ -209,7 +215,7 @@ void UEurofighterRig::Animate(float Dt, const FJetModel& M, bool bCockpitView, f
 	BurnerLight->SetVisibility(bFlame);
 	if (bFlame) BurnerLight->SetIntensity(Ab * FMath::Lerp(4000.f, 1200.f, NightFactor));
 	CockpitFill->SetVisibility(bCockpitView);
-	CockpitFill->SetIntensity(FMath::Lerp(60.f, 2.f, NightFactor));
+	CockpitFill->SetIntensity(FMath::Lerp(130.f, 2.f, NightFactor));
 
 	Fuel = FMath::Max(0.f, Fuel - Dt * (0.15f + 2.4f * M.Spool + 5.f * Ab));       // for the display only, the engines never stop
 	if (bCockpitView)
@@ -229,8 +235,8 @@ void UEurofighterRig::Animate(float Dt, const FJetModel& M, bool bCockpitView, f
 
 float UEurofighterRig::ShownMach(const FJetModel& M)
 {
-	const double Kelvin = FMath::Max(288.15 + 0.0065 * M.PosNed.Z, 200.0);
-	return M.VelBody.Size() / FMath::Sqrt(1.4 * 287.05 * Kelvin);
+	const double Kelvin = FMath::Max(288.15 + 0.0065 * M.PosNed.Z, 200.0), Density = FMath::Pow(Kelvin / 288.15, 4.256);
+	return M.IasMs / FMath::Sqrt(Density * 1.4 * 287.05 * Kelvin);
 }
 
 void UEurofighterRig::DrawScreen(int32 I, const FJetModel& M)
@@ -297,7 +303,7 @@ void UEurofighterRig::DrawScreen(int32 I, const FJetModel& M)
 		{
 			Pen.Flush(C);
 			auto Uv = [&](float Sx, float Sy) { return FVector2D((N - Sy * Range + 5040.0) / 10080.0, (E + Sx * Range + 5040.0) / 10080.0); };
-			const FLinearColor Tint(0.45f, 0.45f, 0.45f);
+			const FLinearColor Tint(0.8f, 0.8f, 0.8f);
 			const FVector2D P[4] = { FVector2D(0, 0), FVector2D(ScreenPx, 0), FVector2D(ScreenPx, ScreenPx), FVector2D(0, ScreenPx) };
 			const FVector2D U[4] = { Uv(-1, -1), Uv(1, -1), Uv(1, 1), Uv(-1, 1) };
 			for (int32 k = 0; k < 2; ++k)

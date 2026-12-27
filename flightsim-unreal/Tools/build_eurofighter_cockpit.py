@@ -528,18 +528,24 @@ k.rbox(B(0.70, 0.262, -0.197), (0.05, 0.052, 0.045), 0.010, "paint", BLACK, seg=
 k.lathe([(0, 0.0205), (0.003, 0.0205), (0.0035, 0.018), (0.0015, 0.0175)], B(0.675, 0.262, -0.194), D(-1, 0, 0), "metal", MID, n=24)
 
 # ------------------------------------------------------------------ canopy bow, mirrors, inner side of the glass ---
-bow = Q.canopy_section(Q.BOW, 41, 0.022)
+fine, bow = Q.canopy_section(Q.BOW, 601, 0.022), []
+ln = [0.0]
+for (y0, z0), (y1, z1) in zip(fine, fine[1:]):
+    ln.append(ln[-1] + math.hypot(y1 - y0, z1 - z0))
+for i in range(81):                             # even steps: the arc has no corners
+    j = min(range(601), key=lambda j_: abs(ln[j_] - ln[-1] * i / 80))
+    bow.append(fine[j])
 bf = Q.sx(Q.BOW)
 path = [Vector((bf, y, z + 0.006)) for y, z in bow]
 cen = Vector((bf, 0, bow[0][1]))
 ups = [(p - cen).normalized() + Vector((0, 0, 1e-4)) for p in path]
 k.sweep(path, rsec(0.052, 0.030, 0.007), "paint", GREY, up=ups)
 k.sweep([p - u * 0.0165 for p, u in zip(path, ups)], rsec(0.030, 0.006, 0.0025, 2), "rubber", BLACK, up=ups)
-for i in range(3, 38, 2):
+for i in range(6, 76, 4):
     for a in (-0.0205, 0.0205):
         k.lathe([(0, 0.0036), (0.0012, 0.003), (0.0016, 0)], path[i] - ups[i] * 0.0148 + Vector((a, 0, 0)), -ups[i], "metal", MID, n=6)
 for sg in (-1, 1):                              # mirrors and grab handles
-    i = 11 if sg > 0 else 29                    # path runs from left (+y) to right
+    i = 22 if sg > 0 else 58                    # path runs from left (+y) to right
     p, u = path[i], ups[i]
     c_ = p - u * 0.046 + Vector((-0.035, 0, 0))
     k.tube([p - u * 0.012, p - u * 0.030 + Vector((-0.004, 0, 0)), c_ + Vector((0.020, 0, 0))], 0.006, "metal", DARK, n=8)
@@ -554,9 +560,9 @@ for sg in (-1, 1):                              # mirrors and grab handles
         x_, y_, w_, h__ = L.REG["mirror"]
         k.face([k.bm.verts.new((x, y, 0.001)) for x, y in rsec(0.115, 0.049, 0.011, 4)], CK, WHITE, lambda p: ((x_ + w_ * (0.5 + p.x * 6)) / L.ATLAS, 1 - (y_ + h__ * (0.5 + p.y * 6)) / L.ATLAS), False)
     k.place(MM, mirror)
-    j = 3 if sg > 0 else 37
-    a, b = path[j], path[j + (3 if sg > 0 else -3)]
-    na, nb = -ups[j], -ups[j + (3 if sg > 0 else -3)]
+    j = 6 if sg > 0 else 74
+    a, b = path[j], path[j + (6 if sg > 0 else -6)]
+    na, nb = -ups[j], -ups[j + (6 if sg > 0 else -6)]
     k.tube([a + na * 0.012, a + na * 0.034 + (b - a) * 0.08, b + nb * 0.034 - (b - a) * 0.08, b + nb * 0.012], 0.0062, "rubber", DARK, n=8)
 
 secs = [p for p in [1014, 1020, 1030, 1042, 1056, 1070, 1084, 1096, Q.BOW, 1120, 1135, 1150, 1165, 1180, 1195, 1210, 1225, 1240, 1252, 1262]]

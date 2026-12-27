@@ -75,7 +75,7 @@ item("mp", "X", -0.375, -0.050, "AUS", 0.0045)
 item("mp", "T", -0.440, -0.042, "HUPE", "AUS")
 item("mp", "T", -0.408, -0.042, "NOT", "NORM")
 # right: standby gauges
-plate("mp", 0.324, 0.036, 0.462, 0.146, "KABINENHÖHE")
+plate("mp", 0.324, 0.036, 0.462, 0.146, "")
 item("mp", "R", 0.393, 0.084, "cab")
 plate("mp", 0.324, -0.072, 0.462, 0.032, "UHR")
 item("mp", "R", 0.393, -0.024, "clock")
