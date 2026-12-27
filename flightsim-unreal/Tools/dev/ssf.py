@@ -165,12 +165,13 @@ def acquire(what, alone=False):
             running = s["running"]
             before = [w for w in s["waiting"] if w["since"] < me["since"] and w["pid"] != me["pid"]]
             compiling = any(r["what"] == "compile" for r in running)      # nothing starts while the modules are being linked
+            due = any(w["alone"] and time.time() - w["since"] > PATIENCE for w in before)      # somebody has waited long enough for the PC alone: nothing newer starts, compiles neither
             if alone:
-                free = not running
+                free = not running and not due
             elif what.startswith("compile"):
-                free = not any(r["what"].startswith("compile") or r["alone"] for r in running)
+                free = not due and not any(r["what"].startswith("compile") or r["alone"] for r in running)
             else:
-                free = room(what, running) and not compiling and not any(r["alone"] for r in running) and not any(w["alone"] and time.time() - w["since"] > PATIENCE or w["what"] == "compile" or not w["alone"] and not w["what"].startswith("compile") and room(w["what"], running) for w in before)      # first come, first served
+                free = room(what, running) and not compiling and not any(r["alone"] for r in running) and not due and not any(w["what"] == "compile" or not w["alone"] and not w["what"].startswith("compile") and room(w["what"], running) for w in before)      # first come, first served
             if free and starving(what, running, before):
                 free = False
             if what.startswith(("shots", "run", "bench")) and map_is_being_saved():
