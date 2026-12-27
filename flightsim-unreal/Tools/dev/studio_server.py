@@ -153,6 +153,9 @@ def tick(_):
         checked = time.time()
         if not host_alive():        # nobody would ever close this editor, and it would keep files locked
             os._exit(1)
+    if job is None and os.path.exists(os.path.join(D, "stop")):
+        unreal.SystemLibrary.quit_editor()
+        return
     if job is None:
         files = sorted(glob.glob(os.path.join(D, "in", "*.json")))
         if not files:

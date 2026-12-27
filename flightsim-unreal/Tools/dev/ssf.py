@@ -304,9 +304,13 @@ def studio_host():
                 wanted = any(w["alone"] and time.time() - w["since"] > PATIENCE for w in s["waiting"]) or (len(s["waiting"]) > 0 and time.time() - idle > 40)
             if wanted or time.time() - idle > 900 or os.path.exists(os.path.join(d, "stop")):
                 break
-        open(os.path.join(d, "stop"), "w").close()
-        subprocess.run(["taskkill", "/T", "/F", "/PID", str(p.pid)], capture_output=True)
-        p.wait()
+        open(os.path.join(d, "stop"), "w").close()      # the studio quits by itself; an editor that is killed while it draws can hang in the driver
+        with contextlib.suppress(subprocess.TimeoutExpired):
+            p.wait(45)
+        if p.poll() is None:
+            subprocess.run(["taskkill", "/T", "/F", "/PID", str(p.pid)], capture_output=True)
+            with contextlib.suppress(subprocess.TimeoutExpired):
+                p.wait(30)
     try:
         job("studio", "studio", go)
     finally:
