@@ -593,6 +593,9 @@ def cmd_compile(a):
     rc = job("compile", "compile", go)
     if not rc:
         print("[ssf] a studio that is already open keeps the old code; `ssf.py stop` closes yours if it needs the new one")
+    if not rc and getattr(a, "game", False):        # code that uses editor-only parts of Unreal compiles for the editor alone
+        rc = job("compile game", "compile", lambda: ubt("SpeedSeatFlight", "Shipping"))
+        print("[ssf] packaged game:", "FAILED, it cannot be packaged like this" if rc else "compiles")
     return rc
 
 
@@ -821,7 +824,7 @@ def main():
     q = add("level", cmd_level)
     q.add_argument("stages")
     q.add_argument("extra", nargs="*")
-    add("compile", cmd_compile)
+    add("compile", cmd_compile).add_argument("--game", action="store_true", help="also the packaged game (Shipping), which has no editor parts; do this before a push")
     q = add("package", cmd_package)
     q.add_argument("--out")
     q.add_argument("--config", default="Shipping")
