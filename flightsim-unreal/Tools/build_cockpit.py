@@ -35,7 +35,7 @@ random.seed(4)
 SLOTS = ["M_PanelFace", "M_Plastic", "M_Leather", "M_Carpet", "M_Fabric", "M_Metal", "M_Glass", "M_Needle", "M_GaugeDisc", "M_Pilot"]
 FACE, PLA, LEA, CAR, FAB, MET, GLA, NEE, GDI, PIL = range(len(SLOTS))
 BLACK, DARK, ANTH, GREY, LIGHT, RED, WHITE = (0.010, 0.010, 0.011), (0.022, 0.022, 0.024), (0.045, 0.045, 0.048), (0.27, 0.265, 0.25), (0.46, 0.445, 0.41), (0.40, 0.015, 0.012), (0.62, 0.61, 0.58)
-SEAT, SEAT2, DOORC, CARPET, ROOF, GLARE = (0.17, 0.140, 0.112), (0.060, 0.054, 0.048), (0.33, 0.300, 0.255), (0.075, 0.074, 0.078), (0.66, 0.645, 0.60), (0.020, 0.020, 0.021)
+SEAT, SEAT2, DOORC, CARPET, ROOF, GLARE = (0.24, 0.195, 0.150), (0.060, 0.054, 0.048), (0.33, 0.300, 0.255), (0.075, 0.074, 0.078), (0.66, 0.645, 0.60), (0.020, 0.020, 0.021)
 INSET = 0.035
 CEIL, SILL, FLOOR = 0.985, 0.440, -0.440
 
@@ -236,7 +236,14 @@ for row in rims:
     if min(abs(p.y) for p in row) > 0.2:              # side windows: the reveal from the lining out to the pane
         q = thin(row, 0.008)
         edge = [[Vector((p.x, p.y, p.z)) for p in q], [Vector((p.x, math.copysign(S.half_width(p.x, p.z) - 0.006, p.y), p.z)) for p in q]]
+        mid_ = sum(edge[1], Vector()) / len(q)
+        rim = []                                      # and a flange behind the pane's rubber seal, whose back nobody sees otherwise
+        for i, p in enumerate(edge[1]):
+            e = edge[1][(i + 1) % len(q)] - edge[1][i - 1]
+            t = Vector((e.z, 0, -e.x)).normalized()
+            rim.append(p + (t if t.dot(mid_ - p) > 0 else -t) * 0.0205 + Vector((0, math.copysign(0.001, -p.y), 0)))
         c.rings(edge, PLA, GREY)
+        c.rings([edge[1], rim], PLA, ANTH)
     row = thin(row, 0.008)
     n = len(row)
     cen = sum(row, Vector()) / n
@@ -293,7 +300,7 @@ def pad(s, x0, x1, z0, z1, off, mat, col, nx=10, nz=6, r=0.012, puff=0.004, groo
                 q -= 0.005 * (1 - min(1, abs(((u * grooves) % 1) - 0.0) / 0.10, abs(1 - (u * grooves) % 1) / 0.10)) * (0.02 < u < 0.98)
             ins = min(u * abs(x1 - x0), (1 - u) * abs(x1 - x0), v * (z1 - z0), (1 - v) * (z1 - z0))
             if ins < r:
-                q -= off * 0.35 * (1 - ins / r) ** 2
+                q -= min(off * 0.35, 0.007) * (1 - ins / r) ** 2
             rr_.append(wall(x, z, s, -0.004 if edge else q))
         rows.append(rr_)
     c.rings(rows, mat, col, close=False, flip=s * (x1 - x0) < 0)
@@ -301,11 +308,11 @@ def pad(s, x0, x1, z0, z1, off, mat, col, nx=10, nz=6, r=0.012, puff=0.004, groo
 
 for s in (1, -1):
     pad(s, 0.72, -0.36, -0.36, 0.415, 0.014, LEA, DOORC, 16, 10)
-    pad(s, 0.62, -0.30, 0.13, 0.385, 0.026, LEA, SEAT, 40, 6, grooves=8, puff=0.006)
+    pad(s, 0.62, -0.30, 0.13, 0.385, 0.036, LEA, SEAT, 40, 6, grooves=8, puff=0.006)
     pad(s, 0.60, -0.10, -0.32, -0.12, 0.030, LEA, SEAT2, 10, 5, puff=0.012)                       # map pocket
     pad(s, 0.58, -0.08, -0.135, -0.112, 0.040, PLA, ANTH, 6, 2)
     pad(s, -0.52, -1.50, -0.36, 0.40, 0.014, LEA, DOORC, 14, 8)
-    pad(s, -0.60, -1.42, 0.13, 0.37, 0.024, LEA, SEAT, 34, 6, grooves=7, puff=0.006)
+    pad(s, -0.60, -1.42, 0.13, 0.37, 0.034, LEA, SEAT, 34, 6, grooves=7, puff=0.006)
     pad(s, 1.12, 0.82, -0.40, 0.30, 0.008, CAR, CARPET, 5, 8)                                     # kick panel
     # armrest with a pull handle
     p0 = [wall(x_, 0.085 + dz, s, d) for x_, dz, d in ((0.30, -0.02, 0.0), (0.27, 0.0, 0.055), (0.10, 0.006, 0.066), (-0.12, 0.006, 0.066), (-0.27, 0.0, 0.060), (-0.30, -0.02, 0.0))]
