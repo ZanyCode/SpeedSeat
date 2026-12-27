@@ -69,7 +69,8 @@ def ground(spawn, meta, tools_out, only=None):
     fields = plan(tools_out)["fields"]
     if not only or "village" in only:
         v = p["village"]
-        m = kit.ground_material("Village", os.path.join(tx, "T_GroundVillage.png"), (v["x"], v["y"], 0.0, v["size"], v["size"]), fields[0]["yaw"] if fields else 0.0)
+        m = kit.ground_material("Village", os.path.join(tx, "T_GroundVillage.png"), (v["x"], v["y"], 0.0, v["size"], v["size"]), fields[0]["yaw"] if fields else 0.0,
+                                plaza=(round(plan(tools_out)["plaza"][0], 1), round(plan(tools_out)["plaza"][1], 1), 26.0))
         kit.ground_decal(spawn, "GroundVillage", m, v["x"] + v["size"] / 2, v["y"] + v["size"] / 2, 25.0, 0.0, v["size"], v["size"], 60.0)
     if not only or "airfield" in only:
         v = p["airfield"]

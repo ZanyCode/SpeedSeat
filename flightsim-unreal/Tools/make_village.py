@@ -164,7 +164,7 @@ def try_house(name, x, y, yaw, margin=1.3, slack=2.6, clear=0.9, min_h=1.5, forc
     if min(hs) < min_h or max(hs) - min(hs) > slack:
         return None
     z = min(max(hs) - 0.08, min(hs) + 0.42)
-    h = {"m": name, "x": round(x, 2), "y": round(y, 2), "z": round(z, 2), "yaw": round(yaw, 1), "c": colours()}
+    h = {"m": name, "x": round(x, 2), "y": round(y, 2), "z": round(z, 2), "yaw": round(yaw, 1), "c": None if name in ("church", "gas_station", "distillery") else colours()}
     houses.append(h)
     solids.append(P)
     return h
@@ -294,7 +294,7 @@ for yd in yards:
     if h["m"] not in ("shop", "gas_station", "warehouse", "hut_fisher", "distillery"):
         model = "wall_garden" if kind < 0.25 and h["m"] != "house_stilt" else "fence_garden"
         if model == "wall_garden":
-            cc = h["c"]
+            cc = h["c"] or cc
         if kind < 0.78:
             fence_line(model, at(front, -wid), at(front, -0.8), cc)
             fence_line(model, at(front, 0.8), at(front, wid), cc)

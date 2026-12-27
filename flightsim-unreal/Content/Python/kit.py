@@ -118,18 +118,18 @@ def _custom3(m, i, y):
 
 
 KIT_COL = """
-float s = round(U1.y);
+float s = round(1.0 - U1.y), below = 1.0 - U2.y;                                    // the import turns V upside down
 float3 inst = s < 1.5 ? D0 : (s < 2.5 ? D1 : D2);
 float3 paint = (s > 0.5 && inst.x >= 0.0) ? inst : VC.rgb * VC.rgb;
 float3 c = C.rgb * lerp(float3(1, 1, 1), paint, C.a);
 float weather = U2.x < 49.0 ? 1.0 : 0.0;
 float n = Na.r, st = Nb.r;
 c *= 1.0 + (n - 0.5) * 0.22 * weather;                                              // faded and freshly painted parts
-float drip = smoothstep(0.60, 0.90, st) * smoothstep(1.8, 0.1, U2.y) * smoothstep(0.35, 0.65, n) * weather;     // dark streaks below the eaves
+float drip = smoothstep(0.60, 0.90, st) * smoothstep(1.8, 0.1, below) * smoothstep(0.35, 0.65, n) * weather;     // dark streaks below the eaves
 c *= 1.0 - 0.26 * drip;
 float splash = weather * saturate(1.0 - U2.x / (0.25 + 0.95 * n)) ;                 // earth thrown up by the rain
 c = lerp(c, float3(0.150, 0.105, 0.065) * (0.7 + 0.6 * C.g), splash * 0.50);
-c *= lerp(0.66, 1.0, saturate(U2.y / 0.55));
+c *= lerp(0.66, 1.0, saturate(below / 0.55));
 c *= lerp(0.55, 1.0, VC.a);
 R = saturate(N.b + splash * 0.2);
 A = VC.a * lerp(0.6, 1.0, N.a);
@@ -173,17 +173,18 @@ def _join(m, e, y):
 
 
 GLASS = """
+float h = 1.0 - P.y;                                                                // height in the pane
 float r = frac(U1.x * 7.13 + PR * 5.7), shop = U1.x > 1.5 ? 1.0 : 0.0;
 float q = frac(r * 13.7);
 float w = 0.16 + 0.22 * frac(r * 29.3);                                             // curtains drawn to the sides
 float side = min(P.x, 1.0 - P.x);
-float cur = (1.0 - shop) * step(0.30, r) * smoothstep(w + 0.01, w - 0.01, side + 0.02 * sin(P.y * 5.0));
+float cur = (1.0 - shop) * step(0.30, r) * smoothstep(w + 0.01, w - 0.01, side + 0.02 * sin(h * 5.0));
 cur = max(cur, (1.0 - shop) * step(0.88, r));                                        // a few closed
 float fold = 0.72 + 0.28 * sin(P.x * 75.0 + r * 20.0);
 float3 cloth = lerp(float3(0.42, 0.38, 0.30), lerp(float3(0.30, 0.12, 0.09), float3(0.12, 0.22, 0.26), step(0.5, q)), step(0.45, q));
-float3 room = lerp(float3(0.010, 0.012, 0.013), float3(0.035, 0.032, 0.028), saturate(P.y) * 0.6);
+float3 room = lerp(float3(0.010, 0.012, 0.013), float3(0.035, 0.032, 0.028), saturate(h) * 0.6);
 float lit = shop > 0.5 ? step(0.35, frac(PR * 3.3)) : step(0.42, frac(r * 3.1));
-E = Lamps * lit * float3(30.0, 18.0, 7.5) * (0.45 + 0.55 * P.y) * lerp(1.0, 0.35 * fold, cur) * lerp(1.0, 0.6, shop);
+E = Lamps * lit * float3(30.0, 18.0, 7.5) * (0.45 + 0.55 * h) * lerp(1.0, 0.35 * fold, cur) * lerp(1.0, 0.6, shop);
 return lerp(room, cloth * fold * 0.55, cur);
 """
 
@@ -216,6 +217,8 @@ W = float4(base, asph, earth, field);
 float3 p = LWCToFloat(P);
 float3 g = normalize(cross(ddx(p), ddy(p)));
 O = saturate(max(max(base, asph), max(earth, field))) * smoothstep(0.50, 0.75, abs(g.z));
+float pl = length(p.xy * 0.01 - Plaza.xy) + e * 0.9 < Plaza.z ? 1.0 : 0.0;
+if (pl > 0.5) SandSlice = 5.0;
 float slice = asph > 0.5 ? 1.0 : (base > 0.5 ? SandSlice : (earth > field ? 2.0 : 3.0));
 return float3(p.xy / 240.0, slice);
 """
@@ -224,10 +227,23 @@ float3 c = Cf.rgb;
 float3 p = LWCToFloat(P) * 0.01;
 float dS = Map.r * 8.0, dA = Map.g * 8.0;
 float v = dot(p.xy, FDir) / 1.05;                                                   // furrows, one direction for all fields
-float rid = 0.5 + 0.5 * cos(6.28318 * v);
+float far = saturate(1.6 - fwidth(v) * 3.0);                                        // too fine to draw from far away
+float rid = 0.5 + 0.5 * cos(6.28318 * v) * far;
 c *= lerp(0.50, 1.25, rid);
 c = lerp(c, Ce.rgb * (0.82 + 0.36 * Na.r), W.z);
 float3 s = Cs.rgb * (0.80 + 0.40 * Na.r);
+float2 pq = p.xy - Plaza.xy;                                                        // the plaza: old stone slabs in rings, sand in the joints and at the rim
+float pr = length(pq), pj = pr + ((Na.r - 0.5) * 1.7 + (Nb.r - 0.5) * 0.9) * 0.9;
+if (pj < Plaza.z) {
+  float ring = floor(pr / 1.1), nn = max(3.0, floor(6.28318 * (ring + 0.5) / 1.3));
+  float an = (atan2(pq.y, pq.x) / 6.28318 + 0.5) * nn + frac(ring * 0.37);
+  float2 jt = float2(0.5 - abs(frac(pr / 1.1) - 0.5), (0.5 - abs(frac(an) - 0.5)) * 1.15);
+  float id = frac(sin(dot(float2(ring, floor(an)), float2(12.99, 78.23))) * 43758.5), aw = max(fwidth(pr), 0.008);
+  s = Cs.rgb * float3(0.98, 0.90, 0.78) * (0.66 + 0.40 * id) * (0.80 + 0.40 * Na.r);
+  float jo = smoothstep(0.030 + aw, 0.012, min(jt.x, jt.y)) * saturate(0.06 / aw);
+  s = lerp(s, Ce.rgb * 0.75, jo * 0.8);
+  s = lerp(s, float3(0.36, 0.29, 0.205) * 0.9, smoothstep(0.52, 0.75, Nb.r * 0.6 + Na.r * 0.45 + smoothstep(Plaza.z - 5.0, Plaza.z, pj) * 0.25) * 0.8);
+}
 float rut = smoothstep(0.42, 0.12, abs(dS - 0.80 + (Nb.r - 0.5) * 0.25)) * step(0.02, dS);          // wheel tracks: packed, darker
 s *= 1.0 - 0.24 * rut * smoothstep(0.35, 0.6, Na.r + 0.15);
 s = lerp(s, Ce.rgb * 1.12, smoothstep(1.7, 2.6, dS) * step(dS, 7.9) * 0.45);
@@ -239,7 +255,7 @@ a = lerp(a, a * 1.35 + 0.015, smoothstep(0.35, 0.05, abs(dA - 0.95)) * 0.55);   
 a = lerp(a, Cs.rgb * 0.9, smoothstep(1.5, 2.6, dA + (Na.r - 0.5) * 2.4) * 0.60);                    // sand blown over the edges
 c = lerp(c, a, W.y);
 float2 t = (N.rg * 2.0 - 1.0) * lerp(1.0, 0.7, W.y);
-float slope = -sin(6.28318 * v) * 0.55 * W.w * (1.0 - max(W.x, max(W.y, W.z)));
+float slope = -sin(6.28318 * v) * 0.55 * far * W.w * (1.0 - max(W.x, max(W.y, W.z)));
 t += FDir * slope;
 Nrm = normalize(float3(t, 1.0));
 R = lerp(0.93, 0.80, W.y);
@@ -247,7 +263,7 @@ return c;
 """
 
 
-def ground_material(name, tex_path, frame, furrow_deg=0.0, sand_slice=0, strength=1.0):
+def ground_material(name, tex_path, frame, furrow_deg=0.0, sand_slice=0, strength=1.0, plaza=(0.0, 0.0, -9.0)):
     """frame: (origin north, east; direction of the columns in degrees; metres covered by columns, by rows)"""
     T = textures()
     mp = B.tex(tex_path, srgb=False)
@@ -274,18 +290,22 @@ def ground_material(name, tex_path, frame, furrow_deg=0.0, sand_slice=0, strengt
         mj = _join(m, me, 0)
         na = _sample(m, T["noise"], B.hlsl(m, "return LWCToFloat(P).xy / 1900.0;", {"P": wp}, "FLOAT2", -1300, 200), 200, False)
         nb = _sample(m, T["noise"], B.hlsl(m, "float2 q = LWCToFloat(P).xy / 310.0; return float2(q.x * 0.8 + q.y * 0.6, q.y * 0.8 - q.x * 0.6);", {"P": wp}, "FLOAT2", -1300, 300), 300, False)
-        w = B.custom_node(m, G_WEIGHT, {"Map": (mj, ""), "Na": (na, "R"), "Nb": (nb, "R"), "P": (wp, ""), "SandSlice": (B.const(m, float(sand_slice)), "")}, {"W": "FLOAT4", "O": "FLOAT1"}, -900)
+        pz = B.const(m, plaza)
+        w = B.custom_node(m, G_WEIGHT, {"Plaza": (pz, ""), "Map": (mj, ""), "Na": (na, "R"), "Nb": (nb, "R"), "P": (wp, ""), "SandSlice": (B.const(m, float(sand_slice)), "")}, {"W": "FLOAT4", "O": "FLOAT1"}, -900)
         t2 = lambda k: B.hlsl(m, f"return float3(LWCToFloat(P).xy / 240.0, {k:.1f});", {"P": wp}, x=-1000)      # noqa: E731
         f = math.radians(furrow_deg)
         fd = B.hlsl(m, f"return float2({-math.sin(f):.6f}, {math.cos(f):.6f});", {"P": wp}, "FLOAT2")
-        cs = {k: (_sample(m, T["gc"], t2(i), 500 + 100 * i, True), "RGB") for k, i in (("Cs", sand_slice), ("Ca", 1), ("Ce", 2), ("Cf", 3))}
-        col = B.custom_node(m, G_COLOR, {**cs, "N": (_sample(m, T["gn"], (w, "return"), 900, False), "RGB"), "Map": (mj, ""), "Na": (na, "R"), "Nb": (nb, "R"), "P": (wp, ""), "W": (w, "W"), "FDir": (fd, "")},
+        cs = {k: (_sample(m, T["gc"], t2(i), 500 + 100 * i, True), "RGB") for k, i in (("Ca", 1), ("Ce", 2), ("Cf", 3))}
+        ss = B.hlsl(m, f"""float2 p = LWCToFloat(P).xy; float e = (Na - 0.5) * 1.7 + (Nb - 0.5) * 0.9;
+return float3(p / 240.0, length(p * 0.01 - Plaza.xy) + e * 0.9 < Plaza.z ? 5.0 : {sand_slice:.1f});""", {"P": wp, "Na": (na, "R"), "Nb": (nb, "R"), "Plaza": pz}, x=-1000)
+        cs["Cs"] = (_sample(m, T["gc"], ss, 450, True), "RGB")
+        col = B.custom_node(m, G_COLOR, {**cs, "N": (_sample(m, T["gn"], (w, "return"), 900, False), "RGB"), "Map": (mj, ""), "Na": (na, "R"), "Nb": (nb, "R"), "P": (wp, ""), "W": (w, "W"), "FDir": (fd, ""), "Plaza": (pz, "")},
                             {"Nrm": "FLOAT3", "R": "FLOAT1"}, -300)
         B.out(m, col, MP.MP_BASE_COLOR, "return")
         B.out(m, col, MP.MP_NORMAL, "Nrm")
         B.out(m, col, MP.MP_ROUGHNESS, "R")
         B.out(m, B.op(m, unreal.MaterialExpressionMultiply, w, B.const(m, float(strength)), a_out="O"), MP.MP_OPACITY)
-    return cached("M_Ground" + name, (G_WEIGHT, G_COLOR, tex_path[-24:], frame, furrow_deg, sand_slice, strength, 1), make)
+    return cached("M_Ground" + name, (G_WEIGHT, G_COLOR, tex_path[-24:], frame, furrow_deg, sand_slice, strength, plaza, 2), make)
 
 
 RUNWAY = """
