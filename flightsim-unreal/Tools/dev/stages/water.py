@@ -33,6 +33,13 @@ if not os.environ.get("OLD"):
     for a in stage.EAS.get_all_level_actors():
         if a.get_actor_label().startswith("Ocean_"):
             a.static_mesh_component.set_material(0, m)
+if os.environ.get("POOL"):          # POOL=1: the pool of the waterfall gets a fresh material too
+    still = B.pool_material("/Game/Flight/Materials/M_PoolStill", unreal.load_asset("/Game/Flight/Textures/T_WaterNormal2"), unreal.load_asset("/Game/Flight/Textures/T_CrownNoise"), False)
+    for a in stage.EAS.get_all_level_actors():
+        for c in a.get_components_by_class(unreal.StaticMeshComponent):
+            if c.static_mesh and c.static_mesh.get_name() == "WF_Pool":
+                c.set_material(0, still)
+                unreal.log(f"WATERPOOL {a.get_actor_label()}")
 for x in (old, m):          # cost: the sea of the map, then the one on trial
     if x:
         st = unreal.MaterialEditingLibrary.get_statistics(x)
