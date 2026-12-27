@@ -439,7 +439,7 @@ def lianas(b, rnd, tree, n, segs=4):
             low = Vector((0, 0, -rnd.uniform(2.5, 5.5)))
         else:
             low = Vector((0, 0, 0))
-        pts = [s.lerp(foot, i / m) + low * 4 * (i / m) * (1 - i / m) + side * math.sin(math.pi * (i / m) ** 0.7) * 1.7
+        pts = [s.lerp(foot, i / m) + low * 4 * (i / m) * (1 - i / m) + side * (math.sin(math.pi * (i / m) ** 0.7) * 2.2 + math.sin(2 * math.pi * (i / m)) * 0.7)
                + Vector((math.sin(i * turn + a), math.cos(i * turn * 0.8 + a), 0)) * wide * math.sin(math.pi * min(1, i / m * 1.15)) for i in range(m + 1)]
         r = rnd.uniform(0.014, 0.030) * (1 if segs > 3 else 1.3)
         b.tube(pts, [r * (1.35 - 0.5 * i / m) for i in range(m + 1)], "M_Bark", segs, 1.0, None, [0.95] * (m + 1))

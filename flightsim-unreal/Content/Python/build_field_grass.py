@@ -134,8 +134,8 @@ n = normalize(n + side * s * 0.6);
 Nrm = normalize(lerp(n, groundN, lerp(0.45, 0.85, saturate(d / 2500.0))));
 if (kind > 2.5)
 {   // the felt: dives under the ground where the meadow ends
-    // it has to stay up wherever blades grow: sinking slowly with the cover it met the ground in a hard line across the meadow
-    float up = smoothstep(-0.05, 0.05, cover - 0.36 - (n3 - 0.5) * 0.35) * saturate((1.0 - fade) * 12.0) * (1.0 - smoothstep(0.55, 0.9, dryland)) * (1.0 - mown) * (1.0 - step(0.01, rim));      // the lawn is painted on the ground already
+    // only under closed meadow: in thin grass it lay over the leaf litter and stones of the landscape like flat clay
+    float up = smoothstep(-0.05, 0.05, cover - 0.66 - (n3 - 0.5) * 0.20) * saturate((1.0 - fade) * 12.0) * (1.0 - smoothstep(0.55, 0.9, dryland)) * (1.0 - mown) * (1.0 - step(0.01, rim)) * (1.0 - Mown * step(0.001, press));      // the lawn is painted on the ground already; none in the clearing around the parked model plane
     OutA = float4(0.0, 1.0, n1, cover);
     OutB = float4(kind, fade, 0.0, 0.0);
     Nrm = groundN;
@@ -176,7 +176,9 @@ if (kind > 2.5)
     float grain = lerp(lerp(0.5, 1.3, smoothstep(0.25, 0.75, g1)) * lerp(0.72, 1.22, smoothstep(0.3, 0.7, g2)), 1.0, saturate(fade * 1.15));
     // towards the edge of the meadow it takes the colour of the bare ground, in patches
     float thin = max(1.0 - smoothstep(0.40, 0.95, dry + (g2 - 0.5) * 0.5), max(saturate(dryland * 1.7), mown));
-    return lerp(grain, 1.0, thin) * lerp(felt, Ground * lerp(float3(1.25, 1.0, 1.05), float3(1.14, 1.0, 1.1), fade), saturate(max(fade * 1.6, thin)));
+    // never without a texture: the flat ground colour looks like clay
+    float3 bare = Ground * lerp(0.62, 1.38, saturate(0.5 * g1 + 0.5 * Texture2DSample(Noise, NoiseSampler, Xy.yx / 37.0).r));
+    return lerp(grain, 1.0, thin) * lerp(felt, bare * lerp(float3(1.25, 1.0, 1.05), float3(1.14, 1.0, 1.1), fade), saturate(max(fade * 1.6, thin)));
 }
 c *= lerp(0.78, 1.0, saturate(abs(s) * 1.6));                                         // midrib
 c *= ao * 1.4;
