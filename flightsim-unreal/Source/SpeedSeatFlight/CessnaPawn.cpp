@@ -24,6 +24,7 @@
 #include "FlightAudio.h"
 #include "FlightDayNight.h"
 #include "FlightEggs.h"
+#include "FieldFlora.h"
 #include "FieldGrass.h"
 #include "FlightLife.h"
 #include "FlightHUD.h"
@@ -328,6 +329,8 @@ void ACessnaPawn::BeginPlay()
 	GetWorld()->SpawnActor<AFlightDayNight>(FVector::ZeroVector, FRotator::ZeroRotator, Sp);
 	GetWorld()->SpawnActor<AFlightEggs>(FVector::ZeroVector, FRotator::ZeroRotator, Sp);
 	Grass = GetWorld()->SpawnActor<AFieldGrass>(FVector::ZeroVector, FRotator::ZeroRotator, Sp);
+	Flora = GetWorld()->SpawnActor<AFieldFlora>(FVector::ZeroVector, FRotator::ZeroRotator, Sp);
+	if (Flora && Grass) Flora->SetShown(Grass->IsNew());
 	GetWorld()->SpawnActor<AFlightLife>(FVector::ZeroVector, FRotator::ZeroRotator, Sp);
 	PrevFlapNotch = FlapNotch;
 	PrevTrim = Model.Controls.Trim;
@@ -1016,11 +1019,14 @@ void ACessnaPawn::UpdateGrass(APlayerController* Pc)
 	if (Pc && Pc->WasInputKeyJustPressed(EKeys::N) && !Input.IsCapturing() && !bMenuOpen)
 	{
 		Grass->SetNew(!Grass->IsNew());
+		if (Flora) Flora->SetShown(Grass->IsNew());
 		Notice = Grass->IsNew() ? TEXT("Gras: neu (N wechselt)") : TEXT("Gras: alt (N wechselt)");
 		NoticeLeft = 2.5f;
 	}
 	const FVector At = NedToUe(Model.PosNed);
-	Grass->SetPusher(At, Model.IsJeep() ? 170.f : Model.IsToy() ? 16.f : Model.IsWalker() ? 45.f : 140.f);
+	const float Radius = Model.IsJeep() ? 170.f : Model.IsToy() ? 16.f : Model.IsWalker() ? 45.f : 140.f;
+	Grass->SetPusher(At, Radius);
+	if (Flora) Flora->SetPusher(At, Radius);
 }
 
 void ACessnaPawn::Tick(float DeltaSeconds)

@@ -14,6 +14,7 @@ class UAudioComponent;
 class UAircraftSynth;
 class AFlightSoundscape;
 class AFieldGrass;
+class AFieldFlora;
 class UEurofighterRig;
 class UJeepRig;
 class UCessnaDamageRig;
@@ -286,6 +287,7 @@ private:
 	// sound
 	UPROPERTY() TObjectPtr<AFlightSoundscape> Soundscape;
 	UPROPERTY() TObjectPtr<AFieldGrass> Grass;
+	UPROPERTY() TObjectPtr<AFieldFlora> Flora;
 	void UpdateGrass(class APlayerController* Pc);
 public:
 	/** What the HUD says for a moment after a switch (key N: new and old grass, for comparing). */

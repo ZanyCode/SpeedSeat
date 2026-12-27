@@ -254,8 +254,100 @@ def main():
     unreal.log_warning("[field_grass] saved " + full)
 
 
+# ---------------------------------------------------------------- flowers and insects (FieldFlora.*, FloraShapes.*)
+FLORA_VERTEX = r"""
+float3 root = float3(C0, C1, C2), p = World - root;
+bool plant = C6 > 0.0;
+float d = length(Rel - p);
+float gust = Noise.SampleLevel(NoiseSampler, (root.xy - float2(0.86, 0.51) * Time * 330.0) / 5200.0, 0).r;
+float sway = gust * gust * 0.75 + 0.07 * sin(Time * (2.2 + 1.6 * C3) + C3 * 40.0);
+float2 lean = float2(0.86, 0.51) * sway * (plant ? Uv0.x * C4 : C4);     // an insect leans like the flower it sits on
+float3 q = p;
+q.xy += lean;
+q.z -= dot(lean, lean) / (2.2 * max(p.z, 6.0));
+float ao = 1.0;
+if (plant)
+{
+    float2 away = root.xy - Push.xy;
+    float press = Push.w > 0.0 ? (1.0 - smoothstep(0.45, 1.0, length(away) / Push.w)) * step(abs(root.z - Push.z), Push.w * 1.2 + 25.0) : 0.0;
+    q.xy += normalize(away + 0.01) * press * max(p.z, 0.0) * 0.6;
+    q.z *= lerp(1.0, 0.22, press);
+    q *= 1.0 - smoothstep(0.76, 0.98, d / C6 + (C3 - 0.5) * 0.12);
+    ao = lerp(0.38, 1.0, smoothstep(0.0, 24.0 * C4, p.z + length(p.xy) * 0.25));
+}
+OutA = float4(ao, C3, C7, plant ? 1.0 : 0.0);
+return q - p;
+"""
+
+FLORA_COLOR = r"""
+float3 c = float3(Uv1.xy, Uv2.x);
+float3 leaf = c * lerp(float3(0.78, 0.80, 0.85), float3(1.25, 1.14, 0.95), A.y);
+float3 petal = c * lerp(0.88, 1.06, A.y);
+return saturate(lerp(c, lerp(leaf, petal, Uv0.y), A.w)) * A.x;
+"""
+
+
+def flora():
+    full = f"{PKG}/M_FieldFlora"
+    if EAL.does_asset_exist(full):
+        m = unreal.load_asset(full)
+        MEL.delete_all_material_expressions(m)
+    else:
+        m = unreal.AssetToolsHelpers.get_asset_tools().create_asset("M_FieldFlora", PKG, unreal.Material, unreal.MaterialFactoryNew())
+    m.set_editor_property("two_sided", True)
+    m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_TWO_SIDED_FOLIAGE)
+    m.set_editor_property("used_with_instanced_static_meshes", True)
+    W = unreal.WorldPositionIncludedOffsets
+    wp = expr(m, unreal.MaterialExpressionWorldPosition)
+    wp.set_editor_property("world_position_shader_offset", W.WPT_EXCLUDE_ALL_SHADER_OFFSETS)
+    world = expr(m, unreal.MaterialExpressionTruncateLWC)
+    MEL.connect_material_expressions(wp, "", world, "")
+    rel = expr(m, unreal.MaterialExpressionWorldPosition)
+    rel.set_editor_property("world_position_shader_offset", W.WPT_CAMERA_RELATIVE_NO_OFFSETS)
+    uv = []
+    for i in range(3):
+        u = expr(m, unreal.MaterialExpressionTextureCoordinate)
+        u.set_editor_property("coordinate_index", i)
+        uv.append(u)
+    noise = expr(m, unreal.MaterialExpressionTextureObject)
+    tx = unreal.load_asset("/Game/Flight/Textures/T_CrownNoise")
+    noise.set_editor_property("texture", tx)
+    st, tc = unreal.MaterialSamplerType, unreal.TextureCompressionSettings
+    cs = tx.get_editor_property("compression_settings")
+    noise.set_editor_property("sampler_type", st.SAMPLERTYPE_LINEAR_GRAYSCALE if cs == tc.TC_GRAYSCALE else st.SAMPLERTYPE_MASKS if cs == tc.TC_MASKS else st.SAMPLERTYPE_LINEAR_COLOR)
+    push = expr(m, unreal.MaterialExpressionVectorParameter)
+    push.set_editor_property("parameter_name", "Push")
+    push.set_editor_property("default_value", unreal.LinearColor(0, 0, 0, 0))
+    f3, f4 = unreal.CustomMaterialOutputType.CMOT_FLOAT3, unreal.CustomMaterialOutputType.CMOT_FLOAT4
+    ins = {"World": (world, ""), "Rel": (rel, ""), "Time": (expr(m, unreal.MaterialExpressionTime), ""), "Uv0": (uv[0], ""), "Push": (push, "RGBA"), "Noise": (noise, "")}
+    for i in range(8):
+        c = expr(m, unreal.MaterialExpressionPerInstanceCustomData)
+        c.set_editor_property("data_index", i)
+        ins[f"C{i}"] = (c, "")
+    v = custom(m, FLORA_VERTEX, ins, f3, (("OutA", f4),))
+    MP = unreal.MaterialProperty
+    MEL.connect_material_property(v, "return", MP.MP_WORLD_POSITION_OFFSET)
+    a = expr(m, unreal.MaterialExpressionVertexInterpolator)
+    if not MEL.connect_material_expressions(v, "OutA", a, ""):
+        raise RuntimeError("cannot connect OutA")
+    col = custom(m, FLORA_COLOR, {"A": (a, ""), "Uv0": (uv[0], ""), "Uv1": (uv[1], ""), "Uv2": (uv[2], "")}, f3)
+    MEL.connect_material_property(col, "", MP.MP_BASE_COLOR)
+    sss = custom(m, "return Col * lerp(float3(0.50, 0.66, 0.20), float3(0.55, 0.50, 0.50), Uv0.y);", {"Col": (col, ""), "Uv0": (uv[0], "")}, f3)
+    MEL.connect_material_property(sss, "", MP.MP_SUBSURFACE_COLOR)
+    glow = custom(m, "return float3(Uv1.xy, Uv2.x) * Uv2.y * A.z * 60.0;", {"A": (a, ""), "Uv1": (uv[1], ""), "Uv2": (uv[2], "")}, f3)
+    MEL.connect_material_property(glow, "", MP.MP_EMISSIVE_COLOR)
+    MEL.connect_material_property(const(m, 0.55), "", MP.MP_ROUGHNESS)
+    MEL.connect_material_property(const(m, 0.3), "", MP.MP_SPECULAR)
+    occ = custom(m, "return A.x;", {"A": (a, "")}, unreal.CustomMaterialOutputType.CMOT_FLOAT1)
+    MEL.connect_material_property(occ, "", MP.MP_AMBIENT_OCCLUSION)
+    MEL.recompile_material(m)
+    EAL.save_loaded_asset(m)
+    unreal.log_warning("[field_grass] saved " + full)
+
+
 try:
     main()
+    flora()
 finally:
     if os.environ.get("SSF_QUIT") == "1":
         unreal.SystemLibrary.quit_editor()
