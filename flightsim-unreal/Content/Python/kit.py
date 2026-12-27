@@ -271,11 +271,13 @@ CRACK = """
 struct FCr
 {
     float aw;
-    // one crack: starts at o, runs in direction g, thinner towards its end; j = how far it wanders to the side
+    float Tri(float x) { return abs(frac(x) - 0.5) * 4.0 - 1.0; }
+    float Way(float t, float j) { return (Tri(t * 0.43 + j) + 0.45 * Tri(t * 1.27 + j * 3.1) + 0.22 * Tri(t * 3.9 + j * 7.7)) - (Tri(j) + 0.45 * Tri(j * 3.1) + 0.22 * Tri(j * 7.7)); }
+    // one crack: starts at o, runs in direction g, thinner towards its end; j = which way it wanders, a line of short straight pieces
     float Seg(float2 p, float2 o, float g, float len, float w, float j)
     {
         float2 d = float2(cos(g), sin(g)), q = p - o;
-        float t = dot(q, d), s = dot(q, float2(-d.y, d.x)) + j * saturate(t * 1.5);
+        float t = dot(q, d), s = dot(q, float2(-d.y, d.x)) - 0.16 * Way(t, j);
         float ww = w * saturate(1.25 - t / len);
         return smoothstep(ww + aw, ww * 0.3, abs(s)) * saturate(ww * 2.5 / aw) * step(0.0, t) * smoothstep(len, len * 0.8, t);
     }
@@ -284,8 +286,8 @@ struct FCr
     {
         float2 d = float2(cos(g), sin(g));
         float r = Seg(p, o, g, len, w, j);
-        r = max(r, Seg(p, o + d * len * 0.30 - float2(-d.y, d.x) * j * 0.8, g + 0.55 + 0.5 * h, len * 0.45, w * 0.7, j * 0.8));
-        return max(r, Seg(p, o + d * len * 0.55 - float2(-d.y, d.x) * j, g - 0.50 - 0.6 * h, len * 0.35, w * 0.6, j * 0.7));
+        r = max(r, Seg(p, o + d * len * 0.30 + float2(-d.y, d.x) * 0.16 * Way(len * 0.30, j), g + 0.55 + 0.5 * h, len * 0.45, w * 0.7, j + 0.31));
+        return max(r, Seg(p, o + d * len * 0.55 + float2(-d.y, d.x) * 0.16 * Way(len * 0.55, j), g - 0.50 - 0.6 * h, len * 0.35, w * 0.6, j + 0.67));
     }
 };
 FCr Cr;
@@ -325,12 +327,12 @@ s = lerp(s, Ce.rgb * 1.12, smoothstep(1.7, 2.6, dS) * step(dS, 7.9) * 0.45);
 c = lerp(c, s, W.x);
 c = lerp(c, Cs.rgb * float3(0.62, 0.60, 0.56) * (0.6 + 0.8 * Ht), (1.0 - W.y) * smoothstep(3.25, 2.75, dA + (Nb.r - 0.5) * 0.5) * 0.75);     // gravel along the asphalt
 float3 a = Ca.rgb * (0.95 + 0.30 * Na.r);
-if (W.y > 0.02) {
+[branch] if (W.y > 0.02) {
   Cr.aw = max(fwidth(p.x) + fwidth(p.y), 0.01);
   float2 ci = floor(p.xy / 6.0), cp = p.xy - ci * 6.0;
   float4 ch = frac(sin(float4(dot(ci, float2(127.1, 311.7)), dot(ci, float2(269.5, 183.3)), dot(ci, float2(419.2, 371.9)), dot(ci, float2(77.7, 157.3)))) * 43758.547);
-  float2 co = float2(1.6 + 2.8 * ch.x, 1.6 + 2.8 * ch.y); float cg = ch.z * 6.283, cj = (Nb.r - 0.5) * 0.5 + (Nk.r - 0.5) * 0.12;
-  float crack = step(0.45, ch.w) * max(Cr.Tree(cp, co, cg, 1.6, 0.012, cj, ch.x), Cr.Seg(cp, co, cg + 2.7, 1.5, 0.012, -cj));
+  float2 co = float2(1.6 + 2.8 * ch.x, 1.6 + 2.8 * ch.y); float cg = ch.z * 6.283, cj = ch.w * 7.0;
+  float crack = step(0.45, ch.w) * (Cr.Tree(cp, co, cg, 1.6, 0.012, cj, ch.x));
   a *= 1.0 - 0.62 * crack;
 }
 a = lerp(a, a * 1.35 + 0.015, smoothstep(0.35, 0.05, abs(dA - 0.95)) * 0.55);                       // polished by the wheels
@@ -460,9 +462,9 @@ Cr.aw = aw;
 float2 cs = float2(a / 11.0, l / 3.75 + 0.5), ci = floor(cs), cp = frac(cs) * float2(11.0, 3.75);
 float4 ch = frac(sin(float4(dot(ci, float2(127.1, 311.7)), dot(ci, float2(269.5, 183.3)), dot(ci, float2(419.2, 371.9)), dot(ci, float2(77.7, 157.3)))) * 43758.547);
 if (ch.y > 0.5) cp.y = 3.75 - cp.y;
-float jag = (f - 0.5) * 0.55 + (k - 0.5) * 0.9, tarry = step(0.62, ch.w);
-float crack = step(0.42, ch.x) * Cr.Tree(cp, float2(2.5 + 6.0 * ch.z, 0.0), 1.25 + 0.6 * ch.w, 2.2 + 2.6 * ch.y, lerp(0.010, 0.045, tarry), jag, ch.z);
-crack = max(crack, step(0.80, ch.z) * Cr.Seg(cp, float2(1.0, 0.9 + 1.6 * ch.y), 0.05, 5.0 + 4.0 * ch.x, 0.010, jag * 1.3) * (1.0 - tarry));
+float jag = ch.x * 7.0, tarry = step(0.62, ch.w);
+float crack = 0.0;
+[branch] if (ch.x > 0.42 && aw < 0.2) crack = Cr.Tree(cp, float2(2.5 + 6.0 * ch.z, 0.0), 1.25 + 0.6 * ch.w, 2.2 + 2.6 * ch.y, lerp(0.010, 0.045, tarry), jag, ch.z);
 c = lerp(c, lerp(c * 0.35, float3(0.020, 0.019, 0.019), tarry), crack * 0.85);
 // paint
 float side = a < 0.0 ? 1.0 : -1.0;
@@ -510,11 +512,13 @@ c *= 1.0 - 0.28 * smoothstep(0.45, 0.02, j) * k;
 Cr.aw = aw;
 float4 ch = frac(sin(float4(dot(id, float2(127.1, 311.7)), dot(id, float2(269.5, 183.3)), dot(id, float2(419.2, 371.9)), dot(id, float2(77.7, 157.3)))) * 43758.547);
 float2 cp = frac(s) * 5.0; cp = lerp(cp, 5.0 - cp, step(0.5, ch.zw));
-float jag = (f - 0.5) * 0.6 + (k - 0.5) * 0.8, tarry = step(0.65, ch.y), cw = lerp(0.007, 0.030, tarry);
+float jag = ch.w * 7.0, tarry = step(0.65, ch.y), cw = lerp(0.007, 0.030, tarry);
 float crack = 0.0;
-if (ch.x > 0.86) crack = Cr.Tree(cp, float2(0.0, 0.0), 0.45 + 0.65 * ch.z, 3.5 + 3.0 * ch.w, cw, jag, ch.y);
-else if (ch.x > 0.72) crack = Cr.Tree(cp, float2(1.2 + 2.6 * ch.z, 0.0), 1.25 + 0.6 * ch.w, 2.5 + 2.8 * ch.y, cw, jag, ch.z);
-else if (ch.x > 0.66) { float cr_ = 0.5 + 0.8 * ch.z, dd = cp.x + cp.y * (0.7 + 0.6 * ch.w) - cr_ + jag * 0.25; crack = smoothstep(0.012 + aw, 0.004, abs(dd)) * saturate(0.03 / aw); c *= dd < 0.0 ? 0.72 : 1.0; }
+[branch] if (ch.x > 0.72 && aw < 0.2) {
+  bool cc = ch.x > 0.86;                                                             // from the corner, otherwise from a joint
+  crack = Cr.Tree(cp, float2(cc ? 0.0 : 1.2 + 2.6 * ch.z, 0.0), cc ? 0.45 + 0.65 * ch.z : 1.25 + 0.6 * ch.w, 2.6 + 3.0 * ch.y, cw, jag, ch.z);
+}
+else if (ch.x > 0.66) { float cr_ = 0.5 + 0.8 * ch.z, dd = cp.x + cp.y * (0.7 + 0.6 * ch.w) - cr_ + 0.08 * Cr.Way(cp.x, jag); crack = smoothstep(0.012 + aw, 0.004, abs(dd)) * saturate(0.03 / aw); c *= dd < 0.0 ? 0.72 : 1.0; }
 c = lerp(c, lerp(c * 0.32, float3(0.022, 0.021, 0.020), tarry), crack * 0.9);
 // oil and fuel where the aircraft stand, dark tracks of the tyres on the way there
 static const float PA[6] = {-441.0, -426.0, -411.0, -394.0, -358.0, -326.0};
