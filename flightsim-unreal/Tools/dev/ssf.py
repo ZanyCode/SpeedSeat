@@ -16,7 +16,8 @@ Set SSF_AGENT=<name> (or --agent) so that the timings show who waited for what.
 Who may run at the same time: up to SLOTS programs that draw; a package and a frame time measurement run alone;
 a compile only keeps others from starting for its minute.
 `stage`, `py` and `level` go to a studio: an Unreal editor without a window that stays open between calls, so only the first
-call pays for its start. A studio closes itself when somebody waits for a package or a measurement, or after 15 idle minutes. The game always
+call pays for its start. `py`/`level` and `stage` need different editors, but the next one takes over the place in the queue
+as long as less than 20 s lie between them: chain them (py ... && stage ...). A studio closes itself when somebody waits for a package or a measurement, or after 15 idle minutes. The game always
 runs with -telemetryport=20999 (the motion seat never moves) and its own settings folder.
 """
 import argparse
@@ -312,37 +313,67 @@ def studio_dir():
     return os.path.join(WORK, "studio", AGENT)
 
 
-def studio_mode():
+def studio_info():
     try:
-        return json.load(open(os.path.join(studio_dir(), "alive.json"))).get("mode", "")
+        return json.load(open(os.path.join(studio_dir(), "alive.json")))
     except (OSError, ValueError):
-        return ""
+        return {}
 
 
 def studio_alive():
-    try:
-        s = json.load(open(os.path.join(studio_dir(), "alive.json")))
-        return alive(s["pid"]) and not os.path.exists(os.path.join(studio_dir(), "stop"))
-    except (OSError, ValueError, KeyError):
-        return False
+    pid = studio_info().get("pid")
+    return bool(pid) and alive(pid) and not os.path.exists(os.path.join(studio_dir(), "stop"))
+
+
+def put(name, text=""):
+    """a message file in the studio's folder, never seen half written"""
+    path = os.path.join(studio_dir(), name)
+    with open(path + f".{os.getpid()}", "w") as f:
+        f.write(text)
+    for i in range(100):
+        try:
+            return os.replace(path + f".{os.getpid()}", path)
+        except PermissionError:
+            time.sleep(0.05)
+
+
+def take(name):
+    """reads and removes a message file; None when there is none"""
+    path = os.path.join(studio_dir(), name)
+    for i in range(100):
+        try:
+            text = open(path).read()
+            os.remove(path)
+            return text
+        except FileNotFoundError:
+            return None
+        except PermissionError:
+            time.sleep(0.05)
 
 
 def studio_host():
-    """runs detached: holds the place in the queue as long as the studio's editor is open"""
+    """runs detached: holds the place in the queue as long as the studio's editor is open. Import and test scene need
+    different editors (see `lean`); the next one takes over the place, so that `py` and then `stage` queue only once."""
     d = studio_dir()
+    has = lambda name: os.path.exists(os.path.join(d, name))
     os.makedirs(os.path.join(d, "in"), exist_ok=True)
-    for f in glob.glob(os.path.join(d, "in", "*.json")) + [os.path.join(d, x) for x in ("stop", "alive.json", "ready")]:
+    for f in glob.glob(os.path.join(d, "in", "*.json")) + [os.path.join(d, x) for x in ("stop", "alive.json", "ready", "switch", "quit", "renew", "busy")]:
         with contextlib.suppress(OSError):
             os.remove(f)
-    mode = os.environ.get("SSF_MODE", "stage")
-    json.dump({"pid": os.getpid(), "mode": mode}, open(os.path.join(d, "alive.json"), "w"))
 
-    # Every change of a mesh property rebuilds its distance field and Lumen cards, minutes per import. An editor that only
-    # imports or places things leaves them out; the next one that draws builds them once, from the finished mesh.
-    lean = ["-ini:Engine:[/Script/Engine.RendererSettings]:r.GenerateMeshDistanceFields=False"] if mode == "import" else []
+    def announce(mode):
+        put("alive.json", json.dumps({"pid": os.getpid(), "mode": mode, "switch": 1}))
 
-    def go():
-        t0 = time.time()
+    def wanted_by_others(idle):
+        with state() as s:
+            return any(w["alone"] and time.time() - w["since"] > PATIENCE for w in s["waiting"]) or (len(s["waiting"]) > 0 and time.time() - idle > 20)
+
+    def editor(mode):
+        """one editor from start to end; returns the mode of the next one, or None when the studio closes"""
+        # Every change of a mesh property rebuilds its distance field and Lumen cards, minutes per import. An editor that only
+        # imports or places things leaves them out; the next one that draws builds them once, from the finished mesh.
+        lean = ["-ini:Engine:[/Script/Engine.RendererSettings]:r.GenerateMeshDistanceFields=False"] if mode == "import" else []
+        t0, after = time.time(), None
         env = dict(os.environ, SSF_STUDIO=d, SSF_AGENT=AGENT, SSF_HOST=str(os.getpid()))
         p = subprocess.Popen([EDITOR, UPROJECT, "/Engine/Maps/Entry", "-RenderOffscreen", "-unattended", "-nosplash", "-nosound", "-NoLiveCoding", SHARE,
                               "-ini:EditorPerProjectUserSettings:[/Script/UnrealEd.EditorPerformanceSettings]:bThrottleCPUWhenNotForeground=False", f"-abslog={os.path.join(d, 'studio.log')}",
@@ -350,26 +381,48 @@ def studio_host():
         idle = time.time()
         while p.poll() is None:
             time.sleep(1)
-            if not os.path.exists(os.path.join(d, "ready")):
+            busy = glob.glob(os.path.join(d, "in", "*.json")) or has("busy")
+            if has("stop"):
+                break
+            if has("switch") and not busy:
+                after = take("switch")
+                if after != mode:
+                    break
+                after = None
+            if not has("ready"):
                 if time.time() - t0 > 900:
                     break
                 idle = time.time()      # loading is not idling
                 continue
-            busy = glob.glob(os.path.join(d, "in", "*.json")) or os.path.exists(os.path.join(d, "busy"))
             if busy:
                 idle = time.time()
                 continue
-            with state() as s:
-                wanted = any(w["alone"] and time.time() - w["since"] > PATIENCE for w in s["waiting"]) or (len(s["waiting"]) > 0 and time.time() - idle > 20)
-            if wanted or time.time() - idle > 900 or os.path.exists(os.path.join(d, "stop")):
+            if wanted_by_others(idle) or time.time() - idle > 900:
                 break
-        open(os.path.join(d, "stop"), "w").close()      # the studio quits by itself; an editor that is killed while it draws can hang in the driver
+        t1 = time.time()
+        while has("renew") and not after and not has("stop") and time.time() - t1 < 20:      # the editor had grown too large; does anybody want a fresh one?
+            after = take("switch")
+            time.sleep(0.5)
+        # the studio quits by itself; an editor that is killed while it draws can hang in the driver
+        put("quit" if after else "stop")
         with contextlib.suppress(subprocess.TimeoutExpired):
             p.wait(45)
         if p.poll() is None:
             subprocess.run(["taskkill", "/T", "/F", "/PID", str(p.pid)], capture_output=True)
             with contextlib.suppress(subprocess.TimeoutExpired):
                 p.wait(30)
+        return after
+
+    def go():
+        mode = take("switch") or first
+        while mode and not has("stop"):
+            for x in ("ready", "quit", "renew", "busy"):
+                take(x)
+            announce(mode)
+            mode = editor(mode)
+
+    first = os.environ.get("SSF_MODE", "stage")
+    announce(first)
     try:
         job("studio", "studio", go)
     finally:
@@ -377,33 +430,49 @@ def studio_host():
             os.remove(os.path.join(d, "alive.json"))
 
 
+def open_studio(mode, t0):
+    """waits until this agent's studio is ready for jobs of this mode; starts or switches it when needed"""
+    d = studio_dir()
+    is_ready = lambda: studio_alive() and studio_info().get("mode") == mode and os.path.exists(os.path.join(d, "ready"))
+    said, asked = time.time(), 0
+    while not is_ready():
+        if time.time() - t0 > 5400:
+            sys.exit("the studio did not start, see " + os.path.join(d, "studio.log"))
+        if not studio_alive():
+            with contextlib.suppress(TypeError, KeyError):      # the last one may still be closing: never two at once
+                while alive(studio_info()["pid"]):
+                    time.sleep(1)
+            asked += 1
+            if asked > 3:
+                sys.exit("the studio's editor ended while starting, see " + os.path.join(d, "studio.log"))
+            with contextlib.suppress(OSError):
+                os.remove(os.path.join(d, "ready"))
+            subprocess.Popen([sys.executable, os.path.abspath(__file__), "_studio"], creationflags=NOWIN | 0x00000200, env=dict(os.environ, SSF_AGENT=AGENT, SSF_MODE=mode),
+                             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, close_fds=True)
+            for i in range(60):
+                if studio_alive():
+                    break
+                time.sleep(0.5)
+            continue
+        info = studio_info()
+        if not info.get("switch"):              # a studio of an older version of this file
+            if info and info.get("mode") != mode:
+                put("stop")
+        elif info.get("mode") != mode or os.path.exists(os.path.join(d, "renew")):
+            put("switch", mode)
+        if time.time() - said > 60:
+            with state() as s:
+                print("[ssf] waiting for the studio;", "running: " + ", ".join(f"{r['agent']}: {r['what']}" for r in s["running"]), flush=True)
+            said = time.time()
+        time.sleep(0.5)
+
+
 def studio_job(what, payload, limit=3600, mode="stage"):
     """send one job to this agent's studio (started when needed) and print what it logs"""
     d = studio_dir()
     os.makedirs(os.path.join(d, "in"), exist_ok=True)
     t0 = time.time()
-    if studio_alive() and studio_mode() != mode:        # also makes sure that a test scene never shows assets from before an import
-        open(os.path.join(d, "stop"), "w").close()
-    if not studio_alive():
-        with contextlib.suppress(OSError, ValueError, KeyError):      # the last one may still be closing: never two at once
-            while alive(json.load(open(os.path.join(d, "alive.json")))["pid"]):
-                time.sleep(1)
-        with contextlib.suppress(OSError):
-            os.remove(os.path.join(d, "ready"))
-        subprocess.Popen([sys.executable, os.path.abspath(__file__), "_studio"], creationflags=NOWIN | 0x00000200, env=dict(os.environ, SSF_AGENT=AGENT, SSF_MODE=mode),
-                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, close_fds=True)
-        time.sleep(3)
-        said = time.time()
-        while not os.path.exists(os.path.join(d, "ready")):
-            if time.time() - t0 > 5400:
-                sys.exit("the studio did not start, see " + os.path.join(d, "studio.log"))
-            if time.time() - said > 60:
-                with state() as s:
-                    print("[ssf] waiting for the studio;", "running: " + ", ".join(f"{r['agent']}: {r['what']}" for r in s["running"]), flush=True)
-                said = time.time()
-                if not studio_alive():
-                    sys.exit("the studio's editor ended while starting, see " + os.path.join(d, "studio.log"))
-            time.sleep(0.5)
+    open_studio(mode, t0)       # another mode is another editor: a test scene never shows assets from before an import
     waited = time.time() - t0
     jid = f"{int(time.time() * 1000)}"
     res = os.path.join(d, f"out_{jid}.json")

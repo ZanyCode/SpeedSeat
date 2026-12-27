@@ -129,14 +129,15 @@ def whole_job(j):
 
 
 def finish(jid, ok, views):
+    unreal.SystemLibrary.collect_garbage()
+    if committed() > 10:        # a long life with many meshes: the next job gets a fresh editor in the same place of the queue
+        os.remove(os.path.join(D, "ready"))
+        open(os.path.join(D, "renew"), "w").close()
     tmp = os.path.join(D, "result.tmp")
     json.dump({"ok": ok, "log": LINES[-200:], "views": views}, open(tmp, "w"))
     os.replace(tmp, os.path.join(D, f"out_{jid}.json"))
     if os.path.exists(os.path.join(D, "busy")):
         os.remove(os.path.join(D, "busy"))
-    unreal.SystemLibrary.collect_garbage()
-    if committed() > 10:        # a long life with many meshes: the next job gets a fresh editor
-        open(os.path.join(D, "stop"), "w").close()
 
 
 def committed():
@@ -165,7 +166,7 @@ def tick(_):
         checked = time.time()
         if not host_alive():        # nobody would ever close this editor, and it would keep files locked
             os._exit(1)
-    if job is None and os.path.exists(os.path.join(D, "stop")):
+    if job is None and any(os.path.exists(os.path.join(D, x)) for x in ("stop", "quit", "renew")):
         unreal.SystemLibrary.quit_editor()
         return
     if job is None:
