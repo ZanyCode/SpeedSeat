@@ -1418,7 +1418,7 @@ def cloud_noise():
     EAL.save_loaded_asset(v)
     os.makedirs(os.path.dirname(stamp), exist_ok=True)
     open(stamp, "w").write(mtime)
-    log(f"cloud noise {v.blueprint_get_size_x()} x {v.blueprint_get_size_y()}")
+    log("cloud noise imported")
     return v
 
 
