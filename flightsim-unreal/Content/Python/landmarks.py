@@ -200,7 +200,8 @@ def import_mesh(path):
     o = unreal.FbxImportUI()
     o.import_materials = o.import_textures = o.import_as_skeletal = False
     d = o.static_mesh_import_data
-    d.combine_meshes, d.generate_lightmap_u_vs, d.auto_generate_collision = True, False, False
+    d.combine_meshes, d.generate_lightmap_u_vs = True, False
+    d.auto_generate_collision = b"UCX_" in open(path, "rb").read()          # off = the import also drops the UCX_ bodies
     d.normal_import_method = unreal.FBXNormalImportMethod.FBXNIM_IMPORT_NORMALS
     d.vertex_color_import_option = unreal.VertexColorImportOption.REPLACE
     t.options = o
