@@ -275,6 +275,7 @@ def house_block(k):
         for i in range(m):
             z = (ze + 0.2) * (i + 1) / m
             k.box(x0 - 1.15, x0 - 0.05, y1 - 0.2 - (i + 1) * 0.27, y1 - 0.2 - i * 0.27, z - 0.5 if i > 2 else -0.3, z, CONC)
+            k.box(x0 - 1.27, x0 - 1.15, y1 - 0.2 - (i + 1) * 0.27, y1 - 0.2 - i * 0.27, z - 0.5 if i > 2 else -0.3, z + 0.22, PLAST)      # cheek wall of the stairs
     k.push(0, y1, 0, 90)
     k.ac(0, -1.2, 2.3)
     meter(k, 0, 3.1, 1.3, 3.2)
@@ -310,7 +311,7 @@ def house_colonial(k):
             for i in range(n_):
                 h_ = (f2 - 0.43 - b) / n_
                 u, v, w = k.rnd.uniform(-0.012, 0.012), k.rnd.uniform(-0.012, 0.012), k.rnd.uniform(0.165, 0.192)
-                k.box(4.79 + u - w, 4.79 + u + w, y + v - w, y + v + w, z, z + h_ - 0.012, STONE)
+                k.box(4.79 + u - w, 4.79 + u + w, y + v - w, y + v + w, z, z + h_ - 0.012, St("concrete", tuple(v_ * k.rnd.uniform(0.84, 1.14) for v_ in (0.56, 0.46, 0.31))))
                 z += h_
             k.box(4.65, 4.93, y - 0.14, y + 0.14, b, f2 - 0.45, CONC, top=False)
             k.quiet -= 1
@@ -553,9 +554,11 @@ def distillery(k):
     k.box(x0 - 0.1, x1 + 0.1, y0 - 0.1, y1 + 0.1, -0.8, b, STONE)
     k.eave = ze
     w = [dict(u=2 + i * 3.2, z=2.0, w=1.3, h=1.7, s=1, nh=4) for i in range(5)]
-    k.body(x0, x1, y0, y1, b, ze, STONE, {"y+": w, "y-": w[:3] + [dict(u=13.5, z=b, w=3.0, h=3.4, kind="garage", leaf=SHUT)], "x+": [dict(u=5.5, z=b, w=3.0, h=3.3, kind="open", leaf=SHUT), W(1.7, 1.9, 1.2, 1.6), W(9.3, 1.9, 1.2, 1.6)], "x-": [W(2, 1.9), W(8.5, 1.9)]}, reveal=0.35)
+    S_ = STONE.but(scale=0.66)
+    k.quoins(x0, x1, y0, y1, b, ze)
+    k.body(x0, x1, y0, y1, b, ze, S_, {"y+": w, "y-": w[:3] + [dict(u=13.5, z=b, w=3.0, h=3.4, kind="garage", leaf=SHUT)], "x+": [dict(u=5.5, z=b, w=3.0, h=3.3, kind="open", leaf=SHUT), W(9.3, 1.9, 1.2, 1.6)], "x-": [W(2, 1.9), W(8.5, 1.9)]}, reveal=0.35)
     k.eave = None
-    k.gable(x0, x1, y0, y1, ze, zr, CORR.but(col=(0.36, 0.14, 0.08), tint=0), STONE, over=0.5, end=0.3)
+    k.gable(x0, x1, y0, y1, ze, zr, CORR.but(col=(0.36, 0.14, 0.08), tint=0), S_, over=0.5, end=0.3)
     k.sign("rumfab", 5.0, 1.25, x1 + 0.12, 0, 4.2)
     k.lathe((-6.0, 7.3, -0.6), [(1.25, 0), (1.2, 1.2), (0.95, 1.4), (0.72, 13.0), (0.9, 13.2), (0.9, 13.8), (0.7, 13.8)], St("block", (0.34, 0.13, 0.08)), 14)
     for i in range(6):

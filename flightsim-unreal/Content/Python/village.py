@@ -14,7 +14,7 @@ import build_level as B
 import kit
 
 # metres after which small things are no longer drawn (Niedrig has no time for them)
-CULL = {"drift": 110, "shed": 1300, "boat_cradle": 400, "person_stand": 450, "person_walk": 450, "person_woman": 450, "person_carry": 450, "person_sit": 350, "person_child": 400, "person_lean": 450, "person_talk": 450, "person_shopper": 450, "person_porter": 450, "person_sit_b": 350, "domino_table": 300, "vendor": 500, "net_heap": 400, "chicken": 130, "laundry_line": 400,
+CULL = {"drift": 110, "shed": 1300, "trestles": 400, "person_stand": 450, "person_walk": 450, "person_woman": 450, "person_carry": 450, "person_sit": 350, "person_child": 400, "person_lean": 450, "person_talk": 450, "person_shopper": 450, "person_porter": 450, "person_sit_b": 350, "domino_table": 300, "vendor": 500, "net_heap": 400, "chicken": 130, "laundry_line": 400,
         "crate_stack": 260, "bin_barrel": 260, "bench": 380, "kerb": 380, "wire": 450, "fence_garden": 650, "wall_garden": 900, "fence": 700, "water_tank": 900, "cones": 300,
         "well": 700, "tree_ring": 700, "boat_dinghy": 1500, "lamp_post": 1500, "car": 1300, "pickup": 1300}
 NO_COLLISION = {"drift", "chicken", "laundry_line", "wire", "kerb", "cones"} | {n for n in CULL if n.startswith("person")}
@@ -261,6 +261,14 @@ def small_things():
     return {k: m for k, m in M.items() if m}
 
 
+def weed_mats(M):
+    """{kind: material overrides}: the slots with the grass of the meadow get the weed material"""
+    o = {}
+    for k, m in M.items():
+        o[k] = [(i, kit.weed_material("Dry" in str(s.material_slot_name))) for i, s in enumerate(m.static_materials) if "GroundGrass" in str(s.material_slot_name)]
+    return o
+
+
 SMALL = {"Leaves": 0.30, "Twigs": 0.7}                              # the carpet of leaves of the forest is 3 m wide
 WALLS = ["Tuft"] * 9 + ["TuftDry"] + ["Rosette"] * 5 + ["Pebbles"] * 3 + ["Stones"] * 2 + ["TuftTall"] * 2 + ["Twigs"]
 EDGE = ["Pebbles"] * 6 + ["Stones"] * 3 + ["TuftDry"] + ["Rosette"] * 4 + ["Tuft"] * 3 + ["Twigs"]
@@ -274,6 +282,7 @@ def dress_airfield(c):
     """weeds and gravel along the runway and the apron, at the foot of the halls, in some joints of the slabs"""
     g = random.Random(89)
     M = small_things()
+    W = weed_mats(M)
     rw = c.meta["runway"]
     n = 0
 
@@ -282,25 +291,27 @@ def dress_airfield(c):
         if kind in M:
             x, y = c.rp(a, l)
             s = g.uniform(s0, s1) * SMALL.get(kind, 1.0)
-            c.inst(M[kind], (x * 100, y * 100, c.H(x, y) * 100 - 1.0), g.uniform(0, 360), (s, s, s), folder="Places/Dressing", collide=False)
+            c.inst(M[kind], (x * 100, y * 100, c.H(x, y) * 100 - 1.0), g.uniform(0, 360), (s, s, s), W[kind], folder="Places/Dressing", collide=False)
             n += 1
     a = -rw["length"] / 2
     while a < rw["length"] / 2:
         for sd in (-1, 1):
-            if sd < 0 and -290 < a < -234:                          # the taxiway
+            if sd < 0 and -320 < a < -280:                          # the taxiway
                 continue
-            for _ in range(g.choice((0, 1, 1, 2))):
-                drop(g.choice(AIR_EDGE + ["TuftDry", "Tuft", "Tuft"]), a + g.uniform(-0.5, 0.5), sd * (15.35 + abs(g.gauss(0, 1.1))), 0.5, 1.15)
+            thick = 0.5 + 0.5 * math.sin(a * 0.21 + sd * 1.7) * math.sin(a * 0.057 + 2.0)      # in groups, bare stretches between them
+            for _ in range(int(thick * thick * 7 + g.random() * 0.8)):
+                drop(g.choice(AIR_EDGE + ["TuftDry", "Tuft", "Tuft"]), a + g.uniform(-0.5, 0.5), sd * (15.3 + abs(g.gauss(0, 0.8))), 0.5, 1.25)
         a += 0.9
     for a in range(-456, -204):                                     # apron: the long sides and both ends
         for l in (-106.4, -41.6):
             hall = l < -100 and (-279 < a < -245 or -231 < a < -213 or -343 < a < -309)
-            if not hall and not (l > -50 and -290 < a < -234) and g.random() < 0.8:
-                drop(g.choice(AIR_WALLS + AIR_EDGE), a + g.random(), l + g.gauss(0, 0.35) * 1.0)
+            if not hall and not (l > -50 and -320 < a < -280):
+                for _ in range(int((0.5 + 0.5 * math.sin(a * 0.33 + l) * math.sin(a * 0.09)) ** 2 * 7 + g.random() * 0.7)):
+                    drop(g.choice(AIR_WALLS + ["Tuft", "TuftTall"]), a + g.random(), l - 0.15 + math.copysign(abs(g.gauss(0, 0.45)), l + 74), 0.5, 1.25)
     for l in range(-106, -42):
         for a in (-456.4, -203.6):
-            if g.random() < 0.8:
-                drop(g.choice(AIR_WALLS + AIR_EDGE), a + g.gauss(0, 0.35), l + g.random())
+            for _ in range(int((0.5 + 0.5 * math.sin(l * 0.4 + a)) ** 2 * 6)):
+                drop(g.choice(AIR_WALLS + ["Tuft", "TuftTall"]), a + math.copysign(abs(g.gauss(0, 0.45)), a + 330), l + g.random(), 0.5, 1.25)
     for nm, a0, l0, _ in AIRFIELD:                                  # front of a hall = towards the runway (+lat); its left side = +along
         b = c.info[nm]["box"] if hasattr(c, "info") else (-6, -6, 0, 6, 6, 5)
         for _ in range(int((b[3] - b[0] + b[4] - b[1]) * 2.4)):
@@ -309,11 +320,11 @@ def dress_airfield(c):
             else:
                 s = g.choice((-1, 1))
                 drop(g.choice(AIR_WALLS), a0 + (b[4] - 0.35 + abs(g.gauss(0, 0.3)) if s > 0 else b[1] + 0.35 - abs(g.gauss(0, 0.3))), l0 + g.uniform(b[0], b[3] - 1))
-    for _ in range(240):                                            # weeds in the joints (slabs of 5 m)
-        a, l = 5 * g.randint(-91, -41), g.uniform(-106, -42)
+    for _ in range(70):                                             # weeds along some joints near the edges (slabs of 5 m), never a single one
+        a, l = 5 * g.randint(-91, -41), g.choice((g.uniform(-106, -98), g.uniform(-52, -42)))
         if g.random() < 0.5:
-            a, l = g.uniform(-455, -205), 5 * g.randint(-21, -9)
-        for _ in range(g.randint(1, 4)):
+            a, l = g.choice((g.uniform(-455, -440), g.uniform(-222, -205))), 5 * g.randint(-21, -9)
+        for _ in range(g.randint(5, 12)):
             drop(g.choice(("Rosette", "TuftDry", "Rosette", "Pebbles")), a + g.gauss(0, 0.35), l + g.gauss(0, 0.05), 0.3, 0.6)
     c.log(f"dressing of the airfield: {n}")
 
@@ -323,6 +334,7 @@ def dressing(c, boxes):
     Small instances without shadow and collision that are gone after 50 m (places.py, folder Places/Dressing)."""
     g = random.Random(83)
     M = small_things()
+    W = weed_mats(M)
     cells = {}
     P = c.plan
     ways = [(q, s["half"]) for s in P["streets"] for q in dense(s["pts"], 1.5)] + [(q, 0.7) for l in P.get("lanes", ()) for q in dense(l, 1.0)]
@@ -341,7 +353,7 @@ def dressing(c, boxes):
         if kind not in M or z < getattr(c, "dry", 0.6) or way(x, y) < off or (off > 0 and math.hypot(x - px, y - py) < pr - 1.5):
             return
         s = g.uniform(s0, s1) * SMALL.get(kind, 1.0)
-        c.inst(M[kind], (x * 100, y * 100, z * 100 - 1.0), g.uniform(0, 360), (s, s, s * g.uniform(0.8, 1.15)), folder="Places/Dressing", collide=False)
+        c.inst(M[kind], (x * 100, y * 100, z * 100 - 1.0), g.uniform(0, 360), (s, s, s * g.uniform(0.8, 1.15)), W[kind], folder="Places/Dressing", collide=False)
         n += 1
     heaps = 0
 
@@ -353,7 +365,8 @@ def dressing(c, boxes):
     for h in P["houses"]:
         b, a = boxes[h["m"]], math.radians(h["yaw"])
         co, si = math.cos(a), math.sin(a)
-        x0, x1, y0, y1 = b[0] + 0.35, b[3] - 0.25, -b[4] + 0.35, -b[1] - 0.35       # the walls stand a little inside of the eaves
+        q_ = c.info[h["m"]].get("foot")
+        x0, x1, y0, y1 = (q_[0], q_[2], -q_[3], -q_[1]) if q_ else (b[0] + 0.35, b[3] - 0.25, -b[4] + 0.35, -b[1] - 0.35)      # foot of the walls
         ph = g.uniform(0, 9)
         for (ax, ay), (bx, by), front in (((x0, y0), (x1, y0), 0), ((x1, y0), (x1, y1), 1), ((x1, y1), (x0, y1), 0), ((x0, y1), (x0, y0), 0)):
             L = math.hypot(bx - ax, by - ay)
@@ -362,16 +375,16 @@ def dressing(c, boxes):
             while t < L:
                 u, v = ax + (bx - ax) * t / L, ay + (by - ay) * t / L
                 if 0.5 + 0.5 * math.sin(t * 1.3 + ph) + g.uniform(-0.3, 0.3) > 0.25 and not (front and abs(v) < 1.3):
-                    o = abs(g.gauss(0.0, 0.30)) - 0.05
+                    o = abs(g.gauss(0.0, 0.16)) + 0.02
                     u, v = u + nx * o, v + ny * o
                     drop(g.choice(WALLS), h["x"] + u * co - v * si, h["y"] + u * si + v * co, 0.35, 0.95)
                 t += g.uniform(0.16, 0.48)
             t = g.uniform(0.6, 1.4)
             while t < L - 0.5:                                      # sand and earth washed against the wall
-                u, v = ax + (bx - ax) * t / L - nx * 0.06, ay + (by - ay) * t / L - ny * 0.06
-                if not (front and abs(v) < 1.7) and g.random() < 0.8:
-                    heap(h["x"] + u * co - v * si, h["y"] + u * si + v * co, h["yaw"] + math.degrees(math.atan2(ny, nx)), g.uniform(0.7, 1.35))
-                t += g.uniform(1.3, 2.4)
+                u, v = ax + (bx - ax) * t / L - nx * 0.02, ay + (by - ay) * t / L - ny * 0.02
+                if not (front and abs(v) < 1.1) and g.random() < 0.9:
+                    heap(h["x"] + u * co - v * si, h["y"] + u * si + v * co, h["yaw"] + math.degrees(math.atan2(ny, nx)), g.uniform(0.9, 1.7))
+                t += g.uniform(0.9, 1.7)
         for _ in range(9):                                          # and scattered over the yard
             u, v = g.uniform(b[0] - 6, b[3] + 3), g.uniform(-b[4] - 4, -b[1] + 4)
             if not (x0 < u < x1 and y0 < v < y1):

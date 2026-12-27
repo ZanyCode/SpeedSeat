@@ -654,7 +654,7 @@ def build(ctx):
     x, y = rp(-262, -128)
     flood(x, y, elev + 6.0, 6000.0, 40.0, (255, 196, 130), "Hangar")
     x, y = rp(-262, -140)                                       # burns by day as well: the hall was a black hole
-    flood(x, y, elev + 5.6, 8000.0, 17.0, (255, 236, 212), "HangarInside", night=False)
+    flood(x, y, elev + 5.0, 1500.0, 17.0, (255, 236, 212), "HangarInside", night=False)
     x, y = rp(-478, -118)
     flood(x, y, elev + 15.0, 1500.0, 20.0, (190, 220, 255), "Tower")
     x, y = rp(rw["length"] / 2 - 260, -44)

@@ -104,7 +104,7 @@ def boat_fishing(k):
     k.beam((-2.6, -0.75, 0.80), (2.0, -0.55, 0.95), 0.05, 0.05, WOOD)                     # oar
 
 
-def boat_cradle(k):
+def trestles(k):
     """two trestles under a boat on land (keel at 0.29 m)"""
     for x in (-1.45, 1.35):
         k.box(x - 0.08, x + 0.08, -0.85, 0.85, 0.14, 0.29, WOOD, bottom=True)
@@ -291,7 +291,9 @@ def vehicle(k, stations, cab, wheels, r=0.34, paint=St("smooth", (0.5, 0.1, 0.06
         nn = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]]
         ln = math.sqrt(sum(v * v for v in nn))
         g = [tuple(c[u] + (p[u] - c[u]) * (0.90 if u != 2 else 0.80) + nn[u] / ln * 0.012 for u in range(3)) for p in q]
-        k.rnd_pane = 2.0
+        k.rnd_pane = 3.0
+        if k.lod < 2:                                   # rubber round the panes
+            k.poly([tuple(c[u] + (p[u] - c[u]) * (0.945 if u != 2 else 0.90) + nn[u] / ln * 0.006 for u in range(3)) for p in q], BLACK)
         if i in (0, 2) and k.lod < 2:                   # side: two panes
             f = 0.52
             mid = [tuple(g[0][u] + (g[1][u] - g[0][u]) * f for u in range(3)), tuple(g[3][u] + (g[2][u] - g[3][u]) * f for u in range(3))]
@@ -313,14 +315,65 @@ def vehicle(k, stations, cab, wheels, r=0.34, paint=St("smooth", (0.5, 0.1, 0.06
     xf, xb = stations[-1][0], stations[0][0]
     zf, zb = (stations[-1][2] + stations[-1][3]) / 2, (stations[0][2] + stations[0][3]) / 2
     wf = stations[-1][1]
-    if k.lod < 2:
+    if k.lod > 1:
+        return
+    CHROME, LAMP, RED = St("smooth", (0.50, 0.50, 0.49), dirt=False), St("smooth", (0.72, 0.73, 0.70), dirt=False), St("smooth", (0.36, 0.015, 0.012), dirt=False)
+    AMBER = St("smooth", (0.62, 0.20, 0.01), dirt=False)
+
+    def at(x):                                          # half width, bottom and top of the body at x
+        for (a_, wa, za, ta), (b_, wb_, zb_, tb) in zip(stations[:-1], stations[1:]):
+            if a_ <= x <= b_:
+                f = (x - a_) / (b_ - a_)
+                return wa + (wb_ - wa) * f, za + (zb_ - za) * f, ta + (tb - ta) * f
+        return stations[0][1:] if x < stations[0][0] else stations[-1][1:]
+    k.quiet += 1
+    wbk = stations[0][1]
+    for s in (-1, 1):
+        y = s * wf * 0.74
+        k.cyl((xf - 0.03, y, zf + 0.09), 0.115, 0.105, 0.055, CHROME, 14, axis="x")                 # round lamps
+        k.cyl((xf + 0.02, y, zf + 0.09), 0.088, 0.070, 0.022, LAMP, 14, axis="x")
+        k.box(xf - 0.03, xf + 0.012, y - 0.10, y + 0.10, zf - 0.075, zf - 0.03, AMBER, bottom=True)
+        yb = s * wbk * 0.82
+        k.box(xb - 0.052, xb + 0.02, yb - 0.09, yb + 0.09, zb - 0.02, zb + 0.13, RED, bottom=True)
+        k.box(xb - 0.054, xb + 0.02, yb - 0.09, yb + 0.09, zb + 0.135, zb + 0.18, AMBER, bottom=True)
+        ym = w + 0.13                                   # mirror on its arm
+        k.beam((cab[3] - 0.22, s * (w - 0.04), z0 + 0.05), (cab[3] - 0.20, s * ym, z0 + 0.12), 0.02, 0.02, BLACK)
+        k.chamfer(cab[3] - 0.25, cab[3] - 0.17, s * ym - 0.085, s * ym + 0.085, z0 + 0.07, z0 + 0.20, DARKM, 0.02)
+        xs = [cab[0] + 0.12, (cab[0] + cab[3]) / 2 - 0.02, cab[3] - 0.06] if cab[3] - cab[0] > 2 else [cab[0] + 0.06, cab[3] - 0.08]
+        for x in xs + [wheels[1] + r + 0.45]:            # gaps of doors and bonnet
+            wx, zl, zt = at(x)
+            zm_ = zl + (zt - zl) * 0.55
+            k.beam((x, s * (wx + 0.001), zl + 0.14), (x, s * (wx + 0.001), zm_), 0.010, 0.006, BLACK, up=(1, 0, 0))
+            k.beam((x, s * (wx + 0.001), zm_), (x, s * (wx - 0.048), zt - 0.05), 0.010, 0.006, BLACK, up=(1, 0, 0))
+        for x in xs[:-1]:                               # handles
+            wx, zl, zt = at(x + 0.16)
+            k.box(x + 0.10, x + 0.24, s * (wx + 0.012) - 0.014, s * (wx + 0.012) + 0.014, zt - 0.17, zt - 0.14, CHROME, bottom=True)
+        x_, y_ = wheels[0] + r + 0.12, wheels[1] - r - 0.12
+        wx, zl, zt = at((x_ + y_) / 2)
+        k.box(x_, y_, s * (wx + 0.004) - 0.012, s * (wx + 0.004) + 0.012, zl + (zt - zl) * 0.42, zl + (zt - zl) * 0.42 + 0.035, DARKM, bottom=True)      # rubbing strip
+        k.box(x_, y_, s * (wx - 0.055) - 0.05, s * (wx - 0.055) + 0.05, zl - 0.02, zl + 0.09, RUST, bottom=True)                                        # rusty sill
+    k.box(xf - 0.035, xf + 0.006, -wf * 0.56, wf * 0.56, zf - 0.02, zf + 0.18, BLACK, bottom=True)                                  # grille
+    for i in range(5):
+        k.box(xf, xf + 0.016, -wf * 0.55, wf * 0.55, zf + 0.0 + i * 0.038, zf + 0.012 + i * 0.038, CHROME, bottom=True)
+    for x_, d, z_, W_ in ((xf, 1, stations[-1][2], wf), (xb, -1, stations[0][2], wbk)):                                              # bumpers, number plates
+        a_, b_ = sorted((x_ - d * 0.04, x_ + d * 0.10))
+        k.chamfer(a_, b_, -W_ - 0.02, W_ + 0.02, z_ + 0.02, z_ + 0.15, CHROME, 0.025)
         for s in (-1, 1):
-            k.box(xf - 0.02, xf + 0.015, s * wf * 0.72 - 0.13, s * wf * 0.72 + 0.13, zf + 0.02, zf + 0.18, St("smooth", (0.75, 0.75, 0.7), dirt=False))
-            k.box(xb - 0.015, xb + 0.02, s * stations[0][1] * 0.8 - 0.08, s * stations[0][1] * 0.8 + 0.08, zb, zb + 0.22, St("smooth", (0.4, 0.02, 0.015), dirt=False))
-            k.box(cab[3] - 0.25, cab[3] - 0.12, s * (w + 0.12) - 0.09, s * (w + 0.12) + 0.09, z0 + 0.03, z0 + 0.2, DARKM)
-        k.box(xf - 0.03, xf + 0.02, -wf * 0.5, wf * 0.5, zf + 0.0, zf + 0.17, DARKM)
-        k.box(xf - 0.05, xf + 0.07, -wf - 0.02, wf + 0.02, stations[-1][2] - 0.02, stations[-1][2] + 0.16, DARKM, bottom=True)
-        k.box(xb - 0.07, xb + 0.05, -wf - 0.02, wf + 0.02, stations[0][2] - 0.02, stations[0][2] + 0.16, DARKM, bottom=True)
+            a_, b_ = sorted((x_ + d * 0.09, x_ + d * 0.12))
+            k.box(a_, b_, s * W_ * 0.5 - 0.03, s * W_ * 0.5 + 0.03, z_, z_ + 0.17, BLACK, bottom=True)
+        a_, b_ = sorted((x_ + d * 0.10, x_ + d * 0.112))
+        k.box(a_, b_, -0.20, 0.20, z_ + 0.035, z_ + 0.135, St("smooth", (0.62, 0.55, 0.12), dirt=False), bottom=True)
+    P0, P1 = (B[1][0], z0), (T[1][0], z1)                                                                                           # wipers on the windscreen
+    f = lambda q, y: (P0[0] + (P1[0] - P0[0]) * q + 0.022, y, P0[1] + (P1[1] - P0[1]) * q + 0.012)      # noqa: E731
+    for y in (-0.10, 0.42):
+        k.beam(f(0.10, y), f(0.40, y - 0.42), 0.014, 0.012, BLACK)
+    e = 0.10                                                                                                                        # roof with a crown
+    top = [(T[0][0] + e, T[0][1] + e, z1 + 0.035), (T[1][0] - e, T[1][1] + e, z1 + 0.035), (T[2][0] - e, T[2][1] - e, z1 + 0.035), (T[3][0] + e, T[3][1] - e, z1 + 0.035)]
+    k.poly(top, paint, smooth=True)
+    for i in range(4):
+        k.poly([T[i], T[(i + 1) % 4], top[(i + 1) % 4], top[i]], paint, smooth=True)
+    k.cyl((xb - 0.10, wbk * 0.5, stations[0][2] - 0.02), 0.025, 0.025, 0.16, RUST, 8, axis="x", bottom=True)
+    k.quiet -= 1
 
 
 def car(k):
@@ -632,7 +685,7 @@ def vendor(k):
 
 def net_heap(k):
     """fishing nets in a heap with floats, two baskets and an oar"""
-    st = St("cloth", (0.06, 0.15, 0.14), dirt=False)
+    st = St("cloth", (0.050, 0.062, 0.040), dirt=False)
     k.lathe((0, 0, -0.04), [(0.95, 0), (0.80, 0.14), (0.55, 0.27), (0.30, 0.34), (0.001, 0.36)], st, 11)
     k.lathe((0.55, 0.60, -0.04), [(0.60, 0), (0.46, 0.12), (0.20, 0.20), (0.001, 0.21)], st, 9)
     if k.lod < 2:

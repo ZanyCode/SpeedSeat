@@ -320,7 +320,7 @@ def person(name, x, y, yaw, z=None):
                    "c": [*rnd.choice(SKIN), *rnd.choice(SHIRT), *rnd.choice(PANTS)], "s": round(rnd.uniform(0.95, 1.05), 3)})
 
 
-LANES, hedges = [], []
+LANES, hedges, yard_trees = [], [], []
 for yd in yards:
     h = yd["h"]
     f = footprint(h["m"])
@@ -330,6 +330,15 @@ for yd in yards:
     back = f[0] - rnd.uniform(4.5, 7.5)
     wid = max(7.3, (f[3] - f[1]) / 2 + 1.7)
     yd["frame"] = (at, front, back, wid)
+    # the whole yard is trodden, more in the middle, with an uneven rim
+    if h["m"] not in ("shop", "gas_station"):
+        rim = []
+        for a0, b0, a1, b1 in ((back, -wid, front, -wid), (front, -wid, front, wid), (front, wid, back, wid), (back, wid, back, -wid)):
+            for t_ in range(5):
+                q_ = rnd.uniform(0.80, 0.98)
+                a_, b_ = a0 + (a1 - a0) * t_ / 5, b0 + (b1 - b0) * t_ / 5
+                rim.append(to(*at((front + back) / 2 + (a_ - (front + back) / 2) * q_, b_ * q_)))
+        dr.polygon(rim, fill=rnd.choice((120, 140, 160)))
     # trodden earth: round the house and from the door to the street
     dr.polygon([to(*at(a, b)) for a, b in ((f[0] - 1.6, -(f[3] + 1.2)), (f[2] + 1.0, -(f[3] + 1.0)), (f[2] + 1.2, -f[1] + 1.0), (f[0] - 1.8, -f[1] + 1.3))], fill=210)
     dr.line([to(*at(f[2], 0)), to(*at(front + 1.6, 0))], fill=255, width=4)
@@ -361,7 +370,7 @@ for yd in yards:
     if h["m"] in ("hut_fisher", "house_stilt") and rnd.random() < 0.7:
         put("boat_dinghy", *at(rnd.uniform(-1, 2), wid - 0.4), h["yaw"] + rnd.uniform(-15, 15), cols=[*rnd.choice([(0.08, 0.20, 0.32), (0.45, 0.11, 0.07), (0.5, 0.36, 0.08), (0.06, 0.24, 0.20)]), 0.5, 0.5, 0.5, *rnd.choice(SHIRT[:5])], sink=-0.16)
     if h["m"] not in ("shop", "gas_station", "warehouse", "distillery", "school"):
-        if rnd.random() < 0.55:                           # shed in a corner of the yard
+        if rnd.random() < 0.75:                           # shed in a corner of the yard
             sd_ = rnd.choice((-1, 1))
             put("shed", *at(back + 1.9, sd_ * (wid - 2.4)), h["yaw"] + rnd.choice((0, 0, 90 * sd_)) + rnd.uniform(-6, 6), cols=[*rnd.choice([(0.30, 0.22, 0.14), (0.10, 0.24, 0.24), (0.42, 0.40, 0.34), (0.34, 0.10, 0.07)]), *rnd.choice([(0.30, 0.10, 0.06), (0.42, 0.43, 0.42), (0.20, 0.26, 0.24)]), 0.5, 0.5, 0.5], sink=0.02)
         if kind >= 0.55:                                  # a hedge instead of a fence
@@ -380,6 +389,14 @@ for yd in yards:
             put(rnd.choice(("car", "pickup")), *at(f[0] + 1.5, rnd.choice((-1, 1)) * (wid - 1.6)), h["yaw"] + rnd.choice((0, 180)) + rnd.uniform(-6, 6), cols=[*rnd.choice([(0.50, 0.49, 0.45), (0.33, 0.04, 0.03), (0.05, 0.13, 0.27), (0.42, 0.30, 0.10)])] + [0.5] * 6, sink=0.02)
         for _ in range(2):                                # beaten tracks between door, shed and street
             dr.line([to(*at(f[0] - 0.5, 0)), to(*at(rnd.uniform(back + 1, f[0] - 2), rnd.uniform(-wid + 2, wid - 2))), to(*at(rnd.uniform(back + 1, f[0]), rnd.choice((-1, 1)) * (wid - 1.2)))], fill=235, width=2)
+    if h["m"] not in ("shop", "gas_station", "warehouse", "distillery") and rnd.random() < 0.62:      # a tree that gives shade behind or beside the house
+        for _ in range(6):
+            x, y = at(rnd.uniform(back + 1.0, f[0] - 1.8), rnd.uniform(-wid + 1.5, wid - 1.5))
+            if H(x, y) > 1.2 and not hit(rect(x, y, 0, (-0.7, -0.7, 0.7, 0.7))) and not any(math.dist((x, y), q) < 9 for q in CAMS):
+                n_ = rnd.choice(("SM_RainTree_A", "SM_RainTree_B", "SM_RainTree_C", "SM_FlameTree", "SM_Banana_A", "SM_Banana_B", "SM_Palm_A"))
+                yard_trees.append([n_, round(x, 2), round(y, 2), round(H(x, y), 2), round(rnd.uniform(0.26, 0.40) if "Tree" in n_ else rnd.uniform(0.8, 1.1), 2)])
+                solids.append(rect(x, y, 0, (-0.4, -0.4, 0.4, 0.4)))
+                break
     if rnd.random() < 0.36:
         put("water_tank", *at(f[0] - 1.6, rnd.choice((-1, 1)) * (f[3] - 0.9)), h["yaw"])
     if rnd.random() < 0.42:
@@ -459,7 +476,7 @@ for (vx, vy, vd), things in (((-2252, -1187, -94), "gdsg"), ((-2330, -1060, -68)
             else:                                         # a boat under repair at the street corner
                 ok = put("boat_fishing", x, y, vd + rnd.choice((60, 120)) + rnd.uniform(-20, 20), cols=[*rnd.choice([(0.05, 0.17, 0.30), (0.42, 0.09, 0.06), (0.50, 0.36, 0.08)]), 0.5, 0.5, 0.5, 0.58, 0.56, 0.50], sink=-0.55, margin=0.6, scale=0.82)
                 if ok:
-                    put("boat_cradle", x, y, props[-1]["yaw"], solid=False, sink=0.0)
+                    put("trestles", x, y, props[-1]["yaw"], solid=False, sink=0.0)
                     person("person_stand", x + 1.9, y + 0.6, 200)
             solids.extend(VIEWS)
             if ok:
@@ -543,7 +560,7 @@ for si, st in enumerate(streets):
                 kerbs.append([round(v, 2) for v in (*a, H(*a), *b, H(*b))])
 
 # plaza: trees with round benches, the pump, benches, groups of people
-trees = []
+trees = list(yard_trees)
 for a in (0.9, 2.5, 4.05, 5.4):
     x, y = PX + cos(TB + a) * 19, PY + sin(TB + a) * 19
     if put("tree_ring", x, y, 0, solid=True):
@@ -722,7 +739,7 @@ grav = np.minimum.reduce([box(-457, -203, -108, -40.5), box(-312, -288, -44, -14
                           box(-398, -362, -138, -104), box(-420, -340, -170, -142), box(-342, -314, -160, -100),         # terminal with car park, fuel station and way in
                           box(-277, -247, -157, -104), box(-233, -211, -147, -104), box(-206, -193, -149, -136), box(-344, -206, -153, -146)])     # hangars, containers, service lane
 wob = sum(ndimage.zoom(np.random.default_rng(s_).uniform(-1, 1, (n_, n_)).astype(np.float32), AN / n_, order=3)[:AN, :AN] * w_ for s_, n_, w_ in ((3, 32, 4.5), (4, 128, 1.6)))
-Ra = np.maximum(0, grav + 2.4 + wob * np.clip((np.abs(la + 90) - 30) / 25, 0.16, 0.8))      # no ruler-straight edges in the grass
+Ra = np.maximum(0, grav + 2.4 + 3.2 * np.clip((la + 104) / 6, 0, 1) + wob * np.clip((np.abs(la + 90) - 30) / 25, 0.16, 0.8))      # no ruler-straight edges in the grass
 road = [(-326, -147), (-326, -178), (-331, -205), (-345, -236), (-368, -268), (-396, -300), (-420, -335), (-436, -372), (-446, -425)]
 fr = lambda a, l: ((a - AO[0]) / AS * AN, (l - AO[1]) / AS * AN)      # noqa: E731
 Ga = sdf([(smooth(resample(road, 6), 1.5), 2.6), ([(-326, -148), (-279, -149.5)], 1.8)], (AN, AN), fr, AS / AN)

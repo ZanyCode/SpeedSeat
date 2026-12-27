@@ -1,7 +1,7 @@
-"""Buildings, airfield, harbour, vehicles and people of Isla Velocidad (Blender, procedural; the people from a CC0 base mesh).
+"""Buildings, airfield, harbour, vehicles of Isla Velocidad (Blender, procedural; the people: build_people.py).
 
 Run:  blender -b -P Tools/build_buildings.py -- [out_dir] [name,name...]
-Models: build_houses.py, build_airfield.py, build_props.py, build_people.py, all made with kitmesh.K (one material for everything).
+Models: build_houses.py, build_airfield.py, build_props.py, all made with kitmesh.K (one material for everything).
 Axes: +X = front, +Y = left, +Z up, metres, origin on the ground in the middle. Writes <out>/kit/mesh/<name>.fbx, the reduced models
 to lod1/ and lod2/ beside it, and <out>/kit/mesh/kit.json (footprint, triangles). Content/Python/kit.py imports them to
 /Game/Flight/Buildings. The lighthouse (a landmark with its own materials) still goes to <out>/buildings/.
@@ -19,7 +19,6 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import build_airfield  # noqa: E402
 import build_houses  # noqa: E402
-import build_people  # noqa: E402
 import build_props  # noqa: E402
 import kitmesh  # noqa: E402
 
@@ -38,10 +37,9 @@ for m in list(bpy.data.meshes):
 # name: number of models (3 = with two reduced ones, 1 = flat things that need none)
 MODELS = {build_houses: "house_small house_cottage house_stilt house_two house_block house_colonial shed hut_fisher shop church market distillery hotel school warehouse gas_station beach_bar",
           build_airfield: "hangar hangar_small terminal tower fuel_station fuel_truck windsock papi runway_light flood_mast container cones ground_gear paving SM_Cessna_Hulls",
-          build_props: "boat_fishing boat_cradle drift boat_dinghy boat_yacht pier pier_head car pickup water_tank fence_garden wall_garden fence lamp_post wire bench bin_barrel crate_stack laundry_line chicken kerb tree_ring well domino_table vendor net_heap",
-          build_people: "person_stand person_walk person_woman person_carry person_sit person_child person_lean person_talk person_shopper person_porter person_sit_b"}
+          build_props: "boat_fishing trestles drift boat_dinghy boat_yacht pier pier_head car pickup water_tank fence_garden wall_garden fence lamp_post wire bench bin_barrel crate_stack laundry_line chicken kerb tree_ring well domino_table vendor net_heap"}
 FLAT = {"paving", "SM_Cessna_Hulls"}
-NO_HULLS = {"drift", "wire", "kerb", "laundry_line", "chicken", "cones", "paving", "runway_light"}          # and the people
+NO_HULLS = {"drift", "wire", "kerb", "laundry_line", "chicken", "cones", "paving", "runway_light"}
 ONE_HULL = {"fence", "fence_garden", "bench", "bin_barrel", "crate_stack", "container", "ground_gear"}            # the block around it
 
 
@@ -231,21 +229,24 @@ def main():
         for name in names.split():
             if ONLY and name not in ONLY:
                 continue
-            tris = []
+            tris, foot = [], []
             for lod in range(1 if name in FLAT else 3):
                 k = kitmesh.K(name, lod)
                 getattr(mod, name)(k)
                 ob = k.mesh()
                 tris.append(kitmesh.triangles(ob))
+                if not foot:                              # where the walls meet the ground (the box also holds the eaves)
+                    low = [q.co for q in ob.data.vertices if q.co.z < 0.05]
+                    foot = [round(v, 2) for v in (min(q.x for q in low), min(q.y for q in low), max(q.x for q in low), max(q.y for q in low))] if low else []
                 if lod == 0:
                     bb = [Vector(c) for c in ob.bound_box]
                     lo, hi = [min(c[i] for c in bb) for i in range(3)], [max(c[i] for c in bb) for i in range(3)]
-                    hulls = [] if name in NO_HULLS or name.startswith("person") else k.solids()
+                    hulls = [] if name in NO_HULLS else k.solids()
                     if name in ONE_HULL:
                         hulls = [[Vector((x, y, z)) for x in (lo[0], hi[0]) for y in (lo[1], hi[1]) for z in (lo[2], hi[2])]]
                 kitmesh.export(ob, os.path.join(KIT_OUT, *(() if lod == 0 else (f"lod{lod}",)), f"{name}.fbx"), hulls if lod == 0 else ())
                 bpy.data.objects.remove(ob, do_unlink=True)
-            kit[name] = {"size": [round(hi[0] - lo[0], 2), round(hi[1] - lo[1], 2)], "box": [round(v, 2) for v in (*lo, *hi)], "tris": tris, "hulls": len(hulls)}
+            kit[name] = {"size": [round(hi[0] - lo[0], 2), round(hi[1] - lo[1], 2)], "box": [round(v, 2) for v in (*lo, *hi)], "foot": foot, "tris": tris, "hulls": len(hulls)}
             print("KIT", name, tris, kit[name]["size"], "hulls", len(hulls), flush=True)
     json.dump(kit, open(path, "w"), indent=1)
     if not ONLY or "lighthouse" in ONLY:

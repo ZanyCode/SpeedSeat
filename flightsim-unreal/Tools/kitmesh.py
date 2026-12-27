@@ -272,7 +272,23 @@ class K:
 
     def sheet(self, pts, th, st, under=None, edge=None, grain=None):
         """roof plane with a thickness; pts counter-clockwise from above"""
-        self.poly(pts, st, grain=grain)
+        a_, b_ = Vector(pts[0]), Vector(pts[-1])        # the hip end of a roof has three corners
+        rows = int((b_ - a_).length / 2.1) if self.lod == 0 and st != GLASS and st.sl == "corr" and grain is None else 0
+        if rows > 1:                                    # rows of sheets, each lies on the one below it
+            c_, d_ = Vector(pts[1]), Vector(pts[2])
+            up_ = (c_ - a_).cross(b_ - a_).normalized() * 0.022
+            if up_.z < 0:
+                up_ = -up_
+            old = self.uo
+            for r_ in range(rows):
+                t0, t1 = r_ / rows, (r_ + 1) / rows
+                lo = [a_.lerp(b_, t0) + up_, c_.lerp(d_, t0) + up_]
+                self.uo = (old[0], self.rnd.random())
+                self.poly([lo[0], lo[1], c_.lerp(d_, t1), *([a_.lerp(b_, t1)] if len(pts) > 3 or t1 < 1 else [])], st)
+                self.poly([lo[0] - up_ * 1.6, lo[1] - up_ * 1.6, lo[1], lo[0]], st, ao=0.45)
+            self.uo = old
+        else:
+            self.poly(pts, st, grain=grain)
         self.solid([(p[0], p[1], p[2] - t) for p in pts for t in (0, max(th, 0.12))])
         if self.lod == 2:
             self.poly(list(reversed(pts)), under or st, ao=0.45)
@@ -757,6 +773,47 @@ class K:
         if self.lod < 2:
             self.cyl((x, y + w / 2, z), r * 0.58, r * 0.5, 0.012, hub, 12, axis="y")
             self.cyl((x, y - w / 2 - 0.012, z), r * 0.5, r * 0.58, 0.012, hub, 12, axis="y", cap=False, bottom=True)
+            if self.lod == 0 and r > 0.25:              # dark ring of slots and a hub cap
+                for o, d in ((y + w / 2 + 0.010, 1), (y - w / 2 - 0.018, -1)):
+                    self.cyl((x, o, z), r * 0.44, r * 0.42, 0.008, DARKM, 12, axis="y", bottom=True)
+                    self.cyl((x, o + d * 0.006 - (0.012 if d < 0 else 0), z), r * 0.32, r * 0.26, 0.020, hub, 12, axis="y", bottom=True)
+
+    def chamfer(self, x0, x1, y0, y1, z0, z1, st, e=0.03, bottom=True):
+        """box with rounded edges for sheet metal, cases and bags"""
+        if self.lod:
+            self.box(x0, x1, y0, y1, z0, z1, st, bottom=bottom)
+            return
+        self.block(x0, x1, y0, y1, z0, z1)
+
+        def ring(m, z):
+            c = e * 1.2
+            return [(x0 + m, y0 + c + m, z), (x0 + c + m, y0 + m, z), (x1 - c - m, y0 + m, z), (x1 - m, y0 + c + m, z), (x1 - m, y1 - c - m, z), (x1 - c - m, y1 - m, z), (x0 + c + m, y1 - m, z), (x0 + m, y1 - c - m, z)]
+        R = [ring(e, z0), ring(0, z0 + e), ring(0, z1 - e), ring(e * 0.35, z1 - e * 0.35), ring(e, z1)]
+        for a, b in zip(R[:-1], R[1:]):
+            for i in range(8):
+                j = (i + 1) % 8
+                self.poly([a[i], a[j], b[j], b[i]], st, smooth=True)
+        self.poly(R[-1], st)
+        if bottom:
+            self.poly(R[0][::-1], st)
+
+    def quoins(self, x0, x1, y0, y1, z0, z1, st=None, h=0.36, big=0.52, small=0.30):
+        """hewn corner stones, long and short in turn"""
+        if self.lod > 1:
+            return
+        self.quiet += 1
+        n = max(1, round((z1 - z0) / h))
+        dz = (z1 - z0) / n
+        for cx, sx in ((x0, 1), (x1, -1)):
+            for cy, sy in ((y0, 1), (y1, -1)):
+                for i in range(n):
+                    a, b = (big, small) if i % 2 else (small, big)
+                    g = self.rnd.uniform(0.82, 1.12)
+                    s = st or St("concrete", (0.56 * g, 0.46 * g, 0.31 * g))
+                    o = 0.025 + self.rnd.uniform(0, 0.012)
+                    X, Y = sorted((cx - sx * o, cx + sx * a)), sorted((cy - sy * o, cy + sy * b))
+                    self.box(X[0], X[1], Y[0], Y[1], z0 + i * dz + 0.008, z0 + (i + 1) * dz - 0.008, s, bottom=True)
+        self.quiet -= 1
 
     # ---- output
     def mesh(self):
