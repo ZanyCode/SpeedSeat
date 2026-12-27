@@ -24,7 +24,11 @@
 #include "GameFramework/PlayerController.h"
 #include "UnrealClient.h"
 #include "UObject/UObjectIterator.h"
+#include "Components/DecalComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+#include "FieldGrass.h"
+#include "Materials/Material.h"
 #if PLATFORM_WINDOWS
 #include "Windows/WindowsHWrapper.h"
 #endif
@@ -109,6 +113,8 @@ FFlightBench::FFlightBench()
 		Drive(TEXT("Platz 5"), EKind::Jeep, 9.f, FVector2D(1200, 400), 770.f);
 		Drive(TEXT("Platz 6"), EKind::Jeep, 9.f, FVector2D(-1200, -600), 847.f);
 		Drive(TEXT("Platz 7"), EKind::Jeep, 9.f, FVector2D(1500, -900), 924.f);
+		View(TEXT("Krater"), TEXT("krater, 480, 780, 560, 45, -16, 70"));
+		View(TEXT("Flaschenpost"), TEXT("flasche, 2498, -906, 2.3, 70, -17.9, 60"));
 		TArray<FString> Parts;
 		Only.ParseIntoArray(Parts, TEXT("+"));
 		Scenes.RemoveAll([&](const FScene& S) { return !Parts.ContainsByPredicate([&](const FString& P) { return S.Name.Contains(P); }); });
@@ -230,34 +236,87 @@ bool FFlightBench::Frame(double Real)
 	return true;
 }
 
-/** For -benchvars=hide=...: trees (drawn across the whole island), plants (the rest of the scatter), props (houses, gardens,
- *  everything placed in numbers), grass (ground cover around the camera), land. */
-static void ShowGroup(const FString& Group, bool bShow)
+/** For -benchvars=hide=...: trees (drawn across the whole island), plants (the rest of the scatter), meadow (FieldGrass), grass
+ *  (ground cover around the camera), props (houses, gardens, everything else placed in numbers), land; or by path: mesh:<part>,
+ *  mat:<part> (everything with such a material), decal:<part of the material's path>. Hides only what is visible, an empty name
+ *  shows it again. */
+static void HideGroup(const FString& Group)
 {
-	for (TObjectIterator<UPrimitiveComponent> It; It; ++It)
+	static TArray<TWeakObjectPtr<USceneComponent>> Hidden;
+	for (const TWeakObjectPtr<USceneComponent>& C : Hidden)
 	{
+		if (C.IsValid()) C->SetVisibility(true);
+	}
+	Hidden.Reset();
+	if (Group.IsEmpty()) return;
+	FString Kind, Part;
+	const bool bPath = Group.Split(TEXT(":"), &Kind, &Part);
+	auto Hide = [](USceneComponent* C) { if (C->GetVisibleFlag()) { C->SetVisibility(false); Hidden.Add(C); } };
+	auto InGame = [](const UActorComponent* C) { return C->GetOwner() && C->GetWorld() && C->GetWorld()->IsGameWorld(); };
+	if (Kind == TEXT("decal"))
+	{
+		for (TObjectIterator<UDecalComponent> It; It; ++It)
+		{
+			if (InGame(*It) && It->GetDecalMaterial() && It->GetDecalMaterial()->GetPathName().Contains(Part)) Hide(*It);
+		}
+	}
+	else for (TObjectIterator<UPrimitiveComponent> It; It; ++It)
+	{
+		if (!InGame(*It)) continue;
+		if (bPath)
+		{
+			bool bHit = false;
+			if (Kind == TEXT("mesh"))
+			{
+				const UStaticMeshComponent* M = Cast<UStaticMeshComponent>(*It);
+				bHit = M && M->GetStaticMesh() && M->GetStaticMesh()->GetPathName().Contains(Part);
+			}
+			else for (int32 i = 0; i < It->GetNumMaterials() && !bHit; ++i) bHit = It->GetMaterial(i) && It->GetMaterial(i)->GetPathName().Contains(Part);
+			if (bHit) Hide(*It);
+			continue;
+		}
 		const AActor* Owner = It->GetOwner();
-		if (!Owner || !It->GetWorld() || !It->GetWorld()->IsGameWorld()) continue;
 		const UInstancedStaticMeshComponent* I = Cast<UInstancedStaticMeshComponent>(*It);
 		const TCHAR* G = nullptr;
 		if (Owner->IsA<AIslandScatter>()) G = I && I->InstanceEndCullDistance >= 800000 ? TEXT("trees") : TEXT("plants");
+		else if (Owner->IsA<AFieldGrass>()) G = TEXT("meadow");
 		else if (Owner->GetClass()->GetName().StartsWith(TEXT("Landscape"))) G = I ? TEXT("grass") : TEXT("land");
 		else if (I) G = TEXT("props");
-		if (G && Group == G) It->SetVisibility(bShow);
+		if (G && Group == G) Hide(*It);
 	}
+	UE_LOG(LogTemp, Display, TEXT("Bench hide %s: %d components"), *Group, Hidden.Num());
+}
+
+/** For -benchvars=plain=<part of a material's path>: such materials become the engine's grey one, to see what the shader costs. */
+static void PlainMaterial(const FString& Part)
+{
+	struct FSlot { TWeakObjectPtr<UPrimitiveComponent> C; int32 Index; TWeakObjectPtr<UMaterialInterface> Old; };
+	static TArray<FSlot> Changed;
+	for (const FSlot& S : Changed)
+	{
+		if (S.C.IsValid()) S.C->SetMaterial(S.Index, S.Old.Get());
+	}
+	Changed.Reset();
+	if (Part.IsEmpty()) return;
+	UMaterialInterface* Grey = UMaterial::GetDefaultMaterial(MD_Surface);
+	for (TObjectIterator<UPrimitiveComponent> It; It; ++It)
+	{
+		if (!It->GetOwner() || !It->GetWorld() || !It->GetWorld()->IsGameWorld()) continue;
+		for (int32 i = 0; i < It->GetNumMaterials(); ++i)
+		{
+			UMaterialInterface* M = It->GetMaterial(i);
+			if (M && M->GetPathName().Contains(Part)) { Changed.Add({ *It, i, M }); It->SetMaterial(i, Grey); }
+		}
+	}
+	UE_LOG(LogTemp, Display, TEXT("Bench plain %s: %d slots"), *Part, Changed.Num());
 }
 
 void FFlightBench::ApplyVariable()
 {
 	auto Set = [](const FString& Name, const FString& Value)
 	{
-		static FString Hidden;
-		if (Name == TEXT("hide"))
-		{
-			ShowGroup(Value.IsEmpty() ? Hidden : Value, Value.IsEmpty());
-			Hidden = Value;
-			return;
-		}
+		if (Name == TEXT("hide")) { HideGroup(Value); return; }
+		if (Name == TEXT("plain")) { PlainMaterial(Value); return; }
 		if (IConsoleVariable* C = IConsoleManager::Get().FindConsoleVariable(*Name)) C->SetWithCurrentPriority(*Value);
 	};
 	if (!ChangedVariable.IsEmpty()) Set(ChangedVariable, OldValue);
