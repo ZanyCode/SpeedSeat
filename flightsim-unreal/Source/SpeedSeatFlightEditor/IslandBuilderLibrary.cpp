@@ -6,6 +6,9 @@
 #include "Misc/FileHelper.h"
 #include "Materials/MaterialInterface.h"
 #include "ShaderCompiler.h"
+#include "UObject/Linker.h"
+#include "UObject/Package.h"
+#include "UObject/UObjectIterator.h"
 
 ALandscape* UIslandBuilderLibrary::CreateLandscapeFromR16(const FString& R16Path, int32 Size, FVector Location, FVector Scale, UMaterialInterface* Material)
 {
@@ -53,4 +56,15 @@ ALandscape* UIslandBuilderLibrary::CreateLandscapeFromR16(const FString& R16Path
 int32 UIslandBuilderLibrary::ShadersCompiling()
 {
 	return GShaderCompilingManager ? GShaderCompilingManager->GetNumRemainingJobs() : 0;
+}
+
+void UIslandBuilderLibrary::ReleaseAssetFiles()
+{
+	FlushAsyncLoading();
+	TArray<UObject*> Packages;
+	for (TObjectIterator<UPackage> It; It; ++It)
+	{
+		if (It->GetName().StartsWith(TEXT("/Game/"))) Packages.Add(*It);
+	}
+	ResetLoaders(Packages);
 }

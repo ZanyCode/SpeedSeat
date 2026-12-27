@@ -2,6 +2,7 @@
 import glob
 import json
 import os
+import re
 import sys
 import time
 import traceback
@@ -13,6 +14,7 @@ PROJ = unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir())
 sys.path[:0] = [os.path.join(PROJ, "Tools", "dev"), os.path.join(PROJ, "Content", "Python")]
 job = None            # the running job: a generator that yields while it waits for frames
 LINES = []
+LOG = os.path.join(D, "studio.log")
 BASE_ENV = dict(os.environ)
 
 
@@ -41,7 +43,6 @@ def shaders_busy():
 
 
 def work(j):
-    import re
     if j["kind"] == "py":
         run_file(j["script"], j.get("env", {}))
         return []
@@ -78,6 +79,48 @@ def work(j):
     return done
 
 
+def failed_saves(start):
+    """packages that could not be saved since byte `start` of the log, because another program had the file open"""
+    with open(LOG, "rb") as f:
+        f.seek(start)
+        text = f.read().decode("utf-8", "replace")
+    r = []
+    for m in re.finditer(r"LogSavePackage: Error: Error saving '[^']*/Content/([^']*)\.(?:uasset|umap)'", text):
+        if "/Game/" + m[1] not in r:
+            r.append("/Game/" + m[1])
+    return r
+
+
+def log_size():
+    unreal.log_flush()
+    return os.path.getsize(LOG)
+
+
+def whole_job(j):
+    """the job, then saving again what was locked, then letting go of all files"""
+    start = log_size()
+    views = yield from work(j)
+    log_size()
+    todo, t0 = failed_saves(start), time.time()
+    while todo:
+        if time.time() - t0 > 600:
+            LINES.append("FAILED to save, another program keeps these files open: " + ", ".join(todo))
+            break
+        t1 = time.time()
+        while time.time() - t1 < 5:
+            yield
+        mark = log_size()
+        packages = [p for p in (unreal.load_package(n) for n in todo) if p]
+        unreal.EditorLoadingAndSavingUtils.save_packages(packages, False)
+        log_size()
+        todo = failed_saves(mark)
+    try:
+        unreal.IslandBuilderLibrary.release_asset_files()
+    except AttributeError:
+        pass
+    return views
+
+
 def finish(jid, ok, views):
     tmp = os.path.join(D, "result.tmp")
     json.dump({"ok": ok, "log": LINES[-200:], "views": views}, open(tmp, "w"))
@@ -98,7 +141,7 @@ def tick(_):
         j = json.load(open(files[0]))
         os.remove(files[0])
         LINES.clear()
-        job = (jid, work(j))
+        job = (jid, whole_job(j))
     jid, gen = job
     try:
         r = next(gen) if hasattr(gen, "__next__") else None

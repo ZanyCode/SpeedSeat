@@ -23,4 +23,8 @@ public:
 	/** How many shaders are still being compiled (Tools/dev/studio_server.py waits for 0 before it takes a picture). */
 	UFUNCTION(BlueprintCallable, Category = "SpeedSeat|Island")
 	static int32 ShadersCompiling();
+
+	/** Lets go of every asset file this editor has open, so that another editor on the same project can save it. */
+	UFUNCTION(BlueprintCallable, Category = "SpeedSeat|Island")
+	static void ReleaseAssetFiles();
 };
