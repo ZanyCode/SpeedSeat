@@ -32,8 +32,6 @@ public:
 		else if (bJet) FJetModel::ResetAirborne(P, HeadingDeg, SpeedMs);
 		else FFlightModel::ResetAirborne(P, HeadingDeg, SpeedMs);
 	}
-	/** Hides the fixed steps of FFlightModel::Step for the model plane and the person: the camera is close. */
-	void Step(float Dt) { if (IsToy() || IsWalker()) StepWhole(Dt); else FFlightModel::Step(Dt); }
 
 protected:
 	virtual void SubStepOnce(float H) override

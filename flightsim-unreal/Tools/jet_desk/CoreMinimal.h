@@ -40,7 +40,7 @@ struct FMath {
 	static float Tan(float x) { return std::tan(x); }
 	static float Sqrt(float x) { return std::sqrt(x); } static float Exp(float x) { return std::exp(x); }
 	static float Loge(float x) { return std::log(x); } static float Pow(float x, float y) { return std::pow(x, y); }
-	static float Fmod(float x, float y) { return std::fmod(x, y); } static float FloorToFloat(float x) { return std::floor(x); }
+	static float Acos(float x) { return std::acos(x); } static float Fmod(float x, float y) { return std::fmod(x, y); } static float FloorToFloat(float x) { return std::floor(x); }
 	static float DegreesToRadians(float x) { return x * PI / 180.f; } static float RadiansToDegrees(float x) { return x * 180.f / PI; }
 	static float Sign(float x) { return x > 0 ? 1.f : x < 0 ? -1.f : 0.f; }
 	template <class T> static T Lerp(T a, T b, float t) { return T(a + (b - a) * t); }
@@ -62,7 +62,7 @@ struct FVector {
 	static FVector CrossProduct(const FVector& a, const FVector& b) { return { a.Y * b.Z - a.Z * b.Y, a.Z * b.X - a.X * b.Z, a.X * b.Y - a.Y * b.X }; }
 };
 inline const FVector FVector::ZeroVector;
-struct FVector2D { double X = 0, Y = 0; FVector2D() {} FVector2D(double x, double y) : X(x), Y(y) {} };
+struct FVector2D { double X = 0, Y = 0; FVector2D() {} FVector2D(double x, double y) : X(x), Y(y) {} FVector2D operator*(double k) const { return { X * k, Y * k }; } FVector2D operator+(const FVector2D& o) const { return { X + o.X, Y + o.Y }; } FVector2D operator-(const FVector2D& o) const { return { X - o.X, Y - o.Y }; } double Size() const { return std::sqrt(X * X + Y * Y); } };
 struct FQuat {
 	double X = 0, Y = 0, Z = 0, W = 1; static const FQuat Identity; FQuat() {}
 	FQuat(double x, double y, double z, double w) : X(x), Y(y), Z(z), W(w) {}

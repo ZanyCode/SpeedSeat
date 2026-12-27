@@ -462,8 +462,8 @@ FGroundSample ACessnaPawn::QueryGround(const FVector& WorldNed) const
 	const FVector Start(P.X, P.Y, P.Z + (bToy ? 40.f : 300.f));   // the model plane also flies under roofs and branches
 	const FVector End(P.X, P.Y, FMath::Min(P.Z, SeaLevel) - 100000.f);
 	FHitResult Hit;
-	// Cessna: the real triangles, so that the simple hull of an arch or a hangar is not ground in mid-air
-	FCollisionQueryParams Params(SCENE_QUERY_STAT(CessnaGround), !Model.bJet, this);
+	// the real triangles, so that the simple hull of an arch or a hangar is not ground in mid-air
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(CessnaGround), true, this);
 	const bool bHit = GetWorld()->LineTraceSingleByObjectType(Hit, Start, End, FCollisionObjectQueryParams(ECC_WorldStatic), Params);
 	if (bToy && !(bHit && Hit.ImpactPoint.Z >= SeaLevel))
 	{
@@ -1024,9 +1024,9 @@ void ACessnaPawn::Tick(float DeltaSeconds)
 			Obstacles.GatherSmall(GetWorld(), this, Model.PosNed, 1.5f + float(Model.VelBody.Size()) * Dt);
 			Model.bObstaclesNear = Obstacles.AnySmallNear();
 		}
-		else if (!Model.bJet)
+		else
 		{
-			Obstacles.Gather(GetWorld(), this, Model.PosNed, 8.f + float(Model.VelBody.Size()) * Dt);
+			Obstacles.Gather(GetWorld(), this, Model.PosNed, (Model.bJet ? 11.f : 8.f) + float(Model.VelBody.Size()) * Dt);
 			Model.bObstaclesNear = Obstacles.AnyNear();
 		}
 		const int32 WasDamaged = Model.Damage.Changes;

@@ -40,8 +40,6 @@ public:
 
 	virtual void ResetOnRunway(const FVector& PosNedOnGround, float HeadingDeg) override;
 	virtual void ResetAirborne(const FVector& PosNedCg, float HeadingDeg, float SpeedMs) override;
-	/** Steps of equal length that fill the frame exactly: the camera is only 1 m away, left-over time would show as judder. */
-	void StepWhole(float Dt);
 
 protected:
 	virtual void SubStepOnce(float H) override;

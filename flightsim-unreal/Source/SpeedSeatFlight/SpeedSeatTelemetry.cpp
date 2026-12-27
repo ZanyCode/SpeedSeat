@@ -43,8 +43,6 @@ namespace
 	constexpr int32 F1HeaderSize = 29;
 	constexpr int32 F1CarMotionSize = 60;
 	constexpr int32 F1NumCars = 22;
-	constexpr float TelemetryFadeTime = 1.f;
-	constexpr float TeleportDistanceCm = 5000.f;
 
 	template <typename T>
 	void Put(TArray<uint8>& P, int32 Offset, T Value)
@@ -212,17 +210,6 @@ void FSpeedSeatTelemetry::LoadSettings()
 	if (Cfg.GetBool(S, TEXT("invert_roll"), Inv)) RollSign = Inv ? -1.f : 1.f;
 }
 
-FVector2D FSpeedSeatTelemetry::LiveCues(const FFlightModel& M) const
-{
-	// Lp2: filtered specific force, g, body NED (x fwd, y right, z down)
-	const FSeatGains Gains = { PitchGain, RollGain, LongitudinalForceGain, LateralForceGain };
-	const FVector2D Flight = bJeep ? FJetSeatCues::Car(Lp2, Gains) : FJetSeatCues::Attitude(M, Lp2, Gains, Jet != nullptr);
-	const float Longitudinal = float(Flight.Y) * PitchSign, Lateral = float(Flight.X) * RollSign * (bToy ? FJetSeatCues::ToySide : 1.f);
-	// touchdown bump (nose-down jolt) and stall buffet on top
-	const float Buffet = M.StallWarning > 0.3f && !M.bOnGround ? BuffetGain * M.StallWarning * FMath::Sin(BuffetPhase) : 0.f;
-	return FVector2D(Lateral + Buffet * 0.7f, Longitudinal - Bump + Buffet) * Strength;
-}
-
 void FSpeedSeatTelemetry::Tick(float Dt, const FFlightModel& Model, bool bLive, bool bPaused, const FVector& PosUe)
 {
 	if (!Socket)
@@ -240,6 +227,7 @@ void FSpeedSeatTelemetry::Tick(float Dt, const FFlightModel& Model, bool bLive, 
 		if (Now - SmoothSince < WarmUpSmoothTime && Now - FirstTick < WarmUpLimit) return;
 		bWarmedUp = true;
 		bPausedState = true;   // starts like after a pause: fades in from neutral
+		PausedFor = 1.f;
 	}
 	if (bPaused)
 	{
@@ -248,10 +236,12 @@ void FSpeedSeatTelemetry::Tick(float Dt, const FFlightModel& Model, bool bLive, 
 		if (!bPausedState)
 		{
 			bPausedState = true;
+			PausedFor = 0.f;
 			FScopeLock L(&ReadyLock);
 			Ready.Reset();
 			ReadyPrev.Reset();
 		}
+		PausedFor += Dt;
 		LastLateral = LastLongitudinal = 0.f;
 		return;
 	}
@@ -259,68 +249,11 @@ void FSpeedSeatTelemetry::Tick(float Dt, const FFlightModel& Model, bool bLive, 
 	{
 		// back from the pause: fade in from neutral over the fade time, like after a reset
 		bPausedState = false;
-		From = Out = FVector2D::ZeroVector;
-		Fade = 0.f;
-		bLiveState = bLive;
+		if (PausedFor > 0.2f) StartFromNeutral(); else FadeAgain();
 	}
-	if (!bEnabled)
-	{
-		// "Sitz: aus" fades the seat to neutral over the fade time, then stops sending (P3)
-		if (OffTime > TelemetryFadeTime + 0.2f) return;
-		OffTime += Dt;
-		bLive = false;
-	}
-	else if (OffTime > 0.f)
-	{
-		// switched on again: start the filters fresh and fade in
-		OffTime = 0.f;
-		Lp1 = Lp2 = FVector(0, 0, -1);
-		From = FVector2D::ZeroVector;
-		Fade = 0.f;
-		bLiveState = !bLive;
-	}
+	if (!Advance(Dt, Model, bLive, PosUe)) return;
 	SessionTime += Dt;
-	// filter the felt acceleration (Godot: 2 x 10 Hz)
-	const float Alpha = Dt / (Dt + 1.f / (2.f * PI * 10.f));
-	Lp1 += (FSeatLimit::Force(Model.SpecificForceAvg) - Lp1) * Alpha;
-	Lp2 += (Lp1 - Lp2) * Alpha;
-	if (Model.TouchdownCount != LastTouchdowns)
-	{
-		LastTouchdowns = Model.TouchdownCount;
-		Bump = FMath::Max(Bump, TouchdownGain * FSeatLimit::Sink(Model.LastTouchdownSink));
-	}
-	if (Model.ImpactCount != LastImpacts)
-	{
-		// hitting something: the same jolt as a hard landing, never more
-		LastImpacts = Model.ImpactCount;
-		Bump = FMath::Max(Bump, TouchdownGain * FSeatLimit::Sink(Model.LastImpactSpeed));
-	}
-	// from the first damage until the seat has faded in again after the reset
-	BoundedTime = !Jet && Model.Damage.Any() ? 2.f : FMath::Max(BoundedTime - Dt, 0.f);
-	Bump = FMath::FInterpTo(Bump, 0.f, Dt, 6.f);
-	BuffetPhase += Dt * 2.f * PI * 8.f;
-	const bool bJumped = LastPos.X == TNumericLimits<float>::Max() || FVector::Dist(PosUe, LastPos) > TeleportDistanceCm;
-	LastPos = PosUe;
-	if (bJumped || bLive != bLiveState)
-	{
-		From = Out;
-		Fade = 0.f;
-		bLiveState = bLive;
-	}
-	Fade = FMath::Min(Fade + Dt / TelemetryFadeTime, 1.f);
-
-	// the newest packet is built every frame; FSendThread sends it at RateHz
-
-	FVector2D Target = FVector2D::ZeroVector;
-	if (bLiveState) Target = LiveCues(Model);
-	const FVector2D Before = Out;
-	const float T = FMath::SmoothStep(0.f, 1.f, Fade);
-	Out = FMath::Lerp(From, Target, T);
-	if (BoundedTime > 0.f && !Jet) Out = FJetSeatCues::Bounded(Dt, Before, Out);
-	if (Jet || bJeep) Out = FJetSeatCues::Limited(Dt, Before, Out);   // also while fading and after changing from the Cessna
-	LastLateral = Out.X;
-	LastLongitudinal = Out.Y;
-	Send(Model, Out);
+	Send(Model, Cues());   // the newest packet is built every frame; FSendThread sends it at RateHz
 }
 
 void FSpeedSeatTelemetry::Send(const FFlightModel& M, const FVector2D& Cues)

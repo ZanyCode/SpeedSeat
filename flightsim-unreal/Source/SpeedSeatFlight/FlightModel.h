@@ -202,7 +202,7 @@ public:
 	virtual void ResetOnRunway(const FVector& PosNedOnGround, float HeadingDeg);
 	virtual void ResetAirborne(const FVector& PosNedCg, float HeadingDeg, float SpeedMs);
 
-	/** Advance by Dt with internal fixed sub-steps. */
+	/** Advance by Dt (at most 0.1 s) in equal sub-steps of at most SubStep. */
 	void Step(float Dt);
 
 	FVector VelWorld() const { return Attitude.RotateVector(VelBody); }
@@ -220,7 +220,6 @@ public:
 	static const FVector GearNose, GearLeft, GearRight, TailSkid;
 
 protected:
-	float Accum = 0.f;
 	FVector LastVelWorld = FVector::ZeroVector;
 	FVector SfAccum = FVector::ZeroVector;
 	int32 SfCount = 0;

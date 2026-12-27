@@ -55,7 +55,6 @@ void FFlightModel::ResetOnRunway(const FVector& PosNedOnGround, float HeadingDeg
 	NoseSteerBlend = 1.f;
 	AirTime = 0.f;
 	LastTouchdownSink = PendingTouchdownSink = 0.f;
-	Accum = 0.f;
 }
 
 void FFlightModel::ResetAirborne(const FVector& PosNedCg, float HeadingDeg, float SpeedMs)
@@ -77,7 +76,6 @@ void FFlightModel::ResetAirborne(const FVector& PosNedCg, float HeadingDeg, floa
 	NoseSteerBlend = 0.f;
 	AirTime = 10.f;
 	LastTouchdownSink = PendingTouchdownSink = 0.f;
-	Accum = 0.f;
 }
 
 FVector FFlightModel::AirVelBody() const
@@ -105,19 +103,22 @@ void FFlightModel::Step(float Dt)
 	{
 		return;
 	}
-	Accum += FMath::Min(Dt, 0.1f);
+	Dt = FMath::Min(Dt, 0.1f);
+	if (Dt <= 0.f)
+	{
+		return;
+	}
+	// Equal steps that fill the frame exactly. Fixed ones with a rest for the next frame moved the aircraft by one step more
+	// or less than the frame was long: 24 % at 60 fps, 45 % at 144 fps, seen as judder of everything close by.
+	int32 N = 1;
+	while (Dt / N > SubStep * 1.001f) ++N;
 	SfAccum = FVector::ZeroVector;
 	SfCount = 0;
-	while (Accum >= SubStep)
+	for (int32 i = 0; i < N && !bCrashed; ++i)
 	{
-		SubStepOnce(SubStep);
+		SubStepOnce(Dt / N);
 		SfAccum += SpecificForceBody;
 		++SfCount;
-		Accum -= SubStep;
-		if (bCrashed)
-		{
-			break;
-		}
 	}
 	if (SfCount > 0)
 	{

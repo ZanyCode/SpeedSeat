@@ -302,6 +302,28 @@ void FJetModel::SubStepOnce(float H)
 	}
 	PosNed += Attitude.RotateVector(VelBody) * H;
 	CheckJetCrash();
+	if (!bCrashed) CheckJetObstacles();
+}
+
+void FJetModel::CheckJetObstacles()
+{
+	if (!bObstaclesNear || !ObstacleQuery) return;
+	// One step at Mach 1 is 1.4 m. The fuselage is longer than that; the leading edges are swept by 45 degrees and thick enough
+	// (Radius) that a palm trunk cannot fit between two steps.
+	struct FLine { FVector A, B; float R; };
+	static const FLine Lines[] = {
+		{ FVector(9.1f, 0.f, 0.2f), FVector(-5.6f, 0.f, 0.5f), 0.6f },                                                        // fuselage
+		{ FVector(2.0f, -0.8f, 0.5f), FVector(-3.0f, -5.4f, 0.5f), 0.45f }, { FVector(2.0f, 0.8f, 0.5f), FVector(-3.0f, 5.4f, 0.5f), 0.45f },   // wings
+		{ FVector(-3.5f, 0.f, -0.8f), FVector(-6.5f, 0.f, -3.3f), 0.3f },                                                     // fin
+	};
+	for (const FLine& L : Lines)
+	{
+		FObstacleHit Hit;
+		if (!ObstacleQuery(PosNed + Attitude.RotateVector(L.A), PosNed + Attitude.RotateVector(L.B), PointVelWorld((L.A + L.B) * 0.5f), L.R, Hit) || Hit.MaxImpulse < GivesWay) continue;
+		bCrashed = true;
+		CrashReason = (Hit.Id >> 63) ? TEXT("Zusammenstoß mit einem Hindernis") : TEXT("Zusammenstoß mit einem Baum");
+		return;
+	}
 }
 
 void FJetModel::CheckJetCrash()

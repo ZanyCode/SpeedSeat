@@ -49,4 +49,7 @@ private:
 	void Forces(FVector& F, FVector& M);
 	void Wheel(int32 I, const FVector& P, float Spring, float Damp, float Steer, FVector& F, FVector& M, bool& bTouch);
 	void CheckJetCrash();
+	/** Trees, houses, masts, ships: hitting one ends the flight like hitting the ground. Light things (fences, crates) give way. */
+	void CheckJetObstacles();
+	static constexpr float GivesWay = 8000.f;     // N s, FObstacleHit::MaxImpulse
 };

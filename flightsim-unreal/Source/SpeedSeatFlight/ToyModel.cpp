@@ -40,22 +40,6 @@ void FToyModel::ResetAirborne(const FVector& P, float HeadingDeg, float SpeedMs)
 	ResetToy();
 }
 
-void FToyModel::StepWhole(float Dt)
-{
-	Dt = FMath::Min(Dt, 0.1f);
-	if (Dt <= 0.f) return;
-	int32 N = 1;
-	while (Dt / N > SubStep) ++N;
-	SfAccum = FVector::ZeroVector;
-	for (int32 i = 0; i < N; ++i)
-	{
-		SubStepOnce(Dt / N);
-		SfAccum += SpecificForceBody;
-	}
-	SpecificForceAvg = SfAccum / float(N);
-	Accum = 0.f;
-}
-
 bool FToyModel::IsWreck() const
 {
 	return Damage.IsLost(EAirPart::Propeller) || Damage.IsLost(EAirPart::TipLeft) || Damage.IsLost(EAirPart::TipRight) || Damage.IsLost(EAirPart::StabLeft) || Damage.IsLost(EAirPart::GearLeft);
