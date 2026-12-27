@@ -52,7 +52,8 @@ AREAS = {
         "wald_anflug, -681, -125, 520, 38.7, -10, 60",
         agl("wald_tief", -200, 300, 35, 60, -12),
         agl("wald_boden", -200, 500, 1.8, 60, 2),
-        agl("palmen_strand", -2850, -1185, 1.8, 15, 3),
+        agl("palmen_strand", -1660, 3220, 1.8, 30, 4),
+        agl("mangrove_nah", -2850, -1185, 1.8, 15, 3),
         agl("savanne_baeume", 600, -1500, 6, 120, -3)]),
     "03_rocks": ("", [
         "wasserfall, -350, -323, 98, 58, -6, 70",
