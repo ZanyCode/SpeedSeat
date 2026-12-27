@@ -1506,6 +1506,7 @@ void ACessnaPawn::CalcCamera(float DeltaTime, FMinimalViewInfo& Out)
 		Out.Location = Tc.TransformPosition(Eye);
 		Out.Rotation = (Tc.GetRotation() * Shots[ShotIndex].CamRot.Quaternion()).Rotator();
 		Out.FOV = Shots[ShotIndex].Fov;
+		if (Model.IsToy()) Out.PerspectiveNearClipPlane = 1.f;
 		return;
 	}
 	if (ShotCamera(Out) || NetCheckCamera(Out)) return;
