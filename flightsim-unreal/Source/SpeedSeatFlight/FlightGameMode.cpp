@@ -1,5 +1,6 @@
 #include "FlightGameMode.h"
 #include "CessnaPawn.h"
+#include "FlightBench.h"
 #include "FlightHUD.h"
 #include "GameFramework/GameUserSettings.h"
 #include "HAL/IConsoleManager.h"
@@ -211,8 +212,8 @@ int32 FFlightGraphics::AutoDetect()
 
 void FFlightGraphics::ApplyStartupSettings()
 {
-	int32 Forced = -1;
-	if (FParse::Value(FCommandLine::Get(), TEXT("gfx="), Forced))
+	int32 Forced = FFlightBench::Active() ? 0 : -1;
+	if (FParse::Value(FCommandLine::Get(), TEXT("gfx="), Forced) || Forced >= 0)
 	{
 		// -gfxfrom=<n>: apply another preset first, to test that nothing sticks when switching in one session
 		int32 From = -1;

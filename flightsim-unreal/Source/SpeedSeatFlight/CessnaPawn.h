@@ -7,6 +7,7 @@
 #include "FlightControls.h"
 #include "SpeedSeatTelemetry.h"
 #include "FlightNet.h"
+#include "FlightBench.h"
 #include "CessnaPawn.generated.h"
 
 class UStaticMeshComponent;
@@ -114,6 +115,8 @@ public:
 	TUniquePtr<FSpeedSeatTelemetry> Telemetry;
 	/** The other players in the home network; none in photo, demo and test runs. */
 	TUniquePtr<FFlightNet> Net;
+	/** Only in a -bench run. */
+	TUniquePtr<FFlightBench> Bench;
 	EFlightCamera CameraMode = EFlightCamera::Chase;
 	bool bHudVisible = true;
 	bool bAutopilot = false;
@@ -241,6 +244,10 @@ private:
 	double PerfFrame = 0, PerfGame = 0, PerfRender = 0, PerfGpu = 0, PerfWorst = 0; int32 PerfN = 0;
 	FString ShotDir;
 	void UpdateShots(float Dt);
+	static bool ParseShot(const FString& Line, FShot& Out);
+	void PlaceShot(const FShot& S);
+	/** -bench (FlightBench.cpp): sets up and drives the scenes; true = the rest of the tick runs as in a normal game. */
+	bool UpdateBench(float Dt);
 
 	FGroundSample QueryGround(const FVector& WorldNed) const;
 	FGroundSample QueryJeepGround(const FVector& WorldNed) const;

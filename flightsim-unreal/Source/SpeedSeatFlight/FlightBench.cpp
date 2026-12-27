@@ -1,0 +1,371 @@
+#include "FlightBench.h"
+#include "CessnaPawn.h"
+#include "FlightDayNight.h"
+#include "FlightGameMode.h"
+#include "FlightHUD.h"
+#include "HAL/IConsoleManager.h"
+#include "HAL/PlatformMemory.h"
+#include "HAL/PlatformMisc.h"
+#include "IslandScatter.h"
+#include "Misc/App.h"
+#include "Misc/CommandLine.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Parse.h"
+#include "Misc/Paths.h"
+#include "RenderCore.h"
+#include "RenderTimer.h"
+#include "RHI.h"
+#include "RHIGlobals.h"
+#include "RHIStats.h"
+#include "ShaderCompiler.h"
+#include "Engine/Engine.h"
+#include "Engine/GameViewportClient.h"
+#include "GameFramework/PlayerController.h"
+#include "UnrealClient.h"
+#if PLATFORM_WINDOWS
+#include "Windows/WindowsHWrapper.h"
+#endif
+
+namespace
+{
+	constexpr float RouteStep = 20.f, RouteSpeed = 65.f;
+	/** Rain forest, slope, village; about 3 km = 45 s. */
+	const FVector2D RoutePoints[] = { { 250, 550 }, { -350, 30 }, { -1200, -500 }, { -2150, -930 }, { -2650, -1200 } };
+
+	/** (FPlatformMisc::IsRunningOnBattery only tells whether there is a battery.) */
+	bool OnBattery()
+	{
+#if PLATFORM_WINDOWS
+		SYSTEM_POWER_STATUS S;
+		return ::GetSystemPowerStatus(&S) && S.ACLineStatus == 0;
+#else
+		return false;
+#endif
+	}
+
+	const TCHAR* PresetName(int32 P)
+	{
+		static const TCHAR* N[] = { TEXT("Niedrig"), TEXT("Mittel"), TEXT("Hoch"), TEXT("Episch"), TEXT("Kino") };
+		return N[FMath::Clamp(P, 0, 4)];
+	}
+}
+
+bool FFlightBench::Active()
+{
+	static const bool b = FParse::Param(FCommandLine::Get(), TEXT("bench"));
+	return b;
+}
+
+double FFlightBench::ProcessAge()
+{
+#if PLATFORM_WINDOWS
+	FILETIME Born, Exit, Kernel, User, Now;
+	if (::GetProcessTimes(::GetCurrentProcess(), &Born, &Exit, &Kernel, &User))
+	{
+		::GetSystemTimeAsFileTime(&Now);
+		auto Ticks = [](const FILETIME& F) { return (int64(F.dwHighDateTime) << 32) | F.dwLowDateTime; };
+		return double(Ticks(Now) - Ticks(Born)) * 1e-7;
+	}
+#endif
+	return FPlatformTime::Seconds() - GStartTime;
+}
+
+FFlightBench::FFlightBench()
+{
+	auto View = [this](const TCHAR* Name, const TCHAR* Line) { FScene S; S.Name = Name; S.View = Line; Scenes.Add(S); };
+	auto Drive = [this](const TCHAR* Name, EKind Kind, float Seconds, FVector2D Place = FVector2D::ZeroVector, float Heading = 0.f)
+	{
+		FScene S; S.Name = Name; S.Kind = Kind; S.Settle = Kind == EKind::Jeep ? 3.f : 0.f; S.Seconds = Seconds; S.Place = Place; S.Heading = Heading;
+		Scenes.Add(S);
+	};
+	const float Fly = 45.f;
+	Drive(TEXT("Flug 1 Wald-Dorf"), EKind::Flight, Fly);      // first, so that it shows the hitches right after the start
+	// Tools/shots/review/perf10.txt
+	View(TEXT("Lagune"), TEXT("lagune, -3058, -3470, 148, 40, -8, 62, -3020, -3440, 140, 38, 18"));
+	View(TEXT("Cockpit Anflug"), TEXT("cockpit, 0, 0, 0, 0, -8, 80, -1350, -3100, 90, 30, 0"));
+	View(TEXT("Dorf"), TEXT("dorf, -2140, -1510, 45, 112, -8, 70"));
+	View(TEXT("Wasserfall"), TEXT("wasserfall, -350, -323, 98, 58, -6, 70"));
+	View(TEXT("Vulkan"), TEXT("vulkan, -900, -300, 900, 38, -24, 70"));
+	View(TEXT("Galeone"), TEXT("galeone, -4150, -1300, 60, -90, -10, 70"));
+	View(TEXT("Piste Daemmerung"), TEXT("piste@18.45, -1400, -3150, 60, 30, -6, 70, -1250, -3060, 50, 30, 0"));
+	View(TEXT("Sonnenuntergang"), TEXT("abend@17.95, -2600, -4300, 120, 265, -3, 70, -2480, -4420, 110, 265, -8"));
+	View(TEXT("Dorf Nacht"), TEXT("nacht@21.5, -2480, -700, 70, -68, -13, 70"));
+	View(TEXT("Wald Boden"), TEXT("wald, -200, 500, 312.97, 60, 2, 70"));
+	Drive(TEXT("Jeep Wald A"), EKind::Jeep, 17.f, FVector2D(150, -300), 616.f);
+	Drive(TEXT("Jeep Wald B"), EKind::Jeep, 17.f, FVector2D(-600, 300), 693.f);
+	Drive(TEXT("Flug 2 Wald-Dorf"), EKind::Flight, Fly);
+	FString Only;
+	if (FParse::Value(FCommandLine::Get(), TEXT("benchonly="), Only))
+	{
+		TArray<FString> Parts;
+		Only.ParseIntoArray(Parts, TEXT("+"));
+		Scenes.RemoveAll([&](const FScene& S) { return !Parts.ContainsByPredicate([&](const FString& P) { return S.Name.Contains(P); }); });
+	}
+	FParse::Value(FCommandLine::Get(), TEXT("gfx="), Preset);
+	if (!FParse::Value(FCommandLine::Get(), TEXT("benchfile="), Path))
+	{
+		// next to the start file of the packaged game
+		Path = FPaths::Combine(FPlatformProperties::RequiresCookedData() ? FPaths::RootDir() : FPaths::ProjectSavedDir(), TEXT("Benchmark-Ergebnis.txt"));
+	}
+	Path = FPaths::ConvertRelativePathToFull(Path);
+}
+
+void FFlightBench::Close()
+{
+	if (Times.Num() == 0) return;
+	const double N = Times.Num();
+	FResult R = Sum;
+	R.Scene = Index;
+	R.Preset = Preset;
+	R.Frames = Times.Num();
+	R.Way = WayM;
+	for (double* V : { &R.Game, &R.Render, &R.Rhi, &R.Gpu, &R.Draws, &R.Tris }) *V /= N;
+	R.Fps = N / FMath::Max(R.Time, 1e-6);
+	// 1 % low: the average of the slowest hundredth of the frames
+	Times.Sort([](float A, float B) { return A > B; });
+	const int32 Slow = FMath::Max(1, Times.Num() / 100);
+	double T = 0;
+	for (int32 i = 0; i < Slow; ++i) T += Times[i];
+	R.Low = Slow / FMath::Max(T, 1e-6);
+	R.Worst = Times[0] * 1000.0;
+	Results.Add(R);
+	UE_LOG(LogTemp, Display, TEXT("Bench %s %s: %.1f fps, low %.1f, worst %.0f ms, game %.1f render %.1f rhi %.1f gpu %.1f ms, %.0f draws, %.0f k triangles, %.0f m"), PresetName(Preset), *Scenes[Index].Name,
+		R.Fps, R.Low, R.Worst, R.Game, R.Render, R.Rhi, R.Gpu, R.Draws, R.Tris / 1000.0, R.Way);
+	Write(false);
+}
+
+bool FFlightBench::Frame(double Real)
+{
+	if (Finished()) return false;
+	if (++Ticks == 3) FirstFrame = ProcessAge();      // two frames of the game have been handed over
+	if (Ticks <= 3) { SceneTime = 0; return Ticks == 1; }
+	if (FirstMinute < 60.0)
+	{
+		FirstMinute += Real;
+		Over50 += Real > 0.05;
+		Over100 += Real > 0.1;
+		Over250 += Real > 0.25;
+		if (Real > FirstMinuteWorst) { FirstMinuteWorst = Real; FirstMinuteWorstAt = FirstMinute; }
+	}
+	SceneTime += Real;
+	const FScene& S = Scenes[Index];
+	if (SceneTime > S.Settle)
+	{
+		Times.Add(float(Real));
+		Sum.Time += Real;
+		Sum.Game += FPlatformTime::ToMilliseconds(GGameThreadTime);
+		Sum.Render += FPlatformTime::ToMilliseconds(GRenderThreadTime);
+		Sum.Rhi += FPlatformTime::ToMilliseconds(GRHIThreadTime);
+		Sum.Gpu += FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles());
+		Sum.Draws += GNumDrawCallsRHI[0];
+		Sum.Tris += GNumPrimitivesDrawnRHI[0];
+	}
+	if (SceneTime < S.Settle + S.Seconds) return false;
+	Close();
+	Times.Reset();
+	Sum = FResult();
+	SceneTime = 0;
+	WayM = 0;
+	if (++Index < Scenes.Num()) return true;
+	if (!bSecondPass && Preset == 0 && Results.Num() > 0)
+	{
+		double T = 0, N = 0;
+		for (const FResult& R : Results) { T += R.Time; N += R.Frames; }
+		if (N / T >= 50.0)
+		{
+			bSecondPass = true;
+			Preset = 1;
+			// the first flight is about the start of the game; its first scene now waits until the forest is planted again
+			const int32 Gone = Scenes.RemoveAll([](const FScene& X) { return X.Name.StartsWith(TEXT("Flug 1")); });
+			for (FResult& R : Results) R.Scene -= Gone;      // -1 = the removed one
+			Index = 0;
+			if (Scenes.Num() > 0) Scenes[0].Settle += 6.f;
+			return true;
+		}
+	}
+	Write(true);
+	return true;
+}
+
+FString FFlightBench::Progress() const
+{
+	if (Finished()) return FString::Printf(TEXT("Fertig. Ergebnis: %s"), *FPaths::GetCleanFilename(Path));
+	double Left = -SceneTime;
+	for (int32 i = Index; i < Scenes.Num(); ++i) Left += Scenes[i].Settle + Scenes[i].Seconds;
+	const int32 Sec = FMath::Max(0, FMath::CeilToInt(float(Left)));
+	return FString::Printf(TEXT("Leistungstest %s   %d / %d   %s   noch %d:%02d   (Esc bricht ab)"), PresetName(Preset), Index + 1, Scenes.Num(), *Scenes[Index].Name, Sec / 60, Sec % 60);
+}
+
+void FFlightBench::PlanRoute(TFunctionRef<float(const FVector2D&)> GroundM)
+{
+	Route.Reset();
+	for (int32 i = 0; i + 1 < UE_ARRAY_COUNT(RoutePoints); ++i)
+	{
+		const FVector2D D = RoutePoints[i + 1] - RoutePoints[i];
+		const int32 N = FMath::CeilToInt(float(D.Size()) / RouteStep);
+		for (int32 k = 0; k < N; ++k)
+		{
+			const FVector2D P = RoutePoints[i] + D * (double(k) / N);
+			Route.Add(FVector(P.X, P.Y, FMath::Max(GroundM(P), 0.f)));
+		}
+	}
+	const int32 N = Route.Num();
+	TArray<double> H;
+	H.SetNum(N);
+	// 50 m above the highest ground within 160 m, then smoothed together with the corners
+	for (int32 i = 0; i < N; ++i)
+	{
+		H[i] = 0;
+		for (int32 k = FMath::Max(0, i - 8); k <= FMath::Min(N - 1, i + 8); ++k) H[i] = FMath::Max(H[i], Route[k].Z);
+	}
+	for (int32 i = 0; i < N; ++i) Route[i].Z = H[i] + 50.0;
+	for (int32 Pass = 0; Pass < 3; ++Pass)
+	{
+		const TArray<FVector> Old = Route;
+		for (int32 i = 0; i < N; ++i)
+		{
+			FVector Total = FVector::ZeroVector;
+			for (int32 k = -4; k <= 4; ++k) Total += Old[FMath::Clamp(i + k, 0, N - 1)];
+			Route[i] = Total / 9.0;
+		}
+	}
+}
+
+void FFlightBench::PlaceOnRoute(FPlayerModel& Model) const
+{
+	if (Route.Num() < 4) return;
+	auto At = [this](double M)
+	{
+		const double F = FMath::Clamp(M / RouteStep, 0.0, Route.Num() - 1.001);
+		return FMath::Lerp(Route[int32(F)], Route[int32(F) + 1], F - int32(F));
+	};
+	const double M = SceneTime * RouteSpeed;
+	const FVector P = At(M), A = At(M + 40.0), B = At(M + 80.0);
+	const FVector Dir = (A - P).GetSafeNormal(), Next = (B - A).GetSafeNormal();
+	const double Heading = FMath::Atan2(Dir.Y, Dir.X), Turn = FMath::Atan2(Next.Y, Next.X) - Heading;
+	Model.PosNed = FVector(P.X, P.Y, -P.Z);
+	Model.Attitude = FQuat(FVector(0, 0, 1), Heading) * FQuat(FVector(0, 1, 0), FMath::Asin(FMath::Clamp(Dir.Z, -1.0, 1.0)))
+		* FQuat(FVector(1, 0, 0), FMath::Clamp(FMath::UnwindRadians(Turn) * 3.0, -0.6, 0.6));
+	Model.VelBody = FVector(RouteSpeed, 0, 0);
+	Model.Omega = FVector::ZeroVector;
+}
+
+void FFlightBench::Write(bool bComplete) const
+{
+	FString T = TEXT("SpeedSeat Flight, Leistungstest\n");
+	T += bComplete ? TEXT("Vollständig\n") : TEXT("ABGEBROCHEN oder abgestürzt, bis hierher gemessen\n");
+	T += FString::Printf(TEXT("Datum: %s, Version der Dateien: %s %s\n\n"), *FDateTime::Now().ToString(TEXT("%Y-%m-%d %H:%M")), *FString(LexToString(FApp::GetBuildConfiguration())), *FString(FApp::GetBuildDate()));
+
+	FTextureMemoryStats Mem;
+	RHIGetTextureMemoryStats(Mem);
+	const FPlatformMemoryStats Ram = FPlatformMemory::GetStats();
+	const FPlatformMemoryConstants& RamAll = FPlatformMemory::GetConstants();
+	T += FString::Printf(TEXT("Grafikkarte:    %s, %lld MB Grafikspeicher, Treiber %s (%s)\n"), *GRHIAdapterName, Mem.DedicatedVideoMemory / (1024 * 1024), *GRHIAdapterUserDriverVersion, *GRHIAdapterDriverDate);
+	T += FString::Printf(TEXT("Schnittstelle:  %s\n"), *FFlightGraphics::RhiDescription());
+	T += FString::Printf(TEXT("Prozessor:      %s, %d Kerne / %d Threads\n"), *FPlatformMisc::GetCPUBrand().TrimStartAndEnd(), FPlatformMisc::NumberOfCores(), FPlatformMisc::NumberOfCoresIncludingHyperthreads());
+	T += FString::Printf(TEXT("Arbeitsspeicher: %d GB, vom Spiel belegt %lld MB (höchstens %lld MB)\n"), RamAll.TotalPhysicalGB, int64(Ram.UsedPhysical >> 20), int64(Ram.PeakUsedPhysical >> 20));
+	T += FString::Printf(TEXT("Texturen:       %lld MB gestreamt (Grenze %lld MB), %lld MB fest\n"), int64(Mem.StreamingMemorySize >> 20), int64(Mem.TexturePoolSize >> 20), int64(Mem.NonStreamingMemorySize >> 20));
+	T += FString::Printf(TEXT("System:         %s\n"), *FPlatformMisc::GetOSVersion());
+	T += FString::Printf(TEXT("Netzbetrieb:    %s\n"), OnBattery() ? TEXT("NEIN, läuft mit Akku (dann ist es langsamer)") : TEXT("ja"));
+	FIntPoint Win(0, 0);
+	if (GEngine && GEngine->GameViewport && GEngine->GameViewport->Viewport) Win = GEngine->GameViewport->Viewport->GetSizeXY();
+	FDisplayMetrics Dm;
+	FDisplayMetrics::RebuildDisplayMetrics(Dm);
+	T += FString::Printf(TEXT("Auflösung:      Spiel %d x %d, gerechnet mit %.0f %%; Bildschirm %d x %d\n\n"), Win.X, Win.Y, FFlightGraphics::GetResolutionScale(), Dm.PrimaryDisplayWidth, Dm.PrimaryDisplayHeight);
+
+	T += FString::Printf(TEXT("Ladezeit vom Start des Programms bis zum ersten Bild im Spiel: %.1f s\n"), FirstFrame);
+	T += FString::Printf(TEXT("  davon bis die Insel geladen ist %.1f s, Aufbau (Pflanzen, Strecke, ...) %.1f s, erste Bilder %.1f s; Pflanzen setzen %.2f s\n"), LevelLoaded, Started - LevelLoaded, FirstFrame - Started, AIslandScatter::LastBuildSeconds);
+	T += FString::Printf(TEXT("Ruckler in den ersten %.0f s: %d Bilder über 50 ms, %d über 100 ms, %d über 250 ms, das längste %.0f ms nach %.1f s\n"), FirstMinute, Over50, Over100, Over250, FirstMinuteWorst * 1000.0, FirstMinuteWorstAt);
+
+	for (int32 P = 0; P < 5; ++P)
+	{
+		double Time = 0, Frames = 0, Slowest = 1e9;
+		FString Lines;
+		for (const FResult& R : Results)
+		{
+			if (R.Preset != P) continue;
+			const FString Name = Scenes.IsValidIndex(R.Scene) ? Scenes[R.Scene].Name : FString(TEXT("Flug 1 Wald-Dorf"));
+			Lines += FString::Printf(TEXT("%-18s %7.1f %7.1f %8.0f %7.1f %7.1f %7.1f %7.1f %9.0f %9.0f"), *Name, R.Fps, R.Low, R.Worst, R.Game, R.Render, R.Rhi, R.Gpu, R.Draws, R.Tris / 1000.0);
+			if (R.Way > 0) Lines += FString::Printf(TEXT("   %.0f m gefahren"), R.Way);
+			Lines += TEXT("\n");
+			Time += R.Time;
+			Frames += R.Frames;
+			Slowest = FMath::Min(Slowest, R.Fps);
+		}
+		if (Frames <= 0) continue;
+		T += FString::Printf(TEXT("\nEinstellung %s: im Mittel %.1f Bilder je Sekunde, langsamste Szene %.1f\n"), PresetName(P), Frames / Time, Slowest);
+		T += FString::Printf(TEXT("%-18s %7s %7s %8s %7s %7s %7s %7s %9s %9s\n"), TEXT("Szene"), TEXT("fps"), TEXT("1%-low"), TEXT("max ms"), TEXT("Spiel"), TEXT("Render"), TEXT("RHI"), TEXT("GPU"), TEXT("Aufrufe"), TEXT("Tsd.Drei"));
+		T += Lines;
+	}
+	T += TEXT("\nSpiel, Render, RHI (Prozessor) und GPU (Grafikkarte) in Millisekunden je Bild. 1%-low: Mittel der langsamsten 1 % der Bilder, als Bilder je Sekunde.\n"
+		"GPU enthält mit DirectX 11 auch das Warten auf den Prozessor: Ist GPU deutlich größer als Render, bremst die Grafikkarte, sonst der Prozessor.\n");
+	FFileHelper::SaveStringToFile(T.Replace(TEXT("\n"), TEXT("\r\n")), *Path, FFileHelper::EEncodingOptions::ForceUTF8);
+}
+
+bool ACessnaPawn::UpdateBench(float Dt)
+{
+#if WITH_EDITOR
+	if (GShaderCompilingManager && GShaderCompilingManager->GetNumRemainingJobs() > 0) return false;
+#endif
+	const APlayerController* Pc = Cast<APlayerController>(GetController());
+	if (Pc && Pc->WasInputKeyJustPressed(EKeys::Escape)) { FPlatformMisc::RequestExit(false); return false; }
+	const int32 WasPreset = Bench->GetPreset();
+	const bool bNew = Bench->Frame(FApp::GetDeltaTime());
+	if (Bench->Finished())
+	{
+		Bench->EndTime += FApp::GetDeltaTime();
+		if (Bench->EndTime > 3.0) FPlatformMisc::RequestExit(false);
+		return false;
+	}
+	const FFlightBench::FScene& S = Bench->Scene();
+	if (bNew)
+	{
+		if (Bench->GetPreset() != WasPreset) FFlightGraphics::ApplyPreset(Bench->GetPreset(), true, false);
+		for (const TCHAR* Name : { TEXT("r.VSync"), TEXT("t.MaxFPS") })
+		{
+			if (IConsoleVariable* C = IConsoleManager::Get().FindConsoleVariable(Name)) C->Set(0, ECVF_SetByGameOverride);
+		}
+		Shots.Reset();
+		ShotIndex = -1;
+		const ECraft Want = S.Kind == FFlightBench::EKind::Jeep ? ECraft::Jeep : ECraft::Cessna;
+		if (Craft() != Want) SetCraft(Want, false);
+		SetActorHiddenInGame(false);
+		AFlightDayNight::SetHour(11.f);
+		AFlightDayNight::SetSpeed(0.f);
+		CameraMode = EFlightCamera::Chase;
+		bChaseInit = false;
+		bHudVisible = S.Kind != FFlightBench::EKind::View;
+		if (S.Kind == FFlightBench::EKind::View)
+		{
+			FShot Shot;
+			if (ParseShot(S.View, Shot)) { Shots.Add(Shot); ShotIndex = 0; PlaceShot(Shot); }
+		}
+		else if (S.Kind == FFlightBench::EKind::Flight)
+		{
+			Bench->PlanRoute([this](const FVector2D& P) { return -QueryGround(FVector(P.X, P.Y, -900.0)).GroundDown; });
+			Model.ResetAirborne(FVector(0, 0, -900.0), 0.f, 60.f);
+			Model.Controls = FFlightControls();
+			Model.Controls.Throttle = 0.7f;
+			Bench->PlaceOnRoute(Model);
+			SyncTransform();
+		}
+		else
+		{
+			FVector Ned(S.Place.X, S.Place.Y, -500.0);
+			Ned.Z = QueryGround(Ned).GroundDown;
+			Model.ResetOnRunway(Ned, S.Heading);
+			Shifter.Reset();
+			SyncTransform();
+		}
+	}
+	if (S.Kind == FFlightBench::EKind::View) { AnimateParts(Dt); return false; }
+	if (S.Kind == FFlightBench::EKind::Jeep)
+	{
+		Input.Throttle = Model.SpeedKmh() > 45.f ? 0.f : 0.6f;
+		Input.Brake = Input.BrakeLeft = Input.BrakeRight = 0.f;
+		Input.Roll = 0.35f * FMath::Sin(Bench->Time() * 0.9f);
+		DriveJeep(Dt);
+		Bench->WayM += Model.VelBody.Size() * Dt;
+	}
+	return true;
+}

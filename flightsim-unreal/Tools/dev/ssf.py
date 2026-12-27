@@ -7,6 +7,7 @@
     python Tools/dev/ssf.py compile                                                           # C++ (editor target)
     python Tools/dev/ssf.py run -- <game arguments>                                           # the game from the editor build
     python Tools/dev/ssf.py perf --gfx 0 --dx11                                               # frame times, alone on the PC
+    python Tools/dev/ssf.py bench [--pkg Build/PackageBench/Windows] [--only jeep]            # the laptop's benchmark (Benchmark.bat)
     python Tools/dev/ssf.py package | sheet <folder> | status | stop | timings
 
 Set SSF_AGENT=<name> (or --agent) so that the timings show who waited for what.
@@ -24,6 +25,7 @@ import json
 import msvcrt
 import os
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -417,9 +419,19 @@ def cmd_package(a):
         log = os.path.join(WORK, "package.log")
         with open(log, "w") as f:
             rc = subprocess.run([os.path.join(UE, r"Engine\Build\BatchFiles\RunUAT.bat"), "BuildCookRun", f"-project={UPROJECT}", "-noP4", "-unattended", "-utf8output", "-platform=Win64",
-                                 f"-clientconfig={a.config}", "-build", "-cook", "-stage", "-pak", "-iostore", "-archive", f"-archivedirectory={out}"] + (["-iterate"] if a.iterate else []),
+                                 f"-clientconfig={a.config}", "-build", "-cook", "-stage", "-pak", "-iostore", "-archive", f"-archivedirectory={out}",
+                                 "-applocaldirectory=" + os.path.join(UE, r"Engine\Binaries\ThirdParty\AppLocalDependencies")] + (["-iterate"] if a.iterate else []),
                                 stdout=f, stderr=f, creationflags=NOWIN).returncode
         print("[ssf] package", "ok" if rc == 0 else "FAILED, see " + log)
+        if rc == 0:      # what belongs next to SpeedSeatFlight.exe
+            for name in ("Start-FlightSim.bat", "Benchmark.bat", "CREDITS.md"):
+                shutil.copy2(os.path.join(PROJECT, name), os.path.join(out, "Windows"))
+            theirs, ours = os.path.join(out, "Windows", "NOTICES.txt"), open(os.path.join(PROJECT, "NOTICES.txt"), encoding="utf-8").read()
+            text = open(theirs, encoding="utf-8").read() if os.path.exists(theirs) else ""      # Unreal's own part
+            if ours not in text:
+                open(theirs, "w", encoding="utf-8").write(text + ours)
+            for f in glob.glob(os.path.join(out, "Windows", "**", "*.pdb"), recursive=True) + glob.glob(os.path.join(out, "Windows", "Manifest_*.txt")):
+                os.remove(f)
         return rc
     return job("package", "package", go, alone=True)
 
@@ -428,6 +440,20 @@ def cmd_run(a):
     log = os.path.join(WORK, f"run_{AGENT}.log")
     rc = job("run " + " ".join(a.extra)[:60], "run", lambda: start_game(a, a.extra, log, a.limit), a.alone)
     print("[ssf] exit", rc, "log:", log)
+    return rc
+
+
+def cmd_bench(a):
+    """what Benchmark.bat does on the laptop, here without a window"""
+    out = os.path.abspath(a.out)
+    os.makedirs(out, exist_ok=True)
+    result = os.path.join(out, "Benchmark-Ergebnis.txt")
+    with contextlib.suppress(OSError):
+        os.remove(result)
+    a.dx11 = not a.dx12
+    extra = ["-bench", f"-benchfile={result}"] + ([f"-benchonly={a.only}"] if a.only else []) + a.extra
+    rc = job(f"bench gfx{a.gfx}{' ' + a.only if a.only else ''}", "perf", lambda: start_game(a, extra, os.path.join(out, "bench.log"), 1200), True)
+    print(open(result, encoding="utf-8-sig").read() if os.path.exists(result) else "[ssf] no result")
     return rc
 
 
@@ -481,6 +507,11 @@ def main():
     q = add("run", cmd_run, True)
     q.add_argument("--alone", action="store_true")
     q.add_argument("--limit", type=int, default=900)
+    q = add("bench", cmd_bench, True)
+    q.set_defaults(gfx=0)
+    q.add_argument("--dx12", action="store_true")
+    q.add_argument("--only", help="parts of scene names, joined with +: jeep+dorf")
+    q.add_argument("--out", default=os.path.join(WORK, "perf", "bench"))
     q = add("stage", cmd_stage)
     q.add_argument("scene")
     q.add_argument("extra", nargs="*", help="NAME=value for the scene script")
@@ -510,7 +541,7 @@ def main():
     if "--" in argv:                      # everything behind -- goes to the game
         argv, game = argv[:argv.index("--")], argv[argv.index("--") + 1:]
     a = p.parse_args(argv)
-    if a.cmd in ("shots", "perf", "run"):
+    if a.cmd in ("shots", "perf", "run", "bench"):
         a.extra = game
     AGENT = getattr(a, "agent", None) or AGENT
     os.environ["SSF_AGENT"] = AGENT

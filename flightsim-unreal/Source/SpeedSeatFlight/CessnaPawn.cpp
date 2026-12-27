@@ -26,6 +26,7 @@
 #include "FlightEggs.h"
 #include "FlightLife.h"
 #include "FlightHUD.h"
+#include "FlightBench.h"
 #include "FlightGameMode.h"
 #include "AudioMixerBlueprintLibrary.h"
 #include "Camera/PlayerCameraManager.h"
@@ -197,8 +198,16 @@ void ACessnaPawn::BeginPlay()
 	if (bRemote) { StartRemote(); return; }
 	Input.Load();
 	LoadEyeHeight();
-	Telemetry = MakeUnique<FSpeedSeatTelemetry>();
-	Telemetry->Jet = Model.Jet();
+	if (FFlightBench::Active())
+	{
+		Bench = MakeUnique<FFlightBench>();
+		Bench->LevelLoaded = FFlightBench::ProcessAge();
+	}
+	else
+	{
+		Telemetry = MakeUnique<FSpeedSeatTelemetry>();
+		Telemetry->Jet = Model.Jet();
+	}
 	Model.GroundQuery = [this](const FVector& Ned) { return QueryGround(Ned); };
 	Model.ObstacleQuery = [this](const FVector& A, const FVector& B, const FVector& V, float R, FObstacleHit& Hit) { return Obstacles.Query(A, B, V, R, Hit); };
 	Model.BallQuery = [this](const FVector& P, const FVector& V, float R, FObstacleHit& Hit) { return HitBall(P, V, R, Hit); };
@@ -249,25 +258,8 @@ void ACessnaPawn::BeginPlay()
 		{
 			L.TrimStartAndEndInline();
 			if (L.IsEmpty() || L.StartsWith(TEXT("#"))) continue;
-			TArray<FString> P;
-			L.ParseIntoArray(P, TEXT(","));
-			if (P.Num() < 7) continue;
 			FShot S;
-			S.Name = P[0].TrimStartAndEnd();
-			// name, cam north m, cam east m, cam alt m, yaw, pitch, fov [, plane north, plane east, plane alt, heading, bank, plane pitch, eye height cm]
-			S.CamUe = FVector(FCString::Atof(*P[1]), FCString::Atof(*P[2]), FCString::Atof(*P[3])) * 100.f;
-			S.CamRot = FRotator(FCString::Atof(*P[5]), FCString::Atof(*P[4]), 0.f);
-			S.Fov = FCString::Atof(*P[6]);
-			if (P.Num() >= 11)
-			{
-				S.bPlane = true;
-				S.PlaneNed = FVector(FCString::Atof(*P[7]), FCString::Atof(*P[8]), -FCString::Atof(*P[9]));
-				S.PlaneHeading = FCString::Atof(*P[10]);
-				S.PlaneBank = P.Num() >= 12 ? FCString::Atof(*P[11]) : 0.f;
-				S.PlanePitch = P.Num() >= 13 ? FCString::Atof(*P[12]) : 0.f;
-				S.EyeHeight = P.Num() >= 14 ? FCString::Atof(*P[13]) : 0.f;
-			}
-			Shots.Add(S);
+			if (ParseShot(L, S)) Shots.Add(S);
 		}
 		ShotIndex = Shots.Num() ? 0 : -1;
 		bHudVisible = false;
@@ -275,7 +267,7 @@ void ACessnaPawn::BeginPlay()
 	{
 		// aircraft: -aircraft=<key from Craft.h>, else the choice from the menu (photo, demo and tour runs: the Cessna)
 		FString Craft;
-		if (!FParse::Value(Cmd, TEXT("aircraft="), Craft) && !bDemo && !bTour && ShotIndex < 0)
+		if (!FParse::Value(Cmd, TEXT("aircraft="), Craft) && !Bench && !bDemo && !bTour && ShotIndex < 0)
 		{
 			FConfigFile Cfg;
 			Cfg.Read(FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("settings.ini")));
@@ -331,11 +323,34 @@ void ACessnaPawn::BeginPlay()
 	PrevTrim = Model.Controls.Trim;
 	{
 		const TCHAR* Cl = FCommandLine::Get();
-		bStartScreen = !bDemo && !bTour && !bMenuShots && ShotIndex < 0 && !FParse::Param(Cl, TEXT("nomenu"))
+		bStartScreen = !Bench && !bDemo && !bTour && !bMenuShots && ShotIndex < 0 && !FParse::Param(Cl, TEXT("nomenu"))
 			&& !FParse::Param(Cl, TEXT("airborne")) && !FString(Cl).Contains(TEXT("-start=")) && !bAutopilot;
-		if (!bDemo && !bTour && !bMenuShots && !bJeepCheck && ShotIndex < 0 && !FParse::Param(Cl, TEXT("nonet"))) Net = MakeUnique<FFlightNet>(*this);
+		if (!bDemo && !bTour && !bMenuShots && !bJeepCheck && !Bench && ShotIndex < 0 && !FParse::Param(Cl, TEXT("nonet"))) Net = MakeUnique<FFlightNet>(*this);
 		FParse::Value(Cl, TEXT("netcheck="), NetCheck, false);
 	}
+	if (Bench) Bench->Started = FFlightBench::ProcessAge();
+}
+
+bool ACessnaPawn::ParseShot(const FString& L, FShot& S)
+{
+	TArray<FString> P;
+	L.ParseIntoArray(P, TEXT(","));
+	if (P.Num() < 7) return false;
+	S.Name = P[0].TrimStartAndEnd();
+	// name, cam north m, cam east m, cam alt m, yaw, pitch, fov [, plane north, plane east, plane alt, heading, bank, plane pitch, eye height cm]
+	S.CamUe = FVector(FCString::Atof(*P[1]), FCString::Atof(*P[2]), FCString::Atof(*P[3])) * 100.f;
+	S.CamRot = FRotator(FCString::Atof(*P[5]), FCString::Atof(*P[4]), 0.f);
+	S.Fov = FCString::Atof(*P[6]);
+	if (P.Num() >= 11)
+	{
+		S.bPlane = true;
+		S.PlaneNed = FVector(FCString::Atof(*P[7]), FCString::Atof(*P[8]), -FCString::Atof(*P[9]));
+		S.PlaneHeading = FCString::Atof(*P[10]);
+		S.PlaneBank = P.Num() >= 12 ? FCString::Atof(*P[11]) : 0.f;
+		S.PlanePitch = P.Num() >= 13 ? FCString::Atof(*P[12]) : 0.f;
+		S.EyeHeight = P.Num() >= 14 ? FCString::Atof(*P[13]) : 0.f;
+	}
+	return true;
 }
 
 void ACessnaPawn::FindRunwayStart()
@@ -1075,6 +1090,7 @@ void ACessnaPawn::Tick(float DeltaSeconds)
 		}
 		const int32 WasDamaged = Model.Damage.Changes;
 		Model.Step(Dt);
+		if (Bench && !Model.IsJeep()) Bench->PlaceOnRoute(Model);
 		if (!Model.bJet && Model.Damage.Changes != WasDamaged)
 		{
 			FString Lost;
@@ -1104,7 +1120,7 @@ void ACessnaPawn::Tick(float DeltaSeconds)
 		AnimateParts(Dt);
 
 		// Mouse look (cockpit) / orbit.
-		if (Pc)
+		if (Pc && !Bench)
 		{
 			float Mx = 0, My = 0;
 			Pc->GetInputMouseDelta(Mx, My);
@@ -1389,6 +1405,37 @@ void ACessnaPawn::AnimateParts(float Dt)
 	RotatePart(Prop, PropellerAxis, PropAngle);
 }
 
+void ACessnaPawn::PlaceShot(const FShot& S)
+{
+	// "name@18.5": time of day for this shot
+	FString Base, HourStr;
+	if (S.Name.Split(TEXT("@"), &Base, &HourStr)) { AFlightDayNight::SetHour(FCString::Atof(*HourStr)); AFlightDayNight::SetSpeed(0.f); }
+	else AFlightDayNight::SetHour(11.f);
+	if (S.bPlane)
+	{
+		Model.ResetAirborne(S.PlaneNed, S.PlaneHeading, 50.f);
+		if (!Model.IsJeep()) Model.Attitude = FQuat(FVector(0, 0, 1), FMath::DegreesToRadians(S.PlaneHeading)) * FQuat(FVector(0, 1, 0), FMath::DegreesToRadians(S.PlanePitch)) * FQuat(FVector(1, 0, 0), FMath::DegreesToRadians(S.PlaneBank));
+		Model.EngineRpm = 2400.f;
+		if (Model.bJet)
+		{
+			// photo names set the scene: _ab = afterburner, _gear = landing gear down, _brake = airbrake
+			Model.AlphaDeg = 4.f;
+			Model.IasMs = 180.f;
+			Model.EngineRpm = 96.f;
+			Model.Spool = 0.9f;
+			Model.Afterburner = S.Name.Contains(TEXT("_ab")) ? 1.f : 0.f;
+			Model.GearActual = S.Name.Contains(TEXT("_gear")) ? 1.f : 0.f;
+			Model.AirbrakeActual = S.Name.Contains(TEXT("_brake")) ? 1.f : 0.f;
+		}
+		SyncTransform();
+		SetActorHiddenInGame(false);
+	}
+	else
+	{
+		SetActorHiddenInGame(true);
+	}
+}
+
 void ACessnaPawn::UpdateShots(float Dt)
 {
 	if (GShaderCompilingManager && GShaderCompilingManager->GetNumRemainingJobs() > 0)
@@ -1399,33 +1446,7 @@ void ACessnaPawn::UpdateShots(float Dt)
 	FShot& S = Shots[ShotIndex];
 	if (ShotTimer == 0.f)
 	{
-		// "name@18.5": time of day for this shot
-		FString Base, HourStr;
-		if (S.Name.Split(TEXT("@"), &Base, &HourStr)) { AFlightDayNight::SetHour(FCString::Atof(*HourStr)); AFlightDayNight::SetSpeed(0.f); }
-		else AFlightDayNight::SetHour(11.f);
-		if (S.bPlane)
-		{
-			Model.ResetAirborne(S.PlaneNed, S.PlaneHeading, 50.f);
-			if (!Model.IsJeep()) Model.Attitude = FQuat(FVector(0, 0, 1), FMath::DegreesToRadians(S.PlaneHeading)) * FQuat(FVector(0, 1, 0), FMath::DegreesToRadians(S.PlanePitch)) * FQuat(FVector(1, 0, 0), FMath::DegreesToRadians(S.PlaneBank));
-			Model.EngineRpm = 2400.f;
-			if (Model.bJet)
-			{
-				// photo names set the scene: _ab = afterburner, _gear = landing gear down, _brake = airbrake
-				Model.AlphaDeg = 4.f;
-				Model.IasMs = 180.f;
-				Model.EngineRpm = 96.f;
-				Model.Spool = 0.9f;
-				Model.Afterburner = S.Name.Contains(TEXT("_ab")) ? 1.f : 0.f;
-				Model.GearActual = S.Name.Contains(TEXT("_gear")) ? 1.f : 0.f;
-				Model.AirbrakeActual = S.Name.Contains(TEXT("_brake")) ? 1.f : 0.f;
-			}
-			SyncTransform();
-			SetActorHiddenInGame(false);
-		}
-		else
-		{
-			SetActorHiddenInGame(true);
-		}
+		PlaceShot(S);
 	}
 	AnimateParts(Dt);
 	ShotTimer += Dt;

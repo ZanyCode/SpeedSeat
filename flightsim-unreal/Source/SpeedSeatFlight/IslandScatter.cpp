@@ -33,6 +33,8 @@ namespace
 	}
 }
 
+double AIslandScatter::LastBuildSeconds = 0;
+
 AIslandScatter::AIslandScatter()
 {
 	PrimaryActorTick.bCanEverTick = true;
@@ -254,6 +256,7 @@ void AIslandScatter::Rebuild()
 		UE_LOG(LogTemp, Log, TEXT("IslandScatter: layer %s: %d"), *Layer.Name, LayerCount);
 	}
 	FFlightObstacles::PlantsChanged();
+	LastBuildSeconds = FPlatformTime::Seconds() - T0;
 	UE_LOG(LogTemp, Display, TEXT("IslandScatter: %d instances (foliage quality %d, density %.2f, cull %.2f, %d only near, near cull %.2f, %.2f s)"), Total, BuiltQuality, Density, CullScale, NearTotal, NearCull,
 		FPlatformTime::Seconds() - T0);
 }

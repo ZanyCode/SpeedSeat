@@ -68,6 +68,8 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Scatter") bool bFollowPreset = true;
 
 	UFUNCTION(BlueprintCallable, Category = "Scatter") void Rebuild();
+	/** How long the last Rebuild took (for FlightBench). */
+	static double LastBuildSeconds;
 	/** Zone weight 0..1 at a world position (cm). */
 	float SampleZone(int32 Map, int32 Channel, const FVector& PosUe) const;
 

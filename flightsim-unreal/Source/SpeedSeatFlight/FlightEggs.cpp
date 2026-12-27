@@ -1,6 +1,7 @@
 #include "FlightEggs.h"
 
 #include "CessnaPawn.h"
+#include "FlightBench.h"
 #include "EngineUtils.h"
 #include "FlightDayNight.h"
 #include "Kismet/GameplayStatics.h"
@@ -89,6 +90,7 @@ void AFlightEggs::BeginPlay()
 
 void AFlightEggs::Save() const
 {
+	if (FFlightBench::Active()) return;
 	FConfigFile C;
 	C.Read(EggSettingsPath());
 	TArray<FString> Ids;
