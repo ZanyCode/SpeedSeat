@@ -3244,8 +3244,9 @@ def make_water_material(G):
     return m_water
 
 
-def cessna_surface(path, colour=None, normal=None, orm=None, rough=0.5, metal=0.0, spec=0.5, gain=1.0, flat=1.0, coat=False, glow=0.0, own=0.0):
-    """Cessna: picture x vertex colour (tint and baked occlusion); orm = occlusion, roughness, metal, or glow, roughness, metal with glow > 0"""
+def cessna_surface(path, colour=None, normal=None, orm=None, rough=0.5, metal=0.0, spec=0.5, gain=1.0, flat=1.0, coat=False, glow=0.0, own=0.0, dark=1.0, pool=0.0):
+    """Cessna: picture x vertex colour (tint and baked occlusion); orm = occlusion, roughness, metal, or glow, roughness, light of the post lamps with glow > 0.
+    dark: share of moon and sky light that the cabin keeps at night, pool: strength of the post lamps"""
     P = unreal.MaterialProperty
     m = new_material(path)
     vc = expr(m, unreal.MaterialExpressionVertexColor, -900, 0)
@@ -3254,6 +3255,10 @@ def cessna_surface(path, colour=None, normal=None, orm=None, rough=0.5, metal=0.
     s = sample(m, colour, None, -900, 250) if colour else None
     if s:
         base = op(m, mul, base, s, -400, 100, "", "RGB")
+    day_base = base
+    if dark < 1:
+        keep = day_factor(m, -700, -250, dark)
+        base = op(m, mul, base, keep, -350, -50)
     out(m, base, P.MP_BASE_COLOR)
     if normal:
         n = sample(m, normal, None, -900, 500, normal=True)
@@ -3263,22 +3268,25 @@ def cessna_surface(path, colour=None, normal=None, orm=None, rough=0.5, metal=0.
     if orm:
         o = sample(m, orm, None, -900, 800, linear=True)
         out(m, o, P.MP_ROUGHNESS, "G")
-        out(m, o, P.MP_METALLIC, "B")
+        out(m, const(m, 0.0, -300, 360) if glow > 0 else o, P.MP_METALLIC, "" if glow > 0 else "B")
         if glow > 0:
             e = op(m, mul, s, o, -400, 700, "RGB", "R")
-            out(m, op(m, mul, e, op(m, mul, const(m, glow, -600, 900), day_factor(m, -600, 1000, 0.30), -400, 900), -200, 800), P.MP_EMISSIVE_COLOR)
+            e = op(m, mul, e, op(m, mul, const(m, glow, -600, 900), day_factor(m, -600, 1000, 0.75), -400, 900), -200, 800)
+            lamps = op(m, unreal.MaterialExpressionSubtract, const(m, 1.0, -600, 1200), day_factor(m, -600, 1300, 0.0), -400, 1200)
+            lit = op(m, mul, op(m, mul, day_base, o, -400, 1100, "", "B"), op(m, mul, const(m, (pool, pool * 0.44, pool * 0.16), -600, 1450), lamps, -300, 1300), -200, 1150)
+            out(m, op(m, unreal.MaterialExpressionAdd, e, lit, -80, 900), P.MP_EMISSIVE_COLOR)
         else:
             out(m, o, P.MP_AMBIENT_OCCLUSION, "R")
     else:
         out(m, const(m, rough, -300, 300), P.MP_ROUGHNESS)
         out(m, const(m, metal, -300, 360), P.MP_METALLIC)
-    out(m, const(m, spec, -300, 420), P.MP_SPECULAR)
+    out(m, op(m, mul, const(m, spec, -500, 420), keep, -300, 420) if dark < 1 else const(m, spec, -300, 420), P.MP_SPECULAR)
     if coat:
         # no varnish on faces that look down: the mirrored sea came out as speckles under the wing
         m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_CLEAR_COAT)
         up = smoothstep(m, mask(m, expr(m, unreal.MaterialExpressionVertexNormalWS, -900, 1100), "b", -700, 1100), -0.55, -0.10, -500, 1100)
         out(m, up, P.MP_CUSTOM_DATA0)
-        out(m, const(m, 0.10, -300, 1200), P.MP_CUSTOM_DATA1)
+        out(m, const(m, 0.05, -300, 1200), P.MP_CUSTOM_DATA1)
         r = expr(m, unreal.MaterialExpressionComponentMask, -500, 850)
         for ch in "rgba":
             r.set_editor_property(ch, ch == "g")
@@ -3287,7 +3295,7 @@ def cessna_surface(path, colour=None, normal=None, orm=None, rough=0.5, metal=0.
         # the light from below comes from sunlit sand, also under water, and dyed the undersides yellow
         out(m, op(m, mul, base, lerp(m, const(m, (0.80, 0.90, 1.10), -500, 1250), const(m, (1.0, 1.0, 1.0), -500, 1320), up, -300, 1250), -150, 60), P.MP_BASE_COLOR)
     if own > 0:                       # small lamps in the instruments: only seen at night
-        out(m, op(m, mul, base, op(m, mul, const(m, own, -600, 900), day_factor(m, -600, 1000, 0.8), -400, 900), -200, 800), P.MP_EMISSIVE_COLOR)
+        out(m, op(m, mul, day_base, op(m, mul, const(m, (own, own * 0.80, own * 0.62), -600, 900), day_factor(m, -600, 1000, 0.55), -400, 900), -200, 800), P.MP_EMISSIVE_COLOR)
     finish(m)
     return m
 
@@ -3339,11 +3347,12 @@ float2 uv = float2(L.y + L.x * 0.8, L.z - L.x * 0.35) / 60.0;
 float w = Texture2DSample(W, WSampler, uv).r;
 float far = smoothstep(180.0, 320.0, D);
 float sun = saturate(dot(-v, S));
-float refl = lerp(F * 0.55 + 0.008, saturate(F * 0.80 - 0.015), far);
-float glint = pow(saturate(dot(R, S)), 900.0) * 2.5 * far;
-float haze = w * (0.012 + 0.35 * pow(sun, 10.0)) * (1.0 - far) + w * 0.010 * far;
-float a = saturate(lerp(0.02, 0.15, far) + refl + haze);
-float3 e = (env * refl * 1.25 + K.rgb * (haze * 1.6 + glint)) * day;
+float refl = lerp(F * 0.80 + 0.014, saturate(F * 0.80 - 0.015), far);
+float glint = pow(saturate(dot(R, S)), 900.0) * 1.1 * far;
+float haze = w * (0.030 + 0.35 * pow(sun, 10.0)) * (1.0 - far) + w * 0.010 * far;
+float dash = smoothstep(78.0, 100.0, L.x) * smoothstep(120.0, 66.0, L.z) * (1.0 - far);      // the sunlit glareshield mirrored in the windscreen
+float a = saturate(lerp(0.02, 0.15, far) + refl + haze + dash * 0.05);
+float3 e = (env * refl * 1.25 + K.rgb * (haze * 1.6 + glint + dash * 0.040)) * day;
 return float4(e / max(a, 0.01), a);""",
              {"V": expr(m, unreal.MaterialExpressionCameraVectorWS, -1000, 0), "N": expr(m, unreal.MaterialExpressionVertexNormalWS, -1000, 100),
               "L": expr(m, unreal.MaterialExpressionLocalPosition, -1000, 200), "D": expr(m, unreal.MaterialExpressionPixelDepth, -1000, 300),
@@ -3409,7 +3418,7 @@ def stage_cessna(G):
         "M_Livery": cessna_surface(f"{mats}/M_CessnaLivery", pic("T_Cessna_Livery"), pic("T_Cessna_Livery_N", normal=True), pic("T_Cessna_Livery_ORM", srgb=False), coat=True),
         "M_Parts": cessna_surface(f"{mats}/M_CessnaParts", rough=0.55, spec=0.4),
         "M_Prop": cessna_surface(f"{mats}/M_CessnaProp", rough=0.4),
-        "M_Metal": simple_material(f"{mats}/M_CessnaMetal", (0.56, 0.56, 0.57), 0.32, metal=1.0),
+        "M_Metal": cessna_surface(f"{mats}/M_CessnaMetal", rough=0.32, metal=1.0, gain=0.56, dark=0.25),
         "M_Glass": glass,
         "M_NavRed": emissive_material(f"{mats}/M_NavRed", (1.0, 0.05, 0.03), 0.6, True),
         "M_NavGreen": emissive_material(f"{mats}/M_NavGreen", (0.05, 1.0, 0.25), 0.6, True),
@@ -3417,13 +3426,13 @@ def stage_cessna(G):
         "M_Beacon": flash_material(f"{mats}/M_Beacon", (1.0, 0.06, 0.02), 40.0, 1.1, 0.12),
         "M_Strobe": flash_material(f"{mats}/M_Strobe", (1.0, 1.0, 1.0), 90.0, 1.4, 0.05, 0.5),
         "M_PropDisc": cessna_prop_blur(f"{mats}/M_CessnaPropBlur", pic("T_Cessna_PropBlur")),
-        "M_PanelFace": cessna_surface(f"{mats}/M_CessnaPanel", pic("T_Panel"), orm=pic("T_Panel_ORM", srgb=False), glow=2.5),
-        "M_Plastic": cessna_surface(f"{mats}/M_CessnaPlastic", rough=0.52, spec=0.45, flat=0.6, **cab("Plastic")),
-        "M_Leather": cessna_surface(f"{mats}/M_CessnaLeather", rough=0.50, spec=0.45, **cab("Leather")),
-        "M_Carpet": cessna_surface(f"{mats}/M_CessnaCarpet", rough=0.95, spec=0.2, **cab("Carpet")),
-        "M_Fabric": cessna_surface(f"{mats}/M_CessnaFabric", rough=0.95, spec=0.2, **cab("Fabric")),
-        "M_GaugeDisc": cessna_surface(f"{mats}/M_CessnaGaugeDisc", pic("T_Gauges"), rough=0.6, own=0.30),
-        "M_Needle": cessna_surface(f"{mats}/M_CessnaNeedle", rough=0.5, gain=0.84, own=0.30),
+        "M_PanelFace": cessna_surface(f"{mats}/M_CessnaPanel", pic("T_Panel"), orm=pic("T_Panel_ORM", srgb=False), glow=2.5, dark=0.35, pool=1.3),
+        "M_Plastic": cessna_surface(f"{mats}/M_CessnaPlastic", rough=0.52, spec=0.45, flat=0.6, dark=0.20, **cab("Plastic")),
+        "M_Leather": cessna_surface(f"{mats}/M_CessnaLeather", rough=0.50, spec=0.45, dark=0.20, **cab("Leather")),
+        "M_Carpet": cessna_surface(f"{mats}/M_CessnaCarpet", rough=0.95, spec=0.2, dark=0.20, **cab("Carpet")),
+        "M_Fabric": cessna_surface(f"{mats}/M_CessnaFabric", rough=0.95, spec=0.2, dark=0.20, **cab("Fabric")),
+        "M_GaugeDisc": cessna_surface(f"{mats}/M_CessnaGaugeDisc", pic("T_Gauges"), rough=0.6, own=0.30, dark=0.35),
+        "M_Needle": cessna_surface(f"{mats}/M_CessnaNeedle", rough=0.5, gain=0.84, own=0.30, dark=0.35),
         "M_GaugeGlass": cessna_gauge_glass(f"{mats}/M_CessnaGaugeGlass"),
         "M_Display": cessna_display(f"{mats}/M_CessnaDisplay"),
         "M_Pilot": cessna_surface(f"{mats}/M_CessnaPilot", rough=0.8, spec=0.3),
