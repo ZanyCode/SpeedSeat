@@ -35,7 +35,7 @@ for m in list(bpy.data.meshes):
     bpy.data.meshes.remove(m)
 
 # name: number of models (3 = with two reduced ones, 1 = flat things that need none)
-MODELS = {build_houses: "house_small house_cottage house_stilt house_two house_block house_colonial shed hut_fisher shop church market distillery hotel school warehouse gas_station beach_bar",
+MODELS = {build_houses: "house_small house_cottage house_stilt house_two house_block house_colonial annex shed hut_fisher shop church market distillery hotel school warehouse gas_station beach_bar",
           build_airfield: "hangar hangar_small terminal tower fuel_station fuel_truck windsock papi runway_light flood_mast container cones ground_gear paving SM_Cessna_Hulls",
           build_props: "boat_fishing trestles drift boat_dinghy boat_yacht pier pier_head car pickup water_tank fence_garden wall_garden fence lamp_post wire bench bin_barrel crate_stack laundry_line chicken kerb tree_ring well domino_table vendor net_heap"}
 FLAT = {"paving", "SM_Cessna_Hulls"}

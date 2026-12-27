@@ -108,6 +108,12 @@ if os.path.exists(_plan):
         dr.line([to_px(*p) for p in st["pts"]], fill=255, width=max(2, int(round((2 * st["half"] + 1.6) / px))))
     for st in vp["tracks"] + [vp["access_road"]]:
         dr.line([to_px(*p) for p in st], fill=255, width=max(1, int(round(3.4 / px))))
+    for ps_ in vp.get("yards", ()):                                   # trodden yards; where people and things stand no grass grows either
+        dr.polygon([to_px(*p) for p in ps_], fill=255)
+    for l_, r_ in ((vp["people"], 3.0), (vp["props"], 2.0)):
+        for q_ in l_:
+            cx_, cy_ = to_px(q_["x"], q_["y"])
+            dr.ellipse([cx_ - r_ / px, cy_ - r_ / px, cx_ + r_ / px, cy_ + r_ / px], fill=255)
     vl["fields"] = [f_ for f_ in vp["fields"] if f_["crop"] not in ("grass", "coco")]
 else:
     for lt in vl["lots"]:

@@ -176,18 +176,38 @@ class K:
             k = max(range(3), key=lambda i: size[i])
             g = tuple(1.0 if i == k else 0.0 for i in range(3))
             self.uo = (self.rnd.random(), self.rnd.random())
-        if self.lod == 0 and st.sl in ("concrete", "plaster", "block", "stone") and not skip and top and by[0] > 0.11 and by[2] < 9:
+        if self.lod == 0 and (st.sl in ("concrete", "plaster", "block", "stone")) and not skip and top and by[0] > 0.10 and by[2] < 9:
             e = min(0.022, by[0] * 0.12)                            # broken edges: they catch the light
             ring = lambda m, z: [(x0 + m, y0 + m + e, z), (x0 + m + e, y0 + m, z), (x1 - m - e, y0 + m, z), (x1 - m, y0 + m + e, z),      # noqa: E731
                                  (x1 - m, y1 - m - e, z), (x1 - m - e, y1 - m, z), (x0 + m + e, y1 - m, z), (x0 + m, y1 - m - e, z)]
             A, B_, C_ = ring(0, z0), ring(0, z1 - e), ring(e, z1)
             for i in range(8):
                 j = (i + 1) % 8
-                self.poly([A[i], A[j], B_[j], B_[i]], st, ao=ao)
+                self.poly([A[i], A[j], B_[j], B_[i]], st if i % 2 == 1 or st.sl != "smooth" else st.but(col=tuple(v * 0.70 + 0.02 for v in st.col), tint=0 if st.tint == 0 else st.tint), ao=ao, grain=g)      # edges worn by hands
                 self.poly([B_[i], B_[j], C_[j], C_[i]], st, ao=ao)
             self.poly(C_, st, ao=ao)
             if bottom:
                 self.poly(A[::-1], st, ao=ao)
+            return
+        if self.lod == 0 and st.sl in ("smooth", "wood") and not self.quiet and by[2] > 1.0 and 0.085 < by[0] and by[1] < 0.75:
+            m = max(range(3), key=lambda i: size[i])                # posts and beams: planed edges along their length, worn there
+            lo, hi, e = (x0, y0, z0), (x1, y1, z1), min(0.014, by[0] * 0.12)
+            u, v = (m + 1) % 3, (m + 2) % 3
+            worn = st.but(col=tuple(q * 0.62 + 0.03 for q in st.col)) if st.sl == "smooth" and st.tint == 0 else st
+
+            def at(a_, b_, w_):
+                q = [0.0, 0.0, 0.0]
+                q[u], q[v], q[m] = a_, b_, w_
+                return tuple(q)
+            r = [(lo[u] + e, lo[v]), (hi[u] - e, lo[v]), (hi[u], lo[v] + e), (hi[u], hi[v] - e), (hi[u] - e, hi[v]), (lo[u] + e, hi[v]), (lo[u], hi[v] - e), (lo[u], lo[v] + e)]
+            for i in range(8):
+                (a1, b1), (a2, b2) = r[i], r[(i + 1) % 8]
+                self.poly([at(a1, b1, lo[m]), at(a2, b2, lo[m]), at(a2, b2, hi[m]), at(a1, b1, hi[m])], worn if i % 2 else st, grain=g, ao=ao)
+            names = (("x-", "x+"), ("y-", "y+"), ("b", "t"))[m]
+            for w_, s, ring_ in ((lo[m], names[0], r[::-1]), (hi[m], names[1], r)):
+                if s not in skip and not (s == "t" and not top) and not (s == "b" and not bottom):
+                    self.poly([at(a1, b1, w_) for a1, b1 in ring_], st, grain=g, ao=ao)
+            self.uo = old
             return
         for s, f in d.items():
             if s in skip or (s == "t" and not top) or (s == "b" and not bottom):
@@ -280,9 +300,11 @@ class K:
             if up_.z < 0:
                 up_ = -up_
             old = self.uo
+            tilt = 0.0
             for r_ in range(rows):
+                tilt, was = self.rnd.uniform(-0.010, 0.022), tilt                 # no sheet lies quite like the next
                 t0, t1 = r_ / rows, (r_ + 1) / rows
-                lo = [a_.lerp(b_, t0) + up_, c_.lerp(d_, t0) + up_]
+                lo = [a_.lerp(b_, t0) + up_ * (1 + max(0, tilt) * 40), c_.lerp(d_, t0) + up_ * (1 + max(0, -tilt) * 40)]
                 self.uo = (old[0], self.rnd.random())
                 self.poly([lo[0], lo[1], c_.lerp(d_, t1), *([a_.lerp(b_, t1)] if len(pts) > 3 or t1 < 1 else [])], st)
                 self.poly([lo[0] - up_ * 1.6, lo[1] - up_ * 1.6, lo[1], lo[0]], st, ao=0.85)            # hardly darker: a black edge breaks into dashes from afar
@@ -396,11 +418,14 @@ class K:
                     elif self.lod == 1 and w > 0.7:
                         rect(u - 0.03, u + 0.03, c, e, trim, -r + 0.03)
             elif kind == "door":
+                was = self.uo                             # every door with its own flaked paint
+                self.uo = (was[0], self.rnd.random())
                 rect(a, b, c, e, o.get("leaf", DOOR), lift)
                 if self.lod == 0:
                     for q in ((a + 0.08, b - 0.08, c + 0.15, c + h * 0.42), (a + 0.08, b - 0.08, c + h * 0.5, c + h * 0.93)):
                         bar(q[0], q[1], q[2], q[3], -r, -r + 0.025, o.get("leaf", DOOR), ao=0.9)
                     bar(b - 0.13, b - 0.09, c + h * 0.44, c + h * 0.5, -r, -r + 0.07, METAL)
+                self.uo = was
             elif kind == "open":
                 rect(a, b, c, e, INSIDE, lift - (0.35 if self.lod < 2 else 0))
                 if self.lod < 2:                      # deeper than the wall: sides of the passage
@@ -773,7 +798,7 @@ class K:
         if self.lod < 2:
             self.cyl((x, y + w / 2, z), r * 0.58, r * 0.5, 0.012, hub, 12, axis="y")
             self.cyl((x, y - w / 2 - 0.012, z), r * 0.5, r * 0.58, 0.012, hub, 12, axis="y", cap=False, bottom=True)
-            if self.lod == 0 and r > 0.25:              # dark ring of slots and a hub cap
+            if self.lod == 0 and r > 0.16:              # dark ring of slots and a hub cap
                 for o, d in ((y + w / 2 + 0.010, 1), (y - w / 2 - 0.018, -1)):
                     self.cyl((x, o, z), r * 0.44, r * 0.42, 0.008, DARKM, 12, axis="y", bottom=True)
                     self.cyl((x, o + d * 0.006 - (0.012 if d < 0 else 0), z), r * 0.32, r * 0.26, 0.020, hub, 12, axis="y", bottom=True)

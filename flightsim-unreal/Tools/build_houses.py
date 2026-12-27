@@ -274,8 +274,8 @@ def house_block(k):
         m = 14
         for i in range(m):
             z = (ze + 0.2) * (i + 1) / m
-            k.box(x0 - 1.15, x0 - 0.05, y1 - 0.2 - (i + 1) * 0.27, y1 - 0.2 - i * 0.27, z - 0.5 if i > 2 else -0.3, z, CONC)
-            k.box(x0 - 1.27, x0 - 1.15, y1 - 0.2 - (i + 1) * 0.27, y1 - 0.2 - i * 0.27, z - 0.5 if i > 2 else -0.3, z + 0.22, PLAST)      # cheek wall of the stairs
+            k.box(x0 - 1.15, x0 - 0.05, y1 - 0.2 - (i + 1) * 0.27, y1 - 0.2 - i * 0.27, -0.3, z, CONC)
+            k.box(x0 - 1.27, x0 - 1.15, y1 - 0.2 - (i + 1) * 0.27, y1 - 0.2 - i * 0.27, -0.3, z + 0.22, PLAST)      # cheek wall of the stairs
     k.push(0, y1, 0, 90)
     k.ac(0, -1.2, 2.3)
     meter(k, 0, 3.1, 1.3, 3.2)
@@ -329,6 +329,20 @@ def house_colonial(k):
     k.push(0, y1, 0, 90)
     k.ac(0, 1.3, 3.95)
     meter(k, 0, 4.2, 1.4, 6.4)
+    k.pop()
+
+
+def annex(k):
+    """kitchen or room built on to the back wall later; the house stands on its +x side"""
+    k.push(0, 0, 0, 180)
+    x0, x1, y0, y1, z0, z1 = -1.25, 1.2, -1.85, 1.85, 2.42, 2.02
+    k.box(x0, x1 + 0.05, y0 - 0.05, y1 + 0.05, -0.6, 0.14, BLOCK)
+    k.body(x0, x1, y0, y1, 0.14, z1 - 0.04, BOARDW, {"x+": [W(0.9, 1.0, 0.8, 0.7)], "y+": [D(1.3, 0.14, 0.8)], "y-": [W(1.3, 1.0, 0.7, 0.7)]})
+    for y, s in ((y0, 1), (y1, -1)):
+        q = [(x0, y, z1 - 0.05), (x1, y, z1 - 0.05), (x1, y, z1 - 0.02), (x0, y, z0 - 0.03)]
+        k.poly(q if s > 0 else q[::-1], BOARDW)
+    k.lean(x0 - 0.02, x1 + 0.32, y0 - 0.25, y1 + 0.25, z0, z1 - 0.06, ZINC)
+    k.pipe([(-0.5, -0.7, 2.2), (-0.5, -0.7, 2.75)], 0.06, RUST, 8)
     k.pop()
 
 

@@ -382,7 +382,7 @@ def dressing(c, boxes):
                     o = abs(g.gauss(0.0, 0.16)) + 0.02
                     u, v = u + nx * o, v + ny * o
                     drop(g.choice(WALLS), h["x"] + u * co - v * si, h["y"] + u * si + v * co, 0.35, 0.95)
-                t += g.uniform(0.16, 0.48)
+                t += g.uniform(0.11, 0.32)
             t = g.uniform(0.6, 1.4)
             while t < L - 0.5:                                      # sand and earth washed against the wall
                 u, v = ax + (bx - ax) * t / L - nx * 0.02, ay + (by - ay) * t / L - ny * 0.02
@@ -400,7 +400,7 @@ def dressing(c, boxes):
         while t < L:
             o = g.gauss(0.0, 0.16) + (0.18 if f["m"] == "wall_garden" else 0.0) * g.choice((-1, 1))
             drop(g.choice(WALLS), ax + (bx - ax) * t / L - (by - ay) / L * o, ay + (by - ay) * t / L + (bx - ax) / L * o, off=0.05)
-            t += g.uniform(0.18, 0.55)
+            t += g.uniform(0.12, 0.36)
         for sd in (-1, 1):
             if g.random() < (0.8 if f["m"] == "wall_garden" else 0.45):
                 t = g.uniform(0.25, 0.75)
@@ -415,7 +415,7 @@ def dressing(c, boxes):
         for (ax, ay), (bx, by) in zip(pts[:-1], pts[1:]):
             L = max(0.05, math.hypot(bx - ax, by - ay))
             for sd in (-1, 1):
-                for _ in range(g.choice((0, 1, 1, 2, 2))):
+                for _ in range(g.choice((0, 1, 2, 3, 3))):
                     o = s["half"] + 0.12 + abs(g.gauss(0, 0.65))
                     drop(g.choice(EDGE), ax - (by - ay) / L * o * sd, ay + (bx - ax) / L * o * sd, 0.45, 0.95, 0.05)
     for name, x, y, z, s in P["trees"]:                             # leaves under the trees of the plaza
@@ -557,7 +557,8 @@ def harbour(c, x, y, to_bay):
             for m in range(3):
                 e = r.uniform(-0.6, 0.6)
                 px, py = q[0] + dx * (6.5 + m) - dy * e * 6, q[1] + dy * (6.5 + m) + dx * e * 6
-                person(r.choice(["person_stand", "person_woman"]), px, py, c.H(px, py) - 0.02, r.uniform(0, 360))
+                guest = r.choice(["person_stand", "person_woman"])
+                person("person_sweep" if m == 0 else guest, px, py, c.H(px, py) - 0.02, r.uniform(0, 360))
             break
     json.dump(beached, open(os.path.join(c.tools_out, "beached_boats.json"), "w"))
     c.log(f"harbour: pier at ({x:.0f}, {y:.0f}), {nb} boats at anchor, {len(beached)} on the beach, {people} people")

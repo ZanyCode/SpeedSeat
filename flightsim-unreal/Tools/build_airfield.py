@@ -169,7 +169,7 @@ def hangar(k):
             k.box(-7.75, -7.45, -8.05 + min(0, s * 0.42), -8.05 + max(0, s * 0.42), 0.98, 1.22, STEEL, bottom=True)
         for x in (-8, -3, 2, 7):                            # lamps under the roof
             for y in (-4.5, 4.5):
-                k.box(x - 0.7, x + 0.7, y - 0.12, y + 0.12, 5.35, 5.45, WHITE, bottom=True)
+                k.box(x - 0.7, x + 0.7, y - 0.12, y + 0.12, 5.35, 5.45, St("smooth", (0.10, 0.10, 0.10), dirt=False), bottom=True)
     # along the outside of the front
     drums(k, x1 + 0.65, 8.7, 0, (2, 0, 3))
     k.push(x1, 0, 0)
@@ -432,6 +432,10 @@ def ground_gear(k):
             for i in range(9):
                 k.beam((-0.65, s * 0.452, 0.545 + i * 0.04), (0.01, s * 0.452, 0.545 + i * 0.04), 0.022, 0.008, YEL)
             k.box(0.12, 0.26, s * 0.452 - 0.012, s * 0.452 + 0.012, 0.72, 0.75, chrome, bottom=True)              # latch
+            k.box(-0.30, -0.02, s * 0.446 - 0.003, s * 0.446 + 0.003, 0.925, 0.985, pale, bottom=True)          # plates with writing
+            k.box(0.44, 0.68, s * 0.446 - 0.003, s * 0.446 + 0.003, 0.70, 0.82, red, bottom=True)
+            for x, z in ((-0.6, 0.40), (0.5, 0.38), (-0.2, 0.41)):                                                   # chipped paint above the frame
+                k.box(x, x + 0.13, s * 0.443 - 0.003, s * 0.443 + 0.003, z, z + 0.035, St("rust", (0.45, 0.46, 0.46)), bottom=True)
             k.beam((0.35, s * 0.446, 0.40), (0.35, s * 0.446, 0.98), 0.012, 0.006, rub, up=(1, 0, 0))             # gap between the parts
             for x in (-0.72, 0.22):
                 k.box(x - 0.03, x + 0.03, s * 0.30 - 0.03, s * 0.30 + 0.03, 1.07, 1.13, chrome)                   # lifting eyes
@@ -444,8 +448,8 @@ def ground_gear(k):
         k.cyl((0.775, 0.25, 0.60), 0.05, 0.045, 0.05, rub, 10, axis="x")
         k.pipe([(-0.55, 0.20, 1.05), (-0.55, 0.20, 1.26), (-0.66, 0.20, 1.31)], 0.035, St("rust", (0.45, 0.46, 0.46)), 8)                   # exhaust
         for i in range(5):                              # cable rolled up at the back
-            ring = [(-0.83 - 0.03 * i, 0.24 * math.cos(q), 0.70 + 0.24 * math.sin(q)) for q in [j * math.pi / 6 for j in range(13)]]
-            k.pipe(ring, 0.017, rub, 5)
+            ring = [(-0.825 - 0.026 * i, (0.19 + 0.012 * (i % 3)) * math.cos(q), 0.70 - 0.02 * (i % 2) + (0.21 + 0.018 * (i * 2 % 3)) * math.sin(q)) for q in [j * math.pi / 10 for j in range(21)]]
+            k.pipe(ring, 0.015, rub, 5)
         k.pipe([(0.80, 0.25, 0.60), (0.98, 0.30, 0.36), (1.15, 0.55, 0.03), (1.6, 0.95, 0.025), (2.0, 0.70, 0.025), (2.15, 0.30, 0.025)], 0.022, rub, 6)
         k.chamfer(2.10, 2.30, 0.18, 0.32, 0.0, 0.10, rub, 0.02)
     for x in (-0.55, 0.50):
@@ -506,13 +510,13 @@ def paving(k):
     A0, A1, L0, L1 = -455.0, -205.0, 42.0, 106.0       # apron; the taxiway leaves it at y = 42 towards the runway (y = 14)
     T0, T1, E = -307.0, -293.0, 14.0
     arc = lambda cx, cy, a0, a1, n=8: [(cx + R * math.cos(math.radians(a0 + (a1 - a0) * i / n)), cy + R * math.sin(math.radians(a0 + (a1 - a0) * i / n))) for i in range(n + 1)]      # noqa: E731
-    out = [(A0, L0)] + arc(T0 - R, L0 - R, 90, 0) + arc(T0 - R, E + R, 0, -90) + arc(T1 + R, E + R, 270, 180) + arc(T1 + R, L0 - R, 180, 90) + [(A1, L0), (A1, L1)]
+    out = [(A0, L0)] + arc(T0 - R, L0 - R, 90, 0) + arc(T0 - R, E + R, 0, -72) + arc(T1 + R, E + R, 252, 180) + arc(T1 + R, L0 - R, 180, 90) + [(A1, L0), (A1, L1)]
     ways = [(-228.0, -216.0, 124.0), (-272.0, -252.0, 130.0)]                         # lead-ins to the hangars
     for w0, w1, l in ways:
         out += [(w1, L1), (w1, l), (w0, l), (w0, L1)]
     out += [(A0, L1)]
     parts = [[(A0, L0), (A1, L0), (A1, L1), (A0, L1)]] + [[(w0, L1), (w1, L1), (w1, l), (w0, l)] for w0, w1, l in ways]
-    neck = arc(T0 - R, L0 - R, 90, 0) + arc(T0 - R, E + R, 0, -90) + arc(T1 + R, E + R, 270, 180) + arc(T1 + R, L0 - R, 180, 90)
+    neck = arc(T0 - R, L0 - R, 90, 0) + arc(T0 - R, E + R, 0, -72) + arc(T1 + R, E + R, 252, 180) + arc(T1 + R, L0 - R, 180, 90)
     m = len(neck) // 2
     left, right = neck[:m], neck[m:][::-1]
     for (a, b), (c, d) in zip(zip(left[:-1], left[1:]), zip(right[:-1], right[1:])):
@@ -522,8 +526,8 @@ def paving(k):
         k.poly([(x, y, 0) for x, y in p], s, [(x, y) for x, y in p])
     for a, b in zip(out, out[1:] + out[:1]):
         L = math.dist(a, b)
-        n = ((b[1] - a[1]) / L * 1.1, (a[0] - b[0]) / L * 1.1)                        # the edge slopes down into the gravel
-        k.poly([(b[0], b[1], 0), (a[0], a[1], 0), (a[0] + n[0], a[1] + n[1], -0.3), (b[0] + n[0], b[1] + n[1], -0.3)], s, [(0, 0), (1, 0), (1, 1), (0, 1)])
+        n = ((b[1] - a[1]) / L * 0.45, (a[0] - b[0]) / L * 0.45)                        # the edge slopes down into the gravel
+        k.poly([(b[0], b[1], 0), (a[0], a[1], 0), (a[0] + n[0], a[1] + n[1], -0.3), (b[0] + n[0], b[1] + n[1], -0.3)], s, [b, a, a, b])
 
 
 def SM_Cessna_Hulls(k):

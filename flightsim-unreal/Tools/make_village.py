@@ -320,7 +320,8 @@ def person(name, x, y, yaw, z=None):
                    "c": [*rnd.choice(SKIN), *rnd.choice(SHIRT), *rnd.choice(PANTS)], "s": round(rnd.uniform(0.95, 1.05), 3)})
 
 
-LANES, hedges, yard_trees = [], [], []
+LANES, hedges, yard_trees, yard_shapes = [], [], [], []
+rv = random.Random(4)
 for yd in yards:
     h = yd["h"]
     f = footprint(h["m"])
@@ -339,6 +340,13 @@ for yd in yards:
                 a_, b_ = a0 + (a1 - a0) * t_ / 5, b0 + (b1 - b0) * t_ / 5
                 rim.append(to(*at((front + back) / 2 + (a_ - (front + back) / 2) * q_, b_ * q_)))
         dr.polygon(rim, fill=rnd.choice((120, 140, 160)))
+        yard_shapes.append([[round(v, 1) for v in at(a_, b_)] for a_, b_ in ((back, -wid), (front + 0.6, -wid), (front + 0.6, wid), (back, wid))])
+    if h["m"] in ("house_small", "house_cottage", "house_two", "house_block", "house_colonial") and rv.random() < 0.55:      # a kitchen or room built on later
+        fx_ = kit[h["m"]].get("foot") or f
+        q_ = at(fx_[0] - 1.22, rv.uniform(-1, 1) * max(0.0, (fx_[3] - fx_[1]) / 2 - 2.0))
+        if not hit(rect(*q_, h["yaw"], (-1.7, -2.1, 0.3, 2.1))) and street_dist(*q_)[0] > 5:
+            put("annex", *q_, h["yaw"], cols=h["c"], solid=False, sink=0.05)
+            solids.append(rect(*q_, h["yaw"], (-1.6, -2.1, 1.2, 2.1)))
     # trodden earth: round the house and from the door to the street
     dr.polygon([to(*at(a, b)) for a, b in ((f[0] - 1.6, -(f[3] + 1.2)), (f[2] + 1.0, -(f[3] + 1.0)), (f[2] + 1.2, -f[1] + 1.0), (f[0] - 1.8, -f[1] + 1.3))], fill=210)
     dr.line([to(*at(f[2], 0)), to(*at(front + 1.6, 0))], fill=255, width=4)
@@ -385,7 +393,7 @@ for yd in yards:
                             if len(run) > 2:
                                 hedges.append([round(v_, 2) for v_ in (*run[0], *run[-1])])
                             run = []
-        if rnd.random() < 0.14:
+        if rnd.random() < 0.26:
             put(rnd.choice(("car", "pickup")), *at(f[0] + 1.5, rnd.choice((-1, 1)) * (wid - 1.6)), h["yaw"] + rnd.choice((0, 180)) + rnd.uniform(-6, 6), cols=[*rnd.choice([(0.50, 0.49, 0.45), (0.33, 0.04, 0.03), (0.05, 0.13, 0.27), (0.42, 0.30, 0.10)])] + [0.5] * 6, sink=0.02)
         for _ in range(2):                                # beaten tracks between door, shed and street
             dr.line([to(*at(f[0] - 0.5, 0)), to(*at(rnd.uniform(back + 1, f[0] - 2), rnd.uniform(-wid + 2, wid - 2))), to(*at(rnd.uniform(back + 1, f[0]), rnd.choice((-1, 1)) * (wid - 1.2)))], fill=235, width=2)
@@ -399,7 +407,7 @@ for yd in yards:
                 break
     if rnd.random() < 0.36:
         put("water_tank", *at(f[0] - 1.6, rnd.choice((-1, 1)) * (f[3] - 0.9)), h["yaw"])
-    if rnd.random() < 0.42:
+    if rnd.random() < 0.62:
         put("laundry_line", *at(f[0] - rnd.uniform(3.2, 4.4), rnd.uniform(-2, 2)), h["yaw"] + rnd.uniform(-12, 12), cols=[*rnd.choice([(0.70, 0.69, 0.65), (0.38, 0.50, 0.58), (0.62, 0.40, 0.42)]), *rnd.choice(SHIRT), *rnd.choice(PANTS)])
     if rnd.random() < 0.45:
         put("bin_barrel", *at(rnd.uniform(f[0], 0), rnd.choice((-1, 1)) * (f[3] + 0.6)), rnd.uniform(0, 360))
@@ -742,7 +750,7 @@ wob = sum(ndimage.zoom(np.random.default_rng(s_).uniform(-1, 1, (n_, n_)).astype
 Ra = np.maximum(0, grav + 2.4 + 3.2 * np.clip((la + 104) / 6, 0, 1) + wob * np.clip((np.abs(la + 90) - 30) / 25, 0.16, 0.8))      # no ruler-straight edges in the grass
 road = [(-326, -147), (-326, -178), (-331, -205), (-345, -236), (-368, -268), (-396, -300), (-420, -335), (-436, -372), (-446, -425)]
 fr = lambda a, l: ((a - AO[0]) / AS * AN, (l - AO[1]) / AS * AN)      # noqa: E731
-Ga = sdf([(smooth(resample(road, 6), 1.5), 2.6), ([(-326, -148), (-279, -149.5)], 1.8)], (AN, AN), fr, AS / AN)
+Ga = sdf([(smooth(resample(road, 6), 1.5), 2.6)], (AN, AN), fr, AS / AN)
 W = Image.new("L", (AN, AN), 0)
 wd = ImageDraw.Draw(W)
 for pts_ in ([(-326, -150), (-380, -146), (-478, -134)], [(-478, -112), (-455, -100)]):
@@ -757,7 +765,7 @@ Rr = np.maximum(0, d + 0.7)
 Br = np.clip(1.15 - np.maximum(dy, 0) / 6.0, 0, 1) * np.clip(1.1 - np.maximum(dx, 0) / 40, 0, 1) * 0.62
 save("T_GroundRunway.png", Rr, np.full_like(Rr, 99), Br, np.zeros_like(Rr))
 
-plan = {"plaza": [PX, PY, PLAZA_R], "to_bay_deg": lay["to_bay_deg"], "streets": [{"pts": [[round(a, 1), round(b, 1)] for a, b in s["pts"]], "kind": s["kind"], "half": s["half"]} for s in streets],
+plan = {"yards": yard_shapes, "plaza": [PX, PY, PLAZA_R], "to_bay_deg": lay["to_bay_deg"], "streets": [{"pts": [[round(a, 1), round(b, 1)] for a, b in s["pts"]], "kind": s["kind"], "half": s["half"]} for s in streets],
         "tracks": [[[round(float(a), 1), round(float(b), 1)] for a, b in t] for t in tracks], "houses": houses, "props": props, "fences": fences, "people": people, "poles": poles, "wires": wires, "kerbs": kerbs,
         "trees": trees, "hedges": hedges, "lanes": [[[round(float(a), 1), round(float(b), 1)] for a, b in l_] for l_ in LANES], "fields": fields, "palm_belt": belt, "access_road": [[round(v, 1) for v in rp(*p)] for p in road],
         "maps": {"village": {"x": X0, "y": Y0, "size": SZ}, "airfield": {"along": AO[0], "lat": AO[1], "size": AS}, "runway": {"size": RS}}}
