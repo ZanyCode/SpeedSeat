@@ -21,15 +21,26 @@ MEL, EAL, AT = unreal.MaterialEditingLibrary, unreal.EditorAssetLibrary, unreal.
 P = unreal.MaterialProperty
 
 
-def _stamp(path, name):
-    """True when the file changed since the last import"""
-    s = os.path.join(ROOT, "Saved", "import_stamps", "landmarks_" + name + ".txt")
-    now = str(os.path.getmtime(path))
-    if os.path.exists(s) and open(s).read() == now:
-        return False
+def _stamp_file(name):
+    return os.path.join(ROOT, "Saved", "import_stamps", "landmarks_" + name + ".txt")
+
+
+def _fresh(name, now):
+    """True when the asset on disk was made from exactly this"""
+    s = _stamp_file(name)
+    return os.path.exists(s) and open(s).read() == now
+
+
+def _save(asset, name, now):
+    """remember the source only when the asset really reached the disk (another editor may hold the file: next time again)"""
+    s = _stamp_file(name)
     os.makedirs(os.path.dirname(s), exist_ok=True)
-    open(s, "w").write(now)
-    return True
+    if EAL.save_loaded_asset(asset, False):
+        open(s, "w").write(now)
+    else:
+        if os.path.exists(s):
+            os.remove(s)
+        B.log(f"landmarks: {name} could not be saved (another editor holds the file?), imported again next time")
 
 
 def texture(rel, kind, size):
@@ -38,10 +49,12 @@ def texture(rel, kind, size):
     full = f"{TEX}/{name}"
     if not os.path.exists(path):                 # a clone without the downloads uses the committed asset
         return unreal.load_asset(full)
-    if not EAL.does_asset_exist(full) or _stamp(path, name):
+    now = f"{os.path.getmtime(path)} {size} 2"
+    if not EAL.does_asset_exist(full) or not _fresh(name, now):
         t = unreal.AssetImportTask()
         t.filename, t.destination_path, t.destination_name = path, TEX, name
-        t.automated = t.replace_existing = t.save = True
+        t.automated = t.replace_existing = True
+        t.save = False
         AT.import_asset_tasks([t])
         a = unreal.load_asset(full)
         if kind == "D":                          # the import takes pale textures for normal maps
@@ -57,8 +70,7 @@ def texture(rel, kind, size):
             a.set_editor_property("lod_group", unreal.TextureGroup.TEXTUREGROUP_WORLD)
         a.set_editor_property("srgb", kind == "D")
         a.set_editor_property("max_texture_size", size)
-        EAL.save_loaded_asset(a)
-        _stamp(path, name)
+        _save(a, name, now)
     return unreal.load_asset(full)
 
 
@@ -139,6 +151,12 @@ return float4(c, max(damp, Wet));""", {"D": (d, "RGB"), "N0": (noise, "RGB"), "N
 def instance(slot, s, sets, master):
     name = "MI_Lm_" + slot[2:]
     full = f"{MATS}/{name}"
+    now = json.dumps([master.get_name(), s, sets.get(s.get("set"))], sort_keys=True)
+    if EAL.does_asset_exist(full) and _fresh(name, now):
+        for c in "DNR" if s.get("set") else "":
+            if c in sets[s["set"]]:
+                texture(sets[s["set"]][c], c, s.get("max", sets[s["set"]].get("max", 2048)))
+        return unreal.load_asset(full)
     mi = unreal.load_asset(full) if EAL.does_asset_exist(full) else AT.create_asset(name, MATS, unreal.MaterialInstanceConstant, unreal.MaterialInstanceConstantFactoryNew())
     MEL.set_material_instance_parent(mi, master)
     t = sets.get(s.get("set"))
@@ -162,7 +180,7 @@ def instance(slot, s, sets, master):
             o.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MASKED)
         mi.set_editor_property("base_property_overrides", o)
     MEL.update_material_instance(mi)
-    EAL.save_loaded_asset(mi)
+    _save(mi, name, now)
     return mi
 
 
@@ -172,11 +190,13 @@ LODS = ((1.0, 1.0), (0.45, 0.45), (0.16, 0.18), (0.04, 0.06))      # share of th
 def import_mesh(path):
     name = os.path.splitext(os.path.basename(path))[0]
     full = f"{MESHES}/{name}"
-    if EAL.does_asset_exist(full) and not _stamp(path, "mesh_" + name):
+    now = str(os.path.getmtime(path))
+    if EAL.does_asset_exist(full) and _fresh("mesh_" + name, now):
         return unreal.load_asset(full)
     t = unreal.AssetImportTask()
     t.filename, t.destination_path = path, MESHES
-    t.automated = t.replace_existing = t.save = True
+    t.automated = t.replace_existing = True
+    t.save = False
     o = unreal.FbxImportUI()
     o.import_materials = o.import_textures = o.import_as_skeletal = False
     d = o.static_mesh_import_data
@@ -185,7 +205,6 @@ def import_mesh(path):
     d.vertex_color_import_option = unreal.VertexColorImportOption.REPLACE
     t.options = o
     AT.import_asset_tasks([t])
-    _stamp(path, "mesh_" + name)
     m = unreal.load_asset(full)
     sub = unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem)
     tris = m.get_num_triangles(0)
@@ -195,7 +214,7 @@ def import_mesh(path):
     sub.set_lods(m, op)
     m.get_editor_property("body_setup").set_editor_property("collision_trace_flag", unreal.CollisionTraceFlag.CTF_USE_COMPLEX_AS_SIMPLE)
     m.set_editor_property("lod_for_collision", 1)
-    EAL.save_loaded_asset(m)
+    _save(m, "mesh_" + name, now)
     B.log(f"landmark {name}: {tris} triangles, {m.get_num_lods()} LODs")
     return m
 
@@ -233,6 +252,7 @@ def load(only=None):
         for a in EAL.list_assets(MESHES, False):
             res[a.split("/")[-1].split(".")[0]] = unreal.load_asset(a)
     for name, m in res.items():
+        changed = False
         for i, sm in enumerate(m.static_materials):
             slot = str(sm.material_slot_name).split(".")[0]
             if slot not in cache:
@@ -240,6 +260,9 @@ def load(only=None):
                     B.log(f"landmarks: no material for {slot} ({name})")
                     continue
                 cache[slot] = instance(slot, J["slots"][slot], J["sets"], master)
-            m.set_material(i, cache[slot])
-        EAL.save_loaded_asset(m)
+            if m.get_material(i) != cache[slot]:
+                m.set_material(i, cache[slot])
+                changed = True
+        if changed and not EAL.save_loaded_asset(m, False) and os.path.exists(_stamp_file("mesh_" + name)):
+            os.remove(_stamp_file("mesh_" + name))
     return res
