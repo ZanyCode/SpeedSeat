@@ -3,7 +3,7 @@
 Run:  blender -b -P Tools/build_modelplane.py -- [out_dir] [--preview]
 
 Units: metres. Axes: +X forward, +Y left, +Z up (Unreal flips Y on import). Origin = centre of gravity; the wheels stand
-5.2 cm below it (FToyModel::WheelHeight). Colours are plain materials, no textures.
+5.2 cm below it (FToyModel::WheelHeight). Run make_modelplane_textures.py first: it draws the skin and knows its layout.
 """
 import json
 import math
@@ -21,57 +21,91 @@ os.makedirs(OUT, exist_ok=True)
 for o in list(bpy.data.objects):
     bpy.data.objects.remove(o, do_unlink=True)
 
-COLOURS = {   # name: colour, roughness, metal  (the same table is in build_level.py, import_modelplane)
-    "M_MpWhite": ((0.80, 0.80, 0.77), 0.55, 0), "M_MpYellow": ((0.85, 0.50, 0.02), 0.5, 0), "M_MpRed": ((0.62, 0.03, 0.02), 0.45, 0),
-    "M_MpDark": ((0.02, 0.02, 0.022), 0.6, 0), "M_MpTire": ((0.03, 0.03, 0.03), 0.9, 0), "M_MpSteel": ((0.55, 0.55, 0.56), 0.3, 1),
-    "M_MpProp": ((0.75, 0.20, 0.02), 0.35, 0), "M_MpBand": ((0.33, 0.16, 0.06), 0.7, 0), "M_MpCanopy": ((0.02, 0.05, 0.09), 0.08, 0),
-    "M_MpDisc": ((0.75, 0.20, 0.02), 0.5, 0),
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import make_modelplane_textures as skin      # noqa: E402
+
+# Colour, roughness, metal: they travel in the vertex colours and the second UV, one material draws all of them (build_level.py, import_modelplane)
+LOOKS = {
+    "Dark": ((0.018, 0.018, 0.020), 0.50, 0), "Tire": ((0.022, 0.021, 0.020), 0.88, 0), "Steel": ((0.58, 0.57, 0.55), 0.28, 1), "Bell": ((0.10, 0.12, 0.17), 0.30, 1),
+    "Copper": ((0.55, 0.20, 0.07), 0.35, 1), "Prop": ((0.72, 0.17, 0.015), 0.30, 0), "Band": ((0.36, 0.215, 0.105), 0.60, 0), "Wood": ((0.46, 0.27, 0.12), 0.7, 0),
+    "Red": ((0.45, 0.012, 0.007), 0.35, 0), "WireR": ((0.50, 0.02, 0.012), 0.45, 0), "WireY": ((0.65, 0.38, 0.02), 0.45, 0), "White": ((0.62, 0.61, 0.57), 0.55, 0),
+    "Servo": ((0.022, 0.050, 0.145), 0.32, 0), "Shrink": ((0.10, 0.012, 0.012), 0.35, 0), "Skin": ((0.50, 0.27, 0.16), 0.6, 0), "Cap": ((0.22, 0.10, 0.045), 0.7, 0),
 }
+NORMALS = {}
 MATS = {}
-for n, (c, r, mt) in COLOURS.items():
+for n in ("M_MpSkin", "M_MpParts", "M_MpCanopy", "M_MpDisc"):
     m = bpy.data.materials.new(n)
     m.use_nodes = True
-    b = m.node_tree.nodes["Principled BSDF"]
-    b.inputs["Base Color"].default_value = (*c, 1)
-    b.inputs["Roughness"].default_value = r
-    b.inputs["Metallic"].default_value = mt
+    nt = m.node_tree
+    b = next(q for q in nt.nodes if q.type == "BSDF_PRINCIPLED")
+    vc = nt.nodes.new("ShaderNodeVertexColor")
+    vc.layer_name = "Col"
+    if n == "M_MpSkin":
+        t = nt.nodes.new("ShaderNodeTexImage")
+        t.image = bpy.data.images.load(os.path.join(OUT, "T_Mp_Skin.png"))
+        t.image.alpha_mode = "CHANNEL_PACKED"
+        mx = nt.nodes.new("ShaderNodeMix")
+        mx.data_type, mx.blend_type = "RGBA", "MULTIPLY"
+        mx.inputs[0].default_value = 1
+        nt.links.new(t.outputs[0], mx.inputs[6])
+        nt.links.new(vc.outputs[0], mx.inputs[7])
+        nt.links.new(mx.outputs[2], b.inputs["Base Color"])
+        nt.links.new(t.outputs[1], b.inputs["Roughness"])
+        t2 = nt.nodes.new("ShaderNodeTexImage")
+        t2.image = bpy.data.images.load(os.path.join(OUT, "T_Mp_Skin_N.png"))
+        t2.image.colorspace_settings.name = "Non-Color"
+        nm = nt.nodes.new("ShaderNodeNormalMap")
+        nm.inputs[0].default_value = .6
+        nt.links.new(t2.outputs[0], nm.inputs[1])
+        nt.links.new(nm.outputs[0], b.inputs["Normal"])
+    elif n == "M_MpParts":
+        nt.links.new(vc.outputs[0], b.inputs["Base Color"])
+        u = nt.nodes.new("ShaderNodeUVMap")
+        u.uv_map = "Surface"
+        sp = nt.nodes.new("ShaderNodeSeparateXYZ")
+        nt.links.new(u.outputs[0], sp.inputs[0])
+        nt.links.new(sp.outputs[0], b.inputs["Roughness"])
+        nt.links.new(sp.outputs[1], b.inputs["Metallic"])
+    else:
+        b.inputs["Alpha"].default_value = 0.2
+        b.inputs["Roughness"].default_value = .05
     MATS[n] = m
-MATS["M_MpDisc"].node_tree.nodes["Principled BSDF"].inputs["Alpha"].default_value = 0.15
-MATS["M_MpDisc"].surface_render_method = "BLENDED"
 
 
-def obj(name, bm, mats, sharp=38):
+def obj(name, bm, look, sharp=38):
+    """look: a name from LOOKS, "skin:wing" / "skin:fus" / "skin:stab" / "skin:fin", or a material"""
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-    uv = bm.loops.layers.uv.verify()
     for f in bm.faces:
         f.smooth = True
-        for l in f.loops:
-            l[uv].uv = (l.vert.co.x * 5, l.vert.co.y * 5)
     me = bpy.data.meshes.new(name)
     bm.to_mesh(me)
     bm.free()
-    for m in mats:
-        me.materials.append(MATS[m])
     o = bpy.data.objects.new(name, me)
     bpy.context.collection.objects.link(o)
     me.set_sharp_from_angle(angle=math.radians(sharp))
+    col = me.color_attributes.new("Col", "FLOAT_COLOR", "CORNER")
+    uv, sf = me.uv_layers.new(name="UVMap"), me.uv_layers.new(name="Surface")
+    c, rough, metal = LOOKS.get(look, ((1, 1, 1), .5, 0))
+    me.materials.append(MATS["M_MpSkin" if look.startswith("skin") else look if look in MATS else "M_MpParts"])
+    for p in me.polygons:
+        for li in p.loop_indices:
+            q = me.vertices[me.loops[li].vertex_index].co
+            col.data[li].color = (*c, 1)
+            sf.data[li].uv = (rough, metal)
+            uv.data[li].uv = skin.skin_uv(look[5:], q * 100, p.normal) if look.startswith("skin") else (q.x * 20 + .5, q.y * 20 + .5)
     return o
 
 
-def loft(rings, cap=True, mat_fn=None):
+def loft(rings, cap=True):
     bm = bmesh.new()
     vs = [[bm.verts.new(p) for p in r] for r in rings]
-    for k, (a, b) in enumerate(zip(vs, vs[1:])):
+    for a, b in zip(vs, vs[1:]):
         for i in range(len(a)):
             j = (i + 1) % len(a)
-            f = bm.faces.new((a[i], a[j], b[j], b[i]))
-            if mat_fn:
-                f.material_index = mat_fn(k, f.calc_center_median())
+            bm.faces.new((a[i], a[j], b[j], b[i]))
     if cap:
-        for r, k in ((vs[0], 0), (vs[-1], len(vs) - 2)):
-            f = bm.faces.new(r)
-            if mat_fn:
-                f.material_index = mat_fn(k, f.calc_center_median())
+        bm.faces.new(vs[0])
+        bm.faces.new(vs[-1])
     return bm
 
 
@@ -83,7 +117,7 @@ def tube(name, pts, r, m, n=12):
         q = d.to_track_quat("Z", "Y").to_matrix()
         rr = r[i] if isinstance(r, (list, tuple)) else r
         rings.append([p + q @ Vector((rr * math.cos(2 * math.pi * k / n), rr * math.sin(2 * math.pi * k / n), 0)) for k in range(n)])
-    return obj(name, loft(rings), [m])
+    return obj(name, loft(rings), m)
 
 
 def box(name, c, size, m, bevel=0.2):
@@ -91,14 +125,14 @@ def box(name, c, size, m, bevel=0.2):
     bmesh.ops.create_cube(bm, size=1.0)
     bm.transform(Matrix.Translation(c) @ Matrix.Diagonal((*size, 1)))
     bmesh.ops.bevel(bm, geom=list(bm.edges), offset=min(size) * bevel, segments=2, affect="EDGES", profile=0.6)
-    return obj(name, bm, [m])
+    return obj(name, bm, m)
 
 
 def ball(name, c, r, m, sz=1.0):
     bm = bmesh.new()
     bmesh.ops.create_uvsphere(bm, u_segments=20, v_segments=12, radius=r)
     bm.transform(Matrix.Translation(c) @ Matrix.Diagonal((1, 1, sz, 1)))
-    return obj(name, bm, [m])
+    return obj(name, bm, m)
 
 
 def join(objs, name):
@@ -148,28 +182,83 @@ pieces = {"WingL": [], "WingR": [], "Tail": [], "Fin": [], "Gear": []}   # what 
 rows = [  # x, half width, top z, bottom z (cm)
     (7.4, 0.95, 0.95, -0.95), (7.0, 1.15, 1.15, -1.2), (5.0, 1.35, 1.55, -1.6), (3.2, 1.4, 2.25, -1.75), (0.0, 1.4, 2.3, -1.75),
     (-2.8, 1.3, 2.2, -1.6), (-5.0, 1.05, 1.6, -1.15), (-9.0, 0.62, 1.15, -0.35), (-13.6, 0.22, 0.85, 0.25)]
+
+
+def spline(q, n):
+    out = []
+    for i in range(len(q) - 1):
+        a, b_, c, d = q[max(i - 1, 0)], q[i], q[i + 1], q[min(i + 2, len(q) - 1)]
+        for k in range(n):
+            t = k / n
+            out.append(tuple(.5 * (2 * v1 + (v2 - v0) * t + (2 * v0 - 5 * v1 + 4 * v2 - v3) * t * t + (3 * v1 - v0 - 3 * v2 + v3) * t**3) for v0, v1, v2, v3 in zip(a, b_, c, d)))
+    return out + [tuple(q[-1])]
+
+
+def body(x):
+    """half width, top, bottom (cm) of the fuselage at x"""
+    for a, b_ in zip(HULL, HULL[1:]):
+        if a[0] >= x >= b_[0]:
+            t = (a[0] - x) / (a[0] - b_[0])
+            return tuple(a[k] + (b_[k] - a[k]) * t for k in (1, 2, 3))
+    return HULL[-1][1:]
+
+
+HULL = [(7.55, 0.70, 0.72, -0.72), (7.50, 0.86, 0.87, -0.87)] + spline(rows, 3)
 rings = []
-for x, w, t, b in rows:
+for x, w, t, b in HULL:
     ring = []
-    for i in range(24):
-        a = 2 * math.pi * i / 24
+    for i in range(32):
+        a = 2 * math.pi * i / 32
         c, s = math.cos(a), math.sin(a)
         ring.append((x * CM, w * CM * math.copysign(abs(c) ** 0.55, c), ((t + b) / 2 + (t - b) / 2 * math.copysign(abs(s) ** 0.55, s)) * CM))
     rings.append(ring)
-fus = obj("Fus", loft(rings, True, lambda k, c: 1 if k < 2 else (2 if abs(c.z - 0.0015) < 0.0028 and c.x < 0.05 else 0)), ["M_MpWhite", "M_MpRed", "M_MpYellow"], 50)
-air.append(fus)
-# canopy: a tinted bubble in front of the wing, with a pilot's head behind it
-air.append(ball("Canopy", (0.041, 0, 0.0165), 0.0125, "M_MpCanopy", 0.75))
-air[-1].data.transform(Matrix.Translation((0.041, 0, 0)) @ Matrix.Diagonal((1.7, 0.9, 1, 1)) @ Matrix.Translation((-0.041, 0, 0)))
-# motor: bell, shaft, three wires; battery hatch
-air.append(tube("Bell", [(0.074, 0, 0), (0.083, 0, 0)], 0.0072, "M_MpSteel", 24))
-air.append(tube("Collar", [(0.0715, 0, 0), (0.0745, 0, 0)], 0.0085, "M_MpDark", 24))
-air.append(tube("Shaft", [(0.083, 0, 0), (0.0905, 0, 0)], 0.0009, "M_MpSteel", 8))
-for k, m in enumerate(("M_MpRed", "M_MpYellow", "M_MpDark")):
-    y = (k - 1) * 0.002
-    air.append(tube("Wire", [(0.074, y, 0.0075), (0.071, y, 0.0125), (0.064, y, 0.0128)], 0.0006, m, 6))
-air.append(box("Hatch", (0.045, 0, -0.0163), (0.034, 0.018, 0.0012), "M_MpDark"))
-air.append(tube("Antenna", [(-0.05, 0.004, 0.014), (-0.075, 0.006, 0.030)], 0.0004, "M_MpDark", 6))
+air.append(obj("Fus", loft(rings), "skin:fus", 50))
+# clear canopy with a small foam pilot in it; tape along its rim
+CX, CZ = 0.041, 0.0170
+bm = bmesh.new()
+bmesh.ops.create_uvsphere(bm, u_segments=28, v_segments=16, radius=1)
+bm.transform(Matrix.Translation((CX, 0, CZ)) @ Matrix.Diagonal((.0205, .0104, .0100, 1)))
+bmesh.ops.delete(bm, geom=[v for v in bm.verts if v.co.z < CZ - .0005], context="VERTS")
+low = lambda x: .24 * max(0.0, x - CX + .006)      # noqa: E731   the nose falls away in front
+for v in bm.verts:
+    v.co.z -= low(v.co.x)
+air.append(obj("Canopy", bm, "M_MpCanopy", 60))
+rim = [(CX + .0207 * math.cos(a), .0106 * math.sin(a), 0) for a in (2 * math.pi * k / 36 for k in range(37))]
+air.append(tube("Rim", [(x, y, CZ + .0002 - low(x)) for x, y, _ in rim], 0.00055, "Red", 6))
+air.append(ball("Pilot", (0.0385, 0, 0.0218), 0.0031, "Skin", 1.12))
+air.append(ball("Cap", (0.0381, 0, 0.0226), 0.0033, "Cap", 0.92))
+air.append(tube("Goggles", [(0.0405, -.0022, .0224), (0.0416, 0, .0224), (0.0405, .0022, .0224)], 0.0008, "Dark", 8))
+air.append(ball("Chest", (0.0375, 0, 0.0165), 0.0056, "Cap", 0.55))
+# motor: mount with screws, turning bell with slots, copper inside, collar and the rubber ring that holds the propeller
+air.append(tube("Mount", [(0.0750, 0, 0), (0.0762, 0, 0)], 0.0074, "Steel", 24))
+air.append(tube("Stator", [(0.0762, 0, 0), (0.0796, 0, 0)], 0.0058, "Copper", 18))
+air.append(tube("Bell", [(0.0782, 0, 0), (0.0785, 0, 0), (0.0832, 0, 0), (0.0838, 0, 0), (0.0842, 0, 0)], [.0064, .0070, .0070, .0062, .0028], "Bell", 28))
+air.append(tube("BellRing", [(0.0800, 0, 0), (0.0803, 0, 0), (0.0815, 0, 0), (0.0818, 0, 0)], [.0070, .00718, .00718, .0070], "Steel", 28))
+for k in range(4):
+    a = math.radians(45 + 90 * k)
+    air.append(tube("Screw", [(0.0760, .0062 * math.cos(a), .0062 * math.sin(a)), (0.0768, .0062 * math.cos(a), .0062 * math.sin(a))], 0.0008, "Dark", 6))
+air.append(tube("Shaft", [(0.083, 0, 0), (0.0905, 0, 0)], 0.0009, "Steel", 8))
+# three wires into the nose, in heat shrink
+for k, m in enumerate(("WireR", "WireY", "Dark")):
+    y = (k - 1) * 0.0020
+    air.append(tube("Wire", [(0.0772, y, 0.0052), (0.0760, y, 0.0086), (0.0735, y * 1.1, 0.0106), (0.0700, y * 1.1, 0.0124), (0.0668, y, 0.0128), (0.0645, y, .0112)], 0.00062, m, 8))
+    air.append(tube("Sleeve", [(0.0745, y * 1.1, 0.0099), (0.0712, y * 1.1, 0.0119)], 0.00088, "Shrink", 8))
+# battery hatch with its strap, screw and cooling slots
+wh, _, zb = body(4.5)
+air.append(box("Hatch", (0.045, 0, zb * CM - 0.0002), (0.034, 0.0165, 0.0010), "Dark"))
+for k in range(4):
+    air.append(box("Slot", (0.036 + .0055 * k, 0, zb * CM - 0.0008), (0.0026, 0.0095, 0.0005), "Tire"))
+strap = []
+for k in range(25):
+    a = 2 * math.pi * k / 24
+    w, t, b = body(5.3)
+    c, s = math.cos(a), math.sin(a)
+    strap.append((w * math.copysign(abs(c) ** .55, c), (t + b) / 2 + (t - b) / 2 * math.copysign(abs(s) ** .55, s)))
+air.append(obj("Strap", loft([[(.0530 + dx, y * CM * k, z * CM * k) for y, z in strap[:-1]] for dx, k in ((-.0036, 1.0), (-.0036, 1.05), (.0036, 1.05), (.0036, 1.0))], False), "Dark", 40))
+air.append(box("Buckle", (0.053, 0.0146, 0.0035), (0.0085, 0.0010, 0.0050), "Steel"))
+# aerial: tube with the bare end of the wire
+air.append(tube("Antenna", [(-0.050, 0.004, 0.014), (-0.055, 0.0044, 0.0205), (-0.062, 0.005, 0.0258), (-0.070, 0.006, 0.0302), (-0.078, 0.007, 0.034)], 0.0006, "White", 8))
+air.append(tube("Antenna", [(-0.078, 0.007, 0.034), (-0.090, 0.008, 0.0375)], 0.00025, "Dark", 5))
 
 # ------------------------------------------------------------------ wing ---
 # y, leading edge, trailing edge (cm); the ailerons are cut out between 5.5 and 13 cm at 76 % chord
@@ -194,54 +283,51 @@ def wing_section(y, f0=0.0, f1=1.0):
 for sgn in (1, -1):
     wing = pieces["WingL" if sgn > 0 else "WingR"]
     for ys, f1 in (((0, 2.5, 5.45), 1.0), ((5.45, 8, 10.5, 13.05), HINGE - 0.012), ((13.05, 13.6, 14.2, 14.7, 15.0), 1.0)):
-        def paint(k, c, tip=ys[0] > 13):
-            return 1 if tip or (abs(c.y) > 0.105 and abs(c.y) < 0.125) else 0
-        (air if ys[0] == 0 else wing).append(obj("Wing", loft([wing_section(sgn * y, 0.0, f1) for y in ys], True, paint), ["M_MpYellow", "M_MpRed"], 50))
+        (air if ys[0] == 0 else wing).append(obj("Wing", loft([wing_section(sgn * y, 0.0, f1) for y in ys]), "skin:wing", 50))
     # aileron, hinged on the top skin
     y0, y1 = 5.6, 12.9
-    a = obj("AileronL" if sgn > 0 else "AileronR", loft([wing_section(sgn * y, HINGE + 0.012, 1.0) for y in (y0, (y0 + y1) / 2, y1)]), ["M_MpRed"], 50)
+    a = obj("AileronL" if sgn > 0 else "AileronR", loft([wing_section(sgn * y, HINGE + 0.012, 1.0) for y in (y0, (y0 + y1) / 2, y1)]), "skin:wing", 50)
     ym = (y0 + y1) / 2
     le, te = wing_at(ym)
     hx = le - HINGE * (le - te)
     parts[a.name] = {"hinge": [hx, sgn * ym * CM, WING_Z + ym * CM * DIHEDRAL + 0.0028]}
-    # servo, horn and pushrod under the wing
-    wing.append(box("Servo", (0.006, sgn * 0.078, WING_Z + 0.078 * DIHEDRAL - 0.003), (0.010, 0.006, 0.004), "M_MpDark"))
-    wing.append(tube("Rod", [(0.004, sgn * 0.078, WING_Z - 0.0012), (hx + 0.001, sgn * 0.078, WING_Z + 0.0005)], 0.0004, "M_MpSteel", 6))
-    # rubber bands over the wing, from peg to peg
-    air.append(tube("Band", [(0.034, sgn * 0.0145, 0.014), (0.030, sgn * 0.012, WING_Z + 0.0035), (0.018, sgn * 0.004, WING_Z + 0.0078), (0.0, -sgn * 0.004, WING_Z + 0.0062),
-                             (-0.024, -sgn * 0.012, WING_Z + 0.0018), (-0.030, -sgn * 0.0145, 0.013)], 0.0007, "M_MpBand", 8))
-for x, z in ((0.034, 0.0135), (-0.030, 0.0125)):
-    air.append(tube("Peg", [(x, -0.017, z), (x, 0.017, z)], 0.0011, "M_MpBand", 10))
+    # servo with its arm, screws and lead, z-bent pushrod to the horn of the aileron, all under the wing
+    zs_ = WING_Z + 0.078 * DIHEDRAL
+    wing.append(box("Servo", (0.006, sgn * 0.078, zs_ - 0.0022), (0.0115, 0.0056, 0.0040), "Servo", .10))
+    wing.append(box("ServoEar", (0.006, sgn * 0.078, zs_ - 0.0012), (0.0160, 0.0056, 0.0008), "Servo", .10))
+    for dx in (-.0068, .0068):
+        wing.append(tube("Screw", [(0.006 + dx, sgn * 0.078, zs_ - .0014), (0.006 + dx, sgn * 0.078, zs_ - .0021)], 0.0007, "Steel", 6))
+    wing.append(tube("Arm", [(0.003, sgn * 0.0745, zs_ - 0.0035), (0.003, sgn * 0.0745, zs_ - 0.0088)], [.0012, .0007], "White", 8))
+    wing.append(tube("Lead", [(0.0115, sgn * 0.078, zs_ - .0020), (0.0135, sgn * 0.070, WING_Z + .070 * DIHEDRAL - .0002), (0.014, sgn * 0.040, WING_Z + .040 * DIHEDRAL - .0004), (0.012, sgn * 0.0140, WING_Z - .0008)], 0.0006, "Dark", 6))
+    wing.append(tube("Rod", [(0.003, sgn * 0.0752, zs_ - .0080), (0.003, sgn * 0.0735, zs_ - .0080), (0.0022, sgn * 0.0733, zs_ - .0080), (hx - 0.0035, sgn * 0.0733, zs_ - .0060), (hx - 0.0040, sgn * 0.0733, zs_ - .0060), (hx - 0.0040, sgn * 0.0752, zs_ - .0060)], 0.00035, "Steel", 6))
+    AIL = AIL if sgn < 0 else []
+    AIL.append(join([a, obj("Horn", loft([[(hx + p[0], sgn * 0.0745 + dy, zs_ + p[1]) for p in ((-.0050, -.0066), (-.0030, -.0066), (-.0010, .0008), (-.0080, .0008))] for dy in (-.0004, .0004)]), "White")], a.name))
 
-# name on the wing
-cu = bpy.data.curves.new("Name", "FONT")
-cu.body = "SPEEDSEAT"
-cu.size = 0.017
-cu.align_x = "CENTER"
-cu.extrude = 0.0003
-txt = bpy.data.objects.new("Name", cu)
-bpy.context.collection.objects.link(txt)
-bpy.ops.object.select_all(action="DESELECT")
-txt.select_set(True)
-bpy.context.view_layer.objects.active = txt
-bpy.ops.object.convert(target="MESH")
-txt = bpy.context.view_layer.objects.active
-txt.data.materials.clear()
-txt.data.materials.append(MATS["M_MpDark"])
-side = txt.data.copy()
-# read from behind: letters run from left to right wing, feet towards the tail
-txt.data.transform(Matrix.Rotation(math.radians(-90), 4, "Z"))
-for v in txt.data.vertices:
-    v.co.x -= 0.0035
-    x, y = v.co.x, v.co.y
-    le, te = 0.03, -0.026
-    f = min(max((le - x) / (le - te), 0.0), 1.0)
+
+def on_wing(x, y, up=0.0):
+    """highest point there: the wing, or the fuselage beside it"""
+    le, te = wing_at(y * 100)
+    f = (le - x) / (le - te)
+    if not 0 <= f <= 1:
+        return None
     h = 0.5 * (0.2969 * math.sqrt(f) - 0.126 * f - 0.3516 * f * f + 0.2843 * f**3 - 0.1036 * f**4) + 0.002 + 0.12 * f * (1 - f)
-    v.co.z += WING_Z + abs(y) * DIHEDRAL + h * (le - te) + 0.0002
-print("NAME half width cm %.2f" % (100 * max(abs(v.co.y) for v in txt.data.vertices)))
-if txt.data.uv_layers.active is None:
-    txt.data.uv_layers.new(name="UVMap")
-air.append(txt)
+    return WING_Z + abs(y) * DIHEDRAL + h * (le - te) + up
+
+
+# rubber bands from peg to peg, crossed and straight, lying on the wing
+PEG = ((0.0355, 0.0125), (-0.0315, 0.0120))
+for y0, y1, lift in ((.0158, -.0158, .0004), (-.0158, .0158, .0011), (.0172, .0150, .0004), (-.0172, -.0150, .0004), (.0150, -.0172, .0004)):
+    pts = [(PEG[0][0] + .0008, y0, PEG[0][1] - .0010), (PEG[0][0] + .0010, y0, PEG[0][1] + .0010)]
+    for k in range(19):
+        x = .0305 - .0575 * k / 18
+        y = y0 + (y1 - y0) * (PEG[0][0] - x) / (PEG[0][0] - PEG[1][0])
+        z = on_wing(x, y, lift + .0002)
+        if z:
+            pts.append((x, y, z))
+    pts += [(PEG[1][0] - .0010, y1, PEG[1][1] + .0010), (PEG[1][0] - .0008, y1, PEG[1][1] - .0010)]
+    air.append(tube("Band", pts, 0.00075, "Band", 6))
+for x, z in PEG:
+    air.append(tube("Peg", [(x, -0.0195, z), (x, -0.0190, z), (x, 0.0190, z), (x, 0.0195, z)], [.0009, .0013, .0013, .0009], "Wood", 12))
 
 # ------------------------------------------------------------------ tail ---
 TZ = 0.0085
@@ -256,8 +342,8 @@ def tail(y, f0, f1):
 
 
 ys = (-5.2, -4.8, -4, -2, 0, 2, 4, 4.8, 5.2)
-pieces["Tail"].append(obj("Stab", loft([tail(y, 0.0, 0.62) for y in ys], True, lambda k, c: 1 if abs(c.y) > 0.04 else 0), ["M_MpYellow", "M_MpRed"], 50))
-el = obj("Elevator", loft([tail(y, 0.645, 1.0) for y in ys]), ["M_MpRed"], 50)
+pieces["Tail"].append(obj("Stab", loft([tail(y, 0.0, 0.62) for y in ys]), "skin:stab", 50))
+el = obj("Elevator", loft([tail(y, 0.645, 1.0) for y in ys]), "skin:stab", 50)
 parts["Elevator"] = {"hinge": [-0.106 - 0.63 * 0.040, 0, TZ]}
 
 
@@ -268,21 +354,41 @@ def fin(z, f0, f1):
 
 
 zs = (0.1, 1.5, 3, 4.2, 4.8, 5.0)
-pieces["Fin"].append(obj("Fin", loft([fin(z, 0.0, 0.62) for z in zs], True, lambda k, c: 1 if c.z > TZ + 0.03 else 0), ["M_MpYellow", "M_MpRed"], 50))
-ru = obj("Rudder", loft([fin(z, 0.645, 1.0) for z in zs]), ["M_MpRed"], 50)
+pieces["Fin"].append(obj("Fin", loft([fin(z, 0.0, 0.62) for z in zs]), "skin:fin", 50))
+ru = obj("Rudder", loft([fin(z, 0.645, 1.0) for z in zs]), "skin:fin", 50)
 parts["Rudder"] = {"hinge": [-0.104 - 0.63 * 0.045, 0, TZ]}
+# elevator and rudder: servos behind the wing, rods in guide tubes along the fuselage, horns
 for s in (1, -1):
-    pieces["Tail"].append(tube("TailRod", [(-0.035, s * 0.0135, 0.004), (-0.129, s * 0.004, TZ + (0.004 if s > 0 else -0.004))], 0.0004, "M_MpSteel", 6))
+    z1 = TZ + (0.0065 if s > 0 else -0.0060)
+    w0 = body(-3.6)[0] * CM
+    air.append(box("TailServo", (-0.036, s * (w0 + .0004), 0.0075), (0.0110, 0.0030, 0.0052), "Servo", .12))
+    air.append(tube("TailArm", [(-0.0385, s * (w0 + .0020), 0.0075), (-0.0385, s * (w0 + .0026), 0.0125)], [.0011, .0007], "White", 8))
+    a = [(-0.0385, s * (w0 + .0030), 0.0120), (-0.060, s * .0118, .0110), (-0.085, s * .0086, .0100), (-0.110, s * .0058, TZ + (.0030 if s > 0 else -.0022))]
+    air.append(tube("Guide", a[1:], 0.0008, "White", 8))
+    pieces["Tail"].append(tube("TailRod", [a[0], a[1], a[2], a[3], (-0.1325, s * .0042, z1)], 0.00035, "Steel", 6))
+    k = Vector((-0.1325, s * .0042, z1))
+    horn = [(k.x + .0008, z1 + s * .0010), (k.x - .0010, z1 + s * .0010), (k.x - .0045, TZ), (k.x + .0015, TZ)]
+    if s > 0:
+        el = join([el, obj("Horn", loft([[(p[0], .0042 + dy, p[1]) for p in horn] for dy in (-.0004, .0004)]), "White")], "Elevator")
 
 # ------------------------------------------------------------------ gear ---
 R = 0.0115
 for s in (1, -1):
-    pieces["Gear"].append(tube("Leg", [(0.030, s * 0.006, -0.0165), (0.031, s * 0.014, -0.020), (0.034, s * 0.041, -0.052 + R), (0.034, s * 0.050, -0.052 + R)], 0.0009, "M_MpSteel", 8))
-    prof = [(-0.5, 0.45), (-0.5, 0.8), (-0.35, 0.95), (0, 1.0), (0.35, 0.95), (0.5, 0.8), (0.5, 0.45)]
+    pieces["Gear"].append(tube("Leg", [(0.030, s * 0.006, -0.0165), (0.031, s * 0.014, -0.020), (0.034, s * 0.041, -0.052 + R), (0.034, s * 0.050, -0.052 + R)], 0.0009, "Steel", 8))
     c = (0.034, s * 0.0455, -0.052 + R)
-    pieces["Gear"].append(obj("Tyre", loft([[(c[0] + R * f * math.cos(2 * math.pi * i / 28), c[1] + a * 0.006, c[2] + R * f * math.sin(2 * math.pi * i / 28)) for i in range(28)] for a, f in prof]), ["M_MpTire"]))
-    pieces["Gear"].append(tube("Hub", [(c[0], c[1] - 0.0033, c[2]), (c[0], c[1] + 0.0033, c[2])], R * 0.48, "M_MpWhite", 20))
-air.append(tube("Skid", [(-0.118, 0, 0.004), (-0.128, 0, -0.012), (-0.136, 0, -0.0145)], 0.0008, "M_MpSteel", 8))
+    ring = lambda a_, f, n_=32: [(c[0] + R * f * math.cos(2 * math.pi * i / n_), c[1] + a_ * 0.0065, c[2] + R * f * math.sin(2 * math.pi * i / n_)) for i in range(n_)]      # noqa: E731
+    prof = [(-0.40, 0.56), (-0.50, 0.62), (-0.52, 0.78), (-0.42, 0.92), (-0.30, 0.975), (-.27, .955), (-.22, .955), (-.19, 0.992), (0, 1.0), (.19, .992), (.22, .955), (.27, .955), (0.30, 0.975), (0.42, 0.92), (0.52, 0.78), (0.50, 0.62), (0.40, 0.56)]
+    pieces["Gear"].append(obj("Tyre", loft([ring(a_, f) for a_, f in prof]), "Tire", 50))
+    pieces["Gear"].append(obj("Rim", loft([ring(a_, f) for a_, f in ((-.44, .20), (-.44, .30), (-.34, .34), (-.34, .52), (-.46, .57), (-.46, .60), (.46, .60), (.46, .57), (.34, .52), (.34, .34), (.44, .30), (.44, .20))]), "White", 40))
+    for k in range(5):                                                                        # holes of the rim, drawn as dark dots
+        a_ = 2 * math.pi * k / 5
+        for f in (-.345, .345):
+            p = (c[0] + R * .43 * math.cos(a_), c[1] + f * .0065, c[2] + R * .43 * math.sin(a_))
+            pieces["Gear"].append(tube("Hole", [p, (p[0], p[1] + math.copysign(.0002, f), p[2])], R * .065, "Dark", 10))
+    pieces["Gear"].append(tube("Collet", [(c[0], c[1] + s * .0033, c[2]), (c[0], c[1] + s * .0052, c[2])], 0.0017, "Steel", 10))
+for x in (0.0265, 0.0335):
+    pieces["Gear"].append(box("Clamp", (x, 0, -0.0178), (0.0030, 0.0150, 0.0010), "Dark"))
+air.append(tube("Skid", [(-0.118, 0, 0.004), (-0.128, 0, -0.012), (-0.136, 0, -0.0145)], 0.0008, "Steel", 8))
 
 # ------------------------------------------------------------------ propeller ---
 PX = 0.0885
@@ -299,17 +405,22 @@ for s in (0, 1):
             u, v = w * math.cos(a), 0.0007 * math.sin(a)
             ring.append((u * math.sin(tw) + v * math.cos(tw), u * math.cos(tw) - v * math.sin(tw), r))
         secs.append(ring)
-    b = obj("Blade", loft(secs), ["M_MpProp"], 60)
+    b = obj("Blade", loft(secs), "Prop", 60)
     b.data.transform(Matrix.Rotation(math.pi * s, 4, "X"))
     blades.append(b)
-prof = [(-0.002, 0.0050), (0.002, 0.0052), (0.006, 0.0042), (0.009, 0.0024), (0.0104, 0.0004)]
-blades.append(obj("Spinner", loft([[(x, r * math.cos(2 * math.pi * i / 24), r * math.sin(2 * math.pi * i / 24)) for i in range(24)] for x, r in prof]), ["M_MpRed"]))
+turn = lambda prof, n_=24: loft([[(x, r * math.cos(2 * math.pi * i / n_), r * math.sin(2 * math.pi * i / n_)) for i in range(n_)] for x, r in prof])      # noqa: E731
+blades.append(obj("Hub", turn([(-0.0022, 0.0030), (-0.0022, 0.0042), (0.0016, 0.0042), (0.0022, 0.0034), (0.0022, .0010)]), "Prop"))
+blades.append(obj("Ring", turn([(0.0020, 0.0024), (0.0030, 0.0034), (0.0040, 0.0024), (0.0030, 0.0016)]), "Dark"))
+blades.append(obj("Nut", turn([(0.0020, 0.0021), (0.0052, 0.0021), (0.0058, 0.0014), (0.0074, 0.0013), (0.0082, 0.0007)], 6), "Steel", 30))
 join(blades, "Propeller").location = (PX, 0, 0)
 parts["Propeller"] = {"hinge": [PX, 0, 0], "local": True}
 bm = bmesh.new()
-bmesh.ops.create_circle(bm, cap_ends=True, segments=40, radius=0.040)
+bmesh.ops.create_circle(bm, cap_ends=True, segments=40, radius=0.041)
 bm.transform(Matrix.Rotation(math.radians(90), 4, "Y"))
-disc = obj("PropDisc", bm, ["M_MpDisc"])
+disc = obj("PropDisc", bm, "M_MpDisc")
+for lp in disc.data.loops:
+    q = disc.data.vertices[lp.vertex_index].co
+    disc.data.uv_layers["UVMap"].data[lp.index].uv = (.5 + q.y / .082, .5 + q.z / .082)
 disc.location = (PX, 0, 0)
 parts["PropDisc"] = {"hinge": [PX, 0, 0], "local": True}
 
@@ -329,6 +440,38 @@ co = [o.matrix_world @ v.co for o in bpy.data.objects if o.type == "MESH" and o.
 print("SIZE cm length %.1f span %.1f height %.1f, lowest %.2f" % (*[100 * (max(v[i] for v in co) - min(v[i] for v in co)) for i in range(3)], 100 * min(v.z for v in co)))
 print("TRIS", sum(len(p.vertices) - 2 for o in bpy.data.objects if o.type == "MESH" for p in o.data.polygons))
 
+
+
+def bake(ob):
+    """occlusion into the vertex colours; the other parts stand around it as in flight"""
+    sc = bpy.context.scene
+    sc.render.engine = "CYCLES"
+    sc.cycles.samples = 64
+    sc.render.bake.target = "VERTEX_COLORS"
+    sc.world = sc.world or bpy.data.worlds.new("W")
+    sc.world.light_settings.distance = 0.02
+    me = ob.data
+    me.color_attributes.new("AO", "FLOAT_COLOR", "CORNER")
+    me.color_attributes.active_color = me.color_attributes["AO"]
+    me.color_attributes.render_color_index = me.color_attributes.find("AO")
+    bpy.ops.object.select_all(action="DESELECT")
+    ob.select_set(True)
+    bpy.context.view_layer.objects.active = ob
+    bpy.ops.object.bake(type="AO")
+    col, a = me.color_attributes["Col"], me.color_attributes["AO"]
+    for i in range(len(me.loops)):
+        k = min(1.0, .30 + .76 * a.data[i].color[0])
+        q = col.data[i].color
+        col.data[i].color = (q[0] * k, q[1] * k, q[2] * k, 1)
+    me.color_attributes.remove(me.color_attributes["AO"])
+    me.color_attributes.active_color = me.color_attributes["Col"]
+
+
+disc.hide_render = True
+if "--noao" not in argv:
+    for name in parts:
+        if name != "PropDisc":
+            bake(bpy.data.objects[name])
 for name, info in parts.items():
     ob = bpy.data.objects[name]
     bpy.ops.object.select_all(action="DESELECT")
@@ -337,7 +480,7 @@ for name, info in parts.items():
     loc = ob.location.copy()
     ob.location = (0, 0, 0)
     bpy.ops.export_scene.fbx(filepath=os.path.join(OUT, f"SM_Model_{name}.fbx"), use_selection=True, axis_forward="X", axis_up="Z",
-                             apply_unit_scale=True, global_scale=1.0, mesh_smooth_type="FACE", add_leaf_bones=False, bake_space_transform=True)
+                             apply_unit_scale=True, global_scale=1.0, mesh_smooth_type="FACE", add_leaf_bones=False, bake_space_transform=True, colors_type="LINEAR")
     ob.location = loc
     h = info["hinge"]
     info["ue_location_cm"] = [round(h[0] * 100, 3), round(-h[1] * 100, 3), round(h[2] * 100, 3)]
@@ -347,11 +490,12 @@ print("PARTS", {k: v["ue_location_cm"] for k, v in parts.items()})
 
 if "--preview" in argv:
     sc = bpy.context.scene
-    ids = [e.identifier for e in bpy.types.RenderSettings.bl_rna.properties["engine"].enum_items]
-    sc.render.engine = "BLENDER_EEVEE" if "BLENDER_EEVEE" in ids else "BLENDER_EEVEE_NEXT"
+    sc.render.engine = "CYCLES"
+    sc.cycles.samples = 48
+    sc.cycles.use_denoising = True
     w = bpy.data.worlds.new("Sky")
     w.use_nodes = True
-    w.node_tree.nodes["Background"].inputs[0].default_value = (0.42, 0.58, 0.82, 1)
+    next(q for q in w.node_tree.nodes if q.type == "BACKGROUND").inputs[0].default_value = (0.42, 0.58, 0.82, 1)
     sc.world = w
     sun = bpy.data.objects.new("Sun", bpy.data.lights.new("Sun", "SUN"))
     sun.data.energy = 4
@@ -362,7 +506,7 @@ if "--preview" in argv:
     g = bpy.data.objects.new("G", me)
     gm = bpy.data.materials.new("Grass")
     gm.use_nodes = True
-    gm.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = (0.09, 0.16, 0.04, 1)
+    next(q for q in gm.node_tree.nodes if q.type == "BSDF_PRINCIPLED").inputs["Base Color"].default_value = (0.09, 0.16, 0.04, 1)
     me.materials.append(gm)
     sc.collection.objects.link(g)
     cam = bpy.data.objects.new("Cam", bpy.data.cameras.new("Cam"))
@@ -370,7 +514,7 @@ if "--preview" in argv:
     sc.collection.objects.link(cam)
     sc.camera = cam
     sc.render.resolution_x, sc.render.resolution_y = 1200, 750
-    for v, pos, tgt, lens in (("front", (0.36, -0.27, 0.12), (0, 0, 0), 48), ("chase", (-0.42, 0.05, 0.20), (0.02, 0, 0.0), 45), ("low", (0.28, 0.30, -0.02), (0, 0, 0.005), 48)):
+    for v, pos, tgt, lens in (("front", (0.36, -0.27, 0.12), (0, 0, 0), 48), ("chase", (-0.42, 0.05, 0.20), (0.02, 0, 0.0), 45), ("low", (0.28, 0.30, -0.02), (0, 0, 0.005), 48), ("near", (0.16, -0.15, 0.09), (0.03, 0, 0.01), 43), ("tail", (-0.24, -0.13, 0.07), (-0.11, 0, 0.01), 43)):
         cam.location = pos
         cam.rotation_euler = (Vector(tgt) - Vector(pos)).to_track_quat("-Z", "Y").to_euler()
         cam.data.lens = lens
