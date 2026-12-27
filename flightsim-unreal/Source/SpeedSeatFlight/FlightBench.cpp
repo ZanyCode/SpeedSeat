@@ -23,7 +23,8 @@
 #include "Engine/GameViewportClient.h"
 #include "GameFramework/PlayerController.h"
 #include "UnrealClient.h"
-#include "HAL/IConsoleManager.h"
+#include "UObject/UObjectIterator.h"
+#include "Components/InstancedStaticMeshComponent.h"
 #if PLATFORM_WINDOWS
 #include "Windows/WindowsHWrapper.h"
 #endif
@@ -225,10 +226,34 @@ bool FFlightBench::Frame(double Real)
 	return true;
 }
 
+/** For -benchvars=hide=...: trees (drawn across the whole island), plants (the rest of the scatter), props (houses, gardens,
+ *  everything placed in numbers), grass (ground cover around the camera), land. */
+static void ShowGroup(const FString& Group, bool bShow)
+{
+	for (TObjectIterator<UPrimitiveComponent> It; It; ++It)
+	{
+		const AActor* Owner = It->GetOwner();
+		if (!Owner || !It->GetWorld() || !It->GetWorld()->IsGameWorld()) continue;
+		const UInstancedStaticMeshComponent* I = Cast<UInstancedStaticMeshComponent>(*It);
+		const TCHAR* G = nullptr;
+		if (Owner->IsA<AIslandScatter>()) G = I && I->InstanceEndCullDistance >= 800000 ? TEXT("trees") : TEXT("plants");
+		else if (Owner->GetClass()->GetName().StartsWith(TEXT("Landscape"))) G = I ? TEXT("grass") : TEXT("land");
+		else if (I) G = TEXT("props");
+		if (G && Group == G) It->SetVisibility(bShow);
+	}
+}
+
 void FFlightBench::ApplyVariable()
 {
 	auto Set = [](const FString& Name, const FString& Value)
 	{
+		static FString Hidden;
+		if (Name == TEXT("hide"))
+		{
+			ShowGroup(Value.IsEmpty() ? Hidden : Value, Value.IsEmpty());
+			Hidden = Value;
+			return;
+		}
 		if (IConsoleVariable* C = IConsoleManager::Get().FindConsoleVariable(*Name)) C->SetWithCurrentPriority(*Value);
 	};
 	if (!ChangedVariable.IsEmpty()) Set(ChangedVariable, OldValue);

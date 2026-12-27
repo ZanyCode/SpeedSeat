@@ -58,10 +58,16 @@ What follows from it:
 - With DirectX 11 the measured time of the graphics card contains the time it waits for the processor. If it is equal to
   the render thread's, the processor is the limit; `ssf.py bench --dx12` shows what the card really needs.
 
+**Where it stands** (2026-12-27, packaged game, `Niedrig`, DirectX 11, 1080p, development PC, graphics card 90 to 99 % busy): the lagoon view
+takes the graphics card **about 7 ms, the target is 4 ms** (estimated 38 ms on the laptop, 25 ms would be 40 fps). It is the slowest
+of the fixed views. Geometry is the limit there, not pixels: 50 % resolution instead of 75 % saves 0.4 ms, no water 0.1 ms, no sun
+shadows 0.2 ms, but all view distances at a quarter save 1.8 ms.
+
 **Measuring on the laptop**: copy the packaged folder, double-click `Benchmark.bat`, wait about 4 minutes, send back
 `Benchmark-Ergebnis.txt` (next to it). It runs `-bench`: a flight, ten fixed views and two jeep drives on `Niedrig` with
 DirectX 11, then on `Mittel` if there were 50 fps. It uses its own settings folder, sends nothing to the seat, and the file
-has no computer or user names. `ssf.py bench [--pkg <folder>] [--only jeep+dorf]` does the same here; `--vars r.Foo=1,r.Bar=0` measures each view again with one console variable changed at a time, which is the quickest way to see what something costs.
+has no computer or user names. `ssf.py bench [--pkg <folder>] [--only jeep+dorf]` does the same here; `--vars r.Foo=1,r.Bar=0` measures each view again with one console variable changed at a time, which is the quickest way to see what something costs
+(`hide=trees`, `plants`, `props`, `grass` or `land` leaves that group out).
 
 ## Assets
 The models, textures, sounds and the map go through Git LFS to a server of our own, `https://assets.zanytek.org`, for approved people only.
