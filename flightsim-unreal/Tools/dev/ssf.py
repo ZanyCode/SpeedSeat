@@ -38,13 +38,14 @@ UPROJECT = os.path.join(PROJECT, "SpeedSeatFlight.uproject")
 WORK = os.path.join(PROJECT, "Saved", "Overhaul")
 QUEUE = os.path.join(WORK, "queue")
 TIMINGS = os.path.join(WORK, "timings.csv")
-SLOTS = int(os.environ.get("SSF_SLOTS", "4"))
+SLOTS = int(os.environ.get("SSF_SLOTS", "3"))
 PATIENCE = 600      # s a job that needs the PC alone lets others pass, before the places are kept empty for it
 AGENT = os.environ.get("SSF_AGENT", "lead")
 UE = os.environ.get("UE_ROOT") or next(
     (p for p in (r"D:\unrealengine\UE_5.9", r"E:\Epic Games\UE_5.9", r"C:\Program Files\Epic Games\UE_5.9") if os.path.isdir(p)), "")
 EDITOR = os.path.join(UE, r"Engine\Binaries\Win64\UnrealEditor.exe")
 NOWIN = 0x08000000
+ASSET_STAGES = ("cessna", "eurofighter", "modelplane", "vegetation")      # of build_level.py: they only import
 
 
 # ---------------------------------------------------------------- who runs when
@@ -110,7 +111,7 @@ def note(kind, what, waited, ran, ok):
 
 def acquire(what, alone=False):
     """wait for a place; a job that needs the PC alone gets it after PATIENCE at the latest"""
-    me = {"pid": os.getpid(), "agent": AGENT, "what": what, "alone": alone, "since": time.time()}
+    me = {"pid": os.getpid(), "agent": AGENT, "what": what, "alone": alone, "since": time.time() - (3600 if AGENT == "lead" else 0)}
     t0, said = time.time(), 0
     while True:
         with state() as s:
@@ -121,10 +122,10 @@ def acquire(what, alone=False):
             compiling = any(r["what"] == "compile" for r in running)      # nothing starts while the modules are being linked
             if alone:
                 free = not running
-            elif what == "compile":
-                free = not compiling and not any(r["alone"] for r in running)
+            elif what.startswith("compile"):
+                free = not any(r["what"].startswith("compile") or r["alone"] for r in running)
             else:
-                free = len(running) < SLOTS and not compiling and not any(r["alone"] for r in running) and not any(w["alone"] and time.time() - w["since"] > PATIENCE or w["what"] == "compile" for w in before)
+                free = len([r for r in running if not r["what"].startswith("compile")]) < SLOTS and not compiling and not any(r["alone"] for r in running) and not any(w["alone"] and time.time() - w["since"] > PATIENCE or w["what"] == "compile" for w in before)
             if free:
                 s["waiting"] = [w for w in s["waiting"] if w["pid"] != me["pid"]]
                 s["running"].append(me)
@@ -266,6 +267,13 @@ def studio_dir():
     return os.path.join(WORK, "studio", AGENT)
 
 
+def studio_mode():
+    try:
+        return json.load(open(os.path.join(studio_dir(), "alive.json"))).get("mode", "")
+    except (OSError, ValueError):
+        return ""
+
+
 def studio_alive():
     try:
         s = json.load(open(os.path.join(studio_dir(), "alive.json")))
@@ -281,14 +289,19 @@ def studio_host():
     for f in glob.glob(os.path.join(d, "in", "*.json")) + [os.path.join(d, x) for x in ("stop", "alive.json", "ready")]:
         with contextlib.suppress(OSError):
             os.remove(f)
-    json.dump({"pid": os.getpid()}, open(os.path.join(d, "alive.json"), "w"))
+    mode = os.environ.get("SSF_MODE", "stage")
+    json.dump({"pid": os.getpid(), "mode": mode}, open(os.path.join(d, "alive.json"), "w"))
+
+    # Every change of a mesh property rebuilds its distance field and Lumen cards, minutes per import. An editor that only
+    # imports or places things leaves them out; the next one that draws builds them once, from the finished mesh.
+    lean = ["-ini:Engine:[/Script/Engine.RendererSettings]:r.GenerateMeshDistanceFields=False"] if mode == "import" else []
 
     def go():
         t0 = time.time()
         env = dict(os.environ, SSF_STUDIO=d, SSF_AGENT=AGENT, SSF_HOST=str(os.getpid()))
         p = subprocess.Popen([EDITOR, UPROJECT, "/Engine/Maps/Entry", "-RenderOffscreen", "-unattended", "-nosplash", "-nosound", "-NoLiveCoding",
                               "-ini:EditorPerProjectUserSettings:[/Script/UnrealEd.EditorPerformanceSettings]:bThrottleCPUWhenNotForeground=False", f"-abslog={os.path.join(d, 'studio.log')}",
-                              "-ExecCmds=py " + os.path.join(HERE, "studio_server.py").replace("\\", "/")], creationflags=NOWIN, env=env)
+                              "-ExecCmds=py " + os.path.join(HERE, "studio_server.py").replace("\\", "/")] + lean, creationflags=NOWIN, env=env)
         idle = time.time()
         while p.poll() is None:
             time.sleep(1)
@@ -318,18 +331,20 @@ def studio_host():
             os.remove(os.path.join(d, "alive.json"))
 
 
-def studio_job(what, payload, limit=3600):
+def studio_job(what, payload, limit=3600, mode="stage"):
     """send one job to this agent's studio (started when needed) and print what it logs"""
     d = studio_dir()
     os.makedirs(os.path.join(d, "in"), exist_ok=True)
     t0 = time.time()
+    if studio_alive() and studio_mode() != mode:        # also makes sure that a test scene never shows assets from before an import
+        open(os.path.join(d, "stop"), "w").close()
     if not studio_alive():
         with contextlib.suppress(OSError, ValueError, KeyError):      # the last one may still be closing: never two at once
             while alive(json.load(open(os.path.join(d, "alive.json")))["pid"]):
                 time.sleep(1)
         with contextlib.suppress(OSError):
             os.remove(os.path.join(d, "ready"))
-        subprocess.Popen([sys.executable, os.path.abspath(__file__), "_studio"], creationflags=NOWIN | 0x00000200, env=dict(os.environ, SSF_AGENT=AGENT),
+        subprocess.Popen([sys.executable, os.path.abspath(__file__), "_studio"], creationflags=NOWIN | 0x00000200, env=dict(os.environ, SSF_AGENT=AGENT, SSF_MODE=mode),
                          stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, close_fds=True)
         time.sleep(3)
         said = time.time()
@@ -379,9 +394,11 @@ def cmd_stage(a):
 
 
 def cmd_py(a):
-    if any(e.split("=")[0] in ("SSF_STAGE", "SSF_ONLY") for e in a.extra) or not a.script.endswith("build_level.py"):
-        pass
-    r = studio_job("py " + os.path.basename(a.script) + " " + " ".join(a.extra), {"kind": "py", "script": os.path.abspath(a.script), "env": dict(e.split("=", 1) for e in a.extra)})
+    """scripts that import or place things; a script that takes pictures itself needs SSF_DRAW=1 behind it"""
+    env = dict(e.split("=", 1) for e in a.extra)
+    env.pop("SSF_RHI", None)
+    mode = "stage" if env.pop("SSF_DRAW", "") else "import"
+    r = studio_job("py " + os.path.basename(a.script) + " " + " ".join(a.extra), {"kind": "py", "script": os.path.abspath(a.script), "env": env}, mode=mode)
     return 0 if r["ok"] else 1
 
 
@@ -408,7 +425,8 @@ def island_lock():
 
 
 def cmd_level(a):
-    with island_lock():
+    assets = a.stages != "all" and all(x in ASSET_STAGES for x in a.stages.split(","))      # they don't touch the map
+    with contextlib.nullcontext() if assets else island_lock():
         a.script = os.path.join(PROJECT, "Content", "Python", "build_level.py")
         a.extra = ([] if a.stages == "all" else ["SSF_STAGE=" + a.stages]) + a.extra
         return cmd_py(a)
@@ -479,7 +497,7 @@ def cmd_package(a):
         return rc
     # compile first, while the others go on, and again when somebody is just in the middle of changing the code
     for i in range(10):
-        if not cmd_compile(a) and not job("compile", "compile", lambda: ubt("SpeedSeatFlight", a.config)):
+        if not cmd_compile(a) and not job("compile game", "compile", lambda: ubt("SpeedSeatFlight", a.config)):
             return job("package", "package", go, alone=True)
         print("[ssf] the code does not compile, next try in 2 minutes", flush=True)
         time.sleep(120)
