@@ -3004,6 +3004,8 @@ def cessna_surface(path, colour=None, normal=None, orm=None, rough=0.5, metal=0.
             r.set_editor_property(ch, ch == "g")
         MEL.connect_material_expressions(o, "RGB", r, "")
         out(m, lerp(m, const(m, 0.56, -500, 950), r, up, -300, 950), P.MP_ROUGHNESS)
+        # the light from below comes from sunlit sand, also under water, and dyed the undersides yellow
+        out(m, op(m, mul, base, lerp(m, const(m, (0.80, 0.90, 1.10), -500, 1250), const(m, (1.0, 1.0, 1.0), -500, 1320), up, -300, 1250), -150, 60), P.MP_BASE_COLOR)
     if own > 0:                       # small lamps in the instruments: only seen at night
         out(m, op(m, mul, base, op(m, mul, const(m, own, -600, 900), day_factor(m, -600, 1000, 0.8), -400, 900), -200, 800), P.MP_EMISSIVE_COLOR)
     finish(m)
@@ -3033,7 +3035,7 @@ def cessna_gauge_glass(path):
     m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
     mul = unreal.MaterialExpressionMultiply
     vc = expr(m, unreal.MaterialExpressionVertexColor, -700, 0)
-    out(m, op(m, mul, vc, op(m, mul, const(m, (0.115, 0.135, 0.160), -700, 200), day_factor(m, -700, 350, 0.0), -450, 250), -200, 100), unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    out(m, op(m, mul, vc, op(m, mul, const(m, (0.24, 0.28, 0.33), -700, 200), day_factor(m, -700, 350, 0.0), -450, 250), -200, 100), unreal.MaterialProperty.MP_EMISSIVE_COLOR)
     finish(m)
     return m
 
@@ -3057,10 +3059,10 @@ float2 uv = float2(L.y + L.x * 0.8, L.z - L.x * 0.35) / 60.0;
 float w = Texture2DSample(W, WSampler, uv).r;
 float far = smoothstep(180.0, 320.0, D);
 float sun = saturate(dot(-v, S));
-float refl = lerp(F * 0.55 + 0.008, saturate(F * 1.1 + 0.015), far);
-float glint = pow(saturate(dot(R, S)), 600.0) * 5.0 * far;
-float haze = w * (0.012 + 0.35 * pow(sun, 10.0)) * (1.0 - far) + w * 0.03 * far;
-float a = saturate(lerp(0.02, 0.42, far) + refl + haze);
+float refl = lerp(F * 0.55 + 0.008, saturate(F * 0.80 - 0.015), far);
+float glint = pow(saturate(dot(R, S)), 900.0) * 2.5 * far;
+float haze = w * (0.012 + 0.35 * pow(sun, 10.0)) * (1.0 - far) + w * 0.010 * far;
+float a = saturate(lerp(0.02, 0.15, far) + refl + haze);
 float3 e = (env * refl * 1.25 + K.rgb * (haze * 1.6 + glint)) * day;
 return float4(e / max(a, 0.01), a);""",
              {"V": expr(m, unreal.MaterialExpressionCameraVectorWS, -1000, 0), "N": expr(m, unreal.MaterialExpressionVertexNormalWS, -1000, 100),
