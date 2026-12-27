@@ -39,6 +39,8 @@ public:
 	 *  to matter (runway lights), which would be a step of 0.3 m at take-off speed. */
 	static bool TraceGround(const UWorld* World, FHitResult& Hit, const FVector& From, const FVector& To, FCollisionQueryParams Params);
 	/** Plants are handled here, never by the physics scene. */
+	/** Middle of the trunk of a plant at a share of its height, in the space of the mesh (cm); false: no plant with a trunk. */
+	static bool TrunkPoint(const UStaticMesh* Mesh, float Share, FVector& Local);
 	static bool IsPlant(const UStaticMesh* Mesh);
 	/** IslandScatter calls this when it has placed its plants anew. */
 	static void PlantsChanged() { ++PlantVersion; }

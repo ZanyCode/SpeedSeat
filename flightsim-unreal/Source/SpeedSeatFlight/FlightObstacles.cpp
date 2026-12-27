@@ -20,10 +20,10 @@ namespace
 		float CrownZ, CrownR, CrownH, Leaves;   // crown centre, radius, half height, density
 	};
 	const FTreeShape Shapes[] = {
-		{ TEXT("SM_Palm_A"), 16.0f, 0.25f, 1.91f, -2.15f, 15.5f, 5.5f, 2.2f, 0.35f },
-		{ TEXT("SM_Palm_B"), 19.0f, 0.25f, 5.85f, 1.66f, 18.5f, 5.5f, 2.2f, 0.35f },
-		{ TEXT("SM_Palm_C"), 12.5f, 0.25f, 0.08f, -1.00f, 12.0f, 5.5f, 2.2f, 0.35f },
-		{ TEXT("SM_Palm_D"), 22.0f, 0.25f, 0.87f, -9.86f, 21.5f, 5.5f, 2.2f, 0.35f },
+		{ TEXT("SM_Palm_A"), 16.0f, 0.17f, 1.06f, -1.19f, 15.5f, 5.5f, 2.2f, 0.35f },
+		{ TEXT("SM_Palm_B"), 19.0f, 0.17f, 4.02f, 1.14f, 18.5f, 5.5f, 2.2f, 0.35f },
+		{ TEXT("SM_Palm_C"), 12.5f, 0.17f, 0.30f, -3.75f, 12.0f, 5.5f, 2.2f, 0.35f },
+		{ TEXT("SM_Palm_D"), 22.0f, 0.17f, 0.31f, -3.51f, 21.5f, 5.5f, 2.2f, 0.35f },
 		{ TEXT("SM_RainTree_A"), 10.0f, 0.42f, 0.3f, 0.4f, 14.5f, 10.0f, 7.2f, 0.9f },
 		{ TEXT("SM_RainTree_B"), 10.0f, 0.36f, 0.f, 0.f, 13.0f, 10.0f, 3.8f, 0.9f },
 		{ TEXT("SM_RainTree_C"), 14.0f, 0.42f, 0.2f, -0.2f, 19.5f, 8.0f, 8.5f, 0.9f },
@@ -135,6 +135,19 @@ bool FFlightObstacles::TraceGround(const UWorld* W, FHitResult& Hit, const FVect
 		Params.AddIgnoredComponent(C);
 	}
 	return true;
+}
+
+bool FFlightObstacles::TrunkPoint(const UStaticMesh* Mesh, float Share, FVector& Local)
+{
+	if (!Mesh) return false;
+	for (const FTreeShape& S : Shapes)
+	{
+		if (Mesh->GetName() != S.Mesh) continue;
+		const float L = FMath::Pow(Share, 1.7f);
+		Local = FVector(S.LeanX * L, S.LeanY * L, S.TrunkTop * Share) * 100.f;
+		return true;
+	}
+	return false;
 }
 
 bool FFlightObstacles::IsPlant(const UStaticMesh* Mesh)
@@ -256,7 +269,7 @@ bool FFlightObstacles::QueryTrees(const FVector& A, const FVector& B, const FVec
 			// dead centre, or already past the middle within one step: straight back
 			if (D.SizeSquared() < 1e-6f || FVector::DotProduct(N, V) > 0.3f * V.Size()) N = -V.GetSafeNormal();
 			Hit.Normal = N.IsNearlyZero() ? FVector(0, 0, -1) : N;
-			Hit.MaxImpulse = 3.3e5f * FMath::Square(S.TrunkR * T.Scale);   // a palm costs ~20 m/s, a rain tree stops the aircraft
+			Hit.MaxImpulse = 3.3e5f * FMath::Square(FMath::Max(S.TrunkR, 0.25f) * T.Scale);   // a palm costs ~20 m/s, a rain tree stops the aircraft
 			Hit.Id = uint64(I) + 1;
 			return true;
 		}

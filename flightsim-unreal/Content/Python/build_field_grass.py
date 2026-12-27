@@ -42,6 +42,28 @@ float3 land = Col.SampleLevel(ColSampler, (Root.xy - X0) / Extent, 0).rgb;
 float dryland = smoothstep(0.90, 1.02, land.r / max(land.g, 0.004));
 float cover = lerp(kinds.x, saturate(kinds.x + kinds.y), dryland);          // the map counts half of the dry land as light forest
 
+// weeds on the gravel along the concrete: both edges of the runway and the rim of the apron, in groups with bare stretches, not where the
+// taxiway joins them (metres in the frame of the runway, mown_strip.py)
+float2 toApron = abs(float2(rAlong + 330.0, rAcross + 74.25)) - float2(127.0, 33.75);
+float off = length(max(toApron, 0.0));
+float rim = max(smoothstep(14.9, 15.2, abs(rAcross)) * (1.0 - smoothstep(17.0, 18.0, abs(rAcross))) * step(abs(rAlong), 650.0), step(0.05, off) * (1.0 - smoothstep(1.2, 2.0, off)));
+if (rAcross < 0.0 && rAcross > -44.0 && abs(rAlong + 300.0) < 14.0) rim = 0.0;
+// the foot of the halls (village.py AIRFIELD): 1 m at the back and the sides, in front only beside the doors
+if (rAcross < -108.0 && rAcross > -156.0 && rAlong > -484.0 && rAlong < -212.0)
+{
+    const float4 Hall[5] = { float4(-262.0, -142.0, 11.0, 11.0), float4(-275.1, -134.3, 2.1, 2.8), float4(-222.0, -136.5, 7.5, 6.5), float4(-380.0, -123.5, 9.6, 5.1), float4(-478.0, -118.0, 2.7, 2.7) };
+    const float Open[5] = { 7.5, 99.0, 5.3, 99.0, 0.0 };      // half width of the free part of the front
+    for (int i = 0; i < 5; ++i)
+    {
+        float2 e = abs(float2(rAlong, rAcross) - Hall[i].xy) - Hall[i].zw;
+        float o = max(e.x, e.y);
+        if (o < 0.05) { rim = 0.0; break; }
+        if (o < 1.0 && !(rAcross > Hall[i].y + Hall[i].w && abs(rAlong - Hall[i].x) < Open[i])) rim = max(rim, 1.0 - o * 0.6);
+    }
+}
+rim *= smoothstep(0.50, 0.66, n3 * 0.7 + n4 * 0.45);
+cover = max(cover, rim);
+
 // --- how many, how big ---
 float keep = pow(300.0 / max(d, 1.0), 1.35);                    // FieldGrass.cpp: Near
 float grow = saturate((keep - rank) / (0.15 * min(keep, 1.0)));
@@ -52,6 +74,7 @@ grow *= saturate((1.0 - fade) * 1.8 - rc * 0.8) * smoothstep(0.25, 0.65, cover +
 float tussock = smoothstep(0.42, 0.72, n3) * (0.35 + 0.65 * n4);
 float canopy = (6.0 + 12.0 * n1 + 8.0 * n2 * n2) * lerp(0.62, 2.0, tussock);
 canopy = lerp(canopy, 4.0 + 2.0 * n4, mown);
+canopy = lerp(canopy, 6.0 + 7.0 * n4, rim);
 // savanna grass stands in tall tufts with bare ground between them
 canopy *= lerp(1.0, 0.8 + 1.5 * tussock, dryland * (1.0 - mown));
 grow *= lerp(1.0, saturate(0.25 + 1.9 * tussock + (rb - 0.5) * 0.5), dryland * (1.0 - mown));
@@ -112,10 +135,11 @@ Nrm = normalize(lerp(n, groundN, lerp(0.45, 0.85, saturate(d / 2500.0))));
 if (kind > 2.5)
 {   // the felt: dives under the ground where the meadow ends
     // it has to stay up wherever blades grow: sinking slowly with the cover it met the ground in a hard line across the meadow
-    float up = smoothstep(-0.05, 0.05, cover - 0.36 - (n3 - 0.5) * 0.35) * saturate((1.0 - fade) * 12.0) * (1.0 - smoothstep(0.55, 0.9, dryland)) * (1.0 - mown);      // the lawn is painted on the ground already
+    float up = smoothstep(-0.05, 0.05, cover - 0.36 - (n3 - 0.5) * 0.35) * saturate((1.0 - fade) * 12.0) * (1.0 - smoothstep(0.55, 0.9, dryland)) * (1.0 - mown) * (1.0 - step(0.01, rim));      // the lawn is painted on the ground already
     OutA = float4(0.0, 1.0, n1, cover);
     OutB = float4(kind, fade, 0.0, 0.0);
     Nrm = groundN;
+    if (up < 0.02) return float3(0.0, 0.0, ground - 800.0);      // 14 cm were not enough where the drawn landscape is coarser than the sheet
     return float3(0.0, 0.0, ground + lerp(-14.0, lerp(1.4, 0.5, mown) + d * 0.0012, up));
 }
 float deep = saturate(p.z / max(canopy * 0.85, 1.0));

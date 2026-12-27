@@ -69,6 +69,8 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Scatter") bool bFollowPreset = true;
 
 	UFUNCTION(BlueprintCallable, Category = "Scatter") void Rebuild();
+	/** Soft discs under all trees and palms as a grey TGA over the whole square, for the ground material (T_TreeShade, build_level.py). */
+	UFUNCTION(BlueprintCallable, Category = "Scatter") bool WriteTreeShade(const FString& Path, int32 Size);
 	/** How long the last Rebuild took (for FlightBench). */
 	static double LastBuildSeconds;
 	static bool bLastBaked;

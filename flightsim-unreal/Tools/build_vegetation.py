@@ -291,14 +291,14 @@ class Tree:
         deep = sum(max(0.0, 1.05 - L.rel(p).length) for L in self.lobes)
         h = (p.z - self.zlo) / max(self.zhi - self.zlo, 0.1)
         out = min(1.0, (p - self.centre).length / self.reach)
-        return max(0.34, min(1.0, (1.0 - 0.72 * min(1.0, deep)) * (0.55 + 0.45 * max(0.0, min(1.0, h))) * (0.55 + 0.55 * out)))
+        return max(0.45, min(1.0, (1.0 - 0.62 * min(1.0, deep)) * (0.55 + 0.45 * max(0.0, min(1.0, h))) * (0.55 + 0.55 * out)))
 
     def shade(self, p, cn):
         L = min(self.lobes, key=lambda q: q.rel(p).length)
         a, b = L.rel(p), p - self.centre
-        n = a.normalized() * 0.7 + b.normalized() * 0.55 + Vector((0, 0, 0.35)) if a.length > 1e-3 and b.length > 1e-3 else Vector((0, 0, 1))
+        n = a.normalized() * 0.95 + b.normalized() * 0.4 + Vector((0, 0, 0.3)) if a.length > 1e-3 and b.length > 1e-3 else Vector((0, 0, 1))
         cn = cn if cn.dot(n) > 0 else -cn
-        return (n.normalized() + cn * 0.35).normalized(), self.light(p)
+        return (n.normalized() + cn * 0.2).normalized(), self.light(p)
 
     def wood(self, b, mat, rmin, segs, every=1, shape=None, smooth=0.0):
         """tubes along the branches, thickest child first"""
@@ -348,8 +348,11 @@ class Tree:
         for i in pick:
             p, q = self.P[i], self.P[self.par[i]]
             d = (p - q).normalized()
-            o = (p - self.centre).normalized()
-            d = (d * 0.7 + o * 0.6 + Vector((rnd.gauss(0, 0.35), rnd.gauss(0, 0.35), rnd.gauss(0.05, 0.3)))).normalized()
+            # out of its own lump first, then out of the crown: every lump is a round cluster, not a part of one combed surface
+            L = min(self.lobes, key=lambda v: v.rel(p).length)
+            o = (p - self.centre).normalized() * 0.45 + (p - L.c).normalized() * 0.75
+            o = o.normalized() if o.length > 0.05 else Vector((0, 0, 1))
+            d = (d * 0.6 + o * 0.7 + Vector((rnd.gauss(0, 0.42), rnd.gauss(0, 0.42), rnd.gauss(0.05, 0.35)))).normalized()
             nrm = o * 0.45 + Vector((0, 0, up)) + Vector((rnd.gauss(0, 0.45), rnd.gauss(0, 0.45), rnd.gauss(0, 0.2)))
             x = d.cross(nrm)
             if x.length < 0.05:
@@ -431,7 +434,12 @@ def lianas(b, rnd, tree, n, segs=4):
         m = 9
         # slack and crooked: a straight one looks like a rope let down from the crown
         wide, turn = rnd.uniform(0.10, 0.30), rnd.uniform(0.8, 1.6)
-        pts = [s.lerp(foot, i / m) + side * math.sin(math.pi * (i / m) ** 0.7) * 0.9
+        if k % 2:                                    # a loop to another branch instead of a line to the ground
+            foot = tree.P[rnd.choice(c)] + Vector((0, 0, 0.05))
+            low = Vector((0, 0, -rnd.uniform(2.5, 5.5)))
+        else:
+            low = Vector((0, 0, 0))
+        pts = [s.lerp(foot, i / m) + low * 4 * (i / m) * (1 - i / m) + side * math.sin(math.pi * (i / m) ** 0.7) * 1.7
                + Vector((math.sin(i * turn + a), math.cos(i * turn * 0.8 + a), 0)) * wide * math.sin(math.pi * min(1, i / m * 1.15)) for i in range(m + 1)]
         r = rnd.uniform(0.014, 0.030) * (1 if segs > 3 else 1.3)
         b.tube(pts, [r * (1.35 - 0.5 * i / m) for i in range(m + 1)], "M_Bark", segs, 1.0, None, [0.95] * (m + 1))
@@ -470,11 +478,11 @@ def broadleaf(kind, lod=0):
     rnd = random.Random(seed)
     b = Builder()
     if kind == "A":      # 22 m, crown 9 m
-        t = Tree(rnd, 7.0, dome(rnd, (0.3, -0.4, 13.8), 9.2, 7.8, 19, 3.1), 0.50, (0.7, -0.5), 0.75)
+        t = Tree(rnd, 7.0, dome(rnd, (0.3, -0.4, 13.8), 9.4, 8.0, 19, 2.75), 0.50, (0.7, -0.5), 0.75)
     elif kind == "B":    # 17 m, crown 9 m
-        t = Tree(rnd, 4.6, plate(rnd, (0, 0, 13.4), 9.4, 3.6, 21, 2.6, 0.62), 0.42, (-0.8, 0.5), 0.7)
+        t = Tree(rnd, 4.6, plate(rnd, (0, 0, 13.4), 9.6, 3.6, 21, 2.3, 0.66), 0.42, (-0.8, 0.5), 0.7)
     elif kind == "C":    # 27 m, crown 6.5 m
-        t = Tree(rnd, 10.5, dome(rnd, (0.2, 0.2, 18.6), 7.2, 8.4, 22, 2.8, -0.7, 0.85), 0.48, (0.6, 0.8), 0.75)
+        t = Tree(rnd, 10.5, dome(rnd, (0.2, 0.2, 18.6), 7.4, 8.6, 22, 2.45, -0.7, 0.9), 0.48, (0.6, 0.8), 0.75)
     elif kind == "K":    # 38 m, crown 13 m
         t = Tree(rnd, 24.0, plate(rnd, (0, 0, 33.6), 13.5, 3.8, 24, 3.7, 0.6) + plate(rnd, (0.5, -0.5, 26.8), 9.0, 1.0, 6, 2.6, 0.6), 0.80, (0.6, -0.4), 1.0)
     else:                # 10 m, crown 6.5 m
@@ -484,8 +492,8 @@ def broadleaf(kind, lod=0):
     if lod < 2:
         if roots:
             buttresses(b, rnd, 6 if kind == "K" else 5, 5.5 if kind == "K" else 3.0, 3.4 if kind == "K" else 2.1, t.r0, 6 if lod == 0 else 2)
-        if kind in "AC" and lod == 0:       # further away they break up into dashes
-            lianas(b, rnd, t, 3 if kind == "A" else 4, 4 - lod)
+        if kind == "C" and lod == 0:        # further away they break up into dashes
+            lianas(b, rnd, t, 4)
     f = kind == "F"
     if lod == 0:
         t.wood(b, "M_Bark", t.r0 * 0.045, 12, 1, sh, smooth=0.12)
@@ -603,20 +611,15 @@ def palm(name, height, lean, seed, lod=0):
         off = lean * height * (t ** 1.7)
         w = bow * math.sin(t * math.pi * 2) * (0 if lod > 2 else 1)
         pts.append((math.cos(lean_dir) * off - math.sin(lean_dir) * w, math.sin(lean_dir) * off + math.cos(lean_dir) * w, height * t - (0.3 if i == 0 else 0)))
-        radii.append((0.15 + 0.06 * (1 - t) + 0.17 * math.exp(-height * t / 0.55)) * (1 + (0.05 * math.sin(i * 2.3) if lod == 0 else 0)))
+        radii.append((0.115 + 0.035 * (1 - t) + 0.12 * math.exp(-height * t / 0.45)) * (1 + (0.05 * math.sin(i * 2.3) if lod == 0 else 0)))
     ph = rnd.uniform(0, 6)
-    if lod < 2:                                  # swollen foot that runs out into a skirt of thin roots, no polygon edge on the ground
-        foot = [(-0.45, 0.30), (0.02, 0.60), (0.09, 0.47), (0.22, 0.38), (0.45, 0.30)] if lod == 0 else [(-0.45, 0.30), (0.02, 0.55), (0.25, 0.37)]
+    if lod < 2:                                  # small swollen foot
+        # deep enough that the lower side of a leaning trunk stays in the ground on a slope
+        foot = [(-0.95, 0.36), (-0.12, 0.37), (0.06, 0.33), (0.20, 0.265), (0.42, 0.21)] if lod == 0 else [(-0.95, 0.36), (0.02, 0.35), (0.28, 0.24)]
         x1, y1, z1 = pts[1]
         pts = [(x1 * (max(z, 0) / z1) ** 1.7, y1 * (max(z, 0) / z1) ** 1.7, z) for z, _ in foot] + pts[1:]
         radii = [r_ for _, r_ in foot] + radii[1:]
-        own = random.Random(seed * 991)
-        for k in range(26 if lod == 0 else 0):
-            a = 2 * math.pi * k / 26 + own.uniform(-0.1, 0.1)
-            o, q = Vector((math.cos(a), math.sin(a), 0)), own.uniform(0.62, 0.95)
-            b.tube([o * 0.36 + Vector((0, 0, own.uniform(0.12, 0.26))), o * (0.36 + q) / 2 + Vector((0, 0, own.uniform(0.06, 0.12))), o * q + Vector((0, 0, -0.06))],
-                   [0.022, 0.026, 0.012], "M_PalmTrunk", 3, 0.5, None, [0.6, 0.5, 0.4])
-    b.tube(pts, radii, "M_PalmTrunk", (11, 6, 4, 3)[lod], 0.5, (lambda a, z: 1 + 0.05 * math.cos(2 * a + ph) + 0.12 * math.exp(-max(z - 0.45, 0) / 0.4) * math.cos(5 * a + ph)) if lod == 0 else None)
+    b.tube(pts, radii, "M_PalmTrunk", (11, 6, 4, 3)[lod], 0.5, (lambda a, z: 1 + 0.05 * math.cos(2 * a + ph) + 0.09 * math.exp(-max(z - 0.25, 0) / 0.25) * math.cos(7 * a + ph)) if lod == 0 else None)
     top = Vector(pts[-1])
     nf = 27
     ga = math.pi * (3 - math.sqrt(5))
@@ -962,7 +965,7 @@ def gc_drift(seed, spread=1.0, n=5):
     for k in range(n):
         x, y, s = rnd.gauss(0, 0.5) * spread, rnd.gauss(0, 0.5) * spread, rnd.uniform(0.7, 1.25)
         for q in range(2):
-            grass_card(b, rnd, (x, y, 0), math.pi * q / 2 + rnd.uniform(-0.5, 0.5), 0.85 * s, 0.62 * s, "dry", "M_GroundGrassFar", 0.4, 1, fan=0.25)
+            grass_card(b, rnd, (x, y, 0), math.pi * q / 2 + rnd.uniform(-0.5, 0.5), 0.85 * s, 0.34 * s, "dry", "M_GroundGrassFar", 0.4, 1, fan=0.25)
     return b
 
 
@@ -1022,14 +1025,14 @@ def gc_pebbles(seed, n=5, spread=0.35, rmin=0.025, rmax=0.07):
     return b
 
 
-def gc_litter(seed, n=26, spread=1.0):
+def gc_litter(seed, n=26, spread=0.62):
     """fallen leaves and twigs: single leaves cut out of the twig cards, lying loosely on the ground"""
     rnd = random.Random(seed)
     b = Builder()
     for k in range(n):
         a, r = rnd.uniform(0, 6.283), spread * math.sqrt(rnd.random())
         M = Matrix.Translation((math.cos(a) * r, math.sin(a) * r, 0.012 + 0.002 * k)) @ Matrix.Rotation(rnd.uniform(0, 6.283), 4, "Z") @ Matrix.Rotation(rnd.gauss(0, 0.035), 4, "X") @ Matrix.Rotation(rnd.gauss(0, 0.035), 4, "Y")
-        b.card(rnd.choice(("Fig", "Fig", "Heart")), f"t{rnd.randrange(3)}", M, rnd.uniform(0.6, 1.1), lambda p, cn: (Vector((0, 0, 1)), 0.8), 6, 0.0, rnd.random(), 0.0)
+        b.card(rnd.choice(("Fig", "Fig", "Heart")), f"t{rnd.randrange(3)}", M, rnd.uniform(0.30, 0.55), lambda p, cn: (Vector((0, 0, 1)), 0.8), 6, 0.0, rnd.random(), 0.0)
     for i, s in enumerate(b.slots):
         b.slots[i] = s.replace("M_Card", "M_Litter")
     return b
@@ -1111,8 +1114,8 @@ def tree_card(name):
 # distances in m at which the next model takes over; trees and palms end in tree_card
 TREE, BIG, BUSH, SMALL, PALM = (38, 110, 330, 800), (55, 160, 450, 1000), (16, 60), (14,), (30, 90, 260, 700)
 PLANTS = {
-    "SM_Palm_A": (lambda l: palm("A", 16.0, 0.18, 1, l), PALM), "SM_Palm_B": (lambda l: palm("B", 19.0, 0.32, 2, l), PALM),
-    "SM_Palm_C": (lambda l: palm("C", 12.5, 0.08, 3, l), PALM), "SM_Palm_D": (lambda l: palm("D", 22.0, 0.45, 4, l), PALM),
+    "SM_Palm_A": (lambda l: palm("A", 16.0, 0.10, 1, l), PALM), "SM_Palm_B": (lambda l: palm("B", 19.0, 0.22, 2, l), PALM),
+    "SM_Palm_C": (lambda l: palm("C", 12.5, 0.30, 3, l), PALM), "SM_Palm_D": (lambda l: palm("D", 22.0, 0.16, 4, l), PALM),
     "SM_RainTree_A": (lambda l: broadleaf("A", l), TREE), "SM_RainTree_B": (lambda l: broadleaf("B", l), TREE),
     "SM_RainTree_C": (lambda l: broadleaf("C", l), TREE), "SM_Kapok": (lambda l: broadleaf("K", l), BIG), "SM_FlameTree": (lambda l: broadleaf("F", l), TREE),
     "SM_Banana_A": (lambda l: banana(20, l), (15, 60)), "SM_Banana_B": (lambda l: banana(21, l), (15, 60)),

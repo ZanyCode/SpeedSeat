@@ -13,7 +13,7 @@
 //   python Tools/dev/ssf.py run -- "-ExecCmds=Automation RunTests SpeedSeat.Level;Quit" -nullrhi
 namespace LevelTest
 {
-	struct FThing { FString Name; FVector Centre, Half; };      // UE, cm
+	struct FThing { FString Name; FVector Centre, Half, Aim; };      // UE, cm
 
 	UWorld* Island()
 	{
@@ -43,7 +43,10 @@ namespace LevelTest
 					FTransform T = C->GetComponentTransform();
 					if (I) I->GetInstanceTransform(k * FMath::Max(Num / Most, 1), T, true);
 					const FBox B = M->GetBoundingBox().TransformBy(T);
-					Out.Add({ N, B.GetCenter(), B.GetExtent() });
+					// lower half: the walls of a house, the trunk of a tree (a leaning palm does not stand in the middle of its box)
+					FVector Aim = B.GetCenter() - FVector(0, 0, 0.5 * B.GetExtent().Z), Trunk;
+					if (FFlightObstacles::TrunkPoint(M, 0.35f, Trunk)) Aim = T.TransformPosition(Trunk);
+					Out.Add({ N, B.GetCenter(), B.GetExtent(), Aim });
 				}
 			}
 		}
@@ -102,7 +105,7 @@ bool FLevelJetTest::RunTest(const FString&)
 			M.GroundQuery = [](const FVector&) { FGroundSample G; G.GroundDown = 1e5f; return G; };      // only the obstacles count here
 			M.ObstacleQuery = [&](const FVector& A, const FVector& B, const FVector& V, float R, FObstacleHit& Hit) { return Obstacles.Query(A, B, V, R, Hit); };
 			// through the lower half of it: walls, or the trunk below the crown
-			const FVector Aim(T.Centre.X * 0.01, T.Centre.Y * 0.01, -(T.Centre.Z - 0.5 * T.Half.Z) * 0.01);
+			const FVector Aim(T.Aim.X * 0.01, T.Aim.Y * 0.01, -T.Aim.Z * 0.01);
 			M.ResetAirborne(Aim - FVector(150, 0, 0), 0.f, Speed);
 			M.Controls.Throttle = 0.6f;
 			const double Beyond = Aim.X + T.Half.X * 0.01 + 15.0;

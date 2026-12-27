@@ -258,6 +258,49 @@ bool AIslandScatter::LoadBaked()
 	return true;
 }
 
+bool AIslandScatter::WriteTreeShade(const FString& Path, int32 Size)
+{
+	if (!LoadZones() || Size < 64 || Size > 8192) return false;
+	TArray<float> Light;
+	Light.Init(1.f, Size * Size);
+	const float PxPerM = Size / ExtentM;
+	int32 Trees = 0;
+	for (int32 L = 0; L < ScatterLayers.Num(); ++L)
+	{
+		const FScatterLayer& Layer = ScatterLayers[L];
+		TArray<UStaticMesh*> Meshes;
+		for (UStaticMesh* M : Layer.Meshes) if (M) Meshes.Add(M);
+		if (Meshes.Num() == 0 || Layer.CullDistanceM < 2500.f || !Layer.bCastShadow || !FFlightObstacles::IsPlant(Meshes[0])) continue;
+		TArray<FPlant> Plants;
+		TraceLayer(L, int32(Layer.DensityPerKm2 * ExtentM * ExtentM / 1e6), Meshes.Num(), Plants);
+		Trees += Plants.Num();
+		for (const FPlant& P : Plants)
+		{
+			const UStaticMesh* M = Meshes[FMath::Min<int32>(P.Mesh, Meshes.Num() - 1)];
+			const FBox B = M->GetBoundingBox();
+			const bool bPalm = M->GetName().Contains(TEXT("Palm"));
+			// middle of the crown: a leaning palm shades beside its foot
+			const FVector C = FVector(P.Pos) + GetActorLocation() + FQuat(P.Rot[0], P.Rot[1], P.Rot[2], P.Rot[3]).GetNormalized().RotateVector(FVector(B.GetCenter().X, B.GetCenter().Y, B.GetCenter().Z)) * P.Scale;
+			const float R = FMath::Max(0.45f * float(B.GetExtent().X + B.GetExtent().Y) * 0.01f * P.Scale * PxPerM, 0.8f);
+			const float Cx = (float(C.X) * 0.01f + 0.5f * ExtentM) * PxPerM - 0.5f, Cy = (float(C.Y) * 0.01f + 0.5f * ExtentM) * PxPerM - 0.5f;
+			const float Dark = bPalm ? 0.6f : 0.9f;
+			for (int32 Y = FMath::Max(0, FMath::FloorToInt32(Cy - R)); Y <= FMath::Min(Size - 1, FMath::CeilToInt32(Cy + R)); ++Y)
+				for (int32 X = FMath::Max(0, FMath::FloorToInt32(Cx - R)); X <= FMath::Min(Size - 1, FMath::CeilToInt32(Cx + R)); ++X)
+				{
+					const float D = FMath::Sqrt(FMath::Square(X - Cx) + FMath::Square(Y - Cy)) / R;
+					if (D < 1.f) Light[Y * Size + X] *= 1.f - Dark * (1.f - FMath::SmoothStep(0.35f, 1.f, D));
+				}
+		}
+	}
+	TArray<uint8> Tga;
+	Tga.SetNumZeroed(18 + Size * Size);
+	Tga[2] = 3; Tga[12] = Size & 255; Tga[13] = Size >> 8; Tga[14] = Size & 255; Tga[15] = Size >> 8; Tga[16] = 8; Tga[17] = 0x20;      // grey, first row on top
+	for (int32 i = 0; i < Size * Size; ++i) Tga[18 + i] = uint8(FMath::RoundToInt32(255.f * (1.f - Light[i])));
+	const bool bOk = Trees > 0 && FFileHelper::SaveArrayToFile(Tga, *Path);
+	UE_LOG(LogTemp, Display, TEXT("IslandScatter: shade of %d trees into %s: %s"), Trees, *Path, bOk ? TEXT("ok") : TEXT("FAILED"));
+	return bOk;
+}
+
 void AIslandScatter::Rebuild()
 {
 	const double T0 = FPlatformTime::Seconds();
