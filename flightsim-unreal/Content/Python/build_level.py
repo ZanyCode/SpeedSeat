@@ -321,7 +321,7 @@ struct FGround
     SamplerState S;
     float D; float3 Cmap; float Lum;
     float2 p, px, py, q, qx, qy;
-    float3 SumC; float2 SumN; float SumR, SumW;
+    float3 SumC; float2 SumN; float SumR, SumW, Con;
     float4 C(Texture2D t, float2 a, float2 ax, float2 ay, float tile) { return t.SampleGrad(S, a / tile, ax / tile, ay / tile); }
     float2 N(Texture2D t, float2 a, float2 ax, float2 ay, float tile) { return t.SampleGrad(S, a / tile, ax / tile, ay / tile).rg * 2 - 1; }
     float3 Mean(Texture2D t) { return max(t.SampleLevel(S, float2(0.5, 0.5), 12).rgb, 0.004); }
@@ -338,7 +338,7 @@ struct FGround
         if (D < 500.0) { a = lerp(a, C(T, q, qx, qy, far_).rgb / mean, ff); n = mul(N(NT, q, qx, qy, far_), float2x2(0.799, -0.602, 0.602, 0.799)) * ff; }
         if (D < 60.0) { float3 b = C(T, p, px, py, tile).rgb / mean; a = lerp(a, b * lerp(1.0.xxx, a, 0.35), fn); n = lerp(n, N(NT, p, px, py, tile) + n * 0.4, fn); }
 #endif
-        a = clamp(a, 0.08, 2.6);
+        a = lerp(1.0.xxx, clamp(a, 0.08, 2.6), Con);
         float wh = w * w * (saturate(L(a) * 0.5) + 0.15);
         SumC += lerp(Cmap * a, a * mean * Lum / L(mean), own) * wh; SumN += n * ns * wh; SumR += rough * wh; SumW += wh;
     }
@@ -355,7 +355,7 @@ float2 q = mul(R1, p) + 17.0, qx = mul(R1, px), qy = mul(R1, py);
 float2 r = mul(R2, p) + 41.0, rx = mul(R2, px), ry = mul(R2, py);
 float3 cm = max(Cm.rgb, 0.002);
 G.D = d; G.Cmap = cm; G.Lum = max(G.L(cm), 0.004); G.p = p; G.px = px; G.py = py; G.q = q; G.qx = qx; G.qy = qy;
-G.SumC = 0; G.SumN = 0; G.SumR = 0; G.SumW = 1e-5;
+G.SumC = 0; G.SumN = 0; G.SumR = 0; G.SumW = 1e-5; G.Con = 1;
 
 float4 m1 = G.C(Macro, p, px, py, 64.0);
 float4 m2 = G.C(Macro, q, qx, qy, 431.0);
@@ -365,8 +365,10 @@ float big = G.C(Crown, r, rx, ry, 1370.0).r;
 
 // ---- how much of which ground
 float wSand = saturate(max(Gc.b, (1.0 - CmA) * saturate((3.0 - wp.z) * 0.7)));
+float hiS = smoothstep(60.0, 120.0, wp.z) * wSand;       // no beach at the crater lake: dark gravel
+wSand -= hiS; cm = lerp(cm, float3(0.085, 0.076, 0.069), hiS); G.Cmap = cm; G.Lum = max(G.L(cm), 0.004);
 float wMud = GcA * (1 - wSand);
-float wLava = MsA, wGrav = Ms.b;
+float wLava = MsA * (1 - hiS), wGrav = max(Ms.b, hiS);
 float open = saturate(Gc.r * 1.25);
 float wFor = saturate(max(Gc.g, Ms.r)) * (1 - 0.75 * open);
 float dry = saturate((cm.r / max(cm.g, 0.004) - 0.85) / 0.30 + (m2.b - 0.3) * 0.7);
@@ -379,7 +381,9 @@ float shore = saturate(wp.z * 0.7);
 G.Add(DryT, DryN, wMead * dry, 2.0, 5.3, 0.35, 0.9, 0.92);
 G.Add(GreenT, GreenN, wMead * (1 - dry), 2.1, 5.7, 0.30, 0.9, 0.90);
 G.Add(ForT, ForN, wFor, 3.0, 4.6, 0.60, 1.0, 0.85);
-G.Add(SandT, SandN, wSand, 3.0, 6.1, 0.0, 0.7, lerp(0.45, 0.88, shore));
+G.Con = lerp(0.8, 0.3, smoothstep(20.0, 120.0, d));      // its spots would show the tiles
+G.Add(SandT, SandN, wSand, 3.0, 8.3, 0.0, 0.7, lerp(0.45, 0.88, shore));
+G.Con = 1;
 G.Add(SoilT, SoilN, max(wSoil, wMud), 2.4, 5.1, 0.35, 0.9, lerp(0.92, 0.38, wMud));
 float3 col = G.SumC / G.SumW; float2 dn = G.SumN / G.SumW; float rough = G.SumR / G.SumW;
 
@@ -407,13 +411,17 @@ if (wGrav > 0.02)
     float3 mean = G.Mean(PebT); float3 b = G.C(PebT, q, qx, qy, 6.3).rgb / mean; float3 a = b; float2 n = 0;
     if (d < 120.0) { float f = 1 - smoothstep(30.0, 120.0, d); a = lerp(b, G.C(PebT, p, px, py, 1.6).rgb / mean, f * 0.8); n = G.N(PebN, p, px, py, 1.6) * f; }
     float e = smoothstep(0.25, 0.6, wGrav + (G.L(b) - 1) * 0.3);
-    col = lerp(col, clamp(a, 0.1, 2.6) * float3(0.115, 0.100, 0.078), e); rough = lerp(rough, 0.45, e); dn = lerp(dn, n, e);
+    col = lerp(col, clamp(a, 0.1, 2.6) * lerp(float3(0.115, 0.100, 0.078), float3(0.070, 0.063, 0.058), hiS), e); rough = lerp(rough, 0.45, e); dn = lerp(dn, n, e);
 }
 // ---- lava: ropy flows, broken by fields of cinder, grass in the gaps
 if (wLava > 0.02)
 {
     float3 mean = G.Mean(LavT);
-    float3 a = G.C(LavT, r, rx, ry, 21.0).rgb / mean; float2 nn = mul(G.N(LavN, r, rx, ry, 21.0), R2) * 0.8;
+    // two sizes in turned directions, chosen by a noise, so that no ropy flow comes back in a row
+    float pick = smoothstep(0.42, 0.58, big * 0.6 + m2.b * 0.7);
+    float3 a = lerp(G.C(LavT, r, rx, ry, 21.0).rgb, G.C(LavT, q, qx, qy, 53.0).rgb, pick) / mean;
+    float2 nn = lerp(mul(G.N(LavN, r, rx, ry, 21.0), R2), mul(G.N(LavN, q, qx, qy, 53.0), R1), pick) * 0.8;
+    a = lerp(a, 1.0.xxx, 0.75 * smoothstep(250.0, 1200.0, d));
     float cinder = smoothstep(0.30, 0.55, m2.b * 1.2 + (big - 0.5) * 0.7 + (a.r - 1) * 0.12);
 #if !SSF_LOW
     if (d < 260.0)
@@ -1161,7 +1169,7 @@ def scan_rock(name, look="basalt"):
     if not (mesh and tb and tn):
         log(f"scanned rock {name} is not complete: mesh {mesh}, colour {tb}, normal {tn}")
         return None, None
-    tint, moss, wet = {"basalt": ((0.075, 0.068, 0.064), 0.0, 0.0), "cliff": ((0.098, 0.091, 0.081), 0.85, 0.0), "wet": ((0.098, 0.091, 0.081), 0.6, 0.6),
+    tint, moss, wet = {"basalt": ((0.075, 0.068, 0.064), 0.0, 0.0), "cliff": ((0.135, 0.123, 0.106), 0.85, 0.0), "wet": ((0.110, 0.101, 0.088), 0.6, 0.6),
                        "dry": ((0.200, 0.160, 0.115), 0.1, 0.0)}[look]
     mat = scan_rock_material(f"/Game/Flight/Materials/M_Scan_{sid}_{look}", tb, tn, tint, moss, wet)
     if mesh.get_num_lods() == 1:
@@ -1586,8 +1594,8 @@ def import_polyhaven(asset_id):
 
 VEG_MESH = os.path.join(TOOLS_OUT, "vegmesh")
 # twig, frond and grass pictures (Tools/make_veg_cards.py) and the tint each gets in its material
-CARD_TINT = {"Fig": (0.95, 1.0, 1.35), "Small": (1.0, 1.0, 1.15), "Feather": (1.05, 1.05, 1.2), "Flame": (1.0, 1.0, 1.0), "Heart": (1.0, 1.0, 1.2),
-             "Bract": (0.62, 0.55, 0.52), "Mangrove": (0.85, 0.92, 0.9), "Palm": (1.0, 1.0, 1.15), "Fern": (0.9, 1.0, 1.0), "Grass": (1.0, 1.0, 1.0)}
+CARD_TINT = {"Fig": (0.78, 0.88, 1.0), "Small": (0.82, 0.88, 0.95), "Feather": (0.85, 0.9, 1.0), "Flame": (1.0, 1.0, 1.0), "Heart": (1.0, 1.0, 1.2),
+             "Bract": (0.62, 0.55, 0.52), "Mangrove": (0.85, 0.92, 0.9), "Palm": (0.74, 0.86, 0.95), "Fern": (0.9, 1.0, 1.0), "Grass": (1.0, 1.0, 1.0)}
 CARD_DIR = os.path.join(TOOLS_OUT, "veg")
 VEG_HOME = "/Game/Flight/Vegetation/Plants"      # the plants; C++ knows them by "/Flight/Vegetation/" and the name of the mesh
 # undergrowth from Megascans: folder in Content/Fab/Megascans, variants, distances in m for its own LODs
@@ -1652,7 +1660,7 @@ def both_sides(m, nrm, x=-300, y=700):
     return op(m, unreal.MaterialExpressionMultiply, nrm, expr(m, unreal.MaterialExpressionTwoSidedSign, x - 150, y + 80), x, y, "RGB", "")
 
 
-def card_material(path, texture, normal, tint=(1.0, 1.0, 1.0), clip=0.33, glow=(0.95, 1.15, 0.45), desat=0.12, baked=True, orm=None):
+def card_material(path, texture, normal, tint=(1.0, 1.0, 1.0), clip=0.33, glow=(0.6, 0.82, 0.25), desat=0.12, baked=True, orm=None, thin=False):
     """Twig, frond and scanned plant cards. Mesh with baked light (build_vegetation.py): vertex colour R = sky light, G = shade per
     twig, B = flutter. `orm`: Megascans mask texture (R opacity, G roughness, B translucency) instead of the alpha of the colour."""
     m = new_material(path)
@@ -1664,7 +1672,7 @@ def card_material(path, texture, normal, tint=(1.0, 1.0, 1.0), clip=0.33, glow=(
     mul = unreal.MaterialExpressionMultiply
     leaf = sample(m, texture, None, -900, 0)
     rnd = expr(m, unreal.MaterialExpressionPerInstanceRandom, -900, 380)
-    var = lerp(m, const(m, tuple(v * w for v, w in zip(tint, (0.80, 0.86, 0.95))), -750, 420), const(m, tuple(v * w for v, w in zip(tint, (1.22, 1.10, 0.85))), -750, 480), rnd, -600, 400)
+    var = lerp(m, const(m, tuple(v * w for v, w in zip(tint, (0.66, 0.78, 0.86))), -750, 420), const(m, tuple(v * w for v, w in zip(tint, (1.20, 1.10, 0.82))), -750, 480), rnd, -600, 400)
     col = op(m, mul, leaf, var, -450, 100, "RGB", "")
     ds = expr(m, unreal.MaterialExpressionDesaturation, -350, 150)
     MEL.connect_material_expressions(col, "", ds, "")
@@ -1672,7 +1680,7 @@ def card_material(path, texture, normal, tint=(1.0, 1.0, 1.0), clip=0.33, glow=(
     col = ds
     if baked:
         light = vcolor(m, "r")
-        col = op(m, mul, col, lerp(m, const(m, (0.82, 0.86, 0.9), -500, 700), const(m, (1.2, 1.14, 1.0), -500, 760), vcolor(m, "g", -1300, 420), -350, 720), -250, 150)
+        col = op(m, mul, col, lerp(m, const(m, (0.82, 0.86, 0.9), -500, 700), const(m, (1.1, 1.07, 0.98), -500, 760), vcolor(m, "g", -1300, 420), -350, 720), -250, 150)
         shade = lerp(m, const(m, 0.62, -500, 820), const(m, 1.0, -500, 880), light, -350, 840)
         col = op(m, mul, col, shade, -200, 150)
         out(m, light, unreal.MaterialProperty.MP_AMBIENT_OCCLUSION)
@@ -1686,7 +1694,19 @@ def card_material(path, texture, normal, tint=(1.0, 1.0, 1.0), clip=0.33, glow=(
         out(m, op(m, mul, o, fade, -300, 520, "R", ""), unreal.MaterialProperty.MP_OPACITY_MASK)
         sub = op(m, mul, sub, o, -200, 300, "", "B")
     else:
-        out(m, op(m, mul, leaf, fade, -300, 520, "A", ""), unreal.MaterialProperty.MP_OPACITY_MASK)
+        seen = op(m, mul, leaf, fade, -300, 520, "A", "")
+        if thin:
+            # a card seen from its edge is a streak of squeezed leaves: it fades out there (true face normal from the screen derivatives)
+            wp = expr(m, unreal.MaterialExpressionWorldPosition, -1500, 1000)
+            dx, dy = expr(m, unreal.MaterialExpressionDDX, -1350, 960), expr(m, unreal.MaterialExpressionDDY, -1350, 1040)
+            MEL.connect_material_expressions(wp, "", dx, "")
+            MEL.connect_material_expressions(wp, "", dy, "")
+            face = expr(m, unreal.MaterialExpressionNormalize, -1050, 1000)
+            MEL.connect_material_expressions(op(m, unreal.MaterialExpressionCrossProduct, dx, dy, -1200, 1000), "", face, "")
+            side = op(m, unreal.MaterialExpressionDotProduct, face, expr(m, unreal.MaterialExpressionCameraVectorWS, -1050, 1080), -900, 1000)
+            side = op(m, mul, side, side, -750, 1000)
+            seen = op(m, mul, seen, expr_sat(m, op(m, mul, side, const(m, 14.0, -750, 1080), -600, 1000), -450, 1000), -200, 560)
+        out(m, seen, unreal.MaterialProperty.MP_OPACITY_MASK)
     out(m, sub, unreal.MaterialProperty.MP_SUBSURFACE_COLOR)
     out(m, const(m, 0.66, -300, 400), unreal.MaterialProperty.MP_ROUGHNESS)
     # no sky gloss on the leaves inside the crown: it turned the shaded side blue-grey
@@ -1887,7 +1907,7 @@ def import_vegetation(mats, grass_map=None, only=None):
     for name, tint in CARD_TINT.items():
         d = card_texture(os.path.join(CARD_DIR, f"T_Card_{name}.png"))
         n = card_texture(os.path.join(CARD_DIR, f"T_Card_{name}_N.png"), True, size=1024)
-        mat["M_Card" + name] = card_material(f"{mats}/M_Card{name}", d, n, tint, desat=0.28 if name == "Bract" else 0.12)
+        mat["M_Card" + name] = card_material(f"{mats}/M_Card{name}", d, n, tint, desat=0.28 if name == "Bract" else 0.12, thin=name not in ("Palm", "Fern", "Grass"))
         if name in ("Fig", "Heart"):
             mat["M_Litter" + name] = card_material(f"{mats}/M_Litter{name}", d, n, (3.4, 1.6, 1.5), 0.33, (0.1, 0.1, 0.05), 0.35)
     fab = "/Game/Fab/Megascans/Decals/Huge_Banana_Leaf_slpmfhp/Medium/slpmfhp_tier_2/Textures/T_slpmfhp_2K_"
@@ -1935,14 +1955,19 @@ def import_vegetation(mats, grass_map=None, only=None):
         t_.options = o
         AT.import_asset_tasks([t_])
         mesh = unreal.load_asset(f"{dest}/{name}")
-        if not mesh:
-            return None
+        if mesh:
+            dress(mesh)
+        return mesh
+
+    def dress(mesh):
+        changed = False
         for i, sm in enumerate(mesh.static_materials):
             slot = str(sm.material_slot_name).split(".")[0]
             for key, mm in mat.items():
-                if slot == key or slot.startswith(key + "_"):
+                if (slot == key or slot.startswith(key + "_")) and mesh.get_material(i) != mm:
                     mesh.set_material(i, mm)
-        return mesh
+                    changed = True
+        return changed
 
     sme = unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem)
     lods = json.load(open(os.path.join(VEG_MESH, "lods.json")))
@@ -1966,6 +1991,10 @@ def import_vegetation(mats, grass_map=None, only=None):
         out_[name] = mesh
     if not only:
         out_.update(import_scan_plants(mats, folder))
+    else:       # the other plants only get the new materials
+        for name, mesh in loaded_plants().items():
+            if name not in out_ and dress(mesh):
+                EAL.save_loaded_asset(mesh)
     return out_
 
 
@@ -1988,9 +2017,11 @@ GROUND_COVER = {
                ("SM_Fern", 6, 1500, 4500, 0.7, 1.4), ("SM_GC_Rosette", 12, 800, 2500, 0.8, 1.8),
                ("SM_LadyFern_A", 2, 2500, 6000, 0.8, 1.5), ("SM_LadyFern_D", 5, 2000, 5000, 0.8, 1.6),
                ("SM_Taro_A", 3, 2500, 7000, 0.8, 1.5), ("SM_Taro_C", 2, 2500, 7000, 0.8, 1.6), ("SM_Taro_F", 3, 2500, 7000, 0.8, 1.4),
-               ("SM_Xanadu_A", 2, 2500, 6000, 0.8, 1.5), ("SM_Sapling_B", 2, 3500, 9000, 0.4, 1.0), ("SM_Sapling_A", 1, 3500, 9000, 0.5, 1.0),
+               ("SM_Xanadu_A", 2, 2500, 6000, 0.8, 1.5), ("SM_Sapling_B", 2, 7800, 8000, 0.4, 1.0), ("SM_Sapling_A", 1, 7800, 8000, 0.5, 1.0),   # no fading: the stem would stay without leaves
                ("SM_YoungPalm_D", 1, 3000, 8000, 0.5, 1.0),
                ("SM_GC_Stones", 2, 1000, 3000, 0.6, 1.3)],
+    "savanna": [("SM_GC_TuftTall", 26, 3500, 9000, 0.8, 1.6), ("SM_GC_TuftDry", 24, 2500, 6000, 1.0, 2.2), ("SM_GC_SwardLong", 7, 2500, 7000, 0.9, 1.4),
+                ("SM_GC_SwardDry", 8, 2500, 6000, 0.9, 1.4), ("SM_GC_Twigs", 1, 800, 2500, 0.7, 1.4), ("SM_GC_Stones", 1, 1000, 3000, 0.5, 1.2)],
     "beach": [("SM_GC_Shells", 12, 500, 1800, 0.7, 1.5), ("SM_GC_Pebbles", 8, 600, 2000, 0.5, 1.2),
               ("SM_GC_SwardDry", 2, 1500, 3500, 0.6, 1.0), ("SM_GC_TuftDry", 4, 2000, 6000, 0.5, 1.1),
               ("SM_GC_Stones", 2, 1000, 3000, 0.5, 1.1)],
@@ -2087,7 +2118,9 @@ def screen_material(path, texture, version=1):
     s_.set_editor_property("parameter_name", "Screen")
     s_.set_editor_property("texture", texture)
     out(m, const(m, (0.004, 0.005, 0.006)), unreal.MaterialProperty.MP_BASE_COLOR)
-    out(m, op(m, unreal.MaterialExpressionMultiply, s_, scalar_param(m, "Brightness", 2.0, -600, 250), -300, 100, "RGB"), unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    # the canvas writes its colours too light into the render target: squared they are the ones DrawScreen names, black is black
+    sq = op(m, unreal.MaterialExpressionMultiply, s_, s_, -450, 60, "RGB", "RGB")
+    out(m, op(m, unreal.MaterialExpressionMultiply, sq, scalar_param(m, "Brightness", 2.0, -600, 250), -300, 100), unreal.MaterialProperty.MP_EMISSIVE_COLOR)
     out(m, const(m, 0.25, -300, 300), unreal.MaterialProperty.MP_ROUGHNESS)
     finish(m)
     return m
@@ -2163,7 +2196,7 @@ def ef_canopy_material(path, inside=False, version=1):
     if inside:
         m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_ADDITIVE)
         m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
-        k = lerp(m, const(m, 0.004, -500, 250), const(m, 0.10, -500, 310), f, -250, 280)
+        k = lerp(m, const(m, 0.006, -500, 250), const(m, 0.24, -500, 310), f, -250, 280)
         out(m, op(m, unreal.MaterialExpressionMultiply, op(m, unreal.MaterialExpressionMultiply, const(m, (0.55, 0.75, 1.0), -700, 0), k, -400, 0), day_factor(m, -500, 120, 0.01), -200, 50),
             unreal.MaterialProperty.MP_EMISSIVE_COLOR)
     else:
@@ -2172,7 +2205,7 @@ def ef_canopy_material(path, inside=False, version=1):
         out(m, const(m, (0.020, 0.016, 0.010)), unreal.MaterialProperty.MP_BASE_COLOR)
         out(m, const(m, 0.04, 0, 200), unreal.MaterialProperty.MP_ROUGHNESS)
         out(m, const(m, 0.7, 0, 300), unreal.MaterialProperty.MP_SPECULAR)
-        out(m, lerp(m, const(m, 0.22, -500, 250), const(m, 0.75, -500, 310), f, -250, 280), unreal.MaterialProperty.MP_OPACITY)
+        out(m, lerp(m, const(m, 0.28, -500, 250), const(m, 0.80, -500, 310), f, -250, 280), unreal.MaterialProperty.MP_OPACITY)
     finish(m)
     return m
 
@@ -2202,15 +2235,15 @@ def import_eurofighter(mats):
     EAL.save_loaded_asset(clamp)
     surf = lambda n, t, **k: cessna_surface(f"{mats}/{n}", pic(t), pic(t + "_N", normal=True), pic(t + "_ORM", srgb=False), **k)      # noqa: E731
     by_slot = {
-        "M_EfLivery": surf("M_EfLivery", "T_Eurofighter_Livery"), "M_EfCockpit": surf("M_EfCockpit", "T_Ef_Cockpit", spec=0.4, glow=2.5),
-        "M_EfGlass": ef_canopy_material(f"{mats}/M_EfGlass"), "M_EfCanopyIn": ef_canopy_material(f"{mats}/M_EfCanopyIn", inside=True),
+        "M_EfLivery": surf("M_EfLivery", "T_Eurofighter_Livery"), "M_EfCockpit": surf("M_EfCockpit", "T_Ef_Cockpit", spec=0.4, gain=1.35, glow=2.5),
+        "M_EfGlass": ef_canopy_material(f"{mats}/M_EfGlass", version=2), "M_EfCanopyIn": ef_canopy_material(f"{mats}/M_EfCanopyIn", inside=True, version=2),
         "M_EfHudGlass": hud_glass_material(f"{mats}/M_EfHudGlass", version=2),
         "M_EfForm": emissive_material(f"{mats}/M_EfForm", (0.62, 0.70, 0.30), 0.25, True),
         "M_EfNavRed": emissive_material(f"{mats}/M_EfNavRed", (1.0, 0.05, 0.03), 0.6, True),
         "M_EfNavGreen": emissive_material(f"{mats}/M_EfNavGreen", (0.05, 1.0, 0.25), 0.6, True),
         "M_EfNavWhite": emissive_material(f"{mats}/M_EfNavWhite", (1.0, 1.0, 0.95), 1.2, True),
-        "M_EfMfdL": screen_material(f"{mats}/M_EfMfdL", pic("T_Ef_MfdL")), "M_EfMfdC": screen_material(f"{mats}/M_EfMfdC", pic("T_Ef_MfdC")),
-        "M_EfMfdR": screen_material(f"{mats}/M_EfMfdR", pic("T_Ef_MfdR")),
+        "M_EfMfdL": screen_material(f"{mats}/M_EfMfdL", pic("T_Ef_MfdL"), version=2), "M_EfMfdC": screen_material(f"{mats}/M_EfMfdC", pic("T_Ef_MfdC"), version=2),
+        "M_EfMfdR": screen_material(f"{mats}/M_EfMfdR", pic("T_Ef_MfdR"), version=2),
         "M_EfGlow": nozzle_glow_material(f"{mats}/M_EfGlow"), "M_EfFlame": flame_material(f"{mats}/M_EfFlame", version=3),
     }
     sme = unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem)
@@ -2231,8 +2264,9 @@ def import_eurofighter(mats):
         d.normal_import_method = unreal.FBXNormalImportMethod.FBXNIM_IMPORT_NORMALS
         d.vertex_color_import_option = unreal.VertexColorImportOption.REPLACE
         task.options = o
-        # an import over an older mesh would keep its material slots and levels of detail: the old one goes first
-        if EAL.does_asset_exist(f"{dest}/{name}"):
+        # an import over an older mesh keeps its material slots: one with slots that no longer exist goes first
+        old = unreal.load_asset(f"{dest}/{name}") if EAL.does_asset_exist(f"{dest}/{name}") else None
+        if old and any(str(x.material_slot_name).split(".")[0] not in by_slot for x in old.static_materials):
             EAL.delete_asset(f"{dest}/{name}")
         AT.import_asset_tasks([task])
         mesh = unreal.load_asset(f"{dest}/{name}")
@@ -2531,7 +2565,7 @@ for _n in ("cessna_surface", "cessna_glass", "cessna_prop_blur"):
     globals()[_n] = cached_material(globals()[_n])
 
 CESSNA_LODS = {   # share of the triangles and screen size of LOD 1, 2, ...
-    "Airframe": ((0.45, 0.45), (0.16, 0.16), (0.05, 0.05)), "Interior": ((0.40, 0.55), (0.10, 0.20), (0.02, 0.07)), "Pilot": ((0.40, 0.25), (0.10, 0.08)),
+    "Airframe": ((0.45, 0.45), (0.16, 0.16), (0.05, 0.05)), "Interior": ((0.50, 0.45), (0.25, 0.14), (0.06, 0.04)), "Pilot": ((0.40, 0.25), (0.10, 0.08)),
     "InstrumentGlass": ((0.30, 0.50),), "Yoke": ((0.30, 0.25),), "Propeller": ((0.40, 0.15),), "Lights": ((0.40, 0.20),),
 }
 
@@ -2564,6 +2598,12 @@ def stage_cessna(G):
         "M_Needle": simple_material(f"{mats}/M_CessnaNeedle", (0.85, 0.85, 0.82), 0.5),
         "M_Pilot": cessna_surface(f"{mats}/M_CessnaPilot", rough=0.8, spec=0.3),
     }
+    # the player looks at these all the time: always there in full, or the stripes stay a blur for seconds after a change of view
+    for n in ("T_Cessna_Livery", "T_Panel", "T_Gauges"):
+        t_ = unreal.load_asset(f"{dest}/{n}")
+        if t_ and not t_.get_editor_property("never_stream"):
+            t_.set_editor_property("never_stream", True)
+            EAL.save_loaded_asset(t_)
     sme = unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem)
     for f in sorted(x for x in os.listdir(cdir) if x.endswith(".fbx")):
         name = os.path.splitext(f)[0]
@@ -2625,7 +2665,8 @@ def stage_vegetation(G):
         for mesh in ms:
             allow_instances(mesh)
             setup_nanite(mesh, 0.03)
-    # importing all plants takes 5 to 10 minutes: SSF_VEG=none uses those in the project (rules changed only), SSF_VEG=SM_Palm,SM_Kapok imports these
+    # importing all plants takes 5 to 10 minutes: SSF_VEG=none uses those in the project (rules changed only), SSF_VEG=SM_Palm,SM_Kapok imports these and
+    # gives the others the new materials, SSF_VEG=mats only the materials
     which = os.environ.get("SSF_VEG", "")
     plants = {} if which == "none" else import_vegetation(mats, (t["colormap"], t["x0"], t["extent"], t["crown"]), [w for w in which.split(",") if w])
     if which:
@@ -2714,6 +2755,7 @@ def stage_sky(G):
         stars.tags = [unreal.Name("Stars")]
     try:
         lc.set_editor_property("dynamic_shadow_distance_movable_light", 30000.0)
+        lc.set_editor_property("shadow_distance_fadeout_fraction", 0.4)      # Niedrig: the near shadows fade out, no line on the ground
         lc.set_editor_property("cast_cloud_shadows", False)         # the light function below does it, on all presets with r.LightFunctionQuality
         lc.set_editor_property("light_function_material", cloud_shadow_material(f"{mats}/M_CloudShadow", cloud_map()))
         lc.set_editor_property("light_function_fade_distance", 40000000.0)
@@ -2868,6 +2910,14 @@ def stage_rocks(G):
     import rocks
     importlib.reload(rocks)
     rocks.build(types.SimpleNamespace(**globals()), G)
+    arch = unreal.load_asset("/Game/Flight/Eggs/egg_sea_arch")      # 46,000 triangles near by, coarser versions for the presets without Nanite
+    if arch and arch.get_num_lods() == 1:
+        o = unreal.StaticMeshReductionOptions()
+        o.auto_compute_lod_screen_size = False
+        o.reduction_settings = [unreal.StaticMeshReductionSettings(p, s) for p, s in ((1.0, 1.0), (0.4, 0.6), (0.14, 0.25), (0.04, 0.08))]
+        unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem).set_lods(arch, o)
+        EAL.save_loaded_asset(arch)
+        log(f"arch: {[arch.get_num_triangles(k) for k in range(arch.get_num_lods())]} triangles")
 
 
 def stage_scatter(G):
@@ -2932,9 +2982,9 @@ def stage_scatter(G):
         # young palms under the crown roof cast no shadow: it would fall into the shade of the tall palms anyway, and the
         # palm forest cost 4-8 fps on Episch
         layer("young palms", P("SM_Palm_C", "SM_Palm_A"), 8000, BEACH, smin=0.28, smax=0.55, clump=0.4, noise=50, cull=2500, shadow=False, tilt=10),
-        layer("rainforest canopy", P("SM_RainTree_A", "SM_RainTree_B", "SM_RainTree_C"), 2600, RAIN, smin=0.8, smax=1.3, clump=0.15, noise=90, collide=True, slope=42),
-        layer("rainforest emergents", P("SM_Kapok"), 45, RAIN, smin=0.8, smax=1.2, clump=0.0, collide=True, cull=8000),
-        layer("rainforest palms", P("SM_Palm_B", "SM_Palm_D"), 3000, RAIN, smin=1.0, smax=1.4, collide=True, tilt=6),
+        layer("rainforest canopy", P("SM_RainTree_A", "SM_RainTree_B", "SM_RainTree_C"), 2800, RAIN, smin=1.0, smax=1.65, clump=0.1, noise=90, collide=True, slope=42),
+        layer("rainforest emergents", P("SM_Kapok"), 90, RAIN, smin=0.9, smax=1.3, clump=0.0, collide=True, cull=8000),
+        layer("rainforest palms", P("SM_Palm_B", "SM_Palm_D"), 1300, RAIN, smin=1.0, smax=1.5, clump=0.5, noise=70, collide=True, tilt=6),
         layer("flame trees", P("SM_FlameTree"), 18, GRASS, smin=0.9, smax=1.3, clump=0.0, collide=True, cull=6000),
         layer("understory", P("SM_TreeFern_A", "SM_Sapling_A", "SM_Bush_A", "SM_Sapling_A", "SM_Bush_B", "SM_Banana_A", "SM_Sapling_B"), 3200, RAIN, smin=0.8, smax=1.3, cull=900, slope=45),
         layer("fallen trees", P("SM_DeadLog"), 160, RAIN, smin=0.7, smax=1.3, cull=400, sink=10, align=0.8),

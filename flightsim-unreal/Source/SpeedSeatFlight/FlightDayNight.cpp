@@ -32,17 +32,17 @@ namespace
 	FString TimeSettingsPath() { return FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("settings.ini")); }
 
 	/** The light by height of the sun (degrees). Everything between two rows is blended. This table is the look of the
-	    day: other areas check their colours at Elev >= 20 (exposure EV100 2.2 .. 4.6, sun 10 lux, sky light 1). */
+	    day: other areas check their colours at Elev >= 20 (exposure EV100 1.4 .. 4.6, sun 10 lux, sky light 1). */
 	enum ELightColumn { Elev, SkyLight, SkyR, SkyG, SkyB, EvMin, EvMax, Bias, MoonLux, Lamps, Saturation, Contrast, GainR, GainG, GainB, Fog, NumColumns };
 	const float LightRowsDefault[][NumColumns] = {
 		//  Elev  Sky   sky colour          EvMin EvMax Bias  Moon  Lamps  Sat   Contr gain                 Fog
-		{  -90.f, 5.0f, 0.70f, 0.85f, 1.00f, 1.0f, 1.6f, 0.6f, 0.45f, 0.45f, 0.86f, 1.00f, 0.94f, 1.00f, 1.12f, 0.f },
-		{  -12.f, 5.0f, 0.72f, 0.86f, 1.00f, 1.0f, 1.6f, 0.6f, 0.45f, 0.45f, 0.88f, 1.00f, 0.95f, 1.00f, 1.10f, 0.f },
-		{   -6.f, 4.0f, 0.85f, 0.90f, 1.00f, 1.0f, 2.2f, 0.6f, 0.30f, 0.45f, 0.95f, 1.00f, 0.98f, 1.00f, 1.05f, 0.f },
-		{   -2.f, 3.0f, 1.00f, 0.95f, 0.95f, 1.0f, 3.0f, 0.6f, 0.00f, 0.50f, 1.00f, 1.00f, 1.00f, 1.00f, 1.00f, 0.f },
-		{    3.f, 2.0f, 1.00f, 0.97f, 0.95f, 1.0f, 4.0f, 0.6f, 0.00f, 0.60f, 1.06f, 1.02f, 1.00f, 1.00f, 1.00f, 0.f },
-		{   20.f, 1.0f, 1.00f, 1.00f, 1.00f, 1.4f, 4.6f, 0.6f, 0.00f, 0.60f, 1.08f, 1.05f, 1.00f, 1.00f, 1.00f, 0.f },
-		{   90.f, 1.0f, 1.00f, 1.00f, 1.00f, 1.4f, 4.6f, 0.6f, 0.00f, 0.60f, 1.08f, 1.05f, 1.00f, 1.00f, 1.00f, 0.f } };
+		{ -90.f, 5.00f, 0.66f, 0.76f, 1.12f, 1.00f, 1.60f, 0.60f, 0.45f, 0.40f, 0.84f, 1.00f, 0.94f, 0.97f, 1.17f, 0.00f },
+		{ -12.f, 5.00f, 0.68f, 0.78f, 1.12f, 1.00f, 1.60f, 0.60f, 0.45f, 0.40f, 0.86f, 1.00f, 0.95f, 0.96f, 1.16f, 0.00f },
+		{  -6.f, 4.00f, 0.95f, 0.84f, 1.10f, 1.00f, 2.20f, 0.60f, 0.30f, 0.40f, 0.86f, 1.00f, 1.00f, 0.95f, 1.10f, 0.00f },
+		{  -2.f, 3.00f, 1.18f, 0.91f, 0.90f, 1.00f, 3.00f, 0.60f, 0.00f, 0.45f, 0.94f, 1.00f, 1.04f, 0.97f, 0.98f, 0.00f },
+		{   3.f, 2.00f, 1.15f, 0.95f, 0.85f, 1.00f, 4.00f, 0.60f, 0.00f, 0.50f, 1.02f, 1.02f, 1.03f, 0.99f, 0.95f, 0.00f },
+		{  20.f, 1.00f, 1.00f, 1.00f, 1.00f, 1.40f, 4.60f, 0.60f, 0.00f, 0.60f, 1.08f, 1.05f, 1.00f, 1.00f, 1.00f, 0.00f },
+		{  90.f, 1.00f, 1.00f, 1.00f, 1.00f, 1.40f, 4.60f, 0.60f, 0.00f, 0.60f, 1.08f, 1.05f, 1.00f, 1.00f, 1.00f, 0.00f } };
 
 	/** -lighttable=<file> (same columns, '#' = comment) replaces the table, to try values without compiling. */
 	const TArray<TArray<float>>& LightRows()

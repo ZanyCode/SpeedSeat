@@ -135,6 +135,7 @@ def sea():
     floor = np.clip(np.maximum.reduce([coral, patch, grass]), 0, 1)
     surf = ss(-42, -20, dr) * ss(12, -8, dr) * where * ss(-0.9, 0.3, noise(n, 60, 7, 2))
     sw = np.asarray(Image.open(os.path.join(TX, "T_SwampWater.png")).convert("L").resize((n, n), Image.BICUBIC), np.float32) / 255
+    sw = np.clip((sw - 0.55) / 0.35, 0, 1); sw = sw * sw * (3 - 2 * sw)       # half values lie along sandy beaches: a mud band at the village
     sw = sw * ss(60, 25, dmain) * ss(55, 12, np.where(main, 0, dshore))
     print(f"coral {float((floor > .5).sum()) * sp * sp / 1e6:.2f} km2, surf {float((surf > .3).sum()) * sp * sp / 1e6:.2f} km2")
     m = np.dstack([np.clip((d + 16) / 128, 0, 1), floor, surf, sw])
