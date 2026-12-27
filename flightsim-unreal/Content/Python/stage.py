@@ -6,7 +6,7 @@ A scene script builds the scene and names its cameras:
     stage.new("rocks", ground="meadow")                      # empty level + the island's sky; ground: grey, meadow, sand, water, None
     m = stage.mesh("/Game/Fab/.../SM_x")
     stage.put(m, (0, 0, 0), yaw=30, scale=1.0)               # metres
-    stage.put(stage.mesh("/Game/Flight/Vegetation/SM_Palm_A"), (6, 2, 0))
+    stage.put(stage.mesh("/Game/Flight/Vegetation/Plants/SM_Palm_A"), (6, 2, 0))
     stage.person((2, 0))                                     # 1.8 m figure for scale
     stage.cam("front", (-12, 0, 1.8), look=(0, 0, 2), fov=60)          # aim at a point
     stage.cam("evening", (-12, 0, 1.8), look=(0, 0, 2), hour=17.8)     # another time of day

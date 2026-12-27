@@ -3,7 +3,7 @@ import stage
 
 stage.new("sky", ground="sand", size=6000)
 for i in range(6):
-    stage.put("/Game/Flight/Vegetation/SM_Palm_A", (30 + i * 9, -20 + i * 7, 0), yaw=i * 50)
+    stage.put("/Game/Flight/Vegetation/Plants/SM_Palm_A", (30 + i * 9, -20 + i * 7, 0), yaw=i * 50)
 stage.put("/Game/Flight/Buildings/house_colonial", (45, -8, 0), yaw=200)
 stage.cam("noon", (0, 0, 60), yaw=60, pitch=5, fov=75)
 stage.cam("up", (0, 0, 60), yaw=150, pitch=30, fov=75)

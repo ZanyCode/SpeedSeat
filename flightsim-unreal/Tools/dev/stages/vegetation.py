@@ -47,9 +47,19 @@ for i, n in enumerate(("Mangrove_A", "Mangrove_B", "Mangrove_C", "MangroveFringe
 
 # levels of detail, side by side at the same size: they must look alike in colour and outline
 for i, n in enumerate(("RainTree_A", "RainTree_C", "FlameTree", "Palm_B")):
-    for lod in range(4):
+    for lod in range(5):
         put(n, -300 + i * 45, -60 + lod * 26, lod=lod + 1)
     stage.cam(f"lod_{n}", (-300 + i * 45 - 42, -21, 8), look=(-300 + i * 45, -21, 10), fov=90)
+
+# the two farthest models of every tree as they are seen from the air at 700 to 900 m: front row LOD 3, back row LOD 4 (picture cards)
+FAR = ("Palm_A", "Palm_B", "Palm_C", "Palm_D", "RainTree_A", "RainTree_B", "RainTree_C", "Kapok", "FlameTree", "Mangrove_A", "Mangrove_B", "Mangrove_C")
+for i, n in enumerate(FAR):
+    for lod in (3, 4):
+        for k in range(2):
+            put(n, 300 + (lod - 3) * 60 + k * 26, 150 + i * 24, yaw=i * 37 + k * 115, lod=lod + 1)
+stage.cam("fern_flach", (-250, 282, 45), look=(345, 282, 5), fov=28)
+stage.cam("fern_steil", (0, 282, 260), look=(345, 282, 5), fov=36)
+stage.cam("fern_nah", (180, 200, 60), look=(330, 220, 8), fov=60)
 
 # forest from inside
 rnd = random.Random(5)

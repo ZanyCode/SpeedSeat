@@ -341,10 +341,12 @@ void AIslandScatter::Rebuild()
 		const TArray<FPlant>& Plants = bBaked ? Baked[L] : Traced;
 		TArray<TArray<FTransform>> PerMesh;
 		PerMesh.SetNum(Hism.Num());
+		// fewer trees in the lower presets, but larger crowns: the forest roof stays closed at the same number of trees
+		const float Grow = Layer.Name.Contains(TEXT("canopy")) && Density < 1.f ? FMath::Pow(FMath::Max(Density, 0.2f), -0.25f) : 1.f;
 		for (const FPlant& P : Plants)
 		{
 			if (int32(P.Attempt) >= Attempts) break;
-			PerMesh[FMath::Min<int32>(P.Mesh, Hism.Num() - 1)].Add(FTransform(FQuat(P.Rot[0], P.Rot[1], P.Rot[2], P.Rot[3]).GetNormalized(), FVector(P.Pos), FVector(P.Scale)));
+			PerMesh[FMath::Min<int32>(P.Mesh, Hism.Num() - 1)].Add(FTransform(FQuat(P.Rot[0], P.Rot[1], P.Rot[2], P.Rot[3]).GetNormalized(), FVector(P.Pos), FVector(P.Scale * Grow)));
 		}
 		if (bBake) Baked[L] = MoveTemp(Traced);
 		int32 LayerCount = 0;

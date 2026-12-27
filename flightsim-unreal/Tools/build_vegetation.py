@@ -100,6 +100,20 @@ class Builder:
         self.c += cols if cols else [(1.0, 0.5, 0.0)] * len(verts)
         self.m.append(self.slot(mat))
 
+    def smooth(self, path, radii, mat, segs=8, v_scale=1.0, shape=None, cols=None):
+        """tube along a curve through the points, one more ring between each two: no kinks from near"""
+        P = [Vector(p) for p in path]
+        if len(P) < 3:
+            return self.tube(path, radii, mat, segs, v_scale, shape, cols)
+        p2, r2, c2 = [], [], []
+        for i in range(len(P) - 1):
+            a, b_, c, d = P[max(i - 1, 0)], P[i], P[i + 1], P[min(i + 2, len(P) - 1)]
+            p2 += [b_, (b_ + c) * 0.5625 - (a + d) * 0.0625]
+            r2 += [radii[i], (radii[i] + radii[i + 1]) / 2]
+            if cols:
+                c2 += [cols[i], (cols[i] + cols[i + 1]) / 2]
+        self.tube(p2 + [P[-1]], r2 + [radii[-1]], mat, segs, v_scale, shape, c2 + [cols[-1]] if cols else None)
+
     def tube(self, path, radii, mat, segs=8, v_scale=1.0, shape=None, cols=None):
         """Generalised cylinder along a list of points. UV in metres: a whole number of texture repeats around, so there is no seam.
         shape(angle, distance along) -> factor on the radius; cols: one value of light per point"""
@@ -285,7 +299,7 @@ class Tree:
         cn = cn if cn.dot(n) > 0 else -cn
         return (n.normalized() + cn * 0.35).normalized(), self.light(p)
 
-    def wood(self, b, mat, rmin, segs, every=1, shape=None):
+    def wood(self, b, mat, rmin, segs, every=1, shape=None, smooth=0.0):
         """tubes along the branches, thickest child first"""
         todo = [(0, None)]
         while todo:
@@ -309,7 +323,9 @@ class Tree:
                 rad[0] = min(rad[0], rad[1] * 1.25)
             s = segs if is_trunk else max(3, min(segs - 1, int(round(3 + rad[1] / self.r0 * segs * 1.2))))
             cols = [1.0 if self.P[c].z < self.zlo else 0.35 + 0.65 * self.light(self.P[c]) for c in chain]
-            b.tube([self.P[c] for c in chain], rad, mat, s, 1.0, shape if is_trunk else None, cols)
+            if not is_trunk or len(chain) > 4:
+                rad[-1] *= 0.3                           # a branch ends in a point, not sawn off
+            (b.smooth if smooth and rad[1] > smooth else b.tube)([self.P[c] for c in chain], rad, mat, s, 1.0, shape if is_trunk else None, cols)
 
     def stick(self, b, mat):
         """trunk of the farthest model"""
@@ -467,7 +483,7 @@ def broadleaf(kind, lod=0):
             lianas(b, rnd, t, 5 if kind == "A" else 7, 4 - lod)
     f = kind == "F"
     if lod == 0:
-        t.wood(b, "M_Bark", t.r0 * 0.045, 12, 1, sh)
+        t.wood(b, "M_Bark", t.r0 * 0.045, 12, 1, sh, smooth=0.12)
         t.twigs(b, atlas, n0, size, 8, 0.35, f)
     elif lod == 1:
         t.wood(b, "M_Bark", t.r0 * 0.15, 6, 2, sh)
@@ -748,7 +764,7 @@ def mangrove(seed, height=6.5, crown_r=4.5, n_props=22, lod=0):
     random.seed(seed)
     b = Builder()
     foot_z = -0.9                      # roots end below the water line (the scatter sinks the plant 20 cm more)
-    n, segs = ((6, 5), (4, 3), (3, 3))[min(lod, 2)]
+    n, segs = ((11, 6), (5, 4), (3, 3))[min(lod, 2)]
     lobes = plate(rnd, (0, 0, height * 0.80), crown_r, height * 0.16, 14, crown_r * 0.36, 0.62, 0.10)
     stems = []
     k_st = 2 + seed % 2
@@ -770,7 +786,7 @@ def mangrove(seed, height=6.5, crown_r=4.5, n_props=22, lod=0):
             continue
         path = _prop_root(b, start, az, reach, foot_z, r * (1 + 0.4 * lod), segs, n)
         if lod == 0 and fork:
-            _prop_root(b, path[n // 2], faz, frch, foot_z, 0.03, 4, 5)
+            _prop_root(b, path[n // 2], faz, frch, foot_z, 0.03, 4, 7)
     if lod == 0:
         c = [(t, i) for t in stems for i in range(t.trunk, len(t.P)) if 0.02 < t.r[i] < 0.08]
         for k in range(9):
@@ -780,7 +796,7 @@ def mangrove(seed, height=6.5, crown_r=4.5, n_props=22, lod=0):
             b.tube([s0, s0 + drift * 0.3 + Vector((0, 0, -(s0.z - foot_z) * 0.5)), s0 + drift + Vector((0, 0, -(s0.z - foot_z)))], [0.018, 0.02, 0.026], "M_Bark", 4, 1.0)
     for k, t in enumerate(stems):
         if lod == 0:
-            t.wood(b, "M_Bark", 0.014, 7)
+            t.wood(b, "M_Bark", 0.014, 8, smooth=0.03)
             t.twigs(b, "Mangrove", 560 // k_st, 1.5 * crown_r / 4.5, 8, 0.3, seed=k)
         elif lod == 1:
             t.wood(b, "M_Bark", 0.035, 4, 2)
@@ -1033,7 +1049,32 @@ def gc_shells(seed, n=4, spread=0.35):
 
 
 # far models take over at these distances in metres (scale 1, 1080p, 70 degrees); build_level.py turns them into screen sizes
-TREE, BIG, BUSH, SMALL, PALM = (38, 110, 330), (55, 160, 450), (16, 60), (14,), (30, 90, 260)
+def tree_card(name):
+    """farthest model: pictures of the whole tree (make_tree_cards.py) on two crossed cards and one lying in the crown, 6 triangles.
+    Each card stands in the middle of the crown and at the foot of the trunk. The normal of the mesh is that of the card: the
+    material turns the painted normals over with it when the card is seen from behind."""
+    c = json.load(open(os.path.join(HERE, "out", "veg", "treecards.json")))[name]
+    (x0, y0, z0), (x1, y1, z1) = c["lo"], c["hi"]
+    (mx, my, mz), h, (cx, cy) = c["mid"], c["size"] / 2, c["crown"]
+    b = Builder()
+
+    def quad(kind, pts, uv, n):
+        u0, v0, u1, v1 = c["views"][kind]
+        uv = [(u0 + (u1 - u0) * (p + h) / (2 * h), v0 + (v1 - v0) * (q + h) / (2 * h)) for p, q in uv]
+        for t in ((0, 1, 2), (0, 2, 3)):
+            b.face([pts[i] for i in t], [uv[i] for i in t], "M_TreeCard", [n] * 3, [(1.0, 0.5, 0.0)] * 3)
+    k = 1.06                               # two crossed cards look a little narrower than the crown
+    quad("front", [((x0 - cx) * k + cx, 0, z0), ((x1 - cx) * k + cx, 0, z0), ((x1 - cx) * k + cx, cy, z1), ((x0 - cx) * k + cx, cy, z1)],
+         [(x0 - mx, z0 - mz), (x1 - mx, z0 - mz), (x1 - mx, z1 - mz), (x0 - mx, z1 - mz)], (0, -1, 0))
+    quad("side", [(0, (y0 - cy) * k + cy, z0), (0, (y1 - cy) * k + cy, z0), (cx, (y1 - cy) * k + cy, z1), (cx, (y0 - cy) * k + cy, z1)],
+         [(y0 - my, z0 - mz), (y1 - my, z0 - mz), (y1 - my, z1 - mz), (y0 - my, z1 - mz)], (1, 0, 0))
+    z = c["top"]
+    quad("top", [(x0, y0, z), (x1, y0, z), (x1, y1, z), (x0, y1, z)], [(x0 - mx, y0 - my), (x1 - mx, y0 - my), (x1 - mx, y1 - my), (x0 - mx, y1 - my)], (0, 0, 1))
+    return b
+
+
+# distances in m at which the next model takes over; trees and palms end in tree_card
+TREE, BIG, BUSH, SMALL, PALM = (38, 110, 330, 800), (55, 160, 450, 1000), (16, 60), (14,), (30, 90, 260, 700)
 PLANTS = {
     "SM_Palm_A": (lambda l: palm("A", 16.0, 0.18, 1, l), PALM), "SM_Palm_B": (lambda l: palm("B", 19.0, 0.32, 2, l), PALM),
     "SM_Palm_C": (lambda l: palm("C", 12.5, 0.08, 3, l), PALM), "SM_Palm_D": (lambda l: palm("D", 22.0, 0.45, 4, l), PALM),
@@ -1072,7 +1113,7 @@ def main():
         for lod in range(len(dist) + 1):
             sub = f"lod{lod}" if lod else ""
             os.makedirs(os.path.join(OUT, sub), exist_ok=True)
-            b = fn(lod)
+            b = tree_card(name) if lod == 4 else fn(lod)
             tris.append(b.tris())
             b.export(name, sub)
         lods[name] = {"dist": list(dist), "tris": tris}
