@@ -1245,6 +1245,88 @@ def circle_disc(r, h, n=8):
     return v, [tuple(range(n))[::-1], tuple(range(n, 2 * n))] + [(k, (k + 1) % n, (k + 1) % n + n, k + n) for k in range(n)]
 
 
+def f1():
+    """Formula 1 car in the hangar, 5.6 x 2.0 m: sculpted body with undercut side pods, floor, wings of several elements, halo, slicks"""
+    m = LM("egg_f1")
+    F = Field((-2.9, -0.95, 0.02), (3.0, 0.95, 1.12), 0.035)
+    mir = lambda fn: np.minimum(fn(1), fn(-1))      # noqa: E731
+    f = F.path([(2.85, 0, 0.30), (2.2, 0, 0.36), (1.5, 0, 0.44), (0.8, 0, 0.47)], [0.09, 0.14, 0.21, 0.27])                 # nose
+    f = su(f, F.box((0.1, 0, 0.42), (0.95, 0.30, 0.22), 0.12), 0.12)
+    f = su(f, F.box((-0.45, 0, 0.16), (1.25, 0.34, 0.10), 0.06), 0.10)                                                       # tub, down to the floor
+    f = su(f, F.path([(-0.35, 0, 0.78), (-0.9, 0, 0.70), (-1.6, 0, 0.52), (-2.35, 0, 0.36)], [0.20, 0.21, 0.17, 0.10]), 0.14)   # engine cover
+    f = su(f, F.path([(-0.28, 0, 0.93), (-0.75, 0, 0.90)], [0.115, 0.10]), 0.08)                                             # air box
+    f = su(f, mir(lambda s: F.path([(0.30, s * 0.52, 0.47), (-0.3, s * 0.56, 0.44), (-1.0, s * 0.44, 0.36), (-1.9, s * 0.16, 0.28)], [0.19, 0.22, 0.19, 0.12])), 0.12)
+    f = ss(f, mir(lambda s: F.path([(0.62, s * 0.60, 0.19), (-0.5, s * 0.72, 0.15), (-1.3, s * 0.6, 0.12)], [0.17, 0.17, 0.12])), 0.06)      # undercut
+    f = ss(f, mir(lambda s: F.box((0.58, s * 0.54, 0.51), (0.16, 0.15, 0.075), 0.03)), 0.02)                                 # inlets
+    f = ss(f, F.box((-0.17, 0, 0.93), (0.12, 0.075, 0.07), 0.03), 0.02)
+    f = ss(f, F.ell((0.33, 0, 0.74), (0.52, 0.235, 0.30)), 0.03)                                                             # cockpit
+    v, q = F.mesh(f)
+
+    def livery(c, n):
+        return 0.0, 0.0
+    decimate(m.obj(v, q, "M_F1Paint", sharp=180, col=livery), 11000)
+    m.add(extrude_floor([(0.95, 0.25), (0.75, 0.72), (-1.0, 0.76), (-1.45, 0.50), (-2.3, 0.44)], 0.045, 0.075), "M_ThroneCarbon", sharp=25)
+    foil = lambda le, z, ch, th, tilt: [(le + ax * math.cos(tilt) + az * math.sin(tilt), z - ax * math.sin(tilt) + az * math.cos(tilt)) for ax, az in airfoil(ch, th, 14)]      # noqa: E731
+
+    def plane(le, z, ch, tilt, half, slot, sweep=0.0, rise=0.0):
+        rg = []
+        for i in range(13):
+            y = -half + 2 * half * i / 12
+            k = abs(y) / half
+            rg.append([(x - sweep * k, y, zz + rise * k ** 3) for x, zz in foil(le, z, ch, 0.09, math.radians(tilt))])
+        m.loft(rg, slot, sharp=50)
+    plane(2.98, 0.10, 0.34, 4, 0.98, "M_F1White", 0.22, 0.03)                                                                 # front wing
+    plane(2.70, 0.145, 0.22, 16, 0.98, "M_F1Paint", 0.20, 0.05)
+    plane(2.52, 0.205, 0.17, 27, 0.98, "M_F1Paint", 0.17, 0.06)
+    plane(-2.18, 0.80, 0.34, 12, 0.50, "M_F1Paint")                                                                           # rear wing
+    plane(-2.42, 0.90, 0.17, 34, 0.50, "M_F1White")
+    plane(-2.30, 0.42, 0.22, 14, 0.40, "M_ThroneCarbon")
+    for s in (1, -1):
+        m.add(extrude_side([(2.80, 0.07), (2.18, 0.07), (2.16, 0.28), (2.55, 0.30), (2.78, 0.18)], s * 0.985, 0.012), "M_F1White", sharp=20)
+        m.add(extrude_side([(-2.10, 0.36), (-2.55, 0.36), (-2.66, 0.70), (-2.66, 0.98), (-2.12, 0.98), (-2.08, 0.72)], s * 0.51, 0.012), "M_F1Paint", sharp=20)
+        m.tube([(0.98, s * 0.02, 0.60), (0.98, 0, 0.60)], 0.02, "M_ThroneCarbon", n=5)
+        m.tube([(0.35, s * 0.42, 0.72), (0.55, s * 0.24, 0.62)], 0.012, "M_ThroneCarbon", n=5)
+        m.add(ellipsoid((0.40, s * 0.50, 0.74), (0.05, 0.085, 0.04), 10, 6), "M_F1Paint", sharp=60)
+        for wx, w, y in ((1.72, 0.135, 0.80), (-1.78, 0.185, 0.80)):
+            r = 0.355
+            wheel = [(-w, r * 0.62), (-w, r * 0.80), (-w * 0.86, r * 0.95), (-w * 0.6, r), (w * 0.6, r), (w * 0.86, r * 0.95), (w, r * 0.80), (w, r * 0.62)]
+            lx = lambda prof, n=36: [[(wx + rr * math.cos(2 * math.pi * k / n), s * y + s * o, r + rr * math.sin(2 * math.pi * k / n)) for k in range(n)] for o, rr in prof]      # noqa: E731,B023
+            m.loft(lx(wheel), "M_F1Tyre", caps=(False, False), sharp=40)
+            m.loft(lx([(w * 0.985, r * 0.755), (w * 1.012, r * 0.75), (w * 1.012, r * 0.71), (w * 0.985, r * 0.705)]), "M_F1Yellow", caps=(False, False), sharp=40)
+            m.loft(lx([(w, r * 0.63), (w * 0.80, r * 0.60), (w * 0.62, r * 0.22), (w * 0.80, r * 0.14), (w * 0.84, 0.0)], 24), "M_F1Rim", caps=(False, False), sharp=40)
+            m.loft(lx([(-w, r * 0.63), (-w * 0.6, r * 0.3), (-w * 0.6, 0.0)], 18), "M_F1Rim", caps=(False, False), sharp=40)
+            for k in range(10):
+                a = 2 * math.pi * k / 10
+                p = lambda rr, o: (wx + rr * math.cos(a), s * (y + o), r + rr * math.sin(a))      # noqa: E731,B023
+                m.tube([p(r * 0.16, w * 0.80), p(r * 0.60, w * 0.88)], 0.016, "M_F1Rim", n=4)
+            for dx, z0, z1 in ((0.24, 0.42, 0.50), (-0.24, 0.42, 0.50), (0.16, 0.22, 0.26), (-0.22, 0.22, 0.26)):               # wishbones
+                m.tube([(wx + dx, s * (0.16 if wx > 0 else 0.12), z0), (wx, s * (y - w), z1)], 0.014, "M_ThroneCarbon", n=5)
+    halo = [(-0.32, 0.30, 0.80), (0.05, 0.31, 0.87), (0.45, 0.24, 0.89), (0.72, 0.09, 0.87), (0.76, 0.0, 0.865)]                   # halo
+    m.tube(halo + [(x, -y, z) for x, y, z in halo[-2::-1]], 0.027, "M_ThroneCarbon", n=8)
+    m.tube([(0.76, 0, 0.865), (0.98, 0, 0.66)], (0.022, 0.03), "M_ThroneCarbon", n=7)
+    m.add(ellipsoid((0.12, 0, 0.78), (0.15, 0.125, 0.14), 18, 12), "M_F1White", sharp=180)                                         # helmet, wheel
+    m.add(ellipsoid((0.185, 0, 0.785), (0.10, 0.108, 0.042), 14, 8), "M_KrakenPupil", sharp=180)
+    m.add(box(0.56, 0.59, -0.13, 0.13, 0.60, 0.70), "M_ThroneCarbon", sharp=20)
+    m.add(box(-0.36, -0.29, -0.06, 0.06, 1.0, 1.06), "M_F1Yellow", sharp=20)
+    for s in (1, -1):
+        m.text("25", 0.20, 0.004, "M_F1White", (-0.75, s * 0.245, 0.74), (90 - 0, 0, 180 if s > 0 else 0), bold=0.006)
+        m.text("SPEEDSEAT", 0.105, 0.004, "M_F1White", (-2.36, s * 0.528, 0.88), (90, 0, 180 if s > 0 else 0), bold=0.003)
+    m.export(OUT, 26000, ao=0.6)
+
+
+def extrude_floor(half, z0, z1):
+    o = half + [(x, -y) for x, y in half[::-1]]
+    n = len(o)
+    v = [(x, y, z0) for x, y in o] + [(x, y, z1) for x, y in o]
+    return v, [tuple(range(n)), tuple(range(n, 2 * n))[::-1]] + [(k, k + n, (k + 1) % n + n, (k + 1) % n) for k in range(n)]
+
+
+def extrude_side(o, y, t):
+    n = len(o)
+    v = [(x, y - t, z) for x, z in o] + [(x, y + t, z) for x, z in o]
+    return v, [tuple(range(n)), tuple(range(n, 2 * n))[::-1]] + [(k, k + n, (k + 1) % n + n, (k + 1) % n) for k in range(n)]
+
+
 def duck():
     """The giant rubber duck, 10.8 m (placed at scale 3): one smooth vinyl body with a mould seam, wings, tail and beak, a gull on top"""
     m = LM("egg_duck")
