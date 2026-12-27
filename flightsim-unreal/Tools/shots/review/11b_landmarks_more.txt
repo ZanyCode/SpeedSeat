@@ -1,0 +1,20 @@
+# more views of the hidden landmarks: the ones 11_landmarks does not show, and nearer ones
+mark_santa_maria, -2775, -2904, 13.8, 200, -16.3, 60
+mark_letters, -253, 112, 383.8, 37, -10.3, 60
+mark_big_shelly, -3799, 1826, 13.6, 220, -18.0, 60
+mark_castaway, -3658, -3300, 26.3, 180, -29.7, 60
+mark_bottle, 2506, -896, 2.2, 210, -15.9, 60
+mark_duck, -2661, 842, 14.0, 210, -11.3, 60
+mark_sea_arch, 594, 3952, 30.0, 15, -7.8, 60
+mark_catalina, -3039, -2264, 20.9, 70, -30.0, 60
+mark_cane_logo, -2605, -191, 273.0, 280, -38.2, 60
+mark_hammock, -2593, -4188, 7.6, 240, -15.2, 60
+mark_canyon_race, -1918, 47, 24.0, 200, -7.6, 60
+mark_galleon_low, -4044, -1491, 7.0, 220, 1.9, 60
+mark_electra_low, -2508, -4189, 4.9, 240, -16.3, 60
+mark_lighthouse_low, 2651, 3380, 41.1, 210, -1.0, 60
+mark_ruin_low, 1282, 2062, 213.5, 200, -6.7, 60
+mark_kraken_low, 1508, 5347, 6.0, 260, -1.2, 60
+mark_throne_low, 3876, -2609, 10.9, 20, -4.4, 60
+mark_observatory_low, 2076, -1876, 191.2, 315, -10.0, 60
+mark_pirate_camp, -4250, -1696, 11.2, 141, -16, 60

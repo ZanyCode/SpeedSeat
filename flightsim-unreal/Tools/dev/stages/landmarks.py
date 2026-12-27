@@ -1,0 +1,93 @@
+"""The landmarks one by one, each on its own piece of ground or water. ONLY=ruin,kraken limits what is built (faster)."""
+import glob
+import importlib
+import math
+import os
+
+import unreal
+
+import build_level as B
+import landmarks
+import stage
+
+importlib.reload(landmarks)
+WANT = [w for w in os.environ.get("ONLY", "").split(",") if w]
+want = lambda k: not WANT or k in WANT      # noqa: E731
+stage.new("landmarks", ground="meadow", size=500)
+M = landmarks.load()
+OLD = B.import_fbx_folder(os.path.join(B.TOOLS_OUT, "eggs"), "/Game/Flight/Eggs")
+for m in OLD.values():
+    for i, sm in enumerate(m.static_materials):
+        mat = landmarks.egg_material(str(sm.material_slot_name).split(".")[0])
+        if mat:
+            m.set_material(i, mat)
+OLD.update(M)
+V = "/Game/Flight/Vegetation/"
+FAB = "/Game/Fab/Megascans/3D/"
+SEA = 1000.0                                  # everything beyond x = 700 m stands in the sea
+OCEAN = "/Game/Flight/Materials/Cache/" + os.path.basename(max(glob.glob(os.path.join(B.PROJ, "Content/Flight/Materials/Cache/M_Ocean_*.uasset")), key=os.path.getmtime))[:-7]
+for mat, z in (("water", 0), ("sand", -2.4)):
+    stage.put("/Engine/BasicShapes/Plane", (SEA, 0, z), scale=(600, 600, 1), material=unreal.load_asset(OCEAN) if mat == "water" else stage.ground_material(mat))
+
+
+def orbit(name, at, d, h, az, look=0.0, fov=60, hour=11.0):
+    a = math.radians(az)
+    stage.cam(name, (at[0] + math.cos(a) * d, at[1] + math.sin(a) * d, h), look=(at[0], at[1], look), fov=fov, hour=hour)
+
+
+if want("ruin"):
+    stage.put(M["egg_ruin"], (0, 0, 0))
+    stage.put(M["egg_ruin_head"], (17.5, 9.5, -0.3), yaw=-8, roll=4)
+    stage.put(V + "SM_RainTree_B", (-3, 2, 8.5), scale=0.8)
+    stage.person((18, 0))
+    orbit("ruin_air", (0, 0), 43, 22, -4, 5)
+    orbit("ruin_side", (0, 0), 38, 14, -50, 5)
+    orbit("ruin_near", (14, 6), 14, 3, 0, 2.5)
+if want("kraken"):
+    at = (SEA, 150)
+    stage.put(M["egg_kraken_head"], (*at, 0), scale=1.3)
+    for k, (n, a, r, yaw, s) in enumerate((("a", 40, 13, 40, 1.35), ("b", 95, 12, 80, 1.4), ("d", 150, 11, 170, 1.4), ("a", 200, 17, 250, 1.2), ("c", 250, 13, 230, 1.35),
+                                           ("d", 300, 12, 320, 1.4), ("b", -12, 14, -30, 1.25), ("boat", 65, 21, 20, 1.45))):
+        w = math.radians(a)
+        stage.put(M["egg_tentacle_" + n], (at[0] + math.cos(w) * r, at[1] + math.sin(w) * r, -0.6), yaw=yaw, scale=s)
+    orbit("kraken_front", at, 62, 22, 20, 3)
+    orbit("kraken_side", at, 45, 6, 75, 4)
+if want("galleon"):
+    at = (SEA, 0)
+    stage.put(M["egg_galleon"], (*at, -0.4), yaw=20, scale=1.25)
+    orbit("galleon_air", at, 105, 35, 95, 8)
+    orbit("galleon_low", at, 42, 6, 60, 7)
+if want("wreck"):
+    at = (SEA, -120)
+    stage.put(M["egg_wreck"], (*at, -2.2), yaw=20, roll=14, pitch=-4, scale=1.15)
+    orbit("wreck", at, 34, 11, -50, 2)
+if want("electra"):
+    at = (SEA + 100, 0)
+    stage.put(M["egg_electra"], (*at, -2.3), yaw=60, roll=-9, pitch=-5)
+    stage.put(M["egg_electra_tip"], (at[0] - 6, at[1] - 11, -2.2), yaw=130, roll=8)
+    orbit("electra", at, 24, 9, 40, 0)
+    orbit("electra_top", at, 22, 16, 200, 0)
+if want("shark"):
+    at = (SEA + 100, 100)
+    stage.put(M["egg_shark"], (*at, 0))
+    orbit("shark", at, 12, 4, 50, 0)
+if want("animals"):
+    at = (SEA + 100, -100)
+    stage.put(OLD["egg_turtle"], (*at, -0.4))
+    orbit("turtle", at, 30, 12, 40, 1)
+    stage.put(OLD["egg_duck"], (at[0] - 80, at[1], 0), scale=3.0)
+    orbit("duck", (at[0] - 80, at[1]), 34, 12, 40, 5)
+    stage.put(OLD["egg_catalina"], (at[0], at[1] - 80, -2.6), roll=6)
+    orbit("catalina", (at[0], at[1] - 80), 32, 14, 40, 0)
+for k, (name, d, h, az, look) in enumerate((("lighthouse", 45, 24, 30, 13), ("observatory", 32, 16, 20, 5), ("throne", 24, 8, 25, 6))):
+    if want(name):
+        at = (0, 60 + 60 * k)
+        stage.put(M["egg_" + name], (*at, 0))
+        stage.person((at[0] + 11, at[1] + 3))
+        orbit(name, at, d, h, az, look)
+        orbit(name + "_near", at, d * 0.5, h * 0.45, az + 25, look * 0.7)
+for k, (name, d, h, look) in enumerate((("pirate_camp", 14, 5, 1), ("hammock", 9, 3, 1), ("hello_pilot", 32, 17, 0), ("ufo", 34, 14, 3), ("f1", 9, 3, 0.5))):
+    if want("small"):
+        at = (-90, -120 + 60 * k)
+        stage.put(OLD["egg_" + name], (*at, 0.05))
+        orbit(name, at, d, h, 0 if name == "hello_pilot" else 35, look)

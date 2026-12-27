@@ -17,6 +17,10 @@ TEXTURES = ["coast_sand_01", "aerial_beach_01", "aerial_grass_rock", "forest_gro
             "forrest_ground_01", "leaves_forest_ground", "red_laterite_soil_stones", "brown_mud_02", "shell_floor_01",
             # trunks seen close up: broadleaf / mangrove bark, ringed palm trunk, green banana pseudostem
             "bark_brown_02", "palm_bark", "fever_tree_bark"]
+# landmarks (Tools/build_landmarks.py): id, size
+LANDMARKS = [("ship_pinnace", "2k"), ("dutch_ship_medium", "2k"), ("cannon_01", "1k"), ("treasure_chest", "1k"), ("wooden_barrels_01", "1k"),
+             ("mossy_rock", "2k"), ("dark_wooden_planks", "2k"), ("rusty_metal_02", "2k"), ("worn_mossy_plasterwall", "2k"), ("coral_mud_01", "2k"),
+             ("rough_plaster_broken", "2k"), ("fabric_leather_02", "1k"), ("rough_linen", "1k")]
 UA = {"User-Agent": "speedseat-flight-asset-fetch"}
 
 
@@ -35,7 +39,23 @@ def save(url, path):
         f.write(data)
 
 
+def landmarks():
+    for aid, res in LANDMARKS:
+        files = json.loads(get(f"https://api.polyhaven.com/files/{aid}"))
+        d = os.path.join(ROOT, aid)
+        if "gltf" in files and "Diffuse" not in files:
+            g = files["gltf"][res]["gltf"]
+            save(g["url"], os.path.join(d, os.path.basename(g["url"])))
+            for rel, inc in g.get("include", {}).items():
+                save(inc["url"], os.path.join(d, rel))
+        else:
+            for key, name in (("Diffuse", "diff"), ("nor_gl", "nor_gl"), ("arm", "arm")):
+                save(files[key][res]["jpg"]["url"], os.path.join(d, f"{aid}_{name}_{res}.jpg"))
+        print("landmark", aid, flush=True)
+
+
 def main():
+    landmarks()
     for mid in MODELS:
         files = json.loads(get(f"https://api.polyhaven.com/files/{mid}"))
         g = files["gltf"]["2k"]["gltf"]
