@@ -141,7 +141,7 @@ def acquire(what, alone=False):
             elif what.startswith("compile"):
                 free = not any(r["what"].startswith("compile") or r["alone"] for r in running)
             else:
-                free = room(what, running) and not compiling and not any(r["alone"] for r in running) and not any(w["alone"] and time.time() - w["since"] > PATIENCE or w["what"] == "compile" for w in before)
+                free = room(what, running) and not compiling and not any(r["alone"] for r in running) and not any(w["alone"] and time.time() - w["since"] > PATIENCE or w["what"] == "compile" or not w["alone"] and not w["what"].startswith("compile") and room(w["what"], running) for w in before)      # first come, first served
             if free:
                 s["waiting"] = [w for w in s["waiting"] if w["pid"] != me["pid"]]
                 s["running"].append(me)
