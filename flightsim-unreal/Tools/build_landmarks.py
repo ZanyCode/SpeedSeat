@@ -1245,6 +1245,37 @@ def circle_disc(r, h, n=8):
     return v, [tuple(range(n))[::-1], tuple(range(n, 2 * n))] + [(k, (k + 1) % n, (k + 1) % n + n, k + n) for k in range(n)]
 
 
+def duck():
+    """The giant rubber duck, 10.8 m (placed at scale 3): one smooth vinyl body with a mould seam, wings, tail and beak, a gull on top"""
+    m = LM("egg_duck")
+    F = Field((-6.2, -4.2, -1.6), (6.4, 4.2, 9.2), 0.16)
+    f = F.ell((-0.5, 0, 1.3), (4.6, 3.45, 2.7))
+    f = su(f, F.path([(-3.6, 0, 2.4), (-4.7, 0, 3.4), (-5.25, 0, 4.2)], [1.5, 0.85, 0.3]), 1.1)                    # tail
+    f = su(f, F.ell((1.9, 0, 6.0), (2.55, 2.4, 2.35)), 0.75)                                                       # head
+    for s in (1, -1):
+        w = su(F.ell((-0.9, s * 3.05, 2.2), (2.3, 0.62, 1.25), (0, 14, 0)), F.path([(-2.4, s * 3.0, 2.7), (-3.5, s * 2.95, 3.5)], [0.7, 0.2]), 0.5)
+        f = su(f, w, 0.28)
+    f = np.maximum(f, -(F.z + 1.2))
+    v, q = F.mesh(f)
+    seam = lambda c, n: (max(0.0, 1 - abs(c.y) / 0.05) * 0.5, 0.0)      # noqa: E731
+    decimate(m.obj(v, q, "M_DuckYellowNew", sharp=180, col=seam), 9000)
+    G = Field((2.6, -2.2, 4.0), (6.2, 2.2, 7.4), 0.10)
+    up = G.path([(3.6, 0, 5.75), (4.6, 0, 5.62), (5.35, 0, 5.8)], [0.95, 0.72, 0.42])
+    up = np.maximum(up, G.ell((4.1, 0, 5.75), (1.75, 1.35, 0.55)))
+    lo = G.ell((4.0, 0, 5.12), (1.15, 0.98, 0.30), (0, -6, 0))
+    v, q = G.mesh(su(up, lo, 0.12))
+    decimate(m.obj(v, q, "M_DuckBeakNew", sharp=180), 2200)
+    for s in (1, -1):
+        d = Vector((0.78, s * 0.60, 0.22)).normalized()
+        c = Vector((1.9 + d.x * 2.42, d.y * 2.28, 6.0 + d.z * 2.23))
+        yaw = math.degrees(math.atan2(d.y, d.x))
+        m.add(transform(ellipsoid((0, 0, 0), (0.12, 0.46, 0.6), 18, 12), c, (0, -10, yaw)), "M_DuckEyeWhite", sharp=180)
+        m.add(transform(ellipsoid((0.09, -s * 0.08, -0.04), (0.08, 0.26, 0.36), 16, 10), c, (0, -10, yaw)), "M_KrakenPupil", sharp=180)
+    z = 8.33
+    m.loft([[(1.7 + x, w * math.cos(b), z + 0.17 + dz + w * 0.9 * math.sin(b)) for b in [2 * math.pi * k / 8 for k in range(8)]] for x, w, dz in ((-0.32, 0.01, 0.0), (-0.12, 0.06, 0), (0.05, 0.075, 0.02), (0.14, 0.05, 0.07), (0.2, 0.045, 0.1), (0.25, 0.01, 0.1))], "M_GullWhite", sharp=180)
+    m.export(OUT, 14000, ao=0)
+
+
 def throne():
     """Thron der Geschwindigkeit: a 12 m racing seat (carbon shell, stitched red cloth, harness) on worn stone steps with gilded edges"""
     m = LM("egg_throne")
@@ -1268,7 +1299,7 @@ def throne():
             r = Matrix.Rotation(math.radians(90 * side), 4, "Z")
             m.tube([r @ Vector(q) for q in v], 0.055, "M_ThroneGold", n=6, col=lambda c, n: (0, max(0, nz(c.x, c.y, c.z, 1.2)) * 0.5))
     m.add(box(-5.0, 5.0, -5.0, 5.0, 1.2, 1.79), "M_ThroneStone", sharp=20, col=mossy)
-    base = 1.8
+    base = 1.42                                                                   # the rounded shell sinks into the top step
     rec, xb = math.tan(math.radians(9)), -3.2
     lv = [(0.4, 3.4, 2.1), (1.5, 3.35, 2.0), (3.0, 3.1, 1.3), (5.0, 3.15, 1.35), (6.8, 3.4, 1.6), (7.8, 3.3, 1.2), (8.4, 2.3, 0.7), (9.0, 2.2, 1.25), (10.6, 2.15, 1.3), (11.6, 1.9, 1.0), (12.1, 1.3, 0.6)]
     from eggkit import loft

@@ -3,44 +3,59 @@
   "stone": {
    "D": "Downloads/polyhaven/mossy_rock/mossy_rock_diff_2k.jpg",
    "N": "Downloads/polyhaven/mossy_rock/mossy_rock_nor_gl_2k.jpg",
-   "R": "Downloads/polyhaven/mossy_rock/mossy_rock_arm_2k.jpg",
-   "size": 3.0
+   "R": "Tools/out/textures/landmarks/small/mossy_rock_arm_1k.jpg",
+   "size": 3.0,
+   "R_from": "mossy_rock/mossy_rock_arm_2k.jpg"
   },
   "coral": {
-   "D": "Downloads/polyhaven/coral_mud_01/coral_mud_01_diff_2k.jpg",
-   "N": "Downloads/polyhaven/coral_mud_01/coral_mud_01_nor_gl_2k.jpg",
-   "R": "Downloads/polyhaven/coral_mud_01/coral_mud_01_arm_2k.jpg",
-   "size": 2.0
+   "D": "Tools/out/textures/landmarks/small/coral_mud_01_diff_1k.jpg",
+   "N": "Tools/out/textures/landmarks/small/coral_mud_01_nor_gl_1k.jpg",
+   "R": "Tools/out/textures/landmarks/small/coral_mud_01_arm_1k.jpg",
+   "size": 2.0,
+   "D_from": "coral_mud_01/coral_mud_01_diff_2k.jpg",
+   "N_from": "coral_mud_01/coral_mud_01_nor_gl_2k.jpg",
+   "R_from": "coral_mud_01/coral_mud_01_arm_2k.jpg"
   },
   "planks": {
    "D": "Downloads/polyhaven/dark_wooden_planks/dark_wooden_planks_diff_2k.jpg",
    "N": "Downloads/polyhaven/dark_wooden_planks/dark_wooden_planks_nor_gl_2k.jpg",
-   "R": "Downloads/polyhaven/dark_wooden_planks/dark_wooden_planks_arm_2k.jpg",
-   "size": 2.0
+   "R": "Tools/out/textures/landmarks/small/dark_wooden_planks_arm_1k.jpg",
+   "size": 2.0,
+   "R_from": "dark_wooden_planks/dark_wooden_planks_arm_2k.jpg"
   },
   "rust": {
-   "D": "Downloads/polyhaven/rusty_metal_02/rusty_metal_02_diff_2k.jpg",
-   "N": "Downloads/polyhaven/rusty_metal_02/rusty_metal_02_nor_gl_2k.jpg",
-   "R": "Downloads/polyhaven/rusty_metal_02/rusty_metal_02_arm_2k.jpg",
-   "size": 1.0
+   "D": "Tools/out/textures/landmarks/small/rusty_metal_02_diff_1k.jpg",
+   "N": "Tools/out/textures/landmarks/small/rusty_metal_02_nor_gl_1k.jpg",
+   "R": "Tools/out/textures/landmarks/small/rusty_metal_02_arm_1k.jpg",
+   "size": 1.0,
+   "D_from": "rusty_metal_02/rusty_metal_02_diff_2k.jpg",
+   "N_from": "rusty_metal_02/rusty_metal_02_nor_gl_2k.jpg",
+   "R_from": "rusty_metal_02/rusty_metal_02_arm_2k.jpg"
   },
   "plaster": {
    "D": "Downloads/polyhaven/worn_mossy_plasterwall/worn_mossy_plasterwall_diff_2k.jpg",
    "N": "Downloads/polyhaven/worn_mossy_plasterwall/worn_mossy_plasterwall_nor_gl_2k.jpg",
-   "R": "Downloads/polyhaven/worn_mossy_plasterwall/worn_mossy_plasterwall_arm_2k.jpg",
-   "size": 1.8
+   "R": "Tools/out/textures/landmarks/small/worn_mossy_plasterwall_arm_1k.jpg",
+   "size": 1.8,
+   "R_from": "worn_mossy_plasterwall/worn_mossy_plasterwall_arm_2k.jpg"
   },
   "ground": {
-   "D": "Downloads/polyhaven/forrest_ground_01/forrest_ground_01_diff_2k.jpg",
-   "N": "Downloads/polyhaven/forrest_ground_01/forrest_ground_01_nor_gl_2k.jpg",
-   "R": "Downloads/polyhaven/forrest_ground_01/forrest_ground_01_arm_2k.jpg",
-   "size": 2.0
+   "D": "Tools/out/textures/landmarks/small/forrest_ground_01_diff_1k.jpg",
+   "N": "Tools/out/textures/landmarks/small/forrest_ground_01_nor_gl_1k.jpg",
+   "R": "Tools/out/textures/landmarks/small/forrest_ground_01_arm_1k.jpg",
+   "size": 2.0,
+   "D_from": "forrest_ground_01/forrest_ground_01_diff_2k.jpg",
+   "N_from": "forrest_ground_01/forrest_ground_01_nor_gl_2k.jpg",
+   "R_from": "forrest_ground_01/forrest_ground_01_arm_2k.jpg"
   },
   "bark": {
-   "D": "Downloads/polyhaven/bark_brown_02/bark_brown_02_diff_2k.jpg",
-   "N": "Downloads/polyhaven/bark_brown_02/bark_brown_02_nor_gl_2k.jpg",
-   "R": "Downloads/polyhaven/bark_brown_02/bark_brown_02_arm_2k.jpg",
-   "size": 1.3
+   "D": "Tools/out/textures/landmarks/small/bark_brown_02_diff_1k.jpg",
+   "N": "Tools/out/textures/landmarks/small/bark_brown_02_nor_gl_1k.jpg",
+   "R": "Tools/out/textures/landmarks/small/bark_brown_02_arm_1k.jpg",
+   "size": 1.3,
+   "D_from": "bark_brown_02/bark_brown_02_diff_2k.jpg",
+   "N_from": "bark_brown_02/bark_brown_02_nor_gl_2k.jpg",
+   "R_from": "bark_brown_02/bark_brown_02_arm_2k.jpg"
   },
   "kraken": {
    "D": "Tools/out/textures/landmarks/T_LmKraken_D.png",
@@ -51,56 +66,77 @@
   "pinnace_hull": {
    "D": "Downloads/polyhaven/ship_pinnace/textures/ship_pinnace_hull_diff_2k.jpg",
    "N": "Downloads/polyhaven/ship_pinnace/textures/ship_pinnace_hull_nor_gl_2k.jpg",
-   "R": "Downloads/polyhaven/ship_pinnace/textures/ship_pinnace_hull_arm_2k.jpg",
-   "size": 1.0
+   "R": "Tools/out/textures/landmarks/small/ship_pinnace_hull_arm_1k.jpg",
+   "size": 1.0,
+   "R_from": "ship_pinnace/textures/ship_pinnace_hull_arm_2k.jpg"
   },
   "pinnace_aft": {
-   "D": "Downloads/polyhaven/ship_pinnace/textures/ship_pinnace_aft_diff_2k.jpg",
-   "N": "Downloads/polyhaven/ship_pinnace/textures/ship_pinnace_aft_nor_gl_2k.jpg",
-   "R": "Downloads/polyhaven/ship_pinnace/textures/ship_pinnace_aft_arm_2k.jpg",
-   "size": 1.0
+   "D": "Tools/out/textures/landmarks/small/ship_pinnace_aft_diff_1k.jpg",
+   "N": "Tools/out/textures/landmarks/small/ship_pinnace_aft_nor_gl_1k.jpg",
+   "R": "Tools/out/textures/landmarks/small/ship_pinnace_aft_arm_1k.jpg",
+   "size": 1.0,
+   "D_from": "ship_pinnace/textures/ship_pinnace_aft_diff_2k.jpg",
+   "N_from": "ship_pinnace/textures/ship_pinnace_aft_nor_gl_2k.jpg",
+   "R_from": "ship_pinnace/textures/ship_pinnace_aft_arm_2k.jpg"
   },
   "pinnace_deck": {
    "D": "Downloads/polyhaven/ship_pinnace/textures/ship_pinnace_deck_diff_2k.jpg",
    "N": "Downloads/polyhaven/ship_pinnace/textures/ship_pinnace_deck_nor_gl_2k.jpg",
-   "R": "Downloads/polyhaven/ship_pinnace/textures/ship_pinnace_deck_arm_2k.jpg",
-   "size": 1.0
+   "R": "Tools/out/textures/landmarks/small/ship_pinnace_deck_arm_1k.jpg",
+   "size": 1.0,
+   "R_from": "ship_pinnace/textures/ship_pinnace_deck_arm_2k.jpg"
   },
   "pinnace_details": {
-   "D": "Downloads/polyhaven/ship_pinnace/textures/ship_pinnace_details_diff_2k.jpg",
-   "N": "Downloads/polyhaven/ship_pinnace/textures/ship_pinnace_details_nor_gl_2k.jpg",
-   "R": "Downloads/polyhaven/ship_pinnace/textures/ship_pinnace_details_arm_2k.jpg",
-   "size": 1.0
+   "D": "Tools/out/textures/landmarks/small/ship_pinnace_details_diff_1k.jpg",
+   "N": "Tools/out/textures/landmarks/small/ship_pinnace_details_nor_gl_1k.jpg",
+   "R": "Tools/out/textures/landmarks/small/ship_pinnace_details_arm_1k.jpg",
+   "size": 1.0,
+   "D_from": "ship_pinnace/textures/ship_pinnace_details_diff_2k.jpg",
+   "N_from": "ship_pinnace/textures/ship_pinnace_details_nor_gl_2k.jpg",
+   "R_from": "ship_pinnace/textures/ship_pinnace_details_arm_2k.jpg"
   },
   "pinnace_interior": {
-   "D": "Downloads/polyhaven/ship_pinnace/textures/ship_pinnace_interior_diff_2k.jpg",
-   "N": "Downloads/polyhaven/ship_pinnace/textures/ship_pinnace_interior_nor_gl_2k.jpg",
-   "R": "Downloads/polyhaven/ship_pinnace/textures/ship_pinnace_interior_arm_2k.jpg",
-   "size": 1.0
+   "D": "Tools/out/textures/landmarks/small/ship_pinnace_interior_diff_1k.jpg",
+   "N": "Tools/out/textures/landmarks/small/ship_pinnace_interior_nor_gl_1k.jpg",
+   "R": "Tools/out/textures/landmarks/small/ship_pinnace_interior_arm_1k.jpg",
+   "size": 1.0,
+   "D_from": "ship_pinnace/textures/ship_pinnace_interior_diff_2k.jpg",
+   "N_from": "ship_pinnace/textures/ship_pinnace_interior_nor_gl_2k.jpg",
+   "R_from": "ship_pinnace/textures/ship_pinnace_interior_arm_2k.jpg"
   },
   "pinnace_rigging": {
-   "D": "Downloads/polyhaven/ship_pinnace/textures/ship_pinnace_rigging_diff_2k.jpg",
-   "N": "Downloads/polyhaven/ship_pinnace/textures/ship_pinnace_rigging_nor_gl_2k.jpg",
-   "R": "Downloads/polyhaven/ship_pinnace/textures/ship_pinnace_rigging_arm_2k.jpg",
-   "size": 1.0
+   "D": "Tools/out/textures/landmarks/small/ship_pinnace_rigging_diff_1k.jpg",
+   "N": "Tools/out/textures/landmarks/small/ship_pinnace_rigging_nor_gl_1k.jpg",
+   "R": "Tools/out/textures/landmarks/small/ship_pinnace_rigging_arm_1k.jpg",
+   "size": 1.0,
+   "D_from": "ship_pinnace/textures/ship_pinnace_rigging_diff_2k.jpg",
+   "N_from": "ship_pinnace/textures/ship_pinnace_rigging_nor_gl_2k.jpg",
+   "R_from": "ship_pinnace/textures/ship_pinnace_rigging_arm_2k.jpg"
   },
   "pinnace_sails": {
-   "D": "Downloads/polyhaven/ship_pinnace/textures/ship_pinnace_sails_diff_2k.jpg",
-   "N": "Downloads/polyhaven/ship_pinnace/textures/ship_pinnace_sails_nor_gl_2k.jpg",
-   "R": "Downloads/polyhaven/ship_pinnace/textures/ship_pinnace_sails_arm_2k.jpg",
-   "size": 1.0
+   "D": "Tools/out/textures/landmarks/small/ship_pinnace_sails_diff_1k.jpg",
+   "N": "Tools/out/textures/landmarks/small/ship_pinnace_sails_nor_gl_1k.jpg",
+   "R": "Tools/out/textures/landmarks/small/ship_pinnace_sails_arm_1k.jpg",
+   "size": 1.0,
+   "D_from": "ship_pinnace/textures/ship_pinnace_sails_diff_2k.jpg",
+   "N_from": "ship_pinnace/textures/ship_pinnace_sails_nor_gl_2k.jpg",
+   "R_from": "ship_pinnace/textures/ship_pinnace_sails_arm_2k.jpg"
   },
   "carrack_hull": {
    "D": "Downloads/polyhaven/dutch_ship_medium/textures/dutch_ship_medium_hull_diff_2k.jpg",
    "N": "Downloads/polyhaven/dutch_ship_medium/textures/dutch_ship_medium_hull_nor_gl_2k.jpg",
-   "R": "Downloads/polyhaven/dutch_ship_medium/textures/dutch_ship_medium_hull_arm_2k.jpg",
-   "size": 1.0
+   "R": "Tools/out/textures/landmarks/small/dutch_ship_medium_hull_arm_1k.jpg",
+   "size": 1.0,
+   "R_from": "dutch_ship_medium/textures/dutch_ship_medium_hull_arm_2k.jpg"
   },
   "carrack_rigging": {
-   "D": "Downloads/polyhaven/dutch_ship_medium/textures/dutch_ship_medium_rigging_diff_2k.jpg",
-   "N": "Downloads/polyhaven/dutch_ship_medium/textures/dutch_ship_medium_rigging_nor_gl_2k.jpg",
-   "R": "Downloads/polyhaven/dutch_ship_medium/textures/dutch_ship_medium_rigging_arm_2k.jpg",
-   "size": 1.0
+   "D": "Tools/out/textures/landmarks/small/dutch_ship_medium_rigging_diff_1k.jpg",
+   "N": "Tools/out/textures/landmarks/small/dutch_ship_medium_rigging_nor_gl_1k.jpg",
+   "R": "Tools/out/textures/landmarks/small/dutch_ship_medium_rigging_arm_1k.jpg",
+   "size": 1.0,
+   "D_from": "dutch_ship_medium/textures/dutch_ship_medium_rigging_diff_2k.jpg",
+   "N_from": "dutch_ship_medium/textures/dutch_ship_medium_rigging_nor_gl_2k.jpg",
+   "R_from": "dutch_ship_medium/textures/dutch_ship_medium_rigging_arm_2k.jpg"
   },
   "jolly": {
    "D": "Tools/out/textures/landmarks/T_LmJolly_D.png",
@@ -170,9 +206,9 @@
    "set": "stone",
    "size": 2.6,
    "tint": [
-    1.25,
-    1.15,
-    0.98
+    1.625,
+    1.495,
+    1.274
    ],
    "desat": 0.45,
    "up": 0.55,
@@ -320,9 +356,9 @@
   "M_WreckHull": {
    "set": "carrack_hull",
    "tint": [
-    0.42,
-    0.4,
-    0.37
+    0.63,
+    0.6,
+    0.555
    ],
    "desat": 0.45,
    "sea": 1,
@@ -332,9 +368,9 @@
   "M_WreckRigging": {
    "set": "carrack_rigging",
    "tint": [
-    0.42,
-    0.4,
-    0.37
+    0.588,
+    0.56,
+    0.518
    ],
    "desat": 0.45,
    "sea": 1,
@@ -345,9 +381,9 @@
    "set": "planks",
    "size": 1.6,
    "tint": [
-    0.7,
-    0.62,
-    0.52
+    0.98,
+    0.868,
+    0.728
    ],
    "sea": 1
   },
@@ -371,9 +407,9 @@
   "M_LhWhite": {
    "set": "plaster",
    "tint": [
-    1.75,
-    1.7,
-    1.58
+    1.925,
+    1.87,
+    1.738
    ],
    "desat": 0.4,
    "growth": [
@@ -475,9 +511,9 @@
   "M_ObWall": {
    "set": "plaster",
    "tint": [
-    1.6,
-    1.52,
-    1.36
+    2.24,
+    2.128,
+    1.904
    ],
    "desat": 0.3,
    "growth": [
@@ -490,16 +526,17 @@
   "M_ObDome": {
    "set": "alu",
    "tint": [
-    0.95,
-    1.0,
-    0.98
+    1.805,
+    1.9,
+    1.862
    ],
    "wear": [
     0.16,
     0.3,
     0.25
    ],
-   "rough": 0.9
+   "rough": 1.2,
+   "two": 1
   },
   "M_ObTube": {
    "tint": [
@@ -517,7 +554,13 @@
     0.05,
     0.06,
     0.025
-   ]
+   ],
+   "tint": [
+    1.7,
+    1.7,
+    1.7
+   ],
+   "rough": 1.2
   },
   "M_ElectraWing": {
    "set": "electra_wing",
@@ -527,7 +570,13 @@
     0.05,
     0.06,
     0.025
-   ]
+   ],
+   "tint": [
+    1.7,
+    1.7,
+    1.7
+   ],
+   "rough": 1.2
   },
   "M_AluTile": {
    "set": "alu",
@@ -537,7 +586,13 @@
     0.05,
     0.06,
     0.025
-   ]
+   ],
+   "tint": [
+    1.7,
+    1.7,
+    1.7
+   ],
+   "rough": 1.2
   },
   "M_ElectraInside": {
    "set": "alu",
@@ -569,9 +624,9 @@
   },
   "M_SharkSkin": {
    "tint": [
-    0.1,
-    0.12,
-    0.125
+    0.07,
+    0.084,
+    0.087
    ],
    "rough": 0.45,
    "growth": [
@@ -591,9 +646,9 @@
    "set": "stone",
    "size": 2.6,
    "tint": [
-    1.7,
-    1.55,
-    1.3
+    1.955,
+    1.782,
+    1.495
    ],
    "desat": 0.7
   },
@@ -623,9 +678,9 @@
    "set": "red_cloth",
    "size": 0.8,
    "tint": [
-    1.3,
-    0.09,
-    0.06
+    2.21,
+    0.153,
+    0.102
    ],
    "desat": 1,
    "rough": 1.1
@@ -667,9 +722,9 @@
    "set": "stone",
    "size": 1.5,
    "tint": [
-    1.3,
-    1.2,
-    1.0
+    2.21,
+    2.04,
+    1.7
    ],
    "desat": 0.6
   },
@@ -694,9 +749,9 @@
    "set": "planks",
    "size": 1.6,
    "tint": [
-    1.9,
-    1.8,
-    1.65
+    2.375,
+    2.25,
+    2.062
    ],
    "desat": 0.6
   },
@@ -805,15 +860,63 @@
    ],
    "desat": 0.7,
    "two": 1
+  },
+  "M_DuckYellowNew": {
+   "tint": [
+    0.85,
+    0.52,
+    0.012
+   ],
+   "rough": 0.42,
+   "macro": 0.12,
+   "sea": 0.45,
+   "growth": [
+    0.35,
+    0.24,
+    0.05
+   ]
+  },
+  "M_DuckBeakNew": {
+   "tint": [
+    0.78,
+    0.17,
+    0.012
+   ],
+   "rough": 0.42,
+   "macro": 0.12
+  },
+  "M_DuckEyeWhite": {
+   "tint": [
+    0.8,
+    0.8,
+    0.76
+   ],
+   "rough": 0.3
+  },
+  "M_GullWhite": {
+   "tint": [
+    0.75,
+    0.75,
+    0.72
+   ],
+   "rough": 0.7
+  },
+  "M_GullGrey": {
+   "tint": [
+    0.25,
+    0.27,
+    0.3
+   ],
+   "rough": 0.7
   }
  },
  "eggs": {
   "M_CatalinaBlue": {
    "set": "alu",
    "tint": [
-    0.3,
-    0.42,
-    0.62
+    0.5,
+    0.68,
+    0.95
    ],
    "up": 0.45,
    "growth": [
@@ -834,16 +937,16 @@
   "M_Coral": {
    "set": "coral",
    "tint": [
-    1.6,
-    0.6,
-    0.45
+    1.0,
+    0.5,
+    0.38
    ]
   },
   "M_CoralB": {
    "set": "coral",
    "tint": [
-    1.4,
     1.0,
+    0.8,
     0.4
    ]
   },
@@ -957,14 +1060,14 @@
    ]
   },
   "M_UfoMetal": {
-   "set": "alu",
    "tint": [
-    1.1,
-    1.15,
-    1.2
+    0.56,
+    0.58,
+    0.62
    ],
-   "desat": 0.8,
-   "rough": 0.7
+   "rough": 0.3,
+   "metal": 1.0,
+   "macro": 0.15
   },
   "M_LetterWhite": {
    "set": "plaster",
@@ -995,9 +1098,9 @@
   "M_HullWhite": {
    "set": "alu",
    "tint": [
-    1.0,
-    1.0,
-    0.95
+    1.6,
+    1.6,
+    1.5
    ],
    "up": 0.4,
    "growth": [

@@ -1,5 +1,6 @@
 """Painted textures of the landmarks: Tools/out/textures/landmarks/T_Lm*.png (colour _D, normal _N in OpenGL direction, _R = occlusion,
 roughness, metal like Poly Haven's arm). Own work, no sources.    python Tools/make_landmark_textures.py [name ...]"""
+import json
 import os
 import sys
 
@@ -238,6 +239,21 @@ def electra():
     save("AluTile", c, ht, ro, 0.7, metal=me)
 
 
+def small():
+    """1k copies of what is not seen from near (all occlusion/roughness maps, rigging, inside of the ships ...): half of the megabytes"""
+    os.makedirs(os.path.join(OUT, "small"), exist_ok=True)
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    for f in _small_list():
+        im = Image.open(os.path.join(root, "Downloads", "polyhaven", f)).convert("RGB")
+        im.resize((1024, 1024), Image.LANCZOS).save(os.path.join(OUT, "small", os.path.basename(f).replace("_2k", "_1k")), quality=92)
+
+
+def _small_list():
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    J = json.load(open(os.path.join(root, "Tools", "landmark_materials.json"), encoding="utf-8"))
+    return sorted({s[c + "_from"] for s in J["sets"].values() for c in "DNR" if c + "_from" in s})
+
+
 if __name__ == "__main__":
-    for nm in sys.argv[1:] or ["kraken", "jolly", "cross", "electra"]:
+    for nm in sys.argv[1:] or ["kraken", "jolly", "cross", "electra", "small"]:
         globals()[nm]()

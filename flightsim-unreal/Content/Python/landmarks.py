@@ -88,7 +88,7 @@ def _master():
     ST = E.MaterialSamplerType
     d = tpar("D", "/Engine/EngineMaterials/DefaultDiffuse", uv, ST.SAMPLERTYPE_COLOR, 0)
     n = tpar("N", "/Engine/EngineMaterials/DefaultNormal", uv, ST.SAMPLERTYPE_NORMAL, 300)
-    r = tpar("R", f"{TEX}/T_Lm_mossy_rock_arm_2k", uv, ST.SAMPLERTYPE_MASKS, 600)
+    r = tpar("R", f"{TEX}/T_Lm_mossy_rock_arm_1k", uv, ST.SAMPLERTYPE_MASKS, 600)
     lp = B.expr(m, E.MaterialExpressionLocalPosition, -1600, 900)
     NOISE = E.load_asset("/Game/Flight/Textures/T_CrownNoise")
     nuv = "float3 l = LWCToFloat(L) * 0.01; return float2(l.x + l.z * 0.37, l.y + l.z * 0.71) * %s;"
@@ -116,7 +116,7 @@ float z = LWCToFloat(P).z * 0.01 + (N0.r - 0.5) * 0.55;
 float algae = Sea * smoothstep(0.38, 0.02, z), damp = Sea * smoothstep(1.15, 0.30, z);
 c = lerp(c, float3(0.030, 0.036, 0.016) * lerp(0.6, 1.5, detail), algae * 0.85);
 c *= lerp(1.0, 0.55, damp * (1.0 - algae));
-c *= lerp(0.30, 1.0, VC.r);
+c *= lerp(0.55, 1.0, VC.r);
 return float4(c, max(damp, Wet));""", {"D": (d, "RGB"), "N0": (noise, "RGB"), "N1": (fine, "RGB"), "VC": (vc, ""), "WN": wn, "P": wp, **{k: q[k] for k in ("UseTex", "Desat", "Tint", "Macro", "Up", "Growth", "Wear", "Sea", "Wet")}},
                  "FLOAT4", -400, 0)
     B.out(m, B.mask(m, col, "rgb", -100, 0), P.MP_BASE_COLOR)

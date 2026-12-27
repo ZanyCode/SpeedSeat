@@ -63,8 +63,8 @@ if want("wreck"):
     orbit("wreck", at, 34, 11, -50, 2)
 if want("electra"):
     at = (SEA + 100, 0)
-    stage.put(M["egg_electra"], (*at, -2.3), yaw=60, roll=-9, pitch=-5)
-    stage.put(M["egg_electra_tip"], (at[0] - 6, at[1] - 11, -2.2), yaw=130, roll=8)
+    stage.put(M["egg_electra"], (*at, -1.3), yaw=60, roll=-9, pitch=-5)
+    stage.put(M["egg_electra_tip"], (at[0] - 6, at[1] - 11, -0.6), yaw=130, roll=8)
     orbit("electra", at, 24, 9, 40, 0)
     orbit("electra_top", at, 22, 16, 200, 0)
 if want("shark"):
@@ -76,7 +76,7 @@ if want("animals"):
     stage.put(OLD["egg_turtle"], (*at, -0.4))
     orbit("turtle", at, 30, 12, 40, 1)
     stage.put(OLD["egg_duck"], (at[0] - 80, at[1], 0), scale=3.0)
-    orbit("duck", (at[0] - 80, at[1]), 34, 12, 40, 5)
+    orbit("duck", (at[0] - 80, at[1]), 62, 24, 40, 12)
     stage.put(OLD["egg_catalina"], (at[0], at[1] - 80, -2.6), roll=6)
     orbit("catalina", (at[0], at[1] - 80), 32, 14, 40, 0)
 for k, (name, d, h, az, look) in enumerate((("lighthouse", 45, 24, 30, 13), ("observatory", 32, 16, 20, 5), ("throne", 24, 8, 25, 6))):
