@@ -16,6 +16,9 @@ for a in stage.EAS.get_all_level_actors():
             stage._LIGHT[str(tag)] = a
     if a.get_actor_label() in (("Clouds", "Stars") if os.environ.get("LOWCLOUDS") else ("LowCloudDome", "Stars")):
         a.set_is_temporarily_hidden_in_editor(True)
+NEW = os.environ.get("SEA")          # SEA=<file>: water_material and make_water_material from that file instead of build_level.py, to try things without touching the island
+if NEW:
+    exec(compile(open(NEW, encoding="utf-8").read(), NEW, "exec"), B.__dict__)
 m = B.load_shared()["m_water"]()
 if not os.environ.get("OLD"):
     for a in stage.EAS.get_all_level_actors():
@@ -28,6 +31,10 @@ for ln in open(os.path.join(ROOT, "Tools", "shots", "review", "04_water.txt"), e
         n = w[0].split("@")
         v = [float(x) for x in w[1:7]]
         stage.cam(n[0], v[:3], yaw=v[3], pitch=v[4], fov=v[5], hour=float(n[1]) if len(n) > 1 else 11.0)
+for c in os.environ.get("CVARS", "").split(";"):          # e.g. CVARS=r.Water.SingleLayer.Reflection=2
+    if c:
+        unreal.SystemLibrary.execute_console_command(None, c.replace("=", " "))
+stage.cam("horizont_hoch", (-4800, -4600, 1600), yaw=230, pitch=-3, fov=70)
 stage.cam("nah", (-4400, -4300, 3), yaw=225, pitch=-8, fov=70)
 stage.cam("riff_nah", (-3400, -2250, 90), yaw=60, pitch=-35, fov=60)
 stage.cam("abend", (-2600, -4300, 120), yaw=265, pitch=-3, fov=70, hour=17.9)
