@@ -301,13 +301,11 @@ def wing(name):
         r.dirt += np.clip(1 - d / 0.2, 0, 1) * 0.25
         # spilt fuel that dried on its way back, dirty hands and hoses round the cap
         run = np.clip((c[1] - x) / 0.06, 0, 1) * np.clip(1 - (c[1] - x) / 1.05, 0, 1)
-        for off, wide, k_ in ((0.0, 0.035, 0.42), (0.052, 0.016, 0.34), (-0.036, 0.012, 0.30)):
+        for off, wide, k_ in ((0.0, 0.035, 0.62), (0.052, 0.016, 0.50), (-0.036, 0.012, 0.45)):
             bend = off * (1 + 0.5 * (c[1] - x)) + 0.010 * np.sin((x + off) * 9)
             r.paint(np.exp(-((y - c[0] - bend) / wide) ** 2) * run * k_, (0.52, 0.50, 0.42))
         r.rough += np.exp(-((y - c[0]) / 0.07) ** 2) * run * 0.16
-        for yy in (0.95, 2.75, 3.55, 4.75):
-            r.text("NO STEP", yy, L(yy, 0.80)[1], 0.020, (0.25, 0.06, 0.05))
-        r.text("AVGAS 100LL", 1.87, c[1] - 0.012, 0.022, (0.12, 0.12, 0.12))
+        # (no print here: both wings share the picture, on the left one it would be mirrored)
     else:
         for yy in (0.95, 1.75, 2.35, 3.45, 4.25, 4.95):          # inspection covers
             c = L(yy, 0.47)

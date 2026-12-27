@@ -409,7 +409,7 @@ for s in (1, -1):
         lifting(body, s, st([y0, y1]), HINGE, 1.0, wpos, 0.12, 0.02, wing_uv(True), wing_uv(False), xs_=[HINGE, 0.82, 0.91, 1.0], ends=(y0 > 1, y0 < 1))
     # the wing runs across the cabin roof: its nose hangs over the top of the windscreen, the underside ends on the roof
     rows = []
-    for y in (0.0, 0.15, 0.30, S.ROOT_Y + 0.004):
+    for y in (0.0, 0.15, 0.30, 0.36, S.ROOT_Y + 0.02, 0.48):
         le, ch, z = S.wing_station(max(y, 0.0))
         r = []
         z = S.wing_station(S.ROOT_Y)[2]
@@ -417,12 +417,16 @@ for s in (1, -1):
         r.append((x_, s * y, min(S.section(x_)[1], z + S.airfoil(0.105)[1] * ch) - 0.004))
         for f in (0.10, 0.06, 0.035, 0.018, 0.008, 0.0025):
             r.append((le - f * ch, s * y, z + S.airfoil(f)[1] * ch))
-        for f in FX_FIX[:-1] + [0.74, 0.82, 0.90, 0.97, 1.02]:
+        for f in FX_FIX[:-1] + [0.74, 0.82, 0.90, 0.96, 1.0]:
             x_ = le - f * ch
             foil = z + S.airfoil(f)[0] * ch
-            if f > 0.94:
-                foil = min(foil, S.section(x_)[1] + (0.004 if f < 1 else -0.004))
             r.append((x_, s * y, foil + (0.0015 if f > 0.05 else 0.0)))
+        # behind the trailing edge it runs down onto the roof
+        for f, t in ((1.02, 0.25), (1.05, 0.72), (1.085, 1.0)):
+            x_ = le - (1 + (f - 1) * min(1.0, max(0.12, (0.49 - y) / 0.16))) * ch
+            hit = SKIN_TREE.ray_cast(Vector((x_, s * y, 2.0)), Vector((0, 0, -1)))[0]
+            low = max(hit.z if hit else -9.0, foil - (0.09 if y < 0.31 else 0.055 if y < 0.37 else 0.030 if y < 0.43 else 0.004)) - 0.004
+            r.append((x_, s * y, foil + 0.0015 + (low - foil) * t))
         rows.append(r)
     body.rings(rows, LIVERY, uvfn=lambda p: S.uv("top", p.x, p.y), close=False, flip=s > 0)
     # drooped tip: the section shrinks towards the chord line while it bends down
