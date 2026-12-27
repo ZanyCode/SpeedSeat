@@ -2434,23 +2434,24 @@ float3 np = n - ax * dot(n, ax), wp = w - ax * dot(w, ax);
 float along = length(wp);                // 0 = one looks along the axis
 float edge = saturate(abs(dot(np / max(length(np), 1e-3), wp / max(along, 1e-3))));
 edge = lerp(0.8, edge, smoothstep(0.08, 0.35, along));
-float3 violet = float3(0.22, 0.16, 1.00), orange = float3(1.00, 0.36, 0.08);
+float3 violet = float3(0.34, 0.36, 0.95), orange = float3(1.00, 0.42, 0.12);
 if (UV.x > 0.5)
 {
     float r = sqrt(saturate(1.0 - edge * edge));        // 0 middle, 1 rim
-    float p = frac(v * (6.5 + 5.0 * v));                // the diamonds move together
+    float p = frac(v * (4.2 + 3.0 * v) + 0.35);         // few, closer together towards the end
     float fade = pow(saturate(1.0 - v / 0.92), 1.5);
-    float dia = smoothstep(-0.10, 0.26, (1.0 - 2.0 * abs(p - 0.5)) * 0.85 - r) * fade;
+    float q = abs(p - 0.5) * 2.4, s = r * 1.55;
+    float dia = exp(-2.6 * (q * q + s * s)) * fade * smoothstep(0.06, 0.16, v);      // soft bright knots on the axis, no edges
     float hot = 1.0 - smoothstep(0.0, 0.17, v);         // white-hot where it leaves the nozzle
     float body = pow(edge, 1.6);
-    float a = saturate(body * (0.34 * fade + 0.95 * hot) + 0.62 * dia);
-    float3 c = lerp(violet, orange, smoothstep(0.14, 0.62, v));
-    c = lerp(c, lerp(float3(0.92, 0.84, 1.0), float3(1.0, 0.74, 0.42), smoothstep(0.1, 0.6, v)), saturate(dia * 1.2));
+    float a = saturate(body * (0.34 * fade + 0.95 * hot) + 0.50 * dia);
+    float3 c = lerp(violet, orange, smoothstep(0.05, 0.38, v));
+    c = lerp(c, float3(1.0, 0.80, 0.52), saturate(dia * 1.3));
     c = lerp(c, float3(1.0, 0.92, 0.82), hot);
     return float4(c * a * (2.2 + 2.6 * hot) * fl * P * P, saturate(a * 0.62 * P));
 }
 float a = smoothstep(0.0, 0.03, v) * pow(1.0 - v, 1.9) * edge * edge;
-float3 c = lerp(violet, orange, smoothstep(0.10, 0.50, v));
+float3 c = lerp(violet, orange, smoothstep(0.05, 0.40, v));
 return float4(c * a * 0.62 * fl * P * P, saturate(a * 0.34 * P));""",
              {"UV": expr(m, unreal.MaterialExpressionTextureCoordinate, -900, -100), "N": expr(m, unreal.MaterialExpressionVertexNormalWS, -900, 0),
               "V": expr(m, unreal.MaterialExpressionCameraVectorWS, -900, 100), "T": expr(m, unreal.MaterialExpressionTime, -900, 200),
@@ -2536,7 +2537,7 @@ for (int i = 0; i < 3; ++i)
     s += smoothstep(0.035, 0.0, abs(g.x - 0.2 - 0.6 * h)) * smoothstep(0.0, 0.3, g.y) * smoothstep(1.0, 0.7, g.y) * step(0.55, h);
 }
 float3 sky = float3(0.55, 0.75, 1.0);
-return sky * (0.012 + 0.26 * F + 0.050 * bands) + float3(1.0, 0.94, 0.84) * (s * (0.010 + 0.30 * pow(sun, 6.0)) + 0.10 * pow(sun, 24.0));""",
+return sky * (0.012 + 0.34 * F + 0.115 * bands) + float3(1.0, 0.94, 0.84) * (s * (0.022 + 0.30 * pow(sun, 6.0)) + 0.10 * pow(sun, 24.0));""",
                  {"V": expr(m, unreal.MaterialExpressionCameraVectorWS, -900, 0), "N": expr(m, unreal.MaterialExpressionVertexNormalWS, -900, 100), "UV": expr(m, unreal.MaterialExpressionTextureCoordinate, -900, 200),
                   "S": mask(m, night_param(m, -1200, 300, "SunDir"), "rgb", -1000, 300)})
         out(m, op(m, unreal.MaterialExpressionMultiply, k, day_factor(m, -500, 120, 0.01), -200, 50), unreal.MaterialProperty.MP_EMISSIVE_COLOR)
@@ -2557,7 +2558,7 @@ for _n in ("screen_material", "nozzle_glow_material", "flame_material", "hud_gla
 
 EUROFIGHTER_LODS = {   # share of the triangles and screen size of LOD 1, 2, ...
     "Airframe": ((0.45, 0.40), (0.15, 0.14), (0.05, 0.045)), "Interior": ((0.40, 0.60), (0.08, 0.25), (0.015, 0.09)), "Pilot": ((0.40, 0.20), (0.10, 0.07)),
-    "GearL": ((0.35, 0.18), (0.10, 0.06)), "GearR": ((0.35, 0.18), (0.10, 0.06)), "GearN": ((0.35, 0.18), (0.10, 0.06)), "WheelL": ((0.35, 0.18), (0.10, 0.06)), "WheelR": ((0.35, 0.18), (0.10, 0.06)), "WheelN": ((0.35, 0.18), (0.10, 0.06)), "Stick": ((0.20, 0.10),), "Throttle": ((0.20, 0.10),),
+    "GearL": ((0.35, 0.18), (0.10, 0.06)), "GearR": ((0.35, 0.18), (0.10, 0.06)), "GearN": ((0.35, 0.18), (0.10, 0.06)), "WheelL": ((0.55, 0.10), (0.28, 0.035)), "WheelR": ((0.55, 0.10), (0.28, 0.035)), "WheelN": ((0.55, 0.10), (0.28, 0.035)), "Stick": ((0.20, 0.10),), "Throttle": ((0.20, 0.10),),
 }
 
 
@@ -2567,7 +2568,7 @@ EUROFIGHTER_TEX = ("T_Ef_Map", "T_Ef_MfdL", "T_Ef_MfdC", "T_Ef_MfdR", "T_Ef_Mirr
 def import_eurofighter(mats):
     """Second aircraft (Tools/make_eurofighter_livery.py, make_eurofighter_panel.py, build_eurofighter_cockpit.py, build_eurofighter.py). Does not touch the level."""
     src = os.path.join(TOOLS_OUT, "eurofighter")
-    dest = "/Game/Flight/Eurofighter"
+    dest = "/Game/Flight/" + os.environ.get("SSF_EF_DIR", "Eurofighter")      # to try a version beside the real one: a folder of its own (game: -- -efdir=...)
     if not os.path.isdir(src):
         log("eurofighter: Tools/out/eurofighter is missing, skipped")
         return
@@ -2580,7 +2581,7 @@ def import_eurofighter(mats):
     surf = lambda n, t, **k: cessna_surface(f"{mats}/{n}", pic(t), pic(t + "_N", normal=True), pic(t + "_ORM", srgb=False), **k)      # noqa: E731
     by_slot = {
         "M_EfLivery": surf("M_EfLivery", "T_Eurofighter_Livery"), "M_EfCockpit": surf("M_EfCockpit", "T_Ef_Cockpit", spec=0.4, gain=1.35, glow=2.5),
-        "M_EfGlass": ef_canopy_material(f"{mats}/M_EfGlass", version=2), "M_EfCanopyIn": ef_canopy_material(f"{mats}/M_EfCanopyIn", inside=True, version=3),
+        "M_EfGlass": ef_canopy_material(f"{mats}/M_EfGlass", version=2), "M_EfCanopyIn": ef_canopy_material(f"{mats}/M_EfCanopyIn", inside=True, version=4),
         "M_EfHudGlass": hud_glass_material(f"{mats}/M_EfHudGlass", version=2),
         "M_EfForm": emissive_material(f"{mats}/M_EfForm", (0.62, 0.70, 0.30), 0.25, True),
         "M_EfNavRed": emissive_material(f"{mats}/M_EfNavRed", (1.0, 0.05, 0.03), 0.6, True),
@@ -2588,7 +2589,7 @@ def import_eurofighter(mats):
         "M_EfNavWhite": emissive_material(f"{mats}/M_EfNavWhite", (1.0, 1.0, 0.95), 1.2, True),
         "M_EfMfdL": screen_material(f"{mats}/M_EfMfdL", pic("T_Ef_MfdL"), version=3), "M_EfMfdC": screen_material(f"{mats}/M_EfMfdC", pic("T_Ef_MfdC"), version=3),
         "M_EfMfdR": screen_material(f"{mats}/M_EfMfdR", pic("T_Ef_MfdR"), version=3),
-        "M_EfGlow": nozzle_glow_material(f"{mats}/M_EfGlow", version=2), "M_EfFlame": flame_material(f"{mats}/M_EfFlame", version=6),
+        "M_EfGlow": nozzle_glow_material(f"{mats}/M_EfGlow", version=2), "M_EfFlame": flame_material(f"{mats}/M_EfFlame", version=7),
         "M_EfMirror": ef_mirror_material(f"{mats}/M_EfMirror", pic("T_Ef_Mirror"), version=3),
     }
     sme = unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem)
