@@ -40,6 +40,7 @@ WORK = os.path.join(PROJECT, "Saved", "Overhaul")
 QUEUE = os.path.join(WORK, "queue")
 TIMINGS = os.path.join(WORK, "timings.csv")
 SLOTS = int(os.environ.get("SSF_SLOTS", "3"))
+HEAVY = 2           # games on Hoch or Episch at a time: four of them need more video memory than there is, and then a picture takes 28 s instead of 4
 PATIENCE = 3600     # s a job that needs the PC alone lets others pass, before the places are kept empty for it
 AGENT = os.environ.get("SSF_AGENT", "lead")
 UE = os.environ.get("UE_ROOT") or next(
@@ -121,8 +122,14 @@ def free_memory():
     return m[2] / 2**30
 
 
+def heavy(what):
+    return what.startswith("shots") and not re.search(r"gfx[01]\b", what)
+
+
 def room(what, running):
     """is there a place for one more editor or game? Games are short and mostly use the graphics card, so one may run on top"""
+    if heavy(what) and sum(heavy(r["what"]) for r in running) >= HEAVY:
+        return False
     n = len([r for r in running if not r["what"].startswith("compile")])
     game = what.startswith(("shots", "run"))
     return n == 0 or n < SLOTS + 1 + game and free_memory() > (7 if game else 14)
