@@ -528,7 +528,7 @@ def cmd_bench(a):
     with contextlib.suppress(OSError):
         os.remove(result)
     a.dx11 = not a.dx12
-    extra = ["-bench", f"-benchfile={result}"] + ([f"-benchonly={a.only}"] if a.only else []) + a.extra
+    extra = ["-bench", f"-benchfile={result}"] + ([f"-benchonly={a.only}", "-benchonepass"] if a.only else []) + ([f"-benchvars={a.vars}"] if a.vars else []) + a.extra
 
     def go():
         smi = gpu_clocks(os.path.join(out, "gpu.csv"))
@@ -669,6 +669,7 @@ def main():
     q.set_defaults(gfx=0)
     q.add_argument("--dx12", action="store_true")
     q.add_argument("--only", help="parts of scene names, joined with +: jeep+dorf")
+    q.add_argument("--vars", help="try console variables in the same run, one at a time: r.Shadow.CSM.MaxCascades=0,r.Fog=0")
     q.add_argument("--out", default=os.path.join(WORK, "perf", "bench"))
     q = add("budget", cmd_budget)
     q.add_argument("filter", nargs="?", help="regular expression for mesh paths, e.g. Megascans/3D or SM_Palm; without it: everything on the island")

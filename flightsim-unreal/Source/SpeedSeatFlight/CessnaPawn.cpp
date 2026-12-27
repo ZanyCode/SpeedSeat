@@ -978,20 +978,24 @@ void ACessnaPawn::Tick(float DeltaSeconds)
 		}
 	}
 	if (bMenuShots) UpdateMenuShots(Dt);
-	if (ShotIndex >= 0) { UpdateShots(Dt); return; }
+	if (Bench) { if (!UpdateBench(Dt)) return; }
+	else if (ShotIndex >= 0) { UpdateShots(Dt); return; }
 
 	APlayerController* Pc = Cast<APlayerController>(GetController());
 	auto IsKeyDown = [Pc](const FKey& K) { return Pc && Pc->IsInputKeyDown(K); };
-	Input.Update(Dt, IsKeyDown);
-	if (Pc && Pc->WasInputKeyJustPressed(EKeys::Escape) && !Input.IsCapturing())
+	if (!Bench)
 	{
-		MenuKey();
+		Input.Update(Dt, IsKeyDown);
+		if (Pc && Pc->WasInputKeyJustPressed(EKeys::Escape) && !Input.IsCapturing())
+		{
+			MenuKey();
+		}
+		ApplyActions(Dt);
 	}
-	ApplyActions(Dt);
 
 	if (!bMenuOpen)
 	{
-		if (Model.IsWalker()) {}      // DriveWalk below
+		if (Bench || Model.IsWalker()) {}      // UpdateBench above, DriveWalk below
 		else if (Model.IsJeep())
 		{
 			if (bJeepCheck) UpdateJeepCheck(Dt); else if (bAutopilot) UpdateJeepAutopilot(Dt); else DriveJeep(Dt);

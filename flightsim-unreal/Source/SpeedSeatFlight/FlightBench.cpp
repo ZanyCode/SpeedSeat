@@ -23,6 +23,7 @@
 #include "Engine/GameViewportClient.h"
 #include "GameFramework/PlayerController.h"
 #include "UnrealClient.h"
+#include "HAL/IConsoleManager.h"
 #if PLATFORM_WINDOWS
 #include "Windows/WindowsHWrapper.h"
 #endif
@@ -95,12 +96,38 @@ FFlightBench::FFlightBench()
 	Drive(TEXT("Jeep Wald A"), EKind::Jeep, 17.f, FVector2D(150, -300), 616.f);
 	Drive(TEXT("Jeep Wald B"), EKind::Jeep, 17.f, FVector2D(-600, 300), 693.f);
 	Drive(TEXT("Flug 2 Wald-Dorf"), EKind::Flight, Fly);
+	// last, because it is an experiment: the same view twice, the second time without the wait of FlightRhi.cpp
+	const FString Village = TEXT("dorf, -2140, -1510, 45, 112, -8, 70");
+	View(TEXT("Dorf Vergleich"), *Village);
+	View(TEXT("Dorf ohne Warten"), *Village);
+	Scenes.Last().bFastReadback = true;
 	FString Only;
 	if (FParse::Value(FCommandLine::Get(), TEXT("benchonly="), Only))
 	{
 		TArray<FString> Parts;
 		Only.ParseIntoArray(Parts, TEXT("+"));
 		Scenes.RemoveAll([&](const FScene& S) { return !Parts.ContainsByPredicate([&](const FString& P) { return S.Name.Contains(P); }); });
+	}
+	// -benchvars=r.Foo=1,r.Bar=0: every scene again with each of these, one at a time, to see in one run what they are worth
+	FString Vars;
+	if (FParse::Value(FCommandLine::Get(), TEXT("benchvars="), Vars, false))
+	{
+		TArray<FString> Parts;
+		Vars.ParseIntoArray(Parts, TEXT(","));
+		const TArray<FScene> Plain = MoveTemp(Scenes);
+		Scenes.Reset();
+		for (const FScene& S : Plain)
+		{
+			Scenes.Add(S);
+			for (const FString& P : Parts)
+			{
+				FScene V = S;
+				if (!P.Split(TEXT("="), &V.Variable, &V.Value)) continue;
+				V.Name = P;
+				Scenes.Add(V);
+			}
+			Scenes.Add(S);      // and once more without: how much the numbers wander by themselves
+		}
 	}
 	FParse::Value(FCommandLine::Get(), TEXT("gfx="), Preset);
 	if (!FParse::Value(FCommandLine::Get(), TEXT("benchfile="), Path))
@@ -141,7 +168,7 @@ bool FFlightBench::Frame(double Real)
 	if (Finished()) return false;
 	if (++Ticks == 3) FirstFrame = ProcessAge();      // two frames of the game have been handed over
 	if (Ticks <= 3) { SceneTime = 0; return Ticks == 1; }
-	if (FirstMinute < 60.0)
+	if (FirstMinute < 60.0 && Index == 0 && !bSecondPass)      // only the first scene: later the camera jumps
 	{
 		FirstMinute += Real;
 		Over50 += Real > 0.05;
@@ -150,6 +177,12 @@ bool FFlightBench::Frame(double Real)
 		if (Real > FirstMinuteWorst) { FirstMinuteWorst = Real; FirstMinuteWorstAt = FirstMinute; }
 	}
 	SceneTime += Real;
+	static bool bShot = !FParse::Param(FCommandLine::Get(), TEXT("benchshot"));      // one picture with the progress text, for checks
+	if (!bShot && SceneTime > 2.0)
+	{
+		bShot = true;
+		FScreenshotRequest::RequestScreenshot(Path + TEXT(".png"), true, false);
+	}
 	const FScene& S = Scenes[Index];
 	if (SceneTime > S.Settle)
 	{
@@ -172,7 +205,7 @@ bool FFlightBench::Frame(double Real)
 	SceneTime = 0;
 	WayM = 0;
 	if (++Index < Scenes.Num()) return true;
-	if (!bSecondPass && Preset == 0 && Results.Num() > 0)
+	if (!bSecondPass && Preset == 0 && Results.Num() > 0 && !FParse::Param(FCommandLine::Get(), TEXT("benchonepass")))
 	{
 		double T = 0, N = 0;
 		for (const FResult& R : Results) { T += R.Time; N += R.Frames; }
@@ -190,6 +223,20 @@ bool FFlightBench::Frame(double Real)
 	}
 	Write(true);
 	return true;
+}
+
+void FFlightBench::ApplyVariable()
+{
+	auto Set = [](const FString& Name, const FString& Value)
+	{
+		if (IConsoleVariable* C = IConsoleManager::Get().FindConsoleVariable(*Name)) C->SetWithCurrentPriority(*Value);
+	};
+	if (!ChangedVariable.IsEmpty()) Set(ChangedVariable, OldValue);
+	ChangedVariable = Finished() ? FString() : Scenes[Index].Variable;
+	if (ChangedVariable.IsEmpty()) return;
+	const IConsoleVariable* C = IConsoleManager::Get().FindConsoleVariable(*ChangedVariable);
+	OldValue = C ? C->GetString() : FString();
+	Set(ChangedVariable, Scenes[Index].Value);
 }
 
 FString FFlightBench::Progress() const
@@ -336,6 +383,8 @@ bool ACessnaPawn::UpdateBench(float Dt)
 		const ECraft Want = S.Kind == FFlightBench::EKind::Jeep ? ECraft::Jeep : ECraft::Cessna;
 		if (Craft() != Want) SetCraft(Want, false);
 		SetActorHiddenInGame(false);
+		FFlightGraphics::UnblockReadbacks(S.bFastReadback);
+		Bench->ApplyVariable();
 		AFlightDayNight::SetHour(11.f);
 		AFlightDayNight::SetSpeed(0.f);
 		CameraMode = EFlightCamera::Chase;

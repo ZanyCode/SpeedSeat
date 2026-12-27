@@ -61,7 +61,7 @@ What follows from it:
 **Measuring on the laptop**: copy the packaged folder, double-click `Benchmark.bat`, wait about 4 minutes, send back
 `Benchmark-Ergebnis.txt` (next to it). It runs `-bench`: a flight, ten fixed views and two jeep drives on `Niedrig` with
 DirectX 11, then on `Mittel` if there were 50 fps. It uses its own settings folder, sends nothing to the seat, and the file
-has no computer or user names. `ssf.py bench [--pkg <folder>] [--only jeep+dorf]` does the same here.
+has no computer or user names. `ssf.py bench [--pkg <folder>] [--only jeep+dorf]` does the same here; `--vars r.Foo=1,r.Bar=0` measures each view again with one console variable changed at a time, which is the quickest way to see what something costs.
 
 ## Assets
 The models, textures, sounds and the map go through Git LFS to a server of our own, `https://assets.zanytek.org`, for approved people only.

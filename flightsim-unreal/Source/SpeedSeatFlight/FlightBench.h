@@ -21,6 +21,8 @@ public:
 		EKind Kind = EKind::View;
 		FVector2D Place = FVector2D::ZeroVector;      // jeep: north, east (m)
 		float Heading = 0.f, Settle = 3.f, Seconds = 5.f;
+		FString Variable, Value;                      // -benchvars
+		bool bFastReadback = false;                   // FFlightGraphics::UnblockReadbacks
 	};
 	struct FResult
 	{
@@ -43,6 +45,8 @@ public:
 	/** The low flight's route follows the ground, so it can neither crash nor take another way on a slow PC. */
 	void PlanRoute(TFunctionRef<float(const FVector2D&)> GroundM);
 	void PlaceOnRoute(FPlayerModel& Model) const;
+	/** Sets the console variable that this scene tries out and puts the last one back. */
+	void ApplyVariable();
 	void Write(bool bComplete) const;
 	FString Progress() const;
 	const FString& File() const { return Path; }
@@ -58,7 +62,7 @@ private:
 	TArray<FVector> Route;                 // north, east, height (m), every RouteStep m
 	TArray<float> Times;
 	FResult Sum;
-	FString Path;
+	FString Path, ChangedVariable, OldValue;
 	int32 Index = 0, Preset = 0, Ticks = 0;
 	double SceneTime = 0, FirstFrame = 0;
 	int32 Over50 = 0, Over100 = 0, Over250 = 0;
