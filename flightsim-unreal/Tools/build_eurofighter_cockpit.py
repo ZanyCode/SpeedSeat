@@ -550,7 +550,7 @@ for sg in (-1, 1):                              # mirrors and grab handles
     p, u = path[i], ups[i]
     c_ = p - u * 0.046 + Vector((-0.035, 0, 0))
     k.tube([p - u * 0.012, p - u * 0.030 + Vector((-0.004, 0, 0)), c_ + Vector((0.020, 0, 0))], 0.006, "metal", DARK, n=8)
-    aim = (Vector(L.EYE) - c_).normalized() + Vector((-1, sg * -0.045, 0.02)).normalized()      # shows what is behind the tail
+    aim = (Vector(L.EYE) - c_).normalized() + Vector((-1, sg * -0.045, -0.018)).normalized()      # shows what is behind the tail
     zv = aim.normalized()
     xv = Vector((0, 0, 1)).cross(zv).normalized()
     MM = Matrix.Translation(c_) @ Matrix((xv, zv.cross(xv), zv)).transposed().to_4x4()

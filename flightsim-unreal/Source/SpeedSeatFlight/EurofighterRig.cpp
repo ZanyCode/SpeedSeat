@@ -148,7 +148,7 @@ void UEurofighterRig::Build()
 		L->RegisterComponent();
 		return L;
 	};
-	BurnerLight = Light(TEXT("Ef_BurnerLight"), FVector(-720.f, 0.f, -24.f), FLinearColor(1.f, 0.5f, 0.2f), 1800.f);
+	BurnerLight = Light(TEXT("Ef_BurnerLight"), FVector(-650.f, 0.f, -24.f), FLinearColor(1.f, 0.42f, 0.16f), 1600.f);
 	CockpitFill = Light(TEXT("Ef_CockpitFill"), FVector(500.f, 0.f, 92.f), FLinearColor(1.f, 0.97f, 0.92f), 150.f);
 }
 
@@ -196,7 +196,9 @@ void UEurofighterRig::Animate(float Dt, const FJetModel& M, bool bCockpitView, f
 	Parts[Stick]->SetRelativeRotation(FQuat(FVector(1, 0, 0), FMath::DegreesToRadians(M.Controls.Aileron * -12.f)) * FQuat(FVector(0, 1, 0), FMath::DegreesToRadians(-M.Controls.Elevator * 12.f)));
 	// the bays are flatter than the wheels: the legs are gone before the doors are closed
 	for (int32 i : { int32(GearL), int32(GearR), int32(GearN) }) Parts[i]->SetVisibility(M.GearActual > 0.10f);
-	Turn(ThrottleGrip, FVector(0, 1, 0), (M.Controls.Throttle - 0.5f) * 50.f);
+	// the grips run along the slot of the console, from LEER to NB
+	Turn(ThrottleGrip, FVector(0, 1, 0), (M.Controls.Throttle - 0.5f) * 16.f);
+	Parts[ThrottleGrip]->SetRelativeLocation(Defs[ThrottleGrip].Loc + FVector(FMath::Lerp(-7.5f, 10.5f, M.Controls.Throttle), 0.f, 0.f));
 
 	Parts[Pilot]->SetVisibility(!bCockpitView);
 	Parts[CanopyIn]->SetVisibility(bCockpitView);
@@ -213,7 +215,7 @@ void UEurofighterRig::Animate(float Dt, const FJetModel& M, bool bCockpitView, f
 		Parts[Flame]->SetRelativeScale3D(FVector(0.45f + 0.55f * Ab, 1.f, 1.f));
 	}
 	BurnerLight->SetVisibility(bFlame);
-	if (bFlame) BurnerLight->SetIntensity(Ab * FMath::Lerp(4000.f, 1200.f, NightFactor));
+	if (bFlame) BurnerLight->SetIntensity(Ab * FMath::Lerp(11000.f, 1200.f, NightFactor));
 	CockpitFill->SetVisibility(bCockpitView);
 	CockpitFill->SetIntensity(FMath::Lerp(130.f, 2.f, NightFactor));
 

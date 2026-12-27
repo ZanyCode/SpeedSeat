@@ -194,7 +194,7 @@ def draw_item(P, kind, x, y, tx):
         for i in range(-60, 120, 11):
             d_.polygon([(i, 0), (i + 5.5, 0), (i + 5.5 - t.height, t.height), (i - t.height, t.height)], fill=(18, 18, 18))
         IM["c"].paste(t, (px_, py_))
-        P.text(x, y - 0.0170, tx[0], P.fit(tx[0], 0.0046, 0.036))
+        P.text(x, y - 0.0205, tx[0], P.fit(tx[0], 0.0046, 0.036))
         P.text(x, y + 0.0170, tx[1], P.fit(tx[1], 0.0040, 0.034), DIM, lit=110)
     elif kind == "K":
         r = 0.0125

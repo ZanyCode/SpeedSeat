@@ -83,7 +83,7 @@ item("mp", "R", 0.393, -0.024, "clock")
 # lower row
 plate("mp", -0.462, -0.150, -0.290, -0.078, "AUSSENLICHT")
 for i, (s, t) in enumerate((("LANDUNG", "EIN"), ("ROLLEN", "EIN"), ("POSITION", "HELL"), ("BLITZ", "EIN"))):
-    item("mp", "T", -0.440 + (i % 4) * 0.0425, -0.122, s, t)
+    item("mp", "T", -0.424 + (i % 4) * 0.0385, -0.122, s, t)
 plate("mp", -0.284, -0.208, -0.110, -0.078, "SELBSTSCHUTZ")
 for i, s in enumerate(("ESM", "ECM", "DÜPPEL", "FACKEL", "LEIN", "LASER")):
     item("mp", "P", -0.258 + (i % 3) * 0.030, -0.113 - (i // 3) * 0.032, s, i == 0)
@@ -101,7 +101,7 @@ item("mp", "T", 0.258, -0.170, "PUMPE R", "EIN")
 item("mp", "K", 0.244, -0.116, "ZÜNDUNG", 3)
 plate("mp", 0.290, -0.150, 0.462, -0.078, "ELEKTRIK")
 for i, (s, t) in enumerate((("BATT", "EIN"), ("GEN L", "EIN"), ("GEN R", "EIN"), ("EXTERN", "AUS"))):
-    item("mp", "T", 0.314 + i * 0.0415, -0.122, s, t)
+    item("mp", "T", 0.312 + i * 0.0375, -0.122, s, t)
 
 # pedestal between the knees: way points
 plate("ped", -0.142, 0.110, 0.142, 0.292, "WEGPUNKT")
@@ -128,10 +128,10 @@ for i, s in enumerate(("TAG", "AUTO", "NACHT", "TEST")):
 
 # consoles: x = 0 at the left edge, y = 0 at the rear end
 plate("cl", 0.004, 0.785, 0.196, 0.960, "KRAFTSTOFF")
-item("cl", "K", 0.050, 0.900, "QUERPUMPEN", 5)
-item("cl", "T", 0.110, 0.905, "TANK 1", "EIN")
-item("cl", "T", 0.150, 0.905, "TANK 2", "EIN")
-item("cl", "G", 0.050, 0.822, "ABLASSEN", "ZU")
+item("cl", "K", 0.062, 0.900, "PUMPEN", 5)
+item("cl", "T", 0.115, 0.905, "TANK 1", "EIN")
+item("cl", "T", 0.158, 0.905, "TANK 2", "EIN")
+item("cl", "G", 0.062, 0.826, "ABLASSEN", "ZU")
 item("cl", "T", 0.110, 0.830, "FLÜGEL", "EIN")
 item("cl", "T", 0.150, 0.830, "RUMPF", "EIN")
 plate("cl", 0.004, 0.425, 0.196, 0.780, "", 0.72)          # throttle
@@ -152,9 +152,9 @@ item("cl", "K", 0.055, 0.050, "FLUSS", 5)
 plate("cr", 0.004, 0.785, 0.196, 0.960, "BELEUCHTUNG")
 item("cr", "K", 0.050, 0.905, "ANZEIGEN", 7)
 item("cr", "K", 0.145, 0.905, "PULTE", 7)
-item("cr", "K", 0.050, 0.830, "FLUTLICHT", 7)
-item("cr", "T", 0.120, 0.830, "KARTE", "EIN")
-item("cr", "T", 0.160, 0.830, "LAMPEN", "TEST")
+item("cr", "K", 0.045, 0.830, "FLUTLICHT", 7)
+item("cr", "T", 0.102, 0.830, "KARTE", "EIN")
+item("cr", "T", 0.141, 0.830, "LAMPEN", "TEST")
 plate("cr", 0.004, 0.590, 0.196, 0.780, "KLIMA")
 item("cr", "K", 0.055, 0.715, "TEMP", 9)
 item("cr", "K", 0.145, 0.715, "GEBLÄSE", 5)
