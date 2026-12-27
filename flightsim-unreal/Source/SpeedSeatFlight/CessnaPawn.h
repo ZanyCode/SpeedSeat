@@ -19,6 +19,7 @@ class UJeepRig;
 class UCessnaDamageRig;
 class UToyRig;
 class UWalkSynth;
+class UPointLightComponent;
 
 UENUM(BlueprintType)
 enum class EFlightCamera : uint8
@@ -235,6 +236,11 @@ private:
 	float MenuShotTime = 0.f;
 	int32 MenuShotStep = 0;
 	void UpdateMenuShots(float Dt);
+	// the view of the own vehicle behind the menu (MenuScene.cpp)
+	float MenuYaw = 0.f;
+	UPROPERTY(Transient) TObjectPtr<UPointLightComponent> MenuLight;
+	void PrepareMenuView();
+	void MenuCamera(struct FMinimalViewInfo& Out) const;
 	// -shotlist=<file>: fixed photo cameras for review screenshots (see Tools/shots/*.txt)
 	struct FShot { FString Name; FVector CamUe; FRotator CamRot; float Fov = 70.f; bool bPlane = false; FVector PlaneNed; float PlaneHeading = 0.f; float PlaneBank = 0.f; float PlanePitch = 0.f; float EyeHeight = 0.f; };
 	TArray<FShot> Shots;

@@ -804,7 +804,7 @@ void FFlightControlsInput::UpdateCapture(float Dt, const TFunctionRef<bool(const
 				FString Note;
 				for (const FAxisBinding& B : AxisBindings)
 				{
-					if (B.Target != CaptureTargetName && B.Axis == Best && SpecMatches(B.DeviceSpec, D.Name)) Note = FString::Printf(TEXT("  Achtung: steuert auch \"%s\"."), *ActionLabel(B.Target));
+					if (B.Target != CaptureTargetName && B.Axis == Best && SpecMatches(B.DeviceSpec, D.Name)) Note = FString::Printf(TEXT(" Achtung: steuert auch „%s“."), *ActionLabel(B.Target));
 				}
 				AppendWizardLines(FString::Printf(TEXT("axis_wizard_%s"), *CaptureTargetName.ToString()), Lines);
 				EndCapture(FString::Printf(TEXT("Gespeichert: %s = %s.%s"), *ActionLabel(CaptureTargetName), *AxisLabel(Best, D.Name), *Note), true);
@@ -825,7 +825,7 @@ void FFlightControlsInput::AssignKey(FName Action, const FKey& Key)
 		TArray<FKey> Rest = KeysOf(B.Action);
 		Rest.Remove(Key);
 		Changes.Add(B.Action, Rest);
-		Note += Rest.Num() ? FString::Printf(TEXT("  Vorher bei \"%s\"."), *ActionLabel(B.Action)) : FString::Printf(TEXT("  Achtung: \"%s\" hat jetzt keine Taste mehr."), *ActionLabel(B.Action));
+		Note += Rest.Num() ? FString::Printf(TEXT(" Vorher bei „%s“."), *ActionLabel(B.Action)) : FString::Printf(TEXT(" Achtung: „%s“ hat jetzt keine Taste mehr."), *ActionLabel(B.Action));
 	}
 	WriteKeys(Changes);
 	EndCapture(FString::Printf(TEXT("Gespeichert: %s = %s.%s"), *ActionLabel(Action), *KeyName(Key), *Note), true);
@@ -853,7 +853,7 @@ void FFlightControlsInput::AssignButton(FName Action, const FString& Device, con
 	{
 		const TArray<FString>& Rest = Others[L];
 		Write(L, Rest.Num() ? FString::Join(Rest, TEXT(", ")) : TEXT("none"));
-		Note += Rest.Num() ? FString::Printf(TEXT("  Vorher bei \"%s\"."), *ActionLabel(L)) : FString::Printf(TEXT("  Achtung: \"%s\" hat am Lenkrad jetzt keinen Knopf mehr."), *ActionLabel(L));
+		Note += Rest.Num() ? FString::Printf(TEXT(" Vorher bei „%s“."), *ActionLabel(L)) : FString::Printf(TEXT(" Achtung: „%s“ hat am Lenkrad jetzt keinen Knopf mehr."), *ActionLabel(L));
 	}
 	Write(Action, Value);
 	EndCapture(FString::Printf(TEXT("Gespeichert: %s = %s.%s"), *ActionLabel(Action), *ButtonName(Value, Device), *Note), true);

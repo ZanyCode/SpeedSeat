@@ -10,6 +10,11 @@
 			"LoadingPhase": "Default"
 		},
 		{
+			"Name": "SpeedSeatFlightLoading",
+			"Type": "ClientOnlyNoCommandlet",
+			"LoadingPhase": "PreLoadingScreen"
+		},
+		{
 			"Name": "SpeedSeatFlightEditor",
 			"Type": "Editor",
 			"LoadingPhase": "PostEngineInit"

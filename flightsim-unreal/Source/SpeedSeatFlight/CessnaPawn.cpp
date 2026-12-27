@@ -660,6 +660,7 @@ void ACessnaPawn::ResetAirborne(float AltitudeM, float SpeedKt)
 void ACessnaPawn::SetMenuOpen(bool bOpen)
 {
 	bMenuOpen = bOpen;
+	PrepareMenuView();
 	UpdateSound(0.f);   // fade the sound out / in (the pawn does not tick while paused)
 	if (APlayerController* Pc = Cast<APlayerController>(GetController()))
 	{
@@ -958,71 +959,6 @@ void ACessnaPawn::UpdateTour(float Dt)
 	}
 }
 
-void ACessnaPawn::UpdateMenuShots(float Dt)
-{
-	if (GShaderCompilingManager && GShaderCompilingManager->GetNumRemainingJobs() > 0) { MenuShotTime = 0.f; return; }
-	MenuShotTime += Dt;
-	APlayerController* Pc = Cast<APlayerController>(GetController());
-	AFlightHUD* Hud = Pc ? Cast<AFlightHUD>(Pc->GetHUD()) : nullptr;
-	if (!Hud) return;
-	static const TCHAR* Pages[] = { TEXT("start"), TEXT(""), TEXT("page_graphics"), TEXT("page_controls"), TEXT("page_sound"), TEXT("page_controls"), TEXT("legend"), TEXT("page_choose") };
-	static const TCHAR* Names[] = { TEXT("menu_0_start"), TEXT("menu_1_haupt"), TEXT("menu_2_grafik"), TEXT("menu_3_steuerung"), TEXT("menu_4_ton"), TEXT("menu_5_neue_taste"), TEXT("menu_6_legende"), TEXT("menu_7_auswahl") };
-	constexpr int32 NumSteps = 2 * UE_ARRAY_COUNT(Pages);
-	const float T0 = 10.f, Step = 2.5f;
-	if (MenuShotStep < NumSteps && MenuShotTime > T0 + MenuShotStep * Step)
-	{
-		const int32 I = MenuShotStep / 2;
-		if (MenuShotStep % 2 == 0)
-		{
-			// open the menu on the main page, then click to the page (same as the mouse would)
-			if (!bMenuOpen) SetMenuOpen(true);
-			if (I == 0) Hud->ShowStartPage();
-			else
-			{
-				Hud->NotifyHitBoxClick(TEXT("resume"));
-				SetMenuOpen(true);
-				if (I == 6) SetMenuOpen(false);
-				Hud->NotifyHitBoxClick(Pages[I]);
-				if (I == 5) Hud->NotifyHitBoxClick(TEXT("bindkey_camera_next"));
-			}
-		}
-		else
-		{
-			const FString File = FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("Screenshots"), FString(Names[I]) + TEXT(".png"));
-			FScreenshotRequest::RequestScreenshot(File, true, false);
-			UE_LOG(LogTemp, Display, TEXT("MenuShot %s preset=%d"), *File, FFlightGraphics::CurrentPreset());
-		}
-		++MenuShotStep;
-	}
-	if (MenuShotStep == NumSteps && MenuShotTime > T0 + NumSteps * Step + 1.f)
-	{
-		++MenuShotStep;
-		if (MenuShotPreset >= 0)
-		{
-			FFlightGraphics::ApplyPreset(MenuShotPreset, false, true);   // what the menu button does
-			UE_LOG(LogTemp, Display, TEXT("MenuShot: preset %d selected and saved"), MenuShotPreset);
-		}
-	}
-	if (MenuShotStep == NumSteps + 1 && MenuShotTime > T0 + NumSteps * Step + 3.f)
-	{
-		++MenuShotStep;
-		// Esc: from every page to the main page with the menu still open, from there out of the menu
-		for (const TCHAR* Sub : { TEXT("page_choose"), TEXT("page_graphics"), TEXT("page_controls"), TEXT("page_sound") })
-		{
-			SetMenuOpen(false);
-			MenuKey();
-			const bool bOpened = bMenuOpen;
-			Hud->NotifyHitBoxClick(Sub);
-			MenuKey();
-			const bool bStayed = bMenuOpen;
-			MenuKey();
-			UE_LOG(LogTemp, Display, TEXT("MenuShot Esc from %s: %s"), Sub, bOpened && bStayed && !bMenuOpen ? TEXT("ok") : TEXT("WRONG"));
-		}
-		UE_LOG(LogTemp, Display, TEXT("MenuShot finished, quitting"));
-		if (Pc) Pc->ConsoleCommand(TEXT("quit"));
-	}
-}
-
 void ACessnaPawn::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
@@ -1038,6 +974,7 @@ void ACessnaPawn::Tick(float DeltaSeconds)
 			SetMenuOpen(true);
 			if (bAskCraft) Hud->ShowChoosePage();
 			else Hud->ShowStartPage();
+			Hud->ShowCurtain();
 		}
 	}
 	if (bMenuShots) UpdateMenuShots(Dt);
@@ -1523,6 +1460,7 @@ void ACessnaPawn::CalcCamera(float DeltaTime, FMinimalViewInfo& Out)
 		return;
 	}
 	if (ShotCamera(Out) || NetCheckCamera(Out)) return;
+	if (bMenuOpen) { MenuCamera(Out); return; }
 	if (Shots.IsValidIndex(ShotIndex))
 	{
 		Out.Location = Shots[ShotIndex].CamUe;
