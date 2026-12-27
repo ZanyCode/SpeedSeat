@@ -317,6 +317,7 @@ private:
 	UPROPERTY() TObjectPtr<AFlightSoundscape> Soundscape;
 	UPROPERTY() TObjectPtr<AFieldGrass> Grass;
 	UPROPERTY() TObjectPtr<AFieldFlora> Flora;
+	FVector ToyStood = FVector(1e9);                        // cm: where the model plane last stood still, the grass is cut there
 	void UpdateGrass(class APlayerController* Pc);
 public:
 	/** What the HUD says for a moment after a switch (key N: new and old grass, for comparing). */

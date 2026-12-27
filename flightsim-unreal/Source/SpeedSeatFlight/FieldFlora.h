@@ -26,7 +26,8 @@ public:
 
 	void SetShown(bool bShow);
 	/** What presses the plants down and scares the insects: place (UE, cm) and radius, 0 = nothing. */
-	void SetPusher(const FVector& Ue, float RadiusCm) { PushAt = Ue; PushRadius = RadiusCm; }
+	/** @param InMown 1 = nothing grows inside the radius, instead of being pressed down */
+	void SetPusher(const FVector& Ue, float RadiusCm, float InMown = 0.f) { PushAt = Ue; PushRadius = RadiusCm; Mown = InMown; }
 
 private:
 	static constexpr int32 PlantKinds = 12;
@@ -58,7 +59,7 @@ private:
 	TArray<FBug> Bugs;
 	FRandomStream Dice;
 	FVector BuiltAt = FVector(1e9), PushAt = FVector::ZeroVector;
-	float PushRadius = 0.f;
+	float PushRadius = 0.f, Mown = 0.f;
 	int32 BuiltQuality = -1;
 	bool bShown = true, bIncomplete = false, bSeen = true;
 

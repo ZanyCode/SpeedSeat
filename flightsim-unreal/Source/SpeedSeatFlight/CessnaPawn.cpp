@@ -969,17 +969,20 @@ void ACessnaPawn::UpdateTour(float Dt)
 void ACessnaPawn::UpdateGrass(APlayerController* Pc)
 {
 	if (!Grass) return;
+#if !UE_BUILD_SHIPPING      // comparison while developing; in the shipped game -altesgras does the same
 	if (Pc && Pc->WasInputKeyJustPressed(EKeys::N) && !Input.IsCapturing() && !bMenuOpen)
 	{
 		Grass->SetNew(!Grass->IsNew());
 		if (Flora) Flora->SetShown(Grass->IsNew());
-		Notice = Grass->IsNew() ? TEXT("Gras: neu (N wechselt)") : TEXT("Gras: alt (N wechselt)");
-		NoticeLeft = 2.5f;
 	}
+#endif
 	const FVector At = NedToUe(Model.PosNed);
 	const float Radius = Model.IsJeep() ? 170.f : Model.IsToy() ? 16.f : Model.IsWalker() ? 45.f : 140.f;
-	Grass->SetPusher(At, Radius);
-	if (Flora) Flora->SetPusher(At, Radius);
+	// blades of 40 cm would bury the parked model plane: a clearing stays where it last stood, until it is 15 m away
+	if (Model.IsToy() && Model.bOnGround && Model.AirspeedMs < 0.3f) ToyStood = At;
+	const bool bMown = Model.IsToy() && FVector::DistSquared(At, ToyStood) < FMath::Square(1500.f);
+	Grass->SetPusher(bMown ? ToyStood : At, bMown ? 250.f : Radius, bMown ? 1.f : 0.f);
+	if (Flora) Flora->SetPusher(bMown ? ToyStood : At, bMown ? 250.f : Radius, bMown ? 1.f : 0.f);
 }
 
 void ACessnaPawn::Tick(float DeltaSeconds)

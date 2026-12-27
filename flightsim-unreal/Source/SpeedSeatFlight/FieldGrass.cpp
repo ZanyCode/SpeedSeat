@@ -159,6 +159,8 @@ void AFieldGrass::BeginPlay()
 	}
 	Mat = UMaterialInstanceDynamic::Create(M, this);
 	SetNew(!FParse::Param(FCommandLine::Get(), TEXT("altesgras")));
+	// to measure what the meadow costs: neither blades nor cards on it
+	if (FParse::Param(FCommandLine::Get(), TEXT("ohnegras"))) { SetNew(true); bOn = false; }
 }
 
 void AFieldGrass::SetNew(bool bNew)
@@ -185,6 +187,16 @@ void AFieldGrass::OldGrass(bool bShow)
 		{
 			const FString N = GetNameSafe(F->GrassVarieties[i].GrassMesh);
 			if (N.Contains(TEXT("Sward")) || N.Contains(TEXT("Tuft")) || N.Contains(TEXT("Rosette"))) F->GrassVarieties[i].GrassDensity.Default = bShow ? OldForest[i] : 0.f;
+		}
+	}
+	// the savanna grows from the blades too (dry and tall, build_field_grass.py); of its cards only twigs and stones stay
+	if (ULandscapeGrassType* S = LoadObject<ULandscapeGrassType>(nullptr, TEXT("/Game/Flight/Vegetation/Ground/GT_Savanna.GT_Savanna"), nullptr, LOAD_NoWarn | LOAD_Quiet))
+	{
+		if (OldSavanna.IsEmpty()) for (const FGrassVariety& V : S->GrassVarieties) OldSavanna.Add(V.GrassDensity.Default);
+		for (int32 i = 0; i < S->GrassVarieties.Num(); ++i)
+		{
+			const FString N = GetNameSafe(S->GrassVarieties[i].GrassMesh);
+			if (N.Contains(TEXT("Sward")) || N.Contains(TEXT("Tuft"))) S->GrassVarieties[i].GrassDensity.Default = bShow ? OldSavanna[i] : 0.f;
 		}
 	}
 	for (TActorIterator<ALandscapeProxy> It(GetWorld()); It; ++It) It->FlushGrassComponents(nullptr, false);
@@ -352,6 +364,7 @@ void AFieldGrass::Tick(float DeltaSeconds)
 	if (!Pc || !Pc->PlayerCameraManager) return;
 	const FVector Cam = Pc->PlayerCameraManager->GetCameraLocation();
 	Mat->SetVectorParameterValue(TEXT("Push"), FLinearColor(PushAt.X, PushAt.Y, PushAt.Z, PushRadius));
+	Mat->SetScalarParameterValue(TEXT("Mown"), Mown);
 	// high above the ground nothing of it is left to see
 	const TOptional<float> G = Land->GetHeightAtLocation(FVector(Cam.X, Cam.Y, 0.f));
 	const bool bSee = G.IsSet() && Cam.Z - FMath::Max(G.GetValue(), 0.f) < FarByQuality[BuiltQuality];

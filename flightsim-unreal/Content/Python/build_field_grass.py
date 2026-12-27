@@ -11,6 +11,8 @@ import os
 
 import unreal
 
+from mown_strip import MOWN
+
 PROJ = unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir())
 MEL, EAL = unreal.MaterialEditingLibrary, unreal.EditorAssetLibrary
 PKG, NAME = "/Game/Flight/FieldGrass", "M_FieldGrass"
@@ -18,7 +20,7 @@ meta = json.load(open(os.path.join(PROJ, "Tools", "out", "island_meta.json")))
 X0 = float(meta["landscape_location_cm"][0])
 EXTENT = (meta["size"] - 1) * meta["spacing_m"] * 100.0
 
-VERTEX = r"""
+VERTEX = MOWN % "Root.xy" + r"""
 // --- place ---
 float2 cell = floor(Root.xy / 125.0);
 float tileRnd = frac(52.9829189 * frac(dot(cell, float2(0.06711056, 0.00583715))));
@@ -34,7 +36,11 @@ float n1 = Noise.SampleLevel(NoiseSampler, Root.xy / 2300.0, 0).r;
 float n2 = Noise.SampleLevel(NoiseSampler, Root.yx / 11000.0 + 0.37, 0).r;
 float n3 = Noise.SampleLevel(NoiseSampler, Root.xy / 610.0 + 0.61, 0).r;
 float n4 = Noise.SampleLevel(NoiseSampler, Root.yx / 1500.0 + 0.13, 0).r;
-float cover = Cover.SampleLevel(CoverSampler, (Root.xy - X0) / Extent, 0).r;
+float2 kinds = Cover.SampleLevel(CoverSampler, (Root.xy - X0) / Extent, 0).rg;
+// savanna: dry open land, where the colour map is more red than green (the same rule as in landscape_material, build_level.py)
+float3 land = Col.SampleLevel(ColSampler, (Root.xy - X0) / Extent, 0).rgb;
+float dryland = smoothstep(0.90, 1.02, land.r / max(land.g, 0.004));
+float cover = lerp(kinds.x, saturate(kinds.x + kinds.y), dryland);          // the map counts half of the dry land as light forest
 
 // --- how many, how big ---
 float keep = pow(300.0 / max(d, 1.0), 1.35);                    // FieldGrass.cpp: Near
@@ -45,13 +51,17 @@ grow *= saturate((1.0 - fade) * 1.8 - rc * 0.8) * smoothstep(0.25, 0.65, cover +
 // no lawn: tussocks that stand out, low matted places between them, single blades far above the rest
 float tussock = smoothstep(0.42, 0.72, n3) * (0.35 + 0.65 * n4);
 float canopy = (6.0 + 12.0 * n1 + 8.0 * n2 * n2) * lerp(0.62, 2.0, tussock);
-float H = canopy * (0.35 + 0.62 * rb + 0.75 * pow(rc, 7.0));
+canopy = lerp(canopy, 4.0 + 2.0 * n4, mown);
+// savanna grass stands in tall tufts with bare ground between them
+canopy *= lerp(1.0, 0.8 + 1.5 * tussock, dryland * (1.0 - mown));
+grow *= lerp(1.0, saturate(0.25 + 1.9 * tussock + (rb - 0.5) * 0.5), dryland * (1.0 - mown));
+float H = canopy * (0.35 + 0.62 * rb + 0.75 * pow(rc, 7.0) * (1.0 - mown));
 float W = 0.25 * lerp(0.85, 1.35, tussock) * Wide * pow(max(1.0, d / 540.0), 1.22) * (0.65 + 0.7 * rc);
 float ang = Uv2.y + tileRnd * 6.2832;
 float2 dir = float2(cos(ang), sin(ang));
 // whole patches lie over to one side
 float lodge = 6.2832 * n4 * 2.0;
-dir = normalize(dir + float2(cos(lodge), sin(lodge)) * 1.1 * smoothstep(0.45, 0.8, n1));
+dir = normalize(dir + float2(cos(lodge), sin(lodge)) * 1.1 * smoothstep(0.45, 0.8, n1) * (1.0 - mown));
 float b = 0.2 + 1.15 * ra * ra + 0.45 * n1;
 
 // --- the curve of the blade ---
@@ -67,7 +77,7 @@ if (kind > 0.5 && kind < 1.5)
 else
 {
     bool stem = kind > 1.5;
-    if (stem) { H = H * 1.3 + 6.0; b *= 0.45; }
+    if (stem) { H = lerp(H * 1.3 + 6.0, H, mown); b *= 0.45; }
     p = float3(dir * H * b * 0.8 * t * t, H * (t - 0.33 * b * t * t));
     tn = float3(dir * b * 1.6 * t, 1.0 - 0.66 * b * t);
     w = W * (1.0 - pow(t, 2.4)) * (0.65 + 0.35 * saturate(t * 4.0));
@@ -84,6 +94,8 @@ else
     float press = Push.w > 0.0 ? (1.0 - smoothstep(0.45, 1.0, length(away) / Push.w)) * step(abs(Root.z - Push.z), Push.w * 1.2 + 25.0) : 0.0;
     p.xy += normalize(away + 0.01) * press * H * 0.75 * t;
     p.z *= lerp(1.0, 0.22, press);
+    // cut short around a parked model plane, with a ragged edge
+    grow *= 1.0 - Mown * saturate(press * 1.6 + (rb - 0.5) * 0.7 + (n3 - 0.5) * 0.9 - 0.15) * step(0.001, press);
 }
 
 // --- width and light ---
@@ -99,29 +111,32 @@ Nrm = normalize(lerp(n, groundN, lerp(0.45, 0.85, saturate(d / 2500.0))));
 if (kind > 2.5)
 {   // the felt: dives under the ground where the meadow ends
     // it has to stay up wherever blades grow: sinking slowly with the cover it met the ground in a hard line across the meadow
-    float up = smoothstep(0.16, 0.24, cover) * saturate((1.0 - fade) * 12.0);
+    float up = smoothstep(-0.05, 0.05, cover - 0.36 - (n3 - 0.5) * 0.35) * saturate((1.0 - fade) * 12.0) * (1.0 - smoothstep(0.55, 0.9, dryland));
     OutA = float4(0.0, 1.0, n1, cover);
     OutB = float4(kind, fade, 0.0, 0.0);
     Nrm = groundN;
-    return float3(0.0, 0.0, ground + lerp(-14.0, 1.4 + d * 0.0012, up));
+    return float3(0.0, 0.0, ground + lerp(-14.0, lerp(1.4, 0.5, mown) + d * 0.0012, up));
 }
 float deep = saturate(p.z / max(canopy * 0.85, 1.0));
 float ao = lerp(lerp(0.16, 1.0, deep), 0.8, 0.45 * saturate(d / 4000.0));
 ao = lerp(ao, 1.0, fade);
-float dry = step(rc, 0.10 + 0.34 * saturate(n2 * 1.6 - 0.45) + 0.22 * tussock);
+float dry = step(rc, lerp(0.20 + 0.34 * saturate(n2 * 1.6 - 0.45) + 0.22 * tussock, 0.90, dryland));
 OutA = float4(t, ao, saturate(ra * 0.5 + n1 * 0.45 + n4 * 0.35 - 0.1), dry);
 OutB = float4(kind, fade, s, rb);
 return p * grow + side * w * s * grow + float3(0.0, 0.0, ground - 0.4);
 """
 
-COLOR = r"""
+COLOR = MOWN % "Xy.xy" + r"""
 float t = A.x, ao = A.y, hue = A.z, dry = A.w, kind = B.x, fade = B.y, s = B.z, r = B.w;
+float dryland = smoothstep(0.90, 1.02, Ground.r / max(Ground.g, 0.004));      // as in the vertex shader
 float3 green = lerp(float3(0.036, 0.092, 0.014), float3(0.125, 0.195, 0.036), hue);
-green = lerp(green, Ground * float3(1.75, 1.95, 1.50), 0.40);
+green = lerp(green, Ground * float3(1.80, 1.90, 1.45), 0.62);
+green = lerp(green, Ground * lerp(float3(1.25, 1.18, 1.05), float3(1.65, 1.55, 1.30), hue), 0.85 * mown);
 green *= lerp(0.8, 1.2, t);
 float3 straw = lerp(float3(0.26, 0.21, 0.095), float3(0.38, 0.32, 0.17), r);
+straw = lerp(straw, Ground * lerp(1.0, 1.5, r), 0.5 * dryland);
 float3 c = lerp(green, straw, dry * saturate(0.35 + t));
-c = lerp(c, straw * 0.9, (1.0 - dry) * smoothstep(0.86, 1.0, t) * step(0.55, r));   // brown tips
+c = lerp(c, straw * 0.9, (1.0 - dry) * smoothstep(0.86, 1.0, t) * step(0.55, r) * (1.0 - 0.8 * mown));   // brown tips
 if (kind > 0.5 && kind < 1.5) c = lerp(float3(0.10, 0.085, 0.04), float3(0.24, 0.19, 0.09), r);
 if (kind > 1.5) c = lerp(float3(0.13, 0.17, 0.05), float3(0.24, 0.185, 0.095), smoothstep(0.55, 0.72, t));
 if (kind > 2.5)
@@ -134,8 +149,8 @@ if (kind > 2.5)
     float g1 = Texture2DSample(Noise, NoiseSampler, Xy.xy / 95.0).r, g2 = Texture2DSample(Noise, NoiseSampler, Xy.yx / 430.0 + 0.3).r;
     float grain = lerp(lerp(0.5, 1.3, smoothstep(0.25, 0.75, g1)) * lerp(0.72, 1.22, smoothstep(0.3, 0.7, g2)), 1.0, saturate(fade * 1.15));
     // towards the edge of the meadow it takes the colour of the bare ground, in patches
-    float thin = 1.0 - smoothstep(0.25, 0.75, dry + (g2 - 0.5) * 0.5);
-    return lerp(grain, 1.0, thin) * lerp(felt, Ground * lerp(0.9, float3(1.14, 1.0, 1.1), fade), saturate(max(fade * 1.6, thin)));
+    float thin = max(1.0 - smoothstep(0.40, 0.95, dry + (g2 - 0.5) * 0.5), max(saturate(dryland * 1.7), mown));
+    return lerp(grain, 1.0, thin) * lerp(felt, Ground * lerp(float3(1.25, 1.0, 1.05), float3(1.14, 1.0, 1.1), fade), saturate(max(fade * 1.6, thin)));
 }
 c *= lerp(0.78, 1.0, saturate(abs(s) * 1.6));                                         // midrib
 c *= ao * 1.4;
@@ -224,14 +239,16 @@ def main():
         unreal.log_warning(f"[field_grass] {tx.get_name()}: {cs}, srgb {tx.get_editor_property('srgb')}")
     felt = expr(m, unreal.MaterialExpressionTextureObject)
     felt.set_editor_property("texture", unreal.load_asset("/Game/Flight/Textures/forrest_ground_01_diff_2k"))
+    colour = expr(m, unreal.MaterialExpressionTextureObject)
+    colour.set_editor_property("texture", unreal.load_asset("/Game/Flight/Textures/T_IslandColor"))
     push = expr(m, unreal.MaterialExpressionVectorParameter)
     push.set_editor_property("parameter_name", "Push")
     push.set_editor_property("default_value", unreal.LinearColor(0, 0, 0, 0))
     time = expr(m, unreal.MaterialExpressionTime)
     f3, f4 = unreal.CustomMaterialOutputType.CMOT_FLOAT3, unreal.CustomMaterialOutputType.CMOT_FLOAT4
     ins = {"Root": (root, ""), "Rel": (rel, ""), "Time": (time, ""), "Uv0": (uv[0], ""), "Uv1": (uv[1], ""), "Uv2": (uv[2], ""),
-           "Far": (scalar(m, "Far", 7500.0), ""), "Wide": (scalar(m, "Wide", 1.0), ""), "Push": (push, "RGBA"),
-           "Noise": (noise, ""), "Cover": (cover, ""), "X0": (const(m, X0), ""), "Extent": (const(m, EXTENT), "")}
+           "Far": (scalar(m, "Far", 7500.0), ""), "Wide": (scalar(m, "Wide", 1.0), ""), "Push": (push, "RGBA"), "Mown": (scalar(m, "Mown", 0.0), ""),
+           "Noise": (noise, ""), "Cover": (cover, ""), "Col": (colour, ""), "X0": (const(m, X0), ""), "Extent": (const(m, EXTENT), "")}
     for i in range(5):
         ins[f"H{i}"] = (data[i], "")
     v = custom(m, VERTEX, ins, f3, (("OutA", f4), ("OutB", f4), ("Nrm", f3)))
@@ -270,7 +287,7 @@ def main():
 
 
 # ---------------------------------------------------------------- flowers and insects (FieldFlora.*, FloraShapes.*)
-FLORA_VERTEX = r"""
+FLORA_VERTEX = MOWN % "float2(C0, C1)" + r"""
 float3 root = float3(C0, C1, C2), p = World - root;
 bool plant = C6 > 0.0;
 float d = length(Rel - p);
@@ -287,6 +304,8 @@ if (plant)
     float press = Push.w > 0.0 ? (1.0 - smoothstep(0.45, 1.0, length(away) / Push.w)) * step(abs(root.z - Push.z), Push.w * 1.2 + 25.0) : 0.0;
     q.xy += normalize(away + 0.01) * press * max(p.z, 0.0) * 0.6;
     q.z *= lerp(1.0, 0.22, press);
+    q *= 1.0 - smoothstep(0.3, 0.6, mown);
+    q *= 1.0 - Mown * smoothstep(0.1, 0.45, press + (C3 - 0.5) * 0.25);
     q *= 1.0 - smoothstep(0.76, 0.98, d / C6 + (C3 - 0.5) * 0.12);
     ao = lerp(0.38, 1.0, smoothstep(0.0, 24.0 * C4, p.z + length(p.xy) * 0.25));
 }
@@ -334,7 +353,7 @@ def flora():
     push.set_editor_property("parameter_name", "Push")
     push.set_editor_property("default_value", unreal.LinearColor(0, 0, 0, 0))
     f3, f4 = unreal.CustomMaterialOutputType.CMOT_FLOAT3, unreal.CustomMaterialOutputType.CMOT_FLOAT4
-    ins = {"World": (world, ""), "Rel": (rel, ""), "Time": (expr(m, unreal.MaterialExpressionTime), ""), "Uv0": (uv[0], ""), "Push": (push, "RGBA"), "Noise": (noise, "")}
+    ins = {"World": (world, ""), "Rel": (rel, ""), "Time": (expr(m, unreal.MaterialExpressionTime), ""), "Uv0": (uv[0], ""), "Push": (push, "RGBA"), "Mown": (scalar(m, "Mown", 0.0), ""), "Noise": (noise, "")}
     for i in range(8):
         c = expr(m, unreal.MaterialExpressionPerInstanceCustomData)
         c.set_editor_property("data_index", i)

@@ -280,6 +280,7 @@ class Tree:
         self.r = [tip + (r0 - tip) * (x / a[0]) ** 0.46 for x in a]
         for i in range(self.trunk):
             self.r[i] = max(self.r[i], r0 * (1 - 0.48 * i / self.trunk))
+        self.load = a
         c = sum((L.c for L in lobes), Vector()) / len(lobes)
         self.centre = c - Vector((0, 0, 0.25 * max(L.r for L in lobes)))
         self.reach = max((L.c - self.centre).length + L.r for L in lobes)
@@ -306,7 +307,8 @@ class Tree:
             i, frm = todo.pop()
             chain = ([frm] if frm is not None else []) + [i]
             while True:
-                ks = sorted((k for k in self.kids[chain[-1]]), key=lambda k: -self.r[k])
+                # the trunk goes on in the branch that carries the most; a bare end of the trunk above it stood out as a step
+                ks = sorted((k for k in self.kids[chain[-1]] if k >= self.trunk or self.load[k] > 1), key=lambda k: -self.load[k])
                 for k in ks[1:]:
                     if self.r[k] >= rmin:
                         todo.append((k, chain[-1]))
@@ -427,9 +429,12 @@ def lianas(b, rnd, tree, n, segs=4):
         foot = Vector((s.x * 0.7 + math.cos(a) * rnd.uniform(0.3, 1.6), s.y * 0.7 + math.sin(a) * rnd.uniform(0.3, 1.6), -0.3))
         side = Vector((rnd.uniform(-1, 1), rnd.uniform(-1, 1), 0))
         m = 9
-        pts = [s.lerp(foot, i / m) + side * math.sin(math.pi * i / m) * 0.7 + Vector((math.sin(i * 1.9 + a) * 0.10, math.cos(i * 1.3 + a) * 0.10, 0)) for i in range(m + 1)]
-        r = rnd.uniform(0.022, 0.05) * (1 if segs > 3 else 1.3)
-        b.tube(pts, [r] * (m + 1), "M_Bark", segs, 1.0, None, [0.5] * (m + 1))
+        # slack and crooked: a straight one looks like a rope let down from the crown
+        wide, turn = rnd.uniform(0.10, 0.30), rnd.uniform(0.8, 1.6)
+        pts = [s.lerp(foot, i / m) + side * math.sin(math.pi * (i / m) ** 0.7) * 0.9
+               + Vector((math.sin(i * turn + a), math.cos(i * turn * 0.8 + a), 0)) * wide * math.sin(math.pi * min(1, i / m * 1.15)) for i in range(m + 1)]
+        r = rnd.uniform(0.010, 0.026) * (1 if segs > 3 else 1.3)
+        b.tube(pts, [r * (1.35 - 0.5 * i / m) for i in range(m + 1)], "M_Bark", segs, 1.0, None, [0.95] * (m + 1))
 
 
 def dome(rnd, c, R, H, n, r, zmin=-0.25, squash=0.8, jitter=0.14):
@@ -480,7 +485,7 @@ def broadleaf(kind, lod=0):
         if roots:
             buttresses(b, rnd, 6 if kind == "K" else 5, 5.5 if kind == "K" else 3.0, 3.4 if kind == "K" else 2.1, t.r0, 6 if lod == 0 else 2)
         if kind in "AC":
-            lianas(b, rnd, t, 5 if kind == "A" else 7, 4 - lod)
+            lianas(b, rnd, t, 3 if kind == "A" else 4, 4 - lod)
     f = kind == "F"
     if lod == 0:
         t.wood(b, "M_Bark", t.r0 * 0.045, 12, 1, sh, smooth=0.12)
@@ -501,7 +506,12 @@ def shrub(atlas, seed, R, H, n_stems, size, n0, lod=0, foot=0.12):
     """several stems out of one root, foliage down to knee height"""
     rnd = random.Random(seed)
     b = Builder()
-    lobes = dome(rnd, (0, 0, H * 0.47), R, H * 0.55, 13, R * 0.44, -0.6, 0.8, 0.14)
+    # an uneven outline: lumps of very different size, some shoots above the rest, some lying on the ground
+    lobes = []
+    for i, L in enumerate(dome(rnd, (0, 0, H * 0.40), R, H * 0.50, 15, R * 0.42, -0.6, 0.8, 0.30)):
+        q = rnd.choice((0.55, 0.75, 1.0, 1.3))
+        up = H * rnd.uniform(0.10, 0.34) if q < 0.7 and L.c.z > H * 0.4 else 0.0
+        lobes.append(Lobe((L.c.x * 1.08, L.c.y * 0.92, max(L.c.z + up, L.rz * q * 0.7)), L.r * q, L.rz * q))
     trees = []
     for k in range(n_stems):
         a = 2 * math.pi * (k + rnd.uniform(-0.3, 0.3)) / n_stems
@@ -519,8 +529,8 @@ def shrub(atlas, seed, R, H, n_stems, size, n0, lod=0, foot=0.12):
         elif lod == 1:
             t.wood(b, "M_Bark", 0.016, 3, 2)
             t.twigs(b, atlas, max(3, int(n0 * 0.34) // n_stems), size * 1.5, 5, 0.0, atlas in ("Bract", "Flame"), seed=k)
-    if lod == 2:
-        trees[0].balls(b, atlas, 1, 1.45, corners=4, drop=0.12 * H)
+        else:       # few large twigs instead of one ball per lump: from far away the outline stays ragged
+            t.twigs(b, atlas, max(4, int(n0 * 0.17) // n_stems), size * 2.1, 4, 0.0, atlas in ("Bract", "Flame"), seed=k, ref=size * 1.4)
     return b
 
 
@@ -775,7 +785,7 @@ def mangrove(seed, height=6.5, crown_r=4.5, n_props=22, lod=0):
     random.seed(seed)
     b = Builder()
     foot_z = -0.9                      # roots end below the water line (the scatter sinks the plant 20 cm more)
-    n, segs = ((11, 6), (5, 4), (3, 3))[min(lod, 2)]
+    n, segs = ((14, 6), (5, 4), (3, 3))[min(lod, 2)]
     lobes = plate(rnd, (0, 0, height * 0.80), crown_r, height * 0.16, 14, crown_r * 0.36, 0.62, 0.10)
     stems = []
     k_st = 2 + seed % 2
@@ -799,12 +809,14 @@ def mangrove(seed, height=6.5, crown_r=4.5, n_props=22, lod=0):
         if lod == 0 and fork:
             _prop_root(b, path[n // 2], faz, frch, foot_z, 0.03, 4, 7)
     if lod == 0:
-        c = [(t, i) for t in stems for i in range(t.trunk, len(t.P)) if 0.02 < t.r[i] < 0.08]
+        c = [(t, i) for t in stems for i in range(t.trunk, len(t.P)) if 0.02 < t.r[i] < 0.08 and any(t.r[j] > 0.018 for j in t.kids[i])]      # on a branch that is drawn
         for k in range(9):
             t, i = rnd.choice(c)
             s0 = t.P[i]
             drift = Vector((rnd.uniform(-0.4, 0.4), rnd.uniform(-0.4, 0.4), 0))
-            b.tube([s0, s0 + drift * 0.3 + Vector((0, 0, -(s0.z - foot_z) * 0.5)), s0 + drift + Vector((0, 0, -(s0.z - foot_z)))], [0.018, 0.02, 0.026], "M_Bark", 4, 1.0)
+            h, bow = s0.z - foot_z, Vector((rnd.uniform(-0.25, 0.25), rnd.uniform(-0.25, 0.25), 0))
+            path = [s0 + drift * q * q + bow * math.sin(math.pi * q) + Vector((0, 0, -h * q)) for q in (0, 0.15, 0.35, 0.6, 0.8, 1)]
+            b.tube(path, [0.007, 0.010, 0.011, 0.013, 0.016, 0.022], "M_Bark", 4, 1.0)
     for k, t in enumerate(stems):
         if lod == 0:
             t.wood(b, "M_Bark", 0.014, 8, smooth=0.03)
@@ -939,6 +951,17 @@ def gc_tuft(seed, h=0.32, cell="long", mat="M_GroundGrass", n=6, w=0.34):
     b = Builder()
     for k in range(n):
         grass_card(b, rnd, (rnd.uniform(-0.2, 0.2) * w, rnd.uniform(-0.2, 0.2) * w, 0), math.pi * k / n + rnd.uniform(-0.3, 0.3), w * rnd.uniform(0.8, 1.2), h * rnd.uniform(0.7, 1.15), cell, mat, 0.7, 2, fan=0.3)
+    return b
+
+
+def gc_drift(seed, spread=1.0, n=5):
+    """savanna beyond the computed blades: a drift of tall dry grass, few cards, seen from 40 m on"""
+    rnd = random.Random(seed)
+    b = Builder()
+    for k in range(n):
+        x, y, s = rnd.gauss(0, 0.5) * spread, rnd.gauss(0, 0.5) * spread, rnd.uniform(0.7, 1.25)
+        for q in range(2):
+            grass_card(b, rnd, (x, y, 0), math.pi * q / 2 + rnd.uniform(-0.5, 0.5), 0.85 * s, 0.62 * s, "dry", "M_GroundGrassFar", 0.4, 1, fan=0.25)
     return b
 
 
@@ -1095,6 +1118,7 @@ PLANTS = {
     "SM_TreeFern_A": (lambda l: tree_fern(30, l), (18, 70)), "SM_TreeFern_B": (lambda l: tree_fern(31, l), (18, 70)),
     "SM_Fern": (lambda l: fern(40, l), (9,)),
     "SM_Bush_A": (lambda l: shrub("Heart", 50, 1.35, 1.7, 3, 0.95, 170, l), BUSH), "SM_Bush_B": (lambda l: shrub("Small", 51, 1.75, 2.1, 3, 1.1, 190, l), BUSH),
+    "SM_Bush_C": (lambda l: shrub("Feather", 53, 1.9, 3.0, 5, 1.25, 170, l, 0.2), BUSH),
     "SM_Bougainvillea": (lambda l: shrub("Bract", 52, 1.6, 2.0, 3, 0.95, 180, l), BUSH),
     "SM_Sapling_A": (lambda l: sapling("Fig", 60, 4.2, 1.3, 44, l), BUSH), "SM_Sapling_B": (lambda l: sapling("Heart", 61, 2.8, 0.95, 36, l), BUSH),
     "SM_Cane": (lambda l: cane(61, n=9 if l == 0 else 4, w=1.5 + 0.6 * l), (25,)),
@@ -1103,6 +1127,7 @@ PLANTS = {
     "SM_MangroveFringe": (lambda l: mangrove_fringe(93, l), (22,)), "SM_Pneumatophores": (lambda l: pneumatophores(94), ()),
     "SM_DeadLog": (lambda l: dead_log(95), ()), "SM_DeadSnag": (lambda l: dead_snag(96), ()),
     "SM_GC_Tuft": (lambda l: gc_tuft(100), ()), "SM_GC_TuftDry": (lambda l: gc_tuft(101, 0.36, "dry", "M_GroundGrassDry", 6, 0.36), ()),
+    "SM_GC_DriftDry": (lambda l: gc_drift(114), ()),
     "SM_GC_TuftTall": (lambda l: gc_tuft(102, 0.62, "long", "M_GroundGrass", 8, 0.55), ()),
     "SM_GC_Sward": (lambda l: gc_sward(110, n=60 if l == 0 else 22, wid=(0.45, 0.75) if l == 0 else (0.8, 1.1)), (14,)),
     "SM_GC_SwardDry": (lambda l: gc_sward(111, n=60 if l == 0 else 22, cell="lawndry", mat="M_GroundGrassDry", wid=(0.45, 0.75) if l == 0 else (0.8, 1.1)), (14,)),

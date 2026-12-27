@@ -33,7 +33,8 @@ public:
 	void SetNew(bool bNew);
 	bool IsNew() const { return bOn; }
 	/** What presses the grass down: place (UE, cm) and radius, 0 = nothing. */
-	void SetPusher(const FVector& Ue, float RadiusCm) { PushAt = Ue; PushRadius = RadiusCm; }
+	/** @param InMown 1 = nothing grows inside the radius, instead of being pressed down */
+	void SetPusher(const FVector& Ue, float RadiusCm, float InMown = 0.f) { PushAt = Ue; PushRadius = RadiusCm; Mown = InMown; }
 
 private:
 	static constexpr float Tile = 125.f;       // cm: half a square of the landscape, on its grid
@@ -44,10 +45,10 @@ private:
 	TWeakObjectPtr<ALandscapeProxy> Land;
 	/** Ground height at the corners of the landscape squares (cm). */
 	TMap<FIntPoint, float> Heights;
-	TArray<float> OldDensity, OldForest;
+	TArray<float> OldDensity, OldForest, OldSavanna;
 	FVector BuiltAt = FVector(1e9);
 	FVector PushAt = FVector::ZeroVector;
-	float PushRadius = 0.f;
+	float PushRadius = 0.f, Mown = 0.f;
 	int32 BuiltQuality = -1;
 	bool bOn = false, bIncomplete = false;
 

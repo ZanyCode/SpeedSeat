@@ -482,6 +482,7 @@ void AFieldFlora::Tick(float DeltaSeconds)
 	}
 	const FVector Cam = Pc->PlayerCameraManager->GetCameraLocation();
 	Mat->SetVectorParameterValue(TEXT("Push"), FLinearColor(PushAt.X, PushAt.Y, PushAt.Z, PushRadius));
+	Mat->SetScalarParameterValue(TEXT("Mown"), Mown);
 	// high above the ground nothing of it is left to see
 	const TOptional<float> G = Land->GetHeightAtLocation(FVector(Cam.X, Cam.Y, 0.f));
 	const bool bSee = G.IsSet() && Cam.Z - FMath::Max(G.GetValue(), 0.f) < Reach[BuiltQuality] * 2.2f;

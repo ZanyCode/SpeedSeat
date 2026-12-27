@@ -270,6 +270,10 @@ void AIslandScatter::Rebuild()
 	// Niedrig keeps a closed forest canopy (graphics R7: at 0.18 / 0.4 the island looked bare); it had 4-9 ms GPU to spare
 	static const float DensityByQuality[] = { 0.38f, 0.5f, 0.7f, 1.f, 1.5f };
 	float Density = DensityByQuality[FMath::Clamp(BuiltQuality, 0, 4)];
+	// trees: from 800 m on they are picture cards of 6 triangles, so a thin forest with bare slopes in between saves little
+	static const float TreesByQuality[] = { 0.75f, 0.8f, 0.9f, 1.f, 1.5f };
+	float Trees = TreesByQuality[FMath::Clamp(BuiltQuality, 0, 4)];
+	FParse::Value(FCommandLine::Get(), TEXT("scattertrees="), Trees);       // measurements only
 	static const float CullByQuality[] = { 0.75f, 0.8f, 1.f, 1.4f, 2.5f };
 	float CullScale = CullByQuality[FMath::Clamp(BuiltQuality, 0, 4)];
 	// for measurements only: -scatterdensity=<f> -scattercull=<f>
@@ -286,7 +290,7 @@ void AIslandScatter::Rebuild()
 	int32 NearTotal = 0;
 
 	const bool bBake = FParse::Param(FCommandLine::Get(), TEXT("bakescatter"));
-	if (bBake) Density = DensityByQuality[4];
+	if (bBake) { Density = DensityByQuality[4]; Trees = TreesByQuality[4]; }
 	const bool bBaked = !bBake && !FParse::Param(FCommandLine::Get(), TEXT("nobakedscatter")) && LoadBaked();
 	if (bBake) { Baked.Reset(); Baked.SetNum(ScatterLayers.Num()); }
 	const double T1 = FPlatformTime::Seconds();
@@ -336,14 +340,15 @@ void AIslandScatter::Rebuild()
 		for (UStaticMesh* M : Meshes) Hism.Add(MakeComponent(M, LayerCull));
 
 		// attempts are always made in the same order: a lower density is the beginning of a higher one
-		const int32 Attempts = int32(Layer.DensityPerKm2 * Density * ExtentM * ExtentM / 1e6);
+		const float LayerDensity = Layer.CullDistanceM >= 3000.f ? Trees : Density;
+		const int32 Attempts = int32(Layer.DensityPerKm2 * LayerDensity * ExtentM * ExtentM / 1e6);
 		TArray<FPlant> Traced;
 		if (!bBaked) TraceLayer(L, Attempts, Meshes.Num(), Traced);
 		const TArray<FPlant>& Plants = bBaked ? Baked[L] : Traced;
 		TArray<TArray<FTransform>> PerMesh;
 		PerMesh.SetNum(Hism.Num());
 		// fewer trees in the lower presets, but larger crowns: the forest roof stays closed at the same number of trees
-		const float Grow = Layer.Name.Contains(TEXT("canopy")) && Density < 1.f ? FMath::Pow(FMath::Max(Density, 0.2f), -0.25f) : 1.f;
+		const float Grow = Layer.Name.Contains(TEXT("canopy")) && LayerDensity < 1.f ? FMath::Pow(FMath::Max(LayerDensity, 0.2f), -0.25f) : 1.f;
 		for (const FPlant& P : Plants)
 		{
 			if (int32(P.Attempt) >= Attempts) break;
@@ -380,6 +385,6 @@ void AIslandScatter::Rebuild()
 	FFlightObstacles::PlantsChanged();
 	bLastBaked = bBaked;
 	LastBuildSeconds = FPlatformTime::Seconds() - T0;
-	UE_LOG(LogTemp, Display, TEXT("IslandScatter: %d instances (foliage quality %d, density %.2f, cull %.2f, %d only near, near cull %.2f, %s, %.2f s of it reading %.2f s)"), Total, BuiltQuality, Density, CullScale, NearTotal, NearCull,
+	UE_LOG(LogTemp, Display, TEXT("IslandScatter: %d instances (foliage quality %d, density %.2f, trees %.2f, cull %.2f, %d only near, near cull %.2f, %s, %.2f s of it reading %.2f s)"), Total, BuiltQuality, Density, Trees, CullScale, NearTotal, NearCull,
 		bBaked ? TEXT("baked") : TEXT("traced"), LastBuildSeconds, T1 - T0);
 }
