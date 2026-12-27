@@ -134,8 +134,8 @@ def hour(h):
     _LIGHT["Sun"].set_actor_rotation(unreal.Rotator(roll=0, pitch=-elev, yaw=az + 180), False)
     c = _LIGHT["Sun"].light_component
     c.set_editor_property("use_temperature", True)
-    c.set_editor_property("temperature", 5800.0)
     ss = lambda lo, hi, x: (lambda t: t * t * (3 - 2 * t))(max(0.0, min(1.0, (x - lo) / (hi - lo))))      # noqa: E731
+    c.set_editor_property("temperature", 5800.0 + 500.0 * ss(5, 25, elev))
     c.set_intensity(10.0 * min(math.exp(0.5 * max(0.0, 1 - elev)), 30.0) * ss(-18, -9, elev))
 
 

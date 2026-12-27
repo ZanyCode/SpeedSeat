@@ -1,11 +1,15 @@
 #include "FlightDayNight.h"
 
 #include "Components/DirectionalLightComponent.h"
+#include "Components/ExponentialHeightFogComponent.h"
 #include "Components/LightComponent.h"
 #include "Components/PointLightComponent.h"
+#include "Components/SkyAtmosphereComponent.h"
 #include "Components/SkyLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/DirectionalLight.h"
+#include "Engine/ExponentialHeightFog.h"
+#include "Engine/PostProcessVolume.h"
 #include "Engine/SkyLight.h"
 #include "EngineUtils.h"
 #include "FlightAudio.h"
@@ -14,6 +18,7 @@
 #include "Materials/MaterialParameterCollection.h"
 #include "Misc/CommandLine.h"
 #include "Misc/ConfigCacheIni.h"
+#include "Misc/FileHelper.h"
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
 
@@ -25,6 +30,57 @@ float AFlightDayNight::LampFactor = 0.f;
 namespace
 {
 	FString TimeSettingsPath() { return FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("settings.ini")); }
+
+	/** The light by height of the sun (degrees). Everything between two rows is blended. This table is the look of the
+	    day: other areas check their colours at Elev >= 20 (exposure EV100 2.2 .. 4.6, sun 10 lux, sky light 1). */
+	enum ELightColumn { Elev, SkyLight, SkyR, SkyG, SkyB, EvMin, EvMax, Bias, MoonLux, Lamps, Saturation, Contrast, GainR, GainG, GainB, Fog, NumColumns };
+	const float LightRowsDefault[][NumColumns] = {
+		//  Elev  Sky   sky colour          EvMin EvMax Bias  Moon  Lamps  Sat   Contr gain                 Fog
+		{  -90.f, 5.0f, 0.70f, 0.85f, 1.00f, 1.0f, 1.6f, 0.6f, 0.45f, 0.45f, 0.86f, 1.00f, 0.94f, 1.00f, 1.12f, 0.f },
+		{  -12.f, 5.0f, 0.72f, 0.86f, 1.00f, 1.0f, 1.6f, 0.6f, 0.45f, 0.45f, 0.88f, 1.00f, 0.95f, 1.00f, 1.10f, 0.f },
+		{   -6.f, 4.0f, 0.85f, 0.90f, 1.00f, 1.0f, 2.2f, 0.6f, 0.30f, 0.45f, 0.95f, 1.00f, 0.98f, 1.00f, 1.05f, 0.f },
+		{   -2.f, 3.0f, 1.00f, 0.95f, 0.95f, 1.0f, 3.0f, 0.6f, 0.00f, 0.50f, 1.00f, 1.00f, 1.00f, 1.00f, 1.00f, 0.f },
+		{    3.f, 2.0f, 1.00f, 0.97f, 0.95f, 1.0f, 4.0f, 0.6f, 0.00f, 0.60f, 1.06f, 1.02f, 1.00f, 1.00f, 1.00f, 0.f },
+		{   20.f, 1.0f, 1.00f, 1.00f, 1.00f, 1.4f, 4.6f, 0.6f, 0.00f, 0.60f, 1.08f, 1.05f, 1.00f, 1.00f, 1.00f, 0.f },
+		{   90.f, 1.0f, 1.00f, 1.00f, 1.00f, 1.4f, 4.6f, 0.6f, 0.00f, 0.60f, 1.08f, 1.05f, 1.00f, 1.00f, 1.00f, 0.f } };
+
+	/** -lighttable=<file> (same columns, '#' = comment) replaces the table, to try values without compiling. */
+	const TArray<TArray<float>>& LightRows()
+	{
+		static const TArray<TArray<float>> Rows = []()
+		{
+			TArray<TArray<float>> R;
+			FString File;
+			TArray<FString> Lines;
+			if (FParse::Value(FCommandLine::Get(), TEXT("lighttable="), File) && FFileHelper::LoadFileToStringArray(Lines, *File))
+			{
+				for (const FString& L : Lines)
+				{
+					TArray<FString> W;
+					L.ParseIntoArrayWS(W);
+					if (W.Num() < NumColumns || W[0].StartsWith(TEXT("#"))) continue;
+					TArray<float>& Row = R.AddDefaulted_GetRef();
+					for (int32 i = 0; i < NumColumns; ++i) Row.Add(FCString::Atof(*W[i]));
+				}
+			}
+			if (R.Num() < 2)
+			{
+				R.Reset();
+				for (const auto& Row : LightRowsDefault) R.Add(TArray<float>(Row, NumColumns));
+			}
+			return R;
+		}();
+		return Rows;
+	}
+
+	void LightAt(float SunElev, float (&Out)[NumColumns])
+	{
+		const TArray<TArray<float>>& R = LightRows();
+		int32 i = 0;
+		while (i < R.Num() - 2 && SunElev > R[i + 1][Elev]) ++i;
+		const float T = FMath::Clamp((SunElev - R[i][Elev]) / FMath::Max(R[i + 1][Elev] - R[i][Elev], 0.01f), 0.f, 1.f);
+		for (int32 k = 0; k < NumColumns; ++k) Out[k] = FMath::Lerp(R[i][k], R[i + 1][k], T);
+	}
 }
 
 AFlightDayNight::AFlightDayNight()
@@ -63,6 +119,16 @@ void AFlightDayNight::BeginPlay()
 	for (TActorIterator<AActor> It(GetWorld()); It; ++It)
 	{
 		AActor* A = *It;
+		if (APostProcessVolume* V = Cast<APostProcessVolume>(A))
+		{
+			if (V->bUnbound) Post = V;
+		}
+		if (USkyAtmosphereComponent* At = A->FindComponentByClass<USkyAtmosphereComponent>())
+		{
+			Air = At;
+			AirTint = At->SkyLuminanceFactor;
+		}
+		if (AExponentialHeightFog* F = Cast<AExponentialHeightFog>(A)) Haze = F->GetComponent();
 		if (ASkyLight* Sl = Cast<ASkyLight>(A))
 		{
 			Sky = Sl->GetLightComponent();
@@ -120,7 +186,9 @@ void AFlightDayNight::Apply()
 	const float SunAz = 180.f + FMath::RadiansToDegrees(FMath::Atan2(FMath::Sin(DayAngle), 0.35f * FMath::Cos(DayAngle) + 0.1f)); // from north, clockwise
 	// Twilight: the sky stays bright until the sun is well below the horizon (about 6 deg civil, 12 deg nautical)
 	NightFactor = 1.f - FMath::SmoothStep(-16.f, -6.f, SunElev);
-	LampFactor = 1.f - FMath::SmoothStep(-4.f, 4.f, SunElev);
+	LampFactor = 1.f - FMath::SmoothStep(-4.f, 3.f, SunElev);
+	float Light[NumColumns];
+	LightAt(SunElev, Light);
 	FlightAudio::GTimeOfDayHours = Hour;
 	bool bRecaptureSky = false;
 
@@ -136,15 +204,19 @@ void AFlightDayNight::Apply()
 		const float Twilight = FMath::Min(FMath::Exp(0.5f * FMath::Max(0.f, 1.f - SunElev)), 30.f);
 		S->SetIntensity(10.f * Twilight * FMath::SmoothStep(-18.f, -9.f, SunElev));
 		S->SetUseTemperature(true);
-		S->SetTemperature(5800.f);
+		S->SetTemperature(FMath::Lerp(5800.f, 6300.f, FMath::SmoothStep(5.f, 25.f, SunElev)));
 		// Close to the horizon only pure red light gets through the air (wall RGB 42,0,0 with the sky light off). It is
 		// the smaller part of the red cliffs of backlog 55, the red evening sky is the larger one (rot47 test). Tinting
 		// the sky light for that moment was tried and dropped: every version made the ground brighter again (rot50, rot51).
-		S->SetDiffuseScale(FMath::SmoothStep(-0.5f, 5.f, SunElev));
+		S->SetDiffuseScale(FMath::SmoothStep(-1.0f, 4.f, SunElev));
 		S->SetVisibility(SunElev > -18.f);
 	}
 	if (USkyLightComponent* Sl = Sky.Get())
 	{
+		// The twilight sky is bright only in a narrow band, and a sky light spreads its average: without this factor the
+		// land stayed black under a glowing sky, and at night only the lamps were visible (blind review r0)
+		Sl->SetIntensity(Light[SkyLight]);
+		Sl->SetLightColor(FLinearColor(Light[SkyR], Light[SkyG], Light[SkyB]));
 		// solid lower hemisphere = light from the sea: follows the daylight, otherwise the waves glow at night
 		// Follows the sun, not NightFactor (that only starts at -6 deg): the daytime blue from below made light blue
 		// spots on the waves at sunset (graphics R11.3)
@@ -170,8 +242,31 @@ void AFlightDayNight::Apply()
 		const float MoonFactor = 1.f - FMath::SmoothStep(-6.f, 1.f, SunElev);
 		// Same light on flat ground at every height of the moon: with a fixed strength the rising moon made the ground
 		// brighter from 18:45 (0.17) to 22:00 (0.48) (graphics R11.1)
-		M->SetIntensity(0.08f / FMath::Sin(FMath::DegreesToRadians(FMath::Max(MoonElev, 12.f))) * MoonFactor * FMath::SmoothStep(0.f, 10.f, MoonElev));
+		M->SetIntensity(Light[MoonLux] / FMath::Sin(FMath::DegreesToRadians(FMath::Max(MoonElev, 12.f))) * MoonFactor * FMath::SmoothStep(0.f, 10.f, MoonElev));
 		M->SetVisibility(MoonFactor > 0.02f);
+	}
+	if (APostProcessVolume* V = Post.Get())
+	{
+		// The exposure still adapts by itself, but only in the range that belongs to this time of day
+		FPostProcessSettings& P = V->Settings;
+		P.bOverride_AutoExposureMinBrightness = P.bOverride_AutoExposureMaxBrightness = P.bOverride_AutoExposureBias = true;
+		P.AutoExposureMinBrightness = Light[EvMin];
+		P.AutoExposureMaxBrightness = Light[EvMax];
+		P.AutoExposureBias = Light[Bias];
+		P.bOverride_ColorSaturation = P.bOverride_ColorContrast = P.bOverride_ColorGain = true;
+		P.ColorSaturation = FVector4(1.f, 1.f, 1.f, Light[Saturation]);
+		P.ColorContrast = FVector4(1.f, 1.f, 1.f, Light[Contrast]);
+		P.ColorGain = FVector4(Light[GainR], Light[GainG], Light[GainB], 1.f);
+	}
+	if (USkyAtmosphereComponent* At = Air.Get())
+	{
+		// clean blue by day, the plain colours of the atmosphere at sunset
+		At->SetSkyLuminanceFactor(FMath::Lerp(FLinearColor::White, AirTint, FMath::SmoothStep(4.f, 20.f, SunElev)));
+	}
+	if (UExponentialHeightFogComponent* F = Haze.Get())
+	{
+		F->SetFogDensity(Light[Fog]);
+		F->SetVisibility(Light[Fog] > 0.0001f);
 	}
 	if (bRecaptureSky && Sky.IsValid())
 	{
@@ -187,7 +282,7 @@ void AFlightDayNight::Apply()
 		if (!NightLights[i].IsValid()) continue;
 		if (ULightComponent* Lc = NightLights[i]->FindComponentByClass<ULightComponent>())
 		{
-			Lc->SetIntensity(NightLightBase[i] * LampFactor);
+			Lc->SetIntensity(NightLightBase[i] * LampFactor * Light[Lamps]);
 			Lc->SetVisibility(LampFactor > 0.02f);
 		}
 	}

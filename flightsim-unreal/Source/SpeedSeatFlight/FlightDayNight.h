@@ -42,6 +42,10 @@ private:
 	float SkyCapturedElev = 1000.f;   // sun elevation of the last sky capture (presets without real time capture)
 	TArray<TWeakObjectPtr<AActor>> Stars, NightLights, LowClouds;
 	TArray<float> NightLightBase;
+	TWeakObjectPtr<class APostProcessVolume> Post;
+	TWeakObjectPtr<class UExponentialHeightFogComponent> Haze;
+	TWeakObjectPtr<class USkyAtmosphereComponent> Air;
+	FLinearColor AirTint = FLinearColor::White;
 	UPROPERTY() TObjectPtr<UMaterialParameterCollection> Mpc;
 	void Apply();
 };
