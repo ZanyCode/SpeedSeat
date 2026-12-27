@@ -57,8 +57,16 @@ def airstrip(spawn, meta):
         s.set_editor_property("cast_shadow", False)
 
 
-def ground(spawn, meta, tools_out, only=None):
-    """the three ground decals"""
+def ground(spawn_, meta, tools_out, only=None):
+    """the ground decals; those of earlier builds go first (without a folder clear_stage did not find them and they piled up)"""
+    for a_ in unreal.get_editor_subsystem(unreal.EditorActorSubsystem).get_all_level_actors():
+        if isinstance(a_, unreal.DecalActor) and a_.get_actor_label().startswith(("GroundVillage", "GroundAirfield", "GroundRunway", "GroundMown")):
+            a_.destroy_actor()
+
+    def spawn(*k):
+        s_ = spawn_(*k)
+        s_.set_folder_path("Places/Ground")
+        return s_
     p = plan(tools_out)["maps"]
     tx = os.path.join(tools_out, "textures")
     rw = meta["runway"]
