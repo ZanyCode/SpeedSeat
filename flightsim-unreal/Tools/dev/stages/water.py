@@ -38,7 +38,8 @@ for x in (old, m):          # cost: the sea of the map, then the one on trial
         st = unreal.MaterialEditingLibrary.get_statistics(x)
         unreal.log(f"WATERSTATS {x.get_name()} pixel instructions {st.num_pixel_shader_instructions} texture reads {st.num_pixel_texture_samples} samplers {st.num_samplers}")
 ROOT = unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir())
-for ln in open(os.path.join(ROOT, "Tools", "shots", "review", "04_water.txt"), encoding="utf-8"):
+LISTS = ["04_water"] + [x for x in os.environ.get("LISTS", "").split("+") if x]          # LISTS=11b_landmarks_more: also the views of that list (with ONLY)
+for ln in [x for n in LISTS for x in open(os.path.join(ROOT, "Tools", "shots", "review", n + ".txt"), encoding="utf-8")]:
     w = [x.strip() for x in ln.split(",")]
     if not ln.startswith("#") and len(w) >= 7:
         n = w[0].split("@")
