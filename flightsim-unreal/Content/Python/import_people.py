@@ -30,9 +30,9 @@ Nrm = float3(t, sqrt(saturate(1.0 - dot(t, t))));
 float ao = N.b;
 c *= lerp(1.0, ao, 0.35);
 A = ao;
-// skin: oily where it is lit from the side, matt on the palms (they are bright)
-R = VC.a - VC.b * 0.06 * saturate(1.0 - dot(C.rgb, 1.0) * 1.2);
-S = lerp(0.35, 0.45, VC.b);
+// skin: no more shine than a little sweat
+R = VC.a + VC.b * 0.07;
+S = 0.35;
 return c;
 """
 
@@ -49,7 +49,9 @@ def _material(cut):
         for i, (n, srgb) in enumerate((("C", True), ("N", False))):
             e = B.expr(m, unreal.MaterialExpressionTextureSampleParameter2D, -1000, i * 300)
             e.set_editor_property("parameter_name", n)
-            t = unreal.load_asset(f"{HOME}/T_person_stand_{n}")
+            t = _texture(SRC, HOME, "person_stand", n)          # imported here if need be: without a picture the material does not compile
+            if not t:
+                raise RuntimeError(f"people: T_person_stand_{n} is missing")
             e.set_editor_property("texture", t)
             e.set_editor_property("sampler_type", unreal.MaterialSamplerType.SAMPLERTYPE_COLOR if srgb else unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR)
             s.append(e)
@@ -70,7 +72,7 @@ def _material(cut):
             B.out(m, c, q, n)
         if cut:
             B.out(m, s[0], MP.MP_OPACITY_MASK, "A")
-    return kit.cached("M_PeopleCut" if cut else "M_People", (COLOUR, cut, 1), make)
+    return kit.cached("M_PeopleCut" if cut else "M_People", (COLOUR, cut, 2), make)
 
 
 def _texture(src, home, name, kind):
@@ -107,10 +109,17 @@ def _figure(src, home, name, info, dest, dist, solid):
     import saving
     sme = unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem)
     res, mis = {}, None
+    for i in (0, 1):                                           # a new version of the material reaches the figures that are skipped below as well
+        path = f"{home}/MI_{name}{'_Cut' if i else ''}"
+        mi = unreal.load_asset(path) if EAL.does_asset_exist(path) else None
+        if mi and mi.get_editor_property("parent") != _material(bool(i)):
+            MEL.set_material_instance_parent(mi, _material(bool(i)))
+            MEL.update_material_instance(mi)
+            EAL.save_loaded_asset(mi)
     for part in info["tris"]:
         files = [os.path.join(src, part + s + ".fbx") for s in ("", "_lod1", "_lod2", "_lod3")]
         tx = [os.path.join(src, f"T_{name}_{k}.png") for k in "CN"]
-        new, stamp, now = kit._stamp("people_" + part, files + tx, f";{dist};4")
+        new, stamp, now = kit._stamp("people_" + part, files + tx, f";{dist};5")
         asset = f"{dest}/{part}"
         mesh = unreal.load_asset(asset) if EAL.does_asset_exist(asset) else None
         if mesh and not new:
@@ -164,6 +173,44 @@ def _figure(src, home, name, info, dest, dist, solid):
     return res
 
 
+def _tidy():
+    """earlier versions of the two materials that nothing uses any more"""
+    keep = {_material(c).get_path_name().split(".")[0] for c in (False, True)}
+    reg = unreal.AssetRegistryHelpers.get_asset_registry()
+    for a in EAL.list_assets("/Game/Flight/Materials/Cache", False):
+        a = a.split(".")[0]
+        if a.rsplit("/", 1)[1].startswith(("M_People_", "M_PeopleCut_")) and a not in keep:
+            users = [str(u) for u in reg.get_referencers(a, unreal.AssetRegistryDependencyOptions()) or [] if str(u) != a]
+            B.log(f"people: {a} " + (f"still used by {users[:4]}" if users else "deleted"))
+            if not users:
+                EAL.delete_asset(a)
+
+
+def _all(src, home, dest, dist, solid, only=None):
+    """imports what is new. Two editors at once (an island build and an import) would break each other's files: the second one uses what is
+    there; and a figure that fails never stops a build"""
+    import time
+    res, lock = {}, os.path.join(B.PROJ, "Saved", "import_stamps", "people.lock")
+    os.makedirs(os.path.dirname(lock), exist_ok=True)
+    if os.path.exists(lock) and time.time() - os.path.getmtime(lock) < 300 and open(lock).read() != str(os.getpid()):
+        B.log("people: another editor imports them right now, the models stay as they are")
+        return res
+    try:
+        for name, info in _infos(src).items():
+            if only and name not in only:
+                continue
+            with open(lock, "w") as f:
+                f.write(str(os.getpid()))
+            try:
+                res.update(_figure(src, home, name, info, dest, dist, solid))
+            except Exception as e:                             # noqa: BLE001
+                B.log(f"people: {name} FAILED: {e!r}")
+    finally:
+        if os.path.exists(lock):
+            os.remove(lock)
+    return res
+
+
 def _infos(src):
     return {os.path.basename(p)[:-5]: json.load(open(p)) for p in sorted(glob.glob(os.path.join(src, "*.json")))}
 
@@ -181,19 +228,14 @@ def _there(dest, start, only):
 def meshes(only=None):
     """{name: StaticMesh} of the people in the village and on the airfield; new or changed files are imported"""
     res = _there(DEST, "person_", only)
-    for name, info in _infos(SRC).items():
-        if not only or name in only:
-            res.update(_figure(SRC, HOME, name, info, DEST, DIST, True))
+    res.update(_all(SRC, HOME, DEST, DIST, True, only))
     B.log(f"people: {len(res)} meshes")
     return res
 
 
 def crew():
     """driver of the jeep and pilot of the Cessna (Tools/build_crew.py)"""
-    src, res = os.path.join(B.TOOLS_OUT, "crew"), {}
-    for name, info in _infos(src).items():
-        res.update(_figure(src, HOME + "/Crew", name, info, HOME + "/Crew", (4.0, 14.0, 45.0), False))
-    return res
+    return _all(os.path.join(B.TOOLS_OUT, "crew"), HOME + "/Crew", HOME + "/Crew", (4.0, 14.0, 45.0), False)
 
 
 if __name__ == "__main__":
@@ -202,3 +244,5 @@ if __name__ == "__main__":
         meshes(set(o.split(",")) if o else None)
     if o in ("", "crew"):
         crew()
+    if not o:
+        _tidy()

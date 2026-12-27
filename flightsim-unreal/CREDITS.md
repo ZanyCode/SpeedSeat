@@ -93,8 +93,10 @@ Unreal Engine 5.9, © Epic Games (Unreal Engine EULA).
 ## Village and airfield
 Buildings, boats, vehicles and furniture: own models (`Tools/build_buildings.py` and the scripts it calls). Their surfaces, the streets and the apron are made by `Tools/make_kit_textures.py` from Poly Haven (CC0): box_profile_metal_sheet, concrete_block_wall, concrete_floor_worn_001, concrete_wall_008, denim_fabric_03, dirt, distressed_painted_planks, gravelly_sand, painted_plaster_wall, raked_dirt, reed_roof_04, rustic_stone_wall, rusty_metal_02, sandy_gravel, weathered_brown_planks, weathered_plank_siding, worn_asphalt, worn_corrugated_iron.
 
-## MakeHuman base mesh (CC0, https://github.com/makehumancommunity/makehuman)
-Body of the villagers (base mesh, skeleton, weights and body targets), posed and dressed by `Tools/build_people.py`; the driver of the jeep by `Tools/jeep_driver.py`.
+## MakeHuman (CC0, https://github.com/makehumancommunity/makehuman and http://static.makehumancommunity.org/assets/assetpacks.html)
+All people: villagers and airfield staff (`Tools/build_people.py`), driver of the jeep and pilot of the Cessna (`Tools/build_crew.py`). `Tools/fetch_people.py` downloads the sources. Poses, hats, scarves, caps, headsets, baskets and other props, prints of the cloth and all baked textures are own work.
+- Base mesh, skeleton, weights and body targets; skins, eyes, brows, lashes, `male_casualsuit01/04/06`, `male_worksuit01`, `shoes01/03/04`, `braid01`: MakeHuman team
+- `toigo_*` (dresses, skirt, trousers, shoes, boots): Margaret Toigo; `aethelraed_flapper_dress`: Aethelraed Unraed; `cortu_cargo_pants`: Cortu; `elvs_crude_t-shirt_male`: Elvaerwyn; `joepal_crude_t-shirt_female`: Joel Palmius; `namuhekam_male_polo_shirt`: namuhekam; `rehmanpolanski_hair_bun_brown`: RehmanPolanski; `grinsegold_beard_sigmund_wip`: grinsegold; skin `mindfront_skin_male_african_middleage`: Mindfront
 
 ## Easter eggs and animals
 Procedurally modelled with Blender scripts (Tools/build_eggs.py, Tools/build_life.py, Tools/eggkit.py), own work, no external assets.

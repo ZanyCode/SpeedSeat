@@ -125,7 +125,7 @@ ACessnaPawn::ACessnaPawn()
 	InstrumentGlass->SetStaticMesh(CockpitMesh(TEXT("SM_Cessna_InstrumentGlass")));
 	InstrumentGlass->SetCastShadow(false);
 	Pilot = MakePart(this, TEXT("Pilot"), Airframe);
-	Pilot->SetStaticMesh(CockpitMesh(TEXT("SM_Cessna_Pilot")));
+	Pilot->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Flight/People/Crew/SM_Crew_Pilot.SM_Crew_Pilot"), nullptr, LOAD_NoWarn | LOAD_Quiet));
 	YokeL = MakePart(this, TEXT("YokeL"), Airframe);
 	YokeR = MakePart(this, TEXT("YokeR"), Airframe);
 	UStaticMesh* YokeMesh = CockpitMesh(TEXT("SM_Cessna_Yoke"));

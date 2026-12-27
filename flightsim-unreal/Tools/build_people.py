@@ -157,12 +157,13 @@ class Person:
         self.obs = []                                       # (object, kind, wanted triangles)
         self.bind = {}                                      # object -> (rest points, weights), for a walk cycle
         P = self.rig.skin(self.V, d["W"], self.M)
-        F = []
+        F, inner = [], []
         for g, f, t in d["FT"]:
             if g != "body" or all(i in gone for i in f):
                 continue
             u, v = d["T"][t].mean(0)
             if self.V[f][:, 2].mean() > self.rig.joint("neck01").z and any(a < u < b and c < 1 - v < e for a, b, c, e in MOUTH):
+                inner.append(f)
                 continue
             F.append((f, t))
         parts = spec.get("part") or {"": None}                 # what the game moves by itself is a mesh of its own (build_crew.py)
@@ -171,12 +172,18 @@ class Person:
         if "african" in spec["skin"] and "male_african" not in spec["skin"].replace("female", "") and "normalmap" not in tex:
             tex["normalmap"] = MH.glob.glob(os.path.join(MH.SRC, "x_skins02", "skins", "mindfront_skin_male_african*", "*_NRM.png"))[0]
         F = self.uncovered(F, spec, knee)
+        skinT = self.close_mouth(F, inner, d["T"])
         for pn, sel in parts.items():
             G = of(F, self.V, sel, "body")
             if G:
-                self.obs.append((mesh_object(name + "_body" + pn, P, d["T"], G, material("skin_" + spec["skin"], tex, rough=.58, preview=preview), region=[3] * len(G), cols=cols, mul=spec.get("skin_mul", (1, 1, 1))), "body", spec.get("body_tris", 4300)))
+                self.obs.append((mesh_object(name + "_body" + pn, P, skinT, G, material("skin_" + spec["skin"], tex, rough=.58, preview=preview), region=[3] * len(G), cols=cols, mul=spec.get("skin_mul", (1, 1, 1))), "body", spec.get("body_tris", 4300)))
                 self.obs[-1][0]["part"] = pn
                 self.bind[self.obs[-1][0].name] = self.V, d["W"]
+                me = self.obs[-1][0].data
+                for p in me.polygons:                          # the closed mouth is dark
+                    if len(p.vertices) > 6:
+                        for i in p.loop_indices:
+                            me.color_attributes["Mul"].data[i].color = (.12, .08, .08, 1)
         for g in spec["wear"] + spec["head"]:
             nm, opt = g[0], g[1] if len(g) > 1 else {}
             a = MH.asset(nm)
@@ -250,6 +257,32 @@ class Person:
                 self.obs.append((mesh_object(f"{name}_prop{k}", V, T, F, material(f"prop_{tx}_{opt.get('rough', .8)}", t, False, opt.get("rough", .8), preview), tuple(2 * c for c in col) if col else (1, 1, 1), cols=cols), "prop", 700))
                 self.obs[-1][0]["part"] = opt.get("part", list(parts)[0])
 
+    def close_mouth(self, F, inner, T):
+        """one dark face between the lips instead of the whole inside of the mouth; without it the sky shows through the head"""
+        edges = lambda f: {frozenset(e) for e in zip(f, (*f[1:], f[0]))}      # noqa: E731
+        out = {e for f, _ in F for e in edges([int(i) for i in f])}
+        rim = {e for f in inner for e in edges([int(i) for i in f])} & out
+        nb = {}
+        for a, b in map(tuple, rim):
+            nb.setdefault(a, []).append(b)
+            nb.setdefault(b, []).append(a)
+        left = {i for i, q in nb.items() if len(q) == 2}
+        while left:
+            loop = [left.pop()]
+            while n := [j for j in nb[loop[-1]] if j in left]:
+                loop.append(n[0])
+                left.discard(n[0])
+            X = self.V[loop]
+            if len(loop) < 8 or abs(X[:, 1].mean()) > .01 or np.ptp(X[:, 1]) < .02:
+                continue
+            c = X - X.mean(0)
+            if sum(np.cross(a, b)[0] for a, b in zip(c, np.roll(c, -1, 0))) < 0:
+                loop, c = loop[::-1], c[::-1]
+            T = np.vstack([T, np.stack([.34 + c[:, 1] * .4, .27 + c[:, 2] * .4], 1)])
+            F.append((loop, list(range(len(T) - len(loop), len(T)))))
+            print("STEP mouth", self.name, len(loop), flush=True)
+        return T
+
     def uncovered(self, F, spec, knee):
         """the skin without what lies under the clothes (rest pose), except for one row of faces at the edge"""
         from mathutils.bvhtree import BVHTree
@@ -258,6 +291,7 @@ class Person:
         me.from_pydata([tuple(v) for v in V], [], [f for f, _ in F])
         no = [v.normal.copy() for v in me.vertices]
         used = sorted({i for f, _ in F for i in f})
+        hip = self.rig.joint("upperleg01.L").z
         for g in spec["wear"]:
             opt = g[1] if len(g) > 1 else {}
             R, _ = MH.fit(g[0], self.raw)
@@ -267,7 +301,8 @@ class Person:
             tree = BVHTree.FromPolygons([tuple(v) for v in R], G)
             for i in used:
                 p = Vector(V[i])
-                hid[i] = hid[i] or all((h := tree.ray_cast(p - no[i] * .012, (no[i] + Vector((0, 0, u))).normalized(), .06))[0] is not None and h[1].dot(no[i]) > .2 for u in (0, .9, -.9))
+                lap = abs(p.y) < .13 and -.14 < p.z - hip < .05    # between the legs one of the three is enough
+                hid[i] = hid[i] or (any if lap else all)((h := tree.ray_cast(p - no[i] * .012, (no[i] + Vector((0, 0, u))).normalized(), .06))[0] is not None and h[1].dot(no[i]) > .2 for u in (0, .9, -.9))
         near = {}
         for f, _ in F:
             for i in f:
@@ -329,10 +364,10 @@ class Person:
         P = np.concatenate([R, Q], 1).tolist()                 # rest and pose side by side, both are cut along the same line
         keep = [f for f, _ in F if R[f][:, 2].mean() < nk - .035 or abs(R[f][:, 1].mean()) > .075]
         for sg in (1, -1):
-            out = []
+            out, cut = [], {}
             for f in keep:
                 d = [sg * P[i][1] - sh[1] - .004 - .38 * max(0, sh[2] - P[i][2]) for i in f]
-                d = [0 if abs(x) < .009 else x for x in d]     # no slivers
+                d = [0 if abs(x) < .004 else x for x in d]     # no slivers
                 if max(d) <= 0:
                     out.append(f)
                     continue
@@ -340,10 +375,13 @@ class Person:
                 for i, j, a, b in zip(f, f[1:] + f[:1], d, d[1:] + d[:1]):
                     if a <= 0:
                         g.append(i)
-                    if (a <= 0) != (b <= 0):
-                        x = a / (a - b)
-                        P.append([p + (q - p) * x for p, q in zip(P[i], P[j])])
-                        g.append(len(P) - 1)
+                    if (a <= 0) != (b <= 0):               # both neighbours get the same point, otherwise the edge frays
+                        k = (min(i, j), max(i, j))
+                        if k not in cut:
+                            x = a / (a - b)
+                            P.append([p + (q - p) * x for p, q in zip(P[i], P[j])])
+                            cut[k] = len(P) - 1
+                        g.append(cut[k])
                 if len(g) > 2:
                     out.append(g)
             keep = out

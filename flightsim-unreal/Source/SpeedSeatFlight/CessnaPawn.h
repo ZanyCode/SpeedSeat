@@ -187,6 +187,7 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> Person;
 	UPROPERTY(Transient) TArray<TObjectPtr<class UStaticMesh>> PersonMeshes;
 	void StartRemote();
+	void LoadPerson();
 	void ShowRemoteCraft(const FNetState& S);
 	/** The start place, or the next free one if another player stands there (m ahead / to the right). */
 	FVector FreeStart(const FVector& Ned, float HeadingDeg, float Ahead, float Aside) const;

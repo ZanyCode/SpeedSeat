@@ -33,8 +33,8 @@ namespace
 	constexpr float LeanAt = -25.f;          // cm; the body leans around this height
 	constexpr float SpringY = 45.f, SpringTop = 12.f;
 	constexpr float RimRadius = 18.5f, HoldDeg = 68.f, SlipDeg = 52.f;      // hands: angle from the top of the wheel, how far they go along with it
-	const FVector Shoulder(-27.61f, -50.35f, 59.34f);                          // left
-	constexpr float UpperArmLength = 24.80f, ForearmLength = 27.62f;
+	const FVector Shoulder(-25.57f, -50.46f, 59.97f);                          // left
+	constexpr float UpperArmLength = 24.94f, ForearmLength = 27.22f;
 	constexpr float BehindFov = 100.f;       // the still pictures T_Jeep_RearIn and T_Jeep_RearOut were taken with it too
 }
 
@@ -46,9 +46,11 @@ UJeepRig::UJeepRig()
 void UJeepRig::Build()
 {
 	// only now: a flight without the jeep does not carry its models and textures
-	for (const TCHAR* N : MeshNames)
+	for (int32 i = 0; i < NumMeshes; ++i)
 	{
-		const FString Path = FString::Printf(TEXT("/Game/Flight/Jeep/Car/SM_Jeep_%s.SM_Jeep_%s"), N, N);
+		// the driver is made like the people of the village (Tools/build_crew.py)
+		const TCHAR* N = MeshNames[i];
+		const FString Path = i >= MDriver ? FString::Printf(TEXT("/Game/Flight/People/Crew/SM_Crew_%s.SM_Crew_%s"), N, N) : FString::Printf(TEXT("/Game/Flight/Jeep/Car/SM_Jeep_%s.SM_Jeep_%s"), N, N);
 		Meshes.Add(LoadObject<UStaticMesh>(nullptr, *Path, nullptr, LOAD_NoWarn | LOAD_Quiet));
 	}
 	AActor* Owner = GetOwner();
@@ -180,7 +182,7 @@ void UJeepRig::PoseArms(float TurnDeg)
 		const FVector Rim = FVector(0, 1, 0) * FMath::Cos(A) + High * FMath::Sin(A);       // towards the top
 		// axes of the mesh: X into the dash, Y along the rim, Z away from the hub; the mesh is a right hand
 		const FQuat Hand = FMatrix(Axis, Rim, Out, FVector::ZeroVector).ToQuat();
-		const FVector Grip = SteeringAt + Out * RimRadius, Wrist = Grip + Hand.RotateVector(FVector(-9.86f, -5.88f, 3.87f));
+		const FVector Grip = SteeringAt + Out * RimRadius, Wrist = Grip + Hand.RotateVector(FVector(-8.45f, -1.68f, 4.17f));
 		const FVector D = Wrist - Shoulder, Dir = D.GetSafeNormal();
 		const float L = FMath::Min(float(D.Size()), UpperArmLength + ForearmLength - 0.2f);
 		const float Cos = FMath::Clamp((FMath::Square(UpperArmLength) + L * L - FMath::Square(ForearmLength)) / (2.f * UpperArmLength * L), -1.f, 1.f);

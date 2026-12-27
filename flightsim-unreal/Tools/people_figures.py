@@ -331,7 +331,7 @@ def sweep(p):
 
 BROW, BROWF = ("eyebrow001", {"alpha": True, "tint": (.10, .09, .08)}), ("eyebrow006", {"alpha": True, "tint": (.10, .09, .08)})
 LASH, LASHF = ("eyelashes01", {"alpha": True}), ("eyelashes03", {"alpha": True})
-EYE = ("low-poly", {})
+EYE = ("low-poly", {"tex": "eye"})
 WARM = [("mouth-corner-puller", .55), ("eyebrows-left-up", .25), ("eyebrows-right-up", .25)]
 
 
@@ -374,7 +374,7 @@ SUIT01 = lambda u, v: "low" if .355 < u < .72 else "top"      # noqa: E731
 
 PEOPLE = {
     "person_stand": {"body": [(A_M, 1), um(), ("head-oval", .4), ("nose-scale-horiz-decr", .2)] + bi("cheek-bones-incr", .3) + WARM, "skin": AFRICAN_NRM, "pose": stand, "cols": ((.42, .43, .40), (.10, .13, .20)),
-                     "wear": [("male_casualsuit04", {"tex": "suit04", "tint": JEANS04}), ("shoes04",)], "head": [EYE, BROW, LASH]},
+                     "wear": [("male_casualsuit04", {"tex": "suit04_print", "tint": JEANS04}), ("shoes04",)], "head": [EYE, BROW, LASH]},
     "person_walk": {"body": [(A_M, .75), (C_M, .25), um(weight="average"), ("head-rectangular", .5), ("nose-hump-incr", .3), ("chin-width-incr", .4)] + WARM, "skin": S_M, "pose": walk, "cols": ((.50, .49, .44), (.16, .14, .11)),
                     "wear": [("male_casualsuit06", {"tex": "suit06_striped", "tint": JEANS06}), ("shoes01",)], "head": [EYE, BROW, LASH], "props": pp("cap", (.035, .06, .12))},
     "person_player": {"body": [(A_M, .6), (C_M, .4), um(k=.8), um(muscle="max", k=.2), ("head-oval", .4), ("chin-width-incr", .3)] + WARM, "skin": MID_M, "pose": ready, "cols": ((.16, .30, .38), (.16, .14, .11)), "cycle": [gait(k / 8) for k in range(8)],
@@ -385,7 +385,7 @@ PEOPLE = {
                      "wear": [("joepal_crude*", {"tex": "plain", "tint": "top", "out": .012}), ("toigo_long_full*", {"tex": "plain", "tint": "low", "print": "print", "below": True}), ("toigo_mj_cloth*", {"paint": (.05, .035, .03)})], "head": [EYE, BROWF, LASHF, ("braid01", {"alpha": True, "tint": (.30, .27, .25)})],
                      "props": props(pp("straw_hat", brim=.095, band=(.35, .05, .03)), on_forearm)},
     "person_lean": {"body": [(A_M, .85), (C_M, .15), um(muscle="average", weight="min", k=.35), um(k=.65), ("head-triangular", .5)] + WARM, "skin": S_M, "pose": lean, "cols": ((.10, .17, .20), (.17, .15, .11)),
-                    "wear": [("namuhekam*", {"tex": "plain", "tint": "top"}), ("toigo_wool_pants", {"tex": "wool", "tint": "low"}), ("shoes03", {})], "head": [EYE, BROW, LASH], "scale": 1.0},
+                    "wear": [("namuhekam*", {"tex": "striped", "tint": "top"}), ("toigo_wool_pants", {"tex": "wool", "tint": "low"}), ("shoes03", {})], "head": [EYE, BROW, LASH], "scale": 1.0},
     "person_talk": {"body": [(O_M, .8), (A_M, .2), um("old", k=.6), um("old", weight="max", k=.4), ("nose-scale-horiz-incr", .3)] + WARM, "skin": OLD_M, "pose": talk, "cols": ((.50, .49, .44), (.13, .12, .10)),
                     "wear": [("male_casualsuit01", {"tex": "suit01", "tint": SUIT01}), ("shoes01", {})], "head": [EYE, ("eyebrow009", {"alpha": True, "tint": (.5, .48, .45)}), LASH], "props": pp("straw_hat")},
     "person_shopper": {"body": [(O_F, .55), (A_F, .45), uf("old", "min", "max", .6), uf("old", "min", k=.4), ("head-round", .5)] + WARM, "skin": MID_F, "pose": shopper, "cols": ((.10, .28, .16), (.1, .1, .1)),
@@ -397,7 +397,7 @@ PEOPLE = {
     "person_sit_b": {"body": [(A_F, .8), (O_F, .2), uf(muscle="min", weight="max", k=.35), uf(muscle="min", k=.65), ("head-square", .3)] + WARM, "skin": MID_F, "pose": sit_b, "cols": ((.52, .34, .08), (.16, .08, .06)),
                      "wear": [("joepal_crude*", {"tex": "plain", "tint": "top", "out": .012}), ("toigo_harem*", {"tex": "harem"}), ("toigo_flats", {"paint": (.10, .05, .03)})], "head": [EYE, BROWF, LASHF], "props": pp("scarf", "plain", {"paint": (.45, .09, .04)})},
     "person_child": {"body": [("african-male-child", 1), um("child")] + WARM, "skin": S_M, "pose": wave, "cols": ((.50, .36, .06), (.07, .10, .18)),
-                     "wear": [("male_casualsuit06", {"tex": "suit06", "tint": JEANS06, "short": True}), ("shoes04", {})], "head": [EYE, BROW, LASH]},
+                     "wear": [("male_casualsuit06", {"tex": "suit06_striped", "tint": JEANS06, "short": True}), ("shoes04", {})], "head": [EYE, BROW, LASH]},
     "person_mech": {"body": [(A_M, .7), (C_M, .3), um(weight="max", k=.4), um(k=.6), ("head-square", .4)] + WARM, "skin": AFRICAN_NRM, "pose": mech, "cols": ((.45, .44, .41), (.06, .11, .20)),
                     "wear": [("male_worksuit01", {"tex": "worksuit", "tint": lambda u, v: "fix" if v > .66 and .32 < u < .72 or v > .8 and u < .32 else "low"}), ("toigo_ankle_boots_mal*", {"paint": (.05, .035, .03)})], "head": [EYE, BROW, LASH], "props": pp("cap", (.06, .11, .20))},
     "person_marshal": {"body": [(A_M, 1), um(muscle="max", k=.4), um(k=.6), ("head-oval", .3), ("chin-height-incr", .3)] + WARM, "skin": S_M, "pose": marshal, "cols": ((.05, .08, .16), (.05, .06, .09)),

@@ -113,8 +113,7 @@ void ACessnaPawn::PrepareMenuView()
 	// the person is only a camera while it walks, in the menu it is seen
 	if (Model.IsWalker() && !Person)
 	{
-		for (const TCHAR* N : { TEXT("person_stand"), TEXT("person_walk") })
-			PersonMeshes.Add(LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Game/Flight/Kit/Meshes/%s.%s"), N, N), nullptr, LOAD_NoWarn | LOAD_Quiet));
+		LoadPerson();
 		Person = NewObject<UStaticMeshComponent>(this, TEXT("Person"));
 		Person->SetupAttachment(Root);
 		Person->SetCollisionEnabled(ECollisionEnabled::NoCollision);

@@ -156,6 +156,10 @@ def main():
         pr = pr * (1 - k) + k * np.array([.25, .06, .04])
     save("print", pr)
     n = 2048
+    # the brown iris of the source is nearly red
+    q = lin(np.asarray(Image.open(glob.glob(os.path.join(MH, "x_*", "eyes", "materials", "brown_eye.png"))[0]).convert("RGB")))
+    m = np.clip((q[..., 0] - 2.2 * q[..., 2]) / .015, 0, 1)[..., None] * (q[..., :1] < .35)
+    save("eye", q * (1 - m) + m * (q.sum(2, keepdims=True) * [.62, .33, .15] * .8 + .002))
     save("white", np.ones((64, 64, 3)) * .62)
 
     # hi-vis vest, seen from the front: u across (0.7 m), v up from the hem (0.7 m)

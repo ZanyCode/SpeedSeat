@@ -88,6 +88,12 @@ void ACessnaPawn::StartRemote()
 	AircraftSound->Start();
 }
 
+void ACessnaPawn::LoadPerson()
+{
+	for (const TCHAR* N : { TEXT(""), TEXT("_w0"), TEXT("_w1"), TEXT("_w2"), TEXT("_w3"), TEXT("_w4"), TEXT("_w5"), TEXT("_w6"), TEXT("_w7") })
+		PersonMeshes.Add(LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Game/Flight/Kit/Meshes/person_player%s.person_player%s"), N, N), nullptr, LOAD_NoWarn | LOAD_Quiet));
+}
+
 void ACessnaPawn::ShowRemoteCraft(const FNetState& S)
 {
 	const ECraft Craft = ECraft(S.Craft);
@@ -126,9 +132,7 @@ void ACessnaPawn::ShowRemoteCraft(const FNetState& S)
 
 	if (Model.IsWalker() && !Person)
 	{
-		// the villagers' models, legs apart and together
-		for (const TCHAR* N : { TEXT("person_stand"), TEXT("person_walk") })
-			PersonMeshes.Add(LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Game/Flight/Kit/Meshes/%s.%s"), N, N), nullptr, LOAD_NoWarn | LOAD_Quiet));
+		LoadPerson();
 		Person = NewObject<UStaticMeshComponent>(this, TEXT("Person"));
 		Person->SetupAttachment(Root);
 		Person->SetCollisionEnabled(ECollisionEnabled::NoCollision);
@@ -190,12 +194,12 @@ void ACessnaPawn::ShowRemote(const FNetState& S, const FVector& Pos, const FQuat
 	if (M.IsWalker() && Person)
 	{
 		const float Speed = float(FVector2D(S.Vel[0], S.Vel[1]).Size());
-		PersonWay = Speed > 0.3f ? FMath::Fmod(PersonWay + Speed * Dt, 2.f) : 0.f;
-		// a cycle of four pictures over two steps: left, together, right, together
-		const int32 Step = int32(PersonWay / 0.5f) & 3;
-		const bool bApart = Speed > 0.3f && !(Step & 1);
-		if (UStaticMesh* Mesh = PersonMeshes[bApart ? 1 : 0]) if (Person->GetStaticMesh() != Mesh) Person->SetStaticMesh(Mesh);
-		Person->SetRelativeScale3D(FVector(1.f, Step == 2 ? -1.f : 1.f, 1.f));
+		// eight pictures of a walk (gait() in Tools/people_figures.py), one round = two steps
+		constexpr float Stride = 1.6f;
+		const int32 Pictures = PersonMeshes.Num() - 1;
+		PersonWay = Speed > 0.3f ? FMath::Fmod(PersonWay + Speed * Dt, Stride) : 0.f;
+		const int32 Picture = Speed > 0.3f && Pictures > 0 ? 1 + FMath::Min(int32(PersonWay / Stride * Pictures), Pictures - 1) : 0;
+		if (UStaticMesh* Mesh = PersonMeshes[Picture]) if (Person->GetStaticMesh() != Mesh) Person->SetStaticMesh(Mesh);
 		Person->SetRelativeRotation(FRotator(M.bSwimming ? -70.f : 0.f, 0.f, 0.f));
 	}
 

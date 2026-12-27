@@ -1,4 +1,4 @@
-"""Cabin of the Cessna: closed lining, panel, glareshield, seats, yokes, moving gauge parts and the pilot seen from outside.
+"""Cabin of the Cessna: closed lining, panel, glareshield, seats, yokes, moving gauge parts. The pilot is made by build_crew.py.
 
 Run:  python Tools/make_panel.py && python Tools/make_cabin_textures.py, then  blender -b -P Tools/build_cockpit.py -- [out_dir]
 
@@ -35,7 +35,7 @@ random.seed(4)
 SLOTS = ["M_PanelFace", "M_Plastic", "M_Leather", "M_Carpet", "M_Fabric", "M_Metal", "M_GaugeGlass", "M_Needle", "M_GaugeDisc", "M_Pilot", "M_Display"]
 FACE, PLA, LEA, CAR, FAB, MET, GLA, NEE, GDI, PIL, DSP = range(len(SLOTS))
 BLACK, DARK, ANTH, GREY, LIGHT, RED, WHITE = (0.010, 0.010, 0.011), (0.022, 0.022, 0.024), (0.045, 0.045, 0.048), (0.27, 0.265, 0.25), (0.46, 0.445, 0.41), (0.40, 0.015, 0.012), (0.62, 0.61, 0.58)
-SEAT, SEAT2, DOORC, CARPET, ROOF, GLARE = (0.24, 0.195, 0.150), (0.060, 0.054, 0.048), (0.33, 0.300, 0.255), (0.075, 0.074, 0.078), (0.66, 0.645, 0.60), (0.020, 0.020, 0.021)
+SEAT, SEAT2, DOORC, CARPET, ROOF, GLARE = (0.24, 0.195, 0.150), (0.060, 0.054, 0.048), (0.33, 0.300, 0.255), (0.215, 0.195, 0.168), (0.66, 0.645, 0.60), (0.020, 0.020, 0.021)
 INSET = 0.035
 CEIL, SILL, FLOOR = 0.985, 0.440, -0.440
 
@@ -96,7 +96,7 @@ def material(name):
 MATS = [material(n) for n in SLOTS]
 
 
-DENSITY = {PLA: 5.5, LEA: 3.0, CAR: 2.2, FAB: 6.0}      # texture tiles per metre
+DENSITY = {PLA: 5.5, LEA: 3.0, CAR: 2.2, FAB: 9.5}      # texture tiles per metre
 
 
 def box_uv(n, mat=PLA):
@@ -140,7 +140,7 @@ class Cabin(Mesh):
                     if abs(abs(p[k]) - h[k]) < 1e-6:
                         a, b = [i for i in range(3) if i != k]
                         v.co[k] += math.copysign(puff * max(0, 1 - (p[a] / h[a]) ** 2) ** 0.7 * max(0, 1 - (p[b] / h[b]) ** 2) ** 0.7, p[k])
-        else:
+        elif r > 0:
             bmesh.ops.bevel(t, geom=t.edges[:] + t.verts[:], offset=min(r, min(size) * 0.48), segments=seg, affect="EDGES", profile=0.5)
         self.merge(t, mat, colour, None, Matrix.Translation(c) @ (xf or Matrix()), True)
 
@@ -170,6 +170,59 @@ def wall(x, z, s, off=0.0):
 
 LINING = []
 c = Cabin()
+
+
+def letters(mesh, text, o, size, right=(0, -1, 0), up=(0, 0, 1), mat=PLA, colour=(0.62, 0.61, 0.58)):
+    """raised print on a placard, centred on o"""
+    cu = bpy.data.curves.new("t", "FONT")
+    cu.body, cu.size, cu.align_x, cu.align_y, cu.resolution_u = text, size, "CENTER", "CENTER", 1
+    ob = bpy.data.objects.new("t", cu)
+    bpy.context.collection.objects.link(ob)
+    me = ob.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh()
+    r, u = Vector(right).normalized(), Vector(up).normalized()
+    vs = [mesh.bm.verts.new(Vector(o) + r * v.co.x + u * v.co.y) for v in me.vertices]
+    for f in me.polygons:
+        mesh.face([vs[i] for i in f.vertices], mat, colour, smooth=False)
+    bpy.data.objects.remove(ob, do_unlink=True)
+
+
+def cross_screw(mesh, o, n, r=0.0032):
+    """countersunk screw with a cross slot; n: where its head looks"""
+    o, n = Vector(o), Vector(n).normalized()
+    mesh.lathe([(0.0, r * 1.25), (0.0006, r * 1.2), (0.0012, r * 0.8), (0.0013, 0.0)], o, n, MET, n=10)
+    a = n.orthogonal().normalized()
+    for b in (a, n.cross(a)):
+        d = n.cross(b)
+        q = [o + n * 0.0016 + b * r * 0.72 * i + d * r * 0.13 * k for i, k in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+        mesh.face([mesh.bm.verts.new(p) for p in q], PLA, BLACK, smooth=False)
+
+
+def cushion(mesh, o, right, fwd, w, ln, seed, channels=4, high=0.030, col=None):
+    """stitched upholstery: channels with sewn valleys, creases where one sits, sunk in the middle"""
+    rg = random.Random(seed)
+    right, fwd = Vector(right).normalized(), Vector(fwd).normalized()
+    up = right.cross(fwd).normalized()
+    creases = [(rg.uniform(0.12, 0.88), rg.uniform(0.15, 0.85), rg.uniform(-0.5, 0.5), rg.uniform(0.05, 0.16), rg.uniform(0.0012, 0.0030)) for _ in range(13)]
+    def height(u, v):
+        t = (u * channels) % 1.0 if u < 1 else 1.0
+        h_ = high * (0.45 + 0.55 * max(0.0, 1 - abs(2 * t - 1) ** 2.6) ** 0.55)
+        h_ *= min(1.0, (min(v, 1 - v) / 0.05 + 0.02)) ** 0.5 * min(1.0, (min(u, 1 - u) / 0.03 + 0.02)) ** 0.5
+        h_ -= 0.006 * math.exp(-((u - 0.5) / 0.28) ** 2 - ((v - 0.42) / 0.30) ** 2)
+        for cu_, cv_, sl, wd, am in creases:
+            d = (v - cv_) - sl * (u - cu_) * w / ln
+            h_ -= am * math.exp(-(d * ln / 0.0055) ** 2 - ((u - cu_) / wd) ** 2)
+        return h_
+    us = [(k + f) / channels for k in range(channels) for f in (0.0, 0.05, 0.18, 0.5, 0.82, 0.95)] + [1.0]
+    nv = 20
+    place = lambda u, v, dz=0.0: Vector(o) + right * (u - 0.5) * w + fwd * (v - 0.5) * ln + up * (height(u, v) + dz)      # noqa: E731
+    mesh.rings([[place(u, k / nv) for u in us] for k in range(nv + 1)], LEA, col or SEAT, close=False)
+    for k in range(1, channels):                       # double row of stitches beside every valley
+        for s_ in (1, -1):
+            for j in range(20):
+                u, v = k / channels + s_ * 0.0065 / w, 0.05 + 0.90 * (j + 0.2) / 20
+                a, b = place(u, v, 0.0007), place(u, v + 0.026, 0.0007)
+                q = [a - right * 0.0007, a + right * 0.0007, b + right * 0.0007, b - right * 0.0007]
+                mesh.face([mesh.bm.verts.new(p) for p in q], FAB, (0.42, 0.37, 0.30), smooth=False)
 # ------------------------------------------------------------------ lining ---
 FRONT, BACK = 1.17, -2.12
 
@@ -357,9 +410,10 @@ for i in range(23):
     rows.append([(x, hw * (1 - 2 * k / 16), FLOOR + 0.002) for k in range(17)])
 c.rings(rows, CAR, CARPET, close=False, flip=False)
 for s in (1, -1):
-    c.rbox((0.62, s * 0.29, FLOOR + 0.006), (0.36, 0.30, 0.010), 0.004, PLA, DARK)
+    c.rbox((0.62, s * 0.29, FLOOR + 0.006), (0.36, 0.30, 0.010), 0.004, PLA, (0.048, 0.047, 0.047))
+    c.tube([(0.62 + a_ * 0.176, s * 0.29 + b_ * 0.146, FLOOR + 0.012) for a_, b_ in ((-1, -1), (1, -1), (1, 1), (-1, 1), (-1, -1))], 0.0045, FAB, (0.10, 0.085, 0.065), n=6, caps=False)
     for k in range(9):
-        c.rbox((0.47 + k * 0.037, s * 0.29, FLOOR + 0.012), (0.012, 0.27, 0.006), 0.002, PLA, DARK, seg=1)
+        c.rbox((0.47 + k * 0.037, s * 0.29, FLOOR + 0.012), (0.012, 0.27, 0.006), 0.002, PLA, (0.036, 0.035, 0.035), seg=1)
 
 # ------------------------------------------------------------------ doors ---
 
@@ -426,9 +480,9 @@ for s in (1, -1):
     # sun visor, folded up under the roof
     tilt = Matrix.Rotation(math.radians(-3), 4, "Y")
     o = Vector((0.425, s * 0.235, 0.966))
-    c.rbox(o, (0.150, 0.33, 0.010), 0.0045, LEA, VISOR, tilt)
-    edge_ = [Vector((a, b, -0.0052)) for a, b in S.rounded([(-0.068, -0.158), (0.068, -0.158), (0.068, 0.158), (-0.068, 0.158)], 0.012, 3)]
-    c.tube([o + tilt @ p for p in edge_ + edge_[:1]], 0.0013, FAB, tuple(0.55 * v for v in VISOR), n=4, caps=False)      # stitched hem
+    c.rbox(o, (0.150, 0.33, 0.0065), 0.0030, PLA, VISOR, tilt)
+    edge_ = [Vector((a, b, -0.0034)) for a, b in S.rounded([(-0.068, -0.158), (0.068, -0.158), (0.068, 0.158), (-0.068, 0.158)], 0.012, 3)]
+    c.tube([o + tilt @ p for p in edge_ + edge_[:1]], 0.0009, PLA, tuple(0.62 * v for v in VISOR), n=4, caps=False)      # stitched hem
     c.tube([(0.503, s * 0.425, 0.972), (0.503, s * 0.065, 0.972)], 0.005, MET, n=8)
     for y_ in (0.40, 0.09):
         c.rbox((0.503, s * y_, 0.976), (0.022, 0.026, 0.014), 0.003, PLA, ANTH)
@@ -686,11 +740,12 @@ for i in (1,):                                            # stitched seam
     for k in range(86):
         y = 0.50 - k * 0.01176
         t = y / 0.53
-        c.rbox((x + 0.016 + 0.018 * t * t * 0.3, y, z + 0.0038 - 0.026 * abs(t) ** 5), (0.0016, 0.0062, 0.0014), 0.0004, FAB, (0.10, 0.095, 0.085), seg=1)
+        q_ = Vector((x + 0.016 + 0.018 * t * t * 0.3, y, z + 0.0038 - 0.026 * abs(t) ** 5))
+        c.box(q_ - Vector((0.0008, 0.0031, 0.0007)), q_ + Vector((0.0008, 0.0031, 0.0007)), FAB, (0.10, 0.095, 0.085))
 for s in (1, -1):                                         # defroster slots
     c.rbox((PX + 0.285, s * 0.24, Z1 + 0.1045), (0.026, 0.24, 0.006), 0.002, PLA, DARK, Matrix.Rotation(math.radians(-10), 4, "Y"))
     for k in range(11):
-        c.rbox((PX + 0.285, s * (0.14 + k * 0.020), Z1 + 0.1075), (0.020, 0.0035, 0.003), 0.0008, PLA, BLACK, Matrix.Rotation(math.radians(-10), 4, "Y"), seg=1)
+        c.rbox((PX + 0.285, s * (0.14 + k * 0.020), Z1 + 0.1075), (0.020, 0.0035, 0.003), 0.0, PLA, BLACK, Matrix.Rotation(math.radians(-10), 4, "Y"), seg=1)
 # magnetic compass on its bracket
 cx, cy, cz = COMPASS
 c.rbox((cx + 0.008, 0, cz - 0.052), (0.045, 0.030, 0.045), 0.006, PLA, DARK)
@@ -708,9 +763,32 @@ for s in (1, -1):
     screw(s * 0.033, cz + 0.026, cx - dp, 0.0022)
 
 # ------------------------------------------------------------------ pedestal, pedals ---
-c.rbox((PX - 0.055, -0.052, -0.205), (0.20, 0.155, 0.46), 0.022, PLA, ANTH)
+c.rbox((PX - 0.055, -0.052, -0.205), (0.20, 0.155, 0.46), 0.014, PLA, (0.070, 0.069, 0.070))
+PB = PX - 0.155                                          # its face towards the seats
+WORN = (0.135, 0.132, 0.128)
 for s in (1, -1):
-    pass
+    # moulded corner strips, rubbed bright by knees, and the joint of the two half shells on the sides
+    c.tube([(PB + 0.0035, -0.052 + s * 0.0740, z) for z in (-0.415, -0.30, -0.18, -0.06, 0.008)], [0.0042, 0.0044, 0.0050, 0.0054, 0.0046], PLA, WORN, n=8)
+    c.rbox((PX - 0.055, -0.052 + s * 0.0772, -0.205), (0.0022, 0.0020, 0.43), 0.0006, PLA, BLACK, seg=1)
+    for z in (-0.38, -0.21, -0.03):
+        cross_screw(c, (PX - 0.075, -0.052 + s * 0.0776, z), (0, s, 0), 0.0036)
+c.tube([(PB + 0.004, -0.052 + 0.0725 * k, 0.0215) for k in (-1, -0.5, 0, 0.5, 1)], 0.0046, PLA, WORN, n=8)
+# screwed cover plate with the slot of the trim wheel, scale, print
+for y0_, y1_, z0_, z1_ in ((-0.121, -0.0715, -0.285, -0.030), (-0.0325, 0.017, -0.285, -0.030), (-0.121, 0.017, -0.030, 0.006), (-0.121, 0.017, -0.340, -0.285)):
+    c.box((PB - 0.0028, y0_, z0_), (PB + 0.002, y1_, z1_), PLA, (0.032, 0.032, 0.034), bevel=0.0007)
+c.box((PB - 0.0004, -0.0715, -0.285), (PB + 0.001, -0.0325, -0.030), PLA, BLACK)
+for y_s in (-0.114, 0.010):
+    for z in (-0.332, -0.205, -0.002):
+        cross_screw(c, (PB - 0.0030, y_s, z), (-1, 0, 0), 0.0030)
+letters(c, "ELEVATOR TRIM", (PB - 0.0033, -0.052, -0.012), 0.0100, (0, -1, 0))
+for t_, z in (("NOSE", -0.052), ("DN", -0.062), ("NOSE", -0.246), ("UP", -0.256)):
+    letters(c, t_, (PB - 0.0033, -0.094, z), 0.0085, (0, -1, 0))
+letters(c, "TAKE-", (PB - 0.0033, -0.095, -0.150), 0.0072, (0, -1, 0))
+letters(c, "OFF", (PB - 0.0033, -0.095, -0.159), 0.0072, (0, -1, 0))
+for k in range(9):
+    c.box((PB - 0.0034, 0.004, -0.064 - k * 0.0225), (PB - 0.0026, 0.004 + (0.010 if k % 4 == 0 else 0.006), -0.0628 - k * 0.0225), PLA, WHITE)
+letters(c, "FUEL SELECTOR", (PB - 0.0033, -0.052, -0.305), 0.0092, (0, -1, 0))
+letters(c, "BOTH ON FOR TAKEOFF AND LANDING", (PB - 0.0033, -0.052, -0.322), 0.0058, (0, -1, 0))
 o = Vector((PX - 0.160, -0.052, -0.155))                 # elevator trim wheel in its slot
 c.lathe([(-0.011, 0.088), (-0.013, 0.094), (-0.008, 0.099), (0.008, 0.099), (0.013, 0.094), (0.011, 0.088)], o, (0, 1, 0), PLA, DARK, n=48)
 c.lathe([(-0.004, 0.090), (-0.004, 0.0)], o, (0, 1, 0), PLA, DARK, n=32)
@@ -720,16 +798,19 @@ for k in range(26):
     c.rbox(o + Vector((math.cos(a) * 0.0985, 0, math.sin(a) * 0.0985)), (0.006, 0.022, 0.006), 0.002, PLA, DARK, Matrix.Rotation(-a, 4, "Y"), seg=1)
 c.rbox((PX - 0.1565, -0.008, -0.10), (0.004, 0.020, 0.075), 0.001, PLA, WHITE, seg=1)
 c.rbox((PX - 0.1590, -0.008, -0.108), (0.003, 0.016, 0.004), 0.0008, PLA, RED, seg=1)
-c.rbox((PX - 0.135, -0.052, FLOOR + 0.035), (0.20, 0.135, 0.060), 0.014, PLA, ANTH)     # fuel selector
+c.rbox((PX - 0.135, -0.052, FLOOR + 0.035), (0.20, 0.135, 0.060), 0.010, PLA, (0.070, 0.069, 0.070))     # fuel selector
 c.lathe([(0, 0.046), (0.004, 0.044), (0.004, 0.0)], (PX - 0.150, -0.052, FLOOR + 0.066), (0, 0, 1), PLA, WHITE, n=32)
 c.rbox((PX - 0.162, -0.052, FLOOR + 0.080), (0.070, 0.016, 0.020), 0.006, PLA, RED)
+for t_, a_, b_ in (("BOTH", 0.034, 0.0), ("LEFT", 0.0, 0.032), ("RIGHT", 0.0, -0.032), ("OFF", -0.036, 0.0)):
+    letters(c, t_, (PX - 0.150 + a_, -0.052 + b_, FLOOR + 0.0708), 0.0095, (0, -1, 0), (1, 0, 0), colour=(0.02, 0.02, 0.02))
 for y in (0.375, 0.205, -0.205, -0.375):
     c.tube([(PX + 0.16, y, Z0 - 0.05), (PX + 0.145, y, -0.20), (PX + 0.125, y, -0.30)], 0.011, MET, n=10)
     rot = Matrix.Rotation(math.radians(-24), 4, "Y")
-    c.rbox((PX + 0.105, y, -0.300), (0.016, 0.092, 0.150), 0.007, PLA, ANTH, rot)
+    c.rbox((PX + 0.105, y, -0.300), (0.014, 0.094, 0.152), 0.006, MET, WHITE, rot)
+    c.rbox(Vector((PX + 0.105, y, -0.300)) + rot @ Vector((-0.0075, 0, 0)), (0.006, 0.086, 0.142), 0.003, PLA, (0.060, 0.059, 0.058), rot)
     for k in range(6):
         p = rot @ Vector((-0.010, 0, -0.055 + k * 0.022))
-        c.rbox(Vector((PX + 0.105, y, -0.300)) + p, (0.006, 0.080, 0.009), 0.002, PLA, DARK, rot, seg=1)
+        c.rbox(Vector((PX + 0.105, y, -0.300)) + p, (0.007, 0.080, 0.009), 0.002, PLA, (0.095, 0.092, 0.088), rot, seg=1)
     c.tube([(PX + 0.13, y - 0.04, -0.355), (PX + 0.13, y + 0.04, -0.355)], 0.008, MET, n=8)
 c.tube([(PX + 0.13, 0.42, -0.36), (PX + 0.13, -0.42, -0.36)], 0.010, MET, n=10)
 # fire extinguisher between the seats
@@ -740,15 +821,14 @@ c.lathe([(0, 0.030), (0.005, 0.037), (0.21, 0.037), (0.235, 0.022), (0.250, 0.01
 
 def seat(x, y, w=0.44, back=0.62):
     c.rbox((x, y, -0.075), (0.50, w, 0.13), 0.045, LEA, SEAT, puff=0.012)
-    for k in range(4):
-        c.rbox((x + 0.02, y - 0.12 + k * 0.08, -0.004), (0.36, 0.074, 0.030), 0.013, LEA, SEAT)
+    cushion(c, (x + 0.015, y, -0.010), (0, -1, 0), (1, 0, 0), 0.325, 0.40, int(1000 + y * 100))
+    c.tube([(x + 0.215, y + 0.172 * k, -0.010) for k in (-1, -0.5, 0, 0.5, 1)], 0.0045, LEA, SEAT2, n=6)          # piping in front
     for s in (1, -1):
         c.rbox((x - 0.01, y + s * (w / 2 - 0.035), 0.004), (0.46, 0.065, 0.070), 0.028, LEA, SEAT2)
     rot = Matrix.Rotation(math.radians(-13), 4, "Y")
     o = Vector((x - 0.27, y, -0.02))
     c.rbox(o + rot @ Vector((0, 0, back / 2)), (0.105, w, back), 0.040, LEA, SEAT, rot, puff=0.010)
-    for k in range(4):
-        c.rbox(o + rot @ Vector((0.050, -0.12 + k * 0.08, back * 0.52)), (0.034, 0.074, back * 0.78), 0.014, LEA, SEAT, rot)
+    cushion(c, o + rot @ Vector((0.052, 0, back * 0.52)), (0, -1, 0), rot @ Vector((0, 0, 1)), 0.325, back * 0.80, int(2000 + y * 100), high=0.024)
     for s in (1, -1):
         c.rbox(o + rot @ Vector((0.045, s * (w / 2 - 0.035), back * 0.50)), (0.075, 0.065, back * 0.88), 0.030, LEA, SEAT2, rot)
         c.tube([o + rot @ Vector((0, s * 0.055, back - 0.02)), o + rot @ Vector((0, s * 0.055, back + 0.07))], 0.006, MET, n=8)
@@ -779,8 +859,15 @@ c.tube([(-1.78, -0.08, 0.02), (-1.78, -0.05, 0.07), (-1.78, 0.07, 0.07), (-1.78,
 y_ = Cabin()
 y_.lathe([(0.012, 0.0165), (-0.006, 0.0165), (-0.010, 0.012)][::-1], (0, 0, 0), (1, 0, 0), PLA, DARK, n=20)
 y_.tube([(0.10, 0, 0), (-0.215, 0, 0)], 0.0125, MET, n=18)
-y_.rbox((-0.232, 0, -0.002), (0.052, 0.084, 0.058), 0.016, PLA, DARK)
-y_.rbox((-0.2590, 0, 0.000), (0.004, 0.060, 0.034), 0.004, PLA, ANTH)
+YK, YK2 = (0.036, 0.036, 0.038), (0.075, 0.073, 0.071)
+y_.rbox((-0.232, 0, -0.002), (0.052, 0.088, 0.060), 0.012, PLA, YK)
+y_.rbox((-0.232, 0, -0.002), (0.0024, 0.0892, 0.0612), 0.0010, PLA, BLACK, seg=1)                     # joint of the two shells
+y_.rbox((-0.2585, 0, 0.000), (0.005, 0.066, 0.040), 0.0035, PLA, YK2)
+y_.rbox((-0.2612, 0, 0.0045), (0.0016, 0.046, 0.016), 0.0006, MET, WHITE, seg=1)                       # maker's plate
+letters(y_, "SKYHAWK", (-0.2623, 0, 0.0045), 0.0088, (0, -1, 0), colour=(0.03, 0.04, 0.10))
+for ys_ in (1, -1):
+    cross_screw(y_, (-0.2612, ys_ * 0.028, 0.0045), (-1, 0, 0), 0.0024)
+    cross_screw(y_, (-0.2612, ys_ * 0.028, -0.0135), (-1, 0, 0), 0.0024)
 for s in (1, -1):
     # one casting: arm out of the hub, down a little, then the horn up and slightly inwards
     path = [(-0.234, s * 0.030, -0.006), (-0.235, s * 0.062, -0.014), (-0.237, s * 0.098, -0.018), (-0.240, s * 0.130, -0.010), (-0.243, s * 0.150, 0.012),
@@ -794,10 +881,25 @@ for s in (1, -1):
     sm.append(Vector(path[-1]))
     n = len(sm)
     rad = [0.0150 + 0.0028 * (1 if i > n * 0.48 else 0) + 0.0007 * math.sin(i * math.pi) for i in range(n)]
-    y_.tube(sm[:int(n * 0.50)], rad[:int(n * 0.50)], PLA, DARK, n=16)
+    y_.tube(sm[:int(n * 0.50)], rad[:int(n * 0.50)], PLA, YK, n=16, squash=0.86)
+    # flash line of the casting, screws, collar where the grip starts, seam and finger grooves of the grip
+    y_.tube([p + Vector((-rad[i] * 0.985, 0, 0)) for i, p in enumerate(sm[1:int(n * 0.48)])], 0.0008, PLA, YK2, n=4)
+    for i in (4, 9):
+        cross_screw(y_, sm[i] + Vector((-rad[i] - 0.0002, 0, 0)), (-1, 0, 0), 0.0030)
+    j = int(n * 0.50)
+    y_.lathe([(-0.0030, 0.0170), (-0.0026, 0.0192), (0.0026, 0.0192), (0.0030, 0.0170)], sm[j], sm[j + 1] - sm[j - 1], PLA, YK2, n=20)
+    grip = [(sm[i], (sm[min(i + 1, n - 1)] - sm[i - 1]).normalized()) for i in range(j + 1, n)]
+    for i, (p, t_) in enumerate(grip):
+        side_ = t_.cross(Vector((1, 0, 0))).normalized() * (1 if s > 0 else -1)
+        side_ = side_ if side_.y * s > 0 else -side_
+        if i + 1 < len(grip):
+            for f_ in (0.0, 0.5):                       # stitches of the leather sleeve, on the outside
+                a_ = p.lerp(grip[i + 1][0], f_) + (side_ * 0.80 + Vector((-0.60, 0, 0))) * 0.0182
+                y_.tube([a_, a_ + t_ * 0.0036 + Vector((0, 0, 0.0002))], 0.0007, FAB, (0.30, 0.28, 0.24), n=4)
     y_.tube(sm[int(n * 0.50) - 1:], rad[int(n * 0.50) - 1:], LEA, (0.016, 0.016, 0.017), n=16)
     e = sm[-1]
-    y_.lathe([(0, 0.0178), (0.006, 0.0160), (0.010, 0.0095), (0.011, 0)], e - Vector((0, 0, 0.002)), (sm[-1] - sm[-2]), PLA, DARK, n=16)
+    y_.lathe([(-0.002, 0.0186), (0.001, 0.0192), (0.0045, 0.0186), (0.0062, 0.0160), (0.0068, 0.0)], e - Vector((0, 0, 0.002)), (sm[-1] - sm[-2]), PLA, YK2, n=20)
+    cross_screw(y_, e + (sm[-1] - sm[-2]).normalized() * 0.0052, sm[-1] - sm[-2], 0.0032)
     if s > 0:                                              # push-to-talk, electric trim, autopilot release
         y_.lathe([(0, 0.0058), (0.005, 0.0055), (0.006, 0)], sm[-3] + Vector((-0.016, 0, 0.0)), (-1, 0, 0), PLA, RED, n=14)
         y_.rbox(sm[-5] + Vector((-0.018, 0, 0)), (0.008, 0.012, 0.018), 0.003, PLA, WHITE)
@@ -840,131 +942,6 @@ for k in range(48):
         lp[co.uv].uv = (t + 1 if k < 24 else t, 0.4995 - (1 - b) * 0.155)
 disc_v = [co.bm.verts.new((0.0245 * math.cos(2 * math.pi * k / 24), 0.0245 * math.sin(2 * math.pi * k / 24), 0.0135)) for k in range(24)]
 co.face(disc_v, PLA, DARK, None, False)
-
-# ------------------------------------------------------------------ pilot (only shown from outside) ---
-pi = Cabin()
-SHIRT, TROUSER, SKIN, HAIR, SHOE = (0.62, 0.64, 0.66), (0.030, 0.036, 0.055), (0.42, 0.235, 0.155), (0.030, 0.020, 0.014), (0.015, 0.013, 0.012)
-
-
-INTO = [pi]                 # mesh that limb and blob write to
-
-
-def limb(pts, r, col, n=14):
-    """smooth limb through points"""
-    pts = [Vector(p) for p in pts]
-    sm, rs = [], []
-    for i in range(len(pts) - 1):
-        p0, p1, p2, p3 = (pts[min(max(i + k, 0), len(pts) - 1)] for k in (-1, 0, 1, 2))
-        for k in range(4):
-            t = k / 4
-            sm.append(0.5 * (2 * p1 + (p2 - p0) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t * t + (3 * p1 - p0 - 3 * p2 + p3) * t ** 3))
-            rs.append(r[i] + (r[i + 1] - r[i]) * t)
-    sm.append(pts[-1])
-    rs.append(r[-1])
-    INTO[0].tube(sm, rs, PIL, col, n=n)
-
-
-def blob(c_, r, col, seg=18, turn=None):
-    t = bmesh.new()
-    bmesh.ops.create_uvsphere(t, u_segments=seg, v_segments=12, radius=1.0)
-    INTO[0].merge(t, PIL, col, None, Matrix.Translation(c_) @ (turn or Matrix()) @ Matrix.Diagonal((*r, 1)))
-
-
-def fused(make, col, voxel, smooth, tris):
-    """the pieces that make() builds, melted into one smooth body"""
-    INTO[0] = Cabin()
-    make()
-    me = bpy.data.meshes.new("fused")
-    bmesh.ops.recalc_face_normals(INTO[0].bm, faces=INTO[0].bm.faces)
-    INTO[0].bm.to_mesh(me)
-    INTO[0] = pi
-    ob = bpy.data.objects.new("fused", me)
-    bpy.context.collection.objects.link(ob)
-    q = ob.modifiers.new("r", "REMESH")
-    q.mode, q.voxel_size = "VOXEL", voxel
-    q = ob.modifiers.new("s", "SMOOTH")
-    q.factor, q.iterations = 0.5, smooth
-    dg = bpy.context.evaluated_depsgraph_get()
-    n = sum(len(f.vertices) - 2 for f in ob.evaluated_get(dg).data.polygons)
-    q = ob.modifiers.new("d", "DECIMATE")
-    q.ratio = min(1.0, tris / n)
-    t = bmesh.new()
-    t.from_mesh(ob.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh())
-    bpy.data.objects.remove(ob, do_unlink=True)
-    pi.merge(t, PIL, col, None, Matrix())
-
-
-Y = YOKE_Y
-LENS, SHELL, CAP = (0.008, 0.008, 0.010), (0.020, 0.045, 0.030), (0.020, 0.035, 0.085)
-
-
-def shirt():
-    # torso: sections from the seat to the neck
-    secs = [(-0.13, 0.02, 0.165, 0.120), (-0.125, 0.10, 0.160, 0.115), (-0.135, 0.22, 0.160, 0.112), (-0.150, 0.34, 0.178, 0.115), (-0.165, 0.44, 0.190, 0.112),
-            (-0.175, 0.51, 0.175, 0.092), (-0.178, 0.555, 0.115, 0.074), (-0.175, 0.590, 0.066, 0.064)]
-    INTO[0].rings([[Vector((x + d * math.cos(a), Y + w * math.copysign(abs(math.sin(a)) ** 0.8, math.sin(a)), z)) for a in (2 * math.pi * k / 28 for k in range(28))] for x, z, w, d in secs], PIL, SHIRT, caps=(True, True), flip=True)
-    for s in (1, -1):
-        blob((-0.168, Y + s * 0.166, 0.482), (0.068, 0.062, 0.064), SHIRT)
-        limb([(-0.166, Y + s * 0.185, 0.470), (-0.115, Y + s * 0.222, 0.330), (-0.040, Y + s * 0.232, 0.225)], [0.060, 0.054, 0.054], SHIRT)
-
-
-def trousers():
-    blob((-0.13, Y, 0.045), (0.130, 0.165, 0.085), TROUSER)
-    for s in (1, -1):
-        limb([(-0.10, Y + s * 0.085, 0.045), (0.12, Y + s * 0.095, 0.075), (0.36, Y + s * 0.105, 0.050)], [0.090, 0.084, 0.066], TROUSER)
-        limb([(0.36, Y + s * 0.105, 0.050), (0.50, Y + s * 0.095, -0.12), (0.72, Y + s * 0.088, -0.335)], [0.066, 0.058, 0.045], TROUSER)
-
-
-def head():
-    limb([(-0.172, Y, 0.57), (-0.158, Y, 0.665)], [0.054, 0.050], SKIN)
-    blob((-0.140, Y, 0.765), (0.096, 0.074, 0.108), SKIN)
-    blob((-0.106, Y, 0.700), (0.056, 0.050, 0.044), SKIN)                                    # jaw
-    blob((-0.058, Y, 0.672), (0.020, 0.026, 0.018), SKIN)                                    # chin
-    blob((-0.052, Y, 0.703), (0.012, 0.024, 0.012), SKIN)                                    # mouth
-    limb([(-0.050, Y, 0.772), (-0.036, Y, 0.735)], [0.009, 0.014], SKIN)                     # nose
-    blob((-0.060, Y, 0.790), (0.022, 0.050, 0.012), SKIN)                                    # brow
-
-
-def arm(s):
-    def f():
-        limb([(-0.060, Y + s * 0.233, 0.235), (0.14, Y + s * 0.215, 0.185), (0.40, Y + s * 0.165, 0.150)], [0.046, 0.041, 0.028], SKIN)
-        limb([(0.39, Y + s * 0.166, 0.150), (0.47, Y + s * 0.160, 0.152)], [0.028, 0.036], SKIN)
-        for k in range(4):                                                                    # fingers round the grip
-            z = 0.185 - k * 0.022
-            limb([(0.475, Y + s * 0.180, z), (0.512, Y + s * 0.172, z), (0.520, Y + s * 0.142, z), (0.492, Y + s * 0.130, z)], [0.011, 0.011, 0.010, 0.009], SKIN, 8)
-        limb([(0.455, Y + s * 0.140, 0.170), (0.488, Y + s * 0.126, 0.200)], [0.013, 0.010], SKIN, 8)
-    return f
-
-
-fused(shirt, SHIRT, 0.012, 7, 1300)
-fused(trousers, TROUSER, 0.014, 6, 900)
-fused(head, SKIN, 0.006, 5, 1500)
-for s in (1, -1):
-    fused(arm(s), SKIN, 0.007, 3, 700)
-    limb([(0.70, Y + s * 0.088, -0.395), (0.80, Y + s * 0.088, -0.355), (0.865, Y + s * 0.088, -0.290)], [0.045, 0.043, 0.034], SHOE)
-    blob((-0.150, Y + s * 0.084, 0.748), (0.042, 0.020, 0.050), SHELL)                        # headset
-    # sunglasses: thin lenses that follow the face, and their arms
-    blob((-0.0405, Y + s * 0.030, 0.768), (0.004, 0.0245, 0.0185), LENS, 14, Matrix.Rotation(s * 0.30, 4, "Z"))
-    pi.tube([(-0.050, Y + s * 0.052, 0.774), (-0.095, Y + s * 0.078, 0.774), (-0.135, Y + s * 0.080, 0.768)], 0.0028, PIL, LENS, n=6)
-pi.tube([(-0.040, Y + 0.010, 0.775), (-0.036, Y, 0.777), (-0.040, Y - 0.010, 0.775)], 0.0025, PIL, LENS, n=6)
-
-
-def cap_ring(t, grow=0.0):
-    """ring round the head at the angle t above the cap's rim"""
-    return [Vector((-0.146 + (0.108 + grow) * math.cos(t) * math.cos(a), Y + (0.084 + grow) * math.cos(t) * math.sin(a), 0.797 + 0.022 * math.cos(a) * math.cos(t) + 0.090 * math.sin(t))) for a in (2 * math.pi * k / 28 for k in range(28))]
-
-
-pi.rings([cap_ring(-0.22, -0.003)] + [cap_ring(t) for t in (-0.22, 0.0, 0.25, 0.5, 0.75, 1.0, 1.25, 1.45)], PIL, CAP, caps=(False, True))
-visor = []
-for t, dz in ((0.0, 0.0), (0.35, -0.003), (0.7, -0.010), (1.0, -0.020)):                         # visor, bent down at the sides
-    visor.append([Vector((-0.146 + 0.106 * math.cos(a) + 0.066 * t * math.cos(a * 0.9), Y + 0.083 * math.sin(a), 0.812 + dz - 0.022 * (a / 1.15) ** 2)) for a in (1.15 * (k / 8 - 1) for k in range(17))])
-pi.rings(visor, PIL, CAP, close=False)
-pi.rings([[p - Vector((0, 0, 0.004)) for p in r] for r in visor], PIL, (0.012, 0.02, 0.05), close=False, flip=True)
-# hair below the cap at the back
-pi.rings([[Vector((-0.146 - 0.100 * math.cos(a) * w, Y + 0.080 * math.sin(a) * w, z)) for a in (1.35 * (k / 8 - 1) for k in range(17))] for z, w in ((0.800, 1.0), (0.765, 1.02), (0.735, 0.97), (0.712, 0.84))], PIL, HAIR, close=False)
-pi.tube([(-0.150, Y + 0.090 * math.sin(a), 0.752 + 0.146 * math.cos(a)) for a in (math.pi * (k / 12 - 0.5) for k in range(13))], 0.009, PIL, (0.02, 0.02, 0.02), n=8)
-pi.tube([(-0.130, Y + 0.094, 0.725), (-0.070, Y + 0.078, 0.698), (-0.036, Y + 0.030, 0.694)], 0.0035, PIL, (0.02, 0.02, 0.02), n=6)
-blob((-0.034, Y + 0.022, 0.694), (0.008, 0.012, 0.008), (0.012, 0.012, 0.012), 10)
 
 # ------------------------------------------------------------------ occlusion, export ---
 
@@ -1034,20 +1011,18 @@ for f in glass_faces:
 bmesh.ops.delete(c.bm, geom=glass_faces, context="FACES")
 # a hidden triangle behind the panel carries the material of the texts that the game writes on the navigation display
 g_.face([g_.bm.verts.new((PX + 0.05, y_t, z_t)) for y_t, z_t in ((-0.07, 0.40), (-0.08, 0.40), (-0.08, 0.41))], DSP, smooth=False)
-for q in (c, y_, pi, ne, di, ba, pl, co):
+for q in (c, y_, ne, di, ba, pl, co):
     clean(q.bm)
 orient([(c.bm, (0, 0, 0))], [(-0.05, 0.28, 0.84), (0.0, -0.28, 0.75), (0.35, 0.0, 0.6), (0.3, 0.28, 0.35), (0.3, 0.0, 0.1), (-0.7, 0.0, 0.75), (0.45, 0.2, -0.1), (0.45, -0.2, -0.1),
                              (-0.7, 0.35, 0.4), (-0.7, -0.35, 0.4), (0.62, 0.3, 0.3), (0.62, -0.08, 0.33), (0.62, -0.35, 0.3), (0.62, 0.3, 0.08), (0.62, -0.08, 0.2), (0.55, 0.0, 0.5), (-1.75, 0.0, 0.4), (0.4, 0.05, -0.2)], 40000)
 around = [(math.cos(k * math.pi / 4) * 1.6, math.sin(k * math.pi / 4) * 1.6 + 0.1, z) for k in range(8) for z in (-1.2, 0.2, 1.6)]
 orient([(y_.bm, (0, 0, 0))], around, 6000, (0.3, 0.2, 0.15))
-orient([(pi.bm, (0, 0, 0))], around, 6000, (0.9, 0.6, 0.9))
 for q in (ne, di, ba, pl):                                # flat parts, seen from the seat only
     orient([(q.bm, (0, 0, 0))], [(-6, 0, 0), (-6, 1, 1)], 8000, (0.1, 1.1, 1.1))
 orient([(co.bm, (0, 0, 0))], [(-0.5, 0, 0.1), (0.5, 0.0, 0.1)], 4000, (0.02, 0.025, 0.015))
 interior = finish(c, "SM_Cessna_Interior", ao=True)
 glass = finish(g_, "SM_Cessna_InstrumentGlass")
 yoke = finish(y_, "SM_Cessna_Yoke", ao=True, floor=0.45)
-pilot = finish(pi, "SM_Cessna_Pilot", ao=True, floor=0.35)
 needle, card, ball, plane, comp = finish(ne, "SM_Gauge_Needle"), finish(di, "SM_Gauge_Disc"), finish(ba, "SM_Gauge_Ball"), finish(pl, "SM_Gauge_Plane"), finish(co, "SM_Gauge_Compass")
 old = os.path.join(OUT, "SM_Gauge_Bezel.fbx")
 if os.path.exists(old):
