@@ -2694,7 +2694,7 @@ def modelplane_pebble(path):
     grey = expr(m, unreal.MaterialExpressionDesaturation, -650, 0)
     MEL.connect_material_expressions(c, "RGB", grey, "")
     MEL.connect_material_expressions(const(m, 0.6, -900, 250), "", grey, "Fraction")
-    tone = op(m, unreal.MaterialExpressionAdd, op(m, unreal.MaterialExpressionMultiply, expr(m, unreal.MaterialExpressionPerInstanceRandom, -900, 350), const(m, 1.8, -900, 450), -650, 350), const(m, 1.7, -650, 450), -450, 350)
+    tone = op(m, unreal.MaterialExpressionAdd, op(m, unreal.MaterialExpressionMultiply, expr(m, unreal.MaterialExpressionPerInstanceRandom, -900, 350), const(m, 3.5, -900, 450), -650, 350), const(m, 4.0, -650, 450), -450, 350)
     out(m, op(m, unreal.MaterialExpressionMultiply, op(m, unreal.MaterialExpressionMultiply, grey, tone, -350, 0), const(m, (1.12, 1.0, 0.82), -450, 200), -200, 0), unreal.MaterialProperty.MP_BASE_COLOR)
     out(m, sample(m, unreal.load_asset(root + "N"), None, -900, 600, normal=True), unreal.MaterialProperty.MP_NORMAL, "RGB")
     out(m, const(m, 0.85, -300, 400), unreal.MaterialProperty.MP_ROUGHNESS)
@@ -2796,7 +2796,7 @@ def import_modelplane(mats):
         EAL.save_loaded_asset(pebble)
         log(f"modelplane: pebble {[pebble.get_num_triangles(k) for k in range(pebble.get_num_lods())]} triangles")
     sme = unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem)
-    for folder, tones, variants in (("Wild_Grass_vlkhcbxia", ((0.95, 0.95, 0.60), (1.45, 1.25, 0.75)), "HG"),
+    for folder, tones, variants in (("Wild_Grass_vlkhcbxia", ((1.60, 1.45, 0.70), (2.70, 2.10, 1.05)), "HG"),
                                     ("Thatching_Grass_uddmcgbia", ((0.90, 0.85, 0.65), (1.30, 1.15, 0.80)), "CGE"),
                                     ("Dead_Leaves_rbtpO", ((0.80, 0.75, 0.70), (1.20, 1.05, 0.90)), "B")):
         tag = folder.rsplit("_", 1)[1]

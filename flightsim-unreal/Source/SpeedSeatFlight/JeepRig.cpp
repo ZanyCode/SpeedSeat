@@ -67,6 +67,8 @@ void UJeepRig::Build()
 			C->SetCastShadow(false);
 		}
 		if (!bOnWheels) C->SetRelativeLocation(FVector(0.f, 0.f, -LeanAt));
+		// the mirrored arm parts need their mirrored size from the start: the renderer keeps the winding of the first draw
+		if (i == Arm0 || i == Arm0 + 4 || i == Arm0 + 5) C->SetRelativeScale3D(FVector(1.f, -1.f, 1.f));
 		C->RegisterComponent();
 		Parts.Add(C);
 	}

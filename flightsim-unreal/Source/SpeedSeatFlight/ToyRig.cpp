@@ -4,6 +4,8 @@
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "HAL/IConsoleManager.h"
+#include "Camera/PlayerCameraManager.h"
+#include "GameFramework/PlayerController.h"
 #include "Misc/Paths.h"
 
 const FVector UToyRig::Eye(-1.f, 0.f, 5.3f);      // taped on the wing: nose, strap and propeller are in the picture
@@ -40,12 +42,12 @@ namespace
 	/** What grows and lies there: scanned plants of the island at the size a 30 cm plane meets. */
 	struct FLitter { const TCHAR* Path; float Share, Small, Big, Sink; bool bStands; };
 	const FLitter Litters[] = {
-		{ TEXT("/Game/Fab/Megascans/Plants/Wild_Grass_vlkhcbxia/Medium/vlkhcbxia_tier_2/StaticMeshes/SM_vlkhcbxia_VarH"), 0.55f, 0.40f, 0.80f, 0.4f, true },
-		{ TEXT("/Game/Fab/Megascans/Plants/Wild_Grass_vlkhcbxia/Medium/vlkhcbxia_tier_2/StaticMeshes/SM_vlkhcbxia_VarG"), 0.50f, 0.40f, 0.80f, 0.4f, true },
-		{ TEXT("/Game/Fab/Megascans/Plants/Thatching_Grass_uddmcgbia/Medium/uddmcgbia_tier_2/StaticMeshes/SM_uddmcgbia_VarC"), 0.45f, 0.35f, 0.75f, 0.4f, true },
-		{ TEXT("/Game/Fab/Megascans/Plants/Thatching_Grass_uddmcgbia/Medium/uddmcgbia_tier_2/StaticMeshes/SM_uddmcgbia_VarG"), 0.90f, 0.60f, 1.20f, -0.15f, false },
-		{ TEXT("/Game/Fab/Megascans/Plants/Thatching_Grass_uddmcgbia/Medium/uddmcgbia_tier_2/StaticMeshes/SM_uddmcgbia_VarE"), 0.90f, 0.70f, 1.40f, -0.20f, false },
-		{ TEXT("/Game/Fab/Megascans/Plants/Dead_Leaves_rbtpO/Medium/rbtpO_tier_2/StaticMeshes/SM_rbtpO_VarB"), 0.13f, 0.16f, 0.30f, 0.3f, false },
+		{ TEXT("/Game/Flight/ModelPlane/Kit/SM_Model_vlkhcbxia_H"), 0.62f, 0.25f, 0.62f, 0.4f, true },
+		{ TEXT("/Game/Flight/ModelPlane/Kit/SM_Model_vlkhcbxia_G"), 0.62f, 0.25f, 0.60f, 0.4f, true },
+		{ TEXT("/Game/Flight/ModelPlane/Kit/SM_Model_uddmcgbia_C"), 0.45f, 0.35f, 0.75f, 0.4f, true },
+		{ TEXT("/Game/Flight/ModelPlane/Kit/SM_Model_uddmcgbia_G"), 0.90f, 0.60f, 1.20f, -0.15f, false },
+		{ TEXT("/Game/Flight/ModelPlane/Kit/SM_Model_uddmcgbia_E"), 0.90f, 0.70f, 1.40f, -0.20f, false },
+		{ TEXT("/Game/Flight/ModelPlane/Kit/SM_Model_rbtpO_B"), 0.13f, 0.16f, 0.30f, 0.3f, false },
 		{ TEXT("/Game/Flight/ModelPlane/Kit/SM_Model_Pebble"), 0.40f, 0.012f, 0.036f, 0.3f, false },
 	};
 	constexpr float SitDeg = 12.2f;                       // until the tail skid touches the ground
@@ -146,7 +148,7 @@ void UToyRig::Surround(float Dt, float Speed, const TFunctionRef<FGroundSample(c
 			C->SetCastShadow(!bLow);
 			UStaticMesh* Mesh = LoadObject<UStaticMesh>(nullptr, *Path, nullptr, LOAD_NoWarn | LOAD_Quiet);
 			C->SetStaticMesh(Mesh);
-			if (Mesh && L.bStands) C->SetForcedLodModel(FMath::Min(bLow ? 3 : 2, Mesh->GetNumLODs()));
+			if (Mesh && Mesh->GetNumLODs() > 2) C->SetForcedLodModel(FMath::Min(bLow ? 3 : 2, Mesh->GetNumLODs() - 1));      // the last one is a picture card
 			C->RegisterComponent();
 			C->AddInstances(None, false, true);
 			Litter.Add(C);
@@ -215,6 +217,12 @@ void UToyRig::Animate(float Dt, const FFlightModel& M, bool bOnboard)
 	Turn(Propeller, FVector(1, 0, 0), PropAngle);
 	DiscAngle = FMath::Fmod(DiscAngle + 90.f * Dt, 360.f);      // two smeared blades, as the shutter of a camera shows them
 	Turn(PropDisc, FVector(1, 0, 0), DiscAngle);
+	// seen from the camera on the wing the shadow map is too coarse for the rubber bands a few centimetres away
+	if (const APlayerController* Player = GetWorld()->GetFirstPlayerController(); Player && Player->PlayerCameraManager)
+	{
+		const bool bOnBoard = FVector::DistSquared(Player->PlayerCameraManager->GetCameraLocation(), Parts[Airframe]->GetComponentLocation()) < FMath::Square(12.f);
+		if (Parts[Airframe]->CastShadow == bOnBoard) Parts[Airframe]->SetCastShadow(!bOnBoard);
+	}
 	const bool bFast = M.EngineRpm > 1200.f;
 	Parts[Propeller]->SetVisibility(!bFast);
 	Parts[PropDisc]->SetVisibility(bFast);

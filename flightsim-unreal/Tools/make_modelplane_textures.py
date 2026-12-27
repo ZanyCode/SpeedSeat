@@ -191,7 +191,7 @@ def main():
         x0, y0 = SKIN[name][:2]
         low[y0:y0 + (384 if name == "wing_low" else 290 if name == "stab_low" else 190), x0:x0 + (2030 if name == "wing_low" else 668 if name == "stab_low" else 1366)] = 1
 
-    a *= (1 - .08 * edge + .045 * (tone - .5) * 2)[..., None]
+    a *= (1 - .055 * edge + .045 * (tone - .5) * 2)[..., None]
     a *= (1 + .025 * N(60, 25))[..., None]
     foam = np.array([.72, .715, .68]) * (1 - .16 * edge + .05 * tone)[..., None]
     rim = gaussian_filter(chip, 2.2)                                                           # the paint ends in a step: its shadow lies on the bare foam
@@ -217,7 +217,7 @@ def main():
     r, t = np.hypot(x, y), np.arctan2(y, x)
     blade = np.exp(-(((t % math.pi) - math.pi / 2) / (.62 + .10 * r)) ** 2)
     w = np.clip(np.sin(np.clip(r * .85 + .12, 0, 1) * math.pi), 0, 1)
-    al = (.030 + .085 * blade * w) * S(1.0, .84, r) * S(.06, .20, r)
+    al = (.038 + .092 * blade * w) * S(1.0, .84, r) * S(.06, .20, r)
     tip = np.zeros((m, m, 1))
     c = np.array([.62, .17, .02]) * (1 - tip) + np.array([.80, .78, .70]) * tip
     c = c * (.88 + .12 * blade[..., None])

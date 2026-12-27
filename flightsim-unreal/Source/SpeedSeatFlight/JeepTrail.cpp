@@ -104,7 +104,9 @@ void UJeepRig::UpdateTrail(float Dt, const FJeepModel& M)
 	LastAt = T.GetLocation();
 	// put somewhere else (start, rescue, next picture): nothing connects the two places
 	if (Moved.SizeSquared() > FMath::Square(FMath::Max(300.0, 9000.0 * Dt))) { ClearTrail(); return; }
-	const FVector Vel = Moved / Dt;
+	const FVector Vel = T.TransformVectorNoScale(FVector(M.VelBody.X, M.VelBody.Y, -M.VelBody.Z)) * 100.0;
+	// drawn again without a step of the car (review pictures): no time has passed for the dust either
+	if (Moved.IsNearlyZero(0.01) && Vel.SizeSquared() > 1e4) Dt = 0.f;
 	const float Speed = float(Vel.Size()) * 0.01f;                   // m/s
 	const float Slip = FMath::Clamp(M.SlipAmount, 0.f, 1.f);
 
@@ -116,7 +118,8 @@ void UJeepRig::UpdateTrail(float Dt, const FJeepModel& M)
 		const bool bDown = M.WheelDown[W] && M.WaterDepth <= 0.f;
 		if (W >= 2) Print(W - 2, Foot, Up, bDown);
 		// what the wheel stands on: known from the last look at the ground
-		if (!bDown || GroundKind[W / 2] == 0 || Speed < 1.2f) { Travelled[W] = 0.f; continue; }
+		// in the air for a moment: the count goes on, a wheel that hops over the ground must still throw dust
+		if (!bDown || GroundKind[W / 2] == 0 || Speed < 1.2f) continue;
 		const bool bEarth = GroundKind[W / 2] == 2;
 		Travelled[W] += (Speed + Slip * 5.f) * Dt;
 		const float Every = W < 2 ? 1.7f : 0.75f;

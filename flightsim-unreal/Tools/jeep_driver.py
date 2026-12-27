@@ -122,7 +122,7 @@ def build(G):
     """returns (driver, hand, forearm, upper arm) and prints the numbers UJeepRig needs"""
     Part, MATS, Look, noiseT = G["Part"], G["MATS"], G["Look"], noise
     SW, TILT, DY, sstep = G["SW"], G["TILT"], G["DY"], G["sstep"]
-    SKIN = Look("M_JeepSkin", (.150, .070, .038), .50, dust=0)
+    SKIN = Look("M_JeepSkin", (.255, .128, .074), .50, dust=0)
     SHIRT, TROUSERS, BOOT, HAT, WEB = (G[k] for k in ("SHIRT", "TROUSERS", "BOOT", "HAT", "WEB"))
     GLOVE = Look("M_JeepParts", (.300, .165, .070), .62, dust=.2)
     HAIR = Look("M_JeepFabric", (.008, .007, .006), .95, dust=0)
