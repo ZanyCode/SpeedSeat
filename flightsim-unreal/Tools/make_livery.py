@@ -1,76 +1,401 @@
-"""Livery texture for the Cessna fuselage (side-projected UVs, see build_cessna.py)."""
+"""Paint of the Cessna: one texture set for everything that is painted (layout: cessna_shape.REGION).
+
+    python Tools/make_livery.py   ->  Tools/out/cessna/T_Cessna_Livery.png (colour), _N (normal, DirectX), _ORM (occlusion, roughness, metal)
+
+White with a navy band and a red pinstripe, registration N172SS; seams, rivets, beaded control surfaces, screws, doors and
+hatches as relief; oil and exhaust streaks, dust, insects on the leading edges and chipped paint in moderation.
+"""
+import math
 import os
-import sys
 
 import numpy as np
-from PIL import Image, ImageDraw, ImageFilter, ImageFont
+from PIL import Image, ImageDraw, ImageFont
+from scipy.ndimage import gaussian_filter
 
-W, H = 4096, 1024
-X0, X1, Z0, Z1 = -5.8, 2.35, -0.65, 1.15
+import cessna_shape as S
 
-out = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "out", "cessna", "T_Cessna_Livery.png")
-xs = np.linspace(X0, X1, W)[None, :]
-zs = np.linspace(Z1, Z0, H)[:, None]
+OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "out", "cessna")
+os.makedirs(OUT, exist_ok=True)
+N = S.TEX
+rng = np.random.default_rng(172)
+WHITE = np.array([0.90, 0.90, 0.885])
+NAVY = np.array([0.020, 0.038, 0.125])
+RED = np.array([0.52, 0.030, 0.028])
+SS = 2      # drawing in double size, for smooth edges
 
-
-def centre(x):
-    # stripe centre line: level along the cabin, sweeping up towards the tail
-    t = np.clip((-0.8 - x) / 4.6, 0, 1)
-    return -0.02 + 0.36 * t ** 1.4
-
-
-c = centre(xs)
-img = np.ones((H, W, 3)) * np.array([0.93, 0.93, 0.92])
-blue = np.array([0.04, 0.11, 0.33])
-red = np.array([0.62, 0.07, 0.06])
-band = np.abs(zs - c) < (0.075 - 0.02 * np.clip((-1 - xs) / 4.5, 0, 1))
-pin = np.abs(zs - (c + 0.115)) < 0.016
-nose_fade = xs < 2.05
-img[band & nose_fade] = blue
-img[pin & nose_fade & (xs < 1.7)] = red
-# subtle panel lines every ~0.9 m
-for px in np.arange(-5.2, 2.0, 0.92):
-    col = int((px - X0) / (X1 - X0) * W)
-    img[:, col:col + 1] *= 0.93
-# light weathering: exhaust soot streak along the lower right cowling and a little grime low on the belly
-soot = np.exp(-((zs + 0.42) / 0.07) ** 2) * np.clip((1.45 - xs) / 1.6, 0, 1) * np.clip((xs + 0.6) / 0.6, 0, 1)
-grime = np.clip((-0.25 - zs) / 0.35, 0, 1) * 0.08
-# the belly picks up green-yellow bounce light from the ground: tint it slightly blue so it reads white-grey
-belly = np.clip((-0.15 - zs) / 0.35, 0, 1)
-img = img * (1 - belly[..., None] * np.array([0.10, 0.07, -0.12]))
-base = Image.fromarray((np.clip(img * (1 - 0.36 * soot[..., None] - 2.0 * grime[..., None]), 0, 1) * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(1.2))
+col = np.ones((N, N, 3), np.float32) * WHITE.astype(np.float32)
+hgt = np.zeros((N, N), np.float32)       # relief in mm
+rough = np.full((N, N), 0.30, np.float32)
+metal = np.zeros((N, N), np.float32)
+occ = np.ones((N, N), np.float32)
 
 
-def px(x, z):
-    return int((x - X0) / (X1 - X0) * W), int((Z1 - z) / (Z1 - Z0) * H)
+def noise(h, w, scale, seed, stretch=(1, 1)):
+    r = np.random.default_rng(seed)
+    a = gaussian_filter(r.standard_normal((h, w)).astype(np.float32), (scale * stretch[0], scale * stretch[1]), mode="wrap")
+    return a / (a.std() + 1e-9)
 
 
-def side_image(mirror_text):
-    """One fuselage side: door outline, handle, step, registration (graphics Cessna close-up: plain plastic)."""
-    im = base.copy()
-    d = ImageDraw.Draw(im)
-    seam = (118, 120, 122)
-    d.rounded_rectangle([px(-0.55, 0.98), px(0.55, -0.42)], radius=22, outline=seam, width=3)      # door
-    d.rounded_rectangle([px(-1.75, 0.98), px(-0.65, -0.30)], radius=22, outline=seam, width=3)     # rear door / baggage
-    d.rectangle([px(0.22, 0.22), px(0.38, 0.17)], fill=(150, 152, 156))                            # handle recess
-    for x in np.arange(-5.0, 1.9, 0.115):                                                          # rivet rows
-        for zz in (-0.40, 0.98):
-            cx, cy = px(x, zz)
-            d.ellipse([cx - 3, cy - 3, cx + 3, cy + 3], fill=(176, 178, 181))
-    txt = Image.new("RGBA", (900, 160), (0, 0, 0, 0))
-    font = ImageFont.truetype("C:/Windows/Fonts/arialbd.ttf", 130)
-    ImageDraw.Draw(txt).text((10, 5), "N172SS", font=font, fill=(20, 32, 70, 255))
-    if mirror_text:
-        txt = txt.transpose(Image.FLIP_LEFT_RIGHT)
-    x0, y0 = px(-3.9, 0.06)
-    im.paste(txt, (x0, y0), txt)
-    return im
+class R:
+    """one region, drawn in metres"""
+
+    def __init__(self, name):
+        self.c, self.r, self.w, self.h = S.REGION[name]
+        self.l, self.rr, self.t, self.b = S.FRAME[name]
+        self.name = name
+        self.px = self.w / abs(self.rr - self.l)      # pixels per metre
+        a = self.l + (np.arange(self.w) + 0.5) / self.w * (self.rr - self.l)
+        b = self.t + (np.arange(self.h) + 0.5) / self.h * (self.b - self.t)
+        self.A, self.B = np.meshgrid(a.astype(np.float32), b.astype(np.float32))
+        s = (slice(self.r, self.r + self.h), slice(self.c, self.c + self.w))
+        self.col, self.hgt, self.rough, self.metal, self.occ = col[s], hgt[s], rough[s], metal[s], occ[s]
+        self.dirt = np.zeros((self.h, self.w), np.float32)
+        self.chip = np.zeros((self.h, self.w), np.float32)
+
+    def p(self, a, b):
+        return ((a - self.l) / (self.rr - self.l) * self.w * SS, (b - self.t) / (self.b - self.t) * self.h * SS)
+
+    def mask(self, fn):
+        im = Image.new("L", (self.w * SS, self.h * SS), 0)
+        fn(ImageDraw.Draw(im))
+        return np.asarray(im.resize((self.w, self.h), Image.BOX), np.float32) / 255
+
+    def paint(self, m, colour):
+        self.col[:] = self.col * (1 - m[..., None]) + np.asarray(colour, np.float32) * m[..., None]
+
+    def seam(self, pts, width=0.004, depth=0.9, closed=False):
+        """gap between two skins"""
+        q = [self.p(*p) for p in pts] + ([self.p(*pts[0])] if closed else [])
+        m = self.mask(lambda d: d.line(q, fill=255, width=max(2, round(width * self.px * SS)), joint="curve"))
+        self.hgt -= m * depth
+        self.occ *= 1 - 0.55 * m
+        self.paint(m * 0.62, (0.16, 0.16, 0.165))
+        self.dirt += gaussian_filter(m, 3) * 0.8
+
+    def lap(self, pts, width=0.016, depth=0.35):
+        """overlapping skins: a small step, no dark gap"""
+        q = [self.p(*p) for p in pts]
+        m = self.mask(lambda d: d.line(q, fill=255, width=max(2, round(width * self.px * SS))))
+        self.hgt += gaussian_filter(m, 0.8) * depth
+        self.occ *= 1 - 0.10 * gaussian_filter(m, 1.5)
+        self.dirt += gaussian_filter(m, 2.5) * 0.35
+
+    def rivets(self, pts, pitch=0.028, r=0.0030, high=0.55, screw=False):
+        at = []
+        for (a0, b0), (a1, b1) in zip(pts, pts[1:]):
+            ln = math.hypot(a1 - a0, b1 - b0)
+            n = max(1, int(ln / pitch))
+            at += [(a0 + (a1 - a0) * k / n, b0 + (b1 - b0) * k / n) for k in range(n)]
+        rr = max(r * self.px, 1.0) * SS
+
+        def fn(d):
+            for a, b in at:
+                x, y = self.p(a, b)
+                d.ellipse([x - rr, y - rr, x + rr, y + rr], fill=255)
+        m = self.mask(fn)
+        if screw:
+            self.hgt -= m * 0.35
+            self.metal[:] = np.maximum(self.metal, m * 0.7)
+            self.paint(m * 0.7, (0.42, 0.42, 0.43))
+        else:
+            self.hgt += gaussian_filter(m, 0.6) * high
+            self.paint(m * 0.10, (0.5, 0.5, 0.5))
+        self.occ *= 1 - 0.25 * np.clip(gaussian_filter(m, 1.6) * 1.6 - m, 0, 1)
+        self.dirt += gaussian_filter(m, 2.0) * 0.30
+
+    def poly(self, pts):
+        return self.mask(lambda d: d.polygon([self.p(*p) for p in pts], fill=255))
+
+    def text(self, s, a, b, high, colour, font="arialbd.ttf"):
+        """text whose lower left corner as seen is at (a, b), letters `high` metres high"""
+        f = ImageFont.truetype(font, int(high * self.h / abs(self.b - self.t) * SS / 0.72))
+        x, y = self.p(a, b)
+        self.paint(self.mask(lambda d: d.text((x, y), s, fill=255, font=f, anchor="ls")), colour)
+
+    def weather(self, seed, amount=1.0, along=0):
+        """dust in the corners, faint streaks along the air flow, uneven gloss"""
+        h, w = self.h, self.w
+        st = (0.12, 5.0) if along == 0 else (5.0, 0.12)
+        big = noise(h, w, 60, seed)
+        fine = noise(h, w, 6, seed + 1, st)
+        streaks = gaussian_filter(self.dirt, (0.8, 26) if along == 0 else (26, 0.8)) * 2.2
+        d = np.clip(self.dirt * 0.55 + streaks * np.clip(0.5 + 0.5 * fine, 0, 1.5) + 0.035 * np.clip(big + fine * 0.7, 0, 3), 0, 1) * amount
+        self.col *= (1 - d[..., None] * np.array([0.42, 0.47, 0.56], np.float32))
+        self.rough += 0.035 * big + 0.02 * fine + d * 0.35
+        c = np.clip(self.chip, 0, 1)
+        self.paint(c, (0.56, 0.57, 0.58))
+        self.metal[:] = np.maximum(self.metal, c * 0.85)
+        self.hgt -= c * 0.25
 
 
-left, right = side_image(True), side_image(False)
-im = Image.new("RGB", (W * 2, H))
-im.paste(left, (0, 0))
-im.paste(right.transpose(Image.FLIP_LEFT_RIGHT), (W, 0))
-os.makedirs(os.path.dirname(out), exist_ok=True)
-im.save(out)
-print(out)
+def chips(r, where, seed, dens=0.5):
+    """chipped paint where `where` is high"""
+    n = noise(r.h, r.w, 1.3, seed) + 0.8 * noise(r.h, r.w, 5, seed + 1)
+    r.chip += ((n > 4.6 - 1.9 * dens * where) & (where > 0.05)).astype(np.float32)
+
+
+def band_z(x):
+    """middle of the navy band and its half height along the fuselage"""
+    t = np.clip((2.3 - x) / 8.0, 0, 1)
+    z = -0.09 + 0.43 * t ** 1.55
+    return z, 0.105 * (1 - 0.62 * t)
+
+
+def side(name):
+    r = R(name)
+    x, z = r.A, r.B
+    zc, hw = band_z(x)
+    aa = 1.2 / r.px
+    step = lambda v: np.clip(v / aa + 0.5, 0, 1)       # noqa: E731
+    sweep = 2.02 - (z - zc) * 1.6                        # slanted front end
+    r.paint(step(hw - np.abs(z - zc)) * step(sweep - x), NAVY)
+    r.paint(step(0.0165 - np.abs(z - zc - hw - 0.040)) * step(sweep + 0.03 - x), RED)
+    r.paint(step(0.0165 - np.abs(z - zc + hw + 0.040)) * step(sweep - 0.05 - x) * step(x + 1.2), RED * 0.0 + NAVY)
+    # cowling: split line, firewall seam, quarter turn fasteners
+    r.seam([(2.24, -0.035), (1.30, -0.035)], 0.005, 1.1)
+    r.seam([(1.30, 0.62), (1.30, -0.60)], 0.007, 1.3)
+    r.rivets([(2.12, 0.0), (1.36, 0.0)], 0.125, 0.0075, screw=True)
+    r.rivets([(1.335, 0.55), (1.335, -0.52)], 0.115, 0.0075, screw=True)
+    r.seam([(2.13, 0.45), (2.13, -0.5)], 0.004, 0.8)
+    # skins: frames with a double row of rivets, stringers with a single one
+    for fx in (0.86, -1.02, -1.62, -2.08, -2.75, -3.45, -4.15, -4.80, -5.30):
+        w, top, bot, *_ = S.section(fx)
+        r.lap([(fx, top), (fx, bot)])
+        for dx in (-0.012, 0.012):
+            r.rivets([(fx + dx, top), (fx + dx, bot)])
+    for f in (0.30, 0.72):
+        pts = [(xx, S.section(xx)[2] + (S.section(xx)[1] - S.section(xx)[2]) * f) for xx in np.linspace(-2.08, -5.4, 24)]
+        r.rivets(pts, 0.032)
+    r.lap([(0.84, -0.475), (-1.02, -0.465), (-2.08, -0.33)])
+    r.rivets([(1.26, -0.475), (0.84, -0.475), (-1.02, -0.462), (-2.08, -0.325)], 0.028)
+    r.rivets([(1.26, 0.44), (0.86, 0.44)], 0.028)
+    r.rivets([(-0.47, 0.445), (-1.38, 0.445), (-2.05, 0.43)], 0.028)
+    r.rivets([(0.45, 0.965), (-1.10, 0.955)], 0.028)
+    r.seam(S.rounded(S.DOOR, 0.06), 0.006, 1.6, closed=True)
+    # door handle recess, lock, hinges
+    hx = -0.27
+    m = r.poly(S.rounded([(hx - 0.075, 0.205), (hx + 0.075, 0.205), (hx + 0.075, 0.150), (hx - 0.075, 0.150)], 0.02))
+    r.hgt -= gaussian_filter(m, 1.0) * 1.8
+    r.paint(m * 0.30, (0.15, 0.15, 0.15))
+    for hz in (0.33, -0.20):
+        m = r.poly([(0.815, hz + 0.035), (0.785, hz + 0.035), (0.785, hz - 0.035), (0.815, hz - 0.035)])
+        r.hgt += gaussian_filter(m, 0.8) * 1.4
+    if name == "left":
+        r.seam(S.rounded([(-1.10, 0.33), (-1.55, 0.33), (-1.55, -0.18), (-1.10, -0.18)], 0.05), 0.005, 1.4, closed=True)     # baggage door
+        r.rivets([(1.00, -0.18), (1.01, -0.18)], 0.01, 0.010, screw=True)                                                      # static port
+    # cooling air outlet edge and the soot of the exhaust below it
+    soot = np.exp(-((z + 0.53) / 0.07) ** 2) * np.clip((1.25 - x) / 0.25, 0, 1) * np.clip((x + 1.9) / 2.6, 0, 1)
+    r.dirt += soot * (0.45 if name == "right" else 0.15)
+    oil = np.exp(-((z + 0.30) / 0.10) ** 2) * np.clip((1.31 - x) / 0.05, 0, 1) * np.clip((x + 0.2) / 1.5, 0, 1)
+    r.dirt += oil * 0.22 * np.clip(noise(r.h, r.w, 4, 31, (0.35, 8)), 0, 2)
+    # spray from the wheels low on the rear fuselage
+    r.dirt += np.clip((-0.18 - z) / 0.45, 0, 1) * np.clip((-0.4 - x) / 0.5, 0, 1) * 0.15 * np.clip(0.7 + 0.5 * noise(r.h, r.w, 3, 33), 0, 2)
+    left_edge = -2.28 if name == "left" else -3.55
+    _z, _h = band_z(np.float32(-3.2))
+    r.text("N172SS", left_edge, float(_z + _h) + 0.085, 0.150, NAVY)
+    r.text("Skyhawk", 0.36 if name == "left" else -0.30, 0.315, 0.052, NAVY, "georgiai.ttf")
+    r.text("100LL / 100 MIN. GRADE AVIATION GASOLINE", 0.33 if name == "left" else -0.32, 0.985, 0.010, (0.1, 0.1, 0.1), "arial.ttf")
+    chips(r, np.clip((x - 1.9) / 0.4, 0, 1) * 0.8 + np.exp(-((x - 1.30) / 0.03) ** 2) * 0.7 + np.exp(-((x - 0.78) / 0.04) ** 2) * np.exp(-((z + 0.3) / 0.15) ** 2), 40 + len(name))
+    r.weather(50 + len(name))
+
+
+def top():
+    r = R("top")
+    x, y = r.A, r.B
+    r.seam([(1.30, 0.62), (1.30, -0.62)], 0.007, 1.3)
+    r.seam([(2.13, 0.6), (2.13, -0.6)], 0.004, 0.8)
+    r.rivets([(1.335, 0.5), (1.335, -0.5)], 0.115, 0.0075, screw=True)
+    r.seam(S.rounded([(1.86, -0.12), (1.66, -0.12), (1.66, -0.32), (1.86, -0.32)], 0.025), 0.005, 1.2, closed=True)      # oil filler door
+    r.rivets([(1.70, -0.15), (1.83, -0.15)], 0.13, 0.008, screw=True)
+    for yy in (0.17, -0.37):
+        r.rivets([(2.08, yy), (1.36, yy)], 0.030)
+    for fx in (1.13, -2.08, -2.75, -3.45, -4.15, -4.80):
+        r.lap([(fx, 0.6), (fx, -0.6)])
+        for dx in (-0.012, 0.012):
+            r.rivets([(fx + dx, 0.6), (fx + dx, -0.6)])
+    r.rivets([(0.45, 0.0), (-1.05, 0.0)], 0.03)
+    for fx in (0.1, -0.35, -0.8):
+        r.rivets([(fx, 0.55), (fx, -0.55)], 0.03)
+    chips(r, np.clip((x - 1.95) / 0.35, 0, 1) * 0.8, 60)
+    r.dirt += np.clip((x - 1.1) / 1.2, 0, 1) * 0.05
+    r.weather(61, 0.8)
+
+
+def bottom():
+    r = R("bottom")
+    x, y = r.A, r.B
+    for fx in (1.30, 0.86, 0.1, -0.45, -1.02, -1.62, -2.08, -2.75, -3.45, -4.15, -4.80):
+        r.lap([(fx, 0.6), (fx, -0.6)])
+        r.rivets([(fx, 0.6), (fx, -0.6)], 0.03)
+    for yy in (0.3, 0.0, -0.3):
+        r.rivets([(1.25, yy), (-2.0, yy)], 0.03)
+    soot = np.exp(-((y + 0.20) / (0.06 + 0.03 * np.clip(1.4 - x, 0, 4))) ** 2) * np.clip((1.35 - x) / 0.1, 0, 1) * np.clip((x + 2.6) / 3.2, 0, 1)
+    r.dirt += soot * 1.2
+    r.dirt += 0.12 * np.clip(noise(r.h, r.w, 5, 70, (0.4, 7)), 0, 2) * np.clip((1.3 - x), 0, 1)
+    r.col *= np.array([0.93, 0.94, 0.97], np.float32)
+    r.weather(71, 1.1)
+
+
+def wing(name):
+    """a = span, b = x (forward up). Both wings use the same picture."""
+    r = R(name)
+    y, x = r.A, r.B
+    t = np.clip((y - 2.55) / 2.95, 0, 1)
+    le, ch = 0.62 - 0.05 * t, 1.63 - 0.51 * t
+    fx = (le - x) / ch
+    L = lambda yy, f: (yy, S.wing_station(yy)[0] - f * S.wing_station(yy)[1])      # noqa: E731
+    upper = name == "wingtop"
+    # ribs, spars, skin joints
+    for yy in np.arange(0.55, 5.4, 0.305):
+        r.rivets([L(yy, 0.05), L(yy, 0.73)], 0.032, 0.0030, 0.5)
+    for f in (0.045, 0.27, 0.62, 0.72):
+        r.rivets([L(0.42, f), L(2.55, f), L(5.45, f)], 0.030, 0.0030, 0.5)
+    for f in (0.285,):
+        r.lap([L(0.42, f), L(2.55, f), L(5.45, f)])
+    for yy in (0.62, 2.55, 3.15, 4.4):
+        r.lap([L(yy, 0.0), L(yy, 0.735)])
+    r.seam([L(0.60, 0.74), L(2.55, 0.74), L(5.2, 0.74)], 0.008, 1.4)
+    r.seam([L(5.2, 0.0), L(5.2, 1.0)], 0.005, 0.9)
+    r.rivets([L(5.225, 0.02), L(5.225, 0.98)], 0.05, 0.004, screw=True)
+    # beaded skins of flaps and ailerons
+    bead = np.exp(-(((y / 0.076) % 1.0 - 0.5) / 0.16) ** 2)
+    zone = np.clip((fx - 0.775) / 0.012, 0, 1) * np.clip((0.985 - fx) / 0.012, 0, 1) * ((y > 0.66) & (y < 5.16))
+    zone = zone * np.clip(np.abs(y - 3.15) / 0.02 - 1.5, 0, 1)
+    r.hgt += bead * zone * 2.6
+    r.occ *= 1 - 0.10 * (1 - bead) * zone
+    # tip colours
+    aa = 1.3 / r.px
+    step = lambda v: np.clip(v / aa + 0.5, 0, 1)       # noqa: E731
+    r.paint(step(y - 5.20), NAVY)
+    r.paint(step(0.018 - np.abs(y - 5.155)), RED)
+    if upper:
+        # fuel filler: cap in a recessed ring, placard
+        c = L(1.75, 0.22)
+        d = np.hypot(y - c[0], x - c[1])
+        ring_ = np.clip(1.5 - np.abs(d - 0.052) * r.px, 0, 1)
+        r.hgt -= ring_ * 1.2
+        r.paint(np.clip((0.046 - d) * r.px, 0, 1) * 0.9, (0.50, 0.51, 0.52))
+        r.metal[:] = np.maximum(r.metal, np.clip((0.046 - d) * r.px, 0, 1) * 0.8)
+        r.paint(np.clip(1 - np.abs(d - 0.075) * r.px / 2.0, 0, 1), RED)
+        r.dirt += np.clip(1 - d / 0.2, 0, 1) * 0.25
+        r.text("AVGAS 100LL", 1.87, c[1] - 0.012, 0.022, (0.12, 0.12, 0.12))
+    else:
+        for yy in (0.95, 1.75, 2.35, 3.45, 4.25, 4.95):          # inspection covers
+            c = L(yy, 0.47)
+            d = np.hypot(y - c[0], x - c[1])
+            r.hgt += np.clip((0.062 - d) * r.px, 0, 1) * 0.6
+            r.occ *= 1 - 0.3 * np.clip(1.5 - np.abs(d - 0.062) * r.px, 0, 1)
+            r.dirt += np.clip(1 - np.abs(d - 0.062) / 0.015, 0, 1) * 0.3
+        r.col *= np.array([0.93, 0.945, 0.975], np.float32)
+    # insects and wear on the leading edge
+    edge = np.clip(1 - fx / 0.045, 0, 1) * (fx > -0.02)
+    bugs = (noise(r.h, r.w, 0.9, 80) > 3.05) & (edge > 0.05)
+    r.paint(gaussian_filter(bugs.astype(np.float32), 0.6) * 0.75, (0.17, 0.15, 0.09))
+    chips(r, edge * 0.75, 82)
+    r.dirt += np.clip((fx - 0.55) / 0.5, 0, 1) * 0.06
+    r.weather(84 + upper, 0.85, along=1)
+
+
+def fin():
+    r = R("fin")
+    x, z = r.A, r.B
+    xh = lambda zz: -5.161 - (zz - 0.36) / 1.25 * 0.323                  # noqa: E731  hinge line
+    le = lambda zz: -4.20 - (zz - 0.36) / 1.25 * 0.85                    # noqa: E731
+    # slanted bands that continue the fuselage band
+    s = z - 0.98 + (x + 4.9) * 0.55
+    aa = 1.3 / r.px
+    step = lambda v: np.clip(v / aa + 0.5, 0, 1)       # noqa: E731
+    r.paint(step(0.115 - np.abs(s)), NAVY)
+    r.paint(step(0.017 - np.abs(s - 0.158)), RED)
+    r.paint(step(0.017 - np.abs(s + 0.158)), NAVY)
+    r.seam([(xh(0.36), 0.36), (xh(1.61), 1.61)], 0.008, 1.4)
+    for f in (0.06, 0.45, 0.93):
+        r.rivets([(le(zz) + (xh(zz) - le(zz)) * f, zz) for zz in (0.40, 1.55)], 0.03)
+    for zz in (0.55, 0.85, 1.15, 1.45):
+        r.rivets([(le(zz) - 0.03, zz), (xh(zz) + 0.04, zz)], 0.03)
+    bead = np.exp(-(((z / 0.076) % 1.0 - 0.5) / 0.16) ** 2)
+    d = xh(z) - x
+    zone = np.clip((d - 0.05) * 60, 0, 1) * np.clip((x + 5.70 - 0.12 * np.clip((1.61 - z) / 1.25, 0, 1)) * 60, 0, 1) * ((z > 0.42) & (z < 1.52))
+    r.hgt += bead * zone * 2.6
+    r.occ *= 1 - 0.10 * (1 - bead) * zone
+    r.seam([(-4.9, 1.555), (-5.8, 1.555)], 0.004, 0.7)
+    chips(r, np.clip(1 - (le(z) - x) / 0.03, 0, 1) * (le(z) > x) * 0.7, 90)
+    r.weather(91, 0.8)
+
+
+def stab(name):
+    r = R(name)
+    y, x = r.A, r.B
+    le = lambda yy: -4.55 - (yy - 0.08) / 1.64 * 0.40                    # noqa: E731
+    ch = lambda yy: 1.30 - (yy - 0.08) / 1.64 * 0.50                     # noqa: E731
+    pt = lambda yy, f: (yy, le(yy) - f * ch(yy))                          # noqa: E731
+    f = (le(y) - x) / ch(y)
+    for yy in np.arange(0.2, 1.7, 0.29):
+        r.rivets([pt(yy, 0.04), pt(yy, 0.57)], 0.03)
+    for ff in (0.05, 0.35, 0.56):
+        r.rivets([pt(0.1, ff), pt(1.68, ff)], 0.03)
+    r.seam([pt(0.08, 0.60), pt(1.72, 0.60)], 0.008, 1.4)
+    bead = np.exp(-(((y / 0.076) % 1.0 - 0.5) / 0.16) ** 2)
+    zone = np.clip((f - 0.65) * 40, 0, 1) * np.clip((0.975 - f) * 50, 0, 1) * ((y > 0.2) & (y < 1.62))
+    r.hgt += bead * zone * 2.6
+    r.occ *= 1 - 0.10 * (1 - bead) * zone
+    r.seam([pt(0.30, 0.86), pt(0.95, 0.86)], 0.005, 1.2)                  # trim tab
+    r.paint(np.clip((y - 1.60) * r.px, 0, 1), NAVY)
+    if name == "stabbot":
+        r.col *= np.array([0.93, 0.945, 0.975], np.float32)
+    chips(r, np.clip(1 - f / 0.04, 0, 1) * (f > -0.02) * 0.7, 95)
+    r.weather(96 + len(name), 0.9, along=1)
+
+
+def small():
+    r = R("front")
+    r.dirt += 0.1
+    chips(r, np.full((r.h, r.w), 0.45, np.float32), 100)
+    r.weather(101, 0.8)
+    r = R("pant")
+    x, z = r.A, r.B
+    aa = 1.3 / r.px
+    r.paint(np.clip((0.028 - np.abs(z - 0.02 - x * 0.06)) / aa + 0.5, 0, 1), NAVY)
+    r.paint(np.clip((0.008 - np.abs(z - 0.068 - x * 0.06)) / aa + 0.5, 0, 1), RED)
+    r.seam([(-0.02, 0.3), (-0.02, -0.26)], 0.005, 0.9)
+    r.rivets([(0.02, 0.25), (0.02, -0.2)], 0.08, 0.006, screw=True)
+    r.dirt += np.clip((-0.02 - z) / 0.2, 0, 1) * 0.55 * np.clip(0.8 + 0.5 * noise(r.h, r.w, 3, 110), 0, 2)
+    chips(r, np.clip((x - 0.25) / 0.15, 0, 1), 111)
+    r.weather(112)
+    r = R("strut")
+    r.dirt += 0.08
+    r.rivets([(0.08, 0.05), (0.08, -0.06)], 0.05, 0.006, screw=True)
+    r.weather(113, 0.8)
+    R("white").weather(114, 0.7)
+    r = R("spinner")
+    r.rivets([(0.02, 0.10), (0.98, 0.10)], 0.0625, 0.008, screw=True)
+    r.paint((np.abs(r.B - 0.42) < 0.05).astype(np.float32), NAVY)
+    r.weather(115, 0.6)
+    r = R("navy")
+    r.paint(np.ones((r.h, r.w), np.float32), NAVY)
+
+
+side("left")
+side("right")
+top()
+bottom()
+wing("wingtop")
+wing("wingbot")
+fin()
+stab("stabtop")
+stab("stabbot")
+small()
+
+# colours are linear here
+srgb = np.where(col <= 0.0031308, col * 12.92, 1.055 * np.clip(col, 1e-6, 1) ** (1 / 2.4) - 0.055)
+Image.fromarray((np.clip(srgb, 0, 1) * 255 + 0.5).astype(np.uint8)).save(os.path.join(OUT, "T_Cessna_Livery.png"))
+# slope: mm per pixel (2 mm), strengthened so that rivets still show from a few metres
+k = 0.42
+dx = (np.roll(hgt, -1, 1) - np.roll(hgt, 1, 1)) * k
+dy = (np.roll(hgt, -1, 0) - np.roll(hgt, 1, 0)) * k
+n = np.stack([-dx, -dy, np.ones_like(dx)], -1)
+n /= np.linalg.norm(n, axis=-1, keepdims=True)
+Image.fromarray((n * 127.5 + 127.5 + 0.5).astype(np.uint8)).save(os.path.join(OUT, "T_Cessna_Livery_N.png"))
+orm = np.stack([occ, np.clip(rough, 0.12, 0.9), np.clip(metal, 0, 1)], -1)
+Image.fromarray((np.clip(orm, 0, 1) * 255).astype(np.uint8)).resize((2048, 2048), Image.BOX).save(os.path.join(OUT, "T_Cessna_Livery_ORM.png"))
+print("LIVERY_DONE")

@@ -1,11 +1,15 @@
-"""Builds the Cessna 172 model in Blender and exports one FBX per moving part.
+"""Builds the Cessna 172 (outside) in Blender and exports one FBX per moving part.
 
-Run:  blender -b -P Tools/build_cessna.py -- <out_dir>
+Run:  python Tools/make_livery.py, then  blender -b -P Tools/build_cessna.py -- [out_dir]
 
-Units: metres. Axes: +X forward, +Y left, +Z up (Unreal flips Y on FBX import, so +Y here
-ends up on the left wing there too). Origin = centre of gravity (same as the flight model).
-Each moving part has its origin on its hinge line; parts.json lists the hinge positions so the
-game can attach them (cm, Unreal axes).
+Units: metres. Axes: +X forward, +Y left, +Z up (Unreal flips Y on FBX import, so +Y here ends up on the left wing there
+too). Origin = centre of gravity (same as the flight model). The shape itself (sections, windows, paint layout) is in
+cessna_shape.py; the cabin comes from build_cockpit.py. Each moving part has its origin on its hinge line; parts.json lists
+the hinge positions (cm, Unreal axes) that CessnaPawn.cpp and places.py use.
+
+Windows are cut with booleans and get a frame that reaches into the cabin, so nothing can be seen between skin and lining.
+Materials: M_Livery (painted, one texture), M_Parts (everything small; its colour is the vertex colour), M_Metal, M_Glass,
+the lamps and M_PropDisc. Vertex colour on M_Livery = ambient occlusion.
 """
 import json
 import math
@@ -14,664 +18,816 @@ import sys
 
 import bmesh
 import bpy
-from mathutils import Vector
+from mathutils import Matrix, Vector
+from mathutils.bvhtree import BVHTree
 
-OUT = sys.argv[sys.argv.index("--") + 1] if "--" in sys.argv else os.path.join(os.path.dirname(__file__), "out", "cessna")
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import cessna_shape as S  # noqa: E402
+from cessna_mesh import Mesh, boolean, ellipse, loops_of, orient, prism, prism_x, raw, thin  # noqa: E402
+
+args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+OUT = args[0] if args and not args[0].startswith("-") else os.path.join(HERE, "out", "cessna")
 os.makedirs(OUT, exist_ok=True)
+bpy.ops.wm.read_factory_settings(use_empty=True)
 
-for o in list(bpy.data.objects):
-    bpy.data.objects.remove(o, do_unlink=True)
-for m in list(bpy.data.meshes):
-    bpy.data.meshes.remove(m)
-
-MATS = {}
+SLOTS = ["M_Livery", "M_Parts", "M_Metal", "M_Glass", "M_NavRed", "M_NavGreen", "M_NavWhite", "M_Beacon", "M_Strobe", "M_Prop", "M_PropDisc"]
+LIVERY, PARTS, METAL, GLASS, NAVRED, NAVGREEN, NAVWHITE, BEACON, STROBE, PROP, DISC = range(len(SLOTS))
+BLACK, DARK, GREY, RUBBER = (0.012, 0.012, 0.013), (0.03, 0.03, 0.032), (0.22, 0.22, 0.23), (0.018, 0.018, 0.018)
+HINGE = S.HINGE_FRAC
 
 
-def mat(name, color, rough=0.4, metal=0.0, alpha=1.0):
-    if name in MATS:
-        return MATS[name]
+def material(name):
     m = bpy.data.materials.new(name)
     m.use_nodes = True
-    b = m.node_tree.nodes.get("Principled BSDF")
-    b.inputs["Base Color"].default_value = (*color, 1)
-    b.inputs["Roughness"].default_value = rough
-    b.inputs["Metallic"].default_value = metal
-    b.inputs["Alpha"].default_value = alpha
-    MATS[name] = m
+    nt = m.node_tree
+    b = next(n for n in nt.nodes if n.type == "BSDF_PRINCIPLED")
+    vc = nt.nodes.new("ShaderNodeVertexColor")
+    vc.layer_name = "Col"
+    if name == "M_Livery":
+        def img(suffix, data):
+            t = nt.nodes.new("ShaderNodeTexImage")
+            t.image = bpy.data.images.load(os.path.join(OUT, f"T_Cessna_Livery{suffix}.png"))
+            if data:
+                t.image.colorspace_settings.name = "Non-Color"
+            return t
+        mix = nt.nodes.new("ShaderNodeMix")
+        mix.data_type, mix.blend_type = "RGBA", "MULTIPLY"
+        mix.inputs[0].default_value = 1.0
+        nt.links.new(img("", False).outputs[0], mix.inputs[6])
+        nt.links.new(vc.outputs[0], mix.inputs[7])
+        nt.links.new(mix.outputs[2], b.inputs["Base Color"])
+        sep = nt.nodes.new("ShaderNodeSeparateColor")
+        nt.links.new(img("_ORM", True).outputs[0], sep.inputs[0])
+        nt.links.new(sep.outputs[1], b.inputs["Roughness"])
+        nt.links.new(sep.outputs[2], b.inputs["Metallic"])
+        bump = nt.nodes.new("ShaderNodeNormalMap")
+        flip = nt.nodes.new("ShaderNodeRGBCurve")        # DirectX normal map: green upside down
+        c = flip.mapping.curves[1]
+        c.points[0].location, c.points[1].location = (0, 1), (1, 0)
+        flip.mapping.update()
+        nt.links.new(img("_N", True).outputs[0], flip.inputs[1])
+        nt.links.new(flip.outputs[0], bump.inputs["Color"])
+        nt.links.new(bump.outputs[0], b.inputs["Normal"])
+        b.inputs["Coat Weight"].default_value = 0.6
+    elif name in ("M_Parts", "M_Prop"):
+        nt.links.new(vc.outputs[0], b.inputs["Base Color"])
+        b.inputs["Roughness"].default_value = 0.5
+    elif name == "M_Glass":
+        b.inputs["Base Color"].default_value = (0.02, 0.03, 0.03, 1)
+        b.inputs["Roughness"].default_value = 0.03
+        b.inputs["Alpha"].default_value = 0.25
+    elif name == "M_PropDisc":
+        b.inputs["Alpha"].default_value = 0.1
+    else:
+        c = {"M_Metal": (0.62, 0.62, 0.64), "M_NavRed": (0.9, 0.05, 0.03), "M_NavGreen": (0.05, 0.9, 0.2), "M_Beacon": (0.6, 0.04, 0.02)}.get(name, (0.95, 0.95, 0.9))
+        b.inputs["Base Color"].default_value = (*c, 1)
+        b.inputs["Metallic"].default_value = 1.0 if name == "M_Metal" else 0.0
+        b.inputs["Roughness"].default_value = 0.3
     return m
 
 
-M_PAINT = mat("M_Paint", (0.86, 0.86, 0.84), 0.28)
-M_LIVERY = mat("M_Livery", (0.86, 0.86, 0.84), 0.25)
-_liv = os.path.join(OUT, "T_Cessna_Livery.png")
-if os.path.exists(_liv):
-    _nt = M_LIVERY.node_tree
-    _tex = _nt.nodes.new("ShaderNodeTexImage")
-    _tex.image = bpy.data.images.load(_liv)
-    _nt.links.new(_tex.outputs["Color"], _nt.nodes["Principled BSDF"].inputs["Base Color"])
-M_STRIPE = mat("M_Stripe", (0.05, 0.12, 0.35), 0.3)
-M_STRIPE2 = mat("M_StripeRed", (0.55, 0.06, 0.05), 0.3)
-M_GLASS = mat("M_Glass", (0.05, 0.07, 0.08), 0.05, 0.0, 0.25)
-M_TIRE = mat("M_Tire", (0.03, 0.03, 0.03), 0.8)
-M_METAL = mat("M_Metal", (0.6, 0.6, 0.62), 0.35, 1.0)
-M_INTERIOR = mat("M_Interior", (0.18, 0.17, 0.16), 0.8)
-M_PANEL = mat("M_Panel", (0.04, 0.04, 0.045), 0.5)
-M_PROP = mat("M_Prop", (0.06, 0.06, 0.06), 0.45)
-M_PROPTIP = mat("M_PropTip", (0.9, 0.75, 0.05), 0.4)
-M_SPINNER = mat("M_Spinner", (0.86, 0.86, 0.84), 0.25)
-M_NAVRED = mat("M_NavRed", (0.9, 0.05, 0.03), 0.2)
-M_NAVGREEN = mat("M_NavGreen", (0.05, 0.9, 0.2), 0.2)
-M_NAVWHITE = mat("M_NavWhite", (0.95, 0.95, 0.9), 0.2)
-M_BEACON = mat("M_Beacon", (0.5, 0.05, 0.03), 0.2)
-M_STROBE = mat("M_Strobe", (0.9, 0.9, 0.9), 0.2)
-M_DISC = mat("M_PropDisc", (0.1, 0.1, 0.1), 0.5, 0.0, 0.15)
+MATS = [material(n) for n in SLOTS]
 
 
-def new_obj(name, bm, mats):
+def new_obj(name, bm):
     me = bpy.data.meshes.new(name)
     bm.to_mesh(me)
     bm.free()
+    for m in MATS:
+        me.materials.append(m)
     ob = bpy.data.objects.new(name, me)
     bpy.context.collection.objects.link(ob)
-    for m in mats:
-        me.materials.append(m)
-    for p in me.polygons:
-        p.use_smooth = True
-    return ob
-
-
-def superellipse(n, w, top, bot, e=2.6, yoff=0.0):
-    """Ring of points (y, z) for a fuselage section: half width w, top / bottom z."""
-    pts = []
-    zc = (top + bot) / 2
-    hz = (top - bot) / 2
-    for i in range(n):
-        t = 2 * math.pi * i / n
-        c, s = math.cos(t), math.sin(t)
-        y = w * math.copysign(abs(c) ** (2 / e), c) + yoff
-        z = zc + hz * math.copysign(abs(s) ** (2 / e), s)
-        pts.append((y, z))
-    return pts
-
-
-def interp_sections(sections, step=0.08):
-    """Catmull-Rom resampling of the section table for a smooth, finely divided loft."""
-    out = []
-    n = len(sections)
-    for i in range(n - 1):
-        p0 = sections[max(i - 1, 0)]
-        p1 = sections[i]
-        p2 = sections[i + 1]
-        p3 = sections[min(i + 2, n - 1)]
-        cnt = max(1, int(abs(p2[0] - p1[0]) / step))
-        for k in range(cnt):
-            t = k / cnt
-            row = []
-            for a, b, c, d in zip(p0, p1, p2, p3):
-                row.append(0.5 * ((2 * b) + (-a + c) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (-a + 3 * b - 3 * c + d) * t ** 3))
-            out.append(tuple(row))
-    out.append(sections[-1])
-    return out
-
-
-FACE_ANGLE = [0.0]
-
-
-def loft(name, sections, n, mat_fn, cap_start=True, cap_end=True, uv_box=None):
-    """sections: list of (x, w, top, bot, e). mat_fn(x, y, z) -> material index.
-    uv_box = (xmin, xmax, zmin, zmax): side projection UVs (livery texture)."""
-    bm = bmesh.new()
-    uv_layer = bm.loops.layers.uv.new("UVMap") if uv_box else None
-    rings = []
-    for (x, w, top, bot, e) in sections:
-        ring = [bm.verts.new((x, y, z)) for (y, z) in superellipse(n, max(w, 0.001), top, bot, e)]
-        rings.append(ring)
-    for a, b in zip(rings, rings[1:]):
-        for i in range(n):
-            j = (i + 1) % n
-            f = bm.faces.new((a[i], a[j], b[j], b[i]))
-            c = f.calc_center_median()
-            FACE_ANGLE[0] = 2 * math.pi * (i + 0.5) / n      # position around the ring (0 = +Y side, pi/2 = top)
-            f.material_index = mat_fn(c.x, c.y, c.z)
-            if uv_layer:
-                x0, x1, z0, z1 = uv_box
-                right_side = c.y < 0
-                for l in f.loops:
-                    co = l.vert.co
-                    u = (co.x - x0) / (x1 - x0)
-                    u = 0.5 + 0.5 * (1.0 - u) if right_side else 0.5 * u
-                    l[uv_layer].uv = (u, (co.z - z0) / (z1 - z0))
-    if cap_start:
-        f = bm.faces.new(list(reversed(rings[0])))
-        f.material_index = mat_fn(sections[0][0], 0, 0)
-    if cap_end:
-        f = bm.faces.new(rings[-1])
-        f.material_index = mat_fn(sections[-1][0], 0, 0)
-    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-    return bm
-
-
-def naca(t, m=0.02, p=0.4, n=24):
-    """NACA 4-digit upper+lower loop, chord 1, LE at 0, returns list of (x, z)."""
-    pts_u, pts_l = [], []
-    for i in range(n + 1):
-        b = math.pi * i / n
-        x = (1 - math.cos(b)) / 2
-        yt = 5 * t * (0.2969 * math.sqrt(x) - 0.126 * x - 0.3516 * x ** 2 + 0.2843 * x ** 3 - 0.1036 * x ** 4)
-        yc = m / p ** 2 * (2 * p * x - x * x) if x < p else m / (1 - p) ** 2 * ((1 - 2 * p) + 2 * p * x - x * x)
-        pts_u.append((x, yc + yt))
-        pts_l.append((x, yc - yt))
-    return pts_u[::-1] + pts_l[1:-1]
-
-
-def wing_panel(name, stations, chord_from, chord_to, material, thick=0.12, camber=0.02, close=True):
-    """stations: list of (y, le_x, z, chord). chord_from/to: fraction of chord to build (for surfaces)."""
-    prof = naca(thick, camber)
-    prof = [(x, z) for (x, z) in prof]
-    bm = bmesh.new()
-    rings = []
-    for (y, le_x, z0, chord) in stations:
-        ring = []
-        for (px, pz) in prof:
-            fx = chord_from + px * (chord_to - chord_from)
-            # thickness of the original airfoil at fx: rebuild from profile by scaling x only
-            ring.append(bm.verts.new((le_x - fx * chord, y, z0 + pz * chord)))
-        rings.append(ring)
-    n = len(prof)
-    for a, b in zip(rings, rings[1:]):
-        for i in range(n):
-            j = (i + 1) % n
-            bm.faces.new((a[i], a[j], b[j], b[i]))
-    if close:
-        bm.faces.new(list(reversed(rings[0])))
-        bm.faces.new(rings[-1])
-    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-    for f in bm.faces:
-        f.material_index = 0
-    return new_obj(name, bm, [material])
-
-
-def surface(name, y0, y1, le0, le1, chord0, chord1, z0, z1, frac_from, frac_to, thick, material, hinge_frac=None):
-    """A control surface or wing slice between span y0..y1 using the chord fraction range."""
-    stations = [(y0, le0, z0, chord0), (y1, le1, z1, chord1)]
-    prof = naca(thick, 0.0 if thick < 0.1 else 0.02)
-    bm = bmesh.new()
-    rings = []
-    for (y, le_x, zz, chord) in stations:
-        ring = []
-        for (px, pz) in prof:
-            fx = frac_from + px * (frac_to - frac_from)
-            # use the thickness of the full airfoil at fx
-            th = 5 * thick * (0.2969 * math.sqrt(max(fx, 1e-6)) - 0.126 * fx - 0.3516 * fx ** 2 + 0.2843 * fx ** 3 - 0.1036 * fx ** 4)
-            sgn = 1 if pz >= 0 else -1
-            ring.append(bm.verts.new((le_x - fx * chord, y, zz + sgn * th * chord)))
-        rings.append(ring)
-    n = len(prof)
-    for a, b in zip(rings, rings[1:]):
-        for i in range(n):
-            j = (i + 1) % n
-            bm.faces.new((a[i], a[j], b[j], b[i]))
-    bm.faces.new(list(reversed(rings[0])))
-    bm.faces.new(rings[-1])
-    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5)
-    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-    return new_obj(name, bm, [material])
-
-
-def cylinder_between(name, a, b, r, material, segs=12, flatten=1.0):
-    a, b = Vector(a), Vector(b)
-    bm = bmesh.new()
-    bmesh.ops.create_cone(bm, cap_ends=True, segments=segs, radius1=r, radius2=r, depth=(b - a).length)
-    for v in bm.verts:
-        v.co.x *= flatten
-    ob = new_obj(name, bm, [material])
-    ob.location = (a + b) / 2
-    ob.rotation_mode = "QUATERNION"
-    ob.rotation_quaternion = Vector((0, 0, 1)).rotation_difference((b - a).normalized())
-    return ob
-
-
-def wheel(name, center, radius=0.2, width=0.11):
-    bm = bmesh.new()
-    bmesh.ops.create_cone(bm, cap_ends=True, segments=24, radius1=radius, radius2=radius, depth=width)
-    for v in bm.verts:
-        v.co.z, v.co.y = v.co.y, v.co.z
-    # round the tyre a little
-    bmesh.ops.bevel(bm, geom=[e for e in bm.edges if abs(abs(e.verts[0].co.y) - width / 2) < 1e-4 and abs(abs(e.verts[1].co.y) - width / 2) < 1e-4],
-                    offset=0.04, segments=3, affect="EDGES")
-    ob = new_obj(name, bm, [M_TIRE])
-    ob.location = center
-    return ob
-
-
-def fairing(name, center):
-    bm = bmesh.new()
-    bmesh.ops.create_uvsphere(bm, u_segments=20, v_segments=12, radius=1.0)
-    for v in bm.verts:
-        # teardrop wheel pant: blunt nose, long tapering tail, narrow (they read as balls before)
-        x = v.co.x
-        v.co.x = x * (0.36 if x > 0 else 0.78)
-        taper = 1.0 if x > 0 else (1.0 - 0.55 * (-x) ** 1.5)
-        v.co.y *= 0.15 * taper      # wider than the tyre: no black ring through the side (graphics R3)
-        v.co.z = v.co.z * 0.26 * (1.0 if x > 0 else (1.0 - 0.35 * (-x) ** 1.5)) + (0.0 if x > 0 else 0.05 * (-x) ** 2)
-    bmesh.ops.delete(bm, geom=[v for v in bm.verts if v.co.z < -0.205], context="VERTS")
-    ob = new_obj(name, bm, [M_PAINT])
-    ob.location = (center[0], center[1], center[2] + 0.02)
-    return ob
-
-
-def join(objs, name):
-    bpy.ops.object.select_all(action="DESELECT")
-    for o in objs:
-        o.select_set(True)
-    bpy.context.view_layer.objects.active = objs[0]
-    bpy.ops.object.join()
-    ob = bpy.context.view_layer.objects.active
-    ob.name = name
-    bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
     return ob
 
 
 # ------------------------------------------------------------------ fuselage ---
-# (x, half width, top z, bottom z, superellipse exponent)
-FUS = [
-    (2.30, 0.30, 0.18, -0.30, 2.2),
-    (2.22, 0.42, 0.30, -0.42, 2.4),
-    (2.00, 0.48, 0.42, -0.50, 2.6),
-    (1.60, 0.53, 0.55, -0.55, 2.8),
-    (1.25, 0.56, 0.62, -0.56, 3.0),
-    (0.90, 0.57, 0.84, -0.57, 3.2),
-    (0.55, 0.57, 1.02, -0.57, 3.4),
-    (0.20, 0.57, 1.06, -0.57, 3.4),
-    (-0.60, 0.56, 1.06, -0.56, 3.4),
-    (-1.30, 0.53, 1.04, -0.52, 3.2),
-    (-1.90, 0.45, 0.92, -0.42, 3.0),
-    (-2.60, 0.34, 0.72, -0.26, 2.8),
-    (-3.40, 0.24, 0.55, -0.10, 2.6),
-    (-4.30, 0.16, 0.42, 0.04, 2.4),
-    (-5.20, 0.10, 0.36, 0.14, 2.2),
-    (-5.75, 0.05, 0.32, 0.20, 2.0),
-]
+NR = 72
+xs, x = [], S.FUS[0][0]
+xs = [2.305, 2.3025, 2.298, 2.288, 2.270, 2.240, 2.200, 2.140, 2.080]
+while x > -2.1:
+    x = xs[-1] - (0.075 if xs[-1] > 0.6 else 0.10)
+    xs.append(x)
+while xs[-1] > -5.45:
+    xs.append(xs[-1] - 0.16)
+xs.append(-5.56)
 
 
-def fus_mat(x, y, z):
-    # 0 paint, 1 stripe, 2 glass, 3 red pinstripe
-    # Window edges follow the loft's rings and its lines around the section (the angle), not z: z thresholds cut the
-    # curved skin diagonally and left saw teeth behind the windshield (Cessna close-ups)
-    s = math.sin(FACE_ANGLE[0])
-    if 0.58 < x < 1.22 and s > 0.42:
-        return 2  # windshield
-    if -1.85 < x < 0.55 and 0.08 < s < 0.80:
-        return 2  # side windows
-    if -1.85 < x < -0.5 and s > 0.93:
-        return 2  # roof window
-    return 0
-
-
-fus = new_obj("Fuselage", loft("Fuselage", interp_sections(FUS), 72, fus_mat, uv_box=(-5.8, 2.35, -0.65, 1.15)), [M_LIVERY, M_STRIPE, M_GLASS, M_STRIPE2])
-
-# ------------------------------------------------------------------ wing ---
-WING_Z = 1.08
-DIHEDRAL = math.radians(1.7)
-
-
-def wing_station(y):
-    """(le_x, chord, z) at span y (>= 0)."""
-    if y <= 2.55:
-        le, ch = 0.62, 1.63
-    else:
-        t = (y - 2.55) / (5.5 - 2.55)
-        ch = 1.63 + (1.12 - 1.63) * t
-        le = 0.62 - (1.63 - ch) * 0.25 * 0.0 - t * 0.05
-    return le, ch, WING_Z + (y - 0.5) * math.tan(DIHEDRAL)
-
-
-HINGE_FRAC = 0.74
-parts = {}
-wing_objs = []
-for side in (1, -1):
-    # fixed wing: full chord inboard of the flap? we build the main box 0..HINGE, plus fixed tip trailing parts
-    ys = [0.5, 2.55, 3.15, 5.2, 5.5]
-    st = []
-    for y in ys:
-        le, ch, z = wing_station(y)
-        st.append((side * y, le, z, ch))
-    if side < 0:
-        st = list(reversed(st))
-    for (ya, yb) in zip(st, st[1:]):
-        wing_objs.append(surface("WingSeg", ya[0], yb[0], ya[1], yb[1], ya[3], yb[3], ya[2], yb[2], 0.0, HINGE_FRAC, 0.12, M_PAINT))
-    # trailing parts that don't move: root fillet 0.5..0.6 and tip 5.2..5.5
-    for (y0, y1) in ((0.5, 0.6), (5.2, 5.5)):
-        a0 = wing_station(y0)
-        a1 = wing_station(y1)
-        wing_objs.append(surface("WingTE", side * y0, side * y1, a0[0], a1[0], a0[1], a1[1], a0[2], a1[2], HINGE_FRAC, 1.0, 0.12, M_PAINT))
-    # tip cap (rounded)
-    le, ch, z = wing_station(5.5)
-    cap = cylinder_between("TipCap", (le - ch * 0.5, side * 5.55, z), (le - ch * 0.5 + 0.001, side * 5.551, z), 0.06, M_PAINT)
-    wing_objs.append(cap)
-
-    # flap (0.6..3.15) and aileron (3.15..5.2): origin at hinge line
-    for (pname, y0, y1) in (("Flap", 0.6, 3.15), ("Aileron", 3.15, 5.2)):
-        a0 = wing_station(y0)
-        a1 = wing_station(y1)
-        nm = f"{pname}{'L' if side > 0 else 'R'}"
-        # small gaps at the hinge line and at both ends: the flaps and ailerons read as separate surfaces
-        g0, g1 = y0 + 0.02, y1 - 0.02
-        b0, b1 = wing_station(g0), wing_station(g1)
-        o = surface(nm, side * g0, side * g1, b0[0], b1[0], b0[1], b1[1], b0[2], b1[2], HINGE_FRAC + 0.012, 1.0, 0.12, M_PAINT)
-        hinge = Vector(((a0[0] - a0[1] * HINGE_FRAC + a1[0] - a1[1] * HINGE_FRAC) / 2, side * (y0 + y1) / 2, (a0[2] + a1[2]) / 2))
-        parts[nm] = {"hinge": list(hinge), "axis": [0, 1, 0]}
-        o["hinge"] = hinge
-
-    # strut
-    wing_objs.append(cylinder_between("Strut", (0.0, side * 0.55, -0.42), (0.15, side * 3.05, WING_Z + 2.55 * math.tan(DIHEDRAL) - 0.07), 0.05, M_PAINT, flatten=0.35))
-
-wing = join(wing_objs, "Wing")
-# underside of the wing a little grey and rougher: the white underside picked up the green ground light (graphics R2/R3).
-# Flaps and ailerons get the same underside, otherwise they read as separate plates under the wing (graphics R7).
-M_UNDER = mat("M_PaintUnder", (0.70, 0.71, 0.72), 0.7)
-
-
-def use_underside(ob):
-    ob.data.materials.append(M_UNDER)
-    for p_ in ob.data.polygons:
-        if p_.normal.z < -0.5 and p_.material_index == 0:
-            p_.material_index = len(ob.data.materials) - 1
-
-
-use_underside(wing)
-for nm_ in ("FlapL", "FlapR", "AileronL", "AileronR"):
-    if nm_ in bpy.data.objects:
-        use_underside(bpy.data.objects[nm_])
-
-# ------------------------------------------------------------------ tail ---
-tail_objs = []
-HT_Z = 0.30
-for side in (1, -1):
-    # stabiliser (fixed, front 60 %)
-    tail_objs.append(surface("Stab", side * 0.08, side * 1.72, -4.55, -4.95, 1.30, 0.80, HT_Z, HT_Z, 0.0, 0.6, 0.09, M_PAINT))
-el_hinge = Vector((-4.55 - 1.3 * 0.6 + 0.0, 0, HT_Z))
-elev = []
-for side in (1, -1):
-    elev.append(surface("ElevHalf", side * 0.08, side * 1.72, -4.55, -4.95, 1.30, 0.80, HT_Z, HT_Z, 0.6, 1.0, 0.09, M_PAINT))
-elevator = join(elev, "Elevator")
-parts["Elevator"] = {"hinge": list(el_hinge), "axis": [0, 1, 0]}
-
-# fin: vertical, built as a wing in the X-Z plane (rotate a surface)
-fin = surface("Fin", 0.0, 1.25, -4.20, -5.05, 1.55, 0.70, 0.0, 0.0, 0.0, 0.62, 0.10, M_PAINT)
-rud = surface("Rudder", 0.0, 1.25, -4.20, -5.05, 1.55, 0.70, 0.0, 0.0, 0.62, 1.0, 0.10, M_PAINT)
-for o in (fin, rud):
-    # map surface y (span) -> z (height), z (thickness) -> y
-    for v in o.data.vertices:
-        y, z = v.co.y, v.co.z
-        v.co.y = z
-        v.co.z = 0.36 + y
-tail_objs.append(fin)
-ru_hinge = Vector((-4.20 - 1.55 * 0.62, 0, 0.36))
-parts["Rudder"] = {"hinge": list(ru_hinge), "axis": [0, 0, 1], "hinge_top": [-5.05 - 0.70 * 0.62 + 0.0, 0, 1.61]}
-# dorsal fin: a smooth fillet that grows out of the fuselage top into the fin's leading edge (was a separate bulge)
-# triangular: starts flush on the fuselage back behind the rear window, top edge rising gently to a third of the
-# fin height at its leading edge (graphics R3: a box with a vertical front)
-# slim: about as wide as the fin root, a narrow cross section with a rounded top (exponent below 2), leaving the
-# fuselage back tangentially and running without a kink into the fin leading edge at ~22 % of the fin height
-# (graphics R4: it was a box as wide as the fuselage back)
-# top edge one straight line from the fuselage back behind the rear window to the fin leading edge (x -4.5, z 0.80):
-# the extra support points made a V notch and a second tip (graphics R5)
-# graphics R6: the line was level at roof height while the fuselage falls away (a tall board at the back). Now it
-# starts ON the fuselage surface 40 cm behind the rear window (x -2.25) and runs straight to the fin leading edge at
-# 22 % of the fin height (fin root z 0.36, height 1.25, LE x -4.20 - 0.85 * 0.22); height above the skin grows
-# steadily from 0 to ~22 cm.
-def _fus_top(x):
-    for (xa, _, ta, _, _), (xb, _, tb, _, _) in zip(FUS, FUS[1:]):
-        if xb <= x <= xa:
-            return ta + (x - xa) / (xb - xa) * (tb - ta)
-    return FUS[-1][2]
-
-
-_x0, _x1 = -2.25, -4.20 - 0.85 * 0.22
-_z0, _z1 = _fus_top(_x0), 0.36 + 0.22 * 1.25
-_dt = lambda x: _z0 + (x - _x0) / (_x1 - _x0) * (_z1 - _z0)
-dorsal = loft("Dorsal", [(x, w, max(_dt(x), _fus_top(x) + 0.002), _fus_top(x) - 0.08, 1.5)
-                         for x, w in ((_x0, 0.002), (-2.42, 0.006), (-2.8, 0.014), (-3.4, 0.024), (-4.0, 0.031), (_x1 - 0.04, 0.034))],
-              14, lambda x, y, z: 0, cap_end=False)
-tail_objs.append(new_obj("Dorsal", dorsal, [M_PAINT]))
-tail = join(tail_objs, "Tail")
-
-# ------------------------------------------------------------------ gear ---
-gear_objs = []
-for side in (1, -1):
-    # spring steel leg: a band wide fore and aft, thin across (flatten scales the local x = world x here)
-    gear_objs.append(cylinder_between("Leg", (-0.35, side * 0.5, -0.5), (-0.35, side * 1.18, -1.0), 0.022, M_PAINT, flatten=3.6))
-    # boarding step on the leg below the door (graphics R1 item 10)
+def loft(inset=0.0, zmax=None, x_from=9.0, x_to=-9.0, n=NR):
     bm = bmesh.new()
-    bmesh.ops.create_cube(bm, size=1.0)
-    for v in bm.verts:
-        v.co.x, v.co.y, v.co.z = -0.30 + v.co.x * 0.16, side * 0.76 + v.co.y * 0.10, -0.69 + v.co.z * 0.015
-    gear_objs.append(new_obj("Step", bm, [M_METAL]))
-    gear_objs.append(cylinder_between("StepArm", (-0.33, side * 0.72, -0.67), (-0.30, side * 0.76, -0.685), 0.012, M_METAL, 6))
-    gear_objs.append(wheel("Wheel", (-0.35, side * 1.25, -1.0)))
-    gear_objs.append(fairing("Pant", (-0.35, side * 1.25, -1.0)))
-gear_objs.append(cylinder_between("NoseLeg", (1.65, 0, -0.45), (1.6, 0, -1.0), 0.04, M_METAL))
-gear_objs.append(wheel("NoseWheel", (1.6, 0, -1.03), 0.17, 0.09))
-gear_objs.append(fairing("NosePant", (1.6, 0, -1.03)))
-gear = join(gear_objs, "Gear")
-
-# ------------------------------------------------------------------ nose details (graphics Cessna close-up: smooth egg) ---
-nose_objs = []
-for sy in (0.20, -0.20):
-    # air intake: dark flat oval low beside the spinner (round ones with lips read as eyes, graphics R2)
-    bm = bmesh.new()
-    bmesh.ops.create_circle(bm, cap_ends=True, segments=20, radius=1.0)
-    for v in bm.verts:
-        v.co.x, v.co.y, v.co.z = 2.312, sy + v.co.x * 0.085, -0.10 + v.co.y * 0.035
-    nose_objs.append(new_obj("Intake", bm, [M_TIRE]))
-sp_fixed = loft("SpinnerFixed", [(2.36 + 0.28, 0.005, 0.005, -0.005, 2), (2.36 + 0.22, 0.10, 0.10, -0.10, 2),
-                                 (2.36 + 0.10, 0.17, 0.17, -0.17, 2), (2.36 - 0.06, 0.19, 0.19, -0.19, 2)], 24, lambda x, y, z: 0)
-nose_objs.append(new_obj("SpinnerFixed", sp_fixed, [M_SPINNER]))
-# exhaust stack, lower right of the cowling
-nose_objs.append(cylinder_between("Exhaust", (1.55, -0.22, -0.40), (1.40, -0.25, -0.56), 0.032, M_METAL, 10))
-# cowling seam just behind the spinner and the cowl/fuselage joint: thin dark rings slightly proud of the skin
-for sx, w, top, bot in ((2.10, 0.465, 0.40, -0.48), (1.30, 0.565, 0.61, -0.565)):
-    pts = superellipse(48, w + 0.004, top + 0.004, bot - 0.004, 2.7 if sx > 2 else 3.0)
-    bm = bmesh.new()
-    a = [bm.verts.new((sx, y, z)) for y, z in pts]
-    b_ = [bm.verts.new((sx - 0.012, y, z)) for y, z in pts]
-    for i in range(48):
-        j = (i + 1) % 48
-        bm.faces.new((a[i], a[j], b_[j], b_[i]))
-    nose_objs.append(new_obj("Seam", bm, [M_TIRE]))
-# landing light in the cowl nose bowl
-bm = bmesh.new()
-bmesh.ops.create_circle(bm, cap_ends=True, segments=16, radius=1.0)
-le_, ch_, z_ = wing_station(2.2)
-for v in bm.verts:   # landing light in the left wing leading edge
-    v.co.x, v.co.y, v.co.z = le_ + 0.005, 2.2 + v.co.x * 0.09, z_ + v.co.y * 0.035
-nose_objs.append(new_obj("LandingLight", bm, [M_NAVWHITE]))
-# antennas: COM whip on the roof and a VOR V on the fin
-nose_objs.append(cylinder_between("ComAnt", (-0.9, 0, 1.06), (-1.25, 0, 1.42), 0.008, M_TIRE, 6))
-nose_objs.append(cylinder_between("VorL", (-4.4, 0.0, 1.0), (-4.6, 0.45, 1.05), 0.006, M_METAL, 6))
-nose_objs.append(cylinder_between("VorR", (-4.4, 0.0, 1.0), (-4.6, -0.45, 1.05), 0.006, M_METAL, 6))
-# navigation lights: red left wing tip, green right, white on the tail cone; dorsal fin blended into the fin
-for side, m_ in ((1, M_NAVRED), (-1, M_NAVGREEN)):
-    le, ch, z = wing_station(5.5)
-    bm = bmesh.new()
-    bmesh.ops.create_uvsphere(bm, u_segments=12, v_segments=8, radius=0.028)
-    for v in bm.verts:
-        v.co.x += le - 0.05
-        v.co.y += side * 5.6
-        v.co.z += z
-    nose_objs.append(new_obj("NavLight", bm, [m_]))
-bm = bmesh.new()
-bmesh.ops.create_uvsphere(bm, u_segments=12, v_segments=8, radius=0.04)
-for v in bm.verts:
-    v.co.x += -5.80
-    v.co.z += 0.30
-nose_objs.append(new_obj("TailLight", bm, [M_NAVWHITE]))
-bm = bmesh.new()
-bmesh.ops.create_uvsphere(bm, u_segments=12, v_segments=8, radius=0.035)
-for v in bm.verts:
-    v.co.z = v.co.z * 1.4 + 0.36 + 1.25 + 0.075   # sits on top of the fin tip (it was buried in the fin: R8 saw no beacon)
-    v.co.x += -5.05 - 0.15
-nose_objs.append(new_obj("Beacon", bm, [M_BEACON]))
-for side in (1, -1):
-    le, ch, z = wing_station(5.5)
-    bm = bmesh.new()
-    bmesh.ops.create_uvsphere(bm, u_segments=10, v_segments=6, radius=0.022)
-    for v in bm.verts:
-        v.co.x += le - 0.25
-        v.co.y += side * 5.65     # outside the rounded tip cap (inside it at 5.6, R8 saw no strobes)
-        v.co.z += z
-    nose_objs.append(new_obj("Strobe", bm, [M_STROBE]))
-# light lenses go into their own mesh: the game keeps it out of Lumen so the emissive lenses don't paint their
-# own wing tips red/green (graphics R9: red smear on the right wing tip at night)
-light_objs = [o for o in nose_objs if o.name.split(".")[0] in ("NavLight", "TailLight", "Beacon", "Strobe", "LandingLight")]
-nose_objs = [o for o in nose_objs if o not in light_objs]
-lights = join(light_objs, "Lights")
-nose = join(nose_objs, "NoseDetails")
-
-# ------------------------------------------------------------------ interior ---
-int_objs = []
-bm = bmesh.new()
-bmesh.ops.create_cube(bm, size=1.0)
-for v in bm.verts:
-    v.co.x = 0.98 + v.co.x * 0.22
-    v.co.y *= 1.06
-    v.co.z = 0.22 + v.co.z * 0.44
-int_objs.append(new_obj("Panel", bm, [M_PANEL]))
-for sy in (0.27, -0.27):
-    for sx in (-0.15, -1.05):
-        bm = bmesh.new()
-        bmesh.ops.create_cube(bm, size=1.0)
-        for v in bm.verts:
-            v.co.x = sx + v.co.x * 0.5
-            v.co.y = sy + v.co.y * 0.45
-            v.co.z = -0.2 + v.co.z * 0.18
-        int_objs.append(new_obj("Seat", bm, [M_INTERIOR]))
-        bm = bmesh.new()
-        bmesh.ops.create_cube(bm, size=1.0)
-        for v in bm.verts:
-            v.co.x = sx - 0.28 + v.co.x * 0.1 + (v.co.z * 0.15)
-            v.co.y = sy + v.co.y * 0.45
-            v.co.z = 0.15 + v.co.z * 0.6
-        int_objs.append(new_obj("SeatBack", bm, [M_INTERIOR]))
-bm = bmesh.new()
-bmesh.ops.create_cube(bm, size=1.0)
-for v in bm.verts:
-    v.co.x = -0.4 + v.co.x * 3.0
-    v.co.y *= 1.08
-    v.co.z = -0.48 + v.co.z * 0.04
-int_objs.append(new_obj("Floor", bm, [M_INTERIOR]))
-for sy in (0.3, -0.3):  # control yokes
-    int_objs.append(cylinder_between("Yoke", (0.88, sy, 0.25), (0.6, sy, 0.25), 0.015, M_METAL))
-    int_objs.append(cylinder_between("YokeBar", (0.6, sy - 0.14, 0.27), (0.6, sy + 0.14, 0.27), 0.018, M_PANEL))
-interior = join(int_objs, "Interior")
-
-# ------------------------------------------------------------------ propeller ---
-PROP_X = 2.36
-sp = loft("Spinner", [(PROP_X + 0.28, 0.005, 0.005, -0.005, 2), (PROP_X + 0.22, 0.10, 0.10, -0.10, 2),
-                      (PROP_X + 0.10, 0.17, 0.17, -0.17, 2), (PROP_X - 0.02, 0.19, 0.19, -0.19, 2)], 24, lambda x, y, z: 0)
-spinner = new_obj("Spinner", sp, [M_SPINNER])
-blades = []
-for sgn in (1, -1):
-    st = []
-    for i, r in enumerate((0.12, 0.3, 0.6, 0.85, 0.965)):
-        ch = 0.11 if r < 0.85 else 0.08
-        twist = math.radians(38 - 26 * r)
-        st.append((sgn * r, ch, twist))
-    bm = bmesh.new()
-    prof = naca(0.12, 0.03, 0.4, 10)
-    rings = []
-    for (r, ch, tw) in st:
-        ring = []
-        for (px, pz) in prof:
-            lx = (px - 0.35) * ch
-            lz = pz * ch
-            # blade lies along z (vertical), chord rotated by the twist in the x/y plane
-            x = PROP_X + lz * math.cos(tw) - lx * math.sin(tw) * 0.2
-            y = lx * math.cos(tw) * sgn
-            ring.append(bm.verts.new((x, y, r)))
-        rings.append(ring)
-    n = len(prof)
-    for idx, (a, b) in enumerate(zip(rings, rings[1:])):
+    use = [v for v in xs if x_to < v < x_from]
+    use = ([x_from] if x_from < 9 else []) + use + ([x_to] if x_to > -9 else [])
+    rr = [[bm.verts.new((v, y, z)) for y, z in S.ring(v, n, inset, zmax)] for v in use]
+    for a, b in zip(rr, rr[1:]):
         for i in range(n):
             j = (i + 1) % n
-            f = bm.faces.new((a[i], a[j], b[j], b[i]))
-            f.material_index = 1 if idx == len(rings) - 2 else 0
-    bm.faces.new(rings[-1])
+            bm.faces.new((a[i], a[j], b[j], b[i])).smooth = True
+    bm.faces.new(rr[0][::-1])
+    bm.faces.new(rr[-1])
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-    blades.append(new_obj("Blade", bm, [M_PROP, M_PROPTIP]))
-propeller = join([spinner] + blades, "Propeller")
-parts["Propeller"] = {"hinge": [PROP_X, 0, 0], "axis": [1, 0, 0]}
-bm = bmesh.new()
-bmesh.ops.create_circle(bm, cap_ends=True, segments=48, radius=0.965)
-for v in bm.verts:
-    v.co.x, v.co.y, v.co.z = PROP_X + 0.02, v.co.x, v.co.y
-disc = new_obj("PropDisc", bm, [M_DISC])
-parts["PropDisc"] = {"hinge": [PROP_X, 0, 0], "axis": [1, 0, 0]}
-
-# ------------------------------------------------------------------ export ---
-bpy.data.objects.remove(interior, do_unlink=True)   # the cockpit comes from build_cockpit.py
-body = join([fus, wing, tail, gear, nose], "Airframe")
-parts["Airframe"] = {"hinge": [0, 0, 0], "axis": [0, 0, 1]}
-parts["Lights"] = {"hinge": [0, 0, 0], "axis": [0, 0, 1]}
+    return bm
 
 
-def set_origin(ob, p):
-    p = Vector(p)
-    ob.data.transform(__import__("mathutils").Matrix.Translation(-p))
-    ob.location = p
+WIN = {"ws": S.rounded(S.WINDSHIELD, 0.05), "back": S.rounded(S.BACK_WINDOW, 0.05)}
+for s_, nm in ((1, "L"), (-1, "R")):
+    WIN["door" + nm], WIN["rear" + nm] = S.rounded(S.DOOR_WINDOW, 0.05), S.rounded(S.REAR_WINDOW, 0.05)
+cut = {}
+for k, poly in WIN.items():
+    y = (-0.9, 0.9) if k in ("ws", "back") else (0.25, 0.9) if k.endswith("L") else (-0.9, -0.25)
+    cut[k] = raw("cut_" + k, prism(poly, *y))
+# cooling air inlets beside the spinner, carburettor air below it
+INLETS = [ellipse(0.245, 0.045, 0.105, 0.068), ellipse(-0.245, 0.045, 0.105, 0.068)]
+INTAKE = S.rounded([(0.11, -0.255), (0.11, -0.345), (-0.11, -0.345), (-0.11, -0.255)], 0.02)
+cut["in0"], cut["in1"] = (raw(f"cut_in{i}", prism_x(p, 2.02, 2.6)) for i, p in enumerate(INLETS))
+cut["intake"] = raw("cut_intake", prism_x(INTAKE, 2.08, 2.6))
+# cooling air outlet under the cowling
+cut["outlet"] = raw("cut_outlet", prism(S.rounded([(1.42, -0.50), (1.42, -0.75), (1.19, -0.75), (1.24, -0.50)], 0.01), -0.27, 0.27))
+
+skin = raw("skin", loft())
+solid = skin.data.copy()
+sb = bmesh.new()
+sb.from_mesh(solid)
+bmesh.ops.triangulate(sb, faces=sb.faces)
+SKIN_TREE = BVHTree.FromBMesh(sb)
+sb.normal_update()
+_sv = [v.normal.copy() for v in sb.verts]
+_sf = [[v.index for v in f.verts] for f in sb.faces]
+_sp = [v.co.copy() for v in sb.verts]
+_flat = [f.normal.x > 0.999 or f.normal.x < -0.999 for f in sb.faces]
 
 
-for name in ("FlapL", "FlapR", "AileronL", "AileronR", "Elevator", "Rudder", "Propeller", "PropDisc"):
-    ob = bpy.data.objects[name]
-    set_origin(ob, parts[name]["hinge"])
+def skin_normal(p):
+    """smooth normal of the uncut fuselage nearest to p"""
+    from mathutils.interpolate import poly_3d_calc
+    co, no, i, _ = SKIN_TREE.find_nearest(p)
+    w = poly_3d_calc([_sp[k] for k in _sf[i]], co)
+    n = sum((_sv[k] * a for k, a in zip(_sf[i], w)), Vector())
+    return n.normalized() if n.length > 1e-6 else no
 
-# Rudder hinge axis follows the swept hinge line.
-top = Vector(parts["Rudder"]["hinge_top"])
-bot = Vector(parts["Rudder"]["hinge"])
-parts["Rudder"]["axis"] = list((top - bot).normalized())
 
+body = Mesh()
+# painted skin with all openings
+bm = boolean(skin, list(cut.values()), "DIFFERENCE")
+bmesh.ops.delete(bm, geom=[f for f in bm.faces if f.material_index == 1], context="FACES")
+bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context="VERTS")
+bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=0.0015)
+bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 4])
+bm.normal_update()
+openings = loops_of(bm)
+vm = {v: body.bm.verts.new(v.co) for v in bm.verts}
+SKIN_VERTS = list(vm.values())
+for f in bm.faces:
+    body.face([vm[v] for v in f.verts], LIVERY, uvfn=S.fuselage_uv(f.calc_center_median(), f.normal))
+bm.free()
+
+
+def frame(row, rows, mats):
+    """rows of (towards the middle of the opening, inwards) that run along an opening"""
+    row = thin(row, 0.006)
+    n = len(row)
+    rings = []
+    for (t, d) in rows:
+        r = []
+        for i, p in enumerate(row):
+            no = skin_normal(p)
+            e = (row[(i + 1) % n] - row[i - 1]).normalized()
+            q = no.cross(e).normalized() * SIGN[0]
+            r.append(p + q * t - no * d)
+        rings.append(r)
+    for (a, b), (mt, c) in zip(zip(rings, rings[1:]), mats):
+        body.rings([a, b], mt, c)
+    return rings
+
+
+SIGN = [1]
+PANE = {}
+for row in openings:
+    c = sum(row, Vector()) / len(row)
+    no = skin_normal(row[0])
+    e = (row[1] - row[-1]).normalized()
+    SIGN[0] = 1 if no.cross(e).dot(c - row[0]) > 0 else -1
+    if c.x > 1.9 or c.z < -0.4:      # inlets, intake, outlet: a lip and a dark duct
+        cen = c.copy()
+        n = len(row)
+        depth = 0.17
+        back = Vector((-1, 0, 0)) if c.x > 1.9 else Vector((0.35, 0, 1)).normalized()
+        r0 = thin(row, 0.004)
+        r1 = [p + (cen - p) * 0.05 + back * 0.012 for p in r0]
+        r2 = [cen + (p - cen) * 0.90 + back * depth for p in r0]
+        body.rings([r0, r1], LIVERY, (0.75, 0.75, 0.75), lambda p: S.uv("white", 0.5, 0.5))
+        body.rings([r1, r2], PARTS, DARK)
+        body.face([body.bm.verts.new(p) for p in r2], PARTS, BLACK)
+        continue
+    # black rubber seal on the outside, painted frame, then the reveal that reaches through to the cabin lining
+    frame(row, [(-0.004, -0.0015), (0.004, -0.0025), (0.017, -0.0010), (0.019, 0.006), (0.020, 0.050)],
+          [(PARTS, RUBBER)] * 3 + [(PARTS, (0.13, 0.126, 0.12))])
+# panes, 4 mm below the skin
+for k in WIN:
+    bm = boolean(skin, [cut[k]], "INTERSECT")
+    bmesh.ops.delete(bm, geom=[f for f in bm.faces if f.material_index == 1], context="FACES")
+    bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context="VERTS")
+    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=0.0015)
+    m = {v: body.bm.verts.new(v.co - skin_normal(v.co) * 0.004) for v in bm.verts}
+    for f in bm.faces:
+        body.face([m[v] for v in f.verts], GLASS)
+    bm.free()
+# dark lining inside the skin: the parked aircraft have no cockpit, and nobody looks through the skin from inside
+lin = raw("lining", loft(0.018, None, 1.24, -2.35, 40))
+bm = boolean(lin, [cut[k] for k in WIN], "DIFFERENCE")
+bmesh.ops.delete(bm, geom=[f for f in bm.faces if f.material_index == 1], context="FACES")
+m = {v: body.bm.verts.new(v.co) for v in bm.verts}
+for f in bm.faces:
+    body.face([m[v] for v in reversed(f.verts)], PARTS, DARK)
+bm.free()
+# windshield centre strip outside is not needed: the 172S has a one-piece windshield
+
+# ------------------------------------------------------------------ nose details ---
+# engine behind the inlets: baffle and cylinder fins catch a little light
+for sy in (1, -1):
+    for k in range(5):
+        body.box((2.125 - 0.003, min(sy * 0.16, sy * 0.33), 0.0 + k * 0.021), (2.125 + 0.003, max(sy * 0.16, sy * 0.33), 0.004 + k * 0.021), PARTS, (0.10, 0.10, 0.105))
+body.box((2.135, -0.10, -0.335), (2.145, 0.10, -0.262), PARTS, (0.10, 0.075, 0.035))                       # air filter
+for k in range(9):
+    body.box((2.145, -0.098 + k * 0.024, -0.335), (2.150, -0.095 + k * 0.024, -0.262), METAL)
+# spinner with back plate; the blades turn in its cut-outs (they are part of the propeller)
+SPIN = [(0.262, 0.0), (0.258, 0.022), (0.245, 0.046), (0.215, 0.078), (0.165, 0.110), (0.105, 0.133), (0.040, 0.147), (-0.020, 0.152), (-0.030, 0.152)]
+sp_uv = lambda p: S.uv("spinner", (math.atan2(p.y, p.z) / (2 * math.pi)) % 1.0, min(max((p.x - S.PROP_X + 0.03) / 0.3, 0), 1))      # noqa: E731
+body.lathe([(a, r) for a, r in SPIN], (S.PROP_X, 0, 0), (1, 0, 0), LIVERY, uvfn=sp_uv, n=32)
+body.lathe([(-0.030, 0.152), (-0.034, 0.156), (-0.040, 0.156), (-0.044, 0.150), (-0.044, 0.05)], (S.PROP_X, 0, 0), (1, 0, 0), METAL, n=32)
+body.lathe([(-0.044, 0.085), (-0.10, 0.085)], (S.PROP_X, 0, 0), (1, 0, 0), PARTS, DARK, n=20)
+# exhaust: one stack, lower right, soot-black inside
+ex = [(1.40, -0.17, -0.44), (1.36, -0.185, -0.53), (1.31, -0.195, -0.60), (1.25, -0.20, -0.645)]
+body.tube(ex, 0.030, METAL, n=16, caps=False)
+body.tube(ex[::-1], 0.0265, PARTS, BLACK, n=16, caps=False)
+f0 = body.tube([(1.41, -0.15, -0.46), (1.405, -0.152, -0.47)], 0.026, PARTS, BLACK)
+# fuel strainer drain, breather
+body.tube([(1.28, 0.16, -0.50), (1.22, 0.17, -0.62)], 0.007, METAL, n=8)
+# cowl flap line: outlet lip
+body.box((1.185, -0.255, -0.572), (1.205, 0.255, -0.566), LIVERY, bevel=0.0)
+
+# ------------------------------------------------------------------ wing ---
+parts = {}
+FX_FIX = [0.0, 0.0025, 0.008, 0.018, 0.035, 0.06, 0.10, 0.15, 0.22, 0.30, 0.38, 0.47, 0.56, 0.65, HINGE]
+
+
+def wing_uv(top):
+    return lambda p: S.uv("wingtop" if top else "wingbot", abs(p.y), p.x)
+
+
+def lifting(mesh, side, stations, f0, f1, pos, thick, camber, uvtop, uvbot, open_back=False, nose=None, ends=(True, True), xs_=None):
+    """wing piece between chord fractions f0..f1. stations: (span, leading edge x, chord, z). pos(side, span, x, dz, z) -> point"""
+    fr = xs_ or [f0 + (f1 - f0) * (1 - math.cos(math.pi * k / 9)) / 2 for k in range(10)]
+    up, lo = [], []
+    for sp, le, ch, z in stations:
+        u, d = [], []
+        for f in fr:
+            a, b = S.airfoil(f, thick, camber)
+            if nose is not None and f < nose:       # rounded nose of a control surface
+                q = math.sqrt(max(0.0, 1 - ((nose - f) / (nose - f0)) ** 2))
+                m_ = (a + b) / 2
+                a, b = m_ + (a - m_) * q, m_ + (b - m_) * q
+            u.append(pos(side, sp, le - f * ch, a * ch, z))
+            d.append(pos(side, sp, le - f * ch, b * ch, z))
+        up.append(u)
+        lo.append(d)
+    bm_ = mesh.bm
+    vu = [[bm_.verts.new(p) for p in r] for r in up]
+    vl = [[(vu[i][k] if (Vector(p) - vu[i][k].co).length < 2e-4 else bm_.verts.new(p)) for k, p in enumerate(r)] for i, r in enumerate(lo)]
+    fs = []
+    for rows, uvf, rev in ((vu, uvtop, side < 0), (vl, uvbot, side > 0)):
+        for a, b in zip(rows, rows[1:]):
+            for i in range(len(fr) - 1):
+                q = (a[i], a[i + 1], b[i + 1], b[i])
+                fs.append(mesh.face(q if rev else q[::-1], LIVERY, uvfn=uvf))
+    for on, i in ((ends[0], 0), (ends[1], -1)):
+        if on:
+            c = [bm_.verts.new(v.co) for v in vu[i] + vl[i][::-1] if True]
+            f = mesh.face(c, LIVERY, (0.8, 0.8, 0.8), uvfn=uvbot, smooth=False)
+    # blunt trailing edge, or the shroud in front of a flap
+    a, b = vu, vl
+    for i in range(len(stations) - 1):
+        q = [bm_.verts.new(v.co) for v in (a[i][-1], a[i + 1][-1], b[i + 1][-1], b[i][-1])]
+        mesh.face(q, PARTS if open_back else LIVERY, DARK if open_back else (0.9, 0.9, 0.9), uvfn=None if open_back else uvbot, smooth=False)
+    return fs
+
+
+wpos = lambda s, sp, x_, dz, z: (x_, s * sp, z + dz)      # noqa: E731
+
+
+def st(ys):
+    return [(y, *S.wing_station(y)[:2], S.wing_station(y)[2]) for y in ys]
+
+
+for s in (1, -1):
+    nm = "L" if s > 0 else "R"
+    # one island up to the strut, one outside of it: build_cessna_damage.py breaks the wing there
+    for ys, ends in (([S.ROOT_Y, 0.6, 1.2, 1.9, 2.55, 3.15], (True, False)), ([3.15, 3.8, 4.4, 5.2, 5.5], (False, False))):
+        lifting(body, s, st(ys), 0, HINGE, wpos, 0.12, 0.02, wing_uv(True), wing_uv(False), open_back=True, ends=ends, xs_=FX_FIX)
+    for y0, y1 in ((S.ROOT_Y, 0.6), (5.2, 5.5)):
+        lifting(body, s, st([y0, y1]), HINGE, 1.0, wpos, 0.12, 0.02, wing_uv(True), wing_uv(False), xs_=[HINGE, 0.82, 0.91, 1.0], ends=(y0 > 1, y0 < 1))
+    # the wing's upper skin runs across the cabin roof
+    rows = []
+    for y in (0.0, 0.15, 0.30, S.ROOT_Y + 0.004):
+        le, ch, z = S.wing_station(max(y, 0.0))
+        r = []
+        for f in (0.055, 0.075, 0.10, 0.13, 0.17, 0.22, 0.30, 0.38, 0.47, 0.56, 0.65, 0.74, 0.82, 0.90, 0.97, 1.02):
+            x_ = le - f * ch
+            t = min(max((f - 0.055) / 0.13, 0), 1)
+            t = t * t * (3 - 2 * t)
+            foil = S.wing_station(S.ROOT_Y)[2] + S.airfoil(f)[0] * ch
+            if f > 0.94:
+                foil = min(foil, S.section(x_)[1] + (0.004 if f < 1 else -0.004))
+            low = S.section(x_)[1] - 0.004
+            r.append((x_, s * y, low + (foil + 0.0015 - low) * t))
+        rows.append(r)
+    body.rings(rows, LIVERY, uvfn=lambda p: S.uv("top", p.x, p.y), close=False, flip=s > 0)
+    # drooped tip: the section shrinks towards the chord line while it bends down
+    prev = None
+    rings = []
+    fr = FX_FIX + [0.82, 0.91, 1.0]
+    for k in range(7):
+        a = math.pi / 2 * k / 6
+        y = 5.5 + 0.075 * math.sin(a)
+        le, ch, z = S.wing_station(5.5)
+        kk = max(math.cos(a), 0.0)
+        r = []
+        for f in fr + fr[-2:0:-1]:
+            up = len(r) < len(fr)
+            u, d = S.airfoil(f)
+            m_ = d * 0.55 + u * 0.45
+            v = u if up else d
+            shrink = 1 - 0.06 * (1 - kk)
+            r.append((le - ch * (0.5 + (f - 0.5) * shrink), s * y, z + ch * (m_ + (v - m_) * kk) - 0.006 * (1 - kk)))
+        rings.append(r)
+    body.rings(rings, LIVERY, uvfn=lambda p: S.uv("navy", 0.5, 0.5), flip=s < 0)
+    # root fairing: a small fillet between the wing's underside and the cabin side
+    le, ch, z = S.wing_station(0.55)
+    row0, row1, row2 = [], [], []
+    for k in range(19):
+        f = 0.012 + 0.97 * k / 18
+        x_ = le - f * ch
+        zz = z + S.airfoil(f)[1] * ch
+        yy = S.half_width(x_, zz - 0.05)
+        row0.append((x_, s * (yy + 0.052), zz + 0.0005))
+        row1.append((x_, s * (yy + 0.014), zz - 0.012))
+        row2.append((x_, s * (yy - 0.004), zz - 0.050))
+    body.rings([row0, row1, row2], LIVERY, uvfn=lambda p: S.uv("white", 0.4, 0.5), close=False, flip=s < 0)
+
+    # ---- flaps and ailerons
+    for pname, y0, y1 in (("Flap", 0.6, 3.15), ("Aileron", 3.15, 5.2)):
+        a0, a1 = S.wing_station(y0), S.wing_station(y1)
+        hinge = Vector(((a0[0] - a0[1] * HINGE + a1[0] - a1[1] * HINGE) / 2, s * (y0 + y1) / 2, (a0[2] + a1[2]) / 2))
+        c = Mesh()
+        ys = [y0 + 0.012, 1.6, 2.55, y1 - 0.012] if pname == "Flap" else [y0 + 0.012, 4.2, y1 - 0.012]
+        lifting(c, s, st(ys), HINGE + 0.004, 1.0, wpos, 0.12, 0.02, wing_uv(True), wing_uv(False), nose=HINGE + 0.020,
+                xs_=[HINGE + 0.004, HINGE + 0.006, HINGE + 0.011, HINGE + 0.020, 0.84, 0.92, 1.0])
+        parts[pname + nm] = {"hinge": list(hinge), "axis": [0, 1, 0], "mesh": c}
+    # flap tracks, aileron hinges, mass balance
+    for y in (0.95, 1.95, 2.85):
+        le, ch, z = S.wing_station(y)
+        zz = z + S.airfoil(0.72)[1] * ch
+        body.box((le - 0.80 * ch, s * y - 0.012, zz - 0.045), (le - 0.66 * ch, s * y + 0.012, zz + 0.02), LIVERY, bevel=0.008)
+    for y in (3.45, 4.2, 4.95):
+        le, ch, z = S.wing_station(y)
+        zz = z + S.airfoil(0.74)[1] * ch
+        body.box((le - 0.765 * ch, s * y - 0.006, zz - 0.018), (le - 0.715 * ch, s * y + 0.006, zz + 0.01), METAL)
+    # strut: streamlined section, tapered ends in fittings
+    le, ch, z = S.wing_station(2.62)
+    top = Vector((0.17, s * 2.62, z + S.airfoil((le - 0.17) / ch)[1] * ch - 0.004))
+    bot = Vector((0.32, s * (S.half_width(0.32, -0.40) - 0.01), -0.40))
+    d = top - bot
+    ln = d.length
+    su = lambda p, b_=bot, d_=d.normalized(): S.uv("strut", (p - b_).dot(d_), p.x - (b_ + d_ * (p - b_).dot(d_)).x)      # noqa: E731
+    rings = []
+    for t in (0.0, 0.03, 0.06, 0.10, 0.5, 0.90, 0.94, 0.97, 1.0):
+        w = 0.62 if t in (0.0, 1.0) else 0.80 if t in (0.03, 0.97) else 1.0
+        p, t_ = bot + d * t, d.normalized()
+        u = (Vector((1, 0, 0)) - t_ * t_.x).normalized()
+        v = t_.cross(u)
+        prof = [(-1.0, 0.0), (-0.6, 0.12), (-0.15, 0.235), (0.2, 0.26), (0.45, 0.22), (0.60, 0.12), (0.64, 0.0)]
+        prof += [(a, -b) for a, b in prof[-2:0:-1]]
+        rings.append([p + u * a * 0.068 * w + v * b * 0.075 for a, b in prof])
+    body.rings(rings, LIVERY, uvfn=su, caps=(True, True))
+    # fairing cuffs at both ends
+    for q, dirn, big in ((bot, d.normalized(), 0.055), (top, -d.normalized(), 0.050)):
+        body.tube([q - dirn * 0.03, q + dirn * 0.015, q + dirn * 0.05, q + dirn * 0.10], [big * 1.5, big * 1.35, big * 1.12, big * 0.92], LIVERY, n=14, squash=0.42,
+                  uvfn=lambda p: S.uv("white", 0.5, 0.3))
+    # tie-down ring and fuel tank vent
+    le, ch, z = S.wing_station(2.72)
+    zz = z + S.airfoil(0.3)[1] * ch
+    pts = [(le - 0.3 * ch, s * 2.72 + 0.016 * math.cos(a), zz - 0.018 + 0.018 * math.sin(a)) for a in (math.pi * 2 * k / 12 for k in range(13))]
+    body.tube(pts, 0.0035, METAL, n=6, caps=False)
+# pitot tube under the left wing, stall horn on the leading edge, fuel vent behind the left strut
+le, ch, z = S.wing_station(3.0)
+zz = z + S.airfoil(0.12)[1] * ch
+body.tube([(le - 0.17 * ch, 2.98, zz + 0.01), (le - 0.15 * ch, 2.98, zz - 0.07), (le - 0.12 * ch, 2.98, zz - 0.095), (le + 0.02, 2.98, zz - 0.10)], [0.014, 0.012, 0.010, 0.008], PARTS, GREY, n=10)
+body.tube([(0.02, 2.45, 1.03), (0.0, 2.45, 0.965), (0.05, 2.45, 0.95)], 0.006, METAL, n=8)
+# landing and taxi light: a recess with two reflectors behind a clear cover in the left leading edge
+LL = 2.15
+
+
+def nose_patch(mesh, y0, y1, f_up, f_lo, off, mat, colour, ellipse_=None, n=12, m=9):
+    """piece that follows the wing's leading edge, `off` metres in front of it; ellipse_: (centre y, half width) of a round one"""
+    def at(y, t):
+        f = (t * t) * (f_up if t > 0 else f_lo)
+        le_, ch_, z_ = S.wing_station(y)
+        q = lambda f_: Vector((le_ - f_ * ch_, y, z_ + S.airfoil(f_)[0 if t >= 0 else 1] * ch_))      # noqa: E731
+        p, p2 = q(f), q(f + 0.002)
+        no = Vector((0, 1, 0)).cross(p2 - p).normalized()
+        if no.x < 0 and abs(no.x) > 0.02 or (abs(no.x) <= 0.02 and no.z * t < 0):
+            no = -no
+        if abs(t) < 0.12:
+            no = Vector((1, 0, 0))
+        return p + no * off
+    rows = []
+    for i in range(m):
+        t = -1 + 2 * i / (m - 1)
+        if ellipse_:
+            t *= 0.999
+            w = ellipse_[1] * math.sqrt(1 - t * t)
+            rows.append([at(ellipse_[0] - w + 2 * w * k / (n - 1), t * 0.8) for k in range(n)])
+        else:
+            rows.append([at(y0 + (y1 - y0) * k / (n - 1), t) for k in range(n)])
+    mesh.rings(rows, mat, colour, close=False, flip=True)
+
+
+nose_patch(body, LL - 0.165, LL + 0.165, 0.016, 0.022, 0.0012, PARTS, DARK)
+nose_patch(body, LL - 0.172, LL + 0.172, 0.018, 0.024, 0.0060, GLASS, (1, 1, 1))
+
+# ------------------------------------------------------------------ tail ---
+HT_Z = 0.30
+
+
+def stab_st(ys):
+    return [(y, -4.55 - (y - 0.08) / 1.64 * 0.40, 1.30 - (y - 0.08) / 1.64 * 0.50, HT_Z) for y in ys]
+
+
+def stab_uv(top_):
+    return lambda p: S.uv("stabtop" if top_ else "stabbot", abs(p.y), p.x)
+
+
+def tip(mesh, s, stat, fr, thick, camber, pos, width, uvfn, flip):
+    rings = []
+    sp, le, ch, z = stat
+    for k in range(5):
+        a = math.pi / 2 * k / 4
+        kk = math.cos(a)
+        r = []
+        f_all = fr + fr[-2:0:-1]
+        for i, f in enumerate(f_all):
+            u, d = S.airfoil(f, thick, camber)
+            m_ = (u + d) / 2
+            v = u if i < len(fr) else d
+            c = (fr[0] + fr[-1]) / 2
+            r.append(pos(s, sp + width * math.sin(a), le - ch * (c + (f - c) * (1 - 0.05 * (1 - kk))), ch * (m_ + (v - m_) * kk), z))
+        rings.append(r)
+    mesh.rings(rings, LIVERY, uvfn=uvfn, flip=flip)
+
+
+F_STAB = [0, 0.004, 0.012, 0.03, 0.07, 0.14, 0.25, 0.38, 0.5, 0.60]
+F_ELEV = [0.603, 0.606, 0.613, 0.622, 0.75, 0.88, 1.0]
+elev = Mesh()
+el_hinge = Vector((-4.55 - 1.3 * 0.6, 0, HT_Z))
+for s in (1, -1):
+    # starts inside the tail cone
+    lifting(body, s, stab_st([0.04, 0.5, 1.1, 1.70]), 0, 0.6, wpos, 0.09, 0.0, stab_uv(True), stab_uv(False), open_back=True, ends=(False, False), xs_=F_STAB)
+    tip(body, s, stab_st([1.70])[0], F_STAB, 0.09, 0.0, wpos, 0.03, stab_uv(True), s < 0)
+    lifting(elev, s, stab_st([0.095, 0.5, 1.1, 1.70]), 0.603, 1.0, wpos, 0.09, 0.0, stab_uv(True), stab_uv(False), nose=0.622, xs_=F_ELEV, ends=(True, False))
+    tip(elev, s, stab_st([1.70])[0], F_ELEV, 0.09, 0.0, wpos, 0.03, stab_uv(True), s < 0)
+elev.tube([(-5.355, 0.10, HT_Z), (-5.355, -0.10, HT_Z)], 0.016, METAL, n=8)
+parts["Elevator"] = {"hinge": list(el_hinge), "axis": [0, 1, 0], "mesh": elev}
+
+FIN0, FIN1 = 0.36, 1.61
+fpos = lambda s, sp, x_, dz, z: (x_, dz, sp)      # noqa: E731
+fin_uv = lambda p: S.uv("fin", p.x, p.z)      # noqa: E731
+
+
+def fin_st(hs, rudder=False):
+    out = []
+    for h in hs:
+        t = (h - FIN0) / (FIN1 - FIN0)
+        le, hx = -4.20 - 0.85 * t, -5.161 - 0.323 * t
+        te = -5.60 - 0.15 * t
+        # chord so that the hinge line stays at 62 %
+        ch = (le - hx) / 0.62
+        out.append((h, le, ch, te))
+    return out
+
+
+hs = [FIN0 - 0.10, 0.6, 0.85, 1.1, 1.35, 1.54]
+F_FIN = [0, 0.004, 0.012, 0.03, 0.07, 0.14, 0.25, 0.38, 0.5, 0.62]
+lifting(body, -1, fin_st(hs), 0, 0.62, fpos, 0.10, 0.0, fin_uv, fin_uv, open_back=True, ends=(False, False), xs_=F_FIN)
+# fin cap over fin and rudder
+r_ = Mesh()
+f0 = fin_st([0.372, 0.6, 0.85, 1.1, 1.35, 1.535])
+bmr = r_.bm
+rows_u, rows_l = [], []
+for h, le, ch, te in f0:
+    u, d = [], []
+    hx = le - 0.62 * ch
+    hw = S.airfoil(0.62, 0.10, 0.0)[0] * ch
+    for q in (0.0, 0.012, 0.04, 0.08, 0.4, 0.7, 1.0):
+        x_ = hx - 0.005 - (hx - 0.005 - te) * q
+        t_ = hw * (math.sqrt(max(0.0, 1 - (1 - q / 0.08) ** 2)) if q < 0.08 else 1 - 0.93 * (q - 0.08) / 0.92)
+        u.append((x_, t_, h))
+        d.append((x_, -t_, h))
+    rows_u.append(u)
+    rows_l.append(d)
+r_.rings(rows_u, LIVERY, uvfn=fin_uv, close=False, flip=False)
+r_.rings(rows_l, LIVERY, uvfn=fin_uv, close=False, flip=True)
+for rows, i in ((0, 0), (-1, -1)):
+    c = [bmr.verts.new(p) for p in rows_u[rows] + rows_l[rows][::-1]]
+    r_.face(c if rows else c[::-1], LIVERY, (0.7, 0.7, 0.7), uvfn=fin_uv, smooth=False)
+r_.rings([[rows_u[i][-1] for i in range(len(f0))], [rows_l[i][-1] for i in range(len(f0))]], LIVERY, uvfn=fin_uv, close=False)
+# horn balance above the fin line, trim tab hinge
+parts["Rudder"] = {"hinge": [-5.161, 0, 0.36], "axis": [0, 0, 1], "hinge_top": [-5.484, 0, 1.61], "mesh": r_}
+h, le, ch, te = fin_st([1.545])[0]
+cap = []
+for k in range(5):
+    a = math.pi / 2 * k / 4
+    r = []
+    for f in F_FIN + [0.8, 1.0] + [0.8] + F_FIN[-1:0:-1]:
+        up = len(r) < len(F_FIN) + 2
+        x_ = le - f * ch if f <= 0.62 else (le - 0.62 * ch) + ((te - 0.0) - (le - 0.62 * ch)) * (f - 0.62) / 0.38
+        t_ = S.airfoil(min(f, 0.62), 0.10, 0.0)[0] * ch if f <= 0.62 else S.airfoil(0.62, 0.10, 0.0)[0] * ch * (1 - 0.93 * (f - 0.62) / 0.38)
+        x_ = -5.3 + (x_ + 5.3) * (1 - 0.10 * (1 - math.cos(a)))
+        r.append((x_ - 0.02 * math.sin(a), (t_ if up else -t_) * max(math.cos(a), 0.02), h + 0.065 * math.sin(a)))
+    cap.append(r)
+body.rings(cap, LIVERY, uvfn=fin_uv, flip=False, caps=(True, True))
+
+
+def fus_top(x_):
+    return S.section(x_)[1]
+
+
+# dorsal fin: grows out of the fuselage back behind the rear window and runs into the fin's leading edge
+dx0, dx1 = -2.45, -4.20 - 0.85 * 0.27
+dz0, dz1 = fus_top(-2.45), 0.36 + 0.27 * 1.25
+rings = []
+for k in range(15):
+    t = k / 14
+    x_ = dx0 + (dx1 - 0.05 - dx0) * t
+    z_ = max(dz0 + (dz1 - dz0) * t, fus_top(x_) + 0.001)
+    base = fus_top(x_) - 0.05
+    w = 0.006 + 0.036 * t ** 0.8
+    r = []
+    for j in range(13):
+        q = j / 12 * 2 - 1
+        # foot spreads into the fuselage back like a fillet
+        h_ = 1 - abs(q) ** 0.55 if abs(q) < 1 else 0.0
+        r.append((x_, math.copysign(abs(q) ** 2.2, q) * (w * 2.6) if abs(q) > 0.55 else q * w * 1.25, base + (z_ - base) * (1 - abs(q) ** 3.5)))
+    rings.append(r)
+body.rings(rings, LIVERY, uvfn=lambda p: S.uv("right" if p.y < 0 else "left", p.x, p.z), close=False, flip=False)
+# tail cone end
+body.lathe([(-0.01, 0.0), (0.0, 0.03), (0.03, 0.05)], (-5.585, 0, 0.278), (1, 0, 0), LIVERY, uvfn=lambda p: S.uv("white", 0.5, 0.5), n=14)
+# tail tie-down skid
+body.tube([(-5.15, 0, 0.16), (-5.20, 0, 0.09), (-5.27, 0, 0.09), (-5.30, 0, 0.19)], 0.007, METAL, n=8)
+
+# ------------------------------------------------------------------ undercarriage ---
+
+
+def pant_uv(c):
+    return lambda p: S.uv("pant", p.x - c.x, p.z - c.z)
+
+
+def pant(mesh, c, k=1.0):
+    """wheel fairing: teardrop with a flat cut below, open for the tyre"""
+    rings = []
+    n = 24
+    for i in range(23):
+        t = i / 22
+        x_ = 0.375 - 1.09 * t
+        q = t
+        w = 0.112 * (2.9 * (math.sqrt(q) * (1 - q) + 0.10 * q * (1 - q))) * 0.90
+        up = 0.245 * min(1.0, 2.9 * (math.sqrt(q) * (1 - q) + 0.12 * q * (1 - q)) * 0.93)
+        dn = 0.185 * min(1.0, 3.3 * (math.sqrt(q) * (1 - q) ** 1.15))
+        zc = -0.015 + 0.085 * q ** 2
+        r = []
+        for j in range(n):
+            a = 2 * math.pi * j / n
+            cs, sn = math.cos(a), math.sin(a)
+            e = 2.3
+            r.append((c.x + x_ * k, c.y + math.copysign(abs(cs) ** (2 / e), cs) * max(w, 0.002) * k,
+                      c.z + (zc + math.copysign(abs(sn) ** (2 / e), sn) * max(up if sn > 0 else dn, 0.002)) * k))
+        rings.append(r)
+    mesh.rings(rings, LIVERY, uvfn=pant_uv(c), caps=(True, True))
+
+
+def wheel(mesh, c, r, w):
+    prof = []
+    for k in range(13):
+        a = math.pi * k / 12
+        prof.append((-w / 2 * math.cos(a) * (1.0 if True else 1), r * (0.80 + 0.20 * math.sin(a) ** 0.6)))
+    prof = [(-w * 0.42, r * 0.50)] + prof + [(w * 0.42, r * 0.50)]
+    mesh.lathe(prof, c, (0, 1, 0), PARTS, RUBBER, n=28)
+    for s_ in (1, -1):
+        mesh.lathe([(s_ * w * 0.40, r * 0.55), (s_ * w * 0.34, r * 0.45), (s_ * w * 0.38, r * 0.2), (s_ * w * 0.42, 0.001)], c, (0, 1, 0), METAL, n=20)
+
+
+for s in (1, -1):
+    # tapered spring leg out of the belly, brake line, step, brake disc and caliper
+    p = [(-0.34, s * 0.42, -0.500), (-0.345, s * 0.62, -0.600), (-0.35, s * 0.86, -0.755), (-0.35, s * 1.05, -0.890), (-0.35, s * 1.155, -0.965)]
+    body.tube(p, [0.060, 0.052, 0.045, 0.040, 0.037], LIVERY, n=14, squash=0.42, uvfn=lambda q: S.uv("strut", abs(q.y), q.x + 0.35))
+    body.tube([(a, b, c_ - 0.022) for a, b, c_ in p], 0.0045, PARTS, BLACK, n=6)
+    # fairing where the leg meets the belly
+    body.tube([(-0.34, s * 0.40, -0.47), (-0.342, s * 0.52, -0.545), (-0.344, s * 0.62, -0.601)], [0.115, 0.085, 0.056], LIVERY, n=14, squash=0.42, uvfn=lambda q: S.uv("white", 0.5, 0.5))
+    body.box((-0.385, min(s * 0.70, s * 0.80), -0.650), (-0.265, max(s * 0.70, s * 0.80), -0.638), PARTS, BLACK, bevel=0.004)
+    body.tube([(-0.33, s * 0.745, -0.70), (-0.325, s * 0.75, -0.645)], 0.009, METAL, n=8)
+    c = Vector((-0.35, s * 1.25, -1.0))
+    wheel(body, c, 0.200, 0.140)
+    body.lathe([(-0.004, 0.02), (-0.004, 0.105), (0.004, 0.105), (0.004, 0.02)], (c.x, c.y - s * 0.085, c.z), (0, 1, 0), METAL, n=24)
+    body.box((c.x - 0.115, c.y - s * 0.085 - 0.022, c.z - 0.045), (c.x - 0.055, c.y - s * 0.085 + 0.022, c.z + 0.045), PARTS, GREY, bevel=0.006)
+    pant(body, c)
+nc = Vector((1.60, 0, -1.03))
+wheel(body, nc, 0.170, 0.110)
+pant(body, nc, 0.88)
+body.tube([(1.655, 0, -0.45), (1.632, 0, -0.70)], 0.038, LIVERY, n=16, uvfn=lambda q: S.uv("white", 0.3, 0.5))
+body.tube([(1.634, 0, -0.68), (1.628, 0, -0.745)], 0.046, METAL, n=16)
+body.tube([(1.632, 0, -0.70), (1.612, 0, -0.90)], 0.024, METAL, n=14)
+for a, b in (((1.590, 0, -0.70), (1.535, 0, -0.775)), ((1.535, 0, -0.775), (1.580, 0, -0.86))):       # torque link
+    body.tube([a, b], 0.011, PARTS, GREY, n=8)
+body.tube([(1.70, 0.045, -0.50), (1.66, 0.045, -0.74)], 0.012, METAL, n=8)                             # shimmy damper
+for s in (1, -1):
+    body.tube([(1.62, s * 0.075, -1.03), (1.615, s * 0.070, -0.92), (1.612, s * 0.02, -0.865)], 0.013, PARTS, GREY, n=8)
+
+# ------------------------------------------------------------------ small things outside ---
+for s in (1, -1):
+    y = lambda x_, z_: s * S.half_width(x_, z_)      # noqa: E731
+    # door handle in its recess, hinges
+    body.box((-0.335, y(-0.27, 0.18) - 0.010, 0.168), (-0.215, y(-0.27, 0.18) + 0.006, 0.190), METAL, bevel=0.005)
+    for z_ in (0.33, -0.20):
+        body.tube([(0.806, y(0.8, z_) + s * 0.002, z_ - 0.035), (0.806, y(0.8, z_) + s * 0.002, z_ + 0.035)], 0.0065, LIVERY, n=8, uvfn=lambda q: S.uv("white", 0.5, 0.5))
+    # cabin air inlet on the wing root's leading edge, static wicks
+    for yy in (3.7, 4.3, 4.9):
+        le, ch, z = S.wing_station(yy)
+        xx, zz = le - ch, z + S.airfoil(1.0)[0] * ch
+        body.tube([(xx + 0.02, s * (yy + 0.7 if yy > 4.8 else yy), zz)], 0.002, PARTS) if False else None
+# antennas: two COM whips, GPS puck, ELT whip, VOR rods on the fin, transponder stub on the belly
+for y_ in (0.22, -0.22):
+    xa = -0.62
+    za = S.wing_station(0.4)[2] + S.airfoil((0.62 + 0.62) / 1.63)[0] * 1.63 - 0.02
+    body.tube([(xa, y_, 1.13), (xa - 0.02, y_, 1.20), (xa - 0.10, y_, 1.36), (xa - 0.20, y_, 1.52)], [0.020, 0.012, 0.007, 0.004], PARTS, (0.75, 0.75, 0.74), n=8, squash=0.5)
+body.lathe([(0.0, 0.055), (0.012, 0.052), (0.018, 0.035), (0.020, 0.0)], (-0.30, 0.0, 1.183), (0, 0, 1), PARTS, (0.8, 0.8, 0.79), n=18)
+body.tube([(-2.9, 0.0, 0.60), (-3.02, 0.06, 0.78), (-3.1, 0.07, 0.90)], [0.006, 0.003, 0.002], PARTS, BLACK, n=6)
+for s in (1, -1):
+    body.tube([(-4.99, s * 0.028, 1.36), (-5.02, s * 0.07, 1.365), (-5.10, s * 0.20, 1.37), (-5.28, s * 0.42, 1.375)], [0.009, 0.006, 0.005, 0.004], PARTS, (0.7, 0.7, 0.7), n=8)
+body.tube([(-1.3, 0.0, -0.50), (-1.32, 0.0, -0.60)], [0.012, 0.007], PARTS, BLACK, n=8)
+body.box((-2.32, -0.012, -0.44), (-2.10, 0.012, -0.30), LIVERY, bevel=0.010)
+# windshield: fresh air thermometer and a wiper-less rain gutter above the doors
+for s in (1, -1):
+    row = [(x_, s * (S.half_width(x_, 0.972) + 0.002), 0.972) for x_ in [0.56 - 0.1 * k for k in range(18)]]
+    body.tube(row, 0.006, LIVERY, n=6, uvfn=lambda q: S.uv("white", 0.5, 0.5))
+
+# ------------------------------------------------------------------ lamps (own mesh: kept out of Lumen by the game) ---
+lamps = Mesh()
+
+
+def ball(mesh, c, r, mat, squash=(1, 1, 1)):
+    t = bmesh.new()
+    bmesh.ops.create_uvsphere(t, u_segments=14, v_segments=8, radius=1.0)
+    mesh.merge(t, mat, xf=Matrix.Translation(c) @ Matrix.Diagonal((r * squash[0], r * squash[1], r * squash[2], 1)))
+
+
+for s, m_ in ((1, NAVRED), (-1, NAVGREEN)):
+    le, ch, z = S.wing_station(5.5)
+    zz = z + ch * (S.airfoil(0.08)[0] + S.airfoil(0.08)[1]) / 2
+    ball(lamps, (le - 0.10, s * 5.578, zz), 0.030, m_, (1.5, 0.75, 0.8))
+    ball(lamps, (le - 0.24, s * 5.590, zz + 0.008), 0.020, STROBE, (1.2, 0.8, 0.8))
+ball(lamps, (-5.602, 0, 0.278), 0.024, NAVWHITE)
+ball(lamps, (-5.42, 0, 1.690), 0.036, BEACON, (1, 1, 1.35))
+body.lathe([(0.0, 0.042), (0.03, 0.040), (0.036, 0.0)], (-5.42, 0, 1.612), (0, 0, 1), PARTS, GREY, n=16)
+for y in (LL - 0.078, LL + 0.078):
+    nose_patch(lamps, 0, 0, 0.016, 0.022, 0.0034, NAVWHITE, (1, 1, 1), ellipse_=(y, 0.055))
+
+# ------------------------------------------------------------------ propeller ---
+pr = Mesh()
+prof = [(px, pz) for px, pz in [(f, S.airfoil(f, 1.0, 0.0)[0]) for f in (0, 0.02, 0.07, 0.16, 0.3, 0.48, 0.68, 0.86, 1.0)]]
+for s in (1, -1):
+    rings = []
+    for r, ch, tw, th in ((0.075, 0.075, 62, 0.62), (0.14, 0.088, 55, 0.42), (0.22, 0.110, 47, 0.24), (0.34, 0.130, 37, 0.15), (0.48, 0.134, 29, 0.115), (0.62, 0.128, 23.5, 0.095),
+                          (0.76, 0.124, 19.5, 0.08), (0.80, 0.119, 18.6, 0.078), (0.86, 0.110, 17.5, 0.072), (0.91, 0.098, 16.8, 0.066), (0.945, 0.078, 16.2, 0.062), (0.960, 0.050, 16, 0.06), (0.965, 0.020, 16, 0.06)):
+        a = math.radians(tw)
+        ring_ = []
+        for i, (px, pz) in enumerate(prof + prof[-2:0:-1]):
+            up = i < len(prof)
+            lx, lz = (px - 0.38) * ch, pz * th * ch * 0.5 * (1.35 if up else -0.65)
+            # seen from the cockpit the propeller turns clockwise: the leading edge of the upper blade points right (-Y)
+            ring_.append((-lx * math.sin(a) + lz * math.cos(a), s * (lx * math.cos(a) + lz * math.sin(a)), s * r))
+        rings.append(ring_)
+    tip_from = 7
+    pr.rings(rings[:tip_from + 1], PROP, (0.035, 0.035, 0.037), caps=(True, False))
+    pr.rings(rings[tip_from:tip_from + 2], PROP, (0.75, 0.74, 0.70))
+    pr.rings(rings[tip_from + 1:], PROP, (0.52, 0.030, 0.028), caps=(False, True))
+bmesh.ops.recalc_face_normals(pr.bm, faces=pr.bm.faces)
+parts["Propeller"] = {"hinge": [S.PROP_X, 0, 0], "axis": [1, 0, 0], "mesh": pr}
+# disc of the turning propeller, slightly coned; UV: the unit square, the picture of the blurred blades is in the material
+di = Mesh()
+n = 64
+ringv = []
+for rr in (0.10, 0.45, 0.80, 0.985):
+    ringv.append([(0.004 + 0.004 * rr, rr * math.cos(2 * math.pi * k / n), rr * math.sin(2 * math.pi * k / n)) for k in range(n)])
+di.rings(ringv, DISC, uvfn=lambda p: (0.5 - p.y / 2, 0.5 + p.z / 2))
+parts["PropDisc"] = {"hinge": [S.PROP_X, 0, 0], "axis": [1, 0, 0], "mesh": di}
+parts["Airframe"] = {"hinge": [0, 0, 0], "axis": [0, 0, 1], "mesh": body}
+parts["Lights"] = {"hinge": [0, 0, 0], "axis": [0, 0, 1], "mesh": lamps}
+
+# ------------------------------------------------------------------ objects, normals, occlusion, export ---
+body.bm.verts.index_update()
+skin_ids = {v.index for v in SKIN_VERTS if v.is_valid}
+orient([(i["mesh"].bm, i["hinge"] if n == "Propeller" else (0, 0, 0)) for n, i in parts.items() if n != "PropDisc"],
+       [(math.cos(k * math.pi / 6) * r, math.sin(k * math.pi / 6) * r, z) for r in (7.5, 3.5) for k in range(12) for z in (-1.1, 0.3, 1.8, 4.5)], 9000, (5.7, 5.7, 1.5), (GLASS,))
+objs = {}
 for name, info in parts.items():
-    ob = bpy.data.objects[name]
+    mesh = info.pop("mesh")
+    b = mesh.bm
+    if name in ("Airframe",):
+        # keep the order of the skin's vertices: their normals come from the uncut fuselage
+        pass
+    ob = new_obj(name, b)
+    objs[name] = ob
+me = objs["Airframe"].data
+nrm = [v.normal.copy() for v in me.vertices]
+for i in skin_ids:
+    nrm[i] = skin_normal(me.vertices[i].co)
+# the front of the cowling is a flat cap with a rounded edge; everything else keeps its own normal per corner
+cn = [c.vector.copy() for c in me.corner_normals]
+for li, lp in enumerate(me.loops):
+    if lp.vertex_index in skin_ids and me.vertices[lp.vertex_index].co.x < 2.300:
+        cn[li] = nrm[lp.vertex_index]
+me.normals_split_custom_set([tuple(v) for v in cn])
+
+if "--noao" not in args:
+    sc = bpy.context.scene
+    sc.render.engine = "CYCLES"
+    sc.cycles.samples = 48
+    sc.render.bake.target = "VERTEX_COLORS"
+    if sc.world is None:
+        sc.world = bpy.data.worlds.new("W")
+    sc.world.light_settings.distance = 1.2
+    glassy = []
+    for name in ("Airframe", "FlapL", "FlapR", "AileronL", "AileronR", "Elevator", "Rudder"):
+        ob = objs[name]
+        for o in bpy.data.objects:                # the helpers of the booleans lie exactly on the skin
+            o.hide_render = o.name not in objs or o.name in ("PropDisc", "Propeller", "Lights")
+        a = ob.data.color_attributes.new("AO", "FLOAT_COLOR", "CORNER")
+        ob.data.color_attributes.active_color = a
+        ob.data.color_attributes.render_color_index = ob.data.color_attributes.find("AO")
+        bpy.ops.object.select_all(action="DESELECT")
+        ob.select_set(True)
+        bpy.context.view_layer.objects.active = ob
+        bpy.ops.object.bake(type="AO")
+        col, ao = ob.data.color_attributes["Col"], ob.data.color_attributes["AO"]
+        mat_of = [0] * len(ob.data.loops)
+        for p in ob.data.polygons:
+            for li in p.loop_indices:
+                mat_of[li] = p.material_index
+        for i in range(len(ob.data.loops)):
+            if mat_of[i] == GLASS:
+                continue
+            k = max(0.25, min(1.0, 0.30 + 0.80 * ao.data[i].color[0]))
+            c = col.data[i].color
+            col.data[i].color = (c[0] * k, c[1] * k, c[2] * k, 1)
+        ob.data.color_attributes.remove(ob.data.color_attributes["AO"])
+        ob.data.color_attributes.active_color = ob.data.color_attributes["Col"]
+        ob.data.color_attributes.render_color_index = 0
+    for o in objs.values():
+        o.hide_render = False
+
+
+def drop_unused(me):
+    used = sorted({p.material_index for p in me.polygons})
+    idx = [used.index(p.material_index) for p in me.polygons]
+    names = [me.materials[i] for i in used]
+    me.materials.clear()
+    for m in names:
+        me.materials.append(m)
+    for p, i in zip(me.polygons, idx):
+        p.material_index = i
+
+
+top_, bot_ = Vector(parts["Rudder"]["hinge_top"]), Vector(parts["Rudder"]["hinge"])
+parts["Rudder"]["axis"] = list((top_ - bot_).normalized())
+for name, info in parts.items():
+    ob = objs[name]
+    h = info["hinge"]
+    if name not in ("Propeller", "PropDisc"):          # those are built around their hub
+        ob.data.transform(Matrix.Translation(-Vector(h)))
+    drop_unused(ob.data)
     bpy.ops.object.select_all(action="DESELECT")
     ob.select_set(True)
     bpy.context.view_layer.objects.active = ob
-    loc = ob.location.copy()
-    ob.location = (0, 0, 0)
-    bpy.ops.export_scene.fbx(filepath=os.path.join(OUT, f"SM_Cessna_{name}.fbx"), use_selection=True,
-                             axis_forward="X", axis_up="Z", apply_unit_scale=True, global_scale=1.0,
-                             mesh_smooth_type="FACE", add_leaf_bones=False, bake_space_transform=True)
-    ob.location = loc
-    # Unreal: cm, Y flipped
-    h = info["hinge"]
+    bpy.ops.export_scene.fbx(filepath=os.path.join(OUT, f"SM_Cessna_{name}.fbx"), use_selection=True, axis_forward="X", axis_up="Z", apply_unit_scale=True, global_scale=1.0,
+                             mesh_smooth_type="FACE", add_leaf_bones=False, bake_space_transform=True, colors_type="LINEAR", use_tspace=False)
+    ob.location = h
     info["ue_location_cm"] = [h[0] * 100, -h[1] * 100, h[2] * 100]
     a = info["axis"]
     info["ue_axis"] = [a[0], -a[1], a[2]]
-
+    ob.data.calc_loop_triangles()
+    print("CESSNA", name, len(ob.data.loop_triangles), "tris", [m.name for m in ob.data.materials], [round(v, 3) for v in ob.dimensions])
+for o in list(bpy.data.objects):
+    if o.name.startswith("cut_") or o.name in ("skin", "lining"):
+        bpy.data.objects.remove(o, do_unlink=True)
 with open(os.path.join(OUT, "parts.json"), "w") as f:
     json.dump(parts, f, indent=2)
 bpy.ops.wm.save_as_mainfile(filepath=os.path.join(OUT, "cessna.blend"))
-
-# Preview render
-cam_data = bpy.data.cameras.new("Cam")
-cam = bpy.data.objects.new("Cam", cam_data)
-bpy.context.collection.objects.link(cam)
-cam.location = (7.5, -9.0, 4.0)
-cam.rotation_euler = (math.radians(72), 0, math.radians(40))
-cam_data.lens = 40
-bpy.context.scene.camera = cam
-sun = bpy.data.objects.new("Sun", bpy.data.lights.new("Sun", "SUN"))
-sun.rotation_euler = (math.radians(40), math.radians(20), math.radians(30))
-bpy.context.collection.objects.link(sun)
-sun.data.energy = 4
-w = bpy.data.worlds.new("W")
-w.use_nodes = True
-w.node_tree.nodes["Background"].inputs[0].default_value = (0.5, 0.65, 0.85, 1)
-bpy.context.scene.world = w
-sc = bpy.context.scene
-sc.render.engine = "BLENDER_EEVEE" if "BLENDER_EEVEE" in [e.identifier for e in bpy.types.RenderSettings.bl_rna.properties["engine"].enum_items] else "BLENDER_EEVEE_NEXT"
-sc.render.resolution_x = 1280
-sc.render.resolution_y = 720
-sc.render.filepath = os.path.join(OUT, "preview.png")
-bpy.ops.render.render(write_still=True)
 print("CESSNA_DONE", OUT)

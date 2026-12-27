@@ -16,19 +16,32 @@ import bmesh
 import bpy
 from mathutils import Matrix, Vector, noise
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import cessna_shape as S_  # noqa: E402
+
 OUT = sys.argv[sys.argv.index("--") + 1] if "--" in sys.argv else os.path.join(os.path.dirname(os.path.abspath(__file__)), "out", "cessna")
 bpy.ops.wm.open_mainfile(filepath=os.path.join(OUT, "cessna.blend"))
 random.seed(172)
 
 CUT_TIP = 4.4      # the wing tip breaks off here (same values as in FlightModel.cpp)
 CUT_OUTER = 3.15   # the outer wing breaks off here, just outside the strut
-WING_Z, DIHEDRAL = 1.08, math.tan(math.radians(1.7))
+wing_station = S_.wing_station
 
 
-def wing_station(y):
-    """(leading edge x, chord, z), as in build_cessna.py."""
-    t = max(0.0, (y - 2.55) / 2.95)
-    return 0.62 - t * 0.05, 1.63 - 0.51 * t, WING_Z + (y - 0.5) * DIHEDRAL
+def tint(bm, faces, colour, uv=None):
+    """vertex colour (and place in the paint texture) of new faces"""
+    col, uvl = bm.loops.layers.float_color["Col"], bm.loops.layers.uv.active
+    for f in faces:
+        for lp in f.loops:
+            lp[col] = (*colour, 1)
+            if uv:
+                lp[uvl].uv = uv
+
+
+def look(bm, faces, mat):
+    for f in faces:
+        f.material_index = mat
+    tint(bm, faces, (0.012, 0.012, 0.013) if mat == DARK else (0.8, 0.8, 0.8), S_.uv("white", 0.5, 0.5))
 
 
 def islands(bm):
@@ -85,7 +98,7 @@ def airframe_part(lo, hi):
     c = (lo + hi) / 2
     if min(abs(lo.y), abs(hi.y)) > 3.1 and lo.y * hi.y > 0:
         return "Outer" + side(c.y)
-    if c.z < -0.6 and hi.z < -0.4:
+    if c.z < -0.6 and hi.z < -0.4 and (c.x > 1.4 or abs(c.y) > 0.3):      # not the exhaust, not the antenna under the belly
         return "GearNose" if c.x > 0.8 else "Gear" + side(c.y)
     if c.x < -4.2 and hi.z < 0.45 and abs(c.y) > 0.5:
         return "Stab" + side(c.y)
@@ -107,16 +120,14 @@ def strip(bm, pts_a, pts_b, mat):
         b = [bm.verts.new(p) for p in pts_b]
         for i in range(len(a) - 1):
             q = (a[i], a[i + 1], b[i + 1], b[i])
-            f = bm.faces.new(tuple(reversed(q)) if flip else q)
-            f.material_index = mat
+            look(bm, [bm.faces.new(tuple(reversed(q)) if flip else q)], mat)
 
 
 def box(bm, lo, hi, mat):
     vs = bmesh.ops.create_cube(bm, size=1.0)["verts"]
     for v in vs:
         v.co = Vector(((lo[k] + hi[k]) / 2 + v.co[k] * (hi[k] - lo[k])) for k in range(3))
-    for f in {f for v in vs for f in v.link_faces}:
-        f.material_index = mat
+    look(bm, {f for v in vs for f in v.link_faces}, mat)
 
 
 def torn_wing_end(bm, s, y, direction, metal, paint):
@@ -144,7 +155,7 @@ def torn_wing_end(bm, s, y, direction, metal, paint):
 def dark_caps(bm, s, y, dark):
     for f in bm.faces:
         if abs(f.normal.y) > 0.95 and all(abs(v.co.y - s * y) < 0.01 for v in f.verts):
-            f.material_index = dark
+            look(bm, [f], dark)
 
 
 def cut(bm, s, y, keep_outer):
@@ -234,6 +245,19 @@ def export(name, bm, mats, loc=(0, 0, 0)):
         f.material_index = used.index(f.material_index)
         f.smooth = True
     bm.to_mesh(me)
+    if "custom_normal" in me.attributes:
+        me.attributes.remove(me.attributes["custom_normal"])
+    me.set_sharp_from_angle(angle=math.radians(38))
+    # where nothing was moved, the normals of the whole aircraft
+    cn = [c.vector.copy() for c in me.corner_normals]
+    for p in me.polygons:
+        for li in p.loop_indices:
+            near = NORMALS.get(tuple(round(k, 4) for k in me.vertices[me.loops[li].vertex_index].co), ())
+            n = max(near, key=lambda q: q.dot(p.normal), default=None)
+            if n is not None and n.dot(p.normal) > 0.75:
+                cn[li] = n
+    me.normals_split_custom_set([tuple(v) for v in cn])
+    me.color_attributes.active_color = me.color_attributes["Col"]
     ob = bpy.data.objects.new("D_" + name, me)
     bpy.context.collection.objects.link(ob)
     for i in used:
@@ -243,7 +267,7 @@ def export(name, bm, mats, loc=(0, 0, 0)):
     bpy.context.view_layer.objects.active = ob
     bpy.ops.export_scene.fbx(filepath=os.path.join(OUT, f"SM_CessnaD_{name}.fbx"), use_selection=True,
                              axis_forward="X", axis_up="Z", apply_unit_scale=True, global_scale=1.0,
-                             mesh_smooth_type="FACE", add_leaf_bones=False, bake_space_transform=True)
+                             mesh_smooth_type="FACE", add_leaf_bones=False, bake_space_transform=True, colors_type="LINEAR")
     ob.location = loc
     pts = [v.co for v in me.vertices]
     print("CESSNAD", name, len(me.polygons), "tris", [round(min(p[k] for p in pts), 2) for k in range(3)], [round(max(p[k] for p in pts), 2) for k in range(3)])
@@ -252,10 +276,15 @@ def export(name, bm, mats, loc=(0, 0, 0)):
 
 air = bpy.data.objects["Airframe"]
 mats = [m.name for m in air.data.materials]
-for extra in ("M_Metal", "M_Panel", "M_Paint"):
+NORMALS = {}
+for n_ in ("Airframe", "Elevator", "Lights"):
+    d_ = bpy.data.objects[n_].data
+    for lp, c_ in zip(d_.loops, d_.corner_normals):
+        NORMALS.setdefault(tuple(round(k, 4) for k in d_.vertices[lp.vertex_index].co), []).append(c_.vector.copy())
+for extra in ("M_Metal", "M_Parts", "M_Livery"):
     if extra not in mats:
         mats.append(extra)
-METAL, DARK, PAINT = mats.index("M_Metal"), mats.index("M_Panel"), mats.index("M_Paint")
+METAL, DARK, PAINT = mats.index("M_Metal"), mats.index("M_Parts"), mats.index("M_Livery")
 parts = split(air, airframe_part)
 print("CESSNAD parts", sorted(parts))
 objs = {}

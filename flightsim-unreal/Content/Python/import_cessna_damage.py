@@ -36,6 +36,7 @@ def main():
         d.combine_meshes = True
         d.generate_lightmap_u_vs = d.auto_generate_collision = False
         d.normal_import_method = unreal.FBXNormalImportMethod.FBXNIM_IMPORT_NORMALS
+        d.vertex_color_import_option = unreal.VertexColorImportOption.REPLACE
         t.options = o
         unreal.AssetToolsHelpers.get_asset_tools().import_asset_tasks([t])
         name = os.path.splitext(os.path.basename(f))[0]
