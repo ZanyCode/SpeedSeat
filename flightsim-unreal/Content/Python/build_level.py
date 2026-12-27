@@ -3163,9 +3163,11 @@ def stage_cessna(G):
         if not blocked:
             break
         if k == 0:
-            log(f"cessna: saving again, held open by another program: {blocked}")
+            log(f"cessna: older on disk than their source, once more: {blocked}")
         time.sleep(5)
         for n in blocked:
+            if os.path.exists(os.path.join(cdir, n + ".png")):          # what is loaded may still be the old picture
+                import_files([os.path.join(cdir, n + ".png")], dest, replace=True)
             EAL.save_loaded_asset(unreal.load_asset(f"{dest}/{n}"), only_if_is_dirty=False)
     if old():
         for n in old():
