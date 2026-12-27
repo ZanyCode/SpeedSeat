@@ -241,6 +241,18 @@ def game_args(a, extra):
     return args + extra
 
 
+def own_temp(**more):
+    """environment with a temp folder of its own. Every editor and every game from the editor runs Unreal's Build.bat while it starts,
+    and Build.bat runs once per temp folder: with the common one each start waited until all compiles were through, up to minutes."""
+    d = os.path.join(WORK, "tmp", f"{AGENT}_{os.getpid()}")
+    for old in glob.glob(os.path.join(WORK, "tmp", "*_*")):
+        pid = old.rsplit("_", 1)[1]
+        if pid.isdigit() and not alive(int(pid)):
+            shutil.rmtree(old, ignore_errors=True)
+    os.makedirs(d, exist_ok=True)
+    return dict(os.environ, TMP=d, TEMP=d, **more)
+
+
 def start_game(a, extra, log, limit=1500):
     if a.pkg:
         exe = sorted(glob.glob(os.path.join(a.pkg, "SpeedSeatFlight", "Binaries", "Win64", "SpeedSeatFlight*.exe")))[-1]
@@ -248,7 +260,7 @@ def start_game(a, extra, log, limit=1500):
     else:
         cmd = [EDITOR, UPROJECT, "/Game/Maps/Island", "-game", SHARE]
     cmd += game_args(a, extra) + [f"-abslog={log}"]
-    p = subprocess.Popen(cmd, creationflags=NOWIN)
+    p = subprocess.Popen(cmd, creationflags=NOWIN, env=None if a.pkg else own_temp())
     try:
         return p.wait(limit)
     except subprocess.TimeoutExpired:
@@ -377,7 +389,7 @@ def studio_host():
         # imports or places things leaves them out; the next one that draws builds them once, from the finished mesh.
         lean = ["-ini:Engine:[/Script/Engine.RendererSettings]:r.GenerateMeshDistanceFields=False"] if mode == "import" else []
         t0, after = time.time(), None
-        env = dict(os.environ, SSF_STUDIO=d, SSF_AGENT=AGENT, SSF_HOST=str(os.getpid()))
+        env = own_temp(SSF_STUDIO=d, SSF_AGENT=AGENT, SSF_HOST=str(os.getpid()))
         p = subprocess.Popen([EDITOR, UPROJECT, "/Engine/Maps/Entry", "-RenderOffscreen", "-unattended", "-nosplash", "-nosound", "-NoLiveCoding", SHARE,
                               "-ini:EditorPerProjectUserSettings:[/Script/UnrealEd.EditorPerformanceSettings]:bThrottleCPUWhenNotForeground=False", f"-abslog={os.path.join(d, 'studio.log')}",
                               "-ExecCmds=py " + os.path.join(HERE, "studio_server.py").replace("\\", "/")] + lean, creationflags=NOWIN, env=env)
@@ -608,14 +620,14 @@ def cmd_package(a):
         with contextlib.suppress(OSError):
             os.remove(baked)
         subprocess.run([EDITOR, UPROJECT, "/Game/Maps/Island", "-game", "-bakescatter", "-nullrhi", "-nosound", "-nonet", "-nomenu", "-telemetryport=20999", "-unattended", "-nosplash",
-                        f"-userdir={os.path.join(WORK, 'user', AGENT)}\\", f"-abslog={os.path.join(WORK, 'bakescatter.log')}"], creationflags=NOWIN, timeout=1500)
+                        f"-userdir={os.path.join(WORK, 'user', AGENT)}\\", f"-abslog={os.path.join(WORK, 'bakescatter.log')}"], creationflags=NOWIN, timeout=1500, env=own_temp())
         print("[ssf] plants", f"baked, {os.path.getsize(baked) / 1e6:.0f} MB" if os.path.exists(baked) else "NOT baked (the game places them at the start), see bakescatter.log")
         log = os.path.join(WORK, "package.log")
         with open(log, "w") as f:
             rc = subprocess.run([os.path.join(UE, r"Engine\Build\BatchFiles\RunUAT.bat"), "BuildCookRun", f"-project={UPROJECT}", "-noP4", "-unattended", "-utf8output", "-platform=Win64",
                                  f"-clientconfig={a.config}", "-skipbuild", "-cook", "-stage", "-pak", "-iostore", "-archive", f"-archivedirectory={out}",
                                  "-applocaldirectory=" + os.path.join(UE, r"Engine\Binaries\ThirdParty\AppLocalDependencies")] + (["-iterate"] if a.iterate else []),
-                                stdout=f, stderr=f, creationflags=NOWIN).returncode
+                                stdout=f, stderr=f, creationflags=NOWIN, env=own_temp()).returncode
         print("[ssf] package", "ok" if rc == 0 else "FAILED, see " + log)
         if rc == 0:      # what belongs next to SpeedSeatFlight.exe
             for name in ("Start-FlightSim.bat", "Benchmark.bat", "CREDITS.md"):
