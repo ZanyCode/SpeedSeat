@@ -90,6 +90,8 @@ All backend communication is over SignalR (not REST). Hub URLs: `/hub/manual`, `
 
 SpeedSeat Flight: a Cessna 172 or Eurofighter over a Caribbean island. It sends an **F1 25-shaped motion packet** to `127.0.0.1:20777` with `packetFormat` **2172**, so the backend parses it with the F1 25 layout unchanged and the Telemetry view shows "SpeedSeat Flight" (`TelemetryComponent.gameName`). Two games of the same version in one home network find each other automatically over UDP 20790-20793 and show each other (`FlightNet.h`; off with `-nonet`). The generated assets are not in git, so it can only be packaged on a PC with Unreal and the assets, not by CI.
 
+**Minimum hardware, binding for every change to the flight simulator**: 40 fps at 1080p on a laptop with Intel i7-5700HQ, 16 GB memory and a **GeForce GTX 965M**, on the graphics setting `Niedrig` with DirectX 11, and it must still look good there. So nothing may depend on DirectX 12, shader model 6, Nanite, Lumen or virtual shadow maps without a version for `Niedrig`. Budgets and how to check them: `flightsim-unreal/README.md`, "Minimum hardware". Work on the look goes through `flightsim-unreal/Tools/dev/ssf.py` (test scenes, review pictures, measurements).
+
 ### Microcontroller (`microcontroller/`)
 
 Target: **AZ-Delivery DevKit v4 (ESP32)**. Built with PlatformIO.

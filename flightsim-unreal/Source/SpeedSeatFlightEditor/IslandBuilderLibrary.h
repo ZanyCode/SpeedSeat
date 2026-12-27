@@ -19,4 +19,8 @@ public:
 	 */
 	UFUNCTION(BlueprintCallable, Category = "SpeedSeat|Island")
 	static ALandscape* CreateLandscapeFromR16(const FString& R16Path, int32 Size, FVector Location, FVector Scale, UMaterialInterface* Material);
+
+	/** How many shaders are still being compiled (Tools/dev/studio_server.py waits for 0 before it takes a picture). */
+	UFUNCTION(BlueprintCallable, Category = "SpeedSeat|Island")
+	static int32 ShadersCompiling();
 };

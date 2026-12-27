@@ -106,15 +106,30 @@ def _arg_key(x):
     return repr(x)
 
 
-def _recipe_source():
+def _recipe_source(fn_name):
+    """Code of a recipe plus every function and constant of this file it uses, directly or through helpers. So a changed
+    recipe rebuilds its own materials only, not all of them."""
+    import ast
     import hashlib
-    src = open(__file__ if "__file__" in globals() else os.path.join(PROJ, "Content", "Python", "build_level.py"), encoding="utf-8").read()
-    head = src.split("\ndef spawn(", 1)[0]          # all material helpers and recipes
-    tail = src.split("\ndef leaf_material(", 1)[-1].split("\ndef import_vegetation(", 1)[0]   # foliage recipes
-    return hashlib.md5((head + tail).encode()).hexdigest()
+    if not _RECIPE:
+        src = open(os.path.join(PROJ, "Content", "Python", "build_level.py"), encoding="utf-8").read()
+        for node in ast.parse(src).body:
+            names = [node.name] if isinstance(node, ast.FunctionDef) else \
+                [t.id for t in node.targets if isinstance(t, ast.Name)] if isinstance(node, ast.Assign) else []
+            for nm in names:
+                if nm.isupper() and isinstance(node, ast.Assign) and nm not in ("PROJ", "BUILD_TAG", "TOOLS_OUT", "PH", "MAP", "GC_W") or isinstance(node, ast.FunctionDef):
+                    _RECIPE[nm] = (ast.dump(node), {n.id for n in ast.walk(node) if isinstance(n, ast.Name)})
+    seen, todo = set(), [fn_name]
+    while todo:
+        nm = todo.pop()
+        if nm in seen or nm not in _RECIPE:
+            continue
+        seen.add(nm)
+        todo += _RECIPE[nm][1]
+    return hashlib.md5("".join(_RECIPE[n][0] for n in sorted(seen)).encode()).hexdigest()
 
 
-_RECIPE = []
+_RECIPE = {}   # name -> (code, names it uses)
 
 
 def cached_material(fn):
@@ -124,9 +139,7 @@ def cached_material(fn):
     def wrap(path, *a, **k):
         if os.environ.get("SSF_NO_MAT_CACHE") == "1":
             return fn(path, *a, **k)
-        if not _RECIPE:
-            _RECIPE.append(_recipe_source())
-        key = hashlib.md5((_RECIPE[0] + fn.__name__ + path + _arg_key(a) + _arg_key(k) + _arg_key(dict(MAP))).encode()).hexdigest()[:10]
+        key = hashlib.md5((_recipe_source(fn.__name__) + fn.__name__ + path + _arg_key(a) + _arg_key(k) + _arg_key(dict(MAP))).encode()).hexdigest()[:10]
         full = f"/Game/Flight/Materials/Cache/{path.rsplit('/', 1)[1]}_{key}"
         if EAL.does_asset_exist(full):
             m = unreal.load_asset(full)
@@ -1157,11 +1170,16 @@ for _n in ("simple_material", "glass_material", "prop_disc_material", "landscape
     globals()[_n] = cached_material(globals()[_n])
 
 
+STAGE = [None]   # folder in the level for the actors of the running stage
+
+
 def spawn(cls, loc=(0, 0, 0), rot=(0, 0, 0), label=None):
     # rot = (pitch, yaw, roll); unreal.Rotator() takes (roll, pitch, yaw) positionally
     a = unreal.EditorLevelLibrary.spawn_actor_from_class(cls, unreal.Vector(*loc), unreal.Rotator(roll=rot[2], pitch=rot[0], yaw=rot[1]))
     if label:
         a.set_actor_label(label)
+    if STAGE[0]:
+        a.set_folder_path(STAGE[0])     # what a later run of the same stage replaces; places.py sets its own "Places/..."
     return a
 
 
@@ -1852,51 +1870,13 @@ def import_modelplane(mats):
     log(f"modelplane imported: {n} parts")
 
 
-def build_places_only(meta, mats, wn1, wn2):
-    """Fast stage: keep landscape, water, sky, vegetation; delete and rebuild everything in the "Places" folders."""
-    import importlib
-    import places
-    importlib.reload(places)
-    unreal.EditorLoadingAndSavingUtils.load_map("/Game/Maps/Island")
-    eas = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
-    m_water = None
-    scatter = None
-    n = 0
-    for a in eas.get_all_level_actors():
-        folder = str(a.get_folder_path())
-        if folder.startswith("Places"):
-            eas.destroy_actor(a)
-            n += 1
-        elif a.get_actor_label().startswith("Ocean_") and m_water is None:
-            m_water = a.static_mesh_component.get_material(0)
-        elif isinstance(a, unreal.IslandScatter):
-            scatter = a
-    log(f"places-only: removed {n} actors")
-    keep = places.build({"spawn": spawn, "simple_material": simple_material, "emissive_material": emissive_material, "glow_material": glow_material, "lamp_glow_material": lamp_glow_material,
-                         "log": log, "mats": mats, "meta": meta, "tools_out": TOOLS_OUT, "import_folder": import_fbx_folder,
-                         "waterfall_material": lambda: waterfall_material(f"{mats}/M_Waterfall", wn2, unreal.load_asset("/Game/Flight/Textures/T_CrownNoise")), "boulder_material": lambda: boulder_material(f"{mats}/M_BoulderW", unreal.load_asset("/Game/Flight/Textures/rock_face_03_diff_2k"), world=True), "pool_material": lambda flow: pool_material(f"{mats}/M_Pool{'Flow' if flow else 'Still'}", wn2, unreal.load_asset("/Game/Flight/Textures/T_CrownNoise"), flow), "mist_material": lambda: mist_material(f"{mats}/M_Mist", unreal.load_asset("/Game/Flight/Textures/T_CrownNoise")), "water": m_water,
-                         "window_material": lambda: window_material(f"{mats}/M_B_Windows", wn1),
-                         "wake_material": lambda: wake_material(f"{mats}/M_Wake"), "tinted_material": tinted_material})
-    if scatter:
-        rw = meta["runway"]
-        kc = [unreal.Vector(rw["center"][0] * 100, rw["center"][1] * 100, 0)]
-        ks = [unreal.Vector(rw["length"] / 2 + 120, 75, rw["heading_deg"])]
-        for (kx, ky), (hx, hy, kyaw) in keep:
-            kc.append(unreal.Vector(kx * 100, ky * 100, 0))
-            ks.append(unreal.Vector(hx, hy, kyaw))
-        scatter.set_editor_property("keep_out_centres", kc)
-        scatter.set_editor_property("keep_out_half_size_yaw", ks)
-    unreal.EditorLevelLibrary.save_current_level()
-    log("level saved")
+# ------------------------------------------------------------------ stages ---
+# The build is a list of stages. Without SSF_STAGE all of them run and the map is built from nothing (about 18 minutes).
+# SSF_STAGE=sky,scatter runs only those: a level stage deletes its own actors in the saved map and places them again,
+# an asset stage imports its models and does not open the map.
 
-
-def main():
-    if os.environ.get("SSF_ONLY") == "modelplane":
-        import_modelplane("/Game/Flight/Materials")
-        return
-    if os.environ.get("SSF_ONLY") == "eurofighter":
-        import_eurofighter("/Game/Flight/Materials")
-        return
+def load_shared():
+    """Textures and settings that several stages use (quick when they are imported already)."""
     meta = json.load(open(os.path.join(TOOLS_OUT, "island_meta.json")))
     tx = os.path.join(TOOLS_OUT, "textures")
 
@@ -1927,13 +1907,24 @@ def main():
     wn1 = tex(os.path.join(tx, "T_WaterNormal.png"), normal=True)
     wn2 = tex(os.path.join(tx, "T_WaterNormal2.png"), normal=True)
     livery = tex(os.path.join(TOOLS_OUT, "cessna", "T_Cessna_Livery.png"))
-
     mats = "/Game/Flight/Materials"
-    if os.environ.get("SSF_ONLY") == "places":
-        build_places_only(meta, mats, wn1, wn2)
-        return
+    MAP.update(x0=t["x0"], extent=t["extent"], masks=t["masks"], depth=tex(os.path.join(tx, "T_WaterDepth.png"), srgb=False),
+               swamp=tex(os.path.join(tx, "T_SwampWater.png"), srgb=False))
+    G = {k: v for k, v in locals().items() if k in "t meta mats tx asphalt_d asphalt_n markings wn1 wn2 livery".split()}
+    G["plants"] = None
+    G["m_land"] = lambda: _once(G, "_land", lambda: make_land_material(G))
+    G["m_water"] = lambda: _once(G, "_water", lambda: make_water_material(G))
+    return G
 
-    # --- materials ---
+
+def _once(G, key, fn):
+    if key not in G:
+        G[key] = fn()
+    return G[key]
+
+
+def make_land_material(G):
+    t, mats, tx = G["t"], G["mats"], G["tx"]
     # never streamed: the grass maps are rendered from this texture, and with only its small mips resident the
     # kept-clear areas (jeep track, plaza, village lanes) blurred away and grass grew on them
     if not t["groundcover"].never_stream:
@@ -1950,6 +1941,11 @@ def main():
     t["colormap"].set_editor_property("address_y", unreal.TextureAddress.TA_CLAMP)
     EAL.save_loaded_asset(MAP["depth"])
     EAL.save_loaded_asset(t["colormap"])
+    return m_land
+
+
+def make_water_material(G):
+    t, mats, wn1, wn2 = G["t"], G["mats"], G["wn1"], G["wn2"]
     m_water = water_material(f"{mats}/M_Ocean", wn1, wn2, t.get("crown"))
     if os.environ.get("SSF_DEBUG_WATER") == "1":
         m_water = new_material(f"{mats}/M_OceanDebug")
@@ -1958,7 +1954,11 @@ def main():
         out(m_water, const(m_water, (1.0, 0.0, 1.0)), unreal.MaterialProperty.MP_EMISSIVE_COLOR)
         out(m_water, const(m_water, 0.6, 0, 200), unreal.MaterialProperty.MP_OPACITY)
         finish(m_water)
-    m_runway = runway_material(f"{mats}/M_Runway", asphalt_d, asphalt_n, markings)
+    return m_water
+
+
+def stage_cessna(G):
+    mats, livery = G["mats"], G["livery"]
     cessna_mats = {
         "M_Livery": simple_material(f"{mats}/M_CessnaLivery", (1, 1, 1), 0.22, texture=livery, clearcoat=True),
         "M_Paint": simple_material(f"{mats}/M_CessnaPaint", (0.82, 0.82, 0.8), 0.35),   # no clear coat: it sparkled on the thin tail surfaces
@@ -2055,10 +2055,20 @@ def main():
                         mesh.set_material(i, mat)
             EAL.save_loaded_asset(mesh)
     log("cessna imported")
-    import_eurofighter(mats)
-    import_modelplane(mats)
 
-    # --- vegetation: own tropical plant set (Tools/build_vegetation.py) + CC0 rocks ---
+
+def stage_eurofighter(G):
+    import_eurofighter(G["mats"])
+
+
+def stage_modelplane(G):
+    import_modelplane(G["mats"])
+
+
+def stage_vegetation(G):
+    """import the plants and rocks and the close-up ground cover; no map needed"""
+    t, mats = G["t"], G["mats"]
+    m_land = G["m_land"]()
     veg = {k: import_polyhaven(k) for k in (
         "coast_rocks_01", "coast_rocks_02", "coast_land_rocks_02")}
     for k, ms in veg.items():
@@ -2068,16 +2078,11 @@ def main():
     plants = import_vegetation(mats, (t["colormap"], t["x0"], t["extent"], t["crown"]))
     log("vegetation imported: " + ", ".join(sorted(plants.keys())))
     add_ground_cover(m_land, plants)
+    G["plants"] = plants
 
-    # --- level ---
-    if EAL.does_asset_exist("/Game/Maps/Island"):
-        unreal.EditorLoadingAndSavingUtils.load_map("/Game/Maps/Island")
-        eas = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
-        for a in eas.get_all_level_actors():
-            if not isinstance(a, (unreal.WorldSettings,)):
-                eas.destroy_actor(a)
-    else:
-        unreal.EditorLevelLibrary.new_level("/Game/Maps/Island")
+
+def stage_landscape(G):
+    meta, m_land = G["meta"], G["m_land"]()
     size = meta["size"]
     sp = meta["spacing_m"] * 100
     loc = meta["landscape_location_cm"]
@@ -2085,6 +2090,18 @@ def main():
         os.path.join(TOOLS_OUT, "island_height.r16"), size, unreal.Vector(*loc), unreal.Vector(sp, sp, meta["z_scale"]), m_land)
     log(f"landscape: {land}")
 
+
+def stage_landmaterial(G):
+    """give the landscape in the map the current material, without building the landscape again"""
+    m_land = G["m_land"]()
+    for a in unreal.get_editor_subsystem(unreal.EditorActorSubsystem).get_all_level_actors():
+        if isinstance(a, unreal.LandscapeProxy):
+            a.set_editor_property("landscape_material", m_land)
+            log(f"landscape material of {a.get_actor_label()}: {m_land.get_name()}")
+
+
+def stage_ocean(G):
+    mats, m_water = G["mats"], G["m_water"]()
     # Ocean: one big plane at sea level (no collision: below 0 m counts as water in the flight model).
     # (one plane scaled to 300 km is not rendered at all; 3 x 3 tiles of 40 km are)
     # 9 x 9 tiles = +-180 km: the sea horizon from 2.5 km altitude is ~180 km away; with +-100 km the sea
@@ -2108,6 +2125,9 @@ def main():
     floor.static_mesh_component.set_collision_profile_name("NoCollision")
     floor.tags = [unreal.Name("Ocean")]
 
+
+def stage_sky(G):
+    mats = G["mats"]
     # Sky, sun, clouds, fog, exposure.
     sun = spawn(unreal.DirectionalLight, (0, 0, 50000), (-32, 205, 0), "Sun")
     lc = sun.light_component
@@ -2201,6 +2221,9 @@ def main():
     s.set_editor_property("vignette_intensity", 0.25)
     pp.set_editor_property("settings", s)
 
+
+def stage_airstrip(G):
+    meta, mats, asphalt_d, asphalt_n, markings = (G[k] for k in ("meta", "mats", "asphalt_d", "asphalt_n", "markings"))
     # Runway (flat box with collision, tagged so the flight model uses paved friction).
     rw = meta["runway"]
     cx, cy = rw["center"]
@@ -2209,7 +2232,7 @@ def main():
     rsm = runway.static_mesh_component
     rsm.set_static_mesh(unreal.load_asset("/Engine/BasicShapes/Cube"))
     runway.set_actor_scale3d(unreal.Vector(rw["length"], rw["width"], 0.2))
-    rsm.set_material(0, m_runway)
+    rsm.set_material(0, runway_material(f"{mats}/M_Runway", asphalt_d, asphalt_n, markings))
     runway.tags = [unreal.Name("Runway")]
     rsm.component_tags = [unreal.Name("Runway")]
     # taxiway / apron: wider box beside the threshold
@@ -2229,6 +2252,9 @@ def main():
     tower = spawn(unreal.TargetPoint, ((cx + math.sin(h) * 90) * 100, (cy - math.cos(h) * 90) * 100, rw["elevation"] * 100 + 1500), (0, 0, 0), "TowerCamera")
     tower.tags = [unreal.Name("TowerCamera")]
 
+
+def stage_lake(G):
+    meta, mats, wn2 = G["meta"], G["mats"], G["wn2"]
     # Crater lake (WOW at the summit).
     pois = meta.get("pois", {})
     cr = pois.get("volcano_crater")
@@ -2241,6 +2267,9 @@ def main():
         lake.static_mesh_component.set_collision_profile_name("NoCollision")
         lake.tags = [unreal.Name("Ocean")]
 
+
+def stage_places(G):
+    meta, mats, wn1, wn2 = (G[k] for k in ("meta", "mats", "wn1", "wn2"))
     # Airport buildings, village, harbour, lighthouse (Content/Python/places.py, Tools/build_buildings.py).
     import importlib
     import places
@@ -2249,27 +2278,45 @@ def main():
     try:
         place_keep = places.build({"spawn": spawn, "simple_material": simple_material, "emissive_material": emissive_material, "glow_material": glow_material, "lamp_glow_material": lamp_glow_material,
                                    "log": log, "mats": mats, "meta": meta, "tools_out": TOOLS_OUT, "import_folder": import_fbx_folder,
-                                   "waterfall_material": lambda: waterfall_material(f"{mats}/M_Waterfall", wn2, unreal.load_asset("/Game/Flight/Textures/T_CrownNoise")), "boulder_material": lambda: boulder_material(f"{mats}/M_BoulderW", unreal.load_asset("/Game/Flight/Textures/rock_face_03_diff_2k"), world=True), "pool_material": lambda flow: pool_material(f"{mats}/M_Pool{'Flow' if flow else 'Still'}", wn2, unreal.load_asset("/Game/Flight/Textures/T_CrownNoise"), flow), "mist_material": lambda: mist_material(f"{mats}/M_Mist", unreal.load_asset("/Game/Flight/Textures/T_CrownNoise")), "water": m_water,
+                                   "waterfall_material": lambda: waterfall_material(f"{mats}/M_Waterfall", wn2, unreal.load_asset("/Game/Flight/Textures/T_CrownNoise")), "boulder_material": lambda: boulder_material(f"{mats}/M_BoulderW", unreal.load_asset("/Game/Flight/Textures/rock_face_03_diff_2k"), world=True), "pool_material": lambda flow: pool_material(f"{mats}/M_Pool{'Flow' if flow else 'Still'}", wn2, unreal.load_asset("/Game/Flight/Textures/T_CrownNoise"), flow), "mist_material": lambda: mist_material(f"{mats}/M_Mist", unreal.load_asset("/Game/Flight/Textures/T_CrownNoise")), "water": G["m_water"](),
                                    "window_material": lambda: window_material(f"{mats}/M_B_Windows", wn1),
                                    "wake_material": lambda: wake_material(f"{mats}/M_Wake"), "tinted_material": tinted_material})
     except Exception as e:  # noqa: BLE001
         import traceback
         log("places FAILED: " + traceback.format_exc())
+    G["place_keep"] = place_keep
+    set_keep_out(G)
 
+
+def set_keep_out(G):
+    """no scattered plants on the runway and the plaza"""
+    rw = G["meta"]["runway"]
+    keep_c = [unreal.Vector(rw["center"][0] * 100, rw["center"][1] * 100, 0)]
+    keep_s = [unreal.Vector(rw["length"] / 2 + 120, 75, rw["heading_deg"])]
+    # (no box around pois["village"]: that is the centre from before the village moved to the coast. It removed trees
+    # but not their painted forest floor: the dark patch of backlog 56. places.py returns the box around the plaza.)
+    for (kx, ky), (hx, hy, kyaw) in G["place_keep"]:
+        keep_c.append(unreal.Vector(kx * 100, ky * 100, 0))
+        keep_s.append(unreal.Vector(hx, hy, kyaw))
+    for a in unreal.get_editor_subsystem(unreal.EditorActorSubsystem).get_all_level_actors():
+        if isinstance(a, unreal.IslandScatter):
+            a.set_editor_property("keep_out_centres", keep_c)
+            a.set_editor_property("keep_out_half_size_yaw", keep_s)
+
+
+def loaded_plants():
+    return {m.get_name(): m for m in find_meshes("/Game/Flight/Vegetation") if "/LOD1/" not in m.get_path_name()}
+
+
+def stage_scatter(G):
+    meta, mats = G["meta"], G["mats"]
+    plants = G["plants"] or loaded_plants()
+    veg = {k: import_polyhaven(k) for k in ("coast_rocks_01", "coast_rocks_02", "coast_land_rocks_02")}
+    old = [a for a in unreal.get_editor_subsystem(unreal.EditorActorSubsystem).get_all_level_actors() if isinstance(a, unreal.IslandScatter)]
+    keep_out = [(a.get_editor_property("keep_out_centres"), a.get_editor_property("keep_out_half_size_yaw")) for a in old]
     # Vegetation scatter, driven by the zone maps (Content/Data/zones_*.png).
     sc = spawn(unreal.IslandScatter, (0, 0, 0), label="IslandScatter")
     sc.set_editor_property("extent_m", (meta["size"] - 1) * meta["spacing_m"])
-    keep_c, keep_s = [], []
-    keep_c.append(unreal.Vector(cx * 100, cy * 100, 0))
-    keep_s.append(unreal.Vector(rw["length"] / 2 + 120, 75, rw["heading_deg"]))
-    # (no box around pois["village"]: that is the centre from before the village moved to the coast. It removed trees
-    # but not their painted forest floor: the dark patch of backlog 56. places.py returns the box around the plaza.)
-    for (kx, ky), (hx, hy, kyaw) in place_keep:
-        keep_c.append(unreal.Vector(kx * 100, ky * 100, 0))
-        keep_s.append(unreal.Vector(hx, hy, kyaw))
-    sc.set_editor_property("keep_out_centres", keep_c)
-    sc.set_editor_property("keep_out_half_size_yaw", keep_s)
-
     def P(*names):
         return [plants[n] for n in names if n in plants]
 
@@ -2355,10 +2402,72 @@ def main():
         for L in layers:
             L.set_editor_property("density_per_km2", L.get_editor_property("density_per_km2") * 0.1)
     sc.set_editor_property("scatter_layers", layers)
+    if "place_keep" in G:
+        set_keep_out(G)
+    elif keep_out:
+        sc.set_editor_property("keep_out_centres", keep_out[0][0])
+        sc.set_editor_property("keep_out_half_size_yaw", keep_out[0][1])
+    for a in old:
+        unreal.get_editor_subsystem(unreal.EditorActorSubsystem).destroy_actor(a)
 
 
+ASSET_STAGES = {"cessna": stage_cessna, "eurofighter": stage_eurofighter, "modelplane": stage_modelplane, "vegetation": stage_vegetation}
+LEVEL_STAGES = {"landscape": stage_landscape, "ocean": stage_ocean, "sky": stage_sky, "airstrip": stage_airstrip, "lake": stage_lake,
+                "places": stage_places, "scatter": stage_scatter, "landmaterial": stage_landmaterial}
+
+
+def clear_stage(name):
+    """delete what an earlier run of this stage placed"""
+    if name in ("landmaterial", "scatter"):       # changes the landscape in place / removes the old scatter itself
+        return
+    eas = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
+    folder = "Places" if name == "places" else f"Stage/{name}"
+    old = [a for a in eas.get_all_level_actors() if (str(a.get_folder_path()) + "/").startswith(folder + "/")
+           or (name == "landscape" and isinstance(a, unreal.LandscapeProxy))]
+    for a in old:
+        eas.destroy_actor(a)
+    log(f"stage {name}: removed {len(old)} actors")
+
+
+def main():
+    import time
+    only = os.environ.get("SSF_STAGE") or os.environ.get("SSF_ONLY")      # SSF_ONLY: the older name
+    names = [x.strip() for x in only.split(",")] if only else list(ASSET_STAGES) + [n for n in LEVEL_STAGES if n != "landmaterial"]
+    for n in names:
+        if n not in ASSET_STAGES and n not in LEVEL_STAGES:
+            raise SystemExit(f"unknown stage {n}: " + ", ".join(list(ASSET_STAGES) + list(LEVEL_STAGES)))
+    G = load_shared()
+    level = [n for n in names if n in LEVEL_STAGES]
+    for n in names:
+        if n in ASSET_STAGES:
+            t0 = time.time()
+            ASSET_STAGES[n](G)
+            log(f"stage {n}: {time.time() - t0:.0f} s")
+    if not level:
+        return
+    if EAL.does_asset_exist("/Game/Maps/Island"):
+        unreal.EditorLoadingAndSavingUtils.load_map("/Game/Maps/Island")
+        if not only:
+            eas = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
+            for a in eas.get_all_level_actors():
+                if not isinstance(a, (unreal.WorldSettings,)):
+                    eas.destroy_actor(a)
+    else:
+        unreal.EditorLevelLibrary.new_level("/Game/Maps/Island")
+    for n in level:
+        t0 = time.time()
+        if only:
+            clear_stage(n)
+        STAGE[0] = None if n == "places" else f"Stage/{n}"
+        try:
+            LEVEL_STAGES[n](G)
+        finally:
+            STAGE[0] = None
+        log(f"stage {n}: {time.time() - t0:.0f} s")
     unreal.EditorLevelLibrary.save_current_level()
     log("level saved")
+    if only:
+        return
     # drop the material folders of earlier builds (no longer referenced now)
     for d in unreal.EditorAssetLibrary.list_assets("/Game/Flight/Materials", recursive=False, include_folder=True):
         name = d.rstrip("/").rsplit("/", 1)[-1]
@@ -2366,10 +2475,11 @@ def main():
             EAL.delete_directory(d.rstrip("/"))
 
 
-try:
-    main()
-except Exception as e:  # noqa: BLE001
-    import traceback
-    unreal.log_error("[build_level] FAILED: " + traceback.format_exc())
-if os.environ.get("SSF_QUIT") == "1":
-    unreal.SystemLibrary.quit_editor()
+if __name__ == "__main__":
+    try:
+        main()
+    except Exception as e:  # noqa: BLE001
+        import traceback
+        unreal.log_error("[build_level] FAILED: " + traceback.format_exc())
+    if os.environ.get("SSF_QUIT") == "1":
+        unreal.SystemLibrary.quit_editor()

@@ -1,0 +1,6 @@
+# review views of 03_rocks, written by Tools/dev/make_review_lists.py
+wasserfall, -350, -323, 98, 58, -6, 70
+wasserfall_becken, -311, -313, 80, 93, -8, 70
+bach, -344, -327, 56, 72, 16, 70
+felsbogen, 731, 4096, 25.0, -105, -11.3, 60
+kratersee, 480, 780, 560, 45, -16, 70

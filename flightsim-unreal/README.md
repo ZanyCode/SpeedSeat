@@ -33,6 +33,29 @@ backend needs no change; the Telemetry view shows "SpeedSeat Flight".
 - 22 easter eggs: fly low, the HUD tells you when you found one (counter in the menu, saved).
 - Settings file: `Saved/settings.ini` ([telemetry] gains and signs, [graphics], [audio], [time], [eggs]).
 
+## Minimum hardware (binding for every change)
+
+The game has to run **at 40 fps or more on this laptop**, at 1080p, on the graphics setting `Niedrig` with DirectX 11,
+and still look good there:
+
+| Part | Target |
+|---|---|
+| Processor | Intel Core i7-5700HQ, 4 cores / 8 threads, 2.7 GHz (2015) |
+| Memory | 16 GB |
+| Graphics card | NVIDIA GeForce GTX 965M (feature level 12_1, no mesh shaders, no useful ray tracing) |
+| System | Windows 10 Home 22H2, game on an SSD |
+
+What follows from it:
+
+- Every effect needs a version for `Niedrig`: no Lumen, no virtual shadow maps, no Nanite, no volumetric clouds, nothing
+  that exists only with DirectX 12 or shader model 6. Check each new asset with `ssf.py shots ... --gfx 0 --dx11`.
+- Every mesh with more than a few hundred triangles needs LODs, every texture mips and a sensible maximum size.
+- Expensive things belong to a higher setting (`Config/DefaultScalability.ini`, `FlightGameMode.cpp`), never into all of them.
+- Budget on the development PC (Ryzen 9 5900HX, RTX 3070 Laptop) with `Niedrig`, DirectX 11, 1080p, measured with
+  `ssf.py perf ... --gfx 0 --dx11`: **graphics card at most 4 ms, game and render thread at most 14 ms each**. This is an
+  estimate (the graphics card there is about 5.5 times slower, the processor about 1.6 times), not proof. Proof is only a
+  measurement on the laptop.
+
 ## Assets
 The models, textures, sounds and the map go through Git LFS to a server of our own, `https://assets.zanytek.org`, for approved people only.
 `../.lfsconfig` points Git to it; GitHub, which is public, holds a small text file (placeholder) for each of them.
@@ -105,6 +128,21 @@ python Tools/fab.py restore                                      # downloads wha
   themselves, so never put them in normal Git or a public download. Name what the game uses in `CREDITS.md`.
 - Search for what is needed instead of copying the catalogue: Fab forbids scraping and allows 500 searches an hour (https://www.fab.com/llms.txt).
 - While `add` or `library` runs, the second editor takes commands from any program on this PC (127.0.0.1:8137, no password). It is closed at the end.
+
+## Working on the look: test scenes and pictures
+
+`Tools/dev/ssf.py` is the one entry for everything that starts Unreal. It queues jobs, so several people or agents can share
+one PC, keeps the motion seat still (`-telemetryport=20999`) and writes the duration of every job to
+`Saved/Overhaul/timings.csv`.
+
+| Command | Use |
+|---|---|
+| `ssf.py stage Tools/dev/stages/<x>.py --out <dir>` | pictures of a small test scene with one asset, seconds instead of minutes (`Content/Python/stage.py`) |
+| `ssf.py shots <list> --out <dir> [--gfx 0 --dx11]` | the fixed review views on the real island (`Tools/shots/review`) |
+| `ssf.py level <stage>` | rebuild only a part of the island (`landscape`, `sky`, `places`, ...) or `all` |
+| `ssf.py perf`, `compile`, `package` | measuring, compiling, packaging; these wait until nothing else runs |
+
+A picture is judged by somebody who sees only the pictures, with the brief `Tools/dev/REVIEWER.md`. 7 of 10 is the goal.
 
 ## Building from source
 With the assets from Git LFS (see "Assets") only steps 4 and 6 are needed; the others generate the assets. To generate them in a clone

@@ -1,0 +1,7 @@
+# review views of 05_light, written by Tools/dev/make_review_lists.py
+mittag_wolken, -2600, -3900, 600, 60, 3, 75
+morgen@6.3, -1400, -3150, 60, 30, -6, 70, -1250, -3060, 50, 30, 0
+sonnenuntergang@17.95, -2600, -4300, 120, 265, -3, 70, -2480, -4420, 110, 265, -8
+daemmerung_piste@18.45, -1400, -3150, 60, 30, -6, 70, -1250, -3060, 50, 30, 0
+dorf_nacht@21.5, -2480, -700, 70, -68, -13, 70
+mondnacht@23.5, -1500, -3220, 110, 30, 3, 70

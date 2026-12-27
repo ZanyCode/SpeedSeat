@@ -1,0 +1,9 @@
+# review views of 11_landmarks, written by Tools/dev/make_review_lists.py
+egg_galleon, -3989, -1466, 35.0, -148, -15.8, 60
+egg_lighthouse, 2669, 3414, 68.3, -138, -26.1, 60
+egg_ruin, 1293, 2064, 227.1, -163, -22.9, 60
+egg_observatory, 2144, -1859, 198.1, -137, -17.6, 60
+egg_electra, -2481, -4216, 11.9, 170, -18.0, 60
+egg_kraken, 1476, 5366, 25.0, -70, -18.9, 60
+egg_throne, 3884, -2581, 10.9, -50, -15.6, 60
+egg_shark, -3507, -3306, 4.0, 155, -12.1, 60

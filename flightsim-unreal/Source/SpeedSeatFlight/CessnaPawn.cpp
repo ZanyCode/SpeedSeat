@@ -1429,7 +1429,9 @@ void ACessnaPawn::UpdateShots(float Dt)
 	}
 	AnimateParts(Dt);
 	ShotTimer += Dt;
-	const float Settle = ShotIndex == 0 ? 8.f : 4.f;
+	// -shotsettle=<s>: time before each picture; the first one gets 4 s more
+	static const float SettleArg = []() { float V = 4.f; FParse::Value(FCommandLine::Get(), TEXT("shotsettle="), V); return FMath::Max(V, 0.5f); }();
+	const float Settle = ShotIndex == 0 ? SettleArg + 4.f : SettleArg;
 	// -profilegpu: one ProfileGPU dump per shot into the log, before the timing window so it does not distort it
 	static const bool bProfileGpu = FParse::Param(FCommandLine::Get(), TEXT("profilegpu"));
 	if (bProfileGpu && ShotTimer >= Settle - 2.5f && ShotTimer - Dt < Settle - 2.5f)
@@ -1473,7 +1475,7 @@ void ACessnaPawn::UpdateShots(float Dt)
 		UE_LOG(LogTemp, Display, TEXT("ShotGroups%s"), *Groups);
 		PerfFrame = PerfGame = PerfRender = PerfGpu = PerfWorst = 0; PerfN = 0;
 	}
-	if (ShotTimer > Settle + 1.f)
+	if (ShotTimer > Settle + 0.25f)
 	{
 		ShotTimer = 0.f;
 		if (++ShotIndex >= Shots.Num())

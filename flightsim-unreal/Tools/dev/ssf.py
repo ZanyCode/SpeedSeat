@@ -1,0 +1,522 @@
+"""One command for everything that needs Unreal while working on the flight simulator. Several agents can use it at once.
+
+    python Tools/dev/ssf.py stage Tools/dev/stages/rocks.py --out Saved/Overhaul/rocks/r1     # test scene of one asset class
+    python Tools/dev/ssf.py shots 03_rocks --out Saved/Overhaul/rocks/r1 [--gfx 3] [--dx11]    # fixed review views on the island (-- <game arguments>)
+    python Tools/dev/ssf.py py Content/Python/build_level.py SSF_STAGE=vegetation             # any editor script
+    python Tools/dev/ssf.py level sky,scatter                                                 # stages of the island's map
+    python Tools/dev/ssf.py compile                                                           # C++ (editor target)
+    python Tools/dev/ssf.py run -- <game arguments>                                           # the game from the editor build
+    python Tools/dev/ssf.py perf --gfx 0 --dx11                                               # frame times, alone on the PC
+    python Tools/dev/ssf.py package | sheet <folder> | status | stop | timings
+
+Set SSF_AGENT=<name> (or --agent) so that the timings show who waited for what.
+
+Who may run at the same time: up to SLOTS programs that draw; a compile, a package and a frame time measurement run alone.
+`stage`, `py` and `level` go to a studio: an Unreal editor without a window that stays open between calls, so only the first
+call pays for its start. A studio closes itself when somebody waits for a compile, or after 15 idle minutes. The game always
+runs with -telemetryport=20999 (the motion seat never moves) and its own settings folder.
+"""
+import argparse
+import contextlib
+import csv
+import glob
+import json
+import msvcrt
+import os
+import re
+import subprocess
+import sys
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+PROJECT = os.path.dirname(os.path.dirname(HERE))
+UPROJECT = os.path.join(PROJECT, "SpeedSeatFlight.uproject")
+WORK = os.path.join(PROJECT, "Saved", "Overhaul")
+QUEUE = os.path.join(WORK, "queue")
+TIMINGS = os.path.join(WORK, "timings.csv")
+SLOTS = int(os.environ.get("SSF_SLOTS", "3"))
+AGENT = os.environ.get("SSF_AGENT", "lead")
+UE = os.environ.get("UE_ROOT") or next(
+    (p for p in (r"D:\unrealengine\UE_5.9", r"E:\Epic Games\UE_5.9", r"C:\Program Files\Epic Games\UE_5.9") if os.path.isdir(p)), "")
+EDITOR = os.path.join(UE, r"Engine\Binaries\Win64\UnrealEditor.exe")
+NOWIN = 0x08000000
+
+
+# ---------------------------------------------------------------- who runs when
+
+def alive(pid):
+    import ctypes
+    k = ctypes.windll.kernel32
+    h = k.OpenProcess(0x1000, False, int(pid))
+    if not h:
+        return False
+    code = ctypes.c_ulong()
+    k.GetExitCodeProcess(h, ctypes.byref(code))
+    k.CloseHandle(h)
+    return code.value == 259
+
+
+@contextlib.contextmanager
+def state():
+    """the shared list of running and waiting jobs, one process at a time"""
+    os.makedirs(QUEUE, exist_ok=True)
+    guard = open(os.path.join(QUEUE, "guard"), "a+")
+    while True:
+        try:
+            guard.seek(0)
+            msvcrt.locking(guard.fileno(), msvcrt.LK_NBLCK, 1)
+            break
+        except OSError:
+            time.sleep(0.05)
+    path = os.path.join(QUEUE, "state.json")
+    try:
+        try:
+            s = json.load(open(path))
+        except (OSError, ValueError):
+            s = {"running": [], "waiting": []}
+        for k in s:
+            s[k] = [j for j in s[k] if alive(j["pid"])]
+        yield s
+        tmp = path + f".{os.getpid()}"
+        json.dump(s, open(tmp, "w"), indent=1)
+        os.replace(tmp, path)
+    finally:
+        guard.seek(0)
+        msvcrt.locking(guard.fileno(), msvcrt.LK_UNLCK, 1)
+        guard.close()
+
+
+def note(kind, what, waited, ran, ok):
+    new = not os.path.exists(TIMINGS)
+    os.makedirs(WORK, exist_ok=True)
+    with open(TIMINGS, "a", newline="", encoding="utf-8") as f:
+        w = csv.writer(f)
+        if new:
+            w.writerow(["time", "agent", "kind", "what", "waited_s", "ran_s", "ok"])
+        w.writerow([time.strftime("%Y-%m-%d %H:%M:%S"), AGENT, kind, what, round(waited), round(ran), int(bool(ok))])
+
+
+def acquire(what, alone=False):
+    """wait for a place; jobs that need the PC alone go before everyone who came later"""
+    me = {"pid": os.getpid(), "agent": AGENT, "what": what, "alone": alone, "since": time.time()}
+    t0, said = time.time(), 0
+    while True:
+        with state() as s:
+            if not any(w["pid"] == me["pid"] for w in s["waiting"]):
+                s["waiting"].append(me)
+            running = s["running"]
+            before = [w for w in s["waiting"] if w["since"] < me["since"] and w["pid"] != me["pid"]]
+            free = not running if alone else (len(running) < SLOTS and not any(r["alone"] for r in running) and not any(w["alone"] for w in before))
+            if free:
+                s["waiting"] = [w for w in s["waiting"] if w["pid"] != me["pid"]]
+                s["running"].append(me)
+                return time.time() - t0
+            busy = ", ".join(f"{r['agent']}: {r['what']}" for r in running)
+        if time.time() - said > 60:
+            print(f"[ssf] waiting for: {busy}", flush=True)
+            said = time.time()
+        time.sleep(1)
+
+
+def release():
+    with state() as s:
+        s["running"] = [r for r in s["running"] if r["pid"] != os.getpid()]
+
+
+def job(what, kind, fn, alone=False):
+    waited = acquire(what, alone)
+    t0, ok = time.time(), False
+    try:
+        r = fn()
+        ok = r in (0, None, True)
+        return r
+    finally:
+        release()
+        note(kind, what, waited, time.time() - t0, ok)
+
+
+# ---------------------------------------------------------------- pictures
+
+def sheet(folder, names=None, columns=2, width=960, out=None):
+    from PIL import Image, ImageDraw, ImageFont
+    files = [os.path.join(folder, n + ".png") for n in names] if names else sorted(glob.glob(os.path.join(folder, "*.png")))
+    files = [f for f in files if os.path.exists(f)]
+    if not files:
+        return None
+    h = width * 9 // 16
+    rows = (len(files) + columns - 1) // columns
+    im = Image.new("RGB", (columns * width, rows * h))
+    d = ImageDraw.Draw(im)
+    font = ImageFont.truetype("arial.ttf", 22)
+    for i, f in enumerate(files):
+        p = Image.open(f).convert("RGB").resize((width, h), Image.LANCZOS)
+        x, y = i % columns * width, i // columns * h
+        im.paste(p, (x, y))
+        d.text((x + 10, y + 8), os.path.splitext(os.path.basename(f))[0], font=font, fill="white", stroke_width=2, stroke_fill="black")
+    out = out or os.path.join(folder, "sheet.jpg")
+    im.save(out, quality=88)
+    return out
+
+
+# ---------------------------------------------------------------- the game
+
+def game_args(a, extra):
+    user = os.path.join(WORK, "user", AGENT)
+    os.makedirs(user, exist_ok=True)
+    args = [f"-userdir={user}\\", "-telemetryport=20999", "-nonet", "-nosound", f"-resx={a.res[0]}", f"-resy={a.res[1]}", "-windowed", "-unattended", "-nosplash"]
+    if a.gfx is not None:
+        args.append(f"-gfx={a.gfx}")
+    if a.dx11:
+        args.append("-dx11")
+    if not a.window:
+        args.append("-RenderOffscreen")
+    return args + extra
+
+
+def start_game(a, extra, log, limit=1500):
+    if a.pkg:
+        exe = sorted(glob.glob(os.path.join(a.pkg, "SpeedSeatFlight", "Binaries", "Win64", "SpeedSeatFlight*.exe")))[-1]
+        cmd = [exe]
+    else:
+        cmd = [EDITOR, UPROJECT, "/Game/Maps/Island", "-game"]
+    cmd += game_args(a, extra) + [f"-abslog={log}"]
+    p = subprocess.Popen(cmd, creationflags=NOWIN)
+    try:
+        return p.wait(limit)
+    except subprocess.TimeoutExpired:
+        subprocess.run(["taskkill", "/T", "/F", "/PID", str(p.pid)], capture_output=True)
+        print(f"[ssf] stopped after {limit} s")
+        return 1
+
+
+def perf_lines(log):
+    r = {}
+    for line in open(log, encoding="utf-8", errors="replace"):
+        m = re.search(r"ShotPerf (\S+) frame=([\d.]+) ms game=([\d.]+) ms render=([\d.]+) ms gpu=([\d.]+) ms .*worst=([\d.]+)", line)
+        if m:
+            r[m[1]] = dict(zip(("frame", "game", "render", "gpu", "worst"), map(float, m.groups()[1:])))
+    return r
+
+
+def cmd_shots(a, alone=False):
+    lists = []
+    for n in a.lists:
+        lists += sorted(glob.glob(os.path.join(PROJECT, "Tools", "shots", "review", n if n.endswith(".txt") else n + "*.txt"))) if not os.path.exists(n) else [os.path.abspath(n)]
+    if not lists:
+        sys.exit("no such list; see Tools/shots/review")
+    groups = {}      # one start of the game per set of extra arguments
+    for f in lists:
+        text = open(f, encoding="utf-8").read()
+        m = re.search(r"^# args: (.*)$", text, re.M)
+        groups.setdefault(m[1].strip() if m else "", []).append(text)
+    out = os.path.abspath(a.out)
+    os.makedirs(out, exist_ok=True)
+    perf, names, bad = {}, [], 0
+    for i, (extra, texts) in enumerate(groups.items()):
+        lf = os.path.join(out, f"views{i}.txt")
+        lines = [ln for t in texts for ln in t.splitlines() if ln.strip() and not ln.startswith("#")]
+        if a.only:
+            lines = [ln for ln in lines if re.search(a.only, ln.split(",")[0])]
+        if not lines:
+            continue
+        open(lf, "w", encoding="utf-8").write("\n".join(lines) + "\n")
+        names += [ln.split(",")[0].split("@")[0].strip() for ln in lines]
+        log = os.path.join(out, f"game{i}.log")
+        ex = [f"-shotlist={lf}", f"-shotdir={out}", f"-shotsettle={a.settle}"] + extra.split() + a.extra
+        bad |= job(f"shots {len(lines)} views gfx{a.gfx}{' dx11' if a.dx11 else ''}", "perf" if alone else "shots", lambda: start_game(a, ex, log), alone)
+        if os.path.exists(log):
+            perf.update(perf_lines(log))
+            err = {ln.split("] ", 1)[-1].strip()[:200] for ln in open(log, encoding="utf-8", errors="replace") if "Error:" in ln or "Fatal" in ln}
+            for e in sorted(err)[:8]:
+                print("[ssf]", e)
+    missing = [n for n in names if not os.path.exists(os.path.join(out, n + ".png"))]
+    if missing:
+        print("[ssf] MISSING pictures:", ", ".join(missing))
+    if perf:
+        json.dump(perf, open(os.path.join(out, "perf.json"), "w"), indent=1)
+        print(f"{'view':28s} frame   game render    gpu  worst (ms)")
+        for n, v in perf.items():
+            print(f"{n:28s} {v['frame']:5.1f}  {v['game']:5.1f}  {v['render']:5.1f}  {v['gpu']:5.1f}  {v['worst']:5.1f}")
+    s = sheet(out, names)
+    print("sheet:", s)
+    return 1 if missing or bad else 0
+
+
+# ---------------------------------------------------------------- the studio (editor that stays open)
+
+def studio_dir():
+    return os.path.join(WORK, "studio", AGENT)
+
+
+def studio_alive():
+    try:
+        s = json.load(open(os.path.join(studio_dir(), "alive.json")))
+        return alive(s["pid"]) and not os.path.exists(os.path.join(studio_dir(), "stop"))
+    except (OSError, ValueError, KeyError):
+        return False
+
+
+def studio_host():
+    """runs detached: holds the place in the queue as long as the studio's editor is open"""
+    d = studio_dir()
+    os.makedirs(os.path.join(d, "in"), exist_ok=True)
+    for f in glob.glob(os.path.join(d, "in", "*.json")) + [os.path.join(d, x) for x in ("stop", "alive.json", "ready")]:
+        with contextlib.suppress(OSError):
+            os.remove(f)
+    json.dump({"pid": os.getpid()}, open(os.path.join(d, "alive.json"), "w"))
+
+    def go():
+        t0 = time.time()
+        env = dict(os.environ, SSF_STUDIO=d, SSF_AGENT=AGENT)
+        p = subprocess.Popen([EDITOR, UPROJECT, "/Engine/Maps/Entry", "-RenderOffscreen", "-unattended", "-nosplash", "-nosound", "-NoLiveCoding",
+                              "-ini:EditorPerProjectUserSettings:[/Script/UnrealEd.EditorPerformanceSettings]:bThrottleCPUWhenNotForeground=False", f"-abslog={os.path.join(d, 'studio.log')}",
+                              "-ExecCmds=py " + os.path.join(HERE, "studio_server.py").replace("\\", "/")], creationflags=NOWIN, env=env)
+        idle = time.time()
+        while p.poll() is None:
+            time.sleep(1)
+            if not os.path.exists(os.path.join(d, "ready")):
+                if time.time() - t0 > 900:
+                    break
+                continue
+            busy = glob.glob(os.path.join(d, "in", "*.json")) or os.path.exists(os.path.join(d, "busy"))
+            if busy:
+                idle = time.time()
+                continue
+            with state() as s:
+                wanted = any(w["alone"] for w in s["waiting"]) or (len(s["waiting"]) > 0 and time.time() - idle > 120)
+            if wanted or time.time() - idle > 900 or os.path.exists(os.path.join(d, "stop")):
+                break
+        open(os.path.join(d, "stop"), "w").close()
+        subprocess.run(["taskkill", "/T", "/F", "/PID", str(p.pid)], capture_output=True)
+        p.wait()
+    try:
+        job("studio", "studio", go)
+    finally:
+        with contextlib.suppress(OSError):
+            os.remove(os.path.join(d, "alive.json"))
+
+
+def studio_job(what, payload, limit=3600):
+    """send one job to this agent's studio (started when needed) and print what it logs"""
+    d = studio_dir()
+    os.makedirs(os.path.join(d, "in"), exist_ok=True)
+    t0 = time.time()
+    if not studio_alive():
+        with contextlib.suppress(OSError, ValueError, KeyError):      # the last one may still be closing: never two at once
+            while alive(json.load(open(os.path.join(d, "alive.json")))["pid"]):
+                time.sleep(1)
+        with contextlib.suppress(OSError):
+            os.remove(os.path.join(d, "ready"))
+        subprocess.Popen([sys.executable, os.path.abspath(__file__), "_studio"], creationflags=NOWIN | 0x00000200, env=dict(os.environ, SSF_AGENT=AGENT),
+                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, close_fds=True)
+        time.sleep(3)
+        said = time.time()
+        while not os.path.exists(os.path.join(d, "ready")):
+            if time.time() - t0 > 5400:
+                sys.exit("the studio did not start, see " + os.path.join(d, "studio.log"))
+            if time.time() - said > 60:
+                with state() as s:
+                    print("[ssf] waiting for the studio;", "running: " + ", ".join(f"{r['agent']}: {r['what']}" for r in s["running"]), flush=True)
+                said = time.time()
+                if not studio_alive():
+                    sys.exit("the studio's editor ended while starting, see " + os.path.join(d, "studio.log"))
+            time.sleep(0.5)
+    waited = time.time() - t0
+    jid = f"{int(time.time() * 1000)}"
+    res = os.path.join(d, f"out_{jid}.json")
+    tmp = os.path.join(d, jid + ".tmp")
+    json.dump(payload, open(tmp, "w"))
+    os.replace(tmp, os.path.join(d, "in", jid + ".json"))
+    t1 = time.time()
+    while not os.path.exists(res):
+        time.sleep(0.25)
+        if not studio_alive():
+            note("studio job", what, waited, time.time() - t1, False)
+            print("".join(open(os.path.join(d, "studio.log"), encoding="utf-8", errors="replace").readlines()[-40:]))
+            sys.exit("[ssf] the studio's editor ended during the job (crash?)")
+        if time.time() - t1 > limit:
+            open(os.path.join(d, "stop"), "w").close()
+            sys.exit(f"[ssf] no answer after {limit} s, studio stopped")
+    time.sleep(0.1)
+    r = json.load(open(res))
+    os.remove(res)
+    note("studio job", what, waited, time.time() - t1, r["ok"])
+    print("\n".join(r["log"]))
+    print(f"[ssf] {what}: {'ok' if r['ok'] else 'FAILED'}, {time.time() - t1:.0f} s (waited {waited:.0f} s)")
+    return r
+
+
+def cmd_stage(a):
+    out = os.path.abspath(a.out)
+    os.makedirs(out, exist_ok=True)
+    r = studio_job("stage " + os.path.basename(a.scene), {"kind": "stage", "scene": os.path.abspath(a.scene), "out": out, "only": a.only, "gfx": a.gfx,
+                                                            "res": a.res, "settle": a.settle, "env": dict(e.split("=", 1) for e in a.extra)})
+    if r.get("views"):
+        print("sheet:", sheet(out, r["views"]))
+    return 0 if r["ok"] else 1
+
+
+def cmd_py(a):
+    if any(e.split("=")[0] in ("SSF_STAGE", "SSF_ONLY") for e in a.extra) or not a.script.endswith("build_level.py"):
+        pass
+    r = studio_job("py " + os.path.basename(a.script) + " " + " ".join(a.extra), {"kind": "py", "script": os.path.abspath(a.script), "env": dict(e.split("=", 1) for e in a.extra)})
+    return 0 if r["ok"] else 1
+
+
+@contextlib.contextmanager
+def island_lock():
+    """only one job at a time changes Content/Maps/Island"""
+    path = os.path.join(QUEUE, "island")
+    os.makedirs(QUEUE, exist_ok=True)
+    while True:
+        try:
+            fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+            os.write(fd, str(os.getpid()).encode())
+            os.close(fd)
+            break
+        except FileExistsError:
+            with contextlib.suppress(OSError, ValueError):
+                if not alive(int(open(path).read() or 0)):
+                    os.remove(path)
+            time.sleep(1)
+    try:
+        yield
+    finally:
+        os.remove(path)
+
+
+def cmd_level(a):
+    with island_lock():
+        a.script = os.path.join(PROJECT, "Content", "Python", "build_level.py")
+        a.extra = ([] if a.stages == "all" else ["SSF_STAGE=" + a.stages]) + a.extra
+        return cmd_py(a)
+
+
+# ---------------------------------------------------------------- build
+
+def ubt(target, config):
+    log = os.path.join(WORK, f"compile_{target}.log")
+    with open(log, "w") as f:
+        rc = subprocess.run([os.path.join(UE, r"Engine\Build\BatchFiles\Build.bat"), target, "Win64", config, f"-Project={UPROJECT}", "-WaitMutex", "-NoHotReloadFromIDE"], stdout=f, stderr=f, creationflags=NOWIN).returncode
+    text = open(log, encoding="utf-8", errors="replace").read()
+    for ln in text.splitlines():
+        if re.search(r"error( [A-Z]+\d+)?:|warning C\d+", ln):
+            print(ln.strip()[:300])
+    print("\n".join(text.splitlines()[-3:]) if rc else "[ssf] compiled")
+    return rc
+
+
+def cmd_compile(a):
+    return job("compile", "compile", lambda: ubt("SpeedSeatFlightEditor", "Development"), alone=True)
+
+
+def cmd_package(a):
+    out = os.path.abspath(a.out or os.path.join(PROJECT, "Build", "PackageOverhaul"))
+
+    def go():
+        log = os.path.join(WORK, "package.log")
+        with open(log, "w") as f:
+            rc = subprocess.run([os.path.join(UE, r"Engine\Build\BatchFiles\RunUAT.bat"), "BuildCookRun", f"-project={UPROJECT}", "-noP4", "-unattended", "-utf8output", "-platform=Win64",
+                                 f"-clientconfig={a.config}", "-build", "-cook", "-stage", "-pak", "-iostore", "-archive", f"-archivedirectory={out}"] + (["-iterate"] if a.iterate else []),
+                                stdout=f, stderr=f, creationflags=NOWIN).returncode
+        print("[ssf] package", "ok" if rc == 0 else "FAILED, see " + log)
+        return rc
+    return job("package", "package", go, alone=True)
+
+
+def cmd_run(a):
+    log = os.path.join(WORK, f"run_{AGENT}.log")
+    rc = job("run " + " ".join(a.extra)[:60], "run", lambda: start_game(a, a.extra, log, a.limit), a.alone)
+    print("[ssf] exit", rc, "log:", log)
+    return rc
+
+
+def cmd_status(a):
+    with state() as s:
+        for k in ("running", "waiting"):
+            for j in s[k]:
+                print(f"{k}: {j['agent']}: {j['what']}{' (alone)' if j['alone'] else ''}, {time.time() - j['since']:.0f} s")
+
+
+def cmd_timings(a):
+    rows = list(csv.DictReader(open(TIMINGS, encoding="utf-8")))[-a.last:]
+    tot = {}
+    for r in rows:
+        k = (r["agent"], r["kind"])
+        t = tot.setdefault(k, [0, 0, 0, 0])
+        t[0] += 1
+        t[1] += int(r["waited_s"])
+        t[2] += int(r["ran_s"])
+        t[3] += r["ok"] == "0"
+    print(f"{'agent':14s} {'kind':12s} jobs  waited    ran  failed (s)")
+    for (ag, k), t in sorted(tot.items()):
+        print(f"{ag:14s} {k:12s} {t[0]:4d} {t[1]:7d} {t[2]:6d} {t[3]:6d}")
+
+
+def main():
+    global AGENT
+    if len(sys.argv) > 1 and sys.argv[1] == "_studio":
+        return studio_host()
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("--agent")
+    sub = p.add_subparsers(dest="cmd", required=True)
+
+    def add(name, fn, game=False):
+        q = sub.add_parser(name)
+        q.add_argument("--agent", default=argparse.SUPPRESS)
+        q.set_defaults(fn=fn)
+        if game:
+            q.add_argument("--gfx", type=int, default=3)
+            q.add_argument("--dx11", action="store_true")
+            q.add_argument("--pkg", help="folder of a packaged game (…/Windows) instead of the editor build")
+            q.add_argument("--window", action="store_true")
+        q.add_argument("--res", type=lambda s: [int(v) for v in s.split("x")], default=[1920, 1080])
+        return q
+    for nm, al in (("shots", False), ("perf", True)):
+        q = add(nm, lambda a, al=al: cmd_shots(a, al), True)
+        q.add_argument("lists", nargs="*" if al else "+", default=["perf10"] if al else None)
+        q.add_argument("--out", default=os.path.join(WORK, "perf") if al else None, required=not al)
+        q.add_argument("--only", help="regular expression for the names of the views")
+        q.add_argument("--settle", type=float, default=4.0 if al else 2.5)
+    q = add("run", cmd_run, True)
+    q.add_argument("--alone", action="store_true")
+    q.add_argument("--limit", type=int, default=900)
+    q = add("stage", cmd_stage)
+    q.add_argument("scene")
+    q.add_argument("extra", nargs="*", help="NAME=value for the scene script")
+    q.add_argument("--out", required=True)
+    q.add_argument("--only")
+    q.add_argument("--gfx", type=int, default=3)
+    q.add_argument("--settle", type=float, default=2.0)
+    q = add("py", cmd_py)
+    q.add_argument("script")
+    q.add_argument("extra", nargs="*")
+    q = add("level", cmd_level)
+    q.add_argument("stages")
+    q.add_argument("extra", nargs="*")
+    add("compile", cmd_compile)
+    q = add("package", cmd_package)
+    q.add_argument("--out")
+    q.add_argument("--config", default="Shipping")
+    q.add_argument("--iterate", action="store_true")
+    q = add("sheet", lambda a: print(sheet(a.folder, columns=a.columns)))
+    q.add_argument("folder")
+    q.add_argument("--columns", type=int, default=2)
+    add("status", cmd_status)
+    add("stop", lambda a: open(os.path.join(studio_dir(), "stop"), "w").close())
+    q = add("timings", cmd_timings)
+    q.add_argument("--last", type=int, default=100000)
+    argv, game = sys.argv[1:], []
+    if "--" in argv:                      # everything behind -- goes to the game
+        argv, game = argv[:argv.index("--")], argv[argv.index("--") + 1:]
+    a = p.parse_args(argv)
+    if a.cmd in ("shots", "perf", "run"):
+        a.extra = game
+    AGENT = getattr(a, "agent", None) or AGENT
+    os.environ["SSF_AGENT"] = AGENT
+    r = a.fn(a)
+    sys.exit(r if isinstance(r, int) else 0)
+
+
+if __name__ == "__main__":
+    main()

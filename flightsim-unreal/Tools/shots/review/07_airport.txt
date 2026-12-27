@@ -1,0 +1,6 @@
+# review views of 07_airport, written by Tools/dev/make_review_lists.py
+anflug, -1900, -3420, 75, 30, -7, 60
+vorfeld, -880, -2840, 11.93, -118, -5, 75
+piste_boden, -1150, -2990, 7.79, 30, 0, 75
+hallen, -820, -2920, 7.79, -60, 2, 75
+platz_schraeg, -700, -3100, 120, 100, -30, 60

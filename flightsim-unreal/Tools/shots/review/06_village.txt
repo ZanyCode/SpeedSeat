@@ -1,0 +1,6 @@
+# review views of 06_village, written by Tools/dev/make_review_lists.py
+dorf_meer, -2140, -1510, 45, 112, -8, 70
+dorf_hoch, -2480, -700, 70, -68, -13, 70
+dorf_strasse, -2330, -1060, 5.65, -68, 0, 75
+dorf_platz, -2252, -1187, 4.84, -94, 0, 70
+strand_boote, -2166, -1264, 4.75, -143, -4, 70

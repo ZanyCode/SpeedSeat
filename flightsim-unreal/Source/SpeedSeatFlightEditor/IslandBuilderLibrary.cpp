@@ -5,6 +5,7 @@
 #include "Editor.h"
 #include "Misc/FileHelper.h"
 #include "Materials/MaterialInterface.h"
+#include "ShaderCompiler.h"
 
 ALandscape* UIslandBuilderLibrary::CreateLandscapeFromR16(const FString& R16Path, int32 Size, FVector Location, FVector Scale, UMaterialInterface* Material)
 {
@@ -47,4 +48,9 @@ ALandscape* UIslandBuilderLibrary::CreateLandscapeFromR16(const FString& R16Path
 	Landscape->SetActorLabel(TEXT("Island"));
 	Landscape->PostEditChange();
 	return Landscape;
+}
+
+int32 UIslandBuilderLibrary::ShadersCompiling()
+{
+	return GShaderCompilingManager ? GShaderCompilingManager->GetNumRemainingJobs() : 0;
 }

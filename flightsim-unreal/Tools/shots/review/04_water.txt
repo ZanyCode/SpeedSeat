@@ -1,0 +1,6 @@
+# review views of 04_water, written by Tools/dev/make_review_lists.py
+lagune, -3058, -3470, 148, 40, -8, 62, -3020, -3440, 140, 38, 18
+riff, -3600, -2500, 350, 60, -25, 70
+strandrand, -2700, -1463, 1.80, 12, -4, 70
+offene_see, -4400, -4300, 12, 225, -4, 70
+galeone, -4150, -1300, 60, -90, -10, 70

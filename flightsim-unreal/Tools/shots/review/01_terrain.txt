@@ -1,0 +1,6 @@
+# review views of 01_terrain, written by Tools/dev/make_review_lists.py
+vulkan, -900, -300, 900, 38, -24, 70
+savanne_flug, 1090, -2000, 89.03, 200, -12, 70
+savanne_boden, 1090, -2000, 30.83, 200, -3, 70
+lava_nah, 940, 885, 513.88, 34, -10, 60
+landzunge, -4300, -900, 300, 40, -20, 70
