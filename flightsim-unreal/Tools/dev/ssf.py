@@ -454,9 +454,6 @@ def cmd_package(a):
 
     def go():
         # where the plants stand is worked out here once instead of at every start of the game (IslandScatter.cpp)
-        if ubt("SpeedSeatFlightEditor", "Development"):
-            print("[ssf] not packaged, the code does not compile")      # at once: everybody else is waiting
-            return 1
         baked = os.path.join(PROJECT, "Content", "Data", "scatter.bin")
         with contextlib.suppress(OSError):
             os.remove(baked)
@@ -466,7 +463,7 @@ def cmd_package(a):
         log = os.path.join(WORK, "package.log")
         with open(log, "w") as f:
             rc = subprocess.run([os.path.join(UE, r"Engine\Build\BatchFiles\RunUAT.bat"), "BuildCookRun", f"-project={UPROJECT}", "-noP4", "-unattended", "-utf8output", "-platform=Win64",
-                                 f"-clientconfig={a.config}", "-build", "-cook", "-stage", "-pak", "-iostore", "-archive", f"-archivedirectory={out}",
+                                 f"-clientconfig={a.config}", "-skipbuild", "-cook", "-stage", "-pak", "-iostore", "-archive", f"-archivedirectory={out}",
                                  "-applocaldirectory=" + os.path.join(UE, r"Engine\Binaries\ThirdParty\AppLocalDependencies")] + (["-iterate"] if a.iterate else []),
                                 stdout=f, stderr=f, creationflags=NOWIN).returncode
         print("[ssf] package", "ok" if rc == 0 else "FAILED, see " + log)
@@ -480,7 +477,14 @@ def cmd_package(a):
             for f in glob.glob(os.path.join(out, "Windows", "**", "*.pdb"), recursive=True) + glob.glob(os.path.join(out, "Windows", "Manifest_*.txt")):
                 os.remove(f)
         return rc
-    return job("package", "package", go, alone=True)
+    # compile first, while the others go on, and again when somebody is just in the middle of changing the code
+    for i in range(10):
+        if not cmd_compile(a) and not job("compile", "compile", lambda: ubt("SpeedSeatFlight", a.config)):
+            return job("package", "package", go, alone=True)
+        print("[ssf] the code does not compile, next try in 2 minutes", flush=True)
+        time.sleep(120)
+    print("[ssf] not packaged, the code does not compile")
+    return 1
 
 
 def cmd_run(a):

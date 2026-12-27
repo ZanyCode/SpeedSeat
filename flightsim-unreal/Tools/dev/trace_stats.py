@@ -5,6 +5,8 @@
 """
 import argparse
 import csv
+import ctypes
+import ctypes.wintypes as wt
 import glob
 import os
 import subprocess
@@ -15,6 +17,36 @@ import ssf
 THREADS = {"game": "GameThread", "render": "RenderThread*,Render Thread*", "rhi": "RHIThread*", "gpu": "GPU*"}
 
 
+class StartupInfo(ctypes.Structure):
+    _fields_ = [("cb", wt.DWORD), ("reserved", wt.LPWSTR), ("desktop", wt.LPWSTR), ("title", wt.LPWSTR)] + [(n, wt.DWORD) for n in ("x", "y", "w", "h", "cw", "ch", "fill", "flags")] + [
+        ("show", wt.WORD), ("n2", wt.WORD), ("r2", ctypes.c_void_p), ("i", wt.HANDLE), ("o", wt.HANDLE), ("e", wt.HANDLE)]
+
+
+class ProcessInfo(ctypes.Structure):
+    _fields_ = [("process", wt.HANDLE), ("thread", wt.HANDLE), ("pid", wt.DWORD), ("tid", wt.DWORD)]
+
+
+def run_out_of_sight(cmd):
+    """Insights opens a window even with -NoUI: on a desktop of its own it doesn't get in the way of the person at the PC"""
+    u, k = ctypes.WinDLL("user32", use_last_error=True), ctypes.WinDLL("kernel32", use_last_error=True)
+    u.CreateDesktopW.restype = wt.HANDLE
+    desk = u.CreateDesktopW("ssf_trace", None, None, 0, 0x10000000, None)
+    if not desk:
+        raise ctypes.WinError(ctypes.get_last_error())
+    si, pi = StartupInfo(desktop="ssf_trace"), ProcessInfo()
+    si.cb = ctypes.sizeof(si)
+    if not k.CreateProcessW(None, ctypes.create_unicode_buffer(subprocess.list2cmdline(cmd)), None, None, False, 0, None, None, ctypes.byref(si), ctypes.byref(pi)):
+        raise ctypes.WinError(ctypes.get_last_error())
+    code = wt.DWORD(1)
+    if k.WaitForSingleObject(pi.process, 900000):
+        k.TerminateProcess(pi.process, 1)
+    k.GetExitCodeProcess(pi.process, ctypes.byref(code))
+    k.CloseHandle(pi.process)
+    k.CloseHandle(pi.thread)
+    u.CloseDesktop(wt.HANDLE(desk))
+    return code.value
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("trace")
@@ -23,16 +55,17 @@ def main():
     p.add_argument("--thread", choices=list(THREADS), action="append")
     a = p.parse_args()
     trace = os.path.abspath(a.trace)
-    d = trace + "_stats"
+    d = (trace + "_stats").replace("\\", "/")      # Insights takes backslashes for escapes
     os.makedirs(d, exist_ok=True)
     for f in glob.glob(os.path.join(d, "*.csv")):
         os.remove(f)
     rsp = os.path.join(d, "commands.txt")
     with open(rsp, "w") as f:
         for t in a.thread or THREADS:
-            f.write(f'TimingInsights.ExportTimerStatistics "{d}/{t}_{{region}}.csv" -threads="{THREADS[t]}" -region="{a.region}" -columns="*" -maxTimerCount=400 -sortBy=TotalExclusiveTime -sortOrder=Descending\n')
-    subprocess.run([os.path.join(ssf.UE, r"Engine\Binaries\Win64\UnrealInsights.exe"), f"-OpenTraceFile={trace}", "-AutoQuit", "-NoUI", f"-ABSLOG={d}/insights.log",
-                    f"-ExecOnAnalysisCompleteCmd=@={rsp}"], creationflags=ssf.NOWIN, timeout=1200)
+            f.write(f'TimingInsights.ExportTimerStatistics "{d}/{t}_{{region}}.csv" -threads="{THREADS[t]}" -region="{a.region}" -columns="*" -maxTimerCount=3000 -sortBy=TotalInclusiveTime -sortOrder=Descending\n')
+    cmd = [os.path.join(ssf.UE, r"Engine\Binaries\Win64\UnrealInsights.exe"), f"-OpenTraceFile={trace}", "-AutoQuit", "-NoUI", f"-ABSLOG={d}/insights.log", f"-ExecOnAnalysisCompleteCmd=@={rsp}"]
+    if ssf.job("trace " + os.path.basename(trace), "trace", lambda: run_out_of_sight(cmd)):
+        sys.exit("Unreal Insights ended with an error, see " + d + "/insights.log")
     files = sorted(glob.glob(os.path.join(d, "*.csv")))
     if not files:
         sys.exit("nothing exported, see " + d + "/insights.log")
