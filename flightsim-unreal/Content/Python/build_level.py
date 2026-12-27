@@ -3011,10 +3011,10 @@ float2 uv = float2(L.y + L.x * 0.8, L.z - L.x * 0.35) / 60.0;
 float w = Texture2DSample(W, WSampler, uv).r;
 float far = smoothstep(180.0, 320.0, D);
 float sun = saturate(dot(-v, S));
-float refl = lerp(F * 0.55 + 0.008, saturate(F * 1.1 + 0.055), far);
+float refl = lerp(F * 0.55 + 0.008, saturate(F * 1.1 + 0.015), far);
 float glint = pow(saturate(dot(R, S)), 600.0) * 5.0 * far;
 float haze = w * (0.012 + 0.35 * pow(sun, 10.0)) * (1.0 - far) + w * 0.03 * far;
-float a = saturate(lerp(0.02, 0.32, far) + refl + haze);
+float a = saturate(lerp(0.02, 0.42, far) + refl + haze);
 float3 e = (env * refl * 1.25 + K.rgb * (haze * 1.6 + glint)) * day;
 return float4(e / max(a, 0.01), a);""",
              {"V": expr(m, unreal.MaterialExpressionCameraVectorWS, -1000, 0), "N": expr(m, unreal.MaterialExpressionVertexNormalWS, -1000, 100),
@@ -3151,6 +3151,28 @@ def stage_cessna(G):
             sme.set_lods(mesh, o)
         EAL.save_loaded_asset(mesh)
         log(f"cessna: {name} {[mesh.get_num_triangles(k) for k in range(mesh.get_num_lods())]} triangles, {[str(m.material_slot_name) for m in mesh.static_materials]}")
+    # A running game or another editor holds a streamed texture open: the save fails without an exception, and the stamp of tex()
+    # would keep the next import from trying again.
+    disk = lambda n: os.path.join(PROJ, "Content", "Flight", "Cessna", n + ".uasset")      # noqa: E731
+    made = [os.path.splitext(x)[0] for x in os.listdir(cdir) if x.endswith((".png", ".fbx")) and unreal.load_asset(f"{dest}/{os.path.splitext(x)[0]}")]
+    src = lambda n: max(os.path.getmtime(os.path.join(cdir, n + e)) for e in (".png", ".fbx") if os.path.exists(os.path.join(cdir, n + e)))      # noqa: E731
+    old = lambda: [n for n in made if not os.path.exists(disk(n)) or os.path.getmtime(disk(n)) < src(n)]      # noqa: E731
+    import time
+    for k in range(60):
+        blocked = old()
+        if not blocked:
+            break
+        if k == 0:
+            log(f"cessna: saving again, held open by another program: {blocked}")
+        time.sleep(5)
+        for n in blocked:
+            EAL.save_loaded_asset(unreal.load_asset(f"{dest}/{n}"), only_if_is_dirty=False)
+    if old():
+        for n in old():
+            stamp = os.path.join(PROJ, "Saved", "import_stamps", n + ".txt")
+            if os.path.exists(stamp):
+                os.remove(stamp)
+        raise RuntimeError(f"cessna: not saved, held open by another program: {old()}")
     log("cessna imported")
 
 
