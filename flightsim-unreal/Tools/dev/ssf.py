@@ -56,7 +56,7 @@ ASSET_STAGES = ("cessna", "eurofighter", "modelplane", "vegetation")      # of b
 
 # ---------------------------------------------------------------- who runs when
 
-SHARES_ASSETS = ("village", "terrain", "landmarks", "water")      # their scenes import what build_level.py imports
+SHARES_ASSETS = ("village", "terrain", "landmarks", "water", "people")      # their scenes import what build_level.py imports
 
 
 def alive(pid):
