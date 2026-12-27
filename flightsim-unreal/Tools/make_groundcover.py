@@ -93,17 +93,31 @@ def rect(cx, cy, along, lat, yaw_deg, a0, a1, l0, l1):
 rw = meta["runway"]
 rcx, rcy = rw["center"]
 L2 = rw["length"] / 2
-rect(rcx, rcy, 0, 0, rw["heading_deg"], -L2 - 25, L2 + 25, -rw["width"] / 2 - 9, rw["width"] / 2 + 9)   # runway + shoulders
-rect(rcx, rcy, 0, 0, rw["heading_deg"], -575, -175, -170, -20)       # apron, taxiway, terminal, hangar, tower, fuel truck
+rect(rcx, rcy, 0, 0, rw["heading_deg"], -L2 - 14, L2 + 14, -rw["width"] / 2 - 2.5, rw["width"] / 2 + 2.5)   # runway + gravel shoulders
+rect(rcx, rcy, 0, 0, rw["heading_deg"], -490, -198, -148, -38)       # apron, terminal, hangars, tower, fuel station
+rect(rcx, rcy, 0, 0, rw["heading_deg"], -314, -286, -40, -14)         # taxiway
 vl = json.load(open(os.path.join(OUT, "village_layout.json")))
 for st in vl["streets"]:
     dr.line([to_px(*p) for p in st], fill=255, width=max(2, int(round(8.0 / px))))   # ~8 m: lane plus verge
-for lt in vl["lots"]:
-    cx_, cy_ = to_px(lt["x"], lt["y"])
-    r_ = 11.0 / px
-    dr.ellipse([cx_ - r_, cy_ - r_, cx_ + r_, cy_ + r_], fill=255)
+_plan = os.path.join(OUT, "village_plan.json")                        # Tools/make_village.py: houses, new streets, plots and tracks
+if os.path.exists(_plan):
+    vp = json.load(open(_plan))
+    for h_ in vp["houses"]:
+        cx_, cy_ = to_px(h_["x"], h_["y"])
+        r_ = 6.0 / px
+        dr.ellipse([cx_ - r_, cy_ - r_, cx_ + r_, cy_ + r_], fill=255)
+    for st in vp["streets"]:
+        dr.line([to_px(*p) for p in st["pts"]], fill=255, width=max(2, int(round((2 * st["half"] + 1.6) / px))))
+    for st in vp["tracks"] + [vp["access_road"]]:
+        dr.line([to_px(*p) for p in st], fill=255, width=max(1, int(round(3.4 / px))))
+    vl["fields"] = [f_ for f_ in vp["fields"] if f_["crop"] not in ("grass", "coco")]
+else:
+    for lt in vl["lots"]:
+        cx_, cy_ = to_px(lt["x"], lt["y"])
+        r_ = 11.0 / px
+        dr.ellipse([cx_ - r_, cy_ - r_, cx_ + r_, cy_ + r_], fill=255)
 for f_ in vl["fields"]:
-    rect(f_["x"], f_["y"], 0, 0, f_["yaw"], -f_["sx"] / 2 - 2, f_["sx"] / 2 + 2, -f_["sy"] / 2 - 2, f_["sy"] / 2 + 2)
+    rect(f_["x"], f_["y"], 0, 0, f_["yaw"], -f_["sx"] / 2, f_["sx"] / 2, -f_["sy"] / 2, f_["sy"] / 2)
 pz = to_px(*vl["plaza"])
 dr.ellipse([pz[0] - 32 / px, pz[1] - 32 / px, pz[0] + 32 / px, pz[1] + 32 / px], fill=255)
 blocked = (np.asarray(block, dtype=np.float32) / 255.0).T

@@ -1,0 +1,331 @@
+"""Places the airfield, the village, its farmland and the harbour (called by places.py and stage_airstrip of build_level.py).
+
+What stands where comes from Tools/make_village.py (village_plan.json), the models and materials from kit.py. `c` is the namespace
+that places.py hands over: inst (collects instances, one batch per mesh), spawn, H (height), rp (runway coordinates), flood, log ...
+"""
+import json
+import math
+import os
+import random
+
+import unreal
+
+import build_level as B
+import kit
+
+# metres after which small things are no longer drawn (Niedrig has no time for them)
+CULL = {"person_stand": 450, "person_walk": 450, "person_woman": 450, "person_carry": 450, "person_sit": 350, "person_child": 400, "chicken": 130, "laundry_line": 400,
+        "crate_stack": 260, "bin_barrel": 260, "bench": 380, "kerb": 380, "wire": 450, "fence_garden": 650, "wall_garden": 900, "fence": 700, "water_tank": 900, "cones": 300,
+        "well": 700, "tree_ring": 700, "boat_dinghy": 1500, "lamp_post": 1500, "car": 1300, "pickup": 1300}
+NO_COLLISION = {"chicken", "laundry_line", "wire", "kerb", "crate_stack", "bin_barrel", "cones", "bench"} | {n for n in CULL if n.startswith("person")}
+NO_SHADOW = {"wire", "kerb"}
+HULLS = [(0.05, 0.17, 0.30), (0.42, 0.09, 0.06), (0.50, 0.36, 0.08), (0.05, 0.22, 0.19), (0.58, 0.56, 0.50), (0.10, 0.30, 0.42)]
+BANDS = [(0.58, 0.56, 0.50), (0.48, 0.33, 0.05), (0.03, 0.17, 0.20), (0.40, 0.07, 0.05)]
+
+
+def plan(tools_out):
+    return json.load(open(os.path.join(tools_out, "village_plan.json")))
+
+
+def _cd(c):
+    return [-1.0] * 9 if c is None else [float(v) for v in c]
+
+
+def put(c, name, x, y, z, yaw=0.0, cols=None, folder="Places/Village", scale=(1, 1, 1), pitch=0.0, roll=0.0):
+    c.inst(c.kit[name], (x * 100, y * 100, z * 100), yaw, scale, folder=folder, collide=name not in NO_COLLISION, custom=_cd(cols), pitch=pitch, roll=roll)
+
+
+# ------------------------------------------------------------------ paving (stage airstrip) ---
+def airstrip(spawn, meta):
+    """runway, apron and taxiway; tagged so that the flight model uses paved friction"""
+    rw = meta["runway"]
+    cx, cy = rw["center"]
+    yaw, z = rw["heading_deg"], rw["elevation"]
+    numbers = B.tex(os.path.join(B.TOOLS_OUT, "textures", "T_RunwayNumbers.png"), srgb=False)
+    a = spawn(unreal.StaticMeshActor, (cx * 100, cy * 100, z * 100 - 8), (0, yaw, 0), "Runway")
+    a.static_mesh_component.set_static_mesh(unreal.load_asset("/Engine/BasicShapes/Cube"))
+    a.set_actor_scale3d(unreal.Vector(rw["length"], rw["width"], 0.2))
+    a.static_mesh_component.set_material(0, kit.runway_material(meta, numbers))
+    b = spawn(unreal.StaticMeshActor, (cx * 100, cy * 100, z * 100 + 1), (0, yaw, 0), "Apron")
+    b.static_mesh_component.set_static_mesh(kit.meshes({"paving"})["paving"])
+    b.static_mesh_component.set_material(0, kit.apron_material(meta))
+    for q in (a, b):
+        q.tags = [unreal.Name("Runway")]
+        s = q.static_mesh_component
+        s.component_tags = [unreal.Name("Runway")]
+        s.set_editor_property("receives_decals", False)
+        s.set_editor_property("cast_shadow", False)
+
+
+def ground(spawn, meta, tools_out, only=None):
+    """the three ground decals"""
+    p = plan(tools_out)["maps"]
+    tx = os.path.join(tools_out, "textures")
+    rw = meta["runway"]
+    cx, cy = rw["center"]
+    yaw, z = rw["heading_deg"], rw["elevation"]
+    h = math.radians(yaw)
+    rp = lambda a, l: (cx + math.cos(h) * a - math.sin(h) * l, cy + math.sin(h) * a + math.cos(h) * l)      # noqa: E731
+    fields = plan(tools_out)["fields"]
+    if not only or "village" in only:
+        v = p["village"]
+        m = kit.ground_material("Village", os.path.join(tx, "T_GroundVillage.png"), (v["x"], v["y"], 0.0, v["size"], v["size"]), fields[0]["yaw"] if fields else 0.0)
+        kit.ground_decal(spawn, "GroundVillage", m, v["x"] + v["size"] / 2, v["y"] + v["size"] / 2, 25.0, 0.0, v["size"], v["size"], 60.0)
+    if not only or "airfield" in only:
+        v = p["airfield"]
+        o = rp(v["along"], v["lat"])
+        m = kit.ground_material("Airfield", os.path.join(tx, "T_GroundAirfield.png"), (o[0], o[1], yaw, v["size"], v["size"]), sand_slice=4)
+        q = rp(v["along"] + v["size"] / 2, v["lat"] + v["size"] / 2)
+        kit.ground_decal(spawn, "GroundAirfield", m, q[0], q[1], z, yaw, v["size"], v["size"], 25.0, 1)
+        L, W = p["runway"]["size"]
+        o = rp(-L / 2, -W / 2)
+        m = kit.ground_material("Runway", os.path.join(tx, "T_GroundRunway.png"), (o[0], o[1], yaw, L, W), sand_slice=4)
+        kit.ground_decal(spawn, "GroundRunway", m, cx, cy, z, yaw, L, W, 8.0, 0)
+
+
+# ------------------------------------------------------------------ airfield ---
+AIRFIELD = [("terminal", -380, -124, None), ("hangar", -262, -119.5, None), ("hangar_small", -227, -114, None), ("tower", -478, -118, None), ("fuel_station", -326, -112, None)]
+PARKED = ((-441, -78, -90), (-426, -78.5, -88), (-411, -77.5, -91), (-394, -78, -90), (-358, -78, -92))
+CESSNA = [("SM_Cessna_Airframe", (0, 0, 0)), ("SM_Cessna_Propeller", (236, 0, 0)), ("SM_Cessna_FlapL", (-55.29, -187.5, 112.08)), ("SM_Cessna_FlapR", (-55.29, 187.5, 112.08)),
+          ("SM_Cessna_AileronL", (-40.59, -417.5, 118.91)), ("SM_Cessna_AileronR", (-40.59, 417.5, 118.91)), ("SM_Cessna_Elevator", (-533, 0, 30)), ("SM_Cessna_Rudder", (-516.1, 0, 36))]
+
+
+def airfield(c):
+    rw = c.meta["runway"]
+    head, elev = rw["heading_deg"], rw["elevation"]
+    front, A = head + 90.0, "Places/Airport"
+    r = random.Random(12)
+    for nm, a, l, col in AIRFIELD:
+        put(c, nm, *c.rp(a, l), elev - 0.04, front, col, A)
+    put(c, "fuel_truck", *c.rp(-338, -97), elev + 0.01, head + 8, None, A)
+    for k, (a, l, yaw) in enumerate(PARKED):
+        x, y = c.rp(a, l)
+        w = head + yaw + 180.0
+        cw, sw = math.cos(math.radians(w)), math.sin(math.radians(w))
+        for pn, off in CESSNA:
+            pm = unreal.load_asset(f"/Game/Flight/Cessna/{pn}")
+            if pm:
+                c.inst(pm, (x * 100 + off[0] * cw - off[1] * sw, y * 100 + off[0] * sw + off[1] * cw, elev * 100 + 111 + off[2]), w, folder=A)
+        if k % 2 == 0:
+            put(c, "cones", *c.rp(a + 6.6, l + 1.0), elev + 0.01, r.uniform(0, 360), None, A)
+    put(c, "windsock", *c.rp(rw["length"] / 2 - 260, -48), c.H(*c.rp(rw["length"] / 2 - 260, -48)) - 0.02, 180.0, None, A)
+    for s in (1, -1):                                                # PAPI on the left of both touchdown zones, lenses to the approach
+        put(c, "papi", *c.rp(s * (rw["length"] / 2 - 300), -22 * s if False else -22), elev, head + (0 if s < 0 else 180), None, A)
+    # behind and between the buildings
+    for nm, a, l, yaw, col in (("container", -206, -136, 0, (0.10, 0.20, 0.33)), ("container", -206, -139.6, 2, (0.34, 0.08, 0.04)), ("pickup", -345, -156, 84, (0.33, 0.04, 0.03)),
+                               ("car", -338, -156.5, 92, (0.50, 0.49, 0.45)), ("car", -318, -157, -88, (0.05, 0.13, 0.27)), ("water_tank", -396, -135, 90, None), ("bin_barrel", -368.8, -134, 0, None),
+                               ("bin_barrel", -368.0, -133.6, 0, None), ("crate_stack", -243, -133.5, 200, None), ("crate_stack", -212, -132, 20, None), ("bench", -472, -112.5, 90, None),
+                               ("crate_stack", -276, -124, 120, None)):
+        put(c, nm, *c.rp(a, l), elev - 0.02, head + yaw, None if col is None else (*col, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5), A)
+    for nm, a, l, yaw, z in (("person_stand", -423.5, -73.5, 200, 0.02), ("person_woman", -422.6, -72.6, 20, 0.02), ("person_walk", -372, -104, 60, 0.02), ("person_stand", -331, -98.5, 150, 0.02),
+                             ("person_sit", -376.0, -121.5 + 0.77, 90, 0.23), ("person_stand", -258, -109, 100, 0.03)):
+        put(c, nm, *c.rp(a, l), elev + z, head + yaw, None, A)
+    # fence behind the buildings with a gap for the road, and to the sides
+    for a in [x for x in range(-510, -170, 20) if not -345 < x < -307]:
+        x, y = c.rp(a, -163)
+        put(c, "fence", x, y, c.H(x, y) - 0.05, head, None, A)
+    for l in (-153, -133, -113):
+        for a in (-520, -180):
+            x, y = c.rp(a, l)
+            put(c, "fence", x, y, c.H(x, y) - 0.05, head + 90, None, A)
+    ground(c.spawn, c.meta, c.tools_out, {"airfield"})
+
+
+# ------------------------------------------------------------------ village ---
+def village(c):
+    p = c.plan
+    for h in p["houses"]:
+        put(c, h["m"], h["x"], h["y"], h["z"], h["yaw"], h["c"])
+    for q in p["props"]:
+        s = q["s"]
+        put(c, q["m"], q["x"], q["y"], q["z"], q["yaw"], q["c"], "Places/Village", (s, s, s))
+    for q in p["people"]:
+        s = q["s"]
+        put(c, q["m"], q["x"], q["y"], q["z"], q["yaw"], q["c"], "Places/Village", (s, s, s))
+    for f in p["fences"]:
+        (ax, ay, az), (bx, by, bz) = f["a"], f["b"]
+        L, yaw = math.hypot(bx - ax, by - ay), math.degrees(math.atan2(by - ay, bx - ax))
+        slope = math.degrees(math.atan2(bz - az, L))
+        mx, my, mz = (ax + bx) / 2, (ay + by) / 2, (az + bz) / 2
+        if f["m"] == "fence":                                       # model along x, 20 m
+            put(c, "fence", mx, my, mz - 0.05, yaw, None, "Places/Village", (L / 20.0, 1, 1), pitch=slope)
+        else:                                                       # model along y, 10 m, front +x to the left of a -> b
+            put(c, f["m"], mx, my, mz - 0.03, yaw - 90, f["c"], "Places/Village", (1, L / 10.0, 1), roll=-slope)
+    for ax, ay, az, bx, by, bz in p["kerbs"]:
+        L, yaw = math.hypot(bx - ax, by - ay), math.degrees(math.atan2(by - ay, bx - ax))
+        put(c, "kerb", (ax + bx) / 2, (ay + by) / 2, (az + bz) / 2, yaw - 90, None, "Places/Village", (1, L / 10.0, 1), roll=-math.degrees(math.atan2(bz - az, L)))
+    # poles with a lamp and the wires; the lamps shine at night
+    lamp_m = c.ctx["emissive_material"](f"{c.mats}/M_B_StreetLamp", (1.0, 0.78, 0.45), 8.0, True)
+    glow_m = c.ctx["lamp_glow_material"](f"{c.mats}/M_B_StreetGlow", (1.0, 0.72, 0.40), 14.0)
+    sph = unreal.load_asset("/Engine/BasicShapes/Sphere")
+    for k, q in enumerate(p["poles"]):
+        put(c, "lamp_post", q["x"], q["y"], q["z"], q["yaw"], None, "Places/Lamps")
+        a = math.radians(q["yaw"])
+        x, y, z = q["x"] + math.cos(a) * 1.48, q["y"] + math.sin(a) * 1.48, q["z"] + 5.30
+        c.inst(sph, (x * 100, y * 100, z * 100), 0, (0.24, 0.24, 0.12), [(0, lamp_m)], folder="Places/Lamps", collide=False)
+        c.inst(sph, (x * 100, y * 100, z * 100), 0, (0.4, 0.4, 0.4), [(0, glow_m)], folder="Places/Lamps", collide=False)
+        li = c.spawn(unreal.PointLight, (x * 100, y * 100, z * 100 - 25), (0, 0, 0), f"LampLight_{k}")
+        lc = li.point_light_component
+        for prop, val in (("intensity", 700.0), ("attenuation_radius", 3000.0), ("source_radius", 40.0), ("light_color", unreal.Color(r=255, g=190, b=120, a=255)), ("cast_shadows", False),
+                          ("mobility", unreal.ComponentMobility.MOVABLE)):
+            lc.set_editor_property(prop, val)
+        li.tags = [unreal.Name("NightLight")]
+        li.set_folder_path("Places/Lamps")
+    for ax, ay, az, bx, by, bz in p["wires"]:
+        L, yaw = math.hypot(bx - ax, by - ay), math.degrees(math.atan2(by - ay, bx - ax))
+        put(c, "wire", (ax + bx) / 2, (ay + by) / 2, (az + bz) / 2, yaw - 90, None, "Places/Lamps", (1, L / 10.0, 1), roll=-math.degrees(math.atan2(bz - az, L)))
+    plants = {n: unreal.load_asset(f"/Game/Flight/Vegetation/Plants/{n}") for n in
+              ("SM_Palm_A", "SM_Palm_B", "SM_Palm_C", "SM_Banana_A", "SM_Banana_B", "SM_Bougainvillea", "SM_Bush_A", "SM_Bush_B", "SM_FlameTree", "SM_RainTree_B", "SM_Cane", "SM_Agave", "SM_Taro_A", "SM_Taro_C", "SM_Xanadu_A")}
+    for n, x, y, z, s in p["trees"]:
+        if plants.get(n):
+            c.inst(plants[n], (x * 100, y * 100, z * 100 + 25), 40.0, (s, s, s), folder="Places/Gardens")
+    # gardens: shrubs at the walls and fences, a fruit tree or palm behind the house
+    g = random.Random(31)
+    n = 0
+    boxes = {h["m"]: c.info[h["m"]]["box"] for h in p["houses"]}
+    streets = [q for s in p["streets"] for q in s["pts"]]
+    houses = [(h["x"], h["y"], max(c.info[h["m"]]["size"]) / 2) for h in p["houses"]]
+
+    def free(x, y, r):
+        return all((x - a) ** 2 + (y - b) ** 2 > (r + q * 0.85) ** 2 for a, b, q in houses) and all((x - a) ** 2 + (y - b) ** 2 > (r + 4.6) ** 2 for a, b in streets)
+    for h in p["houses"]:
+        b, a = boxes[h["m"]], math.radians(h["yaw"])
+        at = lambda u, v: (h["x"] + u * math.cos(a) - v * math.sin(a), h["y"] + u * math.sin(a) + v * math.cos(a))      # noqa: E731, B023
+        for _ in range(g.randint(2, 5)):                            # low shrubs close to the walls
+            side = g.choice((-1, 1))
+            u, v = (g.uniform(b[0], b[3]), side * (b[4] + g.uniform(0.7, 1.3))) if g.random() < 0.6 else (b[0] - g.uniform(0.7, 1.4), g.uniform(b[1], b[4]))
+            x, y = at(u, v)
+            m = plants[g.choice(["SM_Bush_A", "SM_Taro_A", "SM_Taro_C", "SM_Xanadu_A", "SM_Agave", "SM_Bush_B", "SM_Bougainvillea"])]
+            if m:
+                s = g.uniform(0.35, 0.7)
+                c.inst(m, (x * 100, y * 100, c.H(x, y) * 100 - 6), g.uniform(0, 360), (s, s, s), folder="Places/Gardens", collide=False)
+                n += 1
+        for _ in range(g.choice((0, 1, 1, 2))):
+            x, y = at(b[0] - g.uniform(3.5, 8), g.uniform(-8, 8))
+            m = plants[g.choice(["SM_Palm_A", "SM_Palm_C", "SM_Banana_A", "SM_Banana_B", "SM_Banana_A", "SM_Palm_B", "SM_FlameTree", "SM_RainTree_B"])]
+            if m and free(x, y, 2.6):
+                big = "Tree" in m.get_name()
+                s = g.uniform(0.30, 0.48) if big else g.uniform(0.75, 1.1)
+                c.inst(m, (x * 100, y * 100, c.H(x, y) * 100 - 20), g.uniform(0, 360), (s, s, s), folder="Places/Gardens")
+                n += 1
+    c.log(f"village: {len(p['houses'])} houses, {len(p['props'])} props, {len(p['people'])} people, {len(p['fences'])} pieces of fence, {len(p['poles'])} lamps, {n} garden plants")
+    ground(c.spawn, c.meta, c.tools_out, {"village"})
+
+
+def farmland(c, veg, keep):
+    """rows of plants on the plots of the plan"""
+    r = random.Random(4711)
+    n = 0
+    spec = {"banana": (3.6, 3.2, ("SM_Banana_A", "SM_Banana_B"), (0.8, 1.15), 0.2), "cane": (2.1, 1.75, ("SM_Cane",), (0.95, 1.3), 0.1),
+            "garden": (2.1, 1.7, ("SM_Taro_A", "SM_Bush_A", "SM_Taro_C"), (0.32, 0.5), 0.05), "coco": (8.5, 8.5, ("SM_Palm_A", "SM_Palm_B"), (0.8, 1.1), 0.3)}
+    for f in c.plan["fields"]:
+        co, si = math.cos(math.radians(f["yaw"])), math.sin(math.radians(f["yaw"]))
+        keep.append(((f["x"], f["y"]), (f["sx"] / 2 + 2, f["sy"] / 2 + 2, f["yaw"])))
+        if f["crop"] not in spec:
+            continue
+        rows, step, names, (s0, s1), sink = spec[f["crop"]]
+        one = r.choice([q for q in names if veg.get(q)] or [None])
+        ms = [veg[one]] if f["crop"] == "garden" and one else [veg[q] for q in names if veg.get(q)]
+        if not ms:
+            continue
+        b = -f["sy"] / 2 + 0.9
+        while b < f["sy"] / 2 - 0.6:
+            a = -f["sx"] / 2 + 1.2 + r.uniform(0, step * 0.4)
+            while a < f["sx"] / 2 - 0.8:
+                if r.random() < 0.94:
+                    j = 1.4 if f["crop"] == "coco" else 0.16
+                    u, v = a + r.uniform(-j, j), b + r.uniform(-j, j)
+                    x, y = f["x"] + u * co - v * si, f["y"] + u * si + v * co
+                    s = r.uniform(s0, s1)
+                    c.inst(r.choice(ms), (x * 100, y * 100, (c.H(x, y) - sink) * 100), r.uniform(0, 360), (s, s, s), folder="Places/Fields", collide=f["crop"] == "coco")
+                    n += 1
+                a += step
+            b += rows
+    c.log(f"farmland: {len(c.plan['fields'])} plots, {n} plants")
+
+
+# ------------------------------------------------------------------ harbour ---
+def harbour(c, x, y, to_bay):
+    """pier from the waterline at (x, y) out into the bay, boats at it, at anchor and on the beach"""
+    r = random.Random(4713)
+    dx, dy = math.cos(to_bay), math.sin(to_bay)
+    yaw = math.degrees(to_bay)
+    at = lambda a, b: (x + dx * a - dy * b, y + dy * a + dx * b)      # noqa: E731  (a out to sea, b to the right)
+    for k in range(8):
+        put(c, "pier", *at(k * 10 - 4, 0), 0.0, yaw + 180 * (k % 2), None, "Places/Harbour")
+    put(c, "pier_head", *at(71, 0), 0.0, yaw, None, "Places/Harbour")
+    boat = lambda: (*r.choice(HULLS), 0.5, 0.5, 0.5, *r.choice(BANDS))      # noqa: E731
+    taken = []
+    for nm, a, b, w in (("boat_fishing", 21, 2.9, 4), ("boat_yacht", 46, -3.6, 180), ("boat_fishing", 57, 2.95, 183), ("boat_dinghy", 31, -2.5, -5), ("boat_fishing", 36, 2.9, -3), ("boat_dinghy", 66, -2.5, 176)):
+        col = (0.66, 0.66, 0.62, 0.5, 0.5, 0.5, 0.05, 0.12, 0.28) if nm == "boat_yacht" else boat()
+        put(c, nm, *at(a, b), 0.0, yaw + w, col, "Places/Harbour")
+    nb = 0
+    for _ in range(300):
+        a, d = to_bay + r.uniform(-1.0, 1.0), r.uniform(100, 480)
+        bx, by = x + math.cos(a) * d, y + math.sin(a) * d
+        if c.H(bx, by) > -1.6 or any(math.hypot(bx - u, by - v) < 26 for u, v in taken):
+            continue
+        nm = r.choice(["boat_yacht", "boat_fishing", "boat_yacht", "boat_dinghy"])
+        put(c, nm, bx, by, 0.0, 75 + r.uniform(-18, 18), (0.66, 0.66, 0.62, 0.5, 0.5, 0.5, *r.choice(BANDS[1:])) if nm == "boat_yacht" else boat(), "Places/Harbour")
+        taken.append((bx, by))
+        nb += 1
+        if nb >= 11:
+            break
+    people = 0
+
+    def person(nm, px, py, pz, w):
+        nonlocal people
+        skin, shirt, pants = r.choice(((0.17, 0.085, 0.05), (0.11, 0.055, 0.035), (0.24, 0.13, 0.08))), r.choice(((0.62, 0.61, 0.56), (0.42, 0.07, 0.05), (0.06, 0.17, 0.33), (0.60, 0.42, 0.08))), r.choice(((0.05, 0.07, 0.12), (0.36, 0.30, 0.20), (0.15, 0.12, 0.08)))
+        put(c, nm, px, py, pz, w, (*skin, *shirt, *pants), "Places/Harbour")
+        people += 1
+    for k in range(1, 6):                                            # anglers and strollers on the pier
+        s = 1 if k % 2 else -1
+        person(r.choice(["person_stand", "person_walk"]) if k < 5 else "person_stand", *at(k * 13 - 4, s * 0.9), 1.41, yaw + (90 * s if k % 3 else 180))
+    # fishing boats pulled up on the sand, bow inland, resting on the keel and leaning to one side
+    beached = []
+    for k in range(14):
+        side = 1 if k % 2 else -1
+        a, b = -6.0, side * (13 + (k // 2) * 15 + r.uniform(-3, 3))
+        for _ in range(120):
+            if 0.35 < c.H(*at(a, b)) < 0.95:
+                break
+            a += 0.5 if c.H(*at(a, b)) >= 0.95 else -0.5
+        bx, by = at(a, b)
+        if not 0.35 < c.H(bx, by) < 0.95:
+            continue
+        nm, w, roll = r.choice(["boat_fishing", "boat_fishing", "boat_dinghy"]), yaw + 180 + r.uniform(-25, 25), r.choice((-1, 1)) * r.uniform(6, 13)
+        cw, sw = math.cos(math.radians(w)), math.sin(math.radians(w))
+        L = 3.0 if nm == "boat_fishing" else 1.5
+        zb, zs = c.H(bx + cw * L, by + sw * L), c.H(bx - cw * L, by - sw * L)
+        put(c, nm, bx, by, (zb + zs) / 2 + (0.22 if nm == "boat_fishing" else 0.11), w, boat(), "Places/Harbour", pitch=math.degrees(math.atan2(zb - zs, 2 * L)), roll=roll)
+        beached.append([round(bx, 1), round(by, 1), round(w, 0)])
+        if r.random() < 0.5:
+            px, py = bx - sw * 2.2, by + cw * 2.2
+            person("person_stand", px, py, c.H(px, py) - 0.02, w - 90 + r.uniform(-30, 30))
+    for _ in range(9):                                               # strollers along the water
+        b, a = r.choice((1, -1)) * r.uniform(25, 240), -4.0
+        for _ in range(80):
+            if 0.3 < c.H(*at(a, b)) < 1.5:
+                break
+            a += 1.0 if c.H(*at(a, b)) >= 1.5 else -1.0
+        if 0.3 < c.H(*at(a, b)) < 1.5:
+            person(r.choice(["person_walk", "person_carry", "person_child"]), *at(a, b), c.H(*at(a, b)) - 0.02, yaw + r.choice((90, -90)))
+    # beach bar on the sand beside the pier
+    hs = [(h["x"], h["y"]) for h in c.plan["houses"]]
+    for k in range(80):
+        b, a = (24 + k // 2 * 3) * (1 if k % 2 else -1), -12.0
+        for _ in range(60):
+            if c.H(*at(a, b)) > 1.25:
+                break
+            a -= 1.0
+        q = at(a, b)
+        z = [c.H(q[0] + u, q[1] + v) for u in (-4, 0, 4) for v in (-4, 0, 4)]
+        if max(z) - min(z) < 1.2 and min(z) > 0.8 and all(math.hypot(q[0] - u, q[1] - v) > 13 for u, v in hs) and all(math.hypot(q[0] - u, q[1] - v) > 11 for u, v, _ in beached):
+            put(c, "beach_bar", *q, sum(z) / 9 + 0.05, yaw, (0.10, 0.30, 0.30, 0.3, 0.1, 0.05, 0.5, 0.35, 0.06), "Places/Harbour")
+            for m in range(3):
+                e = r.uniform(-0.6, 0.6)
+                px, py = q[0] + dx * (6.5 + m) - dy * e * 6, q[1] + dy * (6.5 + m) + dx * e * 6
+                person(r.choice(["person_stand", "person_woman"]), px, py, c.H(px, py) - 0.02, r.uniform(0, 360))
+            break
+    json.dump(beached, open(os.path.join(c.tools_out, "beached_boats.json"), "w"))
+    c.log(f"harbour: pier at ({x:.0f}, {y:.0f}), {nb} boats at anchor, {len(beached)} on the beach, {people} people")

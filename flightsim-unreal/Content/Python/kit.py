@@ -1,0 +1,503 @@
+"""Materials and meshes of the village and the airfield (used by places.py, village.py and the test scenes).
+
+  textures()   Tools/out/kit/*.png -> /Game/Flight/Kit/TA_Kit_C, TA_Kit_N (surfaces of the buildings), TA_Ground_C, TA_Ground_N
+  kit_material(), glass_material()   the two materials of every model (what a face looks like is in its vertices, Tools/kitmesh.py)
+  ground_material(...)               deferred decal that draws streets, yards and fields from a map (Tools/make_village.py)
+  runway_material(), apron_material()
+  meshes()     Tools/out/kit/mesh/*.fbx with their LODs -> /Game/Flight/Buildings
+"""
+import hashlib
+import json
+import math
+import os
+
+import unreal
+
+import build_level as B
+
+EAL, MEL, MP = B.EAL, B.MEL, unreal.MaterialProperty
+KIT = os.path.join(B.TOOLS_OUT, "kit")
+HOME = "/Game/Flight/Kit"
+DEST = "/Game/Flight/Buildings"
+# distances in metres at which the two reduced models take over: (small things, houses)
+DIST = {"small": (22.0, 70.0), "people": (14.0, 45.0), "house": (55.0, 170.0), "large": (90.0, 260.0)}
+SMALL = {"chicken", "crate_stack", "bench", "bin_barrel", "kerb", "cones", "runway_light", "fence_garden", "wall_garden", "laundry_line", "boat_dinghy", "water_tank", "tree_ring", "well"}
+LARGE = {"hangar", "hotel", "church", "tower", "terminal", "distillery", "school", "warehouse", "hangar_small", "boat_yacht", "windsock"}
+
+
+def _stamp(name, files):
+    """True when the files are newer than the last import"""
+    p = os.path.join(B.PROJ, "Saved", "import_stamps", "kit_" + name + ".txt")
+    now = ";".join(str(os.path.getmtime(f)) for f in files)
+    if os.path.exists(p) and open(p).read() == now:
+        return False, p, now
+    return True, p, now
+
+
+def _done(p, now):
+    os.makedirs(os.path.dirname(p), exist_ok=True)
+    open(p, "w").write(now)
+
+
+def _array(name, prefix, suffix, srgb):
+    path = f"{HOME}/{name}"
+    files = sorted(os.path.join(KIT, f) for f in os.listdir(KIT) if f.startswith(prefix) and f.endswith(suffix + ".png"))
+    new, stamp, now = _stamp(name, files)
+    if EAL.does_asset_exist(path) and not new:
+        return unreal.load_asset(path)
+    src = B.import_files(files, f"{HOME}/Slices", replace=True)
+    for t in src:
+        t.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_BC7)
+        t.set_editor_property("srgb", srgb)
+        EAL.save_loaded_asset(t)
+    a = unreal.load_asset(path) if EAL.does_asset_exist(path) else B.AT.create_asset(name, HOME, unreal.Texture2DArray, unreal.Texture2DArrayFactory())
+    a.set_editor_property("source_textures", src)
+    a.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_BC7)
+    a.set_editor_property("srgb", srgb)
+    for k, v in (("address_x", unreal.TextureAddress.TA_WRAP), ("address_y", unreal.TextureAddress.TA_WRAP), ("mip_gen_settings", unreal.TextureMipGenSettings.TMGS_FROM_TEXTURE_GROUP)):
+        try:
+            a.set_editor_property(k, v)
+        except Exception as e:  # noqa: BLE001
+            B.log(f"kit texture {name}: {k}: {e}")
+    EAL.save_loaded_asset(a)
+    _done(stamp, now)
+    B.log(f"kit texture {name}: {len(src)} slices")
+    return a
+
+
+_T = {}
+
+
+def textures():
+    if not _T:
+        _T.update(kc=_array("TA_Kit_C", "K", "_C", True), kn=_array("TA_Kit_N", "K", "_N", False), gc=_array("TA_Ground_C", "G", "_C", True), gn=_array("TA_Ground_N", "G", "_N", False),
+                  noise=B.tex(os.path.join(B.TOOLS_OUT, "textures", "T_CrownNoise.png"), srgb=False))
+    return _T
+
+
+def cached(name, recipe, make):
+    """one material per recipe, like build_level.cached_material"""
+    key = hashlib.md5(repr(recipe).encode()).hexdigest()[:10]
+    full = f"/Game/Flight/Materials/Cache/{name}_{key}"
+    if EAL.does_asset_exist(full):
+        m = unreal.load_asset(full)
+        if m:
+            return m
+    B._MAT_TARGET[0] = full
+    try:
+        m = B.new_material(full)
+    finally:
+        B._MAT_TARGET[0] = None
+    make(m)
+    B.finish(m)
+    return m
+
+
+def _sample(m, t, uv, y, srgb):
+    e = B.expr(m, unreal.MaterialExpressionTextureSample, -700, y)
+    e.set_editor_property("texture", t)
+    e.set_editor_property("sampler_type", unreal.MaterialSamplerType.SAMPLERTYPE_COLOR if srgb else unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR)
+    e.set_editor_property("sampler_source", unreal.SamplerSourceMode.SSM_WRAP_WORLD_GROUP_SETTINGS)
+    a, o = uv if isinstance(uv, tuple) else (uv, "")
+    if not MEL.connect_material_expressions(a, o, e, "UVs"):
+        B.log("kit: uv not connected")
+    return e
+
+
+def _uv(m, i, y=0):
+    e = B.expr(m, unreal.MaterialExpressionTextureCoordinate, -1500, y)
+    e.set_editor_property("coordinate_index", i)
+    return e
+
+
+def _custom3(m, i, y):
+    e = B.expr(m, unreal.MaterialExpressionPerInstanceCustomData3Vector, -1500, y)
+    e.set_editor_property("data_index", i)
+    e.set_editor_property("const_default_value", unreal.LinearColor(-1, -1, -1, 1))
+    return e
+
+
+KIT_COL = """
+float s = round(U1.y);
+float3 inst = s < 1.5 ? D0 : (s < 2.5 ? D1 : D2);
+float3 paint = (s > 0.5 && inst.x >= 0.0) ? inst : VC.rgb * VC.rgb;
+float3 c = C.rgb * lerp(float3(1, 1, 1), paint, C.a);
+float weather = U2.x < 49.0 ? 1.0 : 0.0;
+float n = Na.r, st = Nb.r;
+c *= 1.0 + (n - 0.5) * 0.30 * weather;                                              // faded and freshly painted parts
+float drip = smoothstep(0.52, 0.80, st) * smoothstep(3.0, 0.2, U2.y) * weather;     // dark streaks below the eaves
+c *= 1.0 - 0.30 * drip;
+float splash = weather * saturate(1.0 - U2.x / (0.25 + 0.95 * n)) ;                 // earth thrown up by the rain
+c = lerp(c, float3(0.150, 0.105, 0.065) * (0.7 + 0.6 * C.g), splash * 0.62);
+c *= lerp(0.66, 1.0, saturate(U2.y / 0.55));
+c *= lerp(0.55, 1.0, VC.a);
+R = saturate(N.b + splash * 0.2);
+A = VC.a * lerp(0.6, 1.0, N.a);
+float2 t = N.rg * 2.0 - 1.0;
+Nrm = float3(t, sqrt(saturate(1.0 - dot(t, t))));
+return c;
+"""
+
+
+def kit_material():
+    T = textures()
+
+    def make(m):
+        u0, u1, u2 = _uv(m, 0), _uv(m, 1, 100), _uv(m, 2, 200)
+        wp = B.expr(m, unreal.MaterialExpressionWorldPosition, -1500, 300)
+        uvs = B.hlsl(m, "return float3(U0, round(U1.x));", {"U0": u0, "U1": u1}, x=-1100)
+        na = B.hlsl(m, "float3 p = LWCToFloat(P) * 0.01; return float2(p.x + p.y * 0.83, p.z * 1.4 + p.y * 0.3) / 7.0;", {"P": wp}, "FLOAT2", -1100, 300)
+        nb = B.hlsl(m, "float3 p = LWCToFloat(P) * 0.01; return float2((p.x + p.y) / 1.3, p.z / 19.0 + (p.x - p.y) * 0.02);", {"P": wp}, "FLOAT2", -1100, 400)
+        vc = B.expr(m, unreal.MaterialExpressionVertexColor, -1500, 500)
+        va = B.expr(m, unreal.MaterialExpressionAppendVector, -1300, 500)
+        MEL.connect_material_expressions(vc, "", va, "A")
+        MEL.connect_material_expressions(vc, "A", va, "B")
+        c4 = lambda e, y: _join(m, e, y)      # noqa: E731
+        c = B.custom_node(m, KIT_COL, {"C": (c4(_sample(m, T["kc"], uvs, 0, True), 0), ""), "N": (c4(_sample(m, T["kn"], uvs, 200, False), 200), ""), "Na": (_sample(m, T["noise"], na, 400, False), "R"),
+                                       "Nb": (_sample(m, T["noise"], nb, 500, False), "R"), "VC": (va, ""), "U1": (u1, ""), "U2": (u2, ""), "D0": (_custom3(m, 0, 700), ""),
+                                       "D1": (_custom3(m, 3, 800), ""), "D2": (_custom3(m, 6, 900), "")}, {"R": "FLOAT1", "A": "FLOAT1", "Nrm": "FLOAT3"})
+        B.out(m, c, MP.MP_BASE_COLOR, "return")
+        B.out(m, c, MP.MP_ROUGHNESS, "R")
+        B.out(m, c, MP.MP_AMBIENT_OCCLUSION, "A")
+        B.out(m, c, MP.MP_NORMAL, "Nrm")
+        B.out(m, B.const(m, 0.4), MP.MP_SPECULAR)
+    return cached("M_Kit", (KIT_COL, 3), make)
+
+
+def _join(m, e, y):
+    """RGB and A of a texture as one float4"""
+    a = B.expr(m, unreal.MaterialExpressionAppendVector, -550, y)
+    MEL.connect_material_expressions(e, "RGB", a, "A")
+    MEL.connect_material_expressions(e, "A", a, "B")
+    return a
+
+
+GLASS = """
+float r = frac(U1.x * 7.13 + PR * 5.7), shop = U1.x > 1.5 ? 1.0 : 0.0;
+float q = frac(r * 13.7);
+float w = 0.16 + 0.22 * frac(r * 29.3);                                             // curtains drawn to the sides
+float side = min(P.x, 1.0 - P.x);
+float cur = (1.0 - shop) * step(0.30, r) * smoothstep(w + 0.01, w - 0.01, side + 0.02 * sin(P.y * 5.0));
+cur = max(cur, (1.0 - shop) * step(0.88, r));                                        // a few closed
+float fold = 0.72 + 0.28 * sin(P.x * 75.0 + r * 20.0);
+float3 cloth = lerp(float3(0.42, 0.38, 0.30), lerp(float3(0.30, 0.12, 0.09), float3(0.12, 0.22, 0.26), step(0.5, q)), step(0.45, q));
+float3 room = lerp(float3(0.010, 0.012, 0.013), float3(0.035, 0.032, 0.028), saturate(P.y) * 0.6);
+float lit = shop > 0.5 ? step(0.35, frac(PR * 3.3)) : step(0.42, frac(r * 3.1));
+E = Lamps * lit * float3(30.0, 18.0, 7.5) * (0.45 + 0.55 * P.y) * lerp(1.0, 0.35 * fold, cur) * lerp(1.0, 0.6, shop);
+return lerp(room, cloth * fold * 0.55, cur);
+"""
+
+
+def glass_material():
+    def make(m):
+        pr = B.expr(m, unreal.MaterialExpressionPerInstanceRandom, -1200, 300)
+        c = B.custom_node(m, GLASS, {"P": (_uv(m, 0), ""), "U1": (_uv(m, 1, 100), ""), "PR": (pr, ""), "Lamps": (B.night_param(m, -1200, 400, "Lamps"), "")}, {"E": "FLOAT3"})
+        B.out(m, c, MP.MP_BASE_COLOR, "return")
+        B.out(m, c, MP.MP_EMISSIVE_COLOR, "E")
+        B.out(m, B.const(m, 0.09), MP.MP_ROUGHNESS)
+    return cached("M_KitGlass", (GLASS, 2), make)
+
+
+# ------------------------------------------------------------------ ground ---
+# what lies where: Map = distance to sand street, to asphalt, trodden earth, tilled soil (make_village.py)
+G_WEIGHT = """
+float n = Na.r, f = Nb.r;
+float dS = Map.r * 8.0, dA = Map.g * 8.0;
+float e = (n - 0.5) * 1.7 + (f - 0.5) * 0.9;
+float sand = smoothstep(2.95, 2.15, dS + e);
+float asph = smoothstep(2.66, 2.50, dA + (f - 0.5) * 0.55 + (n - 0.5) * 0.25);
+float hole = smoothstep(0.80, 0.84, n * 0.6 + f * 0.45) * smoothstep(1.0, 1.8, dA + 0.6);         // holes in the asphalt, more at the sides
+asph *= 1.0 - hole;
+float verge = smoothstep(4.3, 2.9, dA + e);
+float earth = smoothstep(0.30, 0.70, Map.b + (n - 0.5) * 0.55 + (f - 0.5) * 0.35) * 0.92;
+float field = smoothstep(0.40, 0.60, Map.a + (f - 0.5) * 0.25);
+float base = max(sand, verge);
+W = float4(base, asph, earth, field);
+float3 p = LWCToFloat(P);
+float3 g = normalize(cross(ddx(p), ddy(p)));
+O = saturate(max(max(base, asph), max(earth, field))) * smoothstep(0.50, 0.75, abs(g.z));
+float slice = asph > 0.5 ? 1.0 : (base > 0.5 ? SandSlice : (earth > field ? 2.0 : 3.0));
+return float3(p.xy / 240.0, slice);
+"""
+G_COLOR = """
+float3 c = Cf.rgb;
+float3 p = LWCToFloat(P) * 0.01;
+float dS = Map.r * 8.0, dA = Map.g * 8.0;
+float v = dot(p.xy, FDir) / 1.05;                                                   // furrows, one direction for all fields
+float rid = 0.5 + 0.5 * cos(6.28318 * v);
+c *= lerp(0.50, 1.25, rid);
+c = lerp(c, Ce.rgb * (0.82 + 0.36 * Na.r), W.z);
+float3 s = Cs.rgb * (0.80 + 0.40 * Na.r);
+float rut = smoothstep(0.42, 0.12, abs(dS - 0.80 + (Nb.r - 0.5) * 0.25)) * step(0.02, dS);          // wheel tracks: packed, darker
+s *= 1.0 - 0.24 * rut * smoothstep(0.35, 0.6, Na.r + 0.15);
+s = lerp(s, Ce.rgb * 1.12, smoothstep(1.7, 2.6, dS) * step(dS, 7.9) * 0.45);
+c = lerp(c, s, W.x);
+float3 a = Ca.rgb * (0.85 + 0.5 * Na.r);
+float crack = smoothstep(0.018, 0.004, abs(Na.r - 0.5)) * smoothstep(0.45, 0.6, Nb.r);
+a *= 1.0 - 0.55 * crack;
+a = lerp(a, a * 1.35 + 0.015, smoothstep(0.35, 0.05, abs(dA - 0.95)) * 0.55);                       // polished by the wheels
+a = lerp(a, Cs.rgb * 0.9, smoothstep(1.5, 2.6, dA + (Na.r - 0.5) * 2.4) * 0.60);                    // sand blown over the edges
+c = lerp(c, a, W.y);
+float2 t = (N.rg * 2.0 - 1.0) * lerp(1.0, 0.7, W.y);
+float slope = -sin(6.28318 * v) * 0.55 * W.w * (1.0 - max(W.x, max(W.y, W.z)));
+t += FDir * slope;
+Nrm = normalize(float3(t, 1.0));
+R = lerp(0.93, 0.80, W.y);
+return c;
+"""
+
+
+def ground_material(name, tex_path, frame, furrow_deg=0.0, sand_slice=0, strength=1.0):
+    """frame: (origin north, east; direction of the columns in degrees; metres covered by columns, by rows)"""
+    T = textures()
+    mp = B.tex(tex_path, srgb=False)
+    for k, v in (("address_x", unreal.TextureAddress.TA_CLAMP), ("address_y", unreal.TextureAddress.TA_CLAMP)):
+        if mp.get_editor_property(k) != v:
+            mp.set_editor_property(k, v)
+            EAL.save_loaded_asset(mp)
+    if mp.get_editor_property("compression_settings") != unreal.TextureCompressionSettings.TC_BC7:
+        mp.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_BC7)
+        EAL.save_loaded_asset(mp)
+
+    def make(m):
+        m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
+        m.set_editor_property("material_domain", unreal.MaterialDomain.MD_DEFERRED_DECAL)
+        wp = B.expr(m, unreal.MaterialExpressionWorldPosition, -1600, 0)
+        ox, oy, d, sx, sy = frame
+        c, s = math.cos(math.radians(d)), math.sin(math.radians(d))
+        muv = B.hlsl(m, f"float2 q = LWCToFloat(P).xy * 0.01 - float2({ox:.3f}, {oy:.3f}); return float2(dot(q, float2({c:.6f}, {s:.6f})) / {sx:.3f}, dot(q, float2({-s:.6f}, {c:.6f})) / {sy:.3f});",
+                     {"P": wp}, "FLOAT2", -1300, 0)
+        me = B.expr(m, unreal.MaterialExpressionTextureSample, -1100, 0)
+        me.set_editor_property("texture", mp)
+        me.set_editor_property("sampler_type", unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR)
+        MEL.connect_material_expressions(muv, "", me, "UVs")
+        mj = _join(m, me, 0)
+        na = _sample(m, T["noise"], B.hlsl(m, "return LWCToFloat(P).xy / 1900.0;", {"P": wp}, "FLOAT2", -1300, 200), 200, False)
+        nb = _sample(m, T["noise"], B.hlsl(m, "float2 q = LWCToFloat(P).xy / 310.0; return float2(q.x * 0.8 + q.y * 0.6, q.y * 0.8 - q.x * 0.6);", {"P": wp}, "FLOAT2", -1300, 300), 300, False)
+        w = B.custom_node(m, G_WEIGHT, {"Map": (mj, ""), "Na": (na, "R"), "Nb": (nb, "R"), "P": (wp, ""), "SandSlice": (B.const(m, float(sand_slice)), "")}, {"W": "FLOAT4", "O": "FLOAT1"}, -900)
+        t2 = lambda k: B.hlsl(m, f"return float3(LWCToFloat(P).xy / 240.0, {k:.1f});", {"P": wp}, x=-1000)      # noqa: E731
+        f = math.radians(furrow_deg)
+        fd = B.hlsl(m, f"return float2({-math.sin(f):.6f}, {math.cos(f):.6f});", {"P": wp}, "FLOAT2")
+        cs = {k: (_sample(m, T["gc"], t2(i), 500 + 100 * i, True), "RGB") for k, i in (("Cs", sand_slice), ("Ca", 1), ("Ce", 2), ("Cf", 3))}
+        col = B.custom_node(m, G_COLOR, {**cs, "N": (_sample(m, T["gn"], (w, "return"), 900, False), "RGB"), "Map": (mj, ""), "Na": (na, "R"), "Nb": (nb, "R"), "P": (wp, ""), "W": (w, "W"), "FDir": (fd, "")},
+                            {"Nrm": "FLOAT3", "R": "FLOAT1"}, -300)
+        B.out(m, col, MP.MP_BASE_COLOR, "return")
+        B.out(m, col, MP.MP_NORMAL, "Nrm")
+        B.out(m, col, MP.MP_ROUGHNESS, "R")
+        B.out(m, B.op(m, unreal.MaterialExpressionMultiply, w, B.const(m, float(strength)), a_out="O"), MP.MP_OPACITY)
+    return cached("M_Ground" + name, (G_WEIGHT, G_COLOR, tex_path[-24:], frame, furrow_deg, sand_slice, strength, 1), make)
+
+
+RUNWAY = """
+float2 q = LWCToFloat(P).xy * 0.01 - Org;
+float a = dot(q, Dir), l = dot(q, float2(-Dir.y, Dir.x));
+float aw = max(fwidth(l), 0.02), al = abs(l), at = HalfL - abs(a);                   // at: distance from the nearer end
+float n = Na.r, f = Nb.r, k = Nk.r;
+float3 c = Ca.rgb * (1.25 + 0.75 * n);
+c = lerp(c, dot(c, 0.333).xxx * float3(1.06, 1.0, 0.92), 0.6);
+float2 cell = floor(float2(a / 17.0, l / 3.75));                                     // repaired pieces, darker or paler
+float h = frac(sin(dot(cell, float2(12.99, 78.23))) * 43758.5);
+c *= h > 0.93 ? 0.62 : (h > 0.88 ? 1.22 : 1.0);
+float seam = abs(frac(l / 3.75 + 0.5) - 0.5) * 3.75;
+c *= 1.0 - 0.45 * smoothstep(0.05 + aw, 0.01, seam) * saturate(0.06 / aw) * step(0.35, f + n * 0.4);
+float crack = smoothstep(0.016, 0.003, abs(n - 0.47)) * smoothstep(0.42, 0.60, k);
+c *= 1.0 - 0.60 * crack;
+// paint
+float side = a < 0.0 ? 1.0 : -1.0;
+#define LINE(x, w) smoothstep((w) + aw * 0.6, (w) - aw * 0.6, abs(x))
+float aa = max(fwidth(a), 0.02);
+#define SPAN(x, x0, x1) (smoothstep((x0) - aa, (x0) + aa, x) * smoothstep((x1) + aa, (x1) - aa, x))
+float p = LINE(al - 13.95, 0.45) * step(0.0, at);
+p = max(p, SPAN(at, 6.0, 36.0) * LINE(frac((al - 0.9) / 3.2) * 3.2 - 1.0, 0.85) * step(0.9, al) * step(al, 13.0));
+p = max(p, SPAN(frac((a + HalfL - 74.0) / 50.0) * 50.0, 1.0, 31.0) * LINE(l, 0.45) * step(74.0, at));
+p = max(p, SPAN(at, 150.0, 195.0) * LINE(al - 6.5, 1.8));
+float2 nu = float2(0.5 + l * side / 20.0, 1.0 - (at - 44.0) / 22.0);
+if (nu.x > 0.0 && nu.x < 1.0 && nu.y > 0.0 && nu.y < 1.0) p = max(p, Texture2DSampleGrad(Num, NumSampler, float2(nu.x * 0.5 + (a < 0.0 ? 0.0 : 0.5), nu.y), float2(0.5 * ddx(l), ddx(a)) / 21.0, float2(0.5 * ddy(l), ddy(a)) / 21.0).r);
+float rub = smoothstep(50.0, 150.0, at) * smoothstep(560.0, 250.0, at) * (exp(-pow((al - 2.3) / 1.3, 2.0)) + 0.45 * exp(-pow(l / 5.0, 2.0)));
+rub *= 0.55 + 0.75 * Ns.r;
+float wear = smoothstep(0.62, 0.30, f * 0.55 + k * 0.45 + 0.25 * (Ca.a - 0.5)) ;
+float pa = p * (1.0 - 0.75 * wear) * (1.0 - 0.8 * crack);
+c = lerp(c, float3(0.56, 0.55, 0.51) * (0.82 + 0.3 * n), pa * 0.93);
+c = lerp(c, float3(0.022, 0.021, 0.021), saturate(rub) * 0.72);
+// the edge crumbles, gravel and earth on it
+float e = min(HalfW - al, at * 0.6);
+float br = smoothstep(0.75, 0.25, e + (n - 0.5) * 1.6 + (f - 0.5) * 0.7);
+c = lerp(c, Cg.rgb * (0.75 + 0.5 * n), br);
+c = lerp(c, Cg.rgb * 0.8, smoothstep(3.2, 0.4, e + (k - 0.5) * 2.6) * 0.35);
+R = lerp(lerp(0.86, 0.62, pa), 0.95, br);
+return c;
+"""
+
+APRON = """
+float2 q = LWCToFloat(P).xy * 0.01 - Org;
+float a = dot(q, Dir), l = dot(q, float2(-Dir.y, Dir.x));
+float2 s = float2(a, l) / 5.0;
+float n = Na.r, f = Nb.r, k = Nk.r;
+float2 id = floor(s);
+float h = frac(sin(dot(id, float2(12.99, 78.23))) * 43758.5), h2 = frac(h * 91.7);
+float3 c = Cc.rgb * (0.72 + 0.26 * h) * (0.84 + 0.36 * n);
+c = lerp(c, Ca.rgb * 1.5, step(0.965, h2) * 0.8);                                   // a few slabs mended with asphalt
+float2 j2 = (0.5 - abs(frac(s) - 0.5)) * 5.0;
+float j = min(j2.x, j2.y), aw = max(max(fwidth(a), fwidth(l)), 0.012);
+float jo = smoothstep(0.022 + aw, 0.010, j) * saturate(0.045 / aw);
+c = lerp(c, lerp(float3(0.035, 0.032, 0.028), float3(0.060, 0.075, 0.025), smoothstep(0.50, 0.62, f)), jo * 0.9);    // tar or weeds in the joints
+c *= 1.0 - 0.28 * smoothstep(0.45, 0.02, j) * k;
+float crack = smoothstep(0.014, 0.003, abs(n - 0.52)) * step(0.55, h2);
+c *= 1.0 - 0.6 * crack;
+// oil and fuel where the aircraft stand, dark tracks of the tyres on the way there
+static const float PA[6] = {-441.0, -426.0, -411.0, -394.0, -358.0, -326.0};
+float oil = smoothstep(0.66, 0.80, k * 0.55 + f * 0.50) * 0.35;
+for (int i = 0; i < 6; i++) { float2 d = float2(a - PA[i], (l + 78.0)); oil += 0.85 * exp(-dot(d, d) / 1.6) * smoothstep(0.30, 0.62, f + 0.1); }
+c = lerp(c, float3(0.030, 0.026, 0.022), saturate(oil) * 0.75);
+float tr = exp(-pow((abs(l + 58.0) - 1.25) / 0.45, 2.0)) + exp(-pow((abs(a + 300.0) - 1.25) / 0.45, 2.0)) * step(-60.0, l);
+c *= 1.0 - 0.22 * saturate(tr) * n * 1.5;
+// yellow lines
+float y = 99.0;
+#define SEG(x0, y0, x1, y1) { float2 b = float2((x1) - (x0), (y1) - (y0)), g = float2(a - (x0), l - (y0)); y = min(y, length(g - b * saturate(dot(g, b) / dot(b, b)))); }
+SEG(-300.0, -13.0, -300.0, -46.0)
+SEG(-446.0, -58.0, -212.0, -58.0)
+{ float2 g = float2(a + 312.0, l + 46.0); if (g.x > 0.0 && g.y < 0.0) y = min(y, abs(length(g) - 12.0)); }
+{ float2 g = float2(a + 288.0, l + 46.0); if (g.x < 0.0 && g.y < 0.0) y = min(y, abs(length(g) - 12.0)); }
+for (int u = 0; u < 6; u++) { SEG(PA[u], -58.0, PA[u], -80.5) SEG(PA[u] - 1.6, -80.5, PA[u] + 1.6, -80.5) }
+SEG(-262.0, -58.0, -262.0, -104.0)
+float ly = smoothstep(0.085 + aw * 0.5, 0.085 - aw * 0.5, y) * saturate(0.2 / aw);
+float hold = (smoothstep(0.1 + aw, 0.1, abs(l + 22.0)) + smoothstep(0.1 + aw, 0.1, abs(l + 22.6)) * step(0.5, frac(a / 1.8))) * step(abs(a + 300.0), 7.0);
+ly = max(ly, saturate(hold));
+float wear = smoothstep(0.66, 0.36, f * 0.6 + k * 0.4);
+c = lerp(c, float3(0.52, 0.34, 0.03) * (0.8 + 0.4 * n), ly * (1.0 - 0.7 * wear) * 0.92);
+R = lerp(0.88, 0.55, saturate(oil) * 0.8);
+return c;
+"""
+
+
+def _paved(name, code, meta, extra):
+    T = textures()
+    rw = meta["runway"]
+    h = math.radians(rw["heading_deg"])
+
+    def make(m):
+        wp = B.expr(m, unreal.MaterialExpressionWorldPosition, -1600, 0)
+        P = lambda c, y, k="FLOAT2": B.hlsl(m, c, {"P": wp}, k, -1300, y)      # noqa: E731
+        ns = lambda c, y: (_sample(m, T["noise"], P(c, y), y, False), "R")      # noqa: E731
+        ins = {"P": (wp, ""), "Org": (B.const(m, (rw["center"][0], rw["center"][1])), ""), "Dir": (B.const(m, (math.cos(h), math.sin(h))), ""),
+               "Na": ns("return LWCToFloat(P).xy / 1900.0;", 100), "Nb": ns("float2 q = LWCToFloat(P).xy / 310.0; return float2(q.x * 0.8 + q.y * 0.6, q.y * 0.8 - q.x * 0.6);", 200),
+               "Nk": ns("return LWCToFloat(P).yx / 760.0 + 0.37;", 300)}
+        s = lambda i, tile, y: _sample(m, T["gc"], P(f"return float3(LWCToFloat(P).xy / {tile:.1f}, {i:.1f});", y, "FLOAT3"), y, True)      # noqa: E731
+        ins.update(extra(m, s, ns, wp, rw, h))
+        c = B.custom_node(m, code, ins, {"R": "FLOAT1"}, -300)
+        B.out(m, c, MP.MP_BASE_COLOR, "return")
+        B.out(m, c, MP.MP_ROUGHNESS, "R")
+        sl = 1.0 if name == "M_Runway" else 5.0
+        n = _sample(m, T["gn"], P(f"return float3(LWCToFloat(P).xy / 300.0, {sl});", 900, "FLOAT3"), 900, False)
+        # the meshes lie turned in the world, their textures do not: hardly visible in the fine grain, so tangent = world
+        nn = B.hlsl(m, "float2 t = (N.rg * 2.0 - 1.0) * 0.7; return normalize(float3(t, 1.0));", {"N": (n, "RGB")})
+        B.out(m, nn, MP.MP_NORMAL)
+        B.out(m, B.const(m, 0.35), MP.MP_SPECULAR)
+    return cached(name, (code, rw["center"], rw["heading_deg"], rw["length"], rw["width"], 2), make)
+
+
+def runway_material(meta, numbers):
+    def extra(m, s, ns, wp, rw, h):
+        num = B.expr(m, unreal.MaterialExpressionTextureObject, -1000, 1000)
+        num.set_editor_property("texture", numbers)
+        num.set_editor_property("sampler_type", unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR)
+        c, sn = math.cos(h), math.sin(h)
+        return {"Ca": (_join(m, s(1, 300.0, 500), 500), ""), "Cg": (s(4, 220.0, 600), "RGB"), "Num": (num, ""), "HalfL": (B.const(m, rw["length"] / 2), ""), "HalfW": (B.const(m, rw["width"] / 2), ""),
+                "Ns": ns(f"float2 q = LWCToFloat(P).xy * 0.01; return float2(dot(q, float2({c:.5f}, {sn:.5f})) / 160.0, dot(q, float2({-sn:.5f}, {c:.5f})) / 3.1);", 700)}
+    return _paved("M_Runway", RUNWAY, meta, extra)
+
+
+def apron_material(meta):
+    return _paved("M_Apron", APRON, meta, lambda m, s, ns, wp, rw, h: {"Cc": (s(5, 300.0, 500), "RGB"), "Ca": (s(1, 300.0, 600), "RGB")})
+
+
+# ------------------------------------------------------------------ meshes ---
+def _import(path, dest):
+    name = os.path.splitext(os.path.basename(path))[0]
+    t = unreal.AssetImportTask()
+    t.filename, t.destination_path = path, dest
+    t.automated = t.replace_existing = t.save = True
+    o = unreal.FbxImportUI()
+    o.import_materials = o.import_textures = o.import_as_skeletal = False
+    d = o.static_mesh_import_data
+    d.combine_meshes = True
+    d.generate_lightmap_u_vs = False
+    d.auto_generate_collision = False
+    d.normal_import_method = unreal.FBXNormalImportMethod.FBXNIM_IMPORT_NORMALS
+    d.vertex_color_import_option = unreal.VertexColorImportOption.REPLACE
+    t.options = o
+    B.AT.import_asset_tasks([t])
+    return unreal.load_asset(f"{dest}/{name}")
+
+
+def meshes(only=None):
+    """{name: StaticMesh} of the whole kit; new or changed files are imported"""
+    src = os.path.join(KIT, "mesh")
+    info = json.load(open(os.path.join(src, "kit.json")))
+    sme = unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem)
+    res = {}
+    mk = gl = None
+    for name in sorted(info):
+        if only and name not in only:
+            continue
+        files = [f for f in (os.path.join(src, *d, name + ".fbx") for d in ((), ("lod1",), ("lod2",))) if os.path.exists(f)]
+        new, stamp, now = _stamp("mesh_" + name, files)
+        mesh = unreal.load_asset(f"{DEST}/{name}") if EAL.does_asset_exist(f"{DEST}/{name}") else None
+        mk, gl = mk or kit_material(), gl or glass_material()
+        if new or not mesh:
+            if mesh:                                                # an older mesh keeps its settings otherwise
+                for k in range(mesh.get_num_lods() - 1, 0, -1):
+                    sme.remove_lods(mesh)
+                    break
+            mesh = _import(files[0], DEST)
+            if not mesh:
+                B.log(f"kit: {name} was not imported")
+                continue
+            ns = mesh.get_editor_property("nanite_settings")
+            if ns.enabled:
+                ns.enabled = False
+                mesh.set_editor_property("nanite_settings", ns)
+
+            def settings(ms, lod=0):
+                bs = sme.get_lod_build_settings(ms, lod)
+                bs.set_editor_property("use_full_precision_u_vs", True)
+                bs.set_editor_property("recompute_normals", False)
+                bs.set_editor_property("generate_lightmap_u_vs", False)
+                sme.set_lod_build_settings(ms, lod, bs)
+            settings(mesh)
+            for k, f in enumerate(files[1:], 1):
+                low = _import(f, f"{DEST}/LOD{k}")
+                settings(low)
+                if sme.set_lod_from_static_mesh(mesh, k, low, 0, True) != k:
+                    B.log(f"kit: LOD {k} of {name} failed")
+            if len(files) > 1:
+                d = DIST["people" if name.startswith("person") else "small" if name in SMALL else "large" if name in LARGE else "house"]
+                sme.set_lod_screen_sizes(mesh, B.lod_screens(mesh, d))
+            body = mesh.get_editor_property("body_setup")
+            if body:
+                body.set_editor_property("collision_trace_flag", unreal.CollisionTraceFlag.CTF_USE_COMPLEX_AS_SIMPLE)
+            if len(files) > 1 and name not in ("windsock", "runway_light", "pier", "pier_head"):
+                mesh.set_editor_property("lod_for_collision", 1)
+            _done(stamp, now)
+        dirty = new
+        for i, sm in enumerate(mesh.static_materials):
+            want = gl if "Glass" in str(sm.material_slot_name) else mk
+            if sm.material_interface != want:
+                mesh.set_material(i, want)
+                dirty = True
+        if dirty:
+            EAL.save_loaded_asset(mesh)
+        res[name] = mesh
+    B.log(f"kit: {len(res)} meshes")
+    return res
+
+
+def ground_decal(spawn, name, mat, x, y, z, yaw, along, lateral, depth=60.0, order=0):
+    """box decal that looks down; along = metres in the direction of yaw, lateral = across it"""
+    a = spawn(unreal.DecalActor, (x * 100, y * 100, z * 100), (-90.0, yaw, 0.0), name)
+    d = a.decal
+    d.set_editor_property("decal_size", unreal.Vector(depth * 100, lateral * 50, along * 50))
+    d.set_decal_material(mat)
+    d.set_editor_property("sort_order", order)
+    d.set_editor_property("fade_screen_size", 0.0)
+    return a

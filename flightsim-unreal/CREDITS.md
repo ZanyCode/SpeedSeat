@@ -90,6 +90,12 @@ Scanned ground, rock and plants in `Content/Fab`, by Quixel. The list with the p
 ## Engine
 Unreal Engine 5.9, © Epic Games (Unreal Engine EULA).
 
+## Village and airfield
+Buildings, boats, vehicles and furniture: own models (`Tools/build_buildings.py` and the scripts it calls). Their surfaces, the streets and the apron are made by `Tools/make_kit_textures.py` from Poly Haven (CC0): box_profile_metal_sheet, concrete_block_wall, concrete_floor_worn_001, concrete_wall_008, denim_fabric_03, dirt, distressed_painted_planks, gravelly_sand, painted_plaster_wall, raked_dirt, reed_roof_04, rustic_stone_wall, rusty_metal_02, sandy_gravel, weathered_brown_planks, weathered_plank_siding, worn_asphalt, worn_corrugated_iron.
+
+## MakeHuman base mesh (CC0, https://github.com/makehumancommunity/makehuman)
+Body of the villagers (base mesh, skeleton, weights and body targets), posed and dressed by `Tools/build_people.py`.
+
 ## Easter eggs and animals
 Procedurally modelled with Blender scripts (Tools/build_eggs.py, Tools/build_life.py, Tools/eggkit.py), own work, no external assets.
 

@@ -164,9 +164,48 @@ def main():
         Image.fromarray((n8 * 255 + 0.5).astype(np.uint8), "RGBA").save(os.path.join(OUT, f"K{i:02d}_{name}_N.png"))
         print(i, name, "mean colour", np.round(col.reshape(-1, 3).mean(0), 2), "paint", round(float(mask.mean()), 2), "rough", round(float(rough.mean()), 2))
     del rng
+    grounds()
+
+
+# surfaces of the ground decals, the apron and the runway (TA_Ground_C / _N): name, source, metres per tile, mean colour (linear)
+GROUNDS = [("sand", "sandy_gravel", 2.2, (0.36, 0.29, 0.205)), ("asphalt", "worn_asphalt", 3.0, (0.085, 0.083, 0.080)), ("earth", "dirt", 2.2, (0.235, 0.165, 0.108)),
+           ("field", "raked_dirt", 2.6, (0.130, 0.078, 0.048)), ("gravel", "gravelly_sand", 1.8, (0.285, 0.250, 0.200)), ("slab", "concrete_floor_worn_001", 3.0, (0.300, 0.290, 0.265))]
+
+
+def grounds():
+    """G<slice>_<name>_C.png: colour, A = height for blending; _N.png: normal, roughness, cavity"""
+    import numpy as np
+    from PIL import Image
+    from scipy import ndimage
+    load = lambda tid, k: np.asarray(Image.open(os.path.join(PH, tid, f"{tid}_{k}_2k.jpg")).convert("RGB").resize((S, S), Image.LANCZOS), np.float32) / 255.0      # noqa: E731
+    for i, (name, tid, _tile, mean) in enumerate(GROUNDS):
+        c, n, arm = load(tid, "diff") ** 2.2, load(tid, "nor_gl"), load(tid, "arm")
+        low = np.dstack([ndimage.gaussian_filter(c[..., k], 110, mode="wrap") for k in range(3)])
+        c = c / np.maximum(low, 1e-3)                               # no large blotches: they show the tiling from the air
+        g = c.mean(2, keepdims=True)
+        c = (c * 0.7 + g * 0.3) * np.array(mean, np.float32)
+        lum = g[..., 0]
+        h = np.clip((ndimage.gaussian_filter(lum, 1.5, mode="wrap") - 1.0) * 0.9 + 0.5, 0, 1)
+        c8 = np.dstack([np.clip(c, 0, 1) ** (1 / 2.2), h])
+        n8 = np.dstack([n[..., 0], 1 - n[..., 1], np.clip(arm[..., 1], 0.3, 1), arm[..., 0]])
+        Image.fromarray((c8 * 255 + 0.5).astype(np.uint8), "RGBA").save(os.path.join(OUT, f"G{i:02d}_{name}_C.png"))
+        Image.fromarray((n8 * 255 + 0.5).astype(np.uint8), "RGBA").save(os.path.join(OUT, f"G{i:02d}_{name}_N.png"))
+        print("ground", i, name, np.round(c.reshape(-1, 3).mean(0), 3))
+
+    # numbers of the runway, up = away from the landing end
+    from PIL import ImageDraw, ImageFont
+    im = Image.new("L", (512, 256), 0)
+    d = ImageDraw.Draw(im)
+    f = ImageFont.truetype("arialbd.ttf", 250)
+    for i, s in enumerate(("03", "21")):
+        bb = d.textbbox((0, 0), s, font=f)
+        g = Image.new("L", (bb[2] - bb[0], bb[3] - bb[1]), 0)
+        ImageDraw.Draw(g).text((-bb[0], -bb[1]), s, font=f, fill=255)
+        im.paste(g.resize((190, 240), Image.LANCZOS), (i * 256 + 33, 8))
+    im.save(os.path.join(OUT, "..", "textures", "T_RunwayNumbers.png"))
 
 
 if __name__ == "__main__":
     if "--fetch" in sys.argv:
         fetch()
-    main()
+    main() if "--grounds" not in sys.argv else grounds()

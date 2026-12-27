@@ -1,0 +1,607 @@
+"""Plan of the village, its farmland and the airfield surroundings: what stands where and what the ground looks like.
+
+    python Tools/make_village.py [--picture file.jpg]       (after make_island.py and build_buildings.py)
+
+Reads village_layout.json (streets, lots, palm belt of the island), the heights and kit.json (footprints of the models); writes
+  Tools/out/village_plan.json                     streets, houses, fences, fields, lamps, props, people (Content/Python/village.py places them)
+  Tools/out/textures/T_GroundVillage.png          the ground, 2048 x 2048, drawn by one decal (kit.py, ground_material):
+  Tools/out/textures/T_GroundAirfield.png           R distance to the middle of a sand street / edge of gravel, 0 .. 8 m (street half width 2.5 m)
+  Tools/out/textures/T_GroundRunway.png             G the same for asphalt, B trodden earth, A tilled soil
+File orientation like the island's maps: columns = north (or along the runway), rows = east (or across it).
+Deterministic: the same island always gets the same village.
+"""
+import json
+import math
+import os
+import random
+import sys
+
+import numpy as np
+from PIL import Image, ImageDraw
+from scipy import ndimage
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+OUT = os.path.join(HERE, "out")
+TX = os.path.join(OUT, "textures")
+meta = json.load(open(os.path.join(OUT, "island_meta.json")))
+lay = json.load(open(os.path.join(OUT, "village_layout.json")))
+kit = json.load(open(os.path.join(OUT, "kit", "mesh", "kit.json")))
+N, SP = meta["size"], meta["spacing_m"]
+HALF = (N - 1) * SP / 2
+_raw = np.fromfile(os.path.join(OUT, "island_height.r16"), dtype="<u2").reshape(N, N)
+HM = ((_raw.astype(np.float32) - 32768.0) / 128.0 * meta["z_scale"] / 100.0).T        # [north, east]
+del _raw
+rnd = random.Random(1492)
+cos, sin, rad, deg = math.cos, math.sin, math.radians, math.degrees
+
+
+def H(x, y):
+    return float(ndimage.map_coordinates(HM, [[(x + HALF) / SP], [(y + HALF) / SP]], order=1)[0])
+
+
+PX, PY = lay["plaza"]
+PLAZA_R = 30.0
+TB = rad(lay["to_bay_deg"])
+U, V = (cos(TB + math.pi / 2), sin(TB + math.pi / 2)), (-cos(TB), -sin(TB))         # along the shore, inland
+
+
+def uv(u, v):
+    return PX + U[0] * u + V[0] * v, PY + U[1] * u + V[1] * v
+
+
+# ------------------------------------------------------------------ streets ---
+def smooth(pts, sigma=1.6):
+    a = np.array(pts)
+    b = np.stack([ndimage.gaussian_filter1d(a[:, i], sigma, mode="nearest") for i in (0, 1)], 1)
+    b[0], b[-1] = a[0], a[-1]
+    return [tuple(p) for p in b]
+
+
+streets = [{"pts": smooth(st), "kind": "asphalt" if i == 0 else "sand", "half": 2.7 if i == 0 else 2.4 if i < 3 else 2.1} for i, st in enumerate(lay["streets"])]
+# the road from the farmland into the village: through (-2330, -1060), then down to the second street and the plaza
+main = [(-2415, -865), (-2400, -905), (-2375, -950), (-2352, -1005), (-2330, -1060)]
+d_ = (cos(rad(-68)), sin(rad(-68)))
+main += [(-2330 + d_[0] * t, -1060 + d_[1] * t) for t in range(20, 181, 20)]
+stop = min(range(5, len(main)), key=lambda i: min(math.dist(main[i], p) for p in streets[2]["pts"]))
+main = main[:stop + 1]
+main[-1] = min(streets[2]["pts"], key=lambda p: math.dist(p, main[-1]))
+
+
+def resample(pts, step=8.0):
+    out, rest = [pts[0]], 0.0
+    for a, b in zip(pts[:-1], pts[1:]):
+        L = math.dist(a, b)
+        t = step - rest
+        while t <= L:
+            out.append((a[0] + (b[0] - a[0]) * t / L, a[1] + (b[1] - a[1]) * t / L))
+            t += step
+        rest = (rest + L) % step
+    if math.dist(out[-1], pts[-1]) > 1:
+        out.append(pts[-1])
+    return out
+
+
+MAIN = len(streets)
+streets.append({"pts": smooth(resample(main), 1.0), "kind": "asphalt", "half": 2.7})
+SEG = []                                                  # (a, b, half width, street)
+for i, s in enumerate(streets):
+    SEG += [(a, b, s["half"], i) for a, b in zip(s["pts"][:-1], s["pts"][1:])]
+SA = np.array([(*a, *b) for a, b, _, _ in SEG])
+SI = np.array([i for *_, i in SEG])
+
+
+def street_dist(x, y, skip=None):
+    """distance to the nearest centre line, and the street"""
+    ax, ay, bx, by = SA.T
+    dx, dy = bx - ax, by - ay
+    t = np.clip(((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy), 0, 1)
+    d = np.hypot(ax + dx * t - x, ay + dy * t - y)
+    if skip is not None:
+        d = np.where(SI == skip, 1e9, d)
+    k = int(np.argmin(d))
+    return float(d[k]), int(SI[k])
+
+
+# ------------------------------------------------------------------ rectangles ---
+def rect(x, y, yaw, box):
+    """corners of the footprint box = (x0, y0, x1, y1) in the frame of the model; model +Y is the left side, Unreal's y runs to the right"""
+    c, s = cos(rad(yaw)), sin(rad(yaw))
+    return [(x + a * c - b * s, y + a * s + b * c) for a, b in ((box[0], -box[3]), (box[2], -box[3]), (box[2], -box[1]), (box[0], -box[1]))]
+
+
+def overlap(P, Q):
+    for A in (P, Q):
+        for i in range(4):
+            ex, ey = A[(i + 1) % 4][0] - A[i][0], A[(i + 1) % 4][1] - A[i][1]
+            p = [q[0] * -ey + q[1] * ex for q in P]
+            r = [q[0] * -ey + q[1] * ex for q in Q]
+            if max(p) < min(r) or max(r) < min(p):
+                return False
+    return True
+
+
+def grow(box, m):
+    return (box[0] - m, box[1] - m, box[2] + m, box[3] + m)
+
+
+def footprint(name):
+    b = kit[name]["box"]
+    return (b[0], b[1], b[3], b[4])
+
+
+def samples(P):
+    return [(P[0][0] * (1 - a) * (1 - b) + P[1][0] * a * (1 - b) + P[2][0] * a * b + P[3][0] * (1 - a) * b,
+             P[0][1] * (1 - a) * (1 - b) + P[1][1] * a * (1 - b) + P[2][1] * a * b + P[3][1] * (1 - a) * b) for a in (0, 0.5, 1) for b in (0, 0.5, 1)]
+
+
+houses, solids = [], []                                   # solids: corner lists of everything that stands
+W1, W2, R_, S_ = [(0.62, 0.40, 0.16), (0.16, 0.40, 0.40), (0.60, 0.24, 0.19), (0.24, 0.38, 0.50), (0.66, 0.64, 0.56), (0.34, 0.46, 0.24), (0.66, 0.52, 0.30), (0.58, 0.36, 0.34), (0.42, 0.52, 0.46)], None, \
+    [(0.30, 0.075, 0.045), (0.36, 0.37, 0.37), (0.07, 0.17, 0.12), (0.30, 0.13, 0.07), (0.40, 0.41, 0.40), (0.10, 0.17, 0.24)], \
+    [(0.03, 0.16, 0.13), (0.55, 0.54, 0.50), (0.07, 0.13, 0.26), (0.26, 0.05, 0.035), (0.03, 0.20, 0.21), (0.12, 0.075, 0.045), (0.40, 0.27, 0.05)]
+last_wall = [None]
+
+
+def colours():
+    w = rnd.choice([c for c in W1 if c != last_wall[0]])
+    last_wall[0] = w
+    f = rnd.uniform(0.86, 1.08)
+    return [round(min(1, v * f), 3) for v in w] + [round(v, 3) for v in rnd.choice(R_)] + [round(v, 3) for v in rnd.choice(S_)]
+
+
+def try_house(name, x, y, yaw, margin=1.3, slack=2.6, clear=0.9, min_h=1.5, force=False):
+    P = rect(x, y, yaw, footprint(name))
+    PG = rect(x, y, yaw, grow(footprint(name), margin))
+    if not force and any(overlap(PG, Q) for Q in solids):
+        return None
+    S = samples(P)
+    for px, py in S:
+        d, i = street_dist(px, py)
+        if not force and d < streets[i]["half"] + clear:
+            return None
+        if not force and math.hypot(px - PX, py - PY) < PLAZA_R:
+            return None
+    hs = [H(*p) for p in S]
+    if min(hs) < min_h or max(hs) - min(hs) > slack:
+        return None
+    z = min(max(hs) - 0.08, min(hs) + 0.42)
+    h = {"m": name, "x": round(x, 2), "y": round(y, 2), "z": round(z, 2), "yaw": round(yaw, 1), "c": colours()}
+    houses.append(h)
+    solids.append(P)
+    return h
+
+
+# around the plaza: church inland, market beside it, then shops, the hotel and the big houses with their front to the plaza
+def on_plaza(name, a, extra=1.0, **k):
+    b = footprint(name)
+    r = PLAZA_R + extra + b[2]
+    return try_house(name, PX + cos(a) * r, PY + sin(a) * r, deg(a) + 180, **k)
+
+
+ring = [("church", TB + math.pi), ("market", TB + math.pi / 2)]
+for nm, a0 in ring:
+    for q in range(60):
+        a = a0 + (q + 1) // 2 * rad(4) * (1 if q % 2 else -1)
+        if on_plaza(nm, a, slack=3.2):
+            print("plaza", nm, round(deg(a - TB)))
+            break
+want = ["hotel", "shop", "house_colonial", "house_block", "shop", "house_two", "house_colonial", "shop", "house_block", "house_two"]
+for nm in want:
+    for q in range(90):
+        a = TB + rad(q * 4 * (1 if q % 2 else -1) + 60)
+        if on_plaza(nm, a, extra=rnd.uniform(0.6, 1.6), slack=3.0, margin=1.6):
+            break
+
+# houses on the lots, front to the street
+lots = [dict(l, main=False) for l in lay["lots"]]
+pts = streets[MAIN]["pts"]
+for i in range(1, len(pts) - 1, 2):
+    for side in (1, -1):
+        ux, uy = pts[i + 1][0] - pts[i - 1][0], pts[i + 1][1] - pts[i - 1][1]
+        L = math.hypot(ux, uy)
+        x, y = pts[i][0] - uy / L * side * 10, pts[i][1] + ux / L * side * 10
+        lots.append({"x": x, "y": y, "yaw": deg(math.atan2(-ux * side, uy * side)), "d": math.dist((x, y), (PX, PY)), "h": H(x, y), "main": True})
+lots.sort(key=lambda l: (not l["main"], l["d"]))
+special = [("school", 150), ("gas_station", 130), ("distillery", 230), ("warehouse", 200)]
+yards = []
+prev = None
+for l in lots:
+    if l["h"] < 1.7 or l["d"] > 470:
+        continue
+    pool = (["shop", "house_colonial", "house_two", "house_block", "house_cottage"] if l["d"] < 95 else
+            ["house_stilt", "hut_fisher", "house_cottage", "house_small", "hut_fisher"] if l["h"] < 2.5 else
+            ["house_small"] * 4 + ["house_cottage"] * 4 + ["house_two"] * 2 + ["house_block"] * 2 + ["house_stilt", "house_colonial"])
+    if l["d"] > 260 and rnd.random() < 0.22:              # the edge of the village is looser
+        continue
+    c, s = cos(rad(l["yaw"])), sin(rad(l["yaw"]))
+    d0, si = street_dist(l["x"], l["y"])
+    names = [n for n, dm in special if l["d"] > dm][:1] + [rnd.choice([p for p in pool if p != prev] or pool) for _ in range(4)] + ["house_small"]
+    for n in names:
+        set_ = rnd.uniform(1.6, 3.6) if n not in ("shop", "house_block", "gas_station") else rnd.uniform(0.9, 1.5)
+        k = d0 - streets[si]["half"] - set_ - footprint(n)[2]          # move along the front axis
+        x, y = l["x"] + c * k, l["y"] + s * k
+        h = try_house(n, x, y, l["yaw"] + rnd.uniform(-2.5, 2.5))
+        if h:
+            special = [q for q in special if q[0] != n]
+            prev = n
+            yards.append({"h": h, "lot": l, "street": si, "set": set_})
+            break
+print("houses", len(houses), {n: sum(1 for h in houses if h["m"] == n) for n in sorted({h["m"] for h in houses})}, "left over", special)
+
+# ------------------------------------------------------------------ yards: fences, paths, things ---
+props, fences, people = [], [], []
+YARD = Image.new("L", (2048, 2048), 0)
+SZ = 1060.0
+X0, Y0 = PX + V[0] * 90 - SZ / 2, PY + V[1] * 90 - SZ / 2
+dr = ImageDraw.Draw(YARD)
+to = lambda x, y: ((x - X0) / SZ * 2048, (y - Y0) / SZ * 2048)       # noqa: E731
+
+
+def hit(P, skip=None):
+    return any(Q is not skip and overlap(P, Q) for Q in solids)
+
+
+def put(name, x, y, yaw, z=None, cols=None, solid=True, margin=0.2, scale=1.0, sink=0.03):
+    P = rect(x, y, yaw, grow(footprint(name), margin))
+    if solid and (hit(P) or street_dist(x, y)[0] < 1.2):
+        return False
+    props.append({"m": name, "x": round(x, 2), "y": round(y, 2), "z": round((H(x, y) if z is None else z) - sink, 2), "yaw": round(yaw, 1), "c": cols, "s": round(scale, 2)})
+    if solid:
+        solids.append(rect(x, y, yaw, footprint(name)))
+    return True
+
+
+def fence_line(kind, a, b, col):
+    """pieces of at most 5 m that follow the ground; the front of the model (+X) looks to the left of a -> b"""
+    L = math.dist(a, b)
+    n = max(1, round(L / 5.0))
+    for i in range(n):
+        p = (a[0] + (b[0] - a[0]) * i / n, a[1] + (b[1] - a[1]) * i / n)
+        q = (a[0] + (b[0] - a[0]) * (i + 1) / n, a[1] + (b[1] - a[1]) * (i + 1) / n)
+        m = ((p[0] + q[0]) / 2, (p[1] + q[1]) / 2)
+        yaw = deg(math.atan2(q[1] - p[1], q[0] - p[0]))
+        thin = rect(m[0], m[1], yaw, (-L / n / 2 + 0.1, -0.1, L / n / 2 - 0.1, 0.1))
+        if hit(thin) or any(street_dist(*e)[0] < streets[street_dist(*e)[1]]["half"] + 0.45 for e in (p, q, m)):
+            continue
+        fences.append({"m": kind, "a": [round(p[0], 2), round(p[1], 2), round(H(*p), 2)], "b": [round(q[0], 2), round(q[1], 2), round(H(*q), 2)], "c": col})
+
+
+SKIN = [(0.17, 0.085, 0.05), (0.11, 0.055, 0.035), (0.24, 0.13, 0.08), (0.14, 0.07, 0.04), (0.33, 0.20, 0.13)]
+SHIRT = [(0.62, 0.61, 0.56), (0.42, 0.07, 0.05), (0.06, 0.17, 0.33), (0.60, 0.42, 0.08), (0.09, 0.27, 0.16), (0.50, 0.22, 0.26), (0.20, 0.36, 0.44), (0.50, 0.25, 0.06), (0.10, 0.10, 0.11)]
+PANTS = [(0.05, 0.07, 0.12), (0.36, 0.30, 0.20), (0.05, 0.05, 0.055), (0.15, 0.12, 0.08), (0.40, 0.39, 0.35), (0.10, 0.15, 0.20)]
+
+
+def person(name, x, y, yaw, z=None):
+    people.append({"m": name, "x": round(x, 2), "y": round(y, 2), "z": round((H(x, y) if z is None else z) - 0.015, 2), "yaw": round(yaw, 1),
+                   "c": [*rnd.choice(SKIN), *rnd.choice(SHIRT), *rnd.choice(PANTS)], "s": round(rnd.uniform(0.95, 1.05), 3)})
+
+
+for yd in yards:
+    h = yd["h"]
+    f = footprint(h["m"])
+    c, s = cos(rad(h["yaw"])), sin(rad(h["yaw"]))
+    at = lambda a, b: (h["x"] + a * c - b * s, h["y"] + a * s + b * c)       # noqa: E731  (a to the front, b to the right)
+    front = f[2] + yd["set"] - 0.75
+    back = f[0] - rnd.uniform(4.5, 7.5)
+    wid = max(7.3, (f[3] - f[1]) / 2 + 1.7)
+    yd["frame"] = (at, front, back, wid)
+    # trodden earth: round the house and from the door to the street
+    dr.polygon([to(*at(a, b)) for a, b in ((f[0] - 1.6, -(f[3] + 1.2)), (f[2] + 1.0, -(f[3] + 1.0)), (f[2] + 1.2, -f[1] + 1.0), (f[0] - 1.8, -f[1] + 1.3))], fill=210)
+    dr.line([to(*at(f[2], 0)), to(*at(front + 1.6, 0))], fill=255, width=4)
+    dr.ellipse([v + o for v, o in zip(to(*at(f[0] - 3.2, 0)) * 2, (-6, -6, 6, 6))], fill=230)
+    kind = rnd.random()
+    col = rnd.choice([(0.62, 0.61, 0.56), (0.62, 0.61, 0.56), (0.03, 0.20, 0.21), (0.40, 0.27, 0.05), (0.26, 0.05, 0.035), (0.10, 0.18, 0.28)])
+    cc = [0.6, 0.58, 0.5] * 2 + list(col)
+    if h["m"] not in ("shop", "gas_station", "warehouse", "hut_fisher", "distillery"):
+        model = "wall_garden" if kind < 0.25 and h["m"] != "house_stilt" else "fence_garden"
+        if model == "wall_garden":
+            cc = h["c"]
+        if kind < 0.78:
+            fence_line(model, at(front, -wid), at(front, -0.8), cc)
+            fence_line(model, at(front, 0.8), at(front, wid), cc)
+        if kind < 0.55:
+            fence_line(model, at(back, -wid), at(front, -wid), cc)
+            fence_line(model, at(front, wid), at(back, wid), cc)
+        elif kind < 0.85:
+            fence_line("fence", at(back, -wid), at(f[2], -wid), None)
+            fence_line("fence", at(f[2], wid), at(back, wid), None)
+        if kind < 0.85:
+            fence_line("fence", at(back, wid), at(back, -wid), None)
+    if h["m"] in ("hut_fisher", "house_stilt") and rnd.random() < 0.7:
+        put("boat_dinghy", *at(rnd.uniform(-1, 2), wid - 0.4), h["yaw"] + rnd.uniform(-15, 15), cols=[*rnd.choice([(0.08, 0.20, 0.32), (0.45, 0.11, 0.07), (0.5, 0.36, 0.08), (0.06, 0.24, 0.20)]), 0.5, 0.5, 0.5, *rnd.choice(SHIRT[:5])], sink=-0.16)
+    if rnd.random() < 0.36:
+        put("water_tank", *at(f[0] - 1.6, rnd.choice((-1, 1)) * (f[3] - 0.9)), h["yaw"])
+    if rnd.random() < 0.42:
+        put("laundry_line", *at(f[0] - rnd.uniform(3.2, 4.4), rnd.uniform(-2, 2)), h["yaw"] + rnd.uniform(-12, 12), cols=[*rnd.choice([(0.70, 0.69, 0.65), (0.38, 0.50, 0.58), (0.62, 0.40, 0.42)]), *rnd.choice(SHIRT), *rnd.choice(PANTS)])
+    if rnd.random() < 0.45:
+        put("bin_barrel", *at(rnd.uniform(f[0], 0), rnd.choice((-1, 1)) * (f[3] + 0.6)), rnd.uniform(0, 360))
+    if rnd.random() < 0.38:
+        put("crate_stack", *at(f[0] - 0.9, rnd.uniform(-2, 2)), h["yaw"] + 180)
+    if rnd.random() < 0.34:
+        for _ in range(rnd.randint(3, 7)):
+            x, y = at(f[0] - 3 + rnd.uniform(-2, 2), rnd.uniform(-4, 4))
+            if not hit(rect(x, y, 0, (-0.3, -0.3, 0.3, 0.3))):
+                put("chicken", x, y, rnd.uniform(0, 360), solid=False, sink=0.0, scale=rnd.uniform(0.85, 1.15), cols=[*rnd.choice([(0.55, 0.53, 0.48), (0.26, 0.10, 0.03), (0.06, 0.04, 0.03), (0.36, 0.17, 0.05)]), 0.5, 0.5, 0.5, 0.5, 0.5, 0.5])
+    if rnd.random() < 0.30:
+        x, y = at(f[2] + rnd.uniform(0.7, 1.4), rnd.uniform(1.4, 3.0) * rnd.choice((-1, 1)))
+        person(rnd.choice(["person_stand", "person_woman"]), x, y, h["yaw"] + rnd.uniform(-40, 40))
+    if rnd.random() < 0.12:
+        person("person_child", *at(f[0] - 3, rnd.uniform(-3, 3)), rnd.uniform(0, 360))
+
+# ------------------------------------------------------------------ along the streets ---
+CAR = [(0.50, 0.49, 0.45), (0.33, 0.04, 0.03), (0.05, 0.13, 0.27), (0.42, 0.30, 0.10), (0.10, 0.24, 0.22), (0.18, 0.18, 0.19), (0.30, 0.36, 0.38)]
+poles, wires, kerbs = [], [], []
+
+
+def normal(pts, i):
+    a, b = pts[max(0, i - 1)], pts[min(len(pts) - 1, i + 1)]
+    L = math.dist(a, b)
+    return (-(b[1] - a[1]) / L, (b[0] - a[0]) / L), deg(math.atan2(b[1] - a[1], b[0] - a[0]))
+
+
+def crowd(x, y, r):
+    return any(math.dist((x, y), (q["x"], q["y"])) < r for q in poles)
+
+
+for si, st in enumerate(streets):
+    P, half = st["pts"], st["half"]
+    side = 1 if si % 2 else -1
+    line = []
+    for i in range(1, len(P) - 1):
+        (nx, ny), dirn = normal(P, i)
+        x, y = P[i][0] + nx * side * (half + 0.65), P[i][1] + ny * side * (half + 0.65)
+        other = street_dist(P[i][0], P[i][1], skip=si)[0]
+        if math.dist((x, y), (PX, PY)) < PLAZA_R - 2 or H(x, y) < 1.0:
+            line = []
+            continue
+        if i % 4 == 1 and other > 7 and not crowd(x, y, 16) and not hit(rect(x, y, 0, (-0.3, -0.3, 0.3, 0.3))):
+            p = {"x": round(x, 2), "y": round(y, 2), "z": round(H(x, y), 2), "yaw": round(dirn + (-90 if side > 0 else 90), 1)}
+            poles.append(p)
+            solids.append(rect(x, y, 0, (-0.2, -0.2, 0.2, 0.2)))
+            if line and math.dist((line[-1]["x"], line[-1]["y"]), (x, y)) < 50:
+                wires.append([line[-1]["x"], line[-1]["y"], line[-1]["z"] + 6.95, p["x"], p["y"], p["z"] + 6.95])
+            line.append(p)
+        if other > 6 and math.dist(P[i], (PX, PY)) > PLAZA_R + 4:
+            if rnd.random() < 0.075:                      # parked at the side of the street, half on the verge
+                o = -side * (half + 0.25)
+                put("car" if rnd.random() < 0.6 else "pickup", P[i][0] + nx * o, P[i][1] + ny * o, dirn + (180 if o > 0 else 0) + rnd.uniform(-3, 3), cols=[*rnd.choice(CAR)] + [0.5] * 6, margin=0.5, sink=0.02)
+            if rnd.random() < 0.20:
+                o = rnd.uniform(-1.6, 1.6)
+                person(rnd.choice(["person_walk", "person_walk", "person_carry"]), P[i][0] + nx * o, P[i][1] + ny * o, dirn + rnd.choice((0, 180)) + rnd.uniform(-10, 10))
+            if rnd.random() < 0.05:
+                for k in range(rnd.randint(2, 3)):
+                    a = k * 2.2 + rnd.uniform(0, 1)
+                    o = side * (half - 0.3)
+                    person(rnd.choice(["person_stand", "person_woman"]), P[i][0] + nx * o + cos(a) * 0.62, P[i][1] + ny * o + sin(a) * 0.62, deg(a) + 180)
+        # kerbs along the asphalt in the middle of the village
+        if st["kind"] == "asphalt" and (math.dist(P[i], (PX, PY)) < 175) and other > 6.5 and math.dist(P[i], (PX, PY)) > PLAZA_R + 5:
+            for sd in (1, -1):
+                q = []
+                for t in (-1, 1):
+                    j = i + t
+                    m = ((P[i][0] + P[j][0]) / 2, (P[i][1] + P[j][1]) / 2)
+                    q.append((m[0] + nx * sd * (half + 0.1), m[1] + ny * sd * (half + 0.1)))
+                a, b = (q[0], q[1]) if sd > 0 else (q[1], q[0])     # street on the +x side of the model
+                kerbs.append([round(v, 2) for v in (*a, H(*a), *b, H(*b))])
+
+# plaza: trees with round benches, the pump, benches, groups of people
+trees = []
+for a in (0.9, 2.5, 4.05, 5.4):
+    x, y = PX + cos(TB + a) * 19, PY + sin(TB + a) * 19
+    if put("tree_ring", x, y, 0, solid=True):
+        trees.append(["SM_FlameTree" if len(trees) % 2 == 0 else "SM_RainTree_B", round(x, 2), round(y, 2), round(H(x, y), 2), 0.62 if len(trees) % 2 == 0 else 0.42])
+        for k in range(2):
+            b = rnd.uniform(0, 6.28)
+            person("person_sit", x + cos(b) * 2.1, y + sin(b) * 2.1, deg(b), z=H(x, y) + 0.02)
+put("well", PX + cos(TB + 3.3) * 9, PY + sin(TB + 3.3) * 9, deg(TB))
+for k in range(10):
+    a = TB + 0.35 + k * 2 * math.pi / 10
+    x, y = PX + cos(a) * (PLAZA_R - 3.0), PY + sin(a) * (PLAZA_R - 3.0)
+    if street_dist(x, y)[0] > 4.5 and put("bench", x, y, deg(a) + 180, margin=0.4) and rnd.random() < 0.6:
+        person("person_sit", x + cos(a) * 0.02, y + sin(a) * 0.02, deg(a) + 180)
+for g in range(7):
+    a, r = rnd.uniform(0, 6.28), rnd.uniform(7, 25)
+    gx, gy = PX + cos(a) * r, PY + sin(a) * r
+    if hit(rect(gx, gy, 0, (-1.2, -1.2, 1.2, 1.2))):
+        continue
+    n = rnd.randint(2, 4)
+    for k in range(n):
+        b = a + k * 2 * math.pi / n + rnd.uniform(-0.3, 0.3)
+        person(rnd.choice(["person_stand", "person_woman", "person_stand"]), gx + cos(b) * 0.7, gy + sin(b) * 0.7, deg(b) + 180 + rnd.uniform(-15, 15))
+for k in range(9):
+    a, r = rnd.uniform(0, 6.28), rnd.uniform(3, 27)
+    x, y = PX + cos(a) * r, PY + sin(a) * r
+    if not hit(rect(x, y, 0, (-0.5, -0.5, 0.5, 0.5))):
+        person(rnd.choice(["person_walk", "person_carry", "person_child", "person_walk"]), x, y, rnd.uniform(0, 360))
+mk = next((h for h in houses if h["m"] == "market"), None)
+if mk:                                                    # customers and more goods in front of the market
+    c, s = cos(rad(mk["yaw"])), sin(rad(mk["yaw"]))
+    f = footprint("market")
+    for k in range(6):
+        a, b = f[2] + rnd.uniform(0.6, 1.8), rnd.uniform(-6, 6)
+        person(rnd.choice(["person_woman", "person_stand", "person_carry"]), mk["x"] + a * c - b * s, mk["y"] + a * s + b * c, mk["yaw"] + 180 + rnd.uniform(-35, 35))
+    for b in (-6.5, 6.3, 3.4):
+        put("crate_stack", mk["x"] + (f[2] + 0.8) * c - b * s, mk["y"] + (f[2] + 0.8) * s + b * c, mk["yaw"] + rnd.uniform(-20, 20))
+
+# ------------------------------------------------------------------ farmland: plots side by side, with tracks between the blocks ---
+fields, tracks = [], []
+FYAW = deg(math.atan2(U[1], U[0]))
+BU, BV = 88.0, 66.0
+KINDS = ["cane", "banana", "garden", "soil", "coco", "grass", "banana", "soil", "garden", "cane", "grass"]
+frnd = random.Random(77)
+
+
+def usable(x, y, m=6.0):
+    d, i = street_dist(x, y)
+    return d > streets[i]["half"] + m and H(x, y) > 2.6
+
+
+rw = meta["runway"]
+for iu in range(-4, 4):
+    for iv in range(3, 7):
+        if frnd.random() < 0.16:                          # pasture
+            continue
+        u0, v0 = iu * BU + 18, iv * BV - 8
+        cx, cy = uv(u0 + BU / 2, v0 + BV / 2)
+        n = frnd.choice([2, 2, 3, 3, 4])
+        cuts = sorted(frnd.uniform(0.75, 1.25) for _ in range(n))
+        frnd.shuffle(cuts)
+        tot, v = sum(cuts), v0 + 2.2
+        got = 0
+        for q in cuts:
+            dv = q / tot * (BV - 4.4)
+            a0, a1 = u0 + 2.2, u0 + BU - 2.2
+            parts = [(a0, a1)] if frnd.random() < 0.55 else [(a0, (a0 + a1) / 2 - 0.6 + frnd.uniform(-12, 12))]
+            if len(parts) == 1 and parts[0][1] < a1 - 5:
+                parts.append((parts[0][1] + 1.2, a1))
+            for b0, b1 in parts:
+                w, d = b1 - b0, dv - 1.4
+                mid = uv((b0 + b1) / 2, v + dv / 2)
+                P = [uv(b0 + w * i, v + 0.7 + d * j) for i in (0, 0.25, 0.5, 0.75, 1) for j in (0, 0.5, 1)]
+                hs = [H(*p) for p in P]
+                kind = frnd.choice(KINDS)
+                if not all(usable(*p) for p in P) or max(hs) - min(hs) > 7.5 or math.dist(mid, (PX, PY)) > 560:
+                    continue
+                R = rect(mid[0], mid[1], FYAW, (-w / 2 - 1, -d / 2 - 1, w / 2 + 1, d / 2 + 1))
+                if any(overlap(R, Q) for Q in solids) or any(overlap(R, rect(*l_, 0, (-6, -6, 6, 6))) for l_ in [(-2330 + d_[0] * t, -1060 + d_[1] * t) for t in (0, 20, 40)]):
+                    continue
+                got += 1
+                fields.append({"x": round(mid[0], 1), "y": round(mid[1], 1), "sx": round(w, 1), "sy": round(d, 1), "yaw": round(FYAW, 1), "crop": kind})
+            v += dv
+        if got:
+            tracks.append([uv(u0, v0 + t) for t in np.arange(0, BV + 0.1, BV / 6)])
+            tracks.append([uv(u0 + t, v0) for t in np.arange(0, BU + 0.1, BU / 8)])
+tracks = [[p for p in t if H(*p) > 2.0] for t in tracks]
+tracks = [t for t in tracks if len(t) > 1]
+for st in streets:                                        # the lanes go on to the next farm track
+    e = st["pts"][-1]
+    ends = [p for t in tracks for p in t]
+    if ends and st is not streets[0] and st is not streets[1] and st is not streets[2]:
+        q = min(ends, key=lambda p: math.dist(p, e))
+        if 3 < math.dist(q, e) < 90:
+            tracks.append([e, q])
+ends = [p for t in tracks for p in t]
+q = min(ends, key=lambda p: math.dist(p, streets[MAIN]["pts"][0]))
+tracks.append([streets[MAIN]["pts"][0], q])
+area = {}
+for f in fields:
+    area[f["crop"]] = area.get(f["crop"], 0) + f["sx"] * f["sy"]
+print("fields", len(fields), {k: int(v) for k, v in area.items()}, "m2; tracks", len(tracks))
+belt = [b for b in lay["palm_belt"] if street_dist(b[0], b[1])[0] > 6 and not hit(rect(b[0], b[1], 0, (-3.5, -3.5, 3.5, 3.5))) and math.dist(b[:2], (PX, PY)) > PLAZA_R + 6]
+
+
+# ------------------------------------------------------------------ ground maps ---
+def sdf(lines, size, frame, scale):
+    """distance in metres to polylines [(points, half width)], minus what the half width differs from 2.5 m"""
+    best = np.full((size[1], size[0]), 99.0, np.float32)
+    for half in sorted({h for _, h in lines}):
+        im = Image.new("L", size, 255)
+        d = ImageDraw.Draw(im)
+        for pts_, h_ in lines:
+            if h_ == half:
+                d.line([frame(*p) for p in pts_], fill=0, width=1)
+        best = np.minimum(best, ndimage.distance_transform_edt(np.asarray(im) > 0).astype(np.float32) * scale + (2.5 - half))
+    return best
+
+
+def save(name, r, g, b, a):
+    ch = [np.clip(r / 8.0, 0, 1), np.clip(g / 8.0, 0, 1), np.clip(b, 0, 1), np.clip(a, 0, 1)]
+    ims = [Image.fromarray((c_ * 255 + 0.5).astype(np.uint8), "L") for c_ in ch]
+    Image.merge("RGBA", ims).save(os.path.join(TX, name))
+
+
+SCALE = SZ / 2048
+big = (4096, 4096)
+to2 = lambda x, y: ((x - X0) / SZ * 4096, (y - Y0) / SZ * 4096)      # noqa: E731
+half_ = lambda a: a.reshape(2048, 2, 2048, 2).mean((1, 3))           # noqa: E731
+sand = [(s["pts"], s["half"]) for s in streets if s["kind"] == "sand"] + [(t, 1.25) for t in tracks]
+R = half_(sdf(sand, big, to2, SCALE / 2))
+yy, xx = np.mgrid[0:2048, 0:2048]
+gx_, gy_ = X0 + (xx + 0.5) * SCALE, Y0 + (yy + 0.5) * SCALE
+R = np.minimum(R, np.maximum(0, np.hypot(gx_ - PX, gy_ - PY) - PLAZA_R + 1.5))
+G = half_(sdf([(s["pts"], s["half"]) for s in streets if s["kind"] == "asphalt"], big, to2, SCALE / 2))
+Bm = ndimage.gaussian_filter(np.asarray(YARD, np.float32) / 255, 1.6)
+F = Image.new("L", (2048, 2048), 0)
+fd = ImageDraw.Draw(F)
+for f in fields:
+    if f["crop"] not in ("grass", "coco"):
+        fd.polygon([to(*p) for p in rect(f["x"], f["y"], f["yaw"], (-f["sx"] / 2, -f["sy"] / 2, f["sx"] / 2, f["sy"] / 2))], fill=255)
+A = ndimage.gaussian_filter(np.asarray(F, np.float32) / 255, 0.8)
+save("T_GroundVillage.png", R, G, Bm, A)
+
+# airfield: gravel round the buildings, the access road with a car park, worn grass; and the shoulders of the runway
+hd = rad(rw["heading_deg"])
+FW, RT = (cos(hd), sin(hd)), (-sin(hd), cos(hd))
+rp = lambda a, l: (rw["center"][0] + FW[0] * a + RT[0] * l, rw["center"][1] + FW[1] * a + RT[1] * l)      # noqa: E731
+AS, AN = 560.0, 2048                                      # frame: along -590 .. -30, lateral -400 .. 160 would waste half: use its own origin
+AO = (-610.0, -430.0)                                     # along, lateral of the first texel
+al = AO[0] + (xx + 0.5) * AS / AN
+la = AO[1] + (yy + 0.5) * AS / AN
+
+
+def box(a0, a1, l0, l1, r=3.0):
+    qx, qy = np.abs(al - (a0 + a1) / 2) - (a1 - a0) / 2 + r, np.abs(la - (l0 + l1) / 2) - (l1 - l0) / 2 + r
+    return np.hypot(np.maximum(qx, 0), np.maximum(qy, 0)) + np.minimum(np.maximum(qx, qy), 0) - r
+
+
+grav = np.minimum.reduce([box(-460, -200, -146, -104), box(-460, -200, -108, -40.5), box(-312, -288, -44, -14), box(-492, -455, -134, -96), box(-420, -340, -172, -140), box(-352, -300, -196, -150)])
+Ra = np.maximum(0, grav + 1.5)
+road = [(-326, -147), (-326, -178), (-331, -205), (-345, -236), (-368, -268), (-396, -300), (-420, -335), (-436, -372), (-446, -425)]
+fr = lambda a, l: ((a - AO[0]) / AS * AN, (l - AO[1]) / AS * AN)      # noqa: E731
+Ga = sdf([(smooth(resample(road, 6), 1.5), 2.6), ([(-326, -147), (-262, -146.5)], 2.0)], (AN, AN), fr, AS / AN)
+W = Image.new("L", (AN, AN), 0)
+wd = ImageDraw.Draw(W)
+for pts_ in ([(-326, -150), (-380, -146), (-478, -134)], [(-478, -112), (-455, -100)], [(-225, -108), (-190, -95), (-175, -60), (-190, -25)], [(-460, -60), (-500, -40), (-560, -30)]):
+    wd.line([fr(*p) for p in pts_], fill=235, width=9, joint="curve")
+Ba = ndimage.gaussian_filter(np.asarray(W, np.float32) / 255, 3.0)
+save("T_GroundAirfield.png", Ra, Ga, Ba, np.zeros_like(Ba))
+RS = (1420.0, 88.75)                                      # runway map 2048 x 128
+xx, yy = np.meshgrid((np.arange(2048) + 0.5) / 2048 * RS[0] - RS[0] / 2, (np.arange(128) + 0.5) / 128 * RS[1] - RS[1] / 2)
+dx, dy = np.abs(xx) - rw["length"] / 2, np.abs(yy) - rw["width"] / 2
+d = np.hypot(np.maximum(dx * 0.10, 0), np.maximum(dy, 0))              # shoulders of ~2 m, 20 m of gravel at the ends
+Rr = np.maximum(0, d + 0.7)
+Br = np.clip(1.15 - np.maximum(dy, 0) / 6.0, 0, 1) * np.clip(1.1 - np.maximum(dx, 0) / 40, 0, 1) * 0.62
+save("T_GroundRunway.png", Rr, np.full_like(Rr, 99), Br, np.zeros_like(Rr))
+
+plan = {"plaza": [PX, PY, PLAZA_R], "to_bay_deg": lay["to_bay_deg"], "streets": [{"pts": [[round(a, 1), round(b, 1)] for a, b in s["pts"]], "kind": s["kind"], "half": s["half"]} for s in streets],
+        "tracks": [[[round(float(a), 1), round(float(b), 1)] for a, b in t] for t in tracks], "houses": houses, "props": props, "fences": fences, "people": people, "poles": poles, "wires": wires, "kerbs": kerbs,
+        "trees": trees, "fields": fields, "palm_belt": belt, "access_road": [[round(v, 1) for v in rp(*p)] for p in road],
+        "maps": {"village": {"x": X0, "y": Y0, "size": SZ}, "airfield": {"along": AO[0], "lat": AO[1], "size": AS}, "runway": {"size": RS}}}
+json.dump(plan, open(os.path.join(OUT, "village_plan.json"), "w"))
+print("fences", len(fences), "props", len(props), "people", len(people), "poles", len(poles), "wires", len(wires), "kerbs", len(kerbs), "palms", len(belt), "of", len(lay["palm_belt"]))
+
+if "--picture" in sys.argv:
+    K = 2048
+    base = np.zeros((K, K, 3), np.float32) + np.array([88, 120, 60])
+    hh = ndimage.map_coordinates(HM, [(gx_ + HALF) / SP, (gy_ + HALF) / SP], order=1)
+    base[hh < 0.1] = (60, 130, 160)
+    base[(hh >= 0.1) & (hh < 1.8)] = (215, 200, 160)
+    base = np.where((A > 0.5)[..., None], (110, 80, 50), base)
+    base = np.where((Bm > 0.4)[..., None], (150, 125, 90), base)
+    base = np.where((R < 2.5)[..., None], (200, 180, 140), base)
+    base = np.where((G < 2.5)[..., None], (95, 95, 95), base)
+    im = Image.fromarray(base.astype(np.uint8))
+    d = ImageDraw.Draw(im)
+    for h in houses:
+        d.polygon([to(*p) for p in rect(h["x"], h["y"], h["yaw"], footprint(h["m"]))], fill=tuple(int(255 * v ** 0.45) for v in h["c"][3:6]), outline=(0, 0, 0))
+    for f in fences:
+        d.line([to(*f["a"][:2]), to(*f["b"][:2])], fill=(255, 255, 255) if f["m"] != "fence" else (90, 60, 30), width=1)
+    for f in fields:
+        d.text(to(f["x"], f["y"]), f["crop"], fill=(255, 255, 255))
+    for p in props:
+        q = to(p["x"], p["y"])
+        d.ellipse([q[0] - 2, q[1] - 2, q[0] + 2, q[1] + 2], fill=(255, 220, 0))
+    for p in people:
+        q = to(p["x"], p["y"])
+        d.ellipse([q[0] - 1, q[1] - 1, q[0] + 1, q[1] + 1], fill=(255, 0, 0))
+    for p in poles:
+        q = to(p["x"], p["y"])
+        d.rectangle([q[0] - 2, q[1] - 2, q[0] + 2, q[1] + 2], fill=(0, 0, 255))
+    for b in belt:
+        q = to(*b[:2])
+        d.ellipse([q[0] - 3, q[1] - 3, q[0] + 3, q[1] + 3], outline=(0, 90, 0))
+    for l in open(os.path.join(HERE, "shots", "review", "06_village.txt")):
+        if l[0] != "#" and l.strip():
+            q = l.split(",")
+            a = to(float(q[1]), float(q[2]))
+            d.line([a, (a[0] + 60 * cos(rad(float(q[4]))), a[1] + 60 * sin(rad(float(q[4]))))], fill=(255, 0, 255), width=3)
+    im.transpose(Image.ROTATE_90).save(sys.argv[sys.argv.index("--picture") + 1], quality=92)
