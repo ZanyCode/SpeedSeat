@@ -679,7 +679,7 @@ grav = np.minimum.reduce([box(-457, -203, -108, -40.5), box(-312, -288, -44, -14
                           box(-398, -362, -138, -104), box(-420, -340, -170, -142), box(-342, -314, -160, -100),         # terminal with car park, fuel station and way in
                           box(-277, -247, -157, -104), box(-233, -211, -147, -104), box(-206, -193, -149, -136), box(-344, -206, -153, -146)])     # hangars, containers, service lane
 wob = sum(ndimage.zoom(np.random.default_rng(s_).uniform(-1, 1, (n_, n_)).astype(np.float32), AN / n_, order=3)[:AN, :AN] * w_ for s_, n_, w_ in ((3, 32, 4.5), (4, 128, 1.6)))
-Ra = np.maximum(0, grav + 1.5 + wob * np.clip((np.abs(la + 90) - 30) / 25, 0.35, 1))      # no ruler-straight edges in the grass
+Ra = np.maximum(0, grav + 2.4 + wob * np.clip((np.abs(la + 90) - 30) / 25, 0.16, 0.8))      # no ruler-straight edges in the grass
 road = [(-326, -147), (-326, -178), (-331, -205), (-345, -236), (-368, -268), (-396, -300), (-420, -335), (-436, -372), (-446, -425)]
 fr = lambda a, l: ((a - AO[0]) / AS * AN, (l - AO[1]) / AS * AN)      # noqa: E731
 Ga = sdf([(smooth(resample(road, 6), 1.5), 2.6), ([(-326, -148), (-279, -149.5)], 1.8)], (AN, AN), fr, AS / AN)

@@ -94,8 +94,6 @@ rw = meta["runway"]
 rcx, rcy = rw["center"]
 L2 = rw["length"] / 2
 rect(rcx, rcy, 0, 0, rw["heading_deg"], -L2 - 14, L2 + 14, -rw["width"] / 2 - 2.5, rw["width"] / 2 + 2.5)   # runway + gravel shoulders
-rect(rcx, rcy, 0, 0, rw["heading_deg"], -490, -194, -154, -38)       # apron, terminal, hangars, tower, fuel station
-rect(rcx, rcy, 0, 0, rw["heading_deg"], -314, -286, -40, -14)         # taxiway
 vl = json.load(open(os.path.join(OUT, "village_layout.json")))
 for st in vl["streets"]:
     dr.line([to_px(*p) for p in st], fill=255, width=max(2, int(round(8.0 / px))))   # ~8 m: lane plus verge
@@ -155,6 +153,30 @@ def noise_field(cell_m, seed):
 
 blocked = np.maximum(blocked, jeep_course().astype(np.float32))
 blocked = np.clip(ndimage.gaussian_filter(blocked, 0.8) * 1.6, 0, 1)
+
+
+def airfield():
+    """apron, gravel and road of the airfield from the map of their decal (make_village.py): the grass thins out over the gravel, no straight steps.
+    Second result: the mown ground around them, the same shape as MOWN in Content/Python/kit.py"""
+    hd = math.radians(rw["heading_deg"])
+    a = (X - rcx) * math.cos(hd) + (Y - rcy) * math.sin(hd)
+    l_ = -(X - rcx) * math.sin(hd) + (Y - rcy) * math.cos(hd)
+    mown = np.maximum(ss(56, 51, np.abs(l_)) * ss(706, 696, np.abs(a)), ss(168, 160, np.abs(a + 352.5)) * ss(70, 63, np.abs(l_ + 100)))
+    f_ = os.path.join(TX, "T_GroundAirfield.png")
+    if not os.path.exists(f_):
+        return np.zeros_like(a), mown
+    v = vp["maps"]["airfield"]
+    m = np.asarray(Image.open(f_).convert("RGBA"), dtype=np.float32) / 255.0 * 8.0
+    k = m.shape[0] / v["size"]
+    at = [(l_ - v["lat"]) * k - 0.5, (a - v["along"]) * k - 0.5]
+    wob = noise_field(6.0, 77) * 0.6
+    d = lambda i: ndimage.map_coordinates(m[..., i], at, order=1, cval=8.0)      # noqa: E731
+    return np.maximum(ss(4.6, 2.2, d(0) + wob), ss(4.4, 2.8, d(1) + wob)), mown
+
+
+air_, mown_ = airfield()
+blocked = np.maximum(blocked, air_)
+del air_
 del block, dr
 
 nature = (1 - blocked) * ss(38.0, 30.0, slope) * (1 - np.clip(np.maximum(lava, lava_m) * 1.5, 0, 1)) * (1 - gravel)
@@ -165,8 +187,9 @@ meadow = np.clip(np.maximum.reduce([grass, dry * 0.8, plantation * 0.6, land_alp
 beach = (1 - land_alpha) * ss(0.25, 0.9, h) * ss(12.0, 6.0, h)
 mud = np.clip(swamp_w * 1.4, 0, 1) * ss(2.0, 1.0, h) * ss(-0.8, -0.2, h)
 
+meadow = np.maximum(meadow, 0.95 * mown_)                              # one closed sward on the airfield
 meadow = meadow * nature * dry_land * (1 - mud)
-forest = forest * nature * dry_land * (1 - mud)
+forest = forest * nature * dry_land * (1 - mud) * (1 - mown_)
 beach = beach * nature * (1 - mud)
 mud = mud * (1 - blocked)
 

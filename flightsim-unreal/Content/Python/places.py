@@ -272,7 +272,7 @@ def build_eggs(ctx, H, place_fn, rp, log):
                 continue
             kind_ = rc.choice(("brain", "brain", "branch", "branch", "sponge"))
             egg("egg_reef_" + kind_, x_, y_, H(x_, y_) - 0.02, rc.uniform(0, 360), scale=rc.uniform(0.7, 1.5), collide=False)
-    hx, hy = rp(-262, -149.5)
+    hx, hy = rp(-266.6, -139.7)
     egg("egg_f1", hx - 3, hy + 2, meta["runway"]["elevation"] + 0.05, meta["runway"]["heading_deg"] + 90, "f1", "F1-Bolide im Hangar", 70, 40)
     vil = P["village"]["pos"]
     cx_, cy_ = vil[0] - 0.38 * 520, vil[1] + 0.93 * 520
@@ -284,7 +284,7 @@ def build_eggs(ctx, H, place_fn, rp, log):
         egg("palm_" + kind_, px_, py_, H(px_, py_) - 0.1, 30 + 90 * s_)
     egg_keep.append(((hc[0], hc[1]), (9, 9, 30)))
     egg_keep.append(((ca[0], ca[1]), (30, 30, 90)))
-    shark_ = egg("egg_shark", ca[0] + 90, ca[1], -0.55, 0, "shark", "Haifischflosse um Castaway Cay", 130, 60, anim="circle:90:40", collide=False)
+    shark_ = egg("egg_shark", ca[0] - 30, ca[1], -0.55, 0, "shark", "Haifischflosse um Castaway Cay", 230, 60, anim="circle:210:280", collide=False)     # round the whole cay, always over 2 m of water
     if shark_:
         shark_.static_mesh_component.set_cast_shadow(False)     # its sharp shadow on the sand made it float above the water
     ob = P["observatory_hill"]["pos"]
@@ -328,8 +328,8 @@ def dress_eggs(H, meta, inst, batches, log):
         b["xf"], b["cd"] = [t for t, k in zip(b["xf"], ok) if k], [t for t, k in zip(b["cd"], ok) if k]
     rnd = random.Random(77)
     plant = lambda k_: unreal.load_asset(f"/Game/Flight/Vegetation/Plants/SM_{k_}")      # noqa: E731
-    herbs = [m for m in map(plant, ("Fern", "LadyFern_A", "LadyFern_B", "LadyFern_C", "LadyFern_D", "Taro_A", "Taro_C", "Taro_E", "Xanadu_A", "Xanadu_C", "Sapling_A")) if m]
-    litter = [m for m in map(plant, ("GC_Leaves", "GC_Leaves", "GC_Twigs", "GC_Stones")) if m]
+    herbs = [m for m in map(plant, ("Fern", "LadyFern_A", "LadyFern_B", "LadyFern_C", "LadyFern_D", "Taro_A", "Taro_C", "Taro_E", "Xanadu_A", "Xanadu_C")) if m]
+    litter = [m for m in map(plant, ("GC_Leaves", "GC_Twigs", "GC_Twigs", "GC_Stones", "GC_Rosette", "GC_Tuft")) if m]
     tree = plant("TreeFern_B")
     n = 0
     for i_ in range(560 if herbs and tree and litter else 0):
@@ -355,7 +355,7 @@ def dress_eggs(H, meta, inst, batches, log):
     rocks = [unreal.load_asset(f"/Game/Fab/Megascans/3D/Tundra_Icelandic_Rock_Boulder_Volcanic_Medium_{k_}/Medium/SM_{k_[3:]}_tier_2/StaticMeshes/SM_{k_[3:]}_tier_2") for k_ in ("25_yicrbes", "32_yibmaat")]
     rocks = [(m, max(m.get_bounds().box_extent.x, m.get_bounds().box_extent.y) / 50) for m in rocks if m]          # mesh, width in metres
     low = [m for m in (unreal.load_asset("/Game/Flight/Vegetation/Plants/" + k_) for k_ in ("SM_Bush_A", "SM_Bush_B", "SM_Agave", "SM_Fern")) if m]
-    tuft = [m for m in map(plant, ("GC_Tuft", "GC_TuftTall", "GC_TuftDry", "GC_Leaves", "GC_Stones", "GC_Twigs")) if m]
+    tuft = [m for m in map(plant, ("GC_Tuft", "GC_TuftTall", "GC_TuftDry", "GC_Tuft", "GC_Stones", "GC_Twigs")) if m]
 
     def edge(x, y, big, plants, spread):
         x, y = x + rnd.uniform(-spread, spread), y + rnd.uniform(-spread, spread)
@@ -817,7 +817,9 @@ def build(ctx):
     lh = meta["pois"].get("lighthouse")
     if lh:
         meshes["lighthouse"] = landmarks.load(["egg_lighthouse"]).get("egg_lighthouse") or meshes.get("lighthouse")
-        place("lighthouse", lh["pos"][0], lh["pos"][1], 0, z=H(lh["pos"][0], lh["pos"][1]) - 0.2, variant=False, label="Lighthouse")
+        lh_ = place("lighthouse", lh["pos"][0], lh["pos"][1], 0, z=H(lh["pos"][0], lh["pos"][1]) - 0.2, variant=False, label="Lighthouse")
+        if lh_:
+            lh_.static_mesh_component.set_editor_property("receives_decals", False)
         hx_, hy_ = lh["pos"][0] - 14, lh["pos"][1] - 10
         village.put(kitc, "house_cottage", hx_, hy_, H(hx_, hy_), 200, (0.66, 0.64, 0.56, 0.30, 0.075, 0.045, 0.07, 0.13, 0.26))
     try:

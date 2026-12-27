@@ -45,12 +45,12 @@ def hall(k, x0, x1, y0, y1, ze, zr, doors, wall, number, trim=BLUE, leaves=(0.5,
         if k.lod < 2:                                   # louvred vent under the ridge
             k.box(X - 0.03 if s < 0 else X, X if s < 0 else X + 0.03, zm - 0.8, zm + 0.8, zr - 1.65, zr - 0.95, trim, bottom=True)
     if k.lod < 2:                                       # inside faces
-        In = wall.but(col=(0.30, 0.31, 0.30), dirt=False)
+        In = wall.but(col=(0.62, 0.62, 0.58), dirt=False)        # painted white inside: the light from the door reaches the back
         e = 0.05
-        k.poly([(x1, y0 + e, z), (x0, y0 + e, z), (x0, y0 + e, ze), (x1, y0 + e, ze)], In, ao=0.55)
-        k.poly([(x0, y1 - e, z), (x1, y1 - e, z), (x1, y1 - e, ze), (x0, y1 - e, ze)], In, ao=0.55)
-        k.poly([(x0 + e, y0, z), (x0 + e, y1, z), (x0 + e, y1, ze), (x0 + e, zm, zr), (x0 + e, y0, ze)], In, ao=0.5)
-        k.poly([(x0, y0, 0.07), (x1 + 0.4, y0, 0.07), (x1 + 0.4, y1, 0.07), (x0, y1, 0.07)], CONC.but(col=(0.30, 0.29, 0.27), dirt=False), ao=0.8)
+        k.poly([(x1, y0 + e, z), (x0, y0 + e, z), (x0, y0 + e, ze), (x1, y0 + e, ze)], In, ao=0.85)
+        k.poly([(x0, y1 - e, z), (x1, y1 - e, z), (x1, y1 - e, ze), (x0, y1 - e, ze)], In, ao=0.85)
+        k.poly([(x0 + e, y0, z), (x0 + e, y1, z), (x0 + e, y1, ze), (x0 + e, zm, zr), (x0 + e, y0, ze)], In, ao=0.8)
+        k.poly([(x0, y0, 0.07), (x1 + 0.4, y0, 0.07), (x1 + 0.4, y1, 0.07), (x0, y1, 0.07)], CONC.but(col=(0.46, 0.45, 0.42), dirt=False), ao=0.95)
         k.quiet += 1
         n = max(3, int(D_ / 4.4))
         for i in range(n + 1):                          # frames with lattice
@@ -133,10 +133,34 @@ def hangar(k):
         k.crate(x0 + 1.0 + 0.9 * (i % 3), y0 + 1.1, 0.06 + 0.5 * (i // 3), 0.8, 0.6, 0.45, yaw=7 * i)
     if k.lod < 2:                                       # step ladder
         for s in (-1, 1):
-            k.beam((3.0, 5.0 + s * 0.3, 0.06), (3.6, 5.0 + s * 0.2, 2.2), 0.05, 0.03, YEL)
-            k.beam((4.2, 5.0 + s * 0.3, 0.06), (3.62, 5.0 + s * 0.2, 2.2), 0.05, 0.03, YEL)
+            k.beam((3.0, -9.0 + s * 0.3, 0.06), (3.6, -9.0 + s * 0.2, 2.2), 0.05, 0.03, YEL)
+            k.beam((4.2, -9.0 + s * 0.3, 0.06), (3.62, -9.0 + s * 0.2, 2.2), 0.05, 0.03, YEL)
         for i in range(6):
-            k.box(3.02 + i * 0.1, 3.14 + i * 0.1, 4.72, 5.28, 0.35 + i * 0.33, 0.38 + i * 0.33, YEL, bottom=True)
+            k.box(3.02 + i * 0.1, 3.14 + i * 0.1, -9.28, -8.72, 0.35 + i * 0.33, 0.38 + i * 0.33, YEL, bottom=True)
+    # shelf with boxes, tyres, a trolley with tools, an engine on its stand
+    for z in (0.5, 1.15, 1.8):
+        k.box(x0 + 0.5, x0 + 1.05, 5.6, 9.8, z, z + 0.05, STEEL, bottom=True)
+    for y in (5.6, 7.7, 9.8):
+        for x in (x0 + 0.52, x0 + 1.03):
+            k.box(x - 0.03, x + 0.03, y - 0.03, y + 0.03, 0.06, 2.2, STEEL)
+    if k.lod < 2:
+        for i in range(13):
+            z = (0.55, 1.2, 1.85)[i % 3]
+            y = 5.9 + 0.28 * i
+            k.box(x0 + 0.6, x0 + 0.95, y, y + 0.24, z, z + 0.2 + 0.05 * (i % 4), St("smooth", ((0.35, 0.22, 0.10), (0.06, 0.13, 0.26), (0.42, 0.07, 0.04), (0.45, 0.42, 0.35))[i % 4], dirt=False))
+        for i in range(3):
+            k.cyl((7.2, y1 - 1.0, 0.06 + 0.2 * i), 0.33, 0.33, 0.19, St("smooth", (0.03, 0.03, 0.03), dirt=False), 14)
+        k.box(4.6, 5.2, y1 - 1.7, y1 - 0.9, 0.2, 0.95, St("smooth", (0.45, 0.05, 0.03), dirt=False), bottom=True)
+        for i in range(4):
+            k.box(4.57, 4.6, y1 - 1.66, y1 - 0.94, 0.26 + 0.17 * i, 0.40 + 0.17 * i, METAL)
+        k.box(-8.2, -7.0, -8.4, -7.7, 0.06, 0.16, YEL)
+        k.box(-7.7, -7.5, -8.15, -7.95, 0.16, 0.9, YEL)
+        k.cyl((-7.9, -8.05, 1.1), 0.22, 0.22, 0.6, METAL, 10, axis="x")
+        for s in (-1, 1):
+            k.box(-7.75, -7.45, -8.05 + min(0, s * 0.42), -8.05 + max(0, s * 0.42), 0.98, 1.22, STEEL, bottom=True)
+        for x in (-8, -3, 2, 7):                            # lamps under the roof
+            for y in (-4.5, 4.5):
+                k.box(x - 0.7, x + 0.7, y - 0.12, y + 0.12, 5.35, 5.45, WHITE, bottom=True)
     # along the outside of the front
     drums(k, x1 + 0.65, 8.7, 0, (2, 0, 3))
     k.push(x1, 0, 0)
@@ -381,6 +405,36 @@ def cones(k):
         k.cyl((x, y, 0.03), 0.13, 0.09, 0.2, St("smooth", (0.7, 0.14, 0.01)), 10, cap=False)
         k.cyl((x, y, 0.23), 0.09, 0.065, 0.12, WHITE, 10, cap=False)
         k.cyl((x, y, 0.35), 0.065, 0.03, 0.17, St("smooth", (0.7, 0.14, 0.01)), 10)
+
+
+def ground_gear(k):
+    """what stands around on an apron: power unit on wheels, fire extinguisher, tow bar, a luggage cart with two bags"""
+    red, dark = St("smooth", (0.50, 0.04, 0.02)), St("smooth", (0.05, 0.05, 0.05))
+    k.box(-0.75, 0.75, -0.45, 0.45, 0.32, 1.05, YEL, bottom=True)
+    k.box(-0.70, 0.70, -0.40, 0.40, 1.05, 1.12, dark)
+    k.box(0.751, 0.77, -0.35, 0.35, 0.45, 0.95, dark)
+    for x in (-0.5, 0.5):
+        for y in (-0.5, 0.5):
+            k.tyre(x, y, 0.2, 0.2, 0.12)
+    k.beam((-0.75, 0, 0.35), (-1.7, 0, 0.12), 0.05, 0.05, STEEL)
+    if k.lod < 2:
+        k.pipe([(0.3, 0.45, 0.8), (0.4, 0.8, 0.3), (0.9, 1.3, 0.04), (1.5, 1.2, 0.03), (1.7, 0.6, 0.03)], 0.025, dark, 5)
+    k.cyl((2.4, -0.2, 0.22), 0.16, 0.16, 0.85, red, 12)
+    k.cyl((2.4, -0.2, 1.07), 0.16, 0.05, 0.10, red, 12)
+    for y in (-0.42, 0.02):
+        k.tyre(2.32, y, 0.17, 0.17, 0.07)
+    k.beam((2.55, -0.2, 0.3), (2.62, -0.2, 1.25), 0.04, 0.30, dark)
+    k.beam((-1.2, -1.7, 0.10), (2.2, -1.9, 0.10), 0.07, 0.07, YEL)
+    k.beam((2.2, -2.2, 0.10), (2.2, -1.6, 0.10), 0.07, 0.07, YEL)
+    k.box(-1.6, 0.0, 1.9, 2.8, 0.40, 0.47, WOOD, bottom=True)
+    for x in (-1.3, -0.3):
+        for y in (1.95, 2.75):
+            k.tyre(x, y, 0.2, 0.2, 0.09)
+    k.beam((0.0, 1.95, 0.45), (0.12, 1.95, 1.25), 0.04, 0.04, STEEL)
+    k.beam((0.0, 2.75, 0.45), (0.12, 2.75, 1.25), 0.04, 0.04, STEEL)
+    k.beam((0.12, 1.93, 1.25), (0.12, 2.77, 1.25), 0.04, 0.04, STEEL)
+    k.box(-1.4, -0.8, 2.0, 2.4, 0.47, 0.72, St("smooth", (0.06, 0.12, 0.25)))
+    k.box(-0.7, -0.2, 2.05, 2.7, 0.47, 0.82, St("smooth", (0.28, 0.13, 0.05)))
 
 
 def paving(k):

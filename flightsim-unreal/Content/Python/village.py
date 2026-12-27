@@ -78,6 +78,8 @@ def ground(spawn, meta, tools_out, only=None):
         m = kit.ground_material("Airfield", os.path.join(tx, "T_GroundAirfield.png"), (o[0], o[1], yaw, v["size"], v["size"]), sand_slice=4)
         q = rp(v["along"] + v["size"] / 2, v["lat"] + v["size"] / 2)
         kit.ground_decal(spawn, "GroundAirfield", m, q[0], q[1], z, yaw, v["size"], v["size"], 25.0, 1)
+        q = rp(0.0, -55.0)
+        kit.ground_decal(spawn, "GroundMown", kit.mown_material(meta), q[0], q[1], z, yaw, 1424.0, 234.0, 25.0, -1)
         L, W = p["runway"]["size"]
         o = rp(-L / 2, -W / 2)
         m = kit.ground_material("Runway", os.path.join(tx, "T_GroundRunway.png"), (o[0], o[1], yaw, L, W), sand_slice=4)
@@ -86,7 +88,7 @@ def ground(spawn, meta, tools_out, only=None):
 
 # ------------------------------------------------------------------ airfield ---
 AIRFIELD = [("terminal", -380, -124, None), ("hangar", -262, -141, None), ("hangar_small", -222, -136, None), ("tower", -478, -118, None), ("fuel_station", -326, -112, None)]
-PARKED = ((-441, -78, -90), (-426, -78.5, -88), (-411, -77.5, -91), (-394, -78, -90), (-358, -78, -92), (-238.6, -119, -88))
+PARKED = ((-441, -78, -90), (-426, -78.5, -88), (-411, -77.5, -91), (-394, -78, -90), (-358, -78, -92), (-238.6, -119, -88), (-258.8, -141.2, -86))
 CESSNA = [("SM_Cessna_Airframe", (0, 0, 0)), ("SM_Cessna_Propeller", (236, 0, 0)), ("SM_Cessna_FlapL", (-55.29, -187.5, 112.08)), ("SM_Cessna_FlapR", (-55.29, 187.5, 112.08)),
           ("SM_Cessna_AileronL", (-40.59, -417.5, 118.91)), ("SM_Cessna_AileronR", (-40.59, 417.5, 118.91)), ("SM_Cessna_Elevator", (-533, 0, 30)), ("SM_Cessna_Rudder", (-516.1, 0, 36))]
 
@@ -108,7 +110,7 @@ def airfield(c):
             if pm:
                 c.inst(pm, (x * 100 + off[0] * cw - off[1] * sw, y * 100 + off[0] * sw + off[1] * cw, elev * 100 + 111 + off[2]), w, folder=A, collide=False)
         put(c, "SM_Cessna_Hulls", x, y, elev + 1.11, w, None, A)                     # collision only, not drawn
-        if k % 2 == 0:
+        if k % 2 == 0 and k < 5:
             put(c, "cones", *c.rp(a + 6.6, l + 1.0), elev + 0.01, r.uniform(0, 360), None, A)
     put(c, "windsock", *c.rp(rw["length"] / 2 - 260, -48), c.H(*c.rp(rw["length"] / 2 - 260, -48)) - 0.02, 180.0, None, A)
     for s in (1, -1):                                                # PAPI on the left of both touchdown zones, lenses to the approach
@@ -120,8 +122,8 @@ def airfield(c):
                                ("crate_stack", -272, -149, 120, None)):
         put(c, nm, *c.rp(a, l), elev - 0.02, head + yaw, None if col is None else (*col, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5), A)
     for nm, a, l, yaw, z in (("person_stand", -423.5, -73.5, 200, 0.02), ("person_woman", -422.6, -72.6, 20, 0.02), ("person_walk", -372, -104, 60, 0.02), ("person_stand", -331, -98.5, 150, 0.02),
-                             ("person_sit", -376.0, -121.5 + 0.77, 90, 0.23), ("person_stand", -268.5, -124, 60, 0.02),
-                             ("person_talk", -267.6, -122.9, 235, 0.02), ("person_porter", -240, -112, 250, 0.02), ("person_talk", -423.4, -72.2, 290, 0.02), ("person_shopper", -384, -108, 120, 0.02)):
+                             ("person_sit", -376.0, -121.5 + 0.77, 90, 0.23), ("person_stand", -270.4, -124.6, 5, 0.02),
+                             ("person_talk", -268.6, -124.9, 175, 0.02), ("person_porter", -240, -112, 250, 0.02), ("person_talk", -423.4, -72.2, 290, 0.02), ("person_shopper", -384, -108, 120, 0.02)):
         cl = (*r.choice(((0.17, 0.085, 0.05), (0.11, 0.055, 0.035), (0.24, 0.13, 0.08), (0.33, 0.20, 0.13))), *r.choice(((0.62, 0.61, 0.56), (0.06, 0.17, 0.33), (0.60, 0.42, 0.08), (0.42, 0.07, 0.05))),
               *r.choice(((0.05, 0.07, 0.12), (0.36, 0.30, 0.20), (0.15, 0.12, 0.08))))
         put(c, nm, *c.rp(a, l), elev + z, head + yaw, cl, A)
@@ -133,6 +135,10 @@ def airfield(c):
         for a in (-520, -180):
             x, y = c.rp(a, l)
             put(c, "fence", x, y, c.H(x, y) - 0.05, head + 90, None, A)
+    for a, l, yaw in ((-404.5, -92.0, 20), (-250.8, -112.5, -35), (-347.5, -86.5, 75)):
+        put(c, "ground_gear", *c.rp(a, l), elev + 0.01, head + yaw, None, A)
+    for a, l, yaw in ((-333.0, -100.5, 10), (-234.0, -124.5, 60), (-246.6, -121.5, 200), (-386.0, -104.5, 130)):
+        put(c, "cones", *c.rp(a, l), elev + 0.01, head + yaw, None, A)
     dress_airfield(c)
     ground(c.spawn, c.meta, c.tools_out, {"airfield"})
 
@@ -232,13 +238,17 @@ def village(c):
 
 
 def small_things():
-    M = {k: unreal.load_asset(f"/Game/Flight/Vegetation/Plants/SM_GC_{k}") for k in ("Tuft", "TuftDry", "TuftTall", "Rosette", "Pebbles", "Stones", "Leaves", "Twigs", "SwardDry", "Shells")}
+    M = {k: unreal.load_asset(f"/Game/Flight/Vegetation/Plants/SM_GC_{k}") for k in ("Tuft", "TuftDry", "TuftTall", "Rosette", "Pebbles", "Stones", "Twigs", "SwardDry", "Shells")}      # no Leaves: small they look like puddles
     return {k: m for k, m in M.items() if m}
 
 
 SMALL = {"Leaves": 0.30, "Twigs": 0.7}                              # the carpet of leaves of the forest is 3 m wide
-WALLS = ["Tuft"] * 5 + ["TuftDry"] * 4 + ["Rosette"] * 5 + ["Pebbles"] * 3 + ["Leaves"] * 3 + ["Stones"] * 2 + ["TuftTall"] * 2 + ["Twigs"]
-EDGE = ["Pebbles"] * 6 + ["Stones"] * 3 + ["TuftDry"] * 4 + ["Rosette"] * 4 + ["Tuft"] * 3 + ["Leaves"] * 3 + ["Twigs"]
+WALLS = ["Tuft"] * 5 + ["TuftDry"] * 4 + ["Rosette"] * 5 + ["Pebbles"] * 3 + ["Stones"] * 2 + ["TuftTall"] * 2 + ["Twigs"]
+EDGE = ["Pebbles"] * 6 + ["Stones"] * 3 + ["TuftDry"] * 4 + ["Rosette"] * 4 + ["Tuft"] * 3 + ["Twigs"]
+
+
+AIR_EDGE = [k for k in EDGE if k != "Leaves"]
+AIR_WALLS = [k for k in WALLS if k != "Leaves"]
 
 
 def dress_airfield(c):
@@ -261,25 +271,25 @@ def dress_airfield(c):
             if sd < 0 and -290 < a < -234:                          # the taxiway
                 continue
             for _ in range(g.choice((0, 1, 1, 2))):
-                drop(g.choice(EDGE + ["TuftDry", "Tuft", "TuftTall"]), a + g.uniform(-0.5, 0.5), sd * (15.35 + abs(g.gauss(0, 1.1))), 0.5, 1.15)
+                drop(g.choice(AIR_EDGE + ["TuftDry", "Tuft", "Tuft"]), a + g.uniform(-0.5, 0.5), sd * (15.35 + abs(g.gauss(0, 1.1))), 0.5, 1.15)
         a += 0.9
     for a in range(-456, -204):                                     # apron: the long sides and both ends
         for l in (-106.4, -41.6):
             hall = l < -100 and (-279 < a < -245 or -231 < a < -213 or -343 < a < -309)
             if not hall and not (l > -50 and -290 < a < -234) and g.random() < 0.8:
-                drop(g.choice(WALLS + EDGE), a + g.random(), l + g.gauss(0, 0.35) * 1.0)
+                drop(g.choice(AIR_WALLS + AIR_EDGE), a + g.random(), l + g.gauss(0, 0.35) * 1.0)
     for l in range(-106, -42):
         for a in (-456.4, -203.6):
             if g.random() < 0.8:
-                drop(g.choice(WALLS + EDGE), a + g.gauss(0, 0.35), l + g.random())
+                drop(g.choice(AIR_WALLS + AIR_EDGE), a + g.gauss(0, 0.35), l + g.random())
     for nm, a0, l0, _ in AIRFIELD:                                  # front of a hall = towards the runway (+lat); its left side = +along
         b = c.info[nm]["box"] if hasattr(c, "info") else (-6, -6, 0, 6, 6, 5)
         for _ in range(int((b[3] - b[0] + b[4] - b[1]) * 2.4)):
             if g.random() < 0.45:
-                drop(g.choice(WALLS), a0 + g.uniform(b[1], b[4]), l0 + b[0] + 0.3 - abs(g.gauss(0, 0.3)))
+                drop(g.choice(AIR_WALLS), a0 + g.uniform(b[1], b[4]), l0 + b[0] + 0.3 - abs(g.gauss(0, 0.3)))
             else:
                 s = g.choice((-1, 1))
-                drop(g.choice(WALLS), a0 + (b[4] - 0.35 + abs(g.gauss(0, 0.3)) if s > 0 else b[1] + 0.35 - abs(g.gauss(0, 0.3))), l0 + g.uniform(b[0], b[3] - 1))
+                drop(g.choice(AIR_WALLS), a0 + (b[4] - 0.35 + abs(g.gauss(0, 0.3)) if s > 0 else b[1] + 0.35 - abs(g.gauss(0, 0.3))), l0 + g.uniform(b[0], b[3] - 1))
     for _ in range(240):                                            # weeds in the joints (slabs of 5 m)
         a, l = 5 * g.randint(-91, -41), g.uniform(-106, -42)
         if g.random() < 0.5:
