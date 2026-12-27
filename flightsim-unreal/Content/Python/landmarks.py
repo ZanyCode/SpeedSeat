@@ -35,7 +35,8 @@ def _save(asset, name, now):
     """remember the source only when the asset really reached the disk (another editor may hold the file: next time again)"""
     s = _stamp_file(name)
     os.makedirs(os.path.dirname(s), exist_ok=True)
-    if EAL.save_loaded_asset(asset, False):
+    import saving
+    if not saving.save(asset):
         open(s, "w").write(now)
     else:
         if os.path.exists(s):

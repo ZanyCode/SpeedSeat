@@ -30,7 +30,7 @@ def run_file(path, env):
         os.environ.pop(k)
     os.environ.update({k: str(v) for k, v in env.items()})
     os.environ.pop("SSF_QUIT", None)
-    for m in ("stage", "build_level", "places"):       # always the current version of the shared modules
+    for m in ("stage", "build_level", "places", "saving"):       # always the current version of the shared modules
         sys.modules.pop(m, None)
     g = {"__name__": "__main__", "__file__": path}
     exec(compile(open(path, encoding="utf-8").read(), path, "exec"), g)
@@ -113,7 +113,7 @@ def whole_job(j):
     todo, t0 = failed_saves(start), time.time()
     while todo:
         release()       # two studios could otherwise wait for each other's files
-        if time.time() - t0 > 600:
+        if time.time() - t0 > 30:       # the others wait for this place
             LINES.append("FAILED to save, another program keeps these files open: " + ", ".join(todo))
             break
         t1 = time.time()

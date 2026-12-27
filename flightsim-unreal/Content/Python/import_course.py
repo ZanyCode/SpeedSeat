@@ -184,41 +184,58 @@ def attempt(make, name, *a, **k):
         unreal.log_error(f"[course] {name}: " + traceback.format_exc())
 
 
-def clear(limit=300):
+def clear(limit=30):
     """removes the last import; an editor that is open keeps files it has read, so let go of them first and try again"""
     t0 = time.time()
     while True:
         old = [str(a) for a in EAL.list_assets(DEST)] if EAL.does_directory_exist(DEST) else []
+        old = old or [os.path.basename(f) for f in glob.glob(os.path.join(FILES, "*.uasset"))]      # gone for the editor, still on the disk
         if not old or time.time() - t0 > limit:
             return old
         for a in old:
-            unreal.load_asset(a)
+            if a.startswith("/"):
+                unreal.load_asset(a)
         try:
             unreal.IslandBuilderLibrary.release_asset_files()
         except AttributeError:
             pass
         EAL.delete_directory(DEST)
         unreal.SystemLibrary.collect_garbage()
-        if [a for a in EAL.list_assets(DEST)]:
-            time.sleep(5)
+        for f in glob.glob(os.path.join(FILES, "*.uasset")):
+            try:
+                os.remove(f)
+            except OSError:
+                time.sleep(1)
+
+
+MAPS = {"T_Course_Land_N": dict(normal=True, clamp="xy"), "T_Course_Land_M": dict(linear=True, fine=True, clamp="xy"),
+        "T_Course_Track_N": dict(normal=True, clamp="xy"), "T_Course_Track_M": dict(linear=True, fine=True, clamp="xy")}
 
 
 def main():
+    if os.environ.get("SSF_COURSE") == "material":
+        # only the ground, with the maps as they are now; a material in use cannot be emptied, so it is made again
+        T = {n: picture(n, src=OWN, **k) for n, k in MAPS.items()}
+        if EAL.does_asset_exist(f"{DEST}/M_JeepCourse"):
+            EAL.delete_asset(f"{DEST}/M_JeepCourse")
+        attempt(course, "M_JeepCourse", T)
+        return log("DONE material" + (", FAILED: " + ", ".join(ERRORS) if ERRORS else ""))
     # from scratch: emptying the materials of an earlier run crashes the 5.9 editor
     left = clear()
     if left:
         raise RuntimeError(f"another program keeps these open, nothing was imported: {left}")
     T = {n: picture(n, **k) for n, k in {
-        "T_Jeep_Grunge": dict(linear=True), "T_Jeep_Plastic_N": dict(normal=True), "T_Jeep_Wood": {}, "T_Jeep_Signs": dict(clamp="xy"),
-        "T_Jeep_Track_D": dict(clamp="y"), "T_Jeep_Track_N": dict(normal=True, clamp="y")}.items()}
+        "T_Jeep_Grunge": dict(linear=True), "T_Jeep_Plastic_N": dict(normal=True), "T_Jeep_Fabric_N": dict(normal=True), "T_Jeep_Wood": {}, "T_Jeep_Signs": dict(clamp="xy")}.items()}
+    T.update({n: picture(n, src=OWN, **k) for n, k in MAPS.items()})
     slots = {
         "M_JeepParts": attempt(dusty, "M_JeepParts", T, normal=T["T_Jeep_Plastic_N"], bump=0.25), "M_JeepWood": attempt(dusty, "M_JeepWood", T, wood=True),
-        "M_JeepSigns": attempt(painted, "M_JeepSigns", T),
+        "M_JeepFabric": attempt(dusty, "M_JeepFabric", T, normal=T["T_Jeep_Fabric_N"], bump=0.9), "M_JeepSigns": attempt(painted, "M_JeepSigns", T),
+        "M_CourseLoose": attempt(loose, "M_CourseLoose", T),
     }
     attempt(course, "M_JeepCourse", T)
     attempt(stone, "M_JeepStone")
     sme = unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem)
-    files = [os.path.join(SRC, f"SM_Jeep_{k}.fbx") for k in LODS]
+    files = [os.path.join(SRC if k.startswith("Jeep") else OWN, f"SM_{k}.fbx") for k in LODS]
     n = 0
     for f in files:
         o = unreal.FbxImportUI()

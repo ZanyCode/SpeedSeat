@@ -229,7 +229,7 @@ def attempt(make, name, *a, **k):
         unreal.log_error(f"[jeep] {name}: " + traceback.format_exc())
 
 
-def clear(limit=300):
+def clear(limit=30):
     """removes the last import; an editor that is open keeps files it has read, so let go of them first and try again"""
     t0 = time.time()
     while True:

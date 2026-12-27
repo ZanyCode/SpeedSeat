@@ -10,7 +10,6 @@ import hashlib
 import json
 import math
 import os
-import time
 
 import unreal
 
@@ -674,11 +673,12 @@ def meshes(only=None):
             else:
                 held.append((name, mesh, stamp, now))
         res[name] = mesh
-    for k in range(8):                                              # held by another editor or game that is loading: later again
-        held = [h for h in held if not (EAL.save_loaded_asset(h[1], False) and (_done(h[2], h[3]) or True))]
-        if not held:
-            break
-        time.sleep(10)
+    import saving
+    late = saving.save(*[h[1] for h in held])                       # held by another program
+    for h in held:
+        if h[1] not in late:
+            _done(h[2], h[3])
+    held = [h for h in held if h[1] in late]
     for h in held:
         B.log(f"kit: {h[0]} could not be saved (another editor holds the file?)")
     B.log(f"kit: {len(res)} meshes")

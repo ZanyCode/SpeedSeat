@@ -2630,16 +2630,12 @@ def import_eurofighter(mats):
             r.auto_compute_lod_screen_size = False
             r.reduction_settings = [unreal.StaticMeshReductionSettings(1.0, 1.0)] + [unreal.StaticMeshReductionSettings(p, s) for p, s in steps]
             sme.set_lods(mesh, r)
-        if not EAL.save_loaded_asset(mesh, False):
-            held.append(mesh)
+        held.append(mesh)
         log(f"eurofighter: {name} {[mesh.get_num_triangles(k) for k in range(mesh.get_num_lods())]} triangles, {len(mesh.static_materials)} materials")
         n += 1
     held += [unreal.load_asset(f"{dest}/{t}") for t in EUROFIGHTER_TEX]      # a picture whose save was blocked would count as imported next time
-    for k in range(30):                                             # files held by another editor or game that is loading: later again
-        held = [a for a in held if not EAL.save_loaded_asset(a, False)]
-        if not held:
-            break
-        time.sleep(10)
+    import saving
+    held = saving.save(*held)
     log(f"eurofighter imported: {n} parts" + ("; NOT SAVED, held by another program: " + ", ".join(a.get_name() for a in held) if held else ""))
 
 
@@ -3167,7 +3163,7 @@ def stage_cessna(G):
     old = lambda: [n for n in made if not os.path.exists(disk(n)) or os.path.getmtime(disk(n)) < src(n)]      # noqa: E731
     import time
     t0, marker = time.time(), os.path.join(PROJ, "Saved", "Overhaul", "queue", "saving")      # ssf.py starts no new games meanwhile
-    while time.time() - t0 < 180:                                       # the others wait for the studio
+    while time.time() - t0 < 30:                                        # the others wait for the studio
         blocked = old()
         if blocked and os.path.isdir(os.path.dirname(marker)):
             open(marker, "w").close()
@@ -3650,7 +3646,7 @@ def main():
     marker = os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_saved_dir()), "Overhaul", "queue", "saving")
     t0 = time.time()
     try:
-        while not ok and time.time() - t0 < 900:
+        while not ok and time.time() - t0 < 60:
             if os.path.isdir(os.path.dirname(marker)):
                 open(marker, "w").close()
             time.sleep(5)
