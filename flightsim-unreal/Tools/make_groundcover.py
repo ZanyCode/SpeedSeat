@@ -94,7 +94,7 @@ rw = meta["runway"]
 rcx, rcy = rw["center"]
 L2 = rw["length"] / 2
 rect(rcx, rcy, 0, 0, rw["heading_deg"], -L2 - 14, L2 + 14, -rw["width"] / 2 - 2.5, rw["width"] / 2 + 2.5)   # runway + gravel shoulders
-rect(rcx, rcy, 0, 0, rw["heading_deg"], -490, -198, -148, -38)       # apron, terminal, hangars, tower, fuel station
+rect(rcx, rcy, 0, 0, rw["heading_deg"], -490, -194, -154, -38)       # apron, terminal, hangars, tower, fuel station
 rect(rcx, rcy, 0, 0, rw["heading_deg"], -314, -286, -40, -14)         # taxiway
 vl = json.load(open(os.path.join(OUT, "village_layout.json")))
 for st in vl["streets"]:

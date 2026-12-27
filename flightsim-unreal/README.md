@@ -177,10 +177,15 @@ Requirements: UE 5.9, Visual Studio 2022 Build Tools, Python 3 with numpy/scipy/
    Cessna: `python Tools/make_livery.py`, `make_panel.py` and `make_cabin_textures.py` before `build_cessna.py` and `build_cockpit.py` (its shape is in `cessna_shape.py`,
    previews with `preview_cessna.py`); `SSF_STAGE=cessna` with `build_level.py` imports only the Cessna.
    Eurofighter textures before its Blender script: `python Tools/make_eurofighter_livery.py`, `python Tools/make_eurofighter_panel.py`; `build_eurofighter_cockpit.py` makes the cockpit, `build_eurofighter.py` the outside, then `make_eurofighter_mirrors.py` the picture in the mirrors.
-   Model plane: `blender -b -P Tools/build_modelplane.py`, then `build_level.py` with `SSF_ONLY=modelplane` (no level build). After changes to
+   Model plane: `python Tools/make_modelplane_textures.py`, `blender -b -P Tools/build_modelplane.py`, then `build_level.py` with `SSF_ONLY=modelplane` (no level build). After changes to
    `build_vegetation.py` also run `blender -b -P Tools/make_tree_limbs.py` (branches and roots as obstacles, `TreeLimbs.inl`).
+   Landmarks: `python Tools/fetch_polyhaven.py`, `python Tools/make_landmark_textures.py`, `blender -b -P Tools/build_landmarks.py` (after `build_eggs.py`; `-- ruin` for one,
+   previews with `preview_landmarks.py`); materials are described in `Tools/landmark_materials.json`, the `places` stage imports them.
+   Plants: `python Tools/make_leaf_sprites.py` (leaves cut out of the Poly Haven scans of step 3), `blender -b -P Tools/make_veg_cards.py` (twigs, fronds and
+   grass as pictures with normals, 6 minutes), `make_tree_cards.py` (whole trees as pictures for the distance; again after changes to shapes or leaf colours), `build_vegetation.py`, then `SSF_STAGE=vegetation`; the undergrowth comes from Fab (`SCAN_PLANTS` in `build_level.py`).
    `SSF_ONLY=eurofighter` with `build_level.py` imports only the jet and leaves the level alone.
    Jeep and its course: `python Tools/make_jeep_textures.py`, `blender -b -P Tools/build_jeep.py` (`-- --render` for previews), then `Content/Python/import_jeep.py` in the editor (needs the ground textures of `build_level.py`, no level build).
+   Course of the jeep: `python Tools/make_course_textures.py` (compiles the shape of the course with Visual C++), `blender -b -P Tools/build_course_props.py` (`-- --render` for previews), then `Content/Python/import_course.py`; also after a change of the ground shader (`GROUND_HLSL`) or the colours of the landscape in `build_level.py`. Test scene: `Tools/dev/stages/course.py`.
 3. `python Tools/fetch_polyhaven.py`, `python Tools/fetch_freesound_audio.py`, `python Tools/fetch_commons_audio.py batch Tools/audio_batch.txt`, `python Tools/prepare_audio.py`
 4. `Build.bat SpeedSeatFlightEditor Win64 Development -Project=<path>/SpeedSeatFlight.uproject`
 5. Level: `UnrealEditor.exe SpeedSeatFlight.uproject -ExecutePythonScript=Content/Python/build_level.py` (env `SSF_QUIT=1` closes the editor afterwards)
@@ -227,6 +232,7 @@ Performance (RTX 3050, 1080p, all ten review motifs): Episch 42-77 fps, Niedrig 
 | `Source/SpeedSeatFlight/JeepModel.*`, `JeepRig.*`, `JeepSound.*` | jeep: driving model on four sprung wheels, 3D model, sound (desk tests: `Tools/jeep_desk`) |
 | `Source/SpeedSeatFlight/WalkModel.*`, `WalkPawn.cpp`, `WalkSound.*` | the person on foot: movement, ground, start, getting out and in, footsteps (desk tests: `Tools/walk_desk`, checks in `WalkScenarios.h`) |
 | `Source/SpeedSeatFlight/JeepCourseShape.h`, `JeepCourse.*` | shape of the course and the actor that lays it over the landscape when the game starts |
+| `Source/SpeedSeatFlight/JeepCourseLook.h` | what is only seen of the course, never felt: small relief, apron, grass (also used by `Tools/make_course_textures.py`) |
 | `Source/SpeedSeatFlight/Craft.h`, `ToyModel.*`, `ToyRig.*`, `ToySound.*`, `TreeLimbs.inl` | list of everything to fly or drive; model plane: flight model with bouncing, 3D model, sound, branches and roots of every plant (generated) |
 | `Source/SpeedSeatFlight/FlightAudio.*` | mix of the Cessna, synthesised effects, recorded ambience, soundscape |
 | `Source/SpeedSeatFlight/EngineSound.*`, `ThirdParty/FiringOrder` | piston engines of the Cessna and the jeep, simulated live from rpm, throttle and damage (desk tests: `Tools/engine_desk`) |
