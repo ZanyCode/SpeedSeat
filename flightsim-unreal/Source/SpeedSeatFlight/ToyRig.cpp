@@ -6,7 +6,9 @@
 #include "HAL/IConsoleManager.h"
 #include "Camera/PlayerCameraManager.h"
 #include "GameFramework/PlayerController.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "Misc/Paths.h"
+#include "ProceduralMeshComponent.h"
 
 const FVector UToyRig::Eye(-1.f, 0.f, 5.3f);      // taped on the wing: nose, strap and propeller are in the picture
 
@@ -52,6 +54,9 @@ namespace
 	};
 	constexpr float SitDeg = 12.2f;                       // until the tail skid touches the ground
 	const FVector Axle(3.4, 0, -4.05);
+	constexpr float HalfTrack = 4.55f, WheelR = 1.15f;
+	constexpr float CardStep = 30.f;                      // cm between the points of the card on the ground
+	constexpr int32 CardSide = 13;
 }
 
 UToyRig::UToyRig()
@@ -108,6 +113,8 @@ void UToyRig::SetShown(bool bShow)
 	for (UStaticMeshComponent* C : Parts) C->SetHiddenInGame(!bShow);
 	for (UInstancedStaticMeshComponent* C : Litter) C->SetHiddenInGame(!bShow);
 	for (FIntPoint& C : Cells) C = NoCell;
+	if (Card) Card->SetHiddenInGame(!bShow);
+	CardAt = NoCell;
 }
 
 void UToyRig::Surround(float Dt, float Speed, const TFunctionRef<FGroundSample(const FVector& Ned)>& Ground)
@@ -118,7 +125,26 @@ void UToyRig::Surround(float Dt, float Speed, const TFunctionRef<FGroundSample(c
 	const float Above = float(At.Z) + Below(At).GroundDown * 100.f;                    // cm
 	Sit = FMath::FInterpConstantTo(Sit, Above < 9.f && Speed < 2.5f ? 1.f : 0.f, Dt, 3.f);
 	const FQuat Q(FVector(0, 1, 0), FMath::DegreesToRadians(-SitDeg * FMath::SmoothStep(0.f, 1.f, Sit)));
-	SetRelativeTransform(FTransform(Q, Axle - Q.RotateVector(Axle)));
+	// standing, each wheel rests on the ground below it: the driving model only knows the middle
+	float WantBank = 0.f, WantRise = 0.f;
+	if (Above < 9.f && Speed < 2.5f)
+	{
+		const FTransform Body(GetOwner()->GetActorQuat(), At);
+		float Gap[2];
+		for (int32 I = 0; I < 2; ++I)
+		{
+			const FVector Foot = Body.TransformPosition(FVector(Axle.X, I ? HalfTrack : -HalfTrack, Axle.Z - WheelR));
+			Gap[I] = float(Foot.Z) + Below(Foot).GroundDown * 100.f;
+		}
+		WantBank = FMath::Clamp(FMath::RadiansToDegrees(FMath::Atan2(Gap[0] - Gap[1], 2.f * HalfTrack)), -20.f, 20.f);
+		WantRise = FMath::Clamp(0.15f - 0.5f * (Gap[0] + Gap[1]), -2.f, 2.f);
+	}
+	Bank = FMath::FInterpTo(Bank, WantBank, Dt, 12.f);
+	Rise = FMath::FInterpTo(Rise, WantRise, Dt, 12.f);
+	const FVector Foot(Axle.X, 0, Axle.Z - WheelR);
+	const FQuat Lean(FVector(1, 0, 0), FMath::DegreesToRadians(Bank));
+	SetRelativeTransform(FTransform(Q, Axle - Q.RotateVector(Axle)) * FTransform(Lean, Foot - Lean.RotateVector(Foot) + FVector(0, 0, Rise)));
+	LayCard(Above, At, Below);
 
 	static const auto* Quality = IConsoleManager::Get().FindConsoleVariable(TEXT("sg.FoliageQuality"));
 	const bool bLow = Quality && Quality->GetInt() <= 0;
@@ -132,7 +158,7 @@ void UToyRig::Surround(float Dt, float Speed, const TFunctionRef<FGroundSample(c
 	if (Litter.Num() == 0)
 	{
 		TArray<FTransform> None;
-		None.Init(FTransform(FQuat::Identity, FVector::ZeroVector, FVector::ZeroVector), Side * Side);
+		None.Init(FTransform(FQuat::Identity, At - FVector(0, 0, 5000), FVector(0.001)), Side * Side);
 		for (const FLitter& L : Litters)
 		{
 			const FString Path = FString::Printf(TEXT("%s.%s"), L.Path, *FPaths::GetBaseFilename(L.Path));
@@ -182,7 +208,7 @@ void UToyRig::Surround(float Dt, float Speed, const TFunctionRef<FGroundSample(c
 		{
 			const FLitter& L = Litters[I];
 			const float Px = Dice.FRand(), Py = Dice.FRand(), Heading = Dice.FRandRange(0.f, 2.f * PI), Size = Dice.FRand(), Chance = Dice.FRand();
-			FTransform T(FQuat::Identity, At, FVector::ZeroVector);
+			FTransform T(FQuat::Identity, At - FVector(0, 0, 5000), FVector(0.001));      // not used: deep in the ground, never of size 0 (drawn as a line across the ground)
 			const float Room = L.Share * Rim - Chance;
 			if (Room > 0.f)
 			{
@@ -201,6 +227,71 @@ void UToyRig::Surround(float Dt, float Speed, const TFunctionRef<FGroundSample(c
 	if (bMoved) for (UInstancedStaticMeshComponent* C : Litter) C->MarkRenderStateDirty();
 }
 
+void UToyRig::LayCard(float Above, const FVector& At, const TFunctionRef<FGroundSample(const FVector& Ue)>& Below)
+{
+	const float Near = 1.f - FMath::SmoothStep(120.f, 260.f, Above);
+	const bool bOwn = Near > 0.5f && CardLook;
+	// seen from the camera on the wing the shadow map is too coarse for the rubber bands a few centimetres away
+	const APlayerController* Player = GetWorld()->GetFirstPlayerController();
+	const bool bOnBoard = Player && Player->PlayerCameraManager && FVector::DistSquared(Player->PlayerCameraManager->GetCameraLocation(), Parts[Airframe]->GetComponentLocation()) < FMath::Square(12.f);
+	for (int32 I = 0; I < NumParts; ++I)
+	{
+		const bool bCast = I != PropDisc && !bOwn && !(bOnBoard && I == Airframe);
+		if (bool(Parts[I]->CastShadow) != bCast) Parts[I]->SetCastShadow(bCast);
+	}
+	if (!Card)
+	{
+		Card = NewObject<UProceduralMeshComponent>(GetOwner(), TEXT("ToyCard"));
+		Card->SetupAttachment(GetOwner()->GetRootComponent());
+		Card->SetUsingAbsoluteLocation(true);
+		Card->SetUsingAbsoluteRotation(true);
+		Card->SetUsingAbsoluteScale(true);
+		Card->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Card->SetGenerateOverlapEvents(false);
+		Card->SetCastShadow(false);
+		Card->bAffectDynamicIndirectLighting = false;
+		Card->bAffectDistanceFieldLighting = false;
+		Card->RegisterComponent();
+		if (UMaterialInterface* Look = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Flight/ModelPlane/Kit/MI_MpCard.MI_MpCard"), nullptr, LOAD_NoWarn | LOAD_Quiet)) CardLook = UMaterialInstanceDynamic::Create(Look, this);
+	}
+	Card->SetVisibility(Near > 0.f && CardLook != nullptr);
+	if (Near <= 0.f || !CardLook) return;
+	const FIntPoint Mid(FMath::RoundToInt32(At.X / CardStep), FMath::RoundToInt32(At.Y / CardStep));
+	if (Mid != CardAt)
+	{
+		CardAt = Mid;
+		TArray<FVector> Pos, Nrm;
+		TArray<FVector2D> Uv;
+		TArray<FLinearColor> Col;
+		TArray<int32> Tris;
+		constexpr int32 Half = CardSide / 2;
+		for (int32 Y = 0; Y < CardSide; ++Y)
+		{
+			for (int32 X = 0; X < CardSide; ++X)
+			{
+				const FVector P((Mid.X + X - Half) * CardStep, (Mid.Y + Y - Half) * CardStep, At.Z);
+				const FGroundSample G = Below(P);
+				const bool bEarth = !G.bWater && !G.bRunway && !G.bSolid;
+				const float Rim = 1.f - FMath::SmoothStep(0.35f, 0.97f, float(FVector2D(X - Half, Y - Half).Size()) / Half);
+				Pos.Add(FVector(P.X, P.Y, -G.GroundDown * 100.f + 0.15f));
+				Nrm.Add(FVector::UpVector);
+				Uv.Add(FVector2D(X, Y));
+				Col.Add(FLinearColor(bEarth ? Rim : 0.f, G.bWater ? 0.f : 1.f, 0.f, 1.f));      // red: grain, green: shadow
+				if (X + 1 < CardSide && Y + 1 < CardSide)
+				{
+					const int32 V = Y * CardSide + X;
+					Tris.Append({ V, V + CardSide, V + 1, V + 1, V + CardSide, V + CardSide + 1 });
+				}
+			}
+		}
+		Card->CreateMeshSection_LinearColor(0, Pos, Tris, Nrm, Uv, Col, TArray<FProcMeshTangent>(), false, false);
+		Card->SetMaterial(0, CardLook);
+	}
+	const FVector Nose = Parts[Airframe]->GetForwardVector();
+	CardLook->SetVectorParameterValue(TEXT("Place"), FLinearColor(At.X, At.Y, FMath::Max(Above, 0.f) + 2.f, Near));
+	CardLook->SetVectorParameterValue(TEXT("Nose"), FLinearColor(Nose.X, Nose.Y, 1.f, 0.f));
+}
+
 void UToyRig::Animate(float Dt, const FFlightModel& M, bool bOnboard)
 {
 	if (Parts.Num() != NumParts) return;
@@ -217,12 +308,6 @@ void UToyRig::Animate(float Dt, const FFlightModel& M, bool bOnboard)
 	Turn(Propeller, FVector(1, 0, 0), PropAngle);
 	DiscAngle = FMath::Fmod(DiscAngle + 90.f * Dt, 360.f);      // two smeared blades, as the shutter of a camera shows them
 	Turn(PropDisc, FVector(1, 0, 0), DiscAngle);
-	// seen from the camera on the wing the shadow map is too coarse for the rubber bands a few centimetres away
-	if (const APlayerController* Player = GetWorld()->GetFirstPlayerController(); Player && Player->PlayerCameraManager)
-	{
-		const bool bOnBoard = FVector::DistSquared(Player->PlayerCameraManager->GetCameraLocation(), Parts[Airframe]->GetComponentLocation()) < FMath::Square(12.f);
-		if (Parts[Airframe]->CastShadow == bOnBoard) Parts[Airframe]->SetCastShadow(!bOnBoard);
-	}
 	const bool bFast = M.EngineRpm > 1200.f;
 	Parts[Propeller]->SetVisibility(!bFast);
 	Parts[PropDisc]->SetVisibility(bFast);

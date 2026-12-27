@@ -8,6 +8,8 @@
 class UStaticMesh;
 class UStaticMeshComponent;
 class UInstancedStaticMeshComponent;
+class UMaterialInstanceDynamic;
+class UProceduralMeshComponent;
 
 /**
  * The 30 cm model plane (Tools/build_modelplane.py). Broken parts fall off, bounce and stay where they land. Without its
@@ -47,6 +49,13 @@ private:
 	TArray<FIntPoint> Cells;               // which square of the world each instance lies on
 	TArray<uint8> Bands;                   // how far from the plane it was when it was laid
 	int32 NextCell = 0;
+	/** A card on the ground that multiplies what lies below: fine grain that holds from 30 cm away, the shadow of the plane (the shadow
+	 *  maps are too coarse for it) and the dark points under the wheels. */
+	void LayCard(float Above, const FVector& At, const TFunctionRef<FGroundSample(const FVector& Ue)>& Below);
+	UPROPERTY(Transient) TObjectPtr<UProceduralMeshComponent> Card;
+	UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> CardLook;
+	FIntPoint CardAt = FIntPoint(MAX_int32, MAX_int32);
+	float Bank = 0.f, Rise = 0.f;          // degrees, cm: both wheels on the ground of a slope
 	/** Surfaces follow the stick with the speed of small servos. */
 	float Pitch = 0.f, Roll = 0.f, Yaw = 0.f;
 };

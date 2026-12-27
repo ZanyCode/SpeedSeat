@@ -216,11 +216,10 @@ def main():
     m = 512
     y, x = (np.mgrid[0:m, 0:m] + .5) / m * 2 - 1
     r, t = np.hypot(x, y), np.arctan2(y, x)
-    blade = np.exp(-(((t % math.pi) - math.pi / 2) / (.46 + .10 * r)) ** 2)
+    blade = np.exp(-(((t % math.pi) - math.pi / 2) / .10) ** 2) + .5 * np.exp(-(((t % math.pi) - math.pi / 2 - .34) / .16) ** 2)
     w = np.clip(np.sin(np.clip(r * .85 + .12, 0, 1) * math.pi), 0, 1)
-    al = (.055 + .150 * blade * w + .045 * np.exp(-((r - .90) / .05) ** 2)) * S(1.0, .84, r) * S(.06, .20, r)
-    tip = np.zeros((m, m, 1))
-    c = np.array([.62, .17, .02]) * (1 - tip) + np.array([.80, .78, .70]) * tip
+    al = (.012 + .075 * blade * w + .060 * np.exp(-((r - .945) / .016) ** 2) + .10 * S(.34, .12, r)) * S(1.0, .97, r) * S(.05, .12, r)      # hardly there: thin streaks, denser at the hub, a fine ring
+    c = np.array([.40, .385, .36]) * np.ones((m, m, 1))
     c = c * (.88 + .12 * blade[..., None])
     srgb = np.where(c <= .0031308, c * 12.92, 1.055 * np.clip(c, 1e-6, 1) ** (1 / 2.4) - .055)
     Image.fromarray((np.clip(np.dstack([srgb, al]), 0, 1) * 255).astype(np.uint8)).save(os.path.join(OUT, "T_Mp_PropBlur.png"))
@@ -245,6 +244,10 @@ def main():
     ridge = np.exp(-((chord - .93) / .035) ** 2)
     hb = 1.5 * marks + 1.1 * pins + 1.3 * ridge + .10 * flow
     base = np.array([.70, .165, .016]) * (1 + .05 * flow + .38 * marks - .22 * np.clip(-pins, 0, 1) + .30 * np.clip(pins, 0, 1) + .16 * ridge)[..., None]
+    wear = S(.80, 1.0, chord + .20 * (flow * .5)) * S(.25, .9, u)                             # edges rubbed pale and matt, tips painted white
+    base = base * (1 - .55 * wear[..., None]) + np.array([.80, .50, .30]) * .55 * wear[..., None]
+    tip = S(.835, .845, u + .006 * flow) * (1 - .75 * S(.86, 1.0, chord + .08 * flow))
+    base = base * (1 - tip[..., None]) + np.array([.70, .69, .65]) * tip[..., None]
     base = base * (1 - .22 * S(.30, .0, u)[..., None])                                         # grease and dust near the hub
     thin = np.clip(.30 + .45 * chord ** 2 + .35 * S(.45, 1.0, u) - .12 * marks + .05 * flow, 0, 1)
     srgb = np.where(base <= .0031308, base * 12.92, 1.055 * np.clip(base, 1e-6, 1) ** (1 / 2.4) - .055)

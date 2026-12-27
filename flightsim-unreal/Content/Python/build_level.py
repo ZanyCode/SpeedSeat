@@ -2997,7 +2997,44 @@ def modelplane_blade(path, picture, normal):
     return m
 
 
-for _n in ("modelplane_skin", "modelplane_parts", "modelplane_pebble", "modelplane_plant", "modelplane_blade"):
+def modelplane_card(path, picture):
+    """Lies on the ground around the model plane and multiplies it (UToyRig::LayCard): scanned dry grass and litter as grain that holds from 30 cm
+    away, the plane's shadow and the dark points where it touches. Place = x, y, height above the ground (cm), strength; Nose = direction."""
+    m = new_material(path)
+    m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MODULATE)
+    m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
+    par = {}
+    for k, n in enumerate(("Place", "Nose")):
+        par[n] = expr(m, unreal.MaterialExpressionVectorParameter, -1500, 200 + 200 * k)
+        par[n].set_editor_property("parameter_name", n)
+    wp, sun, vc = expr(m, unreal.MaterialExpressionWorldPosition, -1500, 0), mask(m, night_param(m, -1500, 700, "SunDir"), "rgb", -1300, 700), expr(m, unreal.MaterialExpressionVertexColor, -1500, 900)
+    pins = lambda: {"P": wp, "C": (par["Place"], "RGB"), "N": (par["Nose"], "RGB")}      # noqa: E731
+    uv = "float2 q = LWCToFloat(P).xy - C.xy%s, f = normalize(N.xy + float2(1e-5, 0)); return 0.5 + float2(dot(q, f), dot(q, float2(-f.y, f.x))) / 48.0;"
+    far = sample(m, picture, hlsl(m, uv % " + S.xy / max(S.z, .25) * C.z", {**pins(), "S": sun}, "FLOAT2", -1100, 0), -800, 0, linear=True)
+    here = sample(m, picture, hlsl(m, uv % "", pins(), "FLOAT2", -1100, 300), -800, 300, linear=True)
+    fab = lambda n: unreal.load_asset(f"/Game/Fab/Megascans/Surfaces/{n}/Medium/{n.rsplit('_', 1)[1]}_tier_2/Textures/T_{n.rsplit('_', 1)[1]}_2K_B")      # noqa: E731
+    turned = "float2 p = LWCToFloat(P).xy; return float2(p.x * %.3f + p.y * %.3f, p.y * %.3f - p.x * %.3f) / %.1f;"
+    grain = []
+    for k, (n, cs, sn, size) in enumerate((("Grass_Dried_pjvvL20", .94, .34, 88.0), ("Forest_Floor_vl1lbaolw", .42, .91, 71.0))):
+        at = hlsl(m, turned % (cs, sn, cs, sn, size), {"P": wp}, "FLOAT2", -1200, 1100 + 400 * k)
+        fine, wide = sample(m, fab(n), at, -900, 1100 + 400 * k), sample(m, fab(n), at, -900, 1300 + 400 * k)
+        wide.set_editor_property("mip_value_mode", unreal.TextureMipValueMode.TMVM_MIP_LEVEL)
+        MEL.connect_material_expressions(const(m, 7.0, -1100, 1350 + 400 * k), "", wide, "MipValue")
+        grain.append(hlsl(m, "return clamp(A / max(W, .02), .25, 2.4);", {"A": (fine, "RGB"), "W": (wide, "RGB")}, x=-600, y=1100 + 400 * k))
+    out(m, hlsl(m, """float high = saturate(1 - max(C.z - 9, 0) / 90), low = saturate(1 - max(C.z - 9, 0) / 9);
+float sun = lerp(F.b, F.r, saturate(1 - max(C.z - 9, 0) / 30)) * .62 * smoothstep(.03, .15, S.z) * high;
+float keep = (1 - sun) * (1 - .40 * H.b * low) * (1 - .80 * H.g * low);
+float2 p = LWCToFloat(P).xy; float k = smoothstep(-.25, .35, sin(p.x * .021 + 1.3 * sin(p.y * .017)) * sin(p.y * .026 + 1.7 * sin(p.x * .013)));
+float3 g = lerp(1, lerp(X, Y, k), V.r * .85 * A);
+return g * lerp(1, keep, V.g * A);""", {"P": wp, "C": (par["Place"], "RGB"), "A": (par["Place"], "A"), "S": sun, "F": (far, "RGB"), "H": (here, "RGB"), "X": grain[0], "Y": grain[1], "V": (vc, "RGB")}, x=-300, y=200),
+        unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    out(m, hlsl(m, "float3 d = LWCToFloat(E - P); float l = length(d); return d / max(l, 1) * min(l * .006, 6);", {"P": wp, "E": expr(m, unreal.MaterialExpressionCameraPositionWS, -900, 2000)}, x=-300, y=600),
+        unreal.MaterialProperty.MP_WORLD_POSITION_OFFSET)
+    finish(m)
+    return m
+
+
+for _n in ("modelplane_skin", "modelplane_parts", "modelplane_pebble", "modelplane_plant", "modelplane_blade", "modelplane_card"):
     globals()[_n] = cached_material(globals()[_n])
 
 
@@ -3012,8 +3049,13 @@ def import_modelplane(mats):
     by_slot = {
         "M_MpSkin": modelplane_skin(f"{mats}/M_MpSkin", pic("T_Mp_Skin"), pic("T_Mp_Skin_N", normal=True)), "M_MpParts": modelplane_parts(f"{mats}/M_MpParts"),
         "M_MpBlade": modelplane_blade(f"{mats}/M_MpBlade", pic("T_Mp_Blade"), pic("T_Mp_Blade_N", normal=True)),
-        "M_MpCanopy": cessna_glass(f"{mats}/M_MpCanopy", 0.10, 0.35, 0.0), "M_MpDisc": cessna_prop_blur(f"{mats}/M_MpPropBlur", pic("T_Mp_PropBlur"), 1.6),
+        "M_MpCanopy": cessna_glass(f"{mats}/M_MpCanopy", 0.10, 0.35, 0.0), "M_MpDisc": cessna_prop_blur(f"{mats}/M_MpPropBlur", pic("T_Mp_PropBlur"), 1.0),
     }
+    # the game loads this one by name
+    card, to = modelplane_card(f"{mats}/M_MpCard", pic("T_Mp_Shadow", srgb=False)), f"{dest}/MI_MpCard"
+    mi = unreal.load_asset(to) if EAL.does_asset_exist(to) else AT.create_asset("MI_MpCard", dest, unreal.MaterialInstanceConstant, unreal.MaterialInstanceConstantFactoryNew())
+    MEL.set_material_instance_parent(mi, card)
+    EAL.save_loaded_asset(mi)
     n = 0
     for f in sorted(os.listdir(src)):
         if not f.endswith(".fbx"):
