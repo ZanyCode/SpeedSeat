@@ -10,6 +10,7 @@ import hashlib
 import json
 import math
 import os
+import time
 
 import unreal
 
@@ -25,10 +26,10 @@ SMALL = {"chicken", "crate_stack", "bench", "bin_barrel", "kerb", "cones", "runw
 LARGE = {"hangar", "hotel", "church", "tower", "terminal", "distillery", "school", "warehouse", "hangar_small", "boat_yacht", "windsock"}
 
 
-def _stamp(name, files):
+def _stamp(name, files, version=""):
     """True when the files are newer than the last import"""
     p = os.path.join(B.PROJ, "Saved", "import_stamps", "kit_" + name + ".txt")
-    now = ";".join(str(os.path.getmtime(f)) for f in files)
+    now = ";".join(str(os.path.getmtime(f)) for f in files) + version
     if os.path.exists(p) and open(p).read() == now:
         return False, p, now
     return True, p, now
@@ -435,7 +436,7 @@ def apron_material(meta):
 
 
 # ------------------------------------------------------------------ meshes ---
-def _import(path, dest):
+def _import(path, dest, shapes=False):
     name = os.path.splitext(os.path.basename(path))[0]
     t = unreal.AssetImportTask()
     t.filename, t.destination_path = path, dest
@@ -446,7 +447,7 @@ def _import(path, dest):
     d = o.static_mesh_import_data
     d.combine_meshes = True
     d.generate_lightmap_u_vs = False
-    d.auto_generate_collision = False
+    d.auto_generate_collision = shapes                              # without it the UCX_ shapes in the file are ignored too
     d.normal_import_method = unreal.FBXNormalImportMethod.FBXNIM_IMPORT_NORMALS
     d.vertex_color_import_option = unreal.VertexColorImportOption.REPLACE
     t.options = o
@@ -459,13 +460,13 @@ def meshes(only=None):
     src = os.path.join(KIT, "mesh")
     info = json.load(open(os.path.join(src, "kit.json")))
     sme = unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem)
-    res = {}
+    res, held = {}, []
     mk = gl = None
     for name in sorted(info):
         if only and name not in only:
             continue
         files = [f for f in (os.path.join(src, *d, name + ".fbx") for d in ((), ("lod1",), ("lod2",))) if os.path.exists(f)]
-        new, stamp, now = _stamp("mesh_" + name, files)
+        new, stamp, now = _stamp("mesh_" + name, files, ";2" if info[name].get("hulls") else "")
         mesh = unreal.load_asset(f"{DEST}/{name}") if EAL.does_asset_exist(f"{DEST}/{name}") else None
         mk, gl = mk or kit_material(), gl or glass_material()
         had = mesh
@@ -474,7 +475,7 @@ def meshes(only=None):
                 for k in range(mesh.get_num_lods() - 1, 0, -1):
                     sme.remove_lods(mesh)
                     break
-            mesh = _import(files[0], DEST)
+            mesh = _import(files[0], DEST, info[name].get("hulls", 0) > 0)
             if not mesh:
                 B.log(f"kit: {name} was not imported")
                 continue
@@ -517,8 +518,15 @@ def meshes(only=None):
             if EAL.save_loaded_asset(mesh):
                 _done(stamp, now)
             else:
-                B.log(f"kit: {name} could not be saved (another editor holds the file?)")
+                held.append((name, mesh, stamp, now))
         res[name] = mesh
+    for k in range(8):                                              # held by another editor or game that is loading: later again
+        held = [h for h in held if not (EAL.save_loaded_asset(h[1], False) and (_done(h[2], h[3]) or True))]
+        if not held:
+            break
+        time.sleep(10)
+    for h in held:
+        B.log(f"kit: {h[0]} could not be saved (another editor holds the file?)")
     B.log(f"kit: {len(res)} meshes")
     return res
 
