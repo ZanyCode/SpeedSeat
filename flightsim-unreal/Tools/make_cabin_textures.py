@@ -44,7 +44,7 @@ e, i = cells(110, 1)
 grain = np.clip(e / 0.32, 0, 1) ** 0.6
 cre = np.clip(1 - np.abs(noise(16, 5)) / 0.05, 0, 1) * np.clip(noise(40, 6), 0, 1.5) * 0.5
 h = gaussian_filter(grain, 0.8, mode="wrap") - 0.8 * gaussian_filter(cre, 1.2, mode="wrap") + 0.25 * noise(30, 7)
-save("Leather", h, 0.80 + 0.10 * (grain - 0.7) + 0.015 * noise(50, 8) - 0.10 * cre, 1.1)
+save("Leather", h, 0.80 + 0.10 * (grain - 0.7) + 0.008 * noise(50, 8) - 0.10 * cre, 1.1)
 # carpet: short loops
 e, i = cells(150, 11)
 tuft = np.sqrt(np.clip(e, 0, 1))
@@ -52,7 +52,7 @@ r = np.random.default_rng(12).random(150 * 150)[i]
 save("Carpet", tuft * (0.7 + 0.6 * r) + 0.15 * noise(2, 13), 0.52 + 0.28 * tuft + 0.22 * (r - 0.5) + 0.02 * noise(40, 14), 2.0)
 # plastic: fine leatherette moulding grain
 e, i = cells(170, 21)
-save("Plastic", np.clip(e / 0.4, 0, 1) * 0.6 + 0.1 * noise(1.2, 22), 0.82 + 0.02 * noise(60, 23) + 0.02 * noise(5, 24), 0.7)
+save("Plastic", np.clip(e / 0.4, 0, 1) * 0.6 + 0.1 * noise(1.2, 22), 0.82 + 0.004 * noise(60, 23) + 0.008 * noise(5, 24), 0.55)
 # headliner: woven cloth, seen from 20 cm at most
 p = 2 * np.pi / 8
 weave = np.sin(X * p) * np.sign(np.sin(Y * p / 2)) + np.sin(Y * p) * np.sign(np.sin(X * p / 2))
@@ -62,15 +62,34 @@ r = np.hypot(X - N / 2 + 0.5, Y - N / 2 + 0.5) / (N / 2)
 t = np.arctan2(X - N / 2 + 0.5, N / 2 - 0.5 - Y)
 chord = np.interp(r, [0.0, 0.14, 0.34, 0.48, 0.76, 0.91, 0.96, 0.98], [0.10, 0.13, 0.20, 0.205, 0.19, 0.15, 0.09, 0.0])
 d = np.abs((t + np.pi / 2) % np.pi - np.pi / 2)                      # angle to the nearer blade
-half = 0.62
-fan = np.clip((half + 0.30 - d) / 0.60, 0, 1)
+half = 0.36
+fan = np.clip((half + 0.30 - d) / 0.50, 0, 1)
 fan = fan * fan * (3 - 2 * fan)
-cover = np.clip(chord / np.maximum(r, 0.10) / (2 * half) * 1.15, 0, 0.62)
-al = cover * (0.16 + 0.84 * fan) * np.clip((r - 0.10) / 0.03, 0, 1) * np.clip((0.972 - r) / 0.012, 0, 1)
+cover = np.clip(chord / np.maximum(r, 0.10) / (2 * half) * 1.25, 0, 0.78)
+al = cover * (0.12 + 0.88 * fan) * np.clip((r - 0.10) / 0.03, 0, 1) * np.clip((0.972 - r) / 0.012, 0, 1)
 col = np.zeros((N, N, 3), np.float32) + np.array([62, 63, 66])
 w = np.clip(1 - np.abs(r - 0.83) / 0.034, 0, 1)[..., None] ** 0.5
 col = col * (1 - w) + np.array([120, 119, 116]) * w
 w = np.clip((r - 0.862) / 0.012, 0, 1)[..., None]
 col = col * (1 - w) + np.array([112, 112, 112]) * w
 Image.fromarray(np.concatenate([col, al[..., None] * 255], -1).astype(np.uint8), "RGBA").save(os.path.join(OUT, "T_Cessna_PropBlur.png"))
+# windows: fine polishing scratches, a few longer ones, dust specks
+from PIL import ImageDraw  # noqa: E402
+im = Image.new("L", (2 * N, 2 * N), 0)
+dr = ImageDraw.Draw(im)
+rg = np.random.default_rng(77)
+for k in range(2600):
+    x, y = rg.uniform(0, 2 * N, 2)
+    ln, an, v = rg.exponential(55) + 12, rg.uniform(0, 2 * np.pi), int(rg.uniform(30, 120 if k % 40 else 255))
+    bend = rg.normal(0, 0.25)
+    pts = [(x, y)]
+    for _ in range(5):
+        x, y, an = x + np.cos(an) * ln / 5, y + np.sin(an) * ln / 5, an + bend / 5
+        pts.append((x, y))
+    dr.line(pts, fill=v, width=2 if k % 40 else 3)
+for k in range(700):
+    x, y, s = rg.uniform(0, 2 * N), rg.uniform(0, 2 * N), rg.uniform(1, 2.6)
+    dr.ellipse([x - s, y - s, x + s, y + s], fill=int(rg.uniform(40, 170)))
+w = np.asarray(im.resize((N, N), Image.BOX), np.float32) / 255 + np.clip(0.045 + 0.03 * noise(70, 78), 0, 0.2)
+Image.fromarray((np.clip(w, 0, 1) * 255).astype(np.uint8)).save(os.path.join(OUT, "T_Cessna_GlassWear.png"))
 print("CABIN_DONE")

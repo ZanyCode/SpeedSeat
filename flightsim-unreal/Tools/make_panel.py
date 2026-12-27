@@ -46,7 +46,7 @@ KNOBS = [("THROTTLE", -0.020, 0.105), ("MIXTURE", -0.092, 0.105), ("CABIN HT", -
 GLOVE = (-0.305, -0.505, 0.105, 0.280)
 
 WHITE, BLACK, FACE = (232, 230, 222), (9, 9, 10), (13, 13, 14)
-im = Image.new("RGB", (TW * SS, TH * SS), (61, 60, 58))
+im = Image.new("RGB", (TW * SS, TH * SS), (92, 90, 86))
 d = ImageDraw.Draw(im)
 glow = Image.new("L", im.size, 0)
 g = ImageDraw.Draw(glow)
@@ -91,20 +91,20 @@ class Dial:
     def tick(self, deg, f0, f1, w, fill=WHITE):
         a, b = px(*self.at(deg, f0)), px(*self.at(deg, f1))
         d.line([a, b], fill=fill, width=max(2, int(w * self.r * S)))
-        g.line([a, b], fill=40, width=max(2, int(w * self.r * S)))
+        g.line([a, b], fill=60, width=max(2, int(w * self.r * S)))
 
     def arc(self, a0, a1, f0, f1, fill):
         n = max(4, int(abs(a1 - a0) / 2))
         p = [px(*self.at(a0 + (a1 - a0) * k / n, f1)) for k in range(n + 1)] + [px(*self.at(a1 + (a0 - a1) * k / n, f0)) for k in range(n + 1)]
         d.polygon(p, fill=fill)
-        g.polygon(p, fill=40)
+        g.polygon(p, fill=60)
 
     def num(self, deg, f, s, h, fill=WHITE, name=F):
         y, z = self.at(deg, f)
-        text(y, z, s, h * self.r, fill, name=name, lit=40)
+        text(y, z, s, h * self.r, fill, name=name, lit=60)
 
     def label(self, dy, dz, s, h, fill=WHITE):
-        text(self.y + dy * self.r, self.z + dz * self.r, s, h * self.r, fill, lit=30)
+        text(self.y + dy * self.r, self.z + dz * self.r, s, h * self.r, fill, lit=45)
 
 
 def ang(n, v):
@@ -127,7 +127,7 @@ def dials():
     q.tick(ang("asi", 163), 0.70, 0.98, 0.05, RED)
     for v in range(40, 201, 20):
         q.num(ang("asi", v), 0.58, str(v), 0.135)
-    q.label(0, 0.26, "AIRSPEED", 0.075)
+    q.label(0, 0.26, "AIRSPEED", 0.085)
     q.label(0, -0.24, "KNOTS", 0.075)
     q = G["alt"]
     for v in range(50):
@@ -145,8 +145,8 @@ def dials():
     for v in (-1500, -1000, -500, 0, 500, 1000, 1500):
         q.num(ang("vsi", v), 0.60, str(abs(v) // 100), 0.15)
     q.num(ang("vsi", 2000) + 5, 0.60, "20", 0.15)
-    q.label(-0.02, 0.27, "VERTICAL SPEED", 0.062)
-    q.label(-0.05, -0.27, "100 FT PER MIN", 0.058)
+    q.label(-0.02, 0.27, "VERTICAL SPEED", 0.070)
+    q.label(-0.05, -0.27, "100 FT PER MIN", 0.066)
     q.label(0.42, 0.20, "UP", 0.06)
     q.label(0.42, -0.20, "DN", 0.06)
     q = G["rpm"]
@@ -210,7 +210,7 @@ def dials():
         q.tick(v * 6, 0.88 if v % 5 else 0.80, 0.96, 0.016 if v % 5 else 0.045)
     for v in (12, 3, 6, 9):
         q.num(v * 30, 0.62, str(v), 0.24)
-    q.label(0, 0.27, "QUARTZ", 0.08)
+    q.label(0, 0.27, "QUARTZ", 0.09)
     q = G["vac"]
     for v in range(11):
         q.tick(-60 + v * 12, 0.76, 0.94, 0.03)
@@ -303,18 +303,16 @@ def radios():
         elif n == "gps":
             window(yl - 0.036, yl - 0.126, zb + 0.008, zt - 0.006, (14, 26, 14))
             c = (150, 255, 120)
-            for i, (a, b) in enumerate((("TNCM", "DTK 095"), ("DIS   4.2nm", "TK  093"), ("GS   104kt", "ETE 0:02"))):
+            for i, (a, b) in enumerate((("TNCM", "DTK"), ("DIS", "TK"), ("GS", "ETE"))):      # the figures are written by the game
                 zz = zt - 0.0125 - i * 0.0108
                 text(yl - 0.040, zz, a, 0.0052, c, "lm", "consolab.ttf", 230)
-                text(yl - 0.122, zz, b, 0.0052, c, "rm", "consolab.ttf", 230)
+                text(yl - 0.090, zz, b, 0.0052, c, "lm", "consolab.ttf", 230)
             text(yl - 0.081, zb + 0.0038, "GPS  KLN 94", 0.0020, (150, 150, 150))
             it["knobs"] += [(yl - 0.016, zb + 0.016, 0.0088, 0.0052), (yl - 0.146, zb + 0.016, 0.0088, 0.0052)]
             it["buttons"] += [(yl - 0.016, zt - 0.010, 0.014, 0.006), (yl - 0.146, zt - 0.010, 0.014, 0.006)]
         elif n == "xpdr":
             window(yl - 0.030, yl - 0.105, mid + 0.000, zt - 0.006)
             segments(yl - 0.101, mid + 0.0030, "1200", 0.0105)
-            segments(yl - 0.066, mid + 0.0030, "012", 0.0105)
-            text(yl - 0.034, zt - 0.0034, "FL", 0.0020, anchor="lm")
             for k in range(8):
                 it["buttons"].append((yl - 0.034 - k * 0.0095, zb + 0.009, 0.0075, 0.0065))
             text(yl - 0.125, zb + 0.0036, "TRANSPONDER", 0.0018, (150, 150, 150))
@@ -344,7 +342,19 @@ def radios():
         layout_radio.append(it)
 
 
+def seam(pts, w=0.0016):
+    """joint between two plates of the panel: dark gap, lit lower edge"""
+    q = [px(*p) for p in pts]
+    d.line([(x + 5, y + 7) for x, y in q], fill=(132, 129, 122), width=int(w * 0.5 * S))
+    d.line(q, fill=(14, 14, 14), width=int(w * S), joint="curve")
+
+
 def prints():
+    seam([(0.0155, 0.60), (0.0155, 0.166), (0.115, 0.166), (0.115, 0.148)][:2])
+    seam([(-0.1685, 0.60), (-0.1685, 0.170)])
+    seam([(0.60, 0.1475), (0.240, 0.1475), (0.225, 0.140), (0.045, 0.140), (0.035, 0.166), (-0.60, 0.170)][3:6][::-1][:2])
+    seam([(0.60, 0.047), (-0.1950, 0.047)])
+    seam([(-0.240, 0.60), (-0.240, -0.10)])
     # annunciator strip above the six
     rect(0.281 + 0.085, 0.481, 0.281 - 0.085, 0.462, (12, 12, 12), 0.0015)
     for k, (s, c) in enumerate((("L LOW FUEL R", (255, 170, 20)), ("OIL PRESS", (255, 40, 25)), ("L VAC R", (255, 170, 20)), ("VOLTS", (255, 40, 25)))):
@@ -352,30 +362,30 @@ def prints():
     # rocker switches
     for s, y, n in SWITCHES:
         w = 0.019 * n
-        text(y - (n - 1) * 0.0095, SWITCH_Z + 0.0235, s, 0.0028)
+        text(y - (n - 1) * 0.0095, SWITCH_Z + 0.0240, s, 0.0036)
         if n == 1:
-            text(y, SWITCH_Z - 0.0215, "OFF", 0.0021, (190, 190, 185))
+            text(y, SWITCH_Z - 0.0215, "OFF", 0.0028, (190, 190, 185))
         elif s == "MASTER":
-            text(y, SWITCH_Z - 0.0215, "ALT", 0.0024)
-            text(y - 0.019, SWITCH_Z - 0.0215, "BAT", 0.0024)
+            text(y, SWITCH_Z - 0.0215, "ALT", 0.0030)
+            text(y - 0.019, SWITCH_Z - 0.0215, "BAT", 0.0030)
         else:
-            text(y, SWITCH_Z - 0.0215, "BUS 1", 0.0021)
-            text(y - 0.019, SWITCH_Z - 0.0215, "BUS 2", 0.0021)
+            text(y, SWITCH_Z - 0.0215, "BUS 1", 0.0028)
+            text(y - 0.019, SWITCH_Z - 0.0215, "BUS 2", 0.0028)
     for (s, a), y in zip(CBS, CB_Y):
-        text(y, CB_Z + 0.0150, s, 0.0027)
+        text(y, CB_Z + 0.0155, s, 0.0038)
     # ignition lock
     for a, s in ((-70, "OFF"), (-35, "R"), (0, "L"), (35, "BOTH"), (70, "START")):
         r = 0.0195
-        text(0.4400 - math.sin(math.radians(a)) * r * 1.08, 0.190 + math.cos(math.radians(a)) * r, s, 0.0028)
-    text(0.4400, 0.170, "MAGNETOS", 0.0026)
+        text(0.4400 - math.sin(math.radians(a)) * r * 1.08, 0.190 + math.cos(math.radians(a)) * r, s, 0.0032)
+    text(0.4400, 0.170, "MAGNETOS", 0.0034)
     # push-pull controls
-    text(-0.020, 0.137, "THROTTLE", 0.0036)
-    text(-0.020, 0.074, "PUSH OPEN", 0.0026)
-    text(-0.092, 0.137, "MIXTURE", 0.0036, (235, 120, 110))
-    text(-0.092, 0.074, "PULL LEAN", 0.0026)
+    text(-0.020, 0.137, "THROTTLE", 0.0046)
+    text(-0.020, 0.074, "PUSH OPEN", 0.0034)
+    text(-0.092, 0.137, "MIXTURE", 0.0046, (235, 120, 110))
+    text(-0.092, 0.074, "PULL LEAN", 0.0034)
     for s, y, z in KNOBS[2:]:
-        text(y, z + 0.024, s, 0.0032)
-        text(y, z - 0.021, "PULL ON", 0.0024)
+        text(y, z + 0.024, s, 0.0038)
+        text(y, z - 0.021, "PULL ON", 0.0032)
     # flap lever slot
     rect(-0.1705, 0.155, -0.1755, 0.075, (8, 8, 8), 0.002)
     for k, s in enumerate(("UP", "10", "20", "FULL")):
@@ -383,27 +393,27 @@ def prints():
         text(-0.1790, zz, s, 0.0030, anchor="lm")
         c = px(-0.1665, zz)
         d.line([c, px(-0.1695, zz)], fill=WHITE, width=6)
-    text(-0.1735, 0.164, "WING FLAPS", 0.0026)
+    text(-0.1735, 0.164, "WING FLAPS", 0.0034)
     # right side: placards, glove box, hour meter
     text(-0.3850, 0.452, "Skyhawk", 0.0125, (196, 194, 186), name="georgiai.ttf")
     text(-0.3850, 0.434, "N172SS", 0.0052, (190, 188, 180))
     t = ["THIS AIRPLANE MUST BE OPERATED AS A NORMAL OR UTILITY", "CATEGORY AIRPLANE IN COMPLIANCE WITH THE OPERATING", "LIMITATIONS STATED IN PLACARDS, MARKINGS AND MANUALS.",
          "NO ACROBATIC MANEUVERS, INCLUDING SPINS, APPROVED.", "MANEUVERING SPEED 105 KIAS   FLIGHT INTO KNOWN ICING PROHIBITED"]
-    rect(-0.300, 0.395, -0.470, 0.352, (20, 20, 21), 0.001, (120, 120, 116), 0.0003)
+    rect(-0.300, 0.395, -0.470, 0.350, (20, 20, 21), 0.001, (120, 120, 116), 0.0003)
     for i, s in enumerate(t):
         text(-0.385, 0.3885 - i * 0.0075, s, 0.0027, (205, 205, 198))
     rect(-0.300, 0.335, -0.345, 0.312, (12, 12, 12), 0.001, (110, 110, 108), 0.0004)
     text(-0.3225, 0.3235, "0 4 1 7 2", 0.0050, WHITE)
-    text(-0.3225, 0.3065, "HOBBS  HOURS", 0.0024)
+    text(-0.3225, 0.3065, "HOBBS  HOURS", 0.0032)
     rect(-0.395, 0.335, -0.470, 0.312, (16, 16, 17), 0.001, (110, 110, 108), 0.0004)
     for i, (a, b) in enumerate((("FOR", "N   030   060   E   120   150"), ("STEER", "001  031  062  091  121  149"))):
         text(-0.3985, 0.3290 - i * 0.0085, a, 0.0021, anchor="lm")
         text(-0.4665, 0.3290 - i * 0.0085, b, 0.0021, anchor="rm")
-    text(-0.2020, 0.300, "ELT", 0.0032)
-    text(-0.2020, 0.262, "ON  ARM  RESET", 0.0021)
-    text(-0.2020, 0.452, "PHONE", 0.0026)
-    text(-0.2020, 0.408, "MIC", 0.0026)
-    text(-0.4050, 0.094, "MAX 5 LBS", 0.0025)
+    text(-0.2020, 0.300, "ELT", 0.0042)
+    text(-0.2020, 0.262, "ON  ARM  RESET", 0.0028)
+    text(-0.2020, 0.452, "PHONE", 0.0034)
+    text(-0.2020, 0.408, "MIC", 0.0034)
+    text(-0.4050, 0.094, "MAX 5 LBS", 0.0038)
 
 
 dials()
@@ -428,7 +438,7 @@ for _ in range(500):
     t, l = rng.normal(1.3, 0.5), rng.exponential(16)
     sd.line([x, y, x + l * math.cos(t), y + l * math.sin(t)], fill=int(rng.uniform(30, 130)), width=1)
 scr = np.asarray(scr, np.float32) / 255
-a = a * (1 + plate[..., None] * (0.05 * fine + 0.05 * big)[..., None]) + plate[..., None] * scr[..., None] * np.array([0.26, 0.25, 0.23])
+a = a * (1 + plate[..., None] * (0.05 * fine + 0.018 * big)[..., None]) + plate[..., None] * scr[..., None] * np.array([0.26, 0.25, 0.23])
 Image.fromarray((np.clip(a, 0, 1) * 255).astype(np.uint8)).save(os.path.join(OUT, "T_Panel.png"))
 r2 = np.clip(ro + plate * (0.02 * big - 0.12 * scr), 0.1, 1)
 orm = np.stack([gw, r2, np.zeros_like(r2)], -1)

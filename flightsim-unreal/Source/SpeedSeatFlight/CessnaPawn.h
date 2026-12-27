@@ -65,10 +65,18 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<UStaticMeshComponent> Lights;
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<UStaticMeshComponent> YokeL;
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<UStaticMeshComponent> YokeR;
-	/** Instrument needles / discs, one per entry of CockpitGauges (+ the altimeter's 1000 ft hand). */
+	/** Moving parts of the instruments, one per entry of CockpitGauges (altimeter and clock have a second hand). */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TArray<TObjectPtr<UStaticMeshComponent>> GaugeParts;
-	/** Cover glass in front of each round instrument (gets the airframe's window glass material in BeginPlay). */
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TArray<TObjectPtr<UStaticMeshComponent>> GaugeGlass;
+	/** Card of the magnetic compass on the glareshield. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<UStaticMeshComponent> CompassCard;
+	/** Figures on the navigation display: track to the field, distance, own track, ground speed, time to go. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TArray<TObjectPtr<class UTextRenderComponent>> GpsTexts;
+	float GpsTimer = 0.f;
+	void UpdateGps(float Dt);
+	/** Cover glass of all instruments. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<UStaticMeshComponent> InstrumentGlass;
+	/** Figure in the left seat, hidden in the cockpit view. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<UStaticMeshComponent> Pilot;
 	/** Weak shadowless fill light in the cockpit, only in the cockpit view without Lumen (preset "Niedrig"). */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<class UPointLightComponent> CockpitFill;
 
@@ -301,6 +309,7 @@ private:
 	void RotatePart(UStaticMeshComponent* C, const FVector& Axis, float Deg);
 	void AnimateCockpit(float Dt);
 	FVector YokeRest = FVector::ZeroVector;
+	float PropDiscAngle = 0.f;
 	// sound
 	UPROPERTY() TObjectPtr<AFlightSoundscape> Soundscape;
 	float PrevFlapsActual = 0.f, PrevCamDist = -1.f, PrevTrim = 0.f;

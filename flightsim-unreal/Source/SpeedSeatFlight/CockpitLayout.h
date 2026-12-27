@@ -2,21 +2,24 @@
 #pragma once
 
 struct FCockpitGauge { const TCHAR* Name; float X, Y, Z, R; float Min, Max, A0, A1; int32 Kind; };
-// Kind: 0 = needle dial, 1 = attitude indicator, 2 = heading card
-static constexpr float CockpitPanelX = 90.00f;
-static constexpr float CockpitYokeY = -28.00f, CockpitYokeYRight = 28.00f, CockpitYokeZ = 7.00f;
+// Kind: 0 = needle, 1 = horizon ball, 2 = heading card, 3 = aeroplane of the turn coordinator. X = plane of the dial
+static constexpr float CockpitPanelX = 80.00f;
+static constexpr float CockpitYokeY = -28.10f, CockpitYokeYRight = 28.10f, CockpitYokeZ = 7.20f;
+static constexpr float CockpitCompassX = 95.50f, CockpitCompassY = -0.00f, CockpitCompassZ = 65.50f;
+// navigation display: plane, right edges of the two columns of figures, first row, distance of the rows
+static constexpr float CockpitGpsX = 79.40f, CockpitGpsY0 = 7.90f, CockpitGpsY1 = 11.75f, CockpitGpsZ = 43.03f, CockpitGpsRow = 1.08f;
 static const FCockpitGauge CockpitGauges[] = {
-	{ TEXT("asi"), 89.60f, -38.00f, 30.00f, 4.20f, 40.0f, 200.0f, 20.0f, 340.0f, 0 },
-	{ TEXT("ai"), 89.60f, -28.00f, 30.00f, 4.20f, 0.0f, 1.0f, 0.0f, 0.0f, 1 },
-	{ TEXT("alt"), 89.60f, -18.00f, 30.00f, 4.20f, 0.0f, 1000.0f, 0.0f, 360.0f, 0 },
-	{ TEXT("tc"), 89.60f, -38.00f, 19.00f, 4.20f, -1.0f, 1.0f, -60.0f, 60.0f, 0 },
-	{ TEXT("hdg"), 89.60f, -28.00f, 19.00f, 4.20f, 0.0f, 1.0f, 0.0f, 0.0f, 2 },
-	{ TEXT("vsi"), 89.60f, -18.00f, 19.00f, 4.20f, -2000.0f, 2000.0f, -170.0f, 170.0f, 0 },
-	{ TEXT("rpm"), 89.60f, -9.00f, 19.00f, 3.60f, 0.0f, 3500.0f, -135.0f, 135.0f, 0 },
-	{ TEXT("fuel_l"), 89.60f, -46.50f, 10.00f, 2.20f, 0.0f, 1.0f, -60.0f, 60.0f, 0 },
-	{ TEXT("fuel_r"), 89.60f, -40.50f, 10.00f, 2.20f, 0.0f, 1.0f, -60.0f, 60.0f, 0 },
-	{ TEXT("oil_t"), 89.60f, -34.50f, 10.00f, 2.20f, 0.0f, 1.0f, -60.0f, 60.0f, 0 },
-	{ TEXT("oil_p"), 89.60f, -28.50f, 10.00f, 2.20f, 0.0f, 1.0f, -60.0f, 60.0f, 0 },
-	{ TEXT("flaps"), 89.60f, -9.00f, 30.00f, 2.80f, 0.0f, 30.0f, -90.0f, 30.0f, 0 },
-	{ TEXT("clock"), 89.60f, -47.00f, 30.00f, 2.40f, 0.0f, 12.0f, 0.0f, 360.0f, 0 },
+	{ TEXT("asi"), 81.50f, -38.50f, 39.50f, 4.10f, 40.0f, 200.0f, 28.0f, 332.0f, 0 },
+	{ TEXT("ai"), 81.50f, -28.10f, 39.50f, 4.10f, 0.0f, 1.0f, 0.0f, 0.0f, 1 },
+	{ TEXT("alt"), 81.50f, -17.70f, 39.50f, 4.10f, 0.0f, 1000.0f, 0.0f, 360.0f, 0 },
+	{ TEXT("tc"), 81.50f, -38.50f, 29.10f, 4.10f, -2.0f, 2.0f, -40.0f, 40.0f, 3 },
+	{ TEXT("hdg"), 81.50f, -28.10f, 29.10f, 4.10f, 0.0f, 1.0f, 0.0f, 0.0f, 2 },
+	{ TEXT("vsi"), 81.50f, -17.70f, 29.10f, 4.10f, -2000.0f, 2000.0f, -260.0f, 80.0f, 0 },
+	{ TEXT("rpm"), 81.50f, -28.10f, 18.70f, 4.10f, 0.0f, 3500.0f, -125.0f, 125.0f, 0 },
+	{ TEXT("fuel_l"), 81.50f, -50.05f, 35.00f, 1.75f, 0.0f, 1.0f, -50.0f, 50.0f, 0 },
+	{ TEXT("fuel_r"), 81.50f, -45.45f, 35.00f, 1.75f, 0.0f, 1.0f, -50.0f, 50.0f, 0 },
+	{ TEXT("oil_t"), 81.50f, -50.05f, 30.00f, 1.75f, 0.0f, 1.0f, -50.0f, 50.0f, 0 },
+	{ TEXT("oil_p"), 81.50f, -45.45f, 30.00f, 1.75f, 0.0f, 1.0f, -50.0f, 50.0f, 0 },
+	{ TEXT("flaps"), 81.50f, -7.50f, 20.00f, 2.70f, 0.0f, 30.0f, -110.0f, 20.0f, 0 },
+	{ TEXT("clock"), 81.50f, -47.65f, 41.20f, 2.70f, 0.0f, 12.0f, 0.0f, 360.0f, 0 },
 };

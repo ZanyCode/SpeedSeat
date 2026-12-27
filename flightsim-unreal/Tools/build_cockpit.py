@@ -32,8 +32,8 @@ COMPASS = (0.955, 0.0, 0.655)
 bpy.ops.wm.read_factory_settings(use_empty=True)
 random.seed(4)
 
-SLOTS = ["M_PanelFace", "M_Plastic", "M_Leather", "M_Carpet", "M_Fabric", "M_Metal", "M_Glass", "M_Needle", "M_GaugeDisc", "M_Pilot"]
-FACE, PLA, LEA, CAR, FAB, MET, GLA, NEE, GDI, PIL = range(len(SLOTS))
+SLOTS = ["M_PanelFace", "M_Plastic", "M_Leather", "M_Carpet", "M_Fabric", "M_Metal", "M_GaugeGlass", "M_Needle", "M_GaugeDisc", "M_Pilot", "M_Display"]
+FACE, PLA, LEA, CAR, FAB, MET, GLA, NEE, GDI, PIL, DSP = range(len(SLOTS))
 BLACK, DARK, ANTH, GREY, LIGHT, RED, WHITE = (0.010, 0.010, 0.011), (0.022, 0.022, 0.024), (0.045, 0.045, 0.048), (0.27, 0.265, 0.25), (0.46, 0.445, 0.41), (0.40, 0.015, 0.012), (0.62, 0.61, 0.58)
 SEAT, SEAT2, DOORC, CARPET, ROOF, GLARE = (0.24, 0.195, 0.150), (0.060, 0.054, 0.048), (0.33, 0.300, 0.255), (0.075, 0.074, 0.078), (0.66, 0.645, 0.60), (0.020, 0.020, 0.021)
 INSET = 0.035
@@ -80,7 +80,7 @@ def material(name):
             nt.links.new(img("T_Panel_ORM.png", True).outputs[0], sep.inputs[0])
             nt.links.new(sep.outputs[0], b.inputs["Emission Strength"])
             nt.links.new(sep.outputs[1], b.inputs["Roughness"])
-    elif name == "M_Glass":
+    elif name == "M_GaugeGlass":
         b.inputs["Base Color"].default_value = (0.02, 0.02, 0.02, 1)
         b.inputs["Alpha"].default_value = 0.06
         b.inputs["Roughness"].default_value = 0.03
@@ -172,25 +172,32 @@ LINING = []
 c = Cabin()
 # ------------------------------------------------------------------ lining ---
 FRONT, BACK = 1.17, -2.12
-bm = bmesh.new()
-use, x = [], FRONT
-while x > BACK + 0.03:
-    use.append(x)
-    x -= 0.075
-use.append(BACK)
-rr = [[bm.verts.new((v, y, z)) for y, z in S.ring(v, 56, INSET)] for v in use]
-for a, b in zip(rr, rr[1:]):
-    for i in range(56):
-        bm.faces.new((a[i], a[(i + 1) % 56], b[(i + 1) % 56], b[i])).smooth = True
-bm.faces.new(rr[0][::-1])
-bm.faces.new(rr[-1])
-bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+
+
+def skin_mesh(inset, front=FRONT):
+    bm = bmesh.new()
+    use, x = [], front
+    while x > BACK + 0.03:
+        use.append(x)
+        x -= 0.075
+    use.append(BACK)
+    rr = [[bm.verts.new((v, y, z)) for y, z in S.ring(v, 56, inset)] for v in use]
+    for a, b in zip(rr, rr[1:]):
+        for i in range(56):
+            bm.faces.new((a[i], a[(i + 1) % 56], b[(i + 1) % 56], b[i])).smooth = True
+    bm.faces.new(rr[0][::-1])
+    bm.faces.new(rr[-1])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    return bm
+
+
+bm = skin_mesh(INSET)
 LINING.append(BVHTree.FromBMesh(bm))
 shell = raw("lining", bm)
 cut = []
 for k, poly in (("ws", S.WINDSHIELD), ("back", S.BACK_WINDOW), ("doorL", S.DOOR_WINDOW), ("rearL", S.REAR_WINDOW), ("doorR", S.DOOR_WINDOW), ("rearR", S.REAR_WINDOW)):
     y = (-0.9, 0.9) if k in ("ws", "back") else (0.25, 0.9) if k.endswith("L") else (-0.9, -0.25)
-    cut.append(raw("cut_" + k, prism(S.rounded(poly, 0.05), *y)))
+    cut.append(raw("cut_" + k, prism(S.rounded(poly, *S.CORNER), *y)))
 bm = boolean(shell, cut, "DIFFERENCE")
 bmesh.ops.delete(bm, geom=[f for f in bm.faces if f.material_index == 1], context="FACES")
 bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context="VERTS")
@@ -231,44 +238,106 @@ c.rings(rows, FAB, ROOF, close=False, flip=True)
 c.rings([[(p[0], p[1], 1.02) for p in rows[0]], rows[0]], PLA, LIGHT, close=False, flip=True)
 c.rings([rows[-1], [(p[0], p[1], 1.02) for p in rows[-1]]], PLA, LIGHT, close=False, flip=True)
 
-# trim around the windows
-for row in rims:
-    if min(abs(p.y) for p in row) > 0.2:              # side windows: the reveal from the lining out to the pane
-        q = thin(row, 0.008)
-        edge = [[Vector((p.x, p.y, p.z)) for p in q], [Vector((p.x, math.copysign(S.half_width(p.x, p.z) - 0.006, p.y), p.z)) for p in q]]
-        mid_ = sum(edge[1], Vector()) / len(q)
-        rim = []                                      # and a flange behind the pane's rubber seal, whose back nobody sees otherwise
-        for i, p in enumerate(edge[1]):
-            e = edge[1][(i + 1) % len(q)] - edge[1][i - 1]
-            t = Vector((e.z, 0, -e.x)).normalized()
-            rim.append(p + (t if t.dot(mid_ - p) > 0 else -t) * 0.0205 + Vector((0, math.copysign(0.001, -p.y), 0)))
-        c.rings(edge, PLA, GREY)
-        c.rings([edge[1], rim], PLA, ANTH)
-    row = thin(row, 0.008)
+# trim around the windows: thin moulded strips on one smooth curve, a black rubber seal at the pane
+
+
+def even(row, step):
+    """points at equal distances along a closed line"""
+    ds = [(row[(i + 1) % len(row)] - p).length for i, p in enumerate(row)]
+    total = sum(ds)
+    n = max(24, round(total / step))
+    out, i, acc = [], 0, 0.0
+    for k in range(n):
+        want = total * k / n
+        while acc + ds[i] < want:
+            acc += ds[i]
+            i += 1
+        out.append(row[i].lerp(row[(i + 1) % len(row)], (want - acc) / max(ds[i], 1e-9)))
+    return out
+
+
+def soft(row, step, reach):
+    """the line with its corners rounded over about `reach` metres"""
+    row = even(row, step)
+    n = len(row)
+    for _ in range(max(1, round((reach / step) ** 2))):
+        row = [row[i] * 0.5 + (row[i - 1] + row[(i + 1) % n]) * 0.25 for i in range(n)]
+    return row
+
+
+def skin_dir(p, inset):
+    """direction into the cabin, square to the fuselage section"""
+    def f(x, y, z):
+        w, top, bot, zc, eu, el = S.section(x)
+        w, top, bot = w - inset, top - inset, bot + inset
+        return abs(y / w) ** eu + abs((z - zc) / (top - zc)) ** eu if z >= zc else abs(y / w) ** el + abs((zc - z) / (zc - bot)) ** el
+    h = 0.004
+    g = Vector((f(p.x + h, p.y, p.z) - f(p.x - h, p.y, p.z), f(p.x, p.y + h, p.z) - f(p.x, p.y - h, p.z), f(p.x, p.y, p.z + h) - f(p.x, p.y, p.z - h)))
+    return -g.normalized()
+
+
+def frame_of(row, inset):
+    """per point: along the line, towards the middle of the opening, into the cabin"""
     n = len(row)
     cen = sum(row, Vector()) / n
-    mid = Vector((cen.x, 0, 0.25))
+    no = [skin_dir(p, inset) for p in row]
+    for _ in range(12):
+        no = [(no[i] * 2 + no[i - 1] + no[(i + 1) % n]).normalized() for i in range(n)]
+    out = []
+    side = 0
+    for i, p in enumerate(row):
+        e = (row[(i + 1) % n] - row[i - 1]).normalized()
+        q = no[i].cross(e).normalized()
+        side += 1 if q.dot(cen - p) > 0 else -1
+        out.append((e, q))
+    return [(e, q if side > 0 else -q, w) for (e, q), w in zip(out, no)]
 
-    def inward(p):
-        w = S.section(p.x)
-        d = Vector((0, -p.y, -(p.z - 0.45)))
-        if abs(cen.y) > 0.2:
-            d = Vector((0, -math.copysign(1, cen.y), 0))
-        return d.normalized()
-    rings = []
-    for t, d in ((0.010, -0.005), (0.012, 0.014), (0.004, 0.022), (-0.018, 0.022), (-0.030, 0.014), (-0.034, -0.004)):
-        r = []
-        for i, p in enumerate(row):
-            e = (row[(i + 1) % n] - row[i - 1]).normalized()
-            no = inward(p)
-            q = no.cross(e).normalized()
-            if q.dot(cen - p) < 0:
-                q = -q
-            r.append(p + q * t + no * d)
-        rings.append(r)
-    ref = (rings[1][1] - rings[1][0]).cross(rings[2][0] - rings[1][0])
-    good = ref.dot((cen - row[0]) + inward(row[0]) * 0.02) > 0
-    c.rings(rings, PLA, GREY, flip=not good)
+
+outer = raw("outer", skin_mesh(0.0, 1.32))
+bm = boolean(outer, cut, "DIFFERENCE")
+bmesh.ops.delete(bm, geom=[f for f in bm.faces if f.material_index == 1], context="FACES")
+bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context="VERTS")
+bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=0.001)
+outside = [soft(r, 0.012, 0.030) for r in loops_of(bm)]
+bm.free()
+TRIM, SEAL = (0.36, 0.352, 0.33), (0.016, 0.016, 0.017)
+for row in rims:
+    fine = soft(row, 0.012, 0.030)
+    n = len(fine)
+    cen = sum(fine, Vector()) / n
+    out_row = min(outside, key=lambda r: (sum(r, Vector()) / len(r) - cen).length)
+    out_fr = frame_of(out_row, 0.0)
+    fr = frame_of(fine, INSET)
+    # fewer points where the line is straight
+    keep, turn, last = [0], 0.0, fine[0]
+    for i in range(1, n):
+        turn += fr[i][0].angle(fr[i - 1][0], 0.0) + fr[i][2].angle(fr[i - 1][2], 0.0)
+        if turn > math.radians(8.0) or (fine[i] - last).length > 0.11:
+            keep.append(i)
+            turn, last = 0.0, fine[i]
+    near = [min(range(len(out_row)), key=lambda k: (out_row[k] - fine[i]).length_squared) for i in keep]
+    prof = [(-0.034, -0.006), (-0.034, 0.0055), (-0.0325, 0.0072), (-0.029, 0.0080), (-0.006, 0.0088), (-0.001, 0.0078), (0.0015, 0.0045), (0.002, 0.0)]
+    rings = [[fine[i] + fr[i][1] * t + fr[i][2] * d for i in keep] for t, d in prof]
+    seal = [[out_row[k] + out_fr[k][1] * t + out_fr[k][2] * d for k in near] for t, d in ((0.001, 0.016), (0.004, 0.019), (0.012, 0.020), (0.0195, 0.0175), (0.0225, 0.012), (0.0225, 0.0045))]
+    flip = (rings[0][1] - rings[0][0]).cross(rings[1][0] - rings[0][0]).dot(fr[0][1]) > 0          # the outer edge looks away from the opening
+    c.rings(rings, PLA, TRIM, flip=flip)
+    c.rings([rings[-1], seal[0]], PLA, TRIM, flip=flip)
+    c.rings(seal, PLA, SEAL, flip=flip)
+    # screws, and the joints of the strips
+    run, ln = [0.0], 0.0
+    for i in range(1, n):
+        ln += (fine[i] - fine[i - 1]).length
+        run.append(ln)
+    ns = max(6, round(ln / 0.26))
+    for k in range(ns):
+        i = min(range(n), key=lambda j: abs(run[j] - ln * (k + 0.5) / ns))
+        o = fine[i] + fr[i][1] * -0.0175 + fr[i][2] * 0.0083
+        c.lathe([(0.0, 0.0046), (0.0011, 0.0041), (0.0015, 0.0024), (0.0003, 0.0014), (0.0003, 0.0)], o, fr[i][2], MET, n=10)
+        if k % 3 == 0:
+            i = min(range(n), key=lambda j: abs(run[j] - ln * (k + 0.95) / ns))
+            e, q, w = fr[i]
+            strip = [fine[i] + q * t + w * (d + 0.0004) for t, d in prof[1:]]
+            c.rings([[p_ - e * 0.0007 for p_ in strip], [p_ + e * 0.0007 for p_ in strip]], PLA, BLACK, close=False)
 
 # floor with the tunnel, rubber heel mats
 rows = []
@@ -297,13 +366,17 @@ def pad(s, x0, x1, z0, z1, off, mat, col, nx=10, nz=6, r=0.012, puff=0.004, groo
             edge = i in (0, len(us) - 1) or k in (0, len(vs) - 1)
             q = off + puff * (1 - (2 * u - 1) ** 4) * (1 - (2 * v - 1) ** 4)
             if grooves:
-                q -= 0.005 * (1 - min(1, abs(((u * grooves) % 1) - 0.0) / 0.10, abs(1 - (u * grooves) % 1) / 0.10)) * (0.02 < u < 0.98)
+                q -= 0.005 * (1 - min(1, abs(((u * grooves) % 1) - 0.0) / 0.10, abs(1 - (u * grooves) % 1) / 0.10)) * (0.02 < u < 0.98) * min(1, 6 * v, 6 * (1 - v))
             ins = min(u * abs(x1 - x0), (1 - u) * abs(x1 - x0), v * (z1 - z0), (1 - v) * (z1 - z0))
             if ins < r:
                 q -= min(off * 0.35, 0.007) * (1 - ins / r) ** 2
             rr_.append(wall(x, z, s, -0.004 if edge else q))
         rows.append(rr_)
     c.rings(rows, mat, col, close=False, flip=s * (x1 - x0) < 0)
+    if grooves:                                   # piping around the cushion hides where it meets the panel below
+        nx_, nz_ = 24, 5
+        run = [(i / nx_, 0) for i in range(nx_)] + [(1, k / nz_) for k in range(nz_)] + [(1 - i / nx_, 1) for i in range(nx_)] + [(0, 1 - k / nz_) for k in range(nz_ + 1)]
+        c.tube([wall(x0 + (x1 - x0) * u, z0 + (z1 - z0) * v, s, off - 0.012) for u, v in run], 0.0085, mat, SEAT2, n=6, axis=(0, 1, 0), caps=False)
 
 
 for s in (1, -1):
@@ -333,8 +406,9 @@ for s in (1, -1):
     c.rbox(top, (0.055, 0.018, 0.050), 0.008, PLA, ANTH)
     # cabin air vent: the pull tube in the corner above the windshield post
     a = Vector((0.545, s * 0.435, 0.945))
-    c.lathe([(-0.02, 0.029), (0.030, 0.029), (0.033, 0.026), (0.033, 0.0)], a, (-1, 0, -0.15), PLA, ANTH, n=20)
-    c.lathe([(0.034, 0.020), (0.040, 0.019), (0.041, 0.0)], a, (-1, 0, -0.15), PLA, DARK, n=16)
+    c.lathe([(-0.05, 0.026), (0.016, 0.026), (0.018, 0.031), (0.024, 0.032), (0.027, 0.029), (0.027, 0.024), (0.010, 0.022), (0.010, 0.0)], a, (-1, 0, -0.15), PLA, TRIM, n=24)
+    c.lathe([(0.011, 0.016), (0.030, 0.016), (0.034, 0.013), (0.034, 0.0)], a, (-1, 0, -0.15), PLA, ANTH, n=16)
+    c.lathe([(0.034, 0.008), (0.036, 0.0)], a, (-1, 0, -0.15), MET, n=10)
     # sun visor, folded up under the roof
     c.rbox((0.43, s * 0.235, 0.958), (0.135, 0.33, 0.012), 0.005, LEA, SEAT2, Matrix.Rotation(math.radians(-9), 4, "Y"))
     c.tube([(0.496, s * 0.425, 0.968), (0.496, s * 0.065, 0.968)], 0.006, PLA, ANTH, n=8)
@@ -345,7 +419,7 @@ for s in (1, -1):
     c.lathe([(0, 0.014), (0.006, 0.013), (0.007, 0.0)], (-0.20, s * 0.035, 0.960), (0, 0, -1), PLA, ANTH, n=14)
 
 # ------------------------------------------------------------------ panel ---
-GX = PX + 0.011                    # plane of the dials
+GX = PX + 0.015                    # plane of the dials
 
 
 def disc(o, r, mat, colour=(1, 1, 1), n=40, uvfn=None):
@@ -401,8 +475,10 @@ def screw(y, z, x=PX - 0.0012, r=0.0032):
 for name, y, z, r, kind in dials:
     big = r > 0.03
     # case front: rounded bezel ring, dark well, dial, glass
-    prof = [(-0.012, r - 0.0002), (0.0015, r + 0.0006), (0.0042, r + 0.0018), (0.0050, r + 0.0035), (0.0044, r + 0.0058), (0.0010, r + 0.0066), (-0.001, r + 0.0066)]
-    c.lathe(prof, (PX, y, z), (-1, 0, 0), PLA, DARK, n=48 if big else 32)
+    bw = 0.0094 if big else 0.0052 if r < 0.02 else 0.0078
+    c.lathe([(-0.016, r - 0.0002), (0.0030, r + 0.0004)], (PX, y, z), (-1, 0, 0), PLA, BLACK, n=48 if big else 32)
+    prof = [(0.0030, r + 0.0004), (0.0068, r + bw * 0.22), (0.0082, r + bw * 0.42), (0.0080, r + bw * 0.62), (0.0058, r + bw * 0.88), (0.0010, r + bw), (-0.001, r + bw)]
+    c.lathe(prof, (PX, y, z), (-1, 0, 0), PLA, (0.040, 0.040, 0.042), n=48 if big else 32)
     if kind == "ai":
         n = 48
         a = [[Vector((GX - (0.0 if k else 0.0), y + rr_ * math.cos(2 * math.pi * i / n), z + rr_ * math.sin(2 * math.pi * i / n))) for i in range(n)] for k, rr_ in enumerate((r + 0.001, r * 0.80))]
@@ -446,9 +522,18 @@ for name, y, z, r, kind in dials:
             f.normal_update()
             if f.normal.x > 0:
                 f.normal_flip()
-    disc((PX - 0.0018, y, z), r + 0.0004, GLA, n=32)
+    # slightly domed glass; its vertex colour is the soft picture of the side window in it
+    dome = []
+    for k in range(7):
+        rr_ = (r + 0.0006) * (1 - k / 6 * 0.98)
+        dome.append([Vector((PX - 0.0030 - 0.0030 * (1 - (rr_ / r) ** 2), y + rr_ * math.cos(2 * math.pi * i / 28), z + rr_ * math.sin(2 * math.pi * i / 28))) for i in range(28)])
+    for f in c.rings(dome, GLA, flip=False):
+        for lp in f.loops:
+            u, v = (lp.vert.co.y - y) / r, (lp.vert.co.z - z) / r
+            k = max(0.0, 1 - abs(v + 0.45 * u - 0.62) / 0.26) * max(0.0, 1 - (u - 0.15) ** 2 / 0.62) + 0.25 * max(0.0, 1 - abs(math.hypot(u, v) - 0.93) / 0.07) * (v < 0)
+            lp[c.col] = (k, k, k, 1)
     if big:
-        k = (r + 0.0066) * 0.83
+        k = (r + 0.0094) * 0.83
         for a in (1, -1):
             for b in (1, -1):
                 screw(y + a * k, z + b * k)
@@ -506,8 +591,6 @@ c.lathe([(0, 0.0135), (0.003, 0.0130), (0.006, 0.0105), (0.0065, 0.0)], o, (-1, 
 rot = Matrix.Rotation(math.radians(-35), 4, "X")
 c.rbox(o + Vector((-0.016, 0, 0)), (0.022, 0.0022, 0.0085), 0.0008, MET, WHITE, rot, seg=1)
 c.rbox(o + Vector((-0.034, 0, 0)), (0.018, 0.0030, 0.0210), 0.0014, PLA, ANTH, rot)
-c.tube([o + Vector((-0.040, 0.0, -0.006)), o + Vector((-0.041, 0.002, -0.020)), o + Vector((-0.036, 0.003, -0.032))], 0.0008, MET, n=6)
-c.rbox(o + Vector((-0.034, 0.003, -0.043)), (0.0030, 0.013, 0.022), 0.0012, PLA, RED)
 # throttle, mixture, cabin heat and air
 for k, (s_, y, z) in enumerate(L["knobs"]):
     ln = (0.050, 0.030, 0.020, 0.030)[k]
@@ -617,10 +700,8 @@ for y in (0.375, 0.205, -0.205, -0.375):
         c.rbox(Vector((PX + 0.105, y, -0.300)) + p, (0.006, 0.080, 0.009), 0.002, PLA, DARK, rot, seg=1)
     c.tube([(PX + 0.13, y - 0.04, -0.355), (PX + 0.13, y + 0.04, -0.355)], 0.008, MET, n=8)
 c.tube([(PX + 0.13, 0.42, -0.36), (PX + 0.13, -0.42, -0.36)], 0.010, MET, n=10)
-# fire extinguisher between the seats, a folded chart in the door pocket
+# fire extinguisher between the seats
 c.lathe([(0, 0.030), (0.005, 0.037), (0.21, 0.037), (0.235, 0.022), (0.250, 0.012), (0.262, 0.012), (0.262, 0)], (0.05, 0.0, FLOOR + 0.045), (1, 0, 0), PLA, RED, n=22)
-a = wall(0.28, -0.03, 1, 0.045)
-c.rbox(a, (0.20, 0.010, 0.26), 0.003, PLA, (0.52, 0.55, 0.56), Matrix.Rotation(math.radians(5), 4, "Y"))
 
 # ------------------------------------------------------------------ seats ---
 
@@ -915,8 +996,12 @@ for o in list(bpy.data.objects):
 glass_faces = [f for f in c.bm.faces if f.material_index == GLA]
 g_ = Cabin()
 for f in glass_faces:
-    g_.face([g_.bm.verts.new(v.co) for v in f.verts], GLA, smooth=False)
+    q = g_.face([g_.bm.verts.new(v.co) for v in f.verts], GLA, smooth=False)
+    for a, b in zip(q.loops, f.loops):
+        a[g_.col] = b[c.col]
 bmesh.ops.delete(c.bm, geom=glass_faces, context="FACES")
+# a hidden triangle behind the panel carries the material of the texts that the game writes on the navigation display
+g_.face([g_.bm.verts.new((PX + 0.05, y_t, z_t)) for y_t, z_t in ((-0.07, 0.40), (-0.08, 0.40), (-0.08, 0.41))], DSP, smooth=False)
 for q in (c, y_, pi, ne, di, ba, pl, co):
     clean(q.bm)
 orient([(c.bm, (0, 0, 0))], [(-0.05, 0.28, 0.84), (0.0, -0.28, 0.75), (0.35, 0.0, 0.6), (0.3, 0.28, 0.35), (0.3, 0.0, 0.1), (-0.7, 0.0, 0.75), (0.45, 0.2, -0.1), (0.45, -0.2, -0.1),
@@ -945,6 +1030,9 @@ lines = ["// Generated by Tools/build_cockpit.py from cockpit_layout.json - do n
          f"static constexpr float CockpitPanelX = {PX * 100:.2f}f;",
          f"static constexpr float CockpitYokeY = {-YOKE_Y * 100:.2f}f, CockpitYokeYRight = {YOKE_Y * 100:.2f}f, CockpitYokeZ = {YOKE_Z * 100:.2f}f;",
          f"static constexpr float CockpitCompassX = {COMPASS[0] * 100:.2f}f, CockpitCompassY = {-COMPASS[1] * 100:.2f}f, CockpitCompassZ = {COMPASS[2] * 100:.2f}f;",
+         "// navigation display: plane, right edges of the two columns of figures, first row, distance of the rows",
+         f"static constexpr float CockpitGpsX = {(PX - 0.0060) * 100:.2f}f, CockpitGpsY0 = {-(yl - 0.084) * 100:.2f}f, CockpitGpsY1 = {-(yl - 0.1225) * 100:.2f}f, "
+         f"CockpitGpsZ = {(next(r for r in L['radios'] if r['name'] == 'gps')['z1'] - 0.0125) * 100:.2f}f, CockpitGpsRow = 1.08f;",
          "static const FCockpitGauge CockpitGauges[] = {"]
 for g in L["gauges"]:
     sc = L["scales"].get(g["name"], {"min": 0, "max": 1, "a0": 0, "a1": 0})

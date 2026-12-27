@@ -104,7 +104,7 @@ def new_obj(name, bm):
 # ------------------------------------------------------------------ fuselage ---
 NR = 72
 xs, x = [], S.FUS[0][0]
-xs = [2.305, 2.3025, 2.298, 2.288, 2.270, 2.240, 2.200, 2.140, 2.080]
+xs = [2.288, 2.2865, 2.283, 2.275, 2.262, 2.235, 2.200, 2.140, 2.080]
 while x > -2.1:
     x = xs[-1] - (0.075 if xs[-1] > 0.6 else 0.10)
     xs.append(x)
@@ -128,16 +128,16 @@ def loft(inset=0.0, zmax=None, x_from=9.0, x_to=-9.0, n=NR):
     return bm
 
 
-WIN = {"ws": S.rounded(S.WINDSHIELD, 0.05), "back": S.rounded(S.BACK_WINDOW, 0.05)}
+WIN = {"ws": S.rounded(S.WINDSHIELD, *S.CORNER), "back": S.rounded(S.BACK_WINDOW, *S.CORNER)}
 for s_, nm in ((1, "L"), (-1, "R")):
-    WIN["door" + nm], WIN["rear" + nm] = S.rounded(S.DOOR_WINDOW, 0.05), S.rounded(S.REAR_WINDOW, 0.05)
+    WIN["door" + nm], WIN["rear" + nm] = S.rounded(S.DOOR_WINDOW, *S.CORNER), S.rounded(S.REAR_WINDOW, *S.CORNER)
 cut = {}
 for k, poly in WIN.items():
     y = (-0.9, 0.9) if k in ("ws", "back") else (0.25, 0.9) if k.endswith("L") else (-0.9, -0.25)
     cut[k] = raw("cut_" + k, prism(poly, *y))
 # cooling air inlets beside the spinner, carburettor air below it
-INLETS = [ellipse(0.245, 0.045, 0.105, 0.068), ellipse(-0.245, 0.045, 0.105, 0.068)]
-INTAKE = S.rounded([(0.11, -0.255), (0.11, -0.345), (-0.11, -0.345), (-0.11, -0.255)], 0.02)
+INLETS = [ellipse(0.276, 0.045, 0.110, 0.092, 48, 3.0), ellipse(-0.276, 0.045, 0.110, 0.092, 48, 3.0)]
+INTAKE = S.rounded([(0.125, -0.225), (0.125, -0.320), (-0.125, -0.320), (-0.125, -0.225)], 0.030)
 cut["in0"], cut["in1"] = (raw(f"cut_in{i}", prism_x(p, 2.02, 2.6)) for i, p in enumerate(INLETS))
 cut["intake"] = raw("cut_intake", prism_x(INTAKE, 2.08, 2.6))
 # cooling air outlet under the cowling
@@ -209,17 +209,26 @@ for row in openings:
     if c.x > 1.9 or c.z < -0.4:      # inlets, intake, outlet: a lip and a dark duct
         cen = c.copy()
         n = len(row)
-        depth = 0.17
+        depth = 0.20
         back = Vector((-1, 0, 0)) if c.x > 1.9 else Vector((0.35, 0, 1)).normalized()
-        r0 = thin(row, 0.004)
-        r1 = [p + (cen - p) * 0.05 + back * 0.012 for p in r0]
-        r2 = [cen + (p - cen) * 0.90 + back * depth for p in r0]
-        body.rings([r0, r1], LIVERY, (0.75, 0.75, 0.75), lambda p: S.uv("white", 0.5, 0.5))
+        r0 = thin(row, 0.010 if c.x > 1.9 else 0.004)
+        if c.x > 1.9:                    # rolled lip: stands out of the skin, then turns in
+            d_ = [(cen - p) - back * (cen - p).dot(back) for p in r0]
+            d_ = [q.normalized() for q in d_]
+            lip = [[p + q * t - back * f for p, q in zip(r0, d_)] for t, f in ((-0.015, -0.002), (-0.011, 0.0025), (-0.005, 0.0055), (0.002, 0.0065), (0.009, 0.0055), (0.014, 0.0), (0.016, -0.010), (0.0165, -0.030))]
+            body.rings(lip, LIVERY, (0.95, 0.95, 0.95), lambda p: S.uv("white", 0.5, 0.5))
+            r1 = lip[-1]
+            x_ = min(p.x for p in r1)
+            r2 = [Vector((cen.x - depth, p.y, p.z)) for p in r1]
+        else:
+            r1 = [p + (cen - p) * 0.05 + back * 0.012 for p in r0]
+            r2 = [cen + (p - cen) * 0.90 + back * depth for p in r0]
+            body.rings([r0, r1], LIVERY, (0.75, 0.75, 0.75), lambda p: S.uv("white", 0.5, 0.5))
         body.rings([r1, r2], PARTS, DARK)
         body.face([body.bm.verts.new(p) for p in r2], PARTS, BLACK)
         continue
     # black rubber seal on the outside, painted frame, then the reveal that reaches through to the cabin lining
-    frame(row, [(-0.004, -0.0015), (0.004, -0.0025), (0.017, -0.0010), (0.019, 0.006), (0.020, 0.050 if abs(c.y) < 0.2 else 0.020)],
+    frame(row, [(-0.004, -0.0015), (0.004, -0.0025), (0.017, -0.0010), (0.019, 0.006), (0.020, 0.020)],
           [(PARTS, RUBBER)] * 3 + [(PARTS, (0.13, 0.126, 0.12))])
 # panes, 4 mm below the skin
 for k in WIN:
@@ -244,11 +253,32 @@ bm.free()
 # ------------------------------------------------------------------ nose details ---
 # engine behind the inlets: baffle and cylinder fins catch a little light
 for sy in (1, -1):
-    for k in range(5):
-        body.box((2.125 - 0.003, min(sy * 0.16, sy * 0.33), 0.0 + k * 0.021), (2.125 + 0.003, max(sy * 0.16, sy * 0.33), 0.004 + k * 0.021), PARTS, (0.10, 0.10, 0.105))
-body.box((2.135, -0.10, -0.335), (2.145, 0.10, -0.262), PARTS, (0.10, 0.075, 0.035))                       # air filter
+    for k in range(11):              # fins of the front cylinder, its head outside with the rocker cover, push rod tubes
+        body.box((2.115, sy * (0.185 + k * 0.0125) - 0.0022, -0.030), (2.185, sy * (0.185 + k * 0.0125) + 0.0022, 0.120), PARTS, (0.34, 0.34, 0.35), bevel=0.0)
+    body.box((2.12, sy * 0.3475 - 0.025, -0.02), (2.19, sy * 0.3475 + 0.025, 0.11), PARTS, (0.16, 0.17, 0.18), bevel=0.012)
+    body.tube([(2.195, sy * 0.17, 0.000), (2.195, sy * 0.33, -0.012)], 0.009, METAL, n=8)
+    body.tube([(2.200, sy * 0.18, 0.090), (2.205, sy * 0.24, 0.102), (2.200, sy * 0.31, 0.080)], 0.005, PARTS, (0.55, 0.10, 0.03), n=6)       # ignition lead
+# landing light and air filter behind the lower opening
+body.box((2.150, -0.125, -0.320), (2.156, 0.018, -0.225), PARTS, (0.30, 0.22, 0.09))
 for k in range(9):
-    body.box((2.145, -0.098 + k * 0.024, -0.335), (2.150, -0.095 + k * 0.024, -0.262), METAL)
+    body.box((2.156, -0.118 + k * 0.015, -0.320), (2.160, -0.115 + k * 0.015, -0.225), METAL)
+body.lathe([(0.055, 0.041), (0.060, 0.045), (0.050, 0.047)], (2.17, 0.070, -0.272), (1, 0, 0), PARTS, DARK, n=28)
+body.lathe([(0.020, 0.006), (0.024, 0.018), (0.036, 0.031), (0.054, 0.041)], (2.17, 0.070, -0.272), (1, 0, 0), METAL, n=28)
+body.lathe([(0.055, 0.041), (0.062, 0.022), (0.064, 0.0)], (2.17, 0.070, -0.272), (1, 0, 0), GLASS, n=28)
+body.lathe([(0.022, 0.008), (0.040, 0.007), (0.042, 0.0)], (2.17, 0.070, -0.272), (1, 0, 0), NAVWHITE, n=12)
+# the dark gap between spinner and cowling: hole around the shaft
+body.lathe([(0.0015, 0.172), (0.0030, 0.166), (0.0030, 0.0)], (2.2872, 0, 0), (1, 0, 0), PARTS, (0.006, 0.006, 0.006), n=40)
+# quarter turn fasteners along the split of the cowling and at the firewall
+for sy in (1, -1):
+    spots = [(x_, 0.0) for x_ in (2.10, 1.98, 1.86, 1.74, 1.62, 1.50, 1.38)] + [(1.335, z_) for z_ in (0.42, 0.30, 0.17, -0.14, -0.27, -0.40)]
+    for x_, z_ in spots:
+        p = Vector((x_, sy * S.half_width(x_, z_), z_))
+        no = skin_normal(p)
+        body.lathe([(0.0002, 0.0100), (0.0016, 0.0095), (0.0020, 0.0070), (0.0012, 0.0062), (0.0012, 0.0)], p, no, METAL, n=12)
+        u = no.cross(Vector((0, 0, 1))).normalized()
+        w = no.cross(u)
+        q = [p + no * 0.0016 + u * a_ + w * b_ for a_, b_ in ((-0.0055, -0.0009), (0.0055, -0.0009), (0.0055, 0.0009), (-0.0055, 0.0009))]
+        body.face([body.bm.verts.new(v) for v in q], PARTS, BLACK, None, False)
 # spinner with back plate; the blades turn in its cut-outs (they are part of the propeller)
 SPIN = [(0.262, 0.0), (0.258, 0.022), (0.245, 0.046), (0.215, 0.078), (0.165, 0.110), (0.105, 0.133), (0.040, 0.147), (-0.020, 0.152), (-0.030, 0.152)]
 sp_uv = lambda p: S.uv("spinner", (math.atan2(p.y, p.z) / (2 * math.pi)) % 1.0, min(max((p.x - S.PROP_X + 0.03) / 0.3, 0), 1))      # noqa: E731
@@ -256,7 +286,7 @@ body.lathe([(a, r) for a, r in SPIN], (S.PROP_X, 0, 0), (1, 0, 0), LIVERY, uvfn=
 body.lathe([(-0.030, 0.152), (-0.034, 0.156), (-0.040, 0.156), (-0.044, 0.150), (-0.044, 0.05)], (S.PROP_X, 0, 0), (1, 0, 0), METAL, n=32)
 body.lathe([(-0.044, 0.085), (-0.10, 0.085)], (S.PROP_X, 0, 0), (1, 0, 0), PARTS, DARK, n=20)
 # exhaust: one stack, lower right, soot-black inside
-ex = [(1.40, -0.17, -0.44), (1.36, -0.185, -0.53), (1.31, -0.195, -0.60), (1.25, -0.20, -0.645)]
+ex = [(1.40, -0.17, -0.44), (1.36, -0.185, -0.53), (1.31, -0.195, -0.615), (1.24, -0.20, -0.685), (1.19, -0.20, -0.715)]
 body.tube(ex, 0.030, METAL, n=16, caps=False)
 body.tube(ex[::-1], 0.0265, PARTS, BLACK, n=16, caps=False)
 f0 = body.tube([(1.41, -0.15, -0.46), (1.405, -0.152, -0.47)], 0.026, PARTS, BLACK)
@@ -756,7 +786,7 @@ for i in skin_ids:
 # the front of the cowling is a flat cap with a rounded edge; everything else keeps its own normal per corner
 cn = [c.vector.copy() for c in me.corner_normals]
 for li, lp in enumerate(me.loops):
-    if lp.vertex_index in skin_ids and me.vertices[lp.vertex_index].co.x < 2.300:
+    if lp.vertex_index in skin_ids and me.vertices[lp.vertex_index].co.x < 2.286:
         cn[li] = nrm[lp.vertex_index]
 me.normals_split_custom_set([tuple(v) for v in cn])
 

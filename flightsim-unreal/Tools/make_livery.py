@@ -147,7 +147,7 @@ def side(name):
     zc, hw = band_z(x)
     aa = 1.2 / r.px
     step = lambda v: np.clip(v / aa + 0.5, 0, 1)       # noqa: E731
-    sweep = 2.02 - (z - zc) * 1.6                        # slanted front end
+    sweep = 1.93 - (z - zc) * 1.6                        # slanted front end
     r.paint(step(hw - np.abs(z - zc)) * step(sweep - x), NAVY)
     r.paint(step(0.0165 - np.abs(z - zc - hw - 0.040)) * step(sweep + 0.03 - x), RED)
     r.paint(step(0.0165 - np.abs(z - zc + hw + 0.040)) * step(sweep - 0.05 - x) * step(x + 1.2), RED * 0.0 + NAVY)
@@ -196,7 +196,7 @@ def side(name):
     r.text("Skyhawk", 0.36 if name == "left" else -0.30, 0.315, 0.052, NAVY, "georgiai.ttf")
     r.text("100LL / 100 MIN. GRADE AVIATION GASOLINE", 0.33 if name == "left" else -0.32, 0.985, 0.010, (0.1, 0.1, 0.1), "arial.ttf")
     chips(r, np.clip((x - 1.9) / 0.4, 0, 1) * 0.8 + np.exp(-((x - 1.30) / 0.03) ** 2) * 0.7 + np.exp(-((x - 0.78) / 0.04) ** 2) * np.exp(-((z + 0.3) / 0.15) ** 2), 40 + len(name))
-    r.weather(50 + len(name))
+    r.weather(50 + len(name), 0.6)
 
 
 def top():
@@ -286,14 +286,13 @@ def wing(name):
             r.hgt += np.clip((0.062 - d) * r.px, 0, 1) * 0.6
             r.occ *= 1 - 0.3 * np.clip(1.5 - np.abs(d - 0.062) * r.px, 0, 1)
             r.dirt += np.clip(1 - np.abs(d - 0.062) / 0.015, 0, 1) * 0.3
-        r.col *= np.array([0.93, 0.945, 0.975], np.float32)
     # insects and wear on the leading edge
     edge = np.clip(1 - fx / 0.045, 0, 1) * (fx > -0.02)
     bugs = (noise(r.h, r.w, 0.9, 80) > 3.05) & (edge > 0.05)
     r.paint(gaussian_filter(bugs.astype(np.float32), 0.6) * 0.75, (0.17, 0.15, 0.09))
     chips(r, edge * 0.75, 82)
     r.dirt += np.clip((fx - 0.55) / 0.5, 0, 1) * 0.06
-    r.weather(84 + upper, 0.85, along=1)
+    r.weather(84 + upper, 0.85 if upper else 0.55, along=1)
 
 
 def fin():
@@ -349,9 +348,9 @@ def stab(name):
 
 def small():
     r = R("front")
-    r.dirt += 0.1
+    r.dirt += 0.02
     chips(r, np.full((r.h, r.w), 0.45, np.float32), 100)
-    r.weather(101, 0.8)
+    r.weather(101, 0.15)
     r = R("pant")
     x, z = r.A, r.B
     aa = 1.3 / r.px

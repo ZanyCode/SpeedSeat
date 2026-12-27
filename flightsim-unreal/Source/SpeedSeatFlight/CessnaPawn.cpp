@@ -2,6 +2,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "Components/AudioComponent.h"
 #include "Components/PointLightComponent.h"
+#include "Components/TextRenderComponent.h"
 #include "Camera/CameraTypes.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -59,6 +60,12 @@ namespace
 	}
 }
 
+/** Altimeter: hundreds and thousands of feet; clock: minutes and hours. */
+static int32 GaugeHands(const TCHAR* Name)
+{
+	return FCString::Strcmp(Name, TEXT("alt")) == 0 || FCString::Strcmp(Name, TEXT("clock")) == 0 ? 2 : 1;
+}
+
 ACessnaPawn::ACessnaPawn()
 {
 	PrimaryActorTick.bCanEverTick = true;
@@ -108,52 +115,58 @@ ACessnaPawn::ACessnaPawn()
 	Lights->bAffectDistanceFieldLighting = false;
 	Lights->SetCastShadow(false);
 
-	// Cockpit (Tools/build_cockpit.py): interior, two yokes, instruments.
+	// Cockpit (Tools/build_cockpit.py): cabin with panel and bezels, glass over the dials, two yokes, moving gauge parts, the pilot seen from outside.
+	auto CockpitMesh = [](const TCHAR* Name) { return LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Game/Flight/Cessna/%s.%s"), Name, Name), nullptr, LOAD_NoWarn | LOAD_Quiet); };
 	Interior = MakePart(this, TEXT("Interior"), Airframe);
-	if (UStaticMesh* M = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Flight/Cessna/SM_Cessna_Interior.SM_Cessna_Interior"), nullptr, LOAD_NoWarn | LOAD_Quiet)) Interior->SetStaticMesh(M);
+	Interior->SetStaticMesh(CockpitMesh(TEXT("SM_Cessna_Interior")));
+	InstrumentGlass = MakePart(this, TEXT("InstrumentGlass"), Airframe);
+	InstrumentGlass->SetStaticMesh(CockpitMesh(TEXT("SM_Cessna_InstrumentGlass")));
+	InstrumentGlass->SetCastShadow(false);
+	Pilot = MakePart(this, TEXT("Pilot"), Airframe);
+	Pilot->SetStaticMesh(CockpitMesh(TEXT("SM_Cessna_Pilot")));
 	YokeL = MakePart(this, TEXT("YokeL"), Airframe);
 	YokeR = MakePart(this, TEXT("YokeR"), Airframe);
-	UStaticMesh* YokeMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Flight/Cessna/SM_Cessna_Yoke.SM_Cessna_Yoke"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+	UStaticMesh* YokeMesh = CockpitMesh(TEXT("SM_Cessna_Yoke"));
 	YokeL->SetRelativeLocation(FVector(CockpitPanelX, CockpitYokeY, CockpitYokeZ));
 	YokeR->SetRelativeLocation(FVector(CockpitPanelX, CockpitYokeYRight, CockpitYokeZ));
 	if (YokeMesh) { YokeL->SetStaticMesh(YokeMesh); YokeR->SetStaticMesh(YokeMesh); }
-	UStaticMesh* Needle = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Flight/Cessna/SM_Gauge_Needle.SM_Gauge_Needle"), nullptr, LOAD_NoWarn | LOAD_Quiet);
-	UStaticMesh* Disc = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Flight/Cessna/SM_Gauge_Disc.SM_Gauge_Disc"), nullptr, LOAD_NoWarn | LOAD_Quiet);
-	UStaticMesh* Bezel = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Flight/Cessna/SM_Gauge_Bezel.SM_Gauge_Bezel"), nullptr, LOAD_NoWarn | LOAD_Quiet);
-	UMaterialInterface* AiMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Flight/Cessna/M_AttitudeBall.M_AttitudeBall"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+	// one entry per FCockpitGauge::Kind; the parts are one unit (1 m) = the radius of the dial
+	UStaticMesh* const GaugeMesh[] = { CockpitMesh(TEXT("SM_Gauge_Needle")), CockpitMesh(TEXT("SM_Gauge_Ball")), CockpitMesh(TEXT("SM_Gauge_Disc")), CockpitMesh(TEXT("SM_Gauge_Plane")) };
+	auto AddGauge = [&](const FString& Name, UStaticMesh* Mesh, const FVector& Loc, const FVector& Scale)
+	{
+		UStaticMeshComponent* P = MakePart(this, *Name, Airframe);
+		P->SetRelativeLocation(Loc);
+		P->SetRelativeScale3D(Scale);
+		P->SetStaticMesh(Mesh);
+		P->SetCastShadow(false);
+		return P;
+	};
 	for (const FCockpitGauge& G : CockpitGauges)
 	{
-		const int32 Parts = (G.Kind == 0 && FCString::Strcmp(G.Name, TEXT("alt")) == 0) ? 2 : 1;
-		for (int32 k = 0; k < Parts; ++k)
+		const float S = G.R / 100.f;
+		const int32 Hands = GaugeHands(G.Name);
+		for (int32 k = 0; k < Hands; ++k)
 		{
-			UStaticMeshComponent* P = MakePart(this, *FString::Printf(TEXT("Gauge_%s_%d"), G.Name, k), Airframe);
-			P->SetRelativeLocation(FVector(G.X - 0.2f * (k + 1), G.Y, G.Z));
-			const float S = G.R / 100.f;
-			P->SetRelativeScale3D(G.Kind == 0 ? FVector(S, S * (k == 1 ? 1.6f : 1.f), S * (k == 1 ? 0.6f : 1.f)) : FVector(S * 0.92f));
-			P->SetStaticMesh(G.Kind == 0 ? Needle : Disc);
-			if (G.Kind == 1 && AiMat) P->SetMaterial(0, AiMat);
-			P->SetCastShadow(false);
-			GaugeParts.Add(P);
-		}
-		if (Bezel)
-		{
-			UStaticMeshComponent* Bz = MakePart(this, *FString::Printf(TEXT("Bezel_%s"), G.Name), Airframe);
-			Bz->SetRelativeLocation(FVector(G.X - 0.5f, G.Y, G.Z));
-			Bz->SetRelativeScale3D(FVector(G.R / 100.f));
-			Bz->SetStaticMesh(Bezel);
-			Bz->SetCastShadow(false);
-		}
-		if (Disc && G.Kind == 0)
-		{
-			UStaticMeshComponent* Gl = MakePart(this, *FString::Printf(TEXT("Glass_%s"), G.Name), Airframe);
-			Gl->SetRelativeLocation(FVector(G.X - 1.0f, G.Y, G.Z));
-			Gl->SetRelativeScale3D(FVector(G.R / 100.f * 0.98f));
-			Gl->SetStaticMesh(Disc);
-			Gl->SetCastShadow(false);
-			Gl->SetVisibility(false);   // shown in BeginPlay once the glass material is found
-			GaugeGlass.Add(Gl);
+			// second hand: shorter and wider. The ball stands behind the dial's opening, only its front shows
+			const FVector Loc(G.Kind == 1 ? G.X + 1.06f * G.R - 0.3f : G.X - 0.15f - 0.08f * k, G.Y, G.Z);
+			GaugeParts.Add(AddGauge(FString::Printf(TEXT("Gauge_%s_%d"), G.Name, k), GaugeMesh[G.Kind], Loc, k == 1 ? FVector(S, S * 1.7f, S * 0.62f) : FVector(S)));
 		}
 	}
+	for (int32 i = 0; i < 5; ++i)
+	{
+		UTextRenderComponent* T = CreateDefaultSubobject<UTextRenderComponent>(*FString::Printf(TEXT("Gps_%d"), i));
+		T->SetupAttachment(Airframe);
+		const int32 Row = i == 0 ? 0 : (i + 1) / 2;       // DTK | DIS TK | GS ETE
+		T->SetRelativeLocationAndRotation(FVector(CockpitGpsX, i % 2 == 0 ? CockpitGpsY1 : CockpitGpsY0, CockpitGpsZ - Row * CockpitGpsRow), FRotator(0.f, 180.f, 0.f));
+		T->SetHorizontalAlignment(EHTA_Right);
+		T->SetVerticalAlignment(EVRTA_TextCenter);
+		T->SetWorldSize(0.80f);
+		T->SetCastShadow(false);
+		T->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		T->SetVisibility(false);
+		GpsTexts.Add(T);
+	}
+	CompassCard = AddGauge(TEXT("CompassCard"), CockpitMesh(TEXT("SM_Gauge_Compass")), FVector(CockpitCompassX, CockpitCompassY, CockpitCompassZ), FVector::OneVector);
 	CockpitFill = CreateDefaultSubobject<UPointLightComponent>(TEXT("CockpitFill"));
 	CockpitFill->SetupAttachment(Airframe);
 	CockpitFill->SetRelativeLocation(FVector(CockpitPanelX - 45.f, 0.f, CockpitYokeZ + 25.f));
@@ -179,17 +192,6 @@ void ACessnaPawn::BeginPlay()
 {
 	Super::BeginPlay();
 	Airframe->SetRelativeLocation(ModelOffset);
-	// instrument cover glass: reuse the window glass of the airframe (slot M_Glass, made by build_level.py)
-	const int32 GlassIdx = Airframe->GetMaterialIndex(TEXT("M_Glass"));
-	if (UMaterialInterface* GlassMat = GlassIdx != INDEX_NONE ? Airframe->GetMaterial(GlassIdx) : nullptr)
-	{
-		for (UStaticMeshComponent* Gl : GaugeGlass)
-		{
-			if (!Gl) continue;
-			for (int32 i = 0; i < Gl->GetNumMaterials(); ++i) Gl->SetMaterial(i, GlassMat);
-			Gl->SetVisibility(true);
-		}
-	}
 	for (UStaticMeshComponent* C : { Propeller.Get(), AileronL.Get(), AileronR.Get(), Elevator.Get(), Rudder.Get(), FlapL.Get(), FlapR.Get() })
 	{
 		RestRotations.Add(C->GetFName(), C->GetRelativeRotation().Quaternion());
@@ -1213,8 +1215,31 @@ void ACessnaPawn::RotatePart(UStaticMeshComponent* C, const FVector& Axis, float
 	C->SetRelativeRotation(Q);
 }
 
+/** The navigation display shows the way back to the airfield. */
+void ACessnaPawn::UpdateGps(float Dt)
+{
+	const bool bShow = InCockpitView();
+	const int32 Slot = InstrumentGlass->GetMaterialIndex(TEXT("M_Display"));
+	for (UTextRenderComponent* T : GpsTexts)
+	{
+		if (T->GetVisibleFlag() != bShow) T->SetVisibility(bShow);
+		if (Slot != INDEX_NONE && T->GetMaterial(0) != InstrumentGlass->GetMaterial(Slot)) T->SetMaterial(0, InstrumentGlass->GetMaterial(Slot));
+	}
+	GpsTimer -= Dt;
+	if (!bShow || GpsTimer > 0.f || GpsTexts.Num() < 5) return;
+	GpsTimer = 0.5f;
+	const FVector To = RunwayStartUe - GetActorLocation(), V = Model.VelWorld();
+	const float Dist = To.Size2D() / 100.f, Speed = V.Size2D();
+	auto Course = [](double North, double East) { const int32 D = FMath::RoundToInt(FMath::RadiansToDegrees(FMath::Atan2(East, North))); return FString::Printf(TEXT("%03d"), D <= 0 ? D + 360 : D); };
+	const int32 Eta = Speed > 5.f ? FMath::Min(FMath::RoundToInt(Dist / Speed), 5999) : -1;
+	const FString Values[] = { Course(To.X, To.Y), FString::Printf(TEXT("%.1fnm"), Dist / 1852.f), Speed > 2.f ? Course(V.X, V.Y) : TEXT("---"),
+		FString::Printf(TEXT("%dkt"), FMath::RoundToInt(Speed * 1.9438f)), Eta < 0 ? TEXT("-:--") : FString::Printf(TEXT("%d:%02d"), Eta / 60, Eta % 60) };
+	for (int32 i = 0; i < 5; ++i) GpsTexts[i]->SetText(FText::FromString(Values[i]));
+}
+
 void ACessnaPawn::AnimateCockpit(float Dt)
 {
+	UpdateGps(Dt);
 	if (CockpitFill)
 	{
 		static IConsoleVariable* GI = IConsoleManager::Get().FindConsoleVariable(TEXT("r.DynamicGlobalIlluminationMethod"));
@@ -1222,10 +1247,12 @@ void ACessnaPawn::AnimateCockpit(float Dt)
 		const bool bCockpitShot = Shots.IsValidIndex(ShotIndex) && Shots[ShotIndex].Name.Contains(TEXT("cockpit"));
 		// with Lumen the panel was almost black as well (backlog 49): on in every cockpit view, weak at night
 		const bool bOn = CameraMode == EFlightCamera::Cockpit || bCockpitShot;
-		static float LumenFill = 120.f;   // panel as bright as on Niedrig; 250 made a bright patch
+		static float LumenFill = 220.f;   // dark leather and plastic of the cabin; the old bright cabin needed 120
 		static const bool bFillParam = FParse::Value(FCommandLine::Get(), TEXT("cockpitfill="), LumenFill);   // for tests
 		(void)bFillParam;
-		CockpitFill->SetIntensity((bNoLumen ? 60.f : LumenFill) * FMath::Lerp(1.f, 0.03f, AFlightDayNight::NightFactor));
+		CockpitFill->SetIntensity((bNoLumen ? 60.f : LumenFill) * FMath::Lerp(1.f, 0.12f, AFlightDayNight::NightFactor));
+		// at night it is the red-orange flood light under the glareshield
+		CockpitFill->SetLightColor(FMath::Lerp(FLinearColor(1.f, 0.95f, 0.88f), FLinearColor(1.f, 0.42f, 0.16f), AFlightDayNight::NightFactor));
 		if (CockpitFill->IsVisible() != bOn)
 		{
 			CockpitFill->SetVisibility(bOn);
@@ -1245,41 +1272,42 @@ void ACessnaPawn::AnimateCockpit(float Dt)
 		const float T = FMath::Clamp((Value - G.Min) / FMath::Max(G.Max - G.Min, 1e-3f), 0.f, 1.f);
 		return G.A0 + T * (G.A1 - G.A0);
 	};
+	const float Clock = FMath::Fmod(AFlightDayNight::Hour, 12.f);
 	for (const FCockpitGauge& G : CockpitGauges)
 	{
 		const FString N = G.Name;
 		if (!GaugeParts.IsValidIndex(Part)) break;
 		UStaticMeshComponent* P = GaugeParts[Part++];
-		float Deg = 0.f;
+		float Deg = 0.f, Deg2 = 0.f;
 		if (G.Kind == 1)
 		{
-			// attitude: the horizon disc rolls with the aircraft and moves with the pitch
-			P->SetRelativeRotation(FRotator(0.f, 0.f, Roll));
-			P->SetRelativeLocation(FVector(G.X - 0.2f, G.Y, G.Z - FMath::Clamp(Pitch, -25.f, 25.f) / 60.f * G.R));
+			// Attitude: the horizon stays level while the aircraft banks around it, so it turns the other way. Nose up: the front of
+			// the ball goes down and more sky shows (the picture on it is made for that, a free ball would show the opposite).
+			P->SetRelativeRotation(FRotator(0.f, 0.f, -Roll).Quaternion() * FRotator(FMath::Clamp(Pitch, -60.f, 60.f), 0.f, 0.f).Quaternion());
 			continue;
 		}
 		if (G.Kind == 2)
 		{
-			P->SetRelativeRotation(FRotator(0.f, 0.f, Heading));
+			P->SetRelativeRotation(FRotator(0.f, 0.f, -Heading));   // heading card: the flown heading comes to the top
 			continue;
 		}
 		if (N == TEXT("asi")) Deg = Needle(Kt, G);
-		else if (N == TEXT("alt")) Deg = FMath::Fmod(AltFt, 1000.f) / 1000.f * 360.f;
+		else if (N == TEXT("alt")) { Deg = FMath::Fmod(AltFt, 1000.f) / 1000.f * 360.f; Deg2 = FMath::Fmod(AltFt, 10000.f) / 10000.f * 360.f; }
 		else if (N == TEXT("vsi")) Deg = Needle(Fpm, G);
 		else if (N == TEXT("rpm")) Deg = Needle(Model.EngineRpm, G);
 		else if (N == TEXT("tc")) Deg = Needle(TurnRate, G);
 		else if (N == TEXT("flaps")) Deg = Needle(Model.FlapsActual * 30.f, G);
-		else if (N == TEXT("fuel_l") || N == TEXT("fuel_r")) Deg = Needle(0.82f, G);
+		else if (N == TEXT("fuel_l")) Deg = Needle(0.82f, G);
+		else if (N == TEXT("fuel_r")) Deg = Needle(0.78f, G);
 		else if (N == TEXT("oil_t")) Deg = Needle(0.25f + 0.4f * FMath::Clamp(ClockTime / 300.f, 0.f, 1.f), G);
 		else if (N == TEXT("oil_p")) Deg = Needle(FMath::Clamp(Model.EngineRpm / 2400.f, 0.f, 1.f) * 0.7f, G);
-		else if (N == TEXT("clock")) Deg = FMath::Fmod(ClockTime / 60.f, 60.f) * 6.f;
-		// clockwise as seen by the pilot = negative roll about +X
+		else if (N == TEXT("clock")) { Deg = FMath::Frac(Clock) * 360.f; Deg2 = Clock * 30.f; }
+		// clockwise as seen by the pilot = positive roll about +X
 		P->SetRelativeRotation(FRotator(0.f, 0.f, Deg));
-		if (N == TEXT("alt") && GaugeParts.IsValidIndex(Part))
-		{
-			GaugeParts[Part++]->SetRelativeRotation(FRotator(0.f, 0.f, FMath::Fmod(AltFt, 10000.f) / 10000.f * 360.f));
-		}
+		if (GaugeHands(G.Name) == 2 && GaugeParts.IsValidIndex(Part)) GaugeParts[Part++]->SetRelativeRotation(FRotator(0.f, 0.f, Deg2));
 	}
+	CompassCard->SetRelativeRotation(FRotator(0.f, -Heading, 0.f));   // stays with the earth
+	Pilot->SetVisibility(!InCockpitView());
 	// yokes: pull = towards the pilot, turn = rotate
 	const float Pull = FMath::Clamp(Model.Controls.Elevator, -1.f, 1.f) * 7.f;
 	for (UStaticMeshComponent* Yk : { YokeL.Get(), YokeR.Get() })
@@ -1315,6 +1343,7 @@ void ACessnaPawn::AnimateParts(float Dt)
 		Toy->Animate(Dt, Model, CameraMode == EFlightCamera::Cockpit);
 		const FVector W = Model.Attitude.RotateVector(Model.Omega);
 		Toy->UpdateDamage(Dt, Model.Damage, NedToUe(Model.VelWorld()), FVector(-W.X, -W.Y, W.Z), [this](const FVector& Ned) { return QueryGround(Ned); });
+		Toy->Surround(Dt, float(Model.VelBody.Size()), [this](const FVector& Ned) { return QueryGround(Ned); });
 		return;
 	}
 	AnimateCockpit(Dt);
@@ -1338,9 +1367,10 @@ void ACessnaPawn::AnimateParts(float Dt)
 	// Above ~1200 rpm a stroboscopic blade looks wrong: show the blurred disc instead.
 	if (PropDisc->GetStaticMesh())
 	{
-		// from the cockpit the disc read as a bright half circle in the windscreen (graphics R7): hide it there
-		const bool bCockpitView = CameraMode == EFlightCamera::Cockpit || (Shots.IsValidIndex(ShotIndex) && Shots[ShotIndex].Name.Contains(TEXT("cockpit")));
-		PropDisc->SetVisibility(bFast && !bCockpitView);
+		// the picture of the two blurred blades turns slowly, as the shutter of a camera makes it look; from the seat it is left out
+		PropDisc->SetVisibility(bFast && !InCockpitView());
+		PropDiscAngle = FMath::Fmod(PropDiscAngle + 75.f * Dt, 360.f);
+		RotatePart(PropDisc, PropellerAxis, PropDiscAngle);
 		Propeller->SetVisibility(!bFast && Prop == Propeller);
 		if (Prop != Propeller) Prop->SetVisibility(!bFast);
 	}
@@ -1365,13 +1395,26 @@ void ACessnaPawn::PlaceShot(const FShot& S)
 			Model.IasMs = 180.f;
 			Model.VelBody = FVector(180.0, 0.0, 12.6);   // the head-up display shows where it goes
 			Model.EngineRpm = 96.f;
+			Model.Controls.Throttle = 0.9f;
 			Model.Spool = 0.9f;
 			Model.Afterburner = S.Name.Contains(TEXT("_ab")) ? 1.f : 0.f;
 			Model.GearActual = S.Name.Contains(TEXT("_gear")) ? 1.f : 0.f;
 			Model.AirbrakeActual = S.Name.Contains(TEXT("_brake")) ? 1.f : 0.f;
 		}
+		if (!Model.bJet && !Model.IsJeep() && !Model.IsToy() && !Model.IsWalker())
+		{
+			// nothing flies in the pictures: the instruments get what fits the attitude, a steady climb at 74 kt or level flight at 97 kt
+			const bool bClimb = S.PlanePitch > 4.f;
+			Model.IasMs = bClimb ? 38.f : 50.f;
+			VerticalSpeedMs = bClimb ? Model.IasMs * FMath::Sin(FMath::DegreesToRadians(FMath::Max(S.PlanePitch - 6.5f, 0.5f))) : Model.IasMs * FMath::Sin(FMath::DegreesToRadians(S.PlanePitch));
+			Model.VelBody = FVector(Model.IasMs, 0.0, 0.0);
+			Model.Omega.Z = 9.81 * FMath::Tan(FMath::DegreesToRadians(S.PlaneBank)) / Model.IasMs;
+			GpsTimer = 0.f;
+		}
 		PlaceShotVehicle(S);
-		SyncTransform();
+		SyncTransform(true);
+		// the picture before must not shine through: the temporal filters start again
+		if (APlayerCameraManager* Cam = UGameplayStatics::GetPlayerCameraManager(this, 0)) Cam->SetGameCameraCutThisFrame();
 		SetActorHiddenInGame(false);
 	}
 	else
@@ -1492,7 +1535,7 @@ void ACessnaPawn::CalcCamera(float DeltaTime, FMinimalViewInfo& Out)
 			break;
 		}
 		Out.Location = T.TransformPosition(PilotEye());
-		const FQuat Look = FRotator(-LookPitch - (Model.IsToy() ? 3.f : Model.bJet ? 9.f : CockpitTilt), LookYaw, 0).Quaternion();   // jet: displays in sight
+		const FQuat Look = FRotator(-LookPitch - (Model.IsToy() ? 7.f : Model.bJet ? 9.f : CockpitTilt), LookYaw, 0).Quaternion();   // jet: displays in sight
 		Out.Rotation = (T.GetRotation() * Look).Rotator();
 		Out.FOV = CockpitFov;
 		if (Model.IsToy()) { Out.FOV = 90.f; Out.PerspectiveNearClipPlane = 1.f; }
