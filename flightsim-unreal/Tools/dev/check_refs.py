@@ -34,11 +34,11 @@ def main():
                         name = m.decode()
                         if name.lower() in lower:
                             seeds.setdefault(name, n)
-                        else:       # a name put together at run time, or a folder: everything below it counts
+                        else:       # a name put together at run time: everything that begins like it counts, but not all of /Game/Flight/
                             folders.add((name.lower(), n))
     for k in files:
         for f, n in folders:
-            if f.count("/") >= 3 and k.lower().startswith(f):
+            if f.count("/") >= 4 and k.lower().startswith(f):
                 seeds.setdefault(k, n)
 
     names = sorted(lower)
