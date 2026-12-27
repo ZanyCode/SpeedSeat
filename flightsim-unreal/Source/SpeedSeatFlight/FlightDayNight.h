@@ -46,6 +46,9 @@ private:
 	TWeakObjectPtr<class UExponentialHeightFogComponent> Haze;
 	TWeakObjectPtr<class USkyAtmosphereComponent> Air;
 	FLinearColor AirTint = FLinearColor::White;
+	float MieBase = 0.003996f;
+	TArray<TWeakObjectPtr<class UStaticMeshComponent>> HighClouds;
 	UPROPERTY() TObjectPtr<UMaterialParameterCollection> Mpc;
 	void Apply();
+	void SetUpSky();
 };

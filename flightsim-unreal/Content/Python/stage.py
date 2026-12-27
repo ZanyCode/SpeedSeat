@@ -128,8 +128,8 @@ def hour(h):
     """the sun as AFlightDayNight sets it (FlightDayNight.cpp), day and dusk only"""
     if "Sun" not in _LIGHT:
         return
-    day = (h - 12.25) / 12.25 * math.pi
-    elev = 90 - math.degrees(math.acos(max(-1, min(1, 0.94 * math.cos(day) - 0.05))))
+    day = (h - 12.0545) / 12.0 * math.pi
+    elev = 90 - math.degrees(math.acos(max(-1, min(1, 0.94 * math.cos(day) + 0.0266))))
     az = 180 + math.degrees(math.atan2(math.sin(day), 0.35 * math.cos(day) + 0.1))
     _LIGHT["Sun"].set_actor_rotation(unreal.Rotator(roll=0, pitch=-elev, yaw=az + 180), False)
     c = _LIGHT["Sun"].light_component

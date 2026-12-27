@@ -7,6 +7,7 @@
 #include "Components/SkyAtmosphereComponent.h"
 #include "Components/SkyLightComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Components/VolumetricCloudComponent.h"
 #include "Engine/DirectionalLight.h"
 #include "Engine/ExponentialHeightFog.h"
 #include "Engine/PostProcessVolume.h"
@@ -15,6 +16,7 @@
 #include "FlightAudio.h"
 #include "HAL/IConsoleManager.h"
 #include "Kismet/KismetMaterialLibrary.h"
+#include "Materials/MaterialInterface.h"
 #include "Materials/MaterialParameterCollection.h"
 #include "Misc/CommandLine.h"
 #include "Misc/ConfigCacheIni.h"
@@ -33,16 +35,23 @@ namespace
 
 	/** The light by height of the sun (degrees). Everything between two rows is blended. This table is the look of the
 	    day: other areas check their colours at Elev >= 20 (exposure EV100 1.4 .. 4.6, sun 10 lux, sky light 1). */
-	enum ELightColumn { Elev, SkyLight, SkyR, SkyG, SkyB, EvMin, EvMax, Bias, MoonLux, Lamps, Saturation, Contrast, GainR, GainG, GainB, Fog, NumColumns };
+	enum ELightColumn { Elev, SkyLight, SkyR, SkyG, SkyB, EvMin, EvMax, Bias, MoonLux, Lamps, Saturation, Contrast, GainR, GainG, GainB, Mist,
+		Ozone, AirR, AirG, AirB, Mie, AirDepth, NumColumns };
+	// Mist = density of the ground mist. Ozone: 0 = the engine's colour of ozone, which takes only green out of the light and makes
+	// the twilight purple, 1 = the real one (orange and green), which leaves the blue of dusk. Air = brightness of the sky,
+	// Mie = haze and glow around sun and moon, AirDepth = how fast distance fades into the air.
 	const float LightRowsDefault[][NumColumns] = {
-		//  Elev  Sky   sky colour          EvMin EvMax Bias  Moon  Lamps  Sat   Contr gain                 Fog
-		{ -90.f, 5.00f, 0.66f, 0.76f, 1.12f, 1.00f, 1.60f, 0.60f, 0.45f, 0.40f, 0.84f, 1.00f, 0.94f, 0.97f, 1.17f, 0.00f },
-		{ -12.f, 5.00f, 0.68f, 0.78f, 1.12f, 1.00f, 1.60f, 0.60f, 0.45f, 0.40f, 0.86f, 1.00f, 0.95f, 0.96f, 1.16f, 0.00f },
-		{  -6.f, 4.00f, 0.95f, 0.90f, 1.08f, 1.00f, 2.00f, 0.70f, 0.30f, 0.40f, 0.72f, 1.00f, 0.94f, 1.00f, 1.09f, 0.00f },
-		{  -2.f, 3.00f, 1.18f, 0.91f, 0.90f, 1.00f, 3.00f, 0.60f, 0.00f, 0.45f, 0.72f, 1.00f, 1.01f, 0.99f, 1.01f, 0.00f },
-		{   3.f, 2.00f, 1.15f, 0.95f, 0.85f, 1.00f, 4.00f, 0.60f, 0.00f, 0.50f, 1.02f, 1.02f, 1.03f, 0.99f, 0.95f, 0.00f },
-		{  20.f, 1.00f, 1.00f, 1.00f, 1.00f, 1.40f, 4.60f, 0.60f, 0.00f, 0.60f, 1.08f, 1.05f, 1.00f, 1.00f, 1.00f, 0.00f },
-		{  90.f, 1.00f, 1.00f, 1.00f, 1.00f, 1.40f, 4.60f, 0.60f, 0.00f, 0.60f, 1.08f, 1.05f, 1.00f, 1.00f, 1.00f, 0.00f } };
+		//  Elev  Sky   sky colour          EvMin EvMax Bias  Moon  Lamps  Sat   Contr gain                 Mist   Ozone air                  Mie   Depth
+		{ -90.f, 9.00f, 0.62f, 0.82f, 1.30f, 1.00f, 1.60f, 0.60f, 0.32f, 0.40f, 0.86f, 1.02f, 0.98f, 0.99f, 1.05f, 0.000f, 1.0f, 0.56f, 0.50f, 0.35f, 2.5f, 2.0f },
+		{ -12.f, 9.00f, 0.62f, 0.82f, 1.30f, 1.00f, 1.60f, 0.60f, 0.32f, 0.40f, 0.86f, 1.02f, 0.98f, 0.99f, 1.05f, 0.000f, 1.0f, 0.56f, 0.50f, 0.35f, 2.5f, 2.0f },
+		{  -9.f, 2.50f, 0.62f, 0.84f, 1.35f, 1.00f, 1.80f, 0.60f, 0.25f, 0.40f, 0.90f, 1.01f, 0.98f, 1.00f, 1.04f, 0.000f, 1.0f, 0.85f, 0.80f, 0.70f, 1.6f, 2.0f },
+		{  -6.f, 0.90f, 0.62f, 0.86f, 1.40f, 1.00f, 2.00f, 0.60f, 0.15f, 0.40f, 0.95f, 1.00f, 1.00f, 1.00f, 1.02f, 0.000f, 1.0f, 1.00f, 1.00f, 1.00f, 1.0f, 2.0f },
+		{  -2.f, 1.00f, 0.80f, 0.92f, 1.20f, 1.00f, 3.00f, 0.60f, 0.00f, 0.45f, 0.98f, 1.00f, 1.00f, 1.00f, 1.00f, 0.000f, 1.0f, 1.00f, 1.00f, 1.00f, 1.0f, 2.0f },
+		{   3.f, 2.00f, 1.15f, 0.95f, 0.85f, 1.00f, 4.00f, 0.60f, 0.00f, 0.50f, 1.02f, 1.02f, 1.03f, 0.99f, 0.95f, 0.010f, 0.3f, 1.00f, 1.00f, 1.00f, 1.0f, 2.0f },
+		{   6.f, 1.60f, 0.92f, 0.98f, 1.12f, 1.00f, 4.20f, 0.85f, 0.00f, 0.50f, 0.98f, 1.03f, 1.02f, 1.00f, 0.98f, 0.040f, 0.4f, 1.00f, 1.00f, 1.00f, 1.0f, 2.2f },
+		{  12.f, 1.20f, 1.00f, 1.00f, 1.00f, 1.20f, 4.40f, 0.70f, 0.00f, 0.55f, 1.04f, 1.05f, 1.01f, 1.00f, 0.99f, 0.006f, 0.1f, 1.00f, 1.00f, 1.00f, 1.0f, 2.8f },
+		{  20.f, 1.00f, 1.00f, 1.00f, 1.00f, 1.40f, 4.60f, 0.60f, 0.00f, 0.60f, 1.08f, 1.05f, 1.00f, 1.00f, 1.00f, 0.000f, 0.0f, 1.00f, 1.00f, 1.00f, 1.0f, 3.4f },
+		{  90.f, 1.00f, 1.00f, 1.00f, 1.00f, 1.40f, 4.60f, 0.60f, 0.00f, 0.60f, 1.08f, 1.05f, 1.00f, 1.00f, 1.00f, 0.000f, 0.0f, 1.00f, 1.00f, 1.00f, 1.0f, 3.4f } };
 
 	/** -lighttable=<file> (same columns, '#' = comment) replaces the table, to try values without compiling. */
 	const TArray<TArray<float>>& LightRows()
@@ -127,6 +136,7 @@ void AFlightDayNight::BeginPlay()
 		{
 			Air = At;
 			AirTint = At->SkyLuminanceFactor;
+			MieBase = At->MieScatteringScale;
 		}
 		if (AExponentialHeightFog* F = Cast<AExponentialHeightFog>(A)) Haze = F->GetComponent();
 		if (ASkyLight* Sl = Cast<ASkyLight>(A))
@@ -164,8 +174,71 @@ void AFlightDayNight::BeginPlay()
 			NightLightBase.Add(Lc ? Lc->Intensity : 0.f);
 		}
 	}
+	SetUpSky();
 	Mpc = LoadObject<UMaterialParameterCollection>(nullptr, TEXT("/Game/Flight/MPC_Flight.MPC_Flight"), nullptr, LOAD_NoWarn | LOAD_Quiet);
 	Apply();
+}
+
+/** The sky's materials have fixed names (build_level.py, sky_instance), so a map that was built before a change shows them too. */
+void AFlightDayNight::SetUpSky()
+{
+	auto Material = [](const TCHAR* Name)
+	{
+		return LoadObject<UMaterialInterface>(nullptr, *FString::Printf(TEXT("/Game/Flight/Sky/%s.%s"), Name, Name), nullptr, LOAD_NoWarn | LOAD_Quiet);
+	};
+	UMaterialInterface *Volume = Material(TEXT("MI_Clouds")), *Shadow = Material(TEXT("MI_CloudShadow")), *Low = Material(TEXT("MI_LowClouds")),
+		*High = Material(TEXT("MI_HighClouds")), *Star = Material(TEXT("MI_Stars"));
+	for (TActorIterator<AActor> It(GetWorld()); It; ++It)
+	{
+		if (UVolumetricCloudComponent* C = It->FindComponentByClass<UVolumetricCloudComponent>())
+		{
+			if (Volume) C->SetMaterial(Volume);
+			C->SetShadowTracingDistance(1.5f);        // km: the ten steps of the shadow stay within one cloud
+			C->SetViewSampleCountScale(4.2f);         // the preset limits it, r.VolumetricCloud.ViewRaySampleMaxCount
+		}
+	}
+	if (Shadow && Sun.IsValid()) Sun->SetLightFunctionMaterial(Shadow);
+	for (const TWeakObjectPtr<AActor>& A : Stars)
+	{
+		A->ForEachComponent<UPrimitiveComponent>(false, [Star](UPrimitiveComponent* P)
+		{
+			if (Star) P->SetMaterial(0, Star);
+			P->SetTranslucentSortPriority(-200);      // behind the painted clouds of Niedrig
+		});
+	}
+	for (const TWeakObjectPtr<AActor>& A : LowClouds)
+	{
+		UStaticMeshComponent* Dome = A->FindComponentByClass<UStaticMeshComponent>();
+		if (!Dome) continue;
+		if (Low) Dome->SetMaterial(0, Low);
+		if (!High) continue;
+		// the thin high clouds of the other presets: the same dome with another material
+		UStaticMeshComponent* D = NewObject<UStaticMeshComponent>(A.Get());
+		D->SetStaticMesh(Dome->GetStaticMesh());
+		D->SetMaterial(0, High);
+		D->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		D->SetCastShadow(false);
+		D->bVisibleInReflectionCaptures = false;
+		D->SetTranslucentSortPriority(-150);
+		D->SetWorldTransform(Dome->GetComponentTransform());
+		D->SetHiddenInGame(false);
+		D->RegisterComponent();
+		HighClouds.Add(D);
+	}
+	if (!Haze.IsValid())
+	{
+		// mist in the low ground in the morning, coloured by the atmosphere (its own colour is black)
+		AExponentialHeightFog* F = GetWorld()->SpawnActor<AExponentialHeightFog>(FVector(0.f, 0.f, 400.f), FRotator::ZeroRotator);
+		if (F && F->GetComponent())
+		{
+			Haze = F->GetComponent();
+			Haze->SetFogHeightFalloff(0.7f);
+			Haze->SetFogInscatteringColor(FLinearColor::Black);
+			Haze->SetStartDistance(3000.f);
+			Haze->SetFogCutoffDistance(2000000.f);    // not over the sky
+			Haze->SetFogMaxOpacity(0.85f);
+		}
+	}
 }
 
 void AFlightDayNight::Tick(float DeltaSeconds)
@@ -180,9 +253,9 @@ void AFlightDayNight::Tick(float DeltaSeconds)
 
 void AFlightDayNight::Apply()
 {
-	// Sun: rises in the east at 6:15, culminates in the south at ~70 deg, sets in the west at 18:30.
-	const float DayAngle = (Hour - 12.25f) / 12.25f * PI;          // 0 at noon
-	const float SunElev = 90.f - FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(0.94f * FMath::Cos(DayAngle) - 0.05f, -1.f, 1.f)));
+	// Sun: rises in the east at 5:55, culminates in the south at 75 deg, sets in the west at 18:10 (Content/Python/stage.py has the same).
+	const float DayAngle = (Hour - 12.0545f) / 12.f * PI;          // 0 at noon
+	const float SunElev = 90.f - FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(0.94f * FMath::Cos(DayAngle) + 0.0266f, -1.f, 1.f)));
 	const float SunAz = 180.f + FMath::RadiansToDegrees(FMath::Atan2(FMath::Sin(DayAngle), 0.35f * FMath::Cos(DayAngle) + 0.1f)); // from north, clockwise
 	// Twilight: the sky stays bright until the sun is well below the horizon (about 6 deg civil, 12 deg nautical)
 	NightFactor = 1.f - FMath::SmoothStep(-16.f, -6.f, SunElev);
@@ -201,7 +274,7 @@ void AFlightDayNight::Apply()
 		// Below the horizon it only lights the sky. The boost makes up for the lower limit of the auto exposure (needed
 		// for dark nights), which otherwise turned the twilight darker than the night.
 		// Exponential, like real twilight fades: a smooth step made 18:18 brighter than 18:09.
-		const float Twilight = FMath::Min(FMath::Exp(0.5f * FMath::Max(0.f, 1.f - SunElev)), 30.f);
+		const float Twilight = FMath::Min(FMath::Exp(0.62f * FMath::Max(0.f, 1.f - SunElev)), 50.f);
 		S->SetIntensity(10.f * Twilight * FMath::SmoothStep(-18.f, -9.f, SunElev));
 		S->SetUseTemperature(true);
 		S->SetTemperature(FMath::Lerp(5800.f, 6300.f, FMath::SmoothStep(5.f, 25.f, SunElev)));
@@ -262,11 +335,16 @@ void AFlightDayNight::Apply()
 	{
 		// clean blue by day, the plain colours of the atmosphere at sunset
 		At->SetSkyLuminanceFactor(FMath::Lerp(FLinearColor::White, AirTint, FMath::SmoothStep(4.f, 20.f, SunElev)));
+		At->SetSkyAndAerialPerspectiveLuminanceFactor(FLinearColor(Light[AirR], Light[AirG], Light[AirB]));
+		At->SetOtherAbsorption(FMath::Lerp(FLinearColor(0.345561f, 1.f, 0.045189f), FLinearColor(1.4f, 0.9f, 0.06f), Light[Ozone]));
+		At->SetMieScatteringScale(MieBase * Light[Mie]);
+		At->SetAerialPespectiveViewDistanceScale(Light[AirDepth]);
 	}
 	if (UExponentialHeightFogComponent* F = Haze.Get())
 	{
-		F->SetFogDensity(Light[Fog]);
-		F->SetVisibility(Light[Fog] > 0.0001f);
+		const float M = SunAz < 180.f ? Light[Mist] : 0.f;       // only in the morning
+		F->SetFogDensity(M);
+		F->SetVisibility(M > 0.0001f);
 	}
 	if (bRecaptureSky && Sky.IsValid())
 	{
@@ -304,6 +382,15 @@ void AFlightDayNight::Apply()
 	const bool bLowClouds = Vc && Vc->GetInt() == 0;
 	for (const TWeakObjectPtr<AActor>& A : LowClouds)
 	{
-		if (A.IsValid() && A->IsHidden() == bLowClouds) A->SetActorHiddenInGame(!bLowClouds);
+		if (!A.IsValid()) continue;
+		if (A->IsHidden()) A->SetActorHiddenInGame(false);
+		if (UStaticMeshComponent* Dome = A->FindComponentByClass<UStaticMeshComponent>())
+		{
+			if (Dome->bHiddenInGame == bLowClouds) Dome->SetHiddenInGame(!bLowClouds);
+		}
+	}
+	for (const TWeakObjectPtr<UStaticMeshComponent>& D : HighClouds)
+	{
+		if (D.IsValid() && D->bHiddenInGame != bLowClouds) D->SetHiddenInGame(bLowClouds);
 	}
 }

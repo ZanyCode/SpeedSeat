@@ -19,3 +19,6 @@ for _a in stage.EAS.get_all_level_actors():        # NOCLOUD=1, NOSHADOW=1: to f
         stage.EAS.destroy_actor(_a)
     elif os.environ.get("NOSHADOW") and _a.get_actor_label() == "Sun":
         _a.light_component.set_editor_property("light_function_material", None)
+for _c in os.environ.get("CVARS", "").split(";"):          # e.g. CVARS=r.VolumetricRenderTarget.Mode=1
+    if _c:
+        stage.console(_c.replace("=", " "))
