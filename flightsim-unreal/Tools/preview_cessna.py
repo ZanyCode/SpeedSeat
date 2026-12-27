@@ -54,7 +54,8 @@ if bpy.data.filepath.endswith("cockpit.blend"):
         dst.objects = [n for n in src.objects if n.endswith("Airframe")]
     for o in dst.objects:
         sc.collection.objects.link(o)
-    bpy.data.objects["SM_Cessna_Pilot"].hide_render = True
+    for o in bpy.data.objects:
+        o.hide_render |= o.name == "SM_Cessna_Pilot"
     cam.data.clip_start = 0.02
 for n in ("PropDisc",):
     if n in bpy.data.objects:
