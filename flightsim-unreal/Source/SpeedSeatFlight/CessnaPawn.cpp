@@ -1362,6 +1362,7 @@ void ACessnaPawn::PlaceShot(const FShot& S)
 			// photo names set the scene: _ab = afterburner, _gear = landing gear down, _brake = airbrake
 			Model.AlphaDeg = 4.f;
 			Model.IasMs = 180.f;
+			Model.VelBody = FVector(180.0, 0.0, 12.6);   // the head-up display shows where it goes
 			Model.EngineRpm = 96.f;
 			Model.Spool = 0.9f;
 			Model.Afterburner = S.Name.Contains(TEXT("_ab")) ? 1.f : 0.f;
