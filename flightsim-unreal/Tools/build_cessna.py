@@ -136,8 +136,8 @@ for k, poly in WIN.items():
     y = (-0.9, 0.9) if k in ("ws", "back") else (0.25, 0.9) if k.endswith("L") else (-0.9, -0.25)
     cut[k] = raw("cut_" + k, prism(poly, *y))
 # cooling air inlets beside the spinner, carburettor air below it
-INLETS = [ellipse(0.276, 0.045, 0.110, 0.092, 48, 3.0), ellipse(-0.276, 0.045, 0.110, 0.092, 48, 3.0)]
-INTAKE = S.rounded([(0.125, -0.225), (0.125, -0.320), (-0.125, -0.320), (-0.125, -0.225)], 0.030)
+INLETS = [ellipse(0.291, 0.026, 0.123, 0.091, 56, 3.4), ellipse(-0.291, 0.026, 0.123, 0.091, 56, 3.4)]
+INTAKE = S.rounded([(0.150, -0.205), (0.150, -0.318), (-0.150, -0.318), (-0.150, -0.205)], 0.030)
 cut["in0"], cut["in1"] = (raw(f"cut_in{i}", prism_x(p, 2.02, 2.6)) for i, p in enumerate(INLETS))
 cut["intake"] = raw("cut_intake", prism_x(INTAKE, 2.08, 2.6))
 # cooling air outlet under the cowling
@@ -215,7 +215,11 @@ for row in openings:
         if c.x > 1.9:                    # rolled lip: stands out of the skin, then turns in
             d_ = [(cen - p) - back * (cen - p).dot(back) for p in r0]
             d_ = [q.normalized() for q in d_]
-            lip = [[p + q * t - back * f for p, q in zip(r0, d_)] for t, f in ((-0.015, -0.002), (-0.011, 0.0025), (-0.005, 0.0055), (0.002, 0.0065), (0.009, 0.0055), (0.014, 0.0), (0.016, -0.010), (0.0165, -0.030))]
+            def lie(p, h):                       # h above the skin, wherever it curves to
+                co, _, _, _ = SKIN_TREE.find_nearest(p)
+                return co + skin_normal(co) * h
+            lip = [[lie(p + q * t, h) for p, q in zip(r0, d_)] for t, h in ((-0.013, -0.0010), (-0.0095, 0.0016), (-0.004, 0.0032), (0.001, 0.0036))]
+            lip += [[p + q * t - back * f for p, q in zip(r0, d_)] for t, f in ((0.0065, 0.0022), (0.0095, -0.0015), (0.0110, -0.010), (0.0115, -0.030))]
             body.rings(lip, LIVERY, (0.95, 0.95, 0.95), lambda p: S.uv("white", 0.5, 0.5))
             r1 = lip[-1]
             x_ = min(p.x for p in r1)
@@ -224,7 +228,12 @@ for row in openings:
             r1 = [p + (cen - p) * 0.05 + back * 0.012 for p in r0]
             r2 = [cen + (p - cen) * 0.90 + back * depth for p in r0]
             body.rings([r0, r1], LIVERY, (0.75, 0.75, 0.75), lambda p: S.uv("white", 0.5, 0.5))
-        body.rings([r1, r2], PARTS, DARK)
+        if c.x > 1.9:                    # moulded duct, light in front, dark behind the cylinders
+            rm = [[p.lerp(q, t) for p, q in zip(r1, r2)] for t in (0.0, 0.18, 0.45, 1.0)]
+            for (a, b), g_ in zip(zip(rm, rm[1:]), (0.30, 0.13, 0.035)):
+                body.rings([a, b], PARTS, (g_, g_, g_))
+        else:
+            body.rings([r1, r2], PARTS, DARK)
         body.face([body.bm.verts.new(p) for p in r2], PARTS, BLACK)
         continue
     # black rubber seal on the outside, painted frame, then the reveal that reaches through to the cabin lining
@@ -253,24 +262,40 @@ bm.free()
 # ------------------------------------------------------------------ nose details ---
 # engine behind the inlets: baffle and cylinder fins catch a little light
 for sy in (1, -1):
-    for k in range(11):              # fins of the front cylinder, its head outside with the rocker cover, push rod tubes
-        body.box((2.115, sy * (0.185 + k * 0.0125) - 0.0022, -0.030), (2.185, sy * (0.185 + k * 0.0125) + 0.0022, 0.120), PARTS, (0.34, 0.34, 0.35), bevel=0.0)
-    body.box((2.12, sy * 0.3475 - 0.025, -0.02), (2.19, sy * 0.3475 + 0.025, 0.11), PARTS, (0.16, 0.17, 0.18), bevel=0.012)
-    body.tube([(2.195, sy * 0.17, 0.000), (2.195, sy * 0.33, -0.012)], 0.009, METAL, n=8)
-    body.tube([(2.200, sy * 0.18, 0.090), (2.205, sy * 0.24, 0.102), (2.200, sy * 0.31, 0.080)], 0.005, PARTS, (0.55, 0.10, 0.03), n=6)       # ignition lead
+    # front cylinder: turned fins on the barrel, square ones on the head, rocker cover with screws, push rod tubes, plug and lead
+    o_ = (2.125, sy * 0.180, 0.030)
+    body.lathe([(0.0, 0.050), (0.170, 0.050)], o_, (0, sy, 0), PARTS, (0.10, 0.10, 0.105), n=20)
+    for k in range(9):
+        a_, r_ = 0.004 + k * 0.0105, 0.066 if k < 8 else 0.071
+        body.lathe([(a_, 0.050), (a_, r_), (a_ + 0.0032, r_), (a_ + 0.0032, 0.050)], o_, (0, sy, 0), PARTS, (0.42, 0.42, 0.43), n=20)
+    for k in range(5):
+        y_ = sy * (0.284 + k * 0.0115)
+        body.box((2.060, y_ - 0.0020, -0.052), (2.198, y_ + 0.0020, 0.104), PARTS, (0.46, 0.46, 0.47), bevel=0.0)
+    body.box((2.075, sy * 0.366 - 0.022, -0.030), (2.196, sy * 0.366 + 0.022, 0.090), PARTS, (0.20, 0.215, 0.235), bevel=0.012)
+    for z_ in (-0.018, 0.078):
+        body.lathe([(0.0, 0.006), (0.004, 0.006), (0.004, 0.0)], (2.196, sy * 0.366, z_), (1, 0, 0), METAL, n=8)
+    for z_ in (-0.040, -0.052):
+        body.tube([(2.190, sy * 0.17, z_ + 0.008), (2.196, sy * 0.35, z_ + 0.014)], 0.0075, METAL, n=8)
+    body.lathe([(0.0, 0.010), (0.020, 0.010), (0.022, 0.006), (0.036, 0.006)], (2.180, sy * 0.262, 0.075), (0.8, 0, 0.6), METAL, n=8)
+    body.tube([(2.205, sy * 0.262, 0.094), (2.212, sy * 0.235, 0.103), (2.205, sy * 0.19, 0.096), (2.170, sy * 0.172, 0.080)], 0.0050, PARTS, (0.62, 0.12, 0.03), n=6)       # ignition lead
+    # baffle plates beside the cylinder with their rubber edge
+    body.box((2.085, sy * 0.176 - 0.0015, -0.055), (2.215, sy * 0.176 + 0.0015, 0.118), PARTS, (0.52, 0.53, 0.52), bevel=0.0)
+    body.tube([(2.085, sy * 0.178, 0.104), (2.216, sy * 0.178, 0.100)], 0.006, PARTS, RUBBER, n=6)
 # landing light and air filter behind the lower opening
-body.box((2.150, -0.125, -0.320), (2.156, 0.018, -0.225), PARTS, (0.30, 0.22, 0.09))
-for k in range(9):
-    body.box((2.156, -0.118 + k * 0.015, -0.320), (2.160, -0.115 + k * 0.015, -0.225), METAL)
+body.box((2.180, -0.145, -0.320), (2.186, 0.010, -0.203), PARTS, (0.42, 0.29, 0.10))
+for k in range(10):
+    body.box((2.186, -0.142 + k * 0.0158, -0.320), (2.190, -0.139 + k * 0.0158, -0.203), METAL)
+for k in range(3):
+    body.box((2.186, -0.145, -0.292 + k * 0.030), (2.189, 0.010, -0.289 + k * 0.030), METAL)
 body.lathe([(0.055, 0.041), (0.060, 0.045), (0.050, 0.047)], (2.17, 0.070, -0.272), (1, 0, 0), PARTS, DARK, n=28)
 body.lathe([(0.020, 0.006), (0.024, 0.018), (0.036, 0.031), (0.054, 0.041)], (2.17, 0.070, -0.272), (1, 0, 0), METAL, n=28)
 body.lathe([(0.055, 0.041), (0.062, 0.022), (0.064, 0.0)], (2.17, 0.070, -0.272), (1, 0, 0), GLASS, n=28)
 body.lathe([(0.022, 0.008), (0.040, 0.007), (0.042, 0.0)], (2.17, 0.070, -0.272), (1, 0, 0), NAVWHITE, n=12)
 # the dark gap between spinner and cowling: hole around the shaft
-body.lathe([(0.0015, 0.172), (0.0030, 0.166), (0.0030, 0.0)], (2.2872, 0, 0), (1, 0, 0), PARTS, (0.006, 0.006, 0.006), n=40)
+body.lathe([(0.0015, 0.163), (0.0030, 0.158), (0.0030, 0.0)], (2.2872, 0, 0), (1, 0, 0), PARTS, (0.006, 0.006, 0.006), n=40)
 # quarter turn fasteners along the split of the cowling and at the firewall
 for sy in (1, -1):
-    spots = [(x_, 0.0) for x_ in (2.10, 1.98, 1.86, 1.74, 1.62, 1.50, 1.38)] + [(1.335, z_) for z_ in (0.42, 0.30, 0.17, -0.14, -0.27, -0.40)]
+    spots = [(x_, -0.045) for x_ in (2.10, 1.98, 1.86, 1.74, 1.62, 1.50, 1.38)] + [(1.335, z_) for z_ in (0.42, 0.30, 0.17, -0.14, -0.27, -0.40)]
     for x_, z_ in spots:
         p = Vector((x_, sy * S.half_width(x_, z_), z_))
         no = skin_normal(p)
@@ -279,6 +304,33 @@ for sy in (1, -1):
         w = no.cross(u)
         q = [p + no * 0.0016 + u * a_ + w * b_ for a_, b_ in ((-0.0055, -0.0009), (0.0055, -0.0009), (0.0055, 0.0009), (-0.0055, 0.0009))]
         body.face([body.bm.verts.new(v) for v in q], PARTS, BLACK, None, False)
+# joints of the cowling: folded edges on both sides of a dark gap, all in thin relief so that they throw a shadow
+
+
+def joint(pts, half=0.0016, wide=0.0125, high=0.0029):
+    rows = []
+    for i, p in enumerate(pts):
+        no = skin_normal(p)
+        e = (pts[min(i + 1, len(pts) - 1)] - pts[max(i - 1, 0)]).normalized()
+        q = no.cross(e).normalized()
+        rows.append([p + q * a + no * h for a, h in ((-wide, -0.0008), (-wide + 0.0035, high), (-half - 0.0008, high), (-half, 0.0011), (half, 0.0011), (half + 0.0008, high), (wide - 0.0035, high), (wide, -0.0008))])
+    for a, b in zip(rows, rows[1:]):
+        for k in range(7):
+            mid = (a[k] + a[k + 1] + b[k] + b[k + 1]) / 4
+            no = skin_normal(mid)
+            vs = [body.bm.verts.new(v) for v in (a[k], a[k + 1], b[k + 1], b[k])]
+            if (vs[1].co - vs[0].co).cross(vs[3].co - vs[0].co).dot(no) < 0:
+                vs.reverse()
+            if k == 3:
+                body.face(vs, PARTS, BLACK, None, False)
+            else:
+                body.face(vs, LIVERY, uvfn=S.fuselage_uv(mid, no), smooth=False)
+
+
+for sy in (1, -1):
+    joint([Vector((x_, sy * S.half_width(x_, -0.075), -0.075)) for x_ in [2.128 - 0.0552 * k for k in range(16)]])
+for x_ in (2.135, 1.298):
+    joint([Vector((x_, y_, z_)) for y_, z_ in S.ring(x_, 64)] + [Vector((x_, *S.ring(x_, 64)[0]))])
 # spinner with back plate; the blades turn in its cut-outs (they are part of the propeller)
 SPIN = [(0.262, 0.0), (0.258, 0.022), (0.245, 0.046), (0.215, 0.078), (0.165, 0.110), (0.105, 0.133), (0.040, 0.147), (-0.020, 0.152), (-0.030, 0.152)]
 sp_uv = lambda p: S.uv("spinner", (math.atan2(p.y, p.z) / (2 * math.pi)) % 1.0, min(max((p.x - S.PROP_X + 0.03) / 0.3, 0), 1))      # noqa: E731
@@ -337,7 +389,7 @@ def lifting(mesh, side, stations, f0, f1, pos, thick, camber, uvtop, uvbot, open
     a, b = vu, vl
     for i in range(len(stations) - 1):
         q = [bm_.verts.new(v.co) for v in (a[i][-1], a[i + 1][-1], b[i + 1][-1], b[i][-1])]
-        mesh.face(q, PARTS if open_back else LIVERY, DARK if open_back else (0.9, 0.9, 0.9), uvfn=None if open_back else uvbot, smooth=False)
+        mesh.face(q, PARTS if open_back else LIVERY, (0.20, 0.20, 0.205) if open_back else (0.9, 0.9, 0.9), uvfn=None if open_back else uvbot, smooth=False)
     return fs
 
 
@@ -414,6 +466,15 @@ for s in (1, -1):
         lifting(c, s, st(ys), HINGE + 0.004, 1.0, wpos, 0.12, 0.02, wing_uv(True), wing_uv(False), nose=HINGE + 0.020,
                 xs_=[HINGE + 0.004, HINGE + 0.006, HINGE + 0.011, HINGE + 0.020, 0.84, 0.92, 1.0])
         parts[pname + nm] = {"hinge": list(hinge), "axis": [0, 1, 0], "mesh": c}
+    # the upper skin ends as a thin lip over the noses of flap and aileron
+    lip = [[], [], []]
+    for y in (0.605, 1.2, 1.9, 2.55, 3.15, 3.8, 4.4, 5.195):
+        le, ch, z = S.wing_station(y)
+        for row_, (f, dz) in zip(lip, ((HINGE - 0.016, 0.0002), (HINGE - 0.010, 0.0036), (HINGE + 0.0075, 0.0034))):
+            row_.append((le - f * ch, s * y, z + S.airfoil(f)[0] * ch + dz))
+    lip.append([(x_, y_, z_ - 0.0030) for x_, y_, z_ in lip[-1]])
+    lip.append([(x_ + 0.030, y_, z_ - 0.0008) for x_, y_, z_ in lip[-1]])
+    body.rings(lip, LIVERY, uvfn=lambda p: S.uv("wingtop", abs(p.y), p.x + 0.045), close=False, flip=s > 0)
     # flap tracks, aileron hinges, mass balance
     for y in (0.95, 1.95, 2.85):
         le, ch, z = S.wing_station(y)
@@ -636,7 +697,7 @@ def pant(mesh, c, k=1.0):
         q = t
         w = 0.112 * (2.9 * (math.sqrt(q) * (1 - q) + 0.10 * q * (1 - q))) * 0.90
         up = 0.245 * min(1.0, 2.9 * (math.sqrt(q) * (1 - q) + 0.12 * q * (1 - q)) * 0.93)
-        dn = 0.185 * min(1.0, 3.3 * (math.sqrt(q) * (1 - q) ** 1.15))
+        dn = min(0.122, 0.185 * min(1.0, 3.3 * (math.sqrt(q) * (1 - q) ** 1.15)))      # cut flat below: the tyre stands out
         zc = -0.015 + 0.085 * q ** 2
         r = []
         for j in range(n):
@@ -647,6 +708,8 @@ def pant(mesh, c, k=1.0):
                       c.z + (zc + math.copysign(abs(sn) ** (2 / e), sn) * max(up if sn > 0 else dn, 0.002)) * k))
         rings.append(r)
     mesh.rings(rings, LIVERY, uvfn=pant_uv(c), caps=(True, True))
+    w = 0.083 * k
+    mesh.box((c.x - 0.185 * k, c.y - w, c.z - 0.1405 * k), (c.x + 0.185 * k, c.y + w, c.z - 0.10 * k), PARTS, BLACK, bevel=0.003)      # dark gap round the tyre
 
 
 def wheel(mesh, c, r, w):

@@ -96,7 +96,7 @@ def material(name):
 MATS = [material(n) for n in SLOTS]
 
 
-DENSITY = {PLA: 5.5, LEA: 3.0, CAR: 2.2, FAB: 2.4}      # texture tiles per metre
+DENSITY = {PLA: 5.5, LEA: 3.0, CAR: 2.2, FAB: 6.0}      # texture tiles per metre
 
 
 def box_uv(n, mat=PLA):
@@ -121,7 +121,7 @@ class Cabin(Mesh):
             uvfn = panel_uv if mat == FACE else box_uv(n, mat)
         return super().face(vs, mat, colour, uvfn, smooth)
 
-    def rbox(self, c, size, r, mat, colour, xf=None, seg=3, puff=0.0):
+    def rbox(self, c, size, r, mat, colour, xf=None, seg=2, puff=0.0):
         """rounded box; puff: how far the faces bulge (cushions)"""
         t = bmesh.new()
         bmesh.ops.create_cube(t, size=1.0)
@@ -223,18 +223,20 @@ for f in bm.faces:
         mt, col = LEA, DOORC
     LIN_FACES.append(c.face([m[v] for v in reversed(f.verts)], mt, col, box_uv(f.normal, mt)))
 bm.free()
-# headliner between the wings, slightly sagging cloth with two seams
+# headliner between the wings, slightly sagging cloth with three sewn seams
 rows = []
-for i in range(23):
-    x = 0.52 - 1.64 * i / 22
+for i in range(25):
+    x = 0.52 - 1.64 * i / 24
     r = []
     for k in range(17):
         t = k / 16 * 2 - 1
         y = S.half_width(x, CEIL, INSET) * 1.01
-        sag = 0.006 * (1 - t * t) + 0.004 * abs(math.sin(math.pi * (i / 22) * 4)) ** 0.4
+        sag = 0.006 * (1 - t * t) + 0.004 * abs(math.sin(math.pi * (i / 24) * 4)) ** 0.4
         r.append((x, t * y, CEIL + 0.004 - 0.008 * abs(t) ** 6 + 0.006 - sag))
     rows.append(r)
 c.rings(rows, FAB, ROOF, close=False, flip=True)
+for i in (6, 12, 18):
+    c.tube([Vector(p) - Vector((0, 0, 0.0008)) for p in rows[i][1:-1]], 0.0032, FAB, tuple(v * 0.72 for v in ROOF), n=5, caps=False)
 c.rings([[(p[0], p[1], 1.02) for p in rows[0]], rows[0]], PLA, LIGHT, close=False, flip=True)
 c.rings([rows[-1], [(p[0], p[1], 1.02) for p in rows[-1]]], PLA, LIGHT, close=False, flip=True)
 
@@ -300,7 +302,7 @@ bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context="VE
 bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=0.001)
 outside = [soft(r, 0.012, 0.030) for r in loops_of(bm)]
 bm.free()
-TRIM, SEAL = (0.36, 0.352, 0.33), (0.016, 0.016, 0.017)
+TRIM, SEAL, VISOR = (0.36, 0.352, 0.33), (0.016, 0.016, 0.017), (0.44, 0.42, 0.375)
 for row in rims:
     fine = soft(row, 0.012, 0.030)
     n = len(fine)
@@ -315,15 +317,28 @@ for row in rims:
         if turn > math.radians(8.0) or (fine[i] - last).length > 0.11:
             keep.append(i)
             turn, last = 0.0, fine[i]
-    near = [min(range(len(out_row)), key=lambda k: (out_row[k] - fine[i]).length_squared) for i in keep]
+
+
+    def onto(p):
+        """nearest point of the outer line with its directions, between its points too: jumps from point to point made the seal wavy"""
+        best = None
+        for k, a in enumerate(out_row):
+            k2 = (k + 1) % len(out_row)
+            d_ = out_row[k2] - a
+            t = min(max((p - a).dot(d_) / max(d_.length_squared, 1e-12), 0.0), 1.0)
+            q = a + d_ * t
+            if best is None or (q - p).length_squared < best[0]:
+                best = ((q - p).length_squared, q, out_fr[k][1].lerp(out_fr[k2][1], t).normalized(), out_fr[k][2].lerp(out_fr[k2][2], t).normalized())
+        return best[1:]
+    near = [onto(fine[i]) for i in keep]
     prof = [(-0.034, -0.006), (-0.034, 0.0055), (-0.0325, 0.0072), (-0.029, 0.0080), (-0.006, 0.0088), (-0.001, 0.0078), (0.0015, 0.0045), (0.002, 0.0)]
     rings = [[fine[i] + fr[i][1] * t + fr[i][2] * d for i in keep] for t, d in prof]
-    seal = [[out_row[k] + out_fr[k][1] * t + out_fr[k][2] * d for k in near] for t, d in ((0.001, 0.016), (0.004, 0.019), (0.012, 0.020), (0.0195, 0.0175), (0.0225, 0.012), (0.0225, 0.0045))]
+    seal = [[p + q * t + w * d for p, q, w in near] for t, d in ((0.001, 0.016), (0.004, 0.019), (0.012, 0.020), (0.0195, 0.0175), (0.0225, 0.012), (0.0225, 0.0045))]
     flip = (rings[0][1] - rings[0][0]).cross(rings[1][0] - rings[0][0]).dot(fr[0][1]) > 0          # the outer edge looks away from the opening
     c.rings(rings, PLA, TRIM, flip=flip)
-    c.rings([rings[-1], seal[0]], PLA, TRIM, flip=flip)
+    c.rings([rings[-1], seal[0]], PLA, SEAL, flip=flip)
     c.rings(seal, PLA, SEAL, flip=flip)
-    # screws, and the joints of the strips
+    # screws
     run, ln = [0.0], 0.0
     for i in range(1, n):
         ln += (fine[i] - fine[i - 1]).length
@@ -333,11 +348,6 @@ for row in rims:
         i = min(range(n), key=lambda j: abs(run[j] - ln * (k + 0.5) / ns))
         o = fine[i] + fr[i][1] * -0.0175 + fr[i][2] * 0.0083
         c.lathe([(0.0, 0.0046), (0.0011, 0.0041), (0.0015, 0.0024), (0.0003, 0.0014), (0.0003, 0.0)], o, fr[i][2], MET, n=10)
-        if k % 3 == 0:
-            i = min(range(n), key=lambda j: abs(run[j] - ln * (k + 0.95) / ns))
-            e, q, w = fr[i]
-            strip = [fine[i] + q * t + w * (d + 0.0004) for t, d in prof[1:]]
-            c.rings([[p_ - e * 0.0007 for p_ in strip], [p_ + e * 0.0007 for p_ in strip]], PLA, BLACK, close=False)
 
 # floor with the tunnel, rubber heel mats
 rows = []
@@ -373,6 +383,10 @@ def pad(s, x0, x1, z0, z1, off, mat, col, nx=10, nz=6, r=0.012, puff=0.004, groo
             rr_.append(wall(x, z, s, -0.004 if edge else q))
         rows.append(rr_)
     c.rings(rows, mat, col, close=False, flip=s * (x1 - x0) < 0)
+    if off == 0.014:                              # welt along the edge of the door panel, or its edge would wander in and out of the wall
+        nx_, nz_ = 14, 8
+        run = [(i / nx_, 0) for i in range(nx_)] + [(1, k / nz_) for k in range(nz_)] + [(1 - i / nx_, 1) for i in range(nx_)] + [(0, 1 - k / nz_) for k in range(nz_ + 1)]
+        c.tube([wall(x0 + (x1 - x0) * u, z0 + (z1 - z0) * v, s, 0.002) for u, v in run], 0.0075, mat, tuple(0.55 * v for v in DOORC), n=6, axis=(0, 1, 0), caps=False)
     if grooves:                                   # piping around the cushion hides where it meets the panel below
         nx_, nz_ = 24, 5
         run = [(i / nx_, 0) for i in range(nx_)] + [(1, k / nz_) for k in range(nz_)] + [(1 - i / nx_, 1) for i in range(nx_)] + [(0, 1 - k / nz_) for k in range(nz_ + 1)]
@@ -410,8 +424,14 @@ for s in (1, -1):
     c.lathe([(0.011, 0.016), (0.030, 0.016), (0.034, 0.013), (0.034, 0.0)], a, (-1, 0, -0.15), PLA, ANTH, n=16)
     c.lathe([(0.034, 0.008), (0.036, 0.0)], a, (-1, 0, -0.15), MET, n=10)
     # sun visor, folded up under the roof
-    c.rbox((0.43, s * 0.235, 0.958), (0.135, 0.33, 0.012), 0.005, LEA, SEAT2, Matrix.Rotation(math.radians(-9), 4, "Y"))
-    c.tube([(0.496, s * 0.425, 0.968), (0.496, s * 0.065, 0.968)], 0.006, PLA, ANTH, n=8)
+    tilt = Matrix.Rotation(math.radians(-3), 4, "Y")
+    o = Vector((0.425, s * 0.235, 0.966))
+    c.rbox(o, (0.150, 0.33, 0.010), 0.0045, LEA, VISOR, tilt)
+    edge_ = [Vector((a, b, -0.0052)) for a, b in S.rounded([(-0.068, -0.158), (0.068, -0.158), (0.068, 0.158), (-0.068, 0.158)], 0.012, 3)]
+    c.tube([o + tilt @ p for p in edge_ + edge_[:1]], 0.0013, FAB, tuple(0.55 * v for v in VISOR), n=4, caps=False)      # stitched hem
+    c.tube([(0.503, s * 0.425, 0.972), (0.503, s * 0.065, 0.972)], 0.005, MET, n=8)
+    for y_ in (0.40, 0.09):
+        c.rbox((0.503, s * y_, 0.976), (0.022, 0.026, 0.014), 0.003, PLA, ANTH)
 # overhead: dome and map lights
 c.rbox((-0.12, 0, 0.975), (0.26, 0.13, 0.030), 0.010, PLA, LIGHT)
 c.rbox((-0.10, 0, 0.958), (0.10, 0.07, 0.006), 0.003, PLA, WHITE)
@@ -505,8 +525,8 @@ for name, y, z, r, kind in dials:
                 f.normal_flip()
     if kind == "static":                       # needles that do not move
         o = Vector((GX - 0.002, y, z))
-        if name == "vac":
-            bars = [(math.radians(3), 0.72, 0.030)]
+        if name in ("vac", "egt", "amp"):
+            bars = [(math.radians({"vac": 3, "egt": 22, "amp": 9}[name]), 0.72, 0.030)]
         else:
             bars = []
             for (w0, l0), ofs in (((0.022, 0.62), 0.10 if name == "vor1" else -0.26), ):
@@ -578,7 +598,7 @@ for s_, y, n in L["switches"]:
         yy, z = y - k * 0.019, L["switch_z"]
         c.rbox((PX - 0.0010, yy, z), (0.0050, 0.0180, 0.0330), 0.0012, PLA, DARK, seg=2)
         col = RED if s_ == "MASTER" else (0.42, 0.41, 0.385) if s_ != "AVIONICS" else (0.62, 0.61, 0.58)
-        on = s_ not in ("FUEL PUMP", "PITOT HT", "TAXI")
+        on = s_ not in ("PUMP", "PITOT", "TAXI")
         rot = Matrix.Rotation(math.radians(9 if on else -9), 4, "Y")
         c.rbox((PX - 0.0050, yy, z), (0.0085, 0.0135, 0.0265), 0.0018, PLA, col, rot, seg=2)
 # circuit breakers
@@ -613,6 +633,14 @@ gy0, gy1, gz0, gz1 = L["glove"]
 c.rbox((PX - 0.0005, (gy0 + gy1) / 2, (gz0 + gz1) / 2), (0.009, gy0 - gy1, gz1 - gz0), 0.006, PLA, (0.040, 0.040, 0.041))
 c.lathe([(0, 0.0125), (0.004, 0.0120), (0.005, 0.0)], (PX - 0.005, (gy0 + gy1) / 2, gz1 - 0.022), (-1, 0, 0), MET, n=20)
 c.rbox((PX - 0.011, (gy0 + gy1) / 2, gz1 - 0.022), (0.004, 0.003, 0.018), 0.001, MET, WHITE)
+# laminated checklist, clipped to the door of the glove box
+cy0, cy1, cz0, cz1 = L["card"]
+quad = [c.bm.verts.new((PX - 0.0062 - 0.0010 * (1 - k), y, z)) for k, (y, z) in enumerate(((cy0, cz0), (cy1, cz0), (cy1, cz1), (cy0, cz1))) for k in (int(z == cz1),)]
+f = c.face(quad, FACE, smooth=False)
+f.normal_update()
+if f.normal.x > 0:
+    f.normal_flip()
+c.rbox((PX - 0.0075, (cy0 + cy1) / 2, cz1 - 0.001), (0.005, 0.030, 0.008), 0.0015, MET, WHITE)
 for y, z in ((-0.202, 0.440), (-0.202, 0.421)):
     c.lathe([(0, 0.0065), (0.003, 0.0062), (0.003, 0.0035), (-0.004, 0.0033)], (PX, y, z), (-1, 0, 0), MET, n=16)
 c.rbox((PX - 0.003, -0.202, 0.281), (0.010, 0.011, 0.022), 0.002, PLA, (0.45, 0.10, 0.02))

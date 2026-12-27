@@ -99,9 +99,26 @@ class R:
             self.paint(m * 0.7, (0.42, 0.42, 0.43))
         else:
             self.hgt += gaussian_filter(m, 0.6) * high
-            self.paint(m * 0.10, (0.5, 0.5, 0.5))
-        self.occ *= 1 - 0.25 * np.clip(gaussian_filter(m, 1.6) * 1.6 - m, 0, 1)
+            self.paint(m * 0.22, (0.42, 0.42, 0.42))
+        self.occ *= 1 - 0.40 * np.clip(gaussian_filter(m, 1.6) * 1.6 - m, 0, 1)
         self.dirt += gaussian_filter(m, 2.0) * 0.30
+
+    def quilt(self, a, la, b, lb, amp, seed):
+        """sheet metal between ribs and spars: every field bulges or sinks a little, is drawn in along the rivets and has its own gloss.
+        a, b: coordinate of every pixel, la, lb: where the ribs and spars are"""
+        rg = np.random.default_rng(seed)
+        la, lb = np.sort(np.asarray(la, np.float32)), np.sort(np.asarray(lb, np.float32))
+        i, k = np.clip(np.searchsorted(la, a) - 1, 0, len(la) - 2), np.clip(np.searchsorted(lb, b) - 1, 0, len(lb) - 2)
+        u = np.clip((a - la[i]) / (la[i + 1] - la[i]), 0, 1)
+        v = np.clip((b - lb[k]) / (lb[k + 1] - lb[k]), 0, 1)
+        n = (len(la), len(lb))
+        size = rg.normal(0, 0.55, n) + np.where(rg.random(n) < 0.5, -0.75, 0.75)
+        skew = rg.uniform(-0.35, 0.35, n)[i, k]
+        self.hgt += amp * size[i, k] * np.sin(np.pi * u) * np.sin(np.pi * np.clip(v + skew * v * (1 - v), 0, 1))
+        self.hgt += amp * 0.45 * (np.minimum(np.minimum(u, 1 - u) * 5, 1) ** 0.7) * (np.minimum(np.minimum(v, 1 - v) * 5, 1) ** 0.7)
+        self.hgt += amp * 0.22 * noise(self.h, self.w, 26, seed + 7)
+        self.rough += rg.normal(0, 0.020, n)[i, k]
+        self.col *= (1 + rg.normal(-0.008, 0.010, n)[i, k])[..., None]
 
     def poly(self, pts):
         return self.mask(lambda d: d.polygon([self.p(*p) for p in pts], fill=255))
@@ -153,11 +170,11 @@ def side(name):
     r.paint(step(0.0165 - np.abs(z - zc - hw - 0.040)) * step(sweep + 0.03 - x), RED)
     r.paint(step(0.0165 - np.abs(z - zc + hw + 0.040)) * step(sweep - 0.05 - x) * step(x + 1.2), RED * 0.0 + NAVY)
     # cowling: split line, firewall seam, quarter turn fasteners
-    r.seam([(2.24, -0.035), (1.30, -0.035)], 0.005, 1.1)
-    r.seam([(1.30, 0.62), (1.30, -0.60)], 0.007, 1.3)
-    r.rivets([(2.12, 0.0), (1.36, 0.0)], 0.125, 0.0075, screw=True)
+    # (the joints themselves are part of the mesh)
+    r.rivets([(2.10, -0.105), (1.36, -0.105)], 0.125, 0.0060, screw=True)
     r.rivets([(1.335, 0.55), (1.335, -0.52)], 0.115, 0.0075, screw=True)
-    r.seam([(2.13, 0.45), (2.13, -0.5)], 0.004, 0.8)
+    bot, top_ = (np.interp(x[0], [q[0] for q in S.FUS][::-1], [q[c] for q in S.FUS][::-1]) for c in (3, 2))
+    r.quilt(x, (-5.6, -5.3, -4.8, -4.45, -4.15, -3.8, -3.45, -3.1, -2.75, -2.4, -2.08, -1.62, -1.02, -0.43, 0.86, 1.30, 2.4), (z - bot) / (top_ - bot), (-0.2, 0.0, 0.30, 0.72, 1.0, 1.2), 2.2, 300 + len(name))
     # skins: frames with a double row of rivets, stringers with a single one
     for fx in (0.86, -1.02, -1.62, -2.08, -2.75, -3.45, -4.15, -4.80, -5.30):
         w, top, bot, *_ = S.section(fx)
@@ -205,8 +222,7 @@ def side(name):
 def top():
     r = R("top")
     x, y = r.A, r.B
-    r.seam([(1.30, 0.62), (1.30, -0.62)], 0.007, 1.3)
-    r.seam([(2.13, 0.6), (2.13, -0.6)], 0.004, 0.8)
+    r.quilt(x, (-5.6, -4.8, -4.15, -3.45, -2.75, -2.08, -1.6, -1.05, -0.8, -0.35, 0.1, 0.45, 1.13, 1.30, 2.4), y, (-0.7, -0.37, 0.0, 0.37, 0.7), 1.8, 320)
     r.rivets([(1.335, 0.5), (1.335, -0.5)], 0.115, 0.0075, screw=True)
     r.seam(S.rounded([(1.86, -0.12), (1.66, -0.12), (1.66, -0.32), (1.86, -0.32)], 0.025), 0.005, 1.2, closed=True)      # oil filler door
     r.rivets([(1.70, -0.15), (1.83, -0.15)], 0.13, 0.008, screw=True)
@@ -227,6 +243,7 @@ def top():
 def bottom():
     r = R("bottom")
     x, y = r.A, r.B
+    r.quilt(x, (-5.6, -4.8, -4.15, -3.45, -2.75, -2.08, -1.62, -1.02, -0.45, 0.1, 0.86, 1.30, 2.4), y, (-0.7, -0.3, 0.0, 0.3, 0.7), 2.2, 330)
     for fx in (1.30, 0.86, 0.1, -0.45, -1.02, -1.62, -2.08, -2.75, -3.45, -4.15, -4.80):
         r.lap([(fx, 0.6), (fx, -0.6)])
         r.rivets([(fx, 0.6), (fx, -0.6)], 0.03)
@@ -248,6 +265,7 @@ def wing(name):
     fx = (le - x) / ch
     L = lambda yy, f: (yy, S.wing_station(yy)[0] - f * S.wing_station(yy)[1])      # noqa: E731
     upper = name == "wingtop"
+    r.quilt(y, [0.2] + list(np.arange(0.55, 5.4, 0.305)) + [5.7], fx, (-0.05, 0.045, 0.27, 0.45, 0.62, 0.74, 1.05), 2.6 if upper else 2.2, 340 + upper)
     # ribs, spars, skin joints
     for yy in np.arange(0.55, 5.4, 0.305):
         r.rivets([L(yy, 0.05), L(yy, 0.73)], 0.032, 0.0030, 0.5)
@@ -257,7 +275,7 @@ def wing(name):
         r.lap([L(0.42, f), L(2.55, f), L(5.45, f)])
     for yy in (0.62, 2.55, 3.15, 4.4):
         r.lap([L(yy, 0.0), L(yy, 0.735)])
-    r.seam([L(0.60, 0.74), L(2.55, 0.74), L(5.2, 0.74)], 0.008, 1.4)
+    r.seam([L(0.60, 0.74), L(2.55, 0.74), L(5.2, 0.74)], 0.005, 1.2)
     r.seam([L(5.2, 0.0), L(5.2, 1.0)], 0.005, 0.9)
     r.rivets([L(5.225, 0.02), L(5.225, 0.98)], 0.05, 0.004, screw=True)
     # beaded skins of flaps and ailerons
@@ -281,6 +299,14 @@ def wing(name):
         r.metal[:] = np.maximum(r.metal, np.clip((0.046 - d) * r.px, 0, 1) * 0.8)
         r.paint(np.clip(1 - np.abs(d - 0.075) * r.px / 2.0, 0, 1), RED)
         r.dirt += np.clip(1 - d / 0.2, 0, 1) * 0.25
+        # spilt fuel that dried on its way back, dirty hands and hoses round the cap
+        run = np.clip((c[1] - x) / 0.06, 0, 1) * np.clip(1 - (c[1] - x) / 1.05, 0, 1)
+        for off, wide, k_ in ((0.0, 0.035, 0.42), (0.052, 0.016, 0.34), (-0.036, 0.012, 0.30)):
+            bend = off * (1 + 0.5 * (c[1] - x)) + 0.010 * np.sin((x + off) * 9)
+            r.paint(np.exp(-((y - c[0] - bend) / wide) ** 2) * run * k_, (0.52, 0.50, 0.42))
+        r.rough += np.exp(-((y - c[0]) / 0.07) ** 2) * run * 0.16
+        for yy in (0.95, 2.75, 3.55, 4.75):
+            r.text("NO STEP", yy, L(yy, 0.80)[1], 0.020, (0.25, 0.06, 0.05))
         r.text("AVGAS 100LL", 1.87, c[1] - 0.012, 0.022, (0.12, 0.12, 0.12))
     else:
         for yy in (0.95, 1.75, 2.35, 3.45, 4.25, 4.95):          # inspection covers
@@ -303,6 +329,7 @@ def fin():
     x, z = r.A, r.B
     xh = lambda zz: -5.161 - (zz - 0.36) / 1.25 * 0.323                  # noqa: E731  hinge line
     le = lambda zz: -4.20 - (zz - 0.36) / 1.25 * 0.85                    # noqa: E731
+    r.quilt(z, (0.2, 0.40, 0.55, 0.85, 1.15, 1.45, 1.62), (le(z) - x) / (le(z) - xh(z)), (-0.1, 0.06, 0.45, 0.98, 1.9), 2.0, 350)
     # slanted bands that continue the fuselage band
     s = z - 0.98 + (x + 4.9) * 0.55
     aa = 1.3 / r.px
@@ -332,6 +359,7 @@ def stab(name):
     ch = lambda yy: 1.30 - (yy - 0.08) / 1.64 * 0.50                     # noqa: E731
     pt = lambda yy, f: (yy, le(yy) - f * ch(yy))                          # noqa: E731
     f = (le(y) - x) / ch(y)
+    r.quilt(y, [0.0] + list(np.arange(0.2, 1.7, 0.29)) + [1.8], f, (-0.1, 0.05, 0.35, 0.58, 1.1), 2.0, 360 + len(name))
     for yy in np.arange(0.2, 1.7, 0.29):
         r.rivets([pt(yy, 0.04), pt(yy, 0.57)], 0.03)
     for ff in (0.05, 0.35, 0.56):
@@ -397,7 +425,8 @@ dx = (np.roll(hgt, -1, 1) - np.roll(hgt, 1, 1)) * k
 dy = (np.roll(hgt, -1, 0) - np.roll(hgt, 1, 0)) * k
 n = np.stack([-dx, -dy, np.ones_like(dx)], -1)
 n /= np.linalg.norm(n, axis=-1, keepdims=True)
-Image.fromarray((n * 127.5 + 127.5 + 0.5).astype(np.uint8)).save(os.path.join(OUT, "T_Cessna_Livery_N.png"))
+# half a step of random error: the waviness of the sheets is only a few of the 256 steps and would show as terraces
+Image.fromarray(np.clip(n * 127.5 + 127.5 + rng.random(n.shape), 0, 255).astype(np.uint8)).save(os.path.join(OUT, "T_Cessna_Livery_N.png"))
 orm = np.stack([occ, np.clip(rough, 0.12, 0.9), np.clip(metal, 0, 1)], -1)
 Image.fromarray((np.clip(orm, 0, 1) * 255).astype(np.uint8)).resize((2048, 2048), Image.BOX).save(os.path.join(OUT, "T_Cessna_Livery_ORM.png"))
 print("LIVERY_DONE")

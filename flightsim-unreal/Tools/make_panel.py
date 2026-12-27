@@ -30,23 +30,24 @@ GAUGES = [
     ("oil_t", 0.5005, 0.300, 0.0175, "dial"), ("oil_p", 0.4545, 0.300, 0.0175, "dial"), ("flaps", 0.075, 0.200, 0.027, "dial"),
     ("clock", 0.4765, 0.412, 0.027, "dial"),
 ]
-STATIC = [("vor1", 0.075, 0.395, 0.041), ("vor2", 0.075, 0.291, 0.041), ("vac", 0.4765, 0.238, 0.027)]
+STATIC = [("vor1", 0.075, 0.395, 0.041), ("vor2", 0.075, 0.291, 0.041), ("vac", 0.4765, 0.238, 0.027), ("egt", -0.2695, 0.352, 0.0210), ("amp", -0.2695, 0.290, 0.0210)]
 SCALES = {
     "asi": (40, 200, 28, 332), "alt": (0, 1000, 0, 360), "vsi": (-2000, 2000, -260, 80), "rpm": (0, 3500, -125, 125), "tc": (-2, 2, -40, 40),
     "fuel_l": (0, 1, -50, 50), "fuel_r": (0, 1, -50, 50), "oil_t": (0, 1, -50, 50), "oil_p": (0, 1, -50, 50), "flaps": (0, 30, -110, 20), "clock": (0, 12, 0, 360),
 }
 RADIO_Y = (0.005, -0.157)
 RADIOS = [("audio", 0.033), ("gps", 0.053), ("com1", 0.051), ("com2", 0.051), ("xpdr", 0.043), ("ap", 0.041)]
-SWITCHES = [("MASTER", 0.497, 2), ("FUEL PUMP", 0.452, 1), ("BCN", 0.428, 1), ("LAND", 0.404, 1), ("TAXI", 0.380, 1), ("NAV", 0.356, 1), ("STROBE", 0.332, 1), ("PITOT HT", 0.308, 1),
+SWITCHES = [("MASTER", 0.497, 2), ("PUMP", 0.452, 1), ("BCN", 0.428, 1), ("LAND", 0.404, 1), ("TAXI", 0.380, 1), ("NAV", 0.356, 1), ("STROBE", 0.332, 1), ("PITOT", 0.308, 1),
             ("AVIONICS", 0.200, 2)]
 SWITCH_Z, CB_Z = 0.115, 0.012
 CBS = [("INST", 5), ("ALT FLD", 5), ("FLAP", 10), ("AVN 1", 5), ("AVN 2", 5), ("TURN", 5), ("LTS", 10), ("PITOT", 10), ("WARN", 5), ("FUEL", 5), ("NAV", 5), ("BCN", 5)]
 CB_Y = [0.500 - i * 0.034 for i in range(len(CBS))]
 KNOBS = [("THROTTLE", -0.020, 0.105), ("MIXTURE", -0.092, 0.105), ("CABIN HT", -0.215, 0.130), ("CABIN AIR", -0.215, 0.062)]
 GLOVE = (-0.305, -0.505, 0.105, 0.280)
+CARD = (-0.330, -0.480, 0.118, 0.244)      # checklist on the door of the glove box: printed here, the mesh stands in front of the door
 
 WHITE, BLACK, FACE = (232, 230, 222), (9, 9, 10), (13, 13, 14)
-im = Image.new("RGB", (TW * SS, TH * SS), (92, 90, 86))
+im = Image.new("RGB", (TW * SS, TH * SS), (106, 104, 99))
 d = ImageDraw.Draw(im)
 glow = Image.new("L", im.size, 0)
 g = ImageDraw.Draw(glow)
@@ -66,6 +67,10 @@ def font(h, name=F):
 
 def text(y, z, s, h, fill=WHITE, anchor="mm", name=F, lit=0):
     p = px(y, z)
+    if h < 0.0046:                       # readable from the seat
+        h = max(h * 1.28, 0.0027)
+    if not lit and min(fill) > 140:      # the print is lit a little, as with a post light
+        lit = 40
     d.text(p, s, font=font(h, name), fill=fill, anchor=anchor)
     if lit:
         g.text(p, s, font=font(h, name), fill=lit, anchor=anchor)
@@ -91,20 +96,20 @@ class Dial:
     def tick(self, deg, f0, f1, w, fill=WHITE):
         a, b = px(*self.at(deg, f0)), px(*self.at(deg, f1))
         d.line([a, b], fill=fill, width=max(2, int(w * self.r * S)))
-        g.line([a, b], fill=60, width=max(2, int(w * self.r * S)))
+        g.line([a, b], fill=95, width=max(2, int(w * self.r * S)))
 
     def arc(self, a0, a1, f0, f1, fill):
         n = max(4, int(abs(a1 - a0) / 2))
         p = [px(*self.at(a0 + (a1 - a0) * k / n, f1)) for k in range(n + 1)] + [px(*self.at(a1 + (a0 - a1) * k / n, f0)) for k in range(n + 1)]
         d.polygon(p, fill=fill)
-        g.polygon(p, fill=60)
+        g.polygon(p, fill=80)
 
     def num(self, deg, f, s, h, fill=WHITE, name=F):
         y, z = self.at(deg, f)
-        text(y, z, s, h * self.r, fill, name=name, lit=60)
+        text(y, z, s, h * self.r, fill, name=name, lit=100)
 
     def label(self, dy, dz, s, h, fill=WHITE):
-        text(self.y + dy * self.r, self.z + dz * self.r, s, h * self.r, fill, lit=45)
+        text(self.y + dy * self.r, self.z + dz * self.r, s, h * self.r, fill, lit=85)
 
 
 def ang(n, v):
@@ -219,6 +224,17 @@ def dials():
     q.num(72, 0.70, "7", 0.18)
     q.label(0, -0.38, "VACUUM", 0.14)
     q.label(0, -0.62, "IN. HG", 0.11)
+    for n, a, b, s, t, green in (("egt", "", "", "EGT", "25°F / DIV", (0, 34)), ("amp", "60", "60", "AMP", "-        +", None)):
+        q = G[n]
+        for v in range(13 if green else 9):
+            q.tick(-60 + v * (10 if green else 15), 0.76 if v % 4 == 0 else 0.84, 0.95, 0.045 if v % 4 == 0 else 0.026)
+        if green:
+            q.arc(*green, 0.86, 0.95, GREEN)
+            q.tick(48, 0.66, 0.95, 0.07, RED)
+        q.num(-76, 0.70, a, 0.18)
+        q.num(76, 0.70, b, 0.18)
+        q.label(0, -0.34, s, 0.20)
+        q.label(0, -0.64, t, 0.13)
     for n, hd in (("vor1", 64), ("vor2", 245)):
         q = G[n]
         for a in range(0, 360, 5):
@@ -409,6 +425,21 @@ def prints():
     for i, (a, b) in enumerate((("FOR", "N   030   060   E   120   150"), ("STEER", "001  031  062  091  121  149"))):
         text(-0.3985, 0.3290 - i * 0.0085, a, 0.0021, anchor="lm")
         text(-0.4665, 0.3290 - i * 0.0085, b, 0.0021, anchor="rm")
+    # checklist card
+    y0, y1, z0, z1 = CARD
+    rect(y0, z1, y1, z0, (214, 211, 198), 0.003, (60, 60, 60), 0.0004)
+    rect(y0 - 0.002, z1 - 0.010, y1 + 0.002, z1 - 0.022, (24, 40, 92), 0.001)
+    text((y0 + y1) / 2, z1 - 0.016, "NORMAL PROCEDURES", 0.0052, (240, 240, 235), name=FL)
+    INK = (22, 22, 24)
+    rows = (("BEFORE TAKEOFF", ""), ("FLIGHT CONTROLS", "FREE"), ("FUEL SELECTOR", "BOTH"), ("MIXTURE", "RICH"), ("MAGNETOS", "1800 RPM"), ("FLAPS", "0 - 10°"),
+            ("BEFORE LANDING", ""), ("AIRSPEED", "65 - 75 KIAS"), ("CARB / FUEL PUMP", "ON"), ("FLAPS", "AS REQUIRED"), ("LANDING LIGHT", "ON"))
+    for i, (a, b) in enumerate(rows):
+        zz = z1 - 0.0295 - i * 0.0086
+        if b:
+            text(y0 - 0.006, zz, a, 0.0047, INK, "lm")
+            text(y1 + 0.006, zz, b, 0.0047, INK, "rm")
+        else:
+            text(y0 - 0.006, zz, a, 0.0050, (150, 24, 20), "lm", FL)
     text(-0.2020, 0.300, "ELT", 0.0042)
     text(-0.2020, 0.262, "ON  ARM  RESET", 0.0028)
     text(-0.2020, 0.452, "PHONE", 0.0034)
@@ -497,6 +528,6 @@ m.resize((1024, 1024), Image.LANCZOS).save(os.path.join(OUT, "T_Gauges.png"))
 
 json.dump({"panel_x": PANEL_X, "width": W, "z0": Z0, "z1": Z1, "gauges": [{"name": n, "y": y, "z": z, "r": r, "kind": k} for n, y, z, r, k in GAUGES],
            "static": [{"name": n, "y": y, "z": z, "r": r} for n, y, z, r in STATIC], "scales": {k: dict(zip(("min", "max", "a0", "a1"), v)) for k, v in SCALES.items()},
-           "radio_y": RADIO_Y, "radios": layout_radio, "switches": SWITCHES, "switch_z": SWITCH_Z, "cbs": CBS, "cb_y": CB_Y, "cb_z": CB_Z, "knobs": KNOBS, "glove": GLOVE},
+           "radio_y": RADIO_Y, "radios": layout_radio, "switches": SWITCHES, "switch_z": SWITCH_Z, "cbs": CBS, "cb_y": CB_Y, "cb_z": CB_Z, "knobs": KNOBS, "glove": GLOVE, "card": CARD},
           open(os.path.join(OUT, "cockpit_layout.json"), "w"), indent=1)
 print("PANEL_DONE")
