@@ -37,7 +37,7 @@ backend needs no change; the Telemetry view shows "SpeedSeat Flight".
 Requirements: UE 5.9, Visual Studio 2022 Build Tools, Python 3 with numpy/scipy/Pillow/numba, Blender 5.2, ffmpeg.
 
 0. `python Tools/make_stars.py` (night sky texture)
-1. `python Tools/make_island.py` (heightmap, erosion, zones, colour map, village layout, sound points; copy `Tools/out/zones/*.png` to `Content/Data/`), then `python Tools/make_groundcover.py` (which ground lies where, for the close-up view), then `python Tools/match_meadow_ground.py --new` (gives the meadow in the colour map the mean colour of the grass on it; `Content/Python/import_island_color.py` imports only that map)
+1. `python Tools/make_island.py` (heightmap, erosion, zones, colour map, village layout, sound points; copy `Tools/out/zones/*.png` to `Content/Data/`), then `python Tools/make_groundcover.py` (which ground lies where, for the close-up view), then `python Tools/match_meadow_ground.py --new` (gives the meadow in the colour map the mean colour of the grass on it; `Content/Python/import_island_color.py` imports only that map, `rebuild_island_material.py` builds only the ground material again, in place)
 2. Blender scripts (`blender -b -P Tools/<script>.py`): `build_cessna.py`, `build_cessna_damage.py` (after it: the break-off parts), `build_eurofighter.py`, `build_cockpit.py`, `build_vegetation.py`, `build_buildings.py`, `build_eggs.py`, `build_life.py`
    Eurofighter textures before its Blender script: `python Tools/make_eurofighter_livery.py`, `python Tools/make_eurofighter_panel.py`.
    Model plane: `blender -b -P Tools/build_modelplane.py`, then `build_level.py` with `SSF_ONLY=modelplane` (no level build). After changes to

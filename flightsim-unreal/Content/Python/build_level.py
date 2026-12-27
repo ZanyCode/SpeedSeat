@@ -316,46 +316,108 @@ def near_ground(m, t, map_uv):
     gc = wsample(m, t["groundcover"], map_uv, x0, y0)
     for nm, ch in (("meadow", "r"), ("forest", "g"), ("beach", "b")):
         GC_W[nm] = mask(m, gc, ch, x0 + 200, y0 + {"r": 0, "g": 60, "b": 120}[ch])
-    # UV wobble from a low-frequency noise: breaks the straight grid of the 1.3-3 m tiles at shallow angles
-    # (was 23 m noise x 0.45 tiles: the offset changed faster than the texture and smeared it into long streaks)
-    wn = mask(m, wsample(m, t["crown"], world_uv(m, 9000.0, x0 - 600, y0 - 300), x0 - 200, y0 - 300), "r", x0, y0 - 300)
-    wob = op(m, M, op(m, S, wn, const(m, 0.5, x0, y0 - 240), x0 + 150, y0 - 300), const(m, 0.15, x0 + 150, y0 - 240), x0 + 300, y0 - 300)
-    wob2 = op(m, unreal.MaterialExpressionAppendVector, wob, op(m, M, wob, const(m, -0.7, x0 + 300, y0 - 240), x0 + 450, y0 - 260), x0 + 600, y0 - 300)
-    sum_w = sum_c = sum_n = sum_r = None
-    for k, (nm, tid, tile, mean, rough, ch) in enumerate(NEAR_GROUND):
-        y = y0 + 300 + k * 500
-        uv = op(m, A, world_uv(m, tile, x0 - 600, y), wob2, x0 - 150, y)
-        d = wsample(m, t["near_" + nm + "_d"], uv, x0, y)
-        n = wsample(m, t["near_" + nm + "_n"], uv, x0, y + 150, normal=True)
-        ratio = op(m, unreal.MaterialExpressionDivide, mask(m, d, "rgb", x0 + 200, y), const(m, mean, x0 + 200, y + 60), x0 + 350, y)
-        ratio = lerp(m, const(m, (1.0, 1.0, 1.0), x0 + 350, y + 60), ratio, const(m, 0.85, x0 + 350, y + 120), x0 + 500, y)
-        ratio = expr_clamp(m, ratio, 0.12, 2.4, x0 + 650, y)
-        lum = mask(m, expr_desat(m, ratio, x0 + 800, y), "r", x0 + 950, y)
-        if ch:
-            w = tchan(m, gc, ch, x0 + 200, y + 250)
-        else:
-            tot = op(m, A, op(m, A, mask(m, gc, "r", x0, y + 250), mask(m, gc, "g", x0, y + 300), x0 + 150, y + 250),
-                     op(m, A, mask(m, gc, "b", x0, y + 350), tchan(m, gc, "a", x0, y + 400), x0 + 150, y + 350), x0 + 300, y + 250)
-            w = expr_sat(m, op(m, S, const(m, 1.0, x0 + 300, y + 320), tot, x0 + 450, y + 250), x0 + 600, y + 250)
-        # height-like blend: where two grounds meet, the brighter (higher) texels win: stones and tufts break the edge
-        wh = op(m, M, op(m, M, w, w, x0 + 750, y + 250), op(m, A, lum, const(m, 0.3, x0 + 950, y + 320), x0 + 1100, y + 250), x0 + 1250, y + 250)
-        c_ = op(m, M, ratio, wh, x0 + 1400, y)
-        n_ = op(m, M, n, wh, x0 + 1400, y + 150)
-        r_ = op(m, M, const(m, rough, x0 + 1250, y + 380), wh, x0 + 1400, y + 380)
-        if sum_w is None:
-            sum_w, sum_c, sum_n, sum_r = wh, c_, n_, r_
-        else:
-            sum_w = op(m, A, sum_w, wh, x0 + 1600, y + 250)
-            sum_c = op(m, A, sum_c, c_, x0 + 1600, y)
-            sum_n = op(m, A, sum_n, n_, x0 + 1600, y + 150)
-            sum_r = op(m, A, sum_r, r_, x0 + 1600, y + 380)
-    den = op(m, unreal.MaterialExpressionMax, sum_w, const(m, 0.0001, x0 + 1700, y0 + 2900), x0 + 1850, y0 + 2850)
-    col = op(m, unreal.MaterialExpressionDivide, sum_c, den, x0 + 2000, y0 + 2600)
-    nrm = expr(m, unreal.MaterialExpressionNormalize, x0 + 2000, y0 + 2750)
-    MEL.connect_material_expressions(sum_n, "", nrm, "")
-    rgh = op(m, unreal.MaterialExpressionDivide, sum_r, den, x0 + 2000, y0 + 2900)
-    return col, nrm, rgh
+    # Every texture is laid in hexagons, each with its own turn and offset (after Mikkelsen, "Practical Real-Time Hex-Tiling"):
+    # laid in squares the same dark patches stood in straight rows and drew lines over the mud (Henry: "kachelig").
+    # Only the kinds of ground that lie here are read, and nothing beyond the 160 m where the close-up view ends.
+    e = expr(m, unreal.MaterialExpressionCustom, x0 + 1000, y0 + 400)
+    xyz = expr(m, unreal.MaterialExpressionTruncateLWC, x0 + 400, y0 + 300)
+    MEL.connect_material_expressions(expr(m, unreal.MaterialExpressionWorldPosition, x0 + 200, y0 + 300), "", xyz, "")
+    ins = {"P": (xyz, ""), "Gc": (gc, "RGB"), "Mud": (gc, "A"), "Dist": (expr(m, unreal.MaterialExpressionPixelDepth, x0 + 200, y0 + 400), "")}
+    names = [("Crown", t["crown"], False)]
+    calls = []
+    for nm, tid, tile, mean, rough, ch in NEAR_GROUND:
+        names += [("D" + nm, t["near_" + nm + "_d"], False), ("N" + nm, t["near_" + nm + "_n"], True)]
+        w = {"r": "Gc.r", "g": "Gc.g", "b": "Gc.b", "a": "Mud", None: "saturate(1.0 - Gc.r - Gc.g - Gc.b - Mud)"}[ch]
+        calls.append(f"KIND(D{nm}, N{nm}, {w}, {tile}, float3{mean}, {rough}, {1.0 if nm == 'mud' else 0.0})")
+    for k, (nm, tx_, nor) in enumerate(names):
+        o = expr(m, unreal.MaterialExpressionTextureObject, x0 + 400, y0 + 500 + k * 120)
+        o.set_editor_property("texture", tx_)
+        if nor:
+            o.set_editor_property("sampler_type", unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL)
+        ins[nm] = (o, "")
+    cins = []
+    for nm in ins:
+        c = unreal.CustomInput()
+        c.set_editor_property("input_name", nm)
+        cins.append(c)
+    e.set_editor_property("inputs", cins)
+    outs = []
+    for nm, ty in (("Nrm", unreal.CustomMaterialOutputType.CMOT_FLOAT3), ("Rgh", unreal.CustomMaterialOutputType.CMOT_FLOAT1)):
+        c = unreal.CustomOutput()
+        c.set_editor_property("output_name", nm)
+        c.set_editor_property("output_type", ty)
+        outs.append(c)
+    e.set_editor_property("additional_outputs", outs)
+    e.set_editor_property("output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT3)
+    e.set_editor_property("code", HEX_GROUND.replace("//KINDS", "\n    ".join(calls)))
+    for nm, (src, pin) in ins.items():
+        if not MEL.connect_material_expressions(src, pin, e, nm):
+            raise RuntimeError(f"near ground: cannot connect {nm}")
 
+    def pick(pin, chans, y):
+        k = expr(m, unreal.MaterialExpressionComponentMask, x0 + 1400, y)
+        for c in "rgba":
+            k.set_editor_property(c, c in chans)
+        MEL.connect_material_expressions(e, pin, k, "")
+        return k
+    return pick("return", "rgb", y0 + 400), pick("Nrm", "rgb", y0 + 500), pick("Rgh", "r", y0 + 600)
+
+
+HEX_GROUND = r"""
+#define SMP(T) GetMaterialSharedSampler(T##Sampler, Material.Wrap_WorldGroupSettings)
+#define ONE(D, N, i, cs) \
+    { float2 u = float2(cs[i].x * uv.x - cs[i].y * uv.y, cs[i].y * uv.x + cs[i].x * uv.y) + of[i]; \
+      float2 gx = float2(cs[i].x * dx.x - cs[i].y * dx.y, cs[i].y * dx.x + cs[i].x * dx.y); \
+      float2 gy = float2(cs[i].x * dy.x - cs[i].y * dy.y, cs[i].y * dy.x + cs[i].x * dy.y); \
+      float3 c = D.SampleGrad(SMP(D), u, gx, gy).rgb; \
+      float3 n = UnpackNormalMap(N.SampleGrad(SMP(N), u, gx, gy)); \
+      n.xy = float2(cs[i].x * n.x + cs[i].y * n.y, -cs[i].y * n.x + cs[i].x * n.y); \
+      float q = pow(b[i], 5.0) * (0.25 + dot(c, 0.333)); \
+      col += c * q; nor += n * q; sq += q; }
+#define KIND(D, N, WEIGHT, TILE, MEAN, ROUGH, WET) \
+    { float w = WEIGHT; \
+      [branch] if (w > 0.02) \
+      { \
+        float2 uv = P.xy / TILE, dx = ddxP / TILE, dy = ddyP / TILE; \
+        float2 sk = float2(uv.x * 2.2 - uv.y * 1.27017, uv.y * 2.54034); \
+        float2 cell = floor(sk), f = frac(sk); \
+        float z = 1.0 - f.x - f.y, s = z < 0.0 ? 1.0 : 0.0, s2 = 2.0 * s - 1.0; \
+        float3 b = float3(-z * s2, s - f.y * s2, s - f.x * s2); \
+        float2 v[3] = { cell + s, cell + float2(s, 1.0 - s), cell + float2(1.0 - s, s) }; \
+        float2 cs[3], of[3]; \
+        [unroll] for (int k = 0; k < 3; ++k) \
+        { \
+          float3 h = frac(sin(float3(dot(v[k], float2(127.1, 311.7)), dot(v[k], float2(269.5, 183.3)), dot(v[k], float2(419.2, 371.9)))) * 43758.547); \
+          sincos(h.z * 6.2831853, cs[k].y, cs[k].x); of[k] = h.xy; \
+        } \
+        float3 col = 0.0, nor = 0.0; float sq = 0.0; \
+        ONE(D, N, 0, cs) ONE(D, N, 1, cs) ONE(D, N, 2, cs) \
+        col = clamp(lerp(1.0, col / sq / MEAN, 0.85), 0.12, 2.4); nor /= sq; \
+        float lum = dot(col, float3(0.3, 0.59, 0.11)), rg = ROUGH; \
+        if (WET > 0.5) \
+        {   /* wet hollows: darker, smooth, with still water in the deepest */ \
+          float low = saturate(1.35 - lum * 0.55); \
+          float wet = smoothstep(0.30, 0.62, wetN) * low, pool = smoothstep(0.60, 0.72, wetN + 0.12 * (low - 0.7)); \
+          col = lerp(col, col * 0.55, wet); col = lerp(col, float3(0.16, 0.17, 0.15), pool * 0.85); \
+          rg = lerp(lerp(0.6, 0.22, wet), 0.04, pool); nor = lerp(nor, float3(0.0, 0.0, 1.0), pool * 0.96); \
+        } \
+        float wh = w * w * (lum + 0.3); \
+        sw += wh; sc += col * wh; sn += nor * wh; sr += rg * wh; \
+      } }
+float2 ddxP = ddx(P.xy), ddyP = ddy(P.xy);
+float3 sc = 0.0, sn = 0.0; float sw = 0.0, sr = 0.0;
+Nrm = float3(0.0, 0.0, 1.0); Rgh = 0.85;
+[branch] if (Dist < 16000.0)
+{
+    float wetN = 0.0;
+    [branch] if (Mud > 0.02)
+        wetN = 0.55 * Crown.SampleGrad(SMP(Crown), P.xy / 2300.0, ddxP / 2300.0, ddyP / 2300.0).r + 0.45 * Crown.SampleGrad(SMP(Crown), P.yx / 8700.0 + 0.37, ddxP.yx / 8700.0, ddyP.yx / 8700.0).r;
+    //KINDS
+    if (sw > 0.0001) { sc /= sw; Nrm = normalize(sn); Rgh = sr / sw; } else sc = 1.0;
+}
+else sc = 1.0;
+return sc;
+"""
 
 def expr_clamp(m, src, lo, hi, x=0, y=0):
     e = expr(m, unreal.MaterialExpressionClamp, x, y)
