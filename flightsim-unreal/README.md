@@ -111,6 +111,7 @@ To check by hand: `powershell -ExecutionPolicy Bypass -File tools\assets\verify.
 - A new folder in `Content/` needs a line in `.gitattributes` and one in `.gitignore`; a new file type elsewhere a line in `.gitattributes`.
 - `build_level.py` rebuilds the map, so what is placed in it by hand is lost on the next run.
 
+Before a push, `python Tools/dev/check_refs.py` names every asset the game needs that is not in Git yet (it would be missing for everybody else).
 Then commit and push as usual. `git lfs ls-files` lists what is in Git LFS.
 
 ## Finding and adding assets from Fab (Megascans)

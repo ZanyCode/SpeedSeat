@@ -42,9 +42,12 @@ def main():
                 seeds.setdefault(k, n)
 
     names = sorted(lower)
+    numbers = {}        # a file stores the number at the end of a name apart from it: tier_2 as "tier" and 2
+    for k in files:
+        numbers.setdefault(re.sub(r"_\d+$", "", k.lower()), []).append(k)
 
     def beginning(name):
-        """folders, and names whose number at the end is stored separately (tier_2 as "tier" and 2)"""
+        """folders"""
         i = bisect.bisect_left(names, name)
         return i < len(names) and names[i].startswith(name)
 
@@ -58,12 +61,16 @@ def main():
             ref = lower.get(m.decode().lower())
             if ref and ref not in seen:
                 todo.append((ref, name))
-            elif not ref and m.decode().count("/") > 2 and not beginning(m.decode().lower()):
+            numbered = [] if ref else numbers.get(m.decode().lower(), [])
+            todo += [(n, name) for n in numbered if n not in seen]
+            if not ref and not numbered and m.decode().count("/") > 2 and not beginning(m.decode().lower()):
                 missing.setdefault(m.decode(), name)
 
     size = lambda k: os.path.getsize(os.path.join(PROJECT, files[k])) / 1e6
     bad = sorted(k for k in seen if files[k] not in tracked)
     print(f"{len(seen)} assets needed, {len(bad)} of them not in Git ({sum(map(size, bad)):.0f} MB), {sum(files[k] in changed for k in seen)} changed and not committed")
+    for k in sorted(k for k in seen if files[k] in changed):
+        print("  changed: " + files[k])
     for k in bad:
         print(f"  {files[k]}   <- {seen[k]}")
     # old names stay in the name table of a file after the reference is gone, so these are hints, not errors
