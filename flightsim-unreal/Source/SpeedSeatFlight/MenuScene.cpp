@@ -34,11 +34,11 @@ namespace
 	{
 		switch (C)
 		{
-		case ECraft::Jet: return { 33.f, 0.2f, 7.f, 8.f };
+		case ECraft::Jet: return { 39.f, 0.2f, 7.f, 8.f };
 		case ECraft::Toy: return { 0.66f, 0.02f, 9.f, 0.2f };
 		case ECraft::Jeep: return { 8.6f, 0.15f, 8.f, 2.f };
 		case ECraft::Walker: return { 8.5f, 0.3f, 3.f, 1.f };
-		default: return { 19.f, 0.2f, 6.f, 5.f };
+		default: return { 21.5f, 0.2f, 6.f, 5.f };
 		}
 	}
 	constexpr float MenuFov = 40.f;
@@ -86,11 +86,11 @@ void ACessnaPawn::PrepareMenuView()
 	const float Nose = Model.IsWalker() ? Model.Walk.HeadingDeg : GetActorRotation().Yaw;
 	const FVector At = GetActorLocation() + FVector(0, 0, V.Up * 100.f);
 	float Best = -1.0e9f;
-	for (const float Off : { 38.f, -38.f, 24.f, -24.f, 60.f, -60.f, 142.f, -142.f })
+	for (const float Off : { 38.f, -38.f, 24.f, -24.f, 60.f, -60.f, 78.f, -78.f, 142.f, -142.f })
 	{
 		const float Yaw = Nose + Off;
 		const FVector From = At + FRotator(V.Pitch, Yaw, 0.f).Vector() * V.Dist * 100.f;
-		float Points = FMath::Abs(Off) > 90.f ? -0.9f : 0.f;
+		float Points = FMath::Abs(Off) > 90.f ? -1.3f : 0.f;
 		if (bSun) Points += FMath::Cos(FMath::DegreesToRadians(Yaw - SunYaw));
 		if (FMath::Abs(Off) != 38.f) Points -= 0.15f;
 		FHitResult Hit;
