@@ -1,10 +1,16 @@
-"""Cockpit textures for the Eurofighter: three displays (still pictures; the game draws live values over them) and one
-sheet with button legends for the panels. Run: python Tools/make_eurofighter_panel.py [out_dir]"""
+"""Cockpit textures for the Eurofighter: three displays (still pictures; the game draws live values over them), the moving map
+and the cockpit atlas (colour, normal, occlusion/roughness/metal/glow) with every panel's print and the surface patterns.
+Panels, switches and places come from eurofighter_layout.py. Run: python Tools/make_eurofighter_panel.py [out_dir]"""
 import math
 import os
 import sys
 
+import numpy as np
 from PIL import Image, ImageDraw, ImageFont
+from scipy.ndimage import gaussian_filter
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import eurofighter_layout as L  # noqa: E402
 
 OUT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "out", "eurofighter")
 os.makedirs(OUT, exist_ok=True)
@@ -89,30 +95,385 @@ for i, (k, v) in enumerate((("FAHRWERK", "AUS"), ("BREMSKLAPPE", "EIN"), ("NACHB
 frame(d, ["ENG", "FUEL", "HYD", "ELEK", "CHK"])
 im.save(os.path.join(OUT, "T_Ef_MfdR.png"))
 
-# legends: 4 x 4 cells, each a small group of labelled buttons on panel grey
-LAB = ["COM 1", "COM 2", "IFF", "NAV", "LICHT", "ANTI ICE", "APU", "BATT", "TANK", "TRIM", "GEAR", "HOOK", "O2", "ECS", "SEAT", "TEST"]
-im = Image.new("RGB", (2048, 2048), (30, 32, 34))
-d = ImageDraw.Draw(im)
-for i, s in enumerate(LAB):
-    x0, y0 = (i % 4) * 512, (i // 4) * 512
-    d.rounded_rectangle([x0 + 14, y0 + 14, x0 + 498, y0 + 498], 20, fill=(38, 40, 42), outline=(18, 19, 20), width=6)
-    for cx_, cy_ in ((40, 40), (472, 40), (40, 472), (472, 472)):
-        d.ellipse([x0 + cx_ - 11, y0 + cy_ - 11, x0 + cx_ + 11, y0 + cy_ + 11], fill=(20, 21, 22))
-    d.text((x0 + 256, y0 + 62), s, font=F(52), fill=W, anchor="mm")
-    if i % 3 == 2:                       # rotary knob
-        d.ellipse([x0 + 136, y0 + 150, x0 + 376, y0 + 390], fill=(14, 15, 16), outline=(70, 74, 78), width=6)
-        d.line([x0 + 256, y0 + 270, x0 + 330, y0 + 190], fill=W, width=12)
-        for k in range(7):
-            a = math.radians(-120 + 40 * k)
-            d.line([x0 + 256 + 134 * math.sin(a), y0 + 270 - 134 * math.cos(a), x0 + 256 + 156 * math.sin(a), y0 + 270 - 156 * math.cos(a)], fill=W, width=6)
-    else:
-        for r_ in range(3):
-            for c_ in range(3):
-                x, y = x0 + 74 + c_ * 126, y0 + 124 + r_ * 116
-                on = (i * 7 + r_ * 3 + c_) % 11 == 0
-                d.rounded_rectangle([x, y, x + 110, y + 92], 12, fill=(16, 17, 18), outline=(74, 78, 82), width=4)
-                d.text((x + 55, y + 46), ("ON", "SBY", "TX", "1", "2", "3", "A", "B", "RST")[r_ * 3 + c_], font=F(36), fill=G if on else (170, 174, 176), anchor="mm")
-im.save(os.path.join(OUT, "T_Ef_Panel.png"))
+# ------------------------------------------------------------------ cockpit atlas ---
+A = L.ATLAS
+rng = np.random.default_rng(11)
+
+
+def noise(h, w, lo, hi, seed=0):
+    """repeating noise with waves between lo and hi pixels, mean 0, spread 1"""
+    f = np.fft.rfft2(np.random.default_rng(seed).standard_normal((h, w)))
+    r = np.hypot(np.fft.fftfreq(h)[:, None], np.fft.rfftfreq(w)[None, :])
+    f *= np.exp(-(r * lo) ** 2 * 2) * (1 - np.exp(-(r * hi) ** 2 * 2))
+    n = np.fft.irfft2(f, s=(h, w))
+    return n / (n.std() + 1e-9)
+
+
+IM = {"c": Image.new("RGB", (A, A), (60, 62, 64)), "h": Image.new("L", (A, A), 128), "r": Image.new("L", (A, A), 150),
+      "m": Image.new("L", (A, A), 0), "e": Image.new("L", (A, A), 0)}
+DR = {n: ImageDraw.Draw(v) for n, v in IM.items()}
+PRINT, DIM, GLASS = (222, 224, 218), (176, 180, 176), (8, 11, 12)
+FNT = {}
+
+
+def fnt(px):
+    px = max(6, int(round(px)))
+    if px not in FNT:
+        FNT[px] = ImageFont.truetype("C:/Windows/Fonts/bahnschrift.ttf", px)
+        FNT[px].set_variation_by_axes([600, 88])
+    return FNT[px]
+
+
+class Pan:
+    """drawing in the metres of one panel"""
+
+    def __init__(s, name):
+        s.n = name
+        s.x, s.y, s.w, s.h = L.REG[name]
+        s.k = s.w / L.SIZE[name][0]
+        s.ox, s.oy = L.ORIGIN[name]
+
+    def p(s, x, y):
+        return s.x + (x - s.ox) * s.k, s.y + s.h - (y - s.oy) * s.k
+
+    def box(s, x0, y0, x1, y1):
+        a, b = s.p(x0, y1), s.p(x1, y0)
+        return [a[0], a[1], b[0], b[1]]
+
+    def rect(s, ch, b, fill, r=0.0, outline=None, w=0):
+        DR[ch].rounded_rectangle(s.box(*b), r * s.k, fill=fill, outline=outline, width=w)
+
+    def text(s, x, y, t, h, fill=PRINT, anchor="mm", lit=170, raised=True):
+        f = fnt(h * s.k * 1.36)
+        q = s.p(x, y)
+        DR["c"].text(q, t, font=f, fill=fill, anchor=anchor)
+        if lit:
+            DR["e"].text(q, t, font=f, fill=lit, anchor=anchor)
+        if raised:
+            DR["h"].text(q, t, font=f, fill=133, anchor=anchor)
+
+    def disc(s, ch, x, y, r, fill, outline=None, w=1):
+        q = s.p(x, y)
+        DR[ch].ellipse([q[0] - r * s.k, q[1] - r * s.k, q[0] + r * s.k, q[1] + r * s.k], fill=fill, outline=outline, width=w)
+
+    def line(s, ch, pts, fill, w):
+        DR[ch].line([s.p(*q) for q in pts], fill=fill, width=max(1, round(w * s.k)), joint="curve")
+
+
+def screw(P, x, y, r=0.0026):
+    P.disc("h", x, y, r * 1.35, 112)
+    P.disc("h", x, y, r, 136)
+    P.disc("c", x, y, r * 1.35, (24, 25, 26))
+    P.disc("c", x, y, r, (112, 114, 114))
+    P.disc("m", x, y, r, 215)
+    P.disc("r", x, y, r, 95)
+    a = rng.uniform(0, math.pi)
+    d = (math.cos(a) * r * 0.8, math.sin(a) * r * 0.8)
+    for ch, col in (("c", (20, 20, 20)), ("h", 100)):
+        P.line(ch, [(x - d[0], y - d[1]), (x + d[0], y + d[1])], col, 0.0007)
+
+
+ROW = {"off": ((26, 27, 25), (128, 122, 92), 0), "green": ((22, 74, 34), (170, 255, 176), 235), "amber": ((120, 78, 12), (255, 214, 120), 235)}
+
+
+def draw_item(P, kind, x, y, tx):
+    if kind == "T":
+        P.disc("c", x, y, 0.0062, (34, 35, 36))
+        P.disc("h", x, y, 0.0062, 120)
+        P.text(x, y - 0.0135, tx[0], 0.0031 if len(tx[0]) < 8 else 0.0026)
+        P.text(x, y + 0.0135, tx[1], 0.0027, DIM, lit=110)
+    elif kind == "G":
+        P.rect("c", (x - 0.0095, y - 0.012, x + 0.0095, y + 0.012), (150, 120, 22), 0.001)
+        px_, py_, qx, qy = [int(v) for v in P.box(x - 0.0095, y - 0.012, x + 0.0095, y + 0.012)]
+        t = Image.new("RGB", (qx - px_, qy - py_), (176, 140, 26))
+        d_ = ImageDraw.Draw(t)
+        for i in range(-60, 120, 11):
+            d_.polygon([(i, 0), (i + 5.5, 0), (i + 5.5 - t.height, t.height), (i - t.height, t.height)], fill=(18, 18, 18))
+        IM["c"].paste(t, (px_, py_))
+        P.text(x, y - 0.0165, tx[0], 0.0031 if len(tx[0]) < 9 else 0.0027)
+        P.text(x, y + 0.0165, tx[1], 0.0027, DIM, lit=110)
+    elif kind == "K":
+        r = 0.0125
+        P.disc("c", x, y, r * 0.86, (30, 31, 32))
+        n = tx[1]
+        for i in range(n):
+            a = math.radians(-135 + 270 * i / (n - 1))
+            c, s_ = math.sin(a), math.cos(a)
+            for ch, col in (("c", PRINT), ("e", 170)):
+                P.line(ch, [(x + c * r * 1.02, y + s_ * r * 1.02), (x + c * r * 1.28, y + s_ * r * 1.28)], col, 0.0008)
+        P.text(x, y - 0.0195, tx[0], 0.0031 if len(tx[0]) < 9 else 0.0027)
+    elif kind == "P":
+        a = 0.0095
+        P.rect("c", (x - a - 0.0012, y - a - 0.0012, x + a + 0.0012, y + a + 0.0012), (12, 13, 13), 0.0015)
+        P.rect("h", (x - a - 0.0012, y - a - 0.0012, x + a + 0.0012, y + a + 0.0012), 108, 0.0015)
+        P.rect("c", (x - a, y - a, x + a, y + a), (50, 52, 53), 0.0012)
+        P.rect("h", (x - a, y - a, x + a, y + a), 130, 0.0012)
+        P.rect("r", (x - a, y - a, x + a, y + a), 120, 0.0012)
+        rows_ = tx[0].split(" ")
+        h_ = 0.0046 if len(tx[0]) <= 2 else 0.0036 if max(map(len, rows_)) <= 4 else 0.0028
+        for i, t in enumerate(rows_):
+            P.text(x, y + ((len(rows_) - 1) / 2 - i) * h_ * 1.35 + (0.0012 if tx[1] else 0), t, h_)
+        if tx[1]:
+            P.rect("c", (x - a * 0.5, y - a * 0.72, x + a * 0.5, y - a * 0.56), (110, 235, 120))
+            P.rect("e", (x - a * 0.5, y - a * 0.72, x + a * 0.5, y - a * 0.56), 255)
+    elif kind == "C":
+        w_ = 0.0225 if P.n == "mp" and len(tx[0]) > 1 else 0.0185 if P.n not in ("mp", "lamp") else 0.0085
+        bg, fg, e = ROW[tx[1]]
+        P.rect("c", (x - w_, y - 0.0088, x + w_, y + 0.0088), (10, 10, 10), 0.0012)
+        P.rect("h", (x - w_, y - 0.0088, x + w_, y + 0.0088), 116, 0.0012)
+        P.rect("c", (x - w_ + 0.001, y - 0.0078, x + w_ - 0.001, y + 0.0078), bg, 0.0008)
+        P.rect("r", (x - w_ + 0.001, y - 0.0078, x + w_ - 0.001, y + 0.0078), 60, 0.0008)
+        P.text(x, y, tx[0], 0.0042 if len(tx[0]) < 7 else 0.0036, fg, lit=e, raised=False)
+        if e:
+            P.rect("e", (x - w_ + 0.001, y - 0.0078, x + w_ - 0.001, y + 0.0078), 60, 0.0008)
+            P.text(x, y, tx[0], 0.0042 if len(tx[0]) < 7 else 0.0036, fg, lit=e, raised=False)
+    elif kind == "D":
+        w_ = tx[1] / 2
+        P.rect("c", (x - w_ - 0.003, y - 0.0125, x + w_ + 0.003, y + 0.0125), (16, 17, 18), 0.002)
+        P.rect("h", (x - w_ - 0.003, y - 0.0125, x + w_ + 0.003, y + 0.0125), 142, 0.002)
+        P.rect("c", (x - w_, y - 0.0095, x + w_, y + 0.0095), GLASS, 0.001)
+        P.rect("h", (x - w_, y - 0.0095, x + w_, y + 0.0095), 118, 0.001)
+        P.rect("r", (x - w_, y - 0.0095, x + w_, y + 0.0095), 40, 0.001)
+        P.text(x, y, tx[0], 0.0098 if tx[1] < 0.1 else 0.0092, (112, 232, 128), lit=255, raised=False)
+    elif kind == "S":
+        P.disc("h", x, y, 0.0078, 122)
+        P.disc("c", x, y, 0.0078, (30, 31, 31))
+        P.text(x, y - 0.0125, tx[0], 0.0034)
+    elif kind == "R":
+        gauge(P, x, y, tx[0])
+    elif kind == "X":
+        P.text(x, y, tx[0], tx[1])
+
+
+def gauge(P, x, y, what):
+    r = 0.036
+    P.disc("c", x, y, r + 0.004, (15, 15, 16))
+    P.disc("c", x, y, r, GLASS)
+    P.disc("r", x, y, r, 60)
+    n, lab, val, red = {"cab": (11, lambda i: str(i * 5), 0.15, None), "clock": (12, lambda i: str(i or 12), 0, None), "o2": (9, lambda i: str(i * 2) if i % 2 == 0 else "", 0.82, None)}[what]
+    full = what == "clock"
+    for i in range(n * 5 if full else (n - 1) * 5 + 1):
+        a = math.radians(360 * i / (n * 5) if full else -140 + 280 * i / ((n - 1) * 5))
+        c, s_ = math.sin(a), math.cos(a)
+        big = i % 5 == 0
+        for ch, col in (("c", PRINT), ("e", 150)):
+            P.line(ch, [(x + c * r * 0.94, y + s_ * r * 0.94), (x + c * r * (0.80 if big else 0.88), y + s_ * r * (0.80 if big else 0.88))], col, 0.0012 if big else 0.0006)
+        if big and (not full or (i // 5) % 3 == 0):
+            P.text(x + c * r * 0.64, y + s_ * r * 0.64, lab(i // 5), 0.0062, raised=False)
+    if not full:
+        P.text(x, y - r * 0.36, {"cab": "FUSS x1000", "o2": "LITER"}[what], 0.0034, DIM, raised=False)
+    for a, ln, w_ in (((305, 0.52, 0.0022), (62, 0.8, 0.0015)) if full else ((-140 + 280 * val, 0.82, 0.0018),)):
+        a = math.radians(a)
+        P.line("c", [(x - math.sin(a) * r * 0.16, y - math.cos(a) * r * 0.16), (x + math.sin(a) * r * ln, y + math.cos(a) * r * ln)], (238, 238, 230), w_)
+        P.line("e", [(x, y), (x + math.sin(a) * r * ln, y + math.cos(a) * r * ln)], 170, w_)
+    P.disc("c", x, y, 0.0035, (30, 30, 31))
+
+
+for name in ("mp", "ped", "hud", "cl", "cr", "wl", "wr", "lamp"):
+    x, y, w, h = L.REG[name]
+    base = (47, 50, 53) if name not in ("hud",) else (30, 31, 32)
+    DR["c"].rectangle([x, y, x + w, y + h], fill=base)
+    P = Pan(name)
+    if name in ("wl", "wr"):                       # stiffeners and rivets of the side wall
+        for q in (0.006, 0.164):
+            P.line("h", [(0, q), (1.0, q)], 142, 0.008)
+            for i in range(40):
+                P.disc("h", 0.0125 + i * 0.025, q, 0.0018, 156)
+    for pn, x0, y0, x1, y1, title, tone in L.PLATES:
+        if pn != name:
+            continue
+        j = rng.integers(-3, 4)
+        col = tuple(int(v * tone) + j for v in (61, 64, 67))
+        P.rect("h", (x0 - 0.0018, y0 - 0.0018, x1 + 0.0018, y1 + 0.0018), 104, 0.003)
+        P.rect("c", (x0 - 0.0018, y0 - 0.0018, x1 + 0.0018, y1 + 0.0018), (16, 17, 18), 0.003)
+        P.rect("h", (x0, y0, x1, y1), 128, 0.0025)
+        P.rect("c", (x0, y0, x1, y1), tuple(v + 14 for v in col), 0.0025)
+        P.rect("c", (x0 + 0.0007, y0 + 0.0007, x1 - 0.0007, y1 - 0.0007), col, 0.002)
+        ex = 0.0068
+        for a, b in ((x0 + ex, y0 + ex), (x1 - ex, y0 + ex), (x0 + ex, y1 - ex), (x1 - ex, y1 - ex)):
+            screw(P, a, b)
+        if title:
+            f = fnt(0.0046 * P.k * 1.36)
+            half = DR["c"].textlength(title, font=f) / P.k / 2 + 0.004
+            ty, cx_ = y1 - 0.0085, (x0 + x1) / 2
+            P.text(cx_, ty, title, 0.0046)
+            for sgn in (-1, 1):                    # bracket line left and right of the title
+                P.line("c", [(cx_ + sgn * half, ty), (cx_ + sgn * ((x1 - x0) / 2 - 0.016), ty)], DIM, 0.0006)
+    for pn, kind, a, b, tx in L.ITEMS:
+        if pn == name:
+            draw_item(P, kind, a, b, tx)
+    if name == "mp":                               # frames of the three displays with their keys
+        for k_, (cx_, cy_) in L.SCREENS.items():
+            bw, bh = L.BEZEL[0] / 2, L.BEZEL[1] / 2
+            P.rect("c", (cx_ - bw, cy_ - bh, cx_ + bw, cy_ + bh), (33, 34, 36))
+            P.rect("h", (cx_ - bw, cy_ - bh, cx_ + bw, cy_ + bh), 128)
+            for a, b, t in [(cx_ + sg * 0.092, cy_ - 0.0675 + i * 0.027, "") for sg in (-1, 1) for i in range(6)] + \
+                    [(cx_ - 0.0675 + i * 0.027, cy_ - 0.0955, L.KEYS[k_][i]) for i in range(6)]:
+                ka, kb = (0.0072, 0.0098) if not t else (0.0118, 0.0072)
+                P.rect("c", (a - ka - 0.001, b - kb - 0.001, a + ka + 0.001, b + kb + 0.001), (10, 10, 11), 0.001)
+                P.rect("c", (a - ka, b - kb, a + ka, b + kb), (52, 54, 56), 0.001)
+                P.rect("h", (a - ka, b - kb, a + ka, b + kb), 134, 0.001)
+                P.text(a, b, t or "\u2013", 0.0044 if len(t) < 5 else 0.0038)
+            for sg in (-1, 1):
+                screw(P, cx_ + sg * (bw - 0.006), cy_ + bh - 0.006, 0.0022)
+                screw(P, cx_ + sg * (bw - 0.006), cy_ - bh + 0.006, 0.0022)
+
+P = Pan("cl")                                      # throttle quadrant: slot and marks
+P.rect("c", (0.078, 0.455, 0.112, 0.735), (9, 9, 9), 0.01)
+P.rect("h", (0.078, 0.455, 0.112, 0.735), 70, 0.01)
+for t, yy in (("NB", 0.715), ("MAX", 0.655), ("REISE", 0.590), ("LEER", 0.520), ("AUS", 0.470)):
+    P.text(0.036, yy, t, 0.0062)
+    P.line("c", [(0.060, yy), (0.074, yy)], PRINT, 0.0012)
+P.text(0.150, 0.755, "SCHUBHEBEL", 0.0046)
+
+# the panels' wear: worn edges, dust, fingerprints in the roughness
+C = np.asarray(IM["c"]).astype(np.float32) / 255
+H = np.asarray(IM["h"]).astype(np.float32)
+Rg = np.asarray(IM["r"]).astype(np.float32) / 255
+Mt = np.asarray(IM["m"]).astype(np.float32) / 255
+Em = np.asarray(IM["e"]).astype(np.float32) / 255
+Ao = np.ones((A, A), np.float32)
+
+
+def blur(a, r):
+    return gaussian_filter(a, r)
+
+
+for name in ("mp", "ped", "hud", "cl", "cr", "wl", "wr"):
+    x, y, w, h = L.REG[name]
+    s_ = np.s_[y:y + h, x:x + w]
+    hh = H[s_]
+    sd = sum(map(ord, name))
+    n1, n2, n3 = noise(h, w, 3, 30, sd), noise(h, w, 30, 400, sd + 1), noise(h, w, 1.2, 4, sd + 2)
+    edge = np.clip((hh - blur(hh, 3)) / 9, 0, 1) * (hh >= 126)
+    worn = (np.clip(edge * 1.6 + 0.35 * n1 + 0.5 * n2 - 1.55, 0, 1) * np.clip(edge * 6, 0, 1) + np.clip(0.8 * n1 + 0.4 * n2 - 2.9, 0, 0.5))[..., None]
+    lum = C[s_].max(-1, keepdims=True)
+    plain = np.clip((0.36 - lum) / 0.06, 0, 1)
+    C[s_] = C[s_] * (1 + 0.02 * n2[..., None] + 0.02 * n3[..., None])
+    C[s_] = C[s_] * (1 - 0.75 * worn * plain) + np.array([0.60, 0.60, 0.58]) * 0.75 * worn * plain
+    cav = np.clip((blur(hh, 5) - hh) / 12, 0, 1)
+    C[s_] = C[s_] * (1 - 0.35 * cav[..., None])
+    Ao[s_] = 1 - 0.5 * cav
+    grease = np.clip(0.5 * noise(h, w, 25, 160, sd + 5) - 0.2, 0, 1)
+    Rg[s_] = np.where(np.abs(Rg[s_] - 150 / 255) < 0.02, 0.60 - 0.08 * grease + 0.03 * n3, Rg[s_])
+    H[s_] = hh + 0.35 * n3 * (hh > 120)
+
+
+# ---- surface patterns
+def put(name, col, h_, r, m=0.0, ao=None):
+    x, y, w, h = L.REG[name]
+    s_ = np.s_[y:y + h, x:x + w]
+    C[s_], H[s_], Rg[s_], Mt[s_], Em[s_] = np.clip(col, 0, 1), 128 + h_, r, m, 0
+    if ao is not None:
+        Ao[s_] = ao
+
+
+def g(v):
+    return np.repeat(np.asarray(v, np.float32)[..., None], 3, -1)
+
+
+def grid(name):
+    _, _, w, h = L.REG[name]
+    return np.mgrid[0:h, 0:w].astype(np.float32)
+
+
+def scratches(w, h, n, seed, ln=(30, 200)):
+    r_ = np.random.default_rng(seed)
+    im_ = Image.new("L", (w, h), 0)
+    d_ = ImageDraw.Draw(im_)
+    for _ in range(n):
+        x, y, a, l_ = r_.uniform(0, w), r_.uniform(0, h), r_.uniform(0, 6.3), r_.uniform(*ln)
+        for ox in (-w, 0, w):
+            for oy in (-h, 0, h):
+                d_.line([x + ox, y + oy, x + ox + math.cos(a) * l_, y + oy + math.sin(a) * l_], fill=int(r_.uniform(40, 200)))
+    return np.asarray(im_).astype(np.float32) / 255
+
+
+w = h = 1024
+n1, n2, n3 = noise(h, w, 2, 7, 1), noise(h, w, 40, 400, 2), noise(h, w, 6, 40, 3)
+sc_ = scratches(w, h, 60, 4)
+chip = np.clip(0.55 * n3 + 0.7 * n2 - 2.05, 0, 0.35) / 0.35
+put("paint", g(0.70 + 0.015 * n2 + 0.008 * n1 + 0.05 * sc_ + 0.22 * chip), 1.0 * n1 - 3 * chip - 1.5 * sc_, np.clip(0.52 + 0.015 * n2 - 0.15 * chip, 0, 1), 0.6 * chip)
+n1, n2, n3 = noise(h, w, 1.5, 5, 5), noise(h, w, 60, 500, 6), noise(h, w, 5, 16, 7)
+put("glare", g(0.70 + 0.035 * n1 + 0.02 * n2 + 0.02 * n3), 3.2 * n3 + 2.5 * n1, 0.92 + 0.02 * n1)
+yy, xx = grid("fabric")
+wv = np.sin(xx * math.pi / 4) * np.where((yy // 4) % 2 == 0, 1, -1) * np.abs(np.sin(yy * math.pi / 4))
+n2 = noise(h, w, 40, 400, 8)
+seam = np.exp(-((yy % 512 - 256) / 5) ** 2)
+stitch = np.exp(-(((yy % 512 - 268) / 2) ** 2)) * ((xx % 18) < 12)
+put("fabric", g(0.62 + 0.05 * wv + 0.03 * n2 - 0.25 * seam + 0.12 * stitch), 5 * wv - 26 * seam + 9 * stitch + 5 * noise(h, w, 30, 120, 9), 0.93)
+yy, xx = grid("rubber")
+put("rubber", g(0.62 + 0.03 * noise(512, 512, 2, 8, 10)), 14 * np.clip(np.sin(xx * 2 * math.pi / 32) * 2, -1, 1) + noise(512, 512, 1.5, 5, 11), 0.80)
+yy, xx = grid("stripes")
+st = ((xx + yy) % 128 < 64)
+wear = np.clip(noise(512, 512, 4, 60, 12) - 1.5, 0, 1)
+put("stripes", np.where(st[..., None], np.array([0.80, 0.60, 0.07]), np.array([0.055, 0.055, 0.055])) * (1 - 0.3 * wear[..., None]) + 0.12 * wear[..., None], 1.2 * noise(512, 512, 2, 8, 13), 0.55)
+yy, xx = grid("web")
+rib = np.sin(xx * 2 * math.pi / 8)
+tw = np.sin((yy + np.abs(xx % 64 - 32) * 1.0) * 2 * math.pi / 8)
+ed = np.clip((np.abs(xx - 127.5) - 108) / 10, 0, 1)
+put("web", g(0.60 + 0.05 * tw + 0.02 * rib - 0.10 * ed), 5 * tw + 2 * rib + 6 * ed, 0.88)
+yy, xx = grid("hose")
+q = np.sin((xx * 0.7 + yy) * 2 * math.pi / 16) * np.sin((yy - xx * 0.7) * 2 * math.pi / 16)
+put("hose", g(0.55 + 0.12 * q), 12 * q, 0.6)
+yy, xx = grid("metal")
+br = noise(512, 512, 1.2, 4, 14)
+br = np.asarray(Image.fromarray((np.clip(br * 30 + 128, 0, 255)).astype(np.uint8)).resize((40, 512)).resize((512, 512), Image.BICUBIC)).astype(np.float32) / 128 - 1
+put("metal", g(0.68 + 0.10 * br + 0.06 * scratches(512, 512, 40, 15)), 3 * br, 0.34 + 0.08 * noise(512, 512, 20, 200, 16), 1.0)
+n1 = noise(512, 512, 1.6, 4, 17)
+put("plastic", g(0.62 + 0.02 * n1), 2.6 * n1, 0.58 + 0.04 * noise(512, 512, 30, 200, 18))
+n1 = noise(512, 512, 4, 14, 19)
+put("leather", g(0.60 + 0.05 * np.clip(n1, -1, 1)), 7 * -np.clip(-n1, 0, 2), 0.62 - 0.05 * np.clip(n1, -1, 1))
+yy, xx = grid("knurl")
+q = np.maximum(np.abs(((xx + yy) % 16) - 8), np.abs(((xx - yy) % 16) - 8)) / 8
+put("knurl", g(0.60 - 0.2 * q), 30 * (1 - q), 0.55)
+yy, xx = grid("lens")
+rr = np.hypot(xx - 120, yy - 120) / 120
+lens = np.stack([0.05 + 0.10 * rr, 0.03 + 0.05 * rr, 0.10 + 0.20 * rr], -1)
+put("lens", lens, 0 * rr, 0.06)
+
+
+# ---- placards of the ejection seat and small signs
+def sign(region, x0, y0, x1, y1, bg, rows, fg=(20, 20, 20), border=None):
+    rx, ry, _, _ = L.REG[region]
+    t = Image.new("RGB", (x1 - x0, y1 - y0), bg)
+    d_ = ImageDraw.Draw(t)
+    if border:
+        d_.rectangle([3, 3, t.width - 4, t.height - 4], outline=border, width=4)
+    hh_ = t.height / (len(rows) + 0.6)
+    for i, s_ in enumerate(rows):
+        px_ = hh_ * 0.80
+        while d_.textlength(s_, font=fnt(px_)) > t.width * 0.88:
+            px_ *= 0.95
+        d_.text((t.width / 2, hh_ * (i + 0.8)), s_, font=fnt(px_), fill=fg, anchor="mm")
+    C[ry + y0:ry + y1, rx + x0:rx + x1] = np.asarray(t).astype(np.float32) / 255 * (0.94 + 0.04 * noise(y1 - y0, x1 - x0, 10, 90, x0 + 7 * y0)[..., None])
+    Rg[ry + y0:ry + y1, rx + x0:rx + x1] = 0.45
+    H[ry + y0:ry + y1, rx + x0:rx + x1] = 131
+
+
+x, y, w, h = L.REG["seat"]
+n1, n2 = noise(h, w, 2, 6, 21), noise(h, w, 40, 300, 22)
+put("seat", g(0.26 + 0.012 * n2), 1.5 * n1, 0.6)
+sign("seat", 20, 20, 440, 330, (196, 158, 30), ["ACHTUNG", "SCHLEUDERSITZ", "SICHERUNGSSTIFTE", "VOR DEM AUSSTEIGEN", "STECKEN"], border=(20, 20, 20))
+sign("seat", 470, 20, 900, 130, (168, 28, 24), ["NICHT AUFTRETEN"], fg=(240, 240, 236))
+sign("seat", 470, 150, 900, 330, (222, 222, 214), ["RETTUNG", "GRIFF ZIEHEN", "ABSTAND 10 m"], border=(168, 28, 24))
+sign("seat", 20, 360, 440, 480, (30, 31, 32), ["SITZ HÖHE  AUF / AB"], fg=(222, 224, 218))
+sign("seat", 470, 360, 900, 480, (30, 31, 32), ["MAX 750 kt  /  M 2,0"], fg=(222, 224, 218))
+sign("seat", 20, 510, 440, 670, (196, 158, 30), ["SCHLEUDERSITZ", "GESICHERT / SCHARF"], border=(20, 20, 20))
+sign("seat", 470, 510, 900, 670, (52, 54, 56), ["SPEEDSEAT  72+20"], fg=(222, 224, 218))
+put("mirror", np.ones((120, 120, 3)) * [0.80, 0.83, 0.85], np.zeros((120, 120)), 0.03, 1.0)
+put("tag", np.ones((512, 512, 3)) * [0.60, 0.03, 0.025], noise(512, 512, 2, 8, 30), 0.8)
+
+# ---- normal map (y up as in Unreal's DirectX convention: green points down the picture)
+MM = 0.055                                     # one level of the height picture in pixels
+dy, dx = np.gradient(blur(H, 0.6) * MM)
+n = np.stack([-dx, -dy, np.ones_like(dx)], -1)
+n /= np.linalg.norm(n, axis=-1, keepdims=True)
+u8 = lambda a: (np.clip(a, 0, 1) * 255 + 0.5).astype(np.uint8)      # noqa: E731
+Image.fromarray(u8(C)).save(os.path.join(OUT, "T_Ef_Cockpit.png"))
+Image.fromarray(u8(n * 0.5 + 0.5)).save(os.path.join(OUT, "T_Ef_Cockpit_N.png"))
+orm = Image.fromarray(np.dstack([u8(Em), u8(Rg), u8(Mt)]))
+orm.resize((2048, 2048), Image.BOX).save(os.path.join(OUT, "T_Ef_Cockpit_ORM.png"))
 print("PANEL_DONE", OUT)
 
 # moving map for the centre display: height colours with hill shading and depth-tinted sea, laid out like the landscape
@@ -120,7 +481,6 @@ print("PANEL_DONE", OUT)
 HERE = os.path.dirname(os.path.abspath(__file__))
 hf = os.environ.get("SSF_HEIGHT", os.path.join(HERE, "out", "island_height.r16"))
 if os.path.exists(hf):
-    import numpy as np
     n = int(math.sqrt(os.path.getsize(hf) / 2))
     a = np.fromfile(hf, "<u2").reshape(n, n)[::4, ::4].astype(np.float32)
     zs = float(os.environ.get("SSF_ZSCALE", "280"))

@@ -1,10 +1,11 @@
 """Preview renders of the Eurofighter: blender -b Tools/out/eurofighter/eurofighter.blend -P Tools/preview_eurofighter.py -- [view ...]"""
+import json
 import math
 import os
 import sys
 
 import bpy
-from mathutils import Matrix, Vector
+from mathutils import Matrix, Quaternion, Vector
 
 argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 OUT = os.path.dirname(bpy.data.filepath)
@@ -46,23 +47,34 @@ VIEWS = {  # position, target, lens, resolution, ortho scale
     "front": ((19, 1.5, -0.6), (0, 0, 0.1), 60, (1600, 900), 0),
     "side": ((0.9, -40, 0.4), (0.9, 0, 0.4), 50, (1600, 640), 17.5),
     "top": ((0.9, 0, 40), (0.9, 0, 0), 50, (1600, 1100), 17.5),
+    "bottom": ((0.9, 0, -40), (0.9, 0, 0), 50, (1600, 1100), 17.5),
     "cockpit": ((8.8, -4.4, 3.4), (4.6, 0, 0.7), 60, (1600, 900), 0),
-    "eye": ((4.71, 0, 1.0676), (5.71, 0, 0.72), 17, (1600, 900), 0),
-    "eyeup": ((4.71, 0, 1.0676), (5.71, 0, 1.0), 17, (1600, 900), 0),
-    "eyeleft": ((4.71, 0, 1.0676), (5.3, 0.45, 0.62), 17, (1600, 900), 0),
+    "intake": ((7.6, -2.6, -1.3), (3.6, 0, -0.5), 45, (1600, 900), 0),
+    "gear": ((2.6, -4.6, -1.0), (-0.4, -1.5, -1.3), 45, (1600, 900), 0),
+    "nose": ((5.2, -3.4, -1.3), (2.5, 0, -1.4), 45, (1600, 900), 0),
+    "nozzle": ((-9.6, -2.2, 0.9), (-5.4, 0, 0.1), 50, (1600, 900), 0),
+    "wing": ((-5.5, -7.5, 3.2), (-1.0, -2.6, -0.3), 40, (1600, 900), 0),
     "fly": ((13.5, 9.5, -4.6), (0.3, 0, 0.2), 48, (1600, 900), 0),
 }
+ck = os.path.join(OUT, "cockpit.blend")                  # what one sees through the canopy
+if os.path.exists(ck):
+    with bpy.data.libraries.load(ck) as (src, dst):
+        dst.objects = [n for n in src.objects if n.split(".")[0] in ("Interior", "Stick", "Throttle", "HudGlass")]
+    for o in dst.objects:
+        sc.collection.objects.link(o)
+INFO = json.load(open(os.path.join(OUT, "parts.json")))
 cam.data.clip_start = 0.02
 for v in argv or VIEWS:
     pos, tgt, lens, res, ortho = VIEWS[v]
-    air = v in ("fly", "side", "top")
+    air = v in ("fly", "side", "top", "bottom")
     g.hide_render = air
-    inside = v.startswith("eye")
-    bpy.data.objects["Pilot"].hide_render = inside
-    for n in ("Interior", "Stick", "Throttle"):
-        bpy.data.objects[n].hide_render = not inside
-    for n in ("GearL", "GearR", "GearN"):
-        bpy.data.objects[n].hide_render = v == "fly"
+    up = v in ("fly", "top", "bottom", "wing")            # gear up, doors closed
+    for n, i in INFO.items():
+        o = bpy.data.objects[n]
+        ang = i.get("retract_deg", 0) if up else i.get("open_deg", 0)
+        o.rotation_mode = "QUATERNION"
+        o.rotation_quaternion = Quaternion(Vector(i["axis"]), math.radians(ang))
+    bpy.data.objects["Flame"].hide_render = v != "fly"
     cam.location = pos
     dirv = Vector(tgt) - Vector(pos)
     cam.rotation_euler = dirv.to_track_quat("-Z", "Y").to_euler()
