@@ -285,7 +285,7 @@ def studio_host():
 
     def go():
         t0 = time.time()
-        env = dict(os.environ, SSF_STUDIO=d, SSF_AGENT=AGENT)
+        env = dict(os.environ, SSF_STUDIO=d, SSF_AGENT=AGENT, SSF_HOST=str(os.getpid()))
         p = subprocess.Popen([EDITOR, UPROJECT, "/Engine/Maps/Entry", "-RenderOffscreen", "-unattended", "-nosplash", "-nosound", "-NoLiveCoding",
                               "-ini:EditorPerProjectUserSettings:[/Script/UnrealEd.EditorPerformanceSettings]:bThrottleCPUWhenNotForeground=False", f"-abslog={os.path.join(d, 'studio.log')}",
                               "-ExecCmds=py " + os.path.join(HERE, "studio_server.py").replace("\\", "/")], creationflags=NOWIN, env=env)

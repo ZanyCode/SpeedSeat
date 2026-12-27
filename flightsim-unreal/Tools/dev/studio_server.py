@@ -1,4 +1,5 @@
 """Runs inside the studio's editor (Tools/dev/ssf.py): takes jobs from <SSF_STUDIO>/in, one at a time, until it is closed."""
+import ctypes
 import glob
 import json
 import os
@@ -14,6 +15,7 @@ PROJ = unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir())
 sys.path[:0] = [os.path.join(PROJ, "Tools", "dev"), os.path.join(PROJ, "Content", "Python")]
 job = None            # the running job: a generator that yields while it waits for frames
 LINES = []
+checked = 0.0
 LOG = os.path.join(D, "studio.log")
 BASE_ENV = dict(os.environ)
 
@@ -134,8 +136,23 @@ def finish(jid, ok, views):
         os.remove(os.path.join(D, "busy"))
 
 
+def host_alive():
+    k = ctypes.windll.kernel32
+    h = k.OpenProcess(0x1000, False, int(os.environ.get("SSF_HOST", os.getpid())))
+    if not h:
+        return False
+    code = ctypes.c_ulong()
+    k.GetExitCodeProcess(h, ctypes.byref(code))
+    k.CloseHandle(h)
+    return code.value == 259
+
+
 def tick(_):
-    global job
+    global job, checked
+    if time.time() - checked > 5:
+        checked = time.time()
+        if not host_alive():        # nobody would ever close this editor, and it would keep files locked
+            os._exit(1)
     if job is None:
         files = sorted(glob.glob(os.path.join(D, "in", "*.json")))
         if not files:
