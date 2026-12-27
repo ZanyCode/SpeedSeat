@@ -303,6 +303,7 @@ void AIslandScatter::Rebuild()
 		{
 			UHierarchicalInstancedStaticMeshComponent* C = NewObject<UHierarchicalInstancedStaticMeshComponent>(this);
 			C->SetStaticMesh(M);
+			C->bReceivesDecals = false;   // the streets and yards of the village are decals on the ground, not on the plants
 			C->SetMobility(EComponentMobility::Static);
 			// plants: the Cessna hits them through FFlightObstacles, not through ten thousands of bodies in the physics scene
 			C->SetCollisionEnabled(Layer.bCollision && !FFlightObstacles::IsPlant(M) ? ECollisionEnabled::QueryOnly : ECollisionEnabled::NoCollision);
