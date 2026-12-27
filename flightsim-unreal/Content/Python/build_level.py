@@ -3166,17 +3166,22 @@ def stage_cessna(G):
     src = lambda n: max(os.path.getmtime(os.path.join(cdir, n + e)) for e in (".png", ".fbx") if os.path.exists(os.path.join(cdir, n + e)))      # noqa: E731
     old = lambda: [n for n in made if not os.path.exists(disk(n)) or os.path.getmtime(disk(n)) < src(n)]      # noqa: E731
     import time
-    for k in range(60):
+    t0, marker = time.time(), os.path.join(PROJ, "Saved", "Overhaul", "queue", "saving")      # ssf.py starts no new games meanwhile
+    while time.time() - t0 < 180:                                       # the others wait for the studio
         blocked = old()
+        if blocked and os.path.isdir(os.path.dirname(marker)):
+            open(marker, "w").close()
         if not blocked:
             break
-        if k == 0:
+        if time.time() - t0 < 5:
             log(f"cessna: older on disk than their source, once more: {blocked}")
         time.sleep(5)
         for n in blocked:
             if os.path.exists(os.path.join(cdir, n + ".png")):          # what is loaded may still be the old picture
                 import_files([os.path.join(cdir, n + ".png")], dest, replace=True)
             EAL.save_loaded_asset(unreal.load_asset(f"{dest}/{n}"), only_if_is_dirty=False)
+    if os.path.exists(marker):
+        os.remove(marker)
     if old():
         for n in old():
             stamp = os.path.join(PROJ, "Saved", "import_stamps", n + ".txt")
