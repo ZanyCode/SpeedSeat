@@ -177,6 +177,7 @@ ACessnaPawn::ACessnaPawn()
 	CockpitFill->SetCastShadows(false);
 	CockpitFill->SetLightColor(FLinearColor(1.f, 0.95f, 0.88f));
 	CockpitFill->SetVisibility(false);
+	for (UStaticMeshComponent* C : { Interior.Get(), Pilot.Get(), YokeL.Get(), YokeR.Get() }) C->SetLightingChannels(true, true, false);
 	DamageRig = CreateDefaultSubobject<UCessnaDamageRig>(TEXT("DamageRig"));
 	DamageRig->SetupAttachment(Airframe);
 	DamageRig->Build(this, Airframe, Elevator, Lights, Propeller, AileronL, AileronR, Rudder);
@@ -1272,7 +1273,15 @@ void ACessnaPawn::AnimateCockpit(float Dt)
 		const bool bNoLumen = GI && GI->GetInt() != 1;
 		const bool bCockpitShot = Shots.IsValidIndex(ShotIndex) && Shots[ShotIndex].Name.Contains(TEXT("cockpit"));
 		// with Lumen the panel was almost black as well (backlog 49): on in every cockpit view, weak at night
-		const bool bOn = CameraMode == EFlightCamera::Cockpit || bCockpitShot;
+		const bool bInside = InCockpitView() || CameraMode == EFlightCamera::Cockpit || bCockpitShot;
+		// seen from outside it is the daylight that falls on the pilot through all windows; only cabin and pilot get it, not the skin
+		const APlayerCameraManager* Eye = UGameplayStatics::GetPlayerCameraManager(this, 0);
+		const bool bOn = bInside || (Eye && FVector::DistSquared(Eye->GetCameraLocation(), GetActorLocation()) < FMath::Square(6000.f));
+		if (CockpitFill->LightingChannels.bChannel0 != bInside)
+		{
+			CockpitFill->SetLightingChannels(bInside, true, false);
+			CockpitFill->SetRelativeLocation(bInside ? FVector(CockpitPanelX - 45.f, 0.f, CockpitYokeZ + 25.f) : FVector(CockpitPanelX - 38.f, -34.f, CockpitYokeZ + 52.f));
+		}
 		static float LumenFill = 220.f;   // dark leather and plastic of the cabin; the old bright cabin needed 120
 		static const bool bFillParam = FParse::Value(FCommandLine::Get(), TEXT("cockpitfill="), LumenFill);   // for tests
 		(void)bFillParam;
@@ -1409,6 +1418,21 @@ void ACessnaPawn::PlaceShot(const FShot& S)
 	FString Base, HourStr;
 	if (S.Name.Split(TEXT("@"), &Base, &HourStr)) { AFlightDayNight::SetHour(FCString::Atof(*HourStr)); AFlightDayNight::SetSpeed(0.f); }
 	else AFlightDayNight::SetHour(11.f);
+	// -shotvars=;r.A=0;r.B=1: one console variable per picture, set after the graphics preset and taken back with the next picture
+	static const TArray<FString> Vars = []() { FString V; TArray<FString> A; if (FParse::Value(FCommandLine::Get(), TEXT("shotvars="), V, false)) V.ParseIntoArray(A, TEXT(";"), false); return A; }();
+	static FString Before;
+	const FString Back = Before, Now = Vars.IsValidIndex(ShotIndex) ? Vars[ShotIndex] : FString();
+	Before.Empty();
+	for (const FString* One : { &Back, &Now })
+	{
+		FString N, V;
+		IConsoleVariable* C = One->Split(TEXT("="), &N, &V) ? IConsoleManager::Get().FindConsoleVariable(*N) : nullptr;
+		if (!C) continue;
+		const FString Old = C->GetString();
+		C->SetWithCurrentPriority(*V);
+		if (One == &Now) Before = N + TEXT("=") + Old;
+		UE_LOG(LogTemp, Display, TEXT("Shot %s: %s=%s (was %s)"), *S.Name, *N, *C->GetString(), *Old);
+	}
 	if (S.bPlane)
 	{
 		Model.ResetAirborne(S.PlaneNed, S.PlaneHeading, 50.f);
