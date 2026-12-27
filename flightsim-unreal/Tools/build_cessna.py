@@ -441,9 +441,13 @@ for s in (1, -1):
         rings.append([p + u * a * 0.068 * w + v * b * 0.075 for a, b in prof])
     body.rings(rings, LIVERY, uvfn=su, caps=(True, True))
     # fairing cuffs at both ends
+    before = len(body.bm.verts)
     for q, dirn, big in ((bot, d.normalized(), 0.055), (top, -d.normalized(), 0.050)):
         body.tube([q - dirn * 0.03, q + dirn * 0.015, q + dirn * 0.05, q + dirn * 0.10], [big * 1.5, big * 1.35, big * 1.12, big * 0.92], LIVERY, n=14, squash=0.42,
                   uvfn=lambda p: S.uv("white", 0.5, 0.3))
+    for vert in list(body.bm.verts)[before:]:          # the slanted cuff would come through the lining of the cabin
+        if vert.co.z < 0:
+            vert.co.y = s * max(abs(vert.co.y), S.half_width(vert.co.x, vert.co.z) - 0.010)
     # tie-down ring and fuel tank vent
     le, ch, z = S.wing_station(2.72)
     zz = z + S.airfoil(0.3)[1] * ch

@@ -2546,7 +2546,7 @@ def make_water_material(G):
     return m_water
 
 
-def cessna_surface(path, colour=None, normal=None, orm=None, rough=0.5, metal=0.0, spec=0.5, gain=1.0, flat=1.0, coat=False, glow=0.0):
+def cessna_surface(path, colour=None, normal=None, orm=None, rough=0.5, metal=0.0, spec=0.5, gain=1.0, flat=1.0, coat=False, glow=0.0, own=0.0):
     """Cessna: picture x vertex colour (tint and baked occlusion); orm = occlusion, roughness, metal, or glow, roughness, metal with glow > 0"""
     P = unreal.MaterialProperty
     m = new_material(path)
@@ -2568,7 +2568,7 @@ def cessna_surface(path, colour=None, normal=None, orm=None, rough=0.5, metal=0.
         out(m, o, P.MP_METALLIC, "B")
         if glow > 0:
             e = op(m, mul, s, o, -400, 700, "RGB", "R")
-            out(m, op(m, mul, e, op(m, mul, const(m, glow, -600, 900), day_factor(m, -600, 1000, 0.07), -400, 900), -200, 800), P.MP_EMISSIVE_COLOR)
+            out(m, op(m, mul, e, op(m, mul, const(m, glow, -600, 900), day_factor(m, -600, 1000, 0.30), -400, 900), -200, 800), P.MP_EMISSIVE_COLOR)
         else:
             out(m, o, P.MP_AMBIENT_OCCLUSION, "R")
     else:
@@ -2582,7 +2582,7 @@ def cessna_surface(path, colour=None, normal=None, orm=None, rough=0.5, metal=0.
 
 
 def cessna_glass(path, clear=0.03, edge=0.30, outside=0.16):
-    """window: nearly invisible from the seat, a little darker from outside so that the cabin reads as closed"""
+    """glass of the lamps and of small things"""
     m = new_material(path)
     m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
     m.set_editor_property("translucency_lighting_mode", unreal.TranslucencyLightingMode.TLM_SURFACE_PER_PIXEL_LIGHTING)
@@ -2615,7 +2615,7 @@ def cessna_prop_blur(path, picture, bright=2.2):
     return m
 
 
-for _n in ("cessna_surface", "cessna_glass", "cessna_prop_blur"):
+for _n in ("cessna_surface", "cessna_glass", "cessna_window", "cessna_gauge_glass", "cessna_display", "cessna_prop_blur", "flash_material"):
     globals()[_n] = cached_material(globals()[_n])
 
 CESSNA_LODS = {   # share of the triangles and screen size of LOD 1, 2, ...
@@ -2630,7 +2630,7 @@ def stage_cessna(G):
     cdir = os.path.join(TOOLS_OUT, "cessna")
     pic = lambda n, **k: tex(os.path.join(cdir, n + ".png"), dest, **k)      # noqa: E731
     cab = lambda n: dict(colour=pic(f"T_Cabin_{n}_D"), normal=pic(f"T_Cabin_{n}_N", normal=True), gain=1.2)      # noqa: E731
-    glass = cessna_glass(f"{mats}/M_CessnaGlass")
+    glass = cessna_window(f"{mats}/M_CessnaWindow", pic("T_Cessna_GlassWear", srgb=False))
     cessna_mats = {
         "M_Livery": cessna_surface(f"{mats}/M_CessnaLivery", pic("T_Cessna_Livery"), pic("T_Cessna_Livery_N", normal=True), pic("T_Cessna_Livery_ORM", srgb=False), coat=True),
         "M_Parts": cessna_surface(f"{mats}/M_CessnaParts", rough=0.55, spec=0.4),
@@ -2648,15 +2648,22 @@ def stage_cessna(G):
         "M_Leather": cessna_surface(f"{mats}/M_CessnaLeather", rough=0.50, spec=0.45, **cab("Leather")),
         "M_Carpet": cessna_surface(f"{mats}/M_CessnaCarpet", rough=0.95, spec=0.2, **cab("Carpet")),
         "M_Fabric": cessna_surface(f"{mats}/M_CessnaFabric", rough=0.95, spec=0.2, **cab("Fabric")),
-        "M_GaugeDisc": cessna_surface(f"{mats}/M_CessnaGaugeDisc", pic("T_Gauges"), rough=0.6),
-        "M_Needle": simple_material(f"{mats}/M_CessnaNeedle", (0.85, 0.85, 0.82), 0.5),
+        "M_GaugeDisc": cessna_surface(f"{mats}/M_CessnaGaugeDisc", pic("T_Gauges"), rough=0.6, own=0.30),
+        "M_Needle": cessna_surface(f"{mats}/M_CessnaNeedle", rough=0.5, gain=0.84, own=0.30),
+        "M_GaugeGlass": cessna_gauge_glass(f"{mats}/M_CessnaGaugeGlass"),
+        "M_Display": cessna_display(f"{mats}/M_CessnaDisplay"),
         "M_Pilot": cessna_surface(f"{mats}/M_CessnaPilot", rough=0.8, spec=0.3),
     }
     # the player looks at these all the time: always there in full, or the stripes stay a blur for seconds after a change of view
-    for n in ("T_Cessna_Livery", "T_Panel", "T_Gauges"):
+    # The livery is streamed but held in full, so that Niedrig and Mittel (r.Streaming.MipBias=1) take 2048 of its 4096 pixels.
+    held, small = "global_force_mip_levels_to_be_resident", "max_texture_size"
+    for n, want in (("T_Panel", {"never_stream": True}), ("T_Gauges", {"never_stream": True}), ("T_Cessna_Livery", {"never_stream": False, held: True}),
+                    ("T_Cessna_Livery_N", {small: 2048}), ("T_Panel_ORM", {small: 2048})):
         t_ = unreal.load_asset(f"{dest}/{n}")
-        if t_ and not t_.get_editor_property("never_stream"):
-            t_.set_editor_property("never_stream", True)
+        new = {k: v for k, v in want.items() if t_ and t_.get_editor_property(k) != v}
+        for k, v in new.items():
+            t_.set_editor_property(k, v)
+        if new:
             EAL.save_loaded_asset(t_)
     sme = unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem)
     for f in sorted(x for x in os.listdir(cdir) if x.endswith(".fbx")):
@@ -2943,7 +2950,81 @@ def set_keep_out(G):
     rw = G["meta"]["runway"]
     keep_c = [unreal.Vector(rw["center"][0] * 100, rw["center"][1] * 100, 0)]
     keep_s = [unreal.Vector(rw["length"] / 2 + 120, 75, rw["heading_deg"])]
+        # no varnish on faces that look down: the mirrored sea came out as speckles under the wing
     # (no box around pois["village"]: that is the centre from before the village moved to the coast. It removed trees
+        up = smoothstep(m, mask(m, expr(m, unreal.MaterialExpressionVertexNormalWS, -900, 1100), "b", -700, 1100), -0.55, -0.10, -500, 1100)
+        out(m, up, P.MP_CUSTOM_DATA0)
+        out(m, const(m, 0.10, -300, 1200), P.MP_CUSTOM_DATA1)
+        r = expr(m, unreal.MaterialExpressionComponentMask, -500, 850)
+        for ch in "rgba":
+            r.set_editor_property(ch, ch == "g")
+        MEL.connect_material_expressions(o, "RGB", r, "")
+        out(m, lerp(m, const(m, 0.56, -500, 950), r, up, -300, 950), P.MP_ROUGHNESS)
+    if own > 0:                       # small lamps in the instruments: only seen at night
+        out(m, op(m, mul, base, op(m, mul, const(m, own, -600, 900), day_factor(m, -600, 1000, 0.8), -400, 900), -200, 800), P.MP_EMISSIVE_COLOR)
+    finish(m)
+    return m
+
+
+def cessna_display(path, colour=(0.30, 1.0, 0.18), bright=2.2):
+    """figures that the game writes on the navigation display (text component with the engine's distance field font)"""
+    m = new_material(path)
+    m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_ADDITIVE)
+    m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
+    f = expr(m, unreal.MaterialExpressionFontSampleParameter, -900, 0)
+    f.set_editor_property("parameter_name", "Font")
+    f.set_editor_property("font", unreal.load_asset("/Engine/EngineFonts/RobotoDistanceField"))
+    mul = unreal.MaterialExpressionMultiply
+    a = op(m, mul, f, const(m, 1.0, -900, 150), -700, 0, "A", "")
+    lit = op(m, mul, const(m, tuple(v * bright for v in colour), -500, 200), day_factor(m, -500, 350, 0.30), -300, 200)
+    out(m, op(m, mul, lit, smoothstep(m, a, 0.42, 0.58, -500, 0), -150, 100), unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    finish(m)
+    return m
+
+
+def cessna_gauge_glass(path):
+    """glass over the instruments: the vertex colour is the soft picture of a window in it"""
+    m = new_material(path)
+    m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_ADDITIVE)
+    m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
+    mul = unreal.MaterialExpressionMultiply
+    vc = expr(m, unreal.MaterialExpressionVertexColor, -700, 0)
+    out(m, op(m, mul, vc, op(m, mul, const(m, (0.115, 0.135, 0.160), -700, 200), day_factor(m, -700, 350, 0.0), -450, 250), -200, 100), unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    finish(m)
+    return m
+
+
+def cessna_window(path, wear):
+    """acrylic windows without real reflections, so the same on Niedrig: sky and sea by the mirrored direction, fine scratches that
+    light up towards the sun. From the seat nearly clear, from outside darker so that the cabin reads as closed."""
+    m = new_material(path)
+    m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
+    m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
+    m.set_editor_property("two_sided", True)
+    r = hlsl(m, """
+float3 v = normalize(V), n = normalize(N);
+float c = abs(dot(v, n));
+float F = 0.04 + 0.96 * pow(1.0 - c, 5.0);
+float3 R = reflect(-v, n);
+float day = K.a * (1.0 - 0.96 * Night);
+float3 sky = lerp(float3(0.80, 0.90, 1.00), float3(0.22, 0.42, 0.80), saturate(R.z * 1.5));
+float3 env = lerp(float3(0.10, 0.24, 0.28), sky, smoothstep(-0.05, 0.07, R.z)) * lerp(float3(1, 1, 1), K.rgb, 0.5);
+float2 uv = float2(L.y + L.x * 0.8, L.z - L.x * 0.35) / 60.0;
+float w = Texture2DSample(W, WSampler, uv).r;
+float far = smoothstep(180.0, 320.0, D);
+float sun = saturate(dot(-v, S));
+float refl = lerp(F * 0.55 + 0.008, saturate(F * 1.1 + 0.055), far);
+float glint = pow(saturate(dot(R, S)), 600.0) * 5.0 * far;
+float haze = w * (0.012 + 0.35 * pow(sun, 10.0)) * (1.0 - far) + w * 0.03 * far;
+float a = saturate(lerp(0.02, 0.32, far) + refl + haze);
+float3 e = (env * refl * 1.25 + K.rgb * (haze * 1.6 + glint)) * day;
+return float4(e / max(a, 0.01), a);""",
+             {"V": expr(m, unreal.MaterialExpressionCameraVectorWS, -1000, 0), "N": expr(m, unreal.MaterialExpressionVertexNormalWS, -1000, 100),
+              "L": expr(m, unreal.MaterialExpressionLocalPosition, -1000, 200), "D": expr(m, unreal.MaterialExpressionPixelDepth, -1000, 300),
+              "S": mask(m, night_param(m, -1200, 400, "SunDir"), "rgb", -1000, 400), "K": (night_param(m, -1000, 500, "SunTint"), ""),
+              "Night": night_param(m, -1000, 600, "Night"), "W": tex_object(m, wear, -1000, 700)}, "FLOAT4")
+    out(m, mask(m, r, "rgb", -200, 0), unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    out(m, mask(m, r, "a", -200, 200), unreal.MaterialProperty.MP_OPACITY)
     # but not their painted forest floor: the dark patch of backlog 56. places.py returns the box around the plaza.)
     for (kx, ky), (hx, hy, kyaw) in G["place_keep"]:
         keep_c.append(unreal.Vector(kx * 100, ky * 100, 0))

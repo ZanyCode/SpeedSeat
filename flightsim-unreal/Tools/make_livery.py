@@ -112,7 +112,7 @@ class R:
         x, y = self.p(a, b)
         self.paint(self.mask(lambda d: d.text((x, y), s, fill=255, font=f, anchor="ls")), colour)
 
-    def weather(self, seed, amount=1.0, along=0):
+    def weather(self, seed, amount=1.0, along=0, calm=1.0):
         """dust in the corners, faint streaks along the air flow, uneven gloss"""
         h, w = self.h, self.w
         st = (0.12, 5.0) if along == 0 else (5.0, 0.12)
@@ -120,6 +120,7 @@ class R:
         fine = noise(h, w, 6, seed + 1, st)
         streaks = gaussian_filter(self.dirt, (0.8, 26) if along == 0 else (26, 0.8)) * 2.2
         d = np.clip(self.dirt * 0.55 + streaks * np.clip(0.5 + 0.5 * fine, 0, 1.5) + 0.022 * np.clip(big + fine * 0.35, 0, 3), 0, 1) * amount
+        d, big, fine = d * calm, big * calm, fine * calm
         self.col *= (1 - d[..., None] * np.array([0.42, 0.47, 0.56], np.float32))
         self.rough += 0.030 * big + 0.007 * fine + d * 0.35
         c = np.clip(self.chip, 0, 1)
@@ -196,8 +197,9 @@ def side(name):
     r.text("Skyhawk", 0.36 if name == "left" else -0.30, 0.315, 0.052, NAVY, "georgiai.ttf")
     r.text("100LL / 100 MIN. GRADE AVIATION GASOLINE", 0.33 if name == "left" else -0.32, 0.985, 0.010, (0.1, 0.1, 0.1), "arial.ttf")
     chips(r, np.clip((x - 1.9) / 0.4, 0, 1) * 0.8 + np.exp(-((x - 1.30) / 0.03) ** 2) * 0.7 + np.exp(-((x - 0.78) / 0.04) ** 2) * np.exp(-((z + 0.3) / 0.15) ** 2), 40 + len(name))
-    r.dirt *= np.clip((2.10 - x) / 0.12, 0, 1)          # the front face would show it drawn out
-    r.weather(50 + len(name), 0.6)
+    calm = np.clip((2.08 - x) / 0.25, 0, 1)             # round the edge of the nose it would show drawn out
+    r.dirt *= calm
+    r.weather(50 + len(name), 0.6, calm=calm)
 
 
 def top():
@@ -351,7 +353,7 @@ def small():
     r = R("front")
     r.dirt += 0.02
     chips(r, np.full((r.h, r.w), 0.45, np.float32), 100)
-    r.weather(101, 0.15)
+    r.weather(101, 0.15, calm=0.0)
     r = R("pant")
     x, z = r.A, r.B
     aa = 1.3 / r.px
