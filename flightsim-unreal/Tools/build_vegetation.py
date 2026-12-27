@@ -868,7 +868,7 @@ def dead_snag(seed):
 # seen from the 30 cm model plane and on low passes. Cheap: a few dozen triangles each, no collision.
 # Vertex colour of the grass: R = height above the ground (0 foot, 1 tip), G = random, B = flutter.
 
-def grass_card(b, rnd, c, a, w, h, cell, mat, lean=0.35, segs=2, sink=0.03):
+def grass_card(b, rnd, c, a, w, h, cell, mat, lean=0.35, segs=2, sink=0.03, fan=0.8):
     """an upright picture of blades, bent over towards the top; normals up, so that grass and ground are lit alike"""
     info = CARDS["Grass"][cell]
     u0, v0, u1, v1 = info["uv"]
@@ -886,7 +886,8 @@ def grass_card(b, rnd, c, a, w, h, cell, mat, lean=0.35, segs=2, sink=0.03):
     for i in range(segs + 1):
         t = i / segs
         m = Vector(c) + o * t ** 1.8 + Vector((0, 0, -sink + (h + sink) * (t - 0.12 * lean * t * t)))
-        row = (m - d, m + d, v0 + (v1 - v0) * t, t)
+        k = fan + (1.12 - fan) * t                      # narrower at the foot: the blades fan out, no upright edge
+        row = (m - d * k, m + d * k, v0 + (v1 - v0) * t, t)
         if prev:
             b.face([prev[0], prev[1], row[1], row[0]], [(ua, prev[2]), (ub, prev[2]), (ub, row[2]), (ua, row[2])], mat, [(0, 0, 1)] * 4,
                    [(prev[3], g, prev[3]), (prev[3], g, prev[3]), (t, g, t), (t, g, t)])
@@ -910,7 +911,7 @@ def gc_tuft(seed, h=0.32, cell="long", mat="M_GroundGrass", n=6, w=0.34):
     rnd = random.Random(seed)
     b = Builder()
     for k in range(n):
-        grass_card(b, rnd, (rnd.uniform(-0.2, 0.2) * w, rnd.uniform(-0.2, 0.2) * w, 0), math.pi * k / n + rnd.uniform(-0.3, 0.3), w * rnd.uniform(0.8, 1.2), h * rnd.uniform(0.7, 1.15), cell, mat, 0.6, 2)
+        grass_card(b, rnd, (rnd.uniform(-0.2, 0.2) * w, rnd.uniform(-0.2, 0.2) * w, 0), math.pi * k / n + rnd.uniform(-0.3, 0.3), w * rnd.uniform(0.8, 1.2), h * rnd.uniform(0.7, 1.15), cell, mat, 0.7, 2, fan=0.3)
     return b
 
 
@@ -919,7 +920,7 @@ def cane(seed, h=3.2, n=9, w=1.5):
     rnd = random.Random(seed)
     b = Builder()
     for k in range(n):
-        grass_card(b, rnd, (rnd.uniform(-0.45, 0.45) * w, rnd.uniform(-0.45, 0.45) * w, 0), math.pi * k / n + rnd.uniform(-0.3, 0.3), w * rnd.uniform(0.7, 1.1), h * rnd.uniform(0.7, 1.1), "long" if k % 4 else "dry", "M_CardGrass", 0.3, 3)
+        grass_card(b, rnd, (rnd.uniform(-0.45, 0.45) * w, rnd.uniform(-0.45, 0.45) * w, 0), math.pi * k / n + rnd.uniform(-0.3, 0.3), w * rnd.uniform(0.7, 1.1), h * rnd.uniform(0.7, 1.1), "long" if k % 4 else "dry", "M_CardGrass", 0.4, 3, fan=0.35)
     return b
 
 
@@ -976,7 +977,7 @@ def gc_litter(seed, n=26, spread=1.0):
     b = Builder()
     for k in range(n):
         a, r = rnd.uniform(0, 6.283), spread * math.sqrt(rnd.random())
-        M = Matrix.Translation((math.cos(a) * r, math.sin(a) * r, 0.012 + 0.002 * k)) @ Matrix.Rotation(rnd.uniform(0, 6.283), 4, "Z") @ Matrix.Rotation(rnd.gauss(0, 0.13), 4, "X") @ Matrix.Rotation(rnd.gauss(0, 0.13), 4, "Y")
+        M = Matrix.Translation((math.cos(a) * r, math.sin(a) * r, 0.012 + 0.002 * k)) @ Matrix.Rotation(rnd.uniform(0, 6.283), 4, "Z") @ Matrix.Rotation(rnd.gauss(0, 0.035), 4, "X") @ Matrix.Rotation(rnd.gauss(0, 0.035), 4, "Y")
         b.card(rnd.choice(("Fig", "Fig", "Heart")), f"t{rnd.randrange(3)}", M, rnd.uniform(0.6, 1.1), lambda p, cn: (Vector((0, 0, 1)), 0.8), 6, 0.0, rnd.random(), 0.0)
     for i, s in enumerate(b.slots):
         b.slots[i] = s.replace("M_Card", "M_Litter")
