@@ -33,6 +33,21 @@ backend needs no change; the Telemetry view shows "SpeedSeat Flight".
 - 22 easter eggs: fly low, the HUD tells you when you found one (counter in the menu, saved).
 - Settings file: `Saved/settings.ini` ([telemetry] gains and signs, [graphics], [audio], [time], [eggs]).
 
+## Assets
+The large files (`.uasset`, `.umap`, `.ssad`, ...; list in `.gitattributes`) go through Git LFS to a server of our own,
+`https://assets.zanytek.org`, for approved people only. `../.lfsconfig` points Git to it; GitHub holds a small text file for each of them.
+Git LFS comes with Git for Windows.
+
+- **First time, with a login** (from Tobi): `git clone -c lfs.fetchexclude=none git@github.com:ZanyCode/SpeedSeat.git`.
+  In a clone that already exists: `git config lfs.fetchexclude none`, then `git lfs pull`.
+  Git asks for name and password once and Windows remembers them. From then on `git pull` brings the assets along.
+- **Without a login** everything works as before, without being asked; the assets are then text files of about 130 bytes, which Unreal cannot open.
+- **Adding an asset**: put it under `Content/Added/` (`/Game/Added` in the editor), commit and push. Everything else under `Content/` is generated and ignored,
+  except `Content/Data/` and `Content/Python/`. `build_level.py` rebuilds the map, so what is placed in it by hand is lost on the next run.
+- A wrong login makes the pull fail with `smudge filter lfs failed`. Delete the entry `git:https://assets.zanytek.org` in the Windows
+  Credential Manager and pull again.
+- GitHub Actions does not get the assets.
+
 ## Building from source
 Requirements: UE 5.9, Visual Studio 2022 Build Tools, Python 3 with numpy/scipy/Pillow/numba, Blender 5.2, ffmpeg.
 

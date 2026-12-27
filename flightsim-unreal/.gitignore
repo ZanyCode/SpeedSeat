@@ -11,6 +11,8 @@ DerivedDataCache/
 Content/*
 !Content/Python/
 !Content/Data/
+# assets added by hand, stored through Git LFS (README.md, "Assets")
+!Content/Added/
 
 # downloads (CC0 assets) and generated tool output
 Downloads/
