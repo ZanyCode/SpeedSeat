@@ -134,8 +134,8 @@ n = normalize(n + side * s * 0.6);
 Nrm = normalize(lerp(n, groundN, lerp(0.45, 0.85, saturate(d / 2500.0))));
 if (kind > 2.5)
 {   // the felt: dives under the ground where the meadow ends
-    // only under closed meadow: in thin grass it lay over the leaf litter and stones of the landscape like flat clay
-    float up = smoothstep(-0.05, 0.05, cover - 0.66 - (n3 - 0.5) * 0.20) * saturate((1.0 - fade) * 12.0) * (1.0 - smoothstep(0.55, 0.9, dryland)) * (1.0 - mown) * (1.0 - step(0.01, rim)) * (1.0 - Mown * step(0.001, press));      // the lawn is painted on the ground already; none in the clearing around the parked model plane
+    // only under closed meadow (kinds.x; "cover" also counts light forest on brownish ground): in thin grass it lay over the leaf litter and stones of the landscape like flat clay
+    float up = smoothstep(-0.05, 0.05, kinds.x - 0.66 - (n3 - 0.5) * 0.20) * saturate((1.0 - fade) * 12.0) * (1.0 - smoothstep(0.55, 0.9, dryland)) * (1.0 - mown) * (1.0 - step(0.01, rim)) * (1.0 - Mown * step(0.001, press));      // the lawn is painted on the ground already; none in the clearing around the parked model plane
     OutA = float4(0.0, 1.0, n1, cover);
     OutB = float4(kind, fade, 0.0, 0.0);
     Nrm = groundN;
