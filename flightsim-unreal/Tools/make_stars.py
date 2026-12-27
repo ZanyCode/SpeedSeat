@@ -1,4 +1,4 @@
-"""Night sky texture (equirectangular, 8192 x 4096) for the star sphere -> Tools/out/textures/T_Stars.png and T_MilkyWay.png
+"""Night sky texture (equirectangular, 4096 x 2048) for the star sphere -> Tools/out/textures/T_Stars.png and T_MilkyWay.png
 
 Stars are spread evenly over the sphere. Magnitudes follow the real distribution (about three times as many stars per
 magnitude step), so there are many faint stars and few bright ones. Colours go from orange (3500 K) to blue-white
@@ -12,7 +12,7 @@ import os
 import numpy as np
 from PIL import Image
 
-W, H = 8192, 4096
+W, H = 4096, 2048
 N = 9000
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, "out", "textures")
@@ -48,7 +48,7 @@ py = np.clip(((0.5 - lat / np.pi) * H).astype(int), 0, H - 1)
 temp = np.exp(rng.uniform(np.log(3500), np.log(10000), N))
 
 # ---- Milky Way: band in galactic coordinates (no seam, no squeezing at the poles), computed small and enlarged
-MW, MH = W // 4, H // 4
+MW, MH = W // 2, H // 2
 lo, la_ = np.meshgrid((np.arange(MW) + 0.5) / MW * 2 * np.pi, (0.5 - (np.arange(MH) + 0.5) / MH) * np.pi)
 d = np.stack([np.cos(la_) * np.cos(lo), np.cos(la_) * np.sin(lo), np.sin(la_)], -1).astype(np.float32)
 gb = np.arcsin(np.clip(d @ POLE, -1, 1))             # distance from the galactic plane
@@ -83,6 +83,7 @@ for m, x, y, la, t in zip(mag, px, py, lat, temp):
     # the real factor 0.4 spans more than an 8 bit texture can show: 0.28 keeps the order and the faint stars
     bright = min(10 ** (-0.28 * (m - 1.0)), 1.0)
     tint = np.clip((4.5 - m) / 4.5, 0.15, 0.8)      # the eye sees colour only in bright stars
+    bright *= 0.62                                   # a texel covers four times the sky of the former 8192 texture
     col = bright * ((1 - tint) + tint * blackbody(t))
     # rows near the poles are squeezed together on the sphere: make the star wider there so that it stays round
     half = int(round(min(1.0 / max(np.cos(la), 0.02), 50.0) / 2 - 0.5))
@@ -91,9 +92,9 @@ for m, x, y, la, t in zip(mag, px, py, lat, temp):
     if m <= big:
         for yy in (y - 1, y + 1):
             if 0 <= yy < H:
-                img[yy, xs] = np.maximum(img[yy, xs], col * 0.45)
+                img[yy, xs] = np.maximum(img[yy, xs], col * 0.22)
         for xx in ((x - half - 1) % W, (x + half + 1) % W):
-            img[y, xx] = np.maximum(img[y, xx], col * 0.45)
+            img[y, xx] = np.maximum(img[y, xx], col * 0.22)
 
 srgb = np.clip(img, 0, 1) ** (1 / 2.2)
 Image.fromarray((srgb * 255 + 0.5).astype(np.uint8), "RGB").save(os.path.join(OUT, "T_Stars.png"))

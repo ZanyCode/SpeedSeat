@@ -467,6 +467,9 @@ if (steep > 0.02)
     float e = smoothstep(0.25, 0.7, steep + (G.L(b1) - 1) * 0.2);
     col = lerp(col, rc, e); rough = lerp(rough, 0.80, e); Nw = normalize(lerp(Nw, Nc, e));
 }
+// ---- the sand the waves have run over: darker and shining, with an uneven upper edge
+float wet = smoothstep(0.62, 0.22, wp.z + (m1.b - 0.3) * 0.35) * smoothstep(-3.0, -0.2, wp.z);
+col *= lerp(1.0.xxx, float3(0.60, 0.56, 0.52), wet); rough = lerp(rough, 0.28, wet * 0.85);
 OutN = Nw; OutR = rough;
 return saturate(col);
 """
@@ -605,7 +608,7 @@ return lerp(30.0, d * d * 30.0, 1.0 - smoothstep(0.47, 0.495, max(e.x, e.y)));""
     for i, (tile, head, speed, w) in enumerate(WAVES):
         c, s_ = math.cos(math.radians(head)), math.sin(math.radians(head))
         layers += f"""{'if (Q > 0.5) ' if i in (2, 4) else ''}{{ float2 u = float2(p.x * {c:.4f} + p.y * {s_:.4f}, -p.x * {s_:.4f} + p.y * {c:.4f}) / {tile} + float2({-speed / tile:.5f} * T, {0.37 * i});
-  float4 a = Texture2DSampleBias(W, WSampler, u, -0.4); float2 g = (a.xy - 0.5) * 2.0 * {w * 0.7:.3f} * lerp(1.0, calm, {(1.0, 0.8, 0.6, 0.3, 0.0)[i]});
+  float4 a = Texture2DSampleBias(W, WSampler, u, 0.2); float2 g = (a.xy - 0.5) * 2.0 * {w * 0.7:.3f} * lerp(1.0, calm, {(1.0, 0.8, 0.6, 0.3, 0.0)[i]});
   slope += float2(g.x * {c:.4f} - g.y * {s_:.4f}, g.x * {s_:.4f} + g.y * {c:.4f}); crest += a.a * {(0.7, 1.0, 0.5, 0.0, 0.0)[i]}; h += (a.z - 0.5) * {w}; }}
 """
     # xy = slope, z = whitecaps, w = height of the waves (-1 .. 1, for foam and light in the crests)
@@ -653,7 +656,7 @@ float wide = Texture2DSample(F, FSampler, p.yx / 430.0 + 0.13).g;
 float roll = frac((p.x * 0.956 - p.y * 0.292) / 34.0 + T / 9.0 + soft * 1.3 + wide * 2.0);
 float reef = S.z * (0.30 + pow(1.0 - roll, 2.0) * smoothstep(0.0, 0.06, roll)) * lerp(0.7, 1.2, set) * smoothstep(0.30, 0.60, wide + (soft - 0.5) * 0.5);
 reef = saturate((reef * 1.25 - (1.0 - l) * 0.95) * 2.2);
-float caps = W.z * saturate(l * 1.6 - 0.15) * 0.85;
+float caps = saturate(W.z * 1.5 - (1.0 - l) * 1.1) * 0.8;
 float a = max(max(beach, reef) * (1.0 - S.w), max(contact, caps));
 a *= lerp(1.0, smoothstep(0.0, 5.0, thin + lace * 1.5), near * step(S.x, 6.0));       // the film runs out, no hard edge
 return a * 0.92;""", {"P": wp, "C": cam, "T": t, "Z": pd, "BD": wd, "S": sea, "W": wav, "F": mf}, "FLOAT1", x=-600, y=250)
@@ -880,7 +883,7 @@ def waterfall_material(path, streak_tex, noise_tex):
     # glassy and blue at the lip, white and torn further down
     fallen = smoothstep(m, op(m, unreal.MaterialExpressionSubtract, const(m, 1.0, -1300, 700), u_, -1200, 720), 0.05, 0.55, -1000, 720)
     white = lerp(m, streak, op(m, M_, streak, clump, -500, 250), fallen, -400, 250)
-    col = lerp(m, const(m, (0.22, 0.38, 0.42), -400, 0), const(m, (0.85, 0.92, 0.95), -400, 60), white, -250, 50)
+    col = lerp(m, const(m, (0.30, 0.40, 0.42), -400, 0), const(m, (0.85, 0.92, 0.95), -400, 60), white, -250, 50)
     out(m, op(m, M_, col, day_factor(m, -300, -150), -100, 50), unreal.MaterialProperty.MP_EMISSIVE_COLOR)
     dense = lerp(m, const(m, 0.16, -400, 400), const(m, 0.85, -400, 460), white, -250, 400)
     gaps = lerp(m, const(m, 1.0, -600, 520), lerp(m, const(m, 0.25, -800, 520), const(m, 1.0, -800, 580), clump, -700, 550), fallen, -450, 540)
@@ -911,14 +914,14 @@ def mist_material(path, noise_tex):
     noise_ = op(m, unreal.MaterialExpressionAdd, op(m, M_, n1, const(m, 0.6, -900, 260), -800, 220),
                 op(m, M_, n2, const(m, 0.4, -900, 460), -800, 420), -650, 300)
     # the noise is eaten away more and more with the height
-    body = smoothstep(m, op(m, S_, noise_, op(m, M_, u_, const(m, 0.75, -900, 100), -700, 80), -500, 200), -0.10, 0.65, -350, 200)
+    body = smoothstep(m, op(m, S_, noise_, op(m, M_, u_, const(m, 0.85, -900, 100), -700, 80), -500, 200), 0.05, 0.85, -350, 200)
     side = op(m, M_, v_, op(m, S_, const(m, 1.0, -1250, -20), v_, -1100, -40), -950, -80)
     side = smoothstep(m, side, 0.0, 0.25, -700, -80)
     ends = op(m, M_, smoothstep(m, u_, 0.0, 0.14, -900, -200),
               op(m, S_, const(m, 1.0, -900, -300), smoothstep(m, u_, 0.65, 1.0, -900, -260), -750, -280), -600, -240)
     soft = smoothstep(m, water_depth(m, -900, 650), 0.0, 250.0, -500, 650)    # fades where it touches rock or water
     out(m, op(m, M_, const(m, (0.75, 0.82, 0.85), -400, 900), day_factor(m, -400, 1000), -250, 950), unreal.MaterialProperty.MP_EMISSIVE_COLOR)
-    alpha = op(m, M_, op(m, M_, body, side, -200, 100), op(m, M_, op(m, M_, ends, soft, -300, 400), const(m, 0.32, -300, 500), -200, 450), 0, 200)
+    alpha = op(m, M_, op(m, M_, body, side, -200, 100), op(m, M_, op(m, M_, ends, soft, -300, 400), const(m, 0.17, -300, 500), -200, 450), 0, 200)
     out(m, alpha, unreal.MaterialProperty.MP_OPACITY)
     finish(m)
     return m
@@ -986,7 +989,7 @@ def pool_material(path, normal_tex, noise_tex, flow, lake=False):
     out(m, const(m, 0.5, -300, 1120), unreal.MaterialProperty.MP_SPECULAR)
     wo = expr(m, unreal.MaterialExpressionSingleLayerWaterMaterialOutput, 200, 600)
     for k, (n_a, n_b, v) in enumerate((("Scattering Coefficients", "ScatteringCoefficients", (0.00008, 0.00010, 0.00010) if lake else (0.0002, 0.00035, 0.0003)),
-                                       ("Absorption Coefficients", "AbsorptionCoefficients", (0.0028, 0.00110, 0.00125) if lake else (0.012, 0.006, 0.0075)),
+                                       ("Absorption Coefficients", "AbsorptionCoefficients", (0.0028, 0.00110, 0.00125) if lake else (0.0105, 0.0042, 0.0046)),
                                        ("Phase G", "PhaseG", 0.1),
                                        ("Color Scale Behind Water", "ColorScaleBehindWater", 1.0))):
         c = const(m, v, 0, 600 + k * 70)
@@ -1248,9 +1251,9 @@ float3 q = LWCToFloat(P) * 0.01 + float3({CLOUDS['wind'][0]}, {CLOUDS['wind'][1]
 float3 n1 = Texture3DSampleLevel(V, VSampler, q / float3(2100, 2100, 1500), 0).rgb;
 float3 n2 = Texture3DSampleLevel(V, VSampler, q / 610.0 + n1 * 0.05, 0).rgb;
 float up = saturate(H / max(C.y, 0.02));                    // 0 at the base .. 1 at this place's top
-float bite = (1.0 - n1.r) * 0.15 + lerp(0.03, (1.0 - n2.r) * 0.065, C.z);    // the noise eats into the surface, more at the top
+float bite = (1.0 - n1.r) * 0.15 + lerp(0.02, (1.0 - n2.r) * 0.040, C.z);    // the noise eats into the surface, more at the top
 float d = C.y - H - bite * lerp(0.35, 1.0, up) * saturate(C.y * 5.0 + 0.25);
-d = smoothstep(0.0, 0.15, d) * saturate(H * 16.0 - (1.0 - n2.r) * 0.7);
+d = smoothstep(0.0, 0.20, d) * saturate(H * 16.0 - (1.0 - n2.r) * 0.7);
 return d * lerp(0.35, 1.0, saturate(C.y * 6.0)) * 0.05;""", {"C": cons, "P": wp, "T": t, "H": (at, "NormAltitudeInLayer"), "V": nv}, "FLOAT1", x=-600)
     out(m, dens, unreal.MaterialProperty.MP_SUBSURFACE_COLOR)
     out(m, const(m, (1.0, 1.0, 1.0), -300, 200), unreal.MaterialProperty.MP_BASE_COLOR)
@@ -1285,8 +1288,8 @@ return 1.0 - shade * 0.72 * smoothstep(0.10, 0.30, d.z);""",
 
 def low_cloud_material(path, cmap):
     """Niedrig has no volumetric clouds (graphics R10.1, R19 L1): the same cloud map painted on a sky dome. The view ray
-    is cut with the layer, so the clouds move against each other when flying. A second read towards the sun gives lit
-    and shaded sides, a third one with billows tears the edges. Colours from the MPC (SunTint, alpha = daylight)."""
+    is cut with the layer, so the clouds move against each other when flying. Seven coarse steps through
+    the height map give flat bases and heaped tops. Colours from the MPC (SunTint, alpha = daylight)."""
     m = new_material(path)
     m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
     m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
@@ -1299,20 +1302,27 @@ float dist = up / max(v.z + 0.012, 0.012);
 float far = saturate(dist / 60000.0);
 float2 q = (cam.xy + v.xy * dist) {CLOUD_UV};
 float lod = clamp(log2(dist / max(v.z, 0.05) * 0.0011 / 25.4) , 0.0, 5.0);
-float2 sdir = S.xy / max(length(S.xy), 0.05);
-float3 c = Texture2DSampleLevel(M, MSampler, q, lod).rgb;
-float b = Texture2DSampleLevel(M, MSampler, q * 5.0, lod + 1.0).b;
-float2 toSun = Texture2DSampleLevel(M, MSampler, q + sdir * 0.009, lod + 0.5).rg;
-float h = c.r - (1.0 - b) * 0.055 * (1.0 - far);
-float cover = smoothstep(0.012, 0.085, h);
-// seen from below: the thin rim is bright, the thick middle grey; the side towards the sun is lit, the other in shade
-float side = saturate(0.5 + (c.r - toSun.r) * 3.2);
-float thick = smoothstep(0.05, 0.45, c.r);
+// seven steps up through the height map of the clouds: flat bases, heaped tops
+float2 dq = v.xy / max(v.z + 0.012, 0.012) * {CLOUDS['height'] / CLOUDS['period']:.6f};
+float best = -1.0, hit = 0.0, last = 0.0, found = 0.0, b = 0.5;
+for (int i = 0; i < 7; i++)
+{{
+    float z = i * 0.125;
+    float3 c = Texture2DSampleLevel(M, MSampler, q + dq * z, lod).rgb;
+    float d = c.r - (1.0 - c.b) * 0.05 * (1.0 - far) - z * 0.98;
+    if (d > best) best = d;
+    if (found < 0.5 && d > 0.012) {{ found = 1.0; b = c.b; hit = i == 0 ? 0.0 : z - 0.125 * saturate(d / max(d - last, 0.001)); }}
+    last = d;
+}}
+float cover = smoothstep(0.012, 0.075, best);
+// the base is grey, the sides get brighter upwards; towards the sun they glow at the rim
 float sun = saturate(dot(v, S));
+float thick = smoothstep(0.02, 0.30, best);
+float base = 1.0 - smoothstep(0.0, 0.16, hit);
 float day = K.a * (1.0 - 0.94 * N);
 float3 lit = K.rgb * K.rgb * (1.55 + 1.2 * pow(sun, 8.0) * (1.0 - thick));
 float3 shade = lerp(float3(0.42, 0.50, 0.62), K.rgb * float3(0.62, 0.55, 0.60), 0.35) * 0.95;
-float3 col = lerp(lit, shade, saturate(thick * 0.75 + (1.0 - side) * 0.55 - 0.10 + (1.0 - b) * 0.12));
+float3 col = lerp(lit, shade, saturate(base * thick * 0.75 + (1.0 - b) * 0.30 - 0.05 + 0.25 * sun * thick));
 float glow = min(pow(sun, 700.0) * 6.0 + pow(sun, 24.0) * 0.30, 6.0);
 col = (col * cover + K.rgb * glow) * day;
 float a = max(cover * 0.96, saturate(glow)) * smoothstep(0.0, 0.10, v.z) * smoothstep(0.0, 300.0, up);
@@ -2740,9 +2750,10 @@ def stage_sky(G):
     mlc.set_editor_property("mobility", unreal.ComponentMobility.MOVABLE)
     moon.tags = [unreal.Name("Moon")]
     star_tex = tex(os.path.join(TOOLS_OUT, "textures", "T_Stars.png"))      # Tools/make_stars.py
-    if star_tex and star_tex.get_editor_property("mip_gen_settings") != unreal.TextureMipGenSettings.TMGS_NO_MIPMAPS:
-        # single-texel stars: mips would wash them out, BC1 would smear them; BC7 is 32 MB instead of 128 MB
-        star_tex.set_editor_property("mip_gen_settings", unreal.TextureMipGenSettings.TMGS_NO_MIPMAPS)
+    if star_tex and (star_tex.get_editor_property("mip_gen_settings") != unreal.TextureMipGenSettings.TMGS_SHARPEN4
+                     or star_tex.get_editor_property("compression_settings") != unreal.TextureCompressionSettings.TC_BC7):
+        # 4096 x 2048 is coarser than the screen, so the mips are only for streaming (and the small stars survive sharpened ones); BC1 smears them
+        star_tex.set_editor_property("mip_gen_settings", unreal.TextureMipGenSettings.TMGS_SHARPEN4)
         star_tex.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_BC7)
         EAL.save_loaded_asset(star_tex)
     if star_tex:

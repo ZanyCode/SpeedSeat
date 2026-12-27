@@ -14,7 +14,7 @@ for a in stage.EAS.get_all_level_actors():
     for tag in a.tags:
         if str(tag) in ("Sun", "Moon"):
             stage._LIGHT[str(tag)] = a
-    if a.get_actor_label() in ("LowCloudDome", "Stars"):
+    if a.get_actor_label() in (("Clouds", "Stars") if os.environ.get("LOWCLOUDS") else ("LowCloudDome", "Stars")):
         a.set_is_temporarily_hidden_in_editor(True)
 m = B.load_shared()["m_water"]()
 if not os.environ.get("OLD"):
