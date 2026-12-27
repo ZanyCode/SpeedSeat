@@ -1,15 +1,15 @@
-"""Imports the jeep and the props of its course (Tools/build_jeep.py -> Tools/out/jeep) and makes their materials.
+"""Imports the jeep (Tools/build_jeep.py -> Tools/out/jeep) and makes their materials.
 
     python Tools/make_jeep_textures.py
     blender -b -P Tools/build_jeep.py
     UnrealEditor-Cmd.exe SpeedSeatFlight.uproject -ExecutePythonScript=Content/Python/import_jeep.py
 
-Needs the ground textures build_level.py has imported, touches neither the level nor any existing asset: the course itself
-is built by AJeepCourse when the game starts. Everything goes to /Game/Flight/Jeep/Kit.
+Touches neither the level nor any other asset. The course is import_course.py. Everything goes to /Game/Flight/Jeep/Car.
 The helpers for materials are those of build_level.py. SSF_QUIT=1 closes the editor.
 """
 import glob
 import os
+import re
 import time
 import traceback
 
@@ -17,7 +17,7 @@ import unreal
 
 import build_level as B
 
-DEST = "/Game/Flight/Jeep/Kit"
+DEST = "/Game/Flight/Jeep/Car"
 SRC = os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir()), "Tools", "out", "jeep")
 MEL, EAL, AT, P = unreal.MaterialEditingLibrary, unreal.EditorAssetLibrary, unreal.AssetToolsHelpers.get_asset_tools(), unreal.MaterialProperty
 MUL, ADD, SUB = unreal.MaterialExpressionMultiply, unreal.MaterialExpressionAdd, unreal.MaterialExpressionSubtract
@@ -28,7 +28,6 @@ LODS = {   # share of the triangles and screen size of LOD 0, 1, 2, ...
     "Driver": ((0.62, 1.0), (0.30, 0.16), (0.08, 0.05)), "Hand": ((0.75, 1.0), (0.25, 0.05)), "Steering": ((0.80, 1.0), (0.25, 0.10)),
     "Forearm": ((1.0, 1.0), (0.25, 0.05)), "UpperArm": ((1.0, 1.0), (0.25, 0.05)), "Lamps": ((1.0, 1.0), (0.25, 0.20)),
     "Axle": ((1.0, 1.0), (0.25, 0.15)), "Spring": ((1.0, 1.0), (0.20, 0.10)),
-    "Gate": ((1.0, 1.0), (0.35, 0.30), (0.10, 0.08)), "TyreStack": ((1.0, 1.0), (0.30, 0.10), (0.08, 0.03)), "Arrow": ((1.0, 1.0), (0.30, 0.10)),
 }
 
 
@@ -176,58 +175,6 @@ def mirror(name, T):
     return done(m)
 
 
-def course(name, T):
-    """Vertex colour: R = the track with its ruts, G = boulders, B = heaped earth, A = cover: towards 0 the earth thins out in patches and
-    the landscape below shows, whatever it looks like. Second UV: along the track and across it (T_Jeep_Track)."""
-    m = material(name)
-    wp = B.expr(m, unreal.MaterialExpressionWorldPosition, -2200, 0)
-    vc = B.expr(m, unreal.MaterialExpressionVertexColor, -1600, 1500)
-    ground = lambda asset: unreal.load_asset(f"/Game/Flight/Textures/{asset}")      # noqa: E731
-
-    def world(asset, tile, y, normal=False):
-        return B.sample(m, ground(asset), code(m, C2, f"return P.xy / {tile:.1f};", -1900, y, P=wp), -1600, y, normal=normal)
-    ruts = coords(m, 1, -1900, 100)
-    td, tn = B.sample(m, T["T_Jeep_Track_D"], ruts, -1600, 100), B.sample(m, T["T_Jeep_Track_N"], ruts, -1600, 300, normal=True)
-    soil, soil_n = world("red_laterite_soil_stones_diff_2k", 420.0, 500), world("red_laterite_soil_stones_nor_gl_2k", 420.0, 700, True)
-    wide = world("red_laterite_soil_stones_diff_2k", 2630.0, 900)
-    rock, rock_n = world("rock_face_03_diff_2k", 500.0, 1100), world("rock_face_03_nor_gl_2k", 500.0, 1300, True)
-    # the ruts end in a ragged line: the relief of the picture shifts the border
-    mask = code(m, C1, "return smoothstep(.25, .75, V.r + (H - .55) * .9 * (1 - V.r) * V.r * 4);", -1200, 100, V=vc, H=(td, "A"))
-    base = code(m, C3, """float grey = dot(S, float3(.3, .6, .1)), big = dot(W, float3(.3, .6, .1));
-float3 s = lerp(grey.xxx, S, .40) * lerp(.70, 1.35, saturate(big * 5)) * float3(2.1, 2.2, 1.75);
-float3 k = min(K, .46);
-float3 t = lerp(dot(k, float3(.3, .6, .1)).xxx, k, .38) * lerp(.72, 1.22, saturate(big * 5)) * float3(1.02, .96, .80);
-float3 r = lerp(dot(R, float3(.3, .6, .1)).xxx, R, .3) * float3(.72, .64, .55);
-return lerp(lerp(s, t, M), r, V.g);""", -800, 100, S=(soil, "RGB"), W=(wide, "RGB"), K=(td, "RGB"), R=(rock, "RGB"), M=mask, V=vc)
-    B.out(m, base, P.MP_BASE_COLOR)
-    B.out(m, code(m, C3, "float3 a = lerp(lerp(S, K, M), R, V.g); return normalize(float3(a.xy, max(a.z, .2)));", -800, 500, S=(soil_n, "RGB"), K=(tn, "RGB"), R=(rock_n, "RGB"), M=mask, V=vc), P.MP_NORMAL)
-    m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MASKED)
-    edge = code(m, C1, "float n = lerp(dot(S, float3(.3, .6, .1)) * 2.2, dot(W, float3(.3, .6, .1)) * 2.2, .55); return saturate((A * 1.9 - .45 - saturate(n)) * 3.0 + .5);", -800, 900,
-                S=(soil, "RGB"), W=(wide, "RGB"), A=(vc, "A"))
-    # full cover never gets holes
-    edge = code(m, C1, "return max(E, saturate(A * 8 - 7));", -600, 900, E=edge, A=(vc, "A"))
-    dither = B.expr(m, unreal.MaterialExpressionMaterialFunctionCall, -400, 900)
-    dither.set_material_function(unreal.load_asset("/Engine/Functions/Engine_MaterialFunctions02/Utility/DitherTemporalAA"))
-    if not MEL.connect_material_expressions(edge, "", dither, "Alpha Threshold"):
-        raise RuntimeError("course: cannot connect the dither")
-    B.out(m, dither, P.MP_OPACITY_MASK)
-    B.out(m, B.const(m, 0.93, -400, 700), P.MP_ROUGHNESS)
-    B.out(m, B.const(m, 0.18, -400, 800), P.MP_SPECULAR)
-    return done(m)
-
-
-def stone(name):
-    """scattered along the track: a scanned boulder, small, in the colour of the earth"""
-    m = material(name)
-    root = "/Game/Fab/Megascans/3D/Tundra_Icelandic_Rock_Boulder_Volcanic_Medium_32_yibmaat/Medium/SM_yibmaat_tier_2/Textures/T_yibmaat_2k_"
-    t = B.sample(m, unreal.load_asset(root + "B"), None, -900, 0)
-    B.out(m, code(m, C3, "return dot(T, float3(.3, .6, .1)) * float3(2.6, 1.95, 1.40) + float3(.05, .03, .015);", -500, 0, T=(t, "RGB")), P.MP_BASE_COLOR)
-    B.out(m, B.sample(m, unreal.load_asset(root + "N"), None, -900, 300, normal=True), P.MP_NORMAL, "RGB")
-    B.out(m, B.const(m, 0.9, -500, 400), P.MP_ROUGHNESS)
-    B.out(m, B.const(m, 0.2, -500, 500), P.MP_SPECULAR)
-    return done(m)
-
-
 def dust(name, T):
     """whirled up earth: unlit (vertex colour), soft where it meets the ground"""
     m = material(name)
@@ -296,19 +243,17 @@ def main():
         raise RuntimeError(f"another program keeps these open, nothing was imported: {left}")
     T = {n: picture(n, **k) for n, k in {
         "T_Jeep_Atlas": {}, "T_Jeep_Grunge": dict(linear=True), "T_Jeep_Fabric_N": dict(normal=True), "T_Jeep_Plastic_N": dict(normal=True), "T_Jeep_Wood": {},
-        "T_Jeep_Track_D": dict(clamp="y"), "T_Jeep_Track_N": dict(normal=True, clamp="y"), "T_Jeep_Dust": dict(clamp="xy"), "T_Jeep_TyreTrack": dict(linear=True, clamp="x"),
+        "T_Jeep_Dust": dict(clamp="xy"), "T_Jeep_TyreTrack": dict(linear=True, clamp="x"),
         "T_Jeep_Signs": dict(clamp="xy"), "T_Jeep_Mirror": dict(clamp="y"), "T_Jeep_Glass": dict(linear=True, clamp="xy")}.items()}
     slots = {
         "M_JeepPaint": attempt(dusty, "M_JeepPaint", T, coat=True), "M_JeepParts": attempt(dusty, "M_JeepParts", T, normal=T["T_Jeep_Plastic_N"], bump=0.25),
         "M_JeepFabric": attempt(dusty, "M_JeepFabric", T, normal=T["T_Jeep_Fabric_N"], bump=0.9), "M_JeepWood": attempt(dusty, "M_JeepWood", T, wood=True),
         "M_JeepAtlas": attempt(pictures, "M_JeepAtlas", T), "M_JeepSigns": attempt(painted, "M_JeepSigns", T), "M_JeepGlass": attempt(glass, "M_JeepGlass", T), "M_JeepMirror": attempt(mirror, "M_JeepMirror", T),
     }
-    attempt(course, "M_JeepCourse", T)
-    attempt(stone, "M_JeepStone")
     attempt(dust, "M_JeepDust", T)
     attempt(tyre_track, "M_JeepTyreTrack", T)
     sme = unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem)
-    files = sorted(glob.glob(os.path.join(SRC, "SM_Jeep_*.fbx")))
+    files = [f for f in sorted(glob.glob(os.path.join(SRC, "SM_Jeep_*.fbx"))) if not re.search("Gate|TyreStack|Arrow", f)]
     n = 0
     for f in files:
         o = unreal.FbxImportUI()
