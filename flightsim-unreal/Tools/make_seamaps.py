@@ -1,10 +1,10 @@
 """Textures of the sea (build_level.py: water_material).
 
-T_WindSea.png (1024, tiles, WAVE_TILE_M metres when read at its own size): a wind sea from a wave spectrum, with the sharp crests
-and wide troughs of real waves. R, G = slope along U and V (0.5 = flat, SLOPE = full range), B = height, A = foam on crests.
-T_Swell.png (256, tiles, 5 waves per tile): only the long waves of such a sea, without anything small: swell. Channels as above, SWELL = full range.
+T_SeaWaveA, B, C.png (tile): one wind sea (JONSWAP spectrum, 6 m/s) cut into three bands of wavelengths, so their sum is one consistent surface.
+R, G = slope along U (the wind) and V, 0.5 = flat, +-full. B = 2 slope^2 / full^2: its mips hold the mean square slope, and what lies above the square
+of the mean slope are waves the texture filter has averaged away: roughness. A = height (A, C), foam of breaking crests (B).
 T_SeaFoam.png (512, tiles): lace of foam.
-T_SeaFloor.png (4096, the island square like T_WaterDepth): R = distance to the shore (0 .. 1 = -16 m on land .. 112 m at sea),
+T_SeaBed.png (4096, the island square like T_WaterDepth): R = distance to the shore (0 .. 1 = -16 m on land .. 112 m at sea),
 G = coral and seagrass on the sea floor, B = distance to the edge of the reef (0 .. 1 = -80 m outside .. 80 m inside),
 A = 0.5 .. 1 swamp water of the mangroves, 0.5 .. 0 strength of the surf on the reef.
 """
@@ -18,8 +18,11 @@ from scipy import ndimage as nd
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TX = os.path.join(HERE, "out", "textures")
-SLOPE = 0.7
-SWELL = 0.4
+#        name       size  tile m  longest, shortest wave m   rms slope   full   crowding of the crests
+BANDS = (("T_SeaWaveA", 1024, 241.0, 95.0, 9.0, 0.070, 0.30, 1.0),
+         ("T_SeaWaveB", 1024, 43.0, 9.0, 1.5, 0.105, 0.45, 0.9),
+         ("T_SeaWaveC", 512, 6.7, 1.5, 0.12, 0.120, 0.50, 0.5))
+
 
 
 def ss(a, b, x):
@@ -27,47 +30,54 @@ def ss(a, b, x):
     return t * t * (3 - 2 * t)
 
 
-def waves(n=1024, tile=64.0, seed=3, name="T_WindSea", full=SLOPE, rms=0.17, long_only=False):
+def band(name, n, tile, long_, short, rms, full, crowd, seed):
     rng = np.random.default_rng(seed)
     k1 = np.fft.fftfreq(n, 1.0 / n) * 2 * np.pi / tile
     kx, ky = np.meshgrid(k1, k1)
-    k = np.hypot(kx, ky)
-    k[0, 0] = 1
-    kp = 2 * np.pi / (tile / 5.0)                    # longest waves: a fifth of the tile, so the repeat does not show
-    ca = kx / k                                       # wind along +U
-    spread = np.where(ca > 0, 0.25 + 0.75 * ca ** 2, 0.10)
-    amp = np.exp(-0.7 * (kp / k) ** 2) * k ** -2.0 * np.sqrt(spread) * np.exp(-(k * 0.05) ** 2)
-    if long_only:                                     # swell: a narrow band around the longest waves, running nearly one way
-        amp *= np.exp(-(k / (kp * 2.1)) ** 4) * np.maximum(ca, 0) ** 2.5
-    amp[0, 0] = 0
+    k = np.hypot(kx, ky); k[0, 0] = 1
+    kp = 2 * np.pi / 34.0                                                   # peak of a sea of 6 m/s
+    ca = np.clip(kx / k, -1, 1)
+    # JONSWAP in wavenumber: k^-4 power per area, peak enhancement 2.2
+    w, wp = np.sqrt(9.81 * k), np.sqrt(9.81 * kp)
+    sig = np.where(w < wp, 0.07, 0.09)
+    S = k ** -4.0 * np.exp(-1.25 * (kp / k) ** 2) * 2.2 ** np.exp(-((w - wp) ** 2) / (2 * sig ** 2 * wp ** 2))
+    p = np.clip(9.0 * (k / kp) ** -0.55, 1.2, 9.0)                           # long waves run one way, short ones spread
+    D = np.abs((1 + ca) / 2) ** p
+    lam = 2 * np.pi / k
+    win = ss(long_ * 1.15, long_ * 0.85, lam) * ss(short * 0.8, short * 1.2, lam)
+    amp = np.sqrt(S * D) * win; amp[0, 0] = 0
     f = np.fft.fft2(rng.standard_normal((n, n))) * amp
-    re = lambda g: np.real(np.fft.ifft2(g))          # noqa: E731
+    re = lambda g: np.real(np.fft.ifft2(g))                                 # noqa: E731
+    s = np.sqrt((re(1j * kx * f) ** 2 + re(1j * ky * f) ** 2).mean())
+    f = f / s * rms
     h, dx, dy = re(f), re(1j * kx / k * f), re(1j * ky / k * f)
-    s = np.hypot(re(1j * kx * f), re(1j * ky * f)).std() * 1.4
-    f, h, dx, dy = (q / s * rms for q in (f, h, dx, dy))
-    # waves crowd together at the crests: move the surface sideways and read it back on the grid
     px = tile / n
     j, i = np.meshgrid(np.arange(n), np.arange(n))
-    lam = 1.0
-    u, v = np.zeros((n, n)), np.zeros((n, n))
-    for _ in range(12):                               # inverse of x -> x + lam * D(x)
+    u = v = np.zeros((n, n))
+    for _ in range(14):
         at = [i - v / px, j - u / px]
-        u, v = -lam * nd.map_coordinates(dx, at, order=1, mode="grid-wrap"), -lam * nd.map_coordinates(dy, at, order=1, mode="grid-wrap")
+        u, v = -crowd * nd.map_coordinates(dx, at, order=1, mode="grid-wrap"), -crowd * nd.map_coordinates(dy, at, order=1, mode="grid-wrap")
     hh = nd.map_coordinates(h, [i - v / px, j - u / px], order=3, mode="grid-wrap")
     sx, sy = (np.roll(hh, -1, 1) - np.roll(hh, 1, 1)) / (2 * px), (np.roll(hh, -1, 0) - np.roll(hh, 1, 0)) / (2 * px)
-    # crests: high and strongly curved; torn
-    curv = -nd.gaussian_filter(nd.laplace(nd.gaussian_filter(hh, 2, mode="wrap"), mode="wrap"), 1.5, mode="wrap")
-    c = curv / curv.std() + hh / hh.std()
-    # foam starts on the crest and stays behind it (the waves run along +U), thinning out
-    foam = ss(np.quantile(c, 0.975), np.quantile(c, 0.998), c)
-    trail, step = foam.copy(), foam
-    for _ in range(int(n * 0.055)):
-        step = nd.gaussian_filter1d(np.roll(step, -1, 1), 0.9, axis=0, mode="wrap") * 0.955
-        trail = np.maximum(trail, step * 0.8)
-    foam = nd.gaussian_filter(trail, 1.0, mode="wrap")
-    print(f"waves: slope rms {np.sqrt((sx ** 2 + sy ** 2).mean()):.3f}, max {np.abs(sx).max():.2f}, height +-{np.abs(hh).max():.2f} m")
-    o = np.dstack([0.5 + sx / full / 2, 0.5 + sy / full / 2, 0.5 + hh / (2 * np.abs(hh).max()), foam])
+    a = 0.5 + hh / (2 * np.abs(hh).max())
+    if name.endswith("B"):
+        c = hh / hh.std() + 0.8 * -nd.gaussian_filter(nd.laplace(nd.gaussian_filter(hh, 2, mode="wrap"), mode="wrap"), 2, mode="wrap") / nd.gaussian_filter(nd.laplace(nd.gaussian_filter(hh, 2, mode="wrap"), mode="wrap"), 2, mode="wrap").std()
+        a = nd.gaussian_filter1d(ss(np.quantile(c, 0.955), np.quantile(c, 0.997), c), 0.45 / px, axis=0, mode="wrap") * 1.5          # drawn out along the crest,
+        r = sum(nd.gaussian_filter(rng.standard_normal((n, n)), (q / px, 0.5 * q / px), mode="wrap") * q for q in (0.10, 0.22, 0.5))       # and torn
+        a = np.clip(a, 0, 1) * ss(-0.5, 0.9, r / r.std())
+        trail, step = a.copy(), a
+        for _ in range(int(1.6 / px)):                                       # foam stays behind the crest and thins out
+            step = nd.gaussian_filter1d(np.roll(step, -1, 1), 0.8, axis=0, mode="wrap") * 0.965
+            trail = np.maximum(trail, step * 0.8)
+        a = nd.gaussian_filter(trail, 1.0, mode="wrap")
+    sx -= sx.mean(); sy -= sy.mean()
+    m2 = (sx ** 2 + sy ** 2) / (2 * full ** 2)
+    print(f"{name}: rms slope {np.sqrt((sx ** 2 + sy ** 2).mean()):.3f}, max {max(np.abs(sx).max(), np.abs(sy).max()):.2f} of {full}, height +-{np.abs(hh).max():.2f} m, mean B {m2.mean():.4f}")
+    o = np.dstack([0.5 + sx / full / 2, 0.5 + sy / full / 2, np.clip(m2 * 4, 0, 1), a])          # B holds 4x: the values are small
+    # noise of half a step hides the 256 levels in the long smooth waves
+    o[..., :3] += (rng.random((n, n, 3)) - 0.5) / 255
     Image.fromarray((np.clip(o, 0, 1) * 255 + 0.5).astype(np.uint8)).save(os.path.join(TX, name + ".png"))
+    return hh
 
 
 def foam(n=512, seed=9):
@@ -118,6 +128,10 @@ def sea():
     near = -h / np.maximum(np.hypot(gx, gy), 0.015)
     w = ss(12.0, 3.0, np.abs(d)) * ss(14.0, 6.0, np.abs(near))
     d = nd.gaussian_filter(d * (1 - w) + near * w, 0.8)
+    # narrow channels and ponds (no water further than 20 m from land within 28 m) get no surf: they count as far from the shore
+    r = int(28 / sp)
+    closed = 1 - ss(13, 21, nd.maximum_filter(d, 2 * r + 1))
+    d = d + 60 * nd.gaussian_filter(closed, 2)
     depth = -h
     lab, cnt = nd.label(land)
     size = nd.sum(land, lab, range(1, cnt + 1))
@@ -142,10 +156,10 @@ def sea():
     patch = ss(1.25, 1.75, n1 * 0.7 + n2 * 0.55 + n3 * 0.45) * ss(1.2, 2.2, depth) * ss(9, 6, depth) * ss(45, 120, dshore)
     # seagrass: larger soft meadows, paler
     grass = ss(0.9, 1.8, n3 + 0.35 * n2) * ss(1.0, 1.8, depth) * ss(12, 7, depth) * ss(35, 90, dshore) * 0.45
-    floor = np.clip(np.maximum.reduce([coral, patch, grass]), 0, 1)
+    floor = nd.gaussian_filter(np.clip(np.maximum.reduce([coral, patch, grass]), 0, 1), 1.3)       # no edge steeper than two pixels: steps would show
     dr = nd.gaussian_filter(dr, 7)
     lean = np.hypot(*np.gradient(dr, sp))                      # 1 along a clear edge, 0 on small humps, where the lines would close to rings
-    surf = where * ss(-1.1, 0.4, noise(n, 70, 7, 2)) * nd.gaussian_filter(ss(0.45, 0.85, nd.minimum_filter(lean, 9)), 3)
+    surf = where * ss(-2.2, -0.6, noise(n, 70, 7, 2)) * nd.gaussian_filter(ss(0.45, 0.85, nd.minimum_filter(lean, 9)), 3)
     sw = np.asarray(Image.open(os.path.join(TX, "T_SwampWater.png")).convert("L").resize((n, n), Image.BICUBIC), np.float32) / 255
     sw = np.clip((sw - 0.55) / 0.35, 0, 1); sw = sw * sw * (3 - 2 * sw)       # half values lie along sandy beaches: a mud band at the village
     sw = sw * ss(60, 25, dmain) * ss(55, 12, np.where(main, 0, dshore))
@@ -153,13 +167,13 @@ def sea():
     m = np.dstack([np.clip((d + 16) / 128, 0, 1), floor, np.clip(dr / 160 + 0.5, 0, 1), 0.5 + 0.5 * sw - 0.5 * surf * (sw < 0.01)])
     m[:8], m[-8:], m[:, :8], m[:, -8:] = [(1, 0, 0, 0.5)] * 4
     im = [Image.fromarray((m[..., k] * 255 + 0.5).astype(np.uint8)).resize((4096, 4096), Image.BICUBIC) for k in range(4)]
-    Image.merge("RGBA", im).save(os.path.join(TX, "T_SeaFloor.png"))
+    Image.merge("RGBA", im).save(os.path.join(TX, "T_SeaBed.png"))
 
 
 if __name__ == "__main__":
     if "sea" not in sys.argv:
-        waves()
-        waves(256, 64.0, 8, "T_Swell", SWELL, 0.10, True)
+        for q, b in enumerate(BANDS):
+            band(*b, seed=21 + q)
         foam()
     if "waves" not in sys.argv:
         sea()

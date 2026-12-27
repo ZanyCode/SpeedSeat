@@ -40,6 +40,18 @@ if os.environ.get("POOL"):          # POOL=1: the pool of the waterfall gets a f
             if c.static_mesh and c.static_mesh.get_name() == "WF_Pool":
                 c.set_material(0, still)
                 unreal.log(f"WATERPOOL {a.get_actor_label()}")
+for q in os.environ.get("NEAR", "").split("+"):          # NEAR=x/y+x/y (m): what stands within 6 m of these points
+    if q:
+        qx, qy = (float(v) * 100 for v in q.split("/"))
+        for a in stage.EAS.get_all_level_actors():
+            for c in a.get_components_by_class(unreal.StaticMeshComponent):
+                if not c.static_mesh or a.get_actor_label().startswith(("Ocean", "SeaFloor")):
+                    continue
+                n_ = c.get_instance_count() if isinstance(c, unreal.InstancedStaticMeshComponent) else 0
+                for t_ in ([c.get_instance_transform(i, True) for i in range(n_)] if n_ else [c.get_world_transform()]):
+                    e_ = t_.translation
+                    if abs(e_.x - qx) < 600 and abs(e_.y - qy) < 600:
+                        unreal.log(f"NEAR {q}: {a.get_actor_label()} {c.static_mesh.get_name()} z {e_.z:.0f} scale {t_.scale3d.x:.2f} {t_.scale3d.y:.2f} {t_.scale3d.z:.2f}")
 for x in (old, m):          # cost: the sea of the map, then the one on trial
     if x:
         st = unreal.MaterialEditingLibrary.get_statistics(x)
