@@ -1521,7 +1521,7 @@ float4 at(Texture2D M, SamplerState MS, Texture3D V, SamplerState VS, float2 q, 
         float tiny = Texture3DSampleLevel(V, VS, qn.yzx / 210.0, 0).g;
         dep -= (lerp(tiny, 1.0 - tiny, smoothstep(0.03, 0.16, H)) - 0.5) * 30.0 * close;
     }}
-    float full = smoothstep(0.0, max(22.0 - 10.0 * close, KM * 3.0), dep) * smoothstep(0.0, 0.03, H - 0.012 * n) * step(0.02, top);
+    float full = smoothstep(0.0, max(22.0 - 10.0 * close, KM * 4.0), dep) * smoothstep(0.0, max(0.03, KM * 0.008), H - 0.012 * n) * step(0.02, top);
     return float4(full, top, big * 0.55 + (1.0 - n) * 0.45, dep);
 }}
 }} Cl;
@@ -1555,14 +1555,16 @@ def cloud_noise():
         return unreal.load_asset(path)
     v = unreal.load_asset(path) if EAL.does_asset_exist(path) else AT.create_asset("VT_CloudNoise", "/Game/Flight/Textures", unreal.VolumeTexture, unreal.VolumeTextureFactory())
     v.set_editor_property("srgb", False)
-    v.set_editor_property("source2d_tile_size_x", 128)
-    v.set_editor_property("source2d_tile_size_y", 128)
+    v.set_editor_property("source2d_texture", None)      # the same sheet again counts as no change: the old noise stayed in the file
     v.set_editor_property("source2d_texture", sheet)
+    for axis in "xy":                                    # after the sheet: a new sheet resets the size of a slice
+        v.set_editor_property("source2d_tile_size_" + axis, 0)
+        v.set_editor_property("source2d_tile_size_" + axis, 128)
     v.set_editor_property("never_stream", True)
-    EAL.save_loaded_asset(v)
+    EAL.save_loaded_asset(v, only_if_is_dirty=False)
     os.makedirs(os.path.dirname(stamp), exist_ok=True)
     open(stamp, "w").write(mtime)
-    log("cloud noise imported")
+    log(f"cloud noise imported, slices of {v.get_editor_property('source2d_tile_size_x')} x {v.get_editor_property('source2d_tile_size_y')}")
     return v
 
 
@@ -1585,17 +1587,18 @@ return float3(step(0.004, mt.g) * step(km, 52.0) * step(H, 0.97), km, mt.r);""",
     adv = expr(m, unreal.MaterialExpressionVolumetricAdvancedMaterialOutput, 0, 500)
     MEL.connect_material_expressions(cons, "", adv, "ConservativeDensity")
     nv = tex_object(m, noise3d, -1400, 480)
-    dens = hlsl(m, f"""{CLOUD_SHAPE}if (C.x <= 0.0) return float2(0.0, 1.0);
+    dens = hlsl(m, f"""{CLOUD_SHAPE}if (C.x <= 0.0) return float3(0.0, 1.0, 1.0);
 float2 q = LWCToFloat(P).xy * 0.01 + float2({CLOUDS['wind'][0]}, {CLOUDS['wind'][1]}) * -T;
 float KM = C.y, MIP = clamp(KM * 0.05, 0.0, 2.0);
 float4 c = Cl.at(M, MSampler, V, VSampler, q, H, MIP, KM);
 // light of the sky: little at the flat base and deep inside
 float ao = lerp(0.22, 1.0, smoothstep(0.0, 1.0, H / max(c.y, 0.12))) * (1.0 - 0.45 * smoothstep(20.0, 300.0, c.w));
-return float2(c.x * 0.080 * {CLOUD_FAR}, ao);""",
-                {"C": cons, "P": wp, "T": t, "H": (at, "NormAltitudeInLayer"), "V": nv, "M": tm}, "FLOAT2", x=-600)
+// darker creases between the billows, otherwise a side in full sun is one white area
+return float3(c.x * 0.080 * {CLOUD_FAR}, ao, lerp(0.74, 1.0, smoothstep(0.35, 0.85, c.z)));""",
+                {"C": cons, "P": wp, "T": t, "H": (at, "NormAltitudeInLayer"), "V": nv, "M": tm}, x=-600)
     out(m, mask(m, dens, "r", -300, 0), unreal.MaterialProperty.MP_SUBSURFACE_COLOR)
     out(m, mask(m, dens, "g", -300, 100), unreal.MaterialProperty.MP_AMBIENT_OCCLUSION)
-    out(m, const(m, (1.0, 1.0, 1.0), -300, 200), unreal.MaterialProperty.MP_BASE_COLOR)
+    out(m, mask(m, dens, "b", -300, 200), unreal.MaterialProperty.MP_BASE_COLOR)
     for k, v in (("const_phase_g", 0.75), ("const_phase_g2", -0.15), ("const_phase_blend", 0.5), ("multi_scattering_approximation_octave_count", 2),
                  ("const_multi_scattering_contribution", 0.7), ("const_multi_scattering_occlusion", 0.35), ("const_multi_scattering_eccentricity", 0.4),
                  ("gray_scale_material", True), ("ground_contribution", False), ("ray_march_volume_shadow", True)):
@@ -1730,16 +1733,17 @@ int fine = 0;
     if (w > 0.004)
     {{
         float od = 0.0, at = 0.0;                                      // how much cloud lies towards the light
-        float len = 60.0;
-        [loop] for (int k = 0; k < 4; k++)
+        float len = 50.0;
+        [loop] for (int k = 0; k < 5; k++)
         {{
             float a = at + len * 0.5, h2 = H + S.z * a / {LAY};
             if (h2 > 0.97 || h2 < 0.0) break;
             od += Cl.at(M, MSampler, V, VSampler, q + S.xy * a, h2, MIP, KM).x * len * 0.080;
-            at += len; len *= 2.1;
+            at += len; len *= 1.8;
         }}
-        sl += w * dot(ph, exp(-od * float3(1.0, 0.35, 0.1225)));
-        sa += w * lerp(0.22, 1.0, smoothstep(0.0, 1.0, H / max(c.y, 0.12))) * (1.0 - 0.45 * smoothstep(20.0, 300.0, c.w));
+        sl += w * lerp(0.74, 1.0, smoothstep(0.35, 0.85, c.z)) * dot(ph, exp(-od * float3(0.8, 0.26, 0.085)));
+        // brighter below than in cloud_material: the engine also adds the bright air in front of the cloud
+        sa += w * lerp(0.62, 1.0, smoothstep(0.0, 1.0, H / max(c.y, 0.12))) * (1.0 - 0.30 * smoothstep(20.0, 300.0, c.w));
     }}
     wt += w; ws += w * t; tr -= w;
     if (tr < 0.02) break;
@@ -1747,7 +1751,7 @@ int fine = 0;
 }}
 float ht = ws / max(wt, 0.0001);
 float haze = exp(-ht / 38000.0) * saturate((1.0 - tr) * 1.02) / max(1.0 - tr, 0.0001);        // the haze in front of a cloud is the sky behind it
-return float3(1.0 - tr, sqrt(saturate(sl * haze / 1.4)), sa * haze);""",
+return float3((1.0 - tr) * haze, sqrt(saturate(sl * haze / 1.4)), sa * haze);""",
              {"UV": expr(m, unreal.MaterialExpressionTextureCoordinate, -1000, 0), "Cam": vec_param(m, "Cam", -1000, 100), "Sun": vec_param(m, "Sun", -1000, 200),
               "Wind": vec_param(m, "Wind", -1000, 300), "M": tex_object(m, cmap, -1000, 600), "V": tex_object(m, noise3d, -1000, 700)})
     out(m, r, unreal.MaterialProperty.MP_EMISSIVE_COLOR)

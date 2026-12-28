@@ -47,7 +47,7 @@ namespace
 		Ozone, AirR, AirG, AirB, Mie, AirDepth, ShadowSat, NumColumns };
 	// Mist = density of the ground mist. Ozone: 0 = the engine's colour of ozone, which takes only green out of the light and makes
 	// the twilight purple, 1 = the real one (orange and green), which leaves the blue of dusk. Air = brightness of the sky,
-	// Mie = haze and glow around sun and moon, AirDepth = how fast distance fades into the air.
+	// Mie = haze and glow around sun and moon, AirDepth = how fast distance fades into the air. Above 2 by day the horizon vanishes.
 	const float LightRowsDefault[][NumColumns] = {
 		//  Elev  Sky   sky colour          EvMin EvMax Bias  Moon  Lamps  Sat   Contr gain                 Mist   Ozone air                  Mie   Depth
 		{ -90.f, 3.20f, 0.70f, 0.86f, 1.15f, 1.00f, 1.60f, 0.60f, 0.66f, 0.40f, 0.76f, 1.03f, 0.95f, 1.00f, 1.10f, 0.000f, 0.6f, 0.27f, 0.41f, 0.68f, 1.0f, 2.6f, 0.26f },
@@ -58,8 +58,8 @@ namespace
 		{   3.f, 2.00f, 1.15f, 0.95f, 0.85f, 1.00f, 4.00f, 0.60f, 0.00f, 0.50f, 1.02f, 1.02f, 1.03f, 0.99f, 0.95f, 0.010f, 0.155f, 1.00f, 1.00f, 1.00f, 1.0f, 2.0f, 1.00f },
 		{   6.f, 1.60f, 0.92f, 0.98f, 1.12f, 1.00f, 4.20f, 0.85f, 0.00f, 0.50f, 0.98f, 1.03f, 1.02f, 1.00f, 0.98f, 0.040f, 0.2f, 1.00f, 1.00f, 1.00f, 1.0f, 2.8f, 1.00f },
 		{  12.f, 1.20f, 1.00f, 1.00f, 1.00f, 1.20f, 4.40f, 0.70f, 0.00f, 0.55f, 1.04f, 1.05f, 1.01f, 1.00f, 0.99f, 0.006f, 0.05f, 1.00f, 1.00f, 1.00f, 1.0f, 2.8f, 1.00f },
-		{  20.f, 1.00f, 1.00f, 1.00f, 1.00f, 1.40f, 4.60f, 0.60f, 0.00f, 0.60f, 1.08f, 1.05f, 1.00f, 1.00f, 1.00f, 0.000f, 0.0f, 1.00f, 1.00f, 1.00f, 1.0f, 3.0f, 1.00f },
-		{  90.f, 1.00f, 1.00f, 1.00f, 1.00f, 1.40f, 4.60f, 0.60f, 0.00f, 0.60f, 1.08f, 1.09f, 1.00f, 1.00f, 1.00f, 0.000f, 0.0f, 0.95f, 0.99f, 1.05f, 0.8f, 2.6f, 1.00f } };
+		{  20.f, 1.00f, 1.00f, 1.00f, 1.00f, 1.40f, 4.60f, 0.60f, 0.00f, 0.60f, 1.08f, 1.05f, 1.00f, 1.00f, 1.00f, 0.000f, 0.0f, 1.00f, 1.00f, 1.00f, 1.0f, 1.9f, 1.00f },
+		{  90.f, 1.00f, 1.00f, 1.00f, 1.00f, 1.40f, 4.60f, 0.60f, 0.00f, 0.60f, 1.08f, 1.09f, 1.00f, 1.00f, 1.00f, 0.000f, 0.0f, 0.95f, 0.99f, 1.05f, 0.8f, 1.6f, 1.00f } };
 
 	/** -lighttable=<file> (same columns, '#' = comment) replaces the table, to try values without compiling. */
 	const TArray<TArray<float>>& LightRows()
@@ -202,7 +202,7 @@ void AFlightDayNight::SetUpSky()
 		{
 			if (Volume) C->SetMaterial(Volume);
 			C->SetShadowTracingDistance(1.5f);        // km: the ten steps of the shadow stay within one cloud
-			C->SetViewSampleCountScale(4.2f);         // the preset limits it, r.VolumetricCloud.ViewRaySampleMaxCount
+			C->SetViewSampleCountScale(6.3f);         // the preset limits it, r.VolumetricCloud.ViewRaySampleMaxCount
 		}
 	}
 	if (Shadow && Sun.IsValid()) Sun->SetLightFunctionMaterial(Shadow);

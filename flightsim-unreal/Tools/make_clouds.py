@@ -53,7 +53,8 @@ while n < 400:
         core = 1 - d / R
         r = R * rng.uniform(0.18, 0.36) * (0.7 + 0.9 * core)
         dome(top, x + u * np.cos(ang) - v * np.sin(ang), y + u * np.sin(ang) + v * np.cos(ang), r, tall * (r * 0.75 + R * 0.75 * core ** 1.2))
-top = np.clip(top / LAYER_M, 0, 1)
+top = gaussian_filter(top, 1.6, mode="wrap") / LAYER_M            # sides that lean, so that the billows also shape them
+top = np.clip((top - 0.07) / 0.93, 0, 1) * np.clip((top - 0.07) / 0.05, 0, 1)      # no thin sheets: far away they became flat slices
 soft = np.clip(gaussian_filter(np.clip(top / 0.10, 0, 1), 3.0, mode="wrap"), 0, 1)
 # billows: rounded cells in three sizes
 bill = np.zeros((N, N))
@@ -84,7 +85,7 @@ def worley(n, cells, pts):
                         for k in range(-1, 2):
                             p = pts[(cz + i) % cells, (cy + j) % cells, (cx + k) % cells]
                             b = min(b, (cx + k + p[0] - px) ** 2 + (cy + j + p[1] - py) ** 2 + (cz + i + p[2] - pz) ** 2)
-                o[z, y, x] = 1 - min(np.sqrt(b), 1.0)
+                o[z, y, x] = 1 - min(b, 1.0)            # round like a puff, with a crease where two meet
     return o
 
 
@@ -123,16 +124,26 @@ def streaks(sx, sy):
     return (f - f.mean()) / f.std()
 
 
-def bend(f, dx, dy):
-    return map_coordinates(f, [yy + dy, xx + dx], order=1, mode="grid-wrap")
+def flow(f, L):
+    """noise drawn out along a wind that turns from place to place, so that no two strands stay parallel"""
+    o, w = np.zeros_like(f), 0.0
+    for sgn in (1, -1):
+        X, Y = xx.copy(), yy.copy()
+        for k in range(L):
+            a = map_coordinates(wind, [Y, X], order=1, mode="grid-wrap")
+            X, Y = X + np.cos(a) * sgn, Y + np.sin(a) * sgn
+            u = 0.5 + 0.5 * np.cos(np.pi * k / L)
+            o, w = o + u * map_coordinates(f, [Y, X], order=1, mode="grid-wrap"), w + u
+    o /= w
+    return (o - o.mean()) / o.std()
 
 
-fibres = sum(a * streaks(sx, sy) for a, sx, sy in ((0.9, 60, 8), (0.6, 45, 3.5), (0.35, 30, 1.6), (0.2, 14, 0.9)))
-wx, wy = streaks(160, 160) * 12, streaks(210, 130) * 26
-fibres = bend(fibres, wx + streaks(9, 9) * 3, wy + streaks(22, 9) * 2.4)
-patch = np.clip((bend(streaks(70, 38) * 0.8 + streaks(26, 14) * 0.45, wx, wy) - 0.25) / 1.5, 0, 1)
-ice = gaussian_filter(np.clip(patch * (0.36 + 0.17 * fibres / fibres.std()), 0, 1), 0.6, mode="wrap")
-# green: strands alone, laid over the red a second time and four times as fine
-strands = sum(a * streaks(sx, sy) for a, sx, sy in ((0.6, 90, 6), (0.8, 70, 2.4), (0.7, 48, 1.1), (0.4, 26, 0.6)))
-strands = np.clip(0.5 + 0.22 * bend(strands, wx * 0.5, wy * 0.5 + streaks(40, 20) * 3) / strands.std(), 0, 1)
-Image.fromarray((np.dstack([np.clip(ice / np.percentile(ice, 99.7), 0, 1), strands, ice * 0]) * 255 + 0.5).astype(np.uint8)).save(OUT.replace("T_CloudMap", "T_Cirrus"))
+wind = 0.30 * streaks(90, 90) + 0.16 * streaks(35, 35)
+fibres = 0.8 * flow(streaks(5, 5), 70) + 0.55 * flow(streaks(2.2, 2.2), 45) + 0.25 * flow(streaks(1, 1), 22)
+fibres /= fibres.std()
+torn = sum(a * streaks(k, k) for a, k in ((1, 46), (0.7, 22), (0.5, 11), (0.36, 5.5), (0.26, 2.8)))
+veil = 0.55 * flow(torn, 26) + 0.45 * flow(torn, 75)
+ice = np.clip((veil / veil.std() * 0.75 + streaks(85, 85) * 0.9 - 0.55) / 2.6, 0, 1) ** 1.25
+ice = gaussian_filter(ice * np.clip(1 + 0.16 * fibres, 0.2, 2), 0.6, mode="wrap")
+# green: strands alone, laid over the red a second time and finer
+Image.fromarray((np.dstack([np.clip(ice / np.percentile(ice, 99.85), 0, 1), np.clip(0.5 + 0.2 * fibres, 0, 1), ice * 0]) * 255 + 0.5).astype(np.uint8)).save(OUT.replace("T_CloudMap", "T_Cirrus"))
