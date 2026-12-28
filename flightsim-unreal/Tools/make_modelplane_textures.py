@@ -352,9 +352,9 @@ def main():
     r, t = np.hypot(x, y), np.arctan2(y, x)
     blade = np.exp(-(((t % math.pi) - math.pi / 2) / .20) ** 2) + .6 * np.exp(-(((t % math.pi) - math.pi / 2 - .52) / .34) ** 2)
     w = np.clip(np.sin(np.clip(r * .85 + .12, 0, 1) * math.pi), 0, 1)
-    ring_ = np.exp(-((r - .945) / .026) ** 2)
+    ring_ = np.exp(-((r - .885) / .075) ** 2)
     glint = np.exp(-(((t - .85 + math.pi) % (2 * math.pi) - math.pi) / .16) ** 2) * np.exp(-((r - .66) / .20) ** 2)      # the sun on the smeared blades
-    al = (.085 + .230 * blade * w * (.55 + .45 * S(.95, .30, r)) + .16 * S(.34, .12, r) + .30 * ring_ + .16 * glint) * S(1.0, .965, r) * S(.05, .12, r)      # two streaks in a thin veil, denser at the hub, a ring where the tips run
+    al = (.085 + .230 * blade * w * (.55 + .45 * S(.95, .30, r)) + .16 * S(.34, .12, r) + .13 * ring_ + .16 * glint) * S(1.0, .87, r) * S(.05, .12, r)      # two streaks in a thin veil, denser at the hub, a ring where the tips run
     c = np.array([.62, .22, .055]) * np.ones((m, m, 1))
     for k_, light in ((S(.86, .93, r), (.66, .60, .50)), (np.clip(glint, 0, 1), (.90, .74, .52))):      # white tips, glint
         c = c * (1 - k_[..., None]) + np.array(light) * k_[..., None]

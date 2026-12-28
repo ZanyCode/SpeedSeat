@@ -274,7 +274,6 @@ def atlas():
         d.polygon([(0, 184 * K), (w - 62 * K, 184 * K), (w - 90 * K, 198 * K), (0, 198 * K)], fill=dark)
         d.rounded_rectangle((26 * K, 14 * K, w - 26 * K, 140 * K), 26 * K, fill=cream)
         text(d, (w * .5, 78 * K), "ISLA SERENA", 104 * K, dark)
-        text(d, (w * .46, 226 * K), "EXPEDITION  &  RETTUNG", 34 * K, cream)
     put("stripe", (232, 220, 186, 0), stripe)
 
     def logo(d, w, h):
@@ -296,8 +295,8 @@ def atlas():
         d.rounded_rectangle((18 * K, 18 * K, w - 18 * K, h - 18 * K), 8 * K, outline=(18, 18, 18, 255), width=4 * K)
         d.polygon([(90 * K, 60 * K), (150 * K, 170 * K), (30 * K, 170 * K)], fill=(18, 18, 18, 255))
         text(d, (90 * K, 136 * K), "!", 70 * K, (226, 190, 40, 255))
-        for i, s in enumerate(("SEITENNEIGUNG", "MAX. 30 GRAD", "GURT ANLEGEN")):
-            text(d, (335 * K, (72 + 54 * i) * K), s, 34 * K, (18, 18, 18, 255))
+        for i, (s, q) in enumerate((("MAX. 30°", 66), ("ANSCHNALLEN", 45))):                       # two words that can be read from the seat
+            text(d, (330 * K, (88 + 82 * i) * K), s, q * K, (18, 18, 18, 255))
     put("label", (0, 0, 0, 0), label)
 
     def mesh(d, w, h):

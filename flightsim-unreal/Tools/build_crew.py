@@ -155,7 +155,12 @@ def seated(p, pelvis, lean, bend, feet, look=(0, 2)):
 def driver(p):
     r = p.r
     k = 1 / S
-    seated(p, Vector((-.235, DY, .150)) * k, -13, 12, {"L": Vector((.335, DY + .125, -.035)) * k, "R": Vector((.335, DY - .125, -.035)) * k})
+    feet, pelvis = {"L": Vector((.335, DY + .125, -.035)) * k, "R": Vector((.335, DY - .125, -.035)) * k}, Vector((-.235, DY, .150)) * k
+    for _ in range(6):                                         # his shoulders are those of driver_body: arm and sleeve have one axis
+        seated(p, pelvis, -13, 12, feet)
+        sh = (r.at("upperarm01.L") + r.at("upperarm01.R")) / 2
+        d = Vector((-.2557, DY, .5997)) * k - sh
+        pelvis += Vector((d.x, 0, d.z))
     flat = grasp(r, (RIM + .0035) * k, ring=RIM_R * k, thumb=(165, .012, .30))
     ax, up = Vector((math.cos(TILT), 0, -math.sin(TILT))), Vector((math.sin(TILT), 0, math.cos(TILT)))
     out = Vector((0, 1, 0)) * math.sin(HOLD) + up * math.cos(HOLD)
@@ -240,7 +245,7 @@ def driver_body(p):
         d = Vector((-.2557, DY, .5997)) * k - sh
         pelvis += Vector((d.x, 0, d.z))
     for s, sg in (("L", 1), ("R", -1)):                        # the sleeves lie around the arms that the game moves
-        p.arm(s, (.085, DY + sg * .20, .565), (-.55, .75, -.8), world=True)
+        p.arm(s, HANDS[0] if s == "L" else (HANDS[0][0], 2 * DY - HANDS[0][1], HANDS[0][2]), (-.30, .50, -1), world=True)
     print("DRIVER pelvis", [round(v * S, 3) for v in pelvis], "shoulder", [round(v * S * 100, 1) for v in r.at("upperarm01.L")], flush=True)
     p.place = {"Driver": Matrix.Scale(S, 4)}
 
@@ -267,6 +272,14 @@ def on_arm(av, c, t0):
 
 
 RIG = []
+def _hands():
+    """the left wrist as UJeepRig::PoseArms puts it when the wheel stands straight"""
+    ax, up = Vector((math.cos(TILT), 0, -math.sin(TILT))), Vector((math.sin(TILT), 0, math.cos(TILT)))
+    out, along = Vector((0, 1, 0)) * math.sin(HOLD) + up * math.cos(HOLD), Vector((0, -1, 0)) * math.cos(HOLD) + up * math.sin(HOLD)
+    return tuple(SW + out * RIM_R + ax * -.0716 + along * -.0202 + out * -.0260)
+
+
+HANDS = [_hands()]
 SKIN = (.455, .325, .25)              # like the arms (people_skin.py)
 
 
@@ -408,6 +421,9 @@ def tuck(P, wr="R"):
 class Arms(RB.Person):
     """both arms of an avatar without sleeves, cut into the meshes the game moves: right hand, left forearm, left upper arm"""
 
+    def round(self, ob):
+        """not yet: the pieces are cut by the numbers of the points"""
+
     def __init__(self, name, spec, preview=False):
         props, parts = spec["props"], spec["part"]
         super().__init__(name, dict(spec, props=None, part={"Hand": None}), preview)
@@ -438,6 +454,8 @@ class Arms(RB.Person):
                 ob.modifiers.new("u", "SUBSURF").levels = 1
                 ob.modifiers["u"].uv_smooth = "PRESERVE_BOUNDARIES"
                 H.apply(ob)
+            elif pn == "Forearm":
+                super().round(ob)
             self.obs.append((ob, "body", 8000 if pn == "Hand" else None))
         for o in twice:
             bpy.data.objects.remove(o, do_unlink=True)
@@ -457,7 +475,7 @@ CREW = {
     "arms": {"body": "Sports_Male_04", "make": Arms, "photo": True, "tone": (.50, .355, .272), "pose": driver, "free": True, "bare": ("hand", "forearm", "arm"), "keep": lambda av, c, m: m == "body" and on_arm(av, c, -.05), "props": lambda P: tuck(P) or wristwear(P), "body_tris": 7000, "lods": (1800, 420, 120), "round": lambda ob: ob.get("part") != "UpperArm",
              "density": lambda ob, kind: {"Hand": 2.5, "Forearm": 1.55, "UpperArm": .55, "Watch": 1.9, "Band": 1.9}[ob.get("part")], "detail": SK.arms,
              "part": {"Hand": lambda c, k: k == "body" and c[1] < 0 and (arm_at(RIG[0], c) or 0) > 1.91, "Forearm": lambda c, k: k == "body" and c[1] > 0 and .88 < (arm_at(RIG[0], c) or 0) < 1.99,
-                      "UpperArm": lambda c, k: c[1] > 0 and -.02 < (arm_at(RIG[0], c) or -1) < 1.12, "Watch": lambda c, k: False, "Band": lambda c, k: False}},
+                      "UpperArm": lambda c, k: c[1] > 0 and .40 < (arm_at(RIG[0], c) or -1) < 1.12, "Watch": lambda c, k: False, "Band": lambda c, k: False}},
     "pilot": {"body": "Business_Male_06", "head": "Business_Male_05", "tone": PF.MID, "pose": pilot, "free": True, "props": lambda P: PP.headset(P), "lods": (3600, 1000, 220), "part": {"Pilot": None}},
 }
 
@@ -482,7 +500,7 @@ def main():
             for x in list(b):
                 b.remove(x)
         sys.modules["build_people"] = H
-        P = CREW[n].get("make", RB.Person)(n, dict(CREW[n], Pose=PF.Pose, prefix="SM_Crew_"), look)
+        P = CREW[n].get("make", RB.Person)(n, dict({"cols": ((.5,) * 3,) * 2}, **CREW[n], Pose=PF.Pose, prefix="SM_Crew_"), look)
         if not look:
             H.make(P, 20 + list(CREW).index(n))
             continue

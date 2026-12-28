@@ -24,10 +24,10 @@ MUL, ADD, SUB = unreal.MaterialExpressionMultiply, unreal.MaterialExpressionAdd,
 C1, C2, C3, C4 = (getattr(unreal.CustomMaterialOutputType, f"CMOT_FLOAT{k}") for k in range(1, 5))
 
 LODS = {   # share of the triangles and screen size of LOD 0, 1, 2, ...; outlines near the eye (rims, hub) are thinned out little; all of it close up: about 70,000
-    "Body": ((0.53, 1.0), (0.24, 0.40), (0.09, 0.15), (0.03, 0.05)), "Wheel": ((1.0, 1.0), (0.55, 0.18), (0.36, 0.055), (0.08, 0.018)),
+    "Body": ((0.485, 1.0), (0.24, 0.34), (0.09, 0.15), (0.03, 0.05)), "Wheel": ((1.0, 1.0), (0.55, 0.18), (0.36, 0.055), (0.08, 0.018)),
     "Steering": ((1.0, 1.0), (0.28, 0.20), (0.15, 0.06)),      # from outside the wheel shows its second step
     "Lamps": ((0.55, 1.0), (0.22, 0.20)),
-    "Axle": ((0.65, 1.0), (0.30, 0.15)), "Spring": ((1.0, 1.0), (0.45, 0.035)),
+    "Axle": ((0.65, 1.0), (0.30, 0.15)), "Spring": ((1.0, 1.0), (0.45, 0.06), (0.14, 0.025)), "Legs": ((1.0, 1.0), (0.30, 0.25), (0.08, 0.06)), "Glass": ((1.0, 1.0), (0.25, 0.15)),
 }
 
 
@@ -151,7 +151,7 @@ float bare = .5 * smoothstep(.86, .875, c) + .5 * smoothstep(.945, .965, c);
 bare = max(bare, .5 * smoothstep(.9935, .9945, Q.g));      // a stone here and there
 return float4(1 - (1 - film) * (1 - cake) * (1 - joint), cake, bare, saturate(max(Q.r, Q2.r * .55)));""", -1000, 500,
               A=(vc, "A"), G=(g, "RGB"), M=(mud, "RGB"), W=(wear, "RGB"), Q=(q, "RGB"), Q2=(q2, "RGB"), S=s, K=k)
-    base = code(m, C3, """float3 p = lerp(C, dot(C, .333) * float3(2.35, .98, .30), W.b * K.y * .16);      // bleached, still orange
+    base = code(m, C3, """float3 p = lerp(C, dot(C, .333) * float3(2.35, .98, .30), W.b * K.y * .05);      // bleached, still orange
 p = lerp(p, p * 1.35 + .035, D.w * .55);
 p = lerp(p, float3(.27, .20, .15) * lerp(.7, 1.1, G.r), saturate(D.z * 2));
 p = lerp(p, lerp(float3(.060, .032, .020), float3(.170, .062, .022), G.r), saturate(D.z * 2 - 1));
@@ -163,8 +163,8 @@ return lerp(p, e, D.x);""", -600, 0, C=vc, D=st, W=(wear, "RGB"), G=(g, "RGB"), 
     B.out(m, code(m, C1, "return .36 * (1 - D.x * .8);", -600, 600, D=st), P.MP_SPECULAR)
     B.out(m, code(m, C3, "return normalize(float3(N.xy * .55 * (1 - D.x * .6), N.z));", -600, 1100, N=(n, "RGB"), D=st), P.MP_NORMAL)
     m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_CLEAR_COAT)
-    B.out(m, code(m, C1, "return .95 * saturate(1 - D.x * 1.05) * (1 - saturate(D.z * 2));", -600, 700, D=st), P.MP_CUSTOM_DATA0)
-    B.out(m, code(m, C1, "return saturate(.035 + D.w * .30 + D.x * .45);", -600, 800, D=st), P.MP_CUSTOM_DATA1)
+    B.out(m, code(m, C1, "return .85 * saturate(1 - D.x * 1.05) * (1 - saturate(D.z * 2));", -600, 700, D=st), P.MP_CUSTOM_DATA0)
+    B.out(m, code(m, C1, "return saturate(.085 + D.w * .25 + D.x * .45);", -600, 800, D=st), P.MP_CUSTOM_DATA1)
     return done(m)
 
 
@@ -207,18 +207,23 @@ def glass(name, T):
     fr = B.expr(m, unreal.MaterialExpressionFresnel, -900, 300)
     fr.set_editor_property("exponent", 5.0)
     fr.set_editor_property("base_reflect_fraction", 0.04)
+    film = B.expr(m, unreal.MaterialExpressionScalarParameter, -900, 1100)                    # UJeepRig::UpdateMirrors: 1, on Hoch more
+    film.set_editor_property("parameter_name", "Film")
+    film.set_editor_property("default_value", 1.0)
     # u from 2 to 3: the domed glasses of the dials, clean, with the bright sky mirrored in their upper half
     d = code(m, C2, """float2 q = (frac(U) - .5) * 2; bool dial = U.x > 1.5;
 float r = length(q), sky = smoothstep(1.0, .55, r) * smoothstep(1.0, 1.75, length(q - float2(.18, .70)));
-return float2(dial ? 0 : T, dial ? saturate(sky) : 0);""", -700, 100, T=(t, "R"), U=coords(m, 0, -900, 500))
+return float2(dial ? 0 : T * Film, dial ? saturate(sky) : 0);""", -700, 100, Film=film, T=(t, "R"), U=coords(m, 0, -900, 500))
     ahead = B.expr(m, unreal.MaterialExpressionTransform, -900, 700)
     ahead.set_editor_property("transform_source_type", unreal.MaterialVectorCoordTransformSource.TRANSFORMSOURCE_LOCAL)
     ahead.set_editor_property("transform_type", unreal.MaterialVectorCoordTransform.TRANSFORM_WORLD)
     MEL.connect_material_expressions(B.const(m, (1.0, 0.0, 0.0), -1100, 700), "", ahead, "")
     B.out(m, code(m, C3, "return lerp(lerp(float3(.012, .016, .018), float3(.40, .33, .25), saturate(D.x * 1.4)), float3(.55, .66, .80), D.y);", -500, 0, D=d), P.MP_BASE_COLOR)
     B.out(m, code(m, C1, "return .04 + D.x * .5;", -500, 150, D=d), P.MP_ROUGHNESS)
+    # against the light every grain glows a little: seen from the seat, too
+    B.out(m, code(m, C3, "return float3(.40, .34, .27) * D.x * .30 * L;", -500, 1300, D=d, L=B.day_factor(m, -900, 1250, 0.0)), P.MP_EMISSIVE_COLOR)
     # from outside the sun lights up every grain: there half of it is enough
-    B.out(m, code(m, C1, "return saturate(.03 + D.x * (dot(V, X) > 0 ? .17 : .46) + D.y * .07 + F * .25);", -500, 300, D=d, X=ahead, V=B.expr(m, unreal.MaterialExpressionCameraVectorWS, -900, 900), F=fr), P.MP_OPACITY)
+    B.out(m, code(m, C1, "return saturate(.03 + D.x * (dot(V, X) > 0 ? .17 : .46) + D.y * .11 + F * .25);", -500, 300, D=d, X=ahead, V=B.expr(m, unreal.MaterialExpressionCameraVectorWS, -900, 900), F=fr), P.MP_OPACITY)
     return done(m)
 
 

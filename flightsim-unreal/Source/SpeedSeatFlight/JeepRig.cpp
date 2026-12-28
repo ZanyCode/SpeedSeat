@@ -37,7 +37,7 @@ namespace
 	constexpr float LeanAt = -25.f;          // cm; the body leans around this height
 	constexpr float SpringY = 50.f, SpringTop = 25.f;
 	constexpr float RimRadius = 18.5f, HoldDeg = 82.f, SlipDeg = 52.f;      // hands: angle from the top of the wheel, how far they go along with it
-	const FVector Shoulder(-32.69f, -52.09f, 65.12f);                          // left
+	const FVector Shoulder(-25.57f, -52.09f, 59.97f);                          // left
 	constexpr float UpperArmLength = 27.29f, ForearmLength = 25.87f;
 	constexpr float BehindFov = 100.f;       // the still pictures T_Jeep_RearIn and T_Jeep_RearOut were taken with it too
 }
@@ -92,6 +92,7 @@ void UJeepRig::Build()
 		const UMaterialInterface* Mat = Parts[Body]->GetMaterial(i);
 		if (Mat && Mat->GetName().StartsWith(TEXT("M_JeepMirror"))) Mirror = Parts[Body]->CreateDynamicMaterialInstance(i);
 	}
+	Parts[Glass]->CreateDynamicMaterialInstance(0);
 	BuildTrail();
 	for (int32 i = 0; i < 2; ++i)
 	{
@@ -115,8 +116,10 @@ void UJeepRig::Build()
 
 void UJeepRig::UpdateMirrors(bool bCockpitView)
 {
-	if (!Mirror) return;
 	static const auto* Quality = IConsoleManager::Get().FindConsoleVariable(TEXT("sg.ReflectionQuality"));
+	// dust and wiper arcs on the windscreen: to be seen on Hoch, a hint of them below
+	if (UMaterialInstanceDynamic* Pane = Cast<UMaterialInstanceDynamic>(Parts[Glass]->GetMaterial(0))) Pane->SetScalarParameterValue(TEXT("Film"), Quality && Quality->GetInt() >= 2 ? 2.2f : 1.f);
+	if (!Mirror) return;
 	const bool bLive = bCockpitView && Quality && Quality->GetInt() >= 2;
 	if (bLive && Behind.Num() == 0)
 	{

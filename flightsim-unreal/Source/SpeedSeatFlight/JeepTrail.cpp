@@ -182,6 +182,8 @@ void UJeepRig::UpdateTrail(float Dt, const FJeepModel& M)
 		const float Shade = Rnd.FRandRange(0.88f, 1.08f);
 		// begins where the tyre leaves the ground, small and dense, and grows on the way: no veil over the tail of the car
 		Puff(Foot - Vel.GetSafeNormal() * Rnd.FRandRange(6.f, 34.f) + FVector(0, 0, 4), Drift * FVector(0.8, 0.8, 1.0), Tint * Shade, (17.f + 20.f * Power) * Rnd.FRandRange(0.8f, 1.35f), Rnd.FRandRange(2.8f, 5.2f), (bEarth ? 0.84f : 0.20f) * Rnd.FRandRange(0.6f, 1.1f) * Power * (W < 2 ? 0.45f : 1.f), false);
+		// the wake of the car draws dust in between the two wheels: no dark gap with an edge behind the bumper
+		if (bEarth && W >= 2) Puff(Foot - Vel.GetSafeNormal() * Rnd.FRandRange(75.f, 150.f) - Side * Rnd.FRandRange(25.f, 80.f) + FVector(0, 0, Rnd.FRandRange(6.f, 22.f)), Drift * FVector(0.9, 0.9, 0.6), Tint * Shade * 0.95f, (24.f + 18.f * Power) * Rnd.FRandRange(0.8f, 1.3f), Rnd.FRandRange(1.8f, 3.4f), 0.42f * Rnd.FRandRange(0.6f, 1.1f) * Power, false);
 		// what the tyre tears off: short, thick, right at its foot
 		if (bEarth) Puff(Foot - Vel.GetSafeNormal() * Rnd.FRandRange(10.f, 30.f) + FVector(0, 0, 6), Drift * FVector(1.3, 1.3, 0.9), Tint * Shade * 0.86f, (9.f + 9.f * Power) * Rnd.FRandRange(0.8f, 1.3f), Rnd.FRandRange(0.5f, 0.95f), 0.95f * Power * (W < 2 ? 0.5f : 1.f), false);
 		for (int32 K = 0; bEarth && K < (W < 2 ? 1 : 2); ++K)
