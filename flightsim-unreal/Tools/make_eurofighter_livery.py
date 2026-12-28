@@ -22,9 +22,9 @@ OUT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path
 os.makedirs(OUT, exist_ok=True)
 N = L.ATLAS
 GREY, RADOME, EDGE = (107, 115, 124), (86, 92, 98), (88, 94, 101)      # medium blue-grey, linear about 0.17; dielectric nose and tips, leading edges
-LINE, LINE_L = tuple(int(c * 0.50) for c in GREY), tuple(int(c * 0.72) for c in GREY)      # joints that can be opened, rows between skins
+LINE, LINE_L = tuple(int(c * 0.34) for c in GREY), tuple(int(c * 0.58) for c in GREY)      # joints that can be opened, rows between skins
 ROUGH = 134
-LIP = tuple(int(c * 1.16) for c in GREY)
+LIP = tuple(int(c * 1.30) for c in GREY)
 IM = {"c": Image.new("RGB", (N, N), GREY), "h": Image.new("L", (N, N), 128), "r": Image.new("L", (N, N), ROUGH), "m": Image.new("L", (N, N), 0), "g": Image.new("L", (N, N), 0),
       "j": Image.new("L", (N, N), 0)}
 DR = {k: ImageDraw.Draw(v) for k, v in IM.items()}      # g = where dirt starts and runs aft, j = dirt that sits beside the joints: they are read from 25 m by it
@@ -47,14 +47,14 @@ def line(view, pts, col=LINE, w=1, deep=16, dirt=22, rivets=0.0, side=1):
         main = sum(col) < sum(LINE_L)
         if deep:
             DR["j"].line(q, fill=62 if main else 34, width=9 if main else 6, joint="curve")
-            lip = [(a + 2, b + 2) for a, b in q]               # the far edge of the gap catches the light: recessed, not drawn on
-            DR["c"].line(lip, fill=LIP, width=1, joint="curve")
-        DR["c"].line(q, fill=col, width=w + (1 if main and deep else 0), joint="curve")
-        DR["h"].line(q, fill=128 - int(deep * 1.5), width=w + (1 if deep else 0), joint="curve")
+            lip = [(a + (3 if main else 2), b + (3 if main else 2)) for a, b in q]               # the far edge of the gap catches the light: recessed, not drawn on
+            DR["c"].line(lip, fill=LIP, width=2 if main else 1, joint="curve")
+        DR["c"].line(q, fill=col, width=w + (2 if main and deep else 1 if deep else 0), joint="curve")
+        DR["h"].line(q, fill=128 - int(deep * 2.6), width=w + (4 if main and deep else 2 if deep else 0), joint="curve")
     if dirt:
         DR["g"].line(q, fill=dirt, width=w)
     if rivets:
-        k, rivets = scale(view), rivets * 1.7
+        k, rivets = scale(view), rivets * (2.6 if view.startswith(("w", "c")) else 2.0)      # wings: wide enough apart not to melt into a pattern
         for (xa, ya), (xb, yb) in zip(q, q[1:]):
             ln = math.hypot(xb - xa, yb - ya)
             if ln < 1:
@@ -65,10 +65,10 @@ def line(view, pts, col=LINE, w=1, deep=16, dirt=22, rivets=0.0, side=1):
                 rivet(xa + (xb - xa) * t + nx, ya + (yb - ya) * t + ny)
 
 
-def rivet(x, y, r=1.7):
-    DR["h"].ellipse([x - r, y - r, x + r, y + r], fill=118)
+def rivet(x, y, r=2.2):
+    DR["h"].ellipse([x - r, y - r, x + r, y + r], fill=106)
     c = IM["c"].getpixel((min(max(int(x), 0), N - 1), min(max(int(y), 0), N - 1)))
-    DR["c"].ellipse([x - r, y - r, x + r, y + r], fill=tuple(int(v * 0.66) for v in c))
+    DR["c"].ellipse([x - r, y - r, x + r, y + r], fill=tuple(int(v * 0.55) for v in c))
 
 
 def poly(view, pts, fill=None, col=LINE, w=1, deep=16, dirt=22, rivets=0.0, raised=0):
@@ -91,11 +91,12 @@ def panel(view, x0, y0, x1, y1, r=0.03, rivets=0.055, fill=None, raised=0, text=
     if raised:
         DR["h"].rounded_rectangle(box, r * k, fill=128 + raised)
     DR["j"].rounded_rectangle([box[0] - 3, box[1] - 3, box[2] + 3, box[3] + 3], r * k + 3, outline=50, width=7)
-    DR["c"].rounded_rectangle(box, r * k, outline=LINE, width=2)
-    DR["h"].rounded_rectangle(box, r * k, outline=108, width=2)
+    DR["c"].rounded_rectangle([box[0] + 3, box[1] + 3, box[2] + 3, box[3] + 3], r * k, outline=LIP, width=2)
+    DR["c"].rounded_rectangle(box, r * k, outline=LINE, width=3)
+    DR["h"].rounded_rectangle([box[0] - 1, box[1] - 1, box[2] + 1, box[3] + 1], r * k, outline=88, width=5)
     DR["g"].rounded_rectangle(box, r * k, outline=16, width=1)
     if rivets:
-        m, s_ = 0.034 * k, rivets * 1.7 * k
+        m, s_ = 0.036 * k, rivets * 2.0 * k
         for i in range(int((box[2] - box[0] - 2 * m) / s_) + 1):
             for y in (box[1] + m, box[3] - m):
                 rivet(box[0] + m + i * s_, y)
@@ -112,6 +113,15 @@ def streak(view, x, v, ln, wd, amount, tone=0):
 
 
 SIDES, FLATS = ("left", "right"), ("top", "bot")
+
+
+def bolts(view, x, v, n=4, d=0.05):
+    """a few big fasteners in a square, with a ring"""
+    for i in range(n):
+        a, b = P(view, x + d * (1 if i % 2 else -1), v + d * (1 if i // 2 else -1))
+        rivet(a, b, 3.2)
+
+
 # ---- body: gaps only where the real aircraft is put together or opened
 def sheen(view, pts, k):
     """a skin with another finish: seen in the highlights, not in the colour"""
@@ -121,9 +131,9 @@ def sheen(view, pts, k):
 def tone(view, pts, k, rough=0):
     """a skin painted at another time: neighbours differ a little in light and clearly in finish"""
     q = [P(view, *p) for p in pts]
-    k = max(-0.06, min(0.05, k * 1.3))
+    k = max(-0.06, min(0.05, k * 1.3)) * (1.0 if view.startswith("w") else 1.7)
     DR["c"].polygon(q, fill=tuple(int(round(c * (1 + k * w))) for c, w in zip(GREY, (1.08, 1.0, 0.90))))
-    DR["r"].polygon(q, fill=ROUGH + max(-42, min(42, rough * 4)))
+    DR["r"].polygon(q, fill=ROUGH + max(-58, min(58, rough * 6)))
 
 
 def bars(view, x, v, rows=3, wd=0.16):
@@ -203,6 +213,47 @@ for v in SIDES:
     poly(v, [(a - 0.06, b + 0.03), (a + 0.06, b + 0.03), (a, b - 0.055)], (196, 158, 48), (90, 90, 88), 1, 0, 0)
     for px in (1180, 1186, 1192):
         line(v, [(sx(px), sz(216)), (sx(px), sz(218.5))], (104, 107, 108), 1, 0, 0)
+for v in SIDES:                                            # hatches and small print between the big doors; every second one swaps sides
+    d = 0 if v == "left" else 1
+    for i, (px, py, lx, lz) in enumerate(((1024, 262, 0.26, 0.20), (1062, 272, 0.34, 0.13), (1218, 236, 0.30, 0.24), (1236, 254, 0.40, 0.14), (1342, 228, 0.24, 0.17), (1398, 222, 0.42, 0.20), (1410, 250, 0.30, 0.15),
+                                          (1468, 232, 0.46, 0.24), (1500, 250, 0.26, 0.16), (1530, 228, 0.22, 0.22), (1578, 224, 0.36, 0.18), (1622, 236, 0.24, 0.26), (1700, 230, 0.34, 0.20), (1712, 278, 0.40, 0.16), (1652, 284, 0.46, 0.18),
+                                          (1190, 304, 0.44, 0.20), (1222, 314, 0.30, 0.14), (1258, 302, 0.36, 0.22), (1300, 306, 0.42, 0.18), (1345, 304, 0.30, 0.20), (1392, 306, 0.44, 0.17), (1530, 302, 0.40, 0.18), (1580, 298, 0.34, 0.18))):
+        if (i + d) % 5 == 4:
+            continue
+        hw, hh = lx / 2 / 0.0157 + 3, lz / 2 / 0.0157 + 2
+        for mv in (0, 14, -14, 26, -26, 38, -38):          # never over the lettering
+            c_ = px + 9 * d + mv
+            if not any(abs(c_ - a) < hw + b and abs(py - e) < hh + g for a, e, b, g in ((1300, 238, 62, 17), (1227, 295, 15, 4), (1085, 270, 20, 3), (1180, 267, 14, 3), (1420, 262, 8, 3), (1362, 258, 11, 3), (1206, 214, 17, 3), (1130, 235, 9, 3), (1112, 228, 11, 3), (1622, 246, 10, 3), (1575, 239, 4, 3), (1668, 250, 14, 3))):
+                break
+        else:
+            continue
+        x_, z_ = sx(c_), sz(py)
+        q = [(x_ - lx / 2, z_ - lz / 2), (x_ + lx / 2, z_ - lz / 2), (x_ + lx / 2, z_ + lz / 2), (x_ - lx / 2, z_ + lz / 2)]
+        if i % 3:
+            tone(v, q, (0.02, -0.03, 0.012, -0.018)[i % 4], (8, -9, 5, -6)[(i + d) % 4])
+        panel(v, q[0][0], q[0][1], q[2][0], q[2][1], (0.02, 0.05, 0.03)[i % 3], 0.045)
+        bars(v, x_ + 0.06, z_ - lz / 2 - 0.045 if i % 2 else z_ + lz / 2 + 0.075, 2 + i % 2, 0.14)
+        if i % 4 == 1:
+            bolts(v, x_, z_, 4, 0.045)
+        if i % 3 == 0:
+            streak(v, x_ - lx / 2, z_ - lz * 0.2, 0.9, 0.06, 0.16, 1)
+    line(v, [(sx(1165), sz(301)), (sx(1440), sz(301))], LINE_L, 1, 13, 14, 0.055)      # flank of the intake and the belly behind it
+    for px in (1244, 1322, 1440, 1545):
+        line(v, [(sx(px), sz(288)), (sx(px), sz(325))], LINE, 1, 16, 26, 0.055)
+for s in (-1, 1):
+    for i, (px, y_, lx, ly) in enumerate(((1100, 0.36, 0.40, 0.22), (1140, 0.42, 0.24, 0.20), (1190, 0.55, 0.44, 0.26), (1250, 0.48, 0.34, 0.30), (1300, 0.72, 0.50, 0.24), (1360, 0.30, 0.46, 0.32), (1372, 0.78, 0.36, 0.26), (1415, 0.55, 0.30, 0.22),
+                                          (1520, 0.78, 0.50, 0.26), (1590, 0.84, 0.40, 0.22), (1660, 0.80, 0.52, 0.20), (1716, 0.76, 0.30, 0.18))):
+        if (i + (s > 0)) % 6 == 5:
+            continue
+        x_ = sx(px)
+        tone("bot", [(x_ - lx / 2, s * (y_ - ly / 2)), (x_ + lx / 2, s * (y_ - ly / 2)), (x_ + lx / 2, s * (y_ + ly / 2)), (x_ - lx / 2, s * (y_ + ly / 2))], (0.02, -0.03, 0.012, -0.018)[i % 4], (8, -9, 5, -6)[i % 4])
+        panel("bot", x_ - lx / 2, min(s * (y_ - ly / 2), s * (y_ + ly / 2)), x_ + lx / 2, max(s * (y_ - ly / 2), s * (y_ + ly / 2)), 0.03, 0.045)
+        bars("bot", x_ + 0.05, s * (y_ + ly / 2 + 0.05), 2, 0.14)
+        if i % 3 == 0:
+            streak("bot", x_ - lx / 2, s * y_, 1.1, 0.10, 0.22, 1)
+    line("bot", [(sx(1165), s * 0.22), (sx(1440), s * 0.24)], LINE_L, 1, 13, 14, 0.055)
+for px in (1244, 1322, 1395, 1440, 1545):
+    line("bot", [(sx(px), -1.25), (sx(px), 1.25)], LINE, 1, 16, 26, 0.055)
 for s in (-1, 1):                                          # belly: doors of the two engines, drains
     for p0, p1, y0, y1 in ((1556, 1634, 0.06, 0.62), (1642, 1738, 0.06, 0.60), (1444, 1548, 0.10, 0.50)):
         panel("bot", sx(p1), min(s * y0, s * y1), sx(p0), max(s * y0, s * y1), 0.05, 0.05)
@@ -320,8 +371,8 @@ for v in ("finl", "finr"):
 
 # ---- where the dirt comes from: gun, grille, bleed slots, auxiliary power unit, drains, engine bays
 for v in SIDES:
-    streak(v, sx(1291), sz(272), 1.6, 0.17, 0.20)
-    streak(v, sx(1690), sz(232), 0.9, 0.10, 0.30)
+    streak(v, sx(1291), sz(272), 2.0, 0.19, 0.34)
+    streak(v, sx(1690), sz(232), 1.1, 0.14, 0.42)
     streak(v, sx(1480), sz(262), 1.2, 0.04, 0.14, 1)
     for px, py, ln_, k in ((1098, 262, 0.8, 0.13), (1160, 268, 0.9, 0.16), (1392, 238, 0.7, 0.20), (1600, 262, 0.9, 0.18), (1330, 250, 0.6, 0.10)):
         streak(v, sx(px), sz(py) + 0.03, ln_, 0.035, k, 1)
@@ -364,7 +415,7 @@ def place(view, tile, x, v, width, height, flip):
 
 
 def stencil(view, s, x, v, hgt, flip, col=(44, 47, 50, 255)):
-    hgt *= 1.25
+    hgt *= 1.7
     t = text(s, 120, col)
     place(view, t, x, v, hgt * t.width / t.height, hgt, flip)
 
@@ -376,9 +427,9 @@ for v, flip in (("right", False), ("left", True)):
     place(v, text("72"), sx(1300) - d * 0.60, sz(238), 0.46, 0.35, flip)
     place(v, text("20"), sx(1300) + d * 0.60, sz(238), 0.46, 0.35, flip)
     for s, px, py, hg in (("RETTUNG", 1130, 235, 0.035), ("NICHT AUFTRETEN", 1206, 214, 0.03), ("ERDUNG", 1420, 262, 0.028), ("HYDRAULIK", 1362, 258, 0.028), ("BODENSTROM 115 V", 1085, 270, 0.028), ("HIER ANHEBEN", 1180, 267, 0.028),
-                          ("LUFTEINLASS", 1200, 299, 0.05), ("TRIEBWERK", 1622, 246, 0.028), ("ÖL", 1575, 239, 0.028), ("FEUERLÖSCHER", 1668, 250, 0.028), ("SAUERSTOFF", 1112, 228, 0.026)):
+                          ("LUFTEINLASS", 1227, 295, 0.036), ("TRIEBWERK", 1622, 246, 0.028), ("ÖL", 1575, 239, 0.028), ("FEUERLÖSCHER", 1668, 250, 0.028), ("SAUERSTOFF", 1112, 228, 0.026)):
         stencil(v, s, sx(px), sz(py), hg, flip)
-    poly(v, [(sx(1177), sz(294)), (sx(1181), sz(294)), (sx(1184), sz(314)), (sx(1180), sz(314))], (168, 44, 38), w=0)      # danger mark behind the lip
+    poly(v, [(sx(1186), sz(294)), (sx(1190), sz(294)), (sx(1199), sz(314)), (sx(1195), sz(314))], (168, 44, 38), w=0)      # danger mark behind the lip
     f = "finr" if v == "right" else "finl"
     x = sx(1776)
     for i, col in enumerate(((30, 30, 32), (158, 32, 34), (208, 162, 44))):
@@ -434,7 +485,7 @@ for i, v in enumerate(L.PAINT):
     soil = np.clip(soil, 0, 0.8)
     xs = np.linspace(a0, a1, w)[None, :]
     soot = np.clip((-3.3 - xs) / 1.7, 0, 1) ** 1.3 if v in ("left", "right", "top", "bot") else 0
-    lum = 1 + 0.022 * cloud + 0.020 * mid + 0.011 * lanes2 - 0.62 * J[s] * np.clip(0.9 + 0.12 * cloud, 0.5, 1.3)
+    lum = 1 + 0.022 * cloud + 0.020 * mid + (0.004 if v in ("wtop", "wbot", "canard") else 0.011) * lanes2 - 0.62 * J[s] * np.clip(0.9 + 0.12 * cloud, 0.5, 1.3)
     c = C[s] * lum[..., None]
     c = c * (1 - 0.55 * dirt[..., None]) + np.array([0.20, 0.18, 0.15]) * 0.12 * dirt[..., None]
     c = c * (1 - soil[0][..., None]) + np.array([0.075, 0.070, 0.066]) * soil[0][..., None]
@@ -534,8 +585,8 @@ g_ = np.array(GREY, np.float32) / 255
 put("plain", g_ * (1 + 0.006 * n2 - 0.018 * np.clip(st, 0, 2) - 0.16 * ln - 0.04 * rv)[..., None], -14 * ln - 4 * rv, 0.47)
 put("gloss", 0.90, 0, 0.12)
 
-MM = 0.050
-dy, dx = np.gradient(gaussian_filter(H, 0.55) * MM)
+MM = 0.075
+dy, dx = np.gradient(gaussian_filter(H, 0.9) * MM)
 n = np.stack([-dx, -dy, np.ones_like(dx)], -1)
 n /= np.linalg.norm(n, axis=-1, keepdims=True)
 u8 = lambda a: (np.clip(a, 0, 1) * 255 + 0.5).astype(np.uint8)      # noqa: E731
@@ -559,16 +610,16 @@ def tnoise(lo, hi, seed, ax=1.0):
 
 hh_ = 0.05 * tnoise(1.2, 5, 1) + 0.25 * tnoise(14, 60, 2)
 bb = 0.10 * tnoise(1.2, 14, 3, 8.0) + 0.09 * tnoise(14, 120, 4, 3.0)
-for v0, off, gap in ((96, 0, 32), (120, 16, 32), (437, 5, 32), (702, 9, 32), (726, 25, 32)):      # along the airflow, two of them double rows
+for v0, off, gap in ((96, 0, 64), (437, 5, 128), (726, 25, 64)):      # along the airflow, two of them double rows
     d_ = np.hypot((xx - off + gap / 2) % gap - gap / 2, yy - v0)
     hh_ += np.where(d_ < 3.4, -1.6, 0) - 1.4 * np.exp(-((d_ - 3.6) / 0.9) ** 2)
     bb += np.where(d_ < 3.4, 0.22, 0)
     if v0 in (437, 726):
         hh_ -= 2.4 * np.exp(-((yy - v0 - 14) / 1.1) ** 2)
         bb += 0.15 * np.exp(-((yy - v0 - 14) / 4) ** 2)
-for u0, a_, b_ in ((210, 120, 437), (660, 437, 702), (905, 726, 1024 + 96)):                                 # across it, never over the whole height
+for u0, a_, b_ in ((210, 120, 437), (905, 726, 1024 + 96)):                                 # across it, never over the whole height
     in_ = ((yy - a_) % T) < b_ - a_
-    d_ = np.where(in_, np.hypot(xx - u0, (yy - a_ + 16) % 32 - 16), 99)
+    d_ = np.where(in_, np.hypot(xx - u0, (yy - a_ + 32) % 64 - 32), 99)
     hh_ += np.where(d_ < 3.4, -1.6, 0) - 1.4 * np.exp(-((d_ - 3.6) / 0.9) ** 2)
     bb += np.where(d_ < 3.4, 0.22, 0)
 sc = Image.new("L", (T, T), 0)

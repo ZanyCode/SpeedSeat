@@ -215,8 +215,11 @@ void UEurofighterRig::Animate(float Dt, const FJetModel& M, bool bCockpitView, f
 	Hinge(CanardR, Canard);
 	Hinge(RudderFin, Yaw * 18.f);
 	Hinge(Airbrake, M.AirbrakeActual * 48.f);
+	// -efgearcycle=<s>: the gear runs in and out all the time, to look at the way in between
+	static const float Cycle = [] { float S = 0.f; FParse::Value(FCommandLine::Get(), TEXT("efgearcycle="), S); return S; }();
+	const float Gear = Cycle > 0.f ? float(FMath::Abs(FMath::Fmod(FPlatformTime::Seconds() / Cycle, 1.0) * 2.0 - 1.0)) : M.GearActual;
 	// the doors open first, then the legs come out of the bays
-	const float Open = FMath::SmoothStep(0.f, 0.25f, M.GearActual), Up = 1.f - FMath::SmoothStep(0.18f, 1.f, M.GearActual);
+	const float Open = FMath::SmoothStep(0.f, 0.25f, Gear), Up = 1.f - FMath::SmoothStep(0.18f, 1.f, Gear);
 	Hinge(DoorML, -86.f * Open);
 	Hinge(DoorMR, 86.f * Open);
 	Hinge(DoorNL, 84.f * Open);
@@ -231,7 +234,7 @@ void UEurofighterRig::Animate(float Dt, const FJetModel& M, bool bCockpitView, f
 		// in the air the oleo legs are stretched; near the ground the wheel stays on it and pushes the piston in, up to 12 cm above the
 		// wheel points of the flight model: its springs carry the standing aircraft about 9 cm below them. 1 cm is left for the flat tyre
 		const FVector* Contact[3] = { &FJetModel::JetLeft, &FJetModel::JetRight, &FJetModel::JetNose };
-		const float Locked = FMath::SmoothStep(0.92f, 1.f, M.GearActual);
+		const float Locked = FMath::SmoothStep(0.92f, 1.f, Gear);
 		for (int32 i = 0; i < 3; ++i)
 		{
 			float Want = M.bOnGround ? 0.f : StrutTravel;
@@ -250,7 +253,7 @@ void UEurofighterRig::Animate(float Dt, const FJetModel& M, bool bCockpitView, f
 	Hinge(LegDoorR, 88.f * Up);
 	Parts[Stick]->SetRelativeRotation(FQuat(FVector(1, 0, 0), FMath::DegreesToRadians(M.Controls.Aileron * -12.f)) * FQuat(FVector(0, 1, 0), FMath::DegreesToRadians(-M.Controls.Elevator * 12.f)));
 	// the bays are flatter than the wheels: the legs are gone before the doors are closed
-	for (int32 i : { int32(GearL), int32(GearR), int32(GearN), int32(WheelL), int32(WheelR), int32(WheelN) }) Parts[i]->SetVisibility(M.GearActual > 0.10f);
+	for (int32 i : { int32(GearL), int32(GearR), int32(GearN), int32(WheelL), int32(WheelR), int32(WheelN) }) Parts[i]->SetVisibility(Gear > 0.10f);
 	// the grips run along the slot of the console, from LEER to NB
 	Turn(ThrottleGrip, FVector(0, 1, 0), (M.Controls.Throttle - 0.5f) * 16.f);
 	Parts[ThrottleGrip]->SetRelativeLocation(Defs[ThrottleGrip].Loc + FVector(FMath::Lerp(-7.5f, 10.5f, M.Controls.Throttle), 0.f, 0.f));

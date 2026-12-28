@@ -279,7 +279,8 @@ def body_z(px, y, top=True):
 
 
 # chin intake: the opening is a wide smile that follows the round belly above it
-COWL = [(1160, 57.5, 325), (1175, 59, 325.5), (1200, 61.5, 325.5), (1225, 64, 324), (1250, 67, 322.8), (1275, 70.5, 322), (1300, 74, 321.4), (1322, 77, 320.8)]
+COWL = [(1160, 57.5, 325), (1175, 59, 325.5), (1200, 61.5, 325.5), (1225, 64, 324), (1250, 67, 322.8), (1275, 70.5, 322), (1300, 73.5, 321.4), (1322, 76, 320.8)]
+MERGE = (1340, 1356, 1372, 1388, 1404, 1420, 1436)      # behind it the cowl sinks into the belly, no step
 
 
 def cowl_ring(p, w, bot, inset=0.0, floor=0.0, m=30):
@@ -291,13 +292,13 @@ def cowl_ring(p, w, bot, inset=0.0, floor=0.0, m=30):
         v = fm + (fb - fm) * (1 - q ** 2.4) ** (1 / 2.4) + gap
         return max(v, 269.0)
 
-    side = 291.0
+    side = 291.0 + 6.5 * (1 - Q._smooth((p - 1160) / 85))      # drawn down in front: from the side one sees through the gap over the splitter plate
     pts = []
     for i in range(m + 1):                    # lower lip from right (-y) to left
         a = math.pi * i / m
         u = -math.cos(a)
         y = u * w
-        e = abs(u) ** 2.35                     # smiling lip: deep in the middle, drawn up at the corners
+        e = abs(u) ** 2.15                     # smiling lip: deep in the middle, drawn up at the corners
         pts.append((y, bot - (bot - side) * e))
     tw = w - 1.5
     for i in range(1, m):
@@ -317,16 +318,28 @@ def cowl_ring(p, w, bot, inset=0.0, floor=0.0, m=30):
     out_ = []
     for y, z in pts:
         d = (z - 272) / (326 - 272)
-        out_.append(Vector((sx(p + rake * 24 * d), h(y), sz(z))))
+        out_.append(Vector((sx(p + rake * 34 * math.copysign(abs(d) ** 1.7, d)), h(y), sz(z))))
     return out_
 
 
-rows = [cowl_ring(*r) for r in COWL]
+def merged(p):
+    """cowl on its way into the body: every point runs along its ray to just below the skin"""
+    k, c = Q._smooth((p - 1322) / 110), Q.body_centre(p)
+    out_ = []
+    for v in cowl_ring(p, COWL[-1][1] + (p - 1322) * 0.02, COWL[-1][2]):
+        y, z = v.y / Q.S, Q.CZ - v.z / Q.S - c
+        a, r = math.atan2(abs(y), z), math.hypot(y, z)
+        q = r + (min(r, Q.body_radius(p, a) - 1.2) - r) * k
+        out_.append(Vector((sx(p), h(y * q / max(r, 1e-6)), sz(c + z * q / max(r, 1e-6)))))
+    return out_
+
+
+rows = [cowl_ring(*r) for r in COWL] + [merged(p) for p in MERGE]
 r0 = COWL[0]
-fr = [cowl_ring(*r0, inset=i) for i in (0.35, 1.0, 1.9)]
-for j, d in enumerate((0.012, 0.020, 0.012)):
+fr = [cowl_ring(*r0, inset=i) for i in (0.55, 1.5, 2.7)]
+for j, d in enumerate((0.020, 0.030, 0.018)):
     fr[j] = [v + Vector((d, 0, 0)) for v in fr[j]]
-inner = [cowl_ring(p, w, b, inset=i, floor=fl) for p, w, b, i, fl in ((1164, 57.8, 325, 2.6, 0), (1176, 59, 325.4, 3.0, 2), (1195, 61, 325.4, 3.4, 9), (1222, 63.5, 324, 3.8, 11), (1262, 68.5, 322.4, 4.5, 11))]
+inner = [cowl_ring(p, w, b, inset=i, floor=fl) for p, w, b, i, fl in ((1164, 57.8, 325, 3.3, 0), (1176, 59, 325.4, 3.5, 2), (1195, 61, 325.4, 3.4, 9), (1222, 63.5, 324, 3.8, 11), (1262, 68.5, 322.4, 4.5, 11))]
 rings = inner[::-1] + fr[::-1] + rows
 nd = len(inner) - 1
 bm = bmesh.new()
@@ -358,7 +371,7 @@ for f in bmc.faces:
     k = f.material_index
     if k == 1:
         air.face([air.bm.verts.new(v.co) for v in f.verts], "bay", WHITE, None, False)
-    elif k == 0 and f.calc_center_median().x < sx(1321.5) and abs(f.normal.x) > 0.95:
+    elif k == 0 and f.calc_center_median().x < sx(1435.5) and abs(f.normal.x) > 0.95:
         continue
     else:
         air.face([vm.get((v, k)) or vm.setdefault((v, k), air.bm.verts.new(v.co)) for v in f.verts], "body" if k == 0 else "duct", WHITE if k != 3 else (0.02, 0.02, 0.02), None if k == 0 else duct_uv, True)
@@ -366,9 +379,9 @@ bmc.free()
 # splitter in the middle and the wedge that leads the boundary layer away
 air.solid([[(sx(p) + dx, y, sz(z)) for p, z in ((1163, 288), (1184, 325), (1262, 324), (1262, 285))] for y, dx in ((h(1.5), -0.03), (h(0.8), 0.0), (0, 0.012), (-h(0.8), 0.0), (-h(1.5), -0.03))], "duct", (0.9, 0.9, 0.9))
 rings = []
-for p, w, z1 in ((1178, 5, 289), (1200, 18, 288.5), (1230, 32, 288), (1270, 42, 287), (1300, 44, 287)):
+for p, w, z1 in ((1166, 0.6, 283), (1178, 5, 289), (1200, 18, 288.5), (1230, 32, 288), (1270, 42, 287), (1300, 44, 287)):
     rings.append([(sx(p), h(a), sz(b)) for a, b in ((-w, 268), (-w, z1 - 4), (-w * 0.5, z1), (w * 0.5, z1), (w, z1 - 4), (w, 268))])
-air.solid(rings, "body", (0.8, 0.8, 0.8))
+air.solid(rings, "dark", (1.6, 1.6, 1.7))
 
 # ------------------------------------------------------------------ wings ---
 
@@ -580,7 +593,7 @@ bmesh.ops.reverse_faces(air.bm, faces=fs)
 ab = part("Airbrake", (sx(1285), 0, body_z(1285, 0) + 0.004), (0, 1, 0))
 
 
-def door(mesh, x0_, x1_, y0, y1, zf, off, thick, nx, ny, mat, back="bay", colour=WHITE, xf=None):
+def door(mesh, x0_, x1_, y0, y1, zf, off, thick, nx, ny, mat, back="bay", colour=WHITE, xf=None, rim_mat="plain"):
     """plate that follows a skin; zf(x, y) = height of the skin; off outwards (sign gives the side)"""
     s = 1 if off > 0 else -1
     end = lambda e, y: e(y) if callable(e) else e      # noqa: E731  (front and rear edge may run slanted)
@@ -605,7 +618,7 @@ def door(mesh, x0_, x1_, y0, y1, zf, off, thick, nx, ny, mat, back="bay", colour
     rim = [(i, 0) for i in range(nx + 1)] + [(nx, j) for j in range(1, ny + 1)] + [(i, ny) for i in range(nx - 1, -1, -1)] + [(0, j) for j in range(ny - 1, 0, -1)]
     for a, b in zip(rim, rim[1:] + rim[:1]):
         q = [outer[a[0]][a[1]], outer[b[0]][b[1]], inn[b[0]][b[1]], inn[a[0]][a[1]]]
-        quad(q if s < 0 else q[::-1], "plain")
+        quad(q if s < 0 else q[::-1], rim_mat)
 
 
 zt_ = lambda x, y: body_z(Q.px_of(x), y)      # noqa: E731
@@ -653,17 +666,17 @@ for sgn in (1, -1):
             rows = []
             for p, r in ax:
                 row = []
-                for u in (-1, -0.93, -0.5, 0, 0.5, 0.93, 1):
+                for u in (-1, -0.9, 0, 0.9, 1):
                     a = c0 + hw * u
                     rr_ = h(r + dr + (0.55 * (1 - u * u) if dr == 0 else 0) - (0.9 if abs(u) == 1 else 0))
                     row.append((sx(p), y0 + rr_ * math.cos(a), z0 + rr_ * math.sin(a)))
                 rows.append(row)
             vs = [[air.bm.verts.new(q) for q in r] for r in rows]
             for k in range(len(rows) - 1):
-                for j in range(6):
+                for j in range(4):
                     f_ = air.face((vs[k][j], vs[k + 1][j], vs[k + 1][j + 1], vs[k][j + 1]), name, colour, lambda p: (0, 0), True)
                     for lp, (a, b) in zip(f_.loops, ((k, j), (k + 1, j), (k + 1, j + 1), (k, j + 1))):
-                        lp[air.uv].uv = L.surf_uv(name, (i % 5 + 0.08 + 0.84 * b / 6) / 5, 1 - a / (len(rows) - 1))
+                        lp[air.uv].uv = L.surf_uv(name, (i % 5 + 0.08 + 0.84 * b / 4) / 5, 1 - a / (len(rows) - 1))
     # inside: divergent petals, throat, convergent part, flame holder in front of the glowing face
     turned([(sx(1813), h(22.9)), (sx(1812.6), h(21.9)), (sx(1800), h(20.6)), (sx(1786), h(18.9)), (sx(1780), h(18.6))], "nozzle", (0.60, 0.56, 0.54), n=60, rep=3, flip=False)
     turned([(sx(1811), h(23.15)), (sx(1813.4), h(23.25)), (sx(1814.6), h(22.9)), (sx(1814.6), h(22.3)), (sx(1813), h(21.85)), (sx(1810), h(21.6))], "hot", (0.42, 0.38, 0.36), n=72, rep=2)      # round lip over the ends of the leaves
@@ -685,8 +698,8 @@ for sgn in (1, -1):
                 lp[glow.uv].uv = (0.5 + (lp.vert.co.y - y0) / h(43), 0.5 + (lp.vert.co.z - z0) / h(43))
     # flame: a slim closed cone that begins deep in the nozzle; the material looks through it (u = 0.5). u = 1.25: light on the walls of the nozzle
     # haze: a wider cone behind it that only bends the picture
-    for mesh_, slot, seg_, prof in ((flame, FLA, 24, [(sx(1786) - t * 5.2, 0.27 * (1 - t) ** 0.35 + 0.075) for t in (0, 0.05, 0.12, 0.22, 0.34, 0.47, 0.60, 0.72, 0.83, 0.92, 0.98, 1.0)]),
-                                    (haze, HAZE, 20, [(sx(1822) - x_, r_) for x_, r_ in ((0, 0.30), (0.6, 0.38), (1.8, 0.46), (3.6, 0.52), (5.6, 0.50), (7.2, 0.36), (8.0, 0.10))])):
+    for mesh_, slot, seg_, prof in ((flame, FLA, 14, [(sx(1786) - t * 5.2, 0.27 * (1 - t) ** 0.35 + 0.075) for t in (0, 0.05, 0.12, 0.22, 0.34, 0.47, 0.60, 0.72, 0.83, 0.92, 0.98, 1.0)]),
+                                    (haze, HAZE, 12, [(sx(1822) - x_, r_) for x_, r_ in ((0, 0.30), (0.6, 0.38), (1.8, 0.46), (3.6, 0.52), (5.6, 0.50), (7.2, 0.36), (8.0, 0.10))])):
         vr = [[mesh_.bm.verts.new(q) for q in ringp(x_, r_, seg_)] for x_, r_ in prof]
         fs = [(ra[i], rb[i], rb[(i + 1) % seg_], ra[(i + 1) % seg_]) for ra, rb in zip(vr, vr[1:]) for i in range(seg_)] + [tuple(vr[0]), tuple(vr[-1])]
         for k_, q in enumerate(fs):
@@ -789,32 +802,32 @@ def turn(m, c, ax, prof, name, colour, n=32, uvr=None, flip=False):
 def wheel(m, c, r, w, out_s):
     """tyre with its shoulder and grooves (texture), rim with eight holes, brake pack on the inner side"""
     p = [(-0.40, 0.60), (-0.47, 0.70), (-0.50, 0.82), (-0.46, 0.93), (-0.36, 0.985), (-0.15, 1.0), (0.15, 1.0), (0.36, 0.985), (0.46, 0.93), (0.50, 0.82), (0.47, 0.70), (0.40, 0.60)]
-    turn(m, c, (0, 1, 0), [(a * w, f * r) for a, f in p], "tyre", WHITE, 40, [0, 0.06, 0.16, 0.27, 0.36, 0.46, 0.54, 0.64, 0.73, 0.84, 0.94, 1])
+    turn(m, c, (0, 1, 0), [(a * w, f * r) for a, f in p], "tyre", WHITE, 28, [0, 0.06, 0.16, 0.27, 0.36, 0.46, 0.54, 0.64, 0.73, 0.84, 0.94, 1])
     o = out_s
     rim = [(0.40, 0.605), (0.41, 0.56), (0.36, 0.545), (0.22, 0.52), (0.17, 0.42), (0.20, 0.30), (0.30, 0.24), (0.36, 0.20), (0.37, 0.12), (0.37, 0.0)]
-    turn(m, c, (0, o, 0), [(a * w, f * r) for a, f in rim], "white", (0.85, 0.85, 0.86), 32)
-    turn(m, c, (0, -o, 0), [(0.40 * w, 0.605 * r), (0.36 * w, 0.55 * r), (0.30 * w, 0.52 * r), (0.30 * w, 0.2 * r), (0.42 * w, 0.18 * r)], "metal", (0.45, 0.45, 0.46), 32)
+    turn(m, c, (0, o, 0), [(a * w, f * r) for a, f in rim], "white", (0.85, 0.85, 0.86), 20)
+    turn(m, c, (0, -o, 0), [(0.40 * w, 0.605 * r), (0.36 * w, 0.55 * r), (0.30 * w, 0.52 * r), (0.30 * w, 0.2 * r), (0.42 * w, 0.18 * r)], "metal", (0.45, 0.45, 0.46), 20)
     for i in range(8):
         a = 2 * math.pi * i / 8
         b = Vector(c) + Vector((0.41 * r * math.cos(a), o * w * 0.178, 0.41 * r * math.sin(a)))
-        turn(m, b, (0, o, 0), [(0.0045, 0.065 * r), (0.004, 0.0)], "dark", (0.6, 0.6, 0.6), 12)
+        turn(m, b, (0, o, 0), [(0.0045, 0.065 * r), (0.004, 0.0)], "dark", (0.6, 0.6, 0.6), 8)
         b2 = Vector(c) + Vector((0.165 * r * math.cos(a), o * w * 0.37, 0.165 * r * math.sin(a)))
-        turn(m, b2, (0, o, 0), [(-0.005, 0.022 * r), (0.010, 0.022 * r), (0.012, 0.0)], "metal", WHITE, 6)
-    for i in range(9):                                  # brake discs
-        turn(m, Vector(c) - Vector((0, o * w * (0.30 + 0.030 * i), 0)), (0, -o, 0), [(0, 0.50 * r), (0.005, 0.50 * r), (0.005, 0.30 * r)], "metal", (0.28, 0.26, 0.25) if i % 2 else (0.6, 0.57, 0.53), 24)
-    turn(m, Vector(c) - Vector((0, o * w * 0.57, 0)), (0, -o, 0), [(0, 0.50 * r), (0.022, 0.50 * r), (0.030, 0.44 * r), (0.030, 0.24 * r)], "metal", (0.40, 0.40, 0.42), 24)      # carrier with its pistons
+        turn(m, b2, (0, o, 0), [(0.010, 0.022 * r), (0.012, 0.0)], "metal", WHITE, 6)
+    for i in range(0, 9, 3):                            # brake discs
+        turn(m, Vector(c) - Vector((0, o * w * (0.30 + 0.030 * i), 0)), (0, -o, 0), [(0, 0.50 * r), (0.005, 0.50 * r), (0.005, 0.30 * r)], "metal", (0.28, 0.26, 0.25) if i % 2 else (0.6, 0.57, 0.53), 16)
+    turn(m, Vector(c) - Vector((0, o * w * 0.57, 0)), (0, -o, 0), [(0, 0.50 * r), (0.022, 0.50 * r), (0.030, 0.44 * r), (0.030, 0.24 * r)], "metal", (0.40, 0.40, 0.42), 16)      # carrier with its pistons
     for i in range(7):
         a = 2 * math.pi * i / 7
-        turn(m, Vector(c) + Vector((0.37 * r * math.cos(a), -o * (w * 0.57 + 0.028), 0.37 * r * math.sin(a))), (0, -o, 0), [(0, 0.085 * r), (0.030, 0.085 * r), (0.034, 0.0)], "metal", (0.62, 0.60, 0.55), 10)
+        turn(m, Vector(c) + Vector((0.37 * r * math.cos(a), -o * (w * 0.57 + 0.028), 0.37 * r * math.sin(a))), (0, -o, 0), [(0, 0.085 * r), (0.030, 0.085 * r), (0.034, 0.0)], "metal", (0.62, 0.60, 0.55), 6)
 
 
-def hose(m, pts, r, colour=(0.08, 0.08, 0.08), mat="plain", n=6):
+def hose(m, pts, r, colour=(0.08, 0.08, 0.08), mat="plain", n=5):
     pts = [Vector(p) for p in pts]
     o_ = []
     for i in range(len(pts) - 1):
         a, b, c_, d = pts[max(i - 1, 0)], pts[i], pts[i + 1], pts[min(i + 2, len(pts) - 1)]
-        for j in range(5):
-            t = j / 5
+        for j in range(3):
+            t = j / 3
             o_.append(((b * 2) + (c_ - a) * t + (a * 2 - b * 5 + c_ * 4 - d) * t * t + (b * 3 - a - c_ * 3 + d) * t**3) * 0.5)
     m.tube(o_ + [pts[-1]], r, mat, colour, n=n)
 
@@ -848,7 +861,7 @@ def zcowl(x, y):
     p = Q.px_of(x)
     if p < 1322:
         w, b = Q.at(COWL, p)
-        z = min(z, sz(b - (b - 291) * (abs(y) / h(w)) ** 2.35))
+        z = min(z, sz(b - (b - 291) * (abs(y) / h(w)) ** 2.15))
     return z
 
 
@@ -901,7 +914,7 @@ for sgn, tag in ((1, "L"), (-1, "R")):
     ld = part("LegDoor" + tag, top, (1, 0, 0), retract_deg=-88 * sgn)      # stays when the leg is hidden in the closed bay
     cut_ = lambda y: 0.26 * min(max((1.27 - abs(y)) / 0.365, 0), 1)      # noqa: E731  (a shield: full width at the hinge, narrow towards the wheel)
     mid = (x0 + x1) / 2
-    door(ld, lambda y: x0 + 0.008 + cut_(y), lambda y: x1 - 0.008 - cut_(y), ya, yb, zlow, -0.004, 0.034, 6, 16, lambda p: "body" if abs(p.y) < h(77) else "wbot", "white")
+    door(ld, lambda y: x0 + 0.008 + cut_(y), lambda y: x1 - 0.008 - cut_(y), ya, yb, zlow, -0.004, 0.034, 4, 8, lambda p: "body" if abs(p.y) < h(77) else "wbot", "white", rim_mat="white")
     for yq in (0.99, 1.13, 1.28, 1.44):                           # pressed ribs on its inner face
         wq = x1 - x0 - 0.10 - 2 * cut_(yq)
         ld.rbox((mid, sgn * yq, zlow(mid, sgn * yq) + 0.048), (wq, 0.028, 0.030), 0.004, "white", WC)
@@ -918,7 +931,7 @@ for sgn, tag in ((1, "L"), (-1, "R")):
     dm = part("DoorM" + tag, (0, hy, zlow(-0.3, hy)), (1, 0, 0), open_deg=-86 * sgn)
     ya, yb = sorted((hy, sgn * 0.899))
     cin = lambda y: 0.20 * min(max((abs(y) - 0.50) / 0.399, 0), 1)      # noqa: E731  (slanted corners at its free edge)
-    door(dm, lambda y: x0 + 0.008 + cin(y), lambda y: x1 - 0.008 - cin(y), ya, yb, zlow, -0.004, 0.048, 6, 12, "body", "white")
+    door(dm, lambda y: x0 + 0.008 + cin(y), lambda y: x1 - 0.008 - cin(y), ya, yb, zlow, -0.004, 0.048, 4, 8, "body", "white", rim_mat="white")
     ya, yb = sorted((sgn * 0.50, sgn * 0.901))
     door(air, x0 - 0.002, lambda y: x0 + cin(y), ya, yb, zlow, -0.004, 0.016, 2, 5, "body", "white")
     door(air, lambda y: x1 - cin(y), x1 + 0.002, ya, yb, zlow, -0.004, 0.016, 2, 5, "body", "white")
@@ -985,7 +998,7 @@ for s, tag in ((1, "L"), (-1, "R")):                    # two long doors of the 
     dn = part("DoorN" + tag, (0, hy, zcowl(2.9, hy)), (1, 0, 0), open_deg=84 * s)
     ya, yb = sorted((s * 0.003, hy))
     nc = lambda y: 0.20 * max(0.0, 1 - abs(y) / 0.208) ** 0.8      # noqa: E731
-    door(dn, lambda y: x0 + 0.008 + nc(y) * 1.6, lambda y: x1 - 0.008 - nc(y), ya, yb, zcowl, -0.004, 0.034, 12, 5, "body", "white")
+    door(dn, lambda y: x0 + 0.008 + nc(y) * 1.6, lambda y: x1 - 0.008 - nc(y), ya, yb, zcowl, -0.004, 0.034, 8, 3, "body", "white", rim_mat="white")
     door(air, x0 - 0.002, lambda y: x0 + nc(y) * 1.6, ya, yb, zcowl, -0.004, 0.014, 3, 5, "body", "white")
     door(air, lambda y: x1 - nc(y), x1 + 0.002, ya, yb, zcowl, -0.004, 0.014, 2, 5, "body", "white")
     for q in (0.42, 0.70, 0.98, 1.26, 1.48):
@@ -1003,13 +1016,13 @@ def E(f, r, u):
     return EY + Vector((f, -r, u))
 
 
-def limb(pts, rad, col, mat="cloth", n=12, squash=1.0):
+def limb(pts, rad, col, mat="cloth", n=10, squash=1.0):
     pts = [Vector(p) for p in pts]
     o_, q_ = [], []
     for i in range(len(pts) - 1):
         a, b, c_, d_ = pts[max(i - 1, 0)], pts[i], pts[i + 1], pts[min(i + 2, len(pts) - 1)]
-        for j in range(5):
-            t = j / 5
+        for j in range(3):
+            t = j / 3
             o_.append(((b * 2) + (c_ - a) * t + (a * 2 - b * 5 + c_ * 4 - d_) * t * t + (b * 3 - a - c_ * 3 + d_) * t**3) * 0.5)
             q_.append(rad[i] + (rad[i + 1] - rad[i]) * t + random.uniform(-1, 1) * 0.0022)
     pi.tube(o_ + [pts[-1]], q_ + [rad[-1]], mat, col, n=n, squash=squash)

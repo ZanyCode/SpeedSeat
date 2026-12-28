@@ -798,6 +798,54 @@ for q_, r, col in (((0.018, -0.0462, 0.128), 0.0072, BLACK), ((-0.004, -0.0462, 
 th.rbox(TB + Vector((-0.010, 0.026, 0.150)), (0.030, 0.012, 0.007), 0.0025, "knurl", BLACK)
 th.rbox(TB + Vector((0.004, 0.0, 0.092)), (0.050, 0.052, 0.014), 0.004, "paint", BLACK)
 
+th.rbox(TB + Vector((0, 0.0262, 0.1425)), (0.074, 0.0016, 0.010), 0.0005, "plastic", BLACK)                       # seam between the halves of the grip
+for sg, q_ in ((1, 0.040), (-1, -0.030)):
+    th.rbox(TB + Vector((-0.030, q_, 0.1395)), (0.022, 0.026, 0.006), 0.0025, "rubber", BLACK)
+for z in (0.196, 0.312):                               # joints of the stick's grip
+    st.lathe([(0, 0.0205 if z < 0.3 else 0.0270), (0.0012, 0.0205 if z < 0.3 else 0.0270)], SB + Vector((-0.010, 0, z)), (0, 0, 1), "rubber", BLACK, n=20)
+for a in range(4):                                     # four-way hat: a cross over the round one
+    t = a * math.pi / 2
+    st.rbox(hd + Vector((-0.006, 0.0062 * math.cos(t), 0.004 + 0.0062 * math.sin(t))), (0.006, 0.0046, 0.0046), 0.0015, "rubber", (0.16, 0.16, 0.17))
+
+# ------------------------------------------------------------------ the pilot as he sees himself: thighs and knees in the interior, each hand with its forearm on its lever ---
+SUIT_, GLOVE_ = (0.215, 0.24, 0.145), (0.155, 0.150, 0.115)
+
+
+def limb(m, pts, rad, mat, colour, n=14, fold=0.0, steps=6):
+    o_ = curve(pts, steps)
+    r_ = []
+    for i in range(len(o_)):
+        t = i / steps
+        j = min(int(t), len(rad) - 2)
+        r_.append((rad[j] + (rad[j + 1] - rad[j]) * (t - j)) * (1 + fold * math.sin(i * 2.4) * (0.6 + 0.4 * math.sin(i * 0.9))))
+    e_ = (o_[-1] - o_[-2]).normalized()                  # rounded end
+    for q in (0.45, 0.80, 0.97):
+        o_.append(o_[-1 if q == 0.45 else -2 if q == 0.80 else -3] + e_ * r_[len(pts) * steps - steps] * q)
+        r_.append(r_[len(pts) * steps - steps] * math.sqrt(1 - q * q))
+    m.tube(o_, r_, mat, colour, n=n)
+
+
+for sg in (-1, 1):
+    limb(k, [B(0.02, sg * 0.115, -0.585), B(0.22, sg * 0.150, -0.560), B(0.43, sg * 0.185, -0.560), B(0.505, sg * 0.192, -0.615), B(0.62, sg * 0.20, -0.75), B(0.80, sg * 0.205, -0.88)],
+         [0.082, 0.078, 0.066, 0.064, 0.055, 0.045], "fabric", SUIT_, 16, 0.020)
+# right hand round the stick: palm on its right and rear, three fingers round the front, index finger at the trigger, thumb at the hats
+S_ = lambda f, r, u: SB + Vector((f - 0.010, -r, u))      # noqa: E731
+st.rbox(S_(-0.012, 0.036, 0.250), (0.062, 0.030, 0.098), 0.014, "leather", GLOVE_, Matrix.Rotation(math.radians(-8), 4, "Y"), seg=3)
+for u, r_ in ((0.212, 0.0092), (0.233, 0.0098), (0.254, 0.0100)):
+    limb(st, [S_(0.008, 0.043, u + 0.006), S_(0.034, 0.032, u + 0.003), S_(0.041, 0.004, u), S_(0.027, -0.025, u), S_(0.004, -0.031, u)], [r_ * 1.12, r_ * 1.1, r_, r_ * 0.95, r_ * 0.80], "leather", GLOVE_, 10, 0.03, 4)
+limb(st, [S_(0.008, 0.043, 0.284), S_(0.038, 0.034, 0.292), S_(0.052, 0.010, 0.297), S_(0.049, -0.006, 0.298)], [0.0108, 0.0104, 0.0092, 0.0076], "leather", GLOVE_, 10, 0.03, 4)
+limb(st, [S_(-0.030, 0.040, 0.268), S_(-0.044, 0.030, 0.300), S_(-0.049, 0.018, 0.324), S_(-0.050, 0.009, 0.338)], [0.0150, 0.0130, 0.0108, 0.0088], "leather", GLOVE_, 10, 0.03, 4)
+limb(st, [S_(-0.018, 0.044, 0.240), S_(-0.052, 0.062, 0.232), S_(-0.090, 0.082, 0.226)], [0.030, 0.027, 0.031], "leather", GLOVE_, 14, 0.02, 4)
+limb(st, [S_(-0.078, 0.076, 0.228), S_(-0.18, 0.130, 0.215), S_(-0.32, 0.205, 0.225), S_(-0.42, 0.262, 0.25)], [0.036, 0.043, 0.050, 0.056], "fabric", SUIT_, 16, 0.025)
+# left hand lies on the two grips of the throttle, fingers over the front edge, thumb at the switches on the inner side
+T_ = lambda f, r, u: TB + Vector((f, -r, u))      # noqa: E731
+th.rbox(T_(-0.016, 0.004, 0.167), (0.076, 0.084, 0.026), 0.012, "leather", GLOVE_, Matrix.Rotation(math.radians(6), 4, "Y"), seg=3)
+for r_, q_, ln in ((-0.034, 0.0088, 0.92), (-0.012, 0.0098, 1.0), (0.011, 0.0100, 1.04), (0.034, 0.0098, 0.98)):
+    limb(th, [T_(0.010, r_, 0.170), T_(0.040 * ln, r_, 0.164), T_(0.060 * ln, r_, 0.146), T_(0.063 * ln, r_, 0.124)], [q_ * 1.15, q_ * 1.08, q_, q_ * 0.82], "leather", GLOVE_, 10, 0.03, 4)
+limb(th, [T_(-0.040, 0.040, 0.162), T_(-0.016, 0.060, 0.152), T_(0.012, 0.064, 0.140), T_(0.026, 0.062, 0.134)], [0.0150, 0.0128, 0.0106, 0.0088], "leather", GLOVE_, 10, 0.03, 4)
+limb(th, [T_(-0.040, 0.004, 0.166), T_(-0.078, 0.010, 0.166), T_(-0.115, 0.018, 0.166)], [0.031, 0.028, 0.032], "leather", GLOVE_, 14, 0.02, 4)
+limb(th, [T_(-0.102, 0.015, 0.166), T_(-0.20, 0.040, 0.164), T_(-0.33, 0.075, 0.170), T_(-0.42, 0.098, 0.19)], [0.037, 0.044, 0.051, 0.057], "fabric", SUIT_, 16, 0.025)
+
 # lit gear lamps, a little above the dark print
 lamp = Ck()
 
