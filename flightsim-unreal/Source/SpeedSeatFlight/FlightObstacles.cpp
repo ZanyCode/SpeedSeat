@@ -474,7 +474,8 @@ bool FFlightObstacles::QueryBall(const FVector& P, const FVector& V, float Radiu
 		if (N.IsNearlyZero() || (!H.bStartPenetrating && FVector::DotProduct(N, V) >= 0.0)) continue;
 		// a floor (roof, pier, rock) it can roll on: the ground query sees it too and lets the wheels down to it
 		const double Above = H.bStartPenetrating ? Radius - H.PenetrationDepth * 0.01 : FVector::DotProduct(N, P - ToNed(FVector(H.ImpactPoint)));
-		if (N.Z < -0.7 && Above > 0.03) continue;
+		// (not the jeep, which asks with MinTough: its wheels may stand beside a flat boulder, which then came up into the body)
+		if (MinTough <= 0.f && N.Z < -0.7 && Above > 0.03) continue;
 		Hit.Point = ToNed(FVector(H.ImpactPoint));
 		Hit.Normal = N;
 		Hit.Depth = H.bStartPenetrating ? H.PenetrationDepth * 0.01f : 0.f;

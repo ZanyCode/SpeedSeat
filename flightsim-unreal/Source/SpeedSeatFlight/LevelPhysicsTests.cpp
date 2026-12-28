@@ -311,15 +311,95 @@ bool FLevelRescueTest::RunTest(const FString&)
 		(Looked == 0.f ? Same : Looked > 0.f ? Moved : Back)++;
 		const FVector At = R.M.PosNed;
 		FString What;
-		float In = 0.f, Fast = 0.f;
+		float In = 0.f, Fast = 0.f, When = 0.f;
 		for (const float X : { -1.f, 0.f, 1.f }) In = FMath::Max(In, Inside(W, At + R.M.Attitude.RotateVector(FVector(X, 0, -0.2)), What));
 		R.M.Controls = FFlightControls();
 		R.M.Controls.bParkingBrake = true;
-		R.For(1.5f, [&](float Dt) { Near(R, W, Obstacles, Dt); In = FMath::Max(In, Inside(W, R.M.PosNed, What)); Fast = FMath::Max(Fast, float(R.M.VelBody.Size())); });
-		if (In > 0.1f) { ++Bad; if (Bad <= 12) AddError(FString::Printf(TEXT("jeep: put upright at %s (%s), ends %.2f m inside %s at %s, looked %.1f m around"), *S.Value.ToCompactString(), *S.Key, In, *What, *At.ToCompactString(), Looked)); }
+		R.For(1.5f, [&](float Dt) { Near(R, W, Obstacles, Dt); const float Now = Inside(W, R.M.PosNed, What); if (Now > In) { In = Now; When = R.T; } Fast = FMath::Max(Fast, float(R.M.VelBody.Size())); });
+		if (In > 0.1f) { ++Bad; if (Bad <= 12) AddError(FString::Printf(TEXT("jeep: put upright at %s (%s), %.2f m inside %s %.2f s after it was put down at %s, looked %.1f m around"), *S.Value.ToCompactString(), *S.Key, In, *What, When, *At.ToCompactString(), Looked)); }
 		if (Fast > 5.f) { ++Restless; UE_LOG(LogTemp, Display, TEXT("LevelPhysics:   %.1f m/s after it was set down at %s (%s)"), Fast, *At.ToCompactString(), *S.Key); }
 	}
 	UE_LOG(LogTemp, Display, TEXT("LevelPhysics: jeep put upright at %d places: %d there, %d beside, %d back to the last good place, %d inside something, %d faster than 5 m/s afterwards, at most %.1f ms"), Spots.Num(), Same, Moved, Back, Bad, Restless, Longest * 1000.0);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FLevelPlankTest, "SpeedSeat.Level.PlankRootsAreSolid", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
+bool FLevelPlankTest::RunTest(const FString&)
+{
+	using namespace LevelTest;
+	using namespace PhysicsScenarios;
+	UWorld* W = Island();
+	if (!W) { AddInfo(TEXT("skipped: needs the island as the running level")); return true; }
+	FFlightObstacles Obstacles;
+	for (const TCHAR* Name : { TEXT("SM_Kapok"), TEXT("SM_RainTree_C") })
+	{
+		int32 Tried = 0, Through = 0, Touched = 0, Open = 0;
+		for (TActorIterator<AActor> It(W); It && Tried < 12; ++It)
+		{
+			TInlineComponentArray<UInstancedStaticMeshComponent*> Comps(*It);
+			for (const UInstancedStaticMeshComponent* C : Comps)
+			{
+				if (!C->GetStaticMesh() || C->GetStaticMesh()->GetName() != Name) continue;
+				for (int32 k = 0; k < C->GetInstanceCount() && Tried < 12; k += 7)
+				{
+					FTransform T;
+					C->GetInstanceTransform(k, T, true);
+					const double Size = T.GetScale3D().Z, Far = 1.25 * Size;      // clear of the trunk itself
+					const FVector Foot(T.GetLocation().X * 0.01, T.GetLocation().Y * 0.01, -T.GetLocation().Z * 0.01);
+					Obstacles.GatherSmall(W, nullptr, Foot, 8.f);
+					FObstacleHit Hit;
+					auto Wood = [&](const FVector& Out, const FVector& Side, double Beside, float R)
+					{
+						for (const double Up : { 0.75, 1.0, 1.2 }) if (Obstacles.QueryLimbs(Foot + Out * Far + Side * Beside - FVector(0, 0, Up), R, Hit, 0.f)) return true;
+						return false;
+					};
+					// a direction in which a plank root stands, with room for a run-up on one side and beyond it on the other
+					for (int32 a = 0; a < 120; ++a)
+					{
+						const float Deg = a * 3.f, Rad = FMath::DegreesToRadians(Deg);
+						const FVector Out(FMath::Cos(Rad), FMath::Sin(Rad), 0), Side(-Out.Y, Out.X, 0);
+						if (!Obstacles.QueryLimbs(Foot + Out * Far - FVector(0, 0, 0.75), 0.02f, Hit, 0.f) || !Obstacles.QueryLimbs(Foot + Out * Far - FVector(0, 0, 1.2), 0.02f, Hit, 0.f)) continue;
+						if (Wood(Out, Side, -1.0, 0.3f) || Wood(Out, Side, -1.4, 0.3f) || Wood(Out, Side, 1.0, 0.3f)) continue;
+						++Tried;
+						for (const ECraft Craft : { ECraft::Walker, ECraft::Toy })
+						{
+							for (const bool bSolid : { true, false })
+							{
+								FRun R(TEXT("plank_root"), 60.f, Craft, nullptr);
+								R.M.GroundQuery = [Foot](const FVector&) { FGroundSample G; G.GroundDown = float(Foot.Z); return G; };
+								R.M.BallQuery = [&Obstacles, bSolid](const FVector& P, const FVector& V, float Radius, FObstacleHit& H) { return bSolid && Obstacles.QueryLimbs(P, Radius, H, 0.f); };
+								const FVector From = Foot + Out * Far - Side * 1.4;
+								if (Craft == ECraft::Walker) R.M.ResetOnRunway(From, Deg + 90.f);
+								else R.M.ResetAirborne(From - FVector(0, 0, 1.0), Deg + 90.f, 8.f);
+								R.M.Walk.HeadingDeg = Deg + 90.f;
+								R.M.Walk.Forward = 1.f;
+								R.M.Controls.Throttle = 0.6f;
+								bool bCrossed = false;
+								double Was = -1.4;
+								R.For(Craft == ECraft::Walker ? 1.5f : 0.4f, [&](float)
+								{
+									R.M.bObstaclesNear = true;
+									const FVector D = R.M.PosNed - Foot;
+									const double Along = FVector::DotProduct(D, Side), Reach = FVector::DotProduct(D, Out);
+									// over the line of the root, and not around its end or over it
+									if (Was <= 0.35 && Along > 0.35 && Reach < Far + 0.3) bCrossed = true;
+									Was = Along;
+								});
+								if (!bSolid) { Open += bCrossed ? 1 : 0; continue; }
+								Touched += bCrossed ? 0 : 1;
+								Through += bCrossed ? 1 : 0;
+								TestFalse(FString::Printf(TEXT("%s goes through a plank root of %s at %s, direction %.0f"), Craft == ECraft::Walker ? TEXT("person") : TEXT("model plane"), Name, *Foot.ToCompactString(), Deg), bCrossed);
+							}
+						}
+						break;
+					}
+				}
+			}
+		}
+		UE_LOG(LogTemp, Display, TEXT("LevelPhysics: plank roots of %d %s: person and model plane stopped %d times, through %d times; without collision through %d times"), Tried, Name, Touched, Through, Open);
+		TestTrue(FString::Printf(TEXT("found plank roots of %s"), Name), Tried > 3);
+		TestTrue(FString::Printf(TEXT("the way through the roots of %s is open without them"), Name), Open >= 2 * Tried - 1);
+	}
 	return true;
 }
 

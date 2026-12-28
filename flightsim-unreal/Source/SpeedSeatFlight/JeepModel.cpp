@@ -46,6 +46,7 @@ namespace
 	// ... and balls inside the body: a tip of rock between those lines, or a fall faster than the body springs can stop, must not get in
 	const FVector CoreBalls[] = { FVector(1.10f, 0.f, -0.10f), FVector(0.f, -0.25f, -0.25f), FVector(0.f, 0.25f, -0.25f), FVector(-1.15f, 0.f, -0.15f), FVector(-0.25f, 0.f, -0.70f) };
 	constexpr float CoreR = 0.40f;
+	constexpr float SetDownClear = 0.25f;      // it is put down this far above its place
 
 	float Between(float X, float A, float B) { return FMath::Clamp((X - A) / (B - A), 0.f, 1.f); }
 
@@ -121,7 +122,11 @@ bool FJeepModel::FitsHere(bool bOpenSky) const
 {
 	if (Attitude.RotateVector(FVector(0, 0, -1)).Z > -0.7f) return false;      // so steep that it would roll over again
 	if (!FreeQuery) return true;
-	for (const FVector& Ball : CoreBalls) if (!FreeQuery(PosNed + Attitude.RotateVector(Ball), CoreR, bOpenSky)) return false;
+	// here, and where it is once it has come down on its wheels: no boulder between them that reaches into the body
+	for (const float Down : { 0.f, SetDownClear })
+	{
+		for (const FVector& Ball : CoreBalls) if (!FreeQuery(PosNed + Attitude.RotateVector(Ball + FVector(0, 0, Down)), CoreR, bOpenSky)) return false;
+	}
 	return true;
 }
 
@@ -135,7 +140,7 @@ void FJeepModel::SetDown(FVector Near, float HeadingDeg, const TCHAR* Why)
 		if (GroundQuery) G = GroundQuery(P);
 		else G.GroundDown = float(P.Z) + RestHeight;
 		if (bOpenSky && ((G.bWater && G.GroundDown > 0.8f) || FMath::Abs(G.GroundDown - float(Near.Z)) > 12.f)) return false;
-		PlaceOn(FVector(P.X, P.Y, G.GroundDown), HeadingDeg, 0.25f);
+		PlaceOn(FVector(P.X, P.Y, G.GroundDown), HeadingDeg, SetDownClear);
 		return FitsHere(bOpenSky);
 	};
 	bool bFound = Try(Near, false);
