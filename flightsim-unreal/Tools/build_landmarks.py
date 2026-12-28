@@ -152,11 +152,11 @@ def ruin():
     f = np.minimum(f, F.box((8.2, 0, -0.6), (0.01, 0.01, 0.01), 0.0))
     scar = np.hypot(F.x - 9.8, F.y - 9.8) - (2.0 + F.z * 0.62)
     f = ss(f, scar, 1.0)
-    heap = F.ell((8.4, 8.4, -1.6), (6.3, 6.3, 4.6)) + F.noise(2.6, 3) * 1.5 + np.abs(F.noise(1.2, 12)) * 0.7 - 0.25
+    heap = F.ell((8.4, 8.4, -1.6), (6.3, 6.3, 4.6)) + F.noise(2.6, 3) * 1.5 + np.abs(F.noise(1.2, 12)) * 1.1 + F.noise(0.75, 21) * 0.40 - 0.25
     f = su(f, heap, 1.2) + F.noise(1.1, 1) * 0.16
     v, q = F.mesh(f)
-    core = m.obj(v, q, "M_RuinEarth", sharp=80, col=lambda c, n: (0.35 + 0.5 * nz(c.x, c.y, c.z, 0.4), 0))
-    decimate(core, 7000)
+    core = m.obj(v, q, "M_RuinEarth", sharp=80, col=lambda c, n: (0.22 + 0.5 * nz(c.x, c.y, c.z, 0.4) + 0.5 * nz(c.x, c.y, c.z, 1.3), 0))
+    decimate(core, 8000)
     box_uv(core.data)
     # stones that fell from the corner lie on the slope of rubble, half sunk, and some around the foot
     core.data.update()
@@ -166,10 +166,21 @@ def ruin():
         x, y = 4.6 + math.cos(b) * r * 12.5, 4.6 + math.sin(b) * r * 12.5
         hit = core.ray_cast(Vector((x, y, 20)), Vector((0, 0, -1)))
         big = rnd.random() < 0.5
-        z = max(hit[1].z if hit[0] else -0.2, -0.15) - (0.10 if big else 0.04)          # sunk in
         seed += 1
         sz = (rnd.uniform(0.9, 1.9), rnd.uniform(0.7, 1.1), rnd.uniform(0.6, 0.85)) if big else (rnd.uniform(0.35, 0.8), rnd.uniform(0.3, 0.6), rnd.uniform(0.25, 0.5))
-        m.block((x, y, z), sz, (rnd.uniform(-24, 24), rnd.uniform(-24, 24), rnd.uniform(0, 180)), "M_RuinStone", 0.04, 0.025, seed, 0.45, hide=("-z",), col=moss)
+        no = hit[1 + 1] if hit[0] and hit[1].z > -0.15 else Vector((0, 0, 1))
+        base = Vector((x, y, max(hit[1].z if hit[0] else -0.2, -0.15))) - no * sz[2] * rnd.uniform(0.02, 0.30)                    # lies on the slope, sunk into it
+        e_ = (no.lerp(Vector((0, 0, 1)), 0.25).normalized().to_track_quat("Z", "Y").to_matrix() @ Matrix.Rotation(rnd.uniform(0, 3.14), 3, "Z") @ Matrix.Rotation(rnd.uniform(-0.3, 0.3), 3, "X")).to_euler("XYZ")
+        m.block(tuple(base), sz, tuple(math.degrees(a_) for a_ in e_), "M_RuinStone", 0.04, 0.025, seed, 0.45, col=moss)
+    for k in range(230):                                                  # broken pieces between them: the slope is rubble, no lawn
+        r = rnd.random() ** 0.6
+        b = math.radians(45 + rnd.uniform(-62, 62))
+        x, y = 4.6 + math.cos(b) * r * 12.0, 4.6 + math.sin(b) * r * 12.0
+        hit = core.ray_cast(Vector((x, y, 20)), Vector((0, 0, -1)))
+        if not hit[0] or hit[1].z < -0.4:
+            continue
+        a_ = rnd.uniform(0.10, 0.34)
+        m.add(ellipsoid(tuple(hit[1] + hit[2] * a_ * 0.1), (a_, a_ * rnd.uniform(0.6, 1.0), a_ * rnd.uniform(0.45, 0.8)), 6, 4, 0.30, 700 + k), "M_RuinStone", sharp=25, col=moss)
     m.flush()
 
     # strangler fig: roots over the terraces on the side -y / back; the tree itself is placed by places.py
