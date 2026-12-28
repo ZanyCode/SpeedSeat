@@ -124,7 +124,8 @@ def free_memory():
     m = (ctypes.c_ulonglong * 8)()
     ctypes.cast(m, ctypes.POINTER(ctypes.c_ulong))[0] = 64
     ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(m))
-    return min(m[2], m[4]) / 2**30
+    real, promised = m[2] / 2**30, m[4] / 2**30
+    return real if promised > 5 else 0       # below that Windows first has to enlarge the page file
 
 
 def heavy(what):
