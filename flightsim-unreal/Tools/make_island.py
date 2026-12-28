@@ -630,7 +630,7 @@ for zone, c in ((rain, C(0.075, 0.078, 0.036)), (dry, C(0.215, 0.195, 0.095)), (
     col = mix(col, c, zone)
 # open land (dry zone, grassland): straw, dark olive scrub and red soil in patches of about 220, 40 and 11 m. The dry
 # zone (23 % of the land) had one even colour and looked like an empty lawn (critic R14)
-_open = landm * np.clip(1 - 1.5 * (rain + cloud + lava + mangrove), 0, 1) * (1 - 0.5 * blend)
+_open = landm * np.clip(1 - 1.5 * (rain + cloud + lava + mangrove), 0, 1) * (1 - 0.5 * blend) * (1 - 0.9 * ss(1050, 800, vd))      # no straw of the savanna on the cone
 _o1, _o2, _o3 = noise(45, 3, seed=620), noise(260, 2, seed=621), noise(900, 2, seed=622)
 # the reason for the colours is the lie of the land: hollows keep the rain and stay green, rises are bleached and bare
 _tp = np.zeros_like(h)

@@ -610,16 +610,17 @@ def arch(meta, put, plant, B):
     for x, y, z, nx, ny, nz in d["walls"]:
         if r.random() < 0.45:
             continue
-        if z < 16 and r.random() < 0.8:                             # what fell off lies in the water below
+        if z < 9 and r.random() < 0.9:                             # what fell off lies in the water below
             for g in range(r.choice((2, 3, 5, 7))):
-                q, k = r.uniform(1.0, 9.0), r.choice((1.4, 2.0, 2.8, 4.2, 6.0, 7.5))
-                xx, yy = x + nx * q + r.uniform(-4, 4), y + ny * q + r.uniform(-4, 4)
+                k = r.choice((1.4, 2.0, 2.8, 4.2, 6.0, 7.5))
+                q = r.uniform(-0.25, 0.30) * k                     # they lean on the foot of the rock: further out they would swim on the water
+                xx, yy = x + nx * q + r.uniform(-1, 1), y + ny * q + r.uniform(-1, 1)
                 if abs(yy) < 24 and abs(xx) < 34:                   # the way through stays free
                     continue
                 kind = r.choice(("tundra", "sharp", "granite"))
                 long, high = BLOCKS[kind]
-                s = k / long
-                put(kind, "arch", *world(xx, yy), r.uniform(-0.75, -0.35) * high * s, r.uniform(0, 360), (s * r.uniform(0.8, 1.2), s * r.uniform(0.8, 1.2), s), pitch=r.uniform(-25, 25), roll=r.uniform(-25, 25))
+                big = k / long
+                put(kind, "arch", *world(xx, yy), r.uniform(-0.75, -0.35) * high * big, r.uniform(0, 360), (big * r.uniform(0.8, 1.2), big * r.uniform(0.8, 1.2), big), pitch=r.uniform(-25, 25), roll=r.uniform(-25, 25))
     for x, y, z, nx, ny, nz in d["walls"]:                          # fresh, sharp breaks in the walls
         if z > 5 and abs(nz) < 0.35 and r.random() < 0.5:
             (wx, wy), (vx, vy) = world(x, y), world(x + nx, y + ny)

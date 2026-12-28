@@ -592,6 +592,23 @@
   "meshes": []
  },
  {
+  "listing": "0b1feee5-5762-49f5-ab0e-baaee058553f",
+  "title": "Desert Western Detail Sand Coarse 01",
+  "type": "material",
+  "url": "https://www.fab.com/listings/0b1feee5-5762-49f5-ab0e-baaee058553f",
+  "tier": "mid",
+  "seller": "Quixel Megascans",
+  "plugins": [],
+  "skeletal": [],
+  "files": [
+   "Fab/Megascans/Surfaces/Desert_Western_Detail_Sand_Coarse_01_xgindh1/Medium/xgindh1_tier_2/Materials/MI_xgindh1.uasset",
+   "Fab/Megascans/Surfaces/Desert_Western_Detail_Sand_Coarse_01_xgindh1/Medium/xgindh1_tier_2/Textures/T_xgindh1_2K_B.uasset",
+   "Fab/Megascans/Surfaces/Desert_Western_Detail_Sand_Coarse_01_xgindh1/Medium/xgindh1_tier_2/Textures/T_xgindh1_2K_N.uasset",
+   "Fab/Megascans/Surfaces/Desert_Western_Detail_Sand_Coarse_01_xgindh1/Medium/xgindh1_tier_2/Textures/T_xgindh1_2K_ORM.uasset"
+  ],
+  "meshes": []
+ },
+ {
   "listing": "030e6a68-657a-4b9d-9124-1af19824e4ce",
   "title": "Dry Fallen Leaves",
   "type": "material",
@@ -605,6 +622,23 @@
    "Fab/Megascans/Surfaces/Dry_Fallen_Leaves_veslebfaw/Medium/veslebfaw_tier_2/Textures/T_veslebfaw_2K_B.uasset",
    "Fab/Megascans/Surfaces/Dry_Fallen_Leaves_veslebfaw/Medium/veslebfaw_tier_2/Textures/T_veslebfaw_2K_N.uasset",
    "Fab/Megascans/Surfaces/Dry_Fallen_Leaves_veslebfaw/Medium/veslebfaw_tier_2/Textures/T_veslebfaw_2K_ORM.uasset"
+  ],
+  "meshes": []
+ },
+ {
+  "listing": "b99a2f5d-feb5-4646-a159-0f301b3bfdd2",
+  "title": "Dry Rocky Sand",
+  "type": "material",
+  "url": "https://www.fab.com/listings/b99a2f5d-feb5-4646-a159-0f301b3bfdd2",
+  "tier": "mid",
+  "seller": "Quixel Megascans",
+  "plugins": [],
+  "skeletal": [],
+  "files": [
+   "Fab/Megascans/Surfaces/Dry_Rocky_Sand_xfltaax/Medium/xfltaax_tier_2/Materials/MI_xfltaax.uasset",
+   "Fab/Megascans/Surfaces/Dry_Rocky_Sand_xfltaax/Medium/xfltaax_tier_2/Textures/T_xfltaax_2K_B.uasset",
+   "Fab/Megascans/Surfaces/Dry_Rocky_Sand_xfltaax/Medium/xfltaax_tier_2/Textures/T_xfltaax_2K_N.uasset",
+   "Fab/Megascans/Surfaces/Dry_Rocky_Sand_xfltaax/Medium/xfltaax_tier_2/Textures/T_xfltaax_2K_ORM.uasset"
   ],
   "meshes": []
  },

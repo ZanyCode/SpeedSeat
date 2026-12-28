@@ -321,6 +321,9 @@ FAR_MEADOW = (1.08, 1.14, 1.06)
 # colour the open meadow has from the distance, times the colour map (calmed by 0.25): the ground reaches it between 25 and
 # 80 m, and the far blades of build_field_grass.py fade into it. One number for both, otherwise the meadow ends in a line
 FAR_MEADOW = (1.08, 1.14, 1.06)
+# colour the open meadow has from the distance, times the colour map (calmed by 0.25): the ground reaches it between 25 and
+# 80 m, and the far blades of build_field_grass.py fade into it. One number for both, otherwise the meadow ends in a line
+FAR_MEADOW = (1.08, 1.14, 1.06)
 # colour of the island's cliffs, the same for the ground (GROUND_HLSL) and the scanned pieces that stand in front of it
 # (SCAN_HLSL): the layers of one world projected texture, a wet dark zone beside the waterfall (WF_*: filled in by cliff_fn)
 CLIFF_HLSL = """
@@ -472,6 +475,8 @@ bare *= lerp(1.0, 0.55, smoothstep(30.0, 110.0, d));     // the blades end: more
 float wMead = open * (1 - bare) * (1 - 0.6 * TsB) * (1 - 0.85 * wSand);      // on the beach it was a yellow-green stain
 float wSoil = saturate(1 - wSand - wMud - wFor - wMead);
 wFor *= (1 - wSand) * (1 - wMud);
+// steep slopes of the mountain have no entry in the cover map: bare soil in the bright colour of the map lay on them like sand. Low growth and ash
+float stSoil = wSoil * smoothstep(180.0, 260.0, wp.z) * (1 - wLava) * (1 - inCr); cm = lerp(cm, lerp(float3(0.062, 0.070, 0.030), float3(0.080, 0.070, 0.052), saturate(m2.b * 1.5)), stSoil * 0.85); G.Cmap = cm; G.Lum = max(G.L(cm), 0.004);
 
 float shore = saturate(wp.z * 0.7);
 G.Add(DryT, DryN, wMead * dry, 2.0, 5.3, 0.35, 0.9, 0.92);
@@ -667,14 +672,13 @@ if (steep > 0.02)
     }
 #endif
     float flank = smoothstep(120.0, 420.0, d) * max(smoothstep(0.30, 0.52, Nv.z), smoothstep(90.0, 160.0, wp.z)) * (1 - SSF_ROCK) * (1 - K.glade(p)); nn *= 1 - 0.8 * flank;      // on the open slopes the layers were regular stripes from afar
-    float crn = G.C(Crown, q, qx, qy, 43.0).r;
-    a = lerp(a, lerp((0.55 + 0.6 * crn + 0.5 * m2.b).xxx, coneA, smoothstep(0.1, 0.6, wLava)), flank * 0.9);
+    a = lerp(a, lerp((0.70 + 1.1 * m2.b).xxx, coneA, smoothstep(0.1, 0.6, wLava)), flank * 0.9);
 #if !SSF_LOW
     a = lerp(a, clamp(G.C(RokT, p, px, py, 5.3).rgb / G.Mean(RokT), 0.2, 2.2), up * max(SSF_ROCK, 1 - flank) * 0.85);      // the layers seen from above were smeared swirls
 #endif
     a = clamp(a, 0.12, 2.5);
     float volc = max(high, wLava);
-    float3 rc = K.color(a, big, lerp(G.C(Crown, s * float2(0.4, 1), sx * float2(0.4, 1), sy * float2(0.4, 1), 150.0).b, crn, max(flank, up)), volc)       /* seen from the side: from above it drew vertical stripes */;
+    float3 rc = K.color(a, big, lerp(G.C(Crown, s * float2(0.4, 1), sx * float2(0.4, 1), sy * float2(0.4, 1), 150.0).b, saturate(0.40 + (m2.b - 0.28) * 1.1), max(flank, up)), volc)       /* seen from the side: from above it drew vertical stripes */;
     float mossy = smoothstep(0.30, 0.62, Nv.z + (G.L(b1) - 1) * 0.12 + (m2.b - 0.3) * 0.5) * (1 - volc);
     mossy = lerp(mossy, smoothstep(0.86, 0.96, Nv.z + (m1.b - 0.28) * 0.12) * smoothstep(0.24, 0.40, m1.b * 0.6 + m2.b * 0.5) * (1 - volc), SSF_ROCK);
     rc = lerp(rc, lerp(float3(0.050, 0.068, 0.022), float3(0.034, 0.052, 0.016), SSF_ROCK) * a, mossy * 0.75);
@@ -1612,8 +1616,7 @@ rough = lerp(rough, 0.95, m); nn *= 1 - 0.4 * m;
 #if SSF_SEA
 float tide = wp.z + (big - 0.4) * 2.2 + (lum - 1) * 0.5;
 float wet = 1 - smoothstep(2.6, 6.4, tide);
-col *= lerp(1.0.xxx, float3(0.27, 0.27, 0.265), wet); rough = lerp(rough, 0.42, wet);
-col = lerp(col, float3(0.200, 0.190, 0.165) * a, smoothstep(1.6, 2.2, tide) * smoothstep(3.6, 2.6, tide) * 0.06);          // a pale line here read as a hard edge, not as salt
+col *= lerp(1.0.xxx, float3(0.27, 0.27, 0.265), wet); rough = lerp(rough, 0.62, wet);      // smoother, it mirrored the sky as a white band
 col = lerp(col, float3(0.026, 0.030, 0.012) * clamp(a, 0.4, 1.6), (1 - smoothstep(0.2, 1.2, tide)) * 0.7); rough = lerp(rough, 0.7, 1 - smoothstep(0.2, 1.2, tide));
 #endif
 OutN = normalize(Nv + nn * 0.85); OutR = rough;
