@@ -1,0 +1,58 @@
+"""Writes Tools/shots/review/12_people.txt: every kind of person in the village and on the apron from 3.6 to 4.5 metres, noon and evening.
+
+    python Tools/dev/ssf.py py Tools/dev/people_views.py          after every island build that moves people (reads the map only)
+
+The cameras stand where nothing hides the person in the map as it is built, so these views, unlike the others, change with the people.
+"""
+import math
+import os
+
+import unreal
+
+OUT = os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir()), "Tools", "shots", "review", "12_people.txt")
+CENTRE = (-2252, -1200)                                        # square of the village, north and east in metres
+RUNWAY, HEADING = (-650, -2700), math.radians(30)
+APRON = (("marshal", -331, -98.5, 150, 3.6), ("mech_talk", -269.5, -124.75, 95, 4.5), ("stand_woman", -423.2, -73.0, 110, 4.5), ("porter", -240, -112, 250, 3.6), ("walk", -372, -104, 60, 3.6))
+EVENING = ("dorf_sit", "dorf_talk", "dorf_carry", "dorf_shopper", "dorf_walk", "vorfeld_marshal", "vorfeld_mech_talk", "vorfeld_porter")
+
+if not unreal.EditorLevelLibrary.get_editor_world().get_path_name().startswith("/Game/Maps/Island"):
+    unreal.EditorLoadingAndSavingUtils.load_map("/Game/Maps/Island")
+world = unreal.EditorLevelLibrary.get_editor_world()
+people = []
+for a in unreal.get_editor_subsystem(unreal.EditorActorSubsystem).get_all_level_actors():
+    for c in a.get_components_by_class(unreal.InstancedStaticMeshComponent):
+        if c.static_mesh and c.static_mesh.get_name().startswith("person_"):
+            for i in range(c.get_instance_count()):
+                t = c.get_instance_transform(i, True)
+                people.append((c.static_mesh.get_name()[7:], t.translation.x / 100, t.translation.y / 100, t.translation.z / 100, t.rotation.rotator().yaw))
+
+
+def free(a, b):
+    h = unreal.SystemLibrary.line_trace_single(world, unreal.Vector(*[v * 100 for v in a]), unreal.Vector(*[v * 100 for v in b]), unreal.TraceTypeQuery.TRACE_TYPE_QUERY1, True, [],
+                                               unreal.DrawDebugTrace.NONE, True)
+    return h is None or not h.to_tuple()[0]
+
+
+def view(name, x, y, z, yaw, d):
+    a = math.radians(yaw)
+    c = (x + d * math.cos(a), y + d * math.sin(a), z + 1.6)
+    return c, "%s, %.2f, %.2f, %.2f, %.1f, -9, 50" % (name, *c, math.degrees(math.atan2(y - c[1], x - c[0])))
+
+
+views = {}
+for n, x, y, z, yaw in sorted(people, key=lambda p: math.hypot(p[1] - CENTRE[0], p[2] - CENTRE[1])):
+    if "dorf_" + n in views or math.hypot(x - CENTRE[0], y - CENTRE[1]) > 400:
+        continue
+    for off in (22, -22, 40, -40):
+        c, line = view("dorf_" + n, x, y, z, yaw + off, 3.6)
+        u, v = math.cos(math.radians(yaw + off)), math.sin(math.radians(yaw + off))
+        if all(free(c, (x + .5 * u - s * v, y + .5 * v + s * u, z + h)) for s, h in ((0, 1.2), (0, .4), (.3, 1.0), (-.3, 1.0))) and free(c, (c[0] + .8 * u, c[1] + .8 * v, c[2])):
+            views["dorf_" + n] = line
+            break
+f, r = (math.cos(HEADING), math.sin(HEADING)), (-math.sin(HEADING), math.cos(HEADING))
+for n, along, lat, yaw, d in APRON:
+    views["vorfeld_" + n] = view("vorfeld_" + n, RUNWAY[0] + f[0] * along + r[0] * lat, RUNWAY[1] + f[1] * along + r[1] * lat, 6.0, 30 + yaw, d)[1]
+lines = list(views.values()) + [views[n].replace(n, n + "_abend@17.6", 1) for n in EVENING if n in views]
+with open(OUT, "w", encoding="utf-8", newline="\n") as o:
+    o.write("# people from 3.6 to 4.5 metres, noon and evening, written by Tools/dev/people_views.py for the map as built\n" + "\n".join(lines) + "\n")
+print("PEOPLE", len(people), "in the map,", len(lines), "views")

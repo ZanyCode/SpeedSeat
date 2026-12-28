@@ -54,6 +54,9 @@ def _sway(m):
     B.out(m, B.qswitch(m, w, B.const(m, (0.0, 0.0, 0.0), -600, 1900), -300, 1700), MP.MP_WORLD_POSITION_OFFSET)
 
 
+BOUNCE = (1.15, .4)                                         # light from the ground on Hoch and Niedrig; part of the recipe, a change makes a new material
+
+
 def _material(cut, still=False):
     import kit
 
@@ -90,10 +93,10 @@ def _material(cut, still=False):
         if cut:
             B.out(m, s[0], MP.MP_OPACITY_MASK, "A")
         # light that the sunlit ground throws back: faces under a hat are not black
-        B.out(m, kit.shade_bounce(m, (c, "return"), high=1.15, low=0.4), MP.MP_EMISSIVE_COLOR)
+        B.out(m, kit.shade_bounce(m, (c, "return"), high=BOUNCE[0], low=BOUNCE[1]), MP.MP_EMISSIVE_COLOR)
         if not still:                                          # the crew sits still, its arms are meshes of their own
             _sway(m)
-    return kit.cached(("M_PeopleCut" if cut else "M_People") + ("Still" if still else ""), (COLOUR, "" if still else SWAY, cut, 3, "bounce .8"), make)
+    return kit.cached(("M_PeopleCut" if cut else "M_People") + ("Still" if still else ""), (COLOUR, "" if still else SWAY, cut, 3, "bounce", *BOUNCE), make)
 
 
 def _texture(src, home, name, kind):
@@ -200,7 +203,7 @@ def _tidy():
     reg = unreal.AssetRegistryHelpers.get_asset_registry()
     for a in EAL.list_assets("/Game/Flight/Materials/Cache", False):
         a = a.split(".")[0]
-        if a.rsplit("/", 1)[1].startswith(("M_People_", "M_PeopleCut_")) and a not in keep:
+        if a.rsplit("/", 1)[1].startswith("M_People") and a not in keep:
             users = [str(u) for u in reg.get_referencers(a, unreal.AssetRegistryDependencyOptions()) or [] if str(u) != a]
             B.log(f"people: {a} " + (f"still used by {users[:4]}" if users else "deleted"))
             if not users:
