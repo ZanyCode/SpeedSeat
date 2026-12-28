@@ -28,7 +28,13 @@ NEW = os.environ.get("SEA")          # SEA=<file>: water_material and make_water
 if NEW:
     exec(compile(open(NEW, encoding="utf-8").read(), NEW, "exec"), B.__dict__)
 old = next((a.static_mesh_component.get_material(0) for a in stage.EAS.get_all_level_actors() if a.get_actor_label().startswith("Ocean_")), None)
-m = B.load_shared()["m_water"]()
+G_ = B.load_shared()
+m = G_["m_water"]()
+if G_.get("m_breaker") and hasattr(B, "sea_breakers"):
+    for a in stage.EAS.get_all_level_actors():
+        if a.get_actor_label().startswith("SM_Breaker"):
+            stage.EAS.destroy_actor(a)
+    B.sea_breakers(G_["m_breaker"])
 if not os.environ.get("OLD") and hasattr(B, "sea_grid"):
     for a in stage.EAS.get_all_level_actors():
         if a.get_actor_label().startswith("Ocean_"):
@@ -84,3 +90,6 @@ cam("see50", (-4400, -4300, 50), yaw=40, pitch=-14, fov=70)
 cam("see300", (-4400, -4300, 300), yaw=40, pitch=-25, fov=70)
 for i in range(4):
     cam(f"reihe{i}", (30 + 5.0 * i, -4180, 5), yaw=-75, pitch=-8, fov=70)
+_bed = unreal.load_asset("/Game/Flight/Textures/T_ReefBed")
+if _bed:
+    unreal.log(f"WATERBED {_bed.blueprint_get_size_x()} px, compression {_bed.compression_settings}, srgb {_bed.srgb}, streamed {not _bed.never_stream}")

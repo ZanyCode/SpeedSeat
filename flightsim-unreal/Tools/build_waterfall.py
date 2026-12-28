@@ -189,7 +189,7 @@ def ribbon(name, pts, half, sink_start, sink_end):
     # the lip is not cut with a ruler: every strand leaves it a little earlier or later, by up to two rows (0.7 m), neighbours nearly together
     early = [[rng.uniform(-1, 1) for _ in range(COLS + 1)] for _ in range(n_ // 14 + 3)]
     early = [[(r_[max(j - 1, 0)] + r_[j] + r_[min(j + 1, COLS)]) / 1.8 for j in range(COLS + 1)] for r_ in early]
-    out_rows, depth, side = [], [], []
+    out_rows, depth, side, pushed = [], [], [], 0
     for i, (x, y, z, tx, ty, length_, reach, e, fall_, since) in enumerate(shores):
         k, f = i // 9, i % 9 / 9
         row = []
@@ -207,7 +207,12 @@ def ribbon(name, pts, half, sink_start, sink_end):
                 z_, fall_j = z, fall_
             # falling water: thicker and thinner strands, the lip is not a straight line; level water bulges a little below a foot
             dz = min(1.0, fall_j * 4) * (0.10 * st + 0.05) * min(1.0, edge) + 0.10 * math.exp(-((since - 0.5) / 0.4) ** 2) * (0.5 + 0.5 * st) * (1 if since else 0)
-            row.append((x - ty * o, y + tx * o, z_ + dz, o / 4.0, length_ / 4.0, fall_j, since / 10.0))
+            zv = z_ + dz
+            if e > 5 and edge >= 1:                          # no ground or ledge shows through the middle of the water
+                g0 = H(x - ty * o, y + tx * o) + 0.15
+                pushed += zv < g0
+                zv = max(zv, min(g0, zv + 0.8))
+            row.append((x - ty * o, y + tx * o, zv, o / 4.0, length_ / 4.0, fall_j, since / 10.0))
         out_rows.append(row)
         if e > 5:
             depth.append(z - H(x, y))
@@ -215,7 +220,7 @@ def ribbon(name, pts, half, sink_start, sink_end):
     nf = grid_mesh(name, out_rows)
     dry = sum(v < 0.02 for v in depth)
     print(f"WF {name}: {nf} faces, {length:.0f} m, depth {min(depth):.2f} to {max(depth):.2f} m, {dry} of {len(depth)} centre points under the ground, "
-          f"{sum(v < 0 for v in side)} places where an edge is above the ground")
+          f"{sum(v < 0 for v in side)} places where an edge is above the ground, {pushed} points lifted over the ground")
 
 
 brook = [(x, y, min(z + 0.7, POOL - 0.03)) for x, y, z in wf["brook"]]
@@ -246,19 +251,23 @@ def fall(name, a0, half_top, half_foot, speed, seed, t0=0.0, drift=0.0, kick=0.0
     for p, q in zip(prof[:-1], prof[1:]):
         s.append(s[-1] + math.dist(p[:2], q[:2]))
     ph = [rng.uniform(0, 6.28) for _ in range(6)]
+    # the rock of the lip is uneven: some strands leave it lower and later than others, the sides last
+    notch = [rng.uniform(0.0, 1.0) for _ in range(COLS_F + 1)]
+    notch = [0.0 if t0 else 0.30 * notch[j] + 0.45 * abs(2 * j / COLS_F - 1) ** 3 for j in range(COLS_F + 1)]
     out_rows, clear = [], []
     for (n, z, t), d in zip(prof, s):
         f = d / s[-1]
         wob = 0.20 * math.sin(d * 0.55 + ph[0]) + 0.14 * math.sin(d * 1.3 + ph[1]) + 0.08 * math.sin(d * 3.1 + ph[4])      # the outline wavers
         shift = 0.35 * f * math.sin(d * 0.21 + ph[2]) + drift * max(0.0, t - t0)
-        half = max(0.2, (half_top + (half_foot - half_top) * f) * (1 + wob * min(1.0, f * 6)))
+        half = max(0.2, (half_top + (half_foot - half_top) * f) * (1 + wob * min(1.0, 0.45 + f * 6)))
         row = []
         for j in range(COLS_F + 1):
             e = 2 * j / COLS_F - 1
             # not a flat sheet: rounded, with folds that grow on the way down
             bulge = 0.5 * half_top * (1 - e * e) * min(1.0, f * 5) + f * (0.40 * math.sin(e * 5.0 + ph[3]) + 0.22 * math.sin(e * 11.0 + d * 0.3 + ph[5]))
             x, y = W(n + bulge, a0 + shift + e * half)
-            row.append((x, y, z, 1 - f, j / COLS_F, (a0 + shift + e * half) / 10.0, t / 5.0))
+            z_ = z - notch[j] * min(1.0, max(0.0, (n + 5.0) / 1.5)) * (1.0 if z > POOL + 1.0 else 0.0)
+            row.append((x, y, z_, 1 - f, j / COLS_F, (a0 + shift + e * half) / 10.0, t / 5.0))
             if -2.0 < n:
                 clear.append(z - H(x, y) if z > POOL + 0.5 else 9.0)
         out_rows.append(row)

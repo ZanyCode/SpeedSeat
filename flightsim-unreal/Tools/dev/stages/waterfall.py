@@ -48,3 +48,4 @@ cam("bach", (-344, -327, 56), yaw=72, pitch=16, fov=70)
 cam("stufen", (-347, -321, 51), look=(-337.2, -308.7, 54), fov=60)          # the steps of the brook from the side
 cam("einschlag", (-326, -277, 68), look=(-316, -270, 66), fov=65)           # where the fall hits the pool
 cam("lippe", (-330, -285, 100), look=(-313, -265, 98), fov=55)
+cam("auslauf", (-324, -293, 69), yaw=135, pitch=-25, fov=80)          # where the brook leaves the pool

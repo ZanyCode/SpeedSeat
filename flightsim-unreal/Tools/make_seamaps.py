@@ -2,7 +2,10 @@
 
 T_SeaRipA, B, C.png (tile): one wind sea (JONSWAP spectrum, 6 m/s) cut into three bands of wavelengths, so their sum is one consistent surface.
 R, G = slope along U (the wind) and V, 0.5 = flat, +-full. B = 2 slope^2 / full^2: its mips hold the mean square slope, and what lies above the square
-of the mean slope are waves the texture filter has averaged away: roughness. A = height.
+of the mean slope are waves the texture filter has averaged away: roughness. A of the first: whitecaps, 1 on the sharpest crests, with trails that thin
+out behind them (a threshold decides how many break); A of the others = height.
+T_ReefBed.png (1024, tile 90 m): the sea floor seen from above. R = coral heads (threshold = how many), G = light and shade, B = seagrass, A = kind.
+breakers.json: where swell breaks (lines along beaches and reef), for Tools/build_breakers.py
 T_SeaFoam.png (512, tiles): lace of foam.
 T_SeaBed.png (2048, uncompressed, because BC7 cannot hold four unrelated channels: squares of 10 m; the island square like T_WaterDepth): R = distance to the shore (0 .. 1 = -16 m on land .. 112 m at sea),
 G = coral and seagrass on the sea floor, B = distance to the edge of the reef (0 .. 1 = -80 m outside .. 80 m inside),
@@ -59,7 +62,7 @@ def band(name, n, tile, long_, short, rms, full, crowd, seed):
         u, v = -crowd * nd.map_coordinates(dx, at, order=1, mode="grid-wrap"), -crowd * nd.map_coordinates(dy, at, order=1, mode="grid-wrap")
     hh = nd.map_coordinates(h, [i - v / px, j - u / px], order=3, mode="grid-wrap")
     sx, sy = (np.roll(hh, -1, 1) - np.roll(hh, 1, 1)) / (2 * px), (np.roll(hh, -1, 0) - np.roll(hh, 1, 0)) / (2 * px)
-    a = 0.5 + hh / (2 * np.abs(hh).max())
+    a = whitecaps(hh, px, rng) if name.endswith("A") else 0.5 + hh / (2 * np.abs(hh).max())
     sx -= sx.mean(); sy -= sy.mean()
     m2 = (sx ** 2 + sy ** 2) / (2 * full ** 2)
     print(f"{name}: rms slope {np.sqrt((sx ** 2 + sy ** 2).mean()):.3f}, max {max(np.abs(sx).max(), np.abs(sy).max()):.2f} of {full}, height +-{np.abs(hh).max():.2f} m, mean B {m2.mean():.4f}")
@@ -68,6 +71,61 @@ def band(name, n, tile, long_, short, rms, full, crowd, seed):
     o[..., :3] += (rng.random((n, n, 3)) - 0.5) / 255
     Image.fromarray((np.clip(o, 0, 1) * 255 + 0.5).astype(np.uint8)).save(os.path.join(TX, name + ".png"))
     return hh
+
+
+def whitecaps(h, px, rng):
+    """how early a crest breaks (0 .. 1, evenly spread over the upper half) and the foam it leaves behind on its way along +U"""
+    g = lambda q, *r: nd.gaussian_filter(q, [v / px for v in r], mode="wrap")          # noqa: E731
+    big = g(h, 0.8, 0.8)
+    sharp = -(np.roll(big, 1, 1) + np.roll(big, -1, 1) - 2 * big)
+    v = big / big.std() * 0.65 + sharp / sharp.std() * 0.55
+    patch = g(rng.standard_normal(h.shape), 6.0, 10.0); v = v + 0.55 * patch / patch.std()
+    c = ss(1.6, 3.6, v)
+    n = h.shape[0]
+    tear = g(rng.standard_normal(h.shape), 0.9, 0.22); tear = 0.5 + 0.5 * np.clip(tear / tear.std() / 1.6, -1, 1)
+    o = c.copy()
+    for _ in range(2):                                          # twice round, so that the tile closes
+        for i in range(n - 2, -n - 1, -1):
+            o[:, i % n] = np.maximum(c[:, i % n], o[:, (i + 1) % n] * (1 - px / (2.0 + 5.0 * tear[:, i % n])))
+    # no straight edges: torn by noise, thinner towards the end of the trail
+    j, i = np.meshgrid(np.arange(n), np.arange(n))
+    a, b, f = (g(rng.standard_normal(h.shape), r, r) for r in (1.6, 1.6, 0.45))
+    a, b, f = (q / q.std() for q in (a, b, f))
+    f2 = g(rng.standard_normal(h.shape), 0.2, 0.2); f = f + 0.6 * f2 / f2.std()
+    o = nd.map_coordinates(o, [i + (0.75 * a + 0.12 * f) / px, j + (0.9 * b + 0.25 * f) / px], order=1, mode="grid-wrap")
+    return np.clip(g(o * np.clip(0.80 + 0.26 * f - 0.30 * (1 - o), 0, 1.3), 0.08, 0.08), 0, 1)
+
+
+def reef_bed(n=1024, tile=90.0, seed=23):
+    rng = np.random.default_rng(seed)
+    px = tile / n
+    g = lambda r: (lambda q: q / q.std())(nd.gaussian_filter(rng.standard_normal((n, n)), r / px, mode="wrap"))      # noqa: E731
+    j, i = np.meshgrid(np.arange(n) * px, np.arange(n) * px)
+    wx, wy = g(1.2) * 0.35 + g(0.35) * 0.12, g(1.2) * 0.35 + g(0.35) * 0.12
+    top, kind, order = np.zeros((n, n)), np.full((n, n), 0.5), np.zeros((n, n))
+    group = g(7.0)
+    # heads of 0.5 to 5 m, small ones much more often; each has its place in the order of appearance: the groups come first
+    for r in np.sort(0.45 * (1 - rng.random(1500) * 0.985) ** -0.55)[::-1]:
+        x, y = rng.uniform(0, tile, 2)
+        rank = np.clip(0.5 + 0.27 * group[int(y / px) % n, int(x / px) % n] + rng.uniform(-0.22, 0.22), 0.04, 1.0)
+        m = int(min(r * 1.9, tile / 2 - 1) / px) + 2
+        ii, jj = (int(y / px) + np.arange(-m, m + 1)) % n, (int(x / px) + np.arange(-m, m + 1)) % n
+        s_ = np.ix_(ii, jj)
+        dx = (j[s_] + wx[s_] * min(r, 1.6) - x + tile / 2) % tile - tile / 2
+        dy = (i[s_] + wy[s_] * min(r, 1.6) - y + tile / 2) % tile - tile / 2
+        t, q = rng.uniform(0, 3.14), rng.uniform(0.6, 1.0)
+        d = np.hypot(dx * np.cos(t) + dy * np.sin(t), (dy * np.cos(t) - dx * np.sin(t)) / q) / r
+        dome = np.clip(1 - d * d, 0, 1) ** 0.5
+        win = dome * rank > order[s_]
+        order[s_] = np.where(win, dome * rank, order[s_]); top[s_] = np.where(win, dome * min(r, 2.5) ** 0.5, top[s_]); kind[s_] = np.where(win & (dome > 0), rng.random(), kind[s_])
+    hgt = top + 0.10 * g(0.18) * (top > 0) + 0.06 * g(0.45)
+    light = nd.gaussian_filter(hgt, 1.0, mode="wrap")
+    sh = (np.roll(light, -2, 1) - np.roll(light, 2, 1) + np.roll(light, -2, 0) - np.roll(light, 2, 0)) / (4 * px)
+    G = np.clip(0.5 + 0.20 * sh + 0.07 * g(0.12) * (top > 0.05) + 0.05 * g(2.5), 0, 1)
+    blow = g(4.0) * 0.6 + g(1.3) * 0.45 + g(0.3) * 0.25          # seagrass: meadow with bare hollows
+    B = np.argsort(np.argsort(blow.ravel())).reshape(n, n) / n ** 2
+    out_ = np.dstack([np.clip(nd.gaussian_filter(order, 0.6, mode="wrap"), 0, 1), G, B, nd.gaussian_filter(kind, 1.0, mode="wrap")])
+    Image.fromarray((out_ * 255 + 0.5).astype(np.uint8)).save(os.path.join(TX, "T_ReefBed.png"))
 
 
 def foam(n=512, seed=9):
@@ -122,6 +180,43 @@ def swell_energy(h, sp):
     return nd.gaussian_filter(o[a[0]:a[0] + h.shape[0], a[1]:a[1] + h.shape[1]], 2)
 
 
+def lines(d, dr, surf, sp, n):
+    """breakers.json: chunks of lines (metres, direction in which the swell runs) at 14 m from the beach and on the edge of the reef, where there is surf"""
+    import contourpy
+    res = []
+    for kind, f, level, step, size, least in ((0, nd.gaussian_filter(d, 5), 14.0, 1.6, 90, 0.10), (1, nd.gaussian_filter(dr, 12), 0.0, 4.5, 46, 0.06)):
+        gy, gx = np.gradient(nd.gaussian_filter(f, 6 if kind == 0 else 14))
+        if kind == 0:
+            gx, gy = -gx, -gy                                # towards the beach / over the reef into the lagoon
+        near = nd.maximum_filter(surf, 9 if kind == 0 else 25)
+        for ln in contourpy.contour_generator(z=f, name="serial").lines(level):
+            if len(ln) < 20:
+                continue
+            s = np.r_[0, np.cumsum(np.hypot(*np.diff(ln, axis=0).T))] * sp
+            if s[-1] < 60:
+                continue
+            q = np.arange(0, s[-1], step)
+            x, y = np.interp(q, s, ln[:, 0]), np.interp(q, s, ln[:, 1])
+            at = [y, x]
+            vx, vy, e = (nd.map_coordinates(a, at, order=1) for a in (gx, gy, near))
+            k = nd.gaussian_filter1d(np.c_[vx, vy] / np.maximum(np.hypot(vx, vy), 1e-6)[:, None], 6 if kind == 0 else 8, axis=0, mode="nearest")
+            k /= np.maximum(np.hypot(*k.T), 1e-6)[:, None]
+            on = nd.binary_dilation(e > least, iterations=6)
+            for i in range(0, len(q) - 1, size):
+                j = np.arange(i, min(i + size + 1, len(q)))
+                if len(j) > 3 and on[j].any() and e[j].mean() > least:
+                    lo, hi = np.flatnonzero(on[j])[[0, -1]]
+                    j = j[lo:hi + 1]
+                    if len(j) > 3:
+                        o = -(n - 1) * sp / 2
+                        res.append({"kind": kind, "p": np.round(np.c_[x[j] * sp + o, y[j] * sp + o, k[j]], 3).tolist()})
+    os.makedirs(os.path.join(HERE, "out", "sea"), exist_ok=True)
+    json.dump(res, open(os.path.join(HERE, "out", "sea", "breakers.json"), "w"))
+    for k in (0, 1):
+        c = [r for r in res if r["kind"] == k]
+        print(f"breakers {('beach', 'reef')[k]}: {len(c)} chunks, {sum(len(r['p']) for r in c) * (1.6, 4.5)[k] / 1000:.1f} km")
+
+
 def sea():
     meta = json.load(open(os.path.join(HERE, "out", "island_meta.json")))
     n, sp = meta["size"], meta["spacing_m"]
@@ -160,7 +255,10 @@ def sea():
     # patch reefs in the lagoon: scattered round heads, in groups
     patch = ss(1.25, 1.75, n1 * 0.7 + n2 * 0.55 + n3 * 0.45) * ss(1.2, 2.2, depth) * ss(9, 6, depth) * ss(45, 120, dshore)
     # seagrass: larger soft meadows, paler
-    grass = ss(0.9, 1.8, n3 + 0.35 * n2) * ss(1.0, 1.8, depth) * ss(12, 7, depth) * ss(35, 90, dshore) * 0.45
+    n4 = noise(n, 200, 11, 3)
+    grass = ss(0.35, 1.7, n3 * 0.75 + 0.30 * n2 + 0.45 * n4) * ss(1.0, 1.8, depth) * ss(12, 7, depth) * ss(35, 110, dshore) * 0.45
+    loose = 0.60 * ss(0.7, 2.2, n1 * 0.55 + n4 * 0.7) * ss(1.2, 2.2, depth) * ss(9, 6, depth) * ss(45, 120, dshore)      # single heads round the patch reefs
+    patch = np.maximum(patch, np.where(loose > 0.5, loose, 0))
     floor = nd.gaussian_filter(np.clip(np.maximum.reduce([coral, patch, grass]), 0, 1), 1.3)       # no edge steeper than two pixels: steps would show
     dr = nd.gaussian_filter(dr, 12)
     lean = np.hypot(*np.gradient(dr, sp))                      # 1 along a clear edge, 0 on small humps, where the lines would close to rings
@@ -178,6 +276,7 @@ def sea():
     sw = np.clip((sw - 0.55) / 0.35, 0, 1); sw = sw * sw * (3 - 2 * sw)       # half values lie along sandy beaches: a mud band at the village
     sw = sw * ss(60, 25, dmain) * ss(55, 12, np.where(main, 0, dshore))
     print(f"coral {float((floor > .5).sum()) * sp * sp / 1e6:.2f} km2, reef edge {float(((surf > .3) & (np.abs(dr) < 20)).sum()) * sp * sp / 1e6:.2f} km2")
+    lines(d, dr, surf * (sw < 0.01), sp, n)
     m = np.dstack([np.clip((d + 16) / 128, 0, 1), floor, np.clip(dr / 160 + 0.5, 0, 1), 0.5 + 0.5 * sw - 0.5 * np.clip(surf, 0, 1) * (sw < 0.01)])
     m[:8], m[-8:], m[:, :8], m[:, -8:] = [(1, 0, 0, 0.5)] * 4
     im = [Image.fromarray((m[..., k] * 255 + 0.5).astype(np.uint8)).resize((2048, 2048), Image.BICUBIC) for k in range(4)]
@@ -189,5 +288,6 @@ if __name__ == "__main__":
         for q, b in enumerate(BANDS):
             band(*b, seed=61 + q)
         foam()
+        reef_bed()
     if "waves" not in sys.argv:
         sea()
