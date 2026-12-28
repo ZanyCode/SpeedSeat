@@ -121,10 +121,14 @@ def build(B, G):
                     low = mesh.get_bounding_box().min.z
                     for t in xf:
                         t.translation = unreal.Vector(t.translation.x, t.translation.y, t.translation.z - low * t.scale3d.z)
-                instances(mesh, mat, xf, f"Rocks_{name}_{look}", collide, cull)
+                # without Nanite the engine picks the visible side of the triangles per component, not per instance: mirrored blocks
+                # need a component that is mirrored itself, otherwise only their inside is drawn on Niedrig
+                for part, tail in (([t for t in xf if t.scale3d.x >= 0], ""), ([t for t in xf if t.scale3d.x < 0], "_mirrored")):
+                    if part:
+                        instances(mesh, mat, part, f"Rocks_{name}_{look}{tail}", collide, cull, bool(tail))
                 count[name] = count.get(name, 0) + len(xf)
 
-    def instances(mesh, mat, xf, label, collide, cull):
+    def instances(mesh, mat, xf, label, collide, cull, mirrored=False):
         sds = unreal.get_engine_subsystem(unreal.SubobjectDataSubsystem)
         lib = unreal.SubobjectDataBlueprintFunctionLibrary
         c0 = xf[0].translation
@@ -142,7 +146,21 @@ def build(B, G):
             comp.set_collision_profile_name("BlockAll")          # ground for the vehicles (WorldStatic)
         if cull:
             comp.set_cull_distances(int(cull * 80), int(cull * 100))
-        comp.add_instances(xf, False, True)
+        if not mirrored:
+            comp.add_instances(xf, False, True)
+        else:
+            comp.set_relative_scale3d(unreal.Vector(-1, 1, 1))
+            local = []
+            for t in xf:
+                d, q, s = t.translation - c0, t.rotation, t.scale3d
+                local.append(unreal.Transform(unreal.Vector(-d.x, d.y, d.z), unreal.Quat(q.x, -q.y, -q.z, q.w).rotator(), unreal.Vector(-s.x, s.y, s.z)))
+            comp.add_instances(local, False, False)
+            off = 0.0
+            for i, t in enumerate(xf):
+                got = comp.get_instance_transform(i, True)
+                for v in (unreal.Vector(100, 0, 0), unreal.Vector(0, 100, 0), unreal.Vector(0, 0, 100)):
+                    off = max(off, (got.transform_location(v) - t.transform_location(v)).length())
+            B.log(f"{label}: {len(xf)} mirrored blocks, at most {off:.2f} cm off")
         a.set_folder_path(folder)
 
     crags(B, G, T)
