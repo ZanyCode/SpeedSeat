@@ -20,8 +20,7 @@ MATS = "/Game/Flight/Materials/Landmarks"
 MEL, EAL, AT = unreal.MaterialEditingLibrary, unreal.EditorAssetLibrary, unreal.AssetToolsHelpers.get_asset_tools()
 P = unreal.MaterialProperty
 SWELL = hasattr(B, "sea_height") and "x0" in B.MAP          # the sea has a height (and the map of the sea is loaded): the foam rides on it
-WATERLINE = False                             # True once the sea itself fades what stands in it and draws the foam at walls (and pictures show it): then nothing of that here
-STATE = b"w" * WATERLINE + (f"s{B.MAP['x0']}{B.MAP['extent']}".encode() if SWELL else b"")          # part of the names of the materials
+STATE = f"s{B.MAP['x0']}{B.MAP['extent']}".encode() if SWELL else b""          # part of the names of the materials
 
 
 def _stamp_file(name):
@@ -78,9 +77,49 @@ def texture(rel, kind, size):
     return unreal.load_asset(full)
 
 
+def _exclude_offsets(e):
+    """a position from before the World Position Offset (so that what is drawn on a floating body moves with it)"""
+    for prop, val in (("world_position_shader_offset", "WorldPositionIncludedOffsets"), ("included_offsets", "PositionIncludedOffsets"), ("local_position_shader_offset", "PositionIncludedOffsets")):
+        try:
+            en = getattr(unreal, val)
+            e.set_editor_property(prop, next(getattr(en, k) for k in dir(en) if "EXCLUDE" in k and "ALL" in k or k.endswith("EXCLUDE_OFFSETS")))
+            return e
+        except Exception:  # noqa: BLE001
+            pass
+    return e
+
+
+def _sea(m, x, y, reach=1.5):
+    """How a body stands in the sea, the same for all of them. Below sea_height() it turns into the colour of the water at that place within
+    `reach` metres (1.5; the bottle is smaller) and dissolves (dithered mask) soon after: the refraction of the sea has no edge left to tear, on every quality level.
+    -> depth below the surface (m), (colour, share), opacity mask, offset that lets a body ride on the swell at its origin"""
+    ex = lambda c, dy=0: B.expr(m, getattr(unreal, "MaterialExpression" + c), x, y + dy)      # noqa: E731
+    wp = ex("WorldPosition")
+    if SWELL:
+        h = ex("VertexInterpolator", 100)
+        MEL.connect_material_expressions(B.sea_height(m, _exclude_offsets(ex("WorldPosition", 200)), x - 400, y + 200), "", h, "")
+        heave = B.hlsl(m, "return float3(0, 0, H);", {"H": B.sea_height(m, ex("ActorPositionWS", 700), x - 400, y + 700)}, "FLOAT3", x + 200, y + 700)
+        bed = B.sample(m, B.MAP["depth"], B.hlsl(m, f"return (LWCToFloat(P).xy - {B.MAP['x0']:.1f}) / {B.MAP['extent']:.1f};", {"P": wp}, "FLOAT2", x, y + 400), x + 200, y + 400, linear=True)
+        bed.set_editor_property("sampler_type", unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_GRAYSCALE)
+        bed = (bed, "R")
+    else:
+        h, heave, bed = B.const(m, 0.0, x, y + 100), B.const(m, (0.0, 0.0, 0.0), x, y + 700), B.const(m, 1.0, x, y + 400)
+    d = B.hlsl(m, "return (H - LWCToFloat(P).z) * 0.01;", {"H": h, "P": wp}, "FLOAT1", x + 300, y)
+    to = B.hlsl(m, """float deep = Q * Q * 30.0, under = max(deep - max(D, 0.0), 0.0);
+float3 c = lerp(float3(0.003, 0.045, 0.085), float3(0.55, 0.50, 0.40), exp(-under * float3(0.80, 0.16, 0.10)) * smoothstep(16.0, 3.0, deep));
+return float4(c, smoothstep(0.0, REACH, D));""".replace("REACH", f"{reach:.2f}"), {"Q": bed, "D": d}, "FLOAT4", x + 500, y + 200)
+    keep = B.hlsl(m, f"return 1.0 - smoothstep({reach * 0.65:.3f}, {reach * 1.45:.3f}, D) - 0.98 * InterleavedGradientNoise(Parameters.SvPosition.xy, float(ResolvedView.StateFrameIndexMod8)) > 0.0 ? 1.0 : 0.0;", {"D": d}, "FLOAT1", x + 500, y + 500)
+    return d, to, keep, heave
+
+
+def _sea_key():
+    src = open(__file__, encoding="utf-8").read()
+    return src[src.index("def _exclude_offsets"):src.index("def _sea_key")].encode() + STATE
+
+
 def _master():
     src = open(__file__, encoding="utf-8").read()
-    key = hashlib.md5(src[src.index("def _master"):src.rindex("def instance")].encode() + STATE).hexdigest()[:8]
+    key = hashlib.md5(src[src.index("def _master"):src.rindex("def instance")].encode() + _sea_key()).hexdigest()[:8]
     full = f"{MATS}/M_Landmark_{key}"
     if EAL.does_asset_exist(full):
         return unreal.load_asset(full)
@@ -110,7 +149,7 @@ def _master():
     d = tpar("D", "/Engine/EngineMaterials/DefaultDiffuse", uv, ST.SAMPLERTYPE_COLOR, 0)
     n = tpar("N", "/Engine/EngineMaterials/DefaultNormal", uv, ST.SAMPLERTYPE_NORMAL, 300)
     r = tpar("R", f"{TEX}/T_Lm_mossy_rock_arm_1k", uv, ST.SAMPLERTYPE_MASKS, 600)
-    lp = B.expr(m, E.MaterialExpressionLocalPosition, -1600, 900)
+    lp = _exclude_offsets(B.expr(m, E.MaterialExpressionLocalPosition, -1600, 900))
     NOISE = E.load_asset("/Game/Flight/Textures/T_CrownNoise")
 
     def solid(freq, step, y):
@@ -158,14 +197,22 @@ return lerp(A, B, 0.25 + 0.6 * k);""", {"A": (d, "RGB"), "B": (big, "RGB"), "N0"
     tn.set_editor_property("transform_type", E.MaterialVectorCoordTransform.TRANSFORM_TANGENT)
     MEL.connect_material_expressions(tri_n, "", tn, "")
 
-    def tri_switch(a, b, x, y):
+    def tri_switch(a, b, x, y, name="Tri"):
         t_ = B.expr(m, E.MaterialExpressionStaticSwitchParameter, x, y)
-        t_.set_editor_property("parameter_name", "Tri")
+        t_.set_editor_property("parameter_name", name)
         t_.set_editor_property("default_value", False)
         MEL.connect_material_expressions(a, "", t_, "True")
         MEL.connect_material_expressions(b, "", t_, "False")
         return t_
     sw = tri_switch(tri_d, sw, -500, 50)
+    sd, sto, skeep, heave = _sea(m, -2600, 3000)          # switches: Sink = stands in the sea, Afloat = rides on it
+    sd = tri_switch(sd, B.hlsl(m, "return LWCToFloat(P).z * -0.01;", {"P": wp}, "FLOAT1", -2000, 3000), -1700, 3000, "Sink")
+    four = B.expr(m, E.MaterialExpressionConstant4Vector, -2000, 3200)
+    four.set_editor_property("constant", E.LinearColor(0, 0, 0, 0))
+    sto = tri_switch(sto, four, -1700, 3200, "Sink")
+    line = tri_switch(B.const(m, 1.0, -2000, 3400), B.const(m, 0.0, -2000, 3450), -1700, 3400, "Sink")
+    B.out(m, tri_switch(skeep, B.const(m, 1.0, -2000, 3600), 0, 3600, "Sink"), P.MP_OPACITY_MASK)
+    B.out(m, tri_switch(heave, B.const(m, (0.0, 0.0, 0.0), -2000, 3800), 0, 3800, "Afloat"), P.MP_WORLD_POSITION_OFFSET)
     # xyz = colour, w = how wet
     col = B.hlsl(m, """float3 c = lerp(1.0, D, UseTex);
 float lum = dot(c, float3(0.3, 0.59, 0.11));
@@ -178,22 +225,23 @@ c = lerp(c, Growth * lerp(0.55, 1.6, detail), g * 0.88);
 float w = 1.0 - VC.b;
 w = smoothstep(lerp(0.42, 0.05, Soft), lerp(0.58, 0.95, Soft), w + (N1.r - 0.5) * lerp(1.1, 0.15, Soft)) * step(0.02, w);
 c = lerp(c, Wear * lerp(0.7, 1.15, detail), w);
-float z = LWCToFloat(P).z * 0.01 + (N0.r - 0.5) * 0.55;
+float z = -SD + (N0.r - 0.5) * 0.55;
 float algae = Sea * smoothstep(0.38, 0.02, z), damp = Sea * smoothstep(1.15, 0.30, z);
 c = lerp(c, float3(0.030, 0.036, 0.016) * lerp(0.6, 1.5, detail), algae * 0.85);
 c *= lerp(1.0, 0.55, damp * (1.0 - algae));
-c = lerp(c, float3(0.004, 0.030, 0.050), step(0.6, Sea) * smoothstep(-0.2, -3.0, z) * 0.92 * DEEP);          // what goes on below the surface fades into the depth
 c *= lerp(0.55, 1.0, VC.r);
-return float4(c, max(damp, Wet));""".replace("DEEP", "0.0" if WATERLINE else "1.0"), {"D": (sw, ""), "N0": noise, "N1": fine, "VC": (vc, ""), "WN": wn, "P": wp, **{k: q[k] for k in ("UseTex", "Desat", "Tint", "Macro", "Up", "Growth", "Wear", "Sea", "Wet", "Soft")}},
+float ln = LINE * smoothstep(0.09, 0.02, abs(SD - 0.03 + (N0.r - 0.5) * 0.12)) * smoothstep(0.45, 0.62, N1.r);          // wet edge with bits of foam
+c = lerp(lerp(c, float3(0.62, 0.68, 0.70), ln * 0.75), ST.rgb, ST.a);
+return float4(c, max(damp, Wet));""", {"SD": sd, "ST": sto, "LINE": line, "D": (sw, ""), "N0": noise, "N1": fine, "VC": (vc, ""), "WN": wn, **{k: q[k] for k in ("UseTex", "Desat", "Tint", "Macro", "Up", "Growth", "Wear", "Sea", "Wet", "Soft")}},
                  "FLOAT4", -400, 0)
     B.out(m, B.mask(m, col, "rgb", -100, 0), P.MP_BASE_COLOR)
-    rough = B.hlsl(m, "float r = lerp(1.0, R.g, UseTex) * Rough + (N1.r - 0.5) * 0.45 * Macro; return clamp(lerp(r, r * 0.42, C.w), 0.06, 1.0);",
-                   {"R": (r, "RGB"), "C": col, "UseTex": q["UseTex"], "Rough": q["Rough"], "N1": fine, "Macro": q["Macro"]}, "FLOAT1", -100, 300)
+    rough = B.hlsl(m, "float r = lerp(1.0, R.g, UseTex) * Rough + (N1.r - 0.5) * 0.45 * Macro; return lerp(clamp(lerp(r, r * 0.42, C.w), 0.06, 1.0), 1.0, ST.a);",
+                   {"R": (r, "RGB"), "C": col, "ST": sto, "UseTex": q["UseTex"], "Rough": q["Rough"], "N1": fine, "Macro": q["Macro"]}, "FLOAT1", -100, 300)
     B.out(m, rough, P.MP_ROUGHNESS)
     B.out(m, B.hlsl(m, "return saturate(max(Metal, 0.0) + UseTex * R.b * step(0.0, Metal)) * VC.b;", {"R": (r, "RGB"), "UseTex": q["UseTex"], "Metal": q["Metal"], "VC": vc}, "FLOAT1", -100, 450), P.MP_METALLIC)
     B.out(m, B.hlsl(m, "return VC.r * lerp(1.0, R.r, UseTex);", {"R": (r, "RGB"), "VC": vc, "UseTex": q["UseTex"]}, "FLOAT1", -100, 600), P.MP_AMBIENT_OCCLUSION)
     B.out(m, tri_switch(tn, B.hlsl(m, "return normalize(float3(N.xy * Bump * UseTex, N.z));", {"N": (n, "RGB"), "Bump": q["Bump"], "UseTex": q["UseTex"]}, "FLOAT3", -100, 750), 0, 750), P.MP_NORMAL)
-    B.out(m, B.hlsl(m, "return D * (Glow < 0.0 ? -Glow * Day : Glow);", {"D": B.mask(m, col, "rgb", -300, 900), "Glow": q["Glow"], "Day": B.day_factor(m, -400, 1100, 0.0)}, "FLOAT3", -100, 900), P.MP_EMISSIVE_COLOR)
+    B.out(m, B.hlsl(m, "return D * (Glow < 0.0 ? -Glow * Day * smoothstep(0.10, 0.55, SUN.z) : Glow);", {"SUN": B.expr(m, E.MaterialExpressionSkyAtmosphereLightDirection, -500, 1200), "D": B.mask(m, col, "rgb", -300, 900), "Glow": q["Glow"], "Day": B.day_factor(m, -400, 1100, 0.0)}, "FLOAT3", -100, 900), P.MP_EMISSIVE_COLOR)
     B.finish(m)
     return m
 
@@ -217,17 +265,20 @@ def instance(slot, s, sets, master):
         MEL.set_material_instance_scalar_parameter_value(mi, k, float(v))
     MEL.set_material_instance_static_switch_parameter_value(mi, "Break", bool(s.get("break")))
     MEL.set_material_instance_static_switch_parameter_value(mi, "Tri", bool(s.get("tri")))
+    sink = s.get("sink", s.get("sea", 0.0) > 0.6)
+    MEL.set_material_instance_static_switch_parameter_value(mi, "Sink", bool(sink))
+    MEL.set_material_instance_static_switch_parameter_value(mi, "Afloat", bool(s.get("afloat")))
     for k, v in (("Tint", s.get("tint", [1, 1, 1])), ("Growth", s.get("growth", [0.05, 0.09, 0.02])), ("Wear", s.get("wear", [0.4, 0.38, 0.34]))):
         MEL.set_material_instance_vector_parameter_value(mi, k, unreal.LinearColor(*v, 1))
     if t:
         for c in "DNR":
             if c in t:
                 MEL.set_material_instance_texture_parameter_value(mi, c, texture(t[c], c, s.get("max", t.get("max", 2048))))
-    if s.get("two") or s.get("alpha"):
+    if s.get("two") or s.get("alpha") or sink:
         o = mi.get_editor_property("base_property_overrides")
-        o.set_editor_property("override_two_sided", True)
-        o.set_editor_property("two_sided", True)
-        if s.get("alpha"):
+        o.set_editor_property("override_two_sided", bool(s.get("two") or s.get("alpha")))
+        o.set_editor_property("two_sided", bool(s.get("two") or s.get("alpha")))
+        if s.get("alpha") or sink:
             o.set_editor_property("override_blend_mode", True)
             o.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MASKED)
         mi.set_editor_property("base_property_overrides", o)
@@ -239,7 +290,7 @@ def instance(slot, s, sets, master):
 def special(kind):
     """the few surfaces that are not solid: bottle glass, flame, smoke, what lies on the ground (decals)"""
     src = open(__file__, encoding="utf-8").read()          # (a running editor builds the code it loaded: change the file only between two jobs)
-    key = hashlib.md5(src[src.index("def special"):src.rindex("def camp_fire")].encode() + STATE).hexdigest()[:8]
+    key = hashlib.md5(src[src.index("def special"):src.rindex("def camp_fire")].encode() + _sea_key()).hexdigest()[:8]
     name = f"M_Lm{kind.capitalize()}_{key}"
     full = f"{MATS}/{name}"
     if EAL.does_asset_exist(full):
@@ -247,8 +298,13 @@ def special(kind):
     m = AT.create_asset(name, MATS, unreal.Material, unreal.MaterialFactoryNew())
     ex = lambda c, x=-900, y=0: B.expr(m, getattr(unreal, "MaterialExpression" + c), x, y)      # noqa: E731
     NOISE = unreal.load_asset("/Game/Flight/Textures/T_CrownNoise")
+    if kind in ("glass", "shark"):               # float in the sea
+        m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MASKED)
+        _, sink, keep, heave = _sea(m, -2200, 1500, 0.18 if kind == "glass" else 1.5)
+        B.out(m, keep, P.MP_OPACITY_MASK)
+        B.out(m, heave, P.MP_WORLD_POSITION_OFFSET)
     if kind == "glass":                          # the bottle: opaque, so that no sea shows inside. The surface reflects, the shader follows the look through the glass
-        ins = {"L": ex("LocalPosition"), "UV": ex("TextureCoordinate", -900, 500)}          # to the rolled letter or the far wall (built in Tools/build_landmarks.py, bottle)
+        ins = {"L": _exclude_offsets(ex("LocalPosition")), "UV": ex("TextureCoordinate", -900, 500)}          # to the rolled letter or the far wall (built in Tools/build_landmarks.py, bottle)
         for i, (k_, c_) in enumerate((("N", "VertexNormalWS"), ("V", "CameraVectorWS"), ("S", "SkyAtmosphereLightDirection"))):
             w_ = ex(c_, -1200, 100 + 100 * i)
             t_ = ex("Transform", -900, 100 + 100 * i)
@@ -258,23 +314,24 @@ def special(kind):
             ins[k_] = t_
             if k_ == "V":
                 ins["W"] = w_
-        k = B.hlsl(m, """const float c = 0.37461, s = 0.92718;          // the bottle leans 68 degrees
-float3 l = LWCToFloat(L) * 0.01; l.z -= 0.02;
-float3 p = float3(c * l.x - s * l.z, l.y, s * l.x + c * l.z + 0.55);
+        k = B.hlsl(m, """const float c = 0.19081, s = 0.98163;          // the bottle leans 79 degrees
+float3 l = LWCToFloat(L) * 0.01; l.z -= 0.26;
+float3 p = float3(c * l.x - s * l.z, l.y, s * l.x + c * l.z + 0.75);
 float3 v = -normalize(float3(c * V.x - s * V.z, V.y, s * V.x + c * V.z)), sun = normalize(float3(c * S.x - s * S.z, S.y, s * S.x + c * S.z));
 float r0 = max(length(p.xy), 0.02), a = max(length(v.xy), 0.04);
 float2 d = v.xy / max(length(v.xy), 1e-4);
 float b = abs(p.x * d.y - p.y * d.x) / r0;                              // 0 = through the middle, 1 = along the wall
 float3 w = -normalize(W);
 float3 sky = w.z > 0.0 ? lerp(float3(0.60, 0.72, 0.80), float3(0.13, 0.27, 0.52), saturate(w.z * 1.4)) : lerp(float3(0.42, 0.55, 0.62), float3(0.012, 0.085, 0.14), saturate(-w.z * 5.0));
+if (w.z < 0.0) { float2 g = w.xy / max(-w.z, 0.05) * 2.2; sky *= 0.75 + 0.55 * pow(0.5 + 0.25 * (sin(g.x * 2.1 + 1.3 * sin(g.y * 1.7)) + sin(g.y * 2.6 + 1.1 * sin(g.x * 1.3))), 2.0) * 2.0; }          // the sea behind it, bent by the glass
 float ri = r0 * 0.92, m = dot(p.xy, d);                                  // the far wall
 float tf = -m + sqrt(max(ri * ri - r0 * r0 + m * m, 0.0)); if (m > 0.0) tf = 0.06;
 float3 q = p + v / a * tf;
 float2 nf = q.xy / max(length(q.xy), 1e-3);
 float wall = 1.0 + 1.6 * pow(b, 6.0);
-float3 green = pow(float3(0.20, 0.62, 0.30), wall);
+float3 green = pow(float3(0.36, 0.72, 0.38), wall);
 float focus = pow(saturate(dot(normalize(float3(nf, 0.0)), -sun)), 4.0);          // light that the near wall gathers on the far one
-float3 col = sky * green * 0.85 + float3(0.10, 0.50, 0.16) * focus * 0.7;
+float3 col = sky * green + float3(0.10, 0.50, 0.16) * focus * 0.7 + float3(0.008, 0.048, 0.016) * (1.0 - b * b);          // light that the glass itself scatters
 float2 o = p.xy - float2(0.24, 0.0);                                     // the letter lies on the lower wall
 float B_ = dot(o, d), D_ = B_ * B_ - (dot(o, o) - 0.0484), t = -B_ - sqrt(max(D_, 0.0));
 float z = p.z + v.z / a * t;
@@ -284,7 +341,7 @@ float3 paper = float3(0.80, 0.66, 0.43);
 if (D_ > 0.0 && t > 0.0 && z > -0.45 && z < 1.10)
 {
     float2 n = (o + d * t) / 0.22;
-    float lit = 0.34 + 0.75 * saturate(dot(float3(n, 0.0), sun)) + 0.20 * focus;
+    float lit = 0.55 + 0.75 * saturate(dot(float3(n, 0.0), sun)) + 0.20 * focus;
     float edge = smoothstep(0.0, 0.05, abs(frac((atan2(n.y, n.x) + 0.6) / 6.2832) - 0.5));
     float3 c_ = lerp(paper * 0.55, paper, edge) * (0.94 + 0.06 * sin(z * 61.0 + n.x * 7.0));
     c_ = lerp(c_, float3(0.50, 0.012, 0.010), smoothstep(0.095, 0.085, abs(z - 0.325)));
@@ -303,13 +360,16 @@ float base = smoothstep(-0.52, -0.66, p.z);                              // the 
 col = lerp(col, float3(0.020, 0.17, 0.065) * (0.6 + 1.2 * focus), base * 0.7);
 float3 rf = reflect(v, float3(nf, 0.0));
 col += pow(saturate(dot(rf, sun)), 180.0) * 1.8;                         // second highlight, on the inside of the far wall
+float3 on = normalize(float3(p.xy, 0.0)), wn = float3(c * on.x + s * on.z, on.y, -s * on.x + c * on.z);          // the sky on the outside, strong where the look grazes
+float fr = 0.03 + 0.85 * pow(1.0 - saturate(abs(dot(on, v))), 4.0);
+col = lerp(col, lerp(float3(0.10, 0.22, 0.30), float3(0.62, 0.74, 0.84), saturate(wn.z * 0.5 + 0.5)), saturate(fr));
 return col * 0.8;""", ins, "FLOAT3", -400, 0)
-        B.out(m, B.op(m, unreal.MaterialExpressionMultiply, k, B.day_factor(m, -400, 300, 0.02), -100, 0), P.MP_EMISSIVE_COLOR)
-        B.out(m, B.const(m, (0.004, 0.022, 0.009), 0, 100), P.MP_BASE_COLOR)
-        B.out(m, B.const(m, 0.05, 0, 300), P.MP_ROUGHNESS)
+        B.out(m, B.op(m, unreal.MaterialExpressionMultiply, k, B.hlsl(m, "return D * (1.0 - S.a);", {"D": B.day_factor(m, -400, 300, 0.02), "S": sink}, "FLOAT1", -250, 300), -100, 0), P.MP_EMISSIVE_COLOR)
+        B.out(m, B.hlsl(m, "return lerp(float3(0.004, 0.022, 0.009), S.rgb, S.a);", {"S": sink}, "FLOAT3", 0, 100), P.MP_BASE_COLOR)
+        B.out(m, B.hlsl(m, "return lerp(0.05, 1.0, S.a);", {"S": sink}, "FLOAT1", 0, 300), P.MP_ROUGHNESS)
         B.out(m, B.const(m, 0.65, 0, 400), P.MP_SPECULAR)
     elif kind == "shark":                        # drawn in the axes of the body (metres, +x to the nose), so nothing is stretched. Vertex colour: 1 - green = how far down the flank, 1 - blue = mouth
-        lp, vc = ex("LocalPosition"), ex("VertexColor", -900, 100)
+        lp, vc = _exclude_offsets(ex("LocalPosition")), ex("VertexColor", -900, 100)
         two = [B.sample(m, NOISE, B.hlsl(m, f"float3 l = LWCToFloat(L) * 0.01; return {q};", {"L": lp}, "FLOAT2", -700, 200 + 100 * i), -500, 200 + 200 * i, linear=True)
                for i, q in enumerate(("float2(l.x * 0.31, l.z * 0.5 + abs(l.y) * 0.35)", "float2(l.x * 1.9, l.z * 2.6 + l.y * 2.2)"))]
         ins = {"L": lp, "C": (vc, ""), "A": (two[0], "RGB"), "F": (two[1], "RGB")}
@@ -326,10 +386,10 @@ c *= 1.0 - 0.85 * slit;
 c = lerp(c, float3(0.055, 0.012, 0.012), smoothstep(0.3, 0.7, mouth));
 c *= 0.86 + 0.28 * F.r;
 return float4(c, slit);""", ins, "FLOAT4", -200, 0)
-        B.out(m, B.mask(m, k, "rgb", -50, 0), P.MP_BASE_COLOR)
+        B.out(m, B.hlsl(m, "return lerp(K.rgb, S.rgb, S.a);", {"K": k, "S": sink}, "FLOAT3", -50, 0), P.MP_BASE_COLOR)
         B.out(m, B.hlsl(m, "return 0.34 + 0.22 * F.r;", {"F": (two[1], "RGB")}, "FLOAT1", -100, 300), P.MP_ROUGHNESS)
         B.out(m, B.hlsl(m, "return C.r;", {"C": (vc, "")}, "FLOAT1", -100, 400), P.MP_AMBIENT_OCCLUSION)
-    elif kind == "foam":                         # churned water and wakes: flat meshes just above the surface; the strength is in the vertex colour (1 - green)
+    elif kind == "foam":                         # at the waterline of what stands in the sea: egg_wash_* (Tools/build_landmarks.py, foam)
         m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
         m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
         m.set_editor_property("two_sided", True)
@@ -337,10 +397,17 @@ return float4(c, slit);""", ins, "FLOAT4", -200, 0)
         F = unreal.load_asset("/Game/Flight/Textures/T_Foam")
         a, b = (B.sample(m, F, B.hlsl(m, f"float2 p = LWCToFloat(P).xy * 0.01; return {q};", {"P": wp, "T": tm}, "FLOAT2", -700, 150 * i), -500, 200 * i, linear=True)
                 for i, q in enumerate(("p / 3.7 + float2(0.021, -0.013) * T", "p.yx / 9.1 + float2(-0.011, 0.008) * T")))
-        ins = {"A": (a, "RGB"), "Q": (b, "RGB"), "C": (vc, "")}
-        head = "float s = 1.0 - C.g; float n = A.r * 0.6 + Q.r * 0.4; float k = saturate((s * 1.25 - (1.0 - n)) * 2.4);\n"
-        B.out(m, B.op(m, unreal.MaterialExpressionMultiply, B.hlsl(m, head + "return lerp(float3(0.30, 0.48, 0.55), float3(0.80, 0.85, 0.87), k);", ins, "FLOAT3", -300, 0), B.day_factor(m, -300, 300, 0.02), -100, 0), P.MP_EMISSIVE_COLOR)
-        B.out(m, B.hlsl(m, head + "return saturate(k * 0.80 + s * s * 0.16);", ins, "FLOAT1", -300, 400), P.MP_OPACITY)
+        slow = B.sample(m, NOISE, B.hlsl(m, "return LWCToFloat(P).xy / 1300.0 + float2(0.004, 0.003) * T;", {"P": wp, "T": tm}, "FLOAT2", -700, 400), -500, 400, linear=True)
+        ins = {"A": (a, "RGB"), "Q": (b, "RGB"), "C": (vc, ""), "S": (slow, "RGB")}
+        # green = distance to the outline of the body, 0.5 = on it, 1 = 1.6 m outside: a thin line, broken and of uneven width, and a few torn threads next to it
+        head = """float e = (C.g - 0.5) * 3.2, n = A.r * 0.65 + Q.r * 0.35;
+float w = 0.04 + 0.20 * smoothstep(0.35, 0.75, S.r);
+float ring = smoothstep(w, w * 0.25, abs(e - 0.04)) * smoothstep(0.30, 0.48, S.g * 0.55 + n * 0.45);
+float torn = smoothstep(0.80, 0.05, e) * step(0.0, e) * smoothstep(0.52, 0.74, n) * smoothstep(0.40, 0.65, S.r) * 0.55;
+float k = saturate(max(ring * (0.45 + 0.75 * n), torn));
+"""
+        B.out(m, B.op(m, unreal.MaterialExpressionMultiply, B.hlsl(m, head + "return lerp(float3(0.42, 0.58, 0.64), float3(0.80, 0.85, 0.87), k);", ins, "FLOAT3", -300, 0), B.day_factor(m, -300, 300, 0.02), -100, 0), P.MP_EMISSIVE_COLOR)
+        B.out(m, B.hlsl(m, head + "return k * 0.88;", ins, "FLOAT1", -300, 400), P.MP_OPACITY)
         if SWELL:                                # rides on the swell
             flat = ex("WorldPosition", -900, 600)
             flat.set_editor_property("world_position_shader_offset", unreal.WorldPositionIncludedOffsets.WPT_EXCLUDE_ALL_SHADER_OFFSETS)
@@ -397,13 +464,19 @@ return c * (1.0 + 1.6 * glow * step(r, 0.8)) * (1.0 - pupil);""", ins, "FLOAT3",
         elif kind == "shade":                    # soft shadow on the sea floor under what swims
             B.out(m, B.const(m, (0.0, 0.012, 0.018), -400, 0), P.MP_BASE_COLOR)
             B.out(m, B.hlsl(m, "float2 q = (UV - 0.5) * 2.0; float r = length(q); return pow(saturate(1.0 - r), 1.4) * 0.62;", {"UV": ex("TextureCoordinate")}, "FLOAT1", -200, 300), P.MP_OPACITY)
-        elif kind == "sand":                     # bare drifted sand, thin and broken towards its edge
-            wp, uv = ex("WorldPosition"), ex("TextureCoordinate", -900, 300)
-            g = B.sample(m, unreal.load_asset(f"{TEX}/T_Lm_coast_sand_01_diff_1k"), B.hlsl(m, "return LWCToFloat(P).xy / 200.0;", {"P": wp}, "FLOAT2", -700, 0), -500, 0)
-            z = B.sample(m, NOISE, B.hlsl(m, "return LWCToFloat(P).xy / 1900.0;", {"P": wp}, "FLOAT2", -700, 200), -500, 200, linear=True)
-            ins = {"G": (g, "RGB"), "N": (z, "RGB"), "UV": uv}
-            B.out(m, B.hlsl(m, "return lerp(dot(G, 0.333).xxx, G, 0.55) * float3(1.75, 1.80, 1.90) * (0.94 + 0.12 * N.r);", ins, "FLOAT3", -200, 0), P.MP_BASE_COLOR)
-            B.out(m, B.hlsl(m, "float r = length(UV - 0.5) * 2.0; return smoothstep(1.0, 0.45, r + (N.r - 0.5) * 0.7 + (N.g - 0.5) * 0.3) * smoothstep(1.0, 0.80, r) * 0.9;", ins, "FLOAT1", -200, 300), P.MP_OPACITY)
+        elif kind == "prints":                   # a trail of footprints in the sand, 26 x 3 m, that fades at both ends
+            B.out(m, B.const(m, (0.165, 0.128, 0.088), -400, 0), P.MP_BASE_COLOR)
+            z = B.sample(m, NOISE, B.hlsl(m, "return UV * float2(0.5, 4.0);", {"UV": ex("TextureCoordinate")}, "FLOAT2", -700, 200), -500, 200, linear=True)
+            B.out(m, B.hlsl(m, """float a = UV.y * 26.0, k = 0.0;
+for (int j = -1; j <= 1; j++)
+{
+    float i = floor(a / 0.85) + j, side = fmod(abs(i), 2.0) * 2.0 - 1.0, h = frac(sin(i * 12.9898) * 43758.5453);
+    float2 q = float2(a - (i + 0.5) * 0.85 - (h - 0.5) * 0.14, (UV.x - 0.5) * 3.0 - 0.55 * sin(i * 0.36) - 0.25 * sin(i * 0.93) - side * 0.17);
+    q.y -= side * q.x * 0.16;                                             // toes point outwards
+    float sole = length(float2(q.x - 0.065, q.y) / float2(0.155, 0.090)), heel = length(float2(q.x + 0.140, q.y) / float2(0.080, 0.068));
+    k = max(k, smoothstep(1.25, 0.60, min(sole, heel)) * lerp(0.55, 1.0, h));
+}
+return k * smoothstep(0.0, 7.0, a) * smoothstep(26.0, 17.0, a) * smoothstep(0.25, 0.55, N.r + 0.15) * 0.85;""", {"UV": ex("TextureCoordinate", -900, 300), "N": (z, "RGB")}, "FLOAT1", -200, 300), P.MP_OPACITY)
         elif kind in ("forest", "yard"):        # soft-edged round patches: litter with moss under the trees at the ruin; dense short grass in the keeper's yard
             wp, uv = ex("WorldPosition"), ex("TextureCoordinate", -900, 300)
             tx = "leaves_forest_ground_diff_2k" if kind == "forest" else "aerial_grass_rock_diff_2k"
@@ -436,12 +509,12 @@ return lerp(c, dot(c, 0.333) * 0.35 + 0.10, 0.35);""", {"M": (mixer, "RGB"), **{
                 ins["F"] = (y_, "RGB")
                 edge = """float2 q = (UV - 0.5) * float2(104.0, 330.0), h = float2(33.0, 124.0) - 16.0;
 float2 e = abs(q) - h; float d = 16.0 - (length(max(e, 0.0)) + min(max(e.x, e.y), 0.0));
-d += (N.r - 0.5) * 34.0 + (F.r - 0.5) * 15.0 + (dot(G, 0.333) - 0.3) * 6.0;
+d += (N.r - 0.5) * 22.0 + (F.r - 0.5) * 12.0;
 """
-                B.out(m, B.hlsl(m, edge + """float f = 0.90 + 0.10 * sin((q.x + (N.r - 0.5) * 1.6) * 6.2832 / 1.6) * smoothstep(0.30, 0.55, N.r);
+                B.out(m, B.hlsl(m, edge + """float f = 0.80 + 0.20 * sin((q.x + (N.r - 0.5) * 3.0 + (F.g - 0.5) * 0.8) * 6.2832 / 1.6) * smoothstep(0.25, 0.55, N.r + (F.r - 0.5) * 0.5);          // furrows, washed out in places
 float3 c = lerp(dot(G, 0.333).xxx, G, 0.38) * float3(1.32, 1.04, 0.78) * f * (0.75 + 0.5 * F.r);
 return lerp(dot(G, 0.333) * float3(0.95, 0.95, 0.50), c, smoothstep(3.0, 15.0, d));""", ins, "FLOAT3", -200, 0), P.MP_BASE_COLOR)
-                B.out(m, B.hlsl(m, edge + "return smoothstep(0.0, 9.0, d) * lerp(0.55, 0.92, smoothstep(6.0, 16.0, d));", ins, "FLOAT1", -200, 300), P.MP_OPACITY)
+                B.out(m, B.hlsl(m, edge + "float t = dot(G, 0.333); return smoothstep(-2.0, 26.0, d + (t - 0.3) * 40.0 + (F.g - 0.5) * 14.0) * 0.90;", ins, "FLOAT1", -200, 300), P.MP_OPACITY)
         else:
             wp = ex("WorldPosition")
             g = B.sample(m, unreal.load_asset(f"{TEX}/T_Lm_forrest_ground_01_diff_1k"), B.hlsl(m, "return LWCToFloat(P).xy / 210.0;", {"P": wp}, "FLOAT2", -700, 0), -500, 0)
@@ -509,6 +582,10 @@ def import_mesh(path):
     lods_ = LODS if tris > 3000 else LODS[:3] if tris > 600 else LODS[:1]
     if name == "egg_letters":                    # reduced, they broke into white splinters from afar
         lods_ = LODS[:1]
+    if name.startswith("egg_wash"):              # the distance to the outline is in its points
+        lods_ = LODS[:1]
+    if name.startswith(("egg_tentacle", "egg_kraken")):          # their curves are seen against the sky
+        lods_ = ((1.0, 1.0), (0.62, 0.45), (0.24, 0.18), (0.05, 0.06))
     if name == "egg_galleon":                    # 34 m in radius: the second one takes over at 60 m
         lods_ = ((1.0, 1.0), (0.45, 0.95), (0.16, 0.30), (0.04, 0.08))
     op.reduction_settings = [unreal.StaticMeshReductionSettings(p, s) for p, s in lods_]

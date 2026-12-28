@@ -46,10 +46,6 @@ for mat, z in (("water", 0), ("sand", -2.4)):
     stage.put("/Engine/BasicShapes/Plane", (SEA, 0, z), scale=(600, 600, 1), material=unreal.load_asset(OCEAN) if mat == "water" else stage.ground_material(mat))
 
 
-def foam(kind, x, y, yaw, sx, sy):
-    stage.put(M["egg_foam_" + kind], (x, y, 0.09), yaw=yaw).set_actor_scale3d(unreal.Vector(sx, sy, 1))
-
-
 def orbit(name, at, d, h, az, look=0.0, fov=60, hour=11.0):
     a = math.radians(az)
     stage.cam(name, (at[0] + math.cos(a) * d, at[1] + math.sin(a) * d, h), look=(at[0], at[1], look), fov=fov, hour=hour)
@@ -66,13 +62,11 @@ if want("ruin"):
 if want("kraken"):
     at = (SEA, 150)
     stage.put(M["egg_kraken_head"], (*at, 0), yaw=20, scale=1.4)
-    foam("ring", at[0] + 1.8, at[1] + 0.7, 20, 15.5, 14.5)
     for k, (n, a, r, yaw, s) in enumerate((("a", 34, 17, 40, 1.35), ("b", 142, 13, 128, 1.4), ("d", 176, 12, 190, 1.4), ("a", 215, 17, 255, 1.2), ("c", 252, 14, 230, 1.35),
                                            ("d", 300, 13, 320, 1.4), ("b", -14, 15, -30, 1.25), ("boat", 62, 23, 20, 1.45))):
         w = math.radians(a)
         x, y = at[0] + math.cos(w) * r, at[1] + math.sin(w) * r
         stage.put(M["egg_tentacle_" + n], (x, y, -0.6), yaw=yaw, scale=s)
-        foam("ring", x, y, 70 * k, 4.6, 4.0)
     orbit("kraken_review", at, 70, 25, 110, 3)
     orbit("kraken_front", at, 62, 22, 20, 3)
     orbit("kraken_side", at, 45, 6, 75, 4)
@@ -80,13 +74,11 @@ if want("kraken"):
 if want("galleon"):
     at = (SEA, 0)
     stage.put(M["egg_galleon"], (*at, -0.4), yaw=20, scale=1.25)
-    foam("hull", at[0] - 1.4, at[1] - 0.5, 20, 23.6, 7.5)
     orbit("galleon_air", at, 105, 35, 95, 8)
     orbit("galleon_low", at, 42, 6, 60, 7)
 if want("wreck"):
     at = (SEA, -120)
     stage.put(M["egg_wreck"], (*at, -2.2), yaw=20, roll=14, pitch=-4, scale=1.15)
-    foam("hull", at[0] - 1, at[1] - 0.6, 20, 11.0, 4.6)
     orbit("wreck", at, 34, 11, -50, 2)
 if want("electra"):
     at = (SEA + 100, 0)

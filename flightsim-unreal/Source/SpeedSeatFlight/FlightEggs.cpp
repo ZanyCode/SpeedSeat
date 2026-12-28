@@ -63,7 +63,7 @@ void AFlightEggs::BeginPlay()
 			An.BaseRot = A->GetActorRotation();
 			An.bNightOnly = bNight;
 			if (P[0] == TEXT("spin")) An.Kind = 1;
-			else if (P[0] == TEXT("bob")) An.Kind = 2;
+			else if (P[0] == TEXT("bob")) { An.Kind = 2; An.P1 = P.Num() > 1 ? FCString::Atof(*P[1]) : 1.f; }
 			else if (P[0] == TEXT("circle")) { An.Kind = 3; An.P1 = P.Num() > 1 ? FCString::Atof(*P[1]) : 50.f; An.P2 = P.Num() > 2 ? FCString::Atof(*P[2]) : 60.f; }
 			else if (P[0] == TEXT("tentacle")) { An.Kind = 4; An.P1 = P.Num() > 1 ? FCString::Atof(*P[1]) : 0.f; }
 			Anims.Add(An);
@@ -116,7 +116,7 @@ void AFlightEggs::Tick(float DeltaSeconds)
 		switch (An.Kind)
 		{
 		case 1: A->SetActorRotation(An.BaseRot + FRotator(0.f, Time * 40.f, 0.f)); A->SetActorLocation(An.Base + FVector(0, 0, 300.f * FMath::Sin(Time * 0.7f))); break;
-		case 2: A->SetActorLocation(An.Base + FVector(0, 0, 25.f * FMath::Sin(Time * 1.3f))); A->SetActorRotation(An.BaseRot + FRotator(4.f * FMath::Sin(Time * 0.9f), 0.f, 5.f * FMath::Sin(Time * 1.1f))); break;
+		case 2: A->SetActorRotation(An.BaseRot + FRotator(3.f * An.P1 * FMath::Sin(Time * 0.9f), 0.f, 4.f * An.P1 * FMath::Sin(Time * 1.1f))); break;	// the material lifts it with the swell
 		case 3:
 		{
 			const float Ang = Time / FMath::Max(An.P2, 1.f) * 2.f * PI;
@@ -125,7 +125,7 @@ void AFlightEggs::Tick(float DeltaSeconds)
 			A->SetActorRotation(FRotator(0.f, FMath::RadiansToDegrees(Ang) + 90.f, 0.f));
 			break;
 		}
-		case 4: A->SetActorRotation(An.BaseRot + FRotator(12.f * FMath::Sin(Time * 0.8f + An.P1), 8.f * FMath::Sin(Time * 0.5f + An.P1 * 1.7f), 0.f)); break;
+		case 4: A->SetActorRotation(An.BaseRot + FRotator(4.f * FMath::Sin(Time * 0.8f + An.P1), 4.f * FMath::Sin(Time * 0.5f + An.P1 * 1.7f), 0.f)); break;
 		default: break;
 		}
 	}

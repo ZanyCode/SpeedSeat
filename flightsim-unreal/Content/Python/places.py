@@ -173,21 +173,27 @@ def build_eggs(ctx, H, place_fn, rp, log):
         n["eggs"] += 1
         return a
 
-    def foam(kind_, x, y, yaw, sx, sy):
-        """churned water on the surface (Tools/build_landmarks.py foam): sx, sy = half length and half width in metres"""
-        f_ = egg("egg_foam_" + kind_, x, y, 0.09, yaw, collide=False)
-        if f_:
-            f_.set_actor_scale3d(unreal.Vector(sx, sy, 1.0))
-            f_.static_mesh_component.set_cast_shadow(False)
+    def at_sea(name, x, y, z, yaw, *a_, wash=None, **k_):
+        """what stands or floats in the sea, with its line of foam (egg_wash_*, cut for exactly this z, pitch, roll and scale: Tools/build_landmarks.py, WASH)"""
+        o_ = egg(name, x, y, z, yaw, *a_, **k_)
+        w_ = egg(name.replace("egg_", "egg_wash_"), x, y, 0.05, yaw, collide=False, scale=wash or 1.0)
+        for q_ in (o_, w_):
+            if q_:
+                q_.static_mesh_component.set_editor_property("affect_distance_field_lighting", False)          # else the sea draws foam of its own round it
+        if o_ and w_:
+            w_.static_mesh_component.set_cast_shadow(False)
+            if (k_.get("anim") or "").startswith("circle"):
+                keep_ = unreal.AttachmentRule.KEEP_WORLD
+                w_.attach_to_actor(o_, "", keep_, keep_, keep_, False)
+        return o_
 
     P = meta["pois"]
     cays = P["cays"]
     # --- the 13 from Godot ---
-    egg("egg_wreck", -2820, -2920, -1.5, 40, "santa_maria", "Wrack der Santa Maria", 130, 80, roll=14, pitch=-4)
+    at_sea("egg_wreck", -2820, -2920, -1.5, 40, "santa_maria", "Wrack der Santa Maria", 130, 80, roll=14, pitch=-4)
     sk = cays["skull_cay"]
     egg("egg_pirate_camp", sk[0] + 30, sk[1] + 20, H(sk[0] + 30, sk[1] + 20) + 0.05, 125, scale=1.5)
-    egg("egg_galleon", sk[0] + 210, sk[1] + 170, 0.0, 125, "pirates", "Piratenversteck auf Skull Cay", 260, 150, scale=1.3)
-    foam("hull", sk[0] + 210.9, sk[1] + 168.7, 125, 24.5, 7.8)          # stays even with landmarks.WATERLINE: the sea draws no foam at this hull
+    at_sea("egg_galleon", sk[0] + 210, sk[1] + 170, 0.0, 125, "pirates", "Piratenversteck auf Skull Cay", 260, 150, scale=1.3)
     if "egg_camp_fx" in meshes:                             # flame and smoke over the camp fire, seen from far away
         fx_ = egg("egg_camp_fx", sk[0] + 30, sk[1] + 20, H(sk[0] + 30, sk[1] + 20) + 0.05, 125, scale=1.5, collide=False)
         fx_.static_mesh_component.set_cast_shadow(False)
@@ -202,22 +208,20 @@ def build_eggs(ctx, H, place_fn, rp, log):
     lz = min(H(lx + math.cos(math.radians(face + 90)) * d_, ly + math.sin(math.radians(face + 90)) * d_) for d_ in range(-120, 121, 20))
     egg("egg_letters", lx, ly, lz - 2, face, "letters", "SpeedSeat-Schriftzug am Vulkan", 320, 280, scale=1.6)
     egg_keep.append(((lx, ly), (60, 200, face)))
+    fc_, fs_ = math.cos(math.radians(face)), math.sin(math.radians(face))
+    egg_keep.append(((lx - 108 * fc_ + 50 * fs_, ly - 108 * fs_ - 50 * fc_), (52, 145, face)))          # and the trees below, which hid the middle letters from the runway's side
     tc = cays["throne_cay"]
     egg("egg_throne", tc[0], tc[1], H(tc[0], tc[1]) - 0.22, 200, "throne", "Thron der Geschwindigkeit", 110, 100)
     egg_keep.append(((tc[0], tc[1]), (26, 26, 20)))
     tu = cays["turtle_cay"]
-    tu_ = egg("egg_turtle", tu[0] + 170, tu[1], -1.5, 0, "big_shelly", "Big Shelly, die Riesenschildkröte", 140, 80, anim="circle:70:95")          # only the top of the shell looks out
+    tu_ = at_sea("egg_turtle", tu[0] + 170, tu[1], 0.35, 0, "big_shelly", "Big Shelly, die Riesenschildkröte", 140, 80, anim="circle:70:95")          # shell, head and the edge of the flippers above the water
     if tu_:
         tu_.static_mesh_component.set_cast_shadow(False)          # it lay hard and detached on the sea floor: a soft one instead
         landmarks.shade(spawn, tu_, 13.0, 11.0)
     ca = cays["castaway_cay"]
     egg("egg_hello_pilot", ca[0], ca[1], H(ca[0], ca[1]) + 0.05, 0, "castaway", "Gestrandet: HELLO PILOT", 110, 150)
-    egg("egg_bottle", 2500, -900, 0.0, 140, "bottle", "Flaschenpost", 60, 40, anim="bob", collide=False)
-    if not landmarks.WATERLINE:
-        foam("ring", 2500, -900, 140, 2.1, 0.95)
-    egg("egg_duck", -2700, 820, 0.0, 70, "duck", "Die Riesen-Gummiente", 140, 90, anim="bob", scale=3.0)
-    if not landmarks.WATERLINE:
-        foam("hull", -2700.5, 818.6, 70, 15.0, 11.5)
+    at_sea("egg_bottle", 2500, -900, 0.0, 140, "bottle", "Flaschenpost", 60, 40, anim="bob", collide=False)
+    at_sea("egg_duck", -2700, 820, 0.0, 70, "duck", "Die Riesen-Gummiente", 140, 90, anim="bob:0.35", scale=3.0)
     wf = P["waterfall"]["pos"]
     hd = math.radians(P["waterfall"]["heading_deg"])
     rx, ry = wf[0] + math.cos(hd) * 14, wf[1] + math.sin(hd) * 14      # in the spray at the foot
@@ -228,23 +232,16 @@ def build_eggs(ctx, H, place_fn, rp, log):
     lh = P["lighthouse"]["pos"]
     m_marker = egg("egg_bottle", lh[0] + 3, lh[1] + 3, H(lh[0], lh[1]) + 0.2, 0, "lighthouse", "Leuchtturm Punta Este", 110, 110, scale=0.3, collide=False)
     hc = cays["hammock_cay"]
-    # the Electra lies on the sand in 1.3 m of water off Hammock Cay: belly on the ground, cabin roof, wings and tail above the surface
-    ex_, ey_ = hc[0] + 73, hc[1] - 9
-    egg("egg_electra", ex_, ey_, H(ex_, ey_) - 0.1, 60, "electra", "Die verschollene Electra", 130, 80, roll=-9, pitch=-5)
+    # the Electra lies on the sand in 0.9 m of water off Hammock Cay: fuselage, wings and tail above the surface
+    at_sea("egg_electra", hc[0] + 70, hc[1] - 9, -0.80, 60, "electra", "Die verschollene Electra", 130, 80, roll=-9, pitch=-5)
     kx, ky = 1500, 5300
-    egg("egg_kraken_head", kx, ky, 0.0, 20, "kraken", "Der Krake", 240, 130, scale=1.4)          # one eye looks out to sea, the other to the island
-    foam("ring", kx + 1.8, ky + 0.7, 20, 15.5, 14.5)
+    at_sea("egg_kraken_head", kx, ky, 0.0, 20, "kraken", "Der Krake", 240, 130, scale=1.4)          # one eye looks out to sea, the other to the island
     # arms of four poses around the head, one holds a fishing boat: (mesh, angle, distance, yaw, scale)
-    dips = {"a": ((0, 0),), "b": ((0, 0), (12.4, -2.0)), "c": ((0, 0),), "d": ((0, 0), (8.4, 0.0), (14.3, 1.6)), "boat": ((0, 0),)}          # where each pose goes through the surface
-    rk = random.Random(3)
+    cut_ = {"a": 1.3, "b": 1.35, "c": 1.35, "d": 1.4, "boat": 1.45}          # the scale its line of foam was made for
     for k, (n_, a_, r_, w_, s_) in enumerate((("a", 34, 17, 40, 1.35), ("b", 142, 13, 128, 1.4), ("d", 176, 12, 190, 1.4), ("a", 215, 17, 255, 1.2), ("c", 252, 14, 230, 1.35),
                                               ("d", 300, 13, 320, 1.4), ("b", -14, 15, -30, 1.25), ("boat", 62, 23, 20, 1.45))):
-        a, b_ = math.radians(a_), math.radians(w_)
-        ax_, ay_ = kx + math.cos(a) * r_, ky + math.sin(a) * r_
-        egg("egg_tentacle_" + n_, ax_, ay_, -0.6, w_, anim=f"tentacle:{k * 0.8:.1f}", scale=s_)
-        for u_, v_ in dips[n_] if not landmarks.WATERLINE else ():
-            q_ = rk.uniform(3.9, 5.4) * (1.0 if u_ == 0 else 0.62)
-            foam("ring", ax_ + (u_ * math.cos(b_) - v_ * math.sin(b_)) * s_, ay_ + (u_ * math.sin(b_) + v_ * math.cos(b_)) * s_, rk.uniform(0, 360), q_, q_ * rk.uniform(0.75, 1.1))
+        a = math.radians(a_)
+        at_sea("egg_tentacle_" + n_, kx + math.cos(a) * r_, ky + math.sin(a) * r_, -0.6, w_, anim=f"tentacle:{k * 0.8:.1f}", scale=s_, wash=s_ / cut_[n_])
     egg("egg_ufo", vc[0], vc[1], vc[2] + 90, 0, "ufo", "UFO über dem Krater (nur nachts)", 320, 400, anim="spin", night=True, collide=False)
     # --- new in Unreal ---
     sa = P["sea_arch"]["pos"]
@@ -276,10 +273,8 @@ def build_eggs(ctx, H, place_fn, rp, log):
     def ground(name_, kind_, x_, y_, yaw_, l_, w_, o_=2):
         kit.ground_decal(spawn, "Landmark" + name_, landmarks.special(kind_), x_, y_, H(x_, y_), yaw_, l_, w_, 6.0, o_).set_folder_path("Places/EasterEggs")
     ground("Camp", "camp", sk[0] + 30, sk[1] + 20, 125, 30, 30)
-    ground("Castaway", "camp", ca[0] - 7.6, ca[1] - 1.0, 40, 22, 22)              # the castaway's: round his fire and his shelter, and where he builds the raft
-    ground("CastawaySand", "sand", ca[0] - 1, ca[1], 0, 26, 46, 1)
-    ground("ThroneSand", "sand", tc[0], tc[1], 20, 36, 36, 1)
-    ground("CastawayRaft", "camp", ca[0] + 6.5, ca[1] + 11, 200, 13, 13, 3)
+    for i_, (x_, y_, w_) in enumerate(((-1.0, -2.5, -49), (4.5, 7.5, 18), (6.0, -2.0, 84), (-13.5, 1.0, 100))):          # the castaway's ways: hut to raft, to the beach, along his letters
+        ground(f"CastawayPrints{i_}", "prints", ca[0] + x_, ca[1] + y_, w_, 26, 3.0, 2)
     ground("LighthouseGravel", "gravel", lh[0], lh[1], 0, 19, 19, 3)
     ob_ = P["observatory_hill"]["pos"]
     ground("ObservatoryGravel", "gravel", ob_[0] - 11.5, ob_[1] + 11.5, 135, 13, 11, 3)          # in front of the stairs
@@ -300,7 +295,7 @@ def build_eggs(ctx, H, place_fn, rp, log):
             cat = (cx2, cy2)
             break
     if cat:
-        egg("egg_catalina", cat[0], cat[1], H(*cat) - 0.6, 300, "catalina", "Versunkene Catalina in der Lagune", 120, 60, roll=6, collide=False)
+        at_sea("egg_catalina", cat[0], cat[1], -2.2, 300, "catalina", "Versunkene Catalina in der Lagune", 120, 60, roll=6, collide=False)
     hx, hy = rp(-266.6, -139.7)
     egg("egg_f1", hx - 3, hy + 2, meta["runway"]["elevation"] + 0.05, meta["runway"]["heading_deg"] + 90, "f1", "F1-Bolide im Hangar", 70, 40)
     vil = P["village"]["pos"]
@@ -311,6 +306,8 @@ def build_eggs(ctx, H, place_fn, rp, log):
     field_ = kit.ground_decal(spawn, "LandmarkCaneField", landmarks.special("field"), cx_, cy_, H(cx_, cy_) + 1, 22, 330, 104, 18.0, 1)          # ploughed soil: the green letters stand out
     field_.set_folder_path("Places/EasterEggs")
     egg("egg_hammock", hc[0], hc[1], H(hc[0], hc[1]) + 0.1, 30, "hammock", "Nicht stören: Pilot in der Hängematte", 70, 60)
+    meshes["person_sleep"] = unreal.load_asset("/Game/Flight/Kit/Meshes/person_sleep")          # Tools/build_people.py; hips in the lowest point of the net
+    egg("person_sleep", hc[0], hc[1], H(hc[0], hc[1]) + 0.1 + 0.68, 210, collide=False)
     for s_, kind_ in ((-1, "A"), (1, "C")):                 # the two palms it hangs on
         px_, py_ = hc[0] + s_ * 3.1 * math.cos(math.radians(30)), hc[1] + s_ * 3.1 * math.sin(math.radians(30))
         meshes["palm_" + kind_] = unreal.load_asset(f"/Game/Flight/Vegetation/Plants/SM_Palm_{kind_}")
@@ -319,7 +316,7 @@ def build_eggs(ctx, H, place_fn, rp, log):
     # free lines of sight: to the observatory's door, through the race's last ring, over the lighthouse to the sea, up to the cane field
     egg_keep += [((2084, -1884), (14, 7, 315)), ((-1880, 61), (34, 9, 200)), ((2572, 3331), (36, 9, 35)), ((-2524, -640), (75, 75, -68))]
     egg_keep.append(((ca[0], ca[1]), (30, 30, 90)))
-    sh_ = egg("egg_shark", ca[0] - 30, ca[1], -0.3, 0, "shark", "Haifischflosse um Castaway Cay", 230, 60, anim="circle:210:280", collide=False)     # round the whole cay, always over 2 m of water
+    sh_ = at_sea("egg_shark", ca[0] - 30, ca[1], 0.30, 0, "shark", "Haifischflosse um Castaway Cay", 230, 60, anim="circle:210:280", collide=False)     # round the whole cay, always over 2 m of water
     if sh_:
         sh_.static_mesh_component.set_cast_shadow(False)
         landmarks.shade(spawn, sh_, 7.5, 3.4)
@@ -377,8 +374,8 @@ def dress_eggs(H, meta, inst, batches, log, kitc=None):
         n += landmark_sites.lighthouse(spawn, inst, kitc, H, lh_[0], lh_[1])
     n += landmark_sites.ruin(spawn, inst, H, rx_, ry_, 20, H(rx_, ry_) - 1.7)
     if cat:
-        n += landmark_sites.catalina(inst, SITE["meshes"], H, cat[0], cat[1], 300, H(*cat) - 0.6)
-    n += landmark_sites.electra(inst, SITE["meshes"], H, cays["hammock_cay"][0] + 73, cays["hammock_cay"][1] - 9, 60)
+        n += landmark_sites.catalina(inst, SITE["meshes"], H, cat[0], cat[1], 300, -2.2)
+    n += landmark_sites.electra(inst, SITE["meshes"], H, cays["hammock_cay"][0] + 70, cays["hammock_cay"][1] - 9, 60)
     # SPEEDSEAT in the fields: the letters are planted with sugar cane (points inside them: Tools/landmark_cane.json)
     cane, pts = unreal.load_asset("/Game/Flight/Vegetation/Plants/SM_Cane"), os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir()), "Tools", "landmark_cane.json")
     if cane and os.path.exists(pts):
