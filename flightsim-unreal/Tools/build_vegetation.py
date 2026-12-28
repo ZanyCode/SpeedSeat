@@ -369,7 +369,7 @@ class Tree:
                 rad[-1] *= 0.3                           # a branch ends in a point, not sawn off
             pts, sh, soil = [self.P[c] for c in chain], shape if is_trunk else None, None
             if frm is not None and self.par[frm] >= 0 and segs > 8:      # near model: the branch leaves along the one that carries it and bends away, no square joint
-                pts, rad, cols = [pts[0].lerp(self.P[self.par[frm]], 0.55), pts[0].lerp(pts[1], 0.12), *pts[1:]], [rad[0], rad[0], *rad[1:]], [cols[0], *cols]
+                pts, rad, cols = [pts[0].lerp(self.P[self.par[frm]], 0.55), pts[0].lerp(pts[1], 0.12), *pts[1:]], [0.55 * min(rad[0], self.r[frm]), 0.92 * min(rad[0], self.r[frm]), *rad[1:]], [cols[0], *cols]
             if is_trunk and deep:
                 pts, rad, cols = [pts[0] - Vector((0, 0, deep)), *pts], [rad[0] * 1.2, *rad], [cols[0], *cols]
                 soil = [1.0, 0.5] + [0.0] * (len(pts) - 2)
