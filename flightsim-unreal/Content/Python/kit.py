@@ -10,6 +10,7 @@ import hashlib
 import json
 import math
 import os
+import time
 
 import unreal
 
@@ -89,6 +90,17 @@ def cached(name, recipe, make):
         m = B.new_material(full)
     finally:
         B._MAT_TARGET[0] = None
+    if m is None:                                    # another editor saved the same recipe in the meantime: take its file from disk
+        file = os.path.join(B.PROJ, "Content", *full.split("/")[2:]) + ".uasset"
+        for _ in range(20):
+            if os.path.exists(file):
+                unreal.AssetRegistryHelpers.get_asset_registry().scan_files_synchronous([file.replace(os.sep, "/")], True)
+                m = unreal.load_asset(full)
+                if m:
+                    B.log(f"kit: {name} was made by another editor, loaded")
+                    return m
+            time.sleep(1.0)
+        raise RuntimeError(f"kit: {full} can be neither created nor loaded")
     make(m)
     B.finish(m)
     return m
