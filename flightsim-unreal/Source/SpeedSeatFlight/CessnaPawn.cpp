@@ -242,6 +242,7 @@ void ACessnaPawn::BeginPlay()
 	}
 	bAutopilot = FParse::Param(Cmd, TEXT("autopilot"));
 	bJeepCheck = FParse::Param(Cmd, TEXT("jeepcheck"));
+	bToyCheck = FParse::Param(Cmd, TEXT("toycheck"));
 	if (FParse::Param(Cmd, TEXT("demo")) || FParse::Value(Cmd, TEXT("demo="), DemoDuration))
 	{
 		bDemo = true;
@@ -493,10 +494,24 @@ FGroundSample ACessnaPawn::QueryGround(const FVector& WorldNed) const
 			return S;
 		}
 	}
+	float LakeZ = -1e7f;
+	if (bToy)
+	{
+		for (const FWalkLake& L : Lakes)
+		{
+			const double X = (P.X - L.Centre.X) / L.Size.X, Y = (P.Y - L.Centre.Y) / L.Size.Y;
+			if (X * X + Y * Y < 1.0 && P.Z < L.Centre.Z + 500.0) LakeZ = FMath::Max(LakeZ, float(L.Centre.Z));
+		}
+	}
 	float GroundZ = (bHit && !(Hit.GetActor() && Hit.GetActor()->ActorHasTag(TEXT("Ocean")))) ? Hit.ImpactPoint.Z : -1e7f;
 	if (GroundZ < SeaLevel)
 	{
 		GroundZ = SeaLevel;
+		S.bWater = true;
+	}
+	else if (GroundZ < LakeZ)
+	{
+		GroundZ = LakeZ;      // the model plane floats on the crater lake too
 		S.bWater = true;
 	}
 	else if (bHit)
@@ -527,6 +542,7 @@ void ACessnaPawn::SetCraft(ECraft NewCraft, bool bSave)
 {
 	const bool bJet = NewCraft == ECraft::Jet, bToy = NewCraft == ECraft::Toy, bJeep = NewCraft == ECraft::Jeep;
 	ForgetParked();
+	bToyFromFoot = false;
 	if (Model.IsWalker()) CameraMode = CameraBeforeWalk;
 	DamageRig->Repair();   // before hiding: pieces lying around belong to the Cessna
 	Toy->Repair();
@@ -601,8 +617,10 @@ void ACessnaPawn::ResetToRunway()
 		Ned.Z = QueryGround(Ned).GroundDown;
 		Model.ResetOnRunway(Ned, AJeepCourse::StartHeadingDeg);
 	}
+	else if (ToyFromFoot()) { ThrowToy(); return; }
 	else if (Model.IsToy())
 	{
+		FindLakes();
 		FindToyStart();
 		FVector Ned = FreeStart(ToyStart, ToyStartHeading, 0.f, 1.f);
 		if (Ned != ToyStart) Ned.Z = QueryGround(Ned - FVector(0, 0, 0.3)).GroundDown;
@@ -640,14 +658,15 @@ void ACessnaPawn::ResetAirborne(float AltitudeM, float SpeedKt)
 	float StartHeading = RunwayHeadingDeg;
 	if (Model.IsToy())
 	{
-		FindToyStart();
-		Ned = ToyStart - FVector(0, 0, 32.f);      // just above the tree tops
-		StartHeading = ToyStartHeading;
+		FindLakes();
+		if (!bToyFromFoot) FindToyStart();
+		Ned = (bToyFromFoot ? ToyFootNed : ToyStart) - FVector(0, 0, 32.f);      // just above the tree tops
+		StartHeading = bToyFromFoot ? ToyFootHeading : ToyStartHeading;
 	}
 	Ned = FreeStart(Ned, StartHeading, 0.f, Model.IsToy() ? 2.f : 40.f);
 	bFreshStart = false;
 	Model.ResetAirborne(Ned, StartHeading, SpeedKt * 0.5144f);
-	DamageRig->Repair();
+	if (!Parked) DamageRig->Repair();
 	Toy->Repair();
 	Model.Controls = FFlightControls();
 	Model.Controls.Throttle = 0.62f;      // level at 104 kt with this trim
@@ -727,7 +746,12 @@ void ACessnaPawn::ApplyActions(float Dt)
 	if (Input.WasPressed("parking_brake")) Model.Controls.bParkingBrake = !Model.Controls.bParkingBrake;
 	if (Input.WasPressed("toggle_hud")) bHudVisible = !bHudVisible;
 	if (Input.WasPressed("reset")) ResetToRunway();
-	if (Input.WasPressed("use")) { if (Model.IsWalker()) GetIn(); else GetOut(); }
+	if (Input.WasPressed("use")) 
+	{
+		if (!Model.IsWalker()) GetOut();
+		else if (CanGetIn()) GetIn();
+		else LaunchToy();
+	}
 	if (Input.WasPressed("camera_next") && !Model.IsWalker())
 	{
 		NextCamera();
@@ -1030,6 +1054,7 @@ void ACessnaPawn::Tick(float DeltaSeconds)
 		}
 		ApplyActions(Dt);
 	}
+	if (bToyCheck) UpdateToyCheck(Dt);
 	NoticeLeft = FMath::Max(NoticeLeft - Dt, 0.f);
 	UpdateGrass(Pc);
 
@@ -1062,7 +1087,7 @@ void ACessnaPawn::Tick(float DeltaSeconds)
 		else if (Model.IsToy())
 		{
 			Obstacles.GatherSmall(GetWorld(), this, Model.PosNed, 1.5f + float(Model.VelBody.Size()) * Dt);
-			Model.bObstaclesNear = Obstacles.AnySmallNear();
+			Model.bObstaclesNear = Obstacles.AnySmallNear() || Parked.IsValid();
 		}
 		else
 		{

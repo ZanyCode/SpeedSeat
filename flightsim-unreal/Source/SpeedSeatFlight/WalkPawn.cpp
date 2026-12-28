@@ -12,6 +12,8 @@
 #include "Components/PointLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
+#include "Misc/Paths.h"
+#include "UnrealClient.h"
 #include "GameFramework/PlayerController.h"
 
 namespace
@@ -81,19 +83,22 @@ FGroundSample ACessnaPawn::QueryWalkGround(const FVector& WorldNed) const
 	return S;
 }
 
+void ACessnaPawn::FindLakes()
+{
+	if (Lakes.Num() > 0) return;
+	// the crater lake and the pools of the waterfall lie above the sea
+	for (const TWeakObjectPtr<AActor>& O : Oceans)
+	{
+		if (!O.IsValid()) continue;
+		FVector Centre, Size;
+		O->GetActorBounds(false, Centre, Size);
+		if (Centre.Z > SeaLevel + 50.f && Size.X > 1.0 && Size.Y > 1.0) Lakes.Add({ FVector(Centre.X, Centre.Y, Centre.Z + Size.Z), Size });
+	}
+}
+
 void ACessnaPawn::ResetWalk()
 {
-	if (Lakes.Num() == 0)
-	{
-		// the crater lake and the pools of the waterfall lie above the sea
-		for (const TWeakObjectPtr<AActor>& O : Oceans)
-		{
-			if (!O.IsValid()) continue;
-			FVector Centre, Size;
-			O->GetActorBounds(false, Centre, Size);
-			if (Centre.Z > SeaLevel + 50.f && Size.X > 1.0 && Size.Y > 1.0) Lakes.Add({ FVector(Centre.X, Centre.Y, Centre.Z + Size.Z), Size });
-		}
-	}
+	FindLakes();
 	// a free, level place on the plaza; if the village is not there (any more), the start of the runway
 	FVector Start = UeToNed(RunwayStartUe);
 	float Heading = RunwayHeadingDeg;
@@ -183,7 +188,7 @@ void ACessnaPawn::DriveWalk(float Dt)
 bool ACessnaPawn::HitBall(const FVector& P, const FVector& V, float R, FObstacleHit& Hit) const
 {
 	if (Obstacles.QueryBall(P, V, R, Hit, Model.IsWalker() ? ThinWood : 0.f)) return true;
-	if (!Model.IsWalker() || !Parked || FMath::Abs(P.Z - Parked->PosNed.Z) > 1.6) return false;
+	if (!(Model.IsWalker() || Model.IsToy()) || !Parked || FMath::Abs(P.Z - Parked->PosNed.Z) > 1.6) return false;
 	// the parked vehicle belongs to this pawn, the traces do not see it
 	const FVector D = FromHull(*Parked, P);
 	const float L = float(D.Size()), Touch = HullOf(Parked->Craft).R + R;
@@ -209,12 +214,14 @@ bool ACessnaPawn::CanGetIn() const
 
 bool ACessnaPawn::CanGetOut() const
 {
-	return !Model.IsWalker() && !Model.IsToy() && !bAutopilot && !bDemo && !bTour && !bJeepCheck && Model.VelBody.Size() < 1.5 && AltitudeAglM < 2.f;
+	if (Model.IsToy()) return !bAutopilot && !bDemo && !bTour && Model.VelBody.Size() < 1.5 && (Model.bOnGround || Model.WreckTime > 0.f);      // also on a roof or as a wreck in a tree
+	return !Model.IsWalker() && !bAutopilot && !bDemo && !bTour && !bJeepCheck && Model.VelBody.Size() < 1.5 && AltitudeAglM < 2.f;
 }
 
 void ACessnaPawn::GetOut()
 {
 	if (!CanGetOut()) return;
+	if (Model.IsToy()) { LeaveToy(); return; }
 	float Roll, Pitch, Heading;
 	Model.GetEulerDeg(Roll, Pitch, Heading);
 	const FQuat Yaw(FVector(0, 0, 1), FMath::DegreesToRadians(Heading));
@@ -273,6 +280,160 @@ void ACessnaPawn::GetIn()
 	SyncTransform();
 	// the rig came back by itself: no motion blur across the island
 	Rig->SetRelativeTransform(ParkedRest, false, nullptr, ETeleportType::TeleportPhysics);
+}
+
+void ACessnaPawn::LaunchToy()
+{
+	if (!Model.IsWalker()) return;
+	ToyFootNed = Model.PosNed;
+	ToyFootHeading = Model.Walk.HeadingDeg;
+	bToyFromFoot = true;
+	CameraMode = ToyCamera;      // CameraBeforeWalk still belongs to the parked vehicle, which stays where it is
+	Model.SetCraft(ECraft::Toy);
+	Model.bSwimming = false;
+	Toy->SetShown(true);
+	ApplyCraftModes();
+	ThrowToy();
+}
+
+void ACessnaPawn::ThrowToy()
+{
+	FindLakes();
+	Toy->Repair();
+	LookYaw = LookPitch = 0.f;
+	Shifter.Reset();
+	// out of the hand in front of the shoulder; a swimmer holds it above the water
+	constexpr float Hand = 1.5f, Room = 8.f, Step = 0.3f;
+	const FGroundSample Here = QueryGround(ToyFootNed);
+	FVector From = ToyFootNed - FVector(0, 0, Hand - FWalkModel::BodyCentre);
+	From.Z = FMath::Min(From.Z, double(Here.GroundDown) - 1.2);
+	// where the person looks, else the nearest direction with room for the first second
+	Obstacles.GatherSmall(GetWorld(), this, From, Room + 1.f);
+	auto IsClear = [&](float Heading)
+	{
+		const FVector Dir = FQuat(FVector(0, 0, 1), FMath::DegreesToRadians(Heading)).RotateVector(FVector(1, 0, 0));
+		for (float D = 0.f; D <= Room; D += Step)
+		{
+			FObstacleHit Hit;
+			const FVector P = From + Dir * D;
+			if (HitBall(P, Dir, 0.3f, Hit) || QueryGround(P).GroundDown < P.Z + 0.4) return false;
+		}
+		return true;
+	};
+	bool bThrown = false;
+	float Heading = ToyFootHeading;
+	for (int32 k = 0; k < 12 && !bThrown; ++k)
+	{
+		Heading = ToyFootHeading + 30.f * ((k + 1) / 2) * (k % 2 ? 1.f : -1.f);
+		bThrown = IsClear(Heading);
+	}
+	Input.ResetForRespawn();
+	if (bThrown)
+	{
+		Model.ThrowToy(From, Heading);
+		Input.SetKeyThrottle(FPlayerModel::ToyThrowThrottle);
+	}
+	else
+	{
+		// no room anywhere: it stands at the feet
+		Heading = ToyFootHeading;
+		Model.ResetOnRunway(FVector(ToyFootNed.X, ToyFootNed.Y, Here.GroundDown), Heading);
+		Model.Controls = FFlightControls();
+	}
+	bFreshStart = false;
+	CrashTimer = 0.f;
+	bChaseInit = false;
+	PrevVelWorld = Model.VelWorld();
+	SyncTransform();
+	UE_LOG(LogTemp, Display, TEXT("Model plane: from the person at %s m, heading %.0f, %s"), *ToyFootNed.ToCompactString(), Heading, bThrown ? TEXT("thrown") : TEXT("on the ground"));
+}
+
+void ACessnaPawn::LeaveToy()
+{
+	if (!Model.IsToy()) return;
+	float Roll, Pitch, Heading;
+	Model.GetEulerDeg(Roll, Pitch, Heading);
+	const FVector At = Model.PosNed;
+	// next to it if a person does not fit there (under a bush, against a wall)
+	FVector Feet = At;
+	Feet.Z = QueryWalkGround(At - FVector(0, 0, 0.5)).GroundDown;
+	Obstacles.GatherSmall(GetWorld(), this, Feet, 6.f);
+	bool bFound = false;
+	for (int32 k = 0; k < 25 && !bFound; ++k)
+	{
+		const float A = 2.f * PI * k / 8.f, D = 0.7f * ((k + 7) / 8);
+		FVector P = At + FVector(FMath::Cos(A), FMath::Sin(A), 0) * D;
+		const FGroundSample G = QueryWalkGround(P - FVector(0, 0, 0.5));
+		P.Z = G.bWater ? FMath::Min(G.GroundDown, G.WaterDown + 1.4f) : G.GroundDown;
+		if (k == 0) Feet = P;
+		else if (FMath::Abs(P.Z - Feet.Z) > 1.5) continue;      // not over an edge
+		FObstacleHit Hit;
+		if (Obstacles.QueryBall(P - FVector(0, 0, 1.0), FVector(0, 0, 0), 0.35f, Hit, ThinWood)) continue;
+		Feet = P;
+		bFound = true;
+	}
+	ToyCamera = CameraMode;
+	CameraMode = EFlightCamera::Cockpit;
+	Toy->Repair();
+	Toy->SetShown(false);
+	bToyFromFoot = false;
+	Model.SetCraft(ECraft::Walker);
+	ApplyCraftModes();
+	LookYaw = LookPitch = 0.f;
+	Model.ResetOnRunway(Feet, Heading);
+	Model.Controls = FFlightControls();
+	Input.ResetForRespawn();
+	SyncTransform();
+	UE_LOG(LogTemp, Display, TEXT("On foot: from the model plane at %s m"), *At.ToCompactString());
+}
+
+/** -aircraft=zufuss -toycheck: throws the model plane at different places, lands it and goes on from there; logged, with pictures, then it quits. */
+void ACessnaPawn::UpdateToyCheck(float Dt)
+{
+	const float Before = CheckTime;
+	CheckTime += Dt;
+	auto At = [&](float T) { return Before < T && CheckTime >= T; };
+	auto Picture = [](const TCHAR* What, int32 Step)
+	{
+		FScreenshotRequest::RequestScreenshot(FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("Screenshots"), FString::Printf(TEXT("toycheck_%d_%s.png"), Step, What)), true, false);
+	};
+	static const TCHAR* const Names[] = { TEXT("village"), TEXT("wood"), TEXT("sea"), TEXT("lake"), TEXT("mountain") };
+	if (CheckStep < 0)
+	{
+		if (CheckTime < 6.f) return;
+		FindLakes();
+		FindToyStart();
+		CheckStep = 0;
+		CheckTime = 0.f;
+		return;
+	}
+	if (At(0.1f) && CheckStep > 0)
+	{
+		FVector P = CheckStep == 1 ? ToyStart : CheckStep == 2 ? FVector(-4000.0, 1800.0, 0.0) : CheckStep == 3 && Lakes.Num() > 0 ? UeToNed(Lakes[0].Centre) : FVector(1500.0, 300.0, 0.0);
+		P.Z = CheckStep == 1 ? P.Z - 1.0 : CheckStep == 3 ? P.Z - 1.0 : -1500.0;
+		const FGroundSample G = QueryWalkGround(P);
+		P.Z = G.bWater ? FMath::Min(G.GroundDown, G.WaterDown + 1.4f) : G.GroundDown;
+		Model.ResetOnRunway(P, 40.f);
+		SyncTransform();
+	}
+	if (At(2.5f)) Picture(TEXT("before"), CheckStep);
+	if (At(3.f)) { ToyFootNed = Model.PosNed; LaunchToy(); }
+	if (At(5.f))
+	{
+		Picture(TEXT("flying"), CheckStep);
+		UE_LOG(LogTemp, Display, TEXT("ToyCheck %s: 2 s after the start %.1f m away, %.1f m above ground, %.1f m/s, model plane %d, wreck %d"), Names[CheckStep], FVector::Dist(Model.PosNed, ToyFootNed), AltitudeAglM, Model.VelBody.Size(), IsToy(), Model.IsWreck());
+	}
+	if (CheckTime > 6.f && Model.IsToy()) { Input.SetKeyThrottle(0.f); if (CanGetOut()) { CheckLanded = Model.PosNed; GetOut(); CheckTime = 40.f; return; } }
+	if (At(39.f)) { UE_LOG(LogTemp, Display, TEXT("ToyCheck %s: not landed, out in the air"), Names[CheckStep]); CheckLanded = Model.PosNed; LeaveToy(); }
+	if (At(42.f))
+	{
+		Picture(TEXT("after"), CheckStep);
+		UE_LOG(LogTemp, Display, TEXT("ToyCheck %s: on foot %d, %.1f m from the model plane, %.1f m from the start, swimming %d, parked %d"), Names[CheckStep], IsWalker(), FVector::Dist2D(Model.PosNed, CheckLanded), FVector::Dist2D(Model.PosNed, ToyFootNed), Model.bSwimming, Parked.IsValid());
+		CheckTime = 0.f;
+		if (++CheckStep < int32(UE_ARRAY_COUNT(Names))) return;
+		if (APlayerController* Pc = Cast<APlayerController>(GetController())) Pc->ConsoleCommand(TEXT("quit"));
+		bToyCheck = false;
+	}
 }
 
 void ACessnaPawn::ForgetParked()

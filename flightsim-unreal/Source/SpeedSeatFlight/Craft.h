@@ -29,7 +29,7 @@ inline const TArray<FCraftInfo>& CraftList()
 		{ ECraft::Jet, TEXT("eurofighter"), TEXT("Eurofighter"), TEXT("Sehr schnell, mit Nachbrenner"),
 			TEXT("Auf der Piste starten"), TEXT("In der Luft starten (600 m)"), TEXT("Neustart auf der Piste") },
 		{ ECraft::Toy, TEXT("modellflugzeug"), TEXT("Modellflugzeug"), TEXT("Nur 30 cm groß: zwischen den Bäumen durch, aber zerbrechlich"),
-			TEXT("Am Waldrand starten"), TEXT("Über den Baumkronen starten"), TEXT("Neustart am Waldrand") },
+			TEXT("Am Waldrand starten"), TEXT("Über den Baumkronen starten"), TEXT("Neustart am Startplatz") },
 		{ ECraft::Jeep, TEXT("jeep"), TEXT("Jeep"), TEXT("Gelände-Parcours mit Rampen und Steilkurven, danach über die ganze Insel"),
 			TEXT("Am Parcours starten"), nullptr, TEXT("Zurück zum Start des Parcours") },
 		{ ECraft::Walker, TEXT("zufuss"), TEXT("Zu Fuß"), TEXT("Laufen, rennen, springen und schwimmen, mit Maus und Tastatur"),

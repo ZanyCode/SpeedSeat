@@ -97,7 +97,7 @@ void ACessnaPawn::LoadPerson()
 void ACessnaPawn::ShowRemoteCraft(const FNetState& S)
 {
 	const ECraft Craft = ECraft(S.Craft);
-	const bool bParked = Craft == ECraft::Walker && S.Has(FNetState::HasParked) && ECraft(S.ParkedCraft) != ECraft::Toy && ECraft(S.ParkedCraft) != ECraft::Walker;
+	const bool bParked = (Craft == ECraft::Walker || Craft == ECraft::Toy) && S.Has(FNetState::HasParked) && ECraft(S.ParkedCraft) != ECraft::Toy && ECraft(S.ParkedCraft) != ECraft::Walker;
 	const FVector ParkedPos(S.ParkedPos[0], S.ParkedPos[1], S.ParkedPos[2]);
 	const bool bSameParked = bParked == Parked.IsValid() && (!bParked || (Parked->Craft == ECraft(S.ParkedCraft) && FVector::DistSquared(Parked->PosNed, ParkedPos) < 1.0));
 	if (bRemoteShown && Craft == Model.Craft && bSameParked) return;
@@ -126,7 +126,8 @@ void ACessnaPawn::ShowRemoteCraft(const FNetState& S)
 		USceneComponent* Rig = RigOf(Model.Craft);
 		ParkedRest = Rig->GetRelativeTransform();
 		Rig->DetachFromComponent(FDetachmentTransformRules::KeepWorldTransform);
-		Model.SetCraft(ECraft::Walker);
+		Model.SetCraft(Craft);      // on foot, or with the model plane thrown from there
+		Toy->SetShown(Craft == ECraft::Toy);
 	}
 	CameraMode = EFlightCamera::Chase;
 
