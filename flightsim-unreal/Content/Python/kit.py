@@ -22,7 +22,7 @@ HOME = "/Game/Flight/Kit"
 DEST = "/Game/Flight/Kit/Meshes"
 # distances in metres at which the two reduced models take over: (small things, houses)
 DIST = {"small": (22.0, 70.0), "house": (55.0, 170.0), "large": (90.0, 260.0)}
-SMALL = {"chicken", "crate_stack", "bench", "bin_barrel", "kerb", "cones", "runway_light", "fence_garden", "fence_picket", "wall_garden", "wall_5", "fence_yard", "laundry_line", "boat_dinghy", "water_tank", "tree_ring", "well"}
+SMALL = {"chicken", "scooter", "vendor", "crate_stack", "bench", "bin_barrel", "kerb", "cones", "runway_light", "fence_garden", "fence_picket", "wall_garden", "wall_5", "fence_yard", "laundry_line", "boat_dinghy", "water_tank", "tree_ring", "well"}
 LARGE = {"hangar", "hotel", "church", "tower", "terminal", "distillery", "school", "warehouse", "hangar_small", "boat_yacht", "windsock"}
 
 
@@ -259,32 +259,59 @@ def _join(m, e, y):
 GLASS = """
 float h = 1.0 - P.y;                                                                // height in the pane
 if (U1.x > 2.5) { E = 0; return lerp(float3(0.014, 0.017, 0.018), float3(0.10, 0.135, 0.16), saturate(h * h * 0.9 + 0.25 * P.x * (1.0 - P.x))); }      // panes of a car: the sky in them
-float r = frac(U1.x * 7.13 + PR * 5.7), shop = U1.x > 1.5 ? 1.0 : 0.0;
+float r = frac(U1.x * 7.13 + PR * 5.7), shop = U1.x > 1.5 && U1.x < 2.1 ? 1.0 : 0.0; bool plain = U1.x > 2.1;      // plain: hall, tower, office - no curtains, no goods
 float q = frac(r * 13.7);
 float w = 0.16 + 0.22 * frac(r * 29.3);                                             // curtains drawn to the sides
 float side = min(P.x, 1.0 - P.x);
 float cur = (1.0 - shop) * step(0.15, r) * smoothstep(w + 0.01, w - 0.01, side + 0.02 * sin(h * 5.0));
-cur = max(cur, (1.0 - shop) * step(0.80, r));                                        // a few closed
+cur = plain ? 0.0 : max(cur, (1.0 - shop) * step(0.80, r));                                        // a few closed
 float fold = 0.72 + 0.28 * sin(P.x * 75.0 + r * 20.0);
 float3 cloth = lerp(float3(0.42, 0.38, 0.30), lerp(float3(0.30, 0.12, 0.09), float3(0.12, 0.22, 0.26), step(0.5, q)), step(0.45, q));
-float3 wallc = r < 0.33 ? float3(0.12, 0.10, 0.06) : (r < 0.66 ? float3(0.06, 0.10, 0.10) : float3(0.12, 0.07, 0.05));
-float2 rt = float2(-N.y, N.x); float nv = max(dot(N, V), 0.12);
-float2 rp = float2(P.x + (r - 0.5) * 0.6 - clamp(dot(V.xy, rt) / nv, -2.0, 2.0) * 0.22, h - clamp(V.z / nv, -1.0, 1.0) * 0.15);                                        // the room behind: back wall, a picture or shelf, a doorway
-float3 room = wallc * lerp(0.35, 1.15, saturate(h * 0.9)) * (0.6 + 0.4 * smoothstep(0.0, 0.5, side));
-room = lerp(room, wallc.bgr * 1.3, 0.8 * step(abs(rp.x - 0.38), 0.12) * step(abs(rp.y - 0.62), 0.11));
-room = lerp(room, float3(0.012, 0.010, 0.008), step(abs(rp.x - 0.78), 0.12) * step(rp.y, 0.74));
-room *= lerp(1.0, 0.45, shop);
+float3 wallc = r < 0.33 ? float3(0.60, 0.50, 0.32) : (r < 0.66 ? float3(0.34, 0.50, 0.48) : float3(0.62, 0.42, 0.34));
+// the room behind the pane: a ray through floor, ceiling, walls, with a piece of furniture on the way
+float2 sz = shop > 0.5 ? float2(2.6, 1.9) : float2(1.0, 1.3);
+float3 ro = float3(P.x * sz.x, h * sz.y, 0.0), rd = float3(-dot(V.xy, float2(N.y, -N.x)), -V.z, max(dot(N, V), 0.06));
+float2 rx = float2(-0.5 - 1.1 * r, sz.x + 0.4 + 1.3 * q); float fl = lerp(-1.0, -0.6, shop), ce = sz.y + 0.5, dp = 2.3 + 1.2 * frac(r * 91.7);
+float3 wall_ = float3((rd.x > 0.0 ? rx.y : rx.x) - ro.x, (rd.y > 0.0 ? ce : fl) - ro.y, dp) / (rd + 1.3e-5);
+float th = min(wall_.x, min(wall_.y, wall_.z));
+float tf = (dp - lerp(0.75, 1.1, shop)) / rd.z;                                      // front of a counter, a sofa, a table
+float3 pf = ro + rd * tf; float fu = pf.y - fl, fw_ = pf.x - lerp(rx.x, rx.y, 0.25 + 0.4 * q);
+bool furn = !plain && tf < th && fu < lerp(0.75 + 0.3 * step(0.5, frac(r * 17.0)), 0.95, shop) && abs(fw_) < lerp(0.75, 1.5, shop);
+float3 ph = furn ? pf : ro + rd * th; float up_ = ph.y - fl;
+float3 room = wallc;
+if (furn) room = shop > 0.5 ? lerp(float3(0.10, 0.27, 0.25), float3(0.34, 0.22, 0.12), step(0.88, fu)) * (0.8 + 0.2 * step(0.06, frac(fw_ * 5.0))) : lerp(float3(0.30, 0.15, 0.09), float3(0.16, 0.24, 0.28), step(0.5, q)) * (0.65 + 0.5 * step(0.42, fu));
+else if (th == wall_.y) room = rd.y > 0.0 ? float3(0.58, 0.55, 0.48) : float3(0.27, 0.17, 0.10) * (0.8 + 0.3 * step(0.08, frac(ph.x * 6.0)));
+else {
+  float2 wp = th == wall_.z ? float2(ph.x - rx.x, up_) : float2(ph.z + 0.3, up_);
+  if (shop > 0.5) {                                                                  // shelves with tins and packets
+    float row = floor(wp.y / 0.42), it = floor(wp.x / 0.13 + frac(row * 0.37)); float2 g = frac(float2(it, row) * float2(0.61803, 0.7548) + frac(it * 0.0713 + row * 0.31) * 7.0 + r);
+    float ih = 0.16 + 0.17 * frac(g.x * 3.7 + g.y), iy = wp.y - row * 0.42;
+    float3 ic = g.x < 0.25 ? float3(0.55, 0.08, 0.05) : (g.x < 0.45 ? float3(0.62, 0.45, 0.08) : (g.x < 0.62 ? float3(0.09, 0.28, 0.13) : (g.x < 0.8 ? float3(0.08, 0.20, 0.42) : float3(0.62, 0.58, 0.48))));
+    room = wp.y > 2.15 ? wallc : lerp(float3(0.10, 0.075, 0.05), lerp(ic, float3(0.66, 0.63, 0.56), step(abs(iy - ih * 0.55), 0.035)), step(iy, ih) * step(0.10, frac(wp.x / 0.13 + frac(row * 0.37))) * step(0.12, g.y));
+    room = iy > 0.385 && wp.y < 2.15 ? float3(0.36, 0.25, 0.15) : room;
+  } else if (!plain) {
+    room = wp.y < 0.85 ? wallc * float3(0.62, 0.70, 0.72) : wallc;
+    float2 pi_ = abs(wp - float2(0.95 + q, 1.55)) - float2(0.24, 0.18);               // a picture in its frame
+    room = max(pi_.x, pi_.y) < 0.0 ? (max(pi_.x, pi_.y) > -0.03 ? float3(0.20, 0.12, 0.06) : lerp(float3(0.12, 0.30, 0.36), float3(0.55, 0.45, 0.28), step(wp.y, 1.50))) : room;
+    float2 do_ = float2(abs(wp.x - 2.15 - 0.4 * q), wp.y);                            // a door, half of them open onto a dim passage
+    room = do_.x < 0.50 && do_.y < 2.08 ? (do_.x > 0.42 || do_.y > 2.0 ? float3(0.56, 0.52, 0.42) : (frac(r * 53.0) < 0.5 ? float3(0.10, 0.075, 0.05) : float3(0.24, 0.15, 0.08) * (0.8 + 0.3 * step(0.05, abs(do_.y - 1.0))))) : room;
+  }
+}
+room *= lerp(1.0, 0.42, saturate(ph.z / 3.6)) * (0.62 + 0.38 * smoothstep(0.0, 0.35, min(up_, min(ph.x - rx.x, rx.y - ph.x))));      // light comes from the window, corners are dim
 float lit = shop > 0.5 ? step(0.25, frac(PR * 3.3)) : step(0.16, frac(r * 3.1));
 float3 warm = q < 0.62 ? float3(30.0, 16.0, 5.5) : (q < 0.88 ? float3(20.0, 8.0, 1.8) : float3(13.0, 12.0, 8.5));      // bulbs, dim lamps, a few neon tubes
-E = Lamps * lit * warm * (0.40 + 1.05 * frac(r * 51.7) * frac(r * 51.7)) * (0.45 + 0.55 * h) * (0.55 + 3.0 * dot(room, 1.0)) * lerp(1.0, 0.35 * fold, cur) * lerp(1.0, 0.6, shop);
-float3 c = lerp(room, cloth * fold * 0.75, cur);
+float shut_ = max(cur, 0.0);
+E = Lamps * lit * warm * (0.40 + 1.05 * frac(r * 51.7) * frac(r * 51.7)) * lerp(0.55 + 0.45 * h, 1.0, shop) * lerp(0.25 + 1.9 * room, 0.35 * fold * (0.6 + 1.2 * cloth), shut_) * lerp(1.0, 0.6, shop);
+float fres = 0.10 + 0.84 * pow(1.0 - saturate(dot(N, V)), 3.0);
+E += (1.0 - saturate(Lamps)) * room * 0.34 * (1.0 - shut_) * (1.0 - fres);          // by day: what falls in through the windows
+float3 c = lerp(room * 0.10, cloth * fold * 0.75, cur);
 float cl = 0.5 + 0.5 * sin(P.x * 3.1 + h * 5.3 + r * 40.0 + 1.3 * sin(h * 7.0 + r * 9.0));      // sky and clouds in the glass, more towards the top
 float3 rv = reflect(-V, N);                                                          // what stands across the street: ground, a line of trees and roofs, sky
 float tl = 0.16 + 0.10 * sin(rv.x * 7.0 + rv.y * 9.0 + r * 3.0) + 0.05 * sin(rv.x * 23.0 - rv.y * 17.0);
 float3 mir = lerp(float3(0.42, 0.47, 0.52), float3(0.13, 0.23, 0.38), saturate(rv.z * 1.7));
 mir = lerp(float3(0.030, 0.042, 0.022), mir, smoothstep(tl - 0.02, tl + 0.02, rv.z));
 mir = lerp(float3(0.20, 0.165, 0.12), mir, smoothstep(-0.03, 0.01, rv.z));
-c = lerp(c, mir, 0.14 + 0.80 * pow(1.0 - saturate(dot(N, V)), 3.0));
+c = lerp(c, mir, fres);
 return c + 0.5 * lerp(float3(0.050, 0.072, 0.100), float3(0.135, 0.145, 0.155), smoothstep(0.35, 0.75, cl)) * (0.24 + 0.72 * h) * smoothstep(0.15, 0.55, h + 0.35 * P.x);
 """
 
@@ -297,10 +324,10 @@ def glass_material():
         B.out(m, c, MP.MP_BASE_COLOR, "return")
         B.out(m, c, MP.MP_EMISSIVE_COLOR, "E")
         B.out(m, B.const(m, 0.09), MP.MP_ROUGHNESS)
-    return cached("M_KitGlass", (GLASS, 3), make)
+    return cached("M_KitGlass", (GLASS, 4), make)
 
 
-def street_glow(k, col, strength):
+def street_glow(k, col, strength, near=6.0, grow=0.0019):
     """glow of a street lamp while the lamps are on: small, about 1.5 pixels at least"""
     def make(m):
         m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_ADDITIVE)
@@ -311,9 +338,9 @@ def street_glow(k, col, strength):
 return pow(f, 20.0) + pow(f, 3.0) * 0.03;""", {"N": nrm, "C": cam, "P": wp}, "FLOAT1", x=-600, y=0)
         em = B.op(m, unreal.MaterialExpressionMultiply, B.const(m, tuple(c * strength for c in col), -600, -100), B.night_param(m, -600, 120, "Lamps"), -400, 50)
         B.out(m, B.op(m, unreal.MaterialExpressionMultiply, em, g, -200, 0), MP.MP_EMISSIVE_COLOR)
-        push = B.hlsl(m, "return N * (6.0 + 0.0019 * length(LWCToFloat(C) - LWCToFloat(P)));", {"N": nrm, "C": cam, "P": wp}, x=-600, y=400)
+        push = B.hlsl(m, f"return N * ({near} + {grow} * length(LWCToFloat(C) - LWCToFloat(P)));", {"N": nrm, "C": cam, "P": wp}, x=-600, y=400)
         B.out(m, push, MP.MP_WORLD_POSITION_OFFSET)
-    return cached(f"M_StreetGlow{k}", (k, col, strength, 1), make)
+    return cached(f"M_StreetGlow{k}", (k, col, strength, 1) if (near, grow) == (6.0, 0.0019) else (k, col, strength, near, grow, 1), make)
 
 
 # ------------------------------------------------------------------ ground ---
@@ -404,7 +431,7 @@ float4 fh = frac(sin(float4(dot(fi, float2(127.1, 311.7)), dot(fi, float2(269.5,
 float2 fd; sincos(fh.x * 6.283, fd.y, fd.x);
 float2 fq = (frac(fc) - 0.35 - 0.3 * fh.yz) * 0.62; fq = float2(dot(fq, fd), dot(fq, float2(-fd.y, fd.x)));
 float fe = length(fq / float2(0.125, 0.043 - 0.012 * cos(fq.x * 24.0 + 0.8))), ffar = saturate(1.6 - pw * 40.0);
-foot = step(0.45, fh.w) * ffar * (smoothstep(1.0, 0.75, fe) - 0.55 * smoothstep(1.35, 1.1, fe) * smoothstep(0.85, 1.0, fe)) * smoothstep(0.62, 0.40, stony);
+foot = 0.7 * step(0.68, fh.w) * ffar * (smoothstep(1.0, 0.75, fe) - 0.55 * smoothstep(1.35, 1.1, fe) * smoothstep(0.85, 1.0, fe)) * smoothstep(0.62, 0.40, stony);
 }
 s *= 1.0 - 0.17 * foot;
 float2 pq = p.xy - Plaza.xy;                                                        // the plaza: old stone slabs in rings, sand in the joints and at the rim
@@ -482,9 +509,9 @@ float3 a = Ca.rgb / (1.0 + dot(Ca.rgb, 1.0) * 1.6) * (1.22 + 0.16 * Na.r);      
 float2 mr = float2(dot(p.xy, FDir), dot(p.xy, float2(-FDir.y, FDir.x))) / 7.5, mi = floor(mr);       // pieces dug up and closed again
 float4 mh = frac(sin(float4(dot(mi, float2(127.1, 311.7)), dot(mi, float2(269.5, 183.3)), dot(mi, float2(419.2, 371.9)), dot(mi, float2(77.7, 157.3)))) * 43758.547);
 float2 mq = abs((frac(mr) - 0.35 - 0.3 * mh.xy) * 7.5) - float2(0.5 + 1.5 * mh.z, 0.35 + 0.6 * frac(mh.z * 7.3));
-float md = max(mq.x, mq.y) + (Nb.r - 0.5) * 0.45 + (Na.r - 0.5) * 0.5, mend = step(0.56, mh.w);
-a = lerp(a, a * (mh.x > 0.40 ? 0.86 : 1.10) * (0.92 + 0.16 * Nk.r), mend * smoothstep(0.22, -0.22, md) * 0.8);
-a = lerp(a, float3(0.018, 0.017, 0.016), mend * smoothstep(0.030, 0.008, abs(md)) * 0.12 * smoothstep(0.35, 0.6, Nk.r));
+float md = max(mq.x, mq.y) + (Nb.r - 0.5) * 0.10 + (Nk.r - 0.5) * 0.06, mend = step(0.45, mh.w);
+a = lerp(a, a * (mh.x > 0.40 ? 0.62 : 1.22) * (0.80 + 0.40 * Nk.r) * (0.85 + 0.30 * Na.r), mend * smoothstep(0.02 + pw * 0.4, -0.02 - pw * 0.4, md) * 0.9);
+a = lerp(a, float3(0.018, 0.017, 0.016), mend * smoothstep(0.045 + pw * 0.5, 0.012, abs(md)) * 0.70 * saturate(0.06 / max(pw, 0.001)) * smoothstep(0.15, 0.55, Nk.r));
 float2 om = mr * 1.7 + 0.3, oi = floor(om), ow = (frac(om) - 0.5) * 4.4; float oh = frac(sin(dot(oi, float2(127.1, 311.7))) * 43758.547), oil = smoothstep(0.75, 0.10, length(ow) + (Nb.r - 0.5) * 0.9) * smoothstep(2.1, 1.5, max(abs(ow.x), abs(ow.y))) * step(0.6, oh);
 a = lerp(a, float3(0.020, 0.018, 0.016), oil * 0.65);
 }
@@ -496,7 +523,7 @@ a = lerp(a, float3(0.020, 0.018, 0.016), oil * 0.65);
   float crack = step(0.22, ch.w) * Cr.Tree(cp, co, cg, 2.6, 0.009, cj, ch.x) * lerp(0.45, 1.0, smoothstep(0.30, 0.55, Nk.r));
   a = lerp(a, a * 0.28, crack * 0.85);
 }
-a = lerp(a, a * 0.62, smoothstep(0.42, 0.08, abs(dA - 0.95 - 0.30 * (Na.r - 0.5))) * 0.70);
+a = lerp(a, a * 0.62, smoothstep(0.42, 0.08, abs(dA - 0.95 - 0.30 * (Na.r - 0.5))) * 0.62 * smoothstep(0.25, 0.65, Nb.r * 0.6 + Nk.r * 0.4));
 a *= lerp(1.12, 0.90, Na.r);
 a = lerp(a, a * 0.60, smoothstep(1.9, 2.45, dA + (Nb.r - 0.5) * 0.9) * 0.45);                        // broken, damp rim                       // polished by the wheels
 a = lerp(a, Cs.rgb * 0.9, smoothstep(1.95, 2.60, dA + (Na.r - 0.5) * 1.3 + (Nb.r - 0.5) * 0.5 + (Ht - 0.5) * 0.9) * 0.80);                    // sand blown over the edges
@@ -579,7 +606,8 @@ c = lerp(c, dot(c, float3(0.3, 0.59, 0.11)) * float3(1.12, 1.04, 0.40), 0.45);
 c *= lerp(0.84, 1.16, z) * lerp(0.88, 1.12, n);                                      // slow, soft differences
 float near = saturate(1.3 - aw * 9.0);
 c *= lerp(1.0, lerp(0.62, 1.34, saturate(k * 0.8 + f * 0.45 - 0.12)), near);          // short stubble with dark gaps
-float ln = clamp(sin((l + (n - 0.5) * 0.9 + 0.5 * sin(a * 0.021)) * 3.14159 / 5.2) * 2.5, -1.0, 1.0) * saturate(1.5 - aw * 0.35);
+float lw_ = l + (n - 0.5) * 1.6 + 1.7 * sin(a * 0.011 + 0.9 * sin(l * 0.05)) + 0.6 * sin(a * 0.037), li_ = floor(lw_ / 5.2 + 0.25 * sin(l * 0.17));      // lanes that drift, some hardly visible, mown on different days
+float ln = clamp(sin(lw_ * 3.14159 / 5.2) * 2.0, -1.0, 1.0) * saturate(1.3 - aw * 0.45) * lerp(0.05, 1.0, frac(sin(li_ * 12.99 + floor(a / 170.0 + 0.3 * sin(li_)) * 7.7) * 43758.5)) * 0.75;
 float big = 0.5 + 0.27 * sin(a * 0.047 + 1.9 * sin(l * 0.061 + 0.7)) + 0.23 * sin(l * 0.088 + 1.6 * sin(a * 0.033 + 2.0));      // poor and good soil, tens of metres wide: the small noises only fray its borders
 c *= lerp(1.14, 1.0, near) * (1.0 + 0.27 * ln * lerp(0.55, 1.0, big) * lerp(1.0, 0.45, near));      // cut grass is paler than the meadow and shows the lanes of the mower
 float dry = smoothstep(0.52, 0.86, big * 0.70 + z * 0.22 + n * 0.10 + f * 0.08 + 0.04 * ln), bare = smoothstep(0.70, 0.80, (1.0 - big) * 0.46 + z * 0.28 + n * 0.16 + f * 0.10);      // straw where the soil is thin, earth where it is trodden or burnt
@@ -666,16 +694,19 @@ c *= (0.955 + 0.09 * lh) * (0.95 + 0.10 * Ns.r);                                
 float2 rs = float2(a / 23.0, l / 7.5 + 0.21), ri = floor(rs), rf = frac(rs) * float2(23.0, 7.5);
 float4 rh = frac(sin(float4(dot(ri, float2(127.1, 311.7)), dot(ri, float2(269.5, 183.3)), dot(ri, float2(419.2, 371.9)), dot(ri, float2(77.7, 157.3)))) * 43758.547);
 float2 rz = float2(1.2 + 5.0 * rh.z * rh.z, 0.7 + 1.6 * rh.w), rq = abs(rf - float2(8.0 + 7.0 * rh.y, 3.2 + 1.1 * rh.w)) - rz;
-float rd = max(rq.x, rq.y) + (k - 0.5) * 0.05 + (f - 0.5) * 0.04, rep = step(0.62, rh.x);
+float rd = max(rq.x, rq.y) + (k - 0.5) * 0.05 + (f - 0.5) * 0.07, rep = step(0.62, rh.x), rw = rq.x > rq.y ? max(fwidth(a), 0.006) : max(fwidth(l), 0.006);      // rw: width of a pixel across this side
 float3 mixr = frac(rh.x * 37.0) > 0.45 ? float3(0.066, 0.065, 0.065) : float3(0.128, 0.123, 0.116);      // another mix: finer grain, its own tone, rolled in stripes
-c = lerp(c, mixr * (0.80 + 0.40 * Ca.a) * (0.94 + 0.12 * f), rep * smoothstep(aw * 0.5, -aw * 0.5, rd) * 0.9);
-c *= 1.0 - 0.75 * rep * smoothstep(0.050 + 0.03 * f + aw * 0.7, 0.015, abs(rd)) * saturate(0.05 / aw) * (0.6 + 0.5 * f);
-float inrep = rep * step(rd, 0.0);
+float3 grit = c * dot(mixr, 0.333) / 0.105 * lerp(0.62, 1.42, smoothstep(0.25, 0.75, Ca.a)) * (0.80 + 0.22 * n + 0.18 * k);                 // the same stones, coarser, with the binder washed out in places
+grit = lerp(grit, grit * 0.72, smoothstep(0.55, 0.75, n * 0.6 + f * 0.4) + 0.5 * smoothstep(0.35, 0.0, abs(rd)));      // damp and dust along the rim
+c = lerp(c, grit, rep * smoothstep(rw * 0.5, -rw * 0.5, rd));
+float tarw = 0.034 + 0.050 * smoothstep(0.30, 0.70, f);                               // tar poured into the cut, all the way round, spread unevenly by the broom
+c = lerp(c, float3(0.028, 0.027, 0.026) * (0.8 + 0.5 * k), rep * smoothstep(tarw + rw * 0.6, tarw * 0.55 - rw * 0.2, abs(rd)) * saturate(0.4 + 0.10 / rw) * 0.88);
+float inrep = rep * step(rd, 0.0) * 0.75;
 // joints between the lanes: thin and even, some stretches poured with tar
 float jl = abs(l / 3.75 + 0.5 - floor(l / 3.75 + 0.5) - 0.5), seam = (0.5 - jl) * 3.75, pour = smoothstep(0.55, 0.62, frac(sin(floor(a / 31.0 + lane * 0.37) * 78.2 + lane * 3.7) * 4375.5));
 c *= 1.0 - (1.0 - inrep) * lerp(0.40, 0.66, pour) * lerp(0.35, 1.0, smoothstep(0.25, 0.60, n * 0.5 + f * 0.5)) * smoothstep(lerp(0.005, 0.014 + 0.012 * f, pour) + aw * 0.7, 0.0, seam) * saturate(0.035 / aw);
 // cracks: thin, with branches, in stretches where the ground gives way; the longest are sealed
-float worn = smoothstep(0.34, 0.60, Ns.r * 0.45 + n * 0.55), crack = max(Ck.r * worn, Ck.g * smoothstep(0.35, 0.65, worn + 0.15)) * (1.0 - inrep);
+float worn = lerp(0.45, 1.0, smoothstep(0.34, 0.60, Ns.r * 0.45 + n * 0.55)), crack = max(Ck.r * worn, Ck.g * smoothstep(0.35, 0.65, worn + 0.15)) * (1.0 - inrep);
 c = lerp(c, c * 0.30, Ck.r * worn * (1.0 - inrep) * 0.9);
 c = lerp(c, float3(0.030, 0.029, 0.028), Ck.g * smoothstep(0.35, 0.65, worn + 0.15) * (1.0 - inrep) * 0.62);
 c *= 1.0 - 0.45 * Ck.b * worn;
@@ -753,8 +784,9 @@ c = lerp(c, float3(0.030, 0.026, 0.022), saturate(oil) * 0.72);
 float tw = 0.13 + 0.05 * f + aw * 0.5, tq = 0.13 / tw;                                 // a tyre is a hand and a half wide
 float tr = exp(-pow((abs(l + 58.0) - 1.25) / tw, 2.0)) + exp(-pow((abs(l + 57.6 + 0.3 * sin(a * 0.07)) - 1.05) / tw, 2.0)) + exp(-pow((abs(a + 300.0) - 1.25) / tw, 2.0)) * step(-60.0, l);
 tr += 0.7 * exp(-pow((abs(a + 262.0) - 1.25) / tw, 2.0)) * step(l, -58.0) + 0.7 * exp(-pow((abs(a + 222.0) - 1.25) / tw, 2.0)) * step(l, -58.0) + 0.5 * exp(-pow((abs(l + 95.0 + 2.0 * sin(a * 0.05)) - 0.9) / tw, 2.0));      // to the hangars, the fuel truck
-tr += step(l, -100.0) * step(abs(a + 262.0), 16.0) * (exp(-pow((abs(a + 262.0 - 0.012 * (l + 127.0) * (l + 127.0)) - 1.25) / (tw * 0.8), 2.0)) + exp(-pow((abs(a + 259.0 + 0.016 * (l + 127.0) * (l + 127.0)) - 0.85) / (tw * 0.7), 2.0)));      // turned in at the door
-c *= 1.0 - 0.46 * tq * saturate(tr) * lerp(0.25, 1.0, smoothstep(0.30, 0.65, n * 0.6 + k * 0.4));
+{ float2 ce = float2(abs(a + 262.0) - 9.0, l + 67.0); tr += step(ce.x, 0.0) * step(0.0, ce.y) * 0.8 * exp(-pow((abs(length(ce) - 9.0) - 1.25) / tw, 2.0)); }      // the turn off the taxi line towards the hall
+tr += 0.6 * step(l, -58.0) * step(-130.0, l) * (exp(-pow((a + 262.0) / (tw * 0.7), 2.0)) + exp(-pow((abs(a + 262.25 + 0.2 * sin(l * 0.11)) - 1.32) / tw, 2.0)));      // nose wheel between them, and a second time hardly beside the first
+c *= 1.0 - 0.44 * tq * saturate(tr) * lerp(0.62, 1.0, smoothstep(0.30, 0.65, n * 0.6 + k * 0.4));
 c = lerp(c, float3(0.045, 0.040, 0.034), 0.22 * exp(-pow((l + 58.0 + 0.5 * (n - 0.5)) / 0.45, 2.0)) * n);      // drops of oil under the engines, in one line
 for (int t_ = 0; t_ < 6; t_++) { float2 g = float2(abs(a - PA[t_]) - 4.6, l + 80.0); float2 g2 = float2(a - PA[t_], l + 85.5); float ri = min(length(g), length(g2)); c = lerp(c, float3(0.06, 0.05, 0.045), smoothstep(0.17 + aw, 0.15, ri)); c = lerp(c, float3(0.42, 0.27, 0.03), smoothstep(0.05 + aw, 0.03, abs(ri - 0.26)) * 0.7); }      // rings to tie the aircraft down
 // yellow lines

@@ -1,10 +1,10 @@
 """Buildings and equipment of the airfield (used by build_buildings.py), built with kitmesh.K. Front = +x, towards the apron."""
 import math
 
-from build_houses import D, W, chair, meter, pot
+from build_houses import D, W, chair, meter, petrol_pump, pot
 from kitmesh import (ACC, BLACK, BLOCK, BOARDW, CLOTH, CONC, CORR, DARKM, GLASS, INSIDE, METAL, PLAST, ROOF, RUST, STONE, St, TRIM, WALL, WHITE, WOOD)
 
-SHEET = St("box", (0.50, 0.54, 0.53))
+SHEET = St("box", (0.37, 0.41, 0.405))
 STEEL = St("smooth", (0.20, 0.23, 0.24))
 BLUE = St("smooth", (0.06, 0.13, 0.22))
 YEL = St("smooth", (0.62, 0.42, 0.03))
@@ -32,12 +32,12 @@ def hall(k, x0, x1, y0, y1, ze, zr, doors, wall, number, trim=BLUE, leaves=(0.5,
         k.box(a, c, d, e, -1.2, 0.04, CONC)
     k.eave = ze
     L, D_ = y1 - y0, x1 - x0
-    win = [dict(u=2.2 + i * 4.4, z=3.0, w=2.6, h=0.9, kind="shop", t=0.07) for i in range(int(D_ / 4.4))]
+    win = [dict(u=2.2 + i * 4.4, z=3.0, w=2.6, h=0.9, kind="shop", pane=2.3, t=0.07) for i in range(int(D_ / 4.4))]
     gate = [dict(u=L / 2, z=p + 0.06, w=dw, h=dh - p - 0.06, kind="hole")]
     z = p + 0.06
     k.wall((x1, y1), (x0, y1), z, ze, wall, win, 0.08, trim)
     k.wall((x0, y0), (x1, y0), z, ze, wall, win, 0.08, trim)
-    k.wall((x0, y1), (x0, y0), z, ze, wall, [dict(u=L * 0.3, z=3.0, w=2.6, h=0.9, kind="shop", t=0.07), dict(u=L * 0.7, z=3.0, w=2.6, h=0.9, kind="shop", t=0.07)], 0.08, trim)
+    k.wall((x0, y1), (x0, y0), z, ze, wall, [dict(u=L * 0.3, z=3.0, w=2.6, h=0.9, kind="shop", pane=2.3, t=0.07), dict(u=L * 0.7, z=3.0, w=2.6, h=0.9, kind="shop", pane=2.3, t=0.07)], 0.08, trim)
     k.wall((x1, y0), (x1, y1), z, ze, wall, [dict(gate[0], kind="none", casing=False)], 0.08, trim)
     zm = (y0 + y1) / 2
     for X, s in ((x1, 1), (x0, -1)):                    # closed gables
@@ -171,7 +171,7 @@ def glazing(k, x, y0, y1, z0, z1, nx, nz, frame, s=1):
     """framed window on a wall facing +x (s = -1: -x): frame with depth, bars, panes set back, a sill"""
     t = 0.07
     X = lambda a, b: (min(x + s * a, x + s * b), max(x + s * a, x + s * b))      # noqa: E731
-    k.rnd_pane = 2.0
+    k.rnd_pane = 2.3
     q = [(x + s * 0.02, y0, z0), (x + s * 0.02, y1, z0), (x + s * 0.02, y1, z1), (x + s * 0.02, y0, z1)]
     uv = [(0, 0), (nx, 0), (nx, nz), (0, nz)]
     k.poly(q if s > 0 else q[::-1], GLASS, uv if s > 0 else uv[::-1])
@@ -356,7 +356,7 @@ def terminal(k):
     """airport office and waiting room with a veranda"""
     x0, x1, y0, y1 = -4.5, 3.0, -9.5, 9.5
     b, ze = 0.25, 3.5
-    P = PLAST.but(tint=0, col=(0.78, 0.72, 0.58))
+    P = PLAST.but(tint=0, col=(0.60, 0.53, 0.39))
     k.box(x0 - 0.05, x1 + 2.6, y0 - 0.05, y1 + 0.05, -0.6, b, CONC)
     k.eave = ze
     S = St("boards", (0.08, 0.22, 0.32))
@@ -440,7 +440,7 @@ def terminal(k):
 
 def tower(k):
     """small control tower: stair house, cab with sloped panes, gallery"""
-    P = PLAST.but(tint=0, col=(0.78, 0.76, 0.70))
+    P, WHITE = PLAST.but(tint=0, col=(0.52, 0.49, 0.42)), St("smooth", (0.52, 0.50, 0.45))      # weathered: pure white burns out in the sun from afar
     k.box(-2.7, 2.7, -2.7, 2.7, -0.6, 0.25, CONC)
     k.eave = 9.0
     k.body(-2.3, 2.3, -2.3, 2.3, 0.25, 9.0, P, {"x+": [D(1.2, 0.25, 1.0, leaf=St("smooth", (0.06, 0.13, 0.22)))] + [W(3.1, 2.8 + 2.9 * i, 1.0, 1.0, 0) for i in range(2)], "y+": [W(2.3, 1.4 + 2.9 * i, 1.0, 1.0, 0) for i in range(3)],
@@ -488,7 +488,7 @@ def tower(k):
     P0 = lambda r, i, z: (r * math.cos(math.pi / 8 + 2 * math.pi * i / n), r * math.sin(math.pi / 8 + 2 * math.pi * i / n), z)      # noqa: E731
     for i in range(n):
         k.poly([P0(r0, i, z0), P0(r0, i + 1, z0), P0(r1, i + 1, z1), P0(r1, i, z1)], P)
-        k.rnd_pane = 2.0
+        k.rnd_pane = 2.3
         k.poly([P0(r1, i, z1), P0(r1, i + 1, z1), P0(r2, i + 1, z2), P0(r2, i, z2)], GLASS, [(0, 0), (1, 0), (1, 1), (0, 1)])
         k.beam(P0(r1 + 0.02, i, z1), P0(r2 + 0.02, i, z2), 0.12, 0.12, WHITE)
     k.poly([P0(3.25, i, z2) for i in range(n)][::-1], WHITE, ao=0.5)
@@ -517,8 +517,7 @@ def fuel_station(k):
         k.box(*a, 0.12, 0.75, BLOCK)
     for y in (-1.9, 1.9):
         k.box(-2.7, -1.4, y - 0.15, y + 0.15, 0.12, 1.1, CONC)
-    T = RUST.but(col=(0.72, 0.72, 0.68))
-    T = St("smooth", (0.74, 0.74, 0.70))
+    T = St("smooth", (0.56, 0.55, 0.50))
     k.cyl((-2.05, -2.6, 1.85), 0.95, 0.95, 5.2, T, 20, axis="y", cap=False)
     k.cyl((-2.05, 2.6, 1.85), 0.95, 0.35, 0.28, T, 20, axis="y")
     k.cyl((-2.05, -2.88, 1.85), 0.35, 0.95, 0.28, T, 20, axis="y", cap=False, bottom=True)
@@ -528,11 +527,11 @@ def fuel_station(k):
         k.cyl((-2.05, 0.6, 2.75), 0.25, 0.25, 0.18, STEEL, 12)
         k.pipe([(-2.05, 1.1, 2.75), (-2.05, 1.1, 4.0), (-2.05, 1.3, 4.05)], 0.035, METAL, 6)
         k.pipe([(-1.6, -2.7, 1.2), (-1.0, -2.7, 0.9), (0.2, -2.7, 0.9), (0.2, -1.0, 0.9), (0.9, -1.0, 0.7)], 0.04, STEEL, 6)
-    k.box(0.6, 1.2, -1.35, -0.55, 0.12, 1.5, St("smooth", (0.70, 0.70, 0.66)))
-    k.box(0.58, 1.22, -1.37, -0.53, 1.5, 1.72, St("smooth", (0.45, 0.04, 0.03)))
+    petrol_pump(k, 0.9, -0.95, 0.12)
     if k.lod < 2:
-        k.box(1.2, 1.215, -1.2, -0.7, 1.05, 1.38, St("smooth", (0.03, 0.035, 0.04), dirt=False))
-        k.cyl((0.9, -0.5, 0.75), 0.36, 0.36, 0.16, BLACK, 14, axis="y", bottom=True)            # hose reel
+        k.sign("avgas", 0.62, 0.155, 1.197, -0.95, 0.80)
+        k.box(1.170, 1.177, -1.28, -0.62, 1.186, 1.270, St("smooth", (0.38, 0.03, 0.025), dirt=False))
+        k.cyl((0.9, -0.36, 0.75), 0.36, 0.36, 0.16, BLACK, 14, axis="y", bottom=True)            # hose reel
         k.cable((1.0, -0.4, 1.0), (1.7, 0.6, 0.2), 0.3, 0.025)
         k.cyl((1.5, -1.9, 0.12), 0.09, 0.09, 0.55, St("smooth", (0.5, 0.03, 0.02)), 10)
         for y in (-3.2, 3.2):
@@ -599,7 +598,7 @@ def papi(k):
 
 def runway_light(k):
     """elevated edge light on a small concrete foot"""
-    k.box(-0.30, 0.30, -0.30, 0.30, -0.25, 0.045, St("concrete", (0.62, 0.60, 0.55), dirt=False))      # square plinth, a steel plate with four bolts on it
+    k.box(-0.21, 0.21, -0.21, 0.21, -0.25, 0.045, St("concrete", (0.30, 0.285, 0.25), dirt=False))      # square plinth, grey and dusty like the shoulder, a steel plate with four bolts on it
     k.cyl((0, 0, 0.045), 0.13, 0.13, 0.012, St("smooth", (0.30, 0.30, 0.29), dirt=False), 12)
     for x, y in ((0.09, 0), (-0.09, 0), (0, 0.09), (0, -0.09)):
         k.cyl((x, y, 0.057), 0.012, 0.012, 0.012, St("smooth", (0.16, 0.15, 0.14), dirt=False), 6)
@@ -1029,7 +1028,7 @@ def _plane(k, tab, wing, tail, engines, stripe, glass, reg):
                         if s == 1:
                             q = [(p[0], -p[1], p[2]) for p in q][::-1]
                             uv = uv[::-1]
-                        k.rnd_pane = 2.0
+                        k.rnd_pane = 2.3
                         k.poly(q, st, uv if st == GLASS else None, smooth=True)
     # engines, propellers, wheels
     for x, y, z, r, cowl in engines:

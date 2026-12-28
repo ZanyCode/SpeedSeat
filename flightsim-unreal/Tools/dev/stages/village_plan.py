@@ -65,6 +65,10 @@ for (nm, _), L in batch.items():
             comp.set_custom_data_value(i, j, float(v), False)
 cam = stage.cam
 cam("dorf_platz", (-2252, -1187, 2), yaw=-94, fov=70)
+cam("laden", (-2224.66, -1218.16, 1.8), yaw=62, pitch=-6, fov=50)
+cam("laden_nah", (-2220.6, -1214.0, 1.6), yaw=48, pitch=-4, fov=60)
+cam("tanke", (-2284.5, -1163.0, 1.7), yaw=-28, pitch=-6, fov=65)
+cam("hotel", (-2243.0, -1300.0, 1.8), yaw=208, pitch=4, fov=75)
 cam("dorf_strasse", (-2330, -1060, 2), yaw=-68, fov=75)
 cam("platz", (px + 24, py + 14, 1.8), look=(px - 10, py - 4, 2), fov=75)
 cam("kueste", (px + 45, py - 5, 1.8), look=(px + 120, py + 4, 1.5), fov=70)

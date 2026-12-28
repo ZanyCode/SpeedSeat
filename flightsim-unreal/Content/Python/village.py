@@ -14,7 +14,7 @@ import build_level as B
 import kit
 
 # metres after which small things are no longer drawn (Niedrig has no time for them)
-CULL = {"stand_kit": 350, "hose": 300, "drift": 110, "shed": 1300, "trestles": 400, "person_stand": 450, "person_walk": 450, "person_woman": 450, "person_carry": 450, "person_sit": 350, "person_child": 400, "person_lean": 450, "person_talk": 450, "person_shopper": 450, "person_mech": 450, "person_marshal": 450, "person_sweep": 450, "person_porter": 450, "person_sit_b": 350, "domino_table": 300, "vendor": 500, "net_heap": 400, "chicken": 130, "laundry_line": 400,
+CULL = {"stand_kit": 350, "scooter": 420, "hose": 300, "drift": 110, "shed": 1300, "trestles": 400, "person_stand": 450, "person_walk": 450, "person_woman": 450, "person_carry": 450, "person_sit": 350, "person_child": 400, "person_lean": 450, "person_talk": 450, "person_shopper": 450, "person_mech": 450, "person_marshal": 450, "person_sweep": 450, "person_porter": 450, "person_sit_b": 350, "domino_table": 300, "vendor": 500, "net_heap": 400, "chicken": 130, "laundry_line": 400,
         "crate_stack": 260, "bin_barrel": 260, "bench": 380, "kerb": 380, "wire": 450, "fence_garden": 650, "fence_picket": 600, "wall_garden": 900, "wall_5": 900, "fence": 700, "fence_yard": 650, "water_tank": 900, "cones": 300,
         "well": 700, "tree_ring": 700, "boat_dinghy": 1500, "lamp_post": 1500, "car": 1300, "pickup": 1300}
 CULL.update({n + t: CULL[n] for n, ts in (("person_stand", ("_l", "_r", "_b", "_b_l", "_b_r")), ("person_woman", ("_l", "_r")), ("person_talk", ("_l", "_r", "_b", "_b_l", "_b_r", "_c", "_c_l", "_c_r")), ("person_shopper", ("_l", "_r")), ("person_sit", ("_c", "_t", "_b_t", "_c_t"))) for t in ts})      # heads turned to one side, hands on a table
@@ -166,7 +166,8 @@ def airfield(c):
     for nm, a, l, yaw, col in (("container", -200, -141, 0, (0.10, 0.20, 0.33)), ("container", -200, -144.6, 2, (0.34, 0.08, 0.04)), ("pickup", -345, -156, 84, (0.33, 0.04, 0.03)),
                                ("car", -338, -156.5, 92, (0.50, 0.49, 0.45)), ("car", -318, -157, -88, (0.05, 0.13, 0.27)), ("water_tank", -396, -135, 90, None), ("bin_barrel", -368.8, -134, 0, None),
                                ("bin_barrel", -368.0, -133.6, 0, None), ("bin_barrel", -248.2, -128.0, 0, None), ("bin_barrel", -247.5, -128.5, 0, None), ("bin_barrel", -248.0, -129.1, 0, None), ("crate_stack", -243, -146, 200, None), ("crate_stack", -211, -141, 20, None), ("bench", -472, -112.5, 90, None),
-                               ("crate_stack", -272, -149, 120, None)):
+                               ("crate_stack", -272, -149, 120, None), ("scooter", -276.6, -127.8, 82, (0.06, 0.17, 0.30)), ("scooter", -275.5, -127.6, 97, (0.42, 0.06, 0.04)),
+                               ("pickup", -281.5, -118.5, 72, (0.50, 0.34, 0.04))):
         put(c, nm, *c.rp(a, l), elev - 0.02, head + yaw, None if col is None else (*col, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5), A)
     for nm, a, l, yaw, z in (("person_stand", -318.0, -70.5, 45, 0.02), ("person_woman", -317.1, -69.6, 225, 0.02), ("person_walk", -372, -104, 60, 0.02), ("person_marshal", -331, -98.5, 150, 0.02),
                              ("person_sit", -376.0, -121.5 + 0.77, 90, 0.23), ("person_mech", -270.4, -124.6, -10, 0.02),
@@ -325,12 +326,12 @@ def dress_airfield(c):
     rw = c.meta["runway"]
     n = 0
 
-    def drop(kind, a, l, s0=0.5, s1=1.0):
+    def drop(kind, a, l, s0=0.5, s1=1.0, folder="Places/Dressing"):
         nonlocal n
         if kind in M:
             x, y = c.rp(a, l)
             s = g.uniform(s0, s1) * SMALL.get(kind, 1.0)
-            c.inst(M[kind], (x * 100, y * 100, c.H(x, y) * 100 - 1.0), g.uniform(0, 360), (s, s, s), W[kind], folder="Places/Dressing", collide=False)
+            c.inst(M[kind], (x * 100, y * 100, c.H(x, y) * 100 - 1.0), g.uniform(0, 360), (s, s, s), W[kind], folder=folder, collide=False)
             n += 1
     a = -rw["length"] / 2
     while a < rw["length"] / 2:
@@ -343,6 +344,18 @@ def dress_airfield(c):
             for _ in range(int(thick * thick * 7 + g.random() * 0.8)):
                 drop(g.choice(AIR_EDGE + ["TuftDry", "Tuft", "Tuft"]), a + g.uniform(-0.5, 0.5), sd * (15.3 + abs(g.gauss(0, 0.8))), 0.5, 1.25)
         a += 0.9
+    for sd in (-1, 1):                                              # turf with volume into the middle distance: clumps that stand closer together the nearer to the asphalt
+        for _ in range(7500):
+            a, o = g.uniform(-rw["length"] / 2 - 4, rw["length"] / 2 + 4), 26.0 * g.random() ** 1.7
+            if sd < 0 and (-322 < a < -278 or o > 22 and -458 < a < -203):
+                continue
+            if math.sin(a * 0.083 + sd + o * 0.10) * math.sin(a * 0.031 + o * 0.23 + 1.3) + g.uniform(-0.5, 0.5) < -0.25:
+                continue
+            drop(g.choice(("Tuft", "Tuft", "Tuft", "TuftDry", "TuftTall")), a, sd * (15.1 + o), 0.9, 1.7, "Places/Verge")
+        for _ in range(700):                                        # some that lean over the edge of the pavement
+            a = g.uniform(-rw["length"] / 2, rw["length"] / 2)
+            if not (sd < 0 and -322 < a < -278) and math.sin(a * 0.17 + sd * 2.0) * math.sin(a * 0.047) > -0.1:
+                drop(g.choice(("Tuft", "TuftDry", "Tuft", "Rosette")), a, sd * (14.86 + 0.25 * g.random()), 0.45, 0.95)
     for a in range(-456, -204):                                     # apron: the long sides and both ends
         for l in (-106.4, -41.6):
             hall = l < -100 and (-279 < a < -245 or -231 < a < -213 or -343 < a < -309)
@@ -449,9 +462,12 @@ def dressing(c, boxes):
         q_ = c.info[h["m"]].get("foot")
         x0, x1, y0, y1 = (q_[0], q_[2], -q_[3], -q_[1]) if q_ else (b[0] + 0.35, b[3] - 0.25, -b[4] + 0.35, -b[1] - 0.35)      # foot of the walls
         ph = g.uniform(0, 9)
+        slab = h["m"] in ("shop", "hotel", "gas_station", "market", "beach_bar", "distillery")      # a step or a paved forecourt at the front: nothing grows out of it
         for (ax, ay), (bx, by), front in (((x0, y0), (x1, y0), 0), ((x1, y0), (x1, y1), 1), ((x1, y1), (x0, y1), 0), ((x0, y1), (x0, y0), 0)):
             L = math.hypot(bx - ax, by - ay)
             nx, ny = (by - ay) / L, -(bx - ax) / L
+            if front and slab:
+                continue
             t = 0.2
             for _ in range(int(L / 3.2 + g.random())):              # thick clumps of weeds, highest in the middle
                 m_, big_ = g.uniform(0.3, L - 0.3), g.uniform(0.7, 1.25)

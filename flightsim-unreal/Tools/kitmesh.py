@@ -404,25 +404,26 @@ class K:
                 if run is not None:
                     rect(run, L, a, b, st)
             if self.lod == 0 and st.sl == "plaster" and st.dirt and L > 1.5:
-                bare = BLOCK.but(col=(0.40, 0.33, 0.24))      # corners knocked off (both walls of a corner get the same ones), render fallen from the foot of the wall
+                bare = St("concrete", (0.40, 0.35, 0.28))      # corners rubbed off (both walls of a corner get the same ones), render fallen from the foot of the wall
                 for end, q in ((0.0, p0), (L, p1)):
                     c_ = random.Random(round(q.x * 20) * 7919 + round(q.y * 20))
                     s_ = 1 if end == 0 else -1
-                    for _ in range(5):
-                        z, h_, w_ = z0 + 0.1 + (z1 - z0 - 0.3) * c_.random() ** 1.7, c_.uniform(0.03, 0.13), c_.uniform(0.02, 0.07)
-                        f_ = [(0, -h_), (0.7 * w_, -0.6 * h_), (w_, 0.1 * h_), (0.55 * w_, 0.7 * h_), (0, h_)]
-                        t_ = [P(end + s_ * u, min(z1, max(z0, z + v)), 0.004) for u, v in f_]
+                    for _ in range(4):
+                        z, h_, w_ = z0 + 0.1 + (z1 - z0 - 0.3) * c_.random() ** 1.7, c_.uniform(0.05, 0.22), c_.uniform(0.010, 0.026)
+                        f_ = [(0, -h_)] + [(w_ * (1 - abs(v)) ** 0.5 * c_.uniform(0.45, 1.1), v * h_) for v in (-0.75, -0.45, -0.2, 0.1, 0.4, 0.7)] + [(0, h_)]
+                        t_ = [P(end + s_ * u, min(z1, max(z0, z + v)), 0.003) for u, v in f_]
                         self.poly(t_ if s_ > 0 else t_[::-1], bare)
                 c_ = random.Random(round((p0.x + p1.y) * 31 + (p0.y - p1.x) * 17))
                 for _ in range(int(L / 3.2) + 1):
                     u, w_, h_ = c_.uniform(0.5, L - 0.5), c_.uniform(0.14, 0.42), c_.uniform(0.10, 0.30)
                     if any(abs(u - o["u"]) < o["w"] / 2 + w_ + 0.15 and o["z"] < z0 + 1.0 for o in ops):
                         continue
-                    z = z0 + h_ * c_.uniform(0.5, 1.2)
-                    f_ = [(u + w_ * r_ * math.cos(g), max(z0 + 0.002, z + h_ * r_ * math.sin(g))) for g, r_ in [(2 * math.pi * i / 11, c_.uniform(0.70, 1.1)) for i in range(11)]]
-                    m_ = (sum(v[0] for v in f_) / 11, sum(v[1] for v in f_) / 11)
-                    self.poly([P(m_[0] + (v[0] - m_[0]) * 1.09, max(z0 + 0.001, m_[1] + (v[1] - m_[1]) * 1.09), 0.003) for v in f_], St("concrete", (0.20, 0.17, 0.13)))      # the broken edge in shade
-                    self.poly([P(v[0], v[1], 0.006) for v in f_], bare)
+                    m_ = 16                               # rises from the foot of the wall with a ragged upper edge; render breaks off in flakes
+                    t_ = [math.sin(math.pi * q_ / m_) ** 0.45 * h_ * c_.uniform(0.62, 1.15) for q_ in range(m_ + 1)]
+                    x_ = [u - w_ + 2 * w_ * (q_ + (c_.uniform(-0.3, 0.3) if 0 < q_ < m_ else 0)) / m_ for q_ in range(m_ + 1)]
+                    for d_, o_, s_ in ((0.012, 0.0025, St("concrete", (0.22, 0.19, 0.15))), (0.0, 0.005, bare)):      # the broken edge in shade, the bare wall
+                        for q_ in range(m_):
+                            self.poly([P(x_[q_], z0 + 0.002, o_), P(x_[q_ + 1], z0 + 0.002, o_), P(x_[q_ + 1], z0 + 0.002 + t_[q_ + 1] + d_ * (0 < q_ + 1 < m_), o_), P(x_[q_], z0 + 0.002 + t_[q_] + d_ * (q_ > 0), o_)], s_)
         else:
             rect(0, L, z0, z1, st)
         for o in ops:
@@ -432,7 +433,7 @@ class K:
                 d_ = (abs(p0.x * 3.7 + p0.y * 5.3 + u * 7.9 + z * 11.3) * 1.618) % 1.0
                 sh = 1 if d_ < 0.62 else 2 if d_ < 0.84 else 3 if d_ < 0.93 else 0
             r = 0.0 if self.lod == 2 else reveal
-            self.rnd_pane = self.rnd.random() if kind == "window" else (2.0 if kind == "shop" else self.rnd.random())
+            self.rnd_pane = self.rnd.random() if kind == "window" else (o.get("pane", 2.0) if kind == "shop" else self.rnd.random())
             if self.lod < 2:
                 self.poly([P(a, c), P(b, c), P(b, c, -r), P(a, c, -r)], trim, ao=0.8)
                 self.poly([P(b, e), P(a, e), P(a, e, -r), P(b, e, -r)], trim, ao=0.45)
@@ -467,11 +468,26 @@ class K:
                     bar(b - 0.13, b - 0.09, c + h * 0.44, c + h * 0.5, -r, -r + 0.07, METAL)
                 self.uo = was
             elif kind == "open":
-                rect(a, b, c, e, INSIDE, lift - (0.35 if self.lod < 2 else 0))
-                if self.lod < 2:                      # deeper than the wall: sides of the passage
-                    for A, B in ((P(a, e, -r), P(a, c, -r)), (P(b, c, -r), P(b, e, -r))):
-                        q = Vector((n.x, n.y, 0)) * -0.35
-                        self.poly([A, B, tuple(Vector(B) + q), tuple(Vector(A) + q)], INSIDE)
+                if self.lod == 2:
+                    rect(a, b, c, e, St("smooth", (0.10, 0.085, 0.065), dirt=False), lift)
+                else:                                 # a room behind it: floor, walls, ceiling, a door and a picture at the back
+                    D_, m_, zt = o.get("deep", 2.4), 0.5, e + 0.25
+                    A_, B_, fl, wl = max(0.25, a - m_), min(L - 0.25, b + m_), St("wood", dirt=False), St("plaster", o.get("room", (0.62, 0.52, 0.36)), dirt=False)
+                    self.poly([P(A_, c + 0.005, -r), P(B_, c + 0.005, -r), P(B_, c + 0.005, -D_), P(A_, c + 0.005, -D_)], fl, ao=0.6)
+                    self.poly([P(A_, zt, -D_), P(B_, zt, -D_), P(B_, zt, -r), P(A_, zt, -r)], wl, ao=0.35)
+                    rect(A_, B_, c, zt, wl, -D_, ao=0.5)
+                    self.poly([P(A_, c, -r), P(A_, c, -D_), P(A_, zt, -D_), P(A_, zt, -r)], wl, ao=0.45)
+                    self.poly([P(B_, c, -D_), P(B_, c, -r), P(B_, zt, -r), P(B_, zt, -D_)], wl, ao=0.45)
+                    for u0, u1 in ((A_, a), (b, B_)):     # inside of the outer wall
+                        self.poly([P(u1, c, -r), P(u0, c, -r), P(u0, zt, -r), P(u1, zt, -r)], wl, ao=0.35)
+                    self.poly([P(b, e, -r), P(a, e, -r), P(a, zt, -r), P(b, zt, -r)], wl, ao=0.35)
+                    rect(A_, B_, c, c + 0.9, St("smooth", (0.16, 0.24, 0.22), dirt=False), -D_ + 0.01, ao=0.6)      # dado
+                    m_ = A_ + (B_ - A_) * 0.68
+                    rect(m_ - 0.46, m_ + 0.46, c, min(c + 2.1, e - 0.05), St("smooth", (0.55, 0.50, 0.40), dirt=False), -D_ + 0.02, ao=0.6)
+                    rect(m_ - 0.39, m_ + 0.39, c, min(c + 2.03, e - 0.12), St("boards", (0.18, 0.12, 0.07), dirt=False), -D_ + 0.03, ao=0.6)
+                    m_ = A_ + (B_ - A_) * 0.24
+                    rect(m_ - 0.30, m_ + 0.30, c + 1.25, c + 1.75, St("wood", dirt=False), -D_ + 0.02, ao=0.6)
+                    rect(m_ - 0.25, m_ + 0.25, c + 1.30, c + 1.70, St("smooth", (0.10, 0.30, 0.38), dirt=False), -D_ + 0.03, ao=0.7)
                 if self.lod == 0 and o.get("leaf"):   # the leaf stands open against the wall
                     bar(a - w * 0.95, a - 0.03, c, e, 0.03, 0.08, o["leaf"])
             elif kind == "louvre":
@@ -785,9 +801,33 @@ class K:
         self.pop()
 
     def bottle(self, x, y, z=0):
-        self.lathe((x, y, z), [(0.15, 0), (0.15, 0.42), (0.10, 0.52), (0.05, 0.55), (0.05, 0.62)], St("smooth", (0.55, 0.12, 0.05)), 10)
+        """gas bottle: foot ring, two pressed halves with a weld between them, collar round the valve, paint worn at the edges"""
+        g, bare = St("smooth", (0.50, 0.13, 0.05)), St("rust", (0.40, 0.36, 0.33))
+        if self.lod:
+            self.lathe((x, y, z), [(0.15, 0), (0.15, 0.42), (0.10, 0.52), (0.05, 0.55), (0.05, 0.62)], g, 10)
+            return
+        n = 20
+        self.lathe((x, y, z), [(0.128, 0), (0.128, 0.05)], bare, n)
+        self.lathe((x, y, z), [(0.10, 0.03), (0.135, 0.05), (0.150, 0.075), (0.153, 0.10)], g.but(col=(0.36, 0.10, 0.05)), n)
+        self.lathe((x, y, z), [(0.153, 0.10), (0.153, 0.262), (0.157, 0.266), (0.157, 0.280), (0.153, 0.284), (0.153, 0.42), (0.145, 0.46), (0.120, 0.495), (0.075, 0.515), (0.03, 0.52)], g, n)
+        self.lathe((x, y, z), [(0.1535, 0.33), (0.1535, 0.40)], St("smooth", (0.62, 0.60, 0.54)), n)        # printed band
+        for i in range(9):                                # scratches and chips
+            a, h, w = self.rnd.uniform(0, 6.28), self.rnd.choice((0.10, 0.266, 0.12, 0.20, 0.30)), self.rnd.uniform(0.05, 0.16)
+            q = [(x + 0.1585 * math.cos(a + s * w), y + 0.1585 * math.sin(a + s * w), z + h + t * self.rnd.uniform(0.004, 0.016)) for s, t in ((-1, -1), (1, -1), (0.8, 1), (-0.7, 1))]
+            self.poly(q, bare)
+        for a0 in (0.35, math.pi + 0.35):                 # collar with two openings for the hands
+            m = 6
+            for i in range(m):
+                a, b = a0 + (math.pi - 0.7) * i / m, a0 + (math.pi - 0.7) * (i + 1) / m
+                q = [(x + 0.095 * math.cos(t), y + 0.095 * math.sin(t), z + v) for t, v in ((a, 0.50), (b, 0.50), (b, 0.62), (a, 0.62))]
+                self.poly(q, g, smooth=True)
+                self.poly(q[::-1], g, ao=0.6, smooth=True)
+        self.lathe((x, y, z), [(0.099, 0.612), (0.099, 0.628), (0.088, 0.628)], g, n)
+        self.cyl((x, y, z + 0.51), 0.017, 0.014, 0.085, St("smooth", (0.45, 0.33, 0.12)), 8)
+        self.cyl((x, y, z + 0.588), 0.032, 0.032, 0.016, DARKM, 10, bottom=True)
+        self.cyl((x, y, z + 0.555), 0.010, 0.010, 0.045, St("smooth", (0.45, 0.33, 0.12)), 6, axis="x")
 
-    def crate(self, x, y, z, w=0.55, d=0.38, h=0.28, fill=None, yaw=0.0):
+    def crate(self, x, y, z, w=0.55, d=0.38, h=0.28, fill=None, yaw=0.0, size=0.07):
         self.push(x, y, z, yaw)
         if self.lod:
             self.box(-w / 2, w / 2, -d / 2, d / 2, 0, h, WOOD)
@@ -801,7 +841,7 @@ class K:
                     self.box(a, b, -d / 2, d / 2, q + 0.012, q + h / 3 - 0.012, WOOD)
             self.poly([(-w / 2, -d / 2, 0.02), (w / 2, -d / 2, 0.02), (w / 2, d / 2, 0.02), (-w / 2, d / 2, 0.02)], WOOD, ao=0.4)
         if fill:
-            self.heap(0, 0, h * 0.72, w * 0.46, d * 0.44, fill)
+            self.heap(0, 0, h * 0.72, w * 0.46, d * 0.44, fill, size)
         self.pop()
 
     def heap(self, x, y, z, a, b, col, size=0.07, high=0.1):

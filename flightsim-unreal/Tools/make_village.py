@@ -460,7 +460,7 @@ def stall(x, y, yaw):
     a = rad(yaw)
     person("person_stand_p", x - cos(a) * 0.75 - sin(a) * 0.3, y - sin(a) * 0.75 + cos(a) * 0.3, yaw)                      # seller and customer reach to the goods over the edge of the tray
     person("person_shopper_b_p", x + cos(a) * 0.75 + sin(a) * 0.25, y + sin(a) * 0.75 - cos(a) * 0.25, yaw + 180)
-    for b in (0.65,):
+    for b in (1.30,):                                     # waits beside the cart, clear of the customer
         if rnd.random() < 0.6:
             person(rnd.choice(["person_shopper", "person_carry", "person_stand"]), x + cos(a) * 1.0 - sin(a) * b, y + sin(a) * 1.0 + cos(a) * b, yaw + 180 + rnd.uniform(-20, 20))
     return True
@@ -615,6 +615,68 @@ if mk:                                                    # customers and more g
         person(rnd.choice(["person_woman", "person_stand", "person_carry", "person_shopper", "person_talk"]), mk["x"] + a * c - b * s, mk["y"] + a * s + b * c, mk["yaw"] + 180 + rnd.uniform(-35, 35))
     for b in (-6.5, 6.3, 3.4):
         put("crate_stack", mk["x"] + (f[2] + 0.8) * c - b * s, mk["y"] + (f[2] + 0.8) * s + b * c, mk["yaw"] + rnd.uniform(-20, 20))
+
+# what stands about in the streets: scooters, parked cars, bins, benches, crates. Own dice, after everything else, so that nothing moves for it
+srnd = random.Random(501)
+street_from = len(props)
+PAINT2 = [(0.42, 0.06, 0.04), (0.06, 0.17, 0.30), (0.55, 0.53, 0.46), (0.08, 0.27, 0.22), (0.58, 0.40, 0.07), (0.05, 0.05, 0.055)]
+n_sc = 0
+
+
+def scooter(x, y, yaw):
+    global n_sc
+    if put("scooter", x, y, yaw, cols=[*srnd.choice(PAINT2)] + [0.5] * 6, margin=0.12, sink=0.0):
+        n_sc += 1
+        return True
+    return False
+
+
+for h in houses:
+    f, c_, s_ = footprint(h["m"]), cos(rad(h["yaw"])), sin(rad(h["yaw"]))
+    at_ = lambda a, b: (h["x"] + a * c_ - b * s_, h["y"] + a * s_ + b * c_)      # noqa: E731
+    lively = h["m"] in ("shop", "hotel", "gas_station", "beach_bar", "distillery", "market", "church", "school")
+    if srnd.random() < (0.95 if lively else 0.22):
+        b0 = srnd.choice((-1, 1)) * srnd.uniform(0.35, 0.8) * f[3]
+        for q in range(srnd.randint(2, 3) if lively else 1):              # side by side, not quite parallel
+            scooter(*at_(f[2] + 1.25 + srnd.uniform(-0.1, 0.1), b0 + q * 0.95), h["yaw"] + 180 + srnd.uniform(-14, 14))
+    if lively:
+        for s0 in (-1, 1):
+            if srnd.random() < 0.8:
+                put("bin_barrel", *at_(f[2] + 0.55, s0 * (f[3] - 0.3)), srnd.uniform(0, 360))
+            if srnd.random() < 0.6:
+                put("bench", *at_(f[2] + 0.75, s0 * srnd.uniform(0.45, 0.8) * f[3]), h["yaw"], margin=0.05)
+            if srnd.random() < 0.45:
+                put("crate_stack", *at_(f[2] + 0.9, s0 * srnd.uniform(0.2, 0.95) * f[3]), h["yaw"] + 180 + srnd.uniform(-12, 12), margin=0.05)
+for st_ in streets:
+    P_ = st_["pts"]
+    run_ = 0.0
+    for i in range(1, len(P_) - 1):
+        dx, dy = P_[i + 1][0] - P_[i - 1][0], P_[i + 1][1] - P_[i - 1][1]
+        L_ = math.hypot(dx, dy) or 1.0
+        run_ += L_ / 2
+        if math.dist(P_[i], (PX, PY)) < PLAZA_R + 4 or math.dist(P_[i], (PX, PY)) > 330:
+            continue
+        nx, ny, dirn = -dy / L_, dx / L_, deg(math.atan2(dy, dx))
+        if srnd.random() < min(0.5, L_ / 60.0):
+            sd = srnd.choice((-1, 1)) * (st_["half"] + 0.55)
+            x, y = P_[i][0] + nx * sd, P_[i][1] + ny * sd
+            if srnd.random() < 0.40:
+                put("car" if srnd.random() < 0.6 else "pickup", x, y, dirn + srnd.choice((0, 180)) + srnd.uniform(-4, 4), cols=[*srnd.choice(CAR)] + [0.5] * 6, margin=0.4, sink=0.02)
+            else:
+                scooter(x + nx * math.copysign(0.4, sd), y + ny * math.copysign(0.4, sd), dirn + (90 if sd < 0 else -90) + srnd.uniform(-25, 25))
+for k in range(8):                                        # round the plaza
+    a = TB + 0.2 + k * 2 * math.pi / 8 + srnd.uniform(-0.1, 0.1)
+    x, y = PX + cos(a) * (PLAZA_R - 1.6), PY + sin(a) * (PLAZA_R - 1.6)
+    if street_dist(x, y)[0] > 4.0:
+        (put("bin_barrel", x, y, srnd.uniform(0, 360)) if k % 2 else [scooter(x + cos(a + 1.57) * q * 0.95, y + sin(a + 1.57) * q * 0.95, deg(a) + 180 + srnd.uniform(-10, 10)) for q in range(3)])
+for k in range(40):                                       # a few more stalls, so that the square is a market
+    if sum(1 for p_ in props if p_["m"] == "vendor" and math.dist((p_["x"], p_["y"]), (PX, PY)) < PLAZA_R) >= 6:
+        break
+    a, r = srnd.uniform(0, 6.28), srnd.uniform(9, PLAZA_R - 5)
+    x, y = PX + cos(a) * r, PY + sin(a) * r
+    if not hit(rect(x, y, 0, (-2.0, -2.0, 2.0, 2.0))):
+        stall(x, y, deg(a) + srnd.choice((0, 180)) + srnd.uniform(-20, 20))
+print("scooters", n_sc)
 
 # ------------------------------------------------------------------ farmland: plots side by side, with tracks between the blocks ---
 fields, tracks = [], []
@@ -929,10 +991,6 @@ def wheels(pts, gauge=0.85, width=3):
 wheels([(-190, -157.5), (-260, -158), (-330, -157), (-420, -158), (-505, -157), (-513, -148), (-513, -90), (-512, -34), (-530, -27), (-600, -27)])      # round along the fence to the runway strip
 wheels([(-186, -157), (-186, -110), (-187, -40), (-170, -28), (-60, -28)])
 wheels([(-238.6, -122), (-238.8, -112), (-238.0, -104)], 1.25, 4)
-wheels([(-186, -157), (-150, -196), (-128, -250), (-96, -300), (-56, -330)], 0.85, 4)                # across the meadow to the fields and the wood
-wheels([(-150, -196), (-190, -262), (-262, -318), (-352, -352), (-436, -372)], 0.85, 4)
-wheels([(-513, -148), (-556, -196), (-572, -262), (-548, -330), (-446, -400)], 0.85, 4)
-wheels([(-600, 30), (-430, 32), (-260, 29), (-60, 31)], 0.85, 3)
 Ba = np.maximum(Ba, ndimage.gaussian_filter(np.asarray(W2, np.float32) / 255, 1.3) * np.clip(0.50 + 0.10 * wob, 0.12, 0.72))      # it comes and goes in the grass
 ditch = Image.new("L", (AN, AN), 255)
 wd = ImageDraw.Draw(ditch)
@@ -1034,6 +1092,21 @@ for q in people:
     side = "_r" if turn > 25 else "_l" if turn < -25 else ""
     q["yaw"] = round((q["yaw"] + turn - {"_r": 40, "_l": -40, "": 0}[side]) % 360, 1)      # the heads look exactly 40 degrees aside (people_figures.py) or straight on: eye to eye
     q["m"] += side
+# nothing of the street life stands in a person
+def in_person(p_):
+    F_, c_, s_ = footprint(p_["m"]), cos(rad(p_["yaw"])), sin(rad(p_["yaw"]))
+    for q in people:
+        dx, dy = q["x"] - p_["x"], q["y"] - p_["y"]
+        if abs(dx) < 6 and abs(dy) < 6:
+            a_, b_ = dx * c_ + dy * s_, dy * c_ - dx * s_
+            if F_[0] - 0.4 < a_ < F_[2] + 0.4 and F_[1] - 0.4 < b_ < F_[3] + 0.4:
+                return True
+    return False
+
+
+n_ = len(props)
+props[street_from:] = [p_ for p_ in props[street_from:] if p_["m"] not in ("scooter", "car", "pickup", "bin_barrel", "bench", "crate_stack") or not in_person(p_)]
+print("street life in the way of people, taken away:", n_ - len(props))
 from collections import Counter      # noqa: E402
 print("went home", len(gone))
 pairs = sum(1 for i_, q in enumerate(people) for o in people[:i_] if outfit(o["m"]) == outfit(q["m"]) and not q["m"].startswith("person_sit") and math.dist((o["x"], o["y"]), (q["x"], q["y"])) < APART)

@@ -1,7 +1,8 @@
 """The houses of the village (used by build_buildings.py). Every function builds one model into a kitmesh.K at its level of detail."""
 import math
+import random
 
-from kitmesh import (ACC, BLOCK, BOARDW, CLAP, CLOTH, CONC, CORR, DARKM, DOOR, INSIDE, METAL, PLAST, ROOF, RUST, SHUT, STONE, St, THATCH, TRIM, WALL, WHITE, WOOD, ZINC)
+from kitmesh import (ACC, BLOCK, BOARDW, CLAP, CLOTH, CONC, CORR, DARKM, DOOR, INSIDE, METAL, PLAST, ROOF, RUST, SHUT, SIGNS, STONE, St, THATCH, TRIM, WALL, WHITE, WOOD, ZINC)
 
 W = lambda u, z=1.0, w=0.95, h=1.25, s=1, **k: dict(u=u, z=z, w=w, h=h, s=s, **k)      # noqa: E731
 D = lambda u, z=0.0, w=0.95, h=2.1, **k: dict(u=u, z=z, w=w, h=h, kind="door", **k)      # noqa: E731
@@ -299,7 +300,17 @@ def house_block(k):
         for i in range(m):
             z = (ze + 0.2) * (i + 1) / m
             k.box(x0 - 1.15, x0 - 0.05, y1 - 0.2 - (i + 1) * 0.27, y1 - 0.2 - i * 0.27, -0.3, z, CONC)
-            k.box(x0 - 1.27, x0 - 1.15, y1 - 0.2 - (i + 1) * 0.27, y1 - 0.2 - i * 0.27, -0.3, z + 0.22, PLAST)      # cheek wall of the stairs
+            k.box(x0 - 1.27, x0 - 1.15, y1 - 0.2 - (i + 1) * 0.27, y1 - 0.2 - i * 0.27, -0.3, z - 0.02, PLAST)      # cheek wall of the stairs
+        ya, yb = y1 - 0.2, y1 - 0.2 - m * 0.27
+        k.beam((x0 - 1.21, ya + 0.05, 0.10), (x0 - 1.21, yb, ze + 0.30), 0.13, 0.34, PLAST)          # string wall that runs up with the steps, capped, with a handrail on it
+        k.beam((x0 - 1.21, ya + 0.08, 0.28), (x0 - 1.21, yb - 0.02, ze + 0.48), 0.17, 0.05, CONC)
+        k.box(x0 - 1.29, x0 - 1.13, ya, ya + 0.16, -0.3, 0.62, PLAST)
+        k.box(x0 - 1.31, x0 - 1.11, ya - 0.02, ya + 0.18, 0.62, 0.67, CONC, bottom=True)
+        R_ = St("smooth", (0.16, 0.30, 0.30))
+        k.pipe([(x0 - 1.21, ya + 0.08, 0.98), (x0 - 1.21, yb, ze + 1.18), (x0 - 1.21, yb - 0.8, ze + 1.18)], 0.020, R_, 6)
+        for i in range(0, m + 1, 2):
+            y, z = ya - i * 0.27, 0.28 + (ze + 0.2) * i / m
+            k.pipe([(x0 - 1.21, y, z), (x0 - 1.21, y, z + 0.70)], 0.012, R_, 5)
     k.push(0, y1, 0, 90)
     k.ac(0, -1.2, 2.3)
     meter(k, 0, 3.1, 1.3, 3.2)
@@ -418,13 +429,158 @@ def hut_fisher(k):
 
 # ------------------------------------------------------------------ bigger buildings ---
 
+def foot_plate(k, x, y, z):
+    """steel plate with four bolts under a post"""
+    if k.lod == 0:
+        k.box(x - 0.07, x + 0.07, y - 0.07, y + 0.07, z, z + 0.010, RUST.but(col=(0.42, 0.40, 0.38)))
+        for a in (-0.05, 0.05):
+            for c in (-0.05, 0.05):
+                k.box(x + a - 0.009, x + a + 0.009, y + c - 0.009, y + c + 0.009, z + 0.01, z + 0.024, DARKM)
+
+
+def awning(k, x, y0, y1, zb, out, zh, zl, cols, bays=4, stripe=0.42, hem=0.24):
+    """canvas on a frame of pipes, wall at x, falling from zh to zl: sags between the pipes, sewn in stripes, hem with scallops"""
+    n = max(4, round((y1 - y0) / stripe)) if k.lod == 0 else 1
+    m = 5 if k.lod == 0 else 1
+    seam = tuple(v * 0.55 for v in cols[0].col)
+
+    def at(y, t):
+        b = (y - y0) / (y1 - y0) * bays
+        sag = 0.0 if k.lod else 0.075 * math.sin(math.pi * t) ** 0.8 * abs(math.sin(math.pi * b)) + 0.012 * math.sin(y * 7.3 + t * 5.0)
+        return (x + out * t, y, zh + (zl - zh) * t - sag)
+    for i in range(n):
+        s = cols[i % 2] if n > 1 else cols[0]
+        a, c = y0 + (y1 - y0) * i / n, y0 + (y1 - y0) * (i + 1) / n
+        for j in range(m):
+            t0, t1 = j / m, (j + 1) / m
+            for u0, u1, st in ((a, (a + c) / 2, s), ((a + c) / 2, c, s)) if k.lod == 0 else ((a, c, s),):
+                q = [at(u0, t0), at(u0, t1), at(u1, t1), at(u1, t0)]
+                k.poly(q, st, smooth=True)
+                k.poly([(p[0], p[1], p[2] - 0.004) for p in q][::-1], st, ao=0.6, smooth=True)
+            if k.lod == 0 and i:                       # the seam
+                q = [at(a - 0.008, t0), at(a - 0.008, t1), at(a + 0.008, t1), at(a + 0.008, t0)]
+                k.poly([(p[0], p[1], p[2] + 0.004) for p in q], s.but(col=seam if i % 2 else tuple(v * 0.75 for v in cols[1].col)))
+        e = 6 if k.lod == 0 else 1                     # hem: one scallop to a stripe, swinging a little
+        up, lo = [], []
+        for j in range(e + 1):
+            y = a + (c - a) * j / e
+            p = at(y, 1.0)
+            f = hem * (0.62 + 0.38 * math.sin(math.pi * j / e)) if e > 1 else hem * 0.85
+            up.append((p[0] + 0.012, y, p[2] + 0.004))
+            lo.append((p[0] + 0.012 + 0.018 * math.sin(y * 5.1), y, p[2] - f))
+        for j in range(e):
+            q = [lo[j], lo[j + 1], up[j + 1], up[j]]
+            k.poly(q, s, smooth=True)
+            k.poly([(p[0] - 0.004, p[1], p[2]) for p in q][::-1], s, ao=0.6, smooth=True)
+            if e > 1:                                  # bound edge
+                k.poly([(p[0] + 0.003, p[1], p[2] + d_) for p, d_ in ((lo[j], 0), (lo[j + 1], 0), (lo[j + 1], 0.016), (lo[j], 0.016))], cols[(i + 1) % 2])
+    if k.lod == 2:
+        return
+    P_ = St("smooth", (0.42, 0.43, 0.42))
+    k.pipe([(x + out, y0, zl - 0.03), (x + out, y1, zl - 0.03)], 0.020, P_, 8)
+    k.pipe([(x + 0.03, y0, zh - 0.03), (x + 0.03, y1, zh - 0.03)], 0.018, P_, 6)
+    for i in range(bays + 1):
+        y = y0 + 0.02 + (y1 - y0 - 0.04) * i / bays
+        k.pipe([(x + 0.02, y, zh - 0.03), (x + out, y, zl - 0.03)], 0.016, P_, 6)
+        if k.lod == 0:
+            k.pipe([(x + 0.02, y, zl - 0.35), (x + out * 0.55, y, (zh + zl) / 2 - 0.06)], 0.011, P_, 5)       # strut
+            for z in (zh - 0.03, zl - 0.35):
+                k.box(x, x + 0.014, y - 0.035, y + 0.035, z - 0.06, z + 0.06, RUST.but(col=(0.42, 0.40, 0.38)))
+
+
+def drinks_machine(k, x, y, z):
+    """drinks machine, front +x: printed panel, row of buttons, slots for coins and notes, flap at the bottom, scratched and rusty at the feet"""
+    R = St("smooth", (0.42, 0.030, 0.025))
+    w, d, h = 0.46, 0.74, 1.84
+    if k.lod:
+        k.box(x, x + d, y - w, y + w, z, z + h, R)
+        k.box(x + d, x + d + 0.012, y - w + 0.06, y + w - 0.06, z + 0.12, z + h - 0.1, St("smooth", (0.16, 0.05, 0.045), dirt=False))
+        return
+    A, D_, bare = St("smooth", (0.50, 0.50, 0.49)), St("smooth", (0.022, 0.022, 0.024), dirt=False), St("rust", (0.45, 0.40, 0.36))
+    k.box(x + 0.03, x + d - 0.05, y - w + 0.03, y + w - 0.03, z, z + 0.07, D_)
+    k.chamfer(x, x + d - 0.10, y - w, y + w, z + 0.07, z + h, R, 0.018)
+    k.box(x + d - 0.102, x + d - 0.092, y - w + 0.008, y + w - 0.008, z + 0.08, z + h - 0.01, D_)                    # rubber of the door
+    k.chamfer(x + d - 0.092, x + d, y - w, y + w, z + 0.07, z + h, R, 0.022)
+    f = x + d
+    # panel lying upright: the word reads from below to above
+    u0, v0, u1, v1 = SIGNS["cola"]
+    a, c, lo, hi = y - w + 0.05, y + 0.12, z + 0.47, z + h - 0.09
+    for p, o, st in ((0.022, 0.012, A), (0.0, 0.016, None)):
+        q = [(f + o, a - p, lo - p), (f + o, c + p, lo - p), (f + o, c + p, hi + p), (f + o, a - p, hi + p)]
+        if st:
+            k.box(f, f + o, a - p, c + p, lo - p, hi + p, st, bottom=True)
+        else:
+            k.poly(q, St("signs", dirt=False), [(u0, v1), (u0, v0), (u1, v0), (u1, v1)])
+    # column with the controls
+    b0, b1 = y + 0.17, y + w - 0.045
+    k.box(f, f + 0.010, b0, b1, lo - 0.02, hi + 0.02, St("smooth", (0.10, 0.10, 0.105), dirt=False), bottom=True)
+    m_ = (b0 + b1) / 2
+    k.box(f + 0.010, f + 0.013, b0 + 0.02, b1 - 0.02, hi - 0.12, hi - 0.03, St("smooth", (0.05, 0.16, 0.13), dirt=False), bottom=True)
+    for i, col in enumerate(((0.55, 0.05, 0.03), (0.62, 0.30, 0.03), (0.60, 0.52, 0.06), (0.10, 0.34, 0.08), (0.62, 0.62, 0.58), (0.05, 0.20, 0.42))):
+        q = hi - 0.24 - i * 0.092
+        k.box(f + 0.010, f + 0.024, b0 + 0.022, b1 - 0.022, q, q + 0.066, St("smooth", (0.62, 0.62, 0.60), dirt=False), bottom=True)
+        k.box(f + 0.024, f + 0.026, b0 + 0.030, b1 - 0.075, q + 0.008, q + 0.058, St("smooth", col, dirt=False), bottom=True)
+        k.box(f + 0.024, f + 0.026, b1 - 0.066, b1 - 0.034, q + 0.022, q + 0.044, St("smooth", (0.55, 0.05, 0.03) if i == 3 else (0.06, 0.30, 0.09), dirt=False), bottom=True)
+    q = lo + 0.30
+    k.box(f + 0.010, f + 0.020, b0 + 0.03, b1 - 0.03, q, q + 0.10, A, bottom=True)                                   # coins, notes, return
+    k.box(f + 0.020, f + 0.0215, m_ - 0.004, m_ + 0.004, q + 0.03, q + 0.075, D_, bottom=True)
+    k.box(f + 0.010, f + 0.022, b0 + 0.03, b1 - 0.03, q - 0.11, q - 0.045, D_, bottom=True)
+    k.box(f + 0.022, f + 0.0235, b0 + 0.045, b1 - 0.045, q - 0.083, q - 0.075, A, bottom=True)
+    k.box(f + 0.010, f + 0.026, b0 + 0.05, b1 - 0.05, q - 0.24, q - 0.17, A, bottom=True)
+    k.box(f + 0.026, f + 0.0275, b0 + 0.06, b1 - 0.06, q - 0.23, q - 0.18, D_, bottom=True)
+    # flap
+    k.box(f, f + 0.022, y - 0.30, y + 0.30, z + 0.17, z + 0.40, A, bottom=True)
+    k.box(f + 0.022, f + 0.024, y - 0.27, y + 0.27, z + 0.195, z + 0.375, D_, bottom=True)
+    k.poly([(f + 0.050, y - 0.262, z + 0.215), (f + 0.050, y + 0.262, z + 0.215), (f + 0.026, y + 0.262, z + 0.365), (f + 0.026, y - 0.262, z + 0.365)], St("smooth", (0.14, 0.15, 0.155), dirt=False))
+    k.box(f + 0.002, f + 0.016, y + w - 0.035, y + w - 0.018, z + 0.9, z + 1.05, A, bottom=True)                       # lock
+    for i in range(7):                                 # slits at the side
+        for s in (-1, 1):
+            q = [(x + 0.12, y + s * (w + 0.001), z + 0.22 + i * 0.035), (x + 0.42, y + s * (w + 0.001), z + 0.22 + i * 0.035), (x + 0.42, y + s * (w + 0.001), z + 0.236 + i * 0.035), (x + 0.12, y + s * (w + 0.001), z + 0.236 + i * 0.035)]
+            k.poly(q if s < 0 else q[::-1], D_)
+    for i in range(26):                                # chips at the edges and rust that rises from the feet
+        e, t, h_ = k.rnd.choice((-1, 1)), k.rnd.uniform(0.004, 0.016), k.rnd.uniform(0.02, 0.10)
+        v = z + 0.08 + (h - 0.2) * k.rnd.random() ** 2.2
+        p = [(f + 0.0012, y + e * (w - 0.021), v), (f + 0.0012, y + e * (w - 0.021 - t), v + h_ * 0.3), (f + 0.0012, y + e * (w - 0.021 - t * 0.6), v + h_ * 0.8), (f + 0.0012, y + e * (w - 0.021), v + h_)]
+        k.poly(p if e < 0 else p[::-1], bare)
+    for i in range(12):
+        u, t, h_ = y + k.rnd.uniform(-w + 0.05, w - 0.05), k.rnd.uniform(0.015, 0.06), k.rnd.uniform(0.008, 0.035)
+        k.poly([(f + 0.0014, u - t, z + 0.093), (f + 0.0014, u + t, z + 0.093), (f + 0.0014, u + t * 0.6, z + 0.093 + h_), (f + 0.0014, u - t * 0.4, z + 0.093 + h_ * 0.8)], bare)
+
+
+def goods(k, x, y0, y1, z, seed):
+    """tins, bottles, packets side by side on a shelf (front +x)"""
+    r = random.Random(seed)
+    y = y0
+    C = ((0.55, 0.06, 0.04), (0.62, 0.42, 0.05), (0.08, 0.28, 0.12), (0.07, 0.18, 0.42), (0.62, 0.58, 0.48), (0.50, 0.20, 0.05), (0.32, 0.08, 0.20))
+    while y < y1 - 0.1:
+        kind, col, m = r.random(), r.choice(C), r.randint(2, 4)
+        s = St("smooth", col, dirt=False)
+        lab = St("smooth", tuple(min(0.8, v * 0.4 + 0.42) for v in col), dirt=False)
+        for _ in range(m):
+            if y > y1 - 0.1:
+                break
+            if kind < 0.42:
+                k.cyl((x, y + 0.045, z), 0.042, 0.042, 0.115, s, 8)
+                k.cyl((x, y + 0.045, z + 0.03), 0.0428, 0.0428, 0.05, lab, 8, cap=False)
+                y += 0.092
+            elif kind < 0.68:
+                k.lathe((x, y + 0.045, z), [(0.036, 0), (0.036, 0.15), (0.013, 0.21), (0.013, 0.26)], s, 7)
+                y += 0.085
+            else:
+                h = 0.17 + 0.10 * r.random()
+                k.box(x - 0.05, x + 0.05, y, y + 0.115, z, z + h, s)
+                k.box(x + 0.05, x + 0.051, y + 0.015, y + 0.10, z + h * 0.35, z + h * 0.8, lab)
+                y += 0.125
+        y += r.uniform(0.0, 0.06)
+
+
 def shop(k):
     """ground floor shop with a painted sign and awning, flat above"""
     x0, x1, y0, y1 = -4.0, 3.4, -4.0, 4.0
     b, f2, ze = 0.2, 3.3, 6.2
     k.box(x0 - 0.03, x1 + 1.5, y0 - 0.03, y1 + 0.03, -0.6, b, CONC)
     k.eave = ze + 0.5
-    lo = {"x+": [dict(u=2.0, z=0.75, w=2.5, h=1.75, kind="shop", casing=True), D(4.1, b, 1.1, 2.3), dict(u=6.2, z=b, w=1.9, h=2.35, kind="open", leaf=SHUT)],
+    lo = {"x+": [dict(u=2.0, z=0.75, w=2.5, h=1.75, kind="shop", casing=True), dict(u=6.35, z=b, w=1.9, h=2.35, kind="open" if k.lod == 2 else "none")],
           "y+": [W(1.6, 1.3, s=0), W(4.4, 1.3, s=0), D(6.3, b)], "y-": [W(1.6, 1.3, s=3), W(4.2, 1.3, s=0)], "x-": [W(1.6, 1.3, s=0), D(4.2, b), W(6.4, 1.3, s=0)]}
     up = {"x+": [W(1.3, 4.2), W(4.0, 4.2), W(6.7, 4.2, s=2)], "y+": [W(1.6, 4.2), W(4.0, 4.2), W(6.0, 4.2)], "y-": [W(1.6, 4.2), W(4.0, 4.2, s=3), W(6.0, 4.2)], "x-": [W(1.6, 4.2), W(4.0, 4.2), W(6.4, 4.2)]}
     k.body(x0, x1, y0, y1, b, ze + 0.5, PLAST, {s: lo[s] + up[s] for s in lo}, reveal=0.2)
@@ -437,19 +593,59 @@ def shop(k):
     k.box(x1 - 0.24, x1 + 0.04, -1.75, 1.75, ze + 1.15, ze + 1.24, TRIM, bottom=True)
     if k.lod < 2:
         k.box(x1, x1 + 0.06, y0, y1, f2 - 0.05, f2 + 0.12, TRIM, bottom=True)
-    # awning
-    aw = St("cloth", (0.55, 0.12, 0.10), ACC)
-    n = 12 if k.lod == 0 else 1
-    for i in range(n):
-        a, c = y0 + 0.2 + (y1 - y0 - 0.4) * i / n, y0 + 0.2 + (y1 - y0 - 0.4) * (i + 1) / n
-        s = aw if i % 2 == 0 or n == 1 else CLOTH.but(col=(0.8, 0.78, 0.7))
-        q = [(x1, a, 3.05), (x1 + 1.45, a, 2.55), (x1 + 1.45, c, 2.55), (x1, c, 3.05)]
-        k.poly(q, s)
-        k.poly(q[::-1], s, ao=0.55)
-        k.poly([(x1 + 1.45, a, 2.32 + 0.04 * (i % 2)), (x1 + 1.45, c, 2.32 + 0.04 * (i % 2)), (x1 + 1.45, c, 2.55), (x1 + 1.45, a, 2.55)], s)
+    awning(k, x1, y0 + 0.15, y1 - 0.15, b, 1.40, 3.08, 2.62, (St("cloth", (0.045, 0.20, 0.19)), St("cloth", (0.66, 0.61, 0.50))))
     if k.lod < 2:
-        for y in (y0 + 0.25, 0, y1 - 0.25):
-            k.pipe([(x1 + 1.42, y, b), (x1 + 1.42, y, 2.54)], 0.025, METAL)
+        for y in (y0 + 0.17, 0.62, y1 - 0.17):
+            k.pipe([(x1 + 1.40, y, b), (x1 + 1.40, y, 2.59)], 0.024, St("smooth", (0.42, 0.43, 0.42)), 10)
+            foot_plate(k, x1 + 1.40, y, b)
+        # the room behind the door: shelves full of goods, counter with scales and till, a lamp
+        X0, X1, a, c, zt = x1 - 3.0, x1 - 0.2, 0.75, y1 - 0.25, 3.0
+        IN, FL, WD = St("plaster", (0.62, 0.60, 0.46), dirt=False), St("wood", dirt=False), WOOD.but(dirt=False)
+        k.poly([(X0, a, b + 0.006), (x1, a, b + 0.006), (x1, c, b + 0.006), (X0, c, b + 0.006)], FL, ao=0.7)
+        k.poly([(X0, a, b), (X0, c, b), (X0, c, zt), (X0, a, zt)], IN, ao=0.65)
+        k.poly([(X1, a, b), (X0, a, b), (X0, a, zt), (X1, a, zt)], IN, ao=0.6)
+        k.poly([(X0, c, b), (X1, c, b), (X1, c, zt), (X0, c, zt)], IN, ao=0.6)
+        k.poly([(X0, c, zt), (X1, c, zt), (X1, a, zt), (X0, a, zt)], IN, ao=0.5)
+        ya, yb = y0 + 6.35 - 0.95, y0 + 6.35 + 0.95
+        for u0, u1 in ((a, ya), (yb, c)):
+            k.poly([(X1, u0, b), (X1, u1, b), (X1, u1, zt), (X1, u0, zt)][::-1], IN, ao=0.5)
+        k.poly([(X1, ya, b + 2.35), (X1, yb, b + 2.35), (X1, yb, zt), (X1, ya, zt)][::-1], IN, ao=0.5)
+        for y_ in (ya, yb):
+            q = [(X1, y_, b), (x1, y_, b), (x1, y_, b + 2.35), (X1, y_, b + 2.35)]
+            k.poly(q if y_ > (ya + yb) / 2 else q[::-1], TRIM, ao=0.75)
+            k.poly(q if y_ < (ya + yb) / 2 else q[::-1], TRIM, ao=0.6)
+        k.poly([(X1, ya, b + 2.35), (X1, yb, b + 2.35), (x1, yb, b + 2.35), (x1, ya, b + 2.35)], TRIM, ao=0.6)
+        k.quiet += 1
+        for u0, u1 in ((ya - 0.1, ya), (yb, yb + 0.1)):
+            k.box(x1, x1 + 0.03, u0, u1, b, b + 2.35, TRIM)
+        k.box(x1, x1 + 0.045, ya - 0.1, yb + 0.1, b + 2.35, b + 2.47, TRIM, bottom=True)
+        for r_ in range(5):
+            z = b + 0.25 + r_ * 0.45
+            k.box(X0, X0 + 0.32, a, c, z, z + 0.03, WD, bottom=True)
+            if k.lod == 0:
+                goods(k, X0 + 0.21, a + 0.08, c - 0.05, z + 0.03, 40 + r_)
+        for y_ in (a, (a + c) / 2 - 0.02, c - 0.04):
+            k.box(X0, X0 + 0.33, y_, y_ + 0.04, b, b + 2.2, WD)
+        k.box(X0 + 1.05, X0 + 1.55, a, c - 0.75, b, b + 0.92, St("boards", (0.10, 0.27, 0.25), dirt=False))
+        k.box(X0 + 0.98, X0 + 1.62, a, c - 0.70, b + 0.92, b + 0.97, WD, bottom=True)
+        if k.lod == 0:
+            k.crate(X0 + 1.30, 2.9, b + 0.97, 0.4, 0.3, 0.12, fill=(0.6, 0.45, 0.05), yaw=90)
+            k.box(X0 + 1.15, X0 + 1.45, 1.75, 2.10, b + 0.97, b + 1.18, St("smooth", (0.50, 0.50, 0.47), dirt=False))      # till
+            k.box(X0 + 1.40, X0 + 1.46, 1.80, 2.05, b + 1.18, b + 1.30, St("smooth", (0.05, 0.05, 0.055), dirt=False))
+            k.cyl((X0 + 2.0, 2.2, zt - 0.55), 0.20, 0.03, 0.14, St("smooth", (0.62, 0.60, 0.52), dirt=False), 12)
+            k.pipe([(X0 + 2.0, 2.2, zt), (X0 + 2.0, 2.2, zt - 0.42)], 0.008, DARKM, 4)
+            for i in range(9):                         # strings of beads at the side of the door
+                k.pipe([(x1 - 0.10, yb - 0.03 - i * 0.030, b + 2.33), (x1 - 0.10, yb - 0.03 - i * 0.030 - 0.02 * (i % 2), b + 0.15)], 0.006, St("smooth", ((0.5, 0.1, 0.06), (0.6, 0.5, 0.3), (0.08, 0.3, 0.3))[i % 3], dirt=False), 4)
+        # the leaf stands open against the wall: ledges, brace, hinges, handle
+        k.box(x1 + 0.03, x1 + 0.075, ya - 1.10, ya - 0.14, b + 0.02, b + 2.33, SHUT)
+        if k.lod == 0:
+            for z in (0.25, 1.15, 2.05):
+                k.box(x1 + 0.075, x1 + 0.10, ya - 1.06, ya - 0.18, b + z, b + z + 0.13, SHUT, bottom=True)
+                k.box(x1 + 0.10, x1 + 0.108, ya - 0.62, ya - 0.14, b + z + 0.045, b + z + 0.085, DARKM, bottom=True)
+            for z in (0.38, 1.28):
+                k.beam((x1 + 0.087, ya - 0.24, b + z), (x1 + 0.087, ya - 1.00, b + z + 0.77), 0.11, 0.022, SHUT, up=(1, 0, 0))
+            k.pipe([(x1 + 0.10, ya - 1.0, b + 1.0), (x1 + 0.14, ya - 1.0, b + 1.0), (x1 + 0.14, ya - 1.0, b + 1.13), (x1 + 0.10, ya - 1.0, b + 1.13)], 0.008, DARKM, 5)
+        k.quiet -= 1
     k.sign("laden", 3.4, 0.85, x1 + 0.1, 0.3, 3.36)
     k.push(0, y0, 0, -90)
     k.ac(0, 1.2, 3.4)
@@ -463,8 +659,15 @@ def shop(k):
         k.crate(x1 + 0.55, y, b + 0.35, fill=col, yaw=90)
         k.box(x1 + 0.3, x1 + 0.8, y - 0.3, y + 0.3, b, b + 0.35, WOOD)
     k.bottle(x1 + 0.3, 3.7, b)
-    k.box(x1 + 0.15, x1 + 0.75, 0.75, 1.35, b, b + 1.5, St("smooth", (0.55, 0.05, 0.04)))         # drinks fridge
-    k.box(x1 + 0.75, x1 + 0.77, 0.82, 1.28, b + 0.3, b + 1.4, St("smooth", (0.03, 0.04, 0.045), dirt=False))
+    k.bottle(x1 + 0.62, 3.62, b)
+    drinks_machine(k, x1 + 0.10, -0.20, b)
+    if k.lod == 0:
+        k.sign("eis", 0.5, 0.25, x1 + 0.045, 3.72, 1.75)
+        for i, y in enumerate((-3.2, -2.55, -1.9)):     # price boards in the crates
+            k.beam((x1 + 0.80, y + 0.12, b + 0.60), (x1 + 0.80, y + 0.12, b + 0.86), 0.012, 0.012, WOOD)
+            k.box(x1 + 0.80, x1 + 0.808, y + 0.02, y + 0.22, b + 0.76, b + 0.90, St("smooth", (0.04, 0.05, 0.045), dirt=False), bottom=True)
+            for j in range(2):
+                k.box(x1 + 0.808, x1 + 0.809, y + 0.045, y + 0.13 + 0.05 * ((i + j) % 2), b + 0.79 + j * 0.05, b + 0.805 + j * 0.05, St("smooth", (0.7, 0.7, 0.66), dirt=False))
 
 
 def church(k):
@@ -522,14 +725,7 @@ def stall(k, x, y, yaw, kinds, tint=ACC, col=(0.5, 0.1, 0.08)):
             for c in (-1.1, 1.1):
                 k.box(a - 0.035, a + 0.035, c - 0.035, c + 0.035, 0, 0.72, WOOD, top=False)
     cl = St("cloth", col, tint, dirt=False)
-    n = 8 if k.lod == 0 else 1
-    for i in range(n):
-        a, c = -1.45 + 2.9 * i / n, -1.45 + 2.9 * (i + 1) / n
-        s = cl if i % 2 == 0 or n == 1 else CLOTH
-        q = [(-0.8, a, 2.45), (1.05, a, 2.1), (1.05, c, 2.1), (-0.8, c, 2.45)]
-        k.poly(q, s)
-        k.poly(q[::-1], s, ao=0.5)
-        k.poly([(1.05, a, 1.9), (1.05, c, 1.9), (1.05, c, 2.1), (1.05, a, 2.1)], s)
+    awning(k, -0.8, -1.45, 1.45, 0, 1.85, 2.46, 2.10, (cl, CLOTH), bays=2, stripe=0.36, hem=0.20)
     if k.lod < 2:
         for px, pz in ((-0.75, 2.42), (1.0, 2.1)):
             for py in (-1.4, 1.4):
@@ -538,10 +734,10 @@ def stall(k, x, y, yaw, kinds, tint=ACC, col=(0.5, 0.1, 0.08)):
             k.poly([(0.56, -1.2, 0.2), (0.56, 1.2, 0.2), (0.56, 1.2, 0.76), (0.56, -1.2, 0.76)], cl.but(tint=0, col=(0.5, 0.45, 0.33)))
     for i, f in enumerate(kinds):
         k.push(0.1, -0.85 + i * 0.57, 0.8, 90, 0)
-        k.crate(0, 0, 0, 0.8, 0.5, 0.18, fill=f)
+        k.crate(0, 0, 0, 0.8, 0.5, 0.18, fill=f, size=0.115)
         k.pop()
     if k.lod == 0:
-        k.crate(-0.3, 0.7, 0.02, yaw=10, fill=kinds[0])
+        k.crate(-0.3, 0.7, 0.02, yaw=10, fill=kinds[0], size=0.11)
         k.crate(0.1, -0.6, 0.02, yaw=-6)
     k.pop()
 
@@ -654,9 +850,9 @@ def hotel(k):
             u = 1.75 + i * 3.5
             if f == 0 and i in (2, 3):
                 continue
-            fr.append(dict(u=u, z=z + 0.05, w=1.8, h=2.3, kind="shop"))
+            fr.append(dict(u=u, z=z + 0.05, w=1.5, h=2.3, kind="window", nh=3, s=(1, 1, 2, 1, 3, 1, 1, 2, 1)[(i * 2 + f * 5) % 9]))
             bk.append(W(u, z + 1.1, 1.1, 1.2, 0))
-        sd += [W(1.6, z + 1.1, s=0), W(4.2, z + 1.1, s=0), W(6.8, z + 1.1, s=0)]
+        sd += [W(1.6, z + 1.1, s=1), W(4.2, z + 1.1, s=0, w=0.7, h=0.8), W(6.8, z + 1.1, s=1)]
     fr.append(dict(u=10.5, z=b, w=3.4, h=2.6, kind="open"))
     k.eave = ze
     k.body(x0, x1, y0, y1, b, ze, P, {"x+": fr, "y+": sd, "y-": sd, "x-": bk}, reveal=0.2)
@@ -673,6 +869,47 @@ def hotel(k):
         y = y0 + 0.15 + i * (y1 - y0 - 0.3) / 6
         k.box(x1 + 1.35, x1 + 1.6, y - 0.12, y + 0.12, b, ze - h * 0.0 - 0.1, TRIM, top=False)
     k.lean(x1, x1 + 1.9, y0 - 0.1, y1 + 0.1, ze + 0.25, ze - 0.05, CORR.but(tint=0, col=(0.42, 0.13, 0.07)))
+    if k.lod < 2:                                       # bands between the storeys, corner stones, a painted base
+        B_, F_ = TRIM.but(col=(0.70, 0.66, 0.55)), PLAST.but(tint=0, col=(0.30, 0.38, 0.36))
+        for f in (1, 2):
+            for q in ((x0 - 0.05, x0, y0, y1), (x0, x1, y0 - 0.05, y0), (x0, x1, y1, y1 + 0.05)):
+                k.box(*q, b + f * h - 0.20, b + f * h, B_, bottom=True)
+        for q in ((x0 - 0.03, x0, y0, y1), (x0, x1, y0 - 0.03, y0), (x0, x1, y1, y1 + 0.03)):
+            k.box(*q, b, b + 0.75, F_)
+        k.quoins(x0, x1, y0, y1, b, ze)
+    if k.lod == 0:
+        rn = random.Random(11)
+        cols = ((0.55, 0.10, 0.07), (0.62, 0.46, 0.10), (0.08, 0.32, 0.40), (0.68, 0.66, 0.58), (0.12, 0.34, 0.20), (0.55, 0.28, 0.30))
+        for f in (1, 2):                                # every balcony has its own tenant: towels, chairs, plants, a blind
+            z = b + f * h
+            for i in range(6):
+                y, w_ = y0 + 1.75 + i * 3.5, rn.random()
+                if w_ < 0.62:
+                    for _ in range(rn.randint(1, 2)):   # towels over the rail
+                        t, tw, c_ = y + rn.uniform(-1.0, 1.0), rn.uniform(0.28, 0.42), St("cloth", rn.choice(cols), dirt=False)
+                        for o, l_ in ((1.565, rn.uniform(0.45, 0.75)), (1.475, 0.35)):
+                            q = [(x1 + o, t - tw, z + 0.98 - l_), (x1 + o, t + tw, z + 0.98 - l_ + 0.03), (x1 + o, t + tw, z + 0.98), (x1 + o, t - tw, z + 0.98)]
+                            k.poly(q if o > 1.5 else q[::-1], c_)
+                        k.poly([(x1 + 1.565, t - tw, z + 0.98), (x1 + 1.565, t + tw, z + 0.98), (x1 + 1.475, t + tw, z + 0.985), (x1 + 1.475, t - tw, z + 0.985)], c_)
+                if rn.random() < 0.7:
+                    chair(k, x1 + 0.7, y + rn.uniform(-1.1, -0.7), z, rn.uniform(-40, 40), St("smooth", rn.choice(((0.7, 0.7, 0.66), (0.10, 0.28, 0.24))), dirt=False))
+                if rn.random() < 0.5:
+                    k.cyl((x1 + 0.75, y + 0.9, z + 0.55), 0.28, 0.28, 0.03, WHITE, 10, bottom=True)
+                    k.cyl((x1 + 0.75, y + 0.9, z), 0.03, 0.03, 0.55, METAL, 6)
+                if rn.random() < 0.5:
+                    pot(k, x1 + 1.2, y + rn.choice((-1.45, 1.45)), z, rn.uniform(0.11, 0.17), rn.choice(((0.35, 0.13, 0.07), (0.6, 0.57, 0.5), (0.10, 0.22, 0.32))))
+                if rn.random() < 0.34:                  # rolled out blind of canvas
+                    c_ = (St("cloth", rn.choice(cols)), St("cloth", (0.66, 0.61, 0.50)))
+                    awning(k, x1 + 0.02, y - 1.15, y + 1.15, z, 1.0, z + 2.62, z + 2.25, c_, bays=1, stripe=0.33, hem=0.16)
+        # entrance: glass doors folded back, lanterns, mat, plants
+        for s in (-1, 1):
+            k.box(x1 + 0.02, x1 + 0.07, s * 2.62 - 0.80, s * 2.62 + 0.80, b, b + 2.55, St("boards", (0.10, 0.26, 0.28)))
+            for i in range(3):
+                k.box(x1 + 0.07, x1 + 0.075, s * 2.62 - 0.66, s * 2.62 + 0.66, b + 0.55 + i * 0.66, b + 1.12 + i * 0.66, St("smooth", (0.12, 0.16, 0.17), dirt=False), bottom=True)
+            k.box(x1 + 1.60, x1 + 1.72, s * 1.75 - 0.07, s * 1.75 + 0.07, b + 1.75, b + 2.05, St("smooth", (0.62, 0.55, 0.34), dirt=False), bottom=True)
+            k.box(x1 + 1.58, x1 + 1.74, s * 1.75 - 0.09, s * 1.75 + 0.09, b + 2.05, b + 2.09, DARKM, bottom=True)
+            pot(k, x1 + 1.75, s * 2.15, b, 0.30, (0.30, 0.12, 0.07))
+        k.box(x1 + 0.25, x1 + 1.05, -0.9, 0.9, b, b + 0.015, St("cloth", (0.24, 0.07, 0.05)))
     k.sign("hotel", 6.0, 1.5, x1 + 1.7, 0, b + h - 1.0)
     k.steps(x1 + 2.0, 0, 4.0, b, CONC)
     for f in range(3):
@@ -728,6 +965,42 @@ def warehouse(k):
         k.cyl((x1 + 1.0 + i * 0.1, -5.2 + i * 0.63, 1.0), 0.29, 0.29, 0.88, RUST.but(col=((0.05, 0.16, 0.3), (0.3, 0.05, 0.04), (0.06, 0.2, 0.1))[i]), 14)
 
 
+def petrol_pump(k, x, y, z):
+    """petrol pump with counters on both sides, nozzles in their holders and hanging hoses"""
+    C, R, A = St("smooth", (0.66, 0.65, 0.59)), St("smooth", (0.40, 0.035, 0.028)), St("smooth", (0.45, 0.45, 0.44))
+    D_, bare = St("smooth", (0.025, 0.025, 0.028), dirt=False), St("rust", (0.45, 0.40, 0.36))
+    if k.lod:
+        k.box(x - 0.27, x + 0.27, y - 0.42, y + 0.42, z, z + 1.55, C)
+        k.box(x - 0.29, x + 0.29, y - 0.44, y + 0.44, z + 1.55, z + 1.80, R)
+        return
+    k.box(x - 0.30, x + 0.30, y - 0.45, y + 0.45, z, z + 0.08, DARKM)
+    k.chamfer(x - 0.27, x + 0.27, y - 0.42, y + 0.42, z + 0.08, z + 0.92, R, 0.02)
+    k.chamfer(x - 0.25, x + 0.25, y - 0.40, y + 0.40, z + 0.92, z + 1.52, C, 0.02)
+    k.chamfer(x - 0.29, x + 0.29, y - 0.44, y + 0.44, z + 1.52, z + 1.80, C.but(col=(0.70, 0.69, 0.62)), 0.03)
+    for s in (0, 180):
+        k.push(x, y, z, s)
+        k.box(0.25, 0.268, -0.36, 0.36, 1.02, 1.44, A, bottom=True)
+        k.sign("zapf", 0.66, 0.33, 0.274, 0, 1.065)
+        k.box(0.29, 0.296, -0.36, 0.36, 1.58, 1.74, R, bottom=True)
+        k.box(0.27, 0.276, -0.36, 0.36, 0.14, 0.86, R.but(col=(0.34, 0.03, 0.025)), bottom=True)          # door with lock and slits
+        k.box(0.276, 0.284, 0.28, 0.32, 0.50, 0.58, A, bottom=True)
+        for i in range(5):
+            k.box(0.276, 0.278, -0.22, 0.10, 0.22 + i * 0.045, 0.238 + i * 0.045, D_, bottom=True)
+        for i in range(8):
+            u, v, w = k.rnd.uniform(-0.38, 0.38), k.rnd.choice((0.105, 0.88, 0.12)), k.rnd.uniform(0.01, 0.05)
+            k.poly([(0.2785 if abs(u) < 0.34 else 0.2715, u - w, v), (0.2785 if abs(u) < 0.34 else 0.2715, u + w, v), (0.2785 if abs(u) < 0.34 else 0.2715, u + w * 0.5, v + 0.025), (0.2785 if abs(u) < 0.34 else 0.2715, u - w * 0.6, v + 0.02)], bare)
+        # holder and nozzle at the side, hose in a loop to the top
+        k.box(-0.02, 0.14, 0.40, 0.44, 0.82, 1.22, A, bottom=True)
+        k.box(0.0, 0.12, 0.44, 0.50, 0.84, 0.90, D_, bottom=True)
+        k.pipe([(0.06, 0.475, 0.90), (0.06, 0.485, 1.00), (0.06, 0.490, 1.12)], 0.028, D_, 8)
+        k.pipe([(0.06, 0.490, 1.12), (0.00, 0.490, 1.17), (-0.10, 0.490, 1.15)], 0.020, D_, 8)
+        k.pipe([(0.06, 0.49, 1.00), (-0.03, 0.49, 1.03), (-0.06, 0.49, 1.13)], 0.008, A, 5)
+        k.pipe([(0.06, 0.475, 0.92), (0.06, 0.47, 0.82), (0.09, 0.50, 0.66)], 0.013, A, 6)
+        P_ = [(-0.10, 0.49, 1.15), (-0.16, 0.51, 1.02), (-0.19, 0.53, 0.72), (-0.17, 0.55, 0.42), (-0.10, 0.56, 0.24), (0.0, 0.56, 0.20), (0.10, 0.55, 0.28), (0.17, 0.53, 0.55), (0.19, 0.50, 0.95), (0.18, 0.48, 1.35), (0.14, 0.45, 1.58), (0.08, 0.42, 1.64)]
+        k.pipe(P_, 0.014, D_, 7)
+        k.pop()
+
+
 def gas_station(k):
     G = St("smooth", (0.03, 0.22, 0.15))
     k.box(-6.0, 6.3, -6.0, 6.0, -0.6, 0.08, CONC)
@@ -744,13 +1017,12 @@ def gas_station(k):
     k.box(1.6, 4.0, -2.8, 2.8, 0.08, 0.24, CONC)
     for y in (-2.2, 2.2):
         k.box(2.66, 2.94, y - 0.14, y + 0.14, 0.2, 4.2, WHITE, top=False)
+        if k.lod == 0:                                 # guard round the pillar, marked in yellow and black
+            for i in range(6):
+                k.box(2.652, 2.948, y - 0.148, y + 0.148, 0.24 + i * 0.13, 0.37 + i * 0.13, St("smooth", (0.60, 0.42, 0.03) if i % 2 else (0.03, 0.03, 0.032)))
+            k.box(2.5, 3.1, y - 0.09, y + 0.09, 0.24, 0.30, CONC)
     for y in (-1.0, 1.0):
-        k.box(2.5, 3.1, y - 0.42, y + 0.42, 0.24, 1.75, St("smooth", (0.72, 0.72, 0.68)))
-        k.box(2.48, 3.12, y - 0.44, y + 0.44, 1.75, 2.0, St("smooth", (0.45, 0.04, 0.03)))
-        if k.lod < 2:
-            k.box(3.1, 3.115, y - 0.28, y + 0.28, 1.3, 1.62, St("smooth", (0.03, 0.035, 0.04), dirt=False))
-            k.cable((3.0, y + 0.43, 1.6), (3.1, y + 0.43, 0.8), 0.25, 0.018)
-            k.box(2.9, 3.06, y + 0.42, y + 0.5, 0.8, 1.1, DARKM)
+        petrol_pump(k, 2.8, y, 0.24)
     for i in range(4):
         k.cyl((-1.2, -3.6 + 0.62 * i, 0.08), 0.29, 0.29, 0.88, RUST.but(col=((0.05, 0.16, 0.3), (0.35, 0.05, 0.03))[i % 2]), 14)
 
@@ -780,6 +1052,51 @@ def beach_bar(k):
             k.cyl((2.2, y, 0.68), 0.17, 0.17, 0.05, WOOD, 10, bottom=True)
             for a in (0.5, 2.6, 4.7):
                 k.beam((2.2 + 0.1 * math.cos(a), y + 0.1 * math.sin(a), 0.7), (2.2 + 0.24 * math.cos(a), y + 0.24 * math.sin(a), 0), 0.035, 0.035, WOOD)
+    if k.lod == 0:
+        rn = random.Random(3)
+        k.box(0.86, 0.90, -2.6, 2.6, 0.94, 1.10, WOOD)
+        for i in range(9):                             # posts and ledges of the counter, foot rail
+            k.box(1.50, 1.545, -2.6 + i * 0.64, -2.53 + i * 0.64, 0.12, 1.08, WOOD)
+        k.box(1.50, 1.53, -2.6, 2.6, 0.98, 1.08, WOOD, bottom=True)
+        k.box(1.50, 1.53, -2.6, 2.6, 0.12, 0.22, WOOD)
+        k.pipe([(1.66, -2.5, 0.32), (1.66, 2.5, 0.32)], 0.022, St("smooth", (0.40, 0.29, 0.10)), 8)
+        for y in (-2.3, 0, 2.3):
+            k.pipe([(1.54, y, 0.32), (1.66, y, 0.32)], 0.014, St("smooth", (0.40, 0.29, 0.10)), 6)
+        k.cyl((1.12, 0.75, 1.17), 0.05, 0.05, 0.30, St("smooth", (0.46, 0.34, 0.12), dirt=False), 12)        # tap
+        k.cyl((1.12, 0.50, 1.44), 0.045, 0.045, 0.50, St("smooth", (0.46, 0.34, 0.12), dirt=False), 12, axis="y", bottom=True)
+        for i, c in enumerate(((0.5, 0.06, 0.04), (0.6, 0.45, 0.06), (0.05, 0.25, 0.3))):
+            k.pipe([(1.16, 0.58 + i * 0.17, 1.44), (1.24, 0.58 + i * 0.17, 1.43), (1.24, 0.58 + i * 0.17, 1.36)], 0.010, METAL, 6)
+            k.cyl((1.13, 0.58 + i * 0.17, 1.48), 0.012, 0.022, 0.17, St("smooth", c, dirt=False), 8)
+        k.box(1.05, 1.36, 0.45, 1.05, 1.17, 1.185, St("smooth", (0.10, 0.10, 0.10), dirt=False))
+        for i in range(11):                            # glasses, bottles, a bowl of limes, coasters
+            y, x_ = -2.45 + i * 0.44 + rn.uniform(-0.1, 0.1), rn.uniform(0.98, 1.52)
+            if 0.3 < y < 1.2:
+                continue
+            q = i % 3
+            if q == 0:
+                k.lathe((x_, y, 1.17), [(0.028, 0), (0.036, 0.13), (0.032, 0.13), (0.026, 0.02)], St("smooth", (0.40, 0.44, 0.44), dirt=False), 9)
+                k.cyl((x_, y, 1.175), 0.026, 0.031, 0.08, St("smooth", ((0.55, 0.24, 0.03), (0.42, 0.10, 0.03), (0.55, 0.50, 0.30))[i // 3 % 3], dirt=False), 9)
+            elif q == 1:
+                k.lathe((x_, y, 1.17), [(0.036, 0), (0.036, 0.17), (0.013, 0.24), (0.013, 0.30)], St("smooth", ((0.22, 0.07, 0.02), (0.05, 0.15, 0.05))[i % 2], dirt=False), 9)
+            else:
+                k.cyl((x_, y, 1.17), 0.048, 0.048, 0.006, St("smooth", (0.45, 0.33, 0.18), dirt=False), 10)
+        k.lathe((1.15, -1.0, 1.17), [(0.07, 0), (0.14, 0.07), (0.13, 0.07)], WOOD, 12)
+        for i in range(9):
+            k.ball((1.15 + rn.uniform(-0.075, 0.075), -1.0 + rn.uniform(-0.075, 0.075), 1.22 + 0.03 * (i % 3)), 0.03, St("smooth", (0.17, 0.32, 0.04), dirt=False), True, 7)
+        for y in (-3.0, 0, 3.0):                       # lashings of rope at the posts
+            for i in range(5):
+                k.cyl((2.0, y, 2.28 + i * 0.026), 0.094, 0.094, 0.022, St("cloth", (0.45, 0.35, 0.20)), 10, cap=False)
+        for i in range(8):                             # string of coloured lamps along the eaves
+            y = -2.8 + i * 0.8
+            z = 2.36 - 0.10 * math.sin(math.pi * ((i * 0.8) % 2.8) / 2.8)
+            k.cyl((2.12, y, z - 0.08), 0.02, 0.028, 0.06, St("smooth", ((0.6, 0.1, 0.05), (0.6, 0.5, 0.1), (0.1, 0.35, 0.45))[i % 3], dirt=False), 7, bottom=True)
+        for i in range(2):
+            k.cable((2.12, -2.9 + i * 2.9, 2.38), (2.12, i * 2.9, 2.38), 0.10, 0.005)
+        for i in range(6):                             # rungs of the stools
+            y = -2.2 + i * 0.88
+            p = [(2.2 + 0.19 * math.cos(a), y + 0.19 * math.sin(a), 0.25) for a in (0.5, 2.6, 4.7)]
+            for j in range(3):
+                k.beam(p[j], p[(j + 1) % 3], 0.022, 0.022, WOOD)
     k.sign("rum", 2.8, 0.7, 2.95, 0, 2.05, both=True)
     for i, (x, y) in enumerate(((5.2, -3.0), (5.6, 1.2), (4.6, 4.6))):
         k.cyl((x, y, 0.66), 0.42, 0.42, 0.04, WHITE, 14, bottom=True)

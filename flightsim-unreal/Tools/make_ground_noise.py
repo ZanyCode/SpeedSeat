@@ -67,10 +67,41 @@ def crack(d, x, y, g, length, w, depth=0, out=None):
 
 hair, tar = Image.new("L", (S, S)), Image.new("L", (S, S))
 dh, dt = ImageDraw.Draw(hair), ImageDraw.Draw(tar)
-for _ in range(13):
-    crack(dh, rnd.uniform(0, S), rnd.uniform(0, S), rnd.uniform(0, 6.283), rnd.uniform(700, 2600), rnd.uniform(2.0, 3.4))
-for _ in range(4):                                          # a net of fine cracks where the ground gives way
-    cx, cy = rnd.uniform(0, S), rnd.uniform(0, S)
+# one network: every crack starts from an older one and runs until it meets another, as in real asphalt
+Q_ = 8
+G_ = S // Q_
+taken = np.zeros((G_, G_), bool)
+
+
+def grow(x, y, g, w, longest, free=60):
+    pts, h, t = [(x, y)], g, 0.0
+    while t < longest:
+        st = rnd.uniform(9, 30)
+        h = g + (h - g) * 0.80 + rnd.gauss(0, 0.36)
+        g += rnd.gauss(0, 0.05)
+        x, y, t = x + math.cos(h) * st, y + math.sin(h) * st, t + st
+        pts.append((x, y))
+        if t > free and taken[int(y / Q_) % G_, int(x / Q_) % G_]:
+            break
+    for a, b in zip(pts[:-1], pts[1:]):
+        ww = max(1, int(round(w * rnd.uniform(0.55, 1.5))))
+        ink = int(255 * rnd.uniform(0.72, 1.0))
+        for ox in range(-2, 3):
+            for oy in range(-2, 3):
+                p, q = (a[0] + ox * S, a[1] + oy * S), (b[0] + ox * S, b[1] + oy * S)
+                if -60 < p[0] < S + 60 and -60 < p[1] < S + 60:
+                    dh.line([*p, *q], fill=ink, width=ww)
+    for p in pts:
+        taken[int(p[1] / Q_) % G_, int(p[0] / Q_) % G_] = True
+    return [(p[0] % S, p[1] % S, math.atan2(q[1] - p[1], q[0] - p[0])) for p, q in zip(pts[:-1], pts[1:])]
+
+
+net = grow(S * 0.3, S * 0.2, 0.25, 3.2, S * 1.6, 9e9)
+for i_ in range(30):
+    x_, y_, h_ = rnd.choice(net)
+    net += grow(x_, y_, h_ + rnd.choice((-1, 1)) * rnd.uniform(0.9, 1.7), 3.0 if i_ < 8 else 2.0, S * 0.9)
+for _ in range(3):                                          # a net of fine cracks where the ground gives way
+    cx, cy, _h = rnd.choice(net)
     for _ in range(26):
         crack(dh, cx + rnd.gauss(0, 170), cy + rnd.gauss(0, 170), rnd.uniform(0, 6.283), rnd.uniform(90, 330), 1.6, 1)
 for _ in range(3):

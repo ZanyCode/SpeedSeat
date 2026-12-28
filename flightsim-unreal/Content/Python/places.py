@@ -585,8 +585,8 @@ def build(ctx):
             # field crops and garden plants: invisible as single plants beyond ~700 m, the painted soil carries the
             # fields there (main critic R21: Niedrig village above 8 ms)
             crop_ = b["folder"] in ("Places/Fields", "Places/Gardens")
-            cull_m = cull_m or {"Places/Fields": 700, "Places/Gardens": 600, "Places/Dressing": 50}.get(b["folder"])
-            if b["folder"] == "Places/Dressing":
+            cull_m = cull_m or {"Places/Fields": 700, "Places/Gardens": 600, "Places/Verge": 170, "Places/Dressing": 50}.get(b["folder"])
+            if b["folder"] in ("Places/Dressing", "Places/Verge"):
                 comp.set_editor_property("cast_shadow", False)
             if cull_m:
                 comp.set_cull_distances(int(cull_m * 0.85 * 100), int(cull_m * 100))

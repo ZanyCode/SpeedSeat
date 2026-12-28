@@ -8,6 +8,7 @@ Paintable surfaces are made neutral and bright, so that the colour of a part or 
 wood and moss keep their own colour (A = 0). SLICES is the order in the array and is read by Tools/kitmesh.py as well.
 """
 import json
+import math
 import os
 import sys
 
@@ -27,12 +28,12 @@ TILE = {s[0]: s[2] for s in SLICES}
 SIGNS = {}
 _SIGN_ROWS = [  # height in px, [(name, width, text, text colour, board colour)]
     (128, [("markt", 512, "MARKT", (250, 240, 215), (30, 95, 85)), ("rum", 512, "RUM · BAR", (255, 225, 90), (150, 35, 30))]),
-    (128, [("laden", 512, "KAUFLADEN", (30, 40, 70), (238, 200, 80)), ("fisch", 512, "FRISCHER FISCH", (250, 250, 245), (35, 90, 150))]),
+    (128, [("laden", 512, "KAUFLADEN", (30, 40, 70), (238, 200, 80)), ("cola", 512, "@cola", (250, 250, 245), (170, 24, 22))]),
     (128, [("platz", 1024, "FLUGPLATZ ISLA VELOCIDAD", (245, 245, 240), (28, 58, 100))]),
     (128, [("halle1", 256, "1", (40, 45, 50), None), ("halle2", 256, "2", (40, 45, 50), None), ("avgas", 512, "AVGAS 100LL", (250, 250, 250), (165, 30, 25))]),
     (128, [("schule", 512, "SCHULE", (250, 245, 230), (60, 105, 60)), ("rauch", 512, "RAUCHEN VERBOTEN", (170, 25, 20), (240, 238, 230))]),
     (128, [("rumfab", 512, "RUM DESTILLERIE", (235, 215, 170), (70, 45, 30)), ("hotel", 512, "HOTEL MIRAMAR", (250, 245, 235), (35, 120, 130))]),
-    (128, [("tanke", 512, "TANKSTELLE", (250, 250, 250), (20, 110, 80)), ("post", 256, "POST", (30, 30, 30), (240, 195, 40)), ("frisor", 256, "FRISEUR", (245, 245, 245), (150, 60, 110))]),
+    (128, [("tanke", 512, "TANKSTELLE", (250, 250, 250), (20, 110, 80)), ("zapf", 256, "@zapf", (30, 30, 30), (225, 226, 220)), ("eis", 256, "@eis", (245, 245, 245), (60, 150, 190))]),
     (128, [("reg", 256, "IV-172", (30, 40, 60), None), ("reg2", 256, "IV-SPD", (110, 20, 20), None), ("office", 512, "BÜRO · FLUGLEITUNG", (245, 245, 240), (40, 60, 85))]),
 ]
 
@@ -48,6 +49,58 @@ def layout():
 
 
 layout()
+
+
+def picture(Image, ImageDraw, ImageFont, what, w, h):
+    """printed pictures: front of the drinks machine (lies on its side), display of the petrol pump, ice cream poster"""
+    k = 4
+    W, H = w * k, h * k
+    im = Image.new("RGB", (W, H))
+    d = ImageDraw.Draw(im)
+    font = lambda s, f="ariblk.ttf": ImageFont.truetype(f, s * k)      # noqa: E731
+    if what == "cola":
+        for x in range(W):
+            t = x / W
+            d.line((x, 0, x, H), fill=(int(196 - 70 * t), int(26 - 12 * t), int(24 - 6 * t)))
+        for o, c in ((0, (250, 236, 205)), (15, (244, 178, 40))):      # a wave from end to end
+            q = [(x, H * 0.80 + o * k + math.sin(x / W * 7.0 + 0.6) * 11 * k) for x in range(0, W + 1, 8)]
+            d.line(q, fill=c, width=(9 if o == 0 else 4) * k)
+        f = font(66)
+        d.text((22 * k + 3 * k, 8 * k + 3 * k), "ISLA COLA", font=f, fill=(90, 8, 8))
+        d.text((22 * k, 8 * k), "ISLA COLA", font=f, fill=(252, 246, 232))
+        r = np_random(5)
+        for _ in range(70):                                            # drops on the cold surface
+            x, y, s = r.uniform(0, W), r.uniform(0, H), r.uniform(1.0, 3.2) * k
+            d.ellipse((x, y, x + s * 1.5, y + s), fill=(222, 92, 80))
+            d.ellipse((x + s * 0.3, y + s * 0.2, x + s * 0.8, y + s * 0.5), fill=(255, 225, 215))
+    elif what == "zapf":
+        d.rectangle((0, 0, W, H), fill=(222, 222, 214))
+        for i, (a, b) in enumerate((("LITER", "0 3 7 , 4"), ("BETRAG", "0 5 2 , 1"))):
+            y = (8 + i * 42) * k
+            d.rectangle((84 * k, y, 246 * k, y + 36 * k), fill=(16, 18, 18))
+            for j in range(5):
+                d.rectangle(((90 + j * 31) * k, y + 4 * k, (115 + j * 31) * k, y + 32 * k), fill=(38, 40, 40) if j < 4 else (150, 28, 22))
+                d.text(((95 + j * 31) * k, y + 2 * k), b.replace(" ", "").replace(",", "")[j % 4], font=font(24, "arialbd.ttf"), fill=(240, 240, 232))
+            d.text((8 * k, y + 9 * k), a, font=font(16, "arialbd.ttf"), fill=(30, 34, 36))
+        d.rectangle((0, 94 * k, W, H), fill=(165, 30, 25))
+        d.text((44 * k, 95 * k), "BENZIN 95", font=font(26, "arialbd.ttf"), fill=(250, 248, 238))
+    else:
+        for y in range(H):
+            t = y / H
+            d.line((0, y, W, y), fill=(int(70 + 120 * t), int(165 + 40 * t), int(200 + 15 * t)))
+        d.text((12 * k, 6 * k), "EIS", font=font(58), fill=(255, 252, 240))
+        d.text((14 * k, 84 * k), "kalt & frisch", font=font(20, "arialbd.ttf"), fill=(20, 60, 90))
+        for i, c in enumerate(((235, 120, 60), (245, 235, 205), (190, 60, 90))):
+            x = (160 + i * 32) * k
+            d.rounded_rectangle((x, 14 * k, x + 24 * k, 82 * k), 11 * k, fill=c)
+            d.rectangle((x + 4 * k, 22 * k, x + 7 * k, 72 * k), fill=tuple(min(255, v + 30) for v in c))
+            d.rectangle((x + 9 * k, 82 * k, x + 15 * k, 108 * k), fill=(214, 178, 120))
+    return im.resize((w, h), Image.LANCZOS)
+
+
+def np_random(seed):
+    import random
+    return random.Random(seed)
 
 
 def fetch():
@@ -239,6 +292,10 @@ def main():
             for h, row in _SIGN_ROWS:
                 x = 0
                 for nm, w, text, fg, bg in row:
+                    if text[0] == "@":
+                        im.paste(picture(Image, ImageDraw, ImageFont, text[1:], w, h), (x, y))
+                        x += w
+                        continue
                     d.rectangle((x, y, x + w - 1, y + h - 1), fill=bg or (228, 229, 226))
                     if bg:
                         d.rectangle((x + 8, y + 8, x + w - 9, y + h - 9), outline=fg, width=3)
