@@ -467,7 +467,7 @@ void AFlightHUD::DrawInstruments(ACessnaPawn* P)
 		{
 			const bool bBurner = J->Afterburner > 0.05f, bMoves = J->GearActual > 0.01f && J->GearActual < 0.99f;
 			Cluster(true, Whole(M.EngineRpm), TEXT("% Drehzahl"), M.EngineRpm / 110.f, 0.f, 100.f / 110.f, { { TEXT("Gas"), Whole(Gas), TEXT("%"), White },
-				{ TEXT("Fahrwerk"), bMoves ? TEXT("fährt") : J->GearActual > 0.5f ? TEXT("aus") : TEXT("ein"), nullptr, White }, { TEXT("Last"), Decimal(J->LoadFactor, 1), TEXT("g"), J->LoadFactor > 7.5f ? Warn : White } });
+				{ TEXT("Fahrwerk"), bMoves ? TEXT("fährt") : J->GearActual > 0.5f ? TEXT("aus") : TEXT("ein"), nullptr, White }, { TEXT("Last"), Decimal(J->LoadFactor, 1), TEXT("g"), J->LoadFactor > FJetModel::MaxG - 0.5f ? Warn : White } });
 			MoreRight = { { TEXT("Mach"), Decimal(J->Mach, 2), nullptr, White } };
 			if (bBurner) ChipX = Chip(TEXT("Nachbrenner"), ChipX, ChipY, Accent);
 			if (Brake && !M.Controls.bParkingBrake && !M.bOnGround) Brake = TEXT("Luftbremse");

@@ -300,7 +300,7 @@ void ACessnaPawn::BeginPlay()
 		{
 			const float Kt = P.Num() > 4 ? FCString::Atof(*P[4]) : 100.f;
 			Model.ResetAirborne(FVector(FCString::Atof(*P[0]), FCString::Atof(*P[1]), -FCString::Atof(*P[2])), FCString::Atof(*P[3]), Kt * 0.5144f);
-			Model.Controls.Throttle = 0.65f;
+			Model.Controls.Throttle = 0.62f;
 			Model.Controls.Trim = 0.1f;
 			SyncTransform();
 		}
@@ -650,7 +650,7 @@ void ACessnaPawn::ResetAirborne(float AltitudeM, float SpeedKt)
 	DamageRig->Repair();
 	Toy->Repair();
 	Model.Controls = FFlightControls();
-	Model.Controls.Throttle = 0.65f;
+	Model.Controls.Throttle = 0.62f;      // level at 104 kt with this trim
 	Model.Controls.Trim = 0.1f;
 	if (Model.bJet)
 	{
@@ -805,7 +805,7 @@ void ACessnaPawn::UpdateAutopilot(float Dt)
 	const float VsErr = WantVs - VerticalSpeedMs;
 	Model.Controls.Trim = FMath::Clamp(Model.Controls.Trim + VsErr * 0.02f * Dt, -1.f, 1.f);
 	Model.Controls.Elevator = FMath::Clamp(0.06f * VsErr - 0.8f * Model.Omega.Y, -1.f, 1.f);
-	Model.Controls.Throttle = bTour ? (WantAlt - Alt > 40.f ? 1.f : 0.72f) : 0.72f;   // full power on the climbs
+	Model.Controls.Throttle = bTour ? (WantAlt - Alt > 40.f ? 1.f : 0.62f) : 0.62f;   // full power on the climbs, 105 kt
 	Model.Controls.Rudder = 0.f;
 	Model.Controls.bWheelRudderAir = true;   // demo autopilot flies coordinated turns
 }

@@ -139,8 +139,8 @@ bool FFlightCruise::RunTest(const FString&)
 	};
 	const float Cruise = Level(0.75f);
 	const float Full = Level(1.f);
-	LogMeasure(FString::Printf(TEXT("MEASURE level flight 75 %% power %.0f kt (Godot 108..122), full power %.0f kt (POH ~124)"), Cruise, Full));
-	TestTrue(TEXT("75 % cruise 105..122 kt"), Cruise > 105.f && Cruise < 122.f);
+	LogMeasure(FString::Printf(TEXT("MEASURE level flight 75 %% power %.0f kt (172S 122..125), full power %.0f kt (POH ~124)"), Cruise, Full));
+	TestTrue(TEXT("75 % cruise 120..126 kt"), Cruise > 120.f && Cruise < 126.f);
 	TestTrue(TEXT("full power 115..130 kt"), Full > 115.f && Full < 130.f);
 	return true;
 }

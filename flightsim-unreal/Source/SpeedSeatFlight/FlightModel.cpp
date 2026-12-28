@@ -2,8 +2,8 @@
 
 // Body NED: x forward, y right, z down (m, relative to the CG).
 const FVector FFlightModel::GearNose(1.60f, 0.f, 1.20f);
-const FVector FFlightModel::GearLeft(-0.35f, -1.25f, 1.20f);
-const FVector FFlightModel::GearRight(-0.35f, 1.25f, 1.20f);
+const FVector FFlightModel::GearLeft(-0.35f, -1.25f, 1.28f);
+const FVector FFlightModel::GearRight(-0.35f, 1.25f, 1.28f);
 const FVector FFlightModel::TailSkid(-5.00f, 0.f, -0.04f);
 const FVector FFlightModel::InertiaDiag(1285.f, 1825.f, 2667.f);
 
@@ -14,18 +14,22 @@ namespace
 	constexpr float MaxRudder = 0.28f;     // rad
 	constexpr float MaxNoseSteer = 0.17f;  // rad (10 deg via rudder pedals)
 	constexpr float StaticThrust = 2270.f; // N (Godot / C172S: ~1850 N at Vy, ~1400 N at 124 kt)
-	constexpr float GearSpring = 60000.f;
-	constexpr float GearDamp = 6500.f;
+	// Soft enough that a normal landing is swallowed (2026-12-28; before: 60000 / 6500). The unloaded main wheels hang 8 cm
+	// lower for it, so that the aircraft stands as before. The nose leg stays stiff: the propeller is close to the ground.
+	constexpr float GearSpring = 28000.f;
+	constexpr float GearDamp = 3900.f;
 	constexpr float NoseSpring = 45000.f;
 	constexpr float NoseDamp = 4500.f;
-	constexpr float HardLandingCompression = 0.40f;
+	constexpr float GearRebound = 1.9f;        // times the damping when the leg stretches again: no bouncing on
+	constexpr float GearDampFrom = 0.08f;      // m of travel until the damper works fully: no blow at the first touch
+	constexpr float HardLandingCompression = 0.47f;
 	// m/s at contact -> the wheel breaks off. Three times the Godot limits (4.3 / 3.0): Henry wants to land harder (2026-12-24).
 	constexpr float MainGearSinkLimit = 12.9f;
 	constexpr float NoseGearSinkLimit = 9.0f;
 	// Above the sink rate of a normal firm landing the gear gets harder, otherwise it would bottom out and the
 	// propeller would hit the ground long before the limits above.
 	constexpr float GearBumpFrom = 2.5f;       // m/s
-	constexpr float GearBumpDamp = 0.5f;       // extra damping per m/s above that
+	constexpr float GearBumpDamp = 1.0f;       // extra damping per m/s above that
 	constexpr float GearFrictionLoad = 52000.f; // N per wheel: friction does not grow with the bump stop
 	constexpr float EngineLag = 0.35f;        // s
 
@@ -40,7 +44,7 @@ namespace
 void FFlightModel::ResetOnRunway(const FVector& PosNedOnGround, float HeadingDeg)
 {
 	Attitude = FQuat(FVector(0, 0, 1), FMath::DegreesToRadians(HeadingDeg));
-	PosNed = PosNedOnGround - FVector(0, 0, GearNose.Z - 0.07f);
+	PosNed = PosNedOnGround - FVector(0, 0, 1.13f);
 	VelBody = FVector::ZeroVector;
 	Omega = FVector::ZeroVector;
 	LastVelWorld = FVector::ZeroVector;
@@ -177,6 +181,7 @@ void FFlightModel::GearForce(int32 Wheel, const FVector& Pb, float Spring, float
 		ContactImpulse(Pb, Nrm, 0.f, 5000.f, 0.4f);   // the breaking leg takes some of the energy
 		return;
 	}
+	Damp *= FMath::Clamp(Pen / GearDampFrom, 0.f, 1.f) * (Vclose < 0.f ? GearRebound : 1.f);
 	float N = Spring * Pen * (-Nrm.Z) + Damp * Vclose * (1.f + GearBumpDamp * FMath::Max(Vclose - GearBumpFrom, 0.f));
 	N = FMath::Max(N, 0.f);
 	OutLoad = N;
@@ -355,11 +360,14 @@ void FFlightModel::ComputeForces(FVector& F, FVector& M, float& OutNoseLoad)
 	const float Thr = Damage.EngineDead() ? 0.f : ThrottleActual;
 	const float U = Va.X;
 	// power vs throttle travel is not linear (75 % throttle ~ 84 % power); little thrust near idle for taxiing
-	const float PowerFrac = FMath::Pow(Thr, 0.6f) * FMath::Sqrt(Smooth01(0.f, 0.35f, Thr));
+	// From half throttle on the propeller pulls cleanly, so that 75 % is the cruise of the handbook (before: 108 kt).
+	// Below 68 kt, up to half and at full throttle nothing changes: approach, climb and take-off stay as they were.
+	const float Cruise = Smooth01(0.5f, 0.75f, Thr) * Smooth01(35.f, 49.f, U);
+	const float PowerFrac = FMath::Pow(Thr, FMath::Lerp(0.6f, 0.42f, Cruise)) * FMath::Sqrt(Smooth01(0.f, 0.35f, Thr));
 	const float Power = D.EngineDead() ? 0.f : 1.f - EnginePowerLoss * D.Of(EAirPart::Engine);
 	const float Thrust = Power * PowerFrac * FMath::Max(StaticThrust - 14.f * U, 300.f);
 	// idle / windmilling propeller is drag, not thrust (glide ~9:1)
-	const float Windmill = 0.28f * U * FMath::Abs(U) * (1.f - Thr * Power);
+	const float Windmill = 0.28f * U * FMath::Abs(U) * (1.f - FMath::Lerp(Thr, 1.f, Cruise) * Power);
 	F.X += Thrust - Windmill;
 	const float Slow = FMath::Clamp(1.f - V / 50.f, 0.f, 1.f);
 	M.Z -= 250.f * Thr * Slow;   // P-factor: yaws left at full power, slow

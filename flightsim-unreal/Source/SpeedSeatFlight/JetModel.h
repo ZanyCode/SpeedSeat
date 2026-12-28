@@ -4,7 +4,7 @@
 
 /**
  * Eurofighter: 6-DOF like the Cessna (same state, frames and controls), but flown through a simplified fly-by-wire:
- *  - stick back / forward asks for load factor (+8 / -2.5 g); hands off holds the flight path, also in turns up to 60 deg bank;
+ *  - stick back / forward asks for load factor (+9 / -2.5 g); hands off holds the flight path, also in turns up to 60 deg bank;
  *  - the angle of attack is limited to 24 deg, so the jet cannot be stalled by pulling: it just mushes and sinks;
  *  - aileron asks for a roll rate, the rudder for a small sideslip angle.
  * Throttle: 0..80 % dry thrust, above that the afterburner lights. In the air the wheel brake is the airbrake.
@@ -33,7 +33,7 @@ public:
 	static constexpr float DryThrust = 120000.f;  // N, both engines
 	static constexpr float WetThrust = 180000.f;
 	static constexpr float ReheatFrom = 0.80f;    // throttle travel where the afterburner lights
-	static constexpr float MaxG = 8.f, MinG = -2.5f;
+	static constexpr float MaxG = 9.f, MinG = -2.5f;
 	static constexpr float MaxAlphaDeg = 24.f;
 	static constexpr float MaxRollRateDeg = 180.f;
 	/** Wheel contact points, body NED (Tools/build_eurofighter.py: nose px 1212/405, mains px 1478/390). */

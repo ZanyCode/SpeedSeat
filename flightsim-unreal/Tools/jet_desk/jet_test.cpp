@@ -27,7 +27,7 @@ int main() {
 	for (float thr : { .8f, 1.f }) { auto m = Make(); m.ResetAirborne(FVector(0, 0, -500), 0, 200); m.Controls.Throttle = thr; for (int i = 0; i < 60 * 90; ++i) m.Step(D);
 	  CHECK(m.Mach > .85 && m.Mach < 1.35, "top speed thr %.1f: %.0f m/s Mach %.2f h=%.0f", thr, m.AirspeedMs, m.Mach, -m.PosNed.Z); }
 	{ auto m = Make(); m.ResetAirborne(FVector(0, 0, -2000), 0, 230); m.Controls.Throttle = 1; m.Controls.Elevator = 1; float g = 0, a = 0; for (int i = 0; i < 120; ++i) { m.Step(D); g = std::max(g, m.LoadFactor); a = std::max(a, m.AlphaDeg); }
-	  CHECK(g > 6.5 && g < 8.8, "full pull at 230 m/s: max %.1f g, alpha %.1f", g, a); }
+	  CHECK(g > 8.3 && g < 9.4, "full pull at 230 m/s: max %.1f g, alpha %.1f", g, a); }
 	{ auto m = Make(); m.ResetAirborne(FVector(0, 0, -2000), 0, 230); m.Controls.Throttle = 1; m.Controls.Elevator = -1; float g = 9; for (int i = 0; i < 60; ++i) { m.Step(D); g = std::min(g, m.LoadFactor); }
 	  CHECK(g > -3.2 && g < -1.8, "full push: %.1f g", g); }
 	{ auto m = Make(); m.ResetAirborne(FVector(0, 0, -3000), 0, 90); m.Controls.Throttle = 0; m.Controls.Elevator = 1; float a = 0, w = 0; for (int i = 0; i < 60 * 20; ++i) { m.Step(D); a = std::max(a, m.AlphaDeg); w = std::max(w, (float)m.Omega.Size()); }

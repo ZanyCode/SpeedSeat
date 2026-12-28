@@ -124,6 +124,10 @@ namespace PhysicsScenarios
 				R.Fly(300.f, 110.f * Kt, 1.f);
 				R.For(120.f, [&](float Dt) { R.Hold(Dt, false, 0.f); });
 				Report(TEXT("Cessna level at full power (kt)"), Fps, R.Ias(), 118.f, 132.f);
+				FRun Q(TEXT("cessna_cruise_75"), Fps, ECraft::Cessna, Log);
+				Q.Fly(300.f, 100.f * Kt, 0.75f);
+				Q.For(180.f, [&](float Dt) { Q.Hold(Dt, false, 0.f); });
+				Report(TEXT("Cessna level at 75 % (kt)"), Fps, Q.Ias(), 120.f, 126.f);
 			}
 			for (const float Flaps : { 0.f, 1.f })
 			{   // POH: 48 KIAS clean, 40 KIAS full flaps (calibrated 53 / 48)
@@ -217,7 +221,7 @@ namespace PhysicsScenarios
 					if (Stop < 0.f && R.M.VelBody.X < 1.f) Stop = R.T - Touch;
 				});
 				Report(Sink > 2.f ? TEXT("Cessna landing at 2.5 m/s: bounces (m)") : TEXT("Cessna landing at 1 m/s: bounces (m)"), Fps, Bounce, 0.f, Sink > 2.f ? 1.6f : 0.7f);
-				Report(TEXT("Cessna landing: load (g)"), Fps, Gmax, 1.f, 4.5f);
+				Report(TEXT("Cessna landing: load (g)"), Fps, Gmax, 1.f, 4.f);
 				Report(TEXT("Cessna landing: stands after (s)"), Fps, Stop, 6.f, 40.f);
 				Report(TEXT("Cessna landing: damage (parts)"), Fps, float(R.M.Damage.Changes), 0.f, 0.f);
 			}
@@ -293,7 +297,7 @@ namespace PhysicsScenarios
 				});
 				Report(TEXT("Eurofighter sustained turn (deg/s)"), Fps, Sum / 10.f, 12.f, 26.f);
 				Report(TEXT("Eurofighter best turn (deg/s)"), Fps, Best, 18.f, 34.f);
-				Report(TEXT("Eurofighter most g"), Fps, Gmax, 7.f, 9.2f);
+				Report(TEXT("Eurofighter most g"), Fps, Gmax, 7.8f, 9.4f);
 			}
 			{   // approach 130..150 kt at 12..15 deg angle of attack
 				FRun R(TEXT("jet_approach"), Fps, ECraft::Jet, Log);

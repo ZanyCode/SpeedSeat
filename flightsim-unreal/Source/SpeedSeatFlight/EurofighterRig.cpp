@@ -386,7 +386,7 @@ void UEurofighterRig::DrawScreen(int32 I, const FJetModel& M)
 		Box(C, 0, 0, ScreenPx, 46, Dark);
 		ScreenText(C, TEXT("KT"), 40, 24, 24, Cyan, 1);
 		ScreenText(C, FString::Printf(TEXT("M %.2f"), ShownMach(M)), 104, 24, 28, White);
-		ScreenText(C, FString::Printf(TEXT("%.1f G"), M.LoadFactor), 262, 24, 28, M.LoadFactor > 7.5f ? Red : White, 1);
+		ScreenText(C, FString::Printf(TEXT("%.1f G"), M.LoadFactor), 262, 24, 28, M.LoadFactor > FJetModel::MaxG - 0.5f ? Red : White, 1);
 		ScreenText(C, FString::Printf(TEXT("A %.0f"), M.AlphaDeg), 404, 24, 28, M.AlphaDeg > 20.f ? Yellow : White, 2);
 		ScreenText(C, TEXT("FT"), 466, 24, 24, Cyan, 1);
 		Box(C, 0, 424, ScreenPx, 88, Dark);
