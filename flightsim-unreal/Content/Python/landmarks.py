@@ -19,7 +19,9 @@ TEX = "/Game/Flight/Textures/Landmarks"
 MATS = "/Game/Flight/Materials/Landmarks"
 MEL, EAL, AT = unreal.MaterialEditingLibrary, unreal.EditorAssetLibrary, unreal.AssetToolsHelpers.get_asset_tools()
 P = unreal.MaterialProperty
-WATERLINE = hasattr(B, "sea_height")          # the sea fades and wavers what stands in it, draws the foam at walls, and has a height: then nothing of that here
+SWELL = hasattr(B, "sea_height") and "x0" in B.MAP          # the sea has a height (and the map of the sea is loaded): the foam rides on it
+WATERLINE = False                             # True once the sea itself fades what stands in it and draws the foam at walls (and pictures show it): then nothing of that here
+STATE = b"w" * WATERLINE + (f"s{B.MAP['x0']}{B.MAP['extent']}".encode() if SWELL else b"")          # part of the names of the materials
 
 
 def _stamp_file(name):
@@ -78,7 +80,7 @@ def texture(rel, kind, size):
 
 def _master():
     src = open(__file__, encoding="utf-8").read()
-    key = hashlib.md5(src[src.index("def _master"):src.rindex("def instance")].encode() + b"w" * WATERLINE).hexdigest()[:8]
+    key = hashlib.md5(src[src.index("def _master"):src.rindex("def instance")].encode() + STATE).hexdigest()[:8]
     full = f"{MATS}/M_Landmark_{key}"
     if EAL.does_asset_exist(full):
         return unreal.load_asset(full)
@@ -191,7 +193,7 @@ return float4(c, max(damp, Wet));""".replace("DEEP", "0.0" if WATERLINE else "1.
     B.out(m, B.hlsl(m, "return saturate(max(Metal, 0.0) + UseTex * R.b * step(0.0, Metal)) * VC.b;", {"R": (r, "RGB"), "UseTex": q["UseTex"], "Metal": q["Metal"], "VC": vc}, "FLOAT1", -100, 450), P.MP_METALLIC)
     B.out(m, B.hlsl(m, "return VC.r * lerp(1.0, R.r, UseTex);", {"R": (r, "RGB"), "VC": vc, "UseTex": q["UseTex"]}, "FLOAT1", -100, 600), P.MP_AMBIENT_OCCLUSION)
     B.out(m, tri_switch(tn, B.hlsl(m, "return normalize(float3(N.xy * Bump * UseTex, N.z));", {"N": (n, "RGB"), "Bump": q["Bump"], "UseTex": q["UseTex"]}, "FLOAT3", -100, 750), 0, 750), P.MP_NORMAL)
-    B.out(m, B.hlsl(m, "return D * Glow;", {"D": B.mask(m, col, "rgb", -300, 900), "Glow": q["Glow"]}, "FLOAT3", -100, 900), P.MP_EMISSIVE_COLOR)
+    B.out(m, B.hlsl(m, "return D * (Glow < 0.0 ? -Glow * Day : Glow);", {"D": B.mask(m, col, "rgb", -300, 900), "Glow": q["Glow"], "Day": B.day_factor(m, -400, 1100, 0.0)}, "FLOAT3", -100, 900), P.MP_EMISSIVE_COLOR)
     B.finish(m)
     return m
 
@@ -237,7 +239,7 @@ def instance(slot, s, sets, master):
 def special(kind):
     """the few surfaces that are not solid: bottle glass, flame, smoke, what lies on the ground (decals)"""
     src = open(__file__, encoding="utf-8").read()          # (a running editor builds the code it loaded: change the file only between two jobs)
-    key = hashlib.md5(src[src.index("def special"):src.rindex("def camp_fire")].encode() + b"w" * WATERLINE).hexdigest()[:8]
+    key = hashlib.md5(src[src.index("def special"):src.rindex("def camp_fire")].encode() + STATE).hexdigest()[:8]
     name = f"M_Lm{kind.capitalize()}_{key}"
     full = f"{MATS}/{name}"
     if EAL.does_asset_exist(full):
@@ -313,11 +315,11 @@ return col * 0.8;""", ins, "FLOAT3", -400, 0)
         ins = {"L": lp, "C": (vc, ""), "A": (two[0], "RGB"), "F": (two[1], "RGB")}
         k = B.hlsl(m, """float3 l = LWCToFloat(L) * 0.01;
 float k = 1.0 - C.g, mouth = 1.0 - C.b;                                 // 0 = back, 1 = belly
-float e = k + (A.r - 0.5) * 0.30 + (F.r - 0.5) * 0.10;
+float e = k + (A.r - 0.5) * 0.16 + (F.r - 0.5) * 0.10;
 float3 c = lerp(float3(0.050, 0.062, 0.062), float3(0.120, 0.135, 0.125), smoothstep(0.05, 0.52, e));
 c = lerp(c, float3(0.60, 0.61, 0.56), smoothstep(0.50, 0.68, e));
-float bar = sin(l.x * 11.0 + (A.r - 0.5) * 9.0 + k * 1.5);              // the tiger's bars, strongest on the flank in front of the tail
-c *= 1.0 - 0.50 * smoothstep(0.25, 0.8, bar) * smoothstep(0.06, 0.22, k) * smoothstep(0.62, 0.42, k) * smoothstep(1.45, 0.6, l.x);
+float bar = sin(l.x * 11.0 + (A.r - 0.5) * 2.6 + k * 1.5);              // the tiger's bars, strongest on the flank in front of the tail
+c *= 1.0 - 0.30 * smoothstep(0.0, 0.9, bar) * smoothstep(0.06, 0.22, k) * smoothstep(0.62, 0.42, k) * smoothstep(1.45, 0.6, l.x);
 float g = (1.66 - l.x + 0.10 * k) / 0.088;                              // five gill slits
 float slit = smoothstep(0.20, 0.06, abs(frac(g) - 0.5)) * step(0.0, g) * step(g, 5.0) * smoothstep(0.30, 0.36, k) * smoothstep(0.70, 0.62, k);
 c *= 1.0 - 0.85 * slit;
@@ -339,7 +341,7 @@ return float4(c, slit);""", ins, "FLOAT4", -200, 0)
         head = "float s = 1.0 - C.g; float n = A.r * 0.6 + Q.r * 0.4; float k = saturate((s * 1.25 - (1.0 - n)) * 2.4);\n"
         B.out(m, B.op(m, unreal.MaterialExpressionMultiply, B.hlsl(m, head + "return lerp(float3(0.30, 0.48, 0.55), float3(0.80, 0.85, 0.87), k);", ins, "FLOAT3", -300, 0), B.day_factor(m, -300, 300, 0.02), -100, 0), P.MP_EMISSIVE_COLOR)
         B.out(m, B.hlsl(m, head + "return saturate(k * 0.80 + s * s * 0.16);", ins, "FLOAT1", -300, 400), P.MP_OPACITY)
-        if WATERLINE:                            # rides on the swell
+        if SWELL:                                # rides on the swell
             flat = ex("WorldPosition", -900, 600)
             flat.set_editor_property("world_position_shader_offset", unreal.WorldPositionIncludedOffsets.WPT_EXCLUDE_ALL_SHADER_OFFSETS)
             B.out(m, B.hlsl(m, "return float3(0, 0, H);", {"H": B.sea_height(m, flat, -700, 600)}, "FLOAT3", -300, 600), P.MP_WORLD_POSITION_OFFSET)

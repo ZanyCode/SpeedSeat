@@ -1,6 +1,7 @@
 """The landmarks one by one, each on its own piece of ground or water. ONLY=ruin,kraken limits what is built (faster)."""
 import glob
 import importlib
+import json
 import math
 import os
 
@@ -10,11 +11,15 @@ import build_level as B
 import landmarks
 import stage
 
+META = json.load(open(os.path.join(B.TOOLS_OUT, "island_meta.json")))
+B.MAP.update(x0=META["landscape_location_cm"][0], extent=(META["size"] - 1) * META["spacing_m"] * 100.0, depth=unreal.load_asset("/Game/Flight/Textures/T_WaterDepth"))          # as on the island: the foam asks the sea for its height
 importlib.reload(landmarks)
 WANT = [w for w in os.environ.get("ONLY", "").split(",") if w]
 want = lambda k: not WANT or k in WANT      # noqa: E731
 stage.new("landmarks", ground="meadow", size=500)
 M = landmarks.load()
+landmarks.special("foam")
+B.MAP.clear()
 OLD = B.import_fbx_folder(os.path.join(B.TOOLS_OUT, "eggs"), "/Game/Flight/Eggs")
 for m in OLD.values():
     for i, sm in enumerate(m.static_materials):

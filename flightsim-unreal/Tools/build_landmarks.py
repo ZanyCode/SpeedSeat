@@ -631,6 +631,82 @@ def deeper(me, z0, bottom):
     me.update()
 
 
+def loose_ropes(ob):
+    """ropes that end in the air (their sail or block is gone) are taken out, those that stop just short of rail or mast are led to it"""
+    import bmesh
+    from mathutils.bvhtree import BVHTree
+    bm = bmesh.new()
+    bm.from_mesh(ob["rigging"].data)
+    bm.verts.ensure_lookup_table()
+    comp, seen = [], set()
+    for v in bm.verts:
+        if v.index in seen:
+            continue
+        stack, c = [v], []
+        seen.add(v.index)
+        while stack:
+            w = stack.pop()
+            c.append(w)
+            for e in w.link_edges:
+                o = e.other_vert(w)
+                if o.index not in seen:
+                    seen.add(o.index)
+                    stack.append(o)
+        comp.append(c)
+    other = [BVHTree.FromPolygons([v.co.copy() for v in o.data.vertices], [tuple(p.vertices) for p in o.data.polygons]) for k, o in ob.items() if k != "rigging"]
+    owner = {v.index: i for i, c in enumerate(comp) for v in c}
+    rig = BVHTree.FromBMesh(bm)
+    fowner = {f.index: owner[f.verts[0].index] for f in bm.faces}
+    big = [c for c in comp if len(c) > 12 and max(v.co.z for v in c) - min(v.co.z for v in c) > 5 and max(abs(v.co.y) for v in c) < 0.5]          # the masts
+    ids = {v.index: k for k, v in enumerate(v for c in big for v in c)}
+    rig_big = BVHTree.FromPolygons([v.co.copy() for c in big for v in c], [tuple(ids[v.index] for v in f.verts) for f in bm.faces if f.verts[0].index in ids])
+    ends = {}
+    for i, c in enumerate(comp):
+        if len(c) > 400 or max((v.co - c[0].co).length for v in c) < 0.7:
+            continue
+        a = max(c, key=lambda v: (v.co - c[0].co).length).co.copy()
+        b = max(c, key=lambda v: (v.co - a).length).co.copy()
+        ends[i] = (a, b)
+    gone, pull = [], []
+    for i, (a, b) in ends.items():
+        L = (a - b).length
+        thick = max(((v.co - a) - (b - a) * ((v.co - a).dot(b - a) / L ** 2)).length for v in comp[i] if min((v.co - a).length, (v.co - b).length) < 0.35) if L > 2.4 else 1.0
+        if thick > 0.10 or abs(a.z - b.z) > 0.985 * L:          # no rope: spars, tops, and masts and staffs, which end in the air
+            continue
+        for e, o in ((a, b), (b, a)):
+            d, at = min([(h[3], h[0]) for h in (t.find_nearest(e) for t in other) if h[0]], key=lambda h: h[0])
+            for q in rig.find_nearest_range(e, 0.8):
+                k = fowner[q[2]]
+                if k == i:
+                    continue
+                if k in ends:                                        # another rope that ends here and comes from the same side holds nothing
+                    n, f = sorted(ends[k], key=lambda p: (p - e).length)
+                    if (n - e).length < 0.9 and (n - f).normalized().dot((e - o).normalized()) > 0.5:
+                        continue
+                if q[3] < d:
+                    d, at = q[3], q[0]
+            if d > 0.40:
+                gone.append(i)
+            elif d > 0.05:
+                pull += [(v, at - e) for v in comp[i] if (v.co - e).length < 0.12]
+    for i, c in enumerate(comp):
+        if len(c) == 6 and max(abs(v.co.y) for v in c) < 0.12 and 1.1 < max((v.co - w.co).length for v in c for w in c) < 1.9:          # the tackles between two ropes and the foot of a mast
+            e = min((v.co for v in c), key=lambda q: q.z).copy()
+            for z in (e.z, e.z - 0.4, e.z - 0.8):                    # to the front of the mast, a little lower
+                hit = min((h for h in (t.find_nearest(Vector((e.x + 0.4, 0, z))) for t in other + [rig_big]) if h[0]), key=lambda h: h[3])
+                if hit[3] < 0.9:
+                    pull += [(v, hit[0] - e) for v in c if (v.co - e).length < 0.3]
+                    print("TACKLE", i, [round(x, 1) for x in e], "to", [round(x, 1) for x in hit[0]])
+                    break
+    for v, w in pull:
+        v.co += w
+    for i in set(gone):
+        bmesh.ops.delete(bm, geom=comp[i], context="VERTS")
+    print("ROPES", len(comp), "loose", len(set(gone)), "points led to a hold", len(pull))
+    bm.to_mesh(ob["rigging"].data)
+    bm.free()
+
+
 def galleon():
     """Pirate ship: the CC0 pinnace of Poly Haven (40 m), black sails, guns run out, Jolly Roger"""
     m = LM("egg_galleon")
@@ -658,6 +734,7 @@ def galleon():
                 prof = [(-0.3, 0.17), (0.7, 0.145), (0.72, 0.18), (0.9, 0.19), (0.92, 0.10), (0.6, 0.09)]
                 rg = [[(x + r * math.cos(2 * math.pi * j / 10), y + s * d, zz - 0.04 + r * math.sin(2 * math.pi * j / 10)) for j in range(10)] for d, r in prof]
                 m.loft(rg, "M_GunIron", caps=(False, True), sharp=40)
+    loose_ropes(ob)
     rg = ob["rigging"].data                                                       # ropes of 3 cm break up into dashes from 60 m: thicker
     rg.update()
     nn_ = [v.normal.copy() for v in rg.vertices]
@@ -1164,7 +1241,7 @@ def shark():
     def shade(co, n):
         k = 0.5 - (co.z - z0 - g(co.x, 3)) / (2 * max(g(co.x, 2), 0.20))
         if co.x > -1.2 and abs(co.y) > g(co.x, 1) * 1.15:                                                                             # breast fins: dark above, pale below
-            k = 0.12 if n.z > 0.1 else 0.85
+            k = min(0.85, max(0.12, 0.42 - 0.75 * n.z))
         else:
             k = min(max(k, 0.10), 0.95)
             t = min(1.0, max(0.0, (-1.9 - co.x) / 0.6))                                                               # the tail is dark on both lobes
