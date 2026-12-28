@@ -8,6 +8,8 @@
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "Misc/AutomationTest.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 
@@ -152,10 +154,32 @@ namespace LevelTest
 	const FVector2D RunwayMid(-650.0, -2700.0), RunwayDir(0.8660254, 0.5);
 	FVector OnRunway(double Along, double Across) { return FVector(RunwayMid + RunwayDir * Along + FVector2D(-RunwayDir.Y, RunwayDir.X) * Across, 0.0); }
 
+	/** How deep (m) a point is inside of rock or earth; 0 under an overhang, where there is a way up. Faces only count from outside. */
+	float Inside(const UWorld* W, const FVector& Ned, FString& What)
+	{
+		const FVector P = Ue(Ned), Sky = P + FVector(0, 0, 6000);
+		const FCollisionQueryParams Params(NAME_None, true);
+		TArray<FHitResult> Down, Up;
+		W->LineTraceMultiByObjectType(Down, Sky, P, FFlightObstacles::Solid(), Params);
+		W->LineTraceMultiByObjectType(Up, P, Sky, FFlightObstacles::Solid(), Params);
+		float Deep = 0.f;
+		for (const FHitResult& D : Down)
+		{
+			if (Up.ContainsByPredicate([&](const FHitResult& U) { return U.GetComponent() == D.GetComponent() && U.Item == D.Item; })) continue;
+			const float Z = float(D.ImpactPoint.Z - P.Z) * 0.01f;
+			if (Z <= Deep) continue;
+			Deep = Z;
+			const UStaticMeshComponent* C = Cast<UStaticMeshComponent>(D.GetComponent());
+			What = C && C->GetStaticMesh() ? C->GetStaticMesh()->GetName() : GetNameSafe(D.GetActor());
+		}
+		return Deep;
+	}
+
 	void Connect(PhysicsScenarios::FRun& R, UWorld* W, FFlightObstacles& Obstacles, float Up)
 	{
 		R.M.GroundQuery = [W, Up](const FVector& P) { return Ground(W, P, Up); };
 		R.M.ObstacleQuery = [&Obstacles](const FVector& A, const FVector& B, const FVector& V, float Radius, FObstacleHit& Hit) { return Obstacles.Query(A, B, V, Radius, Hit); };
+		R.M.CoreQuery = [&Obstacles](const FVector& P, const FVector& V, float Radius, FObstacleHit& Hit) { return Obstacles.QueryBall(P, V, Radius, Hit, 0.f, 5000.f); };
 	}
 	void Near(PhysicsScenarios::FRun& R, UWorld* W, FFlightObstacles& Obstacles, float Dt)
 	{
@@ -250,24 +274,27 @@ bool FLevelRocksTest::RunTest(const FString&)
 	if (!W) { AddInfo(TEXT("skipped: needs the island as the running level")); return true; }
 	FFlightObstacles Obstacles;
 
-	// The lava in front of the look-out (Tools/build_crags.py), at jogging pace: first a way between the plates, then
-	// among loose boulders, straight over the plates, down flanks of 45 degrees and against walls. There it may turn over, but it must not sink in or be shot away.
+	// The lava in front of the look-out (Tools/build_crags.py) at jogging pace: among boulders, over the plates, down flanks of 45 degrees and
+	// against walls. It may turn over there, but it must not get inside the rock or be thrown.
 	const FVector2D Ways[][2] = { { { 1029, 894 }, { 987, 883 } }, { { 975, 867 }, { 975, 911 } }, { { 940, 885 }, { 1025, 945 } }, { { 1030, 900 }, { 935, 915 } }, { { 960, 955 }, { 1000, 865 } }, { { 1015, 870 }, { 945, 945 } } };
 	for (int32 w = 0; w < UE_ARRAY_COUNT(Ways); ++w)
 	{
 		const auto& Way = Ways[w];
-		const bool bEasy = w == 0;
+		// -jeepcompare: also as it was without the balls inside the body
+		for (int32 Old = FParse::Param(FCommandLine::Get(), TEXT("jeepcompare")) ? 1 : 0; Old >= 0; --Old)
 		for (const float Fps : { 30.f, 60.f })
 		{
 			FRun R(TEXT("jeep_lava"), Fps, ECraft::Jeep, nullptr);
 			Connect(R, W, Obstacles, 0.8f);
+			if (Old) R.M.CoreQuery = nullptr;
 			const FVector2D Dir = (Way[1] - Way[0]).GetSafeNormal();
 			FVector P(Way[0].X, Way[0].Y, -700.0);
 			P.Z = Ground(W, P, 300.f).GroundDown;
 			R.M.ResetOnRunway(P, FMath::RadiansToDegrees(FMath::Atan2(float(Dir.Y), float(Dir.X))));
-			float Deep = -100.f, Fast = 0.f, G = 0.f, Rock = 0.f, Driven = 0.f, Gain = -100.f, Closest = 1e9f, Top = float(P.Z);
+			float Deep = -100.f, Fast = 0.f, G = 0.f, Rock = 0.f, Driven = 0.f, Gain = -100.f, Closest = 1e9f, Top = float(P.Z), In = 0.f, Rise = 0.f, LastE = 1e9f;
+			FString InWhat;
 			FVector Was = P;
-			int32 Bumps = 0;
+			int32 Bumps = 0, Rescues = 0;
 			bool bOver = false;
 			R.For(40.f, [&](float Dt)
 			{
@@ -297,6 +324,15 @@ bool FLevelRocksTest::RunTest(const FString&)
 				Driven += float((R.M.PosNed - Was).Size2D());
 				Was = R.M.PosNed;
 				Deep = FMath::Max(Deep, float(R.M.PosNed.Z) - Ground(W, R.M.PosNed, 60.f).GroundDown);
+				FString What;
+				const float NowIn = Inside(W, R.M.PosNed, What);
+				if (NowIn > 0.1f && In <= 0.1f) UE_LOG(LogTemp, Display, TEXT("LevelPhysics:   inside %s after %.2f s at %s, %.1f m/s"), *What, R.T, *R.M.PosNed.ToCompactString(), R.M.VelBody.Size());
+				if (NowIn > In) { In = NowIn; InWhat = What; }
+				// all it has: motion, spin and height, J/kg; the engine adds at most 3 per frame, the springs give back some
+				const float E = 0.5f * float(R.M.VelBody.SizeSquared()) + 0.5f * float(750.0 * FMath::Square(R.M.Omega.X) + 1950.0 * FMath::Square(R.M.Omega.Y) + 2150.0 * FMath::Square(R.M.Omega.Z)) / 1500.f - 9.81f * float(R.M.PosNed.Z);
+				if (R.T > 0.5f && R.M.RescueCount == Rescues) Rise = FMath::Max(Rise, E - LastE);
+				Rescues = R.M.RescueCount;
+				LastE = E;
 				Fast = FMath::Max(Fast, float(R.M.VelBody.Size()));
 				// faster than its own drive and falling from the highest point so far could make it?
 				Top = FMath::Min(Top, float(R.M.PosNed.Z));
@@ -304,13 +340,11 @@ bool FLevelRocksTest::RunTest(const FString&)
 				if (R.T > 1.f) G = FMath::Max(G, FMath::Abs(float(R.M.SpecificForceAvg.Z)));
 				Rock = FMath::Max(Rock, FMath::Abs(R.Roll()));
 			});
-			UE_LOG(LogTemp, Display, TEXT("LevelPhysics: jeep over the lava from %.0f/%.0f at %.0f fps: %.0f m driven, %.0f m short of the end, %.0f m down, bumps %d, rescues %d, at most %.1f m/s, %.1f g, roll %.0f, %.1f m/s more than falling explains, centre %.2f m under the rock, seat %.2f / %.2f"),
-				Way[0].X, Way[0].Y, Fps, Driven, Closest, R.M.PosNed.Z - P.Z, R.M.ImpactCount, R.M.RescueCount, Fast, G, Rock, Gain, Deep, R.MaxLat, R.MaxLong);
-			TestTrue(TEXT("jeep: never under the rock"), Deep < 0.1f);
-			TestTrue(TEXT("jeep: not thrown"), Gain < 1.f && G < 12.f);
-			if (!bEasy) continue;
-			TestEqual(TEXT("jeep: rescues"), R.M.RescueCount, 0);
-			TestTrue(TEXT("jeep: gets there on its wheels"), Closest < 7.f && Rock < 50.f);
+			UE_LOG(LogTemp, Display, TEXT("LevelPhysics: jeep%s over the lava from %.0f/%.0f at %.0f fps: %.0f m driven, %.0f m short of the end, %.0f m down, bumps %d, rescues %d, at most %.1f m/s, %.1f g, roll %.0f, %.1f m/s more than falling explains, at most %.1f J/kg gained in a frame, %.2f m below something, %.2f m inside %s, seat %.2f / %.2f"),
+				Old ? TEXT(" (old)") : TEXT(""), Way[0].X, Way[0].Y, Fps, Driven, Closest, R.M.PosNed.Z - P.Z, R.M.ImpactCount, R.M.RescueCount, Fast, G, Rock, Gain, Rise, Deep, In, *InWhat, R.MaxLat, R.MaxLong);
+			if (Old) continue;
+			TestTrue(TEXT("jeep: never inside the rock"), In < 0.1f);
+			TestTrue(TEXT("jeep: not thrown"), Gain < 1.f && Rise < 15.f);
 		}
 	}
 

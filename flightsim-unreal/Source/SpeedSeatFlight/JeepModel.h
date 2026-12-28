@@ -53,6 +53,8 @@ private:
 class FJeepModel : public FToyModel
 {
 public:
+	/** Contact of a ball inside the body with something that stops the jeep (rocks, houses), like FToyModel::BallQuery. */
+	TFunction<bool(const FVector& P, const FVector& V, float Radius, FObstacleHit& Hit)> CoreQuery;
 	bool bReverse = false;
 	int32 Gear = 1;                   // -1 = reverse, 1..5
 	float SteerDeg = 0.f;             // front wheels, + = right
@@ -82,16 +84,18 @@ protected:
 	virtual void SubStepOnce(float H) override;
 
 private:
-	struct FWheel { FVector Grip = FVector(0, 0, 0); float Spin = 0.f; };   // Grip: tyre deflection (x along, y across), m
+	struct FWheel { FVector Grip = FVector(0, 0, 0); float Spin = 0.f, Press = -1.f; };   // Grip: tyre deflection (x along, y across), m; Press: spring travel of the last step, -1 = just set down
 	FWheel Wheels[4];
+	float BodyIn[14] = {};            // m, how deep the corners of the body were in the ground in the last step
 	float Load[4] = {}, LoadShare[4] = { 0.25f, 0.25f, 0.25f, 0.25f };   // N on each wheel, share of the drive force
 	FVector DryPos = FVector(0, 0, 0);
 	float DryHeading = 0.f, DeepTime = 0.f, DryTimer = 0.f;
 	float EngineLoad = 0.f, JeepAirTime = 0.f, Sink = 0.f;
 	bool bJeepWasDown = true;
 	void WheelForce(int32 I, float H, FVector& FWorld, FVector& MBody);
-	void BodyForces(FVector& FWorld, FVector& MBody);
+	void BodyForces(float H, FVector& FWorld, FVector& MBody);
 	void HitObstacles();
+	void KeepOutOfRock();
 	void Rescue(float H);
 	void PlaceOn(const FVector& Ground, float HeadingDeg, float Clear);
 	FVector JeepPointVel(const FVector& P) const { return Attitude.RotateVector(VelBody + FVector::CrossProduct(Omega, P)); }

@@ -20,6 +20,7 @@ namespace
 	constexpr float IdleRpm = 800.f, MaxRpm = 5200.f;
 	// low range on steep ground, slowly: more force and tyres that dig in, so that the jeep gets up almost every hill
 	constexpr float CrawlDrive = 9000.f, CrawlGrip = 0.45f, CrawlSide = 0.35f;
+	constexpr float StepRise = 1.5f;                    // m/s a wheel or corner is lifted by an edge that comes under it sideways; at once, it would be thrown; only up to the bump stop
 	constexpr float WallHeight = 0.45f;                 // a solid thing higher than this is a wall for the wheel, not a step
 
 	// body: corners that can touch the ground (body NED, m, from the centre of gravity)
@@ -41,6 +42,10 @@ namespace
 		{ FVector(0.45f, -0.66f, -1.08f), FVector(0.45f, 0.66f, -1.08f), 0.06f },
 		{ FVector(-0.85f, -0.64f, -1.12f), FVector(-0.85f, 0.64f, -1.12f), 0.06f },
 	};
+
+	// ... and balls inside the body: a tip of rock between those lines, or a fall faster than the body springs can stop, must not get in
+	const FVector CoreBalls[] = { FVector(1.10f, 0.f, -0.10f), FVector(0.f, -0.25f, -0.25f), FVector(0.f, 0.25f, -0.25f), FVector(-1.15f, 0.f, -0.15f), FVector(-0.25f, 0.f, -0.70f) };
+	constexpr float CoreR = 0.40f;
 
 	float Between(float X, float A, float B) { return FMath::Clamp((X - A) / (B - A), 0.f, 1.f); }
 
@@ -74,6 +79,7 @@ void FJeepModel::PlaceOn(const FVector& Ground, float HeadingDeg, float Clear)
 	PosNed = FVector(Ground.X, Ground.Y, Top) + Up * (RestHeight + Clear);
 	VelBody = Omega = LastVelWorld = FVector(0, 0, 0);
 	for (FWheel& W : Wheels) W = FWheel();
+	for (float& In : BodyIn) In = 0.f;
 	Tipped = DeepTime = 0.f;
 	Sink = JeepAirTime = 0.f;
 	bJeepWasDown = true;
@@ -142,6 +148,13 @@ void FJeepModel::WheelForce(int32 I, float H, FVector& FWorld, FVector& MBody)
 		if (In > Press) { Press = In; Nrm = N; bPaved = Gs.bRunway && !Gs.bLoose; bLoose = Gs.bLoose; }
 	}
 	Press = FMath::Clamp(Press, 0.f, 0.8f);
+	// deeper than its own motion explains: the edge of a rock came under it
+	if (Press > 0.f && W.Press >= 0.f)
+	{
+		const float In = -float(FVector::DotProduct(JeepPointVel(FVector(X, Y, FMath::Max(HubTop + Travel - Press, HubTop) + WheelR)), Nrm));
+		Press = FMath::Min(Press, W.Press + (FMath::Max(In, 0.f) + (W.Press < BumpFrom ? StepRise : 0.f)) * H);
+	}
+	W.Press = Press;
 	WheelDown[I] = Press > 0.f;
 	if (!WheelDown[I])
 	{
@@ -208,18 +221,23 @@ void FJeepModel::WheelForce(int32 I, float H, FVector& FWorld, FVector& MBody)
 	MBody += FVector::CrossProduct(Pb, Attitude.UnrotateVector(F));
 }
 
-void FJeepModel::BodyForces(FVector& FWorld, FVector& MBody)
+void FJeepModel::BodyForces(float H, FVector& FWorld, FVector& MBody)
 {
 	bHullContact = false;
-	for (const FVector& P : BodyPoints)
+	static_assert(UE_ARRAY_COUNT(BodyPoints) == UE_ARRAY_COUNT(BodyIn));
+	for (int32 I = 0; I < UE_ARRAY_COUNT(BodyPoints); ++I)
 	{
+		const FVector& P = BodyPoints[I];
+		const float Was = BodyIn[I];
+		BodyIn[I] = 0.f;
 		const FVector Pw = PosNed + Attitude.RotateVector(P);
 		const FGroundSample Gs = GroundQuery ? GroundQuery(Pw) : FGroundSample();
-		const float In = (float(Pw.Z) - Gs.GroundDown) * float(-UpOf(Gs).Z);
+		float In = (float(Pw.Z) - Gs.GroundDown) * float(-UpOf(Gs).Z);
 		if (In <= 0.f || (Gs.bSolid && In > 0.5f)) continue;
 		bHullContact = true;
 		const FVector N = UpOf(Gs), V = JeepPointVel(P);
 		const float Closing = -float(FVector::DotProduct(V, N));
+		In = BodyIn[I] = FMath::Min(In, Was + (FMath::Max(Closing, 0.f) + (Was < 0.1f ? StepRise : 0.f)) * H);
 		NoteImpact(Closing);
 		const float Fn = FMath::Clamp(45000.f * FMath::Min(In, 0.5f) + 9000.f * Closing, 0.f, 80000.f);
 		const FVector Slide = V + N * Closing;
@@ -297,6 +315,39 @@ void FJeepModel::HitObstacles()
 	if (Num > 0) NoteImpact(float((VelBody - VelBefore).Size()));
 }
 
+void FJeepModel::KeepOutOfRock()
+{
+	if (!bObstaclesNear || !CoreQuery) return;
+	const FVector VelBefore = VelBody;
+	bool bAny = false;
+	for (const FVector& Ball : CoreBalls)
+	{
+		FObstacleHit Hit;
+		if (!CoreQuery(PosNed + Attitude.RotateVector(Ball), JeepPointVel(Ball), CoreR, Hit)) continue;
+		bAny = true;
+		const FVector N = Hit.Normal, P = Ball - Attitude.UnrotateVector(N) * CoreR;
+		PosNed += N * FMath::Clamp(Hit.Depth, 0.f, 0.02f);
+		auto Give = [&](const FVector& Dir)
+		{
+			const FVector D = Attitude.UnrotateVector(Dir);
+			return 1.f / JeepMass + float(FVector::DotProduct(FVector::CrossProduct(FVector::CrossProduct(P, D) / JeepInertia, P), D));
+		};
+		const FVector V = JeepPointVel(P);
+		const float Closing = -float(FVector::DotProduct(V, N));
+		if (Closing <= 0.f) continue;
+		const float Jn = 1.1f * Closing / Give(N);
+		const FVector Slide = V + N * Closing;
+		const float Vt = float(Slide.Size());
+		FVector J = N * Jn;
+		if (Vt > 1e-3f) J -= Slide / Vt * FMath::Min(Vt / Give(Slide / Vt), 0.4f * Jn);
+		const FVector Jb = Attitude.UnrotateVector(J);
+		VelBody += Jb / JeepMass;
+		Omega += FVector::CrossProduct(P, Jb) / JeepInertia;
+		FeltImpulse += J;
+	}
+	if (bAny) NoteImpact(float((VelBody - VelBefore).Size()));
+}
+
 void FJeepModel::Rescue(float H)
 {
 	const float UpZ = -float(Attitude.RotateVector(FVector(0, 0, -1)).Z);   // 1 = upright
@@ -345,7 +396,7 @@ void FJeepModel::SubStepOnce(float H)
 	const float AllLoad = Load[0] + Load[1] + Load[2] + Load[3];
 	for (int32 I = 0; I < 4; ++I) LoadShare[I] = AllLoad > 1.f ? Load[I] / AllLoad : 0.25f;
 	for (int32 I = 0; I < 4; ++I) WheelForce(I, H, F, M);
-	BodyForces(F, M);
+	BodyForces(H, F, M);
 
 	const FVector Vw = VelWorld();
 	F -= Vw * (0.95f * float(Vw.Size()));
@@ -377,6 +428,7 @@ void FJeepModel::SubStepOnce(float H)
 	Omega += (M - FVector::CrossProduct(Omega, IOmega)) / JeepInertia * H;
 	Omega = Omega.GetClampedToMaxSize(9.f);
 	HitObstacles();
+	KeepOutOfRock();
 	if (!FeltImpulse.IsZero()) SpecificForceBody += (Attitude.UnrotateVector(FeltImpulse) / (JeepMass * G * H)).GetClampedToMaxSize(1.5f);
 
 	const float W = float(Omega.Size());

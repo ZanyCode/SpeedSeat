@@ -26,7 +26,8 @@ public:
 	/** Like Gather, for a ball: Reach (m) also covers the camera behind it. */
 	void GatherSmall(UWorld* World, const AActor* Self, const FVector& PosNed, float Reach);
 	bool AnySmallNear() const { return NearLimbs.Num() > 0 || bSolidNear; }
-	bool QueryBall(const FVector& P, const FVector& V, float Radius, FObstacleHit& Hit, float Thinnest = 0.f) const;
+	/** MinTough: goes through everything that can take less (N s), e.g. fences. */
+	bool QueryBall(const FVector& P, const FVector& V, float Radius, FObstacleHit& Hit, float Thinnest = 0.f, float MinTough = 0.f) const;
 	/** Only wood, no buildings or ground. */
 	bool QueryLimbs(const FVector& P, float Radius, FObstacleHit& Hit, float Thinnest = 0.f) const;
 	/** A clearing at the edge of a wood near From (NED, m), and the heading towards the trees. */

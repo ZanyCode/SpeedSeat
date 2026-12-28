@@ -217,6 +217,7 @@ void ACessnaPawn::BeginPlay()
 	Model.GroundQuery = [this](const FVector& Ned) { return QueryGround(Ned); };
 	Model.ObstacleQuery = [this](const FVector& A, const FVector& B, const FVector& V, float R, FObstacleHit& Hit) { return Obstacles.Query(A, B, V, R, Hit); };
 	Model.BallQuery = [this](const FVector& P, const FVector& V, float R, FObstacleHit& Hit) { return HitBall(P, V, R, Hit); };
+	Model.CoreQuery = [this](const FVector& P, const FVector& V, float R, FObstacleHit& Hit) { return Obstacles.QueryBall(P, V, R, Hit, 0.f, 5000.f); };
 	Model.FoliageQuery = [this](const FVector& P) { return Obstacles.Foliage(P); };
 	FindRunwayStart();
 	for (TActorIterator<AActor> It(GetWorld()); It; ++It) if (It->ActorHasTag(TEXT("Ocean"))) Oceans.Add(*It);
