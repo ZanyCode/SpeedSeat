@@ -3634,11 +3634,11 @@ float3 v = normalize(V), n = normalize(N);
 float c = abs(dot(v, n));
 float F = 0.04 + 0.96 * pow(1.0 - c, 5.0);
 float far = smoothstep(180.0, 320.0, D);
-float3 b = normalize(n + float3(0, 0, 1) * far * (clamp((L.z - 70.0) / 26.0, -1.0, 1.0) * 0.12 + 0.018 * sin(L.x * 0.085 + L.z * 0.06)));      // blown acrylic: the horizon lies across the pane
+float3 b = normalize(n + float3(0, 0, 1) * far * (clamp((L.z - 72.0) / 24.0, -1.0, 1.0) * 0.34 + 0.018 * sin(L.x * 0.085 + L.z * 0.06)));      // blown acrylic: the horizon lies across the pane
 float3 R = reflect(-v, b);
 float day = K.a * (1.0 - 0.96 * Night);
 float3 sky = lerp(float3(0.80, 0.90, 1.00), float3(0.22, 0.42, 0.80), saturate(R.z * 1.5));
-float3 env = lerp(float3(0.17, 0.20, 0.20), sky, smoothstep(-0.05, 0.07, R.z)) * lerp(float3(1, 1, 1), K.rgb, 0.5);
+float3 env = lerp(lerp(float3(0.17, 0.20, 0.20), float3(0.035, 0.060, 0.075), far), sky, smoothstep(-0.05, 0.07, R.z)) * lerp(float3(1, 1, 1), K.rgb, 0.5);
 float2 uv = float2(L.y + L.x * 0.8, L.z - L.x * 0.35) / 60.0;
 float w = Texture2DSample(W, WSampler, uv).r;
 float sun = saturate(dot(-v, S));
