@@ -534,8 +534,13 @@ def atlas(P, lows):
         uv = uv.reshape(-1, 2).astype(np.float64)
         co = np.array([tuple(v.co) for v in me.vertices])
         ids, key = [], {}
-        for lp, t in zip(me.loops, uv):
-            ids.append(key.setdefault((lp.vertex_index, round(t[0], 4), round(t[1], 4)), len(key)))
+        at = {}
+        for lp, t in zip(me.loops, uv):                        # with a tolerance: rounded values of a subdivided mesh fall apart
+            k = next((k for a, b, k in at.setdefault(lp.vertex_index, []) if abs(a - t[0]) + abs(b - t[1]) < .0008), None)
+            if k is None:
+                k = key[len(key)] = len(key)
+                at[lp.vertex_index].append((t[0], t[1], k))
+            ids.append(k)
         faces = [[ids[i] for i in p.loop_indices] for p in me.polygons]
         groups = {}
         for i, p in zip(islands(faces, len(key)), me.polygons):
@@ -553,6 +558,8 @@ def atlas(P, lows):
                 f = FACE
             elif kind == "body" and min((c - h).length for h in hands) < .16:
                 f = 1.5
+            if P.spec.get("density"):
+                f = P.spec["density"](ob, kind)
             s = f * math.sqrt(a3 / max(a2, 1e-9))
             uv[li] = (uv[li] - uv[li].mean(0)) * s
         o = len(V)
@@ -746,6 +753,10 @@ def make(P, seed):
             ob.modifiers.new("u", "SUBSURF").levels = 1
             ob.modifiers["u"].uv_smooth = "PRESERVE_BOUNDARIES"
             apply(ob)
+        if kind == "body" and P.spec.get("round", lambda o: False)(ob):      # seen from close by: no corners in the outline
+            ob.modifiers.new("u", "SUBSURF").levels = 1
+            ob.modifiers["u"].uv_smooth = "PRESERVE_BOUNDARIES"
+            apply(ob)
         if kind in ("cloth", "body", "shoe"):
             hi = link(ob.copy())
             hi.data = ob.data.copy()
@@ -790,7 +801,9 @@ def make(P, seed):
     cut = np.any([m["alpha"] for low, _, _ in pairs for m in low.data.materials])
     px["c"][..., 3] = px["a"][..., 0]
     px["n"][..., 2] = np.clip(px["o"][..., 0], 0, 1)
-    px["n"][..., 3] = 1
+    px["n"][..., 3] = 1                                        # gloss, only changed by a detail
+    if P.spec.get("detail"):
+        P.spec["detail"](sys.modules[__name__], P, pairs, px)
     for k, nm in (("c", "C"), ("n", "N")):
         im = bpy.data.images.new("save_" + nm, SIZE, SIZE, alpha=True, float_buffer=False)
         im.colorspace_settings.name = "Non-Color"

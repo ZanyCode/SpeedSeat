@@ -179,10 +179,48 @@ def main():
     planks = lin(np.array(Image.open(glob.glob(os.path.join(os.path.dirname(HERE), "Downloads", "polyhaven", "weathered_brown_planks", "*diff*"))[0]).convert("RGB").resize((1024, 1024))))
     save("wood", planks * [1.5, 1.35, 1.1])
 
+    # leather strap of the driver's watch: u around the wrist, v across; double seam, holes on the inner side, edges rubbed bright
+    from PIL import ImageDraw, ImageFont
+    w, h = 2048, 256
+    v, u = np.mgrid[0:h, 0:w] / np.array([h, w])[:, None, None]
+    nz = noise(2048, 3, 21)[:h], noise(2048, 24, 22)[:h]
+    c = np.array([.105, .048, .020])[None, None] * (1 + .16 * nz[0] + .20 * nz[1])[..., None]
+    e = np.abs(v - .5) * 2
+    c = c * (1 + .9 * np.clip((e - .80) / .2, 0, 1))[..., None]
+    seam = (np.abs(e - .72) < .035) & ((u * 64) % 1 < .68)
+    bed = np.abs(e - .72) < .075
+    c = np.where(seam[..., None], [.42, .33, .20], np.where(bed[..., None], c * .55, c))
+    hole = (np.abs(((u * 40) % 1) - .5) * w / 40) ** 2 + ((v - .5) * h * .62) ** 2 < 8.5 ** 2
+    c = np.where((hole & (np.abs(u - .5) < .1))[..., None], .006, c)
+    save("strap", np.tile(c, (8, 1, 1)))                      # a strip is an eighth of the height
+    hh = gaussian_filter(seam * 1.0 - bed * .8 + .5 * nz[0], 1.2)
+    gy, gx = np.gradient(hh * 1.6)
+    N = np.stack([-gx, gy, np.ones_like(gx)], 2)
+    N /= np.linalg.norm(N, axis=2, keepdims=True)
+    Image.fromarray(np.tile(((N * .5 + .5) * 255).astype(np.uint8), (8, 1, 1))).save(os.path.join(OUT, "strap_n.png"))
+
+    # its dial: black, plain light marks, no name on it; hands on ten past ten
+    k = 1024
+    im = Image.new("RGB", (k, k), (9, 10, 12))
+    d = ImageDraw.Draw(im)
+    at = lambda q, r_: (k / 2 + k * r_ * np.sin(q), k / 2 - k * r_ * np.cos(q))      # noqa: E731
+    for i in range(60):
+        q = i * np.pi / 30
+        big = i % 5 == 0
+        d.line([at(q, .47), at(q, .395 if big else .445)], fill=(214, 212, 196) if big else (150, 150, 146), width=20 if big else 5)
+    f = ImageFont.truetype("arialbd.ttf", 96)
+    for i in (12, 3, 6, 9):
+        x, y = at(i * np.pi / 6, .31)
+        d.text((x, y), str(i), fill=(214, 212, 196), font=f, anchor="mm")
+    for q, r_, w_, col in ((np.radians(305), .25, 34, (222, 220, 206)), (np.radians(60), .37, 24, (222, 220, 206)), (np.radians(200), .42, 7, (205, 74, 24))):
+        d.line([at(q + np.pi, .06), at(q, r_)], fill=col, width=w_)
+    d.ellipse([k / 2 - 26, k / 2 - 26, k / 2 + 26, k / 2 + 26], fill=(190, 188, 180))
+    im.save(os.path.join(OUT, "dial_d.png"))
+
     # straw braid: rows with slanting stitches
     n = 1024
     u, v = grid(n)
-    for nm, rows, per, col, dark in (("straw", 16, 60, (.62, .46, .22), .45), ("wicker", 18, 28, (.36, .21, .09), .75)):
+    for nm, rows, per, col, dark in (("straw", 16, 60, (.62, .46, .22), .45), ("wicker", 18, 28, (.36, .21, .09), .75), ("plait", 14, 30, (.085, .040, .018), .8)):
         r = v * rows
         fr = r % 1
         k = np.floor(r)

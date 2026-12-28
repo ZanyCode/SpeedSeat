@@ -14,11 +14,12 @@ const FVector UJeepRig::Eye(-20.f, -32.f, 84.f);
 
 namespace
 {
-	enum EMesh { MBody, MGlass, MLamps, MWheel, MAxle, MSpring, MSteering, MNeedle, MDriver, MHand, MForearm, MUpperArm, NumMeshes };
-	const TCHAR* const MeshNames[NumMeshes] = { TEXT("Body"), TEXT("Glass"), TEXT("Lamps"), TEXT("Wheel"), TEXT("Axle"), TEXT("Spring"), TEXT("Steering"), TEXT("Needle"), TEXT("Driver"), TEXT("Hand"), TEXT("Forearm"), TEXT("UpperArm") };
-	enum EPart { Body, Glass, Lamps, Driver, Steering, NeedleSpeed, NeedleRpm, Spare, Wheel0, AxleFront = Wheel0 + 4, AxleRear, Spring0, Arm0 = Spring0 + 4, NumParts = Arm0 + 6 };      // Arm0: left hand, forearm, upper arm, then the right ones
+	enum EMesh { MBody, MGlass, MLamps, MWheel, MAxle, MSpring, MSteering, MNeedle, MDriver, MHand, MForearm, MUpperArm, MWatch, MBand, NumMeshes };
+	const TCHAR* const MeshNames[NumMeshes] = { TEXT("Body"), TEXT("Glass"), TEXT("Lamps"), TEXT("Wheel"), TEXT("Axle"), TEXT("Spring"), TEXT("Steering"), TEXT("Needle"), TEXT("Driver"), TEXT("Hand"), TEXT("Forearm"), TEXT("UpperArm"), TEXT("Watch"), TEXT("Band") };
+	enum EPart { Body, Glass, Lamps, Driver, Steering, NeedleSpeed, NeedleRpm, Spare, Wheel0, AxleFront = Wheel0 + 4, AxleRear, Spring0, Arm0 = Spring0 + 4, Wrist0 = Arm0 + 6, NumParts = Wrist0 + 2 };      // Arm0: left hand, forearm, upper arm, then the right ones; Wrist0: watch left, plaited band right
 	int32 MeshOf(int32 Part)
 	{
+		if (Part >= Wrist0) return MWatch + Part - Wrist0;
 		if (Part >= Arm0) return MHand + (Part - Arm0) % 3;
 		if (Part >= Spring0) return MSpring;
 		if (Part >= AxleFront) return MAxle;
@@ -74,7 +75,7 @@ void UJeepRig::Build()
 		}
 		if (!bOnWheels) C->SetRelativeLocation(FVector(0.f, 0.f, -LeanAt));
 		// the mirrored arm parts need their mirrored size from the start: the renderer keeps the winding of the first draw
-		if (i == Arm0 || i == Arm0 + 4 || i == Arm0 + 5) C->SetRelativeScale3D(FVector(1.f, -1.f, 1.f));
+		if (i == Arm0 || i == Arm0 + 4 || i == Arm0 + 5 || i == Wrist0 + 1) C->SetRelativeScale3D(FVector(1.f, -1.f, 1.f));
 		C->RegisterComponent();
 		Parts.Add(C);
 	}
@@ -200,6 +201,7 @@ void UJeepRig::PoseArms(float TurnDeg)
 		};
 		Put(Arm0 + S * 3, Grip, Hand, S == 0);
 		Put(Arm0 + S * 3 + 1, Wrist, Fore, S == 1);
+		Put(Wrist0 + S, Wrist, Fore, S == 1);
 		Put(Arm0 + S * 3 + 2, Shoulder, Upper, S == 1);
 	}
 }

@@ -2,7 +2,7 @@
 python Tools/dev/ssf.py py Content/Python/import_people.py     (environment SSF_ONLY=person_walk,... or crew)
 
 Every person has one texture pair and one material instance of M_People: T_<name>_C = colour, alpha = cut out (hair, brows), T_<name>_N = normal
-(red, green) and shade (blue). Vertex colour: red = top, green = trousers or skirt (both coloured by the instance, the texture's mean there
+(red, green), shade (blue) and gloss (alpha, a factor of the roughness). Vertex colour: red = top, green = trousers or skirt (both coloured by the instance, the texture's mean there
 is 0.5), blue = skin, alpha = roughness. Custom data of an instance: 0-2 skin, 3-5 top, 6-8 lower part, linear; negative = the person's own.
 """
 import glob
@@ -25,13 +25,13 @@ float3 top = D1.x >= 0.0 ? D1 : Top, low = D2.x >= 0.0 ? D2 : Low;
 c *= lerp(1.0, 2.0 * top, VC.r) * lerp(1.0, 2.0 * low, VC.g);
 float3 skin = D0.x >= 0.0 ? clamp(pow(D0 / float3(0.17, 0.085, 0.05), 0.45), 0.72, 1.32) : 1.0;      // not everybody has the same skin
 c *= lerp(1.0, skin, VC.b);
-float2 t = (N.rg * 2.0 - 1.0) * float2(1.0, 1.0);
+float2 t = (N.rg * 2.0 - 1.0) * float2(1.0, -1.0);      // baked with green up, the engine wants it down
 Nrm = float3(t, sqrt(saturate(1.0 - dot(t, t))));
 float ao = N.b;
 c *= lerp(1.0, ao, 0.35);
 A = ao;
 // skin: no more shine than a little sweat
-R = VC.a + VC.b * 0.07;
+R = (VC.a + VC.b * 0.07) * G;
 S = 0.35;
 return c;
 """
@@ -65,7 +65,7 @@ def _material(cut):
         va = B.expr(m, unreal.MaterialExpressionAppendVector, -1000, 1000)
         MEL.connect_material_expressions(vc, "", va, "A")
         MEL.connect_material_expressions(vc, "A", va, "B")
-        c = B.custom_node(m, COLOUR, {"C": (s[0], "RGB"), "N": (s[1], "RGB"), "VC": (va, ""), **p, "D0": (kit._custom3(m, 0, 1200), ""), "D1": (kit._custom3(m, 3, 1300), ""), "D2": (kit._custom3(m, 6, 1400), "")},
+        c = B.custom_node(m, COLOUR, {"C": (s[0], "RGB"), "N": (s[1], "RGB"), "G": (s[1], "A"), "VC": (va, ""), **p, "D0": (kit._custom3(m, 0, 1200), ""), "D1": (kit._custom3(m, 3, 1300), ""), "D2": (kit._custom3(m, 6, 1400), "")},
                           {"R": "FLOAT1", "A": "FLOAT1", "S": "FLOAT1", "Nrm": "FLOAT3"})
         B.out(m, c, MP.MP_BASE_COLOR, "return")
         for q, n in ((MP.MP_ROUGHNESS, "R"), (MP.MP_AMBIENT_OCCLUSION, "A"), (MP.MP_SPECULAR, "S"), (MP.MP_NORMAL, "Nrm")):

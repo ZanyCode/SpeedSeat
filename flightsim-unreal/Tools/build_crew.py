@@ -2,7 +2,7 @@
 
     blender -b -P Tools/build_crew.py -- [driver,arms,pilot] [--look]
 
-The driver's arms follow the steering wheel (UJeepRig::PoseArms): a right hand (origin in the middle of the rim's tube, X into the dash,
+Watch and band sit on the forearm (left, right). The driver's arms follow the steering wheel (UJeepRig::PoseArms): a right hand (origin in the middle of the rim's tube, X into the dash,
 Y along the rim, Z away from the hub), a left forearm (origin at the wrist) and a left upper arm (origin at the shoulder), all in one
 texture of their own, because they lie right in front of the eye. RIG prints the numbers UJeepRig needs.
 """
@@ -19,6 +19,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import build_people as H              # noqa: E402
 import people_figures as PF           # noqa: E402
 import people_props as PP             # noqa: E402
+import people_skin as SK              # noqa: E402
 from people_mh import frame, rot      # noqa: E402
 
 rad = math.radians
@@ -28,14 +29,14 @@ MIR = Matrix.Diagonal((1, -1, 1))
 SW, TILT, DY, RIM_R, RIM, HOLD = Vector((.17, .32, .50)), rad(24), .32, .185, .0158, rad(68)
 
 
-def grasp(r, rim, oblique=(16, 24, 32), shift=(-.016, -.006, .004), depth=(.0125, .0165), ring=50.0):
+def grasp(r, rim, oblique=(16, 24, 32), shift=(-.016, -.006, .004), depth=(.0125, .0165), ring=50.0, thumb=(85, .010)):
     """best of several ways to lay the rod into the palm"""
-    q = min((_grasp(r, rim, o, x, d, 2, ring) for o in oblique for x in shift for d in depth), key=lambda q: q[0])
+    q = min((_grasp(r, rim, o, x, d, 2, ring, thumb) for o in oblique for x in shift for d in depth), key=lambda q: q[0])
     print("GRASP in the palm", q[1:])
-    return _grasp(r, rim, *q[1:], 1, ring)[4]
+    return _grasp(r, rim, *q[1:], 1, ring, thumb)[4]
 
 
-def _grasp(r, rim, oblique, shift, depth, step, ring):
+def _grasp(r, rim, oblique, shift, depth, step, ring, thumb):
     """closes the right hand around a rod of radius `rim`; returns the matrix rest pose -> rod in the origin (X = fingers, Y = along the
     rod towards the thumb, Z = back of the hand), the left hand mirrors it"""
     side = "R"
@@ -89,8 +90,9 @@ def _grasp(r, rim, oblique, shift, depth, step, ring):
     x1, y1 = d0.cross(Vector((0, 1, 0))).normalized(), Vector((0, 1, 0))
     hinge = (T_[2] - T_[1]).normalized().cross(Vector((0, 0, -1))).normalized()
     best = (9,)
-    for a in range(-40, 41, 8 * step):
-        for b_ in range(-40, 41, 8 * step):
+    side_ = Vector((u.y, -u.x, 0))
+    for a in range(-56, 57, 8 * step):
+        for b_ in range(-56, 57, 8 * step):
             for t in range(-30, 31, 15):
                 R1 = Matrix.Rotation(rad(a), 3, x1) @ Matrix.Rotation(rad(b_), 3, y1) @ Matrix.Rotation(rad(t), 3, d0)
                 p1 = T_[0] + R1 @ (T_[1] - T_[0])
@@ -102,10 +104,16 @@ def _grasp(r, rim, oblique, shift, depth, step, ring):
                         p3 = p2 + R3 @ (T_[3] - T_[2])
                         A, B_, C_ = (np.array(v) for v in (p1, p2, p3))
                         g = np.concatenate([gaps(A + (B_ - A) * W3, .0135), gaps(B_ + (C_ - B_) * W3, .0108)])
-                        al = (p3 - p2).normalized().dot(u - Vector((0, 0, .25)) if ring < 1 else u)
-                        c = np.abs(g[2:]).mean() + 6 * np.clip(-g - .001, 0, 1).mean() + .010 * max(0, .86 - al) + 6e-5 * (abs(a) + abs(b_) + abs(t) * 1.5 + abs(q2 - 10) * .4 + abs(q3 - 10) * .4) / 3
+                        # seen along the rod: 0 = under the palm, 90 = on the side of the driver, where a thumb lies
+                        an = []
+                        for q in (p2, p3):
+                            w = q - Vector(O)
+                            an.append(math.atan2(-w.dot(side_), w.z + ring - math.sqrt(ring * ring - w.dot(u) ** 2)))      # the rim curves away
+                        s_ = min(.9, max(-.9, ((p3 + p2) / 2 - Vector(O)).dot(u) / ring))
+                        al = (p3 - p2).normalized().dot(u * math.sqrt(1 - s_ * s_) - Vector((0, 0, s_)))
+                        c = np.abs(g[2:]).mean() + 6 * np.clip(-g - .001, 0, 1).mean() + .020 * max(0, .93 - al) + thumb[1] * (max(0, rad(thumb[0] - 20) - an[0]) + abs(rad(thumb[0]) - an[1])) + 6e-5 * (abs(a) + abs(b_) + abs(t) * 1.5 + abs(q2 - 10) * .4 + abs(q3 - 10) * .4) / 3
                         if c < best[0]:
-                            best = (c, R1, q2, q3, a, b_, t, al)
+                            best = (c, R1, q2, q3, a, b_, t, al, math.degrees(an[1]))
     total += 2 * best[0]
     if step > 1:
         return total, oblique, shift, depth
@@ -183,7 +191,8 @@ def driver(p):
     sc = Matrix.Scale(S, 4)
     e_, w_ = r.at("lowerarm01.L"), r.at("wrist.L")
     # what the game expects: X along the bone, Z up as far as possible
-    p.place = {"Driver": sc, "Hand": sc @ into @ r.m("wrist.R").inverted(), "Forearm": sc @ frame(w_ - e_, (0, 0, 1)).transposed().to_4x4() @ Matrix.Translation(-w_),
+    fore = sc @ frame(w_ - e_, (0, 0, 1)).transposed().to_4x4() @ Matrix.Translation(-w_)
+    p.place = {"Watch": fore, "Band": fore, "Driver": sc, "Hand": sc @ into @ r.m("wrist.R").inverted(), "Forearm": fore,
                "UpperArm": sc @ frame(e_ - sh, (0, 0, 1)).transposed().to_4x4() @ Matrix.Translation(-sh)}
 
 
@@ -270,18 +279,101 @@ def strap(P):
     return [(np.array(V), np.array(T), F, "plain", {"paint": (.035, .036, .040), "rough": .6})]
 
 
-def band(P):
-    """leather band around the wrist, over the joint between hand and forearm"""
+def wrist(P, mid, half, prof, n=44):
+    """a strap that lies on the measured skin of the left wrist. mid: metres from the joint towards the elbow; prof: (height above the skin,
+    -1..1 across) -> points, texture points (along, across), faces and a function giving (skin point, outward direction) at an angle"""
     r = P.rig
     w, e = r.at("wrist.L"), r.at("lowerarm01.L")
     d = (w - e).normalized()
-    hand = r.m("wrist.L").to_3x3() @ r.hand_frame("L")
-    wide = (hand.col[1] - d * d.dot(hand.col[1])).normalized()
-    M = Matrix((wide, d.cross(wide), d)).transposed().to_4x4()
-    M.translation = w - d * .006
-    ring = PP.lathe([(.0270, .0200, -.021), (.0312, .0240, -.0200), (.0318, .0246, 0), (.0312, .0240, .0200), (.0270, .0200, .021)], 28, 3, 8)
-    V, T, F, tx, opt = PP.moved(ring, M) if len(ring) == 5 else (*PP.moved(ring, M), "plain", {})
-    return [(V, T, F, "plain", {"paint": (.075, .036, .016), "rough": .55, "part": "Forearm"})]
+    back = r.m("wrist.L").to_3x3() @ r.hand_frame("L").col[2]
+    back = (back - d * d.dot(back)).normalized()                                              # angle 0 = back of the hand
+    side = d.cross(back)
+    ob = next(o for o, k, _ in P.obs if k == "body" and o.get("part") == "Forearm")
+    tree = BVHTree.FromPolygons([tuple(v.co) for v in ob.data.vertices], [list(p.vertices) for p in ob.data.polygons])
+
+    def skin(a, s):
+        n_ = back * math.cos(a) + side * math.sin(a)
+        c = w - d * s
+        h = tree.ray_cast(c + n_ * .07, -n_)
+        return (h[0] if h[0] is not None else c + n_ * .026), n_
+    R = np.array([[(skin(2 * math.pi * k / n, mid + half * x)[0] - (w - d * (mid + half * x))).length for k in range(n)] for x in (-1, 0, 1)])
+    for _ in range(3):                                                                       # leather spans the hollows
+        R = np.maximum(R, (np.roll(R, 1, 1) + np.roll(R, -1, 1)) / 2)
+    V, T, F = [], [], []
+    for k in range(n + 1):
+        a = 2 * math.pi * k / n
+        n_ = back * math.cos(a) + side * math.sin(a)
+        for hgt, x in prof:
+            V.append(w - d * (mid + half * x) + n_ * (float(np.interp(x, (-1, 0, 1), R[:, k % n])) + hgt))
+            T.append((k / n, .0625 + .0625 * x))
+    m = len(prof)
+    for k in range(n):
+        for i in range(m - 1):
+            q = [k * m + i, k * m + i + 1, (k + 1) * m + i + 1, (k + 1) * m + i]
+            F.append((q, q))
+    return V, T, F, skin, d
+
+
+def outward(V, T, F, c):
+    """faces look away from c"""
+    a = Vector(V[F[0][0][1]]) - Vector(V[F[0][0][0]])
+    b = Vector(V[F[0][0][2]]) - Vector(V[F[0][0][0]])
+    return F if a.cross(b).dot(Vector(V[F[0][0][0]]) - c) > 0 else [(q[::-1], t[::-1]) for q, t in F]
+
+
+def wristwear(P):
+    """left a watch on a leather strap, right a plaited leather band; both cover the joint between the meshes of hand and forearm"""
+    res = []
+    edge = [(-.0012, -1), (.0009, -1), (.0021, -.93), (.0025, -.80), (.0025, 0), (.0025, .80), (.0021, .93), (.0009, 1), (-.0012, 1)]
+    V, T, F, skin, d = wrist(P, .0145, .0115, edge)
+    c = P.rig.at("wrist.L") - d * .0145
+    res.append((V, T, outward(V, T, F, c), "strap", {"rough": .6, "part": "Watch"}))
+    p, n = skin(0, .0145)                                                                    # the case sits on the back of the wrist
+    M = Matrix((d, n.cross(d), n)).transposed().to_4x4()
+    M.translation = p + n * .0012
+    steel, dark = (.105, .105, .110), (.022, .023, .026)
+    rad_ = lambda prof: [(a, a, z) for a, z in prof]                                         # noqa: E731
+    case = PP.lathe(rad_([(.0150, 0), (.0178, .0012), (.0186, .0028), (.0186, .0068), (.0180, .0076)]), 40)
+    ring = PP.lathe(rad_([(.0180, .0076), (.0182, .0084), (.0176, .0095), (.0160, .0100), (.0154, .0092)]), 40)
+    face = PP.lathe(rad_([(.0156, .0093), (.0100, .0093), (.0001, .0093)]), 40)
+    face = (face[0], [(.5 + v.x / .0316, .5 + v.y / .0316) for v in face[0]], face[2])
+    for q, tx, o in ((case, "plain", {"paint": steel, "rough": .30}), (ring, "plain", {"paint": dark, "rough": .32}), (face, "dial", {"rough": .16})):
+        V, T, F = PP.moved(q, M)
+        res.append((V, T, F, tx, dict(o, part="Watch")))
+    for s in (1, -1):                                                                        # lugs that hold the strap
+        for x in (.0118, -.0118):
+            q = PP.tube([(x, s * .0135, .0040), (x, s * .0185, .0036), (x, s * .0212, .0014), (x, s * .0218, -.0012)], [.0021, .0020, .0018, .0014], 8)
+            V, T, F = PP.moved(q[:3], M)
+            res.append((V, T, F, "plain", {"paint": steel, "rough": .30, "part": "Watch"}))
+    q = PP.tube([(.0182, 0, .0045), (.0208, 0, .0045), (.0214, 0, .0045)], [.0026, .0027, .0020], 12)
+    V, T, F = PP.moved(q[:3], M)
+    res.append((V, T, F, "plain", {"paint": steel, "rough": .30, "part": "Watch"}))
+    plait = [(-.0012, -1), (.0010, -1), (.0026, -.86), (.0034, -.55), (.0036, 0), (.0034, .55), (.0026, .86), (.0010, 1), (-.0012, 1)]
+    V, T, F, skin, d = wrist(P, .0125, .0095, plait)
+    T = [(u * 2.5, v * 2.24) for u, v in T]
+    res.append((V, T, outward(V, T, F, c), "plait", {"rough": .66, "part": "Band"}))
+    return res
+
+
+def tuck(P, wr="R"):
+    """the hidden end of the hand is narrower than the forearm: it stays under the strap when the wrist bends"""
+    r = P.rig
+    ob = next(o for o, k, _ in P.obs if k == "body" and o.get("part") == "Hand")
+    w, e = r.at("wrist.R"), r.at("lowerarm01.R")
+    d = (w - e).normalized()
+    for v in ob.data.vertices:
+        s = (w - v.co).dot(d)
+        if s > -.001:
+            c = w - d * s
+            v.co = c + (v.co - c) * (1 - .16 * min(1, (s + .001) / .010))
+    ob = next(o for o, k, _ in P.obs if k == "body" and o.get("part") == "Forearm")          # and the forearm ends inside the hand
+    w, e = r.at("wrist.L"), r.at("lowerarm01.L")
+    d = (w - e).normalized()
+    for v in ob.data.vertices:
+        s = (w - v.co).dot(d)
+        if s < .005:
+            c = w - d * max(s, -.002)
+            v.co = c + (v.co - w + d * s) * (1 - .30 * min(1, (.005 - s) / .006))
 
 
 MAN = [(PF.A_M, .72), (PF.C_M, .28), PF.um(muscle="max", k=.3), PF.um(k=.7), ("head-square", .4), ("chin-width-incr", .3)] + PF.WARM
@@ -290,9 +382,10 @@ CREW = {
     "driver": {"body": MAN, "skin": PF.MID_M, "pose": driver, "free": True, "cols": ((.40, .33, .20), (.10, .085, .06)), "wear": [POLO, ("cortu_cargo*", {"tex": "cargo", "tint": "low"}), ("shoes01", {})],
                "head": [PF.EYE, PF.BROW, PF.LASH], "props": lambda P: PP.straw_hat(P, brim=.075, band=(.05, .028, .016)) + strap(P), "lods": (3000, 1000, 250),
                "part": {"Driver": lambda c, k: (arm_at(RIG[0], c) or 0) < (.22 if k == "cloth" else .1) and (k != "body" or c[2] > RIG[0].joint("upperarm01.L").z - .14)}},
-    "arms": {"body": MAN, "skin": PF.MID_M, "pose": driver, "free": True, "cols": ((.40, .33, .20), (.10, .085, .06)), "wear": [POLO], "head": [], "props": band, "body_tris": 5200, "lods": (1300, 420, 120),
+    "arms": {"body": MAN, "skin": PF.MID_M, "pose": driver, "free": True, "cols": ((.40, .33, .20), (.10, .085, .06)), "wear": [POLO], "head": [], "props": lambda P: tuck(P) or wristwear(P), "body_tris": 7000, "lods": (1800, 420, 120), "round": lambda ob: ob.get("part") != "UpperArm",
+             "density": lambda ob, kind: {"Hand": 2.5, "Forearm": 1.55, "UpperArm": .55, "Watch": 1.9, "Band": 1.9}[ob.get("part")], "detail": SK.arms,
              "part": {"Hand": lambda c, k: k == "body" and c[1] < 0 and (arm_at(RIG[0], c) or 0) > 1.91, "Forearm": lambda c, k: k == "body" and c[1] > 0 and .88 < (arm_at(RIG[0], c) or 0) < 1.99,
-                      "UpperArm": lambda c, k: c[1] > 0 and -.02 < (arm_at(RIG[0], c) or -1) < (1.12 if k == "body" else 1.5)}},
+                      "UpperArm": lambda c, k: c[1] > 0 and -.02 < (arm_at(RIG[0], c) or -1) < (1.12 if k == "body" else 1.5), "Watch": lambda c, k: False, "Band": lambda c, k: False}},
     "pilot": {"body": [(PF.C_M, .6), (PF.A_M, .4), PF.um(k=.8), PF.um(weight="max", k=.2), ("head-oval", .4)] + PF.WARM, "skin": "middleage_caucasian_male", "skin_mul": (.80, .68, .60), "pose": pilot, "free": True, "cols": ((.60, .62, .65), (.035, .04, .06)),
               "wear": [("male_casualsuit01", {"tex": "suit01", "tint": PF.SUIT01}), ("shoes04", {})], "head": [PF.EYE, PF.BROW, PF.LASH], "props": lambda P: PP.cap(P, (.02, .035, .085)) + PP.headset(P), "lods": (2600, 900, 220),
               "part": {"Pilot": lambda c, k: k != "body" or c[2] > RIG[0].joint("upperarm01.L").z - .14 or (arm_at(RIG[0], c) or 0) > 1.4}},
@@ -335,7 +428,7 @@ def main():
         rim = PP.tube([SW + RIM_R * (Vector((0, 1, 0)) * math.sin(q) + Vector((math.sin(TILT), 0, math.cos(TILT))) * math.cos(q)) for q in np.linspace(0, 2 * math.pi, 49)], RIM, 14)
         if n != "pilot":
             H.mesh_object("rim", np.array([tuple(v) for v in rim[0]]), np.array([tuple(v) for v in rim[1]]), rim[2], H.material("rim", {"diffuse": os.path.join(H.TEX, "plain_d.png")}, preview=True), (.08, .08, .08))
-        cams = {"arms": [((-.16, DY, .80), (.17, DY + .14, .52), 50), ((-.05, DY + .30, .70), (.17, DY + .17, .55), 60), ((.55, DY + .35, .7), (.15, DY + .16, .52), 60)],
+        cams = {"arms": [((-.28, DY, .86), (.17, DY + .16, .53), 60), ((-.16, DY, .80), (.17, DY + .14, .52), 50), ((-.05, DY + .30, .70), (.17, DY + .17, .55), 60), ((.55, DY + .35, .7), (.15, DY + .16, .52), 60)],
                 "driver": [((1.5, 1.3, .9), (-.05, DY, .35), 40), ((-.6, 1.9, .9), (0, DY, .35), 40), ((.55, .62, .98), (-.15, DY, .80), 50)],
                 "pilot": [((1.6, 1.5, .8), (.1, .28, .35), 40), ((.2, 2.0, .6), (.15, .28, .3), 40), ((.75, .65, .9), (-.1, .28, .72), 50)]}[n]
         H.look(P.obs, os.path.join(prev, "crew_" + n), cams)
