@@ -303,7 +303,7 @@ def build_eggs(ctx, H, place_fn, rp, log):
     logo_ = egg("egg_cane_logo", cx_, cy_, H(cx_, cy_) + 0.25, -68, "cane_logo", "SpeedSeat im Zuckerrohrfeld", 260, 600, collide=False, scale=1.3)
     if logo_:                                               # the letters are real cane (dress_eggs); the flat mesh only marks the place
         logo_.static_mesh_component.set_visibility(False)
-    field_ = kit.ground_decal(spawn, "LandmarkCaneField", landmarks.special("field"), cx_, cy_, H(cx_, cy_) + 1, 22, 330, 104, 18.0, 1)          # ploughed soil: the green letters stand out
+    field_ = kit.ground_decal(spawn, "LandmarkCaneField", landmarks.special("field"), cx_, cy_, H(cx_, cy_) + 1, 22, 320, 88, 18.0, 1)          # ploughed soil: the green letters stand out
     field_.set_folder_path("Places/EasterEggs")
     egg("egg_hammock", hc[0], hc[1], H(hc[0], hc[1]) + 0.1, 30, "hammock", "Nicht stören: Pilot in der Hängematte", 70, 60)
     meshes["person_sleep"] = unreal.load_asset("/Game/Flight/Kit/Meshes/person_sleep")          # Tools/build_people.py; hips in the lowest point of the net
@@ -316,7 +316,7 @@ def build_eggs(ctx, H, place_fn, rp, log):
     # free lines of sight: to the observatory's door, through the race's last ring, over the lighthouse to the sea, up to the cane field
     egg_keep += [((2084, -1884), (14, 7, 315)), ((-1880, 61), (34, 9, 200)), ((2572, 3331), (36, 9, 35)), ((-2524, -640), (75, 75, -68))]
     egg_keep.append(((ca[0], ca[1]), (30, 30, 90)))
-    sh_ = at_sea("egg_shark", ca[0] - 30, ca[1], 0.30, 0, "shark", "Haifischflosse um Castaway Cay", 230, 60, anim="circle:210:280", collide=False)     # round the whole cay, always over 2 m of water
+    sh_ = at_sea("egg_shark", ca[0] - 30, ca[1], -0.20, 0, "shark", "Haifischflosse um Castaway Cay", 230, 60, anim="circle:210:280", collide=False, scale=1.3)     # round the whole cay, always over 2 m of water
     if sh_:
         sh_.static_mesh_component.set_cast_shadow(False)
         landmarks.shade(spawn, sh_, 7.5, 3.4)
@@ -444,9 +444,9 @@ def dress_eggs(H, meta, inst, batches, log, kitc=None):
             inst(rnd.choice(sward), (x * 100, y * 100, (H(x, y) - 0.03) * 100), rnd.uniform(0, 360), (k, k, k), folder="Places/EasterEggs", collide=False)
     if "letters" in P:
         (x0, y0), a = P["letters"]["pos"][:2], math.radians(P["letters"]["face_deg"])
-        for i in range(150):
-            v, u = rnd.uniform(-110, 110), rnd.choice((-1, 1)) * rnd.uniform(6.0, 9.0)
-            edge(x0 + math.cos(a) * u - math.sin(a) * v, y0 + math.sin(a) * u + math.cos(a) * v, 2.6, 0.45, 0.8)
+        for i in range(300):          # close along the faces too: no straight cut at the ground
+            v, u = rnd.uniform(-112, 112), rnd.choice((-1, -1, 1)) * rnd.uniform(4.3, 8.0)
+            edge(x0 + math.cos(a) * u - math.sin(a) * v, y0 + math.sin(a) * u + math.cos(a) * v, 1.5, 0.45, 1.25)
     log(f"landmarks: {gone} palms taken out, {n} plants and corals at the lighthouse, the ruin and the Catalina")
 
 
