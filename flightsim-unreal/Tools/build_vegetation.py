@@ -534,6 +534,26 @@ def broadleaf(kind, lod=0):
     return b
 
 
+def arching(b, rnd, atlas, R, H, n, size, lod):
+    """long shoots that rise out of a bush and hang over, leaves and flowers along them, air between them"""
+    for k in range(n):
+        a, L, up = 2.4 * k + rnd.uniform(-0.4, 0.4), R * rnd.uniform(0.75, 1.25), H * rnd.uniform(0.85, 1.25)
+        o = Vector((math.cos(a), math.sin(a), 0))
+        pts = [o * (R * 0.12 + L * t) + Vector((0, 0, H * 0.25 + (up - H * 0.25) * math.sin(min(1.0, t * 1.45) * math.pi / 2) - up * 0.62 * max(0.0, t - 0.45) ** 1.5 / 0.41)) for t in (0, 0.2, 0.4, 0.6, 0.8, 1.0)]
+        if lod == 0:
+            b.tube(pts, [0.013, 0.011, 0.009, 0.007, 0.005, 0.003], "M_Bark", 4, 1.0)
+        m = (9, 4)[lod]
+        for i in range(m):
+            t = 0.25 + 0.75 * (i + rnd.uniform(0.2, 0.8)) / m
+            j = min(4, int(t * 5))
+            p, d = pts[j].lerp(pts[j + 1], t * 5 - j), (pts[j + 1] - pts[j]).normalized()
+            d = (d + Vector((rnd.gauss(0, 0.45), rnd.gauss(0, 0.45), rnd.gauss(0.1, 0.35)))).normalized()
+            x = d.cross(o * 0.5 + Vector((rnd.gauss(0, 0.4), rnd.gauss(0, 0.4), 0.8))).normalized()
+            z, s = x.cross(d).normalized(), size * rnd.uniform(0.75, 1.15) * (1, 1.5)[lod]
+            M = Matrix(((x.x, d.x, z.x, p.x), (x.y, d.y, z.y, p.y), (x.z, d.z, z.z, p.z), (0, 0, 0, 1)))
+            b.card(atlas, f"s{min(3, int(t * 3.2 + rnd.random()))}", M, s, lambda q, cn: ((o * 0.4 + Vector((0, 0, 0.6)) + (cn if cn.z > 0 else -cn) * 0.6).normalized(), 0.95), 5, 0.3 if lod == 0 else 0.0, rnd.random(), fold=0.4 if lod == 0 else 0.0)
+
+
 def shrub(atlas, seed, R, H, n_stems, size, n0, lod=0, foot=0.12, wood=True):
     """several stems out of one root, foliage down to knee height"""
     rnd = random.Random(seed)
@@ -558,18 +578,20 @@ def shrub(atlas, seed, R, H, n_stems, size, n0, lod=0, foot=0.12, wood=True):
         if lod == 0:
             t.wood(b, "M_Bark", 0.006, 5)
             if atlas + "S" in CARDS:
-                t.twigs(b, atlas + "S", int(n0 * 2.2) // n_stems, size * 0.60, 5, 0.3, seed=k)
+                t.twigs(b, atlas + "S", int(n0 * 2.2) // n_stems, size * 0.60, 5, 0.3, atlas == "Bract", seed=k)
             else:
                 t.twigs(b, atlas, n0 // n_stems, size, 8, 0.4, atlas in ("Bract", "Flame"), seed=k)
         elif lod == 1:
             if wood:
                 t.wood(b, "M_Bark", 0.016, 3, 2)
             if atlas + "S" in CARDS:
-                t.twigs(b, atlas + "S", max(3, int(n0 * 0.8) // n_stems), size * 0.95, 5, 0.0, seed=k)
+                t.twigs(b, atlas + "S", max(3, int(n0 * 0.8) // n_stems), size * 0.95, 5, 0.0, atlas == "Bract", seed=k)
             else:
                 t.twigs(b, atlas, max(3, int(n0 * 0.34) // n_stems), size * 1.5, 5, 0.0, atlas in ("Bract", "Flame"), seed=k)
         else:       # few large twigs instead of one ball per lump: from far away the outline stays ragged
-            t.twigs(b, atlas, max(4, int(n0 * 0.17) // n_stems), size * 2.1, 4, 0.0, atlas in ("Bract", "Flame"), seed=k, ref=size * 1.4)
+            t.twigs(b, "BractS" if atlas == "Bract" else atlas, max(4, int(n0 * (0.26 if atlas == "Bract" else 0.17)) // n_stems), size * 2.1, 4, 0.0, atlas in ("Bract", "Flame"), seed=k, ref=size * 1.4)
+    if atlas == "Bract" and lod < 2:
+        arching(b, random.Random(seed + 7), "BractS", R, H, 11, size * 0.55, lod)
     return b
 
 
@@ -590,11 +612,11 @@ def thicket(atlas, seed, R, H, lod=0):
         bump = 1 + 0.17 * math.sin(2 * a + ph[0]) + 0.12 * math.sin(3 * a + ph[1] + 2 * h) + 0.10 * math.sin(5 * a + ph[2])
         d = Vector((math.cos(a) * math.cos(h), math.sin(a) * math.cos(h), math.sin(h)))
         p = Vector((d.x * R * 1.12 * bump, d.y * R * 1.05 * bump, d.z * H * (0.86 + 0.22 * bump * math.sin(a * 2 + ph[3])) - (0.7 if j == 0 else 0)))
-        return p, (d + Vector((0, 0, 0.35))).normalized(), (0.42 + 0.58 * math.sin(h), 0.5, 0.3)
+        return p, (d + Vector((0, 0, 0.35))).normalized(), (0.22 + 0.42 * math.sin(h), 0.5, 0.3)
     uvs = CARDS[atlas]["ball"]["uv"]
     for k in range(nu):
         for j in range(nv + 1):
-            q = [at(k, j), at(k + 1, j), at(k + 1, j + 1), at(k, j + 1)] if j < nv else [at(k, j), at(k + 1, j), (Vector((0, 0, H * 0.95)), Vector((0, 0, 1)), (1.0, 0.5, 0.3))]
+            q = [at(k, j), at(k + 1, j), at(k + 1, j + 1), at(k, j + 1)] if j < nv else [at(k, j), at(k + 1, j), (Vector((0, 0, H * 0.95)), Vector((0, 0, 1)), (0.7, 0.5, 0.3))]
             u, v, s = rnd.uniform(0.2, 0.34), rnd.uniform(0.2, 0.34), 0.46
             uv = [(u, v), (u + s, v), (u + s, v + s), (u, v + s)][:len(q)]
             g = rnd.random()
@@ -688,9 +710,9 @@ def palm(name, height, lean, seed, lod=0):
         off = lean * height * (t ** 1.7)
         w = bow * math.sin(t * math.pi * 2) * (0 if lod > 2 else 1)
         pts.append((math.cos(lean_dir) * off - math.sin(lean_dir) * w, math.sin(lean_dir) * off + math.cos(lean_dir) * w, height * t - (0.3 if i == 0 else 0)))
-        radii.append((0.080 + 0.0036 * height + 0.035 * (1 - t) + 0.14 * math.exp(-height * t / 0.55)) * (1, 1, 1.25, 1.6)[lod] * (1 + (0.05 * math.sin(i * 2.3) if lod == 0 else 0)))
+        radii.append((0.080 + (0.0036 * height if height > 6 else 0.05) + 0.035 * (1 - t) + 0.14 * math.exp(-height * t / 0.55)) * (1, 1, 1.25, 1.6)[lod] * (1 + (0.05 * math.sin(i * 2.3) if lod == 0 else 0)))
     ph = rnd.uniform(0, 6)
-    if lod < 2:                                  # small swollen foot
+    if lod < 2 and height > 6:                   # small swollen foot
         # deep enough that the lower side of a leaning trunk stays in the ground on a slope
         foot = [(-0.95, 0.47), (-0.12, 0.48), (0.08, 0.43), (0.26, 0.345), (0.50, 0.27)] if lod == 0 else [(-0.95, 0.47), (0.04, 0.45), (0.36, 0.31)]
         x1, y1, z1 = pts[1]
@@ -706,7 +728,7 @@ def palm(name, height, lean, seed, lod=0):
     for k in range(nf):
         t = k / (nf - 1)                          # 0 = youngest, upright; 1 = oldest, hanging
         az = k * ga + rnd.uniform(-0.12, 0.12)
-        elev = math.radians(80 - 132 * t ** 0.9 + rnd.uniform(-7, 7))
+        elev = math.radians(80 - (132 if height > 6 else 82) * t ** 0.9 + rnd.uniform(-7, 7))
         L = (3.6 + 2.6 * min(1, t * 4)) * rnd.uniform(0.92, 1.06) * (1.0 if height > 13 else 0.93)
         sag = 0.75 + 0.55 * math.sin(math.pi * min(1, t * 1.1)) + rnd.uniform(-0.1, 0.15)
         tw = rnd.uniform(-0.7, 0.7)
@@ -716,13 +738,13 @@ def palm(name, height, lean, seed, lod=0):
         if k % keep:
             continue
         frond(b, "Palm", cell, root, az, elev, L, 0.80 * wide, segs, panels, sag, tw, light, rnd, 1.0, (0.25 + 0.3 * t, 0.75 + 0.55 * t))
-    for k in range(rnd.randint(7, 10)):            # brown skirt: dry fronds hanging down along the trunk
+    for k in range(rnd.randint(7, 10) if height > 6 else 2):            # brown skirt: dry fronds hanging down along the trunk
         az = rnd.uniform(0, 6.283)
         if lod > 1:
             continue
-        frond(b, "Palm", "f3", top + Vector((math.cos(az) * 0.12, math.sin(az) * 0.12, -0.45)), az, math.radians(rnd.uniform(-78, -48)), rnd.uniform(2.6, 4.4), 0.62, 5 - 2 * lod, 1, 1.0, rnd.uniform(-1, 1), 0.75, rnd,
+        frond(b, "Palm", "f3", top + Vector((math.cos(az) * 0.12, math.sin(az) * 0.12, -0.45)), az, math.radians(rnd.uniform(-78, -48)), rnd.uniform(2.6, 4.4) * min(1.0, height / 6), 0.62, 5 - 2 * lod, 1, 1.0, rnd.uniform(-1, 1), 0.75, rnd,
               0.7, (0.8, 1.1))
-    if lod < 2:
+    if lod < 2 and height > 6:
         for c in range(2):
             a0 = rnd.uniform(0, 6.283)
             for k in range(rnd.randint(6, 9)):
@@ -1193,6 +1215,7 @@ TREE, BIG, BUSH, SMALL, PALM = (38, 110, 330, 800), (55, 160, 450, 1000), (16, 6
 PLANTS = {
     "SM_Palm_A": (lambda l: palm("A", 16.0, 0.10, 1, l), PALM), "SM_Palm_B": (lambda l: palm("B", 19.0, 0.22, 2, l), PALM),
     "SM_Palm_C": (lambda l: palm("C", 12.5, 0.30, 3, l), PALM), "SM_Palm_D": (lambda l: palm("D", 22.0, 0.16, 4, l), PALM),
+    "SM_PalmYoung_A": (lambda l: palm("Y", 1.7, 0.10, 6, l), PALM[:3]), "SM_PalmYoung_B": (lambda l: palm("Z", 3.6, 0.20, 7, l), PALM[:3]),
     "SM_RainTree_A": (lambda l: broadleaf("A", l), TREE), "SM_RainTree_B": (lambda l: broadleaf("B", l), TREE),
     "SM_RainTree_C": (lambda l: broadleaf("C", l), TREE), "SM_Kapok": (lambda l: broadleaf("K", l), BIG), "SM_FlameTree": (lambda l: broadleaf("F", l), TREE),
     "SM_Banana_A": (lambda l: banana(20, l), (15, 60)), "SM_Banana_B": (lambda l: banana(21, l), (15, 60)),
@@ -1200,7 +1223,7 @@ PLANTS = {
     "SM_Fern": (lambda l: fern(40, l), (9,)),
     "SM_Bush_A": (lambda l: shrub("Heart", 50, 1.35, 1.7, 3, 0.95, 170, l), BUSH), "SM_Bush_B": (lambda l: shrub("Small", 51, 1.75, 2.1, 3, 1.1, 190, l), BUSH),
     "SM_Bush_C": (lambda l: shrub("Feather", 53, 1.9, 3.0, 5, 1.25, 170, l, 0.2), BUSH),
-    "SM_Bougainvillea": (lambda l: shrub("Bract", 52, 1.6, 2.0, 3, 0.95, 180, l), BUSH),
+    "SM_Bougainvillea": (lambda l: shrub("Bract", 52, 1.6, 2.0, 3, 0.95, 150, l), BUSH),
     "SM_Thicket_A": (lambda l: thicket("Heart", 63, 4.6, 3.1, l), (18, 60, 420)), "SM_Thicket_B": (lambda l: thicket("Small", 64, 5.0, 3.8, l), (18, 60, 420)),
     "SM_PalmLitter": (lambda l: palm_litter(65), ()),
     "SM_Sapling_A": (lambda l: sapling("Fig", 60, 4.2, 1.3, 44, l), BUSH), "SM_Sapling_B": (lambda l: sapling("Heart", 61, 2.8, 0.95, 36, l), BUSH),

@@ -277,9 +277,11 @@ bool AIslandScatter::WriteTreeShade(const FString& Path, int32 Size)
 		const FScatterLayer& Layer = ScatterLayers[L];
 		TArray<UStaticMesh*> Meshes;
 		for (UStaticMesh* M : Layer.Meshes) if (M) Meshes.Add(M);
-		if (Meshes.Num() == 0 || Layer.CullDistanceM < 2500.f || !Layer.bCastShadow || !FFlightObstacles::IsPlant(Meshes[0])) continue;
+		if (Meshes.Num() == 0 || Layer.CullDistanceM < 650.f || !FFlightObstacles::IsPlant(Meshes[0])) continue;
+		const bool bTree = Layer.CullDistanceM >= 2500.f;
+		// bushes: only those that stand there on every preset (Rebuild: Niedrig has the first part of the attempts), otherwise bare ground had shades
 		TArray<FPlant> Plants;
-		TraceLayer(L, int32(Layer.DensityPerKm2 * ExtentM * ExtentM / 1e6), Meshes.Num(), Plants);
+		TraceLayer(L, int32(Layer.DensityPerKm2 * (bTree ? 1.f : FMath::Max(0.38f, Layer.DensityFloor)) * ExtentM * ExtentM / 1e6), Meshes.Num(), Plants);
 		Trees += Plants.Num();
 		for (const FPlant& P : Plants)
 		{
@@ -288,9 +290,10 @@ bool AIslandScatter::WriteTreeShade(const FString& Path, int32 Size)
 			const bool bPalm = M->GetName().Contains(TEXT("Palm"));
 			// middle of the crown: a leaning palm shades beside its foot
 			const FVector C = FVector(P.Pos) + GetActorLocation() + FQuat(P.Rot[0], P.Rot[1], P.Rot[2], P.Rot[3]).GetNormalized().RotateVector(FVector(B.GetCenter().X, B.GetCenter().Y, B.GetCenter().Z)) * P.Scale;
-			const float R = FMath::Max(0.45f * float(B.GetExtent().X + B.GetExtent().Y) * 0.01f * P.Scale * PxPerM, 0.8f);
+			const float Real = 0.45f * float(B.GetExtent().X + B.GetExtent().Y) * 0.01f * P.Scale * PxPerM, R = FMath::Max(Real, 1.1f);
 			const float Cx = (float(C.X) * 0.01f + 0.5f * ExtentM) * PxPerM - 0.5f, Cy = (float(C.Y) * 0.01f + 0.5f * ExtentM) * PxPerM - 0.5f;
-			const float Dark = bPalm ? 0.6f : 0.9f;
+			// a crown smaller than a pixel spreads its shade over the pixel; under bushes the grass goes on (build_field_grass.py ends it above 0.45)
+			const float Dark = (bPalm ? 0.78f : bTree ? 0.9f : 0.5f) * FMath::Min(1.f, FMath::Square(Real / R) * 1.3f);
 			for (int32 Y = FMath::Max(0, FMath::FloorToInt32(Cy - R)); Y <= FMath::Min(Size - 1, FMath::CeilToInt32(Cy + R)); ++Y)
 				for (int32 X = FMath::Max(0, FMath::FloorToInt32(Cx - R)); X <= FMath::Min(Size - 1, FMath::CeilToInt32(Cx + R)); ++X)
 				{

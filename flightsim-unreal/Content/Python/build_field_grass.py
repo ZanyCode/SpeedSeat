@@ -43,7 +43,8 @@ float dryland = smoothstep(0.90, 1.02, land.r / max(land.g, 0.004));
 float cover = lerp(kinds.x, saturate(kinds.x + kinds.y), dryland);          // the map counts half of the dry land as light forest
 
 // under the closed roof of the forest no grass grows; the brownish forest floor would count as savanna
-cover *= 1.0 - smoothstep(0.45, 0.80, Shade.SampleLevel(ShadeSampler, (Root.xy - X0) / Extent, 0).r);
+float roof = Shade.SampleLevel(ShadeSampler, (Root.xy - X0) / Extent, 0).r;
+cover *= 1.0 - smoothstep(0.45, 0.80, roof);
 
 // weeds on the gravel along the concrete: both edges of the runway and the rim of the apron, in groups with bare stretches, not where the
 // taxiway joins them (metres in the frame of the runway, mown_strip.py)
@@ -90,20 +91,32 @@ canopy = lerp(canopy, 4.0 + 5.0 * n4 + 19.0 * regrown * (0.4 + 0.6 * n1), mown);
 grow *= 1.0 - mown * (1.0 - rim) * 0.9 * smoothstep(0.55, 0.68, n2 * 0.55 + n4 * 0.55);
 canopy = lerp(canopy, 11.0 + 26.0 * n4 * n4 + 8.0 * n3 + 16.0 * lamp, rim);      // clumps the mower does not reach
 // savanna grass stands in tall tufts with bare ground between them
-canopy *= lerp(1.0, 0.8 + 1.5 * tussock, dryland * (1.0 - mown));
-grow *= lerp(1.0, saturate(0.25 + 1.9 * tussock + (rb - 0.5) * 0.5), dryland * (1.0 - mown));
+// clumps: one in most cells of a turned and bent net of 1.35 m, each with its own size, height and colour; between them low, thin straw
+float wild = dryland * (1.0 - mown) * (1.0 - rim);
+float2 net = float2(Root.x * 0.829 - Root.y * 0.559, Root.x * 0.559 + Root.y * 0.829) / 135.0 + float2(n3, n4) * 1.6 + float2(n1, n2) * 3.0;
+float2 cid = floor(net), at = frac(net);
+float3 cr = frac(sin(float3(dot(cid, float2(127.1, 311.7)), dot(cid, float2(269.5, 183.3)), dot(cid, float2(419.2, 371.9)))) * 43758.547);
+float2 out2 = at - (0.36 + 0.28 * cr.yz);
+float cR = 0.24 + 0.20 * cr.x, cd = length(out2) / cR;
+float here = step(cr.y, 0.42 + 0.75 * n2 + 0.35 * tussock + 0.4 * smoothstep(0.04, 0.25, roof));      // whole stretches without any; closer round trunks and bushes
+float clump = wild * here * (1.0 - smoothstep(0.75, 1.25, cd + (rb - 0.5) * 0.35));
+float clumpH = lerp(20.0, 74.0, cr.z * cr.z * 0.6 + 0.4 * n1) * (1.0 + 0.35 * smoothstep(0.04, 0.25, roof));
+canopy = lerp(canopy, lerp(3.5 + 5.0 * n1, clumpH * (1.0 - 0.35 * saturate(cd)), clump), wild);
+grow *= lerp(1.0, max(clump, step(rb, 0.10 + 0.32 * n4)), wild);
+// turned back out of the net: the way from the middle of the clump
+float2 outw = float2(out2.x * 0.829 + out2.y * 0.559, -out2.x * 0.559 + out2.y * 0.829) / cR;
 // on sand: beach grass, fewer, taller and broader blades instead of a pale fuzz
 float sandy = smoothstep(0.16, 0.30, dot(land, float3(0.30, 0.59, 0.11))) * (1.0 - mown) * (1.0 - rim);
 grow *= 1.0 - sandy * step(0.42, rb * 0.5 + rc * 0.5 + 0.15 * tussock);
 canopy *= 1.0 + 1.1 * sandy;
 float H = canopy * (0.35 + 0.62 * rb + 0.75 * pow(rc, 7.0) * (1.0 - mown));
-float W = 0.25 * lerp(0.85, 1.35, tussock) * Wide * (1.0 + 1.1 * sandy) * pow(max(1.0, d / 540.0), 1.22) * (0.65 + 0.7 * rc);
+float W = 0.25 * lerp(lerp(0.85, 1.35, tussock), 1.45, clump) * Wide * (1.0 + 1.1 * sandy) * pow(max(1.0, d / 540.0), 1.22) * (0.65 + 0.7 * rc);
 float ang = Uv2.y + tileRnd * 6.2832;
 float2 dir = float2(cos(ang), sin(ang));
 // whole patches lie over to one side
 float lodge = 6.2832 * n4 * 2.0;
-dir = normalize(dir + float2(cos(lodge), sin(lodge)) * 1.1 * smoothstep(0.45, 0.8, n1) * (1.0 - mown));
-float b = 0.2 + 1.15 * ra * ra + 0.45 * n1;
+dir = normalize(dir + float2(cos(lodge), sin(lodge)) * 1.1 * smoothstep(0.45, 0.8, n1) * (1.0 - mown) + outw * 2.2 * clump);
+float b = lerp(0.2 + 1.15 * ra * ra + 0.45 * n1, 0.12 + 0.75 * saturate(cd) + 0.35 * ra, clump);      // upright in the middle, hanging over at the rim
 
 // the player, or cut short around a parked model plane, with a ragged edge
 float2 away = Root.xy - Push.xy;
@@ -163,10 +176,12 @@ if (kind > 2.5)
 float deep = saturate(p.z / max(canopy * 0.85, 1.0));
 float ao = lerp(lerp(0.16, 1.0, deep), 0.8, 0.45 * saturate(d / 4000.0));
 ao = lerp(ao, 1.0, fade);
-float dry = step(rc, lerp(0.20 + 0.34 * saturate(n2 * 1.6 - 0.45) + 0.22 * tussock + 0.70 * mown * smoothstep(0.44, 0.60, n2 * 0.55 + n4 * 0.45), 0.90, dryland));
+float dry = step(clump > 0.5 ? cr.x * 0.6 + rc * 0.4 : rc, lerp(0.20 + 0.34 * saturate(n2 * 1.6 - 0.45) + 0.22 * tussock + 0.70 * mown * smoothstep(0.44, 0.60, n2 * 0.55 + n4 * 0.45), 0.90, dryland));
 OutA = float4(t, ao, saturate(ra * 0.5 + n1 * 0.45 + n4 * 0.35 - 0.1), dry);
-OutB = float4(kind, fade, s, rb);
-return p * grow + side * w * s * grow + float3(0.0, 0.0, ground - 0.4);
+OutB = float4(kind, fade, s, lerp(rb, cr.x * 0.75 + rb * 0.25, clump));
+// a clump is dense at its foot: the roots move towards its middle
+float2 pull = -outw * cR * 135.0 * 0.38 * clump;
+return p * grow + side * w * s * grow + float3(pull, ground - 0.4 - dot(pull, groundN.xy) / groundN.z);
 """
 
 # the colour of the far open land in the landscape material (FAR_MEADOW in build_level.py): the blades end in it
@@ -181,7 +196,7 @@ green = lerp(green, Ground * float3(1.80, 1.90, 1.45), 0.62);
 green = lerp(green, Ground * lerp(float3(1.25, 1.18, 1.05), float3(1.65, 1.55, 1.30), hue), 0.55 * mown);
 green *= lerp(0.8, 1.2, t);
 float3 straw = lerp(float3(0.26, 0.21, 0.095), float3(0.38, 0.32, 0.17), r);
-straw = lerp(straw, Ground * lerp(1.0, 1.5, r), 0.5 * dryland);
+straw = lerp(straw, Ground * lerp(1.0, 1.5, r), 0.5 * dryland) * lerp(1.0, lerp(0.62, 1.25, r), dryland);
 float3 c = lerp(green, straw, dry * saturate(0.35 + t));
 c = lerp(c, straw * 0.9, (1.0 - dry) * smoothstep(0.86, 1.0, t) * step(0.55, r) * (1.0 - 0.8 * mown));   // brown tips
 if (kind > 0.5 && kind < 1.5) c = lerp(float3(0.10, 0.085, 0.04), float3(0.24, 0.19, 0.09), r);

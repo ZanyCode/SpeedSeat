@@ -620,6 +620,7 @@ def main():
     sprig_atlas("MangroveS", lambda r, i: sprig(r, 0.70, "mangrove", 0.130, 10, 5, (0.42, 0.62, 0.30), 1.25, whorl=6), 0.70, 115)
     sprig_atlas("FeatherS", lambda r, i: feather_twig(r, 1.0, 0.44, 6 + i % 2, gain=(0.75, 0.95, 0.65)), 1.0, 107)
     sprig_atlas("FlameS", lambda r, i: feather_twig(r, 1.0, 0.42, 6, flowers=(0.0, 0.2, 0.55, 1.0)[i], gain=(0.75, 0.95, 0.65)), 1.0, 109)
+    sprig_atlas("BractS", bract_sprig, 0.80, 113)
     # palm: four fronds side by side (green, green with gaps, yellowing, dead)
     AO_DIST[0], AO_DARK[0] = 0.08, 0.45
     rnd = random.Random(21)
@@ -644,6 +645,38 @@ def main():
                  ("lawndry", grass_strip(rnd, 0.8, 0.24, 380, ["blade", "dry"], (1.15, 1.0, 0.55), 0.95, dry=0.4), -0.4, 0.0, 0.8, 0.25, (1024, 0, 1024, 304))]
         atlas("Grass", 2048, 1024, cells)
     print("CARDS_DONE", flush=True)
+
+
+def bract_sprig(rnd, i):
+    """end of a bougainvillea shoot: small green leaves along it, bracts in threes in loose clusters at the ends of its side twigs"""
+    L, S = 0.80, Scene()
+    main = stem_path(rnd, L * 0.84, 0.45 * rnd.choice((-1, 1)))
+    S.tube(main, [0.0040 * (1 - 0.07 * k) for k in range(11)], (0.13, 0.12, 0.06))
+
+    def cluster(c, n):
+        col = rnd.choice(((1.9, 0.22, 1.5), (2.2, 0.3, 1.6), (1.6, 0.15, 1.35)))
+        for _ in range(n):
+            o, q = c + Vector((rnd.gauss(0, 0.030), rnd.gauss(0, 0.030), rnd.uniform(-0.01, 0.05))), rnd.uniform(0, 6.283)
+            for j in range(3):
+                S.leaf(rnd.choice(SPRITES["bract"]), Matrix.Translation(o) @ rot(z=j * 2.09 + q, x=rnd.uniform(-0.2, 0.8)), rnd.uniform(0.036, 0.050), bright(rnd, 0.55, 1.3, 0.04), col, 0.0, bend=0.4, nl=3)
+    side = 1
+    for k in range(12):
+        t = 0.05 + 0.92 * k / 12
+        p, a = along(main, t)
+        side = -side
+        b = a - side * rnd.uniform(0.55, 1.1)
+        dr = Vector((-math.sin(b), math.cos(b), rnd.uniform(-0.2, 0.25)))
+        pts = [p + dr * L * rnd.uniform(0.18, 0.32) * (1.1 - 0.5 * t) * j / 5 for j in range(6)]
+        S.tube(pts, [0.0018] * 6, (0.13, 0.12, 0.06), 4)
+        for j in range(4):
+            q, _ = along(pts, 0.15 + 0.80 * j / 3)
+            S.leaf(rnd.choice(SPRITES["heart"]), Matrix.Translation(q) @ rot(z=b + (0.9 if j % 2 else -0.9) * rnd.uniform(0.6, 1.2), x=rnd.uniform(-0.5, 0.6), y=rnd.uniform(-0.8, 0.8)),
+                   rnd.uniform(0.060, 0.095), bright(rnd, 0.62, 1.25, 0.10), (0.58, 0.76, 0.5), 1.0, bend=rnd.uniform(0.2, 0.9), fold=0.35, width=0.8)
+        if rnd.random() < (0.0, 0.25, 0.55, 0.85)[i] * (0.45 + 0.75 * t):
+            cluster(pts[-1], rnd.randint(3, 6))
+    if i:
+        cluster(along(main, 0.999)[0], 4 + 2 * i)
+    return S
 
 
 def bract_twig(rnd, i):

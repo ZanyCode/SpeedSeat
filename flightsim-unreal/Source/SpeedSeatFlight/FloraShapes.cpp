@@ -349,12 +349,12 @@ TArray<FloraShapes::FTop> FloraShapes::Plant(FMeshDescription& Out, int32 Kind, 
 				P.Tube(At, Next, 0.3f, 0.28f, FLinearColor(0.16f, 0.07f, 0.035f), FLinearColor(0.15f, 0.09f, 0.035f));
 				for (float S : { -1.f, 1.f })
 				{
-					const float Ly = Yaw + S * Rnd(0.7f, 1.4f), H = Rnd(4.f, 8.f);
+					const float Ly = Yaw + S * Rnd(0.7f, 1.4f), H = Rnd(3.f, 13.f);
 					const V3 Q = Next + V3(FMath::Cos(Ly) * 3.5f, FMath::Sin(Ly) * 3.5f, H);
 					if (bNear) P.Tube(Next, Q, 0.13f, 0.12f, Fresh * 0.7f, Fresh * 0.8f);
 					FPen::FLeaf L;
-					L.Yaw = Ly; L.Rise = Rnd(-0.1f, 0.45f); L.Droop = 0.3f; L.Len = Rnd(5.5f, 8.0f) * (bNear ? 1.f : 1.55f); L.Width = L.Len * 1.05f; L.Wide = 1.1f; L.Blunt = 0.42f; L.Fold = 0.3f;
-					L.Segs = bNear ? 5 : 3; L.bMid = bNear; L.Root = Green * 1.2f; L.Tip = Fresh * 1.05f;
+					L.Yaw = Ly; L.Rise = Rnd(-0.2f, 0.85f); L.Droop = 0.3f; L.Len = Rnd(5.5f, 8.0f) * (bNear ? 1.f : 1.55f); L.Width = L.Len * 1.05f; L.Wide = 1.1f; L.Blunt = 0.42f; L.Fold = 0.3f;
+					L.Segs = bNear ? 5 : 3; L.bMid = bNear; L.Root = Green * Rnd(0.6f, 1.1f); L.Tip = Fresh * Rnd(0.45f, 0.85f);
 					P.Leaf(Q, L);
 				}
 				if (k % 4 == (i & 1 ? 2 : 1))
