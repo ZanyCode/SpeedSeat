@@ -31,9 +31,9 @@ Nrm = float3(t, sqrt(saturate(1.0 - dot(t, t))));
 float ao = N.b;
 c *= lerp(1.0, ao, 0.35);
 A = ao;
-// skin: no more shine than a little sweat
-R = (VC.a + VC.b * 0.07) * G;
-S = 0.35;
+// skin: a soft shine from sweat and sun lotion, cloth none
+R = (VC.a - VC.b * 0.03) * G;
+S = 0.35 + 0.13 * VC.b;
 return c;
 """
 

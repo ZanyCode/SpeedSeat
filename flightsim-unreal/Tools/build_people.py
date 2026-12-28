@@ -312,6 +312,8 @@ def look(obs, out, cams, res=(500, 720)):
     sc.cycles.samples = 12
     sc.cycles.use_denoising = True
     try:
+        if os.environ.get("BAKE_CPU"):
+            raise RuntimeError("preview without the graphics card")
         pr = bpy.context.preferences.addons["cycles"].preferences
         pr.compute_device_type = "OPTIX"
         pr.get_devices()

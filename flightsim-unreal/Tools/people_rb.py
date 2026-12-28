@@ -28,6 +28,7 @@ for S in "LR":
         for j in range(3):
             BONES[f"finger{i + 1}-{j + 1}.{S}"] = (f"{S} Finger{i}{j or ''}", f"finger{i + 1}-{j}.{S}" if j else f"wrist.{S}")
 NAMES = list(BONES)
+LID = .0032                                                    # how far the upper lids are lower than in the avatars (metres)
 SPLIT = {"spine02": (("spine02", "spine01"), "neck01"), "neck01": (("neck01", "neck02", "neck03"), "head"), "lowerarm01.L": (("lowerarm01.L", "lowerarm02.L"), "wrist.L"), "lowerarm01.R": (("lowerarm01.R", "lowerarm02.R"), "wrist.R")}
 
 
@@ -62,12 +63,26 @@ class Avatar:
             to[g.index] = NAMES.index(back.get(b, "head"))
         eyes = {g.index for g in ob.vertex_groups if g.name.endswith(("REye", "LEye"))}
         self.eyes = np.zeros(len(me.vertices), bool)
+        lids = {g.index: k for g in ob.vertex_groups for k, e in enumerate(("REyeBlinkTop", "LEyeBlinkTop")) if g.name.endswith(e)}
+        lid = np.zeros((len(me.vertices), 2))
         for v in me.vertices:
             for g in v.groups:
                 W[v.index, to[g.group]] += g.weight
+                if g.group in lids:
+                    lid[v.index, lids[g.group]] = g.weight
                 if g.group in eyes and g.weight > .6:
                     self.eyes[v.index] = True
         W /= np.maximum(W.sum(1, keepdims=True), 1e-9)
+        for k, sg in enumerate((-1, 1)):                       # wide open eyes stare: the upper lids come down over the ball
+            i, e = lid[:, k] > 0, self.eyes & (self.V[:, 1] * sg > 0)
+            if i.any() and e.any():
+                c = (self.V[e].min(0) + self.V[e].max(0)) / 2
+                a, w = self.V[i] - c, lid[i, k] / lid[:, k].max()
+                q = a.copy()
+                q[:, 2] -= LID * w
+                n = np.linalg.norm(a[:, ::2], axis=1) / np.maximum(np.linalg.norm(q[:, ::2], axis=1), 1e-5)
+                q[:, ::2] *= np.maximum(n, 1)[:, None]
+                self.V[i] = c + q
         self.J = {n: Vector(J[r]) for n, (r, _) in BONES.items() if r}
         self.J["spine05"] = self.J["root"].copy()
         for n, (parts, end) in SPLIT.items():                 # a twist or a bend spread over more joints than the avatar has
@@ -80,7 +95,7 @@ class Avatar:
             for k, p in enumerate(parts):
                 self.J[p] = a.lerp(b, k / len(parts))
                 W[:, NAMES.index(p)] += w * np.clip(1 - np.abs(q - k), 0, 1)
-        self.W = W
+        self.W = self.soft(W, [list(p.vertices) for p in me.polygons])
         uv = me.uv_layers[0].data
         self.F, self.T = [], np.array([tuple(q.uv) for q in uv])
         self.mats = []
@@ -96,6 +111,28 @@ class Avatar:
             self.F.append((list(p.vertices), list(p.loop_indices), p.material_index))
         for o in new:
             bpy.data.objects.remove(o, do_unlink=True)
+
+
+    def soft(self, W, F):
+        """the weights change over a longer way at shoulders, elbows and knees: round joints instead of corners"""
+        at, ix = {}, np.zeros(len(self.V), int)
+        for i, v in enumerate(np.round(self.V, 5)):            # points on top of each other stay together
+            ix[i] = at.setdefault(tuple(v), len(at))
+        n = len(at)
+        near = np.zeros(len(self.V))
+        for b, r in (("upperarm01", .13), ("lowerarm01", .10), ("lowerleg01", .12)):
+            for s in "LR":
+                near = np.maximum(near, np.clip(2 - 2 * np.linalg.norm(self.V - np.array(self.J[f"{b}.{s}"]), axis=1) / r, 0, 1))
+        E = np.array([(ix[a], ix[b]) for f in F for a, b in zip(f, f[1:] + f[:1])])
+        w, k = np.zeros((n, W.shape[1])), np.zeros(n)
+        w[ix], k[ix] = W, near
+        for _ in range(4):
+            q, c = np.zeros_like(w), np.zeros(n)
+            np.add.at(q, E[:, 0], w[E[:, 1]])
+            np.add.at(q, E[:, 1], w[E[:, 0]])
+            np.add.at(c, E.ravel(), 1)
+            w += (q / np.maximum(c, 1)[:, None] - w) * (.6 * k * (c > 0))[:, None]
+        return w[ix]
 
 
 class Rig(MH.Rig):
@@ -276,8 +313,10 @@ class Person:
                     c = big(raster([T[t][[0, j, j + 1]] for i in q for t in (F[i][1],) for j in range(1, len(t) - 1)], 512, 1), size)
                     r = px[..., 0] / np.maximum(px[..., 2], .02)
                     w = np.maximum(w, c * np.clip((px[..., 0] - .42) / .12, 0, 1) * np.clip((r - 1.15) / .15, 0, 1) * np.clip((3.2 - r) / .5, 0, 1))
+                for _ in range(2):                             # soft hairline, no edge between old and new skin
+                    w = (w + np.roll(w, 1, 0) + np.roll(w, -1, 0) + np.roll(w, 1, 1) + np.roll(w, -1, 1)) / 5
                 if m == "body" or tone is not None:
-                    goal = np.array(ref if tone is None else tone)
+                    goal = np.array(ref if tone is None else tone) * (np.array(spec.get("arms", (1, 1, 1))) if m == "body" else 1)
                     x = px[..., :3] * (goal / own)
                     if m == "body" and A is H and "chest" in spec.get("bare", ()):      # shadows of the photo end at the seam to the neck: flatter
                         x = goal * np.clip(px[..., :3] / own, .02, 2) ** .3
@@ -300,6 +339,15 @@ class Person:
                 c = px[..., :3]
                 w = big(raster(S, 512, 1), size) * np.clip((.64 - y) / .12, 0, 1)
                 px[..., :3] = c * (1 - w[..., None]) + (y * .75)[..., None] * np.array([1.05, .68, .42]) * w[..., None]
+            if m == "body" and spec.get("no_red"):             # a red label at the pocket looks like a wrong pixel from a distance
+                b = (px[..., 0] > .35) & (px[..., 0] > 2.2 * px[..., 1]) & (px[..., 0] > 1.7 * px[..., 2])
+                print("STEP red", name, int(b.sum()), flush=True)
+                b = np.any([np.roll(np.roll(b, i, 0), j, 1) for i in range(-3, 4) for j in range(-3, 4)], 0)
+                px[b, :3] = np.array(spec["no_red"])
+            if m == "head":                                    # the white of the eyes lies in the shade of the lids
+                S = [T[t][[0, j, j + 1]] for f, t in F if av.eyes[f].all() for j in range(1, len(t) - 1)]
+                w = big(raster(S, 512, 1), size)[..., None]
+                px[..., :3] *= 1 - w + w * np.array([.66, .62, .58])
             if m == "opacity" and spec.get("hair"):
                 px[..., :3] = np.clip(px[..., :3] * np.array(spec["hair"]), 0, 1)
             tex["diffuse"] = save(px, os.path.join(WORK, f"{name}_{m}{'' if av is H else 'B'}.png"))
@@ -317,6 +365,8 @@ class Person:
             self.obs.append((ob, kind, None))
             used = sorted({i for f, _ in F for i in f})
             self.bind[ob.name] = R[used], W[used]
+            if m == "body":
+                self.round(ob)
         lo = 0 if spec.get("free") else min(min(v.co.z for v in o.data.vertices) for o, _, _ in self.obs)
         for o, _, _ in self.obs:
             o.data.transform(Matrix.Translation((0, 0, -lo)))
@@ -333,6 +383,18 @@ class Person:
                 ob = BP.mesh_object(f"{name}_prop{i}", V, T, F, BP.material(f"prop_{tx}_{opt.get('rough', .8)}", t, False, opt.get("rough", .8), preview), tuple(2 * v for v in c) if c else (1, 1, 1), cols=self.cols)
                 ob["part"] = part
                 self.obs.append((ob, "prop", opt.get("tris", 900)))
+
+    def round(self, ob):
+        """more triangles where the limbs bend"""
+        import bmesh
+        q = bmesh.new()
+        q.from_mesh(ob.data)
+        C = [(self.rig.at(f"{b}.{s}"), r) for b, r in (("upperarm01", .13), ("lowerarm01", .11), ("lowerleg01", .12)) for s in "LR"]
+        E = [e for e in q.edges if e.calc_length() > .014 and not e.is_boundary and any(((e.verts[0].co + e.verts[1].co) / 2 - c).length < r for c, r in C)]
+        bmesh.ops.subdivide_edges(q, edges=E, cuts=1, smooth=1.0, use_grid_fill=True)
+        bmesh.ops.triangulate(q, faces=[f for f in q.faces if len(f.verts) > 4])
+        q.to_mesh(ob.data)
+        q.free()
 
     def face_colour(self, av):
         """what the cheeks look like (0..1 as in the picture)"""

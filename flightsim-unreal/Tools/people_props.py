@@ -129,11 +129,11 @@ def straw_hat(P, brim=.070, tip=-3.0, band=(.04, .025, .02), tex="straw", shift=
     return [(*moved(join(outer, under), K), tex, {"paint": paint} if paint else {}), (*moved(ribbon, K), "plain", {"paint": band})]
 
 
-def cap(P, col=(.03, .05, .10)):
+def cap(P, col=(.03, .05, .10), lift=0.0, tip=5):
     """baseball cap without a print"""
     M, top, x0, x1, hy = head_frame(P)
     cx, rx, ry = (x0 + x1) / 2, (x1 - x0) / 2 + .006, hy + .006
-    K = M @ Matrix.Translation((cx, 0, top - .070)) @ Matrix.Rotation(math.radians(5), 4, "Y")
+    K = M @ Matrix.Translation((cx, 0, top - .070 + lift)) @ Matrix.Rotation(math.radians(tip), 4, "Y")
     q = [(1.0, -.012), (1.01, .010), (.985, .034), (.90, .056), (.76, .070), (.58, .080), (.36, .086), (.15, .088), (.001, .088)]
     crown = lathe([(rx * a, ry * a, z) for a, z in q], 32, 8, 8, full=True)
     V, T, F = [], [], []

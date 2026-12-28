@@ -12,7 +12,7 @@ import import_people  # noqa: E402
 importlib.reload(import_people)
 stage.new("people", ground="dirt")
 K = import_people.meshes()
-ORDER = ["person_stand", "person_walk", "person_woman", "person_carry", "person_lean", "person_talk", "person_shopper", "person_porter", "person_sit", "person_sit_b", "person_child", "person_mech", "person_marshal", "person_sweep", "person_stand_b", "person_sit_c", "person_sleep"]
+ORDER = ["person_stand", "person_walk", "person_woman", "person_carry", "person_lean", "person_talk", "person_shopper", "person_porter", "person_sit", "person_sit_b", "person_child", "person_mech", "person_marshal", "person_sweep", "person_stand_b", "person_sit_c", "person_sleep", "person_talk_b", "person_talk_c"]
 names = [n for n in ORDER if n in K]
 for i, n in enumerate(names):
     stage.put(K[n], (0, i * 1.3, 0), 180)
