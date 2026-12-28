@@ -469,13 +469,10 @@ void AIslandScatter::Rebuild()
 		PerMesh.SetNum(Hism.Num());
 		// fewer trees in the lower presets, but larger crowns: the forest roof stays closed at the same number of trees
 		const float Grow = Layer.Name.Contains(TEXT("canopy")) && BuiltQuality < 2 ? 1.14f : 1.f;
-		// narrow and broad crowns of the same model (the height stays: FlightObstacles reads it)
-		const bool bShapes = Layer.ZoneMap == 0 && Layer.ZoneChannel == 1 && Layer.CullDistanceM >= 3000.f;
-		auto Broad = [](uint32 A) { return 0.84 + 0.36 * double((A * 2654435761u) >> 16) / 65535.0; };
 		for (const FPlant& P : Plants)
 		{
 			if (int32(P.Attempt) >= Attempts) break;
-			PerMesh[FMath::Min<int32>(P.Mesh, Hism.Num() - 1)].Add(FTransform(FQuat(P.Rot[0], P.Rot[1], P.Rot[2], P.Rot[3]).GetNormalized(), FVector(P.Pos), FVector(P.Scale * Grow) * (bShapes ? FVector(Broad(P.Attempt), Broad(P.Attempt), 1.0) : FVector::OneVector)));
+			PerMesh[FMath::Min<int32>(P.Mesh, Hism.Num() - 1)].Add(FTransform(FQuat(P.Rot[0], P.Rot[1], P.Rot[2], P.Rot[3]).GetNormalized(), FVector(P.Pos), FVector(P.Scale * Grow)));
 		}
 		if (bBake) Baked[L] = MoveTemp(Traced);
 		int32 LayerCount = 0;
