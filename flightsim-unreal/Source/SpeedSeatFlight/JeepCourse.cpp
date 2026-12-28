@@ -840,8 +840,9 @@ void AJeepCourse::PlaceProps()
 			Put(Wall, A, B, Heading(Du, Dv) + Turn, 0.7f, FMath::Clamp(Here - Low, 0.f, 0.08f) + 0.01f);
 		}
 		Beside(Post, Begin + 0.5f * Curve, -17.5f, 0.f);
+		Rails(Begin + 0.40f * Curve, Begin + 0.62f * Curve, 9.05f, 3);
 		Beside(Awning, Begin + 0.44f * Curve, 20.8f, 0.f);
-		for (const float A : { 0.385f, 0.635f }) Beside(Cloth1 + Next % 3, Begin + A * Curve, 8.6f, 0.f, 0.05f);
+		for (const float A : { 0.385f, 0.635f }) Beside(Cloth1 + Next % 3, Begin + A * Curve, 9.4f, 0.f, 0.05f);
 	}
 	for (int32 I = 0; I < 6; ++I)
 	{
@@ -963,11 +964,11 @@ void AJeepCourse::PlaceProps()
 	for (const float C : { 2.f * FShape::Straight, 4.f * FShape::Straight + Curve })
 	{
 		const float M = C + 0.51f * Curve;
-		Party(M - 15.f, 8.4f, 4, false);
-		Party(M - 5.f, 8.45f, 3, false, true);
-		Party(M + 2.f, 8.4f, 4, false);
-		Party(M + 11.f, 8.45f, 3, false, true);
-		Guest(TEXT("person_marshal"), M + 18.5f, 8.5f, 10.f);
+		Party(M - 15.f, 9.7f, 4, false);
+		Party(M - 5.f, 9.75f, 3, false, true);
+		Party(M + 2.f, 9.7f, 4, false);
+		Party(M + 11.f, 9.75f, 3, false, true);
+		Guest(TEXT("person_marshal"), M + 18.5f, 9.7f, 10.f);
 		Guest(C < 200.f ? TEXT("pickup") : TEXT("car"), M - 2.5f, 20.6f, 8.f, 1.f, C < 200.f ? &White : &Red);
 		Guest(TEXT("car"), M + 3.5f, 21.2f, 174.f, 1.f, C < 200.f ? &Blue : &Sand);
 		Guest(TEXT("crate_stack"), M - 9.f, 20.f, 30.f);
@@ -1046,16 +1047,14 @@ void AJeepCourse::Dress(int32 For)
 		FShape::Along(U, V, S, D);
 		const FQuat Q = FQuat::FindBetweenNormals(FVector::UpVector, Leaning(U, V)) * FRotator(R.FRandRange(-12.f, 12.f), R.FRandRange(0.f, 360.f), R.FRandRange(-12.f, 12.f)).Quaternion();
 		// the strip is drawn with the mean over a cell (BuildStrip): the lowest of that under the crumbs, so that none hangs in the air
-		float Rut = 1.f, Middle = 0.f;
+		float Rut = 1.f;
 		for (int32 I = -1; I <= 1; ++I)
 		{
 			float Mean = 0.f;
-			for (int32 X = -1; X <= 1; ++X) for (int32 Y = -1; Y <= 1; ++Y) Mean += FJeepCourseLook::Ruts().At(S + X * 0.045f, D + 0.05f * I * Scale + Y * 0.035f, Packed) / 9.f;
+			for (int32 X = -1; X <= 1; ++X) for (int32 Y = -1; Y <= 1; ++Y) Mean += FJeepCourseLook::Ruts().At(S + X * 0.045f, D + 0.06f * I * Scale + Y * 0.035f, Packed) / 9.f;
 			Rut = FMath::Min(Rut, Mean);
-			if (I == 0) Middle = Mean;
 		}
-		Rut = FMath::Max(0.5f * (Rut + Middle), Middle - 0.012f);
-		const float Down = K == Rubble ? 0.9f * Hollow(U, V, 0.18f * Scale) + 0.015f * Scale : 0.001f * Scale;
+		const float Down = K == Rubble ? 0.9f * Hollow(U, V, 0.18f * Scale) + 0.015f * Scale : 0.006f * Scale;
 		At[K].Add(FTransform(Q, ToUe(U, V, Skin(U, V) + Rut - Down), FVector(Scale)));
 	};
 	// lies on the ground and leans with it; Sink in m
@@ -1161,7 +1160,7 @@ void AJeepCourse::Dress(int32 For)
 		if (For != 1 && Packed < 0.3f && FMath::Max(Left, Right) > 0.35f && R.FRand() < 0.55f + 0.6f * FJeepCourseLook::Noise(S / 0.8f, D / 0.8f, 86))
 		{
 			FShape::Centre(S, U, V, Du, Dv);
-			Drop(Crumbs, U + Dv * D, V - Du * D, 0.6f + 1.2f * FMath::Cube(R.FRand()));
+			Drop(Crumbs, U + Dv * D, V - Du * D, 0.5f + 1.1f * FMath::Cube(R.FRand()));
 			continue;
 		}
 		if (Packed > 0.25f || R.FRand() > (For == 1 ? 0.05f : 0.012f) + 24.f * FMath::Max(H, 0.f)) continue;
