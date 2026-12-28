@@ -103,12 +103,15 @@ void FFlightGraphics::ApplyPreset(int32 Level, bool bSetResolution, bool bSave)
 
 	// Extras on top of DefaultScalability.ini that are not part of a scalability group.
 	// Niedrig and Mittel: no TSR (expensive on Maxwell) but the older temporal method. FXAA tore wires, struts and far trunks into dashes;
-	// the 0.3 ms more (RTX 3070, measured) come back through the lower resolution (FlightDetail.cpp).
+	// it costs 0.3 ms more (RTX 3070, measured).
 	ForceCVar(TEXT("r.AntiAliasingMethod"), Level <= 1 ? 2 : 4);
 	// not scalability variables, so they cannot live in DefaultScalability.ini: Niedrig without Lumen
 	ForceCVar(TEXT("r.DynamicGlobalIlluminationMethod"), Level == 0 ? 0 : 1);
 	ForceCVar(TEXT("r.ReflectionMethod"), Level == 0 ? 2 : 1);
 	ForceCVar(TEXT("r.Shadow.Virtual.Enable"), Level == 0 ? 0 : 1);
+	// Niedrig: what is hidden is tested against the depth pyramid in one pass. The 500 to 1100 single tests of the plants and houses cost
+	// the card up to 1.4 ms and the processor as many draw calls (RTX 3070, DX11, 62 %); nothing appeared late in fast turns and low passes.
+	SetCVar(TEXT("r.HZBOcclusion"), Level == 0 ? 1 : 0);
 	SetCVar(TEXT("r.VolumetricCloud"), Level >= 1 ? 1 : 0);
 	// Set on EVERY level: these used to be only in the Low section of DefaultScalability.ini, so they stayed on their
 	// Low value after switching up (calm water without sky reflections on Episch after a run on Niedrig).
@@ -136,7 +139,7 @@ void FFlightGraphics::ApplyPreset(int32 Level, bool bSetResolution, bool bSave)
 	for (const TCHAR* Name : { TEXT("r.ScreenPercentage"), TEXT("r.AntiAliasingMethod"), TEXT("r.DynamicGlobalIlluminationMethod"), TEXT("r.ReflectionMethod"),
 		TEXT("r.Shadow.Virtual.Enable"), TEXT("r.Lumen.HardwareRayTracing"), TEXT("r.SkyLight.RealTimeReflectionCapture"), TEXT("r.VolumetricCloud"),
 		TEXT("r.VolumetricCloud.ShadowMap"), TEXT("r.VolumetricFog"), TEXT("r.AmbientOcclusionLevels"), TEXT("r.StaticMeshLODDistanceScale"),
-		TEXT("r.LandscapeLOD0DistributionScale"), TEXT("foliage.LODDistanceScale"), TEXT("r.ViewDistanceScale") })
+		TEXT("r.LandscapeLOD0DistributionScale"), TEXT("foliage.LODDistanceScale"), TEXT("r.ViewDistanceScale"), TEXT("r.HZBOcclusion") })
 	{
 		const IConsoleVariable* C = IConsoleManager::Get().FindConsoleVariable(Name);
 		Active += FString::Printf(TEXT(" %s=%s"), Name, C ? *C->GetString() : TEXT("missing"));
