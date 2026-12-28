@@ -123,6 +123,39 @@ if want("small"):
     kit.ground_decal(B.spawn, "Gravel", landmarks.special("gravel"), 0, 60, 0, 0, 19, 19, 6.0, 3)
     kit.ground_decal(B.spawn, "Field", landmarks.special("field"), 120, -60, 0, 0, 120, 58, 6.0, 1)
     orbit("field", (120, -60), 90, 60, 90, 0)
+if want("sites"):                             # what grows and stands around them (Content/Python/landmark_sites.py), here on level ground
+    import types
+    import kit
+    import landmark_sites
+    import village
+    importlib.reload(landmark_sites)
+
+    def inst(mesh, loc_cm, yaw=0.0, scale=(1.0, 1.0, 1.0), mats_=None, folder="", collide=True, pitch=0.0, roll=0.0, custom=None):
+        o = B.spawn(unreal.StaticMeshActor, loc_cm, (pitch, yaw, roll), "Site")
+        o.static_mesh_component.set_static_mesh(mesh)
+        o.static_mesh_component.set_editor_property("receives_decals", False)
+        o.set_actor_scale3d(unreal.Vector(*scale))
+        for i, v in enumerate(custom or ()):
+            o.static_mesh_component.set_custom_primitive_data_float(i, v)
+    LEVEL = lambda x, y: 0.0      # noqa: E731
+    at = (-120, 190)
+    stage.put(M["egg_lighthouse"], (*at, -0.2))
+    landmark_sites.lighthouse(B.spawn, inst, types.SimpleNamespace(inst=inst, kit=kit.meshes()), LEVEL, *at)
+    orbit("site_lighthouse", at, 90, 42, 43, 6)
+    orbit("site_lighthouse_low", at, 59, 14, 30, 9)
+    orbit("site_yard", (at[0] + 8, at[1] + 6), 26, 6, 20, 2)
+    orbit("site_lookout", (at[0] + 78, at[1] + 5), 30, 9, 60, 1)
+    at = (140, -170)
+    stage.put(M["egg_ruin"], (*at, -1.7), yaw=20)
+    landmark_sites.ruin(B.spawn, inst, LEVEL, *at, 20, -1.7)
+    orbit("site_ruin", at, 46, 25, 17, 3)
+    orbit("site_ruin_low", at, 35, 11, 19, 4)
+    orbit("site_ruin_side", at, 34, 12, -40, 4)
+    at = (SEA + 260, 60)
+    stage.put(OLD["egg_catalina"], (*at, -2.4 - 0.6), yaw=300, roll=6)
+    landmark_sites.catalina(inst, M, lambda x, y: -2.4, *at, 300, -3.0)
+    orbit("site_catalina", at, 46, 21, 250, -1)
+    orbit("site_catalina_top", at, 24, 24, 60, -2)
 for k, (name, d, h, look) in enumerate((("pirate_camp", 14, 5, 1), ("hammock", 9, 3, 1), ("hello_pilot", 32, 17, 0), ("ufo", 34, 14, 3), ("f1", 9, 3, 0.5))):
     if want("small"):
         at = (-90, -120 + 60 * k)

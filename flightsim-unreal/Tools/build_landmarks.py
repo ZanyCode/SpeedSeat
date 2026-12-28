@@ -246,7 +246,7 @@ def kraken():
     """Giant octopus breaking the surface: head with brows, slit eyes, siphon and web; arms are separate meshes that rise
     from the water around it, each in another pose, with two rows of suckers; one crushes a rowing boat."""
     m = LM("egg_kraken_head")
-    F = Field((-11.5, -7.5, -2.6), (7.5, 7.5, 9.6), 0.17)
+    F = Field((-11.5, -7.5, -2.6), (7.5, 7.5, 9.6), 0.135)
     mir = lambda fn: np.minimum(fn(1), fn(-1))       # noqa: E731
     f = F.ell((-4.2, 0, 4.6), (5.4, 3.7, 3.5), (0, 24, 0))                                    # mantle, falls back like a sack
     f = su(f, F.ell((-7.4, 0.5, 3.0), (2.9, 2.6, 2.3), (0, 40, 0)), 1.5)
@@ -263,7 +263,7 @@ def kraken():
         a = 2 * math.pi * k / 8 + 0.35
         c, s = math.cos(a), math.sin(a)
         f = su(f, F.path([(1.0 + c * 1.6, s * 1.6, 1.0), (1.0 + c * 3.6, s * 3.6, 0.75 + 0.5 * (k % 2)), (1.0 + c * 5.6, s * 5.6, -1.2)], [1.5, 1.05, 0.8]), 0.9)
-    f = f + F.noise(2.4, 3) * 0.28 + F.noise(0.75, 4, 2) * 0.085
+    f = f + F.noise(2.4, 3) * 0.28 + F.noise(0.75, 4, 2) * 0.10 - np.clip(F.noise(0.42, 14) - 0.18, 0, 1) * 0.42          # folds, dents and warts
     wr = np.abs(np.sin(F.x * 2.1 + F.noise(2.0, 9) * 2.4 + F.z * 0.9))
     f = f + (1 - wr) ** 4 * 0.16 * (F.x < -1) + np.abs(F.noise(1.1, 21)) * 0.16 - 0.05                                                  # folds of the mantle
     v, q = F.mesh(f)
@@ -271,17 +271,16 @@ def kraken():
     def skin(c, n):
         pale = max(0.0, -n.z) * 0.6 + max(0, 0.8 - c.z) * 0.3
         return max(0, 0.55 * nz(c.x, c.y, c.z, 0.45) + 0.45 * nz(c.x, c.y, c.z, 1.7) + 0.10), min(0.8, pale + max(0, nz(c.x, c.y, c.z, 2.3) - 0.25) * 0.9)
-    ob = m.obj(v, q, "M_KrakenSkin", sharp=180)
-    decimate(ob, 21000)
+    ob = m.obj(v, q, "M_KrakenHead", sharp=180)
+    decimate(ob, 32000)
     cyl_uv(ob.data)
     for i, vv in enumerate(ob.data.vertices):
         g, w = skin(vv.co, vv.normal)
         ob.data.color_attributes["Col"].data[i].color = (1, 1 - g, 1 - w, 1)
     for s in (1, -1):
-        m.add(ellipsoid((2.35, s * 2.85, 4.18), (1.15, 0.60, 0.86), 24, 14), "M_KrakenEye", sharp=180)
-        ev, ef = ellipsoid((0, 0, 0), (0.40, 0.09, 0.15), 16, 8)
-        m.add(transform((ev, ef), (2.42, s * 3.42, 4.2), (0, 0, s * -10)), "M_KrakenPupil", sharp=180)
-    m.export(OUT, 24000, ao=2.0)
+        ev, ef = ellipsoid((0, 0, 0), (1, 1, 1), 32, 20)          # UV -1 .. 1 as seen from outside: iris, slit and cornea are drawn by the material (landmarks.special "eye")
+        m.obj([(2.35 + x * 1.15, s * 2.85 + y * 0.60, 4.18 + z * 0.86) for x, y, z in ev], ef, "M_KrakenEye", sharp=180, uvs=[[(-s * ev[c][0] * 1.15 / 0.86 + 0.08 * s, ev[c][2]) for c in q_] for q_ in ef])
+    m.export(OUT, 35000, ao=2.0)
 
 
 def cyl_uv(me):
@@ -321,7 +320,7 @@ def spline(cp, n):
 def tentacle(name, key):
     m = LM(name)
     cp, r0 = ARMS[key]
-    n, k = 54, 16
+    n, k = 76, 26
     path = spline(cp, n)
     rad = lambda t: r0 * (1.12 * (1 - t) ** 0.85 + 0.07) * (1 + 0.03 * math.sin(t * 60))      # noqa: E731
     from eggkit import frame_rings
@@ -377,21 +376,21 @@ def tentacle(name, key):
         q = out.to_track_quat("Z", "Y").to_matrix()
         R = r * 0.34
         prof = [(-0.75, 1.55), (-0.05, 1.22), (0.26, 0.98), (0.48, 1.02), (0.56, 0.90), (0.46, 0.66), (0.10, 0.40)] if r > 0.35 else [(-0.6, 1.4), (0.40, 1.0), (0.44, 0.75), (0.1, 0.4)]
-        ns = 11 if r > 0.45 else 7
+        ns = 14 if r > 0.45 else 9
         rg = [[c + q @ Vector((R * w * math.cos(2 * math.pi * j / ns), R * w * math.sin(2 * math.pi * j / ns), R * h)) for j in range(ns)] for h, w in prof]
         deep = c + out * (R * 0.10)
         m.loft(rg, "M_KrakenSkin", caps=(False, True), sharp=180, col=lambda c_, n_, a_=deep, R_=R: (0, 0.35 if (c_ - a_).length < R_ * 0.5 else 0.8))
         at += (r * 0.40) / 17.0 * 1.0 + 0.004
         row += 1
-    for i in range(0, n, 9):                                # collision: six pieces along the arm
-        m.hull([q for r_ in rings[i:min(i + 9, n) + 1:3] for q in r_[::2]])
+    for i in range(0, n, 13):                                # collision: six pieces along the arm
+        m.hull([q for r_ in rings[i:min(i + 13, n) + 1:4] for q in r_[::3]])
     if name.endswith("boat"):
         i = int(0.74 * n)
         p, t, d, s, r = sucker[i]
         rowboat(m, Matrix.Translation(p + Vector((0.2, 0.4, 1.0 - 1.2))) @ Euler((math.radians(38), math.radians(-24), math.radians(70))).to_matrix().to_4x4())
         B_ = Matrix.Translation(p + Vector((0.2, 0.4, -0.2))) @ Euler((math.radians(38), math.radians(-24), math.radians(70))).to_matrix().to_4x4()
         m.hull([B_ @ Vector(c_) for c_ in box(-2.6, 2.6, -0.8, 0.8, 0.0, 0.7)[0]])
-    m.export(OUT, 9000, ao=1.2)
+    m.export(OUT, 13000, ao=1.2)
 
 
 def rowboat(m, M):
@@ -723,9 +722,39 @@ def lighthouse():
     def worn(c, n):
         v = nz(c.x, c.y, c.z, 0.55) + 0.6 * nz(c.x, c.y, c.z, 1.7)
         return max(0, 0.42 - c.z * 0.12) + max(0, nz(c.x, c.y, c.z * 0.25, 0.8)) * 0.5, min(1, max(0, (v - 0.30) * 4.5))
+    wins = ((6.6, 0), (11.0, 180), (16.0, 0), (21.5, 180), (27.0, 0), (12.6, 90), (19.6, 270), (25.4, 90))
+
+    def shaft(c, n):
+        """as above, with rust that ran down from the window sills, the frames and the gallery"""
+        g, w = worn(c, n)
+        a = math.degrees(math.atan2(c.y, c.x))
+        run = 0.0
+        for h, b in wins:
+            d, down = abs((a - b + 180) % 360 - 180) * math.pi / 180 * R(h), h - 0.8 - c.z
+            if d < 0.75 and 0 < down < 5.0:
+                run = max(run, (1 - down / 5.0) * (0.95 if 0.28 < d < 0.62 else 0.45) * (0.75 + 0.5 * nz(a * 0.12, h, 3.0)))
+        down = 30.4 - c.z
+        if 0 <= down < 6.5:
+            s = nz(math.cos(math.radians(a)) * 7, math.sin(math.radians(a)) * 7, 11.0)
+            run = max(run, (1 - down / (2.2 + 4.3 * max(0, s * 2))) * (0.35 + 1.1 * max(0, s)))
+        return max(g, min(1.0, run)), w * (1 - 0.6 * min(1.0, run))
     bands = [(0.0, 4.4, 0)] + [(4.4 + 5.44 * k, 9.84 + 5.44 * k, 1 - k % 2) for k in range(5)]
     for z0, z1, red in bands:
-        m.lathe([(h, R(h)) for h in frange(z0, z1, 0.5)], "M_LhRed" if red else "M_LhWhite", 36, sharp=50, col=worn)
+        m.lathe([(h, R(h)) for h in frange(z0, z1, 0.34)], "M_LhRed" if red else "M_LhWhite", 100, sharp=50, col=shaft)
+    for z0, z1, red in bands[1:]:                                                   # a course of stone stands out where the colours meet
+        m.lathe([(z0 - 0.13, R(z0) - 0.02), (z0 - 0.10, R(z0) + 0.055), (z0 + 0.10, R(z0) + 0.055), (z0 + 0.14, R(z0) - 0.02)], "M_LhStone", 48, sharp=35)
+    rnd = random.Random(21)
+    for k in range(16):                                                             # cracks in the plaster
+        a, z = rnd.uniform(0, 360), rnd.uniform(2.5, 27.0)
+        for branch in range(2):
+            pts, b, h = [], a, z
+            for i in range(rnd.randint(7, 13) if not branch else 5):
+                r_ = R(h) + 0.004
+                pts.append((r_ * math.cos(math.radians(b)), r_ * math.sin(math.radians(b)), h))
+                b += rnd.uniform(-1, 1) * 22 / r_ + (branch * 6)
+                h += rnd.uniform(0.12, 0.42)
+            m.tube(pts, lambda t: 0.028 * (1 - t) + 0.006, "M_LhCrack", n=3)
+            a, z = b * 0.4 + a * 0.6, z + (h - z) * 0.4
     m.lathe([(-3.0, 5.9), (0.0, 5.7), (0.55, 5.65), (0.62, 5.5), (0.62, 4.0)], "M_LhStone", 36, sharp=35)
     low = len(m.objs)
     m.lathe([(19.5, 2.12), (19.7, 2.35), (20.1, 2.45), (20.5, 2.95), (20.75, 3.25), (21.0, 3.25), (21.0, 1.7)], "M_LhWhite", 36, sharp=35, col=worn)
@@ -752,7 +781,7 @@ def lighthouse():
     for ob in m.objs[low:]:
         ob.data.transform(Matrix.Translation((0, 0, up)))
     # windows on two sides, door with a stone frame and steps, landward (+X)
-    for h, a in ((6.6, 0), (11.0, 180), (16.0, 0), (21.5, 180), (27.0, 0), (12.6, 90), (19.6, 270), (25.4, 90)):
+    for h, a in wins:
         r = R(h)
         for b, sl in ((box(r - 0.35, r + 0.07, -0.34, 0.34, h - 0.62, h + 0.62), "M_LhGlass"), (box(r - 0.3, r + 0.13, -0.50, -0.34, h - 0.8, h + 0.8), "M_LhStone"),
                       (box(r - 0.3, r + 0.13, 0.34, 0.50, h - 0.8, h + 0.8), "M_LhStone"), (box(r - 0.3, r + 0.16, -0.56, 0.56, h + 0.62, h + 0.86), "M_LhStone"),
@@ -806,7 +835,7 @@ def observatory():
             o = len(V)
             V += P4
             F.append((o, o + 1, o + 2, o + 3))
-            U.append([(Rd * a * math.cos(e), Rd * e) for a, e in ((a0, rows[j]), (a1, rows[j]), (a1, rows[j + 1]), (a0, rows[j + 1]))])
+            U.append([(Rd * (a - a0 - math.pi / n) * math.cos(e) + 1.37 * i, Rd * e) for a, e in ((a0, rows[j]), (a1, rows[j]), (a1, rows[j + 1]), (a0, rows[j + 1]))])
     dome = m.obj(V, F, "M_ObDome", uvs=U, sharp=25, col=lambda c, nn: (0.0, max(0, nz(c.x, c.y, c.z, 0.6) - 0.15) * 0.8))
     import bmesh
     bm = bmesh.new()
@@ -835,6 +864,7 @@ def observatory():
             F.append(q if s > 0 else tuple(reversed(q)))
             U.append([(i * 0.75, 0), (i * 0.75, 1.15), (i * 0.75 + 0.75, 1.15), (i * 0.75 + 0.75, 0)])
         m.obj(V, F, "M_ObDome", uvs=U, sharp=30)
+    m.lathe([(6.45, 6.0), (6.45, 0.0)], "M_LhIron", 24, sharp=30)          # floor of the dome room: no look through the building
     # telescope looking out of the slit
     d = Vector((0.66, 0, 0.75)).normalized()
     c0 = Vector((-0.6, 0, 7.2))
@@ -856,8 +886,15 @@ def observatory():
         for b, sl in ((box(5.95, 6.04, -0.42, 0.42, 2.2, 4.1), "M_LhGlass"), (box(5.95, 6.16, -0.58, 0.58, 4.1, 4.35), "M_ObTrim"), (box(5.95, 6.22, -0.62, 0.62, 1.98, 2.2), "M_ObTrim"),
                       (box(5.95, 6.1, -0.03, 0.03, 2.2, 4.1), "M_ObTrim"), (box(5.95, 6.1, -0.42, 0.42, 3.1, 3.16), "M_ObTrim")):
             m.add(transform(b, (0, 0, 0), (0, 0, a)), sl, sharp=20)
-    for k in range(11):
-        m.block((9.45 + 0.36 * k, 0, 0.1 - 0.17 * k - 0.25), (0.46, 3.4, 1.1), slot="M_ObStone", bevel=0.03, rough=0.01, seed=k, chip=0.15)
+    for k in range(9):                                                              # each step: riser set back in the shade, tread with a nose
+        x, z = 9.55 + 0.46 * k, 0.40 - 0.235 * k
+        m.block((x, 0, z - 0.45), (0.50, 3.3, 0.9), slot="M_ObStone", bevel=0.02, rough=0.008, seed=k, chip=0.1)
+        for j in (-1, 0, 1):
+            m.block((x + 0.03, j * 1.14, z - 0.035), (0.55, 1.12, 0.10), (0, nz(k, j) * 1.5, 0), "M_ObTread", 0.025, 0.008, 50 + 3 * k + j, 0.25)
+    for s in (1, -1):                                                               # cheeks with a coping, a pillar at the end
+        for k in range(4):
+            m.block((9.9 + 1.04 * k, s * 1.92, 0.34 - 0.53 * k), (1.02, 0.42, 1.5), slot="M_ObStone", bevel=0.03, rough=0.015, seed=80 + k + 10 * s, chip=0.2)
+        m.block((13.75, s * 1.92, -1.2), (0.62, 0.62, 2.0), slot="M_ObTread", bevel=0.05, rough=0.01, seed=99 + s, chip=0.2)
     for k in range(48):
         a = 2 * math.pi * k / 48
         if abs((k * 7.5 + 180) % 360 - 180) < 13:
@@ -1163,8 +1200,10 @@ def hammock():
         for j in range(0, nv + 1, 2):
             c = V[j if s < 0 else nu * (nv + 1) + j]
             m.tube([c, (s * 2.75, 0, 1.72)], 0.008, "M_BoatWood", n=3)
-        m.tube([(s * 2.7, 0, 1.71), (s * 3.05, 0, 1.85)], 0.02, "M_BoatWood", n=5)
-        m.lathe([(1.79, 0.19), (1.79, 0.22), (1.89, 0.22), (1.89, 0.19)], "M_BoatWood", 12, center=(s * 3.05, 0, 0))
+        tx, ty = (3.28, 0.134) if s > 0 else (-3.165, -0.03)                  # where the trunks of the two palms are at this height
+        m.tube([(s * 2.7, 0, 1.71), (tx - s * 0.2, ty, 1.84)], 0.02, "M_BoatWood", n=5)
+        for k in range(3):                                                    # three turns of rope round the trunk
+            m.tube([(tx + 0.205 * math.cos(a), ty + 0.205 * math.sin(a), 1.80 + 0.04 * k + 0.012 * math.sin(a + k)) for a in [2 * math.pi * i / 12 for i in range(13)]], 0.022, "M_BoatWood", n=4, caps=(False, False))
     zz = lambda x: 1.5 - 0.85 * math.sin(math.pi * (x + 2.1) / 4.2) + 0.13      # noqa: E731
     body = [(0.78, 0.13, 0.09), (0.62, 0.24, 0.12), (0.35, 0.25, 0.14), (0.05, 0.21, 0.13), (-0.15, 0.21, 0.13)]
     m.loft([[(x, w * math.cos(b), zz(x) + 0.06 + h * math.sin(b)) for b in [2 * math.pi * k / 14 for k in range(14)]] for x, w, h in body], "M_PilotShirt", sharp=180)
@@ -1177,10 +1216,11 @@ def hammock():
     m.lathe([(0.0, 0.24), (0.015, 0.24), (0.03, 0.115), (0.12, 0.10), (0.135, 0.0)], "M_StrawHat", 18, center=(0.99, 0.0, zz(0.98) + 0.19), sharp=50)
     m.tube([(-3.7, -1.3, -0.3), (-3.68, -1.3, 1.45)], 0.05, "M_CampDrift", n=7)
     for k in range(3):
-        m.add(transform(box(-0.02, 0.02, -0.95, 0.95, 0, 0.20), (-3.62, -1.3 + 0.04 * k, 0.86 + 0.215 * k), (1.6 * (k - 1), 0, 0)), "M_SignBoard", sharp=20)
+        m.add(transform(box(-0.02, 0.02, -0.95, 0.95, 0, 0.235), (-3.62, -1.3 + 0.04 * k, 0.74 + 0.25 * k), (1.2 * (k - 1), 0, 0)), "M_SignBoard", sharp=20)
     for dx, turn in ((0.028, 90), (-0.028, -90)):
-        m.text("NICHT", 0.27, 0.010, "M_SignPaint", (-3.62 + dx, -1.27, 1.225), (90, 0, turn), bold=0.007)
-        m.text("STÖREN!", 0.27, 0.010, "M_SignPaint", (-3.62 + dx, -1.27, 0.955), (90, 0, turn), bold=0.007)
+        for k, (word, sz) in enumerate((("BITTE", 0.15), ("STÖREN!", 0.19), ("NICHT", 0.20))):          # one word on each board, tilted like it
+            if k:
+                m.text(word, sz, 0.010, "M_SignPaint", (-3.62 + dx, -1.3 + 0.04 * k, 0.74 + 0.25 * k + 0.115), (90 + 0 * dx, 1.2 * (k - 1) * (-1 if turn > 0 else 1), turn), bold=0.006)
     for cx, cy, cr in ((0.5, 0.9, 0.13), (0.72, 1.02, 0.11)):                                      # coconuts, half in the sand
         m.add(ellipsoid((cx, cy, -0.04), (cr, cr, cr * 0.95), 12, 8, 0.05, 3), "M_CampBark", sharp=180)
     m.export(OUT, 9000, ao=0.5)
@@ -1554,6 +1594,91 @@ def reef():
     m.export(OUT, 3000, ao=0.4)
 
 
+def reef_site():
+    """for the sea floor round the Catalina: a coral head of several kinds on dead rock, table corals, a drift of sand, what broke off the aircraft"""
+    rnd = random.Random(31)
+    m = LM("egg_reef_head")
+    F = Field((-2.6, -2.4, -1.2), (2.6, 2.4, 2.2), 0.10)
+    f = su(su(F.ell((0, 0, -0.2), (1.7, 1.35, 1.15)), F.ell((1.0, 0.7, -0.3), (1.1, 0.95, 0.75)), 0.4), F.ell((-1.1, -0.7, -0.35), (1.0, 0.9, 0.65)), 0.4)
+    f = f + F.noise(0.9, 3) * 0.34 + F.noise(0.35, 4) * 0.12
+    v, q = F.mesh(f)
+    rock = decimate(m.obj(v, q, "M_ReefRock", sharp=180, col=lambda c, n: (0.4 * max(0, n.z) + 0.3, max(0, nz(c.x, c.y, c.z, 1.5)) * 0.8)), 3000) or m.objs[-1]
+    rock.data.update()
+
+    def spot(x, y):
+        hit = rock.ray_cast(Vector((x, y, 5)), Vector((0, 0, -1)))
+        return (hit[1], hit[2]) if hit[0] else (None, None)
+    for k in range(13):
+        p, n = spot(rnd.uniform(-1.7, 1.7), rnd.uniform(-1.4, 1.4))
+        if p is None or p.z < -0.6:
+            continue
+        kind = k % 3
+        if kind == 0:                                          # round heads
+            r_ = rnd.uniform(0.28, 0.55)
+            m.add(ellipsoid(tuple(p + n * r_ * 0.2), (r_, r_ * 0.92, r_ * 0.8), 18, 12, 0.05, k), "M_ReefA", sharp=180, col=lambda c, n_: (max(0, 0.3 - n_.z * 0.4), max(0, n_.z - 0.5)))
+        elif kind == 1:                                        # tables on a stalk, edge turned up
+            r_ = rnd.uniform(0.45, 0.9)
+            prof = [(-0.25, 0.10), (0.10, 0.09), (0.18, r_ * 0.45), (0.25, r_ * 0.9), (0.32, r_), (0.30, r_ * 0.86), (0.24, r_ * 0.4), (0.23, 0.0)]
+            m.lathe([(h, w) for h, w in prof], "M_ReefB", 22, center=tuple(p), sharp=60, col=lambda c, n_, p=p, r_=r_: (0.2, min(1, max(0, (c - p).length / r_ - 0.75) * 4)))
+            for vv in m.objs[-1].data.vertices:
+                d = vv.co - p
+                vv.co.z += 0.10 * nz(d.x * 3, d.y * 3, k) + 0.12 * d.x
+                a_ = 1 + 0.22 * nz(math.cos(math.atan2(d.y, d.x)) * 2, math.sin(math.atan2(d.y, d.x)) * 2, k + 5)
+                vv.co.x, vv.co.y = p.x + d.x * a_, p.y + d.y * a_
+        else:                                                  # stubby fingers
+            for j in range(9):
+                a, t = rnd.uniform(0, 6.28), rnd.uniform(0.1, 0.5)
+                d = Vector((math.cos(a) * t, math.sin(a) * t, 1)).normalized()
+                m.tube([p + d * -0.05, p + d * rnd.uniform(0.22, 0.45)], (0.07, 0.045), "M_ReefC", n=6, sharp=180, col=lambda c, n_, p=p: (0, min(1, max(0, c.z - p.z - 0.22) * 4)))
+    m.export(OUT, 9000, ao=0.7)
+    m = LM("egg_sand_drift")                                    # 6 x 2.6 m, steep on the side of what it lies against (+y), long tongue on the other
+    V, F_ = [], []
+    nx, ny = 26, 14
+    for i in range(nx + 1):
+        for j in range(ny + 1):
+            u, w = -1 + 2 * i / nx, -1 + 2 * j / ny
+            h = max(0.0, 1 - u * u) ** 0.8 * (max(0.0, 1 + w) / 2) ** 1.7 * (1 if w < 0.8 else (1 - w) / 0.2)
+            V.append((3.0 * u + 0.2 * nz(u * 2, w * 2), 1.3 * w, 0.85 * h * (1 + 0.35 * nz(u * 2.2, w * 1.5, 4)) + 0.015 * math.sin(w * 24 + 3 * nz(u * 2, w)) * min(1, h * 5) - 0.06))
+    for i in range(nx):
+        for j in range(ny):
+            a = i * (ny + 1) + j
+            F_.append((a, a + ny + 1, a + ny + 2, a + 1))
+    m.obj(V, F_, "M_SandDrift", sharp=180)
+    m.export(OUT, 1500, ao=0)
+    m = LM("egg_wreck_debris")                                   # a torn panel with its frames, an engine cowl, a propeller half in the sand, a drum
+    grow = lambda c, n: (0.35 * max(0, n.z) + max(0, nz(c.x, c.y, c.z, 0.9)), max(0, nz(c.x, c.y, c.z, 2.0) - 0.2))      # noqa: E731
+    V, F_ = [], []
+    for i in range(13):
+        for j in range(7):
+            x, y = -1.6 + 3.2 * i / 12, -0.8 + 1.6 * j / 6
+            torn = 0.25 * nz(x * 2, y * 2, 1) * (abs(y) > 0.7 or abs(x) > 1.5)
+            V.append((x + torn, y + torn, 0.35 * math.cos(y * 1.4) + 0.12 * nz(x, y, 2) + 0.10 * x))
+    for i in range(12):
+        for j in range(6):
+            if (i, j) not in ((3, 2), (4, 2), (9, 5), (11, 0)):
+                a = i * 7 + j
+                F_.append((a, a + 7, a + 8, a + 1))
+    m.obj(V, F_, "M_AluTile", sharp=40, col=grow)
+    for x in (-1.2, -0.4, 0.4, 1.2):
+        m.tube([(x, -0.9 + 0.3 * k, 0.35 * math.cos((-0.9 + 0.3 * k) * 1.4) + 0.10 * x - 0.05) for k in range(7)], 0.04, "M_AluTile", n=4, col=grow)
+    m.lathe([(0.0, 0.62), (0.2, 0.70), (0.75, 0.74), (0.95, 0.68), (0.95, 0.60), (0.2, 0.62)], "M_AluTile", 22, center=(0, 0, 0), sharp=40, col=grow)
+    m.objs[-1].data.transform(Matrix.Translation((2.9, 1.1, 0.15)) @ Euler((math.radians(64), 0, math.radians(35))).to_matrix().to_4x4())
+    for k in range(3):
+        a = math.radians(120 * k + 25)
+        rg = []
+        for i in range(9):
+            t = i / 8
+            c, w, tw = 0.12 + 1.55 * t, 0.10 + 0.09 * math.sin(math.pi * min(1, t * 1.1)), math.radians(60 - 45 * t)
+            rg.append([(c * math.cos(a) - x * math.cos(tw) * math.sin(a), c * math.sin(a) + x * math.cos(tw) * math.cos(a), x * math.sin(tw) + y) for x, y in ((-w, 0), (0, 0.025), (w, 0), (0, -0.025))])
+        m.loft(rg, "M_ElectraProp", sharp=60, col=grow)
+    m.add(ellipsoid((0, 0, 0), (0.2, 0.2, 0.28), 12, 8), "M_ElectraProp", sharp=180, col=grow)
+    for ob in m.objs[-4:]:
+        ob.data.transform(Matrix.Translation((-2.7, 0.9, 0.35)) @ Euler((math.radians(48), math.radians(12), 0)).to_matrix().to_4x4())
+    m.lathe([(0, 0.0), (0, 0.28), (0.29, 0.285), (0.30, 0.30), (0.31, 0.285), (0.58, 0.285), (0.59, 0.30), (0.60, 0.285), (0.88, 0.28), (0.86, 0.0)], "M_LhIron", 18, sharp=40, col=grow)
+    m.objs[-1].data.transform(Matrix.Translation((0.6, -1.9, 0.16)) @ Euler((math.radians(84), math.radians(10), math.radians(20))).to_matrix().to_4x4())
+    m.export(OUT, 5000, ao=0.6)
+
+
 def bottle():
     """Message in a bottle, 3.2 m, floats on its side, half sunk: glass in front, the green inside of the far wall behind it, a rolled letter
     with a red ribbon in between, cork with sealing wax"""
@@ -1678,9 +1803,19 @@ def duck():
         w = su(F.ell((-0.9, s * 3.05, 2.2), (2.3, 0.62, 1.25), (0, 14, 0)), F.path([(-2.4, s * 3.0, 2.7), (-3.5, s * 2.95, 3.5)], [0.7, 0.2]), 0.5)
         f = su(f, w, 0.28)
     f = np.maximum(f, -(F.z + 1.2))
+    f = f - 0.10 * np.exp(-(F.y / 0.13) ** 2) + 0.035 * np.exp(-((np.abs(F.y) - 0.38) / 0.16) ** 2)          # welt of the mould seam from beak to tail
+    f = f + F.noise(1.5, 5) * 0.05                                                                            # the vinyl is not quite taut
+    for x_ in (-3.1, -1.3, 0.6, 2.4):                                                                         # welded seams across the belly
+        f = f + 0.05 * np.exp(-((F.x - x_ - 0.25 * F.z) / 0.13) ** 2) * (F.z < 3.4) * (F.z > -1)
     v, q = F.mesh(f)
-    seam = lambda c, n: (max(0.0, 1 - abs(c.y) / 0.05) * 0.5, 0.0)      # noqa: E731
-    decimate(m.obj(v, q, "M_DuckYellowNew", sharp=180, col=seam), 15000)
+
+    def dirt(c, n):
+        """gull droppings and grime that ran down, a line of algae at the water, chalky top"""
+        run = max(0.0, nz(c.x * 1.6, c.y * 1.6, c.z * 0.12, 1.0) - 0.12) * 1.5 * max(0.0, 1 - abs(n.z))
+        return min(1.0, max(0.0, 1 - abs(c.y) / 0.10) * 0.35 + run + max(0, 0.55 - c.z) * 1.1), max(0.0, n.z - 0.55) * 0.7 * max(0.0, 0.5 + nz(c.x, c.y, c.z, 0.7))
+    decimate(m.obj(v, q, "M_DuckYellowNew", sharp=180, col=dirt), 17000)
+    m.lathe([(0, 0.30), (0.10, 0.30), (0.13, 0.24), (0.13, 0.13), (0.24, 0.12), (0.26, 0.0)], "M_DuckBeakNew", 20, sharp=40)          # the valve on the back
+    m.objs[-1].data.transform(Matrix.Translation((-2.2, 0.75, 3.88)) @ Euler((math.radians(-12), math.radians(-14), 0)).to_matrix().to_4x4())
     G = Field((2.6, -2.2, 4.0), (6.4, 2.2, 7.2), 0.075)
     up = G.ell((3.7, 0, 5.85), (1.35, 1.30, 0.78), (0, 8, 0))
     up = su(up, G.ell((4.75, 0, 5.62), (1.15, 1.12, 0.30), (0, -8, 0)), 0.55)                # broad flat bill, turned up at the end
@@ -1710,7 +1845,7 @@ def duck():
         cap(-s * 0.10 + 0.16, 0.30, 0.15, 0.018, "M_DuckEyeWhite")
     z = 8.33
     m.loft([[(1.7 + x, w * math.cos(b), z + 0.17 + dz + w * 0.9 * math.sin(b)) for b in [2 * math.pi * k / 8 for k in range(8)]] for x, w, dz in ((-0.32, 0.01, 0.0), (-0.12, 0.06, 0), (0.05, 0.075, 0.02), (0.14, 0.05, 0.07), (0.2, 0.045, 0.1), (0.25, 0.01, 0.1))], "M_GullWhite", sharp=180)
-    m.export(OUT, 22000, ao=0)
+    m.export(OUT, 26000, ao=2.0)
 
 
 def throne():
@@ -1736,8 +1871,17 @@ def throne():
             pr = [[(x_, y_ * x_, z_) for x_, z_ in ((o, z1 - 0.17), (o, z1 + 0.03), (q, z1 + 0.05), (q, z1 - 0.17))] for y_ in [-1 + k_ / 6 for k_ in range(13)]]
             m.loft([[tuple(Matrix.Rotation(math.radians(90 * side), 4, "Z") @ Vector(p_)) for p_ in ring_] for ring_ in pr], "M_ThroneGold", caps=(False, False), sharp=20,
                    col=lambda c, n: (0, max(0, nz(c.x, c.y, c.z, 1.2)) * 0.35))
-    m.add(box(-5.0, 5.0, -5.0, 5.0, 1.2, 1.79), "M_ThroneStone", sharp=20, col=mossy)
-    base = 1.42                                                                   # the rounded shell sinks into the top step
+    for hw, z0, z1 in ((7.62, -1.6, 0.56), (6.62, 0.4, 1.16), (5.62, 1.0, 1.77)):          # the core behind the blocks: no light through the joints
+        m.add(box(-hw, hw, -hw, hw, z0, z1), "M_ThroneStone", sharp=20, col=mossy)
+    for i in range(16):                                                                     # slabs on the top step
+        m.block((-3.45 + 2.3 * (i // 4), -3.45 + 2.3 * (i % 4), 1.5), (2.28, 2.28, 0.6), (nz(i) * 0.4, nz(i, 3) * 0.4, 0), "M_ThroneStone", 0.03, 0.015, 700 + i, 0.2, hide=("-z",), col=mossy)
+    F = Field((-10.6, -10.6, -1.2), (10.6, 10.6, 1.3), 0.30)                                # sand blown against the lowest step
+    d = np.maximum(np.abs(F.x), np.abs(F.y)) - 7.7
+    top = 0.28 + F.noise(4.0, 6) * 0.55 + F.noise(1.2, 8) * 0.12 - np.clip(d, 0, 9) * 0.27
+    v, q = F.mesh(np.maximum(F.z - top, -(d + 0.5)))
+    sand = [i for i, q_ in enumerate(q) if min(v[c][2] for c in q_) > -0.75 and sum(max(abs(v[c][0]), abs(v[c][1])) for c in q_) / 4 > 7.55]
+    m.obj(v, [q[i] for i in sand], "M_SandDrift", sharp=180)
+    base = 1.0                                                                   # the rounded shell sinks into the top step
     rec, xb = math.tan(math.radians(9)), -3.2
     lv = [(0.4, 3.4, 2.1), (1.5, 3.35, 2.0), (3.0, 3.1, 1.3), (5.0, 3.15, 1.35), (6.8, 3.4, 1.6), (7.8, 3.3, 1.2), (8.4, 2.3, 0.7), (9.0, 2.2, 1.25), (10.6, 2.15, 1.3), (11.6, 1.9, 1.0), (12.1, 1.3, 0.6)]
     from eggkit import loft
@@ -1780,7 +1924,7 @@ def throne():
     m.lathe([(0, 0.44), (0.16, 0.44), (0.22, 0.36), (0.24, 0.0)], "M_ThroneGold", 20, center=bk, sharp=40)
     m.text("SPEEDSEAT", 0.44, 0.22, "M_ThroneGold", (xin(10.2) + 0.40, 0, base + 10.2), (81, 0, 90), bold=0.012)
     m.text("SPEEDSEAT", 1.05, 0.2, "M_ThroneGold", (xb - 6.0 * rec - 0.95, 0, base + 6.0), (99, 0, -90), bold=0.02)
-    m.export(OUT, 40000, ao=2.2)
+    m.export(OUT, 42000, ao=2.2)
 
 
 def race_ring():
@@ -1802,8 +1946,23 @@ def race_ring():
     for y0, y1 in ((-9, -14), (9, 14), (-4, -6), (4, 6)):
         z = 15 - math.sqrt(225 - y0 * y0)
         for x in (-7, 7):
-            m.tube([(0, y0, z), (x, y1, -16)], 0.05, "M_RingStrap", n=4)
-    m.export(OUT, 9000, ao=0)
+            m.tube([(0, y0, z), (x * 1.3, y1 * 1.1, -22)], 0.075, "M_RingStrap", n=5)
+    for s in (1, -1):                                                                # two lattice masts carry it, held by guys
+        y, w = s * 16.9, 0.55
+        legs = [(math.cos(a), math.sin(a)) for a in (0.0, 2.094, 4.189)]
+        for c, d in legs:
+            m.tube([(w * c, y + w * d, -26), (w * c, y + w * d, 25)], 0.10, "M_RingMast", n=6)
+        for k in range(34):
+            z, (c0, d0), (c1, d1) = -26 + 1.5 * k, legs[k % 3], legs[(k + 1) % 3]
+            m.tube([(w * c0, y + w * d0, z), (w * c1, y + w * d1, z + 1.5)], 0.045, "M_RingMast", n=4)
+            m.tube([(w * c1, y + w * d1, z), (w * legs[(k + 2) % 3][0], y + w * legs[(k + 2) % 3][1], z + 1.5)], 0.045, "M_RingMast", n=4)
+        for z in (8.0, 15.0, 22.0):                                                  # clamps between mast and tube
+            r_ = math.sqrt(225 - (z - 15) ** 2)
+            m.tube([(0, y, z), (0, s * (r_ + 0.4), z)], 0.14, "M_RingMast", n=6)
+        m.add(ellipsoid((0, y, 25.4), (0.45, 0.45, 0.45), 12, 8), "M_RingRed", sharp=180)
+        for x in (-12, 12):
+            m.tube([(0, y, 24.5), (x, y + s * 9, -22)], 0.05, "M_RingStrap", n=4)
+    m.export(OUT, 12000, ao=0)
 
 
 def main():
