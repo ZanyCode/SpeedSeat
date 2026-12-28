@@ -83,7 +83,7 @@ void FFlightGraphics::ApplyPreset(int32 Level, bool bSetResolution, bool bSave)
 	// Episch: Lumen one step down saves 2-5 ms on an RTX 3050. Together with the far forest thinning in IslandScatter
 	// this gets the five measured views above 40 fps (perf26).
 	if (Level == 3) S->SetGlobalIlluminationQuality(2);
-	// Render resolution in real percent, upscaled by TSR (FXAA on Niedrig). The "normalized" API maps 0..1 to
+	// Render resolution in real percent, upscaled by TSR (TAA on Niedrig and Mittel). The "normalized" API maps 0..1 to
 	// 0..100 %, not 50..100 %: using it rendered Episch at 34 % instead of 67 %.
 	static const float ResPercent[] = { 75.f, 100.f, 80.f, 67.f, 100.f };
 	float Percent = ResPercent[Level];
@@ -102,8 +102,9 @@ void FFlightGraphics::ApplyPreset(int32 Level, bool bSetResolution, bool bSave)
 	else S->ApplyNonResolutionSettings();
 
 	// Extras on top of DefaultScalability.ini that are not part of a scalability group.
-	// Low: no TSR (expensive on Maxwell), FXAA, upscale from 75 %.
-	ForceCVar(TEXT("r.AntiAliasingMethod"), Level == 0 ? 1 : (Level == 1 ? 2 : 4));
+	// Niedrig and Mittel: no TSR (expensive on Maxwell) but the older temporal method. FXAA tore wires, struts and far trunks into dashes;
+	// the 0.3 ms more (RTX 3070, measured) come back through the lower resolution (FlightDetail.cpp).
+	ForceCVar(TEXT("r.AntiAliasingMethod"), Level <= 1 ? 2 : 4);
 	// not scalability variables, so they cannot live in DefaultScalability.ini: Niedrig without Lumen
 	ForceCVar(TEXT("r.DynamicGlobalIlluminationMethod"), Level == 0 ? 0 : 1);
 	ForceCVar(TEXT("r.ReflectionMethod"), Level == 0 ? 2 : 1);

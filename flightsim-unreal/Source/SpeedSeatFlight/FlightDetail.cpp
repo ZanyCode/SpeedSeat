@@ -83,14 +83,14 @@ namespace
 	/**
 	 * Render resolution that follows the graphics card. Unreal's own dynamic resolution does not exist with DirectX 11 (only D3D12, Vulkan
 	 * and Metal report support for it); this one takes its place through the same interface. The picture's buffers are always as large as
-	 * the highest step, so changing a step allocates nothing. Slow on purpose: steps of 5 %, down after 0.7 s of overload, up after
+	 * the highest step, so changing a step allocates nothing. Slow on purpose: four steps of 6 %, down after 0.7 s of overload, up after
 	 * 6 s with plenty of reserve, and a step that turned out too much is not tried again for a while.
 	 */
 	class FSteadyResolution final : public IDynamicResolutionState
 	{
 	public:
-		static constexpr float Lowest = 0.70f, Highest = 1.0f, Step = 0.05f;
-		float Fraction = 0.75f, TargetFps = 40.f;
+		static constexpr float Lowest = 0.62f, Highest = 0.85f, Step = 0.0575f;
+		float Fraction = 0.735f, TargetFps = 40.f;
 
 		virtual void ResetHistory() override { Gpu = 0; Over = Under = 0; }
 		virtual bool IsSupported() const override { return true; }

@@ -623,7 +623,7 @@ void AFlightHUD::DrawAdvancedPage(ACessnaPawn* P)
 		Y += 30.f;
 	};
 	if (P->Telemetry) Fact(TEXT("SpeedSeat"), FString::Printf(TEXT("%s an %s, Port %d, Format wie F1 25"), !P->Telemetry->bEnabled ? TEXT("ausgeschaltet, sonst") : P->Telemetry->bLastSendOk ? TEXT("sendet") : TEXT("sendet noch nicht"), *P->Telemetry->Host, P->Telemetry->Port));
-	static const TCHAR* Tech[5] = { TEXT("ohne Lumen und Wolken, FXAA"), TEXT("Lumen, Wolken, TAA"), TEXT("Lumen, Nanite, virtuelle Schatten, TSR"), TEXT("wie Hoch, volle Vegetation und Sichtweite"), TEXT("wie Episch, Lumen mit Raytracing (RTX)") };
+	static const TCHAR* Tech[5] = { TEXT("ohne Lumen und Wolken, TAA"), TEXT("Lumen, Wolken, TAA"), TEXT("Lumen, Nanite, virtuelle Schatten, TSR"), TEXT("wie Hoch, volle Vegetation und Sichtweite"), TEXT("wie Episch, Lumen mit Raytracing (RTX)") };
 	Fact(TEXT("Grafikkarte"), FFlightGraphics::RhiDescription());
 	Fact(TEXT("Stufe"), FString::Printf(TEXT("%s: %s"), *FFlightGraphics::PresetNames()[FFlightGraphics::CurrentPreset()].ToString(), Tech[FFlightGraphics::CurrentPreset()]));
 	Fact(TEXT("Bild"), FString::Printf(TEXT("%.0f × %.0f, 3D mit %.0f %%, %.0f Bilder pro Sekunde"), Canvas->ClipX, Canvas->ClipY, FFlightGraphics::GetResolutionScale(), FpsSmoothed));
