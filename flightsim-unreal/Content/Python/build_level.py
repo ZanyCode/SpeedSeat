@@ -3410,7 +3410,7 @@ def cessna_surface(path, colour=None, normal=None, orm=None, rough=0.5, metal=0.
         fres.set_editor_property("base_reflect_fraction", 0.0)
         # at a grazing angle the full varnish drowned registration and stripes in the mirrored sky
         out(m, op(m, mul, up, lerp(m, const(m, 1.0, -700, 1400), const(m, 0.42, -700, 1460), fres, -500, 1400), -250, 1100), P.MP_CUSTOM_DATA0)
-        out(m, const(m, 0.07, -300, 1200), P.MP_CUSTOM_DATA1)
+        out(m, const(m, 0.10, -300, 1200), P.MP_CUSTOM_DATA1)
         r = expr(m, unreal.MaterialExpressionComponentMask, -500, 850)
         for ch in "rgba":
             r.set_editor_property(ch, ch == "g")
@@ -3472,11 +3472,11 @@ float w = Texture2DSample(W, WSampler, uv).r;
 float far = smoothstep(180.0, 320.0, D);
 float sun = saturate(dot(-v, S));
 float front = lerp(1.0, smoothstep(-0.05, 0.05, dot(v, n)), far);      // the panes on the far side, seen through the cabin, mirror nothing
-float refl = lerp(F * 0.80 + 0.014, min(F * 0.85 + 0.045, 0.50) * front, far);
+float refl = lerp(F * 0.80 + 0.014, min(F * 0.85 + 0.015, 0.50) * front, far);
 float glint = pow(saturate(dot(R, S)), 900.0) * 1.1 * far;
 float haze = w * (0.040 + 0.75 * pow(sun, 9.0)) * (1.0 - far) + w * 0.010 * far;
 float dash = smoothstep(78.0, 100.0, L.x) * smoothstep(120.0, 66.0, L.z) * (1.0 - far);      // the sunlit glareshield mirrored in the windscreen
-float a = saturate(lerp(0.02, 0.42, far) + refl + haze + dash * 0.08);
+float a = saturate(lerp(0.02, 0.55, far) + refl + haze + dash * 0.08);
 float3 e = (env * refl * 1.25 + K.rgb * (haze * 1.6 + glint + dash * 0.065)) * day;
 return float4(e / max(a, 0.01), a);""",
              {"V": expr(m, unreal.MaterialExpressionCameraVectorWS, -1000, 0), "N": expr(m, unreal.MaterialExpressionVertexNormalWS, -1000, 100),
@@ -3552,7 +3552,7 @@ def stage_cessna(G):
         "M_Strobe": flash_material(f"{mats}/M_Strobe", (1.0, 1.0, 1.0), 90.0, 1.4, 0.05, 0.5),
         "M_PropDisc": cessna_prop_blur(f"{mats}/M_CessnaPropBlur", pic("T_Cessna_PropBlur")),
         "M_PanelFace": cessna_surface(f"{mats}/M_CessnaPanel", pic("T_Panel"), orm=pic("T_Panel_ORM", srgb=False), glow=2.5, dark=0.35, pool=1.3),
-        "M_Plastic": cessna_surface(f"{mats}/M_CessnaPlastic", rough=0.48, spec=0.5, flat=0.6, own=0.09, dark=0.24, **cab("Plastic")),
+        "M_Plastic": cessna_surface(f"{mats}/M_CessnaPlastic", rough=0.48, spec=0.5, flat=0.6, own=0.055, dark=0.24, **cab("Plastic")),
         "M_Leather": cessna_surface(f"{mats}/M_CessnaLeather", rough=0.50, spec=0.45, own=0.04, dark=0.22, **cab("Leather")),
         "M_Carpet": cessna_surface(f"{mats}/M_CessnaCarpet", rough=0.95, spec=0.2, dark=0.20, **cab("Carpet")),
         "M_Fabric": cessna_surface(f"{mats}/M_CessnaFabric", rough=0.95, spec=0.2, dark=0.20, **cab("Fabric")),
@@ -3560,7 +3560,6 @@ def stage_cessna(G):
         "M_Needle": cessna_surface(f"{mats}/M_CessnaNeedle", rough=0.5, gain=0.84, own=0.30, dark=0.35),
         "M_GaugeGlass": cessna_gauge_glass(f"{mats}/M_CessnaGaugeGlass"),
         "M_Display": cessna_display(f"{mats}/M_CessnaDisplay"),
-        "M_Pilot": cessna_surface(f"{mats}/M_CessnaPilot", rough=0.8, spec=0.3),
     }
     # the player looks at these all the time: always there in full, or the stripes stay a blur for seconds after a change of view
     # The livery is streamed but held in full, so that Niedrig and Mittel (r.Streaming.MipBias=1) take 2048 of its 4096 pixels.
