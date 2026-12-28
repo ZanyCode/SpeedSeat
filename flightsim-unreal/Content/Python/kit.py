@@ -122,9 +122,9 @@ KIT_COL = """
 float s = round(1.0 - U1.y), below = 1.0 - U2.y;                                    // the import turns V upside down
 float3 inst = s < 1.5 ? D0 : (s < 2.5 ? D1 : D2);
 float3 paint = (s > 0.5 && inst.x >= 0.0) ? inst : VC.rgb * VC.rgb;
-float3 c = C.rgb * lerp(float3(1, 1, 1), paint, C.a);
 float weather = U2.x < 49.0 ? 1.0 : 0.0;
-if (s > 0.5) c = lerp(c, paint * 0.74, (1.0 - C.a) * smoothstep(0.24, 0.52, frac(PR * 9.13 + s * 0.31) * 0.42 + Na.r * 0.62));      // not the same flakes of paint everywhere
+float over = s > 0.5 ? smoothstep(0.24, 0.52, frac(PR * 9.13 + s * 0.31) * 0.42 + Na.r * 0.62) : 0.0;      // flakes painted over, rims included: not the same ones everywhere
+float3 c = lerp(C.rgb, float3(0.80, 0.80, 0.80), over * smoothstep(0.0, 0.25, 1.0 - C.a)) * lerp(float3(1, 1, 1), paint, max(C.a, over));
 float n = Na.r, st = Nb.r;
 c *= 1.0 + (n - 0.5) * 0.22 * weather;                                              // faded and freshly painted parts
 if (U1.x < 0.5) c = lerp(c, c * float3(0.62, 0.55, 0.44), weather * 0.60 * smoothstep(0.40, 0.72, n * 0.55 + st * 0.45));      // hands, rain and dust on painted timber
@@ -258,8 +258,8 @@ float dS = Map.r * 8.0, dA = Map.g * 8.0;
 float g0 = (Ht - 0.5) * 1.1;                                                        // stones and lumps of the surface decide the edge: grains, not contour lines
 float e = (n - 0.5) * 1.1 + (f - 0.5) * 0.9 + g0;
 float sand = smoothstep(3.25, 1.75, dS + e);
-float asph = smoothstep(2.60, 2.53, dA + (f - 0.5) * 0.95 + (n - 0.5) * 0.55 + g0 * 0.16);
-float hole = smoothstep(0.80, 0.84, n * 0.6 + f * 0.42 + g0 * 0.10) * smoothstep(1.7, 2.3, dA + (n - 0.5) * 0.4);         // holes in the asphalt, more at the sides
+float asph = smoothstep(2.66, 2.55, dA + (f - 0.5) * 0.42 + (n - 0.5) * 0.34 + g0 * 0.34);
+float hole = smoothstep(0.86, 0.90, n * 0.6 + f * 0.42 + g0 * 0.10) * smoothstep(1.7, 2.3, dA + (n - 0.5) * 0.4);         // holes in the asphalt, more at the sides
 asph *= 1.0 - hole;
 float verge = smoothstep(4.7, 2.7, dA + e);
 float earth = smoothstep(0.18, 0.86, Map.b + (n - 0.5) * 0.34 + (f - 0.5) * 0.30 + g0 * 0.35) * 0.92;
@@ -372,7 +372,7 @@ a = lerp(a, float3(0.020, 0.018, 0.016), oil * 0.65);
 }
 a = lerp(a, a * 0.72, smoothstep(0.30, 0.06, abs(dA - 0.95 - 0.15 * (Na.r - 0.5))) * 0.45);
 a = lerp(a, a * 0.45, smoothstep(2.05, 2.45, dA + (Nb.r - 0.5) * 0.9) * 0.6);                        // broken, damp rim                       // polished by the wheels
-a = lerp(a, Cs.rgb * 0.9, smoothstep(1.92, 2.12, dA + (Na.r - 0.5) * 2.6 + (Nb.r - 0.5) * 0.9 + (Ht - 0.5) * 0.35) * 0.85);                    // sand blown over the edges
+a = lerp(a, Cs.rgb * 0.9, smoothstep(1.95, 2.60, dA + (Na.r - 0.5) * 1.3 + (Nb.r - 0.5) * 0.5 + (Ht - 0.5) * 0.9) * 0.80);                    // sand blown over the edges
 c = lerp(c, a, W.y);
 float2 t = (N.rg * 2.0 - 1.0) * lerp(1.0, 0.7, W.y);
 float slope = -sin(6.28318 * v) * 0.55 * far * W.w * (1.0 - max(W.x, max(W.y, W.z)));
