@@ -2,7 +2,7 @@
 Tools/out/course) and makes its materials.
 
     python Tools/make_course_textures.py; blender -b -P Tools/build_course_props.py
-    python Tools/dev/ssf.py py Content/Python/import_course.py          (SSF_COURSE=material: only the material of the ground)
+    python Tools/dev/ssf.py py Content/Python/import_course.py          (SSF_COURSE=material: only the material of the ground, SSF_PARTS=Course_Tape,..: only these props, over the old ones)
 
 Everything goes to /Game/Flight/Jeep/Course, which holds nothing else and is emptied first; the car is import_jeep.py. A running game keeps
 the files it shows open, so try things in a folder of your own: SSF_KIT=Trial here and for the test scene, -dpcvars=ssf.CourseKit=Trial for the game.
@@ -498,17 +498,21 @@ def main():
             EAL.delete_asset(f"{DEST}/M_JeepCourse")
         attempt(course, "M_JeepCourse", T)
         return log("DONE material" + (", FAILED: " + ", ".join(ERRORS) if ERRORS else ""))
+    parts = [p for p in os.environ.get("SSF_PARTS", "").split(",") if p]
     # from scratch: emptying the materials of an earlier run crashes the 5.9 editor
-    left = clear()
+    left = [] if parts else clear()
     if left:
         raise RuntimeError(f"another program keeps these open, nothing was imported: {left}")
-    T = {n: picture(n, **k) for n, k in MAPS.items()}
-    slots = {"M_CourseLoose": attempt(loose, "M_CourseLoose", T), "M_CourseWood": attempt(timber, "M_CourseWood", T), "M_CourseSign": attempt(painted, "M_CourseSign", T)}
-    attempt(course, "M_JeepCourse", T)
-    attempt(stone, "M_JeepStone")
-    attempt(stone, "M_JeepStone_B", scan="Tundra_Icelandic_Rock_Boulder_Volcanic_Medium_25_yicrbes")
+    if parts:
+        slots = {k: unreal.load_asset(f"{DEST}/{k}") for k in ("M_CourseLoose", "M_CourseWood", "M_CourseSign")}
+    else:
+        T = {n: picture(n, **k) for n, k in MAPS.items()}
+        slots = {"M_CourseLoose": attempt(loose, "M_CourseLoose", T), "M_CourseWood": attempt(timber, "M_CourseWood", T), "M_CourseSign": attempt(painted, "M_CourseSign", T)}
+        attempt(course, "M_JeepCourse", T)
+        attempt(stone, "M_JeepStone")
+        attempt(stone, "M_JeepStone_B", scan="Tundra_Icelandic_Rock_Boulder_Volcanic_Medium_25_yicrbes")
     sme = unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem)
-    files = [os.path.join(SRC, f"SM_{k}.fbx") for k in LODS]
+    files = [os.path.join(SRC, f"SM_{k}.fbx") for k in LODS if not parts or k in parts]
     n = 0
     for f in files:
         o = unreal.FbxImportUI()

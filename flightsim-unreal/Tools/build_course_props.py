@@ -579,6 +579,7 @@ p.finish((30, 0, 0))
 # barrier tape between two stakes, 4 m along +X, hanging through and turned once
 p = Part("SM_Course_Tape")
 pole(p, line((0, 0, -.5), (.02, .01, 1.05), 3, .012, 50), .024, .020, 220, .9, 7)
+pole(p, line((3.985, 0, -.5), (3.995, .005, 1.03), 3, .008, 51), .021, .018, 221, .9, 7)      # the last one needs an end too; in a row it hides in the next stake
 for k, z0 in enumerate((.92, .55)):
     vs, fs, uv, n = [], [], [], 24
     for i in range(n + 1):
