@@ -14,6 +14,7 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
+#include "Scalability.h"
 
 const FVector UEurofighterRig::Eye(471.f, 0.f, 106.76f);
 const FVector UEurofighterRig::HudCentre(533.f, 0.f, 101.56f);
@@ -22,7 +23,7 @@ const FVector UEurofighterRig::HudUp(-0.52992f, 0.f, 0.84805f);
 namespace
 {
 	enum EPart { Airframe, Glow, Flame, FlaperonL, FlaperonR, CanardL, CanardR, RudderFin, Airbrake, Pilot, Interior, Stick, ThrottleGrip, GearL, GearR, GearN, NavLights,
-		DoorML, DoorMR, DoorNL, DoorNR, GearLamps, HudGlass, CanopyIn, Canopy, LegDoorL, LegDoorR, WheelL, WheelR, WheelN, NumParts };
+		DoorML, DoorMR, DoorNL, DoorNR, GearLamps, HudGlass, CanopyIn, Canopy, LegDoorL, LegDoorR, WheelL, WheelR, WheelN, Haze, NumParts };
 	// hinge positions and axes from Tools/out/eurofighter/parts.json and cockpit_parts.json (cm, UE axes)
 	struct FPartDef { const TCHAR* Name; FVector Loc, Axis; };
 	const FPartDef Defs[NumParts] = {
@@ -56,6 +57,7 @@ namespace
 		{ TEXT("WheelL"), FVector(-28.26, -150.0, -58.09), FVector(1, 0, 0) },
 		{ TEXT("WheelR"), FVector(-28.26, 150.0, -58.09), FVector(1, 0, 0) },
 		{ TEXT("WheelN"), FVector(354.82, 0, -102.05), FVector(0, -1, 0) },
+		{ TEXT("Haze"), FVector(-558.92, 0, -24.33), FVector(1, 0, 0) },
 	};
 
 	/** Folder below /Game/Flight with the parts; -efdir=... shows a trial version from a folder of its own (build_level.py, SSF_EF_DIR). */
@@ -128,7 +130,7 @@ void UEurofighterRig::Build()
 		C->RegisterComponent();
 		Parts.Add(C);
 	}
-	for (int32 i : { int32(Glow), int32(Flame), int32(NavLights), int32(GearLamps), int32(HudGlass), int32(CanopyIn) })
+	for (int32 i : { int32(Glow), int32(Flame), int32(Haze), int32(NavLights), int32(GearLamps), int32(HudGlass), int32(CanopyIn) })
 	{
 		// not part of the Lumen scene, like the Cessna's lenses: they would tint their own aircraft
 		Parts[i]->bAffectDynamicIndirectLighting = false;
@@ -215,8 +217,9 @@ void UEurofighterRig::Animate(float Dt, const FJetModel& M, bool bCockpitView, f
 	Hinge(Airbrake, M.AirbrakeActual * 48.f);
 	// the doors open first, then the legs come out of the bays
 	const float Open = FMath::SmoothStep(0.f, 0.25f, M.GearActual), Up = 1.f - FMath::SmoothStep(0.18f, 1.f, M.GearActual);
-	Hinge(DoorML, -86.f * Open);
-	Hinge(DoorMR, 86.f * Open);
+	const float OpenMain = Open * (1.f - FMath::SmoothStep(0.90f, 1.f, M.GearActual));      // the inner doors shut again behind the legs
+	Hinge(DoorML, -86.f * OpenMain);
+	Hinge(DoorMR, 86.f * OpenMain);
 	Hinge(DoorNL, 84.f * Open);
 	Hinge(DoorNR, -84.f * Open);
 	Hinge(GearL, -88.f * Up);
@@ -262,6 +265,7 @@ void UEurofighterRig::Animate(float Dt, const FJetModel& M, bool bCockpitView, f
 	if (GlowMat) GlowMat->SetScalarParameterValue(TEXT("Power"), FMath::Max(0.12f + 0.3f * M.Spool, Ab));
 	const bool bFlame = Ab > 0.02f;
 	Parts[Flame]->SetVisibility(bFlame && !bCockpitView);
+	Parts[Haze]->SetVisibility(bFlame && !bCockpitView && Scalability::GetQualityLevels().EffectsQuality >= 2);      // bends the picture: only from Hoch on
 	if (bFlame && FlameMat)
 	{
 		FlameMat->SetScalarParameterValue(TEXT("Power"), FMath::Lerp(0.75f, 1.2f, Ab));

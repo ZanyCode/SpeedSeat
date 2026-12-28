@@ -76,6 +76,7 @@ for v in argv or VIEWS:
         o.rotation_quaternion = Quaternion(Vector(i["axis"]), math.radians(ang))
         o.location = Vector(i["hinge"]) + (Vector(i["slide"]) * 0.22 if v == "side" and "slide" in i else Vector())      # in the air the legs hang out
     bpy.data.objects["Flame"].hide_render = v != "fly"
+    bpy.data.objects["Haze"].hide_render = True
     cam.location = pos
     dirv = Vector(tgt) - Vector(pos)
     cam.rotation_euler = dirv.to_track_quat("-Z", "Y").to_euler()

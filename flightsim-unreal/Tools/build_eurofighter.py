@@ -31,8 +31,8 @@ os.makedirs(OUT, exist_ok=True)
 for o in list(bpy.data.objects):
     bpy.data.objects.remove(o, do_unlink=True)
 random.seed(3)
-SLOTS = ["M_EfLivery", "M_EfGlass", "M_EfGlow", "M_EfFlame", "M_EfNavRed", "M_EfNavGreen", "M_EfNavWhite", "M_EfForm"]
-LIV, GLA, GLO, FLA, NR, NG, NW, FORM = range(8)
+SLOTS = ["M_EfLivery", "M_EfGlass", "M_EfGlow", "M_EfFlame", "M_EfNavRed", "M_EfNavGreen", "M_EfNavWhite", "M_EfForm", "M_EfHaze"]
+LIV, GLA, GLO, FLA, NR, NG, NW, FORM, HAZE = range(9)
 WHITE = (1, 1, 1)
 GROUND_MAIN, GROUND_NOSE = sz(390), sz(405)
 
@@ -73,10 +73,10 @@ def material(name):
         nt.links.new(c2.outputs[0], nm.inputs["Color"])
         nt.links.new(nm.outputs[0], b.inputs["Normal"])
         return m
-    col = {"M_EfGlass": (0.05, 0.05, 0.045), "M_EfGlow": (1.0, 0.38, 0.08), "M_EfFlame": (1, 0.5, 0.2), "M_EfNavRed": (0.9, 0.04, 0.03), "M_EfNavGreen": (0.04, 0.85, 0.2), "M_EfNavWhite": (0.9, 0.9, 0.86), "M_EfForm": (0.45, 0.50, 0.25)}[name]
+    col = {"M_EfGlass": (0.05, 0.05, 0.045), "M_EfGlow": (1.0, 0.38, 0.08), "M_EfFlame": (1, 0.5, 0.2), "M_EfNavRed": (0.9, 0.04, 0.03), "M_EfNavGreen": (0.04, 0.85, 0.2), "M_EfNavWhite": (0.9, 0.9, 0.86), "M_EfForm": (0.45, 0.50, 0.25), "M_EfHaze": (1, 1, 1)}[name]
     b.inputs["Base Color"].default_value = (*col, 1)
     b.inputs["Roughness"].default_value = 0.05 if name == "M_EfGlass" else 0.3
-    if name in ("M_EfGlass", "M_EfFlame"):
+    if name in ("M_EfGlass", "M_EfFlame", "M_EfHaze"):
         b.inputs["Alpha"].default_value = 0.25
         m.surface_render_method = "BLENDED"
     if name == "M_EfGlow":
@@ -578,7 +578,7 @@ for i in range(4):
     ab.rbox((sx(1300 + i * 24), 0, body_z(1300 + i * 24, 0) - 0.045), (0.02, 0.46, 0.03), 0, "white")
 
 # ------------------------------------------------------------------ engines ---
-glow, flame = part("Glow"), part("Flame", (sx(1808), 0, sz(265.5)))
+glow, flame, haze = part("Glow"), part("Flame", (sx(1808), 0, sz(265.5))), part("Haze", (sx(1808), 0, sz(265.5)))
 NP = 15
 for sgn in (1, -1):
     y0, z0 = sgn * h(30), sz(265.5)
@@ -646,22 +646,29 @@ for sgn in (1, -1):
                 f_.normal_flip()
             for lp in f_.loops:
                 lp[glow.uv].uv = (0.5 + (lp.vert.co.y - y0) / h(43), 0.5 + (lp.vert.co.z - z0) / h(43))
-    # flame, u = kind (0.75 core, 0.25 plume around it, 1.25 glow on the inner petals), v = along it; plain tapering skins that begin
-    # at the ring of the nozzle, the shock diamonds are drawn by the material
-    for u_, x0_, ln_, seg_, prof in ((0.75, 1804, 5.4, 20, ((0.0, 20.6), (0.03, 20.4), (0.08, 19.2), (0.16, 17.6), (0.28, 15.4), (0.42, 13.0), (0.56, 10.6), (0.70, 8.0), (0.84, 5.2), (0.94, 2.8), (1.0, 1.0))),
-                                     (0.25, 1812, 6.4, 24, ((0.0, 21.6), (0.03, 22.4), (0.08, 23.0), (0.18, 22.6), (0.32, 20.6), (0.48, 17.2), (0.64, 13.2), (0.80, 8.8), (0.92, 4.6), (1.0, 1.5)))):
-        vr = [([flame.bm.verts.new(q) for q in ringp(sx(x0_) - v * ln_, h(r), seg_)], v) for v, r in prof]
-        for (ra, va), (rb, vb) in zip(vr, vr[1:]):
-            for i in range(seg_):
-                f_ = flame.face((ra[i], rb[i], rb[(i + 1) % seg_], ra[(i + 1) % seg_]), FLA)
-                for lp, v in zip(f_.loops, (va, vb, vb, va)):
-                    lp[flame.uv].uv = (u_, v)
+    # flame: a slim closed cone that begins deep in the nozzle; the material looks through it (u = 0.5). u = 1.25: light on the walls of the nozzle
+    # haze: a wider cone behind it that only bends the picture
+    for mesh_, slot, seg_, prof in ((flame, FLA, 24, [(sx(1786) - t * 5.2, 0.28 * (1 - t) ** 0.6 + 0.045) for t in (0, 0.05, 0.12, 0.22, 0.34, 0.47, 0.60, 0.72, 0.83, 0.92, 0.98, 1.0)]),
+                                    (haze, HAZE, 20, [(sx(1822) - x_, r_) for x_, r_ in ((0, 0.30), (0.6, 0.38), (1.8, 0.46), (3.6, 0.52), (5.6, 0.50), (7.2, 0.36), (8.0, 0.10))])):
+        vr = [[mesh_.bm.verts.new(q) for q in ringp(x_, r_, seg_)] for x_, r_ in prof]
+        fs = [(ra[i], rb[i], rb[(i + 1) % seg_], ra[(i + 1) % seg_]) for ra, rb in zip(vr, vr[1:]) for i in range(seg_)] + [tuple(vr[0]), tuple(vr[-1])]
+        for k_, q in enumerate(fs):
+            f_ = mesh_.face(q, slot, WHITE, None, True)
+            f_.normal_update()
+            cen = f_.calc_center_median()
+            if f_.normal.dot(cen - Vector((prof[4][0], y0, z0))) < 0:
+                f_.normal_flip()
+            for lp in f_.loops:
+                lp[mesh_.uv].uv = (0.5, (prof[0][0] - lp.vert.co.x) / (prof[0][0] - prof[-1][0]))
     vr = [([flame.bm.verts.new(q) for q in ringp(sx(p), h(r - 0.25), 30)], v) for p, r, v in ((1812.4, 21.9, 0.0), (1800, 20.6, 0.35), (1786, 18.9, 0.7), (1780, 18.6, 0.85), (1768, 20.0, 1.0), (1728, 21.4, 1.0))]
     for (ra, va), (rb, vb) in zip(vr, vr[1:]):
         for i in range(30):
             f_ = flame.face((ra[i], ra[(i + 1) % 30], rb[(i + 1) % 30], rb[i]), FLA)
-            for lp, v in zip(f_.loops, (va, va, vb, vb)):
-                lp[flame.uv].uv = (1.25, v)
+            f_.normal_update()
+            if f_.normal.dot(f_.calc_center_median() - Vector((f_.calc_center_median().x, y0, z0))) > 0:
+                f_.normal_flip()
+            for lp in f_.loops:
+                lp[flame.uv].uv = (1.25, va if lp.vert in ra else vb)
 # tail between the engines
 air.solid([[(sx(p), y, z) for y, z in Q.ring2(20, h(w), sz(t), sz((t + b) / 2), sz(b), 2.4, 2.4)] for p, w, t, b in ((1735, 12, 236, 292), (1762, 9, 240, 288), (1785, 6, 246, 280), (1800, 3, 252, 270))], "plain", (0.8, 0.8, 0.8))
 
@@ -842,29 +849,28 @@ for sgn, tag in ((1, "L"), (-1, "R")):
     s_.tube([foot + Vector((0.03, 0, -0.06)), foot + Vector((0.03, 0, -0.10))], 0.02, "metal", WC, n=8)
     # leg door: shaped in the closed position, then turned with the leg
     x0, x1, _, _ = BAY[tag]
-    ya, yb = sorted((sgn * 0.625, sgn * 1.585))      # follows belly and wing root when it is shut
+    ya, yb = sorted((sgn * 0.905, sgn * 1.585))      # follows belly and wing root when it is shut
     ld = part("LegDoor" + tag, top, (1, 0, 0), retract_deg=-88 * sgn)      # stays when the leg is hidden in the closed bay
-    cut_ = lambda y: 0.25 * min(max((1.02 - abs(y)) / 0.40, 0), 1)      # noqa: E731  (tapers towards the wheel; the corners belong to the inner door)
-    door(ld, lambda y: x0 + 0.008 + cut_(y), lambda y: x1 - 0.008 - cut_(y), ya, yb, zlow, -0.004, 0.016, 6, 16, lambda p: "body" if abs(p.y) < h(77) else "wbot", "white")
-    for q in (0.2, 0.75):
-        yq = sgn * (0.625 + 0.96 * q)
-        ld.rbox(((x0 + x1) / 2, yq, zlow((x0 + x1) / 2, yq) + 0.045), (x1 - x0 - 0.12 - 2 * cut_(yq), 0.03, 0.03), 0.004, "white", WC)
-    for q in (-0.10, 0.10):                                       # ribs along it, hinge arms at its upper edge
-        for a_, b_ in ((0.70, 1.02), (1.02, 1.50)):
-            p_, q_ = Vector(((x0 + x1) / 2 + q, sgn * a_, zlow(q - 0.29, sgn * a_) + 0.030)), Vector(((x0 + x1) / 2 + q * (1 if a_ < 1 else 1.0), sgn * b_, zlow(q - 0.29, sgn * b_) + 0.030))
-            ld.tube([p_, q_], 0.011, "white", WC, n=6)
-        ld.tube([Vector(((x0 + x1) / 2 + q * 2.4, sgn * 1.46, zlow(q * 2.4 - 0.29, sgn * 1.46) + 0.02)), Vector(((x0 + x1) / 2 + q * 2.4, sgn * 1.53, top.z - 0.05))], 0.020, "metal", WD, n=8)
-    for q in (0.12, 0.70):                                        # rods between leg and door
-        ld.tube([(x0 + q, sgn * 0.90, zlow(x0 + q, sgn * 0.90) + 0.03), (top.x - 0.06 + (q - 0.41) * 0.3, sgn * 0.98, top.z)], 0.014, "metal", WD, n=8)
+    cut_ = lambda y: 0.26 * min(max((1.27 - abs(y)) / 0.365, 0), 1)      # noqa: E731  (a shield: full width at the hinge, narrow towards the wheel)
+    mid = (x0 + x1) / 2
+    door(ld, lambda y: x0 + 0.008 + cut_(y), lambda y: x1 - 0.008 - cut_(y), ya, yb, zlow, -0.004, 0.011, 6, 16, lambda p: "body" if abs(p.y) < h(77) else "wbot", "white")
+    for yq in (0.99, 1.13, 1.28, 1.44):                           # pressed ribs on its inner face
+        wq = x1 - x0 - 0.10 - 2 * cut_(yq)
+        ld.rbox((mid, sgn * yq, zlow(mid, sgn * yq) + 0.026), (wq, 0.028, 0.026), 0.004, "white", WC)
+    for q in (-0.30, 0.0, 0.30):                                  # hinge arms at its upper edge
+        ld.tube([Vector((mid + q, sgn * 1.44, zlow(mid + q, sgn * 1.44) + 0.02)), Vector((mid + q, sgn * 1.55, top.z - 0.045))], [0.022, 0.016], "metal", WD, n=8)
+        ld.tube([Vector((mid + q - 0.035, sgn * 1.55, top.z - 0.045)), Vector((mid + q + 0.035, sgn * 1.55, top.z - 0.045))], 0.022, "metal", WD, n=10)
+    for q in (-0.09, 0.09):                                       # rods between leg and door
+        ld.tube([(mid + q, sgn * 1.05, zlow(mid + q, sgn * 1.05) + 0.02), (top.x + q * 0.4, sgn * 1.05, top.z - 0.02)], 0.013, "metal", WD, n=8)
     R = Matrix.Translation(top) @ Matrix.Rotation(math.radians(88 * sgn), 4, "X") @ Matrix.Translation(-top)
     for v in ld.bm.verts:
         v.co = R @ v.co
     # inner door on the belly, hinged beside the middle
     hy = sgn * 0.055
-    dm = part("DoorM" + tag, (0, hy, zlow(-0.3, hy)), (1, 0, 0), open_deg=-86 * sgn)
-    ya, yb = sorted((hy, sgn * 0.617))
-    door(dm, x0 + 0.008, x1 - 0.008, ya, yb, zlow, -0.004, 0.016, 6, 8, "body", "white")
-    ya, yb = sorted((sgn * 0.6172, sgn * 1.005))                  # skin in the two corners of the bay beside the leg's door
+    dm = part("DoorM" + tag, (0, hy, zlow(-0.3, hy)), (1, 0, 0), open_deg=0)      # only open while the leg moves
+    ya, yb = sorted((hy, sgn * 0.899))
+    door(dm, x0 + 0.008, x1 - 0.008, ya, yb, zlow, -0.004, 0.016, 6, 12, "body", "white")
+    ya, yb = sorted((sgn * 0.901, sgn * 1.268))                  # skin in the two corners of the bay beside the leg's door
     door(air, x0 - 0.002, lambda y: x0 + cut_(y), ya, yb, zlow, -0.004, 0.016, 2, 5, "body", "white")
     door(air, lambda y: x1 - cut_(y), x1 + 0.002, ya, yb, zlow, -0.004, 0.016, 2, 5, "body", "white")
     for q in (0.12, 0.42, 0.70):
@@ -875,6 +881,12 @@ for sgn, tag in ((1, "L"), (-1, "R")):
     air.tube([(x0 + 0.12, sgn * 0.3, -0.64), (x0 + 0.12, sgn * 0.62, -0.64)], 0.045, "metal", (0.6, 0.6, 0.6), n=12)
     for q in (0.25, 0.5):
         air.rbox((x0 + q, sgn * 0.8, -0.60), (0.03, 1.45, 0.04), 0, "bay")
+    for q in range(6):                                            # frames and a stringer in the part that stays open, with a pipe along it
+        air.rbox((x0 + 0.05 + q * 0.144, sgn * 1.24, -0.610), (0.014, 0.66, 0.050), 0.003, "white", (0.62, 0.62, 0.56))
+    for q in (1.02, 1.36):
+        air.rbox((mid, sgn * q, -0.606), (0.80, 0.014, 0.042), 0.003, "white", (0.62, 0.62, 0.56))
+    air.tube([(x0 + 0.03, sgn * 1.20, -0.640), (x1 - 0.03, sgn * 1.20, -0.640)], 0.012, "metal", (0.8, 0.8, 0.8), n=8)
+    hose(air, [(x0 + 0.05, sgn * 1.46, -0.630), (mid - 0.05, sgn * 1.42, -0.645), (x1 - 0.08, sgn * 1.47, -0.630)], 0.010, (0.1, 0.1, 0.1), n=6)
 
 top, c = H_N, C_N
 g = part("GearN", top, (0, 1, 0), retract_deg=95)
@@ -1026,7 +1038,7 @@ if "--noao" not in args:
     sc.world = bpy.data.worlds.new("W")
     sc.world.light_settings.distance = 0.9
     for n, ob in OBS.items():
-        if n in ("Glow", "Flame", "Lights"):
+        if n in ("Glow", "Flame", "Haze", "Lights"):
             continue
         me = ob.data
         for q, o in OBS.items():                        # neighbours that would darken a moving part stay out
@@ -1050,7 +1062,7 @@ if "--noao" not in args:
     for o in OBS.values():
         o.hide_render = False
 tris = {}
-xs = [v.co for n, o in OBS.items() if n != "Flame" for v in o.data.vertices]
+xs = [v.co for n, o in OBS.items() if n not in ("Flame", "Haze") for v in o.data.vertices]
 print("SIZE length %.2f span %.2f height %.2f" % tuple(max(v[i] for v in xs) - min(v[i] for v in xs) for i in range(3)))
 for f in os.listdir(OUT):
     if f.startswith("SM_Eurofighter_") and f[15:-4] not in PARTS and f[15:-4] not in ("Interior", "Stick", "Throttle", "GearLamps", "HudGlass", "CanopyIn"):
