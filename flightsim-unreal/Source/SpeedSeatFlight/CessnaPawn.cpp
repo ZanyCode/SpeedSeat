@@ -746,7 +746,7 @@ void ACessnaPawn::ApplyActions(float Dt)
 	if (Input.WasPressed("parking_brake")) Model.Controls.bParkingBrake = !Model.Controls.bParkingBrake;
 	if (Input.WasPressed("toggle_hud")) bHudVisible = !bHudVisible;
 	if (Input.WasPressed("reset")) ResetToRunway();
-	if (Input.WasPressed("use")) 
+	if (Input.WasPressed("use"))
 	{
 		if (!Model.IsWalker()) GetOut();
 		else if (CanGetIn()) GetIn();
