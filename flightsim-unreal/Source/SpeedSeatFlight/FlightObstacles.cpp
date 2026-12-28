@@ -487,7 +487,8 @@ bool FFlightObstacles::FindForestEdge(UWorld* W, const FVector& From, TFunctionR
 			}
 			// free of trunks and roots for 5 m, many trees, most of them on one side
 			if (Clear < 500.f || Around < 5) continue;
-			const float Score = FMath::Min(Around, 25) + float(Sum.Size()) - float(Cells[k].D) / 6000.f;
+			// rather out of the shade of the crowns: 10 m to the next trunk if there is such a place
+			const float Score = FMath::Min(Around, 25) + float(Sum.Size()) - float(Cells[k].D) / 6000.f - FMath::Max(0.f, 1000.f - Clear) * 0.04f;
 			if (Score <= BestScore) continue;
 			const FVector Ned(P.X * 0.01, P.Y * 0.01, From.Z - 300.0);
 			const FGroundSample G = Ground(Ned);

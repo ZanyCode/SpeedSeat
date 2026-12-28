@@ -209,7 +209,8 @@ void UToyRig::Surround(float Dt, float Speed, const TFunctionRef<FGroundSample(c
 			const FLitter& L = Litters[I];
 			const float Px = Dice.FRand(), Py = Dice.FRand(), Heading = Dice.FRandRange(0.f, 2.f * PI), Size = Dice.FRand(), Chance = Dice.FRand();
 			FTransform T(FQuat::Identity, At - FVector(0, 0, 5000), FVector(0.001));      // not used: deep in the ground, never of size 0 (drawn as a line across the ground)
-			const float Room = L.Share * Rim - Chance;
+			const bool bInWay = (I == Litter.Num() - 1 && Far < 50.f) || ((I == 3 || I == 4) && Far < 75.f);      // no stones where the propeller turns, no sticks through the tail
+			const float Room = bInWay ? -1.f : L.Share * Rim - Chance;
 			if (Room > 0.f)
 			{
 				const FVector P((Cell.X + Px) * CellSize, (Cell.Y + Py) * CellSize, At.Z);
@@ -230,13 +231,16 @@ void UToyRig::Surround(float Dt, float Speed, const TFunctionRef<FGroundSample(c
 void UToyRig::LayCard(float Above, const FVector& At, const TFunctionRef<FGroundSample(const FVector& Ue)>& Below)
 {
 	const float Near = 1.f - FMath::SmoothStep(120.f, 260.f, Above);
-	const bool bOwn = Near > 0.5f && CardLook;
+	// The real shadow is as sharp as that of the straw beside it; only the few coarse shadow maps of Niedrig need the painted one
+	static const auto* Quality = IConsoleManager::Get().FindConsoleVariable(TEXT("sg.ShadowQuality"));
+	const bool bPaint = Quality && Quality->GetInt() <= 0;
+	const bool bOwn = bPaint && Near > 0.5f && CardLook;
 	// seen from the camera on the wing the shadow map is too coarse for the rubber bands a few centimetres away
 	const APlayerController* Player = GetWorld()->GetFirstPlayerController();
 	const bool bOnBoard = Player && Player->PlayerCameraManager && FVector::DistSquared(Player->PlayerCameraManager->GetCameraLocation(), Parts[Airframe]->GetComponentLocation()) < FMath::Square(12.f);
 	for (int32 I = 0; I < NumParts; ++I)
 	{
-		const bool bCast = I != PropDisc && !bOwn && !(bOnBoard && I == Airframe);
+		const bool bCast = I != PropDisc && !bOwn && !(bPaint && bOnBoard && I == Airframe);
 		if (bool(Parts[I]->CastShadow) != bCast) Parts[I]->SetCastShadow(bCast);
 	}
 	if (!Card)
@@ -289,7 +293,7 @@ void UToyRig::LayCard(float Above, const FVector& At, const TFunctionRef<FGround
 	}
 	const FVector Nose = Parts[Airframe]->GetForwardVector();
 	CardLook->SetVectorParameterValue(TEXT("Place"), FLinearColor(At.X, At.Y, FMath::Max(Above, 0.f) + 2.f, Near));
-	CardLook->SetVectorParameterValue(TEXT("Nose"), FLinearColor(Nose.X, Nose.Y, 1.f, 0.f));
+	CardLook->SetVectorParameterValue(TEXT("Nose"), FLinearColor(Nose.X, Nose.Y, bPaint ? 1.f : 0.f, 0.f));
 }
 
 void UToyRig::Animate(float Dt, const FFlightModel& M, bool bOnboard)

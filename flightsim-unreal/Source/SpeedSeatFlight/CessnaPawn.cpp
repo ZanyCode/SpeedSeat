@@ -6,6 +6,7 @@
 #include "Camera/CameraTypes.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "LandscapeProxy.h"
 #include "Kismet/GameplayStatics.h"
 #include "GameFramework/PlayerController.h"
 #include "Misc/CommandLine.h"
@@ -859,6 +860,8 @@ void ACessnaPawn::FindToyStart()
 		ToyStart.Z = QueryGround(Runway - FVector(0, 0, 1.0)).GroundDown;
 		ToyStartHeading = RunwayHeadingDeg;
 	}
+	// no fallen sticks of the forest floor lying across it (its own litter comes from ToyRig)
+	else ALandscapeProxy::AddExclusionBox(this, FBox::BuildAABB(NedToUe(ToyStart), FVector(110.0, 110.0, 200.0)));
 	UE_LOG(LogTemp, Display, TEXT("Model plane start: %s m, heading %.0f, %s"), *ToyStart.ToCompactString(), ToyStartHeading, bToyStartFound ? TEXT("edge of a wood") : TEXT("runway"));
 }
 

@@ -18,6 +18,16 @@ SKIN = {
     "fin_l": (1376, 1370, -10.2, -1, 6.1, -1), "fin_r": (1712, 1370, -15.2, 1, 6.1, -1)}
 
 
+# free corner of the picture for things that are not foam: left, top, width, height (pixels)
+PATCH = {"strap": (8, 1826, 200, 200), "cap": (224, 1826, 400, 200), "band": (640, 1826, 700, 90)}
+
+
+def patch_uv(name, u, v):
+    """u, v 0..1 from the upper left corner of the patch, kept off its rim"""
+    x, y, w, h = PATCH[name]
+    return (x + 2 + u * (w - 4)) / SIZE, 1 - (y + 2 + v * (h - 4)) / SIZE
+
+
 def spot(name, a, b):
     """cm across and up the picture -> pixels"""
     x, y, a0, sa, b0, sb = SKIN[name]
@@ -34,6 +44,55 @@ def skin_uv(kind, p, n):
     else:
         q = spot("fus_top" if n[2] >= 0 else "fus_low", x, y)
     return q[0] / SIZE, 1 - q[1] / SIZE
+
+
+def patches(a, rough, h):
+    """woven strap, stitched leather cap, rubber band: colour (linear), roughness and height drawn into the free corner of the picture"""
+    import numpy as np
+    from scipy.ndimage import gaussian_filter
+
+    def field(name):
+        x, y, w, ht = PATCH[name]
+        v, u = np.mgrid[0:ht, 0:w].astype(np.float32)
+        return (slice(y, y + ht), slice(x, x + w)), u, v, w, ht
+    noise = lambda shape, s, seed: (lambda q: q / q.std())(gaussian_filter(np.random.default_rng(seed).standard_normal(shape).astype(np.float32), s, mode="wrap"))      # noqa: E731
+    step = lambda lo, hi, v: (lambda t: t * t * (3 - 2 * t))(np.clip((v - lo) / (hi - lo), 0, 1))      # noqa: E731
+    # strap: herringbone weave, across = v; thick selvedge with a light thread beside it
+    at, u, v, w, ht = field("strap")
+    p = 20.0                                                                                  # pixels between two ribs
+    fold = np.abs(((v / 50) % 2) - 1) * 50
+    rib = np.abs(np.sin((u + fold) / p * math.pi)) ** .7
+    yarn = .5 + .5 * np.sin((u - fold) / 5.0 * math.pi)
+    edge = np.minimum(v, ht - 1 - v)
+    hem = 1 - step(9, 13, edge)
+    height = np.where(edge < 11, np.abs(np.sin(u / 10 * math.pi)), rib * (.75 + .25 * yarn))
+    a[at] = (np.array([.030, .031, .036]) * (.35 + 1.15 * height + .10 * noise(u.shape, 2, 1))[..., None])
+    thread = np.exp(-((edge - 20) / 2.4) ** 2) * ((u % 20) < 14)
+    a[at] = a[at] * (1 - thread[..., None]) + np.array([.42, .40, .34]) * thread[..., None]
+    rough[at], h[at] = .80 - .12 * height, 3.2 * height + 2.0 * thread + 1.5 * hem
+    # cap: u once around (back in the middle), v from the crown down. Four sheets, sewn with double rows of stitches
+    at, u, v, w, ht = field("cap")
+    s1, s2 = noise(u.shape, 7, 2), noise(u.shape, 2.2, 3)
+    crease = np.exp(-(noise(u.shape, (5, 9), 4) / .10) ** 2)
+    base = np.array([.235, .100, .040]) * (1 + .14 * s1 + .06 * s2 - .35 * crease)[..., None]
+    seam, stitch, puff = np.zeros_like(u), np.zeros_like(u), np.zeros_like(u)
+    for c in (.5, .24, .76, 0, 1):
+        d = np.abs(u / w - c) * w
+        seam += np.exp(-(d / 2.2) ** 2)
+        puff += np.exp(-((d - 8) / 7) ** 2)
+        stitch += np.exp(-((d - 9) / 1.8) ** 2) * ((v % 15) < 9)
+    rub = step(.6, 2.2, s1 + .5 * s2 + 1.2 * np.exp(-((v / ht - .30) / .14) ** 2))              # worn paler where it bulges
+    base = base * (1 + .20 * rub[..., None]) * (1 - .75 * np.clip(seam, 0, 1))[..., None]
+    stitch = np.clip(stitch, 0, 1)[..., None]
+    a[at] = base * (1 - stitch) + np.array([.55, .46, .30]) * stitch
+    rough[at], h[at] = .52 + .10 * crease - .08 * rub, 1.6 * puff - 3.5 * seam - 1.2 * crease + 1.6 * stitch[..., 0] + .25 * s2
+    # band: tan latex, cut from a tube: fine lines along it, talcum on it, pale cut edges
+    at, u, v, w, ht = field("band")
+    lines = noise(u.shape, (1.0, 60), 5)
+    talc = step(.2, 1.8, noise(u.shape, (5, 16), 6))
+    cut = 1 - step(4, 12, np.minimum(v, ht - 1 - v))
+    a[at] = np.array([.40, .235, .105]) * (1 + .10 * lines + .28 * cut)[..., None] * (1 - .30 * talc[..., None]) + np.array([.50, .45, .36]) * .30 * talc[..., None]
+    rough[at], h[at] = .46 + .22 * talc + .04 * lines, .5 * lines
 
 
 def main():
@@ -101,9 +160,11 @@ def main():
         text(side, 6.45, -.36, "LiPo 2S", .22, BLACK)
         rect(side, -4.9, -6.3, 1.0, .55, WHITE)
         text(side, -5.6, .78, "SX-30", .26, BLUE)
-    rect("fus_top", 7.9, 4.7, 1.7, -1.7, RED)
-    rect("fus_low", 7.9, 4.2, 1.7, -1.7, RED)
-    rect("fus_top", 4.5, 4.2, 1.7, -1.7, BLACK)
+    # where the pictures of the sides end (1.65 cm above and below the middle) the slanting stripes go on without a step
+    for side, z in (("fus_top", 1.65), ("fus_low", -1.65)):
+        at = lambda x: x - .8 * (3.1 - z) / 5.5      # noqa: E731, B023
+        rect(side, 7.9, at(4.55), 1.7, -1.7, RED)
+        rect(side, at(4.40), at(4.12), 1.7, -1.7, BLACK)
     # ---- tail
     for side in ("stab_top", "stab_low"):
         rect(side, 5.6, -5.6, -10.0, -15.0, YELLOW if side == "stab_top" else WHITE)
@@ -160,13 +221,14 @@ def main():
 
     N = lambda s, seed: (lambda q: q / q.std())(gaussian_filter(np.random.default_rng(seed).standard_normal((SIZE, SIZE)).astype(np.float32), s, mode="wrap"))      # noqa: E731
     S = lambda lo, hi, v: (lambda t: t * t * (3 - 2 * t))(np.clip((v - lo) / (hi - lo), 0, 1))      # noqa: E731
-    # ---- beads of the foam: cells of uneven size
-    g = 15.5                                                                                  # pixels = 2.5 mm
+    # ---- beads of the foam: low domes of uneven size, seen in glancing light, hardly in the colour
+    g = 11.5                                                                                  # pixels = 1.9 mm
     gy, gx = np.mgrid[0:int(SIZE / g) + 1, 0:int(SIZE / g) + 1]
     pts = np.stack([(gx + .5 * (gy % 2)).ravel(), gy.ravel()], 1) * g + rng.normal(0, .20 * g, (gx.size, 2))
     y, x = np.mgrid[0:SIZE, 0:SIZE]
     dist, idx = cKDTree(pts).query(np.stack([x.ravel(), y.ravel()], 1), k=2, workers=-1)
-    edge = (1 - S(0, 4.0, (dist[:, 1] - dist[:, 0]).reshape(SIZE, SIZE))).astype(np.float32)
+    edge = (1 - S(0, 3.0, (dist[:, 1] - dist[:, 0]).reshape(SIZE, SIZE))).astype(np.float32)
+    dome = np.clip(1 - (dist[:, 0].reshape(SIZE, SIZE) / (.68 * g)) ** 2, 0, 1).astype(np.float32)
     tone = rng.random(len(pts))[idx[:, 0]].reshape(SIZE, SIZE).astype(np.float32)
 
     # ---- chips where it touches the ground and branches: foam shows
@@ -185,16 +247,59 @@ def main():
         wear += .75 * np.exp(-np.abs(ys - q) / 14) * (np.abs(xs - 640) < 700)
     q = spot("fus_low", 0, 0)
     wear += .45 * np.exp(-((ys - q[1]) / 60) ** 2) * (xs < 1370)
-    chip = S(1.52, 1.86, wear * (1.0 + .38 * N(75, 31)) + .50 * N(6, 21) + .30 * N(1.6, 22))         # here a cluster, there none
+    chip = S(1.52, 1.86, wear * (1.0 + .38 * N(75, 31)) + (.50 * N(6, 21) + .30 * N(1.6, 22)) * np.clip(.30 + wear, 0, 1))         # here a cluster, there none
+    # scrapes in the direction of flight, dents where it hits something first
+    aniso = lambda s, seed: (lambda q: q / q.std())(gaussian_filter(np.random.default_rng(seed).standard_normal((SIZE, SIZE)).astype(np.float32), s, mode="wrap"))      # noqa: E731
+    along = np.where((ys > 770) & (xs < 1374), aniso((.8, 26), 41), aniso((26, .8), 42))
+    scrape = S(1.55, 2.3, along + .55 * N(40, 43)) * np.clip(.25 + 1.1 * wear, 0, 1)
+    dent = np.zeros((SIZE, SIZE), np.float32)
+    drng = np.random.default_rng(77)
+
+    def hit(name, a, b, r, deep):
+        q, t = spot(name, a, b), drng.uniform(0, math.pi)
+        u, v = (xs - q[0]) * math.cos(t) + (ys - q[1]) * math.sin(t), (ys - q[1]) * math.cos(t) - (xs - q[0]) * math.sin(t)
+        k = np.hypot(u / (r * PX), v / (r * PX * drng.uniform(.45, .8)))
+        np.maximum(dent, deep * (1 - S(.35, 1.0, k + .10 * N(9, 44))), out=dent)
+    for name in ("wing_top", "wing_low"):
+        for _ in range(17):
+            hit(name, drng.uniform(-14.5, 14.5), 3.0 - drng.uniform(0, .5), drng.uniform(.12, .34), drng.uniform(.4, 1))
+        for _ in range(7):
+            hit(name, drng.uniform(-13, 13), drng.uniform(-1.6, 2), drng.uniform(.08, .20), drng.uniform(.3, .7))
+    for name in ("fus_l", "fus_r"):
+        for _ in range(8):
+            hit(name, drng.uniform(5.2, 7.4), drng.uniform(-1.3, 1.0), drng.uniform(.10, .26), drng.uniform(.4, 1))
+        for _ in range(8):
+            hit(name, drng.uniform(-9, 5), drng.uniform(-1.5, 1.6), drng.uniform(.08, .20), drng.uniform(.3, .7))
+    for _ in range(14):
+        hit("fus_low", drng.uniform(-6, 7), drng.uniform(-.8, .8), drng.uniform(.10, .32), drng.uniform(.4, 1))
+
+    # clear film the letters are printed on: its cut edge stands up a little and it shines more than the foam
+    def films(q):
+        for name, a, b, w, h_ in (("wing_top", -7.45, .30, 5.9, 1.15), ("wing_top", 8.35, .25, 3.3, 2.35), ("wing_low", 10.55, .75, 2.9, 2.1), ("wing_low", -10.55, .75, 4.0, 1.4),
+                                  ("fus_l", .6, -.12, 5.3, .95), ("fus_r", .6, -.12, 5.3, .95), ("fus_l", 6.45, -.36, 1.2, .52), ("fus_r", 6.45, -.36, 1.2, .52),
+                                  ("fus_l", -5.6, .78, 1.4, .45), ("fus_r", -5.6, .78, 1.4, .45), ("fin_l", -13.35, 2.45, 2.5, 1.7), ("fin_r", -13.35, 2.45, 2.5, 1.7)):
+            x, y = (K * v for v in spot(name, a, b))
+            q.rounded_rectangle((x - w / 2 * PX * K, y - h_ / 2 * PX * K, x + w / 2 * PX * K, y + h_ / 2 * PX * K), radius=int(.12 * PX * K), fill=255)
+    film = mask(films)
+    rimf = np.clip(film - gaussian_filter(film, 1.6), 0, 1) * 2
+
+    # the stretched rubber bands press a groove into the foam (paths as in build_modelplane.py)
+    def presses(q):
+        for y0, y1 in ((1.58, -1.58), (-1.58, 1.58), (1.72, 1.50), (-1.72, -1.50), (1.50, -1.72)):
+            line(q, "wing_top", [(y0 + (y1 - y0) * (3.55 - x_) / 6.7, x_) for x_ in (3.1, -2.7)], .20)
+    press = gaussian_filter(mask(presses), 3.0)
     dirt = S(.6, 2.4, wear * 1.3 + .8 * N(26, 23) + .5 * N(5, 24))
     low = np.zeros((SIZE, SIZE), np.float32)
     for name in ("fus_low", "wing_low", "stab_low"):
         x0, y0 = SKIN[name][:2]
         low[y0:y0 + (384 if name == "wing_low" else 290 if name == "stab_low" else 190), x0:x0 + (2030 if name == "wing_low" else 668 if name == "stab_low" else 1366)] = 1
 
-    a *= (1 - .055 * edge + .045 * (tone - .5) * 2)[..., None]
+    a *= (1 - .012 * edge + .012 * (tone - .5) * 2)[..., None]
     a *= (1 + .025 * N(60, 25))[..., None]
-    foam = np.array([.72, .715, .68]) * (1 - .16 * edge + .05 * tone)[..., None]
+    foam = np.array([.70, .695, .65]) * (1 - .13 * edge + .05 * tone)[..., None]
+    a = a * (1 - .27 * scrape[..., None]) + np.array([.52, .50, .45]) * .27 * scrape[..., None]
+    a *= (1 - .20 * dent - .30 * press)[..., None]
+    a = a * (1 - .10 * rimf[..., None]) + .10 * rimf[..., None]
     rim = gaussian_filter(chip, 2.2)                                                           # the paint ends in a step: its shadow lies on the bare foam
     a = a * (1 - chip[..., None]) + foam * chip[..., None]
     a *= (1 - .55 * chip * (1 - rim) * 2)[..., None].clip(.4, 1)
@@ -203,10 +308,11 @@ def main():
     stain = np.array([.13, .15, .055])
     k = (dirt * (.10 + .26 * low))[..., None]
     a = a * (1 - k) + stain * k
-    rough = .84 + .06 * edge + .10 * chip + .08 * dirt - .45 * tape + .03 * N(9, 26)
+    rough = .56 + .05 * edge + .32 * chip + .16 * dirt + .18 * scrape + .10 * dent - .20 * film - .20 * tape + .035 * N(9, 26) + .03 * N(60, 45)
+    h = 1.15 * gaussian_filter(dome, .9) * (1 - .55 * film) * (1 - .6 * tape) - 2.2 * gaussian_filter(seam, .8) - 3.4 * gaussian_filter(chip, .8) + .8 * gaussian_filter(tape, .7) + .9 * film - 1.0 * gaussian_filter(scrape, .6) - 7.0 * gaussian_filter(dent, 2.0) - 4.0 * press + .03 * N(1.2, 28) - .25 * N(45, 29)
+    patches(a, rough, h)
     srgb = np.where(a <= .0031308, a * 12.92, 1.055 * np.clip(a, 1e-6, 1) ** (1 / 2.4) - .055)
     Image.fromarray((np.clip(np.dstack([srgb, rough]), 0, 1) * 255).astype(np.uint8)).save(os.path.join(OUT, "T_Mp_Skin.png"))
-    h = -.62 * gaussian_filter(edge, .8) - 2.2 * gaussian_filter(seam, .8) - 3.0 * gaussian_filter(chip, .8) + .8 * gaussian_filter(tape, .7) - 3.0 * S(1.9, 3.2, N(13, 27)) + .03 * N(1.2, 28) - .25 * N(45, 29)
     dx, dy = (np.roll(h, -1, 1) - np.roll(h, 1, 1)) * .11, (np.roll(h, -1, 0) - np.roll(h, 1, 0)) * .11
     n = np.stack([-dx, -dy, np.ones_like(dx)], -1)
     n /= np.linalg.norm(n, axis=-1, keepdims=True)
@@ -218,8 +324,9 @@ def main():
     r, t = np.hypot(x, y), np.arctan2(y, x)
     blade = np.exp(-(((t % math.pi) - math.pi / 2) / .10) ** 2) + .5 * np.exp(-(((t % math.pi) - math.pi / 2 - .34) / .16) ** 2)
     w = np.clip(np.sin(np.clip(r * .85 + .12, 0, 1) * math.pi), 0, 1)
-    al = (.012 + .075 * blade * w + .060 * np.exp(-((r - .945) / .016) ** 2) + .10 * S(.34, .12, r)) * S(1.0, .97, r) * S(.05, .12, r)      # hardly there: thin streaks, denser at the hub, a fine ring
-    c = np.array([.40, .385, .36]) * np.ones((m, m, 1))
+    al = (.022 + .170 * blade * w + .035 * np.exp(-((r - .93) / .03) ** 2) + .10 * S(.34, .12, r)) * S(1.0, .97, r) * S(.05, .12, r)      # hardly there: thin streaks, denser at the hub, a fine ring
+    c = np.array([.52, .25, .10]) * np.ones((m, m, 1))
+    c = np.where((r > .86)[..., None], np.array([.55, .53, .48]), c)                             # the tips are white
     c = c * (.88 + .12 * blade[..., None])
     srgb = np.where(c <= .0031308, c * 12.92, 1.055 * np.clip(c, 1e-6, 1) ** (1 / 2.4) - .055)
     Image.fromarray((np.clip(np.dstack([srgb, al]), 0, 1) * 255).astype(np.uint8)).save(os.path.join(OUT, "T_Mp_PropBlur.png"))
@@ -272,10 +379,10 @@ def shadow():
         q = [(n / 2 + x / .48 * n, n / 2 - y / .48 * n) for x, y, _ in t]
         pen.polygon(q, fill=255)
         for (a, b), z in zip(q, t[:, 2]):
-            if z < low + .003 and 0 <= a < n and 0 <= b < n:
+            if (z < low + .003 or -.140 < t[0][0] < -.132 and z < -.012) and 0 <= a < n and 0 <= b < n:
                 touch[int(b), int(a)] = 1
-    dark, near = np.asarray(pic, float) / 255, gaussian_filter(touch, 7)
-    out = np.dstack([gaussian_filter(dark, 3.5), near / near.max(), gaussian_filter(dark, 26)])
+    dark, near = np.asarray(pic, float) / 255, gaussian_filter(touch, 4.5)
+    out = np.dstack([gaussian_filter(dark, 1.5), near / near.max(), gaussian_filter(dark, 26)])
     Image.fromarray((np.clip(out, 0, 1) * 255).astype(np.uint8)).save(os.path.join(OUT, "T_Mp_Shadow.png"))
     print("shadow of", len(tris), "triangles")
 

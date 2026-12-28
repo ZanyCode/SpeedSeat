@@ -3331,7 +3331,7 @@ def import_modelplane(mats):
     card, to = modelplane_card(f"{mats}/M_MpCard", pic("T_Mp_Shadow", srgb=False)), f"{dest}/MI_MpCard"
     mi = unreal.load_asset(to) if EAL.does_asset_exist(to) else AT.create_asset("MI_MpCard", dest, unreal.MaterialInstanceConstant, unreal.MaterialInstanceConstantFactoryNew())
     MEL.set_material_instance_parent(mi, card)
-    EAL.save_loaded_asset(mi)
+    EAL.save_loaded_asset(mi, False)      # a new parent alone does not count as a change
     n = 0
     for f in sorted(os.listdir(src)):
         if not f.endswith(".fbx"):

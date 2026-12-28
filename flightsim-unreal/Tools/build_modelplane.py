@@ -29,7 +29,7 @@ LOOKS = {
     "Dark": ((0.018, 0.018, 0.020), 0.50, 0), "Tire": ((0.022, 0.021, 0.020), 0.88, 0), "Steel": ((0.58, 0.57, 0.55), 0.28, 1), "Bell": ((0.10, 0.12, 0.17), 0.30, 1),
     "Copper": ((0.30, 0.105, 0.035), 0.6, 0), "Prop": ((0.72, 0.17, 0.015), 0.30, 0), "Band": ((0.40, 0.235, 0.105), 0.36, 0), "Wood": ((0.46, 0.27, 0.12), 0.7, 0),
     "Red": ((0.45, 0.012, 0.007), 0.35, 0), "WireR": ((0.50, 0.02, 0.012), 0.45, 0), "WireY": ((0.65, 0.38, 0.02), 0.45, 0), "White": ((0.62, 0.61, 0.57), 0.55, 0),
-    "Servo": ((0.022, 0.050, 0.145), 0.32, 0), "Shrink": ((0.10, 0.012, 0.012), 0.35, 0), "Skin": ((0.50, 0.27, 0.16), 0.6, 0), "Cap": ((0.16, 0.070, 0.030), 0.6, 0), "Scarf": ((0.60, 0.58, 0.52), 0.8, 0), "Jacket": ((0.20, 0.125, 0.06), 0.75, 0), "Lens": ((0.10, 0.16, 0.18), 0.08, 0),
+    "Servo": ((0.022, 0.050, 0.145), 0.32, 0), "Shrink": ((0.10, 0.012, 0.012), 0.35, 0), "Skin": ((0.50, 0.27, 0.16), 0.6, 0), "Cap": ((0.16, 0.070, 0.030), 0.6, 0), "Fleece": ((0.42, 0.36, 0.26), 0.95, 0), "Brass": ((0.55, 0.36, 0.12), 0.32, 1), "Scarf": ((0.60, 0.58, 0.52), 0.8, 0), "Jacket": ((0.20, 0.125, 0.06), 0.75, 0), "Lens": ((0.10, 0.16, 0.18), 0.08, 0),
 }
 NORMALS = {}
 MATS = {}
@@ -55,7 +55,7 @@ for n in ("M_MpSkin", "M_MpParts", "M_MpBlade", "M_MpCanopy", "M_MpDisc"):
         t2.image = bpy.data.images.load(os.path.join(OUT, "T_Mp_Skin_N.png"))
         t2.image.colorspace_settings.name = "Non-Color"
         nm = nt.nodes.new("ShaderNodeNormalMap")
-        nm.inputs[0].default_value = .6
+        nm.inputs[0].default_value = 1
         nt.links.new(t2.outputs[0], nm.inputs[1])
         nt.links.new(nm.outputs[0], b.inputs["Normal"])
     elif n == "M_MpBlade":
@@ -139,6 +139,31 @@ def ball(name, c, r, m, sz=1.0):
     bmesh.ops.create_uvsphere(bm, u_segments=20, v_segments=12, radius=r)
     bm.transform(Matrix.Translation(c) @ Matrix.Diagonal((1, 1, sz, 1)))
     return obj(name, bm, m)
+
+
+def repaint(o, patch, fn):
+    """takes a part to a free corner of the skin picture; fn(point, polygon centre) -> u, v in 0..1"""
+    me = o.data
+    me.materials.clear()
+    me.materials.append(MATS["M_MpSkin"])
+    for p in me.polygons:
+        for li in p.loop_indices:
+            me.uv_layers["UVMap"].data[li].uv = skin.patch_uv(patch, *fn(me.vertices[me.loops[li].vertex_index].co, p.center))
+            me.color_attributes["Col"].data[li].color = (1, 1, 1, 1)
+    return o
+
+
+def ribbon(name, pts, w, th, m, sideways=(0, 1, 0)):
+    """flat band with rounded edges along a line; its width lies across the line, towards sideways"""
+    pts = [Vector(p) for p in pts]
+    rings = []
+    for i, p in enumerate(pts):
+        d = (pts[min(i + 1, len(pts) - 1)] - pts[max(i - 1, 0)]).normalized()
+        s = Vector(sideways)
+        s = (s - d * s.dot(d)).normalized()
+        n = s.cross(d)
+        rings.append([p + s * a * w / 2 + n * b_ * th / 2 for a, b_ in ((-1, -.45), (-.90, -1), (.90, -1), (1, -.45), (1, .45), (.90, 1), (-.90, 1), (-1, .45))])
+    return obj(name, loft(rings), m, 50)
 
 
 def join(objs, name):
@@ -240,20 +265,64 @@ def blob(name, c, size, m, tilt=0.0):
     return obj(name, bm, m, 80)
 
 
-# the pilot, carved from foam and painted: shoulders, scarf, face with nose and chin, leather cap with ear flaps, goggles
-PX_, PZ_ = 0.0380, 0.0222
-air.append(blob("Shoulders", (PX_ - .001, 0, PZ_ - .0062), (.0030, .0064, .0032), "Jacket"))
+# the pilot, carved and painted: shoulders, scarf, face, sewn leather cap with a rolled edge and ear flaps, goggles on a wide rubber strap
+PX_, PZ_ = 0.0380, 0.0224
+air.append(blob("Shoulders", (PX_ - .001, 0, PZ_ - .0064), (.0032, .0068, .0034), "Jacket"))
+air.append(tube("Collar", [(PX_ - .0006 + .0031 * math.cos(a), .0033 * math.sin(a), PZ_ - .0040 + .0004 * math.cos(a)) for a in (2 * math.pi * k / 20 for k in range(21))], .0010, "Fleece", 8))
 air.append(tube("Scarf", [(PX_ + .0024 * math.cos(a), .0024 * math.sin(a), PZ_ - .0031 + .0003 * math.sin(2 * a)) for a in (2 * math.pi * k / 16 for k in range(17))], .0009, "Scarf", 8))
-air.append(tube("ScarfEnd", [(PX_ - .002, .0012, PZ_ - .0031), (PX_ - .0050, .0022, PZ_ - .0028), (PX_ - .0082, .0020, PZ_ - .0036)], [.0009, .0012, .0008], "Scarf", 8))
+air.append(ribbon("ScarfEnd", [(PX_ - .0022, .0012, PZ_ - .0028), (PX_ - .0040, .0020, PZ_ - .0024), (PX_ - .0060, .0026, PZ_ - .0030), (PX_ - .0078, .0024, PZ_ - .0026)], .0022, .0005, "Scarf"))
 air.append(blob("Face", (PX_ + .0003, 0, PZ_), (.0026, .0023, .0031), "Skin"))
 air.append(blob("Chin", (PX_ + .0015, 0, PZ_ - .0021), (.0012, .0012, .0009), "Skin"))
 air.append(blob("Nose", (PX_ + .0030, 0, PZ_ - .0003), (.0008, .0006, .0009), "Skin", .3))
-air.append(blob("Cap", (PX_ - .0004, 0, PZ_ + .0008), (.0029, .0026, .0028), "Cap"))
+
+
+def cap_uv(q, mid):
+    """once around with the back in the middle of the picture; the pieces beside the cut in front stay together"""
+    f = lambda v: math.atan2(v.y, -(v.x - CAP[0])) / (2 * math.pi) + .5      # noqa: E731
+    u, m_ = f(q), f(mid)
+    u += round(m_ - u)
+    return min(max(u, 0), 1), min(max(.5 - math.asin(max(-1, min(1, (q.z - CAP[2]) / .0030))) / math.pi, 0), 1)
+
+
+CAP = (PX_ - .0005, 0, PZ_ + .0007)
+bm = bmesh.new()
+bmesh.ops.create_uvsphere(bm, u_segments=40, v_segments=24, radius=1)
+for v in bm.verts:                                                       # egg shaped, fuller at the back, a groove where the sheets are sewn together
+    x_, y_, z_ = v.co
+    k = 1 + .05 * max(0, -x_) * (1 - abs(z_))
+    for c in (0, math.radians(94), -math.radians(94)):
+        if x_ < .6:
+            k -= .022 * math.exp(-((math.atan2(y_, -x_) - c) / .07) ** 2) * (1 - z_ * z_)
+    v.co = Vector((CAP[0] + x_ * k * .00305, y_ * k * .00272, CAP[2] + z_ * .0030))
+bmesh.ops.delete(bm, geom=[v for v in bm.verts if v.co.z < PZ_ - .0014 + .6 * max(0, v.co.x - PX_)], context="VERTS")
+air.append(repaint(obj("Cap", bm, "Cap", 80), "cap", cap_uv))
+rim_ = []
+for k in range(33):                                                      # rolled edge: low in the neck, above the brow in front
+    a = 2 * math.pi * k / 32
+    x_ = PX_ - .0004 + .0029 * math.cos(a)
+    rim_.append((x_, .00262 * math.sin(a), PZ_ - .0013 + .0030 * max(0, math.cos(a)) ** 2))
+air.append(tube("CapRim", rim_, .00030, "Cap", 8))
 for s in (1, -1):
-    air.append(blob("Flap", (PX_ - .0002, s * .0022, PZ_ - .0011), (.0011, .0005, .0017), "Cap"))
-    air.append(tube("Goggle", [(PX_ + .0024, s * .0011, PZ_ + .0008), (PX_ + .0032, s * .0012, PZ_ + .0008)], [.0010, .0009], "Dark", 12))
-    air.append(tube("GoggleLens", [(PX_ + .00315, s * .0012, PZ_ + .0008), (PX_ + .0033, s * .0012, PZ_ + .0008)], .0007, "Lens", 12))
-air.append(tube("Strap2", [(PX_ - .0004 + .0030 * math.cos(a), .0027 * math.sin(a), PZ_ + .0009) for a in (2 * math.pi * k / 20 for k in range(21))], .00035, "Dark", 6))
+    air.append(repaint(blob("Flap", (PX_ - .0002, s * .0023, PZ_ - .0012), (.0012, .0006, .0018), "Cap"), "cap", lambda q, mid: (.62 + (q.x - PX_) / .010, .55 + (PZ_ - q.z) / .009)))
+    air.append(tube("ChinStrap", [(PX_ + .0002, s * .0026, PZ_ - .0024), (PX_ + .0010, s * .0016, PZ_ - .0034), (PX_ + .0014, 0, PZ_ - .0037)], .00022, "Dark", 6))
+    air.append(tube("Goggle", [(PX_ + .0022, s * .0011, PZ_ + .0008), (PX_ + .0031, s * .0012, PZ_ + .0008), (PX_ + .0033, s * .0012, PZ_ + .0008)], [.0011, .0011, .0009], "Brass", 16))
+    air.append(tube("GoggleLens", [(PX_ + .00325, s * .0012, PZ_ + .0008), (PX_ + .0034, s * .0012, PZ_ + .0008)], .0008, "Lens", 14))
+# the strap of the goggles: 1.1 mm wide, rising a little to the back, with its two metal clips
+strap2 = []
+for k in range(41):
+    a = math.radians(38) + (2 * math.pi - math.radians(76)) * k / 40
+    c, s_ = math.cos(a), math.sin(a)
+    strap2.append((CAP[0] + .00322 * c * (1.03 if c < 0 else 1), .00288 * s_, PZ_ + .0009 + .0006 * max(0, -c)))
+ring = []
+for x_, y_, z_ in strap2:
+    out_ = Vector(((x_ - CAP[0]) / .00322, y_ / .00288, .10)).normalized()
+    p_ = Vector((x_, y_, z_))
+    ring.append([p_ + out_ * o_ + Vector((0, 0, z2)) for o_, z2 in ((-.0004, -.00055), (.00004, -.00055), (.00012, -.0004), (.00012, .0004), (.00004, .00055), (-.0004, .00055))])
+air.append(obj("GoggleStrap", loft(ring), "Dark", 40))
+for s in (1, -1):
+    c = strap2[14 if s > 0 else 26]
+    o_ = Vector((c[0] - CAP[0], c[1], 0)).normalized()
+    air.append(tube("Clip", [Vector(c) + o_ * .0001 + Vector((-o_.y, o_.x, 0)) * dx + Vector((0, 0, dz)) for dx, dz in ((-.0004, -.0007), (-.0004, .0007), (.0004, .0007), (.0004, -.0007), (-.0004, -.0007))], .00014, "Steel", 6))
 # motor: mount with screws, turning bell with slots, copper inside, collar and the rubber ring that holds the propeller
 air.append(tube("Mount", [(0.0750, 0, 0), (0.0762, 0, 0)], 0.0074, "Steel", 24))
 air.append(tube("Stator", [(0.0762, 0, 0), (0.0796, 0, 0)], 0.0058, "Copper", 18))
@@ -279,12 +348,23 @@ for k in range(25):
     w, t, b = body(5.3)
     c, s = math.cos(a), math.sin(a)
     strap.append((w * math.copysign(abs(c) ** .55, c), (t + b) / 2 + (t - b) / 2 * math.copysign(abs(s) ** .55, s)))
-air.append(obj("Strap", loft([[(.0530 + dx, y * CM * k, z * CM * k) for y, z in strap[:-1]] for dx, k in ((-.0036, 1.0), (-.0036, 1.05), (.0036, 1.05), (.0036, 1.0))], False), "Dark", 40))
+webbing = obj("Strap", loft([[(.0530 + dx, y * CM * k, z * CM * k) for y, z in strap[:-1]] for dx, k in ((-.0036, 1.0), (-.0036, 1.07), (.0036, 1.07), (.0036, 1.0))], False), "Dark", 40)
+for p in webbing.data.polygons:                                          # each of the 24 pieces shows the whole patch, every second one turned round
+    ids = [webbing.data.loops[li].vertex_index for li in p.loop_indices]
+    seg = {v % 24 for v in ids}
+    first = 23 if seg == {23, 0} else min(seg)
+    for li, v in zip(p.loop_indices, ids):
+        u = 0 if v % 24 == first else 1
+        webbing.data.uv_layers["UVMap"].data[li].uv = skin.patch_uv("strap", 1 - u if first % 2 else u, (0, .02, .98, 1)[v // 24])
+        webbing.data.color_attributes["Col"].data[li].color = (1, 1, 1, 1)
+webbing.data.materials.clear()
+webbing.data.materials.append(MATS["M_MpSkin"])
+air.append(webbing)
 # buckle: a bent wire frame the strap runs through and back, its end sewn with light thread
 by = body(5.3)[0] * CM * 1.05
 air.append(tube("Buckle", [(.0530 + dx, by + .0008, .0035 + dz) for dx, dz in ((-.0046, -.0018), (-.0046, .0018), (.0046, .0018), (.0046, -.0018), (-.0046, -.0018), (-.0046, 0))], .00055, "Steel", 8))
 air.append(tube("BuckleBar", [(.0484, by + .0010, .0035), (.0576, by + .0010, .0035)], .0005, "Steel", 8))
-air.append(box("StrapEnd", (.0530, by + .0004, -.0035), (.0070, .0009, .0125), "Dark"))
+air.append(repaint(box("StrapEnd", (.0530, by + .0004, -.0035), (.0070, .0011, .0125), "Dark"), "strap", lambda q, mid: ((q.z + .00975) / .0125, (q.x - .0495) / .0070)))
 for k in range(7):
     for x_, z_, w_, h_ in ((-.0026 + .00087 * k, -.0015, .0006, .00025), (-.0026 + .00087 * k, -.0085, .0006, .00025), (-.0028, -.0020 - .0009 * k, .00025, .0006), (.0028, -.0020 - .0009 * k, .00025, .0006)):
         air.append(box("Stitch", (.0530 + x_, by + .00088, z_), (w_, .0002, h_), "White"))
@@ -348,17 +428,27 @@ def on_wing(x, y, up=0.0):
 
 # rubber bands from peg to peg, crossed and straight, lying on the wing
 PEG = ((0.0355, 0.0125), (-0.0315, 0.0120))
-for y0, y1, lift in ((.0158, -.0158, .0004), (-.0158, .0158, .0011), (.0172, .0150, .0004), (-.0172, -.0150, .0004), (.0150, -.0172, .0004)):
-    # a stretched band: straight from the peg to the front edge, then pressed into the foam, round the peg at both ends
-    pts = [(PEG[0][0] - .0012, y0, PEG[0][1] - .0014), (PEG[0][0] + .0006, y0, PEG[0][1] - .0019), (PEG[0][0] + .0019, y0, PEG[0][1] - .0002), (PEG[0][0] + .0014, y0, PEG[0][1] + .0016)]
-    for k in range(29):
-        x = .0299 - .0560 * (.5 - .5 * math.cos(math.pi * k / 28))
+for y0, y1, lift in ((.0158, -.0158, 0), (-.0158, .0158, .00032), (.0172, .0150, 0), (-.0172, -.0150, 0), (.0150, -.0172, .00032)):
+    # a stretched flat band: straight from the peg to the front edge, there pressed into the foam, round the peg at both ends
+    pts = [(PEG[0][0] - .0012, y0, PEG[0][1] - .0014), (PEG[0][0] + .0006, y0, PEG[0][1] - .0017), (PEG[0][0] + .0016, y0, PEG[0][1] - .0002), (PEG[0][0] + .0010, y0, PEG[0][1] + .0014)]
+    for k in range(37):
+        x = .0299 - .0560 * (.5 - .5 * math.cos(math.pi * k / 36))
         y = y0 + (y1 - y0) * (PEG[0][0] - x) / (PEG[0][0] - PEG[1][0])
-        z = on_wing(x, y, lift * .8)
+        z = on_wing(x, y, lift - .00012 - .0005 * math.exp(-(.0299 - x) / .0012))
         if z:
             pts.append((x, y, z))
-    pts += [(PEG[1][0] - .0014, y1, PEG[1][1] + .0016), (PEG[1][0] - .0019, y1, PEG[1][1] - .0002), (PEG[1][0] - .0006, y1, PEG[1][1] - .0019), (PEG[1][0] + .0012, y1, PEG[1][1] - .0014)]
-    air.append(tube("Band", pts, 0.00046, "Band", 12))
+    pts += [(PEG[1][0] - .0010, y1, PEG[1][1] + .0014), (PEG[1][0] - .0016, y1, PEG[1][1] - .0002), (PEG[1][0] - .0006, y1, PEG[1][1] - .0017), (PEG[1][0] + .0012, y1, PEG[1][1] - .0014)]
+    o = ribbon("Band", pts, .0017, .00042, "Band")
+    run = [0.0]
+    for p, q in zip(pts, pts[1:]):
+        run.append(run[-1] + math.dist(p, q))
+    for lp in o.data.loops:                                              # eight points in each ring
+        k, i = divmod(lp.vertex_index, 8)
+        o.data.uv_layers["UVMap"].data[lp.index].uv = skin.patch_uv("band", run[k] / run[-1], (0, .06, .94, 1, 1, .94, .06, 0)[i])
+        o.data.color_attributes["Col"].data[lp.index].color = (1, 1, 1, 1)
+    o.data.materials.clear()
+    o.data.materials.append(MATS["M_MpSkin"])
+    air.append(o)
 for x, z in PEG:
     air.append(tube("Peg", [(x, -0.0195, z), (x, -0.0190, z), (x, 0.0190, z), (x, 0.0195, z)], [.0009, .0013, .0013, .0009], "Wood", 12))
 
@@ -496,7 +586,7 @@ def bake(ob):
     sc.cycles.samples = 64
     sc.render.bake.target = "VERTEX_COLORS"
     sc.world = sc.world or bpy.data.worlds.new("W")
-    sc.world.light_settings.distance = 0.02
+    sc.world.light_settings.distance = 0.035
     me = ob.data
     me.color_attributes.new("AO", "FLOAT_COLOR", "CORNER")
     me.color_attributes.active_color = me.color_attributes["AO"]
@@ -507,7 +597,7 @@ def bake(ob):
     bpy.ops.object.bake(type="AO")
     col, a = me.color_attributes["Col"], me.color_attributes["AO"]
     for i in range(len(me.loops)):
-        k = min(1.0, .30 + .76 * a.data[i].color[0])
+        k = min(1.0, .16 + .95 * a.data[i].color[0])
         q = col.data[i].color
         col.data[i].color = (q[0] * k, q[1] * k, q[2] * k, 1)
     me.color_attributes.remove(me.color_attributes["AO"])
