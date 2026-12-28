@@ -336,7 +336,11 @@ float3 p = LWCToFloat(P);
 float zz = p.z * 0.01 + (n - 0.5) * 0.10;                                           // what the sea leaves on the beach: a fresh line and an older one above it
 float wr = SandSlice < 0.5 && base < 0.1 && field < 0.1 ? max(smoothstep(0.050, 0.012, abs(zz - 0.98 - 0.10 * sin(p.x * 0.0011 + p.y * 0.0017))), 0.6 * smoothstep(0.035, 0.010, abs(zz - 1.40 - 0.12 * sin(p.x * 0.0007 - p.y * 0.0013)))) * smoothstep(0.35, 0.65, 0.5 + 0.28 * sin(p.x * 0.0031 + p.y * 0.0023) + 0.22 * sin(p.y * 0.0079 - p.x * 0.0047) + (f - 0.5) * 0.5) * 0.75 : 0.0;
 W = float4(base, asph, max(earth, wr), field);
-float3 g = normalize(cross(ddx(p), ddy(p)));
+// steep = no ground. Beside a figure or a post the neighbouring pixels lie on it and not on the ground: that looked like a wall, the decal had a hole
+// there, and a bright line ran round everything. Neighbours further away than the ground can explain count as flat.
+float3 px = ddx(p), py = ddy(p), g = normalize(cross(px, py)), ve = Parameters.WorldPosition_CamRelative - ResolvedView.TranslatedWorldCameraOrigin;
+float one = length(ve) * 2.0 * ResolvedView.ViewSizeAndInvSize.z / ResolvedView.ViewToClip[0][0];
+if (length(px) > 2.0 * one || length(py) * max(abs(ve.z) / length(ve), 0.05) > 1.5 * one) g.z = 1.0;
 O = saturate(max(max(asph, dirt * smoothstep(0.20, 0.75, dirt * 0.6 + n * 0.5 + (f - 0.5) * 0.12)), max(field, max(base + earth, wr) * 1.7))) * smoothstep(0.50, 0.75, abs(g.z));
 float pl = length(p.xy * 0.01 - Plaza.xy) + e * 0.9 < Plaza.z ? 1.0 : 0.0;
 if (pl > 0.5) SandSlice = 5.0;
