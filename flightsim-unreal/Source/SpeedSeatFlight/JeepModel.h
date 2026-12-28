@@ -55,6 +55,10 @@ class FJeepModel : public FToyModel
 public:
 	/** Contact of a ball inside the body with something that stops the jeep (rocks, houses), like FToyModel::BallQuery. */
 	TFunction<bool(const FVector& P, const FVector& V, float Radius, FObstacleHit& Hit)> CoreQuery;
+	/** Nothing solid (rock, house, trunk, earth) within Radius of P, nor P inside of it; bOpenSky: nothing above it either. Missing: all is free. */
+	TFunction<bool(const FVector& P, float Radius, bool bOpenSky)> FreeQuery;
+	/** After every time it was set down anew: why, where it was before, how far it had to look (m; -1 = no free place near, back to the last good one). */
+	TFunction<void(const TCHAR* Why, const FVector& From, float Away)> OnSetDown;
 	bool bReverse = false;
 	int32 Gear = 1;                   // -1 = reverse, 1..5
 	float SteerDeg = 0.f;             // front wheels, + = right
@@ -68,7 +72,7 @@ public:
 
 	virtual void ResetOnRunway(const FVector& PosNedOnGround, float HeadingDeg) override;
 	virtual void ResetAirborne(const FVector& PosNedCg, float HeadingDeg, float SpeedMs) override;
-	/** Back on the wheels, here, in the same direction. */
+	/** Back on the wheels in the same direction, here or at the nearest free place. */
 	void PutUpright();
 	float SpeedKmh() const { return float(VelBody.X) * 3.6f; }
 
@@ -97,6 +101,8 @@ private:
 	void HitObstacles();
 	void KeepOutOfRock();
 	void Rescue(float H);
+	void SetDown(FVector Near, float HeadingDeg, const TCHAR* Why);
+	bool FitsHere(bool bOpenSky) const;
 	void PlaceOn(const FVector& Ground, float HeadingDeg, float Clear);
 	FVector JeepPointVel(const FVector& P) const { return Attitude.RotateVector(VelBody + FVector::CrossProduct(Omega, P)); }
 };

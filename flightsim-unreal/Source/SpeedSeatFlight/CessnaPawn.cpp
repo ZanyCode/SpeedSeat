@@ -218,6 +218,11 @@ void ACessnaPawn::BeginPlay()
 	Model.ObstacleQuery = [this](const FVector& A, const FVector& B, const FVector& V, float R, FObstacleHit& Hit) { return Obstacles.Query(A, B, V, R, Hit); };
 	Model.BallQuery = [this](const FVector& P, const FVector& V, float R, FObstacleHit& Hit) { return HitBall(P, V, R, Hit); };
 	Model.CoreQuery = [this](const FVector& P, const FVector& V, float R, FObstacleHit& Hit) { return Obstacles.QueryBall(P, V, R, Hit, 0.f, 5000.f); };
+	Model.FreeQuery = [this](const FVector& P, float R, bool bOpenSky) { return Obstacles.IsFree(GetWorld(), this, P, R, bOpenSky); };
+	Model.OnSetDown = [this](const TCHAR* Why, const FVector& From, float Away)
+	{
+		UE_LOG(LogTemp, Display, TEXT("Jeep set down (%s) after %.1f s: from %s to %s, looked %.1f m around"), Why, GetWorld()->GetTimeSeconds(), *From.ToCompactString(), *Model.PosNed.ToCompactString(), Away);
+	};
 	Model.FoliageQuery = [this](const FVector& P) { return Obstacles.Foliage(P); };
 	FindRunwayStart();
 	for (TActorIterator<AActor> It(GetWorld()); It; ++It) if (It->ActorHasTag(TEXT("Ocean"))) Oceans.Add(*It);

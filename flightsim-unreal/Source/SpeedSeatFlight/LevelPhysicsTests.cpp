@@ -180,6 +180,11 @@ namespace LevelTest
 		R.M.GroundQuery = [W, Up](const FVector& P) { return Ground(W, P, Up); };
 		R.M.ObstacleQuery = [&Obstacles](const FVector& A, const FVector& B, const FVector& V, float Radius, FObstacleHit& Hit) { return Obstacles.Query(A, B, V, Radius, Hit); };
 		R.M.CoreQuery = [&Obstacles](const FVector& P, const FVector& V, float Radius, FObstacleHit& Hit) { return Obstacles.QueryBall(P, V, Radius, Hit, 0.f, 5000.f); };
+		R.M.FreeQuery = [W, &Obstacles](const FVector& P, float Radius, bool bOpenSky) { return Obstacles.IsFree(W, nullptr, P, Radius, bOpenSky); };
+		R.M.OnSetDown = [&R](const TCHAR* Why, const FVector& From, float Away)
+		{
+			UE_LOG(LogTemp, Display, TEXT("LevelPhysics:   set down (%s) after %.2f s: from %s to %s, looked %.1f m around"), Why, R.T, *From.ToCompactString(), *R.M.PosNed.ToCompactString(), Away);
+		};
 	}
 	void Near(PhysicsScenarios::FRun& R, UWorld* W, FFlightObstacles& Obstacles, float Dt)
 	{
@@ -262,6 +267,59 @@ bool FLevelClearTest::RunTest(const FString&)
 	TestEqual(TEXT("things in the model plane's take-off run"), InTheWay, 0);
 	UE_LOG(LogTemp, Display, TEXT("LevelPhysics: %d trees (%d scattered, %d single), %d on the airfield, %d on the course, %d things on the runway, model plane at %s heading %.0f, %d in its way"),
 		Trees, Scattered, Alone, OnField, OnCourse, Things.Num(), *Start.ToCompactString(), Heading, InTheWay);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FLevelRescueTest, "SpeedSeat.Level.JeepIsSetDownWhereItIsFree", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
+bool FLevelRescueTest::RunTest(const FString&)
+{
+	using namespace LevelTest;
+	using namespace PhysicsScenarios;
+	UWorld* W = Island();
+	if (!W) { AddInfo(TEXT("skipped: needs the island as the running level")); return true; }
+	FFlightObstacles Obstacles;
+	// where it lies when it is put upright: all over the lava, on and in the rock; in, on and against houses
+	TArray<TPair<FString, FVector>> Spots;
+	for (double X = 935; X <= 1030; X += 9.5)
+	{
+		for (double Y = 865; Y <= 955; Y += 10.0)
+		{
+			const float Top = Ground(W, FVector(X, Y, -700), 300.f).GroundDown;
+			for (const float Down : { -0.5f, 0.8f, 3.f }) Spots.Emplace(TEXT("lava"), FVector(X, Y, Top + Down));
+		}
+	}
+	const TCHAR* const Names[] = { TEXT("house_"), TEXT("church"), TEXT("hotel"), TEXT("hangar"), TEXT("shop"), TEXT("school"), TEXT("lighthouse") };
+	for (const FThing& T : Find(W, Names, 2))
+	{
+		const FVector C(T.Centre.X * 0.01, T.Centre.Y * 0.01, -(T.Centre.Z - T.Half.Z) * 0.01 - 1.2), H = T.Half * 0.01;
+		for (const FVector2D& O : { FVector2D(0, 0), FVector2D(0.5, 0.4), FVector2D(1, 0), FVector2D(0, 1), FVector2D(-1, 0), FVector2D(0, -1) }) Spots.Emplace(T.Name, C + FVector(O.X * H.X, O.Y * H.Y, 0));
+		Spots.Emplace(T.Name + TEXT(" (roof)"), C - FVector(0, 0, 2.0 * H.Z));
+	}
+	int32 Same = 0, Moved = 0, Back = 0, Bad = 0, Restless = 0;
+	double Longest = 0.0;
+	for (const TPair<FString, FVector>& S : Spots)
+	{
+		FRun R(TEXT("jeep_set_down"), 30.f, ECraft::Jeep, nullptr);
+		Connect(R, W, Obstacles, 0.8f);
+		R.M.ResetOnRunway(OnRunway(0, 0) + FVector(0, 0, Ground(W, OnRunway(0, 0), 300.f).GroundDown), 30.f);      // its last good place
+		float Looked = 0.f;
+		R.M.OnSetDown = [&Looked](const TCHAR*, const FVector&, float Away) { Looked = Away; };
+		R.M.PosNed = S.Value;
+		const double T0 = FPlatformTime::Seconds();
+		R.M.PutUpright();
+		Longest = FMath::Max(Longest, FPlatformTime::Seconds() - T0);
+		(Looked == 0.f ? Same : Looked > 0.f ? Moved : Back)++;
+		const FVector At = R.M.PosNed;
+		FString What;
+		float In = 0.f, Fast = 0.f;
+		for (const float X : { -1.f, 0.f, 1.f }) In = FMath::Max(In, Inside(W, At + R.M.Attitude.RotateVector(FVector(X, 0, -0.2)), What));
+		R.M.Controls = FFlightControls();
+		R.M.Controls.bParkingBrake = true;
+		R.For(1.5f, [&](float Dt) { Near(R, W, Obstacles, Dt); In = FMath::Max(In, Inside(W, R.M.PosNed, What)); Fast = FMath::Max(Fast, float(R.M.VelBody.Size())); });
+		if (In > 0.1f) { ++Bad; if (Bad <= 12) AddError(FString::Printf(TEXT("jeep: put upright at %s (%s), ends %.2f m inside %s at %s, looked %.1f m around"), *S.Value.ToCompactString(), *S.Key, In, *What, *At.ToCompactString(), Looked)); }
+		if (Fast > 5.f) { ++Restless; UE_LOG(LogTemp, Display, TEXT("LevelPhysics:   %.1f m/s after it was set down at %s (%s)"), Fast, *At.ToCompactString(), *S.Key); }
+	}
+	UE_LOG(LogTemp, Display, TEXT("LevelPhysics: jeep put upright at %d places: %d there, %d beside, %d back to the last good place, %d inside something, %d faster than 5 m/s afterwards, at most %.1f ms"), Spots.Num(), Same, Moved, Back, Bad, Restless, Longest * 1000.0);
 	return true;
 }
 

@@ -416,6 +416,43 @@ bool FFlightObstacles::QueryLimbs(const FVector& P, float Radius, FObstacleHit& 
 	return Best > 0.f;
 }
 
+bool FFlightObstacles::IsFree(UWorld* W, const AActor* InSelf, const FVector& P, float Radius, bool bOpenSky)
+{
+	if (BuiltVersion != PlantVersion) BuildTrees(W);
+	const FVector Pu = ToUe(P);
+	const FIntPoint Mid(FMath::FloorToInt32(Pu.X / CellCm), FMath::FloorToInt32(Pu.Y / CellCm));
+	for (int32 K = 0; K < 9; ++K)
+	{
+		const TArray<int32>* Cell = Grid.Find(Mid + FIntPoint(K % 3 - 1, K / 3 - 1));
+		if (!Cell) continue;
+		for (const int32 I : *Cell)
+		{
+			const FTree& T = Trees[I];
+			if (T.Shape == INDEX_NONE) continue;
+			const FTreeShape& S = Shapes[T.Shape];
+			const FVector L = FQuat(T.Rot).UnrotateVector(Pu - FVector(T.Loc)) * 0.01 / T.Scale;
+			if (L.Z < -1.0 || L.Z > S.TrunkTop) continue;
+			const double Lean = FMath::Pow(FMath::Max(L.Z, 0.0) / S.TrunkTop, 1.7);
+			if (FVector2D(L.X - S.LeanX * Lean, L.Y - S.LeanY * Lean).Size() < S.TrunkR + Radius / T.Scale) return false;
+		}
+	}
+	const FCollisionQueryParams Params(SCENE_QUERY_STAT(FlightObstaclesFree), true, InSelf);
+	auto Counts = [](const FHitResult& H) { bool bPole = false; return IsGround(H) || ToughnessOf(H, bPole) >= 5000.f; };
+	TArray<FHitResult> Touch, In, Out;
+	W->SweepMultiByObjectType(Touch, Pu, Pu + FVector(0, 0, 1), FQuat::Identity, Solid(), FCollisionShape::MakeSphere(Radius * 100.f), Params);
+	for (const FHitResult& H : Touch) if (!IsGround(H) && Counts(H)) return false;      // the wheels stand on the ground, the ball may be close to it
+	// deep inside no face is near: a ray from the sky gets in, but none gets out, as faces only count from outside
+	const FVector Sky = Pu + FVector(0, 0, 30000);
+	W->LineTraceMultiByObjectType(In, Sky, Pu, Solid(), Params);
+	if (In.Num() > 0 && !bOpenSky) W->LineTraceMultiByObjectType(Out, Pu, Sky, Solid(), Params);
+	for (const FHitResult& H : In)
+	{
+		if (!Counts(H) || (H.GetActor() && H.GetActor()->ActorHasTag(TEXT("Ocean")))) continue;
+		if (!Out.ContainsByPredicate([&](const FHitResult& O) { return O.GetComponent() == H.GetComponent() && O.Item == H.Item; })) return false;
+	}
+	return true;
+}
+
 bool FFlightObstacles::QueryBall(const FVector& P, const FVector& V, float Radius, FObstacleHit& Hit, float Thinnest, float MinTough) const
 {
 	if (QueryLimbs(P, Radius, Hit, Thinnest)) return true;

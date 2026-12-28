@@ -28,6 +28,8 @@ public:
 	bool AnySmallNear() const { return NearLimbs.Num() > 0 || bSolidNear; }
 	/** MinTough: goes through everything that can take less (N s), e.g. fences. */
 	bool QueryBall(const FVector& P, const FVector& V, float Radius, FObstacleHit& Hit, float Thinnest = 0.f, float MinTough = 0.f) const;
+	/** No rock, house, trunk or earth within Radius of P, nor P inside of one; bOpenSky: nothing above it either. Fences and other small things do not count. */
+	bool IsFree(UWorld* World, const AActor* Self, const FVector& P, float Radius, bool bOpenSky);
 	/** Only wood, no buildings or ground. */
 	bool QueryLimbs(const FVector& P, float Radius, FObstacleHit& Hit, float Thinnest = 0.f) const;
 	/** A clearing at the edge of a wood near From (NED, m), and the heading towards the trees. */

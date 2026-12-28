@@ -114,8 +114,49 @@ void FJeepModel::PutUpright()
 {
 	float Roll, Pitch, Heading;
 	GetEulerDeg(Roll, Pitch, Heading);
-	const float GroundZ = GroundQuery ? GroundQuery(PosNed).GroundDown : float(PosNed.Z) + RestHeight;
-	PlaceOn(FVector(PosNed.X, PosNed.Y, GroundZ), Heading, 0.25f);
+	SetDown(PosNed, Heading, TEXT("put upright"));
+}
+
+bool FJeepModel::FitsHere(bool bOpenSky) const
+{
+	if (Attitude.RotateVector(FVector(0, 0, -1)).Z > -0.7f) return false;      // so steep that it would roll over again
+	if (!FreeQuery) return true;
+	for (const FVector& Ball : CoreBalls) if (!FreeQuery(PosNed + Attitude.RotateVector(Ball), CoreR, bOpenSky)) return false;
+	return true;
+}
+
+/** Near: centre of gravity. Never into a rock or a house: looks for a place around it. */
+void FJeepModel::SetDown(FVector Near, float HeadingDeg, const TCHAR* Why)
+{
+	const FVector From = PosNed;
+	auto Try = [&](const FVector& P, bool bOpenSky)
+	{
+		FGroundSample G;
+		if (GroundQuery) G = GroundQuery(P);
+		else G.GroundDown = float(P.Z) + RestHeight;
+		if (bOpenSky && ((G.bWater && G.GroundDown > 0.8f) || FMath::Abs(G.GroundDown - float(Near.Z)) > 12.f)) return false;
+		PlaceOn(FVector(P.X, P.Y, G.GroundDown), HeadingDeg, 0.25f);
+		return FitsHere(bOpenSky);
+	};
+	bool bFound = Try(Near, false);
+	float Away = 0.f;
+	// rings around it, first where it came from; on a slope the ground lies higher or lower than here. Open sky: not into the next room or cave
+	for (float R = 1.5f; !bFound && R < 16.f; R += 1.5f)
+	{
+		Away = R;
+		for (int32 K = 0; !bFound && K < 36; ++K)
+		{
+			const int32 Dir = K / 3, Level = K % 3;
+			const float A = FMath::DegreesToRadians(HeadingDeg + 180.f + (Dir % 2 ? -30.f : 30.f) * float((Dir + 1) / 2));
+			bFound = Try(Near + FVector(FMath::Cos(A) * R, FMath::Sin(A) * R, Level == 0 ? 0.f : Level == 1 ? -0.8f * R : 0.8f * R), true);
+		}
+	}
+	if (!bFound)
+	{
+		Away = -1.f;
+		PlaceOn(DryPos, DryHeading, 0.2f);
+	}
+	if (OnSetDown) OnSetDown(Why, From, Away);
 }
 
 void FJeepModel::WheelForce(int32 I, float H, FVector& FWorld, FVector& MBody)
@@ -366,7 +407,7 @@ void FJeepModel::Rescue(float H)
 	DeepTime = WaterDepth > 1.35f ? DeepTime + H : 0.f;
 	if (DeepTime > 1.5f || PosNed.Z > 400.f)
 	{
-		PlaceOn(DryPos, DryHeading, 0.2f);
+		SetDown(DryPos - FVector(0, 0, RestHeight), DryHeading, DeepTime > 1.5f ? TEXT("deep water") : TEXT("below the world"));
 		WaterDepth = 0.f;
 		++RescueCount;
 		return;
