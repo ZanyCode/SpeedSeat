@@ -3272,26 +3272,27 @@ float3 sum = 0.0; float ds = s1 / 18.0;
 for (int i = 0; i < 18; ++i)
 {
     float3 p = E + D * (i + 0.5) * ds;
-    float t = saturate((x0 - p.x) / len), rad = length(p.yz), Rf = 24.0 * (1.0 - 0.72 * t);      // slim, straight cone
+    float t = saturate((x0 - p.x) / len), rad = length(p.yz), Rf = 24.0 * (1.0 - 0.62 * t);      // slim cone
     float an = atan2(p.z, p.y), xm = p.x + T * 420.0;                                             // only its tail flutters
-    rad *= 1.0 + smoothstep(0.35, 1.0, t) * (0.10 * sin(xm * 0.085 + an * 2.0) + 0.06 * sin(xm * 0.171 - an * 3.0 + 1.7));
-    float q = rad / Rf, fade = pow(1.0 - t, 1.6);
-    float body = pow(saturate(1.0 - q * q), 1.2) * fade;
-    float skin = smoothstep(0.55, 0.85, q) * smoothstep(1.0, 0.85, q) * fade;                      // thin sheath
-    float deep = smoothstep(0.17, 0.0, t);                                                            // still inside the nozzle
-    float core = exp(-q * q * lerp(16.0, 5.0, deep)) * (0.5 * pow(1.0 - t, 2.0) + 4.5 * deep);
-    float k = max(-2.0 - p.x, 0.0) / 50.0, n = floor(k), f = k - n;                                    // shock diamonds at even distances, weaker one by one
-    float amp = pow(0.76, n) * smoothstep(7.0, 5.5, k);
-    float rh = 1.0 - abs(f - 0.5) / 0.62 - q / 0.78;                                                // two cones, base to base
-    float dia = smoothstep(0.0, 0.95, rh) * step(0.001, k) * amp;
-    float disc = exp(-pow((f - 0.5) / 0.10, 2.0)) * smoothstep(0.75, 0.20, q) * step(0.001, k) * amp;      // the bright shock across the middle
-    float3 cb = lerp(float3(0.26, 0.24, 1.0), float3(0.62, 0.36, 0.72), smoothstep(0.15, 0.70, t));
-    float3 cd = lerp(float3(0.92, 0.80, 1.0), float3(1.0, 0.74, 0.62), smoothstep(0.10, 0.60, t));
-    sum += cb * (body * 0.95 + skin * 0.55) + cd * (core * 2.2 + dia * 1.5 + disc * 0.5);
+    rad *= 1.0 + smoothstep(0.25, 1.0, t) * (0.12 * sin(xm * 0.085 + an * 2.0) + 0.08 * sin(xm * 0.171 - an * 3.0 + 1.7));
+    float q = rad / Rf, fade = pow(1.0 - t, 1.5);
+    float body = pow(saturate(1.0 - q * q), 1.3) * fade;
+    float skin = smoothstep(0.50, 0.85, q) * smoothstep(1.05, 0.85, q) * fade;                     // sheath
+    float deep = smoothstep(0.22, 0.0, t);                                                            // white-hot at the nozzle
+    float core = exp(-q * q * lerp(9.0, 3.5, deep)) * (0.9 * pow(1.0 - t, 2.4) + 5.0 * deep);       // runs through all diamonds, so they are no string of beads
+    float g = max(-2.0 - p.x, 0.0), k = log(max(1.0 - g * 0.0021, 0.02)) / log(0.89), n = floor(k), f = k - n;      // shock diamonds: every cell shorter than the one before
+    float h = abs(frac(sin(n * 12.99 + 4.1) * 437.58));
+    float amp = pow(0.62, n) * (0.65 + 0.6 * h) * (1.0 + 0.16 * sin(T * (31.0 + 7.0 * n) + n * 2.0)) * smoothstep(6.0, 4.5, k) * step(0.001, g);
+    float rh = 1.0 - abs(f - 0.42 - 0.1 * h) / 0.60 - q / (0.80 - 0.07 * n);                          // two soft cones, base to base
+    float dia = smoothstep(-0.05, 1.0, rh) * amp;
+    float3 cb = lerp(float3(1.0, 0.36, 0.08), float3(0.42, 0.24, 0.60), smoothstep(0.10, 0.44, t));    // orange, violet, blue
+    cb = lerp(cb, float3(0.13, 0.20, 1.0), smoothstep(0.40, 0.88, t));
+    float3 cd = lerp(float3(1.0, 0.72, 0.34), float3(1.0, 0.56, 0.38), smoothstep(0.08, 0.50, t));
+    sum += cb * (body * 0.95 + skin * 0.70) + cd * (core * 2.0 + dia * 1.9);
 }
 sum *= ds / 30.0 * lerp(0.30, 1.0, smoothstep(0.05, 0.6, sqrt(qa)));      // along the axis one looks into the nozzle, not at a ball
-sum = sum / (1.0 + 0.22 * sum) * fl * P * P;
-return float4(sum, saturate(dot(sum, float3(0.40, 0.30, 0.30)) * 0.22));      // see-through: takes only a little of the sky away""",
+sum = sum / (1.0 + 0.20 * sum) * fl * P * P;
+return float4(sum, saturate(dot(sum, float3(0.40, 0.30, 0.30)) * 0.27));      // see-through: takes only a little of the sky away""",
              {"UV": expr(m, unreal.MaterialExpressionTextureCoordinate, -900, -100), "Q": local(unreal.MaterialExpressionWorldPosition, 0),
               "C": local(unreal.MaterialExpressionCameraPositionWS, 150), "T": expr(m, unreal.MaterialExpressionTime, -900, 250),
               "P": scalar_param(m, "Power", 0.0, -900, 300)}, "FLOAT4")
@@ -3371,7 +3372,7 @@ def ef_livery_material(path, colour, normal, orm, detail, version=1):
     pw.set_editor_property("use_custom_primitive_data", True)
     pw.set_editor_property("primitive_data_index", 0)
     glow = hlsl(m, """float3 p = LWCToFloat(Q); p.y = abs(p.y) - 47.1; float r = length(p - float3(-572.0, 0.0, -24.3));
-return B * float3(1.0, 0.40, 0.13) * (P * (5.5 * exp(-r / 27.0) + 0.45 * exp(-r / 110.0)) * lerp(1.0, 0.30, Night));""",
+return B * float3(1.0, 0.40, 0.13) * (P * (6.5 * exp(-r / 21.0) + 0.65 * exp(-r / 85.0)) * lerp(1.0, 0.30, Night));""",
                 {"Q": q, "B": base, "P": pw, "Night": night_param(m, -900, 2100)}, x=-500, y=1900)
     out(m, op(m, unreal.MaterialExpressionAdd, bounce_light(m, base, occ=(v, "A")), glow, -200, 1700), P.MP_EMISSIVE_COLOR)
     out(m, hlsl(m, "float2 q = (D.rg * 2.0 - 1.0) * On; return normalize(float3(N.xy + q, N.z));", {"N": (n, "RGB"), "D": (d, "RGB"), "On": on}, y=200), P.MP_NORMAL)
@@ -3395,7 +3396,7 @@ def ef_mirror_material(path, picture, pano, version=1):
     c.set_editor_property("code", """float3 n = normalize(N), r0 = normalize(R); float k = dot(n, r0);
 float3 up = normalize(U - n * dot(U, n)), ri = cross(up, -n);      // place on the glass, metres from its middle; upper half of the picture = left mirror
 float3 at = ri * (0.5 - UV.x) * 0.115 + up * (0.5 - frac(UV.y * 2.0)) * 0.049;
-float3 d = normalize(r0 + (at * (1.0 / 0.27 - 1.0) / 0.724 + up * 0.08) * k);      // WIDE, UP and distance of make_eurofighter_mirrors.py: the glass is convex
+float3 d = normalize(r0 + (at * (1.0 / 0.19 - 1.0) / 0.724 - up * 0.08) * k);      // WIDE, UP and distance of make_eurofighter_mirrors.py: the glass is convex
 float h = d.z;
 float az = atan2(d.y, d.x) + (frac(UV.y) < 0.5 ? 0.45 : -0.45);      // each looks past its own side of the tail
 float3 far_ = Texture2DSampleLevel(Pano, PanoSampler, float2(frac(az / 6.2831853 + 1.0), saturate(0.5 - asin(h) / 0.6981317)), 0.0).rgb;      // Tools/make_eurofighter_pano.py: 360 x 40 degrees
@@ -3521,7 +3522,7 @@ def import_eurofighter(mats):
     surf = lambda n, t, **k: cessna_surface(f"{mats}/{n}", pic(t), pic(t + "_N", normal=True), pic(t + "_ORM", srgb=False), **k)      # noqa: E731
     by_slot = {
         "M_EfLivery": ef_livery_material(f"{mats}/M_EfLivery", pic("T_Eurofighter_Livery"), pic("T_Eurofighter_Livery_N", normal=True), pic("T_Eurofighter_Livery_ORM", srgb=False),
-                                         pic("T_Ef_Detail", srgb=False), version=6),
+                                         pic("T_Ef_Detail", srgb=False), version=8),
         "M_EfCockpit": surf("M_EfCockpit", "T_Ef_Cockpit", spec=0.4, gain=1.35, glow=2.5),
         "M_EfGlass": ef_canopy_material(f"{mats}/M_EfGlass", version=6), "M_EfCanopyIn": ef_canopy_material(f"{mats}/M_EfCanopyIn", inside=True, version=6),
         "M_EfHudGlass": hud_glass_material(f"{mats}/M_EfHudGlass", version=2),
@@ -3531,8 +3532,8 @@ def import_eurofighter(mats):
         "M_EfNavWhite": emissive_material(f"{mats}/M_EfNavWhite", (1.0, 1.0, 0.95), 1.2, True),
         "M_EfMfdL": screen_material(f"{mats}/M_EfMfdL", pic("T_Ef_MfdL"), version=3), "M_EfMfdC": screen_material(f"{mats}/M_EfMfdC", pic("T_Ef_MfdC"), version=3),
         "M_EfMfdR": screen_material(f"{mats}/M_EfMfdR", pic("T_Ef_MfdR"), version=3),
-        "M_EfGlow": nozzle_glow_material(f"{mats}/M_EfGlow", version=4), "M_EfFlame": flame_material(f"{mats}/M_EfFlame", version=18), "M_EfHaze": ef_haze_material(f"{mats}/M_EfHaze", version=3),
-        "M_EfMirror": ef_mirror_material(f"{mats}/M_EfMirror", pic("T_Ef_Mirror"), pic("T_Ef_Pano"), version=9),
+        "M_EfGlow": nozzle_glow_material(f"{mats}/M_EfGlow", version=4), "M_EfFlame": flame_material(f"{mats}/M_EfFlame", version=19), "M_EfHaze": ef_haze_material(f"{mats}/M_EfHaze", version=3),
+        "M_EfMirror": ef_mirror_material(f"{mats}/M_EfMirror", pic("T_Ef_Mirror"), pic("T_Ef_Pano"), version=10),
     }
     sme = unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem)
     n, held = 0, []
