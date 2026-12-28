@@ -321,11 +321,14 @@ struct FJeepCourseLook
 				const float M = Middle[K][I] * (1.f - F) + Middle[K][J] * F;
 				for (int32 W = 0; W < 2; ++W)
 				{
-					const float Q = FMath::Abs(D - M - (W ? 0.78f : -0.78f)) / 0.135f;
+					float Q = FMath::Abs(D - M - (W ? 0.78f : -0.78f)) / 0.135f;
+					if (Q > 3.6f) continue;
+					// the edge has broken off in pieces a hand wide
+					Q = FMath::Max(Q + 0.30f * Noise(Along / 0.42f + K * 5.f, W + 2.f * (D > M), 84) + 0.16f * Noise(Along / 0.17f, D / 0.12f + K, 85), 0.f);
 					if (Q > 3.2f) continue;
 					const float Q2 = Q * Q, Bed = FMath::Exp(-Q2 * Q2 * Q2 * Q2 * Q2) * P;      // flat with steep sides
 					// crumbs: the edge is torn, higher here and gone there
-					const float Torn = 0.50f + 0.85f * Noise(Along / 0.9f + K * 7.f, D / 0.5f, 81) + 0.60f * Noise(Along / 0.33f, D / 0.16f + K * 3.f, 82);
+					const float Torn = 0.55f + 0.95f * Noise(Along / 0.7f + K * 7.f, D / 0.4f, 81) + 0.90f * Noise(Along / 0.26f, D / 0.14f + K * 3.f, 82);
 					// a sharp shoulder: steep out of the bed, then falling off slowly
 					const float Lip = (Q < 1.30f ? FMath::SmoothStep(1.02f, 1.30f, Q) : FMath::Exp(-(Q - 1.30f) / 0.55f)) * (1.f - FMath::SmoothStep(2.4f, 3.2f, Q)) * P * FMath::Max(Torn, 0.04f);
 					H = H * (1.f - 0.62f * Bed) - 0.055f * Bed + 0.060f * Lip;

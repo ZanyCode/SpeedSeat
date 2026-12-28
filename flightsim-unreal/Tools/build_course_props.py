@@ -163,6 +163,20 @@ for i in range(24):
 p.finish((6, 0, 0))
 
 
+p = Part("SM_Course_Crumbs")           # what breaks off the edge of a rut, a hand wide
+for i in range(7):
+    a, q = rnd.uniform(0, 6.3), rnd.random() ** .6
+    t = rnd.uniform(.80, 1.12)
+    p.rock((.075 * q * math.cos(a), .075 * q * math.sin(a), 0), .010 + .028 * rnd.random() ** 2, tuple(c * t for c in EARTH), 1, rnd.uniform(.6, .85), .45, False, .28, 1.0, 400 + i)
+p.finish((6, 3, 0))
+
+p = Part("SM_Course_Rubble")           # broken earth of the hill: a few lumps with hard faces and their crumbs
+for i, (x, y, s) in enumerate(((0, 0, .24), (.19, .06, .13), (-.13, .15, .10), (.05, -.19, .15), (-.20, -.06, .07), (.24, -.12, .06), (-.08, -.24, .05), (.12, .22, .055))):
+    t = rnd.uniform(.80, 1.10)
+    p.rock((x, y, 0), s, tuple(c * t for c in EARTH), 2, rnd.uniform(.62, .85), .45, False, .33, 1.0, 430 + i)
+p.finish((6, 6, 0))
+
+
 # ---- tyre stacks: whole tyres with treads of their own, one of them painted; the paint is worn off where it stands out, never cut off in teeth
 def tyre(p, m, paint, seed, wear):
     """a tyre round Y, outer radius .36, .23 wide; closed surface: the tread blocks are part of it"""
@@ -424,6 +438,7 @@ for k in range(3):
     board(p, (-.004, y0, z), (.024, y1, z + .306), 80 + k, .95)
     q0, q1 = 512 + 256 * (2 - k) / 3, 256 / 3
     cloth(p, (-.0045, y1, z + .003), (-.0045, y0, z + .003), (-.0045, y1, z + .303), (0, q0, 512, q1), 1, 1, 0, 0, (0, q0, 512, q1), 0, .0015)
+    cloth(p, (.0245, y0, z + .003), (.0245, y1, z + .003), (.0245, y0, z + .303), (512, q0, -512, q1), 1, 1, 0, 0, (512, q0, -512, q1), 0, .0015)      # the same arrow from behind
 for s in (1, -1):
     for k in range(3):
         for z in (.83, .98):

@@ -34,6 +34,7 @@ LODS = {   # share of the triangles and screen size of LOD 0, 1, 2, ...
     "Course_Tyres_A": ((1.0, 1.0), (0.30, 0.16), (0.08, 0.05)), "Course_Tyres_B": ((1.0, 1.0), (0.30, 0.16), (0.08, 0.05)), "Course_Tyres_C": ((1.0, 1.0), (0.30, 0.16), (0.08, 0.05)),
     "Course_Gravel_A": ((1.0, 1.0), (0.45, 0.12), (0.20, 0.06)), "Course_Gravel_B": ((1.0, 1.0), (0.45, 0.12), (0.20, 0.06)),
     "Course_Stones": ((1.0, 1.0), (0.30, 0.07), (0.10, 0.025)), "Course_Clods": ((0.8, 1.0), (0.25, 0.09), (0.08, 0.035)),
+    "Course_Crumbs": ((1.0, 1.0), (0.5, 0.03)), "Course_Rubble": ((1.0, 1.0), (0.35, 0.10), (0.15, 0.04)),
 }
 
 
@@ -240,6 +241,13 @@ if (E.D < near)
     n += mul(CloN.SampleGrad(E.S, E.q / 0.47, E.qx / 0.47, E.qy / 0.47).rg * 2 - 1, float2x2(0.799, -0.602, 0.602, 0.799)) * 0.8 * w; a *= lerp(1.0, clamp(E.L(b) / E.L(E.Mean(CloT)), 0.45, 1.6), 0.6 * w);
 }
 #endif
+#if !SSF_LOW
+if (E.D < 6.0)
+{
+    float w = 1 - smoothstep(2.0, 6.0, E.D); float2 u = c / 0.29; float3 b = LooT.SampleGrad(E.S, u, cx / 0.29, cy / 0.29).rgb;
+    n += (LooN.SampleGrad(E.S, u, cx / 0.29, cy / 0.29).rg * 2 - 1) * 0.7 * w; a *= lerp(1.0, clamp(E.L(b) / E.L(E.Mean(LooT)), 0.5, 1.6), 0.55 * w);
+}
+#endif
 // wet and dusty ground ends at a grain, never in a soft stain; wet only where the wheels have pressed it
 damp = smoothstep(0.30, 0.62, damp * (0.35 + 0.65 * tm.g * on) + (E.L(a) - 1) * 0.28);
 dust = saturate(dust + (E.L(a) - 1) * 0.6 * dust);
@@ -247,6 +255,8 @@ dust = saturate(dust + (E.L(a) - 1) * 0.6 * dust);
 float3 vc = pow(saturate(Vc.rgb), 2.2);
 float loose = 1 - vc.g, broken = 1 - vc.b;
 float fresh = saturate(hm.b * 2 - 1) * hill, crest = saturate(1 - hm.b * 2) * hill, wet = hm.g * hill;
+float rim = on * saturate(1 - abs(tm.g - 0.36) * 3.4) * (1 - smoothstep(30.0, 90.0, E.D));
+loose = max(loose, 0.85 * rim);
 broken = max(broken, fresh); loose = max(loose, hill * (1 - wet) * max(hm.a, 0.42 * (1 - crest)));
 packed *= 1 - 0.9 * loose; polish *= 1 - loose; damp *= 1 - loose; gravel *= 1 - 0.7 * max(loose, broken);
 // the border of what the tyres have pressed breaks along the grain, not in a soft shade
@@ -303,9 +313,9 @@ earth = lerp(earth, float3(0.168, 0.088, 0.056), broken * 0.65);
 if (hill > 0)
 {
     float g1 = E.L(a) - 1;
-    float3 h = float3(0.232, 0.138, 0.088);
-    h = lerp(h, float3(0.335, 0.225, 0.150), smoothstep(0.35, 0.85, crest + g1 * 0.5) * 0.75);
-    h = lerp(h, float3(0.172, 0.084, 0.050), smoothstep(0.25, 0.70, fresh + g1 * 0.3));
+    float3 h = float3(0.225, 0.128, 0.080);
+    h = lerp(h, float3(0.350, 0.240, 0.162), smoothstep(0.30, 0.75, crest + g1 * 0.5) * 0.85);
+    h = lerp(h, float3(0.155, 0.068, 0.040), smoothstep(0.25, 0.60, fresh + g1 * 0.3));
     h = lerp(h, float3(0.290, 0.180, 0.115), 0.6 * hm.a * (1 - fresh));
     h = lerp(h, float3(0.098, 0.054, 0.036), smoothstep(0.20, 0.75, wet + g1 * 0.3) * 0.9);
     earth = lerp(earth, h, hill);
@@ -482,7 +492,7 @@ return lerp(C * lerp(.75, 1.2, saturate(g * .6)), float3(.222, .137, .087) * ler
     return done(m)
 
 
-def stone(name, scan="Tundra_Icelandic_Rock_Boulder_Volcanic_Medium_32_yibmaat"):
+def stone(name, scan="Tundra_Icelandic_Rock_Boulder_Volcanic_Medium_32_yibmaat", tint=".225, .145, .098"):
     """scattered along the track: a scanned boulder, small, in the colour of the earth"""
     m = material(name)
     m.set_editor_property("used_with_instanced_static_meshes", True)
@@ -492,7 +502,7 @@ def stone(name, scan="Tundra_Icelandic_Rock_Boulder_Volcanic_Medium_32_yibmaat")
     tx = B.expr(m, unreal.MaterialExpressionTextureObject, -900, 700)
     tx.set_editor_property("texture", unreal.load_asset(root + "B"))
     B.out(m, code(m, C3, """float3 w = float3(.3, .59, .11);
-return clamp(dot(T, w) / max(dot(Tx.SampleLevel(TxSampler, float2(.5, .5), 12).rgb, w), .004), .3, 1.35) * float3(.225, .145, .098);""", -500, 0, T=(t, "RGB"), Tx=tx), P.MP_BASE_COLOR)
+return clamp(dot(T, w) / max(dot(Tx.SampleLevel(TxSampler, float2(.5, .5), 12).rgb, w), .004), .3, 1.35) * float3(TINT);""".replace("TINT", tint), -500, 0, T=(t, "RGB"), Tx=tx), P.MP_BASE_COLOR)
     lit(m, (B.sample(m, unreal.load_asset(root + "N"), None, -900, 300, normal=True), "RGB"), B.const(m, 0.45, -500, 700))
     B.out(m, B.const(m, 0.9, -500, 400), P.MP_ROUGHNESS)
     B.out(m, B.const(m, 0.2, -500, 500), P.MP_SPECULAR)
@@ -542,6 +552,13 @@ MAPS = {"T_Course_Land_N": dict(normal=True, clamp="xy"), "T_Course_Land_M": dic
         "T_Course_Wood": {}, "T_Course_Wood_N": dict(normal=True), "T_Course_Signs": dict(clamp="xy")}
 
 
+def rocks():
+    """the boulders of the rock field: grey stone, dusty with the red earth"""
+    for n, k in {"M_JeepRock": dict(tint=".215, .190, .165"), "M_JeepRock_B": dict(scan="Tundra_Icelandic_Rock_Boulder_Volcanic_Medium_25_yicrbes", tint=".200, .172, .148")}.items():
+        if not EAL.does_asset_exist(f"{DEST}/{n}"):
+            attempt(stone, n, **k)
+
+
 def main():
     if os.environ.get("SSF_COURSE") == "material":
         # only the ground, with the maps as they are now; a material in use cannot be emptied, so it is made again
@@ -549,6 +566,7 @@ def main():
         if EAL.does_asset_exist(f"{DEST}/M_JeepCourse"):
             EAL.delete_asset(f"{DEST}/M_JeepCourse")
         attempt(course, "M_JeepCourse", T)
+        rocks()
         return log("DONE material" + (", FAILED: " + ", ".join(ERRORS) if ERRORS else ""))
     parts = [p for p in os.environ.get("SSF_PARTS", "").split(",") if p]
     # from scratch: emptying the materials of an earlier run crashes the 5.9 editor
@@ -565,6 +583,7 @@ def main():
         attempt(stone, "M_JeepStone_B", scan="Tundra_Icelandic_Rock_Boulder_Volcanic_Medium_25_yicrbes")
         attempt(stone, "M_JeepStone_C", scan="Rock_Granite_qktcj")
         attempt(stone, "M_JeepStone_D", scan="Sharp_Rock_qlEdX")
+        rocks()
     sme = unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem)
     files = [os.path.join(SRC, f"SM_{k}.fbx") for k in LODS if not parts or k in parts]
     n = 0
@@ -597,7 +616,7 @@ def main():
         b = mesh.get_bounding_box()
         log(f"{name} {[mesh.get_num_triangles(k) for k in range(mesh.get_num_lods())]} triangles, {len(mesh.static_materials)} materials, min {[round(v) for v in b.min.to_tuple()]} max {[round(v) for v in b.max.to_tuple()]}")
         n += 1
-    lost = [a for a in ["M_JeepCourse", "M_JeepStone", "M_JeepStone_B", "M_JeepStone_C", "M_JeepStone_D", *slots, *MAPS, *("SM_" + k for k in LODS)] if not os.path.exists(os.path.join(FILES, a + ".uasset"))]
+    lost = [a for a in ["M_JeepCourse", "M_JeepStone", "M_JeepStone_B", "M_JeepStone_C", "M_JeepStone_D", "M_JeepRock", "M_JeepRock_B", *slots, *MAPS, *("SM_" + k for k in LODS)] if not os.path.exists(os.path.join(FILES, a + ".uasset"))]
     ERRORS.extend(a + " (no file)" for a in lost if a not in ERRORS)
     log(f"DONE {n} of {len(files)} parts" + (", FAILED: " + ", ".join(ERRORS) if ERRORS else ""))
 

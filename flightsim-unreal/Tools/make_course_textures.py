@@ -162,6 +162,12 @@ int main() { typedef FJeepCourseShape F; FILE* f = fopen("o.bin", "wb");
         tongue = np.exp(-((q - long_ * .95) / (long_ * .24)) ** 2)
         h += free * sloping * side * drop * (.70 * tongue - down)
         torn = np.maximum(torn, free * sloping * side * np.exp(-((q - .10) / .22) ** 2) * ss(.2, .5, drop))
+    # what was tipped in layers breaks in ledges: a step of a hand's height, crumbled in between
+    lay = (h + .16 * noise(S, 40, 84) + .05 * noise(S, 7, 85)) / .62
+    lay -= np.floor(lay)
+    ledge = ss(.35, .9, noise(S, 30, 86)) * sloping * free
+    h += .15 * ledge * (ss(0, .10, lay) - lay)
+    torn = np.maximum(torn, .8 * ledge * ss(.17, .02, np.minimum(lay, 1 - lay)))
     # ---- rain: first a few deep gullies, then rills between them
     low = h[::2, ::2].astype(np.float32) + 3
     g, f1 = erode(low.copy(), d * 2, droplets=70000, seed=6, protect=(1 - free[::2, ::2]).astype(np.float32), talus_deg=50.0, cap=9.0, ero=.55, life=110)
@@ -211,8 +217,10 @@ int main() { typedef FJeepCourseShape F; FILE* f = fopen("o.bin", "wb");
     jump = np.hypot(*np.gradient(way, d)) > 1.6
     calm = 1 - np.clip(gaussian_filter(jump.astype(np.float32), 9) * 25, 0, 1)
     bed, lip = bed * calm, lip * calm
-    whole = h + on * (-.075 * bed + .055 * lip * (.6 + .5 * noise(S, 1.5, 78)))
-    clod = np.maximum(clod * (1 - bed), .8 * lip * on)
+    # they go on over the meadow, to the edge of this map and into the next one
+    road = np.maximum(on, .8 * ss(HALF + .8, HALF + 2.6, zoom(beside, 2, order=1)))
+    whole = h + road * (-.075 * bed + .055 * lip * (.6 + .5 * noise(S, 1.5, 78)))
+    clod = np.maximum(clod * (1 - bed), .8 * lip * road)
     # softly held at 45 cm: one can drive here too, and the wheels feel the plain shape
     # and broad hollows at 20 cm, they would look like dried ponds
     rise = whole - base
@@ -226,9 +234,10 @@ int main() { typedef FJeepCourseShape F; FILE* f = fopen("o.bin", "wb");
     for s, k in ((1.6, 5.0), (5, 3.2), (16, 1.6), (44, .75)):
         sky -= np.clip((gaussian_filter(whole, s) - whole) * k, -.05, .42)
     sky = np.clip(sky, .12, 1)
+    flow = np.maximum(flow, .85 * ss(.12, .45, gaussian_filter(torn, 6)))      # the cuts are still damp
     crest = ss(.02, .12, rel) * (1 - flow) * (1 - torn)
     face = np.clip(np.maximum(torn, ss(.85, 1.25, steep) * free * (1 - clod)), 0, 1)
-    save(np.dstack([sky, np.maximum(flow * ss(.02, -.05, rel), .55 * bed * on), .5 + .5 * face - .5 * crest * (1 - face), np.maximum(clod, .5 * foot * ss(0, 1, noise(S, 3, 79)))]), "T_Course_Mound_M")
+    save(np.dstack([sky, np.maximum(flow * ss(.02, -.05, rel), .55 * bed * road), .5 + .5 * face - .5 * crest * (1 - face), np.maximum(clod, .5 * foot * ss(0, 1, noise(S, 3, 79)))]), "T_Course_Mound_M")
     # what the mesh takes: nothing where wheels roll, the prints would hang in the air
     for_mesh = gaussian_filter(rise, .055 / d) * ss(1.15, 1.6, way)
     m = 432
@@ -328,14 +337,15 @@ def land(shape_):
     # ---- where the course's earth ends: torn, over several metres
     n1, n2, n3 = noise((H, W), (5.0 / dv / 2, 5.0 / du / 2), 11), noise((H, W), (1.6 / dv / 2, 1.6 / du / 2), 12), noise((H, W), 1.6, 13)
     beside = 1 - ss(HALF + 1.0, HALF + 4.4, side + .85 * n1 + .80 * n2 + .45 * n3)
-    on = ss(.10, 1.0, Heap + .30 * n1 + .17 * n2 + .08 * n3 + .30 * flow)
+    on = ss(.16, .85, Heap + .42 * n1 + .17 * n2 + .08 * n3 + .30 * flow)
     earth = np.maximum(beside, on)
     # old grass on the quiet parts: up from the foot in tongues between the gullies, a few islands higher up
-    grass = ss(.40, .62, Grass * ss(.75, .25, Heap) + .16 * n2 + .14 * n3 - .7 * flow - .6 * marks) * ss(.02, .15, Heap)
+    grass = ss(.40, .62, Grass * ss(1.5, .5, Heap + .75 * n1 + .45 * n2) + .16 * n2 + .14 * n3 - .7 * flow - .6 * marks) * ss(.02, .15, Heap)
     # between track and verge a few tufts survive as well
     grass *= 1 - .9 * ss(.1, .5, Fresh)
     grass = np.maximum(grass, ss(.9, 2.0, n1 * .5 + n2 * .8 + n3 * .3) * ss(HALF + 1.2, HALF + 3.0, side) * (1 - ss(.1, .5, Heap)))
     grass *= 1 - ss(.15, .6, np.maximum(trail, .7 * swept))
+    grass *= ss(HALF - .3, HALF + 1.4, side)                # never on the track
     earth *= 1 - .97 * grass                                # there the ground looks like the meadow: no colour of its own, so no seam round a heap
     earth = np.maximum(earth, np.clip(np.maximum(1.15 * ss(.05, .55, gaussian_filter(trail, 2.0)), swept * (.55 + .22 * n2)), 0, 1))
     earth *= ss(.05, .45, Apron)
