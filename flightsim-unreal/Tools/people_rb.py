@@ -343,6 +343,9 @@ class Person:
         tp = {}
         ids = [[tp.setdefault((round(float(T[j][0]), 4), round(float(T[j][1]), 4)), len(tp)) for j in t] for _, t in F]
         isl = BP.islands(ids, len(tp))
+        if spec.get("whole"):                                  # cloth in a colour like skin: each island is either skin or cloth
+            bare = {i: np.mean([r == 3 for q, r in zip(isl, region) if q == i]) for i in set(isl)}
+            region[:] = [3 if bare[i] > .6 else 0 if r == 3 else r for i, r in zip(isl, region)]
         votes = {}
         for i, b, r in zip(isl, bone, region):
             if r != 3:

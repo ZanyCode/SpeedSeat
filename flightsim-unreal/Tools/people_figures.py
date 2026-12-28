@@ -369,7 +369,7 @@ PEOPLE = {
     "person_sit": {"body": "Male_Adult_08", "head": "Male_Adult_03", "tone": DARK, "pose": sit, "bare": ("hand", "forearm", "neck"), "dye": ("top",), "cols": ((.44, .43, .38), (.15, .13, .10)),
                    "props": pp("straw_hat", tex="plain", paint=(.16, .13, .09), band=(.03, .025, .02), brim=.042, crown=.088, shift=.014)},
     "person_sit_b": {"body": "Female_Adult_17", "tone": DARK, "pose": sit_b, "bare": (*SHORT, "chest", "foot"), "dye": ("top",), "cols": ((.10, .24, .34), (.16, .08, .06)), "props": pp("scarf")},
-    "person_child": {"body": "Male_Child_02", "pose": wave, "bare": (*SHORT, "chest", "leg", "foot")},
+    "person_child": {"body": "Male_Child_02", "whole": True, "pose": wave, "bare": (*SHORT, "chest", "leg", "foot"), "dye": ("top",), "cols": ((.12, .26, .36), (.1, .1, .1))},
     "person_mech": {"body": "Construction_Male_03", "pose": mech},
     "person_marshal": {"body": "Construction_Male_08", "head": "Business_Male_05", "tone": DARK, "pose": marshal, "props": pp("headset", mic=False)},
     "person_sweep": {"body": "Female_Adult_01", "head": "Female_Adult_02", "tone": DEEP, "pose": sweep, "bare": ("hand", "forearm", "neck"), "dye": ("top",), "cols": ((.34, .44, .36), (.1, .1, .1)),
