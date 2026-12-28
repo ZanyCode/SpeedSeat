@@ -847,6 +847,8 @@ def build_body():
             b.tube([top_ + d_ * .52, top_ + d_ * .56], .027, BLACK, 14)
             for p_ in (top_, foot_):
                 b.tube([p_ - Vector((0, .022, 0)), p_ + Vector((0, .022, 0))], .021, RUBBER, 12)
+        for x in (AX, -AX):                                                                        # seat of the coil spring
+            b.lathe([(.064, -.022), (.069, -.020), (.069, .004), (.052, .010), (.050, .120), (0, .120)], WELL, T((x, s * .45, .112)) @ UPM, 20)
         b.tube(bend([(AX - .25, s * .30, .02), (AX - .10, s * .44, -.02), (AX - .04, s * .56, -.20)], .08), .0055, RUBBER, 8)      # brake hose
     b.tube(bend([(.52, .60, -.16), (.52, .735, -.185), (-.62, .735, -.185), (-.62, .60, -.16)], .07), .021, BLACK, 12, mirror=True)
     for k in range(9):
