@@ -207,6 +207,9 @@ private:
 	float RunwayHeadingDeg = 0.f;
 	FVector ChaseLoc = FVector::ZeroVector;
 	bool bChaseInit = false;
+	/** Behind the jet, following its nose up and down as well. */
+	void JetChaseCamera(const FTransform& T, float DeltaTime, struct FMinimalViewInfo& Out);
+	FQuat ChaseRot = FQuat::Identity;
 	float LookYaw = 0.f, LookPitch = 0.f;
 	bool bEyeHeightChanged = false;
 	/** First start: ask what to fly before anything else (until something was chosen there once). */
@@ -318,6 +321,8 @@ private:
 	bool bJeepCheck = false;
 	void UpdateToyCheck(float Dt);      // WalkPawn.cpp
 	bool bToyCheck = false;
+	bool bJetCamCheck = false;
+	void UpdateJetCamCheck(float Dt);
 	FVector CheckLanded = FVector::ZeroVector;
 	float CheckTime = 0.f;
 	int32 CheckStep = -1;
