@@ -50,6 +50,8 @@ if old is not None:
 for a in stage.EAS.get_all_level_actors():          # what circles in the game stands in the middle of its circle here
     for n, d in (("turtle", 13), ("shark", 11)):
         if a.get_actor_label().startswith(f"Egg_egg_{n}_") and n + "_mid" in ONLY:
+            if n == "shark":          # out to its circle: the middle is the island
+                a.set_actor_location(a.get_actor_location() + unreal.Vector(-21000, 0, 0), False, False)
             p = a.get_actor_location() / 100
             stage.cam(n + "_mid", (p.x + d, p.y - d * 0.7, 5.0), look=(p.x, p.y, 0.3), fov=55)
             stage.cam(n + "_air", (p.x - 22, p.y - 14, 34.0), look=(p.x, p.y, 0.0), fov=50)

@@ -362,9 +362,9 @@ float3 rf = reflect(v, float3(nf, 0.0));
 col += pow(saturate(dot(rf, sun)), 180.0) * 1.8;                         // second highlight, on the inside of the far wall
 float3 on = normalize(float3(p.xy, 0.0)), wn = float3(c * on.x + s * on.z, on.y, -s * on.x + c * on.z);          // the sky on the outside, strong where the look grazes
 float fr = 0.03 + 0.85 * pow(1.0 - saturate(abs(dot(on, v))), 4.0);
-col = lerp(col, lerp(float3(0.10, 0.22, 0.30), float3(0.62, 0.74, 0.84), saturate(wn.z * 0.5 + 0.5)), saturate(fr));
+col = lerp(col, lerp(float3(0.10, 0.22, 0.30), float3(0.62, 0.74, 0.84), saturate(wn.z * 0.5 + 0.5)), saturate(fr) * (1.0 - base) * smoothstep(-0.3, 0.1, wn.z));
 return col * 0.8;""", ins, "FLOAT3", -400, 0)
-        B.out(m, B.op(m, unreal.MaterialExpressionMultiply, k, B.hlsl(m, "return D * (1.0 - S.a);", {"D": B.day_factor(m, -400, 300, 0.02), "S": sink}, "FLOAT1", -250, 300), -100, 0), P.MP_EMISSIVE_COLOR)
+        B.out(m, B.op(m, unreal.MaterialExpressionMultiply, k, B.hlsl(m, "return D * pow(1.0 - S.a, 3.0);", {"D": B.day_factor(m, -400, 300, 0.02), "S": sink}, "FLOAT1", -250, 300), -100, 0), P.MP_EMISSIVE_COLOR)
         B.out(m, B.hlsl(m, "return lerp(float3(0.004, 0.022, 0.009), S.rgb, S.a);", {"S": sink}, "FLOAT3", 0, 100), P.MP_BASE_COLOR)
         B.out(m, B.hlsl(m, "return lerp(0.05, 1.0, S.a);", {"S": sink}, "FLOAT1", 0, 300), P.MP_ROUGHNESS)
         B.out(m, B.const(m, 0.65, 0, 400), P.MP_SPECULAR)
@@ -466,12 +466,12 @@ return c * (1.0 + 1.6 * glow * step(r, 0.8)) * (1.0 - pupil);""", ins, "FLOAT3",
             B.out(m, B.hlsl(m, "float2 q = (UV - 0.5) * 2.0; float r = length(q); return pow(saturate(1.0 - r), 1.4) * 0.62;", {"UV": ex("TextureCoordinate")}, "FLOAT1", -200, 300), P.MP_OPACITY)
         elif kind == "prints":                   # a trail of footprints in the sand, 26 x 3 m, that fades at both ends
             B.out(m, B.const(m, (0.165, 0.128, 0.088), -400, 0), P.MP_BASE_COLOR)
-            z = B.sample(m, NOISE, B.hlsl(m, "return UV * float2(0.5, 4.0);", {"UV": ex("TextureCoordinate")}, "FLOAT2", -700, 200), -500, 200, linear=True)
-            B.out(m, B.hlsl(m, """float a = UV.y * 26.0, k = 0.0;
+            z = B.sample(m, NOISE, B.hlsl(m, "return UV * float2(4.0, 0.5);", {"UV": ex("TextureCoordinate")}, "FLOAT2", -700, 200), -500, 200, linear=True)
+            B.out(m, B.hlsl(m, """float a = UV.x * 26.0, k = 0.0;          // (x runs along the decal)
 for (int j = -1; j <= 1; j++)
 {
     float i = floor(a / 0.85) + j, side = fmod(abs(i), 2.0) * 2.0 - 1.0, h = frac(sin(i * 12.9898) * 43758.5453);
-    float2 q = float2(a - (i + 0.5) * 0.85 - (h - 0.5) * 0.14, (UV.x - 0.5) * 3.0 - 0.55 * sin(i * 0.36) - 0.25 * sin(i * 0.93) - side * 0.17);
+    float2 q = float2(a - (i + 0.5) * 0.85 - (h - 0.5) * 0.14, (UV.y - 0.5) * 3.0 - 0.55 * sin(i * 0.36) - 0.25 * sin(i * 0.93) - side * 0.17);
     q.y -= side * q.x * 0.16;                                             // toes point outwards
     float sole = length(float2(q.x - 0.065, q.y) / float2(0.155, 0.090)), heel = length(float2(q.x + 0.140, q.y) / float2(0.080, 0.068));
     k = max(k, smoothstep(1.25, 0.60, min(sole, heel)) * lerp(0.55, 1.0, h));
