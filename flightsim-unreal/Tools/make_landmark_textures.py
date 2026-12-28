@@ -239,6 +239,61 @@ def electra():
     save("AluTile", c, ht, ro, 0.7, metal=me)
 
 
+def letters(w=2048, h=256):
+    """fronts of the nine letters on the volcano as one picture: painted steel sheets with seams, faded unevenly, rust that runs down from the seams"""
+    r = np.random.default_rng(4)
+    y, x = np.mgrid[0:h, 0:w]
+    big, mid, fine = noise_rect(h, w, 3.0, 11, 3), noise_rect(h, w, 2.0, 12, 20), noise_rect(h, w, 1.0, 13, 100)
+    ph, pw = h / 5.0, w / 45.0
+    row = (y / ph).astype(int)
+    col = (x / pw).astype(int)
+    tone = r.choice((0.50, 0.68, 0.84, 0.95, 1.0, 1.10), (8, 64))[row, col] * r.uniform(0.95, 1.05, (8, 64))[row, col]
+    warm = r.uniform(0, 1, (8, 64))[row, col]
+    c = np.stack([0.66 * tone, (0.645 - 0.015 * warm) * tone, (0.61 - 0.05 * warm) * tone], -1) * (0.80 + 0.40 * mid)[..., None]
+    fy, fx = y % ph, x % pw
+    seam = np.maximum(ss(np.minimum(fy, ph - fy), 1.6, 0.4), ss(np.minimum(fx, pw - fx), 1.6, 0.4))
+    run = np.zeros((h, w))
+    for _ in range(950):          # streaks: from the seams and from the top edge
+        k = r.integers(0, 5)
+        x0, y0 = r.uniform(0, w), k * ph + r.uniform(-1, 2)
+        ln, wd, a = r.uniform(14, 120) * r.uniform(0.4, 1), r.uniform(0.9, 4.2), r.uniform(0.35, 1.0)
+        i0, i1, j0, j1 = int(max(y0, 0)), int(min(y0 + ln, h)), int(max(x0 - 9, 0)), int(min(x0 + 9, w))
+        t = (y[i0:i1, j0:j1] - y0) / ln
+        run[i0:i1, j0:j1] = np.maximum(run[i0:i1, j0:j1], a * np.clip(1 - t, 0, 1) ** 0.8 * np.exp(-((x[i0:i1, j0:j1] - x0 - 1.2 * np.sin(t * 5 + x0)) / (wd * (1 + 0.6 * t))) ** 2))
+    dirt = ss(big + 0.35 * (y / h) - 0.12, 0.52, 0.80)
+    c = mix(c, (0.20, 0.19, 0.15), dirt * 0.50)
+    c = mix(c, (0.27, 0.095, 0.030), np.clip(run * (0.75 + 0.9 * mid), 0, 0.92))
+    spot = ss(mid * 0.75 + fine * 0.10 + seam * 0.06 + 0.12 * (y / h), 0.60, 0.70)
+    c = mix(c, (0.17, 0.062, 0.022), spot * 0.9)
+    c = mix(c, (0.06, 0.05, 0.045), seam * 0.75)
+    save("Letters", srgb(np.clip(c, 0, 1)), -2.0 * seam + 0.8 * fine - 1.2 * spot, np.clip(0.55 + 0.25 * mid + 0.3 * spot, 0, 1), 0.8, ao=1 - 0.5 * seam)
+
+
+def cane():
+    """the word planted in the field: T_LmCane_R.png (mask, 250 x 62.5 m, along and across the word) and Tools/landmark_cane_rows.json (the plants, in rows)"""
+    here = os.path.dirname(os.path.abspath(__file__))
+    s, k = 0.25, 4
+    im = Image.new("L", (1000 * k, 250 * k), 0)                          # drawn upright, 219 x 26 m, then turned: the word is read from the other side
+    d, f = ImageDraw.Draw(im), ImageFont.truetype("arialbd.ttf", 146 * k)
+    box = [d.textbbox((0, 0), ch, font=f) for ch in "SPEEDSEAT"]
+    gap = (876 * k - sum(b[2] - b[0] for b in box)) / 8
+    x = 62 * k
+    for ch, b in zip("SPEEDSEAT", box):
+        d.text((x - b[0], 125 * k - (b[1] + b[3]) / 2), ch, font=f, fill=255)
+        x += b[2] - b[0] + gap
+    m = np.asarray(im.rotate(180).resize((1000, 250), Image.LANCZOS), float) / 255 > 0.5
+    im = np.zeros((256, 1024, 3))
+    im[..., 0] = np.asarray(Image.fromarray(nd.gaussian_filter(m.astype(np.float32), 0.8)).resize((1024, 256), Image.BILINEAR))
+    Image.fromarray((im * 255).round().astype(np.uint8)).save(os.path.join(OUT, "T_LmCane_R.png"))
+    rows = []
+    for v in np.arange(-30.0, 30.1, 1.5):
+        for u in np.arange(-124.0, 124.1, 0.95):
+            if m[min(int((v + 31.25) / s), m.shape[0] - 1), int((u + 125) / s)]:
+                rows.append((round(float(u), 2), round(float(v), 2)))
+    json.dump(rows, open(os.path.join(here, "landmark_cane_rows.json"), "w"))
+    print("cane", len(rows), "plants")
+
+
 def small():
     """1k copies of what is not seen from near (all occlusion/roughness maps, rigging, inside of the ships ...): half of the megabytes"""
     os.makedirs(os.path.join(OUT, "small"), exist_ok=True)
@@ -332,5 +387,5 @@ def ground(n=1024):
 
 
 if __name__ == "__main__":
-    for nm in sys.argv[1:] or ["kraken", "jolly", "cross", "electra", "ground", "small", "atlas"]:
+    for nm in sys.argv[1:] or ["kraken", "jolly", "cross", "electra", "letters", "cane", "ground", "small", "atlas"]:
         globals()[nm]()

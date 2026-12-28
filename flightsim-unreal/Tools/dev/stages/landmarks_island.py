@@ -47,6 +47,18 @@ places.build_eggs({"spawn": B.spawn, "simple_material": B.simple_material, "emis
                    "boulder_material": lambda: B.boulder_material(f"{G['mats']}/M_BoulderW", unreal.load_asset("/Game/Flight/Textures/rock_face_03_diff_2k"), world=True)}, H, None, rp, B.log)
 if old is not None:
     open(keep, "w", encoding="utf-8").write(old)
+cane = [c for a in stage.EAS.get_all_level_actors() if str(a.get_folder_path()) == "Places/EasterEggs" for c in a.get_components_by_class(unreal.InstancedStaticMeshComponent)
+        if c.static_mesh and c.static_mesh.get_name() == "SM_Cane"]          # the word of cane is planted by dress_eggs, which does not run here
+if cane:
+    import json
+    x0, y0 = meta["pois"]["village"]["pos"][0] - 0.38 * 520, meta["pois"]["village"]["pos"][1] + 0.93 * 520
+    for c in cane:
+        c.clear_instances()
+    rnd, xf = random.Random(1), []
+    for u, v in json.load(open(os.path.join(ROOT, "Tools", "landmark_cane_rows.json"))):
+        x, y, k = x0 + 0.92718 * u - 0.37461 * v, y0 + 0.37461 * u + 0.92718 * v, rnd.uniform(0.85, 1.1)
+        xf.append(unreal.Transform(unreal.Vector(x * 100, y * 100, H(x, y) * 100), unreal.Rotator(0, 0, rnd.uniform(0, 360)), unreal.Vector(k, k, k)))
+    cane[0].add_instances(xf, False, True)
 for a in stage.EAS.get_all_level_actors():          # what circles in the game stands in the middle of its circle here
     for n, d in (("turtle", 13), ("shark", 11)):
         if a.get_actor_label().startswith(f"Egg_egg_{n}_") and n + "_mid" in ONLY:

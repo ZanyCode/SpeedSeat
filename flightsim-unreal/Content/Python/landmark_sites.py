@@ -173,8 +173,8 @@ def ruin(spawn, inst, H, x0, y0, yaw, base):
             set_down(inst, H, rnd.choice(litter), *at(u, v), rnd.uniform(0, 360), rnd.uniform(0.9, 1.5), 0.03)
     for name, u, v, k in (("RainTree_B", -15.5, -13.0, 0.75), ("RainTree_A", -17.0, 11.0, 0.8), ("Kapok", -27.0, -3.0, 0.7), ("RainTree_C", 1.0, -20.5, 0.7), ("RainTree_B", 3.0, 25.0, 0.7), ("TreeFern_A", 12.5, -15.0, 1.2),
                           ("TreeFern_B", 14.8, -17.4, 1.0), ("TreeFern_B", -13.6, 3.5, 1.2), ("TreeFern_A", -14.2, -4.6, 1.1), ("Banana_A", 13.0, 19.0, 1.0), ("Banana_B", 11.0, 20.6, 1.1), ("Banana_A", 7.5, -15.2, 0.9),
-                          ("Palm_C", -13.2, -8.4, 0.8), ("Palm_A", 20.5, 19.5, 0.9), ("Palm_C", 22.0, -18.5, 0.85), ("YoungPalm_A", 18.0, -12.2, 1.2), ("YoungPalm_C", 19.5, 14.5, 1.2), ("YoungPalm_B", -4.0, 14.5, 1.2),
-                          ("RainTree_A", 29.0, -25.0, 0.75), ("RainTree_C", 30.0, 25.0, 0.75), ("TreeFern_A", 25.5, 13.5, 1.0), ("TreeFern_B", 26.5, -12.8, 1.1)):
+                          ("Palm_C", -13.2, -8.4, 0.8), ("Palm_A", 16.5, 23.5, 0.9), ("Palm_C", 22.0, -18.5, 0.85), ("YoungPalm_A", 18.0, -12.2, 1.2), ("YoungPalm_C", 12.5, 17.5, 1.2), ("YoungPalm_B", -4.0, 14.5, 1.2),
+                          ("RainTree_A", 29.0, -25.0, 0.75), ("RainTree_C", 14.0, 35.0, 0.75), ("TreeFern_A", 25.5, 13.5, 1.0), ("TreeFern_B", 26.5, -12.8, 1.1)):
         set_down(inst, H, plant(name), *at(u, v), rnd.uniform(0, 360), k, 0.25)
     # on the building: one tree on the shrine's platform, seedlings and ferns on the ledges, thickest at the back and in the corners
     top = lambda name, u, v, z, k: inst(plant(name), (at(u, v)[0] * 100, at(u, v)[1] * 100, (base + z - 0.06) * 100), rnd.uniform(0, 360), (k, k, k), folder=FOLDER, collide=False)      # noqa: E731

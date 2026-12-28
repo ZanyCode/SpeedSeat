@@ -19,6 +19,11 @@ TEX = "/Game/Flight/Textures/Landmarks"
 MATS = "/Game/Flight/Materials/Landmarks"
 MEL, EAL, AT = unreal.MaterialEditingLibrary, unreal.EditorAssetLibrary, unreal.AssetToolsHelpers.get_asset_tools()
 P = unreal.MaterialProperty
+if "x0" not in B.MAP:          # the level script runs as __main__: `build_level` is then a second copy whose map of the sea is empty, and everything afloat was made for a flat sea
+    _m = json.load(open(os.path.join(B.TOOLS_OUT, "island_meta.json")))
+    _d = unreal.load_asset("/Game/Flight/Textures/T_WaterDepth")
+    if _d:
+        B.MAP.update(x0=_m["landscape_location_cm"][0], extent=(_m["size"] - 1) * _m["spacing_m"] * 100.0, depth=_d)
 SWELL = hasattr(B, "sea_height") and "x0" in B.MAP          # the sea has a height (and the map of the sea is loaded): the foam rides on it
 STATE = f"s{B.MAP['x0']}{B.MAP['extent']}".encode() if SWELL else b""          # part of the names of the materials
 
@@ -113,12 +118,13 @@ return float4(c, smoothstep(0.0, REACH, D));""".replace("REACH", f"{reach:.2f}")
 
 def _sea_key():
     src = open(__file__, encoding="utf-8").read()
-    return src[src.index("def _exclude_offsets"):src.index("def _sea_key")].encode() + STATE
+    return src[src.index("def _exclude_offsets"):src.index("def _sea_key")].encode() + STATE + (B.sea_height_code("w").encode() if SWELL else b"")          # new waves: new materials
 
 
-def _master(afloat=False):
+def _master(kind="land"):
+    """land = stands on the ground (does not know the sea, so new waves do not build it again), sea = stands in the sea, afloat = rides on it"""
     src = open(__file__, encoding="utf-8").read()
-    key = hashlib.md5(src[src.index("def _master"):src.rindex("def instance")].encode() + _sea_key() + b"afloat" * afloat).hexdigest()[:8]
+    key = hashlib.md5(src[src.index("def _master"):src.rindex("def instance")].encode() + kind.encode() + (_sea_key() if kind != "land" else b"")).hexdigest()[:8]
     full = f"{MATS}/M_Landmark_{key}"
     if EAL.does_asset_exist(full):
         return unreal.load_asset(full)
@@ -204,13 +210,14 @@ return lerp(A, B, 0.25 + 0.6 * k);""", {"A": (d, "RGB"), "B": (big, "RGB"), "N0"
         MEL.connect_material_expressions(b, "", t_, "False")
         return t_
     sw = tri_switch(tri_d, sw, -500, 50)
-    sd, sto, heave = _sea(m, -2600, 3000, 0.6 if afloat else 1.0)          # switch: Sink = stands in the sea; a second master (afloat) also rides on it
-    sd = tri_switch(sd, B.hlsl(m, "return LWCToFloat(P).z * -0.01;", {"P": wp}, "FLOAT1", -2000, 3000), -1700, 3000, "Sink")
-    four = B.expr(m, E.MaterialExpressionConstant4Vector, -2000, 3200)
-    four.set_editor_property("constant", E.LinearColor(0, 0, 0, 0))
-    sto = tri_switch(sto, four, -1700, 3200, "Sink")
-    line = tri_switch(B.const(m, 1.0, -2000, 3400), B.const(m, 0.0, -2000, 3450), -1700, 3400, "Sink")
-    if afloat:
+    if kind == "land":
+        sd, heave = B.hlsl(m, "return LWCToFloat(P).z * -0.01;", {"P": wp}, "FLOAT1", -2000, 3000), None
+        sto = B.expr(m, E.MaterialExpressionConstant4Vector, -2000, 3200)
+        sto.set_editor_property("constant", E.LinearColor(0, 0, 0, 0))
+    else:
+        sd, sto, heave = _sea(m, -2600, 3000, 0.6 if kind == "afloat" else 1.0)
+    line = B.const(m, float(kind != "land"), -2000, 3400)
+    if kind == "afloat":
         B.out(m, heave, P.MP_WORLD_POSITION_OFFSET)
     # xyz = colour, w = how wet
     col = B.hlsl(m, """float3 c = lerp(1.0, D, UseTex);
@@ -245,10 +252,12 @@ return float4(c, max(damp, Wet));""", {"SD": sd, "ST": sto, "LINE": line, "D": (
     return m
 
 
-def instance(slot, s, sets, master):
+REBUILT = [0]
+
+
+def instance(slot, s, sets):
     name = "MI_Lm_" + slot[2:]
-    if s.get("afloat"):
-        master = _master(True)
+    master = _master("afloat" if s.get("afloat") else "sea" if s.get("sink", s.get("sea", 0.0) > 0.6) else "land")
     full = f"{MATS}/{name}"
     now = json.dumps([master.get_name(), s, sets.get(s.get("set"))], sort_keys=True)
     if EAL.does_asset_exist(full) and _fresh(name, now):
@@ -266,8 +275,6 @@ def instance(slot, s, sets, master):
         MEL.set_material_instance_scalar_parameter_value(mi, k, float(v))
     MEL.set_material_instance_static_switch_parameter_value(mi, "Break", bool(s.get("break")))
     MEL.set_material_instance_static_switch_parameter_value(mi, "Tri", bool(s.get("tri")))
-    sink = s.get("sink", s.get("sea", 0.0) > 0.6)
-    MEL.set_material_instance_static_switch_parameter_value(mi, "Sink", bool(sink))
     for k, v in (("Tint", s.get("tint", [1, 1, 1])), ("Growth", s.get("growth", [0.05, 0.09, 0.02])), ("Wear", s.get("wear", [0.4, 0.38, 0.34]))):
         MEL.set_material_instance_vector_parameter_value(mi, k, unreal.LinearColor(*v, 1))
     if t:
@@ -283,13 +290,16 @@ def instance(slot, s, sets, master):
         mi.set_editor_property("base_property_overrides", o)
     MEL.update_material_instance(mi)
     _save(mi, name, now)
+    REBUILT[0] += 1
+    if REBUILT[0] % 8 == 0:                      # a hundred in one go took 50 GB
+        unreal.SystemLibrary.collect_garbage()
     return mi
 
 
 def special(kind):
     """the few surfaces that are not solid: bottle glass, flame, smoke, what lies on the ground (decals)"""
     src = open(__file__, encoding="utf-8").read()          # (a running editor builds the code it loaded: change the file only between two jobs)
-    key = hashlib.md5(src[src.index("def special"):src.rindex("def camp_fire")].encode() + _sea_key()).hexdigest()[:8]
+    key = hashlib.md5(src[src.index("def special"):src.rindex("def camp_fire")].encode() + (_sea_key() if kind in ("foam", "glass", "shark") else b"")).hexdigest()[:8]
     name = f"M_Lm{kind.capitalize()}_{key}"
     full = f"{MATS}/{name}"
     if EAL.does_asset_exist(full):
@@ -474,8 +484,12 @@ return c * (1.0 + 1.6 * glow * step(r, 0.8)) * (1.0 - pupil);""", ins, "FLOAT3",
         elif kind == "shade":                    # soft shadow on the sea floor under what swims
             B.out(m, B.const(m, (0.0, 0.012, 0.018), -400, 0), P.MP_BASE_COLOR)
             B.out(m, B.hlsl(m, "float2 q = (UV - 0.5) * 2.0; float r = length(q); return pow(saturate(1.0 - r), 1.4) * 0.62;", {"UV": ex("TextureCoordinate")}, "FLOAT1", -200, 300), P.MP_OPACITY)
+        elif kind == "contact":                  # where something heavy lies on the sand: dark next to it, gone a little further out
+            B.out(m, B.const(m, (0.070, 0.050, 0.032), -400, 0), P.MP_BASE_COLOR)
+            z = B.sample(m, NOISE, B.hlsl(m, "return LWCToFloat(P).xy / 500.0;", {"P": ex("WorldPosition")}, "FLOAT2", -700, 200), -500, 200, linear=True)
+            B.out(m, B.hlsl(m, "float2 q = abs(UV - 0.5) * 2.0; float r = pow(q.x * q.x * q.x + q.y * q.y * q.y, 0.3333) + (N.r - 0.5) * 0.35; return smoothstep(1.0, 0.45, r) * 0.72;", {"UV": ex("TextureCoordinate", -900, 300), "N": (z, "RGB")}, "FLOAT1", -200, 300), P.MP_OPACITY)
         elif kind == "prints":                   # a trail of footprints in the sand, 26 x 3 m, that fades at both ends
-            B.out(m, B.const(m, (0.165, 0.128, 0.088), -400, 0), P.MP_BASE_COLOR)
+            B.out(m, B.const(m, (0.125, 0.094, 0.062), -400, 0), P.MP_BASE_COLOR)
             z = B.sample(m, NOISE, B.hlsl(m, "return UV * float2(4.0, 0.5);", {"UV": ex("TextureCoordinate")}, "FLOAT2", -700, 200), -500, 200, linear=True)
             B.out(m, B.hlsl(m, """float a = UV.x * 26.0, k = 0.0;          // (x runs along the decal)
 for (int j = -1; j <= 1; j++)
@@ -503,7 +517,7 @@ return lerp(c, dot(c, 0.333) * 0.35 + 0.10, 0.35);""", {"M": (mixer, "RGB"), **{
             ins = {"G": g, "N": (z, "RGB"), "F": (y_, "RGB"), "UV": uv}
             green = "smoothstep(0.35, 0.65, N.r * 0.6 + F.r * 0.4)" if kind == "forest" else "lerp(0.7, 1.0, smoothstep(0.3, 0.6, N.r * 0.5 + F.r * 0.5))"
             a_, b_ = ("float3(0.85, 0.80, 0.62)", "float3(0.34, 0.52, 0.12)") if kind == "forest" else ("float3(1.05, 0.95, 0.55)", "float3(0.50, 0.74, 0.20)")
-            B.out(m, B.hlsl(m, f"float l = dot(G, 0.333); return lerp(lerp(l.xxx, G, 0.7) * {a_}, l * {b_} * 1.35, {green}) * (0.75 + 0.5 * F.r);", ins, "FLOAT3", -200, 0), P.MP_BASE_COLOR)
+            B.out(m, B.hlsl(m, f"float l = dot(G, 0.333); return lerp(lerp(l.xxx, G, 0.7) * 1.3 * {a_}, l * {b_} * 1.35, {green}) * (0.75 + 0.5 * F.r);", ins, "FLOAT3", -200, 0), P.MP_BASE_COLOR)
             B.out(m, B.hlsl(m, "float r = length(UV - 0.5) * 2.0; return smoothstep(1.0, 0.62, r + (N.r - 0.5) * 0.55 + (F.r - 0.5) * 0.35) * 0.93;", ins, "FLOAT1", -200, 300), P.MP_OPACITY)
         elif kind in ("gravel", "field"):       # trodden gravel in front of a door; ploughed soil under the letters of cane
             wp, uv = ex("WorldPosition"), ex("TextureCoordinate", -900, 300)
@@ -514,17 +528,21 @@ return lerp(c, dot(c, 0.333) * 0.35 + 0.10, 0.35);""", {"M": (mixer, "RGB"), **{
                 B.out(m, B.hlsl(m, "float l = dot(G, 0.333); return lerp(l.xxx, G, 0.15) * float3(1.9, 1.75, 1.5) * (0.8 + 0.4 * N.r);", ins, "FLOAT3", -200, 0), P.MP_BASE_COLOR)
                 B.out(m, B.hlsl(m, "float r = length(UV - 0.5) * 2.0; return smoothstep(1.0, 0.72, r + (N.r - 0.5) * 0.5 + (0.5 - dot(G, 0.333)) * 0.25) * 0.9;", ins, "FLOAT1", -200, 300), P.MP_OPACITY)
             else:
-                # 104 x 330 m, the letters 41 x 217 m in it: an outline of lobes and bays, grass that comes back in from the edge
+                # laid out in the world, not by the decal's UV (its axes are swapped: the bed lay across the word). q = metres along and across the word;
+                # the mask of the letters (Tools/make_landmark_textures.py cane) covers 250 x 62.5 m
+                v_ = json.load(open(os.path.join(B.TOOLS_OUT, "island_meta.json")))["pois"]["village"]["pos"]
                 y_ = B.sample(m, NOISE, B.hlsl(m, "return LWCToFloat(P).yx / 4100.0;", {"P": wp}, "FLOAT2", -700, 400), -500, 400, linear=True)
-                ins["F"] = (y_, "RGB")
-                edge = """float2 q = (UV - 0.5) * float2(88.0, 320.0), h = float2(27.0, 124.0) - 12.0;
-float2 e = abs(q) - h; float d = 12.0 - (length(max(e, 0.0)) + min(max(e.x, e.y), 0.0));
-d += (N.r - 0.5) * 12.0 + (F.r - 0.5) * 9.0;
+                q_ = f"float2 w = LWCToFloat(P).xy * 0.01 - float2({v_[0] - 0.38 * 520:.2f}, {v_[1] + 0.93 * 520:.2f}); float2 q = float2(dot(w, float2(0.92718, 0.37461)), dot(w, float2(-0.37461, 0.92718)));\n"
+                k_ = B.sample(m, texture("Tools/out/textures/landmarks/T_LmCane_R.png", "R", 1024), B.hlsl(m, q_ + "return saturate(q / float2(250.0, 62.5) + 0.5);", {"P": wp}, "FLOAT2", -700, 600), -500, 600, linear=True)
+                k_.set_editor_property("sampler_type", unreal.MaterialSamplerType.SAMPLERTYPE_MASKS)
+                ins.update(F=(y_, "RGB"), K=(k_, "RGB"), P=wp)
+                edge = q_ + """float2 e = abs(q) - float2(118.0, 30.0); float d = -(length(max(e, 0.0)) + min(max(e.x, e.y), 0.0)) + 2.0 + (F.r - 0.5) * 2.2;          // metres inside the edge of the field
 """
-                B.out(m, B.hlsl(m, edge + """float f = 0.80 + 0.20 * sin((q.x + (N.r - 0.5) * 3.0 + (F.g - 0.5) * 0.8) * 6.2832 / 1.6) * smoothstep(0.25, 0.55, N.r + (F.r - 0.5) * 0.5);          // furrows, washed out in places
-float3 c = lerp(dot(G, 0.333).xxx, G, 0.38) * float3(0.92, 0.68, 0.48) * f * (0.75 + 0.5 * F.r);
-return lerp(dot(G, 0.333) * float3(0.95, 0.95, 0.50), c, smoothstep(3.0, 15.0, d));""", ins, "FLOAT3", -200, 0), P.MP_BASE_COLOR)
-                B.out(m, B.hlsl(m, edge + "float t = dot(G, 0.333); return smoothstep(-2.0, 13.0, d + (t - 0.3) * 26.0 + (F.g - 0.5) * 9.0) * 0.95;", ins, "FLOAT1", -200, 300), P.MP_OPACITY)
+                B.out(m, B.hlsl(m, edge + """float l = dot(G, 0.333), row = 0.5 + 0.5 * sin((q.y + (F.g - 0.5) * 0.7) * 6.2832 / 1.5);
+float3 c = lerp(l.xxx, G, 0.45) * float3(0.50, 0.36, 0.25) * (0.42 + 0.80 * row) * (0.75 + 0.5 * F.r);          // dark ploughed soil, furrows along the word
+c = lerp(c, float3(0.055, 0.115, 0.018) * (0.5 + 0.9 * row), smoothstep(0.35, 0.65, K.r));          // under the cane
+return lerp(lerp(l.xxx, G, 0.4) * float3(1.15, 0.98, 0.74), c, smoothstep(3.2, 4.4, d));          // a farm track round it""", ins, "FLOAT3", -200, 0), P.MP_BASE_COLOR)
+                B.out(m, B.hlsl(m, edge + "return smoothstep(-0.6, 0.8, d + (dot(G, 0.333) - 0.3) * 3.0) * 0.97;", ins, "FLOAT1", -200, 300), P.MP_OPACITY)
         else:
             wp = ex("WorldPosition")
             g = B.sample(m, unreal.load_asset(f"{TEX}/T_Lm_forrest_ground_01_diff_1k"), B.hlsl(m, "return LWCToFloat(P).xy / 210.0;", {"P": wp}, "FLOAT2", -700, 0), -500, 0)
@@ -617,7 +635,7 @@ def egg_material(slot):
     s = dict(s)
     if "set" in s:
         s["size"] = s.get("size", J["sets"][s["set"]]["size"]) / 2.0
-    return instance("M_Egg" + slot[2:], s, J["sets"], _master())
+    return instance("M_Egg" + slot[2:], s, J["sets"])
 
 
 def _json():
@@ -629,7 +647,6 @@ def _json():
 def load(only=None):
     """{name: StaticMesh} with their materials"""
     J = _json()
-    master = _master()
     res, cache = {}, {}
     files = sorted(f for f in os.listdir(SRC) if f.endswith(".fbx")) if os.path.isdir(SRC) else []
     for f in files:
@@ -649,7 +666,7 @@ def load(only=None):
                     B.log(f"landmarks: no material for {slot} ({name})")
                     continue
                 s = J["slots"][slot]
-                cache[slot] = special(s["special"]) if "special" in s else instance(slot, s, J["sets"], master)
+                cache[slot] = special(s["special"]) if "special" in s else instance(slot, s, J["sets"])
             if m.get_material(i) != cache[slot]:
                 m.set_material(i, cache[slot])
                 changed = True

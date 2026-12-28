@@ -275,6 +275,9 @@ def build_eggs(ctx, H, place_fn, rp, log):
     ground("Camp", "camp", sk[0] + 30, sk[1] + 20, 125, 30, 30)
     for i_, (x_, y_, w_) in enumerate(((-1.0, -2.5, -49), (4.5, 7.5, 18), (6.0, -2.0, 84), (-13.5, 1.0, 100))):          # the castaway's ways: hut to raft, to the beach, along his letters
         ground(f"CastawayPrints{i_}", "prints", ca[0] + x_, ca[1] + y_, w_, 26, 3.0, 2)
+    ground("CastawayCamp", "camp", ca[0] - 8.5, ca[1] + 1.5, 40, 21, 18, 1)
+    for i_, (x_, y_, w_, l_, b_) in enumerate(((-8.5, 6.0, 90, 6.4, 5.6), (-9.1, 3.1, 90, 2.6, 2.4), (-7.1, 2.6, 20, 2.6, 2.2), (-8.6, -3.0, 0, 5.0, 6.6), (6.5, -11.0, 0, 6.2, 4.6), (-5.9, 9.2, 0, 1.6, 1.6), (-10.9, -10.0, -25, 7.2, 1.9), (5.1, 13.5, 20, 6.0, 1.8))):
+        ground(f"CastawayContact{i_}", "contact", ca[0] + x_, ca[1] + y_, w_, l_, b_, 3)          # under hut, crates, barrels, fire, raft, flag and logs
     ground("LighthouseGravel", "gravel", lh[0], lh[1], 0, 19, 19, 3)
     ob_ = P["observatory_hill"]["pos"]
     ground("ObservatoryGravel", "gravel", ob_[0] - 11.5, ob_[1] + 11.5, 135, 13, 11, 3)          # in front of the stairs
@@ -303,7 +306,7 @@ def build_eggs(ctx, H, place_fn, rp, log):
     logo_ = egg("egg_cane_logo", cx_, cy_, H(cx_, cy_) + 0.25, -68, "cane_logo", "SpeedSeat im Zuckerrohrfeld", 260, 600, collide=False, scale=1.3)
     if logo_:                                               # the letters are real cane (dress_eggs); the flat mesh only marks the place
         logo_.static_mesh_component.set_visibility(False)
-    field_ = kit.ground_decal(spawn, "LandmarkCaneField", landmarks.special("field"), cx_, cy_, H(cx_, cy_) + 1, 22, 320, 88, 18.0, 1)          # ploughed soil: the green letters stand out
+    field_ = kit.ground_decal(spawn, "LandmarkCaneField", landmarks.special("field"), cx_, cy_, H(cx_, cy_) + 1, 22, 264, 84, 18.0, 1)          # ploughed soil: the green letters stand out
     field_.set_folder_path("Places/EasterEggs")
     egg("egg_hammock", hc[0], hc[1], H(hc[0], hc[1]) + 0.1, 30, "hammock", "Nicht stören: Pilot in der Hängematte", 70, 60)
     meshes["person_sleep"] = unreal.load_asset("/Game/Flight/Kit/Meshes/person_sleep")          # Tools/build_people.py; hips in the lowest point of the net
@@ -311,15 +314,17 @@ def build_eggs(ctx, H, place_fn, rp, log):
     for s_, kind_ in ((-1, "A"), (1, "C")):                 # the two palms it hangs on
         px_, py_ = hc[0] + s_ * 3.1 * math.cos(math.radians(30)), hc[1] + s_ * 3.1 * math.sin(math.radians(30))
         meshes["palm_" + kind_] = unreal.load_asset(f"/Game/Flight/Vegetation/Plants/SM_Palm_{kind_}")
-        egg("palm_" + kind_, px_, py_, H(px_, py_) - 0.1, 30 + 90 * s_)
+        egg("palm_" + kind_, px_, py_, H(px_, py_) - 0.42, 30 + 90 * s_)
     egg_keep.append(((hc[0], hc[1]), (9, 9, 30)))
     # free lines of sight: to the observatory's door, through the race's last ring, over the lighthouse to the sea, up to the cane field
     egg_keep += [((2084, -1884), (14, 7, 315)), ((-1880, 61), (34, 9, 200)), ((2572, 3331), (36, 9, 35)), ((-2524, -640), (75, 75, -68))]
+    rd_ = math.radians(-160.0)          # behind the last ring no tree stands in the flight path; the observatory is free towards the approach; the stone head stands in the open
+    egg_keep += [((-1974.6 + 105 * math.cos(rd_), 26.8 + 105 * math.sin(rd_)), (75, 24, -160)), ((-1868, 66), (40, 18, 200)), ((2134, -1868), (36, 17, 43)),
+                 ((rx_ + 34 * math.cos(math.radians(36)), ry_ + 34 * math.sin(math.radians(36))), (26, 11, 30))]
     egg_keep.append(((ca[0], ca[1]), (30, 30, 90)))
     sh_ = at_sea("egg_shark", ca[0] - 30, ca[1], -0.20, 0, "shark", "Haifischflosse um Castaway Cay", 230, 60, anim="circle:210:280", collide=False, scale=1.3)     # round the whole cay, always over 2 m of water
     if sh_:
-        sh_.static_mesh_component.set_cast_shadow(False)
-        landmarks.shade(spawn, sh_, 7.5, 3.4)
+        sh_.static_mesh_component.set_cast_shadow(False)          # (nor a shade on the sea floor: next to the dark body it looked like a second fish)
     ob = P["observatory_hill"]["pos"]
     egg("egg_observatory", ob[0], ob[1], H(ob[0], ob[1]) - 0.9, 135, "observatory", "Sternwarte auf dem Nordhügel", 110, 100)
     egg_keep.append(((ob[0], ob[1]), (30, 30, 135)))
@@ -376,15 +381,15 @@ def dress_eggs(H, meta, inst, batches, log, kitc=None):
     if cat:
         n += landmark_sites.catalina(inst, SITE["meshes"], H, cat[0], cat[1], 300, -2.2)
     n += landmark_sites.electra(inst, SITE["meshes"], H, cays["hammock_cay"][0] + 70, cays["hammock_cay"][1] - 9, 60)
-    # SPEEDSEAT in the fields: the letters are planted with sugar cane (points inside them: Tools/landmark_cane.json)
-    cane, pts = unreal.load_asset("/Game/Flight/Vegetation/Plants/SM_Cane"), os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir()), "Tools", "landmark_cane.json")
+    # SPEEDSEAT in the fields: the letters are planted with sugar cane (metres along and across the word: Tools/landmark_cane_rows.json, made by make_landmark_textures.py cane)
+    cane, pts = unreal.load_asset("/Game/Flight/Vegetation/Plants/SM_Cane"), os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir()), "Tools", "landmark_cane_rows.json")
     if cane and os.path.exists(pts):
         x0, y0 = P["village"]["pos"][0] - 0.38 * 520, P["village"]["pos"][1] + 0.93 * 520
         c, s = math.cos(math.radians(-68)), math.sin(math.radians(-68))
         for u, v in json.load(open(pts)):
-            for _ in range(3):                                  # close and with a clear edge: that is what makes them readable
-                k = rnd.uniform(1.05, 1.45)
-                x, y = x0 + 1.3 * (u * c + v * s) + rnd.uniform(-.6, .6), y0 + 1.3 * (u * s - v * c) + rnd.uniform(-.6, .6)
+            for _ in range(1):                                  # in rows of 1.5 m along the word, close in the row: a clear edge
+                k = rnd.uniform(0.85, 1.10)
+                x, y = x0 + 0.92718 * u - 0.37461 * v + rnd.uniform(-.12, .12), y0 + 0.37461 * u + 0.92718 * v + rnd.uniform(-.12, .12)
                 inst(cane, (x * 100, y * 100, H(x, y) * 100), rnd.uniform(0, 360), (k, k, k), folder="Places/EasterEggs", collide=False)
     # stones and low plants where a foundation meets the ground
     rocks = [unreal.load_asset(f"/Game/Fab/Megascans/3D/Tundra_Icelandic_Rock_Boulder_Volcanic_Medium_{k_}/Medium/SM_{k_[3:]}_tier_2/StaticMeshes/SM_{k_[3:]}_tier_2") for k_ in ("25_yicrbes", "32_yibmaat")]

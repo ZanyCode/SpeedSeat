@@ -242,7 +242,7 @@ def stone_head():
     f = ss(f, F.ell((1.4, 1.75, 3.7), (0.8, 0.75, 0.6)) + F.noise(0.5, 2) * 0.18, 0.05)                                   # broken edge
     f = f + F.noise(0.9, 7) * 0.05 + F.noise(0.16, 8, 2) * 0.016
     v, q = F.mesh(f)
-    ob = m.obj(v, q, "M_RuinStone", sharp=70)
+    ob = m.obj(v, q, "M_HeadStone", sharp=70)
     decimate(ob, 9000)
     box_uv(ob.data)
     me = ob.data
@@ -1175,7 +1175,7 @@ def shark():
     g = lambda x, c: float(np.interp(x, xs, tab[c - 1]))      # noqa: E731
     bend = lambda x: 0.05 * (1.0 - x) ** 2 * (1 if x < 1.0 else -0.35) - 0.10 * math.sin(max(0.0, 0.2 - x) * 1.5)      # noqa: E731
     z0 = -0.62
-    TRIM = -0.24          # under it nothing is built: the body is a soft dark shape on the surface (foam, wake)
+    TRIM = -0.04          # under it nothing is built: the body is a soft dark shape on the surface (foam, wake)
     F = Field((-3.55, -1.5, -1.62), (2.8, 1.5, 0.72), 0.028)          # straight; the swing of the body comes at the end
     w, h, c = (np.interp(F.x, xs, t_) for t_ in tab)
     snout = np.sqrt(np.clip((2.70 - F.x) / 0.30, 0.03, 1))
@@ -1800,7 +1800,9 @@ def letters():
             bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-4)
             bmesh.ops.delete(bm, geom=[v_ for v_ in bm.verts if not v_.link_faces], context="VERTS")
             bm.verts.index_update()
-            m.obj([tuple(v_.co) for v_ in bm.verts], [tuple(v_.index for v_ in q.verts) for q in bm.faces], slot_, sharp=20 if slot_ == "M_LetterFace" else 40, col=fn_)
+            on = slot_ == "M_LetterFace"                       # its picture spans the whole word (make_landmark_textures.py letters)
+            m.obj([tuple(v_.co) for v_ in bm.verts], [tuple(v_.index for v_ in q.verts) for q in bm.faces], slot_, sharp=20 if on else 40, col=fn_,
+                  uvs=[[(0.5 - v_.co.y / (2 * mid), (v_.co.z - 1.5) / 17.0) for v_ in q.verts] for q in bm.faces] if on else None)
             bm.free()
         m.add(box(-3.4, 3.4, mid - y0 - w - 0.6, mid - y0 + 0.6, -9.0, 1.5), "M_LetterSide", sharp=20, col=streak)
         for f in (0.22, 0.78):                          # struts behind
@@ -2156,12 +2158,12 @@ def duck():
         M_ = Matrix.Translation(p_) @ n_.to_track_quat("Z", "Y").to_matrix().to_4x4()
         o_ = len(m.objs)
         m.lathe([(-0.10, 0.30), (0.025, 0.28), (0.03, 0.10), (0.03, 0.0)], "M_DuckRing", 20, sharp=60)
-        m.tube([(0.10 * math.cos(b), 0, 0.10 + 0.10 * math.sin(b)) for b in [2 * math.pi * k / 14 for k in range(15)]], 0.022, "M_GunIron", n=6)
+        m.tube([(0.10 * math.cos(b), 0, 0.10 + 0.10 * math.sin(b)) for b in [2 * math.pi * k / 14 for k in range(15)]], 0.022, "M_DuckRope", n=6)          # (rides on the swell like the duck)
         for ob_ in m.objs[o_:]:
             ob_.data.transform(M_)
         e_ = p_ + n_ * 0.20
         far = Vector((ca_, sa_, 0))
-        m.tube([e_ + far * (3.2 * t) + Vector((0, 0, -0.62 * t - 0.55 * t * (1.6 - t))) for t in [i / 10 for i in range(11)]], 0.035, "M_DuckRope", n=6, sharp=180)
+        m.tube([e_ + far * (3.2 * t) + Vector((0, 0, -1.00 * t - 0.75 * t * (1.6 - t))) for t in [i / 10 for i in range(11)]], 0.035, "M_DuckRope", n=6, sharp=180)
     G = Field((2.6, -2.2, 4.0), (6.4, 2.2, 7.2), 0.075)
     up = G.ell((3.7, 0, 5.85), (1.35, 1.30, 0.78), (0, 8, 0))
     up = su(up, G.ell((4.75, 0, 5.62), (1.15, 1.12, 0.30), (0, -8, 0)), 0.55)                # broad flat bill, turned up at the end
