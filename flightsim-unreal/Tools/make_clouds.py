@@ -54,7 +54,7 @@ while n < 400:
         r = R * rng.uniform(0.18, 0.36) * (0.7 + 0.9 * core)
         dome(top, x + u * np.cos(ang) - v * np.sin(ang), y + u * np.sin(ang) + v * np.cos(ang), r, tall * (r * 0.75 + R * 0.75 * core ** 1.2))
 lumps, _ = label(top > 0.10 * LAYER_M)
-top[(np.bincount(lumps.ravel()) < 170)[lumps]] = 0                # no crumbs beside the clouds (170 pixels = 0.1 km2)
+top[(np.bincount(lumps.ravel()) < 400)[lumps]] = 0                # no crumbs beside the clouds (400 pixels = 0.26 km2)
 size = np.clip(1.0 + 0.42 * tile_noise(48), 0.45, 1.6)            # flat fields and high towers instead of a row of equal cones
 top = gaussian_filter(top * size, 1.6, mode="wrap") / LAYER_M            # sides that lean, so that the billows also shape them
 top = np.clip((top - 0.07) / 0.93, 0, 1) * np.clip((top - 0.07) / 0.05, 0, 1)      # no thin sheets: far away they became flat slices

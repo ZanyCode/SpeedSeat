@@ -51,6 +51,7 @@ private:
 	FLinearColor AirTint = FLinearColor::White;
 	float MieBase = 0.003996f;
 	TArray<TWeakObjectPtr<class UStaticMeshComponent>> HighClouds;
+	TWeakObjectPtr<class UStaticMeshComponent> DuskBand;
 	UPROPERTY() TObjectPtr<UMaterialParameterCollection> Mpc;
 	void Apply();
 	void SetUpSky();

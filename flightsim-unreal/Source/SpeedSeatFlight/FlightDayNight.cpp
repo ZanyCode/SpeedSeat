@@ -51,13 +51,14 @@ namespace
 	// Sun = light of the sun on the ground only. Sky colours above 1 are cut off by the engine. Mist: its colour, as a factor on the mean light of the sky.
 	const float LightRowsDefault[][NumColumns] = {
 		//  Elev  Sky   sky colour          EvMin EvMax Bias  Moon  Lamps  Sat   Contr gain                 Mist   Ozone air                  Mie   Depth ShadowSat Sun  colour of the mist
-		{ -90.f, 4.20f, 0.55f, 0.76f, 1.00f, 1.00f, 1.60f, 0.60f, 0.66f, 1.00f, 0.88f, 1.03f, 0.92f, 1.00f, 1.14f, 0.000f, 0.6f, 0.27f, 0.41f, 0.68f, 1.0f, 2.6f, 0.62f, 1.00f, 0.00f, 0.00f, 0.00f },
-		{ -12.f, 4.20f, 0.55f, 0.76f, 1.00f, 1.00f, 1.60f, 0.60f, 0.66f, 1.00f, 0.88f, 1.03f, 0.92f, 1.00f, 1.14f, 0.000f, 0.6f, 0.27f, 0.41f, 0.68f, 1.0f, 2.6f, 0.62f, 1.00f, 0.00f, 0.00f, 0.00f },
-		{ -9.f, 1.80f, 0.60f, 0.80f, 1.00f, 1.00f, 1.80f, 0.60f, 0.45f, 1.00f, 0.80f, 1.01f, 0.97f, 1.00f, 1.06f, 0.000f, 1.0f, 0.80f, 0.84f, 0.88f, 1.0f, 2.4f, 0.65f, 1.00f, 0.00f, 0.00f, 0.00f },
-		{ -6.f, 1.35f, 0.66f, 0.84f, 1.25f, 1.00f, 2.00f, 0.60f, 0.15f, 1.00f, 0.88f, 1.00f, 1.00f, 1.00f, 1.00f, 0.000f, 1.0f, 1.00f, 1.00f, 1.00f, 1.0f, 2.0f, 0.55f, 1.00f, 0.00f, 0.00f, 0.00f },
-		{ -2.f, 1.10f, 0.86f, 0.90f, 1.12f, 1.00f, 3.00f, 0.60f, 0.00f, 1.00f, 0.96f, 1.00f, 1.00f, 1.00f, 1.00f, 0.000f, 1.0f, 1.00f, 1.00f, 1.00f, 1.0f, 2.0f, 0.85f, 1.10f, 1.60f, 1.10f, 0.80f },
+		{ -90.f, 3.40f, 0.72f, 0.86f, 1.00f, 1.00f, 1.60f, 0.60f, 0.56f, 1.00f, 0.74f, 1.03f, 0.96f, 1.00f, 1.05f, 0.000f, 0.6f, 0.25f, 0.33f, 0.47f, 1.0f, 2.6f, 0.40f, 1.00f, 0.00f, 0.00f, 0.00f },
+		{ -12.f, 3.40f, 0.72f, 0.86f, 1.00f, 1.00f, 1.60f, 0.60f, 0.56f, 1.00f, 0.74f, 1.03f, 0.96f, 1.00f, 1.05f, 0.000f, 0.6f, 0.25f, 0.33f, 0.47f, 1.0f, 2.6f, 0.40f, 1.00f, 0.00f, 0.00f, 0.00f },
+		{ -9.f, 2.80f, 0.70f, 0.86f, 1.00f, 1.00f, 1.80f, 0.60f, 0.45f, 1.00f, 0.76f, 1.01f, 0.97f, 1.00f, 1.02f, 0.000f, 1.0f, 0.60f, 0.64f, 0.72f, 1.0f, 2.4f, 0.42f, 1.00f, 0.00f, 0.00f, 0.00f },
+		{ -6.f, 3.40f, 0.76f, 0.88f, 1.00f, 1.00f, 2.00f, 0.60f, 0.15f, 1.00f, 0.92f, 1.00f, 1.00f, 1.00f, 1.00f, 0.016f, 1.0f, 1.00f, 1.00f, 1.00f, 1.0f, 2.60f, 0.42f, 1.00f, 1.15f, 0.85f, 1.05f },
+		{ -2.f, 2.10f, 0.86f, 0.92f, 1.00f, 1.00f, 3.00f, 0.60f, 0.00f, 1.00f, 0.96f, 1.00f, 1.00f, 1.00f, 1.00f, 0.012f, 1.0f, 1.00f, 1.00f, 1.00f, 1.0f, 2.0f, 0.60f, 1.10f, 1.50f, 1.00f, 0.90f },
 		{ 3.f, 1.60f, 0.84f, 0.90f, 1.00f, 1.00f, 4.00f, 0.60f, 0.00f, 0.50f, 1.02f, 1.02f, 1.03f, 0.99f, 0.95f, 0.010f, 0.155f, 1.00f, 1.00f, 1.00f, 1.0f, 2.0f, 1.00f, 1.55f, 2.10f, 1.50f, 0.90f },
-		{ 6.f, 1.15f, 0.80f, 0.90f, 1.00f, 1.00f, 4.20f, 0.85f, 0.00f, 0.50f, 0.98f, 1.03f, 1.02f, 1.00f, 0.98f, 0.040f, 0.10f, 1.00f, 1.00f, 1.00f, 1.0f, 2.8f, 1.00f, 1.80f, 2.10f, 1.55f, 0.95f },
+		{ 4.5f, 2.20f, 0.62f, 0.80f, 1.00f, 1.00f, 4.10f, 0.90f, 0.00f, 0.50f, 0.98f, 1.05f, 1.01f, 1.00f, 0.98f, 0.028f, 0.10f, 1.00f, 1.00f, 1.00f, 1.0f, 1.80f, 1.00f, 1.85f, 1.40f, 1.15f, 1.00f },
+		{ 6.f, 2.10f, 0.62f, 0.80f, 1.00f, 1.00f, 4.20f, 1.00f, 0.00f, 0.50f, 0.98f, 1.06f, 1.01f, 1.00f, 0.98f, 0.034f, 0.10f, 1.00f, 1.00f, 1.00f, 1.0f, 1.80f, 1.00f, 1.95f, 1.30f, 1.15f, 1.00f },
 		{ 12.f, 1.05f, 1.00f, 1.00f, 1.00f, 1.20f, 4.40f, 0.70f, 0.00f, 0.55f, 1.04f, 1.05f, 1.01f, 1.00f, 0.99f, 0.006f, 0.05f, 1.00f, 1.00f, 1.00f, 1.0f, 2.8f, 1.00f, 1.35f, 1.50f, 1.30f, 1.10f },
 		{ 20.f, 1.00f, 1.00f, 1.00f, 1.00f, 1.40f, 4.60f, 0.60f, 0.00f, 0.60f, 1.08f, 1.05f, 1.00f, 1.00f, 1.00f, 0.000f, 0.0f, 1.00f, 1.00f, 1.00f, 1.0f, 1.50f, 1.00f, 1.00f, 1.00f, 1.00f, 1.00f },
 		{ 90.f, 1.00f, 1.00f, 1.00f, 1.00f, 1.40f, 4.60f, 0.60f, 0.00f, 0.60f, 1.08f, 1.09f, 1.00f, 1.00f, 1.00f, 0.000f, 0.0f, 0.95f, 0.99f, 1.05f, 0.8f, 1.20f, 1.00f, 1.00f, 1.00f, 1.00f, 1.00f } };
@@ -189,7 +190,10 @@ void AFlightDayNight::BeginPlay()
 				Base = 1.3f * Candela / FMath::Square(FMath::Max(Pl->AttenuationRadius * 0.0025f, 1.f));
 				Pl->bUseInverseSquaredFalloff = false;
 				Pl->SetIntensityUnits(ELightUnits::Unitless);
-				Pl->SetLightFalloffExponent(3.f);
+				// large ones (apron): separate pools instead of one oval
+				const bool bLarge = Pl->AttenuationRadius > 6000.f;
+				if (bLarge) Pl->SetAttenuationRadius(Pl->AttenuationRadius * 0.5f);
+				Pl->SetLightFalloffExponent(bLarge ? 5.f : 3.f);
 				Pl->MarkRenderStateDirty();
 			}
 			NightLightBase.Add(Base);
@@ -220,6 +224,11 @@ void AFlightDayNight::SetUpSky()
 		}
 	}
 	if (Shadow && Sun.IsValid()) Sun->SetLightFunctionMaterial(Shadow);
+	if (Moon.IsValid())
+	{
+		Moon->CloudScatteredLuminanceScale = FLinearColor(0.51f, 0.56f, 0.60f);       // darker clouds at night
+		Moon->MarkRenderStateDirty();
+	}
 	SetUpLamps();
 	for (const TWeakObjectPtr<AActor>& A : Stars)
 	{
@@ -251,6 +260,21 @@ void AFlightDayNight::SetUpSky()
 		D->SetHiddenInGame(false);
 		D->RegisterComponent();
 		HighClouds.Add(D);
+		// colours of the horizon after sunset (Niedrig has them in its cloud dome)
+		if (UMaterialInterface* Band = Material(TEXT("MI_DuskBand")))
+		{
+			UStaticMeshComponent* B = NewObject<UStaticMeshComponent>(A.Get());
+			B->SetStaticMesh(Dome->GetStaticMesh());
+			B->SetMaterial(0, Band);
+			B->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			B->SetCastShadow(false);
+			B->bVisibleInReflectionCaptures = false;
+			B->SetTranslucentSortPriority(-140);
+			B->SetWorldTransform(Dome->GetComponentTransform());
+			B->SetHiddenInGame(true);
+			B->RegisterComponent();
+			DuskBand = B;
+		}
 	}
 	if (!Haze.IsValid())
 	{
@@ -262,6 +286,8 @@ void AFlightDayNight::SetUpSky()
 			Haze->SetFogHeightFalloff(0.7f);
 			Haze->SetFogInscatteringColor(FLinearColor::Black);
 			Haze->SetStartDistance(3000.f);
+			Haze->SetDirectionalInscatteringExponent(6.f);
+			Haze->SetDirectionalInscatteringStartDistance(30000.f);
 			Haze->SetFogCutoffDistance(2000000.f);    // not over the sky
 			Haze->SetFogMaxOpacity(0.85f);
 		}
@@ -532,7 +558,10 @@ void AFlightDayNight::Apply()
 	}
 	if (UExponentialHeightFogComponent* F = Haze.Get())
 	{
-		const float M = SunAz < 180.f ? Light[Mist] : 0.f;       // only in the morning
+		const bool bMorning = SunAz < 180.f;
+		const float M = Light[Mist] * (bMorning ? 1.f : 1.f - FMath::SmoothStep(-2.5f, 0.f, SunElev));       // in the morning and after sunset
+		// it glows towards the sun
+		F->SetDirectionalInscatteringColor(FLinearColor(0.42f, 0.25f, 0.11f) * (bMorning ? FMath::SmoothStep(0.f, 3.f, SunElev) : 0.f));
 		F->SetFogDensity(M);
 		F->SetSkyAtmosphereAmbientContributionColorScale(FLinearColor(Light[FogR], Light[FogG], Light[FogB]));
 		F->SetVisibility(M > 0.0001f);
@@ -584,6 +613,7 @@ void AFlightDayNight::Apply()
 		const UDirectionalLightComponent* L = SunElev > -4.f || !Moon.IsValid() ? Sun.Get() : Moon.Get();
 		PaintClouds(bLowClouds, L ? -L->GetForwardVector() : FVector::UpVector);
 	}
+	if (DuskBand.IsValid()) DuskBand->SetHiddenInGame(bLowClouds || SunElev > 0.f || SunElev < -13.f);
 	for (const TWeakObjectPtr<UStaticMeshComponent>& D : HighClouds)
 	{
 		if (D.IsValid() && D->bHiddenInGame != bLowClouds) D->SetHiddenInGame(bLowClouds);
