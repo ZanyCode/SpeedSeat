@@ -24,10 +24,10 @@ MUL, ADD, SUB = unreal.MaterialExpressionMultiply, unreal.MaterialExpressionAdd,
 C1, C2, C3, C4 = (getattr(unreal.CustomMaterialOutputType, f"CMOT_FLOAT{k}") for k in range(1, 5))
 
 LODS = {   # share of the triangles and screen size of LOD 0, 1, 2, ...; outlines near the eye (rims, hub) are never thinned out
-    "Body": ((0.45, 1.0), (0.20, 0.38), (0.09, 0.14), (0.03, 0.05)), "Wheel": ((1.0, 1.0), (0.60, 0.17), (0.22, 0.07), (0.08, 0.025)),
+    "Body": ((0.72, 1.0), (0.26, 0.40), (0.10, 0.15), (0.03, 0.05)), "Wheel": ((1.0, 1.0), (0.60, 0.17), (0.22, 0.07), (0.08, 0.025)),
     "Steering": ((1.0, 1.0), (0.28, 0.20), (0.15, 0.06)),      # from outside the wheel shows its second step
     "Lamps": ((0.55, 1.0), (0.22, 0.20)),
-    "Axle": ((0.80, 1.0), (0.30, 0.15)), "Spring": ((1.0, 1.0), (0.30, 0.10)),
+    "Axle": ((0.80, 1.0), (0.30, 0.15)), "Spring": ((1.0, 1.0), (0.45, 0.02)),
 }
 
 
@@ -102,19 +102,24 @@ def dusty(name, T, coat=False, normal=None, bump=1.0, wood=False):
         w = B.sample(m, T["T_Jeep_Wood"], coords(m, 0, -1400, 650), -1200, 650)
         base = code(m, C3, "return lerp(C * W * 1.5, float3(.25, .165, .098), D * .8);", -600, 0, C=vc, W=(w, "RGB"), D=d)
     else:
-        base = code(m, C3, "return lerp(C, float3(.27, .178, .105) * lerp(.62, 1.25, G.r), D);", -600, 0, C=vc, D=d, G=(g, "RGB"))
+        # paint: chipped to primer and bare metal where the sheets end or fold; cloth: the threads show in the colour too
+        chip = "0" if not coat else "saturate((1 - S.y) * 1.05 + G.b * 1.1 + (G.r - .5) * .5 - 1.12) * 5"
+        thread = "1" if name != "M_JeepFabric" else "lerp(.50, 1.18, saturate((W.z - .80) * 5))"
+        extra = {"W": (B.sample(m, normal, coords(m, 0, -1400, 1300, 4.0), -1200, 1300, normal=True), "RGB")} if name == "M_JeepFabric" else {}
+        base = code(m, C3, f"float k = saturate({chip}); float3 c = lerp(C * {thread}, lerp(float3(.20, .19, .17), float3(.10, .055, .032), saturate(G.g * 1.4 - .3)), k); return lerp(c, float3(.27, .178, .105) * lerp(.62, 1.25, G.r), D);",
+                    -600, 0, C=vc, D=d, G=(g, "RGB"), S=coords(m, 1, -1200, 1500), **extra)
     B.out(m, base, P.MP_BASE_COLOR)
     s = coords(m, 1, -1200, 900)
     B.out(m, code(m, C1, "return saturate(max(S.x + (G.g - .5) * .12 + G.b * .10, D));", -600, 300, S=s, G=(g, "RGB"), D=d), P.MP_ROUGHNESS)
-    if not wood:
+    if not wood and not coat:
         B.out(m, code(m, C1, "return saturate(1 - S.y) * (1 - D);", -600, 500, S=s, D=d), P.MP_METALLIC)
     B.out(m, code(m, C1, "return .5 * (1 - D * .8);", -600, 600, D=d), P.MP_SPECULAR)
     if normal:
-        n = B.sample(m, normal, coords(m, 0, -1400, 1100, {"M_JeepFabric": 8.0}.get(name, 5.0)), -1200, 1100, normal=True)
+        n = B.sample(m, normal, coords(m, 0, -1400, 1100, {"M_JeepFabric": 4.0}.get(name, 5.0)), -1200, 1100, normal=True)
         B.out(m, code(m, C3, f"return normalize(float3(N.xy * {bump:.2f} * (1 - D * .7), N.z));", -600, 1100, N=(n, "RGB"), D=d), P.MP_NORMAL)
     if coat:
         m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_CLEAR_COAT)
-        B.out(m, code(m, C1, "return saturate(.95 - D * 1.2);", -600, 700, D=d), P.MP_CUSTOM_DATA0)
+        B.out(m, code(m, C1, f"return saturate(.95 - D * 1.2) * (1 - saturate({chip}));", -600, 700, D=d, S=s, G=(g, "RGB")), P.MP_CUSTOM_DATA0)
         B.out(m, code(m, C1, "return saturate(.055 + G.g * .07 + G.b * .16 + D * .5);", -600, 800, G=(g, "RGB"), D=d), P.MP_CUSTOM_DATA1)
     return done(m)
 

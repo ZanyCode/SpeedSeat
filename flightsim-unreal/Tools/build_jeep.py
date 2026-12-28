@@ -484,6 +484,8 @@ class Part:
             col.data[lp.index].color = (c[0], c[1], c[2], max(0.0, min(1.0, d)))
         if ao and "--noao" not in ARGS:
             bake(ob, ao, floor)
+        if self.name == "Body":
+            edges_of_paint(me)
         me.color_attributes.active_color = me.color_attributes["Col"]
         me.color_attributes.render_color_index = 0
         for x in bpy.context.selected_objects:
@@ -547,6 +549,52 @@ def bend(pts, r=.08, n=5):
     return [tuple(p) for p in out]
 
 
+def clip_x(poly, lo, hi):
+    """the part of an outline between two upright lines"""
+    for lim, sg in ((lo, 1), (hi, -1)):
+        out = []
+        for a, b in zip(poly, poly[1:] + poly[:1]):
+            ia, ib = (a[0] - lim) * sg >= 0, (b[0] - lim) * sg >= 0
+            if ia:
+                out.append(a)
+            if ia != ib:
+                t = (lim - a[0]) / (b[0] - a[0])
+                out.append((lim, a[1] + (b[1] - a[1]) * t))
+        poly = [p for i, p in enumerate(out) if math.dist(p, out[i - 1]) > 1e-5]
+    return poly
+
+
+def even(pts, n):
+    """n points with the same distance along a line"""
+    at = [0.0]
+    for a, b in zip(pts, pts[1:]):
+        at.append(at[-1] + math.dist(a, b))
+    out, j = [], 0
+    for i in range(n):
+        s = at[-1] * i / (n - 1)
+        while j < len(pts) - 2 and at[j + 1] < s:
+            j += 1
+        t = (s - at[j]) / max(at[j + 1] - at[j], 1e-9)
+        out.append(tuple(p + (q - p) * t for p, q in zip(pts[j], pts[j + 1])))
+    return out
+
+
+def edges_of_paint(me):
+    """where sheets of paint end or fold sharply; second UV, v (paint is never metal): there the material chips"""
+    mats = [m.name == "M_JeepPaint" for m in me.materials]
+    seen = {}
+    for p in me.polygons:
+        if mats[p.material_index]:
+            for v in p.vertices:
+                seen.setdefault(v, []).append(p.normal)
+    fold = {v: max((a.angle(b, 0) for i, a in enumerate(ns) for b in ns[i + 1:]), default=0) for v, ns in seen.items()}
+    uv = me.uv_layers[1].data
+    for p in me.polygons:
+        if mats[p.material_index]:
+            for li in p.loop_indices:
+                uv[li].uv = (uv[li].uv[0], sstep(rad(22), rad(42), fold[me.loops[li].vertex_index]))
+
+
 def rrect(cx, cy, w, h, r, n=4):
     """outline of a rounded rectangle"""
     out = []
@@ -584,7 +632,7 @@ def body_dust(co, n):
         back, up = x - co.x, co.z - HUB                                                         # a fan behind the wheel, dense near it
         d = math.hypot(back, up)
         k = max(k, sstep(-.25, .45, back / max(d, .01)) * sstep(1.15, .38, d) * sstep(.42, .60, abs(co.y)))
-    v = .42 * low + .52 * k + .09 * max(0.0, n.z) + .05
+    v = .42 * low + .52 * k + .22 * max(0.0, n.z) ** 2 + .05
     if n.z < -.3 and co.z < .3:                                                                 # under wings and floor
         v += .25
     if not outside:
@@ -629,14 +677,19 @@ def build_body():
     arch = [(x, max(z, -.13)) for x, z in arch]
     top = [(-1.675, .44), (-.52, .44), (-.475, .425), (-.44, .38), (-.40, .20), (-.365, .125), (-.29, .085), (.27, .085), (.345, .125), (.38, .19), (.45, .44), (.475, .485), (.51, .50), (.60, .50)]
     prof = [(-1.675, -.13)] + arch[::-1] + [(.60, -.13)] + top[::-1]
-    b.plate(prof, "xz", W, W - .022, PAINT, .004, mirror=True, grid=.115, seg=1)
+    for lo, hi in ((-9, -.5150), (-.5090, .5450), (.5510, 9)):                                    # three sheets with real joints between them
+        b.plate(clip_x(prof, lo, hi), "xz", W, W - .022, PAINT, .0035, mirror=True, grid=.115, seg=2)
+    for x, z1 in ((-.512, .43), (.548, .49)):
+        b.box(x - .016, x + .016, W - .030, W - .0225, -.128, z1, GAP, 0, mirror=True)
     lip = bend([(x, W - .010, z + .003) for x, z in top], .03, 3)
     b.tube(lip, .0125, PAINT, 6, mirror=True)
     # pressed swage line and the sill, both as raised strips with soft edges
     b.box(-1.66, -.50, W - .004, W + .006, .275, .30, PAINT, .005, mirror=True, grid=.12)
     b.box(-.66, .60, W - .004, W + .010, -.135, -.075, PAINT, .008, mirror=True, grid=.12)
     # inner wheel houses, painted, and the bed
-    b.box(-1.66, -.62, .43, W - .022, -.105, .285, PAINT_IN, .03, mirror=True, grid=.2)
+    b.box(-1.66, -.62, .405, .425, -.105, .285, PAINT_IN, .006, mirror=True, grid=.2)
+    b.box(-1.66, -.62, .405, W - .022, .277, .287, PAINT_IN, .004, mirror=True, grid=.2)
+    b.box(-.632, -.62, .405, W - .022, -.105, .285, PAINT_IN, .003, mirror=True, grid=.2)
     b.box(-1.655, -.62, -.43, .43, -.105, -.095, BLACK, .003, grid=.14)
     for k in range(7):
         b.box(-1.62, -.66, -.36 + .12 * k - .012, -.36 + .12 * k + .012, -.096, -.088, BLACK, .003)
@@ -659,12 +712,11 @@ def build_body():
     for s in (1, -1):
         y = s * (W + .0004)
         for x, z0, z1 in ((.548, -.125, .425), (-.512, -.125, .405)):                             # cowl to tub, tub to rear quarter
-            b.box(x - .0022, x + .0022, min(y, y - s * .002), max(y, y + s * .0010), z0, z1, GAP, 0)
             for k in range(6):
                 b.bolt((x - .022, y, z0 + .05 + (z1 - z0 - .10) * k / 5), (0, s, 0), PAINT, .0050, .0030)
         for x0, x1, z in ((-1.64, -1.55, .395), (.565, .60, -.10)):            # folded bead along the sill
             b.tube([(x0, y, z), (x1, y, z)], .0065, PAINT, 8)
-        for x in (.505, .505):
+        for x in (.505,):
             for z in (.18, .36):                                                                   # hinges for the doors that are not fitted
                 b.box(x - .030, x + .010, min(y, y + s * .007), max(y, y + s * .007), z - .021, z + .021, PAINT, .003)
                 b.tube([(x - .034, y + s * .008, z - .027), (x - .034, y + s * .008, z + .027)], .0085, PAINT, 12)
@@ -695,7 +747,13 @@ def build_body():
     def flank(t, z):
         return (.595 + .995 * t, .602 - .125 * t, z)
     for s in (1, -1):
-        b.skin([[(p[0], s * p[1], p[2]) for p in (flank(t / 10, -.05 + (.402 - .062 * t / 10) * k / 4) for k in range(5))] for t in range(11)], PAINT, solid=.006)
+        rows_ = []
+        for t in range(21):                                                                        # behind the fender it ends above the open wheel well
+            x, hi = .595 + .995 * t / 20, .352 - .062 * t / 20
+            under = next((p[1] + (q[1] - p[1]) * (x - p[0]) / (q[0] - p[0]) for p, q in zip(FRONT, FRONT[1:]) if p[0] <= x < q[0]), -.13) - .07
+            lo = max(-.05, min(under, .24))
+            rows_.append([(p[0], s * p[1], p[2]) for p in (flank(t / 20, lo + (hi - lo) * k / 3) for k in range(4))])
+        b.skin(rows_, PAINT, solid=.006)
         # rubber latch, bonnet hinge, rest bumper
         lx = 1.36
         yy = .605 - .125 * (lx - .592)
@@ -747,34 +805,49 @@ def build_body():
         """section (y, dz) along a side view path; dz points away from the wheel"""
         q = [Vector((x, z)) for x, z in path]
         rows_ = []
+        turn = 1 if q[-1].x > q[0].x else -1                                                     # one side for the whole line, or the steep ends fold inwards
         for i, p in enumerate(q):
             d = (q[min(i + 1, len(q) - 1)] - q[max(i - 1, 0)]).normalized()
-            n = Vector((-d.y, d.x))
-            if n.y < -.5:
-                n = -n
+            n = Vector((-d.y, d.x)) * turn
             rows_.append([(p.x + n.x * dz, y, p.y + n.y * dz) for y, dz in sect])
         for s in ((1, -1) if mirror else (1,)):
             b.skin([[(p[0], s * p[1], p[2]) for p in r] for r in rows_], look, sharp=45, **k)
 
-    front = [(.625, -.13), (.70, .02), (.80, .17), (.90, .265), (1.0, .318), (1.10, .345), (1.25, .352), (1.40, .348), (1.52, .335), (1.62, .305), (1.695, .255), (1.735, .19), (1.75, .12)]
-    front = [tuple(p) for p in _spline(front, 4)]
+    front = FRONT
     crown = [(.46, .006), (.52, .006), (.528, .0095), (.540, .0105), (.552, .0095), (.560, .006), (.66, .005), (.76, .002), (.800, -.001), (.822, -.0055), (.836, -.0125), (.844, -.022), (.847, -.033), (.848, -.046)]      # a pressed bead, a rolled edge
     sweep(front, crown, PAINT, solid=.005)
     apron = [p for p in front if p[0] > .95]
-    b.plate([(.95, .02), (1.60, .02), (1.70, .09)] + apron[::-1], "xz", .462, .470, PAINT, .002, mirror=True, grid=.14, seg=1)
+    b.plate([(.95, .215), (1.62, .215), (1.70, .20)] + [p for p in apron[::-1] if p[1] > .222], "xz", .462, .470, BLACK.with_(dust=.8), .002, mirror=True, grid=.14, seg=1)
     flare = [(.838, -.006), (.862, -.004), (.900, -.010), (.924, -.020), (.934, -.034), (.935, -.056), (.926, -.058)]
     sweep(front, flare, PLASTIC, solid=.005)
-    rear = [(-AX + .555 * math.cos(a) * (1.0 if math.cos(a) > 0 else .96), -.185 + .53 * math.sin(a) ** .82) for a in (math.pi * (.03 + .94 * k / 24) for k in range(25))]
+    rear = [(-AX + .555 * math.cos(a) * (1.0 if math.cos(a) > 0 else .96), -.185 + .53 * math.sin(a) ** .82) for a in (math.pi * (.03 + .94 * k / 600) for k in range(601))]
+    rear = even(rear, 33)                                                                        # steps of the same length: at the ends the curve bunched up
     rflare = [(W - .004, .020), (W + .012, .012), (.70, .006), (.80, .002), (.88, -.004), (.92, -.014), (.934, -.030), (.935, -.054), (.926, -.056)]
     sweep(rear, rflare, PLASTIC, solid=.005)
-    for path, ys in ((front[6:-6:8], .85), (rear[3:-3:4], .664)):
+    for path, ys in ((front[4:-4:5], .85), (rear[4:-4:5], .664)):
         for x, z in path:
             for s in (1, -1):
                 c = AX if x > 0 else -AX
                 n = Vector((x - c, 0, z + .185)).normalized()
                 b.bolt((x + n.x * .004, s * ys, z + n.z * .004), n, ZINC, .0055, .004)
     # inner arch in front, step, mud flaps
-    b.box(.64, 1.60, .455, .475, -.13, .335, BLACK, 0, mirror=True, grid=.2)
+    WELL = BLACK.with_(rough=.8, dust=1.1)
+    b.box(.64, 1.60, .285, .297, -.13, .335, WELL, 0, mirror=True, grid=.2)
+    b.box(.64, 1.60, .297, .475, .205, .215, WELL, 0, mirror=True, grid=.2)
+    b.box(.64, .652, .297, .60, -.13, .215, WELL, 0, mirror=True, grid=.2)
+    liner = even([(-AX + .465 * math.cos(a), max(-.175 + .450 * math.sin(a), -.13)) for a in (math.pi * k / 60 for k in range(61))], 17)
+    for s in (1, -1):
+        b.skin([[(x, s * y, z - .002) for y in (.427, .52, W - .023)] for x, z in liner], WELL, solid=.004, sharp=60)
+        b.box(-1.66, -.76, min(s * .426, s * .431), max(s * .426, s * .431), -.10, .275, WELL, 0, grid=.2)
+        for x, lean_ in ((AX + .135, .05), (-AX - .135, -.05)):                                    # dampers: tube, rod, rubber bellows, eyes
+            top_, foot_ = Vector((x, s * .515, .185)), Vector((x + lean_, s * .545, -.30))
+            d_ = foot_ - top_
+            b.tube([top_, top_ + d_ * .52], .024, Look("M_JeepParts", (.30, .035, .018), .45, dust=.8), 14)
+            b.tube([top_ + d_ * .50, foot_], .009, STEEL, 10)
+            b.tube([top_ + d_ * .52, top_ + d_ * .56], .027, BLACK, 14)
+            for p_ in (top_, foot_):
+                b.tube([p_ - Vector((0, .022, 0)), p_ + Vector((0, .022, 0))], .021, RUBBER, 12)
+        b.tube(bend([(AX - .25, s * .30, .02), (AX - .10, s * .44, -.02), (AX - .04, s * .56, -.20)], .08), .0055, RUBBER, 8)      # brake hose
     b.tube(bend([(.52, .60, -.16), (.52, .735, -.185), (-.62, .735, -.185), (-.62, .60, -.16)], .07), .021, BLACK, 12, mirror=True)
     for k in range(9):
         b.box(-.40 + .075 * k, -.36 + .075 * k, .705, .765, -.166, -.160, RUBBER, 0, mirror=True)
@@ -1081,6 +1154,11 @@ def _spline_closed(pts, n):
 MIRRORL = Look("M_JeepMirror", (1, 1, 1), .02, 1, 0)
 
 
+# line of the front fender in the side view, evenly divided
+FRONT = even([tuple(p) for p in _spline([(.625, -.13), (.70, .02), (.80, .17), (.90, .265), (1.0, .318), (1.10, .345), (1.25, .352), (1.40, .348), (1.52, .335), (1.62, .305), (1.695, .255), (1.735, .19), (1.75, .12)], 12)], 35)
+CLEAN = (0.109, 0.156)            # a spot of T_Jeep_Glass without dust
+
+
 def build_glass():
     """windscreen: UV runs over the pane, the material draws dust with the arcs of the wipers"""
     g = Part("Glass")
@@ -1089,6 +1167,9 @@ def build_glass():
     n = 6
     rows = [[WS0 + up * (.058 + (H - .098) * j / n) + Vector((0, y, 0)) for y in (-.556 + 1.112 * i / 10 for i in range(11))] for j in range(n + 1)]
     g.skin(rows, Look("M_JeepGlass", (1, 1, 1), .03, 0, 0), uv=lambda co, nn: ((.556 - co.y) / 1.112, ((co - WS0).dot(up) - .058) / (H - .098)))
+    for y in (DY + .08, DY - .08):                                                              # domed glasses of the two dials, looked at from the seat
+        rows = [[Vector((DX - .0045 - .0045 * (1 - q * q), y + .0745 * q * math.cos(a), DZ + .0745 * q * math.sin(a))) for a in (2 * math.pi * k / 32 for k in range(33))] for q in (.02, .4, .75, 1)]
+        g.skin(rows, Look("M_JeepGlass", (1, 1, 1), .03, 0, 0), uv=lambda co, nn: CLEAN)
     return g.finish(ao=0)
 
 

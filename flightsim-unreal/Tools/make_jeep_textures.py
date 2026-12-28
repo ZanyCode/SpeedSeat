@@ -303,7 +303,7 @@ def cloth():
     y, x = np.mgrid[0:n, 0:n].astype(np.float32)
     p = 2 * math.pi / 8
     weave = np.abs(np.sin(x * p / 2)) * (np.sin(x * p / 4 * 2) * np.sin(y * p / 2) > 0) + np.abs(np.sin(y * p / 2)) * (np.sin(x * p / 4 * 2) * np.sin(y * p / 2) <= 0)
-    normal(gaussian_filter(weave, .7, mode="wrap") * .55 + 0.10 * noise(n, 1.2, 32) + .5 * noise(n, 22, 33), 0.9, "T_Jeep_Fabric_N")
+    normal(gaussian_filter(weave, .7, mode="wrap") * .55 + 0.10 * noise(n, 1.2, 32) + .10 * noise(n, 22, 33), 1.2, "T_Jeep_Fabric_N")
     cell = gaussian_filter(np.random.default_rng(5).standard_normal((n, n)).astype(np.float32), 2.2, mode="wrap")
     normal(np.clip(np.abs(cell) / cell.std(), 0, .9) * .55 + .08 * noise(n, 1, 41), 0.8, "T_Jeep_Plastic_N")
     # skin: fine crossing lines and pores
