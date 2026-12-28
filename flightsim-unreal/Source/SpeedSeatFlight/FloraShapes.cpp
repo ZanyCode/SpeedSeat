@@ -404,18 +404,18 @@ TArray<FloraShapes::FTop> FloraShapes::Plant(FMeshDescription& Out, int32 Kind, 
 		break;
 	case Tussock:      // knee-high dry grass of the savanna: arching blades, stalks with feathery seed heads above them
 		P.Bend = 0.5f;
-		for (int32 i = 0; i < (bNear ? 44 : 13); ++i)
+		for (int32 i = 0; i < (bNear ? 48 : 20); ++i)
 		{
 			FPen::FLeaf L;
-			L.Yaw = i * 2.4f + Rnd(-0.4f, 0.4f); L.Rise = Rnd(0.85f, 1.5f); L.Droop = Rnd(0.6f, 2.1f); L.Len = Rnd(34, 74); L.Width = bNear ? Rnd(0.7f, 1.1f) : 3.0f; L.Wide = 0.5f; L.Blunt = 0.5f;
+			L.Yaw = i * 2.4f + Rnd(-0.4f, 0.4f); L.Rise = Rnd(0.85f, 1.5f); L.Droop = Rnd(0.6f, 2.1f); L.Len = Rnd(34, 74); L.Width = bNear ? Rnd(0.8f, 1.3f) : 2.6f; L.Wide = 0.5f; L.Blunt = 0.5f;
 			L.Segs = bNear ? 6 : 3; L.bMid = false; L.Fold = 0.3f;
-			L.Root = FLinearColor(0.13f, 0.105f, 0.045f); L.Tip = i % 5 ? Straw * Rnd(0.75f, 1.1f) : FLinearColor(0.19f, 0.20f, 0.08f);
+			L.Root = FLinearColor(0.27f, 0.215f, 0.105f); L.Tip = i % 5 ? Straw * Rnd(1.0f, 1.4f) : FLinearColor(0.27f, 0.27f, 0.12f);
 			P.Leaf(V3(Rnd(-6, 6), Rnd(-6, 6), 0), L);
 		}
 		for (int32 i = 0; i < (bNear ? 9 : 5); ++i)
 		{
 			const float Yaw = i * 2.2f + Rnd(-0.4f, 0.4f), H = Rnd(62, 104);
-			const V3 T = Stem(V3(Rnd(-5, 5), Rnd(-5, 5), 0), Yaw, H, Rnd(10, 34), bNear ? 0.22f : 0.4f, Straw * 0.8f);
+			const V3 T = Stem(V3(Rnd(-5, 5), Rnd(-5, 5), 0), Yaw, H, Rnd(10, 34), bNear ? 0.22f : 0.34f, Straw * 1.3f);
 			const int32 N = bNear ? 12 : 3;
 			for (int32 k = 0; k < N; ++k)
 			{

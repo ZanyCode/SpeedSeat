@@ -53,7 +53,7 @@ namespace
 		{ 0.40f, 1300.f, 0.05f, 1.9f, 0.7f, 1.15f, 90.f },    // SeaOats
 		{ 0.75f, 1200.f, 0.03f, 2.2f, 0.75f, 1.2f, 250.f },   // Cattail: fresh water only, never at the sea
 		{ 0.45f, 900.f, 0.06f, 1.6f, 0.8f, 1.2f, -12.f },     // SpiderLily
-		{ 0.62f, 1400.f, 0.10f, 2.2f, 0.45f, 1.2f, 60.f },    // Tussock
+		{ 0.70f, 1400.f, 0.10f, 2.2f, 0.6f, 1.25f, 60.f },    // Tussock
 	};
 
 	int32 Preset()

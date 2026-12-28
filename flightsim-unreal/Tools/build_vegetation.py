@@ -368,6 +368,8 @@ class Tree:
             if not is_trunk or len(chain) > 4:
                 rad[-1] *= 0.3                           # a branch ends in a point, not sawn off
             pts, sh, soil = [self.P[c] for c in chain], shape if is_trunk else None, None
+            if frm is not None and self.par[frm] >= 0 and segs > 8:      # near model: the branch leaves along the one that carries it and bends away, no square joint
+                pts, rad, cols = [pts[0].lerp(self.P[self.par[frm]], 0.55), pts[0].lerp(pts[1], 0.12), *pts[1:]], [rad[0], rad[0], *rad[1:]], [cols[0], *cols]
             if is_trunk and deep:
                 pts, rad, cols = [pts[0] - Vector((0, 0, deep)), *pts], [rad[0] * 1.2, *rad], [cols[0], *cols]
                 soil = [1.0, 0.5] + [0.0] * (len(pts) - 2)
@@ -1248,10 +1250,10 @@ def gc_creeper(seed):
     b = Builder()
     for r in range(6):
         a, p = r * 1.047 + rnd.uniform(-0.4, 0.4), Vector((rnd.gauss(0, 0.12), rnd.gauss(0, 0.12), 0.03))
-        for k in range(rnd.randint(2, 4)):
-            size = rnd.uniform(0.30, 0.46) * (1.1 - 0.14 * k)
-            M = Matrix.Translation(p + Vector((0, 0, 0.012 * r))) @ Matrix.Rotation(a - math.pi / 2 + rnd.uniform(-0.4, 0.4), 4, "Z") @ Matrix.Rotation(rnd.uniform(0.05, 0.35), 4, "X") @ Matrix.Rotation(rnd.gauss(0, 0.22), 4, "Y")
-            b.card("HeartS", f"s{rnd.randrange(4)}", M, size, lambda q, cn: ((Vector((0, 0, 1)) + cn * (0.5 if cn.z > 0 else -0.5)).normalized(), 0.62 + 0.9 * max(0.0, q.z)), 5, 0.0, rnd.random(), 0.25, fold=0.35)
+        for k in range(rnd.randint(4, 6)):
+            size = rnd.uniform(0.17, 0.29) * (1.1 - 0.09 * k)
+            M = Matrix.Translation(p + Vector((0, 0, 0.012 * r))) @ Matrix.Rotation(a - math.pi / 2 + rnd.uniform(-0.4, 0.4), 4, "Z") @ Matrix.Rotation(rnd.uniform(0.0, 0.16), 4, "X") @ Matrix.Rotation(rnd.gauss(0, 0.16), 4, "Y")
+            b.card("HeartS", f"s{rnd.randrange(4)}", M, size, lambda q, cn: ((Vector((0, 0, 1)) + cn * (0.5 if cn.z > 0 else -0.5)).normalized(), 0.30 + 1.2 * max(0.0, q.z)), 4, 0.0, 0.35 * rnd.random(), 0.12, fold=0.0)
             a += rnd.uniform(-0.6, 0.6)
             p += Vector((math.cos(a), math.sin(a), 0)) * size * 0.8
     return b
