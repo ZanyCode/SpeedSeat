@@ -3151,20 +3151,22 @@ float3 sum = 0.0; float ds = s1 / 18.0;
 for (int i = 0; i < 18; ++i)
 {
     float3 p = E + D * (i + 0.5) * ds;
-    float t = saturate((x0 - p.x) / len), rad = length(p.yz), Rf = 24.0 * pow(1.0 - t, 0.30) + 4.0;
-    float q = rad / Rf, fade = pow(1.0 - t, 1.8);
+    float t = saturate((x0 - p.x) / len), rad = length(p.yz), Rf = 25.0 * pow(1.0 - t, 0.72) + 1.5;
+    float an = atan2(p.z, p.y), xm = p.x + T * 420.0;                                             // eddies that run aft and grow on the way
+    rad *= 1.0 + smoothstep(0.02, 0.5, t) * (0.16 * sin(xm * 0.085 + an * 2.0) + 0.12 * sin(xm * 0.171 - an * 3.0 + 1.7) + 0.09 * sin(xm * 0.343 + an * 5.0));
+    float q = rad / Rf, fade = pow(1.0 - t, 1.35);
     float body = pow(saturate(1.0 - q * q), 1.5) * fade;
-    float skin = smoothstep(0.55, 0.85, q) * smoothstep(1.0, 0.88, q) * fade;                      // thin sheath
+    float skin = smoothstep(0.45, 0.78, q) * smoothstep(1.0, 0.62, q) * fade;                      // thin sheath
     float deep = smoothstep(0.17, 0.0, t);                                                            // still inside the nozzle
-    float core = exp(-q * q * lerp(18.0, 5.0, deep)) * (pow(1.0 - t, 3.0) + 2.2 * deep);
+    float core = exp(-q * q * lerp(18.0, 5.0, deep)) * (pow(1.0 - t, 3.0) + 4.5 * deep);
     float k = max(-4.0 - p.x, 0.0) / 78.0, c = k + 0.07 * k * k, n = floor(c), f = c - n;           // cells get shorter and weaker
-    float amp = step(n, 5.5) * pow(0.74, n), s = 0.52 - 0.050 * n;
-    f = saturate(f + 0.02 * sin(T * 9.0));
+    float amp = n < 0.5 ? 1.0 : n < 1.5 ? 0.62 : n < 2.5 ? 0.46 : n < 3.5 ? 0.17 : 0.0, s = 0.52 - 0.050 * n;
+    f = saturate(f + 0.03 * sin(T * 9.0 + n * 2.3));
     float rh = 1.0 - pow(abs(f - 0.55) / 0.50, 1.3) - pow(q / s, 1.3);                       // cells that touch each other
     float dia = smoothstep(0.0, 0.75, rh) * step(0.001, k) * amp;
     float3 cb = lerp(float3(0.20, 0.26, 1.0), float3(1.0, 0.36, 0.08), smoothstep(0.08, 0.42, t));
-    float3 cd = lerp(float3(0.80, 0.78, 1.0), float3(1.0, 0.66, 0.32), smoothstep(0.05, 0.40, t));
-    sum += cb * (body * 0.50 + skin * 0.85) + cd * (core * 2.0 + dia * 2.1);
+    float3 cd = lerp(float3(0.80, 0.78, 1.0), float3(1.0, 0.58, 0.30), smoothstep(0.08, 0.45, t));
+    sum += cb * (body * 0.75 + skin * 0.55) + cd * (core * 2.6 + dia * 1.7);
 }
 sum *= ds / 30.0 * lerp(0.30, 1.0, smoothstep(0.05, 0.6, sqrt(qa)));      // along the axis one looks into the nozzle, not at a ball
 sum = sum / (1.0 + 0.22 * sum) * fl * P * P;
@@ -3237,7 +3239,7 @@ def ef_livery_material(path, colour, normal, orm, detail, version=1):
     c, n, o = sample(m, colour, None, -900, 0), sample(m, normal, None, -900, 200, normal=True), sample(m, orm, None, -900, 600, linear=True)
     on = hlsl(m, "return (UV.y < 0.7129 || (UV.y < 0.8505 && UV.x < 0.8215) || UV.x < 0.5185) ? 1.0 : 0.0;", {"UV": uv}, "FLOAT1", x=-900, y=850)
     v = expr(m, unreal.MaterialExpressionVertexColor, -900, -150)                     # alpha = open sky, baked
-    base = hlsl(m, "return C * V.rgb * (1.0 - 0.45 * saturate(D.b - 0.60) * On);", {"C": (c, "RGB"), "V": v, "D": (d, "RGB"), "On": on}, y=0)
+    base = hlsl(m, "return C * V.rgb * (1.0 - 0.20 * saturate(D.b - 0.60) * On);", {"C": (c, "RGB"), "V": v, "D": (d, "RGB"), "On": on}, y=0)
     out(m, base, P.MP_BASE_COLOR)
     # the afterburner lights the leaves of the nozzles and the tail beside them; custom primitive data 0 = its power, set for the airframe only
     q = expr(m, unreal.MaterialExpressionTransformPosition, -900, 1900)
@@ -3260,7 +3262,7 @@ return B * float3(1.0, 0.40, 0.13) * (P * (5.5 * exp(-r / 27.0) + 0.45 * exp(-r 
     return m
 
 
-def ef_mirror_material(path, picture, version=1):
+def ef_mirror_material(path, picture, pano, version=1):
     """Mirror of the jet: picture of seat, pilot and fin (make_eurofighter_mirrors.py) before a horizon that lies where the
     glass really reflects it, so it tilts with the aircraft; no second picture of the scene."""
     m = new_material(path)
@@ -3274,26 +3276,11 @@ float3 up = normalize(U - n * dot(U, n)), ri = cross(up, -n);      // place on t
 float3 at = ri * (0.5 - UV.x) * 0.115 + up * (0.5 - frac(UV.y * 2.0)) * 0.049;
 float3 d = normalize(r0 + (at * (1.0 / 0.27 - 1.0) / 0.724 + up * 0.08) * k);      // WIDE, UP and distance of make_eurofighter_mirrors.py: the glass is convex
 float h = d.z;
-float3 sky = lerp(float3(0.60, 0.72, 0.82), float3(0.13, 0.30, 0.62), saturate(h * 9.0));
-float3 sea = lerp(float3(0.16, 0.30, 0.37), float3(0.02, 0.11, 0.17), saturate(-h * 14.0));
 float az = atan2(d.y, d.x);
-float cl = sin(az * 11.0) + 0.6 * sin(az * 23.0 + 1.3) + 0.35 * sin(az * 57.0 + 0.4);
-sky = lerp(sky, float3(0.86, 0.88, 0.90), 0.8 * smoothstep(0.0, 0.012, h - 0.012) * smoothstep(0.0, 0.03, 0.045 + 0.030 * cl - h));
-float hill = 0.012 + 0.034 * saturate(sin(az * 3.0 + 0.6)) + 0.010 * saturate(sin(az * 9.0)) + 0.004 * sin(az * 31.0) + 0.0016 * sin(az * 83.0) + 0.0009 * sin(az * 211.0);      // the island's ridge
-float2 tq = float2(az * 240.0, h * 620.0 / (0.35 + saturate(-h * 6.0))); float2 ti = floor(tq), tf = frac(tq);
-float tree = frac(sin(dot(ti, float2(12.9898, 78.233))) * 43758.5453), blob = tree * smoothstep(0.6, 0.15, length(tf - 0.5));
-float slope = 0.5 + 0.5 * sin(az * 47.0 + h * 160.0) * sin(az * 19.0 - h * 60.0);
-float3 land = lerp(float3(0.055, 0.105, 0.040), float3(0.20, 0.21, 0.11), slope * 0.6) * (0.65 + 0.9 * blob);
-land = lerp(land, float3(0.30, 0.42, 0.50), 0.08 + 0.22 * saturate(h * 25.0));
-float shore = -0.030 - 0.010 * sin(az * 7.0) - 0.004 * sin(az * 29.0);
-sea = lerp(sea, float3(0.02, 0.36, 0.40), smoothstep(-0.10, -0.03, h) * smoothstep(0.010, 0.025, hill)) * (0.94 + 0.12 * frac(sin(floor(h * 900.0) * 91.7 + floor(az * 90.0) * 13.1) * 437.5));
-float3 far_ = lerp(sea, sky, smoothstep(-0.002, 0.002, h));
-float on_ = smoothstep(0.012, 0.018, hill);
-far_ = lerp(far_, float3(0.72, 0.66, 0.50), on_ * smoothstep(shore - 0.006, shore - 0.003, h) * smoothstep(0.002, -0.002, h - hill));
-far_ = lerp(far_, land, on_ * smoothstep(shore - 0.0005, shore + 0.0005, h) * smoothstep(0.0004, -0.0004, h - hill));
+float3 far_ = Texture2DSampleLevel(Pano, PanoSampler, float2(frac(az / 6.2831853 + 1.0), saturate(0.5 - asin(h) / 0.6981317)), 0.0).rgb;      // Tools/make_eurofighter_pano.py: 360 x 40 degrees
 return lerp(far_, C, A) * 0.72;""")
     ins = []
-    for n in ("R", "C", "A", "N", "U", "UV"):
+    for n in ("R", "C", "A", "N", "U", "UV", "Pano"):
         ci = unreal.CustomInput()
         ci.set_editor_property("input_name", n)
         ins.append(ci)
@@ -3301,6 +3288,7 @@ return lerp(far_, C, A) * 0.72;""")
     MEL.connect_material_expressions(expr(m, unreal.MaterialExpressionReflectionVectorWS, -900, 250), "", c, "R")
     MEL.connect_material_expressions(s, "RGB", c, "C")
     MEL.connect_material_expressions(s, "A", c, "A")
+    MEL.connect_material_expressions(tex_object(m, pano, -900, 650, linear=False), "", c, "Pano")
     MEL.connect_material_expressions(expr(m, unreal.MaterialExpressionVertexNormalWS, -900, 350), "", c, "N")
     up = expr(m, unreal.MaterialExpressionTransform, -900, 450)
     up.set_editor_property("transform_source_type", unreal.MaterialVectorCoordTransformSource.TRANSFORMSOURCE_LOCAL)
@@ -3372,12 +3360,13 @@ float3 r = 2.0 * dot(v, n) * n - v; float az = atan2(r.y, r.x);
 float3 s = lerp(float3(0.66, 0.78, 0.88), float3(0.15, 0.32, 0.64), saturate(r.z * 1.5));
 float cl = sin(az * 3.0 + 0.7) + 0.6 * sin(az * 7.0 + r.z * 9.0) + 0.4 * sin(az * 17.0 - r.z * 14.0);
 s = lerp(s, float3(0.95, 0.96, 0.97), 0.75 * smoothstep(0.35, 0.85, cl) * smoothstep(0.04, 0.12, r.z) * smoothstep(0.55, 0.30, r.z));      // clouds in the glass
-return lerp(float3(0.09, 0.14, 0.14), s, smoothstep(-0.04, 0.03, r.z)) * F * 1.15;""",
+float gl = smoothstep(0.42, 0.55, r.z) * smoothstep(0.86, 0.70, r.z) * (0.75 + 0.25 * sin(az * 5.0));      // the bright sky as a long streak on the shoulder of the glass
+return lerp(float3(0.09, 0.14, 0.14), s, smoothstep(-0.04, 0.03, r.z)) * F * 1.15 + float3(0.80, 0.90, 1.0) * gl * 0.34;""",
                    {"V": expr(m, unreal.MaterialExpressionCameraVectorWS, -900, 600), "N": expr(m, unreal.MaterialExpressionVertexNormalWS, -900, 700)}, y=600)
         out(m, op(m, unreal.MaterialExpressionMultiply, sky, day_factor(m, -500, 800, 0.02), -200, 600), unreal.MaterialProperty.MP_EMISSIVE_COLOR)
         out(m, const(m, 0.04, 0, 200), unreal.MaterialProperty.MP_ROUGHNESS)
         out(m, const(m, 0.7, 0, 300), unreal.MaterialProperty.MP_SPECULAR)
-        out(m, lerp(m, const(m, 0.36, -500, 250), const(m, 0.85, -500, 310), f, -250, 280), unreal.MaterialProperty.MP_OPACITY)
+        out(m, lerp(m, const(m, 0.44, -500, 250), const(m, 0.85, -500, 310), f, -250, 280), unreal.MaterialProperty.MP_OPACITY)
     finish(m)
     return m
 
@@ -3392,7 +3381,7 @@ EUROFIGHTER_LODS = {   # share of the triangles and screen size of LOD 1, 2, ...
 }
 
 
-EUROFIGHTER_TEX = ("T_Ef_Map", "T_Ef_MfdL", "T_Ef_MfdC", "T_Ef_MfdR", "T_Ef_Mirror", "T_Ef_Cockpit", "T_Ef_Cockpit_N", "T_Ef_Cockpit_ORM", "T_Eurofighter_Livery", "T_Eurofighter_Livery_N", "T_Eurofighter_Livery_ORM", "T_Ef_Detail")
+EUROFIGHTER_TEX = ("T_Ef_Map", "T_Ef_Pano", "T_Ef_MfdL", "T_Ef_MfdC", "T_Ef_MfdR", "T_Ef_Mirror", "T_Ef_Cockpit", "T_Ef_Cockpit_N", "T_Ef_Cockpit_ORM", "T_Eurofighter_Livery", "T_Eurofighter_Livery_N", "T_Eurofighter_Livery_ORM", "T_Ef_Detail")
 
 
 def import_eurofighter(mats):
@@ -3411,9 +3400,9 @@ def import_eurofighter(mats):
     surf = lambda n, t, **k: cessna_surface(f"{mats}/{n}", pic(t), pic(t + "_N", normal=True), pic(t + "_ORM", srgb=False), **k)      # noqa: E731
     by_slot = {
         "M_EfLivery": ef_livery_material(f"{mats}/M_EfLivery", pic("T_Eurofighter_Livery"), pic("T_Eurofighter_Livery_N", normal=True), pic("T_Eurofighter_Livery_ORM", srgb=False),
-                                         pic("T_Ef_Detail", srgb=False), version=5),
+                                         pic("T_Ef_Detail", srgb=False), version=6),
         "M_EfCockpit": surf("M_EfCockpit", "T_Ef_Cockpit", spec=0.4, gain=1.35, glow=2.5),
-        "M_EfGlass": ef_canopy_material(f"{mats}/M_EfGlass", version=4), "M_EfCanopyIn": ef_canopy_material(f"{mats}/M_EfCanopyIn", inside=True, version=5),
+        "M_EfGlass": ef_canopy_material(f"{mats}/M_EfGlass", version=5), "M_EfCanopyIn": ef_canopy_material(f"{mats}/M_EfCanopyIn", inside=True, version=5),
         "M_EfHudGlass": hud_glass_material(f"{mats}/M_EfHudGlass", version=2),
         "M_EfForm": emissive_material(f"{mats}/M_EfForm", (0.62, 0.70, 0.30), 0.25, True),
         "M_EfNavRed": emissive_material(f"{mats}/M_EfNavRed", (1.0, 0.05, 0.03), 0.6, True),
@@ -3421,8 +3410,8 @@ def import_eurofighter(mats):
         "M_EfNavWhite": emissive_material(f"{mats}/M_EfNavWhite", (1.0, 1.0, 0.95), 1.2, True),
         "M_EfMfdL": screen_material(f"{mats}/M_EfMfdL", pic("T_Ef_MfdL"), version=3), "M_EfMfdC": screen_material(f"{mats}/M_EfMfdC", pic("T_Ef_MfdC"), version=3),
         "M_EfMfdR": screen_material(f"{mats}/M_EfMfdR", pic("T_Ef_MfdR"), version=3),
-        "M_EfGlow": nozzle_glow_material(f"{mats}/M_EfGlow", version=4), "M_EfFlame": flame_material(f"{mats}/M_EfFlame", version=15), "M_EfHaze": ef_haze_material(f"{mats}/M_EfHaze", version=2),
-        "M_EfMirror": ef_mirror_material(f"{mats}/M_EfMirror", pic("T_Ef_Mirror"), version=7),
+        "M_EfGlow": nozzle_glow_material(f"{mats}/M_EfGlow", version=4), "M_EfFlame": flame_material(f"{mats}/M_EfFlame", version=16), "M_EfHaze": ef_haze_material(f"{mats}/M_EfHaze", version=2),
+        "M_EfMirror": ef_mirror_material(f"{mats}/M_EfMirror", pic("T_Ef_Mirror"), pic("T_Ef_Pano"), version=8),
     }
     sme = unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem)
     n, held = 0, []
