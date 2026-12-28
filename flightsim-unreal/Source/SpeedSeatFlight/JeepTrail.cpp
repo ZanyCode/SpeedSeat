@@ -13,7 +13,7 @@
 
 namespace
 {
-	constexpr int32 NumPuffs = 320;
+	constexpr int32 NumPuffs = 440;
 	constexpr int32 NumPrints = 180;          // points of each of the two prints
 	constexpr float PrintStep = 38.f;         // cm between them
 	constexpr float PrintHalf = 14.5f;        // half width, cm
@@ -116,7 +116,7 @@ void UJeepRig::WriteShade(const FJeepModel& M)
 		Pos.Add(Mid + (Along * C.X + Across * C.Y) * 100.0 + Up);
 		Uv.Add(C);
 		Heading.Add(Ahead);
-		Col.Add(FLinearColor(bPaint ? 1.f : 0.f, 1.f, 1.f, Strength));
+		Col.Add(FLinearColor(bPaint ? 1.f : 0.f, bLow ? 1.f : 0.15f, 1.f, Strength));      // with a real shadow only the contact of the tyres
 	}
 	ShadeMesh->UpdateMeshSection_LinearColor(0, Pos, Nrm, Uv, Heading, TArray<FVector2D>(), TArray<FVector2D>(), Col, TArray<FProcMeshTangent>(), false);
 }
@@ -178,15 +178,19 @@ void UJeepRig::UpdateTrail(float Dt, const FJeepModel& M)
 		const float Out = W % 2 ? 1.f : -1.f;
 		const FVector Side = T.GetUnitAxis(EAxis::Y) * Out;
 		const FVector Drift = Vel * Rnd.FRandRange(0.10f, 0.30f) + Side * Rnd.FRandRange(10.f, 70.f) + FVector(Rnd.FRandRange(-30.f, 30.f), Rnd.FRandRange(-30.f, 30.f), Rnd.FRandRange(50.f, 130.f) * (0.4f + 0.6f * Power));
-		const FLinearColor Tint = bEarth ? FLinearColor(0.60f, 0.285f, 0.160f) : FLinearColor(0.46f, 0.39f, 0.27f);
+		const FLinearColor Tint = bEarth ? FLinearColor(0.56f, 0.315f, 0.205f) : FLinearColor(0.46f, 0.39f, 0.27f);
 		const float Shade = Rnd.FRandRange(0.88f, 1.08f);
 		// begins where the tyre leaves the ground, small and dense, and grows on the way: no veil over the tail of the car
-		Puff(Foot - Vel.GetSafeNormal() * Rnd.FRandRange(6.f, 34.f) + FVector(0, 0, 4), Drift * FVector(0.8, 0.8, 1.0), Tint * Shade, (15.f + 17.f * Power) * Rnd.FRandRange(0.7f, 1.4f), Rnd.FRandRange(2.2f, 4.6f), (bEarth ? 0.66f : 0.20f) * Rnd.FRandRange(0.6f, 1.1f) * Power * (W < 2 ? 0.45f : 1.f), false);
+		Puff(Foot - Vel.GetSafeNormal() * Rnd.FRandRange(6.f, 34.f) + FVector(0, 0, 4), Drift * FVector(0.8, 0.8, 1.0), Tint * Shade, (17.f + 20.f * Power) * Rnd.FRandRange(0.8f, 1.35f), Rnd.FRandRange(2.8f, 5.2f), (bEarth ? 0.84f : 0.20f) * Rnd.FRandRange(0.6f, 1.1f) * Power * (W < 2 ? 0.45f : 1.f), false);
+		// what the tyre tears off: short, thick, right at its foot
+		if (bEarth) Puff(Foot - Vel.GetSafeNormal() * Rnd.FRandRange(10.f, 30.f) + FVector(0, 0, 6), Drift * FVector(1.3, 1.3, 0.9), Tint * Shade * 0.86f, (9.f + 9.f * Power) * Rnd.FRandRange(0.8f, 1.3f), Rnd.FRandRange(0.5f, 0.95f), 0.95f * Power * (W < 2 ? 0.5f : 1.f), false);
 		for (int32 K = 0; bEarth && K < (W < 2 ? 1 : 2); ++K)
 		{
+			if (Rnd.FRand() < 0.16f * Power)      // a clod, bigger and darker than the grit
+				Puff(Foot + FVector(0, 0, 10), Vel * Rnd.FRandRange(0.30f, 0.60f) + Side * Rnd.FRandRange(-10.f, 90.f) + FVector(0, 0, Rnd.FRandRange(220.f, 380.f)), FLinearColor(0.21f, 0.115f, 0.070f), 30.f, Rnd.FRandRange(0.55f, 0.80f), 1.f, true);
 			if (Rnd.FRand() > 0.55f * Power + Slip * 0.5f) continue;
 			const FVector Throw = Vel * Rnd.FRandRange(0.40f, 0.80f) + Side * Rnd.FRandRange(-20.f, 110.f) + FVector(0, 0, Rnd.FRandRange(160.f, 340.f));
-			Puff(Foot + FVector(0, 0, 8), Throw, FLinearColor(0.30f, 0.17f, 0.095f), 17.f, Rnd.FRandRange(0.45f, 0.75f), 1.f, true);
+			Puff(Foot + FVector(0, 0, 8), Throw, FLinearColor(0.27f, 0.175f, 0.115f), 17.f, Rnd.FRandRange(0.45f, 0.75f), 1.f, true);
 		}
 	}
 
@@ -197,7 +201,7 @@ void UJeepRig::UpdateTrail(float Dt, const FJeepModel& M)
 	TArray<FVector> Pos, Nrm;
 	TArray<FVector2D> Uv;
 	TArray<FLinearColor> Col;
-	Pos.Reserve(NumPuffs * 4); Uv.Reserve(NumPuffs * 4); Col.Reserve(NumPuffs * 4);
+	Pos.Reserve(NumPuffs * 4); Nrm.Reserve(NumPuffs * 4); Uv.Reserve(NumPuffs * 4); Col.Reserve(NumPuffs * 4);
 	bool bAny = false;
 	for (FPuff& P : Puffs)
 	{
@@ -205,7 +209,7 @@ void UJeepRig::UpdateTrail(float Dt, const FJeepModel& M)
 		if (P.Age >= P.Life)
 		{
 			P.Life = 0.f;
-			for (int32 K = 0; K < 4; ++K) { Pos.Add(LastAt); Uv.Add(FVector2D::ZeroVector); Col.Add(FLinearColor(0, 0, 0, 0)); }
+			for (int32 K = 0; K < 4; ++K) { Pos.Add(LastAt); Nrm.Add(FVector::UpVector); Uv.Add(FVector2D::ZeroVector); Col.Add(FLinearColor(0, 0, 0, 0)); }
 			continue;
 		}
 		bAny = true;
@@ -226,6 +230,9 @@ void UJeepRig::UpdateTrail(float Dt, const FJeepModel& M)
 		const FVector At = P.Pos + FVector(0, 0, bGrit ? 0.f : Size * 0.35f);
 		const FVector2D C(P.Cell % 2 * 0.5f, P.Cell / 2 * 0.5f);
 		Pos.Append({ At - Ax - Ay, At + Ax - Ay, At + Ax + Ay, At - Ax + Ay });
+		// normals of a ball, for the side in the sun
+		const FVector Bulge = -R.GetUnitAxis(EAxis::X) * Size * 0.7f;
+		for (const FVector& Q : { Bulge - Ax - Ay, Bulge + Ax - Ay, Bulge + Ax + Ay, Bulge - Ax + Ay }) Nrm.Add(Q.GetSafeNormal());
 		Uv.Append({ C + FVector2D(0.004, 0.496), C + FVector2D(0.496, 0.496), C + FVector2D(0.496, 0.004), C + FVector2D(0.004, 0.004) });
 		const FLinearColor Tinted(P.Tint.R, P.Tint.G, P.Tint.B, A);
 		Col.Append({ Tinted, Tinted, Tinted, Tinted });

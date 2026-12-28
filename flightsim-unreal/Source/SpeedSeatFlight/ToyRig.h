@@ -55,6 +55,7 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UProceduralMeshComponent> Card;
 	UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> CardLook;
 	FIntPoint CardAt = FIntPoint(MAX_int32, MAX_int32);
+	bool bCardHigh = false;
 	/** The spot where it is parked, at the size a 30 cm plane needs: earth of its own with crumbs, short blades, clover and twigs, laid once
 	 *  where it stands and left there. Few and wide blades without shadow on Niedrig. */
 	void LayGround(const FVector& At, const TFunctionRef<FGroundSample(const FVector& Ue)>& Below);

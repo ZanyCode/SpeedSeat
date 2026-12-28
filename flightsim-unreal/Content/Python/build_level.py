@@ -3493,14 +3493,18 @@ def prop_disc_material(path, version=1):
 prop_disc_material = cached_material(prop_disc_material)
 
 
-def modelplane_skin(path, picture, normal):
-    """painted foam: picture with its roughness in the alpha channel x baked occlusion"""
+def modelplane_skin(path, picture, normal, bead, bead_n):
+    """painted foam: picture with its roughness in the alpha channel x baked occlusion x beads of 2 mm, one size on every part (tile of 4.8 cm)"""
     m = new_material(path)
     s = sample(m, picture, None, -700, 0)
-    out(m, op(m, unreal.MaterialExpressionMultiply, s, expr(m, unreal.MaterialExpressionVertexColor, -700, 250), -350, 0, "RGB"), unreal.MaterialProperty.MP_BASE_COLOR)
+    uv = expr(m, unreal.MaterialExpressionTextureCoordinate, -1300, 700)
+    at = hlsl(m, "return U * 6.8817;", {"U": uv}, "FLOAT2", -1100, 700)      # 2048 pixels / 62 per cm / 4.8 cm
+    b, bn = sample(m, bead, at, -700, 750, linear=True), sample(m, bead_n, at, -700, 950, normal=True)
+    c = hlsl(m, "return S * V * lerp(B.r / .84, 1, step(.8916, U.y));", {"S": (s, "RGB"), "V": expr(m, unreal.MaterialExpressionVertexColor, -700, 250), "B": (b, "RGB"), "U": uv}, x=-350)
+    out(m, c, unreal.MaterialProperty.MP_BASE_COLOR)
     out(m, s, unreal.MaterialProperty.MP_ROUGHNESS, "A")
-    out(m, sample(m, normal, None, -700, 500, normal=True), unreal.MaterialProperty.MP_NORMAL, "RGB")
-    out(m, const(m, 0.30, -350, 350), unreal.MaterialProperty.MP_SPECULAR)
+    out(m, hlsl(m, "float k = U.y < .8916 ? 1 : 0; return normalize(float3(N.xy + B.xy * k, N.z));", {"N": (sample(m, normal, None, -700, 500, normal=True), "RGB"), "B": (bn, "RGB"), "U": uv}, x=-350, y=500), unreal.MaterialProperty.MP_NORMAL)
+    out(m, const(m, 0.22, -350, 350), unreal.MaterialProperty.MP_SPECULAR)
     # the light glows through foam a few millimetres thick
     m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_TWO_SIDED_FOLIAGE)
     out(m, hlsl(m, "return S * float3(1.0, .82, .62) * .16;", {"S": (s, "RGB")}, x=-350, y=650), unreal.MaterialProperty.MP_SUBSURFACE_COLOR)
@@ -3677,13 +3681,13 @@ def modelplane_card(path, picture):
     # the picture repeats beyond its rim: without this the ground was covered with shadows of planes that are not there
     rim = "float2 d = abs(U - .5); return T * smoothstep(.5, .485, max(d.x, d.y));"
     far, here = (hlsl(m, rim, {"T": (t, "RGB"), "U": u}, x=-560, y=250 * k) for k, (t, u) in enumerate(((far, far_uv), (here, here_uv))))
-    out(m, hlsl(m, """float high = saturate(1 - max(C.z - 9, 0) / 150), low = saturate(1 - max(C.z - 9, 0) / 9);
-// N.z = 1 on Niedrig: there the card also draws the shadow of the sun
-float sun = lerp(F.b, F.r, saturate(1 - max(C.z - 9, 0) / 130)) * .70 * smoothstep(.03, .15, S.z) * high * N.z;
+    out(m, hlsl(m, """float high = saturate(1 - max(C.z - 9, 0) / (150 * R)), low = saturate(1 - max(C.z - 9, 0) / 9);
+// N.z = 1 on Niedrig and in flight: there the card also draws the shadow of the sun
+float sun = lerp(F.b, F.r, saturate(1 - max(C.z - 9, 0) / (130 * R))) * .70 * smoothstep(.03, .15, S.z) * high * N.z;
 float keep = (1 - sun) * (1 - .30 * H.b * low * N.z) * (1 - .85 * saturate(H.g * 1.3) * low);
 float2 p = LWCToFloat(P).xy; float k = smoothstep(-.25, .35, sin(p.x * .021 + 1.3 * sin(p.y * .017)) * sin(p.y * .026 + 1.7 * sin(p.x * .013)));
 float3 g = lerp(1, lerp(X, Y, k), V.r * .85 * A);
-return g * lerp(1, keep, V.g * A);""", {"P": wp, "C": (par["Place"], "RGB"), "A": (par["Place"], "A"), "S": sun, "N": (par["Nose"], "RGB"), "F": far, "H": here, "X": grain[0], "Y": grain[1], "V": (vc, "RGB")}, x=-300, y=200),
+return g * lerp(1, keep, V.g * A);""", {"P": wp, "C": (par["Place"], "RGB"), "A": (par["Place"], "A"), "S": sun, "N": (par["Nose"], "RGB"), "R": (par["Nose"], "A"), "F": far, "H": here, "X": grain[0], "Y": grain[1], "V": (vc, "RGB")}, x=-300, y=200),
         unreal.MaterialProperty.MP_EMISSIVE_COLOR)
     out(m, hlsl(m, "float3 d = LWCToFloat(E - P); float l = length(d); return d / max(l, 1) * min(l * .006, 6);", {"P": wp, "E": expr(m, unreal.MaterialExpressionCameraPositionWS, -900, 2000)}, x=-300, y=600),
         unreal.MaterialProperty.MP_WORLD_POSITION_OFFSET)
@@ -3706,7 +3710,7 @@ def import_modelplane(mats):
     skin = pic("T_Mp_Skin"), pic("T_Mp_Skin_N", normal=True)
     by_slot = {
         "M_MpTurf": modelplane_turf(f"{mats}/M_MpTurf"), "M_MpBits": modelplane_bits(f"{mats}/M_MpBits"), "M_MpBand": modelplane_blade(f"{mats}/M_MpBand", *skin),
-        "M_MpSkin": modelplane_skin(f"{mats}/M_MpSkin", *skin), "M_MpParts": modelplane_parts(f"{mats}/M_MpParts"),
+        "M_MpSkin": modelplane_skin(f"{mats}/M_MpSkin", *skin, pic("T_Mp_Bead", srgb=False), pic("T_Mp_Bead_N", normal=True)), "M_MpParts": modelplane_parts(f"{mats}/M_MpParts"),
         "M_MpBlade": modelplane_blade(f"{mats}/M_MpBlade", pic("T_Mp_Blade"), pic("T_Mp_Blade_N", normal=True)),
         "M_MpCanopy": cessna_glass(f"{mats}/M_MpCanopy", 0.10, 0.35, 0.0), "M_MpDisc": cessna_prop_blur(f"{mats}/M_MpPropBlur", pic("T_Mp_PropBlur"), 1.5),
     }

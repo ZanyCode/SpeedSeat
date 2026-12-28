@@ -28,7 +28,7 @@ S = .955                              # the jeep and the cabin are a little smal
 MIR = Matrix.Diagonal((1, -1, 1))
 WRAP = .006                           # metres of distance a radian of missing grip counts
 # jeep (build_jeep.py)
-SW, TILT, DY, RIM_R, RIM, HOLD = Vector((.17, .32, .50)), rad(24), .32, .185, .0158, rad(56)
+SW, TILT, DY, RIM_R, RIM, HOLD = Vector((.17, .32, .50)), rad(24), .32, .185, .0158, rad(82)
 
 
 def grasp(r, rim, oblique=(16, 24, 32), shift=(-.016, -.006, .004), depth=(.0125, .0165), ring=50.0, thumb=(85, .010)):
@@ -165,7 +165,7 @@ def driver(p):
     w0 = r.joint("wrist.R")
     sh = r.at("upperarm01.L")
     U, L_ = (r.joint("lowerarm01.L") - r.joint("upperarm01.L")).length, (r.joint("wrist.L") - r.joint("lowerarm01.L")).length
-    roll = rad(-88)                                                                          # the back of the hand looks at the driver: he sees his knuckles, the fingers go over the rim and close behind it
+    roll = rad(-46)                                           # nine and three o'clock: the back of the hand looks outwards and at the driver, the fingers close behind the rim
     into = Matrix.Rotation(roll, 4, "Y") @ flat
     wr = grip + hm @ (into @ w0)
     d = wr - sh
@@ -405,15 +405,59 @@ def tuck(P, wr="R"):
             v.co = c + (v.co - w + d * s) * (1 - .30 * min(1, (.005 - s) / .006))
 
 
-MAN = [(PF.A_M, .72), (PF.C_M, .28), PF.um(muscle="max", k=.3), PF.um(k=.7), ("head-square", .4), ("chin-width-incr", .3)] + [("mouth-corner-puller", .55)]
-POLO = ("namuhekam*", {"tex": "plain", "tint": "top"})
+class Arms(RB.Person):
+    """both arms of an avatar without sleeves, cut into the meshes the game moves: right hand, left forearm, left upper arm"""
+
+    def __init__(self, name, spec, preview=False):
+        props, parts = spec["props"], spec["part"]
+        super().__init__(name, dict(spec, props=None, part={"Hand": None}), preview)
+        RIG[:] = [self.rig]
+        whole = self.obs[0][0]
+        R, W = self.bind.pop(whole.name)
+        twice = [o for o, _, _ in self.obs]                      # the body comes twice when the head is of the same avatar
+        self.spec, self.obs = spec, []
+        for pn in ("Hand", "Forearm", "UpperArm"):
+            ob = whole.copy()
+            ob.data = whole.data.copy()
+            ob.name = f"{name}_{pn}"
+            bpy.context.collection.objects.link(ob)
+            rest = R.copy()
+            bm = H.bmesh.new()
+            bm.from_mesh(ob.data)
+            bm.verts.ensure_lookup_table()
+            idx = bm.verts.layers.int.new("rest")
+            for v in bm.verts:
+                v[idx] = v.index
+            H.bmesh.ops.delete(bm, geom=[f for f in bm.faces if not parts[pn](np.mean([rest[v[idx]] for v in f.verts], 0), "body")], context="FACES")
+            keep = [v[idx] for v in bm.verts]
+            bm.to_mesh(ob.data)
+            bm.free()
+            self.bind[ob.name] = R[keep], W[keep]
+            ob["part"], ob["head"] = pn, False
+            if pn == "Hand":                                     # 40 cm from the eye: finer and rounder than the others
+                ob.modifiers.new("u", "SUBSURF").levels = 1
+                ob.modifiers["u"].uv_smooth = "PRESERVE_BOUNDARIES"
+                H.apply(ob)
+            self.obs.append((ob, "body", 8000 if pn == "Hand" else None))
+        for o in twice:
+            bpy.data.objects.remove(o, do_unlink=True)
+        for i, (V, T, F, tx, opt) in enumerate(props(self)):
+            t = {"diffuse": os.path.join(H.TEX, tx + "_d.png")}
+            if os.path.exists(os.path.join(H.TEX, tx + "_n.png")):
+                t["normalmap"] = os.path.join(H.TEX, tx + "_n.png")
+            c = opt.get("paint")
+            ob = H.mesh_object(f"{name}_prop{i}", V, T, F, H.material(f"prop_{tx}_{opt.get('rough', .8)}", t, False, opt.get("rough", .8), preview), tuple(2 * v for v in c) if c else (1, 1, 1), cols=self.cols)
+            ob["part"] = opt.get("part", "Hand")
+            self.obs.append((ob, "prop", opt.get("tris", 900)))
+
+
 CREW = {
     "driver": {"body": "Male_Adult_11", "head": "Male_Adult_12", "tone": SKIN, "pose": driver_body, "free": True, "armless": True, "bare": PF.SHORT, "dye": ("top", "low"), "cols": ((.40, .33, .20), (.10, .085, .06)),
                "props": lambda P: PP.straw_hat(P, brim=.075, band=(.05, .028, .016), shift=.012) + strap(P), "lods": (3600, 1000, 250), "keep": lambda av, c, m: m != "body" or not on_arm(av, c, .57), "part": {"Driver": None}},
-    "arms": {"body": MAN, "skin": PF.MID_M, "pose": driver, "free": True, "cols": ((.40, .33, .20), (.10, .085, .06)), "wear": [POLO], "head": [], "props": lambda P: tuck(P) or wristwear(P), "body_tris": 7000, "lods": (1800, 420, 120), "round": lambda ob: ob.get("part") != "UpperArm",
+    "arms": {"body": "Sports_Male_04", "make": Arms, "photo": True, "tone": (.50, .355, .272), "pose": driver, "free": True, "bare": ("hand", "forearm", "arm"), "keep": lambda av, c, m: m == "body" and on_arm(av, c, -.05), "props": lambda P: tuck(P) or wristwear(P), "body_tris": 7000, "lods": (1800, 420, 120), "round": lambda ob: ob.get("part") != "UpperArm",
              "density": lambda ob, kind: {"Hand": 2.5, "Forearm": 1.55, "UpperArm": .55, "Watch": 1.9, "Band": 1.9}[ob.get("part")], "detail": SK.arms,
              "part": {"Hand": lambda c, k: k == "body" and c[1] < 0 and (arm_at(RIG[0], c) or 0) > 1.91, "Forearm": lambda c, k: k == "body" and c[1] > 0 and .88 < (arm_at(RIG[0], c) or 0) < 1.99,
-                      "UpperArm": lambda c, k: c[1] > 0 and -.02 < (arm_at(RIG[0], c) or -1) < (1.12 if k == "body" else 1.5), "Watch": lambda c, k: False, "Band": lambda c, k: False}},
+                      "UpperArm": lambda c, k: c[1] > 0 and -.02 < (arm_at(RIG[0], c) or -1) < 1.12, "Watch": lambda c, k: False, "Band": lambda c, k: False}},
     "pilot": {"body": "Business_Male_06", "head": "Business_Male_05", "tone": PF.MID, "pose": pilot, "free": True, "props": lambda P: PP.headset(P), "lods": (3600, 1000, 220), "part": {"Pilot": None}},
 }
 
@@ -438,7 +482,7 @@ def main():
             for x in list(b):
                 b.remove(x)
         sys.modules["build_people"] = H
-        P = (RB.Person if isinstance(CREW[n]["body"], str) else H.Person)(n, dict(CREW[n], Pose=PF.Pose, prefix="SM_Crew_"), look)
+        P = CREW[n].get("make", RB.Person)(n, dict(CREW[n], Pose=PF.Pose, prefix="SM_Crew_"), look)
         if not look:
             H.make(P, 20 + list(CREW).index(n))
             continue

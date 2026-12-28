@@ -686,6 +686,8 @@ def body_dust(co, n):
         d = math.hypot(back, up)
         k = max(k, sstep(-.25, .45, back / max(d, .01)) * sstep(1.15, .38, d) * sstep(.42, .60, abs(co.y)))
     v = .34 * low + .40 * k + .46 * max(0.0, n.z) ** 2 + .07
+    if co.x > .55 and n.z > .5:                                                                 # bonnet and wings lie flat behind nothing: as dusty as the sills
+        v += .20 * n.z + (.12 if abs(co.y) > .5 else 0) + .10 * noise.noise(co * 5)
     if n.z < -.3 and co.z < .3:                                                                 # under wings and floor
         v += .25
     if not outside:
@@ -704,7 +706,7 @@ def bonnet_z(x, y):
     t = (x - .585) / 1.0
     w = .605 - .125 * t
     z = .508 - .062 * t + .020 * (1 - (y / w) ** 2)
-    z += .020 * sstep(.26, .17, abs(y)) * sstep(.62, .74, x) * sstep(1.50, 1.30, x)
+    z += .017 * sstep(.242, .210, abs(y)) * sstep(.62, .74, x) * sstep(1.50, 1.30, x)
     return z
 
 
@@ -789,13 +791,17 @@ def build_body():
         for a in range(9):                              # round shoulder, radius 5.5 cm
             q = rad(90 * a / 8)
             side.append((w - .055 + .055 * math.cos(q), -.055 + .055 * math.sin(q)))
-        half = [(w + .004, -.15), (w + .003, -.10)] + side + [(w - .055 - (w - .055) * k / 7, 0) for k in range(1, 8)]
+        half = [(w + .004, -.15), (w + .003, -.10)] + side + [(y_, 0) for y_ in (.385, .330, .250, .238, .214, .202, .10, 0)]
         row = []
         for y, dz in half:
             z = bonnet_z(x, min(y, w - .02)) + dz - dive
             row.append((x, y, z))
         rows.append(row + [(p[0], -p[1], p[2]) for p in row[-2::-1]])
     b.skin(rows, PAINT, sharp=50)
+    for s in (1, -1):                                                                              # hem of the side, dark joint under it and along the cowl
+        b.tube([(r_[0][0], s * (r_[0][1] - .001), r_[0][2] + .003) for r_ in rows[::3]], .0052, PAINT, 6)
+        b.skin([[(r_[0][0], s * (r_[0][1] - .0045), r_[0][2] + dz_) for dz_ in (.004, -.012)] for r_ in rows[::3]], GAP, sharp=60)
+    b.tube([(.5905, y_, bonnet_z(.592, y_) - .0045 - max(0.0, (abs(y_) - .55) / .055) ** 2 * .055) for y_ in (-.602 + 1.204 * k_ / 24 for k_ in range(25))], .0042, GAP, 6)
     # sides under the bonnet, with louvres
     def flank(t, z):
         return (.595 + .995 * t, .602 - .125 * t, z)
@@ -897,34 +903,50 @@ def build_body():
     crown = [(.46, .006), (.52, .006), (.528, .0095), (.540, .0105), (.552, .0095), (.560, .006), (.66, .005), (.76, .002), (.800, -.001), (.822, -.0055), (.836, -.0125), (.844, -.022), (.847, -.033), (.848, -.046)]      # a pressed bead, a rolled edge
     sweep(front, crown, PAINT, solid=.005)
     apron = [p for p in front if p[0] > .95]
-    b.plate([(.95, .215), (1.62, .215), (1.70, .20)] + [p for p in apron[::-1] if p[1] > .222], "xz", .462, .470, BLACK.with_(dust=.8), .002, mirror=True, grid=.14, seg=1)
+    b.plate([(.95, .215), (1.62, .215), (1.70, .20)] + [p for p in apron[::-1] if p[1] > .222], "xz", .462, .470, BLACK.with_(colour=(.052, .048, .044), rough=.8, dust=.9), .002, mirror=True, grid=.14, seg=1)
     flare = [(.838, -.006), (.862, -.004), (.900, -.010), (.924, -.020), (.934, -.034), (.935, -.056), (.926, -.058)]
     sweep(front, flare, PLASTIC, solid=.005)
     ends(front, crown, .0062, PAINT)
+    for (a, c), turn_ in (((front[0], front[1]), 1), ((front[-1], front[-2]), -1)):                 # a flange behind the edge, 24 mm deep
+        d = (Vector(a) - Vector(c)).normalized() * turn_ * -1
+        n = Vector((-d.y, d.x))
+        for s in (1, -1):
+            b.skin([[(a[0] + n.x * (dz - q_), s * y, a[1] + n.y * (dz - q_)) for y, dz in crown] for q_ in (.002, .012, .024)], PAINT_IN, solid=.003)
     ends(front, flare, .0058, PLASTIC)
     rear = [(-AX + .555 * math.cos(a) * (1.0 if math.cos(a) > 0 else .96), -.185 + .53 * math.sin(a) ** .82) for a in (math.pi * (.03 + .94 * k / 600) for k in range(601))]
     rear = even(rear, 33)                                                                        # steps of the same length: at the ends the curve bunched up
     rflare = [(W - .004, .020), (W + .012, .012), (.70, .006), (.80, .002), (.88, -.004), (.92, -.014), (.934, -.030), (.935, -.054), (.926, -.056)]
     sweep(rear, rflare, PLASTIC, solid=.005)
     ends(rear, rflare, .0058, PLASTIC)
-    for path, ys in ((front[4:-4:5], .85), (rear[4:-4:5], .664)):
+    for path, ys, up_ in ((front[4:-4:5], .806, -.0010), (rear[4:-4:5], .664, .0102)):
         for x, z in path:
             for s in (1, -1):
                 c = AX if x > 0 else -AX
                 n = Vector((x - c, 0, z + .185)).normalized()
-                b.bolt((x + n.x * .004, s * ys, z + n.z * .004), n, ZINC, .0055, .004)
+                b.bolt((x + n.x * up_, s * ys, z + n.z * up_), n, ZINC, .0055, .004)
     # inner arch in front, step, mud flaps
     WELL = BLACK.with_(colour=(.052, .048, .044), rough=.8, dust=.9)
-    for x in (.78, .96, 1.14, 1.32, 1.50):                                                         # pressed ribs of the inner fender
-        b.box(x - .016, x + .016, .295, .303, -.11, .25, WELL, .003, mirror=True)
-        b.box(x - .016, x + .016, .30, .47, .259, .266, WELL, .003, mirror=True)
+    SEAT = BLACK.with_(colour=(.030, .030, .031), rough=.5, dust=.5)
     LINE = Look("M_JeepParts", (.30, .17, .09), .4, .6, dust=.5)                                   # brake pipe in its clips
     b.tube(bend([(.66, .306, .10), (.98, .306, .10), (.98, .306, .035), (.965, .306, .02)], .04), .0042, LINE, 6, mirror=True)
     for x in (.72, .86):
         b.box(x - .007, x + .007, .302, .313, .088, .112, ZINC, .002, mirror=True)
-    b.box(.64, 1.60, .285, .297, -.13, .335, WELL, 0, mirror=True, grid=.2)
-    b.box(.64, 1.60, .297, .475, .265, .275, WELL, 0, mirror=True, grid=.2)
-    b.box(.64, .652, .297, .60, -.13, .275, WELL, 0, mirror=True, grid=.2)
+    def inner(x):
+        """one pressed sheet from the wing down to the frame: round shoulder, ribs that run out, drawn round at both ends"""
+        end = max(sstep(.72, .64, x), sstep(1.52, 1.62, x))
+        rib = sum(sstep(.026, .012, abs(x - c_)) for c_ in (.80, .95, 1.10, 1.34, 1.49)) * .009
+        row = [(.485, .268), (.440, .268)] + [(.370 - .072 * math.sin(rad(a_)), .196 + .072 * math.cos(rad(a_))) for a_ in (0, 18, 36, 54, 72, 90)] + [(.298, z_) for z_ in (.14, .08, .075, .02, -.04, -.10, -.13)]
+        out = []
+        for k_, (y_, z_) in enumerate(row):
+            f_ = 0 if k_ in (0, len(row) - 1) else 1
+            y2 = y_ + rib * f_ * (1 if z_ < .24 else .3) + (.485 - y_) * end * .55 + (.007 if z_ < .078 else 0)
+            out.append((x, y2, z_ - rib * f_ * (1 if z_ > .20 else 0) - end * .03 * (z_ > .15)))
+        return out
+    xs = [.640, .655, .675, .70, .73] + [c_ + d_ for c_ in (.80, .95, 1.10, 1.34, 1.49) for d_ in (-.027, -.012, .012, .027)] + [1.03, 1.18, 1.26, 1.545, 1.575, 1.60, 1.62]
+    for s in (1, -1):
+        b.skin([[(p_[0], s * p_[1], p_[2]) for p_ in inner(x)] for x in sorted(xs)], WELL, solid=.004, sharp=60)
+        for x in (.72, .875, 1.025, 1.20, 1.415, 1.55):
+            b.bolt((x, s * .305, .052), (0, s, 0), ZINC, .006, .004)
     arch = even(FRONT, 29)                                                                       # follows the wing from below: beads, turned down at both sides
     sweep(arch, [(.566, -.048), (.572, -.022), (.600, -.013), (.655, -.013), (.668, -.021), (.690, -.021), (.703, -.013), (.770, -.013), (.806, -.018), (.826, -.044)], WELL, solid=.004)
     for s in (1, -1):
@@ -938,7 +960,7 @@ def build_body():
         b.skin([[(x, s * y, z - .002) for y in (.427, .52, W - .023)] for x, z in liner], WELL, solid=.004, sharp=60)
         b.box(-1.66, -.76, min(s * .426, s * .431), max(s * .426, s * .431), -.10, .275, WELL, 0, grid=.2)
         for x in (AX, -AX):                                                                        # seat of the coil spring
-            b.lathe([(.030, -.075), (.034, -.070), (.034, -.030), (.046, -.022), (.048, -.008), (.074, -.006), (.076, .002), (.074, .012), (.052, .016), (.050, .026), (0, .026)], WELL, T((x, s * .50, .240)) @ UPM, 16)
+            b.lathe([(0, -.058), (.044, -.060), (.048, -.054), (.050, -.012), (.082, -.012), (.085, -.030), (.091, -.031), (.093, -.004), (.086, .006), (.060, .012), (.056, .026), (0, .026)], SEAT, T((x, s * .50, .240)) @ UPM, 28)
             b.box(x - .055, x + .055, min(s * .425, s * .56), max(s * .425, s * .56), .252, .262, WELL, .004)
         hose = _spline([(AX - .25, s * .306, .02), (AX - .20, s * .36, -.03), (AX - .13, s * .47, .015), (AX - .09, s * .57, -.06), (AX - .05, s * .62, -.20)], 5)
         b.tube(hose, .0085, RUBBER.with_(dust=.6), 8)                                              # brake hose with its fittings
@@ -954,7 +976,7 @@ def build_body():
                 t = k / 12
                 wid = .118 - .030 * max(0.0, (t - .86) / .14) ** 2
                 dx = -.050 * t * t - .006 * math.sin(t * 5)
-                rows_.append([(-1.790 + dx - .012 * (1 - (2 * u - 1) ** 2) * t + (.0025 if k % 3 == 1 and 1 < k < 11 else 0), s * (.780 + (2 * u - 1) * wid), -.055 - .36 * t) for u in (0, .1, .3, .5, .7, .9, 1)])
+                rows_.append([(-1.790 + dx - .012 * (1 - (2 * u - 1) ** 2) * t + (.0025 if k % 3 == 1 and 1 < k < 11 else 0), s * (.780 + (2 * u - 1) * wid), -.055 - .235 * t) for u in (0, .1, .3, .5, .7, .9, 1)])
             b.skin(rows_, FLAP, solid=.006, sharp=40)
             b.box(-1.800, -1.782, s * .780 - .122, s * .780 + .122, -.078, -.052, BLACK, .003)
             for y in (-.09, 0, .09):
@@ -1080,10 +1102,13 @@ def build_body():
         b.lathe([(.0745, .001), (.0735, .0135), (.0700, .0140)], PLASTIC.with_(colour=(.040, .040, .042), dust=0), T((DX, DY + .08 * s, DZ)) @ RX, 40, flip=True)
     for y, z in ((DY + .168, DZ + .066), (DY - .168, DZ + .066), (DY + .168, DZ - .066), (DY - .168, DZ - .066)):
         b.bolt((DX - .0005, y, z), (-1, 0, 0), BLACK, .0034, .002)
-    for k in range(66):                                                                        # stitches along the padding
-        y = -.590 + 1.18 * k / 65
-        if abs(y - DY) > .20:
-            b.box(.3588, .3612, y - .0050, y + .0050, .4972, .4992, ROPE.with_(mat="M_JeepParts", colour=(.10, .065, .030), dust=.2), 0)
+    top_ = sorted((p_[0], p_[1]) for p_ in _spline_closed(pad, 3) if p_[1] > .485)
+    seam = lambda x_: next(a_[1] + (b_[1] - a_[1]) * (x_ - a_[0]) / max(b_[0] - a_[0], 1e-6) for a_, b_ in zip(top_, top_[1:]) if a_[0] <= x_ <= b_[0])      # noqa: E731
+    for y0, y1 in ((-.600, DY - .205), (DY + .205, .600)):
+        b.tube([(.3800, y0, seam(.380) - .0008), (.3800, y1, seam(.380) - .0008)], .0016, BLACK.with_(colour=(.006, .006, .006), rough=.9), 6)
+        for k in range(int((y1 - y0) / .011)):
+            y = y0 + .006 + .011 * k
+            b.tube([(.3768, y, seam(.3768) + .0001), (.3768, y + .0068, seam(.3768) + .0001)], .0009, ROPE.with_(mat="M_JeepParts", colour=(.16, .115, .065), dust=.2), 4)
     XF = .3895
     for y, z in ((-.180, .440), (-.560, .440), (-.180, .280), (-.560, .280), (.112, .440), (.545, .300)):
         b.bolt((XF + .001, y, z), (-1, 0, 0), BLACK, .0040, .0026)
@@ -1141,11 +1166,19 @@ def build_body():
     b.lathe([(.016, 0), (.016, -.004), (.012, -.006), (0, -.006)], STEEL, T(SW + axis * .09 + Vector((.0, -.052, -.02))) @ RX, 14)      # ignition with its key
     b.box(-.022, .0, -.0015, .0015, -.010, .010, STEEL, .001, m=T(SW + axis * .09 + Vector((-.004, -.052, -.02))))
     # folded map and a hand radio on the passenger's side of the padding
-    for k in range(4):                                                                        # four folds, the paper stands up between them
-        xa, xb = .368 + .030 * k, .368 + .030 * (k + 1)
-        za, zb = (.5075, .5150) if k % 2 == 0 else (.5150, .5075)
-        c = [(xa, .092 - .02 * k / 4, za), (xa, -.108 - .02 * k / 4, za), (xb, -.108 - .02 * (k + 1) / 4, zb), (xb, .092 - .02 * (k + 1) / 4, zb)]
-        b.picture(c, "map", ATLASL.with_(rough=.9, dust=0, colour=(.72, .68, .58)), sub=(0, k / 4, .5, (k + 1) / 4))
+    def sheet(k, v, d=0.0):
+        """point of the map: k folds along x, v across; the folds stand up, the free corner curls"""
+        f_ = abs(k % 2 - 1)
+        z_ = .5125 + .0100 * (1 - f_) ** .8 + .010 * max(0.0, v - .72) ** 2 / .0784 * (k / 4) + .0015 * math.sin(v * 9 + k)
+        return (.366 + .0285 * k + .012 * v, .096 - .200 * v - .022 * k / 4, z_ - d)
+    PAPER = Look("M_JeepParts", (.50, .46, .38), .9, dust=0)
+    b.skin([[sheet(k / 3, v / 6, .0046) for v in range(7)] for k in range(13)], PAPER, solid=.0034, sharp=25)
+    b.skin([[(x_ + .006, y_ - .004, z_ - .0085) for x_, y_, z_ in (sheet(k / 3, v / 6) for v in range(7))] for k in range(13)], PAPER.with_(colour=(.40, .36, .29)), solid=.0026, sharp=25)      # the lower half, folded under
+    for k in range(12):
+        for v in range(6):
+            c = [sheet(k / 3, v / 6), sheet(k / 3, (v + 1) / 6), sheet((k + 1) / 3, (v + 1) / 6), sheet((k + 1) / 3, v / 6)]
+            g_ = .90 if k // 3 % 2 else 1.0
+            b.picture(c, "map", ATLASL.with_(rough=.9, dust=0, colour=(.72 * g_, .68 * g_, .58 * g_)), sub=(v / 12, k / 12, (v + 1) / 12, (k + 1) / 12))
     # pedals, levers
     for y, w, lift in ((.165, .026, -.012), (.300, .040, .012), (.405, .038, .012)):                  # gas, brake, clutch: the feet leave the last two free
         b.tube(bend([(.515, y, .20), (.47, y, .10), (.405, y, .0 + lift)], .05), .0085, BLACK, 8)
@@ -1354,7 +1387,7 @@ def build_wheel():
         for s in (1, -1):
             for row, (y0, y1, da, sk, w0) in enumerate(((.004, .047, .0, .010, .0335), (.053, .094, .5, .006, .0340), (.099, .1315, .02, .0, .0330 if k % 2 else .0285))):
                 m = Matrix.Rotation(-(2 * math.pi * k / n + (da + (.25 if s > 0 else 0)) * 2 * math.pi / n), 4, "Y")
-                e, top = .0032, R + .001 - rnd.uniform(0, .0012)
+                e, top = .0052, R + .001 - rnd.uniform(0, .0012)
                 w1 = w0 * rnd.uniform(.94, 1.0)
                 if row < 2:
                     rings = [[(-w1 - .003, y0 - .002, .3625), (w1 + .003, y0 - .002, .3625), (w1 + .003 + sk, y1 + .002, .3610), (-w1 - .003 + sk, y1 + .002, .3610)],
@@ -1394,22 +1427,24 @@ def build_wheel():
                 g_ = rnd.uniform(.82, 1.06)
                 w.add(bm, FACE, recalc=False, uv=top_uv, tint=lambda co, g_=g_: (g_, g_, g_))
     # steel rim: flange, well, disc with real holes, hub
-    w.lathe([(.232, .1130), (.230, .1180), (.224, .1185), (.219, .1100), (.206, .1020), (.203, .080), (.190, .070), (.186, .02), (.206, -.095), (.230, -.1180)], RIM, sides=36, flip=True)
+    w.lathe([(.232, .1130), (.230, .1180), (.224, .1185), (.219, .1100), (.206, .1020), (.203, .080), (.190, .070), (.186, .02), (.206, -.095), (.230, -.1180)], RIM, sides=56, flip=True)
     disc = [(.187, .030), (.180, .046), (.165, .052)]
-    w.lathe(disc, RIM, sides=36)
+    w.lathe(disc, RIM, sides=48)
     bm = bmesh.new()
-    rings = [[(r * math.cos(2 * math.pi * k / 36), r * math.sin(2 * math.pi * k / 36)) for k in range(36)] for r in (.165, .108)]
+    rings = [[(r * math.cos(2 * math.pi * k / 48), r * math.sin(2 * math.pi * k / 48)) for k in range(48)] for r in (.165, .108)]
     holes = []
     for k in range(8):
         a = 2 * math.pi * (k + .5) / 8
-        holes.append([(.1385 * math.cos(a) + (.017 * math.cos(b_)) * math.cos(a) - .0225 * math.sin(b_) * math.sin(a), .1385 * math.sin(a) + .017 * math.cos(b_) * math.sin(a) + .0225 * math.sin(b_) * math.cos(a)) for b_ in (2 * math.pi * j / 10 for j in range(10))])
+        holes.append([(.1385 * math.cos(a) + (.017 * math.cos(b_)) * math.cos(a) - .0225 * math.sin(b_) * math.sin(a), .1385 * math.sin(a) + .017 * math.cos(b_) * math.sin(a) + .0225 * math.sin(b_) * math.cos(a)) for b_ in (2 * math.pi * j / 18 for j in range(18))])
     ring_v = [[bm.verts.new((x, .052, z)) for x, z in q] for q in (*rings, *holes)]
     es = [bm.edges.new((r[i], r[(i + 1) % len(r)])) for r in ring_v for i in range(len(r))]
     bmesh.ops.triangle_fill(bm, use_beauty=True, edges=es)
     bmesh.ops.delete(bm, geom=[f for f in bm.faces if f.calc_center_median().xz.length < .108 or any((f.calc_center_median().xz - Vector((.1385 * math.cos(a), .1385 * math.sin(a)))).length < .013 for a in (2 * math.pi * (k + .5) / 8 for k in range(8)))], context="FACES")
     w.add(bm, RIM)
-    w.lathe([(.108, .052), (.100, .058), (.088, .060), (.070, .058), (.060, .050)], RIM, sides=24)
-    w.lathe([(0, .098), (.030, .098), (.036, .094), (.038, .082), (.045, .078), (.047, .060), (.060, .050)], BLACK, sides=20)
+    for h_ in holes:                                                                               # the sheet is drawn in around each hole
+        w.skin([[(x * f_ + (1 - f_) * cx_, y_, z * f_ + (1 - f_) * cz_) for x, z in (*h_, h_[0])] for cx_, cz_ in ((sum(p[0] for p in h_) / 18, sum(p[1] for p in h_) / 18),) for f_, y_ in ((1.0, .052), (.95, .047), (.93, .040))], RIM.with_(dust=1.3), sharp=60, recalc=False, flip=True)
+    w.lathe([(.108, .052), (.100, .058), (.088, .060), (.070, .058), (.060, .050)], RIM, sides=48)
+    w.lathe([(0, .098), (.030, .098), (.036, .094), (.038, .082), (.045, .078), (.047, .060), (.060, .050)], BLACK, sides=32)
     for k in range(5):
         a = 2 * math.pi * k / 5
         w.lathe([(0, .078), (.0100, .075), (.0110, .053)], STEEL.with_(colour=(.24, .22, .20), rough=.55), T((.0800 * math.cos(a), 0, .0800 * math.sin(a))), 6)
@@ -1426,7 +1461,7 @@ def build_wheel():
         r = math.hypot(co.x, co.z)
         out = (n.x * co.x + n.z * co.z) / max(r, .01)
         if r > .352:                                                                                # mud packed at the bottom of the grooves, thinner up the flanks
-            deep = sstep(.3775, .3655, r)
+            deep = sstep(.3830, .3640, r)                                                           # up to the edge of the block, without a line
             if abs(co.y) > .120 and out < .8:                                                       # flanks of the shoulder: patches, not every block the same
                 return .34 + .22 * deep + .50 * noise.noise(co * 6) + .15 * noise.noise(co * 25)
             return .10 + .92 * deep * (1 if out > .8 else .85) + .20 * noise.noise(co * 14)
@@ -1452,22 +1487,26 @@ def build_axle():
             ax.tube([(x_, s * (y_ - .040), z_), (x_, s * (y_ + .040), z_)], .011, ZINC, 6)
     for s in (1, -1):                                                                              # brake pipe on the axle, hose to the drum
         ax.tube([(-.005, .06, .058), (0, s * .30, .047), (0, s * .56, .044), (-.05, s * .62, .098)], .0045, Look("M_JeepParts", (.30, .17, .09), .4, .6, dust=.5), 6)
-        ax.lathe([(.062, 0), (.070, .003), (.070, .012), (.058, .016), (0, .016)], BLACK, T((0, s * .50, .049)) @ UPM, 18)
-    ax.tube([(.09, -.60, -.01), (.09, .60, -.01)], .012, ZINC, 8)
+        ax.lathe([(.082, -.004), (.090, .002), (.091, .018), (.087, .018), (.084, .006), (.050, .006), (.046, .022), (0, .024)], BLACK, T((0, s * .50, .049)) @ UPM, 24)      # lower seat, a dish
+    ax.tube([(.150, -.60, -.02), (.150, .60, -.02)], .0145, ZINC, 10)                              # steering rod with its joints and boots
+    for s in (1, -1):
+        ax.tube([(.150, s * .575, -.02), (.150, s * .625, -.02)], .022, BLACK, 12)
+        ax.lathe([(.013, -.030), (.021, -.022), (.017, -.012), (.022, .0), (.012, .012), (.012, .030), (0, .030)], RUBBER, T((.150, s * .60, -.02)) @ UPM, 12)
+        ax.hull([(.02, s * .585, -.034), (.02, s * .625, -.034), (.150, s * .59, -.034), (.150, s * .612, -.034), (.02, s * .585, -.016), (.02, s * .625, -.016), (.150, s * .59, -.016), (.150, s * .612, -.016)], BLACK, .004)
     return ax.finish(dusty=lambda co, n: .55 + .2 * noise.noise(co * 5))
 
 
 def build_spring():
     sp = Part("Spring")                                                                        # 1 m tall, the rig presses it to about .54 m: the wire is drawn out so that it is round then
-    tall, wire = .54, .0092
-    coil = Look("M_JeepParts", (.105, .014, .009), .55, dust=1.1)
-    n, turns = 104, 6.4
-    line = [(.060 * math.cos(t), .060 * math.sin(t), .012 + (tall - .024) * sstep(-.06, 1.06, k / n) if 0 < k < n else (.012 if k == 0 else tall - .012)) for k in range(n + 1) for t in (2 * math.pi * turns * k / n,)]
+    tall, wire = .54, .0125
+    coil = Look("M_JeepParts", (.190, .022, .013), .50, dust=1.05)
+    n, turns = 110, 5.6
+    line = [(.066 * math.cos(t), .066 * math.sin(t), .012 + (tall - .024) * sstep(-.06, 1.06, k / n) if 0 < k < n else (.012 if k == 0 else tall - .012)) for k in range(n + 1) for t in (2 * math.pi * turns * k / n,)]
     sp.tube(line, wire, coil, 8, warp=lambda co: (co.x, co.y, co.z / tall))
-    sp.tube([(0, 0, .46), (0, 0, 1)], .034, Look("M_JeepParts", (.050, .050, .052), .45, dust=.8), 12)      # the damper stands inside the coil: tube, seal, rod
-    sp.tube([(0, 0, .43), (0, 0, .46)], .038, RUBBER, 12)
-    sp.tube([(0, 0, 0), (0, 0, .43)], .014, STEEL, 8)
-    return sp.finish(ao=.08, dusty=lambda co, n: .42 + .30 * noise.noise(co * 23) + (.22 if n.z > .3 else 0))
+    sp.tube([(0, 0, .46), (0, 0, 1)], .040, Look("M_JeepParts", (.115, .110, .100), .50, dust=1.25), 16)      # the damper stands inside the coil: tube, seal, rod
+    sp.tube([(0, 0, .42), (0, 0, .46)], .044, RUBBER, 16)
+    sp.tube([(0, 0, 0), (0, 0, .43)], .016, STEEL, 12)
+    return sp.finish(ao=.08, dusty=lambda co, n: .30 + .22 * noise.noise(co * 23) + (.22 if n.z > .3 else 0))
 
 
 # ------------------------------------------------------------------ steering wheel, turns around its own X axis ---
@@ -1500,8 +1539,8 @@ def build_steering():
         c, s_ = math.cos(rad(a)), math.sin(rad(a))
         q = lambda x, d, e: (x, d * c - e * s_, d * s_ + e * c)      # noqa: E731
         for e in (-.011, .011):
-            st.tube([q(.022, .040, e * 1.3), q(.010, .11, e * .9), q(.002, .176, e)], .0042, STEEL.with_(rough=.28), 8)
-        st.skin([[q(.0215, .04, -.012), q(.0215, .04, .012)], [q(.0095, .11, -.009), q(.0095, .11, .009)], [q(.002, .176, -.010), q(.002, .176, .010)]], STEEL.with_(rough=.28), solid=.003)
+            st.tube([q(.022, .040, e * 1.3), q(.010, .11, e * .9), q(.002, .176, e)], .0042, BLACK.with_(rough=.5), 8)
+        st.skin([[q(.0215, .04, -.012), q(.0215, .04, .012)], [q(.0095, .11, -.009), q(.0095, .11, .009)], [q(.002, .176, -.010), q(.002, .176, .010)]], BLACK.with_(rough=.5), solid=.003)
     st.lathe([(0, .045), (.044, .045), (.050, .035), (.050, .010), (.046, .002), (.034, -.006), (.0315, -.0105), (.030, -.012), (0, -.014)], PLASTIC, RX, 72)
     st.disc((-.0148, 0, 0), (-1, 0, 0), .026, "logo", ATLASL.with_(rough=.3), .001, 36)
     for k in range(6):

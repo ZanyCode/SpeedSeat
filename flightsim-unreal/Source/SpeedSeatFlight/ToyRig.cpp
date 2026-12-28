@@ -6,7 +6,9 @@
 #include "HAL/IConsoleManager.h"
 #include "Camera/PlayerCameraManager.h"
 #include "GameFramework/PlayerController.h"
+#include "Kismet/KismetMaterialLibrary.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "Materials/MaterialParameterCollection.h"
 #include "Misc/Paths.h"
 #include "ProceduralMeshComponent.h"
 
@@ -57,6 +59,7 @@ namespace
 	constexpr float HalfTrack = 4.55f, WheelR = 1.15f;
 	constexpr float CardStep = 30.f;                      // cm between the points of the card on the ground
 	constexpr int32 CardSide = 13;
+	constexpr float GrassUp = 30.f;                       // cm: where the blades of the meadow close to a surface
 	constexpr float EarthRadius = 300.f, EarthUp = 0.35f; // cm; the wheels sink that deep into the loose earth
 	const TCHAR* const TurfNames[] = { TEXT("Turf"), TEXT("TurfB"), TEXT("TurfLow"), TEXT("Clover"), TEXT("Crumbs"), TEXT("Bits"), TEXT("Grit"), TEXT("TurfTall") };
 }
@@ -240,11 +243,22 @@ void UToyRig::Surround(float Dt, float Speed, const TFunctionRef<FGroundSample(c
 
 void UToyRig::LayCard(float Above, const FVector& At, const TFunctionRef<FGroundSample(const FVector& Ue)>& Below)
 {
-	const float Near = 1.f - FMath::SmoothStep(120.f, 260.f, Above);
+	// In flight the shadow map cuts the small shadow into black splinters, one on each blade of the meadow: there one soft shadow in the shape of
+	// the plane lies on the tips of the grass, with the card moved to where the sun throws it
+	const bool bHigh = Above > (bCardHigh ? 38.f : 48.f);
+	if (bHigh != bCardHigh) { bCardHigh = bHigh; CardAt = FIntPoint(MAX_int32, MAX_int32); }
+	const float Near = 1.f - FMath::SmoothStep(420.f, 620.f, Above);
+	FVector Centre = At;
+	if (bHigh)
+	{
+		static const TWeakObjectPtr<UMaterialParameterCollection> Mpc = LoadObject<UMaterialParameterCollection>(nullptr, TEXT("/Game/Flight/MPC_Flight.MPC_Flight"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+		const FLinearColor Sun = Mpc.IsValid() ? UKismetMaterialLibrary::GetVectorParameterValue(this, Mpc.Get(), TEXT("SunDir")) : FLinearColor(0, 0, 1);
+		Centre -= FVector(Sun.R, Sun.G, 0.f) / FMath::Max(Sun.B, 0.25f) * Above;
+	}
 	// The real shadow is as sharp as that of the straw beside it; only the few coarse shadow maps of Niedrig need the painted one
 	static const auto* Quality = IConsoleManager::Get().FindConsoleVariable(TEXT("sg.ShadowQuality"));
 	const bool bPaint = Quality && Quality->GetInt() <= 0;
-	const bool bOwn = bPaint && Near > 0.5f && CardLook;
+	const bool bOwn = (bPaint || bHigh) && Near > 0.5f && CardLook;
 	// seen from the camera on the wing the shadow map is too coarse for the rubber bands a few centimetres away
 	const APlayerController* Player = GetWorld()->GetFirstPlayerController();
 	const bool bOnBoard = Player && Player->PlayerCameraManager && FVector::DistSquared(Player->PlayerCameraManager->GetCameraLocation(), Parts[Airframe]->GetComponentLocation()) < FMath::Square(12.f);
@@ -270,7 +284,7 @@ void UToyRig::LayCard(float Above, const FVector& At, const TFunctionRef<FGround
 	}
 	Card->SetVisibility(Near > 0.f && CardLook != nullptr);
 	if (Near <= 0.f || !CardLook) return;
-	const FIntPoint Mid(FMath::RoundToInt32(At.X / CardStep), FMath::RoundToInt32(At.Y / CardStep));
+	const FIntPoint Mid(FMath::RoundToInt32(Centre.X / CardStep), FMath::RoundToInt32(Centre.Y / CardStep));
 	if (Mid != CardAt)
 	{
 		CardAt = Mid;
@@ -288,10 +302,10 @@ void UToyRig::LayCard(float Above, const FVector& At, const TFunctionRef<FGround
 				const bool bEarth = !G.bWater && !G.bRunway && !G.bSolid;
 				const float Rim = 1.f - FMath::SmoothStep(0.35f, 0.97f, float(FVector2D(X - Half, Y - Half).Size()) / Half);
 				const float Own = 1.f - FMath::SmoothStep(0.80f, 1.f, float(FVector::Dist2D(P, EarthAt)) / EarthRadius);
-				Pos.Add(FVector(P.X, P.Y, -G.GroundDown * 100.f + 0.15f + (Own > 0.f ? EarthUp : 0.f)));
+				Pos.Add(FVector(P.X, P.Y, -G.GroundDown * 100.f + 0.15f + (Own > 0.f ? EarthUp : 0.f) + (bHigh && bEarth ? GrassUp : 0.f)));
 				Nrm.Add(FVector::UpVector);
 				Uv.Add(FVector2D(X, Y));
-				Col.Add(FLinearColor(bEarth ? Rim * (1.f - Own) : 0.f, G.bWater ? 0.f : 1.f, 0.f, 1.f));      // red: grain, green: shadow
+				Col.Add(FLinearColor(bEarth && !bHigh ? Rim * (1.f - Own) : 0.f, G.bWater ? 0.f : 1.f, 0.f, 1.f));      // red: grain, green: shadow
 				if (X + 1 < CardSide && Y + 1 < CardSide)
 				{
 					const int32 V = Y * CardSide + X;
@@ -303,8 +317,8 @@ void UToyRig::LayCard(float Above, const FVector& At, const TFunctionRef<FGround
 		Card->SetMaterial(0, CardLook);
 	}
 	const FVector Nose = Parts[Airframe]->GetForwardVector();
-	CardLook->SetVectorParameterValue(TEXT("Place"), FLinearColor(At.X, At.Y, FMath::Max(Above, 0.f) + 2.f, Near));
-	CardLook->SetVectorParameterValue(TEXT("Nose"), FLinearColor(Nose.X, Nose.Y, bPaint ? 1.f : 0.f, 0.f));
+	CardLook->SetVectorParameterValue(TEXT("Place"), FLinearColor(At.X, At.Y, FMath::Max(Above - (bHigh ? GrassUp : 0.f), 0.f) + 2.f, Near));
+	CardLook->SetVectorParameterValue(TEXT("Nose"), FLinearColor(Nose.X, Nose.Y, bPaint || bHigh ? 1.f : 0.f, bHigh ? 4.f : 1.f));
 }
 
 void UToyRig::LayGround(const FVector& At, const TFunctionRef<FGroundSample(const FVector& Ue)>& Below)

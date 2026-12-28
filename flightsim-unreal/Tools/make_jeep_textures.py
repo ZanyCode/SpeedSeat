@@ -235,7 +235,7 @@ def atlas():
         torn = smooth(1.75, 2.3, noise((h, w), 7, 70 + j) + .5 * noise((h, w), 2, 80 + j))
         pores, broad = noise((h, w), 1.1, 90 + j), noise((h, w), 22, 100 + j)
         rim_ = 1 - smooth(0, 11, np.minimum.reduce([x - 6, y - 5, w - 7 - x, h - 6 - y]) + 2.5 * noise((h, w), 5, 110 + j))
-        film = np.clip(.16 + .10 * pores + .13 * broad + .30 * rim_, 0, .75)
+        film = np.clip(.24 + .10 * pores + .15 * broad + .62 * (1 - smooth(0, 30, np.minimum.reduce([x - 6, y - 5, w - 7 - x, h - 6 - y]) + 7 * noise((h, w), 6, 110 + j))), 0, .85)      # mud creeps over the edges
         cover = np.maximum(np.maximum(film, cut * .85), torn * .75)[..., None]
         rubber = np.array([.150, .147, .143]) * (1 + .10 * pores)[..., None] * (1 - .75 * cut)[..., None]
         cells.append((rubber * (1 - cover) + np.array([.40, .30, .23]) * (1 - .55 * cut)[..., None] * cover, 1 - cut * 1.0 - torn * .45 - .25 * rim_ + .03 * pores))

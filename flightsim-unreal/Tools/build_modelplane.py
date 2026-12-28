@@ -244,18 +244,36 @@ for x, w, t, b in HULL:
         ring.append((x * CM, w * CM * math.copysign(abs(c) ** 0.55, c), ((t + b) / 2 + (t - b) / 2 * math.copysign(abs(s) ** 0.55, s)) * CM))
     rings.append(ring)
 air.append(obj("Fus", loft(rings), "skin:fus", 50))
-# clear canopy with a small foam pilot in it; tape along its rim
-CX, CZ = 0.041, 0.0170
+# open cockpit: cut out of the foam, painted dark inside, a padded rim around it, a bent windscreen in a wire frame
+CX, CA, CB = 0.0408, 0.0076, 0.0092
+fus = air[-1]
+cut = obj("Cut", loft([[(CX + CA * math.cos(a), CB * math.sin(a), z) for a in (2 * math.pi * k / 36 for k in range(36))] for z in (.0085, .040)]), "Dark")
+bpy.context.view_layer.objects.active = fus
+md = fus.modifiers.new("cut", "BOOLEAN")
+md.object, md.operation, md.solver = cut, "DIFFERENCE", "EXACT"
+md.material_mode = "TRANSFER"
+bpy.ops.object.select_all(action="DESELECT")
+fus.select_set(True)
+bpy.ops.object.modifier_apply(modifier="cut")
+bpy.data.objects.remove(cut, do_unlink=True)
+deck = lambda x, y=0.0: (lambda b_: (b_[1] + b_[2]) / 2 + (b_[1] - b_[2]) / 2 * max(0.0, 1 - min(1, abs(y) / (b_[0] * CM)) ** (2 / .55)) ** (.55 / 2))(body(x * 100)) * CM      # noqa: E731, top of the hull
+rim = [(CX + (CA + .0002) * math.cos(a), (CB + .0002) * math.sin(a)) for a in (2 * math.pi * k / 48 for k in range(49))]
+air.append(tube("Rim", [(x, y, deck(x, y) + .0001) for x, y in rim], 0.00085, "Jacket", 8))
+air.append(tube("Panel", [(CX + CA - .0010, -.0062, .0142), (CX + CA - .0010, .0062, .0142)], .0011, "Dark", 8))
+arc = [math.radians(-72 + 144 * k / 16) for k in range(17)]
+foot_ = [(CX + (CA + .0010) * math.cos(a), (CB - .0004) * math.sin(a)) for a in arc]
+low_, top_ = [Vector((x, y, deck(x, y) - .0002)) for x, y in foot_], []
+for (x, y), a in zip(foot_, arc):
+    q_ = .0082 * math.cos(a * .95) ** .5
+    top_.append(Vector((x - q_ * .55, y * .93, deck(x, y) + q_ + .0006)))
 bm = bmesh.new()
-bmesh.ops.create_uvsphere(bm, u_segments=28, v_segments=16, radius=1)
-bm.transform(Matrix.Translation((CX, 0, CZ)) @ Matrix.Diagonal((.0205, .0104, .0100, 1)))
-bmesh.ops.delete(bm, geom=[v for v in bm.verts if v.co.z < CZ - .0005], context="VERTS")
-low = lambda x: .24 * max(0.0, x - CX + .006)      # noqa: E731   the nose falls away in front
-for v in bm.verts:
-    v.co.z -= low(v.co.x)
-air.append(obj("Canopy", bm, "M_MpCanopy", 60))
-rim = [(CX + .0207 * math.cos(a), .0106 * math.sin(a), 0) for a in (2 * math.pi * k / 36 for k in range(37))]
-air.append(tube("Rim", [(x, y, CZ + .0002 - low(x)) for x, y, _ in rim], 0.00055, "Red", 6))
+v_ = [[bm.verts.new(a_.lerp(b_, t_)) for a_, b_ in zip(low_, top_)] for t_ in (0, .5, 1)]
+for A_, B_ in zip(v_, v_[1:]):
+    for k in range(16):
+        bm.faces.new((A_[k], A_[k + 1], B_[k + 1], B_[k]))
+air.append(obj("Screen", bm, "M_MpCanopy", 60))
+air.append(tube("ScreenEdge", top_, .00030, "Steel", 6))
+air.append(tube("ScreenFoot", low_, .00038, "Dark", 6))
 
 
 def blob(name, c, size, m, tilt=0.0):
@@ -266,11 +284,15 @@ def blob(name, c, size, m, tilt=0.0):
 
 
 # the pilot, carved and painted: shoulders, scarf, face, sewn leather cap with a rolled edge and ear flaps, goggles on a wide rubber strap
-PX_, PZ_ = 0.0380, 0.0224
-air.append(blob("Shoulders", (PX_ - .0014, 0, PZ_ - .0058), (.0040, .0084, .0036), "Jacket"))
-air.append(tube("Collar", [(PX_ - .0006 + .0031 * math.cos(a), .0033 * math.sin(a), PZ_ - .0040 + .0004 * math.cos(a)) for a in (2 * math.pi * k / 20 for k in range(21))], .0013, "Fleece", 8))
-air.append(tube("Scarf", [(PX_ + .0024 * math.cos(a), .0024 * math.sin(a), PZ_ - .0031 + .0003 * math.sin(2 * a)) for a in (2 * math.pi * k / 16 for k in range(17))], .0009, "Scarf", 8))
-air.append(ribbon("ScarfEnd", [(PX_ - .0022, .0012, PZ_ - .0028), (PX_ - .0040, .0020, PZ_ - .0024), (PX_ - .0060, .0026, PZ_ - .0030), (PX_ - .0078, .0024, PZ_ - .0026)], .0022, .0005, "Scarf"))
+PX_, PZ_ = 0.0392, 0.0266
+bust = len(air)
+air.append(blob("Shoulders", (PX_ - .0012, 0, PZ_ - .0066), (.0034, .0070, .0034), "Jacket"))
+air.append(blob("Chest", (PX_ - .0010, 0, PZ_ - .0098), (.0036, .0062, .0050), "Jacket"))
+for s in (1, -1):
+    air.append(tube("Arm", [(PX_ - .0012, s * .0058, PZ_ - .0066), (PX_ - .0004, s * .0068, PZ_ - .0088), (PX_ + .0010, s * .0062, PZ_ - .0112)], [.0021, .0019, .0016], "Jacket", 10))
+air.append(tube("Collar", [(PX_ - .0006 + .0031 * math.cos(a), .0033 * math.sin(a), PZ_ - .0040 + .0004 * math.cos(a)) for a in (2 * math.pi * k / 40 for k in range(41))], .0011, "Fleece", 14))
+air.append(tube("Scarf", [(PX_ + .0024 * math.cos(a), .0024 * math.sin(a), PZ_ - .0031 + .0003 * math.sin(2 * a)) for a in (2 * math.pi * k / 32 for k in range(33))], .0009, "Scarf", 12))
+air.append(ribbon("ScarfEnd", [(PX_ - .0022 - .0044 * q, .0010 + .0016 * q + .0003 * math.sin(q * 7), PZ_ - .0027 - .0016 * q + .0005 * math.sin(q * 8)) for q in (k / 12 for k in range(13))], .0016, .0004, "Scarf"))
 air.append(blob("Face", (PX_ + .0003, 0, PZ_), (.0026, .0023, .0031), "Skin"))
 air.append(blob("Chin", (PX_ + .0015, 0, PZ_ - .0021), (.0012, .0012, .0009), "Skin"))
 air.append(blob("Nose", (PX_ + .0030, 0, PZ_ - .0003), (.0008, .0006, .0009), "Skin", .3))
@@ -331,6 +353,8 @@ for s in (1, -1):
     c = strap2[14 if s > 0 else 26]
     o_ = Vector((c[0] - CAP[0], c[1], 0)).normalized()
     air.append(tube("Clip", [Vector(c) + o_ * .0001 + Vector((-o_.y, o_.x, 0)) * dx + Vector((0, 0, dz)) for dx, dz in ((-.0004, -.0007), (-.0004, .0007), (.0004, .0007), (.0004, -.0007), (-.0004, -.0007))], .00014, "Steel", 6))
+for o in air[bust:]:                                                     # a little larger than carved
+    o.data.transform(Matrix.Translation((PX_, 0, PZ_ - .0060)) @ Matrix.Scale(1.18, 4) @ Matrix.Translation((-PX_, 0, -PZ_ + .0060)))
 # motor: mount with screws, turning bell with slots, copper inside, collar and the rubber ring that holds the propeller
 air.append(tube("Mount", [(0.0750, 0, 0), (0.0762, 0, 0)], 0.0074, "Steel", 24))
 air.append(tube("Stator", [(0.0762, 0, 0), (0.0796, 0, 0)], 0.0058, "Copper", 18))
@@ -343,8 +367,10 @@ air.append(tube("Shaft", [(0.083, 0, 0), (0.0905, 0, 0)], 0.0009, "Steel", 8))
 # three wires into the nose, in heat shrink
 for k, m in enumerate(("WireR", "WireY", "Dark")):
     y = (k - 1) * 0.0020
-    air.append(tube("Wire", [(0.0772, y, 0.0052), (0.0760, y, 0.0086), (0.0735, y * 1.1, 0.0106), (0.0700, y * 1.1, 0.0124), (0.0668, y, 0.0128), (0.0645, y, .0112)], 0.00062, m, 8))
-    air.append(tube("Sleeve", [(0.0745, y * 1.1, 0.0099), (0.0712, y * 1.1, 0.0119)], 0.00088, "Shrink", 8))
+    air.append(tube("Wire", [(0.0772, y, 0.0052), (0.0760, y, 0.0086), (0.0735, y * 1.1, 0.0106), (0.0700, y * 1.1, 0.0124), (0.0668, y, 0.0128), (0.0645, y, .0112)], 0.00036, m, 8))
+    air.append(tube("Sleeve", [(0.0741, y * 1.1, 0.0102), (0.0722, y * 1.1, 0.0113)], 0.00062, "Shrink", 10))
+    air.append(tube("Plug", [(0.0722, y * 1.1, 0.0113), (0.0719, y * 1.1, 0.0115)], 0.00052, "Brass", 10))
+    air.append(tube("Sleeve2", [(0.0719, y * 1.1, 0.0115), (0.0700, y * 1.1, 0.0124)], 0.00066, "Shrink", 10))
 # battery hatch with its strap, screw and cooling slots
 wh, _, zb = body(4.5)
 air.append(box("Hatch", (0.045, 0, zb * CM - 0.0002), (0.034, 0.0165, 0.0010), "Dark"))

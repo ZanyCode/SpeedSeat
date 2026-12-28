@@ -24,7 +24,7 @@ MUL, ADD, SUB = unreal.MaterialExpressionMultiply, unreal.MaterialExpressionAdd,
 C1, C2, C3, C4 = (getattr(unreal.CustomMaterialOutputType, f"CMOT_FLOAT{k}") for k in range(1, 5))
 
 LODS = {   # share of the triangles and screen size of LOD 0, 1, 2, ...; outlines near the eye (rims, hub) are thinned out little; all of it close up: about 70,000
-    "Body": ((0.58, 1.0), (0.26, 0.40), (0.10, 0.15), (0.03, 0.05)), "Wheel": ((1.0, 1.0), (0.55, 0.18), (0.36, 0.055), (0.08, 0.018)),
+    "Body": ((0.53, 1.0), (0.24, 0.40), (0.09, 0.15), (0.03, 0.05)), "Wheel": ((1.0, 1.0), (0.55, 0.18), (0.36, 0.055), (0.08, 0.018)),
     "Steering": ((1.0, 1.0), (0.28, 0.20), (0.15, 0.06)),      # from outside the wheel shows its second step
     "Lamps": ((0.55, 1.0), (0.22, 0.20)),
     "Axle": ((0.65, 1.0), (0.30, 0.15)), "Spring": ((1.0, 1.0), (0.45, 0.035)),
@@ -143,7 +143,7 @@ def lacquer(name, T):
     n = B.sample(m, T["T_Jeep_Paint_N"], coords(m, 0, -1700, 1900, 2.0), -1500, 1900, normal=True)
     # x covered, y caked mud, z bare: 0 paint, .5 primer, 1 rust; w scratches
     st = code(m, C4, """float q = G.r - .5, crease = W.r * K.y, edge = max(W.g * K.y, saturate(1 - S.y) * .85);      // Unreal turns v around
-float film = saturate(A * .95 + (Q.b - .5) * .62 + (M.g - .42) * .50 - .16) * saturate(A * 7) * .52;
+float film = saturate(A * 1.05 + (Q.b - .5) * .62 + (M.g - .42) * .50 - .16) * saturate(A * 7) * .52;
 float joint = smoothstep(.22, .62, crease + (Q.b - .5) * .55 + q * .20) * .78 * step(.01, A);
 float cake = max(smoothstep(.34, .66, M.r + q * .34) * .94, smoothstep(.70, .98, A + q * .75) * .80) * step(.01, A);
 float c = edge * .55 + Q.g * .52 + (Q2.g - .5) * .10;
@@ -151,7 +151,7 @@ float bare = .5 * smoothstep(.86, .875, c) + .5 * smoothstep(.945, .965, c);
 bare = max(bare, .5 * smoothstep(.9935, .9945, Q.g));      // a stone here and there
 return float4(1 - (1 - film) * (1 - cake) * (1 - joint), cake, bare, saturate(max(Q.r, Q2.r * .55)));""", -1000, 500,
               A=(vc, "A"), G=(g, "RGB"), M=(mud, "RGB"), W=(wear, "RGB"), Q=(q, "RGB"), Q2=(q2, "RGB"), S=s, K=k)
-    base = code(m, C3, """float3 p = lerp(C, dot(C, .333) * float3(2.35, .98, .30), W.b * K.y * .42);      // bleached, still orange
+    base = code(m, C3, """float3 p = lerp(C, dot(C, .333) * float3(2.35, .98, .30), W.b * K.y * .16);      // bleached, still orange
 p = lerp(p, p * 1.35 + .035, D.w * .55);
 p = lerp(p, float3(.27, .20, .15) * lerp(.7, 1.1, G.r), saturate(D.z * 2));
 p = lerp(p, lerp(float3(.060, .032, .020), float3(.170, .062, .022), G.r), saturate(D.z * 2 - 1));
@@ -163,8 +163,8 @@ return lerp(p, e, D.x);""", -600, 0, C=vc, D=st, W=(wear, "RGB"), G=(g, "RGB"), 
     B.out(m, code(m, C1, "return .36 * (1 - D.x * .8);", -600, 600, D=st), P.MP_SPECULAR)
     B.out(m, code(m, C3, "return normalize(float3(N.xy * .55 * (1 - D.x * .6), N.z));", -600, 1100, N=(n, "RGB"), D=st), P.MP_NORMAL)
     m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_CLEAR_COAT)
-    B.out(m, code(m, C1, "return .5 * saturate(1 - D.x * 1.05) * (1 - saturate(D.z * 2));", -600, 700, D=st), P.MP_CUSTOM_DATA0)
-    B.out(m, code(m, C1, "return saturate(.055 + D.w * .30 + D.x * .45);", -600, 800, D=st), P.MP_CUSTOM_DATA1)
+    B.out(m, code(m, C1, "return .95 * saturate(1 - D.x * 1.05) * (1 - saturate(D.z * 2));", -600, 700, D=st), P.MP_CUSTOM_DATA0)
+    B.out(m, code(m, C1, "return saturate(.035 + D.w * .30 + D.x * .45);", -600, 800, D=st), P.MP_CUSTOM_DATA1)
     return done(m)
 
 
@@ -258,7 +258,7 @@ def shade(name, T):
     B.out(m, code(m, C3, """float2 q = abs(P), o = q - float2(1.45, .52);
 float body = 1 - smoothstep(-.45, .55, length(max(o, 0)) + min(max(o.x, o.y), 0));
 float2 w = (q - float2(1.22, .78)) / float2(.26, .19);
-float dark = 1 - (1 - .66 * body) * (1 - .78 * exp(-dot(w, w)));
+float dark = 1 - (1 - .66 * body * B) * (1 - .78 * exp(-dot(w, w)));
 dark *= smoothstep(2.4, 2.0, q.x) * smoothstep(1.5, 1.2, q.y);
 float sun = 0;
 if (R > .01 && S.z > .03)
@@ -278,7 +278,7 @@ if (R > .01 && S.z > .03)
     sun = max(1 - smoothstep(-.03, .07, d), .75 * (1 - smoothstep(-.02, .05, c))) * .60 * smoothstep(.03, .15, S.z) * R;
     sun *= smoothstep(3.6, 3.1, q.x) * smoothstep(2.8, 2.3, q.y);
 }
-return lerp(1, float3(.03, .028, .03), saturate(dark * A)) * (1 - sun * A);""", -500, 0, P=coords(m, 0, -900, 0), A=(vc, "A"), R=(vc, "R"), F=coords(m, 1, -900, 150),
+return lerp(1, float3(.03, .028, .03), saturate(dark * A)) * (1 - sun * A);""", -500, 0, P=coords(m, 0, -900, 0), A=(vc, "A"), R=(vc, "R"), B=(vc, "G"), F=coords(m, 1, -900, 150),
         S=B.mask(m, B.night_param(m, -1300, 450, "SunDir"), "rgb", -1100, 450)), P.MP_EMISSIVE_COLOR)
     wp, cam = B.expr(m, unreal.MaterialExpressionWorldPosition, -900, 600), B.expr(m, unreal.MaterialExpressionCameraPositionWS, -900, 750)
     B.out(m, code(m, C3, "float3 d = C - P; float l = length(d); return d / max(l, 1) * min(l * .010, 12);", -500, 600, P=wp, C=cam), P.MP_WORLD_POSITION_OFFSET)
@@ -293,9 +293,12 @@ def dust(name, T):
     m.set_editor_property("two_sided", True)
     t = B.sample(m, T["T_Jeep_Dust"], None, -900, 0)
     vc = B.expr(m, unreal.MaterialExpressionVertexColor, -900, 300)
-    B.out(m, code(m, C3, "return T * C * 2.0 * D;", -500, 0, T=(t, "RGB"), C=vc, D=B.day_factor(m, -900, 500, 0.02)), P.MP_EMISSIVE_COLOR)
+    # the vertex normals bulge towards the eye (JeepTrail.cpp): a side in the sun, a side in the shade of the cloud
+    B.out(m, code(m, C3, """float lit = smoothstep(-.55, .85, dot(normalize(N), S.xyz));
+return T * C * 2.0 * D * lerp(float3(.50, .53, .60), float3(1.20, 1.14, 1.04), lit);""", -500, 0, T=(t, "RGB"), C=vc, D=B.day_factor(m, -900, 500, 0.02),
+        N=B.expr(m, unreal.MaterialExpressionVertexNormalWS, -900, 700), S=B.mask(m, B.night_param(m, -1100, 850, "SunDir"), "rgb", -900, 850)), P.MP_EMISSIVE_COLOR)
     fade = B.expr(m, unreal.MaterialExpressionDepthFade, -300, 300)
-    fade.set_editor_property("fade_distance_default", 45.0)
+    fade.set_editor_property("fade_distance_default", 28.0)
     MEL.connect_material_expressions(B.op(m, MUL, t, vc, -500, 300, "A", "A"), "", fade, "Opacity")
     B.out(m, fade, P.MP_OPACITY)
     return done(m)

@@ -7,6 +7,8 @@
 #include "Engine/StaticMesh.h"
 #include "Engine/TextureRenderTarget2D.h"
 #include "HAL/IConsoleManager.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "ProceduralMeshComponent.h"
 
@@ -34,9 +36,9 @@ namespace
 	constexpr float SteeringTurn = 216.f;    // like the real wheel at full lock (40 % of the T150's travel)
 	constexpr float LeanAt = -25.f;          // cm; the body leans around this height
 	constexpr float SpringY = 50.f, SpringTop = 25.f;
-	constexpr float RimRadius = 18.5f, HoldDeg = 56.f, SlipDeg = 52.f;      // hands: angle from the top of the wheel, how far they go along with it
-	const FVector Shoulder(-25.57f, -50.46f, 59.97f);                          // left
-	constexpr float UpperArmLength = 24.94f, ForearmLength = 27.22f;
+	constexpr float RimRadius = 18.5f, HoldDeg = 82.f, SlipDeg = 52.f;      // hands: angle from the top of the wheel, how far they go along with it
+	const FVector Shoulder(-32.69f, -52.09f, 65.12f);                          // left
+	constexpr float UpperArmLength = 27.29f, ForearmLength = 25.87f;
 	constexpr float BehindFov = 100.f;       // the still pictures T_Jeep_RearIn and T_Jeep_RearOut were taken with it too
 }
 
@@ -184,7 +186,7 @@ void UJeepRig::PoseArms(float TurnDeg)
 		const FVector Rim = FVector(0, 1, 0) * FMath::Cos(A) + High * FMath::Sin(A);       // towards the top
 		// axes of the mesh: X into the dash, Y along the rim, Z away from the hub; the mesh is a right hand
 		const FQuat Hand = FMatrix(Axis, Rim, Out, FVector::ZeroVector).ToQuat();
-		const FVector Grip = SteeringAt + Out * RimRadius, Wrist = Grip + Hand.RotateVector(FVector(-3.67f, -1.68f, -8.80f));
+		const FVector Grip = SteeringAt + Out * RimRadius, Wrist = Grip + Hand.RotateVector(FVector(-7.16f, -2.02f, -2.60f));
 		const FVector D = Wrist - Shoulder, Dir = D.GetSafeNormal();
 		const float L = FMath::Min(float(D.Size()), UpperArmLength + ForearmLength - 0.2f);
 		const float Cos = FMath::Clamp((FMath::Square(UpperArmLength) + L * L - FMath::Square(ForearmLength)) / (2.f * UpperArmLength * L), -1.f, 1.f);
@@ -250,6 +252,8 @@ void UJeepRig::Animate(float Dt, const FJeepModel& M, bool bCockpitView, float N
 	Parts[NeedleRpm]->SetRelativeRotation(FRotator(0.f, 0.f, -120.f + 240.f * FMath::Clamp(M.EngineRpm / 6000.f, 0.f, 1.f)));
 	Parts[Driver]->SetHiddenInGame(bCockpitView);
 	Parts[Legs]->SetHiddenInGame(!bCockpitView);
+	static const bool bNoHands = FParse::Param(FCommandLine::Get(), TEXT("ohnehaende"));      // the wheel turns by itself in the cockpit view
+	if (bNoHands) for (int32 I = Arm0; I < Legs; ++I) Parts[I]->SetHiddenInGame(bCockpitView);
 	const bool bBeams = NightFactor > 0.15f;
 	for (USpotLightComponent* L : Beams)
 	{

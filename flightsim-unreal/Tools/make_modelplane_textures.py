@@ -237,6 +237,25 @@ def main():
     dome = np.clip(1 - (dist[:, 0].reshape(SIZE, SIZE) / (.68 * g)) ** 2, 0, 1).astype(np.float32)
     tone = rng.random(len(pts))[idx[:, 0]].reshape(SIZE, SIZE).astype(np.float32)
 
+    # The beads are not in this picture: 62 pixels per cm are too few from 5 cm away. They have a tile of their own, the same everywhere
+    b_n, b_cm, across = 1024, 4.8, 23                                                          # 23 x 26 beads of 2 mm
+    down, brng = 26, np.random.default_rng(12)
+    ci, cj = np.meshgrid(np.arange(across), np.arange(down))
+    bp = (np.stack([(ci + .5 * (cj % 2)).ravel() / across, cj.ravel() / down], 1) * b_n + brng.normal(0, .21 * b_n / across, (across * down, 2))) % b_n
+    by, bx = np.mgrid[0:b_n, 0:b_n]
+    bd, bi = cKDTree(bp, boxsize=b_n).query(np.stack([bx.ravel(), by.ravel()], 1), k=3, workers=-1)
+    gap, knot = (bd[:, 1] - bd[:, 0]).reshape(b_n, b_n), (bd[:, 2] - bd[:, 0]).reshape(b_n, b_n)
+    cell = lambda lo, hi: brng.uniform(lo, hi, len(bp))[bi[:, 0]].reshape(b_n, b_n)      # noqa: E731
+    groove, pit = np.exp(-(gap / 7.0) ** 2), np.exp(-(knot / 8.0) ** 2)                      # beads pressed flat against each other, a hole where three meet
+    skinny = gaussian_filter(brng.standard_normal((b_n, b_n)), 1.3, mode="wrap") * 2.6
+    bh_ = gaussian_filter(-1.1 * groove - 1.8 * pit, 2.2, mode="wrap") + 1.1 * S(0, 34, gap) + .12 * skinny
+    shade_ = np.clip(.86 * (1 - .035 * groove - .10 * pit) * cell(.985, 1.015) * (1 + .012 * skinny), 0, 1)
+    Image.fromarray((np.repeat(shade_[..., None], 3, 2) * 255).astype(np.uint8)).save(os.path.join(OUT, "T_Mp_Bead.png"))
+    dx, dy = (np.roll(bh_, -1, 1) - np.roll(bh_, 1, 1)) * .55, (np.roll(bh_, -1, 0) - np.roll(bh_, 1, 0)) * .55
+    n = np.stack([-dx, -dy, np.ones_like(dx)], -1)
+    n /= np.linalg.norm(n, axis=-1, keepdims=True)
+    Image.fromarray((n * 127.5 + 127.5).astype(np.uint8)).save(os.path.join(OUT, "T_Mp_Bead_N.png"))
+
     # ---- chips where it touches the ground and branches: foam shows
     wear = np.zeros((SIZE, SIZE), np.float32)
     ys, xs = y.astype(np.float32), x.astype(np.float32)
@@ -302,10 +321,9 @@ def main():
         x0, y0 = SKIN[name][:2]
         low[y0:y0 + (384 if name == "wing_low" else 290 if name == "stab_low" else 190), x0:x0 + (2030 if name == "wing_low" else 668 if name == "stab_low" else 1366)] = 1
 
-    a *= (1 - (.045 + .10 * here) * edge + (.020 + .035 * here) * (tone - .5) * 2)[..., None]
     a *= (1 - .16 * here * S(.2, 2.2, N(14, 51) + .5 * N(4, 52)))[..., None]
     a *= (1 + .025 * N(60, 25))[..., None]
-    foam = np.array([.70, .695, .65]) * (1 - .13 * edge + .05 * tone)[..., None]
+    foam = np.array([.70, .695, .65]) * np.ones_like(edge)[..., None]
     a = a * (1 - .27 * scrape[..., None]) + np.array([.52, .50, .45]) * .27 * scrape[..., None]
     a *= (1 - .30 * gaussian_filter(dent, 2) - .30 * press)[..., None]
     a = a * (1 - .10 * rimf[..., None]) + .10 * rimf[..., None]
@@ -318,8 +336,8 @@ def main():
     stain = np.array([.13, .15, .055])
     k = (dirt * (.10 + .26 * low))[..., None]
     a = a * (1 - k) + stain * k
-    rough = .67 + .05 * edge + .32 * chip + .16 * dirt + .18 * scrape + .10 * dent - .20 * film - .20 * tape + .035 * N(9, 26) + .03 * N(60, 45)
-    h = (.95 + .9 * here) * gaussian_filter(dome, .7) * (1 - .55 * film) * (1 - .6 * tape) - 2.2 * gaussian_filter(seam, .8) - 3.4 * gaussian_filter(chip, .8) + .8 * gaussian_filter(tape, .7) + .9 * film - 1.0 * gaussian_filter(scrape, .6) - 13.0 * gaussian_filter(dent, 1.8) - 4.0 * press + .03 * N(1.2, 28) - .06 * N(45, 29)
+    rough = .80 + .14 * chip + .16 * dirt + .18 * scrape + .10 * dent - .20 * film - .20 * tape + .035 * N(9, 26) + .03 * N(60, 45)
+    h = -2.2 * gaussian_filter(seam, .8) - 3.4 * gaussian_filter(chip, .8) + .8 * gaussian_filter(tape, .7) + .9 * film - 1.0 * gaussian_filter(scrape, .6) - 6.0 * gaussian_filter(dent, 1.8) - 4.0 * press + .03 * N(1.2, 28) - .06 * N(45, 29)
     patches(a, rough, h)
     srgb = np.where(a <= .0031308, a * 12.92, 1.055 * np.clip(a, 1e-6, 1) ** (1 / 2.4) - .055)
     Image.fromarray((np.clip(np.dstack([srgb, rough]), 0, 1) * 255).astype(np.uint8)).save(os.path.join(OUT, "T_Mp_Skin.png"))
@@ -334,9 +352,12 @@ def main():
     r, t = np.hypot(x, y), np.arctan2(y, x)
     blade = np.exp(-(((t % math.pi) - math.pi / 2) / .20) ** 2) + .6 * np.exp(-(((t % math.pi) - math.pi / 2 - .52) / .34) ** 2)
     w = np.clip(np.sin(np.clip(r * .85 + .12, 0, 1) * math.pi), 0, 1)
-    al = (.022 + .150 * blade * w * (.45 + .55 * S(.95, .30, r)) + .16 * S(.34, .12, r)) * S(1.0, .90, r) * S(.05, .12, r)      # two streaks in a thin veil, denser at the hub, a ring where the tips run
-    c = np.array([.52, .25, .10]) * np.ones((m, m, 1))
-    c = np.where((r > .86)[..., None], np.array([.40, .30, .20]), c)                             # the white tips are a hint only
+    ring_ = np.exp(-((r - .945) / .026) ** 2)
+    glint = np.exp(-(((t - .85 + math.pi) % (2 * math.pi) - math.pi) / .16) ** 2) * np.exp(-((r - .66) / .20) ** 2)      # the sun on the smeared blades
+    al = (.085 + .230 * blade * w * (.55 + .45 * S(.95, .30, r)) + .16 * S(.34, .12, r) + .30 * ring_ + .16 * glint) * S(1.0, .965, r) * S(.05, .12, r)      # two streaks in a thin veil, denser at the hub, a ring where the tips run
+    c = np.array([.62, .22, .055]) * np.ones((m, m, 1))
+    for k_, light in ((S(.86, .93, r), (.66, .60, .50)), (np.clip(glint, 0, 1), (.90, .74, .52))):      # white tips, glint
+        c = c * (1 - k_[..., None]) + np.array(light) * k_[..., None]
     c = c * (.88 + .12 * blade[..., None])
     srgb = np.where(c <= .0031308, c * 12.92, 1.055 * np.clip(c, 1e-6, 1) ** (1 / 2.4) - .055)
     Image.fromarray((np.clip(np.dstack([srgb, al]), 0, 1) * 255).astype(np.uint8)).save(os.path.join(OUT, "T_Mp_PropBlur.png"))

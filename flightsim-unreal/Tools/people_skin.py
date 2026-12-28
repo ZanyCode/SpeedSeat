@@ -115,7 +115,7 @@ def arms(H, P, pairs, px):
         q = np.linalg.norm(p - a - t[:, None] * d, axis=1)
         m = R & (q < dist)
         best[m], dist[m] = k, q[m]
-    for k, (i, j, a, e, d, z, y) in enumerate(segs):
+    for k, (i, j, a, e, d, z, y) in enumerate(segs if not P.spec.get("photo") else ()):      # a photographed skin has its own knuckles and nails
         m = np.nonzero(best == k)[0]
         near = np.nonzero(R & (np.linalg.norm(p - a, axis=1) < .022))[0]
         back = step(-.1, .45, n[near] @ z)
