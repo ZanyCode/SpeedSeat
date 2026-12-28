@@ -196,7 +196,9 @@ void UEurofighterRig::SetShown(bool bShow)
 	{
 		if (UTexture2D* T2 = Cast<UTexture2D>(T); T2 && T2->GetName().Contains(TEXT("_E")))      // T_Eurofighter_..., T_Ef_...
 		{
+#if WITH_EDITOR
 			T2->BlockOnAnyAsyncBuild();
+#endif
 			T2->SetForceMipLevelsToBeResident(20.f);
 			T2->WaitForStreaming();
 		}
