@@ -54,8 +54,8 @@ namespace
 		{ -90.f, 3.40f, 0.72f, 0.86f, 1.00f, 1.00f, 1.60f, 0.60f, 0.56f, 1.00f, 0.74f, 1.03f, 0.96f, 1.00f, 1.05f, 0.000f, 0.6f, 0.25f, 0.33f, 0.47f, 1.0f, 2.6f, 0.40f, 1.00f, 0.00f, 0.00f, 0.00f },
 		{ -12.f, 3.40f, 0.72f, 0.86f, 1.00f, 1.00f, 1.60f, 0.60f, 0.56f, 1.00f, 0.74f, 1.03f, 0.96f, 1.00f, 1.05f, 0.000f, 0.6f, 0.25f, 0.33f, 0.47f, 1.0f, 2.6f, 0.40f, 1.00f, 0.00f, 0.00f, 0.00f },
 		{ -9.f, 2.80f, 0.70f, 0.86f, 1.00f, 1.00f, 1.80f, 0.60f, 0.45f, 1.00f, 0.76f, 1.01f, 0.97f, 1.00f, 1.02f, 0.000f, 1.0f, 0.60f, 0.64f, 0.72f, 1.0f, 2.4f, 0.42f, 1.00f, 0.00f, 0.00f, 0.00f },
-		{ -6.f, 3.40f, 0.76f, 0.88f, 1.00f, 1.00f, 2.00f, 0.60f, 0.15f, 1.00f, 0.92f, 1.00f, 1.00f, 1.00f, 1.00f, 0.016f, 1.0f, 1.00f, 1.00f, 1.00f, 1.0f, 2.60f, 0.42f, 1.00f, 1.15f, 0.85f, 1.05f },
-		{ -2.f, 2.10f, 0.86f, 0.92f, 1.00f, 1.00f, 3.00f, 0.60f, 0.00f, 1.00f, 0.96f, 1.00f, 1.00f, 1.00f, 1.00f, 0.012f, 1.0f, 1.00f, 1.00f, 1.00f, 1.0f, 2.0f, 0.60f, 1.10f, 1.50f, 1.00f, 0.90f },
+		{ -6.f, 1.75f, 0.50f, 0.64f, 1.00f, 1.00f, 2.00f, 0.55f, 0.15f, 1.00f, 0.92f, 0.96f, 1.00f, 1.00f, 1.00f, 0.024f, 1.0f, 1.00f, 1.00f, 1.00f, 1.0f, 2.90f, 0.42f, 1.00f, 1.00f, 0.88f, 1.20f },
+		{ -2.f, 1.30f, 0.64f, 0.76f, 1.00f, 1.00f, 3.00f, 0.60f, 0.00f, 1.00f, 0.96f, 1.00f, 1.00f, 1.00f, 1.00f, 0.012f, 1.0f, 1.00f, 1.00f, 1.00f, 1.0f, 2.0f, 0.60f, 1.10f, 1.50f, 1.00f, 0.90f },
 		{ 3.f, 1.60f, 0.84f, 0.90f, 1.00f, 1.00f, 4.00f, 0.60f, 0.00f, 0.50f, 1.02f, 1.02f, 1.03f, 0.99f, 0.95f, 0.010f, 0.155f, 1.00f, 1.00f, 1.00f, 1.0f, 2.0f, 1.00f, 1.55f, 2.10f, 1.50f, 0.90f },
 		{ 4.5f, 2.20f, 0.62f, 0.80f, 1.00f, 1.00f, 4.10f, 0.90f, 0.00f, 0.50f, 0.98f, 1.05f, 1.01f, 1.00f, 0.98f, 0.028f, 0.10f, 1.00f, 1.00f, 1.00f, 1.0f, 1.80f, 1.00f, 1.85f, 1.40f, 1.15f, 1.00f },
 		{ 6.f, 2.10f, 0.62f, 0.80f, 1.00f, 1.00f, 4.20f, 1.00f, 0.00f, 0.50f, 0.98f, 1.06f, 1.01f, 1.00f, 0.98f, 0.034f, 0.10f, 1.00f, 1.00f, 1.00f, 1.0f, 1.80f, 1.00f, 1.95f, 1.30f, 1.15f, 1.00f },
@@ -194,6 +194,9 @@ void AFlightDayNight::BeginPlay()
 				const bool bLarge = Pl->AttenuationRadius > 6000.f;
 				if (bLarge) Pl->SetAttenuationRadius(Pl->AttenuationRadius * 0.5f);
 				Pl->SetLightFalloffExponent(bLarge ? 5.f : 3.f);
+				// far away only the glow of the lamp stays (Niedrig: half of it, r.LightMaxDrawDistanceScale)
+				Pl->MaxDrawDistance = bLarge ? 800000.f : 300000.f;
+				Pl->MaxDistanceFadeRange = 60000.f;
 				Pl->MarkRenderStateDirty();
 			}
 			NightLightBase.Add(Base);
@@ -224,6 +227,13 @@ void AFlightDayNight::SetUpSky()
 		}
 	}
 	if (Shadow && Sun.IsValid()) Sun->SetLightFunctionMaterial(Shadow);
+	if (Sun.IsValid())
+	{
+		// Niedrig has two shadow maps for 150 m: the first one takes the nearest 25 m. With one for all a texel was 30 cm, and legs, wheels
+		// and hats had no shadow on the ground (the other presets use virtual shadow maps and ignore this).
+		Sun->SetCascadeDistributionExponent(5.f);
+		Sun->SetCascadeTransitionFraction(0.15f);
+	}
 	if (Moon.IsValid())
 	{
 		Moon->CloudScatteredLuminanceScale = FLinearColor(0.51f, 0.56f, 0.60f);       // darker clouds at night
@@ -505,12 +515,19 @@ void AFlightDayNight::Apply()
 		// the sky light for that moment was tried and dropped: every version made the ground brighter again (rot50, rot51).
 		S->SetDiffuseScale(FMath::SmoothStep(-1.0f, 4.f, SunElev) * Light[SunGain]);
 		S->SetVisibility(SunElev > -18.f);
+		// brilliant white tops at noon
+		const float White = FMath::Lerp(1.f, 1.22f, FMath::SmoothStep(18.f, 40.f, SunElev));
+		if (FMath::Abs(S->CloudScatteredLuminanceScale.R - White) > 0.03f)
+		{
+			S->CloudScatteredLuminanceScale = FLinearColor(White, White, White);
+			S->MarkRenderStateDirty();
+		}
 	}
 	if (UDirectionalLightComponent* L = Afterglow.Get())
 	{
 		const float Glow = (1.f - FMath::SmoothStep(-2.f, 1.f, SunElev)) * FMath::SmoothStep(-10.f, -4.5f, SunElev);
 		L->SetWorldRotation(FRotator(-14.f, SunAz + 180.f, 0.f));
-		L->SetIntensity(4.5f * Glow);
+		L->SetIntensity(0.8f * Glow);
 		L->SetVisibility(Glow > 0.01f);
 	}
 	if (USkyLightComponent* Sl = Sky.Get())
@@ -592,12 +609,15 @@ void AFlightDayNight::Apply()
 	if (UVolumetricCloudComponent* C = Clouds.Get())
 	{
 		// light of a low sun comes through a whole cloud sideways: with the short way bright holes were left on the shaded side
-		const float Low = 1.f - FMath::SmoothStep(8.f, 25.f, SunElev);
-		if (FMath::Abs(Low - CloudLow) > 0.05f)
+		// At night the moon stands high enough for the short way, and dark clouds need fewer steps: as at sunset they cost 4.9 ms on Hoch
+		const float Dark = 1.f - FMath::SmoothStep(-9.f, -5.f, SunElev);
+		const float Low = (1.f - FMath::SmoothStep(8.f, 25.f, SunElev)) * (1.f - Dark);
+		if (FMath::Abs(Low - Dark - CloudLow) > 0.05f)
 		{
-			CloudLow = Low;
+			CloudLow = Low - Dark;
+			C->SetViewSampleCountScale(FMath::Lerp(6.3f, 1.7f, Dark));
 			C->SetShadowTracingDistance(FMath::Lerp(1.5f, 3.2f, Low));
-			C->SetShadowViewSampleCountScale(FMath::Lerp(1.f, 1.6f, Low));
+			C->SetShadowViewSampleCountScale(FMath::Lerp(1.f, 1.6f, Low) * FMath::Lerp(1.f, 0.7f, Dark));
 		}
 	}
 	if (UExponentialHeightFogComponent* F = Haze.Get())

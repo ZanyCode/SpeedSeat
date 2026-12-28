@@ -1828,11 +1828,11 @@ float4 at(Texture2D M, SamplerState MS, Texture3D V, SamplerState VS, float2 q, 
         n = Texture3DSampleLevel(V, VS, qn / 1050.0, 0).g;
         n = lerp(0.5, lerp(n, 1.0 - n, turn), 1.0 - smoothstep(12.0, 40.0, KM));
     }}
-    dep -= n * 110.0 * (1.0 - 0.7 * smoothstep(0.0, 400.0, dep));
+    dep -= n * 98.0 * (1.0 - 0.7 * smoothstep(0.0, 400.0, dep));
     [branch] if (close > 0.0 && W < 30.0 && dep > -30.0 && dep < 120.0)
     {{
         tiny = lerp(0.5, Texture3DSampleLevel(V, VS, qn.yzx / 300.0, 0).g, close);
-        dep -= (lerp(tiny, 1.0 - tiny, turn) - 0.4) * 18.0;
+        dep -= (lerp(tiny, 1.0 - tiny, turn) - 0.4) * 14.0;
     }}
     float full = smoothstep(-0.4 * W, max(max(9.0, KM * 2.0), W), dep);
     // the base hangs lower under the tall parts, uneven from cell to cell, and begins softly
@@ -1909,7 +1909,7 @@ float KM = C.y, MIP = clamp(KM * 0.05, 0.0, 2.0);
 float W = min(SD * 0.0055, 240.0);
 float4 c = Cl.at(M, MSampler, V, VSampler, q, H, MIP, KM, W);
 // light of the sky: little at the flat base and deep inside
-float ao = lerp(0.14, 1.0, smoothstep(0.0, 1.0, H / max(c.y, 0.12))) * lerp(0.55, 1.0, c.z) * (1.0 - 0.45 * smoothstep(20.0, 300.0, c.w)) * lerp(1.0, 0.45, NIGHT);
+float ao = lerp(0.20, 1.0, smoothstep(0.0, 1.0, H / max(c.y, 0.12))) * lerp(0.55, 1.0, c.z) * (1.0 - 0.45 * smoothstep(20.0, 300.0, c.w)) * lerp(1.0, 0.45, NIGHT);
 // darker creases between the billows, otherwise a side in full sun is one white area
 // far clouds thin out right in front of a low sun: bars across it cut its disc into slivers
 float3 d = normalize(LWCToFloat(P) - LWCToFloat(CAM));
@@ -1928,7 +1928,8 @@ return float4(c.x * 0.080 * gap * {CLOUD_FAR}, ao, lerp(0.84, 1.0, c.z), 1.0 - s
     glow = hlsl(m, """float dk = smoothstep(0.0, -0.045, SUN.z) * smoothstep(-0.18, -0.09, SUN.z);
 if (dk <= 0.0) return 0.0.xxx;
 float3 d = normalize(LWCToFloat(P) - LWCToFloat(CAM));
-return R * float3(1.0, 0.42, 0.24) * dk * GLOW * (0.08 + 0.92 * U * U) * lerp(0.45, 1.0, saturate(B * 6.25 - 5.25)) * saturate(0.35 + 0.65 * dot(d.xy, normalize(SUN.xy)));""".replace("GLOW", "0.55"),
+float side = 0.5 + 0.5 * dot(d.xy, normalize(SUN.xy));       // orange towards the sun, pink to grey away from it, broken by the relief of the base
+return R * lerp(float3(0.54, 0.26, 0.32), float3(1.0, 0.42, 0.20), side * side) * dk * GLOW * (0.10 + 0.90 * U) * lerp(0.30, 1.0, saturate(B * 6.25 - 5.25)) * lerp(0.35, 1.0, side);""".replace("GLOW", "0.34"),
                 {"B": mask(m, dens, "b", -300, 200), "R": mask(m, dens, "r", -300, 0), "U": alpha_of(m, dens), "P": wp, "CAM": expr(m, unreal.MaterialExpressionCameraPositionWS, -300, 500),
                  "SUN": expr(m, unreal.MaterialExpressionSkyAtmosphereLightDirection, -300, 400)}, x=-100, y=400)
     out(m, glow, unreal.MaterialProperty.MP_EMISSIVE_COLOR)
@@ -2004,8 +2005,8 @@ float3 roscol = float3(1.55, 0.80, 0.90) * dot(A, 0.3333) * 1.15;
 DUSK_BAND = """// after sunset: orange towards the sun, pink to violet round the rest of the horizon
 float dk = smoothstep(-0.005, -0.045, D0.z) * smoothstep(-0.21, -0.12, D0.z), dz = max(v.z, 0.0);
 float ds = 0.5 + 0.5 * dot(normalize(v.xy), normalize(D0.xy + 0.0001));
-float3 dkcol = lerp(lerp(float3(1.45, 0.82, 0.95), float3(2.6, 1.10, 0.42), ds * ds), float3(0.80, 0.66, 1.20), smoothstep(0.03, 0.20, dz)) * dot(A, 0.3333) * 1.25;
-float dka = dk * 0.62 * exp(-dz / 0.13);
+float3 dkcol = lerp(lerp(float3(1.45, 0.82, 0.95), float3(2.6, 1.10, 0.42), ds * ds), float3(0.80, 0.66, 1.20), smoothstep(0.04, 0.26, dz)) * dot(A, 0.3333) * 1.75;
+float dka = saturate(dk * 1.10 * exp(-dz / 0.15));
 """
 
 
@@ -2176,9 +2177,9 @@ if (up > 0.0)
     ca.g *= ca.g * 1.8; cb.g *= cb.g * 1.8;                    // light is kept as its root
     float3 c = lerp(ca, cb, CamB.w) * smoothstep(0.0, 0.02, v.z) * smoothstep(0.0, 120.0, up);
     bool day = HL0.r > HL1.r;
-    float3 cl = (day ? L0 : L1 * float3(0.51, 0.56, 0.60)) * c.g + A * c.b * lerp(1.0.xxx, float3(0.93, 1.0, 1.05), smoothstep(0.15, 0.45, D0.z));
+    float3 cl = (day ? L0 * lerp(1.0, 1.15, smoothstep(0.30, 0.64, D0.z)) : L1 * float3(0.51, 0.56, 0.60)) * c.g + A * c.b * lerp(1.0.xxx, float3(0.93, 1.0, 1.05), smoothstep(0.15, 0.45, D0.z));
     // after sunset the horizon lights the lower edges on its side: where little light of the sky was painted
-    cl += float3(2.3, 0.95, 0.55) * dot(A, 0.3333) * dk * (0.25 + 0.75 * ds) * saturate(c.r - 1.25 * c.b) * 1.6;
+    cl += lerp(float3(1.35, 0.80, 1.0), float3(2.3, 0.95, 0.50), ds * ds) * dot(A, 0.3333) * dk * (0.30 + 0.70 * ds) * saturate(c.r - 1.25 * c.b) * 1.6;
     float full = saturate(c.r * exp(length(p - cam) / 38000.0));
     col = (sunny * (1.0 - icea * (1.0 - full)) + icecol * icea * (1.0 - full)) * (1.0 - c.r) + cl;
     a = 1.0 - (1.0 - disc) * (1.0 - icea * (1.0 - full)) * (1.0 - c.r);
