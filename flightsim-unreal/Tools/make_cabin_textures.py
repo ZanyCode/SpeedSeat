@@ -69,11 +69,11 @@ d = np.abs((t + np.pi / 2) % np.pi - np.pi / 2)                      # angle to 
 smear, w = 0.50, chord / np.maximum(r, 0.10)
 seen = lambda q: np.clip((np.minimum(q + w / 2, smear / 2) - np.maximum(q - w / 2, -smear / 2)) / smear, 0, 1)      # noqa: E731
 fan = sum(k * seen(d + o) for o, k in ((-0.10, 0.25), (0.0, 0.5), (0.10, 0.25)))
-rim = np.clip((0.975 - r) / 0.03, 0, 1)
-al = np.clip(0.86 * fan * (1 - 0.35 * np.clip((r - 0.78) / 0.05, 0, 1)) + 0.040 - 0.026 * np.clip((r - 0.78) / 0.05, 0, 1), 0, 0.72) * np.clip((r - 0.10) / 0.05, 0, 1) * rim * rim * (3 - 2 * rim)
+rim = np.clip((0.975 - r) / 0.10, 0, 1)
+al = np.clip(0.86 * fan * (1 - 0.62 * np.clip((r - 0.74) / 0.14, 0, 1)) + 0.034 * np.clip((0.92 - r) / 0.30, 0, 1), 0, 0.72) * np.clip((r - 0.10) / 0.05, 0, 1) * rim * rim * (3 - 2 * rim)
 col = np.zeros((N, N, 3), np.float32) + np.array([50, 51, 54])
-for lo, hi, c in ((0.800, 0.870, (148, 146, 140)), (0.870, 1.1, (138, 26, 22))):
-    w = (np.clip((r - lo) / 0.012, 0, 1) * np.clip((hi - r) / 0.012, 0, 1))[..., None]
+for lo, hi, c in ((0.800, 0.870, (72, 72, 71)), (0.870, 1.1, (84, 34, 31))):
+    w = (np.clip((r - lo) / 0.030, 0, 1) * np.clip((hi - r) / 0.030, 0, 1))[..., None]
     col = col * (1 - w) + np.array(c) * w
 Image.fromarray(np.concatenate([col, al[..., None] * 255], -1).astype(np.uint8), "RGBA").save(os.path.join(OUT, "T_Cessna_PropBlur.png"))
 # windows: fine polishing scratches, a few longer ones, dust specks

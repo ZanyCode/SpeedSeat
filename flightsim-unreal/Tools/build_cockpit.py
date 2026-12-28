@@ -217,7 +217,7 @@ def cushion(mesh, o, right, fwd, w, ln, seed, channels=4, high=0.030, col=None):
             h_ -= am * math.exp(-(d * ln / 0.0055) ** 2 - ((u - cu_) / wd) ** 2)
         return h_
     us = [(k + f) / channels for k in range(channels) for f in (0.0, 0.05, 0.18, 0.5, 0.82, 0.95)] + [1.0]
-    nv = 20
+    nv = 16
     place = lambda u, v, dz=0.0: Vector(o) + right * (u - 0.5) * w + fwd * (v - 0.5) * ln + up * (height(u, v) + dz)      # noqa: E731
     mesh.rings([[place(u, k / nv) for u in us] for k in range(nv + 1)], LEA, col or SEAT, close=False)
     for k in range(1, channels):                       # double row of stitches beside every valley
@@ -373,7 +373,7 @@ for row in rims:
     keep, turn, last = [0], 0.0, fine[0]
     for i in range(1, n):
         turn += fr[i][0].angle(fr[i - 1][0], 0.0) + fr[i][2].angle(fr[i - 1][2], 0.0)
-        if turn > math.radians(4.5) or (fine[i] - last).length > 0.11:
+        if turn > math.radians(7.5) or (fine[i] - last).length > 0.14:
             keep.append(i)
             turn, last = 0.0, fine[i]
 
@@ -390,9 +390,9 @@ for row in rims:
                 best = ((q - p).length_squared, q, out_fr[k][1].lerp(out_fr[k2][1], t).normalized(), out_fr[k][2].lerp(out_fr[k2][2], t).normalized())
         return best[1:]
     near = [onto(fine[i]) for i in keep]
-    prof = [(-0.034, -0.006), (-0.034, 0.0055), (-0.0325, 0.0072), (-0.029, 0.0080), (-0.006, 0.0088), (-0.001, 0.0078), (0.0015, 0.0045), (0.002, 0.0)]
+    prof = [(-0.034, -0.006), (-0.034, 0.0058), (-0.030, 0.0080), (-0.004, 0.0087), (0.0010, 0.0058), (0.002, 0.0)]
     rings = [[fine[i] + fr[i][1] * t + fr[i][2] * d for i in keep] for t, d in prof]
-    seal = [[p + q * t + w * d for p, q, w in near] for t, d in ((0.001, 0.0225), (0.004, 0.0255), (0.012, 0.0265), (0.0205, 0.0240), (0.0245, 0.0175), (0.0245, 0.0045))]
+    seal = [[p + q * t + w * d for p, q, w in near] for t, d in ((0.001, 0.0225), (0.005, 0.0258), (0.013, 0.0265), (0.0225, 0.0225), (0.0245, 0.0045))]
     flip = (rings[0][1] - rings[0][0]).cross(rings[1][0] - rings[0][0]).dot(fr[0][1]) > 0          # the outer edge looks away from the opening
     c.rings(rings, PLA, TRIM, flip=flip)
     c.rings([rings[-1], seal[0]], PLA, SEAL, flip=flip)
@@ -406,7 +406,7 @@ for row in rims:
     for k in range(ns):
         i = min(range(n), key=lambda j: abs(run[j] - ln * (k + 0.5) / ns))
         o = fine[i] + fr[i][1] * -0.0175 + fr[i][2] * 0.0083
-        c.lathe([(0.0, 0.0046), (0.0011, 0.0041), (0.0015, 0.0024), (0.0003, 0.0014), (0.0003, 0.0)], o, fr[i][2], MET, n=10)
+        c.lathe([(0.0, 0.0046), (0.0012, 0.0040), (0.0015, 0.0022), (0.0003, 0.0)], o, fr[i][2], MET, n=8)
 
 # floor with the tunnel, rubber heel mats
 rows = []
@@ -426,6 +426,14 @@ for s in (1, -1):
 
 def pad(s, x0, x1, z0, z1, off, mat, col, nx=10, nz=6, r=0.012, puff=0.004, grooves=0):
     """raised piece of upholstery on the side wall; grooves: sewn into that many fields, with stitches along the seams"""
+    def height(u, v, edge=False):
+        """thickness of the upholstery at a place of the piece"""
+        q = off + puff * (1 - (2 * u - 1) ** 4) * (1 - (2 * v - 1) ** 4)
+        if grooves:
+            g_ = abs((u * grooves + 0.5) % 1 - 0.5)
+            q += (-0.0075 * max(0.0, 1 - g_ / 0.03) + 0.0060 * (1 - (2 * g_ - 1) ** 4 if g_ > 0.03 else 0.0)) * (0.02 < u < 0.98) * min(1, 8 * v, 8 * (1 - v))
+        ins = min(u * abs(x1 - x0), (1 - u) * abs(x1 - x0), v * (z1 - z0), (1 - v) * (z1 - z0))
+        return q - min(off * 0.35, 0.007) * (1 - ins / r) ** 2 if ins < r else q
     rows = []
     us = [i / nx for i in range(1, nx)]
     if grooves:
@@ -437,27 +445,20 @@ def pad(s, x0, x1, z0, z1, off, mat, col, nx=10, nz=6, r=0.012, puff=0.004, groo
         for k, v in enumerate(vs):
             x, z = x0 + (x1 - x0) * u, z0 + (z1 - z0) * v
             edge = i in (0, len(us) - 1) or k in (0, len(vs) - 1)
-            q = off + puff * (1 - (2 * u - 1) ** 4) * (1 - (2 * v - 1) ** 4)
-            if grooves:
-                g_ = abs((u * grooves + 0.5) % 1 - 0.5)
-                q += (-0.0075 * max(0.0, 1 - g_ / 0.03) + 0.0060 * (1 - (2 * g_ - 1) ** 4 if g_ > 0.03 else 0.0)) * (0.02 < u < 0.98) * min(1, 8 * v, 8 * (1 - v))
-            ins = min(u * abs(x1 - x0), (1 - u) * abs(x1 - x0), v * (z1 - z0), (1 - v) * (z1 - z0))
-            if ins < r:
-                q -= min(off * 0.35, 0.007) * (1 - ins / r) ** 2
-            rr_.append(wall(x, z, s, -0.004 if edge else q))
+            rr_.append(wall(x, z, s, -0.004 if edge else height(u, v)))
         rows.append(rr_)
-    c.rings(rows, mat, col, close=False, flip=s * (x1 - x0) < 0)
+    dn = DENSITY[mat]
+    c.rings(rows, mat, col, lambda p: (p.x * dn, (p.z - 0.3 * abs(p.y)) * dn), close=False, flip=s * (x1 - x0) < 0)      # one projection for the whole piece: no stretched grain at its rim
     if off == 0.014:                              # welt along the edge of the door panel, or its edge would wander in and out of the wall
         nx_, nz_ = 14, 8
         run = [(i / nx_, 0) for i in range(nx_)] + [(1, k / nz_) for k in range(nz_)] + [(1 - i / nx_, 1) for i in range(nx_)] + [(0, 1 - k / nz_) for k in range(nz_ + 1)]
         c.tube([wall(x0 + (x1 - x0) * u, z0 + (z1 - z0) * v, s, 0.002) for u, v in run], 0.0075, mat, tuple(0.55 * v for v in DOORC), n=6, axis=(0, 1, 0), caps=False)
     if grooves:
         for k in range(1, grooves):
-            for sd in (1, -1):
-                for j in range(int((z1 - z0) / 0.0125) - 1):
-                    x, z = x0 + (x1 - x0) * k / grooves + sd * 0.0070, z0 + 0.012 + j * 0.0125
-                    p = [wall(x + dx, z + dz, s, off + puff * 0.95 + 0.0035) for dx, dz in ((-0.0007, 0), (0.0007, 0), (0.0007, 0.0070), (-0.0007, 0.0070))]
-                    c.face([c.bm.verts.new(v) for v in (p if s > 0 else p[::-1])], FAB, (0.42, 0.37, 0.30), smooth=False)
+            for j in range(int((z1 - z0 - 0.036) / 0.0125)):              # one row beside the seam, flat on the leather
+                x, z = x0 + (x1 - x0) * k / grooves + 0.0085, z0 + 0.020 + j * 0.0125
+                p = [wall(x + dx, z + dz, s, height((x + dx - x0) / (x1 - x0), (z + dz - z0) / (z1 - z0)) + 0.0012) for dx, dz in ((-0.0007, 0), (0.0007, 0), (0.0007, 0.0070), (-0.0007, 0.0070))]
+                c.face([c.bm.verts.new(v) for v in (p if s > 0 else p[::-1])], FAB, (0.42, 0.37, 0.30), smooth=False)
     if grooves:                                   # piping around the cushion hides where it meets the panel below
         nx_, nz_ = 24, 5
         run = [(i / nx_, 0) for i in range(nx_)] + [(1, k / nz_) for k in range(nz_)] + [(1 - i / nx_, 1) for i in range(nx_)] + [(0, 1 - k / nz_) for k in range(nz_ + 1)]
@@ -482,8 +483,8 @@ for s in (1, -1):
     pad(s, 0.325, -0.250, -0.226, -0.062, 0.044, LEA, SEAT2, 12, 6, puff=0.010)
     c.tube([wall(0.320 - 0.565 * k / 12, -0.060, s, 0.043 + 0.008 * math.sin(math.pi * k / 12)) for k in range(13)], 0.0062, LEA, tuple(0.8 * v for v in SEAT2), n=8, axis=(0, 1, 0))
     # loudspeaker behind a perforated cover
-    a = wall(0.505, -0.120, s, 0.024)
-    c.lathe([(-0.020, 0.083), (0.0, 0.082), (0.0050, 0.080), (0.0085, 0.076), (0.0088, 0.070), (0.0052, 0.067)], a, (0, -s, 0), PLA, ANTH, n=40)
+    a = wall(0.580, -0.150, s, 0.024)
+    c.lathe([(-0.020, 0.083), (0.0, 0.082), (0.0050, 0.080), (0.0085, 0.076), (0.0088, 0.070), (0.0052, 0.067)], a, (0, -s, 0), PLA, ANTH, n=32)
     c.lathe([(0.0052, 0.067), (0.0075, 0.045), (0.0085, 0.020), (0.0088, 0.0)], a, (0, -s, 0), FAB, (0.085, 0.083, 0.080), n=32)
     for k in range(4):
         q_ = math.pi / 4 + k * math.pi / 2
@@ -496,10 +497,10 @@ for s in (1, -1):
     p0 = [wall(x_, 0.085 + dz, s, d) for x_, dz, d in ((0.30, -0.02, 0.0), (0.27, 0.0, 0.055), (0.10, 0.006, 0.066), (-0.12, 0.006, 0.066), (-0.27, 0.0, 0.060), (-0.30, -0.02, 0.0))]
     c.tube(p0, [0.028, 0.032, 0.034, 0.034, 0.032, 0.028], LEA, SEAT2, n=14, axis=(0, 0, 1))
     # inside door handle in a dark bowl, window latch, vent
-    a = wall(0.44, 0.10, s, 0.031)
+    a = wall(0.370, 0.105, s, 0.031)      # well behind the loudspeaker, also as the pilot sees it
     c.lathe([(-0.016, 0.051), (0.0, 0.050), (0.006, 0.048), (0.007, 0.042), (0.001, 0.036), (0.000, 0.0)], a, (0, -s, 0), PLA, ANTH, n=24)
-    c.tube([wall(0.44, 0.10, s, 0.030), wall(0.44, 0.10, s, 0.052)], 0.010, MET, n=10)
-    c.tube([wall(0.45, 0.10, s, 0.052), wall(0.40, 0.103, s, 0.055), wall(0.34, 0.112, s, 0.053)], [0.010, 0.009, 0.007], MET, n=10)
+    c.tube([wall(0.370, 0.105, s, 0.030), wall(0.370, 0.105, s, 0.052)], 0.010, MET, n=10)
+    c.tube([wall(0.360, 0.104, s, 0.052), wall(0.405, 0.108, s, 0.055), wall(0.462, 0.115, s, 0.053)], [0.010, 0.009, 0.007], MET, n=10)
     a = wall(-0.02, 0.455, s, 0.026)
     c.rbox(a, (0.045, 0.014, 0.020), 0.004, PLA, ANTH)
     c.tube([a + Vector((0.0, -s * 0.008, 0.0)), a + Vector((0.03, -s * 0.020, 0.022)), a + Vector((0.055, -s * 0.022, 0.028))], [0.006, 0.005, 0.005], MET, n=8)
@@ -548,10 +549,10 @@ rz1, rz0 = L["radios"][0]["z1"], L["radios"][-1]["z0"]
 # the plate, with real holes
 cu = bpy.data.curves.new("plate", "CURVE")
 cu.dimensions, cu.fill_mode = "2D", "BOTH"
-cu.extrude, cu.bevel_depth, cu.bevel_resolution = 0.0010, 0.0009, 1
+cu.extrude, cu.bevel_depth, cu.bevel_resolution = 0.0010, 0.0009, 0
 hwt = S.half_width(PX, 0.47, INSET)
 outline = S.rounded([(-hwt - 0.01, Z1), (hwt + 0.01, Z1), (hwt + 0.01, 0.10), (0.515, Z0), (-0.515, Z0), (-hwt - 0.01, 0.10)], 0.012, 4)
-holes = [[(y + (r + 0.003) * math.cos(2 * math.pi * k / 40), z + (r + 0.003) * math.sin(2 * math.pi * k / 40)) for k in range(40)] for _, y, z, r, _ in dials]
+holes = [[(y + (r + 0.003) * math.cos(2 * math.pi * k / 32), z + (r + 0.003) * math.sin(2 * math.pi * k / 32)) for k in range(32)] for _, y, z, r, _ in dials]
 holes.append(S.rounded([(yl + 0.0015, rz1 + 0.0015), (yr - 0.0015, rz1 + 0.0015), (yr - 0.0015, rz0 - 0.0015), (yl + 0.0015, rz0 - 0.0015)], 0.002, 2))
 for pts in [outline] + holes:
     sp = cu.splines.new("POLY")
@@ -591,9 +592,9 @@ for name, y, z, r, kind in dials:
     GX = dial_x(r)
     # case front: rounded bezel ring, dark well, dial, glass
     bw = 0.0094 if big else 0.0052 if r < 0.02 else 0.0078
-    c.lathe([(-0.016, r - 0.0002), (0.0030, r + 0.0004)], (PX, y, z), (-1, 0, 0), PLA, BLACK, n=48 if big else 32)
-    prof = [(0.0030, r + 0.0004), (0.0068, r + bw * 0.22), (0.0082, r + bw * 0.42), (0.0080, r + bw * 0.62), (0.0058, r + bw * 0.88), (0.0010, r + bw), (-0.001, r + bw)]
-    c.lathe(prof, (PX, y, z), (-1, 0, 0), PLA, (0.040, 0.040, 0.042), n=48 if big else 32)
+    c.lathe([(-0.016, r - 0.0002), (0.0030, r + 0.0004)], (PX, y, z), (-1, 0, 0), PLA, BLACK, n=40 if big else 28)
+    prof = [(0.0030, r + 0.0004), (0.0068, r + bw * 0.22), (0.0083, r + bw * 0.50), (0.0058, r + bw * 0.88), (-0.001, r + bw)]
+    c.lathe(prof, (PX, y, z), (-1, 0, 0), PLA, (0.040, 0.040, 0.042), n=40 if big else 28)
     if kind == "ai":
         n = 48
         a = [[Vector((GX - (0.0 if k else 0.0), y + rr_ * math.cos(2 * math.pi * i / n), z + rr_ * math.sin(2 * math.pi * i / n))) for i in range(n)] for k, rr_ in enumerate((r + 0.001, r * 0.80))]
@@ -679,19 +680,19 @@ for it in L["radios"]:
         q = [(w[0], w[3]), (w[1], w[3]), (w[1], w[2]), (w[0], w[2])]
         c.rings([[Vector((x1, a_, b_)) for a_, b_ in q], [Vector((x1 + 0.0025, a_, b_)) for a_, b_ in q]], PLA, BLACK, smooth=False, flip=True)
     for y, z, r, r2 in it["knobs"]:
-        c.knob((x1, y, z), r, 0.010, PLA, ANTH, n=24, knurl=0.0007, dome=0.0)
+        c.knob((x1, y, z), r, 0.010, PLA, ANTH, n=18, knurl=0.0007, dome=0.0)
         if r2:
             c.knob((x1 - 0.0095, y, z), r2, 0.009, PLA, DARK, n=18, knurl=0.0006)
         c.rbox((x1 - (0.0205 if r2 else 0.0102), y, z + (r2 or r) * 0.55), (0.0008, 0.0009, (r2 or r) * 0.7), 0.0002, PLA, WHITE, seg=1)
     for y, z, w, h in it["buttons"]:
-        c.rbox((x1 - 0.0015, y, z), (0.0050, w, h), 0.0010, PLA, (0.06, 0.06, 0.063), seg=2)
+        c.rbox((x1 - 0.0015, y, z), (0.0050, w, h), 0.0010, PLA, (0.06, 0.06, 0.063), seg=1)
     for y in (yl - 0.0045, yr + 0.0045):
         screw(y, z1 - 0.0045, x1, 0.0018)
 # rocker switches
 for s_, y, n in L["switches"]:
     for k in range(n):
         yy, z = y - k * 0.019, L["switch_z"]
-        c.rbox((PX - 0.0010, yy, z), (0.0050, 0.0180, 0.0330), 0.0012, PLA, DARK, seg=2)
+        c.rbox((PX - 0.0010, yy, z), (0.0050, 0.0180, 0.0330), 0.0012, PLA, DARK, seg=1)
         col = RED if s_ == "MASTER" else (0.42, 0.41, 0.385) if s_ != "AVIONICS" else (0.62, 0.61, 0.58)
         on = s_ not in ("PUMP", "PITOT", "TAXI")
         rot = Matrix.Rotation(math.radians(9 if on else -9), 4, "Y")
@@ -715,14 +716,14 @@ for k, (s_, y, z) in enumerate(L["knobs"]):
     c.lathe([(0, rn * 1.22), (0.0012, rn * 1.20), (0.0014, rn)], o, ax, MET, n=28)                                   # washer
     c.lathe([(0.0010, rn), (0.0058, rn), (0.0066, rn * 0.90), (0.0066, 0.0)], o, ax, MET, (0.75, 0.75, 0.76), n=6)      # nut
     if k == 0:
-        c.knob((PX - 0.0066, y, z), 0.0128, 0.0125, PLA, BTN, n=40, knurl=0.0011, dome=0.02)                         # friction collar
+        c.knob((PX - 0.0066, y, z), 0.0128, 0.0125, PLA, BTN, n=30, knurl=0.0011, dome=0.02)                         # friction collar
     else:
         c.lathe([(0.0066, rn * 0.66), (0.0105, rn * 0.62), (0.0105, 0.0)], o, ax, MET, n=20)
     x0, ln, rk, col = ((0.0400, 0.0290, 0.0190, BTN), (0.0330, 0.0220, 0.0175, RED), (0.0200, 0.0120, 0.0108, BTN), (0.0200, 0.0120, 0.0108, BTN))[k]
     c.lathe([(0.005, 0.0058 if big else 0.0036), (x0 + 0.002, 0.0058 if big else 0.0036)], o, ax, MET, n=16)          # shaft
     if k == 1:                                         # vernier: grooved rim, release button in the middle
         c.lathe([(x0, 0.0080), (x0 + 0.0010, rk * 0.92), (x0 + 0.0030, rk)], o, ax, PLA, col, n=40)
-        c.knob((PX - x0 - 0.0030, y, z), rk, ln - 0.003, PLA, col, n=40, knurl=0.0016, dome=0.01)
+        c.knob((PX - x0 - 0.0030, y, z), rk, ln - 0.003, PLA, col, n=30, knurl=0.0016, dome=0.01)
         c.lathe([(x0 + ln, 0.0072), (x0 + ln + 0.0050, 0.0070), (x0 + ln + 0.0058, 0.0060), (x0 + ln + 0.0058, 0.0)], o, ax, PLA, (0.50, 0.02, 0.02), n=20)
     else:                                              # plain cylinder with rounded edges, slightly dished face
         e = 0.0022 if k == 0 else 0.0014
@@ -791,7 +792,16 @@ for i, (x, z) in enumerate(prof):
         back = 0.018 * t * t if x < PX else 0            # the edge curves away from the pilots at the sides
         r.append((x + back, t * hw, z - fall))
     rows.append(r)
-c.rings(rows, LEA, GLARE, close=False, flip=True)
+arc = [0.0]
+for (xa, za), (xb, zb) in zip(prof, prof[1:]):
+    arc.append(arc[-1] + math.hypot(xb - xa, zb - za))
+for i in range(len(rows) - 1):                            # the grain runs round the roll without a jump
+    for k in range(24):
+        q_ = [(i, k), (i, k + 1), (i + 1, k + 1), (i + 1, k)][::-1]
+        f = c.face([c.bm.verts.new(rows[a][b]) for a, b in q_], LEA, GLARE, lambda p: (0.0, 0.0))
+        for lp, (a, b) in zip(f.loops, q_):
+            lp[c.bm.loops.layers.uv.active].uv = (rows[a][b][1] * DENSITY[LEA], arc[a] * DENSITY[LEA])
+bmesh.ops.remove_doubles(c.bm, verts=[v for v in c.bm.verts if v.co.x > PX - 0.09 and v.co.z > Z1 - 0.06 and any(f.material_index == LEA for f in v.link_faces)], dist=0.00005)
 for i in (1,):                                            # stitched seam
     x, z = prof[6]
     for k in range(86):
@@ -920,8 +930,8 @@ rot = Matrix.Rotation(math.radians(-14), 4, "Y")
 c.rbox(Vector((-1.24, 0, 0.20)), (0.11, 0.92, 0.58), 0.040, LEA, SEAT, rot, puff=0.010)
 for y in (0.23, -0.23):
     for k in range(4):
-        c.rbox((-0.97, y - 0.12 + k * 0.08, -0.042), (0.34, 0.074, 0.030), 0.013, LEA, SEAT)
-        c.rbox(Vector((-1.24, 0, 0.20)) + rot @ Vector((0.052, y - 0.12 + k * 0.08, 0.0)), (0.034, 0.074, 0.46), 0.014, LEA, SEAT, rot)
+        c.rbox((-0.97, y - 0.12 + k * 0.08, -0.042), (0.34, 0.074, 0.030), 0.013, LEA, SEAT, seg=1)
+        c.rbox(Vector((-1.24, 0, 0.20)) + rot @ Vector((0.052, y - 0.12 + k * 0.08, 0.0)), (0.034, 0.074, 0.46), 0.014, LEA, SEAT, rot, seg=1)
 c.rbox((-1.78, 0.02, -0.10), (0.34, 0.42, 0.24), 0.05, FAB, (0.030, 0.045, 0.070), puff=0.02)      # travel bag
 c.tube([(-1.78, -0.08, 0.02), (-1.78, -0.05, 0.07), (-1.78, 0.07, 0.07), (-1.78, 0.10, 0.02)], 0.010, FAB, DARK, n=8)
 
@@ -1016,7 +1026,32 @@ co.face(disc_v, PLA, DARK, None, False)
 # ------------------------------------------------------------------ occlusion, export ---
 
 
-def finish(mesh, name, ao=False, floor=0.42):
+def seen_faces(me):
+    """numbers of the faces that can be seen from somewhere in the cabin or through its windows, with the faces around them (they carry the normals)"""
+    from mathutils.bvhtree import BVHTree
+    co = [v.co.copy() for v in me.vertices]
+    tree = BVHTree.FromPolygons(co, [tuple(p.vertices) for p in me.polygons])
+    eyes = [(x, y, z) for x in (0.30, 0.10, -0.10, -0.35, -0.75, -1.15, -1.70) for y in (0.38, 0.20, 0.0, -0.20, -0.38) for z in (0.86, 0.66, 0.42)]
+    eyes += [(x, y, z) for x in (0.45, 0.1) for y in (0.40, 0.0, -0.40) for z in (0.12, -0.12)]
+    eyes += [(-0.2 + math.cos(k * math.pi / 8) * d, math.sin(k * math.pi / 8) * d, z) for k in range(16) for d, z in ((3.0, 0.7), (3.0, 1.9), (3.0, -0.5), (1.5, 1.6))]
+    eyes = [Vector(e) for e in eyes]
+    random.Random(5).shuffle(eyes)
+    on = set()
+    for p in me.polygons:
+        vs = [co[i] for i in p.vertices]
+        n, m_ = p.normal, p.center.copy()
+        pts = [q + n * 0.0004 for q in [m_] + [m_.lerp(v, 0.9) for v in vs]]
+        for e in eyes:
+            if (e - m_).dot(n) <= 0:
+                continue
+            if any(tree.ray_cast(q, e - q, (e - q).length)[0] is None for q in pts):
+                on.add(p.index)
+                break
+    keep = {v for i in on for v in me.polygons[i].vertices}
+    return {p.index for p in me.polygons if p.index in on or any(v in keep for v in p.vertices)}
+
+
+def finish(mesh, name, ao=False, floor=0.42, cull=False):
     me = bpy.data.meshes.new(name)
     mesh.bm.to_mesh(me)
     mesh.bm.free()
@@ -1052,6 +1087,15 @@ def finish(mesh, name, ao=False, floor=0.42):
         me.color_attributes.render_color_index = 0
         for o in bpy.data.objects:
             o.hide_render = False
+    if cull:
+        on, had = seen_faces(me), len(me.polygons)
+        bm = bmesh.new()
+        bm.from_mesh(me)
+        bmesh.ops.delete(bm, geom=[f for f in bm.faces if f.index not in on], context="FACES")
+        bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context="VERTS")
+        bm.to_mesh(me)
+        bm.free()
+        print("COCKPIT hidden faces removed:", had - len(me.polygons), "of", had)
     used = sorted({p.material_index for p in me.polygons})
     idx = [used.index(p.material_index) for p in me.polygons]
     me.materials.clear()
@@ -1090,7 +1134,7 @@ orient([(y_.bm, (0, 0, 0))], around, 6000, (0.3, 0.2, 0.15))
 for q in (ne, di, ba, pl):                                # flat parts, seen from the seat only
     orient([(q.bm, (0, 0, 0))], [(-6, 0, 0), (-6, 1, 1)], 8000, (0.1, 1.1, 1.1))
 orient([(co.bm, (0, 0, 0))], [(-0.5, 0, 0.1), (0.5, 0.0, 0.1)], 4000, (0.02, 0.025, 0.015))
-interior = finish(c, "SM_Cessna_Interior", ao=True)
+interior = finish(c, "SM_Cessna_Interior", ao=True, cull=True)
 glass = finish(g_, "SM_Cessna_InstrumentGlass")
 yoke = finish(y_, "SM_Cessna_Yoke", ao=True, floor=0.45)
 needle, card, ball, plane, comp = finish(ne, "SM_Gauge_Needle"), finish(di, "SM_Gauge_Disc"), finish(ba, "SM_Gauge_Ball"), finish(pl, "SM_Gauge_Plane"), finish(co, "SM_Gauge_Compass")

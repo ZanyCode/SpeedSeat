@@ -197,6 +197,11 @@ def side(name):
     for f in (0.30, 0.72):
         pts = [(xx, S.section(xx)[2] + (S.section(xx)[1] - S.section(xx)[2]) * f) for xx in np.linspace(-2.08, -5.4, 24)]
         r.rivets(pts, 0.032)
+    # stringers and frames between them: smaller rivets, closer together
+    for f in (0.15, 0.44, 0.58, 0.86):
+        r.rivets([(xx, S.section(xx)[2] + (S.section(xx)[1] - S.section(xx)[2]) * f) for xx in np.linspace(-1.62, -5.3, 24)], 0.024, 0.0032, 0.55)
+    for fx in (-2.40, -3.10, -3.80, -4.45):
+        r.rivets([(fx, S.section(fx)[1]), (fx, S.section(fx)[2])], 0.024, 0.0032, 0.55)
     r.lap([(0.84, -0.475), (-1.02, -0.465), (-2.08, -0.33)])
     r.rivets([(1.26, -0.475), (0.84, -0.475), (-1.02, -0.462), (-2.08, -0.325)], 0.028)
     r.rivets([(1.26, 0.44), (0.86, 0.44)], 0.028)
@@ -292,10 +297,10 @@ def wing(name):
     r.seam([L(5.2, 0.0), L(5.2, 1.0)], 0.005, 0.9)
     r.rivets([L(5.225, 0.02), L(5.225, 0.98)], 0.05, 0.004, screw=True)
     # beaded skins of flaps and ailerons
-    bead = np.exp(-(((y / 0.076) % 1.0 - 0.5) / 0.16) ** 2)
+    bead = np.exp(-(((y / 0.038) % 1.0 - 0.5) / 0.17) ** 2)
     zone = soft((fx - 0.775) / 0.055) * soft((0.992 - fx) / 0.040) * ((y > 0.66) & (y < 5.16))
     zone = zone * np.clip(np.abs(y - 3.15) / 0.02 - 1.5, 0, 1)
-    r.hgt += bead * zone * 2.6
+    r.hgt += bead * zone * 0.75
     r.occ *= 1 - 0.10 * (1 - bead) * zone
     # the gap in front of flap and aileron: the nose of the surface lies in the dark under the lip of the wing
     gap = np.clip((0.7525 - fx) / 0.002 + 0.5, 0, 1) * (fx > 0.7395) * (y > 0.60) * (y < 5.20)
@@ -368,10 +373,10 @@ def fin():
         r.rivets([(le(zz) + (xh(zz) - le(zz)) * f, zz) for zz in (0.40, 1.55)], 0.03)
     for zz in (0.55, 0.85, 1.15, 1.45):
         r.rivets([(le(zz) - 0.03, zz), (xh(zz) + 0.04, zz)], 0.03)
-    bead = np.exp(-(((z / 0.050) % 1.0 - 0.5) / 0.13) ** 2)
+    bead = np.exp(-(((z / 0.034) % 1.0 - 0.5) / 0.17) ** 2)
     d = xh(z) - x
     zone = soft((d - 0.05) * 14) * soft((x + 5.71 - 0.12 * np.clip((1.61 - z) / 1.25, 0, 1)) * 18) * ((z > 0.42) & (z < 1.52))
-    r.hgt += bead * zone * 0.9
+    r.hgt += bead * zone * 0.5
     r.occ *= 1 - 0.10 * (1 - bead) * zone
     r.seam([(-4.9, 1.555), (-5.8, 1.555)], 0.004, 0.7)
     chips(r, np.clip(1 - (le(z) - x) / 0.03, 0, 1) * (le(z) > x) * 0.7, 90)
@@ -391,9 +396,9 @@ def stab(name):
     for ff in (0.05, 0.35, 0.56):
         r.rivets([pt(0.1, ff), pt(1.68, ff)], 0.03)
     r.seam([pt(0.08, 0.60), pt(1.72, 0.60)], 0.008, 1.4)
-    bead = np.exp(-(((y / 0.050) % 1.0 - 0.5) / 0.13) ** 2)
+    bead = np.exp(-(((y / 0.034) % 1.0 - 0.5) / 0.17) ** 2)
     zone = soft((f - 0.67) * 11) * soft((0.985 - f) * 18) * ((y > 0.2) & (y < 1.62))
-    r.hgt += bead * zone * 0.9
+    r.hgt += bead * zone * 0.5
     r.occ *= 1 - 0.10 * (1 - bead) * zone
     r.seam([pt(0.30, 0.86), pt(0.95, 0.86)], 0.005, 1.2)                  # trim tab
     r.paint(np.clip((y - 1.60) * r.px, 0, 1), NAVY)

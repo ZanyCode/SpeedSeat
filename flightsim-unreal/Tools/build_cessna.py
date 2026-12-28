@@ -545,6 +545,15 @@ for s in (1, -1):
     for vert in list(body.bm.verts)[before:]:          # the slanted cuff would come through the lining of the cabin
         if vert.co.z < 0:
             vert.co.y = s * max(abs(vert.co.y), S.half_width(vert.co.x, vert.co.z) - 0.010)
+    # fitting at the root: a pressed plate that follows the skin, with screws, and the strut comes out of its middle
+    skin_y = lambda x, z, o_: s * (S.half_width(x, z) + o_)      # noqa: E731
+    plate = [[Vector((0.32 + 0.118 * k * math.cos(a), skin_y(0.32 + 0.118 * k * math.cos(a), -0.385 + 0.072 * k * math.sin(a), o_), -0.385 + 0.072 * k * math.sin(a)))
+              for a in (2 * math.pi * i / 28 for i in range(28))] for k, o_ in ((1.0, -0.002), (0.985, 0.0035), (0.90, 0.0055), (0.45, 0.0075))]
+    body.rings(plate, LIVERY, uvfn=lambda p: S.uv("white", 0.5, 0.3), flip=s > 0)
+    for i in range(6):
+        a = math.pi * 2 * (i + 0.5) / 6
+        x, z = 0.32 + 0.094 * math.cos(a), -0.385 + 0.056 * math.sin(a)
+        body.lathe([(0.0, 0.0062), (0.0016, 0.0054), (0.0022, 0.0)], (x, skin_y(x, z, 0.0052), z), (0, s, 0), METAL, n=8)
     # tie-down ring and fuel tank vent
     le, ch, z = S.wing_station(2.72)
     zz = z + S.airfoil(0.3)[1] * ch
@@ -956,6 +965,9 @@ if "--noao" not in args:
             if mat_of[i] == GLASS:
                 continue
             k = max(0.25, min(1.0, 0.30 + 0.80 * ao.data[i].color[0]))
+            if name == "Airframe" and mat_of[i] == LIVERY:         # the wide triangles of the skin would drag the shade of the strut's root far over the door
+                p = ob.data.vertices[ob.data.loops[i].vertex_index].co
+                k = max(k, 0.88 * min(1.0, max(0.0, 1.6 - math.dist((p.x, abs(p.y), p.z), (0.30, 0.56, -0.36)) / 0.45)))
             c = col.data[i].color
             col.data[i].color = (c[0] * k, c[1] * k, c[2] * k, 1)
         ob.data.color_attributes.remove(ob.data.color_attributes["AO"])
