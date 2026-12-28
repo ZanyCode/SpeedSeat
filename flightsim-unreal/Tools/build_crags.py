@@ -225,9 +225,12 @@ def crater():
     edge = ss(12.0, 3.0, crest - g) * ss(541, 548, g) * ss(268, 254, R)
     notch, _ = block_height(kx, ky, 17.0, 95, 0.2)
     top2, ct = block_height(x, y, 5.5, 97, 0.7)
-    up = edge * (1.6 * notch + 0.9 * top2 + 1.6)
+    up = edge * (1.2 * notch + 0.4 * top2 + 1.2)                          # low and broad: single teeth against the sky look like debris
     bump = 6.0 * steep + up - 4.5 * gully * np.maximum(steep, edge) - 0.8 * ss(0.8, 0.0, ct) * edge
-    hide = 3.2 * (1 - np.maximum(steep, edge)) + 4 * ss(4, 0.5, R - r0) + 6 * ss(5, 0.5, r1 - cell - R)
+    # seen from afar the landscape has a coarser grid and its rim lies metres lower: there the rock needs a foot that goes deep
+    foot = lambda h, rad: 9.0 * ss(536, 541, h) * ss(222, 230, rad)
+    deep = foot(g, R)
+    hide = (3.2 + deep) * (1 - np.maximum(steep, edge)) + 4 * ss(4, 0.5, R - r0) + 6 * ss(5, 0.5, r1 - cell - R)
     z0, z1 = 529.0, float(g.max()) + 9
     az = np.arange(z0, z1, cell, dtype=np.float32)
     shape = (*x.shape, len(az))
@@ -235,7 +238,7 @@ def crater():
     Z = np.broadcast_to(az, shape)
     q = (1 / np.sqrt(1 + np.minimum(sl, 3.0) ** 2))[..., None]
     d = (Z - (g + bump * 1.2)[..., None]) * q
-    m = np.maximum(steep, 0.7 * edge)[..., None]
+    m = np.maximum(steep, 0.4 * edge)[..., None]
     # flows of 4 to 17 m that stand upright, split into columns; between them soft red ash lies back as a sloping band full of rubble
     bend = 11.0 * vnoise(X, Y, Z, (80, 80, 200), 101) + 4.0 * vnoise(X, Y, Z, (26, 26, 60), 108) + 0.11 * X - 0.05 * Y
     rg = np.random.default_rng(102)
@@ -252,7 +255,8 @@ def crater():
     small, _ = blocks(lx, ly, lz, (3.4, 3.4, 3.0), 115)
     ribs = 3.2 * vnoise(X, Y, Z, (24, 24, 160), 109)                     # buttresses
     d = d + m * (band + 1.0 * col + 3.2 * np.clip(fall, -0.3, 1) + 0.75 * small + ribs + 0.6 * np.clip(1 - crack / 0.7, 0, 1) + 0.35 * vnoise(X, Y, Z, 2.2, 107) - 1.0) + hide[..., None]
-    d = grounded(d, Z, g)
+    d = np.maximum(d, Z - (crest + 2.4 + 1.3 * notch)[..., None])         # nothing stands more than about 3 m above the rim
+    d = grounded(d, Z, g, 0.8 + deep)
     d = tidy(d)
     top = top_of(d, az)
     v, f = surface(d, (0, 0, 0), 1.0)
@@ -268,7 +272,8 @@ def crater():
     z = np.where(ok, top[ti, np.clip(ri, 0, len(rr) - 1)], np.nan)
     save_heights("crater", cx - r1, cy - r1, s, np.where(z > 0, z, np.nan))
     f = f[:, ::-1]                                                        # (angle, radius, height) is a left-handed grid: turn the faces outwards
-    return pieces("crater", v, f, seg, 15000, side)
+    c = v[f].mean(1)
+    return pieces("crater", v, f, seg, 15000, side, 0.9 + foot(ground(c[:, 0], c[:, 1]), np.hypot(c[:, 0] - cx, c[:, 1] - cy)))
 
 
 def one_piece(v, f):
@@ -287,7 +292,7 @@ def one_piece(v, f):
     return np.bincount(of, minlength=len(v))[of] > 0.03 * len(f)
 
 
-def pieces(name, v, f, count, tris, side):
+def pieces(name, v, f, count, tris, side, low=0.9):
     """drops the faces that lie well below the ground, writes `count` meshes with `tris` triangles each"""
     c = v[f].mean(1)
     whole = one_piece(v, f)
@@ -295,7 +300,7 @@ def pieces(name, v, f, count, tris, side):
     top = c[:, 2] > ground(c[:, 0], c[:, 1]) + 0.3
     print("ROCK faces up:", round(float((nz[top] > 0).mean()), 2))                 # well above 0.5, otherwise the mesh is inside out
     print("ROCK crumbs:", int((~whole).sum()), "of", len(f), "faces")
-    vis = whole & (v[f][..., 2].max(1) > ground(c[:, 0], c[:, 1]) - 0.9)
+    vis = whole & (v[f][..., 2].max(1) > ground(c[:, 0], c[:, 1]) - low)
     obs = []
     for k in range(count):
         keep = f[vis & ((side == k) if count > 1 else True)]
