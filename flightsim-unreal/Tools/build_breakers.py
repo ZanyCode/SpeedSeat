@@ -21,7 +21,8 @@ for f in os.listdir(OUT):
 for o in list(bpy.data.objects):
     bpy.data.objects.remove(o, do_unlink=True)
 CLEAR, FADE = 60.0, 45.0          # m: no breaker so close to a landmark, from there on it grows to its full height
-marks = [(e["x"], e["y"], 0.0) for e in json.load(open(os.path.join(HERE, "out", "eggs_placed.json"), encoding="utf-8", errors="replace")) if e["id"] in ("catalina", "santa_maria", "pirates", "electra", "kraken", "duck", "bottle")]
+BESIDE = {"pirates": -30.0}          # the galleon lies off a beach that has waves
+marks = [(e["x"], e["y"], BESIDE.get(e["id"], 0.0)) for e in json.load(open(os.path.join(HERE, "out", "eggs_placed.json"), encoding="utf-8", errors="replace")) if e["id"] in ("catalina", "santa_maria", "pirates", "electra", "kraken", "duck", "bottle")]
 marks.append((-3830.0, 1800.0, 70.0))          # the turtle swims in a circle
 
 
@@ -37,9 +38,10 @@ for c in chunks_all:          # 5th number of a point: height there
         run.append(run[-1] + math.dist(a[:2], b[:2]))
     ends = [q[:2] for o in chunks_all if o is not c and o["kind"] == c["kind"] for q in (o["p"][0], o["p"][-1])]
     is_open = [min((math.dist(c["p"][k][:2], q) for q in ends), default=99.0) > 4.0 for k in (0, -1)]
+    taper = 45.0 if c["kind"] else 14.0          # m, at an open end
     for q, w in zip(c["p"], run):
         near = min(max(0.0, math.hypot(q[0] - x, q[1] - y) - r) for x, y, r in marks)
-        q.append(smooth((near - CLEAR) / FADE) * (smooth(w / 30.0) if is_open[0] else 1.0) * (smooth((run[-1] - w) / 30.0) if is_open[1] else 1.0))
+        q.append(smooth((near - CLEAR) / FADE) * (smooth(w / taper) if is_open[0] else 1.0) * (smooth((run[-1] - w) / taper) if is_open[1] else 1.0))
 cells = {}
 for c in chunks_all:
     x, y = (sum(p[k] for p in c["p"]) / len(c["p"]) for k in (0, 1))

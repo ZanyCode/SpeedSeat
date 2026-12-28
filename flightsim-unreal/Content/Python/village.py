@@ -168,9 +168,9 @@ def airfield(c):
                                ("bin_barrel", -368.0, -133.6, 0, None), ("bin_barrel", -248.2, -128.0, 0, None), ("bin_barrel", -247.5, -128.5, 0, None), ("bin_barrel", -248.0, -129.1, 0, None), ("crate_stack", -243, -146, 200, None), ("crate_stack", -211, -141, 20, None), ("bench", -472, -112.5, 90, None),
                                ("crate_stack", -272, -149, 120, None)):
         put(c, nm, *c.rp(a, l), elev - 0.02, head + yaw, None if col is None else (*col, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5), A)
-    for nm, a, l, yaw, z in (("person_stand", -318.0, -70.5, 45, 0.02), ("person_woman", -317.1, -69.6, 225, 0.02), ("person_walk", -372, -104, 60, 0.02), ("person_marshal", -331, -98.5, 150, 0.02),
-                             ("person_sit", -376.0, -121.5 + 0.77, 90, 0.23), ("person_mech", -270.4, -124.6, -10, 0.02),
-                             ("person_mech_b", -268.6, -124.9, 170, 0.02), ("person_porter", -240, -112, 250, 0.02), ("person_mech_b_l", -317.9, -69.2, 306, 0.02), ("person_marshal", -284.5, -68.5, 100, 0.02), ("person_mech", -339.5, -74.8, 200, 0.02), ("person_shopper", -384, -108, 120, 0.02)):
+    for nm, a, l, yaw, z in (("person_stand", -318.0, -70.5, 200, 0.02), ("person_woman", -317.1, -69.6, 20, 0.02), ("person_walk", -372, -104, 60, 0.02), ("person_marshal", -331, -98.5, 150, 0.02),
+                             ("person_sit", -376.0, -121.5 + 0.77, 90, 0.23), ("person_mech", -270.4, -124.6, 5, 0.02),
+                             ("person_mech_b", -268.6, -124.9, 175, 0.02), ("person_porter", -240, -112, 250, 0.02), ("person_mech_b_l", -317.9, -69.2, 290, 0.02), ("person_marshal", -284.5, -68.5, 100, 0.02), ("person_mech", -339.5, -74.8, 200, 0.02), ("person_shopper", -384, -108, 120, 0.02)):
         cl = (*r.choice(((0.17, 0.085, 0.05), (0.11, 0.055, 0.035), (0.24, 0.13, 0.08), (0.33, 0.20, 0.13))), *r.choice(((0.62, 0.61, 0.56), (0.06, 0.17, 0.33), (0.60, 0.42, 0.08), (0.42, 0.07, 0.05))),
               *r.choice(((0.05, 0.07, 0.12), (0.36, 0.30, 0.20), (0.15, 0.12, 0.08))))
         put(c, nm, *c.rp(a, l), elev + z, head + yaw, cl, A)

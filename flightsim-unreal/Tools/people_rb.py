@@ -83,16 +83,6 @@ class Avatar:
                 n = np.linalg.norm(a[:, ::2], axis=1) / np.maximum(np.linalg.norm(q[:, ::2], axis=1), 1e-5)
                 q[:, ::2] *= np.maximum(n, 1)[:, None]
                 self.V[i] = c + q
-        self.face = {}                                         # weights of lips, cheeks and brows, for `express`
-        for g in ob.vertex_groups:
-            b = g.name[len(pre):].strip()
-            if any(q in b for q in ("Jaw", "Lip", "Mouth", "Tongue", "Cheek", "Eyebrow", "BlinkBottom")):
-                self.face[b] = np.zeros(len(me.vertices))
-                for v in me.vertices:
-                    for q in v.groups:
-                        if q.group == g.index:
-                            self.face[b][v.index] = q.weight
-        self.jaw = np.array(J["MJaw"]) if "MJaw" in J else None
         self.J = {n: Vector(J[r]) for n, (r, _) in BONES.items() if r}
         self.J["spine05"] = self.J["root"].copy()
         for n, (parts, end) in SPLIT.items():                 # a twist or a bend spread over more joints than the avatar has
@@ -122,22 +112,6 @@ class Avatar:
         for o in new:
             bpy.data.objects.remove(o, do_unlink=True)
 
-
-    def express(self, smile=0.0, open_=0.0, brow=0.0):
-        """a face that does something; 1 = clearly visible from two metres"""
-        w = lambda *n: sum((self.face[k] for k in self.face if any(q in k for q in n)), np.zeros(len(self.V)))      # noqa: E731
-        if self.jaw is None:
-            return
-        low = np.clip(w("Jaw", "BottomLip", "MouthBottom", "Tongue") + .5 * w("MouthCorner"), 0, 1) * math.radians(2.7 * open_)
-        d = self.V - self.jaw
-        x = d[:, 0] * np.cos(low) + d[:, 2] * np.sin(low)
-        z = d[:, 2] * np.cos(low) - d[:, 0] * np.sin(low)
-        self.V[:, 0], self.V[:, 2] = self.jaw[0] + x, self.jaw[2] + z
-        side = np.sign(self.V[:, 1])
-        for k, m in (("MouthCorner", (-.0035, .0050, .0050)), ("Cheek", (.0010, .0010, .0035)), ("BlinkBottom", (0, 0, .0010)), ("UpperLip", (-.0010, 0, .0012))):
-            q = w(k) * smile
-            self.V += np.stack([q * m[0], q * side * m[1], q * m[2]], 1)
-        self.V[:, 2] += brow * (.0025 * w("InnerEyebrow") + .0020 * w("MiddleEyebrow") + .0012 * w("OuterEyebrow"))
 
     def flat(self, lift):
         """shoes without heels: the back of the foot comes down, the ball stays, the whole body with it"""
@@ -254,46 +228,6 @@ def srgb(c):
     return np.where(c <= .0031308, c * 12.92, 1.055 * c ** (1 / 2.4) - .055)
 
 
-def blur(a, r):
-    """mean over a square of 2 r + 1 pixels"""
-    for ax in (0, 1):
-        q = np.cumsum(np.concatenate([np.take(a, range(-r - 1, 0), ax), a, np.take(a, range(r), ax)], ax, dtype=np.float32), ax, dtype=np.float64)
-        n = a.shape[ax]
-        a = ((np.take(q, range(2 * r + 1, n + 2 * r + 1), ax) - np.take(q, range(0, n), ax)) / (2 * r + 1)).astype(np.float32)
-    return a
-
-
-def strands(px, head, skin):
-    """hair as strands with light on them instead of a dark cap, and a hairline that frays"""
-    n = px.shape[0]
-    y = px[..., :3] @ np.array([.3, .6, .1], np.float32)
-    red = px[..., 0] / np.maximum(px[..., 2], .02)
-    black = px[..., :3].sum(-1) < .02
-    hair = np.clip((.55 * float(skin @ np.array([.3, .6, .1])) + .06 - y) / .06, 0, 1) * np.clip((2.6 - red) / .5, 0, 1) * ~black
-    dense = blur(hair, n // 34)
-    top = np.clip((dense - .45) / .2, 0, 1) if head else np.ones_like(y)
-    w = np.maximum(hair * top, np.clip((dense - .62) / .13, 0, 1) * ~black if head else 0)      # scalp that shines through in the middle of the hair is hair as well
-    mean = np.maximum(blur(y * hair, n // 70) / np.maximum(blur(hair, n // 70), .05), .02)
-    r = np.clip(y / mean, .3, 1.8)
-    lit = np.clip(mean, .055, .10) * (.72 * r ** 1.9 + .30)
-    g = np.random.default_rng(3).random(px.shape[:2]).astype(np.float32)
-    k = max(n // 256, 2)
-    fine = sum(np.roll(g, i, 0) for i in range(-k, k + 1)) / (2 * k + 1)              # short strokes along the picture's upright
-    fine = np.clip((fine - .5) * 5 * (k / 4) ** .5 + .5, 0, 1)
-    lit = np.minimum(lit, .36 * float(skin @ np.array([.3, .6, .1]))) * (.80 + .40 * fine)      # always clearly darker than the skin
-    c = .45 * px[..., :3] * (lit / np.maximum(y, .015))[..., None] + .55 * lit[..., None] * np.array([1.12, .97, .86], np.float32)
-    px[..., :3] = np.clip(px[..., :3] * (1 - w[..., None]) + c * w[..., None], 0, 1)
-    if head:                                                   # single hairs reach out over the skin, skin shows between them further in
-        e = blur(w, n // 150)
-        edge = np.clip(1 - np.abs(e - .36) / .30, 0, 1) * ~black
-        q = np.clip((fine - .62) / .15, 0, 1) * edge * (1 - w) * .75
-        px[..., :3] = px[..., :3] * (1 - q[..., None]) + (skin * .22) * q[..., None]
-    elif px.shape[2] > 3:
-        a = px[..., 3]
-        e = blur((a > .5).astype(np.float32), n // 200)
-        px[..., 3] = np.where((e < .80) & (e > .02), a * np.clip((fine - .22 - .45 * (1 - e)) / .12, 0, 1), a)
-
-
 def big(m, size):
     return np.repeat(np.repeat(m, size // m.shape[0], 0), size // m.shape[1], 1)
 
@@ -313,8 +247,6 @@ class Person:
         k = spec.get("size", 1.0)
         if spec.get("flat"):
             A.flat(spec["flat"])
-        if spec.get("face"):
-            H.express(*spec["face"])
         off = np.array(A.J["neck01"] - H.J["neck01"])
         # ---- body and head: points, weights, faces per material
         sets = []                                              # (avatar, kind, faces, texture)
@@ -473,12 +405,6 @@ class Person:
                 px[..., :3] *= 1 - w + w * np.array([.78, .74, .70])
             if m == "opacity" and spec.get("hair"):
                 px[..., :3] = np.clip(px[..., :3] * np.array(spec["hair"]), 0, 1)
-            if m in ("head", "opacity"):
-                strands(px, m == "head", np.array(tone if tone is not None else ref))
-            if m == "body" and spec.get("shoes"):              # dusty instead of new
-                S = [T[t][[0, j, j + 1]] for (f, t), b, r in zip(F, bone, region) if r != 3 and b.startswith(("foot", "toe")) for j in range(1, len(t) - 1)]
-                k = big(raster(S, 512, 1), size)[..., None]
-                px[..., :3] *= 1 - k + k * np.array(spec["shoes"])
             tex["diffuse"] = save(px, os.path.join(WORK, f"{name}_{m}{'' if av is H else 'B'}.png"))
             if m == "head" and H is not A:                     # the neck goes on under the collar
                 F, T, R, W, region = self.skirt(F, T, R, W, region)

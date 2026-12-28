@@ -106,100 +106,9 @@ class Pose:
 
 
 # ---------------------------------------------------------------- poses
-# Who stands together never does the same: in the village plan an outfit is there only once within 40 m, and every outfit has a gesture of its own.
-
-def pocket(p, s):
-    """the hand half in the trouser pocket, the elbow out a little"""
-    p.arm(s, (0.065, -0.012, -0.450), (-1, .75, 0), fingers=(.40, -.30, -.85), back=(.35, 1, .1))
-    p.r.fingers(s, (26, 30, 16), spread=0, thumb=(0, 8, 8), thumb_in=0)
-
-
-def pockets(p):
-    """both hands in the pockets, weight on the left leg, listening"""
-    p.hips(0.0, 0.035, 0.012, -4, 5)
-    p.foot("L", -0.01, 0.080, 12)
-    p.foot("R", 0.11, -0.14, -24)
-    p.spine(2, -5, 3)
-    p.shoulder("L", 3), p.shoulder("R", 2)
-    p.head(0, 2, -3)
-    pocket(p, "L"), pocket(p, "R")
-
-
-def clasped(p):
-    """the hands one in the other before the belly, weight on the right leg"""
-    p.hips(0.0, -0.035, 0.010, 3, -5)
-    p.foot("R", -0.02, -0.075, -10)
-    p.foot("L", 0.08, 0.10, 16)
-    p.spine(0, 5, -3)
-    p.head(0, 3, 3)
-    p.arm("L", (.265, .070, .985), (-.6, 1, -.3), fingers=(.30, -.90, -.30), back=(1, .25, .15), world=True)
-    p.arm("R", (.235, -.100, .965), (-.6, -1, -.3), fingers=(.30, -.90, -.30), back=(1, .25, .15), world=True)
-    p.relax("L", 1.3), p.relax("R", 1.6)
-
-
-def behind(p):
-    """the hands on the back, watching the apron, weight on the left leg"""
-    p.hips(0.0, 0.03, 0.008, -3, 4)
-    p.foot("L", 0.0, 0.095, 12)
-    p.foot("R", 0.06, -0.15, -18)
-    p.spine(-3, -4, 4)
-    p.shoulder("L", 0, -8), p.shoulder("R", 0, -8)
-    p.head(18, 0)
-    p.arm("L", (-0.175, -0.125, -0.420), (-.6, 1, 0), fingers=(-.10, -.80, -.55), back=(.9, .2, -.1))
-    p.arm("R", (-0.200, -0.115, -0.395), (-.6, 1, 0), fingers=(-.10, -.80, -.55), back=(.9, .2, -.1))
-    p.relax("L", 1.4), p.relax("R", 1.4)
-
-
-def both(p):
-    """telling something with both hands, low, as wide as the thing he talks about"""
-    p.hips(0.0, -0.03, 0.012, -4, -4)
-    p.foot("R", 0.0, -0.09, -12)
-    p.foot("L", 0.12, 0.14, 20)
-    p.spine(5, 4, -4)
-    p.head(0, 1, 4)
-    p.arm("L", (0.255, 0.000, -0.265), (-.6, .7, -1), fingers=(.95, -.12, .12), back=(.05, 1, .15))
-    p.arm("R", (0.235, 0.020, -0.290), (-.6, .7, -1), fingers=(.95, -.12, .02), back=(.05, 1, .15))
-    for s in "LR":
-        p.r.fingers(s, [(10, 16, 8), (13, 18, 10), (17, 22, 12), (22, 26, 14)], spread=4, thumb=(0, 8, 8), thumb_in=-8, along=8)
-
-
-def shows(p):
-    """shows the way: the left arm points to the side, the other hand in the pocket"""
-    p.hips(0.0, 0.03, 0.012, 5, 4)
-    p.foot("L", 0.0, 0.09, 14)
-    p.foot("R", 0.10, -0.15, -22)
-    p.spine(2, -4, 6)
-    p.head(0, 0, -4)
-    p.arm("L", (0.290, 0.265, -0.190), (-.6, .3, -1), fingers=(.72, .70, .06), back=(-.1, .2, 1))
-    p.r.fingers("L", [(4, 6, 4), (48, 62, 34), (54, 68, 38), (58, 70, 40)], spread=1, thumb=(4, 24, 24), thumb_in=20, along=26)
-    pocket(p, "R")
-
-
-def carry_on(p):
-    """the other step of `carry`, looking to the other side"""
-    p.hips(0.0, 0.0, 0.022, 4, -2, 2)
-    p.foot("L", 0.22, 0.065, 5, tip=-8, up=0.006)
-    p.foot("R", -0.24, -0.07, -8, tip=20)
-    p.spine(2, 2, -6)
-    p.head(-10, 5)
-    p.shoulder("L", -3)
-    p.hold("L", p.r.at("upperarm01.L") / p.k + Vector((-.02, .105, -.560)), (1, .10, 0), (0, 0, -1), (0, 1, 0), .011)
-    p.hang("R", 0.12, 0.0)
-
-
-def sit_up(p):
-    """sitting upright, one hand on the knee, the other forearm on the thigh"""
-    sit(p)
-    p.spine(9, 0, -4)
-    p.head(-14, 1, -2)
-    kn = {s: p.r.at("lowerleg01." + s) for s in "LR"}
-    p.shoulder("L", -6, 4), p.shoulder("R", -10, 6)
-    p.arm("L", kn["L"] / p.k + Vector((-.105, .005, .085)), (-.4, .8, -.2), fingers=(.95, -.15, -.25), back=(.25, .2, 1), world=True)
-    p.arm("R", kn["R"] / p.k + Vector((-.190, .030, .130)), (-.5, .9, -.2), fingers=(.75, -.65, -.15), back=(.3, .3, 1), world=True)
-    p.relax("L", 1.2), p.relax("R", 1.4)
 
 def stand(p):
-    """weight on the right leg, one hand in the pocket, listening"""
+    """weight on the right leg, one hand on the hip, listening"""
     p.hips(0.0, -0.035, 0.012, 6, -5)
     p.foot("R", -0.01, -0.085, -14)
     p.foot("L", 0.10, 0.155, 24)
@@ -207,7 +116,8 @@ def stand(p):
     p.head(16, 2, 3)
     p.shoulder("L", -2)
     p.hang("L", 0.02, 0.01)
-    pocket(p, "R")
+    p.arm("R", (0.045, 0.045, -0.36), (-0.55, 1, 0), fingers=(0.75, -0.75, -0.42), back=(0.25, 0.75, 0.6))
+    p.r.fingers("R", (28, 38, 20), spread=3, thumb=(5, 5, 5), thumb_in=-30)
 
 
 
@@ -218,8 +128,8 @@ def walk(p):
     p.foot("R", -0.36, -0.075, -7, tip=26)
     p.spine(3, 1, -13)
     p.head(2, 3)
-    p.arm("R", (0.18, 0.025, -0.470), (-1, .3, -.2), fingers=(.62, -.12, -.75), back=(.15, 1, .1))
-    p.arm("L", (-0.15, 0.060, -0.475), (-1, .3, .2), fingers=(-.18, -.06, -1), back=(.2, 1, 0))
+    p.arm("R", (0.20, 0.05, -0.455), (-1, .3, -.2), fingers=(.62, -.12, -.75), back=(.15, 1, .1))
+    p.arm("L", (-0.17, 0.085, -0.465), (-1, .3, .2), fingers=(-.18, -.06, -1), back=(.2, 1, 0))
     p.relax("L"), p.relax("R", 1.2)
 
 
@@ -262,7 +172,7 @@ def gait(t):
         p.spine(3, 0, -9 * -w)
         p.head(0, 3)
         for s, k in (("L", -w), ("R", w)):                     # the arm swings with the other leg
-            p.arm(s, (.03 + .18 * k, .055, -.505 + .045 * k * k + .02 * max(0, k)), (-1, .35, 0), fingers=(.18 + .45 * k, -.05, -1), back=(.25, 1, .05))
+            p.arm(s, (.03 + .20 * k, .075, -.500 + .045 * k * k + .02 * max(0, k)), (-1, .35, 0), fingers=(.18 + .45 * k, -.05, -1), back=(.25, 1, .05))
             p.relax(s, 1.1)
     return f
 
@@ -290,14 +200,14 @@ def at_ease(p):
     p.hang("R", 0.01, 0.01)
 
 
-def pick(p, low=-0.395):
+def pick(p):
     """bends over a cart (0.95 m high) and takes something: the right hand 0.5 m ahead of him"""
     p.hips(0.0, 0.0, 0.012, 4, 0, 8)
     p.foot("L", 0.10, 0.10, 8)
     p.foot("R", -0.06, -0.10, -12)
     p.spine(13, 0, 8)
     p.head(-8, 30)
-    p.arm("R", (0.40, 0.06, low), (-.7, .8, -.5), fingers=(1, .15, -.45), back=(.3, .5, 1))
+    p.arm("R", (0.40, 0.06, -0.33), (-.7, .8, -.5), fingers=(1, .15, -.45), back=(.3, .5, 1))
     p.r.fingers("R", [(24, 34, 20), (28, 38, 22), (32, 40, 24), (36, 42, 24)], spread=5, thumb=(5, 18, 18), thumb_in=22, along=20)
     p.hang("L", 0.08, 0.04, .12)
 
@@ -311,7 +221,7 @@ def carry(p):
     p.head(8, 3)
     p.shoulder("L", -3)
     p.hold("L", p.r.at("upperarm01.L") / p.k + Vector((.05, .115, -.555)), (1, .10, 0), (0, 0, -1), (0, 1, 0), .011)
-    p.hang("R", -0.05, -0.005)
+    p.hang("R", -0.06, 0.03)
 
 
 def lean(p):
@@ -414,7 +324,7 @@ def mech(p):
     p.foot("R", -0.02, -0.09, -14)
     p.foot("L", 0.12, 0.14, 18)
     p.spine(5, 5, 0)
-    p.head(0, 5, 3)
+    p.head(-10, 14, 3)
     p.hang("R", .03, .01)
     p.arm("L", (0.045, 0.05, -0.365), (-.55, 1, 0), fingers=(.75, -.75, -.42), back=(.25, .75, .6))
     p.r.fingers("L", (28, 38, 20), spread=3, thumb=(5, 5, 5), thumb_in=-30)
@@ -534,31 +444,31 @@ def pp(name, *a, **k):
 # body, head: avatars of people_rb; tone: skin; arms: factor on it for the body; bare: where the body shows skin; dye: what an instance may colour; cols: top and lower part (linear)
 SHORT = ("hand", "forearm", "arm", "neck")
 PEOPLE = {
-    "person_stand": {"body": "Male_Adult_11", "head": "Male_Adult_12", "face": (.3, 0, .6), "pose": looking(stand, 0, 2, 2), "also": {**heads(stand), "_p": pick}, "bare": SHORT, "dye": ("top", "low"), "cols": ((.42, .43, .40), (.10, .13, .20))},
-    "person_stand_b": {"body": "Male_Adult_01", "head": "Business_Male_05", "tone": DEEP, "face": (.35, 0, .6), "shoes": (.8, .75, .68), "pose": looking(folded, 0), "also": heads(folded), "bare": (*SHORT, "leg"), "dye": ("top",), "cols": ((.20, .30, .38), (.3, .26, .2))},
+    "person_stand": {"body": "Male_Adult_11", "head": "Male_Adult_12", "pose": looking(stand, 4), "also": {**heads(stand), "_p": pick}, "bare": SHORT, "dye": ("top", "low"), "cols": ((.42, .43, .40), (.10, .13, .20))},
+    "person_stand_b": {"body": "Male_Adult_01", "head": "Business_Male_05", "tone": DEEP, "pose": folded, "also": heads(folded), "bare": (*SHORT, "leg"), "dye": ("top",), "cols": ((.20, .30, .38), (.3, .26, .2))},
     "person_walk": {"body": "Wood_Male_01", "tone": MID, "pose": walk, "bare": ("hand", "neck"), "dye": ("top", "low"), "cols": ((.50, .49, .44), (.16, .14, .11))},
     "person_player": {"body": "Male_Adult_01", "head": "Male_Adult_17", "pose": ready, "bare": (*SHORT, "leg"), "also": {f"_w{k}": gait(k / 8) for k in range(8)}},
-    "person_woman": {"body": "Female_Party_02", "flat": .045, "hem": .16, "head": "Business_Female_01", "tone": MID, "arms": (.88, .90, .94), "pose": looking(woman, 0), "face": (.45, 0, .6), "also": heads(woman), "bare": (*SHORT, "chest", "leg", "knee", "foot"), "dye": ("top",), "cols": ((.50, .20, .06), (.1, .1, .1))},
+    "person_woman": {"body": "Female_Party_02", "flat": .045, "hem": .16, "head": "Business_Female_01", "tone": MID, "arms": (.88, .90, .94), "pose": looking(woman, -4), "also": heads(woman), "bare": (*SHORT, "chest", "leg", "knee", "foot"), "dye": ("top",), "cols": ((.50, .20, .06), (.1, .1, .1))},
     "person_carry": {"body": "Female_Adult_03", "tone": DARK, "pose": carry, "bare": (*SHORT, "chest", "foot"), "clean": ("upperarm",), "hem": .40, "dye": ("top",), "cols": ((.52, .50, .44), (.05, .16, .20)),
                      "props": props(pp("straw_hat", tex="plain", paint=(.40, .33, .22), band=(.12, .05, .03), brim=.095, crown=.078, dent=0, droop=.022), basket_in_hand)},
     "person_lean": {"body": "Male_Adult_09", "head": "Sports_Male_03", "tone": MID, "pose": lean, "bare": SHORT, "dye": ("top",), "cols": ((.10, .22, .26), (.17, .15, .11))},
-    "person_talk": {"body": "Male_Adult_14", "tone": DARK, "face": (.55, 1.0, .8), "pose": looking(talk, 0, 0, -3), "also": heads(talk), "dye": ("top",), "cols": ((.50, .49, .44), (.13, .12, .10)), "props": pp("straw_hat")},
-    "person_talk_b": {"body": "Business_Male_06", "head": "Construction_Male_08", "without": ("helmet",), "tone": DEEP, "face": (.8, .8, .8), "pose": looking(both, 0, 1, 2), "also": heads(both), "bare": ("hand", "neck"), "dye": ("top",), "cols": ((.46, .36, .20), (.1, .1, .1)), "props": pp("cap", lift=.022, tip=-6)},
-    "person_talk_c": {"body": "Male_Adult_06", "head": "Male_Adult_15", "tone": MID, "face": (.3, .9, 1.0), "pose": looking(shows, 0, 1, -3), "also": heads(shows), "bare": ("hand", "forearm", "neck"), "dye": ("top",), "cols": ((.16, .28, .24), (.1, .1, .1))},
-    "person_shopper": {"body": "Medical_Female_01", "tone": DARK, "face": (.5, .15, .5), "shoes": (.56, .50, .42), "pose": looking(shopper, 0), "also": heads(shopper), "bare": (*SHORT, "chest"), "dye": ("top", "low"), "cols": ((.44, .42, .36), (.20, .16, .11)), "props": in_hand},
-    "person_shopper_b": {"body": "Sports_Female_02", "tone": MID, "face": (.4, 0, .5), "shoes": (.75, .70, .62), "pose": looking(at_ease, 0), "also": {**heads(at_ease), "_p": lambda p: pick(p, -0.455)}, "bare": (*SHORT, "chest"), "dye": ("top",), "cols": ((.12, .30, .18), (.1, .1, .1))},
-    "person_woman_b": {"body": "Female_Adult_13", "flat": .050, "head": "Female_Adult_02", "tone": DEEP, "pose": looking(clasped, 0), "face": (.7, .2, .7), "also": heads(clasped), "bare": (*SHORT, "chest"), "dye": ("top",), "cols": ((.40, .30, .16), (.1, .1, .1))},
-    "person_carry_b": {"body": "Female_Adult_17", "hems": False, "head": "Sports_Female_02", "tone": DARK, "face": (.4, 0, .5), "pose": carry_on, "bare": (*SHORT, "chest", "foot"), "dye": ("top",), "cols": ((.42, .20, .10), (.1, .1, .1)), "props": props(pp("straw_hat"), basket_in_hand)},
-    "person_mech_b": {"body": "Construction_Male_02", "without": ("helmet",), "tone": DARK, "work": True, "no_red": (.16, .20, .26), "face": (.3, 0, .7), "pose": looking(pockets, 0, 2, 2), "also": heads(pockets), "props": pp("cap", col=(.10, .09, .07), lift=.022, tip=-6)},
+    "person_talk": {"body": "Male_Adult_14", "tone": DARK, "pose": looking(talk, -2, 0, -3), "also": heads(talk), "dye": ("top",), "cols": ((.50, .49, .44), (.13, .12, .10)), "props": pp("straw_hat")},
+    "person_talk_b": {"body": "Business_Male_06", "head": "Construction_Male_08", "without": ("helmet",), "tone": DEEP, "pose": looking(talk, -4, 2, 2), "also": heads(talk), "bare": ("hand", "neck"), "dye": ("top",), "cols": ((.46, .36, .20), (.1, .1, .1)), "props": pp("cap", lift=.022, tip=-6)},
+    "person_talk_c": {"body": "Male_Adult_06", "head": "Male_Adult_15", "tone": MID, "pose": looking(talk, 0, 1, -4), "also": heads(talk), "bare": ("hand", "forearm", "neck"), "dye": ("top",), "cols": ((.16, .28, .24), (.1, .1, .1))},
+    "person_shopper": {"body": "Medical_Female_01", "tone": DARK, "pose": looking(shopper, 2), "also": heads(shopper), "bare": (*SHORT, "chest"), "dye": ("top", "low"), "cols": ((.44, .42, .36), (.20, .16, .11)), "props": in_hand},
+    "person_shopper_b": {"body": "Sports_Female_02", "tone": MID, "pose": looking(at_ease, 2), "also": {**heads(at_ease), "_p": pick}, "bare": (*SHORT, "chest"), "dye": ("top",), "cols": ((.12, .30, .18), (.1, .1, .1))},
+    "person_woman_b": {"body": "Female_Adult_13", "flat": .050, "head": "Female_Adult_02", "tone": DEEP, "pose": looking(woman, -4), "also": heads(woman), "bare": (*SHORT, "chest"), "dye": ("top",), "cols": ((.40, .30, .16), (.1, .1, .1))},
+    "person_carry_b": {"body": "Female_Adult_17", "hems": False, "head": "Sports_Female_02", "tone": DARK, "pose": carry, "bare": (*SHORT, "chest", "foot"), "dye": ("top",), "cols": ((.42, .20, .10), (.1, .1, .1)), "props": props(pp("straw_hat"), basket_in_hand)},
+    "person_mech_b": {"body": "Construction_Male_02", "without": ("helmet",), "tone": DARK, "work": True, "no_red": (.16, .20, .26), "pose": looking(talk, -4, 2, 2), "also": heads(talk), "props": pp("cap", col=(.10, .09, .07), lift=.022, tip=-6)},
     "person_porter": {"body": "Male_Adult_16", "head": "Male_Adult_17", "arms": (.84, .87, .92), "pose": porter, "bare": SHORT, "dye": ("top",), "cols": ((.09, .19, .30), (.12, .13, .11)), "props": crate_front},
-    "person_sit": {"body": "Male_Adult_08", "head": "Male_Adult_03", "tone": DARK, "face": (.35, 0, .4), "pose": sit, "also": {"_t": table(sit, 4, nod=29)}, "bare": ("hand", "forearm", "neck"), "dye": ("top",), "cols": ((.44, .43, .38), (.15, .13, .10)),
+    "person_sit": {"body": "Male_Adult_08", "head": "Male_Adult_03", "tone": DARK, "pose": sit, "also": {"_t": table(sit, 12)}, "bare": ("hand", "forearm", "neck"), "dye": ("top",), "cols": ((.44, .43, .38), (.15, .13, .10)),
                    "props": pp("straw_hat", tex="plain", paint=(.16, .13, .09), band=(.03, .025, .02), brim=.040, crown=.084)},
-    "person_sit_b": {"body": "Female_Adult_17", "tone": DARK, "pose": sit_b, "also": {"_t": table(sit_b, 5, (.38, .12), (.40, -.06), 27, 12)}, "bare": (*SHORT, "chest", "foot"), "dye": ("top",), "cols": ((.10, .24, .34), (.16, .08, .06)), "props": pp("scarf")},
-    "person_sit_c": {"body": "Sports_Male_04", "head": "Male_Adult_12", "face": (.5, .3, .6), "pose": sit_up, "also": {"_t": table(sit, -5, nod=29, l=(.36, .20), r=(.46, -.06))}, "bare": (*SHORT, "chest", "leg", "knee"), "dye": ("top",), "cols": ((.30, .34, .30), (.3, .3, .3))},
-    "person_child": {"body": "Male_Child_02", "whole": True, "face": (.9, .8, .8), "pose": wave, "bare": (*SHORT, "chest", "leg", "foot"), "dye": ("top",), "cols": ((.12, .26, .36), (.1, .1, .1))},
+    "person_sit_b": {"body": "Female_Adult_17", "tone": DARK, "pose": sit_b, "also": {"_t": table(sit_b, -10, (.38, .12), (.40, -.06), 24, 12)}, "bare": (*SHORT, "chest", "foot"), "dye": ("top",), "cols": ((.10, .24, .34), (.16, .08, .06)), "props": pp("scarf")},
+    "person_sit_c": {"body": "Sports_Male_04", "head": "Male_Adult_12", "pose": sit, "also": {"_t": table(sit, -14, (.36, .20), (.46, -.06))}, "bare": (*SHORT, "chest", "leg", "knee"), "dye": ("top",), "cols": ((.30, .34, .30), (.3, .3, .3))},
+    "person_child": {"body": "Male_Child_02", "whole": True, "pose": wave, "bare": (*SHORT, "chest", "leg", "foot"), "dye": ("top",), "cols": ((.12, .26, .36), (.1, .1, .1))},
     "person_sleep": {"body": "Pilot_Male_03", "head": "Business_Male_05", "tone": DARK, "pose": asleep, "bare": SHORT, "props": pp("straw_hat", asleep=True)},
-    "person_mech": {"body": "Construction_Male_03", "work": True, "no_red": (.16, .20, .26), "face": (.25, .5, .6), "pose": mech},
-    "person_marshal": {"body": "Construction_Male_08", "head": "Business_Male_05", "tone": MID, "work": True, "vest": .013, "no_red": (.16, .20, .26), "face": (.1, 0, .5), "pose": behind, "props": pp("headset", mic=False)},
+    "person_mech": {"body": "Construction_Male_03", "work": True, "no_red": (.16, .20, .26), "pose": mech},
+    "person_marshal": {"body": "Construction_Male_08", "head": "Business_Male_05", "tone": MID, "work": True, "vest": .013, "no_red": (.16, .20, .26), "pose": marshal, "props": pp("headset", mic=False)},
     "person_sweep": {"body": "Female_Adult_08", "flat": .050, "tone": DARK, "pose": sweep, "bare": (*SHORT, "chest"), "dye": ("top",), "cols": ((.40, .16, .10), (.1, .1, .1)),
                      "props": lambda P: pp("broom", P.pose.a * P.pose.k, P.pose.b * P.pose.k)(P)},
 }

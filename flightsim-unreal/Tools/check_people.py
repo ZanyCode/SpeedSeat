@@ -21,8 +21,6 @@ SEEN = {                                                       # looked at from 
     ("person_shopper", "border (colour class)"): 260,          # open shirt over another one
     ("person_stand_b", "border (colour class)"): 20, ("person_stand_b", "skin on cloth"): 20,      # dark collar in the shade of the chin
     ("person_porter", "stretched"): 2,                         # second detail level, two long thin triangles inside the trouser leg
-    ("person_marshal", "stretched"): 2,                        # armpit under the vest, hands on the back
-    ("person_woman_b", "skin on cloth"): 44,                   # upper arms pressed against the vest, hands folded before the belly
     ("person_sit", "stretched"): 12,                           # trousers over the bent knee, 23 cm
 }
 HINT = "border (brightness)"                                   # pockets, seams and folds do this too: worth a look, no fault by itself

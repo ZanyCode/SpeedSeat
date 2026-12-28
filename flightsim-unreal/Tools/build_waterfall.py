@@ -249,8 +249,90 @@ def ribbon(name, pts, half, sink_start, sink_end):
           f"{sum(v < 0 for v in side)} places where an edge is above the ground, {pushed} points lifted over the ground")
 
 
-brook = [(x, y, min(z + 0.7, POOL - 0.03)) for x, y, z in wf["brook"]]
-ribbon("WF_Brook", brook, 3.8, False, True)
+def channel(name, pts):
+    """The brook as one narrow stream: it fills the hollows of its bed to small pools and runs down the steps close over the rock, never wider than its channel.
+    pts: points of the bed (x, y) downstream"""
+    rng = random.Random(77)
+    line, d_ = [], 0.25                                      # m between the rows
+    for (x0, y0), (x1, y1) in zip(pts[:-1], pts[1:]):
+        m = max(1, round(math.hypot(x1 - x0, y1 - y0) / d_))
+        line += [(x0 + (x1 - x0) * i / m, y0 + (y1 - y0) * i / m) for i in range(m)]
+    line.append(pts[-1])
+    for _ in range(14):
+        line = [line[0]] + [tuple((a[c] + 2 * b[c] + e[c]) / 4 for c in (0, 1)) for a, b, e in zip(line, line[1:], line[2:])] + [line[-1]]
+    n_ = len(line)
+    ph = [rng.uniform(0, 6.28) for _ in range(6)]
+    run = [0.0]
+    for a, b in zip(line, line[1:]):
+        run.append(run[-1] + math.dist(a, b))
+    dirs = []
+    for i in range(n_):
+        p, q = line[max(i - 2, 0)], line[min(i + 2, n_ - 1)]
+        d = math.dist(p, q) or 1.0
+        dirs.append(((q[0] - p[0]) / d, (q[1] - p[1]) / d))
+    line = [(x - t[1] * w, y + t[0] * w) for (x, y), t, w in ((line[i], dirs[i], 0.30 * math.sin(run[i] * 0.55 + ph[0]) + 0.16 * math.sin(run[i] * 1.3 + ph[1])) for i in range(n_))]
+    bed = [max(H(x - t[1] * o, y + t[0] * o) for o in (-0.25, 0.0, 0.25)) for (x, y), t in zip(line, dirs)]
+    z = [0.0] * n_
+    z[-1] = bed[-1] + 0.16
+    for i in range(n_ - 2, -1, -1):                          # up the brook: water stands behind every sill as high as the sill
+        z[i] = max(bed[i] + 0.16, z[i + 1])
+    first = z[0]
+    for i in range(n_):                                      # it comes out of the pool at the height of the pool
+        z[i] = max(z[i], bed[i] + 0.16) if run[i] > 6 else min(max(z[i], bed[i] + 0.05), POOL - 0.03)
+    soft = z[:]
+    for _ in range(2):
+        soft = [soft[0]] + [(a + 2 * b + c) / 4 for a, b, c in zip(soft, soft[1:], soft[2:])] + [soft[-1]]
+    z = [max(a, b + 0.10) for a, b in zip(soft, bed)]
+    steep = [max(0.0, (z[max(i - 1, 0)] - z[min(i + 1, n_ - 1)]) / (run[min(i + 1, n_ - 1)] - run[max(i - 1, 0)] + 1e-6)) for i in range(n_)]
+    fall_, since, i, last = [0.0] * n_, [9.0] * n_, 0, -9.0
+    while i < n_:                                            # the falls: 0.02 at the lip .. 1 at the foot
+        if steep[i] > 0.38:
+            j = i
+            while j < n_ and steep[j] > 0.30:
+                j += 1
+            if z[i] - z[j - 1] > 0.35:
+                for k in range(i, j):
+                    fall_[k] = 0.02 + 0.98 * (k - i) / max(1, j - 1 - i)
+                last = run[j - 1]
+                for k in range(i, j):
+                    since[k] = 0.0
+            i = j
+        else:
+            since[i] = run[i] - last if last > 0 else 9.0
+            i += 1
+    COLS = 14
+    half = [max(0.42, (0.72 if fall_[i] else 1.25) + 0.22 * math.sin(run[i] * 0.9 + ph[2]) + 0.14 * math.sin(run[i] * 2.3 + ph[3])) for i in range(n_)]
+    for _ in range(5):
+        half = [half[0]] + [(a + 2 * b + c) / 4 for a, b, c in zip(half, half[1:], half[2:])] + [half[-1]]
+    knob = [[rng.uniform(-1, 1) for _ in range(COLS + 1)] for _ in range(n_ // 2 + 3)]
+    rows, wide, over = [], [], 0
+    for i, ((x, y), (tx, ty)) in enumerate(zip(line, dirs)):
+        s_ = min(1.0, max(0.0, (steep[i] - 0.15) / 0.35))
+        hw = half[i] * (1.0 + 0.2 * max(0.0, 1 - run[i] / 4.0))
+        end = max(0.0, 1 - (run[-1] - run[i]) / 4.0)
+        a, b = knob[i // 2], knob[i // 2 + 1]
+        row = []
+        for j in range(COLS + 1):
+            u = 2 * j / COLS - 1
+            o = u * hw * 1.25                                # the outer fifth lies in the ground
+            g = H(x - ty * o, y + tx * o)
+            v = abs(u) * 1.25
+            kn = a[j] * (1 - i % 2 / 2) + b[j] * (i % 2 / 2)
+            film = max(g, bed[i] - 0.5) + 0.20 * (1 - v * v) + 0.085 * kn * s_ * (v < 1)      # over the rock, in knots, no cloth
+            zv = z[i] * (1 - s_) + film * s_
+            zv = max(zv, g + 0.07) if v < 0.75 else zv
+            if v > 0.8:
+                zv += (min(zv, g - 0.25) - zv) * min(1.0, (v - 0.8) / 0.3)
+            over += v < 0.75 and zv < g
+            row.append((x - ty * o, y + tx * o, zv - 1.3 * end, o / 4.0, run[i] / 4.0, fall_[i], min(since[i], 9.0) / 10.0))
+        rows.append(row)
+        wide.append(2 * hw)
+    nf = grid_mesh(name, rows)
+    print(f"WF {name}: {nf} faces, {run[-1]:.0f} m, {min(wide):.1f} to {max(wide):.1f} m wide, drop {first - z[-1]:.1f} m, "
+          f"{sum(1 for a, b in zip(fall_, fall_[1:]) if a == 0 and b > 0)} falls on {sum(1 for f in fall_ if f) / n_:.0%} of the way, deepest {max(a - b for a, b in zip(z, bed)):.2f} m, {over} points under the ground")
+
+
+channel("WF_Brook", [tuple(p[:2]) for p in wf["brook"]])
 top = [tuple(p) for p in wf["top_stream"][2:17]][::-1]       # from 48 m above the lip down to 6 m before it ...
 top.append((*W(-4.6, 0.8), LIP + 0.30))                      # ... and on under the start of the falling water
 ribbon("WF_Top", top, 4.4, True, False)
