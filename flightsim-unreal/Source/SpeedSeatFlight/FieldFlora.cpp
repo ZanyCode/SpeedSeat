@@ -6,6 +6,7 @@
 #include "EngineUtils.h"
 #include "FlightDayNight.h"
 #include "FloraShapes.h"
+#include "ForestClumps.h"
 #include "GameFramework/PlayerController.h"
 #include "HAL/IConsoleManager.h"
 #include "IImageWrapper.h"
@@ -45,13 +46,14 @@ namespace
 		{ 0.7f, 2300.f, 0.02f, 1.3f, 0.8f, 1.35f, 60.f },     // Lantana
 		{ 1.6f, 1300.f, 0.06f, 1.0f, 0.75f, 1.15f, 60.f },    // Turnera
 		{ 0.6f, 1900.f, 0.05f, 1.2f, 0.75f, 1.1f, 60.f },     // Milkweed
-		{ 0.50f, 900.f, 0.06f, 1.4f, 0.6f, 1.25f, 60.f },     // Fern
-		{ 0.45f, 650.f, 0.0f, 2.0f, 0.45f, 0.75f, 60.f },     // Heliconia
-		{ 1.3f, 800.f, 0.05f, 1.0f, 0.8f, 1.2f, 60.f },       // Impatiens
+		{ 0.95f, 900.f, 0.02f, 1.4f, 0.4f, 1.3f, 60.f },      // Fern
+		{ 0.80f, 1500.f, 0.0f, 2.0f, 0.35f, 1.0f, 60.f },      // Heliconia
+		{ 1.8f, 1200.f, 0.02f, 1.0f, 0.7f, 1.2f, 60.f },       // Impatiens
 		{ 0.42f, 1700.f, 0.04f, 1.6f, 0.8f, 1.3f, 70.f },     // BeachVine
 		{ 0.40f, 1300.f, 0.05f, 1.9f, 0.7f, 1.15f, 90.f },    // SeaOats
 		{ 0.75f, 1200.f, 0.03f, 2.2f, 0.75f, 1.2f, 250.f },   // Cattail: fresh water only, never at the sea
 		{ 0.45f, 900.f, 0.06f, 1.6f, 0.8f, 1.2f, -12.f },     // SpiderLily
+		{ 0.62f, 1400.f, 0.10f, 2.2f, 0.45f, 1.2f, 60.f },    // Tussock
 	};
 
 	int32 Preset()
@@ -73,8 +75,10 @@ namespace
 	}
 
 	/** How much a place suits a plant; W = meadow, forest, beach, swamp. */
-	float Home(int32 Kind, const FVector4f& W)
+	float Home(int32 Kind, const FVector4f& W, float Dry)
 	{
+		if (Kind == Tussock) return FMath::SmoothStep(0.35f, 0.8f, Dry) * FMath::Clamp(1.5f * (W.X + W.Y), 0.f, 1.f);
+		if (Dry > 0.f && Kind != BeachVine && Kind != SeaOats && Kind != Cattail && Kind != SpiderLily) return (1.f - 0.8f * FMath::Min(Dry * 1.3f, 1.f)) * Home(Kind, W, 0.f);      // few fresh green herbs in the straw
 		const float Edge = FMath::Clamp(4.f * FMath::Min(W.X, 1.f) * W.Y, 0.f, 1.f);
 		switch (Kind)
 		{
@@ -94,9 +98,9 @@ namespace
 		{
 		case Morpho: return Plant == Impatiens || Plant == Heliconia || Plant == Lantana;
 		case DragonRed: case DragonBlue: return Plant == Cattail || Plant == SpiderLily;
-		case Firefly: return Plant != BeachVine && Plant != SeaOats;
+		case Firefly: return Plant != BeachVine && Plant != SeaOats && Plant != Tussock;
 		case Monarch: return Plant == Milkweed || Plant == Lantana || Plant == Bidens;
-		case Bee: return Plant != Fern && Plant != Cattail && Plant != SeaOats;
+		case Bee: return Plant != Fern && Plant != Cattail && Plant != SeaOats && Plant != Tussock;
 		default: return Plant <= Milkweed || Plant == BeachVine;
 		}
 	}
@@ -133,6 +137,15 @@ bool AFieldFlora::LoadCover()
 	if (!FFileHelper::LoadFileToArray(Bytes, *FPaths::Combine(FPaths::ProjectContentDir(), TEXT("Data"), TEXT("groundcover.png")))) return false;
 	if (!W->SetCompressed(Bytes.GetData(), Bytes.Num()) || !W->GetRaw(ERGBFormat::RGBA, 8, Cover)) return false;
 	CoverW = W->GetWidth();
+	TSharedPtr<IImageWrapper> Z = Iw.CreateImageWrapper(EImageFormat::PNG);
+	TArray<uint8> Rgba;
+	if (FFileHelper::LoadFileToArray(Bytes, *FPaths::Combine(FPaths::ProjectContentDir(), TEXT("Data"), TEXT("zones_a.png"))) && Z->SetCompressed(Bytes.GetData(), Bytes.Num())
+		&& Z->GetRaw(ERGBFormat::RGBA, 8, Rgba) && Z->GetWidth() == Z->GetHeight())
+	{
+		DryW = Z->GetWidth();
+		Dry.SetNumUninitialized(DryW * DryW);
+		for (int32 i = 0; i < Dry.Num(); ++i) Dry[i] = Rgba[i * 4 + 2];
+	}
 	return CoverW > 1 && W->GetHeight() == CoverW;
 }
 
@@ -149,6 +162,13 @@ FVector4f AFieldFlora::CoverAt(double X, double Y) const
 		Out[C] = FMath::Lerp(FMath::Lerp(At(I, J), At(I + 1, J), Fx), FMath::Lerp(At(I, J + 1), At(I + 1, J + 1), Fx), Fy);
 	}
 	return Out;
+}
+
+float AFieldFlora::DryAt(double X, double Y) const
+{
+	if (DryW == 0) return 0.f;
+	const int32 I = FMath::Clamp(int32((X / Extent + 0.5) * DryW), 0, DryW - 1), J = FMath::Clamp(int32((Y / Extent + 0.5) * DryW), 0, DryW - 1);
+	return Dry[J * DryW + I] / 255.f;
 }
 
 UInstancedStaticMeshComponent* AFieldFlora::NewSwarm(UStaticMesh* Mesh)
@@ -229,26 +249,30 @@ void AFieldFlora::Sow(const FIntPoint& C, TArray<FPlant>& Out) const
 	const double X0 = C.X * double(Cell), Y0 = C.Y * double(Cell);
 	const FVector4f Mid = CoverAt(X0 + Cell / 2, Y0 + Cell / 2);
 	if (Mid.X + Mid.Y + Mid.Z + Mid.W < 0.1f) return;
+	const float Arid = DryAt(X0 + Cell / 2, Y0 + Cell / 2);
 	FRandomStream R(int32(HashCombineFast(GetTypeHash(C.X), GetTypeHash(C.Y * 31 + 7))));
 	for (int32 K = 0; K < NumPlants; ++K)
 	{
-		const float Fits = Home(K, Mid);
+		const float Fits = Home(K, Mid, Arid);
 		const float Luck = R.FRand();
 		if (Fits < 0.03f) continue;
 		const FHabit& H = Habits[K];
-		const float Patch = FMath::SmoothStep(K == Heliconia ? 0.8f : 0.58f, K == Heliconia ? 0.92f : 0.86f, Patches(X0 / H.Patch, Y0 / H.Patch, K));
+		float Patch = FMath::SmoothStep(K == Heliconia ? 0.55f : 0.58f, K == Heliconia ? 0.72f : 0.86f, Patches(X0 / H.Patch, Y0 / H.Patch, K));
+		// on the forest floor every kind stands in the same groups as the other undergrowth
+		if (K == Fern) Patch = 0.35f + 0.65f * Patch;
+		if (K == Fern || K == Heliconia || K == Impatiens) Patch *= ForestClump((X0 + Cell / 2) / 100.0, (Y0 + Cell / 2) / 100.0);
 		const int32 N = FMath::FloorToInt32(H.PerM2 * Cell * Cell * 1e-4f * Fits * (H.Rare + Patch) * Amount[BuiltQuality] + Luck);
 		for (int32 i = 0; i < N; ++i)
 		{
 			const double X = X0 + R.FRand() * Cell, Y = Y0 + R.FRand() * Cell;
 			const float Dice1 = R.FRand(), Yaw = R.FRand() * 360.f, Size = R.FRand();
-			if (Home(K, CoverAt(X, Y)) < 0.25f * Fits) continue;
+			if (Home(K, CoverAt(X, Y), Arid) < 0.25f * Fits) continue;
 			const TOptional<float> Z = Land->GetHeightAtLocation(FVector(X, Y, 0));
 			if (!Z.IsSet() || Z.GetValue() < H.Lowest) continue;
 			FPlant P;
 			P.At = FVector3f(X, Y, Z.GetValue() - 0.5f);
 			P.Yaw = Yaw; P.Rand = Dice1; P.Kind = K;
-			P.Scale = FMath::Lerp(H.Small, H.Big, Size);
+			P.Scale = FMath::Lerp(H.Small, H.Big, K == Fern || K == Heliconia ? Size * Size : Size);      // many young ones
 			P.Far = Reach[BuiltQuality] * H.Far;
 			P.bLean = K == BeachVine;
 			P.Up = FVector3f(0, 0, 1);

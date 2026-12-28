@@ -396,7 +396,7 @@ return q - p;
 
 FLORA_COLOR = r"""
 float3 c = float3(Uv1.xy, Uv2.x);
-float3 leaf = c * lerp(float3(1.0, 0.86, 0.80), float3(1.65, 1.22, 0.95), A.y);
+float3 leaf = c * lerp(float3(0.92, 0.84, 0.80), float3(1.40, 1.10, 0.90), A.y);
 float3 petal = c * lerp(0.88, 1.06, A.y);
 return saturate(lerp(c, lerp(leaf, petal, Uv0.y), A.w)) * A.x;
 """
@@ -451,8 +451,8 @@ def flora():
     MEL.connect_material_property(sss, "", MP.MP_SUBSURFACE_COLOR)
     glow = custom(m, "return float3(Uv1.xy, Uv2.x) * Uv2.y * A.z * 60.0;", {"A": (a, ""), "Uv1": (uv[1], ""), "Uv2": (uv[2], "")}, f3)
     MEL.connect_material_property(glow, "", MP.MP_EMISSIVE_COLOR)
-    MEL.connect_material_property(const(m, 0.55), "", MP.MP_ROUGHNESS)
-    MEL.connect_material_property(const(m, 0.3), "", MP.MP_SPECULAR)
+    MEL.connect_material_property(custom(m, "return lerp(0.40, 0.75, saturate(Uv0.y + saturate(Uv1.x * 1.4 - Uv1.y)));", {"Uv0": (uv[0], ""), "Uv1": (uv[1], "")}, unreal.CustomMaterialOutputType.CMOT_FLOAT1), "", MP.MP_ROUGHNESS)      # green leaves shine, petals and straw do not
+    MEL.connect_material_property(const(m, 0.42), "", MP.MP_SPECULAR)
     occ = custom(m, "return A.x;", {"A": (a, "")}, unreal.CustomMaterialOutputType.CMOT_FLOAT1)
     MEL.connect_material_property(occ, "", MP.MP_AMBIENT_OCCLUSION)
     MEL.recompile_material(m)

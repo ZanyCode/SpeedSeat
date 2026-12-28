@@ -27,11 +27,14 @@ struct FScatterLayer
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) float MaxSlopeDeg = 35.f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) float ScaleMin = 0.8f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) float ScaleMax = 1.3f;
-	/** Patchiness: 0 = uniform, 1 = only in noise patches (groups and clearings). */
+	/** Patchiness: 0 = uniform, 1 = only in noise patches (groups and clearings). 1 to 2: thickets with a full core of tall plants that thin out
+	 *  to small ones at the edge and bare ground between them; the higher the smaller. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Clumping = 0.3f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) float NoiseScaleM = 120.f;
-	/** Layers with the same number (>= 0) share their patches: bushes stand where the trees stand. */
+	/** Layers with the same number (>= 0) share their patches: bushes stand where the trees stand. 9 = the groups of the forest floor (ForestClumps.h). */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 NoiseGroup = -1;
+	/** Hills and valleys in the roof of the forest: size of the plants +- this share, changing over about 70 m. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float SizeWaves = 0.f;
 	/** Lean towards the slope normal (0 = upright, 1 = fully aligned). */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) float AlignToNormal = 0.f;
 	/** Random tilt in degrees (palms lean). */
@@ -87,7 +90,7 @@ private:
 	UPROPERTY(Transient) TArray<TObjectPtr<UHierarchicalInstancedStaticMeshComponent>> Components;
 	int32 BuiltQuality = -1;
 	struct FZoneImage { int32 W = 0, H = 0; TArray<uint8> Rgba; };
-	FZoneImage Zones[2];
+	FZoneImage Zones[3];
 	/** One plant as it is kept in Content/Data/scatter.bin. */
 	struct FPlant { FVector3f Pos; int16 Rot[4]; float Scale; uint32 Attempt : 24; uint32 Mesh : 8; };
 	static_assert(sizeof(FPlant) == 28);

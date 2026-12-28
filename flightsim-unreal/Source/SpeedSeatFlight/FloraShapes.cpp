@@ -307,7 +307,7 @@ TArray<FloraShapes::FTop> FloraShapes::Plant(FMeshDescription& Out, int32 Kind, 
 			const V3 T = Stem(V3(Rnd(-9, 9), Rnd(-9, 9), 0), Yaw, H, Rnd(4, 14), 1.3f, Green * 1.1f);
 			FPen::FLeaf L;
 			L.Yaw = Yaw; L.Rise = Rnd(1.15f, 1.4f); L.Droop = Rnd(1.0f, 1.6f); L.Len = Rnd(62, 95); L.Width = Rnd(17, 24);
-			L.Wide = 0.85f; L.Blunt = 0.55f; L.Fold = 0.3f; L.Segs = bNear ? 13 : 4; L.Torn = bNear ? 0.75f : 0.f; L.Root = Green; L.Tip = i % 4 == 3 ? FMath::Lerp(Fresh, Straw, 0.45f) : Fresh;
+			L.Wide = 0.85f; L.Blunt = 0.55f; L.Fold = 0.3f; L.Segs = bNear ? 13 : 4; L.Torn = bNear ? 0.75f : 0.f; L.Root = Dark * 1.3f; L.Tip = i % 5 == 3 ? FMath::Lerp(Green, Straw, 0.45f) : FMath::Lerp(Green, Fresh, Rnd(0.f, 0.35f));
 			P.Leaf(T, L);
 		}
 		for (int32 i = 0; i < 2; ++i)
@@ -398,6 +398,31 @@ TArray<FloraShapes::FTop> FloraShapes::Plant(FMeshDescription& Out, int32 Kind, 
 				const float U = float(k) / (bNear ? 14 : 7);
 				L.Yaw = Yaw + Rnd(-1.3f, 1.3f); L.Rise = -0.2f; L.Droop = 1.1f; L.Len = Rnd(3, 5); L.Width = bNear ? 1.3f : 2.2f; L.Segs = 2; L.bMid = false; L.Root = Straw * 0.9f; L.Tip = Straw * 1.2f;
 				P.Leaf(FMath::Lerp(T, V3(T.X * 0.72f, T.Y * 0.72f, H * 0.78f), U), L);
+			}
+			Top(T);
+		}
+		break;
+	case Tussock:      // knee-high dry grass of the savanna: arching blades, stalks with feathery seed heads above them
+		P.Bend = 0.5f;
+		for (int32 i = 0; i < (bNear ? 44 : 13); ++i)
+		{
+			FPen::FLeaf L;
+			L.Yaw = i * 2.4f + Rnd(-0.4f, 0.4f); L.Rise = Rnd(0.85f, 1.5f); L.Droop = Rnd(0.6f, 2.1f); L.Len = Rnd(34, 74); L.Width = bNear ? Rnd(0.7f, 1.1f) : 3.0f; L.Wide = 0.5f; L.Blunt = 0.5f;
+			L.Segs = bNear ? 6 : 3; L.bMid = false; L.Fold = 0.3f;
+			L.Root = FLinearColor(0.13f, 0.105f, 0.045f); L.Tip = i % 5 ? Straw * Rnd(0.75f, 1.1f) : FLinearColor(0.19f, 0.20f, 0.08f);
+			P.Leaf(V3(Rnd(-6, 6), Rnd(-6, 6), 0), L);
+		}
+		for (int32 i = 0; i < (bNear ? 9 : 5); ++i)
+		{
+			const float Yaw = i * 2.2f + Rnd(-0.4f, 0.4f), H = Rnd(62, 104);
+			const V3 T = Stem(V3(Rnd(-5, 5), Rnd(-5, 5), 0), Yaw, H, Rnd(10, 34), bNear ? 0.22f : 0.4f, Straw * 0.8f);
+			const int32 N = bNear ? 12 : 3;
+			for (int32 k = 0; k < N; ++k)
+			{
+				FPen::FLeaf L;
+				const float U = float(k) / N;
+				L.Yaw = Yaw + Rnd(-1.5f, 1.5f); L.Rise = Rnd(0.1f, 0.9f); L.Droop = 1.3f; L.Len = (bNear ? 5.f : 9.f) * (0.6f + U); L.Width = bNear ? 0.9f : 2.6f; L.Segs = 2; L.bMid = false; L.Root = Straw; L.Tip = Straw * 1.35f;
+				P.Leaf(FMath::Lerp(T, V3(T.X * 0.70f, T.Y * 0.70f, H * 0.74f), U), L);
 			}
 			Top(T);
 		}

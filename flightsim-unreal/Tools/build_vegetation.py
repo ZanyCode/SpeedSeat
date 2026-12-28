@@ -290,6 +290,19 @@ class Tree:
             if len(P) > 6000:
                 break
         self.P, self.par = [Vector(p) for p in P], PAR
+        for _ in range(2):       # growth turns in steps of up to 90 degrees; near the camera that was a mitred corner in the branch
+            big = [0.0] * len(self.P)
+            for i in range(len(self.P) - 1, 0, -1):
+                big[i] += 1.0
+                big[PAR[i]] += big[i]
+            heir = [-1] * len(self.P)
+            for i, q in enumerate(PAR):
+                if q >= 0 and (heir[q] < 0 or big[i] > big[heir[q]]):
+                    heir[q] = i
+            old = list(self.P)
+            for i in range(self.trunk, len(old)):
+                if heir[i] >= 0:
+                    self.P[i] = old[i] * 0.5 + (old[PAR[i]] + old[heir[i]]) * 0.25
         N = len(self.P)
         self.kids = [[] for _ in range(N)]
         for i, q in enumerate(PAR):
@@ -350,7 +363,7 @@ class Tree:
             rad = [self.r[c] for c in chain]
             if frm is not None:
                 rad[0] = min(rad[0], rad[1] * 1.25)
-            s = segs if is_trunk else max(3, min(segs - 1, int(round(3 + rad[1] / self.r0 * segs * 1.2))))
+            s = segs if is_trunk else max(5 if segs > 8 and rad[1] > 0.045 else 3, min(segs - 1, int(round(3 + rad[1] / self.r0 * segs * 1.2))))
             cols = [1.0 if self.P[c].z < self.zlo else 0.35 + 0.65 * self.light(self.P[c]) for c in chain]
             if not is_trunk or len(chain) > 4:
                 rad[-1] *= 0.3                           # a branch ends in a point, not sawn off
@@ -456,7 +469,7 @@ def buttresses(b, rnd, n, h, reach, r0, segs=6):
             ang = a + bend * s * s
             d, side = Vector((math.cos(ang), math.sin(ang), 0)), Vector((-math.sin(ang), math.cos(ang), 0))
             c = d * (r0 * 0.5 + rr * s)
-            top = hh * (1 - s) ** 1.9 + 0.10 * (1 - s) + 0.02
+            top = hh * (1 - s) ** 1.9 + 0.10 * (1 - s) - 0.75 * s ** 3      # dives into the ground: on a slope its end stood out like a sawn log
             th = 0.11 * (1 - 0.5 * s) + 0.02
             ring = [c + side * th * 1.5 + Vector((0, 0, -2.2)), c + side * th * 0.7 + Vector((0, 0, top * 0.5)), c + Vector((0, 0, top)),
                     c - side * th * 0.7 + Vector((0, 0, top * 0.5)), c - side * th * 1.5 + Vector((0, 0, -2.2))]
@@ -497,11 +510,9 @@ def lianas(b, rnd, tree, n, segs=4):
         m = 9
         # slack and crooked: a straight one looks like a rope let down from the crown
         wide, turn = rnd.uniform(0.10, 0.30), rnd.uniform(0.8, 1.6)
-        if k % 4 != 3:                               # a loop to another branch; lines to the ground looked like ropes in the open savanna
-            foot = tree.P[rnd.choice(c)] + Vector((0, 0, 0.05))
-            low = Vector((0, 0, -rnd.uniform(2.5, 5.5)))
-        else:
-            low = Vector((0, 0, 0))
+        # a loop to another branch; lines to the ground looked like ropes in the open savanna
+        foot = tree.P[rnd.choice(c)] + Vector((0, 0, 0.05))
+        low = Vector((0, 0, -rnd.uniform(2.5, 5.5)))
         pts = [s.lerp(foot, i / m) + low * 4 * (i / m) * (1 - i / m) + side * (math.sin(math.pi * (i / m) ** 0.7) * 2.2 + math.sin(2 * math.pi * (i / m)) * 0.7)
                + Vector((math.sin(i * turn + a), math.cos(i * turn * 0.8 + a), 0)) * wide * math.sin(math.pi * min(1, i / m * 1.15)) for i in range(m + 1)]
         r = rnd.uniform(0.014, 0.030) * (1 if segs > 3 else 1.3)
@@ -559,7 +570,7 @@ def broadleaf(kind, lod=0):
             lianas(b, rnd, t, 4)
     f = kind == "F"
     if lod == 0:
-        t.wood(b, "M_Bark", t.r0 * 0.055, 11, 1, sh, smooth=0.12, deep=2.4)
+        t.wood(b, "M_Bark", t.r0 * 0.055, 11, 1, sh, smooth=0.075, deep=2.4)
         if not roots:
             surface_roots(b, random.Random(seed * 13), 6, t.r0, 1.7 if kind != "F" else 1.1)
         t.twigs(b, atlas + "S", int(n0 * 2.3), size * 0.56, 5, 0.25, f)
@@ -853,14 +864,17 @@ def tree_fern(seed, lod=0):
     b = Builder()
     h = 3.6 + 2.0 * rnd.random()
     top = Vector((0.1, 0.25, h))
-    b.tube([(0, 0, -0.2), (0.1, 0.05, h * 0.3), (0.16, 0.12, h * 0.65), top], [0.17, 0.12, 0.10, 0.13], "M_PalmTrunk", (8, 5, 3)[lod], 0.9)
+    # dark fibrous stem, thick at the foot and shaggy under the crown (in the bark of the palms it was a pale, flat board)
+    ph = rnd.uniform(0, 6)
+    rough = lambda a, z: 1 + 0.10 * math.sin(3 * a + z * 5 + ph) + 0.08 * math.sin(5 * a - z * 9)
+    b.smooth([(0, 0, -0.6), (0.02, 0.01, 0.15), (0.1, 0.05, h * 0.3), (0.16, 0.12, h * 0.65), top], [0.27, 0.22, 0.14, 0.12, 0.17], "M_Bark", (9, 7, 5)[lod], 1.0, rough if lod < 2 else None, [0.45, 0.5, 0.45, 0.35, 0.25])
     n = 17
     for k in range(n):
         if lod == 2 and k % 2:
             continue
         old = k / n
         frond(b, "Fern", f"f{k % 2}", top, k * 2.39996, math.radians(62 - 60 * old + rnd.uniform(-8, 8)), rnd.uniform(2.3, 3.0), 0.62 * (1 + 0.2 * lod), (7, 4, 2)[lod], 1, 1.5, rnd.uniform(-0.4, 0.4), 1 - 0.4 * old, rnd, 0.8, (0.15, 0.35))
-    for k in range(7 if lod < 2 else 0):         # old fronds, folded down around the stem
+    for k in range((11, 7, 4)[lod]):         # old fronds, folded down around the stem
         a = rnd.uniform(0, 6.283)
         frond(b, "Palm", "f3", top + Vector((0, 0, -0.1)), a, math.radians(-55), rnd.uniform(1.2, 1.9), 0.22, 3, 1, 1.2, 0, 0.6, rnd, 0.5, (0.8, 1.0))
     return b
@@ -1228,6 +1242,55 @@ def gc_litter(seed, n=26, spread=0.62):
     return b
 
 
+def gc_creeper(seed):
+    """low mat of leaves on runners between the groups of undergrowth, open at the edge"""
+    rnd = random.Random(seed)
+    b = Builder()
+    for r in range(6):
+        a, p = r * 1.047 + rnd.uniform(-0.4, 0.4), Vector((rnd.gauss(0, 0.12), rnd.gauss(0, 0.12), 0.03))
+        for k in range(rnd.randint(2, 4)):
+            size = rnd.uniform(0.30, 0.46) * (1.1 - 0.14 * k)
+            M = Matrix.Translation(p + Vector((0, 0, 0.012 * r))) @ Matrix.Rotation(a - math.pi / 2 + rnd.uniform(-0.4, 0.4), 4, "Z") @ Matrix.Rotation(rnd.uniform(0.05, 0.35), 4, "X") @ Matrix.Rotation(rnd.gauss(0, 0.22), 4, "Y")
+            b.card("HeartS", f"s{rnd.randrange(4)}", M, size, lambda q, cn: ((Vector((0, 0, 1)) + cn * (0.5 if cn.z > 0 else -0.5)).normalized(), 0.62 + 0.9 * max(0.0, q.z)), 5, 0.0, rnd.random(), 0.25, fold=0.35)
+            a += rnd.uniform(-0.6, 0.6)
+            p += Vector((math.cos(a), math.sin(a), 0)) * size * 0.8
+    return b
+
+
+def gc_brush(seed):
+    """what lies under old trees: a broken branch with forks and brown leaves, a dead frond, roots that come up and go down again"""
+    rnd = random.Random(seed)
+    b = Builder()
+    az = rnd.uniform(0, 6.283)
+    d, side = Vector((math.cos(az), math.sin(az), 0)), Vector((-math.sin(az), math.cos(az), 0))
+    pts = [d * (2.4 * (i / 5 - 0.5)) + side * 0.16 * math.sin(i * 1.7) + Vector((0, 0, 0.04 + 0.13 * math.sin(i * 0.75) ** 2)) for i in range(6)]
+    b.smooth(pts, [0.050, 0.046, 0.040, 0.032, 0.024, 0.010], "M_Bark", 5, 1.0, None, [0.75] * 6)
+    for k in range(4):
+        p, a, L = pts[1 + k], az + (1 if k % 2 else -1) * rnd.uniform(0.5, 1.0), rnd.uniform(0.45, 0.95)
+        e = p + Vector((math.cos(a) * L, math.sin(a) * L, rnd.uniform(-0.02, 0.28)))
+        m = p.lerp(e, 0.5) + side * rnd.uniform(-0.08, 0.08) + Vector((0, 0, 0.05))
+        b.tube([p, m, e], [0.022, 0.015, 0.005], "M_Bark", 3, 1.0, None, [0.8] * 3)
+        for q in range(2):
+            M = Matrix.Translation(m.lerp(e, 0.4 + 0.6 * q)) @ Matrix.Rotation(a + rnd.uniform(-2, 0), 4, "Z") @ Matrix.Rotation(rnd.uniform(-0.4, 0.3), 4, "X")
+            b.card("Fig", f"t{rnd.randrange(3)}", M, rnd.uniform(0.30, 0.48), lambda x, cn: (Vector((0, 0, 1)), 0.75), 6, 0.0, rnd.random(), 0.1)
+    for i, s in enumerate(b.slots):
+        b.slots[i] = s.replace("M_Card", "M_Litter")
+    frond(b, "Palm", "f3", (side.x * 0.5, side.y * 0.5, 0.10), az + 2.2, 0.03, 1.9, 0.30, 4, 2, 0.06, 0.2, 0.75, rnd, 0.0, (0.1, 0.2))
+    for k in range(3):
+        a, c = rnd.uniform(0, 6.283), Vector((rnd.gauss(0, 0.6), rnd.gauss(0, 0.6), 0))
+        w, s2 = Vector((math.cos(a), math.sin(a), 0)), Vector((-math.sin(a), math.cos(a), 0))
+        b.tube([c + w * (1.3 * (i / 5 - 0.5)) + s2 * 0.12 * math.sin(i * 1.4 + k) + Vector((0, 0, 0.11 * math.sin(math.pi * i / 5) - 0.06)) for i in range(6)], [0.030, 0.036, 0.034, 0.030, 0.026, 0.018], "M_Bark", 4, 1.0, None, [0.7] * 6)
+    return b
+
+
+def scrub(atlas, seed, R, H, n_stems, size, n0, lod):
+    """thorn bush of the dry land: more wood than leaves, in dusty olive (M_Dry*)"""
+    b = shrub(atlas, seed, R, H, n_stems, size, n0, lod, 0.26)
+    for i, s in enumerate(b.slots):
+        b.slots[i] = s.replace("M_Card", "M_Dry")
+    return b
+
+
 def gc_twigs(seed, n=3):
     """dead twigs lying on the forest floor, one fork each"""
     random.seed(seed)
@@ -1316,6 +1379,8 @@ PLANTS = {
     "SM_Bush_C": (lambda l: shrub("Feather", 53, 1.9, 3.0, 5, 1.25, 170, l, 0.2), BUSH),
     "SM_Bougainvillea": (lambda l: shrub("Bract", 52, 1.6, 2.0, 3, 0.95, 150, l), BUSH),
     "SM_Thicket_A": (lambda l: thicket("Heart", 63, 4.6, 3.1, l), (18, 60, 420)), "SM_Thicket_B": (lambda l: thicket("Small", 64, 5.0, 3.8, l), (18, 60, 420)),
+    "SM_Scrub_A": (lambda l: scrub("Small", 54, 1.7, 1.7, 5, 1.0, 120, l), BUSH), "SM_Scrub_B": (lambda l: scrub("Feather", 55, 2.3, 2.7, 5, 1.2, 130, l), BUSH),
+    "SM_GC_Creeper": (lambda l: gc_creeper(115), ()), "SM_GC_Brush": (lambda l: gc_brush(116), ()),
     "SM_PalmLitter": (lambda l: palm_litter(65), ()),
     "SM_Sapling_A": (lambda l: sapling("Fig", 60, 4.2, 1.3, 44, l), BUSH), "SM_Sapling_B": (lambda l: sapling("Heart", 61, 2.8, 0.95, 36, l), BUSH),
     "SM_Cane": (lambda l: cane(61, n=9 if l == 0 else 4, w=1.5 + 0.6 * l), (25,)),

@@ -7,7 +7,7 @@ struct FMeshDescription;
 /** Shapes of the flowers, herbs and insects, computed (no model files). All sizes in cm, z up, insects look along +x. */
 namespace FloraShapes
 {
-	enum EPlant { Bidens, Porterweed, Lantana, Turnera, Milkweed, Fern, Heliconia, Impatiens, BeachVine, SeaOats, Cattail, SpiderLily, NumPlants };
+	enum EPlant { Bidens, Porterweed, Lantana, Turnera, Milkweed, Fern, Heliconia, Impatiens, BeachVine, SeaOats, Cattail, SpiderLily, Tussock, NumPlants };
 	enum EBug { Monarch, Sulphur, White, Morpho, DragonRed, DragonBlue, Bee, Firefly, NumBugs };
 	enum EPart { Body, RightWing, LeftWing };
 

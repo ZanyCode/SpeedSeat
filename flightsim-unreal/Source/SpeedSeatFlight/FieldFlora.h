@@ -30,7 +30,7 @@ public:
 	void SetPusher(const FVector& Ue, float RadiusCm, float InMown = 0.f) { PushAt = Ue; PushRadius = RadiusCm; Mown = InMown; }
 
 private:
-	static constexpr int32 PlantKinds = 12;
+	static constexpr int32 PlantKinds = 13;
 	static constexpr int32 BugKinds = 8;
 	static constexpr int32 Floats = 8;
 	struct FPlant { FVector3f At; float Yaw, Scale, Rand, Far; uint8 Kind; bool bLean; FVector3f Up; };
@@ -53,6 +53,8 @@ private:
 	TWeakObjectPtr<ALandscapeProxy> Land;
 	TArray<uint8> Cover;
 	int32 CoverW = 0;
+	TArray<uint8> Dry;                // zones_a.png, blue: the savanna
+	int32 DryW = 0;
 	TArray<TArray<FHead>> Heads;
 	TMap<FIntPoint, TArray<FPlant>> Cells;
 	TArray<FPerch> Perches;
@@ -66,6 +68,7 @@ private:
 	bool LoadCover();
 	/** meadow, forest, beach, swamp at a place, each 0..1 */
 	FVector4f CoverAt(double X, double Y) const;
+	float DryAt(double X, double Y) const;
 	void BuildMeshes();
 	void Sow(const FIntPoint& Cell, TArray<FPlant>& Out) const;
 	void Place(const FVector& Cam);

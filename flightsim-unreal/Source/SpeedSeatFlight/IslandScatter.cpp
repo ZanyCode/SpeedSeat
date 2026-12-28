@@ -1,5 +1,6 @@
 #include "IslandScatter.h"
 #include "FlightObstacles.h"
+#include "ForestClumps.h"
 #include "JeepCourse.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
@@ -62,9 +63,10 @@ bool AIslandScatter::LoadZones()
 {
 	IImageWrapperModule& Iw = FModuleManager::LoadModuleChecked<IImageWrapperModule>(TEXT("ImageWrapper"));
 	bool bOk = true;
-	for (int32 i = 0; i < 2; ++i)
+	for (int32 i = 0; i < 3; ++i)      // the third: where grass and undergrowth may grow, empty on roads, lots and fields
 	{
-		const FString Path = FPaths::Combine(FPaths::ProjectContentDir(), TEXT("Data"), i == 0 ? TEXT("zones_a.png") : TEXT("zones_b.png"));
+		static const TCHAR* Names[] = { TEXT("zones_a.png"), TEXT("zones_b.png"), TEXT("groundcover.png") };
+		const FString Path = FPaths::Combine(FPaths::ProjectContentDir(), TEXT("Data"), Names[i]);
 		TArray<uint8> Bytes;
 		TSharedPtr<IImageWrapper> W = Iw.CreateImageWrapper(EImageFormat::PNG);
 		if (!FFileHelper::LoadFileToArray(Bytes, *Path) || !W->SetCompressed(Bytes.GetData(), Bytes.Num()) || !W->GetRaw(ERGBFormat::RGBA, 8, Zones[i].Rgba))
@@ -81,7 +83,7 @@ bool AIslandScatter::LoadZones()
 
 float AIslandScatter::SampleZone(int32 Map, int32 Channel, const FVector& P) const
 {
-	if (Map < 0 || Map > 1 || Zones[Map].W == 0) return 1.f;
+	if (Map < 0 || Map > 2 || Zones[Map].W == 0) return 1.f;
 	const FZoneImage& Z = Zones[Map];
 	// image rows = world Y (east), columns = world X (north); origin at -Extent/2
 	const float U = (P.X / 100.f + ExtentM * 0.5f) / ExtentM * (Z.W - 1);
@@ -141,12 +143,23 @@ void AIslandScatter::TraceLayer(int32 L, int32 Attempts, int32 NumMeshes, TArray
 		const FVector P(Xm * 100.f, Ym * 100.f, 0.f);
 		const float Z = Layer.ZoneMap >= 0 ? FMath::Pow(SampleZone(Layer.ZoneMap, Layer.ZoneChannel, P), Layer.ZonePower) : 1.f;
 		if (Rng.FRand() >= Z) continue;
-		if (Layer.Clumping > 0.f)
+		float Core = 1.f;
+		if (Layer.Clumping > 0.f && Layer.NoiseGroup == 9)
+		{
+			if (ForestClump(Xm, Ym) < Layer.Clumping * Rng.FRand()) continue;
+		}
+		else if (Layer.Clumping > 0.f)
 		{
 			const int32 NoiseSeed = Seed + (Layer.NoiseGroup >= 0 ? 500 + Layer.NoiseGroup : int32(Name % 100000u));
 			const float N = 0.65f * ValueNoise(Xm / Layer.NoiseScaleM, Ym / Layer.NoiseScaleM, NoiseSeed)
 				+ 0.35f * ValueNoise(Xm / Layer.NoiseScaleM * 3.f, Ym / Layer.NoiseScaleM * 3.f, NoiseSeed + 99);
-			if (N < Layer.Clumping * Rng.FRand()) continue;
+			const float Luck = Rng.FRand();
+			if (Layer.Clumping > 1.f)
+			{
+				Core = FMath::Clamp((N - (Layer.Clumping - 1.f)) / 0.22f, 0.f, 1.f);
+				if (Core <= Luck) continue;
+			}
+			else if (N < Layer.Clumping * Luck) continue;
 		}
 		if (InKeepOut(P)) continue;
 
@@ -170,11 +183,17 @@ void AIslandScatter::TraceLayer(int32 L, int32 Attempts, int32 NumMeshes, TArray
 		}
 		const FQuat Align = FQuat::FindBetweenNormals(FVector::UpVector, Up);
 		const FQuat Yaw(FVector::UpVector, Rng.FRand() * 2.f * PI);
-		const float S = FMath::Lerp(Layer.ScaleMin, Layer.ScaleMax, Rng.FRand());
+		float S = FMath::Lerp(Layer.ScaleMin, Layer.ScaleMax, Rng.FRand());
+		if (Layer.Clumping > 1.f) S *= FMath::Lerp(0.6f, 1.1f, Core);
+		if (Layer.SizeWaves > 0.f) S *= 1.f + Layer.SizeWaves * FMath::Clamp(3.f * ValueNoise(Xm / 70.f, Ym / 70.f, Seed + 700) - 1.5f, -1.f, 1.f);
 		const FVector Loc = Hit.ImpactPoint - Up * Layer.SinkCm - GetActorLocation();
 		const int32 Which = Rng.RandHelper(NumMeshes);
 		// only here, after all the dice: no other plant of the island moves
 		if (!(Layer.ZoneMap == 1 && Layer.ZoneChannel == 3) && Layer.ZoneMap >= 0 && SampleZone(1, 3, P) > 0.2f) continue;      // nothing green on bare lava
+		if (Layer.ZoneMap == 0 && Layer.ZoneChannel == 1 && Layer.CullDistanceM >= 2000.f && SampleZone(0, 0, P) > 0.3f) continue;      // no plank roots on the slope of the beach
+		// no bush in the middle of a road
+		const bool bOpen = (Layer.ZoneMap == 1 && Layer.ZoneChannel == 1) || (Layer.ZoneMap == 0 && Layer.ZoneChannel == 2) || (Layer.ZoneMap == 0 && Layer.ZoneChannel == 1 && Layer.CullDistanceM < 2000.f);
+		if (bOpen && SampleZone(2, 0, P) + SampleZone(2, 1, P) + SampleZone(2, 2, P) + SampleZone(2, 3, P) < 0.2f) continue;
 		if (AJeepCourse::KeepsClear(Hit.ImpactPoint, Layer.CullDistanceM >= 500.f)) continue;
 		const FQuat4f Q(Align * Yaw);
 		FPlant& O = Out.AddDefaulted_GetRef();
@@ -331,6 +350,14 @@ bool AIslandScatter::WriteTreeShade(const FString& Path, int32 Size)
 		for (const FPlant& P : Plants)
 			Plant(Meshes[FMath::Min<int32>(P.Mesh, Meshes.Num() - 1)], FVector(P.Pos) + GetActorLocation(), FQuat(P.Rot[0], P.Rot[1], P.Rot[2], P.Rot[3]).GetNormalized(), P.Scale, bTree);
 	}
+	// the groups of undergrowth on the forest floor stand on dark ground
+	for (int32 Y = 0; Y < Size; ++Y)
+		for (int32 X = 0; X < Size; ++X)
+		{
+			const FVector P((X + 0.5) / PxPerM * 100.0 - ExtentM * 50.0, (Y + 0.5) / PxPerM * 100.0 - ExtentM * 50.0, 0);
+			const float Rain = SampleZone(0, 1, P);
+			if (Rain > 0.05f) Light[Y * Size + X] *= 1.f - 0.42f * Rain * ForestClump(P.X / 100.0, P.Y / 100.0);
+		}
 	TArray<uint8> Tga;
 	Tga.SetNumZeroed(18 + Size * Size);
 	Tga[2] = 3; Tga[12] = Size & 255; Tga[13] = Size >> 8; Tga[14] = Size & 255; Tga[15] = Size >> 8; Tga[16] = 8; Tga[17] = 0x20;      // grey, first row on top
