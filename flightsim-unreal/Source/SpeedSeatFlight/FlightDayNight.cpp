@@ -433,19 +433,25 @@ void AFlightDayNight::Apply()
 	{
 		// The twilight sky is bright only in a narrow band, and a sky light spreads its average: without this factor the
 		// land stayed black under a glowing sky, and at night only the lamps were visible (blind review r0)
-		Sl->SetIntensity(Light[SkyLight]);
 		// Niedrig has no light bounced from the ground: with the sky alone every shaded wall was plain blue
 		static const IConsoleVariable* Capture = IConsoleManager::Get().FindConsoleVariable(TEXT("r.SkyLight.RealTimeReflectionCapture"));
 		const float Bounce = Capture && Capture->GetInt() == 0 ? FMath::SmoothStep(2.f, 15.f, SunElev) : 0.f;
-		Sl->SetLightColor(FLinearColor(Light[SkyR], Light[SkyG], Light[SkyB]) * FMath::Lerp(FLinearColor::White, FLinearColor(1.55f, 1.f, 0.62f), Bounce));
+		// SetLightColor stores 8 bits per channel and cuts off above 1: the red of this tint was lost and only blue was taken
+		// away, everything white or shiny in the shade turned teal. So the colour stays below 1 and the light gets stronger.
+		const FLinearColor Tint = FMath::Lerp(FLinearColor::White, FLinearColor(1.55f, 1.f, 0.62f), Bounce);
+		Sl->SetIntensity(Light[SkyLight] * Tint.R);
+		Sl->SetLightColor(FLinearColor(Light[SkyR], Light[SkyG], Light[SkyB]) * Tint * (1.f / Tint.R));
 		// solid lower hemisphere = light from the sea: follows the daylight, otherwise the waves glow at night
 		// Follows the sun, not NightFactor (that only starts at -6 deg): the daytime blue from below made light blue
 		// spots on the waves at sunset (graphics R11.3)
 		const float Scale = FMath::Lerp(0.01f, 1.f, FMath::SmoothStep(-4.f, 20.f, SunElev));
-		if (FMath::Abs(Scale - SkyLowerScale) > 0.005f)
+		// Under the warm tint of Niedrig the green-blue from below stayed teal on chrome and white paint, so it is bluer there
+		if (FMath::Abs(Scale - SkyLowerScale) > 0.005f || FMath::Abs(Bounce - SkyLowerBounce) > 0.01f)
 		{
+			if (FMath::Abs(Bounce - SkyLowerBounce) > 0.01f) bRecaptureSky = Capture && Capture->GetInt() == 0;      // it only shows in a new capture
 			SkyLowerScale = Scale;
-			Sl->SetLowerHemisphereColor(SkyLowerBase * Scale);
+			SkyLowerBounce = Bounce;
+			Sl->SetLowerHemisphereColor(FMath::Lerp(SkyLowerBase, FLinearColor(0.058f, 0.09f, 0.137f), Bounce) * Scale);
 		}
 		// Niedrig has no real time sky capture: without this the light of the first capture stays all evening (backlog 52)
 		static const IConsoleVariable* RealTime = IConsoleManager::Get().FindConsoleVariable(TEXT("r.SkyLight.RealTimeReflectionCapture"));
