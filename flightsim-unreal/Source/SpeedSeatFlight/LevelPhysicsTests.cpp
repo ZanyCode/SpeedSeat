@@ -1,7 +1,9 @@
 #include "FlightObstacles.h"
-#include "PlayerModel.h"
+#include "JeepCourse.h"
+#include "PhysicsScenarios.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Engine/Engine.h"
+#include "Engine/OverlapResult.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -123,6 +125,241 @@ bool FLevelJetTest::RunTest(const FString&)
 		}
 	}
 	UE_LOG(LogTemp, Display, TEXT("LevelPhysics: jet flew at %d things, through %d; %.2f ms per frame for obstacles and model"), Runs, Through, Seconds * 1000.0 / FMath::Max(Frames, 1));
+	return true;
+}
+
+namespace LevelTest
+{
+	FVector Ue(const FVector& Ned) { return FVector(Ned.X, Ned.Y, -Ned.Z) * 100.0; }
+
+	/** What the pawn tells the wheels, without the bumps in the grass. Up: how far above the point it looks (m). */
+	FGroundSample Ground(const UWorld* W, const FVector& Ned, float Up)
+	{
+		FGroundSample S;
+		const FVector P = Ue(Ned);
+		FHitResult Hit;
+		const bool bHit = FFlightObstacles::TraceGround(W, Hit, P + FVector(0, 0, Up * 100.0), FVector(P.X, P.Y, -100000.0), FCollisionQueryParams(NAME_None, true));
+		if (!bHit || Hit.ImpactPoint.Z < 0.0) { S.GroundDown = 0.f; S.bWater = true; return S; }
+		const UPrimitiveComponent* C = Hit.GetComponent();
+		S.bRunway = (C && C->ComponentHasTag(TEXT("Runway"))) || (Hit.GetActor() && Hit.GetActor()->ActorHasTag(TEXT("Runway")));
+		S.bSolid = !S.bRunway && !(C && C->GetClass()->GetName().Contains(TEXT("Landscape")));
+		S.Normal = FVector(Hit.ImpactNormal.X, Hit.ImpactNormal.Y, -Hit.ImpactNormal.Z);
+		S.GroundDown = -float(Hit.ImpactPoint.Z) * 0.01f;
+		return S;
+	}
+
+	// the runway of Tools/out/island_meta.json
+	const FVector2D RunwayMid(-650.0, -2700.0), RunwayDir(0.8660254, 0.5);
+	FVector OnRunway(double Along, double Across) { return FVector(RunwayMid + RunwayDir * Along + FVector2D(-RunwayDir.Y, RunwayDir.X) * Across, 0.0); }
+
+	void Connect(PhysicsScenarios::FRun& R, UWorld* W, FFlightObstacles& Obstacles, float Up)
+	{
+		R.M.GroundQuery = [W, Up](const FVector& P) { return Ground(W, P, Up); };
+		R.M.ObstacleQuery = [&Obstacles](const FVector& A, const FVector& B, const FVector& V, float Radius, FObstacleHit& Hit) { return Obstacles.Query(A, B, V, Radius, Hit); };
+	}
+	void Near(PhysicsScenarios::FRun& R, UWorld* W, FFlightObstacles& Obstacles, float Dt)
+	{
+		Obstacles.Gather(W, nullptr, R.M.PosNed, 8.f + float(R.M.VelBody.Size()) * Dt);
+		R.M.bObstaclesNear = Obstacles.AnyNear();
+	}
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FLevelClearTest, "SpeedSeat.Level.RunwayCourseAndStripAreClear", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
+bool FLevelClearTest::RunTest(const FString&)
+{
+	using namespace LevelTest;
+	UWorld* W = Island();
+	if (!W) { AddInfo(TEXT("skipped: needs the island as the running level")); return true; }
+	int32 Trees = 0, Scattered = 0, OnField = 0, OnCourse = 0, Alone = 0;
+	for (TActorIterator<AActor> It(W); It; ++It)
+	{
+		TInlineComponentArray<UStaticMeshComponent*> Comps(*It);
+		for (UStaticMeshComponent* C : Comps)
+		{
+			FVector Trunk;
+			if (!FFlightObstacles::IsPlant(C->GetStaticMesh()) || !FFlightObstacles::TrunkPoint(C->GetStaticMesh(), 0.f, Trunk)) continue;
+			const UInstancedStaticMeshComponent* I = Cast<UInstancedStaticMeshComponent>(C);
+			const int32 Num = I ? I->GetInstanceCount() : 1;
+			Trees += Num;
+			Alone += I ? 0 : 1;
+			if (It->GetClass()->GetName().Contains(TEXT("Scatter"))) Scattered += Num;
+			for (int32 k = 0; k < Num; ++k)
+			{
+				FTransform T = C->GetComponentTransform();
+				if (I) I->GetInstanceTransform(k, T, true);
+				const FVector P = T.GetLocation();
+				const FVector2D Q = FVector2D(P.X, P.Y) * 0.01 - RunwayMid;
+				const double Along = Q | RunwayDir, Across = Q | FVector2D(-RunwayDir.Y, RunwayDir.X);
+				// the mown field: beside the runway, and the apron with the taxiway (Content/Python/mown_strip.py)
+				if ((FMath::Abs(Across) < 50.0 && FMath::Abs(Along) < 700.0) || (FMath::Abs(Along + 352.5) < 160.0 && FMath::Abs(Across + 100.0) < 60.0))
+				{
+					if (++OnField <= 20) AddError(FString::Printf(TEXT("%s on the airfield, %.0f m along and %.0f m beside the runway"), *C->GetStaticMesh()->GetName(), Along, Across));
+				}
+				if (AJeepCourse::KeepsClear(P, true) && ++OnCourse <= 20) AddError(FString::Printf(TEXT("%s on the jeep course at %s m"), *C->GetStaticMesh()->GetName(), *(P * 0.01).ToCompactString()));
+			}
+		}
+	}
+	TestTrue(TEXT("the plants of the island are there"), Scattered > 1000);
+
+	// anything solid that stands on the runway itself
+	TSet<FString> Things;
+	for (double Across = -14.0; Across <= 14.0; Across += 1.0)
+	{
+		const double Z = 700.0;
+		TArray<FHitResult> Hits;
+		W->LineTraceMultiByObjectType(Hits, OnRunway(-640, Across) * 100.0 + FVector(0, 0, Z), OnRunway(640, Across) * 100.0 + FVector(0, 0, Z), FFlightObstacles::Solid(), FCollisionQueryParams(NAME_None, true));
+		for (const FHitResult& H : Hits)
+		{
+			const UStaticMeshComponent* C = Cast<UStaticMeshComponent>(H.GetComponent());
+			Things.Add(FString::Printf(TEXT("%s at %s m"), C && C->GetStaticMesh() ? *C->GetStaticMesh()->GetName() : *GetNameSafe(H.GetActor()), *(FVector(H.ImpactPoint) * 0.01).ToCompactString()));
+		}
+	}
+	for (const FString& T : Things) AddError(TEXT("on the runway: ") + T);
+
+	// the model plane's take-off run
+	FFlightObstacles Obstacles;
+	FVector Start;
+	float Heading = 0.f;
+	const bool bFound = Obstacles.FindForestEdge(W, OnRunway(0, 0) - FVector(0, 0, 6), [W](const FVector& P) { return Ground(W, P, 300.f); }, Start, Heading);
+	TestTrue(TEXT("the model plane finds its place"), bFound);
+	int32 InTheWay = 0;
+	if (bFound)
+	{
+		const FVector Dir(FMath::Cos(FMath::DegreesToRadians(Heading)), FMath::Sin(FMath::DegreesToRadians(Heading)), 0);
+		for (float D = 0.f; D < 22.f; D += 0.2f)
+		{
+			FVector P = Start + Dir * D;
+			P.Z = Ground(W, P, 2.f).GroundDown - 0.45;
+			Obstacles.GatherSmall(W, nullptr, P, 1.5f);
+			FObstacleHit Hit;
+			if (Obstacles.QueryBall(P, Dir * 8.f, 0.3f, Hit)) ++InTheWay;
+		}
+	}
+	TestEqual(TEXT("things in the model plane's take-off run"), InTheWay, 0);
+	UE_LOG(LogTemp, Display, TEXT("LevelPhysics: %d trees (%d scattered, %d single), %d on the airfield, %d on the course, %d things on the runway, model plane at %s heading %.0f, %d in its way"),
+		Trees, Scattered, Alone, OnField, OnCourse, Things.Num(), *Start.ToCompactString(), Heading, InTheWay);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FLevelRocksTest, "SpeedSeat.Level.DriveAndLand", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
+bool FLevelRocksTest::RunTest(const FString&)
+{
+	using namespace LevelTest;
+	using namespace PhysicsScenarios;
+	UWorld* W = Island();
+	if (!W) { AddInfo(TEXT("skipped: needs the island as the running level")); return true; }
+	FFlightObstacles Obstacles;
+
+	// The lava in front of the look-out (Tools/build_crags.py), at jogging pace: first a way between the plates, then
+	// among loose boulders, straight over the plates, down flanks of 45 degrees and against walls. There it may turn over, but it must not sink in or be shot away.
+	const FVector2D Ways[][2] = { { { 1029, 894 }, { 987, 883 } }, { { 975, 867 }, { 975, 911 } }, { { 940, 885 }, { 1025, 945 } }, { { 1030, 900 }, { 935, 915 } }, { { 960, 955 }, { 1000, 865 } }, { { 1015, 870 }, { 945, 945 } } };
+	for (int32 w = 0; w < UE_ARRAY_COUNT(Ways); ++w)
+	{
+		const auto& Way = Ways[w];
+		const bool bEasy = w == 0;
+		for (const float Fps : { 30.f, 60.f })
+		{
+			FRun R(TEXT("jeep_lava"), Fps, ECraft::Jeep, nullptr);
+			Connect(R, W, Obstacles, 0.8f);
+			const FVector2D Dir = (Way[1] - Way[0]).GetSafeNormal();
+			FVector P(Way[0].X, Way[0].Y, -700.0);
+			P.Z = Ground(W, P, 300.f).GroundDown;
+			R.M.ResetOnRunway(P, FMath::RadiansToDegrees(FMath::Atan2(float(Dir.Y), float(Dir.X))));
+			float Deep = -100.f, Fast = 0.f, G = 0.f, Rock = 0.f, Driven = 0.f, Gain = -100.f, Closest = 1e9f, Top = float(P.Z);
+			FVector Was = P;
+			int32 Bumps = 0;
+			bool bOver = false;
+			R.For(40.f, [&](float Dt)
+			{
+				Near(R, W, Obstacles, Dt);
+				const FVector2D To = Way[1] - FVector2D(R.M.PosNed.X, R.M.PosNed.Y);
+				const float Err = FMath::FindDeltaAngleDegrees(R.Heading(), FMath::RadiansToDegrees(FMath::Atan2(float(To.Y), float(To.X))));
+				const float Miss = (Closest < 6.f ? 0.f : 4.5f) - float(R.M.VelBody.X);
+				R.M.Controls.Aileron = FMath::Clamp(Err / 22.f, -1.f, 1.f);
+				R.M.Controls.Throttle = FMath::Clamp(Miss * 0.25f, 0.f, 1.f);
+				R.M.Controls.Brake = FMath::Clamp(-Miss * 0.3f, 0.f, 0.8f);
+				Closest = FMath::Min(Closest, float(To.Size()));
+				if ((R.M.ImpactCount > 0 && Bumps == 0) || (!bOver && FMath::Abs(R.Roll()) > 70.f))
+				{
+					// what it met first, and what lies around it when it turns over
+					TArray<FOverlapResult> Over;
+					W->OverlapMultiByObjectType(Over, Ue(R.M.PosNed), FQuat::Identity, FFlightObstacles::Solid(), FCollisionShape::MakeSphere(200.f), FCollisionQueryParams(NAME_None, true));
+					FString Names;
+					for (const FOverlapResult& O : Over)
+					{
+						const UStaticMeshComponent* C = Cast<UStaticMeshComponent>(O.GetComponent());
+						Names += TEXT(" ") + (C && C->GetStaticMesh() ? C->GetStaticMesh()->GetName() : GetNameSafe(O.GetActor()));
+					}
+					UE_LOG(LogTemp, Display, TEXT("LevelPhysics:   %s after %.1f s at %s, %.1f m/s, roll %.0f, around it:%s"), FMath::Abs(R.Roll()) > 70.f ? TEXT("turns over") : TEXT("first bump"), R.T, *R.M.PosNed.ToCompactString(), R.M.VelBody.Size(), R.Roll(), *Names);
+					bOver |= FMath::Abs(R.Roll()) > 70.f;
+				}
+				Bumps = R.M.ImpactCount;
+				Driven += float((R.M.PosNed - Was).Size2D());
+				Was = R.M.PosNed;
+				Deep = FMath::Max(Deep, float(R.M.PosNed.Z) - Ground(W, R.M.PosNed, 60.f).GroundDown);
+				Fast = FMath::Max(Fast, float(R.M.VelBody.Size()));
+				// faster than its own drive and falling from the highest point so far could make it?
+				Top = FMath::Min(Top, float(R.M.PosNed.Z));
+				Gain = FMath::Max(Gain, float(R.M.VelBody.Size()) - FMath::Sqrt(36.f + 2.f * 9.81f * FMath::Max(0.f, float(R.M.PosNed.Z) - Top)));
+				if (R.T > 1.f) G = FMath::Max(G, FMath::Abs(float(R.M.SpecificForceAvg.Z)));
+				Rock = FMath::Max(Rock, FMath::Abs(R.Roll()));
+			});
+			UE_LOG(LogTemp, Display, TEXT("LevelPhysics: jeep over the lava from %.0f/%.0f at %.0f fps: %.0f m driven, %.0f m short of the end, %.0f m down, bumps %d, rescues %d, at most %.1f m/s, %.1f g, roll %.0f, %.1f m/s more than falling explains, centre %.2f m under the rock, seat %.2f / %.2f"),
+				Way[0].X, Way[0].Y, Fps, Driven, Closest, R.M.PosNed.Z - P.Z, R.M.ImpactCount, R.M.RescueCount, Fast, G, Rock, Gain, Deep, R.MaxLat, R.MaxLong);
+			TestTrue(TEXT("jeep: never under the rock"), Deep < 0.1f);
+			TestTrue(TEXT("jeep: not thrown"), Gain < 1.f && G < 12.f);
+			if (!bEasy) continue;
+			TestEqual(TEXT("jeep: rescues"), R.M.RescueCount, 0);
+			TestTrue(TEXT("jeep: gets there on its wheels"), Closest < 7.f && Rock < 50.f);
+		}
+	}
+
+	// the Cessna: flat approach to the runway, then the same onto the lava, which breaks it but must hold it
+	for (const float Fps : { 30.f, 60.f })
+	{
+		for (const bool bLava : { false, true })
+		{
+			FRun R(TEXT("cessna_lands"), Fps, ECraft::Cessna, nullptr);
+			Connect(R, W, Obstacles, 3.f);
+			FVector P = bLava ? FVector(953, 1108, -700) : OnRunway(-900, 0);
+			const float Head = bLava ? 285.f : 30.f, Sink = bLava ? 3.f : 1.2f;
+			P.Z = bLava ? Ground(W, FVector(1005, 915, -700), 300.f).GroundDown - 14.0 : -26.0;
+			R.M.ResetAirborne(P, Head, 62.f * Kt);
+			R.M.Controls = FFlightControls();
+			R.M.Controls.Throttle = R.M.ThrottleActual = 0.2f;
+			R.M.FlapsActual = R.M.Controls.Flaps = 1.f;
+			float Touch = -1.f, Stop = -1.f, Deep = -100.f, G = 0.f, TouchAlong = 0.f, Side = 0.f;
+			auto Track = [&](double& Along) { const FVector2D Q = FVector2D(R.M.PosNed.X, R.M.PosNed.Y) - RunwayMid; Along = Q | RunwayDir; return float(Q | FVector2D(-RunwayDir.Y, RunwayDir.X)); };
+			R.For(70.f, [&](float Dt)
+			{
+				Near(R, W, Obstacles, Dt);
+				const float Under = float(R.M.PosNed.Z) - Ground(W, R.M.PosNed, 60.f).GroundDown;
+				if (Under > 0.3f && Deep <= 0.3f) UE_LOG(LogTemp, Display, TEXT("LevelPhysics: Cessna goes under at %s after %.2f s, %s m/s"), *R.M.PosNed.ToCompactString(), R.T, *R.M.VelWorld().ToCompactString());
+				Deep = FMath::Max(Deep, Under);
+				double Along;
+				if (Touch < 0.f)
+				{
+					R.Hold(Dt, false, -Sink, bLava ? 0.f : FMath::Clamp(-Track(Along) * 0.5f, -5.f, 5.f));
+					if (R.M.bOnGround || R.M.bCrashed) { Touch = R.T; Track(Along); TouchAlong = float(Along); }
+					return;
+				}
+				R.M.Controls.Throttle = 0.f;
+				R.M.Controls.Elevator = 0.1f;
+				R.M.Controls.Aileron = FMath::Clamp(-0.05f * R.Roll(), -1.f, 1.f);
+				R.M.Controls.Brake = R.T - Touch > 3.f ? 0.6f : 0.f;
+				Side = FMath::Max(Side, FMath::Abs(Track(Along)));
+				if (R.T - Touch < 6.f) G = FMath::Max(G, -float(R.M.SpecificForceAvg.Z));
+				if (Stop < 0.f && R.M.VelBody.Size() < 1.f) Stop = R.T - Touch;
+			});
+			UE_LOG(LogTemp, Display, TEXT("LevelPhysics: Cessna onto the %s at %.0f fps: down after %.1f s (%.0f m along the runway), stands after %.1f s, %.1f g, %.1f m beside the line, damage %d, bumps %d, crashed %d, centre at most %.2f m under the ground"),
+				bLava ? TEXT("lava") : TEXT("runway"), Fps, Touch, bLava ? 0.f : TouchAlong, Stop, G, bLava ? 0.f : Side, R.M.Damage.Changes, R.M.ImpactCount, R.M.bCrashed ? 1 : 0, Deep);
+			TestTrue(TEXT("Cessna: comes down"), Touch > 0.f);
+			TestTrue(TEXT("Cessna: never under the ground"), Deep < 0.3f);
+			if (bLava) continue;
+			TestEqual(TEXT("Cessna: damage on the runway"), R.M.Damage.Changes, 0);
+			TestTrue(TEXT("Cessna: stands on the runway"), Stop > 0.f && Side < 12.f && !R.M.bCrashed);
+		}
+	}
 	return true;
 }
 

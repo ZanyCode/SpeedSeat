@@ -24,6 +24,8 @@ namespace
 		{ TEXT("SM_Palm_B"), 19.0f, 0.17f, 4.02f, 1.14f, 18.5f, 5.5f, 2.2f, 0.35f },
 		{ TEXT("SM_Palm_C"), 12.5f, 0.17f, 0.30f, -3.75f, 12.0f, 5.5f, 2.2f, 0.35f },
 		{ TEXT("SM_Palm_D"), 22.0f, 0.17f, 0.31f, -3.51f, 21.5f, 5.5f, 2.2f, 0.35f },
+		{ TEXT("SM_PalmYoung_A"), 1.7f, 0.14f, 0.05f, 0.16f, 2.0f, 5.0f, 1.8f, 0.35f },
+		{ TEXT("SM_PalmYoung_B"), 3.6f, 0.14f, -0.32f, -0.64f, 3.9f, 5.0f, 1.8f, 0.35f },
 		{ TEXT("SM_RainTree_A"), 10.0f, 0.42f, 0.3f, 0.4f, 14.5f, 10.0f, 7.2f, 0.9f },
 		{ TEXT("SM_RainTree_B"), 10.0f, 0.36f, 0.f, 0.f, 13.0f, 10.0f, 3.8f, 0.9f },
 		{ TEXT("SM_RainTree_C"), 14.0f, 0.42f, 0.2f, -0.2f, 19.5f, 8.0f, 8.5f, 0.9f },
