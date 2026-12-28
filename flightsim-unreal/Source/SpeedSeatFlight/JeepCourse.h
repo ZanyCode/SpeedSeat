@@ -104,6 +104,10 @@ private:
 	FVector LookNormal(float U, float V) const;
 	bool TraceLandscape(const FVector& Ue, float& HeightM) const;
 	void SampleLook();
+	/** The hill has a mesh of its own, a point every HillCell metres; the tiles leave it out. */
+	void BuildHill(class UMaterialInterface* Mat);
+	/** Slides, gullies and clods of the hill above its plain shape, m: made by Tools/make_course_textures.py, kept in the baked file. */
+	static float HillAt(float U, float V);
 	void BuildLookTile(int32 I0, int32 J0, class UMaterialInterface* Mat);
 	/** The track with its ruts; the tiles leave it out. */
 	void BuildStrip(class UMaterialInterface* Mat);

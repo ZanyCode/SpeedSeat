@@ -1,6 +1,6 @@
 """Maps of the jeep course, each used exactly once along the whole course, so nothing repeats -> Tools/out/course
 
-    python Tools/make_course_textures.py [land] [track] [grit] [wood] [signs]       (two minutes; needs the C++ build tools, like the desk tests)
+    python Tools/make_course_textures.py [land] [mound] [track] [grit] [wood] [signs]       (two minutes; needs the C++ build tools, like the desk tests)
 
 The shape comes from the game's own headers (JeepCourseShape.h, JeepCourseLook.h): a small C++ program built here samples them.
   T_Course_Land_N/_M   312 x 180 m, u = east, v = south. N: slopes of the erosion gullies, clods and old wheel marks on the heaps.
@@ -9,6 +9,9 @@ The shape comes from the game's own headers (JeepCourseShape.h, JeepCourseLook.h
                        the boulders (inside the box ROCKS) A is the rock instead
   T_Course_Track_N/_M  the track unrolled in four rows of a quarter of the lap, 16 m wide. N: slope along and across (outwards).
                        M: R height of the ruts, G how packed, B tone as above (0.75 = polished by the wheels), A loose gravel
+  T_Course_Mound_N/_M  the hill alone, MOUND metres, 3 cm to the pixel. N: the whole slope of what lies on its plain shape. M: R how much sky,
+                       G wet ground of the gullies, B 0 dry crest, 0.5 plain, 1 freshly torn, A rubble. mound.f32: the same relief for the
+                       mesh, a point every 0.15 m (AJeepCourse::MoundAt), needed by bake_course.py
   T_Course_Grit_N/_M   6 x 6 m of loose stones, repeats. M: R height, G how dense the gravel must be for this stone to lie there,
                        B its tone, A shade round its foot
   T_Course_Wood/_N, T_Course_Signs   timber and everything painted of gate, fences, boards, flags and marshal posts
@@ -32,6 +35,7 @@ HU, HV, STRAIGHT, RADIUS, HALF = 156.0, 90.0, 80.0, 50.0, 6.0
 LENGTH = 4 * STRAIGHT + 2 * math.pi * RADIUS
 W, H = 2048, 1024                       # land maps
 N, ROWS, PAD, WIDE = 2048, 4, 32, 16.0  # track maps: PAD pixels of overlap at both ends of a row, WIDE metres across
+MOUND = (-75.4, -32.4, 64.8)            # u, v of its corner, edge: like MoundU, MoundV, MoundCells * MoundCell in JeepCourse.h
 ROCKS = (42.0, 84.0, 27.0)              # u from, u to, |v| below
 
 
@@ -80,6 +84,162 @@ def shape():
     if r.returncode:
         sys.exit(r.stdout[-4000:] + r.stderr[-1000:])
     return np.fromfile(os.path.join(d, "shape.bin"), np.float32).reshape(H, W, 11).transpose(2, 0, 1), np.fromfile(os.path.join(d, "ruts.bin"), np.float32).reshape(6, 512, 8192)
+
+
+def compiled(code, name="b"):
+    """builds and runs a small C++ program with the game's headers, returns what it wrote to o.bin"""
+    import run
+    d = tempfile.mkdtemp(prefix="ssf_course_")
+    open(os.path.join(d, "dump.cpp"), "w").write(code)
+    with open(os.path.join(d, "b.bat"), "w") as f:
+        f.write(f'@call "{run.vcvars()}" >nul\n@cd /d "{d}"\n@cl /nologo /std:c++20 /O2 /EHsc /D_CRT_SECURE_NO_WARNINGS /I "{HERE}\\jet_desk" /I "{SRC}" dump.cpp /Fedump.exe || exit /b 1\n@"{d}\\dump.exe"\n')
+    r = subprocess.run(["cmd", "/c", os.path.join(d, "b.bat")], capture_output=True, text=True, errors="replace")
+    if r.returncode:
+        sys.exit(r.stdout[-4000:] + r.stderr[-1000:])
+    return np.fromfile(os.path.join(d, "o.bin"), np.float32)
+
+
+def lumps_on(h, at, sizes, seed, squash=.62):
+    """angular clods and stones set into the ground h (m), a third of each below it; at: (row, column) of each; returns the new ground and where they are"""
+    r = np.random.default_rng(seed)
+    px = 1 / (MOUND[2] / h.shape[0])
+    top, where = h.copy(), np.zeros_like(h)
+    for (y0, x0), d in zip(at, sizes):
+        q = d / 2 * px
+        k = int(q * 1.5) + 2
+        iy, ix = int(y0), int(x0)
+        if iy < k or ix < k or iy >= h.shape[0] - k - 1 or ix >= h.shape[1] - k - 1:
+            continue
+        yy, xx = np.mgrid[-k:k + 1, -k:k + 1].astype(np.float32)
+        t, e = r.uniform(0, 6.3), r.uniform(.55, 1.0)
+        a, b = (xx * math.cos(t) + yy * math.sin(t)) / q, (yy * math.cos(t) - xx * math.sin(t)) / (q * e)
+        z = np.full_like(a, r.uniform(.7, 1.0)) - .30 * (a * r.normal(0, .7) + b * r.normal(0, .7))
+        for m in range(6):
+            f = m / 6 * 6.283 + r.uniform(-.45, .45)
+            z = np.minimum(z, (r.uniform(.72, 1.1) - a * math.cos(f) - b * math.sin(f)) * r.uniform(1.0, 2.8))
+        s = np.s_[iy - k:iy + k + 1, ix - k:ix + k + 1]
+        lies = h[iy, ix] + (z - .33) * squash * d / 2 * 1.5
+        new = np.maximum(top[s], np.where(z > 0, lies, -99))
+        where[s] = np.where(new > top[s] + .002, 1, where[s])
+        top[s] = new
+    return top, where
+
+
+def mound():
+    """the hill: earth tipped by lorries, slid down in slices, cut by rain, with what has broken off lying at its foot"""
+    from erosion import erode
+    n = 1024
+    u0, v0, size = MOUND
+    d = size / n
+    a = compiled("""#include "CoreMinimal.h"
+#include "JeepCourseLook.h"
+#include <cstdio>
+int main() { typedef FJeepCourseShape F; FILE* f = fopen("o.bin", "wb");
+ for (int j = 0; j < %d; ++j) for (int i = 0; i < %d; ++i) { const float u = %ff + (i + .5f) * %ff, v = %ff + (j + .5f) * %ff; const F::FSample s = F::At(u, v); float fresh; FJeepCourseLook::Dumped(u, v, s, fresh);
+  const float r[5] = { FJeepCourseLook::Surface(u, v, 0, 0), s.Heap, FJeepCourseLook::Trail(u, v), FJeepCourseLook::Beside(u, v), fresh }; fwrite(r, 4, 5, f); } fclose(f); }""" % (n, n, u0, d, v0, d)).reshape(n, n, 5).transpose(2, 0, 1)
+    base, heap, trail, beside, fresh = a
+    S = (n, n)
+    way = np.abs(trail)
+    on = ss(.10, .75, heap) * ss(HALF + .8, HALF + 2.6, beside)
+    free = on * ss(1.45, 2.5, way + .25 * noise(S, 9, 60))
+    # ---- loads and slices: ground that has broken along edges, not in waves. Each slice drops a step and shoves a tongue ahead of it
+    U, V = np.meshgrid(u0 + (np.arange(n) + .5) * d, v0 + (np.arange(n) + .5) * d)
+    x, y = U + 38 - 3, V
+    R, A = np.hypot(x, y), np.arctan2(y, x)
+    r = np.random.default_rng(61)
+    h = base + free * (.05 * noise(S, 24, 62) + .03 * noise(S, 9, 63) + .028 * noise(S, 3.2, 64))
+    # broken lumps, not waves: sharp clefts between them
+    h += free * (.085 * np.minimum(np.abs(noise(S, 15, 82)), 1) + .055 * np.minimum(np.abs(noise(S, 6.5, 83)), 1) - .05)
+    fall = np.hypot(*np.gradient(gaussian_filter(base, 12), d))
+    sloping = ss(.12, .34, fall)                             # nothing slides where it is level: it would become a pan
+    torn, wob = np.zeros(S, np.float32), .55 * noise(S, 16, 65) + .22 * noise(S, 5, 66) + .07 * noise(S, 1.8, 67)
+    for k in range(17):
+        at, top, half, long_, drop = 2 * math.pi * (k + r.uniform(0, .8)) / 17, r.uniform(7, 19), r.uniform(1.6, 4.2), r.uniform(3, 7), r.uniform(.28, .75)
+        p = ((A - at + math.pi) % (2 * math.pi) - math.pi) * np.maximum(R, 3)
+        q = R - top - p * p / (2.3 * half) + wob
+        side = ss(half * 1.08, half * .86, np.abs(p + .4 * wob))
+        down = ss(-.04, .16, q) * ss(long_ * .85, long_ * .25, q)
+        tongue = np.exp(-((q - long_ * .95) / (long_ * .24)) ** 2)
+        h += free * sloping * side * drop * (.70 * tongue - down)
+        torn = np.maximum(torn, free * sloping * side * np.exp(-((q - .10) / .22) ** 2) * ss(.2, .5, drop))
+    # ---- rain: first a few deep gullies, then rills between them
+    low = h[::2, ::2].astype(np.float32) + 3
+    g, f1 = erode(low.copy(), d * 2, droplets=70000, seed=6, protect=(1 - free[::2, ::2]).astype(np.float32), talus_deg=50.0, cap=9.0, ero=.55, life=110)
+    from scipy.ndimage import zoom
+    deep = zoom(np.clip(g - low, -.75, .30), 2, order=1)
+    h = h + deep * free
+    f1 = zoom(f1, 2, order=1)
+    g, f2 = erode((h + 3).astype(np.float32), d, droplets=260000, seed=7, protect=(1 - free).astype(np.float32), talus_deg=55.0, cap=7.0, ero=.5, life=160)
+    h = h + np.clip(g - 3 - h, -.35, .18) * free
+    wet = lambda f: np.clip(np.log1p(f) / np.percentile(np.log1p(f)[free > .5], 99.3), 0, 1)      # noqa: E731
+    flow = np.maximum(ss(.60, .95, wet(gaussian_filter(f1, .7))), .75 * ss(.62, .95, wet(gaussian_filter(f2, .6)))) * free
+    # hollows without an outlet silt up: water level by water level from the rim inwards
+    from scipy.ndimage import grey_erosion
+    full = np.where(free > .02, h.max(), h)
+    for _ in range(900):
+        less = np.maximum(h, grey_erosion(full, size=3))
+        if np.abs(less - full).max() < 1e-4:
+            break
+        full = less
+    silt = gaussian_filter(np.clip(full - h, 0, None), 1.2)
+    h += silt * free + ss(.02, .10, silt) * free * (.030 * noise(S, 14, 80) + .018 * noise(S, 5, 81))
+    flow *= 1 - .85 * ss(.03, .12, gaussian_filter(silt, 2))
+    # ---- crust: dried plates with broken edges on the crests between the gullies
+    plate = noise(S, 7, 70) + .45 * noise(S, 2.4, 71)
+    h -= .065 * ss(.10, .20, plate) * free * (1 - flow)
+    # ---- to 3 cm
+    h, base, heap, way, free, on, flow, torn, trail = (zoom(b, 2, order=1) for b in (h, base, heap, way, free, on, flow, torn, way))
+    n, d, S = 2048, d / 2, (2048, 2048)
+    steep = np.hypot(*np.gradient(gaussian_filter(h, 2), d))
+    rel = h - gaussian_filter(h, 16)
+    foot = ss(2.4, .5, heap) * ss(.04, .25, heap)
+    want = np.clip(.22 + .55 * foot + .8 * ss(.02, .16, -rel) + .35 * gaussian_filter(torn, 14) / .12, 0, 1) * (.25 + .75 * ss(-.4, .9, noise(S, 40, 72)))
+    want *= np.maximum(free, .25 * on * ss(1.0, 1.35, way)) * ss(.9, 1.3, way)
+    idx = r.choice(n * n, 60000, p=(want / want.sum()).ravel())
+    sizes = np.sort(np.clip(.065 * (1 - r.random(60000)) ** (-1 / 2.2), .065, .50))
+    h, clod = lumps_on(h.astype(np.float32), zip(idx // n, idx % n), sizes, 73)
+    h += free * (.011 * noise(S, 1.8, 74) + .006 * noise(S, .8, 75)) * (1 + .8 * foot)
+    # ---- the way over it: two beds with a lip of thrown out crumbs and the bars of the tyres
+    t1, t2 = noise(S, 60, 41), noise(S, 74, 42)
+    bed, lip = np.zeros(S, np.float32), np.zeros(S, np.float32)
+    for o, k in ((.05 * t1, 1.0), (.16 * t2 + .06, .7)):
+        q = np.abs(way + o - .78)
+        bed = np.maximum(bed, ss(.19, .13, q + .012 * noise(S, 1.6, 76)) * k)
+        lip = np.maximum(lip, np.exp(-((q - .25) / .06) ** 2) * k)
+    lip *= (1 - bed) * ss(-.9, .7, noise(S, 5, 77))
+    # where the two ways part, the distance jumps from one to the other
+    jump = np.hypot(*np.gradient(way, d)) > 1.6
+    calm = 1 - np.clip(gaussian_filter(jump.astype(np.float32), 9) * 25, 0, 1)
+    bed, lip = bed * calm, lip * calm
+    whole = h + on * (-.075 * bed + .055 * lip * (.6 + .5 * noise(S, 1.5, 78)))
+    clod = np.maximum(clod * (1 - bed), .8 * lip * on)
+    # softly held at 45 cm: one can drive here too, and the wheels feel the plain shape
+    # and broad hollows at 20 cm, they would look like dried ponds
+    rise = whole - base
+    broad = gaussian_filter(rise, .55 / d)
+    rise += .16 * np.tanh(broad / .16) - broad
+    rise = .45 * np.tanh(rise / .45)
+    whole = base + rise
+    # ---- maps
+    save(slopes(rise, d, d, 1.0) * .5 + .5, "T_Course_Mound_N")
+    sky = np.ones(S, np.float32)
+    for s, k in ((1.6, 5.0), (5, 3.2), (16, 1.6), (44, .75)):
+        sky -= np.clip((gaussian_filter(whole, s) - whole) * k, -.05, .42)
+    sky = np.clip(sky, .12, 1)
+    crest = ss(.02, .12, rel) * (1 - flow) * (1 - torn)
+    face = np.clip(np.maximum(torn, ss(.85, 1.25, steep) * free * (1 - clod)), 0, 1)
+    save(np.dstack([sky, np.maximum(flow * ss(.02, -.05, rel), .55 * bed * on), .5 + .5 * face - .5 * crest * (1 - face), np.maximum(clod, .5 * foot * ss(0, 1, noise(S, 3, 79)))]), "T_Course_Mound_M")
+    # what the mesh takes: nothing where wheels roll, the prints would hang in the air
+    for_mesh = gaussian_filter(rise, .055 / d) * ss(1.15, 1.6, way)
+    m = 432
+    at = (np.arange(m + 1) * size / m) / d - .5
+    q = map_coordinates(for_mesh, np.meshgrid(at, at, indexing="ij"), order=1, mode="nearest").astype(np.float32)
+    q[[0, -1], :] = q[:, [0, -1]] = 0
+    q.tofile(os.path.join(OUT, "mound.f32"))
+    c = np.array([.225, .135, .085]) * (.35 + .75 * sky[..., None])
+    c = c * (1 - .5 * flow[..., None]) * (1 + .45 * crest[..., None] - .25 * face[..., None])
+    save(shaded(slopes(whole, d, d, 1.0), c * 2.3), "preview_mound")
+    print(f"mound: relief {rise.min() * 100:.0f} .. {rise.max() * 100:.0f} cm, mesh {q.min() * 100:.0f} .. {q.max() * 100:.0f} cm, on the way {np.abs(for_mesh[way < 1.1]).max() * 100:.1f} cm")
 
 
 def noise(shape_, cell, seed, wrap=False):
@@ -171,7 +331,7 @@ def land(shape_):
     on = ss(.10, 1.0, Heap + .30 * n1 + .17 * n2 + .08 * n3 + .30 * flow)
     earth = np.maximum(beside, on)
     # old grass on the quiet parts: up from the foot in tongues between the gullies, a few islands higher up
-    grass = ss(.05, .95, Grass + .16 * n2 + .14 * n3 - .7 * flow - .6 * marks) * ss(.02, .15, Heap)
+    grass = ss(.40, .62, Grass * ss(.75, .25, Heap) + .16 * n2 + .14 * n3 - .7 * flow - .6 * marks) * ss(.02, .15, Heap)
     # between track and verge a few tufts survive as well
     grass *= 1 - .9 * ss(.1, .5, Fresh)
     grass = np.maximum(grass, ss(.9, 2.0, n1 * .5 + n2 * .8 + n3 * .3) * ss(HALF + 1.2, HALF + 3.0, side) * (1 - ss(.1, .5, Heap)))
@@ -470,13 +630,15 @@ def signs():
 
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
-    want = sys.argv[1:] or ["land", "track", "grit", "wood", "signs"]
+    want = sys.argv[1:] or ["land", "mound", "track", "grit", "wood", "signs"]
     if "land" in want or "track" in want:
         of, ruts = shape()
         if "land" in want:
             land(of)
         if "track" in want:
             track(ruts)
+    if "mound" in want:
+        mound()
     if "grit" in want:
         grit()
     if "wood" in want:

@@ -197,12 +197,27 @@ float side = abs(across);
 float2 lu = c / float2(LANDU, LANDV) + 0.5;
 float4 lm = LandM.SampleGrad(E.S, lu, cx / float2(LANDU, LANDV), cy / float2(LANDU, LANDV));
 float2 ln = LandN.SampleGrad(E.S, lu, cx / float2(LANDU, LANDV), cy / float2(LANDU, LANDV)).rg * 2 - 1;
+float2 hu = (c - float2(HILLU, HILLV)) / HILL;
+float hill = saturate(min(min(hu.x, hu.y), min(1 - hu.x, 1 - hu.y)) * HILL / 1.2);
+float4 hm = float4(1, 0, 0.5, 0); float2 hn = 0;
+if (hill > 0)
+{
+    hm = MndM.SampleGrad(E.S, hu, cx / HILL, cy / HILL);
+    hn = MndN.SampleGrad(E.S, hu, cx / HILL, cy / HILL).rg * 2 - 1;
+    hn /= sqrt(max(1 - dot(hn, hn), 0.10));      // the whole slope, the mesh only knows the plain shape
+    ln = lerp(ln, hn, hill); lm.r = lerp(lm.r, 0.5, hill); lm.b = lerp(lm.b, 0.5, hill); lm.a = lerp(lm.a, 0.55 * hm.a, hill);
+}
 float4 tm = float4(0.5, 0, 0, 0); float2 tn = 0;
+// near the eye the edges of the ruts break along the grains of the scan
+float2 torn = 0;
+#if !SSF_LOW
+if (E.D < 40.0 && side < 7.9) torn = ((CloN.SampleGrad(E.S, c / 0.83, cx / 0.83, cy / 0.83).rg * 2 - 1) * 0.075 + (LatN.SampleGrad(E.S, E.q / 0.31, E.qx / 0.31, E.qy / 0.31).rg * 2 - 1) * 0.030) * (1 - smoothstep(18.0, 40.0, E.D));
+#endif
 if (side < 7.9)
 {
-    float t = along / LENGTH * 4.0, row = min(floor(t), 3.0);
+    float t = (along + torn.x) / LENGTH * 4.0, row = min(floor(t), 3.0);
     float2 k = float2(4.0 / LENGTH * KEEP, 1.0 / WIDE / 4.0);
-    float2 uv = float2((1 - KEEP) * 0.5 + (t - row) * KEEP, (row + across / WIDE + 0.5) / 4.0);
+    float2 uv = float2((1 - KEEP) * 0.5 + (t - row) * KEEP, (row + (across + torn.y) / WIDE + 0.5) / 4.0);
     tm = TrkM.SampleGrad(E.S, uv, tx * k, ty * k);
     float2 n = TrkN.SampleGrad(E.S, uv, tx * k, ty * k).rg * 2 - 1;
     tn = dir * n.x + outw * n.y;
@@ -217,9 +232,22 @@ float calm = smoothstep(25.0, 140.0, E.D);      // ruts get fainter with the dis
 float3 a; float2 n;
 E.Get(LatT, LatN, 1.9, 5.7, a, n);
 a = max(lerp(1.0.xxx, a, 1.35), 0.05); n *= 1.25;
+#if !SSF_LOW
+float near = lerp(16.0, 40.0, hill);
+if (E.D < near)
+{
+    float w = 1 - smoothstep(near * 0.3, near, E.D); float3 b = CloT.SampleGrad(E.S, E.q / 0.47, E.qx / 0.47, E.qy / 0.47).rgb;
+    n += mul(CloN.SampleGrad(E.S, E.q / 0.47, E.qx / 0.47, E.qy / 0.47).rg * 2 - 1, float2x2(0.799, -0.602, 0.602, 0.799)) * 0.8 * w; a *= lerp(1.0, clamp(E.L(b) / E.L(E.Mean(CloT)), 0.45, 1.6), 0.6 * w);
+}
+#endif
+// wet and dusty ground ends at a grain, never in a soft stain; wet only where the wheels have pressed it
+damp = smoothstep(0.30, 0.62, damp * (0.35 + 0.65 * tm.g * on) + (E.L(a) - 1) * 0.28);
+dust = saturate(dust + (E.L(a) - 1) * 0.6 * dust);
 // what the mesh knows of itself (AJeepCourse::BuildStrip): sky, loose earth, broken faces
 float3 vc = pow(saturate(Vc.rgb), 2.2);
 float loose = 1 - vc.g, broken = 1 - vc.b;
+float fresh = saturate(hm.b * 2 - 1) * hill, crest = saturate(1 - hm.b * 2) * hill, wet = hm.g * hill;
+broken = max(broken, fresh); loose = max(loose, hill * (1 - wet) * max(hm.a, 0.42 * (1 - crest)));
 packed *= 1 - 0.9 * loose; polish *= 1 - loose; damp *= 1 - loose; gravel *= 1 - 0.7 * max(loose, broken);
 // the border of what the tyres have pressed breaks along the grain, not in a soft shade
 packed = lerp(smoothstep(0.26, 0.60, packed + (E.L(a) - 1) * 0.30), packed, smoothstep(12.0, 60.0, E.D));
@@ -244,6 +272,19 @@ if (broken > 0.03 && E.D < 160.0)
     float w = smoothstep(0.2, 0.7, broken + (E.L(b) - 1) * 0.30);
     a = lerp(a, b, w); n = lerp(n, bn * 1.7, w);
 }
+#if !SSF_LOW
+// torn faces of the hill are too steep for a picture from above: there it comes from the side
+float face = hill * smoothstep(0.75, 1.15, length(hn)) * (1 - smoothstep(50.0, 120.0, E.D));
+if (face > 0.02)
+{
+    float2 zd = float2(PX.z, PY.z) * 0.01; float k = smoothstep(0.35, 0.65, abs(hn.x) / max(abs(hn.x) + abs(hn.y), 0.01));
+    float2 u1 = float2(c.x, wp.z) / 1.45, u2 = float2(c.y, wp.z) / 1.45 + 0.37;
+    float2 x1 = float2(cx.x, zd.x) / 1.45, y1 = float2(cy.x, zd.y) / 1.45, x2 = float2(cx.y, zd.x) / 1.45, y2 = float2(cy.y, zd.y) / 1.45;
+    float3 b = lerp(CutT.SampleGrad(E.S, u1, x1, y1).rgb, CutT.SampleGrad(E.S, u2, x2, y2).rgb, k) / E.Mean(CutT);
+    float2 b1 = CutN.SampleGrad(E.S, u1, x1, y1).rg * 2 - 1, b2 = CutN.SampleGrad(E.S, u2, x2, y2).rg * 2 - 1;
+    a = lerp(a, clamp(b, 0.05, 1.7), face); n = lerp(n, 1.6 * lerp(float2(b1.x, b1.y * sign(hn.y)), float2(b2.y * sign(hn.x), b2.x), k), face);
+}
+#endif
 // the treads of the last tyres, only where one has pressed the earth; part of the ground, so they end where the rut ends
 if (packed > 0.10 && E.D < 40.0)
 {
@@ -259,6 +300,16 @@ earth = lerp(earth, float3(0.335, 0.232, 0.158), saturate(dust * 1.25 + (E.L(a) 
 earth = lerp(earth, float3(0.088, 0.050, 0.034), damp * 0.85);
 earth = lerp(earth, float3(0.250, 0.150, 0.096), loose * 0.6);
 earth = lerp(earth, float3(0.168, 0.088, 0.056), broken * 0.65);
+if (hill > 0)
+{
+    float g1 = E.L(a) - 1;
+    float3 h = float3(0.232, 0.138, 0.088);
+    h = lerp(h, float3(0.335, 0.225, 0.150), smoothstep(0.35, 0.85, crest + g1 * 0.5) * 0.75);
+    h = lerp(h, float3(0.172, 0.084, 0.050), smoothstep(0.25, 0.70, fresh + g1 * 0.3));
+    h = lerp(h, float3(0.290, 0.180, 0.115), 0.6 * hm.a * (1 - fresh));
+    h = lerp(h, float3(0.098, 0.054, 0.036), smoothstep(0.20, 0.75, wet + g1 * 0.3) * 0.9);
+    earth = lerp(earth, h, hill);
+}
 float3 col = earth * lerp(E.L(a).xxx, a, 0.18);      // (some scans have olive grains)
 float rough = lerp(lerp(0.97, 0.70, max(packed, 0.8 * polish)), 0.55, damp * 0.9);
 // ---- stones on top: they stand out of the earth, so the brightest of the scan come first
@@ -291,14 +342,14 @@ if (rock > 0.02)
     col = lerp(col, float3(0.175, 0.128, 0.094) * b * lerp(0.7, 1.2, dry), w); n = lerp(n, bn * 1.3, w); rough = lerp(rough, 0.85, w);
 }
 // light does not reach the bottom of ruts and gullies
-col *= vc.r;
+col *= saturate(vc.r + (1 - vc.r) * (0.35 + (E.L(a) - 1) * 0.8)) * lerp(1.0, hm.r * hm.r * 0.35 + hm.r * 0.65, hill);
 col *= lerp(1.0, clamp(0.35 + 1.3 * hollow, 0.45, 1.30), 0.80 * (1 - 0.55 * calm * on));
-float2 s = lerp(ln, tn, on) + n * 0.75 * (1 - smoothstep(60.0, 400.0, E.D) * 0.6);
+float2 s = lerp(ln, tn, on) + n * max(1.25 * hill, lerp(0.75, 1.0, on * (1 - smoothstep(6.0, 30.0, E.D)))) * (1 - smoothstep(60.0, 400.0, E.D) * 0.6);
 OutN = normalize(normalize(VN) + float3(-s.y, s.x, 0));
 OutR = rough;
 return saturate(col);
 """
-SHAPE = {"NORTH": "600.0", "EAST": "(-1640.0)", "STRAIGHT": "80.0", "RADIUS": "50.0", "LENGTH": "634.159265", "WIDE": "16.0", "KEEP": "0.96875", "LANDU": "312.0", "LANDV": "180.0"}
+SHAPE = {"NORTH": "600.0", "EAST": "(-1640.0)", "STRAIGHT": "80.0", "RADIUS": "50.0", "LENGTH": "634.159265", "WIDE": "16.0", "KEEP": "0.96875", "LANDU": "312.0", "LANDV": "180.0", "HILLU": "(-75.4)", "HILLV": "(-32.4)", "HILL": "64.8"}
 
 
 def ground_input(m, x, y):
@@ -366,7 +417,7 @@ def course(name, T):
     N_, C_, L_ = "NORMAL", "COLOR", "LINEAR_COLOR"
     new = lambda q, c: next((unreal.load_asset(p.split(".")[0]) for p in EAL.list_assets("/Game/Fab/Megascans/Surfaces", recursive=True) if p.split("/")[-1].split(".")[0].lower().startswith(f"t_{q}_") and p.split(".")[0].endswith("_" + c)), None)      # noqa: E731
     peb = lambda a: unreal.load_asset(f"/Game/Flight/Textures/{a}")      # noqa: E731
-    tex = {"LandN": (T["T_Course_Land_N"], N_), "LandM": (T["T_Course_Land_M"], L_), "TrkN": (T["T_Course_Track_N"], N_), "TrkM": (T["T_Course_Track_M"], L_),
+    tex = {"LandN": (T["T_Course_Land_N"], N_), "LandM": (T["T_Course_Land_M"], L_), "MndN": (T["T_Course_Mound_N"], N_), "MndM": (T["T_Course_Mound_M"], L_), "TrkN": (T["T_Course_Track_N"], N_), "TrkM": (T["T_Course_Track_M"], L_),
            "LatT": (peb("red_laterite_soil_stones_diff_2k"), C_), "LatN": (peb("red_laterite_soil_stones_nor_gl_2k"), N_),
            "CutT": (new(CUT, "B"), C_), "CutN": (new(CUT, "N"), N_), "LooT": (new(LOOSE, "B"), C_), "LooN": (new(LOOSE, "N"), N_),
            "CloT": (scan("Soil", "olxjG0", "B"), C_), "CloN": (scan("Soil", "olxjG0", "N"), N_), "RkyT": (scan(*rocky, "B"), C_), "RkyN": (scan(*rocky, "N"), N_),
@@ -436,12 +487,12 @@ def stone(name, scan="Tundra_Icelandic_Rock_Boulder_Volcanic_Medium_32_yibmaat")
     m = material(name)
     m.set_editor_property("used_with_instanced_static_meshes", True)
     q = scan.split("_")[-1]
-    root = f"/Game/Fab/Megascans/3D/{scan}/Medium/SM_{q}_tier_2/Textures/T_{q}_2k_"
+    root = f"/Game/Fab/Megascans/3D/{scan}/Medium/" + (f"SM_{q}_tier_2/Textures/T_{q}_2k_" if scan.startswith("Tundra") else f"{q}_tier_2/Textures/T_{q}_2K_")
     t = B.sample(m, unreal.load_asset(root + "B"), None, -900, 0)
     tx = B.expr(m, unreal.MaterialExpressionTextureObject, -900, 700)
     tx.set_editor_property("texture", unreal.load_asset(root + "B"))
     B.out(m, code(m, C3, """float3 w = float3(.3, .59, .11);
-return clamp(dot(T, w) / max(dot(Tx.SampleLevel(TxSampler, float2(.5, .5), 12).rgb, w), .004), .3, 1.8) * float3(.262, .186, .132);""", -500, 0, T=(t, "RGB"), Tx=tx), P.MP_BASE_COLOR)
+return clamp(dot(T, w) / max(dot(Tx.SampleLevel(TxSampler, float2(.5, .5), 12).rgb, w), .004), .3, 1.35) * float3(.225, .145, .098);""", -500, 0, T=(t, "RGB"), Tx=tx), P.MP_BASE_COLOR)
     lit(m, (B.sample(m, unreal.load_asset(root + "N"), None, -900, 300, normal=True), "RGB"), B.const(m, 0.45, -500, 700))
     B.out(m, B.const(m, 0.9, -500, 400), P.MP_ROUGHNESS)
     B.out(m, B.const(m, 0.2, -500, 500), P.MP_SPECULAR)
@@ -485,6 +536,7 @@ def clear(limit=30):
 
 
 MAPS = {"T_Course_Land_N": dict(normal=True, clamp="xy"), "T_Course_Land_M": dict(linear=True, fine=True, clamp="xy"),
+        "T_Course_Mound_N": dict(normal=True, clamp="xy"), "T_Course_Mound_M": dict(linear=True, fine=True, clamp="xy"),
         "T_Course_Track_N": dict(normal=True, clamp="xy"), "T_Course_Track_M": dict(linear=True, fine=True, clamp="xy"),
         "T_Course_Grit_N": dict(normal=True), "T_Course_Grit_M": dict(linear=True, fine=True),
         "T_Course_Wood": {}, "T_Course_Wood_N": dict(normal=True), "T_Course_Signs": dict(clamp="xy")}
@@ -493,7 +545,7 @@ MAPS = {"T_Course_Land_N": dict(normal=True, clamp="xy"), "T_Course_Land_M": dic
 def main():
     if os.environ.get("SSF_COURSE") == "material":
         # only the ground, with the maps as they are now; a material in use cannot be emptied, so it is made again
-        T = {n: picture(n, **k) for n, k in MAPS.items() if n.startswith(("T_Course_Land", "T_Course_Track", "T_Course_Grit"))}
+        T = {n: picture(n, **k) for n, k in MAPS.items() if n.startswith(("T_Course_Land", "T_Course_Mound", "T_Course_Track", "T_Course_Grit"))}
         if EAL.does_asset_exist(f"{DEST}/M_JeepCourse"):
             EAL.delete_asset(f"{DEST}/M_JeepCourse")
         attempt(course, "M_JeepCourse", T)
@@ -511,6 +563,8 @@ def main():
         attempt(course, "M_JeepCourse", T)
         attempt(stone, "M_JeepStone")
         attempt(stone, "M_JeepStone_B", scan="Tundra_Icelandic_Rock_Boulder_Volcanic_Medium_25_yicrbes")
+        attempt(stone, "M_JeepStone_C", scan="Rock_Granite_qktcj")
+        attempt(stone, "M_JeepStone_D", scan="Sharp_Rock_qlEdX")
     sme = unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem)
     files = [os.path.join(SRC, f"SM_{k}.fbx") for k in LODS if not parts or k in parts]
     n = 0
@@ -543,7 +597,7 @@ def main():
         b = mesh.get_bounding_box()
         log(f"{name} {[mesh.get_num_triangles(k) for k in range(mesh.get_num_lods())]} triangles, {len(mesh.static_materials)} materials, min {[round(v) for v in b.min.to_tuple()]} max {[round(v) for v in b.max.to_tuple()]}")
         n += 1
-    lost = [a for a in ["M_JeepCourse", "M_JeepStone", "M_JeepStone_B", *slots, *MAPS, *("SM_" + k for k in LODS)] if not os.path.exists(os.path.join(FILES, a + ".uasset"))]
+    lost = [a for a in ["M_JeepCourse", "M_JeepStone", "M_JeepStone_B", "M_JeepStone_C", "M_JeepStone_D", *slots, *MAPS, *("SM_" + k for k in LODS)] if not os.path.exists(os.path.join(FILES, a + ".uasset"))]
     ERRORS.extend(a + " (no file)" for a in lost if a not in ERRORS)
     log(f"DONE {n} of {len(files)} parts" + (", FAILED: " + ", ".join(ERRORS) if ERRORS else ""))
 

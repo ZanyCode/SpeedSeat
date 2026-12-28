@@ -16,6 +16,8 @@
 #include "Materials/MaterialInterface.h"
 #include "MeshDescription.h"
 #include "Misc/CommandLine.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
 #include "Misc/PackageName.h"
 #include "Misc/Parse.h"
 #include "PhysicsEngine/BodySetup.h"
@@ -81,7 +83,15 @@ namespace
 		return C && C->GetInt() <= 0;
 	}
 
+	// the hill (MOUND in Tools/make_course_textures.py)
+	constexpr float HillU = -75.4f, HillV = -32.4f, HillCell = 0.15f;
+	constexpr int32 HillTile = 108, HillTiles = 4, HillN = HillTile * HillTiles + 1;      // cells of a tile, divisible by 12
+	TArray<float> HillRelief;
+	bool OnHill(float U, float V, float In = 0.f) { const float W = (HillN - 1) * HillCell - In; return U > HillU + In && V > HillV + In && U < HillU + W && V < HillV + W; }
+
 	const TCHAR* const BoulderMesh = TEXT("/Game/Fab/Megascans/3D/Tundra_Icelandic_Rock_Boulder_Volcanic_Medium_32_yibmaat/Medium/SM_yibmaat_tier_2/StaticMeshes/SM_yibmaat_tier_2.SM_yibmaat_tier_2");
+	const TCHAR* const Boulder3Mesh = TEXT("/Game/Fab/Megascans/3D/Rock_Granite_qktcj/Medium/qktcj_tier_2/StaticMeshes/qktcj_tier_2.qktcj_tier_2");
+	const TCHAR* const Boulder4Mesh = TEXT("/Game/Fab/Megascans/3D/Sharp_Rock_qlEdX/Medium/qlEdX_tier_2/StaticMeshes/qlEdX_tier_2.qlEdX_tier_2");
 	const TCHAR* const Boulder2Mesh = TEXT("/Game/Fab/Megascans/3D/Tundra_Icelandic_Rock_Boulder_Volcanic_Medium_25_yicrbes/Medium/SM_yicrbes_tier_2/StaticMeshes/SM_yicrbes_tier_2.SM_yicrbes_tier_2");
 	const TCHAR* const TuftMesh = TEXT("/Game/Flight/Vegetation/Plants/SM_GC_TuftDry.SM_GC_TuftDry");
 	const TCHAR* const TallMesh = TEXT("/Game/Flight/Vegetation/Plants/SM_GC_DriftDry.SM_GC_DriftDry");
@@ -91,8 +101,8 @@ FString AJeepCourse::KitPath(const TCHAR* Name) const { return FString::Printf(T
 
 TArray<FString> AJeepCourse::KitPaths() const
 {
-	TArray<FString> P = { BoulderMesh, Boulder2Mesh, TuftMesh, TallMesh };
-	for (const TCHAR* N : { TEXT("M_JeepCourse"), TEXT("M_JeepStone"), TEXT("M_JeepStone_B"), TEXT("SM_Course_GateTop"), TEXT("SM_Course_Gravel_A"), TEXT("SM_Course_Gravel_B"), TEXT("SM_Course_Stones"), TEXT("SM_Course_Clods"),
+	TArray<FString> P = { BoulderMesh, Boulder2Mesh, Boulder3Mesh, Boulder4Mesh, TuftMesh, TallMesh };
+	for (const TCHAR* N : { TEXT("M_JeepCourse"), TEXT("M_JeepStone"), TEXT("M_JeepStone_B"), TEXT("M_JeepStone_C"), TEXT("M_JeepStone_D"), TEXT("SM_Course_GateTop"), TEXT("SM_Course_Gravel_A"), TEXT("SM_Course_Gravel_B"), TEXT("SM_Course_Stones"), TEXT("SM_Course_Clods"),
 		TEXT("SM_Course_Gate"), TEXT("SM_Course_Arrow"), TEXT("SM_Course_Tyres_A"), TEXT("SM_Course_Tyres_B"), TEXT("SM_Course_Tyres_C"), TEXT("SM_Course_TyreWall"), TEXT("SM_Course_Fence"),
 		TEXT("SM_Course_Banner_1"), TEXT("SM_Course_Banner_2"), TEXT("SM_Course_Banner_3"), TEXT("SM_Course_Banner_4"), TEXT("SM_Course_Banner_5"), TEXT("SM_Course_Banner_6"), TEXT("SM_Course_Banner_7"), TEXT("SM_Course_Banner_8"),
 		TEXT("SM_Course_Cloth_1"), TEXT("SM_Course_Cloth_2"), TEXT("SM_Course_Cloth_3"), TEXT("SM_Course_Awning"), TEXT("SM_Course_Tape"), TEXT("SM_Course_Post"), TEXT("SM_Course_Flag_1"), TEXT("SM_Course_Flag_2") }) P.Add(KitPath(N));
@@ -109,6 +119,15 @@ void AJeepCourse::FillKit(bool bLoad)
 		if (O) Kit.Add(P, O);
 		else UE_LOG(LogTemp, Warning, TEXT("JeepCourse: %s is missing"), *P);
 	}
+	// worked out here and now, so the relief of the hill comes from its file; the game has it in DA_CourseLook
+	TArray<uint8> Bytes;
+	if (FFileHelper::LoadFileToArray(Bytes, *(FPaths::ProjectDir() / TEXT("Tools/out/course/mound.f32")), FILEREAD_Silent) && Bytes.Num() == HillN * HillN * 4)
+	{
+		HillRelief.SetNumUninitialized(HillN * HillN);
+		FMemory::Memcpy(HillRelief.GetData(), Bytes.GetData(), Bytes.Num());
+	}
+	else UE_LOG(LogTemp, Warning, TEXT("JeepCourse: Tools/out/course/mound.f32 is missing (Tools/make_course_textures.py mound), the hill stays plain"));
+	if (Look3d) Look3d->Hill = HillRelief;
 }
 
 AJeepCourse::AJeepCourse()
@@ -136,13 +155,22 @@ bool AJeepCourse::KeepsClear(const FVector& Ue, bool bTree)
 	return bTree ? FShape::Inside(U, V) > 0.f : FShape::At(U, V).Cover > 0.25f;     // the grass grows into the ragged edge
 }
 
+float AJeepCourse::HillAt(float U, float V)
+{
+	if (HillRelief.Num() != HillN * HillN || !OnHill(U, V)) return 0.f;
+	const float X = FMath::Clamp((U - HillU) / HillCell, 0.f, HillN - 1.001f), Y = FMath::Clamp((V - HillV) / HillCell, 0.f, HillN - 1.001f);
+	const int32 I = int32(X), J = int32(Y);
+	const float* G = &HillRelief[J * HillN + I];
+	return FMath::Lerp(FMath::Lerp(G[0], G[1], X - I), FMath::Lerp(G[HillN], G[HillN + 1], X - I), Y - J);
+}
+
 float AJeepCourse::SeenAbove(const FVector& Ue)
 {
 	float U, V, S, D, Packed;
 	FShape::FromWorld(Ue.X * 0.01f, Ue.Y * 0.01f, U, V);
 	if (FMath::Abs(U) > FShape::HalfU || FMath::Abs(V) > FShape::HalfV) return 0.f;
 	FShape::Along(U, V, S, D);
-	return 100.f * (FJeepCourseLook::Ruts().At(S, D, Packed) + FJeepCourseLook::Relief(U, V, FShape::At(U, V)));
+	return 100.f * (FJeepCourseLook::Ruts().At(S, D, Packed) + FJeepCourseLook::Relief(U, V, FShape::At(U, V)) + HillAt(U, V));
 }
 
 bool AJeepCourse::TraceLandscape(const FVector& Ue, float& HeightM) const
@@ -308,6 +336,8 @@ void AJeepCourse::BuildLookTile(int32 I0, int32 J0, UMaterialInterface* Mat)
 				for (int32 Y = 0; Y <= Step && !bSeen; ++Y) for (int32 X = 0; X <= Step && !bSeen; ++X) bSeen = Shown(A * Step + X, B * Step + Y);
 				if (!bSeen) continue;
 				auto Covered = [&](int32 X, int32 Y) { return Beside(LookU0 + (I0 + X * Step) * LookCell, LookV0 + (J0 + Y * Step) * LookCell) < StripHalf - 1.8f; };
+				auto Hill = [&](int32 X, int32 Y) { return OnHill(LookU0 + (I0 + X * Step) * LookCell, LookV0 + (J0 + Y * Step) * LookCell, 0.5f); };
+				if (Hill(A, B) && Hill(A + 1, B + 1)) continue;
 				if (Covered(A, B) && Covered(A + 1, B) && Covered(A, B + 1) && Covered(A + 1, B + 1)) continue;
 				const FVertexInstanceID P = Id[B * N + A], Q = Id[B * N + A + 1], R = Id[(B + 1) * N + A], T = Id[(B + 1) * N + A + 1];
 				Tri(P, R, Q);
@@ -321,6 +351,92 @@ void AJeepCourse::BuildLookTile(int32 I0, int32 J0, UMaterialInterface* Mat)
 		if (M.Triangles().Num() == 0) return;
 	}
 	AddPiece(Desc, Sizes, Origin, Mat, false, false);
+}
+
+void AJeepCourse::BuildHill(UMaterialInterface* Mat)
+{
+	auto Base = [this](float U, float V) { return FJeepCourseLook::Surface(U, V, GroundAt(U, V), LandAt(U, V)); };
+	// heights and normals of the plain shape; everything finer than that is in T_Course_Mound_N, for all levels alike
+	TArray<float> H;
+	H.SetNumUninitialized(HillN * HillN);
+	ParallelFor(HillN, [&](int32 J) { for (int32 I = 0; I < HillN; ++I) H[J * HillN + I] = Base(HillU + I * HillCell, HillV + J * HillCell); });
+	constexpr int32 Steps[] = { 1, 3, 6, 12 };
+	constexpr float Sizes[] = { 2.f, 0.40f, 0.12f, 0.05f };      // up to 40, 130 and 320 m
+	for (int32 T = 0; T < HillTiles * HillTiles; ++T)
+	{
+		const int32 I0 = (T % HillTiles) * HillTile, J0 = (T / HillTiles) * HillTile, Mi = I0 + HillTile / 2, Mj = J0 + HillTile / 2;
+		const FVector Origin = ToUe(HillU + Mi * HillCell, HillV + Mj * HillCell, H[Mj * HillN + Mi]);
+		TArray<FMeshDescription> Desc;
+		Desc.SetNum(UE_ARRAY_COUNT(Steps));
+		bool bAny = true;
+		for (int32 L = 0; L < UE_ARRAY_COUNT(Steps) && bAny; ++L)
+		{
+			const int32 Step = Steps[L], N = HillTile / Step + 1;
+			FMeshDescription& M = Desc[L];
+			FStaticMeshAttributes At(M);
+			At.Register();
+			TVertexAttributesRef<FVector3f> Pos = At.GetVertexPositions();
+			TVertexInstanceAttributesRef<FVector3f> Nrm = At.GetVertexInstanceNormals(), Tan = At.GetVertexInstanceTangents();
+			TVertexInstanceAttributesRef<float> Sign = At.GetVertexInstanceBinormalSigns();
+			TVertexInstanceAttributesRef<FVector2f> Uv = At.GetVertexInstanceUVs();
+			TVertexInstanceAttributesRef<FVector4f> Col = At.GetVertexInstanceColors();
+			const FPolygonGroupID Group = M.CreatePolygonGroup();
+			At.GetPolygonGroupMaterialSlotNames()[Group] = TEXT("Earth");
+			auto Add = [&](int32 A, int32 B, float Down)
+			{
+				const int32 I = I0 + A * Step, J = J0 + B * Step;
+				const float U = HillU + I * HillCell, V = HillV + J * HillCell;
+				// coarser levels take the mean of what they leave out
+				float Up = 0.f;
+				for (int32 Y = -1; Y <= 1; ++Y) for (int32 X = -1; X <= 1; ++X) Up += HillAt(U + X * (Step - 1) * HillCell / 3.f, V + Y * (Step - 1) * HillCell / 3.f) / 9.f;
+				const FVertexID P = M.CreateVertex();
+				const float Dive = 0.30f * (1.f - FMath::SmoothStep(StripHalf - 1.5f, StripHalf - 0.6f, Beside(U, V))) + (OnHill(U, V, 0.4f) ? 0.f : 0.05f);
+				Pos[P] = FVector3f(ToUe(U, V, H[J * HillN + I] + Up - Down - Dive) - Origin);
+				const FVertexInstanceID W = M.CreateVertexInstance(P);
+				Nrm[W] = FVector3f(LookNormal(U, V));
+				Tan[W] = FVector3f(0, 1, 0);
+				Sign[W] = 1.f;
+				Uv.Set(W, 0, FVector2f(U, V));
+				Col[W] = FVector4f(1, 1, 1, 1);
+				return W;
+			};
+			TArray<FVertexInstanceID> Id, Low;
+			Id.Reserve(N * N);
+			Low.Init(FVertexInstanceID(INDEX_NONE), N * N);
+			for (int32 B = 0; B < N; ++B) for (int32 A = 0; A < N; ++A) Id.Add(Add(A, B, 0.f));
+			auto Tri = [&](FVertexInstanceID A, FVertexInstanceID B, FVertexInstanceID X) { M.CreateTriangle(Group, { A, B, X }); };
+			auto Under = [&](int32 A, int32 B) { FVertexInstanceID& W = Low[B * N + A]; if (W == INDEX_NONE) W = Add(A, B, 0.10f + 0.03f * Step); return W; };
+			auto Skirt = [&](int32 A0, int32 B0, int32 A1, int32 B1)
+			{
+				const FVertexInstanceID P = Id[B0 * N + A0], Q = Id[B1 * N + A1], Pl = Under(A0, B0), Ql = Under(A1, B1);
+				Tri(P, Q, Pl);
+				Tri(Q, Ql, Pl);
+			};
+			for (int32 B = 0; B < N - 1; ++B)
+			{
+				for (int32 A = 0; A < N - 1; ++A)
+				{
+					// what lies below the landscape is left out
+					bool bSeen = false;
+					for (int32 Y = 0; Y <= Step && !bSeen; ++Y) for (int32 X = 0; X <= Step && !bSeen; ++X)
+					{
+						const int32 I = I0 + A * Step + X, J = J0 + B * Step + Y;
+						bSeen = H[J * HillN + I] > LandAt(HillU + I * HillCell, HillV + J * HillCell) - 0.24f;
+					}
+					if (!bSeen) continue;
+					const FVertexInstanceID P = Id[B * N + A], Q = Id[B * N + A + 1], R = Id[(B + 1) * N + A], X = Id[(B + 1) * N + A + 1];
+					Tri(P, R, Q);
+					Tri(Q, R, X);
+					if (B == 0) Skirt(A, 0, A + 1, 0);
+					if (B == N - 2) Skirt(A + 1, N - 1, A, N - 1);
+					if (A == 0) Skirt(0, B + 1, 0, B);
+					if (A == N - 2) Skirt(N - 1, B, N - 1, B + 1);
+				}
+			}
+			bAny = M.Triangles().Num() > 0;
+		}
+		if (bAny) AddPiece(Desc, Sizes, Origin, Mat, false, true);      // (Niedrig starts at the second level)
+	}
 }
 
 void AJeepCourse::AddPiece(TArray<FMeshDescription>& Desc, const float* Sizes, const FVector& Origin, UMaterialInterface* Mat, bool bDrive, bool bFine, float Reach)
@@ -886,11 +1002,11 @@ void AJeepCourse::Dress(int32 For)
 	// the surface as it is drawn: the strip along the track is finer than the samples of the tiles
 	auto Skin = [this](float U, float V)
 	{
-		return FMath::Max(Beside(U, V) < StripHalf - 1.2f ? FJeepCourseLook::Surface(U, V, GroundAt(U, V), LandAt(U, V)) : LookAt(U, V), LandAt(U, V));
+		return FMath::Max(Beside(U, V) < StripHalf - 1.2f ? FJeepCourseLook::Surface(U, V, GroundAt(U, V), LandAt(U, V)) : (OnHill(U, V, 0.4f) ? FJeepCourseLook::Surface(U, V, GroundAt(U, V), LandAt(U, V)) + HillAt(U, V) : LookAt(U, V)), LandAt(U, V));
 	};
 	auto Leaning = [&](float U, float V)
 	{
-		if (Beside(U, V) > StripHalf - 1.6f) return LookNormal(U, V);
+		if (Beside(U, V) > StripHalf - 1.6f && !OnHill(U, V)) return LookNormal(U, V);
 		const float E = 0.22f, Du = (Skin(U + E, V) - Skin(U - E, V)) / (2.f * E), Dv = (Skin(U, V + E) - Skin(U, V - E)) / (2.f * E);
 		return FVector(Dv, -Du, 1.0).GetSafeNormal();
 	};
@@ -905,7 +1021,7 @@ void AJeepCourse::Dress(int32 For)
 			const float X = R * FMath::Cos(I * PI / 3.f), Y = R * FMath::Sin(I * PI / 3.f);
 			Least = FMath::Min(Least, Skin(U + X, V + Y) - H - Du * X - Dv * Y);
 		}
-		return FMath::Min(-Least, 0.12f);
+		return FMath::Min(-Least, OnHill(U, V) ? 0.30f : 0.12f);
 	};
 	// lies on the ground and leans with it; Sink in m
 	auto Lay = [&](int32 K, float U, float V, float Scale, float Sink, float Tilt)
@@ -916,9 +1032,9 @@ void AJeepCourse::Dress(int32 For)
 		float Rut = FJeepCourseLook::Ruts().At(S, D, Packed);
 		for (int32 I = -4; I <= 4; ++I) Rut = FMath::Min(Rut, FJeepCourseLook::Ruts().At(S, D + 0.125f * I * Scale, Packed) + 0.004f * FMath::Abs(I));
 		const FQuat Q = FQuat::FindBetweenNormals(FVector::UpVector, Leaning(U, V)) * FRotator(R.FRandRange(-Tilt, Tilt), R.FRandRange(0.f, 360.f), R.FRandRange(-Tilt, Tilt)).Quaternion();
-		At[K].Add(FTransform(Q, ToUe(U, V, Skin(U, V) + Rut - Sink - (K == 2 || K == 3 ? 0.78f * Hollow(U, V, 0.32f * Scale) : K < 2 ? 0.68f * Hollow(U, V, 0.5f * Scale) : K == 4 ? 0.28f * Scale : 0.f)
+		At[K].Add(FTransform(Q, ToUe(U, V, Skin(U, V) + Rut - Sink - (K == 2 || K == 3 ? 0.9f * Hollow(U, V, 0.34f * Scale) + 0.035f * Scale : K < 2 ? (0.8f * Hollow(U, V, 0.5f * Scale) + 0.008f * Scale) : K == 4 ? 0.34f * Scale + 0.6f * Hollow(U, V, 0.4f * Scale) : 0.02f * Scale)
 			// on a slope the lower side of it would hang in the air
-			- (K == 4 ? 0.f : (K > 4 ? 0.16f : 0.055f) * Scale * FMath::Min(1.f, float(FVector2D(Leaning(U, V)).Size())))), FVector(Scale)));
+			- (K == 4 ? 0.f : (K > 4 ? 0.16f : K > 1 ? 0.080f : 0.055f) * Scale * FMath::Min(1.f, float(FVector2D(Leaning(U, V)).Size())))), FVector(Scale)));
 	};
 	enum { GravelA, GravelB, Stones, Clods, Boulder, Tuft, Tall, Kinds };
 	// the berm on both sides (FJeepCourseLook::Crust) is made of what lies on it: crumbs, clods and stones in three sizes, thick where it is loose, some of
@@ -1058,12 +1174,14 @@ void AJeepCourse::Dress(int32 For)
 		float Fresh;
 		FJeepCourseLook::Dumped(U, V, S, Fresh);
 		const float Foot = FMath::SmoothStep(0.03f, 0.25f, S.Heap) * (1.f - FMath::SmoothStep(0.8f, 2.4f, S.Heap));
-		if (R.FRand() > 0.10f + 0.9f * FMath::Max(Fresh, Foot * FMath::Clamp(0.55f + 0.9f * FJeepCourseLook::Noise(U / 3.4f, V / 3.4f, 57), 0.f, 1.f))) continue;
+		// in the gullies it gathers
+		const float Pit = FMath::Clamp((0.25f * (HillAt(U + 0.6f, V) + HillAt(U - 0.6f, V) + HillAt(U, V + 0.6f) + HillAt(U, V - 0.6f)) - HillAt(U, V)) / 0.12f, 0.f, 1.f);
+		if (R.FRand() > 0.06f + 0.9f * FMath::Max3(Pit, Fresh, Foot * FMath::Clamp(0.55f + 0.9f * FJeepCourseLook::Noise(U / 3.4f, V / 3.4f, 57), 0.f, 1.f))) continue;
 		const float P = R.FRand(), Q = R.FRand();
 		if (P < 0.40f) Lay(Clods, U, V, 0.5f + 0.8f * Q * Q, 0.015f, 6.f);
 		else if (P < 0.58f) Lay(P < 0.49f ? GravelA : GravelB, U, V, 0.5f + 0.5f * Q, 0.006f, 3.f);
 		else if (P < 0.70f) Lay(Stones, U, V, 0.5f + 0.8f * Q * Q, 0.015f, 6.f);
-		else Lay(Boulder, U, V, 0.07f + 0.45f * Q * Q * Q, 0.01f, 25.f);
+		else Lay(Boulder, U, V, 0.08f + 0.62f * Q * Q * Q, 0.01f, 25.f);
 	}
 	for (int32 I = 0; I < 16000; ++I)
 	{
@@ -1100,12 +1218,33 @@ void AJeepCourse::Dress(int32 For)
 		if (K == Boulder)
 		{
 			// a scan of a metre and a half: Scale above is its size in metres
-			const float Size = FMath::Max(float(S.Mesh->GetBounds().BoxExtent.GetMax()) * 0.02f, 0.01f), Low = float(S.Mesh->GetBoundingBox().Min.Z);
-			for (FTransform& T : At[K])
+			// four different stones, none of them round, in the colour of the earth
+			static const TCHAR* const Shape[] = { BoulderMesh, Boulder2Mesh, Boulder3Mesh, Boulder4Mesh };
+			static const TCHAR* const Skins[] = { TEXT("M_JeepStone"), TEXT("M_JeepStone_B"), TEXT("M_JeepStone_C"), TEXT("M_JeepStone_D") };
+			TArray<FTransform> All = MoveTemp(At[K]);
+			At[K].Reset();
+			for (int32 Kind = 0; Kind < 4; ++Kind)
 			{
-				const double Now = T.GetScale3D().X / Size;
-				T.SetScale3D(FVector(Now, Now, Now * R.FRandRange(0.6f, 0.95f)));
-				T.AddToTranslation(FVector(0, 0, -Low * Now * 0.35f));
+				UStaticMesh* Mesh = Part<UStaticMesh>(Shape[Kind]);
+				if (!Mesh) continue;
+				const float Size = FMath::Max(float(Mesh->GetBounds().BoxExtent.GetMax()) * 0.02f, 0.01f), Low = float(Mesh->GetBoundingBox().Min.Z);
+				FJeepCourseSwarm Part4;
+				for (int32 I = Kind; I < All.Num(); I += 4)
+				{
+					FTransform T = All[I];
+					const double Now = T.GetScale3D().X / Size;
+					T.SetScale3D(FVector(Now, Now * R.FRandRange(0.75f, 1.1f), Now * R.FRandRange(0.6f, 0.95f)));
+					T.AddToTranslation(FVector(0, 0, -Low * Now * 0.35f));
+					if (Kind == 0) At[K].Add(T);
+					else Part4.At.Add(T);
+				}
+				if (Kind == 0 || Part4.At.Num() == 0) continue;
+				Part4.Mesh = Mesh;
+				Part4.Material = Part<UMaterialInterface>(KitPath(Skins[Kind]));
+				Part4.Reach = Reach[K];
+				Part4.For = For;
+				Total += Part4.At.Num();
+				RawSwarms.Add(MoveTemp(Part4));
 			}
 			FJeepCourseSwarm Large, Other;
 			Other.Mesh = Part<UStaticMesh>(Boulder2Mesh);
@@ -1177,6 +1316,7 @@ void AJeepCourse::WorkOut()
 	SampleLook();
 	UMaterialInterface* Mat = Part<UMaterialInterface>(KitPath(TEXT("M_JeepCourse")));
 	BuildStrip(Mat);
+	BuildHill(Mat);
 	for (int32 J = 0; J < LookTilesV; ++J) for (int32 I = 0; I < LookTilesU; ++I) BuildLookTile(I * LookTile, J * LookTile, Mat);
 	PlaceProps();
 	if (bToFiles) { Dress(1); Dress(2); }
@@ -1400,6 +1540,7 @@ bool AJeepCourse::ShowSome(int32 Which, double Until)
 	const UJeepCourseBake* B = Which ? Look3d : Drive;
 	const int32 All = B->Pieces.Num() + B->Swarms.Num();
 	int32& N = InWorld[Which];
+	if (Which && N == 0 && B->Hill.Num()) HillRelief = B->Hill;
 	while (N < All)
 	{
 		if (N >= B->Pieces.Num()) ShowSwarm(B->Swarms[N - B->Pieces.Num()]);

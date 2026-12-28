@@ -51,4 +51,6 @@ public:
 	UPROPERTY() TArray<FJeepCourseSwarm> Swarms;
 	/** Points on the landscape it was made for: if they have moved, it has to be made again. */
 	UPROPERTY() TArray<FVector> Probes;
+	/** What lies on the plain shape of the hill, m (AJeepCourse::HillAt). */
+	UPROPERTY() TArray<float> Hill;
 };
