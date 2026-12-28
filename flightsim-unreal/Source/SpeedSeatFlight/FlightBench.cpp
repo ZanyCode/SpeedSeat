@@ -23,8 +23,10 @@
 #include "Engine/GameViewportClient.h"
 #include "GameFramework/PlayerController.h"
 #include "UnrealClient.h"
+#include "UObject/StrongObjectPtr.h"
 #include "UObject/UObjectIterator.h"
 #include "Components/DecalComponent.h"
+#include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "FieldGrass.h"
@@ -124,6 +126,10 @@ FFlightBench::FFlightBench()
 		View(TEXT("Neu Piste"), TEXT("pisteboden, -1150, -2990, 7.79, 30, 0, 75"));
 		View(TEXT("Neu Strasse"), TEXT("strasse, -2330, -1060, 5.65, -68, 0, 75"));
 		View(TEXT("Neu Landzunge"), TEXT("landzunge, -4300, -900, 300, 40, -20, 70"));
+		View(TEXT("Neu Waldflug"), TEXT("waldflug, -681, -125, 520, 38.7, -10, 60"));
+		View(TEXT("Meer offen"), TEXT("offen, -4400, -4300, 12, 225, -4, 70"));
+		View(TEXT("Meer Riff"), TEXT("riff, -3600, -2500, 350, 60, -25, 70"));
+		View(TEXT("Meer Brandung"), TEXT("brandung, -2290, -1378, 1.87, -6, -7, 70"));
 		View(TEXT("Flaschenpost"), TEXT("flasche, 2498, -906, 2.3, 70, -17.9, 60"));
 		TArray<FString> Parts;
 		Only.ParseIntoArray(Parts, TEXT("+"));
@@ -207,6 +213,9 @@ bool FFlightBench::Frame(double Real)
 	const FScene& S = Scenes[Index];
 	if (SceneTime > S.Settle)
 	{
+		// -benchprofile: eight times a second the time of every pass on the graphics card into the log (development builds)
+		static const bool bProfile = FParse::Param(FCommandLine::Get(), TEXT("benchprofile"));
+		if (bProfile && GEngine && int32(SceneTime * 8.0) != int32((SceneTime - Real) * 8.0)) GEngine->Exec(nullptr, TEXT("ProfileGPU"));
 		// a region per scene for Unreal Insights (-trace=...)
 		if (Times.Num() == 0) { TRACE_BEGIN_REGION(*FString::Printf(TEXT("%s %s"), PresetName(Preset), *S.Name)); }
 		Times.Add(float(Real));
@@ -297,10 +306,13 @@ static void HideGroup(const FString& Group)
 	UE_LOG(LogTemp, Display, TEXT("Bench hide %s: %d components"), *Group, Hidden.Num());
 }
 
-/** For -benchvars=plain=<part of a material's path>: such materials become the engine's grey one, to see what the shader costs. */
-static void PlainMaterial(const FString& Part)
+/** For -benchvars=plain=<part of a material's path>: such materials become the engine's grey one, to see what the shader costs;
+ *  -benchvars=swap=<part>><path of another material>: that one instead. */
+static void PlainMaterial(const FString& What)
 {
-	struct FSlot { TWeakObjectPtr<UPrimitiveComponent> C; int32 Index; TWeakObjectPtr<UMaterialInterface> Old; };
+	FString Part = What, Other;
+	What.Split(TEXT(">"), &Part, &Other);
+	struct FSlot { TWeakObjectPtr<UPrimitiveComponent> C; int32 Index; TStrongObjectPtr<UMaterialInterface> Old; };      // strong: nothing else holds the old material while it is swapped out
 	static TArray<FSlot> Changed;
 	for (const FSlot& S : Changed)
 	{
@@ -308,17 +320,42 @@ static void PlainMaterial(const FString& Part)
 	}
 	Changed.Reset();
 	if (Part.IsEmpty()) return;
-	UMaterialInterface* Grey = UMaterial::GetDefaultMaterial(MD_Surface);
+	UMaterialInterface* Grey = Other.IsEmpty() ? nullptr : LoadObject<UMaterialInterface>(nullptr, *Other);
+	if (!Grey) Grey = UMaterial::GetDefaultMaterial(MD_Surface);
 	for (TObjectIterator<UPrimitiveComponent> It; It; ++It)
 	{
 		if (!It->GetOwner() || !It->GetWorld() || !It->GetWorld()->IsGameWorld()) continue;
 		for (int32 i = 0; i < It->GetNumMaterials(); ++i)
 		{
 			UMaterialInterface* M = It->GetMaterial(i);
-			if (M && M->GetPathName().Contains(Part)) { Changed.Add({ *It, i, M }); It->SetMaterial(i, Grey); }
+			if (M && M->GetPathName().Contains(Part)) { Changed.Add({ *It, i, TStrongObjectPtr<UMaterialInterface>(M) }); It->SetMaterial(i, Grey); }
 		}
 	}
 	UE_LOG(LogTemp, Display, TEXT("Bench plain %s: %d slots"), *Part, Changed.Num());
+}
+
+/** For -benchvars=plants=<folder>: plants of the scatter use the mesh of the same name in that folder (an earlier version of them). */
+static void OtherPlants(const FString& Folder)
+{
+	static TArray<TPair<TWeakObjectPtr<UHierarchicalInstancedStaticMeshComponent>, TStrongObjectPtr<UStaticMesh>>> Changed;
+	auto Put = [](UHierarchicalInstancedStaticMeshComponent* C, UStaticMesh* M) { C->UnregisterComponent(); C->SetStaticMesh(M); C->RegisterComponent(); C->BuildTreeIfOutdated(false, true); };      // a static component only takes a new mesh while it is out of the scene
+	for (auto& P : Changed) if (P.Key.IsValid()) Put(P.Key.Get(), P.Value.Get());
+	Changed.Reset();
+	if (Folder.IsEmpty()) return;
+	TArray<UHierarchicalInstancedStaticMeshComponent*> All;
+	for (TObjectIterator<UHierarchicalInstancedStaticMeshComponent> It; It; ++It)
+	{
+		if (It->GetOwner() && It->GetOwner()->IsA<AIslandScatter>() && It->GetWorld() && It->GetWorld()->IsGameWorld() && It->GetStaticMesh()) All.Add(*It);
+	}
+	for (UHierarchicalInstancedStaticMeshComponent* C : All)
+	{
+		const FString Name = C->GetStaticMesh()->GetName();
+		UStaticMesh* M = LoadObject<UStaticMesh>(nullptr, *(Folder / Name + TEXT(".") + Name), nullptr, LOAD_NoWarn | LOAD_Quiet);
+		if (!M) continue;
+		Changed.Emplace(C, TStrongObjectPtr<UStaticMesh>(C->GetStaticMesh()));
+		Put(C, M);
+	}
+	UE_LOG(LogTemp, Display, TEXT("Bench plants of %s: %d of %d components"), *Folder, Changed.Num(), All.Num());
 }
 
 void FFlightBench::ApplyVariable()
@@ -326,7 +363,8 @@ void FFlightBench::ApplyVariable()
 	auto Set = [](const FString& Name, const FString& Value)
 	{
 		if (Name == TEXT("hide")) { HideGroup(Value); return; }
-		if (Name == TEXT("plain")) { PlainMaterial(Value); return; }
+		if (Name == TEXT("plants")) { OtherPlants(Value); return; }
+		if (Name == TEXT("plain") || Name == TEXT("swap")) { PlainMaterial(Value); return; }
 		if (IConsoleVariable* C = IConsoleManager::Get().FindConsoleVariable(*Name)) C->SetWithCurrentPriority(*Value);
 	};
 	if (!ChangedVariable.IsEmpty()) Set(ChangedVariable, OldValue);
