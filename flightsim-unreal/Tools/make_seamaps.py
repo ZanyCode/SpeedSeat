@@ -4,9 +4,9 @@ T_SeaWaveA, B, C.png (tile): one wind sea (JONSWAP spectrum, 6 m/s) cut into thr
 R, G = slope along U (the wind) and V, 0.5 = flat, +-full. B = 2 slope^2 / full^2: its mips hold the mean square slope, and what lies above the square
 of the mean slope are waves the texture filter has averaged away: roughness. A = height (A, C), foam of breaking crests (B).
 T_SeaFoam.png (512, tiles): lace of foam.
-T_SeaBed.png (4096, the island square like T_WaterDepth): R = distance to the shore (0 .. 1 = -16 m on land .. 112 m at sea),
+T_SeaBed.png (2048, uncompressed, because BC7 cannot hold four unrelated channels: squares of 10 m; the island square like T_WaterDepth): R = distance to the shore (0 .. 1 = -16 m on land .. 112 m at sea),
 G = coral and seagrass on the sea floor, B = distance to the edge of the reef (0 .. 1 = -80 m outside .. 80 m inside),
-A = 0.5 .. 1 swamp water of the mangroves, 0.5 .. 0 strength of the surf on the reef.
+A = 0.5 .. 1 swamp water of the mangroves, 0.5 .. 0 strength of the surf on reef and beaches (only where the swell arrives and faces the edge).
 """
 import json
 import os
@@ -117,6 +117,21 @@ def noise(n, cell_px, seed, octaves=3):
     return o / o.std()
 
 
+SWELL = 68.0          # the main swell runs this way (degrees, as WAVES and SWELLS in build_level.py)
+
+
+def swell_energy(h, sp):
+    """1 = open sea, 0 = no swell arrives: marches along the swell, land stops it, shallow water wears it down, from the sides it closes in again"""
+    r = nd.rotate(h, SWELL - 90, reshape=True, order=1, cval=-50)[::2, ::2]                  # now the swell runs along +rows
+    e, o = np.ones(r.shape[1], np.float32), np.empty_like(r)
+    for i in range(r.shape[0]):
+        e = nd.gaussian_filter1d(e, 0.9, mode="nearest") * np.where(r[i] > -0.4, 0.0, np.exp(-2 * sp / np.interp(-r[i], [0.4, 1.5, 4, 7, 9], [12, 45, 160, 900, 1e6])))
+        o[i] = e
+    o = nd.rotate(np.repeat(np.repeat(o, 2, 0), 2, 1), 90 - SWELL, reshape=False, order=1, cval=1)
+    a = [(o.shape[k] - h.shape[k]) // 2 for k in (0, 1)]
+    return nd.gaussian_filter(o[a[0]:a[0] + h.shape[0], a[1]:a[1] + h.shape[1]], 2)
+
+
 def sea():
     meta = json.load(open(os.path.join(HERE, "out", "island_meta.json")))
     n, sp = meta["size"], meta["spacing_m"]
@@ -131,7 +146,7 @@ def sea():
     # narrow channels and ponds (no water further than 20 m from land within 28 m) get no surf: they count as far from the shore
     r = int(28 / sp)
     closed = 1 - ss(13, 21, nd.maximum_filter(d, 2 * r + 1))
-    d = d + 60 * nd.gaussian_filter(closed, 2)
+    d0, d = d, d + 60 * nd.gaussian_filter(closed, 2)
     depth = -h
     lab, cnt = nd.label(land)
     size = nd.sum(land, lab, range(1, cnt + 1))
@@ -157,16 +172,25 @@ def sea():
     # seagrass: larger soft meadows, paler
     grass = ss(0.9, 1.8, n3 + 0.35 * n2) * ss(1.0, 1.8, depth) * ss(12, 7, depth) * ss(35, 90, dshore) * 0.45
     floor = nd.gaussian_filter(np.clip(np.maximum.reduce([coral, patch, grass]), 0, 1), 1.3)       # no edge steeper than two pixels: steps would show
-    dr = nd.gaussian_filter(dr, 7)
+    dr = nd.gaussian_filter(dr, 12)
     lean = np.hypot(*np.gradient(dr, sp))                      # 1 along a clear edge, 0 on small humps, where the lines would close to rings
-    surf = where * ss(-2.2, -0.6, noise(n, 70, 7, 2)) * nd.gaussian_filter(ss(0.45, 0.85, nd.minimum_filter(lean, 9)), 3)
+    e = swell_energy(h, sp)
+    tx, ty = np.cos(np.radians(SWELL)), np.sin(np.radians(SWELL))
+    gy, gx = np.gradient(dr, sp)
+    face = ss(0.05, 0.60, (gx * tx + gy * ty) / np.maximum(np.hypot(gx, gy), 1e-3)) * ss(0.35, 0.75, np.hypot(gx, gy))   # the edge must face the swell; no rings around the middle of a coral head
+    big = nd.gaussian_filter(np.where(dr > 0, 1.0, 0.0), 30)                               # humps of less than about 60 m break no waves
+    surf = where * ss(-2.2, -0.6, noise(n, 70, 7, 2)) * nd.gaussian_filter(ss(0.45, 0.85, nd.minimum_filter(lean, 9)), 3) * face * ss(0.15, 0.6, e) * ss(0.22, 0.38, big)
+    gy, gx = np.gradient(nd.gaussian_filter(d0, 6), sp)
+    onto = ss(-0.35, 0.55, -(gx * tx + gy * ty) / np.maximum(np.hypot(gx, gy), 1e-3))      # beaches: waves bend, so also at an angle
+    beach = nd.gaussian_filter(onto * (0.35 + 0.65 * ss(0.05, 0.5, nd.maximum_filter(e, 25))), 4) * ss(60, 40, d)
+    surf = np.maximum(surf, beach)
     sw = np.asarray(Image.open(os.path.join(TX, "T_SwampWater.png")).convert("L").resize((n, n), Image.BICUBIC), np.float32) / 255
     sw = np.clip((sw - 0.55) / 0.35, 0, 1); sw = sw * sw * (3 - 2 * sw)       # half values lie along sandy beaches: a mud band at the village
     sw = sw * ss(60, 25, dmain) * ss(55, 12, np.where(main, 0, dshore))
     print(f"coral {float((floor > .5).sum()) * sp * sp / 1e6:.2f} km2, reef edge {float(((surf > .3) & (np.abs(dr) < 20)).sum()) * sp * sp / 1e6:.2f} km2")
-    m = np.dstack([np.clip((d + 16) / 128, 0, 1), floor, np.clip(dr / 160 + 0.5, 0, 1), 0.5 + 0.5 * sw - 0.5 * surf * (sw < 0.01)])
+    m = np.dstack([np.clip((d + 16) / 128, 0, 1), floor, np.clip(dr / 160 + 0.5, 0, 1), 0.5 + 0.5 * sw - 0.5 * np.clip(surf, 0, 1) * (sw < 0.01)])
     m[:8], m[-8:], m[:, :8], m[:, -8:] = [(1, 0, 0, 0.5)] * 4
-    im = [Image.fromarray((m[..., k] * 255 + 0.5).astype(np.uint8)).resize((4096, 4096), Image.BICUBIC) for k in range(4)]
+    im = [Image.fromarray((m[..., k] * 255 + 0.5).astype(np.uint8)).resize((2048, 2048), Image.BICUBIC) for k in range(4)]
     Image.merge("RGBA", im).save(os.path.join(TX, "T_SeaBed.png"))
 
 

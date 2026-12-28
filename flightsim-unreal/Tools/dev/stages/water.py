@@ -29,7 +29,12 @@ if NEW:
     exec(compile(open(NEW, encoding="utf-8").read(), NEW, "exec"), B.__dict__)
 old = next((a.static_mesh_component.get_material(0) for a in stage.EAS.get_all_level_actors() if a.get_actor_label().startswith("Ocean_")), None)
 m = B.load_shared()["m_water"]()
-if not os.environ.get("OLD"):
+if not os.environ.get("OLD") and hasattr(B, "sea_grid"):
+    for a in stage.EAS.get_all_level_actors():
+        if a.get_actor_label().startswith("Ocean_"):
+            stage.EAS.destroy_actor(a)
+    B.sea_grid(m)
+elif not os.environ.get("OLD"):
     for a in stage.EAS.get_all_level_actors():
         if a.get_actor_label().startswith("Ocean_"):
             a.static_mesh_component.set_material(0, m)
@@ -71,3 +76,11 @@ cam("horizont_hoch", (-4800, -4600, 1600), yaw=230, pitch=-3, fov=70)
 cam("nah", (-4400, -4300, 3), yaw=225, pitch=-8, fov=70)
 cam("riff_nah", (-3400, -2250, 90), yaw=60, pitch=-35, fov=60)
 cam("abend", (-2600, -4300, 120), yaw=265, pitch=-3, fov=70, hour=17.9)
+# close to the breakers: on the beach, over the reef from both sides, and a series in motion (the grid of the sea must not swim or pop)
+cam("auge", (-4166, -1704, 2.2), yaw=50, pitch=-8, fov=75)
+cam("riff5", (0, -4180, 5), yaw=-75, pitch=-6, fov=70)
+cam("riff50", (0, -4380, 50), yaw=70, pitch=-16, fov=70)
+cam("see50", (-4400, -4300, 50), yaw=40, pitch=-14, fov=70)
+cam("see300", (-4400, -4300, 300), yaw=40, pitch=-25, fov=70)
+for i in range(4):
+    cam(f"reihe{i}", (30 + 5.0 * i, -4180, 5), yaw=-75, pitch=-8, fov=70)
