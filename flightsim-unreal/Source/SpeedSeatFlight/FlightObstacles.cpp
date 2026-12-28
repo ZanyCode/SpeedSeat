@@ -10,6 +10,7 @@ int32 FFlightObstacles::PlantVersion = 0;
 namespace
 {
 	constexpr float CellCm = 3200.f;
+	constexpr float WidestCm = 3800.f;      // the widest crown (kapok) and the strongest lean at the largest scale of the scatter rules
 
 	/** Trunk and crown of the plants from Tools/build_vegetation.py (m at scale 1, UE axes). */
 	struct FTreeShape
@@ -200,7 +201,7 @@ void FFlightObstacles::Gather(UWorld* W, const AActor* InSelf, const FVector& Po
 	const FVector P = ToUe(PosNed);
 	const float R = Reach * 100.f;
 	NearTrees.Reset();
-	const float Side = R + 2200.f;   // the widest crown and the strongest lean at the largest scale
+	const float Side = R + WidestCm;
 	const FIntPoint C0(FMath::FloorToInt32((P.X - Side) / CellCm), FMath::FloorToInt32((P.Y - Side) / CellCm));
 	const FIntPoint C1(FMath::FloorToInt32((P.X + Side) / CellCm), FMath::FloorToInt32((P.Y + Side) / CellCm));
 	for (int32 X = C0.X; X <= C1.X; ++X)
@@ -348,7 +349,7 @@ void FFlightObstacles::GatherSmall(UWorld* W, const AActor* InSelf, const FVecto
 	const float R = Reach * 100.f;
 	NearTrees.Reset();      // Foliage() looks at these
 	NearLimbs.Reset();
-	const float Side = R + 2200.f;
+	const float Side = R + WidestCm;
 	const FIntPoint C0(FMath::FloorToInt32((P.X - Side) / CellCm), FMath::FloorToInt32((P.Y - Side) / CellCm));
 	const FIntPoint C1(FMath::FloorToInt32((P.X + Side) / CellCm), FMath::FloorToInt32((P.Y + Side) / CellCm));
 	for (int32 X = C0.X; X <= C1.X; ++X)
