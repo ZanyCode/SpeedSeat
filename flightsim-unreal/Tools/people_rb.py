@@ -300,7 +300,7 @@ class Person:
                     print("STEP sleeves", name, len(F) - len(q), flush=True)
                     F, bone, region = [F[i] for i in q], [bone[i] for i in q], [region[i] for i in q]
                     clean |= self.hems(F, T, bone, region, at, own) if not spec.get("whole") else set()
-                    clean |= {i for i, (r, b) in enumerate(zip(region, bone)) if r == 3 and b.startswith("upperarm")}      # the shadow of the hem in the photo ends in teeth on the arm
+                    clean |= {i for i, (r, b) in enumerate(zip(region, bone)) if r == 3 and b.startswith("upperarm") and not spec.get("whole")}      # the shadow of the hem in the photo ends in teeth on the arm
                 if m == "body" and spec.get("clean"):          # a tattoo does not follow the new colour of the skin
                     for i, ((f, t), b) in enumerate(zip(F, bone)):
                         if b.startswith(spec["clean"]) and abs(R[f].mean(0)[1]) > abs(J["upperarm01.L"].y) + .015:
