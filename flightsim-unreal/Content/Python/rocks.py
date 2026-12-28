@@ -102,8 +102,12 @@ def build(B, G):
 
     green = {}
 
+    water = meta["pois"]["waterfall"]["brook"][1:46]                     # no plant stands in the falling water
+
     def plant(x, y, z, name, scale, cull=180.0):
         """a plant on a ledge of the rocks (plants on the ground come from the scatter and the landscape grass)"""
+        if any((x - q[0]) ** 2 + (y - q[1]) ** 2 < 2.6 ** 2 for q in water):
+            return
         green.setdefault((name, cull), []).append(unreal.Transform(unreal.Vector(x * 100, y * 100, z * 100), unreal.Rotator(roll=random.Random(x).uniform(-6, 6), pitch=0, yaw=(x * 97.0) % 360), unreal.Vector(scale, scale, scale)))
 
     def flush():
@@ -573,7 +577,8 @@ def lava(meta, H, put, plant):
 
     def zone(x, y):
         """red and black by zones of 40 to 90 m, the same rule as in GROUND_HLSL, so that ground and blocks have one colour"""
-        return "clinker" if math.sin(x * 0.07 + 2 * math.sin(y * 0.045)) + math.sin(y * 0.10 + 1.0) > -0.45 else "clinker_red"
+        f = math.sin(x * 0.07 + 2 * math.sin(y * 0.045)) + math.sin(y * 0.10 + 1.0) + 0.40 * math.sin(x * 0.31 + 1.7 * math.sin(y * 0.27)) + 0.25 * math.sin(y * 0.55 + x * 0.2)
+        return "clinker" if f + 0.40 * math.sin(x * 12.9 + y * 7.7) > -0.60 else "clinker_red"      # along the edge both are mixed
 
     # the fronts of the flows: broken faces side by side along winding lines, one step above the other
     for k in range(9000):
@@ -604,10 +609,11 @@ def lava(meta, H, put, plant):
             d = r.uniform(4.0, 7.5)
             if not free(x, y, d):
                 continue
-            kind = "dolerite_a" if k % 3 else "ledge"
-            s = d / (6.9 if kind == "dolerite_a" else 4.4)
-            put(kind, "clinker", x - nx * 0.45, y - ny * 0.45, H(x, y) - (0.5 if kind == "dolerite_a" else 0.9) * (4.2 if kind == "dolerite_a" else 1.9) * s, math.degrees(math.atan2(ny, nx)) + FRONT + r.uniform(-16, 16),
-                (s * r.choice((-1, 1)), s * 1.1, s * r.uniform(0.9, 1.3)), pitch=r.uniform(-9, 9), roll=r.uniform(-9, 9))
+            # crusts of clinker that lie in the slope: scanned faces and ledges showed their thin open edge here
+            kind = "clinker_a" if k % 3 else "clinker_b"
+            s, yaw = d / (6.0 if kind == "clinker_a" else 4.8), r.uniform(0, 360)
+            pitch, roll = lie(H, x, y, yaw, d * 0.4)
+            put(kind, look, x, y, H(x, y) - (0.62 if kind == "clinker_a" else 0.46) * s, yaw, (s * r.uniform(0.9, 1.2), s * r.uniform(0.9, 1.2), s * r.uniform(0.8, 1.1)), pitch=pitch + r.uniform(-6, 6), roll=roll + r.uniform(-6, 6))
             laid.append((x, y, d))
             continue
         kind = r.choice(("clinker_a", "clinker_a", "clinker_b", "ledge", "cluster"))

@@ -519,7 +519,7 @@ col = lerp(col, G.L(col).xxx, 0.25 * grassy * (1 - bare));       // grass is dul
 // ---- the meadow from 25 m to the horizon, where no blade is drawn any more: the colour the far blades end in (FAR_MEADOW), tufts and
 // clumps of three sizes with their slopes for the light, open earth with stones, trails. The pattern is linear around its mean: so
 // the coarser mips of the distance only take the contrast away and never change the colour
-float carry = open * (1 - wSand) * (1 - wMud) * (1 - wLava) * (1 - wGrav) * smoothstep(0.72, 0.86, Nv.z) * smoothstep(lerp(20.0, 30.0, dryland), 82.0, d) * (1 - SSF_ROCK);
+float carry = open * (1 - 0.85 * smoothstep(300.0, 380.0, wp.z)) * (1 - wSand) * (1 - wMud) * (1 - wLava) * (1 - wGrav) * smoothstep(0.72, 0.86, Nv.z) * smoothstep(lerp(20.0, 30.0, dryland), 82.0, d) * (1 - SSF_ROCK);
 if (carry > 0.02)
 {
     MOWN_CODE
@@ -697,7 +697,7 @@ if (steep > 0.02)
 }
 // the lava in front of the look-out is dark basalt everywhere: no pale plates
 if (basalt > 0.01)
-{ float vb = basalt * smoothstep(380.0, 420.0, wp.z) * smoothstep(285.0, 305.0, length(wp.xy - float2(600.0, 900.0))), lb = G.L(col); col = lerp(col, lerp(col, lb.xxx * float3(1.05, 0.98, 0.94), 0.55) * 0.75 / (1 + lb * 9.0) * lerp(1.0.xxx, float3(1.75, 0.92, 0.70), smoothstep(-0.25, -0.65, sin(wp.x * 0.07 + 2 * sin(wp.y * 0.045)) + sin(wp.y * 0.10 + 1.0))), vb); }
+{ float vb = basalt * smoothstep(380.0, 420.0, wp.z) * smoothstep(285.0, 305.0, length(wp.xy - float2(600.0, 900.0))), lb = G.L(col); col = lerp(col, lerp(col, lb.xxx * float3(1.05, 0.98, 0.94), 0.55) * 0.75 / (1 + lb * 9.0) * lerp(1.0.xxx, float3(1.45, 0.94, 0.78), smoothstep(-0.10, -1.00, sin(wp.x * 0.07 + 2 * sin(wp.y * 0.045)) + sin(wp.y * 0.10 + 1.0) + 0.40 * sin(wp.x * 0.31 + 1.7 * sin(wp.y * 0.27)) + 0.25 * sin(wp.y * 0.55 + wp.x * 0.2))), vb); }
 // ---- soft shade under every tree out to the horizon; near by the real shadows do it (Niedrig has few of them)
 #if SSF_LOW
 col *= 1 - Ts * lerp(0.50, 0.80, smoothstep(25.0, 120.0, d));
@@ -1758,7 +1758,7 @@ def scan_rock(name, look="basalt"):
         return None, None
     tint, moss, wet = {"basalt": ((0.064, 0.058, 0.050), 0.0, 0.0), "arch": ((0.115, 0.098, 0.080), 0.9, 0.0), "cliff": ((0.135, 0.123, 0.106), 0.85, 0.0), "wet": ((0.110, 0.101, 0.088), 0.6, 0.6),
                        "dry": ((0.200, 0.160, 0.115), 0.1, 0.0), "talus": ((0.112, 0.098, 0.082), 0.35, 0.0), "talus_wet": ((0.074, 0.067, 0.058), 0.25, 0.65),
-                       "clinker": ((0.046, 0.043, 0.041), 0.0, 0.0), "clinker_red": ((0.082, 0.050, 0.038), 0.0, 0.0)}[look]
+                       "clinker": ((0.046, 0.043, 0.041), 0.0, 0.0), "clinker_red": ((0.072, 0.050, 0.041), 0.0, 0.0)}[look]
     mat = scan_rock_material(f"/Game/Flight/Materials/M_Scan_{sid}_{look}", tb, tn, tint, moss, wet, cliff=int(look in ("cliff", "wet")), tide=int(look == "arch"))
     if mesh.get_num_lods() == 1:
         o = unreal.StaticMeshReductionOptions()
