@@ -23,7 +23,7 @@ os.makedirs(OUT, exist_ok=True)
 N = L.ATLAS
 GREY, RADOME, EDGE = (107, 115, 124), (86, 92, 98), (88, 94, 101)      # medium blue-grey, linear about 0.17; dielectric nose and tips, leading edges
 LINE, LINE_L = tuple(int(c * 0.50) for c in GREY), tuple(int(c * 0.72) for c in GREY)      # joints that can be opened, rows between skins
-ROUGH = 110
+ROUGH = 134
 LIP = tuple(int(c * 1.16) for c in GREY)
 IM = {"c": Image.new("RGB", (N, N), GREY), "h": Image.new("L", (N, N), 128), "r": Image.new("L", (N, N), ROUGH), "m": Image.new("L", (N, N), 0), "g": Image.new("L", (N, N), 0),
       "j": Image.new("L", (N, N), 0)}
@@ -115,13 +115,13 @@ SIDES, FLATS = ("left", "right"), ("top", "bot")
 # ---- body: gaps only where the real aircraft is put together or opened
 def sheen(view, pts, k):
     """a skin with another finish: seen in the highlights, not in the colour"""
-    DR["r"].polygon([P(view, *q) for q in pts], fill=ROUGH + max(-42, min(42, k * 4)))
+    DR["r"].polygon([P(view, *q) for q in pts], fill=ROUGH + max(-40, min(40, k * 4)))
 
 
 def tone(view, pts, k, rough=0):
-    """a skin painted at another time: neighbours differ by 10 to 20 % in light and clearly in finish"""
+    """a skin painted at another time: neighbours differ a little in light and clearly in finish"""
     q = [P(view, *p) for p in pts]
-    k = max(-0.12, min(0.10, k * 2.6))
+    k = max(-0.06, min(0.05, k * 1.3))
     DR["c"].polygon(q, fill=tuple(int(round(c * (1 + k * w))) for c, w in zip(GREY, (1.08, 1.0, 0.90))))
     DR["r"].polygon(q, fill=ROUGH + max(-42, min(42, rough * 4)))
 
@@ -418,7 +418,9 @@ for i, v in enumerate(L.PAINT):
     mid = gaussian_filter1d(noise(hh, w, 1.2, 10, 90 + i), 90, axis=1)
     mid /= mid.std() + 1e-6
     soft = gaussian_filter(g, 3.0)
-    dirt = np.clip(1.5 * run + 0.35 * fine + 0.30 * soft, 0, 0.50)
+    lanes2 = gaussian_filter1d(noise(hh, w, 1.0, 7, 160 + i), 150, axis=1)      # rain and air draw thin lines over every joint
+    lanes2 = np.clip(lanes2 / (lanes2.std() + 1e-6), -2.5, 2.5)
+    dirt = np.clip(2.3 * run * np.clip(1 + 0.6 * lanes2, 0.1, 2.4) + 0.80 * fine + 0.35 * soft, 0, 0.62)
     kx, ky = w / (a1 - a0), hh / (L.PAINT[v][2][1] - L.PAINT[v][2][0])
     soil = np.zeros((2, hh, w), np.float32)
     lanes = gaussian_filter1d(noise(hh, w, 1.5, 14, 140 + i), 60, axis=1)
@@ -432,7 +434,7 @@ for i, v in enumerate(L.PAINT):
     soil = np.clip(soil, 0, 0.8)
     xs = np.linspace(a0, a1, w)[None, :]
     soot = np.clip((-3.3 - xs) / 1.7, 0, 1) ** 1.3 if v in ("left", "right", "top", "bot") else 0
-    lum = 1 + 0.024 * cloud + 0.016 * mid - 0.62 * J[s] * np.clip(0.9 + 0.12 * cloud, 0.5, 1.3)
+    lum = 1 + 0.022 * cloud + 0.020 * mid + 0.011 * lanes2 - 0.62 * J[s] * np.clip(0.9 + 0.12 * cloud, 0.5, 1.3)
     c = C[s] * lum[..., None]
     c = c * (1 - 0.55 * dirt[..., None]) + np.array([0.20, 0.18, 0.15]) * 0.12 * dirt[..., None]
     c = c * (1 - soil[0][..., None]) + np.array([0.075, 0.070, 0.066]) * soil[0][..., None]
@@ -441,7 +443,7 @@ for i, v in enumerate(L.PAINT):
         soot = soot * np.clip(0.62 + 0.14 * cloud + 0.08 * mid, 0, 1)
         c = c * (1 - 0.66 * soot[..., None])
     C[s] = c
-    R[s] = np.clip(R[s] + 0.020 * cloud + 0.25 * dirt + 0.015 * mid + 0.25 * J[s] + 0.30 * soil[0] - 0.10 * soil[1], 0.22, 0.9)
+    R[s] = np.clip(R[s] + 0.030 * cloud + 0.35 * dirt + 0.040 * mid + 0.030 * lanes2 + 0.25 * J[s] + 0.30 * soil[0] - 0.10 * soil[1], 0.22, 0.9)
     # skins are never quite flat between the ribs
     H[s] += 0.8 * noise(hh, w, 26, 90, 120 + i)
 
@@ -461,7 +463,7 @@ def put(name, col, hgt=0.0, r=0.5, m=0.0):
 
 (yy, xx), w, hh = grid("white")
 n1, n2 = noise(hh, w, 3, 30, 1), noise(hh, w, 20, 140, 2)
-grime = np.clip(0.14 + 0.03 * n2 + 0.015 * n1, 0, 1)
+grime = np.clip(0.17 + 0.035 * n2 + 0.025 * n1, 0, 1)
 put("white", np.stack([0.80 - 0.30 * grime, 0.81 - 0.32 * grime, 0.79 - 0.35 * grime], -1), 0.8 * n1, 0.38 + 0.2 * grime)
 (yy, xx), w, hh = grid("bay")
 n1, n2 = noise(hh, w, 3, 30, 3), noise(hh, w, 20, 140, 4)
@@ -502,7 +504,8 @@ v_ = 1 - yy / hh
 gro = sum((np.abs(v_ - q) < 0.012).astype(np.float32) for q in (0.40, 0.467, 0.533, 0.60))
 n1, n2 = noise(hh, w, 2, 10, 15), noise(hh, w, 15, 100, 16)
 tread = np.clip(1 - np.abs(v_ - 0.5) / 0.15, 0, 1) > 0
-c0 = 0.075 + 0.012 * n2 + 0.03 * tread * np.clip(0.6 + 0.4 * n2, 0, 1) - 0.04 * gro
+scuff = np.clip(gaussian_filter1d(noise(hh, w, 1.2, 8, 17), 9, axis=1) * 1.6, 0, 2)
+c0 = 0.085 + 0.016 * n2 + 0.085 * tread * np.clip(0.6 + 0.5 * n2, 0, 1) + 0.035 * scuff * tread - 0.06 * gro + 0.03 * np.clip(n1, 0, 2) * ~tread * 0.4      # worn grey where it runs
 bead = np.exp(-((np.minimum(v_, 1 - v_) - 0.20) / 0.012) ** 2)
 put("tyre", np.stack([c0 * 1.04, c0, c0 * 0.96], -1), -40 * gro + 14 * bead + 1.5 * n1, np.clip(0.85 - 0.08 * tread, 0, 1))
 (x, y, w, hh), _ = L.SURF["tyre"]

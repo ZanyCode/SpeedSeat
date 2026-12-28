@@ -270,6 +270,7 @@ void UEurofighterRig::Animate(float Dt, const FJetModel& M, bool bCockpitView, f
 		FlameMat->SetScalarParameterValue(TEXT("Power"), FMath::Lerp(0.75f, 1.2f, Ab));
 		Parts[Flame]->SetRelativeScale3D(FVector(0.45f + 0.55f * Ab, 1.f, 1.f));
 	}
+	Parts[Airframe]->SetCustomPrimitiveDataFloat(0, Ab);      // the paint glows beside the nozzles (ef_livery_material)
 	BurnerLight->SetVisibility(bFlame);
 	if (bFlame) BurnerLight->SetIntensity(Ab * FMath::Lerp(6000.f, 1300.f, NightFactor));
 	CockpitFill->SetVisibility(bCockpitView);

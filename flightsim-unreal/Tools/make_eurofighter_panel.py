@@ -181,14 +181,14 @@ ROW = {"off": ((26, 27, 25), (164, 158, 124), 0), "green": ((22, 74, 34), (170, 
 
 
 def draw_item(P, kind, x, y, tx):
-    small = 0.84 if P.n in ("cl", "cr") else 1.0      # the consoles lie next to the pilot, their print is finer
+    small = 0.97 if P.n in ("cl", "cr") else 1.0      # the consoles lie next to the pilot, their print is finer
     if kind == "T":
         P.disc("c", x, y, 0.0062, (34, 35, 36))
         P.disc("h", x, y, 0.0062, 120)
         # on the upright panels the pilot looks down over the switch: the name stands above it, on the consoles below
         s = 1 if P.n in ("mp", "ped") else -1
-        P.text(x, y + s * (0.0162 if small == 1 else 0.0142), tx[0], P.fit(tx[0], 0.0064 * small, 0.0355 * small))
-        P.text(x, y - s * (0.0142 if small == 1 else 0.0126), tx[1], P.fit(tx[1], 0.0042 * (0.85 if small < 1 else 1), 0.032 * small), DIM, lit=110)
+        P.text(x, y + s * (0.0162 if small == 1 else 0.0142), tx[0], P.fit(tx[0], 0.0064 * small, 0.0355 if small == 1 else 0.0275))
+        P.text(x, y - s * (0.0142 if small == 1 else 0.0126), tx[1], P.fit(tx[1], 0.0046, 0.032 if small == 1 else 0.0265), DIM, lit=110)
     elif kind == "G":
         P.rect("c", (x - 0.0095, y - 0.012, x + 0.0095, y + 0.012), (150, 120, 22), 0.001)
         px_, py_, qx, qy = [int(v) for v in P.box(x - 0.0095, y - 0.012, x + 0.0095, y + 0.012)]
@@ -218,7 +218,7 @@ def draw_item(P, kind, x, y, tx):
         P.rect("h", (x - a, y - a, x + a, y + a), 130, 0.0012)
         P.rect("r", (x - a, y - a, x + a, y + a), 120, 0.0012)
         rows_ = tx[0].split(" ")
-        h_ = 0.0046 if len(tx[0]) <= 2 else 0.0036 if max(map(len, rows_)) <= 4 else 0.0028
+        h_ = 0.0046 if len(tx[0]) <= 2 else 0.0044 if max(map(len, rows_)) <= 4 else 0.0036
         for i, t in enumerate(rows_):
             P.text(x, y + ((len(rows_) - 1) / 2 - i) * h_ * 1.35 + (0.0012 if tx[1] else 0), t, P.fit(t, 0.0052, 0.0175))
         if tx[1]:
@@ -250,17 +250,17 @@ def draw_item(P, kind, x, y, tx):
     elif kind == "W":                              # thumb wheel in its window
         P.rect("c", (x - 0.0075, y - 0.0125, x + 0.0075, y + 0.0125), (12, 13, 13), 0.002)
         P.rect("h", (x - 0.0075, y - 0.0125, x + 0.0075, y + 0.0125), 108, 0.002)
-        P.text(x, y - 0.0168, tx[0], P.fit(tx[0], 0.0044, 0.028))
+        P.text(x, y - 0.0168, tx[0], P.fit(tx[0], 0.0054, 0.0195))
     elif kind == "V":                              # slide in a slot with its scale
         P.rect("c", (x - 0.0028, y - 0.026, x + 0.0028, y + 0.026), (9, 9, 9), 0.002)
         P.rect("h", (x - 0.0028, y - 0.026, x + 0.0028, y + 0.026), 88, 0.002)
         for i in range(7):
             P.line("c", [(x + 0.0055, y - 0.021 + i * 0.007), (x + (0.0100 if i % 3 == 0 else 0.0080), y - 0.021 + i * 0.007)], PRINT, 0.0006)
-        P.text(x, y - 0.0305, tx[0], P.fit(tx[0], 0.0044, 0.030))
+        P.text(x, y - 0.0305, tx[0], P.fit(tx[0], 0.0056, 0.0265))
     elif kind == "B":                              # warning plate
-        P.rect("c", (x - 0.024, y - 0.0052, x + 0.024, y + 0.0052), (150, 118, 26), 0.0008)
-        P.rect("h", (x - 0.024, y - 0.0052, x + 0.024, y + 0.0052), 134, 0.0008)
-        P.text(x, y, tx[0], P.fit(tx[0], 0.0042, 0.044), (22, 22, 20), lit=0)
+        P.rect("c", (x - 0.024, y - 0.0062, x + 0.024, y + 0.0062), (150, 118, 26), 0.0008)
+        P.rect("h", (x - 0.024, y - 0.0062, x + 0.024, y + 0.0062), 134, 0.0008)
+        P.text(x, y, tx[0], P.fit(tx[0], 0.0062, 0.044), (22, 22, 20), lit=0)
     elif kind == "R":
         gauge(P, x, y, tx[0])
     elif kind == "X":
@@ -315,7 +315,7 @@ for name in ("mp", "ped", "hud", "cl", "cr", "wl", "wr", "lamp"):
         for a, b in ((x0 + ex, y0 + ex), (x1 - ex, y0 + ex), (x0 + ex, y1 - ex), (x1 - ex, y1 - ex)):
             screw(P, a, b)
         if title:
-            th_ = 0.0056 if name not in ("cl", "cr") else 0.0046
+            th_ = 0.0056 if name not in ("cl", "cr") else 0.0056
             f = fnt(th_ * P.k * 1.36)
             half = DR["c"].textlength(title, font=f) / P.k / 2 + 0.004
             ty, cx_ = y1 - 0.0085, (x0 + x1) / 2

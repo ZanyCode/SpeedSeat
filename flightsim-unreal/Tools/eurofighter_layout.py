@@ -188,7 +188,7 @@ item("cr", "K", 0.032, 0.738, "TEMP", 9), item("cr", "K", 0.080, 0.738, "GEBLÄS
 item("cr", "T", 0.032, 0.699, "STAULUFT", "AUTO"), item("cr", "T", 0.060, 0.699, "ENTNEB", "AUS"), item("cr", "T", 0.086, 0.699, "ANZUG", "EIN")
 plate("cr", 0.116, 0.676, 0.196, 0.780, "DRUCK")
 item("cr", "G", 0.138, 0.742, "ABLASS", "NORM"), item("cr", "W", 0.174, 0.742, "HÖHE")
-item("cr", "B", 0.156, 0.690, "VOR ÖFFNEN AUS")
+item("cr", "B", 0.1425, 0.690, "VOR ÖFFNEN")
 plate("cr", 0.004, 0.590, 0.196, 0.672, "")
 for i, s in enumerate(("5", "5", "10", "15", "3", "5", "10", "20", "5", "2")):
     item("cr", "S", 0.022 + (i % 5) * 0.022, 0.652 - (i // 5) * 0.030, s)
