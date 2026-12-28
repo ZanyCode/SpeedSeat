@@ -40,7 +40,7 @@ w.use_nodes = True
 bg = next(n for n in w.node_tree.nodes if n.type == "BACKGROUND")
 bg.inputs[0].default_value, bg.inputs[1].default_value = (0.55, 0.68, 0.85, 1), 0.8
 sun = bpy.data.objects.new("MirrorSun", bpy.data.lights.new("MirrorSun", "SUN"))
-sun.data.energy = 3.0
+sun.data.energy = 4.5
 sun.rotation_euler = (math.radians(32), math.radians(24), 0)
 sc.collection.objects.link(sun)
 cam = bpy.data.objects.new("MirrorCam", bpy.data.cameras.new("MirrorCam"))
@@ -55,7 +55,7 @@ for i, rows in enumerate(json.load(open(os.path.join(OUT, "cockpit_parts.json"))
     cam.data.sensor_width = 36
     cam.data.lens = 36 * e.z / W * WIDE
     # turned a little outwards and up: less pilot, more sky and fin (the material raises its horizon by the same angle, UP)
-    cam.data.shift_x, cam.data.shift_y = e.x / W * WIDE + (-0.13 if i == 0 else 0.13), -e.y / W * WIDE + UP * e.z / W * WIDE
+    cam.data.shift_x, cam.data.shift_y = e.x / W * WIDE + (-0.24 if i == 0 else 0.24), -e.y / W * WIDE + UP * e.z / W * WIDE
     print("MIRROR", i, "distance", round(e.z, 3))
     cam.data.clip_start, cam.data.clip_end = e.z + 0.03, 60
     sc.render.filepath = os.path.join(OUT, f"mirror_{i}.png")

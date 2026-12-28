@@ -488,11 +488,31 @@ sign("seat", 470, 510, 900, 670, (52, 54, 56), ["SPEEDSEAT  72+20"], fg=(222, 22
 put("mirror", np.ones((120, 120, 3)) * [0.80, 0.83, 0.85], np.zeros((120, 120)), 0.03, 1.0)
 put("tag", np.ones((512, 512, 3)) * [0.60, 0.03, 0.025], noise(512, 512, 2, 8, 30), 0.8)
 
+# ---- the pilot's glove, trousers, sleeve (build_eurofighter_pilot.py) and the check list on his knee
+PL = np.load(os.path.join(OUT, "pilot.npz"))
+for name in ("glove", "leg", "sleeve"):
+    put(name, PL[name + "_c"], np.zeros(PL[name + "_r"].shape), PL[name + "_r"])
+x, y, w, h = L.REG["card"]
+put("card", np.ones((h, w, 3)) * [0.86, 0.85, 0.79], np.zeros((h, w)), 0.55)
+t = Image.new("RGB", (w, h), (222, 219, 204))
+d_ = ImageDraw.Draw(t)
+d_.rectangle([0, 0, w, 58], fill=(36, 52, 44))
+d_.text((w / 2, 30), "LANDUNG", font=fnt(34), fill=(236, 236, 226), anchor="mm")
+for i, (a_, b_) in enumerate((("KRAFTSTOFF", "PRÜFEN"), ("HÖHENMESSER", "1013"), ("FAHRWERK", "AUS"), ("BREMSKLAPPE", "NACH BED."), ("ANFLUG", "150 kt"), ("AUFSETZEN", "130 kt"), ("BREMSSCHIRM", "AUS"), ("FUNK 1", "118.30"), ("PLATZ", "RWY 09"))):
+    y_ = 84 + i * 42
+    d_.text((14, y_), a_, font=fnt(23), fill=(28, 28, 28), anchor="lm")
+    d_.text((w - 14, y_), b_, font=fnt(23), fill=(150, 26, 22) if i in (2, 6) else (28, 28, 28), anchor="rm")
+    d_.line([14, y_ + 20, w - 14, y_ + 20], fill=(170, 168, 156), width=2)
+C[y:y + h, x:x + w] = np.asarray(t).astype(np.float32) / 255
+
 # ---- normal map (y up as in Unreal's DirectX convention: green points down the picture)
 MM = 0.055                                     # one level of the height picture in pixels
 dy, dx = np.gradient(blur(H, 0.6) * MM)
 n = np.stack([-dx, -dy, np.ones_like(dx)], -1)
 n /= np.linalg.norm(n, axis=-1, keepdims=True)
+for name in ("glove", "leg", "sleeve"):
+    x, y, w, h = L.REG[name]
+    n[y:y + h, x:x + w] = PL[name + "_n"]
 u8 = lambda a: (np.clip(a, 0, 1) * 255 + 0.5).astype(np.uint8)      # noqa: E731
 Image.fromarray(u8(C)).save(os.path.join(OUT, "T_Ef_Cockpit.png"))
 Image.fromarray(u8(n * 0.5 + 0.5)).save(os.path.join(OUT, "T_Ef_Cockpit_N.png"))

@@ -15,6 +15,7 @@ import sys
 
 import bmesh
 import bpy
+import numpy as np
 from mathutils import Matrix, Vector
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -156,10 +157,11 @@ class Ck(Mesh):
                         a, b = [i for i in range(3) if i != k]
                         v.co[k] += math.copysign(puff * max(0, 1 - (p[a] / h[a]) ** 2) ** 0.7 * max(0, 1 - (p[b] / h[b]) ** 2) ** 0.7, p[k])
         elif r:
+            seg = 1 if r < 0.0026 else seg                       # nobody counts the corners of a push button
             bmesh.ops.bevel(t, geom=t.edges[:] + t.verts[:], offset=min(r, min(size) * 0.48), segments=seg, affect="EDGES", profile=0.5)
         self.merge(t, mat, colour, uvfn, Matrix.Translation(c) @ (xf or Matrix()), bool(r or puff))
 
-    def knob(self, o, r, h, mat, colour, axis=(0, 0, 1), n=20, knurl=0.0, dome=0.06):
+    def knob(self, o, r, h, mat, colour, axis=(0, 0, 1), n=14, knurl=0.0, dome=0.06):
         prof = [(0, r), (h * 0.10, r * 1.0), (h * 0.82, r * 0.96), (h * 0.96, r * 0.86), (h * (1 + dome), 0.0)]
         n0 = len(self.bm.verts)
         self.lathe(prof, o, axis, mat, colour, n=n)
@@ -231,7 +233,7 @@ def guard(x, y):
 def rotary(x, y, n, i=0):
     r = 0.0098
     k.lathe([(0, r * 1.18), (0.0016, r * 1.18), (0.0022, r * 1.05)], (x, y, 0), (0, 0, 1), "metal", DARK, n=20)
-    k.knob((x, y, 0.0018), r, 0.0125, "plastic", BLACK, n=24, knurl=0.0008)
+    k.knob((x, y, 0.0018), r, 0.0125, "plastic", BLACK, n=20, knurl=0.0008)
     a = math.radians(-135 + 270 * ((i % n) / max(n - 1, 1))) if n else i
     c, s = math.sin(a), math.cos(a)
     q = [(x + c * r * f + s * g, y + s * r * f - c * g, 0.01535) for f, g in ((0.15, -0.0007), (0.80, -0.0007), (0.80, 0.0007), (0.15, 0.0007))]
@@ -245,13 +247,14 @@ def push(panel, x, y, a=0.0095, b=None, h=0.0042):
     bmesh.ops.create_cube(t, size=1.0)
     for v in t.verts:
         v.co = Vector((x + v.co.x * 2 * a, y + v.co.y * 2 * b, h / 2 + v.co.z * h))
-    bmesh.ops.bevel(t, geom=t.edges[:] + t.verts[:], offset=0.0011, segments=2, affect="EDGES", profile=0.5)
+    bmesh.ops.bevel(t, geom=t.edges[:] + t.verts[:], offset=0.0011, segments=1, affect="EDGES", profile=0.5)
     k.merge(t, CK, WHITE, lambda p: L.uv(panel, p.x, p.y), None, True)
 
 
 def breaker(x, y, i):
-    k.lathe([(0, 0.0060), (0.0025, 0.0060), (0.0030, 0.0040)], (x, y, 0), (0, 0, 1), "metal", MID, n=10)
-    k.knob((x, y, 0.002), 0.0036, 0.0065 if i % 9 else 0.0095, "plastic", BLACK, n=10)
+    k.lathe([(0, 0.0060), (0.0025, 0.0060), (0.0030, 0.0040)], (x, y, 0), (0, 0, 1), "metal", MID, n=8)
+    t_ = 0.0065 if i % 9 else 0.0095
+    k.lathe([(0.002, 0.0036), (0.002 + t_ * 0.9, 0.0034), (0.002 + t_, 0.0)], (x, y, 0), (0, 0, 1), "plastic", BLACK, n=8)
 
 
 def ring_gauge(x, y):
@@ -738,6 +741,7 @@ for sg in (-1, 1):
 
 # ------------------------------------------------------------------ stick (own part, pivot at the floor) ---
 SB = B(0.44, 0, -0.78)
+STICK_TURN, THR_PITCH = -20, 4                            # how the hands sit on the grips, degrees
 st = Ck()
 st.lathe([(0.0, 0.062), (0.012, 0.064), (0.016, 0.058), (0.028, 0.060), (0.034, 0.050), (0.046, 0.052), (0.052, 0.042), (0.064, 0.043), (0.070, 0.032), (0.082, 0.032), (0.090, 0.017)], SB, (0, 0, 1), "rubber", BLACK, n=24)
 st.tube([SB + Vector((0, 0, 0.05)), SB + Vector((-0.004, 0, 0.175))], 0.0135, "metal", MID, n=14)
@@ -808,43 +812,69 @@ for a in range(4):                                     # four-way hat: a cross o
     st.rbox(hd + Vector((-0.006, 0.0062 * math.cos(t), 0.004 + 0.0062 * math.sin(t))), (0.006, 0.0046, 0.0046), 0.0015, "rubber", (0.16, 0.16, 0.17))
 
 # ------------------------------------------------------------------ the pilot as he sees himself: thighs and knees in the interior, each hand with its forearm on its lever ---
-SUIT_, GLOVE_ = (0.215, 0.24, 0.145), (0.155, 0.150, 0.115)
+PL = np.load(os.path.join(OUT, "pilot.npz"))             # build_eurofighter_pilot.py
 
 
-def limb(m, pts, rad, mat, colour, n=14, fold=0.0, steps=6):
-    o_ = curve(pts, steps)
-    r_ = []
-    for i in range(len(o_)):
-        t = i / steps
-        j = min(int(t), len(rad) - 2)
-        r_.append((rad[j] + (rad[j + 1] - rad[j]) * (t - j)) * (1 + fold * math.sin(i * 2.4) * (0.6 + 0.4 * math.sin(i * 0.9))))
-    e_ = (o_[-1] - o_[-2]).normalized()                  # rounded end
-    for q in (0.45, 0.80, 0.97):
-        o_.append(o_[-1 if q == 0.45 else -2 if q == 0.80 else -3] + e_ * r_[len(pts) * steps - steps] * q)
-        r_.append(r_[len(pts) * steps - steps] * math.sqrt(1 - q * q))
-    m.tube(o_, r_, mat, colour, n=n)
+def piece(m, name, region, M, mirror=False):
+    """a part of the pilot with its own area of the atlas"""
+    x, y, w, h = L.REG[region]
+    fl = Vector((1, -1, 1)) if mirror else Vector((1, 1, 1))
+    vs = [m.bm.verts.new(M @ Vector(v[i] * fl[i] for i in range(3))) for v in PL[name + "_v"].tolist()]
+    fs = []
+    for f_, t_ in zip(PL[name + "_f"].tolist(), PL[name + "_t"].tolist()):
+        q_ = [(vs[i], ((x + min(max(t[0], 0.003), 0.997) * w) / L.ATLAS, 1 - (y + (1 - min(max(t[1], 0.003), 0.997)) * h) / L.ATLAS)) for i, t in zip(f_, t_) if i >= 0]
+        if mirror:
+            q_ = q_[::-1]
+        at = {tuple(round(c, 6) for c in v.co): uv for v, uv in q_}
+        f = m.face([v for v, _ in q_], CK, WHITE, lambda p, at=at: at[tuple(round(c, 6) for c in p)])
+        fs.append(f)
+    return vs
 
 
-for sg in (-1, 1):
-    limb(k, [B(0.02, sg * 0.115, -0.585), B(0.22, sg * 0.150, -0.560), B(0.43, sg * 0.185, -0.560), B(0.505, sg * 0.192, -0.615), B(0.62, sg * 0.20, -0.75), B(0.80, sg * 0.205, -0.88)],
-         [0.082, 0.078, 0.066, 0.064, 0.055, 0.045], "fabric", SUIT_, 16, 0.020)
-# right hand round the stick: palm on its right and rear, three fingers round the front, index finger at the trigger, thumb at the hats
-S_ = lambda f, r, u: SB + Vector((f - 0.010, -r, u))      # noqa: E731
-st.rbox(S_(-0.012, 0.036, 0.250), (0.062, 0.030, 0.098), 0.014, "leather", GLOVE_, Matrix.Rotation(math.radians(-8), 4, "Y"), seg=3)
-for u, r_ in ((0.212, 0.0092), (0.233, 0.0098), (0.254, 0.0100)):
-    limb(st, [S_(0.008, 0.043, u + 0.006), S_(0.034, 0.032, u + 0.003), S_(0.041, 0.004, u), S_(0.027, -0.025, u), S_(0.004, -0.031, u)], [r_ * 1.12, r_ * 1.1, r_, r_ * 0.95, r_ * 0.80], "leather", GLOVE_, 10, 0.03, 4)
-limb(st, [S_(0.008, 0.043, 0.284), S_(0.038, 0.034, 0.292), S_(0.052, 0.010, 0.297), S_(0.049, -0.006, 0.298)], [0.0108, 0.0104, 0.0092, 0.0076], "leather", GLOVE_, 10, 0.03, 4)
-limb(st, [S_(-0.030, 0.040, 0.268), S_(-0.044, 0.030, 0.300), S_(-0.049, 0.018, 0.324), S_(-0.050, 0.009, 0.338)], [0.0150, 0.0130, 0.0108, 0.0088], "leather", GLOVE_, 10, 0.03, 4)
-limb(st, [S_(-0.018, 0.044, 0.240), S_(-0.052, 0.062, 0.232), S_(-0.090, 0.082, 0.226)], [0.030, 0.027, 0.031], "leather", GLOVE_, 14, 0.02, 4)
-limb(st, [S_(-0.078, 0.076, 0.228), S_(-0.18, 0.130, 0.215), S_(-0.32, 0.205, 0.225), S_(-0.42, 0.262, 0.25)], [0.036, 0.043, 0.050, 0.056], "fabric", SUIT_, 16, 0.025)
-# left hand lies on the two grips of the throttle, fingers over the front edge, thumb at the switches on the inner side
-T_ = lambda f, r, u: TB + Vector((f, -r, u))      # noqa: E731
-th.rbox(T_(-0.016, 0.004, 0.167), (0.076, 0.084, 0.026), 0.012, "leather", GLOVE_, Matrix.Rotation(math.radians(6), 4, "Y"), seg=3)
-for r_, q_, ln in ((-0.034, 0.0088, 0.92), (-0.012, 0.0098, 1.0), (0.011, 0.0100, 1.04), (0.034, 0.0098, 0.98)):
-    limb(th, [T_(0.010, r_, 0.170), T_(0.040 * ln, r_, 0.164), T_(0.060 * ln, r_, 0.146), T_(0.063 * ln, r_, 0.124)], [q_ * 1.15, q_ * 1.08, q_, q_ * 0.82], "leather", GLOVE_, 10, 0.03, 4)
-limb(th, [T_(-0.040, 0.040, 0.162), T_(-0.016, 0.060, 0.152), T_(0.012, 0.064, 0.140), T_(0.026, 0.062, 0.134)], [0.0150, 0.0128, 0.0106, 0.0088], "leather", GLOVE_, 10, 0.03, 4)
-limb(th, [T_(-0.040, 0.004, 0.166), T_(-0.078, 0.010, 0.166), T_(-0.115, 0.018, 0.166)], [0.031, 0.028, 0.032], "leather", GLOVE_, 14, 0.02, 4)
-limb(th, [T_(-0.102, 0.015, 0.166), T_(-0.20, 0.040, 0.164), T_(-0.33, 0.075, 0.170), T_(-0.42, 0.098, 0.19)], [0.037, 0.044, 0.051, 0.057], "fabric", SUIT_, 16, 0.025)
+def sleeve(m, wrist, to, up):
+    """forearm in its sleeve: the cuff covers the edge of the glove"""
+    d = (Vector(to) - Vector(wrist)).normalized()
+    s = Vector(up).cross(-d).normalized()
+    piece(m, "sleeve", "sleeve", Matrix.Translation(Vector(wrist) - d * 0.012) @ Matrix((-d, s, (-d).cross(s))).transposed().to_4x4())
+
+
+piece(k, "leg", "leg", Matrix())
+piece(k, "leg", "leg", Matrix.Translation(Vector((0, 2 * L.EYE[1], 0))), True)
+# right hand closed round the stick: rod = grip, fingers forward and round to the left, thumb on top; back of the hand to the right
+gr = Matrix.Translation(SB + Vector((-0.001, 0, 0.243))) @ Matrix.Rotation(math.radians(STICK_TURN), 4, "Z")
+Mh = gr @ Matrix(((1, 0, 0), (0, 0, -1), (0, 1, 0))).to_4x4()
+piece(st, "stick", "glove", Mh)
+wr_, el_ = (Mh @ Vector(p) for p in PL["stick_arm"].tolist())
+sleeve(st, wr_, B(0.06, 0.245, -0.50), (0, 0, 1))
+# left hand on the two grips: rod across, fingers over the front, thumb towards the pilot
+Mt_ = Matrix.Translation(TB + Vector((-0.002, 0.002, 0.121))) @ Matrix.Rotation(math.radians(THR_PITCH), 4, "Y") @ Matrix(((1, 0, 0), (0, 1, 0), (0, 0, 1))).to_4x4()
+piece(th, "throttle", "glove", Mt_, True)
+wl_, el_ = (Mt_ @ Vector((p[0], -p[1], p[2])) for p in PL["throttle_arm"].tolist())
+sleeve(th, wl_, wl_ + Vector((-0.30, 0.055, 0.02)), (0, 0, 1))
+# hose of the anti-g trousers, from the left thigh to the console, in its corrugated cover
+gs_ = curve([B(0.16, -0.205, -0.555), B(0.17, -0.245, -0.545), B(0.13, -0.285, -0.555), B(0.04, -0.300, -0.60), B(-0.02, -0.300, -0.68)], 7)
+k.tube(gs_, [0.0125 + 0.0016 * (i % 2) for i in range(len(gs_))], "rubber", (0.20, 0.21, 0.19), n=10)
+k.tube([gs_[0] + Vector((0.004, -0.020, -0.004)), gs_[0] + Vector((0, 0.004, 0))], [0.019, 0.017], "metal", MID, n=12)
+# kneeboard with the check list, strapped to the right thigh
+top_ = max(v[2] for v in PL["leg_v"].tolist() if abs(v[0] - L.EYE[0] - 0.285) < 0.06)
+Kb = Matrix.Translation(Vector((L.EYE[0] + 0.285, L.EYE[1] - 0.152, top_ + 0.001))) @ Matrix.Rotation(math.radians(-8), 4, "Z") @ Matrix.Rotation(math.radians(3), 4, "Y") @ Matrix.Rotation(math.radians(-90), 4, "Z")
+
+
+def board():
+    k.rbox((0, 0, 0), (0.122, 0.172, 0.006), 0.0028, "plastic", (0.09, 0.09, 0.085))
+    k.sheet("card", 0.0, 0.0, 0.112, 0.158, 0, 1, 1)
+    k.rbox((0, 0.076, 0.007), (0.070, 0.016, 0.006), 0.002, "metal", MID)
+
+
+n_ = len(k.bm.verts)
+board()
+k.bm.verts.ensure_lookup_table()
+for v in k.bm.verts[n_:]:
+    if v.co.z == 0 and 0 <= v.co.x <= 0.1121 and 0 <= v.co.y <= 0.1581 and len(v.link_faces) == 1:
+        v.co = Vector((v.co.x - 0.056, v.co.y - 0.083, 0.0036))
+    v.co = Kb @ v.co
+for y_ in (0.055, -0.055):
+    strap([Kb @ Vector((x_, y_, z_)) for x_, z_ in ((-0.098, -0.075), (-0.090, -0.035), (-0.060, -0.004), (0.060, -0.004), (0.084, -0.035), (0.092, -0.075))], 0.022, [Kb.to_3x3() @ Vector(q) for q in ((-1, 0, 0), (-1, 0, 0.3), (0, 0, 1), (0, 0, 1), (1, 0, 0.3), (1, 0, 0))], (0.14, 0.15, 0.12))
 
 # lit gear lamps, a little above the dark print
 lamp = Ck()
@@ -1021,6 +1051,7 @@ bpy.ops.wm.save_as_mainfile(filepath=os.path.join(OUT, "cockpit.blend"))
 
 # ------------------------------------------------------------------ previews ---
 VIEWS = {"eye": (0, 0, 80), "down": (0, -28, 80), "left": (-55, -30, 80), "right": (55, -30, 80), "low": (0, -52, 70), "stick": (0, -46, 32), "thr": (-52, -50, 36), "panel": (0, -36, 50), "back": (150, -10, 90), "up": (0, 25, 90)}
+CLOSE = {"h1": ((-0.32, 0.22, 0.50), (0, 0, 0.26)), "h2": ((0.10, 0.36, 0.42), (0, 0, 0.25)), "h3": ((-0.30, -0.28, 0.45), (0, 0, 0.25)), "h4": ((0.38, 0.05, 0.36), (0, 0, 0.25))}      # the right hand from around: place and target from the foot of the stick
 if SHOTS:
     sc = bpy.context.scene
     ids = [e.identifier for e in bpy.types.RenderSettings.bl_rna.properties["engine"].enum_items]
@@ -1043,10 +1074,15 @@ if SHOTS:
     cam.location = L.EYE
     sc.render.resolution_x, sc.render.resolution_y = 1600, 900
     for v in SHOTS:
-        yaw, pitch, fov = VIEWS[v]
+        yaw, pitch, fov = VIEWS.get(v, (0, 0, 40))
         cam.data.angle = math.radians(fov)
         a, b = math.radians(-yaw), math.radians(pitch)
         cam.rotation_euler = Vector((math.cos(a) * math.cos(b), math.sin(a) * math.cos(b), math.sin(b))).to_track_quat("-Z", "Y").to_euler()
+        if v in CLOSE:
+            cam.location = SB + Vector(CLOSE[v][0])
+            cam.rotation_euler = (Vector(CLOSE[v][1]) - Vector(CLOSE[v][0])).to_track_quat("-Z", "Y").to_euler()
+        else:
+            cam.location = L.EYE
         sc.render.filepath = os.path.join(OUT, f"ck_{v}.png")
         bpy.ops.render.render(write_still=True)
 print("COCKPIT_DONE")

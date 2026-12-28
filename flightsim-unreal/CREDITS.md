@@ -121,6 +121,7 @@ Bodies, heads, clothes and their textures of the villagers, the airfield staff, 
 ## MakeHuman (CC0, https://github.com/makehumancommunity/makehuman and http://static.makehumancommunity.org/assets/assetpacks.html)
 Arms and hands of the jeep's driver on the steering wheel (`Tools/build_crew.py`; downloaded by `Tools/fetch_people.py`). Pose, watch, plaited band and baked textures are own work.
 - Base mesh, skeleton, weights, body targets and skins: MakeHuman team; sleeves from `namuhekam_male_polo_shirt`: namuhekam
+- Hands of the Eurofighter's pilot (`Tools/build_eurofighter_pilot.py`): same base mesh, closed round stick and throttle; glove, sleeve and trousers are our own textures
 
 ## Easter eggs and animals
 Procedurally modelled with Blender scripts (Tools/build_eggs.py, Tools/build_life.py, Tools/eggkit.py), own work, no external assets.
