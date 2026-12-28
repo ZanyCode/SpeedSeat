@@ -642,9 +642,9 @@ def mud_and_light(me, part):
                 foot = sstep(-.30, -.10, c.x) * sstep(.62, .56, c.x) * sstep(.46, .36, z) * sstep(-.14, -.12, z)
                 if abs(c.y) > .615 and out > -.3 or c.x < .30 and z > .16 and abs(c.y) > .60:
                     foot = 0
-                k = max(well, foot)
+                k = max(well, 2.4 * foot)
             elif part in ("Axle", "Spring", "Legs"):
-                k = 1.0 if part != "Legs" else sstep(-.42, .10, c.x)
+                k = 1.0 if part != "Legs" else 1.8 * sstep(-.42, .10, c.x)
             m[li].uv, b[li].uv = uv, (k, off)
 
 
@@ -939,7 +939,7 @@ def build_body():
                 c = AX if x > 0 else -AX
                 n = Vector((x - c, 0, z + .185)).normalized()
                 b.bolt((x + n.x * up_, s * ys, z + n.z * up_), n, ZINC, .0055, .004)
-    # inner arch in front, step, mud flaps
+    # inner arch in front, step
     WELL = BLACK.with_(colour=(.052, .048, .044), rough=.8, dust=.9)
     SEAT = BLACK.with_(colour=(.030, .030, .031), rough=.5, dust=.5)
     LINE = Look("M_JeepParts", (.30, .17, .09), .4, .6, dust=.5)                                   # brake pipe in its clips
@@ -984,18 +984,7 @@ def build_body():
     b.tube(bend([(.52, .60, -.16), (.52, .735, -.185), (-.62, .735, -.185), (-.62, .60, -.16)], .07), .021, BLACK, 12, mirror=True)
     for k in range(9):
         b.box(-.40 + .075 * k, -.36 + .075 * k, .705, .765, -.166, -.160, RUBBER, 0, mirror=True)
-    for x in (-.62 - .0, ):
-        for s in (1, -1):                                                                        # hangs from a steel strip, bends back at the bottom, ribs across
-            rows_ = []
-            for k in range(13):
-                t = k / 12
-                wid = .118 - .030 * max(0.0, (t - .86) / .14) ** 2
-                dx = -.050 * t * t - .006 * math.sin(t * 5)
-                rows_.append([(-1.790 + dx - .012 * (1 - (2 * u - 1) ** 2) * t + (.0025 if k % 3 == 1 and 1 < k < 11 else 0), s * (.780 + (2 * u - 1) * wid), -.055 - .235 * t) for u in (0, .1, .3, .5, .7, .9, 1)])
-            b.skin(rows_, FLAP, solid=.006, sharp=40)
-            b.box(-1.800, -1.782, s * .780 - .122, s * .780 + .122, -.078, -.052, BLACK, .003)
-            for y in (-.09, 0, .09):
-                b.bolt((-1.800, s * .780 + y, -.065), (-1, 0, 0), ZINC, .0065)
+    b.box(-.55, .45, .615, .728, -.180, -.173, BLACK, 0, mirror=True, grid=.25)                    # tread plate: closes the step, no light falls through
 
     # the wing is bolted to the bonnet's side: flange with a rubber strip; a panel closes the wheel house towards the front
     inner_y = lambda x_: .602 - .125 * (x_ - .595) / .995                                          # noqa: E731
@@ -1096,6 +1085,7 @@ def build_body():
     frame(outer, inner, -.016, .016, BLACK, .006)
     seal = [(y * .985, h + (.008 if h < .1 else -.008)) for y, h in inner]
     frame(inner, seal, -.007, .009, RUBBER, .002)
+    b.tube([ws(y, .0635, -.0115) for y in (-.552, -.28, 0, .28, .552)], .0100, RUBBER.with_(colour=(.012, .012, .012), dust=0), 10)      # a round bead over the lower edge
     for s in (1, -1):
         b.box(.475, .565, s * .53 - .035, s * .53 + .035, .500, .512, BLACK, .003)
         b.tube([(.515, s * .53 - .04, .520), (.515, s * .53 + .04, .520)], .011, BLACK, 10)
@@ -1171,8 +1161,6 @@ def build_body():
         b.picture([(XF - .002, y + .036, .359), (XF - .002, y - .036, .359), (XF - .002, y - .036, .431), (XF - .002, y + .036, .431)], (u0 + (u1 - u0) * (i * .5 + .02), v0, u0 + (u1 - u0) * (i * .5 + .48), v1), ATLASL.with_(metal=.35))
     b.box(XF - .004, XF + .01, -.118, .098, .266, .347, PLASTIC, .003)
     b.picture([(XF - .0045, .085, .270), (XF - .0045, -.105, .270), (XF - .0045, -.105, .341), (XF - .0045, .085, .341)], "radio", ATLASL.with_(metal=.25))
-    for y in (.0655, -.0855):
-        b.lathe([(.0135, 0), (.0135, -.012), (.011, -.016), (0, -.016)], PLASTIC, T((XF - .004, y - .0, .3055)) @ RX, 16)
     b.box(XF - .003, XF + .01, .138, .502, .272, .352, PLASTIC, .003)
     b.picture([(XF - .0035, .500, .277), (XF - .0035, .140, .277), (XF - .0035, .140, .349), (XF - .0035, .500, .349)], "switches", ATLASL.with_(rough=.6, metal=.15))
     for k in range(6):
@@ -1199,9 +1187,10 @@ def build_body():
     # glove box: lid with gap, latch, sticker; grab handle; round vents
     b.plate(rrect(-.365, .347, .355, .150, .018), "yz", XF - .001, XF + .012, BLACK.with_(colour=(.006, .006, .006)), 0)
     b.plate(rrect(-.365, .347, .343, .138, .014), "yz", XF - .009, XF + .008, PAINT_IN, .004, grid=.08)
-    b.lathe([(.014, 0), (.014, -.006), (.010, -.009), (0, -.009)], STEEL, T((XF - .009, -.365, .395)) @ RX, 16)
     b.picture([(XF - .0097, -.385, .291), (XF - .0097, -.513, .291), (XF - .0097, -.513, .355), (XF - .0097, -.385, .355)], "label", ATLASL.with_(rough=.5))
-    b.tube(bend([(.40, -.20, .497), (.340, -.20, .535), (.340, -.53, .535), (.40, -.53, .497)], .035), .0125, SOFT, 10)
+    b.tube(bend([(.392, -.235, .495), (.392, -.235, .545), (.392, -.505, .545), (.392, -.505, .495)], .022), .0105, SOFT, 12)      # grab handle on two round feet
+    for y in (-.235, -.505):
+        b.lathe([(.021, .0), (.021, .005), (.0135, .010)], PLASTIC, T((.392, y, .5035)) @ UPM, 20)
     for y in (.565, -.575):
         b.lathe([(.030, .004), (.030, -.006), (.026, -.010), (.022, -.006), (.022, .004)], PLASTIC, T((XF, y, .395)) @ RX, 20)
         for k in range(-2, 3):
@@ -1298,7 +1287,7 @@ def build_body():
         if s > 0:                                                                                  # the driver has pushed his seat forward
             for ob in b.obs[before:]:
                 hi = max(v.co.z for v in ob.data.vertices)
-                ob.data.transform(T((.145, 0, 0)) if hi < .20 else T((.193, 0, 0)))
+                ob.data.transform(T((.070, 0, -.030)) if hi < .20 else T((.118, 0, -.010)))
 
     # ---- luggage: wooden box with straps, petrol can, rope, rolled canvas
     for k in range(3):
@@ -1434,6 +1423,24 @@ def build_wheel():
     side.dust = 0
     for s, line in ((1, wall), (-1, [wall[0], wall[2], wall[-1]])):                              # nobody sees the inner side from near
         w.lathe([(r, s * y) for r, y in line], side, sides=48, sharp=60, uv=side_uv)
+    cu_ = bpy.data.curves.new("name", "FONT")                                                       # the name stands out of the side wall
+    cu_.body, cu_.size, cu_.align_x, cu_.align_y, cu_.resolution_u, cu_.extrude = "ISLANDER  A/T", .066, "CENTER", "CENTER", 2, .0016
+    cu_.font = bpy.data.fonts.load("C:/Windows/Fonts/arialbd.ttf", check_existing=True)
+    ob_ = bpy.data.objects.new("name", cu_)
+    bpy.context.collection.objects.link(ob_)
+    bpy.context.view_layer.update()
+    me_ = bpy.data.meshes.new_from_object(ob_.evaluated_get(bpy.context.evaluated_depsgraph_get()))
+    bpy.data.objects.remove(ob_, do_unlink=True)
+    for a0 in (0, math.pi):
+        bm = bmesh.new()
+        bm.from_mesh(me_)
+        bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5)
+        bmesh.ops.delete(bm, geom=[f for f in bm.faces if f.normal.z < -.9], context="FACES")
+        for v in bm.verts:
+            a_, r_ = a0 + v.co.x / .298, .298 + v.co.y
+            v.co = Vector((-math.sin(a_) * r_, .1338 + v.co.z, math.cos(a_) * r_))
+        bm.normal_update()
+        w.add(bm, Look("M_JeepParts", (.27, .262, .245), .75, dust=.8), recalc=False, sharp=30)
     n = 24
     u0, v0, u1, v1 = region("tread")
     rnd = random.Random(7)
@@ -1442,7 +1449,7 @@ def build_wheel():
         for s in (1, -1):
             for row, (y0, y1, da, sk, w0) in enumerate(((.004, .047, .0, .010, .0335), (.053, .094, .5, .006, .0340), (.099, .1315, .02, .0, .0330 if k % 2 else .0285))):
                 m = Matrix.Rotation(-(2 * math.pi * k / n + (da + (.25 if s > 0 else 0)) * 2 * math.pi / n), 4, "Y")
-                e, top = .0052, R + .001 - rnd.uniform(0, .0012)
+                e, top = .0085, R + .001 - rnd.uniform(0, .0012)
                 w1 = w0 * rnd.uniform(.94, 1.0)
                 if row < 2:
                     rings = [[(-w1 - .003, y0 - .002, .3625), (w1 + .003, y0 - .002, .3625), (w1 + .003 + sk, y1 + .002, .3610), (-w1 - .003 + sk, y1 + .002, .3610)],
@@ -1516,10 +1523,10 @@ def build_wheel():
         r = math.hypot(co.x, co.z)
         out = (n.x * co.x + n.z * co.z) / max(r, .01)
         if r > .352:                                                                                # mud packed at the bottom of the grooves, thinner up the flanks
-            deep = sstep(.3830, .3640, r)                                                           # up to the edge of the block, without a line
+            deep = sstep(.3745, .3630, r)                                                           # up to the edge of the block, without a line
             if abs(co.y) > .120 and out < .8:                                                       # flanks of the shoulder: patches, not every block the same
-                return .34 + .22 * deep + .50 * noise.noise(co * 6) + .15 * noise.noise(co * 25)
-            return .10 + .92 * deep * (1 if out > .8 else .85) + .20 * noise.noise(co * 14)
+                return .14 + .50 * deep + .34 * noise.noise(co * 6) + .12 * noise.noise(co * 25)
+            return .03 + .97 * deep * (1 if out > .8 else .85) + .10 * noise.noise(co * 14)
         return (.66 if r > .325 else .33) + .16 * noise.noise(co * 9)
     return w.finish(ao=.12, dusty=dusty, floor=.35)
 
@@ -1588,8 +1595,8 @@ def build_steering():
         a = 2 * math.pi * (k + .5) / 108
         if min(abs((math.degrees(a) - g_ + 180) % 360 - 180) for g_ in (0, 180, 270)) < 8:
             continue
-        pt_ = lambda a_, x_: (x_, (.185 - .0152) * math.cos(a_), (.185 - .0152) * math.sin(a_))      # noqa: E731
-        st.tube([pt_(a - .010, -.0034), pt_(a + .010, .0034)], .0009, Look("M_JeepFabric", (.30, .22, .13), .8, dust=.2), 4)
+        pt_ = lambda a_, x_: (x_, (.185 - .0148) * math.cos(a_), (.185 - .0148) * math.sin(a_))      # noqa: E731
+        st.tube([pt_(a - .012, -.0018), pt_(a + .012, .0018)], .0007, Look("M_JeepFabric", (.15, .108, .062), .9, dust=0), 4)
     for a, k in ((a, k) for a in (0, 180, 270) for k in (-1, 1)):                                # leather ends in a seam beside each spoke
         c, s_ = math.cos(rad(a + 7 * k)), math.sin(rad(a + 7 * k))
         t_ = Vector((0, -s_, c))
@@ -1661,6 +1668,13 @@ def build_legs():
         for k in range(4):                                                                           # laces
             x, z = .325 + .026 * k, .066 - .024 * k
             lg.tube([(x, foot_y - .022, z), (x + .003, foot_y, z + .007), (x, foot_y + .022, z)], .0024, Look("M_JeepFabric", (.32, .26, .17), .9), 5)
+    # latch and radio knobs: here, because this mesh keeps all its triangles and is only drawn in the cockpit
+    XF = .3895
+    lg.lathe([(.0150, .001), (.0150, -.0035), (.0128, -.0055), (.0120, -.0050), (.0112, -.0085), (0, -.0095)], STEEL.with_(dust=0, rough=.38, colour=(.30, .29, .27)), T((XF - .009, -.365, .395)) @ RX, 40)
+    lg.box(XF - .0190, XF - .0180, -.3660, -.3640, .3885, .4015, BLACK.with_(dust=0), 0)                          # slot of the lock
+    for y in (.0655, -.0855):
+        lg.lathe([(.0145, 0), (.0145, -.004), (.0122, -.005), (.0118, -.013), (.0100, -.016), (0, -.016)], ZINC.with_(colour=(.26, .255, .245), rough=.42, dust=0), T((XF - .004, y - .0, .3055)) @ RX, 28)
+        lg.box(XF - .0206, XF - .0198, y - .0009, y + .0009, .3085, .3155, RED.with_(dust=0), 0)
     return lg.finish(ao=.25, dusty=lambda co, n: .16 + .35 * sstep(.15, .40, co.x) + .1 * noise.noise(co * 6), floor=.42)
 
 

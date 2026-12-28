@@ -13,7 +13,7 @@
 
 namespace
 {
-	constexpr int32 NumPuffs = 440;
+	constexpr int32 NumPuffs = 560;
 	constexpr int32 NumPrints = 180;          // points of each of the two prints
 	constexpr float PrintStep = 38.f;         // cm between them
 	constexpr float PrintHalf = 14.5f;        // half width, cm
@@ -102,7 +102,7 @@ void UJeepRig::WriteShade(const FJeepModel& M)
 		for (UStaticMeshComponent* C : Unshaded) if (C) C->SetCastShadow(true);
 		Unshaded.Reset();
 	}
-	const float Strength = (M.WaterDepth > 0.f ? 0.f : Down) * (bLow ? 1.f : FMath::Min(GroundKind[0], GroundKind[1]) == 1 ? 0.f : 0.35f);      // in grass it only blackened the gaps between the blades
+	const float Strength = (M.WaterDepth > 0.f ? 0.f : Down) * (bLow ? 1.f : FMath::Min(GroundKind[0], GroundKind[1]) == 1 ? 0.f : 0.9f);      // in grass it only blackened the gaps between the blades
 	const FVector2D Ahead = FVector2D(T.GetUnitAxis(EAxis::X)).GetSafeNormal();
 	const FVector Mid = (Foot[0] + Foot[1] + Foot[2] + Foot[3]) * 0.25, Along = (Foot[0] + Foot[1] - Foot[2] - Foot[3]) / (4.0 * X), Across = (Foot[1] + Foot[3] - Foot[0] - Foot[2]) / (4.0 * Y);
 	const FVector Up = FVector::CrossProduct(Along, Across).GetSafeNormal() * 1.2;
@@ -171,7 +171,7 @@ void UJeepRig::UpdateTrail(float Dt, const FJeepModel& M)
 		if (!bDown || GroundKind[W / 2] == 0 || Speed < 1.2f) continue;
 		const bool bEarth = GroundKind[W / 2] == 2;
 		Travelled[W] += (Speed + Slip * 5.f) * Dt;
-		const float Every = W < 2 ? 1.5f : 0.42f;                        // so close that the clouds run into one another
+		const float Every = W < 2 ? 2.4f : 0.36f;                        // so close that the clouds run into one another
 		if (Travelled[W] < Every) continue;
 		Travelled[W] = FMath::Fmod(Travelled[W], Every) - Every * Rnd.FRandRange(0.f, 0.45f);      // never in even steps
 		const float Power = FMath::Clamp(Fade(Speed, 1.f, 11.f) + Slip * 0.45f, 0.f, 1.2f);
@@ -180,12 +180,12 @@ void UJeepRig::UpdateTrail(float Dt, const FJeepModel& M)
 		const FVector Drift = Vel * Rnd.FRandRange(0.10f, 0.30f) + Side * Rnd.FRandRange(10.f, 70.f) + FVector(Rnd.FRandRange(-30.f, 30.f), Rnd.FRandRange(-30.f, 30.f), Rnd.FRandRange(50.f, 130.f) * (0.4f + 0.6f * Power));
 		const FLinearColor Tint = bEarth ? FLinearColor(0.56f, 0.315f, 0.205f) : FLinearColor(0.46f, 0.39f, 0.27f);
 		const float Shade = Rnd.FRandRange(0.88f, 1.08f);
-		// begins where the tyre leaves the ground, small and dense, and grows on the way: no veil over the tail of the car
-		Puff(Foot - Vel.GetSafeNormal() * Rnd.FRandRange(6.f, 34.f) + FVector(0, 0, 4), Drift * FVector(0.8, 0.8, 1.0), Tint * Shade, (17.f + 20.f * Power) * Rnd.FRandRange(0.8f, 1.35f), Rnd.FRandRange(2.8f, 5.2f), (bEarth ? 0.84f : 0.20f) * Rnd.FRandRange(0.6f, 1.1f) * Power * (W < 2 ? 0.45f : 1.f), false);
-		// the wake of the car draws dust in between the two wheels: no dark gap with an edge behind the bumper
-		if (bEarth && W >= 2) Puff(Foot - Vel.GetSafeNormal() * Rnd.FRandRange(75.f, 150.f) - Side * Rnd.FRandRange(25.f, 80.f) + FVector(0, 0, Rnd.FRandRange(6.f, 22.f)), Drift * FVector(0.9, 0.9, 0.6), Tint * Shade * 0.95f, (24.f + 18.f * Power) * Rnd.FRandRange(0.8f, 1.3f), Rnd.FRandRange(1.8f, 3.4f), 0.42f * Rnd.FRandRange(0.6f, 1.1f) * Power, false);
-		// what the tyre tears off: short, thick, right at its foot
-		if (bEarth) Puff(Foot - Vel.GetSafeNormal() * Rnd.FRandRange(10.f, 30.f) + FVector(0, 0, 6), Drift * FVector(1.3, 1.3, 0.9), Tint * Shade * 0.86f, (9.f + 9.f * Power) * Rnd.FRandRange(0.8f, 1.3f), Rnd.FRandRange(0.5f, 0.95f), 0.95f * Power * (W < 2 ? 0.5f : 1.f), false);
+		// begins well behind the tyre, low, and grows on the way: tyres and shadow stay clear, two plumes with little between them
+		Puff(Foot - Vel.GetSafeNormal() * (W < 2 ? Rnd.FRandRange(40.f, 80.f) : Rnd.FRandRange(65.f, 115.f)) + FVector(0, 0, 2), Drift * FVector(0.45, 0.6, 0.9), Tint * Shade, (17.f + 17.f * Power) * Rnd.FRandRange(0.8f, 1.35f), Rnd.FRandRange(2.8f, 5.2f), (bEarth ? 1.0f : 0.20f) * Rnd.FRandRange(0.6f, 1.1f) * Power * (W < 2 ? 0.10f + 0.5f * Slip : 1.f), false);
+		// the wake of the car draws dust in between the two wheels: thin, so that the shadow shows through
+		if (bEarth && W >= 2 && Rnd.FRand() < 0.4f) Puff(Foot - Vel.GetSafeNormal() * Rnd.FRandRange(190.f, 330.f) - Side * Rnd.FRandRange(25.f, 80.f) + FVector(0, 0, Rnd.FRandRange(6.f, 22.f)), Drift * FVector(0.9, 0.9, 0.6), Tint * Shade * 0.95f, (24.f + 18.f * Power) * Rnd.FRandRange(0.8f, 1.3f), Rnd.FRandRange(1.8f, 3.4f), 0.20f * Rnd.FRandRange(0.6f, 1.1f) * Power, false);
+		// what the tyre tears off: short and thick
+		if (bEarth && W >= 2 && Rnd.FRand() < 0.6f) Puff(Foot - Vel.GetSafeNormal() * Rnd.FRandRange(60.f, 105.f) + FVector(0, 0, 6), Drift * FVector(1.3, 1.3, 0.9), Tint * Shade * 0.86f, (9.f + 9.f * Power) * Rnd.FRandRange(0.8f, 1.3f), Rnd.FRandRange(0.5f, 0.95f), 0.80f * Power, false);
 		for (int32 K = 0; bEarth && K < (W < 2 ? 1 : 2); ++K)
 		{
 			if (Rnd.FRand() < 0.16f * Power)      // a clod, bigger and darker than the grit
@@ -224,9 +224,9 @@ void UJeepRig::UpdateTrail(float Dt, const FJeepModel& M)
 			P.Vel = FMath::VInterpTo(P.Vel, FVector(35, 20, 14), Dt, 2.4f);
 		}
 		P.Pos += P.Vel * Dt;
-		const float Size = bGrit ? P.Size * (1.f + 1.6f * X) : P.Size * (1.f + 4.4f * FMath::Sqrt(X));
+		const float Size = bGrit ? P.Size * (1.f + 1.6f * X) : P.Size * (1.f + 4.8f * FMath::Pow(X, 0.72f));
 		const float Near = Fade(float(FVector::Dist(P.Pos, Viewer)), Size * 0.7f, Size * 2.0f + 60.f);      // never a wall in front of the eyes
-		const float A = P.Alpha * Fade(P.Age, -0.02f, bGrit ? 0.03f : 0.05f) * FMath::Pow(1.f - X, 1.4f) * Near;
+		const float A = P.Alpha * Fade(P.Age, bGrit ? -0.02f : 0.f, bGrit ? 0.03f : 0.10f) * FMath::Pow(1.f - X, 1.4f) * Near;
 		const float Turn = P.Turn + (bGrit ? 5.f : 0.35f) * P.Age;
 		const FVector Ax = (Right * FMath::Cos(Turn) + High * FMath::Sin(Turn)) * Size, Ay = (High * FMath::Cos(Turn) - Right * FMath::Sin(Turn)) * Size;
 		const FVector At = P.Pos + FVector(0, 0, bGrit ? 0.f : Size * 0.35f);

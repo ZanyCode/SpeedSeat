@@ -37,7 +37,7 @@ namespace
 	constexpr float LeanAt = -25.f;          // cm; the body leans around this height
 	constexpr float SpringY = 50.f, SpringTop = 25.f;
 	constexpr float RimRadius = 18.5f, HoldDeg = 82.f, SlipDeg = 52.f;      // hands: angle from the top of the wheel, how far they go along with it
-	const FVector Shoulder(-25.57f, -52.09f, 59.97f);                          // left
+	const FVector Shoulder(-34.50f, -52.09f, 63.50f);                          // left
 	constexpr float UpperArmLength = 27.29f, ForearmLength = 25.87f;
 	constexpr float BehindFov = 100.f;       // the still pictures T_Jeep_RearIn and T_Jeep_RearOut were taken with it too
 }
@@ -70,10 +70,11 @@ void UJeepRig::Build()
 		C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		C->SetGenerateOverlapEvents(false);
 		C->SetStaticMesh(Meshes[MeshOf(i)]);
+		// not in the distance fields and the scene of Lumen: there the car is one solid block that keeps all light of the sky from the ground below, a pitch black shadow
+		C->bAffectDynamicIndirectLighting = false;
+		C->bAffectDistanceFieldLighting = false;
 		if (i == Lamps || i == Glass)
 		{
-			C->bAffectDynamicIndirectLighting = false;
-			C->bAffectDistanceFieldLighting = false;
 			C->SetCastShadow(false);
 		}
 		if (!bOnWheels) C->SetRelativeLocation(FVector(0.f, 0.f, -LeanAt));

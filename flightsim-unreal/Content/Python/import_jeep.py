@@ -24,7 +24,7 @@ MUL, ADD, SUB = unreal.MaterialExpressionMultiply, unreal.MaterialExpressionAdd,
 C1, C2, C3, C4 = (getattr(unreal.CustomMaterialOutputType, f"CMOT_FLOAT{k}") for k in range(1, 5))
 
 LODS = {   # share of the triangles and screen size of LOD 0, 1, 2, ...; outlines near the eye (rims, hub) are thinned out little; all of it close up: about 70,000
-    "Body": ((0.485, 1.0), (0.24, 0.34), (0.09, 0.15), (0.03, 0.05)), "Wheel": ((1.0, 1.0), (0.55, 0.18), (0.36, 0.055), (0.08, 0.018)),
+    "Body": ((0.485, 1.0), (0.24, 0.34), (0.09, 0.15), (0.03, 0.05)), "Wheel": ((1.0, 1.0), (0.46, 0.18), (0.30, 0.055), (0.07, 0.018)),
     "Steering": ((1.0, 1.0), (0.28, 0.20), (0.15, 0.06)),      # from outside the wheel shows its second step
     "Lamps": ((0.55, 1.0), (0.22, 0.20)),
     "Axle": ((0.65, 1.0), (0.30, 0.15)), "Spring": ((1.0, 1.0), (0.45, 0.06), (0.14, 0.025)), "Legs": ((1.0, 1.0), (0.30, 0.25), (0.08, 0.06)), "Glass": ((1.0, 1.0), (0.25, 0.15)),
@@ -116,7 +116,7 @@ return float2(1 - (1 - film) * (1 - cake), cake);""", -900, 300, A=(vc, "A"), G=
                     -600, 0, C=vc, D=dirt, G=(g, "RGB"), **extra)
     B.out(m, base, P.MP_BASE_COLOR)
     # light from the sunlit ground in wheel wells and footwell (fourth UV)
-    B.out(m, code(m, C3, "return (B + .004) * saturate(K.x) * float3(1.0, .80, .62) * .30 * D;", -600, 1900, B=base, K=coords(m, 3, -900, 1900), D=B.day_factor(m, -900, 2050, 0.0)), P.MP_EMISSIVE_COLOR)
+    B.out(m, code(m, C3, "return (B + .004) * clamp(K.x, 0, 2.5) * float3(1.0, .80, .62) * .30 * D;", -600, 1900, B=base, K=coords(m, 3, -900, 1900), D=B.day_factor(m, -900, 2050, 0.0)), P.MP_EMISSIVE_COLOR)
     s = coords(m, 1, -1200, 900)
     B.out(m, code(m, C1, "return saturate(max(S.x + (G.g - .5) * .12 + G.b * .10, D));", -600, 300, S=s, G=(g, "RGB"), D=d), P.MP_ROUGHNESS)
     if not wood:
@@ -145,7 +145,7 @@ def lacquer(name, T):
     st = code(m, C4, """float q = G.r - .5, crease = W.r * K.y, edge = max(W.g * K.y, saturate(1 - S.y) * .85);      // Unreal turns v around
 float film = saturate(A * 1.05 + (Q.b - .5) * .62 + (M.g - .42) * .50 - .16) * saturate(A * 7) * .52;
 float joint = smoothstep(.22, .62, crease + (Q.b - .5) * .55 + q * .20) * .78 * step(.01, A);
-float cake = max(smoothstep(.34, .66, M.r + q * .34) * .94, smoothstep(.70, .98, A + q * .75) * .80) * step(.01, A);
+float cake = max(smoothstep(.16, .92, M.r + q * .20) * .92, smoothstep(.62, 1.06, A + q * .60) * .78) * step(.01, A);      // thin at its rim
 float c = edge * .55 + Q.g * .52 + (Q2.g - .5) * .10;
 float bare = .5 * smoothstep(.86, .875, c) + .5 * smoothstep(.945, .965, c);
 bare = max(bare, .5 * smoothstep(.9935, .9945, Q.g));      // a stone here and there
@@ -158,7 +158,7 @@ p = lerp(p, lerp(float3(.060, .032, .020), float3(.170, .062, .022), G.r), satur
 float3 e = lerp(float3(.310, .185, .108), float3(.150, .078, .042), D.y * (.55 + .35 * G.g)) * lerp(.80, 1.18, G.r);
 return lerp(p, e, D.x);""", -600, 0, C=vc, D=st, W=(wear, "RGB"), G=(g, "RGB"), K=k)
     B.out(m, base, P.MP_BASE_COLOR)
-    B.out(m, code(m, C3, "return (B + .004) * saturate(K.x) * float3(1.0, .80, .62) * .30 * D;", -600, 1900, B=base, K=k, D=B.day_factor(m, -900, 2050, 0.0)), P.MP_EMISSIVE_COLOR)
+    B.out(m, code(m, C3, "return (B + .004) * clamp(K.x, 0, 2.5) * float3(1.0, .80, .62) * .30 * D;", -600, 1900, B=base, K=k, D=B.day_factor(m, -900, 2050, 0.0)), P.MP_EMISSIVE_COLOR)
     B.out(m, code(m, C1, "return saturate(max(.42 + D.w * .20 + saturate(D.z * 2) * .4, D.x * 1.2));", -600, 300, D=st), P.MP_ROUGHNESS)
     B.out(m, code(m, C1, "return .36 * (1 - D.x * .8);", -600, 600, D=st), P.MP_SPECULAR)
     B.out(m, code(m, C3, "return normalize(float3(N.xy * .55 * (1 - D.x * .6), N.z));", -600, 1100, N=(n, "RGB"), D=st), P.MP_NORMAL)

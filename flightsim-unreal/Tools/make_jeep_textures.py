@@ -199,8 +199,6 @@ def atlas():
             g = g.rotate(-math.degrees(a) - 90 + 0, resample=Image.BICUBIC)
             big.paste(g, (int(c + math.cos(a) * R * r - m), int(c + math.sin(a) * R * r - m)), g)
             a += w / 2 / (R * r)
-    ring("ISLANDER  A/T", 215, 74, (126, 123, 113, 255))
-    ring("ISLANDER  A/T", 35, 74, (126, 123, 113, 255))
     ring("31x10.50 R15 LT  6PR", 150, 26, (30, 30, 30, 255), .70)
     ring("MAX LOAD 1030 KG  AT 350 KPA", 325, 22, (30, 30, 30, 255), .70)
     a = np.asarray(big.resize((n, n), Image.LANCZOS)).astype(np.float32) / 255
@@ -235,9 +233,9 @@ def atlas():
         torn = smooth(1.75, 2.3, noise((h, w), 7, 70 + j) + .5 * noise((h, w), 2, 80 + j))
         pores, broad = noise((h, w), 1.1, 90 + j), noise((h, w), 22, 100 + j)
         rim_ = 1 - smooth(0, 11, np.minimum.reduce([x - 6, y - 5, w - 7 - x, h - 6 - y]) + 2.5 * noise((h, w), 5, 110 + j))
-        film = np.clip(.24 + .10 * pores + .15 * broad + .62 * (1 - smooth(0, 30, np.minimum.reduce([x - 6, y - 5, w - 7 - x, h - 6 - y]) + 7 * noise((h, w), 6, 110 + j))), 0, .85)      # mud creeps over the edges
+        film = np.clip(.13 + .07 * pores + .10 * broad + .34 * (1 - smooth(0, 30, np.minimum.reduce([x - 6, y - 5, w - 7 - x, h - 6 - y]) + 7 * noise((h, w), 6, 110 + j))), 0, .85)      # mud creeps over the edges
         cover = np.maximum(np.maximum(film, cut * .85), torn * .75)[..., None]
-        rubber = np.array([.150, .147, .143]) * (1 + .10 * pores)[..., None] * (1 - .75 * cut)[..., None]
+        rubber = np.array([.125, .122, .118]) * (1 + .10 * pores)[..., None] * (1 - .75 * cut)[..., None]
         cells.append((rubber * (1 - cover) + np.array([.40, .30, .23]) * (1 - .55 * cut)[..., None] * cover, 1 - cut * 1.0 - torn * .45 - .25 * rim_ + .03 * pores))
     grid_ = lambda k: np.concatenate([np.concatenate([c_[k] for c_ in cells[4 * q:4 * q + 4]], 1) for q in (0, 1)], 0)      # noqa: E731
     paste(im, "tread", np.dstack([grid_(0), np.ones((256, 1024))]))
@@ -245,14 +243,14 @@ def atlas():
     normal(relief, 1.0, "T_Jeep_Atlas_N")
 
     def radio(d, w, h):
-        d.rounded_rectangle((3 * K, 3 * K, w - 4 * K, h - 4 * K), 10 * K, fill=(20, 20, 21, 255), outline=(60, 60, 60, 255), width=2 * K)
-        d.rounded_rectangle((112 * K, 28 * K, 398 * K, 96 * K), 5 * K, fill=(14, 34, 30, 255), outline=(5, 5, 5, 255), width=3 * K)
-        text(d, (232 * K, 62 * K), "FM 98.4", 44 * K, (120, 220, 180, 255))
+        d.rounded_rectangle((3 * K, 3 * K, w - 4 * K, h - 4 * K), 10 * K, fill=(74, 74, 75, 255), outline=(150, 150, 148, 255), width=3 * K)
+        d.rounded_rectangle((112 * K, 28 * K, 398 * K, 96 * K), 5 * K, fill=(24, 66, 54, 255), outline=(8, 8, 8, 255), width=3 * K)
+        text(d, (232 * K, 62 * K), "FM 98.4", 52 * K, (165, 255, 215, 255))
         text(d, (362 * K, 48 * K), "ST", 18 * K, (90, 170, 140, 255))
         for i in range(6):
             x = (116 + 47 * i) * K
-            d.rounded_rectangle((x, 114 * K, x + 40 * K, 144 * K), 5 * K, fill=(44, 44, 45, 255), outline=(8, 8, 8, 255), width=2 * K)
-            text(d, (x + 20 * K, 129 * K), str(i + 1), 17 * K, (200, 200, 195, 255))
+            d.rounded_rectangle((x, 114 * K, x + 40 * K, 144 * K), 5 * K, fill=(196, 194, 186, 255), outline=(12, 12, 12, 255), width=2 * K)
+            text(d, (x + 20 * K, 129 * K), str(i + 1), 24 * K, (20, 20, 20, 255))
         for x in (58, 454):
             d.ellipse(((x - 40) * K, 50 * K, (x + 40) * K, 130 * K), fill=(10, 10, 10, 255))
             d.ellipse(((x - 32) * K, 58 * K, (x + 32) * K, 122 * K), fill=(52, 52, 53, 255), outline=(95, 95, 95, 255), width=2 * K)

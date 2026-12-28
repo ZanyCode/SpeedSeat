@@ -136,7 +136,7 @@ def _grasp(r, rim, oblique, shift, depth, step, ring, thumb):
     return total, oblique, shift, depth, Matrix.Rotation(ob, 4, "Z") @ Matrix.Translation(-axis) @ Bi.to_4x4() @ Matrix.Translation(-mid)
 
 
-def seated(p, pelvis, lean, bend, feet, look=(0, 2)):
+def seated(p, pelvis, lean, bend, feet, look=(0, 2), wide=.38):
     """pelvis = middle between the hip joints; feet = ankles, both in the axes of the vehicle and already divided by S"""
     r = p.r
     r.set("root", rot(0, lean, 0))
@@ -148,18 +148,18 @@ def seated(p, pelvis, lean, bend, feet, look=(0, 2)):
     p.spine(bend)
     p.head(*look)
     for s, sg in (("L", 1), ("R", -1)):
-        r.limb("upperleg01." + s, "lowerleg01." + s, "foot." + s, Vector(feet[s]), (.35, sg * .38, 1))
+        r.limb("upperleg01." + s, "lowerleg01." + s, "foot." + s, Vector(feet[s]), (.35, sg * wide, 1))
         r.world("foot." + s, rot(0, -22, sg * 6))
 
 
 def driver(p):
     r = p.r
     k = 1 / S
-    feet, pelvis = {"L": Vector((.335, DY + .125, -.035)) * k, "R": Vector((.335, DY - .125, -.035)) * k}, Vector((-.235, DY, .150)) * k
+    feet, pelvis = {"L": Vector((.390, DY + .135, -.035)) * k, "R": Vector((.390, DY - .135, -.035)) * k}, Vector((-.305, DY, .140)) * k
     for _ in range(6):                                         # his shoulders are those of driver_body: arm and sleeve have one axis
         seated(p, pelvis, -13, 12, feet)
         sh = (r.at("upperarm01.L") + r.at("upperarm01.R")) / 2
-        d = Vector((-.2557, DY, .5997)) * k - sh
+        d = Vector((-.3450, DY, .6350)) * k - sh
         pelvis += Vector((d.x, 0, d.z))
     flat = grasp(r, (RIM + .0035) * k, ring=RIM_R * k, thumb=(165, .012, .30))
     ax, up = Vector((math.cos(TILT), 0, -math.sin(TILT))), Vector((math.sin(TILT), 0, math.cos(TILT)))
@@ -237,12 +237,12 @@ def pilot(p):
 def driver_body(p):
     """the man without his arms: his shoulders lie where the arms begin (UJeepRig), his back at the backrest"""
     r, k = p.r, 1 / S
-    feet = {"L": Vector((.335, DY + .125, -.035)) * k, "R": Vector((.335, DY - .125, -.035)) * k}
-    pelvis = Vector((-.235, DY, .150)) * k
+    feet = {"L": Vector((.390, DY + .135, -.035)) * k, "R": Vector((.390, DY - .135, -.035)) * k}
+    pelvis = Vector((-.305, DY, .140)) * k
     for _ in range(6):
-        seated(p, pelvis, -13, 8, feet, look=(7, 9))         # a little to the left and down onto the track
+        seated(p, pelvis, -13, 8, feet, look=(4, 1), wide=1.0)         # onto the track ahead
         sh = (r.at("upperarm01.L") + r.at("upperarm01.R")) / 2
-        d = Vector((-.2557, DY, .5997)) * k - sh
+        d = Vector((-.3450, DY, .6350)) * k - sh
         pelvis += Vector((d.x, 0, d.z))
     for s, sg in (("L", 1), ("R", -1)):                        # the sleeves lie around the arms that the game moves
         p.arm(s, HANDS[0] if s == "L" else (HANDS[0][0], 2 * DY - HANDS[0][1], HANDS[0][2]), (-.30, .50, -1), world=True)
@@ -283,13 +283,59 @@ HANDS = [_hands()]
 SKIN = (.455, .325, .25)              # like the arms (people_skin.py)
 
 
+def folds(P):
+    """heavy cloth: ridges across the lap, behind the knees and over the boots, shirt that bunches above the belt; they end up in the normal map"""
+    import bmesh
+    from mathutils import noise
+    r = P.rig
+    legs = [[r.at(b + "." + s) for b in ("upperleg01", "lowerleg01", "foot")] for s in "LR"]
+    low = (legs[0][0].z + legs[1][0].z) / 2
+    for ob, kind, _ in P.obs:
+        if not (kind == "cloth" or kind == "scan" and not ob.get("head")):
+            continue
+        old = sum(len(p.vertices) - 2 for p in ob.data.polygons)
+        q = bmesh.new()
+        q.from_mesh(ob.data)
+        bmesh.ops.subdivide_edges(q, edges=[e for e in q.edges if e.calc_length() > .012], cuts=2, use_grid_fill=True)
+        q.normal_update()
+        move = []
+        for v in q.verts:
+            c, h = v.co, 0.0
+            hip, knee, foot = min(legs, key=lambda l: abs(c.y - (l[0].y + l[1].y) / 2))
+            for a, b, f in ((hip, knee, 0), (knee, foot, 1)):
+                d = b - a
+                t = (c - a).dot(d) / d.length_squared
+                away = (c - a - d * t).length
+                if -.12 < t < 1.1 and away < .13 and c.z < low + .16:
+                    side = d.normalized().cross(Vector((0, 0, 1))).dot(c - a)
+                    ph = t * d.length * 62 + side * 26 + 2.4 * noise.noise(c * 8)
+                    ridge = (1 - abs(math.sin(ph * .5))) ** 2
+                    env = math.exp(-((t - .06) / .20) ** 2) + .8 * math.exp(-((t - .92) / .13) ** 2) + .22 if not f else .8 * math.exp(-((t - .08) / .12) ** 2) + math.exp(-((t - .72) / .12) ** 2) + .18
+                    h = .0125 * (ridge - .30) * env * (1 - max(0, (t - .84) / .10) if f and t > .84 else 1)
+                    h = h if not f or t < .94 else 0.0
+            if h == 0 and low + .10 < c.z < low + .42:                                       # shirt
+                u = (c.z - low - .10) / .32
+                ph = c.z * 78 + 3.2 * noise.noise(c * 6) + (c.y - DY) * 14
+                h = .0070 * ((1 - abs(math.sin(ph * .5))) ** 2 - .30) * (math.exp(-((u - .18) / .22) ** 2) + .15) * min(1, u * 8, (1 - u) * 5)
+            move.append(v.normal * h)
+        for v, m in zip(q.verts, move):
+            v.co += m
+        q.to_mesh(ob.data)
+        q.free()
+        d = ob.modifiers.new("back", "DECIMATE")                                              # as many triangles as before, now where the folds are
+        d.ratio = min(1, 1.15 * old / sum(len(p.vertices) - 2 for p in ob.data.polygons))
+        with bpy.context.temp_override(object=ob, active_object=ob, selected_objects=[ob]):
+            bpy.ops.object.modifier_apply(modifier="back")
+    return []
+
+
 def strap(P):
     """belt over the left shoulder, on the shirt"""
     ob = next(o for o, k, _ in P.obs if k == "cloth" or k == "scan" and not o.get("head"))
     tree = BVHTree.FromPolygons([tuple(v.co) for v in ob.data.vertices], [list(p.vertices) for p in ob.data.polygons])
     r, k = P.rig, 1 / S
     sh = r.at("upperarm01.L")
-    pts, nor = [Vector((-.42 * k, sh.y + .02, sh.z + .06))], [Vector((.1, 0, 1))]
+    pts, nor = [Vector((-.495 * k, sh.y + .02, sh.z + .06))], [Vector((.1, 0, 1))]
     for x in (-.09, -.06, -.03, 0, .03, .055):                 # over the top of the shoulder
         h = tree.ray_cast(Vector((sh.x + x, sh.y - .035 - .15 * max(0, x), sh.z + .4)), Vector((0, 0, -1)))
         if h[0] is not None:
@@ -418,6 +464,14 @@ def tuck(P, wr="R"):
             v.co = c + (v.co - w + d * s) * (1 - .30 * min(1, (.005 - s) / .006))
 
 
+class Driver(RB.Person):
+    def hems(self, F, T, bone, region, at, own):
+        """his arms are other meshes: their skin goes here, before the numbers of the faces are noted, or the colour of skin lands on cuffs and trousers"""
+        q = [i for i, (r, b) in enumerate(zip(region, bone)) if r != 3 or not b.startswith(("upperarm", "lowerarm", "wrist", "finger"))]
+        F[:], bone[:], region[:] = [F[i] for i in q], [bone[i] for i in q], [region[i] for i in q]
+        return set()
+
+
 class Arms(RB.Person):
     """both arms of an avatar without sleeves, cut into the meshes the game moves: right hand, left forearm, left upper arm"""
 
@@ -470,8 +524,8 @@ class Arms(RB.Person):
 
 
 CREW = {
-    "driver": {"body": "Male_Adult_11", "head": "Male_Adult_12", "tone": SKIN, "pose": driver_body, "free": True, "armless": True, "bare": PF.SHORT, "dye": ("top", "low"), "cols": ((.40, .33, .20), (.10, .085, .06)),
-               "props": lambda P: PP.straw_hat(P, brim=.075, band=(.05, .028, .016), shift=.012) + strap(P), "lods": (3600, 1000, 250), "keep": lambda av, c, m: m != "body" or not on_arm(av, c, .57), "part": {"Driver": None}},
+    "driver": {"make": Driver, "body": "Male_Adult_11", "head": "Male_Adult_12", "tone": SKIN, "pose": driver_body, "free": True, "armless": True, "bare": PF.SHORT, "dye": ("top", "low"), "cols": ((.40, .33, .20), (.10, .085, .06)),
+               "props": lambda P: folds(P) + PP.straw_hat(P, brim=.075, band=(.05, .028, .016), shift=.012) + strap(P), "lods": (3600, 1000, 250), "keep": lambda av, c, m: m != "body" or not on_arm(av, c, .57), "part": {"Driver": None}},
     "arms": {"body": "Sports_Male_04", "make": Arms, "photo": True, "tone": (.50, .355, .272), "pose": driver, "free": True, "bare": ("hand", "forearm", "arm"), "keep": lambda av, c, m: m == "body" and on_arm(av, c, -.05), "props": lambda P: tuck(P) or wristwear(P), "body_tris": 7000, "lods": (1800, 420, 120), "round": lambda ob: ob.get("part") != "UpperArm",
              "density": lambda ob, kind: {"Hand": 2.5, "Forearm": 1.55, "UpperArm": .55, "Watch": 1.9, "Band": 1.9}[ob.get("part")], "detail": SK.arms,
              "part": {"Hand": lambda c, k: k == "body" and c[1] < 0 and (arm_at(RIG[0], c) or 0) > 1.91, "Forearm": lambda c, k: k == "body" and c[1] > 0 and .88 < (arm_at(RIG[0], c) or 0) < 1.99,
