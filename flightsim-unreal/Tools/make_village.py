@@ -382,7 +382,7 @@ for yd in yards:
         if rnd.random() < 0.75:                           # shed in a corner of the yard
             sd_ = rnd.choice((-1, 1))
             put("shed", *at(back + 1.9, sd_ * (wid - 2.4)), h["yaw"] + rnd.choice((0, 0, 90 * sd_)) + rnd.uniform(-6, 6), cols=[*rnd.choice([(0.30, 0.22, 0.14), (0.10, 0.24, 0.24), (0.42, 0.40, 0.34), (0.34, 0.10, 0.07)]), *rnd.choice([(0.30, 0.10, 0.06), (0.42, 0.43, 0.42), (0.20, 0.26, 0.24)]), 0.5, 0.5, 0.5], sink=0.02)
-        if kind >= 0.55:                                  # a hedge instead of a fence
+        if kind >= 0.36:                                  # a hedge instead of a fence
             for sd_ in (-1, 1):
                 if rnd.random() < 0.9:
                     p_, q_ = at(back, sd_ * (wid + 0.1)), at(front - 0.6, sd_ * (wid + 0.1))
@@ -832,6 +832,14 @@ for _ in range(3000):                                     # gardens in the wide 
 print("gardens in the gaps", n_gap)
 print("in the plots: paths", n_path, "beds", n_bed, "sheds", n_shed, "washing lines", n_line, "trees", n_tree)
 Bm = ndimage.gaussian_filter(np.asarray(YARD, np.float32) / 255, 1.6)
+near_h = Image.new("L", YARD.size, 0)                     # nobody lives on bare sand: trodden earth all round the houses, more in the middle of the village; the beach stays free
+nd_ = ImageDraw.Draw(near_h)
+for h in houses:
+    if H(h["x"], h["y"]) > 1.9:
+        r_ = 17.0 if math.dist((h["x"], h["y"]), (PX, PY)) < 160 else 12.5
+        nd_.ellipse([*to(h["x"] - r_, h["y"] - r_), *to(h["x"] + r_, h["y"] + r_)] if to(h["x"] - r_, h["y"] - r_) < to(h["x"] + r_, h["y"] + r_) else [min(to(h["x"] - r_, h["y"] - r_)[0], to(h["x"] + r_, h["y"] + r_)[0]), min(to(h["x"] - r_, h["y"] - r_)[1], to(h["x"] + r_, h["y"] + r_)[1]),
+                    max(to(h["x"] - r_, h["y"] - r_)[0], to(h["x"] + r_, h["y"] + r_)[0]), max(to(h["x"] - r_, h["y"] - r_)[1], to(h["x"] + r_, h["y"] + r_)[1])], fill=150)
+Bm = np.maximum(Bm, ndimage.gaussian_filter(np.asarray(near_h, np.float32) / 255, 7.0))
 F = Image.new("L", (2048, 2048), 0)
 fd = ImageDraw.Draw(F)
 for f in fields:                                          # no plot is a rectangle: corners drawn in (u, v of the four corners, in halves of the size)
@@ -921,10 +929,14 @@ def wheels(pts, gauge=0.85, width=3):
 wheels([(-190, -157.5), (-260, -158), (-330, -157), (-420, -158), (-505, -157), (-513, -148), (-513, -90), (-512, -34), (-530, -27), (-600, -27)])      # round along the fence to the runway strip
 wheels([(-186, -157), (-186, -110), (-187, -40), (-170, -28), (-60, -28)])
 wheels([(-238.6, -122), (-238.8, -112), (-238.0, -104)], 1.25, 4)
+wheels([(-186, -157), (-150, -196), (-128, -250), (-96, -300), (-56, -330)], 0.85, 4)                # across the meadow to the fields and the wood
+wheels([(-150, -196), (-190, -262), (-262, -318), (-352, -352), (-436, -372)], 0.85, 4)
+wheels([(-513, -148), (-556, -196), (-572, -262), (-548, -330), (-446, -400)], 0.85, 4)
+wheels([(-600, 30), (-430, 32), (-260, 29), (-60, 31)], 0.85, 3)
 Ba = np.maximum(Ba, ndimage.gaussian_filter(np.asarray(W2, np.float32) / 255, 1.3) * np.clip(0.50 + 0.10 * wob, 0.12, 0.72))      # it comes and goes in the grass
 ditch = Image.new("L", (AN, AN), 255)
 wd = ImageDraw.Draw(ditch)
-for pts_ in ([(-600, -169), (-520, -168.5), (-430, -169.5), (-334, -168.5)], [(-318, -168.5), (-240, -169.5), (-175, -168.5), (-172, -120), (-173, -60), (-160, -44), (-60, -43)]):
+for pts_ in ([(-600, -169), (-520, -168.5), (-430, -169.5), (-334, -168.5)], [(-318, -168.5), (-240, -169.5), (-175, -168.5), (-172, -120), (-173, -60), (-160, -44), (-60, -43)], [(-600, 41), (-480, 43), (-330, 41.5), (-200, 43), (-55, 42)]):
     wd.line([fr(*p) for p in smooth(resample(pts_, 6), 1.5)], fill=0, width=3)
 Dd = ndimage.distance_transform_edt(np.asarray(ditch) > 0).astype(np.float32) * AS / AN
 halls = Image.new("L", (AN, AN), 255)
@@ -932,13 +944,13 @@ wd = ImageDraw.Draw(halls)
 for a0_, a1_, l0_, l1_ in ((-273, -251, -153, -131), (-229.5, -214.5, -143, -130), (-389.5, -370.5, -129, -119), (-203, -197, -147, -139)):
     wd.rectangle([*fr(a0_, l0_), *fr(a1_, l1_)], fill=0)
 Dh = ndimage.distance_transform_edt(np.asarray(halls) > 0).astype(np.float32) * AS / AN
-Aa = 0.32 * np.maximum(np.exp(-(Dd / 1.1) ** 2), np.exp(-(Dh / 1.2) ** 1.5))
+Aa = 0.32 * np.maximum(np.exp(-(Dd / 1.5) ** 2), np.exp(-(Dh / 1.2) ** 1.5))
 save("T_GroundAirfield.png", Ra, Ga, Ba, Aa)
 RS = (1420.0, 88.75)                                      # runway map 2048 x 128
 xx, yy = np.meshgrid((np.arange(2048) + 0.5) / 2048 * RS[0] - RS[0] / 2, (np.arange(128) + 0.5) / 128 * RS[1] - RS[1] / 2)
 dx, dy = np.abs(xx) - rw["length"] / 2, np.abs(yy) - rw["width"] / 2
 d = np.hypot(np.maximum(dx * 0.10, 0), np.maximum(dy, 0))              # shoulders of ~2 m, 20 m of gravel at the ends
-Rr = np.maximum(0, d + 0.7)
+Rr = np.maximum(0, d + 1.5)
 Br = np.clip(1.15 - np.maximum(dy, 0) / 6.0, 0, 1) * np.clip(1.1 - np.maximum(dx, 0) / 40, 0, 1) * 0.62
 save("T_GroundRunway.png", Rr, np.full_like(Rr, 99), Br, np.zeros_like(Rr))
 

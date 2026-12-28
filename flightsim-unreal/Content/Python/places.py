@@ -205,7 +205,7 @@ def build_eggs(ctx, H, place_fn, rp, log):
     if "letters" in P:                       # on the levelled terrace from make_island, turned closer to the contour
         lx, ly = P["letters"]["pos"][0], P["letters"]["pos"][1]
         face = P["letters"]["face_deg"]
-    lz = min(H(lx + math.cos(math.radians(face + 90)) * d_, ly + math.sin(math.radians(face + 90)) * d_) for d_ in range(-120, 121, 20))
+    lz = min(H(lx + math.cos(math.radians(face + 90)) * d_, ly + math.sin(math.radians(face + 90)) * d_) for d_ in range(-105, 106, 15))          # the word is 217 m wide
     egg("egg_letters", lx, ly, lz - 2, face, "letters", "SpeedSeat-Schriftzug am Vulkan", 320, 280, scale=1.6)
     egg_keep.append(((lx, ly), (60, 200, face)))
     fc_, fs_ = math.cos(math.radians(face)), math.sin(math.radians(face))
@@ -221,7 +221,10 @@ def build_eggs(ctx, H, place_fn, rp, log):
     ca = cays["castaway_cay"]
     egg("egg_hello_pilot", ca[0], ca[1], H(ca[0], ca[1]) + 0.05, 0, "castaway", "Gestrandet: HELLO PILOT", 110, 150)
     at_sea("egg_bottle", 2500, -900, 0.0, 140, "bottle", "Flaschenpost", 60, 40, anim="bob", collide=False)
-    at_sea("egg_duck", -2700, 820, 0.0, 70, "duck", "Die Riesen-Gummiente", 140, 90, anim="bob:0.35", scale=3.0)
+    du_ = at_sea("egg_duck", -2700, 820, 0.0, 70, "duck", "Die Riesen-Gummiente", 140, 90, anim="bob:0.35", scale=3.0)
+    if du_ and "egg_duck_shade" in meshes:                  # head and wings drew hard, jagged shadows on its own skin: a body inside it casts the one on the sea
+        du_.static_mesh_component.set_cast_shadow(False)
+        egg("egg_duck_shade", -2700, 820, 0.0, 70, collide=False, scale=3.0)
     wf = P["waterfall"]["pos"]
     hd = math.radians(P["waterfall"]["heading_deg"])
     rx, ry = wf[0] + math.cos(hd) * 14, wf[1] + math.sin(hd) * 14      # in the spray at the foot
@@ -233,7 +236,10 @@ def build_eggs(ctx, H, place_fn, rp, log):
     m_marker = egg("egg_bottle", lh[0] + 3, lh[1] + 3, H(lh[0], lh[1]) + 0.2, 0, "lighthouse", "Leuchtturm Punta Este", 110, 110, scale=0.3, collide=False)
     hc = cays["hammock_cay"]
     # the Electra lies on the sand in 0.9 m of water off Hammock Cay: fuselage, wings and tail above the surface
-    at_sea("egg_electra", hc[0] + 70, hc[1] - 9, -0.80, 60, "electra", "Die verschollene Electra", 130, 80, roll=-9, pitch=-5)
+    el_ = at_sea("egg_electra", hc[0] + 70, hc[1] - 9, -0.80, 60, "electra", "Die verschollene Electra", 130, 80, roll=-9, pitch=-5)
+    if el_:                                                  # seen through the waves its shadow on the sand fell to rags
+        el_.static_mesh_component.set_cast_shadow(False)
+        landmarks.shade(spawn, el_, 13.0, 15.0, below=3.0)
     kx, ky = 1500, 5300
     at_sea("egg_kraken_head", kx, ky, 0.0, 20, "kraken", "Der Krake", 240, 130, scale=1.4)          # one eye looks out to sea, the other to the island
     # arms of four poses around the head, one holds a fishing boat: (mesh, angle, distance, yaw, scale)
@@ -636,6 +642,16 @@ def build(ctx):
             if "lamp_glow_material" in ctx:
                 inst(unreal.load_asset("/Engine/BasicShapes/Sphere"), (x * 100, y * 100, elev * 100 + 38), 0, (0.2, 0.2, 0.2),
                      [(0, ctx["lamp_glow_material"](f"{mats}/M_B_RunwayGlow", (1.0, 0.93, 0.75)))], folder="Places/Airport", collide=False)
+    for sgn in (1, -1):                                         # approach lights: a bar every 30 m before both thresholds, as far as there is land; lower than the glide path by far
+        for i in range(1, 11):
+            x, y = rp(sgn * (rw["length"] / 2 + 30.0 * i), 0.0)
+            if H(x, y) < 0.9 or H(x, y) > elev + 1.5:
+                break
+            village.put(kitc, "approach_light", x, y, H(x, y), rw["heading_deg"] + (180 if sgn > 0 else 0), folder="Places/Airport")
+            if "lamp_glow_material" in ctx:
+                for w_ in (-2.0, -1.0, 0.0, 1.0, 2.0):
+                    x, y = rp(sgn * (rw["length"] / 2 + 30.0 * i), w_)
+                    inst(unreal.load_asset("/Engine/BasicShapes/Sphere"), (x * 100, y * 100, H(x, y) * 100 + 95), 0, (0.2, 0.2, 0.2), [(0, ctx["lamp_glow_material"](f"{mats}/M_B_RunwayGlow", (1.0, 0.93, 0.75)))], folder="Places/Airport", collide=False)
     # ---- dusk set (main critic R13-R18, motif 07): threshold and end bars, PAPI lights, blue taxiway edge, apron
     # floodlights, a lit hangar and windsock. Glows use the additive lamp material (about 3 px wide at any distance),
     # floodlights are point lights that the day/night cycle switches on (tag NightLight).

@@ -599,10 +599,25 @@ def papi(k):
 
 def runway_light(k):
     """elevated edge light on a small concrete foot"""
-    k.cyl((0, 0, -0.25), 0.28, 0.26, 0.28, CONC, 12)
-    k.cyl((0, 0, 0.03), 0.035, 0.03, 0.22, YEL, 8)
+    k.box(-0.30, 0.30, -0.30, 0.30, -0.25, 0.045, St("concrete", (0.62, 0.60, 0.55), dirt=False))      # square plinth, a steel plate with four bolts on it
+    k.cyl((0, 0, 0.045), 0.13, 0.13, 0.012, St("smooth", (0.30, 0.30, 0.29), dirt=False), 12)
+    for x, y in ((0.09, 0), (-0.09, 0), (0, 0.09), (0, -0.09)):
+        k.cyl((x, y, 0.057), 0.012, 0.012, 0.012, St("smooth", (0.16, 0.15, 0.14), dirt=False), 6)
+    k.cyl((0, 0, 0.055), 0.035, 0.03, 0.195, YEL, 8)
     k.cyl((0, 0, 0.25), 0.075, 0.085, 0.06, YEL, 10)
     k.lathe((0, 0, 0.31), [(0.07, 0), (0.075, 0.05), (0.055, 0.12), (0.0001, 0.145)], St("smooth", (0.75, 0.78, 0.78), dirt=False), 10)
+
+
+def approach_light(k):
+    """bar of the approach lights across the way: five lamps on a rail with frangible legs, x = towards the runway"""
+    leg, rail = St("smooth", (0.62, 0.20, 0.02), dirt=False), St("smooth", (0.60, 0.60, 0.57), dirt=False)
+    for y in (-1.6, 0, 1.6):
+        k.box(-0.28, 0.28, y - 0.28, y + 0.28, -0.6, 0.05, CONC)
+        k.cyl((0, y, 0.05), 0.04, 0.035, 0.72, leg, 8)
+    k.box(-0.04, 0.04, -2.1, 2.1, 0.77, 0.84, rail, bottom=True)
+    for y in (-2.0, -1.0, 0, 1.0, 2.0):
+        k.cyl((-0.16, y, 0.95), 0.12, 0.09, 0.26, St("smooth", (0.62, 0.30, 0.03), dirt=False), 12, axis="x", bottom=True)
+        k.cyl((-0.172, y, 0.95), 0.10, 0.10, 0.012, St("smooth", (0.82, 0.84, 0.82), dirt=False), 12, axis="x", bottom=True)
 
 
 def flood_mast(k):
@@ -651,7 +666,7 @@ def ground_gear(k):
     fl = lambda c, sl="smooth", **q: St(sl, c, dirt=False, **q)      # noqa: E731  (no splashed mud: it turned rubber and steel into wood)
     red, dark, rub = fl((0.36, 0.030, 0.018)), fl((0.050, 0.052, 0.055)), fl((0.022, 0.022, 0.023))
     chrome, pale, steel = fl((0.42, 0.42, 0.41)), fl((0.56, 0.54, 0.46)), fl((0.17, 0.172, 0.17))
-    yel, yel2, primer, bare = fl((0.50, 0.285, 0.022)), fl((0.44, 0.245, 0.020)), fl((0.10, 0.052, 0.032)), fl((0.24, 0.235, 0.22))
+    yel, yel2, primer, bare = St("smooth", (0.47, 0.275, 0.040)), St("smooth", (0.41, 0.235, 0.035)), fl((0.10, 0.052, 0.032)), fl((0.24, 0.235, 0.22))
     gap = fl((0.012, 0.011, 0.010))
     r = k.rnd
 
@@ -727,6 +742,10 @@ def ground_gear(k):
                 for x in (x0 + 0.145, -0.165, 0.05, x1 - 0.145):
                     q = [(x - 0.012, y + s * 0.0109, z1 - 0.20 - r.uniform(0, 0.15)), (x + 0.008, y + s * 0.0109, z1 - 0.22), (x + 0.020, y + s * 0.0109, z1 - 0.087), (x - 0.020, y + s * 0.0109, z1 - 0.087)]
                     k.poly(q if s < 0 else q[::-1], fl((0.33, 0.155, 0.025)))
+                for _ in range(11):                                                                                  # long scratches down to primer and steel
+                    x, z, l_, q = r.uniform(x0 + 0.1, x1 - 0.35), r.uniform(z0 + 0.12, z1 - 0.12), r.uniform(0.08, 0.34), r.uniform(-0.25, 0.25)
+                    p_ = [(x, y + s * 0.0113, z), (x + l_, y + s * 0.0113, z + l_ * q), (x + l_ * 0.98, y + s * 0.0113, z + l_ * q + 0.003), (x, y + s * 0.0113, z + 0.0015)]
+                    k.poly(p_ if s < 0 else p_[::-1], r.choice((primer, bare, bare)))
                 for _ in range(9):
                     chip((r.uniform(x0, x1), y + s * 0.0206, z1 + 0.016), u, v, r.uniform(0.003, 0.008), r.choice((primer, bare)))
         # radiator grille on the end with the tow bar

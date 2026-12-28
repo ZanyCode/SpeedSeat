@@ -335,9 +335,9 @@ def house_colonial(k):
             for i in range(n_):
                 h_ = (f2 - 0.43 - b) / n_
                 u, v, w = k.rnd.uniform(-0.012, 0.012), k.rnd.uniform(-0.012, 0.012), k.rnd.uniform(0.165, 0.192)
-                k.box(4.79 + u - w, 4.79 + u + w, y + v - w, y + v + w, z, z + h_ - 0.012, (lambda g_: St("concrete", (0.50 * g_, 0.43 * g_, 0.31 * g_)))(k.rnd.uniform(0.86, 1.10)))
+                k.box(4.79 + u - w, 4.79 + u + w, y + v - w, y + v + w, z, z + h_ - 0.007, (lambda g_: St("concrete", (0.50 * g_, 0.43 * g_, 0.31 * g_)))(k.rnd.uniform(0.80, 1.12)))
                 z += h_
-            k.box(4.65, 4.93, y - 0.14, y + 0.14, b, f2 - 0.45, CONC, top=False)
+            k.box(4.628, 4.952, y - 0.162, y + 0.162, b, f2 - 0.45, CONC.but(col=(0.50, 0.46, 0.38)), top=False)      # mortar nearly flush with the stones
             k.quiet -= 1
         k.box(4.56, 5.02, y - 0.23, y + 0.23, f2 - 0.45, f2 - 0.3, TRIM, bottom=True)
     k.box(4.6, 4.98, y0, y1, f2 - 0.3, f2 - 0.1, TRIM, bottom=True)

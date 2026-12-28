@@ -243,7 +243,7 @@ def village(c):
     plants = {n: unreal.load_asset(f"/Game/Flight/Vegetation/Plants/{n}") for n in
               ("SM_Palm_A", "SM_Palm_B", "SM_Palm_C", "SM_Banana_A", "SM_Banana_B", "SM_Bougainvillea", "SM_Bush_A", "SM_Bush_B", "SM_FlameTree", "SM_RainTree_A", "SM_RainTree_B", "SM_RainTree_C", "SM_Kapok", "SM_Cane", "SM_Agave", "SM_Taro_A", "SM_Taro_C", "SM_Xanadu_A")}
     for n, x, y, z, s in p["trees"]:
-        if plants.get(n):
+        if plants.get(n) and all((x - q["x"]) ** 2 + (y - q["y"]) ** 2 > 64.0 for q in p["poles"]):
             c.inst(plants[n], (x * 100, y * 100, z * 100 + 25), 40.0, (s, s, s), folder="Places/Trees", collide=False)
     # gardens: shrubs at the walls and fences, a fruit tree or palm behind the house
     g = random.Random(31)
@@ -274,7 +274,7 @@ def village(c):
         for _ in range(g.choice((3, 4, 5, 6))):                    # mango, breadfruit, flame trees, palms and bananas between the houses
             x, y = at(b[0] - g.uniform(2.5, 9), g.uniform(-10, 10)) if g.random() < 0.7 else at(g.uniform(b[0], b[3] + 2), g.choice((-1, 1)) * (b[4] + g.uniform(2.0, 5.0)))
             m = plants[g.choice(["SM_Palm_A", "SM_Palm_C", "SM_Banana_A", "SM_Banana_B", "SM_Banana_A", "SM_Palm_B", "SM_FlameTree", "SM_RainTree_A", "SM_RainTree_B", "SM_RainTree_C", "SM_RainTree_A", "SM_Kapok"])]
-            if m and free(x, y, 2.6) and all((x - q["x"]) ** 2 + (y - q["y"]) ** 2 > 6.0 for q in near):
+            if m and free(x, y, 2.6) and all((x - q["x"]) ** 2 + (y - q["y"]) ** 2 > 90.0 for q in p["poles"]) and all((x - q["x"]) ** 2 + (y - q["y"]) ** 2 > 6.0 for q in near):
                 big = "Tree" in m.get_name() or "Kapok" in m.get_name()
                 fence_m.append((x, y))
                 s = g.uniform(0.42, 0.62) if big else g.uniform(0.80, 1.15)
@@ -338,6 +338,8 @@ def dress_airfield(c):
             if sd < 0 and -320 < a < -280:                          # the taxiway
                 continue
             thick = 0.5 + 0.5 * math.sin(a * 0.21 + sd * 1.7) * math.sin(a * 0.057 + 2.0)      # in groups, bare stretches between them
+            for _ in range(int(2 + thick * 9)):                      # turf closes towards the meadow, ragged at the asphalt
+                drop(g.choice(("Tuft", "Tuft", "Tuft", "Tuft", "TuftDry")), a + g.uniform(-0.5, 0.5), sd * (15.6 + abs(g.gauss(0, 1.0)) + 4.5 * g.random() ** 1.5), 0.55, 1.15)
             for _ in range(int(thick * thick * 7 + g.random() * 0.8)):
                 drop(g.choice(AIR_EDGE + ["TuftDry", "Tuft", "Tuft"]), a + g.uniform(-0.5, 0.5), sd * (15.3 + abs(g.gauss(0, 0.8))), 0.5, 1.25)
         a += 0.9
@@ -347,6 +349,14 @@ def dress_airfield(c):
             if not hall and not (l > -50 and -320 < a < -280):
                 for _ in range(int((0.5 + 0.5 * math.sin(a * 0.33 + l) * math.sin(a * 0.09)) ** 2 * 7 + g.random() * 0.7)):
                     drop(g.choice(AIR_WALLS + ["Tuft", "TuftTall"]), a + g.random(), l - 0.15 + math.copysign(abs(g.gauss(0, 0.45)), l + 74), 0.5, 1.25)
+    for _ in range(2600):                                           # grass in the joints of the slabs (every 5 m), in stretches
+        u, v = g.uniform(-455, -205), g.uniform(-105, -42)
+        if g.random() < 0.5:
+            u = round(u / 5) * 5 + g.gauss(0, 0.03)
+        else:
+            v = round(v / 5) * 5 + g.gauss(0, 0.03)
+        if math.sin(u * 0.13 + 1.1) * math.sin(v * 0.21 + u * 0.031) > 0.25 and not (abs(u + 262) < 5 or abs(u + 300) < 6 or abs(v + 58) < 3):
+            drop(g.choice(("Tuft", "Tuft", "TuftDry", "Rosette")), u, v, 0.22, 0.55)
     for l in range(-106, -42):
         for a in (-456.4, -203.6):
             for _ in range(int((0.5 + 0.5 * math.sin(l * 0.4 + a)) ** 2 * 6)):
@@ -370,8 +380,24 @@ def dress_airfield(c):
             for _ in range(3):
                 l = g.uniform(-160, -108)
                 spots += [(e + sd * abs(g.gauss(0.8, 1.4)), l + g.gauss(0, 2.6)) for _k in range(g.randint(3, 7))]
+        far_ = []
+        for _ in range(400):                                        # thickets on the land round the field, open meadow between them; along the ditches as well
+            if len(far_) >= 38:
+                break
+            u, v = (g.uniform(-600, -60), g.uniform(-395, -182)) if g.random() < 0.62 else (g.uniform(-600, -60), g.uniform(47, 125)) if g.random() < 0.7 else (g.uniform(-172, -60), g.uniform(-160, -50))
+            if any(math.hypot(u - p_, v - q_) < 34 for p_, q_ in far_):
+                continue
+            far_.append((u, v))
+            w_, e_ = g.uniform(3.0, 8.5), g.uniform(0.4, 0.9)
+            t_ = g.uniform(0, math.pi)
+            for _k in range(int(4 + w_ * g.uniform(1.3, 2.6))):
+                p_, q_ = g.gauss(0, w_ * 0.5), g.gauss(0, w_ * 0.5 * e_)
+                spots.append((u + p_ * math.cos(t_) - q_ * math.sin(t_), v + p_ * math.sin(t_) + q_ * math.cos(t_)))
+        road_ = [((x_ - rw["center"][0]) * math.cos(math.radians(rw["heading_deg"])) + (y_ - rw["center"][1]) * math.sin(math.radians(rw["heading_deg"])),
+                  -(x_ - rw["center"][0]) * math.sin(math.radians(rw["heading_deg"])) + (y_ - rw["center"][1]) * math.cos(math.radians(rw["heading_deg"]))) for x_, y_ in c.plan["access_road"]]
+        road_ = [(p0_[0] + (p1_[0] - p0_[0]) * t_ / 6, p0_[1] + (p1_[1] - p0_[1]) * t_ / 6) for p0_, p1_ in zip(road_[:-1], road_[1:]) for t_ in range(6)]
         for u, v in spots:
-            if not -350 < u < -302:                                 # the road
+            if all(math.hypot(u - p_, v - q_) > 7.5 for p_, q_ in road_) and c.H(*c.rp(u, v)) > 1.0:
                 s = g.uniform(0.35, 0.95)
                 x, y = c.rp(u, v)
                 c.inst(g.choice(bush), (x * 100, y * 100, c.H(x, y) * 100 - 6.0), g.uniform(0, 360), (s, s, s * g.uniform(0.8, 1.1)), folder="Places/Trees", collide=False)

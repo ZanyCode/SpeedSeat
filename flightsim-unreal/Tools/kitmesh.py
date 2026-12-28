@@ -403,6 +403,26 @@ class K:
                         run = u0
                 if run is not None:
                     rect(run, L, a, b, st)
+            if self.lod == 0 and st.sl == "plaster" and st.dirt and L > 1.5:
+                bare = BLOCK.but(col=(0.40, 0.33, 0.24))      # corners knocked off (both walls of a corner get the same ones), render fallen from the foot of the wall
+                for end, q in ((0.0, p0), (L, p1)):
+                    c_ = random.Random(round(q.x * 20) * 7919 + round(q.y * 20))
+                    s_ = 1 if end == 0 else -1
+                    for _ in range(5):
+                        z, h_, w_ = z0 + 0.1 + (z1 - z0 - 0.3) * c_.random() ** 1.7, c_.uniform(0.03, 0.13), c_.uniform(0.02, 0.07)
+                        f_ = [(0, -h_), (0.7 * w_, -0.6 * h_), (w_, 0.1 * h_), (0.55 * w_, 0.7 * h_), (0, h_)]
+                        t_ = [P(end + s_ * u, min(z1, max(z0, z + v)), 0.004) for u, v in f_]
+                        self.poly(t_ if s_ > 0 else t_[::-1], bare)
+                c_ = random.Random(round((p0.x + p1.y) * 31 + (p0.y - p1.x) * 17))
+                for _ in range(int(L / 3.2) + 1):
+                    u, w_, h_ = c_.uniform(0.5, L - 0.5), c_.uniform(0.14, 0.42), c_.uniform(0.10, 0.30)
+                    if any(abs(u - o["u"]) < o["w"] / 2 + w_ + 0.15 and o["z"] < z0 + 1.0 for o in ops):
+                        continue
+                    z = z0 + h_ * c_.uniform(0.5, 1.2)
+                    f_ = [(u + w_ * r_ * math.cos(g), max(z0 + 0.002, z + h_ * r_ * math.sin(g))) for g, r_ in [(2 * math.pi * i / 11, c_.uniform(0.70, 1.1)) for i in range(11)]]
+                    m_ = (sum(v[0] for v in f_) / 11, sum(v[1] for v in f_) / 11)
+                    self.poly([P(m_[0] + (v[0] - m_[0]) * 1.09, max(z0 + 0.001, m_[1] + (v[1] - m_[1]) * 1.09), 0.003) for v in f_], St("concrete", (0.20, 0.17, 0.13)))      # the broken edge in shade
+                    self.poly([P(v[0], v[1], 0.006) for v in f_], bare)
         else:
             rect(0, L, z0, z1, st)
         for o in ops:
@@ -877,12 +897,12 @@ class K:
         for cx, sx in ((x0, 1), (x1, -1)):
             for cy, sy in ((y0, 1), (y1, -1)):
                 for i in range(n):
-                    a, b = (big, small) if i % 2 else (small, big)
+                    a, b = (v_ * self.rnd.uniform(0.84, 1.18) for v_ in ((big, small) if i % 2 else (small, big)))
                     g = self.rnd.uniform(0.82, 1.12)
                     s = st or St("concrete", (0.56 * g, 0.46 * g, 0.31 * g))
                     o = 0.025 + self.rnd.uniform(0, 0.012)
                     X, Y = sorted((cx - sx * o, cx + sx * a)), sorted((cy - sy * o, cy + sy * b))
-                    self.box(X[0], X[1], Y[0], Y[1], z0 + i * dz + 0.008, z0 + (i + 1) * dz - 0.008, s, bottom=True)
+                    self.box(X[0], X[1], Y[0], Y[1], z0 + i * dz + 0.004, z0 + (i + 1) * dz - 0.004, s, bottom=True)
         self.quiet -= 1
 
     # ---- output

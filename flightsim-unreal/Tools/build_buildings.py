@@ -36,10 +36,10 @@ for m in list(bpy.data.meshes):
 
 # name: number of models (3 = with two reduced ones, 1 = flat things that need none)
 MODELS = {build_houses: "house_small house_small_b house_cottage house_cottage_b house_two_b house_stilt house_two house_block house_colonial annex shed hut_fisher shop church market distillery hotel school warehouse gas_station beach_bar",
-          build_airfield: "hangar hangar_small terminal tower fuel_station fuel_truck windsock papi runway_light flood_mast container cones ground_gear plane_low plane_twin stand_kit hose paving SM_Cessna_Hulls",
+          build_airfield: "hangar hangar_small terminal tower fuel_station fuel_truck windsock papi runway_light approach_light flood_mast container cones ground_gear plane_low plane_twin stand_kit hose paving SM_Cessna_Hulls",
           build_props: "boat_fishing trestles drift boat_dinghy boat_yacht pier pier_head car pickup water_tank fence_garden fence_picket wall_garden wall_5 fence fence_yard lamp_post wire bench bin_barrel crate_stack laundry_line chicken kerb tree_ring well domino_table vendor net_heap"}
 FLAT = {"paving", "SM_Cessna_Hulls"}
-NO_HULLS = {"stand_kit", "hose", "drift", "wire", "kerb", "laundry_line", "chicken", "cones", "paving", "runway_light"}
+NO_HULLS = {"stand_kit", "hose", "drift", "wire", "kerb", "laundry_line", "chicken", "cones", "paving", "runway_light", "approach_light"}
 ONE_HULL = {"fence", "fence_yard", "fence_garden", "fence_picket", "bench", "bin_barrel", "crate_stack", "container", "ground_gear"}            # the block around it
 
 
