@@ -137,8 +137,9 @@ void AIslandScatter::TraceLayer(int32 L, int32 Attempts, int32 NumMeshes, TArray
 		if (Rng.FRand() >= Z) continue;
 		if (Layer.Clumping > 0.f)
 		{
-			const float N = 0.65f * ValueNoise(Xm / Layer.NoiseScaleM, Ym / Layer.NoiseScaleM, Seed + L)
-				+ 0.35f * ValueNoise(Xm / Layer.NoiseScaleM * 3.f, Ym / Layer.NoiseScaleM * 3.f, Seed + L + 99);
+			const int32 NoiseSeed = Seed + (Layer.NoiseGroup >= 0 ? 500 + Layer.NoiseGroup : L);
+			const float N = 0.65f * ValueNoise(Xm / Layer.NoiseScaleM, Ym / Layer.NoiseScaleM, NoiseSeed)
+				+ 0.35f * ValueNoise(Xm / Layer.NoiseScaleM * 3.f, Ym / Layer.NoiseScaleM * 3.f, NoiseSeed + 99);
 			if (N < Layer.Clumping * Rng.FRand()) continue;
 		}
 		if (InKeepOut(P)) continue;
@@ -167,6 +168,7 @@ void AIslandScatter::TraceLayer(int32 L, int32 Attempts, int32 NumMeshes, TArray
 		const FVector Loc = Hit.ImpactPoint - Up * Layer.SinkCm - GetActorLocation();
 		const int32 Which = Rng.RandHelper(NumMeshes);
 		// only here, after all the dice: no other plant of the island moves
+		if (!(Layer.ZoneMap == 1 && Layer.ZoneChannel == 3) && Layer.ZoneMap >= 0 && SampleZone(1, 3, P) > 0.2f) continue;      // nothing green on bare lava
 		if (AJeepCourse::KeepsClear(Hit.ImpactPoint, Layer.CullDistanceM >= 500.f)) continue;
 		const FQuat4f Q(Align * Yaw);
 		FPlant& O = Out.AddDefaulted_GetRef();
@@ -184,7 +186,7 @@ FString AIslandScatter::BakePath() { return FPaths::Combine(FPaths::ProjectConte
 
 uint32 AIslandScatter::RulesCrc() const
 {
-	FString Rules = FString::Printf(TEXT("v1 %d %.2f"), Seed, ExtentM);
+	FString Rules = FString::Printf(TEXT("v2 %d %.2f"), Seed, ExtentM);
 	for (const FScatterLayer& L : ScatterLayers)
 	{
 		FString T;

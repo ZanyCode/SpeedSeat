@@ -30,6 +30,8 @@ struct FScatterLayer
 	/** Patchiness: 0 = uniform, 1 = only in noise patches (groups and clearings). */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Clumping = 0.3f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) float NoiseScaleM = 120.f;
+	/** Layers with the same number (>= 0) share their patches: bushes stand where the trees stand. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 NoiseGroup = -1;
 	/** Lean towards the slope normal (0 = upright, 1 = fully aligned). */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) float AlignToNormal = 0.f;
 	/** Random tilt in degrees (palms lean). */
