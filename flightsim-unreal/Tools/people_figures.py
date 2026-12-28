@@ -8,22 +8,11 @@ from mathutils import Vector
 
 from people_mh import rot
 
-A_M, A_F, O_M, O_F, C_M, C_F = "african-male-young", "african-female-young", "african-male-old", "african-female-old", "caucasian-male-young", "caucasian-female-young"
-S_M, S_F, MID_M, MID_F, OLD_M, OLD_F = "young_african_male", "young_african_female", "middleage_african_male", "middleage_african_female", "old_african_male", "old_african_female"
-AFRICAN_NRM = "mindfront_skin_male_african_middleage"
-
-
-def bi(name, k):
-    """a target that exists for the left and for the right side"""
-    return [("l-" + name, k), ("r-" + name, k)]
+A_M, C_M, MID_M = "african-male-young", "caucasian-male-young", "middleage_african_male"      # MakeHuman, only for the driver's arms
 
 
 def um(age="young", muscle="average", weight="average", k=1.0):
     return (f"universal-male-{age}-{muscle}muscle-{weight}weight", k)
-
-
-def uf(age="young", muscle="average", weight="average", k=1.0):
-    return (f"universal-female-{age}-{muscle}muscle-{weight}weight", k)
 
 
 class Pose:
@@ -329,24 +318,21 @@ def sweep(p):
     p.fist("L", .82), p.fist("R", .82)
 
 
-BROW, BROWF = ("eyebrow001", {"alpha": True, "tint": (.10, .09, .08)}), ("eyebrow006", {"alpha": True, "tint": (.10, .09, .08)})
-LASH, LASHF = ("eyelashes01", {"alpha": True}), ("eyelashes03", {"alpha": True})
-EYE = ("low-poly", {"tex": "eye"})
-WARM = [("mouth-corner-puller", .55), ("eyebrows-left-up", .25), ("eyebrows-right-up", .25)]
+DEEP, DARK, MID, LIGHT = (.37, .245, .180), (.44, .295, .215), (.52, .355, .260), (.61, .43, .32)      # skin as in the picture (sRGB)
 
 
 def on_forearm(P):
     import people_props as PP
     a, b = P.rig.at("lowerarm01.L"), P.rig.at("wrist.L")
-    c = a.lerp(b, .45)
+    c = a.lerp(b, .55)
     r, h = .16, .16
-    return PP.basket(P, None, r, h, M=PP.Matrix.Translation(c + Vector((0, 0, -(h + r * 1.05) + .045))) @ PP.Matrix.Rotation(math.atan2((b - a).y, (b - a).x), 4, "Z"))
+    return PP.basket(P, None, r, h, M=PP.Matrix.Translation(c + Vector((0, 0, -(h + r * 1.05) + .050))) @ PP.Matrix.Rotation(math.atan2((b - a).y, (b - a).x), 4, "Z"))
 
 
 def in_hand(P):
     import people_props as PP
-    M = P.rig.m("finger3-2.L")
-    return PP.bag(P, P.rig.at("finger3-2.L") + Vector((0, -.012, 0)))
+    a, b = P.rig.at("finger3-2.L"), P.rig.at("finger3-3.L")
+    return PP.bag(P, (a + b) / 2 + Vector((0, -.010, .004)))
 
 
 def crate_front(P):
@@ -362,46 +348,30 @@ def props(*fs):
 def pp(name, *a, **k):
     def f(P):
         import people_props as PP
-        return getattr(PP, name)(P, *a, **k)
+        import people_rb as RB
+        return getattr(RB if name == "scarf" else PP, name)(P, *a, **k)
     return f
 
 
-# wear: (garment, options); options: tex = processed texture (make_people_textures.py), paint = colour, tint = what the instance colours
-# ("top", "low", or a function (u, v) -> one of them), alpha = cut out
-JEANS04 = lambda u, v: "low" if v < .595 else "top"      # noqa: E731
-JEANS06 = lambda u, v: "low" if v < .57 else "top"       # noqa: E731
-SUIT01 = lambda u, v: "low" if .355 < u < .72 else "top"      # noqa: E731
-
+# body, head: avatars of people_rb; tone: skin; bare: where the body shows skin; dye: what an instance may colour; cols: top and lower part (linear)
+SHORT = ("hand", "forearm", "arm", "neck")
 PEOPLE = {
-    "person_stand": {"body": [(A_M, 1), um(), ("head-oval", .4), ("nose-scale-horiz-decr", .2)] + bi("cheek-bones-incr", .3) + WARM, "skin": AFRICAN_NRM, "pose": stand, "cols": ((.42, .43, .40), (.10, .13, .20)),
-                     "wear": [("male_casualsuit04", {"tex": "suit04_print", "tint": JEANS04}), ("shoes04",)], "head": [EYE, BROW, LASH]},
-    "person_walk": {"body": [(A_M, .75), (C_M, .25), um(weight="average"), ("head-rectangular", .5), ("nose-hump-incr", .3), ("chin-width-incr", .4)] + WARM, "skin": S_M, "pose": walk, "cols": ((.50, .49, .44), (.16, .14, .11)),
-                    "wear": [("male_casualsuit06", {"tex": "suit06_striped", "tint": JEANS06}), ("shoes01",)], "head": [EYE, BROW, LASH], "props": pp("cap", (.035, .06, .12))},
-    "person_player": {"body": [(A_M, .6), (C_M, .4), um(k=.8), um(muscle="max", k=.2), ("head-oval", .4), ("chin-width-incr", .3)] + WARM, "skin": MID_M, "pose": ready, "cols": ((.16, .30, .38), (.16, .14, .11)), "cycle": [gait(k / 8) for k in range(8)],
-                      "wear": [("male_casualsuit06", {"tex": "suit06", "tint": JEANS06}), ("shoes01",)], "head": [EYE, BROW, LASH], "props": pp("cap", (.40, .36, .27))},
-    "person_woman": {"body": [(A_F, 1), uf(muscle="min", k=.6), uf(muscle="min", weight="max", k=.4), ("head-round", .4)] + WARM, "skin": S_F, "pose": woman, "cols": ((.50, .20, .06), (.10, .10, .10)),
-                     "wear": [("toigo_camisole_dress*", {"tex": "camisole", "tint": "top", "print": "print", "below": True}), ("toigo_flats", {"paint": (.10, .05, .03)})], "head": [EYE, BROWF, LASHF, ("rehmanpolanski_hair_b*", {"alpha": True, "tint": (.30, .28, .28)})]},
-    "person_carry": {"body": [(A_F, .8), (C_F, .2), uf(muscle="min"), ("head-oval", .6), ("mouth-scale-horiz-incr", .3)] + WARM, "skin": MID_F, "pose": carry, "cols": ((.52, .50, .44), (.05, .16, .20)),
-                     "wear": [("joepal_crude*", {"tex": "plain", "tint": "top", "out": .012}), ("toigo_long_full*", {"tex": "plain", "tint": "low", "print": "print", "below": True}), ("toigo_mj_cloth*", {"paint": (.05, .035, .03)})], "head": [EYE, BROWF, LASHF, ("braid01", {"alpha": True, "tint": (.30, .27, .25)})],
-                     "props": props(pp("straw_hat", brim=.095, band=(.35, .05, .03)), on_forearm)},
-    "person_lean": {"body": [(A_M, .85), (C_M, .15), um(muscle="average", weight="min", k=.35), um(k=.65), ("head-triangular", .5)] + WARM, "skin": S_M, "pose": lean, "cols": ((.10, .17, .20), (.17, .15, .11)),
-                    "wear": [("namuhekam*", {"tex": "striped", "tint": "top"}), ("toigo_wool_pants", {"tex": "wool", "tint": "low"}), ("shoes03", {})], "head": [EYE, BROW, LASH], "scale": 1.0},
-    "person_talk": {"body": [(O_M, .8), (A_M, .2), um("old", k=.6), um("old", weight="max", k=.4), ("nose-scale-horiz-incr", .3)] + WARM, "skin": OLD_M, "pose": talk, "cols": ((.50, .49, .44), (.13, .12, .10)),
-                    "wear": [("male_casualsuit01", {"tex": "suit01", "tint": SUIT01}), ("shoes01", {})], "head": [EYE, ("eyebrow009", {"alpha": True, "tint": (.5, .48, .45)}), LASH], "props": pp("straw_hat")},
-    "person_shopper": {"body": [(O_F, .55), (A_F, .45), uf("old", "min", "max", .6), uf("old", "min", k=.4), ("head-round", .5)] + WARM, "skin": MID_F, "pose": shopper, "cols": ((.10, .28, .16), (.1, .1, .1)),
-                       "wear": [("aethelraed_flapper*", {"tex": "plain", "tint": "top", "print": "print", "drop": lambda u, v: u < .24}), ("toigo_flats", {"paint": (.03, .025, .025)})], "head": [EYE, BROWF, LASHF], "props": props(pp("scarf"), in_hand)},
-    "person_porter": {"body": [(A_M, 1), um(muscle="max", k=.7), um(k=.3), ("head-square", .5), ("nose-scale-horiz-incr", .3)] + WARM, "skin": MID_M, "pose": porter, "cols": ((.42, .12, .07), (.12, .13, .11)),
-                      "wear": [("elvs_crude*", {"tex": "plain", "tint": "top", "out": .010}), ("cortu_cargo*", {"tex": "cargo", "tint": "low"}), ("toigo_ankle_boots_mal*", {"paint": (.09, .055, .035)})], "head": [EYE, BROW, LASH], "props": crate_front},
-    "person_sit": {"body": [(O_M, 1), um("old", weight="min", k=.35), um("old", k=.65), ("head-oval", .5), ("chin-prominent-incr", .3)] + WARM, "skin": OLD_M, "pose": sit, "cols": ((.44, .43, .38), (.15, .13, .10)),
-                   "wear": [("male_casualsuit04", {"tex": "suit04_striped", "tint": JEANS04}), ("shoes01", {})], "head": [EYE, ("eyebrow009", {"alpha": True, "tint": (.6, .58, .55)}), LASH, ("grinsegold_beard*", {"alpha": True})], "props": pp("straw_hat", brim=.075, band=(.03, .05, .10))},
-    "person_sit_b": {"body": [(A_F, .8), (O_F, .2), uf(muscle="min", weight="max", k=.35), uf(muscle="min", k=.65), ("head-square", .3)] + WARM, "skin": MID_F, "pose": sit_b, "cols": ((.52, .34, .08), (.16, .08, .06)),
-                     "wear": [("joepal_crude*", {"tex": "plain", "tint": "top", "out": .012}), ("toigo_harem*", {"tex": "harem"}), ("toigo_flats", {"paint": (.10, .05, .03)})], "head": [EYE, BROWF, LASHF], "props": pp("scarf", "plain", {"paint": (.45, .09, .04)})},
-    "person_child": {"body": [("african-male-child", 1), um("child")] + WARM, "skin": S_M, "pose": wave, "cols": ((.50, .36, .06), (.07, .10, .18)),
-                     "wear": [("male_casualsuit06", {"tex": "suit06_striped", "tint": JEANS06, "short": True}), ("shoes04", {})], "head": [EYE, BROW, LASH]},
-    "person_mech": {"body": [(A_M, .7), (C_M, .3), um(weight="max", k=.4), um(k=.6), ("head-square", .4)] + WARM, "skin": AFRICAN_NRM, "pose": mech, "cols": ((.45, .44, .41), (.06, .11, .20)),
-                    "wear": [("male_worksuit01", {"tex": "worksuit", "tint": lambda u, v: "fix" if v > .66 and .32 < u < .72 or v > .8 and u < .32 else "low"}), ("toigo_ankle_boots_mal*", {"paint": (.05, .035, .03)})], "head": [EYE, BROW, LASH], "props": pp("cap", (.06, .11, .20))},
-    "person_marshal": {"body": [(A_M, 1), um(muscle="max", k=.4), um(k=.6), ("head-oval", .3), ("chin-height-incr", .3)] + WARM, "skin": S_M, "pose": marshal, "cols": ((.05, .08, .16), (.05, .06, .09)),
-                       "wear": [("namuhekam*", {"tex": "plain", "tint": "top", "vest": True}), ("toigo_wool_pants", {"tex": "wool", "tint": "low"}), ("shoes04", {})], "head": [EYE, BROW, LASH], "props": pp("headset", mic=False)},
-    "person_sweep": {"body": [(O_F, .7), (A_F, .3), uf("old", "min"), ("head-oval", .4)] + WARM, "skin": OLD_F, "pose": sweep, "cols": ((.40, .10, .10), (.1, .1, .1)),
-                     "wear": [("toigo_halter_dress_mi*", {"tex": "halter", "tint": "top"}), ("toigo_flats", {"paint": (.06, .045, .04)})], "head": [EYE, BROWF, LASHF], "props": props(pp("scarf"), lambda P: pp("broom", P.pose.a * P.pose.k, P.pose.b * P.pose.k)(P))},
+    "person_stand": {"body": "Male_Adult_11", "head": "Male_Adult_12", "pose": stand, "bare": SHORT, "dye": ("top", "low"), "cols": ((.42, .43, .40), (.10, .13, .20))},
+    "person_walk": {"body": "Wood_Male_01", "tone": MID, "pose": walk, "bare": ("hand", "neck"), "dye": ("top", "low"), "cols": ((.50, .49, .44), (.16, .14, .11))},
+    "person_player": {"body": "Male_Adult_01", "head": "Male_Adult_17", "pose": ready, "bare": (*SHORT, "leg"), "cycle": [gait(k / 8) for k in range(8)]},
+    "person_woman": {"body": "Female_Party_02", "tone": MID, "pose": woman, "bare": (*SHORT, "chest", "leg", "knee", "foot"), "dye": ("top",), "cols": ((.50, .20, .06), (.1, .1, .1))},
+    "person_carry": {"body": "Female_Adult_03", "tone": DARK, "pose": carry, "bare": (*SHORT, "chest", "foot"), "dye": ("top",), "cols": ((.52, .50, .44), (.05, .16, .20)),
+                     "props": props(pp("straw_hat", shift=.012, brim=.080, band=(.35, .05, .03)), on_forearm)},
+    "person_lean": {"body": "Male_Adult_09", "head": "Sports_Male_03", "tone": MID, "pose": lean, "bare": SHORT, "dye": ("top",), "cols": ((.10, .22, .26), (.17, .15, .11))},
+    "person_talk": {"body": "Male_Adult_14", "tone": DARK, "pose": talk, "dye": ("top",), "cols": ((.50, .49, .44), (.13, .12, .10)), "props": pp("straw_hat", shift=.012)},
+    "person_shopper": {"body": "Female_Adult_02", "head": "Female_Adult_11", "tone": DARK, "pose": shopper, "bare": ("hand", "neck", "leg", "knee", "foot"), "dye": ("top",), "cols": ((.12, .30, .18), (.1, .1, .1)), "props": in_hand},
+    "person_porter": {"body": "Male_Adult_16", "head": "Male_Adult_04", "pose": porter, "bare": SHORT, "dye": ("top",), "cols": ((.09, .19, .30), (.12, .13, .11)), "props": crate_front},
+    "person_sit": {"body": "Male_Adult_08", "head": "Male_Adult_03", "tone": DARK, "pose": sit, "bare": ("hand", "forearm", "neck"), "dye": ("top",), "cols": ((.44, .43, .38), (.15, .13, .10)),
+                   "props": pp("straw_hat", tex="plain", paint=(.16, .13, .09), band=(.03, .025, .02), brim=.042, crown=.088, shift=.014)},
+    "person_sit_b": {"body": "Female_Adult_17", "tone": DARK, "pose": sit_b, "bare": (*SHORT, "chest", "foot"), "dye": ("top",), "cols": ((.10, .24, .34), (.16, .08, .06)), "props": pp("scarf")},
+    "person_child": {"body": "Male_Child_02", "pose": wave, "bare": (*SHORT, "chest", "leg", "foot")},
+    "person_mech": {"body": "Construction_Male_03", "pose": mech},
+    "person_marshal": {"body": "Construction_Male_08", "head": "Business_Male_05", "tone": DARK, "pose": marshal, "props": pp("headset", mic=False)},
+    "person_sweep": {"body": "Female_Adult_01", "head": "Female_Adult_02", "tone": DEEP, "pose": sweep, "bare": ("hand", "forearm", "neck"), "dye": ("top",), "cols": ((.34, .44, .36), (.1, .1, .1)),
+                     "props": props(pp("scarf"), lambda P: pp("broom", P.pose.a * P.pose.k, P.pose.b * P.pose.k)(P))},
 }

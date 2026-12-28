@@ -19,15 +19,15 @@ for i, n in enumerate(names):
 for i, n in enumerate(names):                                   # a group further away
     stage.put(K[n], (30 + (i % 3) * 1.2, i * 1.3, 0), 160 + i * 40)
 L = len(names) * 1.3
-for i in range(0, len(names), 3):
-    y = min(i + 1, len(names) - 1) * 1.3
-    stage.cam(f"near{i // 3}", (-2.5, y - .5, 1.5), look=(0, y, 1.0), fov=70)
+for i in range(0, len(names), 2):                               # playing distance: 3.5 metres
+    y = min(i + .5, len(names) - 1) * 1.3
+    stage.cam(f"near{i // 2}", (-3.5, y - .7, 1.6), look=(0, y, .92), fov=42)
 for i, n in enumerate(names):
-    top = K[n].get_bounding_box().max.z / 100
-    if n == "person_child":
-        top = 1.32
+    top = 1.32 if n == "person_child" else K[n].get_bounding_box().max.z / 100
     stage.cam("face_" + n[7:], (-1.15, i * 1.3 - .35, top - .12), look=(0, i * 1.3, top - .22), fov=42)
+stage.cam("back", (3.5, L / 4 - .5, 1.6), look=(0, L / 4, .95), fov=70)
+stage.cam("back2", (3.5, L * .75 - .5, 1.6), look=(0, L * .75, .95), fov=70)
 stage.cam("row", (-5.5, L / 2 - 1, 1.7), look=(0, L / 2 - .6, 0.9), fov=95)
 stage.cam("far", (0.8, L / 2, 1.7), look=(30, L / 2, 1.0), fov=40)
 stage.cam("evening", (-5, -1.5, 1.7), look=(0, L / 3, 0.95), fov=65, hour=17.8)
-stage.cam("evening_near", (-2.4, 2.0, 1.5), look=(0, 3.2, 1.05), fov=60, hour=17.6)
+stage.cam("evening_near", (-3.4, 2.0, 1.6), look=(0, 3.2, 1.0), fov=50, hour=17.6)

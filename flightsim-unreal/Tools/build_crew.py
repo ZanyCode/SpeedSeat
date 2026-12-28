@@ -19,6 +19,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import build_people as H              # noqa: E402
 import people_figures as PF           # noqa: E402
 import people_props as PP             # noqa: E402
+import people_rb as RB                # noqa: E402
 import people_skin as SK              # noqa: E402
 from people_mh import frame, rot      # noqa: E402
 
@@ -224,6 +225,22 @@ def pilot(p):
     p.place = {"Pilot": Matrix.Scale(S, 4)}
 
 
+def driver_body(p):
+    """the man without his arms: his shoulders lie where the arms begin (UJeepRig), his back at the backrest"""
+    r, k = p.r, 1 / S
+    feet = {"L": Vector((.335, DY + .125, -.035)) * k, "R": Vector((.335, DY - .125, -.035)) * k}
+    pelvis = Vector((-.235, DY, .150)) * k
+    for _ in range(6):
+        seated(p, pelvis, -13, 8, feet)
+        sh = (r.at("upperarm01.L") + r.at("upperarm01.R")) / 2
+        d = Vector((-.2557, DY, .5997)) * k - sh
+        pelvis += Vector((d.x, 0, d.z))
+    for s, sg in (("L", 1), ("R", -1)):                        # the sleeves lie around the arms that the game moves
+        p.arm(s, (.085, DY + sg * .20, .565), (-.55, .75, -.8), world=True)
+    print("DRIVER pelvis", [round(v * S, 3) for v in pelvis], "shoulder", [round(v * S * 100, 1) for v in r.at("upperarm01.L")], flush=True)
+    p.place = {"Driver": Matrix.Scale(S, 4)}
+
+
 # ---------------------------------------------------------------- what belongs to which mesh (rest pose)
 def arm_at(P, c):
     """0 at the shoulder, 1 at the elbow, 2 at the wrist; None away from the arm"""
@@ -238,12 +255,20 @@ def arm_at(P, c):
     return t if (q - a).length < .10 + (.12 if t > 1.9 else 0) else None
 
 
+def on_arm(av, c, t0):
+    """beyond this part (0..1) of the upper arm of an avatar (rest pose)"""
+    s = "L" if c[1] > 0 else "R"
+    sh, el = np.array(av.J["upperarm01." + s]), np.array(av.J["lowerarm01." + s])
+    return (c - sh) @ (el - sh) / ((el - sh) @ (el - sh)) > t0 and abs(c[1]) > abs(sh[1]) - .03 and (abs(c[1]) > .36 or np.linalg.norm(c - sh - (el - sh) * ((c - sh) @ (el - sh) / ((el - sh) @ (el - sh)))) < .14)
+
+
 RIG = []
+SKIN = (.50, .335, .245)              # like the arms (people_skin.py)
 
 
 def strap(P):
     """belt over the left shoulder, on the shirt"""
-    ob = next(o for o, k, _ in P.obs if k == "cloth")
+    ob = next(o for o, k, _ in P.obs if k == "cloth" or k == "scan" and not o.get("head"))
     tree = BVHTree.FromPolygons([tuple(v.co) for v in ob.data.vertices], [list(p.vertices) for p in ob.data.polygons])
     r, k = P.rig, 1 / S
     sh = r.at("upperarm01.L")
@@ -263,7 +288,7 @@ def strap(P):
     for _ in range(3):                                         # tight, it does not follow every dent
         pts = pts[:1] + [(a + b * 2 + c) / 4 for a, b, c in zip(pts, pts[1:], pts[2:])] + pts[-1:]
         nor = nor[:1] + [(a + b * 2 + c).normalized() for a, b, c in zip(nor, nor[1:], nor[2:])] + nor[-1:]
-    pts = [p + n * .013 for p, n in zip(pts, nor)]
+    pts = [p + n * .019 for p, n in zip(pts, nor)]
     V, T, F = [], [], []
     s = 0
     for i, q in enumerate(pts):
@@ -376,19 +401,16 @@ def tuck(P, wr="R"):
             v.co = c + (v.co - w + d * s) * (1 - .30 * min(1, (.005 - s) / .006))
 
 
-MAN = [(PF.A_M, .72), (PF.C_M, .28), PF.um(muscle="max", k=.3), PF.um(k=.7), ("head-square", .4), ("chin-width-incr", .3)] + PF.WARM
+MAN = [(PF.A_M, .72), (PF.C_M, .28), PF.um(muscle="max", k=.3), PF.um(k=.7), ("head-square", .4), ("chin-width-incr", .3)] + [("mouth-corner-puller", .55)]
 POLO = ("namuhekam*", {"tex": "plain", "tint": "top"})
 CREW = {
-    "driver": {"body": MAN, "skin": PF.MID_M, "pose": driver, "free": True, "cols": ((.40, .33, .20), (.10, .085, .06)), "wear": [POLO, ("cortu_cargo*", {"tex": "cargo", "tint": "low"}), ("shoes01", {})],
-               "head": [PF.EYE, PF.BROW, PF.LASH], "props": lambda P: PP.straw_hat(P, brim=.075, band=(.05, .028, .016)) + strap(P), "lods": (3000, 1000, 250),
-               "part": {"Driver": lambda c, k: (arm_at(RIG[0], c) or 0) < (.22 if k == "cloth" else .1) and (k != "body" or c[2] > RIG[0].joint("upperarm01.L").z - .14)}},
+    "driver": {"body": "Male_Adult_11", "head": "Male_Adult_12", "tone": SKIN, "pose": driver_body, "free": True, "armless": True, "bare": PF.SHORT, "dye": ("top", "low"), "cols": ((.40, .33, .20), (.10, .085, .06)),
+               "props": lambda P: PP.straw_hat(P, brim=.075, band=(.05, .028, .016), shift=.012) + strap(P), "lods": (3600, 1000, 250), "keep": lambda av, c, m: m != "body" or not on_arm(av, c, .57), "part": {"Driver": None}},
     "arms": {"body": MAN, "skin": PF.MID_M, "pose": driver, "free": True, "cols": ((.40, .33, .20), (.10, .085, .06)), "wear": [POLO], "head": [], "props": lambda P: tuck(P) or wristwear(P), "body_tris": 7000, "lods": (1800, 420, 120), "round": lambda ob: ob.get("part") != "UpperArm",
              "density": lambda ob, kind: {"Hand": 2.5, "Forearm": 1.55, "UpperArm": .55, "Watch": 1.9, "Band": 1.9}[ob.get("part")], "detail": SK.arms,
              "part": {"Hand": lambda c, k: k == "body" and c[1] < 0 and (arm_at(RIG[0], c) or 0) > 1.91, "Forearm": lambda c, k: k == "body" and c[1] > 0 and .88 < (arm_at(RIG[0], c) or 0) < 1.99,
                       "UpperArm": lambda c, k: c[1] > 0 and -.02 < (arm_at(RIG[0], c) or -1) < (1.12 if k == "body" else 1.5), "Watch": lambda c, k: False, "Band": lambda c, k: False}},
-    "pilot": {"body": [(PF.C_M, .6), (PF.A_M, .4), PF.um(k=.8), PF.um(weight="max", k=.2), ("head-oval", .4)] + PF.WARM, "skin": "middleage_caucasian_male", "skin_mul": (.80, .68, .60), "pose": pilot, "free": True, "cols": ((.60, .62, .65), (.035, .04, .06)),
-              "wear": [("male_casualsuit01", {"tex": "suit01", "tint": PF.SUIT01}), ("shoes04", {})], "head": [PF.EYE, PF.BROW, PF.LASH], "props": lambda P: PP.cap(P, (.02, .035, .085)) + PP.headset(P), "lods": (2600, 900, 220),
-              "part": {"Pilot": lambda c, k: k != "body" or c[2] > RIG[0].joint("upperarm01.L").z - .14 or (arm_at(RIG[0], c) or 0) > 1.4}},
+    "pilot": {"body": "Business_Male_06", "head": "Business_Male_05", "tone": PF.MID, "pose": pilot, "free": True, "props": lambda P: PP.headset(P), "lods": (3600, 1000, 220), "part": {"Pilot": None}},
 }
 
 
@@ -411,7 +433,8 @@ def main():
         for b in (bpy.data.images, bpy.data.meshes, bpy.data.materials):
             for x in list(b):
                 b.remove(x)
-        P = H.Person(n, dict(CREW[n], Pose=PF.Pose, prefix="SM_Crew_"), look)
+        sys.modules["build_people"] = H
+        P = (RB.Person if isinstance(CREW[n]["body"], str) else H.Person)(n, dict(CREW[n], Pose=PF.Pose, prefix="SM_Crew_"), look)
         if not look:
             H.make(P, 20 + list(CREW).index(n))
             continue

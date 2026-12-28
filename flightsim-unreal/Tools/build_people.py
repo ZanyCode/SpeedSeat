@@ -1,4 +1,5 @@
-"""People of the game: MakeHuman bodies, clothes and hair (CC0, Tools/fetch_people.py), posed once, one texture atlas each, three LODs.
+"""People of the game: Microsoft Rocketbox avatars (MIT, people_rb.py), posed once, one texture atlas each, four LODs. The class Person here builds a
+MakeHuman body with clothes (CC0), now only the driver's arms (build_crew.py). Tools/fetch_people.py downloads both.
 
 Run:  blender -b -P Tools/build_people.py -- [name,name...] [--look]        --look: only a preview picture of the posed figure
 Who they are and how they stand: people_figures.py. Writes Tools/out/people/<name>.fbx (+ _lod1, _lod2), T_<name>_C.png, T_<name>_N.png and
@@ -216,20 +217,11 @@ class Person:
             if opt.get("short"):
                 keep = [k for k, (f, _) in enumerate(F) if R[f][:, 2].mean() > knee]
                 F, reg = [F[k] for k in keep], [reg[k] for k in keep]
-            if opt.get("drop"):
-                isl = islands([q for _, q in F], len(a["T"]))
-                bad = {i for i in set(isl) if opt["drop"](*np.mean([a["T"][q].mean(0) for j, (_, q) in zip(isl, F) if j == i], 0))}
-                keep = [k for k, i in enumerate(isl) if i not in bad]
-                F, reg = [F[k] for k in keep], [reg[k] for k in keep]
             if kind_of(nm, opt, g in spec["head"]) == "hair" and spec.get("props") and nm != "low-poly" and "brow" not in nm and "lash" not in nm and "beard" not in nm:
                 top = self.V[:13380, 2].max()                  # hair under a hat
                 keep = [k for k, (f, _) in enumerate(F) if R[f][:, 2].max() < top - .062]
                 F, reg = [F[k] for k in keep], [reg[k] for k in keep]
             T = a["T"]
-            if opt.get("print"):
-                T, F = self.printed(R, F, T, opt.get("below"))
-                t["diffuse"] = os.path.join(TEX, opt["print"] + "_d.png")
-                t.pop("normalmap", None)
             mul = opt.get("paint") or (tint if isinstance(tint, tuple) else (1, 1, 1))
             kind = kind_of(nm, opt, g in spec["head"])
             want = {"eye": 90, "shoe": 700, "cloth": 0, "hair": 60 if "brow" in nm else 120 if "lash" in nm else 1100}[kind]
@@ -237,11 +229,9 @@ class Person:
             for pn, sel in parts.items():
                 ix = [k for k, (f, _) in enumerate(F) if sel is None or sel(R[f].mean(0), kind)]
                 if ix:
-                    self.obs.append((mesh_object(name + "_" + nm.strip("*") + pn, Q, T, [F[k] for k in ix], material(nm + opt.get("tex", "") + opt.get("print", ""), t, opt.get("alpha", False), rough, preview), mul, [reg[k] for k in ix], cols=cols), kind, want))
+                    self.obs.append((mesh_object(name + "_" + nm.strip("*") + pn, Q, T, [F[k] for k in ix], material(nm + opt.get("tex", "") , t, opt.get("alpha", False), rough, preview), mul, [reg[k] for k in ix], cols=cols), kind, want))
                     self.obs[-1][0]["part"] = pn
                     self.bind[self.obs[-1][0].name] = rest, W
-            if opt.get("vest"):
-                self.vest(name, R, Q, F, cols, preview)
         lo = 0 if spec.get("free") else min(min(v.co.z for v in o.data.vertices) for o, _, _ in self.obs)
         for o, _, _ in self.obs:
             o.data.transform(MH.Matrix.Translation((0, 0, -lo)))
@@ -313,100 +303,13 @@ class Person:
         deep = {i for i in used if hid[i] and all(hid[j] for j in near[i])}
         return [(f, t) for f, t in F if not all(i in deep for i in f)]
 
-    def printed(self, R, F, T, cone):
-        """texture points in true size (0.4 m per tile) for printed cloth: the skirt unrolled as a cone, the top seen from the front and the back"""
-        waist = self.rig.joint("upperleg01.L").z + .10
-        S = []
-        if cone:                                               # how long the cloth is once around, at every height (with the pleats)
-            isl = islands([t for _, t in F], len(T))
-            low = [i for i, (f, _) in zip(isl, F) if R[f][:, 2].mean() < waist - .1]
-            main = max(set(low), key=low.count)
-            S = [(f, t) for i, (f, t) in zip(isl, F) if i == main]
-            zz = np.array([R[i][2] for f, _ in S for i in f])
-            cu, cv = (abs(np.corrcoef(zz, [T[j][q] for _, t in S for j in t])[0, 1]) for q in (0, 1))
-            if cu > cv:                                        # drawn lying on its side
-                T = np.asarray(T)[:, ::-1]
-            U = np.array([T[j][0] for _, t in S for j in t])
-            u0, u1 = U.min(), U.max()
-            zs, ls = [], []
-            for f, t in S:
-                for i, j, p, q in zip(f, f[1:] + f[:1], t, t[1:] + t[:1]):
-                    du = abs(T[p][0] - T[q][0])
-                    if du > 3 * abs(T[p][1] - T[q][1]):
-                        zs.append((R[i][2] + R[j][2]) / 2)
-                        ls.append(np.linalg.norm(R[i] - R[j]) / du * (u1 - u0) / (2 * math.pi))
-            k, r0 = np.polyfit(waist - np.array(zs), ls, 1)
-            sl = math.hypot(1, k)
-        inside = {tuple(f) for f, _ in S}
-        cx = R[:, 0].mean()
-        T2, F2 = [], []
-        for f, t in F:
-            c = R[f].mean(0)
-            q = []
-            if tuple(f) in inside:
-                for i, j in zip(f, t):
-                    rho = (r0 / k + waist - R[i][2]) * sl
-                    w = 2 * math.pi * (T[j][0] - u0) / (u1 - u0) * k / sl
-                    q.append((rho * math.sin(w) / .4, rho * math.cos(w) / .4))
-            else:
-                s = 1 if c[0] > cx else -1
-                for i in f:
-                    q.append(((s * R[i][1] + (0 if s > 0 else .17)) / .4, R[i][2] / .4))
-            F2.append((f, list(range(len(T2), len(T2) + len(q)))))
-            T2 += q
-        return np.array(T2), F2
-
-    def vest(self, name, R, Q, F, cols, preview):
-        """over the shirt: its trunk without the sleeves"""
-        r = self.rig
-        sh = np.array(r.joint("upperarm01.L"))
-        nk = r.joint("neck01").z
-        P = np.concatenate([R, Q], 1).tolist()                 # rest and pose side by side, both are cut along the same line
-        keep = [f for f, _ in F if R[f][:, 2].mean() < nk - .035 or abs(R[f][:, 1].mean()) > .075]
-        for sg in (1, -1):
-            out, cut = [], {}
-            for f in keep:
-                d = [sg * P[i][1] - sh[1] - .004 - .38 * max(0, sh[2] - P[i][2]) for i in f]
-                d = [0 if abs(x) < .004 else x for x in d]     # no slivers
-                if max(d) <= 0:
-                    out.append(f)
-                    continue
-                g = []
-                for i, j, a, b in zip(f, f[1:] + f[:1], d, d[1:] + d[:1]):
-                    if a <= 0:
-                        g.append(i)
-                    if (a <= 0) != (b <= 0):               # both neighbours get the same point, otherwise the edge frays
-                        k = (min(i, j), max(i, j))
-                        if k not in cut:
-                            x = a / (a - b)
-                            P.append([p + (q - p) * x for p, q in zip(P[i], P[j])])
-                            cut[k] = len(P) - 1
-                        g.append(cut[k])
-                if len(g) > 2:
-                    out.append(g)
-            keep = out
-        P = np.array(P)
-        R, Q = P[:, :3], P[:, 3:]
-        z0 = R[:, 2].min()
-        me = bpy.data.meshes.new("t")
-        me.from_pydata([tuple(v) for v in Q], [], keep)
-        V = Q + np.array([tuple(v.normal) for v in me.vertices]) * .015
-        T = np.stack([.5 + R[:, 1] / .7, (R[:, 2] - z0) / .7], 1)
-        t = {"diffuse": os.path.join(TEX, "vest_d.png")}
-        ob = mesh_object(name + "_vest", V, T, [(f, f) for f in keep], material("vest", t, False, .75, preview), cols=cols)
-        q = bmesh.new()                                        # the points of the cut are there twice
-        q.from_mesh(ob.data)
-        bmesh.ops.remove_doubles(q, verts=q.verts[:], dist=1e-5)
-        q.to_mesh(ob.data)
-        q.free()
-        self.obs.append((ob, "cloth", 0))
 
 
-def look(obs, out, cams, res=(700, 1000)):
+def look(obs, out, cams, res=(500, 720)):
     """preview picture"""
     sc = bpy.context.scene
     sc.render.engine = "CYCLES"
-    sc.cycles.samples = 24
+    sc.cycles.samples = 12
     sc.cycles.use_denoising = True
     try:
         pr = bpy.context.preferences.addons["cycles"].preferences
@@ -444,7 +347,7 @@ def look(obs, out, cams, res=(700, 1000)):
 
 # ---------------------------------------------------------------- one texture and four models per person
 
-LODS = (2400, 850, 170)
+LODS = (3600, 1000, 200)
 
 
 def link(ob):
@@ -553,7 +456,11 @@ def atlas(P, lows):
                 q = uv[list(p.loop_indices)]
                 a2 += abs(np.sum(q[:, 0] * np.roll(q[:, 1], -1) - np.roll(q[:, 0], -1) * q[:, 1])) / 2
             c = Vector(np.mean([tuple(p.center) for p in ps], 0))
-            f = {"cloth": 1.0, "shoe": .9, "eye": 1.8, "hair": 1.0, "prop": .8, "body": 1.1}[kind]
+            f = {"cloth": 1.0, "shoe": .9, "eye": 1.8, "hair": 1.0, "prop": .8, "body": 1.1, "scan": 1.0}[kind]
+            if kind == "scan" and ob.get("head"):
+                f = FACE
+            elif kind == "scan" and min((c - h).length for h in hands) < .16:
+                f = 1.4
             if kind == "body" and (c - neck).length < .22 and c.z > neck.z - .05:
                 f = FACE
             elif kind == "body" and min((c - h).length for h in hands) < .16:
@@ -654,7 +561,7 @@ def export(P, pairs, body, info, tail=""):
     for part in P.spec.get("part") or {"": None}:
         place = P.pose.place[part] if part else None
         tris = []
-        for lod, want in enumerate((0,) + tuple(lods)):
+        for lod, want in enumerate((13900,) + tuple(lods)):
             obs = []
             for low, _, kind in pairs:
                 if low.get("part", "") != part or lod >= 2 and low["small"] or lod == 3 and kind == "eye":
@@ -665,6 +572,19 @@ def export(P, pairs, body, info, tail=""):
                     o.data.materials.clear()
                     o.data.materials.append(body)
                 obs.append(o)
+            skin = [o for o in obs if o.name.startswith(name) and "eye" not in o.name and o.data.materials[0].name == "Body" and o.get("head") is not None]
+            if len(skin) > 1:                                  # head and body of an avatar become one piece: no seam in the light, no gap in the reduced models
+                bpy.ops.object.select_all(action="DESELECT")
+                for o in skin:
+                    o.select_set(True)
+                bpy.context.view_layer.objects.active = skin[0]
+                bpy.ops.object.join()
+                q = bmesh.new()
+                q.from_mesh(skin[0].data)
+                bmesh.ops.remove_doubles(q, verts=[v for v in q.verts if v.is_boundary], dist=2e-5)
+                q.to_mesh(skin[0].data)
+                q.free()
+                obs = [o for o in obs if o not in skin[1:]]
             bpy.ops.object.select_all(action="DESELECT")
             for o in obs:
                 o.select_set(True)
@@ -757,7 +677,7 @@ def make(P, seed):
             ob.modifiers.new("u", "SUBSURF").levels = 1
             ob.modifiers["u"].uv_smooth = "PRESERVE_BOUNDARIES"
             apply(ob)
-        if kind in ("cloth", "body", "shoe"):
+        if kind in ("cloth", "body", "shoe"):                 # "scan": a finished model with its own normal map
             hi = link(ob.copy())
             hi.data = ob.data.copy()
             hi.name = ob.name + "_hi"
@@ -805,25 +725,38 @@ def make(P, seed):
     if P.spec.get("detail"):
         P.spec["detail"](sys.modules[__name__], P, pairs, px)
     for k, nm in (("c", "C"), ("n", "N")):
-        im = bpy.data.images.new("save_" + nm, SIZE, SIZE, alpha=True, float_buffer=False)
+        q, n = px[k], SIZE
+        if k == "n" and not P.spec.get("detail"):              # the game shows it with 1024 anyway
+            n = SIZE // 2
+            q = q.reshape(n, 2, n, 2, 4).mean((1, 3))
+        im = bpy.data.images.new("save_" + nm, n, n, alpha=True, float_buffer=False)
         im.colorspace_settings.name = "Non-Color"
         im.alpha_mode = "CHANNEL_PACKED"
-        im.pixels.foreach_set(px[k].ravel())
+        im.pixels.foreach_set(q.astype(np.float32).ravel())
         im.filepath_raw = os.path.join(OUT, f"T_{name}_{nm}.png")
         im.file_format = "PNG"
         im.save()
 
     # ---- the models
     body, hair = bpy.data.materials.get("Body") or bpy.data.materials.new("Body"), bpy.data.materials.get("Cut") or bpy.data.materials.new("Cut")
-    rough = {"body": .58, "cloth": .86, "shoe": .5, "eye": .12, "hair": .62, "prop": .8}
+    rough = {"body": .58, "cloth": .86, "shoe": .5, "eye": .12, "hair": .62, "prop": .8, "scan": .86}
     for low, _, kind in pairs:
         me = low.data
         c = np.empty(len(me.loops) * 4, np.float32)
         me.color_attributes["Col"].data.foreach_get("color", c)
         c = c.reshape(-1, 4)
         c[:, 3] = rough[kind]
+        if kind == "scan":
+            c[c[:, 2] > .5, 3] = rough["body"]
+            eye = np.empty(len(me.polygons), bool)
+            me.attributes["eye"].data.foreach_get("value", eye)
+            for q in me.polygons:
+                if eye[q.index]:
+                    c[list(q.loop_indices), 3] = .22
         me.color_attributes["Col"].data.foreach_set("color", c.ravel())
         alpha = any(m["alpha"] for m in me.materials)
+        if "eye" in me.attributes:
+            me.attributes.remove(me.attributes["eye"])
         me.materials.clear()
         me.materials.append(hair if alpha else body)
         me.uv_layers.remove(me.uv_layers["UVMap"])
@@ -849,11 +782,13 @@ def main():
         for b in (bpy.data.images, bpy.data.meshes, bpy.data.materials):
             for x in list(b):
                 b.remove(x)
+        sys.modules.setdefault("build_people", sys.modules[__name__])
         spec = dict(PF.PEOPLE[n], Pose=PF.Pose)
-        p = Person(n, spec, "--look" in args)
+        import people_rb as RB
+        p = (RB.Person if isinstance(spec["body"], str) else Person)(n, spec, "--look" in args)
         if "--look" in args:
             h = max(max(v.co.z for v in o.data.vertices) for o, _, _ in p.obs)
-            look(p.obs, os.path.join(prev, n), [((4.2, 1.2, 1.4), (0, 0, h * .5), 36), ((-3.0, -3.0, 1.5), (0, 0, h * .5), 36), ((1.0, .35, h - .1), (0.02, 0, h - .15), 32)])
+            look(p.obs, os.path.join(prev, n), [((3.3, 1.0, 1.4), (0, 0, h * .5), 36), ((-2.4, -2.4, 1.5), (0, 0, h * .5), 36), ((1.0, .35, h - .1), (0.02, 0, h - .15), 32)])
         else:
             make(p, list(PF.PEOPLE).index(n))
 

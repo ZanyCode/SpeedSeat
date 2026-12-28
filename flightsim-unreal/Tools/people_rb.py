@@ -1,0 +1,441 @@
+"""People made from the Microsoft Rocketbox avatars (MIT licence, github.com/microsoft/Microsoft-Rocketbox, Tools/fetch_people.py).
+
+A figure = body of one avatar, head of the same or another one, put into the poses of people_figures.py. The avatars' own texture points, colours and
+normal maps are baked into one atlas per figure by build_people.py. Skin tone and the colours of the clothes can be changed.
+"""
+import glob
+import math
+import os
+
+import bpy
+import numpy as np
+from mathutils import Matrix, Vector
+
+import people_mh as MH
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+SRC = os.environ.get("SSF_ROCKETBOX") or os.path.join(os.path.dirname(HERE), "Downloads", "rocketbox")
+WORK = os.path.join(HERE, "out", "people", "rb")
+
+# bone of the poses -> (bone of the avatars, parent); the second kind (None) is made here
+BONES = {"root": ("Pelvis", None), "spine05": (None, "root"), "spine04": ("Spine", "spine05"), "spine03": ("Spine1", "spine04"), "spine02": ("Spine2", "spine03"), "spine01": (None, "spine02"),
+         "neck01": ("Neck", "spine01"), "neck02": (None, "neck01"), "neck03": (None, "neck02"), "head": ("Head", "neck03")}
+for S in "LR":
+    BONES.update({f"clavicle.{S}": (f"{S} Clavicle", "spine01"), f"upperarm01.{S}": (f"{S} UpperArm", f"clavicle.{S}"), f"lowerarm01.{S}": (f"{S} Forearm", f"upperarm01.{S}"),
+                  f"lowerarm02.{S}": (None, f"lowerarm01.{S}"), f"wrist.{S}": (f"{S} Hand", f"lowerarm02.{S}"),
+                  f"upperleg01.{S}": (f"{S} Thigh", "root"), f"lowerleg01.{S}": (f"{S} Calf", f"upperleg01.{S}"), f"foot.{S}": (f"{S} Foot", f"lowerleg01.{S}"), f"toe3-1.{S}": (f"{S} Toe0", f"foot.{S}")})
+    for i in range(5):
+        for j in range(3):
+            BONES[f"finger{i + 1}-{j + 1}.{S}"] = (f"{S} Finger{i}{j or ''}", f"finger{i + 1}-{j}.{S}" if j else f"wrist.{S}")
+NAMES = list(BONES)
+SPLIT = {"spine02": (("spine02", "spine01"), "neck01"), "neck01": (("neck01", "neck02", "neck03"), "head"), "lowerarm01.L": (("lowerarm01.L", "lowerarm02.L"), "wrist.L"), "lowerarm01.R": (("lowerarm01.R", "lowerarm02.R"), "wrist.R")}
+
+
+class Avatar:
+    """points, weights, faces and textures of one avatar; X forward, Y left, Z up, metres"""
+    cache = {}
+
+    def __new__(cls, name):
+        if name not in cls.cache:
+            cls.cache[name] = super().__new__(cls)
+            cls.cache[name].load(name)
+        return cls.cache[name]
+
+    def load(self, name):
+        have = set(bpy.data.objects)
+        bpy.ops.import_scene.fbx(filepath=os.path.join(SRC, name, "Export", name + ".fbx"))
+        new = [o for o in bpy.data.objects if o not in have]
+        arm = next(o for o in new if o.type == "ARMATURE")
+        ob = max((o for o in new if o.type == "MESH"), key=lambda o: len(o.data.vertices))
+        me, pre = ob.data, arm.name.split(".")[0]
+        turn = Matrix(((0, -1, 0, 0), (1, 0, 0, 0), (0, 0, 1, 0), (0, 0, 0, 1)))
+        self.V = np.array([tuple(turn @ ob.matrix_world @ v.co) for v in me.vertices])
+        J = {b.name[len(pre):].strip(): turn @ arm.matrix_world @ b.head_local for b in arm.data.bones}
+        up = {b.name[len(pre):].strip(): b.parent.name[len(pre):].strip() if b.parent else None for b in arm.data.bones}
+        back = {r: n for n, (r, _) in BONES.items() if r}
+        W = np.zeros((len(me.vertices), len(NAMES)))
+        to = {}
+        for g in ob.vertex_groups:
+            b = g.name[len(pre):].strip()
+            while b not in back and b:
+                b = up.get(b)
+            to[g.index] = NAMES.index(back.get(b, "head"))
+        eyes = {g.index for g in ob.vertex_groups if g.name.endswith(("REye", "LEye"))}
+        self.eyes = np.zeros(len(me.vertices), bool)
+        for v in me.vertices:
+            for g in v.groups:
+                W[v.index, to[g.group]] += g.weight
+                if g.group in eyes and g.weight > .6:
+                    self.eyes[v.index] = True
+        W /= np.maximum(W.sum(1, keepdims=True), 1e-9)
+        self.J = {n: Vector(J[r]) for n, (r, _) in BONES.items() if r}
+        self.J["spine05"] = self.J["root"].copy()
+        for n, (parts, end) in SPLIT.items():                 # a twist or a bend spread over more joints than the avatar has
+            a, b = self.J[n], self.J[end]
+            d = np.array(b - a)
+            t = np.clip((self.V - np.array(a)) @ d / (d @ d), 0, 1)
+            w = W[:, NAMES.index(n)].copy()
+            W[:, NAMES.index(n)] = 0
+            q = t * (len(parts) - 1)
+            for k, p in enumerate(parts):
+                self.J[p] = a.lerp(b, k / len(parts))
+                W[:, NAMES.index(p)] += w * np.clip(1 - np.abs(q - k), 0, 1)
+        self.W = W
+        uv = me.uv_layers[0].data
+        self.F, self.T = [], np.array([tuple(q.uv) for q in uv])
+        self.mats = []
+        tx = os.path.join(SRC, name, "Textures")
+        for m in me.materials:
+            n = m.name.split(".")[0]
+            q = {k: os.path.join(tx, f"{n}_{f}.tga") for k, f in (("diffuse", "color"), ("normalmap", "normal")) if os.path.exists(os.path.join(tx, f"{n}_{f}.tga"))}
+            if not q:                                          # helmets and tools lie in one of the other pictures
+                q = {k: next(iter(sorted(glob.glob(os.path.join(tx, f"*{n.split('_')[-1]}*{f}.tga")))), None) for k, f in (("diffuse", "color"), ("normalmap", "normal"))}
+                q = {k: v for k, v in q.items() if v}
+            self.mats.append((n.split("_", 1)[-1], q))
+        for p in me.polygons:
+            self.F.append((list(p.vertices), list(p.loop_indices), p.material_index))
+        for o in new:
+            bpy.data.objects.remove(o, do_unlink=True)
+
+
+class Rig(MH.Rig):
+    def __init__(self, V, J):
+        self.V, self.J, self.names = V, J, NAMES
+        self.d = {"bones": {n: {"parent": p} for n, (_, p) in BONES.items()}}
+        self.turn, self.mats = {}, {}
+        self.move = Vector((0, 0, 0))
+
+    def joint(self, bone, end="head"):
+        if end == "head":
+            return self.J[bone].copy()
+        n = next((c for c, (_, p) in BONES.items() if p == bone), None)
+        if n:
+            return self.J[n].copy()
+        p = BONES[bone][1]                                     # last joint of a finger
+        return self.J[bone] + (self.J[bone] - self.J[p]) * .9
+
+    def set(self, bone, r):
+        if bone in BONES:
+            super().set(bone, r)
+
+
+def pixels(path):
+    im = bpy.data.images.load(path, check_existing=True)
+    im.colorspace_settings.name = "Non-Color"
+    q = np.empty(len(im.pixels), np.float32)
+    im.pixels.foreach_get(q)
+    w, h = im.size
+    bpy.data.images.remove(im)
+    return q.reshape(h, w, 4)
+
+
+def save(px, path):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    im = bpy.data.images.new("t", px.shape[1], px.shape[0], alpha=True)
+    im.colorspace_settings.name = "Non-Color"
+    im.alpha_mode = "CHANNEL_PACKED"
+    im.pixels.foreach_set(px.astype(np.float32).ravel())
+    im.filepath_raw, im.file_format = path, "PNG"
+    im.save()
+    bpy.data.images.remove(im)
+    return path
+
+
+def raster(tris, size, grow=2):
+    """picture of these triangles (texture points 0..1), a little larger"""
+    m = np.zeros((size, size), bool)
+    for t in tris:
+        t = (np.asarray(t) % 1.0 if np.min(t) < 0 or np.max(t) > 1 else np.asarray(t)) * size
+        x0, y0 = np.maximum(np.floor(t.min(0)).astype(int), 0)
+        x1, y1 = np.minimum(np.ceil(t.max(0)).astype(int), size - 1)
+        if x1 < x0 or y1 < y0:
+            continue
+        X, Y = np.meshgrid(np.arange(x0, x1 + 1) + .5, np.arange(y0, y1 + 1) + .5)
+        s = []
+        for a, b in ((0, 1), (1, 2), (2, 0)):
+            s.append((t[b, 0] - t[a, 0]) * (Y - t[a, 1]) - (t[b, 1] - t[a, 1]) * (X - t[a, 0]))
+        s = np.array(s)
+        m[y0:y1 + 1, x0:x1 + 1] |= np.all(s >= -.5, 0) | np.all(s <= .5, 0)
+    for _ in range(grow):
+        q = m.copy()
+        q[1:] |= m[:-1]; q[:-1] |= m[1:]; q[:, 1:] |= m[:, :-1]; q[:, :-1] |= m[:, 1:]      # noqa: E702
+        m = q
+    return m
+
+
+def lin(c):
+    c = np.asarray(c, float)
+    return np.where(c <= .04045, c / 12.92, ((c + .055) / 1.055) ** 2.4)
+
+
+def srgb(c):
+    c = np.clip(np.asarray(c, float), 0, None)
+    return np.where(c <= .0031308, c * 12.92, 1.055 * c ** (1 / 2.4) - .055)
+
+
+def big(m, size):
+    return np.repeat(np.repeat(m, size // m.shape[0], 0), size // m.shape[1], 1)
+
+
+LIMBS = {"hand": ("wrist", "finger"), "forearm": ("lowerarm",), "arm": ("upperarm",), "neck": ("neck", "head"), "chest": ("spine", "clavicle"), "leg": ("lowerleg",), "knee": ("upperleg",), "foot": ("foot", "toe")}
+
+
+class Person:
+    """the same interface as build_people.Person"""
+
+    def __init__(self, name, spec, preview=False):
+        import build_people as BP
+        self.name, self.spec = name, spec
+        part = list(spec.get("part") or {"": None})[0]
+        A = Avatar(spec["body"])
+        H = Avatar(spec.get("head") or spec["body"])
+        k = spec.get("size", 1.0)
+        off = np.array(A.J["neck01"] - H.J["neck01"])
+        # ---- body and head: points, weights, faces per material
+        sets = []                                              # (avatar, kind, faces, texture)
+        for av, want in ((A, ("body", "tools", "vest")), (H, ("head", "opacity", "helmet"))):
+            for i, (m, tex) in enumerate(av.mats):
+                if m not in want and not (av is A and m not in ("head", "opacity", "helmet")) or m in spec.get("without", ()):
+                    continue
+                F = [(f, t) for f, t, j in av.F if j == i]
+                if m == "opacity" and spec.get("cut"):         # hair under a hat
+                    F = [q for q in F if not spec["cut"](av.V[q[0]].mean(0) - np.array(av.J["head"]))]
+                if spec.get("keep"):                          # what another mesh shows (the driver's arms)
+                    F = [q for q in F if spec["keep"](av, av.V[q[0]].mean(0), m)]
+                if F:
+                    sets.append((av, m, F, tex))
+        if A is not H and "opacity" in [m for m, _ in A.mats] and spec.get("body_opacity"):
+            i = [m for m, _ in A.mats].index("opacity")
+            F = [(f, t) for f, t, j in A.F if j == i and A.V[f].mean(0)[2] < A.J["neck01"].z]
+            if F:
+                sets.append((A, "opacity", F, A.mats[i][1]))
+        X = {id(A): A.V * k, id(H): (H.V + off) * k if H is not A else A.V * k}
+        J = {n: v * k for n, v in A.J.items()}
+        self.V = np.concatenate([X[id(A)][sorted({i for av, m, F, _ in sets if av is A for f, _ in F for i in f})], X[id(H)][sorted({i for av, m, F, _ in sets if av is H for f, _ in F for i in f})]])
+        self.rig = Rig(self.V, J)
+        self.pose = spec["Pose"](self.rig)
+        spec["pose"](self.pose)
+        self.M = self.rig.matrices()
+        self.obs, self.bind = [], {}
+        cols = spec.get("cols") or ((.5,) * 3,) * 2
+        self.cols = [list(c) for c in cols]
+        ref = self.face_colour(H)
+        tone = spec.get("tone")
+        for av, m, F, tex in sets:
+            R, W = X[id(av)], av.W
+            T = av.T
+            lead = W.argmax(1)
+            bone = [NAMES[np.bincount(lead[f]).argmax()] for f, _ in F]
+            tex = dict(tex)
+            px = pixels(tex["diffuse"])
+            size = px.shape[0]
+            own = self.face_colour(av)
+            at = lambda t: px[np.clip((T[t].mean(0)[1] % 1 * size).astype(int), 0, size - 1), np.clip((T[t].mean(0)[0] % 1 * size).astype(int), 0, size - 1), :3]      # noqa: E731,B023
+            region = [0] * len(F)
+            if m == "body" and not (A is H and "chest" in spec.get("bare", ())):      # arms and hands are often lighter in the picture than the face
+                c = np.array([at(t) for (f, t), b in zip(F, bone) if b.startswith(("wrist", "lowerarm") if "forearm" in spec.get("bare", ()) else ("wrist",))])
+                c = c[self.like(c, own) > .5] if len(c) else c
+                if len(c) > 30:
+                    own = np.median(c, 0).astype(float)
+                    print("STEP arms", name, np.round(own * 255), flush=True)
+            if m in ("body", "head"):
+                bare = spec.get("bare", ("hand", "neck")) if m == "body" else ("neck", "chest")
+                ok = tuple(q for b in bare for q in LIMBS[b])
+                for i, ((f, t), b) in enumerate(zip(F, bone)):
+                    c = np.array([at(t)] + [px[int(np.clip(y % 1 * size, 0, size - 1)), int(np.clip(x % 1 * size, 0, size - 1)), :3] for x, y in (T[t] * .7 + T[t].mean(0) * .3)])
+                    if b.startswith(ok) and not av.eyes[f].all() and self.like(c, own).mean() > .5:
+                        region[i] = 3
+                if m == "body" and spec.get("armless"):        # the arms are other meshes
+                    q = [i for i, (r, b) in enumerate(zip(region, bone)) if r != 3 or not b.startswith(("upperarm", "lowerarm", "wrist", "finger"))]
+                    F, bone, region = [F[i] for i in q], [bone[i] for i in q], [region[i] for i in q]
+                if m == "body":
+                    self.garments(F, T, bone, region, spec, at, [R[f][:, 2].min() - J['upperleg01.L'].z for f, _ in F])
+            if m in ("body", "head"):
+                S = [T[t][[0, j, j + 1]] for (f, t), r in zip(F, region) if r == 3 for j in range(1, len(t) - 1)]
+                w = self.like(px[..., :3], own) * big(raster(S, 512, 3), size)
+                if m == "body" or tone is not None:
+                    goal = np.array(ref if tone is None else tone)
+                    x = px[..., :3] * (goal / own)
+                    lift = (px[..., :3].max(-1, keepdims=True) - own.max()) * .10       # highlights stay a little lighter on dark skin
+                    px[..., :3] = px[..., :3] * (1 - w[..., None]) + np.clip(x + lift, 0, 1) * w[..., None]
+                for r in (1, 2):                               # clothes: grey, mean 0.5, the colour comes from the instance
+                    S = [T[t][[0, j, j + 1]] for (f, t), q in zip(F, region) if q == r for j in range(1, len(t) - 1)]
+                    if not S:
+                        continue
+                    mk = big(raster(S, 512, 1), size) & (w < .5)
+                    c = lin(px[mk][:, :3])
+                    mean = c.mean(0)
+                    if not spec.get("cols"):
+                        self.cols[r - 1] = [float(v) for v in mean]
+                    y = c / mean * .5 if spec.get("keep_hue") else (c @ np.array([.3, .6, .1]) / (mean @ np.array([.3, .6, .1])) * .5)[:, None].repeat(3, 1)
+                    px[mk, :3] = srgb(np.clip(y, 0, 1))
+            if m == "head" and tone is not None:               # brown eyes
+                S = [T[t][[0, j, j + 1]] for f, t in F if av.eyes[f].all() for j in range(1, len(t) - 1)]
+                y = px[..., :3] @ np.array([.3, .6, .1])
+                c = px[..., :3]
+                w = big(raster(S, 512, 1), size) * np.clip((.64 - y) / .12, 0, 1)
+                px[..., :3] = c * (1 - w[..., None]) + (y * .75)[..., None] * np.array([1.05, .68, .42]) * w[..., None]
+            if m == "opacity" and spec.get("hair"):
+                px[..., :3] = np.clip(px[..., :3] * np.array(spec["hair"]), 0, 1)
+            tex["diffuse"] = save(px, os.path.join(WORK, f"{name}_{m}{'' if av is H else 'B'}.png"))
+            if m == "head" and H is not A:                     # the neck goes on under the collar
+                F, T, R, W, region = self.skirt(F, T, R, W, region)
+            P = self.rig.skin(R, W, self.M)
+            cut = m == "opacity"
+            ob = BP.mesh_object(f"{name}_{m}{'' if av is H else 'B'}", P, T, F, BP.material(f"rb_{name}_{m}{av is H}", tex, cut, .6 if cut or m == "head" else .85, preview), region=region, cols=self.cols)
+            ob["part"] = part
+            ob["head"] = m in ("head", "opacity", "helmet")
+            kind = "hair" if cut else "scan"
+            e = [bool(av.eyes[[i for i in f if i < len(av.eyes)]].all()) for f, _ in F]
+            a = ob.data.attributes.new("eye", "BOOLEAN", "FACE")
+            a.data.foreach_set("value", e)
+            self.obs.append((ob, kind, None))
+            used = sorted({i for f, _ in F for i in f})
+            self.bind[ob.name] = R[used], W[used]
+        lo = 0 if spec.get("free") else min(min(v.co.z for v in o.data.vertices) for o, _, _ in self.obs)
+        for o, _, _ in self.obs:
+            o.data.transform(Matrix.Translation((0, 0, -lo)))
+        self.rig.move.z -= lo
+        self.rig.mats = {}
+        self.M = self.rig.matrices()
+        spec["cols"] = self.cols
+        if spec.get("props"):
+            for i, (V, T, F, tx, opt) in enumerate(spec["props"](self)):
+                t = {"diffuse": os.path.join(BP.TEX, tx + "_d.png")}
+                if os.path.exists(os.path.join(BP.TEX, tx + "_n.png")):
+                    t["normalmap"] = os.path.join(BP.TEX, tx + "_n.png")
+                c = opt.get("paint")
+                ob = BP.mesh_object(f"{name}_prop{i}", V, T, F, BP.material(f"prop_{tx}_{opt.get('rough', .8)}", t, False, opt.get("rough", .8), preview), tuple(2 * v for v in c) if c else (1, 1, 1), cols=self.cols)
+                ob["part"] = part
+                self.obs.append((ob, "prop", 900))
+
+    def face_colour(self, av):
+        """what the cheeks look like (0..1 as in the picture)"""
+        if hasattr(av, "skin"):
+            return av.skin
+        i = [m for m, _ in av.mats].index("head")
+        px = pixels(av.mats[i][1]["diffuse"])
+        n = px.shape[0]
+        c, h = [], av.J["head"]
+        for f, t, j in av.F:
+            q = av.V[f].mean(0)
+            if j == i and .044 < q[2] - h.z < .074 and q[0] - h.x > .05 and .024 < abs(q[1]) < .056 and not av.eyes[f].any():
+                x, y = av.T[t].mean(0) * n
+                p = av.V[f]                                    # large faces count more than the folds around the eye
+                c += [px[int(y) % n, int(x) % n, :3]] * max(1, round(np.linalg.norm(np.cross(p[1] - p[0], p[2] - p[0])) * 1e6))
+        av.skin = np.median(np.array(c), 0).astype(float)
+        print("STEP skin", self.name, np.round(av.skin * 255), len(c), flush=True)
+        return av.skin
+
+    @staticmethod
+    def like(c, ref):
+        """0..1: this colour is skin of that person"""
+        s = np.maximum(c.sum(-1), 1e-3)
+        r = ref / ref.sum()
+        d = np.linalg.norm(c / s[..., None] - r, axis=-1)
+        y = s / ref.sum()
+        f = lambda a, b, x: (lambda t: t * t * (3 - 2 * t))(np.clip((x - a) / (b - a), 0, 1))      # noqa: E731
+        return (1 - f(.06, .105, d)) * f(.22, .5, y)
+
+    def garments(self, F, T, bone, region, spec, at, high):
+        """1 top, 2 lower part, by island of the texture; only what may be coloured"""
+        import build_people as BP
+        tp = {}
+        ids = [[tp.setdefault((round(float(T[j][0]), 4), round(float(T[j][1]), 4)), len(tp)) for j in t] for _, t in F]
+        isl = BP.islands(ids, len(tp))
+        votes = {}
+        for i, b, r in zip(isl, bone, region):
+            if r != 3:
+                votes.setdefault(i, []).append("foot" if b.startswith(("foot", "toe")) else "low" if b.startswith(("upperleg", "lowerleg", "root")) else "hand" if b.startswith(("wrist", "finger")) else "top")
+        most = {i: max(set(v), key=v.count) for i, v in votes.items()}
+        if "top" in spec.get("dye", ()):                       # hems, belts and frills of the same cloth
+            col, low = {}, {}
+            for i, (_, t), r, z in zip(isl, F, region, high):
+                low[i] = min(low.get(i, 9), z)
+                if r != 3:
+                    col.setdefault(i, []).append(at(t))
+            size = {i: len(v) for i, v in col.items()}
+            main = [i for i in most if most[i] == "top"]
+            if main:
+                m = np.median(col[max(main, key=size.get)], 0)
+                for i, v in most.items():
+                    if v in ("low", "hand") and low[i] > -.24 and np.abs(np.median(col[i], 0) - m).max() < .09:
+                        votes[i] = ["top"]
+        for k, i in enumerate(isl):
+            if region[k] != 3:
+                v = max(set(votes[i]), key=votes[i].count)
+                region[k] = {"top": 1, "low": 2}.get(v, 0) if v in spec.get("dye", ()) else 0
+
+    @staticmethod
+    def skirt(F, T, R, W, region):
+        edge = {}
+        for f, t in F:
+            for a, b, p, q in zip(f, f[1:] + f[:1], t, t[1:] + t[:1]):
+                edge[(a, b)] = (p, q)
+        rim = [(a, b, *q) for (a, b), q in edge.items() if (b, a) not in edge]
+        z = np.percentile([R[a][2] for a, *_ in rim], 50) if rim else 0
+        rim = [e for e in rim if R[e[0]][2] < z + .06 and R[e[0]][2] < R[:, 2].max() - .2]
+        c = np.mean([R[e[0]] for e in rim], 0)
+        R, W, T, F, region = R.tolist(), W.tolist(), T.tolist(), list(F), list(region)
+        new = {}
+        for a, b, p, q in rim:
+            for i, t in ((a, p), (b, q)):
+                if i not in new:
+                    v = np.array(R[i])
+                    v = v + np.array([(c[0] - v[0]) * -.05, (v[1] - c[1]) * .15, -.05])
+                    new[i] = len(R)
+                    R.append(v.tolist())
+                    W.append(W[i])
+            F.append(([b, a, new[a], new[b]], [q, p, p, q]))
+            region.append(3)
+        return F, np.array(T), np.array(R), np.array(W), region
+
+
+def scarf(P, tex="madras", opt=None):
+    """cloth tied around the head over the hair, knot at the back"""
+    import people_props as PP
+    from mathutils import noise
+    M, top, x0, x1, hy = PP.head_frame(P)
+    cen = Vector(((x0 + x1) / 2, 0, top - .105))
+    a, b = Vector((x1, 0, top - .060)), Vector((x0, 0, top - .155))        # forehead, nape
+    nn = (a - b).cross(Vector((0, 1, 0))).normalized()
+    nn = nn if nn.z > 0 else -nn
+    t1 = (a - b).normalized()
+    t2 = nn.cross(t1)
+    n, m = 48, 14
+    c0 = (a + b) / 2
+    o0 = Vector((cen.x, 0, c0.z + (cen.x - c0.x) * (a.z - b.z) / (a.x - b.x)))        # below the middle of the skull, on the plane
+    R = np.zeros((m + 1, n))
+    D = [[None] * n for _ in range(m + 1)]
+    for i in range(m + 1):
+        for k in range(n):
+            w, h = 2 * math.pi * k / n, math.pi / 2 * i / m
+            d = (t1 * math.cos(w) + t2 * math.sin(w)) * math.cos(h) + nn * math.sin(h)
+            D[i][k] = d
+            # distance of the hair from o0 in this direction
+            e = P.V[P.V[:, 2] > top - .22] - np.array(o0)
+            r = np.linalg.norm(e, axis=1)
+            q = np.where(e @ np.array(d) > .975 * r, r, 0)
+            R[i, k] = q.max() if len(q) else 0
+    for _ in range(3):
+        R = (R + np.roll(R, 1, 1) + np.roll(R, -1, 1) + np.vstack([R[:1], R[:-1]]) + np.vstack([R[1:], R[-1:]])) / 5
+    knot = b + Vector((-.014, 0, .012))
+    V, T, F = [], [], []
+    for i in range(m + 1):
+        for k in range(n + 1):
+            d = D[i][k % n]
+            v = o0 + d * (R[i, k % n] + .004)
+            to = v - knot
+            v += d * (.0045 * math.sin(math.atan2(to.y, to.z + .001) * 13 + 3 * noise.noise(v * 20)) * min(1, to.length / .06) * math.exp(-to.length / .14) + .003 * noise.noise(v * 28))
+            V.append(v)
+            T.append((.5 + d.y * .42, .5 + d.x * .42))
+    for i in range(m):
+        for k in range(n):
+            q = [i * (n + 1) + k, i * (n + 1) + k + 1, (i + 1) * (n + 1) + k + 1, (i + 1) * (n + 1) + k]
+            F.append((q, q))
+    parts = [(V, T, F), PP.tube([V[k] - nn * .001 for k in range(n + 1)], .004, 6, .1, 1.6)]
+    ball = PP.lathe([(.001, .001, -.020), (.017, .022, -.012), (.022, .028, 0), (.017, .022, .012), (.001, .001, .020)], 10, .3, 3)
+    parts.append(PP.moved(ball, Matrix.Translation(knot + Vector((-.012, 0, 0)))))
+    for s in (-1, 1):
+        parts.append(PP.tube([knot, knot + Vector((-.026, .018 * s, -.03)), knot + Vector((-.030, .030 * s, -.075)), knot + Vector((-.024, .036 * s, -.115))], [.010, .015, .020, .012], 8, .2, 2.0, .25))
+    return [(*PP.moved(PP.join(*parts), M), tex, dict(opt or {}))]

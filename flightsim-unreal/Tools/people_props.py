@@ -1,4 +1,4 @@
-"""What the people wear and carry that is not in the MakeHuman packs: straw hats, head scarves, vest, basket, bag, crate, broom, headset.
+"""What the people wear and carry that is not part of the avatars: straw hats, caps, basket, bag, crate, broom, headset.
 
 Every function gets the Person (posed body, rest body) and returns pieces: (points, texture points, faces [(points, texture points)], texture,
 options). Points in metres, the same frame as the person.
@@ -102,7 +102,7 @@ def head_frame(P):
     return M, top, ring[:, 0].min(), ring[:, 0].max(), np.abs(ring[:, 1]).max()
 
 
-def straw_hat(P, brim=.085, tip=7.0, band=(.04, .025, .02), tex="straw", shift=0.0, crown=.10):
+def straw_hat(P, brim=.085, tip=7.0, band=(.04, .025, .02), tex="straw", shift=0.0, crown=.10, paint=None):
     M, top, x0, x1, hy = head_frame(P)
     cx, rx, ry = (x0 + x1) / 2, (x1 - x0) / 2 + .007, hy + .008
     base = Matrix.Translation((cx, 0, top - .062 + shift)) @ Matrix.Rotation(math.radians(tip), 4, "Y")
@@ -122,7 +122,7 @@ def straw_hat(P, brim=.085, tip=7.0, band=(.04, .025, .02), tex="straw", shift=0
     under = lathe([(rx - .002, ry - .002, .010), (rx + b * .33, ry + b * .33, -.007), (rx + b * .66, ry + b * .66, -.014), (rx + b, ry + b, -.0235), (rx + b, ry + b, -.020)], 36, 2.0, 7.0, warp=lambda p, i, w: warp(p, 0, w), full=True)
     ribbon = lathe([(rx + .0035, ry + .0035, .007), (rx + .0025, ry + .0025, .033)], 36, 6.0, 6.0, full=True)
     K = M @ base
-    return [(*moved(join(outer, under), K), tex, {}), (*moved(ribbon, K), "plain", {"paint": band})]
+    return [(*moved(join(outer, under), K), tex, {"paint": paint} if paint else {}), (*moved(ribbon, K), "plain", {"paint": band})]
 
 
 def cap(P, col=(.03, .05, .10)):
@@ -154,63 +154,6 @@ def cap(P, col=(.03, .05, .10)):
         f = [m * (n + 1) + k, o + m * (n + 1) + k, o + m * (n + 1) + k + 1, m * (n + 1) + k + 1]
         F.append((f, f))
     return [(*moved(join(crown, (V, T, F)), K), "plain", {"paint": col})]
-
-
-def scarf(P, tex="madras", opt=None):
-    """cloth tied around the head, knot at the back"""
-    M, top, x0, x1, hy = head_frame(P)
-    d = MH.data()
-    B = P.V
-    front, back = Vector((x1, 0, top - .058)), Vector((x0, 0, top - .150))
-    n = (front - back).cross(Vector((0, 1, 0))).normalized()
-    if n.z < 0:
-        n = -n
-    knot = Vector((x0 - .012, 0, top - .135))
-    import bmesh
-    bm, ids = bmesh.new(), {}
-    for g, f, t in d["FT"]:
-        c = B[f].mean(0)
-        if g != "body" or c[2] < top - .22 or abs(c[1]) > hy + .006:
-            continue
-        for i in f:
-            if i not in ids:
-                ids[i] = bm.verts.new(B[i])
-        bm.faces.new([ids[i] for i in f])
-    bmesh.ops.bisect_plane(bm, geom=list(bm.verts) + list(bm.edges) + list(bm.faces), plane_co=back, plane_no=n, clear_inner=True)
-    bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context="VERTS")
-    bmesh.ops.subdivide_edges(bm, edges=list(bm.edges), cuts=1, use_grid_fill=True, smooth=.5)
-    bm.verts.index_update()
-    V, F, T = [v.co.copy() for v in bm.verts], [([v.index for v in f.verts],) * 2 for f in bm.faces], []
-    edge = [v.index for v in bm.verts if any(len(e.link_faces) == 1 for e in v.link_edges)]
-    bm.free()
-    cen = Vector(((x0 + x1) / 2, 0, top - .10))
-    q = []
-    for v in V:
-        e = (v - cen).normalized()
-        h = max(0.0, (v - back).dot(n))
-        to = (v - knot)
-        ang = math.atan2(to.y, to.z + .001)
-        o = .010 + .006 * min(1, h / .05) + .0045 * math.sin(ang * 13 + 3 * noise.noise(v * 20)) * min(1, to.length / .06) * math.exp(-to.length / .16) + .003 * noise.noise(v * 30)
-        q.append(v + e * o)
-        T.append((.5 + math.atan2(e.y, e.x + .3) * .16 * 2.2, .5 + e.z * .22 * 2.2))
-    parts = [(q, T, F)]
-    k = 40
-    ring = {}
-    for i in edge:                                             # the hem, once around (without the ears' and other small holes)
-        v = q[i]
-        if abs((v - back).dot(n)) < .025:
-            w = int((math.atan2(v.y, v.x - cen.x) + math.pi) / TAU * k) % k
-            if w not in ring or (v - cen).length > (ring[w] - cen).length:
-                ring[w] = v
-    line = [ring[w] for w in sorted(ring)]
-    line = [sum((line[(i + j) % len(line)] for j in (-1, 0, 1)), Vector()) / 3 for i in range(len(line))]
-    line.append(line[0])
-    parts.append(tube(line, .0065, 6, .1, 1.6))
-    ball = lathe([(.001, .001, -.020), (.017, .022, -.012), (.022, .028, 0), (.017, .022, .012), (.001, .001, .020)], 10, .3, 3)
-    parts.append(moved(ball, Matrix.Translation(knot + Vector((-.008, 0, 0)))))
-    for s in (-1, 1):
-        parts.append(tube([knot, knot + Vector((-.02, .018 * s, -.03)), knot + Vector((-.022, .030 * s, -.075)), knot + Vector((-.012, .036 * s, -.115))], [.010, .015, .020, .012], 8, .2, 2.0, .25))
-    return [(*moved(join(*parts), M), tex, dict(opt or {}))]
 
 
 def basket(P, at, r=.17, h=.17, fill=((.55, .24, .02), (.42, .05, .02), (.25, .33, .04)), handle=True, M=None):
@@ -285,11 +228,14 @@ def headset(P, col=(.02, .02, .022), mic=True):
     e = ear[(ear[:, 2] > top - .16) & (ear[:, 2] < top - .09)]
     cx = float(e[np.abs(e[:, 1]) > hy - .002][:, 0].mean()) if len(e) else (x0 + x1) / 2 - .01
     cz = top - .125
+    if hasattr(P.rig, "J"):                                    # ears of the avatars
+        q = e[np.abs(e[:, 1]) > np.abs(e[:, 1]).max() - .006]
+        cx, cz, hy = float(q[:, 0].mean()) - .004, float(q[:, 2].mean()) - .006, float(np.abs(e[:, 1]).max()) - .012
     ps = []
     for s in (-1, 1):
         cup = lathe([(.001, .001, .034), (.020, .024, .034), (.030, .037, .028), (.033, .041, .012), (.034, .043, .004), (.029, .037, -.004), (.001, .001, -.004)], 16, 1, 5)
         ps.append(moved(cup, Matrix.Translation((cx, s * (hy + .004), cz)) @ Matrix.Rotation(math.radians(-90 * s), 4, "X")))
-    ps.append(tube([(cx, (hy + .030) * math.cos(a), cz + .02 + (top + .012 - cz - .02) * math.sin(a)) for a in np.linspace(0, math.pi, 17)], .012, 8, .5, 4, .35))
+    ps.append(tube([(cx, (hy + .030) * math.cos(a), cz + .02 + (top + (.004 if hasattr(P.rig, 'J') else .012) - cz - .02) * math.sin(a)) for a in np.linspace(0, math.pi, 17)], .012, 8, .5, 4, .35))
     if mic:
         y = hy + .034
         ps.append(tube([(cx, y, cz - .02), (cx + .05, y - .004, cz - .045), (x1 - .01, y - .03, cz - .058), (x1 + .018, .030, cz - .052)], .003, 6, .1, 2))

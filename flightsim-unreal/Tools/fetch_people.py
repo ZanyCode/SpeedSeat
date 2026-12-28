@@ -1,4 +1,5 @@
-"""Downloads what the people are made of (MakeHuman, everything used is CC0) to Downloads/makehuman, about 1 GB, as data only:
+"""Downloads what the people are made of, as data only: villagers and airfield staff are Microsoft Rocketbox avatars (MIT) in Downloads/rocketbox
+(about 2 GB), the crew is MakeHuman (everything used is CC0) in Downloads/makehuman (about 1 GB):
 
     python -I Tools/fetch_people.py
 
@@ -20,6 +21,22 @@ PACK = "https://files.makehumancommunity.org/asset_packs/{0}/{0}_cc0.zip"
 PACKS = "makehuman_system_assets system_clothes_materials01 system_hair_materials01 bodyparts05 dress01 hair01 pants01 shirts01 shoes01 skins01 skins02 skirts01".split()
 BASE = {"makehuman/data/3dobjs/base.obj": "base.obj", "makehuman/data/rigs/default.mhskel": "default.mhskel", "makehuman/data/rigs/default_weights.mhw": "default_weights.mhw", "LICENSE.md": "LICENSE.md"}
 
+ROCKETBOX = "https://raw.githubusercontent.com/microsoft/Microsoft-Rocketbox/0943055db6ec570bcef9f2c8b41c9e5467c808f9/"
+AVATARS = {"Adults": """Male_Adult_01 Male_Adult_03 Male_Adult_04 Male_Adult_08 Male_Adult_09 Male_Adult_11 Male_Adult_12 Male_Adult_14 Male_Adult_16 Male_Adult_17
+Female_Adult_01 Female_Adult_02 Female_Adult_03 Female_Adult_11 Female_Adult_17 Female_Party_02""", "Children": "Male_Child_02",
+           "Professions": "Wood_Male_01 Construction_Male_03 Construction_Male_08 Business_Male_05 Business_Male_06 Sports_Male_03 Pilot_Male_03"}
+
+
+def rocketbox():
+    dest = os.path.join(os.path.dirname(DEST), "rocketbox")
+    get(ROCKETBOX + "LICENSE.md", os.path.join(dest, "LICENSE.md"))
+    tree = json.load(urllib.request.urlopen("https://api.github.com/repos/microsoft/Microsoft-Rocketbox/git/trees/" + ROCKETBOX.split("/")[-2] + "?recursive=1"))["tree"]
+    want = {n for v in AVATARS.values() for n in v.split()}
+    for t in tree:
+        p = t["path"].split("/")
+        if len(p) > 5 and p[:2] == ["Assets", "Avatars"] and p[3] in want and p[-1].endswith((".fbx", ".tga")) and not p[-1].endswith("_facial.fbx"):
+            get(ROCKETBOX + t["path"], os.path.join(dest, *p[3:]))
+
 
 def get(url, path):
     if os.path.exists(path):
@@ -31,6 +48,7 @@ def get(url, path):
 
 
 def main():
+    rocketbox()
     for a, b in BASE.items():
         get(RAW + a, os.path.join(DEST, b))
     root = "makehuman/data/targets/"

@@ -17,7 +17,7 @@ EAL, MEL, MP = B.EAL, B.MEL, unreal.MaterialProperty
 SRC = os.path.join(B.TOOLS_OUT, "people")
 HOME = "/Game/Flight/People"
 DEST = "/Game/Flight/Kit/Meshes"
-DIST = (9.0, 26.0, 75.0)               # metres at which the reduced models take over
+DIST = (6.0, 24.0, 70.0)               # metres at which the reduced models take over
 
 COLOUR = """
 float3 c = C.rgb;
@@ -36,8 +36,25 @@ S = 0.35;
 return c;
 """
 
+# breathing and a slow shift of the weight, a few millimetres; the feet stand still. Not on Niedrig (there the branch is a constant 0)
+SWAY = """
+float h = saturate((LP.z - 40.0) / 130.0);
+float t = Clock * 6.2832, a = Rnd * 6.2832 + dot(frac(LWCToFloat(OP).xy * 0.0137), 6.2832);
+float near = saturate(3.0 - length(LWCToFloat(CP) - LWCToFloat(OP)) / 1000.0);
+float2 lean = float2(sin(t * 0.11 + a), sin(t * 0.083 + a * 1.7)) * h * h * 0.8;
+float chest = saturate(1.0 - abs(LP.z - 128.0) / 26.0) * (0.5 + 0.5 * sin(t * 0.27 + a * 2.3)) * 0.35;
+return (float3(lean, 0.0) + N * chest) * near;
+"""
 
-def _material(cut):
+
+def _sway(m):
+    ins = {"LP": unreal.MaterialExpressionLocalPosition, "Clock": unreal.MaterialExpressionTime, "Rnd": unreal.MaterialExpressionPerInstanceRandom, "OP": unreal.MaterialExpressionObjectPositionWS,
+           "CP": unreal.MaterialExpressionCameraPositionWS, "N": unreal.MaterialExpressionVertexNormalWS}
+    w = B.hlsl(m, SWAY, {n: B.expr(m, c, -1000, 1600 + i * 100) for i, (n, c) in enumerate(ins.items())}, x=-600, y=1600)
+    B.out(m, B.qswitch(m, w, B.const(m, (0.0, 0.0, 0.0), -600, 1900), -300, 1700), MP.MP_WORLD_POSITION_OFFSET)
+
+
+def _material(cut, still=False):
     import kit
 
     def make(m):
@@ -72,7 +89,11 @@ def _material(cut):
             B.out(m, c, q, n)
         if cut:
             B.out(m, s[0], MP.MP_OPACITY_MASK, "A")
-    return kit.cached("M_PeopleCut" if cut else "M_People", (COLOUR, cut, 2), make)
+        # light that the sunlit ground throws back: faces under a hat are not black
+        B.out(m, kit.shade_bounce(m, (c, "return"), high=0.8), MP.MP_EMISSIVE_COLOR)
+        if not still:                                          # the crew sits still, its arms are meshes of their own
+            _sway(m)
+    return kit.cached(("M_PeopleCut" if cut else "M_People") + ("Still" if still else ""), (COLOUR, "" if still else SWAY, cut, 3, "bounce .8"), make)
 
 
 def _texture(src, home, name, kind):
@@ -91,7 +112,7 @@ def _texture(src, home, name, kind):
 def _instance(home, name, slot, info, C, N):
     path = f"{home}/MI_{name}{'_Cut' if slot else ''}"
     mi = unreal.load_asset(path) if EAL.does_asset_exist(path) else B.AT.create_asset(path.rsplit("/", 1)[1], home, unreal.MaterialInstanceConstant, unreal.MaterialInstanceConstantFactoryNew())
-    p = _material(bool(slot))
+    p = _material(bool(slot), home.endswith("Crew"))
     if mi.get_editor_property("parent") != p:
         MEL.set_material_instance_parent(mi, p)
     MEL.set_material_instance_texture_parameter_value(mi, "C", C)
@@ -112,8 +133,8 @@ def _figure(src, home, name, info, dest, dist, solid):
     for i in (0, 1):                                           # a new version of the material reaches the figures that are skipped below as well
         path = f"{home}/MI_{name}{'_Cut' if i else ''}"
         mi = unreal.load_asset(path) if EAL.does_asset_exist(path) else None
-        if mi and mi.get_editor_property("parent") != _material(bool(i)):
-            MEL.set_material_instance_parent(mi, _material(bool(i)))
+        if mi and mi.get_editor_property("parent") != _material(bool(i), home.endswith("Crew")):
+            MEL.set_material_instance_parent(mi, _material(bool(i), home.endswith("Crew")))
             MEL.update_material_instance(mi)
             EAL.save_loaded_asset(mi)
     for part in info["tris"]:
@@ -175,7 +196,7 @@ def _figure(src, home, name, info, dest, dist, solid):
 
 def _tidy():
     """earlier versions of the two materials that nothing uses any more"""
-    keep = {_material(c).get_path_name().split(".")[0] for c in (False, True)}
+    keep = {_material(c, still).get_path_name().split(".")[0] for c in (False, True) for still in (False, True)}
     reg = unreal.AssetRegistryHelpers.get_asset_registry()
     for a in EAL.list_assets("/Game/Flight/Materials/Cache", False):
         a = a.split(".")[0]
