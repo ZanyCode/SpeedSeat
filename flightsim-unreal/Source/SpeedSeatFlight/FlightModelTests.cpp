@@ -627,6 +627,29 @@ bool FFlightControlCoupling::RunTest(const FString&)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FFlightAdverseYaw, "SpeedSeat.Flight.AdverseYaw", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FFlightAdverseYaw::RunTest(const FString&)
+{
+	// Rolling right without rudder: the nose swings a little to the left first, but not much (Henry, 2026-12-28).
+	FFlightModel M;
+	Airborne(M, 90.f, 0.65f);
+	FHold Hold;
+	Fly(M, 60.f, [&](float Dt) { Hold.Step(M, Dt, true, 90.f); });
+	float R, P, H0, H, Min = 0.f;
+	M.GetEulerDeg(R, P, H0);
+	Fly(M, 1.5f, [&](float)
+	{
+		M.Controls.Aileron = 0.6f;
+		M.GetEulerDeg(R, P, H);
+		Min = FMath::Min(Min, FMath::FindDeltaAngleDegrees(H0, H));
+	});
+	LogMeasure(FString::Printf(TEXT("MEASURE wheel 60 %% right at 90 kt: nose swings %.1f deg to the left, bank after 1.5 s %.0f deg"), -Min, R));
+	TestTrue(TEXT("adverse yaw is there (> 0.5 deg)"), Min < -0.5f);
+	TestTrue(TEXT("adverse yaw is small (< 4 deg)"), Min > -4.f);
+	TestTrue(TEXT("rolls right"), R > 20.f);
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FFlightCrosswindNoseDown, "SpeedSeat.Flight.CrosswindNoseDown", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 bool FFlightCrosswindNoseDown::RunTest(const FString&)
 {
