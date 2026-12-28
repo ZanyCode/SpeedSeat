@@ -69,6 +69,12 @@ def tidy(d):
     return d
 
 
+def grounded(d, zz, g, depth=0.8):
+    """no gaps under the rock and nothing that balances: every column is solid from its top down into the ground"""
+    d = np.minimum.accumulate(d[:, :, ::-1], 2)[:, :, ::-1]
+    return np.minimum(d, zz - (g - depth)[..., None])
+
+
 def save_heights(name, x0, y0, step, z):
     """z[ix, iy], NaN where there is no rock above the ground"""
     z.astype("<f4").tofile(os.path.join(OUT, name + ".f32"))
@@ -110,16 +116,19 @@ def basin():
     foot = ss(15.0, 6.0, n + 4 * wob) * ss(2.0, 5.0, n) * ss(62, 48, np.abs(a))
     out = ss(0.10, 0.36, n2(x, y, 11, 53) + 0.35 * n2(x, y, 4, 54)) * ss(38, 26, np.minimum(bd, (pq - 1) * 16 + 4)) * ss(0, 4, n)
     cover = np.sqrt(np.clip(np.maximum(np.maximum(near, foot), out), 0, 1))
-    # the ground broken into ledges of about a metre, then blocks of three sizes on them
-    st = 1.25 + 0.35 * n2(x, y, 14, 55)
-    t = (g + 0.9 * n2(x, y, 7, 56) + 0.12 * x) / st
+    # the ground broken into ledges of 1.2 to 2.4 m with upright, jagged fronts, blocks of three sizes with flat tilted tops on them
+    b1, c1 = block_height(x + 0.5 * n2(x, y, 6, 57), y + 0.5 * n2(x, y, 6, 58), 3.1, 60, 0.45)
+    b2, c2 = block_height(x, y, 1.45, 70, 0.7)
+    b3, c3 = block_height(x, y, 0.8, 80, 0.8)
+    st = 1.75 + 0.55 * n2(x, y, 16, 55)
+    t = (g + 0.7 * n2(x, y, 9, 56) + 0.75 * b1 + 0.30 * b2 + 0.10 * x) / st                 # the fronts follow the joints of the blocks
     f = np.floor(t)
-    led = (f + ss(0.52, 0.78, t - f) - t) * st
-    b1, c1 = block_height(x + 1.2 * n2(x, y, 6, 57), y + 1.2 * n2(x, y, 6, 58), 3.4, 60)
-    b2, c2 = block_height(x + 0.5 * n2(x, y, 2.5, 59), y, 1.5, 70, 0.5)
-    b3, c3 = block_height(x, y, 0.75, 80, 0.6)
-    rel = 0.95 * led + 0.70 * b1 + 0.36 * b2 + 0.16 * b3 - 0.45 * ss(0.32, 0.0, c1) - 0.20 * ss(0.2, 0.0, c2)
-    z = g + rel + 1.45
+    led = (f + 0.5 - t) * st * 0.95
+    broken = ss(-0.1, 0.35, n2(x, y, 8, 64))                              # rubble fields between the ledges
+    rel = led + 0.45 * b1 + 0.42 * b2 * (0.6 + broken) + 0.26 * b3 * (0.4 + broken) - 0.8 * ss(0.26, 0.0, c1) - 0.35 * ss(0.17, 0.0, c2)
+    # pockets of soil: there the ground shows, for ferns and bushes
+    soil = ss(0.22, 0.38, n2(x, y, 8.5, 65) + 0.3 * n2(x, y, 3, 66)) * ss(3.4, 5.5, bd)
+    z = g + rel + 1.15 - 2.6 * soil
     z = np.where(cover < 1, g + (z - g + 1.3) * cover - 1.3, z)
     # the water stays free: bed under the level, ragged edge from 1.9 to 3.5 m
     half = 1.9 + 0.9 * ss(-0.4, 0.8, n2(x, y, 4.5, 61))
@@ -142,13 +151,13 @@ def basin():
     slope = np.gradient(ndsmooth(g), cell)
     q = 1 / np.sqrt(1 + slope[0] ** 2 + slope[1] ** 2)
     X, Y = np.broadcast_to(x[..., None], zz.shape), np.broadcast_to(y[..., None], zz.shape)
-    d = (zz - z[..., None]) * q[..., None] + (0.34 * strata(zz + 0.12 * X, 62, 0.8) + 0.20 * vnoise(X, Y, zz, 0.9, 63)) * cover[..., None]
-    d = tidy(d)
+    d = (zz - z[..., None]) * q[..., None] + (0.30 * strata(zz + 0.12 * X, 62, 0.55) + 0.07 * vnoise(X, Y, zz, 0.7, 63)) * cover[..., None]
+    d = grounded(tidy(d), zz, g, np.maximum(0.8, g - z + 0.2))        # where no rock belongs it stays hidden
     v, f = surface(d, (0, 0, 0), 1.0)
     save_heights("basin", float(lo[0]), float(lo[1]), cell, np.where(top_of(d, aw) > -99, g + top_of(d, aw), np.nan))
     v = np.stack([lo[0] + v[:, 0] * cell, lo[1] + v[:, 1] * cell, v[:, 2] * cell * 0.8 + w0], 1)
     v[:, 2] += ground(v[:, 0], v[:, 1])
-    return pieces("basin", v, f, 1, 60000, 0)
+    return pieces("basin", v, f, 1, 76000, 0)
 
 
 def ndsmooth(g):
@@ -170,7 +179,8 @@ def lava():
     b3, c3 = block_height(x, y, 1.15, 50, 0.7)
     ridge = ss(0.16, 0.0, np.abs(n2(x, y, 30, 24)))                      # pressure ridges: the plates stand steeper
     clink = ss(0.05, 0.45, n2(x, y, 16, 25) + 0.4 * n2(x, y, 6, 26))      # fields of clinker between them
-    z = 0.62 * b1 * (1 + 1.3 * ridge) + 0.26 * b2 * (0.5 + clink + ridge) + 0.30 * b3 * (0.12 + clink) + 0.5 * ridge
+    b4, _ = block_height(x, y, 0.95, 55, 0.9)
+    z = 0.62 * b1 * (1 + 1.3 * ridge) + 0.34 * b2 * (0.7 + clink + ridge) + 0.30 * b3 * (0.45 + clink) + 0.27 * b4 * (0.7 + clink) + 0.5 * ridge
     z = z - 0.75 * ss(0.38, 0.0, c1) - 0.25 * ss(0.18, 0.0, c2) * (0.3 + clink)
     # soil and ash fill the low places: there the ground itself shows, with its grass
     soil = ss(0.22, 0.50, n2(x, y, 24, 27) + 0.3 * n2(x, y, 7, 28))
@@ -182,14 +192,14 @@ def lava():
     X, Y = np.broadcast_to(x[..., None], (*x.shape, len(aw))), np.broadcast_to(y[..., None], (*x.shape, len(aw)))
     zz = g[..., None] + aw
     d = aw[None, None, :] - z[..., None]
-    d = d + 0.30 * np.clip(1 - np.abs((d + 0.55) / 0.3), 0, 1) * (vnoise(X, Y, zz, 3.0, 31)[...] > -0.2) + 0.13 * vnoise(X, Y, zz, 1.0, 32)      # hollow under the edges of the plates
-    d = tidy(d)
+    d = d + 0.30 * np.clip(1 - np.abs((d + 0.55) / 0.3), 0, 1) * (vnoise(X, Y, zz, 3.0, 31)[...] > -0.2) + 0.10 * vnoise(X, Y, zz, 0.8, 32)      # hollow under the edges of the plates
+    d = np.minimum(tidy(d), zz - g[..., None] + 0.8)
     top = top_of(d, aw)
     save_heights("lava", float(ax[0]), float(ay[0]), cell, np.where(top > -99, g + top, np.nan))
     v, f = surface(d, (0, 0, 0), 1.0)
     v = np.stack([ax[0] + v[:, 0] * cell, ay[0] + v[:, 1] * cell, v[:, 2] * cell * 0.75 + w0], 1)
     v[:, 2] += ground(v[:, 0], v[:, 1])
-    return pieces("lava", v, f, 1, 46000, 0)
+    return pieces("lava", v, f, 1, 56000, 0)
 
 
 def crater():
@@ -213,11 +223,11 @@ def crater():
     gully = ss(0.30, 0.0, np.abs(n2(kx, ky, 27, 91))) * ss(0.2, 0.6, n2(kx, ky, 60, 92) + 0.45)
     # the crest: everything within 9 m below the highest point of the profile becomes crags of different height
     edge = ss(12.0, 3.0, crest - g) * ss(541, 548, g) * ss(268, 254, R)
-    tooth, ct = block_height(kx, ky, 11.0, 95, 0.3)
-    tooth2, _ = block_height(x, y, 4.2, 97, 0.5)
-    up = edge * (3.2 * np.clip(tooth, -0.5, 1) + 1.7 * tooth2 + 2.4)
-    bump = 7.5 * steep + up - 4.2 * gully * np.maximum(steep, edge) - 1.4 * ss(0.8, 0.0, ct) * edge
-    hide = 3.2 * (1 - np.maximum(steep, edge)) + 4 * ss(4, 0.5, R - r0) + 6 * ss(5, 0.5, r1 - cell - R) + 5 * ss(536.5, 534.0, g)
+    notch, _ = block_height(kx, ky, 17.0, 95, 0.2)
+    top2, ct = block_height(x, y, 5.5, 97, 0.7)
+    up = edge * (1.6 * notch + 0.9 * top2 + 1.6)
+    bump = 6.0 * steep + up - 4.5 * gully * np.maximum(steep, edge) - 0.8 * ss(0.8, 0.0, ct) * edge
+    hide = 3.2 * (1 - np.maximum(steep, edge)) + 4 * ss(4, 0.5, R - r0) + 6 * ss(5, 0.5, r1 - cell - R)
     z0, z1 = 529.0, float(g.max()) + 9
     az = np.arange(z0, z1, cell, dtype=np.float32)
     shape = (*x.shape, len(az))
@@ -226,12 +236,23 @@ def crater():
     q = (1 / np.sqrt(1 + np.minimum(sl, 3.0) ** 2))[..., None]
     d = (Z - (g + bump * 1.2)[..., None]) * q
     m = np.maximum(steep, 0.7 * edge)[..., None]
-    bend = 8.0 * vnoise(X, Y, Z, (48, 48, 120), 101) + 0.09 * X + 2.5 * vnoise(X, Y, Z, 17, 108)
-    hard = strata(Z + bend, 102, 5.2)
-    ax_, ay_ = 236 * np.cos(T), 236 * np.sin(T)
-    big, crack = blocks(X + 3 * vnoise(X, Y, Z, 24, 103), Y + 3 * vnoise(X, Y, Z, 24, 104), Z, (9.0, 9.0, 21.0), 105)
-    small, _ = blocks(X, Y, Z + bend, (4.4, 4.4, 4.0), 115)
-    d = d + m * (2.7 * hard - 1.0 + 2.9 * big + 0.6 * small + 1.3 * np.clip(1 - crack / 0.9, 0, 1) + 0.3 * vnoise(X, Y, Z, 6, 107)) + (hide * 0.9)[..., None]
+    # flows of 4 to 17 m that stand upright, split into columns; between them soft red ash lies back as a sloping band full of rubble
+    bend = 11.0 * vnoise(X, Y, Z, (80, 80, 200), 101) + 4.0 * vnoise(X, Y, Z, (26, 26, 60), 108) + 0.11 * X - 0.05 * Y
+    rg = np.random.default_rng(102)
+    edges = np.cumsum(rg.choice([4.0, 6.0, 9.0, 13.0, 17.0], 60)) + 380.0
+    k = np.clip(np.searchsorted(edges, Z + bend) - 1, 0, 58)
+    fr = (Z + bend - edges[k]) / (edges[k + 1] - edges[k])
+    share, step = 0.45 + 0.45 * rg.random(60).astype(np.float32), rg.random(60).astype(np.float32)
+    soft = np.clip((1 - share[k] - fr) / np.maximum(1 - share[k], 0.05), 0, 1)
+    band = np.where(soft > 0, 1.0 + 3.0 * soft, 0) - 2.4 * (step[k] - 0.4)
+    w = 2.5 * vnoise(X, Y, Z, (14, 14, 22), 103)
+    lx, ly, lz = X + w + 0.22 * Z, Y - w + 0.15 * Z, Z + 0.35 * X - 0.25 * Y     # tilted joints, otherwise it looks like masonry
+    col, crack = blocks(lx, ly, Z + 40 * k, (4.2, 4.2, 70.0), 105)
+    fall, _ = blocks(lx, ly, lz, (17.0, 17.0, 24.0), 125)                # whole corners have broken out
+    small, _ = blocks(lx, ly, lz, (3.4, 3.4, 3.0), 115)
+    ribs = 3.2 * vnoise(X, Y, Z, (24, 24, 160), 109)                     # buttresses
+    d = d + m * (band + 1.0 * col + 3.2 * np.clip(fall, -0.3, 1) + 0.75 * small + ribs + 0.6 * np.clip(1 - crack / 0.7, 0, 1) + 0.35 * vnoise(X, Y, Z, 2.2, 107) - 1.0) + hide[..., None]
+    d = grounded(d, Z, g)
     d = tidy(d)
     top = top_of(d, az)
     v, f = surface(d, (0, 0, 0), 1.0)
@@ -247,7 +268,7 @@ def crater():
     z = np.where(ok, top[ti, np.clip(ri, 0, len(rr) - 1)], np.nan)
     save_heights("crater", cx - r1, cy - r1, s, np.where(z > 0, z, np.nan))
     f = f[:, ::-1]                                                        # (angle, radius, height) is a left-handed grid: turn the faces outwards
-    return pieces("crater", v, f, seg, 14000, side)
+    return pieces("crater", v, f, seg, 15000, side)
 
 
 def one_piece(v, f):
