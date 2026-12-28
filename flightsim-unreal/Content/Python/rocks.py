@@ -357,15 +357,15 @@ def waterfall(meta, H, T, put, plant):
             put("dolerite_a", "cliff", x, y, z - 0.8 * s, down + FRONT + r.uniform(-16, 16), (s * r.choice((-1, 1)) * r.uniform(0.75, 1.05), s, s * r.uniform(0.8, 1.2)), pitch=r.uniform(-8, 8), roll=r.uniform(-9, 9))
     # the faces of the benches (Tools/make_island.py) are bedrock of the cliff: scanned faces that look down the slope, blocks that
     # broke off on the step below, half in the soil. So the cliff goes on to both sides down to the water
-    def bedrock(x, y, size, look):
+    def bedrock(x, y, size, look, kind="tundra", turn=20, tilt=6, sink=0.20):
         """a closed block with the layers of the cliff, long side along the slope, more than half of it in the ground"""
         nx_, ny_, _ = H.normal(x, y, 2.0)
-        m, yaw = size / BLOCKS["tundra"][0], math.degrees(math.atan2(ny_, nx_)) + 90 + r.uniform(-20, 20)
+        m, yaw = size / BLOCKS[kind][0], math.degrees(math.atan2(ny_, nx_)) + 90 + r.uniform(-turn, turn)
         pitch, roll = lie(H, x, y, yaw, 0.4 * size)
         kz = m * r.uniform(0.65, 1.0)
         e = 0.30 * size
         z = min(H(x + a * e, y + b * e) for a, b in ((0, 0), (1, 0), (-1, 0), (0, 1), (0, -1)))
-        put("tundra", look, x, y, z - 0.20 * BLOCKS["tundra"][1] * kz, yaw, (m * r.uniform(1.0, 1.35) * r.choice((-1, 1)), m * r.uniform(0.85, 1.15), kz), pitch=0.5 * pitch + r.uniform(-6, 6), roll=0.5 * roll + r.uniform(-6, 6))
+        put(kind, look, x, y, z - sink * BLOCKS[kind][1] * kz, yaw, (m * r.uniform(1.0, 1.35) * r.choice((-1, 1)), m * r.uniform(0.85, 1.15), kz), pitch=0.5 * pitch + r.uniform(-tilt, tilt), roll=0.5 * roll + r.uniform(-tilt, tilt))
 
     faces = []
     for k in range(16000):
@@ -398,9 +398,8 @@ def waterfall(meta, H, T, put, plant):
         put("dolerite_a", look, x + cx * 0.2 * s, y + cy * 0.2 * s, min(lo, H(x + cx * 1.0, y + cy * 1.0)) - 0.25 * s, yaw + FRONT + r.uniform(-9, 9),
             (s * r.choice((-1, 1)) * r.uniform(1.05, 1.35), s * r.uniform(1.0, 1.5), s * r.uniform(0.95, 1.08)), pitch=r.uniform(-4, 4), roll=r.uniform(-5, 5))
         if len(faces) % 3:                                        # a broken plate lies over the edge
-            m = r.uniform(0.55, 1.05)
-            ux, uy = x - cx * r.uniform(1.6, 2.6), y - cy * r.uniform(1.6, 2.6)
-            put("ledge", look, ux, uy, H(ux, uy) - 1.15 * m, yaw + r.uniform(-25, 25), (m * r.uniform(0.9, 1.4), m * r.uniform(0.9, 1.3), m), pitch=r.uniform(-7, 7), roll=r.uniform(-7, 7))
+            ux, uy = x - cx * r.uniform(1.4, 2.4), y - cy * r.uniform(1.4, 2.4)      # a closed block: the scanned ledges are open below and stuck out as hollow shelves
+            bedrock(ux, uy, r.uniform(1.8, 3.6), look, sink=0.45)
         for g in range(3):                                        # what fell: largest at the foot, soil and ferns between
             o, t = r.uniform(1.8, 4.6), r.uniform(-3.0, 3.0) * s
             bx, by = x + cx * o - cy * t, y + cy * o + cx * t
@@ -437,24 +436,35 @@ def waterfall(meta, H, T, put, plant):
     fill, near = [(q[0], q[1], q[2]) for q in plates], {}
     for q in fill + [(f[0], f[1], 4.6 * f[3]) for f in faces]:
         near.setdefault((int(q[0] // 6), int(q[1] // 6)), []).append(q)
-    for k in range(26000):
+    eyes = ((-311, -313), (-344, -327), (-352, -336), (-346, -322))      # where one stands to look at the fall
+    for k in range(46000):
         x, y = W(r.uniform(8, 108), r.uniform(-58, 58))
         db = min(math.hypot(x - q[0], y - q[1]) for q in wf["brook"][1:46])
         if not 2.9 < db < 40 or H(x, y) < pool - 14 and db > 26:
             continue
         if r.random() < (db - 24) / 16 or math.sin(x * 0.33 + 1.3 * math.sin(y * 0.21)) * math.sin(y * 0.29 + 1.1) > 0.80:
             continue                                              # thinning out into the forest, a few hollows with soil
-        size = 1.3 + 3.6 * r.random() ** 1.6 * (1 - k / 32000)
-        if db < 2.3 + 0.55 * size:
+        # a few as large as a house, some like a car, many small ones: they came down at different times. The large ones first, the rest fills up
+        size = r.uniform(6.5, 11.0) if k < 260 else r.uniform(3.2, 6.0) if k < 1500 else 0.8 + 2.6 * r.random() ** 1.5 * (1 - k / 60000)
+        if db < 2.4 + 0.58 * size or size > 3 and any(math.hypot(x - a, y - b) < 3.5 + 1.1 * size for a, b in eyes):
             continue
         i, j = int(x // 6), int(y // 6)
-        if any((x - q[0]) ** 2 + (y - q[1]) ** 2 < (0.28 * (size + q[2])) ** 2 for a in (-1, 0, 1) for b in (-1, 0, 1) for q in near.get((i + a, j + b), ())):
+        if any((x - q[0]) ** 2 + (y - q[1]) ** 2 < (0.265 * (size + q[2])) ** 2 for a in (-2, -1, 0, 1, 2) for b in (-2, -1, 0, 1, 2) for q in near.get((i + a, j + b), ())):
             continue
         near.setdefault((i, j), []).append((x, y, size))
-        bedrock(x, y, size, "wet" if db < 6.0 else "cliff")
+        look = "wet" if db < 6.0 else "cliff"
+        if size > 6:                                              # half buried, tipped over, its broken pieces below it
+            bedrock(x, y, size, look, r.choice(("tundra", "granite", "sharp")), 60, 17, 0.32)
+            for g in range(9):
+                t, q = r.uniform(0, 2 * math.pi), size * r.uniform(0.42, 0.85)
+                bx, by = x + q * math.cos(t), y + q * math.sin(t)
+                if min(math.hypot(bx - o[0], by - o[1]) for o in wf["brook"][1:46]) > 3.3:
+                    stone(bx, by, size * r.uniform(0.07, 0.26), look, sink=0.3)
+        else:
+            bedrock(x, y, size, look, r.choice(("tundra", "tundra", "sharp", "granite")), 45, 15, 0.28)
+        if r.random() < 0.55:                                     # gravel and soil in the gaps
+            scree(H, put, r, x + r.uniform(-0.8, 0.8) * size, y + r.uniform(-0.8, 0.8) * size, r.uniform(1.3, 3.4), "talus")
         if r.random() < 0.30:
-            scree(H, put, r, x + r.uniform(-1.5, 1.5), y + r.uniform(-1.5, 1.5), r.uniform(1.6, 3.2), "talus")
-        if r.random() < 0.16:
             px, py = x + r.uniform(-1.2, 1.2) * size * 0.5, y + r.uniform(-1.2, 1.2) * size * 0.5
             plant(px, py, H(px, py) - 0.06, r.choice(("SM_LadyFern_D", "SM_LadyFern_A", "SM_Fern", "SM_Taro_C")), r.uniform(0.6, 1.3))
     # the upper edge on both sides of the lip: the soil that lay open between the last pieces of the cliff
@@ -591,21 +601,21 @@ def crater(meta, H, put):
     """what fell from the crater wall: cones of blocks that reach into the lake, the largest ones at the bottom and in the water"""
     cx, cy = meta["pois"]["volcano_crater"]["pos"][:2]
     r = random.Random(8)
-    falls = [(r.uniform(0, 2 * math.pi), r.uniform(0.04, 0.12), r.uniform(2.4, 7.5)) for k in range(17)]      # direction, width, largest block
-    for k in range(7600):
-        d, wide, most = falls[k % 17] if k % 9 else (r.uniform(0, 2 * math.pi), 0.0, 1.2)
-        u = r.random() ** 1.25                                     # 0 = out in the water, 1 = high on the fan
+    falls = [(r.uniform(0, 2 * math.pi), r.uniform(0.04, 0.13), r.uniform(3.0, 11.0)) for k in range(26)]      # direction, width, largest block
+    for k in range(13000):
+        d, wide, most = falls[k % 26] if k % 7 else (r.uniform(0, 2 * math.pi), 0.0, 2.2)
+        u = r.random() ** (1.25 if k % 2 else 2.2)                                      # 0 = out in the water, 1 = high on the fan
         t, q = d + r.gauss(0, wide) * (1.25 - 0.7 * u), 193 + 48 * u
         x, y = cx + q * math.cos(t), cy + q * math.sin(t)
         z, nz = H(x, y), H.normal(x, y, 2.0)[2]
         if not 529.2 < z < 566 or nz < 0.66 or H.rock(x, y) is not None and H.rock(x, y) > Ground.__call__(H, x, y) + 1.5:
             continue
-        size = min(0.45 / max(r.random(), 0.02) ** 0.62, most) * (1.25 - 0.75 * u)
-        if z < 531.6 and size < 1.2:
+        size = min(0.62 / max(r.random(), 0.015) ** 0.66, most) * (1.25 - 0.75 * u)
+        if z < 531.6 and size < 1.4 or size > 4 and z > 548:
             continue
         block(H, put, r, x, y, size, "basalt", sink=0.28, cull=0 if size > 1.5 else 620)
-        if k % 6 == 0 and z > 532.2:
-            scree(H, put, r, x, y, r.uniform(2.5, 6.0), "basalt", 520)
+        if k % 4 == 0 and z > 532.2:
+            scree(H, put, r, x, y, r.uniform(2.5, 7.0), "basalt", 520)
 
 
 def slab(H, put, r, x, y, size):
@@ -677,6 +687,12 @@ def lava(meta, H, put, plant):
             put(kind, look, x, y, H(x, y) - (0.62 if kind == "clinker_a" else 0.46) * s, yaw, (s * r.uniform(0.9, 1.2), s * r.uniform(0.9, 1.2), s * r.uniform(0.8, 1.1)), pitch=pitch + r.uniform(-6, 6), roll=roll + r.uniform(-6, 6))
             laid.append((x, y, d))
             continue
+        if k % 3 == 0:                                            # broken blocks among the clinker, up to 6 m
+            d = r.uniform(2.0, 6.0)
+            if free(x, y, d):
+                laid.append((x, y, d))
+                block(H, put, r, x, y, d, look, sink=0.30, tilt=20, kinds=("tundra", "sharp", "granite"))
+            continue
         kind = r.choice(("clinker_a", "clinker_a", "clinker_b"))
         d = {"clinker_a": 6.0, "clinker_b": 4.8, "ledge": 4.4, "cluster": 4.0}[kind]
         s = r.uniform(0.55, 1.15)
@@ -685,7 +701,7 @@ def lava(meta, H, put, plant):
         laid.append((x, y, d * s))
         yaw = r.uniform(0, 360)
         pitch, roll = lie(H, x, y, yaw, d * s * 0.4)
-        z = H(x, y) - {"clinker_a": 0.52, "clinker_b": 0.36, "ledge": 1.05, "cluster": 0.42}[kind] * s
+        z = H(x, y) - {"clinker_a": 0.30, "clinker_b": 0.20, "ledge": 1.05, "cluster": 0.42}[kind] * s
         t = 5 if kind[:4] == "clin" else 11
         put(kind, look, x, y, z, yaw, (s * r.uniform(0.9, 1.15), s * r.uniform(0.9, 1.15), s * r.uniform(0.9, 1.35)), pitch=pitch + r.uniform(-t, t), roll=roll + r.uniform(-t, t))
     for k in range(5600):
@@ -709,17 +725,26 @@ def lava(meta, H, put, plant):
             x, y = fx + q * math.cos(t), fy + q * math.sin(t)
         else:
             x, y = r.uniform(910, 1050), r.uniform(845, 978)
-        d = r.uniform(1.6, 3.8)
+        d = r.uniform(3.0, 5.0) if k < 260 else r.uniform(1.6, 3.0) if k < 1500 else 0.5 + 1.3 * r.random() ** 1.5
         i, j = int(x // 4), int(y // 4)
         if math.hypot(x - fx, y - fy) < 1.6 + 0.5 * d or any((x - q[0]) ** 2 + (y - q[1]) ** 2 < (0.34 * (d + q[2])) ** 2 for a in (-1, 0, 1) for b in (-1, 0, 1) for q in crust.get((i + a, j + b), ())):
             continue
         if math.sin(x * 0.21 + 1.4 * math.sin(y * 0.17)) * math.sin(y * 0.24 + 0.7) > 0.72:
             continue                                              # pockets of ash
         crust.setdefault((i, j), []).append((x, y, d))
-        kind = "clinker_b" if r.random() < 0.7 else "clinker_a"
+        # plates and blocks with broken edges, tilted against each other, fine rubble around each (scanned clinker laid flat looked like worms)
+        look, kind = zone(x, y), r.choice(("tundra", "sharp", "sharp", "granite"))
         s, yaw = d / BLOCKS[kind][0], r.uniform(0, 360)
         pitch, roll = lie(H, x, y, yaw, 0.4 * d)
-        put(kind, zone(x, y), x, y, H(x, y) - (0.55 if kind == "clinker_b" else 0.95) * s, yaw, (s * r.uniform(1.0, 1.3), s * r.uniform(1.0, 1.3), s * r.uniform(0.8, 1.2)), pitch=pitch + r.uniform(-5, 5), roll=roll + r.uniform(-5, 5), collide=d > 2.6, cull=600)
+        flat = r.uniform(0.45, 1.05)
+        put(kind, look, x, y, H(x, y) - 0.30 * BLOCKS[kind][1] * s * flat, yaw, (s * r.uniform(1.0, 1.3), s * r.uniform(0.9, 1.2), s * flat), pitch=pitch + r.uniform(-14, 14), roll=roll + r.uniform(-14, 14),
+            collide=d > 1.2, cull=0 if d > 2 else 420 if d > 1 else 220)
+        if math.hypot(x - fx, y - fy) < 38:
+            if d > 0.9:
+                scree(H, put, r, x + r.uniform(-0.3, 0.3) * d, y + r.uniform(-0.3, 0.3) * d, 1.7 * d, look, 260)
+            for g in range(int(1.4 + 1.5 * d)):
+                t, q = r.uniform(0, 2 * math.pi), d * r.uniform(0.45, 0.85)
+                block(H, put, r, x + q * math.cos(t), y + q * math.sin(t), max(0.12, d * r.uniform(0.05, 0.22)), look, sink=0.22, tilt=30, kinds=("sharp", "granite"))
     # the flank of the cone beside the look-out: outcrops in rows down the ribs, rubble below them, so that its outline is broken
     for k in range(4000):
         t, q = math.atan2(fy - cy, fx - cx) + r.uniform(-0.62, 0.62), r.uniform(268, 440)
@@ -771,11 +796,11 @@ def letters(meta, H, plant):
         plant(x, y, H(x, y) - 0.15, r.choice(("SM_Bush_A", "SM_Bush_B", "SM_Bush_C", "SM_TreeFern_A")), r.uniform(0.7, 1.7), 2200.0)
     # the trees below the letters are kept out in a box of 104 x 290 m (places.py): growth comes in from its three free edges in bays and
     # tongues, tall outside and low towards the letters, so that the box cannot be seen
-    for k in range(2600):
+    for k in range(5200):
         u, v = r.uniform(-107, -4), r.uniform(-196, 96)          # down the slope, along the letters
         w_ = v + 50
         e = min(u + 107, 146 - abs(w_))
-        reach = 26 + 22 * math.sin(0.045 * v + 0.05 * u + 1.0) + 12 * math.sin(0.13 * v - 0.09 * u)
+        reach = 48 + 34 * math.sin(0.045 * v + 0.05 * u + 1.0) + 16 * math.sin(0.13 * v - 0.09 * u)      # the letters stand on a shelf 9 m higher, bushes no longer hide them
         if e < 0 or e > reach or abs(v) < 122 and u > -22:
             continue
         x, y = x0 + math.cos(a) * u - math.sin(a) * v, y0 + math.sin(a) * u + math.cos(a) * v
@@ -840,13 +865,33 @@ def arch(meta, put, plant, B):
         u, v = turn(x, y)
         return ax + u * c - v * s, ay + u * s + v * c
     r = random.Random(4)
-    for x, y, z, nx, ny, nz in d["walls"]:
-        if r.random() < 0.45:
+
+    def yaw_of(x, y, nx, ny):
+        (a0, b0), (a1, b1) = world(x, y), world(x + nx, y + ny)
+        return math.degrees(math.atan2(b1 - b0, a1 - a0))
+    # the rock one sees is scanned: broken faces side by side on the core, closed blocks wedged in between, all in level beds
+    for kind, x, y, z, nx, ny, m, deep in d["faces"]:
+        put(kind, "arch", *world(x - 0.3 * m * nx, y - 0.3 * m * ny), z, yaw_of(x, y, nx, ny) + FRONT + r.uniform(-7, 7), (m * r.choice((-1, 1)) * r.uniform(1.0, 1.15), m * deep, m * r.uniform(1.0, 1.12)),
+            pitch=r.uniform(-3, 3), roll=r.uniform(-4, 4), collide=abs(y) > 27)
+    # fewer and larger ones than the list has places, tall like broken blocks: many flat ones of one size looked like scales
+    stand = {}
+    for x, y, z, nx, ny, size in sorted(d["fill"], key=lambda q: -q[5] * r.uniform(0.6, 1.4)):
+        size *= r.uniform(1.0, 1.5) if abs(y) < 27 else r.uniform(1.0, 2.1)
+        c_ = (int(x // 9), int(y // 9), int(z // 9))
+        if any((x - o[0]) ** 2 + (y - o[1]) ** 2 + (z - o[2]) ** 2 < (0.31 * (size + o[3])) ** 2 for a in (-1, 0, 1) for b in (-1, 0, 1) for e in (-1, 0, 1) for o in stand.get((c_[0] + a, c_[1] + b, c_[2] + e), ())):
             continue
-        if z < 9 and r.random() < 0.9:                             # what fell off lies in the water below
-            for g in range(r.choice((2, 3, 5, 7))):
-                k = r.choice((1.4, 2.0, 2.8, 4.2, 6.0, 7.5))
-                q = r.uniform(-0.25, 0.30) * k                     # they lean on the foot of the rock: further out they would swim on the water
+        stand.setdefault(c_, []).append((x, y, z, size))
+        x, y = x - 0.13 * size * nx, y - 0.13 * size * ny
+        kind = r.choice(("tundra", "sharp", "granite", "granite"))
+        m = size / BLOCKS[kind][0]
+        kz = m * r.uniform(0.9, 1.7)
+        put(kind, "arch", *world(x, y), z - 0.5 * BLOCKS[kind][1] * kz, yaw_of(x, y, nx, ny) + 90 + r.uniform(-18, 18), (m * r.uniform(0.95, 1.3) * r.choice((-1, 1)), m * r.uniform(0.9, 1.15), kz),
+            pitch=r.uniform(-9, 9), roll=r.uniform(-9, 9), collide=abs(y) > 27)
+    for x, y, z, nx, ny, nz in d["walls"]:
+        if z < 11:                                                 # what fell off lies in the water below
+            for g in range(r.choice((3, 5, 7, 9))):
+                k = min(1.3 / max(r.random(), 0.04) ** 0.62, 9.5)
+                q = r.uniform(-0.25, 0.42) * k                     # they lean on the foot of the rock: further out they would swim on the water
                 xx, yy = x + nx * q + r.uniform(-1, 1), y + ny * q + r.uniform(-1, 1)
                 if abs(yy) < 24 and abs(xx) < 34:                   # the way through stays free
                     continue

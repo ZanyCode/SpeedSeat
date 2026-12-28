@@ -89,15 +89,16 @@ def weather(d, x, y, z, seed):
     small, crack2 = blocks(wx, wy, z + bend, (4.2, 4.2, 5.5), seed + 15)
     gone, _ = blocks(wx + 0.3 * z, wy, z + bend, (15, 15, 19), seed + 45)             # whole corners have broken out and left fresh faces
     # the joints shape the walls, not the beds: tall columns set back against each other, single blocks broken out, open cracks
-    d = d + 2.3 * hard + 2.5 * big + 1.15 * small + 4.2 * np.clip((gone - 0.45) / 0.06, 0, 1) * np.clip((z - 2.0) / 4.0, 0, 1)
-    d = d + 3.0 * np.clip(1 - crack / 0.95, 0, 1) * np.clip(1.1 + 1.4 * vnoise(x, y, z, (16, 16, 30), seed + 12), 0, 1) + 0.8 * np.clip(1 - crack2 / 0.6, 0, 1)
+    # (only the core: scanned rock stands in front of it, Content/Python/rocks.py, so it stays about 1.5 m behind the wall and calm)
+    d = d + 1.5 + 1.3 * hard + 1.3 * big + 0.5 * small + 3.4 * np.clip((gone - 0.45) / 0.06, 0, 1) * np.clip((z - 2.0) / 4.0, 0, 1)
+    d = d + 1.6 * np.clip(1 - crack / 0.95, 0, 1) * np.clip(1.1 + 1.4 * vnoise(x, y, z, (16, 16, 30), seed + 12), 0, 1)
     d = d + 1.6 * vnoise(x, y, z, 26, seed + 6) + 0.25 * vnoise(x, y, z, 9, seed + 7) + 0.20 * vnoise(x, y, z, 2.6, seed + 8)
-    d = d + 0.8 * np.exp(-((z - 3.0) / 1.0) ** 2)                      # a low surf notch
+    d = d + 1.9 * np.exp(-((z - 2.4) / 1.5) ** 2)                      # the notch of the surf
     # broad broken feet: fallen blocks lean against the rock from 4 m above the water down to the sea floor
     b1, _ = blocks(x, y, z, (6.5, 6.5, 4.0), seed + 25)
     b2, _ = blocks(x, y, z, (2.8, 2.8, 2.0), seed + 35)
     foot = np.clip((3.6 - z) / 5.0, 0, 1)
-    return d - foot * (2.4 + 2.2 * b1 + 0.9 * b2) - 0.62 * np.clip(-z, 0, 40)
+    return d - foot * (2.2 + 0.8 * b1 + 0.4 * b2) - 0.62 * np.clip(-z, 0, 40)
 
 
 def rooted(d, z, sea=-5.0):
@@ -250,6 +251,64 @@ def export(name, path, verts, quads, tris, slot, angle=None, least=60):
     return ob
 
 
+def cladding(d, lo, cell, c, nn, r):
+    """places for scanned rock on the core. faces: [kind, x, y, z of the lower edge, nx, ny, scale, depth scale], open behind, so all of
+    their outline lies in the rock. fill: [x, y, z of the middle, nx, ny, size], closed blocks over what stays bare"""
+    e = d
+    for _ in range(4):
+        for ax in range(3):
+            e = (np.roll(e, 1, ax) + e + np.roll(e, -1, ax)) / 3
+    g = np.stack(np.gradient(e), -1)
+    lo = np.asarray(lo, np.float32)
+
+    def at(f, p):
+        i = np.clip(np.round((np.asarray(p) - lo) / cell).astype(int), 0, np.array(f.shape[:3]) - 1)
+        return f[tuple(np.moveaxis(i, -1, 0))]
+    faces, box = [], np.zeros((0, 7))                 # middle, normal, half width, half height
+    ok = np.nonzero((np.abs(nn[:, 2]) < 0.6) & (c[:, 2] > -1.5))[0]
+    for s, tries in ((2.0, 7000), (1.55, 11000), (1.2, 14000), (0.9, 14000), (0.68, 12000)):
+        for i in r.choice(ok, tries):
+            p, kind = c[i], "dolerite_b" if s > 1.0 and r.random() < 0.4 else "dolerite_a"
+            w, hi = {"dolerite_a": (6.9, 4.2), "dolerite_b": (11.1, 3.7)}[kind]
+            m = s * r.uniform(0.88, 1.12) * (0.8 if kind == "dolerite_b" else 1.0)
+            w, hi = w * m, hi * m
+            n = at(g, p)
+            n = np.array([n[0], n[1], 0]) / max(float(np.hypot(n[0], n[1])), 1e-6)
+            t = np.array([-n[1], n[0], 0])
+            q = box[:, :3] - p
+            if len(box) and ((np.abs(q @ t) < 0.76 * (box[:, 5] + w / 2)) & (np.abs(q[:, 2]) < 0.78 * (box[:, 6] + hi / 2)) & (np.abs(q @ n) < 5) & (box[:, 3:5] @ n[:2] > 0.2)).any():
+                continue
+            deep = 1.7 * m * (0.7 if kind == "dolerite_a" else 0.75)                  # how far its front stands before its open back
+            for back in (0.25, 0.45, 0.65):
+                b = p - n * back * deep
+                rim = [b + t * u * w / 2 + np.array([0, 0, v * hi / 2]) for u, v in ((-1, -0.9), (-1, 0), (-1, 0.95), (0, 0.95), (1, 0.95), (1, 0), (1, -0.9), (-0.5, 0.95), (0.5, 0.95))]
+                if at(d, rim).max() < 0.15:
+                    break
+            else:
+                continue
+            faces.append([kind, *(float(k) for k in (b[0], b[1], b[2] - hi / 2, n[0], n[1], m)), 1.7])
+            box = np.vstack([box, [*p, n[0], n[1], w / 2, hi / 2]])
+    fill, pos = [], np.zeros((0, 4))
+    ok = np.nonzero((nn[:, 2] < 0.88) & (c[:, 2] > -1.0))[0]
+    for k in range(60000):
+        p = c[r.choice(ok)]
+        size = 2.0 + 4.6 * r.random() ** 1.7 * (1 - k / 70000)
+        gate = abs(p[1]) < 26 and abs(p[0]) < 30
+        size = min(size, 3.2) if gate else size
+        n = at(g, p)
+        n = n / max(float(np.linalg.norm(n)), 1e-6)
+        t = np.array([-n[1], n[0], 0]) / max(float(np.hypot(n[0], n[1])), 1e-6)
+        q = box[:, :3] - p
+        if ((np.abs(q @ t) < 0.86 * box[:, 5]) & (np.abs(q[:, 2]) < 0.86 * box[:, 6]) & (np.abs(q @ n) < 3) & (box[:, 3:5] @ n[:2] > 0.2)).any():
+            continue
+        if len(pos) and (((pos[:, :3] - p) ** 2).sum(1) < (0.30 * (pos[:, 3] + size)) ** 2).any():
+            continue
+        pos = np.vstack([pos, [*p, size]])
+        fill.append([float(v) for v in (*(p - n * (0.24 if gate else 0.12) * size), n[0], n[1], size)])
+    print("arch: scanned faces", len(faces), "blocks between them", len(fill))
+    return faces, fill
+
+
 def arch():
     lo, hi, cell = (-62, -126, -24), (62, 96, 64), 0.66
     x, y, z = grid(lo, hi, cell)
@@ -272,7 +331,7 @@ def arch():
     w = np.where(z < 24, np.minimum(w, np.maximum(core, z - 24)), w)
     d = d + (w - d) * (1 - 0.45 * np.clip((27 - np.abs(y)) / 7, 0, 1) * np.clip((z - 22) / 8, 0, 1))      # the span is the soundest rock, or it would have fallen
     # the way through stays free: 41 m wide and 34 m high at least
-    gate = np.maximum((np.abs(y) / 20.5) ** 2.4 + (np.maximum(z, 0) / 34.0) ** 2.4 - 1, -1) * 12
+    gate = np.maximum((np.abs(y) / 22.0) ** 2.4 + (np.maximum(z, 0) / 35.3) ** 2.4 - 1, -1) * 12
     d = np.where(gate < 0, np.maximum(d, -gate), d)
     for f in (np.maximum, np.minimum):      # nothing thinner than about 4 m: slabs and tips that seem to hover
         for _ in range(2):
@@ -314,7 +373,8 @@ def arch():
         x0, y0, z0 = c[i]
         if abs(nn[i, 2]) < 0.4 and 1 < z0 < 34 and abs(y0) > 25 and nn[i, 1] * -np.sign(y0) < 0.6 and all((x0 - w[0]) ** 2 + (y0 - w[1]) ** 2 + (z0 - w[2]) ** 2 > 50 for w in walls):
             walls.append([float(k) for k in (*c[i], *nn[i])])
-    json.dump({"spots": spots, "walls": walls, "box": [[float(k) for k in v.min(0)], [float(k) for k in v.max(0)]]}, open(os.path.join(HERE, "out", "eggs", "arch_tops.json"), "w"))
+    faces, fill = cladding(d, lo, cell, c, nn, r)
+    json.dump({"spots": spots, "walls": walls, "faces": faces, "fill": fill, "box": [[float(k) for k in v.min(0)], [float(k) for k in v.max(0)]]}, open(os.path.join(HERE, "out", "eggs", "arch_tops.json"), "w"))
     ob = export("egg_sea_arch", os.path.join(HERE, "out", "eggs"), v, q, 64000, "M_ArchRock", 26, 400)
     low = loose(ob)
     print("arch: pieces", len(low), "lowest points", [round(k, 1) for k in low])

@@ -475,6 +475,15 @@ CATCH[_cut] = np.clip((_ar - 6.5) / 2.5, 0, 1) * _gk[_cut]
 print("cone: cut", np.round(np.percentile((h[_cut] - _hn)[_gk[_cut] > 0.5], [1, 10, 50, 90, 99]), 1), "m")
 h[_cut] = _hn
 del _hn, _ar, _sc, _gk
+# ridges and valleys stand out more on the open cone and in the forest below it: what is there is deepened, the shape of the mountain stays.
+# (not at the look-out on the lava, whose field of blocks was laid out for its ground, and not below 45 m, where roads and buildings are)
+_am = is_land * (1 - RELIEF_KEEP) * ss(275, 330, vd) * ss(2300, 1700, vd) * ss(45, 120, h) * (1 - _vpt(985, 910, 95, 165))
+_hp = np.where(is_land, h, 0) - ndimage.gaussian_filter(np.where(is_land, h, 0), 16)
+_hq = ndimage.gaussian_filter(np.where(is_land, h, 0), 16) - ndimage.gaussian_filter(np.where(is_land, h, 0), 44)
+_dz = np.clip(0.55 * _hp, -9, 9) + np.clip(0.60 * _hq, -13, 13)
+h = (h + _am * np.where(_dz > 0, _dz, 1.15 * _dz)).astype(np.float32)
+print("ridges and valleys: +-", np.round(np.percentile((_am * _dz)[_am > 0.5], [1, 10, 50, 90, 99]), 1), "m")
+del _am, _hp, _hq, _dz
 # drainage lines of the dry plain: narrow beds with a broken edge in the shallow washes
 _gu = ss(0.10, 0.45, ndimage.gaussian_filter(ss(10.2, 11.4, FLOW), 1.4)) * ss(9, 15, h) * ss(150, 90, h) * ss(700, 900, vd) * (1 - RELIEF_KEEP) * is_land
 h = (h - 1.5 * _gu).astype(np.float32)
@@ -518,8 +527,8 @@ _la = math.radians(LETTERS[2] + 90)
 _lu = (X - LETTERS[0]) * math.cos(_la) + (Y - LETTERS[1]) * math.sin(_la)
 _lv = -(X - LETTERS[0]) * math.sin(_la) + (Y - LETTERS[1]) * math.cos(_la)
 _ld = np.hypot(np.maximum(np.abs(_lu) - 108, 0), np.maximum(np.abs(_lv) - 10, 0))
-_lw2 = 1 - ss(0, 40, _ld)
-_lt = float(np.median(h[_ld == 0]))
+_lw2 = 1 - ss(0, 58 + 22 * noise(60, 2, seed=690), _ld)
+_lt = float(np.median(h[_ld == 0])) + 9.0          # a shelf that stands out of the forest: from the headland the trees below hid the T
 h = np.where(is_land, h * (1 - _lw2) + _lt * _lw2, h).astype(np.float32)
 print(f"letters terrace at {_lt:.1f} m")
 # ---------------------------------------------------------------- mangrove swamp ---
