@@ -8,6 +8,7 @@
 #include "IslandScatter.h"
 #include "JeepRig.h"
 #include "JeepSound.h"
+#include "ToyRig.h"
 #include "WalkSound.h"
 #include "Components/PointLightComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -407,9 +408,23 @@ void ACessnaPawn::UpdateToyCheck(float Dt)
 		CheckTime = 0.f;
 		return;
 	}
+	// off the village's beach: the first deep water that goes on for a while
+	auto OpenSea = [&]()
+	{
+		const FVector Plaza(-2228.0, -1298.0, -1500.0), Out(0.375, -0.927, 0.0);
+		int32 Deep = 0;
+		for (float D = 60.f; D < 3000.f; D += 20.f)
+		{
+			const FGroundSample G = QueryWalkGround(Plaza + Out * D);
+			Deep = G.bWater && G.GroundDown > G.WaterDown + 2.f ? Deep + 1 : 0;
+			if (Deep == 4) return Plaza + Out * (D - 40.f);
+		}
+		UE_LOG(LogTemp, Warning, TEXT("ToyCheck sea: no deep water found"));
+		return Plaza;
+	};
 	if (At(0.1f) && CheckStep > 0)
 	{
-		FVector P = CheckStep == 1 ? ToyStart : CheckStep == 2 ? FVector(-4000.0, 1800.0, 0.0) : CheckStep == 3 && Lakes.Num() > 0 ? UeToNed(Lakes[0].Centre) : FVector(1500.0, 300.0, 0.0);
+		FVector P = CheckStep == 1 ? ToyStart : CheckStep == 2 ? OpenSea() : CheckStep == 3 && Lakes.Num() > 0 ? UeToNed(Lakes[0].Centre) : FVector(1500.0, 300.0, 0.0);
 		P.Z = CheckStep == 1 ? P.Z - 1.0 : CheckStep == 3 ? P.Z - 1.0 : -1500.0;
 		const FGroundSample G = QueryWalkGround(P);
 		P.Z = G.bWater ? FMath::Min(G.GroundDown, G.WaterDown + 1.4f) : G.GroundDown;
