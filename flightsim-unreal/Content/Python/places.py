@@ -220,7 +220,9 @@ def build_eggs(ctx, H, place_fn, rp, log):
         landmarks.shade(spawn, tu_, 13.0, 11.0)
     ca = cays["castaway_cay"]
     egg("egg_hello_pilot", ca[0], ca[1], H(ca[0], ca[1]) + 0.05, 0, "castaway", "Gestrandet: HELLO PILOT", 110, 150)
-    at_sea("egg_bottle", 2500, -900, 0.0, 140, "bottle", "Flaschenpost", 60, 40, anim="bob", collide=False)
+    bo_ = at_sea("egg_bottle", 2500, -900, 0.0, 140, "bottle", "Flaschenpost", 60, 40, anim="bob", collide=False)
+    if bo_:                                                  # glass, and its shadow lay as a dark patch with straight edges in the water
+        bo_.static_mesh_component.set_cast_shadow(False)
     du_ = at_sea("egg_duck", -2700, 820, 0.0, 70, "duck", "Die Riesen-Gummiente", 140, 90, anim="bob:0.35", scale=3.0)
     if du_ and "egg_duck_shade" in meshes:                  # head and wings drew hard, jagged shadows on its own skin: a body inside it casts the one on the sea
         du_.static_mesh_component.set_cast_shadow(False)

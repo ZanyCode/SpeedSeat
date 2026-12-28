@@ -2362,7 +2362,7 @@ def throne():
                 m.block(((hw - 0.65) * ca - c * sa, (hw - 0.65) * sa + c * ca, (z0 + z1) / 2), (1.3, w - 0.008, z1 - z0), (0, 0, 90 * side), "M_ThroneStone", 0.02, 0.003, seed, 0.05,
                         hide=("-x", "-z"), col=mossy)
         for side in range(4):
-            o, q = hw + 0.012, hw - 0.13                                                  # bronze nosing over the edge of the step, mitred at the corners
+            o, q = hw + 0.05, hw - 0.13                                                  # bronze nosing over the edge of the step, mitred at the corners
             pr = [[(x_, y_ * x_, z_) for x_, z_ in ((o, z1 - 0.07), (o, z1 + 0.012), (q, z1 + 0.02), (q, z1 - 0.06))] for y_ in [-1 + k_ / 6 for k_ in range(13)]]
             m.loft([[tuple(Matrix.Rotation(math.radians(90 * side), 4, "Z") @ Vector(p_)) for p_ in ring_] for ring_ in pr], "M_ThroneGold", caps=(False, False), sharp=20,
                    col=lambda c, n: (0, max(0, nz(c.x, c.y, c.z, 1.2)) * 0.35))

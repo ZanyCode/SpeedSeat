@@ -308,7 +308,7 @@ float b = abs(p.x * d.y - p.y * d.x) / r0;                              // 0 = t
 GLASS_LOW = _GLASS_HEAD + """float2 o = p.xy - float2(0.24, 0.0);
 float B_ = dot(o, d), D_ = B_ * B_ - (dot(o, o) - 0.0484), t = -B_ - sqrt(max(D_, 0.0)), z = p.z + v.z / a * t;
 float3 col = float3(0.010, 0.060, 0.022) * (1.0 + 0.8 * b);
-if (D_ > 0.0 && t > 0.0 && z > -0.45 && z < 1.10) col = float3(0.42, 0.40, 0.17) * (0.45 + 0.75 * saturate(dot(float3((o + d * t) / 0.22, 0.0), sun)));
+if (D_ > 0.0 && t > 0.0 && z > -0.45 && z < 1.10) col = float3(0.40, 0.34, 0.17) * (0.45 + 0.75 * saturate(dot(float3((o + d * t) / 0.22, 0.0), sun)));
 col = lerp(col, float3(0.004, 0.030, 0.012), smoothstep(0.80, 0.90, b));
 return col + float3(0.20, 0.62, 0.28) * smoothstep(0.93, 0.96, b) * smoothstep(1.0, 0.975, b) * 0.6;"""
 GLASS = _GLASS_HEAD + """float3 w = -normalize(W);
@@ -316,7 +316,7 @@ float wob = N_(p.xz * float2(0.9, 0.35))_N.r - 0.5;                       // blo
 b = saturate(b + wob * 0.05 * smoothstep(0.3, 0.8, b));
 float3 behind = lerp(float3(0.030, 0.120, 0.060), float3(0.34, 0.50, 0.40), smoothstep(-0.12, 0.35, w.z));
 float wall = 1.0 / sqrt(max(1.0 - b * b * 0.93, 0.02));                  // how much glass is in the way
-float3 thru = exp(-float3(1.35, 0.30, 1.25) * wall);
+float3 thru = exp(-float3(1.30, 0.44, 1.25) * wall);
 float m = dot(p.xy, d), ri = r0 * 0.90;                                  // the far wall
 float tf = m > 0.0 ? 0.06 : -m + sqrt(max(ri * ri - r0 * r0 + m * m, 0.0));
 float3 q = p + v / a * tf;
@@ -361,13 +361,13 @@ else if (te > 0.0 && te * a < tf && dot(oe, oe) < 0.0484)
     col = float3(0.62, 0.48, 0.28) * (re < 0.42 ? 0.04 : 0.12 + 0.55 * ring);
 }
 else col *= 1.0 - 0.6 * smoothstep(0.5, -0.1, D_ * -9.0 + 0.2);           // the letter shades the glass round it
-col *= hit > 0.5 ? lerp(float3(0.62, 0.80, 0.50), thru * 1.6, 0.35) : thru;
+col *= hit > 0.5 ? lerp(float3(0.66, 0.72, 0.52), thru * 1.6, 0.25) : thru;
 col += float3(0.004, 0.030, 0.011) * (0.6 + focus);
 float bot = smoothstep(-0.46, -0.58, p.z);                               // the thick bottom
 col = lerp(col, float3(0.012, 0.110, 0.040) * (0.5 + 0.8 * saturate(p.x / 0.5) + 0.5 * wob), bot);
 col = lerp(col, float3(0.003, 0.028, 0.011), smoothstep(0.78, 0.90, b) * (1.0 - bot));          // edge: first the dark of much glass, then the line where the sky runs round in it
 col += float3(0.30, 0.85, 0.42) * smoothstep(0.925, 0.955, b) * smoothstep(0.995, 0.97, b) * (1.0 - bot) * (0.35 + 0.65 * saturate(-p.x / r0 * 0.7 + 0.5));
-return col;"""
+return hit > 0.5 ? col : float3(col.r, col.g * 0.80, col.b * 0.85) * 0.80;"""
 
 
 def special(kind):
@@ -565,7 +565,7 @@ return lerp(c, dot(c, 0.333) * 0.35 + 0.10, 0.35);""", {"M": (mixer, "RGB"), **{
                 k_.set_editor_property("sampler_type", unreal.MaterialSamplerType.SAMPLERTYPE_MASKS)
                 f2_ = B.sample(m, NOISE, B.hlsl(m, "return LWCToFloat(P).xy / 1270.0 + 0.31;", {"P": wp}, "FLOAT2", -700, 800), -500, 800, linear=True)
                 ins.update(F=(y_, "RGB"), F2=(f2_, "RGB"), K=(k_, "RGB"), P=wp)
-                edge = q_ + """float2 e = abs(q) - float2(118.0, 30.0); float d = -(length(max(e, 0.0)) + min(max(e.x, e.y), 0.0)) + 3.0 + (F.r - 0.5) * 9.0 + (F2.r - 0.5) * 7.0;          // metres inside the edge of the field, eaten into by the meadow
+                edge = q_ + """float2 e = abs(q) - float2(118.0, 30.0); float d = -(length(max(e, 0.0)) + min(max(e.x, e.y), 0.0)) + 3.0 + clamp((F.r - 0.5) * 24.0, -7.0, 7.0) + clamp((F2.r - 0.5) * 16.0, -5.0, 5.0);          // metres inside the edge of the field, eaten into by the meadow
 """
                 B.out(m, B.hlsl(m, edge + """float l = dot(G, 0.333), row = 0.5 + 0.5 * sin((q.y + (F.g - 0.5) * 0.7) * 6.2832 / 1.5);
 float3 c = lerp(l.xxx, G, 0.45) * float3(0.50, 0.36, 0.25) * (0.42 + 0.80 * row) * (0.75 + 0.5 * F.r);          // dark ploughed soil, furrows along the word
