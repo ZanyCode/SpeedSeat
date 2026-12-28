@@ -290,7 +290,8 @@ void UJeepRig::WritePrints()
 		{
 			if (P.Num() == 0) { Pos.Append({ LastAt, LastAt }); Uv.Append({ FVector2D::ZeroVector, FVector2D::ZeroVector }); Col.Append({ FLinearColor(0, 0, 0, 0), FLinearColor(0, 0, 0, 0) }); continue; }
 			const FPrint& Q = P[FMath::Max(I - Unused, 0)];
-			const float Old = I < Unused ? 0.f : Fade(float(I) / NumPrints, 0.02f, 0.45f);
+			// comes up over the first metres behind the wheel: in the shadow of the car a full print was a black ribbed strip with a cut-off end
+			const float Old = I < Unused ? 0.f : Fade(float(I) / NumPrints, 0.02f, 0.45f) * Fade(float(NumPrints - 1 - I), 0.f, 11.f) * 0.85f;
 			const FVector A = I < Unused ? FVector::ZeroVector : Q.Across;
 			Pos.Append({ Q.At - A, Q.At + A });
 			Uv.Append({ FVector2D(0, Q.V), FVector2D(1, Q.V) });

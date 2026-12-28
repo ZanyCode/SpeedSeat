@@ -377,6 +377,20 @@ def paint():
     normal(-hair * .35 - deep * 1.6 + .10 * noise(n, 5, 38) + .55 * noise(n, 60, 39), .55, "T_Jeep_Paint_N")
 
 
+def dents():
+    """slightly uneven sheets, laid out like T_Jeep_Mud (4 x 4 m): waves of the press, a few dents; R = height, 3 mm from 0 to 1"""
+    m = 1024
+    r = np.random.default_rng(61)
+    y, x = np.mgrid[0:m, 0:m].astype(np.float32) / m * 4
+    h = .5 + .055 * noise(m, 22, 181) + .012 * noise(m, 8, 182)
+    for _ in range(70):
+        cx, cy, s = r.uniform(.2, 3.8), r.uniform(.4, 3.8), r.uniform(.012, .040)
+        a, k = r.uniform(0, math.pi), r.uniform(1, 2.4)
+        u, v = (x - cx) * math.cos(a) + (y - cy) * math.sin(a), (y - cy) * math.cos(a) - (x - cx) * math.sin(a)
+        h -= r.uniform(.12, .40) * np.exp(-((u / s / k) ** 2 + (v / s) ** 2))
+    save(np.dstack([h] * 3), "T_Jeep_Dents")
+
+
 def wear():
     side, top = (np.asarray(Image.open(os.path.join(OUT, f"wear_{k}.png"))).astype(np.float32)[..., :3] / 255 for k in ("side", "top"))
     a = np.concatenate([side[:, ::-1], top], 0)                                 # the side is seen from the left: front at the left edge
@@ -426,11 +440,13 @@ def mud():
             if s > .0085 and r.random() < .30:                                  # wet mud runs down
                 L = r.uniform(.012, .05)
                 d.line(((x + 2) * px, (1.25 - z) * px, (x + 2 + r.normal(0, .001)) * px, (1.25 - z + L) * px), fill=170, width=int(2 + r.random() * 3))
-        for _ in range(1500):                                                   # on the fenders, seen from above
-            x, y = wx + r.normal(-.12, .33), .93 - r.exponential(.09)
+        nests = [(wx + r.normal(-.10, .26), .93 - r.exponential(.05)) for _ in range(16)]
+        for _ in range(520):                                                    # on the fenders, seen from above: in splashes, not strewn evenly
+            cx, cy = nests[int(r.integers(len(nests)) * r.random())]
+            x, y = cx + r.normal(0, .045), cy + r.normal(0, .030)
             if abs(x) < 1.98 and y > .1:
-                drop(x + 2, 2 + (1 - y * r.choice((-1, 1))), r.normal(math.pi, .5), float(np.clip(r.lognormal(math.log(.0032), .55), .0014, .011)), 1 + 2 * r.random(), int(130 + 110 * r.random()))
-    for _ in range(420):
+                drop(x + 2, 2 + (1 - y * r.choice((-1, 1))), r.normal(math.pi, .5), float(np.clip(r.lognormal(math.log(.0040), .75), .0014, .017)), 1 + 2 * r.random(), int(130 + 110 * r.random()))
+    for _ in range(150):
         drop(r.uniform(.4, 3.7), 2 + r.uniform(.35, 1.65), r.normal(math.pi, .4), float(np.clip(r.lognormal(math.log(.0026), .4), .0014, .006)), 1 + 2 * r.random(), 150)
     drops = np.asarray(im.resize((2048, 2048), Image.BOX)).astype(np.float32) / 255
     m = 2048
@@ -606,6 +622,7 @@ def extras():
             d += .13 * np.exp(-((q - rr) / wd) ** 2) * (d < .3)
     d = d * (.46 + .05 * noise((h, w), 12, 122) + .10 * noise((h, w), 1.0, 123)) + .30 * speck + .05
     d *= .45 + .55 * smooth(.50, .10, y)                                      # thrown up from below: thin towards the top
+    d *= 1 - .85 * smooth(.20, .34, y)                                        # above the wipers nearly clean: there it stood as a grey smear before the trees
     save(np.dstack([d] * 3), "T_Jeep_Glass")
 
 
@@ -617,6 +634,7 @@ if __name__ == "__main__":
     atlas()
     grunge()
     paint()
+    dents()
     mud()
     cloth()
     track()

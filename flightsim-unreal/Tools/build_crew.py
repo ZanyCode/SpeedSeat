@@ -170,7 +170,7 @@ def driver(p):
     w0 = r.joint("wrist.R")
     sh = r.at("upperarm01.L")
     U, L_ = (r.joint("lowerarm01.L") - r.joint("upperarm01.L")).length, (r.joint("wrist.L") - r.joint("lowerarm01.L")).length
-    roll = rad(-46)                                           # nine and three o'clock: the back of the hand looks outwards and at the driver, the fingers close behind the rim
+    roll = rad(-18)                                           # nine and three o'clock: the thumb lies over the rim towards the driver, the fingers come round it from behind, each to be seen
     into = Matrix.Rotation(roll, 4, "Y") @ flat
     wr = grip + hm @ (into @ w0)
     d = wr - sh
@@ -240,7 +240,7 @@ def driver_body(p):
     feet = {"L": Vector((.390, DY + .135, -.035)) * k, "R": Vector((.390, DY - .135, -.035)) * k}
     pelvis = Vector((-.305, DY, .140)) * k
     for _ in range(6):
-        seated(p, pelvis, -13, 8, feet, look=(4, 1), wide=1.0)         # onto the track ahead
+        seated(p, pelvis, -13, 8, feet, look=(8, 1), wide=1.0)         # onto the track ahead
         sh = (r.at("upperarm01.L") + r.at("upperarm01.R")) / 2
         d = Vector((-.3450, DY, .6350)) * k - sh
         pelvis += Vector((d.x, 0, d.z))
@@ -276,7 +276,7 @@ def _hands():
     """the left wrist as UJeepRig::PoseArms puts it when the wheel stands straight"""
     ax, up = Vector((math.cos(TILT), 0, -math.sin(TILT))), Vector((math.sin(TILT), 0, math.cos(TILT)))
     out, along = Vector((0, 1, 0)) * math.sin(HOLD) + up * math.cos(HOLD), Vector((0, -1, 0)) * math.cos(HOLD) + up * math.sin(HOLD)
-    return tuple(SW + out * RIM_R + ax * -.0716 + along * -.0202 + out * -.0260)
+    return tuple(SW + out * RIM_R + ax * -.0755 + along * -.0202 + out * .0106)      # `RIG cm: wrist` of driver(), the same numbers as in UJeepRig::PoseArms
 
 
 HANDS = [_hands()]
@@ -335,7 +335,11 @@ def strap(P):
     tree = BVHTree.FromPolygons([tuple(v.co) for v in ob.data.vertices], [list(p.vertices) for p in ob.data.polygons])
     r, k = P.rig, 1 / S
     sh = r.at("upperarm01.L")
-    pts, nor = [Vector((-.495 * k, sh.y + .02, sh.z + .06))], [Vector((.1, 0, 1))]
+    # from the reel on the roll bar (build_jeep.py) in a straight line to the shoulder
+    first = Vector((sh.x - .09, sh.y - .035, sh.z + .055))
+    reel = Vector((-.683, .550, .958)) * k
+    reel.y = -reel.y if sh.y < 0 else reel.y
+    pts, nor = [reel.lerp(first, q) for q in (0, .3, .6, .85)], [Vector((.55, 0, 1)).normalized()] * 4
     for x in (-.09, -.06, -.03, 0, .03, .055):                 # over the top of the shoulder
         h = tree.ray_cast(Vector((sh.x + x, sh.y - .035 - .15 * max(0, x), sh.z + .4)), Vector((0, 0, -1)))
         if h[0] is not None:
@@ -464,6 +468,14 @@ def tuck(P, wr="R"):
             v.co = c + (v.co - w + d * s) * (1 - .30 * min(1, (.005 - s) / .006))
 
 
+def hands(H, P, pairs, px):
+    """folds over the joints and framed nails on top of those of the photo, which are lost at the size of a hand on the wheel; dry skin instead of wax"""
+    was, P.spec = P.spec, dict(P.spec, photo=False)
+    SK.arms(H, P, pairs, px)
+    P.spec = was
+    px["n"][..., 3] = np.clip(px["n"][..., 3] * 1.16, 0, 1)
+
+
 class Driver(RB.Person):
     def hems(self, F, T, bone, region, at, own):
         """his arms are other meshes: their skin goes here, before the numbers of the faces are noted, or the colour of skin lands on cuffs and trousers"""
@@ -527,7 +539,7 @@ CREW = {
     "driver": {"make": Driver, "body": "Male_Adult_11", "head": "Male_Adult_12", "tone": SKIN, "pose": driver_body, "free": True, "armless": True, "bare": PF.SHORT, "dye": ("top", "low"), "cols": ((.40, .33, .20), (.10, .085, .06)),
                "props": lambda P: folds(P) + PP.straw_hat(P, brim=.075, band=(.05, .028, .016), shift=.012) + strap(P), "lods": (3600, 1000, 250), "keep": lambda av, c, m: m != "body" or not on_arm(av, c, .57), "part": {"Driver": None}},
     "arms": {"body": "Sports_Male_04", "make": Arms, "photo": True, "tone": (.50, .355, .272), "pose": driver, "free": True, "bare": ("hand", "forearm", "arm"), "keep": lambda av, c, m: m == "body" and on_arm(av, c, -.05), "props": lambda P: tuck(P) or wristwear(P), "body_tris": 7000, "lods": (1800, 420, 120), "round": lambda ob: ob.get("part") != "UpperArm",
-             "density": lambda ob, kind: {"Hand": 2.5, "Forearm": 1.55, "UpperArm": .55, "Watch": 1.9, "Band": 1.9}[ob.get("part")], "detail": SK.arms,
+             "density": lambda ob, kind: {"Hand": 2.5, "Forearm": 1.55, "UpperArm": .55, "Watch": 1.9, "Band": 1.9}[ob.get("part")], "detail": hands,
              "part": {"Hand": lambda c, k: k == "body" and c[1] < 0 and (arm_at(RIG[0], c) or 0) > 1.91, "Forearm": lambda c, k: k == "body" and c[1] > 0 and .88 < (arm_at(RIG[0], c) or 0) < 1.99,
                       "UpperArm": lambda c, k: c[1] > 0 and .40 < (arm_at(RIG[0], c) or -1) < 1.12, "Watch": lambda c, k: False, "Band": lambda c, k: False}},
     "pilot": {"body": "Business_Male_06", "head": "Business_Male_05", "tone": PF.MID, "pose": pilot, "free": True, "props": lambda P: PP.headset(P), "lods": (3600, 1000, 220), "part": {"Pilot": None}},

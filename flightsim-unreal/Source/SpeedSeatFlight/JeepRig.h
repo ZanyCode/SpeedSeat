@@ -8,6 +8,7 @@ class FJeepModel;
 class UStaticMesh;
 class UStaticMeshComponent;
 class USpotLightComponent;
+class UPointLightComponent;
 class UJeepSynth;
 class UProceduralMeshComponent;
 class UMaterialInstanceDynamic;
@@ -34,6 +35,7 @@ private:
 	UPROPERTY() TArray<TObjectPtr<UStaticMesh>> Meshes;
 	UPROPERTY(Transient) TArray<TObjectPtr<UStaticMeshComponent>> Parts;
 	UPROPERTY(Transient) TArray<TObjectPtr<USpotLightComponent>> Beams;
+	UPROPERTY(Transient) TObjectPtr<UPointLightComponent> Below;     // light of the sky that reaches the grass under the car
 	UPROPERTY(Transient) TObjectPtr<USceneComponent> Sprung;        // everything that rests on the springs
 	UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> Mirror;
 	/** What the mirrors show from the seat: [0] behind the inside mirror, [1] behind the car for the ones on the doors. Small and by
@@ -44,7 +46,7 @@ private:
 	FVector LastVel = FVector::ZeroVector;
 	FVector2D Lean = FVector2D::ZeroVector;        // degrees: nose up, to the right
 	void Build();
-	void PoseArms(float TurnDeg);
+	void PoseArms(float TurnDeg, bool bSeen);
 
 	// ---- JeepTrail.cpp
 	struct FPuff { FVector Pos = FVector::ZeroVector, Vel = FVector::ZeroVector; FLinearColor Tint; float Size = 0.f, Age = 0.f, Life = 0.f, Alpha = 0.f, Turn = 0.f; int32 Cell = 0; };
