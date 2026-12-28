@@ -84,7 +84,12 @@ def weather(d, x, y, z, seed):
     d = d + 2.0 * hard + 1.5 * big + 0.85 * small
     d = d + 1.1 * np.clip(1 - crack / 0.8, 0, 1) + 0.5 * np.clip(1 - crack2 / 0.5, 0, 1)
     d = d + 2.0 * vnoise(x, y, z, 26, seed + 6) + 0.7 * vnoise(x, y, z, 9, seed + 7) + 0.4 * vnoise(x, y, z, 2.6, seed + 8)
-    return d + 2.6 * np.exp(-((z - 1.6) / 1.7) ** 2) - 1.6 * np.exp(-((z + 1.6) / 1.4) ** 2)      # surf notch and the bench below it
+    d = d + 0.8 * np.exp(-((z - 3.0) / 1.0) ** 2)                      # a low surf notch
+    # broad broken feet: fallen blocks lean against the rock from 4 m above the water down to the sea floor
+    b1, _ = blocks(x, y, z, (6.5, 6.5, 4.0), seed + 25)
+    b2, _ = blocks(x, y, z, (2.8, 2.8, 2.0), seed + 35)
+    foot = np.clip((3.6 - z) / 5.0, 0, 1)
+    return d - foot * (2.4 + 2.2 * b1 + 0.9 * b2) - 0.62 * np.clip(-z, 0, 40)
 
 
 def smin(a, b, k):
@@ -157,7 +162,7 @@ def grid(lo, hi, cell):
     return np.meshgrid(*ax, indexing="ij")
 
 
-def export(name, path, verts, quads, tris, slot):
+def export(name, path, verts, quads, tris, slot, angle=None):
     me = bpy.data.meshes.new(name)
     me.from_pydata(verts.tolist(), [], quads.tolist())
     me.validate()
@@ -183,7 +188,10 @@ def export(name, path, verts, quads, tris, slot):
     mod = ob.modifiers.new("d", "DECIMATE")
     mod.ratio = min(1.0, tris / n0)
     bpy.ops.object.modifier_apply(modifier="d")
-    bpy.ops.object.shade_smooth()
+    if angle:                       # broken rock: edges sharper than this stay hard
+        bpy.ops.object.shade_smooth_by_angle(angle=np.radians(angle))
+    else:
+        bpy.ops.object.shade_smooth()
     if not ob.data.uv_layers:
         ob.data.uv_layers.new(name="UVMap")
     os.makedirs(path, exist_ok=True)
@@ -195,7 +203,7 @@ def export(name, path, verts, quads, tris, slot):
 
 
 def arch():
-    lo, hi, cell = (-46, -108, -9), (46, 80, 64), 0.62
+    lo, hi, cell = (-62, -126, -24), (62, 96, 64), 0.66
     x, y, z = grid(lo, hi, cell)
     d = np.full(x.shape, 9e9, np.float32)
     # the span: a leaning, uneven band of rock with a flat top, thick feet
@@ -210,7 +218,7 @@ def arch():
     d = smin(d, body(x, y, z, (-2, -70), (31, 29), 39, seed=1), 7.0)
     d = smin(d, body(x, y, z, (13, -44), (13, 13), 27, seed=4), 5.0)
     d = np.minimum(d, body(x, y, z, (-29, 62), (8.0, 7.0), 31, taper=0.45, seed=2))
-    d = np.minimum(d, body(x, y, z, (15, 59), (6.5, 8.0), 9, taper=0.3, seed=7))
+    d = np.minimum(d, body(x, y, z, (16, 60), (8.5, 9.5), 12, taper=0.45, seed=7))
     d = np.minimum(d, body(x, y, z, (29, -98), (7.0, 6.0), 14, taper=0.35, seed=9))
     d = weather(d, x, y, z, 11)
     # the way through stays free: 41 m wide and 34 m high at least
@@ -244,7 +252,7 @@ def arch():
         if abs(nn[i, 2]) < 0.4 and 1 < z0 < 34 and abs(y0) > 25 and nn[i, 1] * -np.sign(y0) < 0.6 and all((x0 - w[0]) ** 2 + (y0 - w[1]) ** 2 + (z0 - w[2]) ** 2 > 50 for w in walls):
             walls.append([float(k) for k in (*c[i], *nn[i])])
     json.dump({"spots": spots, "walls": walls, "box": [[float(k) for k in v.min(0)], [float(k) for k in v.max(0)]]}, open(os.path.join(HERE, "out", "eggs", "arch_tops.json"), "w"))
-    return export("egg_sea_arch", os.path.join(HERE, "out", "eggs"), v, q, 46000, "M_ArchRock")
+    return export("egg_sea_arch", os.path.join(HERE, "out", "eggs"), v, q, 50000, "M_ArchRock", 38)
 
 
 def preview(name, cam, look):

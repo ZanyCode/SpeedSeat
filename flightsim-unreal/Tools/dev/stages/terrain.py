@@ -37,6 +37,9 @@ stage.cam("sumpf_hoch", (76, -3499, 40), yaw=60, pitch=-30, fov=75)
 stage.cam("felsbogen", (731, 4096, 25), yaw=-105, pitch=-11.3, fov=60)
 stage.cam("leuchtturm", (2788, 3482, 30), yaw=215, pitch=1.7, fov=50)
 stage.cam("leuchtturm_seite", (2790, 3470, 45), yaw=212, pitch=-10, fov=70)
+stage.cam("strand", (-4170, -1704, 2.47), yaw=74, pitch=-9, fov=70)
+stage.cam("lava_flug", (925, 850, 535), yaw=50, pitch=-25, fov=70)
+stage.cam("savanne_flug_unten", (1090, -2000, 110), yaw=200, pitch=-50, fov=70)
 stage.cam("bach_nah", (-346, -322, 52), yaw=62, pitch=-4, fov=70)
 # the water of the fall: without it the bed of the brook cannot be judged
 for n_, a_ in B.import_fbx_folder(os.path.join(B.TOOLS_OUT, "waterfall"), "/Game/Flight/Waterfall").items():

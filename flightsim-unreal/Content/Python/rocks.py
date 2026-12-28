@@ -34,9 +34,60 @@ class Ground:
         return -gx * q, -gy * q, q
 
 
+class Top(Ground):
+    """the ground or the surface of the rock meshes above it (Tools/build_crags.py)"""
+    def __init__(self, B, meta):
+        super().__init__(B, meta)
+        self.p = []
+        self.pieces = {}
+        for name in ("basin", "crater", "lava"):
+            f = os.path.join(B.TOOLS_OUT, "crags", name)
+            if not os.path.exists(f + ".json"):
+                continue
+            d = json.load(open(f + ".json"))
+            self.pieces.update(d["pieces"])
+            for x0, y0, step, nx, ny in d["heights"].values():
+                self.p.append((x0, y0, step, nx, ny, array.array("f", open(f + ".f32", "rb").read())))
+
+    def rock(self, x, y):
+        """height of the rock mesh there, None beside it"""
+        for x0, y0, step, nx, ny, a in self.p:
+            i, j = round((x - x0) / step), round((y - y0) / step)
+            if 0 <= i < nx and 0 <= j < ny:
+                z = a[i * ny + j]
+                if z == z:
+                    return z
+        return None
+
+    def __call__(self, x, y):
+        g, z = super().__call__(x, y), self.rock(x, y)
+        return g if z is None else max(g, z)
+
+
+def crags(B, G, T):
+    """the rock meshes: the material of the ground, so that colour and transitions fit; the player can walk and land on them"""
+    if not T.pieces:
+        B.log("rocks: Tools/out/crags is empty, run Tools/build_crags.py in Blender")
+        return
+    meshes = B.import_fbx_folder(os.path.join(B.TOOLS_OUT, "crags"), "/Game/Flight/Crags")
+    mat = B.landscape_material(f"{G['mats']}/M_IslandRock", G["t"], rock=True)
+    for name, (x, y, z) in T.pieces.items():
+        mesh = meshes[name]
+        if mesh.get_num_lods() == 1:
+            mesh.get_editor_property("body_setup").set_editor_property("collision_trace_flag", unreal.CollisionTraceFlag.CTF_USE_COMPLEX_AS_SIMPLE)
+            B.rock_lods(mesh, ((0.45, 0.8), (0.16, 0.35), (0.05, 0.12)))
+        a = B.spawn(unreal.StaticMeshActor, (x * 100, y * 100, z * 100), (0, 0, 0), name)
+        c = a.static_mesh_component
+        c.set_static_mesh(mesh)
+        for k in range(len(mesh.static_materials)):
+            c.set_material(k, mat)
+        c.set_collision_profile_name("BlockAll")
+        a.set_folder_path("Stage/rocks")
+
+
 def build(B, G):
     meta = G["meta"]
-    H = Ground(B, meta)
+    H, T = Ground(B, meta), Top(B, meta)
     folder = "Stage/rocks"
     batches = {}
     count = {}
@@ -48,18 +99,18 @@ def build(B, G):
 
     green = {}
 
-    def plant(x, y, z, name, scale):
+    def plant(x, y, z, name, scale, cull=180.0):
         """a plant on a ledge of the rocks (plants on the ground come from the scatter and the landscape grass)"""
-        green.setdefault(name, []).append(unreal.Transform(unreal.Vector(x * 100, y * 100, z * 100), unreal.Rotator(roll=random.Random(x).uniform(-6, 6), pitch=0, yaw=(x * 97.0) % 360), unreal.Vector(scale, scale, scale)))
+        green.setdefault((name, cull), []).append(unreal.Transform(unreal.Vector(x * 100, y * 100, z * 100), unreal.Rotator(roll=random.Random(x).uniform(-6, 6), pitch=0, yaw=(x * 97.0) % 360), unreal.Vector(scale, scale, scale)))
 
     def flush():
         meshes = B.loaded_plants()
-        for name, xf in green.items():
+        for (name, cull), xf in green.items():
             if name not in meshes:
                 B.log(f"rocks: plant {name} is missing")
                 continue
-            instances(meshes[name], None, xf, f"Rocks_{name}", False, 180.0)
-            count[name] = len(xf)
+            instances(meshes[name], None, xf, f"Rocks_{name}_{int(cull)}", False, cull)
+            count[name] = count.get(name, 0) + len(xf)
         for (name, look, collide, cull), xf in batches.items():
             mesh, mat = B.scan_rock(name, look)
             if mesh:
@@ -87,16 +138,18 @@ def build(B, G):
         comp.add_instances(xf, False, True)
         a.set_folder_path(folder)
 
-    waterfall(meta, H, put, plant)
-    crater(meta, H, put)
-    lava(meta, H, put)
+    crags(B, G, T)
+    waterfall(meta, H, T, put, plant)
+    crater(meta, T, put)
+    lava(meta, T, put, plant)
+    letters(meta, H, plant)
     headland(meta, H, put)
     arch(meta, put, plant, B)
     flush()
     B.log("rocks: " + ", ".join(f"{k} {v}" for k, v in sorted(count.items())))
 
 
-def waterfall(meta, H, put, plant):
+def waterfall(meta, H, T, put, plant):
     wf = meta["pois"]["waterfall"]
     (e0x, e0y), (e1x, e1y) = wf["edge"]
     nx, ny = e1x - e0x, e1y - e0y                                # down the valley; along the edge = (-ny, nx)
@@ -171,6 +224,8 @@ def waterfall(meta, H, put, plant):
         plant(x + r.uniform(-2, 2), y + r.uniform(-2, 2), H(x, y), r.choice(("SM_LadyFern_D", "SM_Fern", "SM_Taro_C", "SM_Xanadu_A")), r.uniform(0.8, 1.6))
         put(r.choice(("ledge", "ledge", "boulder_a", "boulder_b")), "cliff", x, y, min(H(x, y), H(*W(n + 0.5, a)) + 1.5) - 1.1, down + FRONT + r.uniform(-30, 30), r.uniform(0.7, 1.4), roll=r.uniform(-8, 8), pitch=r.uniform(-8, 8))
 
+    H = T                                                       # from here on everything stands on the rock meshes
+
     def stone(x, y, size, look, sink=0.25, z=None):
         kind = r.choice(("boulder_a", "boulder_b"))
         g = min(H(x + a * 0.35 * size, y + b * 0.35 * size) for a, b in ((0, 0), (1, 0), (-1, 0), (0, 1), (0, -1))) if z is None else z
@@ -187,7 +242,7 @@ def waterfall(meta, H, put, plant):
         put(kind, look, x, y, H(x, y) - 0.12 * size, yaw, size, pitch=-math.degrees(math.atan2(fwd, nz_)), roll=math.degrees(math.atan2(side, nz_)), collide=False, cull=300)
 
     # rubble at the foot: large blocks against the wall, smaller ones towards the water
-    for k in range(170):
+    for k in range(120):
         a = r.choice((-1, 1)) * (6 + abs(r.gauss(0, 17)))
         f = r.random() ** 1.6
         x, y = W(4.0 + 11 * f, a)
@@ -305,13 +360,25 @@ def slab(H, put, r, x, y, size):
         put(r.choice(("boulder_a", "boulder_b")), "basalt", px, py, H(px, py) - 0.35 * s, r.uniform(0, 360), s, pitch=r.uniform(-20, 20), roll=r.uniform(-20, 20), collide=s > 0.7, cull=350)
 
 
-def lava(meta, H, put):
+def lava(meta, H, put, plant):
     """the lava field: broken slabs and blocks along the fronts of the flows, where the ground makes a step"""
     cx, cy = meta["pois"]["volcano_crater"]["pos"][:2]
     r = random.Random(21)
-    for k in range(60):                                             # the slope in front of the review camera, where the look-out is
-        t, q = math.radians(34 + r.uniform(-32, 32)), 7 + 95 * r.random() ** 1.3
-        slab(H, put, r, 940 + q * math.cos(t), 885 + q * math.sin(t), r.uniform(1.6, 3.6) * (1 + q / 90))
+    # the crust in front of the look-out is a mesh: splinters in its gaps, grass and ferns where soil lies between the plates
+    for k in range(420):
+        x, y = r.uniform(925, 1035), r.uniform(858, 962)
+        z = H.rock(x, y)
+        if z is None or math.hypot(x - 940, y - 885) < 4:
+            continue
+        s = 0.16 / max(r.random(), 0.03) ** 0.65
+        low = min(H(x + a, y + b) for a, b in ((0.6, 0), (-0.6, 0), (0, 0.6), (0, -0.6)))
+        if z - low < 0.5:
+            put(r.choice(("boulder_a", "boulder_b")), "basalt", x, y, low - 0.3 * s, r.uniform(0, 360), min(s, 1.6), pitch=r.uniform(-25, 25), roll=r.uniform(-25, 25), collide=s > 0.7, cull=250)
+    for k in range(500):
+        x, y = r.uniform(925, 1035), r.uniform(858, 962)
+        z = H.rock(x, y)
+        if (z is None or z < Ground.__call__(H, x, y) - 0.15) and math.hypot(x - 940, y - 885) > 6:
+            plant(x, y, H(x, y) - 0.04, r.choice(("SM_GC_TuftDry", "SM_GC_TuftTall", "SM_GC_TuftTall", "SM_Fern", "SM_GC_SwardLong")), r.uniform(0.9, 1.8))
     done = 0
     for k in range(5000):
         if done >= 110:
@@ -319,7 +386,7 @@ def lava(meta, H, put):
         near = r.random() < 0.45
         t, q = (r.gauss(-0.04, 0.35), r.uniform(330, 480)) if near else (r.uniform(0, 2 * math.pi), r.uniform(300, 560))
         x, y = cx + q * math.cos(t), cy + q * math.sin(t)
-        if math.hypot(x - 940, y - 885) < 14 or H(x, y) < 330:
+        if H.rock(x, y) is not None or 915 < x < 1050 and 848 < y < 975 or H(x, y) < 330:
             continue
         a, b = H.normal(x, y, 3.0)[2], H.normal(x, y, 14.0)[2]
         if b - a < 0.035:                                           # only at a step
@@ -329,6 +396,21 @@ def lava(meta, H, put):
         else:
             group(H, put, r, x, y, r.choice((0.9, 1.3, 1.8, 2.6)), n=4)
         done += 1
+
+
+def letters(meta, H, plant):
+    """bushes around the clearing of the SPEEDSEAT letters, in uneven tongues: its edge was a stamped oval"""
+    p = meta["pois"]["letters"]
+    (x0, y0), a = p["pos"][:2], math.radians(p["face_deg"])
+    r = random.Random(77)
+    for k in range(520):
+        t = r.uniform(0, 2 * math.pi)
+        q = 1.0 - 0.55 * r.random() ** 1.6 * (0.55 + 0.45 * math.sin(5 * t + 1.3) * math.sin(3 * t))
+        v, u = 196 * q * math.cos(t), 58 * q * math.sin(t)
+        if abs(v) < 122 and abs(u) < 17:
+            continue
+        x, y = x0 + math.cos(a) * u - math.sin(a) * v, y0 + math.sin(a) * u + math.cos(a) * v
+        plant(x, y, H(x, y) - 0.15, r.choice(("SM_Bush_A", "SM_Bush_B", "SM_Bush_C", "SM_TreeFern_A")), r.uniform(0.7, 1.7), 2200.0)
 
 
 def headland(meta, H, put):
@@ -359,7 +441,7 @@ def headland(meta, H, put):
 
 
 def arch(meta, put, plant, B):
-    """the sea arch: scanned blocks with sharp edges in its walls, fallen ones at the foot, shrubs on top (Tools/build_rocks.py)"""
+    """the sea arch: fallen blocks at the foot, shrubs on top (Tools/build_rocks.py)"""
     f = os.path.join(B.TOOLS_OUT, "eggs", "arch_tops.json")
     mesh = unreal.load_asset("/Game/Flight/Eggs/egg_sea_arch")
     if not (mesh and os.path.exists(f)):
@@ -392,12 +474,6 @@ def arch(meta, put, plant, B):
     for x, y, z, nx, ny, nz in d["walls"]:
         if r.random() < 0.45:
             continue
-        X, Y = world(x, y)
-        X1, Y1 = world(x + nx, y + ny)
-        out = math.degrees(math.atan2(Y1 - Y, X1 - X))
-        k = r.uniform(0.7, 1.35)
-        put("dolerite_a", "arch", X - (X1 - X) * 0.75 * k, Y - (Y1 - Y) * 0.75 * k, z - 2.4 * k, out + FRONT + r.uniform(-10, 10),
-            (k * r.choice((-1, 1)) * r.uniform(0.7, 1.1), k, k * r.uniform(0.9, 1.5)), roll=r.uniform(-6, 6), pitch=r.uniform(-5, 5), collide=False)
         if z < 16 and r.random() < 0.8:                             # what fell off lies in the water below
             for g in range(r.choice((1, 2, 3, 5))):
                 q, k = r.uniform(3.0, 9.0), r.choice((1.2, 1.8, 2.6, 3.8, 5.0))

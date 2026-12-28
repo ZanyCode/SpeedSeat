@@ -434,10 +434,10 @@ G.D = d; G.Cmap = cm; G.Lum = max(G.L(cm), 0.004); G.p = p; G.px = px; G.py = py
 G.SumC = 0; G.SumN = 0; G.SumR = 0; G.SumW = 1e-5; G.Con = 1;
 
 float4 m1 = G.C(Macro, p, px, py, 64.0);
-float4 m2 = G.C(Macro, q, qx, qy, 431.0);
+float4 m2 = G.C(Macro, q, float2(max(length(qx), 1.6), 0), float2(0, max(length(qy), 1.6)), 431.0);      // never sharper than its texels: near by they were squares in the sand
 float fm = smoothstep(200.0, 800.0, d);                 // the 64 m pattern must not repeat visibly from the air
 m1 = lerp(m1, float4(0.5, 0.5, 0.275, 0.15), fm);
-float big = G.C(Crown, r, rx, ry, 1370.0).r;
+float big = G.C(Crown, r, float2(max(length(rx), 5.0), 0), float2(0, max(length(ry), 5.0)), 1370.0).r;
 G.Pick = saturate(G.C(Crown, r, rx, ry, 97.0).r);
 
 // ---- how much of which ground
@@ -459,7 +459,7 @@ wFor *= (1 - wSand) * (1 - wMud);
 float shore = saturate(wp.z * 0.7);
 G.Add(DryT, DryN, wMead * dry, 2.0, 5.3, 0.35, 0.9, 0.92);
 G.Add(GreenT, GreenN, wMead * (1 - dry), 2.1, 5.7, 0.30, 0.9, 0.90);
-G.Add(ForT, ForN, wFor, 3.0, 4.6, 0.60, 1.0, 0.85);
+G.Add(ForT, ForN, wFor, 2.2, 4.6, 0.60, 1.0, 0.85);
 G.Con = lerp(0.8, 0.3, smoothstep(20.0, 120.0, d));      // its spots would show the tiles
 G.Add(SandT, SandN, wSand, 3.0, 8.3, 0.0, 0.7, lerp(0.45, 0.88, shore));
 G.Con = 1;
@@ -472,8 +472,9 @@ if (wSand > 0.02)
     float rip = 0;
     if (d < 90.0) { float t = dot(p, float2(0.8, 0.6)) + (big - 0.5) * 30.0 + (m1.b - 0.3) * 1.6; rip = sin(t * 22.0) * (1 - smoothstep(20.0, 90.0, d)) * smoothstep(0.8, 1.6, wp.z) * smoothstep(0.25, 0.5, m2.b + 0.1); dn += float2(0.8, 0.6) * cos(t * 22.0) * 0.22 * wSand * abs(rip); }
     float3 sc = min(col, float3(0.52, 0.45, 0.345)) * (0.86 + 0.16 * big + 0.12 * (m1.b - 0.3) + 0.05 * rip);
-    float wetS = smoothstep(1.0, 0.25, wp.z + (m1.b - 0.3) * 0.7) * smoothstep(-0.6, -0.1, wp.z);
-    col = lerp(col, sc * lerp(1.0.xxx, float3(0.60, 0.56, 0.52), wetS), wSand); rough = lerp(rough, 0.28, wetS * wSand);
+    // the sand the waves reach: dark up to 0.4 m above the sea, and just above the water a film that mirrors the sky
+    float wetZ = wp.z + (m1.b - 0.3) * 0.22, wetS = smoothstep(0.50, 0.24, wetZ) * smoothstep(-0.8, -0.2, wp.z), film = smoothstep(0.32, 0.12, wetZ) * wetS;
+    col = lerp(col, sc * lerp(1.0.xxx, float3(0.50, 0.46, 0.42), wetS), wSand); rough = lerp(rough, lerp(0.42, 0.09, film), wetS * wSand); dn *= 1 - 0.92 * film * wSand;
 }
 // ---- the swamp: wet mud, darker and smooth in the hollows, still water in the deepest
 if (wMud > 0.02)
@@ -506,17 +507,30 @@ if (plain > 0.05 && d < 1500.0)
     float c1 = G.C(Crown, q, qx, qy, 57.0).r, c2 = G.C(Crown, r, rx, ry, 211.0).r;
     float clump = smoothstep(0.52, 0.66, c1 * 0.62 + c2 * 0.38 + (m1.b - 0.3) * 0.25), earth = smoothstep(0.43, 0.24, c1 * 0.55 + c2 * 0.45 + (m1.b - 0.3) * 0.2);
     float fv = plain * far * smoothstep(12.0, 60.0, d);
-    col *= lerp(1.0.xxx, float3(0.60, 0.68, 0.52), clump * fv * 0.8);
-    col = lerp(col, soilc * clamp(G.L(col) / G.Lum, 0.55, 1.5) * 1.05, earth * fv * 0.75);
+    col *= lerp(1.0.xxx, float3(0.52, 0.64, 0.44), clump * fv * 0.95);
+    col = lerp(col, soilc * clamp(G.L(col) / G.Lum, 0.55, 1.5) * 1.05, earth * fv * 0.95);
     float n0 = G.C(Crown, p, px, py, 830.0).r, nx = Crown.SampleLevel(G.S, (p + float2(3.0, 0)) / 830.0, 0).r - n0, ny = Crown.SampleLevel(G.S, (p + float2(0, 3.0)) / 830.0, 0).r - n0;
     float grad = length(float2(nx, ny)) / 3.0, wide = max(0.45, d * 0.0022);
     float trail = saturate(1.5 - abs(n0 - 0.5) / max(grad, 0.0004) / wide) * smoothstep(0.0004, 0.0009, grad) * smoothstep(0.35, 0.5, m2.b + 0.15);
-    col = lerp(col, soilc * 1.1 * clamp(G.L(col) / G.Lum, 0.6, 1.6), trail * plain * far * 0.65 * saturate(0.9 / wide + 0.25));
+    col = lerp(col, soilc * 1.1 * clamp(G.L(col) / G.Lum, 0.6, 1.6), trail * plain * far * 0.90 * saturate(0.9 / wide + 0.25));
 }
 
+// ---- tufts and low growth in uneven patches of 0.5 to 20 m: the ground keeps a grain where no blade is drawn any more. Only fractal
+// noise at unrelated scales: the crown noise (blobs of one size) read as fish scales from the air
+float grow = saturate(open + 0.75 * wFor) * (1 - wSand) * (1 - wMud) * (1 - wLava) * (1 - 0.65 * bare) * smoothstep(0.80, 0.90, Nv.z) * smoothstep(8.0, 40.0, d) * (1 - smoothstep(250.0, 750.0, d)) * (1 - SSF_ROCK);
+if (grow > 0.02)
+{
+    float t0 = G.C(Macro, q, qx, qy, 23.0).b, t1 = t0 * 0.50 + G.C(Macro, r, rx, ry, 131.0).b * 0.45, lit = 0;
+#if !SSF_LOW
+    t1 += (G.C(Macro, r, rx, ry, 9.7).a - 0.15) * 0.22;
+    lit = clamp((t0 - Macro.SampleGrad(G.S, (q + float2(0.30, 0.20)) / 23.0, qx / 23.0, qy / 23.0).b) * 0.9, -0.22, 0.18);
+#endif
+    float tuftM = smoothstep(0.30, 0.52, t1 + (m1.b - 0.28) * 0.30);
+    col = lerp(col * 1.06, col * float3(0.60, 0.72, 0.46), tuftM * grow * 0.75) * (1 + lit * grow);
+}
 // ---- forest: brown litter near by, mossy in places, a closed dark green canopy from far away
 float moss = smoothstep(0.30, 0.62, m2.b + m1.b * 0.4) * wFor;
-col = lerp(col, G.L(col) * float3(1.10, 0.92, 0.62) * 0.62, wFor * 0.75);
+col = lerp(col, G.L(col) * float3(1.26, 0.90, 0.50) * 0.58, wFor * 0.72);      // warm: in the shade only the blue sky lights it
 col *= lerp(1.0.xxx, float3(0.66, 0.98, 0.46), moss * 0.85);
 // where the undergrowth cards end the ground takes over: lumps of 3 to 8 m between dark and mid green
 float lump = smoothstep(0.20, 0.75, G.C(Crown, r, rx, ry, 43.0).r * 0.45 + G.C(Crown, q, qx, qy, 117.0).r * 0.35 + m1.b * 0.3);
@@ -556,21 +570,7 @@ if (wLava > 0.02)
         a *= lerp(1.0.xxx, lerp(c1, c2, cinder), f); nn += lerp(n1 * 1.3, n2, cinder) * f;
     }
 #endif
-    // broken crust: plates of 4 to 9 m, each turned and tilted a little, with dark cracks full of clinker
-    if (d < 420.0)
-    {
-        float2 v = p / 6.5 + (float2(m1.b, m2.b) - 0.3) * 0.35, c = floor(v), best = 0; float e1 = 9, e2 = 9;
-        [unroll] for (int k = 0; k < 9; k++)
-        {
-            float2 o = c + float2(k % 3 - 1, k / 3 - 1), hs = frac(sin(float2(dot(o, float2(127.1, 311.7)), dot(o, float2(269.5, 183.3)))) * 4375.85);
-            float2 to = o + 0.12 + 0.76 * hs - v; float l = dot(to, to);
-            if (l < e1) { e2 = e1; e1 = l; best = hs; } else e2 = min(e2, l);
-        }
-        float f = (1 - smoothstep(160.0, 420.0, d)) * (1 - 0.6 * cinder), edge = sqrt(e2) - sqrt(e1) + (a.g - 1) * 0.07;
-        float crack = 1 - smoothstep(0.03, 0.03 + max(0.10, d * 0.0012), edge);
-        a = lerp(a, lerp(1.0.xxx, a, 0.45) * lerp(0.72, 1.30, best.x), f);
-        a *= lerp(1.0, 0.28, crack * f); nn = lerp(nn, nn * 0.5 + (best - 0.5) * 0.9, f * 0.8);
-    }
+    a = lerp(1.0.xxx, a, 0.45); nn *= 0.5;                     // the ropy swirls looked painted on
     a = clamp(a, 0.12, 2.6);
     float3 lc = a * lerp(cm, G.Lum.xxx, 0.35) * lerp(0.95, 1.12, cinder);
     float gap = smoothstep(0.62, 0.95, m1.b + m2.a * 0.7) * smoothstep(0.80, 0.93, Nv.z) * saturate((460.0 - wp.z) / 60.0);
@@ -594,7 +594,7 @@ float brookWet = smoothstep(0.06, 0.35, Ms.b) * K.glade(p); col *= lerp(1.0, 0.5
 float3 Nw = normalize(Nv + float3(dn, 0) * saturate(Nv.z));
 // ---- cliffs: projected from the side, layered, two sizes, moss on the ledges
 float high = saturate((wp.z - 200.0) / 150.0);
-float steep = 1 - smoothstep(lerp(0.54, 0.60, high), lerp(0.70, 0.76, high), Nv.z + (m1.b - 0.3) * 0.12);
+float steep = 1 - smoothstep(lerp(0.54, 0.60, high) + SSF_ROCK * 0.28, lerp(0.70, 0.76, high) + SSF_ROCK * 0.22, Nv.z + (m1.b - 0.3) * 0.12);      // on the rock meshes soil only lies on the flat tops
 steep *= smoothstep(-4.0, -0.5, wp.z);
 if (steep > 0.02)
 {
@@ -613,6 +613,8 @@ if (steep > 0.02)
         a *= lerp(1.0.xxx, rk, f); nn += lerp(G.N(RokN, s, sx, sy, 9.0), 0, up) * f;
     }
 #endif
+    float flank = smoothstep(120.0, 420.0, d) * max(smoothstep(0.30, 0.52, Nv.z), smoothstep(90.0, 160.0, wp.z)) * (1 - SSF_ROCK) * (1 - K.glade(p)); nn *= 1 - 0.8 * flank;      // on the open slopes the layers were regular stripes from afar
+    a = lerp(a, (0.55 + 0.6 * G.C(Crown, q, qx, qy, 43.0).r + 0.5 * m2.b).xxx, flank * 0.9);
     a = clamp(a, 0.12, 2.5);
     float volc = max(high, wLava);
     float3 rc = K.color(a, big, G.C(Crown, s * float2(0.4, 1), sx * float2(0.4, 1), sy * float2(0.4, 1), 150.0).b, volc)       /* seen from the side: from above it drew vertical stripes */;
@@ -652,12 +654,12 @@ def tchan(m, smp, ch, x=0, y=0):
     return e
 
 
-def ground_node(m, t, ins, low, y=0):
+def ground_node(m, t, ins, low, y=0, rock=False):
     """GROUND_HLSL as a Custom node: base colour, world normal (OutN), roughness (OutR)"""
     c = expr(m, unreal.MaterialExpressionCustom, -600, y)
     c.set_editor_property("output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT3)
     c.set_editor_property("description", "Ground Low" if low else "Ground")
-    c.set_editor_property("code", f"#undef SSF_LOW\n#define SSF_LOW {int(low)}\n" + cliff_fn() + GROUND_HLSL)
+    c.set_editor_property("code", f"#undef SSF_LOW\n#define SSF_LOW {int(low)}\n#undef SSF_ROCK\n#define SSF_ROCK {float(rock)}\n" + cliff_fn() + GROUND_HLSL)
     outs = []
     for n, k in (("OutN", "CMOT_FLOAT3"), ("OutR", "CMOT_FLOAT1")):
         o = unreal.CustomOutput()
@@ -684,10 +686,11 @@ def ground_node(m, t, ins, low, y=0):
     return c
 
 
-def landscape_material(path, t, grass=""):
+def landscape_material(path, t, grass="", rock=False):
     """The ground (GROUND_HLSL): colour map, masks (T_IslandMasks, T_GroundCover) and scanned surfaces from Fab.
     `grass` (the GROUND_COVER table) only enters the cache key: the grass maps saved with the landscape are only valid
-    for the material they were built with, so a changed grass type has to rebuild the material too."""
+    for the material they were built with, so a changed grass type has to rebuild the material too.
+    `rock`: for the rock meshes lying on the landscape (Tools/build_crags.py): bare rock also on gentle slopes, no grass outputs."""
     m = new_material(path)
     m.set_editor_property("tangent_space_normal", False)
     wp = expr(m, unreal.MaterialExpressionWorldPosition, -2400, 0)
@@ -706,7 +709,7 @@ def landscape_material(path, t, grass=""):
     ins = {"P": (wp, ""), "VN": (expr(m, unreal.MaterialExpressionVertexNormalWS, -2100, 900), ""), "PX": (ddx, ""), "PY": (ddy, ""),
            "Dist": (expr(m, unreal.MaterialExpressionPixelDepth, -2100, 1000), ""), "Cm": (cm, "RGB"), "CmA": (cm, "A"), "Ms": (ms, "RGB"),
            "MsA": (ms, "A"), "Gc": (gc, "RGB"), "GcA": (gc, "A"), "Ts": (ts, "R")}
-    hi, lo = ground_node(m, t, ins, False, 0), ground_node(m, t, ins, True, 2000)
+    hi, lo = ground_node(m, t, ins, False, 0, rock), ground_node(m, t, ins, True, 2000, rock)
 
     def sw(output):
         e = expr(m, unreal.MaterialExpressionQualitySwitch, -200, 0)
@@ -717,6 +720,9 @@ def landscape_material(path, t, grass=""):
     out(m, sw("OutN"), unreal.MaterialProperty.MP_NORMAL)
     out(m, sw("OutR"), unreal.MaterialProperty.MP_ROUGHNESS)
     out(m, const(m, 0.3, -500, 1000), unreal.MaterialProperty.MP_SPECULAR)
+    if rock:
+        finish(m)
+        return m
     # the grass blades leave the open soil free
     soil = tchan(m, wsample(m, t["macro"], world_uv(m, 6400.0, -2400, 1300), -1700, 1300), "a", -1500, 1300)
     # dry open land (colour map more red than green, no canopy) carries the savanna grass instead of meadow and undergrowth
@@ -1440,7 +1446,7 @@ def scan_rock(name, look="basalt"):
     if not (mesh and tb and tn):
         log(f"scanned rock {name} is not complete: mesh {mesh}, colour {tb}, normal {tn}")
         return None, None
-    tint, moss, wet = {"basalt": ((0.076, 0.068, 0.063), 0.0, 0.0), "arch": ((0.115, 0.098, 0.080), 0.9, 0.0), "cliff": ((0.135, 0.123, 0.106), 0.85, 0.0), "wet": ((0.110, 0.101, 0.088), 0.6, 0.6),
+    tint, moss, wet = {"basalt": ((0.064, 0.058, 0.050), 0.0, 0.0), "arch": ((0.115, 0.098, 0.080), 0.9, 0.0), "cliff": ((0.135, 0.123, 0.106), 0.85, 0.0), "wet": ((0.110, 0.101, 0.088), 0.6, 0.6),
                        "dry": ((0.200, 0.160, 0.115), 0.1, 0.0)}[look]
     mat = scan_rock_material(f"/Game/Flight/Materials/M_Scan_{sid}_{look}", tb, tn, tint, moss, wet, cliff=int(look in ("cliff", "wet")), tide=int(look == "arch"))
     if mesh.get_num_lods() == 1:
@@ -3288,7 +3294,7 @@ def load_shared():
     if not t["macro"].never_stream:                                                # the grass maps are rendered from it
         t["macro"].set_editor_property("never_stream", True)
         EAL.save_loaded_asset(t["macro"])
-    for nm, folder, q in (("dry", "Grass_Dried_pjvvL20", "pjvvL20"), ("green", "Uncut_Grass_pkhgX0", "pkhgX0"), ("litter", "Forest_Floor_vl1lbaolw", "vl1lbaolw"),
+    for nm, folder, q in (("dry", "Grass_Dried_pjvvL20", "pjvvL20"), ("green", "Uncut_Grass_pkhgX0", "pkhgX0"), ("litter", "Dry_Fallen_Leaves_veslebfaw", "veslebfaw"),
                           ("soil", "Soil_Ground_xd0lehn", "xd0lehn"), ("peb", "Icelandic_Mossy_Lava_Pebbles_tdnmfjbg", "tdnmfjbg"),
                           ("lava", "Rippled_Lava_Rock_vlzheg0n", "vlzheg0n"), ("cliff", "Layered_Rock_Cliff_tl0jfgjya", "tl0jfgjya")):
         for k, c in (("d", "B"), ("n", "N")):
@@ -3890,6 +3896,8 @@ def set_keep_out(G):
     keep_s.append(unreal.Vector(rw["length"] / 2 + 520, 42, rw["heading_deg"]))
     keep_c.append(unreal.Vector(-31200, -28800, 0))             # the pool of the waterfall: free sight from its bank
     keep_s.append(unreal.Vector(17, 34, 0))
+    keep_c.append(unreal.Vector(97500, 90500, 0))              # the lava mesh in front of the look-out (Tools/build_crags.py)
+    keep_s.append(unreal.Vector(56, 52, 0))
     # (no box around pois["village"]: that is the centre from before the village moved to the coast. It removed trees
     # but not their painted forest floor: the dark patch of backlog 56. places.py returns the box around the plaza.)
     for (kx, ky), (hx, hy, kyaw) in G["place_keep"]:
@@ -4030,8 +4038,8 @@ def stage_scatter(G):
         layer("grassland trees", P("SM_RainTree_B", "SM_Palm_A", "SM_Palm_B", "SM_Palm_C"), 110, GRASS, clump=0.0, collide=True),
         layer("plantation banana", P("SM_Banana_A", "SM_Banana_B"), 1500, PLANT, clump=0.5, noise=70, cull=3000),
         layer("plantation cane", P("SM_Cane"), 5000, PLANT, clump=0.6, noise=50, cull=800, shadow=False),
-        layer("lava stones", basalt, 26000, LAVA, smin=0.25, smax=1.2, clump=0.6, noise=35, cull=450, shadow=False, align=0.7, tilt=30, slope=65, sink=12),
-        layer("lava boulders", basalt + outcrops, 2200, LAVA, smin=0.9, smax=2.6, clump=0.5, noise=90, cull=2500, collide=True, align=0.8, tilt=14, slope=60, sink=35),
+        layer("lava stones", basalt, 26000, LAVA, smin=0.25, smax=1.2, clump=0.6, noise=35, cull=450, shadow=False, align=0.7, tilt=30, slope=42, sink=22),
+        layer("lava boulders", basalt, 1700, LAVA, smin=0.9, smax=2.4, clump=0.6, noise=90, cull=2500, collide=True, align=0.8, tilt=14, slope=33, sink=45),
         layer("coast rocks", rocks_coast, 22, None, hmin=-1.0, hmax=6.0, minslope=12.0, slope=70, smin=0.12, smax=0.3, clump=0.6, noise=200, collide=True, align=0.6),
         layer("cay palms", P("SM_Palm_A", "SM_Palm_B", "SM_Palm_C"), 750, BEACH, power=0.5, smin=0.9, smax=1.2, clump=0.0, collide=True, tilt=15),
     ]

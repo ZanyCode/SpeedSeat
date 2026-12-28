@@ -592,6 +592,23 @@
   "meshes": []
  },
  {
+  "listing": "030e6a68-657a-4b9d-9124-1af19824e4ce",
+  "title": "Dry Fallen Leaves",
+  "type": "material",
+  "url": "https://www.fab.com/listings/030e6a68-657a-4b9d-9124-1af19824e4ce",
+  "tier": "mid",
+  "seller": "Quixel Megascans",
+  "plugins": [],
+  "skeletal": [],
+  "files": [
+   "Fab/Megascans/Surfaces/Dry_Fallen_Leaves_veslebfaw/Medium/veslebfaw_tier_2/Materials/MI_veslebfaw.uasset",
+   "Fab/Megascans/Surfaces/Dry_Fallen_Leaves_veslebfaw/Medium/veslebfaw_tier_2/Textures/T_veslebfaw_2K_B.uasset",
+   "Fab/Megascans/Surfaces/Dry_Fallen_Leaves_veslebfaw/Medium/veslebfaw_tier_2/Textures/T_veslebfaw_2K_N.uasset",
+   "Fab/Megascans/Surfaces/Dry_Fallen_Leaves_veslebfaw/Medium/veslebfaw_tier_2/Textures/T_veslebfaw_2K_ORM.uasset"
+  ],
+  "meshes": []
+ },
+ {
   "listing": "823c168e-17da-4d93-91f6-59bf40b5d8d3",
   "title": "Fallen Tree",
   "type": "3d-model",
