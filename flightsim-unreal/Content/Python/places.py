@@ -275,7 +275,7 @@ def build_eggs(ctx, H, place_fn, rp, log):
     ground("Camp", "camp", sk[0] + 30, sk[1] + 20, 125, 30, 30)
     for i_, (x_, y_, w_) in enumerate(((-1.0, -2.5, -49), (4.5, 7.5, 18), (6.0, -2.0, 84), (-13.5, 1.0, 100))):          # the castaway's ways: hut to raft, to the beach, along his letters
         ground(f"CastawayPrints{i_}", "prints", ca[0] + x_, ca[1] + y_, w_, 26, 3.0, 2)
-    ground("CastawayCamp", "camp", ca[0] - 8.5, ca[1] + 1.5, 40, 21, 18, 1)
+    ground("CastawayCamp", "camp", ca[0] - 8.6, ca[1] - 3.0, 40, 17, 17, 1)          # its ash lies under the fire
     for i_, (x_, y_, w_, l_, b_) in enumerate(((-8.5, 6.0, 90, 6.4, 5.6), (-9.1, 3.1, 90, 2.6, 2.4), (-7.1, 2.6, 20, 2.6, 2.2), (-8.6, -3.0, 0, 5.0, 6.6), (6.5, -11.0, 0, 6.2, 4.6), (-5.9, 9.2, 0, 1.6, 1.6), (-10.9, -10.0, -25, 7.2, 1.9), (5.1, 13.5, 20, 6.0, 1.8))):
         ground(f"CastawayContact{i_}", "contact", ca[0] + x_, ca[1] + y_, w_, l_, b_, 3)          # under hut, crates, barrels, fire, raft, flag and logs
     ground("LighthouseGravel", "gravel", lh[0], lh[1], 0, 19, 19, 3)
