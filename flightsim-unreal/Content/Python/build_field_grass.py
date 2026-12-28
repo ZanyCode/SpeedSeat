@@ -4,7 +4,7 @@
   (env SSF_QUIT=1 closes the editor afterwards; no level build, about a minute)
 
 All shape is in the vertex shader below: the mesh only brings the root of each blade, a place along / across it and dice.
-Needs T_CrownNoise, T_GroundCover and T_IslandColor from build_level.py.
+Needs T_CrownNoise, T_GroundCover, T_TreeShade and T_IslandColor from build_level.py.
 """
 import json
 import os
@@ -41,6 +41,9 @@ float2 kinds = Cover.SampleLevel(CoverSampler, (Root.xy - X0) / Extent, 0).rg;
 float3 land = Col.SampleLevel(ColSampler, (Root.xy - X0) / Extent, 0).rgb;
 float dryland = smoothstep(0.90, 1.02, land.r / max(land.g, 0.004));
 float cover = lerp(kinds.x, saturate(kinds.x + kinds.y), dryland);          // the map counts half of the dry land as light forest
+
+// under the closed roof of the forest no grass grows; the brownish forest floor would count as savanna
+cover *= 1.0 - smoothstep(0.45, 0.80, Shade.SampleLevel(ShadeSampler, (Root.xy - X0) / Extent, 0).r);
 
 // weeds on the gravel along the concrete: both edges of the runway and the rim of the apron, in groups with bare stretches, not where the
 // taxiway joins them (metres in the frame of the runway, mown_strip.py)
@@ -158,6 +161,8 @@ COLOR = MOWN % "Xy.xy" + r"""
 float t = A.x, ao = A.y, hue = A.z, dry = A.w, kind = B.x, fade = B.y, s = B.z, r = B.w;
 float dryland = smoothstep(0.90, 1.02, Ground.r / max(Ground.g, 0.004));      // as in the vertex shader
 Ground = lerp(Ground, dot(Ground, float3(0.30, 0.59, 0.11)).xxx, 0.25);      // the ground material calms the meadow by the same share
+float3 Sand = Ground;      // the far blades still turn into the real ground
+Ground *= min(1.0, 0.17 / max(dot(Ground, float3(0.30, 0.59, 0.11)), 0.01));      // on white sand the grass itself was white
 float3 green = lerp(float3(0.036, 0.092, 0.014), float3(0.125, 0.195, 0.036), hue);
 green = lerp(green, Ground * float3(1.80, 1.90, 1.45), 0.62);
 green = lerp(green, Ground * lerp(float3(1.25, 1.18, 1.05), float3(1.65, 1.55, 1.30), hue), 0.85 * mown);
@@ -185,7 +190,7 @@ if (kind > 2.5)
 }
 c *= lerp(0.78, 1.0, saturate(abs(s) * 1.6));                                         // midrib
 c *= ao * 1.4;
-return lerp(c, Ground * float3(1.14, 1.0, 1.1), pow(fade, 0.65));
+return lerp(c, Sand * float3(1.14, 1.0, 1.1), pow(fade, 0.65));
 """
 
 
@@ -261,7 +266,9 @@ def main():
     noise, cover = expr(m, unreal.MaterialExpressionTextureObject), expr(m, unreal.MaterialExpressionTextureObject)
     noise.set_editor_property("texture", unreal.load_asset("/Game/Flight/Textures/T_CrownNoise"))
     cover.set_editor_property("texture", unreal.load_asset("/Game/Flight/Textures/T_GroundCover"))
-    for e in (noise, cover):
+    shade = expr(m, unreal.MaterialExpressionTextureObject)
+    shade.set_editor_property("texture", unreal.load_asset("/Game/Flight/Textures/T_TreeShade"))
+    for e in (noise, cover, shade):
         tx = e.get_editor_property("texture")
         tc = unreal.TextureCompressionSettings
         cs = tx.get_editor_property("compression_settings")
@@ -279,7 +286,7 @@ def main():
     f3, f4 = unreal.CustomMaterialOutputType.CMOT_FLOAT3, unreal.CustomMaterialOutputType.CMOT_FLOAT4
     ins = {"Root": (root, ""), "Rel": (rel, ""), "Time": (time, ""), "Uv0": (uv[0], ""), "Uv1": (uv[1], ""), "Uv2": (uv[2], ""),
            "Far": (scalar(m, "Far", 7500.0), ""), "Wide": (scalar(m, "Wide", 1.0), ""), "Push": (push, "RGBA"), "Mown": (scalar(m, "Mown", 0.0), ""),
-           "Noise": (noise, ""), "Cover": (cover, ""), "Col": (colour, ""), "X0": (const(m, X0), ""), "Extent": (const(m, EXTENT), "")}
+           "Noise": (noise, ""), "Cover": (cover, ""), "Shade": (shade, ""), "Col": (colour, ""), "X0": (const(m, X0), ""), "Extent": (const(m, EXTENT), "")}
     for i in range(5):
         ins[f"H{i}"] = (data[i], "")
     v = custom(m, VERTEX, ins, f3, (("OutA", f4), ("OutB", f4), ("Nrm", f3)))
