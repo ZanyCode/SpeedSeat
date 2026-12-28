@@ -193,9 +193,10 @@ class Person:
         off = np.array(A.J["neck01"] - H.J["neck01"])
         # ---- body and head: points, weights, faces per material
         sets = []                                              # (avatar, kind, faces, texture)
-        for av, want in ((A, ("body", "tools", "vest")), (H, ("head", "opacity", "helmet"))):
+        top = ("head", "opacity", "helmet")
+        for av, of_head in ((A, False), (H, True)):            # one avatar can be both: every material only once
             for i, (m, tex) in enumerate(av.mats):
-                if m not in want and not (av is A and m not in ("head", "opacity", "helmet")) or m in spec.get("without", ()):
+                if (m in top) != of_head or m in spec.get("without", ()):
                     continue
                 F = [(f, t) for f, t, j in av.F if j == i]
                 if m == "opacity" and spec.get("cut"):         # hair under a hat
