@@ -67,8 +67,9 @@ public:
 	bool WheelDown[4] = {};           // touches the ground
 	float SlipAmount = 0.f;           // 0..1, how hard the tyres slide (sound, dust)
 	float Tipped = 0.f;               // s lying on the side or the roof without moving
+	float Hanging = 0.f;              // s it leans on something and does not get away although the player gives throttle
 	float WaterDepth = 0.f;           // m the wheels are under water
-	int32 RescueCount = 0;            // put back by itself (deep water, lying on the roof, lost below the world)
+	int32 RescueCount = 0;            // put back by itself (deep water, lying on the roof, hanging on a rock, lost below the world)
 
 	virtual void ResetOnRunway(const FVector& PosNedOnGround, float HeadingDeg) override;
 	virtual void ResetAirborne(const FVector& PosNedCg, float HeadingDeg, float SpeedMs) override;
@@ -83,6 +84,13 @@ public:
 	static constexpr float HubTop = 0.10f;         // body z of the hub at full compression
 	static constexpr float Travel = 0.31f;         // to full droop
 	static constexpr float MaxSteerDeg = 32.f;
+	// hanging: put down anew after HangSeconds. Without throttle never: who parked on a slope or looks at the view stays there.
+	static constexpr float HangLeanDeg = 40.f;     // leans more than this
+	static constexpr float HangSpeed = 0.5f;       // m/s, and is slower than this
+	static constexpr float HangSeconds = 4.f;
+	static constexpr float HangThrottle = 0.1f;    // forwards or backwards
+	static constexpr float HangPause = 1.5f;       // s without throttle after which the player has given up trying
+	static constexpr float HangWayAhead = 3.5f;    // m in front of the centre that should be free where it is put down
 
 protected:
 	virtual void SubStepOnce(float H) override;
@@ -93,7 +101,7 @@ private:
 	float BodyIn[14] = {};            // m, how deep the corners of the body were in the ground in the last step
 	float Load[4] = {}, LoadShare[4] = { 0.25f, 0.25f, 0.25f, 0.25f };   // N on each wheel, share of the drive force
 	FVector DryPos = FVector(0, 0, 0);
-	float DryHeading = 0.f, DeepTime = 0.f, DryTimer = 0.f;
+	float DryHeading = 0.f, DeepTime = 0.f, DryTimer = 0.f, SinceThrottle = 100.f;
 	float EngineLoad = 0.f, JeepAirTime = 0.f, Sink = 0.f;
 	bool bJeepWasDown = true;
 	void WheelForce(int32 I, float H, FVector& FWorld, FVector& MBody);
@@ -101,7 +109,8 @@ private:
 	void HitObstacles();
 	void KeepOutOfRock();
 	void Rescue(float H);
-	void SetDown(FVector Near, float HeadingDeg, const TCHAR* Why);
+	void SetDown(FVector Near, float HeadingDeg, const TCHAR* Why, bool bDriveOn = false);
+	bool WayAhead(float HeadingDeg) const;
 	bool FitsHere(bool bOpenSky) const;
 	void PlaceOn(const FVector& Ground, float HeadingDeg, float Clear);
 	FVector JeepPointVel(const FVector& P) const { return Attitude.RotateVector(VelBody + FVector::CrossProduct(Omega, P)); }

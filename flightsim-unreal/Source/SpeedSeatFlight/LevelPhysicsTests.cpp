@@ -434,6 +434,7 @@ bool FLevelRocksTest::RunTest(const FString&)
 			FVector Was = P;
 			int32 Bumps = 0, Rescues = 0;
 			bool bOver = false;
+			float Hung = 0.f, LongHung = 0.f;
 			R.For(40.f, [&](float Dt)
 			{
 				Near(R, W, Obstacles, Dt);
@@ -459,6 +460,10 @@ bool FLevelRocksTest::RunTest(const FString&)
 					bOver |= FMath::Abs(R.Roll()) > 70.f;
 				}
 				Bumps = R.M.ImpactCount;
+				// leaning on a rock with the wheels turning: it has to be put down anew
+				const float UpZ = -float(R.M.Attitude.RotateVector(FVector(0, 0, -1)).Z);
+				Hung = UpZ < 0.74f && R.M.VelBody.Size() < 0.4f && R.M.Controls.Throttle > 0.1f ? Hung + Dt : 0.f;
+				LongHung = FMath::Max(LongHung, Hung);
 				Driven += float((R.M.PosNed - Was).Size2D());
 				Was = R.M.PosNed;
 				Deep = FMath::Max(Deep, float(R.M.PosNed.Z) - Ground(W, R.M.PosNed, 60.f).GroundDown);
@@ -482,6 +487,7 @@ bool FLevelRocksTest::RunTest(const FString&)
 				Old ? TEXT(" (old)") : TEXT(""), Way[0].X, Way[0].Y, Fps, Driven, Closest, R.M.PosNed.Z - P.Z, R.M.ImpactCount, R.M.RescueCount, Fast, G, Rock, Gain, Rise, Deep, In, *InWhat, R.MaxLat, R.MaxLong);
 			if (Old) continue;
 			TestTrue(TEXT("jeep: never inside the rock"), In < 0.1f);
+			TestTrue(FString::Printf(TEXT("jeep: put down anew when it hangs, not after %.1f s with the wheels turning"), LongHung), LongHung < 6.f);
 			TestTrue(TEXT("jeep: not thrown"), Gain < 1.f && Rise < 15.f);
 		}
 	}

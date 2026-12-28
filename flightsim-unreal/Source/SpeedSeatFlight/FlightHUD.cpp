@@ -447,7 +447,7 @@ void AFlightHUD::DrawInstruments(ACessnaPawn* P)
 		Cluster(true, Whole(J.EngineRpm), TEXT("U/min"), J.EngineRpm / 6000.f, 0.f, 5000.f / 6000.f, { { TEXT("Gang"), J.Gear < 0 ? FString(TEXT("R")) : FString::FromInt(J.Gear), nullptr, White },
 			{ TEXT("Gas"), Whole(Gas), TEXT("%"), White } });
 		if (M.Controls.bParkingBrake) Brake = TEXT("Handbremse");
-		if (J.Tipped > 0.5f) Toast(P->Input.KeyText("flaps_up") + TEXT(": Jeep aufrichten (geht gleich von selbst)"), Accent);
+		if (J.Tipped > 0.5f || J.Hanging > 1.5f) Toast(P->Input.KeyText("flaps_up") + TEXT(": Jeep aufrichten (geht gleich von selbst)"), Accent);
 	}
 	else if (P->IsToy())
 	{

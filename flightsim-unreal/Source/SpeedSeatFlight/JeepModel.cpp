@@ -81,7 +81,7 @@ void FJeepModel::PlaceOn(const FVector& Ground, float HeadingDeg, float Clear)
 	VelBody = Omega = LastVelWorld = FVector(0, 0, 0);
 	for (FWheel& W : Wheels) W = FWheel();
 	for (float& In : BodyIn) In = 0.f;
-	Tipped = DeepTime = 0.f;
+	Tipped = Hanging = DeepTime = 0.f;
 	Sink = JeepAirTime = 0.f;
 	bJeepWasDown = true;
 }
@@ -130,8 +130,31 @@ bool FJeepModel::FitsHere(bool bOpenSky) const
 	return true;
 }
 
-/** Near: centre of gravity. Never into a rock or a house: looks for a place around it. */
-void FJeepModel::SetDown(FVector Near, float HeadingDeg, const TCHAR* Why)
+/** From where it stands: no wall, block or drop within HangWayAhead, for both wheel tracks. */
+bool FJeepModel::WayAhead(float HeadingDeg) const
+{
+	if (!GroundQuery) return true;
+	constexpr float Stride = 0.5f, MaxClimb = 0.6f, MaxDrop = 1.f;      // m, and m per m
+	const float A = FMath::DegreesToRadians(HeadingDeg);
+	const FVector F(FMath::Cos(A), FMath::Sin(A), 0), R(-F.Y, F.X, 0);
+	for (const float Side : { -TrackY, TrackY })
+	{
+		float Last = GroundQuery(PosNed + R * Side).GroundDown;
+		for (float D = Stride; D <= HangWayAhead; D += Stride)
+		{
+			const FVector P = PosNed + F * D + R * Side;
+			const FGroundSample Next = GroundQuery(FVector(P.X, P.Y, Last - 1.5f));
+			if (Next.bWater || Last - Next.GroundDown > MaxClimb * Stride || Next.GroundDown - Last > MaxDrop * Stride) return false;
+			Last = Next.GroundDown;
+			// above what a wheel climbs, as high as the body
+			if (FreeQuery && !FreeQuery(FVector(P.X, P.Y, Last - RestHeight - 0.1f), CoreR, true)) return false;
+		}
+	}
+	return true;
+}
+
+/** Near: centre of gravity. Never into a rock or a house: looks for a place around it. bDriveOn: rather one from which it gets away. */
+void FJeepModel::SetDown(FVector Near, float HeadingDeg, const TCHAR* Why, bool bDriveOn)
 {
 	const FVector From = PosNed;
 	auto Try = [&](const FVector& P, bool bOpenSky)
@@ -141,10 +164,18 @@ void FJeepModel::SetDown(FVector Near, float HeadingDeg, const TCHAR* Why)
 		else G.GroundDown = float(P.Z) + RestHeight;
 		if (bOpenSky && ((G.bWater && G.GroundDown > 0.8f) || FMath::Abs(G.GroundDown - float(Near.Z)) > 12.f)) return false;
 		PlaceOn(FVector(P.X, P.Y, G.GroundDown), HeadingDeg, SetDownClear);
-		return FitsHere(bOpenSky);
+		return FitsHere(bOpenSky) && (!bDriveOn || Attitude.RotateVector(FVector(0, 0, -1)).Z < -FMath::Cos(FMath::DegreesToRadians(HangLeanDeg)));
 	};
-	bool bFound = Try(Near, false);
-	float Away = 0.f;
+	float Away = 0.f, SpareAway = -1.f;
+	FVector Spare = Near;      // the first place that is free, although something is in the way in front of it
+	auto Take = [&](const FVector& P, bool bOpenSky)
+	{
+		if (!Try(P, bOpenSky)) return false;
+		if (!bDriveOn || WayAhead(HeadingDeg)) return true;
+		if (SpareAway < 0.f) { Spare = P; SpareAway = Away; }
+		return false;
+	};
+	bool bFound = Take(Near, false);
 	// rings around it, first where it came from; on a slope the ground lies higher or lower than here. Open sky: not into the next room or cave
 	for (float R = 1.5f; !bFound && R < 16.f; R += 1.5f)
 	{
@@ -153,8 +184,13 @@ void FJeepModel::SetDown(FVector Near, float HeadingDeg, const TCHAR* Why)
 		{
 			const int32 Dir = K / 3, Level = K % 3;
 			const float A = FMath::DegreesToRadians(HeadingDeg + 180.f + (Dir % 2 ? -30.f : 30.f) * float((Dir + 1) / 2));
-			bFound = Try(Near + FVector(FMath::Cos(A) * R, FMath::Sin(A) * R, Level == 0 ? 0.f : Level == 1 ? -0.8f * R : 0.8f * R), true);
+			bFound = Take(Near + FVector(FMath::Cos(A) * R, FMath::Sin(A) * R, Level == 0 ? 0.f : Level == 1 ? -0.8f * R : 0.8f * R), true);
 		}
+	}
+	if (!bFound && SpareAway >= 0.f)
+	{
+		Away = SpareAway;
+		bFound = Try(Spare, Away > 0.f);
 	}
 	if (!bFound)
 	{
@@ -421,6 +457,19 @@ void FJeepModel::Rescue(float H)
 	if (Tipped > 2.5f)
 	{
 		PutUpright();
+		++RescueCount;
+		return;
+	}
+	SinceThrottle = Controls.Throttle > HangThrottle ? 0.f : SinceThrottle + H;
+	const bool bLeans = UpZ < FMath::Cos(FMath::DegreesToRadians(HangLeanDeg)) && WaterDepth <= 0.f;
+	if (!bLeans || SinceThrottle > HangPause) Hanging = 0.f;
+	else if (VelBody.SizeSquared() < HangSpeed * HangSpeed) Hanging += H;
+	else Hanging = FMath::Max(Hanging - 4.f * H, 0.f);      // a jolt while the wheels spin does not get it away
+	if (Hanging > HangSeconds)
+	{
+		float Roll, Pitch, Heading;
+		GetEulerDeg(Roll, Pitch, Heading);
+		SetDown(PosNed, Heading, TEXT("hung"), true);
 		++RescueCount;
 	}
 }
