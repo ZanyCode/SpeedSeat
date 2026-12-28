@@ -43,6 +43,10 @@ def inst(mesh, loc, yaw=0.0, scale=(1, 1, 1), mats_=None, folder="", collide=Tru
 village.airstrip(B.spawn, meta)
 c = types.SimpleNamespace(ctx={}, inst=inst, spawn=B.spawn, H=lambda x, y: E, rp=rp, log=B.log, meta=meta, tools_out=B.TOOLS_OUT, kit=kit.meshes(), plan=village.plan(B.TOOLS_OUT))
 village.airfield(c)
+for al_, la_, h_, li_, ra_ in ((-267.5, -148.0, 2.9, 260.0, 8.0), (-256.0, -147.5, 3.2, 200.0, 7.5), (-263.0, -141.0, 4.6, 150.0, 12.0)):      # HangarInside of places.py
+    lc = B.spawn(unreal.PointLight, (*(v * 100 for v in rp(al_, la_)), (E + h_) * 100), label="HangarInside").point_light_component
+    for k_, v_ in (("intensity", li_), ("attenuation_radius", ra_ * 100.0), ("light_color", unreal.Color(r=255, g=214, b=165)), ("cast_shadows", False), ("source_radius", 60.0)):
+        lc.set_editor_property(k_, v_)
 
 
 def cam(name, a, l, z, a2, l2, z2, fov=70, hour=11.0):
@@ -59,3 +63,5 @@ cam("edge", -500, 10, 1.7, -470, 17, 0)
 cam("touchdown", -640, 0, 25, -350, 0, 0)
 cam("air", -200, 120, 110, -340, -80, 0)
 cam("behind", -400, -230, 25, -330, -110, 0)
+cam("halle", -262, -98, 1.8, -262, -140, 3.5, 60)
+cam("schraeg", -130, -250, 90, -330, -60, 0)

@@ -243,7 +243,7 @@ def village(c):
             if m and free(x, y, 2.6):
                 big = "Tree" in m.get_name() or "Kapok" in m.get_name()
                 fence_m.append((x, y))
-                s = g.uniform(0.30, 0.46) if big else g.uniform(0.75, 1.1)
+                s = g.uniform(0.42, 0.62) if big else g.uniform(0.80, 1.15)
                 c.inst(m, (x * 100, y * 100, c.H(x, y) * 100 - 20), g.uniform(0, 360), (s, s, s), folder="Places/Trees", collide=False)
                 n += 1
     for ax, ay, bx, by in p.get("hedges", ()):                      # hedges between the lots
@@ -376,9 +376,17 @@ def dressing(c, boxes):
             L = math.hypot(bx - ax, by - ay)
             nx, ny = (by - ay) / L, -(bx - ax) / L
             t = 0.2
+            for _ in range(int(L / 3.2 + g.random())):              # thick clumps of weeds, highest in the middle
+                m_, big_ = g.uniform(0.3, L - 0.3), g.uniform(0.7, 1.25)
+                for _k in range(g.randint(5, 9)):
+                    d_ = g.gauss(0, 0.30)
+                    u, v = ax + (bx - ax) * (m_ + d_) / L + nx * abs(g.gauss(0.05, 0.12)), ay + (by - ay) * (m_ + d_) / L + ny * abs(g.gauss(0.05, 0.12))
+                    if not (front and abs(v) < 1.3):
+                        k_ = big_ * max(0.35, 1.25 - abs(d_) * 1.6)
+                        drop(g.choice(("Tuft", "Tuft", "TuftTall", "TuftDry", "Rosette")), h["x"] + u * co - v * si, h["y"] + u * si + v * co, k_ * 0.85, k_ * 1.1)
             while t < L:
                 u, v = ax + (bx - ax) * t / L, ay + (by - ay) * t / L
-                if 0.5 + 0.5 * math.sin(t * 1.3 + ph) + g.uniform(-0.3, 0.3) > 0.25 and not (front and abs(v) < 1.3):
+                if 0.5 + 0.5 * math.sin(t * 1.3 + ph) + g.uniform(-0.3, 0.3) > 0.55 and not (front and abs(v) < 1.3):
                     o = abs(g.gauss(0.0, 0.16)) + 0.02
                     u, v = u + nx * o, v + ny * o
                     drop(g.choice(WALLS), h["x"] + u * co - v * si, h["y"] + u * si + v * co, 0.35, 0.95)
@@ -386,7 +394,7 @@ def dressing(c, boxes):
             t = g.uniform(0.6, 1.4)
             while t < L - 0.5:                                      # sand and earth washed against the wall
                 u, v = ax + (bx - ax) * t / L - nx * 0.02, ay + (by - ay) * t / L - ny * 0.02
-                if not (front and abs(v) < 1.1) and g.random() < 0.9:
+                if not (front and abs(v) < 1.1) and g.random() < 0.35:
                     heap(h["x"] + u * co - v * si, h["y"] + u * si + v * co, h["yaw"] + math.degrees(math.atan2(ny, nx)), g.uniform(0.9, 1.7))
                 t += g.uniform(0.9, 1.7)
         for _ in range(9):                                          # and scattered over the yard
@@ -402,7 +410,7 @@ def dressing(c, boxes):
             drop(g.choice(WALLS), ax + (bx - ax) * t / L - (by - ay) / L * o, ay + (by - ay) * t / L + (bx - ax) / L * o, off=0.05)
             t += g.uniform(0.12, 0.36)
         for sd in (-1, 1):
-            if g.random() < (0.8 if f["m"] == "wall_garden" else 0.45):
+            if g.random() < (0.4 if f["m"] == "wall_garden" else 0.15):
                 t = g.uniform(0.25, 0.75)
                 heap(ax + (bx - ax) * t, ay + (by - ay) * t, math.degrees(math.atan2(bx - ax, -(by - ay))) + (0 if sd > 0 else 180), g.uniform(0.6, 1.1) if f["m"] == "wall_garden" else g.uniform(0.45, 0.8))
     for q in P["poles"]:

@@ -712,8 +712,9 @@ def build(ctx):
     # hangar: warm light from the open door onto the apron, the tower cab and the windsock lit
     x, y = rp(-262, -128)
     flood(x, y, elev + 6.0, 6000.0, 40.0, (255, 196, 130), "Hangar")
-    x, y = rp(-262, -140)                                       # burns by day as well: the hall was a black hole
-    flood(x, y, elev + 3.9, 2000.0, 17.0, (255, 236, 212), "HangarInside", night=False)
+    for n_, (al_, la_, h_, li_, ra_) in enumerate(((-267.5, -148.0, 2.9, 260.0, 8.0), (-256.0, -147.5, 3.2, 200.0, 7.5), (-263.0, -141.0, 4.6, 150.0, 12.0))):      # burn by day as well: lamps over the benches at the back, a weak one in the middle
+        x, y = rp(al_, la_)
+        flood(x, y, elev + h_, li_, ra_, (255, 214, 165), f"HangarInside{n_ or ''}", night=False)
     x, y = rp(-478, -118)
     flood(x, y, elev + 15.0, 1500.0, 20.0, (190, 220, 255), "Tower")
     x, y = rp(rw["length"] / 2 - 260, -44)

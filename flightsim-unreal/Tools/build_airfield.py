@@ -156,7 +156,7 @@ def hangar(k):
         for i in range(13):
             z = (0.55, 1.2, 1.85)[i % 3]
             y = 5.9 + 0.28 * i
-            k.box(x0 + 0.6, x0 + 0.95, y, y + 0.24, z, z + 0.2 + 0.05 * (i % 4), St("smooth", ((0.35, 0.22, 0.10), (0.06, 0.13, 0.26), (0.42, 0.07, 0.04), (0.45, 0.42, 0.35))[i % 4], dirt=False))
+            k.box(x0 + 0.6, x0 + 0.95, y, y + 0.24, z, z + 0.2 + 0.05 * (i % 4), St("smooth", ((0.24, 0.16, 0.085), (0.07, 0.10, 0.14), (0.20, 0.13, 0.07), (0.22, 0.20, 0.165))[i % 4], dirt=False))
         for i in range(3):
             k.cyl((7.2, y1 - 1.0, 0.06 + 0.2 * i), 0.33, 0.33, 0.19, St("smooth", (0.03, 0.03, 0.03), dirt=False), 14)
         k.box(4.6, 5.2, y1 - 1.7, y1 - 0.9, 0.2, 0.95, St("smooth", (0.45, 0.05, 0.03), dirt=False), bottom=True)
@@ -170,6 +170,37 @@ def hangar(k):
         for x in (-8, -3, 2, 7):                            # lamps under the roof
             for y in (-4.5, 4.5):
                 k.box(x - 0.7, x + 0.7, y - 0.12, y + 0.12, 5.35, 5.45, St("smooth", (0.10, 0.10, 0.10), dirt=False), bottom=True)
+    # the back wall is what one sees through the door: benches with tool boards, high shelves, a board with notes, cables, hose, lamps
+    bench_tools(k, x0 + 0.85, -4.6, 0)
+    bench_tools(k, x0 + 0.85, -0.9, 0)
+    if k.lod < 2:
+        for y0_ in (-9.9, -7.9):
+            for z in (0.35, 1.0, 1.65, 2.3):
+                k.box(x0 + 0.35, x0 + 0.95, y0_, y0_ + 1.8, z, z + 0.05, STEEL, bottom=True)
+            for y in (y0_, y0_ + 1.8):
+                for x in (x0 + 0.38, x0 + 0.92):
+                    k.box(x - 0.03, x + 0.03, y - 0.03, y + 0.03, 0.06, 2.75, STEEL)
+            for i in range(14 if k.lod == 0 else 6):
+                y, z, w_ = y0_ + 0.1 + (i % 5) * 0.33, (0.40, 1.05, 1.70, 2.35)[i // 4 % 4], k.rnd.uniform(0.16, 0.30)
+                k.box(x0 + 0.42, x0 + 0.85, y, y + w_, z, z + k.rnd.uniform(0.15, 0.42), St("smooth", k.rnd.choice(((0.24, 0.16, 0.085), (0.07, 0.10, 0.14), (0.20, 0.13, 0.07), (0.22, 0.20, 0.165), (0.08, 0.11, 0.085), (0.17, 0.06, 0.04))), dirt=False))
+        k.box(x0 + 0.10, x0 + 0.14, 1.4, 2.5, 2.1, 2.9, WOOD)      # notes, a calendar
+        for i, (y, z, w_, h_) in enumerate(((1.5, 2.5, 0.21, 0.30), (1.8, 2.25, 0.21, 0.30), (2.08, 2.45, 0.30, 0.38), (1.55, 2.16, 0.16, 0.22))):
+            k.box(x0 + 0.14, x0 + 0.15, y, y + w_, z, z + h_, St("smooth", (0.62, 0.60, 0.52) if i != 2 else (0.20, 0.34, 0.42), dirt=False))
+        for i in range(3):                                          # hose reel and a cable run along the wall
+            k.cyl((x0 + 0.12 + 0.05 * i, 5.1, 1.6), 0.26, 0.26, 0.04, St("smooth", (0.45, 0.10, 0.04), dirt=False), 12, axis="x")
+        k.pipe([(x0 + 0.12, -10.0, 3.0), (x0 + 0.12, 10.0, 3.0)], 0.02, BLACK, 4)
+        for y in (-9.0, -4.6, -0.9, 7.7):
+            k.pipe([(x0 + 0.12, y, 3.0), (x0 + 0.12, y, 2.05)], 0.015, BLACK, 4)
+        for x, y in ((x0 + 1.6, -4.6), (x0 + 1.6, -0.9), (x0 + 1.7, 7.7), (-1.0, 0.0)):      # tin shades with a cable over the benches
+            k.pipe([(x, y, 5.6), (x, y, 3.55)], 0.012, BLACK, 3)
+            k.cyl((x, y, 3.32), 0.30, 0.06, 0.22, St("smooth", (0.08, 0.16, 0.12), dirt=False), 12, bottom=False)
+        for i in range(5):                                          # wheel chocks, a jack, a drip tray, an engine cowling on the floor
+            k.box(-3.0 + 0.5 * i, -2.7 + 0.5 * i, -6.9, -6.6, 0.12, 0.26, YEL, bottom=False)
+        k.box(-6.2, -5.3, -5.6, -4.9, 0.12, 0.17, STEEL)
+        k.chamfer(-9.3, -8.3, 3.6, 4.7, 0.12, 0.62, WHITE, 0.12)
+    for x in (-9.0, -4.0, 1.0, 6.0):                                 # turning ventilators on the ridge
+        k.cyl((x, 0.0, 8.15), 0.20, 0.20, 0.50, METAL, 10)
+        k.cyl((x, 0.0, 8.65), 0.36, 0.20, 0.34, METAL, 12, bottom=True)
     # along the outside of the front
     drums(k, x1 + 0.65, 8.7, 0, (2, 0, 3))
     k.push(x1, 0, 0)
@@ -526,8 +557,9 @@ def paving(k):
         k.poly([(x, y, 0) for x, y in p], s, [(x, y) for x, y in p])
     for a, b in zip(out, out[1:] + out[:1]):
         L = math.dist(a, b)
-        n = ((b[1] - a[1]) / L * 0.45, (a[0] - b[0]) / L * 0.45)                        # the edge slopes down into the gravel
-        k.poly([(b[0], b[1], 0), (a[0], a[1], 0), (a[0] + n[0], a[1] + n[1], -0.3), (b[0] + n[0], b[1] + n[1], -0.3)], s, [b, a, a, b])
+        n = ((b[1] - a[1]) / L, (a[0] - b[0]) / L)                                      # nearly level into the gravel (a steep edge was a dark line round the slab), then down
+        for o0, z0, o1, z1 in ((0.0, 0.0, 0.55, -0.045), (0.55, -0.045, 0.75, -0.30)):
+            k.poly([(b[0] + n[0] * o0, b[1] + n[1] * o0, z0), (a[0] + n[0] * o0, a[1] + n[1] * o0, z0), (a[0] + n[0] * o1, a[1] + n[1] * o1, z1), (b[0] + n[0] * o1, b[1] + n[1] * o1, z1)], s, [b, a, a, b])
 
 
 def SM_Cessna_Hulls(k):

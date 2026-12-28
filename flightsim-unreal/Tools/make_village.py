@@ -357,24 +357,23 @@ for yd in yards:
         m_ = ((p0[0] + e[0]) / 2 + rnd.uniform(-3, 3), (p0[1] + e[1]) / 2 + rnd.uniform(-3, 3))
         LANES.append(resample(smooth([p0, m_, e], 0.6), 2.0))
         dr.line([to(*p) for p in LANES[-1]], fill=255, width=5, joint="curve")
-    kind = rnd.random() if not yd.get("lane") else rnd.choice((0.8, 0.95, 0.95))
+    kind = rnd.random() if not yd.get("lane") else rnd.choice((0.6, 0.8, 0.7))
     col = rnd.choice([(0.62, 0.61, 0.56), (0.62, 0.61, 0.56), (0.03, 0.20, 0.21), (0.40, 0.27, 0.05), (0.26, 0.05, 0.035), (0.10, 0.18, 0.28)])
     cc = [0.6, 0.58, 0.5] * 2 + list(col)
     if h["m"] not in ("shop", "gas_station", "warehouse", "hut_fisher", "distillery"):
         model = "wall_garden" if kind < 0.25 and h["m"] != "house_stilt" else "fence_garden"
         if model == "wall_garden":
             cc = h["c"] or cc
-        if kind < 0.78:
+        if kind < 0.85 or model == "fence_garden":
             fence_line(model, at(front, -wid), at(front, -0.8), cc)
             fence_line(model, at(front, 0.8), at(front, wid), cc)
         if kind < 0.55:
             fence_line(model, at(back, -wid), at(front, -wid), cc)
             fence_line(model, at(front, wid), at(back, wid), cc)
         elif kind < 0.85:
-            fence_line("fence", at(back, -wid), at(f[2], -wid), None)
-            fence_line("fence", at(f[2], wid), at(back, wid), None)
-        if kind < 0.85:
-            fence_line("fence", at(back, wid), at(back, -wid), None)
+            fence_line("fence", at(back, -wid), at(front, -wid), None)
+            fence_line("fence", at(front, wid), at(back, wid), None)
+        fence_line("fence", at(back, wid), at(back, -wid), None)
     if h["m"] in ("hut_fisher", "house_stilt") and rnd.random() < 0.7:
         put("boat_dinghy", *at(rnd.uniform(-1, 2), wid - 0.4), h["yaw"] + rnd.uniform(-15, 15), cols=[*rnd.choice([(0.08, 0.20, 0.32), (0.45, 0.11, 0.07), (0.5, 0.36, 0.08), (0.06, 0.24, 0.20)]), 0.5, 0.5, 0.5, *rnd.choice(SHIRT[:5])], sink=-0.16)
     if h["m"] not in ("shop", "gas_station", "warehouse", "distillery", "school"):
@@ -383,7 +382,7 @@ for yd in yards:
             put("shed", *at(back + 1.9, sd_ * (wid - 2.4)), h["yaw"] + rnd.choice((0, 0, 90 * sd_)) + rnd.uniform(-6, 6), cols=[*rnd.choice([(0.30, 0.22, 0.14), (0.10, 0.24, 0.24), (0.42, 0.40, 0.34), (0.34, 0.10, 0.07)]), *rnd.choice([(0.30, 0.10, 0.06), (0.42, 0.43, 0.42), (0.20, 0.26, 0.24)]), 0.5, 0.5, 0.5], sink=0.02)
         if kind >= 0.55:                                  # a hedge instead of a fence
             for sd_ in (-1, 1):
-                if rnd.random() < 0.6:
+                if rnd.random() < 0.9:
                     p_, q_ = at(back, sd_ * (wid + 0.1)), at(front - 0.6, sd_ * (wid + 0.1))
                     run = []
                     for e_ in [(p_[0] + (q_[0] - p_[0]) * t_ / 8, p_[1] + (q_[1] - p_[1]) * t_ / 8) for t_ in range(9)] + [None]:
@@ -402,7 +401,7 @@ for yd in yards:
             x, y = at(rnd.uniform(back + 1.0, f[0] - 1.8), rnd.uniform(-wid + 1.5, wid - 1.5))
             if H(x, y) > 1.2 and not hit(rect(x, y, 0, (-0.7, -0.7, 0.7, 0.7))) and not any(math.dist((x, y), q) < 9 for q in CAMS):
                 n_ = rnd.choice(("SM_RainTree_A", "SM_RainTree_B", "SM_RainTree_C", "SM_FlameTree", "SM_Banana_A", "SM_Banana_B", "SM_Palm_A"))
-                yard_trees.append([n_, round(x, 2), round(y, 2), round(H(x, y), 2), round(rnd.uniform(0.26, 0.40) if "Tree" in n_ else rnd.uniform(0.8, 1.1), 2)])
+                yard_trees.append([n_, round(x, 2), round(y, 2), round(H(x, y), 2), round(rnd.uniform(0.40, 0.58) if "Tree" in n_ else rnd.uniform(0.8, 1.1), 2)])
                 solids.append(rect(x, y, 0, (-0.4, -0.4, 0.4, 0.4)))
                 break
     if rnd.random() < 0.36:
@@ -582,11 +581,13 @@ for k in range(10):
     x, y = PX + cos(a) * (PLAZA_R - 3.0), PY + sin(a) * (PLAZA_R - 3.0)
     if street_dist(x, y)[0] > 4.5 and put("bench", x, y, deg(a) + 180, margin=0.4) and rnd.random() < 0.6:
         person("person_sit", x + cos(a) * 0.02, y + sin(a) * 0.02, deg(a) + 180)
-for g in range(16):
-    a, r = rnd.uniform(0, 6.28), rnd.uniform(7, 25)
+took = []
+for g in range(26):
+    a, r = rnd.uniform(0, 6.28), rnd.uniform(6, 25)
     gx, gy = PX + cos(a) * r, PY + sin(a) * r
-    if hit(rect(gx, gy, 0, (-1.2, -1.2, 1.2, 1.2))):
+    if len(took) > 9 or any(math.dist((gx, gy), q_) < 9.5 for q_ in took) or hit(rect(gx, gy, 0, (-1.2, -1.2, 1.2, 1.2))):
         continue
+    took.append((gx, gy))
     if g % 4 == 1:
         domino(gx, gy)
     elif g % 4 == 3:
@@ -726,6 +727,22 @@ for f in fields:
     if f["crop"] not in ("grass", "coco"):
         fd.polygon([to(*p) for p in rect(f["x"], f["y"], f["yaw"], (-f["sx"] / 2, -f["sy"] / 2, f["sx"] / 2, f["sy"] / 2))], fill=255)
 A = ndimage.gaussian_filter(np.asarray(F, np.float32) / 255, 0.8)
+foot = Image.new("L", big, 255)                            # what gathers at walls, fences, hedges and posts: in the low values of the field channel
+ft = ImageDraw.Draw(foot)
+for h in houses:
+    q_ = kit[h["m"]].get("foot")
+    ft.polygon([to2(*p) for p in rect(h["x"], h["y"], h["yaw"], tuple(q_) if q_ else footprint(h["m"]))], fill=0)
+for f_ in fences:
+    ft.line([to2(*f_["a"][:2]), to2(*f_["b"][:2])], fill=0, width=1)
+for l_ in hedges:
+    ft.line([to2(*l_[:2]), to2(*l_[2:])], fill=0, width=3)
+for q_ in props:
+    if q_["m"] in ("shed", "annex", "water_tank", "bin_barrel", "crate_stack", "trestles"):
+        ft.polygon([to2(*p) for p in rect(q_["x"], q_["y"], q_["yaw"], footprint(q_["m"]))], fill=0)
+for q_ in poles:
+    ft.ellipse([v_ + o_ for v_, o_ in zip(to2(q_["x"], q_["y"]) * 2, (-1, -1, 1, 1))], fill=0)
+Df = half_(ndimage.distance_transform_edt(np.asarray(foot) > 0).astype(np.float32) * SCALE / 2)
+A = np.maximum(A, 0.32 * np.exp(-(Df / 1.15) ** 1.5) * (A < 0.05))
 save("T_GroundVillage.png", R, G, Bm, A)
 
 # airfield: gravel round the buildings, the access road with a car park, worn grass; and the shoulders of the runway
@@ -756,7 +773,37 @@ wd = ImageDraw.Draw(W)
 for pts_ in ([(-326, -150), (-380, -146), (-478, -134)], [(-478, -112), (-455, -100)]):
     wd.line([fr(*p) for p in pts_], fill=235, width=9, joint="curve")
 Ba = ndimage.gaussian_filter(np.asarray(W, np.float32) / 255, 3.0)
-save("T_GroundAirfield.png", Ra, Ga, Ba, np.zeros_like(Ba))
+W2 = Image.new("L", (AN, AN), 0)
+wd = ImageDraw.Draw(W2)
+
+
+def wheels(pts, gauge=0.85, width=3):
+    """two worn lines of a vehicle that always drives there"""
+    pts = smooth(resample(pts, 5), 1.2)
+    for s_ in (-1, 1):
+        o_ = []
+        for i_ in range(len(pts)):
+            (nx_, ny_), _ = normal(pts, i_)
+            o_.append(fr(pts[i_][0] + nx_ * gauge * s_, pts[i_][1] + ny_ * gauge * s_))
+        wd.line(o_, fill=255, width=width, joint="curve")
+
+
+wheels([(-190, -157.5), (-260, -158), (-330, -157), (-420, -158), (-505, -157), (-513, -148), (-513, -90), (-512, -34), (-530, -27), (-600, -27)])      # round along the fence to the runway strip
+wheels([(-186, -157), (-186, -110), (-187, -40), (-170, -28), (-60, -28)])
+wheels([(-238.6, -122), (-238.8, -112), (-238.0, -104)], 1.25, 4)
+Ba = np.maximum(Ba, ndimage.gaussian_filter(np.asarray(W2, np.float32) / 255, 1.0) * 0.95)
+ditch = Image.new("L", (AN, AN), 255)
+wd = ImageDraw.Draw(ditch)
+for pts_ in ([(-600, -169), (-520, -168.5), (-430, -169.5), (-334, -168.5)], [(-318, -168.5), (-240, -169.5), (-175, -168.5), (-172, -120), (-173, -60), (-160, -44), (-60, -43)]):
+    wd.line([fr(*p) for p in smooth(resample(pts_, 6), 1.5)], fill=0, width=3)
+Dd = ndimage.distance_transform_edt(np.asarray(ditch) > 0).astype(np.float32) * AS / AN
+halls = Image.new("L", (AN, AN), 255)
+wd = ImageDraw.Draw(halls)
+for a0_, a1_, l0_, l1_ in ((-273, -251, -153, -131), (-229.5, -214.5, -143, -130), (-389.5, -370.5, -129, -119), (-203, -197, -147, -139)):
+    wd.rectangle([*fr(a0_, l0_), *fr(a1_, l1_)], fill=0)
+Dh = ndimage.distance_transform_edt(np.asarray(halls) > 0).astype(np.float32) * AS / AN
+Aa = 0.32 * np.maximum(np.exp(-(Dd / 1.1) ** 2), np.exp(-(Dh / 1.2) ** 1.5))
+save("T_GroundAirfield.png", Ra, Ga, Ba, Aa)
 RS = (1420.0, 88.75)                                      # runway map 2048 x 128
 xx, yy = np.meshgrid((np.arange(2048) + 0.5) / 2048 * RS[0] - RS[0] / 2, (np.arange(128) + 0.5) / 128 * RS[1] - RS[1] / 2)
 dx, dy = np.abs(xx) - rw["length"] / 2, np.abs(yy) - rw["width"] / 2
@@ -764,6 +811,29 @@ d = np.hypot(np.maximum(dx * 0.10, 0), np.maximum(dy, 0))              # shoulde
 Rr = np.maximum(0, d + 0.7)
 Br = np.clip(1.15 - np.maximum(dy, 0) / 6.0, 0, 1) * np.clip(1.1 - np.maximum(dx, 0) / 40, 0, 1) * 0.62
 save("T_GroundRunway.png", Rr, np.full_like(Rr, 99), Br, np.zeros_like(Rr))
+
+# no clones: the same figure as far from its twin as possible, tops unlike those of the neighbours, more white, blue, green and grey
+KINS = (("person_stand", "person_woman", "person_talk", "person_shopper", "person_carry"), ("person_walk", "person_carry", "person_porter", "person_shopper"), ("person_sit", "person_sit_b"))
+TOPS = [(0.62, 0.61, 0.56)] * 3 + [(0.06, 0.17, 0.33), (0.20, 0.36, 0.44), (0.30, 0.42, 0.52), (0.09, 0.27, 0.16), (0.24, 0.36, 0.22), (0.30, 0.30, 0.29), (0.10, 0.10, 0.11)] * 2 + [(0.42, 0.07, 0.05), (0.60, 0.42, 0.08), (0.50, 0.22, 0.26), (0.50, 0.25, 0.06)]
+rp_ = random.Random(12)
+done_ = []
+for q in people:
+    kin = next((k_ for k_ in KINS if q["m"] in k_), None)
+    near_ = [o for o in done_ if abs(o["x"] - q["x"]) < 20 and abs(o["y"] - q["y"]) < 20]
+    twin = lambda m_: min((math.dist((o["x"], o["y"]), (q["x"], q["y"])) for o in near_ if o["m"] == m_), default=99.0)      # noqa: E731, B023
+    if kin and twin(q["m"]) < 15:
+        q["m"] = max(kin, key=lambda m_: min(twin(m_), 15.0) + rp_.random() * 0.5)
+    by = [o["c"][3:6] for o in near_ if math.dist((o["x"], o["y"]), (q["x"], q["y"])) < 7]
+    if any(o["m"] == "person_child" and math.dist((o["x"], o["y"]), (q["x"], q["y"])) < 6 for o in people):
+        warm = TOPS[-4:]
+    else:
+        warm = []
+    pick = [t_ for t_ in (rp_.choice(TOPS) for _ in range(12)) if t_ not in warm] or [TOPS[0]]
+    q["c"][3:6] = max(pick, key=lambda t_: min((sum(abs(u_ - v_) for u_, v_ in zip(t_, b_)) for b_ in by), default=1.0))
+    done_.append(q)
+from collections import Counter      # noqa: E402
+pairs = sum(1 for i_, q in enumerate(people) for o in people[:i_] if o["m"] == q["m"] and math.dist((o["x"], o["y"]), (q["x"], q["y"])) < 15)
+print("people", dict(Counter(q["m"] for q in people)), "twins nearer than 15 m:", pairs)
 
 plan = {"yards": yard_shapes, "plaza": [PX, PY, PLAZA_R], "to_bay_deg": lay["to_bay_deg"], "streets": [{"pts": [[round(a, 1), round(b, 1)] for a, b in s["pts"]], "kind": s["kind"], "half": s["half"]} for s in streets],
         "tracks": [[[round(float(a), 1), round(float(b), 1)] for a, b in t] for t in tracks], "houses": houses, "props": props, "fences": fences, "people": people, "poles": poles, "wires": wires, "kerbs": kerbs,
