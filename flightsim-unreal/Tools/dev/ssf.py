@@ -38,9 +38,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 PROJECT = os.path.dirname(os.path.dirname(HERE))
 UPROJECT = os.path.join(PROJECT, "SpeedSeatFlight.uproject")
 WORK = os.path.join(PROJECT, "Saved", "Overhaul")
-QUEUE = os.path.join(WORK, "queue")
+QUEUE = os.environ.get("SSF_QUEUE") or os.path.join(WORK, "queue")  # a second copy of the repository on this PC takes its turn in the queue of the first
 TIMINGS = os.path.join(WORK, "timings.csv")
-SLOTS = int(os.environ.get("SSF_SLOTS", "3"))
+SLOTS = int(os.environ.get("SSF_SLOTS", "2"))
 HEAVY = 2           # games on Hoch or Episch at a time: four of them need more video memory than there is, and then a picture takes 28 s instead of 4
 PATIENCE = 6 * 3600     # s a job that needs the PC alone lets others pass, before the places are kept empty for it
 AGENT = os.environ.get("SSF_AGENT", "lead")
@@ -145,7 +145,8 @@ def room(what, running):
         return False
     n = len([r for r in running if not r["what"].startswith("compile")])
     game = what.startswith(("shots", "run"))
-    return n == 0 or n < SLOTS + 1 + game and free_memory() > (7 if game else 14)
+    fresh = sum(time.time() - r.get("began", 0) < 90 for r in running)      # these have not taken their memory yet: on 28.12. five editors started within a minute into 20 GB
+    return n == 0 or n < SLOTS + 1 + game and free_memory() > (9 if game else 14) + 9 * fresh
 
 
 def map_is_being_saved():
@@ -180,6 +181,7 @@ def acquire(what, alone=False):
                 free = False
             if free:
                 s["waiting"] = [w for w in s["waiting"] if w["pid"] != me["pid"]]
+                me["began"] = time.time()
                 s["running"].append(me)
                 return time.time() - t0
             busy = ", ".join(f"{r['agent']}: {r['what']}" for r in running)
