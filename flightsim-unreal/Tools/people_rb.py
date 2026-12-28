@@ -289,7 +289,7 @@ class Person:
                 if m == "body":                                # the edge turned in at the end of a sleeve would come through the arm in dark teeth
                     q = []
                     for i, ((f, t), b) in enumerate(zip(F, bone)):
-                        if region[i] != 3 and b.startswith("upperarm"):
+                        if region[i] != 3 and not spec.get("whole") and b.startswith("upperarm"):
                             a, e = np.array(J["upperarm01." + b[-1]]), np.array(J["lowerarm01." + b[-1]])
                             c, d = R[f].mean(0), (e - a) / np.linalg.norm(e - a)
                             out = c - a - d * ((c - a) @ d)
@@ -299,7 +299,7 @@ class Person:
                         q.append(i)
                     print("STEP sleeves", name, len(F) - len(q), flush=True)
                     F, bone, region = [F[i] for i in q], [bone[i] for i in q], [region[i] for i in q]
-                    clean |= self.hems(F, T, bone, region, at, own)
+                    clean |= self.hems(F, T, bone, region, at, own) if not spec.get("whole") else set()
                     clean |= {i for i, (r, b) in enumerate(zip(region, bone)) if r == 3 and b.startswith("upperarm")}      # the shadow of the hem in the photo ends in teeth on the arm
                 if m == "body" and spec.get("clean"):          # a tattoo does not follow the new colour of the skin
                     for i, ((f, t), b) in enumerate(zip(F, bone)):
