@@ -58,6 +58,7 @@ namespace
 			float Fold = 0.25f;      // edges stand up by this share of the width
 			int32 Segs = 4;
 			bool bMid = true;        // with midrib (4 triangles per piece, else 2)
+			float Torn = 0.f;        // every other piece is cut in from the edge by up to this share, side veins between them, pale midrib
 			FLinearColor Root = FLinearColor::Green, Tip = FLinearColor::Green;
 		};
 		/** Leaf, petal or strap; returns its tip. */
@@ -71,11 +72,18 @@ namespace
 				const float T = float(i) / L.Segs, E = L.Rise - L.Droop * T;
 				const V3 Along = Dir * FMath::Cos(E) + V3(0, 0, FMath::Sin(E)), N = V3::CrossProduct(Along, Side);
 				if (i > 0) P += Along * (L.Len / L.Segs);
-				const float W = 0.5f * L.Width * FMath::Pow(FMath::Max(FMath::Sin(PI * FMath::Pow(FMath::Clamp(T, 0.02f, 0.985f), L.Wide)), 0.f), L.Blunt);
-				const FLinearColor C = FMath::Lerp(L.Root, L.Tip, T);
+				float W = 0.5f * L.Width * FMath::Pow(FMath::Max(FMath::Sin(PI * FMath::Pow(FMath::Clamp(T, 0.02f, 0.985f), L.Wide)), 0.f), L.Blunt);
+				FLinearColor C = FMath::Lerp(L.Root, L.Tip, T);
+				float Wl = W, Wr = W;
+				if (L.Torn > 0.f && i > 0 && i < L.Segs)
+				{
+					const float Cut = FMath::Frac(FMath::Sin(L.Yaw * 37.f + i * 12.99f) * 4375.5f), Cut2 = FMath::Frac(FMath::Sin(L.Yaw * 71.f + i * 7.13f) * 2917.3f);
+					if (i & 1) { Wl *= 1.f - L.Torn * (Cut > 0.45f ? Cut : 0.12f); Wr *= 1.f - L.Torn * (Cut2 > 0.45f ? Cut2 : 0.12f); }
+					C = C * ((i & 1) ? 0.72f : 1.10f);
+				}
 				const V3 Up = N * (W * L.Fold);
-				FVertexInstanceID Now[3] = { Put(P - Side * W + Up, N - Side * L.Fold * -1.f, C), FVertexInstanceID(), Put(P + Side * W + Up, N - Side * L.Fold, C) };
-				if (L.bMid) Now[1] = Put(P, N, C * 0.86f);
+				FVertexInstanceID Now[3] = { Put(P - Side * Wl + Up * (Wl / FMath::Max(W, 0.001f)), N - Side * L.Fold * -1.f, C), FVertexInstanceID(), Put(P + Side * Wr + Up * (Wr / FMath::Max(W, 0.001f)), N - Side * L.Fold, C) };
+				if (L.bMid) Now[1] = Put(P, N, L.Torn > 0.f ? FMath::Lerp(L.Root, L.Tip, T) * FLinearColor(1.9f, 1.55f, 1.6f) : C * 0.86f);
 				if (i > 0)
 				{
 					if (L.bMid) { Tri(Prev[0], Prev[1], Now[1]); Tri(Prev[0], Now[1], Now[0]); Tri(Prev[1], Prev[2], Now[2]); Tri(Prev[1], Now[2], Now[1]); }
@@ -293,13 +301,13 @@ TArray<FloraShapes::FTop> FloraShapes::Plant(FMeshDescription& Out, int32 Kind, 
 		break;
 	case Heliconia:    // lobster claw: paddle leaves and hanging red and yellow boats
 		P.Bend = 0.10f;
-		for (int32 i = 0; i < 13; ++i)
+		for (int32 i = 0; i < 11; ++i)
 		{
 			const float Yaw = i * 2.4f + Rnd(-0.3f, 0.3f), H = i < 7 ? Rnd(55, 105) : Rnd(12, 45);
 			const V3 T = Stem(V3(Rnd(-9, 9), Rnd(-9, 9), 0), Yaw, H, Rnd(4, 14), 1.3f, Green * 1.1f);
 			FPen::FLeaf L;
 			L.Yaw = Yaw; L.Rise = Rnd(1.15f, 1.4f); L.Droop = Rnd(1.0f, 1.6f); L.Len = Rnd(62, 95); L.Width = Rnd(17, 24);
-			L.Wide = 0.85f; L.Blunt = 0.55f; L.Fold = 0.3f; L.Segs = bNear ? 8 : 4; L.Root = Green; L.Tip = Fresh;
+			L.Wide = 0.85f; L.Blunt = 0.55f; L.Fold = 0.3f; L.Segs = bNear ? 13 : 4; L.Torn = bNear ? 0.75f : 0.f; L.Root = Green; L.Tip = i % 4 == 3 ? FMath::Lerp(Fresh, Straw, 0.45f) : Fresh;
 			P.Leaf(T, L);
 		}
 		for (int32 i = 0; i < 2; ++i)

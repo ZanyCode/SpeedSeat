@@ -6,6 +6,7 @@
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
 #include "HAL/IConsoleManager.h"
 #include "Math/RandomStream.h"
 #include "Misc/FileHelper.h"
@@ -271,7 +272,50 @@ bool AIslandScatter::WriteTreeShade(const FString& Path, int32 Size)
 	TArray<float> Light;
 	Light.Init(1.f, Size * Size);
 	const float PxPerM = Size / ExtentM;
-	int32 Trees = 0;
+	int32 Trees = 0, Placed = 0;
+	auto Spot = [&](const FVector& C, float Real, float Dark, float Inner)
+	{
+		// a crown smaller than a pixel spreads its shade over the pixel
+		const float R = FMath::Max(Real, 1.1f);
+		Dark *= FMath::Min(1.f, FMath::Square(Real / R) * 1.3f);
+		const float Cx = (float(C.X) * 0.01f + 0.5f * ExtentM) * PxPerM - 0.5f, Cy = (float(C.Y) * 0.01f + 0.5f * ExtentM) * PxPerM - 0.5f;
+		for (int32 Y = FMath::Max(0, FMath::FloorToInt32(Cy - R)); Y <= FMath::Min(Size - 1, FMath::CeilToInt32(Cy + R)); ++Y)
+			for (int32 X = FMath::Max(0, FMath::FloorToInt32(Cx - R)); X <= FMath::Min(Size - 1, FMath::CeilToInt32(Cx + R)); ++X)
+			{
+				const float D = FMath::Sqrt(FMath::Square(X - Cx) + FMath::Square(Y - Cy)) / R;
+				if (D < 1.f) Light[Y * Size + X] *= 1.f - Dark * (1.f - FMath::SmoothStep(Inner, 1.f, D));
+			}
+	};
+	auto Plant = [&](const UStaticMesh* M, const FVector& Pos, const FQuat& Rot, float Scale, bool bTree)
+	{
+		const FBox B = M->GetBoundingBox();
+		const bool bPalm = M->GetName().Contains(TEXT("Palm"));
+		if (M->GetName().Contains(TEXT("Young"))) bTree = false;
+		// middle of the crown: a leaning palm shades beside its foot
+		Spot(Pos + Rot.RotateVector(B.GetCenter()) * Scale, 0.45f * float(B.GetExtent().X + B.GetExtent().Y) * 0.01f * Scale * PxPerM, !bTree ? 0.5f : bPalm ? 0.78f : 0.9f, 0.35f);
+		// and every trunk stands in a dark spot of its own: on Niedrig nothing else ties it to the sand
+		if (bTree) Spot(Pos, 1.35f, bPalm ? 0.50f : 0.40f, 0.1f);
+	};
+	// trees that were placed by hand or by the site plans (palms of the cays, palm belt, gardens): they had no shade at all
+	for (TActorIterator<AActor> It(GetWorld()); It; ++It)
+	{
+		if (*It == this) continue;
+		TArray<UStaticMeshComponent*> Comps;
+		It->GetComponents(Comps);
+		for (const UStaticMeshComponent* C : Comps)
+		{
+			const UStaticMesh* M = C->GetStaticMesh();
+			if (!M || !FFlightObstacles::IsPlant(M) || M->GetBoundingBox().GetSize().Z < 600.0) continue;
+			const UInstancedStaticMeshComponent* Many = Cast<UInstancedStaticMeshComponent>(C);
+			for (int32 i = 0, N = Many ? Many->GetInstanceCount() : 1; i < N; ++i)
+			{
+				FTransform T = C->GetComponentTransform();
+				if (Many && !Many->GetInstanceTransform(i, T, true)) continue;
+				Plant(M, T.GetLocation(), T.GetRotation(), float(T.GetScale3D().Z), true);
+				++Placed;
+			}
+		}
+	}
 	for (int32 L = 0; L < ScatterLayers.Num(); ++L)
 	{
 		const FScatterLayer& Layer = ScatterLayers[L];
@@ -283,31 +327,16 @@ bool AIslandScatter::WriteTreeShade(const FString& Path, int32 Size)
 		TArray<FPlant> Plants;
 		TraceLayer(L, int32(Layer.DensityPerKm2 * (bTree ? 1.f : FMath::Max(0.38f, Layer.DensityFloor)) * ExtentM * ExtentM / 1e6), Meshes.Num(), Plants);
 		Trees += Plants.Num();
+		// (under bushes the grass goes on: build_field_grass.py ends it above 0.45)
 		for (const FPlant& P : Plants)
-		{
-			const UStaticMesh* M = Meshes[FMath::Min<int32>(P.Mesh, Meshes.Num() - 1)];
-			const FBox B = M->GetBoundingBox();
-			const bool bPalm = M->GetName().Contains(TEXT("Palm"));
-			// middle of the crown: a leaning palm shades beside its foot
-			const FVector C = FVector(P.Pos) + GetActorLocation() + FQuat(P.Rot[0], P.Rot[1], P.Rot[2], P.Rot[3]).GetNormalized().RotateVector(FVector(B.GetCenter().X, B.GetCenter().Y, B.GetCenter().Z)) * P.Scale;
-			const float Real = 0.45f * float(B.GetExtent().X + B.GetExtent().Y) * 0.01f * P.Scale * PxPerM, R = FMath::Max(Real, 1.1f);
-			const float Cx = (float(C.X) * 0.01f + 0.5f * ExtentM) * PxPerM - 0.5f, Cy = (float(C.Y) * 0.01f + 0.5f * ExtentM) * PxPerM - 0.5f;
-			// a crown smaller than a pixel spreads its shade over the pixel; under bushes the grass goes on (build_field_grass.py ends it above 0.45)
-			const float Dark = (bPalm ? 0.78f : bTree ? 0.9f : 0.5f) * FMath::Min(1.f, FMath::Square(Real / R) * 1.3f);
-			for (int32 Y = FMath::Max(0, FMath::FloorToInt32(Cy - R)); Y <= FMath::Min(Size - 1, FMath::CeilToInt32(Cy + R)); ++Y)
-				for (int32 X = FMath::Max(0, FMath::FloorToInt32(Cx - R)); X <= FMath::Min(Size - 1, FMath::CeilToInt32(Cx + R)); ++X)
-				{
-					const float D = FMath::Sqrt(FMath::Square(X - Cx) + FMath::Square(Y - Cy)) / R;
-					if (D < 1.f) Light[Y * Size + X] *= 1.f - Dark * (1.f - FMath::SmoothStep(0.35f, 1.f, D));
-				}
-		}
+			Plant(Meshes[FMath::Min<int32>(P.Mesh, Meshes.Num() - 1)], FVector(P.Pos) + GetActorLocation(), FQuat(P.Rot[0], P.Rot[1], P.Rot[2], P.Rot[3]).GetNormalized(), P.Scale, bTree);
 	}
 	TArray<uint8> Tga;
 	Tga.SetNumZeroed(18 + Size * Size);
 	Tga[2] = 3; Tga[12] = Size & 255; Tga[13] = Size >> 8; Tga[14] = Size & 255; Tga[15] = Size >> 8; Tga[16] = 8; Tga[17] = 0x20;      // grey, first row on top
 	for (int32 i = 0; i < Size * Size; ++i) Tga[18 + i] = uint8(FMath::RoundToInt32(255.f * (1.f - Light[i])));
 	const bool bOk = Trees > 0 && FFileHelper::SaveArrayToFile(Tga, *Path);
-	UE_LOG(LogTemp, Display, TEXT("IslandScatter: shade of %d trees into %s: %s"), Trees, *Path, bOk ? TEXT("ok") : TEXT("FAILED"));
+	UE_LOG(LogTemp, Display, TEXT("IslandScatter: shade of %d scattered and %d placed trees into %s: %s"), Trees, Placed, *Path, bOk ? TEXT("ok") : TEXT("FAILED"));
 	return bOk;
 }
 

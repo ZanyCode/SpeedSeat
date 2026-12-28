@@ -83,14 +83,15 @@ float keep = pow(300.0 / max(d, 1.0), 1.35) * min(1.0, pow(4000.0 / max(d, 1.0),
 float grow = saturate((keep - rank) / (0.15 * min(keep, 1.0)));
 float edge = Far * min(1.0, 0.60 + 0.25 * n2 + 0.40 * n1);      // ragged over tens of metres: seen from standing height an even end was a straight line
 float fade = saturate((d - edge * 0.28) / (edge * 0.70));
-grow *= saturate((1.0 - fade) * 1.8 - rc * 0.8) * smoothstep(0.25, 0.65, cover + (rb - 0.5) * 0.35);
+float thin = saturate((1.0 - fade) * 1.8 - rc * 0.8);
+grow *= smoothstep(0.25, 0.65, cover + (rb - 0.5) * 0.35);
 // no lawn: tussocks that stand out, low matted places between them, single blades far above the rest
 float tussock = smoothstep(0.42, 0.72, n3) * (0.35 + 0.65 * n4);
 float canopy = (6.0 + 12.0 * n1 + 8.0 * n2 * n2) * lerp(0.62, 2.0, tussock);
 // mown some days ago: uneven, tussocks that came up again, worn patches
 float regrown = smoothstep(0.47, 0.62, n3 * 0.62 + n4 * 0.40);
 canopy = lerp(canopy, 4.0 + 5.0 * n4 + 19.0 * regrown * (0.4 + 0.6 * n1), mown);
-grow *= 1.0 - mown * (1.0 - rim) * 0.9 * smoothstep(0.55, 0.68, n2 * 0.55 + n4 * 0.55);
+grow *= 1.0 - mown * (1.0 - rim) * 0.9 * smoothstep(0.60, 0.66, n2 * 0.35 + n4 * 0.75);
 canopy = lerp(canopy, 11.0 + 26.0 * n4 * n4 + 8.0 * n3 + 16.0 * lamp, rim);      // clumps the mower does not reach
 // savanna grass stands in tall tufts with bare ground between them
 // clumps: one in most cells of a turned and bent net of 1.35 m, each with its own size, height and colour; between them low, thin straw
@@ -107,6 +108,14 @@ canopy = lerp(canopy, lerp(3.5 + 5.0 * n1, clumpH * (1.0 - 0.35 * saturate(cd)),
 grow *= lerp(1.0, max(clump, step(rb, 0.10 + 0.32 * n4)), wild);
 // turned back out of the net: the way from the middle of the clump
 float2 outw = float2(out2.x * 0.829 + out2.y * 0.559, -out2.x * 0.559 + out2.y * 0.829) / cR;
+// in the distance whole tufts drop out one by one, each at its own distance and getting lower: the savanna has no line where its grass stops
+float own = edge * (0.48 + 0.52 * frac(cr.y * 7.3 + cr.x * 3.1));
+float gone = smoothstep(0.62, 1.0, d / own + (rb - 0.5) * 0.16);
+grow *= lerp(thin, 1.0 - gone, wild);
+canopy *= 1.0 - 0.35 * gone * wild;
+// just outside the mown strip the grass was never cut: taller tufts along its edge
+float offCut = min(max(abs(rAcross) - 54.0 - edgeW, abs(rAlong) - 706.0), max(abs(rAlong + 352.5) - 164.0 - edgeA, abs(rAcross + 100.0) - 67.0 - edgeA));
+canopy *= 1.0 + 0.9 * step(0.0, offCut) * (1.0 - smoothstep(5.0, 15.0, offCut + (n4 - 0.5) * 6.0)) * smoothstep(0.38, 0.62, n3);
 // on sand: beach grass, fewer, taller and broader blades instead of a pale fuzz
 float sandy = smoothstep(0.16, 0.30, dot(land, float3(0.30, 0.59, 0.11))) * (1.0 - mown) * (1.0 - rim);
 grow *= 1.0 - sandy * step(0.42, rb * 0.5 + rc * 0.5 + 0.15 * tussock);
@@ -222,7 +231,9 @@ if (kind > 2.5)
 }
 c *= lerp(0.78, 1.0, saturate(abs(s) * 1.6));                                         // midrib
 c *= ao * 1.4;
-return lerp(c, Sand * lerp(FAR_MEADOW, float3(1.10, 1.10, 1.10), mown), pow(fade, 0.65));
+// on dry land in the straw of the far ground (GROUND_HLSL in build_level.py has the same colour)
+float3 away = lerp(Sand * lerp(FAR_MEADOW, float3(1.10, 1.10, 1.10), mown), float3(0.240, 0.195, 0.105) * lerp(0.82, 1.18, r), dryland * (1.0 - mown));
+return lerp(c, away, pow(fade, 0.65));
 """
 
 
