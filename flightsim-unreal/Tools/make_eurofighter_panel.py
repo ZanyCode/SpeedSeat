@@ -187,8 +187,8 @@ def draw_item(P, kind, x, y, tx):
         P.disc("h", x, y, 0.0062, 120)
         # on the upright panels the pilot looks down over the switch: the name stands above it, on the consoles below
         s = 1 if P.n in ("mp", "ped") else -1
-        P.text(x, y + s * (0.0162 if small == 1 else 0.0142), tx[0], P.fit(tx[0], 0.0064 * small, 0.0355 if small == 1 else 0.0235))
-        P.text(x, y - s * (0.0142 if small == 1 else 0.0126), tx[1], P.fit(tx[1], 0.0046, 0.032 if small == 1 else 0.022), DIM, lit=110)
+        P.text(x, y + s * (0.0162 if small == 1 else 0.0138), tx[0], P.fit(tx[0], 0.0064 * small, 0.0355 if small == 1 else 0.0235))
+        P.text(x, y - (s * 0.0142 if small == 1 else 0.0205), tx[1], P.fit(tx[1], 0.0046 if small == 1 else 0.0040, 0.032 if small == 1 else 0.022), DIM, lit=110)      # on the consoles both words lie in front of the lever
     elif kind == "G":
         P.rect("c", (x - 0.0095, y - 0.012, x + 0.0095, y + 0.012), (150, 120, 22), 0.001)
         px_, py_, qx, qy = [int(v) for v in P.box(x - 0.0095, y - 0.012, x + 0.0095, y + 0.012)]

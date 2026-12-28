@@ -495,7 +495,7 @@ for sgn, tag in ((1, "L"), (-1, "R")):
     air.solid([[(x, yt + r * math.cos(2 * math.pi * i / 20), zt + r * math.sin(2 * math.pi * i / 20)) for i in range(20)] for x, r in ((tx(1600), h(7.0)), (tx(1603), h(7.35)), (tx(1606), h(7.6)))], "dark", caps=(False, False))
     air.solid([[(x, yt + r * math.cos(2 * math.pi * i / 16), zt + r * math.sin(2 * math.pi * i / 16)) for i in range(16)] for x, r in ((tx(1726), h(5.6)), (tx(1733), h(5.0)), (tx(1735), h(3)))], "metal", (0.4, 0.4, 0.4))
     # pylons with their launchers
-    for yy, x0, x1, dp, wd, rail in ((186, -0.72, -2.62, 0.30, 0.058, 1), (268, -1.10, -2.80, 0.24, 0.050, 1)):
+    for yy, x0, x1, dp, wd, rail in ((186, -0.72, -2.62, 0.40, 0.075, 1), (268, -1.10, -2.80, 0.33, 0.066, 1)):
         y, zc = sgn * h(yy), Q.wing_z(h(yy))
         le = Q.wing_frac(h(yy))[0]
         x0 = min(x0, le - 0.35)
@@ -507,7 +507,7 @@ for sgn, tag in ((1, "L"), (-1, "R")):
                 cx_, s = math.cos(a), math.sin(a)
                 ring_.append((((x0 + x1) / 2 - sh * 0.5) + (abs(x0 - x1) / 2 - sh * 0.5) * math.copysign(abs(cx_) ** 0.8, cx_), y + wd * grow * math.copysign(abs(s) ** 0.75, s), zc - 0.05 - v * dp))
             rr.append(ring_)
-        air.solid(rr, "plain", (0.98, 0.99, 1.0))
+        air.solid(rr, "plain", (1.16, 1.17, 1.18))
         if rail:
             for q in (1,):
                 air.rbox((x1 + 0.95, y, zc - 0.05 - dp - 0.045), (2.05, 0.085, 0.085), 0.025, "plain", (0.75, 0.76, 0.77))
@@ -520,11 +520,8 @@ for sgn, tag in ((1, "L"), (-1, "R")):
             for q in (-0.35, 0.35):
                 air.rbox(((x0 + x1) / 2 - 0.1 + q, y, zc - 0.05 - dp - 0.03), (0.16, 0.09, 0.06), 0.015, "metal", (0.35, 0.35, 0.35))
             missile((x0 + x1) / 2 + 1.70, y, zc - 0.05 - dp - 0.062 - 0.089, "long")
-    yb_, zb_ = sgn * 0.60, min(body_z(Q.px_of(x_), 0.60, False) for x_ in (-1.2, -2.0, -2.8, -3.6)) - 0.150
-    missile(-0.90, yb_, zb_, "long")                     # half sunk into the shade of the belly, on two launch arms
-    for x_ in (-1.55, -2.10, -3.05, -3.55):
-        zt_ = body_z(Q.px_of(x_), 0.60, False) + 0.03
-        air.rbox((x_, yb_, (zt_ + zb_ + 0.07) / 2), (0.26, 0.065, zt_ - zb_ - 0.07), 0.015, "plain", (0.98, 0.99, 1.0), seg=1)
+    yb_, zb_ = sgn * 0.60, max(body_z(Q.px_of(x_), 0.60, False) for x_ in (-1.2, -2.0, -2.8, -3.6)) - 0.020
+    missile(-0.90, yb_, zb_, "long")                     # half sunk into the belly
     # flap drive fairings under the wing
     for yy in (112, 172, 240, 300):
         le, te, hi = Q.wing_frac(h(yy))
@@ -809,20 +806,20 @@ def wheel(m, c, r, w, out_s):
     turn(m, c, (0, 1, 0), [(a * w, f * r) for a, f in p], "tyre", WHITE, 26, [0, 0.06, 0.16, 0.27, 0.36, 0.46, 0.54, 0.64, 0.73, 0.84, 0.94, 1])
     o = out_s
     rim = [(0.40, 0.605), (0.44, 0.58), (0.42, 0.545), (0.14, 0.505), (0.04, 0.42), (0.08, 0.30), (0.26, 0.23), (0.38, 0.20), (0.41, 0.12), (0.41, 0.0)]
-    turn(m, c, (0, o, 0), [(a * w, f * r) for a, f in rim], "white", (0.85, 0.85, 0.86), 18)
+    turn(m, c, (0, o, 0), [(a * w, f * r) for a, f in rim], "white", (1.25, 1.25, 1.24), 18)
     turn(m, c, (0, -o, 0), [(0.40 * w, 0.605 * r), (0.36 * w, 0.55 * r), (0.30 * w, 0.52 * r), (0.30 * w, 0.2 * r), (0.42 * w, 0.18 * r)], "metal", (0.45, 0.45, 0.46), 14)
     for i in range(8):
         a = 2 * math.pi * i / 8
-        b = Vector(c) + Vector((0.41 * r * math.cos(a), o * w * 0.050, 0.41 * r * math.sin(a)))
-        turn(m, b, (0, o, 0), [(0.0045, 0.065 * r), (0.004, 0.0)], "dark", (0.6, 0.6, 0.6), 8)
+        b = Vector(c) + Vector((0.38 * r * math.cos(a), o * w * 0.085, 0.38 * r * math.sin(a)))
+        turn(m, b, (0, o, 0), [(0.0045, 0.088 * r), (0.004, 0.0)], "dark", (0.35, 0.35, 0.35), 8)
         b2 = Vector(c) + Vector((0.165 * r * math.cos(a), o * w * 0.39, 0.165 * r * math.sin(a)))
         turn(m, b2, (0, o, 0), [(0.010, 0.022 * r), (0.012, 0.0)], "metal", WHITE, 5)
     for i in range(0, 9, 6):                            # brake discs
         turn(m, Vector(c) - Vector((0, o * w * (0.30 + 0.030 * i), 0)), (0, -o, 0), [(0, 0.50 * r), (0.005, 0.50 * r), (0.005, 0.30 * r)], "metal", (0.28, 0.26, 0.25) if i % 2 else (0.6, 0.57, 0.53), 12)
-    turn(m, Vector(c) - Vector((0, o * w * 0.57, 0)), (0, -o, 0), [(0, 0.50 * r), (0.022, 0.50 * r), (0.030, 0.44 * r), (0.030, 0.24 * r)], "metal", (0.40, 0.40, 0.42), 12)      # carrier with its pistons
+    turn(m, Vector(c) - Vector((0, o * w * 0.57, 0)), (0, -o, 0), [(-0.03, 0.54 * r), (0.030, 0.54 * r), (0.042, 0.47 * r), (0.042, 0.24 * r)], "metal", (0.62, 0.60, 0.56), 14)      # carrier with its pistons
     for i in range(7):
         a = 2 * math.pi * i / 7
-        turn(m, Vector(c) + Vector((0.37 * r * math.cos(a), -o * (w * 0.57 + 0.028), 0.37 * r * math.sin(a))), (0, -o, 0), [(0, 0.085 * r), (0.030, 0.085 * r), (0.034, 0.0)], "metal", (0.62, 0.60, 0.55), 5)
+        turn(m, Vector(c) + Vector((0.37 * r * math.cos(a), -o * (w * 0.57 + 0.040), 0.37 * r * math.sin(a))), (0, -o, 0), [(0, 0.085 * r), (0.030, 0.085 * r), (0.034, 0.0)], "metal", (0.62, 0.60, 0.55), 5)
 
 
 def hose(m, pts, r, colour=(0.08, 0.08, 0.08), mat="plain", n=5):
@@ -979,17 +976,19 @@ yk = c + Vector((-0.03, 0, r + 0.075))
 d = (yk - top)
 L_ = d.length
 d.normalize()
-turn(g, top, d, [(-0.06, 0), (-0.06, 0.11), (0.06, 0.150), (L_ * 0.46, 0.138), (L_ * 0.47, 0.166), (L_ * 0.56, 0.166), (L_ * 0.57, 0.136), (L_ * 0.57, 0.094)], "white", WC, 20)
-turn(s_, top, d, [(L_ * 0.28, 0.0), (L_ * 0.28, 0.092), (L_ * 0.96, 0.092)], "metal", (1.25, 1.25, 1.28), 18)
-s_.rbox(yk, (0.19, 0.33, 0.12), 0.03, "white", WC)
+turn(g, top, d, [(-0.06, 0), (-0.06, 0.12), (0.06, 0.176), (L_ * 0.40, 0.168), (L_ * 0.41, 0.190), (L_ * 0.50, 0.190), (L_ * 0.51, 0.168), (L_ * 0.62, 0.168), (L_ * 0.63, 0.186), (L_ * 0.67, 0.186), (L_ * 0.67, 0.112)], "white", WC, 20)
+turn(s_, top, d, [(L_ * 0.38, 0.0), (L_ * 0.38, 0.110), (L_ * 0.96, 0.110)], "metal", (1.25, 1.25, 1.28), 18)
+s_.rbox(yk, (0.25, 0.37, 0.15), 0.04, "white", WC)
 for s in (1, -1):
-    s_.tube([yk + Vector((0, s * 0.140, 0)), yk + Vector((0.01, s * 0.152, -0.12)), c + Vector((0, s * 0.152, 0))], [0.052, 0.046, 0.054], "white", WC, n=10)
+    s_.tube([yk + Vector((0, s * 0.140, 0)), yk + Vector((0.01, s * 0.152, -0.12)), c + Vector((0, s * 0.156, 0))], [0.070, 0.060, 0.070], "white", WC, n=10)
     s_.tube([c + Vector((0, s * 0.10, 0)), c + Vector((0, s * 0.215, 0))], 0.028, "metal", WD, n=10)
-g.tube([top + Vector((0, 0.17, 0.02)), top + Vector((0, -0.17, 0.02))], 0.048, "white", WC, n=12)
+g.tube([top + Vector((0, 0.19, 0.02)), top + Vector((0, -0.19, 0.02))], 0.066, "white", WC, n=12)
 for s in (1, -1):
-    g.tube([top + Vector((-0.62, s * 0.11, 0.05)), top + d * L_ * 0.42 + Vector((-0.06, s * 0.05, 0))], 0.050, "white", WC, n=8)
+    g.tube([top + Vector((-0.62, s * 0.11, 0.05)), top + d * L_ * 0.42 + Vector((-0.06, s * 0.05, 0))], 0.066, "white", WC, n=8)
 g.tube([top + Vector((-0.31, 0.10, 0.5 * (top + d * L_ * 0.42 - top).z + 0.02)), top + Vector((-0.31, -0.10, 0.5 * (d * L_ * 0.42).z + 0.02))], 0.012, "metal", WC, n=8)
-scissors(s_, top + d * L_ * 0.42 + Vector((0.080, 0, 0)), top + d * L_ * 0.93 + Vector((0.050, 0, 0)), (1, 0, 0), 0.075)
+scissors(s_, top + d * L_ * 0.42 + Vector((0.120, 0, 0)), top + d * L_ * 0.93 + Vector((0.075, 0, 0)), (1, 0, 0), 0.095)
+for s in (1, -1):                                       # steering jacks on the collar of the cylinder
+    g.tube([top + d * L_ * 0.455 + Vector((-0.13, s * 0.185, 0)), top + d * L_ * 0.455 + Vector((0.15, s * 0.185, 0))], 0.034, "metal", (0.75, 0.75, 0.76), n=10)
 hose(s_, [top + d * 0.10 + Vector((-0.13, 0.04, 0)), top + d * L_ * 0.5 + Vector((-0.17, 0.05, 0)), yk + Vector((-0.13, 0.08, 0.05)), c + Vector((-0.05, 0.165, 0.05))], 0.017)
 for s in (1, -1):                                       # taxi and landing lamps
     b0 = top + d * L_ * 0.36 + Vector((0.150, s * 0.120, 0))
@@ -1149,7 +1148,7 @@ tris = {}
 xs = [v.co for n, o in OBS.items() if n not in ("Flame", "Haze") for v in o.data.vertices]
 print("SIZE length %.2f span %.2f height %.2f" % tuple(max(v[i] for v in xs) - min(v[i] for v in xs) for i in range(3)))
 for f in os.listdir(OUT):
-    if f.startswith("SM_Eurofighter_") and f[15:-4] not in PARTS and f[15:-4] not in ("Interior", "Stick", "Throttle", "GearLamps", "HudGlass", "CanopyIn"):
+    if f.startswith("SM_Eurofighter_") and f[15:-4] not in PARTS and f[15:-4] not in ("Interior", "Stick", "Throttle", "GearLamps", "HudGlass", "CanopyIn", "Legs", "HandStick", "HandThrottle"):
         os.remove(os.path.join(OUT, f))
 for name, ob in OBS.items():
     me, info = ob.data, INFO[name]

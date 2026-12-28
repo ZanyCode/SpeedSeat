@@ -22,9 +22,9 @@ OUT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path
 os.makedirs(OUT, exist_ok=True)
 N = L.ATLAS
 GREY, RADOME, EDGE = (107, 115, 124), (86, 92, 98), (88, 94, 101)      # medium blue-grey, linear about 0.17; dielectric nose and tips, leading edges
-LINE, LINE_L = tuple(int(c * 0.60) for c in GREY), tuple(int(c * 0.80) for c in GREY)      # joints that can be opened, rows between skins
+LINE, LINE_L = tuple(int(c * 0.46) for c in GREY), tuple(int(c * 0.74) for c in GREY)      # joints that can be opened, rows between skins
 ROUGH = 134
-LIP = tuple(int(c * 1.05) for c in GREY)
+LIP = tuple(int(c * 1.13) for c in GREY)
 IM = {"c": Image.new("RGB", (N, N), GREY), "h": Image.new("L", (N, N), 128), "r": Image.new("L", (N, N), ROUGH), "m": Image.new("L", (N, N), 0), "g": Image.new("L", (N, N), 0),
       "j": Image.new("L", (N, N), 0)}
 DR = {k: ImageDraw.Draw(v) for k, v in IM.items()}      # g = where dirt starts and runs aft, j = dirt that sits beside the joints: they are read from 25 m by it
@@ -54,7 +54,8 @@ def line(view, pts, col=LINE, w=1, deep=16, dirt=22, rivets=0.0, side=1):
     if dirt:
         DR["g"].line(q, fill=dirt, width=w)
     if rivets:
-        k, rivets = scale(view), rivets * (2.6 if view.startswith(("w", "c")) else 2.0)      # wings: wide enough apart not to melt into a pattern
+        k, rivets = scale(view), rivets * (1.9 if view.startswith(("w", "c")) else 1.5)
+        big = sum(col) < sum(LINE_L)                       # joints that carry load have the larger heads
         for (xa, ya), (xb, yb) in zip(q, q[1:]):
             ln = math.hypot(xb - xa, yb - ya)
             if ln < 1:
@@ -62,13 +63,13 @@ def line(view, pts, col=LINE, w=1, deep=16, dirt=22, rivets=0.0, side=1):
             nx, ny = -(yb - ya) / ln * 0.034 * k * side, (xb - xa) / ln * 0.034 * k * side
             for i in range(int(ln / (rivets * k))):
                 t = (i + 0.5) * rivets * k / ln
-                rivet(xa + (xb - xa) * t + nx, ya + (yb - ya) * t + ny)
+                rivet(xa + (xb - xa) * t + nx, ya + (yb - ya) * t + ny, 1.5 if big else 1.0, 0.70 if big else 0.82)
 
 
-def rivet(x, y, r=1.0):
-    DR["h"].ellipse([x - r, y - r, x + r, y + r], fill=119)
+def rivet(x, y, r=1.1, dark=0.76):
+    DR["h"].ellipse([x - r, y - r, x + r, y + r], fill=108)
     c = IM["c"].getpixel((min(max(int(x), 0), N - 1), min(max(int(y), 0), N - 1)))
-    DR["c"].ellipse([x - r, y - r, x + r, y + r], fill=tuple(int(v * 0.90) for v in c))
+    DR["c"].ellipse([x - r, y - r, x + r, y + r], fill=tuple(int(v * dark) for v in c))
 
 
 def poly(view, pts, fill=None, col=LINE, w=1, deep=16, dirt=22, rivets=0.0, raised=0):
@@ -86,6 +87,9 @@ def panel(view, x0, y0, x1, y1, r=0.03, rivets=0.055, fill=None, raised=0, text=
     a, b = P(view, x0, y1), P(view, x1, y0)
     box = [min(a[0], b[0]), min(a[1], b[1]), max(a[0], b[0]), max(a[1], b[1])]
     k = scale(view)
+    if view in SIDES:                                       # a cover hides the frames that run under it
+        DR["h"].rounded_rectangle(box, r * k, fill=128)
+        fill = fill or GREY
     if fill:
         DR["c"].rounded_rectangle(box, r * k, fill=fill)
     if raised:
@@ -96,7 +100,7 @@ def panel(view, x0, y0, x1, y1, r=0.03, rivets=0.055, fill=None, raised=0, text=
     DR["h"].rounded_rectangle([box[0] - 1, box[1] - 1, box[2] + 1, box[3] + 1], r * k, outline=104, width=2)
     DR["g"].rounded_rectangle(box, r * k, outline=16, width=1)
     if rivets:
-        m, s_ = 0.036 * k, rivets * 2.0 * k
+        m, s_ = 0.030 * k, rivets * 1.6 * k
         for i in range(int((box[2] - box[0] - 2 * m) / s_) + 1):
             for y in (box[1] + m, box[3] - m):
                 rivet(box[0] + m + i * s_, y)
@@ -131,9 +135,9 @@ def sheen(view, pts, k):
 def tone(view, pts, k, rough=0):
     """a skin painted at another time: neighbours differ a little in light and clearly in finish"""
     q = [P(view, *p) for p in pts]
-    k = max(-0.06, min(0.05, k * 1.3)) * (1.5 if view.startswith("w") else 1.9)
+    k = max(-0.06, min(0.05, k * 1.3)) * (0.25 if view.startswith("w") else 1.0)      # the finish tells the skins apart, not the grey
     DR["c"].polygon(q, fill=tuple(int(round(c * (1 + k * w))) for c, w in zip(GREY, (1.08, 1.0, 0.90))))
-    DR["r"].polygon(q, fill=ROUGH + max(-58, min(58, rough * 6)))
+    DR["r"].polygon(q, fill=ROUGH + int(max(-62, min(62, rough * (2.5 if view.startswith("w") else 8)))))
 
 
 def bars(view, x, v, rows=3, wd=0.16):
@@ -196,6 +200,19 @@ for v, (b0, b1) in (("left", (-1.37, 1.447)), ("right", (-1.37, 1.447)), ("top",
             tone(v, [(sx(p1), y0), (sx(p0), y0), (sx(p0), y1), (sx(p1), y1)], k, ro)
     for px in JOINTS:
         line(v, [(sx(px), b0), (sx(px), b1)], dirt=30, rivets=0.055 if px > 1003 else 0.0)
+FINE = tuple(int(c * 0.84) for c in GREY)                 # second scale: frames and stringers under the skin, each a hairline or only its row of fasteners
+for v, d in (("left", 0), ("right", 3)):
+    for i, px in enumerate(range(1022 + d, 1740, 23)):
+        z0, z1 = ((203, 226), (226, 262), (262, 290), (212, 246), (246, 288))[(i * 2 + d) % 5]
+        if abs(px - 1300) < 62 and z0 < 256 and z1 > 220:      # not through the markings
+            z0, z1 = 257, 290
+        line(v, [(sx(px), sz(z0)), (sx(px), sz(z1))], FINE, 1 if i % 3 else 0, 9, 0, 0.042)
+    for i, (p0, p1, z) in enumerate(((1010, 1100, 246), (1045, 1206, 256), (1100, 1236, 226), (1366, 1440, 214), (1366, 1500, 232), (1440, 1630, 254), (1500, 1640, 222), (1560, 1740, 230), (1640, 1742, 262), (1445, 1740, 276), (1180, 1420, 296), (1240, 1440, 309))):
+        line(v, [(sx(p1), sz(z + d)), (sx(p0), sz(z + d))], FINE, 1 if i % 2 else 0, 9, 0, 0.042)
+for i, px in enumerate(range(1276, 1740, 26)):
+    for sg in (1, -1):
+        line("top", [(sx(px + 5 * sg), sg * 0.37), (sx(px + 5 * sg), sg * 0.8)], FINE, i % 2, 9, 0, 0.042)
+        line("bot", [(sx(px - 4 * sg), sg * 0.10), (sx(px - 4 * sg), sg * (0.70 if i % 3 else 1.1))], FINE, (i + 1) % 2, 9, 0, 0.042)
 for v in SIDES:
     d = 0 if v == "left" else 1                            # the two sides are not mirror images
     panel(v, sx(1098), sz(262), sx(1040), sz(228), 0.05, 0.045)                       # avionics bay
@@ -293,6 +310,8 @@ for v in ("wtop", "wbot"):
                       (0.13, 0.31, 0.66, 1, 0.026, -5), (0.31, 0.52, 0.66, 1, -0.016, 8)))
     else:
         skins(v, pt, ((-0.1, 0.33, 0, 0.30, -0.014, 6), (0.33, 0.52, 0, 0.36, 0.018, -7), (0.52, 1, 0, 0.50, -0.020, 8), (-0.1, 0.33, 0.30, 1, 0.012, -6), (0.33, 0.52, 0.36, 1, -0.018, 7), (0.52, 0.76, 0.50, 1, 0.022, 5), (0.76, 1, 0.50, 1, -0.008, -8)))
+    for i, q in enumerate((0.05, 0.18, 0.28, 0.37, 0.45, 0.58, 0.66, 0.735, 0.85, 0.925)):      # ribs
+        line(v, [pt(q, (0, 0.30, 0)[i % 3]), pt(q, (1, 1, 0.66)[i % 3])], tuple(int(c * 0.84) for c in GREY), i % 2, 9, 0, 0.042)
     for g0, qa, qb in ((0.18, 0.0, 0.52), (0.50, 0.14, 0.52), (0.22, 0.52, 1.0), (0.72, 0.52, 1.0), (0.83, 0.14, 0.52)):      # rows over the stringers
         line(v, [pt(qa, g0), pt(qb, g0)], LINE_L, 0, 0, 0, 0.06)
     tone(v, [(le(-0.1), yy(-0.1)), (le(0.52), yy(0.52)), (fr(0.52, 0.115), yy(0.52)), (fr(-0.1, 0.115), yy(-0.1))], 0.030, -10)      # slats, flaps
@@ -303,14 +322,14 @@ for v in ("wtop", "wbot"):
     for q, g, ln_, wd_ in ((0.20, 0.22, 0.26, 0.17), (0.42, 0.80, 0.22, 0.15), (0.63, 0.24, 0.20, 0.13), (0.86, 0.66, 0.18, 0.12)):      # hatches with their run-off
         x_, y_ = pt(q, g)
         panel(v, x_ - ln_ / 2, y_ - wd_ / 2, x_ + ln_ / 2, y_ + wd_ / 2, 0.03, 0.04)
-        streak(v, x_ - ln_ / 2, y_, 0.75, wd_ * 0.7, 0.10, 1)
+        streak(v, x_ - ln_ / 2, y_, 0.40, 0.03, 0.10, 1)
         bars(v, x_ + 0.02, y_ + wd_ / 2 + 0.07, 3)
     for q in (0.24, 0.52, 0.77):                           # the slats in four pieces, seen from the cockpit too
         line(v, [(le(q), yy(q)), (fr(q, 0.115), yy(q))], LINE, 1, 20, 24)
     for f_ in (0.030, 0.095):
         line(v, [(fr(0, f_), yy(0)), (fr(1, f_), yy(1))], LINE_L, 0, 0, 0, 0.05)
     for q in (0.06, 0.29, 0.47, 0.60, 0.79, 0.95):         # tracks of the slats
-        streak(v, fr(q, 0.12), yy(q), 0.42, 0.045, 0.13)
+        streak(v, fr(q, 0.12), yy(q), 0.25, 0.022, 0.12)
     line(v, [(fr(0, 0.115), yy(0)), (fr(1, 0.115), yy(1))], deep=24, dirt=40)
     line(v, [(hi(-0.1), yy(-0.1)), (hi(1), yy(1))], deep=24, dirt=50)
     line(v, [(hi(0.505), yy(0.505)), (te(0.505), yy(0.505))], deep=20)
@@ -322,7 +341,7 @@ for v in ("wtop", "wbot"):
             x_ = fr(q0 + 0.05, f)
             panel(v, x_ - w / 2, yy(q0) + 0.05, x_ + w / 2, yy(q0) + 0.05 + d, 0.05, 0.045)
     for q, k in ((0.10, 0.24), (0.27, 0.13), (0.43, 0.20), (0.62, 0.24), (0.78, 0.12), (0.91, 0.18)):      # grease of the hinges
-        streak(v, hi(q) - 0.02, yy(q), 0.62, 0.055, k, 1)
+        streak(v, hi(q) - 0.02, yy(q), 0.42, 0.026, k * 0.8, 1)
     if v == "wtop":                                        # edge of the walkway
         w0 = [pt(-0.02, 0.38), pt(0.125, 0.38), pt(0.125, 0.98), pt(-0.02, 0.98)]
         line(v, w0, (44, 47, 50), 9, 0, 0)
@@ -423,7 +442,7 @@ def place(view, tile, x, v, width, height, flip):
 
 
 def stencil(view, s, x, v, hgt, flip, col=(44, 47, 50, 255)):
-    hgt *= 1.7
+    hgt *= 2.3
     t = text(s, 120, col)
     place(view, t, x, v, hgt * t.width / t.height, hgt, flip)
 
@@ -436,7 +455,7 @@ for v, flip in (("right", False), ("left", True)):
     place(v, text("72"), sx(1300) - d * 0.60, sz(238), 0.46, 0.35, flip)
     place(v, text("20"), sx(1300) + d * 0.60, sz(238), 0.46, 0.35, flip)
     for s, px, py, hg in (("RETTUNG", 1130, 235, 0.035), ("NICHT AUFTRETEN", 1206, 214, 0.03), ("ERDUNG", 1420, 262, 0.028), ("HYDRAULIK", 1362, 258, 0.028), ("BODENSTROM 115 V", 1085, 270, 0.028), ("HIER ANHEBEN", 1180, 267, 0.028),
-                          ("LUFTEINLASS", 1227, 295, 0.036), ("TRIEBWERK", 1622, 246, 0.028), ("ÖL", 1575, 239, 0.028), ("FEUERLÖSCHER", 1668, 250, 0.028), ("SAUERSTOFF", 1112, 228, 0.026)):
+                          ("LUFTEINLASS", 1222, 295, 0.036), ("TRIEBWERK", 1622, 266, 0.028), ("ÖL", 1575, 239, 0.028), ("FEUERLÖSCHER", 1690, 268, 0.028), ("SAUERSTOFF", 1112, 228, 0.026)):
         stencil(v, s, sx(px), sz(py), hg, flip)
     poly(v, [(sx(1186), sz(294)), (sx(1190), sz(294)), (sx(1199), sz(314)), (sx(1195), sz(314))], (168, 44, 38), w=0)      # danger mark behind the lip
     f = "finr" if v == "right" else "finl"
@@ -477,10 +496,13 @@ for i, v in enumerate(L.PAINT):
     cloud /= cloud.std() + 1e-6
     mid = gaussian_filter1d(noise(hh, w, 1.2, 10, 90 + i), 90, axis=1)
     mid /= mid.std() + 1e-6
+    wing = v in ("wtop", "wbot", "canard")
+    if wing:                                               # seen from the cockpit against the sun: long soft smears there look like a stretched picture
+        mid, cloud = 0.25 * mid, 0.5 * cloud
     soft = gaussian_filter(g, 3.0)
     lanes2 = gaussian_filter1d(noise(hh, w, 1.0, 7, 160 + i), 150, axis=1)      # rain and air draw thin lines over every joint
     lanes2 = np.clip(lanes2 / (lanes2.std() + 1e-6), -2.5, 2.5)
-    dirt = np.clip(2.3 * run * np.clip(1 + 0.6 * lanes2, 0.1, 2.4) + 0.80 * fine + 0.35 * soft, 0, 0.62)
+    dirt = np.clip((1.0 if wing else 2.3) * run * np.clip(1 + 0.6 * lanes2, 0.1, 2.4) + (0.25 if wing else 0.80) * fine + 0.35 * soft, 0, 0.62)
     kx, ky = w / (a1 - a0), hh / (L.PAINT[v][2][1] - L.PAINT[v][2][0])
     soil = np.zeros((2, hh, w), np.float32)
     lanes = gaussian_filter1d(noise(hh, w, 1.5, 14, 140 + i), 60, axis=1)
@@ -494,7 +516,7 @@ for i, v in enumerate(L.PAINT):
     soil = np.clip(soil, 0, 0.8)
     xs = np.linspace(a0, a1, w)[None, :]
     soot = np.clip((-2.7 - xs) / 2.0, 0, 1) ** 1.5 if v in ("left", "right", "top", "bot") else 0
-    lum = 1 + 0.034 * cloud + 0.022 * mid + (0.004 if v in ("wtop", "wbot", "canard") else 0.011) * lanes2 - 0.62 * J[s] * np.clip(0.9 + 0.12 * cloud, 0.5, 1.3)
+    lum = 1 + 0.034 * cloud + 0.022 * mid + (0.004 if wing else 0.011) * lanes2 - 0.62 * J[s] * np.clip(0.9 + 0.12 * cloud, 0.5, 1.3)
     c = C[s] * lum[..., None]
     c = c * (1 - 0.55 * dirt[..., None]) + np.array([0.20, 0.18, 0.15]) * 0.12 * dirt[..., None]
     c = c * (1 - soil[0][..., None]) + np.array([0.075, 0.070, 0.066]) * soil[0][..., None]
@@ -567,7 +589,11 @@ tread = np.clip(1 - np.abs(v_ - 0.5) / 0.15, 0, 1) > 0
 scuff = np.clip(gaussian_filter1d(noise(hh, w, 1.2, 8, 17), 9, axis=1) * 1.6, 0, 2)
 c0 = 0.085 + 0.016 * n2 + 0.085 * tread * np.clip(0.6 + 0.5 * n2, 0, 1) + 0.035 * scuff * tread - 0.06 * gro + 0.03 * np.clip(n1, 0, 2) * ~tread * 0.4      # worn grey where it runs
 bead = np.exp(-((np.minimum(v_, 1 - v_) - 0.20) / 0.012) ** 2)
-put("tyre", np.stack([c0 * 1.04, c0, c0 * 0.96], -1), -40 * gro + 14 * bead + 1.5 * n1, np.clip(0.85 - 0.08 * tread, 0, 1))
+side = np.abs(v_ - 0.5)
+ribs = ((xx % 16) < 6) * (np.abs(side - 0.185) < 0.022)                                  # blocks on the shoulder
+ringq = sum(np.exp(-((side - q) / 0.006) ** 2) for q in (0.235, 0.33, 0.36))
+c0 = c0 + 0.035 * ringq + 0.03 * ribs
+put("tyre", np.stack([c0 * 1.04, c0, c0 * 0.96], -1), -60 * gro + 14 * bead + 26 * ringq + 24 * ribs + 1.5 * n1, np.clip(0.85 - 0.08 * tread, 0, 1))
 (x, y, w, hh), _ = L.SURF["tyre"]
 t = Image.new("L", (w, hh), 0)
 d_ = ImageDraw.Draw(t)

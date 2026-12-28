@@ -1,5 +1,5 @@
 """What the pilot of the Eurofighter sees of himself: right hand closed round the stick, left hand on the throttle, sleeves, legs with
-anti-g trousers. Hands: MakeHuman (CC0), closed round a rod by build_crew.py; sleeve and leg: cloth simulated over the limb.
+anti-g trousers. Hands: MakeHuman (CC0), closed round a rod by eurofighter_grasp.py; sleeve and leg: cloth simulated over the limb.
 
 Run:  blender -b -P Tools/build_eurofighter_pilot.py -- [--look]     (then make_eurofighter_panel.py and build_eurofighter_cockpit.py)
 Writes Tools/out/eurofighter/pilot.npz: meshes (points in metres, faces, texture points in 0..1 of their region) and pictures of the regions
@@ -8,7 +8,6 @@ glove, leg, sleeve of the cockpit atlas (colour, normal, roughness).
 import math
 import os
 import pickle
-import subprocess
 import sys
 
 import bpy
@@ -43,22 +42,7 @@ def blur(a, s, wrap=True):
 
 
 # ------------------------------------------------------------------ hands ---
-# the grasp solver of build_crew.py as it was with MakeHuman bodies; later versions of that file use other figures
-src = subprocess.run(["git", "show", "2640d2e:flightsim-unreal/Tools/build_crew.py"], cwd=HERE, capture_output=True, check=True).stdout.decode("utf-8").replace("\r\n", "\n")
-assert src.rstrip().endswith("main()")
-crew = {"__name__": "crew", "__file__": os.path.join(HERE, "build_crew.py")}
-argv, sys.argv = sys.argv, ["x"]
-exec(compile(src.rstrip()[:-6], "build_crew.py", "exec"), crew)
-sys.argv = argv
-real = crew["H"].MH.Rig.__init__
-
-
-def init(self, V):
-    real(self, V)
-    crew["RIG"][:] = [self]
-
-
-crew["H"].MH.Rig.__init__ = init
+import eurofighter_grasp as G  # noqa: E402
 
 
 def hand(name, rod, oblique, thumb, more=None):
@@ -67,21 +51,21 @@ def hand(name, rod, oblique, thumb, more=None):
 
     def pose(p):
         r = p.r
-        best = min((crew["_grasp"](r, rod, o, x, d, 2, 4.0, thumb) for o in oblique for x in (-.018, -.010, -.002) for d in (.0125, .0165)), key=lambda q: q[0])
-        keep["m"] = crew["_grasp"](r, rod, *best[1:], 1, 4.0, thumb)[4]
+        best = min((G._grasp(r, rod, o, x, d, 2, 4.0, thumb) for o in oblique for x in (-.018, -.010, -.002) for d in (.0125, .0165)), key=lambda q: q[0])
+        keep["m"] = G._grasp(r, rod, *best[1:], 1, 4.0, thumb)[4]
         if more:
             more(r)
         p.place = {}
         keep["r"] = r
-    spec = dict(crew["CREW"]["arms"], pose=pose, Pose=crew["PF"].Pose, props=None, wear=[], part={"Hand": lambda c, k: k == "body" and c[1] < 0 and (crew["arm_at"](crew["RIG"][0], c) or 0) > 1.62})
-    P = crew["H"].Person(name, spec, True)
+    spec = dict(G.ARMS, pose=pose, Pose=G.PF.Pose, props=None, wear=[], part={"Hand": lambda c, k: k == "body" and c[1] < 0 and (G.arm_at(G.RIG[0], c) or 0) > 1.62})
+    P = G.H.Person(name, spec, True)
     ob = next(o for o, k, _ in P.obs if k == "body")
     r = keep["r"]
     me = ob.data
     n = len(me.vertices)
     now = np.array([tuple(v.co) for v in me.vertices])
     used = sorted({i for p in me.polygons for i in p.vertices})
-    M = keep["m"] @ r.m("wrist.R").inverted() if False else keep["m"]
+    M = keep["m"]
     # the arm rests, so the hand stands where it was measured: rest pose -> rod
     # rest points of the same corners: found through the binding of the figure
     rest, W = P.bind[ob.name]
@@ -92,7 +76,7 @@ def hand(name, rod, oblique, thumb, more=None):
         from mathutils.kdtree import KDTree
         kd = KDTree(len(P0))
         for i, q in enumerate(P0):
-            kd.insert(Vector(q) if False else Vector(np.asarray(q)), i)
+            kd.insert(Vector(np.asarray(q)), i)
         kd.balance()
         pts = np.array([rest[kd.find(Vector(now[i]) - Vector((0, 0, 0)))[1]] for i in used])
     at = {i: j for j, i in enumerate(used)}
@@ -109,7 +93,7 @@ def hand(name, rod, oblique, thumb, more=None):
     return q, pts, F, T, J, B, [np.array(M @ r.joint(k)) for k in ("wrist.R", "lowerarm01.R")]
 
 
-CACHE = os.path.join(OUT, "pilot_hands.pkl")                               # closing the fingers takes three minutes
+CACHE = os.path.join(OUT, os.environ.get("SSF_HANDS", "pilot_hands.pkl"))                               # closing the fingers takes three minutes
 HANDS = pickle.load(open(CACHE, "rb")) if os.path.exists(CACHE) and "--fresh" not in sys.argv else {"stick": hand("stick", .0205, (10, 18, 26), (50, .010, .85)), "throttle": hand("throttle", .0265, (4, 10), (95, .010, .45))}
 
 

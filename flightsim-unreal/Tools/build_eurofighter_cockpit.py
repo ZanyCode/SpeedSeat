@@ -745,73 +745,100 @@ STICK_TURN, THR_PITCH = -20, 4                            # how the hands sit on
 st = Ck()
 st.lathe([(0.0, 0.062), (0.012, 0.064), (0.016, 0.058), (0.028, 0.060), (0.034, 0.050), (0.046, 0.052), (0.052, 0.042), (0.064, 0.043), (0.070, 0.032), (0.082, 0.032), (0.090, 0.017)], SB, (0, 0, 1), "rubber", BLACK, n=24)
 st.tube([SB + Vector((0, 0, 0.05)), SB + Vector((-0.004, 0, 0.175))], 0.0135, "metal", MID, n=14)
-SEC = [  # height, forward offset, half depth, half width
-    (0.158, 0.000, 0.020, 0.020), (0.163, 0.000, 0.031, 0.028), (0.170, 0.000, 0.033, 0.030), (0.178, 0.000, 0.028, 0.025), (0.190, 0.000, 0.0225, 0.0190), (0.205, 0.0005, 0.0220, 0.0182),
-    (0.218, 0.001, 0.0235, 0.0188), (0.230, 0.002, 0.0225, 0.0190), (0.242, 0.003, 0.0238, 0.0192), (0.254, 0.004, 0.0222, 0.0188), (0.266, 0.005, 0.0232, 0.0188), (0.278, 0.006, 0.0218, 0.0190),
-    (0.290, 0.007, 0.0225, 0.0205), (0.302, 0.007, 0.0250, 0.0235), (0.316, 0.006, 0.0285, 0.0268), (0.332, 0.004, 0.0310, 0.0290), (0.346, 0.002, 0.0315, 0.0295), (0.358, 0.000, 0.0290, 0.0275), (0.3665, -0.001, 0.0235, 0.0225), (0.3712, -0.002, 0.0160, 0.0155), (0.3728, -0.002, 0.0080, 0.0078), (0.3731, -0.002, 0.0015, 0.0015)]
-n = 24
-rr = []
-for z, f, a, b in SEC:
-    ring_ = []
-    for i in range(n):
-        t = 2 * math.pi * i / n
-        q = 2 / 2.5
-        x_, y_ = a * math.copysign(abs(math.cos(t)) ** q, math.cos(t)), b * math.copysign(abs(math.sin(t)) ** q, math.sin(t))
-        ring_.append(SB + Vector((f - 0.010 + x_, y_ * (1.06 if x_ < 0 else 0.94), z + 0.10 * x_ * max(0, (z - 0.29) / 0.08))))
-    rr.append(ring_)
+SEC = [  # height, forward offset, half depth, half width, corners (2 = round, 4 = nearly square)
+    (0.156, 0.000, 0.020, 0.020, 2.2), (0.160, 0.000, 0.030, 0.026, 2.6), (0.166, 0.000, 0.034, 0.030, 2.8), (0.175, 0.000, 0.035, 0.031, 2.8), (0.180, 0.000, 0.032, 0.028, 2.6), (0.186, 0.000, 0.0255, 0.0220, 2.4),
+    (0.198, 0.001, 0.0240, 0.0195, 2.3), (0.207, 0.002, 0.0242, 0.0195, 2.3), (0.216, 0.003, 0.0248, 0.0198, 2.3), (0.225, 0.0035, 0.0252, 0.0202, 2.3), (0.234, 0.0045, 0.0254, 0.0205, 2.3), (0.243, 0.005, 0.0252, 0.0206, 2.3),
+    (0.252, 0.006, 0.0248, 0.0205, 2.3), (0.261, 0.007, 0.0244, 0.0202, 2.3), (0.270, 0.0085, 0.0240, 0.0200, 2.3), (0.279, 0.010, 0.0238, 0.0202, 2.4), (0.288, 0.0115, 0.0242, 0.0212, 2.6), (0.297, 0.012, 0.0262, 0.0235, 3.0),
+    (0.306, 0.012, 0.0292, 0.0265, 3.4), (0.318, 0.011, 0.0315, 0.0290, 3.6), (0.334, 0.009, 0.0318, 0.0298, 3.7), (0.346, 0.007, 0.0305, 0.0292, 3.7), (0.352, 0.0062, 0.0288, 0.0277, 3.6), (0.3548, 0.006, 0.0262, 0.0252, 3.4), (0.3552, 0.006, 0.0010, 0.0010, 2)]
+n = 28
+SLOPE = 0.62                                            # the head slopes towards the pilot, so that he sees its buttons
+
+
+def grip(z, f, a, b, q, t, out=0.0):
+    c_, s_ = math.cos(t), math.sin(t)
+    x_, y_ = (a + out) * math.copysign(abs(c_) ** (2 / q), c_), (b + out) * math.copysign(abs(s_) ** (2 / q), s_)
+    w = max(0.0, c_) ** 0.7 * max(0.0, min(1.0, (z - 0.186) / 0.008, (0.284 - z) / 0.008))
+    x_ -= 0.0034 * w * (0.5 + 0.5 * math.cos((z - 0.186) / 0.0327 * 2 * math.pi))                  # three finger grooves in front
+    x_ -= 0.0030 * max(0.0, -c_) * math.exp(-((z - 0.236) / 0.022) ** 2)                              # swells into the palm
+    y_ -= 0.012 * max(0.0, -s_) ** 2 * math.exp(-((z - 0.172) / 0.0075) ** 2)                         # shelf for the edge of the right hand
+    y_ += 0.004 * max(0.0, s_) * max(0.0, min(1.0, (z - 0.300) / 0.012))                              # the head reaches over to the thumb's side
+    k_ = max(0.0, min(1.0, (z - 0.300) / 0.045))
+    return SB + Vector((f - 0.010 + x_, y_, z + SLOPE * x_ * k_ + (0.18 * x_ * (1 - k_) if z > 0.20 else 0)))
+
+
+rr = [[grip(*s_, 2 * math.pi * i / n) for i in range(n)] for s_ in SEC]
 st.rings(rr, "plastic", DARK, None, True, (True, True), True)
-# checkered patches where the fingers and the palm hold it
-for i in range(4, 12):
-    for j in list(range(9, 15)):
-        a = [rr[i][j % n], rr[i][(j + 1) % n], rr[i + 1][(j + 1) % n], rr[i + 1][j % n]]
-        o_ = [q_ + Vector((q_.x - SB.x + 0.008, q_.y, 0)).normalized() * 0.0007 for q_ in a]
-        st.face([st.bm.verts.new(q_) for q_ in o_], "knurl", DARK, None, True)
-hd = SB + Vector((-0.036, 0, 0.348))
-back = Vector((-1, 0, 0.35)).normalized()
-st.knob(hd + Vector((0.004, 0.0, 0.004)), 0.0085, 0.010, "rubber", BLACK, back, 16, 0.0008)                       # trim hat
-st.knob(hd + Vector((0.004, 0.0155, -0.010)), 0.0060, 0.0065, "plastic", (0.75, 0.05, 0.03), back, 14)              # weapon release
-st.knob(hd + Vector((0.004, -0.0150, -0.008)), 0.0068, 0.0085, "knurl", DARK, back, 14, 0.0006)
-st.knob(hd + Vector((0.006, 0.0, -0.026)), 0.0055, 0.006, "plastic", GREY, back, 12)
-tr = [SB + Vector(q_) for q_ in ((0.021, 0, 0.318), (0.036, 0, 0.310), (0.040, 0, 0.298), (0.036, 0, 0.284), (0.030, 0, 0.277))]
-st.tube(tr, [0.0045, 0.0055, 0.0055, 0.0050, 0.0030], "metal", GUN, n=10, axis=(0, 1, 0))
-st.tube([SB + Vector(q_) for q_ in ((0.014, 0.012, 0.215), (0.030, 0.014, 0.205), (0.032, 0.013, 0.188), (0.022, 0.010, 0.176))], 0.0034, "metal", MID, n=8, axis=(0, 1, 0))      # paddle
+# checkered rubber inlays: a palm plate behind and one for the finger tips, with a rim
+for j0, j1, i0, i1 in ((10, 19, 6, 15), (4, 8, 7, 15), (21, 25, 7, 15)):
+    vs = [[st.bm.verts.new(grip(*SEC[i], 2 * math.pi * j / n, 0.0009)) for j in range(j0, j1)] for i in range(i0, i1)]
+    for i in range(len(vs) - 1):
+        for j in range(len(vs[0]) - 1):
+            st.face((vs[i][j], vs[i][j + 1], vs[i + 1][j + 1], vs[i + 1][j]), "knurl", (0.20, 0.20, 0.21), None, True)
+    rim = [(i, j0) for i in range(i0, i1)] + [(i1 - 1, j) for j in range(j0, j1)] + [(i, j1 - 1) for i in range(i1 - 1, i0 - 1, -1)] + [(i0, j) for j in range(j1 - 1, j0 - 1, -1)]
+    st.tube([grip(*SEC[i], 2 * math.pi * j / n, 0.0004) for i, j in rim], 0.0009, "rubber", BLACK, n=4)
+back = Vector((-SLOPE, 0, 1)).normalized()
+hx, hy = Vector((1, 0, SLOPE)).normalized(), Vector((0, 1, 0))
+hd = SB + Vector((-0.004, 0.002, 0.3552))
+at_ = lambda x_, y_, h_=0.0: hd + hx * x_ + hy * y_ + back * h_      # noqa: E731
+st.place(frame(at_(0, 0, 0.0003), -hy, hx), lambda: st.rbox((0, 0, 0), (0.045, 0.050, 0.0016), 0.0007, "metal", (0.10, 0.10, 0.11)))       # face plate
+for x_, y_, col in ((0.012, 0.0, BLACK), (-0.013, -0.0125, (0.16, 0.16, 0.17))):                       # trim hat, sensor hat: a post with a four-way cap
+    st.lathe([(0, 0.0088), (0.0020, 0.0086), (0.0024, 0.0060)], at_(x_, y_), back, "metal", GUN, n=16)
+    st.lathe([(0.002, 0.0032), (0.0065, 0.0032), (0.0070, 0.0066), (0.0092, 0.0070), (0.0100, 0.0052), (0.0094, 0.0)], at_(x_, y_), back, "rubber", col, n=16)
+    for t in range(4):
+        c_, s_ = math.cos(t * math.pi / 2), math.sin(t * math.pi / 2)
+        st.place(frame(at_(x_ + 0.0050 * c_, y_ + 0.0050 * s_, 0.0098), -hy, hx), lambda: st.rbox((0, 0, 0), (0.0030, 0.0030, 0.0016), 0.0006, "rubber", (0.24, 0.24, 0.25)))
+st.lathe([(0, 0.0074), (0.0030, 0.0074), (0.0034, 0.0056), (0.0015, 0.0054)], at_(-0.012, 0.0135), back, "metal", GUN, n=16)       # weapon release in its collar
+st.lathe([(0.001, 0.0050), (0.0040, 0.0050), (0.0050, 0.0040), (0.0053, 0.0)], at_(-0.012, 0.0135), back, "plastic", (0.62, 0.035, 0.02), n=14)
+st.lathe([(0, 0.0042), (0.0030, 0.0042), (0.0036, 0.0030), (0.0037, 0.0)], at_(0.012, 0.0165), back, "plastic", GREY, n=12)
+st.lathe([(0, 0.0042), (0.0030, 0.0042), (0.0036, 0.0030), (0.0037, 0.0)], at_(0.012, -0.0165), back, "plastic", (0.55, 0.42, 0.04), n=12)
+for x_, y_ in ((0.0205, 0.0205), (0.0205, -0.0205), (-0.0205, 0.0215), (-0.0205, -0.0215)):                 # its four screws
+    st.lathe([(0.0008, 0.0014), (0.0013, 0.0012), (0.0013, 0.0)], at_(x_, y_), back, "metal", MID, n=8)
+tr = [SB + Vector(q_) for q_ in ((0.034, 0, 0.312), (0.046, 0, 0.306), (0.048, 0, 0.294), (0.043, 0, 0.281), (0.040, 0, 0.274))]
+st.tube(tr, [0.0050, 0.0060, 0.0056, 0.0050, 0.0030], "metal", (0.30, 0.30, 0.31), n=10, axis=(0, 1, 0))
+st.tube([SB + Vector(q_) for q_ in ((0.036, 0, 0.316), (0.058, 0, 0.312), (0.063, 0, 0.292), (0.055, 0, 0.266), (0.030, 0, 0.262))], 0.0022, "metal", GUN, n=6, axis=(0, 1, 0))      # trigger guard
+st.tube([SB + Vector(q_) for q_ in ((0.014, 0.004, 0.206), (0.034, 0.005, 0.201), (0.040, 0.005, 0.186), (0.034, 0.004, 0.170))], [0.0036, 0.0042, 0.0042, 0.0030], "metal", MID, n=8, axis=(0, 1, 0))      # paddle
+st.knob(SB + Vector((-0.002, 0.0325, 0.326)), 0.0052, 0.0050, "plastic", GREY, (0, 1, 0), 12)                 # button on the left side of the head
+for z in (0.206, 0.268):                                # the two halves are bolted together
+    st.lathe([(0, 0.0030), (0.0010, 0.0028), (0.0004, 0.0016), (0.0004, 0.0)], grip(*min(SEC, key=lambda s_: abs(s_[0] - z)), math.pi / 2, 0.0002), (0, 1, 0), "metal", MID, n=10)
+cable_ = [SB + Vector(q_) for q_ in ((-0.020, 0.012, 0.166), (-0.034, 0.020, 0.150), (-0.030, 0.022, 0.115), (-0.022, 0.016, 0.070))]
+st.tube(cable_, 0.0032, "hose", BLACK, n=6)
 
 # ------------------------------------------------------------------ throttle (own part, pivot in the console) ---
 TB = CON["cl"] @ Vector((TH[0], TH[1], -0.035))
 th = Ck()
 for sg in (-1, 1):
     th.tube([TB + Vector((0, sg * 0.0065, 0)), TB + Vector((0, sg * 0.0065, 0.095))], 0.0050, "metal", MID, n=8)
-for sg, w in ((1, 0.050), (-1, 0.044)):         # two grips side by side, left one with the thumb rest
+for sg, w in ((1, 0.050), (-1, 0.044)):         # two grips side by side, each with two finger grooves in front and below, the back arched for the palm
     cy = sg * (w / 2 + 0.0012)
     secs_ = []
-    for a, k1 in ((-0.5, 0.80), (-0.46, 0.94), (-0.36, 1.0), (-0.12, 1.02), (0.12, 1.02), (0.36, 1.0), (0.46, 0.94), (0.5, 0.80)):
+    for a, k1 in ((-0.5, 0.72), (-0.485, 0.86), (-0.45, 0.96), (-0.38, 1.0), (-0.31, 1.0), (-0.25, 1.0), (-0.19, 1.0), (-0.12, 1.0), (-0.05, 1.0), (0.0, 1.0), (0.05, 1.0), (0.12, 1.0), (0.19, 1.0), (0.25, 1.0), (0.31, 1.0), (0.38, 1.0), (0.45, 0.96), (0.485, 0.86), (0.5, 0.72)):
         ring_ = []
-        for i in range(24):
-            t = 2 * math.pi * i / 24
+        gv = 0.5 + 0.5 * math.cos((a - 0.25) * 4 * math.pi)      # 1 in the middle of a groove
+        for i in range(22):
+            t = 2 * math.pi * i / 22
             x_, z_ = math.copysign(abs(math.cos(t)) ** 0.75, math.cos(t)) * 0.046, math.copysign(abs(math.sin(t)) ** 0.75, math.sin(t)) * 0.0235
-            z_ += 0.007 * math.cos(x_ / 0.046 * 1.5) - 0.10 * x_ - (0.0022 * math.cos(x_ * 260) if z_ < 0 else 0)      # arched for the palm, finger grooves below
+            fw = max(0.0, x_ / 0.046) ** 1.5
+            x_ -= 0.0046 * gv * fw
+            z_ += 0.009 * math.cos(x_ / 0.046 * 1.5) - 0.16 * x_ + (0.0036 * gv * max(0.0, x_ / 0.046 + 0.2) if z_ < 0 else -0.0014 * gv * fw)
             ring_.append(TB + Vector((x_ * k1, cy + a * w, 0.118 + z_ * k1)))
         secs_.append(ring_)
     th.rings(secs_, "plastic", DARK if sg > 0 else GUN, None, True, (True, True), True)
+    for j0, j1 in ((7, 11),):                               # rubber on the back of the grip
+        vs = [[th.bm.verts.new(secs_[i][j] + Vector((-0.0006, 0, 0.0009))) for j in range(3, 9)] for i in range(3, 16)]
+        for i in range(len(vs) - 1):
+            for j in range(len(vs[0]) - 1):
+                th.face((vs[i][j], vs[i][j + 1], vs[i + 1][j + 1], vs[i + 1][j]), "knurl", (0.20, 0.20, 0.21), None, True)
+th.rbox(TB + Vector((0.004, -0.0520, 0.1045)), (0.052, 0.018, 0.006), 0.0026, "plastic", GUN)                 # shelf for the thumb
 fr = Vector((1, 0, 0.1)).normalized()
 th.knob(TB + Vector((0.043, 0.030, 0.128)), 0.0075, 0.010, "rubber", BLACK, fr, 14, 0.0008)
 th.knob(TB + Vector((0.043, 0.010, 0.122)), 0.0060, 0.008, "plastic", GREY, fr, 14)
 th.knob(TB + Vector((0.043, -0.020, 0.124)), 0.0070, 0.009, "knurl", DARK, fr, 14, 0.0006)
 for q_, r, col in (((0.018, -0.0462, 0.128), 0.0072, BLACK), ((-0.004, -0.0462, 0.124), 0.0058, (0.75, 0.05, 0.03)), ((-0.022, -0.0462, 0.121), 0.0052, GREY)):      # thumb side, towards the pilot
     th.knob(TB + Vector(q_), r, 0.0075, "plastic", col, (0, -1, 0), 14, 0.0006)
-th.rbox(TB + Vector((-0.010, 0.026, 0.150)), (0.030, 0.012, 0.007), 0.0025, "knurl", BLACK)
 th.rbox(TB + Vector((0.004, 0.0, 0.092)), (0.050, 0.052, 0.014), 0.004, "paint", BLACK)
 
-th.rbox(TB + Vector((0, 0.0262, 0.1425)), (0.074, 0.0016, 0.010), 0.0005, "plastic", BLACK)                       # seam between the halves of the grip
-for sg, q_ in ((1, 0.040), (-1, -0.030)):
-    th.rbox(TB + Vector((-0.030, q_, 0.1395)), (0.022, 0.026, 0.006), 0.0025, "rubber", BLACK)
-for z in (0.196, 0.312):                               # joints of the stick's grip
-    st.lathe([(0, 0.0205 if z < 0.3 else 0.0270), (0.0012, 0.0205 if z < 0.3 else 0.0270)], SB + Vector((-0.010, 0, z)), (0, 0, 1), "rubber", BLACK, n=20)
-for a in range(4):                                     # four-way hat: a cross over the round one
-    t = a * math.pi / 2
-    st.rbox(hd + Vector((-0.006, 0.0062 * math.cos(t), 0.004 + 0.0062 * math.sin(t))), (0.006, 0.0046, 0.0046), 0.0015, "rubber", (0.16, 0.16, 0.17))
-
 # ------------------------------------------------------------------ the pilot as he sees himself: thighs and knees in the interior, each hand with its forearm on its lever ---
+lg, hs, ht = Ck(), Ck(), Ck()                           # parts of their own, shown only with -mithaenden
 PL = np.load(os.path.join(OUT, "pilot.npz"))             # build_eurofighter_pilot.py
 
 
@@ -838,43 +865,45 @@ def sleeve(m, wrist, to, up):
     piece(m, "sleeve", "sleeve", Matrix.Translation(Vector(wrist) - d * 0.012) @ Matrix((-d, s, (-d).cross(s))).transposed().to_4x4())
 
 
-piece(k, "leg", "leg", Matrix())
-piece(k, "leg", "leg", Matrix.Translation(Vector((0, 2 * L.EYE[1], 0))), True)
+piece(lg, "leg", "leg", Matrix())
+piece(lg, "leg", "leg", Matrix.Translation(Vector((0, 2 * L.EYE[1], 0))), True)
 # right hand closed round the stick: rod = grip, fingers forward and round to the left, thumb on top; back of the hand to the right
 gr = Matrix.Translation(SB + Vector((-0.001, 0, 0.243))) @ Matrix.Rotation(math.radians(STICK_TURN), 4, "Z")
 Mh = gr @ Matrix(((1, 0, 0), (0, 0, -1), (0, 1, 0))).to_4x4()
-piece(st, "stick", "glove", Mh)
+piece(hs, "stick", "glove", Mh)
 wr_, el_ = (Mh @ Vector(p) for p in PL["stick_arm"].tolist())
-sleeve(st, wr_, B(0.06, 0.245, -0.50), (0, 0, 1))
+sleeve(hs, wr_, B(0.06, 0.245, -0.50), (0, 0, 1))
 # left hand on the two grips: rod across, fingers over the front, thumb towards the pilot
 Mt_ = Matrix.Translation(TB + Vector((-0.002, 0.002, 0.121))) @ Matrix.Rotation(math.radians(THR_PITCH), 4, "Y") @ Matrix(((1, 0, 0), (0, 1, 0), (0, 0, 1))).to_4x4()
-piece(th, "throttle", "glove", Mt_, True)
+piece(ht, "throttle", "glove", Mt_, True)
 wl_, el_ = (Mt_ @ Vector((p[0], -p[1], p[2])) for p in PL["throttle_arm"].tolist())
-sleeve(th, wl_, wl_ + Vector((-0.30, 0.055, 0.02)), (0, 0, 1))
+sleeve(ht, wl_, wl_ + Vector((-0.30, 0.055, 0.02)), (0, 0, 1))
 # hose of the anti-g trousers, from the left thigh to the console, in its corrugated cover
 gs_ = curve([B(0.16, -0.205, -0.555), B(0.17, -0.245, -0.545), B(0.13, -0.285, -0.555), B(0.04, -0.300, -0.60), B(-0.02, -0.300, -0.68)], 7)
-k.tube(gs_, [0.0125 + 0.0016 * (i % 2) for i in range(len(gs_))], "rubber", (0.20, 0.21, 0.19), n=10)
-k.tube([gs_[0] + Vector((0.004, -0.020, -0.004)), gs_[0] + Vector((0, 0.004, 0))], [0.019, 0.017], "metal", MID, n=12)
+lg.tube(gs_, [0.0125 + 0.0016 * (i % 2) for i in range(len(gs_))], "rubber", (0.20, 0.21, 0.19), n=10)
+lg.tube([gs_[0] + Vector((0.004, -0.020, -0.004)), gs_[0] + Vector((0, 0.004, 0))], [0.019, 0.017], "metal", MID, n=12)
 # kneeboard with the check list, strapped to the right thigh
 top_ = max(v[2] for v in PL["leg_v"].tolist() if abs(v[0] - L.EYE[0] - 0.285) < 0.06)
 Kb = Matrix.Translation(Vector((L.EYE[0] + 0.285, L.EYE[1] - 0.152, top_ + 0.001))) @ Matrix.Rotation(math.radians(-8), 4, "Z") @ Matrix.Rotation(math.radians(3), 4, "Y") @ Matrix.Rotation(math.radians(-90), 4, "Z")
 
 
 def board():
-    k.rbox((0, 0, 0), (0.122, 0.172, 0.006), 0.0028, "plastic", (0.09, 0.09, 0.085))
-    k.sheet("card", 0.0, 0.0, 0.112, 0.158, 0, 1, 1)
-    k.rbox((0, 0.076, 0.007), (0.070, 0.016, 0.006), 0.002, "metal", MID)
+    lg.rbox((0, 0, 0), (0.122, 0.172, 0.006), 0.0028, "plastic", (0.09, 0.09, 0.085))
+    lg.sheet("card", 0.0, 0.0, 0.112, 0.158, 0, 1, 1)
+    lg.rbox((0, 0.076, 0.007), (0.070, 0.016, 0.006), 0.002, "metal", MID)
 
 
-n_ = len(k.bm.verts)
+n_ = len(lg.bm.verts)
 board()
-k.bm.verts.ensure_lookup_table()
-for v in k.bm.verts[n_:]:
+lg.bm.verts.ensure_lookup_table()
+for v in lg.bm.verts[n_:]:
     if v.co.z == 0 and 0 <= v.co.x <= 0.1121 and 0 <= v.co.y <= 0.1581 and len(v.link_faces) == 1:
         v.co = Vector((v.co.x - 0.056, v.co.y - 0.083, 0.0036))
     v.co = Kb @ v.co
+k_, k = k, lg                                          # strap() sews on whatever `k` is
 for y_ in (0.055, -0.055):
     strap([Kb @ Vector((x_, y_, z_)) for x_, z_ in ((-0.098, -0.075), (-0.090, -0.035), (-0.060, -0.004), (0.060, -0.004), (0.084, -0.035), (0.092, -0.075))], 0.022, [Kb.to_3x3() @ Vector(q) for q in ((-1, 0, 0), (-1, 0, 0.3), (0, 0, 1), (0, 0, 1), (1, 0, 0.3), (1, 0, 0))], (0.14, 0.15, 0.12))
+k = k_
 
 # lit gear lamps, a little above the dark print
 lamp = Ck()
@@ -1041,6 +1070,9 @@ bmesh.ops.delete(k.bm, geom=gl_, context="FACES")
 finish(k, "Interior")
 finish(st, "Stick", SB, floor=0.45)
 finish(th, "Throttle", TB, floor=0.45)
+finish(lg, "Legs", floor=0.45)
+finish(hs, "HandStick", SB, floor=0.45)
+finish(ht, "HandThrottle", TB, floor=0.45)
 finish(lamp, "GearLamps", ao=False)
 finish(g_, "HudGlass", ao=False)
 finish(cg, "CanopyIn", ao=False)
@@ -1051,7 +1083,7 @@ bpy.ops.wm.save_as_mainfile(filepath=os.path.join(OUT, "cockpit.blend"))
 
 # ------------------------------------------------------------------ previews ---
 VIEWS = {"eye": (0, 0, 80), "down": (0, -28, 80), "left": (-55, -30, 80), "right": (55, -30, 80), "low": (0, -52, 70), "stick": (0, -46, 32), "thr": (-52, -50, 36), "panel": (0, -36, 50), "back": (150, -10, 90), "up": (0, 25, 90)}
-CLOSE = {"h1": ((-0.32, 0.22, 0.50), (0, 0, 0.26)), "h2": ((0.10, 0.36, 0.42), (0, 0, 0.25)), "h3": ((-0.30, -0.28, 0.45), (0, 0, 0.25)), "h4": ((0.38, 0.05, 0.36), (0, 0, 0.25))}      # the right hand from around: place and target from the foot of the stick
+CLOSE = {"h1": ((-0.32, 0.22, 0.50), (0, 0, 0.26)), "h2": ((0.10, 0.36, 0.42), (0, 0, 0.25)), "h3": ((-0.30, -0.28, 0.45), (0, 0, 0.25)), "h4": ((0.38, 0.05, 0.36), (0, 0, 0.25)), "t1": ((-0.35, 0.10, 0.62), (0.0, 0.39, 0.30))}      # the right hand from around: place and target from the foot of the stick
 if SHOTS:
     sc = bpy.context.scene
     ids = [e.identifier for e in bpy.types.RenderSettings.bl_rna.properties["engine"].enum_items]
@@ -1073,6 +1105,8 @@ if SHOTS:
     cam.data.clip_start = 0.02
     cam.location = L.EYE
     sc.render.resolution_x, sc.render.resolution_y = 1600, 900
+    for o in bpy.data.objects:
+        o.hide_render = o.name in ("Legs", "HandStick", "HandThrottle") and "--hands" not in args
     for v in SHOTS:
         yaw, pitch, fov = VIEWS.get(v, (0, 0, 40))
         cam.data.angle = math.radians(fov)

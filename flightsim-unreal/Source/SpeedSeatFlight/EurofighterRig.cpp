@@ -23,7 +23,7 @@ const FVector UEurofighterRig::HudUp(-0.52992f, 0.f, 0.84805f);
 namespace
 {
 	enum EPart { Airframe, Glow, Flame, FlaperonL, FlaperonR, CanardL, CanardR, RudderFin, Airbrake, Pilot, Interior, Stick, ThrottleGrip, GearL, GearR, GearN, NavLights,
-		DoorML, DoorMR, DoorNL, DoorNR, GearLamps, HudGlass, CanopyIn, Canopy, LegDoorL, LegDoorR, WheelL, WheelR, WheelN, Haze, NumParts };
+		DoorML, DoorMR, DoorNL, DoorNR, GearLamps, HudGlass, CanopyIn, Canopy, LegDoorL, LegDoorR, WheelL, WheelR, WheelN, Haze, Legs, HandStick, HandThrottle, NumParts };
 	// hinge positions and axes from Tools/out/eurofighter/parts.json and cockpit_parts.json (cm, UE axes)
 	struct FPartDef { const TCHAR* Name; FVector Loc, Axis; };
 	const FPartDef Defs[NumParts] = {
@@ -58,6 +58,9 @@ namespace
 		{ TEXT("WheelR"), FVector(-28.26, 150.0, -58.09), FVector(1, 0, 0) },
 		{ TEXT("WheelN"), FVector(354.82, 0, -102.05), FVector(0, -1, 0) },
 		{ TEXT("Haze"), FVector(-558.92, 0, -24.33), FVector(1, 0, 0) },
+		{ TEXT("Legs"), FVector(0, 0, 0), FVector(1, 0, 0) },
+		{ TEXT("HandStick"), FVector(515.0, 0, 28.76), FVector(0, -1, 0) },
+		{ TEXT("HandThrottle"), FVector(496.0, -39.2, 47.76), FVector(0, -1, 0) },
 	};
 
 	/** Folder below /Game/Flight with the parts; -efdir=... shows a trial version from a folder of its own (build_level.py, SSF_EF_DIR). */
@@ -66,6 +69,13 @@ namespace
 		FString Dir = TEXT("Eurofighter");
 		FParse::Value(FCommandLine::Get(), TEXT("efdir="), Dir);
 		return Dir;
+	}
+
+	/** -mithaenden: the pilot sees his own legs and gloved hands. Without it their meshes are not even loaded. */
+	bool WithHands()
+	{
+		static const bool bHands = FParse::Param(FCommandLine::Get(), TEXT("mithaenden"));
+		return bHands;
 	}
 
 	/** Direction in which the piston with the wheel hangs out of each leg (parts.json, slide), and how far while nothing rests on it. */
@@ -110,6 +120,7 @@ UEurofighterRig::UEurofighterRig()
 	PrimaryComponentTick.bCanEverTick = false;
 	for (const FPartDef& D : Defs)
 	{
+		if (&D >= &Defs[Legs] && !WithHands()) { Meshes.Add(nullptr); continue; }
 		const FString Path = FString::Printf(TEXT("/Game/Flight/%s/SM_Eurofighter_%s.SM_Eurofighter_%s"), *PartsDir(), D.Name, D.Name);
 		Meshes.Add(LoadObject<UStaticMesh>(nullptr, *Path, nullptr, LOAD_NoWarn | LOAD_Quiet));
 	}
@@ -259,6 +270,9 @@ void UEurofighterRig::Animate(float Dt, const FJetModel& M, bool bCockpitView, f
 	Parts[ThrottleGrip]->SetRelativeLocation(Defs[ThrottleGrip].Loc + FVector(FMath::Lerp(-7.5f, 10.5f, M.Controls.Throttle), 0.f, 0.f));
 
 	Parts[Pilot]->SetVisibility(!bCockpitView);
+	for (int32 i : { int32(Legs), int32(HandStick), int32(HandThrottle) }) Parts[i]->SetVisibility(bCockpitView && WithHands());
+	Parts[HandStick]->SetRelativeRotation(Parts[Stick]->GetRelativeRotation());
+	Parts[HandThrottle]->SetRelativeLocationAndRotation(Parts[ThrottleGrip]->GetRelativeLocation(), Parts[ThrottleGrip]->GetRelativeRotation());
 	Parts[CanopyIn]->SetVisibility(bCockpitView);
 	Parts[Canopy]->SetVisibility(!bCockpitView);      // glass and outer frame: the frame of the cockpit stands in the same place
 	Parts[GearLamps]->SetVisibility(bCockpitView && M.GearActual > 0.99f);
