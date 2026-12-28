@@ -2272,7 +2272,7 @@ def runway_material(path, asphalt_d, asphalt_n, markings):
 # ------------------------------------------------------------------ world ---
 
 for _n in ("simple_material", "glass_material", "prop_disc_material", "landscape_material", "water_material", "window_material",
-           "stars_material", "emissive_material", "glow_material", "lamp_glow_material", "lamp_pool_material", "mist_material", "waterfall_material", "pool_material", "fresh_material", "boulder_material", "scan_rock_material", "wake_material", "tinted_material", "runway_material", "cloud_material", "cloud_shadow_material", "low_cloud_material", "cloud_bake_material", "high_cloud_material", "dusk_band_material"):
+           "stars_material", "emissive_material", "glow_material", "lamp_glow_material", "lamp_pool_material", "mist_material", "waterfall_material", "pool_material", "fresh_material", "boulder_material", "scan_rock_material", "wake_material", "tinted_material", "runway_material", "cloud_material", "cloud_shadow_material", "low_cloud_material", "cloud_bake_material", "high_cloud_material"):
     globals()[_n] = cached_material(globals()[_n])
 
 
