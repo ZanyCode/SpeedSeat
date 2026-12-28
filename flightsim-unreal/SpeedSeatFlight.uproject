@@ -33,6 +33,7 @@
 		{ "Name": "ModelingToolsEditorMode", "Enabled": false },
 		{ "Name": "UdpMessaging", "Enabled": false },
 		{ "Name": "TcpMessaging", "Enabled": false },
-		{ "Name": "MetaHumanSDK", "Enabled": false }
+		{ "Name": "MetaHumanSDK", "Enabled": false },
+		{ "Name": "NNEDenoiser", "Enabled": false }
 	]
 }

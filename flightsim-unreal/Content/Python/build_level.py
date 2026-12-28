@@ -2697,7 +2697,8 @@ CARD_DIR = os.path.join(TOOLS_OUT, "veg")
 VEG_HOME = "/Game/Flight/Vegetation/Plants"      # the plants; C++ knows them by "/Flight/Vegetation/" and the name of the mesh
 # undergrowth from Megascans: folder in Content/Fab/Megascans, variants, distances in m for its own LODs
 SCAN_PLANTS = {"Taro": ("Plants/Taro_sjli7", "sjli7", "ABCDEF", (6, 14, 45)), "LadyFern": ("Plants/Lady_Fern_wdvlditia", "wdvlditia", "AEFG", (7, 35)),
-               "Xanadu": ("Plants/Xanadu_siroZ", "siroZ", "ABDE", (6, 35)), "YoungPalm": ("Plants/Alexandra_Palm_ukgkcilia", "ukgkcilia", "ABCD", (4, 12, 50))}
+               "Xanadu": ("Plants/Xanadu_siroZ", "siroZ", "ABDE", (6, 35)), "LeatherFern": ("Plants/Leather_Fern_tkytbjdia", "tkytbjdia", "ABCD", (5, 12, 35)),
+               "YoungPalm": ("Plants/Alexandra_Palm_ukgkcilia", "ukgkcilia", "ABCD", (4, 12, 50))}
 
 
 def mask(m, src, chans, x=0, y=0):
@@ -2761,9 +2762,11 @@ def foliage_hues(m, rnd, tint=(1.0, 1.0, 1.0), thin=False):
     """tint per plant: four families (blue-green and dark, full green, yellow-green, olive), each lighter or darker by a share of its own; between
     only two ends a forest was one green"""
     k = (0.80, 0.88, 1.05) if thin else (1.0, 1.0, 1.0)
-    return hlsl(m, f"""const float3 T[4] = {{ float3(0.56, 0.72, 0.84), float3(0.86, 0.98, 0.76), float3(1.40, 1.18, 0.74) * float3{k}, float3(1.16, 0.90, 0.66) * float3{k} }};
+    # Niedrig has neither the shade of the crowns on each other nor their shine: the same four stood beside each other like painted toys
+    calm = qswitch(m, const(m, 0.0, -900, 420), const(m, 0.62, -900, 460), -750, 440)
+    return hlsl(m, f"""const float3 T[4] = {{ float3(0.60, 0.76, 0.82), float3(0.86, 0.98, 0.76), float3(1.34, 1.16, 0.74) * float3{k}, float3(1.12, 0.92, 0.67) * float3{k} }};
 float a = frac(R * 0.9999 * 4.0), b = frac(R * 57.31);
-return T[min(int(R * 4.0), 3)] * lerp(0.82, 1.16, frac(a * 3.7 + b * 0.3)) * float3{tuple(float(t) for t in tint)};""", {"R": rnd}, x=-600, y=400)
+return lerp(T[min(int(R * 4.0), 3)], float3(0.80, 0.86, 0.66), Calm) * lerp(0.82, 1.16, frac(a * 3.7 + b * 0.3)) * float3{tuple(float(t) for t in tint)};""", {"R": rnd, "Calm": calm}, x=-600, y=400)
 
 
 def card_material(path, texture, normal, tint=(1.0, 1.0, 1.0), clip=0.33, glow=(0.85, 1.05, 0.28), desat=0.06, baked=True, orm=None, thin=False):
@@ -2777,10 +2780,10 @@ def card_material(path, texture, normal, tint=(1.0, 1.0, 1.0), clip=0.33, glow=(
     m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_TWO_SIDED_FOLIAGE)
     mul = unreal.MaterialExpressionMultiply
     if thin:      # single leaves in full sun turned lime yellow
-        glow = tuple(g * k for g, k in zip(glow, (0.78, 1.00, 1.05)))
+        glow = tuple(g * k for g, k in zip(glow, (0.62, 0.98, 1.05)))      # with more red the spots of sun in the crowns were yellow
     leaf = sample(m, texture, None, -900, 0)
     rnd = expr(m, unreal.MaterialExpressionPerInstanceRandom, -900, 380)
-    var = foliage_hues(m, rnd, tint, thin)
+    var = foliage_hues(m, rnd, tint, thin or not baked)
     col = op(m, mul, leaf, var, -450, 100, "RGB", "")
     ds = expr(m, unreal.MaterialExpressionDesaturation, -350, 150)
     MEL.connect_material_expressions(col, "", ds, "")
@@ -2790,7 +2793,21 @@ def card_material(path, texture, normal, tint=(1.0, 1.0, 1.0), clip=0.33, glow=(
         light = vcolor(m, "r")
         col = op(m, mul, col, lerp(m, const(m, (0.82, 0.86, 0.9), -500, 700), const(m, (1.1, 1.07, 0.98), -500, 760), vcolor(m, "g", -1300, 420), -350, 720), -250, 150)
         shade = lerp(m, const(m, 0.50 if thin else 0.68, -500, 820), const(m, 1.0, -500, 880), light, -350, 840)
+        if thin:        # Niedrig: the dark between and under the crowns is painted, nothing else makes it there
+            shade = qswitch(m, shade, hlsl(m, "return lerp(0.26, 1.06, smoothstep(0.25, 0.95, L));", {"L": light}, "FLOAT1", x=-350, y=900), -280, 840)
+        near = None
+        if thin:        # in front of the eye the leaves hold each other's light: without it the shade in a crown was black, without veins or edge
+            near = hlsl(m, "return 1.0 - smoothstep(1000.0, 3500.0, D);", {"D": expr(m, unreal.MaterialExpressionPixelDepth, -1300, 1300)}, "FLOAT1", x=-1100, y=1300)
+            shade = qswitch(m, hlsl(m, "return lerp(S, max(S, 0.86), N);", {"S": shade, "N": near}, "FLOAT1", x=-300, y=960), shade, -240, 900)
         col = op(m, mul, col, shade, -200, 150)
+        out(m, qswitch(m, hlsl(m, "return lerp(L, 0.5 + 0.5 * L, N);", {"L": light, "N": near}, "FLOAT1", x=-300, y=1040), light, -240, 1040) if thin else light, unreal.MaterialProperty.MP_AMBIENT_OCCLUSION)
+    else:       # scanned plants bring no light of their own: dark and dense at the foot, light at the tips
+        lp = expr(m, unreal.MaterialExpressionTransformPosition, -1300, 700)
+        lp.set_editor_property("transform_source_type", unreal.MaterialPositionTransformSource.TRANSFORMPOSSOURCE_WORLD)
+        lp.set_editor_property("transform_type", unreal.MaterialPositionTransformSource.TRANSFORMPOSSOURCE_INSTANCE)
+        MEL.connect_material_expressions(expr(m, unreal.MaterialExpressionWorldPosition, -1500, 700), "", lp, "")
+        light = hlsl(m, "float r = length(P.xy); return lerp(0.30, 1.0, saturate(P.z / 38.0 * 0.6 + r / 60.0 * 0.6));", {"P": lp}, "FLOAT1", x=-1100, y=700)
+        col = op(m, mul, col, light, -200, 150)
         out(m, light, unreal.MaterialProperty.MP_AMBIENT_OCCLUSION)
     out(m, col, unreal.MaterialProperty.MP_BASE_COLOR)
     fade = expr(m, unreal.MaterialExpressionPerInstanceFadeAmount, -450, 520)
@@ -2813,14 +2830,22 @@ def card_material(path, texture, normal, tint=(1.0, 1.0, 1.0), clip=0.33, glow=(
             MEL.connect_material_expressions(op(m, unreal.MaterialExpressionCrossProduct, dx, dy, -1200, 1000), "", face, "")
             side = op(m, unreal.MaterialExpressionDotProduct, face, expr(m, unreal.MaterialExpressionCameraVectorWS, -1050, 1080), -900, 1000)
             side = op(m, mul, side, side, -750, 1000)
-            seen = op(m, mul, seen, expr_sat(m, op(m, mul, side, const(m, 6.5, -750, 1080), -600, 1000), -450, 1000), -200, 560)
+            # later from near: it took away one half of a bent sprig, cut off straight along its stem
+            seen = hlsl(m, "return A * saturate(S * lerp(14.0, 6.5, smoothstep(500.0, 1100.0, D)));",
+                        {"A": seen, "S": side, "D": expr(m, unreal.MaterialExpressionPixelDepth, -450, 1080)}, "FLOAT1", x=-200, y=560)
         out(m, seen, unreal.MaterialProperty.MP_OPACITY_MASK)
     out(m, sub, unreal.MaterialProperty.MP_SUBSURFACE_COLOR)
-    out(m, const(m, 0.66, -300, 400), unreal.MaterialProperty.MP_ROUGHNESS)
+    fine = baked and thin
+    out(m, qswitch(m, hlsl(m, "return lerp(0.66, 0.46, N);", {"N": near}, "FLOAT1", x=-450, y=400), const(m, 0.66, -450, 440), -300, 400) if fine else const(m, 0.66 if baked else 0.52, -300, 400), unreal.MaterialProperty.MP_ROUGHNESS)
     # almost no gloss: against the sun and at a grazing angle it covered whole twigs with chalky white (below 0.25 the edge reflection goes too)
-    out(m, op(m, mul, light, const(m, 0.05, -450, 460), -300, 460) if baked else const(m, 0.07, -300, 460), unreal.MaterialProperty.MP_SPECULAR)
+    dull = op(m, mul, light, const(m, 0.05 if baked else 0.20, -450, 460), -300, 460)
+    out(m, qswitch(m, hlsl(m, "return lerp(0.05 * L, 0.20 * (0.45 + 0.55 * L), N);", {"L": light, "N": near}, "FLOAT1", x=-300, y=480), dull, -200, 460) if fine else dull, unreal.MaterialProperty.MP_SPECULAR)
     if normal:
-        out(m, both_sides(m, sample(m, normal, None, -900, 640, normal=True)), unreal.MaterialProperty.MP_NORMAL)
+        nm = both_sides(m, sample(m, normal, None, -900, 640, normal=True))
+        if fine or not baked:       # veins and ribs, stronger than scanned
+            deep = hlsl(m, "return float3(V.xy * (1.0 + 1.1 * N), V.z);", {"V": nm, "N": near if fine else const(m, 0.7, -450, 700)}, x=-200, y=640)
+            nm = qswitch(m, deep, nm, -100, 640)
+        out(m, nm, unreal.MaterialProperty.MP_NORMAL)
     wind_wpo(m, 1.0, flutter=vcolor(m, "b", -1300, 540) if baked else None)
     finish(m)
     return m
@@ -2842,6 +2867,7 @@ def tree_card_material(path, texture, normal, glow=(0.85, 1.05, 0.28)):
     rnd = expr(m, unreal.MaterialExpressionPerInstanceRandom, -900, 380)
     var = foliage_hues(m, rnd)
     col = op(m, mul, pic, var, -450, 100, "RGB", "")
+    col = op(m, mul, col, qswitch(m, const(m, 1.0, -450, 200), hlsl(m, "return lerp(0.30, 1.05, smoothstep(0.30, 0.95, L.a)) * (P.r > P.g && P.r < P.g * 2.2 ? 0.45 : 1.0);", {"L": (nl, "RGBA"), "P": (pic, "RGB")}, "FLOAT1", x=-600, y=240), -400, 220), -350, 100)
     out(m, col, unreal.MaterialProperty.MP_BASE_COLOR)
     out(m, op(m, mul, col, const(m, tuple(glow), -450, 300), -300, 300), unreal.MaterialProperty.MP_SUBSURFACE_COLOR)
     card = expr(m, unreal.MaterialExpressionVertexNormalWS, -900, 900)
@@ -2957,13 +2983,21 @@ return float2(U.x + 0.03 * sin(v * 1.3 + r), v + 0.55 * sin(v * 0.83 + r) + 0.13
                   {"U": uv, "R": expr(m, unreal.MaterialExpressionPerInstanceRandom, -1200, 100)}, "FLOAT2", x=-900, y=0)
     big = expr(m, unreal.MaterialExpressionTextureCoordinate, -900, 300)
     big.set_editor_property("u_tiling", 1.0)
-    big.set_editor_property("v_tiling", tile_v * (0.45 if moss else 0.21))
-    s_ = sample(m, texture, uv, -600, 0)
+    big.set_editor_property("v_tiling", tile_v * (0.83 if moss else 0.21))
+    if moss:        # the same knots stood above each other every metre: the picture is pulled and pushed along the trunk, and a second reading shows in patches
+        r_ = expr(m, unreal.MaterialExpressionPerInstanceRandom, -1200, 100)
+        uv = hlsl(m, "float r = R * 40.0; return U + float2(0.07 * sin(U.y * 0.9 + r), 0.34 * sin(U.y * 1.1 + r) + 0.10 * sin(U.y * 2.7 + U.x * 6.2832 + r));",
+                  {"U": uv, "R": r_}, "FLOAT2", x=-900, y=0)
+        uv2 = hlsl(m, "return float2(-U.x + 0.37, U.y * 0.71 + 0.53);", {"U": uv}, "FLOAT2", x=-900, y=60)
+        s_ = hlsl(m, "return lerp(A, B, smoothstep(-0.25, 0.25, sin(U.y * 1.7 + R * 31.0 + sin(U.x * 6.2832)) + 0.6 * sin(U.y * 0.63 + U.x * 12.566)));",
+                  {"A": sample(m, texture, uv, -700, 0), "B": sample(m, texture, uv2, -700, 60), "U": uv, "R": r_}, x=-600, y=0)
+    else:
+        s_ = sample(m, texture, uv, -600, 0)
     patch = expr_desat(m, sample(m, texture, big, -700, 300), -500, 300)
     patch = mask(m, patch, "r", -400, 300)
     rnd = expr(m, unreal.MaterialExpressionPerInstanceRandom, -900, 480)
     var = lerp(m, const(m, 0.75, -750, 480), const(m, 1.2, -750, 540), rnd, -600, 480)
-    c = op(m, mul, s_, const(m, tuple(tint), -600, 120), -450, 0, "RGB", "")
+    c = op(m, mul, s_, const(m, tuple(tint), -600, 120), -450, 0, "" if moss else "RGB", "")
     c = op(m, mul, c, op(m, unreal.MaterialExpressionAdd, op(m, mul, patch, const(m, 2.2, -400, 360), -300, 300), const(m, 0.55, -400, 420), -200, 300), -200, 0)
     if moss:        # furrows that still show from 10 to 30 m, where the small picture alone turned into smooth streaks
         c = op(m, mul, c, op(m, unreal.MaterialExpressionAdd, op(m, mul, expr_desat(m, s_, -450, 260), const(m, 5.5, -400, 460), -300, 400), const(m, 0.40, -400, 520), -200, 400), -170, 0)
@@ -2999,6 +3033,7 @@ return grey * lerp(0.62, 1.0, smoothstep(0.9, 2.4, along)) * (1.0 + 0.16 * sin(v
 if (soil <= 0.0) return C;
 float3 p = LWCToFloat(P), g = lerp(G, dot(G, float3(0.30, 0.59, 0.11)).xxx, 0.25);
 float n = 0.5 + 0.25 * sin(p.x * 0.23 + 2.0 * sin(p.y * 0.11)) + 0.25 * sin(p.y * 0.31 + 2.0 * sin(p.z * 0.29 + p.x * 0.07));
+g *= lerp(1.0, 0.76, smoothstep(0.22, 0.42, dot(g, float3(0.30, 0.59, 0.11))));      // white sand lay round the foot like a plate
 return lerp(C, g * lerp(0.62, 0.95, smoothstep(0.5, 1.0, soil)), smoothstep(0.32, 0.62, soil + (n - 0.5) * 0.18));""",
                  {"C": c, "V": expr(m, unreal.MaterialExpressionVertexColor, -900, -400), "P": wp, "G": sample(m, cmap, muv, -900, -300)}, x=0, y=-100)
     if palm:
@@ -3011,7 +3046,8 @@ return lerp(C, g * lerp(0.62, 0.95, smoothstep(0.5, 1.0, soil)), smoothstep(0.32
         n = op(m, mul, sample(m, normal, uv, -600, 300, normal=True), const(m, (1.0, -1.0, 1.0), -450, 380), -300, 300, "RGB", "")
         out(m, n, unreal.MaterialProperty.MP_NORMAL)
     out(m, const(m, 0.85, -300, 200), unreal.MaterialProperty.MP_ROUGHNESS)
-    out(m, const(m, 0.2, -300, 260), unreal.MaterialProperty.MP_SPECULAR)
+    # more gloss drew a pale grey rim along both edges of a branch in the shade
+    out(m, op(m, mul, light, const(m, 0.04, -450, 260), -300, 260), unreal.MaterialProperty.MP_SPECULAR)
     wind_wpo(m, 1.0, flutter=const(m, 0.0, -1300, 660))          # sways exactly like the leaves, or the twigs would come off
     finish(m)
     return m
@@ -3106,8 +3142,9 @@ def import_scan_plants(mats, folder):
             if v.get_editor_property("max_texture_size") != 1024:
                 v.set_editor_property("max_texture_size", 1024)
                 EAL.save_loaded_asset(v)
-        near = card_material(f"{mats}/M_Scan{name}", t["B"], t["N"], (0.72, 0.80, 0.86), 0.4, (0.62, 0.86, 0.3), 0.12, False, t["ORT"])
-        far = card_material(f"{mats}/M_Scan{name}Far", t["Billboard_B-O"], None, (0.72, 0.80, 0.86), 0.33, (0.62, 0.86, 0.3), 0.12, False)
+        look = ((0.68, 0.80, 0.86), 0.4, (0.40, 0.62, 0.2), 0.12)
+        near = card_material(f"{mats}/M_Scan{name}", t["B"], t["N"], *look, False, t["ORT"])
+        far = card_material(f"{mats}/M_Scan{name}Far", t["Billboard_B-O"], None, look[0], 0.33, *look[2:], False)
         for i, v in enumerate(variants):
             dst = f"{folder}/SM_{name}_{'ABCDEFGH'[i]}"
             mesh = unreal.load_asset(dst) if EAL.does_asset_exist(dst) else EAL.duplicate_asset(f"{base}/StaticMeshes/SM_{sid}_Var{v}", dst)
@@ -3136,8 +3173,8 @@ def import_vegetation(mats, grass_map=None, only=None):
         mat["M_Card" + name] = card_material(f"{mats}/M_Card{name}", d, n, tint, desat={"Bract": 0.45, "BractS": 0.36}.get(name, 0.06), thin=name not in ("Palm", "Fern", "Grass"))
         if name in ("Small", "SmallS", "Feather", "FeatherS"):      # thorn scrub of the savanna: dusty olive
             mat["M_Dry" + name] = card_material(f"{mats}/M_Dry{name}", d, n, (0.98, 0.80, 0.66), glow=(0.75, 0.75, 0.34), desat=0.42, thin=True)
-        if name in ("Fig", "Heart"):
-            mat["M_Litter" + name] = card_material(f"{mats}/M_Litter{name}", d, n, (1.05, 0.62, 0.56), 0.33, (0.1, 0.1, 0.05), 0.55)
+        if name in ("FigS", "HeartS"):
+            mat["M_Litter" + name] = card_material(f"{mats}/M_Litter{name}", d, n, (1.10, 0.56, 0.40), 0.33, (0.1, 0.1, 0.05), 0.35)
     tc = card_texture(os.path.join(CARD_DIR, "T_TreeCards.png"), size=1024)
     tn = tex(os.path.join(CARD_DIR, "T_TreeCards_N.png"), "/Game/Flight/Textures/Vegetation", srgb=False)
     if tn.get_editor_property("max_texture_size") != 1024 or tn.compression_settings != unreal.TextureCompressionSettings.TC_BC7:
@@ -3159,6 +3196,7 @@ def import_vegetation(mats, grass_map=None, only=None):
     mat["M_PalmTrunk"] = bark_material(f"{mats}/M_PalmTrunk", pd_, 2.4, pn, (1.60, 1.70, 1.80), 1.0, palm=True, ground=grass_map, crack=bd)       # weathered grey; darker it was black against the sky on Niedrig
     fd, fn = ph_bark("fever_tree_bark")
     mat["M_BananaStem"] = bark_material(f"{mats}/M_BananaStem", fd, 0.35, fn, (0.95, 1.05, 0.7), 1.0)
+    mat["M_Twig"] = bark_material(f"{mats}/M_Twig", fd, 1.6, fn, (0.80, 0.72, 0.56), 1.0)      # stems of young trees
     mat["M_Agave"] = color_plant_material(f"{mats}/M_Agave", (0.13, 0.18, 0.10), 0.75, 0.12)
     mat["M_Cactus"] = color_plant_material(f"{mats}/M_Cactus", (0.16, 0.30, 0.12))
     mat["M_Coconut"] = coconut_material(f"{mats}/M_Coconut")
@@ -3254,13 +3292,14 @@ GROUND_COVER = {
                ("SM_Fern", 1, 1500, 4000, 0.3, 0.6), ("SM_GC_Pebbles", 3, 600, 2000, 0.6, 1.3)],
     # the undergrowth: leaf litter, fallen twigs, ferns, taro, philodendron, seedlings and young palms (scans, SCAN_PLANTS)
     # Between the groups only low things: litter, twigs, creepers, single seedlings ...
-    "forest": [("SM_GC_Leaves", 20, 1000, 3000, 0.7, 1.7), ("SM_GC_Twigs", 12, 800, 2500, 0.7, 1.5),
+    "forest": [("SM_GC_Leaves", 30, 1000, 3000, 0.6, 1.9), ("SM_GC_Twigs", 12, 800, 2500, 0.7, 1.5),
                ("SM_GC_Creeper", 16, 1500, 4000, 0.6, 1.7), ("SM_GC_Rosette", 10, 800, 2500, 0.8, 1.8),
-               ("SM_LadyFern_D", 1, 2000, 5000, 0.35, 0.6), ("SM_Sapling_B", 1, 5800, 6000, 0.12, 0.4),   # no fading: the stem would stay without leaves
-               ("SM_GC_Stones", 2, 1000, 3000, 0.6, 1.3)],
-    # ... and in the groups (FOREST_CLUMPS, a third of the floor) every kind and age together, on dark litter
+               ("SM_LadyFern_D", 5, 2000, 5000, 0.35, 0.8), ("SM_Fern", 5, 1500, 4500, 0.35, 0.8),
+               ("SM_Sapling_B", 4, 5800, 6000, 0.12, 0.5)],   # no fading: the stem would stay without leaves
+    # ... and in the groups (FOREST_CLUMPS, two thirds of the floor) every kind and age together, on dark litter
     "clump": [("SM_GC_Leaves", 34, 1500, 3500, 1.0, 1.9), ("SM_GC_Brush", 5, 3000, 5000, 0.7, 1.3), ("SM_GC_Creeper", 12, 1500, 4000, 0.8, 1.6),
-              ("SM_Fern", 26, 1500, 4500, 0.35, 1.15), ("SM_LadyFern_A", 8, 2500, 6000, 0.35, 1.0), ("SM_LadyFern_D", 20, 2000, 5000, 0.35, 1.15),
+              ("SM_Fern", 30, 1500, 4500, 0.4, 1.25), ("SM_LadyFern_A", 4, 2500, 6000, 0.4, 0.9), ("SM_LadyFern_D", 9, 2000, 5000, 0.4, 1.0),
+              ("SM_LeatherFern_A", 6, 2500, 6000, 0.5, 1.2), ("SM_LeatherFern_B", 6, 2500, 6000, 0.5, 1.2), ("SM_LeatherFern_C", 9, 2000, 5000, 0.5, 1.2),
               ("SM_Taro_A", 7, 2500, 7000, 0.3, 1.1), ("SM_Taro_C", 6, 2500, 7000, 0.3, 1.1), ("SM_Xanadu_A", 7, 2500, 6000, 0.6, 1.7),
               ("SM_Sapling_B", 12, 5800, 6000, 0.12, 0.9), ("SM_Sapling_A", 3, 7800, 8000, 0.35, 1.0), ("SM_YoungPalm_D", 3, 3000, 8000, 0.35, 1.1)],
     "savanna": [("SM_GC_DriftDry", 12, 11000, 15500, 0.5, 1.6), ("SM_GC_TuftTall", 26, 3500, 9000, 0.8, 1.6), ("SM_GC_TuftDry", 24, 2500, 6000, 1.0, 2.2), ("SM_GC_SwardLong", 7, 2500, 7000, 0.9, 1.4),
@@ -3352,7 +3391,7 @@ def add_ground_cover(m_land, plants):
         w = GC_W[nm]
         if nm in ("forest", "clump"):       # no seedlings on the steps of the observatory, in the yard of the light house and through the boat there
             w = hlsl(m_land, """float2 p = LWCToFloat(P).xy * 0.01;
-""" + (FOREST_CLUMPS + "W *= smoothstep(0.02, 0.30, 0.62 * a + 0.38 * b);\n" if nm == "clump" else "") + """return W * step(26.0, length(p - float2(2100.0, -1900.0))) * step(48.0, length(p - float2(2600.0, 3350.0)));""",
+""" + (FOREST_CLUMPS + "W *= smoothstep(-0.30, 0.0, 0.62 * a + 0.38 * b);\n" if nm == "clump" else "") + """return W * step(26.0, length(p - float2(2100.0, -1900.0))) * step(48.0, length(p - float2(2600.0, 3350.0)));""",
                      {"W": w, "P": expr(m_land, unreal.MaterialExpressionWorldPosition, -3400, 2500)}, "FLOAT1", x=-3200, y=2400)
         MEL.connect_material_expressions(w, "", go, nm)
     GC_W.clear()
@@ -4560,7 +4599,8 @@ def stage_ocean(G):
     sea_grid(m_water)
     sea_breakers(G["m_breaker"])
     # Deep sea floor beyond the landscape, so single-layer water has something dark underneath.
-    floor = spawn(unreal.StaticMeshActor, (0, 0, -6000), label="SeaFloor")
+    # 4 m below the deepest landscape (-60 m): at the same height the two flickered through each other as black patches in the sea.
+    floor = spawn(unreal.StaticMeshActor, (0, 0, -6400), label="SeaFloor")
     floor.static_mesh_component.set_static_mesh(unreal.load_asset("/Engine/BasicShapes/Plane"))
     floor.set_actor_scale3d(unreal.Vector(40000, 40000, 1))
     floor.static_mesh_component.set_material(0, simple_material(f"{mats}/M_SeaFloor", (0.12, 0.11, 0.09), 0.9))
@@ -4860,7 +4900,7 @@ def stage_scatter(G):
         layer("flame trees", P("SM_FlameTree"), 18, GRASS, smin=0.9, smax=1.3, clump=0.0, collide=True, cull=6000),
         layer("understory", P("SM_TreeFern_A", "SM_Sapling_A", "SM_Bush_A", "SM_Bush_C", "SM_Bush_B", "SM_Sapling_B"), 16000, RAIN, smin=0.4, smax=1.5, clump=0.95, group=9, cull=650, slope=45),
         # green clumps on the jungle floor: ferns and broad leaves in groups
-        layer("jungle floor", P("SM_LadyFern_A", "SM_Taro_A", "SM_LadyFern_D", "SM_Xanadu_A", "SM_Fern", "SM_Taro_C"), 30000, RAIN, smin=0.35, smax=1.15, clump=0.97, group=9, cull=220, shadow=False, slope=45, sink=6),
+        layer("jungle floor", P("SM_LeatherFern_A", "SM_Taro_A", "SM_LadyFern_D", "SM_Xanadu_A", "SM_Fern", "SM_LeatherFern_B"), 30000, RAIN, smin=0.35, smax=1.15, clump=0.97, group=9, cull=220, shadow=False, slope=45, sink=6),
         # closes the gaps between the crowns: undergrowth of 3 to 4 m, far away closed shells of leaves
         layer("thicket", P("SM_Thicket_A", "SM_Thicket_B"), 9000, RAIN, smin=0.7, smax=2.1, clump=0.1, noise=60, cull=2600, slope=50, sink=45, align=0.5, power=1.2, floor=0.62, dice=20, waves=0.2),
         # the edge of the forest towards bare soil: low growth in front of the trunks instead of trees that stop on a lawn
@@ -4868,7 +4908,7 @@ def stage_scatter(G):
         layer("forest bananas", P("SM_Banana_A", "SM_Banana_B"), 700, RAIN, smin=0.8, smax=1.2, clump=0.6, noise=40, cull=700, power=5.0),
         layer("palm litter", P("SM_PalmLitter"), 9000, BEACH, smin=0.8, smax=1.2, clump=0.65, noise=38, cull=130, shadow=False, align=1.0, sink=2, group=2),
         # upper edge of the beach: a belt of sea grape and low bushes in front of the palms, young palms of every age at their feet
-        layer("beach belt", P("SM_Bush_B", "SM_Thicket_B", "SM_Bush_A"), 4200, BEACH, hmin=2.4, hmax=9.0, smin=0.28, smax=0.72, clump=0.9, noise=26, cull=1400, sink=30, align=0.6, group=2),
+        layer("beach belt", P("SM_Bush_B", "SM_Thicket_B", "SM_Bush_A"), 3000, BEACH, hmin=2.8, hmax=9.0, smin=0.45, smax=0.85, clump=0.9, noise=26, cull=1400, sink=30, align=0.6, group=2),
         layer("fallen trees", P("SM_DeadLog"), 160, RAIN, smin=0.7, smax=1.3, cull=400, sink=10, align=0.8),
         layer("cloud forest", P("SM_TreeFern_A", "SM_TreeFern_B"), 2200, CLOUD, smin=0.9, smax=1.6, cull=3000, slope=45, collide=True),
         layer("cloud forest trees", P("SM_RainTree_B"), 900, CLOUD, smin=0.6, smax=0.9, cull=4000, slope=45, collide=True),
@@ -4883,7 +4923,7 @@ def stage_scatter(G):
         layer("savanna flowers", P("SM_Bougainvillea"), 35, DRY, smin=0.6, smax=1.1, clump=0.6, noise=90, cull=900, sink=35),
         layer("savanna stones", basalt, 1500, DRY, smin=0.25, smax=1.1, clump=0.75, noise=70, cull=400, shadow=False, align=0.6, tilt=30, sink=12),
         layer("savanna outcrops", outcrops, 60, DRY, smin=0.6, smax=1.5, clump=0.7, noise=160, cull=1500, align=1.0, sink=14),
-        layer("meadow bushes", P("SM_Bush_A", "SM_Bush_B", "SM_Bush_C"), 2600, GRASS, smin=0.4, smax=1.5, clump=0.96, noise=55, cull=900, sink=35),
+        layer("meadow bushes", P("SM_Bush_A", "SM_Bush_B", "SM_Bush_C"), 9000, GRASS, smin=0.45, smax=1.5, clump=1.5, noise=60, cull=900, sink=35),      # thickets with open meadow between them, not single bushes everywhere
         layer("beach bushes", P("SM_Bush_B"), 800, BEACH, hmin=2.6, smin=0.4, smax=0.9, clump=0.6, noise=50, cull=700),
         # mangrove swamp (Henry: more mangrove-like): a dense belt of red mangroves on stilt roots in the shallow water,
         # young root tangles at the seaward edge and breathing roots in the mud between them
@@ -4892,7 +4932,8 @@ def stage_scatter(G):
         layer("pneumatophores", P("SM_Pneumatophores"), 24000, MANG, smin=0.7, smax=1.3, clump=0.4, noise=25, hmin=-0.4, hmax=1.2, water=True, cull=350, shadow=False, sink=0),
         # swamp deadwood (Henry: properly swampy): fallen, bleached trunks in the mud and dead trees still standing
         layer("swamp deadwood", P("SM_DeadLog", "SM_DeadLog", "SM_DeadSnag"), 500, MANG, smin=0.8, smax=1.3, clump=0.3, noise=40, hmin=-0.8, hmax=1.3, water=True, cull=2500, sink=15),
-        layer("grassland trees", P("SM_RainTree_B", "SM_Palm_A", "SM_Palm_B", "SM_Palm_C"), 110, GRASS, clump=0.0, collide=True),
+        layer("grassland trees", P("SM_Palm_A", "SM_Palm_B", "SM_Palm_C"), 80, GRASS, clump=0.0, collide=True),
+        layer("grassland shade trees", P("SM_RainTree_B"), 30, GRASS, smin=0.40, smax=0.65, clump=0.0, collide=True),
         layer("plantation banana", P("SM_Banana_A", "SM_Banana_B"), 1500, PLANT, clump=0.5, noise=70, cull=3000),
         layer("plantation cane", P("SM_Cane"), 5000, PLANT, clump=0.6, noise=50, cull=800, shadow=False),
         layer("lava stones", basalt, 26000, LAVA, smin=0.25, smax=1.2, clump=0.6, noise=35, cull=450, shadow=False, align=0.7, tilt=30, slope=42, sink=22),
