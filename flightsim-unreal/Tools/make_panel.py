@@ -42,7 +42,8 @@ SWITCHES = [("MASTER", 0.497, 2), ("PUMP", 0.454, 1), ("BCN", 0.431, 1), ("LAND"
 SWITCH_Z, CB_Z = 0.115, 0.012
 CBS = [("INST", 5), ("ALT FLD", 5), ("FLAP", 10), ("AVN 1", 5), ("AVN 2", 5), ("TURN", 5), ("LTS", 10), ("PITOT", 10), ("WARN", 5), ("FUEL", 5), ("NAV", 5), ("BCN", 5)]
 CB_Y = [0.500 - i * 0.034 - (0.060 if i > 5 else 0) for i in range(len(CBS))]      # gap: the left yoke's shaft stands in front of it
-KNOBS = [("THROTTLE", -0.020, 0.105), ("MIXTURE", -0.092, 0.105), ("CABIN HT", -0.215, 0.130), ("CABIN AIR", -0.215, 0.062)]
+KNOBS = [("THROTTLE", 0.004, 0.100), ("MIXTURE", -0.066, 0.100), ("CABIN HT", -0.1880, 0.100), ("CABIN AIR", -0.2310, 0.100)]
+FLAPS = (-0.1125, -0.1565, 0.066, 0.150)      # plate of the flap switch: left and right edge, bottom, top
 GLOVE = (-0.305, -0.505, 0.105, 0.280)
 CARD = (-0.330, -0.480, 0.118, 0.244)      # checklist on the door of the glove box: printed here, the mesh stands in front of the door
 
@@ -373,7 +374,7 @@ def prints():
     seam([(-0.1685, 0.60), (-0.1685, 0.170)])
     seam([(0.60, 0.1475), (0.240, 0.1475), (0.225, 0.140), (0.045, 0.140), (0.035, 0.166), (-0.60, 0.170)][3:6][::-1][:2])
     seam([(0.60, 0.047), (-0.1950, 0.047)])
-    seam([(-0.240, 0.60), (-0.240, -0.10)])
+    seam([(-0.240, 0.60), (-0.240, 0.170)])
     # annunciator strip above the six
     rect(0.281 + 0.085, 0.481, 0.281 - 0.085, 0.462, (12, 12, 12), 0.0015)
     for k, (s, c) in enumerate((("LOW FUEL", (255, 170, 20)), ("OIL PRESS", (255, 40, 25)), ("L VAC R", (255, 170, 20)), ("VOLTS", (255, 40, 25)))):
@@ -383,7 +384,7 @@ def prints():
     # rocker switches
     for s, y, n in SWITCHES:
         w = 0.019 * n
-        text(y - (n - 1) * 0.0095, SWITCH_Z + 0.0240, s, 0.0036)
+        text(y - (n - 1) * 0.0095, SWITCH_Z + 0.0205, s, 0.0036)
         if n == 1:
             text(y, SWITCH_Z - 0.0260, "OFF", 0.0028, (190, 190, 185))
         elif s == "MASTER":
@@ -398,23 +399,20 @@ def prints():
     for a, s in ((-70, "OFF"), (-35, "R"), (0, "L"), (35, "BOTH"), (70, "START")):
         r = 0.0195
         text(0.4400 - math.sin(math.radians(a)) * r * 1.08, 0.190 + math.cos(math.radians(a)) * r, s, 0.0032)
-    text(0.4270, 0.1715, "MAGNETOS", 0.0034, anchor="lm")      # beside the key, not behind it
+    text(0.4110, 0.1840, "MAGNETOS", 0.0034, anchor="lm")      # beside the lock: the key hangs down in front of what is below it
     # push-pull controls
-    text(-0.020, 0.1410, "THROTTLE", 0.0046)
-    text(-0.020, 0.1325, "PUSH OPEN", 0.0034)
-    text(-0.092, 0.1410, "MIXTURE", 0.0046, (235, 120, 110))
-    text(-0.092, 0.1325, "PULL LEAN", 0.0034)
-    for s, y, z in KNOBS[2:]:
-        text(y, z + 0.0290, s, 0.0038)
-        text(y, z + 0.0215, "PULL ON", 0.0032)
-    # flap lever slot
-    rect(-0.1705, 0.155, -0.1755, 0.075, (8, 8, 8), 0.002)
+    for (s, y, z), t, c in zip(KNOBS, ("PUSH OPEN", "PULL LEAN", "PULL ON", "PULL ON"), (WHITE, (245, 145, 132), WHITE, WHITE)):
+        text(y, z + 0.0430, s, 0.0046 if y > -0.1 else 0.0036, c)
+        text(y, z + 0.0345, t, 0.0032 if y > -0.1 else 0.0029)
+    # flap switch: slot, detents and figures left of the lever, which stands out towards the right as the pilot sees it
+    fl, fr, f0, f1 = FLAPS
+    fm = fr + 0.0140
+    text((fl + fr) / 2, f1 - 0.0075, "WING FLAPS", 0.0032)
+    rect(fm + 0.0035, f1 - 0.0150, fm - 0.0035, f0 + 0.0060, (6, 6, 6), 0.002, (120, 120, 116), 0.0003)
     for k, s in enumerate(("UP", "10", "20", "FULL")):
-        zz = 0.150 - k * 0.0235
-        text(-0.1790, zz, s, 0.0030, anchor="lm")
-        c = px(-0.1665, zz)
-        d.line([c, px(-0.1695, zz)], fill=WHITE, width=6)
-    text(-0.1735, 0.164, "WING FLAPS", 0.0034)
+        zz = f1 - 0.0205 - k * 0.0163
+        text(fm + 0.0105, zz, s, 0.0032, anchor="rm")
+        d.line([px(fm + 0.0085, zz), px(fm + 0.0045, zz)], fill=WHITE, width=6)
     # right side: placards, glove box, hour meter
     text(-0.3850, 0.452, "Skyhawk", 0.0125, (196, 194, 186), name="georgiai.ttf")
     text(-0.3850, 0.434, "N172SS", 0.0052, (190, 188, 180))
@@ -483,7 +481,7 @@ pool = np.zeros((TH, TW), np.float32)
 for y, z, r in [(q[1], q[2], q[3]) for q in GAUGES + STATIC]:
     d2 = ((yy - y) ** 2 + (zz - z - 0.95 * r) ** 2) / r ** 2
     pool = np.maximum(pool, (1.0 / (1.0 + 1.1 * d2) ** 2 * 1.15).astype(np.float32))
-for y, z, sy, sz, k in ((0.40, 0.125, 0.13, 0.030, 0.30), (0.28, 0.020, 0.22, 0.020, 0.18), (-0.08, 0.130, 0.10, 0.035, 0.28), (-0.38, 0.385, 0.09, 0.060, 0.30)):
+for y, z, sy, sz, k in ((0.40, 0.125, 0.13, 0.030, 0.30), (0.28, 0.020, 0.22, 0.020, 0.18), (-0.08, 0.130, 0.10, 0.035, 0.28), (-0.38, 0.385, 0.09, 0.060, 0.30), (-0.405, 0.190, 0.07, 0.060, 0.34), (-0.23, 0.120, 0.05, 0.035, 0.24)):
     pool = np.maximum(pool, (k * np.exp(-((yy - y) / sy) ** 2 - ((zz - z) / sz) ** 2)).astype(np.float32))
 for q in [(-0.075, it_['z0'], it_['z1']) for it_ in layout_radio]:      # what spills over from the lamps and displays onto the radio housings
     box = np.clip((0.080 - np.abs(yy - q[0])) / 0.006, 0, 1) * np.clip((zz - q[1]) / 0.004, 0, 1) * np.clip((q[2] - zz) / 0.004, 0, 1)
@@ -544,6 +542,6 @@ m.resize((1024, 1024), Image.LANCZOS).save(os.path.join(OUT, "T_Gauges.png"))
 
 json.dump({"panel_x": PANEL_X, "width": W, "z0": Z0, "z1": Z1, "gauges": [{"name": n, "y": y, "z": z, "r": r, "kind": k} for n, y, z, r, k in GAUGES],
            "static": [{"name": n, "y": y, "z": z, "r": r} for n, y, z, r in STATIC], "scales": {k: dict(zip(("min", "max", "a0", "a1"), v)) for k, v in SCALES.items()},
-           "radio_y": RADIO_Y, "radios": layout_radio, "switches": SWITCHES, "switch_z": SWITCH_Z, "cbs": CBS, "cb_y": CB_Y, "cb_z": CB_Z, "knobs": KNOBS, "glove": GLOVE, "card": CARD},
+           "radio_y": RADIO_Y, "radios": layout_radio, "switches": SWITCHES, "switch_z": SWITCH_Z, "cbs": CBS, "cb_y": CB_Y, "cb_z": CB_Z, "knobs": KNOBS, "flaps": FLAPS, "glove": GLOVE, "card": CARD},
           open(os.path.join(OUT, "cockpit_layout.json"), "w"), indent=1)
 print("PANEL_DONE")

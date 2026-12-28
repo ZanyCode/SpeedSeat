@@ -221,10 +221,10 @@ def side(name):
     r.dirt += oil * 0.22 * np.clip(noise(r.h, r.w, 4, 31, (0.35, 8)), 0, 2)
     # spray from the wheels low on the rear fuselage
     r.dirt += np.clip((-0.18 - z) / 0.45, 0, 1) * np.clip((-0.4 - x) / 0.5, 0, 1) * 0.15 * np.clip(0.7 + 0.5 * noise(r.h, r.w, 3, 33), 0, 2)
-    left_edge = -2.28 if name == "left" else -3.55
+    left_edge = -2.06 if name == "left" else -3.28
     _z, _h = band_z(np.float32(-3.2))
-    r.text("N172SS", left_edge, float(_z + _h) + 0.085, 0.150, NAVY)
-    r.text("Skyhawk", 0.36 if name == "left" else -0.30, 0.315, 0.052, NAVY, "georgiai.ttf")
+    r.text("N172SS", left_edge, float(_z + _h) + 0.072, 0.195, NAVY)
+    r.text("Skyhawk", 0.36 if name == "left" else -0.30, 0.300, 0.084, NAVY, "georgiaz.ttf")
     r.text("100LL / 100 MIN. GRADE AVIATION GASOLINE", 0.33 if name == "left" else -0.32, 0.985, 0.010, (0.1, 0.1, 0.1), "arial.ttf")
     chips(r, np.clip((x - 1.9) / 0.4, 0, 1) * 0.8 + np.exp(-((x - 1.30) / 0.03) ** 2) * 0.7 + np.exp(-((x - 0.78) / 0.04) ** 2) * np.exp(-((z + 0.3) / 0.15) ** 2), 40 + len(name))
     calm = np.clip((2.08 - x) / 0.25, 0, 1)             # round the edge of the nose it would show drawn out
@@ -368,10 +368,10 @@ def fin():
         r.rivets([(le(zz) + (xh(zz) - le(zz)) * f, zz) for zz in (0.40, 1.55)], 0.03)
     for zz in (0.55, 0.85, 1.15, 1.45):
         r.rivets([(le(zz) - 0.03, zz), (xh(zz) + 0.04, zz)], 0.03)
-    bead = np.exp(-(((z / 0.076) % 1.0 - 0.5) / 0.16) ** 2)
+    bead = np.exp(-(((z / 0.050) % 1.0 - 0.5) / 0.13) ** 2)
     d = xh(z) - x
     zone = soft((d - 0.05) * 14) * soft((x + 5.71 - 0.12 * np.clip((1.61 - z) / 1.25, 0, 1)) * 18) * ((z > 0.42) & (z < 1.52))
-    r.hgt += bead * zone * 2.6
+    r.hgt += bead * zone * 0.9
     r.occ *= 1 - 0.10 * (1 - bead) * zone
     r.seam([(-4.9, 1.555), (-5.8, 1.555)], 0.004, 0.7)
     chips(r, np.clip(1 - (le(z) - x) / 0.03, 0, 1) * (le(z) > x) * 0.7, 90)
@@ -391,9 +391,9 @@ def stab(name):
     for ff in (0.05, 0.35, 0.56):
         r.rivets([pt(0.1, ff), pt(1.68, ff)], 0.03)
     r.seam([pt(0.08, 0.60), pt(1.72, 0.60)], 0.008, 1.4)
-    bead = np.exp(-(((y / 0.076) % 1.0 - 0.5) / 0.16) ** 2)
+    bead = np.exp(-(((y / 0.050) % 1.0 - 0.5) / 0.13) ** 2)
     zone = soft((f - 0.67) * 11) * soft((0.985 - f) * 18) * ((y > 0.2) & (y < 1.62))
-    r.hgt += bead * zone * 2.6
+    r.hgt += bead * zone * 0.9
     r.occ *= 1 - 0.10 * (1 - bead) * zone
     r.seam([pt(0.30, 0.86), pt(0.95, 0.86)], 0.005, 1.2)                  # trim tab
     r.paint(np.clip((y - 1.60) * r.px, 0, 1), NAVY)

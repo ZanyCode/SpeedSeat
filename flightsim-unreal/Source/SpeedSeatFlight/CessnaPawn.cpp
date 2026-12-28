@@ -1284,7 +1284,7 @@ void ACessnaPawn::AnimateCockpit(float Dt)
 			CockpitFill->SetLightingChannels(bInside, true, false);
 			CockpitFill->SetRelativeLocation(bInside ? FVector(CockpitPanelX - 45.f, 0.f, CockpitYokeZ + 25.f) : FVector(CockpitPanelX - 38.f, -34.f, CockpitYokeZ + 52.f));
 		}
-		static float LumenFill = 220.f;   // dark leather and plastic of the cabin; the old bright cabin needed 120
+		static float LumenFill = 330.f;   // light that comes back from the sunlit sills and seats of the dark cabin
 		static const bool bFillParam = FParse::Value(FCommandLine::Get(), TEXT("cockpitfill="), LumenFill);   // for tests
 		(void)bFillParam;
 		CockpitFill->SetIntensity((bNoLumen ? 60.f : LumenFill) * FMath::Lerp(1.f, 0.14f, AFlightDayNight::NightFactor));
@@ -1616,8 +1616,8 @@ void ACessnaPawn::CalcCamera(float DeltaTime, FMinimalViewInfo& Out)
 		const FVector WantOff = bJeep ? -Flat * 680.f + FVector(0, 0, 270.f) : Model.bJet ? -Flat * 2300.f + FVector(0, 0, 520.f) : -Flat * 1300.f + FVector(0, 0, 350.f);
 		if (Model.IsToy())
 		{
-			// 95 cm behind it and close to the ground: trunks and roots are as big as they are for the plane
-			const FVector ToyOff = -Flat * 95.f + FVector(0, 0, 27.f);
+			// 72 cm behind it and close to the ground: trunks and roots are as big as they are for the plane
+			const FVector ToyOff = -Flat * 72.f + FVector(0, 0, 21.f);
 			if (!bChaseInit) { ChaseLoc = ToyOff; bChaseInit = true; }
 			ChaseLoc = FMath::VInterpTo(ChaseLoc, ToyOff, FMath::Min(DeltaTime, 1.f / 30.f), 5.f);
 			const FVector Off = FreeCamera(Loc, ChaseLoc, DeltaTime);

@@ -175,6 +175,10 @@ c = Cabin()
 def letters(mesh, text, o, size, right=(0, -1, 0), up=(0, 0, 1), mat=PLA, colour=(0.62, 0.61, 0.58)):
     """raised print on a placard, centred on o"""
     cu = bpy.data.curves.new("t", "FONT")
+    try:                                               # the face of the printed panel (make_panel.py)
+        cu.font = bpy.data.fonts.load("C:/Windows/Fonts/bahnschrift.ttf", check_existing=True)
+    except RuntimeError:
+        pass
     cu.body, cu.size, cu.align_x, cu.align_y, cu.resolution_u = text, size, "CENTER", "CENTER", 1
     ob = bpy.data.objects.new("t", cu)
     bpy.context.collection.objects.link(ob)
@@ -266,12 +270,14 @@ bm.normal_update()
 LIN_FACES = []
 for f in bm.faces:
     q = f.calc_center_median()
-    if abs(f.normal.x) > 0.95 or q.z < FLOOR:
+    if abs(f.normal.x) > 0.95 and q.x < -1.9:
+        mt, col = CAR, (0.050, 0.047, 0.044)      # rear bulkhead: light, it filled the rear windows from outside like a beige plate
+    elif abs(f.normal.x) > 0.95 or q.z < FLOOR:
         mt, col = CAR, CARPET
     elif q.z > CEIL and q.x > -1.10:
         continue                              # the flat headliner comes below
     elif q.z > SILL:
-        mt, col = (FAB, ROOF) if q.z > 0.955 or q.x < -1.2 and f.normal.z > 0.5 else (PLA, LIGHT)
+        mt, col = (FAB, (0.115, 0.100, 0.082)) if q.x < -1.42 and q.z < 0.70 else (FAB, ROOF) if q.z > 0.955 or q.x < -1.2 and f.normal.z > 0.5 else (PLA, LIGHT)
     else:
         mt, col = LEA, DOORC
     LIN_FACES.append(c.face([m[v] for v in reversed(f.verts)], mt, col, box_uv(f.normal, mt)))
@@ -419,9 +425,12 @@ for s in (1, -1):
 
 
 def pad(s, x0, x1, z0, z1, off, mat, col, nx=10, nz=6, r=0.012, puff=0.004, grooves=0):
-    """raised piece of upholstery on the side wall"""
+    """raised piece of upholstery on the side wall; grooves: sewn into that many fields, with stitches along the seams"""
     rows = []
-    us = [0, 0.0001] + [i / nx for i in range(1, nx)] + [0.9999, 1]
+    us = [i / nx for i in range(1, nx)]
+    if grooves:
+        us = [(k + f) / grooves for k in range(grooves) for f in (0.0, 0.03, 0.09, 0.30, 0.5, 0.70, 0.91, 0.97)][1:]
+    us = [0, 0.0001] + us + [0.9999, 1]
     vs = [0, 0.0001] + [i / nz for i in range(1, nz)] + [0.9999, 1]
     for i, u in enumerate(us):
         rr_ = []
@@ -430,7 +439,8 @@ def pad(s, x0, x1, z0, z1, off, mat, col, nx=10, nz=6, r=0.012, puff=0.004, groo
             edge = i in (0, len(us) - 1) or k in (0, len(vs) - 1)
             q = off + puff * (1 - (2 * u - 1) ** 4) * (1 - (2 * v - 1) ** 4)
             if grooves:
-                q -= 0.005 * (1 - min(1, abs(((u * grooves) % 1) - 0.0) / 0.10, abs(1 - (u * grooves) % 1) / 0.10)) * (0.02 < u < 0.98) * min(1, 6 * v, 6 * (1 - v))
+                g_ = abs((u * grooves + 0.5) % 1 - 0.5)
+                q += (-0.0075 * max(0.0, 1 - g_ / 0.03) + 0.0060 * (1 - (2 * g_ - 1) ** 4 if g_ > 0.03 else 0.0)) * (0.02 < u < 0.98) * min(1, 8 * v, 8 * (1 - v))
             ins = min(u * abs(x1 - x0), (1 - u) * abs(x1 - x0), v * (z1 - z0), (1 - v) * (z1 - z0))
             if ins < r:
                 q -= min(off * 0.35, 0.007) * (1 - ins / r) ** 2
@@ -441,6 +451,13 @@ def pad(s, x0, x1, z0, z1, off, mat, col, nx=10, nz=6, r=0.012, puff=0.004, groo
         nx_, nz_ = 14, 8
         run = [(i / nx_, 0) for i in range(nx_)] + [(1, k / nz_) for k in range(nz_)] + [(1 - i / nx_, 1) for i in range(nx_)] + [(0, 1 - k / nz_) for k in range(nz_ + 1)]
         c.tube([wall(x0 + (x1 - x0) * u, z0 + (z1 - z0) * v, s, 0.002) for u, v in run], 0.0075, mat, tuple(0.55 * v for v in DOORC), n=6, axis=(0, 1, 0), caps=False)
+    if grooves:
+        for k in range(1, grooves):
+            for sd in (1, -1):
+                for j in range(int((z1 - z0) / 0.0125) - 1):
+                    x, z = x0 + (x1 - x0) * k / grooves + sd * 0.0070, z0 + 0.012 + j * 0.0125
+                    p = [wall(x + dx, z + dz, s, off + puff * 0.95 + 0.0035) for dx, dz in ((-0.0007, 0), (0.0007, 0), (0.0007, 0.0070), (-0.0007, 0.0070))]
+                    c.face([c.bm.verts.new(v) for v in (p if s > 0 else p[::-1])], FAB, (0.42, 0.37, 0.30), smooth=False)
     if grooves:                                   # piping around the cushion hides where it meets the panel below
         nx_, nz_ = 24, 5
         run = [(i / nx_, 0) for i in range(nx_)] + [(1, k / nz_) for k in range(nz_)] + [(1 - i / nx_, 1) for i in range(nx_)] + [(0, 1 - k / nz_) for k in range(nz_ + 1)]
@@ -449,20 +466,40 @@ def pad(s, x0, x1, z0, z1, off, mat, col, nx=10, nz=6, r=0.012, puff=0.004, groo
 
 for s in (1, -1):
     pad(s, 0.72, -0.36, -0.36, 0.415, 0.014, LEA, DOORC, 16, 10)
-    pad(s, 0.62, -0.30, 0.13, 0.385, 0.036, LEA, SEAT, 40, 6, grooves=8, puff=0.006)
-    pad(s, 0.60, -0.10, -0.32, -0.12, 0.030, LEA, SEAT2, 10, 5, puff=0.012)                       # map pocket
-    pad(s, 0.58, -0.08, -0.135, -0.112, 0.040, PLA, ANTH, 6, 2)
+    pad(s, 0.62, -0.30, 0.175, 0.385, 0.030, LEA, SEAT, 40, 6, grooves=4, puff=0.004)
+    pad(s, 0.655, -0.325, 0.020, 0.160, 0.022, FAB, (0.300, 0.262, 0.212), 14, 5, puff=0.004)          # cloth insert behind the armrest
+    c.tube([wall(0.655 - 0.98 * k / 14, 0.1675, s, 0.017) for k in range(15)], 0.0048, PLA, TRIM, n=8, axis=(0, 1, 0))      # moulding between them
+    pad(s, 0.695, -0.335, -0.352, -0.245, 0.021, CAR, CARPET, 12, 4, puff=0.002)                        # scuff carpet at the bottom, worn moulding on it
+    c.tube([wall(0.695 - 1.03 * k / 14, -0.241, s, 0.018) for k in range(15)], 0.0062, PLA, (0.150, 0.143, 0.132), n=8, axis=(0, 1, 0))
+    # map pocket with an elastic edge, a folded chart, a handbook and a pen in it
+    for (x_, w_, h_, t_, d_, an, c_) in ((0.150, 0.165, 0.205, 0.0050, 0.026, 3, (0.60, 0.61, 0.58)), (0.135, 0.155, 0.190, 0.0040, 0.032, -2, (0.16, 0.27, 0.42)), (-0.080, 0.120, 0.180, 0.0120, 0.030, 4, (0.045, 0.055, 0.095))):
+        p = wall(x_, -0.115, s, d_)
+        c.rbox(p, (w_, t_, h_), 0.0012, PLA, c_, Matrix.Rotation(math.radians(an), 4, "Y"), seg=1)
+    p = wall(-0.080, -0.115, s, 0.030) + Vector((0, -s * 0.0062, 0.060))
+    c.box(p - Vector((0.040, 0.0004, 0.006)), p + Vector((0.040, 0.0004, 0.006)), PLA, (0.45, 0.42, 0.33))
+    c.tube([wall(0.045, -0.16, s, 0.036), wall(0.048, -0.022, s, 0.036)], 0.0040, PLA, (0.06, 0.06, 0.065), n=8)
+    c.tube([wall(0.0485, -0.040, s, 0.040), wall(0.0488, -0.018, s, 0.040)], 0.0014, MET, n=6)
+    pad(s, 0.325, -0.250, -0.226, -0.062, 0.044, LEA, SEAT2, 12, 6, puff=0.010)
+    c.tube([wall(0.320 - 0.565 * k / 12, -0.060, s, 0.043 + 0.008 * math.sin(math.pi * k / 12)) for k in range(13)], 0.0062, LEA, tuple(0.8 * v for v in SEAT2), n=8, axis=(0, 1, 0))
+    # loudspeaker behind a perforated cover
+    a = wall(0.505, -0.120, s, 0.024)
+    c.lathe([(-0.020, 0.083), (0.0, 0.082), (0.0050, 0.080), (0.0085, 0.076), (0.0088, 0.070), (0.0052, 0.067)], a, (0, -s, 0), PLA, ANTH, n=40)
+    c.lathe([(0.0052, 0.067), (0.0075, 0.045), (0.0085, 0.020), (0.0088, 0.0)], a, (0, -s, 0), FAB, (0.085, 0.083, 0.080), n=32)
+    for k in range(4):
+        q_ = math.pi / 4 + k * math.pi / 2
+        cross_screw(c, a + Vector((math.cos(q_) * 0.0735, -s * 0.0087, math.sin(q_) * 0.0735)), (0, -s, 0), 0.0026)
     pad(s, -0.52, -1.50, -0.36, 0.40, 0.014, LEA, DOORC, 14, 8)
-    pad(s, -0.60, -1.42, 0.13, 0.37, 0.034, LEA, SEAT, 34, 6, grooves=7, puff=0.006)
+    pad(s, -0.60, -1.42, 0.160, 0.370, 0.030, LEA, SEAT, 34, 6, grooves=4, puff=0.004)
+    pad(s, -0.58, -1.44, 0.000, 0.145, 0.022, FAB, (0.300, 0.262, 0.212), 14, 5, puff=0.004)
     pad(s, 1.12, 0.82, -0.40, 0.30, 0.008, CAR, CARPET, 5, 8)                                     # kick panel
     # armrest with a pull handle
     p0 = [wall(x_, 0.085 + dz, s, d) for x_, dz, d in ((0.30, -0.02, 0.0), (0.27, 0.0, 0.055), (0.10, 0.006, 0.066), (-0.12, 0.006, 0.066), (-0.27, 0.0, 0.060), (-0.30, -0.02, 0.0))]
     c.tube(p0, [0.028, 0.032, 0.034, 0.034, 0.032, 0.028], LEA, SEAT2, n=14, axis=(0, 0, 1))
     # inside door handle in a dark bowl, window latch, vent
-    a = wall(0.44, 0.10, s, 0.016)
-    c.lathe([(0.0, 0.050), (0.006, 0.048), (0.007, 0.042), (0.001, 0.036), (0.000, 0.0)], a, (0, -s, 0), PLA, ANTH, n=24)
-    c.tube([wall(0.44, 0.10, s, 0.020), wall(0.44, 0.10, s, 0.040)], 0.010, MET, n=10)
-    c.tube([wall(0.45, 0.10, s, 0.040), wall(0.40, 0.103, s, 0.043), wall(0.34, 0.112, s, 0.041)], [0.010, 0.009, 0.007], MET, n=10)
+    a = wall(0.44, 0.10, s, 0.031)
+    c.lathe([(-0.016, 0.051), (0.0, 0.050), (0.006, 0.048), (0.007, 0.042), (0.001, 0.036), (0.000, 0.0)], a, (0, -s, 0), PLA, ANTH, n=24)
+    c.tube([wall(0.44, 0.10, s, 0.030), wall(0.44, 0.10, s, 0.052)], 0.010, MET, n=10)
+    c.tube([wall(0.45, 0.10, s, 0.052), wall(0.40, 0.103, s, 0.055), wall(0.34, 0.112, s, 0.053)], [0.010, 0.009, 0.007], MET, n=10)
     a = wall(-0.02, 0.455, s, 0.026)
     c.rbox(a, (0.045, 0.014, 0.020), 0.004, PLA, ANTH)
     c.tube([a + Vector((0.0, -s * 0.008, 0.0)), a + Vector((0.03, -s * 0.020, 0.022)), a + Vector((0.055, -s * 0.022, 0.028))], [0.006, 0.005, 0.005], MET, n=8)
@@ -669,23 +706,43 @@ c.lathe([(0, 0.0135), (0.003, 0.0130), (0.006, 0.0105), (0.0065, 0.0)], o, (-1, 
 rot = Matrix.Rotation(math.radians(-35), 4, "X")
 c.rbox(o + Vector((-0.016, 0, 0)), (0.022, 0.0022, 0.0085), 0.0008, MET, WHITE, rot, seg=1)
 c.rbox(o + Vector((-0.034, 0, 0)), (0.018, 0.0030, 0.0210), 0.0014, PLA, ANTH, rot)
-# throttle, mixture, cabin heat and air
+# throttle, mixture, cabin heat and air: straight plungers in a hexagon nut, the shaft square to the panel
+BTN = (0.045, 0.045, 0.047)
 for k, (s_, y, z) in enumerate(L["knobs"]):
-    ln = (0.050, 0.030, 0.020, 0.030)[k]
-    c.lathe([(0, 0.0125), (0.004, 0.0125), (0.010, 0.0085), (0.010, 0.0)], (PX, y, z), (-1, 0, 0), MET, n=20)
-    c.tube([(PX, y, z), (PX - ln - 0.01, y, z)], 0.0048 if k < 2 else 0.0035, MET, n=12)
-    o = Vector((PX - ln, y, z))
+    big = k < 2
+    ax, o = (-1, 0, 0), (PX, y, z)
+    rn = 0.0135 if big else 0.0098
+    c.lathe([(0, rn * 1.22), (0.0012, rn * 1.20), (0.0014, rn)], o, ax, MET, n=28)                                   # washer
+    c.lathe([(0.0010, rn), (0.0058, rn), (0.0066, rn * 0.90), (0.0066, 0.0)], o, ax, MET, (0.75, 0.75, 0.76), n=6)      # nut
     if k == 0:
-        c.lathe([(0, 0.006), (0.004, 0.012), (0.010, 0.0190), (0.020, 0.0215), (0.030, 0.0195), (0.036, 0.0130), (0.038, 0.0)], o, (-1, 0, 0), PLA, BLACK, n=28)
-    elif k == 1:
-        c.lathe([(0, 0.007), (0.003, 0.0135)], o, (-1, 0, 0), PLA, RED, n=24)
-        c.knob(o + Vector((-0.003, 0, 0)), 0.0170, 0.020, PLA, RED, n=36, knurl=0.0018, dome=0.05)
-        c.lathe([(0, 0.0065), (0.006, 0.0062), (0.007, 0.0)], o + Vector((-0.022, 0, 0)), (-1, 0, 0), PLA, RED, n=16)
+        c.knob((PX - 0.0066, y, z), 0.0128, 0.0125, PLA, BTN, n=40, knurl=0.0011, dome=0.02)                         # friction collar
     else:
-        c.lathe([(0, 0.005), (0.003, 0.0110), (0.012, 0.0125), (0.016, 0.0100), (0.017, 0.0)], o, (-1, 0, 0), PLA, DARK, n=20)
-# flap lever: white paddle on a stem, in its slot at UP
-c.rbox((PX - 0.014, -0.1730, 0.148), (0.028, 0.0028, 0.007), 0.001, MET, WHITE)
-c.rbox((PX - 0.034, -0.1730, 0.148), (0.018, 0.030, 0.013), 0.004, PLA, WHITE)
+        c.lathe([(0.0066, rn * 0.66), (0.0105, rn * 0.62), (0.0105, 0.0)], o, ax, MET, n=20)
+    x0, ln, rk, col = ((0.0400, 0.0290, 0.0190, BTN), (0.0330, 0.0220, 0.0175, RED), (0.0200, 0.0120, 0.0108, BTN), (0.0200, 0.0120, 0.0108, BTN))[k]
+    c.lathe([(0.005, 0.0058 if big else 0.0036), (x0 + 0.002, 0.0058 if big else 0.0036)], o, ax, MET, n=16)          # shaft
+    if k == 1:                                         # vernier: grooved rim, release button in the middle
+        c.lathe([(x0, 0.0080), (x0 + 0.0010, rk * 0.92), (x0 + 0.0030, rk)], o, ax, PLA, col, n=40)
+        c.knob((PX - x0 - 0.0030, y, z), rk, ln - 0.003, PLA, col, n=40, knurl=0.0016, dome=0.01)
+        c.lathe([(x0 + ln, 0.0072), (x0 + ln + 0.0050, 0.0070), (x0 + ln + 0.0058, 0.0060), (x0 + ln + 0.0058, 0.0)], o, ax, PLA, (0.50, 0.02, 0.02), n=20)
+    else:                                              # plain cylinder with rounded edges, slightly dished face
+        e = 0.0022 if k == 0 else 0.0014
+        c.lathe([(x0, 0.0060 if big else 0.0040), (x0 + 0.0004, rk - e), (x0 + e, rk), (x0 + ln * 0.42, rk), (x0 + ln * 0.42 + 0.0008, rk - 0.0008), (x0 + ln * 0.42 + 0.0016, rk), (x0 + ln - e, rk), (x0 + ln - e * 0.3, rk - e * 0.4),
+                 (x0 + ln, rk - e * 1.3), (x0 + ln - 0.0010, rk * 0.55), (x0 + ln - 0.0012, 0.0)], o, ax, PLA, col, n=36)
+        if k > 1:
+            letters(c, "HA"[k - 2], (PX - x0 - ln - 0.0004, y, z), 0.0110, (0, -1, 0))
+# flap switch: its own screwed plate with the slot, a flat paddle at UP
+fl, fr, f0, f1 = L["flaps"]
+c.rbox((PX - 0.0012, (fl + fr) / 2, (f0 + f1) / 2), (0.0036, fl - fr, f1 - f0), 0.0014, PLA, (0.050, 0.050, 0.051))
+q = [c.bm.verts.new((PX - 0.0032, y, z)) for y, z in ((fl - 0.0015, f0 + 0.0015), (fr + 0.0015, f0 + 0.0015), (fr + 0.0015, f1 - 0.0015), (fl - 0.0015, f1 - 0.0015))]
+f = c.face(q, FACE, smooth=False)
+f.normal_update()
+if f.normal.x > 0:
+    f.normal_flip()
+for y in (fl - 0.0045, fr + 0.0045):
+    cross_screw(c, (PX - 0.0033, y, f0 + 0.0045), (-1, 0, 0), 0.0021)
+yf, zf = fr + 0.0140, f1 - 0.0205
+c.rbox((PX - 0.013, yf, zf), (0.026, 0.0026, 0.0060), 0.0008, MET, WHITE)
+c.rbox((PX - 0.0310, yf, zf), (0.0150, 0.0110, 0.0125), 0.0034, PLA, (0.62, 0.61, 0.58), seg=3)
 # glove box door with latch, hour meter frame, microphone sockets, air vents
 gy0, gy1, gz0, gz1 = L["glove"]
 c.rbox((PX - 0.0005, (gy0 + gy1) / 2, (gz0 + gz1) / 2), (0.009, gy0 - gy1, gz1 - gz0), 0.006, PLA, (0.040, 0.040, 0.041))
@@ -844,7 +901,20 @@ def seat(x, y, w=0.44, back=0.62):
 
 seat(-0.02, YOKE_Y)
 seat(-0.02, -YOKE_Y)
-# rear bench
+# baggage net in front of the rear bulkhead
+for k in range(-7, 8):
+    for sg in (1, -1):
+        pts = [(y, 0.02 + sg * (y - k * 0.10) + (0.36 if sg < 0 else 0.0)) for y in (-0.36, -0.18, 0.0, 0.18, 0.36)]
+        pts = [(-2.085, y, z) for y, z in pts if -0.12 < z < 0.66]
+        if len(pts) > 1:
+            c.tube(pts, 0.0045, FAB, (0.30, 0.27, 0.22), n=4, caps=False)
+c.tube([(-2.085, -0.40, 0.665), (-2.085, 0.0, 0.655), (-2.085, 0.40, 0.665)], 0.012, FAB, (0.10, 0.095, 0.085), n=6)
+# rear bench with head restraints and a dark bolster along its top
+for y in (0.23, -0.23):
+    c.rbox((-1.325, y, 0.575), (0.080, 0.25, 0.135), 0.036, LEA, SEAT2, Matrix.Rotation(math.radians(-14), 4, "Y"), puff=0.008)
+    for s in (1, -1):
+        c.tube([(-1.300, y + s * 0.05, 0.46), (-1.318, y + s * 0.05, 0.54)], 0.006, MET, n=8)
+c.tube([(-1.300, 0.40 - 0.80 * k / 8, 0.468) for k in range(9)], 0.036, LEA, SEAT2, n=12, squash=0.8)
 c.rbox((-0.98, 0, -0.115), (0.46, 0.92, 0.14), 0.045, LEA, SEAT, puff=0.012)
 rot = Matrix.Rotation(math.radians(-14), 4, "Y")
 c.rbox(Vector((-1.24, 0, 0.20)), (0.11, 0.92, 0.58), 0.040, LEA, SEAT, rot, puff=0.010)
