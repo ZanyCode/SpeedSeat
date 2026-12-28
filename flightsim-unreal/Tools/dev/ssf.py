@@ -576,10 +576,40 @@ def cmd_level(a):
 
 # ---------------------------------------------------------------- build
 
+def build_cpu(p):
+    """CPU seconds of the build and everything it started, None when nobody can tell"""
+    try:
+        import psutil
+        me = psutil.Process(p.pid)
+        return sum(sum(c.cpu_times()[:2]) for c in [me] + me.children(recursive=True) if c.is_running())
+    except Exception:
+        return None
+
+
 def ubt(target, config):
+    """When the memory ran out during a compile, the compiler can hang for good without using the processor: seen on
+    28.12., seven agents waited 25 minutes behind it. Such a build is stopped and started again."""
     log = os.path.join(WORK, f"compile_{target}.log")
-    with open(log, "w") as f:
-        rc = subprocess.run([os.path.join(UE, r"Engine\Build\BatchFiles\Build.bat"), target, "Win64", config, f"-Project={UPROJECT}", "-WaitMutex", "-NoHotReloadFromIDE"], stdout=f, stderr=f, creationflags=NOWIN).returncode
+    for attempt in range(3):
+        with open(log, "w") as f:
+            p = subprocess.Popen([os.path.join(UE, r"Engine\Build\BatchFiles\Build.bat"), target, "Win64", config, f"-Project={UPROJECT}", "-WaitMutex", "-NoHotReloadFromIDE"], stdout=f, stderr=f, creationflags=NOWIN)
+            still, last, hung = 0, build_cpu(p), False
+            while p.poll() is None:
+                with contextlib.suppress(subprocess.TimeoutExpired):
+                    p.wait(20)
+                    break
+                now = build_cpu(p)
+                still = still + 1 if None not in (now, last) and abs(now - last) < 0.5 else 0
+                last = now
+                if still >= 9:              # three minutes without work
+                    hung = True
+                    subprocess.run(["taskkill", "/T", "/F", "/PID", str(p.pid)], capture_output=True)
+                    p.wait(60)
+                    break
+            rc = p.returncode
+        if not hung:
+            break
+        print("[ssf] the compile hung (often after the memory ran out), starting it again", flush=True)
     text = open(log, encoding="utf-8", errors="replace").read()
     for ln in text.splitlines():
         if re.search(r"error( [A-Z]+\d+)?:|warning C\d+", ln):
