@@ -231,7 +231,7 @@ def driver_body(p):
     feet = {"L": Vector((.335, DY + .125, -.035)) * k, "R": Vector((.335, DY - .125, -.035)) * k}
     pelvis = Vector((-.235, DY, .150)) * k
     for _ in range(6):
-        seated(p, pelvis, -13, 8, feet)
+        seated(p, pelvis, -13, 8, feet, look=(7, 9))         # a little to the left and down onto the track
         sh = (r.at("upperarm01.L") + r.at("upperarm01.R")) / 2
         d = Vector((-.2557, DY, .5997)) * k - sh
         pelvis += Vector((d.x, 0, d.z))
@@ -263,7 +263,7 @@ def on_arm(av, c, t0):
 
 
 RIG = []
-SKIN = (.50, .335, .245)              # like the arms (people_skin.py)
+SKIN = (.455, .325, .25)              # like the arms (people_skin.py)
 
 
 def strap(P):

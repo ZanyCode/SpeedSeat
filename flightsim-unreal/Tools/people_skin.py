@@ -176,10 +176,11 @@ def arms(H, P, pairs, px):
     xy /= np.maximum(1, np.linalg.norm(xy, axis=-1) / .95)[..., None]
     px["n"][..., :2] = np.where(skin[..., None], xy * .5 + .5, px["n"][..., :2])
     c = px["c"][ys, xs, :3]
+    c = c + (c @ np.array([.3, .6, .1], np.float32)[:, None] - c) * .20       # the skin of the pack is too orange in the sun
     px["c"][ys, xs, :3] = np.clip(c * (np.maximum(tint * tone[:, None] * (1 - np.clip(dirt, 0, .6))[:, None], .05)) ** (1 / 2.2), 0, 1)
     px["n"][ys, xs, 2] *= 1 - .5 * np.clip(dirt, 0, .7)
     al = np.ones(H_.shape, np.float32)
-    al[ys, xs] = np.clip(gloss * .86, .3, 1)
+    al[ys, xs] = np.clip(gloss * .95, .4, 1)
     px["n"][..., 3] = al
 
     # ---- short hairs on the forearm, drawn from point to point of the texture along the arm

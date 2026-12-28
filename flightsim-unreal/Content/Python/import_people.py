@@ -90,7 +90,7 @@ def _material(cut, still=False):
         if cut:
             B.out(m, s[0], MP.MP_OPACITY_MASK, "A")
         # light that the sunlit ground throws back: faces under a hat are not black
-        B.out(m, kit.shade_bounce(m, (c, "return"), high=0.8), MP.MP_EMISSIVE_COLOR)
+        B.out(m, kit.shade_bounce(m, (c, "return"), high=1.15, low=0.4), MP.MP_EMISSIVE_COLOR)
         if not still:                                          # the crew sits still, its arms are meshes of their own
             _sway(m)
     return kit.cached(("M_PeopleCut" if cut else "M_People") + ("Still" if still else ""), (COLOUR, "" if still else SWAY, cut, 3, "bounce .8"), make)
