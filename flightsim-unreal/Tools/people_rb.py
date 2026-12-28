@@ -113,6 +113,24 @@ class Avatar:
             bpy.data.objects.remove(o, do_unlink=True)
 
 
+    def flat(self, lift):
+        """shoes without heels: the back of the foot comes down, the ball stays, the whole body with it"""
+        ground = float(self.V[:, 2].min())
+        for s, sg in (("L", 1), ("R", -1)):
+            a, b = np.array(self.J["foot." + s]), np.array(self.J["toe3-1." + s])
+            i = (self.W[:, [k for k, n in enumerate(NAMES) if n.startswith(("foot", "toe", "lowerleg")) and n.endswith("." + s)]].sum(1) > .3) & (self.V[:, 2] < a[2])
+            v = self.V[i]
+            t = np.clip((b[0] - v[:, 0]) / max(b[0] - a[0], .02), 0, 1)
+            t = t * t * (3 - 2 * t)
+            t = np.maximum(t, np.clip((v[:, 2] - b[2] - .04) / .04, 0, 1) * (v[:, 0] < a[0] + .04))
+            self.V[i, 2] = np.maximum(v[:, 2] - lift * t, ground)
+            print("STEP flat", s, round(lift, 3), int(i.sum()), flush=True)
+            keep = i if s == "L" else keep | i
+        self.V[~keep, 2] -= lift
+        for n in self.J:
+            if not n.startswith("toe"):
+                self.J[n] = self.J[n] - Vector((0, 0, lift))
+
     def soft(self, W, F):
         """the weights change over a longer way at shoulders, elbows and knees: round joints instead of corners"""
         at, ix = {}, np.zeros(len(self.V), int)
@@ -227,6 +245,8 @@ class Person:
         A = Avatar(spec["body"])
         H = Avatar(spec.get("head") or spec["body"])
         k = spec.get("size", 1.0)
+        if spec.get("flat"):
+            A.flat(spec["flat"])
         off = np.array(A.J["neck01"] - H.J["neck01"])
         # ---- body and head: points, weights, faces per material
         sets = []                                              # (avatar, kind, faces, texture)
@@ -299,8 +319,11 @@ class Person:
                         q.append(i)
                     print("STEP sleeves", name, len(F) - len(q), flush=True)
                     F, bone, region = [F[i] for i in q], [bone[i] for i in q], [region[i] for i in q]
-                    clean |= self.hems(F, T, bone, region, at, own) if not spec.get("whole") else set()
-                    clean |= {i for i, (r, b) in enumerate(zip(region, bone)) if r == 3 and b.startswith("upperarm") and not spec.get("whole")}      # the shadow of the hem in the photo ends in teeth on the arm
+                    clean |= self.hems(F, T, bone, region, at, own) if not spec.get("whole") and spec.get("hems", True) else set()
+                    limb = self.limbs(F, T, bone, region)      # face numbers are final from here on, except for `armless`
+                    tint = lambda c: c / max(c.sum(), 1e-3)      # noqa: E731
+                    clean = {i for i in clean if region[i] == 3}
+                    clean |= {i for i, (r, b) in enumerate(zip(region, bone)) if r == 3 and b.startswith("upperarm") and not spec.get("whole") and np.linalg.norm(tint(at(F[i][1])) - tint(own)) < .10}      # the shadow of the hem in the photo ends in teeth on the arm
                 if m == "body" and spec.get("clean"):          # a tattoo does not follow the new colour of the skin
                     for i, ((f, t), b) in enumerate(zip(F, bone)):
                         if b.startswith(spec["clean"]) and abs(R[f].mean(0)[1]) > abs(J["upperarm01.L"].y) + .015:
@@ -309,12 +332,22 @@ class Person:
                 hem = clean if not spec.get("clean") else set()
                 if m == "body" and spec.get("armless"):        # the arms are other meshes
                     q = [i for i, (r, b) in enumerate(zip(region, bone)) if r != 3 or not b.startswith(("upperarm", "lowerarm", "wrist", "finger"))]
-                    F, bone, region = [F[i] for i in q], [bone[i] for i in q], [region[i] for i in q]
+                    new = {i: k for k, i in enumerate(q)}
+                    clean = {new[i] for i in clean if i in new}
+                    F, bone, region, limb = [F[i] for i in q], [bone[i] for i in q], [region[i] for i in q], [limb[i] for i in q]
                 if m == "body":
                     self.garments(F, T, bone, region, spec, at, [R[f][:, 2].min() - J['upperleg01.L'].z for f, _ in F])
             if m in ("body", "head"):
                 S = [T[t][[0, j, j + 1]] for (f, t), r in zip(F, region) if r == 3 for j in range(1, len(t) - 1)]
-                w = self.like(px[..., :3], own) * big(raster(S, 512, 10), size)              # wide, else a light rim stays along the edges of arms and legs
+                w = self.like(px[..., :3], own)
+                if m == "body":                                # in a piece that is only skin also the redder knees and elbows, not watches and straps
+                    q = [T[t][[0, j, j + 1]] for i, (f, t) in enumerate(F) if limb[i] == 3 and region[i] == 3 for j in range(1, len(t) - 1)]
+                    s = px[..., :3].sum(-1)
+                    d = np.linalg.norm(px[..., :3] / np.maximum(s, 1e-3)[..., None] - own / own.sum(), axis=-1)
+                    w = np.maximum(w, big(raster(q, 512, 1), size) * np.clip((.22 - d) / .06, 0, 1) * np.clip((s / own.sum() - .3) / .2, 0, 1) * (px[..., 0] > px[..., 2] * 1.25))
+                w = w * big(raster(S, 512, 10), size)              # wide, else a light rim stays along the edges of arms and legs
+                if m == "body":                                # a trouser leg beside a knee in the picture stays cloth
+                    w = w * ~big(raster([T[t][[0, j, j + 1]] for i, (f, t) in enumerate(F) if limb[i] == 1 for j in range(1, len(t) - 1)], 512, 1) & ~raster(S, 512, 0), size)
                 if clean:
                     c = big(raster([T[t][[0, j, j + 1]] for i in clean for t in (F[i][1],) for j in range(1, len(t) - 1)], 512, 1), size)
                     bad = c & ((px[..., :3].sum(-1) / own.sum() < .78) if hem else (np.abs(px[..., :3].sum(-1) / own.sum() - .95) > .10))
@@ -360,7 +393,7 @@ class Person:
                 w = big(raster(S, 512, 1), size) * np.clip((.64 - y) / .12, 0, 1)
                 px[..., :3] = c * (1 - w[..., None]) + (y * .75)[..., None] * np.array([1.05, .68, .42]) * w[..., None]
             if m == "body" and spec.get("work"):
-                self.worn(px, F, T, bone)
+                self.worn(px, F, T, bone, R, J)
             if m == "body" and spec.get("no_red"):             # a red label at the pocket looks like a wrong pixel from a distance
                 b = (px[..., 0] > .35) & (px[..., 0] > 2.2 * px[..., 1]) & (px[..., 0] > 1.7 * px[..., 2])
                 print("STEP red", name, int(b.sum()), flush=True)
@@ -388,6 +421,12 @@ class Person:
             a.data.foreach_set("value", e)
             self.obs.append((ob, kind, None))
             used = sorted({i for f, _ in F for i in f})
+            a = ob.data.attributes.new("rest", "FLOAT_VECTOR", "POINT")
+            if len(ob.data.vertices) == len(used):
+                a.data.foreach_set("vector", np.asarray(R, np.float32)[used].ravel())
+            else:
+                assert len(ob.data.vertices) == len(R), (name, m, len(ob.data.vertices), len(used), len(R))
+                a.data.foreach_set("vector", np.asarray(R, np.float32).ravel())
             self.bind[ob.name] = R[used], W[used]
             if m == "body":
                 self.round(ob)
@@ -407,6 +446,28 @@ class Person:
                 ob = BP.mesh_object(f"{name}_prop{i}", V, T, F, BP.material(f"prop_{tx}_{opt.get('rough', .8)}", t, False, opt.get("rough", .8), preview), tuple(2 * v for v in c) if c else (1, 1, 1), cols=self.cols)
                 ob["part"] = part
                 self.obs.append((ob, "prop", opt.get("tris", 900)))
+
+    def limbs(self, F, T, bone, region):
+        """a sleeve, a trouser leg or an arm is one piece of the texture: all of it cloth or all of it skin. Per face: 3 skin piece, 1 cloth piece, 0 undecided"""
+        import build_people as BP
+        tp = {}
+        isl = BP.islands([[tp.setdefault((round(float(T[j][0]), 4), round(float(T[j][1]), 4)), len(tp)) for j in t] for _, t in F], len(tp))
+        got, res, n = {}, [0] * len(F), 0
+        for i, k in enumerate(isl):
+            got.setdefault(k, []).append(i)
+        for q in got.values():
+            if np.mean([bone[i].startswith(("upperarm", "lowerarm", "wrist", "finger", "upperleg", "lowerleg")) for i in q]) < .7:
+                continue
+            bare = np.mean([region[i] == 3 for i in q])
+            if .35 < bare < .65:
+                print("STEP undecided", self.name, len(q), round(float(bare), 2), flush=True)
+                continue
+            for i in q:
+                res[i] = 3 if bare > .5 else 1
+                n += (region[i] == 3) != (bare > .5)
+                region[i] = 3 if bare > .5 else 0 if region[i] == 3 else region[i]
+        print("STEP limbs", self.name, n, flush=True)
+        return res
 
     def hems(self, F, T, bone, region, at, own):
         """skin in the shade of a sleeve or a strap is no cloth: faces next to skin with the hue of skin, however dark, and the rest of a texture island that is an arm"""
@@ -440,7 +501,7 @@ class Person:
         return new
 
     @staticmethod
-    def worn(px, F, T, bone):
+    def worn(px, F, T, bone, R, J):
         """work clothes: faded and stained instead of new, leather gloves and boots"""
         n = px.shape[0]
         g = np.random.default_rng(5)
@@ -460,8 +521,31 @@ class Person:
         blue = np.clip((c[..., 2] - c[..., 0] * 1.35 - .04) / .06, 0, 1)
         yel = np.clip((c[..., 1] - c[..., 2] * 1.45) / .10, 0, 1) * np.clip((c[..., 0] - .35) / .1, 0, 1)
         big_, mid, fine = noise(9) * .6 + noise(23) * .4, noise(40) * .6 + noise(90) * .4, noise(300)
-        dirt = np.clip((mid * .6 + big_ * .4 - .50) / .16, 0, 1) * .55
-        oil = np.clip((noise(17) * .4 + noise(60) * .25 + noise(150) * .2 + fine * .15 - .60) / .16, 0, 1) * .6
+        # where clothes get dirty: knees, hems, cuffs, pockets, seat
+        z0, knee, hip = min(R[f][:, 2].min() for f, _ in F), J["lowerleg01.L"].z, J["upperleg01.L"].z
+        bump = lambda v, m, s: float(np.exp(-((v - m) / s) ** 2))      # noqa: E731
+        spot = np.zeros((512, 512))
+        for (f, t), b in zip(F, bone):
+            p = R[f].mean(0)
+            nx = np.cross(R[f][1] - R[f][0], R[f][2] - R[f][0])
+            front = nx[0] / max(np.linalg.norm(nx), 1e-9)
+            v = .10
+            if b.startswith(("upperleg", "lowerleg", "root", "foot")):
+                v = max(v, bump(p[2], knee, .075) * np.clip(front + .3, 0, 1), bump(p[2], z0 + .06, .10), .8 * bump(p[2], hip - .08, .08) * (abs(p[1]) > .07), .5 * bump(p[2], hip, .10) * (front < -.3))
+            elif b.startswith("lowerarm"):
+                v = max(v, .8 * bump(np.linalg.norm(p - np.array(J["wrist." + b[-1]])), .03, .08))
+            elif b.startswith(("spine", "clavicle")):
+                v = max(v, .5 * bump(p[2], hip + .12, .10) * np.clip(front + .2, 0, 1))
+            for j in range(1, len(t) - 1):
+                q = T[t][[0, j, j + 1]] % 1 * 512
+                x0, y0 = np.maximum(q.min(0).astype(int), 0)
+                x1, y1 = np.minimum(q.max(0).astype(int) + 1, 512)
+                spot[y0:y1, x0:x1] = np.maximum(spot[y0:y1, x0:x1], v)
+        for _ in range(14):
+            spot = (spot + np.roll(spot, 1, 0) + np.roll(spot, -1, 0) + np.roll(spot, 1, 1) + np.roll(spot, -1, 1)) / 5
+        spot = big(spot, n)
+        dirt = np.clip((mid * .4 + noise(150) * .35 + fine * .25 - .62 + .30 * spot) / .22, 0, 1) * spot * .75
+        oil = np.clip((noise(70) * .4 + noise(170) * .35 + fine * .25 - .72 + .12 * spot) / .08, 0, 1) * np.clip(spot * 2, 0, 1) * .6
         tris = lambda q: [T[t][[0, j, j + 1]] for (f, t), b in zip(F, bone) if b.startswith(q) for j in range(1, len(t) - 1)]      # noqa: E731
         hand, foot = big(raster(tris(("wrist", "finger")), 512, 1), n), big(raster(tris(("foot", "toe")), 512, 1), n)
         for w, new, old in ((blue, (.15, .20, .27), (.31, .36, .41)), (yel, (.66, .62, .16), (.70, .67, .33))):
@@ -469,7 +553,7 @@ class Person:
             if not m.any():
                 continue
             r = np.clip(y / np.median(y[m]), .2, 2.2) ** (1.45 if w is blue else 1.15)
-            fade = np.clip(big_ * 1.5 - .45 + (r - 1) * .7, 0, 1)[..., None]
+            fade = np.clip(.30 + (big_ - .5) * .35 + (r - 1) * .7, 0, 1)[..., None]
             q = (np.array(new) * (1 - fade) + np.array(old) * fade) * r[..., None] * (.93 + .14 * fine[..., None])
             c = c * (1 - w[..., None]) + q * w[..., None]
         cuff = big(raster(tris(("lowerarm",)), 512, 1), n) & (yel > .3)
@@ -598,7 +682,7 @@ class Person:
             if main:
                 m = np.median(col[max(main, key=size.get)], 0)
                 for i, v in most.items():
-                    if v in ("low", "hand") and low[i] > -spec.get("hem", .24) and np.abs(np.median(col[i], 0) - m).max() < (.16 if "hem" in spec else .09):
+                    if v in ("low", "hand") and low[i] > -spec.get("hem", .24) and np.abs(np.median(col[i], 0) - m).max() < (.16 if spec.get("hem", 0) > .24 else .09):
                         votes[i] = ["top"]
         for k, i in enumerate(isl):
             if region[k] != 3:

@@ -627,12 +627,19 @@ def moves(P, pairs, poses):
         W = np.zeros((n, len(P.rig.names)))
         if low.name in P.bind:
             X, w = P.bind[low.name]
-            X = P.rig.skin(X, w, P.M)
+            rest = low.data.attributes.get("rest")             # looked up in the rest pose: hands on the thighs would give the trousers the weights of the hands
+            at_ = co
+            if rest:
+                at_ = np.empty(n * 3, np.float32)
+                rest.data.foreach_get("vector", at_)
+                at_ = at_.reshape(-1, 3)
+            else:
+                X = P.rig.skin(X, w, P.M)
             kd = KDTree(len(X))
             for i, x in enumerate(X):
                 kd.insert(x, i)
             kd.balance()
-            for i, c in enumerate(co):
+            for i, c in enumerate(at_):
                 for _, j, d in kd.find_n(c, 3):
                     W[i] += w[j] / (d + 1e-4)
             W /= W.sum(1, keepdims=True)
