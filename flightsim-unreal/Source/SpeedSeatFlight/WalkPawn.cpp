@@ -8,6 +8,7 @@
 #include "IslandScatter.h"
 #include "JeepRig.h"
 #include "JeepSound.h"
+#include "ToyRig.h"
 #include "WalkSound.h"
 #include "Components/PointLightComponent.h"
 #include "Components/StaticMeshComponent.h"
