@@ -592,7 +592,7 @@ def distillery(k):
     k.box(x0 - 0.1, x1 + 0.1, y0 - 0.1, y1 + 0.1, -0.8, b, STONE)
     k.eave = ze
     w = [dict(u=2 + i * 3.2, z=2.0, w=1.3, h=1.7, s=1, nh=4) for i in range(5)]
-    S_ = STONE.but(scale=0.66)
+    S_ = PLAST.but(tint=0, col=(0.66, 0.47, 0.25))          # limewashed render between hewn corner stones, on a base of rubble
     k.quoins(x0, x1, y0, y1, b, ze)
     k.body(x0, x1, y0, y1, b, ze, S_, {"y+": w, "y-": w[:3] + [dict(u=13.5, z=b, w=3.0, h=3.4, kind="garage", leaf=SHUT)], "x+": [dict(u=5.5, z=b, w=3.0, h=3.3, kind="open", leaf=SHUT), W(9.3, 1.9, 1.2, 1.6)], "x-": [W(2, 1.9), W(8.5, 1.9)]}, reveal=0.35)
     k.eave = None

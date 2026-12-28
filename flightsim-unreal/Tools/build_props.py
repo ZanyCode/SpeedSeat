@@ -97,7 +97,7 @@ def boat_fishing(k):
         k.lathe((x, y, 0.1), [(r, 0), (r * 0.95, 0.16), (r * 0.6, 0.30), (0.02, 0.36)], net, 10)
     if k.lod == 0:
         for i in range(7):
-            k.blob((0.9 + 0.17 * math.cos(i * 2.1) * 2, 0.1 + 0.2 * math.sin(i * 2.1), 0.36), 0.07, St("smooth", (0.7, 0.18, 0.03), dirt=False))
+            k.ball((0.9 + 0.17 * math.cos(i * 2.1) * 2, 0.1 + 0.2 * math.sin(i * 2.1), 0.36), 0.07, St("smooth", (0.7, 0.18, 0.03), dirt=False))
     k.crate(-0.9, 0.45, 0.10, fill=(0.42, 0.45, 0.47))
     k.crate(-0.85, -0.4, 0.10, yaw=15)
     k.cyl((-2.8, 0.45, 0.1), 0.14, 0.14, 0.36, St("smooth", (0.5, 0.06, 0.03), dirt=False), 8)
@@ -117,7 +117,7 @@ def trestles(k):
 def drift(k):
     """sand and earth washed against a wall: 2 m along y, wall at x = 0. The decal of the ground colours it"""
     n = 9 if k.lod == 0 else 5
-    st = St("smooth", (0.265, 0.200, 0.130), dirt=False)
+    st = St("plaster", (0.300, 0.225, 0.145), dirt=False)
     rows = []
     for i in range(n):
         t = i / (n - 1)
@@ -581,27 +581,33 @@ def laundry_line(k):
 def chicken(k):
     """hen: body, neck, tail and legs in one smooth skin; about 38 cm high"""
     F = St("cloth", (0.4, 0.17, 0.06), 1, dirt=False)
-    n = (9, 6, 4)[k.lod]
+    n = (14, 8, 4)[k.lod]
 
     def ring(x, z, ry, rz):
         return [(x, ry * math.cos(2 * math.pi * i / n + 0.3), z + rz * math.sin(2 * math.pi * i / n + 0.3)) for i in range(n)]
-    st = [(-0.21, 0.335, 0.012, 0.05), (-0.17, 0.30, 0.035, 0.065), (-0.10, 0.235, 0.075, 0.075), (0.0, 0.215, 0.092, 0.088), (0.08, 0.235, 0.075, 0.08), (0.125, 0.29, 0.042, 0.055),
-          (0.145, 0.345, 0.030, 0.035), (0.165, 0.375, 0.026, 0.026), (0.19, 0.375, 0.012, 0.014)]
+    st = [(-0.225, 0.345, 0.010, 0.030), (-0.195, 0.318, 0.028, 0.050), (-0.155, 0.283, 0.050, 0.064), (-0.105, 0.242, 0.074, 0.076), (-0.05, 0.218, 0.089, 0.086), (0.01, 0.212, 0.092, 0.089), (0.06, 0.224, 0.083, 0.086),
+          (0.10, 0.252, 0.064, 0.073), (0.128, 0.290, 0.045, 0.054), (0.145, 0.325, 0.034, 0.040), (0.156, 0.355, 0.028, 0.031), (0.170, 0.378, 0.026, 0.026), (0.188, 0.380, 0.019, 0.020), (0.200, 0.376, 0.009, 0.011)]
     R = [ring(*s) for s in (st if k.lod == 0 else st[::2])]
     k.loft(R, F, ends=(True, True))
     if k.lod == 2:
         return
-    for s in (-1, 1):                                   # wings
-        q = [(0.06, s * 0.088, 0.26), (-0.12, s * 0.10, 0.27), (-0.15, s * 0.085, 0.22), (0.0, s * 0.10, 0.17)]
-        k.poly(q if s < 0 else q[::-1], F.but(col=(0.25, 0.10, 0.04)), smooth=False)
+    for s in (-1, 1):                                   # wings: a folded shield standing off the body, three rows of feathers
+        for r_, (x0, x1, z0, z1, o) in enumerate(((0.075, -0.06, 0.165, 0.272, 0.098), (0.015, -0.135, 0.180, 0.268, 0.106), (-0.05, -0.180, 0.215, 0.272, 0.104))):
+            g = 1.0 - 0.22 * r_
+            w_ = lambda x: 0.008 + 0.004 * r_ + max(0.02, 0.094 - 2.2 * max(0.0, -x - 0.05) ** 1.55 - 1.5 * max(0.0, x - 0.02) ** 1.5)      # noqa: E731, B023  (lies on the body, which narrows to the tail)
+            q = [(x0, s * w_(x0), (z0 + z1) / 2 + 0.01), (x0 - 0.03, s * w_(x0 - 0.03) * 0.86, z1), (x1 + 0.02, s * w_(x1 + 0.02) * 0.86, z1 + 0.012), (x1, s * w_(x1), (z0 + z1) / 2 + 0.030), (x1 + 0.05, s * w_(x1 + 0.05), z0 + 0.028), (x0 - 0.03, s * w_(x0 - 0.03) * 0.95, z0)]
+            k.poly(q[::-1] if s < 0 else q, F.but(col=(0.36 * g, 0.155 * g, 0.055 * g)), smooth=True, ao=1.0 - 0.13 * r_)
+        k.beam((0.0, s * 0.045, 0.19), (0.0, s * 0.045, 0.125), 0.036, 0.040, F)            # thigh
+        k.ball((0.186, s * 0.0175, 0.386), 0.0045, St("smooth", (0.01, 0.01, 0.01), dirt=False), n=5)
         L = St("smooth", (0.55, 0.35, 0.05), dirt=False)
         k.beam((0.0, s * 0.04, 0.15), (0.01, s * 0.045, 0.01), 0.014, 0.014, L)
         for a in (-0.5, 0, 0.5):
             k.beam((0.01, s * 0.045, 0.008), (0.05, s * 0.045 + a * 0.05, 0.006), 0.009, 0.008, L)
-    for i in range(4):                                  # tail feathers
-        a = 0.5 + 0.22 * i
+    for i in range(8):                                  # tail feathers, a fan of two rows
+        a = 0.42 + 0.20 * (i % 4) + 0.10 * (i // 4)
         for rev in (0, 1):
-            q = [(-0.16, -0.012, 0.29), (-0.16, 0.012, 0.31), (-0.16 - 0.14 * math.cos(a), 0.01, 0.30 + 0.14 * math.sin(a)), (-0.17 - 0.11 * math.cos(a), -0.01, 0.27 + 0.13 * math.sin(a))]
+            o_ = (i // 4 * 2 - 1) * (0.012 + 0.006 * (3 - i % 4))
+            q = [(-0.15, o_ * 0.5, 0.285), (-0.16, o_ * 0.5, 0.325), (-0.17 - 0.10 * math.cos(a), o_, 0.335 + 0.12 * math.sin(a)), (-0.165 - 0.155 * math.cos(a), o_ * 1.3, 0.305 + 0.15 * math.sin(a)), (-0.165 - 0.12 * math.cos(a), o_, 0.265 + 0.11 * math.sin(a))]
             k.poly(q if rev else q[::-1], F.but(tint=0, col=(0.03, 0.045, 0.04)))
     RD = St("smooth", (0.55, 0.03, 0.02), dirt=False)
     for rev in (0, 1):

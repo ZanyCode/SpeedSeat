@@ -14,11 +14,11 @@ import build_level as B
 import kit
 
 # metres after which small things are no longer drawn (Niedrig has no time for them)
-CULL = {"drift": 110, "shed": 1300, "trestles": 400, "person_stand": 450, "person_walk": 450, "person_woman": 450, "person_carry": 450, "person_sit": 350, "person_child": 400, "person_lean": 450, "person_talk": 450, "person_shopper": 450, "person_mech": 450, "person_marshal": 450, "person_sweep": 450, "person_porter": 450, "person_sit_b": 350, "domino_table": 300, "vendor": 500, "net_heap": 400, "chicken": 130, "laundry_line": 400,
+CULL = {"stand_kit": 350, "hose": 300, "drift": 110, "shed": 1300, "trestles": 400, "person_stand": 450, "person_walk": 450, "person_woman": 450, "person_carry": 450, "person_sit": 350, "person_child": 400, "person_lean": 450, "person_talk": 450, "person_shopper": 450, "person_mech": 450, "person_marshal": 450, "person_sweep": 450, "person_porter": 450, "person_sit_b": 350, "domino_table": 300, "vendor": 500, "net_heap": 400, "chicken": 130, "laundry_line": 400,
         "crate_stack": 260, "bin_barrel": 260, "bench": 380, "kerb": 380, "wire": 450, "fence_garden": 650, "fence_picket": 600, "wall_garden": 900, "wall_5": 900, "fence": 700, "fence_yard": 650, "water_tank": 900, "cones": 300,
         "well": 700, "tree_ring": 700, "boat_dinghy": 1500, "lamp_post": 1500, "car": 1300, "pickup": 1300}
-CULL.update({n + t: CULL[n] for n, ts in (("person_stand", ("_l", "_r", "_b", "_b_l", "_b_r")), ("person_woman", ("_l", "_r")), ("person_talk", ("_l", "_r")), ("person_shopper", ("_l", "_r")), ("person_sit", ("_c", "_t", "_b_t", "_c_t"))) for t in ts})      # heads turned to one side, hands on a table
-NO_COLLISION = {"drift", "chicken", "laundry_line", "wire", "kerb", "cones"} | {n for n in CULL if n.startswith("person")}
+CULL.update({n + t: CULL[n] for n, ts in (("person_stand", ("_l", "_r", "_b", "_b_l", "_b_r")), ("person_woman", ("_l", "_r")), ("person_talk", ("_l", "_r", "_b", "_b_l", "_b_r", "_c", "_c_l", "_c_r")), ("person_shopper", ("_l", "_r")), ("person_sit", ("_c", "_t", "_b_t", "_c_t"))) for t in ts})      # heads turned to one side, hands on a table
+NO_COLLISION = {"stand_kit", "hose", "drift", "chicken", "laundry_line", "wire", "kerb", "cones"} | {n for n in CULL if n.startswith("person")}
 NO_SHADOW = {"drift", "wire", "kerb", "SM_Cessna_Hulls"}
 HULLS = [(0.05, 0.17, 0.30), (0.42, 0.09, 0.06), (0.50, 0.36, 0.08), (0.05, 0.22, 0.19), (0.58, 0.56, 0.50), (0.10, 0.30, 0.42)]
 BANDS = [(0.58, 0.56, 0.50), (0.48, 0.33, 0.05), (0.03, 0.17, 0.20), (0.40, 0.07, 0.05)]
@@ -103,9 +103,31 @@ def ground(spawn_, meta, tools_out, only=None):
 
 # ------------------------------------------------------------------ airfield ---
 AIRFIELD = [("terminal", -380, -124, None), ("hangar", -262, -141, None), ("hangar_small", -222, -136, None), ("tower", -478, -118, None), ("fuel_station", -326, -112, None)]
-PARKED = ((-441, -78, -90), (-411, -77.5, -91), (-394, -78, -90), (-358, -78, -92), (-342, -78.3, -88), (-326, -77.8, -91), (-238.6, -119, -88), (-260.6, -140.6, -87))
+TEAL, NAVY, SAND_ = (0.03, 0.20, 0.21), (0.035, 0.07, 0.20), (0.62, 0.33, 0.04)      # stripes of the kit aircraft
+# along, lateral, heading, aircraft ("" = Cessna, B and C = its other paint schemes), stripe
+PARKED = ((-436, -78, -90, "", None), (-416, -77.0, -94, "plane_low", TEAL), (-386, -76, -89, "plane_twin", NAVY), (-368, -77.5, -92, "B", None), (-345, -78.3, -88, "C", None), (-326, -77.8, -91, "", None),
+          (-238.6, -119, -88, "plane_low", SAND_), (-260.6, -140.6, -87, "C", None), (-222, -74, -86, "plane_twin", TEAL), (-242, -75.5, -93, "B", None))
 CESSNA = [("SM_Cessna_Airframe", (0, 0, 0)), ("SM_Cessna_Propeller", (236, 0, 0)), ("SM_Cessna_FlapL", (-55.29, -187.5, 112.08)), ("SM_Cessna_FlapR", (-55.29, 187.5, 112.08)),
           ("SM_Cessna_AileronL", (-40.59, -417.5, 118.91)), ("SM_Cessna_AileronR", (-40.59, 417.5, 118.91)), ("SM_Cessna_Elevator", (-533, 0, 30)), ("SM_Cessna_Rudder", (-516.1, 0, 36))]
+
+
+def livery(kind):
+    """the material of the Cessna with another picture (Tools/make_cessna_liveries.py)"""
+    t = B.tex(os.path.join(B.TOOLS_OUT, "cessna", f"T_Cessna_Livery_{kind}.png"), "/Game/Flight/Kit/Textures")
+    n, o = (unreal.load_asset(f"/Game/Flight/Cessna/T_Cessna_Livery_{q}") for q in ("N", "ORM"))
+
+    def make(m):
+        MP, MEL = unreal.MaterialProperty, unreal.MaterialEditingLibrary
+        m.set_editor_property("used_with_instanced_static_meshes", True)
+        s = B.sample(m, t, None, -900, 250)
+        c = B.hlsl(m, "return V.rgb * C.rgb;", {"V": B.expr(m, unreal.MaterialExpressionVertexColor, -900, 0), "C": (s, "RGB")}, x=-500, y=100)
+        B.out(m, c, MP.MP_BASE_COLOR)
+        B.out(m, B.sample(m, n, None, -900, 500, normal=True), MP.MP_NORMAL, "RGB")
+        q = B.sample(m, o, None, -900, 800, linear=True)
+        B.out(m, q, MP.MP_ROUGHNESS, "G")
+        B.out(m, q, MP.MP_METALLIC, "B")
+        B.out(m, q, MP.MP_AMBIENT_OCCLUSION, "R")
+    return kit.cached(f"M_CessnaLivery_{kind}", (kind, t.get_path_name(), 1), make)
 
 
 def airfield(c):
@@ -115,20 +137,28 @@ def airfield(c):
     r = random.Random(12)
     for nm, a, l, col in AIRFIELD:
         put(c, nm, *c.rp(a, l), elev - 0.04, front, col, A)
-    put(c, "fuel_truck", *c.rp(-338, -97), elev + 0.01, head + 8, None, A)
-    for k, (a, l, yaw) in enumerate(PARKED):
+    put(c, "fuel_truck", *c.rp(-337.5, -88.5), elev + 0.01, head + 4, None, A)
+    put(c, "hose", *c.rp(-340.9, -86.6), elev + 0.012, head + 106, None, A)
+    for k, (a, l, yaw, kind, col) in enumerate(PARKED):
         x, y = c.rp(a, l)
+        if k % 2 == 0 and k < 6 or k == 8:
+            put(c, "cones", *c.rp(a + (7.6 if kind == "plane_twin" else 6.6), l + 1.0), elev + 0.01, r.uniform(0, 360), None, A)
+        if kind.startswith("plane"):
+            put(c, kind, x, y, elev + 0.005, head + yaw + 180.0, (0.5, 0.5, 0.5, 0.5, 0.5, 0.5, *col), A)
+            continue
+        paint = [(0, livery(kind))] if kind else None
+        if l > -130:
+            put(c, "stand_kit", x, y, elev + 0.01, head + yaw + 180.0, None, A)
         w = head + yaw + 180.0
         cw, sw = math.cos(math.radians(w)), math.sin(math.radians(w))
         up = 0.08 if l < -130 else 0.0                              # on the floor of the hangar
         for pn, off in CESSNA:
             pm = unreal.load_asset(f"/Game/Flight/Cessna/{pn}")
             if pm:
-                c.inst(pm, (x * 100 + off[0] * cw - off[1] * sw, y * 100 + off[0] * sw + off[1] * cw, (elev + up) * 100 + 111 + off[2]), w, folder=A, collide=False)
+                c.inst(pm, (x * 100 + off[0] * cw - off[1] * sw, y * 100 + off[0] * sw + off[1] * cw, (elev + up) * 100 + 111 + off[2]), w, mats_=[(i, m) for i, s in enumerate(pm.static_materials) for _, m in (paint or ()) if str(s.material_slot_name) == "M_Livery"] or None, folder=A, collide=False)
         put(c, "SM_Cessna_Hulls", x, y, elev + up + 1.11, w, None, A)                     # collision only, not drawn
-        if k % 2 == 0 and k < 6:
-            put(c, "cones", *c.rp(a + 6.6, l + 1.0), elev + 0.01, r.uniform(0, 360), None, A)
     put(c, "windsock", *c.rp(rw["length"] / 2 - 260, -48), c.H(*c.rp(rw["length"] / 2 - 260, -48)) - 0.02, 180.0, None, A)
+    put(c, "windsock", *c.rp(-340, -39.0), c.H(*c.rp(-340, -39.0)) - 0.02, 200.0, None, A)
     for s in (1, -1):                                                # PAPI on the left of both touchdown zones, lenses to the approach
         put(c, "papi", *c.rp(s * (rw["length"] / 2 - 300), -22 * s if False else -22), elev, head + (0 if s < 0 else 180), None, A)
     # behind and between the buildings
@@ -139,7 +169,7 @@ def airfield(c):
         put(c, nm, *c.rp(a, l), elev - 0.02, head + yaw, None if col is None else (*col, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5), A)
     for nm, a, l, yaw, z in (("person_stand", -318.0, -70.5, 200, 0.02), ("person_woman", -317.1, -69.6, 20, 0.02), ("person_walk", -372, -104, 60, 0.02), ("person_marshal", -331, -98.5, 150, 0.02),
                              ("person_sit", -376.0, -121.5 + 0.77, 90, 0.23), ("person_mech", -270.4, -124.6, 5, 0.02),
-                             ("person_talk", -268.6, -124.9, 175, 0.02), ("person_porter", -240, -112, 250, 0.02), ("person_talk", -317.9, -69.2, 290, 0.02), ("person_marshal", -284.5, -68.5, 100, 0.02), ("person_mech", -339.5, -74.8, 200, 0.02), ("person_shopper", -384, -108, 120, 0.02)):
+                             ("person_talk_b", -268.6, -124.9, 175, 0.02), ("person_porter", -240, -112, 250, 0.02), ("person_talk_c", -317.9, -69.2, 290, 0.02), ("person_marshal", -284.5, -68.5, 100, 0.02), ("person_mech", -339.5, -74.8, 200, 0.02), ("person_shopper", -384, -108, 120, 0.02)):
         cl = (*r.choice(((0.17, 0.085, 0.05), (0.11, 0.055, 0.035), (0.24, 0.13, 0.08), (0.33, 0.20, 0.13))), *r.choice(((0.62, 0.61, 0.56), (0.06, 0.17, 0.33), (0.60, 0.42, 0.08), (0.42, 0.07, 0.05))),
               *r.choice(((0.05, 0.07, 0.12), (0.36, 0.30, 0.20), (0.15, 0.12, 0.08))))
         put(c, nm, *c.rp(a, l), elev + z, head + yaw, cl, A)
@@ -151,9 +181,9 @@ def airfield(c):
         for a in (-520, -180):
             x, y = c.rp(a, l)
             put(c, "fence", x, y, c.H(x, y) - 0.05, head + 90, None, A)
-    for a, l, yaw in ((-404.5, -92.0, 20), (-250.8, -112.5, -35), (-334.0, -88.0, 75), (-280.0, -75.5, 160)):
+    for a, l, yaw in ((-404.5, -92.0, 20), (-250.8, -112.5, -35), (-330.5, -93.0, 75), (-280.0, -75.5, 160)):
         put(c, "ground_gear", *c.rp(a, l), elev + 0.01, head + yaw, None, A)
-    for a, l, yaw in ((-333.0, -100.5, 10), (-234.0, -124.5, 60), (-246.6, -121.5, 200), (-386.0, -104.5, 130), (-276.0, -70.5, 30), (-315.5, -84.5, 80)):
+    for a, l, yaw in ((-332.0, -86.2, 10), (-234.0, -124.5, 60), (-246.6, -121.5, 200), (-386.0, -104.5, 130), (-276.0, -70.5, 30), (-315.5, -84.5, 80)):
         put(c, "cones", *c.rp(a, l), elev + 0.01, head + yaw, None, A)
     dress_airfield(c)
     ground(c.spawn, c.meta, c.tools_out, {"airfield"})
@@ -398,7 +428,7 @@ def dressing(c, boxes):
             t = g.uniform(0.6, 1.4)
             while t < L - 0.5:                                      # sand and earth washed against the wall
                 u, v = ax + (bx - ax) * t / L - nx * 0.02, ay + (by - ay) * t / L - ny * 0.02
-                if not (front and abs(v) < 1.1) and g.random() < 0.35:
+                if not front and g.random() < 0.62:                  # the steps in front stand out from the wall
                     heap(h["x"] + u * co - v * si, h["y"] + u * si + v * co, h["yaw"] + math.degrees(math.atan2(ny, nx)), g.uniform(0.9, 1.7))
                 t += g.uniform(0.9, 1.7)
         for _ in range(3):                                          # and scattered over the yard
@@ -414,7 +444,7 @@ def dressing(c, boxes):
             drop(g.choice(WALLS), ax + (bx - ax) * t / L - (by - ay) / L * o, ay + (by - ay) * t / L + (bx - ax) / L * o, off=0.05)
             t += g.uniform(0.12, 0.36)
         for sd in (-1, 1):
-            if g.random() < (0.4 if f["m"] == "wall_garden" else 0.15):
+            if g.random() < (0.65 if f["m"] == "wall_garden" else 0.35):
                 t = g.uniform(0.25, 0.75)
                 heap(ax + (bx - ax) * t, ay + (by - ay) * t, math.degrees(math.atan2(bx - ax, -(by - ay))) + (0 if sd > 0 else 180), g.uniform(0.6, 1.1) if f["m"] == "wall_garden" else g.uniform(0.45, 0.8))
     for q in P["poles"]:
@@ -452,13 +482,31 @@ def farmland(c, veg, keep):
     """rows of plants on the plots of the plan"""
     r = random.Random(4711)
     n = 0
+    M = small_things()
+    W = weed_mats(M)
     spec = {"banana": (3.6, 3.2, ("SM_Banana_A", "SM_Banana_B"), (0.8, 1.15), 0.2), "cane": (2.1, 1.75, ("SM_Cane",), (0.95, 1.3), 0.1),
             "garden": (2.1, 1.7, ("SM_Taro_A", "SM_Bush_A", "SM_Taro_C"), (0.32, 0.5), 0.05), "coco": (8.5, 8.5, ("SM_Palm_A", "SM_Palm_B"), (0.8, 1.1), 0.3)}
     for f in c.plan["fields"]:
         co, si = math.cos(math.radians(f["yaw"])), math.sin(math.radians(f["yaw"]))
         keep.append(((f["x"], f["y"]), (f["sx"] / 2 + 2, f["sy"] / 2 + 2, f["yaw"])))
+        Q = [(u * f["sx"] / 2, v * f["sy"] / 2) for u, v in f.get("q", ((-1, -1), (1, -1), (1, 1), (-1, 1)))]
+        E_ = list(zip(Q, Q[1:] + Q[:1]))
+        if f["crop"] not in ("grass", "coco"):                      # weeds along the margins, thick here and thin there
+            for (ax, ay), (bx, by) in E_:
+                L, t, ph = math.hypot(bx - ax, by - ay), 0.0, r.uniform(0, 9)
+                while t < L:
+                    if (0.5 + 0.5 * math.sin(t * 0.7 + ph) * math.sin(t * 0.23 + ph)) ** 2 + r.uniform(-0.15, 0.15) > 0.22:
+                        k_, o = r.choice(("Tuft", "TuftTall", "TuftTall", "TuftDry", "Rosette", "Tuft")), r.gauss(-0.1, 0.45)
+                        u, v = ax + (bx - ax) * t / L - (by - ay) / L * o, ay + (by - ay) * t / L + (bx - ax) / L * o
+                        x, y, s = f["x"] + u * co - v * si, f["y"] + u * si + v * co, r.uniform(0.7, 1.35)
+                        if k_ in M:
+                            c.inst(M[k_], (x * 100, y * 100, c.H(x, y) * 100 - 1.0), r.uniform(0, 360), (s, s, s), W[k_], folder="Places/Dressing", collide=False)
+                    t += r.uniform(0.25, 0.75)
         if f["crop"] not in spec:
             continue
+        inside = lambda u, v: all((bx - ax) * (v - ay) - (by - ay) * (u - ax) > 0.5 * math.hypot(bx - ax, by - ay) for (ax, ay), (bx, by) in E_)      # noqa: E731, B023
+        p0, p1 = r.uniform(0, 9), r.uniform(0, 9)
+        lush = lambda u, v: 0.5 + 0.5 * math.sin(u * 0.19 + p0 + 1.3 * math.sin(v * 0.11 + p1)) * math.sin(v * 0.23 + p1)      # noqa: E731, B023  where the soil is good
         rows, step, names, (s0, s1), sink = spec[f["crop"]]
         one = r.choice([q for q in names if veg.get(q)] or [None])
         ms = [veg[one]] if f["crop"] == "garden" and one else [veg[q] for q in names if veg.get(q)]
@@ -468,11 +516,12 @@ def farmland(c, veg, keep):
         while b < f["sy"] / 2 - 0.6:
             a = -f["sx"] / 2 + 1.2 + r.uniform(0, step * 0.4)
             while a < f["sx"] / 2 - 0.8:
-                if r.random() < 0.94:
+                good = lush(a, b) if f["crop"] != "coco" else 0.8
+                if inside(a, b) and r.random() < min(0.95, 0.42 + 1.5 * good):
                     j = 1.4 if f["crop"] == "coco" else 0.16
                     u, v = a + r.uniform(-j, j), b + r.uniform(-j, j)
                     x, y = f["x"] + u * co - v * si, f["y"] + u * si + v * co
-                    s = r.uniform(s0, s1)
+                    s = r.uniform(s0, s1) * (0.72 + 0.36 * good)
                     c.inst(r.choice(ms), (x * 100, y * 100, (c.H(x, y) - sink) * 100), r.uniform(0, 360), (s, s, s), folder="Places/Fields", collide=f["crop"] == "coco")
                     n += 1
                 a += step

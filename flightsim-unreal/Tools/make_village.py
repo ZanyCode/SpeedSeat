@@ -413,8 +413,12 @@ for yd in yards:
     if rnd.random() < 0.38:
         put("crate_stack", *at(f[0] - 0.9, rnd.uniform(-2, 2)), h["yaw"] + 180)
     if rnd.random() < 0.34:
+        flock = []
         for _ in range(rnd.randint(3, 7)):
             x, y = at(f[0] - 3 + rnd.uniform(-2, 2), rnd.uniform(-4, 4))
+            if any(math.dist((x, y), q) < 0.55 for q in flock):
+                continue
+            flock.append((x, y))
             if not hit(rect(x, y, 0, (-0.3, -0.3, 0.3, 0.3))):
                 put("chicken", x, y, rnd.uniform(0, 360), solid=False, sink=0.0, scale=rnd.uniform(0.85, 1.15), cols=[*rnd.choice([(0.55, 0.53, 0.48), (0.26, 0.10, 0.03), (0.06, 0.04, 0.03), (0.36, 0.17, 0.05)]), 0.5, 0.5, 0.5, 0.5, 0.5, 0.5])
     if rnd.random() < 0.30:
@@ -827,10 +831,23 @@ print("in the plots: paths", n_path, "beds", n_bed, "sheds", n_shed, "washing li
 Bm = ndimage.gaussian_filter(np.asarray(YARD, np.float32) / 255, 1.6)
 F = Image.new("L", (2048, 2048), 0)
 fd = ImageDraw.Draw(F)
+for f in fields:                                          # no plot is a rectangle: corners drawn in (u, v of the four corners, in halves of the size)
+    if f["crop"] != "grass":
+        k_ = (0.03, 0.17) if min(f["sx"], f["sy"]) > 9 else (0.02, 0.10)
+        f["q"] = [[round(u_ * (1 - xr.uniform(*k_)), 3), round(v_ * (1 - xr.uniform(*k_)), 3)] for u_, v_ in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+
+
+def in_plot(f, u, v):
+    """(-1..1, -1..1) of the rectangle -> the drawn-in plot"""
+    a, b = (u + 1) / 2, (v + 1) / 2
+    q = f["q"]
+    return [(q[0][i] * (1 - a) + q[1][i] * a) * (1 - b) + (q[3][i] * (1 - a) + q[2][i] * a) * b for i in (0, 1)]
+
+
 for f in fields:
     if f["crop"] not in ("grass", "coco"):
         bx_, by_ = f["sx"] / 2, f["sy"] / 2
-        rim_ = [(u_ * bx_, v_ * by_) for u_, v_ in [(-1 + t_ / 6, -1) for t_ in range(12)] + [(1, -1 + t_ / 6) for t_ in range(12)] + [(1 - t_ / 6, 1) for t_ in range(12)] + [(-1, 1 - t_ / 6) for t_ in range(12)]]
+        rim_ = [(q_[0] * bx_, q_[1] * by_) for q_ in (in_plot(f, u_, v_) for u_, v_ in [(-1 + t_ / 6, -1) for t_ in range(12)] + [(1, -1 + t_ / 6) for t_ in range(12)] + [(1 - t_ / 6, 1) for t_ in range(12)] + [(-1, 1 - t_ / 6) for t_ in range(12)])]
         j_ = min(0.9, by_ * 0.12)                         # nobody ploughs along a ruler, and not every plot was turned this year
         c_, s_ = cos(rad(f["yaw"])), sin(rad(f["yaw"]))
         rim_ = [(u_ * 0.985 + xr.uniform(-j_, j_), v_ * 0.97 + xr.uniform(-j_, j_)) for u_, v_ in rim_]
@@ -959,18 +976,33 @@ for q in people:
     if at_fence(q["x"], q["y"], 0.8) or any(o is not q and o["m"] == q["m"] and not any(o is g_ for g_ in gone) and math.dist((o["x"], o["y"]), (q["x"], q["y"])) < 15 for o in people):
         gone.append(q)
 people[:] = [q for q in people if not any(q is g_ for g_ in gone)]
+# three men who tell something: the same one never twice within 60 m; where all three are near, somebody else stands there
+talk_ = [q for q in people if q["m"] == "person_talk"]
+set_ = []
+for q in talk_:
+    far = lambda m_, pool: min((math.dist((o["x"], o["y"]), (q["x"], q["y"])) for o in pool if o["m"] == m_), default=999.0)      # noqa: E731, B023
+    best = max(("person_talk", "person_talk_b", "person_talk_c"), key=lambda m_: (min(far(m_, set_), 150.0), -sum(o["m"] == m_ for o in set_)))
+    if far(best, set_) < 60:
+        others = [o for o in people if o is not q]
+        best = max(("person_stand", "person_woman", "person_shopper", "person_stand_b"), key=lambda m_: far(m_, others))
+        if far(best, others) < 15:
+            gone.append(q)
+            continue
+    q["m"] = best
+    set_.append(q)
+people[:] = [q for q in people if not any(q is g_ for g_ in gone)]
 # heads to the partner: whoever listens looks at the one who tells something, he at the nearest
 for q in people:
     if q["m"].startswith("person_sit") and any(math.dist((o["x"], o["y"]), (q["x"], q["y"])) < 1.0 for o in props if o["m"] == "domino_table"):
         q["m"] += "_t"
         continue
-    if q["m"] not in ("person_stand", "person_stand_b", "person_woman", "person_talk", "person_shopper"):
+    if q["m"] not in ("person_stand", "person_stand_b", "person_woman", "person_talk", "person_talk_b", "person_talk_c", "person_shopper"):
         continue
     near_ = sorted((math.dist((o["x"], o["y"]), (q["x"], q["y"])), i_) for i_, o in enumerate(people) if o is not q and abs(o["x"] - q["x"]) < 2.7 and abs(o["y"] - q["y"]) < 2.7)
     near_ = [(d__, people[i_]) for d__, i_ in near_ if d__ < 2.7]
     if not near_:
         continue
-    o = near_[0][1] if q["m"] == "person_talk" else next((o for _, o in near_ if o["m"].startswith("person_talk")), near_[0][1])
+    o = near_[0][1] if q["m"].startswith("person_talk") else next((o for _, o in near_ if o["m"].startswith("person_talk")), near_[0][1])
     turn = (deg(math.atan2(o["y"] - q["y"], o["x"] - q["x"])) - q["yaw"] + 180) % 360 - 180      # + = to his right
     if abs(turn) > 55:                                    # the body turns as well
         q["yaw"] = round(q["yaw"] + turn - math.copysign(38, turn), 1)
