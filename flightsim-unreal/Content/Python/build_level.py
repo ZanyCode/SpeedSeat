@@ -921,15 +921,28 @@ return smoothstep(0.58, 0.74, a) * smoothstep(0.35, 0.9, S.w) * 0.85;""", {"P": 
     # the last kilometres of the sea fade into the colour of the air right above the horizon (it was a dark line there)
     haze = hlsl(m, """float d = Z * 0.00001;
 float down = -normalize(LWCToFloat(P) - LWCToFloat(C)).z;                    // low above the water the last kilometres are one row of pixels
-return max(1.0 - exp(-max(d - 4.0, 0.0) / 22.0), smoothstep(0.0320, 0.0, down) * smoothstep(0.2, 3.0, d) * 0.92) * 0.92;""", {"Z": pd, "P": wp, "C": cam}, "FLOAT1", x=-600, y=1000)
+float day = smoothstep(0.15, 0.45, SUN.z);                                   // a clearer line of the horizon by day
+return max(1.0 - exp(-max(d - 4.0, 0.0) / lerp(22.0, 45.0, day)), smoothstep(lerp(0.0320, 0.0100, day), 0.0, down) * smoothstep(0.2, 3.0, d) * lerp(0.92, 0.70, day)) * 0.92;""", {"Z": pd, "P": wp, "C": cam,
+                 "SUN": expr(m, unreal.MaterialExpressionSkyAtmosphereLightDirection, -900, 1050)}, "FLOAT1", x=-600, y=1000)
     up = hlsl(m, "float3 v = normalize(LWCToFloat(P) - LWCToFloat(C)); return normalize(float3(v.xy, 0.012));", {"P": wp, "C": cam}, x=-600, y=1100)
     air = expr(m, unreal.MaterialExpressionSkyAtmosphereViewLuminance, -400, 1100)
     MEL.connect_material_expressions(up, "", air, "WorldDirection")
-    # low sun: the reflection picture of the sky is nearly black away from the sun, the sea mirrors the glow above the horizon by itself; the wave backs more, the faces less
+    # Low sun: the reflection picture of the sky is nearly black away from the sun, so the sea mirrors the glow above the horizon by itself, in its own
+    # colour (greyed it looked mauve under an orange sky); steeper down it mirrors the higher, bluer sky. And the path of the sun: near the viewer the
+    # renderer makes it, but it ends where the haze begins, so it is carried on to the horizon here: how many small waves are tilted just right
     glow = hlsl(m, """float3 v = normalize(LWCToFloat(C) - LWCToFloat(P));
-float f = pow(saturate(1.0 - v.z * 1.4 + dot(W.xy, normalize(v.xy + 0.0001)) * 1.5), 4.0) * 0.34 * smoothstep(0.30, 0.04, SUN.z) * smoothstep(-0.16, 0.0, SUN.z);
+float low = smoothstep(0.30, 0.06, SUN.z) * smoothstep(-0.16, 0.0, SUN.z);
+float f = pow(saturate(1.0 - v.z * 1.4 + dot(W.xy, normalize(v.xy + 0.0001)) * 1.5), 4.0) * 0.62;
 float g = dot(AIR, float3(0.30, 0.59, 0.11));
-return lerp(lerp(AIR, g * float3(0.74, 0.80, 1.12), 0.72) * f * (1.0 - A), AIR, H);""", {"AIR": air, "P": wp, "C": cam, "W": wav, "A": film, "H": haze,
+float3 mir = lerp(AIR, g * float3(0.80, 0.86, 1.0), lerp(0.08, 0.60, smoothstep(0.04, 0.45, v.z)));
+float3 o = mir * f + g * float3(0.30, 0.38, 0.50) * 0.07 * (1.0 - f);
+float3 h = normalize(v + SUN);
+float2 e = h.xy / max(h.z, 0.05) + W.xy;
+float s2 = W.z * 0.5 + 0.0016;
+float path = exp(-dot(e, e) / (2.0 * s2)) / (6.283 * s2) * pow(1.0 - saturate(dot(v, h)), 5.0) / (4.0 * max(v.z + SUN.z, 0.10));
+o += SUNL * min(path, 1.2) * smoothstep(300.0, 1400.0, Z * 0.01) * smoothstep(0.0, 0.03, SUN.z);
+return lerp(o * low * (1.0 - A * 0.35), AIR + SUNL * min(path, 1.2) * low * 0.5, H);""", {"AIR": air, "P": wp, "C": cam, "W": wav, "A": film, "H": haze, "Z": pd,
+              "SUNL": expr(m, unreal.MaterialExpressionSkyAtmosphereLightIlluminance, -900, 1250),
               "SUN": expr(m, unreal.MaterialExpressionSkyAtmosphereLightDirection, -900, 1150)}, x=-400, y=1200)
     out(m, glow, unreal.MaterialProperty.MP_EMISSIVE_COLOR)
     out(m, op(m, unreal.MaterialExpressionMax, film, haze, -200, 300), unreal.MaterialProperty.MP_OPACITY)
@@ -1591,6 +1604,7 @@ CLOUD_UV = f"/ {CLOUDS['period']} + float2({CLOUDS['wind'][0]}, {CLOUDS['wind'][
 # The clouds: the map gives the heap, large rounded cells (R of the noise) its towers, small ones (G) the billows on them, and near the flat
 # base the same cells the other way round as wisps. at() returns: how full (0 .. 1), height of the heap, billows, depth below the surface in
 # metres (negative = outside). q = place that drifts with the wind (metres), H = height in the layer (0 .. 1), KM = distance, MIP = level of the map.
+# Edge and flat base get wider with the distance: a base thinner than a pixel broke into stairs when the aircraft banked.
 # The edge is as wide as a step of the ray at that distance, and the small cells fade out before they would flicker.
 # Tried out with small steps offline: the light of the materials needs this shape, not the other way round.
 CLOUD_SHAPE = f"""struct FCloud {{
@@ -1614,7 +1628,7 @@ float4 at(Texture2D M, SamplerState MS, Texture3D V, SamplerState VS, float2 q, 
         float tiny = Texture3DSampleLevel(V, VS, qn.yzx / 210.0, 0).g;
         dep -= (lerp(tiny, 1.0 - tiny, smoothstep(0.03, 0.16, H)) - 0.5) * 30.0 * close;
     }}
-    float full = smoothstep(0.0, max(22.0 - 10.0 * close, KM * 4.0), dep) * smoothstep(0.0, max(0.03, KM * 0.008), H - 0.012 * n) * step(0.02, top);
+    float full = smoothstep(0.0, max(22.0 - 10.0 * close, KM * 4.0), dep) * smoothstep(0.0, max(0.03, KM * 0.008), H - 0.012 * n) * smoothstep(0.03, 0.09, top);
     return float4(full, top, big * 0.55 + (1.0 - n) * 0.45, dep);
 }}
 }} Cl;
@@ -1687,13 +1701,17 @@ float4 c = Cl.at(M, MSampler, V, VSampler, q, H, MIP, KM);
 // light of the sky: little at the flat base and deep inside
 float ao = lerp(0.22, 1.0, smoothstep(0.0, 1.0, H / max(c.y, 0.12))) * (1.0 - 0.45 * smoothstep(20.0, 300.0, c.w));
 // darker creases between the billows, otherwise a side in full sun is one white area
-return float3(c.x * 0.080 * {CLOUD_FAR}, ao, lerp(0.74, 1.0, smoothstep(0.35, 0.85, c.z)));""",
-                {"C": cons, "P": wp, "T": t, "H": (at, "NormAltitudeInLayer"), "V": nv, "M": tm}, x=-600)
+// far clouds thin out right in front of a low sun: bars across it cut its disc into slivers
+float3 d = normalize(LWCToFloat(P) - LWCToFloat(CAM));
+float gap = 1.0 - 0.9 * smoothstep(0.085, 0.030, length(d - SUN)) * smoothstep(6.0, 12.0, KM) * smoothstep(0.20, 0.10, SUN.z);
+return float3(c.x * 0.080 * gap * {CLOUD_FAR}, ao, lerp(0.86, 1.0, smoothstep(0.35, 0.85, c.z)));""",
+                {"C": cons, "P": wp, "T": t, "H": (at, "NormAltitudeInLayer"), "V": nv, "M": tm, "CAM": expr(m, unreal.MaterialExpressionCameraPositionWS, -1400, 700),
+                 "SUN": expr(m, unreal.MaterialExpressionSkyAtmosphereLightDirection, -1400, 800)}, x=-600)
     out(m, mask(m, dens, "r", -300, 0), unreal.MaterialProperty.MP_SUBSURFACE_COLOR)
     out(m, mask(m, dens, "g", -300, 100), unreal.MaterialProperty.MP_AMBIENT_OCCLUSION)
     out(m, mask(m, dens, "b", -300, 200), unreal.MaterialProperty.MP_BASE_COLOR)
     for k, v in (("const_phase_g", 0.75), ("const_phase_g2", -0.15), ("const_phase_blend", 0.5), ("multi_scattering_approximation_octave_count", 2),
-                 ("const_multi_scattering_contribution", 0.7), ("const_multi_scattering_occlusion", 0.35), ("const_multi_scattering_eccentricity", 0.4),
+                 ("const_multi_scattering_contribution", 0.88), ("const_multi_scattering_occlusion", 0.30), ("const_multi_scattering_eccentricity", 0.4),
                  ("gray_scale_material", True), ("ground_contribution", False), ("ray_march_volume_shadow", True)):
         try:
             adv.set_editor_property(k, v)
@@ -1761,7 +1779,11 @@ def high_cloud_material(path, cirrus):
 float3 v = normalize(LWCToFloat(P) * 0.01 - cam);
 if (v.z < 0.02) return 0.0.xxxx;
 {CIRRUS}
-return float4(icecol, icea);""",
+// the glow around a low sun
+float ang = length(v - D0), low = smoothstep(0.35, 0.05, D0.z) * smoothstep(-0.03, 0.02, D0.z);
+float ga = (0.75 * exp(-ang / 0.030) + 0.25 * exp(-ang / 0.10)) * low;
+float a = 1.0 - (1.0 - icea) * (1.0 - ga);
+return float4((icecol * icea * (1.0 - ga) + L0 * 0.9 * ga) / max(a, 0.001), a);""",
              {"P": expr(m, unreal.MaterialExpressionWorldPosition, -1000, 0), "T": expr(m, unreal.MaterialExpressionTime, -1000, 200), "I": tex_object(m, cirrus, -1000, 600),
               **sky_light_nodes(m, -1800, 0)}, "FLOAT4")
     out(m, mask(m, r, "rgb", -200, 0), unreal.MaterialProperty.MP_EMISSIVE_COLOR)
@@ -1801,11 +1823,11 @@ float t0 = 2.0 * up / (v.z + sqrt(v.z * v.z + 2.0 * up / {R}));                 
 float te = 2.0 * (up + {LAY}) / (v.z + sqrt(v.z * v.z + 2.0 * (up + {LAY}) / {R}));
 te = min(te, t0 + 20000.0);
 float KM = t0 * 0.001, MIP = clamp(log2(t0 * 0.0016 / 25.4 / max(v.z, 0.12)), 0.0, 4.0);
-float far = {CLOUD_FAR};
+float far = {CLOUD_FAR} * (1.0 - 0.9 * smoothstep(0.085, 0.030, length(v - S)) * smoothstep(6.0, 12.0, KM) * smoothstep(0.20, 0.10, S.z));      // see cloud_material
 // light and phase as in cloud_material: straight through, and twice scattered (weaker shadow, wider)
 float cs = dot(v, S);
 float3 g = float3(0.75, 0.30, 0.12), b = float3(-0.15, -0.06, -0.024);
-float3 ph = 0.5 * ((1.0 - g * g) * pow(1.0 + g * g - 2.0 * g * cs, -1.5) + (1.0 - b * b) * pow(1.0 + b * b - 2.0 * b * cs, -1.5)) / 12.566 * float3(1.0, 0.7, 0.49);
+float3 ph = 0.5 * ((1.0 - g * g) * pow(1.0 + g * g - 2.0 * g * cs, -1.5) + (1.0 - b * b) * pow(1.0 + b * b - 2.0 * b * cs, -1.5)) / 12.566 * float3(1.0, 0.88, 0.774);
 float t = t0, tr = 1.0, wt = 0.0, ws = 0.0, sl = 0.0, sa = 0.0, last = 0.0;
 int fine = 0;
 [loop] for (int i = 0; i < 176; i++)
@@ -1834,7 +1856,7 @@ int fine = 0;
             od += Cl.at(M, MSampler, V, VSampler, q + S.xy * a, h2, MIP, KM).x * len * 0.080;
             at += len; len *= 1.8;
         }}
-        sl += w * lerp(0.74, 1.0, smoothstep(0.35, 0.85, c.z)) * dot(ph, exp(-od * float3(0.8, 0.26, 0.085)));
+        sl += w * lerp(0.86, 1.0, smoothstep(0.35, 0.85, c.z)) * dot(ph, exp(-od * float3(0.8, 0.24, 0.072)));
         // brighter below than in cloud_material: the engine also adds the bright air in front of the cloud
         sa += w * lerp(0.62, 1.0, smoothstep(0.0, 1.0, H / max(c.y, 0.12))) * (1.0 - 0.30 * smoothstep(20.0, 300.0, c.w));
     }}
@@ -1844,7 +1866,7 @@ int fine = 0;
 }}
 float ht = ws / max(wt, 0.0001);
 float haze = exp(-ht / 38000.0) * saturate((1.0 - tr) * 1.02) / max(1.0 - tr, 0.0001);        // the haze in front of a cloud is the sky behind it
-return float3((1.0 - tr) * haze, sqrt(saturate(sl * haze / 1.4)), sa * haze);""",
+return float3((1.0 - tr) * haze, sqrt(saturate(sl * haze / 1.8)), sa * haze);""",
              {"UV": expr(m, unreal.MaterialExpressionTextureCoordinate, -1000, 0), "Cam": vec_param(m, "Cam", -1000, 100), "Sun": vec_param(m, "Sun", -1000, 200),
               "Wind": vec_param(m, "Wind", -1000, 300), "M": tex_object(m, cmap, -1000, 600), "V": tex_object(m, noise3d, -1000, 700)})
     out(m, r, unreal.MaterialProperty.MP_EMISSIVE_COLOR)
@@ -1887,7 +1909,7 @@ if (up > 0.0)
     float3 da = normalize(p - CamA.xyz), db = normalize(p - CamB.xyz);
     float3 ca = Texture2DSampleLevel(PA, PASampler, float2(atan2(da.y, da.x) / 6.2831853, sqrt(max(da.z, 0.0))), 0).rgb;
     float3 cb = Texture2DSampleLevel(PB, PBSampler, float2(atan2(db.y, db.x) / 6.2831853, sqrt(max(db.z, 0.0))), 0).rgb;
-    ca.g *= ca.g * 1.4; cb.g *= cb.g * 1.4;                    // light is kept as its root
+    ca.g *= ca.g * 1.8; cb.g *= cb.g * 1.8;                    // light is kept as its root
     float3 c = lerp(ca, cb, CamB.w) * smoothstep(0.0, 0.02, v.z) * smoothstep(0.0, 120.0, up);
     bool day = HL0.r > HL1.r;
     float3 cl = (day ? L0 : L1) * c.g + A * c.b;
@@ -2198,6 +2220,7 @@ VEG_MESH = os.path.join(TOOLS_OUT, "vegmesh")
 # twig, frond and grass pictures (Tools/make_veg_cards.py) and the tint each gets in its material
 CARD_TINT = {"Fig": (0.78, 0.88, 1.0), "Small": (0.82, 0.88, 0.95), "Feather": (0.85, 0.9, 1.0), "Flame": (1.0, 1.0, 1.0), "Heart": (1.0, 0.95, 0.72),
              "Bract": (0.62, 0.55, 0.52), "Mangrove": (0.85, 0.92, 0.9), "Palm": (0.74, 0.86, 0.95), "Fern": (0.9, 1.0, 1.0), "Grass": (1.0, 1.0, 1.0)}
+CARD_TINT.update({k + "S": CARD_TINT[k] for k in ("Fig", "Small", "Feather", "Flame", "Heart", "Mangrove")})      # sprigs with single leaves for the near models
 CARD_DIR = os.path.join(TOOLS_OUT, "veg")
 VEG_HOME = "/Game/Flight/Vegetation/Plants"      # the plants; C++ knows them by "/Flight/Vegetation/" and the name of the mesh
 # undergrowth from Megascans: folder in Content/Fab/Megascans, variants, distances in m for its own LODs
@@ -2272,9 +2295,11 @@ def card_material(path, texture, normal, tint=(1.0, 1.0, 1.0), clip=0.33, glow=(
     m.set_editor_property("dithered_lod_transition", True)
     m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_TWO_SIDED_FOLIAGE)
     mul = unreal.MaterialExpressionMultiply
+    if thin:      # single leaves in full sun turned lime yellow
+        glow = tuple(g * k for g, k in zip(glow, (0.66, 0.80, 0.95)))
     leaf = sample(m, texture, None, -900, 0)
     rnd = expr(m, unreal.MaterialExpressionPerInstanceRandom, -900, 380)
-    var = lerp(m, const(m, tuple(v * w for v, w in zip(tint, (0.56, 0.72, 0.82))), -750, 420), const(m, tuple(v * w for v, w in zip(tint, (1.38, 1.16, 0.76))), -750, 480), rnd, -600, 400)
+    var = lerp(m, const(m, tuple(v * w for v, w in zip(tint, (0.56, 0.72, 0.82))), -750, 420), const(m, tuple(v * w for v, w in zip(tint, (1.10, 1.02, 0.80) if thin else (1.38, 1.16, 0.76))), -750, 480), rnd, -600, 400)
     col = op(m, mul, leaf, var, -450, 100, "RGB", "")
     ds = expr(m, unreal.MaterialExpressionDesaturation, -350, 150)
     MEL.connect_material_expressions(col, "", ds, "")
@@ -2283,7 +2308,7 @@ def card_material(path, texture, normal, tint=(1.0, 1.0, 1.0), clip=0.33, glow=(
     if baked:
         light = vcolor(m, "r")
         col = op(m, mul, col, lerp(m, const(m, (0.82, 0.86, 0.9), -500, 700), const(m, (1.1, 1.07, 0.98), -500, 760), vcolor(m, "g", -1300, 420), -350, 720), -250, 150)
-        shade = lerp(m, const(m, 0.80, -500, 820), const(m, 1.0, -500, 880), light, -350, 840)
+        shade = lerp(m, const(m, 0.68, -500, 820), const(m, 1.0, -500, 880), light, -350, 840)
         col = op(m, mul, col, shade, -200, 150)
         out(m, light, unreal.MaterialProperty.MP_AMBIENT_OCCLUSION)
     out(m, col, unreal.MaterialProperty.MP_BASE_COLOR)
@@ -2682,16 +2707,16 @@ GROUND_COVER = {
                ("SM_Fern", 1, 1500, 4000, 0.3, 0.6), ("SM_GC_Pebbles", 3, 600, 2000, 0.6, 1.3)],
     # the undergrowth: leaf litter, fallen twigs, ferns, taro, philodendron, seedlings and young palms (scans, SCAN_PLANTS)
     "forest": [("SM_GC_Leaves", 20, 1000, 3000, 0.8, 1.6), ("SM_GC_Twigs", 14, 800, 2500, 0.7, 1.5),
-               ("SM_Fern", 9, 1500, 4500, 0.45, 0.9), ("SM_GC_Rosette", 12, 800, 2500, 0.8, 1.8),
-               ("SM_LadyFern_A", 3, 2500, 6000, 0.45, 0.85), ("SM_LadyFern_D", 6, 2000, 5000, 0.45, 0.95),
-               ("SM_Taro_A", 3, 2500, 7000, 0.8, 1.5), ("SM_Taro_C", 2, 2500, 7000, 0.8, 1.6), ("SM_Taro_F", 3, 2500, 7000, 0.8, 1.4),
+               ("SM_Fern", 13, 1500, 4500, 0.45, 1.0), ("SM_GC_Rosette", 12, 800, 2500, 0.8, 1.8),
+               ("SM_LadyFern_A", 3, 2500, 6000, 0.45, 0.85), ("SM_LadyFern_D", 9, 2000, 5000, 0.45, 1.0),
+               ("SM_Taro_A", 3, 2500, 7000, 0.5, 1.0), ("SM_Taro_C", 2, 2500, 7000, 0.5, 1.0),
                ("SM_Xanadu_A", 2, 2500, 6000, 0.8, 1.5), ("SM_Sapling_B", 2, 7800, 8000, 0.4, 1.0), ("SM_Sapling_A", 1, 7800, 8000, 0.5, 1.0),   # no fading: the stem would stay without leaves
                ("SM_YoungPalm_D", 1, 3000, 8000, 0.5, 1.0),
                ("SM_GC_Stones", 2, 1000, 3000, 0.6, 1.3)],
     "savanna": [("SM_GC_DriftDry", 12, 11000, 15500, 0.5, 1.6), ("SM_GC_TuftTall", 26, 3500, 9000, 0.8, 1.6), ("SM_GC_TuftDry", 24, 2500, 6000, 1.0, 2.2), ("SM_GC_SwardLong", 7, 2500, 7000, 0.9, 1.4),
                 ("SM_GC_SwardDry", 8, 2500, 6000, 0.9, 1.4), ("SM_GC_Twigs", 1, 800, 2500, 0.7, 1.4), ("SM_GC_Stones", 1, 1000, 3000, 0.5, 1.2)],
     "beach": [("SM_GC_Shells", 12, 500, 1800, 0.7, 1.5), ("SM_GC_Pebbles", 8, 600, 2000, 0.5, 1.2),
-              ("SM_GC_SwardDry", 2, 1500, 3500, 0.6, 1.0), ("SM_GC_TuftDry", 4, 2000, 6000, 0.5, 1.1),
+              ("SM_GC_TuftTall", 2, 2000, 6000, 0.5, 0.9),
               ("SM_GC_Stones", 2, 1000, 3000, 0.5, 1.1)],
 }
 
@@ -2857,13 +2882,17 @@ for (int i = 0; i < 18; ++i)
 {
     float3 p = E + D * (i + 0.5) * ds;
     float t = saturate((x0 - p.x) / len), rad = length(p.yz), Rf = 28.0 * pow(1.0 - t, 0.6) + 3.0;
-    float body = pow(saturate(1.0 - rad * rad / (Rf * Rf)), 2.0) * pow(1.0 - t, 1.4) * lerp(0.35, 1.0, smoothstep(0.03, 0.12, t));
-    float k = max(-14.0 - p.x, 0.0) / 92.0, c = k + 0.07 * k * k, n = floor(c);        // six cells behind the edge, each a little shorter
-    float rh = 1.0 - abs(frac(c) - 0.5) * 2.0 - rad / (0.72 * Rf);
-    float dia = smoothstep(0.0, 0.55, rh) * step(0.001, c) * step(c, 6.0) * pow(0.64, n) * (n < 0.5 ? 0.6 : 1.0);
-    float3 cb = lerp(float3(0.20, 0.36, 1.0), float3(1.0, 0.40, 0.11), smoothstep(0.08, 0.42, t));
-    float3 cd = lerp(float3(0.50, 0.55, 1.0), float3(1.0, 0.56, 0.24), smoothstep(0.02, 0.35, t));
-    sum += cb * body * 1.15 + cd * dia * 1.7;
+    float q = rad / Rf, body = pow(saturate(1.0 - q * q), 1.5) * pow(1.0 - t, 1.1) * lerp(0.35, 1.0, smoothstep(0.03, 0.12, t));
+    float skin = smoothstep(0.35, 0.75, q) * smoothstep(1.0, 0.80, q) * pow(1.0 - t, 1.6);         // the sheath is densest at its edge
+    float core = exp(-q * q * 9.0) * pow(1.0 - t, 1.9);
+    float k = max(-10.0 - p.x, 0.0) / 104.0, c = k + 0.16 * k * k, n = floor(c), f = c - n;       // cells get shorter
+    float amp = n < 0.5 ? 0.75 : n < 1.5 ? 1.0 : n < 2.5 ? 0.52 : n < 3.5 ? 0.38 : n < 4.5 ? 0.16 : n < 5.5 ? 0.08 : 0.0;
+    f = saturate(f + 0.05 * sin(n * 5.1 + T * 9.0));
+    float rh = 1.0 - (f < 0.62 ? (0.62 - f) / 0.62 : (f - 0.62) / 0.38) - q / (0.62 - 0.05 * n);      // blunt at the rear end
+    float dia = smoothstep(0.0, 0.7, rh) * step(0.001, c) * amp;
+    float3 cb = lerp(float3(0.22, 0.30, 1.0), float3(1.0, 0.40, 0.11), smoothstep(0.10, 0.50, t));
+    float3 cd = lerp(float3(0.62, 0.62, 1.0), float3(1.0, 0.62, 0.30), smoothstep(0.02, 0.35, t));
+    sum += cb * (body * 0.95 + skin * 0.35) + cd * (core * 1.7 + dia * 1.5);
 }
 sum *= ds / 30.0 * lerp(0.30, 1.0, smoothstep(0.05, 0.6, sqrt(qa)));      // along the axis one looks into the nozzle, not at a ball
 sum = sum / (1.0 + 0.22 * sum);
@@ -2889,13 +2918,37 @@ float v = saturate(1.0 - UV.y);
 float3 p = LWCToFloat(W) * 0.045;
 float2 n = float2(sin(p.x + p.z * 1.7 + T * 23.0) + sin(p.y * 2.3 - p.z * 1.1 - T * 31.0), sin(p.y * 1.9 + p.z + T * 27.0) + sin(p.x * 2.1 - p.y - T * 19.0));
 float f = pow(saturate(dot(normalize(N), normalize(V))), 1.5) * smoothstep(0.0, 0.08, v) * pow(1.0 - v, 1.3);
-return n * f * 0.0022;""",
+return n * f * 0.0045;""",
              {"UV": expr(m, unreal.MaterialExpressionTextureCoordinate, -900, 200), "W": expr(m, unreal.MaterialExpressionWorldPosition, -900, 300),
               "N": expr(m, unreal.MaterialExpressionVertexNormalWS, -900, 400), "V": expr(m, unreal.MaterialExpressionCameraVectorWS, -900, 500),
               "T": expr(m, unreal.MaterialExpressionTime, -900, 600)}, "FLOAT2", y=300)
     out(m, r, unreal.MaterialProperty.MP_REFRACTION)
     finish(m)
     return m
+
+
+BOUNCE_HLSL = """
+float3 p = LWCToFloat(O) * 0.01, n = normalize(N);                     // metres; middle of the part
+float h = clamp(p.z, 4.0, 3000.0);
+float2 uv = (p.xy + n.xy * min(h, 900.0) * 0.8 + 5040.0) / 10080.0;     // a side that looks north sees what lies north
+float3 g = Texture2DSampleLevel(Map, MapSampler, uv, clamp(log2(h / 10.0), 0.0, 6.0) + 1.5).rgb;
+float sea = smoothstep(0.75, 1.35, g.b / max(g.r + g.g * 0.35, 0.002));   // the map shows water darker than it lies there in the sun
+g = lerp(g * 1.6, g * float3(1.5, 3.2, 2.6) + float3(0.010, 0.030, 0.045), sea);
+float down = pow(saturate(0.55 - 0.55 * n.z), 1.3);
+float own = lerp(0.35, 1.0, smoothstep(11.0, 26.0, p.z));                // on the airfield it stands over its own shadow
+float far_ = lerp(1.0, 0.45, smoothstep(300.0, 2500.0, h));
+return B * g * down * own * far_ * T.rgb * saturate(S.z) * (1.0 - Night) * (10.0 / 3.14159) * GAIN;"""
+
+
+def bounce_light(m, base, gain=1.6, x=-700, y=1500):
+    """Light that sunlit sea and land throw back against the underside of an aircraft: add the result to the emissive colour. Colour from the
+    small island map (T_Ef_Map, one sample of a low mip) below the aircraft, by the pixel normal, with the height of the sun, 0 at night.
+    base = (expression, output) of the base colour. For every quality level."""
+    vec = lambda name, dy: (lambda e: (e.set_editor_property("collection", flight_mpc()), e.set_editor_property("parameter_name", name), e)[2])(expr(m, unreal.MaterialExpressionCollectionParameter, x - 400, y + dy))      # noqa: E731
+    return hlsl(m, BOUNCE_HLSL.replace("GAIN", f"{gain:.3f}"),
+                {"O": expr(m, unreal.MaterialExpressionObjectPositionWS, x - 400, y), "N": expr(m, unreal.MaterialExpressionPixelNormalWS, x - 400, y + 80),
+                 "Map": tex_object(m, unreal.load_asset("/Game/Flight/Eurofighter/T_Ef_Map"), x - 400, y + 160, linear=False), "B": base,
+                 "S": vec("SunDir", 240), "T": vec("SunTint", 320), "Night": night_param(m, x - 400, y + 400)}, x=x, y=y)
 
 
 def ef_livery_material(path, colour, normal, orm, detail, version=1):
@@ -2907,7 +2960,9 @@ def ef_livery_material(path, colour, normal, orm, detail, version=1):
     d = sample(m, detail, op(m, unreal.MaterialExpressionMultiply, uv, const(m, 4096.0 / 480.0, -1300, 500), -1100, 450), -900, 400, linear=True)
     c, n, o = sample(m, colour, None, -900, 0), sample(m, normal, None, -900, 200, normal=True), sample(m, orm, None, -900, 600, linear=True)
     on = hlsl(m, "return (UV.y < 0.7129 || (UV.y < 0.8505 && UV.x < 0.8215) || UV.x < 0.5185) ? 1.0 : 0.0;", {"UV": uv}, "FLOAT1", x=-900, y=850)
-    out(m, hlsl(m, "return C * V.rgb * (1.0 - 0.45 * saturate(D.b - 0.60) * On);", {"C": (c, "RGB"), "V": expr(m, unreal.MaterialExpressionVertexColor, -900, -150), "D": (d, "RGB"), "On": on}, y=0), P.MP_BASE_COLOR)
+    base = hlsl(m, "return C * V.rgb * (1.0 - 0.45 * saturate(D.b - 0.60) * On);", {"C": (c, "RGB"), "V": expr(m, unreal.MaterialExpressionVertexColor, -900, -150), "D": (d, "RGB"), "On": on}, y=0)
+    out(m, base, P.MP_BASE_COLOR)
+    out(m, bounce_light(m, base), P.MP_EMISSIVE_COLOR)
     out(m, hlsl(m, "float2 q = (D.rg * 2.0 - 1.0) * On; return normalize(float3(N.xy + q, N.z));", {"N": (n, "RGB"), "D": (d, "RGB"), "On": on}, y=200), P.MP_NORMAL)
     out(m, hlsl(m, "return clamp(O.g + (D.b - 0.5) * 0.5 * On, 0.16, 0.95);", {"O": (o, "RGB"), "D": (d, "RGB"), "On": on}, "FLOAT1", y=600), P.MP_ROUGHNESS)
     out(m, o, P.MP_METALLIC, "B")
@@ -2936,10 +2991,18 @@ float3 sea = lerp(float3(0.16, 0.30, 0.37), float3(0.02, 0.11, 0.17), saturate(-
 float az = atan2(d.y, d.x);
 float cl = sin(az * 11.0) + 0.6 * sin(az * 23.0 + 1.3) + 0.35 * sin(az * 57.0 + 0.4);
 sky = lerp(sky, float3(0.86, 0.88, 0.90), 0.8 * smoothstep(0.0, 0.012, h - 0.012) * smoothstep(0.0, 0.03, 0.045 + 0.030 * cl - h));
-float hill = 0.012 + 0.030 * saturate(sin(az * 3.0 + 0.6)) + 0.010 * saturate(sin(az * 9.0)) + 0.005 * sin(az * 31.0);      // the island's ridge
-float3 land = lerp(float3(0.10, 0.17, 0.09), float3(0.26, 0.38, 0.42), 0.55);
-float3 far_ = lerp(sea, sky, smoothstep(-0.006, 0.006, h));
-far_ = lerp(far_, land, smoothstep(-0.004, 0.004, h + 0.012) * smoothstep(0.006, -0.006, h - hill) * step(0.013, hill));
+float hill = 0.012 + 0.034 * saturate(sin(az * 3.0 + 0.6)) + 0.010 * saturate(sin(az * 9.0)) + 0.004 * sin(az * 31.0) + 0.0016 * sin(az * 83.0) + 0.0009 * sin(az * 211.0);      // the island's ridge
+float2 tq = float2(az * 240.0, h * 620.0 / (0.35 + saturate(-h * 6.0))); float2 ti = floor(tq), tf = frac(tq);
+float tree = frac(sin(dot(ti, float2(12.9898, 78.233))) * 43758.5453), blob = tree * smoothstep(0.6, 0.15, length(tf - 0.5));
+float slope = 0.5 + 0.5 * sin(az * 47.0 + h * 160.0) * sin(az * 19.0 - h * 60.0);
+float3 land = lerp(float3(0.055, 0.105, 0.040), float3(0.20, 0.21, 0.11), slope * 0.6) * (0.65 + 0.9 * blob);
+land = lerp(land, float3(0.30, 0.42, 0.50), 0.22 + 0.25 * saturate(h * 25.0));
+float shore = -0.030 - 0.010 * sin(az * 7.0) - 0.004 * sin(az * 29.0);
+sea = lerp(sea, float3(0.02, 0.36, 0.40), smoothstep(-0.10, -0.03, h) * smoothstep(0.010, 0.025, hill)) * (0.94 + 0.12 * frac(sin(floor(h * 900.0) * 91.7 + floor(az * 90.0) * 13.1) * 437.5));
+float3 far_ = lerp(sea, sky, smoothstep(-0.002, 0.002, h));
+float on_ = smoothstep(0.012, 0.018, hill);
+far_ = lerp(far_, float3(0.72, 0.66, 0.50), on_ * smoothstep(shore - 0.006, shore - 0.003, h) * smoothstep(0.002, -0.002, h - hill));
+far_ = lerp(far_, land, on_ * smoothstep(shore - 0.001, shore + 0.002, h) * smoothstep(0.0012, -0.0012, h - hill));
 return lerp(far_, C, A) * 0.72;""")
     ins = []
     for n in ("R", "C", "A", "N", "U", "UV"):
@@ -3051,7 +3114,7 @@ def import_eurofighter(mats):
     surf = lambda n, t, **k: cessna_surface(f"{mats}/{n}", pic(t), pic(t + "_N", normal=True), pic(t + "_ORM", srgb=False), **k)      # noqa: E731
     by_slot = {
         "M_EfLivery": ef_livery_material(f"{mats}/M_EfLivery", pic("T_Eurofighter_Livery"), pic("T_Eurofighter_Livery_N", normal=True), pic("T_Eurofighter_Livery_ORM", srgb=False),
-                                         pic("T_Ef_Detail", srgb=False)),
+                                         pic("T_Ef_Detail", srgb=False), version=2),
         "M_EfCockpit": surf("M_EfCockpit", "T_Ef_Cockpit", spec=0.4, gain=1.35, glow=2.5),
         "M_EfGlass": ef_canopy_material(f"{mats}/M_EfGlass", version=2), "M_EfCanopyIn": ef_canopy_material(f"{mats}/M_EfCanopyIn", inside=True, version=5),
         "M_EfHudGlass": hud_glass_material(f"{mats}/M_EfHudGlass", version=2),
@@ -3061,8 +3124,8 @@ def import_eurofighter(mats):
         "M_EfNavWhite": emissive_material(f"{mats}/M_EfNavWhite", (1.0, 1.0, 0.95), 1.2, True),
         "M_EfMfdL": screen_material(f"{mats}/M_EfMfdL", pic("T_Ef_MfdL"), version=3), "M_EfMfdC": screen_material(f"{mats}/M_EfMfdC", pic("T_Ef_MfdC"), version=3),
         "M_EfMfdR": screen_material(f"{mats}/M_EfMfdR", pic("T_Ef_MfdR"), version=3),
-        "M_EfGlow": nozzle_glow_material(f"{mats}/M_EfGlow", version=4), "M_EfFlame": flame_material(f"{mats}/M_EfFlame", version=11), "M_EfHaze": ef_haze_material(f"{mats}/M_EfHaze"),
-        "M_EfMirror": ef_mirror_material(f"{mats}/M_EfMirror", pic("T_Ef_Mirror"), version=5),
+        "M_EfGlow": nozzle_glow_material(f"{mats}/M_EfGlow", version=4), "M_EfFlame": flame_material(f"{mats}/M_EfFlame", version=12), "M_EfHaze": ef_haze_material(f"{mats}/M_EfHaze", version=2),
+        "M_EfMirror": ef_mirror_material(f"{mats}/M_EfMirror", pic("T_Ef_Mirror"), version=6),
     }
     sme = unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem)
     n, held = 0, []
@@ -3134,7 +3197,7 @@ def modelplane_skin(path, picture, normal):
     out(m, op(m, unreal.MaterialExpressionMultiply, s, expr(m, unreal.MaterialExpressionVertexColor, -700, 250), -350, 0, "RGB"), unreal.MaterialProperty.MP_BASE_COLOR)
     out(m, s, unreal.MaterialProperty.MP_ROUGHNESS, "A")
     out(m, sample(m, normal, None, -700, 500, normal=True), unreal.MaterialProperty.MP_NORMAL, "RGB")
-    out(m, const(m, 0.22, -350, 350), unreal.MaterialProperty.MP_SPECULAR)
+    out(m, const(m, 0.42, -350, 350), unreal.MaterialProperty.MP_SPECULAR)
     finish(m)
     return m
 
@@ -3230,13 +3293,14 @@ def modelplane_card(path, picture):
         fine, wide = sample(m, fab(n), at, -900, 1100 + 400 * k), sample(m, fab(n), at, -900, 1300 + 400 * k)
         wide.set_editor_property("mip_value_mode", unreal.TextureMipValueMode.TMVM_MIP_LEVEL)
         MEL.connect_material_expressions(const(m, 7.0, -1100, 1350 + 400 * k), "", wide, "MipValue")
-        grain.append(hlsl(m, "return clamp(A / max(W, .02), .25, 2.4);", {"A": (fine, "RGB"), "W": (wide, "RGB")}, x=-600, y=1100 + 400 * k))
+        grain.append(hlsl(m, "float g = dot(A, .333) / max(dot(W, .333), .02); return clamp(lerp(g, A / max(W, .02), .15), .35, 1.9);", {"A": (fine, "RGB"), "W": (wide, "RGB")}, x=-600, y=1100 + 400 * k))
     out(m, hlsl(m, """float high = saturate(1 - max(C.z - 9, 0) / 90), low = saturate(1 - max(C.z - 9, 0) / 9);
-float sun = lerp(F.b, F.r, saturate(1 - max(C.z - 9, 0) / 30)) * .62 * smoothstep(.03, .15, S.z) * high;
-float keep = (1 - sun) * (1 - .40 * H.b * low) * (1 - .80 * H.g * low);
+// N.z = 1 on Niedrig: there the card also draws the shadow of the sun
+float sun = lerp(F.b, F.r, saturate(1 - max(C.z - 9, 0) / 30)) * .70 * smoothstep(.03, .15, S.z) * high * N.z;
+float keep = (1 - sun) * (1 - .30 * H.b * low * N.z) * (1 - .85 * saturate(H.g * 1.3) * low);
 float2 p = LWCToFloat(P).xy; float k = smoothstep(-.25, .35, sin(p.x * .021 + 1.3 * sin(p.y * .017)) * sin(p.y * .026 + 1.7 * sin(p.x * .013)));
 float3 g = lerp(1, lerp(X, Y, k), V.r * .85 * A);
-return g * lerp(1, keep, V.g * A);""", {"P": wp, "C": (par["Place"], "RGB"), "A": (par["Place"], "A"), "S": sun, "F": (far, "RGB"), "H": (here, "RGB"), "X": grain[0], "Y": grain[1], "V": (vc, "RGB")}, x=-300, y=200),
+return g * lerp(1, keep, V.g * A);""", {"P": wp, "C": (par["Place"], "RGB"), "A": (par["Place"], "A"), "S": sun, "N": (par["Nose"], "RGB"), "F": (far, "RGB"), "H": (here, "RGB"), "X": grain[0], "Y": grain[1], "V": (vc, "RGB")}, x=-300, y=200),
         unreal.MaterialProperty.MP_EMISSIVE_COLOR)
     out(m, hlsl(m, "float3 d = LWCToFloat(E - P); float l = length(d); return d / max(l, 1) * min(l * .006, 6);", {"P": wp, "E": expr(m, unreal.MaterialExpressionCameraPositionWS, -900, 2000)}, x=-300, y=600),
         unreal.MaterialProperty.MP_WORLD_POSITION_OFFSET)
@@ -3514,7 +3578,7 @@ def cessna_surface(path, colour=None, normal=None, orm=None, rough=0.5, metal=0.
         fres.set_editor_property("base_reflect_fraction", 0.0)
         # at a grazing angle the full varnish drowned registration and stripes in the mirrored sky
         out(m, op(m, mul, up, lerp(m, const(m, 1.0, -700, 1400), const(m, 0.42, -700, 1460), fres, -500, 1400), -250, 1100), P.MP_CUSTOM_DATA0)
-        out(m, const(m, 0.10, -300, 1200), P.MP_CUSTOM_DATA1)
+        out(m, const(m, 0.24, -300, 1200), P.MP_CUSTOM_DATA1)      # softer than new varnish: sharp clouds in it looked like stains on the door
         r = expr(m, unreal.MaterialExpressionComponentMask, -500, 850)
         for ch in "rgba":
             r.set_editor_property(ch, ch == "g")
@@ -3558,7 +3622,7 @@ def cessna_gauge_glass(path):
 
 def cessna_window(path, wear):
     """acrylic windows without real reflections, so the same on Niedrig: sky and sea by the mirrored direction, fine scratches that
-    light up towards the sun. From the seat nearly clear, from outside darker so that the cabin reads as closed."""
+    light up towards the sun. From the seat nearly clear, from outside slightly smoked with the horizon mirrored in the curved pane."""
     m = new_material(path)
     m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
     m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
@@ -3567,20 +3631,21 @@ def cessna_window(path, wear):
 float3 v = normalize(V), n = normalize(N);
 float c = abs(dot(v, n));
 float F = 0.04 + 0.96 * pow(1.0 - c, 5.0);
-float3 R = reflect(-v, n);
+float far = smoothstep(180.0, 320.0, D);
+float3 b = normalize(n + float3(0, 0, 1) * far * (clamp((L.z - 70.0) / 26.0, -1.0, 1.0) * 0.12 + 0.018 * sin(L.x * 0.085 + L.z * 0.06)));      // blown acrylic: the horizon lies across the pane
+float3 R = reflect(-v, b);
 float day = K.a * (1.0 - 0.96 * Night);
 float3 sky = lerp(float3(0.80, 0.90, 1.00), float3(0.22, 0.42, 0.80), saturate(R.z * 1.5));
 float3 env = lerp(float3(0.17, 0.20, 0.20), sky, smoothstep(-0.05, 0.07, R.z)) * lerp(float3(1, 1, 1), K.rgb, 0.5);
 float2 uv = float2(L.y + L.x * 0.8, L.z - L.x * 0.35) / 60.0;
 float w = Texture2DSample(W, WSampler, uv).r;
-float far = smoothstep(180.0, 320.0, D);
 float sun = saturate(dot(-v, S));
 float front = lerp(1.0, smoothstep(-0.05, 0.05, dot(v, n)), far);      // the panes on the far side, seen through the cabin, mirror nothing
-float refl = lerp(F * 0.80 + 0.014, min(F * 0.85 + 0.015, 0.50) * front, far);
+float refl = lerp(F * 0.80 + 0.014, min(F * 1.15 + 0.10, 0.58) * front, far);
 float glint = pow(saturate(dot(R, S)), 900.0) * 1.1 * far;
 float haze = w * (0.040 + 0.75 * pow(sun, 9.0)) * (1.0 - far) + w * 0.010 * far;
 float dash = smoothstep(78.0, 100.0, L.x) * smoothstep(120.0, 66.0, L.z) * (1.0 - far);      // the sunlit glareshield mirrored in the windscreen
-float a = saturate(lerp(0.02, 0.55, far) + refl + haze + dash * 0.08);
+float a = saturate(lerp(0.02, 0.17, far) + refl + haze + dash * 0.08);
 float3 e = (env * refl * 1.25 + K.rgb * (haze * 1.6 + glint + dash * 0.065)) * day;
 return float4(e / max(a, 0.01), a);""",
              {"V": expr(m, unreal.MaterialExpressionCameraVectorWS, -1000, 0), "N": expr(m, unreal.MaterialExpressionVertexNormalWS, -1000, 100),
@@ -3613,8 +3678,9 @@ def cessna_glass(path, clear=0.03, edge=0.30, outside=0.16):
     return m
 
 
-def cessna_prop_blur(path, picture, bright=2.2):
-    """the turning propeller as a camera sees it: blurred blades, unlit like all thin see-through things here"""
+def cessna_prop_blur(path, picture, bright=2.2, depth=False):
+    """the turning propeller as a camera sees it: blurred blades, unlit like all thin see-through things here.
+    depth: parts with vertex colour 0 are the depth of the twisted blades, seen only across the axis"""
     m = new_material(path)
     m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
     m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
@@ -3622,7 +3688,18 @@ def cessna_prop_blur(path, picture, bright=2.2):
     s = sample(m, picture, None, -700, 0)
     out(m, op(m, unreal.MaterialExpressionMultiply, s, op(m, unreal.MaterialExpressionMultiply, const(m, bright, -700, 250), day_factor(m, -500, 350, 0.02), -300, 250), -200, 50, "RGB"),
         unreal.MaterialProperty.MP_EMISSIVE_COLOR)
-    out(m, s, unreal.MaterialProperty.MP_OPACITY, "A")
+    if depth:
+        axis = expr(m, unreal.MaterialExpressionTransform, -900, 700)
+        axis.set_editor_property("transform_source_type", unreal.MaterialVectorCoordTransformSource.TRANSFORMSOURCE_LOCAL)
+        axis.set_editor_property("transform_type", unreal.MaterialVectorCoordTransform.TRANSFORM_WORLD)
+        MEL.connect_material_expressions(const(m, (1.0, 0.0, 0.0), -1100, 700), "", axis, "")
+        a = hlsl(m, """
+float x = abs(dot(normalize(V), normalize(X)));
+return A * lerp(0.75 * (1.0 - smoothstep(0.35, 0.80, x)), 1.0, C);""",
+                 {"V": expr(m, unreal.MaterialExpressionCameraVectorWS, -700, 500), "A": (s, "A"), "X": axis, "C": mask(m, expr(m, unreal.MaterialExpressionVertexColor, -900, 600), "r", -700, 600)}, "FLOAT1")
+        out(m, a, unreal.MaterialProperty.MP_OPACITY)
+    else:
+        out(m, s, unreal.MaterialProperty.MP_OPACITY, "A")
     finish(m)
     return m
 
@@ -3654,7 +3731,7 @@ def stage_cessna(G):
         "M_NavWhite": emissive_material(f"{mats}/M_NavWhite", (1.0, 1.0, 0.95), 1.2, True),
         "M_Beacon": flash_material(f"{mats}/M_Beacon", (1.0, 0.06, 0.02), 40.0, 1.1, 0.12),
         "M_Strobe": flash_material(f"{mats}/M_Strobe", (1.0, 1.0, 1.0), 90.0, 1.4, 0.05, 0.5),
-        "M_PropDisc": cessna_prop_blur(f"{mats}/M_CessnaPropBlur", pic("T_Cessna_PropBlur")),
+        "M_PropDisc": cessna_prop_blur(f"{mats}/M_CessnaPropBlur", pic("T_Cessna_PropBlur"), depth=True),
         "M_PanelFace": cessna_surface(f"{mats}/M_CessnaPanel", pic("T_Panel"), orm=pic("T_Panel_ORM", srgb=False), glow=2.5, dark=0.35, pool=1.3),
         "M_Plastic": cessna_surface(f"{mats}/M_CessnaPlastic", rough=0.48, spec=0.5, flat=0.6, own=0.055, dark=0.24, **cab("Plastic")),
         "M_Leather": cessna_surface(f"{mats}/M_CessnaLeather", rough=0.50, spec=0.45, own=0.04, dark=0.22, **cab("Leather")),
@@ -4039,8 +4116,9 @@ def stage_scatter(G):
         return [plants[n] for n in names if n in plants]
 
     def layer(name, meshes, density, zone=None, hmin=-2.0, hmax=800.0, slope=35.0, smin=0.8, smax=1.25, clump=0.3, noise=120.0,
-              cull=4000.0, collide=False, shadow=True, sink=20.0, align=0.0, tilt=0.0, power=1.0, water=False, minslope=0.0):
+              cull=4000.0, collide=False, shadow=True, sink=20.0, align=0.0, tilt=0.0, power=1.0, water=False, minslope=0.0, group=-1):
         L = unreal.ScatterLayer()
+        L.set_editor_property("noise_group", group)
         L.set_editor_property("name", name)
         L.set_editor_property("meshes", meshes)
         L.set_editor_property("density_per_km2", density)
@@ -4096,6 +4174,8 @@ def stage_scatter(G):
         layer("rainforest blossom", P("SM_FlameTree"), 45, RAIN, smin=1.0, smax=1.5, clump=0.2, noise=150, collide=True),
         layer("flame trees", P("SM_FlameTree"), 18, GRASS, smin=0.9, smax=1.3, clump=0.0, collide=True, cull=6000),
         layer("understory", P("SM_TreeFern_A", "SM_Sapling_A", "SM_Bush_A", "SM_Bush_C", "SM_Bush_B", "SM_Banana_A", "SM_Sapling_B"), 9000, RAIN, smin=0.7, smax=1.4, cull=650, slope=45),
+        # green clumps on the jungle floor: ferns and broad leaves in groups
+        layer("jungle floor", P("SM_LadyFern_A", "SM_Taro_A", "SM_LadyFern_D", "SM_Xanadu_A", "SM_Fern", "SM_Taro_C"), 16000, RAIN, smin=0.7, smax=1.5, clump=0.9, noise=16, cull=220, shadow=False, slope=45, sink=6),
         layer("fallen trees", P("SM_DeadLog"), 160, RAIN, smin=0.7, smax=1.3, cull=400, sink=10, align=0.8),
         layer("cloud forest", P("SM_TreeFern_A", "SM_TreeFern_B"), 2200, CLOUD, smin=0.9, smax=1.6, cull=3000, slope=45, collide=True),
         layer("cloud forest trees", P("SM_RainTree_B"), 900, CLOUD, smin=0.6, smax=0.9, cull=4000, slope=45, collide=True),
@@ -4104,9 +4184,11 @@ def stage_scatter(G):
         layer("dry forest", P("SM_Agave", "SM_Palm_C", "SM_Bush_B"), 600, DRY, smin=0.45, smax=0.9, clump=0.5, noise=80, cull=3000, collide=True),
         layer("agave", P("SM_Agave"), 900, DRY, smin=0.8, smax=1.5, cull=1200),
         layer("dry bushes", P("SM_Bush_B"), 500, DRY, smin=0.6, smax=1.0, cull=1500),
-        layer("savanna trees", P("SM_RainTree_B"), 340, DRY, smin=0.45, smax=0.85, clump=0.7, noise=170, cull=3200, collide=True),
+        layer("savanna trees", P("SM_RainTree_B"), 340, DRY, smin=0.45, smax=0.85, clump=0.85, noise=75, group=1, cull=3200, collide=True),
         layer("savanna flame trees", P("SM_FlameTree"), 14, DRY, smin=0.7, smax=1.1, clump=0.3, collide=True, cull=5000),
-        layer("savanna bushes", P("SM_Bush_A", "SM_Bush_B", "SM_Bush_C"), 3600, DRY, smin=0.4, smax=1.7, clump=0.85, noise=55, cull=1000, sink=35),
+        layer("savanna bushes", P("SM_Bush_A", "SM_Bush_B", "SM_Bush_C"), 3600, DRY, smin=0.35, smax=1.5, clump=1.0, noise=75, group=1, cull=1000, sink=35),
+        # tall dry grass in patches, thinning out far beyond the computed blades: their end was a line
+        layer("savanna tufts", P("SM_GC_DriftDry", "SM_GC_TuftTall", "SM_GC_DriftDry"), 16000, DRY, smin=0.9, smax=2.1, clump=0.95, noise=26, cull=420, shadow=False, sink=3),
         layer("savanna flowers", P("SM_Bougainvillea"), 70, DRY, smin=0.6, smax=1.1, clump=0.6, noise=90, cull=900, sink=35),
         layer("savanna stones", basalt, 1500, DRY, smin=0.25, smax=1.1, clump=0.75, noise=70, cull=400, shadow=False, align=0.6, tilt=30, sink=12),
         layer("savanna outcrops", outcrops, 60, DRY, smin=0.6, smax=1.5, clump=0.7, noise=160, cull=1500, align=1.0, sink=14),
@@ -4114,8 +4196,8 @@ def stage_scatter(G):
         layer("beach bushes", P("SM_Bush_B"), 800, BEACH, hmin=2.6, smin=0.4, smax=0.9, clump=0.6, noise=50, cull=700),
         # mangrove swamp (Henry: more mangrove-like): a dense belt of red mangroves on stilt roots in the shallow water,
         # young root tangles at the seaward edge and breathing roots in the mud between them
-        layer("mangroves", P("SM_Mangrove_A", "SM_Mangrove_B", "SM_Mangrove_C"), 11000, MANG, smin=0.8, smax=1.25, clump=0.35, noise=40, hmin=-1.2, hmax=2.0, water=True, collide=True),
-        layer("mangrove fringe", P("SM_MangroveFringe"), 10000, MANG, power=0.5, smin=0.7, smax=1.3, clump=0.5, noise=30, hmin=-1.6, hmax=0.6, water=True, cull=2500, sink=10),
+        layer("mangroves", P("SM_Mangrove_A", "SM_Mangrove_B", "SM_Mangrove_C"), 11000, MANG, power=2.0, smin=0.8, smax=1.25, clump=0.35, noise=40, hmin=-1.2, hmax=2.0, water=True, collide=True),
+        layer("mangrove fringe", P("SM_MangroveFringe"), 10000, MANG, power=1.3, smin=0.7, smax=1.3, clump=0.5, noise=30, hmin=-1.6, hmax=0.6, water=True, cull=2500, sink=10),
         layer("pneumatophores", P("SM_Pneumatophores"), 24000, MANG, smin=0.7, smax=1.3, clump=0.4, noise=25, hmin=-0.4, hmax=1.2, water=True, cull=350, shadow=False, sink=0),
         # swamp deadwood (Henry: properly swampy): fallen, bleached trunks in the mud and dead trees still standing
         layer("swamp deadwood", P("SM_DeadLog", "SM_DeadLog", "SM_DeadSnag"), 500, MANG, smin=0.8, smax=1.3, clump=0.3, noise=40, hmin=-0.8, hmax=1.3, water=True, cull=2500, sink=15),
