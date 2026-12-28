@@ -26,6 +26,7 @@ from people_mh import frame, rot      # noqa: E402
 rad = math.radians
 S = .955                              # the jeep and the cabin are a little small for a man of 1.8 m
 MIR = Matrix.Diagonal((1, -1, 1))
+WRAP = .006                           # metres of distance a radian of missing grip counts
 # jeep (build_jeep.py)
 SW, TILT, DY, RIM_R, RIM, HOLD = Vector((.17, .32, .50)), rad(24), .32, .185, .0158, rad(68)
 
@@ -62,6 +63,7 @@ def _grasp(r, rim, oblique, shift, depth, step, ring, thumb):
         w = p - O
         n = np.array((U3[1], -U3[0], 0))                       # the rim is a circle, its middle lies below the palm
         return np.hypot(np.hypot(w @ U3, w[:, 2] + ring) - ring, w @ n) - rim - r_
+    X3 = np.array((U3[1], -U3[0], 0))
     W3 = np.array([.35, .6, .85, 1.0])[:, None]
     ry = [np.array(Matrix.Rotation(rad(q), 3, "Y")) for q in range(181)]
     for i in (2, 3, 4, 5):
@@ -74,16 +76,20 @@ def _grasp(r, rim, oblique, shift, depth, step, ring, thumb):
             for q2 in range(12, 96, 5 * step):
                 b_ = a + ry[min(180, q1 + q2)] @ (J3[2] - J3[1])
                 c2 = gaps(a + (b_ - a) * W3, .0094 * k)
-                for q3 in range(10, 60, 6 * step):
+                for q3 in range(10, 76, 6 * step):
                     e = b_ + ry[min(180, q1 + q2 + q3)] @ (J3[3] - J3[2])
                     g = np.concatenate([c1, c2, gaps(b_ + (e - b_) * W3, .0082 * k)])
-                    c = np.abs(g[4:]).mean() + .3 * np.abs(g[:4]).mean() + 6 * np.clip(-g - .0015, 0, 1).mean() + 4e-5 * (abs(q1 - 42) * .5 + abs(q2 - 52) + abs(q3 - 32)) / 3
+                    # how far the tip has come round the rod: 0 = under the palm, 90 = on the far side, 180 = below; a stretched finger beside the rod is no grip
+                    w = e - O
+                    far = math.atan2(w @ X3, w[2] + ring - math.sqrt(max(0, ring * ring - (w @ U3) ** 2)))
+                    far += 2 * math.pi if far < -.6 else 0
+                    c = np.abs(g[4:]).mean() + .3 * np.abs(g[:4]).mean() + 6 * np.clip(-g - .0015, 0, 1).mean() + 1.2e-4 * (abs(q1 - 48) * .6 + abs(q2 - 60) + abs(q3 - 40)) / 3 + WRAP * max(0, rad(178) - far)
                     if c < best[0]:
-                        best = (c, q1, q2, q3)
+                        best = (c, q1, q2, q3, round(math.degrees(far)))
         total += best[0]
         for j in (1, 2, 3):
             put(f"finger{i}-{j}.{side}", Matrix.Rotation(rad(best[j]), 3, "Y"), Matrix.Identity(3))
-            turn[f"finger{i}-{j}.{side}q"] = best[j]
+            turn[f"finger{i}-{j}.{side}q"] = best[j] if j < 3 else (best[3], best[4])
     # the thumb lies on the near side of the rod and along it: its root turns freely, the two other joints only bend
     T_ = [loc(r.joint(f"finger1-{j}.{side}")) for j in (1, 2, 3)] + [loc(r.joint(f"finger1-3.{side}", "tail"))]
     d0 = (T_[1] - T_[0]).normalized()
@@ -97,10 +103,10 @@ def _grasp(r, rim, oblique, shift, depth, step, ring, thumb):
             for t in range(-30, 31, 15):
                 R1 = Matrix.Rotation(rad(a), 3, x1) @ Matrix.Rotation(rad(b_), 3, y1) @ Matrix.Rotation(rad(t), 3, d0)
                 p1 = T_[0] + R1 @ (T_[1] - T_[0])
-                for q2 in range(-5, 46, 10):
+                for q2 in range(-5, 56, 10):
                     R2 = R1 @ Matrix.Rotation(rad(q2), 3, hinge)
                     p2 = p1 + R2 @ (T_[2] - T_[1])
-                    for q3 in range(-8, 50, 8):
+                    for q3 in range(-8, 66, 8):
                         R3 = R2 @ Matrix.Rotation(rad(q3), 3, hinge)
                         p3 = p2 + R3 @ (T_[3] - T_[2])
                         A, B_, C_ = (np.array(v) for v in (p1, p2, p3))
@@ -112,7 +118,7 @@ def _grasp(r, rim, oblique, shift, depth, step, ring, thumb):
                             an.append(math.atan2(-w.dot(side_), w.z + ring - math.sqrt(ring * ring - w.dot(u) ** 2)))      # the rim curves away
                         s_ = min(.9, max(-.9, ((p3 + p2) / 2 - Vector(O)).dot(u) / ring))
                         al = (p3 - p2).normalized().dot(u * math.sqrt(1 - s_ * s_) - Vector((0, 0, s_)))
-                        c = np.abs(g[2:]).mean() + 6 * np.clip(-g - .001, 0, 1).mean() + .020 * max(0, .93 - al) + thumb[1] * (max(0, rad(thumb[0] - 20) - an[0]) + abs(rad(thumb[0]) - an[1])) + 6e-5 * (abs(a) + abs(b_) + abs(t) * 1.5 + abs(q2 - 10) * .4 + abs(q3 - 10) * .4) / 3
+                        c = 2.2 * np.abs(g[3:]).mean() + 6 * np.clip(-g - .001, 0, 1).mean() + .012 * max(0, .80 - al) + thumb[1] * (max(0, rad(thumb[0] - 20) - an[0]) + abs(rad(thumb[0]) - an[1])) + 6e-5 * (abs(a) + abs(b_) + abs(t) * 1.5 + abs(q2 - 10) * .4 + abs(q3 - 10) * .4) / 3
                         if c < best[0]:
                             best = (c, R1, q2, q3, a, b_, t, al, math.degrees(an[1]))
     total += 2 * best[0]
@@ -150,7 +156,7 @@ def driver(p):
     r = p.r
     k = 1 / S
     seated(p, Vector((-.235, DY, .150)) * k, -13, 12, {"L": Vector((.335, DY + .125, -.035)) * k, "R": Vector((.335, DY - .125, -.035)) * k})
-    flat = grasp(r, RIM * k, ring=RIM_R * k)
+    flat = grasp(r, RIM * k, ring=RIM_R * k, thumb=(128, .012))
     ax, up = Vector((math.cos(TILT), 0, -math.sin(TILT))), Vector((math.sin(TILT), 0, math.cos(TILT)))
     out = Vector((0, 1, 0)) * math.sin(HOLD) + up * math.cos(HOLD)
     along = (up - out * up.dot(out)).normalized()
