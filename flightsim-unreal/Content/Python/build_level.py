@@ -804,35 +804,64 @@ def expr_sat(m, src, x=0, y=0):
 
 # waves of the sea. SWELLS have real height (vertex shader of SM_SeaGrid, Tools/build_seagrid.py): wavelength (m), height above the trough (m), heading.
 # WAVES are only slopes in textures: texture (0 .. 2 = T_SeaWaveA .. C), tile (m), heading, speed (m/s), gain of the slope, share left at the shore
-SWELLS = [(34.0, 0.56, 68.0), (23.0, 0.40, 90.0), (15.0, 0.27, 46.0), (9.5, 0.15, 76.0)]
-WAVES = [(0, 241.0, 72.0, 7.3, 0.8, 0.20), (0, 431.0, 47.0, 9.7, 0.55, 0.20), (1, 43.0, 80.0, 2.9, 1.0, 0.35), (2, 6.7, 59.0, 1.0, 1.35, 0.60)]
+SWELLS = [(62.0, 0.50, 64.0), (34.0, 0.56, 70.0), (19.0, 0.32, 92.0), (11.0, 0.19, 50.0)]
+WAVES = [(0, 241.0, 72.0, 7.3, 0.8, 0.35), (0, 431.0, 47.0, 9.7, 0.55, 0.35), (1, 43.0, 80.0, 2.9, 1.0, 0.55), (2, 6.7, 59.0, 1.0, 1.35, 0.60)]
 WAVE_FULL = (0.30, 0.45, 0.50)      # full range of the slopes in the textures (Tools/make_seamaps.py)
 SEA_PROF = "(smoothstep(0.0, 0.085, {0}) * (1.0 - smoothstep(0.085, 0.42, {0})))"
 
 
-def swell_code():
-    """HLSL: adds the swell to `H` (m) and its slope to `G` at p (m); needs T, D, far, dist. `lag` = 0 on the crest of the main wave, growing behind it"""
-    o = """float2 H_ = float2(lerp(0.40, 1.30, smoothstep(0.25, 0.80, far.g)), lerp(0.40, 1.30, smoothstep(0.25, 0.75, far.r))) * smoothstep(2.5, 12.0, D);
+def swell_code(ps=False):
+    """HLSL: adds the swell to `H` (m) and its slope to `G` at p (m); needs T, D, far, dist. `lag` = 0 on the crest of the second wave, growing behind it.
+    ps: each wave ends where it is too small for the pixel (needs foot, V, open) and goes on as roughness"""
+    o = """float2 H_ = float2(lerp(0.40, 1.30, smoothstep(0.25, 0.80, far.g)), lerp(0.40, 1.30, smoothstep(0.25, 0.75, far.r))) * max(smoothstep(2.5, 12.0, D), 0.55 * smoothstep(80.0, 5.0, S.z) * smoothstep(1.0, 3.0, D));          // it runs on over the reef and dies away behind it
 float lag = 0, bend = (far.r - far.g) * 9.0 + (N.y - 0.5) * 3.0 + (N.x - 0.5) * 1.3;
 """
     for i, (wl, height, head) in enumerate(SWELLS):
         k = 2 * math.pi / wl
         c, s_ = math.cos(math.radians(head)), math.sin(math.radians(head))
         # sharp crests, wide troughs: (sine^2 of the raised sine); mean 0
-        o += f"""{{ float f = dot(p, float2({c * k:.5f}, {s_ * k:.5f})) - T * {math.sqrt(9.81 * k):.4f} + {1.7 * i:.1f} + bend * {(1.0, -0.8, 0.7, -0.5)[i]}, sn, cs; sincos(f, sn, cs);
-  float q = 0.5 + 0.5 * sn, a = {height} * H_.{"xyxy"[i]};  H += a * (q * q - 0.375);  G += float2({c * k:.5f}, {s_ * k:.5f}) * (a * q * cs);{"  lag = frac((1.5708 - f) / 6.28318);" if i == 0 else ""} }}
+        o += f"""{"if (Q > 0.5) " if ps and i == 3 else ""}{{ float f = dot(p, float2({c * k:.5f}, {s_ * k:.5f})) - T * {math.sqrt(9.81 * k):.4f} + {1.7 * i:.1f} + bend * {(1.0, -0.8, 0.7, -0.5)[i]}, sn, cs; sincos(f, sn, cs);
+  float q = 0.5 + 0.5 * sn, a = {height} * H_.{"xyxy"[i]};  H += a * (q * q - 0.375);{f"  float e = smoothstep(0.42, 0.14, foot / {wl}); V += (1.0 - e) * a * a * {k * k * 0.16:.5f}; a *= e;" if ps else ""}  G += float2({c * k:.5f}, {s_ * k:.5f}) * (a * q * cs);{"  lag = frac((1.5708 - f) / 6.28318);" if i == 1 else ""} }}
 """
     return o
 
 
 # breakers on beaches (b) and reef (r): height (m) and phase; 0 = front, growing seawards. S = sea map, N.x = soft noise of 95 m, N.y = of 430 m
-BREAKERS = """float X = saturate(-S.w), r = S.z + (N.x - 0.5) * 3.0 + (N.y - 0.5) * 6.0;
-float ub = (S.x + (N.x - 0.5) * 6.0) / 18.0 + T / 7.5 + (N.x - 0.5) * 0.35, ur = T / 9.0 - r / 42.0 + 0.45 * N.y;
-float set = smoothstep(0.22, 0.34, N.y + (N.x - 0.5) * 0.12) * lerp(0.45, 1.0, smoothstep(0.30, 0.62, N.y * 0.7 + N.x * 0.3 + 0.16 * sin(T * 0.31 + N.y * 14.0)));
-float Hb = 0.85 * X * smoothstep(0.5, 7.0, S.x) * smoothstep(38.0, 18.0, S.x) * lerp(0.4, 1.0, smoothstep(0.30, 0.60, N.x));
+BREAKERS = """float X = saturate(-S.w), Xb = max(X, 0.20) * (1.0 - saturate(S.w * 8.0)), r = S.z + (N.x - 0.5) * 3.0 + (N.y - 0.5) * 6.0;
+float ub = (S.x + (N.x - 0.5) * 6.0) / 18.0 + T / 7.5 + (N.x - 0.5) * 0.35, ur = T / 9.0 - r / 42.0 + 0.45 * N.y + (N.x - 0.5) * 0.20;
+float set = lerp(0.22, 1.0, smoothstep(0.30, 0.64, N.y * 0.55 + N.x * 0.45 + 0.16 * sin(T * 0.31 + N.y * 14.0)));      // how high it stands along the crest: it tapers off, no ends
+float Hb = 0.85 * Xb * smoothstep(0.5, 7.0, S.x) * smoothstep(38.0, 18.0, S.x) * lerp(0.4, 1.0, smoothstep(0.30, 0.60, N.x));
 float Hr = 1.5 * X * set * smoothstep(-34.0, -14.0, r) * smoothstep(52.0, 18.0, r) * smoothstep(35.0, 65.0, S.x);
+float Rf = X * lerp(0.45, 1.0, set) * smoothstep(-20.0, 4.0, r) * smoothstep(95.0, 30.0, r) * smoothstep(30.0, 60.0, S.x);      // reef flat behind the breakers
 float pb = frac(ub), pr = frac(ur);
 """
+
+
+def sea_height_code(w):
+    """HLSL: H = height of the sea (m above 0) at the world position w (cm, xy); needs C (camera), T, M (T_SeaBed), DM (depth map), F (T_SeaFoam)"""
+    return f"""float2 w = {w}, p = w * 0.01;
+float dist = length(w - LWCToFloat(C).xy) * 0.01, H = 0; float2 G = 0;
+if (dist < 430.0)
+{{
+float2 uv = (w - {MAP['x0']:.1f}) / {MAP['extent']:.1f}, e = abs(uv - 0.5);
+float ins = 1.0 - smoothstep(0.47, 0.495, max(e.x, e.y));
+float4 S = Texture2DSampleLevel(M, MSampler, uv, 0); S = float4(lerp(112.0, S.x * 128.0 - 16.0, ins), 0, lerp(-80.0, S.z * 160.0 - 80.0, ins), (S.w * 2.0 - 1.0) * ins);
+float D = Texture2DSampleLevel(DM, DMSampler, uv, 0).r; D = lerp(30.0, D * D * 30.0, ins);
+float2 far = Texture2DSampleLevel(F, FSampler, p / 2900.0 + float2(0.0011, 0.0004) * T, 2).rg;
+float2 N = float2(Texture2DSampleLevel(F, FSampler, p / 95.0, 1).g, Texture2DSampleLevel(F, FSampler, p.yx / 430.0 + 0.13, 2).g);
+{swell_code()}{BREAKERS}H *= smoothstep(400.0, 220.0, dist);
+H += (Hb * {SEA_PROF.format("pb")} + Hr * {SEA_PROF.format("pr")}) * smoothstep(420.0, 260.0, dist);
+// the last water runs up the sand and back
+H += 0.17 * (0.5 + 0.5 * sin(T * 0.85 + N.x * 11.0)) * lerp(0.35, 1.0, X) * smoothstep(-15.0, -4.0, S.x) * smoothstep(16.0, 3.0, S.x) * smoothstep(300.0, 150.0, dist);
+}}
+"""
+
+
+def sea_height(m, wp, x=0, y=0):
+    """Height of the sea in cm above 0 at the world position wp (without material offsets), for things that float: World Position Offset (0, 0, height)"""
+    t_ = [tex_object(m, unreal.load_asset(a), x - 300, y + 100 + 100 * i) for i, a in enumerate(("/Game/Flight/Textures/T_SeaBed", "/Game/Flight/Textures/T_SeaFoam"))]
+    return hlsl(m, sea_height_code("LWCToFloat(P).xy") + "return H * 100.0;", {"P": wp, "C": expr(m, unreal.MaterialExpressionCameraPositionWS, x - 300, y),
+                "T": expr(m, unreal.MaterialExpressionTime, x - 300, y + 50), "M": t_[0], "DM": tex_object(m, MAP["depth"], x - 300, y + 300), "F": t_[1]}, "FLOAT1", x=x, y=y)
 
 
 def water_material(path, wave_a, wave_b, wave_c, foam, seamap):
@@ -841,7 +870,7 @@ def water_material(path, wave_a, wave_b, wave_c, foam, seamap):
     of four waves (up to 400 m away), to breakers on reef and beaches and to the water running up the sand. Tools/make_seamaps.py holds where the swell
     arrives and which edges face it. The pixel shader computes the same swell for its normals and adds one wind sea cut into three bands of wavelengths.
     The textures also hold the square of the slope: what the mips average away becomes roughness and glitter. Foam (opacity) starts on the crests and
-    stays behind them. Sea level for physics stays 0. Niedrig: no parallax of the floor and fewer foam details, 16 texture reads. Works on SM5 / DX11."""
+    stays behind them. Sea level for physics stays 0. Niedrig: no parallax and no light patterns of the floor, no wave of 11 m, fewer foam details, 15 texture reads. Works on SM5 / DX11."""
     m = new_material(path)
     m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_SINGLE_LAYER_WATER)
     m.set_editor_property("tangent_space_normal", False)
@@ -865,63 +894,56 @@ return lerp(30.0, d * d * 30.0, 1.0 - smoothstep(0.47, 0.495, max(e.x, e.y)));""
     # soft noise that shapes the breakers: x = 95 m, y = 430 m
     noi = hlsl(m, "float2 p = LWCToFloat(P).xy * 0.01; return float2(Texture2DSample(F, FSampler, p / 95.0).g, Texture2DSampleLevel(F, FSampler, p.yx / 430.0 + 0.13, 2).g);", {"P": wp, "F": mf}, "FLOAT2", x=-1400, y=350)
     lift = hlsl(m, f"""float2 cen = LWCToFloat(C).xy; cen = floor(cen / 1600.0 + 0.5) * 1600.0;           // steps of 16 m: the points stay at fixed places of the world
-float2 w = LWCToFloat(P).xy + cen, p = w * 0.01;
-float dist = length(w - LWCToFloat(C).xy) * 0.01, H = 0; float2 G = 0;
-if (dist < 430.0)
-{{
-float2 uv = (w - {MAP['x0']:.1f}) / {MAP['extent']:.1f}, e = abs(uv - 0.5);
-float ins = 1.0 - smoothstep(0.47, 0.495, max(e.x, e.y));
-float4 S = Texture2DSampleLevel(M, MSampler, uv, 0); S = float4(lerp(112.0, S.x * 128.0 - 16.0, ins), 0, lerp(-80.0, S.z * 160.0 - 80.0, ins), (S.w * 2.0 - 1.0) * ins);
-float D = Texture2DSampleLevel(DM, DMSampler, uv, 0).r; D = lerp(30.0, D * D * 30.0, ins);
-float2 far = Texture2DSampleLevel(F, FSampler, p / 2900.0 + float2(0.0011, 0.0004) * T, 2).rg;
-float2 N = float2(Texture2DSampleLevel(F, FSampler, p / 95.0, 1).g, Texture2DSampleLevel(F, FSampler, p.yx / 430.0 + 0.13, 2).g);
-{swell_code()}{BREAKERS}H *= smoothstep(400.0, 220.0, dist);
-H += (Hb * {SEA_PROF.format("pb")} + Hr * {SEA_PROF.format("pr")}) * smoothstep(420.0, 260.0, dist);
-// the last water runs up the sand and back
-H += 0.17 * (0.5 + 0.5 * sin(T * 0.85 + N.x * 11.0)) * lerp(0.35, 1.0, X) * smoothstep(-15.0, -4.0, S.x) * smoothstep(16.0, 3.0, S.x) * smoothstep(300.0, 150.0, dist);
-}}
-return float3(cen, H * 100.0);""", {"P": wp, "C": cam, "T": t, "M": ms, "DM": md, "F": mf}, x=-600, y=-400)
+{sea_height_code("LWCToFloat(P).xy + cen")}return float3(cen, H * 100.0);""", {"P": wp, "C": cam, "T": t, "M": ms, "DM": md, "F": mf}, x=-600, y=-400)
     out(m, lift, unreal.MaterialProperty.MP_WORLD_POSITION_OFFSET)
     layers = ""
     for i, (which, tile, head, speed, gain, shore) in enumerate(WAVES):
         c, s_ = math.cos(math.radians(head)), math.sin(math.radians(head))
         t_, full = "ABC"[which], WAVE_FULL[which]
-        layers += f"""{{ float2 u = float2(p.x * {c:.4f} + p.y * {s_:.4f}, -p.x * {s_:.4f} + p.y * {c:.4f}) / {tile} + float2({-speed / tile:.5f} * T, {0.37 * i});
+        layers += f"""{"if (Q > 0.5) " if i == 1 else ""}{{ float2 u = float2(p.x * {c:.4f} + p.y * {s_:.4f}, -p.x * {s_:.4f} + p.y * {c:.4f}) / {tile} + float2({-speed / tile:.5f} * T, {0.37 * i});
   float4 a = Texture2DSampleBias({t_}, {t_}Sampler, u, Q > 0.5 ? -0.6 : 0.0); float2 g = (a.xy - 0.5) * {2 * full:.3f};
-  float k = {gain} * lerp({shore}, 1.0, open) * {"swell" if which == 0 else "gust"};
-  V += max(a.z * {full * full / 2:.5f} - dot(g, g), 0.0) * k * k;  g *= k;
+  float k = {gain} * lerp({shore}, 1.0, open) * {"swell" if which == 0 else "gust"}{", kk = k; k *= calm" if which == 1 else ""};
+  V += max(a.z * {full * full / 2:.5f} - dot(g, g), 0.0) * k * k{" + dot(g, g) * (kk * kk - k * k)" if which == 1 else ""};  g *= k;
   slope += float2(g.x * {c:.4f} - g.y * {s_:.4f}, g.x * {s_:.4f} + g.y * {c:.4f}); }}
 """
-    # xy = slope, z = mean square slope of all the waves too small for this pixel, w = foam of the breaking crests of the swell
+    # xy = slope, z = mean square slope of all the waves too small for this pixel, w = foam of the breaking crests of the swell (whole part / 63) and height in the swell (fraction)
     wav0 = hlsl(m, f"""float2 p = LWCToFloat(P).xy * 0.01;
 float2 slope = 0; float V = 0, swamp = saturate(S.w);
-float open = smoothstep(1.5, 14.0, D) * (1.0 - swamp);
+float open = max(smoothstep(1.5, 14.0, D), 0.75 * smoothstep(80.0, 0.0, S.z) * smoothstep(1.0, 3.0, D)) * (1.0 - swamp);
 float2 far = Texture2DSampleLevel(F, FSampler, p / 2900.0 + float2(0.0011, 0.0004) * T, 2).rg;       // gusts: smoother and rougher fields
-float gust = lerp(0.72, 1.28, smoothstep(0.25, 0.8, far.g)) * lerp(1.0, 0.25, swamp), swell = lerp(0.75, 1.2, far.r);
+float2 ddxp = ddx(p), ddyp = ddy(p); float foot = max(length(ddxp), length(ddyp)), fine = max(min(length(ddxp), length(ddyp)), 0.002);
+float gust = lerp(0.85, 1.18, smoothstep(0.25, 0.8, far.g)) * lerp(1.0, 0.25, swamp), swell = lerp(0.75, 1.2, far.r);
+float calm = lerp(1.0, 0.33, smoothstep(0.03, 0.22, fine));
 {layers}
 float dist = length(LWCToFloat(P) - LWCToFloat(CAM)) * 0.01, H = 0; float2 G = 0;
-{swell_code()}
-float fd = smoothstep(3000.0, 700.0, dist) * (1.0 - swamp);
-slope += G * fd;  V += 0.0035 * (1.0 - fd) * open;
+{swell_code(True)}
+slope += G * (1.0 - swamp);
+{{ float o = log2(sqrt(fine * min(foot, fine * 6.0)) * 230.0), k0 = exp2(floor(o)); float2 u = float2(p.x * 0.515 + p.y * 0.857, -p.x * 0.857 + p.y * 0.515) - float2(0.8 * T, 0.0);
+  float2 g = Texture2DSampleLevel(C, CSampler, u / k0, 0).xy - 0.5;
+  if (Q > 0.5) g = lerp(g, Texture2DSampleLevel(C, CSampler, u / (2.0 * k0) + 0.31, 0).xy - 0.5, frac(o));
+  float part = 0.70 * smoothstep(0.05, 0.20, fine) * smoothstep(9000.0, 2500.0, dist) * open;
+  slope += float2(g.x * 0.515 - g.y * 0.857, g.x * 0.857 + g.y * 0.515) * (9.0 * sqrt(V * part * 0.5));  V *= 1.0 - part; }}
 // the crest breaks in the gusts: a bright line along the crest, behind it foam that is left standing and thins out
 float pile = H / max(0.5 * (H_.x + H_.y), 0.1);
-float crest = (smoothstep(0.0, 0.015, lag) * smoothstep(0.10, 0.03, lag) + 0.60 * pow(1.0 - lag, 7.0) * smoothstep(0.02, 0.07, lag)) * smoothstep(0.22, 0.46, pile + 0.25 * smoothstep(0.02, 0.10, lag)) * smoothstep(0.40, 0.75, far.g) * smoothstep(8.0, 25.0, D) * smoothstep(2600.0, 900.0, dist);
+float crest = (smoothstep(0.0, 0.015, lag) * smoothstep(0.09, 0.02, lag) + 0.60 * pow(1.0 - lag, 7.0) * smoothstep(0.02, 0.07, lag)) * smoothstep(0.26, 0.52, pile + 0.25 * smoothstep(0.02, 0.10, lag)) * smoothstep(0.40, 0.75, far.g) * smoothstep(8.0, 25.0, D) * smoothstep(1900.0, 400.0, dist);
+crest = floor(saturate(crest) * 63.0) + saturate(pile + 0.45) * 0.98;            // two numbers in one: foam (whole part), height in the swell (fraction)
 return float4(slope, V, crest);""", {"P": wp, "CAM": cam, "N": noi, "T": t, "Q": q, "D": depth, "S": sea, "A": ma, "B": mb, "C": mc, "F": mf}, "FLOAT4", x=-1000, y=0)
-    # the breakers: xy = slope (from the screen derivatives of their height), z = clear face below the crest, w = shadow in front of it
+    # the breakers: xy = slope (from the screen derivatives of their height), z = clear face below the crest, w = darker rising face in front of it (< 0) or milky water behind it (> 0)
     brk = hlsl(m, f"""{BREAKERS}float2 p = LWCToFloat(P).xy * 0.01, dx = ddx(p), dy = ddy(p);
 float h = Hb * {SEA_PROF.format("pb")} + Hr * {SEA_PROF.format("pr")}, hx = ddx(h), hy = ddy(h), det = dx.x * dy.y - dx.y * dy.x;
 float2 g = abs(det) < 1e-9 ? 0.0 : float2(hx * dy.y - hy * dx.y, hy * dx.x - hx * dy.x) / det;
 g *= min(1.0, 0.7 / max(length(g), 0.001)) * smoothstep(900.0, 300.0, Z * 0.01);
 float face = Hb * smoothstep(0.0, 0.03, pb) * smoothstep(0.12, 0.07, pb) + Hr * smoothstep(0.0, 0.03, pr) * smoothstep(0.12, 0.07, pr);
-float dark = Hb * smoothstep(0.90, 0.99, pb) + Hr * smoothstep(0.93, 0.99, pr);
-return float4(g, face, dark);""", {"P": wp, "S": sea, "N": noi, "T": t, "Z": pd}, "FLOAT4", x=-900, y=150)
+float dark = 0.7 * saturate(Hb * (smoothstep(0.85, 0.98, pb) + smoothstep(0.03, 0.0, pb)) + Hr * (smoothstep(0.72, 0.96, pr) + smoothstep(0.03, 0.0, pr)));
+float milk = Rf * (0.30 + 0.70 * (1.0 - pr) * smoothstep(0.0, 0.10, pr)) + 0.30 * Xb * smoothstep(30.0, 12.0, S.x);          // air bubbles behind the breakers
+return float4(g, face, lerp(milk, -1.0, dark));""", {"P": wp, "S": sea, "N": noi, "T": t, "Z": pd}, "FLOAT4", x=-900, y=150)
     wav = hlsl(m, "return W + float4(B.xy, 0, 0);", {"W": wav0, "B": brk}, "FLOAT4", x=-800, y=50)
     nrm = hlsl(m, """float3 v = normalize(LWCToFloat(C) - LWCToFloat(P));
 float vh = max(length(v.xy), 0.02), mu = v.z / vh;                          // tangent of the angle at which he looks down
 float2 dir = v.xy / vh;
 // Seen flat, the backs of the waves are hidden behind their crests. The slopes along the view are scaled down as a whole (no limit, that made flat
 // patches of one colour), and the waves inside the pixel lean towards the viewer by the mean of the faces he can see
-float s2 = W.z * 0.5, res = max(0.017 - s2, 0.0);
+float s2 = W.z * 0.5, res = max(0.009 - s2, 0.0);
 float t = dot(-W.xy, dir), t1 = t / sqrt(1.0 + 2.0 * res / (mu * mu + 0.0004)) + s2 / sqrt(mu * mu + 0.7 * s2 + 0.00001);
 float3 n = normalize(float3(-W.xy + dir * (t1 - t), 1.0));
 // below the horizon the sky picture is black: keep the reflected direction above it, softly
@@ -931,6 +953,8 @@ r.z = 0.5 * (r.z + sqrt(r.z * r.z + 4.0 * a * a));
 return normalize(normalize(r) + v);""", {"P": wp, "C": cam, "W": wav}, x=-600, y=0)
     out(m, nrm, unreal.MaterialProperty.MP_NORMAL)
     wd = expr(m, unreal.MaterialExpressionSceneDepthWithoutWater, -1400, 600)
+    # Hoch: hulls and rocks that do not reach far below the surface are found with the distance fields
+    rim = qswitch(m, hlsl(m, "return smoothstep(110.0, 15.0, DF);", {"DF": expr(m, unreal.MaterialExpressionDistanceToNearestSurface, -1600, 700)}, "FLOAT1", x=-1400, y=700), const(m, 0.0, -1400, 760), -1200, 700)
     foam_a = hlsl(m, """float3 v = normalize(LWCToFloat(P) - LWCToFloat(C));
 float2 p = LWCToFloat(P).xy * 0.01;
 float near = 1.0 - smoothstep(300.0, 2500.0, Z * 0.01);
@@ -946,34 +970,49 @@ l = lerp(l, fine * 0.75 + lace2 * 0.25, 1.0 - smoothstep(25.0, 140.0, Z * 0.01))
 // how deep the water is here (cm, measured): the thin edge of the water on the sand is a sharp line of foam, wherever the wave has carried it
 float thin = max(BD - Z, 0.0) * abs(v.z);
 """ + BREAKERS + """float wb = min(fwidth(ub), 0.2), wr = min(fwidth(ur), 0.2);          // as wide as a pixel at least: no dotted lines far away
-float edge = smoothstep(9.0, 2.0, S.x) * (smoothstep(5.0 + lace * 4.0, 2.5, thin) * 0.85 + smoothstep(22.0, 4.0, thin) * saturate(l * 1.7 - 0.45));
+float beach = 0.0, reef = 0.0;
+[branch] if (S.x < 45.0 || X > 0.0)          // the open sea skips the surf
+{
+float edge = smoothstep(9.0, 2.0, S.x) * (smoothstep(4.0 + lace * 4.0, 2.0, thin) * lerp(0.25, 0.95, smoothstep(0.35, 0.65, soft2)) + smoothstep(22.0, 4.0, thin) * saturate(l * 1.7 - 0.45));
 // breakers: the foam begins on the crest, falls down the front the closer the wave comes to the sand, and thins out behind
 float x0 = lerp(0.0, 0.055, smoothstep(9.0, 26.0, S.x)) + (lace - 0.5) * 0.02;
-float front = smoothstep(x0, x0 + 0.02 + wb, pb) * smoothstep(0.24, 0.09, pb), wash = pow(1.0 - pb, 2.2) * smoothstep(0.05, 0.12, pb);
-float hb = saturate(Hb * 1.9);
-float beach = saturate(front * saturate(l * 2.3 - 0.42) * smoothstep(0.05, 0.4, hb) + saturate(wash * 1.02 - (1.0 - l)) * smoothstep(0.05, 0.6, hb));
+float hb = saturate(Hb * 1.9), wide = lerp(0.04, 0.17, hb) * lerp(0.6, 1.5, soft2);
+float front = smoothstep(x0, x0 + 0.02 + wb, pb) * smoothstep(x0 + wide, x0 + wide * 0.4, pb), wash = pow(1.0 - pb, 2.2) * smoothstep(0.05, 0.12, pb);
+beach = saturate(front * saturate(l * 2.3 - 0.42) * smoothstep(0.04, 0.22, hb) + saturate(wash * 1.02 - (1.0 - l)) * smoothstep(0.05, 0.6, hb));
+// lobes of foam that older waves have left on the last metres
+float lobes = 0.0;
+for (int k = 0; k < (Q > 0.5 ? 2 : 1); k++) {
+  float s = S.x - (0.9 + 2.8 * k + (N.x - 0.5) * (k ? -7.0 : 5.0) + (soft2 - 0.5) * 1.6 + 1.3 * sin(T * 0.42 + k * 2.4 + N.x * 9.0));
+  lobes = max(lobes, smoothstep(-0.15, 0.05, s) * smoothstep(2.4 + 1.6 * k, 0.1, s) * saturate(l * 2.3 - 0.60 - 0.2 * k) * (0.85 - 0.25 * k)); }
+edge = max(edge, lobes * smoothstep(13.0, 8.0, S.x) * (1.0 - saturate(S.w * 8.0)));
 beach = max(beach, edge);
-// contact: a broken, soft rim of foam where something steep stands in the water; none over flat things just below the surface
-float tilt = max(abs(v.z) / max(length(v.xy), 0.02), 0.06);                      // a wall x cm away is met x * tilt below the surface
-float wall = fwidth(thin) / max(length(fwidth(LWCToFloat(P).xy)), 0.01) / tilt;                    // 1 = upright; rounded tops just under water have no rim
-float steep = smoothstep(0.60, 0.95, wall) * lerp(smoothstep(2.0, 8.0, thin), 1.0, smoothstep(0.85, 1.0, wall));
-float width = lerp(15.0, 80.0, smoothstep(0.3, 0.7, soft2)) + min(Z * 0.004, 20.0);
-float contact = smoothstep(width, 0.0, thin / tilt) * steep * smoothstep(0.45, 0.75, soft2 + (l - 0.5) * 0.4 + 0.06 * sin(T * 1.1 + p.x * 0.7)) * 0.45 * (1.0 - smoothstep(900.0, 2500.0, Z * 0.01));
 // surf on the reef: the same, in runs with channels between them
 x0 = 0.045 + (lace - 0.5) * 0.02 - 0.045 * smoothstep(-6.0, 16.0, r);
-front = smoothstep(x0, x0 + 0.02 + wr, pr) * smoothstep(0.20, 0.08, pr); wash = pow(1.0 - pr, 2.0) * smoothstep(0.05, 0.12, pr);
-float hr = saturate(Hr * 1.3);
-float reef = saturate(front * saturate(l * 2.3 - 0.42) * smoothstep(0.05, 0.4, hr) + saturate(wash * 1.05 - (1.0 - l)) * smoothstep(0.05, 0.6, hr) * 1.05);
+float hr = saturate(Hr / 1.4), old = 1.0 - pr; wide = lerp(0.03, 0.20, hr) * lerp(0.6, 1.6, soft2);
+front = smoothstep(x0, x0 + 0.02 + wr, pr) * smoothstep(x0 + wide, x0 + wide * 0.35, pr) * smoothstep(0.03, 0.14, hr);
+// behind it a wide carpet of lace that drifts over the reef flat and dissolves until the next wave
+float cov = Rf * lerp(0.55, 1.25, soft2) * (0.30 + 0.75 * old * sqrt(old)) * smoothstep(0.03, 0.10, pr);
+reef = saturate(front * saturate(l * 2.3 - 0.35) + smoothstep(0.0, 0.40, cov * 1.15 - (1.0 - l)) * 0.72);
+}
+// contact: a broken, soft rim of foam where something steep stands in the water; none over flat things just below the surface
+float tilt = max(abs(v.z) / max(length(v.xy), 0.02), 0.06);                      // a wall x cm away is met x * tilt below the surface
+float wall = fwidth(thin) / max(length(fwidth(LWCToFloat(P).xy)), 0.01) / max(abs(v.z) / max(length(v.xy), 0.02), 0.012);                    // 1 = upright; rounded tops just under water have no rim
+float steep = smoothstep(0.60, 0.95, wall) * lerp(smoothstep(2.0, 8.0, thin), 1.0, smoothstep(0.85, 1.0, wall));
+float width = lerp(15.0, 80.0, smoothstep(0.3, 0.7, soft2)) + min(Z * 0.005, 40.0) + (Q > 0.5 ? min(1.5 * length(fwidth(LWCToFloat(P).xy)), 260.0) : 0.0);          // two pixels at least, also seen flat
+float contact = smoothstep(width, 0.0, thin / tilt) * steep * smoothstep(0.32, 0.68, soft2 + (l - 0.5) * 0.4 + 0.06 * sin(T * 1.1 + p.x * 0.7)) * 0.75 * (1.0 - smoothstep(900.0, 2500.0, Z * 0.01));
+contact = max(contact, NEAR * smoothstep(0.30, 0.62, l * 0.6 + soft2 * 0.5) * 0.8 * smoothstep(8.0, 14.0, S.x));
 // whitecaps: lace torn out of the foam on the crests, thin; trailing behind the crest
-float caps = saturate(W.w * 1.6 - (1.0 - l) * 1.35 - 0.1) * smoothstep(0.44, 0.74, soft * 0.45 + l2.g * 0.55) * lerp(0.45, 0.85, near);
+float caps = saturate(floor(W.w) / 63.0 * 1.6 - (1.0 - l) * 1.35 - 0.1) * smoothstep(0.44, 0.74, soft * 0.45 + l2.g * 0.55) * lerp(0.85, 0.40, smoothstep(150.0, 900.0, Z * 0.01));
 float a = max(max(beach, reef) * (1.0 - smoothstep(0.0, 0.25, S.w)), max(contact, caps));       // no surf in the mangrove channels
 a *= smoothstep(0.0, 0.6, thin);
-return a * 0.88;""", {"P": wp, "C": cam, "T": t, "Q": q, "Z": pd, "BD": wd, "S": sea, "W": wav, "N": noi, "F": mf}, "FLOAT1", x=-600, y=250)
+return a * 0.88;""", {"P": wp, "C": cam, "T": t, "Q": q, "Z": pd, "BD": wd, "S": sea, "W": wav, "N": noi, "F": mf, "NEAR": rim}, "FLOAT1", x=-600, y=250)
     # swamp: still mats of algae and fallen leaves
     scum = hlsl(m, """float2 p = LWCToFloat(P).xy * 0.01;
-float a = Texture2DSample(F, FSampler, p / 31.0).g;
-if (Q > 0.5) a = a * 0.6 + Texture2DSample(F, FSampler, p / 118.0).g * 0.5; else a = 0.55 + (a - 0.5) * 0.78;
-return smoothstep(0.58, 0.74, a) * smoothstep(0.35, 0.9, S.w) * 0.85;""", {"P": wp, "S": sea, "F": mf, "Q": q}, "FLOAT1", x=-600, y=450)
+[branch] if (S.w < 0.35) return 0.0;          // only the swamp pays for it
+float lod = log2(max(Z * 0.00036, 1.0));
+float a = Texture2DSampleLevel(F, FSampler, p / 31.0, lod).g;
+if (Q > 0.5) a = a * 0.6 + Texture2DSampleLevel(F, FSampler, p / 118.0, max(lod - 1.9, 0.0)).g * 0.5; else a = 0.55 + (a - 0.5) * 0.78;
+return smoothstep(0.58, 0.74, a) * smoothstep(0.35, 0.9, S.w) * 0.85;""", {"P": wp, "S": sea, "F": mf, "Q": q, "Z": pd}, "FLOAT1", x=-600, y=450)
     film = op(m, unreal.MaterialExpressionMax, foam_a, scum, -300, 300)
     # the last kilometres of the sea fade into the colour of the air right above the horizon (it was a dark line there)
     haze = hlsl(m, """float d = Z * 0.00001;
@@ -998,10 +1037,9 @@ float2 e = h.xy / max(h.z, 0.05) + W.xy;
 float s2 = W.z * 0.5 + 0.0016;
 float path = exp(-dot(e, e) / (2.0 * s2)) / (6.283 * s2) * pow(1.0 - saturate(dot(v, h)), 5.0) / (4.0 * max(v.z + SUN.z, 0.10));
 o += SUNL * min(path, 1.2) * smoothstep(300.0, 1400.0, Z * 0.01) * smoothstep(0.0, 0.03, SUN.z);
-return lerp(o * low * (1.0 - A * 0.35), AIR + SUNL * min(path, 1.2) * low * 0.5, H);""", {"AIR": air, "P": wp, "C": cam, "W": wav, "A": film, "H": haze, "Z": pd,
+return lerp(o * low * (1.0 - A * lerp(0.35, -0.10, smoothstep(300.0, 1200.0, Z * 0.01))), AIR + SUNL * min(path, 1.2) * low * 0.5, H);""", {"AIR": air, "P": wp, "C": cam, "W": wav, "A": film, "H": haze, "Z": pd,
               "SUNL": expr(m, unreal.MaterialExpressionSkyAtmosphereLightIlluminance, -900, 1250),
               "SUN": expr(m, unreal.MaterialExpressionSkyAtmosphereLightDirection, -900, 1150)}, x=-400, y=1200)
-    out(m, glow, unreal.MaterialProperty.MP_EMISSIVE_COLOR)
     out(m, op(m, unreal.MaterialExpressionMax, film, haze, -200, 300), unreal.MaterialProperty.MP_OPACITY)
     # foam has depth: thin and torn parts are bluish grey, only the thick front is white
     shade = hlsl(m, """float s = 0.62;
@@ -1015,7 +1053,7 @@ return lerp(float3(0.34, 0.46, 0.52), float3(0.80, 0.84, 0.85), saturate(smooths
     MEL.connect_material_expressions(haze, "", clear, "")
     out(m, op(m, unreal.MaterialExpressionMultiply, body, clear, -100, 500), unreal.MaterialProperty.MP_BASE_COLOR)
     # width of the reflection = square root of the mean square slope inside the pixel; shallow water has tiny ripples of its own
-    rough = hlsl(m, "return lerp(clamp(pow(W.z * (1.0 + 0.8 * smoothstep(100.0, 500.0, Z * 0.01)) + lerp(0.006, 0.0035, smoothstep(2.0, 10.0, D)), 0.25), 0.15, 0.58), 0.7, A);", {"Z": pd, "W": wav, "A": film, "D": depth}, "FLOAT1", x=-300, y=150)
+    rough = hlsl(m, "return lerp(clamp(pow(W.z + lerp(0.006, 0.0035, smoothstep(2.0, 10.0, D)), 0.25), 0.15, 0.50), 0.7, A);", {"W": wav, "A": film, "D": depth}, "FLOAT1", x=-300, y=150)
     out(m, rough, unreal.MaterialProperty.MP_ROUGHNESS)
     out(m, op(m, unreal.MaterialExpressionMultiply, const(m, 0.5, -300, 60), clear, -150, 60), unreal.MaterialProperty.MP_SPECULAR)
     # the sea floor as seen through the surface
@@ -1032,15 +1070,30 @@ k *= 1.0 - 0.50 * smoothstep(0.50, 0.85, n2 + (n3 - 0.5) * 0.25);               
 float3 coral = lerp(float3(0.26, 0.36, 0.22), float3(0.52, 0.55, 0.36), smoothstep(0.35, 0.8, n3 * 0.6 + n * 0.4));
 coral = lerp(coral, float3(0.40, 0.33, 0.36), smoothstep(0.62, 0.82, n) * 0.6);
 float3 sand = lerp(0.86, 1.12, n2);
-return lerp(sand, coral, k) * lerp(1.0, 0.45, saturate(S.w)) * smoothstep(28.0, 14.0, D);          // the open sea shows no floor""", {"P": wp, "C": cam, "Q": q, "D": depth, "W": wav, "S": sea, "M": ms, "F": mf,
+// net of light on the bottom of shallow water: where two moving pictures meet at one height
+float lit = smoothstep(0.15, 0.9, D) * smoothstep(8.0, 2.0, D) * smoothstep(260.0, 60.0, Z * 0.01) * smoothstep(0.10, 0.45, SUN.z) * (1.0 - saturate(S.w * 4.0)), light = 1.0;
+if (Q > 0.5 && lit > 0.01) { float lod = log2(max(Z * 0.01 * 0.0009 / max(-v.z, 0.05), 0.0001) * 512.0 / 2.3);
+  float a = Texture2DSampleLevel(F, FSampler, p / 2.3 + float2(0.021, 0.013) * T, lod).r + Texture2DSampleLevel(F, FSampler, p.yx / 3.1 + float2(-0.017, 0.019) * T, lod).r;
+  light = lerp(1.0, 0.84 + 1.25 * pow(saturate(1.0 - abs(a - 1.0) * 3.6), 3.0), lit * smoothstep(5.0, 2.5, lod)); }
+return lerp(sand, coral, k) * lerp(1.0, 0.45, saturate(S.w)) * smoothstep(28.0, 14.0, D) * light * (1.0 - 0.45 * saturate(-B.w));          // the open sea shows no floor""", {"B": brk, "T": t, "Z": pd, "SUN": expr(m, unreal.MaterialExpressionSkyAtmosphereLightDirection, -900, 700), "P": wp, "C": cam, "Q": q, "D": depth, "W": wav, "S": sea, "M": ms, "F": mf,
               "X0": const(m, MAP["x0"], -1000, 700), "EX": const(m, MAP["extent"], -1000, 760)}, x=-600, y=600)
     # per centimetre. Clear Caribbean water; swamp: tea-brown and murky (red turns murky first, blue last: no green seam)
-    absorb = hlsl(m, "return lerp(float3(0.0036, 0.00062, 0.00030), float3(0.009, 0.014, 0.03), saturate(saturate(S.w) * float3(2.5, 1.6, 1.0)));", {"S": sea}, x=-600, y=800)
+    obj = hlsl(m, """float deep = D * 100.0, thin = max(BD - Z, 0.0) * abs(normalize(LWCToFloat(P) - LWCToFloat(C)).z);
+return 1.0 + smoothstep(0.75, 0.35, thin / (deep + 1.0)) * smoothstep(2.0, 4.0, D) * lerp(0.8, 4.0, smoothstep(4.0, 14.0, D));""", {"D": depth, "BD": wd, "Z": pd, "P": wp, "C": cam}, "FLOAT1", x=-900, y=800)
+    absorb = hlsl(m, "return O * lerp(float3(0.0036, 0.00062, 0.00030), float3(0.009, 0.014, 0.03), saturate(saturate(S.w) * float3(2.5, 1.6, 1.0)));", {"S": sea, "O": obj}, x=-600, y=800)
     # crests let a little more light through: greener and brighter than the troughs. A low sun is mirrored and hardly gets below the surface:
     # without that its orange light in the blue-green water made the sea olive at sunset
     sun = expr(m, unreal.MaterialExpressionSkyAtmosphereLightDirection, -900, 1000)
-    scat = hlsl(m, "float up = smoothstep(0.0, 0.40, SUN.z); return lerp(float3(0.00003, 0.00010, 0.00013) * lerp(float3(0.25, 0.10, 0.30), 1.0, up) * clamp(1.0 - 1.5 * dot(W.xy, SUN.xy) - 0.45 * saturate(B.w), 0.62, 1.8) * lerp(1.0.xxx, float3(1.6, 4.2, 3.4), saturate(B.z * 1.1)), float3(0.0009, 0.001, 0.0005), saturate(saturate(S.w) * float3(2.5, 1.6, 1.0)));",
-                {"S": sea, "W": wav, "B": brk, "SUN": sun}, x=-600, y=900)
+    scat = hlsl(m, "float up = smoothstep(0.0, 0.40, SUN.z); return O * lerp(float3(0.000019, 0.000062, 0.000081) * lerp(float3(0.25, 0.10, 0.30), 1.0, up) * clamp(lerp(0.72, 1.36, frac(W.w)) - 1.5 * dot(W.xy, SUN.xy), 0.55, 1.9) * (1.0 - 0.6 * saturate(-B.w)) * lerp(1.0.xxx, float3(1.6, 4.2, 3.4), saturate(B.z * 1.1)) + float3(0.0007, 0.0011, 0.0011) * saturate(B.w) * up * up, float3(0.0009, 0.001, 0.0005), saturate(saturate(S.w) * float3(2.5, 1.6, 1.0)));",
+                {"S": sea, "W": wav, "B": brk, "SUN": sun, "O": obj}, x=-600, y=900)
+    # light that spreads inside the water does not stop at the edge of a shadow: a part of its glow is given out without asking for the shadow
+    inner = hlsl(m, """float thin = max(BD - Z, 0.0); float3 ext = SC + AB;
+return SUNL * 0.0796 * 1.1 * smoothstep(0.14, 0.42, SUN.z) * SC / max(ext, 0.00001) * (1.0 - exp(-ext * thin)) * (1.0 - A) * (1.0 - H);""", {"BD": wd, "Z": pd, "SC": scat, "AB": absorb, "A": film, "H": haze,
+              "SUNL": expr(m, unreal.MaterialExpressionSkyAtmosphereLightIlluminance, -900, 1350), "SUN": expr(m, unreal.MaterialExpressionSkyAtmosphereLightDirection, -900, 1400)}, x=-400, y=1350)
+    out(m, op(m, unreal.MaterialExpressionAdd, glow, inner, -200, 1250), unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    # what stands under water wavers: the engine looks at the scene behind the surface displaced by the slope of the waves
+    m.set_editor_property("refraction_method", unreal.RefractionMode.RM_PIXEL_NORMAL_OFFSET)
+    out(m, hlsl(m, "return 1.0 + min(0.10, 100.0 / Z);", {"Z": pd}, "FLOAT1", x=-300, y=1450), unreal.MaterialProperty.MP_REFRACTION)
     wo = expr(m, unreal.MaterialExpressionSingleLayerWaterMaterialOutput, 0, 700)
     for n_a, n_b, e in (("Scattering Coefficients", "ScatteringCoefficients", scat), ("Absorption Coefficients", "AbsorptionCoefficients", absorb),
                         ("Phase G", "PhaseG", const(m, 0.1, -200, 900)), ("Color Scale Behind Water", "ColorScaleBehindWater", floor)):
@@ -1284,36 +1337,109 @@ def moving_noise(m, noise_tex, tile, speed, x, y, chan="r"):
     return mask(m, sample(m, noise_tex, p_, x + 400, y), chan, x + 600, y)
 
 
+def fresh_tex(m, x=-1800, y=0):
+    """lace of foam and slopes of small waves: the pictures of the sea (Tools/make_seamaps.py)"""
+    return [tex_object(m, unreal.load_asset(f"/Game/Flight/Textures/{n}"), x, y + 100 * i) for i, n in enumerate(("T_SeaFoam", "T_SeaWaveB"))]
+
+
 def waterfall_material(path, streak_tex, noise_tex):
-    """Falling water on the meshes of Tools/build_waterfall.py: U = 0 at the pool .. 1 at the lip, V across.
-    Fine falling streaks inside larger falling clumps with gaps between them: strands instead of a curtain."""
-    M_ = unreal.MaterialExpressionMultiply
+    """Falling water on the meshes of Tools/build_waterfall.py: UV0.x = 0 at the pool .. 1 at the lip, UV0.y across, UV1 = (metres across / 10, seconds of
+    falling / 5). The pattern is tied to the time since the water left the lip, so it stretches into strands by itself the faster it falls. Glassy at the
+    lip, then a white core that tears into strands and veils towards the edges and the foot."""
     m = new_material(path)
     m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
     m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
     m.set_editor_property("two_sided", True)
-    # m/s = speed / U tiling * 46 m: 14 and 21 m/s for the streaks, 11 m/s for the clumps. Positive speed = downwards.
-    fine = op(m, M_, moving_noise(m, streak_tex, (0.9, 1.6), (0.28, 0.0), -1600, 0),
-              moving_noise(m, streak_tex, (1.6, 3.1), (0.73, 0.02), -1600, 200, "g"), -800, 100)
-    streak = smoothstep(m, fine, 0.15, 0.55, -600, 100)
-    clump = smoothstep(m, moving_noise(m, noise_tex, (0.5, 0.35), (0.12, 0.0), -1600, 400), 0.15, 0.75, -800, 400)
-    uv0 = expr(m, unreal.MaterialExpressionTextureCoordinate, -1600, 800)
-    u_, v_ = mask(m, uv0, "r", -1400, 800), mask(m, uv0, "g", -1400, 900)
-    # glassy and blue at the lip, white and torn further down
-    fallen = smoothstep(m, op(m, unreal.MaterialExpressionSubtract, const(m, 1.0, -1300, 700), u_, -1200, 720), 0.05, 0.55, -1000, 720)
-    white = lerp(m, streak, op(m, M_, streak, clump, -500, 250), fallen, -400, 250)
-    col = lerp(m, const(m, (0.30, 0.40, 0.42), -400, 0), const(m, (0.85, 0.92, 0.95), -400, 60), white, -250, 50)
-    out(m, op(m, M_, col, day_factor(m, -300, -150), -100, 50), unreal.MaterialProperty.MP_EMISSIVE_COLOR)
-    dense = lerp(m, const(m, 0.16, -400, 400), const(m, 0.85, -400, 460), white, -250, 400)
-    gaps = lerp(m, const(m, 1.0, -600, 520), lerp(m, const(m, 0.25, -800, 520), const(m, 1.0, -800, 580), clump, -700, 550), fallen, -450, 540)
-    tri = op(m, M_, v_, op(m, unreal.MaterialExpressionSubtract, const(m, 1.0, -1300, 960), v_, -1150, 950), -1000, 900)
-    side = smoothstep(m, op(m, unreal.MaterialExpressionAdd, tri, op(m, M_, fine, const(m, 0.10, -1000, 1050), -850, 1020), -700, 920),
-                      0.05, 0.18, -500, 900)
-    start = op(m, unreal.MaterialExpressionSubtract, const(m, 1.0, -600, 1080),
-               smoothstep(m, u_, 0.95, 1.0, -700, 1100), -450, 1100)          # grows out of the stream above the lip
-    soft = smoothstep(m, water_depth(m, -900, 1250), 0.0, 60.0, -500, 1250)   # no hard line where it meets the pool
-    alpha = op(m, M_, op(m, M_, dense, gaps, -150, 450), op(m, M_, op(m, M_, side, start, -300, 950), soft, -200, 1000), 0, 600)
-    out(m, alpha, unreal.MaterialProperty.MP_OPACITY)
+    uv, uv1 = (expr(m, unreal.MaterialExpressionTextureCoordinate, -1600, 100 * k) for k in (0, 1))
+    uv1.set_editor_property("coordinate_index", 1)
+    foam, _ = fresh_tex(m)
+    o = hlsl(m, """float h = 1.0 - UV.x, a = V.x * 10.0, f = V.y * 5.0 - T;            // h: 0 lip .. 1 pool; the water that left the lip at the same moment
+float n1 = Texture2DSample(N, NSampler, float2(a / 5.1, f / 1.9)).r;                 // clumps
+float n2 = Texture2DSample(N, NSampler, float2(a / 1.9 + 0.3, f / 1.1 + a * 0.02)).r;          // strands
+float n3 = Texture2DSample(F, FSampler, float2(a / 2.6, f / 0.62)).r;                  // threads and drops
+float mid = 1.0 - abs(2.0 * UV.y - 1.0);
+float torn = smoothstep(0.08, 0.75, h);
+float body = smoothstep(0.0, lerp(0.18, 0.55, torn), mid + (n2 - 0.5) * lerp(0.15, 1.1, torn) + (n1 - 0.5) * 0.5 * torn);
+float dens = lerp(1.35, 0.34, torn) + (n1 - 0.5) * lerp(1.0, 3.0, torn) + (n2 - 0.5) * lerp(1.2, 2.6, torn) + (n3 - 0.5) * 0.9;
+float white = smoothstep(0.02, 0.16, h) * smoothstep(0.30, 0.68, n2 * 0.45 + n1 * 0.35 + n3 * 0.20 + 0.04 + 0.10 * smoothstep(0.7, 1.0, h));
+float alpha = body * saturate(dens) * lerp(0.35, 0.97, smoothstep(0.0, 0.12, h)) * smoothstep(1.0, 0.965, UV.x) * smoothstep(0.0, 60.0, WD);
+return float4(lerp(float3(0.20, 0.28, 0.31), float3(0.90, 0.95, 0.96), white) * lerp(0.28, 1.0, smoothstep(0.03, 0.40, SUN.z)), alpha);      // unlit: darker at low sun""",
+             {"UV": uv, "V": uv1, "SUN": night_param(m, -1600, 350, "SunDir"), "T": expr(m, unreal.MaterialExpressionTime, -1600, 250), "N": tex_object(m, noise_tex, -1800, 300), "F": foam, "WD": water_depth(m, -1200, 500)}, "FLOAT4", x=-700, y=0)
+    out(m, op(m, unreal.MaterialExpressionMultiply, mask(m, o, "rgb", -450, 0), day_factor(m, -450, 250), -200, 50), unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    out(m, mask(m, o, "a", -450, 100), unreal.MaterialProperty.MP_OPACITY)
+    finish(m)
+    return m
+
+
+def fresh_material(path, flow):
+    """Pool under the waterfall (flow = False) and brook (True): clear, slightly green water, Single Layer Water. Opacity = foam: white only where the water
+    falls from step to step, at the foot of a step and round everything that stands in it. Meshes and what their UVs mean: Tools/build_waterfall.py"""
+    wf = json.load(open(os.path.join(TOOLS_OUT, "island_meta.json")))["pois"]["waterfall"]
+    (x0, y0), (x1, y1) = wf["edge"]
+    ix, iy = (x0 + (x1 - x0) * 6.3) * 100, (y0 + (y1 - y0) * 6.3) * 100          # where the fall hits the pool
+    m = new_material(path)
+    m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_SINGLE_LAYER_WATER)
+    m.set_editor_property("tangent_space_normal", False)
+    uv, uv1 = (expr(m, unreal.MaterialExpressionTextureCoordinate, -1600, 100 * k) for k in (0, 1))
+    uv1.set_editor_property("coordinate_index", 1)
+    wp, cam = expr(m, unreal.MaterialExpressionWorldPosition, -1600, 200), expr(m, unreal.MaterialExpressionCameraPositionWS, -1600, 300)
+    foam, waves = fresh_tex(m)
+    ins = {"P": wp, "C": cam, "UV": uv, "V": uv1, "T": expr(m, unreal.MaterialExpressionTime, -1600, 400), "Z": expr(m, unreal.MaterialExpressionPixelDepth, -1600, 500),
+           "BD": expr(m, unreal.MaterialExpressionSceneDepthWithoutWater, -1600, 600), "VN": expr(m, unreal.MaterialExpressionVertexNormalWS, -1600, 700), "F": foam, "W": waves}
+    head = f"float2 p = LWCToFloat(P).xy * 0.01, c = p - float2({ix / 100:.3f}, {iy / 100:.3f}); float r = max(length(c), 0.1);\n"
+    # xy = slope, z = part of the pixel the pattern is too small for
+    if flow:
+        head += """float2 u = float2(UV.x * 4.0, UV.y * 4.0); float fall = V.x, foot = V.y * 10.0, still = 1.0 - fall;
+"""
+        slope = head + """float2 s = (Texture2DSample(W, WSampler, float2(u.x / 2.6, (u.y - T * 1.1) / 4.2)).xy - 0.5) * 0.9 + (Texture2DSample(W, WSampler, float2(u.x / 1.1, (u.y - T * 1.6) / 2.3) + 0.4).xy - 0.5) * 0.6;
+float2 g = VN.xy / max(VN.z, 0.15);
+float k = lerp(0.22 + 0.9 * exp(-foot / 1.6), 0.7, fall) * (1.0 - smoothstep(60.0, 220.0, Z * 0.01));
+return normalize(float3(g + s * k, 1.0));"""
+        foam_c = head + """float3 v = normalize(LWCToFloat(P) - LWCToFloat(C));
+float thin = max(BD - Z, 0.0) * abs(v.z);
+// falling: threads that run down with the water, with dark gaps
+float a1 = Texture2DSample(F, FSampler, float2(u.x / 2.1, (u.y - T * 3.4) / 6.5)).r, a2 = Texture2DSample(F, FSampler, float2(u.x / 0.9 + 0.3, (u.y - T * 4.2) / 3.4)).g;
+float full = Texture2DSample(F, FSampler, p / 5.7).g;                      // in some places much water comes over the edge, in others a thin film
+float down = fall * smoothstep(0.34, 0.78, a1 * 0.5 + a2 * 0.5 + 0.05 + (full - 0.5) * 1.3);
+// foot: boiling, then lace that drifts on and dissolves within two or three metres
+float b1 = Texture2DSample(F, FSampler, float2(u.x / 1.7, (u.y - T * 0.55) / 1.7)).r, b2 = Texture2DSample(F, FSampler, float2(u.x / 0.8, (u.y - T * 0.9) / 0.9) + 0.6).g;
+float b = b1 * 0.6 + b2 * 0.4;
+float boil = still * saturate((1.25 * exp(-foot / 0.75) + 0.35 * exp(-foot / 2.0)) - (1.0 - b) * 0.75);
+// a thin broken line round stones and at the bank, thicker where the water runs fast
+float rim = smoothstep(lerp(5.0, 16.0, b2), 0.0, thin) * smoothstep(0.42, 0.72, b) * lerp(0.35, 0.8, exp(-foot / 3.0));
+return saturate(max(max(down * 0.85, smoothstep(0.02, 0.55, boil)), rim)) * smoothstep(0.0, 1.0, thin);"""
+    else:
+        slope = head + """float2 s = (Texture2DSample(W, WSampler, p / 5.3 + float2(0.012, 0.008) * T).xy - 0.5) * 0.9 + (Texture2DSample(W, WSampler, p.yx / 2.1 + float2(-0.031, 0.022) * T).xy - 0.5) * 0.7;
+// rings that run out from where the fall comes down, uneven and fading
+float w = 1.35 * r - T * 2.6 + (s.x + s.y) * 1.2 + 0.5 * sin(atan2(c.y, c.x) * 3.0 + T * 0.4);
+float ring = cos(w * 2.6) * 0.20 * exp(-r / 7.0) * smoothstep(1.5, 3.5, r);
+float k = lerp(0.10, 0.75, exp(-r / 4.5)) * (1.0 - smoothstep(60.0, 220.0, Z * 0.01));
+return normalize(float3(-s * k - c / r * ring, 1.0));"""
+        foam_c = head + """float3 v = normalize(LWCToFloat(P) - LWCToFloat(C));
+float thin = max(BD - Z, 0.0) * abs(v.z);
+float2 q = c / r * (r - T * 0.55);                                                  // drifts outwards
+float t1 = Texture2DSample(F, FSampler, p / 3.1 - c / r * 0.16 * frac(T * 0.5) ).r, t2 = Texture2DSample(F, FSampler, p / 3.1 + 0.5 - c / r * 0.16 * frac(T * 0.5 + 0.5)).r;
+float l = lerp(t1, t2, abs(frac(T * 0.5) * 2.0 - 1.0)) * 0.65 + Texture2DSample(F, FSampler, p.yx / 7.7 + float2(0.02, -0.013) * T).g * 0.35;
+float a = atan2(c.y, c.x), reach = 4.4 + 0.8 * sin(a * 3.0 + T * 0.7) + 0.6 * sin(a * 7.0 - T * 1.1);
+float cov = lerp(0.80, 1.05, smoothstep(3.5, 1.5, r)) * smoothstep(reach + 1.2, reach - 1.6, r) + 0.62 * exp(-max(r - reach, 0.0) / 3.2);          // churning white, then lace
+float churn = smoothstep(0.0, 0.60, cov - (1.0 - l) * 1.1);
+float rim = smoothstep(4.0, 0.0, thin) * smoothstep(0.50, 0.75, l) * 0.30;
+return saturate(max(churn, rim)) * smoothstep(0.0, 1.5, thin);"""
+    nrm = hlsl(m, slope, {k: v for k, v in ins.items() if k + "," in slope or k in ("P", "T", "UV", "V", "VN", "Z", "W")}, x=-700, y=0)
+    out(m, nrm, unreal.MaterialProperty.MP_NORMAL)
+    fo = hlsl(m, foam_c, ins, "FLOAT1", x=-700, y=300)
+    # Foam scatters light inside itself: part of its brightness does not depend on the shadow
+    out(m, lerp(m, const(m, (0.42, 0.50, 0.50), -450, 450), const(m, (0.80, 0.84, 0.84), -450, 520), fo, -300, 480), unreal.MaterialProperty.MP_BASE_COLOR)
+    out(m, op(m, unreal.MaterialExpressionMultiply, op(m, unreal.MaterialExpressionMultiply, const(m, (0.26, 0.27, 0.26), -450, 600), fo, -300, 600), day_factor(m, -450, 700), -150, 620), unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    out(m, fo, unreal.MaterialProperty.MP_OPACITY)
+    out(m, lerp(m, const(m, 0.10 if flow else 0.07, -450, 850), const(m, 0.65, -450, 910), fo, -300, 870), unreal.MaterialProperty.MP_ROUGHNESS)
+    out(m, const(m, 0.30 if flow else 0.45, -300, 960), unreal.MaterialProperty.MP_SPECULAR)          # no patches of blue sky in the brook
+    wo = expr(m, unreal.MaterialExpressionSingleLayerWaterMaterialOutput, 200, 600)
+    for k, (n_a, n_b, v) in enumerate((("Scattering Coefficients", "ScatteringCoefficients", (0.00010, 0.00014, 0.00013) if flow else (0.00022, 0.00034, 0.00030)), ("Absorption Coefficients", "AbsorptionCoefficients", (0.0022, 0.0011, 0.0013) if flow else (0.0085, 0.0036, 0.0042)),
+                                       ("Phase G", "PhaseG", 0.1), ("Color Scale Behind Water", "ColorScaleBehindWater", 1.0))):
+        c_ = const(m, v, 0, 600 + k * 70)
+        if not MEL.connect_material_expressions(c_, "", wo, n_a):
+            MEL.connect_material_expressions(c_, "", wo, n_b)
     finish(m)
     return m
 
@@ -1340,7 +1466,7 @@ def mist_material(path, noise_tex):
               op(m, S_, const(m, 1.0, -900, -300), smoothstep(m, u_, 0.65, 1.0, -900, -260), -750, -280), -600, -240)
     soft = smoothstep(m, water_depth(m, -900, 650), 0.0, 250.0, -500, 650)    # fades where it touches rock or water
     out(m, op(m, M_, const(m, (0.75, 0.82, 0.85), -400, 900), day_factor(m, -400, 1000), -250, 950), unreal.MaterialProperty.MP_EMISSIVE_COLOR)
-    alpha = op(m, M_, op(m, M_, body, side, -200, 100), op(m, M_, op(m, M_, ends, soft, -300, 400), const(m, 0.17, -300, 500), -200, 450), 0, 200)
+    alpha = op(m, M_, op(m, M_, body, side, -200, 100), op(m, M_, op(m, M_, ends, soft, -300, 400), const(m, 0.32, -300, 500), -200, 450), 0, 200)
     out(m, alpha, unreal.MaterialProperty.MP_OPACITY)
     finish(m)
     return m
@@ -2146,7 +2272,7 @@ def runway_material(path, asphalt_d, asphalt_n, markings):
 # ------------------------------------------------------------------ world ---
 
 for _n in ("simple_material", "glass_material", "prop_disc_material", "landscape_material", "water_material", "window_material",
-           "stars_material", "emissive_material", "glow_material", "lamp_glow_material", "lamp_pool_material", "mist_material", "waterfall_material", "pool_material", "boulder_material", "scan_rock_material", "wake_material", "tinted_material", "runway_material", "cloud_material", "cloud_shadow_material", "low_cloud_material", "cloud_bake_material", "high_cloud_material"):
+           "stars_material", "emissive_material", "glow_material", "lamp_glow_material", "lamp_pool_material", "mist_material", "waterfall_material", "pool_material", "fresh_material", "boulder_material", "scan_rock_material", "wake_material", "tinted_material", "runway_material", "cloud_material", "cloud_shadow_material", "low_cloud_material", "cloud_bake_material", "high_cloud_material", "dusk_band_material"):
     globals()[_n] = cached_material(globals()[_n])
 
 
@@ -4097,7 +4223,7 @@ def stage_places(G):
     try:
         place_keep = places.build({"spawn": spawn, "simple_material": simple_material, "emissive_material": emissive_material, "glow_material": glow_material, "lamp_glow_material": lamp_glow_material,
                                    "log": log, "mats": mats, "meta": meta, "tools_out": TOOLS_OUT, "import_folder": import_fbx_folder,
-                                   "waterfall_material": lambda: waterfall_material(f"{mats}/M_Waterfall", wn2, unreal.load_asset("/Game/Flight/Textures/T_CrownNoise")), "boulder_material": lambda: boulder_material(f"{mats}/M_BoulderW", unreal.load_asset("/Game/Flight/Textures/rock_face_03_diff_2k"), world=True), "pool_material": lambda flow: pool_material(f"{mats}/M_Pool{'Flow' if flow else 'Still'}", wn2, unreal.load_asset("/Game/Flight/Textures/T_CrownNoise"), flow), "mist_material": lambda: mist_material(f"{mats}/M_Mist", unreal.load_asset("/Game/Flight/Textures/T_CrownNoise")), "water": G["m_water"](),
+                                   "waterfall_material": lambda: waterfall_material(f"{mats}/M_Waterfall", wn2, unreal.load_asset("/Game/Flight/Textures/T_CrownNoise")), "boulder_material": lambda: boulder_material(f"{mats}/M_BoulderW", unreal.load_asset("/Game/Flight/Textures/rock_face_03_diff_2k"), world=True), "pool_material": lambda flow: fresh_material(f"{mats}/M_{'Brook' if flow else 'Pool'}Water", flow), "mist_material": lambda: mist_material(f"{mats}/M_Mist", unreal.load_asset("/Game/Flight/Textures/T_CrownNoise")), "water": G["m_water"](),
                                    "window_material": lambda: window_material(f"{mats}/M_B_Windows", wn1),
                                    "wake_material": lambda: wake_material(f"{mats}/M_Wake"), "tinted_material": tinted_material})
     except Exception as e:  # noqa: BLE001

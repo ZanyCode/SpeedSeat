@@ -6,8 +6,10 @@ Writes Tools/out/waterfall/*.fbx. Origin = the waterfall POI at sea level, axes 
 Blender's +Y is Unreal's -Y, so every y is written negated.
 
   WF_Pool    UV0.x = distance from the impact point / 20 m, UV0.y = angle
-  WF_Brook, WF_Top   UV0.x across (0..1), UV0.y = length / 4 m, growing downstream
-  WF_Fall_*  UV0.x = 0 at the pool .. 1 at the lip, UV0.y across (same layout as an upright engine plane)
+  WF_Brook, WF_Top   UV0.x = metres across from the middle / 4, UV0.y = length / 4 m, growing downstream
+                     UV1.x = 1 where the water falls from step to step .. 0 on the level, UV1.y = metres behind the last foot / 10
+  WF_Fall_*  UV0.x = 0 at the pool .. 1 at the lip, UV0.y across 0..1
+             UV1.x = metres across / 10, UV1.y = seconds the water has been falling / 5
 """
 import array
 import json
@@ -55,9 +57,10 @@ for o in list(bpy.data.objects):
 
 
 def grid_mesh(name, rows):
-    """rows: list of equally long lists of (x, y, z, u, v) in world coordinates; every face is turned to point up."""
+    """rows: list of equally long lists of (x, y, z, u, v[, u1, v1]) in world coordinates; every face is turned to point up."""
     bm = bmesh.new()
     uv = bm.loops.layers.uv.new("UVMap")
+    uv1 = bm.loops.layers.uv.new("UVMap1")
     vs = [[bm.verts.new((p[0] - OX, -(p[1] - OY), p[2])) for p in r] for r in rows]
     for i in range(len(rows) - 1):
         for j in range(len(rows[0]) - 1):
@@ -73,6 +76,7 @@ def grid_mesh(name, rows):
             face.normal_update()
             for loop, (a, b) in zip(face.loops, idx):
                 loop[uv].uv = rows[a][b][3:5]
+                loop[uv1].uv = rows[a][b][5:7] if len(rows[a][b]) > 5 else (0.0, 0.0)
             if face.normal.z < 0:
                 face.normal_flip()
     return export_bm(bm, name)
@@ -122,45 +126,81 @@ print(f"WF pool: {faces} faces, radius {min(r for _, r in rays):.1f} to {max(r f
 
 
 # ------------------------------------------------------------------ brook and the stream above the lip
-def ribbon(name, pts, half, sink_start, sink_end):
-    """pts: water surface points (x, y, z) downstream; resampled to 1.25 m and smoothed."""
-    fine = []
+STEP = 0.35                                                  # m between the rows
+
+
+def steps(pts):
+    """Water surface (x, y, z) every STEP metres along the bed points: level stretches, and where the bed drops by more than 0.6 m a fall that leaves the lip
+    in an arc and then slides down close over the rock to the level below. Also: how much it falls (0..1), metres since the last foot."""
+    out = []
+    since = 9.0
     for (x0, y0, z0), (x1, y1, z1) in zip(pts[:-1], pts[1:]):
-        m = max(1, round(math.hypot(x1 - x0, y1 - y0) / 1.25))
-        fine += [(x0 + (x1 - x0) * i / m, y0 + (y1 - y0) * i / m, z0 + (z1 - z0) * i / m) for i in range(m)]
-    fine.append(tuple(pts[-1]))
-    for _ in range(2):
-        fine = [fine[0]] + [tuple((fine[i - 1][c] + 2 * fine[i][c] + fine[i + 1][c]) / 4 for c in range(3)) for i in range(1, len(fine) - 1)] + [fine[-1]]
-    out_rows, length, depth, full, side, shores = [], 0.0, [], half, [], []
-    for i, (x, y, z) in enumerate(fine):
+        d = math.hypot(x1 - x0, y1 - y0)
+        m = max(1, round(d / STEP))
+        drop = z0 - z1
+        for i in range(m):
+            f = i / m
+            x, y, line = x0 + (x1 - x0) * f, y0 + (y1 - y0) * f, z0 - drop * f
+            if drop > 0.6:
+                z = max(z1, min(z0 + 0.04, z0 + 0.10 - 4.905 * (f * d / 1.9) ** 2), line - 0.22)      # the rock lies 0.3 m under the straight line
+                out.append((x, y, z, min(1.0, f * 4) * min(1.0, (1 - f) * 5 + 0.35), 0.0))
+                since = 0.0
+            else:
+                out.append((x, y, line, 0.0, since))
+                since += d / m
+    out.append((*pts[-1], 0.0, since))
+    return out
+
+
+def ribbon(name, pts, half, sink_start, sink_end):
+    """pts: water surface points (x, y, z) downstream"""
+    fine = steps(pts)
+    n_ = len(fine)
+    rng = random.Random(len(name) + n_)
+    ax = [fine[max(0, min(n_ - 1, i))][:2] for i in range(n_)]
+    for _ in range(12):                                      # the middle line without corners, the heights stay
+        ax = [ax[0]] + [tuple((ax[i - 1][c] + 2 * ax[i][c] + ax[i + 1][c]) / 4 for c in (0, 1)) for i in range(1, n_ - 1)] + [ax[-1]]
+    shores, length, full = [], 0.0, half
+    for i, (_, _, z, fall_, since) in enumerate(fine):
+        x, y = ax[i]
         # a free end gets narrow over 12 m and dips into the ground over the last 4 m (opaque water has no fade)
-        e = min(i if sink_start else 999, len(fine) - 1 - i if sink_end else 999) * 1.25
-        half = full * max(0.15, min(1.0, e / 12.0))
-        z -= 1.3 * max(0.0, 1 - e / 4.0)
-        p, q = fine[max(i - 1, 0)], fine[min(i + 1, len(fine) - 1)]
+        e = min(i if sink_start else 9999, n_ - 1 - i if sink_end else 9999) * STEP
+        lim = full * max(0.15, min(1.0, e / 12.0))
+        z = max(z, H(x, y) + 0.15) if e > 5 else z - 1.3 * max(0.0, 1 - e / 4.0)
+        p, q = ax[max(i - 1, 0)], ax[min(i + 1, n_ - 1)]
         dx, dy = q[0] - p[0], q[1] - p[1]
         d = math.hypot(dx, dy) or 1.0
         if i:
-            length += math.dist(fine[i - 1][:2], (x, y))
+            length += math.dist(ax[i - 1], (x, y))
         reach = {}
         for sg in (-1, 1):
             o = 0.4
-            while o < half and H(x - dy / d * o * sg, y + dx / d * o * sg) < z + 0.05:
+            while o < lim and H(x - dy / d * o * sg, y + dx / d * o * sg) < z + 0.05:
                 o += 0.1
-            reach[sg] = min(o + 0.35, half)
-        shores.append((x, y, z, dx / d, dy / d, length, reach, e))
-    # smooth the shore lines along the stream, no jagged steps
-    for _ in range(2):
+            reach[sg] = min(o + 0.35, lim) if not fall_ else min(o + 0.35, lim, 2.2)
+        shores.append([x, y, z, dx / d, dy / d, length, reach, e, fall_, since])
+    for _ in range(4):                                       # smooth the shore lines along the stream, no jagged steps
         for sg in (-1, 1):
             r_ = [q[6][sg] for q in shores]
-            for i in range(1, len(r_) - 1):
+            for i in range(1, n_ - 1):
                 shores[i][6][sg] = (r_[i - 1] + 2 * r_[i] + r_[i + 1]) / 4
-    for x, y, z, tx, ty, length, reach, e in shores:
-        out_rows.append([(x - ty * o, y + tx * o, z, 0.5 + o / (2 * full), length / 4.0)
-                         for o in (-reach[-1], -reach[-1] / 2, 0.0, reach[1] / 2, reach[1])])
+    COLS = 12
+    strand = [[rng.uniform(-1, 1) for _ in range(COLS + 1)] for _ in range(n_ // 9 + 3)]
+    out_rows, depth, side = [], [], []
+    for i, (x, y, z, tx, ty, length_, reach, e, fall_, since) in enumerate(shores):
+        k, f = i // 9, i % 9 / 9
+        row = []
+        for j in range(COLS + 1):
+            o = -reach[-1] + (reach[-1] + reach[1]) * j / COLS
+            edge = min(j, COLS - j) / 2
+            st = strand[k][j] * (1 - f) + strand[k + 1][j] * f
+            # falling water: thicker and thinner strands, the lip is not a straight line; level water bulges a little below a foot
+            dz = fall_ * (0.10 * st + 0.05) * min(1.0, edge) + 0.10 * math.exp(-((since - 0.5) / 0.4) ** 2) * (0.5 + 0.5 * st) * (1 if since else 0)
+            row.append((x - ty * o, y + tx * o, z + dz, o / 4.0, length_ / 4.0, fall_, since / 10.0))
+        out_rows.append(row)
         if e > 5:
             depth.append(z - H(x, y))
-            side.append(min(H(*p_[:2]) - z for p_ in (out_rows[-1][0], out_rows[-1][-1])))
+            side.append(min(H(*p_[:2]) - z for p_ in (row[0], row[-1])))
     nf = grid_mesh(name, out_rows)
     dry = sum(v < 0.02 for v in depth)
     print(f"WF {name}: {nf} faces, {length:.0f} m, depth {min(depth):.2f} to {max(depth):.2f} m, {dry} of {len(depth)} centre points under the ground, "
@@ -175,30 +215,39 @@ ribbon("WF_Top", top, 4.4, True, False)
 
 
 # ------------------------------------------------------------------ falling water: over the lip, then free fall
-def fall(name, a0, half_top, half_foot, speed, seed):
+COLS_F = 12
+
+
+def fall(name, a0, half_top, half_foot, speed, seed, t0=0.0, drift=0.0, kick=0.0):
+    """One stream of falling water. t0: it leaves the main stream only after t0 seconds, where that hits a ledge: thrown outwards (kick) and sideways (drift), m/s"""
     rng = random.Random(seed)
     z0 = LIP + 0.12
-    prof = [(-6.5, LIP + 0.52), (-5.6, LIP + 0.45), (-4.7, LIP + 0.32), (-3.8, z0)]
+    prof = [] if t0 else [(-6.5, LIP + 0.52, 0.0), (-5.6, LIP + 0.45, 0.0), (-4.7, LIP + 0.32, 0.0), (-3.8, z0, 0.0)]
     t_end = math.sqrt((z0 - POOL + 0.4) / 4.905)
-    for i in range(1, 41):
+    vz = 9.81 * t0 * 0.45                                        # the ledge takes away half of the speed
+    n0, h0, t = -3.8 + speed * t0, z0 - 4.905 * t0 * t0, 0.0
+    if t0:
+        t_end = (-vz + math.sqrt(vz * vz + 19.62 * (h0 - POOL + 0.4))) / 9.81
+    for i in range(0 if t0 else 1, 41):
         t = t_end * i / 40
-        prof.append((-3.8 + speed * t, z0 - 4.905 * t * t))
+        prof.append((n0 + (speed + kick) * t, h0 - vz * t - 4.905 * t * t, t0 + t))
     s = [0.0]
     for p, q in zip(prof[:-1], prof[1:]):
-        s.append(s[-1] + math.dist(p, q))
-    ph = [rng.uniform(0, 6.28) for _ in range(4)]
+        s.append(s[-1] + math.dist(p[:2], q[:2]))
+    ph = [rng.uniform(0, 6.28) for _ in range(6)]
     out_rows, clear = [], []
-    for (n, z), d in zip(prof, s):
+    for (n, z, t), d in zip(prof, s):
         f = d / s[-1]
-        wob = 0.22 * math.sin(d * 0.55 + ph[0]) + 0.13 * math.sin(d * 1.3 + ph[1])      # the outline wavers
-        shift = 0.35 * f * math.sin(d * 0.21 + ph[2])
-        half = max(0.25, (half_top + (half_foot - half_top) * f) * (1 + wob))
+        wob = 0.20 * math.sin(d * 0.55 + ph[0]) + 0.14 * math.sin(d * 1.3 + ph[1]) + 0.08 * math.sin(d * 3.1 + ph[4])      # the outline wavers
+        shift = 0.35 * f * math.sin(d * 0.21 + ph[2]) + drift * max(0.0, t - t0)
+        half = max(0.2, (half_top + (half_foot - half_top) * f) * (1 + wob * min(1.0, f * 6)))
         row = []
-        for j in range(9):
-            e = j / 4 - 1
-            bulge = 0.45 * f * math.sin(e * 5.0 + ph[3])                                # not a flat sheet
+        for j in range(COLS_F + 1):
+            e = 2 * j / COLS_F - 1
+            # not a flat sheet: rounded, with folds that grow on the way down
+            bulge = 0.5 * half_top * (1 - e * e) * min(1.0, f * 5) + f * (0.40 * math.sin(e * 5.0 + ph[3]) + 0.22 * math.sin(e * 11.0 + d * 0.3 + ph[5]))
             x, y = W(n + bulge, a0 + shift + e * half)
-            row.append((x, y, z, 1 - f, j / 8))
+            row.append((x, y, z, 1 - f, j / COLS_F, (a0 + shift + e * half) / 10.0, t / 5.0))
             if -2.0 < n:
                 clear.append(z - H(x, y) if z > POOL + 0.5 else 9.0)
         out_rows.append(row)
@@ -206,6 +255,8 @@ def fall(name, a0, half_top, half_foot, speed, seed):
     print(f"WF {name}: {nf} faces, {s[-1]:.0f} m long, lands {prof[-1][0]:.1f} m from the edge, least clearance {min(clear):.1f} m, {sum(c < 0 for c in clear)} points inside rock")
 
 
-for k, (a0, ht, hf, v) in enumerate(((0.0, 2.7, 3.7, 3.4), (0.4, 1.5, 2.3, 4.0), (-2.6, 0.6, 1.2, 3.8), (2.7, 0.5, 1.0, 3.6))):
-    fall(f"WF_Fall_{k}", a0, ht, hf, v, 40 + k)
+# the core, a veil in front of it, thin strands beside it, and what two ledges throw to the sides
+for k, a in enumerate(((0.0, 1.7, 2.6, 3.4), (0.3, 2.6, 4.0, 3.9), (-2.4, 0.6, 1.3, 3.8), (2.5, 0.5, 1.1, 3.6),
+                       (-1.2, 0.5, 2.0, 3.4, 47, 1.15, -1.1, 0.5), (1.4, 0.4, 1.7, 3.4, 48, 1.6, 1.3, 0.4), (0.2, 0.6, 2.4, 3.6, 49, 1.9, -0.3, 0.9))):
+    fall(f"WF_Fall_{k}", *a[:4], a[4] if len(a) > 4 else 40 + k, *a[5:])
 print("WF done")
