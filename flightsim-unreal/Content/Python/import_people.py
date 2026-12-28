@@ -29,7 +29,8 @@ c *= lerp(1.0, skin, VC.b);
 float2 t = (N.rg * 2.0 - 1.0) * float2(1.0, -1.0);      // baked with green up, the engine wants it down
 Nrm = float3(t, sqrt(saturate(1.0 - dot(t, t))));
 float ao = N.b;
-c *= lerp(1.0, ao, 0.35);
+c *= lerp(1.0, ao, 0.35 - 0.2 * VC.b);
+c *= lerp(1.0, 0.45 + 0.55 * smoothstep(0.0, 11.0, LP.z), Feet);      // dust and shade where shoes meet the ground
 A = ao;
 // skin: a soft shine from sweat and sun lotion, cloth none
 R = (VC.a + VC.b * 0.09) * G;
@@ -45,6 +46,15 @@ float near = saturate(3.0 - length(LWCToFloat(CP) - LWCToFloat(OP)) / 1000.0);
 float2 lean = float2(sin(t * 0.11 + a), sin(t * 0.083 + a * 1.7)) * h * h * 0.8;
 float chest = saturate(1.0 - abs(LP.z - 128.0) / 26.0) * (0.5 + 0.5 * sin(t * 0.27 + a * 2.3)) * 0.35;
 return (float3(lean, 0.0) + N * chest) * near;
+"""
+
+
+# what the ground's light meets: more of it on skin (faces under hats), and a bright point in the wet eye, always towards the one who looks
+LIGHT = """
+float3 v = normalize(V), n = normalize(N);
+float3 to = normalize(float3(v.xy * 0.55 + float2(-v.y, v.x) * 0.30, 0.62));
+float glint = smoothstep(0.955, 0.985, dot(reflect(-v, n), to)) * step(VC.a, 0.2);
+return C * (1.0 + 0.75 * VC.b) + glint * 3.5;
 """
 
 
@@ -86,7 +96,7 @@ def _material(cut, still=False):
         va = B.expr(m, unreal.MaterialExpressionAppendVector, -1000, 1000)
         MEL.connect_material_expressions(vc, "", va, "A")
         MEL.connect_material_expressions(vc, "A", va, "B")
-        c = B.custom_node(m, COLOUR, {"C": (s[0], "RGB"), "N": (s[1], "RGB"), "G": (s[1], "A"), "VC": (va, ""), **p, "D0": (kit._custom3(m, 0, 1200), ""), "D1": (kit._custom3(m, 3, 1300), ""), "D2": (kit._custom3(m, 6, 1400), "")},
+        c = B.custom_node(m, COLOUR, {"C": (s[0], "RGB"), "N": (s[1], "RGB"), "G": (s[1], "A"), "VC": (va, ""), **p, "LP": (B.expr(m, unreal.MaterialExpressionLocalPosition, -1300, 1500), ""), "Feet": (B.const(m, 0.0 if still else 1.0, -1300, 1600), ""), "D0": (kit._custom3(m, 0, 1200), ""), "D1": (kit._custom3(m, 3, 1300), ""), "D2": (kit._custom3(m, 6, 1400), "")},
                           {"R": "FLOAT1", "A": "FLOAT1", "S": "FLOAT1", "Nrm": "FLOAT3"})
         B.out(m, c, MP.MP_BASE_COLOR, "return")
         for q, n in ((MP.MP_ROUGHNESS, "R"), (MP.MP_AMBIENT_OCCLUSION, "A"), (MP.MP_SPECULAR, "S"), (MP.MP_NORMAL, "Nrm")):
@@ -94,10 +104,12 @@ def _material(cut, still=False):
         if cut:
             B.out(m, s[0], MP.MP_OPACITY_MASK, "A")
         # light that the sunlit ground throws back: faces under a hat are not black
-        B.out(m, kit.shade_bounce(m, (c, "return"), high=BOUNCE[0], low=BOUNCE[1]), MP.MP_EMISSIVE_COLOR)
+        lit = B.custom_node(m, LIGHT, {"C": (c, "return"), "VC": (va, ""), "N": (B.expr(m, unreal.MaterialExpressionVertexNormalWS, -1300, 1800), ""),
+                                       "V": (B.expr(m, unreal.MaterialExpressionCameraVectorWS, -1300, 1900), "")}, {}, -300)
+        B.out(m, kit.shade_bounce(m, (lit, ""), high=BOUNCE[0], low=BOUNCE[1]), MP.MP_EMISSIVE_COLOR)
         if not still:                                          # the crew sits still, its arms are meshes of their own
             _sway(m)
-    return kit.cached(("M_PeopleCut" if cut else "M_People") + ("Still" if still else ""), (COLOUR, "" if still else SWAY, cut, 3, "bounce", *BOUNCE), make)
+    return kit.cached(("M_PeopleCut" if cut else "M_People") + ("Still" if still else ""), (COLOUR, LIGHT, "" if still else SWAY, cut, 3, "bounce", *BOUNCE), make)
 
 
 def _texture(src, home, name, kind):

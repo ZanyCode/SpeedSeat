@@ -1031,10 +1031,9 @@ for q in people:
         continue
     o = near_[0][1] if q["m"].startswith("person_talk") else next((o for _, o in near_ if o["m"].startswith("person_talk")), near_[0][1])
     turn = (deg(math.atan2(o["y"] - q["y"], o["x"] - q["x"])) - q["yaw"] + 180) % 360 - 180      # + = to his right
-    if abs(turn) > 55:                                    # the body turns as well
-        q["yaw"] = round(q["yaw"] + turn - math.copysign(38, turn), 1)
-        turn = math.copysign(38, turn)
-    q["m"] += "_r" if turn > 20 else "_l" if turn < -20 else ""
+    side = "_r" if turn > 25 else "_l" if turn < -25 else ""
+    q["yaw"] = round((q["yaw"] + turn - {"_r": 40, "_l": -40, "": 0}[side]) % 360, 1)      # the heads look exactly 40 degrees aside (people_figures.py) or straight on: eye to eye
+    q["m"] += side
 from collections import Counter      # noqa: E402
 print("went home", len(gone))
 pairs = sum(1 for i_, q in enumerate(people) for o in people[:i_] if outfit(o["m"]) == outfit(q["m"]) and not q["m"].startswith("person_sit") and math.dist((o["x"], o["y"]), (q["x"], q["y"])) < APART)
