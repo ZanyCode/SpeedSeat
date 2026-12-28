@@ -507,6 +507,8 @@ def import_mesh(path):
     lods_ = LODS if tris > 3000 else LODS[:3] if tris > 600 else LODS[:1]
     if name == "egg_letters":                    # reduced, they broke into white splinters from afar
         lods_ = LODS[:1]
+    if name == "egg_galleon":                    # 34 m in radius: the second one takes over at 60 m
+        lods_ = ((1.0, 1.0), (0.45, 0.95), (0.16, 0.30), (0.04, 0.08))
     op.reduction_settings = [unreal.StaticMeshReductionSettings(p, s) for p, s in lods_]
     sub.set_lods(m, op)
     hulls = sub.get_convex_collision_count(m) + sub.get_simple_collision_count(m)          # UCX_ bodies of the FBX, else the mesh itself

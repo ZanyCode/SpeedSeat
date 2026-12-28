@@ -129,7 +129,23 @@ if want("small"):
     at = (-90, -120)
     kit.ground_decal(B.spawn, "Camp", landmarks.special("camp"), *at, 0, 0, 20, 20, 6.0, 2)          # scale 1 here, 1.5 on the island
     stage.put(M["egg_camp_fx"], (*at, 0.05))
+    night = (-90, -230)                       # a second camp for the picture by night, with the light as FlightDayNight converts it
+    stage.put(M["egg_pirate_camp"], (*night, 0.05))
+    kit.ground_decal(B.spawn, "CampNight", landmarks.special("camp"), *night, 0, 0, 20, 20, 6.0, 2)
+    stage.put(M["egg_camp_fx"], (*night, 0.05))
     landmarks.camp_fire(B.spawn, *at, 0.0, "Stage")
+    landmarks.camp_fire(B.spawn, *night, 0.0, "Stage")
+    for o in unreal.get_editor_subsystem(unreal.EditorActorSubsystem).get_all_level_actors():
+        if o.actor_has_tag("NightLight") and o.get_actor_label().startswith("LandmarkCampFire"):
+            c = o.point_light_component
+            if abs(o.get_actor_location().y / 100 - night[1]) > 5:
+                c.set_visibility(False)           # by day it is off
+                continue
+            lux = 1.3 * c.get_editor_property("intensity") / max(c.get_editor_property("attenuation_radius") * 0.0025, 1.0) ** 2
+            for prop, val in (("use_inverse_squared_falloff", False), ("intensity_units", unreal.LightUnits.UNITLESS), ("light_falloff_exponent", 3.0), ("intensity", lux)):
+                c.set_editor_property(prop, val)
+    orbit("camp_night", night, 15, 5, 35, 1, hour=20.5)
+    orbit("camp_night_air", night, 70, 40, 60, 0, hour=20.5)
     kit.ground_decal(B.spawn, "Path", landmarks.special("path"), 21, 120, 0, 0, 19, 4.6, 6.0, 3)
     kit.ground_decal(B.spawn, "Soil", landmarks.special("apron"), 0, 120, 0, 0, 32, 32, 6.0, 2)
     kit.ground_decal(B.spawn, "Gravel", landmarks.special("gravel"), 0, 60, 0, 0, 19, 19, 6.0, 3)
@@ -137,6 +153,7 @@ if want("small"):
     orbit("field", (-60, 0), 190, 130, 90, 0)
     stage.put(M["egg_letters"], (-190, 60, 0), yaw=180, scale=1.6)
     orbit("letters", (-190, 60), 190, 60, 0, 10)
+    orbit("letters_far", (-190, 60), 3000, 420, 0, 20)          # as far as they have to be readable
     orbit("letters_near", (-190, 60), 75, 14, 30, 14)
 if want("sites"):                             # what grows and stands around them (Content/Python/landmark_sites.py), here on level ground
     import types

@@ -620,6 +620,17 @@ def flag(m, x, y, z, w, h, slot):
         m.obj(V, F, slot, uvs=U, sharp=180)
 
 
+def deeper(me, z0, bottom):
+    """the models end just under their waterline: draws the hull below z0 down to bottom, so that nobody looks under it"""
+    low = min(v.co.z for v in me.vertices)
+    print("DEEPER from", round(low, 2), "to", bottom)
+    k = (z0 - bottom) / (z0 - low)
+    for v in me.vertices:
+        if v.co.z < z0:
+            v.co.z = z0 + (v.co.z - z0) * k
+    me.update()
+
+
 def galleon():
     """Pirate ship: the CC0 pinnace of Poly Haven (40 m), black sails, guns run out, Jolly Roger"""
     m = LM("egg_galleon")
@@ -629,7 +640,7 @@ def galleon():
               lambda part, c: part == "sails" and c.x > 18.0 and c.z < 6.68,
               drop=lambda P: bool(np.any((P[:, 0] > 15.0) & (np.abs(P[:, 1]) > 0.25) & (np.abs(P[:, 1]) < 3.9) & (P[:, 2] > 5.3) & (P[:, 2] < 7.8))))          # the furled sail under the bowsprit hung in the air
     hull = ob["hull"]
-    hull.data.update()
+    deeper(hull.data, -0.7, -5.8)
     for z, xs in ((1.75, (-9.6, -6.9, -4.2, -1.5, 1.2, 3.9, 6.6, 9.3)),):
         for x in xs:
             for s in (1, -1):
@@ -676,7 +687,8 @@ def wreck():
         if part == "hull":
             return torn(c) or (c.x > 6.2 and c.z > 3.4 + nz(c.x, c.y, 1, 0.8) * 1.6 and c.y > -0.5)
         return c.z > 3.3 if c.x < 7 else abs(c.y) > 0.35 or abs(c.z - 2.7 - 0.51 * (c.x - 7.35)) > 0.29                                       # rigging: only what is on deck, and the bowsprit
-    scan(m, "dutch_ship_medium", {"hull": ("M_WreckHull", 17000), "rigging": ("M_WreckRigging", 5000)}, Matrix.Identity(4), cut, 4.6)
+    ob = scan(m, "dutch_ship_medium", {"hull": ("M_WreckHull", 17000), "rigging": ("M_WreckRigging", 5000)}, Matrix.Identity(4), cut, 4.6)
+    deeper(ob["hull"].data, -1.7, -6.0)
     for x0, z0, x1, z1, r in ((-0.75, 0.5, -1.0, 9.4, 0.29), (5.6, 0.8, 5.9, 5.4, 0.22), (-6.2, 2.0, -6.75, 7.2, 0.17)):      # broken masts: round, with iron bands and splinters
         ax = Vector((x1 - x0, 0.0, z1 - z0))
         at = lambda t, dy=0.0: Vector((x0, dy, z0)) + ax * t      # noqa: E731,B023
@@ -1614,7 +1626,7 @@ def letters():
     def grime(c, n):
         """rain runs down from the top edge, moss climbs from the foot"""
         run = max(0.0, nz(c.x, c.y * 0.9, c.z * 0.06, 1.0) + 0.25 * nz(c.y * 3.1, 7.0, c.z * 0.05))
-        return min(1.0, max(0.0, 0.55 - (c.z - 1.5) * 0.10) * (0.6 + nz(c.y * 0.5, c.z * 0.3, 2.0)) + 0.55 * run), min(1.0, 0.35 * max(0.0, nz(c.y * 0.7, c.z * 0.1, 9.0)))
+        return min(1.0, max(0.0, 0.55 - (c.z - 1.5) * 0.10) * (0.6 + nz(c.y * 0.5, c.z * 0.3, 2.0)) + 0.40 * run), min(1.0, 0.25 * max(0.0, nz(c.y * 0.7, c.z * 0.1, 9.0)))
 
     def streak(c, n):
         return max(0, 0.18 - (c.z - 1.5) * 0.02) + 0.25 * max(0, nz(c.x, c.y, c.z * 0.15, 0.5)), 0.0
@@ -1717,11 +1729,11 @@ def reef_head(name, seed, kinds):
     F = Field((-2.6, -2.4, -1.2), (2.6, 2.4, 2.2), 0.10)
     q_ = lambda a: rnd.uniform(-a, a)      # noqa: E731
     f = su(su(F.ell((0, 0, -0.2), (1.6 + q_(0.3), 1.3 + q_(0.2), 1.05 + q_(0.25))), F.ell((1.0, 0.7 + q_(0.4), -0.3), (1.1, 0.95, 0.75)), 0.4), F.ell((-1.1, -0.7 + q_(0.5), -0.35), (1.0, 0.9, 0.65)), 0.4)
-    f = f + F.noise(0.9, seed) * 0.42 + F.noise(0.35, seed + 1) * 0.14
+    f = f + F.noise(0.9, seed) * 0.46 + F.noise(0.38, seed + 1) * 0.24
     v, q = F.mesh(f)
-    rock = decimate(m.obj(v, q, "M_ReefRock", sharp=180, col=lambda c, n: (0.4 * max(0, n.z) + 0.3, max(0, nz(c.x, c.y, c.z, 1.5)) * 0.8)), 3000) or m.objs[-1]
+    rock = decimate(m.obj(v, q, "M_ReefRock", sharp=180, col=lambda c, n: (min(1, 0.45 * max(0, n.z) + 0.25 + 0.5 * max(0, nz(c.x, c.y, c.z, 3.5))), min(1, max(0, nz(c.x + 9, c.y, c.z, 2.2)) * 1.7))), 3800) or m.objs[-1]
     rock.data.update()
-    for k in range(26):
+    for k in range(32):
         x, y = rnd.uniform(-1.8, 1.8), rnd.uniform(-1.5, 1.5)
         hit = rock.ray_cast(Vector((x, y, 5)), Vector((0, 0, -1)))
         if not hit[0] or hit[1].z < -0.6:
@@ -1730,17 +1742,31 @@ def reef_head(name, seed, kinds):
         if kind == 0:
             r_ = rnd.uniform(0.18, 0.55)
             m.add(ellipsoid(tuple(p + n * r_ * 0.2), (r_, r_ * rnd.uniform(0.75, 1.0), r_ * rnd.uniform(0.6, 0.9)), 16, 11, 0.09, k), "M_ReefA", sharp=180, col=lambda c, n_: (max(0, 0.3 - n_.z * 0.4), max(0, n_.z - 0.6)))
-        elif kind == 1:                                        # two or three plates over each other, lobed, never a disc
-            for j in range(rnd.randint(2, 3)):
-                r_ = rnd.uniform(0.28, 0.58)
-                c0 = p + Vector((q_(0.3), q_(0.3), 0.10 + 0.16 * j))
-                m.lathe([(-0.30, 0.08), (0.0, 0.08), (0.06, r_ * 0.45), (0.12, r_ * 0.9), (0.155, r_), (0.14, r_ * 0.86), (0.09, r_ * 0.4), (0.08, 0.0)], "M_ReefB", 20, center=tuple(c0), sharp=60, col=lambda c, n_, p=c0, r_=r_: (0.2, min(1, max(0, (c - p).length / r_ - 0.75) * 3)))
-                tilt = Vector((q_(0.14), q_(0.14), 0))
-                for vv in m.objs[-1].data.vertices:
-                    d = vv.co - c0
-                    b_ = math.atan2(d.y, d.x)
-                    a_ = 1 + 0.32 * nz(math.cos(b_) * 1.6, math.sin(b_) * 1.6, k * 3 + j)
-                    vv.co = c0 + Vector((d.x * a_, d.y * a_, d.z + 0.06 * nz(d.x * 4, d.y * 4, k) + tilt.dot(d)))
+        elif kind == 1:                                        # shelves over each other like roof tiles, grown out of the rock on one side
+            out = Vector((p.x, p.y, 0)).normalized() if p.xy.length > 0.2 else Vector((1, 0, 0))
+            a0 = math.atan2(out.y, out.x)
+            for j in range(rnd.randint(4, 6)):
+                r_, a1 = rnd.uniform(0.30, 0.62), a0 + q_(0.9)
+                c0 = p + Vector((0.12 * math.cos(a1), 0.12 * math.sin(a1), -0.10 + 0.085 * j))
+                V, F_ = [], []
+                nr, na = 5, 18
+                for lay in (0, 1):
+                    for i in range(nr + 1):
+                        for w in range(na + 1):
+                            t, b_ = i / nr, -1.9 + 3.8 * w / na
+                            edge = r_ * (0.62 + 0.38 * math.cos(b_ * 0.62)) * (1 + 0.30 * nz(b_ * 1.7, k, j) + 0.10 * nz(b_ * 5.0, j, k))
+                            h = 0.20 * t ** 1.4 * r_ + 0.05 * t * nz(b_ * 3.0, t * 2, k + j) - lay * 0.035 * (1.25 - t)
+                            V.append(c0 + Vector((math.cos(a1 + b_) * t * edge, math.sin(a1 + b_) * t * edge, h)))
+                o_, n1 = (nr + 1) * (na + 1), na + 1
+                for i in range(nr):
+                    for w in range(na):
+                        a = i * n1 + w
+                        F_.append((a, a + n1, a + n1 + 1, a + 1))
+                        F_.append((o_ + a + 1, o_ + a + n1 + 1, o_ + a + n1, o_ + a))
+                for w in range(na):
+                    a = nr * n1 + w
+                    F_.append((a, o_ + a, o_ + a + 1, a + 1))
+                m.obj(V, F_, "M_ReefB", sharp=60, col=lambda c, n_, c0=c0, r_=r_: (0.35 if n_.z < 0 else 0.1, min(1, max(0, (c - c0).length / r_ - 0.72) * 2.5)))
         elif kind == 2:
             for j in range(8):
                 a, t = rnd.uniform(0, 6.28), rnd.uniform(0.1, 0.5)
@@ -1776,7 +1802,7 @@ def reef_head(name, seed, kinds):
                 t_ = b_ + Vector((0.10 * math.cos(a), 0.10 * math.sin(a), h))
                 m.tube([b_, b_.lerp(t_, 0.5), t_, t_ - Vector((0, 0, 0.02)), t_ - Vector((0, 0, 0.14))], 0, "M_ReefC", n=8, sharp=60,
                        shape=lambda i, t, r_=r_: [((r_ * (0.8, 0.95, 1.05, 0.75, 0.6)[i]) * math.cos(w_), (r_ * (0.8, 0.95, 1.05, 0.75, 0.6)[i]) * math.sin(w_)) for w_ in [2 * math.pi * z_ / 8 for z_ in range(8)]])
-    m.export(OUT, 9000, ao=0.7)
+    m.export(OUT, 13000, ao=0.7)
 
 
 def reef_site():
