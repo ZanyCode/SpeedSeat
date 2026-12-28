@@ -184,18 +184,39 @@ def ribbon(name, pts, half, sink_start, sink_end):
             r_ = [q[6][sg] for q in shores]
             for i in range(1, n_ - 1):
                 shores[i][6][sg] = (r_[i - 1] + 2 * r_[i] + r_[i + 1]) / 4
-    COLS = 12
+    COLS = 24
     strand = [[rng.uniform(-1, 1) for _ in range(COLS + 1)] for _ in range(n_ // 9 + 3)]
     # the lip is not cut with a ruler: every strand leaves it a little earlier or later, by up to two rows (0.7 m), neighbours nearly together
     early = [[rng.uniform(-1, 1) for _ in range(COLS + 1)] for _ in range(n_ // 14 + 3)]
     early = [[(r_[max(j - 1, 0)] + r_[j] + r_[min(j + 1, COLS)]) / 1.8 for j in range(COLS + 1)] for r_ in early]
+    # a step is no cloth: the water comes down in two to four strands of uneven width that wander and part on the way; between them it lies under the rock
+    falls, no, was = [], -1, False
+    for s_ in shores:
+        if s_[8] and not was:
+            no += 1
+            c0 = rng.uniform(-0.55, -0.25)
+            falls.append([(c0, rng.uniform(0.30, 0.46), rng.uniform(-0.12, 0.10), rng.uniform(0, 6.3)), (rng.uniform(0.05, 0.40), rng.uniform(0.20, 0.38), rng.uniform(-0.08, 0.16), rng.uniform(0, 6.3))]
+                         + [(rng.uniform(-0.8, 0.8), rng.uniform(0.07, 0.14), rng.uniform(-0.15, 0.15), rng.uniform(0, 6.3)) for _ in range(rng.randint(0, 2))])
+        was = bool(s_[8])
+        s_.append(no)
+
+    def shown(u, fall_, no_):
+        """0 = no water here .. 1; u = -1 .. 1 across"""
+        if not fall_:
+            return 1.0
+        v = 0.0
+        for c_, w_, d_, p_ in falls[no_]:
+            mid = c_ + d_ * fall_ + 0.07 * math.sin(fall_ * 5.0 + p_)
+            w2 = w_ * (1.0 + 0.55 * max(0.0, 1 - fall_ * 3.5)) * (1 + 0.22 * math.sin(fall_ * 9.0 + p_ * 2))
+            v = max(v, min(1.0, max(0.0, (w2 - abs(u - mid)) / 0.13 + 0.5)))
+        return v * v * (3 - 2 * v)
     out_rows, depth, side, pushed = [], [], [], 0
-    for i, (x, y, z, tx, ty, length_, reach, e, fall_, since) in enumerate(shores):
+    for i, (x, y, z, tx, ty, length_, reach, e, fall_, since, no_) in enumerate(shores):
         k, f = i // 9, i % 9 / 9
         row = []
         for j in range(COLS + 1):
             o = -reach[-1] + (reach[-1] + reach[1]) * j / COLS
-            edge = min(j, COLS - j) / 2
+            edge = min(j, COLS - j) / 4
             st = strand[k][j] * (1 - f) + strand[k + 1][j] * f
             q_, h_ = i // 14, i % 14 / 14
             at = min(max(i + 2.0 * (early[q_][j] * (1 - h_) + early[q_ + 1][j] * h_), 0), n_ - 1.001)
@@ -212,6 +233,11 @@ def ribbon(name, pts, half, sink_start, sink_end):
                 g0 = H(x - ty * o, y + tx * o) + 0.15
                 pushed += zv < g0
                 zv = max(zv, min(g0, zv + 0.8))
+            if e > 5:                                        # the sides and the gaps go down into the ground, no edge hangs in the air
+                low = H(x - ty * o, y + tx * o) - 0.18
+                vis = shown(2 * j / COLS - 1, fall_, no_) * (0.0 if j in (0, COLS) else 0.75 if j in (1, COLS - 1) else 1.0)
+                if low < zv:
+                    zv = low + (zv - low) * vis
             row.append((x - ty * o, y + tx * o, zv, o / 4.0, length_ / 4.0, fall_j, since / 10.0))
         out_rows.append(row)
         if e > 5:

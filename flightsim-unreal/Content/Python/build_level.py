@@ -830,7 +830,8 @@ def expr_sat(m, src, x=0, y=0):
 
 # waves of the sea. SWELLS have real height (vertex shader of SM_SeaGrid, Tools/build_seagrid.py): wavelength (m), height above the trough (m), heading.
 # WAVES are only slopes in textures: texture (0 .. 2 = T_SeaRipA .. C), tile (m), heading, speed (m/s), gain of the slope, share left at the shore
-SWELLS = [(62.0, 0.55, 64.0), (34.0, 0.62, 70.0), (19.0, 0.42, 92.0), (11.0, 0.26, 50.0)]
+SWELLS = [(62.0, 0.62, 64.0), (34.0, 0.80, 70.0), (19.0, 0.46, 92.0), (11.0, 0.26, 50.0)]
+LEAN = (0.0, 0.45, 0.0, 0.0)          # how far the front of a wave is steeper than its back
 WAVES = [(0, 140.0, 64.0, 5.4, 1.2, 0.35), (0, 911.0, 83.0, 13.0, 0.35, 0.35), (1, 23.0, 88.0, 1.9, 1.0, 0.60), (2, 4.0, 40.0, 0.7, 1.0, 0.75)]
 WAVE_FULL = (0.45, 0.60, 0.60)      # full range of the slopes in the textures (Tools/make_seamaps.py)
 SEA_PROF = "(smoothstep(0.0, 0.085, {0}) * (1.0 - smoothstep(0.085, 0.42, {0})))"
@@ -845,9 +846,9 @@ float lag = 0, bend = (far.r - far.g) * 9.0 + (N.y - 0.5) * 3.0 + (N.x - 0.5) * 
     for i, (wl, height, head) in enumerate(SWELLS):
         k = 2 * math.pi / wl
         c, s_ = math.cos(math.radians(head)), math.sin(math.radians(head))
-        # sharp crests, wide troughs: cube of the raised sine; mean 0
-        o += f"""{"if (Q > 0.5) " if ps and i == 3 else ""}{{ float f = dot(p, float2({c * k:.5f}, {s_ * k:.5f})) - T * {math.sqrt(9.81 * k):.4f} + {1.7 * i:.1f} + bend * {(1.0, -0.8, 0.7, -0.5)[i]}, sn, cs; sincos(f, sn, cs);
-  float q = 0.5 + 0.5 * sn, a = {height} * H_.{"xyxy"[i]};  H += a * 1.15 * (q * q * q - 0.3125);{f"  float e = smoothstep(0.42, 0.14, foot / {wl}); V += (1.0 - e) * a * a * {k * k * 0.21:.5f}; a *= e;" if ps else ""}  G += float2({c * k:.5f}, {s_ * k:.5f}) * (a * 1.725 * q * q * cs);{"  lag = frac((1.5708 - f) / 6.28318);" if i == 1 else ""} }}
+        # sharp crests, wide troughs: 4th power of the raised sine; mean 0
+        o += f"""{"if (Q > 0.5) " if ps and i >= 2 else ""}{{ float f = dot(p, float2({c * k:.5f}, {s_ * k:.5f})) - T * {math.sqrt(9.81 * k):.4f} + {1.7 * i:.1f} + bend * {(1.0, -0.8, 0.7, -0.5)[i]}, sn, cs{f", ln; sincos(f, sn, cs); f -= {LEAN[i]} * sn; ln = 1.0 - {LEAN[i]} * cs" if LEAN[i] else ""}; sincos(f, sn, cs);
+  float q = 0.5 + 0.5 * sn, a = {height} * H_.{"xyxy"[i]};  H += a * 1.25 * (q * q * q * q - {0.253 if LEAN[i] else 0.273});{f"  float e = smoothstep(0.42, 0.14, foot / {wl}); V += (1.0 - e) * a * a * {k * k * 0.34:.5f}; a *= e;" if ps else ""}  G += float2({c * k:.5f}, {s_ * k:.5f}) * (a * 2.5 * q * q * q * cs{' * ln' if LEAN[i] else ''});{"  lag = frac((1.5708 - f) / 6.28318);" if i == 1 else ""} }}
 """
     return o
 
@@ -857,8 +858,8 @@ BREAKERS = """float X = saturate(-S.w), Xb = max(X, 0.40) * (1.0 - saturate(S.w 
 float ub = (S.x + (N.x - 0.5) * 6.0) / 18.0 + T / 7.5 + (N.x - 0.5) * 0.35, ur = T / 9.0 - r / 42.0 + 0.50 * N.y + (N.x - 0.5) * 0.10;          // the crests stand at an angle to the reef, each stretch at another stage
 float set = lerp(0.22, 1.0, smoothstep(0.30, 0.64, N.y * 0.55 + N.x * 0.45 + 0.16 * sin(T * 0.31 + N.y * 14.0)));      // how high it stands along the crest: it tapers off, no ends
 float Hb = 0.85 * Xb * smoothstep(0.5, 7.0, S.x) * smoothstep(29.0, 16.0, S.x) * lerp(0.4, 1.0, smoothstep(0.30, 0.60, N.x));
-float Hr = 1.7 * X * set * smoothstep(-0.55, 0.25, sin(floor(ur + 0.5) * 2.4 + N.y * 12.0)) * smoothstep(-34.0, -14.0, r) * smoothstep(52.0, 18.0, r) * smoothstep(35.0, 65.0, S.x);
-float Rf = X * lerp(0.45, 1.0, set) * smoothstep(-20.0, 4.0, r) * smoothstep(95.0, 30.0, r) * smoothstep(30.0, 60.0, S.x);      // reef flat behind the breakers
+float Hr = 1.7 * X * set * smoothstep(-0.55, 0.25, sin(floor(ur + 0.5) * 2.4 + N.y * 12.0)) * smoothstep(-34.0, -14.0, r) * smoothstep(60.0, 26.0, r) * smoothstep(35.0, 65.0, S.x);
+float Rf = X * lerp(0.55, 1.0, set) * smoothstep(-20.0, 4.0, r) * smoothstep(125.0, 35.0, r) * smoothstep(30.0, 60.0, S.x);      // reef flat behind the breakers
 float pb = frac(ub), pr = frac(ur);
 """
 
@@ -891,7 +892,7 @@ for (int k = 0; k < 4; k++)          // the way there: the lines of the map are 
 {BREAKERS}float h = (reef > 0.5 ? Hr : Hb) * smoothstep(5.0, 1.5, abs(err));
 float2 al = p0 + dir * (reef > 0.5 ? 0.3 : 0.6) * s;
 float n1 = Texture2DSampleLevel(F, FSampler, al / (reef > 0.5 ? 70.0 : 37.0) + 0.0037 * T, 1).g, n2 = Texture2DSampleLevel(F, FSampler, al.yx / (reef > 0.5 ? 21.0 : 9.0) + 0.01 * T, 1).g;
-h *= lerp(0.45, 1.25, smoothstep(0.25, 0.75, n1)) * lerp(0.90, 1.10, n2);
+h *= lerp(0.45, 1.25, smoothstep(0.25, 0.75, n1)) * lerp(0.90, 1.10, n2) * saturate(1.0 - U0.y);          // U0.y: flat at open ends and near landmarks (the import turns V over)
 float dist = length(p * 100.0 - LWCToFloat(C).xy) * 0.01; h *= smoothstep(lerp({BREAKER_REACH[0]:.1f}, {BREAKER_REACH[1]:.1f}, reef), lerp({BREAKER_REACH[0] * .75:.1f}, {BREAKER_REACH[1] * .75:.1f}, reef), dist);
 // it curls and breaks at different places along the crest
 float at = reef > 0.5 ? r - (n1 - 0.5) * 34.0 - (n2 - 0.5) * 6.0 : -S.x + (n1 - 0.5) * 11.0 + (n2 - 0.5) * 3.0;
@@ -1010,10 +1011,11 @@ slope += G * (1.0 - swamp);
   slope += float2(g.x * 0.515 - g.y * 0.857, g.x * 0.857 + g.y * 0.515) * (11.0 * sqrt(V * part * 0.5));  V *= 1.0 - part; }}
 // the crest breaks in the gusts: a bright line along the crest, behind it foam that is left standing and thins out
 float pile = H / max(0.5 * (H_.x + H_.y), 0.1);
-float crest = (smoothstep(0.0, 0.015, lag) * smoothstep(0.09, 0.02, lag) + 0.60 * pow(1.0 - lag, 7.0) * smoothstep(0.02, 0.07, lag)) * smoothstep(0.26, 0.52, pile + 0.25 * smoothstep(0.02, 0.10, lag)) * smoothstep(0.40, 0.75, far.g) * smoothstep(8.0, 25.0, D) * smoothstep(1900.0, 400.0, dist);
-float th = lerp(0.80, 0.22, smoothstep(0.32, 0.70, far.g));          // the sea of the wind breaks as well: more in the gusts
-crest = max(crest, smoothstep(th, th + 0.65, cap) * open * smoothstep(9.0, 22.0, D) * smoothstep(6000.0, 1500.0, dist));
-crest = floor(saturate(crest) * 63.0) + saturate(pile + 0.45) * 0.98;            // two numbers in one: foam (whole part), height in the swell (fraction)
+float tip = smoothstep(0.935, 0.985, lag) + smoothstep(0.045, 0.0, lag), trail = 0.55 * pow(1.0 - lag, 5.0) * smoothstep(0.30, 0.22, lag);
+float crest = max(saturate(tip), trail) * smoothstep(0.50, 0.66, N.x) * smoothstep(0.45, 0.75, far.g) * smoothstep(0.10, 0.45, pile + 1.2 * lag * step(lag, 0.5)) * smoothstep(10.0, 25.0, D) * smoothstep(900.0, 250.0, dist);
+float th = lerp(0.62, 0.10, smoothstep(0.32, 0.70, far.g));          // the sea of the wind breaks as well: more in the gusts
+crest = max(crest, smoothstep(th, th + 0.55, cap) * 0.92 * open * smoothstep(9.0, 22.0, D) * smoothstep(5000.0, 900.0, dist));
+crest = floor(saturate(crest) * 63.0) + min(saturate(pile * 0.60 + 0.32), lerp(1.0, 0.80, smoothstep(120.0, 500.0, dist))) * 0.98;            // two numbers in one: foam (whole part), height in the swell (fraction)
 return float4(slope, V, crest);""", {"P": wp, "CAM": cam, "N": noi, "T": t, "Q": q, "D": depth, "S": sea, "A": ma, "B": mb, "C": mc, "F": mf}, "FLOAT4", x=-1000, y=0)
     # the breakers: xy = slope (from the screen derivatives of their height), z = clear face below the crest, w = darker rising face in front of it (< 0) or milky water behind it (> 0)
     brk = hlsl(m, f"""{BREAKERS}float2 p = LWCToFloat(P).xy * 0.01, dx = ddx(p), dy = ddy(p);
@@ -1024,7 +1026,7 @@ g *= min(1.0, 0.7 / max(length(g), 0.001)) * away * smoothstep(2500.0, 1500.0, Z
 float face = Hb * smoothstep(0.0, 0.03, pb) * smoothstep(0.12, 0.07, pb) + Hr * smoothstep(0.0, 0.03, pr) * smoothstep(0.12, 0.07, pr);
 float dark = 0.40 * saturate(Hb * (smoothstep(0.85, 0.98, pb) + smoothstep(0.03, 0.0, pb)) + Hr * (smoothstep(0.72, 0.96, pr) + smoothstep(0.03, 0.0, pr)));
 face *= away; dark *= away;
-float milk = smoothstep(0.1, 1.0, D) * Rf * (0.22 + 0.70 * (1.0 - pr) * smoothstep(0.0, 0.10, pr)) + 0.22 * X * smoothstep(30.0, 12.0, S.x) * smoothstep(1.0, 6.0, S.x);          // air bubbles behind the breakers
+float milk = smoothstep(0.1, 1.0, D) * Rf * (0.36 + 0.70 * (1.0 - pr) * smoothstep(0.0, 0.10, pr)) + 0.22 * X * smoothstep(30.0, 12.0, S.x) * smoothstep(1.0, 6.0, S.x);          // air bubbles behind the breakers
 return float4(g, face, lerp(milk, -1.0, dark));""", {"P": wp, "S": sea, "N": noi, "T": t, "Z": pd, "D": depth}, "FLOAT4", x=-900, y=150)
     if strip:          # the lit, clear face under the crest
         brk = hlsl(m, "float f = V.z * 1.1 * smoothstep(2.5, 7.5, U.x) * smoothstep(15.0, 7.5, U.x) * lerp(0.25, 0.85, S.x) * (1.0 - S.y); return float4(0.0, 0.0, saturate(f), lerp(max(B.w, 0.0), 0.8, S.y * saturate(V.z * 2.0)));", {"B": brk, "V": vary[0], "S": vary[1], "U": us[0]}, "FLOAT4", x=-850, y=150)
@@ -1048,13 +1050,13 @@ return normalize(normalize(r) + v);""", {"P": wp, "C": cam, "W": wav}, x=-600, y
     out(m, nrm, unreal.MaterialProperty.MP_NORMAL)
     wd = expr(m, unreal.MaterialExpressionSceneDepthWithoutWater, -1400, 600)
     # Hoch: hulls and rocks that do not reach far below the surface are found with the distance fields
-    rim = qswitch(m, hlsl(m, "return smoothstep(110.0, 15.0, DF);", {"DF": expr(m, unreal.MaterialExpressionDistanceToNearestSurface, -1600, 700)}, "FLOAT1", x=-1400, y=700), const(m, 0.0, -1400, 760), -1200, 700)
+    rim = qswitch(m, hlsl(m, "return smoothstep(190.0, 20.0, DF);", {"DF": expr(m, unreal.MaterialExpressionDistanceToNearestSurface, -1600, 700)}, "FLOAT1", x=-1400, y=700), const(m, 0.0, -1400, 760), -1200, 700)
     foam_a = hlsl(m, """float3 v = normalize(LWCToFloat(P) - LWCToFloat(C));
 float2 p = LWCToFloat(P).xy * 0.01;
 float near = 1.0 - smoothstep(300.0, 2500.0, Z * 0.01);
 float2 drift = W.xy * 1.5 * smoothstep(70.0, 15.0, Z * 0.01);          // only near: ripples of one pixel tear distant foam into stripes
 float lace = Texture2DSample(F, FSampler, p / 7.3 + drift * 0.10 + float2(0.010, 0.006) * T).r;
-float2 l2 = Texture2DSample(F, FSampler, p.yx / 23.0 - drift * 0.04 + float2(-0.004, 0.005) * T).rg; float lace2 = l2.r;
+float2 l2 = Texture2DSample(F, FSampler, float2(p.y * 0.927 + p.x * 0.375, p.y * 0.375 - p.x * 0.927) / float2(31.0, 15.0) - drift * 0.04 + float2(-0.004, 0.003) * T).rg; float lace2 = l2.r;
 float soft = N.x, soft2 = l2.g;
 if (Q > 0.5) soft2 = Texture2DSample(F, FSampler, p / 11.0 + float2(0.012, -0.007) * T).g;
 float l = lerp(0.5, lace * 0.6 + lace2 * 0.4, near);
@@ -1067,15 +1069,16 @@ float thin = max(BD - Z, 0.0) * abs(v.z);
 float beach = 0.0, reef = 0.0;
 [branch] if (S.x < 45.0 || X > 0.0)          // the open sea skips the surf
 {
-float edge = smoothstep(9.0, 2.0, S.x) * (smoothstep(4.0 + lace * 4.0, 2.0, thin) * lerp(0.25, 0.95, smoothstep(0.35, 0.65, soft2)) + smoothstep(22.0, 4.0, thin) * saturate(l * 1.7 - 0.45));
+float edge = smoothstep(9.0, 2.0, S.x) * max(smoothstep(4.5 + lace * 3.5, 3.0 + lace * 2.0, thin) * lerp(0.45, 0.95, smoothstep(0.35, 0.65, soft2)), smoothstep(20.0, 5.0, thin) * smoothstep(0.52, 0.80, l) * 0.55);          // a sharp seam of bubbles, behind it torn lace on clear water
 // breakers: the foam begins on the crest, falls down the front the closer the wave comes to the sand, and thins out behind
 float x0 = lerp(0.0, 0.055, smoothstep(9.0, 26.0, S.x)) + (lace - 0.5) * 0.02;
 float hb = saturate(Hb * 1.9), wide = lerp(0.04, 0.17, hb) * lerp(0.6, 1.5, soft2);
 float front = smoothstep(x0, x0 + 0.02 + wb, pb) * smoothstep(x0 + wide, x0 + wide * 0.4, pb), wash = pow(1.0 - pb, 2.2) * smoothstep(0.05, 0.12, pb);
-beach = saturate(front * saturate(l * 2.3 - 0.42) * smoothstep(0.04, 0.22, hb) + saturate(wash * 0.90 - (1.0 - l)) * smoothstep(0.05, 0.6, hb));
+float piece = saturate(smoothstep(0.35, 0.62, soft2) + smoothstep(0.55, 0.95, hb));
+beach = max(front * saturate(l * 2.3 - 0.55) * smoothstep(0.22, 0.60, hb) * piece * 0.95, saturate(wash * 1.15 - (1.0 - l) * 0.95) * smoothstep(0.10, 0.6, hb) * 0.50);
 // lobes of foam that older waves have left on the last metres
 float lobes = 0.0;
-for (int k = 0; k < (Q > 0.5 ? 2 : 1); k++) {
+for (int k = 0; k < (Q > 0.5 ? 2 : 0); k++) {
   float s = S.x - (0.9 + 2.8 * k + (N.x - 0.5) * (k ? -7.0 : 5.0) + (soft2 - 0.5) * 1.6 + 1.3 * sin(T * 0.42 + k * 2.4 + N.x * 9.0));
   lobes = max(lobes, smoothstep(-0.15, 0.05, s) * smoothstep(2.4 + 1.6 * k, 0.1, s) * saturate(l * 2.3 - 0.60 - 0.2 * k) * (0.85 - 0.25 * k)); }
 edge = max(edge, lobes * smoothstep(13.0, 8.0, S.x) * (1.0 - saturate(S.w * 8.0)));
@@ -1086,7 +1089,7 @@ float hr = saturate(Hr / 1.4), old = 1.0 - pr; wide = lerp(0.05, 0.26, hr) * ler
 front = smoothstep(x0, x0 + 0.02 + wr, pr) * smoothstep(x0 + wide, x0 + wide * 0.35, pr) * smoothstep(0.03, 0.14, hr);
 // behind it a wide carpet of lace that drifts over the reef flat and dissolves until the next wave
 float cov = Rf * lerp(0.55, 1.25, soft2) * (0.30 + 0.75 * old * sqrt(old)) * smoothstep(0.03, 0.10, pr);
-reef = saturate(front * saturate(l * 2.3 - 0.35) + smoothstep(0.0, 0.40, cov * 1.15 - (1.0 - l)) * 0.72);
+reef = max(front * saturate(l * 2.3 - 0.35), max(smoothstep(0.0, 0.45, cov * 1.25 - (1.0 - l)) * 0.70, smoothstep(0.05, 0.85, cov * 1.9 - (1.0 - l) * 0.8) * 0.40));
 }
 // contact: a broken, soft rim of foam where something steep stands in the water; none over flat things just below the surface
 float tilt = max(abs(v.z) / max(length(v.xy), 0.02), 0.06);                      // a wall x cm away is met x * tilt below the surface
@@ -1094,9 +1097,10 @@ float wall = fwidth(thin) / max(length(fwidth(LWCToFloat(P).xy)), 0.01) / max(ab
 float steep = smoothstep(0.60, 0.95, wall) * lerp(smoothstep(2.0, 8.0, thin), 1.0, smoothstep(0.85, 1.0, wall));
 float width = lerp(15.0, 80.0, smoothstep(0.3, 0.7, soft2)) + min(Z * 0.005, 40.0) + (Q > 0.5 ? min(1.5 * length(fwidth(LWCToFloat(P).xy)), 260.0) : 0.0);          // two pixels at least, also seen flat
 float contact = smoothstep(width, 0.0, thin / tilt) * steep * smoothstep(0.32, 0.68, soft2 + (l - 0.5) * 0.4) * 0.75 * (1.0 - smoothstep(900.0, 2500.0, Z * 0.01));
-contact = max(contact, NEAR * smoothstep(0.30, 0.62, l * 0.6 + soft2 * 0.5) * 0.8 * smoothstep(8.0, 14.0, S.x));
+contact = max(contact, saturate(NEAR * 1.4) * max(smoothstep(0.62, 0.86, l * 0.6 + soft2 * 0.3 + NEAR * 0.30) * 0.88, smoothstep(0.30, 0.75, l * 0.7 + NEAR * 0.25) * 0.42) * smoothstep(4.0, 9.0, S.x));
 // whitecaps: lace torn out of the foam on the crests, thin; trailing behind the crest
-float caps = saturate(floor(W.w) / 63.0 * 2.0 - (1.0 - l) * 1.75 - 0.02) * lerp(0.90, 0.55, smoothstep(80.0, 700.0, Z * 0.01));
+float en = floor(W.w) / 63.0, thinned = lerp(1.0, 0.55, smoothstep(60.0, 500.0, Z * 0.01));
+float caps = max(smoothstep(0.62, 1.05, en + (l - 0.5) * 0.55) * 0.90, smoothstep(0.0, 0.55, en) * smoothstep(0.40, 0.95, l + en * 0.35) * 0.42) * thinned;
 float a = max(max(beach, reef) * (1.0 - smoothstep(0.0, 0.25, S.w)), max(contact, caps));       // no surf in the mangrove channels
 a *= smoothstep(0.0, 0.6, thin);
 return a * 0.88;""", {"P": wp, "C": cam, "T": t, "Q": q, "Z": pd, "BD": wd, "S": sea, "W": wav, "N": noi, "F": mf, "NEAR": rim}, "FLOAT1", x=-600, y=250)
@@ -1105,11 +1109,11 @@ return a * 0.88;""", {"P": wp, "C": cam, "T": t, "Q": q, "Z": pd, "BD": wd, "S":
 float a = dot(q, float2(-dir.y, dir.x)), x = dot(q, dir);
 float l1 = Texture2DSample(F, FSampler, float2(a / 3.7, x / 3.0 + r * 0.05 + T * 0.13)).r, l2 = Texture2DSample(F, FSampler, float2(a / 1.35 + 0.4, x / 1.6 + r * 0.11 + T * 0.24)).r, l3 = Texture2DSample(F, FSampler, float2(a / 11.0, x / 9.0 + T * 0.03)).g;
 float l = l1 * 0.55 + l2 * 0.45;
-float lip = smoothstep(0.45, 0.95, S.x) * smoothstep(5.4, 7.2, r + (l3 - 0.5) * 2.0) * smoothstep(11.5, 8.8, r) * 1.15;
+float lip = smoothstep(0.55, 0.95, S.x) * saturate(smoothstep(0.42, 0.62, l3) + smoothstep(0.25, 0.60, h)) * smoothstep(5.4, 7.2, r + (l3 - 0.5) * 2.0) * smoothstep(11.5, 8.8, r) * 1.15;
 float boil = S.y * smoothstep(2.2, 5.5, r + (l3 - 0.5) * 3.0) * 1.7;
-float back = 0.62 * max(S.y, S.x * 0.45) * smoothstep(0.3, 3.0, r) * smoothstep(9.0, 6.0, r);
+float back = 0.70 * max(S.y, S.x * 0.45) * smoothstep(0.3, 3.0, r) * smoothstep(9.0, 6.0, r);
 float c = max(max(lip, boil), back);
-return saturate(c * 1.45 - (1.0 - l) * 1.1) * smoothstep(0.05, 0.30, h);""", {"P": wp, "V": vary[0], "S": vary[1], "U": us[0], "T": t, "F": mf}, "FLOAT1", x=-600, y=350)
+return max(smoothstep(0.15, 0.95, max(lip, boil) * 1.45 - (1.0 - l) * 1.1), smoothstep(0.10, 0.80, back * 1.5 - (1.0 - l) * 0.9) * 0.50) * smoothstep(0.12, 0.36, h);""", {"P": wp, "V": vary[0], "S": vary[1], "U": us[0], "T": t, "F": mf}, "FLOAT1", x=-600, y=350)
         foam_a = op(m, unreal.MaterialExpressionMax, foam_a, roll, -450, 300)
     # swamp: still mats of algae and fallen leaves
     scum = hlsl(m, """float2 p = LWCToFloat(P).xy * 0.01;
@@ -1197,7 +1201,7 @@ return 1.0 + smoothstep(0.42, 0.18, thin / (deep + 1.0)) * smoothstep(2.0, 4.0, 
     # crests let a little more light through: greener and brighter than the troughs. A low sun is mirrored and hardly gets below the surface:
     # without that its orange light in the blue-green water made the sea olive at sunset
     sun = expr(m, unreal.MaterialExpressionSkyAtmosphereLightDirection, -900, 1000)
-    scat = hlsl(m, "float up = smoothstep(0.0, 0.40, SUN.z); return O * lerp(float3(0.000019, 0.000062, 0.000081) * lerp(float3(0.25, 0.10, 0.30), 1.0, up) * lerp(1.0, 0.62, smoothstep(5.0, 22.0, D)) * lerp(0.88, 1.12, frac(W.w)) * (1.0 - 0.6 * saturate(-B.w)) * lerp(1.0.xxx, float3(1.6, 4.2, 3.4), saturate(B.z * 1.1)) + float3(0.0007, 0.0011, 0.0011) * saturate(B.w) * up * up, float3(0.0009, 0.001, 0.0005), saturate(saturate(S.w) * float3(2.5, 1.6, 1.0)));",
+    scat = hlsl(m, "float up = smoothstep(0.0, 0.40, SUN.z); return O * lerp(float3(0.000019, 0.000062, 0.000081) * lerp(float3(0.25, 0.10, 0.30), 1.0, up) * lerp(1.0, 0.62, smoothstep(5.0, 22.0, D)) * lerp(0.86, 1.05, frac(W.w)) * lerp(1.0.xxx, float3(1.35, 1.75, 1.5), smoothstep(0.82, 0.97, frac(W.w)) * smoothstep(8.0, 20.0, D)) * (1.0 - 0.6 * saturate(-B.w)) * lerp(1.0.xxx, float3(1.6, 4.2, 3.4), saturate(B.z * 1.1)) + float3(0.0007, 0.0011, 0.0011) * saturate(B.w) * up * up, float3(0.0009, 0.001, 0.0005), saturate(saturate(S.w) * float3(2.5, 1.6, 1.0)));",
                 {"S": sea, "W": wav, "B": brk, "SUN": sun, "O": obj, "D": depth}, x=-600, y=900)
     # light that spreads inside the water does not stop at the edge of a shadow: a part of its glow is given out without asking for the shadow
     inner = hlsl(m, """float thin = max(BD - Z, 0.0); float3 ext = SC + AB;
