@@ -77,13 +77,20 @@ def strata(z, seed, thick=2.6):
 def weather(d, x, y, z, seed):
     """what weather and surf do to a smooth body with the distance field d (metres, negative inside)"""
     bend = 3.0 * vnoise(x, y, z, (45, 45, 80), seed + 1) + 0.10 * x + 0.06 * y          # the layers dip and swing a little
-    hard = strata(z + bend, seed + 2, 3.4)
+    # beds of very uneven thickness (0.8 to 11 m) and hardness; each fades and comes back along the wall
+    rg = np.random.default_rng(seed + 2)
+    edges = np.cumsum(np.clip(rg.lognormal(1.05, 0.75, 120), 0.8, 11.0)) - 160.0
+    val = rg.random(120).astype(np.float32) ** 1.5
+    k = np.clip(np.searchsorted(edges, z + bend) - 1, 1, 118)
+    f = np.clip((z + bend - edges[k]) / 0.55, 0, 1)
+    hard = (val[k - 1] * (1 - f) + val[k] * f) * np.clip(0.85 + 0.9 * vnoise(x, y, z, (45, 45, 45), seed + 9), 0.35, 1.3)
     wx, wy = x + 3 * vnoise(x, y, z, 22, seed + 3), y + 3 * vnoise(x, y, z, 22, seed + 4)
-    big, crack = blocks(wx, wy, z, (11, 11, 26), seed + 5)              # tall joint blocks: vertical faces with corners
+    big, crack = blocks(wx, wy, z, (9, 9, 34), seed + 5)              # tall joint blocks: vertical faces with corners
     small, crack2 = blocks(wx, wy, z + bend, (4.2, 4.2, 5.5), seed + 15)
-    d = d + 2.0 * hard + 1.5 * big + 0.85 * small
-    d = d + 1.1 * np.clip(1 - crack / 0.8, 0, 1) + 0.5 * np.clip(1 - crack2 / 0.5, 0, 1)
-    d = d + 2.0 * vnoise(x, y, z, 26, seed + 6) + 0.7 * vnoise(x, y, z, 9, seed + 7) + 0.4 * vnoise(x, y, z, 2.6, seed + 8)
+    gone, _ = blocks(wx + 0.3 * z, wy, z + bend, (15, 15, 19), seed + 45)             # whole corners have broken out and left fresh faces
+    d = d + 3.4 * hard + 1.3 * big + 0.45 * small + 3.2 * np.clip((gone - 0.62) / 0.10, 0, 1) * np.clip((z - 2.0) / 4.0, 0, 1)
+    d = d + 1.6 * np.clip(1 - crack / 0.75, 0, 1) + 0.5 * np.clip(1 - crack2 / 0.5, 0, 1)
+    d = d + 2.0 * vnoise(x, y, z, 26, seed + 6) + 0.35 * vnoise(x, y, z, 9, seed + 7) + 0.25 * vnoise(x, y, z, 2.6, seed + 8)
     d = d + 0.8 * np.exp(-((z - 3.0) / 1.0) ** 2)                      # a low surf notch
     # broad broken feet: fallen blocks lean against the rock from 4 m above the water down to the sea floor
     b1, _ = blocks(x, y, z, (6.5, 6.5, 4.0), seed + 25)
@@ -162,7 +169,7 @@ def grid(lo, hi, cell):
     return np.meshgrid(*ax, indexing="ij")
 
 
-def export(name, path, verts, quads, tris, slot, angle=None):
+def export(name, path, verts, quads, tris, slot, angle=None, least=60):
     me = bpy.data.meshes.new(name)
     me.from_pydata(verts.tolist(), [], quads.tolist())
     me.validate()
@@ -172,11 +179,11 @@ def export(name, path, verts, quads, tris, slot, angle=None):
     bpy.ops.object.select_all(action="DESELECT")
     ob.select_set(True)
     bpy.context.view_layer.objects.active = ob
-    # loose crumbs away: keep pieces of more than 60 vertices
+    # loose crumbs away: keep pieces of more than `least` vertices
     bpy.ops.object.mode_set(mode="EDIT")
     bpy.ops.mesh.separate(type="LOOSE")
     bpy.ops.object.mode_set(mode="OBJECT")
-    parts = [o for o in bpy.context.selected_objects if len(o.data.vertices) > 60]
+    parts = [o for o in bpy.context.selected_objects if len(o.data.vertices) > least]
     for o in [o for o in bpy.context.selected_objects if o not in parts]:
         bpy.data.objects.remove(o, do_unlink=True)
     bpy.context.view_layer.objects.active = parts[0]
@@ -228,7 +235,7 @@ def arch():
         for ax in range(3):
             d = f(f(np.roll(d, 1, ax), np.roll(d, -1, ax)), d)
     for ax in range(3):
-        d = (np.roll(d, 1, ax) + 3 * d + np.roll(d, -1, ax)) / 5
+        d = (np.roll(d, 1, ax) + 10 * d + np.roll(d, -1, ax)) / 12
     d = np.maximum(d, -(z - lo[2] - 1.0))
     # places on the flat tops for shrubs (Content/Python/rocks.py)
     ins = d < 0
@@ -252,7 +259,7 @@ def arch():
         if abs(nn[i, 2]) < 0.4 and 1 < z0 < 34 and abs(y0) > 25 and nn[i, 1] * -np.sign(y0) < 0.6 and all((x0 - w[0]) ** 2 + (y0 - w[1]) ** 2 + (z0 - w[2]) ** 2 > 50 for w in walls):
             walls.append([float(k) for k in (*c[i], *nn[i])])
     json.dump({"spots": spots, "walls": walls, "box": [[float(k) for k in v.min(0)], [float(k) for k in v.max(0)]]}, open(os.path.join(HERE, "out", "eggs", "arch_tops.json"), "w"))
-    return export("egg_sea_arch", os.path.join(HERE, "out", "eggs"), v, q, 50000, "M_ArchRock", 38)
+    return export("egg_sea_arch", os.path.join(HERE, "out", "eggs"), v, q, 50000, "M_ArchRock", 28, 1500)
 
 
 def preview(name, cam, look):

@@ -318,6 +318,9 @@ def expr_desat(m, src, x=0, y=0):
 # colour the open meadow has from the distance, times the colour map (calmed by 0.25): the ground reaches it between 25 and
 # 80 m, and the far blades of build_field_grass.py fade into it. One number for both, otherwise the meadow ends in a line
 FAR_MEADOW = (1.08, 1.14, 1.06)
+# colour the open meadow has from the distance, times the colour map (calmed by 0.25): the ground reaches it between 25 and
+# 80 m, and the far blades of build_field_grass.py fade into it. One number for both, otherwise the meadow ends in a line
+FAR_MEADOW = (1.08, 1.14, 1.06)
 # colour of the island's cliffs, the same for the ground (GROUND_HLSL) and the scanned pieces that stand in front of it
 # (SCAN_HLSL): the layers of one world projected texture, a wet dark zone beside the waterfall (WF_*: filled in by cliff_fn)
 CLIFF_HLSL = """
@@ -450,6 +453,7 @@ float wSand = saturate(max(Gc.b, (1.0 - CmA) * saturate((3.0 - wp.z) * 0.7)));
 float inCr = 1 - smoothstep(255.0, 275.0, length(wp.xy - float2(600.0, 900.0)));      // only inside the crater: on the cone the wet gravel shone white
 float hiS = saturate(max(smoothstep(60.0, 120.0, wp.z) * wSand, smoothstep(470.0, 500.0, wp.z) * (1 - MsA) * inCr));       // no beach at the crater lake: dark gravel
 wSand = smoothstep(0.12, 0.88, wSand + (1 - abs(wSand * 2 - 1)) * ((m1.b - 0.28) * 0.9 + (m2.b - 0.28) * 0.7));      // the cells of the map were blocks on the beach
+wSand *= smoothstep(0.70, 0.86, Nv.z + (m1.b - 0.28) * 0.25);      // sand does not lie on a steep bank
 wSand *= 1 - hiS; cm = lerp(cm, float3(0.085, 0.076, 0.069), hiS); cm = lerp(cm, min(cm, float3(0.085, 0.076, 0.069)), smoothstep(470.0, 500.0, wp.z) * inCr); G.Cmap = cm; G.Lum = max(G.L(cm), 0.004);
 float wMud = GcA * (1 - wSand);
 float wLava = MsA * (1 - hiS), wGrav = max(Ms.b, hiS);
@@ -460,11 +464,12 @@ float canM = saturate(Ms.r + (1 - abs(Ms.r * 2 - 1)) * ((m1.b - 0.28) * 0.9 + (m
 float dryland = smoothstep(0.90, 1.02, cm.r / max(cm.g, 0.004)) * (1 - smoothstep(0.2, 0.6, Ms.r)) * (1 - MsA) * (1 - hiS);
 open = max(open, dryland * saturate(Gc.r + Gc.g));
 float wFor = saturate(max(Gc.g * (1 - dryland), canM)) * (1 - 0.75 * open);
-wFor = max(wFor, 0.85 * Ts);      // T_TreeShade: litter under every tree of the scatter
+float TsB = smoothstep(0.4, 0.8, Ts);      // bushes only give shade, no litter
+wFor = max(wFor, 0.85 * TsB);      // T_TreeShade: litter under every tree of the scatter
 float dry = saturate((cm.r / max(cm.g, 0.004) - 0.85) / 0.30 + (m2.b - 0.3) * 0.7);
 float bare = saturate(max(m1.a, smoothstep(0.35, 0.65, m2.a * 0.9 + m1.a * 0.3 - m1.b * 0.35)) * lerp(0.45, 1.0, dry) + smoothstep(0.82, 0.70, Nv.z));
 bare *= lerp(1.0, 0.55, smoothstep(30.0, 110.0, d));     // the blades end: more straw in the ground carries the grass on
-float wMead = open * (1 - bare) * (1 - 0.6 * Ts);
+float wMead = open * (1 - bare) * (1 - 0.6 * TsB) * (1 - 0.85 * wSand);      // on the beach it was a yellow-green stain
 float wSoil = saturate(1 - wSand - wMud - wFor - wMead);
 wFor *= (1 - wSand) * (1 - wMud);
 
@@ -485,7 +490,8 @@ if (wSand > 0.02)
     if (d < 90.0) { float t = dot(p, float2(0.8, 0.6)) + (big - 0.5) * 30.0 + (m1.b - 0.3) * 1.6; rip = sin(t * 22.0) * (1 - smoothstep(20.0, 90.0, d)) * smoothstep(0.8, 1.6, wp.z) * smoothstep(0.25, 0.5, m2.b + 0.1); dn += float2(0.8, 0.6) * cos(t * 22.0) * 0.22 * wSand * abs(rip); }
     float3 sc = min(col, float3(0.52, 0.45, 0.345)) * (0.86 + 0.16 * big + 0.12 * (m1.b - 0.3) + 0.05 * rip);
     // the sand the waves reach: dark up to 0.4 m above the sea, and just above the water a film that mirrors the sky
-    float wetZ = wp.z + (m1.b - 0.3) * 0.22, wetS = smoothstep(0.50, 0.24, wetZ) * smoothstep(-0.8, -0.2, wp.z), film = smoothstep(0.32, 0.12, wetZ) * wetS;
+    // (noise in three sizes: the beach is so level that the height alone drew the cells of the landscape as rectangles)
+    float wetZ = wp.z + (m1.b - 0.275) * 0.55 + (m1.r - 0.5) * 0.30 + (G.Pick - 0.5) * 0.40, wetS = smoothstep(0.64, 0.10, wetZ) * smoothstep(-0.8, -0.2, wp.z), film = smoothstep(0.40, 0.02, wetZ) * wetS;
     col = lerp(col, sc * lerp(1.0.xxx, float3(0.50, 0.46, 0.42), wetS), wSand); rough = lerp(rough, lerp(0.42, 0.09, film), wetS * wSand); dn *= 1 - 0.92 * film * wSand;
 }
 // ---- the swamp: wet mud, darker and smooth in the hollows, still water in the deepest
@@ -520,11 +526,12 @@ if (carry > 0.02)
     MOWN_CODE
     float wild = 1 - mown;
     float4 t0 = G.C(Macro, q, qx, qy, 23.0), t1 = G.C(Macro, r, rx, ry, 131.0);
+    float lx_ = max(length(px), 1e-5), ly_ = max(length(py), 1e-5), graze = smoothstep(5.0, 18.0, max(lx_ / ly_, ly_ / lx_));      // seen flat along the ground only the tops of the grass show, no soil between them
     float near_ = 1 - smoothstep(350.0, 1100.0, d);         // the 23 m and 64 m patterns come back too often for a high view
-    float hgt = (t0.b - 0.28) * 0.9 * near_ + (t1.b - 0.28) * 1.15 + (m2.b - 0.28) * 0.85;
-    float tone = clamp(1 + hgt * lerp(0.25, 1.0, wild), 0.42, 1.7);
-    float3 g = lerp(cm, G.L(cm).xxx, 0.25) * float3(FAR_MEADOW_RGB);
+    float hgt = ((t0.b - 0.28) * 1.5 + (m1.b - 0.28) * 0.6) * near_ + (t1.b - 0.28) * 0.75 + (m2.b - 0.28) * 0.45;      // dark clumps and pale gaps of 5 to 25 m
+    float3 g = lerp(cm, G.L(cm).xxx, 0.25) * float3(FAR_MEADOW_RGB);      // the map says where it is green (hollows, washes) and where dry (rises)
     // drifts of 100 to 500 m: greener hollows, bleached rises, more or less bare
+    hgt *= 1 - 0.55 * graze; float tone = clamp(1 + hgt * lerp(0.25, 1.0, wild), 0.42, 1.7);
     float dr = G.C(Crown, q, qx, qy, 1130.0).r - 0.5, dr2 = G.C(Crown, r, rx, ry, 3170.0).r - 0.5, drift = dr * 1.0 + dr2 * 1.3;
     // tall tufts are darker and greener between, their tops are straw
     g *= tone * lerp(float3(1.06, 1.03, 1.05), float3(0.80, 0.98, 0.72), clamp(0.5 - (t1.b - 0.28) * 1.6 - (m2.b - 0.28) * 1.4 + drift * 0.9, 0.0, 1.0) * wild);
@@ -532,7 +539,8 @@ if (carry > 0.02)
     float2 slope2 = mul(t0.rg * 2 - 1, R1) * 0.8 * near_ + mul(t1.rg * 2 - 1, R2) * 0.9;
     // open earth in patches of 5 to 40 m, stones in it
     float er = t1.a * 0.9 + m2.a * 0.9 + (t0.a - 0.15) * 0.5 * near_ - hgt * 0.35 - 0.10 - drift * 0.75;
-    float earth = smoothstep(0.30, 0.62, er) * lerp(0.35, 0.9, dry) * wild;
+    float rise = smoothstep(0.98, 1.22, cm.r / max(cm.g, 0.004));      // bare earth belongs to the dry rises
+    float earth = smoothstep(0.30, 0.62, er + 0.30 * rise - 0.22) * lerp(0.15, 0.9, rise) * wild * (1 - 0.9 * graze);
     float3 ec = lerp(soilc, float3(0.200, 0.158, 0.106), 0.55) * lerp(0.62, 0.85, dry) * (0.80 + 0.9 * t0.b);
 #if !SSF_LOW
     if (d < 400.0) { float3 pb = G.C(PebT, q, qx, qy, 7.0).rgb / G.Mean(PebT); ec *= lerp(1.0.xxx, clamp(pb, 0.3, 2.2), 0.7 * (1 - smoothstep(150.0, 400.0, d))); }
@@ -544,7 +552,7 @@ if (carry > 0.02)
         float n0 = G.C(Crown, p, px, py, 830.0).r, nx = Crown.SampleLevel(G.S, (p + float2(3.0, 0)) / 830.0, 0).r - n0, ny = Crown.SampleLevel(G.S, (p + float2(0, 3.0)) / 830.0, 0).r - n0;
         float grad = length(float2(nx, ny)) / 3.0, wide = max(0.45, d * 0.0022);
         float trail = saturate(1.5 - abs(n0 - 0.5) / max(grad, 0.0004) / wide) * smoothstep(0.0004, 0.0009, grad) * smoothstep(0.35, 0.5, m2.b + 0.15);
-        g = lerp(g, soilc * 0.85, trail * dry * wild * (1 - smoothstep(700.0, 1500.0, d)) * 0.8 * saturate(0.9 / wide + 0.25));
+        g = lerp(g, soilc * 0.85, trail * dry * wild * (1 - smoothstep(700.0, 1500.0, d)) * 0.8 * saturate(0.9 / wide + 0.25) * (1 - 0.7 * graze));
     }
     col = lerp(col, g, carry); dn = lerp(dn, slope2 * (1 - 0.6 * earth) * lerp(0.3, 1.0, wild), carry); rough = lerp(rough, 0.93, carry);
 }
@@ -563,7 +571,7 @@ if (grow > 0.02)
     col = lerp(col * 1.06, col * float3(0.60, 0.72, 0.46), tuftM * grow * 0.75) * (1 + lit * grow);
 }
 // ---- forest: brown litter near by, mossy in places, a closed dark green canopy from far away
-float moss = smoothstep(0.30, 0.62, m2.b + m1.b * 0.4) * wFor;
+float moss = smoothstep(0.30, 0.62, m2.b + m1.b * 0.4) * smoothstep(0.35, 0.9, wFor) * (1 - smoothstep(0.05, 0.4, wSand));
 col = lerp(col, G.L(col) * float3(1.26, 0.90, 0.50) * 0.58, wFor * 0.72);      // warm: in the shade only the blue sky lights it
 col *= lerp(1.0.xxx, float3(0.66, 0.98, 0.46), moss * 0.85);
 // where the undergrowth cards end the ground takes over: lumps of 3 to 8 m between dark and mid green
@@ -571,9 +579,9 @@ float lump = smoothstep(0.20, 0.75, G.C(Crown, r, rx, ry, 43.0).r * 0.45 + G.C(C
 float3 floorc = lerp(float3(0.014, 0.021, 0.007), float3(0.034, 0.051, 0.017), lump) * lerp(0.75, 1.2, smoothstep(0.1, 0.45, cr));
 col *= lerp(1.0, clamp(1 + (m1.b - 0.28) * 1.1 + (m2.b - 0.28) * 1.0, 0.45, 1.7), wFor * smoothstep(15.0, 50.0, d));      // thicket and gaps
 float canopy = saturate(max(canM, Gc.g * (1 - dryland))) * (1 - 0.75 * open) * (1 - wSand) * (1 - wMud);
-canopy = max(canopy, 0.8 * Ts * (1 - wSand) * (1 - wMud));
+canopy = max(canopy, 0.8 * TsB * (1 - wSand) * (1 - wMud));
 #if SSF_LOW
-col = lerp(col, floorc, canopy * (0.80 * smoothstep(25.0, 80.0, d) + 0.15 * smoothstep(120.0, 700.0, d)));
+col = lerp(col, floorc * float3(0.72, 0.86, 0.66), canopy * (0.86 * smoothstep(15.0, 50.0, d) + 0.10 * smoothstep(120.0, 700.0, d)));
 #else
 col = lerp(col, floorc, canopy * (0.70 * smoothstep(45.0, 160.0, d) + 0.25 * smoothstep(120.0, 700.0, d)));
 #endif
@@ -587,14 +595,19 @@ if (wGrav > 0.02)
     col = lerp(col, clamp(a, 0.1, 2.6) * lerp(float3(0.115, 0.100, 0.078), float3(0.070, 0.063, 0.058), hiS), e); rough = lerp(rough, 0.45, e); dn = lerp(dn, n, e);
 }
 // ---- lava: ropy flows, broken by fields of cinder, grass in the gaps
+float3 coneA = 1;
 if (wLava > 0.02)
 {
     float3 mean = G.Mean(LavT);
     // two sizes in turned directions, chosen by a noise, so that no ropy flow comes back in a row
-    float pick = smoothstep(0.42, 0.58, big * 0.6 + m2.b * 0.7);
-    float3 a = lerp(G.C(LavT, r, rx, ry, 21.0).rgb, G.C(LavT, q, qx, qy, 53.0).rgb, pick) / mean;
-    float2 nn = lerp(mul(G.N(LavN, r, rx, ry, 21.0), R2), mul(G.N(LavN, q, qx, qy, 53.0), R1), pick) * 0.8;
-    a = lerp(a, 1.0.xxx, 0.75 * smoothstep(250.0, 1200.0, d));
+    float pick = lerp(smoothstep(0.42, 0.58, big * 0.6 + m2.b * 0.7), 1.0, smoothstep(60.0, 220.0, d));
+#if SSF_LOW
+    float3 a = G.C(RokT, q, qx, qy, 34.0).rgb / G.Mean(RokT); float2 nn = mul(G.N(RokN, q, qx, qy, 34.0), R1) * 0.9;
+#else
+    float3 a = lerp(G.C(LavT, r, rx, ry, 21.0).rgb / mean, G.C(RokT, q, qx, qy, 44.0).rgb / G.Mean(RokT), pick);      // broken rock in blocks of metres, still crisp from the air
+    float2 nn = lerp(mul(G.N(LavN, r, rx, ry, 21.0), R2), mul(G.N(RokN, q, qx, qy, 44.0), R1), pick) * 0.9;
+#endif
+    a = lerp(a, 1.0.xxx, 0.55 * smoothstep(900.0, 3000.0, d));
     float cinder = max(smoothstep(0.30, 0.55, m2.b * 1.2 + (big - 0.5) * 0.7 + (a.r - 1) * 0.12), 0.75 * basalt);      // the swirls of the ropy lava ran across the broken plates
 #if !SSF_LOW
     if (d < 260.0)
@@ -605,7 +618,8 @@ if (wLava > 0.02)
         a *= lerp(1.0.xxx, lerp(c1, c2, cinder), f); nn += lerp(n1 * 1.3, n2, cinder) * f;
     }
 #endif
-    a = lerp(1.0.xxx, a, 0.45); nn *= 0.5;                     // the ropy swirls looked painted on
+    float far1 = smoothstep(60.0, 220.0, d); a = lerp(1.0.xxx, a, lerp(0.45, 0.85, far1)); nn *= lerp(0.5, 1.0, far1);      // near by the ropy swirls looked painted on
+    coneA = a;
 #if !SSF_LOW
     if (basalt > 0.01) { float3 k1 = G.C(RokT, p, px, py, 3.7).rgb / G.Mean(RokT), k2 = G.C(PebT, q, qx, qy, 1.9).rgb / G.Mean(PebT);      // the broken crust: rough, full of holes
       a = lerp(a, lerp(k1, k2, cinder * 0.6) * lerp(1.0, a, 0.5), basalt); nn += (G.N(RokN, p, px, py, 3.7) * 0.9 + mul(G.N(PebN, q, qx, qy, 1.9), R1) * 0.6 * cinder) * basalt; }
@@ -615,12 +629,12 @@ if (wLava > 0.02)
     float gap = smoothstep(0.62, 0.95, m1.b + m2.a * 0.7) * smoothstep(0.80, 0.93, Nv.z) * saturate((460.0 - wp.z) / 60.0);
     lc = lerp(lc, float3(0.085, 0.100, 0.035) * a, gap * 0.8);
     float e = smoothstep(0.30, 0.62, wLava + (a.g - 1) * 0.12 + (m1.b - 0.3) * 0.25);
-    col = lerp(col, lc, e); rough = lerp(rough, lerp(0.72, 0.9, cinder), e); dn = lerp(dn, nn * (1 - smoothstep(600.0, 2500.0, d)), e);
+    col = lerp(col, lc, e); rough = lerp(rough, lerp(0.72, 0.9, cinder), e); dn = lerp(dn, nn * (1 - smoothstep(1500.0, 4000.0, d)), e);
 }
 // ---- rubble on the slopes below and between the rocks
 float scree = smoothstep(0.87, 0.76, Nv.z) * smoothstep(0.25, 0.5, m2.b * 0.9 + big * 0.35) * (1 - wSand) * smoothstep(6.0, 12.0, wp.z);
 FCliff K; float gl = K.glade(p) * smoothstep(0.97, 0.88, Nv.z);        // around the pool: rubble and moss instead of bare soil
-scree = max(scree, gl * smoothstep(0.15, 0.4, m1.b + m2.b * 0.4));
+scree = max(scree, gl * smoothstep(0.15, 0.4, m1.b + m2.b * 0.4)) * smoothstep(0.52, 0.70, Nv.z);      // laid on from above it was drawn out on a wall
 if (scree > 0.02)
 {
     float3 s1 = G.C(PebT, q, qx, qy, 7.0).rgb / G.Mean(PebT);
@@ -629,11 +643,11 @@ if (scree > 0.02)
     s1 = lerp(s1, s1 * float3(0.62, 0.80, 0.34), gl * smoothstep(0.35, 0.6, m1.b + m2.b * 0.5) * 0.8);
     col = lerp(col, lerp(float3(0.095, 0.082, 0.066), float3(0.068, 0.060, 0.055), max(saturate((wp.z - 200.0) / 150.0), wLava)) * clamp(s1, 0.15, 2.4), e * 0.8);
 }
-float brookWet = smoothstep(0.06, 0.35, Ms.b) * K.glade(p); col *= lerp(1.0, 0.50, brookWet); rough = lerp(rough, 0.42, brookWet);        // the dark wet edge of the brook
+float brookWet = smoothstep(0.06, 0.35, Ms.b) * K.glade(p); col *= lerp(1.0, 0.36, brookWet); rough = lerp(rough, 0.32, brookWet);        // the dark wet edge of the brook
 float3 Nw = normalize(Nv + float3(dn, 0) * saturate(Nv.z));
 // ---- cliffs: projected from the side, layered, two sizes, moss on the ledges
 float high = saturate((wp.z - 200.0) / 150.0);
-float steep = 1 - smoothstep(lerp(0.54, 0.60, high) + SSF_ROCK * 0.28, lerp(0.70, 0.76, high) + SSF_ROCK * 0.22, Nv.z + (m1.b - 0.3) * 0.12);      // on the rock meshes soil only lies on the flat tops
+float steep = 1 - smoothstep(lerp(0.54, 0.60, high) + SSF_ROCK * 0.28, lerp(0.70, 0.76, high) + SSF_ROCK * 0.22, Nv.z - 0.10 * gl + (m1.b - 0.3) * 0.12);      // on the rock meshes soil only lies on the flat tops
 steep *= smoothstep(-4.0, -0.5, wp.z);
 if (steep > 0.02)
 {
@@ -641,7 +655,7 @@ if (steep > 0.02)
     float2 s = sideX ? float2(wp.y, -wp.z) : float2(wp.x, -wp.z);
     float2 sx = sideX ? float2(wx.y, -wx.z) : float2(wx.x, -wx.z), sy = sideX ? float2(wy.y, -wy.z) : float2(wy.x, -wy.z);
     float up = smoothstep(0.60, 0.82, Nv.z);                    // from the side the layers would be drawn out to stripes on a slope
-    float3 b1 = K.strata(ClfT, G.S, wp, wx, wy, Nv, big);
+    float3 b1 = lerp(K.strata(ClfT, G.S, wp, wx, wy, Nv, big), 1.0.xxx, 0.85 * basalt * (1 - SSF_ROCK));      // no layers in the lava of the look-out
     float2 nn = G.N(ClfN, s + float2(0, (big - 0.5) * 9.0), sx, sy, 31.0) * 0.8 * (1 - up);
     float3 a = b1;
 #if !SSF_LOW
@@ -653,13 +667,14 @@ if (steep > 0.02)
     }
 #endif
     float flank = smoothstep(120.0, 420.0, d) * max(smoothstep(0.30, 0.52, Nv.z), smoothstep(90.0, 160.0, wp.z)) * (1 - SSF_ROCK) * (1 - K.glade(p)); nn *= 1 - 0.8 * flank;      // on the open slopes the layers were regular stripes from afar
-    a = lerp(a, (0.55 + 0.6 * G.C(Crown, q, qx, qy, 43.0).r + 0.5 * m2.b).xxx, flank * 0.9);
+    float crn = G.C(Crown, q, qx, qy, 43.0).r;
+    a = lerp(a, lerp((0.55 + 0.6 * crn + 0.5 * m2.b).xxx, coneA, smoothstep(0.1, 0.6, wLava)), flank * 0.9);
 #if !SSF_LOW
-    a = lerp(a, clamp(G.C(RokT, p, px, py, 5.3).rgb / G.Mean(RokT), 0.2, 2.2), up * SSF_ROCK * 0.85);      // the layers seen from above were smeared swirls
+    a = lerp(a, clamp(G.C(RokT, p, px, py, 5.3).rgb / G.Mean(RokT), 0.2, 2.2), up * max(SSF_ROCK, 1 - flank) * 0.85);      // the layers seen from above were smeared swirls
 #endif
     a = clamp(a, 0.12, 2.5);
     float volc = max(high, wLava);
-    float3 rc = K.color(a, big, G.C(Crown, s * float2(0.4, 1), sx * float2(0.4, 1), sy * float2(0.4, 1), 150.0).b, volc)       /* seen from the side: from above it drew vertical stripes */;
+    float3 rc = K.color(a, big, lerp(G.C(Crown, s * float2(0.4, 1), sx * float2(0.4, 1), sy * float2(0.4, 1), 150.0).b, crn, max(flank, up)), volc)       /* seen from the side: from above it drew vertical stripes */;
     float mossy = smoothstep(0.30, 0.62, Nv.z + (G.L(b1) - 1) * 0.12 + (m2.b - 0.3) * 0.5) * (1 - volc);
     mossy = lerp(mossy, smoothstep(0.86, 0.96, Nv.z + (m1.b - 0.28) * 0.12) * smoothstep(0.24, 0.40, m1.b * 0.6 + m2.b * 0.5) * (1 - volc), SSF_ROCK);
     rc = lerp(rc, lerp(float3(0.050, 0.068, 0.022), float3(0.034, 0.052, 0.016), SSF_ROCK) * a, mossy * 0.75);
@@ -677,16 +692,16 @@ if (steep > 0.02)
     float3 T = sideX ? float3(0, 1, 0) : float3(1, 0, 0);
     float3 Nc = normalize(Nv + (T * nn.x + float3(0, 0, -1) * nn.y) * 0.8);
     float e = smoothstep(0.25, 0.7, steep + (G.L(b1) - 1) * 0.2) * (1 - 0.65 * flank * (1 - volc));
-    col = lerp(col, rc, e); rough = lerp(rough, lerp(0.80, 0.48, wetr), e); Nw = normalize(lerp(Nw, Nc, e));
+    col = lerp(col, rc, e); rough = lerp(rough, lerp(0.80, 0.48, wetr), e); Nw = normalize(lerp(Nw, Nc, e * (1 - 0.6 * flank * smoothstep(0.1, 0.6, wLava))));
 }
 // the lava in front of the look-out is dark basalt everywhere: no pale plates
 if (basalt > 0.01)
 { float vb = basalt * smoothstep(380.0, 420.0, wp.z) * smoothstep(285.0, 305.0, length(wp.xy - float2(600.0, 900.0))), lb = G.L(col); col = lerp(col, lerp(col, lb.xxx * float3(1.05, 0.98, 0.94), 0.55) * 0.75 / (1 + lb * 9.0), vb); }
 // ---- soft shade under every tree out to the horizon; near by the real shadows do it (Niedrig has few of them)
 #if SSF_LOW
-col *= 1 - Ts * lerp(0.35, 0.70, smoothstep(40.0, 180.0, d));
+col *= 1 - Ts * lerp(0.50, 0.80, smoothstep(25.0, 120.0, d));
 #else
-col *= 1 - Ts * lerp(0.10, 0.42, smoothstep(150.0, 900.0, d));
+col *= 1 - Ts * lerp(0.12, 0.55, smoothstep(120.0, 600.0, d));
 #endif
 OutN = Nw; OutR = rough;
 return saturate(col);
@@ -1583,20 +1598,21 @@ a = clamp(a, 0.1, 2.4);
 float lum = dot(a, float3(0.3, 0.59, 0.11));
 float3 col = Tint * a;
 float lay = Crown.SampleGrad(S, float2(wp.z / 23.0 + big * 0.35, 0.31), float2(wx.z, 0) / 23.0, float2(wy.z, 0) / 23.0).r;
-col *= lerp(0.80, 1.18, lay);
+float lay2 = Crown.SampleGrad(S, float2(wp.z / 71.0 + big * 0.22, 0.77), float2(wx.z, 0) / 71.0, float2(wy.z, 0) / 71.0).r;
+col *= lerp(1.0, lerp(0.62, 1.30, smoothstep(0.3, 0.7, lay2)), 0.8) * lerp(0.90, 1.08, lay);      // thick and thin beds, light and dark, not one even stack
 col = lerp(col, col * float3(1.35, 0.92, 0.62), smoothstep(0.45, 0.8, big) * 0.35);
 float rough = 0.82;
-float m = smoothstep(0.42, 0.78, Nv.z + (lum - 1) * 0.16 + (big - 0.4) * 0.5) * Moss;
+float m = smoothstep(0.62, 0.86, Nv.z + (lum - 1) * 0.22 + (big - 0.4) * 0.35) * Moss;
 #if SSF_SEA
 m *= smoothstep(6.0, 15.0, wp.z + big * 6.0);
 #endif
-col = lerp(col, lerp(float3(0.045, 0.058, 0.020), float3(0.085, 0.086, 0.034), big) * clamp(a, 0.4, 1.7), m * 0.9);
+col = lerp(col, lerp(float3(0.032, 0.047, 0.015), float3(0.060, 0.068, 0.026), big) * clamp(a, 0.3, 1.7), m * 0.9);
 rough = lerp(rough, 0.95, m); nn *= 1 - 0.4 * m;
 #if SSF_SEA
 float tide = wp.z + (big - 0.4) * 2.2 + (lum - 1) * 0.5;
-float wet = 1 - smoothstep(1.8, 4.2, tide);
-col *= lerp(1.0.xxx, float3(0.42, 0.42, 0.40), wet); rough = lerp(rough, 0.55, wet);
-col = lerp(col, float3(0.200, 0.190, 0.165) * a, smoothstep(1.6, 2.2, tide) * smoothstep(3.6, 2.6, tide) * 0.35);
+float wet = 1 - smoothstep(2.6, 6.4, tide);
+col *= lerp(1.0.xxx, float3(0.27, 0.27, 0.265), wet); rough = lerp(rough, 0.42, wet);
+col = lerp(col, float3(0.200, 0.190, 0.165) * a, smoothstep(1.6, 2.2, tide) * smoothstep(3.6, 2.6, tide) * 0.06);          // a pale line here read as a hard edge, not as salt
 col = lerp(col, float3(0.026, 0.030, 0.012) * clamp(a, 0.4, 1.6), (1 - smoothstep(0.2, 1.2, tide)) * 0.7); rough = lerp(rough, 0.7, 1 - smoothstep(0.2, 1.2, tide));
 #endif
 OutN = normalize(Nv + nn * 0.85); OutR = rough;
@@ -1722,7 +1738,9 @@ SCANS = {   # scanned rocks from Fab: folder below Content/Fab/Megascans/3D, id
     "mossy": ("Mossy_Rocks_tixjbfdfa", "tixjbfdfa"), "cluster": ("Tundra_Icelandic_Rock_Cluster_Volcanic_Large_03_yh4kdib", "yh4kdib"),
     "ledge": ("Tundra_Icelandic_Rock_Ledge_Volcanic_Large_11_yicqdew", "yicqdew"), "dolerite_a": ("Volcanic_Dolerite_Cliff_qkbtz", "qkbtz"),
     "dolerite_b": ("Volcanic_Dolerite_Cliff_qkofQ", "qkofQ"), "lava_cliff": ("Huge_Icelandic_Lava_Cliff_siEoZ", "siEoZ"),
-    "nordic": ("Huge_Nordic_Coastal_Cliff_venrdcgga", "venrdcgga"), "quarry": ("Quarry_Cliff_ubhubhyda", "ubhubhyda")}
+    "nordic": ("Huge_Nordic_Coastal_Cliff_venrdcgga", "venrdcgga"), "quarry": ("Quarry_Cliff_ubhubhyda", "ubhubhyda"),
+    "sharp": ("Sharp_Rock_qlEdX", "qlEdX"), "tundra": ("Tundra_Boulder_weiqaahfa", "weiqaahfa"), "granite": ("Rock_Granite_qktcj", "qktcj"),
+    "clinker_a": ("Icelandic_Rock_taclb", "taclb"), "clinker_b": ("Icelandic_Rock_slquo", "slquo"), "scree": ("Military_Trenches_Debris_Patch_Rock_S_01_ydzleai", "ydzleai")}
 
 
 def scan_rock(name, look="basalt"):
@@ -1736,7 +1754,8 @@ def scan_rock(name, look="basalt"):
         log(f"scanned rock {name} is not complete: mesh {mesh}, colour {tb}, normal {tn}")
         return None, None
     tint, moss, wet = {"basalt": ((0.064, 0.058, 0.050), 0.0, 0.0), "arch": ((0.115, 0.098, 0.080), 0.9, 0.0), "cliff": ((0.135, 0.123, 0.106), 0.85, 0.0), "wet": ((0.110, 0.101, 0.088), 0.6, 0.6),
-                       "dry": ((0.200, 0.160, 0.115), 0.1, 0.0)}[look]
+                       "dry": ((0.200, 0.160, 0.115), 0.1, 0.0), "talus": ((0.112, 0.098, 0.082), 0.35, 0.0), "talus_wet": ((0.074, 0.067, 0.058), 0.25, 0.65),
+                       "clinker": ((0.046, 0.043, 0.041), 0.0, 0.0), "clinker_red": ((0.082, 0.050, 0.038), 0.0, 0.0)}[look]
     mat = scan_rock_material(f"/Game/Flight/Materials/M_Scan_{sid}_{look}", tb, tn, tint, moss, wet, cliff=int(look in ("cliff", "wet")), tide=int(look == "arch"))
     if mesh.get_num_lods() == 1:
         o = unreal.StaticMeshReductionOptions()
@@ -1745,7 +1764,7 @@ def scan_rock(name, look="basalt"):
         unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem).set_lods(mesh, o)
         setup_nanite(mesh, 1.0)
         log(f"scanned rock {name}: {[mesh.get_num_triangles(k) for k in range(mesh.get_num_lods())]} triangles")
-    hulls = {"boulder_a": 1, "boulder_b": 1, "cluster": 1, "mossy": 1, "ledge": 3}.get(name, 6)      # simple collision, not the full mesh
+    hulls = {"boulder_a": 1, "boulder_b": 1, "cluster": 1, "mossy": 1, "ledge": 3, "sharp": 1, "tundra": 1, "granite": 1, "scree": 1}.get(name, 6)      # simple collision, not the full mesh
     sme = unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem)
     if hulls > 1 and sme.get_convex_collision_count(mesh) + sme.get_simple_collision_count(mesh) <= 1:
         sme.set_convex_decomposition_collisions(mesh, hulls, 16, 100000)

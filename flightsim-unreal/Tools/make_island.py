@@ -400,6 +400,7 @@ print("sea stacks", len(_stacks))
 # 4. valleys, ravines and ridges cut by running water (Tools/terrain_relief.py): from the crater rim down to the plain, where
 # they end as shallow dry washes. The coast, the runway, the village, the jeep course, the waterfall, the lake, the swamp
 # and the ground under single buildings and under the review cameras stay as they are.
+import cone_erosion
 from terrain_relief import island_relief
 _vpt = lambda x_, y_, r_in, r_out: ss(r_out, r_in, np.hypot(X - x_, Y - y_))      # noqa: E731
 RELIEF_KEEP = np.maximum.reduce([
@@ -436,10 +437,11 @@ _t = h / 13.0 + 0.9 * noise(90, 2, seed=675)
 _s = np.floor(_t)
 h = (h + _in * 13.0 * (_s + ss(0.50, 0.95, _t - _s) - _t) * np.clip(0.75 + 0.9 * noise(70, 2, seed=676), 0.25, 1.0)).astype(np.float32)
 _fan = 30.0 * ss(0.0, 0.34, noise(46, 2, seed=677)) * (1 - _b)
-_fz = 532.0 + np.minimum(0.72 * np.maximum(vd - 208.0, 0), _fan)
-_fw = ss(207, 210, vd) * ss(262, 250, vd) * (_fan > 1.0)
+_fr = 208.0 - 17.0 * ss(0.10, 0.50, noise(46, 2, seed=677)) * (1 - _b) - 3.0 * np.clip(noise(260, 2, seed=678), 0, 1)     # the larger falls reach into the lake
+_fz = 532.0 + np.minimum(0.72 * np.maximum(vd - _fr, 0), _fan) + 0.7 * noise(620, 2, seed=679) * ss(0, 8, vd - _fr)
+_fw = ss(-1, 2, vd - _fr) * ss(262, 250, vd) * (_fan > 1.0)
 h = np.where((_fw > 0) & (_fz > h), h * (1 - _fw) + _fz * _fw, h).astype(np.float32)
-del _in, _fan, _fz, _fw
+del _in, _fan, _fz, _fw, _fr
 # lava flows on the upper cone: lobes that end in steps of 2 to 3 m, and cracks between their slabs
 _lv = ss(250, 285, vd) * ss(900, 640, vd) * is_land * (1 - RELIEF_KEEP)
 _t = noise(120, 2, seed=670) * 3.0 + vd / 90.0 + 0.30 * noise(620, 2, seed=674)       # ragged fronts
@@ -447,22 +449,19 @@ _lw = 0.08 + 0.92 * ss(0.02, 0.38, noise(34, 2, seed=673))                      
 _s = np.floor(_t)
 _s = _s + ss(0.80, 0.98, _t - _s) - _t
 h = (h + _lv * (4.0 * _s * _lw - 1.6 * ss(0.05, 0.0, np.abs(noise(190, 2, seed=671))))).astype(np.float32)
-# gullies down the open cone: V-shaped, winding, most of them starting below the rim and joining on the way down, with sharp ribs
-# between them
-_an = np.arctan2(Y - VOLC[1], X - VOLC[0]) / (2 * math.pi)
-_out = np.clip((vd - 250) / 500, 0, 1.2)
-GULLY = np.zeros((N, N), np.float32)
-for _cnt, _dep, _st, _sd in ((26, 13.0, 246.0, 690), (57, 6.5, 285.0, 700), (118, 3.2, 262.0, 710)):
-    _g = _an * _cnt + (0.55 * noise(34, 2, seed=_sd) + 0.16 * noise(130, 2, seed=_sd + 1)) * (0.35 + _out) * _cnt / 26.0 + 0.5 * _cnt
-    _id = np.floor(_g).astype(int) % _cnt
-    _r1, _r2 = np.random.default_rng(_sd + 2).random((2, _cnt)).astype(np.float32)
-    _v = np.clip(1 - np.abs(_g - np.floor(_g) - 0.5) / (0.30 + 0.16 * _r1[_id]), 0, 1) ** 1.25
-    _top = _st + 55 * _r2[_id]
-    GULLY += _v * _dep * (0.45 + 0.75 * _r1[_id]) * ss(_top, _top + 70, vd) * ss(900, 640, vd)
-_gk = is_land * (1 - RELIEF_KEEP) * ss(200, 260, h)
-h = (h - GULLY * _gk + 2.2 * np.clip(noise(420, 2, seed=720), -0.3, 1) * ss(4.0, 0.5, GULLY) * ss(255, 300, vd) * ss(760, 560, vd) * _gk).astype(np.float32)
-GULLY = np.clip(GULLY / 13.0, 0, 1) * _gk
-del _an, _out, _g, _id, _v, _top, _gk
+# water on the open cone (Tools/cone_erosion.py): gullies that branch, sharp ribs, hard flows as steps, scree under them
+_gk = is_land * (1 - RELIEF_KEEP) * ss(200, 260, h) * ss(236, 262, vd) * ss(900, 640, vd)
+_ci, _cj = int(round((VOLC[0] + HALF) / SPACING)), int(round((VOLC[1] + HALF) / SPACING))     # first axis = X
+_cr = int(960 / SPACING)
+_cut = (slice(_ci - _cr, _ci + _cr), slice(_cj - _cr, _cj + _cr))
+_hn, _ar, _sc = cone_erosion.erode(h[_cut], _gk[_cut].astype(np.float32), SPACING, lambda w, s: noise(EXTENT / w, 2, seed=700 + s)[_cut] * 1.6)
+GULLY, SCREE, CATCH = (np.zeros((N, N), np.float32) for _ in range(3))
+GULLY[_cut] = np.clip((ndimage.gaussian_filter(_hn, 9) - _hn) / 6.0, 0, 1) * _gk[_cut]
+SCREE[_cut] = np.clip(_sc / 40.0, 0, 1) * _gk[_cut]
+CATCH[_cut] = np.clip((_ar - 5.5) / 2.5, 0, 1) * _gk[_cut]
+print("cone: cut", np.round(np.percentile((h[_cut] - _hn)[_gk[_cut] > 0.5], [1, 10, 50, 90, 99]), 1), "m")
+h[_cut] = _hn
+del _hn, _ar, _sc, _gk
 # drainage lines of the dry plain: narrow beds with a broken edge in the shallow washes
 _gu = ss(0.10, 0.45, ndimage.gaussian_filter(ss(10.2, 11.4, FLOW), 1.4)) * ss(9, 15, h) * ss(150, 90, h) * ss(700, 900, vd) * (1 - RELIEF_KEEP) * is_land
 h = (h - 1.5 * _gu).astype(np.float32)
@@ -474,6 +473,10 @@ _cds = ndimage.gaussian_filter(coast_d_in, 2.2)
 _cap = _cds * (0.72 + 0.5 * np.clip(noise(90, 3, seed=664), -0.5, 0.9)) + 0.3
 _cc = np.maximum(1 - RELIEF_KEEP, _vpt(2600, 3350, 260, 330) * ss(62, 50, _cds)) * ss(75, 45, coast_d_in) * is_land
 h = np.where(h > _cap, h * (1 - _cc) + _cap * _cc, h).astype(np.float32)
+# the palm beach in the north: the sand ran level to the water and broke off there as a step; now it falls gently to the waterline
+_sh = 0.05 + 0.17 * _cds + 0.022 * np.maximum(_cds - 7, 0) ** 2
+_cb = _vpt(-1640, 3240, 70, 170) * is_land
+h = np.where(h > _sh, h * (1 - _cb) + _sh * _cb, h).astype(np.float32)
 # the headland of the lighthouse ends in a cliff of about 20 m
 _ce = ndimage.gaussian_filter(_cds, 2.0) + 7.0 * noise(120, 2, seed=678) + 3.0 * noise(330, 2, seed=679)
 _ct = (21.5 + 3.0 * noise(60, 2, seed=680)) * ss(3.5, 17.0, _ce)       # over five cells: over two it was a row of teeth
@@ -555,7 +558,7 @@ grass = landm * np.clip(blend * 0.9 + ss(0.72, 0.85, zn2) * 0.6 * ss(120, 40, h)
 plantation = landm * ss(700, 350, vdist) * (1 - vb) * ss(18, 8, slope) * noair
 cloud = landm * ss(330, 400, h) * (1 - ss(430, 500, h)) * ss(40, 30, slope)
 # (its lower edge is ragged: plants climb in the sheltered gullies, ash and flows reach down the ribs)
-lava = landm * np.clip(ss(462, 482, h + 95 * noise(34, 3, seed=721) + 26 * noise(210, 2, seed=722) - 34 * GULLY) + ss(0.6, 0.9, np.cos(np.arctan2(Y - VOLC[1], X - VOLC[0]) - math.radians(60))) * ss(250, 500, h) + ss(40, 55, slope), 0, 1)
+lava = landm * np.clip(ss(462, 482, h + 95 * noise(34, 3, seed=721) + 26 * noise(210, 2, seed=722) - 34 * CATCH) + ss(0.6, 0.9, np.cos(np.arctan2(Y - VOLC[1], X - VOLC[0]) - math.radians(60))) * ss(250, 500, h) + ss(40, 55, slope), 0, 1)
 lava = np.maximum(lava, landm * ss(95, 70, np.hypot(X - 978, Y - 908)) * ss(300, 340, h))        # all around the look-out
 dry = landm * lee * ss(4, 12, h) * ss(260, 150, h) * (1 - cloud) * noair
 rain = landm * ss(3, 25, h) * (1 - dry) * (1 - cloud) * (1 - lava) * (1 - grass) * (1 - plantation) * ss(-0.1, 0.4, zn + 0.25) * (1 - beach_palm * 0.7) * noair * (1 - ss(380, 450, h))
@@ -569,6 +572,10 @@ plantation = plantation * (1 - _wfz)
 _fq = np.percentile(FLOW[landm > 0], [85, 95, 97.5, 99.5])
 print("flow percentiles", np.round(_fq, 2))
 STREAM = ss(_fq[2], _fq[3], FLOW) * landm
+# on level ground the routes of the water spread into broad feathers: that is a damp hollow full of grass, not a bed of gravel
+FLAT_WET = ndimage.gaussian_filter(ss(_fq[1], _fq[2], FLOW) * landm, 7)
+BED = ss(0.52, 0.30, FLAT_WET)
+FLAT_WET = ss(0.42, 0.75, FLAT_WET)
 rain = np.maximum(rain, ss(_fq[0], _fq[1], FLOW) * landm * (1 - lava) * noair * (1 - grass))
 os.makedirs(os.path.join(OUT, "zones"), exist_ok=True)
 
@@ -625,6 +632,14 @@ for zone, c in ((rain, C(0.075, 0.078, 0.036)), (dry, C(0.215, 0.195, 0.095)), (
 # zone (23 % of the land) had one even colour and looked like an empty lawn (critic R14)
 _open = landm * np.clip(1 - 1.5 * (rain + cloud + lava + mangrove), 0, 1) * (1 - 0.5 * blend)
 _o1, _o2, _o3 = noise(45, 3, seed=620), noise(260, 2, seed=621), noise(900, 2, seed=622)
+# the reason for the colours is the lie of the land: hollows keep the rain and stay green, rises are bleached and bare
+_tp = np.zeros_like(h)
+for _sg_, _w in ((8, 0.6), (24, 0.8), (70, 0.6)):
+    _dh = h - ndimage.gaussian_filter(h, _sg_)
+    _tp += _w * np.clip(_dh / (np.sqrt(ndimage.gaussian_filter(_dh * _dh, 90)) + 0.10), -2, 2) / 1.6
+_tp = np.clip(ndimage.gaussian_filter(_tp, 1.2), -1, 1).astype(np.float32)
+_o1, _o2 = 0.30 * _o1 + 0.62 * _tp, 0.45 * _o2 + 0.30 * _tp * (0.6 + _o3)
+del _tp, _dh
 col = mix(col, C(0.285, 0.225, 0.110), ss(0.0, 0.40, _o1 + 0.5 * _o2) * 0.75 * _open)
 col = mix(col, C(0.105, 0.120, 0.045), ss(0.05, 0.45, -0.8 * _o1 + 0.7 * _o2) * 0.80 * _open)
 col = mix(col, C(0.210, 0.115, 0.068), ss(0.30, 0.55, 0.9 * _o2 + 0.5 * _o3 - 0.2 * _o1) * 0.65 * _open)
@@ -635,8 +650,10 @@ col *= (1 + 0.30 * np.clip(_o3, -1, 1) * _open)[..., None]
 canopy = np.clip(1.4 * (rain + cloud), 0, 1)
 # drainage lines of the open land: greener, denser growth along the washes, a thin line of dark damp earth in the middle
 _dl = _open * ss(8, 14, h) * ss(260, 160, h) * (1 - 0.6 * canopy)
-col = mix(col, C(0.075, 0.092, 0.036), ss(_fq[0], _fq[1], FLOW + 0.5 * noise(300, 2, seed=727)) * 0.75 * _dl)
-col = mix(col, C(0.070, 0.056, 0.036), ss(_fq[1], _fq[3], FLOW + 0.4 * noise(420, 2, seed=728)) * 0.80 * _dl)
+_fw = ss(-0.25, 0.25, noise(150, 4, seed=729) + 0.5 * noise(700, 2, seed=730))          # deep green tufts between straw, not one flat colour
+col = mix(col, mix(C(0.165, 0.150, 0.066), C(0.072, 0.096, 0.030), _fw), FLAT_WET * (0.35 + 0.45 * _fw) * _dl)
+col = mix(col, C(0.075, 0.092, 0.036), ss(_fq[0], _fq[1], FLOW + 0.5 * noise(300, 2, seed=727)) * 0.75 * _dl * BED)
+col = mix(col, C(0.070, 0.056, 0.036), ss(_fq[1], _fq[3], FLOW + 0.4 * noise(420, 2, seed=728)) * 0.80 * _dl * BED)
 # volcano: dark basalt (albedo ~0.05) with rusty scoria patches and almost black gully floors; only on the cone,
 # so that cliffs and lava elsewhere keep their colour
 _basalt = mix(C(0.055, 0.050, 0.047), C(0.120, 0.060, 0.038), ss(0.50, 0.78, zn2) * 0.8)
@@ -644,9 +661,10 @@ _basalt = mix(_basalt, C(0.022, 0.021, 0.022), VCONE * ss(0.25, 0.6, VGULLY) * 0
 # on the cone: rust and ochre scoria, black flows, dark gully floors
 _dn = np.clip(noise(26, 3, seed=723) * 1.3 + 0.35 * noise(170, 2, seed=724), -1, 1)
 _basalt = mix(_basalt, C(0.115, 0.062, 0.040), VCONE * ss(0.12, 0.55, _dn) * 0.70)
-_basalt = mix(_basalt, C(0.165, 0.120, 0.070), VCONE * ss(0.20, 0.40, noise(48, 3, seed=725)) * 0.55)
+_basalt = mix(_basalt, C(0.118, 0.092, 0.068), VCONE * ss(0.05, 0.50, noise(48, 4, seed=725)) * 0.55)
 _basalt = mix(_basalt, C(0.030, 0.028, 0.029), VCONE * ss(0.10, 0.30, noise(38, 3, seed=726)) * 0.8)
-_basalt = mix(_basalt, C(0.026, 0.024, 0.025), VCONE * ss(0.30, 0.75, GULLY) * 0.85)
+_basalt = mix(_basalt, C(0.128, 0.104, 0.082), SCREE * (1 - 0.7 * CATCH) * 0.75)             # loose ash and rubble that came to rest
+_basalt = mix(_basalt, C(0.024, 0.022, 0.023), np.maximum(ss(0.30, 0.80, GULLY) * 0.75, CATCH * 0.70))      # damp, shaded floors of the gullies
 col = mix(col, _basalt, np.clip(lava * 1.3, 0, 1) * ss(1100, 800, vd + 300 * noise(40, 3, seed=671)))
 # lighter and darker ash layers on the upper cone and inside the crater
 _ash = np.sin(h / 2.6 + 3.0 * noise(45, 2, seed=510)) * (0.6 + 0.8 * np.clip(noise(30, 2, seed=511), -0.5, 0.7))
@@ -668,7 +686,7 @@ out_col = np.where((h < 0)[..., None], under, mix(beach, col, _sg))
 land_alpha = np.maximum(_sg, SWAMP * ss(-0.3, 0.2, h))
 os.makedirs(os.path.join(OUT, "textures"), exist_ok=True)
 # dry beds: pale gravel and red earth in the bottom of the washes, broken up along the way
-out_col = mix(out_col, mix(C(0.24, 0.205, 0.15), C(0.20, 0.12, 0.075), n1), STREAM * 0.8 * (h > 3) * ss(500, 800, vd) * ss(-0.25, 0.2, noise(260, 2, seed=650)))
+out_col = mix(out_col, mix(C(0.24, 0.205, 0.15), C(0.20, 0.12, 0.075), n1), STREAM * BED * 0.8 * (h > 3) * ss(500, 800, vd) * ss(-0.25, 0.2, noise(260, 2, seed=650)))
 out_col = mix(out_col, C(0.23, 0.20, 0.145), _inland * ss(4.0, 2.7, h) * ss(0.16, 0.05, np.abs(noise(60, 2, seed=651))) * 0.8)   # no pale stream beds on the volcano
 # the swamp floor between the mangroves is wet, black-brown mud with patches of leaf litter, not pale sand (Henry: swampy)
 # (the sun and exposure lift a 0.2 albedo to a pale beige from the air: wet mud has to be really dark)

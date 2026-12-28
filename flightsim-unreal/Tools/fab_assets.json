@@ -757,6 +757,66 @@
   "meshes": []
  },
  {
+  "listing": "4d88bf86-0179-4f12-90ed-08921aad1be4",
+  "title": "Icelandic Rock",
+  "type": "3d-model",
+  "url": "https://www.fab.com/listings/4d88bf86-0179-4f12-90ed-08921aad1be4",
+  "tier": "mid",
+  "seller": "Quixel Megascans",
+  "plugins": [],
+  "skeletal": [],
+  "files": [
+   "Fab/Megascans/3D/Icelandic_Rock_taclb/Medium/taclb_tier_2/Materials/MI_taclb.uasset",
+   "Fab/Megascans/3D/Icelandic_Rock_taclb/Medium/taclb_tier_2/StaticMeshes/taclb_tier_2.uasset",
+   "Fab/Megascans/3D/Icelandic_Rock_taclb/Medium/taclb_tier_2/Textures/T_taclb_2K_B.uasset",
+   "Fab/Megascans/3D/Icelandic_Rock_taclb/Medium/taclb_tier_2/Textures/T_taclb_2K_N.uasset",
+   "Fab/Megascans/3D/Icelandic_Rock_taclb/Medium/taclb_tier_2/Textures/T_taclb_2K_ORM.uasset"
+  ],
+  "meshes": [
+   {
+    "mesh": "/Game/Fab/Megascans/3D/Icelandic_Rock_taclb/Medium/taclb_tier_2/StaticMeshes/taclb_tier_2",
+    "triangles": 6369,
+    "lods": 1,
+    "nanite": true,
+    "size_m": [
+     4.0,
+     6.02,
+     1.97
+    ]
+   }
+  ]
+ },
+ {
+  "listing": "2852b96c-c5e1-4bcc-a392-96ce2cb2fa1d",
+  "title": "Icelandic Rock",
+  "type": "3d-model",
+  "url": "https://www.fab.com/listings/2852b96c-c5e1-4bcc-a392-96ce2cb2fa1d",
+  "tier": "mid",
+  "seller": "Quixel Megascans",
+  "plugins": [],
+  "skeletal": [],
+  "files": [
+   "Fab/Megascans/3D/Icelandic_Rock_slquo/Medium/slquo_tier_2/Materials/MI_slquo.uasset",
+   "Fab/Megascans/3D/Icelandic_Rock_slquo/Medium/slquo_tier_2/StaticMeshes/slquo_tier_2.uasset",
+   "Fab/Megascans/3D/Icelandic_Rock_slquo/Medium/slquo_tier_2/Textures/T_slquo_2K_B.uasset",
+   "Fab/Megascans/3D/Icelandic_Rock_slquo/Medium/slquo_tier_2/Textures/T_slquo_2K_N.uasset",
+   "Fab/Megascans/3D/Icelandic_Rock_slquo/Medium/slquo_tier_2/Textures/T_slquo_2K_ORM.uasset"
+  ],
+  "meshes": [
+   {
+    "mesh": "/Game/Fab/Megascans/3D/Icelandic_Rock_slquo/Medium/slquo_tier_2/StaticMeshes/slquo_tier_2",
+    "triangles": 6519,
+    "lods": 1,
+    "nanite": true,
+    "size_m": [
+     3.16,
+     4.8,
+     1.11
+    ]
+   }
+  ]
+ },
+ {
   "listing": "3eead001-af7f-4b65-afcc-89c368f089bc",
   "title": "Lady Fern",
   "type": "3d-model",
@@ -910,6 +970,36 @@
    "Fab/Megascans/Surfaces/Layered_Rock_Cliff_tl0jfgjya/Medium/tl0jfgjya_tier_2/Textures/T_tl0jfgjya_2K_ORM.uasset"
   ],
   "meshes": []
+ },
+ {
+  "listing": "3b401ef0-0308-4a78-b61d-5f27328826cf",
+  "title": "Military Trenches Debris Patch Rock S 01",
+  "type": "3d-model",
+  "url": "https://www.fab.com/listings/3b401ef0-0308-4a78-b61d-5f27328826cf",
+  "tier": "mid",
+  "seller": "Quixel Megascans",
+  "plugins": [],
+  "skeletal": [],
+  "files": [
+   "Fab/Megascans/3D/Military_Trenches_Debris_Patch_Rock_S_01_ydzleai/Medium/SM_ydzleai_tier_2/Materials/MI_ydzleai.uasset",
+   "Fab/Megascans/3D/Military_Trenches_Debris_Patch_Rock_S_01_ydzleai/Medium/SM_ydzleai_tier_2/StaticMeshes/SM_ydzleai_tier_2.uasset",
+   "Fab/Megascans/3D/Military_Trenches_Debris_Patch_Rock_S_01_ydzleai/Medium/SM_ydzleai_tier_2/Textures/T_ydzleai_2k_B.uasset",
+   "Fab/Megascans/3D/Military_Trenches_Debris_Patch_Rock_S_01_ydzleai/Medium/SM_ydzleai_tier_2/Textures/T_ydzleai_2k_N.uasset",
+   "Fab/Megascans/3D/Military_Trenches_Debris_Patch_Rock_S_01_ydzleai/Medium/SM_ydzleai_tier_2/Textures/T_ydzleai_2k_ORM.uasset"
+  ],
+  "meshes": [
+   {
+    "mesh": "/Game/Fab/Megascans/3D/Military_Trenches_Debris_Patch_Rock_S_01_ydzleai/Medium/SM_ydzleai_tier_2/StaticMeshes/SM_ydzleai_tier_2",
+    "triangles": 3964,
+    "lods": 1,
+    "nanite": true,
+    "size_m": [
+     0.33,
+     0.22,
+     0.05
+    ]
+   }
+  ]
  },
  {
   "listing": "ace17ad9-84af-4eea-ba72-c207ab1746d7",
@@ -1075,6 +1165,66 @@
    "Fab/Megascans/Surfaces/Rippled_Lava_Rock_vlzheg0n/Medium/vlzheg0n_tier_2/Textures/T_vlzheg0n_2K_ORM.uasset"
   ],
   "meshes": []
+ },
+ {
+  "listing": "a283d2ce-89c3-4dfd-ab94-44ab05c10b7e",
+  "title": "Rock Granite",
+  "type": "3d-model",
+  "url": "https://www.fab.com/listings/a283d2ce-89c3-4dfd-ab94-44ab05c10b7e",
+  "tier": "mid",
+  "seller": "Quixel Megascans",
+  "plugins": [],
+  "skeletal": [],
+  "files": [
+   "Fab/Megascans/3D/Rock_Granite_qktcj/Medium/qktcj_tier_2/Materials/MI_qktcj.uasset",
+   "Fab/Megascans/3D/Rock_Granite_qktcj/Medium/qktcj_tier_2/StaticMeshes/qktcj_tier_2.uasset",
+   "Fab/Megascans/3D/Rock_Granite_qktcj/Medium/qktcj_tier_2/Textures/T_qktcj_2K_B.uasset",
+   "Fab/Megascans/3D/Rock_Granite_qktcj/Medium/qktcj_tier_2/Textures/T_qktcj_2K_N.uasset",
+   "Fab/Megascans/3D/Rock_Granite_qktcj/Medium/qktcj_tier_2/Textures/T_qktcj_2K_ORM.uasset"
+  ],
+  "meshes": [
+   {
+    "mesh": "/Game/Fab/Megascans/3D/Rock_Granite_qktcj/Medium/qktcj_tier_2/StaticMeshes/qktcj_tier_2",
+    "triangles": 1466,
+    "lods": 1,
+    "nanite": true,
+    "size_m": [
+     0.99,
+     1.13,
+     0.82
+    ]
+   }
+  ]
+ },
+ {
+  "listing": "e1b8eb07-d90b-4f0c-bb98-7c8a9302cf62",
+  "title": "Sharp Rock",
+  "type": "3d-model",
+  "url": "https://www.fab.com/listings/e1b8eb07-d90b-4f0c-bb98-7c8a9302cf62",
+  "tier": "mid",
+  "seller": "Quixel Megascans",
+  "plugins": [],
+  "skeletal": [],
+  "files": [
+   "Fab/Megascans/3D/Sharp_Rock_qlEdX/Medium/qlEdX_tier_2/Materials/MI_qlEdX.uasset",
+   "Fab/Megascans/3D/Sharp_Rock_qlEdX/Medium/qlEdX_tier_2/StaticMeshes/qlEdX_tier_2.uasset",
+   "Fab/Megascans/3D/Sharp_Rock_qlEdX/Medium/qlEdX_tier_2/Textures/T_qlEdX_2K_B.uasset",
+   "Fab/Megascans/3D/Sharp_Rock_qlEdX/Medium/qlEdX_tier_2/Textures/T_qlEdX_2K_N.uasset",
+   "Fab/Megascans/3D/Sharp_Rock_qlEdX/Medium/qlEdX_tier_2/Textures/T_qlEdX_2K_ORM.uasset"
+  ],
+  "meshes": [
+   {
+    "mesh": "/Game/Fab/Megascans/3D/Sharp_Rock_qlEdX/Medium/qlEdX_tier_2/StaticMeshes/qlEdX_tier_2",
+    "triangles": 2022,
+    "lods": 1,
+    "nanite": true,
+    "size_m": [
+     1.38,
+     0.98,
+     0.8
+    ]
+   }
+  ]
  },
  {
   "listing": "e5fa88e1-4cb6-46c3-8b4f-1c75ea58ce82",
@@ -1455,6 +1605,37 @@
      1.22,
      1.1,
      1.06
+    ]
+   }
+  ]
+ },
+ {
+  "listing": "2a8bf42b-9a3d-420c-8677-e5e5079407fc",
+  "title": "Tundra Boulder",
+  "type": "3d-model",
+  "url": "https://www.fab.com/listings/2a8bf42b-9a3d-420c-8677-e5e5079407fc",
+  "tier": "mid",
+  "seller": "Quixel Megascans",
+  "plugins": [],
+  "skeletal": [],
+  "files": [
+   "Fab/Megascans/3D/Tundra_Boulder_weiqaahfa/Medium/weiqaahfa_tier_2/Materials/MI_weiqaahfa.uasset",
+   "Fab/Megascans/3D/Tundra_Boulder_weiqaahfa/Medium/weiqaahfa_tier_2/StaticMeshes/weiqaahfa_tier_2.uasset",
+   "Fab/Megascans/3D/Tundra_Boulder_weiqaahfa/Medium/weiqaahfa_tier_2/Textures/T_weiqaahfa_2K_B.uasset",
+   "Fab/Megascans/3D/Tundra_Boulder_weiqaahfa/Medium/weiqaahfa_tier_2/Textures/T_weiqaahfa_2K_F.uasset",
+   "Fab/Megascans/3D/Tundra_Boulder_weiqaahfa/Medium/weiqaahfa_tier_2/Textures/T_weiqaahfa_2K_N.uasset",
+   "Fab/Megascans/3D/Tundra_Boulder_weiqaahfa/Medium/weiqaahfa_tier_2/Textures/T_weiqaahfa_2K_ORM.uasset"
+  ],
+  "meshes": [
+   {
+    "mesh": "/Game/Fab/Megascans/3D/Tundra_Boulder_weiqaahfa/Medium/weiqaahfa_tier_2/StaticMeshes/weiqaahfa_tier_2",
+    "triangles": 2458,
+    "lods": 1,
+    "nanite": true,
+    "size_m": [
+     2.87,
+     2.12,
+     1.76
     ]
    }
   ]
