@@ -1,7 +1,7 @@
 # review views of 02_vegetation, written by Tools/dev/make_review_lists.py
 wald_anflug, -681, -125, 520, 38.7, -10, 60
 wald_tief, -200, 300, 306.86, 60, -12, 70
-wald_boden, -200, 500, 312.97, 60, 2, 70
-palmen_strand, -1660, 3220, 3.68, 30, 4, 70
+wald_boden, -201.8, 501.4, 312.25, 60, 2, 70
+palmen_strand, -1660, 3220, 2.43, 30, 4, 70
 mangrove_nah, -2850, -1185, 1.80, 15, 3, 70
 savanne_baeume, 600, -1500, 32.82, 120, -3, 70
