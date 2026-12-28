@@ -588,6 +588,7 @@ void ACessnaPawn::ResetToRunway()
 	if (Model.IsWalker()) ResetWalk();
 	else if (Model.IsJeep())
 	{
+		AJeepCourse::NeedGround(GetWorld());
 		FVector Ned = UeToNed(AJeepCourse::StartUe(20000.f));   // at its course, on the ground below
 		Ned = FreeStart(Ned, AJeepCourse::StartHeadingDeg, 8.f, 0.f);
 		Ned.Z = QueryGround(Ned).GroundDown;
