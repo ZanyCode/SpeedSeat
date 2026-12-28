@@ -45,6 +45,8 @@ private:
 	TArray<float> NightLightBase;
 	TWeakObjectPtr<class APostProcessVolume> Post;
 	TWeakObjectPtr<class UExponentialHeightFogComponent> Haze;
+	TWeakObjectPtr<class UVolumetricCloudComponent> Clouds;
+	float CloudLow = -1.f;
 	TWeakObjectPtr<class USkyAtmosphereComponent> Air;
 	FLinearColor AirTint = FLinearColor::White;
 	float MieBase = 0.003996f;

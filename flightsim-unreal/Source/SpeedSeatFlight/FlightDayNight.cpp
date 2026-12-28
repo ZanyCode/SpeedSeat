@@ -44,22 +44,23 @@ namespace
 	/** The light by height of the sun (degrees). Everything between two rows is blended. This table is the look of the
 	    day: other areas check their colours at Elev >= 20 (exposure EV100 1.4 .. 4.6, sun 10 lux, sky light 1). */
 	enum ELightColumn { Elev, SkyLight, SkyR, SkyG, SkyB, EvMin, EvMax, Bias, MoonLux, Lamps, Saturation, Contrast, GainR, GainG, GainB, Mist,
-		Ozone, AirR, AirG, AirB, Mie, AirDepth, ShadowSat, NumColumns };
+		Ozone, AirR, AirG, AirB, Mie, AirDepth, ShadowSat, SunGain, FogR, FogG, FogB, NumColumns };
 	// Mist = density of the ground mist. Ozone: 0 = the engine's colour of ozone, which takes only green out of the light and makes
 	// the twilight purple, 1 = the real one (orange and green), which leaves the blue of dusk. Air = brightness of the sky,
 	// Mie = haze and glow around sun and moon, AirDepth = how fast distance fades into the air. Above 2 by day the horizon vanishes.
+	// Sun = light of the sun on the ground only. Sky colours above 1 are cut off by the engine. Mist: its colour, as a factor on the mean light of the sky.
 	const float LightRowsDefault[][NumColumns] = {
-		//  Elev  Sky   sky colour          EvMin EvMax Bias  Moon  Lamps  Sat   Contr gain                 Mist   Ozone air                  Mie   Depth
-		{ -90.f, 3.20f, 0.70f, 0.86f, 1.15f, 1.00f, 1.60f, 0.60f, 0.66f, 0.40f, 0.76f, 1.03f, 0.95f, 1.00f, 1.10f, 0.000f, 0.6f, 0.27f, 0.41f, 0.68f, 1.0f, 2.6f, 0.26f },
-		{ -12.f, 3.20f, 0.70f, 0.86f, 1.15f, 1.00f, 1.60f, 0.60f, 0.66f, 0.40f, 0.76f, 1.03f, 0.95f, 1.00f, 1.10f, 0.000f, 0.6f, 0.27f, 0.41f, 0.68f, 1.0f, 2.6f, 0.26f },
-		{ -9.f, 1.50f, 0.70f, 0.85f, 1.22f, 1.00f, 1.80f, 0.60f, 0.45f, 0.40f, 0.80f, 1.01f, 0.97f, 1.00f, 1.06f, 0.000f, 1.0f, 0.80f, 0.84f, 0.88f, 1.0f, 2.4f, 0.42f },
-		{ -6.f, 1.35f, 0.66f, 0.84f, 1.25f, 1.00f, 2.00f, 0.60f, 0.15f, 0.40f, 0.88f, 1.00f, 1.00f, 1.00f, 1.00f, 0.000f, 1.0f, 1.00f, 1.00f, 1.00f, 1.0f, 2.0f, 0.55f },
-		{  -2.f, 1.10f, 0.86f, 0.90f, 1.12f, 1.00f, 3.00f, 0.60f, 0.00f, 0.45f, 0.96f, 1.00f, 1.00f, 1.00f, 1.00f, 0.000f, 1.0f, 1.00f, 1.00f, 1.00f, 1.0f, 2.0f, 0.85f },
-		{   3.f, 2.00f, 1.15f, 0.95f, 0.85f, 1.00f, 4.00f, 0.60f, 0.00f, 0.50f, 1.02f, 1.02f, 1.03f, 0.99f, 0.95f, 0.010f, 0.155f, 1.00f, 1.00f, 1.00f, 1.0f, 2.0f, 1.00f },
-		{   6.f, 1.60f, 0.92f, 0.98f, 1.12f, 1.00f, 4.20f, 0.85f, 0.00f, 0.50f, 0.98f, 1.03f, 1.02f, 1.00f, 0.98f, 0.040f, 0.2f, 1.00f, 1.00f, 1.00f, 1.0f, 2.8f, 1.00f },
-		{  12.f, 1.20f, 1.00f, 1.00f, 1.00f, 1.20f, 4.40f, 0.70f, 0.00f, 0.55f, 1.04f, 1.05f, 1.01f, 1.00f, 0.99f, 0.006f, 0.05f, 1.00f, 1.00f, 1.00f, 1.0f, 2.8f, 1.00f },
-		{  20.f, 1.00f, 1.00f, 1.00f, 1.00f, 1.40f, 4.60f, 0.60f, 0.00f, 0.60f, 1.08f, 1.05f, 1.00f, 1.00f, 1.00f, 0.000f, 0.0f, 1.00f, 1.00f, 1.00f, 1.0f, 1.9f, 1.00f },
-		{  90.f, 1.00f, 1.00f, 1.00f, 1.00f, 1.40f, 4.60f, 0.60f, 0.00f, 0.60f, 1.08f, 1.09f, 1.00f, 1.00f, 1.00f, 0.000f, 0.0f, 0.95f, 0.99f, 1.05f, 0.8f, 1.6f, 1.00f } };
+		//  Elev  Sky   sky colour          EvMin EvMax Bias  Moon  Lamps  Sat   Contr gain                 Mist   Ozone air                  Mie   Depth ShadowSat Sun  colour of the mist
+		{ -90.f, 4.20f, 0.55f, 0.76f, 1.00f, 1.00f, 1.60f, 0.60f, 0.66f, 1.00f, 0.88f, 1.03f, 0.92f, 1.00f, 1.14f, 0.000f, 0.6f, 0.27f, 0.41f, 0.68f, 1.0f, 2.6f, 0.62f, 1.00f, 0.00f, 0.00f, 0.00f },
+		{ -12.f, 4.20f, 0.55f, 0.76f, 1.00f, 1.00f, 1.60f, 0.60f, 0.66f, 1.00f, 0.88f, 1.03f, 0.92f, 1.00f, 1.14f, 0.000f, 0.6f, 0.27f, 0.41f, 0.68f, 1.0f, 2.6f, 0.62f, 1.00f, 0.00f, 0.00f, 0.00f },
+		{ -9.f, 1.80f, 0.60f, 0.80f, 1.00f, 1.00f, 1.80f, 0.60f, 0.45f, 1.00f, 0.80f, 1.01f, 0.97f, 1.00f, 1.06f, 0.000f, 1.0f, 0.80f, 0.84f, 0.88f, 1.0f, 2.4f, 0.65f, 1.00f, 0.00f, 0.00f, 0.00f },
+		{ -6.f, 1.35f, 0.66f, 0.84f, 1.25f, 1.00f, 2.00f, 0.60f, 0.15f, 1.00f, 0.88f, 1.00f, 1.00f, 1.00f, 1.00f, 0.000f, 1.0f, 1.00f, 1.00f, 1.00f, 1.0f, 2.0f, 0.55f, 1.00f, 0.00f, 0.00f, 0.00f },
+		{ -2.f, 1.10f, 0.86f, 0.90f, 1.12f, 1.00f, 3.00f, 0.60f, 0.00f, 1.00f, 0.96f, 1.00f, 1.00f, 1.00f, 1.00f, 0.000f, 1.0f, 1.00f, 1.00f, 1.00f, 1.0f, 2.0f, 0.85f, 1.10f, 1.60f, 1.10f, 0.80f },
+		{ 3.f, 1.60f, 0.84f, 0.90f, 1.00f, 1.00f, 4.00f, 0.60f, 0.00f, 0.50f, 1.02f, 1.02f, 1.03f, 0.99f, 0.95f, 0.010f, 0.155f, 1.00f, 1.00f, 1.00f, 1.0f, 2.0f, 1.00f, 1.55f, 2.10f, 1.50f, 0.90f },
+		{ 6.f, 1.15f, 0.80f, 0.90f, 1.00f, 1.00f, 4.20f, 0.85f, 0.00f, 0.50f, 0.98f, 1.03f, 1.02f, 1.00f, 0.98f, 0.040f, 0.10f, 1.00f, 1.00f, 1.00f, 1.0f, 2.8f, 1.00f, 1.80f, 2.10f, 1.55f, 0.95f },
+		{ 12.f, 1.05f, 1.00f, 1.00f, 1.00f, 1.20f, 4.40f, 0.70f, 0.00f, 0.55f, 1.04f, 1.05f, 1.01f, 1.00f, 0.99f, 0.006f, 0.05f, 1.00f, 1.00f, 1.00f, 1.0f, 2.8f, 1.00f, 1.35f, 1.50f, 1.30f, 1.10f },
+		{ 20.f, 1.00f, 1.00f, 1.00f, 1.00f, 1.40f, 4.60f, 0.60f, 0.00f, 0.60f, 1.08f, 1.05f, 1.00f, 1.00f, 1.00f, 0.000f, 0.0f, 1.00f, 1.00f, 1.00f, 1.0f, 1.50f, 1.00f, 1.00f, 1.00f, 1.00f, 1.00f },
+		{ 90.f, 1.00f, 1.00f, 1.00f, 1.00f, 1.40f, 4.60f, 0.60f, 0.00f, 0.60f, 1.08f, 1.09f, 1.00f, 1.00f, 1.00f, 0.000f, 0.0f, 0.95f, 0.99f, 1.05f, 0.8f, 1.20f, 1.00f, 1.00f, 1.00f, 1.00f, 1.00f } };
 
 	/** -lighttable=<file> (same columns, '#' = comment) replaces the table, to try values without compiling. */
 	const TArray<TArray<float>>& LightRows()
@@ -179,7 +180,19 @@ void AFlightDayNight::BeginPlay()
 		{
 			NightLights.Add(A);
 			const ULightComponent* Lc = A->FindComponentByClass<ULightComponent>();
-			NightLightBase.Add(Lc ? Lc->Intensity : 0.f);
+			float Base = Lc ? Lc->Intensity : 0.f;
+			if (UPointLightComponent* Pl = A->FindComponentByClass<UPointLightComponent>(); Pl && Pl->bUseInverseSquaredFalloff)
+			{
+				// With the square of the distance a lamp made one blown out spot and lit nothing around it. This falloff is wide and reaches grass, walls
+				// and trees inside the same radius; as bright as before at a quarter of the radius. Lux = candela / m2.
+				const float Candela = Pl->IntensityUnits == ELightUnits::Candelas ? Base : Pl->IntensityUnits == ELightUnits::Lumens ? Base / (4.f * UE_PI) : Base * 16.f / 10000.f;
+				Base = 1.3f * Candela / FMath::Square(FMath::Max(Pl->AttenuationRadius * 0.0025f, 1.f));
+				Pl->bUseInverseSquaredFalloff = false;
+				Pl->SetIntensityUnits(ELightUnits::Unitless);
+				Pl->SetLightFalloffExponent(3.f);
+				Pl->MarkRenderStateDirty();
+			}
+			NightLightBase.Add(Base);
 		}
 	}
 	SetUpSky();
@@ -201,6 +214,7 @@ void AFlightDayNight::SetUpSky()
 		if (UVolumetricCloudComponent* C = It->FindComponentByClass<UVolumetricCloudComponent>())
 		{
 			if (Volume) C->SetMaterial(Volume);
+			Clouds = C;
 			C->SetShadowTracingDistance(1.5f);        // km: the ten steps of the shadow stay within one cloud
 			C->SetViewSampleCountScale(6.3f);         // the preset limits it, r.VolumetricCloud.ViewRaySampleMaxCount
 		}
@@ -426,7 +440,7 @@ void AFlightDayNight::Apply()
 		// Close to the horizon only pure red light gets through the air (wall RGB 42,0,0 with the sky light off). It is
 		// the smaller part of the red cliffs of backlog 55, the red evening sky is the larger one (rot47 test). Tinting
 		// the sky light for that moment was tried and dropped: every version made the ground brighter again (rot50, rot51).
-		S->SetDiffuseScale(FMath::SmoothStep(-1.0f, 4.f, SunElev));
+		S->SetDiffuseScale(FMath::SmoothStep(-1.0f, 4.f, SunElev) * Light[SunGain]);
 		S->SetVisibility(SunElev > -18.f);
 	}
 	if (USkyLightComponent* Sl = Sky.Get())
@@ -483,6 +497,8 @@ void AFlightDayNight::Apply()
 		P.AutoExposureMinBrightness = Light[EvMin];
 		P.AutoExposureMaxBrightness = Light[EvMax];
 		P.AutoExposureBias = Light[Bias];
+		P.bOverride_BloomIntensity = true;
+		P.BloomIntensity = FMath::Lerp(1.1f, 0.4f, FMath::SmoothStep(3.f, 14.f, FMath::Abs(SunElev)));       // a low sun outshines the sky around it
 		P.bOverride_ColorSaturation = P.bOverride_ColorContrast = P.bOverride_ColorGain = true;
 		P.ColorSaturation = FVector4(1.f, 1.f, 1.f, Light[Saturation]);
 		P.ColorContrast = FVector4(1.f, 1.f, 1.f, Light[Contrast]);
@@ -503,10 +519,22 @@ void AFlightDayNight::Apply()
 		At->SetMieScatteringScale(MieBase * Light[Mie]);
 		At->SetAerialPespectiveViewDistanceScale(Light[AirDepth]);
 	}
+	if (UVolumetricCloudComponent* C = Clouds.Get())
+	{
+		// light of a low sun comes through a whole cloud sideways: with the short way bright holes were left on the shaded side
+		const float Low = 1.f - FMath::SmoothStep(8.f, 25.f, SunElev);
+		if (FMath::Abs(Low - CloudLow) > 0.05f)
+		{
+			CloudLow = Low;
+			C->SetShadowTracingDistance(FMath::Lerp(1.5f, 3.2f, Low));
+			C->SetShadowViewSampleCountScale(FMath::Lerp(1.f, 1.6f, Low));
+		}
+	}
 	if (UExponentialHeightFogComponent* F = Haze.Get())
 	{
 		const float M = SunAz < 180.f ? Light[Mist] : 0.f;       // only in the morning
 		F->SetFogDensity(M);
+		F->SetSkyAtmosphereAmbientContributionColorScale(FLinearColor(Light[FogR], Light[FogG], Light[FogB]));
 		F->SetVisibility(M > 0.0001f);
 	}
 	if (bRecaptureSky && Sky.IsValid())
