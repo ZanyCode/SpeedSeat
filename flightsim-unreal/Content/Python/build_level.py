@@ -2737,8 +2737,9 @@ def flame_material(path, version=1):
 float fl = 0.95 + 0.05 * sin(T * 61.0) * sin(T * 37.0);
 if (UV.x > 1.0)                                         // walls: brightest deep inside
 {
-    float w = saturate(1.0 - UV.y);
-    return float3(1.0, 0.36, 0.08) * (0.10 + 1.9 * w * w) * fl * P * P;
+    float w = saturate(1.0 - UV.y); float3 L = LWCToFloat(Q);
+    float leaf = abs(frac(atan2(L.z, L.y - 47.1 * sign(L.y)) * 2.3873) - 0.5) * 2.0;      // fifteen leaves, dark joints
+    return lerp(float3(1.0, 0.20, 0.03), float3(1.0, 0.42, 0.11), w) * (0.02 + 1.25 * w * w * w) * lerp(1.0, 0.45, smoothstep(0.80, 0.95, leaf)) * fl * P * P;
 }
 float3 O = LWCToFloat(C), E = LWCToFloat(Q);
 O.y -= 47.1 * sign(E.y); E.y -= 47.1 * sign(E.y);       // axis of this engine; x = 0 lies 9 cm before the edge of the nozzle
@@ -2754,12 +2755,12 @@ for (int i = 0; i < 18; ++i)
     float3 p = E + D * (i + 0.5) * ds;
     float t = saturate((x0 - p.x) / len), rad = length(p.yz), Rf = 28.0 * pow(1.0 - t, 0.6) + 3.0;
     float body = pow(saturate(1.0 - rad * rad / (Rf * Rf)), 2.0) * pow(1.0 - t, 1.4) * lerp(0.35, 1.0, smoothstep(0.03, 0.12, t));
-    float c = (-6.0 - p.x) / 70.0, n = floor(c);        // six cells behind the edge
-    float rh = 1.0 - abs(frac(c) - 0.5) * 2.25 - rad / (0.60 * Rf);
-    float dia = smoothstep(0.0, 0.30, rh) * step(0.0, c) * step(c, 6.0) * pow(0.70, n);
+    float k = max(-14.0 - p.x, 0.0) / 92.0, c = k + 0.07 * k * k, n = floor(c);        // six cells behind the edge, each a little shorter
+    float rh = 1.0 - abs(frac(c) - 0.5) * 2.0 - rad / (0.72 * Rf);
+    float dia = smoothstep(0.0, 0.55, rh) * step(0.001, c) * step(c, 6.0) * pow(0.64, n) * (n < 0.5 ? 0.6 : 1.0);
     float3 cb = lerp(float3(0.20, 0.36, 1.0), float3(1.0, 0.40, 0.11), smoothstep(0.08, 0.42, t));
-    float3 cd = lerp(float3(0.80, 0.72, 1.0), float3(1.0, 0.62, 0.30), smoothstep(0.02, 0.35, t));
-    sum += cb * body * 0.42 + cd * dia * 2.6;
+    float3 cd = lerp(float3(0.50, 0.55, 1.0), float3(1.0, 0.56, 0.24), smoothstep(0.02, 0.35, t));
+    sum += cb * body * 1.15 + cd * dia * 1.7;
 }
 sum *= ds / 30.0 * lerp(0.30, 1.0, smoothstep(0.05, 0.6, sqrt(qa)));      // along the axis one looks into the nozzle, not at a ball
 sum = sum / (1.0 + 0.22 * sum);
@@ -2957,7 +2958,7 @@ def import_eurofighter(mats):
         "M_EfNavWhite": emissive_material(f"{mats}/M_EfNavWhite", (1.0, 1.0, 0.95), 1.2, True),
         "M_EfMfdL": screen_material(f"{mats}/M_EfMfdL", pic("T_Ef_MfdL"), version=3), "M_EfMfdC": screen_material(f"{mats}/M_EfMfdC", pic("T_Ef_MfdC"), version=3),
         "M_EfMfdR": screen_material(f"{mats}/M_EfMfdR", pic("T_Ef_MfdR"), version=3),
-        "M_EfGlow": nozzle_glow_material(f"{mats}/M_EfGlow", version=4), "M_EfFlame": flame_material(f"{mats}/M_EfFlame", version=10), "M_EfHaze": ef_haze_material(f"{mats}/M_EfHaze"),
+        "M_EfGlow": nozzle_glow_material(f"{mats}/M_EfGlow", version=4), "M_EfFlame": flame_material(f"{mats}/M_EfFlame", version=11), "M_EfHaze": ef_haze_material(f"{mats}/M_EfHaze"),
         "M_EfMirror": ef_mirror_material(f"{mats}/M_EfMirror", pic("T_Ef_Mirror"), version=5),
     }
     sme = unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem)
