@@ -105,7 +105,13 @@ void UJeepRig::WriteShade(const FJeepModel& M)
 	const float Strength = (M.WaterDepth > 0.f ? 0.f : Down) * (bLow ? 1.f : FMath::Min(GroundKind[0], GroundKind[1]) == 1 ? 0.f : 0.9f);      // in grass it only blackened the gaps between the blades
 	const FVector2D Ahead = FVector2D(T.GetUnitAxis(EAxis::X)).GetSafeNormal();
 	const FVector Mid = (Foot[0] + Foot[1] + Foot[2] + Foot[3]) * 0.25, Along = (Foot[0] + Foot[1] - Foot[2] - Foot[3]) / (4.0 * X), Across = (Foot[1] + Foot[3] - Foot[0] - Foot[2]) / (4.0 * Y);
-	const FVector Up = FVector::CrossProduct(Along, Across).GetSafeNormal() * 1.2;
+	// on the course the ground one sees rises above the one the wheels roll on: the card lies over the highest shoulder, or light patches with hard edges show through
+	float Seen = 0.f;
+	if (FMath::Max(GroundKind[0], GroundKind[1]) == 2)
+	{
+		for (int32 I = -2; I <= 2; ++I) for (int32 K = -2; K <= 2; ++K) Seen = FMath::Max(Seen, AJeepCourse::SeenAbove(Mid + (Along * (I * 1.1) + Across * (K * 0.6)) * 100.0));
+	}
+	const FVector Up = FVector::CrossProduct(Along, Across).GetSafeNormal() * (1.2 + FMath::Min(Seen, 9.f));
 	TArray<FVector> Pos, Nrm;
 	TArray<FVector2D> Uv, Heading;
 	TArray<FLinearColor> Col;
