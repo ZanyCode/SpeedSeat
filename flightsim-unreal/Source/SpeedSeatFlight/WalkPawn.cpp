@@ -411,16 +411,16 @@ void ACessnaPawn::UpdateToyCheck(float Dt)
 	// off the village's beach: the first deep water that goes on for a while
 	auto OpenSea = [&]()
 	{
-		const FVector Plaza(-2228.0, -1298.0, -1500.0), Out(0.375, -0.927, 0.0);
+		const FVector Village(-2228.0, -1298.0, -1500.0), Out(0.375, -0.927, 0.0);
 		int32 Deep = 0;
 		for (float D = 60.f; D < 3000.f; D += 20.f)
 		{
-			const FGroundSample G = QueryWalkGround(Plaza + Out * D);
+			const FGroundSample G = QueryWalkGround(Village + Out * D);
 			Deep = G.bWater && G.GroundDown > G.WaterDown + 2.f ? Deep + 1 : 0;
-			if (Deep == 4) return Plaza + Out * (D - 40.f);
+			if (Deep == 4) return Village + Out * (D - 40.f);
 		}
 		UE_LOG(LogTemp, Warning, TEXT("ToyCheck sea: no deep water found"));
-		return Plaza;
+		return Village;
 	};
 	if (At(0.1f) && CheckStep > 0)
 	{
