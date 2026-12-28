@@ -270,6 +270,7 @@ for (_x0, _y0, _z0), (_x1, _y1, _z1) in zip(WF_BROOK[:-1], WF_BROOK[1:]):
     _m = _d < _dist
     _dist = np.where(_m, _d, _dist)
     _bed = np.where(_m, _z0 + _t * (_z1 - _z0), _bed)
+_wf_q, _wf_d = _bq, _dist
 _t = _bed + 0.12 * _dist ** 2                                                         # water 0.7 m above the bed: 4.8 m wide
 _w = ss(12, 7, _dist)
 h = np.where(_t < h, h * (1 - _w) + _t * _w, h).astype(np.float32)
@@ -414,6 +415,18 @@ h, FLOW = island_relief(h, SPACING, RELIEF_KEEP, (h <= 2.0) | (vd < 205))
 h = np.where(is_land & (_h0 > 5), h, _h0).astype(np.float32)
 print("relief: cut", np.round(np.percentile((_h0 - h)[_h0 > 5], [1, 10, 50, 90, 99]), 1), "m, changed cells below 5 m:", int(((h != _h0) & (_h0 <= 5)).sum()))
 del _h0
+# (from here on nothing changes the drainage of the plain)
+# the slopes of the basin and of the gorge are benches of rock like the cliff: faces of 3 to 6 m, between them narrow steps with soil
+# (Content/Python/rocks.py sets the scanned rock into the faces)
+_gy, _gx = np.gradient(ndimage.gaussian_filter(np.where(_near, h, 0), 1.5), SPACING)
+_bm = _near * ss(0.36, 0.60, np.hypot(_gx, _gy)) * ss(1.25, 1.0, np.hypot(_gx, _gy)) * ss(0.5, 3.0, WN) * ss(112, 88, WN) * ss(82, 64, np.abs(WA)) * ss(1.10, 1.40, _wf_q) * ss(3.6, 6.0, _wf_d)
+_bend = 3.4 * noise(190, 2, seed=613) + 0.05 * WA
+_t = (h + _bend) / 6.0
+_f = _t - np.floor(_t)
+h = (h + _bm * np.clip(0.80 + 0.8 * noise(240, 2, seed=615), 0.25, 1.0) * 6.0 * (ss(0.52, 0.94, _f) - _f)).astype(np.float32)
+del _gx, _gy, _bm, _bend, _f
+# the even set of furrows around the cone almost goes again: they only led the water, the ravines come from cone_erosion below
+h = (h + VCONE * VGULLY * 5.5 * _gs * (0.75 + 0.5 * noise(60, 2, seed=504)) * (1 - RELIEF_KEEP)).astype(np.float32)
 # the crater rim: broken crags and notches instead of a smooth bead (ridged noise, sharp upwards)
 _rg = 1 - np.abs(noise(110, 2, seed=660)) * 2.6 - np.abs(noise(260, 2, seed=661)) * 1.2
 _crag = np.exp(-((vd - 238 - 14 * noise(60, 2, seed=662)) / 30.0) ** 2) * ss(214, 226, vd) * is_land
@@ -424,7 +437,7 @@ h = (h + ss(240, 290, vd) * ss(760, 420, vd) * is_land * 9.0 * _bt * (1 - RELIEF
 # the rim stands well above the lake, at an uneven height, with one breach to the west-south-west; the inside is a steep wall
 _ang = np.arctan2(Y - VOLC[1], X - VOLC[0])
 _da = np.abs((_ang + 1.35 + math.pi + 0.16 * noise(60, 2, seed=667)) % (2 * math.pi) - math.pi)
-_rim = np.clip(0.62 + 1.0 * noise(44, 2, seed=665), 0.12, 1.25) * ss(0.10, 0.42, _da) + 0.06
+_rim = np.clip(0.62 + 1.35 * noise(44, 2, seed=665) + 0.25 * noise(130, 2, seed=668), 0.08, 1.35) * ss(0.10, 0.42, _da) + 0.06
 h = (h + 58.0 * _rim * ss(212, 236, vd + 9 * noise(130, 2, seed=666)) * ss(470, 262, vd) * is_land).astype(np.float32)
 _b = ss(0.36, 0.14, _da) * ss(206, 217, vd) * ss(340, 268, vd) * is_land
 h = (h * (1 - _b) + np.minimum(h, 536.0) * _b).astype(np.float32)
@@ -450,15 +463,15 @@ _s = np.floor(_t)
 _s = _s + ss(0.80, 0.98, _t - _s) - _t
 h = (h + _lv * (4.0 * _s * _lw - 1.6 * ss(0.05, 0.0, np.abs(noise(190, 2, seed=671))))).astype(np.float32)
 # water on the open cone (Tools/cone_erosion.py): gullies that branch, sharp ribs, hard flows as steps, scree under them
-_gk = is_land * (1 - RELIEF_KEEP) * ss(200, 260, h) * ss(236, 262, vd) * ss(900, 640, vd)
+_gk = is_land * (1 - RELIEF_KEEP) * ss(200, 260, h) * ss(236, 262, vd) * ss(1180, 860, vd)
 _ci, _cj = int(round((VOLC[0] + HALF) / SPACING)), int(round((VOLC[1] + HALF) / SPACING))     # first axis = X
-_cr = int(960 / SPACING)
+_cr = int(1230 / SPACING)
 _cut = (slice(_ci - _cr, _ci + _cr), slice(_cj - _cr, _cj + _cr))
 _hn, _ar, _sc = cone_erosion.erode(h[_cut], _gk[_cut].astype(np.float32), SPACING, lambda w, s: noise(EXTENT / w, 2, seed=700 + s)[_cut] * 1.6)
 GULLY, SCREE, CATCH = (np.zeros((N, N), np.float32) for _ in range(3))
 GULLY[_cut] = np.clip((ndimage.gaussian_filter(_hn, 9) - _hn) / 6.0, 0, 1) * _gk[_cut]
 SCREE[_cut] = np.clip(_sc / 40.0, 0, 1) * _gk[_cut]
-CATCH[_cut] = np.clip((_ar - 5.5) / 2.5, 0, 1) * _gk[_cut]
+CATCH[_cut] = np.clip((_ar - 6.5) / 2.5, 0, 1) * _gk[_cut]
 print("cone: cut", np.round(np.percentile((h[_cut] - _hn)[_gk[_cut] > 0.5], [1, 10, 50, 90, 99]), 1), "m")
 h[_cut] = _hn
 del _hn, _ar, _sc, _gk
@@ -641,7 +654,7 @@ _tp = np.clip(ndimage.gaussian_filter(_tp, 1.2), -1, 1).astype(np.float32)
 _o1, _o2 = 0.30 * _o1 + 0.62 * _tp, 0.45 * _o2 + 0.30 * _tp * (0.6 + _o3)
 del _tp, _dh
 col = mix(col, C(0.285, 0.225, 0.110), ss(0.0, 0.40, _o1 + 0.5 * _o2) * 0.75 * _open)
-col = mix(col, C(0.105, 0.120, 0.045), ss(0.05, 0.45, -0.8 * _o1 + 0.7 * _o2) * 0.80 * _open)
+col = mix(col, C(0.128, 0.120, 0.052), ss(0.05, 0.45, -0.8 * _o1 + 0.7 * _o2) * 0.80 * _open)
 col = mix(col, C(0.210, 0.115, 0.068), ss(0.30, 0.55, 0.9 * _o2 + 0.5 * _o3 - 0.2 * _o1) * 0.65 * _open)
 col *= (1 + 0.30 * np.clip(_o3, -1, 1) * _open)[..., None]
 # canopy tint: wherever the scatter plants trees, the ground carries a dark crown green too, so the forest still
@@ -663,8 +676,18 @@ _dn = np.clip(noise(26, 3, seed=723) * 1.3 + 0.35 * noise(170, 2, seed=724), -1,
 _basalt = mix(_basalt, C(0.115, 0.062, 0.040), VCONE * ss(0.12, 0.55, _dn) * 0.70)
 _basalt = mix(_basalt, C(0.118, 0.092, 0.068), VCONE * ss(0.05, 0.50, noise(48, 4, seed=725)) * 0.55)
 _basalt = mix(_basalt, C(0.030, 0.028, 0.029), VCONE * ss(0.10, 0.30, noise(38, 3, seed=726)) * 0.8)
+# three kinds of ground in zones: red scoria below the rim, pale ash, and black flows that ran down in tongues of uneven length
+_ua = np.arctan2(Y - VOLC[1], X - VOLC[0])
+_ring = [(np.clip(VOLC[k] + 620 * f(_ua) + HALF, 0, 2 * HALF) / SPACING) for k, f in ((0, np.cos), (1, np.sin))]
+_tg = ndimage.map_coordinates(noise(24, 3, seed=731), _ring, order=1) + 0.30 * noise(60, 3, seed=732)      # the same along each line of fall
+_vz = VCONE + ss(236, 262, vd) * ss(1180, 860, vd) * (1 - VCONE)
+_basalt = mix(_basalt, C(0.098, 0.046, 0.030), _vz * ss(430, 300, vd + 130 * noise(40, 3, seed=733)) * 0.75)
+_basalt = mix(_basalt, C(0.150, 0.128, 0.104), _vz * ss(0.02, -0.22, _tg) * ss(300, 380, vd) * 0.75)
+_basalt = mix(_basalt, C(0.026, 0.025, 0.027), _vz * ss(0.06, 0.14, _tg) * ss(980, 700, vd + 700 * noise(24, 2, seed=734)) * 0.90)
+del _ua, _ring
 _basalt = mix(_basalt, C(0.128, 0.104, 0.082), SCREE * (1 - 0.7 * CATCH) * 0.75)             # loose ash and rubble that came to rest
-_basalt = mix(_basalt, C(0.024, 0.022, 0.023), np.maximum(ss(0.30, 0.80, GULLY) * 0.75, CATCH * 0.70))      # damp, shaded floors of the gullies
+_basalt = mix(_basalt, C(0.024, 0.022, 0.023), np.maximum(ss(0.30, 0.80, GULLY) * 0.60, CATCH * 0.45))      # damp, shaded floors of the gullies
+_basalt = mix(_basalt, C(0.150, 0.126, 0.100), ss(0.35, 0.8, CATCH) * ss(520, 680, vd) * 0.8)      # further down the streams leave gravel and blocks
 col = mix(col, _basalt, np.clip(lava * 1.3, 0, 1) * ss(1100, 800, vd + 300 * noise(40, 3, seed=671)))
 # lighter and darker ash layers on the upper cone and inside the crater
 _ash = np.sin(h / 2.6 + 3.0 * noise(45, 2, seed=510)) * (0.6 + 0.8 * np.clip(noise(30, 2, seed=511), -0.5, 0.7))

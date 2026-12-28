@@ -212,28 +212,29 @@ def export(name, path, verts, quads, tris, slot, angle=None, least=60):
 def arch():
     lo, hi, cell = (-62, -126, -24), (62, 96, 64), 0.66
     x, y, z = grid(lo, hi, cell)
-    d = np.full(x.shape, 9e9, np.float32)
-    # the span: a leaning, uneven band of rock with a flat top, thick feet
-    for t in np.linspace(-0.12, 1.12, 56):
-        a = np.pi * t
-        cy, cz = -36.5 * np.cos(a), 50 * np.sin(a) - 6 + 2.5 * np.cos(a)
-        s = max(np.sin(a), 0)
-        th = 9.2 + 9.5 * (1 - s) ** 1.6
-        d = np.minimum(d, np.sqrt((x / 1.25 - 1.5 * np.cos(a)) ** 2 + (y - cy) ** 2 + (z - cz) ** 2) - th)
-    deck = np.maximum(np.maximum(np.abs(x) - 11.5, np.abs(y) - 26), np.maximum(z - 51.5, 41 - z))     # the flat roof
-    d = smin(d, deck, 5.0)
-    d = smin(d, body(x, y, z, (-2, -70), (31, 29), 39, seed=1), 7.0)
-    d = smin(d, body(x, y, z, (13, -44), (13, 13), 27, seed=4), 5.0)
+    # one mass of rock, highest above the opening, falling in steps to the headland in the south and to the sea in the north; the
+    # opening is cut out of it, so all layers run through (put together from single bodies the span looked like a loaf on two pillars)
+    jag, _ = blocks(x, y, z * 0, (13, 11, 9), 71)
+    top = np.interp(y, [-104, -96, -78, -64, -50, -44, -30, 6, 18, 27, 34, 41, 48, 54], [14, 27, 36, 41, 44, 50, 55, 56.5, 54, 48, 37, 24, 12, 4]).astype(np.float32) + 1.6 * jag
+    half = np.interp(y, [-108, -96, -72, -52, -38, -20, 20, 34, 46, 56], [9, 24, 30, 25, 18, 15.0, 14.5, 15.5, 14, 6]).astype(np.float32) * (1.10 - 0.22 * np.clip(z / 50, 0, 1))
+    mid = np.interp(y, [-100, -60, -30, 0, 55], [-3, 2, 2, 0, -2]).astype(np.float32) + 2.5 * vnoise(x * 0, y, z, 30, 72)
+    d = np.maximum(np.maximum(np.abs(x - mid) - half, z - top), np.abs(y + 26) - 82)
+    rag = 1 + 0.07 * vnoise(x, y, z, (14, 14, 9), 73) + 0.05 * blocks(x, y, z, (7, 7, 5), 74)[0]
+    cut = ((np.abs(y + 1.5 * np.sin(z / 9)) / (23.5 * rag)) ** 2.7 + (np.maximum(z, 0) / (35.5 * rag)) ** 2.7) ** (1 / 2.7)
+    d = np.maximum(d, (1 - cut) * 23)
+    d = smin(d, body(x, y, z, (22, -52), (12, 14), 24, seed=4), 3.0)
     d = np.minimum(d, body(x, y, z, (-29, 62), (8.0, 7.0), 31, taper=0.45, seed=2))
     d = np.minimum(d, body(x, y, z, (16, 60), (8.5, 9.5), 12, taper=0.45, seed=7))
     d = np.minimum(d, body(x, y, z, (29, -98), (7.0, 6.0), 14, taper=0.35, seed=9))
-    d = weather(d, x, y, z, 11)
+    w = weather(d, x, y, z, 11)
+    d = d + (w - d) * (1 - 0.55 * np.clip((27 - np.abs(y)) / 7, 0, 1) * np.clip((z - 22) / 8, 0, 1))      # the span is the soundest rock, or it would have fallen
     # the way through stays free: 41 m wide and 34 m high at least
     gate = np.maximum((np.abs(y) / 20.5) ** 2.4 + (np.maximum(z, 0) / 34.0) ** 2.4 - 1, -1) * 12
     d = np.where(gate < 0, np.maximum(d, -gate), d)
-    for f in (np.maximum, np.minimum):      # no spikes thinner than two cells
-        for ax in range(3):
-            d = f(f(np.roll(d, 1, ax), np.roll(d, -1, ax)), d)
+    for f in (np.maximum, np.minimum):      # nothing thinner than about 4 m: slabs and tips that seem to hover
+        for _ in range(2):
+            for ax in range(3):
+                d = f(f(np.roll(d, 1, ax), np.roll(d, -1, ax)), d)
     for ax in range(3):
         d = (np.roll(d, 1, ax) + 10 * d + np.roll(d, -1, ax)) / 12
     d = np.maximum(d, -(z - lo[2] - 1.0))
@@ -287,3 +288,4 @@ if __name__ == "__main__":
     arch()
     if "preview" in sys.argv:
         preview("arch.png", (105, 45, 25), (0, -8, 18))
+        preview("arch2.png", (-110, 20, 22), (0, -12, 20))

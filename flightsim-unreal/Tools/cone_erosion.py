@@ -36,7 +36,7 @@ def _step(h, k, free, cell, jit, m, order):
         c = order[x]
         r = rec[c]
         if r != c:
-            f = kf[c] * ff[c] * max(area[c] - 90.0, 0.0) ** m / dist[c]
+            f = kf[c] * ff[c] * max(area[c] - 260.0, 0.0) ** m / dist[c]
             hf[c] = (hf[c] + f * hf[r]) / (1 + f)
     return area.reshape(n0, n1)
 
@@ -60,13 +60,13 @@ def _slip(h, free, cell, tan):
     return out
 
 
-def erode(h, free, cell, noise, steps=60, strength=0.034, m=0.55, seed=3):
+def erode(h, free, cell, noise, steps=70, strength=0.0165, m=0.64, seed=3):
     """h, free (0..1 = how much may change), noise(wavelength in m, seed) -> -1..1 on the grid of h.
     Returns heights, log of the catchment area and the loose rock that came to rest (m)."""
     rng = np.random.default_rng(seed)
     h0 = h.astype(np.float32)
-    h = h0 + free * (3.0 * noise(70, 1) + 1.6 * noise(24, 2) + 0.7 * rng.standard_normal(h.shape).astype(np.float32))
-    bend = 34.0 * noise(330, 5) + 7.0 * noise(70, 6)
+    h = h0 + free * (9.0 * noise(190, 4) + 4.0 * noise(70, 1) + 1.6 * noise(24, 2) + 0.7 * rng.standard_normal(h.shape).astype(np.float32))
+    bend = 40.0 * noise(420, 5) + 9.0 * noise(80, 6)
     patch = np.clip(noise(210, 8) * 2.2 + 0.35, 0, 1)
     scree = np.zeros_like(h)
     for s in range(steps):
