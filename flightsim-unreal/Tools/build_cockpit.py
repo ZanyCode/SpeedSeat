@@ -904,11 +904,11 @@ seat(-0.02, -YOKE_Y)
 # baggage net in front of the rear bulkhead
 for k in range(-7, 8):
     for sg in (1, -1):
-        pts = [(y, 0.02 + sg * (y - k * 0.10) + (0.36 if sg < 0 else 0.0)) for y in (-0.36, -0.18, 0.0, 0.18, 0.36)]
-        pts = [(-2.085, y, z) for y, z in pts if -0.12 < z < 0.66]
+        pts = [(y, 0.02 + sg * (y - k * 0.10) + (0.36 if sg < 0 else 0.0)) for y in [-0.36 + 0.06 * j for j in range(13)]]
+        pts = [(-2.085, y, z) for y, z in pts if -0.12 < z < 0.61 and abs(y) < S.half_width(-2.085, z, INSET + 0.02)]
         if len(pts) > 1:
             c.tube(pts, 0.0045, FAB, (0.30, 0.27, 0.22), n=4, caps=False)
-c.tube([(-2.085, -0.40, 0.665), (-2.085, 0.0, 0.655), (-2.085, 0.40, 0.665)], 0.012, FAB, (0.10, 0.095, 0.085), n=6)
+c.tube([(-2.085, -0.27, 0.612), (-2.085, 0.0, 0.606), (-2.085, 0.27, 0.612)], 0.012, FAB, (0.10, 0.095, 0.085), n=6)
 # rear bench with head restraints and a dark bolster along its top
 for y in (0.23, -0.23):
     c.rbox((-1.325, y, 0.575), (0.080, 0.25, 0.135), 0.036, LEA, SEAT2, Matrix.Rotation(math.radians(-14), 4, "Y"), puff=0.008)
