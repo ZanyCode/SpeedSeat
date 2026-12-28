@@ -196,16 +196,27 @@ class Builder:
 
     def export(self, name, sub=""):
         me = bpy.data.meshes.new(name)
-        me.from_pydata(self.v, [], self.f)
-        me.uv_layers.new(name="UVMap").data.foreach_set("uv", np.asarray(self.uv, np.float32).ravel())
+        # triangles only, and none without area: one twig outline with two corners in the same spot, and the engine refused the whole model
+        # ("polygon edges with no associated triangles") and kept an empty LOD 0 (kapok, rain tree C, bush B, thicket B)
+        V, tri, own = np.asarray(self.v, np.float64), [], []
+        for i, f in enumerate(self.f):
+            for k in range(1, len(f) - 1):
+                t = (f[0], f[k], f[k + 1])
+                e = [np.linalg.norm(V[t[q]] - V[t[(q + 1) % 3]]) for q in range(3)]
+                if min(e) > 1e-4 and np.linalg.norm(np.cross(V[t[1]] - V[t[0]], V[t[2]] - V[t[0]])) > 1e-7:
+                    tri.append(t)
+                    own.append(i)
+        loops = np.asarray(tri).ravel()
+        me.from_pydata(self.v, [], tri)
+        me.uv_layers.new(name="UVMap").data.foreach_set("uv", np.asarray(self.uv, np.float32)[loops].ravel())
         ca = me.color_attributes.new("Col", "FLOAT_COLOR", "CORNER")
-        ca.data.foreach_set("color", np.asarray([(*c, 1.0) for c in self.c], np.float32).ravel())
+        ca.data.foreach_set("color", np.asarray([(*c, 1.0) for c in self.c], np.float32)[loops].ravel())
         for s in self.slots:
             me.materials.append(bpy.data.materials.get(s) or bpy.data.materials.new(s))
-        me.polygons.foreach_set("material_index", self.m)
-        me.polygons.foreach_set("use_smooth", [True] * len(self.f))
+        me.polygons.foreach_set("material_index", [self.m[i] for i in own])
+        me.polygons.foreach_set("use_smooth", [True] * len(tri))
         me.update()
-        me.normals_split_custom_set(self.n)
+        me.normals_split_custom_set([self.n[i] for i in loops])
         ob = bpy.data.objects.new(name, me)
         bpy.context.collection.objects.link(ob)
         bpy.ops.object.select_all(action="DESELECT")
