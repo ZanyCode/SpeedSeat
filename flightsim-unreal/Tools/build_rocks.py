@@ -79,7 +79,7 @@ def weather(d, x, y, z, seed):
     bend = 3.0 * vnoise(x, y, z, (45, 45, 80), seed + 1) + 0.10 * x + 0.06 * y          # the layers dip and swing a little
     # beds of very uneven thickness (0.8 to 11 m) and hardness; each fades and comes back along the wall
     rg = np.random.default_rng(seed + 2)
-    edges = np.cumsum(np.clip(rg.lognormal(1.05, 0.75, 120), 0.8, 11.0)) - 160.0
+    edges = np.cumsum(np.clip(rg.lognormal(1.45, 0.70, 120), 1.2, 13.0)) - 260.0
     val = rg.random(120).astype(np.float32) ** 1.5
     k = np.clip(np.searchsorted(edges, z + bend) - 1, 1, 118)
     f = np.clip((z + bend - edges[k]) / 0.55, 0, 1)
@@ -88,15 +88,56 @@ def weather(d, x, y, z, seed):
     big, crack = blocks(wx, wy, z, (9, 9, 34), seed + 5)              # tall joint blocks: vertical faces with corners
     small, crack2 = blocks(wx, wy, z + bend, (4.2, 4.2, 5.5), seed + 15)
     gone, _ = blocks(wx + 0.3 * z, wy, z + bend, (15, 15, 19), seed + 45)             # whole corners have broken out and left fresh faces
-    d = d + 3.4 * hard + 1.3 * big + 0.45 * small + 3.2 * np.clip((gone - 0.62) / 0.10, 0, 1) * np.clip((z - 2.0) / 4.0, 0, 1)
-    d = d + 1.6 * np.clip(1 - crack / 0.75, 0, 1) + 0.5 * np.clip(1 - crack2 / 0.5, 0, 1)
-    d = d + 2.0 * vnoise(x, y, z, 26, seed + 6) + 0.35 * vnoise(x, y, z, 9, seed + 7) + 0.25 * vnoise(x, y, z, 2.6, seed + 8)
+    # the joints shape the walls, not the beds: tall columns set back against each other, single blocks broken out, open cracks
+    d = d + 2.3 * hard + 2.5 * big + 1.15 * small + 4.2 * np.clip((gone - 0.45) / 0.06, 0, 1) * np.clip((z - 2.0) / 4.0, 0, 1)
+    d = d + 3.0 * np.clip(1 - crack / 0.95, 0, 1) * np.clip(1.1 + 1.4 * vnoise(x, y, z, (16, 16, 30), seed + 12), 0, 1) + 0.8 * np.clip(1 - crack2 / 0.6, 0, 1)
+    d = d + 1.6 * vnoise(x, y, z, 26, seed + 6) + 0.25 * vnoise(x, y, z, 9, seed + 7) + 0.20 * vnoise(x, y, z, 2.6, seed + 8)
     d = d + 0.8 * np.exp(-((z - 3.0) / 1.0) ** 2)                      # a low surf notch
     # broad broken feet: fallen blocks lean against the rock from 4 m above the water down to the sea floor
     b1, _ = blocks(x, y, z, (6.5, 6.5, 4.0), seed + 25)
     b2, _ = blocks(x, y, z, (2.8, 2.8, 2.0), seed + 35)
     foot = np.clip((3.6 - z) / 5.0, 0, 1)
     return d - foot * (2.4 + 2.2 * b1 + 0.9 * b2) - 0.62 * np.clip(-z, 0, 40)
+
+
+def rooted(d, z, sea=-5.0):
+    """rock that is not joined to the sea floor would hang in the air: it is taken away. Returns the field and how many cells went"""
+    ins = d < 0
+    on = ins & (z < sea)
+    n = -1
+    while n != (n := int(on.sum())):
+        for ax in range(3):
+            for way in (1, -1):                 # along whole rows at once: a cell is reached if a joined one lies before it without a gap
+                f = [slice(None)] * 3
+                f[ax] = slice(None, None, way)
+                a, m = np.moveaxis(on[tuple(f)], ax, 0), np.moveaxis(ins[tuple(f)], ax, 0)
+                run = np.zeros(a.shape[1:], bool)
+                for i in range(a.shape[0]):
+                    run = (run | a[i]) & m[i]
+                    a[i] |= run
+    lost = ins & ~on
+    return np.where(lost, 1.0, d), int(lost.sum())
+
+
+def loose(ob):
+    """lowest point of every separate piece of the finished mesh"""
+    me = ob.data
+    lab = np.arange(len(me.vertices))
+    e = np.zeros(len(me.edges) * 2, np.int64)
+    me.edges.foreach_get("vertices", e)
+    e = e.reshape(-1, 2)
+    while True:
+        m = np.minimum(lab[e[:, 0]], lab[e[:, 1]])
+        new = lab.copy()
+        np.minimum.at(new, e[:, 0], m)
+        np.minimum.at(new, e[:, 1], m)
+        new = new[new]
+        if (new == lab).all():
+            break
+        lab = new
+    co = np.zeros(len(me.vertices) * 3, np.float32)
+    me.vertices.foreach_get("co", co)
+    return [float(co[2::3][lab == k].min()) for k in np.unique(lab)]
 
 
 def smin(a, b, k):
@@ -223,11 +264,13 @@ def arch():
     cut = ((np.abs(y + 1.5 * np.sin(z / 9)) / (23.5 * rag)) ** 2.7 + (np.maximum(z, 0) / (35.5 * rag)) ** 2.7) ** (1 / 2.7)
     d = np.maximum(d, (1 - cut) * 23)
     d = smin(d, body(x, y, z, (22, -52), (12, 14), 24, seed=4), 3.0)
-    d = np.minimum(d, body(x, y, z, (-29, 62), (8.0, 7.0), 31, taper=0.45, seed=2))
+    d = np.minimum(d, body(x, y, z, (-29, 62), (12.5, 11.5), 30, taper=0.30, seed=2))
     d = np.minimum(d, body(x, y, z, (16, 60), (8.5, 9.5), 12, taper=0.45, seed=7))
     d = np.minimum(d, body(x, y, z, (29, -98), (7.0, 6.0), 14, taper=0.35, seed=9))
     w = weather(d, x, y, z, 11)
-    d = d + (w - d) * (1 - 0.55 * np.clip((27 - np.abs(y)) / 7, 0, 1) * np.clip((z - 22) / 8, 0, 1))      # the span is the soundest rock, or it would have fallen
+    core = np.hypot(x + 29, y - 62) - 6.2                        # the stack keeps a sound core from the sea floor to its top
+    w = np.where(z < 24, np.minimum(w, np.maximum(core, z - 24)), w)
+    d = d + (w - d) * (1 - 0.45 * np.clip((27 - np.abs(y)) / 7, 0, 1) * np.clip((z - 22) / 8, 0, 1))      # the span is the soundest rock, or it would have fallen
     # the way through stays free: 41 m wide and 34 m high at least
     gate = np.maximum((np.abs(y) / 20.5) ** 2.4 + (np.maximum(z, 0) / 34.0) ** 2.4 - 1, -1) * 12
     d = np.where(gate < 0, np.maximum(d, -gate), d)
@@ -238,6 +281,18 @@ def arch():
     for ax in range(3):
         d = (np.roll(d, 1, ax) + 10 * d + np.roll(d, -1, ax)) / 12
     d = np.maximum(d, -(z - lo[2] - 1.0))
+    # a boulder on a neck of less than about 6 m looks as if it hovered: only what is near the sound core of the rock stays
+    six = lambda f, a: f.reduce([a] + [np.roll(a, k, ax) for ax in range(3) for k in (1, -1)])      # noqa: E731
+    core = d
+    for _ in range(4):
+        core = six(np.maximum, core)
+    core, _ = rooted(core, z)
+    keep = core < 0
+    for k in range(6):
+        keep = six(np.logical_or, keep)
+    d = np.where((d < 0) & ~keep, 0.3, d)
+    d, lost = rooted(d, z)
+    print("arch: cells without a way down to the sea floor, removed:", lost)
     # places on the flat tops for shrubs (Content/Python/rocks.py)
     ins = d < 0
     top = np.where(ins.any(2), ins.shape[2] - 1 - np.argmax(ins[:, :, ::-1], 2), 0) * cell + lo[2]
@@ -260,7 +315,12 @@ def arch():
         if abs(nn[i, 2]) < 0.4 and 1 < z0 < 34 and abs(y0) > 25 and nn[i, 1] * -np.sign(y0) < 0.6 and all((x0 - w[0]) ** 2 + (y0 - w[1]) ** 2 + (z0 - w[2]) ** 2 > 50 for w in walls):
             walls.append([float(k) for k in (*c[i], *nn[i])])
     json.dump({"spots": spots, "walls": walls, "box": [[float(k) for k in v.min(0)], [float(k) for k in v.max(0)]]}, open(os.path.join(HERE, "out", "eggs", "arch_tops.json"), "w"))
-    return export("egg_sea_arch", os.path.join(HERE, "out", "eggs"), v, q, 50000, "M_ArchRock", 28, 1500)
+    ob = export("egg_sea_arch", os.path.join(HERE, "out", "eggs"), v, q, 64000, "M_ArchRock", 26, 400)
+    low = loose(ob)
+    print("arch: pieces", len(low), "lowest points", [round(k, 1) for k in low])
+    if max(low) > -1.0:
+        raise SystemExit("arch: a piece of rock hangs in the air")
+    return ob
 
 
 def preview(name, cam, look):

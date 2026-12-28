@@ -185,9 +185,9 @@ def lie(H, x, y, yaw, e=1.5):
     return -math.degrees(math.atan2(nx * c + ny * w, nz)), math.degrees(math.atan2(-nx * w + ny * c, nz))
 
 
-def block(H, put, r, x, y, size, look, sink=0.3, top=None, tilt=16, cull=None):
+def block(H, put, r, x, y, size, look, sink=0.3, top=None, tilt=16, cull=None, kinds=None):
     """one broken block with its longest side `size` (m), sunk by the share `sink` of its height, or with its top at the height `top`"""
-    kind = r.choice(("tundra", "tundra", "sharp") if size > 1.7 else ("sharp", "sharp", "granite", "tundra") if size > 0.8 else ("sharp", "granite"))
+    kind = r.choice(kinds or ("tundra", "tundra", "sharp") if size > 1.7 or kinds else ("sharp", "sharp", "granite", "tundra") if size > 0.8 else ("sharp", "granite"))
     long, high = BLOCKS[kind]
     k = size / long
     kz = k * r.uniform(0.85, 1.2)
@@ -206,6 +206,12 @@ def scree(H, put, r, x, y, size, look, cull=320):
     """a patch of rubble (about size x 0.66 size) that lies on the slope"""
     if min(H.normal(x, y, 0.8)[2], H.normal(x, y, size * 0.4)[2]) < 0.6:          # rubble does not hold on a wall
         return
+    # nor may the patch reach out over a step: it is stiff, and one looks into the hollow below it
+    gx, gy, gz = H.normal(x, y, size * 0.4)
+    for t in range(8):
+        a, b = 0.48 * size * math.cos(t * math.pi / 4), 0.48 * size * math.sin(t * math.pi / 4)
+        if H(x + a, y + b) < H(x, y) - (gx * a + gy * b) / gz - 0.09 * size:
+            return
     k, yaw = size / BLOCKS["scree"][0], r.uniform(0, 360)
     pitch, roll = lie(H, x, y, yaw, size * 0.4)
     low = min(0, min(H(x + a * size * 0.35, y + b * size * 0.35) for a, b in ((1, 0), (-1, 0), (0, 1), (0, -1))) - H(x, y)) * 0.15
@@ -299,16 +305,17 @@ def waterfall(meta, H, T, put, plant):
             z += max(up, 2.0)
         a += r.uniform(6.0, 8.5)
     # ledges along the upper edge, so that grass and rock do not meet in one line
-    for k in range(70):
-        a = r.uniform(-66, 66)
+    for k in range(230):
+        a = r.uniform(-70, 70)
         if abs(a) < 7:
             continue
         n = wall(a, H(*W(-9, a)) - 1.5)
         if n is None:
             continue
-        x, y = W(n - r.uniform(1.5, 4.0), a)
-        plant(x + r.uniform(-2, 2), y + r.uniform(-2, 2), H(x, y), r.choice(("SM_LadyFern_D", "SM_Fern", "SM_Taro_C", "SM_Xanadu_A")), r.uniform(0.8, 1.6))
-        put(r.choice(("ledge", "ledge", "boulder_a", "boulder_b")), "cliff", x, y, min(H(x, y), H(*W(n + 0.5, a)) + 1.5) - 1.1, down + FRONT + r.uniform(-30, 30), r.uniform(0.7, 1.4), roll=r.uniform(-8, 8), pitch=r.uniform(-8, 8))
+        x, y = W(n - r.uniform(0.6, 5.0), a)
+        if k % 3 == 0:
+            plant(x + r.uniform(-2, 2), y + r.uniform(-2, 2), H(x, y), r.choice(("SM_LadyFern_D", "SM_Fern", "SM_Taro_C", "SM_Xanadu_A")), r.uniform(0.8, 1.6))
+        put(r.choice(("ledge", "tundra", "boulder_a", "boulder_b")), "cliff", x, y, min(H(x, y), H(*W(n + 0.5, a)) + 1.5) - 1.0, down + FRONT + r.uniform(-30, 30), r.uniform(0.8, 1.6), roll=r.uniform(-8, 8), pitch=r.uniform(-8, 8))
 
     H = T                                                       # from here on everything stands on the rock meshes
 
@@ -350,6 +357,16 @@ def waterfall(meta, H, T, put, plant):
             put("dolerite_a", "cliff", x, y, z - 0.8 * s, down + FRONT + r.uniform(-16, 16), (s * r.choice((-1, 1)) * r.uniform(0.75, 1.05), s, s * r.uniform(0.8, 1.2)), pitch=r.uniform(-8, 8), roll=r.uniform(-9, 9))
     # the faces of the benches (Tools/make_island.py) are bedrock of the cliff: scanned faces that look down the slope, blocks that
     # broke off on the step below, half in the soil. So the cliff goes on to both sides down to the water
+    def bedrock(x, y, size, look):
+        """a closed block with the layers of the cliff, long side along the slope, more than half of it in the ground"""
+        nx_, ny_, _ = H.normal(x, y, 2.0)
+        m, yaw = size / BLOCKS["tundra"][0], math.degrees(math.atan2(ny_, nx_)) + 90 + r.uniform(-20, 20)
+        pitch, roll = lie(H, x, y, yaw, 0.4 * size)
+        kz = m * r.uniform(0.65, 1.0)
+        e = 0.30 * size
+        z = min(H(x + a * e, y + b * e) for a, b in ((0, 0), (1, 0), (-1, 0), (0, 1), (0, -1)))
+        put("tundra", look, x, y, z - 0.20 * BLOCKS["tundra"][1] * kz, yaw, (m * r.uniform(1.0, 1.35) * r.choice((-1, 1)), m * r.uniform(0.85, 1.15), kz), pitch=0.5 * pitch + r.uniform(-6, 6), roll=0.5 * roll + r.uniform(-6, 6))
+
     faces = []
     for k in range(16000):
         x, y = W(r.uniform(1.5, 106), r.uniform(-76, 76))
@@ -367,9 +384,16 @@ def waterfall(meta, H, T, put, plant):
         s = min(1.25, (hi - lo) / 4.2 * 0.98) * r.uniform(0.85, 1.0)
         if s < 0.42 or lo < pool - 1.5 or any((x - f[0]) ** 2 + (y - f[1]) ** 2 + 2.0 * (lo - f[2]) ** 2 < (0.36 * 6.9 * (s + f[3])) ** 2 for f in faces):
             continue
+        look = "wet" if lo < pool + 1.0 or db < 6.5 else "cliff"
+        # both ends must stand in the slope, or the open scan is seen from the side as a splinter: then a closed block does it
+        ends = min(H(x - cx * 1.1 - cy * e * 3.9 * s, y - cy * 1.1 + cx * e * 3.9 * s) for e in (-1, 1))
+        if ends < lo + 0.62 * 4.2 * s:
+            if all((x - f[0]) ** 2 + (y - f[1]) ** 2 > (2.0 + 1.2 * f[3]) ** 2 for f in faces):
+                faces.append((x, y, lo, s * 0.6))
+                bedrock(x, y, 3.0 * s + 0.8, look)
+            continue
         faces.append((x, y, lo, s))
         yaw = math.degrees(math.atan2(cy, cx))
-        look = "wet" if lo < pool + 1.0 or db < 6.5 else "cliff"
         # its open upper edge ends in the soil of the step above
         put("dolerite_a", look, x + cx * 0.2 * s, y + cy * 0.2 * s, min(lo, H(x + cx * 1.0, y + cy * 1.0)) - 0.25 * s, yaw + FRONT + r.uniform(-9, 9),
             (s * r.choice((-1, 1)) * r.uniform(1.05, 1.35), s * r.uniform(1.0, 1.5), s * r.uniform(0.95, 1.08)), pitch=r.uniform(-4, 4), roll=r.uniform(-5, 5))
@@ -409,6 +433,42 @@ def waterfall(meta, H, T, put, plant):
             stone(x + c_ * o - w_ * t, y + w_ * o + c_ * t, r.choice((0.25, 0.4, 0.6, 0.9)), "cliff", sink=0.3)
         if r.random() < 0.6:
             plant(x - c_ * size * 0.45, y - w_ * size * 0.45, H(x - c_ * size * 0.45, y - w_ * size * 0.45) - 0.06, r.choice(("SM_LadyFern_D", "SM_LadyFern_A", "SM_Fern", "SM_GC_TuftTall")), r.uniform(0.7, 1.4))
+    # what is still bare between them: broken bedrock wedged together over the whole bed of the gorge, soil only in the joints
+    fill, near = [(q[0], q[1], q[2]) for q in plates], {}
+    for q in fill + [(f[0], f[1], 4.6 * f[3]) for f in faces]:
+        near.setdefault((int(q[0] // 6), int(q[1] // 6)), []).append(q)
+    for k in range(26000):
+        x, y = W(r.uniform(8, 108), r.uniform(-58, 58))
+        db = min(math.hypot(x - q[0], y - q[1]) for q in wf["brook"][1:46])
+        if not 2.9 < db < 40 or H(x, y) < pool - 14 and db > 26:
+            continue
+        if r.random() < (db - 24) / 16 or math.sin(x * 0.33 + 1.3 * math.sin(y * 0.21)) * math.sin(y * 0.29 + 1.1) > 0.80:
+            continue                                              # thinning out into the forest, a few hollows with soil
+        size = 1.3 + 3.6 * r.random() ** 1.6 * (1 - k / 32000)
+        if db < 2.3 + 0.55 * size:
+            continue
+        i, j = int(x // 6), int(y // 6)
+        if any((x - q[0]) ** 2 + (y - q[1]) ** 2 < (0.28 * (size + q[2])) ** 2 for a in (-1, 0, 1) for b in (-1, 0, 1) for q in near.get((i + a, j + b), ())):
+            continue
+        near.setdefault((i, j), []).append((x, y, size))
+        bedrock(x, y, size, "wet" if db < 6.0 else "cliff")
+        if r.random() < 0.30:
+            scree(H, put, r, x + r.uniform(-1.5, 1.5), y + r.uniform(-1.5, 1.5), r.uniform(1.6, 3.2), "talus")
+        if r.random() < 0.16:
+            px, py = x + r.uniform(-1.2, 1.2) * size * 0.5, y + r.uniform(-1.2, 1.2) * size * 0.5
+            plant(px, py, H(px, py) - 0.06, r.choice(("SM_LadyFern_D", "SM_LadyFern_A", "SM_Fern", "SM_Taro_C")), r.uniform(0.6, 1.3))
+    # the upper edge on both sides of the lip: the soil that lay open between the last pieces of the cliff
+    rim = []
+    for k in range(2500):
+        n, q = r.uniform(-12, 1.5), r.choice((-1, 1)) * r.uniform(5.5, 46)
+        x, y = W(n, q)
+        size = r.uniform(1.6, 3.8)
+        if abs(q) < 4.2 + 0.55 * size or H(x, y) < lip - 2.5 or any((x - o[0]) ** 2 + (y - o[1]) ** 2 < (0.29 * (size + o[2])) ** 2 for o in rim):
+            continue
+        rim.append((x, y, size))
+        bedrock(x, y, size, "cliff")
+        if r.random() < 0.25:
+            plant(x + r.uniform(-1, 1), y + r.uniform(-1, 1), H(x, y) - 0.1, r.choice(("SM_LadyFern_D", "SM_Fern", "SM_Xanadu_A")), r.uniform(0.7, 1.4))
     # the slopes of the basin and both flanks of the gorge: a talus. Large blocks lie at the foot of the wall and in heaps, smaller
     # ones and rubble in the gaps between them, soil and plants behind them
     line = wf["brook"][1:38]
@@ -531,8 +591,8 @@ def crater(meta, H, put):
     """what fell from the crater wall: cones of blocks that reach into the lake, the largest ones at the bottom and in the water"""
     cx, cy = meta["pois"]["volcano_crater"]["pos"][:2]
     r = random.Random(8)
-    falls = [(r.uniform(0, 2 * math.pi), r.uniform(0.05, 0.13), r.uniform(1.6, 5.0)) for k in range(17)]      # direction, width, largest block
-    for k in range(5200):
+    falls = [(r.uniform(0, 2 * math.pi), r.uniform(0.04, 0.12), r.uniform(2.4, 7.5)) for k in range(17)]      # direction, width, largest block
+    for k in range(7600):
         d, wide, most = falls[k % 17] if k % 9 else (r.uniform(0, 2 * math.pi), 0.0, 1.2)
         u = r.random() ** 1.25                                     # 0 = out in the water, 1 = high on the fan
         t, q = d + r.gauss(0, wide) * (1.25 - 0.7 * u), 193 + 48 * u
@@ -593,7 +653,8 @@ def lava(meta, H, put, plant):
         laid.append((x, y, 4.4 * m))
         yaw = math.degrees(math.atan2(ny, nx)) + r.uniform(-50, 50)
         pitch, roll = lie(H, x, y, yaw, 1.5)                       # lying on the slope: level ones stuck out of it like scales
-        put("ledge", zone(x, y), x, y, H(x, y) - 1.15 * m, yaw, (m * r.uniform(1.0, 1.5), m * r.uniform(1.0, 1.6), m * r.uniform(0.9, 1.25)), pitch=0.85 * pitch + r.uniform(-9, 9), roll=0.85 * roll + r.uniform(-9, 9))
+        kind, m_ = ("clinker_a", 4.6 * m / 6.0) if r.random() < 0.6 else ("clinker_b", 4.6 * m / 4.8)      # closed crusts: the scanned ledges stood out of the slope as thin plates
+        put(kind, zone(x, y), x, y, H(x, y) - (0.62 if kind == "clinker_a" else 0.44) * m_, yaw, (m_ * r.uniform(1.0, 1.4), m_ * r.uniform(0.9, 1.3), m_ * r.uniform(0.9, 1.3)), pitch=0.85 * pitch + r.uniform(-9, 9), roll=0.85 * roll + r.uniform(-9, 9))
         for g in range(3):                                        # its rubble, falling down the slope
             o, t = r.uniform(0.9, 3.2), r.uniform(-1.9, 1.9)
             block(H, put, r, x + nx / math.hypot(nx, ny) * o - ny * t, y + ny / math.hypot(nx, ny) * o + nx * t, r.choice((0.2, 0.3, 0.45, 0.7, 1.1)), zone(x, y), sink=0.25, tilt=28)
@@ -616,7 +677,7 @@ def lava(meta, H, put, plant):
             put(kind, look, x, y, H(x, y) - (0.62 if kind == "clinker_a" else 0.46) * s, yaw, (s * r.uniform(0.9, 1.2), s * r.uniform(0.9, 1.2), s * r.uniform(0.8, 1.1)), pitch=pitch + r.uniform(-6, 6), roll=roll + r.uniform(-6, 6))
             laid.append((x, y, d))
             continue
-        kind = r.choice(("clinker_a", "clinker_a", "clinker_b", "ledge", "cluster"))
+        kind = r.choice(("clinker_a", "clinker_a", "clinker_b"))
         d = {"clinker_a": 6.0, "clinker_b": 4.8, "ledge": 4.4, "cluster": 4.0}[kind]
         s = r.uniform(0.55, 1.15)
         if not free(x, y, d * s):
@@ -639,7 +700,39 @@ def lava(meta, H, put, plant):
         if k % 5 < 2:
             scree(H, put, r, x, y, r.uniform(1.4, 4.4), zone(x, y), 260)
         else:
-            block(H, put, r, x, y, min(0.16 / max(r.random(), 0.02) ** 0.62, 1.9), zone(x, y), sink=0.22, tilt=28)
+            block(H, put, r, x, y, min(0.16 / max(r.random(), 0.02) ** 0.62, 1.9), zone(x, y), sink=0.22, tilt=28, kinds=("sharp",))
+    # the ground between them is itself broken crust: flat clinker plates that grow out of the ash, edge to edge around the look-out
+    crust = {}
+    for k in range(9000):
+        if k < 6500:
+            t, q = math.radians(30) + r.uniform(-1.25, 1.25), 2.0 + 60 * r.random() ** 0.8
+            x, y = fx + q * math.cos(t), fy + q * math.sin(t)
+        else:
+            x, y = r.uniform(910, 1050), r.uniform(845, 978)
+        d = r.uniform(1.6, 3.8)
+        i, j = int(x // 4), int(y // 4)
+        if math.hypot(x - fx, y - fy) < 1.6 + 0.5 * d or any((x - q[0]) ** 2 + (y - q[1]) ** 2 < (0.34 * (d + q[2])) ** 2 for a in (-1, 0, 1) for b in (-1, 0, 1) for q in crust.get((i + a, j + b), ())):
+            continue
+        if math.sin(x * 0.21 + 1.4 * math.sin(y * 0.17)) * math.sin(y * 0.24 + 0.7) > 0.72:
+            continue                                              # pockets of ash
+        crust.setdefault((i, j), []).append((x, y, d))
+        kind = "clinker_b" if r.random() < 0.7 else "clinker_a"
+        s, yaw = d / BLOCKS[kind][0], r.uniform(0, 360)
+        pitch, roll = lie(H, x, y, yaw, 0.4 * d)
+        put(kind, zone(x, y), x, y, H(x, y) - (0.55 if kind == "clinker_b" else 0.95) * s, yaw, (s * r.uniform(1.0, 1.3), s * r.uniform(1.0, 1.3), s * r.uniform(0.8, 1.2)), pitch=pitch + r.uniform(-5, 5), roll=roll + r.uniform(-5, 5), collide=d > 2.6, cull=600)
+    # the flank of the cone beside the look-out: outcrops in rows down the ribs, rubble below them, so that its outline is broken
+    for k in range(4000):
+        t, q = math.atan2(fy - cy, fx - cx) + r.uniform(-0.62, 0.62), r.uniform(268, 440)
+        x, y = cx + q * math.cos(t), cy + q * math.sin(t)
+        d = r.uniform(3.0, 9.0) if r.random() < 0.6 else r.uniform(1.8, 3.0)
+        rib = math.sin(t * 46 + 0.02 * q) + 0.6 * math.sin(q * 0.13 + 3 * math.sin(t * 9))
+        if rib < 0.55 or 915 < x < 1045 and 850 < y < 972 or H(x, y) < 380 or not free(x, y, d):
+            continue
+        laid.append((x, y, d))
+        kind = "clinker_a" if k % 3 else "clinker_b"
+        s, yaw = d / BLOCKS[kind][0], r.uniform(0, 360)
+        pitch, roll = lie(H, x, y, yaw, 0.4 * d)
+        put(kind, zone(x, y), x, y, H(x, y) - (0.62 if kind == "clinker_a" else 0.40) * s, yaw, (s * r.uniform(0.9, 1.3), s * r.uniform(0.9, 1.3), s * r.uniform(0.9, 1.5)), pitch=0.8 * pitch + r.uniform(-8, 8), roll=0.8 * roll + r.uniform(-8, 8), collide=d > 3)
     for k in range(60):
         x, y = r.uniform(925, 1035), r.uniform(858, 962)
         if math.hypot(x - fx, y - fy) > 7 and free(x, y, 1.0):
@@ -676,6 +769,17 @@ def letters(meta, H, plant):
             continue
         x, y = x0 + math.cos(a) * u - math.sin(a) * v, y0 + math.sin(a) * u + math.cos(a) * v
         plant(x, y, H(x, y) - 0.15, r.choice(("SM_Bush_A", "SM_Bush_B", "SM_Bush_C", "SM_TreeFern_A")), r.uniform(0.7, 1.7), 2200.0)
+    # the trees below the letters are kept out in a box of 104 x 290 m (places.py): growth comes in from its three free edges in bays and
+    # tongues, tall outside and low towards the letters, so that the box cannot be seen
+    for k in range(2600):
+        u, v = r.uniform(-107, -4), r.uniform(-196, 96)          # down the slope, along the letters
+        w_ = v + 50
+        e = min(u + 107, 146 - abs(w_))
+        reach = 26 + 22 * math.sin(0.045 * v + 0.05 * u + 1.0) + 12 * math.sin(0.13 * v - 0.09 * u)
+        if e < 0 or e > reach or abs(v) < 122 and u > -22:
+            continue
+        x, y = x0 + math.cos(a) * u - math.sin(a) * v, y0 + math.sin(a) * u + math.cos(a) * v
+        plant(x, y, H(x, y) - 0.2, r.choice(("SM_Bush_A", "SM_Bush_B", "SM_Bush_C", "SM_TreeFern_A", "SM_TreeFern_A")), r.uniform(0.7, 1.2) + 1.3 * max(0.0, 1 - e / 30), 4000.0)
 
 
 def headland(meta, H, put):
