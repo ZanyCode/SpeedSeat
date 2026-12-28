@@ -1500,6 +1500,14 @@ void ACessnaPawn::UpdateShots(float Dt)
 	if (ShotTimer == 0.f)
 	{
 		PlaceShot(S);
+		// -shotcmds=<file>: lines "<picture> <console command>", run before that picture (tries settings one by one in a single start)
+		static const TArray<FString> Cmds = []() { FString F; TArray<FString> L; if (FParse::Value(FCommandLine::Get(), TEXT("shotcmds="), F)) FFileHelper::LoadFileToStringArray(L, *F); return L; }();
+		for (const FString& L : Cmds)
+		{
+			FString Name, Line;
+			APlayerController* Pc = Cast<APlayerController>(GetController());
+			if (Pc && L.Split(TEXT(" "), &Name, &Line) && Name == S.Name.Left(Name.Len()) && (S.Name.Len() == Name.Len() || S.Name[Name.Len()] == TEXT('@'))) Pc->ConsoleCommand(Line);
+		}
 	}
 	ShotTimer += Dt;
 	// -shotsettle=<s>: time before each picture; the first one gets 4 s more

@@ -516,7 +516,7 @@ void AFlightDayNight::Apply()
 		S->SetDiffuseScale(FMath::SmoothStep(-1.0f, 4.f, SunElev) * Light[SunGain]);
 		S->SetVisibility(SunElev > -18.f);
 		// brilliant white tops at noon
-		const float White = FMath::Lerp(1.f, 1.22f, FMath::SmoothStep(18.f, 40.f, SunElev));
+		const float White = FMath::Lerp(1.f, 1.35f, FMath::SmoothStep(18.f, 40.f, SunElev));
 		if (FMath::Abs(S->CloudScatteredLuminanceScale.R - White) > 0.03f)
 		{
 			S->CloudScatteredLuminanceScale = FLinearColor(White, White, White);

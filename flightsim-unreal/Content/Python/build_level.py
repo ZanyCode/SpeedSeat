@@ -2083,7 +2083,7 @@ float KM = C.y, MIP = clamp(KM * 0.05, 0.0, 2.0);
 float W = min(SD * 0.0055, 240.0);
 float4 c = Cl.at(M, MSampler, V, VSampler, q, H, MIP, KM, W);
 // light of the sky: little at the flat base and deep inside
-float ao = lerp(0.20, 1.0, smoothstep(0.0, 1.0, H / max(c.y, 0.12))) * lerp(0.55, 1.0, c.z) * (1.0 - 0.45 * smoothstep(20.0, 300.0, c.w)) * lerp(1.0, 0.45, NIGHT);
+float ao = lerp(0.32, 1.0, smoothstep(0.0, 1.0, H / max(c.y, 0.12))) * lerp(0.55, 1.0, c.z) * (1.0 - 0.45 * smoothstep(20.0, 300.0, c.w)) * lerp(1.0, 0.45, NIGHT);
 // darker creases between the billows, otherwise a side in full sun is one white area
 // far clouds thin out right in front of a low sun: bars across it cut its disc into slivers
 float3 d = normalize(LWCToFloat(P) - LWCToFloat(CAM));
@@ -2098,13 +2098,28 @@ return float4(c.x * 0.080 * gap * {CLOUD_FAR}, ao, lerp(0.84, 1.0, c.z), 1.0 - s
     col = hlsl(m, "return B * lerp(1.0.xxx, float3(0.90, 0.97, 1.0), U * smoothstep(0.15, 0.45, SUN.z));",
                {"B": mask(m, dens, "b", -300, 200), "U": alpha_of(m, dens), "SUN": expr(m, unreal.MaterialExpressionSkyAtmosphereLightDirection, -300, 300)}, x=-100, y=200)
     out(m, col, unreal.MaterialProperty.MP_BASE_COLOR)
-    # after sunset the bright horizon still lights the lower edges on its side
-    glow = hlsl(m, """float dk = smoothstep(0.0, -0.045, SUN.z) * smoothstep(-0.18, -0.09, SUN.z);
-if (dk <= 0.0) return 0.0.xxx;
-float3 d = normalize(LWCToFloat(P) - LWCToFloat(CAM));
-float side = 0.5 + 0.5 * dot(d.xy, normalize(SUN.xy));       // orange towards the sun, pink to grey away from it, broken by the relief of the base
-return R * lerp(float3(0.54, 0.26, 0.32), float3(1.0, 0.42, 0.20), side * side) * dk * GLOW * (0.10 + 0.90 * U) * lerp(0.30, 1.0, saturate(B * 6.25 - 5.25)) * lerp(0.35, 1.0, side);""".replace("GLOW", "0.34"),
-                {"B": mask(m, dens, "b", -300, 200), "R": mask(m, dens, "r", -300, 0), "U": alpha_of(m, dens), "P": wp, "CAM": expr(m, unreal.MaterialExpressionCameraPositionWS, -300, 500),
+    # after sunset the bright horizon lights the lower billows and the side towards it, orange below, pink and blue-grey above; at night
+    # the moon draws silver edges. One look at the map a little further towards the light tells whether anything stands in front.
+    moon = expr(m, unreal.MaterialExpressionSkyAtmosphereLightDirection, -300, 600)
+    moon.set_editor_property("light_index", 1)
+    glow = hlsl(m, f"""float dk = smoothstep(0.0, -0.045, SUN.z) * smoothstep(-0.18, -0.09, SUN.z);
+float mo = NIGHT * smoothstep(0.0, 0.17, MOON.z);
+if (R <= 0.0 || max(dk, mo) <= 0.01) return 0.0.xxx;
+float2 to = dk > mo ? normalize(SUN.xy) : normalize(MOON.xy + 0.0001);
+float h = H * {CLOUDS['height']};
+float2 uv = (LWCToFloat(P).xy * 0.01 + to * (dk > mo ? 300.0 : 160.0)) {CLOUD_UV};
+float open = 1.0 - saturate((Texture2DSampleLevel(M, MSampler, uv, 1.0).r * {CLOUDS['height']} - h) / 220.0);
+float relief = saturate(B * 6.25 - 5.25);
+if (dk > mo)
+{{
+    float side = 0.5 + 0.5 * dot(normalize(LWCToFloat(P).xy - LWCToFloat(CAM).xy), to);
+    float hr = max(h + (0.5 - relief) * 260.0, 0.0);
+    float3 col = lerp(lerp(float3(1.0, 0.40, 0.17), float3(0.62, 0.27, 0.30), smoothstep(40.0, 380.0, hr)), float3(0.20, 0.17, 0.27), smoothstep(300.0, 900.0, hr));
+    return R * dk * col * 0.36 * lerp(0.25, 1.0, relief) * lerp(0.45, 1.0, side) * (0.55 * exp(-hr / 170.0) + 0.75 * open * exp(-hr / 800.0));
+}}
+return R * mo * float3(0.62, 0.78, 1.0) * 0.012 * open * lerp(0.3, 1.0, relief);""",
+                {"B": mask(m, dens, "b", -300, 200), "R": mask(m, dens, "r", -300, 0), "H": (at, "NormAltitudeInLayer"), "P": wp, "T": t, "M": tm,
+                 "CAM": expr(m, unreal.MaterialExpressionCameraPositionWS, -300, 500), "MOON": moon, "NIGHT": night_param(m, -300, 700, "Night"),
                  "SUN": expr(m, unreal.MaterialExpressionSkyAtmosphereLightDirection, -300, 400)}, x=-100, y=400)
     out(m, glow, unreal.MaterialProperty.MP_EMISSIVE_COLOR)
     # at night nearly all moonlight goes straight on: dark clouds with bright rims near the moon
