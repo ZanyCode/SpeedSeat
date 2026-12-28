@@ -330,10 +330,10 @@ def wristwear(P):
     res.append((V, T, outward(V, T, F, c), "strap", {"rough": .6, "part": "Watch"}))
     p, n = skin(0, .0145)                                                                    # the case sits on the back of the wrist
     M = Matrix((d, n.cross(d), n)).transposed().to_4x4()
-    M.translation = p + n * .0012
+    M.translation = p - n * .0012                                                            # sunk into the strap: no light below it
     steel, dark = (.105, .105, .110), (.022, .023, .026)
     rad_ = lambda prof: [(a, a, z) for a, z in prof]                                         # noqa: E731
-    case = PP.lathe(rad_([(.0150, 0), (.0178, .0012), (.0186, .0028), (.0186, .0068), (.0180, .0076)]), 40)
+    case = PP.lathe(rad_([(.0150, -.0030), (.0172, -.0022), (.0178, .0012), (.0186, .0028), (.0186, .0068), (.0180, .0076)]), 40)
     ring = PP.lathe(rad_([(.0180, .0076), (.0182, .0084), (.0176, .0095), (.0160, .0100), (.0154, .0092)]), 40)
     face = PP.lathe(rad_([(.0156, .0093), (.0100, .0093), (.0001, .0093)]), 40)
     face = (face[0], [(.5 + v.x / .0316, .5 + v.y / .0316) for v in face[0]], face[2])
@@ -342,7 +342,7 @@ def wristwear(P):
         res.append((V, T, F, tx, dict(o, part="Watch")))
     for s in (1, -1):                                                                        # lugs that hold the strap
         for x in (.0118, -.0118):
-            q = PP.tube([(x, s * .0135, .0040), (x, s * .0185, .0036), (x, s * .0212, .0014), (x, s * .0218, -.0012)], [.0021, .0020, .0018, .0014], 8)
+            q = PP.tube([(x, s * .0135, .0040), (x, s * .0185, .0036), (x, s * .0208, .0006), (x, s * .0212, -.0034)], [.0021, .0020, .0018, .0014], 8)
             V, T, F = PP.moved(q[:3], M)
             res.append((V, T, F, "plain", {"paint": steel, "rough": .30, "part": "Watch"}))
     q = PP.tube([(.0182, 0, .0045), (.0208, 0, .0045), (.0214, 0, .0045)], [.0026, .0027, .0020], 12)

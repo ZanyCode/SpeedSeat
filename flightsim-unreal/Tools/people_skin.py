@@ -89,8 +89,8 @@ def arms(H, P, pairs, px):
     # everywhere: furrows of the skin, larger folds, small lumps
     fine, wide, lump = grooves(p / .0016, 1, .20), grooves(p / .0052, 5, .11), noise(p / .009, 9)
     spots = .6 * noise(p / .021, 12) + .4 * noise(p / .006, 13)
-    h += -.000045 * fine - .00007 * wide + .00012 * lump
-    dirt += .10 * fine + .13 * wide
+    h += -.000045 * fine - .000022 * wide + .00012 * lump
+    dirt += .09 * fine + .04 * wide
     tone *= 1 + .07 * spots
     gloss *= 1 + .16 * fine + .12 * spots
 
@@ -150,8 +150,8 @@ def arms(H, P, pairs, px):
             keep = 1 - plate
             h[m] = h[m] * keep + .00015 * plate - .00030 * edge
             dirt[m] = dirt[m] * keep + .34 * edge
-            gloss[m] = gloss[m] * keep + .56 * plate
-            tint[m] = tint[m] * keep[:, None] + plate[:, None] * np.array([1.06, 1.10, 1.10])
+            gloss[m] = gloss[m] * keep + .86 * plate
+            tint[m] = tint[m] * keep[:, None] + plate[:, None] * np.array([.92, .80, .74])
             tone[m] = tone[m] * keep + plate
     # veins: lines where a slow noise passes zero, drawn out along the arm
     hf, wr, el = r.m("wrist.R").to_3x3() @ r.hand_frame("R"), A(r.at("wrist.L")), A(r.at("lowerarm01.L"))
