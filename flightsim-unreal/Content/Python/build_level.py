@@ -2101,7 +2101,7 @@ int fine = 0;
     H = max(H, 0.0);
     float2 q = p.xy + Wind.xy;
     float4 c = float4(0.0, 0.0, 0.5, -200.0);
-    if (Texture2DSampleLevel(M, MSampler, q / {CLOUDS['period']}, MIP).g > 0.004) c = Cl.at(M, MSampler, V, VSampler, q, H, MIP, KM, 0.0);
+    if (Texture2DSampleLevel(M, MSampler, q / {CLOUDS['period']}, MIP).g > 0.004) c = Cl.at(M, MSampler, V, VSampler, q, H, MIP, KM * 1.7, 0.0);      // a pixel of the panorama is larger than one of the screen
     float least = t * 0.0030 + 10.0;
     if (c.w > 0.0 && last > least * 1.5) {{ t -= last * 0.94; last = 0.0; fine = 16; continue; }}      // a long step ended inside a cloud: back, and up to its edge in short ones
     float dt = c.w > 0.0 ? max(t * 0.0030, 16.0) : max(min(-c.w, 500.0) * 0.55, least);
@@ -2111,17 +2111,17 @@ int fine = 0;
     if (w > 0.004)
     {{
         float od = 0.0, at = 0.0;                                      // how much cloud lies towards the light
-        float len = lerp(34.0, 22.0, smoothstep(0.12, 0.40, S.z));                 // short first, for the billows' own shadow; low sun: through the whole cloud, or its shaded side gets bright holes
+        float len = lerp(44.0, 36.0, smoothstep(0.12, 0.40, S.z));                 // short first, for the billows' own shadow; low sun: through the whole cloud, or its shaded side gets bright holes
         [loop] for (int k = 0; k < 5; k++)
         {{
             float a = at + len * 0.5, h2 = H + S.z * a / {LAY};
             if (h2 > 0.97 || h2 < 0.0) break;
             od += Cl.at(M, MSampler, V, VSampler, q + S.xy * a, h2, MIP, KM, len * 0.55).x * len * 0.080;
-            at += len; len *= 2.5;
+            at += len; len *= 2.2;
         }}
-        sl += w * lerp(0.84, 1.0, c.z) * dot(ph, exp(-od * 0.8 * float3(1.0, oc, oc * oc)));
+        sl += w * lerp(0.90, 1.0, c.z) * dot(ph, exp(-od * 0.8 * float3(1.0, oc, oc * oc)));
         // brighter below than in cloud_material: the engine also adds the bright air in front of the cloud
-        sa += w * lerp(1.0, 0.5, NIGHT) * lerp(0.52, 1.0, smoothstep(0.0, 1.0, H / max(c.y, 0.12))) * lerp(0.60, 1.0, c.z) * (1.0 - 0.30 * smoothstep(20.0, 300.0, c.w));
+        sa += w * lerp(1.0, 0.5, NIGHT) * lerp(0.52, 1.0, smoothstep(0.0, 1.0, H / max(c.y, 0.12))) * lerp(0.78, 1.0, c.z) * (1.0 - 0.30 * smoothstep(20.0, 300.0, c.w));
     }}
     wt += w; ws += w * t; tr -= w;
     if (tr < 0.02) break;

@@ -510,7 +510,7 @@ void AFlightDayNight::Apply()
 	{
 		const float Glow = (1.f - FMath::SmoothStep(-2.f, 1.f, SunElev)) * FMath::SmoothStep(-10.f, -4.5f, SunElev);
 		L->SetWorldRotation(FRotator(-14.f, SunAz + 180.f, 0.f));
-		L->SetIntensity(3.2f * Glow);
+		L->SetIntensity(4.5f * Glow);
 		L->SetVisibility(Glow > 0.01f);
 	}
 	if (USkyLightComponent* Sl = Sky.Get())
