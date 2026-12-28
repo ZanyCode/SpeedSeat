@@ -1295,7 +1295,7 @@ def hammock():
         m.tube([(s * 2.7, 0, 1.71), (tx - s * 0.2, ty, 1.84)], 0.02, "M_BoatWood", n=5)
         for k in range(3):                                                    # three turns of rope round the trunk
             m.tube([(tx + 0.205 * math.cos(a), ty + 0.205 * math.sin(a), 1.80 + 0.04 * k + 0.012 * math.sin(a + k)) for a in [2 * math.pi * i / 12 for i in range(13)]], 0.022, "M_BoatWood", n=4, caps=(False, False))
-    zz = lambda x: 1.5 - 0.85 * math.sin(math.pi * (x + 2.1) / 4.2) + 0.13      # noqa: E731
+    zz = lambda x: 1.5 - 0.85 * math.sin(math.pi * (x + 2.1) / 4.2) + 0.20      # noqa: E731
     body = [(0.78, 0.13, 0.09), (0.62, 0.24, 0.12), (0.35, 0.25, 0.14), (0.05, 0.21, 0.13), (-0.15, 0.21, 0.13)]
     m.loft([[(x, w * math.cos(b), zz(x) + 0.06 + h * math.sin(b)) for b in [2 * math.pi * k / 14 for k in range(14)]] for x, w, h in body], "M_PilotShirt", sharp=180)
     for s in (1, -1):
