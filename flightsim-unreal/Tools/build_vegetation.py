@@ -357,7 +357,7 @@ class Tree:
             pts, sh, soil = [self.P[c] for c in chain], shape if is_trunk else None, None
             if is_trunk and deep:
                 pts, rad, cols = [pts[0] - Vector((0, 0, deep)), *pts], [rad[0] * 1.2, *rad], [cols[0], *cols]
-                soil = [1.0, 0.72] + [0.0] * (len(pts) - 2)
+                soil = [1.0, 0.5] + [0.0] * (len(pts) - 2)
                 sh = (lambda a, z: shape(a, max(z - deep, 0.0))) if shape else None
             (b.smooth if smooth and rad[1] > smooth else b.tube)(pts, rad, mat, s, 1.0, sh, cols, soil)
 
@@ -458,8 +458,8 @@ def buttresses(b, rnd, n, h, reach, r0, segs=6):
             c = d * (r0 * 0.5 + rr * s)
             top = hh * (1 - s) ** 1.9 + 0.10 * (1 - s) + 0.02
             th = 0.11 * (1 - 0.5 * s) + 0.02
-            ring = [c + side * th * 1.5 + Vector((0, 0, -1.1)), c + side * th * 0.7 + Vector((0, 0, top * 0.5)), c + Vector((0, 0, top)),
-                    c - side * th * 0.7 + Vector((0, 0, top * 0.5)), c - side * th * 1.5 + Vector((0, 0, -1.1))]
+            ring = [c + side * th * 1.5 + Vector((0, 0, -2.2)), c + side * th * 0.7 + Vector((0, 0, top * 0.5)), c + Vector((0, 0, top)),
+                    c - side * th * 0.7 + Vector((0, 0, top * 0.5)), c - side * th * 1.5 + Vector((0, 0, -2.2))]
             nn = [side, side, Vector((0, 0, 1)) + d * 0.4, -side, -side]
             if prev:
                 for q in range(4):
@@ -472,7 +472,7 @@ def buttresses(b, rnd, n, h, reach, r0, segs=6):
 
 
 def surface_roots(b, rnd, n, r0, reach):
-    """roots that run out from the trunk half in the ground and dive under it"""
+    """roots that run out from the trunk and dive steeply: on a slope a flat one hung in the air like a pipe"""
     a0 = rnd.uniform(0, 6.283)
     for k in range(n):
         a, L, bend = a0 + 6.283 * k / n + rnd.uniform(-0.35, 0.35), reach * rnd.uniform(0.6, 1.25), rnd.uniform(-0.9, 0.9)
@@ -481,9 +481,9 @@ def surface_roots(b, rnd, n, r0, reach):
             t = i / 6
             w = a + bend * t * t + 0.16 * math.sin(i * 2.1 + k)
             q = r0 * 0.75 + L * t
-            pts.append((math.cos(w) * q, math.sin(w) * q, 0.34 * (1 - t) ** 3 + 0.045 * math.sin(i * 1.9 + k * 1.3) - 0.03 - 0.22 * t * t))
+            pts.append((math.cos(w) * q, math.sin(w) * q, 0.34 * (1 - t) ** 2 + 0.03 * math.sin(i * 1.9 + k * 1.3) - 1.25 * t * t))
             rad.append((0.30 * r0 + 0.03) * (1 - 0.78 * t))
-        b.tube(pts, rad, "M_Bark", 5, 1.0, None, [0.8] * 7, [0.0, 0.1, 0.2, 0.3, 0.45, 0.6, 0.8])
+        b.tube(pts, rad, "M_Bark", 5, 1.0, None, [0.8] * 7)
 
 
 def lianas(b, rnd, tree, n, segs=4):
@@ -497,7 +497,7 @@ def lianas(b, rnd, tree, n, segs=4):
         m = 9
         # slack and crooked: a straight one looks like a rope let down from the crown
         wide, turn = rnd.uniform(0.10, 0.30), rnd.uniform(0.8, 1.6)
-        if k % 2:                                    # a loop to another branch instead of a line to the ground
+        if k % 4 != 3:                               # a loop to another branch; lines to the ground looked like ropes in the open savanna
             foot = tree.P[rnd.choice(c)] + Vector((0, 0, 0.05))
             low = Vector((0, 0, -rnd.uniform(2.5, 5.5)))
         else:
@@ -559,12 +559,12 @@ def broadleaf(kind, lod=0):
             lianas(b, rnd, t, 4)
     f = kind == "F"
     if lod == 0:
-        t.wood(b, "M_Bark", t.r0 * 0.055, 11, 1, sh, smooth=0.12, deep=1.2)
+        t.wood(b, "M_Bark", t.r0 * 0.055, 11, 1, sh, smooth=0.12, deep=2.4)
         if not roots:
-            surface_roots(b, random.Random(seed * 13), 6, t.r0, 2.6 if kind != "F" else 1.6)
+            surface_roots(b, random.Random(seed * 13), 6, t.r0, 1.7 if kind != "F" else 1.1)
         t.twigs(b, atlas + "S", int(n0 * 2.3), size * 0.56, 5, 0.25, f)
     elif lod == 1:
-        t.wood(b, "M_Bark", t.r0 * 0.15, 6, 2, sh, smooth=0.2, deep=1.2)
+        t.wood(b, "M_Bark", t.r0 * 0.15, 6, 2, sh, smooth=0.2, deep=2.4)
         # B: whole twigs in their real size; the single sprigs blown up to twice their size were blurred maple leaves from 40 to 110 m
         t.twigs(b, atlas + ("" if kind == "B" else "S"), int(n0 * 0.56), size * 1.08, 5, 0.0, f, ref=size * 0.7)
     elif lod == 2:
