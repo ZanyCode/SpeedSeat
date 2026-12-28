@@ -745,15 +745,20 @@ def build(ctx):
     pr = random.Random(4712)
     n_belt = 0
     lot_xy = [(l_["x"], l_["y"]) for l_ in kitc.plan["houses"]] + [tuple(q_) for s_ in kitc.plan["streets"] for q_ in s_["pts"]]
+    trunks_ = [(t_[1], t_[2]) for t_ in kitc.plan["trees"]]
     for (bx0, by0, sea) in kitc.plan["palm_belt"] if palms_ else []:
         # every belt palm stands in a grove: three to seven more palms 3.5-12 m away (Henry: palm forests, five times
         # as dense as the groups of one to three before)
         spots = [(bx0, by0)]
-        for _ in range(pr.randint(3, 7)):
-            a_, r0 = pr.uniform(0, 2 * math.pi), pr.uniform(3.5, 12.0)
+        near_ = [q_ for q_ in trunks_ if abs(q_[0] - bx0) < 20 and abs(q_[1] - by0) < 20]      # trunks at least 4.5 m apart, crowns do not grow into each other
+        if any(math.hypot(bx0 - u_, by0 - v_) < 4.5 for u_, v_ in near_):
+            spots = []
+        for _ in range(pr.randint(3, 6)):
+            a_, r0 = pr.uniform(0, 2 * math.pi), pr.uniform(4.6, 13.0)
             qx, qy = bx0 + math.cos(a_) * r0, by0 + math.sin(a_) * r0
-            if 0.8 < H(qx, qy) < 11 and all(math.hypot(qx - lx, qy - ly) > 9 for lx, ly in lot_xy):
+            if 0.8 < H(qx, qy) < 11 and all(math.hypot(qx - lx, qy - ly) > 9 for lx, ly in lot_xy) and all(math.hypot(qx - u_, qy - v_) > 4.5 for u_, v_ in near_ + spots):
                 spots.append((qx, qy))
+        trunks_ += spots
         for bx, by in spots:
             lean = pr.uniform(6, 22)
             # spin the crown about the trunk first, then lean the trunk towards the sea (pitch < 0 tilts +Z towards +X)
