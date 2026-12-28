@@ -29,11 +29,11 @@ namespace
 		return First[Part];
 	}
 	// positions from Tools/build_jeep.py (cm, UE axes)
-	const FVector SteeringAt(17.f, -32.f, 50.f), SpeedAt(33.2f, -40.f, 48.5f), RpmAt(33.2f, -24.f, 48.5f), SpareAt(-190.f, 0.f, 22.f);
+	const FVector SteeringAt(17.f, -32.f, 50.f), SpeedAt(34.3f, -40.f, 48.5f), RpmAt(34.3f, -24.f, 48.5f), SpareAt(-190.f, 0.f, 22.f);
 	constexpr float SteeringTilt = -24.f;
 	constexpr float SteeringTurn = 216.f;    // like the real wheel at full lock (40 % of the T150's travel)
 	constexpr float LeanAt = -25.f;          // cm; the body leans around this height
-	constexpr float SpringY = 45.f, SpringTop = 12.f;
+	constexpr float SpringY = 50.f, SpringTop = 25.f;
 	constexpr float RimRadius = 18.5f, HoldDeg = 68.f, SlipDeg = 52.f;      // hands: angle from the top of the wheel, how far they go along with it
 	const FVector Shoulder(-25.57f, -50.46f, 59.97f);                          // left
 	constexpr float UpperArmLength = 24.94f, ForearmLength = 27.22f;
@@ -188,7 +188,7 @@ void UJeepRig::PoseArms(float TurnDeg)
 		const FVector D = Wrist - Shoulder, Dir = D.GetSafeNormal();
 		const float L = FMath::Min(float(D.Size()), UpperArmLength + ForearmLength - 0.2f);
 		const float Cos = FMath::Clamp((FMath::Square(UpperArmLength) + L * L - FMath::Square(ForearmLength)) / (2.f * UpperArmLength * L), -1.f, 1.f);
-		const FVector Pole(-55.f, -75.f, -80.f);
+		const FVector Pole(-30.f, -50.f, -100.f);
 		const FVector Elbow = Shoulder + Dir * UpperArmLength * Cos + (Pole - Dir * (Pole | Dir)).GetSafeNormal() * UpperArmLength * FMath::Sqrt(1.f - Cos * Cos);
 		const FQuat Fore = FRotationMatrix::MakeFromXZ(Wrist - Elbow, FVector::UpVector).ToQuat(), Upper = FRotationMatrix::MakeFromXZ(Elbow - Shoulder, FVector::UpVector).ToQuat();
 		auto Put = [this, S](int32 Part, FVector At, FQuat Q, bool bFlip)
@@ -224,7 +224,7 @@ void UJeepRig::Animate(float Dt, const FJeepModel& M, bool bCockpitView, float N
 	for (int32 A = 0; A < 2; ++A)
 	{
 		const float L = Z[A * 2], R = Z[A * 2 + 1], Mid = (L + R) * 0.5f, Ax = A ? -X : X;
-		Parts[AxleFront + A]->SetRelativeLocationAndRotation(FVector(Ax, 0.f, Mid), FRotator(0.f, 0.f, FMath::RadiansToDegrees(FMath::Atan2(L - R, 2.f * Y))));
+		Parts[AxleFront + A]->SetRelativeLocationAndRotation(FVector(Ax, 0.f, Mid), FRotator(0.f, A ? 180.f : 0.f, (A ? -1.f : 1.f) * FMath::RadiansToDegrees(FMath::Atan2(L - R, 2.f * Y))));      // the control arms reach towards the middle of the car
 		for (int32 S = 0; S < 2; ++S)
 		{
 			const float Sy = S ? SpringY : -SpringY, Foot = Mid + (S ? R - L : L - R) * 0.5f * SpringY / Y;

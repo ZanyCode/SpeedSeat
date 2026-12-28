@@ -8,14 +8,19 @@
     T_Jeep_Signs      start banner and arrow board
     T_Jeep_Mirror     what the mirrors show below the sky: horizon with trees, dry grass; around the jeep, alpha = not sky
     T_Jeep_Wood       weathered boards, grain along v;  T_Jeep_Mud  what the wheels have thrown at the body (R mud, G dust film)
-     T_Jeep_Glass   dust on the windscreen that the wipers have left
+    T_Jeep_Glass      dust on the windscreen that the wipers have left
+    T_Jeep_Paint      half a metre of old clear coat: R scratches, G where it breaks off, B dust with dried drops of rain;  T_Jeep_Paint_N
+    T_Jeep_Wear       only with --wear, from the two pictures build_jeep.py takes of the body: R creases, G edges, B how far a spot of a
+                      panel is from its rim (there the sun bleaches it); layout as T_Jeep_Mud
 """
 import math
 import os
+import sys
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
-from scipy.ndimage import gaussian_filter
+from scipy.ndimage import distance_transform_edt, gaussian_filter
+from scipy.special import erf
 
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "out", "jeep")
 K = 2   # drawn larger, then scaled down
@@ -199,6 +204,16 @@ def atlas():
     ring("MAX LOAD 1030 KG  AT 350 KPA", 325, 22, (30, 30, 30, 255), .70)
     a = np.asarray(big.resize((n, n), Image.LANCZOS)).astype(np.float32) / 255
     a = a * (1 + 0.10 * noise(n, 5, 3)[..., None]) + 0.004 * noise(n, 1, 4)[..., None]
+    # earth: thick between the lugs, thinner towards the rim, in splashes; it lies in the moulded letters too
+    y, x = np.mgrid[0:n, 0:n] / (n - 1) * 2 - 1
+    q, t = np.hypot(x, y), np.arctan2(y, x)
+    big, mid, fine = noise(n, 26, 5), noise(n, 7, 6), noise(n, 1.6, 7)
+    lug = .5 + .5 * np.cos(t * 48)
+    mud_ = smooth(.42, .62, .95 * smooth(.70, .985, q + .025 * lug * (q > .85)) + .10 * big + .09 * mid + .05 * fine + .16 * smooth(.66, .60, q))
+    film = np.clip(.20 + .55 * smooth(.62, 1.0, q) + .07 * big + .06 * mid + .05 * fine, 0, .8)
+    cover = 1 - (1 - film * .75) * (1 - mud_ * .93)
+    earth = np.array([.42, .325, .25]) * (1 + .10 * fine + .08 * mid)[..., None] * (1 - .20 * mud_ * (mid > .4))[..., None]
+    a = a * (1 - cover[..., None]) + earth * cover[..., None]
     paste(im, "tyre", np.dstack([a, np.ones((n, n))]))
 
     def radio(d, w, h):
@@ -299,6 +314,59 @@ def grunge():
     save(np.dstack([fine, big, scr]), "T_Jeep_Grunge")
 
 
+def paint():
+    n = 2048                                                                    # 4 pixels a millimetre
+    r = np.random.default_rng(31)
+    im = [Image.new("L", (n, n), 0) for _ in range(2)]
+
+    def line(d, x, y, a, L, bow, g, w):
+        pts = [(x + math.cos(a) * L * t - math.sin(a) * bow * t * t, y + math.sin(a) * L * t + math.cos(a) * bow * t * t) for t in np.linspace(0, 1, 9)]
+        for ox in (-n, 0, n):
+            for oy in (-n, 0, n):
+                q = [(u + ox, v + oy) for u, v in pts]
+                if max(u for u, _ in q) > 0 and min(u for u, _ in q) < n and max(v for _, v in q) > 0 and min(v for _, v in q) < n:
+                    d.line(q, fill=int(g), width=w)
+    d = ImageDraw.Draw(im[0])
+    for _ in range(3400):                                                       # hairlines of many washes, mostly along the car
+        line(d, r.random() * n, r.random() * n, r.normal(0, .55) + (math.pi / 2 if r.random() < .25 else 0), r.exponential(170) + 30, r.normal(0, 30), 28 + 95 * r.random() ** 2, 1)
+    d = ImageDraw.Draw(im[1])
+    for _ in range(46):                                                         # twigs and buckles
+        a, x, y, L = r.normal(.1, .5), r.random() * n, r.random() * n, r.exponential(260) + 60
+        for _ in range(r.integers(1, 4)):
+            line(d, x + r.normal(0, 10), y + r.normal(0, 10), a + r.normal(0, .04), L * r.uniform(.5, 1), r.normal(0, 20), 120 + 130 * r.random(), int(r.integers(1, 4)))
+    hair, deep = (gaussian_filter(np.asarray(q).astype(np.float32) / 255, .55, mode="wrap") for q in im)
+    deep *= smooth(-1.0, .3, noise(n, 14, 32))                                  # the pressure comes and goes
+    f = noise(n, 13, 33) + .75 * noise(n, 5, 34) + .45 * noise(n, 1.8, 35)
+    chips = .5 + .5 * erf(f / f.std() / math.sqrt(2))
+    grain = .50 + .10 * noise(n, 1.0, 36) + .07 * noise(n, 3.5, 37)
+    im = Image.new("L", (n, n), 128)
+    d = ImageDraw.Draw(im)
+    for _ in range(900):                                                        # drops of rain have dried in the dust: washed out, with a rim
+        x, y, q = r.random() * n, r.random() * n, float(np.clip(r.lognormal(1.9, .5), 3, 22))
+        for ox in (-n, 0, n):
+            for oy in (-n, 0, n):
+                if -40 < x + ox < n + 40 and -40 < y + oy < n + 40:
+                    d.ellipse((x + ox - q, y + oy - q * .9, x + ox + q, y + oy + q * .9), fill=int(52 + 40 * r.random()), outline=215, width=2)
+    drops = gaussian_filter(np.asarray(im).astype(np.float32) / 255, 1.0, mode="wrap") - .5
+    save(np.dstack([np.maximum(hair, deep), chips, grain + drops * .8]), "T_Jeep_Paint")
+    normal(-hair * .35 - deep * 1.6 + .10 * noise(n, 5, 38) + .55 * noise(n, 60, 39), .55, "T_Jeep_Paint_N")
+
+
+def wear():
+    side, top = (np.asarray(Image.open(os.path.join(OUT, f"wear_{k}.png"))).astype(np.float32)[..., :3] / 255 for k in ("side", "top"))
+    a = np.concatenate([side[:, ::-1], top], 0)                                 # the side is seen from the left: front at the left edge
+    crease, edge, is_paint = a[..., 0], a[..., 1], a[..., 2]
+    m = a.shape[0]
+    px = m / 4
+    # wide creases hold dust right at the line, thin ones fill whole
+    crease = np.clip(crease * 1.25 - .10, 0, 1)
+    line = (is_paint < .5) | (edge > .30) | (crease > .55)
+    far = distance_transform_edt(~line) / px                                    # metres to the next rim, joint or fitting
+    inner = smooth(.012, .13, gaussian_filter(far, 3)) * is_paint
+    inner[: m // 2] *= .35                                                      # the sun stands high
+    save(np.dstack([gaussian_filter(crease, .7), np.clip(edge * 1.6, 0, 1), inner]), "T_Jeep_Wear")
+
+
 def mud():
     """What the wheels throw at the body, 4 x 4 m. Upper half: from the side (x -2..2, z -.75..1.25), lower half: from above (y 1..-1).
     R = mud: drops drawn out along their flight, the crust along the sill, runs; G = film of dust. The layout is that of mud_uv in build_jeep.py."""
@@ -349,7 +417,7 @@ def mud():
     x = np.arange(m)[None, :] / m * 4 - 2
     fan = sum(np.exp(-((x - (wx - .62)) / .30) ** 2) for wx in (1.22, -1.22)) * smooth(.40, -.12, z + .05 * big) * side
     crust = np.maximum(crust, smooth(.52, .95, fan + .10 * mid + .08 * fine) * .85)
-    film = .42 + .11 * big + .06 * mid + .07 * streak + .30 * fan + .34 * smooth(.28, -.12, z) * side
+    film = .42 + .02 * big + .03 * mid + .07 * streak + .30 * fan + .34 * smooth(.28, -.12, z) * side
     save(np.dstack([np.maximum(gaussian_filter(drops, .5), crust), np.clip(film, 0, 1), fine * .15 + .5]), "T_Jeep_Mud")
 
 
@@ -503,22 +571,27 @@ def extras():
     d = np.ones((h, w), np.float32)
     for px in (.336, .896):
         q = np.hypot(x - px, y + .03)
-        d = np.minimum(d, 1 - smooth(.10, .115, q) * smooth(.475, .46, q))
-        d += .5 * np.exp(-((q - .475) / .006) ** 2)
+        d = np.minimum(d, 1 - smooth(.09, .13, q) * smooth(.478, .452 , q + .003 * np.sin(np.arctan2(y + .03, x - px) * 60)))
+        d += .30 * np.exp(-((q - .474) / .005) ** 2)
     speck = smooth(1.6, 2.6, noise((h, w), 1.1, 121))
     for k in range(26):                                                       # streaks of the worn rubber along the arcs
         rr, wd = .13 + .33 * ((k * .618) % 1), .0012 + .0022 * ((k * .377) % 1)
         for px in (.336, .896):
             q = np.hypot(x - px, y + .03)
             d += .13 * np.exp(-((q - rr) / wd) ** 2) * (d < .3)
-    d = d * (.55 + .16 * noise((h, w), 12, 122) + .10 * noise((h, w), 1.5, 123)) + .35 * speck + .05
+    d = d * (.46 + .05 * noise((h, w), 12, 122) + .10 * noise((h, w), 1.0, 123)) + .30 * speck + .05
+    d *= .45 + .55 * smooth(.50, .10, y)                                      # thrown up from below: thin towards the top
     save(np.dstack([d] * 3), "T_Jeep_Glass")
 
 
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
+    if "--wear" in sys.argv:
+        wear()
+        sys.exit()
     atlas()
     grunge()
+    paint()
     mud()
     cloth()
     track()

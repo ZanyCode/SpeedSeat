@@ -23,11 +23,11 @@ MEL, EAL, AT, P = unreal.MaterialEditingLibrary, unreal.EditorAssetLibrary, unre
 MUL, ADD, SUB = unreal.MaterialExpressionMultiply, unreal.MaterialExpressionAdd, unreal.MaterialExpressionSubtract
 C1, C2, C3, C4 = (getattr(unreal.CustomMaterialOutputType, f"CMOT_FLOAT{k}") for k in range(1, 5))
 
-LODS = {   # share of the triangles and screen size of LOD 0, 1, 2, ...; outlines near the eye (rims, hub) are never thinned out
-    "Body": ((0.72, 1.0), (0.26, 0.40), (0.10, 0.15), (0.03, 0.05)), "Wheel": ((1.0, 1.0), (0.60, 0.17), (0.22, 0.07), (0.08, 0.025)),
-    "Steering": ((1.0, 1.0), (0.28, 0.20), (0.15, 0.06)),      # from outside the wheel shows its second step
+LODS = {   # share of the triangles and screen size of LOD 0, 1, 2, ...; outlines near the eye (rims, hub) are thinned out little; all of it close up: about 70,000
+    "Body": ((0.58, 1.0), (0.26, 0.40), (0.10, 0.15), (0.03, 0.05)), "Wheel": ((0.85, 1.0), (0.60, 0.17), (0.22, 0.07), (0.08, 0.025)),
+    "Steering": ((0.75, 1.0), (0.28, 0.20), (0.15, 0.06)),      # from outside the wheel shows its second step
     "Lamps": ((0.55, 1.0), (0.22, 0.20)),
-    "Axle": ((0.80, 1.0), (0.30, 0.15)), "Spring": ((1.0, 1.0), (0.45, 0.02)),
+    "Axle": ((0.65, 1.0), (0.30, 0.15)), "Spring": ((0.55, 1.0), (0.45, 0.02)),
 }
 
 
@@ -91,7 +91,7 @@ def coords(m, channel, x, y, tile=1.0):
     return e
 
 
-def dusty(name, T, coat=False, normal=None, bump=1.0, wood=False):
+def dusty(name, T, normal=None, bump=1.0, wood=False):
     """Vertex colour = colour with baked shade, its alpha = how much dust lies here (the picture decides where exactly);
     second UV = roughness, 1 - metal (Unreal turns v around)."""
     m = material(name)
@@ -109,28 +109,62 @@ return float2(1 - (1 - film) * (1 - cake), cake);""", -900, 300, A=(vc, "A"), G=
         w = B.sample(m, T["T_Jeep_Wood"], coords(m, 0, -1400, 650), -1200, 650)
         base = code(m, C3, "return lerp(C * W * 1.5, float3(.25, .165, .098), D * .8);", -600, 0, C=vc, W=(w, "RGB"), D=d)
     else:
-        # paint: chipped to primer and bare metal where the sheets end or fold; cloth: the threads show in the colour too
-        chip = "0" if not coat else "saturate((1 - S.y) * 1.05 + G.b * 1.1 + (G.r - .5) * .5 - 1.12) * 5"
+        # cloth: the threads show in the colour too
         thread = "1" if name != "M_JeepFabric" else "lerp(.50, 1.18, saturate((W.z - .80) * 5))"
         extra = {"W": (B.sample(m, normal, coords(m, 0, -1400, 1300, 4.0), -1200, 1300, normal=True), "RGB")} if name == "M_JeepFabric" else {}
-        worn = "float f = saturate(.10 + (G.g - .5) * .55 + G.b * .35); p = lerp(p, dot(p, float3(.4, .5, .1)) * float3(1.40, .92, .56) + .010, f);" if coat else ""      # bleached by the sun, fine scratches
-        base = code(m, C3, f"float k = saturate({chip}); float3 p = C * {thread}; {worn} float3 c = lerp(p, lerp(float3(.20, .19, .17), float3(.10, .055, .032), saturate(G.g * 1.4 - .3)), k); return lerp(c, {earth}, D.x);",
-                    -600, 0, C=vc, D=dirt, G=(g, "RGB"), S=coords(m, 1, -1200, 1500), **extra)
+        base = code(m, C3, f"return lerp(C * {thread}, {earth}, D.x);",
+                    -600, 0, C=vc, D=dirt, G=(g, "RGB"), **extra)
     B.out(m, base, P.MP_BASE_COLOR)
     # light from the sunlit ground in wheel wells and footwell (fourth UV)
     B.out(m, code(m, C3, "return (B + .004) * saturate(K.x) * float3(1.0, .80, .62) * .30 * D;", -600, 1900, B=base, K=coords(m, 3, -900, 1900), D=B.day_factor(m, -900, 2050, 0.0)), P.MP_EMISSIVE_COLOR)
     s = coords(m, 1, -1200, 900)
     B.out(m, code(m, C1, "return saturate(max(S.x + (G.g - .5) * .12 + G.b * .10, D));", -600, 300, S=s, G=(g, "RGB"), D=d), P.MP_ROUGHNESS)
-    if not wood and not coat:
+    if not wood:
         B.out(m, code(m, C1, "return saturate(1 - S.y) * (1 - D);", -600, 500, S=s, D=d), P.MP_METALLIC)
     B.out(m, code(m, C1, "return .5 * (1 - D * .8);", -600, 600, D=d), P.MP_SPECULAR)
     if normal:
         n = B.sample(m, normal, coords(m, 0, -1400, 1100, {"M_JeepFabric": 4.0}.get(name, 5.0)), -1200, 1100, normal=True)
         B.out(m, code(m, C3, f"return normalize(float3(N.xy * {bump:.2f} * (1 - D * .7), N.z));", -600, 1100, N=(n, "RGB"), D=d), P.MP_NORMAL)
-    if coat:
-        m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_CLEAR_COAT)
-        B.out(m, code(m, C1, f"return saturate(1 - D * 1.05) * (1 - saturate({chip}));", -600, 700, D=d, S=s, G=(g, "RGB")), P.MP_CUSTOM_DATA0)
-        B.out(m, code(m, C1, "return saturate(.040 + G.g * .06 + G.b * .16 + D * .40);", -600, 800, G=(g, "RGB"), D=d), P.MP_CUSTOM_DATA1)
+    return done(m)
+
+
+def lacquer(name, T):
+    """The painted sheets: clear coat with fine scratches at three sizes, chips down to primer and rust where a sheet ends or folds, dust that
+    lies in joints and round fittings, panels bleached towards their middle, mud from the wheels. No clouds of colour.
+    T_Jeep_Wear knows the creases and edges as seen from the side and from above; fourth UV, v = 1 here: it holds."""
+    m = material(name)
+    vc = B.expr(m, unreal.MaterialExpressionVertexColor, -1500, 0)
+    s, k = coords(m, 1, -1500, 150), coords(m, 3, -1500, 250)
+    g = B.sample(m, T["T_Jeep_Grunge"], coords(m, 0, -1700, 400), -1500, 400, linear=True)
+    mud = B.sample(m, T["T_Jeep_Mud"], coords(m, 2, -1700, 700), -1500, 700, linear=True)
+    wear = B.sample(m, T["T_Jeep_Wear"], coords(m, 2, -1700, 1000), -1500, 1000, linear=True)
+    q = B.sample(m, T["T_Jeep_Paint"], coords(m, 0, -1700, 1300, 2.0), -1500, 1300, linear=True)
+    q2 = B.sample(m, T["T_Jeep_Paint"], code(m, C2, "return float2(U.x * .77 + U.y * .64, U.y * .77 - U.x * .64) * 4.7;", -1700, 1600, U=coords(m, 0, -1900, 1600)), -1500, 1600, linear=True)
+    n = B.sample(m, T["T_Jeep_Paint_N"], coords(m, 0, -1700, 1900, 2.0), -1500, 1900, normal=True)
+    # x covered, y caked mud, z bare: 0 paint, .5 primer, 1 rust; w scratches
+    st = code(m, C4, """float q = G.r - .5, crease = W.r * K.y, edge = max(W.g * K.y, saturate(1 - S.y) * .85);      // Unreal turns v around
+float film = saturate(A * .95 + (Q.b - .5) * .62 + (M.g - .42) * .50 - .16) * saturate(A * 7) * .52;
+float joint = smoothstep(.22, .62, crease + (Q.b - .5) * .55 + q * .20) * .78 * step(.01, A);
+float cake = max(smoothstep(.34, .66, M.r + q * .34) * .94, smoothstep(.70, .98, A + q * .75) * .80) * step(.01, A);
+float c = edge * .55 + Q.g * .52 + (Q2.g - .5) * .10;
+float bare = .5 * smoothstep(.86, .875, c) + .5 * smoothstep(.945, .965, c);
+bare = max(bare, .5 * smoothstep(.9935, .9945, Q.g));      // a stone here and there
+return float4(1 - (1 - film) * (1 - cake) * (1 - joint), cake, bare, saturate(max(Q.r, Q2.r * .55)));""", -1000, 500,
+              A=(vc, "A"), G=(g, "RGB"), M=(mud, "RGB"), W=(wear, "RGB"), Q=(q, "RGB"), Q2=(q2, "RGB"), S=s, K=k)
+    base = code(m, C3, """float3 p = lerp(C, dot(C, .333) * float3(2.35, .98, .30), W.b * K.y * .42);      // bleached, still orange
+p = lerp(p, p * 1.35 + .035, D.w * .55);
+p = lerp(p, float3(.27, .20, .15) * lerp(.7, 1.1, G.r), saturate(D.z * 2));
+p = lerp(p, lerp(float3(.060, .032, .020), float3(.170, .062, .022), G.r), saturate(D.z * 2 - 1));
+float3 e = lerp(float3(.310, .185, .108), float3(.150, .078, .042), D.y * (.55 + .35 * G.g)) * lerp(.80, 1.18, G.r);
+return lerp(p, e, D.x);""", -600, 0, C=vc, D=st, W=(wear, "RGB"), G=(g, "RGB"), K=k)
+    B.out(m, base, P.MP_BASE_COLOR)
+    B.out(m, code(m, C3, "return (B + .004) * saturate(K.x) * float3(1.0, .80, .62) * .30 * D;", -600, 1900, B=base, K=k, D=B.day_factor(m, -900, 2050, 0.0)), P.MP_EMISSIVE_COLOR)
+    B.out(m, code(m, C1, "return saturate(max(.42 + D.w * .20 + saturate(D.z * 2) * .4, D.x * 1.2));", -600, 300, D=st), P.MP_ROUGHNESS)
+    B.out(m, code(m, C1, "return .36 * (1 - D.x * .8);", -600, 600, D=st), P.MP_SPECULAR)
+    B.out(m, code(m, C3, "return normalize(float3(N.xy * .55 * (1 - D.x * .6), N.z));", -600, 1100, N=(n, "RGB"), D=st), P.MP_NORMAL)
+    m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_CLEAR_COAT)
+    B.out(m, code(m, C1, "return .5 * saturate(1 - D.x * 1.05) * (1 - saturate(D.z * 2));", -600, 700, D=st), P.MP_CUSTOM_DATA0)
+    B.out(m, code(m, C1, "return saturate(.055 + D.w * .30 + D.x * .45);", -600, 800, D=st), P.MP_CUSTOM_DATA1)
     return done(m)
 
 
@@ -169,9 +203,18 @@ def glass(name, T):
     fr = B.expr(m, unreal.MaterialExpressionFresnel, -900, 300)
     fr.set_editor_property("exponent", 5.0)
     fr.set_editor_property("base_reflect_fraction", 0.04)
-    B.out(m, code(m, C3, "return lerp(float3(.012, .016, .018), float3(.40, .31, .22), saturate(D * 1.4));", -500, 0, D=(t, "R")), P.MP_BASE_COLOR)
-    B.out(m, code(m, C1, "return .04 + D * .5;", -500, 150, D=(t, "R")), P.MP_ROUGHNESS)
-    B.out(m, code(m, C1, "return saturate(.03 + D * .34 + F * .25);", -500, 300, D=(t, "R"), F=fr), P.MP_OPACITY)
+    # u from 2 to 3: the domed glasses of the dials, clean, with the bright sky mirrored in their upper half
+    d = code(m, C2, """float2 q = (frac(U) - .5) * 2; bool dial = U.x > 1.5;
+float r = length(q), sky = smoothstep(.98, .86, r) * smoothstep(1.20, 1.34, length(q - float2(.18, .70)));
+return float2(dial ? 0 : T, dial ? saturate(sky) : 0);""", -700, 100, T=(t, "R"), U=coords(m, 0, -900, 500))
+    ahead = B.expr(m, unreal.MaterialExpressionTransform, -900, 700)
+    ahead.set_editor_property("transform_source_type", unreal.MaterialVectorCoordTransformSource.TRANSFORMSOURCE_LOCAL)
+    ahead.set_editor_property("transform_type", unreal.MaterialVectorCoordTransform.TRANSFORM_WORLD)
+    MEL.connect_material_expressions(B.const(m, (1.0, 0.0, 0.0), -1100, 700), "", ahead, "")
+    B.out(m, code(m, C3, "return lerp(lerp(float3(.012, .016, .018), float3(.40, .33, .25), saturate(D.x * 1.4)), float3(.55, .66, .80), D.y);", -500, 0, D=d), P.MP_BASE_COLOR)
+    B.out(m, code(m, C1, "return .04 + D.x * .5;", -500, 150, D=d), P.MP_ROUGHNESS)
+    # from outside the sun lights up every grain: there half of it is enough
+    B.out(m, code(m, C1, "return saturate(.03 + D.x * (dot(V, X) > 0 ? .17 : .46) + D.y * .16 + F * .25);", -500, 300, D=d, X=ahead, V=B.expr(m, unreal.MaterialExpressionCameraVectorWS, -900, 900), F=fr), P.MP_OPACITY)
     return done(m)
 
 
@@ -305,11 +348,12 @@ def main():
     if left:
         raise RuntimeError(f"another program keeps these open, nothing was imported: {left}")
     T = {n: picture(n, **k) for n, k in {
-        "T_Jeep_Atlas": {}, "T_Jeep_Grunge": dict(linear=True), "T_Jeep_Mud": dict(linear=True, clamp="xy"), "T_Jeep_Fabric_N": dict(normal=True), "T_Jeep_Plastic_N": dict(normal=True), "T_Jeep_Wood": {},
+        "T_Jeep_Atlas": {}, "T_Jeep_Grunge": dict(linear=True), "T_Jeep_Mud": dict(linear=True, clamp="xy"), "T_Jeep_Wear": dict(linear=True, clamp="xy"),
+        "T_Jeep_Paint": dict(linear=True), "T_Jeep_Paint_N": dict(normal=True), "T_Jeep_Fabric_N": dict(normal=True), "T_Jeep_Plastic_N": dict(normal=True), "T_Jeep_Wood": {},
         "T_Jeep_Dust": dict(clamp="xy"), "T_Jeep_TyreTrack": dict(linear=True, clamp="x"),
         "T_Jeep_Signs": dict(clamp="xy"), "T_Jeep_RearIn": dict(clamp="xy"), "T_Jeep_RearOut": dict(clamp="xy"), "T_Jeep_Glass": dict(linear=True, clamp="xy")}.items()}
     slots = {
-        "M_JeepPaint": attempt(dusty, "M_JeepPaint", T, coat=True), "M_JeepParts": attempt(dusty, "M_JeepParts", T, normal=T["T_Jeep_Plastic_N"], bump=0.45),
+        "M_JeepPaint": attempt(lacquer, "M_JeepPaint", T), "M_JeepParts": attempt(dusty, "M_JeepParts", T, normal=T["T_Jeep_Plastic_N"], bump=0.45),
         "M_JeepFabric": attempt(dusty, "M_JeepFabric", T, normal=T["T_Jeep_Fabric_N"], bump=0.9), "M_JeepWood": attempt(dusty, "M_JeepWood", T, wood=True),
         "M_JeepAtlas": attempt(pictures, "M_JeepAtlas", T), "M_JeepSigns": attempt(painted, "M_JeepSigns", T), "M_JeepGlass": attempt(glass, "M_JeepGlass", T), "M_JeepMirror": attempt(mirror, "M_JeepMirror", T),
     }
