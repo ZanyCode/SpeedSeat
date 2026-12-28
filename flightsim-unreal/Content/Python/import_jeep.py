@@ -97,7 +97,14 @@ def dusty(name, T, coat=False, normal=None, bump=1.0, wood=False):
     m = material(name)
     vc = B.expr(m, unreal.MaterialExpressionVertexColor, -1200, 0)
     g = B.sample(m, T["T_Jeep_Grunge"], coords(m, 0, -1400, 300), -1200, 300, linear=True)
-    d = code(m, C1, "return min(saturate((A * 1.45 + G.r * .75 + G.g * .55 - 1.15) * 1.25), .82);", -900, 300, A=(vc, "A"), G=(g, "RGB"))
+    mud = B.sample(m, T["T_Jeep_Mud"], coords(m, 2, -1400, 1700), -1200, 1700, linear=True)
+    # x: everything that covers the surface, y: how much of it is caked mud (thrown up, or thick in the picture of the vertices), not a film of dust
+    dirt = code(m, C2, """float q = G.r - .5, p = G.g - .5;
+float film = saturate(A * 1.1 + p * .50 + q * .22 + (M.g - .42) * .55 * step(.01, A) - .10) * saturate(A * 7) * .60;
+float cake = max(smoothstep(.34, .66, M.r + q * .34) * .94, smoothstep(.66, 1.02, A + p * .55 + q * .40) * .80) * step(.01, A);
+return float2(1 - (1 - film) * (1 - cake), cake);""", -900, 300, A=(vc, "A"), G=(g, "RGB"), M=(mud, "RGB"))
+    d = B.mask(m, dirt, "r", -750, 300)
+    earth = "lerp(float3(.310, .185, .108), float3(.150, .078, .042), D.y * (.55 + .35 * G.g)) * lerp(.80, 1.18, G.r)"
     if wood:
         w = B.sample(m, T["T_Jeep_Wood"], coords(m, 0, -1400, 650), -1200, 650)
         base = code(m, C3, "return lerp(C * W * 1.5, float3(.25, .165, .098), D * .8);", -600, 0, C=vc, W=(w, "RGB"), D=d)
@@ -106,9 +113,12 @@ def dusty(name, T, coat=False, normal=None, bump=1.0, wood=False):
         chip = "0" if not coat else "saturate((1 - S.y) * 1.05 + G.b * 1.1 + (G.r - .5) * .5 - 1.12) * 5"
         thread = "1" if name != "M_JeepFabric" else "lerp(.50, 1.18, saturate((W.z - .80) * 5))"
         extra = {"W": (B.sample(m, normal, coords(m, 0, -1400, 1300, 4.0), -1200, 1300, normal=True), "RGB")} if name == "M_JeepFabric" else {}
-        base = code(m, C3, f"float k = saturate({chip}); float3 c = lerp(C * {thread}, lerp(float3(.20, .19, .17), float3(.10, .055, .032), saturate(G.g * 1.4 - .3)), k); return lerp(c, float3(.27, .178, .105) * lerp(.62, 1.25, G.r), D);",
-                    -600, 0, C=vc, D=d, G=(g, "RGB"), S=coords(m, 1, -1200, 1500), **extra)
+        worn = "float f = saturate(.10 + (G.g - .5) * .55 + G.b * .35); p = lerp(p, dot(p, float3(.4, .5, .1)) * float3(1.40, .92, .56) + .010, f);" if coat else ""      # bleached by the sun, fine scratches
+        base = code(m, C3, f"float k = saturate({chip}); float3 p = C * {thread}; {worn} float3 c = lerp(p, lerp(float3(.20, .19, .17), float3(.10, .055, .032), saturate(G.g * 1.4 - .3)), k); return lerp(c, {earth}, D.x);",
+                    -600, 0, C=vc, D=dirt, G=(g, "RGB"), S=coords(m, 1, -1200, 1500), **extra)
     B.out(m, base, P.MP_BASE_COLOR)
+    # light from the sunlit ground in wheel wells and footwell (fourth UV)
+    B.out(m, code(m, C3, "return (B + .004) * saturate(K.x) * float3(1.0, .80, .62) * .30 * D;", -600, 1900, B=base, K=coords(m, 3, -900, 1900), D=B.day_factor(m, -900, 2050, 0.0)), P.MP_EMISSIVE_COLOR)
     s = coords(m, 1, -1200, 900)
     B.out(m, code(m, C1, "return saturate(max(S.x + (G.g - .5) * .12 + G.b * .10, D));", -600, 300, S=s, G=(g, "RGB"), D=d), P.MP_ROUGHNESS)
     if not wood and not coat:
@@ -119,8 +129,8 @@ def dusty(name, T, coat=False, normal=None, bump=1.0, wood=False):
         B.out(m, code(m, C3, f"return normalize(float3(N.xy * {bump:.2f} * (1 - D * .7), N.z));", -600, 1100, N=(n, "RGB"), D=d), P.MP_NORMAL)
     if coat:
         m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_CLEAR_COAT)
-        B.out(m, code(m, C1, f"return saturate(.95 - D * 1.2) * (1 - saturate({chip}));", -600, 700, D=d, S=s, G=(g, "RGB")), P.MP_CUSTOM_DATA0)
-        B.out(m, code(m, C1, "return saturate(.055 + G.g * .07 + G.b * .16 + D * .5);", -600, 800, G=(g, "RGB"), D=d), P.MP_CUSTOM_DATA1)
+        B.out(m, code(m, C1, f"return saturate(1 - D * 1.05) * (1 - saturate({chip}));", -600, 700, D=d, S=s, G=(g, "RGB")), P.MP_CUSTOM_DATA0)
+        B.out(m, code(m, C1, "return saturate(.040 + G.g * .06 + G.b * .16 + D * .40);", -600, 800, G=(g, "RGB"), D=d), P.MP_CUSTOM_DATA1)
     return done(m)
 
 
@@ -161,7 +171,7 @@ def glass(name, T):
     fr.set_editor_property("base_reflect_fraction", 0.04)
     B.out(m, code(m, C3, "return lerp(float3(.012, .016, .018), float3(.40, .31, .22), saturate(D * 1.4));", -500, 0, D=(t, "R")), P.MP_BASE_COLOR)
     B.out(m, code(m, C1, "return .04 + D * .5;", -500, 150, D=(t, "R")), P.MP_ROUGHNESS)
-    B.out(m, code(m, C1, "return saturate(.03 + D * .12 + F * .25);", -500, 300, D=(t, "R"), F=fr), P.MP_OPACITY)
+    B.out(m, code(m, C1, "return saturate(.03 + D * .34 + F * .25);", -500, 300, D=(t, "R"), F=fr), P.MP_OPACITY)
     return done(m)
 
 
@@ -295,11 +305,11 @@ def main():
     if left:
         raise RuntimeError(f"another program keeps these open, nothing was imported: {left}")
     T = {n: picture(n, **k) for n, k in {
-        "T_Jeep_Atlas": {}, "T_Jeep_Grunge": dict(linear=True), "T_Jeep_Fabric_N": dict(normal=True), "T_Jeep_Plastic_N": dict(normal=True), "T_Jeep_Wood": {},
+        "T_Jeep_Atlas": {}, "T_Jeep_Grunge": dict(linear=True), "T_Jeep_Mud": dict(linear=True, clamp="xy"), "T_Jeep_Fabric_N": dict(normal=True), "T_Jeep_Plastic_N": dict(normal=True), "T_Jeep_Wood": {},
         "T_Jeep_Dust": dict(clamp="xy"), "T_Jeep_TyreTrack": dict(linear=True, clamp="x"),
         "T_Jeep_Signs": dict(clamp="xy"), "T_Jeep_RearIn": dict(clamp="xy"), "T_Jeep_RearOut": dict(clamp="xy"), "T_Jeep_Glass": dict(linear=True, clamp="xy")}.items()}
     slots = {
-        "M_JeepPaint": attempt(dusty, "M_JeepPaint", T, coat=True), "M_JeepParts": attempt(dusty, "M_JeepParts", T, normal=T["T_Jeep_Plastic_N"], bump=0.25),
+        "M_JeepPaint": attempt(dusty, "M_JeepPaint", T, coat=True), "M_JeepParts": attempt(dusty, "M_JeepParts", T, normal=T["T_Jeep_Plastic_N"], bump=0.45),
         "M_JeepFabric": attempt(dusty, "M_JeepFabric", T, normal=T["T_Jeep_Fabric_N"], bump=0.9), "M_JeepWood": attempt(dusty, "M_JeepWood", T, wood=True),
         "M_JeepAtlas": attempt(pictures, "M_JeepAtlas", T), "M_JeepSigns": attempt(painted, "M_JeepSigns", T), "M_JeepGlass": attempt(glass, "M_JeepGlass", T), "M_JeepMirror": attempt(mirror, "M_JeepMirror", T),
     }

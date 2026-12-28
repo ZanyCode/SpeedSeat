@@ -102,7 +102,7 @@ void UJeepRig::WriteShade(const FJeepModel& M)
 		for (UStaticMeshComponent* C : Unshaded) if (C) C->SetCastShadow(true);
 		Unshaded.Reset();
 	}
-	const float Strength = (M.WaterDepth > 0.f ? 0.f : Down) * (bLow ? 1.f : 0.35f);
+	const float Strength = (M.WaterDepth > 0.f ? 0.f : Down) * (bLow ? 1.f : FMath::Min(GroundKind[0], GroundKind[1]) == 1 ? 0.f : 0.35f);      // in grass it only blackened the gaps between the blades
 	const FVector2D Ahead = FVector2D(T.GetUnitAxis(EAxis::X)).GetSafeNormal();
 	const FVector Mid = (Foot[0] + Foot[1] + Foot[2] + Foot[3]) * 0.25, Along = (Foot[0] + Foot[1] - Foot[2] - Foot[3]) / (4.0 * X), Across = (Foot[1] + Foot[3] - Foot[0] - Foot[2]) / (4.0 * Y);
 	const FVector Up = FVector::CrossProduct(Along, Across).GetSafeNormal() * 1.2;

@@ -7,7 +7,8 @@
     T_Jeep_Dust       four pictures: three puffs and flying grit;  T_Jeep_TyreTrack   print of one tyre (multiplies the ground)
     T_Jeep_Signs      start banner and arrow board
     T_Jeep_Mirror     what the mirrors show below the sky: horizon with trees, dry grass; around the jeep, alpha = not sky
-    T_Jeep_Wood       weathered boards, grain along v;  T_Jeep_Glass   dust on the windscreen that the wipers have left
+    T_Jeep_Wood       weathered boards, grain along v;  T_Jeep_Mud  what the wheels have thrown at the body (R mud, G dust film)
+     T_Jeep_Glass   dust on the windscreen that the wipers have left
 """
 import math
 import os
@@ -298,6 +299,60 @@ def grunge():
     save(np.dstack([fine, big, scr]), "T_Jeep_Grunge")
 
 
+def mud():
+    """What the wheels throw at the body, 4 x 4 m. Upper half: from the side (x -2..2, z -.75..1.25), lower half: from above (y 1..-1).
+    R = mud: drops drawn out along their flight, the crust along the sill, runs; G = film of dust. The layout is that of mud_uv in build_jeep.py."""
+    n = 4096
+    px = n / 4
+    r = np.random.default_rng(17)
+    im = Image.new("L", (n, n), 0)
+    d = ImageDraw.Draw(im)
+
+    def drop(x, y, a, s, stretch, g):
+        L = s * stretch
+        c, q = math.cos(a), math.sin(a)
+        k = 7                                                                   # a tail that gets thinner
+        for i in range(k):
+            t = i / (k - 1)
+            w = s * (1 - .75 * t)
+            cx, cy = (x - c * L * t) * px, (y - q * L * t) * px
+            d.ellipse((cx - w * px / 2, cy - w * px / 2, cx + w * px / 2, cy + w * px / 2), fill=g)
+
+    for wx in (1.22, -1.22):
+        for _ in range(12500):
+            back = r.random() < .86
+            a = math.radians(min(84, abs(r.normal(14, 24)))) * (1 if back else .7)
+            dist = .10 + r.exponential(.30 if back else .16)
+            dx, dz = (-math.cos(a) if back else math.cos(a)), math.sin(a)
+            x, z = wx + (-.30 if back else .28) + dx * dist, -.40 + dz * dist - .10 * dist * dist
+            if not (-1.98 < x < 1.98 and -.74 < z < .9):
+                continue
+            s = float(np.clip(r.lognormal(math.log(.0044), .66), .0014, .021)) * (1.15 - min(dist, 1) * .55)
+            fall = math.atan2(-(dz - .2 * dist), dx)                            # rows run down
+            drop(x + 2, 1.25 - z, fall, s, 1 + r.random() * 3.2, int(150 + 105 * r.random()))
+            if s > .0085 and r.random() < .30:                                  # wet mud runs down
+                L = r.uniform(.012, .05)
+                d.line(((x + 2) * px, (1.25 - z) * px, (x + 2 + r.normal(0, .001)) * px, (1.25 - z + L) * px), fill=170, width=int(2 + r.random() * 3))
+        for _ in range(1500):                                                   # on the fenders, seen from above
+            x, y = wx + r.normal(-.12, .33), .93 - r.exponential(.09)
+            if abs(x) < 1.98 and y > .1:
+                drop(x + 2, 2 + (1 - y * r.choice((-1, 1))), r.normal(math.pi, .5), float(np.clip(r.lognormal(math.log(.0032), .55), .0014, .011)), 1 + 2 * r.random(), int(130 + 110 * r.random()))
+    for _ in range(420):
+        drop(r.uniform(.4, 3.7), 2 + r.uniform(.35, 1.65), r.normal(math.pi, .4), float(np.clip(r.lognormal(math.log(.0026), .4), .0014, .006)), 1 + 2 * r.random(), 150)
+    drops = np.asarray(im.resize((2048, 2048), Image.BOX)).astype(np.float32) / 255
+    m = 2048
+    z = 1.25 - np.arange(m)[:, None] / m * 4
+    side = (np.arange(m)[:, None] < m // 2).astype(np.float32)
+    big, mid, fine = noise(m, 46, 171), noise(m, 9, 172), noise(m, 2.2, 173)
+    streak = noise(m, 5, 174, (1, 9))
+    crust = smooth(-.035, -.15, z + .040 * big + .022 * mid + .010 * fine) * side * (.80 + .10 * fine)
+    x = np.arange(m)[None, :] / m * 4 - 2
+    fan = sum(np.exp(-((x - (wx - .62)) / .30) ** 2) for wx in (1.22, -1.22)) * smooth(.40, -.12, z + .05 * big) * side
+    crust = np.maximum(crust, smooth(.52, .95, fan + .10 * mid + .08 * fine) * .85)
+    film = .42 + .11 * big + .06 * mid + .07 * streak + .30 * fan + .34 * smooth(.28, -.12, z) * side
+    save(np.dstack([np.maximum(gaussian_filter(drops, .5), crust), np.clip(film, 0, 1), fine * .15 + .5]), "T_Jeep_Mud")
+
+
 def cloth():
     n = 512
     y, x = np.mgrid[0:n, 0:n].astype(np.float32)
@@ -451,6 +506,11 @@ def extras():
         d = np.minimum(d, 1 - smooth(.10, .115, q) * smooth(.475, .46, q))
         d += .5 * np.exp(-((q - .475) / .006) ** 2)
     speck = smooth(1.6, 2.6, noise((h, w), 1.1, 121))
+    for k in range(26):                                                       # streaks of the worn rubber along the arcs
+        rr, wd = .13 + .33 * ((k * .618) % 1), .0012 + .0022 * ((k * .377) % 1)
+        for px in (.336, .896):
+            q = np.hypot(x - px, y + .03)
+            d += .13 * np.exp(-((q - rr) / wd) ** 2) * (d < .3)
     d = d * (.55 + .16 * noise((h, w), 12, 122) + .10 * noise((h, w), 1.5, 123)) + .35 * speck + .05
     save(np.dstack([d] * 3), "T_Jeep_Glass")
 
@@ -459,6 +519,7 @@ if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
     atlas()
     grunge()
+    mud()
     cloth()
     track()
     dust()

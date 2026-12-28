@@ -85,7 +85,7 @@ def make_mats():
             g.image = bpy.data.images.load(os.path.join(OUT, "T_Jeep_Grunge.png"), check_existing=True)
             g.image.colorspace_settings.name = "Non-Color"
             nt.links.new(tc.outputs[0], g.inputs[0])
-            # dust = saturate((alpha * 1.7 + fine * 0.6 + smudges * 0.5 - 1.05) * 1.6)
+            # film of dust and caked mud as in import_jeep.dusty
             gs = N("ShaderNodeSeparateColor")
             nt.links.new(g.outputs[0], gs.inputs[0])
 
@@ -98,14 +98,29 @@ def make_mats():
                     else:
                         q.inputs[i].default_value = v
                 return q.outputs[0]
-            d = mth("ADD", mth("MULTIPLY", vc.outputs[1], 1.7), mth("ADD", mth("MULTIPLY", gs.outputs[0], .6), mth("MULTIPLY", gs.outputs[1], .5)))
-            d = mth("MULTIPLY", mth("SUBTRACT", d, 1.05), 1.6)
-            d = mth("MINIMUM", mth("MAXIMUM", d, 0), .85)
+            t2, uv2 = N("ShaderNodeTexImage"), N("ShaderNodeUVMap")
+            uv2.uv_map = "Mud"
+            t2.image = bpy.data.images.load(os.path.join(OUT, "T_Jeep_Mud.png"), check_existing=True)
+            t2.image.colorspace_settings.name = "Non-Color"
+            nt.links.new(uv2.outputs[0], t2.inputs[0])
+            ms = N("ShaderNodeSeparateColor")
+            nt.links.new(t2.outputs[0], ms.inputs[0])
+            step = lambda lo, hi, v: mth("MINIMUM", mth("MAXIMUM", mth("MULTIPLY", mth("SUBTRACT", v, lo), 1 / (hi - lo)), 0), 1)      # noqa: E731
+            q_, p_ = mth("SUBTRACT", gs.outputs[0], .5), mth("SUBTRACT", gs.outputs[1], .5)
+            film = mth("ADD", mth("MULTIPLY", vc.outputs[1], 1.1), mth("ADD", mth("MULTIPLY", p_, .5), mth("SUBTRACT", mth("MULTIPLY", ms.outputs[1], .55), .33)))
+            film = mth("MULTIPLY", step(0, 1, film), .60)
+            cake = mth("MULTIPLY", step(.34, .66, mth("ADD", ms.outputs[0], mth("MULTIPLY", q_, .34))), .94)
+            cake = mth("MAXIMUM", cake, mth("MULTIPLY", step(.66, 1.02, mth("ADD", vc.outputs[1], mth("ADD", mth("MULTIPLY", p_, .55), mth("MULTIPLY", q_, .40)))), .8))
+            d = mth("SUBTRACT", 1, mth("MULTIPLY", mth("SUBTRACT", 1, film), mth("SUBTRACT", 1, cake)))
+            tone = N("ShaderNodeMix")
+            tone.data_type = "RGBA"
+            nt.links.new(mth("MULTIPLY", cake, .72), tone.inputs[0])
+            tone.inputs[6].default_value, tone.inputs[7].default_value = (.310, .185, .108, 1), (.150, .078, .042, 1)
             mx = N("ShaderNodeMix")
             mx.data_type = "RGBA"
             nt.links.new(d, mx.inputs[0])
             nt.links.new(vc.outputs[0], mx.inputs[6])
-            mx.inputs[7].default_value = (.36, .235, .135, 1)
+            nt.links.new(tone.outputs[2], mx.inputs[7])
             nt.links.new(mx.outputs[2], b.inputs["Base Color"])
             nt.links.new(mth("MAXIMUM", sep.outputs[0], mth("MULTIPLY", d, 1.0)), b.inputs["Roughness"])
             nt.links.new(mth("MULTIPLY", sep.outputs[1], mth("SUBTRACT", 1, d)), b.inputs["Metallic"])
@@ -142,7 +157,7 @@ class Look:
         return q
 
 
-PAINT = Look("M_JeepPaint", (0.66, 0.205, 0.022), .32)
+PAINT = Look("M_JeepPaint", (0.45, 0.118, 0.015), .32)
 PAINT_IN = PAINT.with_(dust=.55)
 BLACK = Look("M_JeepParts", (0.022, 0.022, 0.023), .42)                 # satin painted steel
 PLASTIC = Look("M_JeepParts", (0.026, 0.026, 0.027), .62)
@@ -156,7 +171,7 @@ HOOK = Look("M_JeepParts", (0.23, 0.008, 0.006), .36, dust=.25)
 FLAP = Look("M_JeepParts", (0.016, 0.0155, 0.015), .80, dust=.75)
 GAP = Look("M_JeepParts", (0.004, 0.004, 0.004), .9, dust=.25)            # dark joint between two sheets
 OLIVE = Look("M_JeepParts", (0.075, 0.085, 0.040), .5)
-CARPET = Look("M_JeepParts", (0.030, 0.029, 0.027), .9, dust=1.3)
+CARPET = Look("M_JeepParts", (0.062, 0.056, 0.048), .9, dust=1.1)
 ROPE = Look("M_JeepFabric", (0.42, 0.33, 0.20), .9)
 VINYL = Look("M_JeepParts", (0.060, 0.042, 0.030), .5, dust=.6)
 CANVAS = Look("M_JeepFabric", (0.255, 0.170, 0.095), .85, dust=.6)
@@ -486,6 +501,7 @@ class Part:
             bake(ob, ao, floor)
         if self.name == "Body":
             edges_of_paint(me)
+        mud_and_light(me, self.name)
         me.color_attributes.active_color = me.color_attributes["Col"]
         me.color_attributes.render_color_index = 0
         for x in bpy.context.selected_objects:
@@ -595,6 +611,39 @@ def edges_of_paint(me):
                 uv[li].uv = (uv[li].uv[0], sstep(rad(22), rad(42), fold[me.loops[li].vertex_index]))
 
 
+def mud_and_light(me, part):
+    """third UV: place in T_Jeep_Mud (only the body, the rest looks at a clean spot); fourth UV, u: light that comes back from the
+    ground into wheel wells and footwell, which the game's light does not reach"""
+    me.uv_layers.new(name="Mud"), me.uv_layers.new(name="Bounce")
+    m, b = me.uv_layers["Mud"].data, me.uv_layers["Bounce"].data
+    for p in me.polygons:
+        n = p.normal
+        for li in p.loop_indices:
+            c = me.vertices[me.loops[li].vertex_index].co
+            uv, k = (.5, .992), 0.0
+            if part == "Body":
+                x, z = c.x, c.z
+                if abs(n.z) > .75:
+                    uv = ((x + 2) / 4, (c.y + 1) / 4)
+                else:
+                    if abs(n.x) > .75:                                                              # front and back: a piece from behind a wheel
+                        x = c.y * .8 + (.75 if c.x > 0 else -1.05)
+                    uv = ((x + 2) / 4, .5 + (min(z, 1.2) + .75) / 4)
+                if -.62 < c.x < .60 and (abs(c.y) < .60 or n.y * c.y < -.3) and z > -.115:                  # nothing splashes into the cabin
+                    uv = (.5, .992)
+                out = n.y * math.copysign(1, c.y)
+                well = max(sstep(.66, .50, abs(c.x - AX)), sstep(.60, .46, abs(c.x + AX))) * sstep(.37, .33, z) * sstep(.24, .30, abs(c.y))
+                if abs(c.y) > .60 and out > .3 or n.z > .5 and z > .1 or abs(c.y) > .86:
+                    well = 0
+                foot = sstep(-.30, -.10, c.x) * sstep(.62, .56, c.x) * sstep(.46, .36, z) * sstep(-.14, -.12, z)
+                if abs(c.y) > .615 and out > -.3 or c.x < .30 and z > .16 and abs(c.y) > .60:
+                    foot = 0
+                k = max(well, foot)
+            elif part in ("Axle", "Spring", "Legs"):
+                k = 1.0 if part != "Legs" else sstep(-.42, .10, c.x)
+            m[li].uv, b[li].uv = uv, (k, 0)
+
+
 def rrect(cx, cy, w, h, r, n=4):
     """outline of a rounded rectangle"""
     out = []
@@ -632,11 +681,11 @@ def body_dust(co, n):
         back, up = x - co.x, co.z - HUB                                                         # a fan behind the wheel, dense near it
         d = math.hypot(back, up)
         k = max(k, sstep(-.25, .45, back / max(d, .01)) * sstep(1.15, .38, d) * sstep(.42, .60, abs(co.y)))
-    v = .42 * low + .52 * k + .22 * max(0.0, n.z) ** 2 + .05
+    v = .34 * low + .40 * k + .46 * max(0.0, n.z) ** 2 + .07
     if n.z < -.3 and co.z < .3:                                                                 # under wings and floor
         v += .25
     if not outside:
-        v = .40 * (1 - sstep(-.09, .02, co.z)) + .04
+        v = .30 * (1 - sstep(-.09, .02, co.z)) + .04
     return v + .13 * noise.noise(co * 2.3) * (v > .1) + .05 * noise.noise(co * 7.0)
 
 
@@ -813,6 +862,14 @@ def build_body():
         for s in ((1, -1) if mirror else (1,)):
             b.skin([[(p[0], s * p[1], p[2]) for p in r] for r in rows_], look, sharp=45, **k)
 
+    def ends(path, sect, r, look):
+        """the sheet is folded over where it ends"""
+        turn = 1 if path[-1][0] > path[0][0] else -1
+        for a, c in ((path[0], path[1]), (path[-2], path[-1])):
+            d = (Vector(c) - Vector(a)).normalized()
+            n, p = Vector((-d.y, d.x)) * turn, path[0] if a == path[0] else path[-1]
+            b.tube([(p[0] + n.x * (dz - .002), y, p[1] + n.y * (dz - .002)) for y, dz in sect], r, look, 6, mirror=True)
+
     front = FRONT
     crown = [(.46, .006), (.52, .006), (.528, .0095), (.540, .0105), (.552, .0095), (.560, .006), (.66, .005), (.76, .002), (.800, -.001), (.822, -.0055), (.836, -.0125), (.844, -.022), (.847, -.033), (.848, -.046)]      # a pressed bead, a rolled edge
     sweep(front, crown, PAINT, solid=.005)
@@ -820,10 +877,13 @@ def build_body():
     b.plate([(.95, .215), (1.62, .215), (1.70, .20)] + [p for p in apron[::-1] if p[1] > .222], "xz", .462, .470, BLACK.with_(dust=.8), .002, mirror=True, grid=.14, seg=1)
     flare = [(.838, -.006), (.862, -.004), (.900, -.010), (.924, -.020), (.934, -.034), (.935, -.056), (.926, -.058)]
     sweep(front, flare, PLASTIC, solid=.005)
+    ends(front, crown, .0062, PAINT)
+    ends(front, flare, .0058, PLASTIC)
     rear = [(-AX + .555 * math.cos(a) * (1.0 if math.cos(a) > 0 else .96), -.185 + .53 * math.sin(a) ** .82) for a in (math.pi * (.03 + .94 * k / 600) for k in range(601))]
     rear = even(rear, 33)                                                                        # steps of the same length: at the ends the curve bunched up
     rflare = [(W - .004, .020), (W + .012, .012), (.70, .006), (.80, .002), (.88, -.004), (.92, -.014), (.934, -.030), (.935, -.054), (.926, -.056)]
     sweep(rear, rflare, PLASTIC, solid=.005)
+    ends(rear, rflare, .0058, PLASTIC)
     for path, ys in ((front[4:-4:5], .85), (rear[4:-4:5], .664)):
         for x, z in path:
             for s in (1, -1):
@@ -831,7 +891,14 @@ def build_body():
                 n = Vector((x - c, 0, z + .185)).normalized()
                 b.bolt((x + n.x * .004, s * ys, z + n.z * .004), n, ZINC, .0055, .004)
     # inner arch in front, step, mud flaps
-    WELL = BLACK.with_(rough=.8, dust=1.1)
+    WELL = BLACK.with_(colour=(.052, .048, .044), rough=.8, dust=.9)
+    for x in (.78, .96, 1.14, 1.32, 1.50):                                                         # pressed ribs of the inner fender
+        b.box(x - .016, x + .016, .295, .303, -.11, .19, WELL, .003, mirror=True)
+        b.box(x - .016, x + .016, .30, .47, .199, .206, WELL, .003, mirror=True)
+    LINE = Look("M_JeepParts", (.30, .17, .09), .4, .6, dust=.5)                                   # brake pipe in its clips
+    b.tube(bend([(.66, .306, .10), (.98, .306, .10), (.98, .306, .035), (.965, .306, .02)], .04), .0042, LINE, 6, mirror=True)
+    for x in (.72, .86):
+        b.box(x - .007, x + .007, .302, .313, .088, .112, ZINC, .002, mirror=True)
     b.box(.64, 1.60, .285, .297, -.13, .335, WELL, 0, mirror=True, grid=.2)
     b.box(.64, 1.60, .297, .475, .205, .215, WELL, 0, mirror=True, grid=.2)
     b.box(.64, .652, .297, .60, -.13, .215, WELL, 0, mirror=True, grid=.2)
@@ -1030,13 +1097,15 @@ def build_body():
         b.picture(c, "map", ATLASL.with_(rough=.9, dust=0, colour=(.72, .68, .58)), sub=(0, k / 4, .5, (k + 1) / 4))
     # pedals, levers
     for y, w in ((.17, .032), (.30, .038), (.42, .034)):
-        b.tube([(.50, y, .16), (.40, y, -.02)], .009, BLACK, 8)
+        b.tube([(.50, y, .16), (.40, y, -.02)], .009, ZINC, 8)
+        for k_ in (-1, 0, 1):                                                                      # ribs of the rubber, the steel shows where the shoe rubs
+            b.box(-.0095, -.005, -w * .8, w * .8, -.003 + k_ * .022, .003 + k_ * .022, ZINC, .001, m=T((.395, y, -.03)) @ Matrix.Rotation(rad(-28), 4, "Y"))
         b.box(-.006, .006, -w, w, -.042, .042, RUBBER, .004, m=T((.395, y, -.03)) @ Matrix.Rotation(rad(-28), 4, "Y"))
     b.lathe([(.055, 0), (.050, .012), (.034, .03), (.030, .04), (.022, .06), (.018, .075), (.010, .09)], SOFT, T((.10, .02, .010)) @ UPM, 16)
     b.tube(bend([(.10, .02, .07), (.085, .02, .20), (.035, .035, .285)], .1), .0075, STEEL, 10)
-    b.lathe([(.008, -.02), (.017, -.012), (.023, .008), (.019, .026), (0, .032)], BLACK, T((.030, .037, .295)) @ Matrix.Rotation(rad(-12), 4, "Y") @ UPM, 18)
+    b.lathe([(.008, -.02), (.017, -.012), (.023, .008), (.019, .026), (0, .032)], Look("M_JeepParts", (.17, .075, .032), .35, dust=.2), T((.030, .037, .295)) @ Matrix.Rotation(rad(-12), 4, "Y") @ UPM, 18)
     b.tube([(-.02, -.055, .01), (-.045, -.055, .15)], .007, STEEL, 8)
-    b.ball((-.047, -.055, .165), .019, BLACK, seg=14)
+    b.ball((-.047, -.055, .165), .019, HOOK, seg=14)
     b.tube(bend([(-.30, .0, -.01), (-.12, .0, .05), (-.02, .0, .135)], .08), .010, BLACK, 8)
     b.tube([(-.05, .0, .115), (.0, .0, .152)], .014, SOFT, 10)
 
@@ -1265,7 +1334,7 @@ def build_wheel():
 
     def dusty(co, n):
         r = math.hypot(co.x, co.z)
-        return (.55 if .335 < r < .368 else .27 if r >= .368 else .33) + .12 * noise.noise(co * 6)
+        return (.40 if .335 < r < .368 else .27 if r >= .368 else .33) + .12 * noise.noise(co * 6)
     return w.finish(ao=.12, dusty=dusty, floor=.35)
 
 
@@ -1282,6 +1351,9 @@ def build_axle():
         ax.box(-.05, .05, s * .45 - .035, s * .45 + .035, .036, .050, BLACK, .004)
         ax.tube([(-.03, s * .42, .02), (-.10, s * .36, .30)], .019, RED, 12)                  # damper
         ax.tube([(-.02, s * .42, -.02), (-.035, s * .42, .05)], .026, RED, 12)
+    for s in (1, -1):                                                                              # brake pipe on the axle, hose to the drum
+        ax.tube([(-.005, .06, .058), (0, s * .30, .047), (0, s * .56, .044), (-.02, s * .60, .075)], .0045, Look("M_JeepParts", (.30, .17, .09), .4, .6, dust=.5), 6)
+        ax.lathe([(.062, 0), (.070, .003), (.070, .012), (.058, .016), (0, .016)], BLACK, T((0, s * .45, .049)) @ UPM, 18)
     ax.tube([(.09, -.60, -.01), (.09, .60, -.01)], .012, ZINC, 8)
     return ax.finish(dusty=lambda co, n: .55 + .2 * noise.noise(co * 5))
 
@@ -1304,7 +1376,17 @@ def build_steering():
         ring.append((0, .185 * math.cos(a), .185 * math.sin(a)))
         r.append(.0150)
     grip = Look("M_JeepParts", (.034, .024, .018), .48, dust=.5)
-    st.tube(ring, r, grip, 18, closed=True)
+    def worn(co):                                                                                  # polished and paler where the hands are
+        a = math.degrees(math.atan2(co.z, abs(co.y)))
+        k = math.exp(-((a - 28) / 26) ** 2) * (.75 + .5 * noise.noise(co * 40)) + .35 * max(0, noise.noise(co * 16))
+        return (1 + 1.5 * k, 1 + 1.25 * k, 1 + 1.0 * k)
+    st.tube(ring, r, grip, 18, closed=True, tint=worn)
+    for k in range(108):                                                                           # seam on the inner side of the rim
+        a = 2 * math.pi * (k + .5) / 108
+        if min(abs((math.degrees(a) - g_ + 180) % 360 - 180) for g_ in (0, 180, 270)) < 8:
+            continue
+        pt_ = lambda a_, x_: (x_, (.185 - .0152) * math.cos(a_), (.185 - .0152) * math.sin(a_))      # noqa: E731
+        st.tube([pt_(a - .010, -.0034), pt_(a + .010, .0034)], .0009, Look("M_JeepFabric", (.30, .22, .13), .8, dust=.2), 4)
     for a, k in ((a, k) for a in (0, 180, 270) for k in (-1, 1)):                                # leather ends in a seam beside each spoke
         c, s_ = math.cos(rad(a + 7 * k)), math.sin(rad(a + 7 * k))
         t_ = Vector((0, -s_, c))
@@ -1333,6 +1415,41 @@ def build_needle():
 
 
 # ------------------------------------------------------------------ driver ---
+def build_legs():
+    """what the driver sees of himself; from outside the whole figure sits there"""
+    lg = Part("Legs")
+    for s, foot_y, knee_y in ((1, .425, .455), (-1, .185, .205)):                                   # left foot in front of the clutch, right one on the gas
+        hip = Vector((-.40, DY + s * .095, .235))
+        knee, ankle = Vector((.085, knee_y, .300)), Vector((.335, foot_y, .035))
+        line = _spline([hip, hip.lerp(knee, .5) + Vector((0, 0, .012)), knee + Vector((-.045, 0, .008)), knee + Vector((.035, 0, -.028)), knee.lerp(ankle, .5) + Vector((-.012, 0, .0)), ankle], 7)
+        def width(t):
+            return .086 - .022 * sstep(0, .55, t) - .004 * sstep(.6, .75, t) - .008 * sstep(.75, 1, t)
+        rs = [width(i / (len(line) - 1)) for i in range(len(line))]
+        def folds(co, s=s):                                                                          # cloth pulled round the knee, bunched above the boot
+            t = sstep(-.40, .34, co.x)
+            q = .0070 * math.sin(co.x * 95 + co.y * 55 + 3 * noise.noise(co * 9)) * (math.exp(-((co.x - .06) / .09) ** 2) + math.exp(-((co.x - .31) / .05) ** 2) + .35)
+            v = noise.noise(co * 14 + Vector((s * 3, 0, 0))) * .005 + q
+            c = Vector((co.x, hip.y + (foot_y - hip.y) * t, co.z))
+            d = Vector((0, co.y - c.y, .02)).normalized()
+            return co + d * v
+        lg.tube(line, rs, Look("M_JeepFabric", (.205, .175, .130), .9, dust=.5), 20, sharp=80, warp=folds)
+        rows = [((.27, .040), .052, .048), ((.31, .020), .050, .060), ((.36, -.018), .044, .046), ((.42, -.032), .047, .034), ((.455, -.036), .040, .026), ((.478, -.040), .020, .014)]
+        sole = -.070
+        bm = bmesh.new()
+        rings = [[bm.verts.new((x + (.0 if math.sin(a) > 0 else -.004), foot_y + s * .006 * k + w * math.cos(a), max(sole, z + h * math.sin(a) if math.sin(a) > 0 else z + (z - sole) * math.sin(a)))) for a in (2 * math.pi * j / 16 for j in range(16))]
+                 for k, ((x, z), w, h) in enumerate(rows)]
+        for A, B in zip(rings, rings[1:]):
+            for j in range(16):
+                bm.faces.new((A[j], A[(j + 1) % 16], B[(j + 1) % 16], B[j]))
+        bm.faces.new(rings[0])
+        bm.faces.new(rings[-1])
+        lg.add(bm, Look("M_JeepParts", (.115, .062, .032), .55, dust=.9), sharp=60)
+        for k in range(4):                                                                           # laces
+            x, z = .325 + .026 * k, .066 - .024 * k
+            lg.tube([(x, foot_y - .022, z), (x + .003, foot_y, z + .007), (x, foot_y + .022, z)], .0024, Look("M_JeepFabric", (.32, .26, .17), .9), 5)
+    return lg.finish(ao=.25, dusty=lambda co, n: .16 + .35 * sstep(.15, .40, co.x) + .1 * noise.noise(co * 6), floor=.42)
+
+
 SHIRT = Look("M_JeepFabric", (.105, .185, .290), .9, dust=.35)
 TROUSERS = Look("M_JeepFabric", (.200, .165, .115), .9, dust=.6)
 BOOT = Look("M_JeepParts", (.085, .046, .025), .6)
@@ -1401,7 +1518,7 @@ def build_props():
 # ------------------------------------------------------------------ build, preview ---
 obs = {}
 for name, fn in (("Body", build_body), ("Glass", build_glass), ("Lamps", build_lamps), ("Wheel", build_wheel), ("Axle", build_axle), ("Spring", build_spring),
-                 ("Steering", build_steering), ("Needle", build_needle), ("Props", build_props)):
+                 ("Steering", build_steering), ("Needle", build_needle), ("Legs", build_legs), ("Props", build_props)):
     if want(name):
         obs[name] = fn()
 for k, v in sorted(STAT.items(), key=lambda q: -q[1])[:45]:
