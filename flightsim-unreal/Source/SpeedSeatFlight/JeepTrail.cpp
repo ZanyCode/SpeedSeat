@@ -181,7 +181,7 @@ void UJeepRig::UpdateTrail(float Dt, const FJeepModel& M)
 		const FLinearColor Tint = bEarth ? FLinearColor(0.60f, 0.285f, 0.160f) : FLinearColor(0.46f, 0.39f, 0.27f);
 		const float Shade = Rnd.FRandRange(0.88f, 1.08f);
 		// begins where the tyre leaves the ground, small and dense, and grows on the way: no veil over the tail of the car
-		Puff(Foot - Vel.GetSafeNormal() * Rnd.FRandRange(12.f, 50.f) + FVector(0, 0, 4), Drift * FVector(0.8, 0.8, 1.0), Tint * Shade, (17.f + 19.f * Power) * Rnd.FRandRange(0.7f, 1.4f), Rnd.FRandRange(2.2f, 4.6f), (bEarth ? 0.52f : 0.17f) * Rnd.FRandRange(0.6f, 1.1f) * Power * (W < 2 ? 0.45f : 1.f), false);
+		Puff(Foot - Vel.GetSafeNormal() * Rnd.FRandRange(6.f, 34.f) + FVector(0, 0, 4), Drift * FVector(0.8, 0.8, 1.0), Tint * Shade, (15.f + 17.f * Power) * Rnd.FRandRange(0.7f, 1.4f), Rnd.FRandRange(2.2f, 4.6f), (bEarth ? 0.66f : 0.20f) * Rnd.FRandRange(0.6f, 1.1f) * Power * (W < 2 ? 0.45f : 1.f), false);
 		for (int32 K = 0; bEarth && K < (W < 2 ? 1 : 2); ++K)
 		{
 			if (Rnd.FRand() > 0.55f * Power + Slip * 0.5f) continue;
@@ -220,7 +220,7 @@ void UJeepRig::UpdateTrail(float Dt, const FJeepModel& M)
 		P.Pos += P.Vel * Dt;
 		const float Size = bGrit ? P.Size * (1.f + 1.6f * X) : P.Size * (1.f + 4.4f * FMath::Sqrt(X));
 		const float Near = Fade(float(FVector::Dist(P.Pos, Viewer)), Size * 0.7f, Size * 2.0f + 60.f);      // never a wall in front of the eyes
-		const float A = P.Alpha * Fade(X, 0.f, 0.08f) * FMath::Pow(1.f - X, 1.4f) * Near;
+		const float A = P.Alpha * Fade(P.Age, -0.02f, bGrit ? 0.03f : 0.05f) * FMath::Pow(1.f - X, 1.4f) * Near;
 		const float Turn = P.Turn + (bGrit ? 5.f : 0.35f) * P.Age;
 		const FVector Ax = (Right * FMath::Cos(Turn) + High * FMath::Sin(Turn)) * Size, Ay = (High * FMath::Cos(Turn) - Right * FMath::Sin(Turn)) * Size;
 		const FVector At = P.Pos + FVector(0, 0, bGrit ? 0.f : Size * 0.35f);

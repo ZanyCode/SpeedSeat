@@ -24,10 +24,10 @@ MUL, ADD, SUB = unreal.MaterialExpressionMultiply, unreal.MaterialExpressionAdd,
 C1, C2, C3, C4 = (getattr(unreal.CustomMaterialOutputType, f"CMOT_FLOAT{k}") for k in range(1, 5))
 
 LODS = {   # share of the triangles and screen size of LOD 0, 1, 2, ...; outlines near the eye (rims, hub) are thinned out little; all of it close up: about 70,000
-    "Body": ((0.58, 1.0), (0.26, 0.40), (0.10, 0.15), (0.03, 0.05)), "Wheel": ((0.85, 1.0), (0.60, 0.17), (0.22, 0.07), (0.08, 0.025)),
-    "Steering": ((0.75, 1.0), (0.28, 0.20), (0.15, 0.06)),      # from outside the wheel shows its second step
+    "Body": ((0.58, 1.0), (0.26, 0.40), (0.10, 0.15), (0.03, 0.05)), "Wheel": ((1.0, 1.0), (0.55, 0.18), (0.36, 0.055), (0.08, 0.018)),
+    "Steering": ((1.0, 1.0), (0.28, 0.20), (0.15, 0.06)),      # from outside the wheel shows its second step
     "Lamps": ((0.55, 1.0), (0.22, 0.20)),
-    "Axle": ((0.65, 1.0), (0.30, 0.15)), "Spring": ((0.55, 1.0), (0.45, 0.02)),
+    "Axle": ((0.65, 1.0), (0.30, 0.15)), "Spring": ((1.0, 1.0), (0.45, 0.035)),
 }
 
 
@@ -180,7 +180,11 @@ def pictures(name, T):
     B.out(m, t, P.MP_OPACITY_MASK, "A")
     B.out(m, code(m, C1, "return S.x;", -600, 300, S=s), P.MP_ROUGHNESS)
     lamps = B.night_param(m, -1200, 700, "Lamps")
-    B.out(m, code(m, C3, "float g = saturate(1 - S.y); return T * g * (.10 + saturate(L) * (g > .5 ? 14.0 : 2.2));", -600, 500, T=(t, "RGB"), S=s, L=lamps), P.MP_EMISSIVE_COLOR)
+    B.out(m, code(m, C3, """float g = saturate(1 - S.y); 
+bool print = (U.x < .5 && U.y < .25) || (U.x > .5 && U.x < .75 && U.y > .0625 && U.y < .1875);      // the instruments: their print is to be read in the shade too
+return T * g * (.10 + saturate(L) * (g > .5 ? 14.0 : 2.2)) + (print ? T * T * .30 * D : 0);""", -600, 500, T=(t, "RGB"), S=s, L=lamps, U=coords(m, 0, -1200, 900), D=B.day_factor(m, -1200, 1050, 0.0)), P.MP_EMISSIVE_COLOR)
+    n = B.sample(m, T["T_Jeep_Atlas_N"], None, -1200, 1300, normal=True)                  # flat but for the tyres: letters, ribs, sipes
+    B.out(m, n, P.MP_NORMAL, "RGB")
     return done(m)
 
 
@@ -205,7 +209,7 @@ def glass(name, T):
     fr.set_editor_property("base_reflect_fraction", 0.04)
     # u from 2 to 3: the domed glasses of the dials, clean, with the bright sky mirrored in their upper half
     d = code(m, C2, """float2 q = (frac(U) - .5) * 2; bool dial = U.x > 1.5;
-float r = length(q), sky = smoothstep(.98, .86, r) * smoothstep(1.20, 1.34, length(q - float2(.18, .70)));
+float r = length(q), sky = smoothstep(1.0, .55, r) * smoothstep(1.0, 1.75, length(q - float2(.18, .70)));
 return float2(dial ? 0 : T, dial ? saturate(sky) : 0);""", -700, 100, T=(t, "R"), U=coords(m, 0, -900, 500))
     ahead = B.expr(m, unreal.MaterialExpressionTransform, -900, 700)
     ahead.set_editor_property("transform_source_type", unreal.MaterialVectorCoordTransformSource.TRANSFORMSOURCE_LOCAL)
@@ -214,7 +218,7 @@ return float2(dial ? 0 : T, dial ? saturate(sky) : 0);""", -700, 100, T=(t, "R")
     B.out(m, code(m, C3, "return lerp(lerp(float3(.012, .016, .018), float3(.40, .33, .25), saturate(D.x * 1.4)), float3(.55, .66, .80), D.y);", -500, 0, D=d), P.MP_BASE_COLOR)
     B.out(m, code(m, C1, "return .04 + D.x * .5;", -500, 150, D=d), P.MP_ROUGHNESS)
     # from outside the sun lights up every grain: there half of it is enough
-    B.out(m, code(m, C1, "return saturate(.03 + D.x * (dot(V, X) > 0 ? .17 : .46) + D.y * .16 + F * .25);", -500, 300, D=d, X=ahead, V=B.expr(m, unreal.MaterialExpressionCameraVectorWS, -900, 900), F=fr), P.MP_OPACITY)
+    B.out(m, code(m, C1, "return saturate(.03 + D.x * (dot(V, X) > 0 ? .17 : .46) + D.y * .07 + F * .25);", -500, 300, D=d, X=ahead, V=B.expr(m, unreal.MaterialExpressionCameraVectorWS, -900, 900), F=fr), P.MP_OPACITY)
     return done(m)
 
 
@@ -348,7 +352,7 @@ def main():
     if left:
         raise RuntimeError(f"another program keeps these open, nothing was imported: {left}")
     T = {n: picture(n, **k) for n, k in {
-        "T_Jeep_Atlas": {}, "T_Jeep_Grunge": dict(linear=True), "T_Jeep_Mud": dict(linear=True, clamp="xy"), "T_Jeep_Wear": dict(linear=True, clamp="xy"),
+        "T_Jeep_Atlas": {}, "T_Jeep_Atlas_N": dict(normal=True), "T_Jeep_Grunge": dict(linear=True), "T_Jeep_Mud": dict(linear=True, clamp="xy"), "T_Jeep_Wear": dict(linear=True, clamp="xy"),
         "T_Jeep_Paint": dict(linear=True), "T_Jeep_Paint_N": dict(normal=True), "T_Jeep_Fabric_N": dict(normal=True), "T_Jeep_Plastic_N": dict(normal=True), "T_Jeep_Wood": {},
         "T_Jeep_Dust": dict(clamp="xy"), "T_Jeep_TyreTrack": dict(linear=True, clamp="x"),
         "T_Jeep_Signs": dict(clamp="xy"), "T_Jeep_RearIn": dict(clamp="xy"), "T_Jeep_RearOut": dict(clamp="xy"), "T_Jeep_Glass": dict(linear=True, clamp="xy")}.items()}

@@ -1,6 +1,6 @@
 """Draws everything the jeep and its course need as pictures: Tools/out/jeep/T_Jeep_*.png (own drawings, numpy and Pillow).
 
-    T_Jeep_Atlas      dials, plate, lamps, tyre side, radio, switches, stickers, map; alpha = where the picture is (regions: ATLAS)
+    T_Jeep_Atlas      dials, plate, lamps, tyre side, worn tops of the tread, radio, switches, stickers, map; alpha = where the picture is (regions: ATLAS)
     T_Jeep_Grunge     tiling masks: R fine dust, G large smudges, B scratches and chips
     T_Jeep_Fabric_N   canvas weave, T_Jeep_Plastic_N   leather grain of plastic
     T_Jeep_Track_D/_N wheel ruts of the course, 16 m along x 14 m across; alpha of _D = height
@@ -32,6 +32,7 @@ ATLAS = {
     "tyre": (0, 512, 1024, 1536), "radio": (1024, 512, 1536, 704), "switches": (1024, 704, 1536, 832), "tail": (1536, 512, 1792, 1024),
     "amber": (1792, 512, 2048, 768), "white": (1792, 768, 2048, 1024), "stripe": (1024, 1024, 2048, 1280), "logo": (1024, 1280, 1536, 1792),
     "label": (1536, 1280, 2048, 1536), "mesh": (0, 1536, 512, 2048), "map": (512, 1536, 1024, 2048), "grass": (1024, 832, 1536, 1024),
+    "tread": (1024, 1792, 2048, 2048),
 }
 
 
@@ -85,10 +86,10 @@ def dial(d, cx, cy, r, top, step, minor, unit, red=None, scale=1):
         half = i % 2 == 1
         big = not half and abs(v / step - round(v / step)) < 1e-6
         a, r0 = ang(v), r * (.76 if big else .87 if half else .83)
-        d.line((cx + math.sin(a) * r0, cy - math.cos(a) * r0, cx + math.sin(a) * r * .91, cy - math.cos(a) * r * .91), fill=(232, 226, 205), width=(5 if big else 1 if half else 2) * K)
+        d.line((cx + math.sin(a) * r0, cy - math.cos(a) * r0, cx + math.sin(a) * r * .91, cy - math.cos(a) * r * .91), fill=(244, 240, 226), width=(7 if big else 2 if half else 4) * K)
         if big:
-            text(d, (cx + math.sin(a) * r * .60, cy - math.cos(a) * r * .60), str(int(v / scale)), r * .17, (232, 226, 205))
-    text(d, (cx, cy + r * .45), unit, r * .13, (190, 186, 170))
+            text(d, (cx + math.sin(a) * r * .59, cy - math.cos(a) * r * .59), str(int(v / scale)), r * .19, (244, 240, 226))
+    text(d, (cx, cy + r * .45), unit, r * .13, (225, 222, 208))
 
 
 def lamp(size, base, flutes=18, bulb=(1.0, 0.97, 0.9)):
@@ -203,6 +204,9 @@ def atlas():
     ring("31x10.50 R15 LT  6PR", 150, 26, (30, 30, 30, 255), .70)
     ring("MAX LOAD 1030 KG  AT 350 KPA", 325, 22, (30, 30, 30, 255), .70)
     a = np.asarray(big.resize((n, n), Image.LANCZOS)).astype(np.float32) / 255
+    relief = np.zeros((1024, 1024), np.float32)                                              # half the size of the atlas: height of what is moulded
+    lum = a.mean(-1) + .006 * noise(n, 2, 8)
+    relief[256:768, 0:512] = np.asarray(Image.fromarray(np.clip(lum, 0, .22)).resize((512, 512), Image.BOX)) * 9
     a = a * (1 + 0.10 * noise(n, 5, 3)[..., None]) + 0.004 * noise(n, 1, 4)[..., None]
     # earth: thick between the lugs, thinner towards the rim, in splashes; it lies in the moulded letters too
     y, x = np.mgrid[0:n, 0:n] / (n - 1) * 2 - 1
@@ -215,6 +219,30 @@ def atlas():
     earth = np.array([.42, .325, .25]) * (1 + .10 * fine + .08 * mid)[..., None] * (1 - .20 * mud_ * (mid > .4))[..., None]
     a = a * (1 - cover[..., None]) + earth * cover[..., None]
     paste(im, "tyre", np.dstack([a, np.ones((n, n))]))
+
+    # worn tops of the tread blocks, 4 x 2 different ones: sipes full of earth, chunks torn out, dust in the pores
+    cells = []
+    for j in range(8):
+        w, h = 256, 128
+        y, x = np.mgrid[0:h, 0:w].astype(np.float32)
+        r = np.random.default_rng(60 + j)
+        cut = np.zeros((h, w), np.float32)
+        for k in range(3 if j % 3 else 2):
+            c_ = w * (k + 1) / (4 if j % 3 else 3) + r.uniform(-9, 9)
+            zig = c_ + 9 * (np.abs(((y + r.uniform(0, 40)) / 21) % 2 - 1) - .5) * 2 + (y - 64) * r.uniform(-.12, .12)
+            ends_ = smooth(6, 14, y) if (k + j) % 2 else 1 - smooth(h - 14, h - 6, y)
+            cut = np.maximum(cut, (1 - smooth(2.2, 4.2, np.abs(x - zig))) * ends_)
+        torn = smooth(1.75, 2.3, noise((h, w), 7, 70 + j) + .5 * noise((h, w), 2, 80 + j))
+        pores, broad = noise((h, w), 1.1, 90 + j), noise((h, w), 22, 100 + j)
+        rim_ = 1 - smooth(0, 11, np.minimum.reduce([x - 6, y - 5, w - 7 - x, h - 6 - y]) + 2.5 * noise((h, w), 5, 110 + j))
+        film = np.clip(.16 + .10 * pores + .13 * broad + .30 * rim_, 0, .75)
+        cover = np.maximum(np.maximum(film, cut * .85), torn * .75)[..., None]
+        rubber = np.array([.150, .147, .143]) * (1 + .10 * pores)[..., None] * (1 - .75 * cut)[..., None]
+        cells.append((rubber * (1 - cover) + np.array([.40, .30, .23]) * (1 - .55 * cut)[..., None] * cover, 1 - cut * 1.0 - torn * .45 - .25 * rim_ + .03 * pores))
+    grid_ = lambda k: np.concatenate([np.concatenate([c_[k] for c_ in cells[4 * q:4 * q + 4]], 1) for q in (0, 1)], 0)      # noqa: E731
+    paste(im, "tread", np.dstack([grid_(0), np.ones((256, 1024))]))
+    relief[896:1024, 512:1024] = np.asarray(Image.fromarray(grid_(1).astype(np.float32)).resize((512, 128), Image.BOX)) * 1.1
+    normal(relief, 1.0, "T_Jeep_Atlas_N")
 
     def radio(d, w, h):
         d.rounded_rectangle((3 * K, 3 * K, w - 4 * K, h - 4 * K), 10 * K, fill=(20, 20, 21, 255), outline=(60, 60, 60, 255), width=2 * K)
