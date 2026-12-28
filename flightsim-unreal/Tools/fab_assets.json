@@ -1006,6 +1006,92 @@
   "meshes": []
  },
  {
+  "listing": "9b548af1-d8f2-4287-877a-b2d9195b4140",
+  "title": "Leather Fern",
+  "type": "3d-model",
+  "url": "https://www.fab.com/listings/9b548af1-d8f2-4287-877a-b2d9195b4140",
+  "tier": "mid",
+  "seller": "Quixel Megascans",
+  "plugins": [],
+  "skeletal": [],
+  "files": [
+   "Fab/Megascans/Plants/Leather_Fern_tkytbjdia/Medium/FoliageTypes/FT_tkytbjdia_VarA.uasset",
+   "Fab/Megascans/Plants/Leather_Fern_tkytbjdia/Medium/FoliageTypes/FT_tkytbjdia_VarB.uasset",
+   "Fab/Megascans/Plants/Leather_Fern_tkytbjdia/Medium/FoliageTypes/FT_tkytbjdia_VarC.uasset",
+   "Fab/Megascans/Plants/Leather_Fern_tkytbjdia/Medium/FoliageTypes/FT_tkytbjdia_VarD.uasset",
+   "Fab/Megascans/Plants/Leather_Fern_tkytbjdia/Medium/FoliageTypes/FT_tkytbjdia_VarE.uasset",
+   "Fab/Megascans/Plants/Leather_Fern_tkytbjdia/Medium/tkytbjdia_tier_2/Materials/MI_tkytbjdia.uasset",
+   "Fab/Megascans/Plants/Leather_Fern_tkytbjdia/Medium/tkytbjdia_tier_2/Materials/MI_tkytbjdia_Billboard.uasset",
+   "Fab/Megascans/Plants/Leather_Fern_tkytbjdia/Medium/tkytbjdia_tier_2/StaticMeshes/SM_tkytbjdia_VarA.uasset",
+   "Fab/Megascans/Plants/Leather_Fern_tkytbjdia/Medium/tkytbjdia_tier_2/StaticMeshes/SM_tkytbjdia_VarB.uasset",
+   "Fab/Megascans/Plants/Leather_Fern_tkytbjdia/Medium/tkytbjdia_tier_2/StaticMeshes/SM_tkytbjdia_VarC.uasset",
+   "Fab/Megascans/Plants/Leather_Fern_tkytbjdia/Medium/tkytbjdia_tier_2/StaticMeshes/SM_tkytbjdia_VarD.uasset",
+   "Fab/Megascans/Plants/Leather_Fern_tkytbjdia/Medium/tkytbjdia_tier_2/StaticMeshes/SM_tkytbjdia_VarE.uasset",
+   "Fab/Megascans/Plants/Leather_Fern_tkytbjdia/Medium/tkytbjdia_tier_2/Textures/T_tkytbjdia_2K_B.uasset",
+   "Fab/Megascans/Plants/Leather_Fern_tkytbjdia/Medium/tkytbjdia_tier_2/Textures/T_tkytbjdia_2K_Billboard_B-O.uasset",
+   "Fab/Megascans/Plants/Leather_Fern_tkytbjdia/Medium/tkytbjdia_tier_2/Textures/T_tkytbjdia_2K_Billboard_N-T.uasset",
+   "Fab/Megascans/Plants/Leather_Fern_tkytbjdia/Medium/tkytbjdia_tier_2/Textures/T_tkytbjdia_2K_N.uasset",
+   "Fab/Megascans/Plants/Leather_Fern_tkytbjdia/Medium/tkytbjdia_tier_2/Textures/T_tkytbjdia_2K_ORT.uasset"
+  ],
+  "meshes": [
+   {
+    "mesh": "/Game/Fab/Megascans/Plants/Leather_Fern_tkytbjdia/Medium/tkytbjdia_tier_2/StaticMeshes/SM_tkytbjdia_VarA",
+    "triangles": 656,
+    "lods": 4,
+    "nanite": false,
+    "size_m": [
+     1.45,
+     1.27,
+     0.5
+    ]
+   },
+   {
+    "mesh": "/Game/Fab/Megascans/Plants/Leather_Fern_tkytbjdia/Medium/tkytbjdia_tier_2/StaticMeshes/SM_tkytbjdia_VarB",
+    "triangles": 755,
+    "lods": 4,
+    "nanite": false,
+    "size_m": [
+     1.49,
+     1.45,
+     0.46
+    ]
+   },
+   {
+    "mesh": "/Game/Fab/Megascans/Plants/Leather_Fern_tkytbjdia/Medium/tkytbjdia_tier_2/StaticMeshes/SM_tkytbjdia_VarC",
+    "triangles": 615,
+    "lods": 4,
+    "nanite": false,
+    "size_m": [
+     1.07,
+     1.25,
+     0.34
+    ]
+   },
+   {
+    "mesh": "/Game/Fab/Megascans/Plants/Leather_Fern_tkytbjdia/Medium/tkytbjdia_tier_2/StaticMeshes/SM_tkytbjdia_VarD",
+    "triangles": 603,
+    "lods": 4,
+    "nanite": false,
+    "size_m": [
+     0.79,
+     0.79,
+     0.18
+    ]
+   },
+   {
+    "mesh": "/Game/Fab/Megascans/Plants/Leather_Fern_tkytbjdia/Medium/tkytbjdia_tier_2/StaticMeshes/SM_tkytbjdia_VarE",
+    "triangles": 465,
+    "lods": 4,
+    "nanite": false,
+    "size_m": [
+     0.53,
+     0.64,
+     0.11
+    ]
+   }
+  ]
+ },
+ {
   "listing": "3b401ef0-0308-4a78-b61d-5f27328826cf",
   "title": "Military Trenches Debris Patch Rock S 01",
   "type": "3d-model",

@@ -191,6 +191,8 @@ void AIslandScatter::TraceLayer(int32 L, int32 Attempts, int32 NumMeshes, TArray
 		if (Layer.SizeWaves > 0.f) S *= 1.f + Layer.SizeWaves * FMath::Clamp(3.f * ValueNoise(Xm / 70.f, Ym / 70.f, Seed + 700) - 1.5f, -1.f, 1.f);
 		// thin forest at its edge: smaller trees. A single one of full size stood beside the palms of the coast like a tower
 		if (Layer.ZoneMap == 0 && Layer.ZoneChannel == 1 && Layer.CullDistanceM >= 2000.f) S *= FMath::Lerp(0.5f, 1.f, FMath::SmoothStep(0.15f, 0.65f, SampleZone(0, 1, P)));
+		// no giants: waves and dice together made a rain tree of 50 m. On the wind-swept cone and its ridges the trees stay low
+		if (Layer.ZoneMap == 0 && Layer.ZoneChannel == 1 && Layer.CullDistanceM >= 2000.f) S = FMath::Min(S, Layer.ScaleMax * 1.08f) * FMath::Lerp(1.f, 0.42f, FMath::SmoothStep(260.f, 420.f, Hm));
 		const FVector Loc = Hit.ImpactPoint - Up * SinkOf(Layer, S) - GetActorLocation();
 		const int32 Which = Rng.RandHelper(NumMeshes);
 		// only here, after all the dice: no other plant of the island moves
@@ -216,7 +218,7 @@ FString AIslandScatter::BakePath() { return FPaths::Combine(FPaths::ProjectConte
 
 uint32 AIslandScatter::RulesCrc() const
 {
-	FString Rules = FString::Printf(TEXT("v4 %d %.2f"), Seed, ExtentM);
+	FString Rules = FString::Printf(TEXT("v5 %d %.2f"), Seed, ExtentM);
 	for (const FScatterLayer& L : ScatterLayers)
 	{
 		FString T;
@@ -467,10 +469,13 @@ void AIslandScatter::Rebuild()
 		PerMesh.SetNum(Hism.Num());
 		// fewer trees in the lower presets, but larger crowns: the forest roof stays closed at the same number of trees
 		const float Grow = Layer.Name.Contains(TEXT("canopy")) && BuiltQuality < 2 ? 1.14f : 1.f;
+		// narrow and broad crowns of the same model (the height stays: FlightObstacles reads it)
+		const bool bShapes = Layer.ZoneMap == 0 && Layer.ZoneChannel == 1 && Layer.CullDistanceM >= 3000.f;
+		auto Broad = [](uint32 A) { return 0.84 + 0.36 * double((A * 2654435761u) >> 16) / 65535.0; };
 		for (const FPlant& P : Plants)
 		{
 			if (int32(P.Attempt) >= Attempts) break;
-			PerMesh[FMath::Min<int32>(P.Mesh, Hism.Num() - 1)].Add(FTransform(FQuat(P.Rot[0], P.Rot[1], P.Rot[2], P.Rot[3]).GetNormalized(), FVector(P.Pos), FVector(P.Scale * Grow)));
+			PerMesh[FMath::Min<int32>(P.Mesh, Hism.Num() - 1)].Add(FTransform(FQuat(P.Rot[0], P.Rot[1], P.Rot[2], P.Rot[3]).GetNormalized(), FVector(P.Pos), FVector(P.Scale * Grow) * (bShapes ? FVector(Broad(P.Attempt), Broad(P.Attempt), 1.0) : FVector::OneVector)));
 		}
 		if (bBake) Baked[L] = MoveTemp(Traced);
 		int32 LayerCount = 0;

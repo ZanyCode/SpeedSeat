@@ -420,7 +420,7 @@ class Tree:
             base = q.lerp(p, rnd.uniform(0.0, 0.9)) - d * (0.05 * s + 0.6 * (size - (ref or size)))      # bigger cards of the far models reach further in, not out
             M = Matrix(((x.x, d.x, z.x, base.x), (x.y, d.y, z.y, base.y), (x.z, d.z, z.z, base.z), (0, 0, 0, 1)))
             if near:
-                M.translation += Vector((rnd.gauss(0, 0.22), rnd.gauss(0, 0.22), rnd.gauss(0, 0.18))) * s
+                M.translation += Vector((rnd.gauss(0, 0.08), rnd.gauss(0, 0.08), rnd.gauss(0, 0.07))) * s      # further off, a sprig hung in the sky beside its branch
             cell = f"s{rnd.randrange(4)}" if near else f"t{rnd.randrange(3)}"
             if flowers and near:
                 cell = f"s{min(3, max(0, int((p.z - self.zlo) / (self.zhi - self.zlo) * 3.4 + rnd.gauss(0, 0.8))))}"
@@ -638,6 +638,12 @@ def shrub(atlas, seed, R, H, n_stems, size, n0, lod=0, foot=0.12, wood=True):
         q = rnd.choice((0.55, 0.75, 1.0, 1.3))
         up = H * rnd.uniform(0.10, 0.34) if q < 0.7 and L.c.z > H * 0.4 else 0.0
         lobes.append(Lobe((L.c.x * 1.08, L.c.y * 0.92, max(L.c.z + up, L.rz * q * 0.7)), L.r * q, L.rz * q))
+    order = sorted(range(len(lobes)), key=lambda i: math.hypot(lobes[i].c.x, lobes[i].c.y))
+    for n_, i in enumerate(order[1:], 1):       # every lump touches one further in: a small one far out was a single spray in the air on a bare branch
+        L = lobes[i]
+        far, o = min(((lobes[j].rel(L.c).length, lobes[j]) for j in order[:n_]), key=lambda x: x[0])
+        if far > 0.95:
+            lobes[i] = Lobe(tuple(L.c.lerp(o.c, 1 - 0.95 / far)), L.r, L.rz)
     trees = []
     for k in range(n_stems):
         a = 2 * math.pi * (k + rnd.uniform(-0.3, 0.3)) / n_stems
@@ -688,7 +694,7 @@ def thicket(atlas, seed, R, H, lod=0):
         p = Vector((d.x * R * 1.12 * bump, d.y * R * 1.05 * bump, d.z * H * (0.86 + 0.22 * bump * math.sin(a * 2 + ph[3])) - (0.7 if j == 0 else 0)))
         if lod < 3:         # only the dark inside behind the twigs: as light and smooth as the leaves it was a green ball in the bush
             q = random.Random(k % nu * 31 + j)
-            return p, (d * 0.5 + Vector((q.gauss(0, 0.6), q.gauss(0, 0.6), q.gauss(-0.25, 0.4)))).normalized(), (0.02 + 0.16 * math.sin(h), 0.1, 0.3)
+            return p, (d * 0.5 + Vector((q.gauss(0, 0.6), q.gauss(0, 0.6), q.gauss(-0.25, 0.4)))).normalized(), (0.22 + 0.26 * math.sin(h), 0.2, 0.3)
         return p, (d + Vector((0, 0, 0.35))).normalized(), (0.22 + 0.42 * math.sin(h), 0.5, 0.3)
     uvs = CARDS[atlas]["ball"]["uv"]
     for k in range(nu):
@@ -713,23 +719,58 @@ def palm_litter(seed):
     return b
 
 
-def sapling(atlas, seed, H, size, n0, lod=0):
-    """young tree of the undergrowth: a thin stem with a few loose sprays"""
+def sapling(atlas, seed, H, size, n, lod=0):
+    """young tree of the undergrowth: a round stem that thins out to its tip, branches in a spiral around it, and on every branch sprigs that
+    leave it to the left and right (size: length of a sprig, n: branches)"""
     rnd = random.Random(seed)
     b = Builder()
-    lobes = [Lobe((rnd.gauss(0, 0.16) * H * (1.3 - q), rnd.gauss(0, 0.16) * H * (1.3 - q), H * q), H * 0.13 * (1.35 - 0.6 * q), H * 0.08) for q in (0.36, 0.46, 0.55, 0.64, 0.72, 0.80, 0.88, 0.96)]
-    t = Tree(rnd, H * 0.34, lobes, 0.011 * H, (rnd.uniform(-0.2, 0.2), rnd.uniform(-0.2, 0.2)), 0.24, (0, 0, -0.1), 10, 0.15, 0.006)
-    if lod < 2:
-        t.wood(b, "M_Bark", 0.008 if lod == 0 else 0.02, 5 if lod == 0 else 3, 1 + 2 * lod)
+    ph, amp = rnd.uniform(0, 6.283), 0.035 * H
+    lean = Vector((rnd.uniform(-0.10, 0.10), rnd.uniform(-0.10, 0.10), 0)) * H
+
+    def stem(t):
+        return Vector((amp * math.sin(ph + 4.2 * t) - amp * math.sin(ph), amp * math.cos(ph + 3.1 * t) - amp * math.cos(ph), H * t)) + lean * t * t
+
+    r0 = 0.0062 * H + 0.006
+    k = (8, 4, 2)[lod]
+    ts = [i / k for i in range(k + 1)]
+    b.tube([stem(0) - Vector((0, 0, 0.25))] + [stem(t) for t in ts], [r0 * 1.5] + [(r0 * 1.35 if t == 0 else r0 * (1 - 0.86 * t)) * (1, 1.2, 1.8)[lod] for t in ts], "M_Twig", (8, 4, 3)[lod], 1.0, None, [0.55] + [0.55 + 0.45 * t for t in ts])
+
+    def spray(p, d, s, light, cells="s", corners=5):
+        nrm = Vector((d.x * 0.25 + rnd.gauss(0, 0.28), d.y * 0.25 + rnd.gauss(0, 0.28), 1.0))
+        x = d.cross(nrm).normalized()
+        z = x.cross(d).normalized()
+        M = Matrix(((x.x, d.x, z.x, p.x), (x.y, d.y, z.y, p.y), (x.z, d.z, z.z, p.z), (0, 0, 0, 1)))
+        o = Vector((p.x, p.y, 0.0)) * (1.1 / H)
+        b.card(atlas + ("S" if cells == "s" else ""), f"{cells}{rnd.randrange(4 if cells == 's' else 3)}", M, s,
+               lambda q, cn: ((Vector((0, 0, 0.75)) + o + (cn if cn.z > 0 else -cn) * 0.55).normalized(), light), corners, 0.30 if lod == 0 else 0.0, rnd.random(), fold=0.14 if lod == 0 else 0.0)
+
+    m = n if lod < 2 else n // 2
+    for i in range(m):
+        q = (i + rnd.uniform(0.1, 0.9)) / m
+        t = 0.24 + 0.74 * q
+        az, el = 2.4 * i + rnd.uniform(-0.35, 0.35), rnd.uniform(0.25, 0.55) + 0.55 * q
+        out, len_ = Vector((math.cos(az), math.sin(az), 0)), H * (0.21 - 0.11 * q) * rnd.uniform(0.75, 1.2)
+        p0 = stem(t)
+        way = [p0 + (out * math.cos(el) + Vector((0, 0, math.sin(el)))) * len_ * u + Vector((0, 0, -0.22 * len_ * u * u)) for u in (0.0, 0.35, 0.7, 1.0)]
+        light = 0.52 + 0.45 * q
+        r = max(0.0035, r0 * (1 - 0.86 * t) * 0.62)
         if lod == 0:
-            t.twigs(b, atlas + "S", int(n0 * 1.9), size * 0.55, 5, 0.3)
+            b.tube(way, [r, r * 0.8, r * 0.58, r * 0.3], "M_Twig", 4, 1.0, None, [light] * 4)
         elif lod == 1:
-            t.twigs(b, atlas + "S", int(n0 * 0.7), size * 0.95, 5, 0.0)
+            b.tube([way[0], way[3]], [r * 1.3, r * 0.5], "M_Twig", 3, 1.0, None, [light] * 2)
+        d = (way[3] - way[2]).normalized()
+        if lod == 0:
+            for j, (at, turn) in enumerate(((way[1], 0.95), (way[1].lerp(way[2], 0.5), -0.9), (way[2], 0.85), (way[2].lerp(way[3], 0.5), -0.75), (way[3], 0.0))):
+                e = Matrix.Rotation(turn * (1 if i % 2 else -1), 3, "Z") @ d
+                e.z += rnd.uniform(-0.05, 0.22)
+                spray(at, e.normalized(), size * (0.72 if j == 0 else 0.9 if j < 3 else 1.0) * rnd.uniform(0.85, 1.15), light)
+        elif lod == 1:
+            spray(way[1], d, size * 1.7, light)
         else:
-            t.twigs(b, atlas, n0 // 3, size * 1.5, 5, 0.0)
-    else:
-        t.stick(b, "M_Bark")        # without it the crown floats
-        t.balls(b, atlas, 1, 1.4, corners=4)
+            spray(p0, (way[3] - p0).normalized(), size * 2.5, light, "t", 4)
+    for i in range(3 if lod < 2 else 1):
+        a = ph + 2.1 * i
+        spray(stem(0.97), Vector((math.cos(a) * 0.5, math.sin(a) * 0.5, 0.8)).normalized(), size * (1.0, 1.5, 2.2)[lod], 1.0, "s" if lod < 2 else "t", 5 if lod < 2 else 4)
     return b
 
 
@@ -1407,7 +1448,7 @@ PLANTS = {
     "SM_Scrub_A": (lambda l: scrub("Small", 54, 1.7, 1.7, 5, 1.0, 120, l), BUSH), "SM_Scrub_B": (lambda l: scrub("Feather", 55, 2.3, 2.7, 5, 1.2, 130, l), BUSH),
     "SM_GC_Creeper": (lambda l: gc_creeper(115), ()), "SM_GC_Brush": (lambda l: gc_brush(116), ()),
     "SM_PalmLitter": (lambda l: palm_litter(65), ()),
-    "SM_Sapling_A": (lambda l: sapling("Fig", 60, 4.2, 0.98, 74, l), BUSH), "SM_Sapling_B": (lambda l: sapling("Heart", 61, 2.8, 0.78, 50, l), BUSH),
+    "SM_Sapling_A": (lambda l: sapling("Fig", 60, 4.2, 0.62, 24, l), BUSH), "SM_Sapling_B": (lambda l: sapling("Heart", 61, 2.8, 0.50, 18, l), BUSH),
     "SM_Cane": (lambda l: cane(61, n=9 if l == 0 else 4, w=1.5 + 0.6 * l), (25,)),
     "SM_Agave": (lambda l: agave(70, l), (14,)), "SM_Cactus_A": (lambda l: cactus(80), ()), "SM_Cactus_B": (lambda l: cactus(81), ()),
     "SM_Mangrove_A": (lambda l: mangrove(90, lod=l), TREE), "SM_Mangrove_B": (lambda l: mangrove(91, 8.0, 5.2, 26, l), TREE), "SM_Mangrove_C": (lambda l: mangrove(92, 5.0, 3.6, 18, l), TREE),
