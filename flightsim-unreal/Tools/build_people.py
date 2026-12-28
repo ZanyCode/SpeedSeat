@@ -754,6 +754,14 @@ def make(P, seed):
             c[c[:, 2] > .5, 3] = rough["body"]
             eye = np.empty(len(me.polygons), bool)
             me.attributes["eye"].data.foreach_get("value", eye)
+            if low.get("head"):                                # shine and tone of the skin fade out towards the hair, no teeth along the triangles
+                v = np.empty(len(me.loops), np.int32)
+                me.loops.foreach_get("vertex_index", v)
+                ball = np.repeat(eye, [len(q.vertices) for q in me.polygons])
+                b, r = np.ones(len(me.vertices)), np.zeros(len(me.vertices))
+                np.minimum.at(b, v[~ball], c[~ball, 2])
+                np.maximum.at(r, v[~ball], c[~ball, 3])
+                c[~ball, 2], c[~ball, 3] = b[v[~ball]], r[v[~ball]]
             for q in me.polygons:
                 if eye[q.index]:
                     c[list(q.loop_indices), 3] = .22
