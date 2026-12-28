@@ -29,6 +29,8 @@ backend needs no change; the Telemetry view shows "SpeedSeat Flight".
   Anywhere else G (or the model plane in Esc → "Fahrzeuge") throws the model plane from where you stand or swim, in the direction you look or
   the nearest one with room. Once it stands on the ground or water, G lets you go on by foot from there; R throws it again from where you stood.
   Test run: `-aircraft=zufuss -toycheck -nomenu -telemetryport=20999` does this at five places, logs lines `ToyCheck`, takes pictures and quits.
+- The camera behind the Eurofighter follows its nose up and down, through a loop as well; rolls leave the horizon level. Test run:
+  `-aircraft=eurofighter -airborne -jetcamcheck -nomenu -telemetryport=20999` (dives, loop, roll, low climb; lines `JetCam`, pictures `jetcam_*.png`, quits).
 - In the jet the throttle lights the afterburner above 80 %, the flap keys (F/V) work the landing gear, the brake is the airbrake in the
   air, and the elevator paddles spring back to neutral: hands off, the flight control computer holds the path. The seat moves like in the
   Cessna (bank left = seat left, nose up = seat back); only jumps are smoothed out (`JetSeatCues.h`).

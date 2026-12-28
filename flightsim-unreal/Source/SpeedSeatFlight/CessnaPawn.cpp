@@ -243,6 +243,7 @@ void ACessnaPawn::BeginPlay()
 	bAutopilot = FParse::Param(Cmd, TEXT("autopilot"));
 	bJeepCheck = FParse::Param(Cmd, TEXT("jeepcheck"));
 	bToyCheck = FParse::Param(Cmd, TEXT("toycheck"));
+	bJetCamCheck = FParse::Param(Cmd, TEXT("jetcamcheck"));
 	if (FParse::Param(Cmd, TEXT("demo")) || FParse::Value(Cmd, TEXT("demo="), DemoDuration))
 	{
 		bDemo = true;
@@ -1055,6 +1056,7 @@ void ACessnaPawn::Tick(float DeltaSeconds)
 		ApplyActions(Dt);
 	}
 	if (bToyCheck) UpdateToyCheck(Dt);
+	if (bJetCamCheck) UpdateJetCamCheck(Dt);
 	NoticeLeft = FMath::Max(NoticeLeft - Dt, 0.f);
 	UpdateGrass(Pc);
 
@@ -1657,7 +1659,7 @@ void ACessnaPawn::CalcCamera(float DeltaTime, FMinimalViewInfo& Out)
 		// speed (14 m at 55 m/s) and one long frame snapped it shut, so the aircraft jumped closer and then drifted
 		// back (Henry, tour video). ChaseLoc now holds the smoothed offset.
 		const bool bJeep = Model.IsJeep();
-		const FVector WantOff = bJeep ? -Flat * 680.f + FVector(0, 0, 270.f) : Model.bJet ? -Flat * 2300.f + FVector(0, 0, 520.f) : -Flat * 1300.f + FVector(0, 0, 350.f);
+		const FVector WantOff = bJeep ? -Flat * 680.f + FVector(0, 0, 270.f) : -Flat * 1300.f + FVector(0, 0, 350.f);
 		if (Model.IsToy())
 		{
 			// 72 cm behind it and close to the ground: trunks and roots are as big as they are for the plane
@@ -1671,6 +1673,7 @@ void ACessnaPawn::CalcCamera(float DeltaTime, FMinimalViewInfo& Out)
 			Out.PerspectiveNearClipPlane = 1.f;
 			break;
 		}
+		if (Model.bJet) { JetChaseCamera(T, DeltaTime, Out); break; }
 		if (!bChaseInit) { ChaseLoc = WantOff; bChaseInit = true; }
 		ChaseLoc = FMath::VInterpTo(ChaseLoc, WantOff, FMath::Min(DeltaTime, 1.f / 30.f), bJeep ? 4.f : 2.5f);
 		Out.Location = Loc + ChaseLoc;
@@ -1709,6 +1712,82 @@ void ACessnaPawn::CalcCamera(float DeltaTime, FMinimalViewInfo& Out)
 	}
 	}
 	Out.PostProcessBlendWeight = 0.f;
+}
+
+/** -aircraft=eurofighter -airborne -jetcamcheck: leads the jet through dives, a loop, a roll and a climb out of low height, with pictures and "JetCam" lines. */
+void ACessnaPawn::UpdateJetCamCheck(float Dt)
+{
+	struct FPose { float Time, Pitch, Roll; const TCHAR* Picture; };      // the picture is taken when the time is reached
+	static const FPose Poses[] = {
+		{ 0.f, 0.f, 0.f, nullptr }, { 10.f, 0.f, 0.f, TEXT("level") }, { 11.f, -25.f, 0.f, nullptr }, { 14.f, -25.f, 0.f, TEXT("dive25") },
+		{ 16.f, -70.f, 0.f, nullptr }, { 19.f, -70.f, 0.f, TEXT("dive70") }, { 25.f, 60.f, 0.f, TEXT("climb60") }, { 30.f, 180.f, 0.f, TEXT("loop_top") },
+		{ 34.f, 280.f, 0.f, TEXT("loop_down") }, { 37.f, 360.f, 0.f, nullptr }, { 40.f, 360.f, 0.f, TEXT("after_loop") }, { 42.f, 360.f, 180.f, nullptr },
+		{ 44.f, 360.f, 180.f, TEXT("rolled") }, { 46.f, 360.f, 360.f, nullptr }, { 48.f, 360.f, 360.f, nullptr },
+		{ 49.f, 360.f, 360.f, nullptr }, { 49.6f, 400.f, 360.f, TEXT("low_climb") }, { 51.f, 400.f, 360.f, nullptr } };
+	const float Before = CheckTime;
+	CheckTime += Dt;
+	int32 K = 1;
+	while (K < int32(UE_ARRAY_COUNT(Poses)) - 1 && Poses[K].Time < CheckTime) ++K;
+	const FPose &A = Poses[K - 1], &B = Poses[K];
+	const float S = FMath::Clamp((CheckTime - A.Time) / (B.Time - A.Time), 0.f, 1.f);
+	if (Before == 0.f) Model.PosNed.Z = -3000.0;
+	if (Before < 48.f && CheckTime >= 48.f)
+	{
+		Model.PosNed = UeToNed(RunwayStartUe);
+		Model.PosNed.Z = QueryGround(Model.PosNed - FVector(0.0, 0.0, 20.0)).GroundDown - 6.0;
+		bChaseInit = false;
+	}
+	const double Heading = FMath::DegreesToRadians(RunwayHeadingDeg);
+	Model.Attitude = FQuat(FVector(0, 0, 1), Heading) * FQuat(FVector(0, 1, 0), FMath::DegreesToRadians(FMath::Lerp(A.Pitch, B.Pitch, S))) * FQuat(FVector(1, 0, 0), FMath::DegreesToRadians(FMath::Lerp(A.Roll, B.Roll, S)));
+	Model.VelBody = FVector(CheckTime < 48.f ? 180.0 : 80.0, 0.0, 0.0);
+	Model.Omega = FVector::ZeroVector;
+	const APlayerCameraManager* Cam = UGameplayStatics::GetPlayerCameraManager(this, 0);
+	if (Cam && FMath::FloorToInt32(CheckTime * 2.f) != FMath::FloorToInt32(Before * 2.f))
+	{
+		const FRotator R = Cam->GetCameraRotation(), J = GetActorRotation();
+		const FVector C = Cam->GetCameraLocation();
+		UE_LOG(LogTemp, Display, TEXT("JetCam t=%.1f jet pitch %.0f roll %.0f, camera pitch %.0f roll %.0f, %.1f m away, %.1f m above ground"), CheckTime, J.Pitch, J.Roll, R.Pitch, R.Roll,
+			FVector::Dist(C, GetActorLocation()) * 0.01, QueryGround(UeToNed(C + FVector(0.0, 0.0, 1000.0))).GroundDown + C.Z * 0.01);
+	}
+	for (const FPose& P : Poses)
+	{
+		if (P.Picture && Before < P.Time && CheckTime >= P.Time)
+			FScreenshotRequest::RequestScreenshot(FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("Screenshots"), FString::Printf(TEXT("jetcam_%s.png"), P.Picture)), true, false);
+	}
+	if (CheckTime > 52.f)
+	{
+		bJetCamCheck = false;
+		if (APlayerController* Pc = Cast<APlayerController>(GetController())) Pc->ConsoleCommand(TEXT("quit"));
+	}
+}
+
+void ACessnaPawn::JetChaseCamera(const FTransform& T, float DeltaTime, FMinimalViewInfo& Out)
+{
+	const FVector Loc = T.GetLocation(), Fwd = T.GetRotation().GetForwardVector();
+	const FVector Flat = FVector(Fwd.X, Fwd.Y, 0).GetSafeNormal();
+	// it looks along the nose, so a dive shows the ground ahead; a wreck that tumbles must not take the view with it
+	const FVector Want = !Model.bCrashed ? Fwd : Flat.IsZero() ? ChaseRot.GetForwardVector() : Flat;
+	if (!bChaseInit) { ChaseRot = FRotationMatrix::MakeFromXZ(Want, FVector::UpVector).ToQuat(); bChaseInit = true; }
+	const float Dt = FMath::Min(DeltaTime, 1.f / 30.f);
+	// the shortest turn to the new direction: unlike heading and pitch it has no jump when the nose passes the vertical
+	const FQuat Turn = FQuat::FindBetweenNormals(ChaseRot.GetForwardVector(), Want);
+	ChaseRot = (FQuat::Slerp(FQuat::Identity, Turn, 1.f - FMath::Exp(-3.5f * Dt)) * ChaseRot).GetNormalized();
+	// Rolls do not turn the horizon in the picture. Only over the top of a loop the camera stays on its back like the jet,
+	// until the jet is upright again.
+	const FVector F = ChaseRot.GetForwardVector(), Up = ChaseRot.GetUpVector();
+	const FVector Level = FVector::UpVector - F * F.Z;      // short when it looks steeply up or down: no direction is level there
+	if ((Up | Level) > 0.0 || (T.GetRotation().GetUpVector() | Level) > 0.0)
+	{
+		const double Roll = FMath::Atan2((Up ^ Level) | F, Up | Level);
+		const double Most = FMath::DegreesToRadians(90.0) * Dt;
+		ChaseRot = (FQuat(F, FMath::Clamp(Roll * (1.0 - FMath::Exp(-2.5 * Level.SizeSquared() * Dt)), -Most, Most)) * ChaseRot).GetNormalized();
+	}
+	Out.Location = Loc + ChaseRot.RotateVector(FVector(-2300.f, 0.f, 520.f));
+	// in a climb it is below the jet: keep it out of the ground and the sea
+	const FVector Above(Out.Location.X, Out.Location.Y, FMath::Max(Out.Location.Z, Loc.Z) - 200.0);
+	Out.Location.Z = FMath::Max(Out.Location.Z, -double(QueryGround(UeToNed(Above)).GroundDown) * 100.0 + 120.0);
+	Out.Rotation = FRotationMatrix::MakeFromXZ(Loc + ChaseRot.GetUpVector() * 80.0 - Out.Location, ChaseRot.GetUpVector()).Rotator();
+	Out.FOV = 68.f;
 }
 
 FVector ACessnaPawn::FreeCamera(const FVector& From, const FVector& Offset, float DeltaTime)
