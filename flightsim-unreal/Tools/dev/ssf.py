@@ -119,11 +119,12 @@ def note(kind, what, waited, ran, ok):
 
 
 def free_memory():
-    """GB of real memory that is free (the page file grows by itself, but swapping makes everybody slow)"""
+    """GB of real memory that is free (swapping makes everybody slow). Counts also what Windows can still promise
+    (real memory + page file): on 28.12. that ran out with 9 GB of real memory free, and compilers and editors hung."""
     m = (ctypes.c_ulonglong * 8)()
     ctypes.cast(m, ctypes.POINTER(ctypes.c_ulong))[0] = 64
     ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(m))
-    return m[2] / 2**30
+    return min(m[2], m[4]) / 2**30
 
 
 def heavy(what):
