@@ -342,7 +342,7 @@ if (rock > 0.02)
     col = lerp(col, float3(0.175, 0.128, 0.094) * b * lerp(0.7, 1.2, dry), w); n = lerp(n, bn * 1.3, w); rough = lerp(rough, 0.85, w);
 }
 // light does not reach the bottom of ruts and gullies
-col *= saturate(vc.r + (1 - vc.r) * (0.35 + (E.L(a) - 1) * 0.8)) * lerp(1.0, hm.r * hm.r * 0.35 + hm.r * 0.65, hill);
+col *= saturate(vc.r + (1 - vc.r) * (0.35 + (E.L(a) - 1) * 0.8)) * lerp(1.0, max(hm.r * hm.r * 0.35 + hm.r * 0.65, 0.40), hill);
 col *= lerp(1.0, clamp(0.35 + 1.3 * hollow, 0.45, 1.30), 0.80 * (1 - 0.55 * calm * on));
 float2 s = lerp(ln, tn, on) + n * max(1.25 * hill, lerp(0.75, 1.0, on * (1 - smoothstep(6.0, 30.0, E.D)))) * (1 - smoothstep(60.0, 400.0, E.D) * 0.6);
 OutN = normalize(normalize(VN) + float3(-s.y, s.x, 0));

@@ -1032,9 +1032,9 @@ void AJeepCourse::Dress(int32 For)
 		float Rut = FJeepCourseLook::Ruts().At(S, D, Packed);
 		for (int32 I = -4; I <= 4; ++I) Rut = FMath::Min(Rut, FJeepCourseLook::Ruts().At(S, D + 0.125f * I * Scale, Packed) + 0.004f * FMath::Abs(I));
 		const FQuat Q = FQuat::FindBetweenNormals(FVector::UpVector, Leaning(U, V)) * FRotator(R.FRandRange(-Tilt, Tilt), R.FRandRange(0.f, 360.f), R.FRandRange(-Tilt, Tilt)).Quaternion();
-		At[K].Add(FTransform(Q, ToUe(U, V, Skin(U, V) + Rut - Sink - (K == 2 || K == 3 ? 0.9f * Hollow(U, V, 0.34f * Scale) + 0.035f * Scale : K < 2 ? (0.8f * Hollow(U, V, 0.5f * Scale) + 0.008f * Scale) : K == 4 ? 0.34f * Scale + 0.6f * Hollow(U, V, 0.4f * Scale) : 0.02f * Scale)
+		At[K].Add(FTransform(Q, ToUe(U, V, Skin(U, V) + Rut - Sink - (K == 2 || K == 3 ? 0.8f * Hollow(U, V, 0.32f * Scale) + 0.010f * Scale : K < 2 ? (0.72f * Hollow(U, V, 0.5f * Scale) + 0.002f * Scale) : K == 4 ? 0.31f * Scale + 0.4f * Hollow(U, V, 0.4f * Scale) : 0.02f * Scale)
 			// on a slope the lower side of it would hang in the air
-			- (K == 4 ? 0.f : (K > 4 ? 0.16f : K > 1 ? 0.080f : 0.055f) * Scale * FMath::Min(1.f, float(FVector2D(Leaning(U, V)).Size())))), FVector(Scale)));
+			- (K == 4 ? 0.f : (K > 4 ? 0.16f : K > 1 ? 0.065f : 0.055f) * Scale * FMath::Min(1.f, float(FVector2D(Leaning(U, V)).Size())))), FVector(Scale)));
 	};
 	enum { GravelA, GravelB, Stones, Clods, Boulder, Tuft, Tall, Kinds };
 	// the berm on both sides (FJeepCourseLook::Crust) is made of what lies on it: crumbs, clods and stones in three sizes, thick where it is loose, some of
