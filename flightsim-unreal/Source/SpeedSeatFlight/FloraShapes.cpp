@@ -347,21 +347,24 @@ TArray<FloraShapes::FTop> FloraShapes::Plant(FMeshDescription& Out, int32 Kind, 
 		for (int32 i = 0; i < 11; ++i)
 		{
 			// a mat of short runners that start anywhere in it: from one root they were a star, the few long ones rows of dashes
-			static const int32 Joints[] = { 9, 5, 7, 6, 10, 5, 8, 4, 7, 6, 5 };
+			static const int32 Joints[] = { 7, 5, 6, 4, 7, 5, 6, 4, 6, 5, 4 };
 			float Yaw = i * 2.4f + Rnd(-0.9f, 0.9f);
-			V3 At(Rnd(-55.f, 55.f), Rnd(-38.f, 38.f), 1.f);
+			V3 At(Rnd(-42.f, 42.f), Rnd(-32.f, 32.f), 1.f);
 			for (int32 k = 0; k < Joints[i]; ++k)
 			{
-				Yaw += Rnd(-0.35f, 0.35f);
-				const V3 Next(At.X + FMath::Cos(Yaw) * 9.f, At.Y + FMath::Sin(Yaw) * 9.f, Rnd(0.5f, 1.8f));
+				Yaw += Rnd(-0.8f, 0.8f);
+				const float Step = Rnd(5.f, 12.f);
+				const V3 Next(At.X + FMath::Cos(Yaw) * Step, At.Y + FMath::Sin(Yaw) * Step, Rnd(0.5f, 1.8f));
 				P.Tube(At, Next, 0.3f, 0.28f, FLinearColor(0.16f, 0.07f, 0.035f), FLinearColor(0.15f, 0.09f, 0.035f));
 				for (float S : { -1.f, 1.f })
 				{
-					const float Ly = Yaw + S * Rnd(0.7f, 1.4f), H = Rnd(3.f, 13.f);
-					const V3 Q = Next + V3(FMath::Cos(Ly) * 3.5f, FMath::Sin(Ly) * 3.5f, H);
+					// low, at every height and distance: leaves of one height on both sides of a runner stood in a row like a fence
+					const float Ly = Yaw + S * Rnd(0.5f, 1.7f), H = Rnd(1.2f, 6.5f), Off = Rnd(1.5f, 8.f);
+					if (Rnd(0.f, 1.f) < 0.18f) continue;
+					const V3 Q = Next + V3(FMath::Cos(Ly) * Off, FMath::Sin(Ly) * Off, H);
 					if (bNear) P.Tube(Next, Q, 0.13f, 0.12f, Fresh * 0.7f, Fresh * 0.8f);
 					FPen::FLeaf L;
-					L.Yaw = Ly; L.Rise = Rnd(-0.2f, 0.85f); L.Droop = 0.3f; L.Len = Rnd(5.5f, 8.0f) * (bNear ? 1.f : 1.55f); L.Width = L.Len * 1.05f; L.Wide = 1.1f; L.Blunt = 0.42f; L.Fold = 0.3f;
+					L.Yaw = Ly; L.Rise = Rnd(-0.15f, 0.40f); L.Droop = 0.3f; L.Len = Rnd(5.0f, 9.0f) * (bNear ? 1.f : 1.55f); L.Width = L.Len * 1.05f; L.Wide = 1.1f; L.Blunt = 0.42f; L.Fold = 0.3f;
 					L.Segs = bNear ? 5 : 3; L.bMid = bNear; L.Root = Green * Rnd(0.6f, 1.1f); L.Tip = Fresh * Rnd(0.45f, 0.85f);
 					P.Leaf(Q, L);
 				}

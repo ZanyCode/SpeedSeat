@@ -39,6 +39,9 @@ namespace
 		return FMath::Lerp(FMath::Lerp(A, B, Sx), FMath::Lerp(C, D, Sx), Sy);
 	}
 
+	/** a small plant sinks less: small bushes were in the sand up to their tips, flat dark leaves on the beach */
+	float SinkOf(const FScatterLayer& L, float Scale) { return L.SinkCm * FMath::Clamp(Scale, 0.3f, 1.f); }
+
 	int16 Quant(float V) { return int16(FMath::RoundToInt(FMath::Clamp(V, -1.f, 1.f) * 32767.f)); }
 }
 
@@ -186,7 +189,9 @@ void AIslandScatter::TraceLayer(int32 L, int32 Attempts, int32 NumMeshes, TArray
 		float S = FMath::Lerp(Layer.ScaleMin, Layer.ScaleMax, Rng.FRand());
 		if (Layer.Clumping > 1.f) S *= FMath::Lerp(0.6f, 1.1f, Core);
 		if (Layer.SizeWaves > 0.f) S *= 1.f + Layer.SizeWaves * FMath::Clamp(3.f * ValueNoise(Xm / 70.f, Ym / 70.f, Seed + 700) - 1.5f, -1.f, 1.f);
-		const FVector Loc = Hit.ImpactPoint - Up * Layer.SinkCm - GetActorLocation();
+		// thin forest at its edge: smaller trees. A single one of full size stood beside the palms of the coast like a tower
+		if (Layer.ZoneMap == 0 && Layer.ZoneChannel == 1 && Layer.CullDistanceM >= 2000.f) S *= FMath::Lerp(0.5f, 1.f, FMath::SmoothStep(0.15f, 0.65f, SampleZone(0, 1, P)));
+		const FVector Loc = Hit.ImpactPoint - Up * SinkOf(Layer, S) - GetActorLocation();
 		const int32 Which = Rng.RandHelper(NumMeshes);
 		// only here, after all the dice: no other plant of the island moves
 		if (!(Layer.ZoneMap == 1 && Layer.ZoneChannel == 3) && Layer.ZoneMap >= 0 && SampleZone(1, 3, P) > 0.2f) continue;      // nothing green on bare lava
@@ -211,7 +216,7 @@ FString AIslandScatter::BakePath() { return FPaths::Combine(FPaths::ProjectConte
 
 uint32 AIslandScatter::RulesCrc() const
 {
-	FString Rules = FString::Printf(TEXT("v3 %d %.2f"), Seed, ExtentM);
+	FString Rules = FString::Printf(TEXT("v4 %d %.2f"), Seed, ExtentM);
 	for (const FScatterLayer& L : ScatterLayers)
 	{
 		FString T;
@@ -272,7 +277,7 @@ bool AIslandScatter::LoadBaked()
 		{
 			const FPlant& P = Baked[L][i];
 			const FVector Up = FQuat(P.Rot[0], P.Rot[1], P.Rot[2], P.Rot[3]).GetNormalized().GetUpVector();
-			const FVector G = FVector(P.Pos) + Up * ScatterLayers[L].SinkCm + GetActorLocation();
+			const FVector G = FVector(P.Pos) + Up * SinkOf(ScatterLayers[L], P.Scale) + GetActorLocation();
 			FHitResult Hit;
 			++Tested;
 			if (!GetWorld()->LineTraceSingleByChannel(Hit, FVector(G.X, G.Y, 90000), FVector(G.X, G.Y, -20000), ECC_Visibility, Params) || FMath::Abs(Hit.ImpactPoint.Z - G.Z) > 5.f) ++Wrong;
@@ -350,13 +355,13 @@ bool AIslandScatter::WriteTreeShade(const FString& Path, int32 Size)
 		for (const FPlant& P : Plants)
 			Plant(Meshes[FMath::Min<int32>(P.Mesh, Meshes.Num() - 1)], FVector(P.Pos) + GetActorLocation(), FQuat(P.Rot[0], P.Rot[1], P.Rot[2], P.Rot[3]).GetNormalized(), P.Scale, bTree);
 	}
-	// the groups of undergrowth on the forest floor stand on dark ground
+	// closed forest is dim down to the ground (Niedrig has no other shade there), darker still under the groups of undergrowth
 	for (int32 Y = 0; Y < Size; ++Y)
 		for (int32 X = 0; X < Size; ++X)
 		{
 			const FVector P((X + 0.5) / PxPerM * 100.0 - ExtentM * 50.0, (Y + 0.5) / PxPerM * 100.0 - ExtentM * 50.0, 0);
 			const float Rain = SampleZone(0, 1, P);
-			if (Rain > 0.05f) Light[Y * Size + X] *= 1.f - 0.42f * Rain * ForestClump(P.X / 100.0, P.Y / 100.0);
+			if (Rain > 0.05f) Light[Y * Size + X] *= 1.f - Rain * (0.26f + 0.18f * ForestClump(P.X / 100.0, P.Y / 100.0));
 		}
 	TArray<uint8> Tga;
 	Tga.SetNumZeroed(18 + Size * Size);
@@ -380,7 +385,7 @@ void AIslandScatter::Rebuild()
 	static const float DensityByQuality[] = { 0.38f, 0.5f, 0.7f, 1.f, 1.5f };
 	float Density = DensityByQuality[FMath::Clamp(BuiltQuality, 0, 4)];
 	// trees: from 800 m on they are picture cards of 6 triangles, so a thin forest with bare slopes in between saves little
-	static const float TreesByQuality[] = { 0.75f, 0.8f, 0.9f, 1.f, 1.5f };
+	static const float TreesByQuality[] = { 0.88f, 0.9f, 0.95f, 1.f, 1.5f };
 	float Trees = TreesByQuality[FMath::Clamp(BuiltQuality, 0, 4)];
 	FParse::Value(FCommandLine::Get(), TEXT("scattertrees="), Trees);       // measurements only
 	static const float CullByQuality[] = { 0.5f, 0.65f, 1.f, 1.4f, 2.5f };
@@ -461,7 +466,7 @@ void AIslandScatter::Rebuild()
 		TArray<TArray<FTransform>> PerMesh;
 		PerMesh.SetNum(Hism.Num());
 		// fewer trees in the lower presets, but larger crowns: the forest roof stays closed at the same number of trees
-		const float Grow = Layer.Name.Contains(TEXT("canopy")) && LayerDensity < 1.f ? FMath::Pow(FMath::Max(LayerDensity, 0.2f), -0.25f) : 1.f;
+		const float Grow = Layer.Name.Contains(TEXT("canopy")) && BuiltQuality < 2 ? 1.14f : 1.f;
 		for (const FPlant& P : Plants)
 		{
 			if (int32(P.Attempt) >= Attempts) break;

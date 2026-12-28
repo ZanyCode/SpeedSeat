@@ -121,8 +121,11 @@ float sandy = smoothstep(0.16, 0.30, dot(land, float3(0.30, 0.59, 0.11))) * (1.0
 grow *= 1.0 - sandy * step(0.42, rb * 0.5 + rc * 0.5 + 0.15 * tussock);
 canopy *= 1.0 + 1.1 * sandy;
 canopy *= 1.0 - 0.45 * under;
+canopy *= 1.0 - 0.55 * smoothstep(0.25, 0.95, fade) * wild;      // lower and lower into the distance: at full height the last tufts drew a line across the savanna
+canopy *= 1.0 - 0.35 * Calm * mown * (1.0 - rim);
+grow *= 1.0 - Calm * max(mown, rim);      // too few and too broad for a lawn: the painted ground alone is calmer
 float H = canopy * (0.35 + 0.62 * rb + 0.75 * pow(rc, 7.0) * (1.0 - mown));
-float W = 0.25 * lerp(lerp(0.85, 1.35, tussock), 1.45, clump) * Wide * (1.0 + 1.1 * sandy) * pow(max(1.0, d / 540.0), 1.22) * (0.65 + 0.7 * rc);
+float W = 0.25 * lerp(lerp(0.85, 1.35, tussock), 1.45, clump) * Wide * (1.0 + 1.1 * sandy) * pow(max(1.0, d / 540.0), 1.22) * (0.65 + 0.7 * rc) * (1.0 + 0.6 * mown * saturate(d / 1200.0));
 float ang = Uv2.y + tileRnd * 6.2832;
 float2 dir = float2(cos(ang), sin(ang));
 // whole patches lie over to one side
@@ -186,9 +189,10 @@ if (kind > 2.5)
     if (up < 0.02) return float3(0.0, 0.0, ground - 800.0);      // 14 cm were not enough where the drawn landscape is coarser than the sheet
     return float3(0.0, 0.0, ground + lerp(-14.0, lerp(1.4, 0.5, mown) + d * 0.0012, up));
 }
-float deep = saturate(p.z / max(canopy * 0.85, 1.0));
+float deep = saturate(p.z / max(min(canopy, H) * 0.85, 1.0));      // a short blade is not dark up to its tip
 float ao = lerp(lerp(0.16, 1.0, deep), 0.8, 0.45 * saturate(d / 4000.0));
 ao = lerp(ao, 1.0, fade);
+ao = lerp(ao, 0.85, max(0.70 * Calm, 0.45 * mown * (1.0 - rim)));      // few broad blades (Niedrig) and mown ones shade no foot: they were dark spikes
 float dry = step(clump > 0.5 ? cr.x * 0.6 + rc * 0.4 : rc, lerp(0.20 + 0.34 * saturate(n2 * 1.6 - 0.45) + 0.22 * tussock + 0.70 * mown * smoothstep(0.44, 0.60, n2 * 0.55 + n4 * 0.45), 0.90, dryland));
 OutA = float4(t, ao, saturate(ra * 0.5 + n1 * 0.45 + n4 * 0.35 - 0.1), dry);
 OutB = float4(kind, fade, s, lerp(rb, cr.x * 0.75 + rb * 0.25, clump));
@@ -233,6 +237,9 @@ c *= lerp(0.78, 1.0, saturate(abs(s) * 1.6));                                   
 c *= ao * 1.4;
 // on dry land in the straw of the far ground (GROUND_HLSL in build_level.py has the same colour)
 float3 away = lerp(Sand * lerp(FAR_MEADOW, float3(1.10, 1.10, 1.10), mown), float3(0.240, 0.195, 0.105) * lerp(0.82, 1.18, r), dryland * (1.0 - mown));
+// single blades in the colour of the ground under them: on the mown strip and on Niedrig they lay on it like confetti
+float own = max(mown * lerp(0.45, 0.88, Calm), Calm * lerp(0.75, 0.35, saturate(t * 1.6)));
+c = lerp(c, away * lerp(0.82, 1.14, r * 0.5 + t * 0.5), own * (1.0 - step(0.5, kind) * 0.3));
 return lerp(c, away, pow(fade, 0.65));
 """
 
@@ -327,8 +334,9 @@ def main():
     push.set_editor_property("default_value", unreal.LinearColor(0, 0, 0, 0))
     time = expr(m, unreal.MaterialExpressionTime)
     f3, f4 = unreal.CustomMaterialOutputType.CMOT_FLOAT3, unreal.CustomMaterialOutputType.CMOT_FLOAT4
+    calm = scalar(m, "Calm", 0.0)
     ins = {"Root": (root, ""), "Rel": (rel, ""), "Time": (time, ""), "Uv0": (uv[0], ""), "Uv1": (uv[1], ""), "Uv2": (uv[2], ""),
-           "Far": (scalar(m, "Far", 7500.0), ""), "Wide": (scalar(m, "Wide", 1.0), ""), "Push": (push, "RGBA"), "Mown": (scalar(m, "Mown", 0.0), ""),
+           "Far": (scalar(m, "Far", 7500.0), ""), "Wide": (scalar(m, "Wide", 1.0), ""), "Calm": (calm, ""), "Push": (push, "RGBA"), "Mown": (scalar(m, "Mown", 0.0), ""),
            "Noise": (noise, ""), "Cover": (cover, ""), "Shade": (shade, ""), "Col": (colour, ""), "X0": (const(m, X0), ""), "Extent": (const(m, EXTENT), "")}
     for i in range(5):
         ins[f"H{i}"] = (data[i], "")
@@ -348,7 +356,7 @@ def main():
     g = expr(m, unreal.MaterialExpressionTextureSample)
     g.set_editor_property("texture", unreal.load_asset("/Game/Flight/Textures/T_IslandColor"))
     MEL.connect_material_expressions(muv, "", g, "UVs")
-    col = custom(m, COLOR, {"A": (a, ""), "B": (b, ""), "Ground": (g, "RGB"), "Noise": (noise, ""), "Felt": (felt, ""), "Xy": (root, "")}, f3)
+    col = custom(m, COLOR, {"A": (a, ""), "B": (b, ""), "Ground": (g, "RGB"), "Noise": (noise, ""), "Felt": (felt, ""), "Xy": (root, ""), "Calm": (calm, "")}, f3)
     MEL.connect_material_property(col, "", MP.MP_BASE_COLOR)
     sss = custom(m, "return Col * float3(0.52, 0.70, 0.20) * (Kind.x > 0.5 ? 0.3 : 1.0) * (1.0 - Kind.y);", {"Col": (col, ""), "Kind": (b, "")}, f3)
     MEL.connect_material_property(sss, "", MP.MP_SUBSURFACE_COLOR)

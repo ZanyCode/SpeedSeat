@@ -264,6 +264,7 @@ void AFieldGrass::BuildMeshes(int32 Q)
 		Ring[K]->SetMaterial(0, Mat);
 	}
 	Mat->SetScalarParameterValue(TEXT("Far"), FarByQuality[Q]);
+	Mat->SetScalarParameterValue(TEXT("Calm"), Q == 0 ? 1.f : Q == 1 ? 0.4f : 0.f);      // few broad blades: they have to vanish in the ground
 	Mat->SetScalarParameterValue(TEXT("Wide"), 0.85f * FMath::Sqrt(12000.f / BladesByQuality[Q]));
 	BuiltAt = FVector(1e9);
 	FString Counts;

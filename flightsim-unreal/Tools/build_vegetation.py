@@ -240,7 +240,7 @@ class Lobe:
 class Tree:
     """trunk to the fork, then branches that grow towards the lobes of the crown"""
 
-    def __init__(self, rnd, fork, lobes, r0, lean=(0, 0), step=0.6, start=(0, 0, 0), per_lobe=34, wobble=0.10, tip=0.012):
+    def __init__(self, rnd, fork, lobes, r0, lean=(0, 0), step=0.6, start=(0, 0, 0), per_lobe=34, wobble=0.045, tip=0.012):
         self.rnd, self.lobes, self.r0 = rnd, lobes, r0
         nr = np.random.default_rng(rnd.randrange(1 << 30))
         pos, par = [Vector(start)], [-1]
@@ -312,8 +312,9 @@ class Tree:
         for i in range(N - 1, -1, -1):
             a[i] = 1.0 if not self.kids[i] else sum(a[j] for j in self.kids[i])
         self.r = [tip + (r0 - tip) * (x / a[0]) ** 0.46 for x in a]
-        for i in range(self.trunk):
-            self.r[i] = max(self.r[i], r0 * (1 - 0.48 * i / self.trunk))
+        self.r = [v * (1 - 0.30 * min(1.0, v / r0 / 0.8) ** 2) for v in self.r]         # what leaves the fork is thinner than the trunk below it
+        for i in range(self.trunk):          # the trunk tapers all the way up; from the load alone it was a pipe as thick at the fork as at the foot
+            self.r[i] = r0 * (1.06 - 0.44 * (i / self.trunk) ** 0.7)
         self.load = a
         c = sum((L.c for L in lobes), Vector()) / len(lobes)
         self.centre = c - Vector((0, 0, 0.25 * max(L.r for L in lobes)))
@@ -427,7 +428,7 @@ class Tree:
                 h = (p.z - self.zlo) / (self.zhi - self.zlo)
                 cell = "t2" if rnd.random() < (h - 0.35) * 1.8 else "t1" if rnd.random() < 0.35 else "t0"
             if near:
-                b.card(atlas, cell, M, s, self.shade_leafy, corners, droop, rnd.random(), fold=rnd.uniform(0.25, 0.8) if droop else 0.0)
+                b.card(atlas, cell, M, s, self.shade_leafy, corners, droop, rnd.random(), fold=rnd.uniform(0.08, 0.24) if droop else 0.0)       # folded more, one half was often seen from its edge: squeezed leaves or, faded out, a straight cut
             else:
                 b.card(atlas, cell, M, s, self.shade, corners, droop * rnd.uniform(0.5, 1.4), rnd.random(), fold=0.0)
 
@@ -460,30 +461,48 @@ def flare(rnd, amount, n=5, height=0.9, rough=0.05):
     return lambda a, z: 1 + amount * math.exp(-z / height) * (0.55 + 0.45 * math.cos(q * a + ph)) + rough * math.cos(3 * a + p2 + z * 0.4) + rough * 0.6 * math.cos(2 * a - p2 - z * 0.25)
 
 
-def buttresses(b, rnd, n, h, reach, r0, segs=6):
-    """plank roots: thin walls that run out from the trunk"""
-    for k in range(n):
-        a = 2 * math.pi * k / n + rnd.uniform(-0.25, 0.25)
-        hh, rr, bend = h * rnd.uniform(0.7, 1.15), reach * rnd.uniform(0.7, 1.2), rnd.uniform(-0.35, 0.35)
-        prev = None
-        for i in range(segs + 1):
-            s = i / segs
-            ang = a + bend * s * s
-            d, side = Vector((math.cos(ang), math.sin(ang), 0)), Vector((-math.sin(ang), math.cos(ang), 0))
-            c = d * (r0 * 0.5 + rr * s)
-            top = hh * (1 - s) ** 1.9 + 0.10 * (1 - s) - 0.75 * s ** 3      # dives into the ground: on a slope its end stood out like a sawn log
-            th = 0.11 * (1 - 0.5 * s) + 0.02
-            ring = [c + side * th * 1.5 + Vector((0, 0, -2.2)), c + side * th * 0.7 + Vector((0, 0, top * 0.5)), c + Vector((0, 0, top)),
-                    c - side * th * 0.7 + Vector((0, 0, top * 0.5)), c - side * th * 1.5 + Vector((0, 0, -2.2))]
-            nn = [side, side, Vector((0, 0, 1)) + d * 0.4, -side, -side]
-            if prev:
-                for q in range(4):
-                    pts = [prev[0][q], ring[q], ring[q + 1], prev[0][q + 1]]
-                    ns = [prev[1][q], nn[q], nn[q + 1], prev[1][q + 1]]
-                    uv = [((p - Vector((0, 0, 0))).dot(d) * 0.9, p.z * 0.9) for p in pts]
-                    low = [(0.72 + 0.28 * min(1, max(0, p.z) / 1.2), 0.5, 0.0) for p in pts]
-                    b.face(pts[::-1], uv[::-1], "M_Bark", [x.normalized() for x in ns][::-1], low[::-1])
-            prev = (ring, nn)
+def buttresses(b, rnd, t, n, h, reach, shape, near=True):
+    """plank roots: one skin around the foot of the trunk, pulled out into ridges. They leave the trunk without a joint, run out in a curve,
+    are thin at the edge and stand wide in the ground (single walls beside the trunk were flat triangles stuck to it)"""
+    ks = [(2 * math.pi * k / n + rnd.uniform(-0.28, 0.28), h * rnd.uniform(0.65, 1.2), reach * rnd.uniform(0.65, 1.2), rnd.uniform(-0.30, 0.30)) for k in range(n)]
+    off = (-1.0, -0.55, -0.26, -0.11, 0.0, 0.11, 0.26, 0.55) if near else (-1.0, -0.25, 0.0, 0.25)
+    angles = []
+    for k, (a, *_) in enumerate(ks):
+        half = [((ks[(k + 1) % n][0] - a) % (2 * math.pi)) / 2, ((a - ks[k - 1][0]) % (2 * math.pi)) / 2]
+        angles += [a + q * half[0 if q > 0 else 1] for q in off]
+    top = max(k[1] for k in ks)
+    levels = [-2.2, -0.5] + [top * f for f in ((0.0, 0.07, 0.15, 0.25, 0.37, 0.52, 0.70, 0.92) if near else (0.0, 0.15, 0.40, 0.92))]
+    fork = t.P[t.trunk - 1].z
+
+    def at(a, z):
+        s = max(0.0, min(0.999, z / fork)) * (t.trunk - 1)
+        i = int(s)
+        c, r = t.P[i].lerp(t.P[i + 1], s - i), t.r[i] + (t.r[i + 1] - t.r[i]) * (s - i)
+        R = r * shape(a, max(z, 0.0)) * (0.95 if z < 0.6 * top else 0.78)        # its upper edge ends inside the trunk
+        for a0, hh, rr, bend in ks:
+            f = max(0.0, 1 - max(z, 0.0) / hh) ** 2.1 * (1 + 0.22 * max(0.0, -z))
+            e = (a - a0 - bend * f * 0.6 + math.pi) % (2 * math.pi) - math.pi
+            w = (0.10 + 0.10 * (1 - f)) / (r + rr * f * 0.55)
+            R += rr * f / (1 + (e / w) ** 2) ** 0.85
+        return Vector((c.x + math.cos(a) * R, c.y + math.sin(a) * R, z))
+    grid = [[at(a, z) for a in angles + angles[:1]] for z in levels]
+    m = len(angles)
+    girth = [0.0]
+    for k in range(m):       # the bark lies along the skin in metres, a whole number of pictures around
+        girth.append(girth[-1] + (grid[3][k + 1] - grid[3][k]).length)
+    rep = max(1, round(girth[-1] / 0.9)) / girth[-1]
+
+    def nrm(j, k):
+        u = grid[j][(k + 1) % m] - grid[j][(k - 1) % m]
+        v = grid[min(j + 1, len(levels) - 1)][k] - grid[max(j - 1, 0)][k]
+        q = u.cross(v)
+        return q.normalized() if q.length > 1e-6 else Vector((0, 0, 1))
+    N = [[nrm(j, k % m) for k in range(m + 1)] for j in range(len(levels))]
+    for j in range(len(levels) - 1):
+        for k in range(m):
+            q = ((j, k), (j, k + 1), (j + 1, k + 1), (j + 1, k))
+            b.face([grid[y][x] for y, x in q], [(girth[x] * rep, levels[y]) for y, x in q], "M_Bark", [N[y][x] for y, x in q],
+                   [(0.62 + 0.38 * min(1.0, max(0.0, levels[y]) / 1.5), 0.5 + 0.5 * max(0.0, 1 - max(0.0, levels[y]) / 0.35) * 0.8, 0.0) for y, x in q])
 
 
 def surface_roots(b, rnd, n, r0, reach):
@@ -567,7 +586,7 @@ def broadleaf(kind, lod=0):
     sh = flare(rnd, 1.25 if not roots else 0.35, rnd.randint(4, 6), 0.6 if kind != "K" else 1.6, 0.16)
     if lod < 2:
         if roots:
-            buttresses(b, rnd, 6 if kind == "K" else 5, 5.5 if kind == "K" else 3.0, 3.4 if kind == "K" else 2.1, t.r0, 6 if lod == 0 else 2)
+            buttresses(b, rnd, t, 6 if kind == "K" else 5, 6.5 if kind == "K" else 3.6, 3.2 if kind == "K" else 1.9, sh, lod == 0)
         if kind == "C" and lod == 0:        # further away they break up into dashes
             lianas(b, rnd, t, 4)
     f = kind == "F"
@@ -656,9 +675,9 @@ def thicket(atlas, seed, R, H, lod=0):
     if lod == 0:
         return shrub(atlas, seed, R, H, 6, 2.2, 120, 0, 0.10)
     # from the middle model on: the shell inside, twigs sticking out of it, so the outline stays leafy
-    b = shrub(atlas, seed, R, H, 6, (2.4, 1.5)[lod - 1], (170, 290)[lod - 1], lod, 0.10, False) if lod < 3 else Builder()
+    b = shrub(atlas, seed, R, H, 6, (2.2, 1.5)[lod - 1], (230, 330)[lod - 1], lod, 0.10, False) if lod < 3 else Builder()
     rnd = random.Random(seed)
-    R, H = R * (0.66, 0.74, 0.98)[lod - 1], H * (0.66, 0.74, 1.0)[lod - 1]
+    R, H = R * (0.38, 0.56, 0.98)[lod - 1], H * (0.34, 0.52, 1.0)[lod - 1]
     nu, nv = ((9, 3), (8, 2), (6, 2))[lod - 1]
     ph = [rnd.uniform(0, 6.283) for _ in range(4)]
 
@@ -667,6 +686,9 @@ def thicket(atlas, seed, R, H, lod=0):
         bump = 1 + 0.17 * math.sin(2 * a + ph[0]) + 0.12 * math.sin(3 * a + ph[1] + 2 * h) + 0.10 * math.sin(5 * a + ph[2])
         d = Vector((math.cos(a) * math.cos(h), math.sin(a) * math.cos(h), math.sin(h)))
         p = Vector((d.x * R * 1.12 * bump, d.y * R * 1.05 * bump, d.z * H * (0.86 + 0.22 * bump * math.sin(a * 2 + ph[3])) - (0.7 if j == 0 else 0)))
+        if lod < 3:         # only the dark inside behind the twigs: as light and smooth as the leaves it was a green ball in the bush
+            q = random.Random(k % nu * 31 + j)
+            return p, (d * 0.5 + Vector((q.gauss(0, 0.6), q.gauss(0, 0.6), q.gauss(-0.25, 0.4)))).normalized(), (0.02 + 0.16 * math.sin(h), 0.1, 0.3)
         return p, (d + Vector((0, 0, 0.35))).normalized(), (0.22 + 0.42 * math.sin(h), 0.5, 0.3)
     uvs = CARDS[atlas]["ball"]["uv"]
     for k in range(nu):
@@ -1228,17 +1250,18 @@ def gc_pebbles(seed, n=5, spread=0.35, rmin=0.025, rmax=0.07):
     return b
 
 
-def gc_litter(seed, n=26, spread=0.62):
+def gc_litter(seed, n=30, spread=0.66):
     """fallen leaves and twigs: single leaves cut out of the twig cards, lying loosely on the ground"""
     rnd = random.Random(seed)
     b = Builder()
     for k in range(n):
         # dense in the middle, single leaves far out: a round mat of even density showed its border; every size from a hand to a forearm, some curled up
         a, r = rnd.uniform(0, 6.283), abs(rnd.gauss(0, spread))
-        size = 0.20 + 0.42 * rnd.random() ** 2
-        tilt = 0.05 if rnd.random() < 0.6 else 0.30
+        size = 0.26 + 0.62 * rnd.random() ** 2.2
+        tilt = 0.05 if size > 0.40 or rnd.random() < 0.6 else 0.30       # large ones lie flat, upright they were small plants
         M = Matrix.Translation((math.cos(a) * r * 1.25, math.sin(a) * r * 0.85, 0.012 + 0.002 * k + tilt * size * 0.12)) @ Matrix.Rotation(rnd.uniform(0, 6.283), 4, "Z") @ Matrix.Rotation(rnd.gauss(0, tilt), 4, "X") @ Matrix.Rotation(rnd.gauss(0, tilt), 4, "Y")
-        b.card(rnd.choice(("Fig", "Fig", "Heart")), f"t{rnd.randrange(3)}", M, size, lambda p, cn: (Vector((0, 0, 1)), 0.8), 6, 0.0, rnd.random(), 0.0)
+        # single leaves (sprigs): the twig pictures hold a hundred small ones each, and the patch looked like gravel
+        b.card(rnd.choice(("FigS", "FigS", "HeartS")), f"s{rnd.randrange(4)}", M, size, lambda p, cn: (Vector((0, 0, 1)), rnd.uniform(0.25, 0.85)), 5, 0.0, rnd.random(), 0.0)
     for i, s in enumerate(b.slots):
         b.slots[i] = s.replace("M_Card", "M_Litter")
     return b
@@ -1253,7 +1276,7 @@ def gc_creeper(seed):
         for k in range(rnd.randint(4, 6)):
             size = rnd.uniform(0.17, 0.29) * (1.1 - 0.09 * k)
             M = Matrix.Translation(p + Vector((0, 0, 0.012 * r))) @ Matrix.Rotation(a - math.pi / 2 + rnd.uniform(-0.4, 0.4), 4, "Z") @ Matrix.Rotation(rnd.uniform(0.0, 0.16), 4, "X") @ Matrix.Rotation(rnd.gauss(0, 0.16), 4, "Y")
-            b.card("HeartS", f"s{rnd.randrange(4)}", M, size, lambda q, cn: ((Vector((0, 0, 1)) + cn * (0.5 if cn.z > 0 else -0.5)).normalized(), 0.30 + 1.2 * max(0.0, q.z)), 4, 0.0, 0.35 * rnd.random(), 0.12, fold=0.0)
+            b.card("HeartS", f"s{rnd.randrange(4)}", M, size, lambda q, cn: ((Vector((0, 0, 1)) + cn * (0.5 if cn.z > 0 else -0.5)).normalized(), 0.62 + 0.8 * max(0.0, q.z)), 4, 0.0, 0.35 * rnd.random(), 0.12, fold=0.0)
             a += rnd.uniform(-0.6, 0.6)
             p += Vector((math.cos(a), math.sin(a), 0)) * size * 0.8
     return b
@@ -1274,7 +1297,7 @@ def gc_brush(seed):
         b.tube([p, m, e], [0.022, 0.015, 0.005], "M_Bark", 3, 1.0, None, [0.8] * 3)
         for q in range(2):
             M = Matrix.Translation(m.lerp(e, 0.4 + 0.6 * q)) @ Matrix.Rotation(a + rnd.uniform(-2, 0), 4, "Z") @ Matrix.Rotation(rnd.uniform(-0.4, 0.3), 4, "X")
-            b.card("Fig", f"t{rnd.randrange(3)}", M, rnd.uniform(0.30, 0.48), lambda x, cn: (Vector((0, 0, 1)), 0.75), 6, 0.0, rnd.random(), 0.1)
+            b.card("FigS", f"s{rnd.randrange(4)}", M, rnd.uniform(0.40, 0.70), lambda x, cn: (Vector((0, 0, 1)), 0.75), 5, 0.0, rnd.random(), 0.1)
     for i, s in enumerate(b.slots):
         b.slots[i] = s.replace("M_Card", "M_Litter")
     frond(b, "Palm", "f3", (side.x * 0.5, side.y * 0.5, 0.10), az + 2.2, 0.03, 1.9, 0.30, 4, 2, 0.06, 0.2, 0.75, rnd, 0.0, (0.1, 0.2))
@@ -1384,7 +1407,7 @@ PLANTS = {
     "SM_Scrub_A": (lambda l: scrub("Small", 54, 1.7, 1.7, 5, 1.0, 120, l), BUSH), "SM_Scrub_B": (lambda l: scrub("Feather", 55, 2.3, 2.7, 5, 1.2, 130, l), BUSH),
     "SM_GC_Creeper": (lambda l: gc_creeper(115), ()), "SM_GC_Brush": (lambda l: gc_brush(116), ()),
     "SM_PalmLitter": (lambda l: palm_litter(65), ()),
-    "SM_Sapling_A": (lambda l: sapling("Fig", 60, 4.2, 1.3, 44, l), BUSH), "SM_Sapling_B": (lambda l: sapling("Heart", 61, 2.8, 0.95, 36, l), BUSH),
+    "SM_Sapling_A": (lambda l: sapling("Fig", 60, 4.2, 0.98, 74, l), BUSH), "SM_Sapling_B": (lambda l: sapling("Heart", 61, 2.8, 0.78, 50, l), BUSH),
     "SM_Cane": (lambda l: cane(61, n=9 if l == 0 else 4, w=1.5 + 0.6 * l), (25,)),
     "SM_Agave": (lambda l: agave(70, l), (14,)), "SM_Cactus_A": (lambda l: cactus(80), ()), "SM_Cactus_B": (lambda l: cactus(81), ()),
     "SM_Mangrove_A": (lambda l: mangrove(90, lod=l), TREE), "SM_Mangrove_B": (lambda l: mangrove(91, 8.0, 5.2, 26, l), TREE), "SM_Mangrove_C": (lambda l: mangrove(92, 5.0, 3.6, 18, l), TREE),
