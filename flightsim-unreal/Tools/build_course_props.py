@@ -386,16 +386,21 @@ def line(a, b, n, wob=0.0, seed=0):
 p = Part("SM_Course_Gate")
 for s in (1, -1):
     y = 7.2 * s
-    pole(p, line((0, y, -1.0), (.02, y - .02 * s, 5.75), 34, .03, 3 + s), .165, .135, 11 + s, 1.0, 20, True, .085)
+    pole(p, line((0, y, -1.0), (.02, y - .02 * s, 5.75), 34, .03, 3 + s), .165, .135, 11 + s, 1.0, 32, True, .075)
     # braces end beside the post under a lashing, not inside it
     for x in (1, -1):
         foot, top = Vector((1.55 * x, y + .25 * s, -.5)), Vector((.13 * x, y + .14 * s, 3.25))
-        pole(p, line(foot, top + (top - foot).normalized() * .22, 14, .02, 20 + x + 5 * s), .085, .070, 30 + x + 5 * s, .93, 12, True, .07)
+        pole(p, line(foot, top + (top - foot).normalized() * .22, 14, .02, 20 + x + 5 * s), .085, .070, 30 + x + 5 * s, .93, 18, True, .06)
         heap(p, (1.30 * x, y + .23 * s), .27, .07, 40 + x + 5 * s, 7)
     lashing(p, (.0, y + .06 * s, 3.22), (0, 0, 1), .235, 7)
     lashing(p, (.0, y, 5.36), (0, 0, 1), .172, 6)
     lashing(p, (.0, y, 3.70), (0, 0, 1), .170, 4)
     heap(p, (0, y), .62, .15, 5 + s)
+p.finish((20, 0, 0))
+
+# beams, banner and pennants throw no shadow of their own: five metres up it would lie on the track like a cable
+p = Part("SM_Course_GateTop")
+for s in (1, -1):
     for z in (3.86, 5.18):
         pole(p, [(0, 3.02 * s, z), (0, 7.1 * s, z + .04)], .010, .010, 50, .35, 5, False)
 pole(p, line((.21, -7.7, 5.36), (.21, 7.7, 5.40), 14, .035, 9), .115, .100, 41, .97, 12)

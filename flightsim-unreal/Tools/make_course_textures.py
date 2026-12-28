@@ -1,6 +1,6 @@
 """Maps of the jeep course, each used exactly once along the whole course, so nothing repeats -> Tools/out/course
 
-    python Tools/make_course_textures.py [land] [track] [wood] [signs]       (two minutes; needs the C++ build tools, like the desk tests)
+    python Tools/make_course_textures.py [land] [track] [grit] [wood] [signs]       (two minutes; needs the C++ build tools, like the desk tests)
 
 The shape comes from the game's own headers (JeepCourseShape.h, JeepCourseLook.h): a small C++ program built here samples them.
   T_Course_Land_N/_M   312 x 180 m, u = east, v = south. N: slopes of the erosion gullies, clods and old wheel marks on the heaps.
@@ -8,6 +8,8 @@ The shape comes from the game's own headers (JeepCourseShape.h, JeepCourseLook.h
                        the boulders (inside the box ROCKS) A is the rock instead
   T_Course_Track_N/_M  the track unrolled in four rows of a quarter of the lap, 16 m wide. N: slope along and across (outwards).
                        M: R height of the ruts, G how packed, B damp, A loose gravel
+  T_Course_Grit_N/_M   6 x 6 m of loose stones, repeats. M: R height, G how dense the gravel must be for this stone to lie there,
+                       B its tone, A shade round its foot
   T_Course_Wood/_N, T_Course_Signs   timber and everything painted of gate, fences, boards, flags and marshal posts
 """
 import math
@@ -171,7 +173,9 @@ def land(shape_):
     rocks = ss(.35, .8, Rock)
     box = (U > ROCKS[0]) & (U < ROCKS[1]) & (np.abs(V) < ROCKS[2])
     earth = np.maximum(earth, ss(.02, .30, Rock + .16 * n3 + .10 * n2) * (Rock > .01) * box)
-    worn = ss(.2, 1.5, n1 * .7 + n2 * .6) * ss(1.15, .75, np.hypot((U - 63) / 21, V / 25)) * box        # driven bare between them
+    # driven bare round the boulders, in tongues from one to the next; no patch with a border
+    close = gaussian_filter((Rock > .01).astype(np.float32), 9) * 2.2
+    worn = ss(.35, 1.0, close + .28 * n1 + .24 * n2 + .12 * n3) * ss(.05, .35, close) * box
     earth = np.maximum(earth, .85 * worn)
     berm = np.exp(-((side + .35 * n2 - HALF - 1.7) / 1.15) ** 2)
     gravel = np.clip(berm * (.55 + .35 * n2) + ss(.55, .95, flow) * .75 + .55 * foot * ss(.2, 1.4, n1 + n3 * .5) + .35 * np.clip(n2 - 1, 0, 1), 0, 1)
@@ -208,12 +212,27 @@ def track(ruts):
     side = np.abs(y) * np.ones_like(h)
     out = ss(3.8, 6.2, side + .35 * lumps * .5)
     gravel = np.clip((.18 + .9 * out + .16 * patch) * (1 - .85 * packed) + .10 * np.clip(lumps, 0, 2), 0, 1)
-    h += (.0075 * loose + .013 * lumps) * (1 - .6 * packed)
+    h += (.0085 * loose + .013 * lumps) * (1 - .6 * packed)
+    # earth swept into low ridges along the way, broken off again and again
+    swept = noise(h.shape, (3.2, 46.0), 35, True) + .5 * noise(h.shape, (1.6, 14.0), 36, True)
+    h += .011 * np.clip(swept, -.4, 2.2) * (1 - packed) * ss(5.9, 5.0, side)
+    # washboard where one brakes and where one accelerates out of a curve
+    wave = 2 * math.pi * along[None, :] / .62 + 1.1 * noise(h.shape, (45.0, 26.0), 37, True)
+    where = np.zeros_like(h)
+    for s0, s1 in ((2, 24), (78, 90), (140, 172), (300, 325), (362, 378), (455, 490), (606, 630)):
+        where += ss(s0, s0 + 5, along)[None, :] * ss(s1, s1 - 5, along)[None, :]
+    h += .010 * np.sin(wave) * where * ss(4.9, 3.4, side + .6 * patch) * ss(-1.0, .6, noise(h.shape, (28.0, 40.0), 38, True))
+    # the banked curves: rills down the slope and slipped crust, above the usual line
+    curve = np.zeros_like(h)
+    for s0 in (2 * STRAIGHT, 4 * STRAIGHT + math.pi * RADIUS):
+        curve += (ss(s0 + 6, s0 + 26, along) * ss(s0 + math.pi * RADIUS - 6, s0 + math.pi * RADIUS - 26, along))[None, :]
+    crust = noise(h.shape, (9.0, 7.0), 39, True)
+    h += curve * ss(.5, 4.0, y) * (.016 * ss(-.2, .5, crust) - .020 * ss(1.0, 2.2, noise(h.shape, (22.0, 2.4), 40, True))) * (1 - .7 * packed)
     # swept earth lies higher towards the edges
     h += .012 * ss(2.5, 5.5, side) * (1 + .4 * patch)
     gravel *= 1 - .9 * lip
     # damp: hollows of the washboard, the foot of the jumps, long shady patches
-    damp = .85 * ss(.45, 1.1, patch + .25 * lumps) + .6 * ss(.6, 1.6, noise(h.shape, (60.0, 22.0), 34, True))
+    damp = .5 * ss(.6, 1.6, noise(h.shape, (60.0, 22.0), 34, True))
     for s0, wd, a in ((88, 5, .9), (129, 6, .6), (331, 5, .8), (346, 4, .7), (369, 5, .7), (433, 7, .8), (41, 1.6, .7), (48, 1.6, .8), (55, 1.6, .8), (62, 1.6, .8), (69, 1.6, .7), (76, 1.6, .6)):
         damp += a * np.exp(-((along - s0) / wd) ** 2)[None, :] * np.exp(-(y / 4.2) ** 2) * np.clip(.8 + .35 * lumps, 0, 1.3)
     damp = np.clip(damp * (.75 + .5 * packed), 0, 1)
@@ -243,6 +262,57 @@ def track(ruts):
     print(f"track: ruts {h.min() * 100:.1f} .. {h.max() * 100:.1f} cm")
 
 
+def grit():
+    """loose stones from half a centimetre to a hand's width, each with faces of its own"""
+    n, metres = 2048, 6.0
+    px = n / metres
+    r = np.random.default_rng(12)
+    H_, G, B_ = np.zeros((n, n), np.float32), np.ones((n, n), np.float32), np.full((n, n), .5, np.float32)
+    size = np.sort(np.clip(.009 * (1 - r.random(30000)) ** (-1 / 2.1), .009, .105))
+    for d in size:
+        q = d / 2 * px
+        k = int(q * 1.5) + 2
+        x0, y0 = r.uniform(0, n, 2)
+        ix, iy = int(x0), int(y0)
+        yy, xx = np.mgrid[-k:k + 1, -k:k + 1].astype(np.float32)
+        xx, yy = xx - (x0 - ix), yy - (y0 - iy)
+        t, e = r.uniform(0, 6.3), r.uniform(.6, 1.0)
+        a, b = (xx * math.cos(t) + yy * math.sin(t)) / q, (yy * math.cos(t) - xx * math.sin(t)) / (q * e)
+        top = r.uniform(.45, .8)
+        z = np.full_like(a, top)
+        for m in range(7):                                                   # sides, steep and gentle
+            f = m / 7 * 6.283 + r.uniform(-.35, .35)
+            z = np.minimum(z, (r.uniform(.78, 1.08) - a * math.cos(f) - b * math.sin(f)) * r.uniform(.9, 2.4))
+        z = np.minimum(z, top - .35 * (a * r.normal(0, .5) + b * r.normal(0, .5)) - .1)
+        lies = z > 0
+        if not lies.any():
+            continue
+        j, i = np.ix_((np.arange(-k, k + 1) + iy) % n, (np.arange(-k, k + 1) + ix) % n)
+        h = np.clip(z, 0, 1) * q / px                                         # metres
+        over = lies & (h > H_[j, i])
+        big = ss(.02, .08, d)
+        thr, tone = r.uniform(.04 + .42 * big, 1.0), np.clip(r.normal(.5, .20), .05, .95)
+        H_[j, i] = np.where(over, h, H_[j, i])
+        G[j, i] = np.where(over, thr, G[j, i])
+        B_[j, i] = np.where(over, tone, B_[j, i])
+    covered = (H_ > 0).mean()
+    foot = np.clip(1 - 2.6 * (gaussian_filter((H_ > .002).astype(np.float32), 2.2, mode="wrap")) * (H_ <= .002), .25, 1)
+    fine = noise((n, n), .8, 13, True) * .0005 * (H_ > 0)
+    d = metres / n
+    z = gaussian_filter(H_ + fine, .55, mode="wrap")
+    gy, gx = (np.roll(z, -1, 0) - np.roll(z, 1, 0)) / (2 * d), (np.roll(z, -1, 1) - np.roll(z, 1, 1)) / (2 * d)
+    k = np.dstack([-gx * .8, -gy * .8, np.ones((n, n))])
+    save(k / np.linalg.norm(k, axis=2, keepdims=True) * .5 + .5, "T_Course_Grit_N")
+    # round a stone its own number counts as well, so that its shade comes and goes with it
+    from scipy.ndimage import distance_transform_edt
+    ring = distance_transform_edt(H_ <= 0, return_distances=False, return_indices=True)
+    G = G[ring[0], ring[1]]
+    save(np.dstack([np.clip(H_ / .03, 0, 1) ** .5, G, B_, foot]), "T_Course_Grit_M")
+    c = np.array([.25, .165, .11]) * foot[..., None] * (.6 + .8 * B_[..., None])
+    save(shaded(k / np.linalg.norm(k, axis=2, keepdims=True), c * 2)[:1024, :1024], "preview_grit")
+    print(f"grit: {covered * 100:.0f} % covered when all of them lie there")
+
+
 def wood():
     """grey, sun-bleached round timber with its bark off, 1024 x 1024, repeats: u = 0.6 m round the pole, v = 1.4 m along the grain"""
     n, S = 1024, (1024, 1024)
@@ -259,18 +329,18 @@ def wood():
         knots = np.maximum(knots, np.exp(-((np.hypot(dx / q, dy / q / 1.25)) / .8) ** 2))
     def along(a):
         return map_coordinates(a, [y, x + bend], order=1, mode="wrap")
-    fibre = along(noise(S, (16, .75), 3, True)) * .6 + along(noise(S, (42, 2.2), 4, True)) * .4
-    rings = along(noise(S, (90, 6.5), 5, True))
+    fibre = along(noise(S, (7, .8), 3, True)) * .6 + along(noise(S, (17, 1.9), 4, True)) * .4 + .22 * noise(S, 1.0, 17, True)
+    rings = along(noise(S, (38, 5.5), 5, True))
     # cracks from drying: long, thin, dark, deeper in the middle
-    c = along(noise(S, (75, 1.1), 7, True))
+    c = along(noise(S, (34, .95), 7, True))
     open_ = ss(.3, 1.2, noise(S, (110, 40), 8, True))
     crack = ss(1.75, 2.5, c) * (.35 + .65 * open_)
-    wide = along(noise(S, (130, 2.0), 9, True))
+    wide = along(noise(S, (60, 1.8), 9, True))
     crack = np.maximum(crack, ss(2.2, 2.7, wide) * open_)
     # short cracks across, and plates of bark that are still there
     split = ss(2.0, 2.8, noise(S, (1.2, 14), 11, True)) * ss(.2, 1.0, noise(S, (30, 30), 12, True))
     crack = np.maximum(crack, .6 * split)
-    bark = ss(.55, .75, noise(S, (75, 34), 13, True) + .30 * noise(S, (9, 5), 14, True))
+    bark = ss(.95, 1.02, noise(S, (44, 30), 13, True) + .34 * noise(S, (8, 6), 14, True) + .12 * noise(S, 1.6, 18, True))
     plates = noise(S, (13, 6), 15, True) + .6 * noise(S, (4, 2.2), 16, True)
     gaps = ss(-.35, -1.1, plates)
     stain = noise(S, (120, 60), 10, True)
@@ -278,9 +348,9 @@ def wood():
     v = .47 + .050 * fibre + .055 * rings + .045 * stain
     col = v[..., None] * np.array([1.08, .96, .82]) / .95
     warm = ss(.2, 1.8, stain + .6 * rings)[..., None]
-    col = col * (1 - .35 * warm) + np.array([.52, .36, .235]) * (v / .47)[..., None] * .35 * warm
+    col = col * (1 - .35 * warm) + np.array([.50, .37, .26]) * (v / .47)[..., None] * .35 * warm
     col *= (1 - .78 * crack - .45 * knots)[..., None]
-    rind = np.array([.255, .185, .135]) * (1 + .22 * plates[..., None] + .10 * fibre[..., None]) * (1 - .72 * gaps[..., None])
+    rind = np.array([.35, .29, .235]) * (1 + .22 * plates[..., None] + .10 * fibre[..., None]) * (1 - .38 * gaps[..., None])
     col = col * (1 - bark[..., None]) + np.clip(rind, .03, 1) * bark[..., None]
     h = h * (1 - .75 * bark) + bark * (3.2 + 1.7 * np.clip(plates, -1.4, 1.6))
     save(col, "T_Course_Wood")
@@ -355,13 +425,15 @@ def signs():
 
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
-    want = sys.argv[1:] or ["land", "track", "wood", "signs"]
+    want = sys.argv[1:] or ["land", "track", "grit", "wood", "signs"]
     if "land" in want or "track" in want:
         of, ruts = shape()
         if "land" in want:
             land(of)
         if "track" in want:
             track(ruts)
+    if "grit" in want:
+        grit()
     if "wood" in want:
         wood()
     if "signs" in want:

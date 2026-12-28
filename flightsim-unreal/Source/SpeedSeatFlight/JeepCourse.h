@@ -108,8 +108,6 @@ private:
 	/** The track with its ruts; the tiles leave it out. */
 	void BuildStrip(class UMaterialInterface* Mat);
 	void AddPiece(TArray<FMeshDescription>& Desc, const float* Sizes, const FVector& Origin, class UMaterialInterface* Mat, bool bDrive, bool bFine, float Reach = 0.f);
-	/** Treads in the freshest ruts, the same as the jeep leaves behind. */
-	void BuildPrints();
 	void PlaceProps();
 	/** Stones, clods and tufts; For as in FJeepCourseSwarm. */
 	void Dress(int32 For);

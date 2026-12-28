@@ -26,7 +26,7 @@ MUL, ADD, SUB = unreal.MaterialExpressionMultiply, unreal.MaterialExpressionAdd,
 C1, C2, C3, C4 = (getattr(unreal.CustomMaterialOutputType, f"CMOT_FLOAT{k}") for k in range(1, 5))
 
 LODS = {   # share of the triangles and screen size of LOD 0, 1, 2, ...
-    "Course_Gate": ((1.0, 1.0), (0.40, 0.35), (0.15, 0.10)), "Course_Arrow": ((1.0, 1.0), (0.35, 0.10)), "Course_Fence": ((1.0, 1.0), (0.45, 0.20), (0.15, 0.07)),
+    "Course_Gate": ((1.0, 1.0), (0.40, 0.35), (0.15, 0.10)), "Course_GateTop": ((1.0, 1.0), (0.40, 0.35), (0.15, 0.10)), "Course_Arrow": ((1.0, 1.0), (0.35, 0.10)), "Course_Fence": ((1.0, 1.0), (0.45, 0.20), (0.15, 0.07)),
     "Course_Post": ((1.0, 1.0), (0.45, 0.30), (0.15, 0.10)), "Course_TyreWall": ((1.0, 1.0), (0.35, 0.22), (0.10, 0.07)),
     **{f"Course_Banner_{k}": ((1.0, 1.0), (0.25, 0.12)) for k in range(1, 5)}, **{f"Course_Flag_{k}": ((1.0, 1.0), (0.35, 0.15)) for k in (1, 2)},
     "Course_Tyres_A": ((1.0, 1.0), (0.30, 0.16), (0.08, 0.05)), "Course_Tyres_B": ((1.0, 1.0), (0.30, 0.16), (0.08, 0.05)), "Course_Tyres_C": ((1.0, 1.0), (0.30, 0.16), (0.08, 0.05)),
@@ -206,11 +206,14 @@ float on = 1 - smoothstep(5.2, 7.2, side + (tm.r - 0.5) * 1.5 + (lm.r - 0.5));  
 bool field = c.x > 42.0 && c.x < 84.0 && abs(c.y) < 27.0;
 float rock = field ? lm.a : 0, gravel = lerp(field ? 0 : lm.a, tm.a, on), packed = tm.g * on, damp = tm.b * on, hollow = lerp(lm.r, tm.r, on);
 float4 m1 = Macro.SampleGrad(E.S, c / 47.0, cx / 47.0, cy / 47.0), m2 = Macro.SampleGrad(E.S, E.q / 173.0, E.qx / 173.0, E.qy / 173.0);
-float dry = saturate(0.5 + (m1.b - 0.35) * 0.9 + (m2.b - 0.35) * 1.1);
+float dry = saturate(0.5 + (m1.b - 0.35) * 0.35 + (m2.b - 0.35) * 0.6);
+float calm = smoothstep(25.0, 140.0, E.D);      // ruts get fainter with the distance, they never end
 // ---- the grain
 float3 a; float2 n;
 E.Get(LatT, LatN, 1.9, 5.7, a, n);
-a = max(lerp(1.0.xxx, a, 1.25), 0.05); n *= 1.15;
+a = max(lerp(1.0.xxx, a, 1.35), 0.05); n *= 1.25;
+// the border of what the tyres have pressed breaks along the grain, not in a soft shade
+packed = lerp(smoothstep(0.26, 0.60, packed + (E.L(a) - 1) * 0.30), packed, smoothstep(12.0, 60.0, E.D));
 #if !SSF_LOW
 float crumbly = saturate(1 - packed * 1.6) * lerp(1.0, 0.55, on);
 if (crumbly > 0.02)
@@ -219,19 +222,20 @@ if (crumbly > 0.02)
     float w = smoothstep(0.25, 0.75, crumbly + (E.L(b) - 1) * 0.35);
     a = lerp(a, b, w); n = lerp(n, bn * 1.25, w);
 }
-// the treads of the last tyres, only where one has pressed the earth
-if (packed > 0.10 && E.D < 28.0)
-{
-    float foot = max(length(tx), length(ty)), w = smoothstep(0.12, 0.55, packed + (m1.r - 0.5) * 0.5) * saturate(1.6 - foot / 0.022) * (1 - smoothstep(16.0, 28.0, E.D));
-    float t = along / 0.092 + abs(frac(across / 0.235) - 0.5) * 1.5, bar = sin(6.2832 * t) * saturate(0.4 + E.L(a) * 0.6);
-    n = n * (1 - 0.35 * w) + dir * cos(6.2832 * t) * 0.42 * w; a *= 1 + 0.16 * bar * w;
-}
 #endif
+// the treads of the last tyres, only where one has pressed the earth; part of the ground, so they end where the rut ends
+if (packed > 0.10 && E.D < 40.0)
+{
+    float foot = max(length(tx), length(ty)), w = smoothstep(0.15, 0.6, packed + (m1.r - 0.5) * 0.6) * saturate(1.7 - foot / 0.022) * (1 - smoothstep(22.0, 40.0, E.D)) * (1 - 0.6 * smoothstep(5.0, 6.0, side)) * lerp(0.12, 1.0, smoothstep(0.50, 0.33, tm.r + (tm.a - 0.3) * 0.15));      // in the beds only
+    float v = (abs(frac(across / 0.27) - 0.5) - 0.25) * 4, t = along / 0.098 + v * 0.55, bar = sin(6.2832 * t);
+    float cut = smoothstep(-0.25, 0.25, bar + (E.L(a) - 1) * 0.8);
+    n = n * (1 - 0.3 * w) + dir * cos(6.2832 * t) * 0.55 * w; a *= 1 - 0.30 * w * (1 - cut) + 0.06 * w;
+}
 float3 earth = lerp(float3(0.178, 0.103, 0.066), float3(0.262, 0.172, 0.115), dry);
-earth = lerp(earth, float3(0.165, 0.093, 0.060), packed * 0.55);
+earth = lerp(earth, float3(0.172, 0.098, 0.063), packed * 0.50 * (1 - 0.55 * calm));
 earth = lerp(earth, float3(0.088, 0.050, 0.034), damp * 0.85);
 float3 col = earth * lerp(E.L(a).xxx, a, 0.5);
-float rough = lerp(lerp(0.95, 0.80, packed), 0.58, damp * 0.9);
+float rough = lerp(lerp(0.97, 0.72, packed), 0.55, damp * 0.9);
 // ---- stones on top: they stand out of the earth, so the brightest of the scan come first
 if (gravel > 0.03)
 {
@@ -239,6 +243,21 @@ if (gravel > 0.03)
     float w = smoothstep(0.42, 0.78, gravel * 0.85 + (E.L(b) - 1) * 0.42);
     float3 g = lerp(earth * 1.05, float3(0.215, 0.158, 0.115), 0.5) * lerp(E.L(b).xxx, b, 0.6);
     col = lerp(col, g, w); n = lerp(n, bn * 1.2, w); rough = lerp(rough, 0.86, w);
+}
+// ---- single stones that lie on it: each has the density it needs in the map, so the pattern never comes twice
+#if SSF_LOW
+const float gritFar = 55.0;
+#else
+const float gritFar = 110.0;
+#endif
+if (E.D < gritFar)
+{
+    float4 g = GriM.SampleGrad(E.S, c / 6.0, cx / 6.0, cy / 6.0); float2 gn = GriN.SampleGrad(E.S, c / 6.0, cx / 6.0, cy / 6.0).rg * 2 - 1;
+    float much = lerp(0.42 + 0.45 * lm.a + 0.25 * lm.r - 0.7 * lm.b, 0.32 + 0.62 * tm.a + 0.5 * (tm.r - 0.5), on) * (1 - 0.88 * packed) + (m1.g - 0.5) * 0.22;
+    float here = smoothstep(-0.03, 0.05, much - g.g) * (1 - smoothstep(gritFar * 0.6, gritFar, E.D)), top = here * smoothstep(0.03, 0.22, g.r);
+    col *= lerp(1.0, g.a, here * (1 - top));
+    float3 s = lerp(float3(0.120, 0.072, 0.050), float3(0.275, 0.190, 0.130), g.b) * lerp(1.0, E.L(a), 0.35);
+    col = lerp(col, lerp(s, earth, 0.30), top); n = lerp(n, gn * 2.0, top); rough = lerp(rough, 0.82, top);
 }
 if (rock > 0.02)
 {
@@ -253,7 +272,7 @@ if (lm.b * (1 - on) > 0.02)
     col = lerp(col, lerp(float3(0.155, 0.118, 0.060), float3(0.245, 0.190, 0.108), dry) * lerp(E.L(b).xxx, b, 0.5), w); n = lerp(n, bn, w);
 }
 // light does not reach the bottom of ruts and gullies
-col *= lerp(1.0, clamp(0.35 + 1.3 * hollow, 0.35, 1.35), 0.85);
+col *= lerp(1.0, clamp(0.35 + 1.3 * hollow, 0.45, 1.30), 0.80 * (1 - 0.55 * calm * on));
 float2 s = lerp(ln, tn, on) + n * 0.75 * (1 - smoothstep(60.0, 400.0, E.D) * 0.6);
 OutN = normalize(normalize(VN) + float3(-s.y, s.x, 0));
 OutR = rough;
@@ -328,7 +347,7 @@ def course(name, T):
     tex = {"LandN": (T["T_Course_Land_N"], N_), "LandM": (T["T_Course_Land_M"], L_), "TrkN": (T["T_Course_Track_N"], N_), "TrkM": (T["T_Course_Track_M"], L_),
            "LatT": (peb("red_laterite_soil_stones_diff_2k"), C_), "LatN": (peb("red_laterite_soil_stones_nor_gl_2k"), N_),
            "CloT": (scan("Soil", "olxjG0", "B"), C_), "CloN": (scan("Soil", "olxjG0", "N"), N_), "RkyT": (scan(*rocky, "B"), C_), "RkyN": (scan(*rocky, "N"), N_),
-           "GraT": (t["dry_d"], C_), "GraN": (t["dry_n"], N_), "RokT": (t["rock_d"], C_), "RokN": (t["rock_n"], N_), "Macro": (t["macro"], L_)}
+           "GraT": (t["dry_d"], C_), "GraN": (t["dry_n"], N_), "RokT": (t["rock_d"], C_), "RokN": (t["rock_n"], N_), "Macro": (t["macro"], L_), "GriN": (T["T_Course_Grit_N"], N_), "GriM": (T["T_Course_Grit_M"], L_)}
     # the landscape, exactly as landscape_material() feeds it, left out where the earth covers it
     shifted = B.op(m, SUB, B.mask(m, wp, "rg", -2250, 1500), B.const(m, (t["x0"], t["x0"]), -2250, 1580), -2100, 1500)
     muv = B.op(m, unreal.MaterialExpressionDivide, shifted, B.const(m, t["extent"], -2100, 1580), -1950, 1500)
@@ -374,11 +393,12 @@ return lerp(C * lerp(.75, 1.2, saturate(g * .6)), float3(.240, .152, .100) * g, 
     return done(m)
 
 
-def stone(name):
+def stone(name, scan="Tundra_Icelandic_Rock_Boulder_Volcanic_Medium_32_yibmaat"):
     """scattered along the track: a scanned boulder, small, in the colour of the earth"""
     m = material(name)
     m.set_editor_property("used_with_instanced_static_meshes", True)
-    root = "/Game/Fab/Megascans/3D/Tundra_Icelandic_Rock_Boulder_Volcanic_Medium_32_yibmaat/Medium/SM_yibmaat_tier_2/Textures/T_yibmaat_2k_"
+    q = scan.split("_")[-1]
+    root = f"/Game/Fab/Megascans/3D/{scan}/Medium/SM_{q}_tier_2/Textures/T_{q}_2k_"
     t = B.sample(m, unreal.load_asset(root + "B"), None, -900, 0)
     tx = B.expr(m, unreal.MaterialExpressionTextureObject, -900, 700)
     tx.set_editor_property("texture", unreal.load_asset(root + "B"))
@@ -428,13 +448,14 @@ def clear(limit=30):
 
 MAPS = {"T_Course_Land_N": dict(normal=True, clamp="xy"), "T_Course_Land_M": dict(linear=True, fine=True, clamp="xy"),
         "T_Course_Track_N": dict(normal=True, clamp="xy"), "T_Course_Track_M": dict(linear=True, fine=True, clamp="xy"),
+        "T_Course_Grit_N": dict(normal=True), "T_Course_Grit_M": dict(linear=True, fine=True),
         "T_Course_Wood": {}, "T_Course_Wood_N": dict(normal=True), "T_Course_Signs": dict(clamp="xy")}
 
 
 def main():
     if os.environ.get("SSF_COURSE") == "material":
         # only the ground, with the maps as they are now; a material in use cannot be emptied, so it is made again
-        T = {n: picture(n, **k) for n, k in MAPS.items() if n.startswith(("T_Course_Land", "T_Course_Track"))}
+        T = {n: picture(n, **k) for n, k in MAPS.items() if n.startswith(("T_Course_Land", "T_Course_Track", "T_Course_Grit"))}
         if EAL.does_asset_exist(f"{DEST}/M_JeepCourse"):
             EAL.delete_asset(f"{DEST}/M_JeepCourse")
         attempt(course, "M_JeepCourse", T)
@@ -447,6 +468,7 @@ def main():
     slots = {"M_CourseLoose": attempt(loose, "M_CourseLoose", T), "M_CourseWood": attempt(timber, "M_CourseWood", T), "M_CourseSign": attempt(painted, "M_CourseSign", T)}
     attempt(course, "M_JeepCourse", T)
     attempt(stone, "M_JeepStone")
+    attempt(stone, "M_JeepStone_B", scan="Tundra_Icelandic_Rock_Boulder_Volcanic_Medium_25_yicrbes")
     sme = unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem)
     files = [os.path.join(SRC, f"SM_{k}.fbx") for k in LODS]
     n = 0
@@ -479,7 +501,7 @@ def main():
         b = mesh.get_bounding_box()
         log(f"{name} {[mesh.get_num_triangles(k) for k in range(mesh.get_num_lods())]} triangles, {len(mesh.static_materials)} materials, min {[round(v) for v in b.min.to_tuple()]} max {[round(v) for v in b.max.to_tuple()]}")
         n += 1
-    lost = [a for a in ["M_JeepCourse", "M_JeepStone", *slots, *MAPS, *("SM_" + k for k in LODS)] if not os.path.exists(os.path.join(FILES, a + ".uasset"))]
+    lost = [a for a in ["M_JeepCourse", "M_JeepStone", "M_JeepStone_B", *slots, *MAPS, *("SM_" + k for k in LODS)] if not os.path.exists(os.path.join(FILES, a + ".uasset"))]
     ERRORS.extend(a + " (no file)" for a in lost if a not in ERRORS)
     log(f"DONE {n} of {len(files)} parts" + (", FAILED: " + ", ".join(ERRORS) if ERRORS else ""))
 

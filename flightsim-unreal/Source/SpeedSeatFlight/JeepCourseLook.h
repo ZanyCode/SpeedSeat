@@ -53,7 +53,18 @@ struct FJeepCourseLook
 		const float Line = 6.7f + 0.55f * Noise(Along / 6.3f, 1.f, 66), Heaps = 0.5f + 0.5f * Noise(Along / 2.3f, 2.f, 67);
 		const float Clods = 0.65f + 0.6f * Noise(Along / 0.55f, D / 0.45f, 68);
 		const float Crest = FMath::Exp(-FMath::Square((D - 8.2f) / 0.7f)) * (0.22f * FMath::Max(Noise(Along / 3.1f, 4.f, 69), 0.f) - 0.20f * FMath::SmoothStep(0.1f, 0.6f, Noise(Along / 1.6f, 6.f, 70)));
-		return On * (FMath::Exp(-FMath::Square((D - Line) / 0.5f)) * (0.03f + 0.13f * Heaps) * Clods + Crest);
+		return On * (FMath::Exp(-FMath::Square((D - Line) / 0.5f)) * (0.05f + 0.17f * Heaps) * Clods + Crest);
+	}
+
+	/** The banked curves are earth, not a wall: slabs that have slipped, steps the wheels have cut, m; small where one drives. */
+	static float Slumps(float Along, float D)
+	{
+		if (D < -3.f || D > 11.f) return 0.f;
+		const float C = PI * FShape::Radius, S = Along - 2.f * FShape::Straight, T = S < C ? S : S - 2.f * FShape::Straight - C;
+		const float On = FMath::SmoothStep(4.f, 24.f, T) * (1.f - FMath::SmoothStep(C - 24.f, C - 4.f, T)) * FMath::SmoothStep(-3.f, 1.f, D);
+		if (On <= 0.f) return 0.f;
+		const float Bow = D + 0.8f * Noise(Along / 5.f, 3.f, 92), Slab = Noise(Along / 2.6f, Bow / 0.9f, 93), Step = Noise(Along / 7.f, Bow / 0.55f, 94), Rill = 1.f - FMath::Min(FMath::Abs(Noise(Along / 0.8f, D / 3.5f, 95)) * 2.5f, 1.f);
+		return On * (0.012f + 0.050f * FMath::SmoothStep(4.8f, 6.6f, D)) * (0.9f * Slab + 0.6f * Step - 0.8f * Rill);
 	}
 
 	/** Lumps on top of the shape, m (-0.2 .. +0.09); next to nothing where the wheels run. */
@@ -66,7 +77,7 @@ struct FJeepCourseLook
 		const float Mound = FMath::Clamp(S.Heap / 0.3f, 0.f, 1.f) * Off;
 		const float Verge = Off * (1.f - FMath::SmoothStep(FShape::HalfWidth + 2.5f, FShape::HalfWidth + 5.f, Side));
 		const float Big = Noise(U / 4.3f, V / 4.3f, 11), Mid = Noise(U / 1.7f + 5.f, V / 1.7f, 12), Small = Noise(U / 0.8f, V / 0.8f + 9.f, 13);
-		return FMath::Max(Mound * 0.9f, Verge * 0.6f) * (0.036f * Big + 0.032f * Mid + 0.022f * Small) - 0.004f * Off + 0.006f * (1.f - Off) * Mid + Broken(Along, D, S.Heap) + Thrown(Along, D)
+		return FMath::Max(Mound * 0.9f, Verge * 0.6f) * (0.036f * Big + 0.032f * Mid + 0.022f * Small) - 0.004f * Off + 0.006f * (1.f - Off) * Mid + Broken(Along, D, S.Heap) + Thrown(Along, D) + Slumps(Along, D)
 			- 0.5f * S.Bump;      // the stone on it makes up for that (AJeepCourse::Dress)
 	}
 
