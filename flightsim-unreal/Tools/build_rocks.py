@@ -87,10 +87,10 @@ def weather(d, x, y, z, seed):
     wx, wy = x + 3 * vnoise(x, y, z, 22, seed + 3), y + 3 * vnoise(x, y, z, 22, seed + 4)
     big, crack = blocks(wx, wy, z, (9, 9, 34), seed + 5)              # tall joint blocks: vertical faces with corners
     small, crack2 = blocks(wx, wy, z + bend, (4.2, 4.2, 5.5), seed + 15)
-    gone, _ = blocks(wx + 0.3 * z, wy, z + bend, (15, 15, 19), seed + 45)             # whole corners have broken out and left fresh faces
+    gone, _ = blocks(wx + 0.3 * z, wy, z + bend, (24, 24, 40), seed + 45)             # whole corners have broken out and left fresh faces
     # the joints shape the walls, not the beds: tall columns set back against each other, single blocks broken out, open cracks
     # (only the core: scanned rock stands in front of it, Content/Python/rocks.py, so it stays about 1.5 m behind the wall and calm)
-    d = d + 1.5 + 1.3 * hard + 1.3 * big + 0.5 * small + 3.4 * np.clip((gone - 0.45) / 0.06, 0, 1) * np.clip((z - 2.0) / 4.0, 0, 1)
+    d = d + 1.7 + 0.9 * hard + 0.6 * big + 0.2 * small + 4.5 * np.clip((gone - 0.45) / 0.06, 0, 1) * np.clip((z - 2.0) / 4.0, 0, 1)
     d = d + 1.6 * np.clip(1 - crack / 0.95, 0, 1) * np.clip(1.1 + 1.4 * vnoise(x, y, z, (16, 16, 30), seed + 12), 0, 1)
     d = d + 1.6 * vnoise(x, y, z, 26, seed + 6) + 0.25 * vnoise(x, y, z, 9, seed + 7) + 0.20 * vnoise(x, y, z, 2.6, seed + 8)
     d = d + 1.9 * np.exp(-((z - 2.4) / 1.5) ** 2)                      # the notch of the surf
@@ -266,7 +266,7 @@ def cladding(d, lo, cell, c, nn, r):
         return f[tuple(np.moveaxis(i, -1, 0))]
     faces, box = [], np.zeros((0, 7))                 # middle, normal, half width, half height
     ok = np.nonzero((np.abs(nn[:, 2]) < 0.6) & (c[:, 2] > -1.5))[0]
-    for s, tries in ((2.0, 7000), (1.55, 11000), (1.2, 14000), (0.9, 14000), (0.68, 12000)):
+    for s, tries in ((2.3, 9000), (1.8, 14000), (1.4, 18000), (1.05, 22000), (0.78, 22000)):
         for i in r.choice(ok, tries):
             p, kind = c[i], "dolerite_b" if s > 1.0 and r.random() < 0.4 else "dolerite_a"
             w, hi = {"dolerite_a": (6.9, 4.2), "dolerite_b": (11.1, 3.7)}[kind]
@@ -279,10 +279,10 @@ def cladding(d, lo, cell, c, nn, r):
             if len(box) and ((np.abs(q @ t) < 0.76 * (box[:, 5] + w / 2)) & (np.abs(q[:, 2]) < 0.78 * (box[:, 6] + hi / 2)) & (np.abs(q @ n) < 5) & (box[:, 3:5] @ n[:2] > 0.2)).any():
                 continue
             deep = 1.7 * m * (0.7 if kind == "dolerite_a" else 0.75)                  # how far its front stands before its open back
-            for back in (0.25, 0.45, 0.65):
+            for back in (0.2, 0.4, 0.6, 0.75):
                 b = p - n * back * deep
                 rim = [b + t * u * w / 2 + np.array([0, 0, v * hi / 2]) for u, v in ((-1, -0.9), (-1, 0), (-1, 0.95), (0, 0.95), (1, 0.95), (1, 0), (1, -0.9), (-0.5, 0.95), (0.5, 0.95))]
-                if at(d, rim).max() < 0.15:
+                if at(d, rim).max() < 0.35:
                     break
             else:
                 continue
