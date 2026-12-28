@@ -25,6 +25,8 @@ MEL, EAL, AT, P = unreal.MaterialEditingLibrary, unreal.EditorAssetLibrary, unre
 MUL, ADD, SUB = unreal.MaterialExpressionMultiply, unreal.MaterialExpressionAdd, unreal.MaterialExpressionSubtract
 C1, C2, C3, C4 = (getattr(unreal.CustomMaterialOutputType, f"CMOT_FLOAT{k}") for k in range(1, 5))
 
+CUT, LOOSE = "xfltaax", "xgindh1"      # Megascans surfaces: Dry Rocky Sand on broken faces, Desert Western Detail Sand Coarse on loose earth
+
 LODS = {   # share of the triangles and screen size of LOD 0, 1, 2, ...
     "Course_Gate": ((1.0, 1.0), (0.40, 0.35), (0.15, 0.10)), "Course_GateTop": ((1.0, 1.0), (0.40, 0.35), (0.15, 0.10)), "Course_Arrow": ((1.0, 1.0), (0.35, 0.10)), "Course_Fence": ((1.0, 1.0), (0.45, 0.20), (0.15, 0.07)),
     "Course_Post": ((1.0, 1.0), (0.45, 0.30), (0.15, 0.10)), "Course_TyreWall": ((1.0, 1.0), (0.35, 0.22), (0.10, 0.07)),
@@ -32,7 +34,6 @@ LODS = {   # share of the triangles and screen size of LOD 0, 1, 2, ...
     "Course_Tyres_A": ((1.0, 1.0), (0.30, 0.16), (0.08, 0.05)), "Course_Tyres_B": ((1.0, 1.0), (0.30, 0.16), (0.08, 0.05)), "Course_Tyres_C": ((1.0, 1.0), (0.30, 0.16), (0.08, 0.05)),
     "Course_Gravel_A": ((1.0, 1.0), (0.45, 0.12), (0.20, 0.06)), "Course_Gravel_B": ((1.0, 1.0), (0.45, 0.12), (0.20, 0.06)),
     "Course_Stones": ((1.0, 1.0), (0.30, 0.07), (0.10, 0.025)), "Course_Clods": ((0.8, 1.0), (0.25, 0.09), (0.08, 0.035)),
-    "Course_Ridge_A": ((1.0, 1.0), (0.35, 0.16), (0.10, 0.055)), "Course_Ridge_B": ((1.0, 1.0), (0.35, 0.16), (0.10, 0.055)), "Course_Spoil": ((1.0, 1.0), (0.35, 0.16), (0.10, 0.055)),
 }
 
 
@@ -216,6 +217,10 @@ float calm = smoothstep(25.0, 140.0, E.D);      // ruts get fainter with the dis
 float3 a; float2 n;
 E.Get(LatT, LatN, 1.9, 5.7, a, n);
 a = max(lerp(1.0.xxx, a, 1.35), 0.05); n *= 1.25;
+// what the mesh knows of itself (AJeepCourse::BuildStrip): sky, loose earth, broken faces
+float3 vc = pow(saturate(Vc.rgb), 2.2);
+float loose = 1 - vc.g, broken = 1 - vc.b;
+packed *= 1 - 0.9 * loose; polish *= 1 - loose; damp *= 1 - loose; gravel *= 1 - 0.7 * max(loose, broken);
 // the border of what the tyres have pressed breaks along the grain, not in a soft shade
 packed = lerp(smoothstep(0.26, 0.60, packed + (E.L(a) - 1) * 0.30), packed, smoothstep(12.0, 60.0, E.D));
 #if !SSF_LOW
@@ -227,6 +232,18 @@ if (crumbly > 0.02)
     a = lerp(a, b, w); n = lerp(n, bn * 1.25, w);
 }
 #endif
+if (loose > 0.03 && E.D < 160.0)
+{
+    float3 b; float2 bn; E.Get(LooT, LooN, 1.15, 3.7, b, bn);
+    float w = smoothstep(0.2, 0.7, loose + (E.L(b) - 1) * 0.30);
+    a = lerp(a, b, w); n = lerp(n, bn * 1.7, w);
+}
+if (broken > 0.03 && E.D < 160.0)
+{
+    float3 b; float2 bn; E.Get(CutT, CutN, 1.45, 4.9, b, bn);
+    float w = smoothstep(0.2, 0.7, broken + (E.L(b) - 1) * 0.30);
+    a = lerp(a, b, w); n = lerp(n, bn * 1.7, w);
+}
 // the treads of the last tyres, only where one has pressed the earth; part of the ground, so they end where the rut ends
 if (packed > 0.10 && E.D < 40.0)
 {
@@ -240,14 +257,16 @@ earth = lerp(earth, float3(0.172, 0.098, 0.063), packed * 0.50 * (1 - 0.55 * cal
 earth = lerp(earth, float3(0.138, 0.077, 0.050), polish * 0.75);
 earth = lerp(earth, float3(0.335, 0.232, 0.158), saturate(dust * 1.25 + (E.L(a) - 1) * 0.25 * dust));
 earth = lerp(earth, float3(0.088, 0.050, 0.034), damp * 0.85);
-float3 col = earth * lerp(E.L(a).xxx, a, 0.5);
+earth = lerp(earth, float3(0.250, 0.150, 0.096), loose * 0.6);
+earth = lerp(earth, float3(0.168, 0.088, 0.056), broken * 0.65);
+float3 col = earth * lerp(E.L(a).xxx, a, 0.18);      // (some scans have olive grains)
 float rough = lerp(lerp(0.97, 0.70, max(packed, 0.8 * polish)), 0.55, damp * 0.9);
 // ---- stones on top: they stand out of the earth, so the brightest of the scan come first
 if (gravel > 0.03)
 {
     float3 b; float2 bn; E.Get(RkyT, RkyN, 1.25, 4.3, b, bn);
     float w = smoothstep(0.42, 0.78, gravel * 0.85 + (E.L(b) - 1) * 0.42);
-    float3 g = lerp(earth * 1.05, float3(0.215, 0.158, 0.115), 0.5) * lerp(E.L(b).xxx, b, 0.6);
+    float3 g = lerp(earth * 1.05, float3(0.215, 0.158, 0.115), 0.5) * lerp(E.L(b).xxx, b, 0.25);
     col = lerp(col, g, w); n = lerp(n, bn * 1.2, w); rough = lerp(rough, 0.86, w);
 }
 // ---- single stones that lie on it: each has the density it needs in the map, so the pattern never comes twice
@@ -272,6 +291,7 @@ if (rock > 0.02)
     col = lerp(col, float3(0.175, 0.128, 0.094) * b * lerp(0.7, 1.2, dry), w); n = lerp(n, bn * 1.3, w); rough = lerp(rough, 0.85, w);
 }
 // light does not reach the bottom of ruts and gullies
+col *= vc.r;
 col *= lerp(1.0, clamp(0.35 + 1.3 * hollow, 0.45, 1.30), 0.80 * (1 - 0.55 * calm * on));
 float2 s = lerp(ln, tn, on) + n * 0.75 * (1 - smoothstep(60.0, 400.0, E.D) * 0.6);
 OutN = normalize(normalize(VN) + float3(-s.y, s.x, 0));
@@ -340,12 +360,15 @@ def course(name, T):
     cuv = code(m, C2, f"float3 w = LWCToFloat(P) * 0.01; return float2((w.y - {SHAPE['EAST']}) / {SHAPE['LANDU']}, ({SHAPE['NORTH']} - w.x) / {SHAPE['LANDV']}) + 0.5;", -2200, -600, P=wp)
     lm = B.wsample(m, T["T_Course_Land_M"], cuv, -1900, -600)
     brk = B.wsample(m, scan(*rocky, "B"), code(m, C2, "return LWCToFloat(P).xy / 310.0;", -2200, -400, P=wp), -1900, -400)
-    cov = code(m, C1, "float n = saturate(dot(B, float3(0.3, 0.59, 0.11)) * 2.6) - 0.5; return smoothstep(0.38, 0.62, G + n * 0.75 * saturate(4.0 * G * (1.0 - G) + 0.05));", -1500, -500, G=(lm, "G"), B=(brk, "RGB"))
+    cov = code(m, C1, "float n = saturate(dot(B, float3(0.3, 0.59, 0.11)) * 2.6) - 0.5; return smoothstep(0.18, 0.82, G + n * 0.34 * saturate(4.0 * G * (1.0 - G)));", -1500, -500, G=(lm, "G"), B=(brk, "RGB"))
     ins["Cov"] = (cov, "")
+    ins["Vc"] = (B.expr(m, unreal.MaterialExpressionVertexColor, -2600, 900), "")
     N_, C_, L_ = "NORMAL", "COLOR", "LINEAR_COLOR"
+    new = lambda q, c: next((unreal.load_asset(p.split(".")[0]) for p in EAL.list_assets("/Game/Fab/Megascans/Surfaces", recursive=True) if p.split("/")[-1].split(".")[0].lower().startswith(f"t_{q}_") and p.split(".")[0].endswith("_" + c)), None)      # noqa: E731
     peb = lambda a: unreal.load_asset(f"/Game/Flight/Textures/{a}")      # noqa: E731
     tex = {"LandN": (T["T_Course_Land_N"], N_), "LandM": (T["T_Course_Land_M"], L_), "TrkN": (T["T_Course_Track_N"], N_), "TrkM": (T["T_Course_Track_M"], L_),
            "LatT": (peb("red_laterite_soil_stones_diff_2k"), C_), "LatN": (peb("red_laterite_soil_stones_nor_gl_2k"), N_),
+           "CutT": (new(CUT, "B"), C_), "CutN": (new(CUT, "N"), N_), "LooT": (new(LOOSE, "B"), C_), "LooN": (new(LOOSE, "N"), N_),
            "CloT": (scan("Soil", "olxjG0", "B"), C_), "CloN": (scan("Soil", "olxjG0", "N"), N_), "RkyT": (scan(*rocky, "B"), C_), "RkyN": (scan(*rocky, "N"), N_),
            "RokT": (t["rock_d"], C_), "RokN": (t["rock_n"], N_), "Macro": (t["macro"], L_), "GriN": (T["T_Course_Grit_N"], N_), "GriM": (T["T_Course_Grit_M"], L_)}
     # the landscape, exactly as landscape_material() feeds it, left out where the earth covers it

@@ -163,45 +163,6 @@ for i in range(24):
 p.finish((6, 0, 0))
 
 
-def spoil(name, long_, wide, tall, seed, clods, at, round_=False):
-    """earth pushed up by wheels or a blade: a torn ridge along X (or a patch), its skirt 10 cm below the ground, lumps breaking off it"""
-    p, rs, off = Part(name), random.Random(seed), Vector((seed * 3.3, seed * 1.1, 7))
-    nx, ny = (22, 20) if round_ else (34, 14)
-
-    def height(x, y):
-        a, b = 2 * x / long_, 2 * y / wide
-        if round_:
-            body = 1 - sstep(.15, 1.0, math.hypot(a, b) + .30 * noise.noise(Vector((x * 1.7, y * 1.7, 1)) + off))
-            z = tall * body * (.55 + .75 * noise.noise(Vector((x * 2.6, y * 2.6, 3)) + off))
-        else:
-            b += .55 * noise.noise(Vector((x * 1.6, 0, 1)) + off)
-            body = math.exp(-(b / .52) ** 2) * (1 - sstep(.15, 1.0, abs(a) + .25 * noise.noise(Vector((x * 2, y * 5, 8)) + off)))
-            z = tall * body * max(.15, .75 + .8 * noise.noise(Vector((x * 2.3, y * .8, 5)) + off))
-        # crumbs: small steps, not waves
-        c = noise.noise(Vector((x * 11, y * 11, 2)) + off) + .6 * noise.noise(Vector((x * 23, y * 23, 4)) + off)
-        v = noise.voronoi(Vector((x * 9, y * 9, 0)) + off)[0]
-        z += (.022 * max(-.4, min(.8, c)) + .055 * (.45 - min(v[0], .9)) * (.4 + .6 * noise.noise(Vector((x * 3, y * 3, 9)) + off))) * min(1, body * 2.5)
-        return z - .10 * sstep(.72, 1.0, max(abs(a), abs(2 * y / wide)))
-    vs = [Vector(((i / nx - .5) * long_, (j / ny - .5) * wide, 0)) for j in range(ny + 1) for i in range(nx + 1)]
-    for v in vs:
-        v.x += .02 * noise.noise(v * 13 + off)
-        v.y += .02 * noise.noise(v * 13 - off)
-        v.z = height(v.x, v.y)
-        v.z += rs.uniform(-.020, .020) * sstep(-.06, .03, v.z)      # broken earth has edges, no curves
-    fs = [(j * (nx + 1) + i, j * (nx + 1) + i + 1, (j + 1) * (nx + 1) + i + 1, (j + 1) * (nx + 1) + i) for j in range(ny) for i in range(nx)]
-    p.add(vs, fs, lambda co, n: tuple(c * (.62 + .50 * sstep(-.02, .8 * tall, co.z) + .25 * noise.noise(co * 7 + off)) for c in EARTH) + (1.0,), False)
-    for i in range(clods):
-        x, y = rs.uniform(-.48, .48) * long_, rs.gauss(0, .24) * wide
-        s = .045 + .12 * rs.random() ** 2.4
-        p.rock((x, y, max(height(x, y), 0) - .30 * s), s, tuple(c * rs.uniform(.85, 1.15) for c in EARTH), 1, rs.uniform(.6, .9), .30, False, .25, 1.0, seed * 90 + i)
-    p.finish(at)
-
-
-spoil("SM_Course_Ridge_A", 1.9, .80, .18, 3, 44, (3, 2, 0))
-spoil("SM_Course_Ridge_B", 1.6, .70, .15, 8, 42, (3, 3, 0))
-spoil("SM_Course_Spoil", 1.7, 1.5, .14, 5, 36, (5.5, 2.5, 0), True)
-
-
 # ---- tyre stacks: whole tyres with treads of their own, one of them painted; the paint is worn off where it stands out, never cut off in teeth
 def tyre(p, m, paint, seed, wear):
     """a tyre round Y, outer radius .36, .23 wide; closed surface: the tread blocks are part of it"""
