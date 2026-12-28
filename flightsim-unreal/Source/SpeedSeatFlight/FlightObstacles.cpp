@@ -165,21 +165,22 @@ void FFlightObstacles::BuildTrees(UWorld* W)
 	NearLimbs.Reset();
 	for (TActorIterator<AActor> It(W); It; ++It)
 	{
-		TInlineComponentArray<UInstancedStaticMeshComponent*> Comps(*It);
-		for (UInstancedStaticMeshComponent* C : Comps)
+		TInlineComponentArray<UStaticMeshComponent*> Comps(*It);      // most are instances, a few stand alone (the palms of the hammock)
+		for (UStaticMeshComponent* C : Comps)
 		{
 			if (!IsPlant(C->GetStaticMesh())) continue;
+			const UInstancedStaticMeshComponent* Many = Cast<UInstancedStaticMeshComponent>(C);
 			// the leaves would otherwise count as ground and walls in the exact traces
 			if (C->GetCollisionEnabled() != ECollisionEnabled::NoCollision) C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 			const int32 Shape = ShapeOf(C->GetStaticMesh());
 			const int32 Limbs = LimbsOf(C->GetStaticMesh());
 			if (Shape == INDEX_NONE && Limbs == INDEX_NONE) continue;
-			const int32 N = C->GetInstanceCount();
+			const int32 N = Many ? Many->GetInstanceCount() : 1;
 			Trees.Reserve(Trees.Num() + N);
 			for (int32 i = 0; i < N; ++i)
 			{
-				FTransform T;
-				if (!C->GetInstanceTransform(i, T, true)) continue;
+				FTransform T = C->GetComponentTransform();
+				if (Many && !Many->GetInstanceTransform(i, T, true)) continue;
 				const FVector L = T.GetLocation();
 				Grid.FindOrAdd(FIntPoint(FMath::FloorToInt32(L.X / CellCm), FMath::FloorToInt32(L.Y / CellCm))).Add(Trees.Num());
 				Trees.Add({ FVector3f(L), FQuat4f(T.GetRotation()), float(T.GetScale3D().Z), Shape, Limbs });
