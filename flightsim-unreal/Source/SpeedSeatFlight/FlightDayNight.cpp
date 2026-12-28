@@ -60,8 +60,8 @@ namespace
 		{ 4.5f, 2.20f, 0.62f, 0.80f, 1.00f, 1.00f, 4.10f, 0.90f, 0.00f, 0.50f, 0.98f, 1.05f, 1.01f, 1.00f, 0.98f, 0.028f, 0.10f, 1.00f, 1.00f, 1.00f, 1.0f, 1.80f, 1.00f, 1.85f, 1.40f, 1.15f, 1.00f },
 		{ 6.f, 2.10f, 0.62f, 0.80f, 1.00f, 1.00f, 4.20f, 1.00f, 0.00f, 0.50f, 0.98f, 1.06f, 1.01f, 1.00f, 0.98f, 0.034f, 0.10f, 1.00f, 1.00f, 1.00f, 1.0f, 1.80f, 1.00f, 1.95f, 1.30f, 1.15f, 1.00f },
 		{ 12.f, 1.05f, 1.00f, 1.00f, 1.00f, 1.20f, 4.40f, 0.70f, 0.00f, 0.55f, 1.04f, 1.05f, 1.01f, 1.00f, 0.99f, 0.006f, 0.05f, 1.00f, 1.00f, 1.00f, 1.0f, 2.8f, 1.00f, 1.35f, 1.50f, 1.30f, 1.10f },
-		{ 20.f, 1.00f, 1.00f, 1.00f, 1.00f, 1.40f, 4.60f, 0.60f, 0.00f, 0.60f, 1.08f, 1.05f, 1.00f, 1.00f, 1.00f, 0.000f, 0.0f, 1.00f, 1.00f, 1.00f, 1.0f, 1.50f, 1.00f, 1.00f, 1.00f, 1.00f, 1.00f },
-		{ 90.f, 1.00f, 1.00f, 1.00f, 1.00f, 1.40f, 4.60f, 0.60f, 0.00f, 0.60f, 1.08f, 1.09f, 1.00f, 1.00f, 1.00f, 0.000f, 0.0f, 0.95f, 0.99f, 1.05f, 0.8f, 1.20f, 1.00f, 1.00f, 1.00f, 1.00f, 1.00f } };
+		{ 20.f, 1.00f, 1.00f, 1.00f, 1.00f, 1.40f, 4.60f, 0.60f, 0.00f, 0.60f, 1.08f, 1.05f, 1.00f, 1.00f, 1.00f, 0.000f, 0.0f, 1.00f, 1.00f, 1.00f, 1.0f, 1.15f, 1.00f, 1.00f, 1.00f, 1.00f, 1.00f },
+		{ 90.f, 1.00f, 1.00f, 1.00f, 1.00f, 1.40f, 4.60f, 0.60f, 0.00f, 0.60f, 1.08f, 1.09f, 1.00f, 1.00f, 1.00f, 0.000f, 0.0f, 0.95f, 0.99f, 1.05f, 0.8f, 0.85f, 1.00f, 1.00f, 1.00f, 1.00f, 1.00f } };
 
 	/** -lighttable=<file> (same columns, '#' = comment) replaces the table, to try values without compiling. */
 	const TArray<TArray<float>>& LightRows()
@@ -229,6 +229,23 @@ void AFlightDayNight::SetUpSky()
 		Moon->CloudScatteredLuminanceScale = FLinearColor(0.51f, 0.56f, 0.60f);       // darker clouds at night
 		Moon->MarkRenderStateDirty();
 	}
+	if (Sun.IsValid())
+	{
+		// The sky light spreads the bright horizon after sunset evenly, and the land was one flat grey-green. This light comes from there: no shadow
+		// maps, only the short shadows of the picture itself (under palms and houses).
+		UDirectionalLightComponent* L = NewObject<UDirectionalLightComponent>(Sun->GetOwner());
+		L->SetMobility(EComponentMobility::Movable);
+		L->SetAtmosphereSunLight(false);
+		L->SetCastShadows(false);
+		L->ContactShadowLength = 0.06f;
+		L->SetSpecularScale(0.f);
+		L->SetForwardShadingPriority(-10);
+		L->SetUsingAbsoluteRotation(true);
+		L->SetLightColor(FLinearColor(1.f, 0.52f, 0.36f));
+		L->SetVisibility(false);
+		L->RegisterComponent();
+		Afterglow = L;
+	}
 	SetUpLamps();
 	for (const TWeakObjectPtr<AActor>& A : Stars)
 	{
@@ -284,6 +301,7 @@ void AFlightDayNight::SetUpSky()
 		{
 			Haze = F->GetComponent();
 			Haze->SetFogHeightFalloff(0.7f);
+			Haze->SetSecondFogHeightFalloff(0.03f);
 			Haze->SetFogInscatteringColor(FLinearColor::Black);
 			Haze->SetStartDistance(3000.f);
 			Haze->SetDirectionalInscatteringExponent(6.f);
@@ -370,8 +388,7 @@ void AFlightDayNight::PaintClouds(bool bOn, const FVector& ToLight)
 		}
 		PaintStep = -1;
 	}
-	// a jump of the camera or of the clock: paint everything at once
-	const bool bJump = PaintStep < 0 || FVector::Dist(At, PaintedFrom[Shown]) > 2500.0 || (ToLight | PaintedLight[Shown]) < 0.985;
+	auto Outdated = [&](int32 Which) { return FVector::Dist(At, PaintedFrom[Which]) > 2500.0 || (ToLight | PaintedLight[Which]) < 0.985; };
 	auto Begin = [&](int32 Which)
 	{
 		PaintedFrom[Which] = At;
@@ -396,11 +413,31 @@ void AFlightDayNight::PaintClouds(bool bOn, const FVector& ToLight)
 		UKismetRenderingLibrary::EndDrawCanvasToRenderTarget(this, Context);
 	};
 	float Blend = 0.f;
-	if (bJump)
+	if (PaintStep < 0)      // the first picture, still behind the loading screen
 	{
 		Begin(Shown);
 		Paint(Shown, 0, Tiles);
-		PaintStep = 0;
+		PaintStep = JumpTiles = 0;
+	}
+	else if (JumpTiles > 0 || Outdated(Shown))
+	{
+		// A jump of the camera or of the clock. All tiles in one frame were a hitch of 100 ms on the laptop: one column (8 tiles) per frame, those in
+		// view first, and the old picture stays until the new one is complete.
+		const int32 Next = 1 - Shown;
+		if (JumpTiles == 0 || Outdated(Next))
+		{
+			Begin(Next);
+			JumpTiles = 0;
+			JumpColumn = FMath::FloorToInt32(FRotator::ClampAxis(Cam->GetCameraRotation().Yaw) / 360.0 * Columns) % Columns;
+		}
+		const int32 k = JumpTiles / 8, Column = (JumpColumn + (k % 2 ? (k + 1) / 2 : Columns - k / 2)) % Columns;      // 0, +1, -1, +2 ..
+		for (int32 Row = 0; Row < Tiles / Columns; ++Row) Paint(Next, Row * Columns + Column, 1);
+		JumpTiles += 8;
+		if (JumpTiles >= Tiles)
+		{
+			Shown = Next;
+			PaintStep = JumpTiles = 0;
+		}
 	}
 	else
 	{
@@ -468,6 +505,13 @@ void AFlightDayNight::Apply()
 		// the sky light for that moment was tried and dropped: every version made the ground brighter again (rot50, rot51).
 		S->SetDiffuseScale(FMath::SmoothStep(-1.0f, 4.f, SunElev) * Light[SunGain]);
 		S->SetVisibility(SunElev > -18.f);
+	}
+	if (UDirectionalLightComponent* L = Afterglow.Get())
+	{
+		const float Glow = (1.f - FMath::SmoothStep(-2.f, 1.f, SunElev)) * FMath::SmoothStep(-10.f, -4.5f, SunElev);
+		L->SetWorldRotation(FRotator(-14.f, SunAz + 180.f, 0.f));
+		L->SetIntensity(3.2f * Glow);
+		L->SetVisibility(Glow > 0.01f);
 	}
 	if (USkyLightComponent* Sl = Sky.Get())
 	{
@@ -563,6 +607,8 @@ void AFlightDayNight::Apply()
 		// it glows towards the sun
 		F->SetDirectionalInscatteringColor(FLinearColor(0.42f, 0.25f, 0.11f) * (bMorning ? FMath::SmoothStep(0.f, 3.f, SunElev) : 0.f));
 		F->SetFogDensity(M);
+		// and a thin high layer in the morning: the sea at the horizon was a hard grey strip under the yellow sky
+		F->SetSecondFogDensity(bMorning ? M * 0.022f : 0.f);
 		F->SetSkyAtmosphereAmbientContributionColorScale(FLinearColor(Light[FogR], Light[FogG], Light[FogB]));
 		F->SetVisibility(M > 0.0001f);
 	}

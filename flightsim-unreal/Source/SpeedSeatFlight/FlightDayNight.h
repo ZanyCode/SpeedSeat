@@ -35,7 +35,7 @@ public:
 	static float LampFactor;
 
 private:
-	TWeakObjectPtr<UDirectionalLightComponent> Sun, Moon;
+	TWeakObjectPtr<UDirectionalLightComponent> Sun, Moon, Afterglow;
 	TWeakObjectPtr<class USkyLightComponent> Sky;
 	FLinearColor SkyLowerBase = FLinearColor::Black;
 	float SkyLowerScale = -1.f;
@@ -63,4 +63,6 @@ private:
 	FVector PaintedFrom[2] = { FVector::ZeroVector, FVector::ZeroVector }, PaintedLight[2] = { FVector::UpVector, FVector::UpVector };
 	float PaintedTime[2] = { 0.f, 0.f };
 	int32 Shown = 0, PaintStep = -1;
+	int32 JumpTiles = 0;                       // > 0: painting a new sky after a jump, so many tiles are done
+	int32 JumpColumn = 0;                      // it begins with the tiles in view
 };

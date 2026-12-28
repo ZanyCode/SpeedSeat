@@ -1785,8 +1785,9 @@ def tex_object(m, texture, x=-900, y=0, linear=True):
 CLOUDS = {"period": 26000.0, "base": 1150.0, "height": 1700.0, "wind": (-6.5, 2.0)}
 CLOUD_UV = f"/ {CLOUDS['period']} + float2({CLOUDS['wind'][0]}, {CLOUDS['wind'][1]}) * -T / {CLOUDS['period']}"
 # The clouds: the map gives the heap, large rounded cells (R of the noise) its towers, small ones (G) the billows on them, and near the flat
-# base the same cells the other way round as wisps. at() returns: how full (0 .. 1), height of the heap, billows, depth below the surface in
-# metres (negative = outside). q = place that drifts with the wind (metres), H = height in the layer (0 .. 1), KM = distance, MIP = level of the map.
+# base the same cells the other way round as wisps. at() returns: how full (0 .. 1), height of the heap, 0 = crease .. 1 = crown of a billow,
+# depth below the surface in metres (negative = outside). The depth is counted square to the surface (map B): counted downwards, the billows hardly moved
+# steep sides, and those stayed smooth like cotton. No billow may move the surface further than its own size, or crumbs break off. q = place that drifts with the wind (metres), H = height in the layer (0 .. 1), KM = distance, MIP = level of the map.
 # Edge and flat base get wider with the distance: a base thinner than a pixel broke into stairs when the aircraft banked.
 # The edge is as wide as a step of the ray at that distance, and the small cells fade out before they would flicker.
 # W = width of the edge (metres) for rays towards the light: their few long steps through a sharp edge made hard grey patches on the white.
@@ -1796,28 +1797,26 @@ float4 at(Texture2D M, SamplerState MS, Texture3D V, SamplerState VS, float2 q, 
 {{
     float3 qn = float3(q, H * {CLOUDS['height']});
     float2 bend = (Texture3DSampleLevel(V, VS, qn / 3100.0, 0).ba - 0.5) * 320.0 * sqrt(saturate(H));
-    float top = Texture2DSampleLevel(M, MS, (q + bend) / {CLOUDS['period']}, MIP).r;
-    float big = Texture3DSampleLevel(V, VS, qn / 2300.0, 0).r;
-    float dep = (top - H) * {CLOUDS['height']} - (1.0 - big) * 390.0 * min(1.0, top * 1.8);
-    float fine = 1.0 - smoothstep(6.0, 26.0, KM), n = 0.5;
-    [branch] if (fine > 0.0 && dep > -40.0 && dep < 700.0)
+    float3 map = Texture2DSampleLevel(M, MS, (q + bend) / {CLOUDS['period']}, MIP).rgb;
+    float top = map.r, big = Texture3DSampleLevel(V, VS, qn / 2300.0, 0).r;
+    float dep = (top - H) * {CLOUDS['height']} * map.b - (1.0 - big) * 300.0 * min(1.0, top * 1.8);
+    float n = 0.5, tiny = 0.5, turn = smoothstep(0.02, 0.09, H), close = 1.0 - smoothstep(6.0, 14.0, KM);
+    [branch] if (KM < 40.0 && dep > -40.0 && dep < 700.0)
     {{
-        float small = Texture3DSampleLevel(V, VS, qn / 780.0, 0).g;
-        n = lerp(0.5, lerp(small, 1.0 - small, smoothstep(0.03, 0.16, H)), fine);
+        n = Texture3DSampleLevel(V, VS, qn / 1050.0, 0).g;
+        n = lerp(0.5, lerp(n, 1.0 - n, turn), 1.0 - smoothstep(12.0, 40.0, KM));
     }}
-    dep -= n * 135.0 * (1.0 - 0.7 * smoothstep(0.0, 500.0, dep));
-    float close = 1.0 - smoothstep(3.0, 8.0, KM);
+    dep -= n * 110.0 * (1.0 - 0.7 * smoothstep(0.0, 400.0, dep));
     [branch] if (close > 0.0 && W < 30.0 && dep > -30.0 && dep < 120.0)
     {{
-        float2 tiny = Texture3DSampleLevel(V, VS, qn.yzx / 210.0, 0).gr;             // the rim: billows with wisps between them
-        dep -= ((lerp(tiny.x, 1.0 - tiny.x, smoothstep(0.03, 0.16, H)) - 0.5) * 52.0 + (0.5 - tiny.y) * 26.0) * close;
+        tiny = lerp(0.5, Texture3DSampleLevel(V, VS, qn.yzx / 300.0, 0).g, close);
+        dep -= (lerp(tiny, 1.0 - tiny, turn) - 0.4) * 18.0;
     }}
-    float full = smoothstep(-0.4 * W, max(max(22.0 + 16.0 * close, KM * 4.0), W), dep);
-    full *= lerp(1.0, 0.35 + 0.65 * full, close);                                  // thin outside, dense inside
+    float full = smoothstep(-0.4 * W, max(max(9.0, KM * 2.0), W), dep);
     // the base hangs lower under the tall parts, uneven from cell to cell, and begins softly
-    float low = H - 0.035 * n - 0.075 * (1.0 - big) - 0.05 * (1.0 - saturate(top * 3.0));
-    full *= smoothstep(0.0, max(0.075, KM * 0.010), low) * smoothstep(0.10, 0.20, top);
-    return float4(full, top, big * 0.55 + (1.0 - n) * 0.45, dep);
+    float low = H - 0.045 * n - 0.075 * (1.0 - big) - 0.05 * (1.0 - saturate(top * 3.0));
+    full *= smoothstep(0.0, max(0.040, KM * 0.008), low) * smoothstep(0.10, 0.20, top);
+    return float4(full, top, smoothstep(0.30, 0.72, big * 0.25 + (1.0 - n) * 0.50 + tiny * 0.25), dep);
 }}
 }} Cl;
 """
@@ -1888,12 +1887,12 @@ float KM = C.y, MIP = clamp(KM * 0.05, 0.0, 2.0);
 float W = min(SD * 0.0055, 240.0);
 float4 c = Cl.at(M, MSampler, V, VSampler, q, H, MIP, KM, W);
 // light of the sky: little at the flat base and deep inside
-float ao = lerp(0.22, 1.0, smoothstep(0.0, 1.0, H / max(c.y, 0.12))) * (1.0 - 0.45 * smoothstep(20.0, 300.0, c.w)) * lerp(1.0, 0.45, NIGHT);
+float ao = lerp(0.14, 1.0, smoothstep(0.0, 1.0, H / max(c.y, 0.12))) * lerp(0.55, 1.0, c.z) * (1.0 - 0.45 * smoothstep(20.0, 300.0, c.w)) * lerp(1.0, 0.45, NIGHT);
 // darker creases between the billows, otherwise a side in full sun is one white area
 // far clouds thin out right in front of a low sun: bars across it cut its disc into slivers
 float3 d = normalize(LWCToFloat(P) - LWCToFloat(CAM));
 float gap = 1.0 - 0.9 * smoothstep(0.085, 0.030, length(d - SUN)) * smoothstep(6.0, 12.0, KM) * smoothstep(0.20, 0.10, SUN.z);
-return float4(c.x * 0.080 * gap * {CLOUD_FAR}, ao, lerp(0.86, 1.0, smoothstep(0.35, 0.85, c.z)), 1.0 - smoothstep(0.05, 0.45, H / max(c.y, 0.12)));""",
+return float4(c.x * 0.080 * gap * {CLOUD_FAR}, ao, lerp(0.84, 1.0, c.z), 1.0 - smoothstep(0.05, 0.45, H / max(c.y, 0.12)));""",
                 {"C": cons, "P": wp, "T": t, "H": (at, "NormAltitudeInLayer"), "V": nv, "M": tm, "CAM": expr(m, unreal.MaterialExpressionCameraPositionWS, -1400, 700),
                  "SUN": expr(m, unreal.MaterialExpressionSkyAtmosphereLightDirection, -1400, 800),
                  "SD": (at, "ShadowSampleDistance"), "NIGHT": night_param(m, -1400, 900, "Night")}, "FLOAT4", x=-600)
@@ -1903,13 +1902,26 @@ return float4(c.x * 0.080 * gap * {CLOUD_FAR}, ao, lerp(0.86, 1.0, smoothstep(0.
     col = hlsl(m, "return B * lerp(1.0.xxx, float3(0.90, 0.97, 1.0), U * smoothstep(0.15, 0.45, SUN.z));",
                {"B": mask(m, dens, "b", -300, 200), "U": alpha_of(m, dens), "SUN": expr(m, unreal.MaterialExpressionSkyAtmosphereLightDirection, -300, 300)}, x=-100, y=200)
     out(m, col, unreal.MaterialProperty.MP_BASE_COLOR)
+    # after sunset the bright horizon still lights the lower edges on its side
+    glow = hlsl(m, """float dk = smoothstep(0.0, -0.045, SUN.z) * smoothstep(-0.18, -0.09, SUN.z);
+if (dk <= 0.0) return 0.0.xxx;
+float3 d = normalize(LWCToFloat(P) - LWCToFloat(CAM));
+return R * float3(1.0, 0.42, 0.24) * dk * GLOW * (0.08 + 0.92 * U * U) * lerp(0.45, 1.0, saturate(B * 6.25 - 5.25)) * saturate(0.35 + 0.65 * dot(d.xy, normalize(SUN.xy)));""".replace("GLOW", "0.55"),
+                {"B": mask(m, dens, "b", -300, 200), "R": mask(m, dens, "r", -300, 0), "U": alpha_of(m, dens), "P": wp, "CAM": expr(m, unreal.MaterialExpressionCameraPositionWS, -300, 500),
+                 "SUN": expr(m, unreal.MaterialExpressionSkyAtmosphereLightDirection, -300, 400)}, x=-100, y=400)
+    out(m, glow, unreal.MaterialProperty.MP_EMISSIVE_COLOR)
     # at night nearly all moonlight goes straight on: dark clouds with bright rims near the moon
+    # low sun: less light scattered through the cloud, so that its core stays dark behind the glowing edges
+    for pin, day, low in (("MultiScatteringContribution", 0.72, 0.46), ("MultiScatteringOcclusion", 0.28, 0.40)):
+        e = hlsl(m, f"return lerp({low}, {day}, smoothstep(0.08, 0.40, S.z));", {"S": expr(m, unreal.MaterialExpressionSkyAtmosphereLightDirection, -500, 1000)}, "FLOAT1", x=-300, y=1000)
+        if not MEL.connect_material_expressions(e, "", adv, pin):
+            log(f"cloud material: {pin} not connected")
     for pin, day, dark in (("PhaseG", 0.75, 0.85), ("PhaseBlend", 0.5, 0.2)):
         e = hlsl(m, f"return lerp({day}, {dark}, N);", {"N": night_param(m, -500, 900, "Night")}, "FLOAT1", x=-300, y=900)
         if not MEL.connect_material_expressions(e, "", adv, pin):
             log(f"cloud material: {pin} not connected")
     for k, v in (("const_phase_g", 0.75), ("const_phase_g2", -0.15), ("const_phase_blend", 0.5), ("multi_scattering_approximation_octave_count", 2),
-                 ("const_multi_scattering_contribution", 0.88), ("const_multi_scattering_occlusion", 0.30), ("const_multi_scattering_eccentricity", 0.4),
+                 ("const_multi_scattering_contribution", 0.72), ("const_multi_scattering_occlusion", 0.28), ("const_multi_scattering_eccentricity", 0.4),
                  ("gray_scale_material", False), ("ground_contribution", False), ("ray_march_volume_shadow", True)):
         try:
             adv.set_editor_property(k, v)
@@ -1962,6 +1974,9 @@ float hs = max(dot(v, D0), 0.0), hm = max(dot(v, D1), 0.0);
 float dusk = 1.0 - smoothstep(0.03, 0.22, D0.z);                    // low sun: the light that already lost its blue
 float3 icecol = (lerp(HL0, L0 * float3(1.75, 1.12, 0.90), dusk * 0.85) * (0.35 + 0.9 * pow(hs, 6.0)) * (1.0 + 0.6 * dusk) + HL1 * (0.15 + 0.9 * pow(hm, 6.0))) * 0.24 + A * 0.5 * (1.0 - 0.7 * dusk);
 float icea = saturate(ice * 0.34) * smoothstep(0.02, 0.18, v.z);
+// low sun: a rose veil where yellow passes into blue, without it the sky was olive there
+float rosa = 0.62 * smoothstep(0.30, 0.12, D0.z) * smoothstep(-0.06, 0.0, D0.z) * exp(-pow((v.z - 0.21) / 0.13, 2.0));
+float3 roscol = float3(1.55, 0.80, 0.90) * dot(A, 0.3333) * 1.15;
 """
 
 DUSK_BAND = """// after sunset: orange towards the sun, pink to violet round the rest of the horizon
@@ -2003,9 +2018,9 @@ if (v.z < 0.02) return 0.0.xxxx;
 {CIRRUS}
 // the glow around a low sun
 float ang = length(v - D0), low = smoothstep(0.35, 0.05, D0.z) * smoothstep(-0.03, 0.02, D0.z);
-float ga = (0.75 * exp(-ang / 0.030) + 0.25 * exp(-ang / 0.10)) * low;
-float a = 1.0 - (1.0 - icea) * (1.0 - ga);
-return float4((icecol * icea * (1.0 - ga) + L0 * 0.9 * ga) / max(a, 0.001), a);""",
+float ga = (0.70 * exp(-ang / 0.030) + 0.20 * exp(-ang / 0.10) + 0.10 * exp(-ang / 0.30)) * low;
+float a = 1.0 - (1.0 - icea) * (1.0 - ga) * (1.0 - rosa);
+return float4(((icecol * icea + roscol * rosa * (1.0 - icea)) * (1.0 - ga) + L0 * lerp(float3(1.05, 0.62, 0.50), 1.0.xxx, exp(-ang / 0.12)) * 0.9 * ga) / max(a, 0.001), a);""",
              {"P": expr(m, unreal.MaterialExpressionWorldPosition, -1000, 0), "T": expr(m, unreal.MaterialExpressionTime, -1000, 200), "I": tex_object(m, cirrus, -1000, 600),
               **sky_light_nodes(m, -1800, 0)}, "FLOAT4")
     out(m, mask(m, r, "rgb", -200, 0), unreal.MaterialProperty.MP_EMISSIVE_COLOR)
@@ -2050,7 +2065,9 @@ float far = {CLOUD_FAR} * (1.0 - 0.9 * smoothstep(0.085, 0.030, length(v - S)) *
 float cs = dot(v, S);
 float3 g = lerp(0.75, 0.85, NIGHT) * float3(1.0, 0.40, 0.16), b = float3(-0.15, -0.06, -0.024);
 float back = lerp(0.5, 0.2, NIGHT);
-float3 ph = ((1.0 - back) * (1.0 - g * g) * pow(1.0 + g * g - 2.0 * g * cs, -1.5) + back * (1.0 - b * b) * pow(1.0 + b * b - 2.0 * b * cs, -1.5)) / 12.566 * float3(1.0, 0.88, 0.774);
+float3 ph = ((1.0 - back) * (1.0 - g * g) * pow(1.0 + g * g - 2.0 * g * cs, -1.5) + back * (1.0 - b * b) * pow(1.0 + b * b - 2.0 * b * cs, -1.5)) / 12.566;
+float high = smoothstep(0.08, 0.40, S.z), ms = lerp(0.46, 0.72, high), oc = lerp(0.40, 0.28, high);
+ph *= float3(1.0, ms, ms * ms);
 float t = t0, tr = 1.0, wt = 0.0, ws = 0.0, sl = 0.0, sa = 0.0, last = 0.0;
 int fine = 0;
 [loop] for (int i = 0; i < 176; i++)
@@ -2071,17 +2088,17 @@ int fine = 0;
     if (w > 0.004)
     {{
         float od = 0.0, at = 0.0;                                      // how much cloud lies towards the light
-        float len = lerp(95.0, 50.0, smoothstep(0.12, 0.40, S.z));                 // low sun: through the whole cloud, or its shaded side gets bright holes
+        float len = lerp(34.0, 22.0, smoothstep(0.12, 0.40, S.z));                 // short first, for the billows' own shadow; low sun: through the whole cloud, or its shaded side gets bright holes
         [loop] for (int k = 0; k < 5; k++)
         {{
             float a = at + len * 0.5, h2 = H + S.z * a / {LAY};
             if (h2 > 0.97 || h2 < 0.0) break;
             od += Cl.at(M, MSampler, V, VSampler, q + S.xy * a, h2, MIP, KM, len * 0.55).x * len * 0.080;
-            at += len; len *= 1.8;
+            at += len; len *= 2.5;
         }}
-        sl += w * lerp(0.86, 1.0, smoothstep(0.35, 0.85, c.z)) * dot(ph, exp(-od * float3(0.8, 0.24, 0.072)));
+        sl += w * lerp(0.84, 1.0, c.z) * dot(ph, exp(-od * 0.8 * float3(1.0, oc, oc * oc)));
         // brighter below than in cloud_material: the engine also adds the bright air in front of the cloud
-        sa += w * lerp(1.0, 0.5, NIGHT) * lerp(0.62, 1.0, smoothstep(0.0, 1.0, H / max(c.y, 0.12))) * (1.0 - 0.30 * smoothstep(20.0, 300.0, c.w));
+        sa += w * lerp(1.0, 0.5, NIGHT) * lerp(0.52, 1.0, smoothstep(0.0, 1.0, H / max(c.y, 0.12))) * lerp(0.60, 1.0, c.z) * (1.0 - 0.30 * smoothstep(20.0, 300.0, c.w));
     }}
     wt += w; ws += w * t; tr -= w;
     if (tr < 0.02) break;
@@ -2121,6 +2138,8 @@ if (v.z < 0.002) return 0.0.xxxx;
 float ang = length(v - D0), low = 1.0 - smoothstep(0.05, 0.35, D0.z);
 float disc = smoothstep(0.0165, 0.0135, ang) * step(0.001, L0.r);
 float3 col = L0 * (disc * 5.0 + (0.70 * exp(-ang / 0.024) + 0.12 * exp(-ang / 0.08)) * (0.25 + 0.75 * low) * (1.0 - disc));
+col += L0 * float3(1.05, 0.62, 0.50) * 0.06 * exp(-ang / 0.30) * low;
+col = col * (1.0 - rosa) + roscol * rosa; disc = 1.0 - (1.0 - disc) * (1.0 - rosa);
 col = col * (1.0 - dka) + dkcol * dka; disc = 1.0 - (1.0 - disc) * (1.0 - dka);
 float a = disc;
 float3 sunny = col;
@@ -2136,6 +2155,8 @@ if (up > 0.0)
     float3 c = lerp(ca, cb, CamB.w) * smoothstep(0.0, 0.02, v.z) * smoothstep(0.0, 120.0, up);
     bool day = HL0.r > HL1.r;
     float3 cl = (day ? L0 : L1 * float3(0.51, 0.56, 0.60)) * c.g + A * c.b * lerp(1.0.xxx, float3(0.93, 1.0, 1.05), smoothstep(0.15, 0.45, D0.z));
+    // after sunset the horizon lights the lower edges on its side: where little light of the sky was painted
+    cl += float3(2.3, 0.95, 0.55) * dot(A, 0.3333) * dk * (0.25 + 0.75 * ds) * saturate(c.r - 1.25 * c.b) * 1.6;
     float full = saturate(c.r * exp(length(p - cam) / 38000.0));
     col = (sunny * (1.0 - icea * (1.0 - full)) + icecol * icea * (1.0 - full)) * (1.0 - c.r) + cl;
     a = 1.0 - (1.0 - disc) * (1.0 - icea * (1.0 - full)) * (1.0 - c.r);

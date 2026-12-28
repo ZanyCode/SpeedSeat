@@ -5,13 +5,13 @@ T_Cirrus.png: thin ice clouds high above.
 T_CloudMap.png: PERIOD_M on the ground, used by the volumetric clouds, the clouds of Niedrig and the cloud shadows on the
 ground, so all three agree.
 R = height of the cloud top above the flat base (0 .. 1 = the whole layer), G = the same, soft (shadows, haze around a
-cloud), B = fine billows (edges of the painted clouds)."""
+cloud), B = how steep the heap is there (1 = flat, 0.3 = steep): height below the top times B = depth below the surface."""
 import os
 
 import numpy as np
 from numba import njit, prange
 from PIL import Image
-from scipy.ndimage import gaussian_filter, map_coordinates, label
+from scipy.ndimage import gaussian_filter, grey_opening, map_coordinates, label
 
 N, PERIOD_M, LAYER_M = 1024, 26000.0, 1700.0
 PX = PERIOD_M / N
@@ -59,18 +59,16 @@ size = np.clip(1.0 + 0.42 * tile_noise(48), 0.45, 1.6)            # flat fields 
 top = gaussian_filter(top * size, 1.6, mode="wrap") / LAYER_M            # sides that lean, so that the billows also shape them
 top = np.clip((top - 0.07) / 0.93, 0, 1) * np.clip((top - 0.07) / 0.05, 0, 1)      # no thin sheets: far away they became flat slices
 top = np.where(top > 0.6, 0.6 + 0.4 * np.tanh((top - 0.6) / 0.55), top)       # rounded under the ceiling, not cut off flat
+yy, xx = np.mgrid[-6:7, -6:7]
+top = gaussian_filter(grey_opening(top, footprint=xx * xx + yy * yy <= 36, mode="wrap"), 1.2, mode="wrap")      # no peaks narrower than the billows: they broke into crumbs
+lumps, k = label(top > 0.03)
+top[(np.bincount(lumps.ravel(), top.ravel() > 0.20, k + 1) < 60)[lumps]] = 0            # nor what the billows would eat up to a wisp
 soft = np.clip(gaussian_filter(np.clip(top / 0.10, 0, 1), 3.0, mode="wrap"), 0, 1)
-# billows: rounded cells in three sizes
-bill = np.zeros((N, N))
-for cells, amp in ((1500, 0.5), (6000, 0.3), (24000, 0.2)):
-    f = np.zeros((N, N))
-    s = PERIOD_M / np.sqrt(cells)
-    for _ in range(cells):
-        dome(f, *rng.uniform(0, PERIOD_M, 2), s * rng.uniform(0.6, 1.1), 1.0)
-    bill += amp * f
-bill = (bill - bill.min()) / (bill.max() - bill.min())
+h = gaussian_filter(top, 1.2, mode="wrap") * LAYER_M
+steep = np.hypot(np.roll(h, -1, 1) - np.roll(h, 1, 1), np.roll(h, -1, 0) - np.roll(h, 1, 0)) / (2 * PX)
+steep = gaussian_filter(1 / np.sqrt(1 + steep ** 2), 1.2, mode="wrap")
 print(f"covered: {(top > 0.03).mean():.2f}, highest {top.max() * LAYER_M:.0f} m")
-Image.fromarray((np.dstack([top, soft, bill]) * 255 + 0.5).astype(np.uint8)).save(OUT)
+Image.fromarray((np.dstack([top, soft, steep]) * 255 + 0.5).astype(np.uint8)).save(OUT)
 
 
 # ------------------------------------------------------------------ noise for the surface of the clouds
@@ -113,7 +111,19 @@ def stretch(v):
     return np.clip((v - lo) / (hi - lo), 0, 1)
 
 
-noise = np.stack([stretch(0.55 * cells(5) + 0.30 * cells(10) + 0.15 * cells(20)), stretch(0.60 * cells(8) + 0.28 * cells(16) + 0.12 * cells(32)),
+def curl(c):
+    """a flow without sources: bends the cells without squeezing them"""
+    a, b, d = smooth(c), smooth(c), smooth(c)
+    w = np.stack([np.gradient(d, axis=1) - np.gradient(b, axis=0), np.gradient(a, axis=0) - np.gradient(d, axis=2), np.gradient(b, axis=2) - np.gradient(a, axis=1)])
+    return w / w.std()
+
+
+def warp(f, w, by):
+    return map_coordinates(f, np.stack(np.meshgrid(*[np.arange(D, dtype=float)] * 3, indexing="ij")) + by * w[::-1], order=1, mode="grid-wrap")
+
+
+noise = np.stack([stretch(warp(0.55 * cells(5) + 0.30 * cells(10) + 0.15 * cells(20), curl(4), 3.0)),
+                  stretch(warp(0.62 * cells(8) + 0.27 * cells(16) + 0.11 * cells(32), curl(7), 2.2)),
                   stretch(smooth(3) + 0.5 * smooth(7)), stretch(smooth(3) + 0.5 * smooth(7))], -1)
 sheet = np.vstack([np.hstack([noise[r * 16 + c] for c in range(16)]) for r in range(8)])
 Image.fromarray((sheet * 255 + 0.5).astype(np.uint8)).save(OUT.replace("T_CloudMap", "T_CloudNoise"))
