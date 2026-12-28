@@ -47,12 +47,13 @@ DUMP = r"""
 #include <vector>
 int main(int, char** a) {
     const int W = 2048, H = 1024; typedef FJeepCourseShape F;
-    std::vector<float> o; o.reserve(size_t(W) * H * 10);
+    std::vector<float> o; o.reserve(size_t(W) * H * 11);
     for (int j = 0; j < H; ++j) for (int i = 0; i < W; ++i) {
         const float u = ((i + .5f) / W * 2 - 1) * F::HalfU, v = ((j + .5f) / H * 2 - 1) * F::HalfV;
         const F::FSample s = F::At(u, v); float al, d; F::Along(u, v, al, d);
-        const float r[10] = { s.Height, s.Track, s.Rock, s.Heap, al, d, FJeepCourseLook::Apron(u, v, s), FJeepCourseLook::Surface(u, v, 0, 0), FJeepCourseLook::Grass(u, v, s), FJeepCourseLook::Trail(u, v) };
-        o.insert(o.end(), r, r + 10);
+        float fresh; FJeepCourseLook::Dumped(u, v, s, fresh);
+        const float r[11] = { s.Height, s.Track, s.Rock, s.Heap, al, d, FJeepCourseLook::Apron(u, v, s), FJeepCourseLook::Surface(u, v, 0, 0), FJeepCourseLook::Grass(u, v, s), FJeepCourseLook::Trail(u, v), fresh };
+        o.insert(o.end(), r, r + 11);
     }
     // the ruts: rows across (outwards), columns along
     const int M = 8192, K = 512; std::vector<float> h(size_t(M) * K), p(size_t(M) * K), l(size_t(M) * K), g(size_t(M) * K), w(size_t(M) * K), b(size_t(M) * K);
@@ -78,7 +79,7 @@ def shape():
     r = subprocess.run(["cmd", "/c", os.path.join(d, "b.bat")], capture_output=True, text=True, errors="replace")
     if r.returncode:
         sys.exit(r.stdout[-4000:] + r.stderr[-1000:])
-    return np.fromfile(os.path.join(d, "shape.bin"), np.float32).reshape(H, W, 10).transpose(2, 0, 1), np.fromfile(os.path.join(d, "ruts.bin"), np.float32).reshape(6, 512, 8192)
+    return np.fromfile(os.path.join(d, "shape.bin"), np.float32).reshape(H, W, 11).transpose(2, 0, 1), np.fromfile(os.path.join(d, "ruts.bin"), np.float32).reshape(6, 512, 8192)
 
 
 def noise(shape_, cell, seed, wrap=False):
@@ -107,7 +108,7 @@ def shaded(n, base, light=(-.55, -.45, .70)):
 
 def land(shape_):
     from erosion import erode
-    Hh, Tr, Rock, Heap, Al, D, Apron, Sf, Grass, Trail = shape_
+    Hh, Tr, Rock, Heap, Al, D, Apron, Sf, Grass, Trail, Fresh = shape_
     du, dv = 2 * HU / W, 2 * HV / H
     side = np.abs(D)
     u = ((np.arange(W) + .5) / W * 2 - 1) * HU
@@ -172,6 +173,7 @@ def land(shape_):
     # old grass on the quiet parts: up from the foot in tongues between the gullies, a few islands higher up
     grass = ss(.05, .95, Grass + .16 * n2 + .14 * n3 - .7 * flow - .6 * marks) * ss(.02, .15, Heap)
     # between track and verge a few tufts survive as well
+    grass *= 1 - .9 * ss(.1, .5, Fresh)
     grass = np.maximum(grass, ss(.9, 2.0, n1 * .5 + n2 * .8 + n3 * .3) * ss(HALF + 1.2, HALF + 3.0, side) * (1 - ss(.1, .5, Heap)))
     grass *= 1 - ss(.15, .6, np.maximum(trail, .7 * swept))
     earth *= 1 - .97 * grass                                # there the ground looks like the meadow: no colour of its own, so no seam round a heap
@@ -185,7 +187,7 @@ def land(shape_):
     worn = ss(.50, 1.05, close + .28 * n1 + .34 * n2 + .20 * n3) * ss(.05, .35, close) * box
     earth = np.maximum(earth, .85 * worn)
     berm = np.exp(-((side + .35 * n2 - HALF - 1.7) / 1.15) ** 2)
-    gravel = np.clip(berm * (.25 + .25 * n2) + ss(.55, .95, flow) * .75 + .65 * foot * ss(-.2, 1.0, n1 + n3 * .5) + .35 * np.clip(n2 - 1, 0, 1), 0, 1)
+    gravel = np.clip(.8 * ss(.25, .8, Fresh + .2 * n3) + berm * (.25 + .25 * n2) + ss(.55, .95, flow) * .75 + .65 * foot * ss(-.2, 1.0, n1 + n3 * .5) + .35 * np.clip(n2 - 1, 0, 1), 0, 1)
     near = np.maximum(ss(ROCKS[0] - 3, ROCKS[0], U) * ss(ROCKS[1] + 3, ROCKS[1], U) * ss(ROCKS[2] + 3, ROCKS[2], np.abs(V)), 0)
     a = np.where(box, rocks * .25, gravel * (1 - near))      # the boulders themselves are scanned stones (AJeepCourse::Dress)
 
@@ -196,7 +198,9 @@ def land(shape_):
     hollow = np.clip(.5 + 3.2 * (relief - gaussian_filter(relief, 7)) + 4.0 * (relief - gaussian_filter(relief, 1.6)) - .05 * ss(.6, 1, flow) * mound - .16 * marks, 0, 1)
     # washed channels and the foot stay dark, what the wind reaches is pale, the trail is polished
     loads = noise((H, W), 13, 52) + .5 * noise((H, W), 5, 53)
-    tone = .5 + .12 * ss(.45, .95, flow) * mound + .16 * ss(.3, 1.6, loads) * mound - .30 * ss(-.1, 1.3, n1 + .6 * n2 - .5 * loads) * mound + .14 * foot * ss(0, 1, n2)
+    tone = .5 + .12 * ss(.45, .95, flow) * mound + .16 * ss(.3, 1.6, loads) * mound - .16 * ss(.1, .7, n1 + .6 * n2 - .5 * loads) * mound + .14 * foot * ss(0, 1, n2)
+    # bare earth in the torn steps is darker and damp, their crumbs lie pale below them
+    tone += .34 * ss(.15, .6, Fresh + .12 * n3) * mound - .16 * ss(.2, .9, noise((H, W), 2.2, 54)) * mound * (1 - Fresh)
     tone = np.where(mound > .02, tone, .5 - .30 * ss(.0, 1.6, n2 + .5 * n1) + .18 * ss(.6, 1.8, -n2))
     tone = tone * (1 - .85 * trail) + .74 * .85 * trail
     save(np.dstack([hollow, earth, np.clip(tone, 0, 1), a]), "T_Course_Land_M")
@@ -421,6 +425,20 @@ def signs():
         box(x, 262, 512, 7, fg)
         box(x, 371, 512, 7, fg)
         text(x + 256, 321, s, 74, fg, 440)
+    # more of them, hand painted: 512 x 128 at 0 and 512, from 768 down
+    M = [((196, 84, 30), CREAM, "WERKSTATT AM VULKAN"), ((232, 226, 210), BLUE, "KOKOS & KAFFEE"), ((26, 104, 108), CREAM, "FUNKCLUB PASSAT"), ((94, 40, 34), YELLOW, "ZUSCHAUER")]
+    for i, (bg, fg, s) in enumerate(M):
+        x, y = i % 2 * 512, 768 + i // 2 * 128
+        box(x, y, 512, 128, bg)
+        if i == 0:
+            for k in range(0, 512, 64):
+                d.polygon([((x + k) * K, (y + 128) * K), ((x + k + 32) * K, (y + 128) * K), ((x + k + 64) * K, (y + 108) * K), ((x + k + 32) * K, (y + 108) * K)], fill=BLACK)
+        if i == 1:
+            d.ellipse(((x + 14) * K, (y + 24) * K, (x + 94) * K, (y + 104) * K), fill=GREEN)
+        if i == 2:
+            for k in range(3):
+                d.arc(((x + 44 - 14 * k) * K, (y + 64 - 14 * k) * K, (x + 44 + 14 * k + 1) * K, (y + 64 + 14 * k + 1) * K), 300, 60, fill=CREAM, width=5 * K)
+        text(x + 256 + (46 if i in (1, 2) else 0), y + 58, s, 62, fg, 372 if i in (1, 2) else 450, "ariblk" if i % 2 else "arialbd")
     # flags, lying: the pole at the left, 512 x 128
     for i, (a, b) in enumerate(((RED, CREAM), (YELLOW, BLACK), (BLUE, CREAM), (CREAM, RED))):
         box(i * 512, 384, 512, 128, a)

@@ -30,7 +30,7 @@ CUT, LOOSE = "xfltaax", "xgindh1"      # Megascans surfaces: Dry Rocky Sand on b
 LODS = {   # share of the triangles and screen size of LOD 0, 1, 2, ...
     "Course_Gate": ((1.0, 1.0), (0.40, 0.35), (0.15, 0.10)), "Course_GateTop": ((1.0, 1.0), (0.40, 0.35), (0.15, 0.10)), "Course_Arrow": ((1.0, 1.0), (0.35, 0.10)), "Course_Fence": ((1.0, 1.0), (0.45, 0.20), (0.15, 0.07)),
     "Course_Post": ((1.0, 1.0), (0.45, 0.30), (0.15, 0.10)), "Course_TyreWall": ((1.0, 1.0), (0.35, 0.22), (0.10, 0.07)),
-    **{f"Course_Banner_{k}": ((1.0, 1.0), (0.25, 0.12)) for k in range(1, 5)}, **{f"Course_Flag_{k}": ((1.0, 1.0), (0.35, 0.15)) for k in (1, 2)},
+    **{f"Course_Banner_{k}": ((1.0, 1.0), (0.25, 0.12)) for k in range(1, 9)}, **{f"Course_Cloth_{k}": ((1.0, 1.0), (0.35, 0.15)) for k in (1, 2, 3)}, "Course_Awning": ((1.0, 1.0), (0.4, 0.15)), "Course_Tape": ((1.0, 1.0), (0.3, 0.12)), **{f"Course_Flag_{k}": ((1.0, 1.0), (0.35, 0.15)) for k in (1, 2)},
     "Course_Tyres_A": ((1.0, 1.0), (0.30, 0.16), (0.08, 0.05)), "Course_Tyres_B": ((1.0, 1.0), (0.30, 0.16), (0.08, 0.05)), "Course_Tyres_C": ((1.0, 1.0), (0.30, 0.16), (0.08, 0.05)),
     "Course_Gravel_A": ((1.0, 1.0), (0.45, 0.12), (0.20, 0.06)), "Course_Gravel_B": ((1.0, 1.0), (0.45, 0.12), (0.20, 0.06)),
     "Course_Stones": ((1.0, 1.0), (0.30, 0.07), (0.10, 0.025)), "Course_Clods": ((0.8, 1.0), (0.25, 0.09), (0.08, 0.035)),

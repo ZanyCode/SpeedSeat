@@ -514,6 +514,87 @@ for i in range(14):
     p.rock((1.12 * math.cos(a), .40 * math.sin(a), -.02), r3.uniform(.08, .18), EARTH, 2, .5, .6, True, .38, 1.0, 700 + i)
 p.finish((20, 36, 0))
 
+# four more banners: older cloth, each tied differently and hanging through
+for i, (at, sag, tilt) in enumerate((((0, 768, 512, 128), .10, .03), ((512, 768, 512, 128), .05, -.05), ((0, 896, 512, 128), .13, .02), ((512, 896, 512, 128), .07, -.02))):
+    p = Part(f"SM_Course_Banner_{i + 5}")
+    x0, x1 = .30 + .12 * (i % 2), 3.72 - .15 * (i // 2)
+    cloth(p, (x0, -.175, .30 - tilt), (x1, -.175, .30 + tilt), (x0 - .02, -.165, 1.04), at, 18, 5, .075, i + 13, eyes=sag)
+    for x in (x0, x0 + (x1 - x0) * .4, x0 + (x1 - x0) * .8, x1):
+        pole(p, [(x, -.165, 1.02), (x, -.10, 1.075)], .006, .006, 5, 1.2, 4, False)
+    p.finish((20, 31 + i * 2, 0))
+
+# cloth on a pole with hardly any wind: it falls from its upper corner in folds
+for i, r_ in enumerate(((0, 32, 420, 180), (1536, 384, 512, 128), (0, 640, 512, 110))):
+    p = Part(f"SM_Course_Cloth_{i + 1}")
+    tall = (5.2, 4.4, 4.8)[i]
+    pole(p, line((0, 0, -.7), (.03, .02, tall), 8, .02, 30 + i), .036, .020, 200 + i, .8, 8)
+    nu, nv, wide, high = 26, 14, (1.75, 1.35, 1.55)[i], (1.15, .85, 1.0)[i]
+    for face in (1, -1):
+        vs = []
+        for b in range(nv + 1):
+            for a in range(nu + 1):
+                q, t = a / nu, b / nv      # q from the pole outwards, t from the upper edge down
+                out = wide * (.34 * q + .10 * q * t)      # the cloth is gathered: it reaches out only a third of its width ...
+                fold = math.sin(q * 17 + i * 2 + 1.3 * t) * (.035 + .075 * q) * (.45 + .55 * t)
+                drop = high * t + 1.05 * wide * q * q * .62 + .06 * math.sin(q * 11 + i)      # ... and falls by the rest
+                vs.append(Vector((.03 + out, fold + .004 * face, tall - .10 - drop)))
+        fs, uv = [], []
+        for b in range(nv):
+            for a in range(nu):
+                f = (b * (nu + 1) + a, b * (nu + 1) + a + 1, (b + 1) * (nu + 1) + a + 1, (b + 1) * (nu + 1) + a)
+                q = [((r_[0] + 3 + (r_[2] - 6) * x / nu) / 2048, 1 - (r_[1] + 3 + (r_[3] - 6) * y / nv) / 1024) for x, y in ((a, b), (a + 1, b), (a + 1, b + 1), (a, b + 1))]
+                fs.append(f[::face])
+                uv.append(tuple(q[::face]))
+        p.add(vs, fs, lambda co, nn: (1, 1, 1, .10), True, "M_CourseSign", uv)
+    p.finish((26, i * 3, 0))
+
+# awning of the paddock, 3 x 3 m, open on all sides
+p = Part("SM_Course_Awning")
+Q = 1.5
+for x in (-Q, Q):
+    for y in (-Q, Q):
+        pole(p, line((x, y, -.4), (x, y, 2.18), 3, .008, x + 2 * y), .032, .030, 210 + int(x + 2 * y), .7, 7)
+        pole(p, [(x * 1.45, y * 1.45, .02), (x, y, 2.12)], .006, .006, 6, 1.2, 4, False)
+    pole(p, line((x, -Q, 2.12), (x, Q, 2.12), 3, .008, 5), .026, .026, 215, .7, 6)
+for k, (a, b) in enumerate((((-Q, -Q), (Q, -Q)), ((Q, -Q), (Q, Q)), ((Q, Q), (-Q, Q)), ((-Q, Q), (-Q, -Q)))):
+    for face in (1, -1):      # one side of the roof and the strip that hangs from it
+        n, vs, fs, uv = 10, [], [], []
+        for j in range(7):
+            t = max(j - 1, 0) / 5
+            for i in range(n + 1):
+                q = i / n
+                e = Vector((a[0] + (b[0] - a[0]) * q, a[1] + (b[1] - a[1]) * q, 0)) * 1.07
+                w = e.lerp(Vector((0, 0, 0)), t)
+                z = 2.17 + .82 * t - .09 * math.sin(math.pi * t) - .05 * math.sin(math.pi * q) * (1 - t) if j else 1.93 + .025 * math.sin(q * 25 + k)
+                vs.append(Vector((w.x, w.y, z + .004 * face)))
+        for j in range(6):
+            for i in range(n):
+                f = (j * (n + 1) + i, j * (n + 1) + i + 1, (j + 1) * (n + 1) + i + 1, (j + 1) * (n + 1) + i)
+                q = [((1030 + 1012 * (x / n * (1 - max(y - 1, 0) / 5) + .5 * max(y - 1, 0) / 5)) / 2048, 1 - (1010 - 480 * y / 6) / 1024) for x, y in ((i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1))]
+                fs.append(f[::face])
+                uv.append(tuple(q[::face]))
+        p.add(vs, fs, lambda co, nn: (.95, .95, .95, .25), True, "M_CourseSign", uv)
+p.finish((30, 0, 0))
+
+# barrier tape between two stakes, 4 m along +X, hanging through and turned once
+p = Part("SM_Course_Tape")
+pole(p, line((0, 0, -.5), (.02, .01, 1.05), 3, .012, 50), .024, .020, 220, .9, 7)
+for k, z0 in enumerate((.92, .55)):
+    vs, fs, uv, n = [], [], [], 24
+    for i in range(n + 1):
+        q = i / n
+        c = Vector((4 * q, .03 * math.sin(q * 7 + k), z0 - (.13 + .05 * k) * math.sin(math.pi * q) + .02 * q))
+        w = .9 * math.sin(math.pi * q) * math.sin(q * 5 + 2 * k)
+        o = Vector((0, math.sin(w), math.cos(w))) * .038
+        vs += [c - o, c + o]
+    for i in range(n):
+        f = (2 * i, 2 * i + 2, 2 * i + 3, 2 * i + 1)
+        q = [((8 + 400 * x / n) / 2048, 1 - (y0 + 6) / 1024) for x, y0 in ((i, 226), (i + 1, 226), (i + 1, 250), (i, 250))]
+        fs += [f, f[::-1]]
+        uv += [tuple(q), tuple(q[::-1])]
+    p.add(vs, fs, lambda co, nn: (1, 1, 1, .08), True, "M_CourseSign", uv)
+p.finish((30, 5, 0))
+
 p = Part("SM_Course_Post")             # marshal post: a stand of timber with a striped canvas roof, front to -Y
 Q = 1.05
 for x in (-Q, Q):

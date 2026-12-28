@@ -106,15 +106,39 @@ struct FJeepCourseLook
 		return H * Seam;
 	}
 
-	/** The hill and the rim of the crater as they were tipped and have slipped since, m (+-0.2): lorry loads side by side, steps where a slice has slid. */
-	static float Dumped(float U, float V, const FShape::FSample& S)
+	/**
+	 * The hill and the rim of the crater as the bulldozer left them, m: lorry loads side by side, slices that have slid down behind a torn step and
+	 * lie as a tongue at the foot, and the way over it cut into the crest with earth pushed up on both sides. Beside the way it leaves the shape the
+	 * wheels feel by up to half a metre, on it by a hand. Fresh = 0 .. 1 bare earth of the steps.
+	 */
+	static float Dumped(float U, float V, const FShape::FSample& S, float& Fresh)
 	{
-		if (S.Heap < 0.1f || FMath::Abs(V) > 40.f || U < -80.f || U > 36.f) return 0.f;
-		const float On = FMath::SmoothStep(0.1f, 0.9f, S.Heap) * FMath::SmoothStep(1.4f, 2.8f, FMath::Abs(Trail(U, V))) * FMath::SmoothStep(FShape::HalfWidth + 1.f, FShape::HalfWidth + 3.f, Beside(U, V));
-		if (On <= 0.f) return 0.f;
-		const float Q = S.Heap / 1.5f + 1.1f * Noise(U / 7.f, V / 7.f, 221) + 0.35f * Noise(U / 2.2f, V / 2.2f, 222), F = Q - FMath::FloorToFloat(Q);
-		const float Step = (F < 0.78f ? F / 0.78f : (1.f - F) / 0.22f) - 0.5f, There = FMath::SmoothStep(-0.3f, 0.3f, Noise(U / 9.f, V / 9.f, 223));
-		return On * (0.24f * There * Step + 0.34f * (Lumps(U, V, 4.2f, 224) - 0.42f) + 0.07f * Noise(U / 1.2f, V / 1.2f, 228));
+		Fresh = 0.f;
+		if (S.Heap < 0.02f || FMath::Abs(V) > 46.f || U < -84.f || U > 40.f) return 0.f;
+		const float Way = FMath::Abs(Trail(U, V)), Off = FMath::SmoothStep(FShape::HalfWidth + 1.f, FShape::HalfWidth + 3.f, Beside(U, V)), Up = FMath::SmoothStep(0.05f, 0.7f, S.Heap);
+		const float On = Off * Up * FMath::SmoothStep(1.7f, 3.3f, Way);
+		// the way itself: a trough a hand deep between two shoulders of pushed up clods
+		const float Shoulder = (Way - 1.62f) / 0.42f;
+		float H = Off * FMath::SmoothStep(0.4f, 1.6f, S.Heap) * (-0.09f * (1.f - FMath::SmoothStep(0.95f, 1.35f, Way)) + 0.15f * FMath::Exp(-Shoulder * Shoulder) * (0.45f + 0.75f * Lumps(U, V, 0.9f, 226)));
+		if (On <= 0.f) return H;
+		H += On * (0.26f * (Lumps(U, V, 3.4f, 224) - 0.42f) + 0.13f * Lumps(U, V, 1.3f, 225) + 0.07f * Noise(U / 1.2f, V / 1.2f, 228) - 0.05f);
+		if (U < -4.f)
+		{
+			const float X = U + 38.f, R = FMath::Sqrt(X * X + V * V), A = FMath::Atan2(V, X);
+			for (int32 K = 0; K < 11; ++K)
+			{
+				const float At = -3.1416f + 0.571f * (K + 0.7f * Dice(K, 1, 240)), Top = 6.5f + 8.f * Dice(K, 2, 240), Half = 2.2f + 2.8f * Dice(K, 3, 240), Long = 5.f + 5.f * Dice(K, 4, 240), Drop = 0.42f + 0.38f * Dice(K, 5, 240);
+				float Da = A - At;
+				Da -= 6.2832f * FMath::FloorToFloat(Da / 6.2832f + 0.5f);
+				const float P = Da * R + 0.5f * Noise(U / 1.6f, V / 1.6f, 241), Q = R - Top - P * P / (2.4f * Half) + 0.55f * Noise(U / 1.9f, V / 1.9f, 242);
+				if (FMath::Abs(Da) > 1.f || FMath::Abs(P) > 1.4f * Half || Q < -1.f || Q > 1.6f * Long) continue;
+				const float Side = 1.f - FMath::SmoothStep(0.72f * Half, 1.15f * Half, FMath::Abs(P));
+				const float Down = FMath::SmoothStep(-0.15f, 0.55f, Q) * (1.f - FMath::SmoothStep(0.35f * Long, 0.80f * Long, Q)), Tongue = FMath::Exp(-FMath::Square((Q - 0.95f * Long) / (0.24f * Long)));
+				H += On * Side * Drop * (-Down + 0.75f * Tongue * (0.55f + 0.8f * Lumps(U, V, 1.1f, 243)));
+				Fresh = FMath::Max(Fresh, On * Side * FMath::Exp(-FMath::Square((Q - 0.25f) / 0.55f)));
+			}
+		}
+		return H;
 	}
 
 	/** The two beds of the ways across the infield where they run into the track, m. */
@@ -181,8 +205,8 @@ struct FJeepCourseLook
 		const float Mound = FMath::Clamp(S.Heap / 0.3f, 0.f, 1.f) * Off;
 		const float Verge = Off * (1.f - FMath::SmoothStep(FShape::HalfWidth + 2.5f, FShape::HalfWidth + 5.f, Side));
 		const float Big = Noise(U / 4.3f, V / 4.3f, 11), Mid = Noise(U / 1.7f + 5.f, V / 1.7f, 12), Small = Noise(U / 0.8f, V / 0.8f + 9.f, 13);
-		float Loose, Cut;
-		return FMath::Max(Mound * 0.9f, Verge * 0.6f) * (0.036f * Big + 0.032f * Mid + 0.022f * Small) - 0.004f * Off + 0.006f * (1.f - Off) * Mid + Broken(Along, D, S.Heap) + Crust(Along, D, Loose, Cut) + Dumped(U, V, S)
+		float Loose, Cut, Fresh;
+		return FMath::Max(Mound * 0.9f, Verge * 0.6f) * (0.036f * Big + 0.032f * Mid + 0.022f * Small) - 0.004f * Off + 0.006f * (1.f - Off) * Mid + Broken(Along, D, S.Heap) + Crust(Along, D, Loose, Cut) + Dumped(U, V, S, Fresh)
 			- 0.10f * Gully(Along, D) * FMath::SmoothStep(5.4f, 6.5f, D) - Washed(U, V, S)      // (inside of that the gullies are in FRuts)
 			- 0.5f * S.Bump;      // the stone on it makes up for that (AJeepCourse::Dress)
 	}
@@ -193,9 +217,9 @@ struct FJeepCourseLook
 		if (S.Heap < 0.1f || U > -4.f || U < -80.f || FMath::Abs(V) > 40.f) return 0.f;
 		const float X = U + 38.f, R = FMath::Sqrt(X * X + V * V), A = FMath::Atan2(V, X);
 		const float Bend = A * 15.f + 0.55f * Noise(R / 3.2f, A * 2.f, 111) + 0.2f * Noise(R / 1.1f, A * 5.f, 112);
-		const float Main = 1.f - FMath::Min(FMath::Abs(Noise(Bend / 2.1f, R / 26.f, 113)) * 4.2f, 1.f);
+		const float Main = 1.f - FMath::Min(FMath::Abs(Noise(Bend / 2.1f, R / 26.f, 113)) * 5.f, 1.f);
 		const float There = FMath::SmoothStep(0.f, 0.4f, Noise(A * 2.3f, R / 11.f, 114));
-		return 0.20f * There * Main * FMath::SmoothStep(6.f, 13.f, R) * FMath::SmoothStep(0.1f, 0.8f, S.Heap) * FMath::SmoothStep(1.4f, 2.6f, FMath::Abs(Trail(U, V)));
+		return 0.42f * There * Main * FMath::SmoothStep(6.f, 13.f, R) * FMath::SmoothStep(0.1f, 0.8f, S.Heap) * FMath::SmoothStep(1.4f, 2.6f, FMath::Abs(Trail(U, V)));
 	}
 
 	/** Where the apron still lies on the natural ground, 1 .. 0. It ends in a ragged line; the material has faded out before. */
@@ -248,7 +272,7 @@ struct FJeepCourseLook
 			{
 				const float Late = FMath::Min(float(K) / (Usual - 1), 1.f);
 				const bool bMain = K >= Usual - 3 && K < Usual, bAcross = K >= Usual;
-				const float Stray = bMain ? (K - (Usual - 2)) * 0.36f : (Dice(K, 1, 71) * 2.f - 1.f) * (bAcross ? 1.5f : 3.6f);
+				const float Stray = bMain ? (K - (Usual - 2)) * 0.13f : (Dice(K, 1, 71) * 2.f - 1.f) * (bAcross ? 1.5f : 3.6f);
 				const float Follow = bMain ? 1.f : 0.6f + 0.6f * Dice(K, 2, 71), Press = bMain ? 1.f : 0.35f + 0.45f * Late;
 				for (int32 I = 0; I < Stations; ++I)
 				{
@@ -257,7 +281,8 @@ struct FJeepCourseLook
 					float Line = 0.f;
 					for (int32 C = 0; C < 2; ++C)
 					{
-						const float T = (S - (C ? 4.f * FShape::Straight + Curve : 2.f * FShape::Straight)) / Curve;
+						float T = (S - (C ? 4.f * FShape::Straight + Curve : 2.f * FShape::Straight)) / Curve;
+						if (T < -1.6f) T += FShape::Length / Curve;      // (goes on round the start line)
 						auto Hill = [T](float At, float Wide) { return FMath::Exp(-FMath::Square((T - At) / Wide)); };
 						Line += 1.3f * Hill(0.02f, 0.13f) - 1.5f * Hill(0.5f, 0.22f) + 1.4f * Hill(1.02f, 0.15f);
 					}
@@ -266,14 +291,16 @@ struct FJeepCourseLook
 					{
 						const float Ph = S / FShape::Length * 2.f * PI, A = 6.283f * Dice(K, W, 72);
 						Way += (0.16f + 0.24f * Dice(K, W, 74)) * FMath::Sin(Ph * (2 + int32(14 * Dice(K, W, 73))) + A) + 0.05f * FMath::Sin(Ph * (16 + int32(40 * Dice(K, W, 75))) + 2.f * A);
-						There += 0.42f * FMath::Sin(Ph * (3 + int32(22 * Dice(K, W, 76))) + 3.f * A);
+						There += 0.42f * FMath::Sin(Ph * (3 + int32(11 * Dice(K, W, 76))) + 3.f * A);
 					}
-					Middle[K][I] = FMath::Clamp(Line * Follow + Stray + Way * (bMain ? 0.7f : bAcross ? 3.4f : 1.f), -4.7f, 4.7f);
+					// on the straight with the jump the usual line is the middle, wheel in wheel
+					const float Calm = bMain ? 0.7f * (0.2f + 0.8f * FMath::SmoothStep(112.f, 135.f, S)) : 1.f;
+					Middle[K][I] = FMath::Clamp(Line * Follow + Stray + Way * (bAcross ? 3.4f : Calm), -4.7f, 4.7f);
 					// nobody drives the whole lap in one line: a pass comes and goes
 					Deep[K][I] = Press * (bMain ? 0.45f + 0.55f * FMath::SmoothStep(-0.9f, 0.2f, There) : FMath::SmoothStep(-0.4f, 0.4f, There));
-					// ... and is broken off where the ground was hard or somebody has slid across
-					const float Whole = FMath::SmoothStep(-0.55f, -0.15f, Noise(S / 3.3f, K * 3.f, 83));
-					Deep[K][I] *= bMain ? 0.45f + 0.55f * Whole : Whole;
+					// ... and is only faint where the ground was hard; it runs out over metres, no tyre is lifted off
+					const float Whole = 0.35f + 0.65f * FMath::SmoothStep(-0.55f, 0.35f, Noise(S / 8.f, K * 3.f, 83));
+					Deep[K][I] *= Whole;
 				}
 			}
 		}
@@ -301,7 +328,7 @@ struct FJeepCourseLook
 					const float Torn = 0.50f + 0.85f * Noise(Along / 0.9f + K * 7.f, D / 0.5f, 81) + 0.60f * Noise(Along / 0.33f, D / 0.16f + K * 3.f, 82);
 					// a sharp shoulder: steep out of the bed, then falling off slowly
 					const float Lip = (Q < 1.30f ? FMath::SmoothStep(1.02f, 1.30f, Q) : FMath::Exp(-(Q - 1.30f) / 0.55f)) * (1.f - FMath::SmoothStep(2.4f, 3.2f, Q)) * P * FMath::Max(Torn, 0.04f);
-					H = H * (1.f - 0.62f * Bed) - 0.050f * Bed + 0.052f * Lip;
+					H = H * (1.f - 0.62f * Bed) - 0.055f * Bed + 0.060f * Lip;
 					Packed = FMath::Max(Packed * (1.f - 0.12f * Lip), Bed);
 				}
 			}

@@ -33,6 +33,9 @@ struct FJeepCourseSwarm
 	/** 0 always, 1 only on Niedrig, 2 not on Niedrig. */
 	UPROPERTY() int32 For = 0;
 	UPROPERTY() TArray<FTransform> At;
+	/** Nine numbers for each of them, or none: skin, top and lower part of a figure, paint of a car (Content/Python/import_people.py). */
+	UPROPERTY() TArray<float> Colours;
+	UPROPERTY() bool bShadow = true;
 };
 
 /**

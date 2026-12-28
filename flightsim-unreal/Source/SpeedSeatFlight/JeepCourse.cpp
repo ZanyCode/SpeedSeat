@@ -1,6 +1,7 @@
 #include "JeepCourse.h"
 #include "JeepCourseBake.h"
 #include "JeepCourseLook.h"
+#include "JeepModel.h"
 #include "JeepCourseShape.h"
 #include "Async/Async.h"
 #include "Async/ParallelFor.h"
@@ -36,10 +37,19 @@ namespace
 	constexpr int32 LookNu = LookTile * LookTilesU + 1, LookNv = LookTile * LookTilesV + 1;
 	constexpr float LookU0 = -0.5f * (LookNu - 1) * LookCell, LookV0 = -0.5f * (LookNv - 1) * LookCell;
 	// a strip along the track, fine enough for ruts; the tiles have a hole there
-	constexpr int32 StripTile = 160, StripTiles = 24, StripRows = StripTile * StripTiles;      // rows of 0.165 m
-	constexpr float StripHalf = 10.5f, StripFine = 6.f;                                     // 0.125 m across outside of StripFine, 0.083 m inside
-	constexpr int32 StripCols = 217;
+	constexpr int32 StripTile = 104, StripTiles = 24, StripRows = StripTile * StripTiles;      // rows of 0.25 m
+	constexpr float StripHalf = 10.5f, StripFine = 3.f;                                     // 0.083 m across inside of StripFine, 0.125 m up to 8 m, 0.31 m at the edge
+	constexpr int32 StripCols = 169;
 	constexpr float LandCell = 2.5f;                     // of the landscape (Tools/make_island.py)
+
+	// who and what comes to a race: figures and things of the village
+	const TCHAR* const Guests[] = { TEXT("person_stand"), TEXT("person_stand_l"), TEXT("person_stand_r"), TEXT("person_stand_b"), TEXT("person_stand_b_l"), TEXT("person_stand_b_r"), TEXT("person_woman"), TEXT("person_woman_l"),
+		TEXT("person_woman_r"), TEXT("person_talk"), TEXT("person_talk_b"), TEXT("person_talk_c"), TEXT("person_shopper"), TEXT("person_child"), TEXT("person_sit"), TEXT("person_sit_b"), TEXT("person_marshal"), TEXT("person_mech"),
+		TEXT("person_walk"), TEXT("person_carry"), TEXT("person_porter"), TEXT("car"), TEXT("pickup"), TEXT("bin_barrel"), TEXT("cones"), TEXT("crate_stack"), TEXT("bench"), TEXT("trestles") };
+	const TCHAR* const JeepParts[] = { TEXT("Body"), TEXT("Glass"), TEXT("Lamps"), TEXT("Axle"), TEXT("Wheel") };
+	FString GuestPath(const TCHAR* N) { return FString::Printf(TEXT("/Game/Flight/Kit/Meshes/%s.%s"), N, N); }
+	/** Where the guests park, north of the start and south of the kicker: no trees, no shrubs, the grass trodden down. */
+	bool Paddock(float U, float V) { return (U > -78.f && U < -8.f && V < -62.6f && V > -84.f) || (U > 18.f && U < 76.f && V > 62.6f && V < 76.f); }
 
 	FVector ToUe(float U, float V, float Z)
 	{
@@ -55,7 +65,7 @@ namespace
 	constexpr double FrameShare = 0.0015;      // s for putting parts into the world, each frame
 
 	/** Across the track, from the outside inwards. */
-	float StripD(int32 C) { return C < 36 ? StripHalf - 0.125f * C : C <= 180 ? StripFine - (C - 36) / 12.f : -StripFine - 0.125f * (C - 180); }
+	float StripD(int32 C) { return C < 8 ? StripHalf - 0.3125f * C : C <= 48 ? 8.f - 0.125f * (C - 8) : C <= 120 ? StripFine - (C - 48) / 12.f : C <= 160 ? -StripFine - 0.125f * (C - 120) : -8.f - 0.3125f * (C - 160); }
 
 	/** Metres to the middle of the track. */
 	float Beside(float U, float V)
@@ -84,7 +94,10 @@ TArray<FString> AJeepCourse::KitPaths() const
 	TArray<FString> P = { BoulderMesh, Boulder2Mesh, TuftMesh, TallMesh };
 	for (const TCHAR* N : { TEXT("M_JeepCourse"), TEXT("M_JeepStone"), TEXT("M_JeepStone_B"), TEXT("SM_Course_GateTop"), TEXT("SM_Course_Gravel_A"), TEXT("SM_Course_Gravel_B"), TEXT("SM_Course_Stones"), TEXT("SM_Course_Clods"),
 		TEXT("SM_Course_Gate"), TEXT("SM_Course_Arrow"), TEXT("SM_Course_Tyres_A"), TEXT("SM_Course_Tyres_B"), TEXT("SM_Course_Tyres_C"), TEXT("SM_Course_TyreWall"), TEXT("SM_Course_Fence"),
-		TEXT("SM_Course_Banner_1"), TEXT("SM_Course_Banner_2"), TEXT("SM_Course_Banner_3"), TEXT("SM_Course_Banner_4"), TEXT("SM_Course_Post"), TEXT("SM_Course_Flag_1"), TEXT("SM_Course_Flag_2") }) P.Add(KitPath(N));
+		TEXT("SM_Course_Banner_1"), TEXT("SM_Course_Banner_2"), TEXT("SM_Course_Banner_3"), TEXT("SM_Course_Banner_4"), TEXT("SM_Course_Banner_5"), TEXT("SM_Course_Banner_6"), TEXT("SM_Course_Banner_7"), TEXT("SM_Course_Banner_8"),
+		TEXT("SM_Course_Cloth_1"), TEXT("SM_Course_Cloth_2"), TEXT("SM_Course_Cloth_3"), TEXT("SM_Course_Awning"), TEXT("SM_Course_Tape"), TEXT("SM_Course_Post"), TEXT("SM_Course_Flag_1"), TEXT("SM_Course_Flag_2") }) P.Add(KitPath(N));
+	for (const TCHAR* N : Guests) P.Add(GuestPath(N));
+	for (const TCHAR* N : JeepParts) P.Add(FString::Printf(TEXT("/Game/Flight/Jeep/Car/SM_Jeep_%s.SM_Jeep_%s"), N, N));
 	return P;
 }
 
@@ -119,6 +132,7 @@ bool AJeepCourse::KeepsClear(const FVector& Ue, bool bTree)
 	const bool bStraight = FMath::Abs(U) < FShape::Straight;
 	if (bStraight && ((D > 11.0f && D < 14.2f) || (V < 0.f && D < -11.8f && D > -14.4f))) return true;
 	if (!bTree && FMath::Abs(FMath::Abs(FJeepCourseLook::Trail(U, V)) - 0.78f) < 0.45f) return true;
+	if (Paddock(U, V)) return true;
 	return bTree ? FShape::Inside(U, V) > 0.f : FShape::At(U, V).Cover > 0.25f;     // the grass grows into the ragged edge
 }
 
@@ -425,14 +439,17 @@ void AJeepCourse::ShowSwarm(const FJeepCourseSwarm& S)
 	if (S.Material) C->SetMaterial(0, S.Material);
 	// far from what throws them the shadows of cloth read as holes in the ground, and turn the grass below it black; those of the gate's beams as cables
 	const FString Name = S.Mesh->GetName();
-	if (Name.Contains(TEXT("Flag")) || Name.Contains(TEXT("Banner")) || Name.Contains(TEXT("GateTop"))) C->SetCastShadow(false);
+	if (Name.Contains(TEXT("Flag")) || Name.Contains(TEXT("Banner")) || Name.Contains(TEXT("GateTop")) || Name.Contains(TEXT("Tape")) || Name.Contains(TEXT("Fence")) || !S.bShadow) C->SetCastShadow(false);
 	C->SetupAttachment(Root);
 	C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	C->SetCullDistances(int32(S.Reach * 65.f), int32(S.Reach * 100.f));
 	C->bAffectDynamicIndirectLighting = false;
 	C->bAffectDistanceFieldLighting = false;
 	C->RegisterComponent();
+	const bool bColours = S.Colours.Num() == S.At.Num() * 9;
+	if (bColours) C->SetNumCustomDataFloats(9);
 	C->AddInstances(S.At, false, true);
+	for (int32 I = 0; bColours && I < S.At.Num(); ++I) C->SetCustomData(I, MakeArrayView(&S.Colours[I * 9], 9), I == S.At.Num() - 1);
 	Props.Add(C);
 }
 
@@ -494,9 +511,9 @@ void AJeepCourse::BuildStrip(UMaterialInterface* Mat)
 			Tint[I * StripCols + C].X = 1.f - FMath::Clamp(1.6f * Less, 0.f, 0.60f);
 		}
 	});
-	// Niedrig does without the finest level: 17 300 triangles for each 26 m instead of 69 100
+	// Niedrig does without the finest level: 17 500 triangles for each 26 m instead of 34 900
 	const int32 First = bLow && !bToFiles ? 1 : 0;
-	constexpr int32 Steps[] = { 1, 2, 4, 8 };
+	constexpr int32 Steps[] = { 1, 1, 2, 8 }, Across[] = { 1, 2, 4, 8 };
 	constexpr float Sizes[] = { 2.f, 1.4f, 0.75f, 0.24f };      // up to 30, 55 and 170 m
 	for (int32 T = 0; T < StripTiles; ++T)
 	{
@@ -504,7 +521,7 @@ void AJeepCourse::BuildStrip(UMaterialInterface* Mat)
 		TArray<FMeshDescription> Desc;
 		for (int32 L = First; L < UE_ARRAY_COUNT(Steps); ++L)
 		{
-			const int32 Step = Steps[L], Na = StripTile / Step + 1, Nc = (StripCols - 1) / Step + 1;
+			const int32 Step = Steps[L], Wide = Across[L], Na = StripTile / Step + 1, Nc = (StripCols - 1) / Wide + 1;
 			FMeshDescription& M = Desc.AddDefaulted_GetRef();
 			FStaticMeshAttributes Att(M);
 			Att.Register();
@@ -517,12 +534,12 @@ void AJeepCourse::BuildStrip(UMaterialInterface* Mat)
 			Att.GetPolygonGroupMaterialSlotNames()[Group] = TEXT("Earth");
 			auto Add = [&](int32 A, int32 C, float Down)
 			{
-				const int32 K = ((T * StripTile + A * Step) % StripRows) * StripCols + C * Step;
+				const int32 K = ((T * StripTile + A * Step) % StripRows) * StripCols + C * Wide;
 				const FVertexID P = M.CreateVertex();
 				// coarser levels: the mean of what they leave out, so that a rut gets shallower with the distance and never jumps
 				float Deep = 0.f;
 				int32 N = 0;
-				for (int32 X = FMath::Max(C * Step - Step / 2, 0); X <= FMath::Min(C * Step + Step / 2, StripCols - 1); ++X, ++N) Deep += Rut[K - C * Step + X];
+				for (int32 X = FMath::Max(C * Wide - Wide / 2, 0); X <= FMath::Min(C * Wide + Wide / 2, StripCols - 1); ++X, ++N) Deep += Rut[K - C * Wide + X];
 				Pos[P] = At[K] - Mid + FVector3f(0, 0, Deep / N - Down);
 				const FVertexInstanceID W = M.CreateVertexInstance(P);
 				Nr[W] = Nrm[K];
@@ -552,7 +569,7 @@ void AJeepCourse::BuildStrip(UMaterialInterface* Mat)
 				FVertexInstanceID Last;
 				for (int32 C = 0; C < Nc; ++C)
 				{
-					const FVertexInstanceID Now = Add(A, C, 6.f * Step);
+					const FVertexInstanceID Now = Add(A, C, 6.f * Wide);
 					if (C > 0)
 					{
 						const FVertexInstanceID P = Id[A * Nc + C - 1], Q = Id[A * Nc + C];
@@ -615,10 +632,11 @@ void AJeepCourse::BuildTile(int32 U0, int32 V0, int32 Nu, int32 Nv)
 void AJeepCourse::PlaceProps()
 {
 	// one instanced mesh for each kind: the whole venue is a dozen draw calls
-	enum { Gate, GateTop, Arrow, TyresA, TyresB, TyresC, Wall, Fence, Banner1, Banner2, Banner3, Banner4, Post, Flag1, Flag2, Kinds };
+	enum { Gate, GateTop, Arrow, TyresA, TyresB, TyresC, Wall, Fence, Banner1, Banner2, Banner3, Banner4, Banner5, Banner6, Banner7, Banner8, Post, Flag1, Flag2, Cloth1, Cloth2, Cloth3, Awning, Tape, Kinds };
 	static const TCHAR* Names[Kinds] = { TEXT("Gate"), TEXT("GateTop"), TEXT("Arrow"), TEXT("Tyres_A"), TEXT("Tyres_B"), TEXT("Tyres_C"), TEXT("TyreWall"), TEXT("Fence"),
-		TEXT("Banner_1"), TEXT("Banner_2"), TEXT("Banner_3"), TEXT("Banner_4"), TEXT("Post"), TEXT("Flag_1"), TEXT("Flag_2") };
-	static const float Reach[Kinds] = { 900.f, 900.f, 400.f, 300.f, 300.f, 300.f, 450.f, 350.f, 500.f, 500.f, 500.f, 500.f, 900.f, 500.f, 500.f };
+		TEXT("Banner_1"), TEXT("Banner_2"), TEXT("Banner_3"), TEXT("Banner_4"), TEXT("Banner_5"), TEXT("Banner_6"), TEXT("Banner_7"), TEXT("Banner_8"), TEXT("Post"), TEXT("Flag_1"), TEXT("Flag_2"),
+		TEXT("Cloth_1"), TEXT("Cloth_2"), TEXT("Cloth_3"), TEXT("Awning"), TEXT("Tape") };
+	static const float Reach[Kinds] = { 900.f, 900.f, 400.f, 300.f, 300.f, 300.f, 450.f, 350.f, 500.f, 500.f, 500.f, 500.f, 500.f, 500.f, 500.f, 500.f, 900.f, 500.f, 500.f, 600.f, 600.f, 600.f, 900.f, 200.f };
 	TArray<FTransform> Set[Kinds];
 	FRandomStream R(17);
 	const float Curve = PI * FShape::Radius, South = 2.f * FShape::Straight + Curve;
@@ -645,8 +663,18 @@ void AJeepCourse::PlaceProps()
 			const float A = U + Ou * D, B = V + Ov * D;
 			float Low = 1.f;
 			for (int32 I = 0; I < 4; ++I) Low = FMath::Min(Low, float(LookNormal(A + (I < 2 ? 0.35f : -0.35f), B + (I % 2 ? 0.35f : -0.35f)).Z));
-			if (Low < 0.988f) continue;      // 9 degrees
-			Put(TyresA + R.RandHelper(5) % 3, A, B, R.FRandRange(0.f, 360.f), 1.f);
+			if (Low < 0.991f) continue;      // 8 degrees
+			// ... and even: it sinks in by what the ground falls away below it
+			const float Here = High(A, B);
+			float Least = Here, Most = Here;
+			for (int32 I = 0; I < 8; ++I)
+			{
+				const float H = High(A + 0.42f * FMath::Cos(I * PI / 4.f), B + 0.42f * FMath::Sin(I * PI / 4.f));
+				Least = FMath::Min(Least, H);
+				Most = FMath::Max(Most, H);
+			}
+			if (Most - Least > 0.13f) continue;
+			Put(TyresA + R.RandHelper(5) % 3, A, B, R.FRandRange(0.f, 360.f), 0.5f, Here - Least + 0.02f);
 			return;
 		}
 	};
@@ -664,7 +692,7 @@ void AJeepCourse::PlaceProps()
 			if (FMath::Abs(Up) > 0.8f) continue;
 			const FTransform T(FRotator(FMath::RadiansToDegrees(FMath::Atan2(Up, 4.f)), Heading(Du * Way, Dv * Way), 0.f).Quaternion(), ToUe(A, B, H));
 			Set[Fence].Add(T);
-			if (Every && N % Every == 0) Set[Banner1 + Next++ % 4].Add(T);
+			if (Every && N % Every == 0 && R.FRand() < 0.85f) Set[Banner1 + (Next++ * 5 + 1) % 8].Add(T);
 		}
 	};
 
@@ -720,8 +748,124 @@ void AJeepCourse::PlaceProps()
 	for (const float S : { 6.f, 18.f, 34.f, 48.f, 62.f, 87.f, 100.5f, 126.f, South + 12.f, South + 24.5f, South + 41.f, South + 120.f, South + 138.f, South + 153.f })
 	{
 		const bool bJump = S == 100.5f || S == South + 24.5f;
-		Beside(Next++ % 2 ? Flag2 : Flag1, S, bJump ? 7.6f : 11.4f, 0.f, 0.05f);
+		Beside(!bJump && Next % 3 == 1 ? Cloth1 + Next % 2 : Next % 2 ? Flag2 : Flag1, S, bJump ? 7.6f : 11.4f, 0.f, 0.05f);
+		++Next;
 		if (bJump) Beside(Next % 2 ? Flag2 : Flag1, S, -7.6f, 0.f, 0.05f);
+	}
+	// ---- the guests: S along the way round, D across it, Turn = where they look (0 = at the track, + = to their left)
+	struct FGuests { TArray<FTransform> At; TArray<float> Colours; };
+	TMap<FString, FGuests> Many[2];      // ... of which the second half stays at home on Niedrig
+	const FLinearColor Skins[] = { { 0.17f, 0.085f, 0.05f }, { 0.11f, 0.055f, 0.035f }, { 0.24f, 0.13f, 0.08f } };
+	const FLinearColor Tops[] = { { 0.62f, 0.61f, 0.56f }, { 0.42f, 0.07f, 0.05f }, { 0.06f, 0.17f, 0.33f }, { 0.60f, 0.42f, 0.08f }, { 0.10f, 0.27f, 0.14f }, { 0.55f, 0.22f, 0.10f } };
+	const FLinearColor Lows[] = { { 0.05f, 0.07f, 0.12f }, { 0.36f, 0.30f, 0.20f }, { 0.12f, 0.12f, 0.12f }, { 0.16f, 0.20f, 0.28f } };
+	auto Guest = [&](const TCHAR* Name, float S, float D, float Turn, float Lean = 0.f, const FLinearColor* Paint = nullptr, bool bExtra = false)
+	{
+		float U, V, Du, Dv;
+		FShape::Centre(S, U, V, Du, Dv);
+		const float A = U + Dv * D, B = V - Du * D, Yaw = Heading(Du, Dv) + (D > 0.f ? 90.f : -90.f) + Turn;
+		const FQuat Q = FQuat::FindBetweenNormals(FVector::UpVector, FMath::Lerp(FVector::UpVector, LookNormal(A, B), Lean).GetSafeNormal()) * FRotator(0.f, Yaw, 0.f).Quaternion();
+		FGuests& G = Many[bExtra ? 1 : 0].FindOrAdd(GuestPath(Name));
+		G.At.Add(FTransform(Q, ToUe(A, B, High(A, B) - 0.02f)));
+		const bool bPerson = FCString::Strncmp(Name, TEXT("person_"), 7) == 0, bOwn = FCString::Strstr(Name, TEXT("marshal")) || FCString::Strstr(Name, TEXT("mech"));
+		const FLinearColor No(-1.f, -1.f, -1.f);
+		const FLinearColor C[3] = { Paint ? *Paint : bPerson ? Skins[R.RandHelper(3)] : No, bPerson && !bOwn ? Tops[R.RandHelper(6)] : No, bPerson && !bOwn ? Lows[R.RandHelper(4)] : No };
+		for (const FLinearColor& X : C) G.Colours.Append({ X.R, X.G, X.B });
+	};
+	// a few who belong together: some watch the track, some talk
+	auto Party = [&](float S, float D, int32 N, bool bTalk, bool bExtra = false)
+	{
+		static const TCHAR* const Watch[] = { TEXT("person_stand"), TEXT("person_woman"), TEXT("person_stand_b"), TEXT("person_shopper"), TEXT("person_stand_l"), TEXT("person_stand_b_r"), TEXT("person_woman_l"), TEXT("person_child") };
+		static const TCHAR* const Speak[] = { TEXT("person_talk"), TEXT("person_woman_r"), TEXT("person_stand_b_l"), TEXT("person_talk_c"), TEXT("person_talk_b"), TEXT("person_stand_r") };
+		const int32 First = R.RandHelper(8);
+		for (int32 I = 0; I < N; ++I)
+		{
+			const float W = 2.f * PI * I / N + R.FRandRange(-0.3f, 0.3f), Q = N > 2 ? 0.85f : 0.55f;
+			// in a ring, looking at its middle; or side by side along the rail
+			if (bTalk) Guest(Speak[(First + I) % 6], S + Q * FMath::Sin(W), D + Q * FMath::Cos(W), -FMath::RadiansToDegrees(W) + R.FRandRange(-15.f, 15.f), 0.f, nullptr, bExtra);
+			else Guest(Watch[(First + I) % 8], S + 0.85f * (I - 0.5f * (N - 1)) + R.FRandRange(-0.15f, 0.15f), D + R.FRandRange(0.f, 0.45f), R.FRandRange(-22.f, 22.f), 0.f, nullptr, bExtra);
+		}
+	};
+	const FLinearColor White(0.50f, 0.49f, 0.45f), Blue(0.05f, 0.13f, 0.27f), Red(0.33f, 0.04f, 0.03f), Sand(0.34f, 0.27f, 0.16f), Moss(0.08f, 0.14f, 0.08f);
+	const float Start = FShape::GateU + FShape::Straight;
+	// the start: two marshals at the gate, one more on the inside, hanging flags
+	Guest(TEXT("person_marshal"), Start - 1.2f, 8.6f, 25.f);
+	Guest(TEXT("person_marshal"), Start + 1.0f, -8.7f, -15.f);
+	Guest(TEXT("person_talk_b"), Start - 0.6f, -10.0f, 40.f);
+	for (const float D : { 9.6f, -9.8f }) Beside(D > 0.f ? Cloth1 : Cloth3, Start + 0.4f, D, 0.f, 0.05f);
+	Party(Start - 7.f, -10.6f, 3, false);
+	Party(Start + 9.f, -11.0f, 2, true, true);
+	for (int32 I = 0; I < 5; ++I) Beside(Tape, Start - 11.f + 4.f * I, -9.2f, 0.f);
+	for (const float S : { Start - 3.f, Start + 5.f }) Guest(TEXT("bin_barrel"), S, S < Start ? 9.4f : -9.7f, 30.f * S);
+	// spectators at the rail
+	Party(7.f, 12.9f, 3, false);
+	Party(13.5f, 13.0f, 4, false);
+	Party(21.f, 13.6f, 3, true);
+	Party(27.f, 12.9f, 3, false, true);
+	Party(35.f, 13.0f, 4, false);
+	Party(44.f, 13.7f, 3, true, true);
+	Party(51.f, 12.9f, 3, false);
+	Party(58.f, 13.1f, 2, false, true);
+	// the paddock behind them: two awnings, cars in an uneven row, two more jeeps being worked on
+	for (const float S : { 12.5f, 40.f })
+	{
+		Beside(Awning, S, 19.2f, 0.f);
+		Guest(TEXT("trestles"), S, 19.6f, 0.f);
+		Guest(TEXT("crate_stack"), S + 1.9f, 20.4f, 20.f);
+		Guest(TEXT("bin_barrel"), S - 1.9f, 20.6f, 0.f);
+		Guest(TEXT("bin_barrel"), S - 2.4f, 20.0f, 70.f, 0.f, nullptr, true);
+		Guest(TEXT("person_stand_b"), S + 0.5f, 20.8f, 5.f);
+		Guest(TEXT("person_carry"), S - 0.9f, 17.4f, 160.f, 0.f, nullptr, true);
+	}
+	const struct { const TCHAR* Name; float S, D, Turn; const FLinearColor* Paint; } Cars[] = {
+		{ TEXT("pickup"), 47.5f, 20.4f, 6.f, &Red }, { TEXT("car"), 51.6f, 20.9f, -4.f, &White }, { TEXT("car"), 54.7f, 20.2f, 3.f, &Blue }, { TEXT("pickup"), 60.4f, 21.0f, 172.f, &Sand }, { TEXT("car"), 64.0f, 20.5f, -9.f, &Moss }, { TEXT("car"), 6.0f, 21.5f, 78.f, &White },
+		{ TEXT("car"), South + 12.f, 18.4f, 4.f, &Red }, { TEXT("pickup"), South + 16.f, 18.8f, -7.f, &White }, { TEXT("car"), South + 21.6f, 18.2f, 176.f, &Blue }, { TEXT("car"), South + 47.f, 18.6f, 12.f, &Sand } };
+	for (const auto& X : Cars) Guest(X.Name, X.S, X.D, X.Turn, 1.f, X.Paint);
+	Party(50.f, 16.6f, 3, true, true);
+	Guest(TEXT("person_walk"), 56.5f, 16.9f, 80.f);
+	Guest(TEXT("person_porter"), 33.0f, 17.0f, -95.f, 0.f, nullptr, true);
+	for (int32 I = 0; I < 11; ++I) if (I != 4 && I != 8) Beside(Tape, 16.f + 4.f * I, 15.4f, 0.f);
+	for (const float S : { 9.f, 30.f, 62.f }) Beside(Cloth1 + int32(S) % 3, S, 16.0f, 0.f, 0.05f);
+	const UStaticMesh* Tyre = Part<UStaticMesh>(TEXT("/Game/Flight/Jeep/Car/SM_Jeep_Wheel.SM_Jeep_Wheel"));
+	for (int32 I = 0; Tyre && I < 3; ++I)
+	{
+		const float S = I == 2 ? South + 34.f : 22.8f + 4.6f * I, D = I == 2 ? 18.6f : 20.1f, Turn = I == 0 ? 8.f : I == 1 ? -5.f : 160.f;
+		float U, V, Du, Dv;
+		FShape::Centre(S, U, V, Du, Dv);
+		const float A = U + Dv * D, B = V - Du * D, Radius = float(Tyre->GetBoundingBox().Max.Z) * 0.01f, X = FJeepModel::AxleX * 100.f, Y = FJeepModel::TrackY * 100.f, Hub = -(FJeepModel::HubTop + 0.10f) * 100.f;
+		const FTransform Car(FQuat::FindBetweenNormals(FVector::UpVector, LookNormal(A, B)) * FRotator(0.f, Heading(Du, Dv) + 90.f + Turn, 0.f).Quaternion(), ToUe(A, B, High(A, B) + Radius - 0.015f + FJeepModel::HubTop + 0.10f));
+		auto Fit = [&](const TCHAR* N, const FTransform& T) { Many[I == 1 ? 1 : 0].FindOrAdd(FString::Printf(TEXT("/Game/Flight/Jeep/Car/SM_Jeep_%s.SM_Jeep_%s"), N, N)).At.Add(T * Car); };
+		for (const TCHAR* N : { TEXT("Body"), TEXT("Glass"), TEXT("Lamps") }) Fit(N, FTransform::Identity);
+		for (int32 W = 0; W < 4; ++W) Fit(TEXT("Wheel"), FTransform(FRotator(0.f, (W % 2 ? 180.f : 0.f) + (W < 2 && I == 0 ? 18.f : 0.f), 0.f), FVector(W < 2 ? X : -X, W % 2 ? Y : -Y, Hub)));
+		for (int32 W = 0; W < 2; ++W) Fit(TEXT("Axle"), FTransform(FRotator(0.f, W ? 180.f : 0.f, 0.f), FVector(W ? -X : X, 0.f, Hub)));
+		Guest(TEXT("person_mech"), S - 1.7f, D - 0.9f, 118.f);
+		if (I != 1) Guest(TEXT("person_talk"), S + 1.8f, D - 1.4f, -140.f, 0.f, nullptr, I == 2);
+	}
+	// marshals at their posts; spectators at the jumps and in the south
+	for (const float S : { 111.3f, South + 29.2f }) Guest(TEXT("person_marshal"), S, S < 200.f ? 14.0f : 13.4f, 12.f);
+	for (const float C : { 2.f * FShape::Straight, 4.f * FShape::Straight + Curve }) Guest(TEXT("person_marshal"), C + 0.5f * Curve + 2.1f, -11.6f, -10.f);
+	Party(93.f, 13.5f, 3, false);
+	Party(103.f, 13.6f, 4, false, true);
+	Party(122.f, 13.6f, 2, true);
+	Party(South + 12.f, 12.9f, 3, false);
+	Party(South + 20.f, 13.4f, 3, true, true);
+	Party(South + 40.f, 12.9f, 4, false);
+	Party(South + 50.f, 13.0f, 2, false, true);
+	Beside(Awning, South + 27.f, 17.6f, 0.f);
+	Guest(TEXT("bench"), South + 27.f, 17.8f, 0.f);
+	for (int32 I = 0; I < 2; ++I)
+	{
+		for (auto& G : Many[I])
+		{
+			FJeepCourseSwarm S;
+			S.Mesh = Part<UStaticMesh>(G.Key);
+			if (!S.Mesh) { UE_LOG(LogTemp, Warning, TEXT("JeepCourse: %s is missing"), *G.Key); continue; }
+			const bool bJeep = G.Key.Contains(TEXT("SM_Jeep_"));
+			S.Reach = G.Key.Contains(TEXT("person_")) ? 300.f : bJeep || G.Key.Contains(TEXT("car")) || G.Key.Contains(TEXT("pickup")) ? 700.f : 250.f;
+			S.For = I ? 2 : 0;
+			S.At = MoveTemp(G.Value.At);
+			if (!bJeep) S.Colours = MoveTemp(G.Value.Colours);
+			RawSwarms.Add(MoveTemp(S));
+		}
 	}
 	for (int32 K = 0; K < Kinds; ++K)
 	{
@@ -772,7 +916,9 @@ void AJeepCourse::Dress(int32 For)
 		float Rut = FJeepCourseLook::Ruts().At(S, D, Packed);
 		for (int32 I = -4; I <= 4; ++I) Rut = FMath::Min(Rut, FJeepCourseLook::Ruts().At(S, D + 0.125f * I * Scale, Packed) + 0.004f * FMath::Abs(I));
 		const FQuat Q = FQuat::FindBetweenNormals(FVector::UpVector, Leaning(U, V)) * FRotator(R.FRandRange(-Tilt, Tilt), R.FRandRange(0.f, 360.f), R.FRandRange(-Tilt, Tilt)).Quaternion();
-		At[K].Add(FTransform(Q, ToUe(U, V, Skin(U, V) + Rut - Sink - (K == 2 || K == 3 ? 0.78f * Hollow(U, V, 0.32f * Scale) : K < 2 ? 0.68f * Hollow(U, V, 0.5f * Scale) : K == 4 ? 0.28f * Scale : 0.f)), FVector(Scale)));
+		At[K].Add(FTransform(Q, ToUe(U, V, Skin(U, V) + Rut - Sink - (K == 2 || K == 3 ? 0.78f * Hollow(U, V, 0.32f * Scale) : K < 2 ? 0.68f * Hollow(U, V, 0.5f * Scale) : K == 4 ? 0.28f * Scale : 0.f)
+			// on a slope the lower side of it would hang in the air
+			- (K == 4 ? 0.f : (K > 4 ? 0.16f : 0.055f) * Scale * FMath::Min(1.f, float(FVector2D(Leaning(U, V)).Size())))), FVector(Scale)));
 	};
 	enum { GravelA, GravelB, Stones, Clods, Boulder, Tuft, Tall, Kinds };
 	// the berm on both sides (FJeepCourseLook::Crust) is made of what lies on it: crumbs, clods and stones in three sizes, thick where it is loose, some of
@@ -800,6 +946,20 @@ void AJeepCourse::Dress(int32 For)
 		// in clumps that get closer together outwards
 		if (FJeepCourseLook::Noise(A / 1.4f, B / 1.4f, 54) + 0.5f * FJeepCourseLook::Noise(A / 5.f, B / 5.f, 55) < 0.72f - 0.27f * (FMath::Abs(D) - FMath::Lerp(6.7f, 8.4f, Bank)) || FMath::Abs(FJeepCourseLook::Trail(A, B)) < 1.5f) continue;
 		Lay(R.FRand() < 0.35f ? Tuft : Tall, A, B, 0.35f + 0.65f * R.FRand(), 0.01f, 6.f);
+	}
+	// further out the savanna closes in: tufts in clumps, more of them the further from the track, with lanes trodden along it where people walk
+	for (int32 I = 0; For != 1 && I < 22000; ++I)
+	{
+		const float S = R.FRandRange(0.f, FShape::Length), Side = R.FRand() < 0.5f ? -1.f : 1.f, Out = R.FRand(), D = Side * (9.2f + 10.f * Out);
+		float U, V, Du, Dv;
+		FShape::Centre(S, U, V, Du, Dv);
+		const float A = U + Dv * D, B = V - Du * D;
+		if (Paddock(A, B) || (Side > 0.f && FMath::Abs(D - 13.2f) < 1.5f) || Beside(A, B) < 9.f || FMath::Abs(FJeepCourseLook::Trail(A, B)) < 1.7f) continue;
+		const FShape::FSample G = FShape::At(A, B);
+		if (G.Heap > 0.05f || G.Rock > 0.f) continue;
+		const float Trodden = FMath::SmoothStep(0.45f, 0.9f, 1.f - FMath::Abs(FJeepCourseLook::Noise(S / 14.f, D / 2.6f, 58)) * 2.2f);
+		if (FJeepCourseLook::Noise(A / 1.7f, B / 1.7f, 56) + 0.6f * FJeepCourseLook::Noise(A / 6.f, B / 6.f, 55) < 0.62f - 0.75f * Out + 0.8f * Trodden) continue;
+		Lay(R.FRand() < 0.4f ? Tuft : Tall, A, B, 0.35f + 0.6f * R.FRand(), 0.02f, 6.f);
 	}
 	// what has fallen beside the trail
 	for (int32 I = 0; I < (For == 1 ? 1500 : 4000); ++I)
@@ -873,7 +1033,7 @@ void AJeepCourse::Dress(int32 For)
 			}
 		}
 	}
-	for (int32 I = 0; I < 2600; ++I)
+	for (int32 I = 0; I < (For == 1 ? 2600 : 11000); ++I)
 	{
 		const float U = R.FRandRange(-74.f, 92.f), V = R.FRandRange(-38.f, 38.f);
 		const FShape::FSample S = FShape::At(U, V);
@@ -888,6 +1048,22 @@ void AJeepCourse::Dress(int32 For)
 		const FShape::FSample S = FShape::At(U, V);
 		if (S.Heap < 0.02f || S.Track > 0.f || R.FRand() > FJeepCourseLook::Grass(U, V, S) || FMath::Abs(FJeepCourseLook::Trail(U, V)) < 1.4f) continue;
 		Lay(R.FRand() < 0.15f ? Tuft : Tall, U, V, 0.5f + 0.7f * R.FRand(), 0.01f, 5.f);
+	}
+	// at the foot of the hill lies what has rolled down: thick below the slides, thinning out into the meadow, up to half a metre thick
+	for (int32 I = 0; I < (For == 1 ? 3500 : 75000); ++I)
+	{
+		const float U = R.FRandRange(-82.f, 36.f), V = R.FRandRange(-40.f, 40.f);
+		const FShape::FSample S = FShape::At(U, V);
+		if (S.Heap < 0.04f || S.Track > 0.01f || S.Rock > 0.f || FMath::Abs(FJeepCourseLook::Trail(U, V)) < 1.3f) continue;
+		float Fresh;
+		FJeepCourseLook::Dumped(U, V, S, Fresh);
+		const float Foot = FMath::SmoothStep(0.03f, 0.25f, S.Heap) * (1.f - FMath::SmoothStep(0.8f, 2.4f, S.Heap));
+		if (R.FRand() > 0.10f + 0.9f * FMath::Max(Fresh, Foot * FMath::Clamp(0.55f + 0.9f * FJeepCourseLook::Noise(U / 3.4f, V / 3.4f, 57), 0.f, 1.f))) continue;
+		const float P = R.FRand(), Q = R.FRand();
+		if (P < 0.40f) Lay(Clods, U, V, 0.5f + 0.8f * Q * Q, 0.015f, 6.f);
+		else if (P < 0.58f) Lay(P < 0.49f ? GravelA : GravelB, U, V, 0.5f + 0.5f * Q, 0.006f, 3.f);
+		else if (P < 0.70f) Lay(Stones, U, V, 0.5f + 0.8f * Q * Q, 0.015f, 6.f);
+		else Lay(Boulder, U, V, 0.07f + 0.45f * Q * Q * Q, 0.01f, 25.f);
 	}
 	for (int32 I = 0; I < 16000; ++I)
 	{
@@ -906,7 +1082,7 @@ void AJeepCourse::Dress(int32 For)
 		KitPath(TEXT("SM_Course_Gravel_A")), KitPath(TEXT("SM_Course_Gravel_B")),
 		KitPath(TEXT("SM_Course_Stones")), KitPath(TEXT("SM_Course_Clods")),
 		BoulderMesh, TuftMesh, TallMesh };
-	const float Reach[Kinds] = { 45.f, 45.f, 70.f, 90.f, 160.f, 80.f, 160.f };
+	const float Reach[Kinds] = { 45.f, 45.f, 70.f, 90.f, 240.f, 80.f, 200.f };
 	int32 Total = 0;
 	for (int32 K = 0; K < Kinds; ++K)
 	{
