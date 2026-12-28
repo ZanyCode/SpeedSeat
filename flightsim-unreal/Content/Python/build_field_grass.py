@@ -44,7 +44,9 @@ float cover = lerp(kinds.x, saturate(kinds.x + kinds.y), dryland);          // t
 
 // under the closed roof of the forest no grass grows; the brownish forest floor would count as savanna
 float roof = Shade.SampleLevel(ShadeSampler, (Root.xy - X0) / Extent, 0).r;
-cover *= 1.0 - smoothstep(0.45, 0.80, roof);
+// (a group of palms lets grass through, thinner and lower; 0.78 is one palm crown, WriteTreeShade)
+cover *= 1.0 - smoothstep(0.80, 0.97, roof);
+float under = smoothstep(0.55, 0.85, roof);
 
 // weeds on the gravel along the concrete: both edges of the runway and the rim of the apron, in groups with bare stretches, not where the
 // taxiway joins them (metres in the frame of the runway, mown_strip.py)
@@ -100,7 +102,7 @@ float2 out2 = at - (0.36 + 0.28 * cr.yz);
 float cR = 0.24 + 0.20 * cr.x, cd = length(out2) / cR;
 float here = step(cr.y, 0.42 + 0.75 * n2 + 0.35 * tussock + 0.4 * smoothstep(0.04, 0.25, roof));      // whole stretches without any; closer round trunks and bushes
 float clump = wild * here * (1.0 - smoothstep(0.75, 1.25, cd + (rb - 0.5) * 0.35));
-float clumpH = lerp(20.0, 74.0, cr.z * cr.z * 0.6 + 0.4 * n1) * (1.0 + 0.35 * smoothstep(0.04, 0.25, roof));
+float clumpH = lerp(28.0, 88.0, cr.z * cr.z * 0.6 + 0.4 * n1) * (1.0 + 0.35 * smoothstep(0.04, 0.25, roof));
 canopy = lerp(canopy, lerp(3.5 + 5.0 * n1, clumpH * (1.0 - 0.35 * saturate(cd)), clump), wild);
 grow *= lerp(1.0, max(clump, step(rb, 0.10 + 0.32 * n4)), wild);
 // turned back out of the net: the way from the middle of the clump
@@ -109,6 +111,7 @@ float2 outw = float2(out2.x * 0.829 + out2.y * 0.559, -out2.x * 0.559 + out2.y *
 float sandy = smoothstep(0.16, 0.30, dot(land, float3(0.30, 0.59, 0.11))) * (1.0 - mown) * (1.0 - rim);
 grow *= 1.0 - sandy * step(0.42, rb * 0.5 + rc * 0.5 + 0.15 * tussock);
 canopy *= 1.0 + 1.1 * sandy;
+canopy *= 1.0 - 0.45 * under;
 float H = canopy * (0.35 + 0.62 * rb + 0.75 * pow(rc, 7.0) * (1.0 - mown));
 float W = 0.25 * lerp(lerp(0.85, 1.35, tussock), 1.45, clump) * Wide * (1.0 + 1.1 * sandy) * pow(max(1.0, d / 540.0), 1.22) * (0.65 + 0.7 * rc);
 float ang = Uv2.y + tileRnd * 6.2832;
@@ -166,7 +169,8 @@ Nrm = normalize(lerp(n, groundN, lerp(0.45, 0.85, saturate(d / 2500.0))));
 if (kind > 2.5)
 {   // the felt: dives under the ground where the meadow ends
     // only under closed meadow (kinds.x; "cover" also counts light forest on brownish ground): in thin grass it lay over the leaf litter and stones of the landscape like flat clay
-    float up = smoothstep(-0.05, 0.05, kinds.x - 0.66 - (n3 - 0.5) * 0.20) * saturate((1.0 - fade) * 12.0) * (1.0 - smoothstep(0.55, 0.9, dryland)) * (1.0 - mown) * (1.0 - step(0.01, rim)) * (1.0 - Mown * step(0.001, press));      // the lawn is painted on the ground already; none in the clearing around the parked model plane
+    // nor where the shade thins the blades: without them it was a smooth olive sheet under groups of palms
+    float up = smoothstep(-0.05, 0.05, kinds.x - 0.66 - (n3 - 0.5) * 0.20) * (1.0 - smoothstep(0.30, 0.50, roof)) * saturate((1.0 - fade) * 12.0) * (1.0 - smoothstep(0.55, 0.9, dryland)) * (1.0 - mown) * (1.0 - step(0.01, rim)) * (1.0 - Mown * step(0.001, press));      // the lawn is painted on the ground already; none in the clearing around the parked model plane
     OutA = float4(0.0, 1.0, n1, cover);
     OutB = float4(kind, fade, 0.0, 0.0);
     Nrm = groundN;

@@ -752,6 +752,8 @@ def palm(name, height, lean, seed, lod=0):
                 pos = (top.x + 0.33 * math.cos(a), top.y + 0.33 * math.sin(a), top.z - 0.35 - rnd.uniform(0, 0.38))
                 if lod == 0 or k % 2 == 0:
                     b.sphere(pos, rnd.uniform(0.11, 0.145) * (1 + 0.2 * lod), "M_Coconut", 4 - lod, 7 - 3 * lod)
+    if lod < 3:                                  # heart of the crown: without it the sky showed through between the stalks
+        b.tube([top + Vector((0, 0, -0.55)), top + Vector((0, 0, -0.05)), top + Vector((0, 0, 0.45))], [0.15, 0.21, 0.09], "M_PalmTrunk", 5, 0.5, None, [0.6, 0.45, 0.6])
     if lod == 0:                                 # fibre and old leaf bases under the crown
         for k in range(9):
             a = k * ga

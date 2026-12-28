@@ -78,9 +78,9 @@ namespace
 		const float Edge = FMath::Clamp(4.f * FMath::Min(W.X, 1.f) * W.Y, 0.f, 1.f);
 		switch (Kind)
 		{
-		case Fern:       return 0.45f * Edge * W.Y + 0.6f * FMath::SmoothStep(0.45f, 0.95f, W.Y);
+		case Fern:       return 0.65f * FMath::SmoothStep(0.6f, 0.95f, W.Y);      // not in the savanna: small green tufts all over the straw
 		case Heliconia:  return FMath::SmoothStep(0.7f, 0.95f, W.Y) * 0.5f;      // in the forest, not in the savanna (half forest in the map)
-		case Impatiens:  return FMath::Max(Edge, 0.3f * W.Y);
+		case Impatiens:  return FMath::SmoothStep(0.6f, 0.95f, W.Y) * 0.6f;
 		case BeachVine: case SeaOats: return FMath::Max(W.Z - W.Y, 0.f);
 		case Cattail: case SpiderLily: return FMath::SmoothStep(0.3f, 0.8f, W.W);
 		case Lantana:    return FMath::Max(FMath::SmoothStep(0.5f, 0.9f, W.X) * 0.6f, Edge);
