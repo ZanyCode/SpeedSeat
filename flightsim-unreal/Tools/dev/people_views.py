@@ -18,13 +18,34 @@ EVENING = ("dorf_sit", "dorf_talk", "dorf_carry", "dorf_shopper", "dorf_walk", "
 if not unreal.EditorLevelLibrary.get_editor_world().get_path_name().startswith("/Game/Maps/Island"):
     unreal.EditorLoadingAndSavingUtils.load_map("/Game/Maps/Island")
 world = unreal.EditorLevelLibrary.get_editor_world()
-people = []
+people, plants = [], []
 for a in unreal.get_editor_subsystem(unreal.EditorActorSubsystem).get_all_level_actors():
     for c in a.get_components_by_class(unreal.InstancedStaticMeshComponent):
         if c.static_mesh and c.static_mesh.get_name().startswith("person_"):
             for i in range(c.get_instance_count()):
                 t = c.get_instance_transform(i, True)
                 people.append((c.static_mesh.get_name()[7:], t.translation.x / 100, t.translation.y / 100, t.translation.z / 100, t.rotation.rotator().yaw))
+        elif c.static_mesh and c.get_collision_enabled() == unreal.CollisionEnabled.NO_COLLISION:      # leaves without a body hide people as well
+            b = c.static_mesh.get_bounding_box()
+            size = max(b.max.x - b.min.x, b.max.y - b.min.y) / 200
+            if b.max.z < 90 or size > 6:
+                continue
+            for i in range(c.get_instance_count()):
+                t = c.get_instance_transform(i, True)
+                q = (t.translation.x / 100, t.translation.y / 100, .75 * size * t.scale3d.x)
+                if math.hypot(q[0] - CENTRE[0], q[1] - CENTRE[1]) < 420:
+                    plants.append(q)
+
+
+def hidden(c, x, y):
+    """another person or a plant stands in the line of sight"""
+    L = math.hypot(x - c[0], y - c[1])
+    u, v = (x - c[0]) / L, (y - c[1]) / L
+    for px, py, r in [(p[1], p[2], .55) for p in people if math.hypot(p[1] - x, p[2] - y) > .05] + plants:
+        a = (px - c[0]) * u + (py - c[1]) * v
+        if -.4 < a < L - .1 and abs((px - c[0]) * v - (py - c[1]) * u) < r:
+            return True
+    return False
 
 
 def free(a, b):
@@ -43,9 +64,11 @@ views = {}
 for n, x, y, z, yaw in sorted(people, key=lambda p: math.hypot(p[1] - CENTRE[0], p[2] - CENTRE[1])):
     if "dorf_" + n in views or math.hypot(x - CENTRE[0], y - CENTRE[1]) > 400:
         continue
-    for off in (22, -22, 40, -40):
+    for off in (22, -22, 40, -40, 0, 58, -58):
         c, line = view("dorf_" + n, x, y, z, yaw + off, 3.6)
         u, v = math.cos(math.radians(yaw + off)), math.sin(math.radians(yaw + off))
+        if hidden(c, x, y):
+            continue
         if all(free(c, (x + .5 * u - s * v, y + .5 * v + s * u, z + h)) for s, h in ((0, 1.2), (0, .4), (.3, 1.0), (-.3, 1.0))) and free(c, (c[0] + .8 * u, c[1] + .8 * v, c[2])):
             views["dorf_" + n] = line
             break

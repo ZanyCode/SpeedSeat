@@ -93,26 +93,30 @@ def moved(p, M):
     return [M @ Vector(v) for v in p[0]], p[1], p[2]
 
 
-def head_frame(P):
-    """rest points of the head, the matrix of its pose, and the ellipse of the skull 7 cm below the crown"""
+def head_frame(P, level=.072):
+    """rest points of the head, the matrix of its pose, and the ellipse of the skull `level` below the crown"""
     M = Matrix(P.M[P.rig.names.index("head")].tolist())
     B = P.V[:13380]
     top = B[:, 2].max()
-    ring = B[(np.abs(B[:, 2] - (top - .072)) < .016) & (np.abs(B[:, 1]) < .2)]
+    ring = B[(np.abs(B[:, 2] - (top - level)) < .016) & (np.abs(B[:, 1]) < .2)]
     return M, top, ring[:, 0].min(), ring[:, 0].max(), np.abs(ring[:, 1]).max()
 
 
-def straw_hat(P, brim=.085, tip=7.0, band=(.04, .025, .02), tex="straw", shift=0.0, crown=.10, paint=None):
-    M, top, x0, x1, hy = head_frame(P)
-    cx, rx, ry = (x0 + x1) / 2, (x1 - x0) / 2 + .007, hy + .008
-    base = Matrix.Translation((cx, 0, top - .062 + shift)) @ Matrix.Rotation(math.radians(tip), 4, "Y")
+def straw_hat(P, brim=.070, tip=-3.0, band=(.04, .025, .02), tex="straw", shift=0.0, crown=.088, paint=None, dent=.007, droop=0.0, asleep=False):
+    """sits on forehead and ears: the brim begins 7 cm below the crown of the head"""
+    M, top, x0, x1, hy = head_frame(P, .088)
+    cx, rx, ry = (x0 + x1) / 2, (x1 - x0) / 2 + .003, hy + .003
+    base = Matrix.Translation((cx, 0, top - .071 + shift)) @ Matrix.Rotation(math.radians(tip), 4, "Y")
+    if asleep:                                                 # lies on the face
+        base = Matrix.Translation((x1 - .004, 0, top - .118)) @ Matrix.Rotation(math.radians(97), 4, "Y")
 
     def warp(p, i, w):
         r = math.hypot(p.x / rx, p.y / ry)
         k = max(0.0, r - 1.05)
         p.z += k * (.012 * math.sin(2 * w + 1) + .010 * math.sin(3 * w + .4) + .02 * abs(math.sin(w)) ** 2)      # an old hat is not flat
+        p.z -= droop * k * k
         if i >= 6:                                             # dent along the top of the crown
-            p.z -= .016 * math.exp(-(p.y / .022) ** 2)
+            p.z -= dent * math.exp(-(p.y / .022) ** 2)
         return p
     b = brim
     c = crown
@@ -156,6 +160,11 @@ def cap(P, col=(.03, .05, .10)):
     return [(*moved(join(crown, (V, T, F)), K), "plain", {"paint": col})]
 
 
+def fruit(s, n=12):
+    """round, a little flat at the stalk"""
+    return lathe([(max(.001, s * math.sin(a)), max(.001, s * math.sin(a)), -s * math.cos(a) * (1 if a < 2 else .95)) for a in np.linspace(0, math.pi, 8)], n, 1, 1)
+
+
 def basket(P, at, r=.17, h=.17, fill=((.55, .24, .02), (.42, .05, .02), (.25, .33, .04)), handle=True, M=None):
     K = M or Matrix.Translation(at)
     f = lambda z: .74 + .26 * (z / h) ** .7      # noqa: E731
@@ -170,9 +179,8 @@ def basket(P, at, r=.17, h=.17, fill=((.55, .24, .02), (.42, .05, .02), (.25, .3
         fr = []
         for _ in range(4):
             a, d, s = g.uniform(0, TAU), g.uniform(0, r * .55), g.uniform(.032, .042)
-            b = lathe([(.001, .001, -s), (s * .75, s * .75, -s * .66), (s, s, 0), (s * .75, s * .75, s * .66), (.001, .001, s * .93)], 9, 1, 1)
-            fr.append(moved(b, K @ Matrix.Translation((d * math.cos(a), d * math.sin(a) * .85, h * .82 + g.uniform(0, .02)))))
-        res.append((*join(*fr), "plain", {"paint": c}))
+            fr.append(moved(fruit(s), K @ Matrix.Translation((d * math.cos(a), d * math.sin(a) * .85, h * .82 + g.uniform(0, .02)))))
+        res.append((*join(*fr), "plain", {"paint": c, "tris": 170 * len(fr)}))
     return res
 
 
@@ -205,21 +213,32 @@ def crate(P, at, size=(.34, .48, .22), yaw=0.0):
         fr = []
         for _ in range(8):
             s = g.uniform(.036, .046)
-            p = lathe([(.001, .001, -s), (s * .75, s * .75, -s * .66), (s, s, 0), (s * .75, s * .75, s * .66), (.001, .001, s * .92)], 9, 1, 1)
-            fr.append(moved(p, K @ Matrix.Translation((g.uniform(-1, 1) * (x / 2 - .06), g.uniform(-1, 1) * (y / 2 - .06), z - .035 + g.uniform(0, .02)))))
-        res.append((*join(*fr), "plain", {"paint": c}))
+            fr.append(moved(fruit(s), K @ Matrix.Translation((g.uniform(-1, 1) * (x / 2 - .06), g.uniform(-1, 1) * (y / 2 - .06), z - .035 + g.uniform(0, .02)))))
+        res.append((*join(*fr), "plain", {"paint": c, "tris": 170 * len(fr)}))
     return res
 
 
 def broom(P, a, b):
-    """a: upper end, b: foot of the bristles"""
+    """a: upper end, b: foot of the bristles; a flat bundle of single stalks, sewn twice"""
+    import random
     a, b = Vector(a), Vector(b)
     d = (b - a).normalized()
-    e = b - d * .32
-    st = tube([a, a.lerp(e, .5), e], .0125, 8, .3, 3)
+    e = b - d * .34
+    st = tube([a, a.lerp(e, .5), e + d * .06], .0125, 10, .3, 3)
     side = d.cross(Vector((0, 0, 1))).normalized()
-    V, T, F = tube([e - d * .02, e + d * .05, e + d * .16, b], [.016, .032, .055, .075], 14, 3, 6, .4)
-    return [(*st, "wood", {}), (V, T, F, "straw", {})]
+    flat = d.cross(side)
+    g = random.Random(3)
+    stalks = []
+    for k in range(76):
+        u, v = g.uniform(-1, 1), g.uniform(-1, 1)
+        w = side * u * .013 + flat * v * .009
+        o = side * (u * .085 + g.uniform(-.008, .008)) + flat * (v * .022 + g.uniform(-.006, .006))
+        q = [e + w, e + d * .09 + w * 1.7 + o * .12, e + d * .22 + o * .62, b + o - d * g.uniform(0, .025)]
+        q[3].z = max(q[3].z, .004)
+        stalks.append(tube(q, [.0045, .0045, .0035, .002], 4, .3, 6))
+    core = tube([e - d * .01, e + d * .03, e + d * .12, e + d * .2], [.015, .021, .030, .034], 12, 2, 5, .5)
+    sew = [tube([e + d * t + side * math.cos(w) * x + flat * math.sin(w) * y for w in np.linspace(0, TAU, 17)], .0028, 4, .1, 2) for t, x, y in ((.045, .026, .016), (.105, .036, .020))]
+    return [(*st, "wood", {}), (*join(core, *stalks), "straw", {"tris": 2600}), (*join(*sew), "plain", {"paint": (.25, .03, .02), "tris": 260})]
 
 
 def headset(P, col=(.02, .02, .022), mic=True):

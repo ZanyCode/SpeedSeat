@@ -634,8 +634,10 @@ def moves(P, pairs, poses):
                 for _, j, d in kd.find_n(c, 3):
                     W[i] += w[j] / (d + 1e-4)
             W /= W.sum(1, keepdims=True)
-        else:                                                  # hats
-            W[:, P.rig.names.index("head")] = 1
+        else:                                                  # hats turn with the head, what is carried stays in the hand
+            c = Vector(np.median(co, 0))
+            at = {b: (P.rig.at(b) - c).length for b in ("head", "lowerarm01.L", "lowerarm01.R", "wrist.L", "wrist.R")}
+            W[:, P.rig.names.index(min(at, key=at.get))] = 1
         T = np.einsum("vb,bij->vij", W, P.M)
         keep.append((low, W, np.einsum("vij,vj->vi", np.linalg.inv(T), np.c_[co, np.ones(n)])))
     for f in poses:
@@ -720,7 +722,7 @@ def make(P, seed):
         px[k] = q.reshape(SIZE, SIZE, 4)
     cut = np.any([m["alpha"] for low, _, _ in pairs for m in low.data.materials])
     px["c"][..., 3] = px["a"][..., 0]
-    px["n"][..., 2] = np.clip(px["o"][..., 0], 0, 1)
+    px["n"][..., 2] = .3 + .7 * np.clip(px["o"][..., 0], 0, 1)          # a face under a brim is dark, not black
     px["n"][..., 3] = 1                                        # gloss, only changed by a detail
     if P.spec.get("detail"):
         P.spec["detail"](sys.modules[__name__], P, pairs, px)
@@ -739,7 +741,7 @@ def make(P, seed):
 
     # ---- the models
     body, hair = bpy.data.materials.get("Body") or bpy.data.materials.new("Body"), bpy.data.materials.get("Cut") or bpy.data.materials.new("Cut")
-    rough = {"body": .70 if P.spec.get("detail") else .58, "cloth": .86, "shoe": .5, "eye": .12, "hair": .62, "prop": .8, "scan": .86}
+    rough = {"body": .70 if P.spec.get("detail") else .58, "cloth": .86, "shoe": .5, "eye": .12, "hair": .80, "prop": .8, "scan": .86}
     for low, _, kind in pairs:
         me = low.data
         c = np.empty(len(me.loops) * 4, np.float32)
@@ -765,8 +767,9 @@ def make(P, seed):
         low["small"] = kind == "hair" and ("brow" in low.name or "lash" in low.name)
     info = {}
     box_ = export(P, pairs, body, info)
-    for k, _ in enumerate(moves(P, pairs, P.spec.get("cycle", ()))):
-        export(P, pairs, body, info, f"_w{k}")
+    also = P.spec.get("also", {})
+    for tail, _ in zip(also, moves(P, pairs, also.values())):
+        export(P, pairs, body, info, tail)
     json.dump({"tris": info, "box": box_, "top": P.spec["cols"][0], "low": P.spec["cols"][1]}, open(os.path.join(OUT, name + ".json"), "w"), indent=1)
     print("PERSON", name, info, box_, flush=True)
 
@@ -783,12 +786,20 @@ def main():
             for x in list(b):
                 b.remove(x)
         sys.modules.setdefault("build_people", sys.modules[__name__])
+        tail = next((a[7:] for a in args if a.startswith("--also=")), "")
         spec = dict(PF.PEOPLE[n], Pose=PF.Pose)
+        if tail and "--look" in args:                          # preview of one of the other poses
+            spec["pose"] = spec["also"][tail]
         import people_rb as RB
         p = (RB.Person if isinstance(spec["body"], str) else Person)(n, spec, "--look" in args)
         if "--look" in args:
             h = max(max(v.co.z for v in o.data.vertices) for o, _, _ in p.obs)
-            look(p.obs, os.path.join(prev, n), [((3.3, 1.0, 1.4), (0, 0, h * .5), 36), ((-2.4, -2.4, 1.5), (0, 0, h * .5), 36), ((1.0, .35, h - .1), (0.02, 0, h - .15), 32)])
+            near = next((a[7:] for a in args if a.startswith("--near=")), "")
+            if near:                                           # camera and target: x,y,z,x,y,z
+                q = [float(v) for v in near.split(",")]
+                look(p.obs, os.path.join(prev, n + tail + "_near"), [(q[:3], q[3:], 40)])
+                continue
+            look(p.obs, os.path.join(prev, n + tail), [((3.3, 1.0, 1.4), (0, 0, h * .5), 36), ((-2.4, -2.4, 1.5), (0, 0, h * .5), 36), ((1.0, .35, h - .1), (0.02, 0, h - .15), 32)])
         else:
             make(p, list(PF.PEOPLE).index(n))
 

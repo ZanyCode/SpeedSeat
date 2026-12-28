@@ -238,6 +238,8 @@ class Person:
                 if len(c) > 30:
                     own = np.median(c, 0).astype(float)
                     print("STEP arms", name, np.round(own * 255), flush=True)
+            if m == "body" and A is H and "chest" in spec.get("bare", ()):      # body and head meet on naked skin: same colour at the seam
+                own = own * self.seam(av)
             if m in ("body", "head"):
                 bare = spec.get("bare", ("hand", "neck")) if m == "body" else ("neck", "chest")
                 ok = tuple(q for b in bare for q in LIMBS[b])
@@ -245,6 +247,12 @@ class Person:
                     c = np.array([at(t)] + [px[int(np.clip(y % 1 * size, 0, size - 1)), int(np.clip(x % 1 * size, 0, size - 1)), :3] for x, y in (T[t] * .7 + T[t].mean(0) * .3)])
                     if b.startswith(ok) and not av.eyes[f].all() and self.like(c, own).mean() > .5:
                         region[i] = 3
+                clean = set()
+                if m == "body" and spec.get("clean"):          # a tattoo does not follow the new colour of the skin
+                    for i, ((f, t), b) in enumerate(zip(F, bone)):
+                        if b.startswith(spec["clean"]) and abs(R[f].mean(0)[1]) > abs(J["upperarm01.L"].y) + .015:
+                            region[i] = 3
+                            clean.add(i)
                 if m == "body" and spec.get("armless"):        # the arms are other meshes
                     q = [i for i, (r, b) in enumerate(zip(region, bone)) if r != 3 or not b.startswith(("upperarm", "lowerarm", "wrist", "finger"))]
                     F, bone, region = [F[i] for i in q], [bone[i] for i in q], [region[i] for i in q]
@@ -252,10 +260,26 @@ class Person:
                     self.garments(F, T, bone, region, spec, at, [R[f][:, 2].min() - J['upperleg01.L'].z for f, _ in F])
             if m in ("body", "head"):
                 S = [T[t][[0, j, j + 1]] for (f, t), r in zip(F, region) if r == 3 for j in range(1, len(t) - 1)]
-                w = self.like(px[..., :3], own) * big(raster(S, 512, 3), size)
+                w = self.like(px[..., :3], own) * big(raster(S, 512, 10), size)              # wide, else a light rim stays along the edges of arms and legs
+                if clean:
+                    c = big(raster([T[t][[0, j, j + 1]] for i in clean for t in (F[i][1],) for j in range(1, len(t) - 1)], 512, 1), size)
+                    bad = c & (np.abs(px[..., :3].sum(-1) / own.sum() - .95) > .10)
+                    for _ in range(5):
+                        q = bad.copy()
+                        q[1:] |= bad[:-1]; q[:-1] |= bad[1:]; q[:, 1:] |= bad[:, :-1]; q[:, :-1] |= bad[:, 1:]      # noqa: E702
+                        bad = q & c
+                    px[bad, :3] = np.median(px[c & ~bad][:, :3], 0) if (c & ~bad).any() else own
+                    w = np.where(c, 1.0, w)
+                if m == "head" and tone is not None:           # under the chin the photo is redder than skin elsewhere
+                    q = [i for i, (f, t) in enumerate(F) if av.V[f].mean(0)[2] < av.J["head"].z + .035 and not av.eyes[f].any()]
+                    c = big(raster([T[t][[0, j, j + 1]] for i in q for t in (F[i][1],) for j in range(1, len(t) - 1)], 512, 1), size)
+                    r = px[..., 0] / np.maximum(px[..., 2], .02)
+                    w = np.maximum(w, c * np.clip((px[..., 0] - .42) / .12, 0, 1) * np.clip((r - 1.15) / .15, 0, 1) * np.clip((3.2 - r) / .5, 0, 1))
                 if m == "body" or tone is not None:
                     goal = np.array(ref if tone is None else tone)
                     x = px[..., :3] * (goal / own)
+                    if m == "body" and A is H and "chest" in spec.get("bare", ()):      # shadows of the photo end at the seam to the neck: flatter
+                        x = goal * np.clip(px[..., :3] / own, .02, 2) ** .3
                     lift = (px[..., :3].max(-1, keepdims=True) - own.max()) * .10       # highlights stay a little lighter on dark skin
                     px[..., :3] = px[..., :3] * (1 - w[..., None]) + np.clip(x + lift, 0, 1) * w[..., None]
                 for r in (1, 2):                               # clothes: grey, mean 0.5, the colour comes from the instance
@@ -282,7 +306,7 @@ class Person:
                 F, T, R, W, region = self.skirt(F, T, R, W, region)
             P = self.rig.skin(R, W, self.M)
             cut = m == "opacity"
-            ob = BP.mesh_object(f"{name}_{m}{'' if av is H else 'B'}", P, T, F, BP.material(f"rb_{name}_{m}{av is H}", tex, cut, .6 if cut or m == "head" else .85, preview), region=region, cols=self.cols)
+            ob = BP.mesh_object(f"{name}_{m}{'' if av is H else 'B'}", P, T, F, BP.material(f"rb_{name}_{m}{av is H}", tex, cut, .6 if cut or m in ("head", "body") else .85, preview), region=region, cols=self.cols)
             ob["part"] = part
             ob["head"] = m in ("head", "opacity", "helmet")
             kind = "hair" if cut else "scan"
@@ -307,7 +331,7 @@ class Person:
                 c = opt.get("paint")
                 ob = BP.mesh_object(f"{name}_prop{i}", V, T, F, BP.material(f"prop_{tx}_{opt.get('rough', .8)}", t, False, opt.get("rough", .8), preview), tuple(2 * v for v in c) if c else (1, 1, 1), cols=self.cols)
                 ob["part"] = part
-                self.obs.append((ob, "prop", 900))
+                self.obs.append((ob, "prop", opt.get("tris", 900)))
 
     def face_colour(self, av):
         """what the cheeks look like (0..1 as in the picture)"""
@@ -326,6 +350,35 @@ class Person:
         av.skin = np.median(np.array(c), 0).astype(float)
         print("STEP skin", self.name, np.round(av.skin * 255), len(c), flush=True)
         return av.skin
+
+    def seam(self, av):
+        """how much lighter the picture of the body is than that of the head where the two meet"""
+        from mathutils.kdtree import KDTree
+        got = {}
+        for i, (m, tex) in enumerate(av.mats):
+            if m in ("body", "head"):
+                px, d = pixels(tex["diffuse"]), {}
+                n = px.shape[0]
+                for f, t, j in av.F:
+                    if j == i:
+                        c = av.T[t].mean(0)
+                        for a, u in zip(f, t):
+                            x, y = (av.T[u] * .8 + c * .2) % 1 * n
+                            d[a] = px[min(int(y), n - 1), min(int(x), n - 1), :3]
+                got[m] = d
+        h = list(got["head"])
+        kd = KDTree(len(h))
+        for i, a in enumerate(h):
+            kd.insert(av.V[a], i)
+        kd.balance()
+        q = []
+        for a, c in got["body"].items():
+            _, i, r = kd.find(av.V[a])
+            if r < .006 and self.like(np.stack([c, got["head"][h[i]]]), av.skin).min() > .5:
+                q.append(c / np.maximum(got["head"][h[i]], .02))
+        k = np.median(q, 0) if len(q) > 5 else np.ones(3)
+        print("STEP seam", self.name, len(q), np.round(k, 2), flush=True)
+        return k
 
     @staticmethod
     def like(c, ref):
@@ -362,7 +415,7 @@ class Person:
             if main:
                 m = np.median(col[max(main, key=size.get)], 0)
                 for i, v in most.items():
-                    if v in ("low", "hand") and low[i] > -.24 and np.abs(np.median(col[i], 0) - m).max() < .09:
+                    if v in ("low", "hand") and low[i] > -spec.get("hem", .24) and np.abs(np.median(col[i], 0) - m).max() < (.16 if "hem" in spec else .09):
                         votes[i] = ["top"]
         for k, i in enumerate(isl):
             if region[k] != 3:
