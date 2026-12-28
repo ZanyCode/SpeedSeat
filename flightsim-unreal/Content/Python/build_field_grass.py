@@ -109,7 +109,7 @@ grow *= lerp(1.0, max(clump, step(rb, 0.10 + 0.32 * n4)), wild);
 // turned back out of the net: the way from the middle of the clump
 float2 outw = float2(out2.x * 0.829 + out2.y * 0.559, -out2.x * 0.559 + out2.y * 0.829) / cR;
 // in the distance whole tufts drop out one by one, each at its own distance and getting lower: the savanna has no line where its grass stops
-float own = edge * (0.48 + 0.52 * frac(cr.y * 7.3 + cr.x * 3.1));
+float own = edge * (0.26 + 0.74 * pow(frac(cr.y * 7.3 + cr.x * 3.1), 1.2));
 float gone = smoothstep(0.62, 1.0, d / own + (rb - 0.5) * 0.16);
 grow *= lerp(thin, 1.0 - gone, wild);
 canopy *= 1.0 - 0.35 * gone * wild;
@@ -121,11 +121,11 @@ float sandy = smoothstep(0.16, 0.30, dot(land, float3(0.30, 0.59, 0.11))) * (1.0
 grow *= 1.0 - sandy * step(0.42, rb * 0.5 + rc * 0.5 + 0.15 * tussock);
 canopy *= 1.0 + 1.1 * sandy;
 canopy *= 1.0 - 0.45 * under;
-canopy *= 1.0 - 0.55 * smoothstep(0.25, 0.95, fade) * wild;      // lower and lower into the distance: at full height the last tufts drew a line across the savanna
+canopy *= 1.0 - 0.80 * smoothstep(0.05, 0.85, fade) * wild;      // lower and lower into the distance: at full height the last tufts drew a line across the savanna
 canopy *= 1.0 - 0.35 * Calm * mown * (1.0 - rim);
 grow *= 1.0 - Calm * max(mown, rim);      // too few and too broad for a lawn: the painted ground alone is calmer
 float H = canopy * (0.35 + 0.62 * rb + 0.75 * pow(rc, 7.0) * (1.0 - mown));
-float W = 0.25 * lerp(lerp(0.85, 1.35, tussock), 1.45, clump) * Wide * (1.0 + 1.1 * sandy) * pow(max(1.0, d / 540.0), 1.22) * (0.65 + 0.7 * rc) * (1.0 + 0.6 * mown * saturate(d / 1200.0));
+float W = (1.0 - 0.38 * Calm * wild) * 0.25 * lerp(lerp(0.85, 1.35, tussock), 1.45, clump) * Wide * (1.0 + 1.1 * sandy) * pow(max(1.0, d / 540.0), 1.22) * (0.65 + 0.7 * rc) * (1.0 + 0.6 * mown * saturate(d / 1200.0));
 float ang = Uv2.y + tileRnd * 6.2832;
 float2 dir = float2(cos(ang), sin(ang));
 // whole patches lie over to one side
@@ -192,8 +192,8 @@ if (kind > 2.5)
 float deep = saturate(p.z / max(min(canopy, H) * 0.85, 1.0));      // a short blade is not dark up to its tip
 float ao = lerp(lerp(0.16, 1.0, deep), 0.8, 0.45 * saturate(d / 4000.0));
 ao = lerp(ao, 1.0, fade);
-ao = lerp(ao, 0.85, max(0.70 * Calm, 0.45 * mown * (1.0 - rim)));      // few broad blades (Niedrig) and mown ones shade no foot: they were dark spikes
-float dry = step(clump > 0.5 ? cr.x * 0.6 + rc * 0.4 : rc, lerp(0.20 + 0.34 * saturate(n2 * 1.6 - 0.45) + 0.22 * tussock + 0.70 * mown * smoothstep(0.44, 0.60, n2 * 0.55 + n4 * 0.45), 0.90, dryland));
+ao = lerp(ao, 0.85, max(lerp(0.70, 0.30, wild) * Calm, 0.45 * mown * (1.0 - rim)));      // few broad blades (Niedrig) and mown ones shade no foot: they were dark spikes
+float dry = step(clump > 0.5 ? cr.x * 0.6 + rc * 0.4 : rc, lerp(0.20 + 0.34 * saturate(n2 * 1.6 - 0.45) + 0.22 * tussock + 0.70 * mown * smoothstep(0.44, 0.60, n2 * 0.55 + n4 * 0.45), lerp(0.90, step(frac(cr.x * 5.7 + cr.z * 2.3), 0.76), clump), dryland));
 OutA = float4(t, ao, saturate(ra * 0.5 + n1 * 0.45 + n4 * 0.35 - 0.1), dry);
 OutB = float4(kind, fade, s, lerp(rb, cr.x * 0.75 + rb * 0.25, clump));
 // a clump is dense at its foot: the roots move towards its middle
@@ -213,8 +213,12 @@ green = lerp(green, Ground * float3(1.80, 1.90, 1.45), 0.62);
 green = lerp(green, Ground * lerp(float3(1.25, 1.18, 1.05), float3(1.65, 1.55, 1.30), hue), 0.55 * mown);
 green *= lerp(0.8, 1.2, t);
 float3 straw = lerp(float3(0.26, 0.21, 0.095), float3(0.38, 0.32, 0.17), r);
-straw = lerp(straw, Ground * lerp(1.0, 1.5, r), 0.5 * dryland) * lerp(1.0, lerp(0.62, 1.25, r), dryland);
-float3 c = lerp(green, straw, dry * saturate(0.35 + t));
+straw = lerp(straw, Ground * lerp(1.0, 1.5, r), 0.5 * dryland) * lerp(1.0, lerp(0.55, 1.25, r) * lerp(0.42, 1.08, smoothstep(0.0, 0.6, t)), dryland);
+// at the jeep course: straw as yellow as that of the tufts there, dark at the foot
+float2 way = Xy.xy - float2(60000.0, -164000.0);
+float course = (1.0 - smoothstep(17000.0, 25000.0, length(way * float2(1.4, 1.0)))) * dryland * (1.0 - mown);
+straw = lerp(straw, lerp(float3(0.255, 0.190, 0.062), float3(0.42, 0.325, 0.125), r) * lerp(0.30, 1.06, smoothstep(0.0, 0.55, t)), 0.85 * course);
+float3 c = lerp(green, straw, max(dry, 0.9 * course) * saturate(0.35 + t + course));
 c = lerp(c, straw * 0.9, (1.0 - dry) * smoothstep(0.86, 1.0, t) * step(0.55, r) * (1.0 - 0.8 * mown));   // brown tips
 if (kind > 0.5 && kind < 1.5) c = lerp(float3(0.10, 0.085, 0.04), float3(0.24, 0.19, 0.09), r);
 if (kind > 1.5) c = lerp(float3(0.13, 0.17, 0.05), float3(0.24, 0.185, 0.095), smoothstep(0.55, 0.72, t));
@@ -238,8 +242,9 @@ c *= ao * 1.4;
 // on dry land in the straw of the far ground (GROUND_HLSL in build_level.py has the same colour)
 float3 away = lerp(Sand * lerp(FAR_MEADOW, float3(1.10, 1.10, 1.10), mown), float3(0.240, 0.195, 0.105) * lerp(0.82, 1.18, r), dryland * (1.0 - mown));
 // single blades in the colour of the ground under them: on the mown strip and on Niedrig they lay on it like confetti
-float own = max(mown * lerp(0.45, 0.88, Calm), Calm * lerp(0.75, 0.35, saturate(t * 1.6)));
+float own = max(mown * lerp(0.45, 0.88, Calm), Calm * lerp(lerp(0.75, 0.25, dryland), lerp(0.35, 0.10, dryland), saturate(t * 1.6)));
 c = lerp(c, away * lerp(0.82, 1.14, r * 0.5 + t * 0.5), own * (1.0 - step(0.5, kind) * 0.3));
+away = lerp(away, float3(0.285, 0.220, 0.092) * lerp(0.75, 1.2, r), 0.6 * course);
 return lerp(c, away, pow(fade, 0.65));
 """
 
