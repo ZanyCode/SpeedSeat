@@ -187,7 +187,7 @@ def catalina():
     for s in (1, -1):    # waist blisters
         m.add(ellipsoid((-3.6, s * 0.82, 2.25), (1.05, 0.5, 0.72), 16, 10), "M_TowerGlass", smooth=True)
     # pylon + wing
-    m.add(vfoil([(3.0, 2.7, 6.2, 0.13), (2.5, 3.6, 5.0, 0.14), (2.3, 4.35, 4.4, 0.16)]), "M_CatalinaBlue", smooth=True)
+    m.add(vfoil([(3.6, 2.45, 7.4, 0.24), (3.1, 2.95, 6.2, 0.21), (2.7, 3.5, 5.2, 0.21), (2.6, 3.95, 4.9, 0.27), (2.75, 4.30, 5.0, 0.44), (2.8, 4.62, 4.9, 0.60)]), "M_CatalinaBlue", smooth=True)          # faired into hull and wing
     wsec = [(2.6, 0.0, 4.5, 4.4, 0.18, 0), (2.6, 9.0, 4.5, 4.4, 0.17, 0), (2.25, 14.0, 4.5, 2.7, 0.13, -1), (1.95, 15.6, 4.5, 2.0, 0.11, -1.5),
             (1.6, 15.85, 4.5, 1.2, 0.07, -1.5)]
     w = wing(wsec, 20, 0.03)
@@ -196,7 +196,7 @@ def catalina():
     m.add(mirror_y(w), "M_CatalinaBlue", smooth=True, slot_fn=under)
     for s in (1, -1):
         for x0 in (0.2, 1.4):     # wing struts
-            m.add(tube([(x0, s * 0.95, 2.6), (x0 + 0.3, s * 5.4, 4.35)], 0.09, 6), "M_CatalinaBlue")
+            m.add(tube([(x0, s * 0.95, 2.5), (x0 + 0.3, s * 5.4, 4.42)], 0.13, 8), "M_CatalinaBlue")
         zc = 4.72
         m.add(lathe([(5.25, 0), (5.15, 0.42), (4.95, 0.72), (4.4, 0.8), (3.0, 0.78), (1.0, 0.62), (-1.2, 0.36), (-1.9, 0.0)], 20, (0, s * 3.75, zc), "X"),
               "M_CatalinaBlue", smooth=True, slot_fn=lambda c, n: "M_TowerGlass" if c.x > 5.05 else ("M_HullWhite" if n.z < -0.5 else "M_CatalinaBlue"))

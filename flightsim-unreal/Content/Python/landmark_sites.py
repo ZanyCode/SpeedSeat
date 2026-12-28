@@ -215,20 +215,37 @@ def catalina(inst, meshes, H, x0, y0, yaw, base):
     put("egg_wreck_debris", -12.5, 5.5, 30, 1.0, 0.0)
     put("egg_wreck_debris", 6.0, -9.0, 200, 0.8, -0.05)
     n = 0
-    for gu, gv, cnt in ((9.5, 9.0, 6), (-4.0, 11.0, 5), (-15.0, -4.0, 5), (2.0, -13.0, 6), (17.0, -3.0, 5), (-9.0, -12.0, 4), (22.0, 10.0, 4), (-20.0, 9.0, 4)):
-        for i in range(cnt):
-            u, v = gu + rnd.gauss(0, 2.6), gv + rnd.gauss(0, 2.0)
+    heads, used = ("egg_reef_head", "egg_reef_head_b", "egg_reef_head_c"), []
+    for gu, gv, cnt, spread in ((9.5, 9.0, 6, 3.4), (-4.0, 11.5, 4, 2.4), (-16.0, -4.0, 5, 3.6), (2.0, -13.0, 6, 4.2), (18.0, -3.0, 3, 2.0), (-9.0, -13.0, 4, 3.4), (24.0, 11.0, 5, 5.0), (-21.0, 9.0, 4, 4.4), (10.0, -22.0, 5, 5.0), (-6.0, 24.0, 5, 5.5)):
+        for i in range(cnt):                                               # no two of a kind side by side, big ones apart
+            u, v = gu + rnd.gauss(0, spread), gv + rnd.gauss(0, spread * 0.8)
             g = H(*at(u, v))
-            if abs(v) < 3.4 and abs(u) < 12:
+            k = min(rnd.choice((0.35, 0.5, 0.7, 0.9, 1.3)), max(0.3, (-g - 0.7) / 1.6))
+            if (abs(v) < 3.4 and abs(u) < 12) or any(math.hypot(u - a_, v - b_) < 1.3 * (k + c_) for a_, b_, c_ in used):
                 continue
-            put("egg_reef_head", u, v, rnd.uniform(0, 360), min(rnd.choice((0.6, 0.8, 1.0, 1.35)), max(0.4, (-g - 0.7) / 1.6)), -0.15, rnd.uniform(0.8, 1.15))
+            used.append((u, v, k))
+            put(heads[(i + len(used)) % 3], u, v, rnd.uniform(0, 360), k, -0.15 - 0.2 * k, rnd.uniform(0.7, 1.2))
             n += 1
-        for i in range(cnt * 6):                                           # small ones gather round them
-            u, v = gu + rnd.gauss(0, 4.2), gv + rnd.gauss(0, 3.4)
+        for i in range(cnt * 5):                                           # small ones gather round them and thin out
+            u, v = gu + rnd.gauss(0, spread * 1.5), gv + rnd.gauss(0, spread * 1.3)
             if abs(v) > 2.6 or abs(u) > 11:
-                put("egg_reef_" + rnd.choice(("brain", "brain", "branch", "branch", "branch", "sponge")), u, v, rnd.uniform(0, 360), rnd.uniform(0.35, 1.2), -0.04)
+                put("egg_reef_" + rnd.choice(("brain", "branch", "branch", "sponge")), u, v, rnd.uniform(0, 360), rnd.uniform(0.25, 1.0) ** 1.3, -0.06, rnd.uniform(0.7, 1.1))
                 n += 1
     for i in range(26):                                                    # growth on the aircraft: along the back of the hull and on the engines' lee
         u = rnd.uniform(-7.5, 7.0)
         put("egg_reef_" + rnd.choice(("brain", "branch", "sponge")), u, rnd.uniform(-0.5, 0.5), rnd.uniform(0, 360), rnd.uniform(0.16, 0.38), z=2.72 if u < 4.5 else 2.45)
+    return n
+
+
+# ---------------------------------------------------------------------------------------------------------------- Electra
+def electra(inst, meshes, H, x0, y0, yaw):
+    """sand washed up against the hull and under the wings, a few corals in the lee"""
+    c, s = math.cos(math.radians(yaw)), math.sin(math.radians(yaw))
+    n = 0
+    for name, u, v, turn, k, f in (("egg_sand_drift", 1.5, 1.6, 180, 0.9, 1.0), ("egg_sand_drift", -2.6, 1.3, 172, 0.7, 0.9), ("egg_sand_drift", 2.4, -1.6, 4, 0.8, 1.1), ("egg_sand_drift", -2.0, -1.4, -8, 0.8, 0.8),
+                                   ("egg_sand_drift", 1.0, 5.6, 200, 0.9, 0.6), ("egg_reef_branch", -5.0, 2.4, 40, 0.4, 1.0), ("egg_reef_brain", -4.2, -2.6, 0, 0.35, 0.8), ("egg_reef_brain", 5.6, 2.4, 80, 0.28, 0.8)):
+        if name in meshes:
+            x, y = x0 + u * c - v * s, y0 + u * s + v * c
+            inst(meshes[name], (x * 100, y * 100, (H(x, y) - 0.05) * 100), yaw + turn, (k, k, k * f), folder=FOLDER, collide=False)
+            n += 1
     return n

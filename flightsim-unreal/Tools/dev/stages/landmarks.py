@@ -90,20 +90,27 @@ if want("electra"):
     orbit("electra_top", at, 22, 16, 200, 0)
 if want("shark"):
     at = (SEA + 100, 100)
-    stage.put(M["egg_shark"], (*at, -0.3))
+    sh = stage.put(M["egg_shark"], (*at, -0.3))
+    sh.static_mesh_component.set_cast_shadow(False)
+    landmarks.shade(B.spawn, sh, 7.5, 3.4, "Stage")
     orbit("shark", at, 12, 4, 50, 0)
     orbit("shark_side", at, 9, 5, 100, 0)
+    stage.put(M["egg_shark"], (0, -60, 2.2)).static_mesh_component.set_cast_shadow(False)          # out of the water: skin, mouth, tail
+    orbit("shark_dry", (0, -60), 6.5, 2.0, 60, 1.4)
+    orbit("shark_head", (1.6, -60), 3.4, 1.2, 35, 1.4)
     stage.put(M["egg_bottle"], (at[0] + 60, at[1], 0), yaw=350)
     orbit("bottle", (at[0] + 60, at[1]), 6.5, 2.2, 250, 0.2)
-    for k, n in enumerate(("brain", "branch", "sponge")):
+    orbit("bottle_back", (at[0] + 60, at[1]), 5.0, 1.8, 95, 0.2)
+    for k, n in enumerate(("brain", "branch", "sponge", "head", "head_b", "head_c")):
         stage.put(M["egg_reef_" + n], (at[0] + 100 + 3 * k, at[1], -2.4))
-    orbit("reef", (at[0] + 103, at[1]), 9, 5, 250, -2)
+    orbit("reef", (at[0] + 107, at[1]), 13, 7, 250, -2)
 if want("animals"):
     at = (SEA + 100, -100)
     stage.put(OLD["egg_turtle"], (*at, -0.4))
     orbit("turtle", at, 30, 12, 40, 1)
     stage.put(OLD["egg_duck"], (at[0] - 80, at[1], 0), scale=3.0)
     orbit("duck", (at[0] - 80, at[1]), 62, 24, 40, 12)
+    orbit("duck_back", (at[0] - 80, at[1]), 40, 26, 150, 12)
     stage.put(OLD["egg_catalina"], (at[0], at[1] - 80, -2.6), roll=6)
     orbit("catalina", (at[0], at[1] - 80), 32, 14, 40, 0)
 for k, (name, d, h, az, look) in enumerate((("lighthouse", 45, 24, 30, 13), ("observatory", 32, 16, 20, 5), ("throne", 24, 8, 25, 6))):
@@ -111,6 +118,10 @@ for k, (name, d, h, az, look) in enumerate((("lighthouse", 45, 24, 30, 13), ("ob
         at = (0, 60 + 60 * k)
         stage.put(M["egg_" + name], (*at, 0))
         stage.person((at[0] + 11, at[1] + 3))
+        if name == "throne":
+            import kit
+            kit.ground_decal(B.spawn, "Sand", landmarks.special("sand"), *at, 0, 0, 36, 36, 6.0, 1)
+            orbit("throne_back", at, 22, 8, 200, 6)
         orbit(name, at, d, h, az, look)
         orbit(name + "_near", at, d * 0.5, h * 0.45, az + 25, look * 0.7)
 if want("small"):
@@ -118,11 +129,15 @@ if want("small"):
     at = (-90, -120)
     kit.ground_decal(B.spawn, "Camp", landmarks.special("camp"), *at, 0, 0, 20, 20, 6.0, 2)          # scale 1 here, 1.5 on the island
     stage.put(M["egg_camp_fx"], (*at, 0.05))
+    landmarks.camp_fire(B.spawn, *at, 0.0, "Stage")
     kit.ground_decal(B.spawn, "Path", landmarks.special("path"), 21, 120, 0, 0, 19, 4.6, 6.0, 3)
     kit.ground_decal(B.spawn, "Soil", landmarks.special("apron"), 0, 120, 0, 0, 32, 32, 6.0, 2)
     kit.ground_decal(B.spawn, "Gravel", landmarks.special("gravel"), 0, 60, 0, 0, 19, 19, 6.0, 3)
-    kit.ground_decal(B.spawn, "Field", landmarks.special("field"), 120, -60, 0, 0, 120, 58, 6.0, 1)
-    orbit("field", (120, -60), 90, 60, 90, 0)
+    kit.ground_decal(B.spawn, "Field", landmarks.special("field"), -60, 0, 0, 0, 330, 104, 6.0, 1)
+    orbit("field", (-60, 0), 190, 130, 90, 0)
+    stage.put(M["egg_letters"], (-190, 60, 0), yaw=180, scale=1.6)
+    orbit("letters", (-190, 60), 190, 60, 0, 10)
+    orbit("letters_near", (-190, 60), 75, 14, 30, 14)
 if want("sites"):                             # what grows and stands around them (Content/Python/landmark_sites.py), here on level ground
     import types
     import kit
