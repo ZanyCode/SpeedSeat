@@ -2890,9 +2890,9 @@ for (int i = 0; i < 18; ++i)
     f = saturate(f + 0.05 * sin(n * 5.1 + T * 9.0));
     float rh = 1.0 - (f < 0.62 ? (0.62 - f) / 0.62 : (f - 0.62) / 0.38) - q / (0.62 - 0.05 * n);      // blunt at the rear end
     float dia = smoothstep(0.0, 0.7, rh) * step(0.001, c) * amp;
-    float3 cb = lerp(float3(0.22, 0.30, 1.0), float3(1.0, 0.40, 0.11), smoothstep(0.10, 0.50, t));
+    float3 cb = lerp(float3(0.22, 0.30, 1.0), float3(1.0, 0.34, 0.07), smoothstep(0.12, 0.46, t));
     float3 cd = lerp(float3(0.62, 0.62, 1.0), float3(1.0, 0.62, 0.30), smoothstep(0.02, 0.35, t));
-    sum += cb * (body * 0.95 + skin * 0.35) + cd * (core * 1.7 + dia * 1.5);
+    sum += cb * (body * 0.95 + skin * 0.35) + cd * (core * 1.6 + dia * 2.2);
 }
 sum *= ds / 30.0 * lerp(0.30, 1.0, smoothstep(0.05, 0.6, sqrt(qa)));      // along the axis one looks into the nozzle, not at a ball
 sum = sum / (1.0 + 0.22 * sum);
@@ -2931,16 +2931,18 @@ BOUNCE_HLSL = """
 float3 p = LWCToFloat(O) * 0.01, n = normalize(N);                     // metres; middle of the part
 float h = clamp(p.z, 4.0, 3000.0);
 float2 uv = (p.xy + n.xy * min(h, 900.0) * 0.8 + 5040.0) / 10080.0;     // a side that looks north sees what lies north
-float3 g = Texture2DSampleLevel(Map, MapSampler, uv, clamp(log2(h / 10.0), 0.0, 6.0) + 1.5).rgb;
-float sea = smoothstep(0.75, 1.35, g.b / max(g.r + g.g * 0.35, 0.002));   // the map shows water darker than it lies there in the sun
-g = lerp(g * 1.6, g * float3(1.5, 3.2, 2.6) + float3(0.010, 0.030, 0.045), sea);
-float down = pow(saturate(0.55 - 0.55 * n.z), 1.3);
-float own = lerp(0.35, 1.0, smoothstep(11.0, 26.0, p.z));                // on the airfield it stands over its own shadow
+float3 g = Texture2DSampleLevel(Map, MapSampler, uv, clamp(log2(h / 10.0), 0.0, 5.0) + 0.5).rgb;
+float sea = smoothstep(0.75, 1.35, g.b / max(g.r + g.g * 0.35, 0.002));
+float3 water = lerp(float3(0.014, 0.055, 0.11), float3(0.075, 0.21, 0.27), smoothstep(0.03, 0.16, g.g));      // deep sea, lagoon; the map shows both darker
+float3 land = lerp(dot(g, float3(0.3, 0.6, 0.1)) * float3(1.15, 1.0, 0.70), g, 0.3) * 1.6;                    // less green than the map: dry grass, earth and trunks
+g = lerp(land, water, sea);
+float down = pow(saturate(0.5 - 0.5 * n.z), 1.7);
+float own = lerp(0.30, 1.0, smoothstep(11.0, 26.0, p.z));                // on the airfield it stands over its own shadow
 float far_ = lerp(1.0, 0.45, smoothstep(300.0, 2500.0, h));
 return B * g * down * own * far_ * T.rgb * saturate(S.z) * (1.0 - Night) * (10.0 / 3.14159) * GAIN;"""
 
 
-def bounce_light(m, base, gain=1.6, x=-700, y=1500):
+def bounce_light(m, base, gain=1.2, x=-700, y=1500):
     """Light that sunlit sea and land throw back against the underside of an aircraft: add the result to the emissive colour. Colour from the
     small island map (T_Ef_Map, one sample of a low mip) below the aircraft, by the pixel normal, with the height of the sun, 0 at night.
     base = (expression, output) of the base colour. For every quality level."""
@@ -3114,7 +3116,7 @@ def import_eurofighter(mats):
     surf = lambda n, t, **k: cessna_surface(f"{mats}/{n}", pic(t), pic(t + "_N", normal=True), pic(t + "_ORM", srgb=False), **k)      # noqa: E731
     by_slot = {
         "M_EfLivery": ef_livery_material(f"{mats}/M_EfLivery", pic("T_Eurofighter_Livery"), pic("T_Eurofighter_Livery_N", normal=True), pic("T_Eurofighter_Livery_ORM", srgb=False),
-                                         pic("T_Ef_Detail", srgb=False), version=2),
+                                         pic("T_Ef_Detail", srgb=False), version=3),
         "M_EfCockpit": surf("M_EfCockpit", "T_Ef_Cockpit", spec=0.4, gain=1.35, glow=2.5),
         "M_EfGlass": ef_canopy_material(f"{mats}/M_EfGlass", version=2), "M_EfCanopyIn": ef_canopy_material(f"{mats}/M_EfCanopyIn", inside=True, version=5),
         "M_EfHudGlass": hud_glass_material(f"{mats}/M_EfHudGlass", version=2),
@@ -3124,7 +3126,7 @@ def import_eurofighter(mats):
         "M_EfNavWhite": emissive_material(f"{mats}/M_EfNavWhite", (1.0, 1.0, 0.95), 1.2, True),
         "M_EfMfdL": screen_material(f"{mats}/M_EfMfdL", pic("T_Ef_MfdL"), version=3), "M_EfMfdC": screen_material(f"{mats}/M_EfMfdC", pic("T_Ef_MfdC"), version=3),
         "M_EfMfdR": screen_material(f"{mats}/M_EfMfdR", pic("T_Ef_MfdR"), version=3),
-        "M_EfGlow": nozzle_glow_material(f"{mats}/M_EfGlow", version=4), "M_EfFlame": flame_material(f"{mats}/M_EfFlame", version=12), "M_EfHaze": ef_haze_material(f"{mats}/M_EfHaze", version=2),
+        "M_EfGlow": nozzle_glow_material(f"{mats}/M_EfGlow", version=4), "M_EfFlame": flame_material(f"{mats}/M_EfFlame", version=13), "M_EfHaze": ef_haze_material(f"{mats}/M_EfHaze", version=2),
         "M_EfMirror": ef_mirror_material(f"{mats}/M_EfMirror", pic("T_Ef_Mirror"), version=6),
     }
     sme = unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem)
