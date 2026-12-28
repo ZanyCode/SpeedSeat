@@ -626,7 +626,7 @@ if (steep > 0.02)
 }
 // ---- soft shade under every tree out to the horizon; near by the real shadows do it (Niedrig has few of them)
 #if SSF_LOW
-col *= 1 - Ts * lerp(0.28, 0.50, smoothstep(40.0, 250.0, d));
+col *= 1 - Ts * lerp(0.35, 0.70, smoothstep(40.0, 180.0, d));
 #else
 col *= 1 - Ts * lerp(0.10, 0.42, smoothstep(150.0, 900.0, d));
 #endif

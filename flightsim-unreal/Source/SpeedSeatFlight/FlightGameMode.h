@@ -35,6 +35,14 @@ struct SPEEDSEATFLIGHT_API FFlightGraphics
 	static float GetResolutionScale();
 	static void SetVSync(bool b);
 	static bool GetVSync();
+	/** Frames per second at most: 0 (no limit), 40 or 60. */
+	static void SetFrameLimit(int32 Fps);
+	static int32 GetFrameLimit();
+	/** Niedrig: the render resolution follows the graphics card (FlightDetail.cpp) until the player sets one himself. */
+	static bool GetAutoResolution();
+	static void SetAutoResolution(bool b);
+	/** What it uses at the moment, in percent; 0 = it is not running. */
+	static float AutoResolutionPercent();
 	/** DirectX 11 from the next start on, read by the engine itself ([D3DRHIPreference] of GameUserSettings.ini). -dx11 always wins. */
 	static bool GetDx11Wish();
 	static void SetDx11Wish(bool b);
@@ -45,4 +53,9 @@ struct SPEEDSEATFLIGHT_API FFlightGraphics
 	static FString RhiDescription();
 	/** DirectX 11, experiment: saves the render thread one wait per frame (FlightRhi.cpp). */
 	static void UnblockReadbacks(bool bOn);
+private:
+	static void ApplyDetail(int32 Level);
+	static void RunAutoResolution(bool bOn, float TargetFps);
+	static void UpdateAutoResolution(int32 Level);
+	static bool bAutoRunning;
 };

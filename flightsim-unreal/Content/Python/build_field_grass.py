@@ -61,20 +61,23 @@ if (rAcross < -108.0 && rAcross > -156.0 && rAlong > -484.0 && rAlong < -212.0)
         if (o < 1.0 && !(rAcross > Hall[i].y + Hall[i].w && abs(rAlong - Hall[i].x) < Open[i])) rim = max(rim, 1.0 - o * 0.6);
     }
 }
+// concrete lead-ins of the hangars, fuel station, front of the terminal
+if (rAcross < -106.0 && rAcross > -131.0 && ((rAlong > -273.0 && rAlong < -251.0) || (rAcross > -125.0 && rAlong > -229.0 && rAlong < -215.0)
+    || (rAcross > -120.0 && ((rAlong > -343.0 && rAlong < -309.0) || (rAlong > -398.0 && rAlong < -362.0))))) rim = 0.0;
 rim *= smoothstep(0.50, 0.66, n3 * 0.7 + n4 * 0.45);
 cover = max(cover, rim);
 
 // --- how many, how big ---
 float keep = pow(300.0 / max(d, 1.0), 1.35);                    // FieldGrass.cpp: Near
 float grow = saturate((keep - rank) / (0.15 * min(keep, 1.0)));
-float edge = Far * (0.78 + 0.22 * n2);
+float edge = Far * min(1.0, 0.48 + 0.25 * n2 + 0.50 * n1);      // ragged over tens of metres: seen from standing height an even end was a straight line
 float fade = saturate((d - edge * 0.35) / (edge * 0.62));
 grow *= saturate((1.0 - fade) * 1.8 - rc * 0.8) * smoothstep(0.25, 0.65, cover + (rb - 0.5) * 0.35);
 // no lawn: tussocks that stand out, low matted places between them, single blades far above the rest
 float tussock = smoothstep(0.42, 0.72, n3) * (0.35 + 0.65 * n4);
 float canopy = (6.0 + 12.0 * n1 + 8.0 * n2 * n2) * lerp(0.62, 2.0, tussock);
 canopy = lerp(canopy, 4.0 + 2.0 * n4, mown);
-canopy = lerp(canopy, 6.0 + 7.0 * n4, rim);
+canopy = lerp(canopy, 11.0 + 26.0 * n4 * n4 + 8.0 * n3, rim);      // clumps the mower does not reach
 // savanna grass stands in tall tufts with bare ground between them
 canopy *= lerp(1.0, 0.8 + 1.5 * tussock, dryland * (1.0 - mown));
 grow *= lerp(1.0, saturate(0.25 + 1.9 * tussock + (rb - 0.5) * 0.5), dryland * (1.0 - mown));

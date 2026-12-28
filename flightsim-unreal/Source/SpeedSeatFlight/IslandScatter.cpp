@@ -317,11 +317,11 @@ void AIslandScatter::Rebuild()
 	static const float TreesByQuality[] = { 0.75f, 0.8f, 0.9f, 1.f, 1.5f };
 	float Trees = TreesByQuality[FMath::Clamp(BuiltQuality, 0, 4)];
 	FParse::Value(FCommandLine::Get(), TEXT("scattertrees="), Trees);       // measurements only
-	static const float CullByQuality[] = { 0.75f, 0.8f, 1.f, 1.4f, 2.5f };
+	static const float CullByQuality[] = { 0.5f, 0.65f, 1.f, 1.4f, 2.5f };
 	float CullScale = CullByQuality[FMath::Clamp(BuiltQuality, 0, 4)];
 	// for measurements only: -scatterdensity=<f> -scattercull=<f>
 	FParse::Value(FCommandLine::Get(), TEXT("scatterdensity="), Density);
-	FParse::Value(FCommandLine::Get(), TEXT("scattercull="), CullScale);
+	const bool bCullGiven = FParse::Value(FCommandLine::Get(), TEXT("scattercull="), CullScale);
 	// Far forest thinning: this share of the trees in long-range layers is only drawn up to NearCull x the layer's
 	// distance. The rest keeps the full range, so far hills stay green (a shorter range for all trees left the volcano
 	// bare from the lagoon), and close up the forest is as dense as before.
@@ -365,6 +365,9 @@ void AIslandScatter::Rebuild()
 			C->ShadowCacheInvalidationBehavior = EShadowCacheInvalidationBehavior::Rigid;
 			C->SetCullDistances(int32(CullM * 100.f * 0.8f), int32(CullM * 100.f));
 			C->bAffectDistanceFieldLighting = false;
+			// the simple models of the mangroves have no stilt roots: they keep the distances from before foliage.LODDistanceScale was
+			// lowered on Niedrig and Mittel (FFlightGraphics::ApplyPreset), otherwise crowns float above the beach
+			if (BuiltQuality < 2 && M->GetName().Contains(TEXT("Mangrove"))) C->InstanceLODDistanceScale = BuiltQuality == 0 ? 0.8f / 0.55f : 0.8f / 0.68f;
 			C->SetupAttachment(RootComponent);
 			C->RegisterComponent();
 			Components.Add(C);
@@ -374,6 +377,7 @@ void AIslandScatter::Rebuild()
 		// island instead of vanishing after ~3 km on Niedrig (Henry, laptop). Far LOD costs little: few big cards.
 		static const float FarTreeCullByQuality[] = { 9000.f, 9500.f, 10000.f, 12000.f, 15000.f };
 		float LayerCull = Layer.CullDistanceM * CullScale;
+		if (Layer.CullDistanceM >= 2000.f && BuiltQuality < 2 && !bCullGiven) LayerCull *= 1.2f;      // man-high and larger: the edge of the mangroves, young palms
 		if (Layer.CullDistanceM >= 3000.f)
 		{
 			LayerCull = FMath::Max(LayerCull, FarTreeCullByQuality[FMath::Clamp(BuiltQuality, 0, 4)]);

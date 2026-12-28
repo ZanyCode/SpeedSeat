@@ -24,7 +24,7 @@ namespace
 	constexpr int32 FirstSimple = 4;                                      // from here on a blade is a single triangle
 	constexpr int32 FirstBig = 6;                                         // from here on tiles of 2.5 x 2.5 m
 	constexpr float Margin = 100.f;                                       // how far the camera moves between two layouts
-	constexpr float FarByQuality[] = { 3500.f, 5000.f, 6500.f, 7500.f, 11000.f };
+	constexpr float FarByQuality[] = { 4500.f, 5000.f, 6500.f, 7500.f, 11000.f };
 	constexpr float BladesByQuality[] = { 1500.f, 3500.f, 8000.f, 12000.f, 16000.f };   // per m2
 
 	enum EKind { Blade = 0, Litter = 1, Stem = 2, Mat = 3 };

@@ -561,7 +561,12 @@ void AFlightHUD::DrawGraphicsPage(ACessnaPawn* P)
 	Y = Section(TEXT("Feineinstellung"), Y + 60.f);
 	const float Res = FFlightGraphics::GetResolutionScale();
 	Y = Stepper(TEXT("Bildschärfe"), TEXT("Weniger = flüssiger, aber weicher"), "res_down", "res_up", Whole(Res) + TEXT(" %"), Res / 100.f, Y);
-	Y = Toggle(TEXT("Ruhiges Bild (VSync)"), TEXT("Verhindert waagrechte Risse, kann etwas langsamer sein"), "vsync", FFlightGraphics::GetVSync(), Y);
+	if (FFlightGraphics::CurrentPreset() == 0)
+		Y = Toggle(TEXT("Bildschärfe automatisch"), TEXT("Wird kurz weicher statt zu ruckeln"), "autores", FFlightGraphics::GetAutoResolution(), Y);
+	const int32 Limit = FFlightGraphics::GetFrameLimit();
+	RowName(TEXT("Bilder pro Sekunde"), TEXT("Monitor = ohne Risse (VSync)"), Y, 62.f, 470.f);
+	Segments({ TEXT("Frei"), TEXT("40"), TEXT("60"), TEXT("Monitor") }, TEXT("fpslimit_"), FFlightGraphics::GetVSync() ? 3 : Limit == 0 ? 0 : Limit == 40 ? 1 : Limit == 60 ? 2 : -1, Cx + Cw - 356.f, Y + 9.f, 340.f, 40.f);
+	Y += 62.f;
 	const bool bLowest = FFlightGraphics::CurrentPreset() == 0;
 	const TCHAR* Verdict = FpsSmoothed >= 50.f ? TEXT("läuft flüssig")
 		: FpsSmoothed >= 33.f ? (bLowest ? TEXT("geht gut") : TEXT("geht gut, eine Stufe niedriger ist flüssiger"))
@@ -1090,7 +1095,13 @@ void AFlightHUD::NotifyHitBoxClick(FName Box)
 	}
 	else if (S == TEXT("res_down")) FFlightGraphics::SetResolutionScale(FFlightGraphics::GetResolutionScale() - 5.f);
 	else if (S == TEXT("res_up")) FFlightGraphics::SetResolutionScale(FFlightGraphics::GetResolutionScale() + 5.f);
-	else if (S == TEXT("vsync")) FFlightGraphics::SetVSync(!FFlightGraphics::GetVSync());
+	else if (S == TEXT("autores")) FFlightGraphics::SetAutoResolution(!FFlightGraphics::GetAutoResolution());
+	else if (S.StartsWith(TEXT("fpslimit_")))
+	{
+		const int32 Fps[] = { 0, 40, 60, 0 }, i = FMath::Clamp(FCString::Atoi(*S.RightChop(9)), 0, 3);
+		FFlightGraphics::SetVSync(i == 3);
+		FFlightGraphics::SetFrameLimit(Fps[i]);
+	}
 	else if (S.StartsWith(TEXT("bindkey_"))) P->Input.BeginCapture(FName(*S.RightChop(8)), FFlightControlsInput::ECapture::Key);
 	else if (S.StartsWith(TEXT("bindaxis_")) || S.StartsWith(TEXT("bindbtn_")))
 	{

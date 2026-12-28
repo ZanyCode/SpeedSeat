@@ -114,6 +114,16 @@ FFlightBench::FFlightBench()
 		Drive(TEXT("Platz 6"), EKind::Jeep, 9.f, FVector2D(-1200, -600), 847.f);
 		Drive(TEXT("Platz 7"), EKind::Jeep, 9.f, FVector2D(1500, -900), 924.f);
 		View(TEXT("Krater"), TEXT("krater, 480, 780, 560, 45, -16, 70"));
+		// the dearest views of the island of 27 December (Saved/Overhaul/island/i7low)
+		View(TEXT("Neu Lava"), TEXT("lava, 940, 885, 512.35, 34, -10, 60"));
+		View(TEXT("Neu Waldtal"), TEXT("waldtal, -200, 300, 306.86, 60, -12, 70"));
+		View(TEXT("Neu Savanne"), TEXT("savanne, 1090, -2000, 89.03, 200, -12, 70"));
+		View(TEXT("Neu Savanne Boden"), TEXT("savanneboden, 1090, -2000, 30.83, 200, -3, 70"));
+		View(TEXT("Neu Mangroven"), TEXT("mangroven, -2850, -1185, 1.80, 15, 3, 70"));
+		View(TEXT("Neu Palmenstrand"), TEXT("palmen, -1660, 3220, 3.68, 30, 4, 70"));
+		View(TEXT("Neu Piste"), TEXT("pisteboden, -1150, -2990, 7.79, 30, 0, 75"));
+		View(TEXT("Neu Strasse"), TEXT("strasse, -2330, -1060, 5.65, -68, 0, 75"));
+		View(TEXT("Neu Landzunge"), TEXT("landzunge, -4300, -900, 300, 40, -20, 70"));
 		View(TEXT("Flaschenpost"), TEXT("flasche, 2498, -906, 2.3, 70, -17.9, 60"));
 		TArray<FString> Parts;
 		Only.ParseIntoArray(Parts, TEXT("+"));

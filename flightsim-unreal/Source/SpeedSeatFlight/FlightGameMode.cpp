@@ -96,6 +96,7 @@ void FFlightGraphics::ApplyPreset(int32 Level, bool bSetResolution, bool bSave)
 		FString Text;
 		if (Saved.GetString(TEXT("graphics"), TEXT("resolution"), Text)) Percent = FMath::Clamp(FCString::Atof(*Text), 50.f, 100.f);
 	}
+	FParse::Value(FCommandLine::Get(), TEXT("respercent="), Percent);      // review pictures only
 	S->SetResolutionScaleValueEx(Percent);
 	if (bSave) S->ApplySettings(false);      // also writes GameUserSettings.ini
 	else S->ApplyNonResolutionSettings();
@@ -123,7 +124,8 @@ void FFlightGraphics::ApplyPreset(int32 Level, bool bSetResolution, bool bSave)
 	SetCVar(TEXT("r.Water.SingleLayer.Reflection"), Level == 2 ? 2 : (Level >= 3 ? 3 : 1));
 	// Cinematic: hardware ray traced Lumen where the GPU can (RTX), no other caps.
 	ForceCVar(TEXT("r.Lumen.HardwareRayTracing"), (Level >= 4 && GRHISupportsRayTracing) ? 1 : 0);
-	SetCVarF(TEXT("foliage.LODDistanceScale"), Level == 0 ? 0.8f : Level == 1 ? 0.8f : Level == 2 ? 1.f : Level == 3 ? 1.5f : 2.5f);
+	SetCVarF(TEXT("foliage.LODDistanceScale"), Level == 0 ? 0.55f : Level == 1 ? 0.68f : Level == 2 ? 1.f : Level == 3 ? 1.5f : 2.5f);      // smaller = the simple trees begin nearer
+	ApplyDetail(Level);
 
 	IConsoleManager::Get().CallAllConsoleVariableSinks();   // the engine sees the new grass values here, with the grass off
 	if (Grass) Grass->SetWithCurrentPriority(GrassOn);
@@ -140,14 +142,57 @@ void FFlightGraphics::ApplyPreset(int32 Level, bool bSetResolution, bool bSave)
 	}
 	UE_LOG(LogTemp, Display, TEXT("GfxActive preset=%d%s"), Level, *Active);
 
-	if (!bSave) return;
+	if (!bSave) { UpdateAutoResolution(Level); return; }
 	FConfigFile Cfg;
 	Cfg.Read(GfxSettingsPath());
 	Cfg.SetInt64(TEXT("graphics"), TEXT("preset"), Level);
 	Cfg.SetString(TEXT("graphics"), TEXT("resolution"), *FString::Printf(TEXT("%.0f"), Percent));
 	Cfg.SetString(TEXT("graphics"), TEXT("detected"), TEXT("true"));
+	if (bSetResolution) Cfg.SetString(TEXT("graphics"), TEXT("autores"), TEXT("true"));
 	Cfg.Dirty = true;
 	Cfg.Write(GfxSettingsPath());
+	UpdateAutoResolution(Level);
+}
+
+void FFlightGraphics::UpdateAutoResolution(int32 Level)
+{
+	const int32 Limit = GetFrameLimit();
+	RunAutoResolution(Level == 0 && GetAutoResolution(), Limit > 0 ? float(Limit) : 40.f);
+}
+
+bool FFlightGraphics::GetAutoResolution()
+{
+	FConfigFile Cfg;
+	Cfg.Read(GfxSettingsPath());
+	bool bAuto = true;
+	if (FParse::Param(FCommandLine::Get(), TEXT("autores"))) return true;
+	if (Cfg.GetBool(TEXT("graphics"), TEXT("autores"), bAuto)) return bAuto;
+	// settings of an earlier version: whoever changed the resolution keeps it
+	FString Text;
+	return !Cfg.GetString(TEXT("graphics"), TEXT("resolution"), Text) || FMath::IsNearlyEqual(FCString::Atof(*Text), 75.f, 0.5f);
+}
+
+void FFlightGraphics::SetAutoResolution(bool b)
+{
+	FConfigFile Cfg;
+	Cfg.Read(GfxSettingsPath());
+	Cfg.SetString(TEXT("graphics"), TEXT("autores"), b ? TEXT("true") : TEXT("false"));
+	Cfg.Dirty = true;
+	Cfg.Write(GfxSettingsPath());
+	UpdateAutoResolution(CurrentPreset());
+}
+
+void FFlightGraphics::SetFrameLimit(int32 Fps)
+{
+	UGameUserSettings* S = UGameUserSettings::GetGameUserSettings();
+	S->SetFrameRateLimit(float(Fps));
+	S->ApplySettings(false);
+	UpdateAutoResolution(CurrentPreset());
+}
+
+int32 FFlightGraphics::GetFrameLimit()
+{
+	return FMath::RoundToInt(UGameUserSettings::GetGameUserSettings()->GetFrameRateLimit());
 }
 
 int32 FFlightGraphics::CurrentPreset()
@@ -168,12 +213,15 @@ void FFlightGraphics::SetResolutionScale(float Percent)
 	FConfigFile Cfg;
 	Cfg.Read(GfxSettingsPath());
 	Cfg.SetString(TEXT("graphics"), TEXT("resolution"), *FString::Printf(TEXT("%.0f"), Percent));
+	Cfg.SetString(TEXT("graphics"), TEXT("autores"), TEXT("false"));      // the player's own choice
 	Cfg.Dirty = true;
 	Cfg.Write(GfxSettingsPath());
+	UpdateAutoResolution(CurrentPreset());
 }
 
 float FFlightGraphics::GetResolutionScale()
 {
+	if (const float Auto = AutoResolutionPercent(); Auto > 0.f) return Auto;
 	float Norm, Percent, MinPercent, MaxPercent;
 	UGameUserSettings::GetGameUserSettings()->GetResolutionScaleInformationEx(Norm, Percent, MinPercent, MaxPercent);
 	return Percent;
