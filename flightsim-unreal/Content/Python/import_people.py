@@ -34,7 +34,7 @@ c *= lerp(1.0, 0.45 + 0.55 * smoothstep(0.0, 11.0, LP.z), Feet);      // dust an
 A = ao;
 // skin: a soft shine from sweat and sun lotion, cloth none
 R = (VC.a + VC.b * 0.09) * G;
-S = 0.35 + 0.05 * VC.b;
+S = (0.35 + 0.05 * VC.b) * (VC.a > 0.9 ? 0.45 : 1.0);      // hair is matt
 return c;
 """
 
@@ -53,8 +53,10 @@ return (float3(lean, 0.0) + N * chest) * near;
 LIGHT = """
 float3 v = normalize(V), n = normalize(N);
 float3 to = normalize(float3(v.xy * 0.55 + float2(-v.y, v.x) * 0.30, 0.62));
-float glint = smoothstep(0.955, 0.985, dot(reflect(-v, n), to)) * step(VC.a, 0.2);
-return C * (1.0 + 0.75 * VC.b) + glint * 3.5;
+float eye = step(VC.a, 0.2);
+float glint = smoothstep(0.90, 0.97, dot(reflect(-v, n), to)) * eye;
+float3 c = lerp(C, dot(C, float3(0.3, 0.6, 0.1)).xxx, 0.35 * VC.b);      // sand throws warm light: without this hands glow orange
+return c * (1.0 + 1.1 * VC.b + 1.4 * eye) + glint * 3.5;
 """
 
 

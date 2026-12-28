@@ -123,6 +123,29 @@ class Avatar:
             bpy.data.objects.remove(o, do_unlink=True)
 
 
+    def plain(self, name):
+        """without the small loose parts on the body (radio, cable, ribbon of the vest)"""
+        if self.__dict__.get("tidy"):
+            return
+        self.tidy = True
+        i = [m for m, _ in self.mats].index("body")
+        p = list(range(len(self.V)))
+
+        def root(a):
+            while p[a] != a:
+                p[a] = p[p[a]]
+                a = p[a]
+            return a
+        for f, _, _ in self.F:
+            for a in f[1:]:
+                p[root(a)] = root(f[0])
+        n = {}
+        for f, _, _ in self.F:
+            n[root(f[0])] = n.get(root(f[0]), 0) + 1
+        k = len(self.F)
+        self.F = [q for q in self.F if q[2] != i or n[root(q[0][0])] > 250]
+        print("STEP loose parts", name, k - len(self.F), flush=True)
+
     def express(self, smile=0.0, open_=0.0, brow=0.0):
         """a face that does something; 1 = clearly visible from two metres"""
         w = lambda *n: sum((self.face[k] for k in self.face if any(q in k for q in n)), np.zeros(len(self.V)))      # noqa: E731
@@ -280,7 +303,7 @@ def strands(px, head, skin):
     k = max(n // 256, 2)
     fine = sum(np.roll(g, i, 0) for i in range(-k, k + 1)) / (2 * k + 1)              # short strokes along the picture's upright
     fine = np.clip((fine - .5) * 5 * (k / 4) ** .5 + .5, 0, 1)
-    lit = np.minimum(lit, .36 * float(skin @ np.array([.3, .6, .1]))) * (.80 + .40 * fine)      # always clearly darker than the skin
+    lit = np.minimum(lit, .29 * float(skin @ np.array([.3, .6, .1]))) * (.80 + .40 * fine)      # always clearly darker than the skin
     c = .45 * px[..., :3] * (lit / np.maximum(y, .015))[..., None] + .55 * lit[..., None] * np.array([1.12, .97, .86], np.float32)
     px[..., :3] = np.clip(px[..., :3] * (1 - w[..., None]) + c * w[..., None], 0, 1)
     if head:                                                   # single hairs reach out over the skin, skin shows between them further in
@@ -292,6 +315,21 @@ def strands(px, head, skin):
         a = px[..., 3]
         e = blur((a > .5).astype(np.float32), n // 200)
         px[..., 3] = np.where((e < .80) & (e > .02), a * np.clip((fine - .22 - .45 * (1 - e)) / .12, 0, 1), a)
+    return w * ~black
+
+
+def curls(px, w, k, cover):
+    """picture of one layer of loose hair over the scalp: tufts with gaps, fewer towards the hairline"""
+    n = px.shape[0]
+    g = np.random.default_rng(11 + k)
+    a = sum(f * np.asarray(big(g.random((n // s, n // s)).astype(np.float32), n), np.float32) for s, f in ((8, .5), (4, .5)))
+    a = blur(a, 2)
+    a = (a - a.mean()) / a.std()
+    e = np.clip((blur(w, n // 130) - .25) / .6, 0, 1)
+    out = np.ones((n, n, 4), np.float32)
+    out[..., :3] = np.clip(px[..., :3] * (1.05 + .22 * k), 0, 1)
+    out[..., 3] = np.clip((a - np.interp(cover * e, [0, .16, .5, .84, 1], [3, 1, 0, -1, -2.5])) * 2 + .5, 0, 1) * (e > .04)
+    return out
 
 
 def big(m, size):
@@ -313,6 +351,8 @@ class Person:
         k = spec.get("size", 1.0)
         if spec.get("flat"):
             A.flat(spec["flat"])
+        if spec.get("plain"):
+            A.plain(name)
         if spec.get("face"):
             H.express(*spec["face"])
         off = np.array(A.J["neck01"] - H.J["neck01"])
@@ -459,7 +499,7 @@ class Person:
                 y = px[..., :3] @ np.array([.3, .6, .1])
                 c = px[..., :3]
                 w = big(raster(S, 512, 1), size) * np.clip((.64 - y) / .12, 0, 1)
-                px[..., :3] = c * (1 - w[..., None]) + (y * .75)[..., None] * np.array([1.05, .68, .42]) * w[..., None]
+                px[..., :3] = c * (1 - w[..., None]) + (y * .95)[..., None] * np.array([1.05, .68, .42]) * w[..., None]
             if m == "body" and spec.get("work"):
                 self.worn(px, F, T, bone, R, J)
             if m == "body" and spec.get("no_red"):             # a red label at the pocket looks like a wrong pixel from a distance
@@ -470,11 +510,11 @@ class Person:
             if m == "head":                                    # the white of the eyes lies in the shade of the lids
                 S = [T[t][[0, j, j + 1]] for f, t in F if av.eyes[f].all() for j in range(1, len(t) - 1)]
                 w = big(raster(S, 512, 1), size)[..., None]
-                px[..., :3] *= 1 - w + w * np.array([.78, .74, .70])
+                px[..., :3] *= 1 - w + w * np.array([.90, .87, .84])
             if m == "opacity" and spec.get("hair"):
                 px[..., :3] = np.clip(px[..., :3] * np.array(spec["hair"]), 0, 1)
             if m in ("head", "opacity"):
-                strands(px, m == "head", np.array(tone if tone is not None else ref))
+                hair = strands(px, m == "head", np.array(tone if tone is not None else ref))
             if m == "body" and spec.get("shoes"):              # dusty instead of new
                 S = [T[t][[0, j, j + 1]] for (f, t), b, r in zip(F, bone, region) if r != 3 and b.startswith(("foot", "toe")) for j in range(1, len(t) - 1)]
                 k = big(raster(S, 512, 1), size)[..., None]
@@ -489,6 +529,22 @@ class Person:
             ob = BP.mesh_object(f"{name}_{m}{'' if av is H else 'B'}", P, T, F, BP.material(f"rb_{name}_{m}{av is H}", tex, cut, .6 if cut or m in ("head", "body") else .85, preview), region=region, cols=self.cols)
             ob["part"] = part
             ob["head"] = m in ("head", "opacity", "helmet")
+            if m == "head" and spec.get("curl"):               # loose hair in two layers over the painted one: no hard edge at the forehead, no smooth outline
+                n = hair.shape[0]
+                q = [i for i, (f, t) in enumerate(F) if max(hair[int(np.clip(y % 1 * n, 0, n - 1)), int(np.clip(x % 1 * n, 0, n - 1))] for x, y in [*T[t], T[t].mean(0)]) > .3 and R[f].mean(0)[2] > J["head"].z + .045 and not av.eyes[f].any()]
+                N = np.zeros_like(P)
+                for f, _ in F:
+                    N[f] += np.cross(P[f[1]] - P[f[0]], P[f[2]] - P[f[0]])
+                N /= np.maximum(np.linalg.norm(N, axis=1), 1e-9)[:, None]
+                for k, cover in enumerate((.72, .45)):
+                    t2 = {"diffuse": save(curls(px, hair, k, cover), os.path.join(WORK, f"{name}_curl{k}.png"))}
+                    o2 = BP.mesh_object(f"{name}_brow_curl{k}", P + N * spec["curl"] * (k + 1), T, [F[i] for i in q], BP.material(f"rb_{name}_curl{k}", t2, True, .95, preview))
+                    o2["part"], o2["head"] = part, True
+                    self.obs.append((o2, "hair", None))
+                    rest = sorted({i for j in q for i in F[j][0]})
+                    a = o2.data.attributes.new("rest", "FLOAT_VECTOR", "POINT")
+                    a.data.foreach_set("vector", np.asarray(R, np.float32)[rest].ravel())
+                    self.bind[o2.name] = R[rest], W[rest]
             kind = "hair" if cut else "scan"
             e = [bool(av.eyes[[i for i in f if i < len(av.eyes)]].all()) for f, _ in F]
             a = ob.data.attributes.new("eye", "BOOLEAN", "FACE")
@@ -626,8 +682,8 @@ class Person:
             m = w > .6
             if not m.any():
                 continue
-            r = np.clip(y / np.median(y[m]), .2, 2.2) ** (1.45 if w is blue else 1.15)
-            fade = np.clip(.30 + (big_ - .5) * .35 + (r - 1) * .7, 0, 1)[..., None]
+            r = np.clip(y / np.median(y[m]), .2, 2.2) ** (1.10 if w is blue else 1.10)
+            fade = np.clip(.34 + (big_ - .5) * .12 + (r - 1) * .45, 0, 1)[..., None]
             q = (np.array(new) * (1 - fade) + np.array(old) * fade) * r[..., None] * (.93 + .14 * fine[..., None])
             c = c * (1 - w[..., None]) + q * w[..., None]
         cuff = big(raster(tris(("lowerarm",)), 512, 1), n) & (yel > .3)
@@ -638,8 +694,8 @@ class Person:
         cloth = np.maximum(blue, yel) * ~hand + 0.0
         grey = (np.abs(c - y[..., None]).max(-1) < .06) & (y > .45)                # the reflecting strips get dull
         cloth = np.maximum(cloth, grey * .7)[..., None]
-        c = c * (1 - dirt[..., None] * cloth * np.array([.42, .48, .58]))
-        c = c * (1 - oil[..., None] * cloth * np.array([.70, .72, .74]))
+        c = c * (1 - dirt[..., None] * cloth * np.array([.24, .28, .34]))
+        c = c * (1 - oil[..., None] * cloth * np.array([.22, .23, .24]))
         px[..., :3] = np.clip(c, 0, 1)
 
     @staticmethod

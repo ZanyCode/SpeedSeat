@@ -130,12 +130,27 @@ def straw_hat(P, brim=.070, tip=-3.0, band=(.04, .025, .02), tex="straw", shift=
 
 
 def cap(P, col=(.03, .05, .10), lift=0.0, tip=5):
-    """baseball cap without a print"""
+    """baseball cap without a print: six panels with stitched seams, a button, soft folds in the cloth"""
     M, top, x0, x1, hy = head_frame(P)
     cx, rx, ry = (x0 + x1) / 2, (x1 - x0) / 2 + .006, hy + .006
     K = M @ Matrix.Translation((cx, 0, top - .070 + lift)) @ Matrix.Rotation(math.radians(tip), 4, "Y")
-    q = [(1.0, -.012), (1.01, .010), (.985, .034), (.90, .056), (.76, .070), (.58, .080), (.36, .086), (.15, .088), (.001, .088)]
-    crown = lathe([(rx * a, ry * a, z) for a, z in q], 32, 8, 8, full=True)
+    q = [(1.0, -.012), (1.012, -.002), (1.006, .012), (.99, .026), (.955, .042), (.89, .056), (.77, .068), (.61, .076), (.42, .081), (.22, .084), (.001, .085)]
+    crown = lathe([(rx * a, ry * a, z) for a, z in q], 48, 8, 8, full=True)
+    g = np.random.default_rng(int(abs(col[0] * 1e4)) + 7)
+    ph = g.uniform(0, 6.28, 6)
+
+    def soft(v):
+        """panels bulge between the seams, the cloth sinks in behind the stiff front"""
+        w, h = math.atan2(v.y / ry, v.x / rx), max(0.0, v.z) / .085
+        r = math.hypot(v.x / rx, v.y / ry)
+        k = 1 + .016 * abs(math.sin(3 * w)) * min(1, r * 2) * min(1, h * 4) - .008
+        k += (.010 * math.sin(5 * w + 7 * h + ph[0]) + .008 * math.sin(9 * w - 11 * h + ph[1])) * min(1, h * 2) * (.35 if math.cos(w) > .4 else 1)
+        z = v.z - .010 * max(0, -math.cos(w)) * h * r - (.006 * math.exp(-((v.x / rx + .15) / .22) ** 2) * h) + .003 * math.sin(3 * v.x / rx + 4 * v.y / ry + ph[2]) * h
+        return Vector((v.x * k, v.y * k, z))
+    crown = ([soft(Vector(v)) for v in crown[0]], *crown[1:])
+    prof = lambda t: (float(np.interp(t, np.linspace(0, 1, len(q)), [a for a, _ in q])), float(np.interp(t, np.linspace(0, 1, len(q)), [z for _, z in q])))      # noqa: E731
+    seams = [tube([soft(Vector((rx * prof(t)[0] * math.cos(w), ry * prof(t)[0] * math.sin(w), prof(t)[1]))) for t in np.linspace(.03, .97, 11)], .0017, 5, .2, 8) for w in np.arange(6) * math.pi / 3]
+    knob = moved(lathe([(.007, .007, 0), (.0065, .0065, .003), (.001, .001, .005)], 8, 1, 1), Matrix.Translation(soft(Vector((0, 0, .085)))))
     V, T, F = [], [], []
     n, m = 14, 5
     for layer, dz in ((0, 0.0), (1, -.004)):
@@ -144,7 +159,7 @@ def cap(P, col=(.03, .05, .10), lift=0.0, tip=5):
                 w = math.radians(-62 + 124 * k / n)
                 t = i / m
                 e = skull(w, rx, ry)
-                x = e.x + t * .072 * (math.cos(w * .55) ** 1.5)
+                x = e.x + t * .078 * (math.cos(w * .55) ** 1.5)
                 y = e.y * (1 - .10 * t)
                 V.append(Vector((x - .002, y, -.010 - t * (.9 * y * y / .07 * .16 + .014) + dz)))
                 T.append((k / n * 2, t))
@@ -157,7 +172,9 @@ def cap(P, col=(.03, .05, .10), lift=0.0, tip=5):
     for k in range(n):
         f = [m * (n + 1) + k, o + m * (n + 1) + k, o + m * (n + 1) + k + 1, m * (n + 1) + k + 1]
         F.append((f, f))
-    return [(*moved(join(crown, (V, T, F)), K), "plain", {"paint": col})]
+    dark = tuple(.62 * c for c in col)
+    row = [tube([V[i * (n + 1) + k] + Vector((0, 0, .0006)) for k in range(1, n)], .0009, 4, .2, 6) for i in (2, 4)]      # stitching on the peak
+    return [(*moved(join(crown, (V, T, F), knob), K), "plain", {"paint": col, "tris": 1500, "rough": .95}), (*moved(join(*seams, *row), K), "plain", {"paint": dark, "tris": 700, "rough": .95})]
 
 
 def fruit(s, n=12):

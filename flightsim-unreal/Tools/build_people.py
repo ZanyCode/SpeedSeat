@@ -750,7 +750,7 @@ def make(P, seed):
 
     # ---- the models
     body, hair = bpy.data.materials.get("Body") or bpy.data.materials.new("Body"), bpy.data.materials.get("Cut") or bpy.data.materials.new("Cut")
-    rough = {"body": .70 if P.spec.get("detail") else .58, "cloth": .86, "shoe": .5, "eye": .12, "hair": .80, "prop": .8, "scan": .86}
+    rough = {"body": .70 if P.spec.get("detail") else .58, "cloth": .86, "shoe": .5, "eye": .12, "hair": .95, "prop": .8, "scan": .86}
     for low, _, kind in pairs:
         me = low.data
         c = np.empty(len(me.loops) * 4, np.float32)
