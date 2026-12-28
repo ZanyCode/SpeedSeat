@@ -22,8 +22,9 @@ OUT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path
 os.makedirs(OUT, exist_ok=True)
 N = L.ATLAS
 GREY, RADOME, EDGE = (107, 115, 124), (86, 92, 98), (88, 94, 101)      # medium blue-grey, linear about 0.17; dielectric nose and tips, leading edges
-LINE, LINE_L = tuple(int(c * 0.46) for c in GREY), tuple(int(c * 0.64) for c in GREY)      # joints that can be opened, rows between skins
+LINE, LINE_L = tuple(int(c * 0.50) for c in GREY), tuple(int(c * 0.72) for c in GREY)      # joints that can be opened, rows between skins
 ROUGH = 110
+LIP = tuple(int(c * 1.16) for c in GREY)
 IM = {"c": Image.new("RGB", (N, N), GREY), "h": Image.new("L", (N, N), 128), "r": Image.new("L", (N, N), ROUGH), "m": Image.new("L", (N, N), 0), "g": Image.new("L", (N, N), 0),
       "j": Image.new("L", (N, N), 0)}
 DR = {k: ImageDraw.Draw(v) for k, v in IM.items()}      # g = where dirt starts and runs aft, j = dirt that sits beside the joints: they are read from 25 m by it
@@ -45,27 +46,29 @@ def line(view, pts, col=LINE, w=1, deep=16, dirt=22, rivets=0.0, side=1):
     if w:
         main = sum(col) < sum(LINE_L)
         if deep:
-            DR["j"].line(q, fill=120 if main else 70, width=11 if main else 7, joint="curve")
-        DR["c"].line(q, fill=col, width=w + (2 if main and deep else 1 if deep else 0), joint="curve")
-        DR["h"].line(q, fill=128 - deep, width=w + (1 if deep else 0), joint="curve")
+            DR["j"].line(q, fill=62 if main else 34, width=9 if main else 6, joint="curve")
+            lip = [(a + 2, b + 2) for a, b in q]               # the far edge of the gap catches the light: recessed, not drawn on
+            DR["c"].line(lip, fill=LIP, width=1, joint="curve")
+        DR["c"].line(q, fill=col, width=w + (1 if main and deep else 0), joint="curve")
+        DR["h"].line(q, fill=128 - int(deep * 1.5), width=w + (1 if deep else 0), joint="curve")
     if dirt:
         DR["g"].line(q, fill=dirt, width=w)
     if rivets:
-        k = scale(view)
+        k, rivets = scale(view), rivets * 1.7
         for (xa, ya), (xb, yb) in zip(q, q[1:]):
             ln = math.hypot(xb - xa, yb - ya)
             if ln < 1:
                 continue
-            nx, ny = -(yb - ya) / ln * 0.022 * k * side, (xb - xa) / ln * 0.022 * k * side
+            nx, ny = -(yb - ya) / ln * 0.034 * k * side, (xb - xa) / ln * 0.034 * k * side
             for i in range(int(ln / (rivets * k))):
                 t = (i + 0.5) * rivets * k / ln
                 rivet(xa + (xb - xa) * t + nx, ya + (yb - ya) * t + ny)
 
 
-def rivet(x, y, r=1.0):
+def rivet(x, y, r=1.7):
     DR["h"].ellipse([x - r, y - r, x + r, y + r], fill=118)
     c = IM["c"].getpixel((min(max(int(x), 0), N - 1), min(max(int(y), 0), N - 1)))
-    DR["c"].ellipse([x - r, y - r, x + r, y + r], fill=tuple(int(v * 0.80) for v in c))
+    DR["c"].ellipse([x - r, y - r, x + r, y + r], fill=tuple(int(v * 0.66) for v in c))
 
 
 def poly(view, pts, fill=None, col=LINE, w=1, deep=16, dirt=22, rivets=0.0, raised=0):
@@ -87,12 +90,12 @@ def panel(view, x0, y0, x1, y1, r=0.03, rivets=0.055, fill=None, raised=0, text=
         DR["c"].rounded_rectangle(box, r * k, fill=fill)
     if raised:
         DR["h"].rounded_rectangle(box, r * k, fill=128 + raised)
-    DR["j"].rounded_rectangle([box[0] - 3, box[1] - 3, box[2] + 3, box[3] + 3], r * k + 3, outline=100, width=8)
+    DR["j"].rounded_rectangle([box[0] - 3, box[1] - 3, box[2] + 3, box[3] + 3], r * k + 3, outline=50, width=7)
     DR["c"].rounded_rectangle(box, r * k, outline=LINE, width=2)
     DR["h"].rounded_rectangle(box, r * k, outline=108, width=2)
     DR["g"].rounded_rectangle(box, r * k, outline=16, width=1)
     if rivets:
-        m, s_ = 0.022 * k, rivets * k
+        m, s_ = 0.034 * k, rivets * 1.7 * k
         for i in range(int((box[2] - box[0] - 2 * m) / s_) + 1):
             for y in (box[1] + m, box[3] - m):
                 rivet(box[0] + m + i * s_, y)

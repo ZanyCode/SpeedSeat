@@ -344,8 +344,8 @@ def main_panel():
         n = len(k.bm.verts)
         for i in range(6):
             for sg in (-1, 1):
-                push("mp", x + sg * 0.092, y - 0.0675 + i * 0.027, 0.0068, 0.0094, 0.005)
-            push("mp", x - 0.0675 + i * 0.027, y - 0.0955, 0.0114, 0.0068, 0.005)
+                push("mp", x + sg * L.KEY_X, y + (i - 2.5) * L.KEY_STEP, 0.0058, 0.0094, 0.005)
+            push("mp", x + (i - 2.5) * L.KEY_STEP, y + L.KEY_Y, 0.0126, 0.0062, 0.005)
         k.bm.verts.ensure_lookup_table()
         for v in k.bm.verts[n:]:
             v.co.z += z1
@@ -576,15 +576,15 @@ bf = Q.sx(Q.BOW)
 path = [Vector((bf, y, z + 0.006)) for y, z in bow]
 cen = Vector((bf, 0, bow[0][1]))
 ups = [(p - cen).normalized() + Vector((0, 0, 1e-4)) for p in path]
-k.sweep(path, rsec(0.052, 0.030, 0.007), "paint", GREY, up=ups)
-k.sweep([p - u * 0.0165 for p, u in zip(path, ups)], rsec(0.030, 0.006, 0.0025, 2), "rubber", BLACK, up=ups)
-k.sweep([p + u * 0.0165 + Vector((-0.022, 0, 0)) for p, u in zip(path, ups)], rsec(0.016, 0.010, 0.004, 2), "rubber", BLACK, up=ups)      # seal against the glass
-k.sweep([p + u * 0.004 + Vector((-0.0268, 0, 0)) for p, u in zip(path, ups)], rsec(0.0035, 0.017, 0.001, 1), "paint", GUN, up=ups)         # clamping strip with its bolts
-for i in range(3, 78, 3):
-    k.lathe([(0, 0.0052), (0.0022, 0.0050), (0.0034, 0.0036), (0.0034, 0.0)], path[i] + ups[i] * 0.004 + Vector((-0.0284, 0, 0)), (-1, 0, 0), "metal", STEEL, n=6)
+k.sweep(path, rsec(0.034, 0.021, 0.008), "paint", GREY, up=ups)
+k.sweep([p - u * 0.0118 for p, u in zip(path, ups)], rsec(0.018, 0.004, 0.0018, 2), "rubber", BLACK, up=ups)
+k.sweep([p + u * 0.0118 + Vector((-0.013, 0, 0)) for p, u in zip(path, ups)], rsec(0.012, 0.008, 0.003, 2), "rubber", BLACK, up=ups)      # seal against the glass
+k.sweep([p + u * 0.002 + Vector((-0.0176, 0, 0)) for p, u in zip(path, ups)], rsec(0.0024, 0.010, 0.001, 1), "paint", GUN, up=ups)         # clamping strip with its bolts
+for i in range(2, 79, 2):
+    k.lathe([(0, 0.0024), (0.0008, 0.0022), (0.0012, 0.0012), (0.0012, 0.0)], path[i] + ups[i] * 0.002 + Vector((-0.0188, 0, 0)), (-1, 0, 0), "metal", DARK, n=8)
 for i in range(6, 76, 4):
-    for a in (-0.0205, 0.0205):
-        k.lathe([(0, 0.0036), (0.0012, 0.003), (0.0016, 0)], path[i] - ups[i] * 0.0148 + Vector((a, 0, 0)), -ups[i], "metal", MID, n=6)
+    for a in (-0.0128, 0.0128):
+        k.lathe([(0, 0.0020), (0.0007, 0.0017), (0.0010, 0)], path[i] - ups[i] * 0.0104 + Vector((a, 0, 0)), -ups[i], "metal", MID, n=6)
 MIRRORS = []
 for sg in (-1, 1):                              # mirrors and grab handles
     i = 22 if sg > 0 else 58                    # path runs from left (+y) to right
@@ -803,8 +803,8 @@ lamp = Ck()
 
 
 def lamps():
-    for i, x in enumerate((-0.443, -0.421, -0.399)):
-        y = 0.014 if i == 1 else 0.004
+    for i, x in enumerate((-0.439, -0.422, -0.405)):
+        y = 0.016 if i == 1 else 0.006
         q = [lamp.bm.verts.new((x + a * 0.0078, y + b * 0.0082, 0.0008)) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
         f_ = lamp.face(q, CK, WHITE, None, False)
         for lp, (a, b) in zip(f_.loops, ((-1, -1), (1, -1), (1, 1), (-1, 1))):

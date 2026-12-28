@@ -112,7 +112,7 @@ def noise(h, w, lo, hi, seed=0):
 IM = {"c": Image.new("RGB", (A, A), (60, 62, 64)), "h": Image.new("L", (A, A), 128), "r": Image.new("L", (A, A), 150),
       "m": Image.new("L", (A, A), 0), "e": Image.new("L", (A, A), 0)}
 DR = {n: ImageDraw.Draw(v) for n, v in IM.items()}
-PRINT, DIM, GLASS = (222, 224, 218), (176, 180, 176), (8, 11, 12)
+PRINT, DIM, GLASS = (232, 234, 228), (196, 200, 196), (8, 11, 12)
 FNT = {}
 
 
@@ -181,7 +181,7 @@ ROW = {"off": ((26, 27, 25), (164, 158, 124), 0), "green": ((22, 74, 34), (170, 
 
 
 def draw_item(P, kind, x, y, tx):
-    small = 0.70 if P.n in ("cl", "cr") else 1.0      # the consoles lie next to the pilot, their print is finer
+    small = 0.84 if P.n in ("cl", "cr") else 1.0      # the consoles lie next to the pilot, their print is finer
     if kind == "T":
         P.disc("c", x, y, 0.0062, (34, 35, 36))
         P.disc("h", x, y, 0.0062, 120)
@@ -330,13 +330,13 @@ for name in ("mp", "ped", "hud", "cl", "cr", "wl", "wr", "lamp"):
             bw, bh = L.BEZEL[0] / 2, L.BEZEL[1] / 2
             P.rect("c", (cx_ - bw, cy_ - bh, cx_ + bw, cy_ + bh), (33, 34, 36))
             P.rect("h", (cx_ - bw, cy_ - bh, cx_ + bw, cy_ + bh), 128)
-            for a, b, t in [(cx_ + sg * 0.092, cy_ - 0.0675 + i * 0.027, "") for sg in (-1, 1) for i in range(6)] + \
-                    [(cx_ - 0.0675 + i * 0.027, cy_ - 0.0955, L.KEYS[k_][i]) for i in range(6)]:
-                ka, kb = (0.0072, 0.0098) if not t else (0.0118, 0.0072)
+            for a, b, t in [(cx_ + sg * L.KEY_X, cy_ + (i - 2.5) * L.KEY_STEP, "") for sg in (-1, 1) for i in range(6)] + \
+                    [(cx_ + (i - 2.5) * L.KEY_STEP, cy_ + L.KEY_Y, L.KEYS[k_][i]) for i in range(6)]:
+                ka, kb = (0.0062, 0.0098) if not t else (0.0130, 0.0066)
                 P.rect("c", (a - ka - 0.001, b - kb - 0.001, a + ka + 0.001, b + kb + 0.001), (10, 10, 11), 0.001)
                 P.rect("c", (a - ka, b - kb, a + ka, b + kb), (52, 54, 56), 0.001)
                 P.rect("h", (a - ka, b - kb, a + ka, b + kb), 134, 0.001)
-                P.text(a, b, t or "\u2013", 0.0044 if len(t) < 5 else 0.0038)
+                P.text(a, b, t or "\u2013", 0.0054 if len(t) < 5 else 0.0046)
             for sg in (-1, 1):
                 screw(P, cx_ + sg * (bw - 0.006), cy_ + bh - 0.006, 0.0022)
                 screw(P, cx_ + sg * (bw - 0.006), cy_ - bh + 0.006, 0.0022)
@@ -369,7 +369,7 @@ for name in ("mp", "ped", "hud", "cl", "cr", "wl", "wr"):
     sd = sum(map(ord, name))
     n1, n2, n3 = noise(h, w, 3, 30, sd), noise(h, w, 30, 400, sd + 1), noise(h, w, 1.2, 4, sd + 2)
     edge = np.clip((hh - blur(hh, 3)) / 9, 0, 1) * (hh >= 126)
-    more = 0.42 if name in ("cl", "cr") else 0.0      # where sleeves and hands rub
+    more = 0.55 * np.clip(noise(h, w, 90, 700, sd + 9) - 0.55, -0.6, 1.6) if name in ("cl", "cr") else -0.10      # only where sleeves and hands rub
     worn = (np.clip(edge * 1.6 + 0.35 * n1 + 0.5 * n2 - 1.55 + more, 0, 1) * np.clip(edge * 6, 0, 1) + np.clip(0.8 * n1 + 0.4 * n2 - 2.9, 0, 0.5))[..., None]
     lum = C[s_].max(-1, keepdims=True)
     plain = np.clip((0.36 - lum) / 0.06, 0, 1)

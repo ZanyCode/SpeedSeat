@@ -217,9 +217,8 @@ void UEurofighterRig::Animate(float Dt, const FJetModel& M, bool bCockpitView, f
 	Hinge(Airbrake, M.AirbrakeActual * 48.f);
 	// the doors open first, then the legs come out of the bays
 	const float Open = FMath::SmoothStep(0.f, 0.25f, M.GearActual), Up = 1.f - FMath::SmoothStep(0.18f, 1.f, M.GearActual);
-	const float OpenMain = Open * (1.f - FMath::SmoothStep(0.90f, 1.f, M.GearActual));      // the inner doors shut again behind the legs
-	Hinge(DoorML, -86.f * OpenMain);
-	Hinge(DoorMR, 86.f * OpenMain);
+	Hinge(DoorML, -86.f * Open);
+	Hinge(DoorMR, 86.f * Open);
 	Hinge(DoorNL, 84.f * Open);
 	Hinge(DoorNR, -84.f * Open);
 	Hinge(GearL, -88.f * Up);
@@ -315,45 +314,77 @@ void UEurofighterRig::DrawScreen(int32 I, const FJetModel& M)
 	Box(C, 0, 0, ScreenPx, ScreenPx, FLinearColor(0.0015f, 0.003f, 0.004f));
 	if (I == 0)
 	{
-		// attitude: sky and ground as two polygons clipped to the circle
-		const float R = 172.f, PxDeg = 5.2f;
+		// primary flight display: attitude over the whole picture, tapes for speed and height, compass strip below
+		const float PxDeg = 6.4f, Mid = 236.f;
+		const FVector2D P(256.f, Mid);
 		const float A = FMath::DegreesToRadians(-RollDeg);
 		const FVector2D Right(FMath::Cos(A), FMath::Sin(A)), Down(-FMath::Sin(A), FMath::Cos(A));
-		const float H = FMath::Clamp(PitchDeg * PxDeg, -R * 0.96f, R * 0.96f);        // horizon below the centre with the nose up
-		const float Half = FMath::Acos(H / R);
-		TArray<FVector2D> Sky, Ground;
-		for (int32 k = 0; k <= 32; ++k)
-		{
-			const float G = FMath::Lerp(-Half, Half, k / 32.f);                       // around "down"
-			Ground.Add(O + (Down * FMath::Cos(G) + Right * FMath::Sin(G)) * R);
-			const float S = FMath::Lerp(Half, 2.f * PI - Half, k / 32.f);
-			Sky.Add(O + (Down * FMath::Cos(S) + Right * FMath::Sin(S)) * R);
-		}
-		Poly(C, Sky, FLinearColor(0.012f, 0.105f, 0.30f));
-		Poly(C, Ground, FLinearColor(0.115f, 0.055f, 0.016f));
-		for (int32 D = -80; D <= 80; D += 10)
+		const FVector2D Hz = P + Down * FMath::Clamp(PitchDeg * PxDeg, -420.f, 420.f);
+		Poly(C, { Hz - Right * 900.f - Down * 1400.f, Hz + Right * 900.f - Down * 1400.f, Hz + Right * 900.f, Hz - Right * 900.f }, FLinearColor(0.010f, 0.075f, 0.23f));
+		Poly(C, { Hz - Right * 900.f, Hz + Right * 900.f, Hz + Right * 900.f + Down * 1400.f, Hz - Right * 900.f + Down * 1400.f }, FLinearColor(0.085f, 0.042f, 0.014f));
+		Line(C, Hz - Right * 900.f, Hz + Right * 900.f, White, 3.f);
+		for (int32 D = -85; D <= 85; D += 5)
 		{
 			const float Y = (PitchDeg - D) * PxDeg;
-			if (FMath::Abs(Y) > R - 24.f) continue;
-			const float W = D == 0 ? FMath::Sqrt(R * R - Y * Y) : 46.f;
-			Line(C, O + Down * Y - Right * W, O + Down * Y + Right * W, White, D == 0 ? 3.f : 2.f);
-			if (D) { const FVector2D T = O + Down * Y + Right * 66.f; ScreenText(C, FString::FromInt(FMath::Abs(D)), T.X, T.Y, 20.f, White, 1); }
+			if (D == 0 || FMath::Abs(Y) > 128.f) continue;
+			const float W = D % 10 ? 22.f : 50.f;
+			Line(C, P + Down * Y - Right * W, P + Down * Y + Right * W, White, 2.f);
+			if (D % 10 == 0) for (float Sd : { -1.f, 1.f }) { const FVector2D T = P + Down * Y + Right * (Sd * 70.f); ScreenText(C, FString::FromInt(FMath::Abs(D)), T.X, T.Y, 21.f, White, 1); }
 		}
-		Arc(C, O, R, 0.f, 360.f, White, 2.f);
-		for (float T : { -60.f, -30.f, -20.f, -10.f, 0.f, 10.f, 20.f, 30.f, 60.f })
+		for (float T : { -60.f, -45.f, -30.f, -20.f, -10.f, 0.f, 10.f, 20.f, 30.f, 45.f, 60.f })
 		{
 			const FVector2D Dir(FMath::Sin(FMath::DegreesToRadians(T)), -FMath::Cos(FMath::DegreesToRadians(T)));
-			Line(C, O + Dir * R, O + Dir * (R + (FMath::Fmod(T, 30.f) == 0.f ? 18.f : 10.f)), White, 2.f);
+			Line(C, P + Dir * 156.f, P + Dir * (FMath::Fmod(T, 30.f) == 0.f ? 174.f : 166.f), White, 2.5f);
 		}
-		const FVector2D Bug(FMath::Sin(A), -FMath::Cos(A));
-		Line(C, O + Bug * (R - 22.f), O + Bug * R, Yellow, 6.f);
-		Line(C, O + FVector2D(-90, 0), O + FVector2D(-30, 0), Yellow, 5.f);
-		Line(C, O + FVector2D(30, 0), O + FVector2D(90, 0), Yellow, 5.f);
-		Box(C, O.X - 3, O.Y - 3, 6, 6, Yellow);
-		ScreenText(C, FString::Printf(TEXT("%.0f kt"), M.IasMs * 1.9438f), 14, 28, 34, Green);
-		ScreenText(C, FString::Printf(TEXT("%.0f ft"), -M.PosNed.Z * 3.2808f), 498, 28, 34, Green, 2);
-		ScreenText(C, FString::Printf(TEXT("M %.2f"), ShownMach(M)), 14, 484, 30, White);
-		ScreenText(C, FString::Printf(TEXT("%.1f g"), M.LoadFactor), 498, 484, 30, M.LoadFactor > 7.5f ? Red : White, 2);
+		const FVector2D Bug(FMath::Sin(A), -FMath::Cos(A)), Side(-Bug.Y, Bug.X);
+		Poly(C, { P + Bug * 154.f, P + Bug * 138.f + Side * 10.f, P + Bug * 138.f - Side * 10.f }, Yellow);
+		Line(C, P + FVector2D(-92, 0), P + FVector2D(-36, 0), Yellow, 6.f);
+		Line(C, P + FVector2D(-36, 0), P + FVector2D(-36, 14), Yellow, 6.f);
+		Line(C, P + FVector2D(36, 0), P + FVector2D(92, 0), Yellow, 6.f);
+		Line(C, P + FVector2D(36, 0), P + FVector2D(36, 14), Yellow, 6.f);
+		Box(C, P.X - 4, P.Y - 4, 8, 8, Yellow);
+		const float Vel = M.AlphaDeg * PxDeg;                                      // where the aircraft really flies
+		Arc(C, P + FVector2D(0, FMath::Clamp(Vel, -110.f, 110.f)), 11.f, 0.f, 360.f, Green, 3.f);
+		auto Tape = [&](float X, float W, float Value, float Step, int32 Big, float Px, bool bLeft)
+		{
+			Box(C, X, 48, W, 376, Dark);
+			const float Edge = bLeft ? X + W : X;
+			Line(C, FVector2D(Edge, 48), FVector2D(Edge, 424), White, 2.f);
+			const int32 First = FMath::FloorToInt32(Value / Step) - 9;
+			for (int32 k = First; k < First + 20; ++k)
+			{
+				const float Y = Mid - (k * Step - Value) * Px;
+				if (k < 0 || Y < 58.f || Y > 414.f) continue;
+				const bool bBig = k % Big == 0;
+				Line(C, FVector2D(Edge, Y), FVector2D(Edge + (bLeft ? -1.f : 1.f) * (bBig ? 16.f : 9.f), Y), White, 2.f);
+				if (bBig && FMath::Abs(Y - Mid) > 30.f) ScreenText(C, FString::Printf(TEXT("%.0f"), k * Step), bLeft ? Edge - 20.f : Edge + 20.f, Y, 21.f, White, bLeft ? 2 : 0);
+			}
+			Box(C, X - 2, Mid - 24, W + 4, 48, White);
+			Box(C, X + 1, Mid - 21, W - 2, 42, FLinearColor(0.f, 0.f, 0.f));
+			ScreenText(C, FString::Printf(TEXT("%.0f"), Value), X + W * 0.5f, Mid, 33.f, Green, 1);
+		};
+		Tape(0.f, 80.f, FMath::Max(0.f, M.IasMs * 1.9438f), 10.f, 5, 2.1f, true);
+		Tape(420.f, 92.f, FMath::Max(0.f, float(-M.PosNed.Z) * 3.2808f), 100.f, 5, 0.21f, false);
+		Box(C, 0, 0, ScreenPx, 46, Dark);
+		ScreenText(C, TEXT("KT"), 40, 24, 24, Cyan, 1);
+		ScreenText(C, FString::Printf(TEXT("M %.2f"), ShownMach(M)), 104, 24, 28, White);
+		ScreenText(C, FString::Printf(TEXT("%.1f G"), M.LoadFactor), 262, 24, 28, M.LoadFactor > 7.5f ? Red : White, 1);
+		ScreenText(C, FString::Printf(TEXT("A %.0f"), M.AlphaDeg), 404, 24, 28, M.AlphaDeg > 20.f ? Yellow : White, 2);
+		ScreenText(C, TEXT("FT"), 466, 24, 24, Cyan, 1);
+		Box(C, 0, 424, ScreenPx, 88, Dark);
+		const float Hdg = FMath::Fmod(Heading + 360.f, 360.f);
+		for (int32 k = FMath::CeilToInt32((Hdg - 44.f) / 5.f); k <= FMath::FloorToInt32((Hdg + 44.f) / 5.f); ++k)
+		{
+			const float X = 256.f + (k * 5.f - Hdg) * 5.6f;
+			Line(C, FVector2D(X, 426), FVector2D(X, k % 2 ? 434.f : 442.f), White, 2.f);
+			if (k % 2 == 0 && FMath::Abs(X - 256.f) > 44.f) ScreenText(C, FString::Printf(TEXT("%02d"), ((k / 2) % 36 + 36) % 36), X, 460, 24, White, 1);
+		}
+		Box(C, 216, 444, 80, 38, White);
+		Box(C, 218, 446, 76, 34, FLinearColor(0.f, 0.f, 0.f));
+		ScreenText(C, FString::Printf(TEXT("%03d"), FMath::RoundToInt32(Hdg) % 360), 256, 463, 31, Green, 1);
+		const float Climb = -float(M.Attitude.RotateVector(M.VelBody).Z) * 196.85f;
+		ScreenText(C, FString::Printf(TEXT("%+.0f FT/MIN"), FMath::RoundToFloat(Climb / 100.f) * 100.f), 504, 494, 22, White, 2);
+		ScreenText(C, TEXT("KURS"), 8, 494, 22, Cyan);
 	}
 	else if (I == 1)
 	{
@@ -378,7 +409,22 @@ void UEurofighterRig::DrawScreen(int32 I, const FJetModel& M)
 		// runway: centre (-650, -2700), heading 30 deg, 1300 m
 		const FVector2D Dir(FMath::Cos(FMath::DegreesToRadians(30.0)), FMath::Sin(FMath::DegreesToRadians(30.0)));
 		Line(C, At(-650 - Dir.X * 650, -2700 - Dir.Y * 650), At(-650 + Dir.X * 650, -2700 + Dir.Y * 650), FLinearColor::White, 7.f);
-		for (float Rr : { 102.4f, 204.8f }) Arc(C, O, Rr, 0.f, 360.f, FLinearColor(0.25f, 0.3f, 0.32f), 1.5f);
+		const FLinearColor Ring(0.42f, 0.50f, 0.52f);
+		Arc(C, O, 100.f, 0.f, 360.f, Ring, 1.5f);
+		Arc(C, O, 200.f, 0.f, 360.f, Ring, 2.f);
+		for (int32 k = 0; k < 36; ++k)
+		{
+			const double G = FMath::DegreesToRadians(k * 10.0);
+			const FVector2D U(FMath::Sin(G), -FMath::Cos(G));
+			Line(C, O + U * (k % 3 ? 193.f : 186.f), O + U * 200.f, White, k % 3 ? 1.5f : 2.5f);
+			if (k % 9 == 0) ScreenText(C, k == 0 ? TEXT("N") : k == 9 ? TEXT("O") : k == 18 ? TEXT("S") : TEXT("W"), O.X + U.X * 172.f, O.Y + U.Y * 172.f, 27, k ? White : Yellow, 1);
+		}
+		// approach paths of both runway directions and the bearing to the airfield
+		for (double S : { -1.0, 1.0 }) Line(C, At(-650 + Dir.X * 650 * S, -2700 + Dir.Y * 650 * S), At(-650 + Dir.X * 3600 * S, -2700 + Dir.Y * 3600 * S), Cyan, 1.5f);
+		{
+			FVector2D To = At(-650, -2700) - O;
+			if (To.Size() > 210.0) { To = To.GetSafeNormal(); const FVector2D Sd(-To.Y, To.X); Poly(C, { O + To * 226.f, O + To * 204.f + Sd * 10.f, O + To * 204.f - Sd * 10.f }, Cyan); }
+		}
 		const double Hr = FMath::DegreesToRadians(double(Heading));
 		const FVector2D F(FMath::Sin(Hr), -FMath::Cos(Hr)), Rt2(-F.Y, F.X);
 		Line(C, O, O + F * 230.f, Yellow, 1.5f);
@@ -387,34 +433,61 @@ void UEurofighterRig::DrawScreen(int32 I, const FJetModel& M)
 		ScreenText(C, FString::Printf(TEXT("KURS %03d"), FMath::RoundToInt(Heading + 360.f) % 360), 12, 23, 30, Green);
 		ScreenText(C, FString::Printf(TEXT("%.0f KM"), Range * 0.001f), 500, 23, 30, Cyan, 2);
 		const FVector2D ToRwy(-650.0 - N, -2700.0 - E);
-		Box(C, 0, 470, ScreenPx, 42, Dark);
+		const float RwyKm = float(ToRwy.Size()) * 0.001f, Speed = FMath::Max(1.f, float(M.VelBody.Size()));
+		const int32 Eta = FMath::Min(5999, FMath::RoundToInt32(RwyKm * 1000.f / Speed));
+		Box(C, 0, 428, ScreenPx, 84, Dark);
+		ScreenText(C, FString::Printf(TEXT("GS %.0f KT"), Speed * 1.9438f), 12, 450, 25, White);
+		ScreenText(C, FString::Printf(TEXT("ZEIT %d:%02d"), Eta / 60, Eta % 60), 500, 450, 25, White, 2);
 		ScreenText(C, FString::Printf(TEXT("PISTE %03d   %.1f KM"), FMath::RoundToInt32(FMath::RadiansToDegrees(FMath::Atan2(ToRwy.Y, ToRwy.X)) + 360.0) % 360, ToRwy.Size() * 0.001), 256, 491, 28, White, 1);
 	}
 	else
 	{
-		ScreenText(C, TEXT("TRIEBWERK"), 256, 22, 26, Cyan, 1);
+		// engines above, their values as a table, fuel by tank, state of the systems
+		const float G = M.GearActual, Ab = M.Afterburner;
+		const FLinearColor Col = Ab > 0.05f ? Yellow : Green, Edge(0.10f, 0.13f, 0.145f);
 		for (int32 E = 0; E < 2; ++E)
 		{
-			const FVector2D Q(E ? 372.f : 140.f, 142.f);
-			const float N = M.EngineRpm - (E ? 0.6f : 0.f);
-			const float T = FMath::Clamp((N - 40.f) / 65.f, 0.f, 1.f);
-			const FLinearColor Col = M.Afterburner > 0.05f ? Yellow : Green;
-			Arc(C, Q, 76.f, -135.f, 135.f, Grey, 11.f);
-			Arc(C, Q, 76.f, -135.f, -135.f + 270.f * T, Col, 11.f);
-			ScreenText(C, FString::Printf(TEXT("%.0f"), N), Q.X, Q.Y - 2.f, 50, Col, 1);
-			ScreenText(C, TEXT("% N"), Q.X, Q.Y + 36.f, 20, White, 1);
-			ScreenText(C, FString::Printf(TEXT("TGT %.0f"), 420.f + 380.f * M.Spool + 90.f * M.Afterburner), Q.X, 246, 26, Col, 1);
+			const FVector2D Q(E ? 402.f : 110.f, 86.f);
+			const float N = M.EngineRpm - (E ? 0.6f : 0.f), T = FMath::Clamp((N - 40.f) / 65.f, 0.f, 1.f);
+			Arc(C, Q, 70.f, -135.f, 135.f, Edge, 12.f);
+			Arc(C, Q, 70.f, 112.f, 135.f, Red, 12.f);
+			Arc(C, Q, 70.f, -135.f, -135.f + 270.f * T, Col, 12.f);
+			ScreenText(C, FString::Printf(TEXT("%.0f"), N), Q.X, Q.Y, 50, Col, 1);
+			ScreenText(C, E ? TEXT("R") : TEXT("L"), Q.X, Q.Y + 46.f, 26, Cyan, 1);
+			const float X = E ? 402.f : 110.f, Dl = E ? 1.f : 0.f;
+			const float Vals[4] = { 420.f + 380.f * M.Spool + 90.f * Ab - 4.f * Dl, 12.f + 62.f * M.Spool + 158.f * Ab - Dl, 38.f + 22.f * M.Spool - Dl, 32.f - 10.f * M.Spool + 68.f * Ab };
+			for (int32 k = 0; k < 4; ++k) ScreenText(C, FString::Printf(TEXT("%.0f"), Vals[k]), X, 172.f + k * 29.f, 27, k == 0 && Vals[0] > 850.f ? Yellow : Green, 1);
 		}
-		Line(C, FVector2D(30, 274), FVector2D(482, 274), Grey, 2.f);
-		ScreenText(C, TEXT("KRAFTSTOFF"), 36, 300, 24, White);
-		ScreenText(C, FString::Printf(TEXT("%d KG"), FMath::RoundToInt32(Fuel * 0.01f) * 100), 476, 300, 28, Fuel < 800.f ? Red : Green, 2);
-		Box(C, 36, 322, 440, 14, Grey);
-		Box(C, 36, 322, 440.f * Fuel / 5000.f, 14, Fuel < 800.f ? Red : Green);
-		auto Row = [&](float Y, const TCHAR* K, const TCHAR* V, const FLinearColor& Col) { ScreenText(C, K, 36, Y, 26, White); ScreenText(C, V, 476, Y, 28, Col, 2); };
-		const float G = M.GearActual;
-		Row(372, TEXT("FAHRWERK"), G > 0.99f ? TEXT("UNTEN") : G < 0.01f ? TEXT("OBEN") : TEXT("LÄUFT"), G > 0.01f && G < 0.99f ? Yellow : Green);
-		Row(414, TEXT("LUFTBREMSE"), M.AirbrakeActual > 0.02f ? TEXT("OFFEN") : TEXT("ZU"), M.AirbrakeActual > 0.02f ? Yellow : Green);
-		Row(456, TEXT("NACHBRENNER"), M.Afterburner > 0.05f ? TEXT("AN") : TEXT("AUS"), M.Afterburner > 0.05f ? Yellow : Green);
+		ScreenText(C, TEXT("N %"), 256, 86, 26, White, 1);
+		const TCHAR* Names[4] = { TEXT("TGT °C"), TEXT("KG/MIN"), TEXT("ÖL PSI"), TEXT("DÜSE %") };
+		for (int32 k = 0; k < 4; ++k) ScreenText(C, Names[k], 256, 172.f + k * 29.f, 24, White, 1);
+		Line(C, FVector2D(12, 280), FVector2D(500, 280), Edge, 2.5f);
+		// 5000 kg in the fuselage and two wing tanks: the wings run dry first
+		ScreenText(C, TEXT("KRAFTSTOFF"), 14, 302, 24, White);
+		ScreenText(C, FString::Printf(TEXT("%d KG"), FMath::RoundToInt32(Fuel * 0.01f) * 100), 498, 302, 30, Fuel < 800.f ? Red : Green, 2);
+		const float Wing = FMath::Clamp((Fuel - 2600.f) / 2400.f, 0.f, 1.f), Body = FMath::Clamp(Fuel / 2600.f, 0.f, 1.f);
+		for (int32 k = 0; k < 3; ++k)
+		{
+			const float X = k == 0 ? 14.f : k == 1 ? 136.f : 392.f, W = k == 1 ? 240.f : 106.f, Part = k == 1 ? Body : Wing;
+			Box(C, X, 322, W, 26, Edge);
+			Box(C, X + 2, 324, (W - 4) * Part, 22, k == 1 && Part < 0.3f ? Red : FLinearColor(0.03f, 0.40f, 0.09f));
+			ScreenText(C, k == 0 ? TEXT("FL L") : k == 1 ? TEXT("RUMPF") : TEXT("FL R"), X + W * 0.5f, 335, 21, White, 1);
+		}
+		Line(C, FVector2D(12, 362), FVector2D(500, 362), Edge, 2.5f);
+		auto State = [&](int32 k, const TCHAR* K, const TCHAR* V, const FLinearColor& On)
+		{
+			const float X = 14.f + (k % 3) * 164.f, Y = 374.f + (k / 3) * 68.f;
+			Box(C, X, Y, 156, 60, Edge);
+			Box(C, X + 2, Y + 2, 152, 56, FLinearColor(0.006f, 0.010f, 0.012f));
+			ScreenText(C, K, X + 78.f, Y + 17.f, 20, White, 1);
+			ScreenText(C, V, X + 78.f, Y + 42.f, 27, On, 1);
+		};
+		State(0, TEXT("FAHRWERK"), G > 0.99f ? TEXT("UNTEN") : G < 0.01f ? TEXT("OBEN") : TEXT("LÄUFT"), G > 0.01f && G < 0.99f ? Yellow : Green);
+		State(1, TEXT("BREMSE"), M.AirbrakeActual > 0.02f ? TEXT("OFFEN") : TEXT("ZU"), M.AirbrakeActual > 0.02f ? Yellow : Green);
+		State(2, TEXT("NACHBR."), Ab > 0.05f ? TEXT("AN") : TEXT("AUS"), Ab > 0.05f ? Yellow : Green);
+		State(3, TEXT("HYD BAR"), TEXT("280 280"), Green);
+		State(4, TEXT("GEN"), TEXT("L  R"), Green);
+		State(5, TEXT("FCS"), TEXT("1 2 3 4"), Green);
 	}
 	Pen.Flush(C);
 	for (const FQueuedText& T : Texts) DrawQueuedText(C, T.S, T.X, T.Y, T.Px, T.Col, T.Align);

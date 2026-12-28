@@ -10,9 +10,10 @@ EYE = (4.71, 0.0, 1.0676)            # aircraft axes: +x forward, +y left, +z up
 TILT = math.radians(14)              # main panel leans away from the pilot at the top
 MP_C = (0.70, 0.0, -0.425)           # middle of the main panel
 CONSOLE_Z = -0.555
-SCREENS = {"L": (-0.215, 0.035), "C": (0.0, -0.045), "R": (0.215, 0.035)}
-SCREEN = 0.163                       # edge of the visible picture
-BEZEL = (0.205, 0.215)
+SCREENS = {"L": (-0.232, 0.036), "C": (0.0, -0.053), "R": (0.232, 0.036)}
+SCREEN = 0.188                       # edge of the visible picture
+BEZEL = (0.228, 0.236)
+KEY_X, KEY_Y, KEY_STEP = 0.1040, -0.1070, 0.031
 HUD_C, HUD_TILT, HUD_W, HUD_H = (0.62, 0.0, -0.052), math.radians(32), 0.36, 0.27
 
 ATLAS = 4096
@@ -55,57 +56,61 @@ def item(panel, kind, x, y, *text):
 
 
 # main panel, above the middle display: warning lamps
-plate("mp", -0.110, 0.068, 0.110, 0.150, "")
+plate("mp", -0.112, 0.070, 0.112, 0.152, "")
 CAP = ["HYD L", "HYD R", "ÖL L", "ÖL R", "GEN L", "GEN R", "TANK L", "TANK R", "KABINE", "LUFT", "BREMSE", "HAKEN"]
 for i, s in enumerate(CAP):
-    item("mp", "C", -0.0765 + (i % 4) * 0.051, 0.126 - (i // 4) * 0.021, s, "off")
+    item("mp", "C", -0.0765 + (i % 4) * 0.051, 0.130 - (i // 4) * 0.0195, s, "off")
 # left: radio, landing gear
-plate("mp", -0.462, 0.050, -0.324, 0.146, "")
-item("mp", "X", -0.393, 0.0985, "FUNK 1", 0.0056)
-item("mp", "D", -0.393, 0.119, "123.450", 0.062)
-item("mp", "K", -0.436, 0.075, "LAUT", 6)
-item("mp", "K", -0.350, 0.075, "FREQ", 0)
-item("mp", "P", -0.404, 0.076, "SQL", 0)
-item("mp", "P", -0.381, 0.076, "SND", 1)
-plate("mp", -0.462, -0.072, -0.324, 0.046, "FAHRWERK")
-for x, s in ((-0.443, "L"), (-0.421, "B"), (-0.399, "R")):
-    item("mp", "C", x, 0.004 if s != "B" else 0.014, s, "off")
-item("mp", "L", -0.352, -0.012, "gear")
-item("mp", "X", -0.375, 0.018, "EIN", 0.0045)
-item("mp", "X", -0.375, -0.050, "AUS", 0.0045)
-item("mp", "T", -0.440, -0.042, "HUPE", "AUS")
-item("mp", "T", -0.408, -0.042, "NOT", "NORM")
-# right: standby gauges
-plate("mp", 0.324, 0.036, 0.462, 0.146, "")
-item("mp", "R", 0.393, 0.084, "cab")
-plate("mp", 0.324, -0.072, 0.462, 0.032, "UHR")
-item("mp", "R", 0.393, -0.024, "clock")
+plate("mp", -0.463, 0.052, -0.351, 0.146, "")
+item("mp", "X", -0.407, 0.0985, "FUNK 1", 0.0056)
+item("mp", "D", -0.407, 0.121, "123.450", 0.070)
+item("mp", "K", -0.432, 0.074, "LAUT", 6)
+item("mp", "K", -0.376, 0.074, "FREQ", 0)
+item("mp", "P", -0.407, 0.076, "SND", 1)
+plate("mp", -0.463, -0.080, -0.351, 0.048, "FAHRWERK")
+for x, s in ((-0.439, "L"), (-0.422, "B"), (-0.405, "R")):
+    item("mp", "C", x, 0.006 if s != "B" else 0.016, s, "off")
+item("mp", "L", -0.369, -0.016, "gear")
+item("mp", "X", -0.388, 0.022, "EIN", 0.0045)
+item("mp", "X", -0.388, -0.060, "AUS", 0.0045)
+item("mp", "T", -0.437, -0.046, "HUPE", "AUS")
+item("mp", "T", -0.407, -0.046, "NOT", "NORM")
+# right: get-you-home readings and the keys of the warning system, no round gauges
+plate("mp", 0.351, 0.052, 0.463, 0.146, "")
+item("mp", "X", 0.384, 0.0985, "LUFTDRUCK", 0.0050)
+item("mp", "D", 0.407, 0.121, "1013 HPA", 0.074)
+item("mp", "K", 0.428, 0.074, "QNH", 0)
+item("mp", "P", 0.370, 0.076, "STD", 1)
+item("mp", "P", 0.395, 0.076, "RAD ALT", 0)
+plate("mp", 0.351, -0.080, 0.463, 0.048, "WARNSYSTEM")
+for i, s in enumerate(("RUHE", "TON", "TEST", "KAT 1", "KAT 2", "KAT 3", "MWS", "LWR", "GPWS", "LINK", "BIT", "LÖ")):
+    item("mp", "P", 0.370 + (i % 3) * 0.0265, 0.022 - (i // 3) * 0.0275, s, i in (1, 6, 8))
 # lower row
-plate("mp", -0.462, -0.150, -0.290, -0.078, "AUSSENLICHT")
+plate("mp", -0.463, -0.158, -0.290, -0.086, "AUSSENLICHT")
 for i, (s, t) in enumerate((("LANDUNG", "EIN"), ("ROLLEN", "EIN"), ("POSITION", "HELL"), ("BLITZ", "EIN"))):
-    item("mp", "T", -0.424 + (i % 4) * 0.0385, -0.122, s, t)
-plate("mp", -0.284, -0.208, -0.110, -0.078, "SELBSTSCHUTZ")
+    item("mp", "T", -0.434 + (i % 4) * 0.0385, -0.132, s, t)
+plate("mp", -0.284, -0.211, -0.120, -0.086, "SELBSTSCHUTZ")
 for i, s in enumerate(("ESM", "ECM", "DÜPPEL", "FACKEL", "LEIN", "LASER")):
-    item("mp", "P", -0.258 + (i % 3) * 0.030, -0.113 - (i // 3) * 0.032, s, i == 0)
-item("mp", "K", -0.142, -0.124, "WAHL", 5)
+    item("mp", "P", -0.258 + (i % 3) * 0.030, -0.115 - (i // 3) * 0.028, s, i == 0)
+item("mp", "K", -0.146, -0.130, "WAHL", 5)
 item("mp", "G", -0.258, -0.186, "SCHARF", "SICHER")
 item("mp", "T", -0.214, -0.186, "MAN", "AUTO")
-item("mp", "K", -0.142, -0.181, "STUFE", 7)
-plate("mp", 0.110, -0.208, 0.284, -0.078, "TRIEBWERKE")
-item("mp", "P", 0.140, -0.114, "START L", 1)
-item("mp", "P", 0.172, -0.114, "START R", 1)
-item("mp", "G", 0.140, -0.170, "HAHN L", "AUF")
-item("mp", "G", 0.184, -0.170, "HAHN R", "AUF")
-item("mp", "T", 0.222, -0.170, "PUMPE L", "EIN")
-item("mp", "T", 0.258, -0.170, "PUMPE R", "EIN")
-item("mp", "K", 0.244, -0.116, "ZÜNDUNG", 3)
-plate("mp", 0.290, -0.150, 0.462, -0.078, "ELEKTRIK")
+item("mp", "K", -0.146, -0.186, "STUFE", 7)
+plate("mp", 0.120, -0.211, 0.284, -0.086, "TRIEBWERKE")
+item("mp", "P", 0.142, -0.118, "START L", 1)
+item("mp", "P", 0.172, -0.118, "START R", 1)
+item("mp", "G", 0.142, -0.176, "HAHN L", "AUF")
+item("mp", "G", 0.184, -0.176, "HAHN R", "AUF")
+item("mp", "T", 0.224, -0.182, "PUMPE L", "EIN")
+item("mp", "T", 0.260, -0.182, "PUMPE R", "EIN")
+item("mp", "K", 0.246, -0.130, "ZÜNDUNG", 3)
+plate("mp", 0.290, -0.158, 0.463, -0.086, "ELEKTRIK")
 for i, (s, t) in enumerate((("BATT", "EIN"), ("GEN L", "EIN"), ("GEN R", "EIN"), ("EXTERN", "AUS"))):
-    item("mp", "T", 0.312 + i * 0.0375, -0.122, s, t)
+    item("mp", "T", 0.318 + i * 0.0385, -0.132, s, t)
 
 # pedestal between the knees: way points
 plate("ped", -0.142, 0.110, 0.142, 0.292, "WEGPUNKT")
-item("ped", "D", -0.062, 0.247, "WP 01  030/2.0", 0.124)
+item("ped", "D", -0.090, 0.247, "WP 01  030", 0.084)
 for i, s in enumerate(("1", "2N", "3", "4W", "5", "6O", "7", "8S", "9", "LÖ", "0", "EIN")):
     item("ped", "P", -0.112 + (i % 3) * 0.031, 0.217 - (i // 3) * 0.0285, s, 0)
 item("ped", "K", 0.042, 0.196, "KURS", 0)
