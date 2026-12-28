@@ -73,7 +73,8 @@ _T = {}
 def textures():
     if not _T:
         _T.update(kc=_array("TA_Kit_C", "K", "_C", True), kn=_array("TA_Kit_N", "K", "_N", False), gc=_array("TA_Ground_C", "G", "_C", True), gn=_array("TA_Ground_N", "G", "_N", False),
-                  noise=B.tex(os.path.join(B.TOOLS_OUT, "textures", "T_CrownNoise.png"), srgb=False))
+                  noise=B.tex(os.path.join(B.TOOLS_OUT, "kit", "T_GroundNoise.png"), "/Game/Flight/Kit/Textures", srgb=False),
+                  cracks=B.tex(os.path.join(B.TOOLS_OUT, "kit", "T_PavingCracks.png"), "/Game/Flight/Kit/Textures", srgb=False))
     return _T
 
 
@@ -164,7 +165,7 @@ if (U1.x > 2.5 && U1.x < 4.5) {                                                 
   float2 id = floor(q); float h = frac(sin(dot(id, float2(12.99, 78.23)) + PR * 37.0) * 43758.5);
   c *= 0.84 + 0.30 * h; c = lerp(c, dot(c, 0.333).xxx * float3(1.06, 1.0, 0.92), 0.30 * frac(h * 7.3));
   if (U1.x > 3.5) {
-    c *= lerp(0.55, 1.06, N.a);                                                        // the hollows of the profile stay darker from afar as well
+    c *= lerp(0.80, 1.05, N.a);                                                        // the hollows of the profile stay darker from afar as well
     float x = U0.x * 2.0 / 0.33, col = floor(x), row = floor(U2.x / 1.45), down_ = 1.0 - frac(U2.x / 1.45);      // screws every 33 cm in rows
     float r1 = frac(sin(dot(float2(col, row), float2(39.3, 11.1)) + PR * 11.0) * 43758.5), len = 0.12 + 0.75 * frac(r1 * 17.0);
     float run = step(0.52, r1) * exp(-pow((frac(x) - 0.5) / (0.06 + 0.05 * down_), 2.0)) * saturate(1.0 - down_ / len);
@@ -174,13 +175,16 @@ if (U1.x > 2.5 && U1.x < 4.5) {                                                 
   }
 }
 float drip = smoothstep(0.60, 0.90, st) * smoothstep(1.8, 0.1, below) * smoothstep(0.35, 0.65, n) * weather;     // dark streaks below the eaves
-c *= 1.0 - 0.60 * drip;
+c *= 1.0 - (U1.x > 2.5 && U1.x < 4.5 ? 0.28 : 0.60) * drip;
 float touch = weather * smoothstep(0.55, 0.85, U2.x) * smoothstep(1.75, 1.15, U2.x) * smoothstep(0.25, 0.95, n);      // hands, shoulders, bicycles
 c = lerp(c, c * float3(0.70, 0.64, 0.56), touch * 0.45);
 float splash = weather * saturate(1.0 - U2.x / (0.55 + 0.35 * n)); splash *= splash;                 // earth thrown up by the rain
 c = lerp(c, float3(0.150, 0.105, 0.065) * (0.7 + 0.6 * C.g), splash * 0.85);
 float mould = weather * smoothstep(0.45, 1.05, n * 0.55 + st * 0.35 + 0.35 * saturate(1.0 - U2.x / 0.7)) * (abs(U1.x - 7.0) < 0.5 || abs(U1.x - 2.0) < 0.5 || abs(U1.x - 10.0) < 0.5 ? 1.0 : 0.25);
 c = lerp(c, c * float3(0.42, 0.46, 0.36), mould * 0.55);                            // green-black growth on masonry near the ground
+float mas = abs(U1.x - 7.0) < 0.5 || abs(U1.x - 2.0) < 0.5 || abs(U1.x - 10.0) < 0.5 ? weather : 0.0, tide = 0.30 + 0.55 * n + 0.22 * st;      // damp rises in masonry and leaves a pale rim of salt
+c = lerp(c, c * float3(0.56, 0.54, 0.47), mas * smoothstep(tide, tide - 0.14, U2.x) * 0.72);
+c = lerp(c, dot(c, 0.333).xxx + 0.10, mas * 0.38 * smoothstep(0.07, 0.0, abs(U2.x - tide - 0.02)) * smoothstep(0.35, 0.65, st));
 c *= lerp(0.66, 1.0, saturate(below / 0.55));
 c *= lerp(0.55, 1.0, VC.a);
 R = saturate(N.b + splash * 0.2);
@@ -241,7 +245,7 @@ def kit_material():
         B.out(m, c, MP.MP_NORMAL, "Nrm")
         B.out(m, B.const(m, 0.4), MP.MP_SPECULAR)
         B.out(m, shade_bounce(m, (c, "return"), (c, "A")), MP.MP_EMISSIVE_COLOR)
-    return cached("M_Kit", (KIT_COL, BOUNCE, 4), make)
+    return cached("M_Kit", (KIT_COL, BOUNCE, 5), make)
 
 
 def _join(m, e, y):
@@ -405,6 +409,15 @@ if (pj < Plaza.z) {
 }
 float rut = smoothstep(0.50, 0.10, abs(dS - 0.82 + (Na.r - 0.5) * 0.55 + (Nb.r - 0.5) * 0.18)) * step(0.02, dS) * step(0.0, Plaza.z);          // wheel tracks (streets only, not round the gravel of the airfield): packed, darker
 s *= 1.0 - 0.56 * rut * lerp(0.55, 1.0, smoothstep(0.30, 0.6, Na.r + 0.15));
+float2 rn = 0;
+if (Q > 0.5 && dS < 2.4 && dS > 0.02 && Plaza.z > 0.0) {                               // the ruts are pressed in, their rims pushed up: slope across the street
+  float2 px_ = ddx(p.xy), py_ = ddy(p.xy); float dt_ = px_.x * py_.y - px_.y * py_.x, sx_ = ddx(dS), sy_ = ddy(dS);
+  float2 gd = float2(py_.y * sx_ - px_.y * sy_, px_.x * sy_ - py_.x * sx_) / (abs(dt_) < 1e-9 ? 1e-9 : dt_);
+  gd /= max(length(gd), 0.3);
+  float rx = (dS - 0.82 + (Na.r - 0.5) * 0.55 + (Nb.r - 0.5) * 0.18) / 0.20;
+  rn = gd * (-1.15 * rx * exp(-rx * rx) + 0.22 * sin(rx * 2.2) * exp(-0.35 * rx * rx)) * smoothstep(0.12, 0.45, Na.r + 0.15);
+  s *= 1.0 - 0.30 * smoothstep(0.75, 1.05, abs(rx)) * smoothstep(1.7, 1.15, abs(rx));      // the broken rim throws a line of shade
+}
 float crest = step(0.0, Plaza.z) * (smoothstep(0.42, 0.10, dS + (Nb.r - 0.5) * 0.4) + 0.8 * smoothstep(0.25, 0.05, abs(dS - 1.45 + (Na.r - 0.5) * 0.8)));      // loose gravel between and beside the wheels
 s = lerp(s, Cg.rgb * float3(0.96, 0.88, 0.76) * (0.72 + 0.5 * Ht), saturate(crest) * smoothstep(0.24, 0.50, Cg.a) * 0.92);
 c = lerp(c, Cg.rgb * float3(0.86, 0.76, 0.66), stone * 0.65 * W.z * (1.0 - W.w));
@@ -417,9 +430,19 @@ c = lerp(c, s, W.x);
 c = lerp(c, Cs.rgb * float3(0.62, 0.60, 0.56) * (0.6 + 0.8 * Ht), (1.0 - W.y) * smoothstep(3.10, 2.70, dA + (Nb.r - 0.5) * 0.5) * 0.30);     // gravel along the asphalt
 c = lerp(c, Cs.rgb * 0.9 * lerp(0.80, 1.08, Ht), (1.0 - W.y) * (1.0 - W.w) * smoothstep(3.9, 2.6, dA + (Na.r - 0.5) * 1.6 + (Nb.r - 0.5) * 0.9 + (Ht - 0.5) * 1.0) * 0.85);
 float dirt = saturate(Map.a / 0.32) * (1.0 - smoothstep(0.36, 0.44, Map.a));
-float dm = smoothstep(0.22, 0.95, dirt * 0.95 + (Na.r - 0.5) * 0.45 + (Nb.r - 0.5) * 0.16);
-c = lerp(c, float3(0.088, 0.066, 0.042) * (0.55 + 0.9 * Ht), dm * 0.74);                // damp earth, dust and rotten leaves
-float2 pt = 0;                                                                        // slope of the pebbles
+float dm = smoothstep(0.14, 0.72, dirt * 0.95 + (Na.r - 0.5) * 0.50 + (Nb.r - 0.5) * 0.25);
+c = lerp(c, lerp(float3(0.088, 0.066, 0.042), float3(0.060, 0.066, 0.026), smoothstep(0.45, 0.70, Nb.r) * smoothstep(0.5, 0.95, dirt)) * (0.45 + 1.0 * Ht), dm * 0.84);                // damp earth, dust and rotten leaves
+float2 pt = rn;                                                                       // slope of the ruts, stones and pebbles
+[branch] if (Q > 0.5 && pw < 0.14 && W.y < 0.9) {      // single stones of 2 to 7 cm, more beside the wheels and at walls
+  float2 bc = p.xy / 0.40, bi = floor(bc);
+  float4 bh_ = frac(sin(float4(dot(bi, float2(127.1, 311.7)), dot(bi, float2(269.5, 183.3)), dot(bi, float2(419.2, 371.9)), dot(bi, float2(77.7, 157.3)))) * 43758.547);
+  float2 bp = (frac(bc) - 0.25 - 0.5 * bh_.yz) * 0.40; float ba = atan2(bp.y, bp.x), br_ = (0.013 + 0.034 * bh_.x * bh_.x) * (1.0 + 0.18 * sin(ba * 2.0 + bh_.w * 40.0) + 0.13 * sin(ba * 3.0 + bh_.x * 20.0) + 0.05 * sin(ba * 7.0 + bh_.y * 30.0));
+  float bd = length(bp) / br_, on_ = step(bh_.w, 0.10 + 0.40 * stony * saturate(crest + 0.2) + 0.38 * dirt) * saturate(1.7 - pw * 12.0) * (W.w > 0.5 ? 0.3 : 1.0), bw = max(pw * 12.0, 0.06);
+  c *= 1.0 - 0.55 * on_ * smoothstep(1.55, 0.8, length(bp + float2(0.007, 0.005)) / br_);
+  float bin = on_ * smoothstep(1.0 + bw, 1.0 - bw, bd);
+  c = lerp(c, Cg.rgb * lerp(float3(0.52, 0.50, 0.48), float3(1.25, 1.20, 1.12), bh_.y) * (0.75 + 0.5 * Nk.r), bin);
+  pt = lerp(pt, bp / br_ * 1.1, bin);
+}
 [branch] if (Q > 0.5 && pw < 0.05 && W.y < 0.9) {      // pebbles everywhere, dry leaves only near walls and hedges: each with its own outline, light side and shadow
   float2 lc = p.xy / 0.085, li = floor(lc);
   float4 lh = frac(sin(float4(dot(li, float2(127.1, 311.7)), dot(li, float2(269.5, 183.3)), dot(li, float2(419.2, 371.9)), dot(li, float2(77.7, 157.3)))) * 43758.547);
@@ -439,7 +462,7 @@ float2 pt = 0;                                                                  
     c *= 1.0 - 0.45 * dens * lfar * smoothstep(1.45, 0.9, shp);
     float in_ = dens * lfar * smoothstep(1.0 + lw, 1.0 - lw, le);
     c = lerp(c, Cg.rgb * lerp(float3(0.80, 0.72, 0.62), float3(1.10, 1.02, 0.92), lh.x) * (0.85 + 0.35 * Ht), in_ * 0.9);
-    pt = lp / max(rr, 0.001) * in_ * 0.9;
+    pt += lp / max(rr, 0.001) * in_ * 0.9;
   }
 }
 float3 a = Ca.rgb / (1.0 + dot(Ca.rgb, 1.0) * 1.6) * (1.22 + 0.16 * Na.r);           // stones stand out less, the binder is worn unevenly
@@ -526,7 +549,7 @@ return float3(p / 240.0, length(p * 0.01 - Plaza.xy) + e * 0.9 < Plaza.z ? 5.0 :
         B.out(m, col, MP.MP_NORMAL, "Nrm")
         B.out(m, col, MP.MP_ROUGHNESS, "R")
         B.out(m, B.op(m, unreal.MaterialExpressionMultiply, w, B.const(m, float(strength)), a_out="O"), MP.MP_OPACITY)
-    return cached("M_Ground" + name, (G_WEIGHT, G_COLOR, tex_path[-24:], frame, furrow_deg, sand_slice, strength, plaza, 3), make)
+    return cached("M_Ground" + name, (G_WEIGHT, G_COLOR, tex_path[-24:], frame, furrow_deg, sand_slice, strength, plaza, 4), make)
 
 
 MOWN = """
@@ -552,7 +575,7 @@ float near = saturate(1.3 - aw * 9.0);
 c *= lerp(1.0, lerp(0.62, 1.34, saturate(k * 0.8 + f * 0.45 - 0.12)), near);          // short stubble with dark gaps
 float ln = clamp(sin((l + (n - 0.5) * 0.9 + 0.5 * sin(a * 0.021)) * 3.14159 / 5.2) * 2.5, -1.0, 1.0) * saturate(1.5 - aw * 0.35);
 float big = 0.5 + 0.27 * sin(a * 0.047 + 1.9 * sin(l * 0.061 + 0.7)) + 0.23 * sin(l * 0.088 + 1.6 * sin(a * 0.033 + 2.0));      // poor and good soil, tens of metres wide: the small noises only fray its borders
-c *= 1.0 + 0.17 * ln * lerp(0.45, 1.0, big) * lerp(1.0, 0.55, near);
+c *= lerp(1.14, 1.0, near) * (1.0 + 0.27 * ln * lerp(0.55, 1.0, big) * lerp(1.0, 0.45, near));      // cut grass is paler than the meadow and shows the lanes of the mower
 float dry = smoothstep(0.52, 0.86, big * 0.70 + z * 0.22 + n * 0.10 + f * 0.08 + 0.04 * ln), bare = smoothstep(0.70, 0.80, (1.0 - big) * 0.46 + z * 0.28 + n * 0.16 + f * 0.10);      // straw where the soil is thin, earth where it is trodden or burnt
 c = lerp(c, float3(0.225, 0.185, 0.082) * (0.70 + 0.6 * k), dry * 0.62);
 c = lerp(c, c * float3(0.62, 0.80, 0.60), smoothstep(0.60, 0.80, f * 0.55 + (1.0 - n) * 0.50) * lerp(0.16, 0.50, near));      // lusher clumps
@@ -621,7 +644,7 @@ def mown_material(meta, air_path, frame):
         B.out(m, c, MP.MP_BASE_COLOR, "return")
         B.out(m, c, MP.MP_ROUGHNESS, "R")
         B.out(m, c, MP.MP_OPACITY, "O")
-    return cached("M_GroundMown", (MOWN, rw["center"], h, x0, ext, frame, 2), make)
+    return cached("M_GroundMown", (MOWN, rw["center"], h, x0, ext, frame, 3), make)
 
 
 RUNWAY = CRACK + """
@@ -629,23 +652,26 @@ float2 q = LWCToFloat(P).xy * 0.01 - Org;
 float a = dot(q, Dir), l = dot(q, float2(-Dir.y, Dir.x));
 float aw = max(fwidth(l), 0.02), al = abs(l), at = HalfL - abs(a);                   // at: distance from the nearer end
 float n = Na.r, f = Nb.r, k = Nk.r;
-float3 c = Ca.rgb / (1.0 + dot(Ca.rgb, 1.0) * 1.5) * (1.52 + 0.40 * n);                                 // the binder is worn: stones hardly stand out
+float3 c = Ca.rgb / (1.0 + dot(Ca.rgb, 1.0) * 1.5) * (1.66 + 0.10 * n);                                 // the binder is worn: stones hardly stand out
 c = lerp(c, dot(c, 0.333).xxx * float3(1.06, 1.0, 0.92), 0.6);
-c *= 0.89 + 0.22 * smoothstep(0.15, 0.85, Ns.r * 0.45 + n * 0.55);                       // strips laid and bleached differently, tyre dust along the way
-float2 cell = floor(float2(a / 17.0, l / 3.75));                                     // repaired pieces, darker or paler
-float h = frac(sin(dot(cell, float2(12.99, 78.23))) * 43758.5);
-c *= h > 0.95 ? 0.84 : (h > 0.90 ? 1.06 : 1.0);
-float seam = abs(frac((l + 0.09 * sin(a * 0.9 + l) + 0.05 * sin(a * 2.7) + (k - 0.5) * 0.10) / 3.75 + 0.5) - 0.5) * 3.75, tars = smoothstep(0.50, 0.62, n * 0.6 + f * 0.4);      // seams opened and were filled with tar here and there
-c = lerp(c, float3(0.024, 0.023, 0.022), smoothstep(lerp(0.012, 0.045, tars) + aw, 0.0, seam - lerp(0.0, 0.015, tars)) * saturate(0.06 / aw) * smoothstep(0.30, 0.48, f * 0.7 + n * 0.4) * lerp(0.45, 0.85, tars));
-// cracks across the lanes of the paver, some with branches, some sealed with tar
-Cr.aw = max(fwidth(l), 0.006);
-float2 cs = float2(a / 11.0, l / 3.75 + 0.5), ci = floor(cs), cp = frac(cs) * float2(11.0, 3.75);
-float4 ch = frac(sin(float4(dot(ci, float2(127.1, 311.7)), dot(ci, float2(269.5, 183.3)), dot(ci, float2(419.2, 371.9)), dot(ci, float2(77.7, 157.3)))) * 43758.547);
-if (ch.y > 0.5) cp.y = 3.75 - cp.y;
-float jag = ch.x * 7.0, tarry = step(0.40, ch.w);
-float crack = 0.0;
-[branch] if (ch.x > 0.46 && aw < 0.2) crack = lerp(0.35, 1.0, smoothstep(0.32, 0.55, k)) * Cr.Tree(cp, float2(2.5 + 6.0 * ch.z, 0.0), 1.25 + 0.6 * ch.w, 2.2 + 2.6 * ch.y, lerp(0.006, 0.024, tarry), jag, ch.z);
-c = lerp(c, lerp(c * 0.35, float3(0.020, 0.019, 0.019), tarry), crack * 0.85);
+float lane = floor(l / 3.75 + 0.5), lh = frac(sin(lane * 12.99 + 3.1) * 43758.5);
+c *= (0.955 + 0.09 * lh) * (0.95 + 0.10 * Ns.r);                                       // every lane of the paver has its own tone, wheels polish it lengthwise
+// rectangular repairs with a sawn edge, sealed with tar
+float2 rs = float2(a / 23.0, l / 7.5 + 0.21), ri = floor(rs), rf = frac(rs) * float2(23.0, 7.5);
+float4 rh = frac(sin(float4(dot(ri, float2(127.1, 311.7)), dot(ri, float2(269.5, 183.3)), dot(ri, float2(419.2, 371.9)), dot(ri, float2(77.7, 157.3)))) * 43758.547);
+float2 rz = float2(1.2 + 5.0 * rh.z * rh.z, 0.7 + 1.6 * rh.w), rq = abs(rf - float2(8.0 + 7.0 * rh.y, 3.2 + 1.1 * rh.w)) - rz;
+float rd = max(rq.x, rq.y), rep = step(0.62, rh.x);
+c = lerp(c, c * (frac(rh.x * 37.0) > 0.45 ? 0.70 : 1.13) * (0.94 + 0.12 * k), rep * smoothstep(aw * 0.5, -aw * 0.5, rd));
+c *= 1.0 - 0.62 * rep * smoothstep(0.030 + aw * 0.7, 0.010, abs(rd)) * saturate(0.05 / aw) * (0.6 + 0.5 * f);
+float inrep = rep * step(rd, 0.0);
+// joints between the lanes: thin and even, some stretches poured with tar
+float jl = abs(l / 3.75 + 0.5 - floor(l / 3.75 + 0.5) - 0.5), seam = (0.5 - jl) * 3.75, pour = smoothstep(0.55, 0.62, frac(sin(floor(a / 31.0 + lane * 0.37) * 78.2 + lane * 3.7) * 4375.5));
+c *= 1.0 - (1.0 - inrep) * lerp(0.40, 0.66, pour) * smoothstep(lerp(0.007, 0.020 + 0.012 * f, pour) + aw * 0.7, 0.0, seam) * saturate(0.035 / aw);
+// cracks: thin, with branches, in stretches where the ground gives way; the longest are sealed
+float worn = smoothstep(0.34, 0.60, Ns.r * 0.45 + n * 0.55), crack = max(Ck.r * worn, Ck.g * step(0.5, worn + 0.2)) * (1.0 - inrep);
+c = lerp(c, c * 0.30, Ck.r * worn * (1.0 - inrep) * 0.9);
+c = lerp(c, float3(0.024, 0.023, 0.022), Ck.g * step(0.5, worn + 0.2) * (1.0 - inrep) * 0.80);
+c *= 1.0 - 0.45 * Ck.b * worn;
 // paint
 float side = a < 0.0 ? 1.0 : -1.0;
 #define LINE(x, w) smoothstep((w) + aw * 0.6, (w) - aw * 0.6, abs(x))
@@ -659,17 +685,17 @@ float2 nu = float2(0.5 + l * side / 20.0, 1.0 - (at - 44.0) / 22.0);
 if (nu.x > 0.0 && nu.x < 1.0 && nu.y > 0.0 && nu.y < 1.0) p = max(p, Texture2DSampleGrad(Num, NumSampler, float2(nu.x * 0.5 + (a < 0.0 ? 0.0 : 0.5), nu.y), float2(0.5 * ddx(l), ddx(a)) / 21.0, float2(0.5 * ddy(l), ddy(a)) / 21.0).r);
 float rub = smoothstep(50.0, 150.0, at) * smoothstep(560.0, 250.0, at) * (exp(-pow((al - 2.3) / 1.3, 2.0)) + 0.45 * exp(-pow(l / 5.0, 2.0)));
 rub *= 0.55 + 0.75 * Ns.r;
-float wear = smoothstep(0.52, 0.26, Ca.a * 0.62 + f * 0.20 + k * 0.18 - 0.10 * exp(-pow((al - 2.6) / 1.6, 2.0)));      // paint goes from the tops of the stones first
+float wear = smoothstep(0.50, 0.24, Ca.a * 0.62 + f * 0.20 + k * 0.18 - 0.10 * exp(-pow((al - 2.6) / 1.6, 2.0)));      // paint goes from the tops of the stones first
 float pa = p * (1.0 - 0.70 * wear) * (1.0 - smoothstep(0.10, 0.45, crack));
 c = lerp(c, float3(0.56, 0.55, 0.51) * (0.82 + 0.3 * n), pa * 0.93);
 c = lerp(c, float3(0.022, 0.021, 0.021), saturate(rub) * 0.72);
 // the edge crumbles, gravel and earth on it
 float e = min(HalfW - al, at * 0.6);
 float taxi = smoothstep(14.5, 12.0, abs(a + 300.0)) * step(l, 0.0);                    // no crumbling edge where the taxiway joins
-float br = smoothstep(0.62, 0.42, e + (n - 0.5) * 1.5 + (f - 0.5) * 1.1 + (k - 0.5) * 0.35) * (1.0 - taxi);
-c *= 1.0 - 0.35 * smoothstep(1.0, 0.55, e + (n - 0.5) * 1.5 + (f - 0.5) * 1.1) * (1.0 - br) * (1.0 - taxi);
+float ew = e + (n - 0.5) * 1.3 + (f - 0.5) * 0.8 + (k - 0.5) * 0.35, br = smoothstep(0.80, 0.25, ew + (Ca.a - 0.5) * 0.5) * (1.0 - taxi);      // sand lies in the pores first: no flakes with a hard rim
+c *= 1.0 - 0.18 * smoothstep(1.3, 0.6, ew) * (1.0 - br) * (1.0 - taxi);
 c = lerp(c, lerp(Cg.rgb * (0.75 + 0.5 * n), float3(0.115, 0.125, 0.045) * (0.6 + 0.9 * k), 0.75 * smoothstep(0.50, 0.66, f * 0.7 + n * 0.3)), br);      // sand and grass grow in
-c = lerp(c, Cg.rgb * 0.8, smoothstep(3.2, 0.4, e + (k - 0.5) * 2.6) * 0.45 * (1.0 - taxi) * smoothstep(0.42, 0.62, k));
+c = lerp(c, Cg.rgb * 0.8, smoothstep(2.8, 0.2, e + (n - 0.5) * 1.6) * 0.42 * (1.0 - taxi) * smoothstep(0.30, 0.75, f * 0.6 + (1.0 - Ca.a) * 0.45));
 R = lerp(lerp(0.86, 0.62, pa), 0.95, br);
 return c;
 """
@@ -683,8 +709,13 @@ float2 id = floor(s);
 float h = frac(sin(dot(id, float2(12.99, 78.23))) * 43758.5), h2 = frac(h * 91.7);
 float2 bg = floor(float2(a + 3.0, l) / float2(25.0, 20.0));                           // slabs poured on the same day look alike
 float hb = frac(sin(dot(bg, float2(39.3, 11.1))) * 43758.5);
-float3 c = Cc.rgb * (0.500 + 0.020 * h + 0.018 * hb) * (0.93 + 0.14 * n) * lerp(float3(1.03, 1.0, 0.94), float3(0.97, 1.0, 1.02), hb);
-c *= h2 < 0.05 ? 0.94 : 1.0;
+float3 c = Cc.rgb * (0.478 + 0.062 * h + 0.020 * hb) * (0.93 + 0.14 * n) * lerp(float3(1.03, 1.0, 0.94), float3(0.97, 1.0, 1.02), hb);
+float2 sp = frac(s) * 5.0; float h3 = frac(h * 311.3), h4 = frac(h * 1733.7);
+c *= h2 < 0.05 ? 0.90 : (h2 > 0.965 ? 1.10 : 1.0);                                     // slabs cast anew
+float2 pq = (h3 > 0.5 ? float2(sp.x, 5.0 - sp.y) : float2(5.0 - sp.x, sp.y)) - float2(1.0 + 2.2 * h4, 0.7 + 1.6 * h3); float pd = max(pq.x, pq.y), patch_ = step(0.86, frac(h * 53.9));      // a corner broken out and filled with fresh mortar
+float awp = max(fwidth(a), 0.004);
+c = lerp(c, c * (h4 > 0.4 ? float3(1.13, 1.12, 1.09) : float3(0.72, 0.72, 0.73)) * (0.95 + 0.10 * k), patch_ * smoothstep(awp, -awp, pd));
+c *= 1.0 - 0.5 * patch_ * smoothstep(0.022 + awp, 0.006, abs(pd)) * saturate(0.04 / awp);
 c *= 0.90 + 0.20 * smoothstep(0.25, 0.75, Nw.r);                                        // broad washes of dust and wear that do not care for the slabs
 c = lerp(c, c * float3(0.80, 0.77, 0.70), smoothstep(0.30, 0.80, n * 0.85 + f * 0.15) * 0.45);      // water marks
 float2 j2 = (0.5 - abs(frac(s) - 0.5)) * 5.0;
@@ -692,34 +723,26 @@ float j = min(j2.x, j2.y), aw = max(max(fwidth(a), fwidth(l)), 0.004);
 float jo = smoothstep(0.022 + aw, 0.010, j) * saturate(0.045 / aw) * lerp(0.60, 1.0, smoothstep(0.15, 0.55, n * 0.7 + f * 0.35));
 c = lerp(c, lerp(float3(0.035, 0.032, 0.028), float3(0.060, 0.075, 0.025), smoothstep(0.46, 0.58, f)), jo * 0.95);    // tar or weeds in the joints
 c *= 1.0 - 0.26 * smoothstep(0.45, 0.02, j) * k - 0.30 * smoothstep(0.050, 0.020, j);      // the edges are rounded and hold dirt
-float chip = smoothstep(0.012, -0.012, j - 0.055 * smoothstep(0.58, 0.86, k * 0.55 + f * 0.50)) * saturate(0.05 / aw);      // chipped edges, the rough inside of the concrete shows
+float chip = smoothstep(0.02, -0.02, j - 0.10 * smoothstep(0.60, 0.84, f * 0.60 + k * 0.40) - 0.03 * Ck.b) * saturate(0.05 / aw);      // spalled edges, the rough inside of the concrete shows
 c = lerp(c, float3(0.115, 0.100, 0.080) * (0.55 + 0.9 * k), chip * 0.60);
 c = lerp(c, float3(0.300, 0.240, 0.165) * (0.8 + 0.4 * k), smoothstep(0.34, 0.0, j + (n - 0.5) * 0.30 + (k - 0.5) * 0.06) * smoothstep(0.42, 0.80, n * 0.80 + f * 0.20) * 0.62);      // sand blown into the joints
-// cracks start at a corner or a joint and branch; some are sealed with tar
-Cr.aw = aw;
-float4 ch = frac(sin(float4(dot(id, float2(127.1, 311.7)), dot(id, float2(269.5, 183.3)), dot(id, float2(419.2, 371.9)), dot(id, float2(77.7, 157.3)))) * 43758.547);
-float2 cp = frac(s) * 5.0; cp = lerp(cp, 5.0 - cp, step(0.5, ch.zw));
-float jag = ch.w * 7.0, tarry = step(0.65, ch.y), cw = lerp(0.0035, 0.011, tarry);
-float crack = 0.0;
-[branch] if (ch.x > 0.86 && aw < 0.2) {
-  bool cc = ch.x > 0.93;                                                             // from the corner, otherwise from a joint
-  crack = Cr.Tree(cp, float2(cc ? 0.0 : 1.2 + 2.6 * ch.z, 0.0), cc ? 0.45 + 0.65 * ch.z : 1.25 + 0.6 * ch.w, 2.6 + 3.0 * ch.y, cw, jag, ch.z);
-}
-else if (ch.x > 0.82) crack = Cr.Seg(cp, float2(0.0, 0.7 + 0.9 * ch.z), -0.60 - 0.5 * ch.y, 2.6, cw, jag);      // a corner has come off
-crack *= lerp(0.35, 1.0, smoothstep(0.32, 0.55, k));
-c = lerp(c, lerp(c * 0.32, float3(0.022, 0.021, 0.020), tarry), crack * 0.9);
+// cracks: thin, with branches, only in some slabs, never across a joint
+float cs_ = step(0.60, frac(h * 91.7 + hb)), crack = max(Ck.r, Ck.g * 0.8) * cs_;
+c = lerp(c, c * 0.34, Ck.r * cs_ * 0.85);
+c = lerp(c, float3(0.040, 0.038, 0.036), Ck.g * cs_ * 0.72);
+c *= 1.0 - 0.40 * Ck.b;
 // oil and fuel where the aircraft stand, dark tracks of the tyres on the way there
 static const float PA[6] = {-436.0, -416.0, -386.0, -368.0, -345.0, -326.0};
-float oil = smoothstep(0.30, 0.95, n * 0.45 + f * 0.30 + k * 0.25) * 0.42 * (exp(-pow((l + 77.0) / 6.0, 2.0)) + exp(-pow((a + 335.0) / 9.0, 2.0) - pow((l + 100.0) / 7.0, 2.0)) + exp(-pow((a + 262.0) / 7.0, 2.0) - pow((l + 122.0) / 8.0, 2.0)));
-for (int i = 0; i < 6; i++) { float2 d = float2(a - PA[i], (l + 78.0)); oil += 0.95 * exp(-dot(d, d) / 2.4) * smoothstep(0.28, 0.60, f + 0.1); }
-{ float2 dq = float2(a + 262.0, l + 117.0); float da = smoothstep(1.0, 0.2, length(dq / float2(11.0, 13.0)) + (n - 0.5) * 0.6);
-  oil += da * (0.9 * smoothstep(0.60, 0.72, f * 0.6 + k * 0.4) + 0.35 * smoothstep(0.35, 0.75, n)); }
+float oil = 0.0;                                                                      // only under the engines, soft at the rim, and where the lorry and the hall leak
+for (int i = 0; i < 6; i++) { float2 d = float2(a - PA[i] + 0.3 * sin(PA[i]), l + 76.6); d.y *= 0.75; float r_ = length(d) + (n - 0.5) * 0.35 + (f - 0.5) * 0.30; oil += 0.62 * smoothstep(0.95, 0.05, r_) + 0.16 * smoothstep(2.6, 0.4, r_); }
+{ float2 d = float2(a + 261.0, (l + 119.0) * 0.8); float r_ = length(d) + (n - 0.5) * 1.1 + (f - 0.5) * 0.5; oil += 0.42 * smoothstep(1.5, 0.1, r_) + 0.18 * smoothstep(6.0, 0.5, r_);
+  d = float2(a + 336.0, l + 89.0); oil += 0.45 * smoothstep(1.2, 0.1, length(d) + (n - 0.5) * 0.7 + (f - 0.5) * 0.4); }
 c = lerp(c, float3(0.030, 0.026, 0.022), saturate(oil) * 0.75);
 float tr = exp(-pow((abs(l + 58.0) - 1.25) / 0.45, 2.0)) + exp(-pow((abs(a + 300.0) - 1.25) / 0.45, 2.0)) * step(-60.0, l);
 tr += 0.7 * exp(-pow((abs(a + 262.0) - 1.25) / 0.5, 2.0)) * step(l, -58.0) + 0.7 * exp(-pow((abs(a + 222.0) - 1.25) / 0.5, 2.0)) * step(l, -58.0) + 0.5 * exp(-pow((abs(l + 95.0 + 2.0 * sin(a * 0.05)) - 0.9) / 0.35, 2.0));      // to the hangars, the fuel truck
 tr += step(l, -100.0) * step(abs(a + 262.0), 16.0) * (exp(-pow((abs(a + 262.0 - 0.012 * (l + 127.0) * (l + 127.0)) - 1.25) / 0.16, 2.0)) + exp(-pow((abs(a + 259.0 + 0.016 * (l + 127.0) * (l + 127.0)) - 0.85) / 0.12, 2.0)));      // turned in at the door
-c *= 1.0 - 0.44 * saturate(tr) * lerp(0.45, 1.0, n);
-c = lerp(c, float3(0.045, 0.040, 0.034), 0.35 * exp(-pow((l + 58.0 + 0.7 * (n - 0.5)) / 0.35, 2.0)) * smoothstep(0.35, 0.65, k * 0.6 + n * 0.4));      // drops of oil under the engines, in one line
+c *= 1.0 - 0.34 * saturate(tr) * lerp(0.55, 1.0, n);
+c = lerp(c, float3(0.045, 0.040, 0.034), 0.22 * exp(-pow((l + 58.0 + 0.5 * (n - 0.5)) / 0.45, 2.0)) * n);      // drops of oil under the engines, in one line
 for (int t_ = 0; t_ < 6; t_++) { float2 g = float2(abs(a - PA[t_]) - 4.6, l + 80.0); float2 g2 = float2(a - PA[t_], l + 85.5); float ri = min(length(g), length(g2)); c = lerp(c, float3(0.06, 0.05, 0.045), smoothstep(0.17 + aw, 0.15, ri)); c = lerp(c, float3(0.42, 0.27, 0.03), smoothstep(0.05 + aw, 0.03, abs(ri - 0.26)) * 0.7); }      // rings to tie the aircraft down
 // yellow lines
 float y = 99.0;
@@ -761,6 +784,7 @@ def _paved(name, code, meta, extra):
                "Na": ns("return LWCToFloat(P).xy / 1900.0;", 100), "Nb": ns("float2 q = LWCToFloat(P).xy / 310.0; return float2(q.x * 0.8 + q.y * 0.6, q.y * 0.8 - q.x * 0.6);", 200),
                "Nk": ns("return LWCToFloat(P).yx / 760.0 + 0.37;", 300)}
         s = lambda i, tile, y: _sample(m, T["gc"], P(f"return float3(LWCToFloat(P).xy / {tile:.1f}, {i:.1f});", y, "FLOAT3"), y, True)      # noqa: E731
+        ins["Ck"] = (_sample(m, T["cracks"], P("return LWCToFloat(P).xy / 1400.0;", 800), 800, False), "RGB")
         ins.update(extra(m, s, ns, wp, rw, h))
         c = B.custom_node(m, code, ins, {"R": "FLOAT1"}, -300)
         B.out(m, c, MP.MP_BASE_COLOR, "return")
@@ -771,7 +795,7 @@ def _paved(name, code, meta, extra):
         nn = B.hlsl(m, "float2 t = (N.rg * 2.0 - 1.0) * 0.7; return normalize(float3(t, 1.0));", {"N": (n, "RGB")})
         B.out(m, nn, MP.MP_NORMAL)
         B.out(m, B.const(m, 0.35), MP.MP_SPECULAR)
-    return cached(name, (code, rw["center"], rw["heading_deg"], rw["length"], rw["width"], 2), make)
+    return cached(name, (code, rw["center"], rw["heading_deg"], rw["length"], rw["width"], 3), make)
 
 
 def runway_material(meta, numbers):
@@ -781,7 +805,7 @@ def runway_material(meta, numbers):
         num.set_editor_property("sampler_type", unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR)
         c, sn = math.cos(h), math.sin(h)
         return {"Ca": (_join(m, s(1, 170.0, 500), 500), ""), "Cg": (s(4, 220.0, 600), "RGB"), "Num": (num, ""), "HalfL": (B.const(m, rw["length"] / 2), ""), "HalfW": (B.const(m, rw["width"] / 2), ""),
-                "Ns": ns(f"float2 q = LWCToFloat(P).xy * 0.01; return float2(dot(q, float2({c:.5f}, {sn:.5f})) / 160.0, dot(q, float2({-sn:.5f}, {c:.5f})) / 3.1);", 700)}
+                "Ns": ns(f"float2 q = LWCToFloat(P).xy * 0.01; return float2(dot(q, float2({c:.5f}, {sn:.5f})) / 260.0, dot(q, float2({-sn:.5f}, {c:.5f})) / 33.0);", 700)}
     return _paved("M_Runway", RUNWAY, meta, extra)
 
 

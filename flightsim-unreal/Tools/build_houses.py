@@ -594,9 +594,42 @@ def distillery(k):
     w = [dict(u=2 + i * 3.2, z=2.0, w=1.3, h=1.7, s=1, nh=4) for i in range(5)]
     S_ = PLAST.but(tint=0, col=(0.66, 0.47, 0.25))          # limewashed render between hewn corner stones, on a base of rubble
     k.quoins(x0, x1, y0, y1, b, ze)
-    k.body(x0, x1, y0, y1, b, ze, S_, {"y+": w, "y-": w[:3] + [dict(u=13.5, z=b, w=3.0, h=3.4, kind="garage", leaf=SHUT)], "x+": [dict(u=5.5, z=b, w=3.0, h=3.3, kind="open", leaf=SHUT), W(9.3, 1.9, 1.2, 1.6)], "x-": [W(2, 1.9), W(8.5, 1.9)]}, reveal=0.35)
+    k.body(x0, x1, y0, y1, b, ze, S_, {"y+": w, "y-": w[:3] + [dict(u=13.5, z=b, w=3.0, h=3.4, kind="garage", leaf=SHUT)], "x+": [dict(u=5.5, z=b, w=3.0, h=3.3, kind="open" if k.lod == 2 else "none", casing=False), W(9.3, 1.9, 1.2, 1.6)], "x-": [W(2, 1.9), W(8.5, 1.9)]}, reveal=0.35)
     k.eave = None
     k.gable(x0, x1, y0, y1, ze, zr, CORR.but(col=(0.36, 0.14, 0.08), tint=0), S_, over=0.5, end=0.3)
+    if k.lod < 2:                                       # behind the open door: a room with the still, racks of barrels, demijohns under a lamp
+        X0, X1, a, c, zt = 3.6, x1 - 0.30, -2.6, 2.6, 4.1
+        IN, FL = PLAST.but(tint=0, col=(0.50, 0.40, 0.26), dirt=False), CONC.but(dirt=False)
+        k.poly([(X0, a, b + 0.01), (x1, a, b + 0.01), (x1, c, b + 0.01), (X0, c, b + 0.01)], FL, ao=0.6)
+        k.poly([(X0, a, b), (X0, c, b), (X0, c, zt), (X0, a, zt)], IN, ao=0.55)
+        k.poly([(X1, a, b), (X0, a, b), (X0, a, zt), (X1, a, zt)], IN, ao=0.5)
+        k.poly([(X0, c, b), (X1, c, b), (X1, c, zt), (X0, c, zt)], IN, ao=0.5)
+        k.poly([(X0, c, zt), (X1, c, zt), (X1, a, zt), (X0, a, zt)], WOOD.but(dirt=False), ao=0.35)
+        for y_a, y_b in ((a, -1.5), (1.5, c)):          # inside of the front wall
+            k.poly([(X1, y_a, b), (X1, y_b, b), (X1, y_b, zt), (X1, y_a, zt)][::-1], IN, ao=0.4)
+        for y_ in (-1.5, 1.5):                          # sides and head of the opening
+            q = [(X1, y_, b), (x1, y_, b), (x1, y_, b + 3.3), (X1, y_, b + 3.3)]
+            k.poly(q if y_ > 0 else q[::-1], S_, ao=0.8)
+        k.poly([(X1, -1.5, b + 3.3), (X1, 1.5, b + 3.3), (x1, 1.5, b + 3.3), (x1, -1.5, b + 3.3)], WOOD, ao=0.6)
+        k.quiet += 1
+        for r_ in range(3):                             # racks along the back wall
+            k.box(X0 + 0.05, X0 + 0.75, a + 0.1, 0.9, b + 0.08 + r_ * 0.85, b + 0.16 + r_ * 0.85, WOOD.but(dirt=False), bottom=True)
+            for i in range(4):
+                k.push(X0 + 0.42, a + 0.55 + i * 0.80, b + 0.48 + r_ * 0.85, 0)
+                k.cyl((-0.36, 0, 0), 0.25, 0.31, 0.36, WOOD.but(dirt=False), 12, axis="x", cap=False)
+                k.cyl((0, 0, 0), 0.31, 0.25, 0.36, WOOD.but(dirt=False), 12, axis="x")
+                k.pop()
+        COP = St("smooth", (0.42, 0.155, 0.065), dirt=False)
+        k.lathe((X0 + 1.5, 1.65, b), [(0.62, 0), (0.70, 0.45), (0.66, 0.95), (0.34, 1.30), (0.20, 1.55), (0.16, 2.0), (0.03, 2.12)], COP, 18)
+        k.pipe([(X0 + 1.5, 1.65, b + 2.05), (X0 + 1.3, 1.2, b + 2.3), (X0 + 1.2, 0.4, b + 1.9), (X0 + 1.2, 0.35, b + 1.0)], 0.07, COP, 8)
+        k.cyl((X0 + 1.2, 0.35, b), 0.36, 0.33, 1.05, WOOD.but(dirt=False), 12)
+        k.box(X1 - 1.3, X1 - 0.55, a + 0.1, a + 0.7, b, b + 0.82, WOOD.but(dirt=False))
+        for i in range(4):
+            k.lathe((X1 - 1.15 + 0.16 * i, a + 0.38 + 0.07 * (i % 2), b + 0.82), [(0.055, 0), (0.06, 0.16), (0.02, 0.24), (0.02, 0.32)], St("smooth", (0.10, 0.16, 0.07), dirt=False), 8)
+        k.cyl((X0 + 2.0, 0, zt - 0.75), 0.24, 0.03, 0.16, St("smooth", (0.06, 0.14, 0.10), dirt=False), 12)
+        k.pipe([(X0 + 2.0, 0, zt), (X0 + 2.0, 0, zt - 0.6)], 0.01, DARKM, 4)
+        k.quiet -= 1
+        k.box(x1 + 0.02, x1 + 0.08, -4.40, -1.55, b, b + 3.3, SHUT)      # the leaf stands open against the wall
     k.sign("rumfab", 5.0, 1.25, x1 + 0.12, 0, 4.2)
     k.lathe((-6.0, 7.3, -0.6), [(1.25, 0), (1.2, 1.2), (0.95, 1.4), (0.72, 13.0), (0.9, 13.2), (0.9, 13.8), (0.7, 13.8)], St("block", (0.34, 0.13, 0.08)), 14)
     for i in range(6):

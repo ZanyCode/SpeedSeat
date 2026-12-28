@@ -189,9 +189,13 @@ def pier(k):
     if k.lod == 0:
         for i in range(n):                              # single planks with small differences
             x = -5 + 10 * i / n
-            g = r.uniform(0.7, 1.15)
-            j = r.uniform(-0.05, 0.05)
-            k.box(x + 0.008, x + 10 / n - 0.008, -1.55 + j, 1.55 + j, z - 0.05 + r.uniform(-0.006, 0.006), z + r.uniform(-0.004, 0.006), WOOD.but(col=(g, g, g)), bottom=True)
+            g = r.uniform(0.55, 1.2) if r.random() < 0.85 else 1.5      # a few new ones
+            j, j2 = r.uniform(-0.12, 0.10), r.uniform(-0.10, 0.12)
+            if i == 11:                                 # one is gone
+                continue
+            if i == 29:                                 # one has broken off
+                j2 = -0.45
+            k.box(x + r.uniform(0.006, 0.020), x + 10 / n - r.uniform(0.006, 0.020), -1.55 + j, 1.55 + j2, z - 0.05 + r.uniform(-0.006, 0.006), z + r.uniform(-0.008, 0.016), WOOD.but(col=(g, g, g)), bottom=True)
     else:
         k.poly([(-5, -1.55, z), (5, -1.55, z), (5, 1.55, z), (-5, 1.55, z)], WOOD, grain=(0, 1, 0))
         k.poly([(-5, 1.55, z - 0.05), (5, 1.55, z - 0.05), (5, -1.55, z - 0.05), (-5, -1.55, z - 0.05)], WOOD, grain=(0, 1, 0), ao=0.5)
@@ -452,10 +456,10 @@ def wall_5(k):
 
 def wall_garden(k, H=5.0):
     """10 m low wall of painted blocks with pillars, along y"""
-    k.box(-0.09, 0.09, -H, H, -0.5, 0.72, BLOCK.but(tint=WALL, col=(0.6, 0.58, 0.5)))
+    k.box(-0.09, 0.09, -H, H, -0.5, 0.72, PLAST.but(tint=WALL, col=(0.6, 0.58, 0.5)))          # rendered: whole blocks stretched with the length of the piece
     k.box(-0.13, 0.13, -H, H, 0.72, 0.79, CONC, bottom=True)
     for y in ((-2.36, 2.36) if H < 5 else (-5, -2.5, 0, 2.5, 5)):
-        k.box(-0.16, 0.16, y - 0.16, y + 0.16, -0.5, 1.02, BLOCK.but(tint=WALL, col=(0.6, 0.58, 0.5)))
+        k.box(-0.16, 0.16, y - 0.16, y + 0.16, -0.5, 1.02, PLAST.but(tint=WALL, col=(0.6, 0.58, 0.5)))
         k.box(-0.2, 0.2, y - 0.2, y + 0.2, 1.02, 1.1, CONC, bottom=True)
 
 

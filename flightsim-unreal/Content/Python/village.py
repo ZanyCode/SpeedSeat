@@ -18,6 +18,7 @@ CULL = {"stand_kit": 350, "hose": 300, "drift": 110, "shed": 1300, "trestles": 4
         "crate_stack": 260, "bin_barrel": 260, "bench": 380, "kerb": 380, "wire": 450, "fence_garden": 650, "fence_picket": 600, "wall_garden": 900, "wall_5": 900, "fence": 700, "fence_yard": 650, "water_tank": 900, "cones": 300,
         "well": 700, "tree_ring": 700, "boat_dinghy": 1500, "lamp_post": 1500, "car": 1300, "pickup": 1300}
 CULL.update({n + t: CULL[n] for n, ts in (("person_stand", ("_l", "_r", "_b", "_b_l", "_b_r")), ("person_woman", ("_l", "_r")), ("person_talk", ("_l", "_r", "_b", "_b_l", "_b_r", "_c", "_c_l", "_c_r")), ("person_shopper", ("_l", "_r")), ("person_sit", ("_c", "_t", "_b_t", "_c_t"))) for t in ts})      # heads turned to one side, hands on a table
+CULL.update({n: 450 for n in ("person_shopper_b", "person_shopper_b_l", "person_shopper_b_r", "person_shopper_b_p", "person_stand_p", "person_woman_b", "person_woman_b_l", "person_woman_b_r", "person_carry_b", "person_mech_b", "person_mech_b_l", "person_mech_b_r")})
 NO_COLLISION = {"stand_kit", "hose", "drift", "chicken", "laundry_line", "wire", "kerb", "cones"} | {n for n in CULL if n.startswith("person")}
 NO_SHADOW = {"drift", "wire", "kerb", "SM_Cessna_Hulls"}
 HULLS = [(0.05, 0.17, 0.30), (0.42, 0.09, 0.06), (0.50, 0.36, 0.08), (0.05, 0.22, 0.19), (0.58, 0.56, 0.50), (0.10, 0.30, 0.42)]
@@ -106,7 +107,7 @@ AIRFIELD = [("terminal", -380, -124, None), ("hangar", -262, -141, None), ("hang
 TEAL, NAVY, SAND_ = (0.03, 0.20, 0.21), (0.035, 0.07, 0.20), (0.62, 0.33, 0.04)      # stripes of the kit aircraft
 # along, lateral, heading, aircraft ("" = Cessna, B and C = its other paint schemes), stripe
 PARKED = ((-436, -78, -90, "", None), (-416, -77.0, -94, "plane_low", TEAL), (-386, -76, -89, "plane_twin", NAVY), (-368, -77.5, -92, "B", None), (-345, -78.3, -88, "C", None), (-326, -77.8, -91, "", None),
-          (-238.6, -119, -88, "plane_low", SAND_), (-260.6, -140.6, -87, "C", None), (-222, -74, -86, "plane_twin", TEAL), (-242, -75.5, -93, "B", None))
+          (-280.5, -76.5, -91, "plane_low", SAND_), (-260.6, -140.6, -87, "C", None), (-222, -74, -86, "plane_twin", TEAL), (-242, -75.5, -93, "B", None))
 CESSNA = [("SM_Cessna_Airframe", (0, 0, 0)), ("SM_Cessna_Propeller", (236, 0, 0)), ("SM_Cessna_FlapL", (-55.29, -187.5, 112.08)), ("SM_Cessna_FlapR", (-55.29, 187.5, 112.08)),
           ("SM_Cessna_AileronL", (-40.59, -417.5, 118.91)), ("SM_Cessna_AileronR", (-40.59, 417.5, 118.91)), ("SM_Cessna_Elevator", (-533, 0, 30)), ("SM_Cessna_Rudder", (-516.1, 0, 36))]
 
@@ -169,7 +170,7 @@ def airfield(c):
         put(c, nm, *c.rp(a, l), elev - 0.02, head + yaw, None if col is None else (*col, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5), A)
     for nm, a, l, yaw, z in (("person_stand", -318.0, -70.5, 200, 0.02), ("person_woman", -317.1, -69.6, 20, 0.02), ("person_walk", -372, -104, 60, 0.02), ("person_marshal", -331, -98.5, 150, 0.02),
                              ("person_sit", -376.0, -121.5 + 0.77, 90, 0.23), ("person_mech", -270.4, -124.6, 5, 0.02),
-                             ("person_talk_b", -268.6, -124.9, 175, 0.02), ("person_porter", -240, -112, 250, 0.02), ("person_talk_c", -317.9, -69.2, 290, 0.02), ("person_marshal", -284.5, -68.5, 100, 0.02), ("person_mech", -339.5, -74.8, 200, 0.02), ("person_shopper", -384, -108, 120, 0.02)):
+                             ("person_mech_b", -268.6, -124.9, 175, 0.02), ("person_porter", -240, -112, 250, 0.02), ("person_mech_b_l", -317.9, -69.2, 290, 0.02), ("person_marshal", -284.5, -68.5, 100, 0.02), ("person_mech", -339.5, -74.8, 200, 0.02), ("person_shopper", -384, -108, 120, 0.02)):
         cl = (*r.choice(((0.17, 0.085, 0.05), (0.11, 0.055, 0.035), (0.24, 0.13, 0.08), (0.33, 0.20, 0.13))), *r.choice(((0.62, 0.61, 0.56), (0.06, 0.17, 0.33), (0.60, 0.42, 0.08), (0.42, 0.07, 0.05))),
               *r.choice(((0.05, 0.07, 0.12), (0.36, 0.30, 0.20), (0.15, 0.12, 0.08))))
         put(c, nm, *c.rp(a, l), elev + z, head + yaw, cl, A)
@@ -181,9 +182,9 @@ def airfield(c):
         for a in (-520, -180):
             x, y = c.rp(a, l)
             put(c, "fence", x, y, c.H(x, y) - 0.05, head + 90, None, A)
-    for a, l, yaw in ((-404.5, -92.0, 20), (-250.8, -112.5, -35), (-330.5, -93.0, 75), (-280.0, -75.5, 160)):
+    for a, l, yaw in ((-404.5, -92.0, 20), (-250.8, -112.5, -35), (-330.5, -93.0, 75), (-211.5, -93.0, 160)):
         put(c, "ground_gear", *c.rp(a, l), elev + 0.01, head + yaw, None, A)
-    for a, l, yaw in ((-332.0, -86.2, 10), (-234.0, -124.5, 60), (-246.6, -121.5, 200), (-386.0, -104.5, 130), (-276.0, -70.5, 30), (-315.5, -84.5, 80)):
+    for a, l, yaw in ((-332.0, -86.2, 10), (-234.0, -124.5, 60), (-246.6, -121.5, 200), (-386.0, -104.5, 130), (-273.5, -72.5, 30), (-315.5, -84.5, 80)):
         put(c, "cones", *c.rp(a, l), elev + 0.01, head + yaw, None, A)
     dress_airfield(c)
     ground(c.spawn, c.meta, c.tools_out, {"airfield"})
@@ -358,6 +359,22 @@ def dress_airfield(c):
             else:
                 s = g.choice((-1, 1))
                 drop(g.choice(AIR_WALLS), a0 + (b[4] - 0.35 + abs(g.gauss(0, 0.3)) if s > 0 else b[1] + 0.35 - abs(g.gauss(0, 0.3))), l0 + g.uniform(b[0], b[3] - 1))
+    bush = [m for m in (unreal.load_asset(f"/Game/Flight/Vegetation/Plants/SM_Bush_{q}") for q in "AB") if m]
+    if bush:                                                        # nobody mows at the fence: shrubs in clumps, open stretches between them
+        spots = []
+        a = -512.0
+        while a < -182:
+            spots += [(a + g.gauss(0, 3.2), -165.5 - abs(g.gauss(0, 1.6))) for _ in range(g.randint(3, 9))]
+            a += g.uniform(13, 38)
+        for e, sd in ((-522.0, -1), (-178.0, 1)):
+            for _ in range(3):
+                l = g.uniform(-160, -108)
+                spots += [(e + sd * abs(g.gauss(0.8, 1.4)), l + g.gauss(0, 2.6)) for _k in range(g.randint(3, 7))]
+        for u, v in spots:
+            if not -350 < u < -302:                                 # the road
+                s = g.uniform(0.35, 0.95)
+                x, y = c.rp(u, v)
+                c.inst(g.choice(bush), (x * 100, y * 100, c.H(x, y) * 100 - 6.0), g.uniform(0, 360), (s, s, s * g.uniform(0.8, 1.1)), folder="Places/Trees", collide=False)
     for _ in range(70):                                             # weeds along some joints near the edges (slabs of 5 m), never a single one
         a, l = 5 * g.randint(-91, -41), g.choice((g.uniform(-106, -98), g.uniform(-52, -42)))
         if g.random() < 0.5:
@@ -540,6 +557,9 @@ def harbour(c, x, y, to_bay):
     for k in range(8):
         put(c, "pier", *at(k * 10 - 4, 0), 0.0, yaw + 180 * (k % 2), None, "Places/Harbour")
     put(c, "pier_head", *at(71, 0), 0.0, yaw, None, "Places/Harbour")
+    for a, b, nm, s in ((14, 1.05, "crate_stack", 0.8), (15.4, 1.1, "net_heap", 0.55), (29, -1.05, "net_heap", 0.6), (40, 1.0, "crate_stack", 0.7), (41.6, 1.1, "bin_barrel", 0.9), (42.4, 0.95, "bin_barrel", 0.9),
+                        (52, -1.0, "net_heap", 0.6), (62, 1.05, "crate_stack", 0.75), (72.5, 2.2, "net_heap", 0.8), (75.0, -2.3, "crate_stack", 0.9), (74.2, -2.4, "bin_barrel", 1.0)):      # cargo and nets waiting for a boat
+        put(c, nm, *at(a, b), 1.41, yaw + r.uniform(0, 360), None, "Places/Harbour", (s, s, s))
     boat = lambda: (*r.choice(HULLS), 0.5, 0.5, 0.5, *r.choice(BANDS))      # noqa: E731
     taken = []
     for nm, a, b, w in (("boat_fishing", 21, 2.9, 4), ("boat_yacht", 46, -3.6, 180), ("boat_fishing", 57, 2.95, 183), ("boat_dinghy", 31, -2.5, -5), ("boat_fishing", 36, 2.9, -3), ("boat_dinghy", 66, -2.5, 176)):
@@ -559,8 +579,18 @@ def harbour(c, x, y, to_bay):
             break
     people = 0
 
+    seen = [(q_["m"][:-2] if q_["m"][-2:] in ("_l", "_r", "_p", "_t") else q_["m"], q_["x"], q_["y"]) for q_ in c.plan["people"]]
+
     def person(nm, px, py, pz, w):
         nonlocal people
+        kind_ = lambda m_: m_[:-2] if m_[-2:] in ("_l", "_r", "_p", "_t") else m_      # noqa: E731
+        free = lambda m_: all(math.dist((px, py), q_[1:]) > 40 for q_ in seen if q_[0] == m_)      # noqa: E731
+        if not free(nm):                                             # the same clothes only once within 40 m
+            others = [m_ for m_ in (("person_walk", "person_carry", "person_carry_b", "person_porter") if nm in ("person_walk", "person_carry", "person_child") else ("person_stand", "person_stand_b", "person_woman", "person_woman_b", "person_shopper_b", "person_shopper")) if free(m_)]
+            if not others or nm == "person_sweep":
+                return
+            nm = r.choice(others)
+        seen.append((kind_(nm), px, py))
         skin, shirt, pants = r.choice(((0.17, 0.085, 0.05), (0.11, 0.055, 0.035), (0.24, 0.13, 0.08))), r.choice(((0.62, 0.61, 0.56), (0.42, 0.07, 0.05), (0.06, 0.17, 0.33), (0.60, 0.42, 0.08))), r.choice(((0.05, 0.07, 0.12), (0.36, 0.30, 0.20), (0.15, 0.12, 0.08)))
         put(c, nm, px, py, pz, w, (*skin, *shirt, *pants), "Places/Harbour")
         people += 1
@@ -589,7 +619,7 @@ def harbour(c, x, y, to_bay):
         L = 3.0 if nm == "boat_fishing" else 1.5
         zb, zs = c.H(bx + cw * L, by + sw * L), c.H(bx - cw * L, by - sw * L)
         put(c, nm, bx, by, (zb + zs) / 2 + (0.22 if nm == "boat_fishing" else 0.11), w, boat(), "Places/Harbour", pitch=math.degrees(math.atan2(zb - zs, 2 * L)), roll=roll)
-        if r.random() < 0.6:                                         # nets, baskets and crates beside the boat
+        for _n in range(r.choice((1, 1, 2, 3))):                       # nets, baskets and crates beside the boat
             gx, gy = bx + sw * 2.3 - cw * r.uniform(-1.5, 1.5), by - cw * 2.3 - sw * r.uniform(-1.5, 1.5)
             put(c, r.choice(("net_heap", "net_heap", "crate_stack")), gx, gy, c.H(gx, gy) - 0.02, r.uniform(0, 360), None, "Places/Harbour")
         beached.append([round(bx, 1), round(by, 1), round(w, 0)])

@@ -266,6 +266,8 @@ def hit(P, skip=None):
 
 
 def put(name, x, y, yaw, z=None, cols=None, solid=True, margin=0.2, scale=1.0, sink=0.03):
+    if name in ("car", "pickup") and any(math.dist((x, y), q_) < 13 for q_ in CAMS):      # not in front of the lens of a review picture
+        return False
     P = rect(x, y, yaw, grow(footprint(name), margin))
     if solid and (hit(P) or street_dist(x, y)[0] < 1.2):
         return False
@@ -456,9 +458,10 @@ def stall(x, y, yaw):
     if not put("vendor", x, y, yaw, cols=[0.5, 0.5, 0.5, *rnd.choice(SHIRT[1:6]), *rnd.choice([(0.03, 0.20, 0.21), (0.40, 0.27, 0.05), (0.26, 0.05, 0.035)])], sink=0.0, margin=0.3):
         return False
     a = rad(yaw)
-    person(rnd.choice(["person_woman", "person_talk", "person_shopper"]), x - cos(a) * 0.95 - sin(a) * 0.3, y - sin(a) * 0.95 + cos(a) * 0.3, yaw)
-    for b in (-0.5, 0.45):
-        if rnd.random() < 0.75:
+    person("person_stand_p", x - cos(a) * 0.75 - sin(a) * 0.3, y - sin(a) * 0.75 + cos(a) * 0.3, yaw)                      # seller and customer reach to the goods over the edge of the tray
+    person("person_shopper_b_p", x + cos(a) * 0.75 + sin(a) * 0.25, y + sin(a) * 0.75 - cos(a) * 0.25, yaw + 180)
+    for b in (0.65,):
+        if rnd.random() < 0.6:
             person(rnd.choice(["person_shopper", "person_carry", "person_stand"]), x + cos(a) * 1.0 - sin(a) * b, y + sin(a) * 1.0 + cos(a) * b, yaw + 180 + rnd.uniform(-20, 20))
     return True
 
@@ -550,7 +553,7 @@ for si, st in enumerate(streets):
                 wires.append([line[-1]["x"], line[-1]["y"], line[-1]["z"] + 6.95, p["x"], p["y"], p["z"] + 6.95])
             line.append(p)
         if other > 6 and math.dist(P[i], (PX, PY)) > PLAZA_R + 4:
-            if rnd.random() < 0.075:                      # parked at the side of the street, half on the verge
+            if rnd.random() < 0.11:                      # parked at the side of the street, half on the verge
                 o = -side * (half + 0.25)
                 put("car" if rnd.random() < 0.6 else "pickup", P[i][0] + nx * o, P[i][1] + ny * o, dirn + (180 if o > 0 else 0) + rnd.uniform(-3, 3), cols=[*rnd.choice(CAR)] + [0.5] * 6, margin=0.5, sink=0.02)
             if rnd.random() < 0.20:
@@ -950,16 +953,23 @@ for h in houses:
         h["m"] += "_b"
 
 # no clones: the same figure as far from its twin as possible, tops unlike those of the neighbours, more white, blue, green and grey
-KINS = (("person_stand", "person_woman", "person_talk", "person_shopper", "person_carry", "person_stand_b"), ("person_walk", "person_carry", "person_porter", "person_shopper"), ("person_sit", "person_sit_b", "person_sit_c"))
+def outfit(m_):
+    """name of a figure without its pose: head turned, hands on a table, reaching"""
+    return m_[:-2] if m_[-2:] in ("_l", "_r", "_p", "_t") else m_
+
+
+APART = 40.0                                              # the same clothes are never seen twice within this distance
+KINS = (("person_stand", "person_woman", "person_talk", "person_talk_b", "person_talk_c", "person_shopper", "person_stand_b", "person_woman_b", "person_shopper_b"), ("person_walk", "person_carry", "person_carry_b", "person_porter", "person_shopper"), ("person_sit", "person_sit_b", "person_sit_c"))
 TOPS = [(0.62, 0.61, 0.56)] * 3 + [(0.06, 0.17, 0.33), (0.20, 0.36, 0.44), (0.30, 0.42, 0.52), (0.09, 0.27, 0.16), (0.24, 0.36, 0.22), (0.30, 0.30, 0.29), (0.10, 0.10, 0.11)] * 2 + [(0.42, 0.07, 0.05), (0.60, 0.42, 0.08), (0.50, 0.22, 0.26), (0.50, 0.25, 0.06)]
 rp_ = random.Random(12)
 done_ = []
+people.sort(key=lambda q: not q["m"].endswith("_p"))      # who reaches to the carts first, the others choose around them
 for q in people:
     kin = next((k_ for k_ in KINS if q["m"] in k_), None)
-    near_ = [o for o in done_ if abs(o["x"] - q["x"]) < 20 and abs(o["y"] - q["y"]) < 20]
-    twin = lambda m_: min((math.dist((o["x"], o["y"]), (q["x"], q["y"])) for o in near_ if o["m"] == m_), default=99.0)      # noqa: E731, B023
-    if kin and twin(q["m"]) < 15:
-        q["m"] = max(kin, key=lambda m_: min(twin(m_), 15.0) + rp_.random() * 0.5)
+    near_ = [o for o in done_ if abs(o["x"] - q["x"]) < APART and abs(o["y"] - q["y"]) < APART]
+    twin = lambda m_: min((math.dist((o["x"], o["y"]), (q["x"], q["y"])) for o in near_ if outfit(o["m"]) == m_), default=99.0)      # noqa: E731, B023
+    if kin and twin(q["m"]) < APART:
+        q["m"] = max(kin, key=lambda m_: min(twin(m_), APART) + rp_.random() * 0.5)
     by = [o["c"][3:6] for o in near_ if math.dist((o["x"], o["y"]), (q["x"], q["y"])) < 7]
     if any(o["m"] == "person_child" and math.dist((o["x"], o["y"]), (q["x"], q["y"])) < 6 for o in people):
         warm = TOPS[-4:]
@@ -970,33 +980,38 @@ for q in people:
     done_.append(q)
 # who has a twin near by or stands in a fence goes home
 gone = []
-for q in people:
+for q in people[::-1]:
     if q["m"] == "person_lean" or q["m"].startswith("person_sit") and any(math.dist((o["x"], o["y"]), (q["x"], q["y"])) < 1.0 for o in props if o["m"] == "domino_table"):
         continue
-    if at_fence(q["x"], q["y"], 0.8) or any(o is not q and o["m"] == q["m"] and not any(o is g_ for g_ in gone) and math.dist((o["x"], o["y"]), (q["x"], q["y"])) < 15 for o in people):
+    if at_fence(q["x"], q["y"], 0.8) or any(o is not q and outfit(o["m"]) == outfit(q["m"]) and not any(o is g_ for g_ in gone) and math.dist((o["x"], o["y"]), (q["x"], q["y"])) < APART for o in people):
         gone.append(q)
 people[:] = [q for q in people if not any(q is g_ for g_ in gone)]
 # three men who tell something: the same one never twice within 60 m; where all three are near, somebody else stands there
-talk_ = [q for q in people if q["m"] == "person_talk"]
+talk_ = [q for q in people if q["m"].startswith("person_talk")]
 set_ = []
 for q in talk_:
-    far = lambda m_, pool: min((math.dist((o["x"], o["y"]), (q["x"], q["y"])) for o in pool if o["m"] == m_), default=999.0)      # noqa: E731, B023
+    far = lambda m_, pool: min((math.dist((o["x"], o["y"]), (q["x"], q["y"])) for o in pool if outfit(o["m"]) == m_), default=999.0)      # noqa: E731, B023
     best = max(("person_talk", "person_talk_b", "person_talk_c"), key=lambda m_: (min(far(m_, set_), 150.0), -sum(o["m"] == m_ for o in set_)))
     if far(best, set_) < 60:
         others = [o for o in people if o is not q]
-        best = max(("person_stand", "person_woman", "person_shopper", "person_stand_b"), key=lambda m_: far(m_, others))
-        if far(best, others) < 15:
+        best = max(("person_stand", "person_woman", "person_shopper", "person_stand_b", "person_woman_b", "person_shopper_b"), key=lambda m_: far(m_, others))
+        if far(best, others) < APART:
             gone.append(q)
             continue
     q["m"] = best
     set_.append(q)
 people[:] = [q for q in people if not any(q is g_ for g_ in gone)]
+kept = []
+for q in people:                                          # the last word: also those who got other clothes above
+    if q["m"].startswith("person_sit") or not any(outfit(o["m"]) == outfit(q["m"]) and math.dist((o["x"], o["y"]), (q["x"], q["y"])) < APART for o in kept):
+        kept.append(q)
+people[:] = kept
 # heads to the partner: whoever listens looks at the one who tells something, he at the nearest
 for q in people:
     if q["m"].startswith("person_sit") and any(math.dist((o["x"], o["y"]), (q["x"], q["y"])) < 1.0 for o in props if o["m"] == "domino_table"):
         q["m"] += "_t"
         continue
-    if q["m"] not in ("person_stand", "person_stand_b", "person_woman", "person_talk", "person_talk_b", "person_talk_c", "person_shopper"):
+    if q["m"] not in ("person_stand", "person_stand_b", "person_woman", "person_talk", "person_talk_b", "person_talk_c", "person_shopper", "person_woman_b", "person_shopper_b"):
         continue
     near_ = sorted((math.dist((o["x"], o["y"]), (q["x"], q["y"])), i_) for i_, o in enumerate(people) if o is not q and abs(o["x"] - q["x"]) < 2.7 and abs(o["y"] - q["y"]) < 2.7)
     near_ = [(d__, people[i_]) for d__, i_ in near_ if d__ < 2.7]
@@ -1010,8 +1025,8 @@ for q in people:
     q["m"] += "_r" if turn > 20 else "_l" if turn < -20 else ""
 from collections import Counter      # noqa: E402
 print("went home", len(gone))
-pairs = sum(1 for i_, q in enumerate(people) for o in people[:i_] if o["m"] == q["m"] and math.dist((o["x"], o["y"]), (q["x"], q["y"])) < 15)
-print("people", dict(Counter(q["m"] for q in people)), "twins nearer than 15 m:", pairs)
+pairs = sum(1 for i_, q in enumerate(people) for o in people[:i_] if outfit(o["m"]) == outfit(q["m"]) and not q["m"].startswith("person_sit") and math.dist((o["x"], o["y"]), (q["x"], q["y"])) < APART)
+print("people", dict(Counter(q["m"] for q in people)), "twins nearer than 40 m:", pairs)
 
 plan = {"yards": yard_shapes, "plaza": [PX, PY, PLAZA_R], "to_bay_deg": lay["to_bay_deg"], "streets": [{"pts": [[round(a, 1), round(b, 1)] for a, b in s["pts"]], "kind": s["kind"], "half": s["half"]} for s in streets],
         "tracks": [[[round(float(a), 1), round(float(b), 1)] for a, b in t] for t in tracks], "houses": houses, "props": props, "fences": fences, "people": people, "poles": poles, "wires": wires, "kerbs": kerbs,

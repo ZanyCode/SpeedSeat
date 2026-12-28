@@ -28,6 +28,8 @@ def hall(k, x0, x1, y0, y1, ze, zr, doors, wall, number, trim=BLUE, leaves=(0.5,
     for a, c, d, e in ((x0, x1, y0 - 0.02, y0 + 0.2), (x0, x1, y1 - 0.2, y1 + 0.02), (x0 - 0.02, x0 + 0.2, y0, y1), (x1 - 0.2, x1 + 0.02, y0, -dw / 2), (x1 - 0.2, x1 + 0.02, dw / 2, y1)):
         k.box(a, c, d, e, -1.9, p, BLOCK, bottom=False)
         k.box(a - 0.03, c + 0.03, d - 0.03, e + 0.03, p, p + 0.06, CONC, bottom=True)
+    for a, c, d, e in ((x0 - 0.8, x0, y0 - 0.8, y1 + 0.8), (x0, x1, y0 - 0.8, y0), (x0, x1, y1, y1 + 0.8)):      # strip of concrete round the foot
+        k.box(a, c, d, e, -1.2, 0.04, CONC)
     k.eave = ze
     L, D_ = y1 - y0, x1 - x0
     win = [dict(u=2.2 + i * 4.4, z=3.0, w=2.6, h=0.9, kind="shop", t=0.07) for i in range(int(D_ / 4.4))]
@@ -145,8 +147,11 @@ def ribs(k, p0, p1, zlo, zhi, st, gaps=(), pitch=0.4, o0=0.0, laps=True):
             for z0, z1, s in ((a, cut, rust), (cut, b, st)):
                 if z1 - z0 < 0.02:
                     continue
-                for (u0, h0), (u1, h1) in (((-0.055, 0.0), (-0.030, 0.034)), ((-0.030, 0.034), (0.030, 0.034)), ((0.030, 0.034), (0.055, 0.0))):
-                    k.poly([P(u + u0, h0, z0), P(u + u1, h1, z0), P(u + u1, h1, z1), P(u + u0, h0, z1)], s, ao=0.80 if h0 != h1 else 1.0)
+                for (u0, h0), (u1, h1) in (((-0.075, 0.0), (-0.040, 0.050)), ((-0.040, 0.050), (0.040, 0.050)), ((0.040, 0.050), (0.075, 0.0))):
+                    k.poly([P(u + u0, h0, z0), P(u + u1, h1, z0), P(u + u1, h1, z1), P(u + u0, h0, z1)], s, ao=0.62 if h0 != h1 else 1.0)
+            if b - a > 1.0 and k.rnd.random() < 0.42:                          # rust runs down from a screw or a lap
+                zt_, ln_, w_ = k.rnd.choice((b - 0.08, a + (b - a) * k.rnd.uniform(0.4, 0.95), a + 2.1 if b > a + 2.3 else b - 0.1)), k.rnd.uniform(0.25, 1.1), k.rnd.uniform(0.010, 0.026)
+                k.poly([P(u - w_ * 0.3, 0.0525, max(a, zt_ - ln_)), P(u + w_ * 0.2, 0.0525, max(a, zt_ - ln_ * 0.8)), P(u + w_, 0.0525, zt_ - 0.03), P(u + w_ * 0.5, 0.0525, zt_), P(u - w_, 0.0525, zt_ - 0.01)], rust)
     if laps:                                            # the upper sheets lie over the lower ones; the edge throws a line of shade
         z = zlo + 2.1
         while z < max(zhi(u) for u in (0, L / 2, L)) - 0.4:
@@ -154,7 +159,7 @@ def ribs(k, p0, p1, zlo, zhi, st, gaps=(), pitch=0.4, o0=0.0, laps=True):
             while u < L - 0.1:
                 w = min(1.98, L - 0.05 - u)
                 if zhi(u) > z + 0.1 and zhi(u + w) > z + 0.1 and not any(u0 - 0.1 < u + w and u1 + 0.1 > u and z0 - 0.05 < z < z1 + 0.05 for u0, u1, z0, z1 in gaps):
-                    dz, o = k.rnd.uniform(-0.03, 0.03), k.rnd.uniform(0.038, 0.050)
+                    dz, o = k.rnd.uniform(-0.03, 0.03), k.rnd.uniform(0.054, 0.066)
                     k.poly([P(u, 0.0, z + dz - 0.012), P(u + w, 0.0, z + dz - 0.012), P(u + w, o, z + dz), P(u, o, z + dz)][::-1], st, ao=0.25)
                     k.poly([P(u, o, z + dz), P(u + w, o, z + dz), P(u + w, 0.0, z + dz + 0.10), P(u, 0.0, z + dz + 0.10)], rust if k.rnd.random() < 0.22 else st, ao=0.95)
                 u += 2.0
@@ -708,11 +713,20 @@ def ground_gear(k):
                             k.poly(t if s < 0 else t[::-1], c_)
             if k.lod == 0:
                 u, v = ((1, 0, 0) if s < 0 else (-1, 0, 0)), (0, 0, 1)
-                for _ in range(16):                                                                                  # flakes, most of them low and at the edges of the doors
+                for _ in range(20):                                                                                  # flakes, most of them low and at the edges of the doors
                     at_edge = r.random() < 0.45
                     x = r.choice((x0 + 0.06, -0.075, -0.04, x1 - 0.06)) + r.uniform(-0.008, 0.012) if at_edge else r.uniform(x0 + 0.07, x1 - 0.07)
                     z = r.uniform(z0 + 0.05, z1 - 0.10) if at_edge else z0 + 0.048 + abs(r.gauss(0, 0.018))
-                    chip((x, y + s * 0.0112, z), u, v, r.uniform(0.004, 0.015), r.choice((primer, primer, bare)))
+                    chip((x, y + s * 0.0112, z), u, v, r.uniform(0.005, 0.015) if r.random() < 0.75 else r.uniform(0.018, 0.034), r.choice((primer, primer, bare)))
+                dust = fl((0.27, 0.185, 0.075))
+                for i in range(12):                                                                                  # dust and splashes along the lower edge, faded streaks below the hinges
+                    xa, xb = x0 + 0.05 + (x1 - x0 - 0.1) * i / 12, x0 + 0.05 + (x1 - x0 - 0.1) * (i + 1) / 12
+                    h0_, h1_ = 0.030 + 0.030 * abs(math.sin(i * 1.7)), 0.030 + 0.030 * abs(math.sin((i + 1) * 1.7))
+                    q = [(xa, y + s * 0.0108, z0 + 0.042), (xb, y + s * 0.0108, z0 + 0.042), (xb, y + s * 0.0108, z0 + 0.042 + h1_), (xa, y + s * 0.0108, z0 + 0.042 + h0_)]
+                    k.poly(q if s < 0 else q[::-1], dust)
+                for x in (x0 + 0.145, -0.165, 0.05, x1 - 0.145):
+                    q = [(x - 0.012, y + s * 0.0109, z1 - 0.20 - r.uniform(0, 0.15)), (x + 0.008, y + s * 0.0109, z1 - 0.22), (x + 0.020, y + s * 0.0109, z1 - 0.087), (x - 0.020, y + s * 0.0109, z1 - 0.087)]
+                    k.poly(q if s < 0 else q[::-1], fl((0.33, 0.155, 0.025)))
                 for _ in range(9):
                     chip((r.uniform(x0, x1), y + s * 0.0206, z1 + 0.016), u, v, r.uniform(0.003, 0.008), r.choice((primer, bare)))
         # radiator grille on the end with the tow bar
@@ -764,8 +778,8 @@ def ground_gear(k):
                 k.beam((x - 0.11, y * 0.76, 0.262), (x + 0.11, y * 0.76, 0.262), 0.04, 0.012, dark)
     for s in (-1, 1):                                                                                                # tow bar of flat steel with an eye
         k.beam((x0, s * 0.24, 0.33), (-1.58, s * 0.02, 0.165), 0.018, 0.045, yel2)
-    k.beam((-1.55, 0, 0.17), (-1.78, 0, 0.12), 0.030, 0.045, steel)
-    k.pipe([(-1.83 + 0.045 * math.cos(q), 0.045 * math.sin(q), 0.112) for q in [j_ * math.pi / 5 for j_ in range(11)]], 0.011, steel, 6)
+    k.beam((-1.55, 0, 0.17), (-1.90, 0, 0.022), 0.030, 0.045, steel)
+    k.pipe([(-1.95 + 0.045 * math.cos(q), 0.045 * math.sin(q), 0.013) for q in [j_ * math.pi / 5 for j_ in range(11)]], 0.011, steel, 6)
     # ---- fire extinguisher on its trolley
     k.lathe((2.4, -0.75, 0.16), [(0.001, 0), (0.11, 0.008), (0.142, 0.045), (0.150, 0.09), (0.150, 0.78), (0.135, 0.86), (0.095, 0.92), (0.042, 0.95), (0.042, 1.00), (0.001, 1.00)], red, 20 if k.lod == 0 else 12)
     if k.lod < 2:
@@ -809,9 +823,9 @@ def ground_gear(k):
     for z in (0.66, 0.90):
         k.pipe([(0.052, 1.935, z), (0.052, 2.765, z)], 0.010, steel, 8)
     for s in (-1, 1):
-        k.beam((-1.74, 2.35 + s * 0.22, 0.36), (-2.22, 2.35 + s * 0.01, 0.17), 0.012, 0.035, steel)
-    k.pipe([(-2.20, 2.35, 0.17), (-2.36, 2.35, 0.13), (-2.36, 2.24, 0.13)], 0.011, steel, 8)
-    k.pipe([(-2.36, 2.35, 0.13), (-2.36, 2.46, 0.13)], 0.011, steel, 8)
+        k.beam((-1.74, 2.35 + s * 0.22, 0.36), (-2.34, 2.35 + s * 0.01, 0.030), 0.012, 0.035, steel)
+    k.pipe([(-2.32, 2.35, 0.032), (-2.48, 2.35, 0.014), (-2.48, 2.24, 0.014)], 0.011, steel, 8)
+    k.pipe([(-2.48, 2.35, 0.014), (-2.48, 2.46, 0.014)], 0.011, steel, 8)
 
     leather, brass = fl((0.095, 0.040, 0.018)), fl((0.34, 0.24, 0.09))
 

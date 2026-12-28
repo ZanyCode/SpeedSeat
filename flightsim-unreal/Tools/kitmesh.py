@@ -301,6 +301,12 @@ class K:
             if up_.z < 0:
                 up_ = -up_
             old = self.uo
+            out_ = ((a_ - b_) if len(pts) > 3 else ((a_ + c_) * 0.5 - b_)).normalized() * 0.055      # the wavy end of the sheets over the gutter
+            m_, un_ = max(2, int((c_ - a_).length / 0.062)), up_.normalized()
+            wave = [a_.lerp(c_, i / m_) + up_ + un_ * (0.011 if i % 2 else -0.011) for i in range(m_ + 1)]
+            for p_, q_ in zip(wave[:-1], wave[1:]):
+                self.poly([p_ + out_, q_ + out_, q_, p_], st, ao=0.95)
+                self.poly([p_ + out_ - un_ * 0.006, q_ + out_ - un_ * 0.006, q_ + out_, p_ + out_], st.but(sl="smooth"), ao=0.7)
             tilt = 0.0
             for r_ in range(rows):
                 tilt, was = self.rnd.uniform(-0.010, 0.022), tilt                 # no sheet lies quite like the next
