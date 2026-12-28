@@ -143,9 +143,10 @@ def jeep_course():
     m = (d > -(hw + 3.0 + wob)) & (d < hw + 3.0 + 8.0 * ends + wob)   # track; banked earth outside the curves
     xh = U + 38.0
     rh = np.hypot(xh, V)
-    m |= rh < 3.0 + 27.0 - np.where(rh > 0.1, xh / np.maximum(rh, 0.1), 0) * 7.5 + 2.0 + wob    # hill
-    m |= np.abs(np.hypot(U - 14.0, V) - 13.0) < 8.0 + wob                                     # crater rim
-    m |= ((U - 63.0) / (21.0 + wob)) ** 4 + (V / (26.0 + wob)) ** 4 < 1.0                      # boulder field
+    ragged = 2.2 * wob + 1.6 * noise_field(4.0, 32)                       # the meadow comes right up to the heaps, in bays and tongues
+    m |= rh < 3.0 + 23.0 - np.where(rh > 0.1, xh / np.maximum(rh, 0.1), 0) * 7.5 + ragged    # hill
+    m |= np.abs(np.hypot(U - 14.0, V) - 13.0) < 5.2 + 0.7 * ragged                            # crater rim
+    m |= ((U - 63.0) / (17.0 + ragged)) ** 2 + (V / (22.0 + ragged)) ** 2 < 1.0                      # boulder field
     return m & (np.abs(U) < 160.0) & (np.abs(V) < 95.0)
 
 

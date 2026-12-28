@@ -584,6 +584,8 @@ grass = grass * (1 - _wfz)
 plantation = plantation * (1 - _wfz)
 _fq = np.percentile(FLOW[landm > 0], [85, 95, 97.5, 99.5])
 print("flow percentiles", np.round(_fq, 2))
+# the jeep course is built up and drained: no stream, no forest floor and no damp strip runs through its infield (heights are done by now)
+FLOW = FLOW * np.maximum(ss(158, 172, np.abs(Y + 1640)), ss(90, 104, np.abs(X - 600)))
 STREAM = ss(_fq[2], _fq[3], FLOW) * landm
 # on level ground the routes of the water spread into broad feathers: that is a damp hollow full of grass, not a bed of gravel
 FLAT_WET = ndimage.gaussian_filter(ss(_fq[1], _fq[2], FLOW) * landm, 7)

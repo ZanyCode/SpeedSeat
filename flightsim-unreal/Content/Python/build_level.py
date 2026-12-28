@@ -321,6 +321,9 @@ FAR_MEADOW = (1.08, 1.14, 1.06)
 # colour the open meadow has from the distance, times the colour map (calmed by 0.25): the ground reaches it between 25 and
 # 80 m, and the far blades of build_field_grass.py fade into it. One number for both, otherwise the meadow ends in a line
 FAR_MEADOW = (1.08, 1.14, 1.06)
+# colour the open meadow has from the distance, times the colour map (calmed by 0.25): the ground reaches it between 25 and
+# 80 m, and the far blades of build_field_grass.py fade into it. One number for both, otherwise the meadow ends in a line
+FAR_MEADOW = (1.08, 1.14, 1.06)
 # colour of the island's cliffs, the same for the ground (GROUND_HLSL) and the scanned pieces that stand in front of it
 # (SCAN_HLSL): the layers of one world projected texture, a wet dark zone beside the waterfall (WF_*: filled in by cliff_fn)
 CLIFF_HLSL = """
