@@ -85,9 +85,9 @@ grow *= saturate((1.0 - fade) * 1.8 - rc * 0.8) * smoothstep(0.25, 0.65, cover +
 float tussock = smoothstep(0.42, 0.72, n3) * (0.35 + 0.65 * n4);
 float canopy = (6.0 + 12.0 * n1 + 8.0 * n2 * n2) * lerp(0.62, 2.0, tussock);
 // mown some days ago: uneven, tussocks that came up again, worn patches
-float regrown = smoothstep(0.50, 0.68, n3 * 0.65 + n1 * 0.45);
-canopy = lerp(canopy, 4.0 + 5.0 * n4 + 12.0 * regrown, mown);
-grow *= 1.0 - mown * (1.0 - rim) * 0.9 * smoothstep(0.60, 0.72, n2 * 0.55 + n4 * 0.55);
+float regrown = smoothstep(0.47, 0.62, n3 * 0.62 + n4 * 0.40);
+canopy = lerp(canopy, 4.0 + 5.0 * n4 + 19.0 * regrown * (0.4 + 0.6 * n1), mown);
+grow *= 1.0 - mown * (1.0 - rim) * 0.9 * smoothstep(0.55, 0.68, n2 * 0.55 + n4 * 0.55);
 canopy = lerp(canopy, 11.0 + 26.0 * n4 * n4 + 8.0 * n3 + 16.0 * lamp, rim);      // clumps the mower does not reach
 // savanna grass stands in tall tufts with bare ground between them
 canopy *= lerp(1.0, 0.8 + 1.5 * tussock, dryland * (1.0 - mown));
@@ -163,14 +163,14 @@ if (kind > 2.5)
 float deep = saturate(p.z / max(canopy * 0.85, 1.0));
 float ao = lerp(lerp(0.16, 1.0, deep), 0.8, 0.45 * saturate(d / 4000.0));
 ao = lerp(ao, 1.0, fade);
-float dry = step(rc, lerp(0.20 + 0.34 * saturate(n2 * 1.6 - 0.45) + 0.22 * tussock + 0.45 * mown * smoothstep(0.52, 0.70, n2 * 0.5 + n4 * 0.5), 0.90, dryland));
+float dry = step(rc, lerp(0.20 + 0.34 * saturate(n2 * 1.6 - 0.45) + 0.22 * tussock + 0.70 * mown * smoothstep(0.44, 0.60, n2 * 0.55 + n4 * 0.45), 0.90, dryland));
 OutA = float4(t, ao, saturate(ra * 0.5 + n1 * 0.45 + n4 * 0.35 - 0.1), dry);
 OutB = float4(kind, fade, s, rb);
 return p * grow + side * w * s * grow + float3(0.0, 0.0, ground - 0.4);
 """
 
 # the colour of the far open land in the landscape material (FAR_MEADOW in build_level.py): the blades end in it
-COLOR = "const float3 FAR_MEADOW = float3(1.12, 1.10, 1.08);\n" + MOWN % "Xy.xy" + r"""
+COLOR = "const float3 FAR_MEADOW = float3(1.08, 1.14, 1.06);\n" + MOWN % "Xy.xy" + r"""
 float t = A.x, ao = A.y, hue = A.z, dry = A.w, kind = B.x, fade = B.y, s = B.z, r = B.w;
 float dryland = smoothstep(0.90, 1.02, Ground.r / max(Ground.g, 0.004));      // as in the vertex shader
 Ground = lerp(Ground, dot(Ground, float3(0.30, 0.59, 0.11)).xxx, 0.25);      // the ground material calms the meadow by the same share

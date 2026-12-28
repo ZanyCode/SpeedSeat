@@ -1201,7 +1201,7 @@ PLANTS = {
     "SM_Bush_A": (lambda l: shrub("Heart", 50, 1.35, 1.7, 3, 0.95, 170, l), BUSH), "SM_Bush_B": (lambda l: shrub("Small", 51, 1.75, 2.1, 3, 1.1, 190, l), BUSH),
     "SM_Bush_C": (lambda l: shrub("Feather", 53, 1.9, 3.0, 5, 1.25, 170, l, 0.2), BUSH),
     "SM_Bougainvillea": (lambda l: shrub("Bract", 52, 1.6, 2.0, 3, 0.95, 180, l), BUSH),
-    "SM_Thicket_A": (lambda l: thicket("Heart", 63, 4.6, 3.1, l), (16, 55, 220)), "SM_Thicket_B": (lambda l: thicket("Small", 64, 5.0, 3.8, l), (16, 55, 220)),
+    "SM_Thicket_A": (lambda l: thicket("Heart", 63, 4.6, 3.1, l), (18, 60, 420)), "SM_Thicket_B": (lambda l: thicket("Small", 64, 5.0, 3.8, l), (18, 60, 420)),
     "SM_PalmLitter": (lambda l: palm_litter(65), ()),
     "SM_Sapling_A": (lambda l: sapling("Fig", 60, 4.2, 1.3, 44, l), BUSH), "SM_Sapling_B": (lambda l: sapling("Heart", 61, 2.8, 0.95, 36, l), BUSH),
     "SM_Cane": (lambda l: cane(61, n=9 if l == 0 else 4, w=1.5 + 0.6 * l), (25,)),
