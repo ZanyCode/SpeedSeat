@@ -66,10 +66,13 @@ for n, x, y, z, yaw in sorted(people, key=lambda p: math.hypot(p[1] - CENTRE[0],
     if "dorf_" + n in views or math.hypot(x - CENTRE[0], y - CENTRE[1]) > 400:
         continue
     small = n.startswith("child")
-    for off, d in [(o, d) for d in ((3.6,) if n in CLOSE else (7, 6, 5)) for o in (22, -22, 40, -40, 0, 58, -58)]:
+    for off, d in [(o, d) for d in ((3.6,) if n in CLOSE else (7, 6, 5, 4)) for o in (22, -22, 40, -40, 0, 58, -58)]:
         c, line = view("dorf_" + n, x, y, z, yaw + off, d)
         u, v = math.cos(math.radians(yaw + off)), math.sin(math.radians(yaw + off))
         if hidden(c, x, y):
+            continue
+        # nothing large beside the line of sight either: a pillar next to the camera fills half the picture
+        if not all(free(c, (c[0] - .75 * d * u - s_ * .42 * d * v, c[1] - .75 * d * v + s_ * .42 * d * u, z + h)) for s_ in (-1, -.5, .5, 1) for h in (1.1, 1.6)):
             continue
         if all(free(c, (x + .5 * u - s * v, y + .5 * v + s * u, z + h)) for s, h in (((0, 1.0), (0, .7), (0, .3), (.2, .8), (-.2, .8)) if small else ((0, 1.6), (0, 1.2), (0, .4), (.3, 1.0), (-.3, 1.0)))) and free(c, (c[0] + .8 * u, c[1] + .8 * v, c[2])):
             views["dorf_" + n] = line

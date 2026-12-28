@@ -764,7 +764,7 @@ def make(P, seed):
                 c[~ball, 2], c[~ball, 3] = b[v[~ball]], r[v[~ball]]
             for q in me.polygons:
                 if eye[q.index]:
-                    c[list(q.loop_indices), 3] = .22
+                    c[list(q.loop_indices), 3] = .12
         me.color_attributes["Col"].data.foreach_set("color", c.ravel())
         alpha = any(m["alpha"] for m in me.materials)
         if "eye" in me.attributes:

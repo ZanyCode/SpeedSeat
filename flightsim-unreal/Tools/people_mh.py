@@ -240,7 +240,7 @@ class Rig:
         self.set("lowerarm02." + s, Matrix.Rotation(tw * 0.6, 3, ax))
         self.world("wrist." + s, want)
 
-    def fingers(self, s, curl, spread=0.0, thumb=(10, 10, 10), thumb_in=0.0):
+    def fingers(self, s, curl, spread=0.0, thumb=(10, 10, 10), thumb_in=0.0, along=0.0):
         """curl: degrees per joint, one triple for all fingers or four of them (index .. little finger)"""
         F = self.hand_frame(s)
         back = F.col[2]
@@ -260,6 +260,8 @@ class Rig:
             d = (self.joint(b, "tail") - self.joint(b)).normalized()
             ax = d.cross(across).normalized()                   # the thumb bends across the palm
             r = Matrix.Rotation(-math.radians(thumb[j - 1]), 3, ax)
+            if j == 1 and along:                                # the thumb lies down beside the index finger
+                r = Matrix.Rotation(math.radians(along), 3, d.cross(F.col[0]).normalized()) @ r
             if j == 1 and thumb_in:
                 r = Matrix.Rotation(-math.radians(thumb_in), 3, d.cross(back).normalized()) @ r
             self.set(b, r)

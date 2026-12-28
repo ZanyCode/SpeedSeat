@@ -286,11 +286,27 @@ class Person:
                     if b.startswith(ok) and not av.eyes[f].all() and self.like(c, own).mean() > .5:
                         region[i] = 3
                 clean = set()
+                if m == "body":                                # the edge turned in at the end of a sleeve would come through the arm in dark teeth
+                    q = []
+                    for i, ((f, t), b) in enumerate(zip(F, bone)):
+                        if region[i] != 3 and b.startswith("upperarm"):
+                            a, e = np.array(J["upperarm01." + b[-1]]), np.array(J["lowerarm01." + b[-1]])
+                            c, d = R[f].mean(0), (e - a) / np.linalg.norm(e - a)
+                            out = c - a - d * ((c - a) @ d)
+                            nn = np.cross(R[f][1] - R[f][0], R[f][2] - R[f][0])
+                            if (c - a) @ d > .05 and nn @ out < -.25 * np.linalg.norm(nn) * np.linalg.norm(out):
+                                continue
+                        q.append(i)
+                    print("STEP sleeves", name, len(F) - len(q), flush=True)
+                    F, bone, region = [F[i] for i in q], [bone[i] for i in q], [region[i] for i in q]
+                    clean |= self.hems(F, T, bone, region, at, own)
+                    clean |= {i for i, (r, b) in enumerate(zip(region, bone)) if r == 3 and b.startswith("upperarm")}      # the shadow of the hem in the photo ends in teeth on the arm
                 if m == "body" and spec.get("clean"):          # a tattoo does not follow the new colour of the skin
                     for i, ((f, t), b) in enumerate(zip(F, bone)):
                         if b.startswith(spec["clean"]) and abs(R[f].mean(0)[1]) > abs(J["upperarm01.L"].y) + .015:
                             region[i] = 3
                             clean.add(i)
+                hem = clean if not spec.get("clean") else set()
                 if m == "body" and spec.get("armless"):        # the arms are other meshes
                     q = [i for i, (r, b) in enumerate(zip(region, bone)) if r != 3 or not b.startswith(("upperarm", "lowerarm", "wrist", "finger"))]
                     F, bone, region = [F[i] for i in q], [bone[i] for i in q], [region[i] for i in q]
@@ -301,7 +317,7 @@ class Person:
                 w = self.like(px[..., :3], own) * big(raster(S, 512, 10), size)              # wide, else a light rim stays along the edges of arms and legs
                 if clean:
                     c = big(raster([T[t][[0, j, j + 1]] for i in clean for t in (F[i][1],) for j in range(1, len(t) - 1)], 512, 1), size)
-                    bad = c & (np.abs(px[..., :3].sum(-1) / own.sum() - .95) > .10)
+                    bad = c & ((px[..., :3].sum(-1) / own.sum() < .78) if hem else (np.abs(px[..., :3].sum(-1) / own.sum() - .95) > .10))
                     for _ in range(5):
                         q = bad.copy()
                         q[1:] |= bad[:-1]; q[:-1] |= bad[1:]; q[:, 1:] |= bad[:, :-1]; q[:, :-1] |= bad[:, 1:]      # noqa: E702
@@ -317,7 +333,11 @@ class Person:
                     w = (w + np.roll(w, 1, 0) + np.roll(w, -1, 0) + np.roll(w, 1, 1) + np.roll(w, -1, 1)) / 5
                 if m == "body" or tone is not None:
                     goal = np.array(ref if tone is None else tone) * (np.array(spec.get("arms", (1, 1, 1))) if m == "body" else 1)
-                    x = px[..., :3] * (goal / own)
+                    x = px[..., :3] / own
+                    if m == "body":                            # red knees and orange forearms of the photo: light and shade stay, the hue is the same everywhere
+                        y = x @ np.array([.3, .6, .1])
+                        x = y[..., None] + (x - y[..., None]) * .3
+                    x = x * goal
                     if m == "body" and A is H and "chest" in spec.get("bare", ()):      # shadows of the photo end at the seam to the neck: flatter
                         x = goal * np.clip(px[..., :3] / own, .02, 2) ** .3
                     lift = (px[..., :3].max(-1, keepdims=True) - own.max()) * .10       # highlights stay a little lighter on dark skin
@@ -339,6 +359,8 @@ class Person:
                 c = px[..., :3]
                 w = big(raster(S, 512, 1), size) * np.clip((.64 - y) / .12, 0, 1)
                 px[..., :3] = c * (1 - w[..., None]) + (y * .75)[..., None] * np.array([1.05, .68, .42]) * w[..., None]
+            if m == "body" and spec.get("work"):
+                self.worn(px, F, T, bone)
             if m == "body" and spec.get("no_red"):             # a red label at the pocket looks like a wrong pixel from a distance
                 b = (px[..., 0] > .35) & (px[..., 0] > 2.2 * px[..., 1]) & (px[..., 0] > 1.7 * px[..., 2])
                 print("STEP red", name, int(b.sum()), flush=True)
@@ -347,13 +369,15 @@ class Person:
             if m == "head":                                    # the white of the eyes lies in the shade of the lids
                 S = [T[t][[0, j, j + 1]] for f, t in F if av.eyes[f].all() for j in range(1, len(t) - 1)]
                 w = big(raster(S, 512, 1), size)[..., None]
-                px[..., :3] *= 1 - w + w * np.array([.66, .62, .58])
+                px[..., :3] *= 1 - w + w * np.array([.78, .74, .70])
             if m == "opacity" and spec.get("hair"):
                 px[..., :3] = np.clip(px[..., :3] * np.array(spec["hair"]), 0, 1)
             tex["diffuse"] = save(px, os.path.join(WORK, f"{name}_{m}{'' if av is H else 'B'}.png"))
             if m == "head" and H is not A:                     # the neck goes on under the collar
                 F, T, R, W, region = self.skirt(F, T, R, W, region)
             P = self.rig.skin(R, W, self.M)
+            if m == "body" and spec.get("vest"):
+                P = self.loose(P, F, [bool(c[1] > .42 and c[0] > .42 and c[2] < .62 * c[1]) and b.startswith(("spine", "clavicle", "root", "neck")) for c, b in ((at(t), b) for (f, t), b in zip(F, bone))], spec["vest"])
             cut = m == "opacity"
             ob = BP.mesh_object(f"{name}_{m}{'' if av is H else 'B'}", P, T, F, BP.material(f"rb_{name}_{m}{av is H}", tex, cut, .6 if cut or m in ("head", "body") else .85, preview), region=region, cols=self.cols)
             ob["part"] = part
@@ -383,6 +407,102 @@ class Person:
                 ob = BP.mesh_object(f"{name}_prop{i}", V, T, F, BP.material(f"prop_{tx}_{opt.get('rough', .8)}", t, False, opt.get("rough", .8), preview), tuple(2 * v for v in c) if c else (1, 1, 1), cols=self.cols)
                 ob["part"] = part
                 self.obs.append((ob, "prop", opt.get("tris", 900)))
+
+    def hems(self, F, T, bone, region, at, own):
+        """skin in the shade of a sleeve or a strap is no cloth: faces next to skin with the hue of skin, however dark, and the rest of a texture island that is an arm"""
+        import build_people as BP
+        s = lambda c: c / np.maximum(c.sum(-1, keepdims=True), 1e-3)      # noqa: E731
+        off = lambda c: np.linalg.norm(s(np.asarray(c, float)) - s(own), axis=-1)      # noqa: E731
+        new = set()
+        cloth = [at(t) for (f, t), b, r in zip(F, bone, region) if r != 3 and b.startswith("spine")]
+        if cloth and off(np.median(cloth, 0)) > .10:
+            for _ in range(2):
+                near = {i for (f, _), r in zip(F, region) if r == 3 for i in f}
+                for i, ((f, t), b) in enumerate(zip(F, bone)):
+                    if region[i] != 3 and b.startswith(("spine", "clavicle", "upperarm", "neck")) and near & set(f):
+                        c = at(t)
+                        if off(c) < .10 and c.sum() > .06 * own.sum():
+                            region[i] = 3
+                            new.add(i)
+        tp = {}
+        isl = BP.islands([[tp.setdefault((round(float(T[j][0]), 4), round(float(T[j][1]), 4)), len(tp)) for j in t] for _, t in F], len(tp))
+        got = {}
+        for i, (k, b, r) in enumerate(zip(isl, bone, region)):
+            if b.startswith(("upperarm", "lowerarm", "wrist", "finger")):
+                got.setdefault(k, []).append((i, r))
+        for q in got.values():
+            if len(q) > 40 and np.mean([r == 3 for _, r in q]) > .7:
+                for i, r in q:
+                    if r != 3 and bone[i].startswith("upperarm"):
+                        region[i] = 3
+                        new.add(i)
+        print("STEP hems", self.name, len(new), flush=True)
+        return new
+
+    @staticmethod
+    def worn(px, F, T, bone):
+        """work clothes: faded and stained instead of new, leather gloves and boots"""
+        n = px.shape[0]
+        g = np.random.default_rng(5)
+
+        def noise(k):
+            q = g.random((k, k))
+            x = np.arange(n) / n * k
+            i = x.astype(int)
+            f = x - i
+            f = f * f * (3 - 2 * f)
+            j = (i + 1) % k
+            a = q[i][:, i] * (1 - f) + q[i][:, j] * f
+            b = q[j][:, i] * (1 - f) + q[j][:, j] * f
+            return a * (1 - f[:, None]) + b * f[:, None]
+        c = px[..., :3].copy()
+        y = c @ np.array([.3, .6, .1])
+        blue = np.clip((c[..., 2] - c[..., 0] * 1.35 - .04) / .06, 0, 1)
+        yel = np.clip((c[..., 1] - c[..., 2] * 1.45) / .10, 0, 1) * np.clip((c[..., 0] - .35) / .1, 0, 1)
+        big_, mid, fine = noise(9) * .6 + noise(23) * .4, noise(40) * .6 + noise(90) * .4, noise(300)
+        dirt = np.clip((mid * .6 + big_ * .4 - .50) / .16, 0, 1) * .55
+        oil = np.clip((noise(17) * .4 + noise(60) * .25 + noise(150) * .2 + fine * .15 - .60) / .16, 0, 1) * .6
+        tris = lambda q: [T[t][[0, j, j + 1]] for (f, t), b in zip(F, bone) if b.startswith(q) for j in range(1, len(t) - 1)]      # noqa: E731
+        hand, foot = big(raster(tris(("wrist", "finger")), 512, 1), n), big(raster(tris(("foot", "toe")), 512, 1), n)
+        for w, new, old in ((blue, (.15, .20, .27), (.31, .36, .41)), (yel, (.66, .62, .16), (.70, .67, .33))):
+            m = w > .6
+            if not m.any():
+                continue
+            r = np.clip(y / np.median(y[m]), .2, 2.2) ** (1.45 if w is blue else 1.15)
+            fade = np.clip(big_ * 1.5 - .45 + (r - 1) * .7, 0, 1)[..., None]
+            q = (np.array(new) * (1 - fade) + np.array(old) * fade) * r[..., None] * (.93 + .14 * fine[..., None])
+            c = c * (1 - w[..., None]) + q * w[..., None]
+        cuff = big(raster(tris(("lowerarm",)), 512, 1), n) & (yel > .3)
+        hand, foot = hand | cuff, foot & (blue < .25)
+        leather = np.clip(y / max(float(np.median(y[hand])) if hand.any() else .5, .05), .3, 1.6)
+        c = np.where((hand & (np.maximum(blue, yel) > .2))[..., None], leather[..., None] * np.array([.30, .21, .14]) * (.85 + .3 * mid[..., None]), c)
+        c = np.where(foot[..., None], np.clip(y / max(float(np.median(y[foot])) if foot.any() else .5, .05), .3, 1.6)[..., None] * np.array([.17, .12, .085]) * (.8 + .4 * mid[..., None]), c)
+        cloth = np.maximum(blue, yel) * ~hand + 0.0
+        grey = (np.abs(c - y[..., None]).max(-1) < .06) & (y > .45)                # the reflecting strips get dull
+        cloth = np.maximum(cloth, grey * .7)[..., None]
+        c = c * (1 - dirt[..., None] * cloth * np.array([.42, .48, .58]))
+        c = c * (1 - oil[..., None] * cloth * np.array([.70, .72, .74]))
+        px[..., :3] = np.clip(c, 0, 1)
+
+    @staticmethod
+    def loose(P, F, on, by):
+        """these faces stand off the body"""
+        N, cnt = np.zeros_like(P), np.zeros(len(P))
+        other = np.zeros(len(P), bool)
+        for (f, _), o in zip(F, on):
+            if o:
+                q = P[f]
+                N[f] += np.cross(q[1] - q[0], q[2] - q[0])
+            else:
+                other[f] = True
+        L = np.linalg.norm(N, axis=1)
+        i = L > 1e-9
+        low = np.zeros(len(P))
+        z = P[i][:, 2]
+        low[i] = 1 + .8 * np.clip((np.percentile(z, 60) - z) / max(np.ptp(z), .1) * 2, 0, 1)          # wider at the hem
+        P = P.copy()
+        P[i] += N[i] / L[i][:, None] * (by * low[i] * np.where(other[i], .7, 1))[:, None]
+        return P
 
     def round(self, ob):
         """more triangles where the limbs bend"""

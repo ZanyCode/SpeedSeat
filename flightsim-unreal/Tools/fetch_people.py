@@ -23,8 +23,8 @@ BASE = {"makehuman/data/3dobjs/base.obj": "base.obj", "makehuman/data/rigs/defau
 
 ROCKETBOX = "https://raw.githubusercontent.com/microsoft/Microsoft-Rocketbox/0943055db6ec570bcef9f2c8b41c9e5467c808f9/"
 AVATARS = {"Adults": """Male_Adult_01 Male_Adult_03 Male_Adult_06 Male_Adult_08 Male_Adult_09 Male_Adult_11 Male_Adult_12 Male_Adult_14 Male_Adult_15 Male_Adult_16 Male_Adult_17
-Female_Adult_02 Female_Adult_03 Female_Adult_08 Female_Adult_11 Female_Adult_17 Female_Party_02""", "Children": "Male_Child_02",
-           "Professions": "Wood_Male_01 Construction_Male_03 Construction_Male_08 Business_Female_01 Business_Male_05 Business_Male_06 Sports_Male_03 Sports_Male_04 Pilot_Male_03"}
+Female_Adult_02 Female_Adult_03 Female_Adult_08 Female_Adult_11 Female_Adult_13 Female_Adult_17 Female_Party_02""", "Children": "Male_Child_02",
+           "Professions": "Wood_Male_01 Construction_Male_02 Construction_Male_03 Construction_Male_08 Business_Female_01 Business_Male_05 Business_Male_06 Sports_Male_03 Sports_Male_04 Sports_Female_02 Medical_Female_01 Pilot_Male_03"}
 
 
 def rocketbox():
