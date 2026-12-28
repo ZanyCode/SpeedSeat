@@ -135,9 +135,9 @@ def sheen(view, pts, k):
 def tone(view, pts, k, rough=0):
     """a skin painted at another time: neighbours differ a little in light and clearly in finish"""
     q = [P(view, *p) for p in pts]
-    k = max(-0.06, min(0.05, k * 1.3)) * (0.25 if view.startswith("w") else 1.0)      # the finish tells the skins apart, not the grey
+    k = max(-0.06, min(0.05, k * 1.3)) * (0.45 if view.startswith("w") else 0.12 if view == "top" else 1.0)      # the finish tells the skins apart, not the grey
     DR["c"].polygon(q, fill=tuple(int(round(c * (1 + k * w))) for c, w in zip(GREY, (1.08, 1.0, 0.90))))
-    DR["r"].polygon(q, fill=ROUGH + int(max(-62, min(62, rough * (2.5 if view.startswith("w") else 8)))))
+    DR["r"].polygon(q, fill=ROUGH + int(max(-62, min(62, rough * (4 if view.startswith("w") else 1.5 if view == "top" else 8)))))
 
 
 def bars(view, x, v, rows=3, wd=0.16):
@@ -235,10 +235,10 @@ for v, zr, n_ in (("left", (200, 300), 16), ("right", (200, 300), 16), ("top", (
     for _ in range(n_):
         px, q_ = r13.uniform(1700, 1800) if v[0] == "f" else r13.uniform(1020, 1730), r13.uniform(*zr)
         c_ = (sx(px), sz(q_) if v in SIDES or v[0] == "f" else h(q_))
-        wd, ht, f_ = r13.uniform(0.05, 0.22), r13.uniform(0.03, 0.09), r13.choice((0.90, 0.94, 1.07, 1.10))
+        wd, ht, f_ = r13.uniform(0.05, 0.22), r13.uniform(0.03, 0.09), r13.choice((0.95, 0.97, 1.03, 1.05))
         pts = [P(v, c_[0] + wd * math.cos(a) * r13.uniform(0.75, 1.1), c_[1] + ht * math.sin(a) * r13.uniform(0.75, 1.1)) for a in (2 * math.pi * i / 14 for i in range(14))]
         DR["c"].polygon(pts, fill=tuple(int(c * f_) for c in GREY))
-        DR["r"].polygon(pts, fill=ROUGH + int(r13.choice((-34, 26))))
+        DR["r"].polygon(pts, fill=ROUGH + int(r13.choice((-12, 10))))
 for v in SIDES:                                            # hatches and small print between the big doors; every second one swaps sides
     d = 0 if v == "left" else 1
     for i, (px, py, lx, lz) in enumerate(((1024, 262, 0.26, 0.20), (1062, 272, 0.34, 0.13), (1218, 236, 0.30, 0.24), (1236, 254, 0.40, 0.14), (1342, 228, 0.24, 0.17), (1398, 222, 0.42, 0.20), (1410, 250, 0.30, 0.15),
@@ -490,22 +490,22 @@ for i, v in enumerate(L.PAINT):
     g = G[s] * np.clip(0.55 + 0.5 * noise(hh, w, 3, 40, 40 + i), 0, 1.6)
     # aft is to the left in every view: smear there, like the airflow does
     run = lfilter([0.022], [1, -0.978], g[:, ::-1], axis=1)[:, ::-1]
-    run = gaussian_filter1d(run, 1.0, axis=0)
-    fine = lfilter([0.010], [1, -0.990], (noise(hh, w, 1.5, 12, 60 + i) > 1.7).astype(np.float32)[:, ::-1], axis=1)[:, ::-1]
+    run = gaussian_filter1d(run, 3.0, axis=0)
+    fine = lfilter([0.010], [1, -0.990], (noise(hh, w, 4, 30, 60 + i) > 1.7).astype(np.float32)[:, ::-1], axis=1)[:, ::-1]
     cloud = gaussian_filter1d(noise(hh, w, 90, 900, 80 + i), 260, axis=1)      # wide and drawn out along the airflow, never blotches
     cloud /= cloud.std() + 1e-6
-    mid = gaussian_filter1d(noise(hh, w, 1.2, 10, 90 + i), 90, axis=1)
+    mid = gaussian_filter1d(noise(hh, w, 5, 34, 90 + i), 90, axis=1)
     mid /= mid.std() + 1e-6
     wing = v in ("wtop", "wbot", "canard")
     if wing:                                               # seen from the cockpit against the sun: long soft smears there look like a stretched picture
         mid, cloud = 0.25 * mid, 0.5 * cloud
     soft = gaussian_filter(g, 3.0)
-    lanes2 = gaussian_filter1d(noise(hh, w, 1.0, 7, 160 + i), 150, axis=1)      # rain and air draw thin lines over every joint
+    lanes2 = gaussian_filter1d(noise(hh, w, 4.5, 30, 160 + i), 150, axis=1)      # rain and air draw lines over every joint; none narrower than 8 cm, finer ones shimmer from some distance
     lanes2 = np.clip(lanes2 / (lanes2.std() + 1e-6), -2.5, 2.5)
-    dirt = np.clip((1.0 if wing else 2.3) * run * np.clip(1 + 0.6 * lanes2, 0.1, 2.4) + (0.25 if wing else 0.80) * fine + 0.35 * soft, 0, 0.62)
+    dirt = np.clip((1.0 if wing else 2.3) * run * np.clip(1 + 0.3 * lanes2, 0.1, 2.4) + (0.25 if wing else 0.80) * fine + 0.35 * soft, 0, 0.62)
     kx, ky = w / (a1 - a0), hh / (L.PAINT[v][2][1] - L.PAINT[v][2][0])
     soil = np.zeros((2, hh, w), np.float32)
-    lanes = gaussian_filter1d(noise(hh, w, 1.5, 14, 140 + i), 60, axis=1)
+    lanes = gaussian_filter1d(noise(hh, w, 3, 24, 140 + i), 60, axis=1)
     lanes = np.clip(0.62 + 0.55 * lanes / (lanes.std() + 1e-6), 0.05, 1.5)
     for sv, x_, v_s, ln, wd, amount, tone in STREAKS:
         if sv != v:
@@ -522,7 +522,7 @@ for i, v in enumerate(L.PAINT):
     c = c * (1 - soil[0][..., None]) + np.array([0.075, 0.070, 0.066]) * soil[0][..., None]
     c = c * (1 - soil[1][..., None]) + np.array([0.19, 0.155, 0.115]) * soil[1][..., None]
     if not np.isscalar(soot):
-        soot = soot * np.clip(0.66 + 0.16 * cloud + 0.16 * mid + 0.10 * lanes2, 0, 1)
+        soot = soot * np.clip(0.66 + 0.16 * cloud + 0.045 * mid + 0.03 * lanes2, 0, 1)
         c = c * (1 - 0.86 * soot[..., None])
     C[s] = c
     R[s] = np.clip(R[s] + 0.030 * cloud + 0.35 * dirt + 0.040 * mid + 0.030 * lanes2 + 0.25 * J[s] + 0.30 * soil[0] - 0.05 * soil[1] + 0.13, 0.42, 0.95)

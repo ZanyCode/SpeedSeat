@@ -589,6 +589,8 @@ for i in range(6, 76, 4):
     for a in (-0.0128, 0.0128):
         k.lathe([(0, 0.0020), (0.0007, 0.0017), (0.0010, 0)], path[i] - ups[i] * 0.0104 + Vector((a, 0, 0)), -ups[i], "metal", MID, n=6)
 MIRRORS = []
+for sg in (-1, 1):                              # angle strip behind the joint of panel and side wall: there one could see out through a slit
+    k.rbox(B(0.716, sg * 0.462, -0.42), (0.006, 0.100, 0.200), 0, "paint", BLACK)
 for sg in (-1, 1):                              # mirrors and grab handles
     i = 22 if sg > 0 else 58                    # path runs from left (+y) to right
     p, u = path[i], ups[i]
