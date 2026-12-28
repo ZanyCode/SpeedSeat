@@ -20,6 +20,7 @@ STRETCH = {0: .21, 1: .32, 2: .52, 3: .95}                     # metres; the lon
 SEEN = {                                                       # looked at from four sides and found right; the worst value so far, anything beyond it is reported again
     ("person_shopper", "border (colour class)"): 260,          # open shirt over another one
     ("person_stand_b", "border (colour class)"): 20, ("person_stand_b", "skin on cloth"): 20,      # dark collar in the shade of the chin
+    ("person_porter", "stretched"): 2,                         # second detail level, two long thin triangles inside the trouser leg
     ("person_sit", "stretched"): 12,                           # trousers over the bent knee, 23 cm
 }
 HINT = "border (brightness)"                                   # pockets, seams and folds do this too: worth a look, no fault by itself
