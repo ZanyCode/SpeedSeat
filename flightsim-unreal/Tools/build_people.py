@@ -600,6 +600,8 @@ def export(P, pairs, body, info, tail=""):
             o.data.name = prefix + (part or name) + tail
             o.data.polygons.foreach_set("use_smooth", [True] * len(o.data.polygons))
             o.data.color_attributes.active_color = o.data.color_attributes["Col"]
+            if lod < 2:
+                seams(o.data)
             tris.append(count(o))
             f = os.path.join(OUT, prefix + (part or name) + tail + (f"_lod{lod}" if lod else "") + ".fbx")
             bpy.ops.object.select_all(action="DESELECT")
@@ -611,6 +613,52 @@ def export(P, pairs, body, info, tail=""):
             bpy.data.objects.remove(o, do_unlink=True)
         info[prefix + (part or name) + tail] = tris
     return box_
+
+
+def seams(me, reach=.012):
+    """where the skin of head and body only touches, both sides get the same normal: no edge in the light"""
+    from mathutils.kdtree import KDTree
+    count_ = {}
+    for q in me.polygons:
+        for k in q.edge_keys:
+            count_[k] = count_.get(k, 0) + 1
+    rim = {v for k, n in count_.items() if n == 1 for v in k}
+    col, skin = me.color_attributes["Col"].data, set()
+    part, stack, step = {}, [], {}
+    for a, b in count_:
+        step.setdefault(a, []).append(b)
+        step.setdefault(b, []).append(a)
+    for l in me.loops:
+        if l.vertex_index in rim and col[l.index].color[2] > .5:
+            skin.add(l.vertex_index)
+    if not skin:
+        return
+    for v in skin:                                             # which piece a point belongs to
+        if v not in part:
+            stack = [v]
+            part[v] = v
+            while stack:
+                for w in step[stack.pop()]:
+                    if w not in part:
+                        part[w] = v
+                        stack.append(w)
+    N = [v.normal.copy() for v in me.vertices]
+    new = {}
+    for v in skin:
+        kd = new.setdefault("kd", None)
+        if kd is None:
+            kd = new["kd"] = KDTree(len(skin))
+            for i in skin:
+                kd.insert(me.vertices[i].co, i)
+            kd.balance()
+        near = [(i, d) for _, i, d in kd.find_range(me.vertices[v].co, reach) if part[i] != part[v] and N[i].dot(N[v]) > .3]
+        if near:
+            i = min(near, key=lambda q: q[1])[0]
+            new[v] = (N[v] + N[i]).normalized()
+    new.pop("kd", None)
+    if new:
+        me.normals_split_custom_set_from_vertices([new.get(i, n) for i, n in enumerate(N)])
+        print("STEP seams", len(new), flush=True)
 
 
 def moves(P, pairs, poses):

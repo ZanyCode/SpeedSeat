@@ -22,6 +22,7 @@ DIST = (6.0, 24.0, 70.0)               # metres at which the reduced models take
 COLOUR = """
 float3 c = C.rgb;
 float3 top = D1.x >= 0.0 ? D1 : Top, low = D2.x >= 0.0 ? D2 : Low;
+top = lerp(dot(top, float3(0.3, 0.6, 0.1)).xxx, top, 0.78);      // worn cloth: a pure blue turned to teal in the evening light
 c *= lerp(1.0, 2.0 * top, VC.r) * lerp(1.0, 2.0 * low, VC.g);
 float3 skin = D0.x >= 0.0 ? clamp(pow(D0 / float3(0.17, 0.085, 0.05), 0.45), 0.72, 1.32) : 1.0;      // not everybody has the same skin
 c *= lerp(1.0, skin, VC.b);
