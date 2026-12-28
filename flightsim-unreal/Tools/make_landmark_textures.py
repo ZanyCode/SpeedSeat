@@ -239,6 +239,90 @@ def electra():
     save("AluTile", c, ht, ro, 0.7, metal=me)
 
 
+def _star(d, cx, cy, r, turn=0.0, k=1):
+    """American star of 1942 to 1943 (white star in a blue disc) into two masks"""
+    d[0].ellipse([(cx - r) * k, (cy - r) * k, (cx + r) * k, (cy + r) * k], fill=255)
+    pts = [(cx + r * (1.0 if i % 2 == 0 else 0.382) * np.cos(np.radians(turn + 36 * i)), cy + r * (1.0 if i % 2 == 0 else 0.382) * np.sin(np.radians(turn + 36 * i))) for i in range(10)]
+    d[1].polygon([(x * k, y * k) for x, y in pts], fill=255)
+
+
+def catalina():
+    """PbyBody: u = 19.6 m from tail to nose, v = once round the hull (0 = left side, 0.25 = top, 0.5 = right, 0.75 = keel), picture row 0 = v 1.
+    PbyWing: u = 4.6 m of chord (front = right); v in metres / 40.6: left wing 0 .. 16, right wing 16 .. 32, fin 32 .. 36, tailplane 36 .. 40.6"""
+    sea, belly, white = (0.075, 0.135, 0.205), (0.40, 0.42, 0.41), (0.62, 0.62, 0.58)
+    h, w = 1024, 2048
+    px = w / 19.6
+    U = lambda x: (x + 9.85) * px      # noqa: E731
+    Y = lambda deg: h * (1 - (deg % 360) / 360.0)      # noqa: E731
+    im = [Image.new("L", (w * 2, h * 2), 0) for _ in range(3)]
+    d = [ImageDraw.Draw(i) for i in im]
+    for a in (28, 152):
+        _star(d, U(-6.1), Y(a), 46, -90 if a < 90 else 90, 2)
+    rect = lambda x0, x1, a0, a1, r=6: d[2].rounded_rectangle([U(x0) * 2, min(Y(a0), Y(a1)) * 2, U(x1) * 2, max(Y(a0), Y(a1)) * 2], r * 2, fill=255)      # noqa: E731
+    for m in (1, -1):
+        f = (lambda a: a) if m > 0 else (lambda a: 180 - a)
+        for x0, x1, a0, a1 in ((5.55, 6.15, 56, 72), (5.55, 6.15, 75, 88), (4.75, 5.45, 40, 62), (4.0, 4.62, 40, 60), (8.75, 9.25, 30, 62), (8.75, 9.25, 66, 88)):
+            rect(x0, x1, f(a0), f(a1))
+        for x0 in (1.9, 0.6):
+            rect(x0, x0 + 0.34, f(24), f(36), 9)
+    disc, star, dark = (np.asarray(i.resize((w, h), Image.LANCZOS), float) / 255 for i in im)
+    y, x = np.mgrid[0:h, 0:w]
+    deg = (1 - y / h) * 360
+    low = ss(np.where(deg > 180, 1.0, 0.0) + 0.0, 0.2, 0.8)
+    num = text_mask(h, w, "P-7", U(-3.9), Y(24), 74, 0, True) + text_mask(h, w, "P-7", U(-3.9), Y(156), 74, 180, True)
+    lx = [U(q) for q in (-9.2, -8.3, -7.3, -6.3, -5.3, -4.4, -3.0, -1.9, -0.65, 0.4, 1.4, 2.4, 3.4, 4.7, 5.5, 6.2, 7.2, 8.0, 8.7, 9.3)]
+    ly = [Y(a) for a in (5, 38, 64, 90, 116, 142, 175, 205, 235, 270, 305, 335)]
+    paint = [(1 - low, sea, 0.62), (low, belly, 0.6), (disc, (0.012, 0.022, 0.085), 0.6), (star, white, 0.6), (np.clip(num, 0, 1), white, 0.6)]
+    c, ht, ro, me = metal_skin(h, w, lx, ly, 31, px, paint, dark)
+    save("PbyBody", c, ht, ro, 0.8, metal=me * 0.6)
+    w, h = 690, 6090                                              # 150 pixels to the metre, squeezed at the end
+    k, V = 150.0, (lambda v: h - v * 150.0)      # noqa: E731
+    im = [Image.new("L", (w, h), 0) for _ in range(2)]
+    d = [ImageDraw.Draw(i) for i in im]
+    for v in (11.0, 27.0):
+        _star(d, w * 0.52, V(v), 172, 0)
+    disc, star = (np.asarray(i, float) / 255 for i in im)
+    y, x = np.mgrid[0:h, 0:w]
+    v, u = (h - y) / k, x / k                                     # u: 0 = trailing edge of the picture, front on the right
+    lx = [w * q for q in (0.27, 0.42, 0.60, 0.78, 0.92)]
+    ly = [V(o + q) for o in (0, 16) for q in (0.05, 1.6, 3.0, 4.6, 6.2, 7.8, 9.0, 10.4, 12.0, 13.6, 15.0, 15.95)] + [V(q) for q in (33.2, 34.4, 35.6, 37.4, 38.8, 40.0)]
+    rud = np.clip((v > 32) * (v < 36) * 1.0, 0, 1)
+    c, ht, ro, me = metal_skin(h, w, lx, ly, 57, k, [(np.ones((h, w)), sea, 0.62), (disc, (0.012, 0.022, 0.085), 0.6), (star, white, 0.6)])
+    rear = np.where(v < 32, np.where((v % 16) > 8.6, 1.15, 0.0), np.where(v < 36, 1.25, 1.02)) + 0.02          # cloth over ribs behind the hinge line: ailerons, rudder, elevator
+    cloth = ss(rear - u, 0.0, 0.03)
+    rib = np.abs((v % 0.36) - 0.18)
+    ht = ht * (1 - cloth) + cloth * (7.0 * ss(rib, 0.05, 0.0) - 5.0 * np.sin(np.pi * np.clip(rib / 0.18, 0, 1)) * 0.6)
+    hinge = ss(np.abs(u - rear), 0.030, 0.012) * (rear > 0.1)
+    fade = noise_rect(h, w, 2.4, 77, 3)
+    c = c * (1 - cloth)[..., None] + (cloth * (0.86 + 0.30 * fade + 0.16 * ss(rib, 0.05, 0.0)))[..., None] * srgb(np.array([0.13, 0.19, 0.25]))
+    c = c * (1 - 0.75 * hinge)[..., None]
+    ro, me = ro * (1 - cloth) + 0.8 * cloth, me * (1 - cloth) * 0.6
+    for v0 in (3.75, 19.75):                                      # soot behind the engines
+        soot = np.exp(-((v - v0) / 0.42) ** 2) * ss(u, 4.2, 1.0) * (0.5 + 0.7 * fade)
+        c = mix(c, (0.045, 0.045, 0.045), np.clip(soot, 0, 1) * 0.8)
+    ht = ht - 4 * hinge
+    fit = lambda a: np.asarray(Image.fromarray(np.asarray(a, np.float32)).resize((1024, 2048), Image.LANCZOS))      # noqa: E731
+    save("PbyWing", np.stack([fit(c[..., i]) for i in range(3)], -1), fit(ht), fit(ro), 0.8, metal=fit(me))
+    n = 1024                                                      # painted sheet, tile of 2.4 m
+    c, ht, ro, me = metal_skin(n, n, [n * 0.17, n * 0.5, n * 0.83], [n * 0.25, n * 0.75], 91, n / 2.4, [(np.ones((n, n)), sea, 0.62)])
+    save("PbyTile", c, ht, ro, 0.7, metal=me * 0.6)
+
+
+def vinyl(n=1024):
+    """skin of the big duck, tile of 3 m: fine creases, scuffs, dull patches, runs of dirt"""
+    big, mid, fine = fbm(n, 3.0, 61), fbm(n, 2.2, 62, 6), fbm(n, 1.2, 63, 40)
+    y, x = np.mgrid[0:n, 0:n] / n
+    cr = np.zeros((n, n))
+    for a, f, s in ((0.4, 9, 64), (1.9, 7, 65), (2.7, 11, 66)):    # soft folds in three directions, only here and there
+        ph = f * (np.round(np.cos(a) * 2) * x + np.round(np.sin(a) * 2) * y) * 2 * np.pi + 8.0 * (fbm(n, 3.8, 70 + int(s)) - 0.5) + 7.0 * (fbm(n, 3.8, 80 + int(s), 2) - 0.5)
+        cr += np.exp(-(np.sin(ph / 2) / 0.42) ** 2) * ss(fbm(n, 3.6, s, 2), 0.50, 0.85)
+    soft = lambda a: np.real(np.fft.ifft2(np.fft.fft2(a) * np.exp(-(np.hypot(*np.meshgrid(np.fft.fftfreq(n) * n, np.fft.fftfreq(n) * n)) / 45.0) ** 2)))      # noqa: E731
+    scuff = ss(fbm(n, 1.5, 67, 14) * 0.7 + 0.3 * mid, 0.60, 0.72)
+    dirt = ss(big * 0.6 + mid * 0.4, 0.50, 0.75)
+    c = np.stack([1.0 - 0.10 * scuff - 0.22 * dirt, 1.0 - 0.10 * scuff - 0.25 * dirt, 1.0 - 0.28 * dirt + 0.0 * mid], -1) * (0.92 + 0.12 * mid)[..., None]
+    save("Vinyl", srgb(np.clip(c * 0.86, 0, 1)), 6.0 * soft(cr) + 0.4 * fine, np.clip(0.30 + 0.30 * scuff + 0.28 * dirt + 0.08 * cr, 0, 1), 0.8, ao=1 - 0.0 * mid)
+
+
 def letters(w=2048, h=256):
     """fronts of the nine letters on the volcano as one picture: painted steel sheets with seams, faded unevenly, rust that runs down from the seams"""
     r = np.random.default_rng(4)
@@ -247,13 +331,13 @@ def letters(w=2048, h=256):
     ph, pw = h / 5.0, w / 45.0
     row = (y / ph).astype(int)
     col = (x / pw).astype(int)
-    tone = r.choice((0.50, 0.68, 0.84, 0.95, 1.0, 1.10), (8, 64))[row, col] * r.uniform(0.95, 1.05, (8, 64))[row, col]
+    tone = r.choice((0.86, 0.94, 1.0, 1.04, 1.08, 1.12), (8, 64))[row, col] * r.uniform(0.95, 1.05, (8, 64))[row, col]
     warm = r.uniform(0, 1, (8, 64))[row, col]
-    c = np.stack([0.66 * tone, (0.645 - 0.015 * warm) * tone, (0.61 - 0.05 * warm) * tone], -1) * (0.80 + 0.40 * mid)[..., None]
+    c = np.stack([0.66 * tone, (0.645 - 0.015 * warm) * tone, (0.61 - 0.05 * warm) * tone], -1) * (0.92 + 0.16 * mid)[..., None]
     fy, fx = y % ph, x % pw
     seam = np.maximum(ss(np.minimum(fy, ph - fy), 1.6, 0.4), ss(np.minimum(fx, pw - fx), 1.6, 0.4))
     run = np.zeros((h, w))
-    for _ in range(950):          # streaks: from the seams and from the top edge
+    for _ in range(420):          # streaks: from the seams and from the top edge
         k = r.integers(0, 5)
         x0, y0 = r.uniform(0, w), k * ph + r.uniform(-1, 2)
         ln, wd, a = r.uniform(14, 120) * r.uniform(0.4, 1), r.uniform(0.9, 4.2), r.uniform(0.35, 1.0)
@@ -261,11 +345,11 @@ def letters(w=2048, h=256):
         t = (y[i0:i1, j0:j1] - y0) / ln
         run[i0:i1, j0:j1] = np.maximum(run[i0:i1, j0:j1], a * np.clip(1 - t, 0, 1) ** 0.8 * np.exp(-((x[i0:i1, j0:j1] - x0 - 1.2 * np.sin(t * 5 + x0)) / (wd * (1 + 0.6 * t))) ** 2))
     dirt = ss(big + 0.35 * (y / h) - 0.12, 0.52, 0.80)
-    c = mix(c, (0.20, 0.19, 0.15), dirt * 0.50)
-    c = mix(c, (0.27, 0.095, 0.030), np.clip(run * (0.75 + 0.9 * mid), 0, 0.92))
-    spot = ss(mid * 0.75 + fine * 0.10 + seam * 0.06 + 0.12 * (y / h), 0.60, 0.70)
+    c = mix(c, (0.20, 0.19, 0.15), dirt * 0.22)
+    c = mix(c, (0.27, 0.095, 0.030), np.clip(run * (0.55 + 0.7 * mid), 0, 0.75))
+    spot = ss(mid * 0.75 + fine * 0.10 + seam * 0.06 + 0.12 * (y / h), 0.68, 0.76)
     c = mix(c, (0.17, 0.062, 0.022), spot * 0.9)
-    c = mix(c, (0.06, 0.05, 0.045), seam * 0.75)
+    c = mix(c, (0.06, 0.05, 0.045), seam * 0.55)
     save("Letters", srgb(np.clip(c, 0, 1)), -2.0 * seam + 0.8 * fine - 1.2 * spot, np.clip(0.55 + 0.25 * mid + 0.3 * spot, 0, 1), 0.8, ao=1 - 0.5 * seam)
 
 

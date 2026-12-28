@@ -243,6 +243,30 @@
    "N": "Tools/out/textures/landmarks/T_LmLetters_N.png",
    "R": "Tools/out/textures/landmarks/T_LmLetters_R.png",
    "size": 1.0
+  },
+  "pby_body": {
+   "D": "Tools/out/textures/landmarks/T_LmPbyBody_D.png",
+   "N": "Tools/out/textures/landmarks/T_LmPbyBody_N.png",
+   "R": "Tools/out/textures/landmarks/T_LmPbyBody_R.png",
+   "size": 1.0
+  },
+  "pby_wing": {
+   "D": "Tools/out/textures/landmarks/T_LmPbyWing_D.png",
+   "N": "Tools/out/textures/landmarks/T_LmPbyWing_N.png",
+   "R": "Tools/out/textures/landmarks/T_LmPbyWing_R.png",
+   "size": 1.0
+  },
+  "pby": {
+   "D": "Tools/out/textures/landmarks/T_LmPbyTile_D.png",
+   "N": "Tools/out/textures/landmarks/T_LmPbyTile_N.png",
+   "R": "Tools/out/textures/landmarks/T_LmPbyTile_R.png",
+   "size": 2.4
+  },
+  "vinyl": {
+   "D": "Tools/out/textures/landmarks/T_LmVinyl_D.png",
+   "N": "Tools/out/textures/landmarks/T_LmVinyl_N.png",
+   "R": "Tools/out/textures/landmarks/T_LmVinyl_R.png",
+   "size": 2.2
   }
  },
  "slots": {
@@ -690,6 +714,7 @@
     1.782,
     1.495
    ],
+   "break": 1,
    "desat": 0.7
   },
   "M_ThroneGold": {
@@ -805,9 +830,9 @@
    "set": "plaster",
    "size": 2.5,
    "tint": [
-    0.62,
-    0.42,
-    0.17
+    1.0,
+    0.6,
+    0.2
    ],
    "desat": 0.7,
    "growth": [
@@ -816,12 +841,12 @@
     0.02
    ],
    "wear": [
-    0.3,
-    0.2,
-    0.07
+    0.52,
+    0.33,
+    0.1
    ],
    "rough": 0.7,
-   "wet": 0.8,
+   "wet": 0.55,
    "sink": 1,
    "afloat": 1
   },
@@ -829,18 +854,18 @@
    "set": "coral",
    "size": 0.9,
    "tint": [
-    0.42,
-    0.47,
-    0.36
+    0.36,
+    0.40,
+    0.25
    ],
    "desat": 0.8,
    "wear": [
-    0.5,
-    0.47,
-    0.34
+    0.6,
+    0.56,
+    0.36
    ],
    "rough": 0.8,
-   "wet": 0.8,
+   "wet": 0.6,
    "sink": 1,
    "afloat": 1
   },
@@ -916,13 +941,13 @@
   },
   "M_DuckYellowNew": {
    "tint": [
-    0.85,
-    0.52,
-    0.012
+    1.0,
+    0.6,
+    0.014
    ],
-   "rough": 0.26,
-   "macro": 0.12,
-   "sea": 0.45,
+   "rough": 0.95,
+   "macro": 0.1,
+   "sea": 0.35,
    "growth": [
     0.1,
     0.095,
@@ -930,7 +955,17 @@
    ],
    "sink": 1,
    "afloat": 1,
-   "glow": -0.16
+   "glow": -0.26,
+   "set": "vinyl",
+   "tri": 1,
+   "wear": [
+    0.7,
+    0.66,
+    0.52
+   ],
+   "soft": 0.35,
+   "bump": 0.9,
+   "metal": -0.001
   },
   "M_DuckBeakNew": {
    "tint": [
@@ -942,7 +977,7 @@
    "macro": 0.03,
    "sink": 1,
    "afloat": 1,
-   "glow": -0.1
+   "glow": -0.2
   },
   "M_DuckEyeWhite": {
    "tint": [
@@ -1050,11 +1085,11 @@
   "M_LetterFace": {
    "set": "letters",
    "tint": [
-    1,
-    1,
-    1
+    1.12,
+    1.12,
+    1.12
    ],
-   "macro": 0.12,
+   "macro": 0.05,
    "growth": [
     0.1,
     0.11,
@@ -1065,18 +1100,18 @@
     0.36,
     0.27
    ],
-   "glow": -0.08
+   "glow": -0.26
   },
   "M_LetterSide": {
    "set": "plaster",
    "size": 4,
    "tint": [
-    0.42,
-    0.38,
-    0.32
+    0.62,
+    0.59,
+    0.53
    ],
    "desat": 0.6,
-   "macro": 0.3,
+   "macro": 0.2,
    "growth": [
     0.12,
     0.12,
@@ -1539,6 +1574,67 @@
     0.085,
     0.03
    ]
+  },
+  "M_PbyBody": {
+   "set": "pby_body",
+   "sea": 0.6,
+   "sink": 1,
+   "growth": [
+    0.075,
+    0.085,
+    0.035
+   ],
+   "macro": 0.25,
+   "rough": 1.0,
+   "tint": [
+    1.15,
+    1.15,
+    1.15
+   ]
+  },
+  "M_PbyWing": {
+   "set": "pby_wing",
+   "sea": 0.6,
+   "sink": 1,
+   "growth": [
+    0.075,
+    0.085,
+    0.035
+   ],
+   "macro": 0.25,
+   "rough": 1.0,
+   "tint": [
+    1.15,
+    1.15,
+    1.15
+   ]
+  },
+  "M_PbyTile": {
+   "set": "pby",
+   "sea": 0.6,
+   "sink": 1,
+   "growth": [
+    0.075,
+    0.085,
+    0.035
+   ],
+   "macro": 0.25,
+   "rough": 1.0,
+   "tint": [
+    1.15,
+    1.15,
+    1.15
+   ]
+  },
+  "M_PbyGlass": {
+   "tint": [
+    0.03,
+    0.045,
+    0.045
+   ],
+   "rough": 0.12,
+   "macro": 0.5,
+   "sink": 1
   }
  },
  "eggs": {

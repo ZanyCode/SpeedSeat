@@ -296,10 +296,84 @@ def instance(slot, s, sets):
     return mi
 
 
+# the bottle, seen from outside: v = look in the axes of the bottle (z along it), p = where it enters. Built in Tools/build_landmarks.py (bottle).
+_GLASS_HEAD = """const float c = 0.19081, s = 0.98163;          // the bottle leans 79 degrees
+float3 l = LWCToFloat(L) * 0.01; l.z -= 0.26;
+float3 p = float3(c * l.x - s * l.z, l.y, s * l.x + c * l.z + 0.75);
+float3 v = -normalize(float3(c * V.x - s * V.z, V.y, s * V.x + c * V.z)), sun = normalize(float3(c * S.x - s * S.z, S.y, s * S.x + c * S.z));
+float r0 = max(length(p.xy), 0.02), a = max(length(v.xy), 0.04);
+float2 d = v.xy / max(length(v.xy), 1e-4);
+float b = abs(p.x * d.y - p.y * d.x) / r0;                              // 0 = through the middle, 1 = along the wall
+"""
+GLASS_LOW = _GLASS_HEAD + """float2 o = p.xy - float2(0.24, 0.0);
+float B_ = dot(o, d), D_ = B_ * B_ - (dot(o, o) - 0.0484), t = -B_ - sqrt(max(D_, 0.0)), z = p.z + v.z / a * t;
+float3 col = float3(0.010, 0.060, 0.022) * (1.0 + 0.8 * b);
+if (D_ > 0.0 && t > 0.0 && z > -0.45 && z < 1.10) col = float3(0.42, 0.40, 0.17) * (0.45 + 0.75 * saturate(dot(float3((o + d * t) / 0.22, 0.0), sun)));
+col = lerp(col, float3(0.004, 0.030, 0.012), smoothstep(0.80, 0.90, b));
+return col + float3(0.20, 0.62, 0.28) * smoothstep(0.93, 0.96, b) * smoothstep(1.0, 0.975, b) * 0.6;"""
+GLASS = _GLASS_HEAD + """float3 w = -normalize(W);
+float wob = N_(p.xz * float2(0.9, 0.35))_N.r - 0.5;                       // blown by hand: the wall is not even
+b = saturate(b + wob * 0.05 * smoothstep(0.3, 0.8, b));
+float3 behind = lerp(float3(0.030, 0.120, 0.060), float3(0.34, 0.50, 0.40), smoothstep(-0.12, 0.35, w.z));
+float wall = 1.0 / sqrt(max(1.0 - b * b * 0.93, 0.02));                  // how much glass is in the way
+float3 thru = exp(-float3(1.35, 0.30, 1.25) * wall);
+float m = dot(p.xy, d), ri = r0 * 0.90;                                  // the far wall
+float tf = m > 0.0 ? 0.06 : -m + sqrt(max(ri * ri - r0 * r0 + m * m, 0.0));
+float3 q = p + v / a * tf;
+float2 nf = q.xy / max(length(q.xy), 1e-3);
+float3 nw = normalize(float3(nf, wob * 0.15));
+float focus = pow(saturate(dot(nw, -sun)), 6.0);                         // light that the near wall gathers on the far one
+float3 far = behind * (0.45 + 0.25 * wob) + float3(0.10, 0.30, 0.08) * (focus + 0.35 * pow(saturate(dot(nw, -sun)), 1.5));
+far += float3(1.0, 1.0, 0.8) * pow(saturate(dot(reflect(v, nw), sun)), 90.0) * 1.2;
+float3 col = far;
+float2 o = p.xy - float2(0.24, 0.0);                                     // the letter lies on the lower wall
+float B_ = dot(o, d), D_ = B_ * B_ - (dot(o, o) - 0.0484), t = -B_ - sqrt(max(D_, 0.0));
+float z = p.z + v.z / a * t;
+float2 n = (o + d * t) / 0.22;
+float ang = atan2(n.y, n.x);
+float3 old = N_(float2(ang * 0.10, z * 0.35))_N.rgb, fib = N_(float2(ang * 0.9, z * 2.2))_N.rgb;
+float lo = -0.45 + 0.05 * sin(ang * 2.0 + 0.7) + 0.035 * (fib.r - 0.5), hi = 1.10 + 0.06 * sin(ang * 1.0 + 2.2) + 0.035 * (fib.g - 0.5);          // torn, curled ends
+float3 paper = lerp(float3(0.74, 0.58, 0.34), float3(0.40, 0.25, 0.11), smoothstep(0.45, 0.75, old.r) * 0.75) * (0.80 + 0.40 * fib.r);
+float e = v.z > 0.0 ? -0.45 : 1.10, te = (e - p.z) / (abs(v.z) < 1e-3 ? 1e-3 : v.z);
+float2 oe = o + v.xy * te;
+float hit = 0.0;
+if (D_ > 0.0 && t > 0.0 && z > lo && z < hi)
+{
+    hit = 1.0;
+    float ends = min(z - lo, hi - z);
+    paper *= lerp(0.45, 1.0, smoothstep(0.0, 0.05, ends)) + 0.5 * smoothstep(0.025, 0.0, ends);          // brown towards the ends, a bright torn edge
+    float row = (ang + 3.1416) * 0.22 / 0.056, ri_ = floor(row), wy = frac(row) - 0.5 + 0.13 * sin(z * 190.0 + ri_ * 3.0) * (0.6 + 0.6 * sin(z * 67.0 + ri_));
+    float word = step(0.24, frac(sin(floor(z * 10.0 + 0.5 * sin(ri_ * 5.0)) * 12.99 + ri_ * 78.23) * 43758.55));
+    float ink = smoothstep(0.22, 0.10, abs(wy)) * word * smoothstep(-0.36, -0.32, z) * smoothstep(1.0, 0.96, z) * step(0.12, abs(z - 0.325));
+    paper = lerp(paper, float3(0.055, 0.030, 0.016), ink * 0.62);
+    float seam = ang - 0.4 - 0.10 * sin(z * 4.0);                        // the free edge of the sheet stands off a little: light on it, shadow beside it
+    paper *= 1.0 - 0.65 * smoothstep(0.30, 0.0, seam) * step(0.0, seam);
+    paper += float3(0.25, 0.20, 0.12) * smoothstep(0.05, 0.0, abs(seam + 0.03));
+    float rib = smoothstep(0.075, 0.065, abs(z - 0.325));
+    paper = lerp(paper, float3(0.42, 0.010, 0.008) * (0.7 + 0.5 * fib.g), rib);
+    paper *= 1.0 - 0.5 * smoothstep(0.12, 0.075, abs(z - 0.325)) * (1.0 - rib);
+    col = paper * (0.20 + 1.05 * saturate(dot(float3(n, 0.0), sun)));
+}
+else if (te > 0.0 && te * a < tf && dot(oe, oe) < 0.0484)
+{
+    hit = 1.0;
+    float re = length(oe) / 0.22, ring = 0.5 + 0.5 * sin((re * 7.0 + atan2(oe.y, oe.x) / 6.2832) * 6.2832);          // the end of the roll: layers of paper round a hole
+    col = float3(0.62, 0.48, 0.28) * (re < 0.42 ? 0.04 : 0.12 + 0.55 * ring);
+}
+else col *= 1.0 - 0.6 * smoothstep(0.5, -0.1, D_ * -9.0 + 0.2);           // the letter shades the glass round it
+col *= hit > 0.5 ? lerp(float3(0.62, 0.80, 0.50), thru * 1.6, 0.35) : thru;
+col += float3(0.004, 0.030, 0.011) * (0.6 + focus);
+float bot = smoothstep(-0.46, -0.58, p.z);                               // the thick bottom
+col = lerp(col, float3(0.012, 0.110, 0.040) * (0.5 + 0.8 * saturate(p.x / 0.5) + 0.5 * wob), bot);
+col = lerp(col, float3(0.003, 0.028, 0.011), smoothstep(0.78, 0.90, b) * (1.0 - bot));          // edge: first the dark of much glass, then the line where the sky runs round in it
+col += float3(0.30, 0.85, 0.42) * smoothstep(0.925, 0.955, b) * smoothstep(0.995, 0.97, b) * (1.0 - bot) * (0.35 + 0.65 * saturate(-p.x / r0 * 0.7 + 0.5));
+return col;"""
+
+
 def special(kind):
     """the few surfaces that are not solid: bottle glass, flame, smoke, what lies on the ground (decals)"""
     src = open(__file__, encoding="utf-8").read()          # (a running editor builds the code it loaded: change the file only between two jobs)
-    key = hashlib.md5(src[src.index("def special"):src.rindex("def camp_fire")].encode() + (_sea_key() if kind in ("foam", "glass", "shark") else b"")).hexdigest()[:8]
+    key = hashlib.md5(src[src.index("def special"):src.rindex("def camp_fire")].encode() + (_sea_key() if kind in ("foam", "glass", "shark") else b"") + ((GLASS + GLASS_LOW).encode() if kind == "glass" else b"")).hexdigest()[:8]
     name = f"M_Lm{kind.capitalize()}_{key}"
     full = f"{MATS}/{name}"
     if EAL.does_asset_exist(full):
@@ -321,56 +395,10 @@ def special(kind):
             ins[k_] = t_
             if k_ == "V":
                 ins["W"] = w_
-        k = B.hlsl(m, """const float c = 0.19081, s = 0.98163;          // the bottle leans 79 degrees
-float3 l = LWCToFloat(L) * 0.01; l.z -= 0.26;
-float3 p = float3(c * l.x - s * l.z, l.y, s * l.x + c * l.z + 0.75);
-float3 v = -normalize(float3(c * V.x - s * V.z, V.y, s * V.x + c * V.z)), sun = normalize(float3(c * S.x - s * S.z, S.y, s * S.x + c * S.z));
-float r0 = max(length(p.xy), 0.02), a = max(length(v.xy), 0.04);
-float2 d = v.xy / max(length(v.xy), 1e-4);
-float b = abs(p.x * d.y - p.y * d.x) / r0;                              // 0 = through the middle, 1 = along the wall
-float3 w = -normalize(W);
-float3 sky = w.z > 0.0 ? lerp(float3(0.60, 0.72, 0.80), float3(0.13, 0.27, 0.52), saturate(w.z * 1.4)) : lerp(float3(0.42, 0.55, 0.62), float3(0.012, 0.085, 0.14), saturate(-w.z * 5.0));
-if (w.z < 0.0) { float2 g = w.xy / max(-w.z, 0.05) * 2.2; sky *= 0.75 + 0.55 * pow(0.5 + 0.25 * (sin(g.x * 2.1 + 1.3 * sin(g.y * 1.7)) + sin(g.y * 2.6 + 1.1 * sin(g.x * 1.3))), 2.0) * 2.0; }          // the sea behind it, bent by the glass
-float ri = r0 * 0.92, m = dot(p.xy, d);                                  // the far wall
-float tf = -m + sqrt(max(ri * ri - r0 * r0 + m * m, 0.0)); if (m > 0.0) tf = 0.06;
-float3 q = p + v / a * tf;
-float2 nf = q.xy / max(length(q.xy), 1e-3);
-float wall = 1.0 + 1.6 * pow(b, 6.0);
-float3 green = pow(float3(0.50, 0.82, 0.50), wall);
-float focus = pow(saturate(dot(normalize(float3(nf, 0.0)), -sun)), 4.0);          // light that the near wall gathers on the far one
-float3 col = sky * green + float3(0.10, 0.50, 0.16) * focus * 0.7 + float3(0.008, 0.048, 0.016) * (1.0 - b * b);          // light that the glass itself scatters
-float2 o = p.xy - float2(0.24, 0.0);                                     // the letter lies on the lower wall
-float B_ = dot(o, d), D_ = B_ * B_ - (dot(o, o) - 0.0484), t = -B_ - sqrt(max(D_, 0.0));
-float z = p.z + v.z / a * t;
-float e = v.z > 0.0 ? -0.45 : 1.10, te = (e - p.z) / (abs(v.z) < 1e-3 ? 1e-3 : v.z);
-float2 oe = o + v.xy * te;
-float3 paper = float3(0.80, 0.66, 0.43);
-if (D_ > 0.0 && t > 0.0 && z > -0.45 && z < 1.10)
-{
-    float2 n = (o + d * t) / 0.22;
-    float lit = 0.55 + 0.75 * saturate(dot(float3(n, 0.0), sun)) + 0.20 * focus;
-    float edge = smoothstep(0.0, 0.05, abs(frac((atan2(n.y, n.x) + 0.6) / 6.2832) - 0.5));
-    float3 c_ = lerp(paper * 0.55, paper, edge) * (0.95 + 0.05 * sin(z * 5.0 + n.x * 3.0));
-    c_ = lerp(c_, float3(0.50, 0.012, 0.010), smoothstep(0.095, 0.085, abs(z - 0.325)));
-    col = c_ * lit * float3(0.62, 0.90, 0.60);
-}
-else if (te > 0.0 && te * a < tf && dot(oe, oe) < 0.0484)
-{
-    float re = length(oe) / 0.22;                                         // the end of the roll: layers of paper round a hole
-    float ring = 0.5 + 0.5 * sin((re * 7.0 + atan2(oe.y, oe.x) / 6.2832) * 6.2832);
-    col = paper * (re < 0.42 ? 0.10 : 0.30 + 0.45 * ring) * float3(0.62, 0.90, 0.60);
-}
-float rim = smoothstep(0.84, 0.93, b);                                   // only glass in the way: deep green, with a bright line where it lets the sky round
-col = lerp(col, float3(0.010, 0.105, 0.040) + sky * float3(0.02, 0.10, 0.04), rim * 0.85);
-col += float3(0.25, 0.75, 0.38) * (smoothstep(0.90, 0.945, b) * smoothstep(0.99, 0.95, b)) * 0.55;
-float base = smoothstep(-0.52, -0.66, p.z);                              // the thick bottom
-col = lerp(col, float3(0.020, 0.17, 0.065) * (0.6 + 1.2 * focus), base * 0.7);
-float3 rf = reflect(v, float3(nf, 0.0));
-col += pow(saturate(dot(rf, sun)), 180.0) * 1.8;                         // second highlight, on the inside of the far wall
-float3 on = normalize(float3(p.xy, 0.0)), wn = float3(c * on.x + s * on.z, on.y, -s * on.x + c * on.z);          // the sky on the outside, strong where the look grazes
-float fr = 0.03 + 0.85 * pow(1.0 - saturate(abs(dot(on, v))), 4.0);
-col = lerp(col, lerp(float3(0.10, 0.22, 0.30), float3(0.62, 0.74, 0.84), saturate(wn.z * 0.5 + 0.5)), saturate(fr) * (1.0 - base) * smoothstep(-0.3, 0.1, wn.z));
-return col * 0.8;""", ins, "FLOAT3", -400, 0)
+        ins["Tx"] = B.tex_object(m, NOISE, -900, 700)
+        k = B.hlsl(m, GLASS.replace("N_(", "Tx.SampleLevel(TxSampler, ").replace(")_N", ", 0)"), ins, "FLOAT3", -400, 0)
+        # Niedrig: the same bottle without tracing the letter and its texture
+        k = B.qswitch(m, k, B.hlsl(m, GLASS_LOW, {q_: ins[q_] for q_ in "LVS"}, "FLOAT3", -400, 200), -300, 0)
         B.out(m, B.op(m, unreal.MaterialExpressionMultiply, k, B.hlsl(m, "return D * pow(1.0 - S.a, 3.0);", {"D": B.day_factor(m, -400, 300, 0.02), "S": sink}, "FLOAT1", -250, 300), -100, 0), P.MP_EMISSIVE_COLOR)
         B.out(m, B.hlsl(m, "return lerp(float3(0.004, 0.022, 0.009), S.rgb, S.a);", {"S": sink}, "FLOAT3", 0, 100), P.MP_BASE_COLOR)
         B.out(m, B.hlsl(m, "return lerp(0.05, 1.0, S.a);", {"S": sink}, "FLOAT1", 0, 300), P.MP_ROUGHNESS)
@@ -535,14 +563,16 @@ return lerp(c, dot(c, 0.333) * 0.35 + 0.10, 0.35);""", {"M": (mixer, "RGB"), **{
                 q_ = f"float2 w = LWCToFloat(P).xy * 0.01 - float2({v_[0] - 0.38 * 520:.2f}, {v_[1] + 0.93 * 520:.2f}); float2 q = float2(dot(w, float2(0.92718, 0.37461)), dot(w, float2(-0.37461, 0.92718)));\n"
                 k_ = B.sample(m, texture("Tools/out/textures/landmarks/T_LmCane_R.png", "R", 1024), B.hlsl(m, q_ + "return saturate(q / float2(250.0, 62.5) + 0.5);", {"P": wp}, "FLOAT2", -700, 600), -500, 600, linear=True)
                 k_.set_editor_property("sampler_type", unreal.MaterialSamplerType.SAMPLERTYPE_MASKS)
-                ins.update(F=(y_, "RGB"), K=(k_, "RGB"), P=wp)
-                edge = q_ + """float2 e = abs(q) - float2(118.0, 30.0); float d = -(length(max(e, 0.0)) + min(max(e.x, e.y), 0.0)) + 2.0 + (F.r - 0.5) * 2.2;          // metres inside the edge of the field
+                f2_ = B.sample(m, NOISE, B.hlsl(m, "return LWCToFloat(P).xy / 1270.0 + 0.31;", {"P": wp}, "FLOAT2", -700, 800), -500, 800, linear=True)
+                ins.update(F=(y_, "RGB"), F2=(f2_, "RGB"), K=(k_, "RGB"), P=wp)
+                edge = q_ + """float2 e = abs(q) - float2(118.0, 30.0); float d = -(length(max(e, 0.0)) + min(max(e.x, e.y), 0.0)) + 3.0 + (F.r - 0.5) * 9.0 + (F2.r - 0.5) * 7.0;          // metres inside the edge of the field, eaten into by the meadow
 """
                 B.out(m, B.hlsl(m, edge + """float l = dot(G, 0.333), row = 0.5 + 0.5 * sin((q.y + (F.g - 0.5) * 0.7) * 6.2832 / 1.5);
 float3 c = lerp(l.xxx, G, 0.45) * float3(0.50, 0.36, 0.25) * (0.42 + 0.80 * row) * (0.75 + 0.5 * F.r);          // dark ploughed soil, furrows along the word
 c = lerp(c, float3(0.055, 0.115, 0.018) * (0.5 + 0.9 * row), smoothstep(0.35, 0.65, K.r));          // under the cane
-return lerp(lerp(l.xxx, G, 0.4) * float3(1.15, 0.98, 0.74), c, smoothstep(3.2, 4.4, d));          // a farm track round it""", ins, "FLOAT3", -200, 0), P.MP_BASE_COLOR)
-                B.out(m, B.hlsl(m, edge + "return smoothstep(-0.6, 0.8, d + (dot(G, 0.333) - 0.3) * 3.0) * 0.97;", ins, "FLOAT1", -200, 300), P.MP_OPACITY)
+float weed = smoothstep(7.0, 0.5, d + (F2.g - 0.5) * 9.0) * 0.85 + 0.35 * smoothstep(0.55, 0.75, F2.r);          // the outer furrows are overgrown
+return lerp(c, float3(0.075, 0.105, 0.028) * (0.6 + 0.8 * F2.b), saturate(weed) * (1.0 - smoothstep(0.35, 0.65, K.r)));""", ins, "FLOAT3", -200, 0), P.MP_BASE_COLOR)
+                B.out(m, B.hlsl(m, edge + "return smoothstep(-0.8, 3.2, d + (dot(G, 0.333) - 0.3) * 4.0) * 0.97;", ins, "FLOAT1", -200, 300), P.MP_OPACITY)
         else:
             wp = ex("WorldPosition")
             g = B.sample(m, unreal.load_asset(f"{TEX}/T_Lm_forrest_ground_01_diff_1k"), B.hlsl(m, "return LWCToFloat(P).xy / 210.0;", {"P": wp}, "FLOAT2", -700, 0), -500, 0)
@@ -569,11 +599,11 @@ def camp_fire(spawn, x, y, z, folder="Places/EasterEggs"):
         li.set_folder_path(folder)
 
 
-def shade(spawn, actor, along, lateral, folder="Places/EasterEggs"):
+def shade(spawn, actor, along, lateral, folder="Places/EasterEggs", below=8.0):
     """soft shadow on the sea floor that swims along with the actor"""
     import kit
     p, yaw = actor.get_actor_location(), actor.get_actor_rotation().yaw
-    d = kit.ground_decal(spawn, "LandmarkShade" + actor.get_actor_label(), special("shade"), p.x / 100, p.y / 100, p.z / 100 - 8.0, yaw, along, lateral, 7.0, 4)
+    d = kit.ground_decal(spawn, "LandmarkShade" + actor.get_actor_label(), special("shade"), p.x / 100, p.y / 100, p.z / 100 - below, yaw, along, lateral, 7.0, 4)
     d.root_component.set_mobility(unreal.ComponentMobility.MOVABLE)
     d.set_folder_path(folder)
     k = unreal.AttachmentRule.KEEP_WORLD
