@@ -1581,6 +1581,8 @@ void ACessnaPawn::CalcCamera(float DeltaTime, FMinimalViewInfo& Out)
 			Out.Location += FRotator(0.f, Shots[ShotIndex].CamRot.Yaw, 0.f).Vector() * 16000.f * FMath::Min(ShotTimer - Settle, 0.f);
 		}
 		Out.Rotation = Shots[ShotIndex].CamRot;
+		// "_turn": looks round at 120 degrees/s and is at the direction when the picture is taken (does anything appear late?)
+		if (Shots[ShotIndex].Name.Contains(TEXT("_turn"))) Out.Rotation.Yaw += 120.f * FMath::Min(ShotTimer - (ShotIndex == 0 ? 8.f : 4.f), 0.f);
 		Out.FOV = Shots[ShotIndex].Fov;
 		return;
 	}

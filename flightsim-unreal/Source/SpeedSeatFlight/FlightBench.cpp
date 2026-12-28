@@ -127,6 +127,8 @@ FFlightBench::FFlightBench()
 		View(TEXT("Neu Strasse"), TEXT("strasse, -2330, -1060, 5.65, -68, 0, 75"));
 		View(TEXT("Neu Landzunge"), TEXT("landzunge, -4300, -900, 300, 40, -20, 70"));
 		View(TEXT("Neu Waldflug"), TEXT("waldflug, -681, -125, 520, 38.7, -10, 60"));
+		View(TEXT("Neu Wolken"), TEXT("wolken, -2600, -3900, 600, 60, 8, 70"));
+		View(TEXT("Neu Abend"), TEXT("abendrot@18.45, -2140, -1510, 45, 112, -8, 70"));
 		View(TEXT("Meer offen"), TEXT("offen, -4400, -4300, 12, 225, -4, 70"));
 		View(TEXT("Meer Riff"), TEXT("riff, -3600, -2500, 350, 60, -25, 70"));
 		View(TEXT("Meer Brandung"), TEXT("brandung, -2290, -1378, 1.87, -6, -7, 70"));
@@ -211,10 +213,13 @@ bool FFlightBench::Frame(double Real)
 		FScreenshotRequest::RequestScreenshot(Path + TEXT(".png"), true, false);
 	}
 	const FScene& S = Scenes[Index];
+	// -benchprofile: eight times a second the time of every pass on the graphics card into the log (development builds);
+	// -benchjump: and every frame right after the jump to a scene
+	static const bool bProfile = FParse::Param(FCommandLine::Get(), TEXT("benchprofile"));
+	static const bool bJump = FParse::Param(FCommandLine::Get(), TEXT("benchjump"));
+	if (bJump && SceneTime < 0.4 && GEngine) GEngine->Exec(nullptr, TEXT("ProfileGPU"));
 	if (SceneTime > S.Settle)
 	{
-		// -benchprofile: eight times a second the time of every pass on the graphics card into the log (development builds)
-		static const bool bProfile = FParse::Param(FCommandLine::Get(), TEXT("benchprofile"));
 		if (bProfile && GEngine && int32(SceneTime * 8.0) != int32((SceneTime - Real) * 8.0)) GEngine->Exec(nullptr, TEXT("ProfileGPU"));
 		// a region per scene for Unreal Insights (-trace=...)
 		if (Times.Num() == 0) { TRACE_BEGIN_REGION(*FString::Printf(TEXT("%s %s"), PresetName(Preset), *S.Name)); }
@@ -367,12 +372,28 @@ void FFlightBench::ApplyVariable()
 		if (Name == TEXT("plain") || Name == TEXT("swap")) { PlainMaterial(Value); return; }
 		if (IConsoleVariable* C = IConsoleManager::Get().FindConsoleVariable(*Name)) C->SetWithCurrentPriority(*Value);
 	};
-	if (!ChangedVariable.IsEmpty()) Set(ChangedVariable, OldValue);
+	// r.A=1+r.B=2: several at once
+	auto SetAll = [&Set](const FString& Name, const FString& Value)
+	{
+		TArray<FString> Parts;
+		(Name + TEXT("=") + Value).ParseIntoArray(Parts, TEXT("+"));
+		FString N, V;
+		for (const FString& P : Parts) if (P.Split(TEXT("="), &N, &V)) Set(N, V);
+	};
+	if (!ChangedVariable.IsEmpty()) SetAll(ChangedVariable, OldValue);
 	ChangedVariable = Finished() ? FString() : Scenes[Index].Variable;
 	if (ChangedVariable.IsEmpty()) return;
 	const IConsoleVariable* C = IConsoleManager::Get().FindConsoleVariable(*ChangedVariable);
 	OldValue = C ? C->GetString() : FString();
-	Set(ChangedVariable, Scenes[Index].Value);
+	TArray<FString> More;
+	Scenes[Index].Value.ParseIntoArray(More, TEXT("+"));
+	for (int32 i = 1; i < More.Num(); ++i)
+	{
+		FString N, V;
+		const IConsoleVariable* O = More[i].Split(TEXT("="), &N, &V) ? IConsoleManager::Get().FindConsoleVariable(*N) : nullptr;
+		if (O) OldValue += TEXT("+") + N + TEXT("=") + O->GetString();
+	}
+	SetAll(ChangedVariable, Scenes[Index].Value);
 }
 
 FString FFlightBench::Progress() const
