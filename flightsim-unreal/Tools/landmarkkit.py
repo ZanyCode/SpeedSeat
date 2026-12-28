@@ -352,12 +352,16 @@ class LM:
                         g, w = fn(me.vertices[i].co, me.vertices[i].normal)
                         me.color_attributes["Col"].data[i].color = (1, 1 - max(0, min(1, g)), 1 - max(0, min(1, w)), 1)
 
-    def export(self, out_dir, max_tris=40000, ao=2.5, samples=24, keep_normals=()):
+    def export(self, out_dir, max_tris=40000, ao=2.5, samples=24, keep_normals=(), ao_min=None):
         self.flush()
         for ob in self.objs:
             split(ob, ob.get("sharp", 35.0))
         if ao:
             bake_ao(self.objs, ao, samples)
+            for ob in self.objs:                                 # large faces with few points: one dark corner would shade all of it
+                lo = (ao_min or {}).get(ob.data.materials[0].name.split(".")[0], 0.0)
+                for q in ob.data.color_attributes["Col"].data if lo else ():
+                    q.color = (max(lo, q.color[0]), *q.color[1:])
         bpy.ops.object.select_all(action="DESELECT")
         for ob in self.objs:
             ob.select_set(True)

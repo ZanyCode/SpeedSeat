@@ -131,7 +131,7 @@ def noise_rect(h, w, beta, seed, lo=0.0):
     return fbm(n, beta, seed, lo)[:h, :w]
 
 
-def metal_skin(h, w, lines_x, lines_y, seed, px, paint=None, dark=None, height=None):
+def metal_skin(h, w, lines_x, lines_y, seed, px, paint=None, dark=None, chip=(0.30, 0.44), fat=1.0):
     """old bare aluminium: panels of slightly different brightness, lap joints, rivets, white corrosion, dark streaks.
     lines in pixels; px = pixels per metre; paint: (mask, colour, rough); dark = mask of glass and holes"""
     y, x = np.mgrid[0:h, 0:w]
@@ -145,6 +145,7 @@ def metal_skin(h, w, lines_x, lines_y, seed, px, paint=None, dark=None, height=N
     ht = 1.2 * (big - 0.5) * 6
     dx = np.min([np.abs(x[0] - l) for l in lines_x], 0) if len(lines_x) else np.full(w, 99)
     dy = np.min([np.abs(y[:, 0] - l) for l in lines_y], 0) if len(lines_y) else np.full(h, 99)
+    dx, dy = dx / fat, dy / fat          # wider joints for what is only seen from afar
     line = np.maximum(ss(dx, 1.9, 0.5)[None, :] * np.ones((h, 1)), ss(dy, 1.9, 0.5)[:, None] * np.ones((1, w)))
     ht -= 2.2 * line
     c *= (1 - 0.6 * line)[..., None]
@@ -174,7 +175,7 @@ def metal_skin(h, w, lines_x, lines_y, seed, px, paint=None, dark=None, height=N
     ht += cor * 1.4 * fine
     if paint is not None:
         for k, col, ro in paint:
-            k = k * ss(noise_rect(h, w, 1.8, seed + 9), 0.30, 0.44)
+            k = k * ss(noise_rect(h, w, 1.8, seed + 9), *chip)
             c, rough, metal = mix(c, np.array(col) * (0.8 + 0.4 * mid)[..., None], k), rough * (1 - k) + ro * k, metal * (1 - k)
     if dark is not None:
         c, rough, metal = mix(c, (0.012, 0.016, 0.018), dark), rough * (1 - dark) + 0.12 * dark, metal * (1 - dark)
@@ -273,7 +274,7 @@ def catalina():
     lx = [U(q) for q in (-9.2, -8.3, -7.3, -6.3, -5.3, -4.4, -3.0, -1.9, -0.65, 0.4, 1.4, 2.4, 3.4, 4.7, 5.5, 6.2, 7.2, 8.0, 8.7, 9.3)]
     ly = [Y(a) for a in (5, 38, 64, 90, 116, 142, 175, 205, 235, 270, 305, 335)]
     paint = [(1 - low, sea, 0.62), (low, belly, 0.6), (disc, (0.012, 0.022, 0.085), 0.6), (star, white, 0.6), (np.clip(num, 0, 1), white, 0.6)]
-    c, ht, ro, me = metal_skin(h, w, lx, ly, 31, px, paint, dark)
+    c, ht, ro, me = metal_skin(h, w, lx, ly, 31, px, paint, dark, chip=(0.12, 0.24), fat=1.5)
     save("PbyBody", c, ht, ro, 0.8, metal=me * 0.6)
     w, h = 690, 6090                                              # 150 pixels to the metre, squeezed at the end
     k, V = 150.0, (lambda v: h - v * 150.0)      # noqa: E731
@@ -287,11 +288,11 @@ def catalina():
     lx = [w * q for q in (0.27, 0.42, 0.60, 0.78, 0.92)]
     ly = [V(o + q) for o in (0, 16) for q in (0.05, 1.6, 3.0, 4.6, 6.2, 7.8, 9.0, 10.4, 12.0, 13.6, 15.0, 15.95)] + [V(q) for q in (33.2, 34.4, 35.6, 37.4, 38.8, 40.0)]
     rud = np.clip((v > 32) * (v < 36) * 1.0, 0, 1)
-    c, ht, ro, me = metal_skin(h, w, lx, ly, 57, k, [(np.ones((h, w)), sea, 0.62), (disc, (0.012, 0.022, 0.085), 0.6), (star, white, 0.6)])
+    c, ht, ro, me = metal_skin(h, w, lx, ly, 57, k, [(np.ones((h, w)), sea, 0.62), (disc, (0.012, 0.022, 0.085), 0.6), (star, white, 0.6)], chip=(0.12, 0.24), fat=2.4)
     rear = np.where(v < 32, np.where((v % 16) > 8.6, 1.15, 0.0), np.where(v < 36, 1.25, 1.02)) + 0.02          # cloth over ribs behind the hinge line: ailerons, rudder, elevator
     cloth = ss(rear - u, 0.0, 0.03)
     rib = np.abs((v % 0.36) - 0.18)
-    ht = ht * (1 - cloth) + cloth * (7.0 * ss(rib, 0.05, 0.0) - 5.0 * np.sin(np.pi * np.clip(rib / 0.18, 0, 1)) * 0.6)
+    ht = ht * (1 - cloth) + cloth * (2.4 * ss(rib, 0.06, 0.0) - 1.6 * np.sin(np.pi * np.clip(rib / 0.18, 0, 1)) * 0.6)
     hinge = ss(np.abs(u - rear), 0.030, 0.012) * (rear > 0.1)
     fade = noise_rect(h, w, 2.4, 77, 3)
     c = c * (1 - cloth)[..., None] + (cloth * (0.86 + 0.30 * fade + 0.16 * ss(rib, 0.05, 0.0)))[..., None] * srgb(np.array([0.13, 0.19, 0.25]))
@@ -300,11 +301,13 @@ def catalina():
     for v0 in (3.75, 19.75):                                      # soot behind the engines
         soot = np.exp(-((v - v0) / 0.42) ** 2) * ss(u, 4.2, 1.0) * (0.5 + 0.7 * fade)
         c = mix(c, (0.045, 0.045, 0.045), np.clip(soot, 0, 1) * 0.8)
+    salt = ss(noise_rect(h, w, 2.0, 88, 4), 0.58, 0.78) * ss(fbm(1024, 1.4, 89, 12)[0][np.arange(h) * 1024 // h][:, None], 0.45, 0.62)
+    c = mix(c, (0.62, 0.66, 0.68), salt * 0.45)          # salt and chalked paint, drawn out along the chord
     ht = ht - 4 * hinge
     fit = lambda a: np.asarray(Image.fromarray(np.asarray(a, np.float32)).resize((1024, 2048), Image.LANCZOS))      # noqa: E731
     save("PbyWing", np.stack([fit(c[..., i]) for i in range(3)], -1), fit(ht), fit(ro), 0.8, metal=fit(me))
     n = 1024                                                      # painted sheet, tile of 2.4 m
-    c, ht, ro, me = metal_skin(n, n, [n * 0.17, n * 0.5, n * 0.83], [n * 0.25, n * 0.75], 91, n / 2.4, [(np.ones((n, n)), sea, 0.62)])
+    c, ht, ro, me = metal_skin(n, n, [n * 0.17, n * 0.5, n * 0.83], [n * 0.25, n * 0.75], 91, n / 2.4, [(np.ones((n, n)), sea, 0.62)], chip=(0.12, 0.24), fat=1.5)
     save("PbyTile", c, ht, ro, 0.7, metal=me * 0.6)
 
 

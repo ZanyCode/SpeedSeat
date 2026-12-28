@@ -220,7 +220,14 @@ def build_eggs(ctx, H, place_fn, rp, log):
         landmarks.shade(spawn, tu_, 13.0, 11.0)
     ca = cays["castaway_cay"]
     egg("egg_hello_pilot", ca[0], ca[1], H(ca[0], ca[1]) + 0.05, 0, "castaway", "Gestrandet: HELLO PILOT", 110, 150)
-    bo_ = at_sea("egg_bottle", 2500, -900, 0.0, 140, "bottle", "Flaschenpost", 60, 40, anim="bob", collide=False)
+    for n_, x_, y_, w_ in (("person_child", -5.4, -1.2, 20), ("person_stand_b", -6.4, 1.6, 5)):          # the two who wait here: the boy waves
+        meshes[n_] = unreal.load_asset("/Game/Flight/Kit/Meshes/" + n_)
+        if meshes[n_]:
+            egg(n_, ca[0] + x_, ca[1] + y_, H(ca[0] + x_, ca[1] + y_), w_, collide=False)
+    if "egg_camp_fx" in meshes:                             # their signal fire burns
+        fx_ = egg("egg_camp_fx", ca[0] - 8.6, ca[1] - 3.0, H(ca[0] - 8.6, ca[1] - 3.0) + 0.05, 0, scale=1.2, collide=False)
+        fx_.static_mesh_component.set_cast_shadow(False)
+    bo_ = at_sea("egg_bottle", 2500, -900, 0.0, 140, "bottle", "Flaschenpost", 60, 40, anim="bob", collide=False, scale=0.6)
     if bo_:                                                  # glass, and its shadow lay as a dark patch with straight edges in the water
         bo_.static_mesh_component.set_cast_shadow(False)
     du_ = at_sea("egg_duck", -2700, 820, 0.0, 70, "duck", "Die Riesen-Gummiente", 140, 90, anim="bob:0.35", scale=3.0)
@@ -283,6 +290,8 @@ def build_eggs(ctx, H, place_fn, rp, log):
     ground("Camp", "camp", sk[0] + 30, sk[1] + 20, 125, 30, 30)
     for i_, (x_, y_, w_) in enumerate(((-1.0, -2.5, -49), (4.5, 7.5, 18), (6.0, -2.0, 84), (-13.5, 1.0, 100))):          # the castaway's ways: hut to raft, to the beach, along his letters
         ground(f"CastawayPrints{i_}", "prints", ca[0] + x_, ca[1] + y_, w_, 26, 3.0, 2)
+    for i_, (x_, y_, w_) in enumerate(((-7.0, 2.0, 62), (-10.5, 8.0, -20), (-14.0, -6.0, 35), (2.0, -8.0, -65), (9.0, 6.0, 48), (-6.0, -12.0, 8), (12.0, -4.0, -30))):          # and all the others he took in his weeks here
+        ground(f"CastawayTrail{i_}", "prints", ca[0] + x_, ca[1] + y_, w_, 26, 3.0, 2)
     ground("CastawayCamp", "camp", ca[0] - 8.6, ca[1] - 3.0, 40, 17, 17, 1)          # its ash lies under the fire
     for i_, (x_, y_, w_, l_, b_) in enumerate(((-8.5, 6.0, 90, 6.4, 5.6), (-9.1, 3.1, 90, 2.6, 2.4), (-7.1, 2.6, 20, 2.6, 2.2), (-8.6, -3.0, 0, 5.0, 6.6), (6.5, -11.0, 0, 6.2, 4.6), (-5.9, 9.2, 0, 1.6, 1.6), (-10.9, -10.0, -25, 7.2, 1.9), (5.1, 13.5, 20, 6.0, 1.8))):
         ground(f"CastawayContact{i_}", "contact", ca[0] + x_, ca[1] + y_, w_, l_, b_, 3)          # under hut, crates, barrels, fire, raft, flag and logs
@@ -355,6 +364,15 @@ def build_eggs(ctx, H, place_fn, rp, log):
             "Schlucht-Rennen geschafft" if last else None, 40, 70, collide=False, scale=1.4)
         if ring_:
             ring_.static_mesh_component.set_cull_distance(150000.0)          # over the forest they were seen from everywhere
+            if "egg_ring_anchor" in meshes:                 # a block where every wire meets the ground
+                c_, s_ = dx / L, dy / L
+                for p_, q_ in json.load(open(os.path.join(os.path.dirname(ctx["tools_out"].rstrip("/\\")), "landmark_guys.json"))):
+                    for t_ in range(1, 200):
+                        u_, v_, z_ = (p_[i_] + (q_[i_] - p_[i_]) * t_ / 200 for i_ in range(3))
+                        gx_, gy_ = bx + 1.4 * (u_ * c_ + v_ * s_), by + 1.4 * (u_ * s_ - v_ * c_)          # (the mesh's +y is left, Unreal's is right)
+                        if best[0] + 25 + 1.4 * z_ < H(gx_, gy_) + 0.55:
+                            egg("egg_ring_anchor", gx_, gy_, H(gx_, gy_), 30.0 * t_, collide=False)
+                            break
     SITE.update(spawn=spawn, meshes=meshes, ruin=(rx_, ry_), catalina=cat)          # for dress_eggs
     log(f"easter eggs: {n['eggs']} objects")
     json.dump(eggs_out, open(os.path.join(ctx["tools_out"], "eggs_placed.json"), "w"), indent=1)

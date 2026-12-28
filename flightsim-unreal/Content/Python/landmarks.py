@@ -381,8 +381,8 @@ def special(kind):
     m = AT.create_asset(name, MATS, unreal.Material, unreal.MaterialFactoryNew())
     ex = lambda c, x=-900, y=0: B.expr(m, getattr(unreal, "MaterialExpression" + c), x, y)      # noqa: E731
     NOISE = unreal.load_asset("/Game/Flight/Textures/T_CrownNoise")
-    if kind in ("glass", "shark"):               # float in the sea
-        _, sink, heave = _sea(m, -2200, 1500, 0.18 if kind == "glass" else 0.35)
+    if kind in ("glass", "shark"):               # float in the sea; the shark can be made out down to a metre
+        _, sink, heave = _sea(m, -2200, 1500, 0.18 if kind == "glass" else 1.3)
         B.out(m, heave, P.MP_WORLD_POSITION_OFFSET)
     if kind == "glass":                          # the bottle: opaque, so that no sea shows inside. The surface reflects, the shader follows the look through the glass
         ins = {"L": _exclude_offsets(ex("LocalPosition")), "UV": ex("TextureCoordinate", -900, 500)}          # to the rolled letter or the far wall (built in Tools/build_landmarks.py, bottle)
@@ -411,7 +411,7 @@ def special(kind):
         k = B.hlsl(m, """float3 l = LWCToFloat(L) * 0.01;
 float k = 1.0 - C.g, mouth = 1.0 - C.b;                                 // 0 = back, 1 = belly
 float e = k + (A.r - 0.5) * 0.16 + (F.r - 0.5) * 0.10;
-float3 c = lerp(float3(0.050, 0.062, 0.062), float3(0.120, 0.135, 0.125), smoothstep(0.05, 0.52, e));
+float3 c = lerp(float3(0.115, 0.130, 0.135), float3(0.200, 0.215, 0.205), smoothstep(0.05, 0.52, e));
 c = lerp(c, float3(0.60, 0.61, 0.56), smoothstep(0.50, 0.68, e));
 float bar = sin(l.x * 11.0 + (A.r - 0.5) * 2.6 + k * 1.5);              // the tiger's bars, strongest on the flank in front of the tail
 c *= 1.0 - 0.30 * smoothstep(0.0, 0.9, bar) * smoothstep(0.06, 0.22, k) * smoothstep(0.62, 0.42, k) * smoothstep(1.45, 0.6, l.x);
@@ -421,8 +421,8 @@ c *= 1.0 - 0.85 * slit;
 c = lerp(c, float3(0.055, 0.012, 0.012), smoothstep(0.3, 0.7, mouth));
 c *= 0.86 + 0.28 * F.r;
 return float4(c, slit);""", ins, "FLOAT4", -200, 0)
-        B.out(m, B.hlsl(m, "return lerp(K.rgb, S.rgb, S.a);", {"K": k, "S": sink}, "FLOAT3", -50, 0), P.MP_BASE_COLOR)
-        B.out(m, B.hlsl(m, "return 0.34 + 0.22 * F.r;", {"F": (two[1], "RGB")}, "FLOAT1", -100, 300), P.MP_ROUGHNESS)
+        B.out(m, B.hlsl(m, "return lerp(K.rgb, S.rgb, S.a * 0.92);", {"K": k, "S": sink}, "FLOAT3", -50, 0), P.MP_BASE_COLOR)
+        B.out(m, B.hlsl(m, "return 0.16 + 0.16 * F.r;", {"F": (two[1], "RGB")}, "FLOAT1", -100, 300), P.MP_ROUGHNESS)
         B.out(m, B.hlsl(m, "return C.r;", {"C": (vc, "")}, "FLOAT1", -100, 400), P.MP_AMBIENT_OCCLUSION)
     elif kind == "foam":                         # at the waterline of what stands in the sea: egg_wash_* (Tools/build_landmarks.py, foam)
         m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
@@ -448,7 +448,7 @@ float w = min(wide * 0.10, 0.16) * (0.35 + 1.3 * S.r);
 float ring = smoothstep(w, w * 0.3, abs(e - w * 0.3)) * smoothstep(0.75, 0.35, gap - n * 0.4);
 float s = 1.0 - C.r, trail = smoothstep(1.0 - s * 0.72, 1.18 - s * 0.72, n) * smoothstep(0.02, 0.2, s);
 float k = saturate(max(max(lace, ring), trail)) * 0.90;
-float veil = 0.72 * smoothstep(0.75, 0.0, u) * smoothstep(-1.0, -0.2, u), body = saturate(UV.x) * 0.62;
+float veil = 0.72 * smoothstep(0.75, 0.0, u) * smoothstep(-1.0, -0.2, u), body = saturate(UV.x) * 0.40;
 float under = 1.0 - (1.0 - veil) * (1.0 - body), a = k + (1.0 - k) * under;
 """
         B.out(m, B.op(m, unreal.MaterialExpressionMultiply, B.hlsl(m, head + """float deep = Bed * Bed * 30.0;
@@ -517,7 +517,7 @@ return c * (1.0 + 1.6 * glow * step(r, 0.8)) * (1.0 - pupil);""", ins, "FLOAT3",
             z = B.sample(m, NOISE, B.hlsl(m, "return LWCToFloat(P).xy / 500.0;", {"P": ex("WorldPosition")}, "FLOAT2", -700, 200), -500, 200, linear=True)
             B.out(m, B.hlsl(m, "float2 q = abs(UV - 0.5) * 2.0; float r = pow(q.x * q.x * q.x + q.y * q.y * q.y, 0.3333) + (N.r - 0.5) * 0.35; return smoothstep(1.0, 0.45, r) * 0.72;", {"UV": ex("TextureCoordinate", -900, 300), "N": (z, "RGB")}, "FLOAT1", -200, 300), P.MP_OPACITY)
         elif kind == "prints":                   # a trail of footprints in the sand, 26 x 3 m, that fades at both ends
-            B.out(m, B.const(m, (0.125, 0.094, 0.062), -400, 0), P.MP_BASE_COLOR)
+            B.out(m, B.const(m, (0.085, 0.062, 0.040), -400, 0), P.MP_BASE_COLOR)
             z = B.sample(m, NOISE, B.hlsl(m, "return UV * float2(4.0, 0.5);", {"UV": ex("TextureCoordinate")}, "FLOAT2", -700, 200), -500, 200, linear=True)
             B.out(m, B.hlsl(m, """float a = UV.x * 26.0, k = 0.0;          // (x runs along the decal)
 for (int j = -1; j <= 1; j++)
@@ -528,7 +528,7 @@ for (int j = -1; j <= 1; j++)
     float sole = length(float2(q.x - 0.065, q.y) / float2(0.155, 0.090)), heel = length(float2(q.x + 0.140, q.y) / float2(0.080, 0.068));
     k = max(k, smoothstep(1.25, 0.60, min(sole, heel)) * lerp(0.55, 1.0, h));
 }
-return k * smoothstep(0.0, 7.0, a) * smoothstep(26.0, 17.0, a) * smoothstep(0.25, 0.55, N.r + 0.15) * 0.85;""", {"UV": ex("TextureCoordinate", -900, 300), "N": (z, "RGB")}, "FLOAT1", -200, 300), P.MP_OPACITY)
+return k * smoothstep(0.0, 7.0, a) * smoothstep(26.0, 17.0, a) * smoothstep(0.15, 0.45, N.r + 0.15) * 0.95;""", {"UV": ex("TextureCoordinate", -900, 300), "N": (z, "RGB")}, "FLOAT1", -200, 300), P.MP_OPACITY)
         elif kind in ("forest", "yard"):        # soft-edged round patches: litter with moss under the trees at the ruin; dense short grass in the keeper's yard
             wp, uv = ex("WorldPosition"), ex("TextureCoordinate", -900, 300)
             tx = "leaves_forest_ground_diff_2k" if kind == "forest" else "aerial_grass_rock_diff_2k"
@@ -644,6 +644,8 @@ def import_mesh(path):
         lods_ = LODS[:1]
     if name.startswith(("egg_tentacle", "egg_kraken")):          # their curves are seen against the sky
         lods_ = ((1.0, 1.0), (0.50, 0.45), (0.20, 0.18), (0.04, 0.06))
+    if name in ("egg_catalina", "egg_shark", "egg_electra", "egg_duck", "egg_turtle", "egg_bottle"):          # smooth outlines against bright water
+        lods_ = ((1.0, 1.0), (0.50, 0.14), (0.20, 0.07), (0.06, 0.03))
     if name == "egg_galleon":                    # 34 m in radius: the second one takes over at 60 m
         lods_ = ((1.0, 1.0), (0.45, 0.95), (0.16, 0.30), (0.04, 0.08))
     op.reduction_settings = [unreal.StaticMeshReductionSettings(p, s) for p, s in lods_]

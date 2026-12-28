@@ -1183,7 +1183,7 @@ def catalina():
         g = 0.5 + 0.5 * nz(c.x * 0.8, c.y * 0.8, c.z, 1.0)
         return min(1.0, max(0.0, 1.0 - max(0.0, c.z - 2.2) / (0.14 + 0.30 * g))) * 0.95 + 0.22 * max(0.0, nz(c.x, c.y, c.z, 0.6)), 0.0
     n = 40
-    X = frange(-9.85, 9.75, 0.28)
+    X = frange(-9.85, 9.75, 0.2)
     V, F, U = [], [], []
     for x in X:
         w, zt, zb = cr(st, x, 1), cr(st, x, 2), cr(st, x, 3)
@@ -1215,7 +1215,7 @@ def catalina():
         rg.append([(le + ax, y_, z) for ax, y_ in airfoil(ch, th, 24)])
     m.loft(rg, "M_PbyTile", sharp=60, col=grow)
 
-    def panel(secs, s, v0, v1, slot="M_PbyWing", upright=False, nn=26, le0=None):
+    def panel(secs, s, v0, v1, slot="M_PbyWing", upright=False, nn=40):
         """a wing or fin; secs = (front edge x, distance outwards, height, chord, thickness); u = chord from the straight rear edge of the picture, v along it"""
         ax_ = [airfoil(ch, th, nn, 0.0 if upright else 0.03) for _, _, _, ch, th in secs]
         V, F, U = [], [], []
@@ -1239,7 +1239,7 @@ def catalina():
         if vol < 0:
             F, U = [tuple(reversed(f)) for f in F], [list(reversed(u)) for u in U]
         m.obj(V, F, slot, uvs=U, sharp=60, col=grow)
-    wsec = [(2.6, 0.0, 4.5, 4.4, 0.18), (2.6, 9.0, 4.5, 4.4, 0.17), (2.25, 14.0, 4.5, 2.9, 0.14), (1.95, 15.4, 4.5, 2.1, 0.11), (1.72, 15.75, 4.5, 1.4, 0.09), (1.45, 15.88, 4.5, 0.7, 0.06)]
+    wsec = [(2.6, 0.0, 4.5, 4.4, 0.18), (2.6, 9.0, 4.5, 4.4, 0.17), (2.30, 13.2, 4.5, 3.3, 0.15)] + [(2.30 - 0.12 * q - 1.35 * (1 - math.sqrt(1 - q * q)), 13.2 + 2.68 * q, 4.5, 3.3 - 0.35 * q - 2.75 * (1 - math.sqrt(1 - q * q)), 0.15 - 0.05 * q) for q in (0.2, 0.4, 0.55, 0.7, 0.8, 0.88, 0.94, 0.98, 1.0)]
     fine_ = lambda S, step: [tuple(float(np.interp(o, [q[1] for q in S], [q[c] for q in S])) if c != 1 else o for c in range(5))      # noqa: E731
                              for o in sorted({round(v_, 3) for a_, b_ in zip(S, S[1:]) for v_ in frange(a_[1], b_[1], step)})]
     for s in (1, -1):
@@ -1279,7 +1279,7 @@ def catalina():
         for x0 in (0.0, 1.2):
             m.tube([(x0, s * 13.6, 2.7), (x0 + 0.4, s * 13.0, 4.4)], 0.06, "M_PbyTile", n=6, col=grow)
         m.tube([(0.0, s * 13.6, 2.75), (1.6, s * 13.0, 4.4)], 0.015, "M_ElectraProp", n=4)
-    fin = [(-7.0, 2.6, 0, 3.2, 0.12), (-7.9, 4.2, 0, 2.5, 0.12), (-8.5, 5.4, 0, 1.9, 0.11), (-8.95, 6.05, 0, 1.2, 0.10), (-9.25, 6.25, 0, 0.6, 0.08)]
+    fin = [(-7.0, 2.6, 0, 3.2, 0.12), (-7.9, 4.2, 0, 2.5, 0.12), (-8.5, 5.4, 0, 1.9, 0.11), (-8.72, 5.75, 0, 1.6, 0.10), (-8.95, 6.02, 0, 1.25, 0.10), (-9.12, 6.17, 0, 0.92, 0.09), (-9.30, 6.25, 0, 0.55, 0.08)]
     panel(fine_(fin, 0.8), 1, 32.0, 35.95, upright=True)
     m.tube([(5.0, 0, 3.30), (4.9, 0, 4.05)], (0.035, 0.015), "M_ElectraProp", n=6)               # aerial: mast, wires to the fin
     m.tube([(4.92, 0, 4.0), (-2.0, 0.0, 5.05), (-9.0, 0.0, 6.2)], 0.008, "M_ElectraProp", n=3)
@@ -1335,7 +1335,7 @@ def shark():
         half = np.maximum(th * (1 - 0.62 * np.clip(v / top, 0, 1)) * np.sqrt(np.clip(-d2 / 0.16, 0, 1)), 0.0) + 0.021
         f = su(f, np.where(np.abs(n) > 0.6, 1.0, np.maximum(np.abs(n) - half, d2)), k)
     top = lambda x: z0 + g(x, 3) + g(x, 2)      # noqa: E731
-    fin((0.30, 0, top(0.3) - 0.05), (0, 1), outline(1.0, 0.95, 0.52, 0.05, 0.17), 0.062, 0.12)                       # back fin
+    fin((0.30, 0, top(0.3) - 0.05), (0, 1), outline(1.0, 0.95, 0.52, 0.05, 0.17), 0.105, 0.12)                       # back fin
     fin((-1.55, 0, top(-1.55) - 0.02), (0, 1), outline(0.30, 0.19, 0.16, 0.01, 0.04), 0.03, 0.05)
     fin((-1.62, 0, z0 + g(-1.62, 3) - g(-1.62, 2) + 0.02), (0, -1), outline(0.28, 0.18, 0.16, 0.01, 0.04), 0.03, 0.05)
     for s in (1, -1):
@@ -1343,7 +1343,7 @@ def shark():
         fin((-0.62, s * 0.20, z0 - 0.30), (s * 0.8, -0.55), outline(0.36, 0.36, 0.24, 0.02, 0.05), 0.035, 0.07)
     tail = [(-2.18, 0.03), (-2.42, 0.13), (-2.75, 0.42), (-3.08, 0.86), (-3.30, 1.16), (-3.36, 1.20), (-3.32, 1.02), (-3.26, 0.98), (-3.27, 0.90), (-3.05, 0.55), (-2.84, 0.22), (-2.76, 0.06),
             (-2.80, -0.10), (-2.92, -0.34), (-3.02, -0.52), (-2.86, -0.46), (-2.62, -0.28), (-2.40, -0.11), (-2.20, -0.06)]
-    fin((0, 0, z0 + 0.08), (0, 1), tail, 0.075, 0.09)
+    fin((0, 0, z0 + 0.08), (0, 1), tail, 0.110, 0.10)
     for s in (1, -1):                                                                                                 # keels at the root of the tail
         f = su(f, F.path([(-1.75, s * 0.15, z0 + 0.06), (-2.15, s * 0.135, z0 + 0.09), (-2.5, s * 0.07, z0 + 0.12)], [0.02, 0.045, 0.015]), 0.05)
 
@@ -1404,10 +1404,10 @@ def shark():
 
 
 WASH = {        # mesh: (z, pitch, roll, scale) as places.py sets it
-    "egg_bottle": (0.0, 0, 0, 1.0), "egg_turtle": (0.35, 0, 0, 1.0), "egg_shark": (-0.20, 0, 0, 1.3), "egg_duck": (0.0, 0, 0, 3.0), "egg_electra": (-0.80, -5, -9, 1.0), "egg_catalina": (-2.2, 0, 6, 1.0),
+    "egg_bottle": (0.0, 0, 0, 0.6), "egg_turtle": (0.35, 0, 0, 1.0), "egg_shark": (-0.20, 0, 0, 1.3), "egg_duck": (0.0, 0, 0, 3.0), "egg_electra": (-0.80, -5, -9, 1.0), "egg_catalina": (-2.2, 0, 6, 1.0),
     "egg_wreck": (-1.5, -4, 14, 1.0), "egg_galleon": (0.0, 0, 0, 1.3), "egg_kraken_head": (0.0, 0, 0, 1.4), "egg_tentacle_a": (-0.6, 0, 0, 1.3), "egg_tentacle_b": (-0.6, 0, 0, 1.35),
     "egg_tentacle_c": (-0.6, 0, 0, 1.35), "egg_tentacle_d": (-0.6, 0, 0, 1.4), "egg_tentacle_boat": (-0.6, 0, 0, 1.45)}
-WIDTH = {"egg_bottle": 0.8, "egg_turtle": 1.8, "egg_shark": 0.7, "egg_duck": 3.0, "egg_electra": 1.6, "egg_catalina": 2.8, "egg_wreck": 2.6, "egg_galleon": 2.6, "egg_kraken_head": 4.0}          # of the foam, metres
+WIDTH = {"egg_bottle": 0.5, "egg_turtle": 1.8, "egg_shark": 0.7, "egg_duck": 3.0, "egg_electra": 1.6, "egg_catalina": 3.6, "egg_wreck": 2.6, "egg_galleon": 2.6, "egg_kraken_head": 4.0}          # of the foam, metres
 
 
 def wake(name, G):
@@ -1420,7 +1420,11 @@ def wake(name, G):
         fins = 0.8 * np.exp(-(((q - 0.75 + 0.55 * y / 1.3) / 0.24) ** 2)) * np.clip((1.45 - y / 1.3) / 0.3, 0, 1)
         dark = np.maximum(np.clip((half + 0.16 - y) / 0.32, 0, 1) * (np.abs(q) < 3.3), fins)
         swirl = 0.7 * np.exp(-((x + 0.9) / 0.7) ** 2 - (y / 0.28) ** 2)
-        return np.maximum.reduce([0.85 * arm(0.75, 0.05, 0.30, 0.10, 0.045, 9.0), 0.6 * arm(-3.4, 0.0, 0.22, 0.10, 0.05, 6.0), swirl]), dark
+        return np.maximum.reduce([1.0 * arm(0.75, 0.05, 0.36, 0.13, 0.050, 11.0), 0.8 * arm(-3.4, 0.0, 0.30, 0.12, 0.05, 7.0), swirl]), dark
+    if name == "egg_catalina":          # the lagoon washes round the hull and off its lee side
+        yy = G[:, 1]
+        near = np.exp(-(np.clip(y - 1.0, 0, None) / 1.5) ** 2) * np.clip((11.2 - np.abs(x)) / 2.0, 0, 1)
+        return np.maximum(0.60 * near, 0.45 * np.exp(-((yy - 2.6) / 2.4) ** 2) * np.clip((9.5 - np.abs(x)) / 4.0, 0, 1)), np.zeros(len(G))
     if name == "egg_turtle":
         return np.maximum(0.75 * arm(-1.5, 4.6, 0.20, 0.35, 0.05, 14.0), 0.55 * arm(-5.8, 0.0, 0.12, 0.5, 0.08, 9.0)), np.zeros(len(G))
     return np.zeros(len(G)), np.zeros(len(G))
@@ -1460,8 +1464,8 @@ def foam():
             bpy.data.objects.remove(ob, do_unlink=True)
         A, B_ = np.array([a for a, b in seg]), np.array([b for a, b in seg])
         lo, hi = np.minimum(A, B_).min(0) - WIDE, np.maximum(A, B_).max(0) + WIDE
-        lo = lo - {"egg_shark": (9.5, 3.2), "egg_turtle": (15.0, 4.0)}.get(name, (0, 0))
-        hi = hi + {"egg_shark": (2.5, 3.2), "egg_turtle": (0, 4.0)}.get(name, (0, 0))
+        lo = lo - {"egg_shark": (9.5, 3.2), "egg_turtle": (15.0, 4.0), "egg_catalina": (2.0, 3.0)}.get(name, (0, 0))
+        hi = hi + {"egg_shark": (2.5, 3.2), "egg_turtle": (0, 4.0), "egg_catalina": (2.0, 3.0)}.get(name, (0, 0))
         step = min(0.5, max(0.16, float(max(hi - lo)) / (90 if name in ("egg_shark", "egg_turtle") else 60)))
         nx, ny = [int(math.ceil(v)) + 1 for v in (hi - lo) / step]
         gx, gy = np.meshgrid(lo[0] + np.arange(nx) * step, lo[1] + np.arange(ny) * step, indexing="ij")
@@ -1619,6 +1623,7 @@ def hello_pilot():
                         continue
                     m.add(transform(ellipsoid((0, 0, 0), (r, r * rnd.uniform(.55, .95), r * rnd.uniform(.4, .75)), 8, 5, 0.38, k), c - Vector((0, 0, r * rnd.uniform(0.0, 0.16))), (rnd.uniform(-14, 14), rnd.uniform(-14, 14), rnd.uniform(0, 360))), "M_BeachStone", sharp=60)
         x += max(a for st in STROKES[ch] for a, _ in st) * h + 1.05
+    o_ = len(m.objs)
     c = Vector((-8.5, -6.0, 0))                                                      # hut: ridge along y, thatch down both sides, open at the ends
     HW, HH, HL = 1.75, 2.15, 2.1
     for y in (-HL + 0.15, HL - 0.15):
@@ -1630,13 +1635,15 @@ def hello_pilot():
         dn, no = Vector((s_ * sl_.x, 0, sl_.z)), Vector((s_ * -sl_.z, 0, sl_.x))          # down the roof, out of the roof
         L_ = math.hypot(HW, HH)
         for q_ in (0.35, 0.68):
-            m.tube([c + Vector((0, -HL, HH)) + dn * L_ * q_, c + Vector((0, HL, HH)) + dn * L_ * q_], 0.03, "M_CampDrift", n=5)
-        m.add(([tuple(c + Vector((0, y, HH)) + dn * d_ + no * 0.03) for y, d_ in ((-HL, 0), (HL, 0), (HL, L_ - 0.1), (-HL, L_ - 0.1))], [(0, 1, 2, 3)]), "M_PalmThatch", sharp=20, recalc=False)
+            m.tube([c + Vector((0, HL * e_, HH)) + dn * L_ * q_ for e_ in (-1, -0.5, 0, 0.5, 1)], 0.03, "M_CampDrift", n=5)
+        m.add(([tuple(c + Vector((0, -HL + 2 * HL * i / 12, HH)) + dn * (L_ - 0.1) * k / 4 + no * 0.015) for i in range(13) for k in range(5)], [(5 * i + k, 5 * i + k + 5, 5 * i + k + 6, 5 * i + k + 1) for i in range(12) for k in range(4)]), "M_PalmThatch", sharp=20, recalc=False)
         for row in range(6):                                                         # six rows of dry leaves, the upper one over the lower one, tips hang free
             top_ = L_ * (0.86 - 0.172 * row)
             for i in range(30):
                 y = -HL - 0.12 + (2 * HL + 0.24) * (i + rnd.uniform(-0.3, 0.3)) / 29
-                ln, w_, tw_ = rnd.uniform(0.55, 0.85), rnd.uniform(0.055, 0.095), rnd.uniform(-0.12, 0.12)
+                ln, w_, tw_ = rnd.uniform(0.45, 0.80) + (0.55 * rnd.random() ** 4), rnd.uniform(0.045, 0.11), rnd.uniform(-0.30, 0.30)
+                if row < 4 and nz(y * 1.4, row * 0.8, s_ * 3.0) > 0.62:                              # blown away
+                    continue
                 a_ = c + Vector((0, y, HH)) + dn * (top_ - 0.12)
                 rg_ = []
                 for t_, wd, of in ((0.0, 0.8, 0.045), (0.45, 1.0, 0.085), (0.8, 0.8, 0.075 + rnd.uniform(0, 0.05)), (1.0, 0.12, 0.03 + rnd.uniform(-0.02, 0.10))):
@@ -1645,10 +1652,15 @@ def hello_pilot():
                 V_ = [tuple(p) for r_ in rg_ for p in r_]
                 m.add((V_, [(3 * u + v, 3 * u + v + 1, 3 * u + v + 4, 3 * u + v + 3) for u in range(3) for v in range(2)]), "M_PalmThatch", sharp=180, recalc=False,
                       col=lambda c_, n_, g_=rnd.uniform(0, 0.55): (0, g_))
-    for i in range(9):                                                              # whole leaves over the ridge
-        y = -HL + 2 * HL * i / 8
+    for i in range(26):                                                             # whole leaves thrown over it, crosswise
+        y = -HL + 2 * HL * rnd.random()
         s_ = 1 if i % 2 else -1
-        frond(m, c + Vector((-s_ * 0.30, y, HH - 0.02)), c + Vector((s_ * 0.95, y + rnd.uniform(-.25, .25), HH - 0.93)), 0.42, i, 0.10)
+        frond(m, c + Vector((-s_ * 0.30, y, HH - 0.02)), c + Vector((s_ * rnd.uniform(0.9, 1.75), y + rnd.uniform(-1.0, 1.0), HH - rnd.uniform(0.85, 1.75))), rnd.uniform(0.34, 0.55), i, 0.16)
+    for ob in m.objs[o_:]:                                                          # it leans and its ridge hangs through
+        for v in ob.data.vertices:
+            h_, y_ = max(0.0, v.co.z) / HH, (v.co.y - c.y) / HL
+            v.co.x += 0.30 * h_ + 0.10 * h_ * nz(v.co.y * 0.8, 1.0, 2.0)
+            v.co.z -= h_ * (0.30 * max(0.0, 1 - y_ * y_) + 0.10 * y_)
     for i, (x_, y_, w_) in enumerate(((0.4, -0.9, 0.2), (0.3, 0.5, 0.1), (0.0, -0.2, -0.1), (3.0, 2.6, 1.2), (-3.4, 1.8, 2.2), (2.2, -3.4, 2.8), (4.4, 6.6, 0.5), (12.6, 13.2, 1.9), (17.4, 15.2, 0.4))):
         d_ = Vector((math.cos(w_), math.sin(w_), 0))
         frond(m, c + Vector((x_, y_, 0.06)) - d_ * 1.3, c + Vector((x_, y_, 0.06)) + d_ * 1.3, 0.55, 20 + i, 0.10)
@@ -1664,6 +1676,12 @@ def hello_pilot():
     for i in range(14):                                                              # coconuts, whole and eaten
         a_, r_ = rnd.uniform(0, 6.28), rnd.uniform(1.6, 4.5)
         m.add(ellipsoid((c.x + 1 + r_ * math.cos(a_), c.y + 4 + r_ * math.sin(a_), 0.03), (0.13, 0.12, 0.11), 8, 6, 0.08, i), "M_CampBark", sharp=180)
+    for i in range(16):                                                              # planks, spars and a broken gunwale the sea brought
+        a_, r_ = rnd.uniform(0, 6.28), rnd.uniform(5.0, 15.0)
+        p_ = Vector((-4 + 0.7 * r_ * math.cos(a_), 2 + 1.2 * r_ * math.sin(a_), 0.02))
+        if abs(p_.x) < 3.2:
+            p_.x -= 7.0
+        m.block(p_, (rnd.uniform(0.7, 2.4), rnd.uniform(0.12, 0.24), 0.05), (rnd.uniform(-4, 4), rnd.uniform(-5, 5), rnd.uniform(0, 180)), "M_BoatWood" if i % 3 else "M_CampDrift", 0.01, 0.01, 60 + i, 0.3)
     f = Vector((-8.6, 3.0, 0))
     for i in range(9):
         a = 2 * math.pi * i / 9
@@ -1731,7 +1749,7 @@ def sail(m, c, yaw):
         for j in range(nv + 1):
             u, v = i / nu, j / nv
             q = 2.3 * u
-            V.append(tuple(c + Vector((0.1 + q * math.cos(yaw) + 0.18 * u * math.sin(u * 8 + v), 0.05 + q * math.sin(yaw) + 0.22 * u * math.cos(u * 9 + v * 1.5), 4.2 - 1.45 * v - 0.75 * u * u + 0.05 * math.sin(u * 11)))))
+            V.append(tuple(c + Vector((0.1 + q * math.cos(yaw) + 0.18 * u * math.sin(u * 8 + v), 0.05 + q * math.sin(yaw) + 0.42 * u ** 0.6 * math.cos(u * 8 + v * 2.2), 4.2 - 1.45 * v - 0.95 * u * u + 0.10 * math.sin(u * 7 + v * 2)))))
     for i in range(nu):
         for j in range(nv):
             if i > nu - 3 and nz(i * 0.8, j * 0.9, 5.0) > 0.05:
@@ -2362,7 +2380,7 @@ def throne():
                 m.block(((hw - 0.65) * ca - c * sa, (hw - 0.65) * sa + c * ca, (z0 + z1) / 2), (1.3, w - 0.008, z1 - z0), (0, 0, 90 * side), "M_ThroneStone", 0.02, 0.003, seed, 0.05,
                         hide=("-x", "-z"), col=mossy)
         for side in range(4):
-            o, q = hw + 0.05, hw - 0.13                                                  # bronze nosing over the edge of the step, mitred at the corners
+            o, q = hw - 0.03, hw - 0.15                                                  # bronze nosing over the edge of the step, mitred at the corners
             pr = [[(x_, y_ * x_, z_) for x_, z_ in ((o, z1 - 0.07), (o, z1 + 0.012), (q, z1 + 0.02), (q, z1 - 0.06))] for y_ in [-1 + k_ / 6 for k_ in range(13)]]
             m.loft([[tuple(Matrix.Rotation(math.radians(90 * side), 4, "Z") @ Vector(p_)) for p_ in ring_] for ring_ in pr], "M_ThroneGold", caps=(False, False), sharp=20,
                    col=lambda c, n: (0, max(0, nz(c.x, c.y, c.z, 1.2)) * 0.35))
@@ -2413,7 +2431,11 @@ def throne():
     m.lathe([(0, 0.44), (0.16, 0.44), (0.22, 0.36), (0.24, 0.0)], "M_ThroneGold", 20, center=bk, sharp=40)
     m.text("SPEEDSEAT", 0.44, 0.22, "M_ThroneGold", (xin(10.2) + 0.40, 0, base + 10.2), (81, 0, 90), bold=0.012)
     m.text("SPEEDSEAT", 0.70, 0.36, "M_ThroneGold", (xb - 6.0 * rec - 0.60, 0, base + 6.0), (99, 0, -90), bold=0.014)
-    m.export(OUT, 42000, ao=2.2)
+    m.export(OUT, 42000, ao=2.2, ao_min={"M_ThroneStone": 0.8})
+
+
+GUYS = [((0, y0, 15 - math.sqrt(225 - y0 * y0)), (x * 1.3, y1 * 1.1, -22)) for y0, y1 in ((-9, -14), (9, 14), (-4, -6), (4, 6)) for x in (-7, 7)] + \
+       [((0, s * 16.9, 24.5), (x, s * 25.9, -22)) for s in (1, -1) for x in (-12, 12)]          # wires of the ring; places.py sets an anchor where each one meets the ground (landmark_guys.json)
 
 
 def race_ring():
@@ -2432,10 +2454,9 @@ def race_ring():
         a = 2 * math.pi * k / seg
         c, rad = Vector((0, 15 * math.cos(a), 15 + 15 * math.sin(a))), Vector((0, math.cos(a), math.sin(a)))
         m.tube([c + Vector((1, 0, 0)) * 1.06 * math.cos(b) + rad * 1.06 * math.sin(b) for b in [2 * math.pi * j / 14 for j in range(15)]], 0.05, "M_RingStrap", n=5, caps=(False, False), sharp=180)
-    for y0, y1 in ((-9, -14), (9, 14), (-4, -6), (4, 6)):
-        z = 15 - math.sqrt(225 - y0 * y0)
-        for x in (-7, 7):
-            m.tube([(0, y0, z), (x * 1.3, y1 * 1.1, -22)], 0.075, "M_RingStrap", n=5)
+    json.dump(GUYS, open(os.path.join(HERE, "landmark_guys.json"), "w"))
+    for a_, b_ in GUYS:
+        m.tube([a_, b_], 0.020, "M_RingRope", n=5)
     for s in (1, -1):                                                                # two lattice masts carry it, held by guys
         y, w = s * 16.9, 0.55
         legs = [(math.cos(a), math.sin(a)) for a in (0.0, 2.094, 4.189)]
@@ -2449,9 +2470,11 @@ def race_ring():
             r_ = math.sqrt(225 - (z - 15) ** 2)
             m.tube([(0, y, z), (0, s * (r_ + 0.4), z)], 0.14, "M_RingMast", n=6)
         m.add(ellipsoid((0, y, 25.4), (0.45, 0.45, 0.45), 12, 8), "M_RingRed", sharp=180)
-        for x in (-12, 12):
-            m.tube([(0, y, 24.5), (x, y + s * 9, -22)], 0.05, "M_RingStrap", n=4)
     m.export(OUT, 12000, ao=0)
+    m = LM("egg_ring_anchor")                                 # a block of concrete with an eye, a turnbuckle on it
+    m.block((0, 0, 0.05), (1.0, 1.0, 0.9), (0, 0, 8), "M_RuinStone", 0.05, 0.02, 3, 0.2)
+    m.tube([(0.16 * math.cos(a), 0, 0.55 + 0.16 * math.sin(a)) for a in [2 * math.pi * j / 12 for j in range(13)]], 0.035, "M_RingRope", n=6, caps=(False, False))
+    m.export(OUT, 2000, ao=0)
 
 
 def main():
