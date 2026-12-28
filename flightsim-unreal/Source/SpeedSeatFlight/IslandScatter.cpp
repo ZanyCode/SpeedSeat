@@ -132,7 +132,7 @@ void AIslandScatter::TraceLayer(int32 L, int32 Attempts, int32 NumMeshes, TArray
 	const uint32 Name = FCrc::StrCrc32(*Layer.Name);
 	for (int32 i = 0; i < Attempts; ++i)
 	{
-		uint32 Mix = (Name ^ uint32(Seed * 31)) + uint32(i) * 0x9E3779B9u;
+		uint32 Mix = (Name ^ uint32(Seed * 31) ^ (uint32(Layer.Dice) * 0x10001u)) + uint32(i) * 0x9E3779B9u;
 		Mix = (Mix ^ (Mix >> 16)) * 0x85EBCA6Bu; Mix = (Mix ^ (Mix >> 13)) * 0xC2B2AE35u; Mix ^= Mix >> 16;
 		FRandomStream Rng(int32(Mix & 0x7FFFFFFFu));
 		const float Xm = (Rng.FRand() - 0.5f) * ExtentM;
