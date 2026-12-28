@@ -42,7 +42,7 @@ QUEUE = os.path.join(WORK, "queue")
 TIMINGS = os.path.join(WORK, "timings.csv")
 SLOTS = int(os.environ.get("SSF_SLOTS", "3"))
 HEAVY = 2           # games on Hoch or Episch at a time: four of them need more video memory than there is, and then a picture takes 28 s instead of 4
-PATIENCE = 3600     # s a job that needs the PC alone lets others pass, before the places are kept empty for it
+PATIENCE = 6 * 3600     # s a job that needs the PC alone lets others pass, before the places are kept empty for it
 AGENT = os.environ.get("SSF_AGENT", "lead")
 UE = os.environ.get("UE_ROOT") or next(
     (p for p in (r"D:\unrealengine\UE_5.9", r"E:\Epic Games\UE_5.9", r"C:\Program Files\Epic Games\UE_5.9") if os.path.isdir(p)), "")
