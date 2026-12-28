@@ -7,7 +7,7 @@ Blender's +Y is Unreal's -Y, so every y is written negated.
 
   WF_Pool    UV0.x = distance from the impact point / 20 m, UV0.y = angle
   WF_Brook, WF_Top   UV0.x = metres across from the middle / 4, UV0.y = length / 4 m, growing downstream
-                     UV1.x = 1 where the water falls from step to step .. 0 on the level, UV1.y = metres behind the last foot / 10
+                     UV1.x = 0 on the level, 0.02 at the lip .. 1 at the foot where the water falls from step to step, UV1.y = metres behind the last foot / 10
   WF_Fall_*  UV0.x = 0 at the pool .. 1 at the lip, UV0.y across 0..1
              UV1.x = metres across / 10, UV1.y = seconds the water has been falling / 5
 """
@@ -131,7 +131,7 @@ STEP = 0.35                                                  # m between the row
 
 def steps(pts):
     """Water surface (x, y, z) every STEP metres along the bed points: level stretches, and where the bed drops by more than 0.6 m a fall that leaves the lip
-    in an arc and then slides down close over the rock to the level below. Also: how much it falls (0..1), metres since the last foot."""
+    in an arc and then slides down close over the rock to the level below. Also: how far down the fall it is (0 = level water, 0.02 .. 1), metres since the last foot."""
     out = []
     since = 9.0
     for (x0, y0, z0), (x1, y1, z1) in zip(pts[:-1], pts[1:]):
@@ -143,7 +143,7 @@ def steps(pts):
             x, y, line = x0 + (x1 - x0) * f, y0 + (y1 - y0) * f, z0 - drop * f
             if drop > 0.6:
                 z = max(z1, min(z0 + 0.04, z0 + 0.10 - 4.905 * (f * d / 1.9) ** 2), line - 0.22)      # the rock lies 0.3 m under the straight line
-                out.append((x, y, z, min(1.0, f * 4) * min(1.0, (1 - f) * 5 + 0.35), 0.0))
+                out.append((x, y, z, 0.02 + 0.98 * f, 0.0))
                 since = 0.0
             else:
                 out.append((x, y, line, 0.0, since))
@@ -186,6 +186,9 @@ def ribbon(name, pts, half, sink_start, sink_end):
                 shores[i][6][sg] = (r_[i - 1] + 2 * r_[i] + r_[i + 1]) / 4
     COLS = 12
     strand = [[rng.uniform(-1, 1) for _ in range(COLS + 1)] for _ in range(n_ // 9 + 3)]
+    # the lip is not cut with a ruler: every strand leaves it a little earlier or later, by up to two rows (0.7 m), neighbours nearly together
+    early = [[rng.uniform(-1, 1) for _ in range(COLS + 1)] for _ in range(n_ // 14 + 3)]
+    early = [[(r_[max(j - 1, 0)] + r_[j] + r_[min(j + 1, COLS)]) / 1.8 for j in range(COLS + 1)] for r_ in early]
     out_rows, depth, side = [], [], []
     for i, (x, y, z, tx, ty, length_, reach, e, fall_, since) in enumerate(shores):
         k, f = i // 9, i % 9 / 9
@@ -194,9 +197,17 @@ def ribbon(name, pts, half, sink_start, sink_end):
             o = -reach[-1] + (reach[-1] + reach[1]) * j / COLS
             edge = min(j, COLS - j) / 2
             st = strand[k][j] * (1 - f) + strand[k + 1][j] * f
+            q_, h_ = i // 14, i % 14 / 14
+            at = min(max(i + 2.0 * (early[q_][j] * (1 - h_) + early[q_ + 1][j] * h_), 0), n_ - 1.001)
+            m_, g_ = int(at), at - int(at)
+            if e > 5:
+                z_ = shores[m_][2] * (1 - g_) + shores[m_ + 1][2] * g_
+                fall_j = shores[m_][8]
+            else:
+                z_, fall_j = z, fall_
             # falling water: thicker and thinner strands, the lip is not a straight line; level water bulges a little below a foot
-            dz = fall_ * (0.10 * st + 0.05) * min(1.0, edge) + 0.10 * math.exp(-((since - 0.5) / 0.4) ** 2) * (0.5 + 0.5 * st) * (1 if since else 0)
-            row.append((x - ty * o, y + tx * o, z + dz, o / 4.0, length_ / 4.0, fall_, since / 10.0))
+            dz = min(1.0, fall_j * 4) * (0.10 * st + 0.05) * min(1.0, edge) + 0.10 * math.exp(-((since - 0.5) / 0.4) ** 2) * (0.5 + 0.5 * st) * (1 if since else 0)
+            row.append((x - ty * o, y + tx * o, z_ + dz, o / 4.0, length_ / 4.0, fall_j, since / 10.0))
         out_rows.append(row)
         if e > 5:
             depth.append(z - H(x, y))

@@ -1,8 +1,8 @@
 """Textures of the sea (build_level.py: water_material).
 
-T_SeaWaveA, B, C.png (tile): one wind sea (JONSWAP spectrum, 6 m/s) cut into three bands of wavelengths, so their sum is one consistent surface.
+T_SeaRipA, B, C.png (tile): one wind sea (JONSWAP spectrum, 6 m/s) cut into three bands of wavelengths, so their sum is one consistent surface.
 R, G = slope along U (the wind) and V, 0.5 = flat, +-full. B = 2 slope^2 / full^2: its mips hold the mean square slope, and what lies above the square
-of the mean slope are waves the texture filter has averaged away: roughness. A = height (A, C), foam of breaking crests (B).
+of the mean slope are waves the texture filter has averaged away: roughness. A = height.
 T_SeaFoam.png (512, tiles): lace of foam.
 T_SeaBed.png (2048, uncompressed, because BC7 cannot hold four unrelated channels: squares of 10 m; the island square like T_WaterDepth): R = distance to the shore (0 .. 1 = -16 m on land .. 112 m at sea),
 G = coral and seagrass on the sea floor, B = distance to the edge of the reef (0 .. 1 = -80 m outside .. 80 m inside),
@@ -19,9 +19,9 @@ from scipy import ndimage as nd
 HERE = os.path.dirname(os.path.abspath(__file__))
 TX = os.path.join(HERE, "out", "textures")
 #        name       size  tile m  longest, shortest wave m   rms slope   full   crowding of the crests
-BANDS = (("T_SeaWaveA", 1024, 241.0, 95.0, 9.0, 0.070, 0.30, 1.0),
-         ("T_SeaWaveB", 1024, 43.0, 9.0, 1.5, 0.105, 0.45, 0.9),
-         ("T_SeaWaveC", 512, 6.7, 1.5, 0.12, 0.120, 0.50, 0.5))
+BANDS = (("T_SeaRipA", 1024, 140.0, 46.0, 1.1, 0.095, 0.45, 0.9),
+         ("T_SeaRipB", 1024, 23.0, 4.6, 0.13, 0.115, 0.60, 0.7),
+         ("T_SeaRipC", 1024, 4.0, 0.8, 0.02, 0.110, 0.60, 0.5))
 
 
 
@@ -60,16 +60,6 @@ def band(name, n, tile, long_, short, rms, full, crowd, seed):
     hh = nd.map_coordinates(h, [i - v / px, j - u / px], order=3, mode="grid-wrap")
     sx, sy = (np.roll(hh, -1, 1) - np.roll(hh, 1, 1)) / (2 * px), (np.roll(hh, -1, 0) - np.roll(hh, 1, 0)) / (2 * px)
     a = 0.5 + hh / (2 * np.abs(hh).max())
-    if name.endswith("B"):
-        c = hh / hh.std() + 0.8 * -nd.gaussian_filter(nd.laplace(nd.gaussian_filter(hh, 2, mode="wrap"), mode="wrap"), 2, mode="wrap") / nd.gaussian_filter(nd.laplace(nd.gaussian_filter(hh, 2, mode="wrap"), mode="wrap"), 2, mode="wrap").std()
-        a = nd.gaussian_filter1d(ss(np.quantile(c, 0.955), np.quantile(c, 0.997), c), 0.45 / px, axis=0, mode="wrap") * 1.5          # drawn out along the crest,
-        r = sum(nd.gaussian_filter(rng.standard_normal((n, n)), (q / px, 0.5 * q / px), mode="wrap") * q for q in (0.10, 0.22, 0.5))       # and torn
-        a = np.clip(a, 0, 1) * ss(-0.5, 0.9, r / r.std())
-        trail, step = a.copy(), a
-        for _ in range(int(1.6 / px)):                                       # foam stays behind the crest and thins out
-            step = nd.gaussian_filter1d(np.roll(step, -1, 1), 0.8, axis=0, mode="wrap") * 0.965
-            trail = np.maximum(trail, step * 0.8)
-        a = nd.gaussian_filter(trail, 1.0, mode="wrap")
     sx -= sx.mean(); sy -= sy.mean()
     m2 = (sx ** 2 + sy ** 2) / (2 * full ** 2)
     print(f"{name}: rms slope {np.sqrt((sx ** 2 + sy ** 2).mean()):.3f}, max {max(np.abs(sx).max(), np.abs(sy).max()):.2f} of {full}, height +-{np.abs(hh).max():.2f} m, mean B {m2.mean():.4f}")
@@ -197,7 +187,7 @@ def sea():
 if __name__ == "__main__":
     if "sea" not in sys.argv:
         for q, b in enumerate(BANDS):
-            band(*b, seed=21 + q)
+            band(*b, seed=61 + q)
         foam()
     if "waves" not in sys.argv:
         sea()
