@@ -602,7 +602,18 @@ def cmd_compile(a):
                     os.replace(f + ".new", f)       # same content and time stamp, but nobody has it open
                 except OSError:
                     os.remove(f + ".new")
-        return ubt("SpeedSeatFlightEditor", "Development")
+        for i in range(3):
+            t0 = time.time()
+            rc = ubt("SpeedSeatFlightEditor", "Development")
+            # A header saved while its users were compiling is older than their object files, so the build tool would take
+            # them for current: some files know the old class, others the new one, and the game crashes at the start.
+            late = [f for f in glob.glob(os.path.join(PROJECT, "Source", "**", "*.*"), recursive=True) if f.endswith((".h", ".inl")) and os.path.getmtime(f) > t0]
+            for f in late:
+                os.utime(f)
+            if not late:
+                break
+            print("[ssf] changed during the compile, once more:", ", ".join(map(os.path.basename, late)), flush=True)
+        return rc
     rc = job("compile", "compile", go)
     if not rc:
         print("[ssf] a studio that is already open keeps the old code; `ssf.py stop` closes yours if it needs the new one")
