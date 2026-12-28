@@ -32,6 +32,9 @@ namespace
 	constexpr float GearBumpDamp = 1.0f;       // extra damping per m/s above that
 	constexpr float GearFrictionLoad = 52000.f; // N per wheel: friction does not grow with the bump stop
 	constexpr float EngineLag = 0.35f;        // s
+	// Yaw against the roll per rad of aileron. The often copied 0.053 turned the nose 12 deg the wrong way at 60 % wheel
+	// (Henry, 2026-12-28: exaggerated); JSBSim's c172p has 0.0053. In between, so that the rudder still has a purpose.
+	constexpr float AdverseYaw = 0.010f;
 
 	float Smooth01(float E0, float E1, float X)
 	{
@@ -339,7 +342,7 @@ void FFlightModel::ComputeForces(FVector& F, FVector& M, float& OutNoseLoad)
 		// without the tailplane the aircraft is unstable and drops its nose
 		const float Cm = -0.015f - 0.05f * (1.f - Tail) + (1.f - 2.7f * Tail) * Alpha - 12.4f * (0.1f + 0.9f * Tail) * Qc + 1.28f * DeEff + 0.04f * Flap
 			- 1.2f * S * FMath::Sin(Alpha);
-		const float Cn = (0.085f * FinLeft - 0.02f) * Beta - 0.03f * Pb - 0.099f * (0.3f + 0.7f * FinLeft) * Rb - 0.053f * DaYaw + 0.0657f * Dr
+		const float Cn = (0.085f * FinLeft - 0.02f) * Beta - 0.03f * Pb - 0.099f * (0.3f + 0.7f * FinLeft) * Rb - AdverseYaw * DaYaw + 0.0657f * Dr
 			+ (DragR - DragL) * 0.4f;
 
 		const float Ca = FMath::Cos(Alpha), Sa = FMath::Sin(Alpha);
