@@ -74,7 +74,7 @@ def patches(a, rough, h):
     at, u, v, w, ht = field("cap")
     s1, s2 = noise(u.shape, 7, 2), noise(u.shape, 2.2, 3)
     crease = np.exp(-(noise(u.shape, (5, 9), 4) / .10) ** 2)
-    base = np.array([.235, .100, .040]) * (1 + .14 * s1 + .06 * s2 - .35 * crease)[..., None]
+    base = np.array([.200, .088, .036]) * (1 + .06 * s1 + .07 * s2 - .28 * crease)[..., None]
     seam, stitch, puff = np.zeros_like(u), np.zeros_like(u), np.zeros_like(u)
     for c in (.5, .24, .76, 0, 1):
         d = np.abs(u / w - c) * w
@@ -82,7 +82,7 @@ def patches(a, rough, h):
         puff += np.exp(-((d - 8) / 7) ** 2)
         stitch += np.exp(-((d - 9) / 1.8) ** 2) * ((v % 15) < 9)
     rub = step(.6, 2.2, s1 + .5 * s2 + 1.2 * np.exp(-((v / ht - .30) / .14) ** 2))              # worn paler where it bulges
-    base = base * (1 + .20 * rub[..., None]) * (1 - .75 * np.clip(seam, 0, 1))[..., None]
+    base = base * (1 + .12 * rub[..., None]) * (1 - .75 * np.clip(seam, 0, 1))[..., None]
     stitch = np.clip(stitch, 0, 1)[..., None]
     a[at] = base * (1 - stitch) + np.array([.55, .46, .30]) * stitch
     rough[at], h[at] = .74 + .08 * crease - .06 * rub, 1.6 * puff - 3.5 * seam - 1.2 * crease + 1.6 * stitch[..., 0] + .25 * s2
@@ -196,6 +196,10 @@ def main():
             for s in (1, -1):
                 line(q, side, [(s * 5.45, 3.2), (s * 5.45, -2.9)], .035)                    # joint of the outer panels
             line(q, side, [(0, 3.2), (0, -2.9)], .035)
+        for s in (1, -1):                                                                      # edge of the cover over the spar, lines of the mould
+            line(q, "wing_top", [(s * .55, 1.45), (s * 5.35, 1.45)], .022)
+            line(q, "wing_top", [(s * .55, .75), (s * 5.35, .75)], .022)
+            line(q, "wing_top", [(s * 2.75, 3.1), (s * 2.75, -2.8)], .014)
         for side in ("fus_l", "fus_r"):
             line(q, side, [(4.9, -.9), (2.2, -1.05), (2.2, -2.2)], .03)                      # battery hatch
             line(q, side, [(-3.5, 2.4), (-3.7, .9), (-13, .75)], .02)
@@ -216,6 +220,8 @@ def main():
         for side in ("stab_top",):
             for y in (-3.6, -1.2, 1.2, 3.6):
                 q.polygon(P(side, [(y - .28, -12.7), (y + .28, -12.7), (y + .28, -13.5), (y - .28, -13.5)]), fill=255)
+        q.polygon(P("wing_top", [(-.46, 3.2), (.44, 3.2), (.47, -2.9), (-.43, -2.9)]), fill=255)       # joint of the halves, a mended crack
+        q.polygon(P("wing_top", [(2.05, 2.95), (3.45, 2.55), (3.30, 2.10), (1.92, 2.48)]), fill=255)
         q.polygon(P("wing_low", [(-5.4, 1.3), (5.4, 1.3), (5.4, .75), (-5.4, .75)]), fill=255)       # reinforced spar
     tape = mask(tapes)
 
@@ -251,7 +257,9 @@ def main():
     # scrapes in the direction of flight, dents where it hits something first
     aniso = lambda s, seed: (lambda q: q / q.std())(gaussian_filter(np.random.default_rng(seed).standard_normal((SIZE, SIZE)).astype(np.float32), s, mode="wrap"))      # noqa: E731
     along = np.where((ys > 770) & (xs < 1374), aniso((.8, 26), 41), aniso((26, .8), 42))
-    scrape = S(1.55, 2.3, along + .55 * N(40, 43)) * np.clip(.25 + 1.1 * wear, 0, 1)
+    q = spot("wing_top", 0, 1.2)
+    here = np.exp(-(((xs - q[0]) / 270) ** 2 + ((ys - q[1]) / 170) ** 2)) * (ys < 386)              # hands take hold of it here
+    scrape = S(1.55, 2.3, along + .55 * N(40, 43) + .55 * here) * np.clip(.25 + 1.1 * wear + .7 * here, 0, 1)
     dent = np.zeros((SIZE, SIZE), np.float32)
     drng = np.random.default_rng(77)
 
@@ -294,7 +302,8 @@ def main():
         x0, y0 = SKIN[name][:2]
         low[y0:y0 + (384 if name == "wing_low" else 290 if name == "stab_low" else 190), x0:x0 + (2030 if name == "wing_low" else 668 if name == "stab_low" else 1366)] = 1
 
-    a *= (1 - .012 * edge + .012 * (tone - .5) * 2)[..., None]
+    a *= (1 - (.045 + .10 * here) * edge + (.020 + .035 * here) * (tone - .5) * 2)[..., None]
+    a *= (1 - .16 * here * S(.2, 2.2, N(14, 51) + .5 * N(4, 52)))[..., None]
     a *= (1 + .025 * N(60, 25))[..., None]
     foam = np.array([.70, .695, .65]) * (1 - .13 * edge + .05 * tone)[..., None]
     a = a * (1 - .27 * scrape[..., None]) + np.array([.52, .50, .45]) * .27 * scrape[..., None]
@@ -304,12 +313,13 @@ def main():
     a = a * (1 - chip[..., None]) + foam * chip[..., None]
     a *= (1 - .55 * chip * (1 - rim) * 2)[..., None].clip(.4, 1)
     a *= (1 - .55 * seam)[..., None]
-    a = a * (1 - .16 * tape[..., None]) + .11 * tape[..., None]
+    a = a * (1 - .20 * tape[..., None]) + np.array([.15, .14, .115]) * tape[..., None]
+    a *= (1 - .30 * np.clip(gaussian_filter(tape, 2.5) - tape, 0, 1) * 2 - .22 * np.clip(tape - gaussian_filter(tape, 3), 0, 1))[..., None]      # dirt sticks to its edge
     stain = np.array([.13, .15, .055])
     k = (dirt * (.10 + .26 * low))[..., None]
     a = a * (1 - k) + stain * k
     rough = .67 + .05 * edge + .32 * chip + .16 * dirt + .18 * scrape + .10 * dent - .20 * film - .20 * tape + .035 * N(9, 26) + .03 * N(60, 45)
-    h = .95 * gaussian_filter(dome, .7) * (1 - .55 * film) * (1 - .6 * tape) - 2.2 * gaussian_filter(seam, .8) - 3.4 * gaussian_filter(chip, .8) + .8 * gaussian_filter(tape, .7) + .9 * film - 1.0 * gaussian_filter(scrape, .6) - 13.0 * gaussian_filter(dent, 1.8) - 4.0 * press + .03 * N(1.2, 28) - .06 * N(45, 29)
+    h = (.95 + .9 * here) * gaussian_filter(dome, .7) * (1 - .55 * film) * (1 - .6 * tape) - 2.2 * gaussian_filter(seam, .8) - 3.4 * gaussian_filter(chip, .8) + .8 * gaussian_filter(tape, .7) + .9 * film - 1.0 * gaussian_filter(scrape, .6) - 13.0 * gaussian_filter(dent, 1.8) - 4.0 * press + .03 * N(1.2, 28) - .06 * N(45, 29)
     patches(a, rough, h)
     srgb = np.where(a <= .0031308, a * 12.92, 1.055 * np.clip(a, 1e-6, 1) ** (1 / 2.4) - .055)
     Image.fromarray((np.clip(np.dstack([srgb, rough]), 0, 1) * 255).astype(np.uint8)).save(os.path.join(OUT, "T_Mp_Skin.png"))
@@ -322,11 +332,11 @@ def main():
     m = 512
     y, x = (np.mgrid[0:m, 0:m] + .5) / m * 2 - 1
     r, t = np.hypot(x, y), np.arctan2(y, x)
-    blade = np.exp(-(((t % math.pi) - math.pi / 2) / .10) ** 2) + .5 * np.exp(-(((t % math.pi) - math.pi / 2 - .34) / .16) ** 2)
+    blade = np.exp(-(((t % math.pi) - math.pi / 2) / .20) ** 2) + .6 * np.exp(-(((t % math.pi) - math.pi / 2 - .52) / .34) ** 2)
     w = np.clip(np.sin(np.clip(r * .85 + .12, 0, 1) * math.pi), 0, 1)
-    al = (.105 + .620 * blade * w + .170 * np.exp(-((r - .93) / .035) ** 2) + .16 * S(.34, .12, r)) * S(1.0, .97, r) * S(.05, .12, r)      # two streaks in a thin veil, denser at the hub, a ring where the tips run
+    al = (.022 + .150 * blade * w * (.45 + .55 * S(.95, .30, r)) + .16 * S(.34, .12, r)) * S(1.0, .90, r) * S(.05, .12, r)      # two streaks in a thin veil, denser at the hub, a ring where the tips run
     c = np.array([.52, .25, .10]) * np.ones((m, m, 1))
-    c = np.where((r > .86)[..., None], np.array([.55, .53, .48]), c)                             # the tips are white
+    c = np.where((r > .86)[..., None], np.array([.40, .30, .20]), c)                             # the white tips are a hint only
     c = c * (.88 + .12 * blade[..., None])
     srgb = np.where(c <= .0031308, c * 12.92, 1.055 * np.clip(c, 1e-6, 1) ** (1 / 2.4) - .055)
     Image.fromarray((np.clip(np.dstack([srgb, al]), 0, 1) * 255).astype(np.uint8)).save(os.path.join(OUT, "T_Mp_PropBlur.png"))

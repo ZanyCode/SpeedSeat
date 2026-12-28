@@ -29,7 +29,7 @@ LOOKS = {
     "Dark": ((0.018, 0.018, 0.020), 0.50, 0), "Tire": ((0.022, 0.021, 0.020), 0.88, 0), "Steel": ((0.58, 0.57, 0.55), 0.28, 1), "Bell": ((0.10, 0.12, 0.17), 0.30, 1),
     "Copper": ((0.30, 0.105, 0.035), 0.6, 0), "Prop": ((0.72, 0.17, 0.015), 0.30, 0), "Band": ((0.40, 0.235, 0.105), 0.36, 0), "Wood": ((0.46, 0.27, 0.12), 0.7, 0),
     "Red": ((0.45, 0.012, 0.007), 0.35, 0), "WireR": ((0.50, 0.02, 0.012), 0.45, 0), "WireY": ((0.65, 0.38, 0.02), 0.45, 0), "White": ((0.62, 0.61, 0.57), 0.55, 0),
-    "Servo": ((0.022, 0.050, 0.145), 0.32, 0), "Shrink": ((0.10, 0.012, 0.012), 0.35, 0), "Skin": ((0.50, 0.27, 0.16), 0.6, 0), "Cap": ((0.16, 0.070, 0.030), 0.6, 0), "Fleece": ((0.42, 0.36, 0.26), 0.95, 0), "Brass": ((0.55, 0.36, 0.12), 0.32, 1), "Scarf": ((0.60, 0.58, 0.52), 0.8, 0), "Jacket": ((0.20, 0.125, 0.06), 0.75, 0), "Lens": ((0.10, 0.16, 0.18), 0.08, 0),
+    "Servo": ((0.030, 0.115, 0.330), 0.38, 0), "Shrink": ((0.10, 0.012, 0.012), 0.35, 0), "Skin": ((0.50, 0.27, 0.16), 0.6, 0), "Cap": ((0.16, 0.070, 0.030), 0.6, 0), "Piping": ((0.060, 0.026, 0.012), 0.55, 0), "Webbing": ((0.30, 0.27, 0.19), 0.8, 0), "Fleece": ((0.42, 0.36, 0.26), 0.95, 0), "Brass": ((0.55, 0.36, 0.12), 0.32, 1), "Scarf": ((0.60, 0.58, 0.52), 0.8, 0), "Jacket": ((0.20, 0.125, 0.06), 0.75, 0), "Lens": ((0.10, 0.16, 0.18), 0.08, 0),
 }
 NORMALS = {}
 MATS = {}
@@ -267,8 +267,8 @@ def blob(name, c, size, m, tilt=0.0):
 
 # the pilot, carved and painted: shoulders, scarf, face, sewn leather cap with a rolled edge and ear flaps, goggles on a wide rubber strap
 PX_, PZ_ = 0.0380, 0.0224
-air.append(blob("Shoulders", (PX_ - .001, 0, PZ_ - .0064), (.0032, .0068, .0034), "Jacket"))
-air.append(tube("Collar", [(PX_ - .0006 + .0031 * math.cos(a), .0033 * math.sin(a), PZ_ - .0040 + .0004 * math.cos(a)) for a in (2 * math.pi * k / 20 for k in range(21))], .0010, "Fleece", 8))
+air.append(blob("Shoulders", (PX_ - .0014, 0, PZ_ - .0058), (.0040, .0084, .0036), "Jacket"))
+air.append(tube("Collar", [(PX_ - .0006 + .0031 * math.cos(a), .0033 * math.sin(a), PZ_ - .0040 + .0004 * math.cos(a)) for a in (2 * math.pi * k / 20 for k in range(21))], .0013, "Fleece", 8))
 air.append(tube("Scarf", [(PX_ + .0024 * math.cos(a), .0024 * math.sin(a), PZ_ - .0031 + .0003 * math.sin(2 * a)) for a in (2 * math.pi * k / 16 for k in range(17))], .0009, "Scarf", 8))
 air.append(ribbon("ScarfEnd", [(PX_ - .0022, .0012, PZ_ - .0028), (PX_ - .0040, .0020, PZ_ - .0024), (PX_ - .0060, .0026, PZ_ - .0030), (PX_ - .0078, .0024, PZ_ - .0026)], .0022, .0005, "Scarf"))
 air.append(blob("Face", (PX_ + .0003, 0, PZ_), (.0026, .0023, .0031), "Skin"))
@@ -318,7 +318,15 @@ for x_, y_, z_ in strap2:
     out_ = Vector(((x_ - CAP[0]) / .00322, y_ / .00288, .10)).normalized()
     p_ = Vector((x_, y_, z_))
     ring.append([p_ + out_ * o_ + Vector((0, 0, z2)) for o_, z2 in ((-.0004, -.00055), (.00004, -.00055), (.00012, -.0004), (.00012, .0004), (.00004, .00055), (-.0004, .00055))])
-air.append(obj("GoggleStrap", loft(ring), "Dark", 40))
+air.append(obj("GoggleStrap", loft(ring), "Webbing", 40))
+for c_ in (0, math.radians(94), -math.radians(94)):                       # piping sewn over the seams of the cap
+    pts_ = []
+    for k in range(15):
+        e_ = math.radians(4 + 96 * k / 14)                               # from the crown down to the neck
+        q_ = Vector((-math.cos(c_) * math.sin(e_), math.sin(c_) * math.sin(e_), math.cos(e_)))
+        pts_.append((CAP[0] + q_.x * .00309, q_.y * .00276, CAP[2] + q_.z * .00303))
+    air.append(tube("Piping", pts_, .00017, "Piping", 6))
+air.append(tube("Button", [(CAP[0], 0, CAP[2] + .0029), (CAP[0], 0, CAP[2] + .0033)], [.0006, .0004], "Piping", 12))
 for s in (1, -1):
     c = strap2[14 if s > 0 else 26]
     o_ = Vector((c[0] - CAP[0], c[1], 0)).normalized()
@@ -369,8 +377,8 @@ for k in range(7):
     for x_, z_, w_, h_ in ((-.0026 + .00087 * k, -.0015, .0006, .00025), (-.0026 + .00087 * k, -.0085, .0006, .00025), (-.0028, -.0020 - .0009 * k, .00025, .0006), (.0028, -.0020 - .0009 * k, .00025, .0006)):
         air.append(box("Stitch", (.0530 + x_, by + .00088, z_), (w_, .0002, h_), "White"))
 # aerial: tube with the bare end of the wire
-air.append(tube("Antenna", [(-0.050, 0.004, 0.014), (-0.055, 0.0044, 0.0205), (-0.062, 0.005, 0.0258), (-0.070, 0.006, 0.0302), (-0.078, 0.007, 0.034)], 0.0006, "White", 8))
-air.append(tube("Antenna", [(-0.078, 0.007, 0.034), (-0.090, 0.008, 0.0375)], 0.00025, "Dark", 5))
+air.append(tube("Antenna", [(-0.050, 0.0, 0.0100), (-0.0503, 0.0, 0.0200), (-0.0508, 0.0, 0.0212)], [0.0007, 0.0007, .0004], "White", 8))
+air.append(tube("Antenna", [Vector((-0.0505, 0.0, 0.0206)).lerp(Vector((-0.1262, 0.0, 0.0570)), k / 8) - Vector((0, 0, .0016 * math.sin(math.pi * k / 8))) for k in range(9)], 0.00016, "Dark", 5))      # wire, tied to the tip of the fin
 
 # ------------------------------------------------------------------ wing ---
 # y, leading edge, trailing edge (cm); the ailerons are cut out between 5.5 and 13 cm at 76 % chord
@@ -487,7 +495,13 @@ for s in (1, -1):
     air.append(box("TailServo", (-0.036, s * (w0 + .0004), 0.0075), (0.0110, 0.0030, 0.0052), "Servo", .12))
     air.append(tube("TailArm", [(-0.0385, s * (w0 + .0020), 0.0075), (-0.0385, s * (w0 + .0026), 0.0125)], [.0011, .0007], "White", 8))
     a = [(-0.0385, s * (w0 + .0030), 0.0120), (-0.060, s * .0118, .0110), (-0.085, s * .0086, .0100), (-0.110, s * .0058, TZ + (.0030 if s > 0 else -.0022))]
-    air.append(tube("Guide", a[1:], 0.0008, "White", 8))
+    g_ = [Vector(a[0]).lerp(Vector(a[1]), .30), a[1], a[2], a[3]]                                # begins right behind the arm, sits in clips on the foam
+    air.append(tube("Guide", g_, 0.0007, "Dark", 8))
+    for p, q_ in ((g_[0], g_[1]), (a[1], a[2]), (a[2], a[3])):
+        c_ = Vector(p).lerp(Vector(q_), .5)
+        wide = body(c_.x * 100)[0] * CM
+        air.append(tube("Clip", [(c_.x - .0014, s * abs(c_.y), c_.z), (c_.x + .0014, s * abs(c_.y), c_.z)], .00135, "White", 10))
+        air.append(box("ClipFoot", (c_.x, s * (wide + abs(c_.y)) / 2, c_.z), (.0024, max(.0012, abs(abs(c_.y) - wide) + .0012), .0011), "White", .10))
     pieces["Tail"].append(tube("TailRod", [a[0], a[1], a[2], a[3], (-0.1325, s * .0042, z1)], 0.00035, "Steel", 6))
     k = Vector((-0.1325, s * .0042, z1))
     horn = [(k.x + .0008, z1 + s * .0010), (k.x - .0010, z1 + s * .0010), (k.x - .0045, TZ), (k.x + .0015, TZ)]

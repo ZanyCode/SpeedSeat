@@ -3492,16 +3492,23 @@ def modelplane_skin(path, picture, normal):
 
 
 def modelplane_turf(path):
-    """short blades and clover on the parking spot (Tools/build_toyground.py): vertex colour, a little different in each tile"""
+    """blades and clover on the parking spot (Tools/build_toyground.py): vertex colour, a little different in each tile. A blade (u up to 1) is
+    a shallow gutter with a pale rib and fine veins, and lets the light through between them."""
     m = new_material(path)
     m.set_editor_property("two_sided", True)
     m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_TWO_SIDED_FOLIAGE)
-    c = hlsl(m, "return V * lerp(float3(.80, .86, .80), float3(1.22, 1.10, 1.0), R);", {"V": expr(m, unreal.MaterialExpressionVertexColor, -900, 0), "R": expr(m, unreal.MaterialExpressionPerInstanceRandom, -900, 200)}, x=-600)
+    uv = expr(m, unreal.MaterialExpressionTextureCoordinate, -1200, 500)
+    c = hlsl(m, """float3 c = V * lerp(float3(.80, .86, .80), float3(1.22, 1.10, 1.0), R);
+if (U.x > 1.5) return c;
+float a = abs(U.x - .5) * 2, rib = 1 - smoothstep(.10, .24, a), vein = .5 + .5 * cos(a * 25.0);
+return c * lerp(1.0, .80, vein * (1 - rib)) * lerp(1.0, 1.45, rib) * lerp(1.08, .90, smoothstep(.75, 1.0, a));""",
+             {"V": expr(m, unreal.MaterialExpressionVertexColor, -900, 0), "R": expr(m, unreal.MaterialExpressionPerInstanceRandom, -900, 200), "U": uv}, x=-600)
     out(m, c, unreal.MaterialProperty.MP_BASE_COLOR)
-    out(m, hlsl(m, "return C * float3(.95, 1.0, .45) * .8;", {"C": c}, x=-300, y=200), unreal.MaterialProperty.MP_SUBSURFACE_COLOR)
-    out(m, const(m, 0.62, -300, 350), unreal.MaterialProperty.MP_ROUGHNESS)
-    out(m, const(m, 0.25, -300, 450), unreal.MaterialProperty.MP_SPECULAR)
-    out(m, op(m, unreal.MaterialExpressionMultiply, const(m, (0, 0, 1), -700, 550), expr(m, unreal.MaterialExpressionTwoSidedSign, -700, 650), -400, 550), unreal.MaterialProperty.MP_NORMAL)      # the back is lit as the front
+    out(m, hlsl(m, "float rib = U.x > 1.5 ? 0 : 1 - smoothstep(.10, .24, abs(U.x - .5) * 2); return C * float3(1.10, 1.25, .40) * lerp(1.25, .5, rib);", {"C": c, "U": uv}, x=-300, y=200), unreal.MaterialProperty.MP_SUBSURFACE_COLOR)
+    out(m, const(m, 0.56, -300, 350), unreal.MaterialProperty.MP_ROUGHNESS)
+    out(m, const(m, 0.28, -300, 450), unreal.MaterialProperty.MP_SPECULAR)
+    out(m, hlsl(m, "float a = U.x > 1.5 ? 0 : (U.x - .5) * 2; return normalize(float3(-a * .75 + .16 * sin(a * 25.0) * step(.001, abs(a)), 0, 1)) * T;", {"U": uv, "T": expr(m, unreal.MaterialExpressionTwoSidedSign, -700, 650)}, x=-400, y=550),
+        unreal.MaterialProperty.MP_NORMAL)      # the back is lit as the front
     finish(m)
     return m
 
@@ -3522,35 +3529,33 @@ def modelplane_bits(path):
     return m
 
 
-def modelplane_ground(path):
-    """The earth of the parking spot, sharp from 20 cm away (UToyRig::LayGround): two scanned soils, each brought to one even tone so that no
-    tile shows, with a film of moss. Vertex alpha = 1 in the middle, 0 at the rim, where it breaks up into clods."""
+def modelplane_ground(path, picture, normal):
+    """The earth of the parking spot, sharp from 20 cm away (UToyRig::LayGround): 24 cm of modelled crumbs (Tools/build_toyground.py), laid twice at
+    different angles and sizes and changed over in patches so that no tile shows, with a film of moss, damp and dry spots. Vertex alpha = 1 in
+    the middle, 0 at the rim, where it breaks up into clods."""
     m = new_material(path)
     m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MASKED)
     m.set_editor_property("tangent_space_normal", False)
     wp, vc = expr(m, unreal.MaterialExpressionWorldPosition, -1600, 0), expr(m, unreal.MaterialExpressionVertexColor, -900, 1500)
-    pins = {}
-    for k, (root, cs, sn, size) in enumerate(((SOILS[0], .94, .34, 78.0), (SOILS[1], .42, .91, 61.0))):
+    pins = {"P": wp}
+    for k, (cs, sn, size) in enumerate(((.94, .34, 26.0), (.42, .91, 34.0))):
         at = hlsl(m, "float2 p = LWCToFloat(P).xy; return float2(p.x * %.3f + p.y * %.3f, p.y * %.3f - p.x * %.3f) / %.1f;" % (cs, sn, cs, sn, size), {"P": wp}, "FLOAT2", -1300, 700 * k)
-        fine, wide = sample(m, unreal.load_asset(root + "B"), at, -1000, 700 * k), sample(m, unreal.load_asset(root + "B"), at, -1000, 700 * k + 200)
-        wide.set_editor_property("mip_value_mode", unreal.TextureMipValueMode.TMVM_MIP_LEVEL)
-        MEL.connect_material_expressions(const(m, 6.0, -1200, 700 * k + 250), "", wide, "MipValue")
-        n = sample(m, unreal.load_asset(root + "N"), at, -1000, 700 * k + 400, normal=True)
-        t = "AB"[k]
-        pins.update({t: (fine, "RGB"), t + "W": (wide, "RGB"), t + "N": (n, "RGB")})
+        pins["AB"[k]] = (sample(m, picture, at, -1000, 700 * k), "RGB")
+        pins["AB"[k] + "N"] = (sample(m, normal, at, -1000, 700 * k + 400, normal=True), "RGB")
     look = """float2 p = LWCToFloat(P).xy;
-float la = dot(A, .333) / max(dot(AW, .333), .01), lb = dot(B, .333) / max(dot(BW, .333), .01);
-la = pow(la, 1.5); lb = pow(lb, 1.5);      // the scans are flat, crumbs need their shade
-float k = smoothstep(-.25, .25, .7 * sin(p.x * .061 + 1.3 * sin(p.y * .047)) * sin(p.y * .073 + 1.7 * sin(p.x * .039)) + (la - lb) * .6);
+float la = dot(A, .333) / .062, lb = dot(B, .333) / .062;
+float big = sin(p.x * .061 + 1.3 * sin(p.y * .047)) * sin(p.y * .073 + 1.7 * sin(p.x * .039));
+float k = smoothstep(-.18, .18, .7 * big + (la - lb) * .5);
 """
-    pins["P"] = wp
-    base = hlsl(m, look + """float3 c = lerp(la * lerp(float3(.094, .074, .051), A / max(dot(AW, .333), .01) * .078, .35), lb * lerp(float3(.116, .092, .064), B / max(dot(BW, .333), .01) * .094, .35), k);
-float moss = smoothstep(-.15, .65, sin(p.x * .034 + 2.1 * sin(p.y * .027)) * sin(p.y * .041 + 1.2) + (lerp(la, lb, k) - 1) * .5) * .8;
-return lerp(c, float3(.052, .066, .022) * lerp(la, lb, k), moss);""", pins, x=-500)
+    base = hlsl(m, look + """float3 c = lerp(A, B, k);
+float l = lerp(la, lb, k), dry = sin(p.x * .023 + 2.0) * sin(p.y * .031 + 1.1 * sin(p.x * .017));
+c *= lerp(float3(.80, .78, .77), float3(1.32, 1.30, 1.27), smoothstep(-.7, .8, dry + (l - 1) * .4));
+float moss = smoothstep(.10, .80, sin(p.x * .034 + 2.1 * sin(p.y * .027)) * sin(p.y * .041 + 1.2) + (l - 1) * .5) * .55;
+return lerp(c, float3(.056, .070, .022) * l, moss);""", pins, x=-500)
     out(m, base, unreal.MaterialProperty.MP_BASE_COLOR)
-    out(m, const(m, 0.94, -300, 300), unreal.MaterialProperty.MP_ROUGHNESS)
+    out(m, const(m, 0.95, -300, 300), unreal.MaterialProperty.MP_ROUGHNESS)
     out(m, const(m, 0.2, -300, 400), unreal.MaterialProperty.MP_SPECULAR)
-    out(m, hlsl(m, look + "float2 a = float2(.94 * AN.x - .34 * AN.y, .34 * AN.x + .94 * AN.y), b = float2(.42 * BN.x - .91 * BN.y, .91 * BN.x + .42 * BN.y); return normalize(G + float3(lerp(a, b, k) * 1.9, 0));",
+    out(m, hlsl(m, look + "float2 a = float2(.94 * AN.x - .34 * AN.y, .34 * AN.x + .94 * AN.y), b = float2(.42 * BN.x - .91 * BN.y, .91 * BN.x + .42 * BN.y); float2 n = lerp(a, b, k); return normalize(G * max(.35, sqrt(saturate(1 - dot(n, n)))) + float3(n * .9, 0));",
                 {**pins, "G": expr(m, unreal.MaterialExpressionVertexNormalWS, -900, 1700)}, x=-500, y=500), unreal.MaterialProperty.MP_NORMAL)
     out(m, hlsl(m, look + "return saturate((V - .5) * 3 + .5 + (lerp(la, lb, k) - 1) * .8);", {**pins, "V": (vc, "A")}, "FLOAT1", -500, 900), unreal.MaterialProperty.MP_OPACITY_MASK)
     # drawn a little nearer to the eye, so that the coarser ground of the island never comes through
@@ -3689,7 +3694,7 @@ def import_modelplane(mats):
         "M_MpCanopy": cessna_glass(f"{mats}/M_MpCanopy", 0.10, 0.35, 0.0), "M_MpDisc": cessna_prop_blur(f"{mats}/M_MpPropBlur", pic("T_Mp_PropBlur"), 1.5),
     }
     # the game loads these by name
-    for name, parent in (("MI_MpCard", modelplane_card(f"{mats}/M_MpCard", pic("T_Mp_Shadow", srgb=False))), ("MI_MpGround", modelplane_ground(f"{mats}/M_MpGround"))):
+    for name, parent in (("MI_MpCard", modelplane_card(f"{mats}/M_MpCard", pic("T_Mp_Shadow", srgb=False))), ("MI_MpGround", modelplane_ground(f"{mats}/M_MpGround", pic("T_Mp_Soil"), pic("T_Mp_Soil_N", normal=True)))):
         to = f"{dest}/{name}"
         mi = unreal.load_asset(to) if EAL.does_asset_exist(to) else AT.create_asset(name, dest, unreal.MaterialInstanceConstant, unreal.MaterialInstanceConstantFactoryNew())
         MEL.set_material_instance_parent(mi, parent)
@@ -3722,7 +3727,7 @@ def import_modelplane(mats):
                 mesh.set_material(i, by_slot[key])
             else:
                 log(f"modelplane: {name} has no material for slot {key}")
-        if mesh.get_num_triangles(0) > 300 and not any(q in name for q in ("Turf", "Clover", "Crumbs", "Bits")):      # single blades do not get simpler, only torn
+        if mesh.get_num_triangles(0) > 300 and not any(q in name for q in ("Turf", "Clover", "Crumbs", "Bits", "Grit")):      # single blades do not get simpler, only torn
             r = unreal.StaticMeshReductionOptions()
             r.auto_compute_lod_screen_size = False
             r.reduction_settings = [unreal.StaticMeshReductionSettings(p, s) for p, s in ((1.0, 1.0), (0.35, 0.22), (0.10, 0.06))]

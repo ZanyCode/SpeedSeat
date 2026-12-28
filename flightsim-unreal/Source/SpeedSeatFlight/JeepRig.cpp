@@ -29,12 +29,12 @@ namespace
 		return First[Part];
 	}
 	// positions from Tools/build_jeep.py (cm, UE axes)
-	const FVector SteeringAt(17.f, -32.f, 50.f), SpeedAt(34.3f, -40.f, 48.5f), RpmAt(34.3f, -24.f, 48.5f), SpareAt(-190.f, 0.f, 22.f);
+	const FVector SteeringAt(17.f, -32.f, 50.f), SpeedAt(33.4f, -40.f, 48.5f), RpmAt(33.4f, -24.f, 48.5f), SpareAt(-190.f, 0.f, 22.f);
 	constexpr float SteeringTilt = -24.f;
 	constexpr float SteeringTurn = 216.f;    // like the real wheel at full lock (40 % of the T150's travel)
 	constexpr float LeanAt = -25.f;          // cm; the body leans around this height
 	constexpr float SpringY = 50.f, SpringTop = 25.f;
-	constexpr float RimRadius = 18.5f, HoldDeg = 68.f, SlipDeg = 52.f;      // hands: angle from the top of the wheel, how far they go along with it
+	constexpr float RimRadius = 18.5f, HoldDeg = 56.f, SlipDeg = 52.f;      // hands: angle from the top of the wheel, how far they go along with it
 	const FVector Shoulder(-25.57f, -50.46f, 59.97f);                          // left
 	constexpr float UpperArmLength = 24.94f, ForearmLength = 27.22f;
 	constexpr float BehindFov = 100.f;       // the still pictures T_Jeep_RearIn and T_Jeep_RearOut were taken with it too
@@ -184,7 +184,7 @@ void UJeepRig::PoseArms(float TurnDeg)
 		const FVector Rim = FVector(0, 1, 0) * FMath::Cos(A) + High * FMath::Sin(A);       // towards the top
 		// axes of the mesh: X into the dash, Y along the rim, Z away from the hub; the mesh is a right hand
 		const FQuat Hand = FMatrix(Axis, Rim, Out, FVector::ZeroVector).ToQuat();
-		const FVector Grip = SteeringAt + Out * RimRadius, Wrist = Grip + Hand.RotateVector(FVector(-8.45f, -1.68f, 4.17f));
+		const FVector Grip = SteeringAt + Out * RimRadius, Wrist = Grip + Hand.RotateVector(FVector(-3.67f, -1.68f, -8.80f));
 		const FVector D = Wrist - Shoulder, Dir = D.GetSafeNormal();
 		const float L = FMath::Min(float(D.Size()), UpperArmLength + ForearmLength - 0.2f);
 		const float Cos = FMath::Clamp((FMath::Square(UpperArmLength) + L * L - FMath::Square(ForearmLength)) / (2.f * UpperArmLength * L), -1.f, 1.f);

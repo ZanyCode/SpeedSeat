@@ -28,7 +28,7 @@ S = .955                              # the jeep and the cabin are a little smal
 MIR = Matrix.Diagonal((1, -1, 1))
 WRAP = .006                           # metres of distance a radian of missing grip counts
 # jeep (build_jeep.py)
-SW, TILT, DY, RIM_R, RIM, HOLD = Vector((.17, .32, .50)), rad(24), .32, .185, .0158, rad(68)
+SW, TILT, DY, RIM_R, RIM, HOLD = Vector((.17, .32, .50)), rad(24), .32, .185, .0158, rad(56)
 
 
 def grasp(r, rim, oblique=(16, 24, 32), shift=(-.016, -.006, .004), depth=(.0125, .0165), ring=50.0, thumb=(85, .010)):
@@ -118,7 +118,7 @@ def _grasp(r, rim, oblique, shift, depth, step, ring, thumb):
                             an.append(math.atan2(-w.dot(side_), w.z + ring - math.sqrt(ring * ring - w.dot(u) ** 2)))      # the rim curves away
                         s_ = min(.9, max(-.9, ((p3 + p2) / 2 - Vector(O)).dot(u) / ring))
                         al = (p3 - p2).normalized().dot(u * math.sqrt(1 - s_ * s_) - Vector((0, 0, s_)))
-                        c = 2.2 * np.abs(g[3:]).mean() + 6 * np.clip(-g - .001, 0, 1).mean() + .012 * max(0, .80 - al) + thumb[1] * (max(0, rad(thumb[0] - 20) - an[0]) + abs(rad(thumb[0]) - an[1])) + 6e-5 * (abs(a) + abs(b_) + abs(t) * 1.5 + abs(q2 - 10) * .4 + abs(q3 - 10) * .4) / 3
+                        c = 2.2 * np.abs(g[3:]).mean() + 6 * np.clip(-g - .001, 0, 1).mean() + .012 * max(0, (thumb[2] if len(thumb) > 2 else .80) - al) + thumb[1] * (max(0, rad(thumb[0] - 20) - an[0]) + abs(rad(thumb[0]) - an[1])) + 6e-5 * (abs(a) + abs(b_) + abs(t) * 1.5 + abs(q2 - 10) * .4 + abs(q3 - 10) * .4) / 3
                         if c < best[0]:
                             best = (c, R1, q2, q3, a, b_, t, al, math.degrees(an[1]))
     total += 2 * best[0]
@@ -156,7 +156,7 @@ def driver(p):
     r = p.r
     k = 1 / S
     seated(p, Vector((-.235, DY, .150)) * k, -13, 12, {"L": Vector((.335, DY + .125, -.035)) * k, "R": Vector((.335, DY - .125, -.035)) * k})
-    flat = grasp(r, RIM * k, ring=RIM_R * k, thumb=(128, .012))
+    flat = grasp(r, (RIM + .0035) * k, ring=RIM_R * k, thumb=(165, .012, .30))
     ax, up = Vector((math.cos(TILT), 0, -math.sin(TILT))), Vector((math.sin(TILT), 0, math.cos(TILT)))
     out = Vector((0, 1, 0)) * math.sin(HOLD) + up * math.cos(HOLD)
     along = (up - out * up.dot(out)).normalized()
@@ -165,18 +165,16 @@ def driver(p):
     w0 = r.joint("wrist.R")
     sh = r.at("upperarm01.L")
     U, L_ = (r.joint("lowerarm01.L") - r.joint("upperarm01.L")).length, (r.joint("wrist.L") - r.joint("lowerarm01.L")).length
-    roll = 0.0
-    for _ in range(12):                                                                      # the hand turns around the rim until the forearm runs on straight
-        into = Matrix.Rotation(roll, 4, "Y") @ flat
-        wr = grip + hm @ (into @ w0)
-        d = wr - sh
-        n = min(d.length, U + L_ - .002)
-        c = (U * U + n * n - L_ * L_) / (2 * U * n)
-        pole = Vector((-.55, .75, -.80))
-        pole = (pole - d.normalized() * pole.dot(d.normalized())).normalized()
-        el = sh + d.normalized() * U * c + pole * U * math.sqrt(max(0, 1 - c * c))
-        fa = hm.transposed() @ (wr - el)
-        roll += .5 * (max(rad(-40), min(rad(55), -math.atan2(fa.z, fa.x) * .8)) - roll)
+    roll = rad(-88)                                                                          # the back of the hand looks at the driver: he sees his knuckles, the fingers go over the rim and close behind it
+    into = Matrix.Rotation(roll, 4, "Y") @ flat
+    wr = grip + hm @ (into @ w0)
+    d = wr - sh
+    n = min(d.length, U + L_ - .002)
+    c = (U * U + n * n - L_ * L_) / (2 * U * n)
+    pole = Vector((-.55, .75, -.80))
+    pole = (pole - d.normalized() * pole.dot(d.normalized())).normalized()
+    el = sh + d.normalized() * U * c + pole * U * math.sqrt(max(0, 1 - c * c))
+    fa = hm.transposed() @ (wr - el)
     mv = Matrix.Translation((0, 2 * DY * k, 0)) @ MIR.to_4x4()                               # the left half -> the right half of the man
     for s in "LR":
         t = wr if s == "L" else mv @ wr
@@ -457,7 +455,7 @@ def main():
         rim = PP.tube([SW + RIM_R * (Vector((0, 1, 0)) * math.sin(q) + Vector((math.sin(TILT), 0, math.cos(TILT))) * math.cos(q)) for q in np.linspace(0, 2 * math.pi, 49)], RIM, 14)
         if n != "pilot":
             H.mesh_object("rim", np.array([tuple(v) for v in rim[0]]), np.array([tuple(v) for v in rim[1]]), rim[2], H.material("rim", {"diffuse": os.path.join(H.TEX, "plain_d.png")}, preview=True), (.08, .08, .08))
-        cams = {"arms": [((-.28, DY, .86), (.17, DY + .16, .53), 60), ((-.16, DY, .80), (.17, DY + .14, .52), 50), ((-.05, DY + .30, .70), (.17, DY + .17, .55), 60), ((.55, DY + .35, .7), (.15, DY + .16, .52), 60)],
+        cams = {"arms": [((-.28, DY, .86), (.17, DY + .16, .53), 60), ((-.16, DY, .80), (.17, DY + .14, .52), 50), ((-.20, DY, .84), (.17, DY + .14, .54), 30), ((.55, DY + .35, .7), (.15, DY + .16, .52), 60)],
                 "driver": [((1.5, 1.3, .9), (-.05, DY, .35), 40), ((-.6, 1.9, .9), (0, DY, .35), 40), ((.55, .62, .98), (-.15, DY, .80), 50)],
                 "pilot": [((1.6, 1.5, .8), (.1, .28, .35), 40), ((.2, 2.0, .6), (.15, .28, .3), 40), ((.75, .65, .9), (-.1, .28, .72), 50)]}[n]
         H.look(P.obs, os.path.join(prev, "crew_" + n), cams)

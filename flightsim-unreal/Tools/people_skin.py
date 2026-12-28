@@ -89,10 +89,10 @@ def arms(H, P, pairs, px):
     # everywhere: furrows of the skin, larger folds, small lumps
     fine, wide, lump = grooves(p / .0016, 1, .20), grooves(p / .0052, 5, .11), noise(p / .009, 9)
     spots = .6 * noise(p / .021, 12) + .4 * noise(p / .006, 13)
-    h += -.000045 * fine - .000022 * wide + .00012 * lump
-    dirt += .09 * fine + .04 * wide
-    tone *= 1 + .07 * spots
-    gloss *= 1 + .16 * fine + .12 * spots
+    h += -.000085 * fine - .000050 * wide + .00018 * lump
+    dirt += .15 * fine + .08 * wide
+    tone *= 1 + .12 * spots
+    gloss *= 1 + .20 * fine + .16 * spots
 
     # ---- hand
     R = ~left
@@ -125,19 +125,21 @@ def arms(H, P, pairs, px):
             g = back * np.exp(-(s / (.0062 * big)) ** 2)
             w = np.sin(s / (.0025 * big) * 2 * np.pi + 1.3 * noise(p[near] / .006, 20 + k) + (l / .007) ** 2 * .9)
             line = np.clip(w, 0, 1) ** 3
-            h[near] -= .00026 * g * line * big
-            h[near] += .00035 * g * big
-            dirt[near] += g * (.30 * line + .12)
+            h[near] -= .00042 * g * line * big
+            h[near] += .00055 * g * big
+            dirt[near] += g * (.46 * line + .16)
             gloss[near] *= 1 + .15 * g
         if j == 1:                                             # knuckles
             g = back * np.exp(-((s / .011) ** 2 + (l / .009) ** 2))
-            h[near] += .0009 * g
-            dirt[near] += .16 * g
+            w = np.sin(s / .0034 * 2 * np.pi + 1.5 * noise(p[near] / .007, 40 + k) + (l / .009) ** 2 * .8)      # the skin over the knuckle lies in folds
+            line = np.clip(w, 0, 1) ** 3 * (i > 1)            # not at the root of the thumb, that lies in the flat of the hand
+            h[near] += .0017 * g - .00030 * g * line
+            dirt[near] += .20 * g + .30 * g * line
         if j == 0:                                             # tendons from the wrist to the knuckles
             s, l = (p[m] - a) @ d, (p[m] - a) @ y
             g = step(.1, .6, n[m] @ z) * step(.010, .035, s) * (1 - step(np.linalg.norm(e - a) - .012, np.linalg.norm(e - a), s))
-            h[m] += .0011 * g * np.exp(-(l / .0030) ** 2)
-            dirt[m] += .05 * g * np.exp(-((np.abs(l) - .0065) / .003) ** 2)
+            h[m] += .0011 * g * np.exp(-(l / .0040) ** 2)
+            dirt[m] += .06 * g * np.exp(-((np.abs(l) - .0065) / .003) ** 2)
         if j == 3:                                             # nail: smooth plate in a groove
             w = np.radians(-46 if i == 1 else 0)               # the nail of the thumb looks to the side
             z, y = z * np.cos(w) + y * np.sin(w), y * np.cos(w) - z * np.sin(w)
@@ -180,7 +182,7 @@ def arms(H, P, pairs, px):
     px["c"][ys, xs, :3] = np.clip(c * (np.maximum(tint * tone[:, None] * (1 - np.clip(dirt, 0, .6))[:, None], .05)) ** (1 / 2.2), 0, 1)
     px["n"][ys, xs, 2] *= 1 - .5 * np.clip(dirt, 0, .7)
     al = np.ones(H_.shape, np.float32)
-    al[ys, xs] = np.clip(gloss * .95, .4, 1)
+    al[ys, xs] = np.clip(gloss * .92, .4, 1)
     px["n"][..., 3] = al
 
     # ---- short hairs on the forearm, drawn from point to point of the texture along the arm

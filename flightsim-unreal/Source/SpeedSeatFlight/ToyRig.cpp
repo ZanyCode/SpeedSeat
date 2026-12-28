@@ -58,7 +58,7 @@ namespace
 	constexpr float CardStep = 30.f;                      // cm between the points of the card on the ground
 	constexpr int32 CardSide = 13;
 	constexpr float EarthRadius = 300.f, EarthUp = 0.35f; // cm; the wheels sink that deep into the loose earth
-	const TCHAR* const TurfNames[] = { TEXT("Turf"), TEXT("TurfB"), TEXT("TurfLow"), TEXT("Clover"), TEXT("Crumbs"), TEXT("Bits") };
+	const TCHAR* const TurfNames[] = { TEXT("Turf"), TEXT("TurfB"), TEXT("TurfLow"), TEXT("Clover"), TEXT("Crumbs"), TEXT("Bits"), TEXT("Grit"), TEXT("TurfTall") };
 }
 
 UToyRig::UToyRig()
@@ -366,7 +366,8 @@ void UToyRig::LayGround(const FVector& At, const TFunctionRef<FGroundSample(cons
 	constexpr int32 Kinds = UE_ARRAY_COUNT(TurfNames);
 	TArray<FTransform> Put[Kinds];
 	FRandomStream Dice(41);
-	const float Reach = bEarthLow ? 150.f : 280.f;
+	const float Reach = bEarthLow ? 150.f : 330.f;
+	const FVector Tail = At - GetOwner()->GetActorForwardVector().GetSafeNormal2D() * 12.5f;      // lies on the grass and presses it down
 	const int32 Cells2 = FMath::CeilToInt32(Reach / CellSize);
 	for (int32 Y = -Cells2; Y <= Cells2; ++Y)
 	{
@@ -389,13 +390,20 @@ void UToyRig::LayGround(const FVector& At, const TFunctionRef<FGroundSample(cons
 				Put[Kind].Add(FTransform(Q, FVector(P.X, P.Y, -G.GroundDown * 100.f + EarthUp) + Side, FVector(Wide, Wide, High)));
 			};
 			const float Rim = 1.f - FMath::SmoothStep(0.62f, 1.f, Far / Reach);
-			const float Trodden = FMath::Lerp(0.55f, 1.f, FMath::SmoothStep(12.f, 38.f, Far));
-			if (Bald > -0.34f && Chance < 0.25f + 0.75f * Rim) Lay(Far > (bEarthLow ? 48.f : 130.f) ? 2 : bSecond ? 1 : 0, FVector2D::ZeroVector, Size, Size * Trodden * FMath::GetMappedRangeValueClamped(FVector2f(-0.22f, 0.25f), FVector2f(0.55f, 1.f), Bald));
+			const float Trodden = FMath::Lerp(0.55f, 1.f, FMath::SmoothStep(12.f, 38.f, Far)) * FMath::Lerp(0.20f, 1.f, FMath::SmoothStep(13.f, 27.f, float(FVector::Dist2D(P, Tail))));
+			// up to the tall grass of the meadow, which was cut short here and grows up between 1.1 and 2.5 m (ACessnaPawn::UpdateGrass)
+			if (Far > 62.f && (!bEarthLow || bSecond) && Bald > -0.45f)
+			{
+				const float Up1 = FMath::SmoothStep(60.f, bEarthLow ? 170.f : 250.f, Far + 34.f * Bald);
+				Lay(7, Aside, Size * FMath::Lerp(0.8f, 1.15f, Up1), Size * FMath::Lerp(0.30f, 1.5f, Up1));
+			}
+			if (Bald > -0.34f && Chance < 0.25f + 0.75f * Rim) Lay(Far > (bEarthLow ? 40.f : 115.f) ? 2 : bSecond ? 1 : 0, FVector2D::ZeroVector, Size, Size * Trodden * FMath::GetMappedRangeValueClamped(FVector2f(-0.22f, 0.25f), FVector2f(0.55f, 1.f), Bald));
 			if (!bEarthLow && Far > 14.f && Far < 100.f && Bald > -0.12f) Lay(bSecond ? 0 : 1, Aside, Size, Size * Trodden * 0.85f);      // dense where the plane is seen from close by
-			if (bClover && Far > 16.f && (!bEarthLow || Far < 90.f)) Lay(3, Aside, Size, Size * Trodden);
+			if (bClover && Far > 30.f && (!bEarthLow || Far < 90.f)) Lay(3, Aside, Size, Size * Trodden);
 			if (!bEarthLow && Far < 190.f)
 			{
 				if (bCrumbs) Lay(4, FVector2D::ZeroVector, Size, Size);
+				if (Far < 95.f) Lay(6, FVector2D::ZeroVector, Size, 1.f);
 				if (bBits && Far > 20.f) Lay(5, Aside, Size, Size);
 			}
 		}
