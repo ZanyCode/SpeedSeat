@@ -428,8 +428,9 @@ def dressing(c, boxes):
             t = g.uniform(0.6, 1.4)
             while t < L - 0.5:                                      # sand and earth washed against the wall
                 u, v = ax + (bx - ax) * t / L - nx * 0.02, ay + (by - ay) * t / L - ny * 0.02
-                if not front and g.random() < 0.62:                  # the steps in front stand out from the wall
-                    heap(h["x"] + u * co - v * si, h["y"] + u * si + v * co, h["yaw"] + math.degrees(math.atan2(ny, nx)), g.uniform(0.9, 1.7))
+                room = min(t, L - t) / 1.3                              # never round the corner
+                if not front and room > 0.45 and g.random() < 0.62:                  # the steps in front stand out from the wall
+                    heap(h["x"] + u * co - v * si, h["y"] + u * si + v * co, h["yaw"] + math.degrees(math.atan2(ny, nx)), min(room, g.uniform(0.9, 1.7)))
                 t += g.uniform(0.9, 1.7)
         for _ in range(3):                                          # and scattered over the yard
             u, v = g.uniform(b[0] - 6, b[3] + 3), g.uniform(-b[4] - 4, -b[1] + 4)

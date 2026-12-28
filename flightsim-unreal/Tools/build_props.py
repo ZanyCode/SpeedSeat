@@ -117,7 +117,7 @@ def trestles(k):
 def drift(k):
     """sand and earth washed against a wall: 2 m along y, wall at x = 0. The decal of the ground colours it"""
     n = 9 if k.lod == 0 else 5
-    st = St("plaster", (0.300, 0.225, 0.145), dirt=False)
+    st = St("plaster", (0.185, 0.132, 0.082), dirt=False)
     rows = []
     for i in range(n):
         t = i / (n - 1)
