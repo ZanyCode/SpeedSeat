@@ -82,7 +82,7 @@ FString AJeepCourse::KitPath(const TCHAR* Name) const { return FString::Printf(T
 TArray<FString> AJeepCourse::KitPaths() const
 {
 	TArray<FString> P = { BoulderMesh, Boulder2Mesh, TuftMesh, TallMesh };
-	for (const TCHAR* N : { TEXT("M_JeepCourse"), TEXT("M_JeepStone"), TEXT("M_JeepStone_B"), TEXT("SM_Course_GateTop"), TEXT("SM_Course_Gravel_A"), TEXT("SM_Course_Gravel_B"), TEXT("SM_Course_Stones"), TEXT("SM_Course_Clods"),
+	for (const TCHAR* N : { TEXT("M_JeepCourse"), TEXT("M_JeepStone"), TEXT("M_JeepStone_B"), TEXT("SM_Course_GateTop"), TEXT("SM_Course_Gravel_A"), TEXT("SM_Course_Gravel_B"), TEXT("SM_Course_Stones"), TEXT("SM_Course_Clods"), TEXT("SM_Course_Ridge_A"), TEXT("SM_Course_Ridge_B"), TEXT("SM_Course_Spoil"),
 		TEXT("SM_Course_Gate"), TEXT("SM_Course_Arrow"), TEXT("SM_Course_Tyres_A"), TEXT("SM_Course_Tyres_B"), TEXT("SM_Course_Tyres_C"), TEXT("SM_Course_TyreWall"), TEXT("SM_Course_Fence"),
 		TEXT("SM_Course_Banner_1"), TEXT("SM_Course_Banner_2"), TEXT("SM_Course_Banner_3"), TEXT("SM_Course_Banner_4"), TEXT("SM_Course_Post"), TEXT("SM_Course_Flag_1"), TEXT("SM_Course_Flag_2") }) P.Add(KitPath(N));
 	return P;
@@ -118,7 +118,8 @@ bool AJeepCourse::KeepsClear(const FVector& Ue, bool bTree)
 	FShape::Along(U, V, S, D);
 	const bool bStraight = FMath::Abs(U) < FShape::Straight;
 	if (bStraight && ((D > 11.0f && D < 14.2f) || (V < 0.f && D < -11.8f && D > -14.4f))) return true;
-	return bTree ? FShape::Inside(U, V) > 0.f : FShape::At(U, V).Cover > 0.45f;     // the grass grows into the ragged edge
+	if (!bTree && FMath::Abs(FMath::Abs(FJeepCourseLook::Trail(U, V)) - 0.78f) < 0.45f) return true;
+	return bTree ? FShape::Inside(U, V) > 0.f : FShape::At(U, V).Cover > 0.25f;     // the grass grows into the ragged edge
 }
 
 float AJeepCourse::SeenAbove(const FVector& Ue)
@@ -456,7 +457,11 @@ void AJeepCourse::BuildStrip(UMaterialInterface* Mat)
 			const int32 K = I * StripCols + C;
 			Place[K] = FVector2f(U, V);
 			At[K] = FVector3f(ToUe(U, V, FJeepCourseLook::Surface(U, V, GroundAt(U, V), LandAt(U, V))) - Base);
-			Rut[K] = 100.f * (FJeepCourseLook::Ruts().At(S, D, Packed) - 0.15f * FMath::SmoothStep(StripHalf - 0.5f, StripHalf, FMath::Abs(D)));
+			// the mean over the cell: torn edges are finer than the mesh, single samples of them would be teeth
+			float Mean = 0.f;
+			const float Wd = FMath::Abs(D) < StripFine ? 0.042f : 0.083f, Ws = FShape::Length / StripRows / 3.f;
+			for (int32 X = -1; X <= 1; ++X) for (int32 Y = -1; Y <= 1; ++Y) Mean += FJeepCourseLook::Ruts().At(S + X * Ws, D + Y * Wd, Packed) / 9.f;
+			Rut[K] = 100.f * (Mean - 0.15f * FMath::SmoothStep(StripHalf - 0.5f, StripHalf, FMath::Abs(D)));
 		}
 	});
 	ParallelFor(StripRows, [&](int32 I)
@@ -474,7 +479,7 @@ void AJeepCourse::BuildStrip(UMaterialInterface* Mat)
 	// Niedrig does without the finest level: 5 400 triangles for each 26 m instead of 21 800
 	const int32 First = bLow && !bToFiles ? 1 : 0;
 	constexpr int32 Steps[] = { 1, 2, 4, 8 };
-	constexpr float Sizes[] = { 2.f, 1.2f, 0.45f, 0.19f };      // up to 34, 90 and 215 m
+	constexpr float Sizes[] = { 2.f, 1.2f, 0.33f, 0.15f };      // up to 34, 125 and 275 m
 	for (int32 T = 0; T < StripTiles; ++T)
 	{
 		const FVector3f Mid = At[(T * StripTile + StripTile / 2) * StripCols + StripCols / 2];
@@ -702,8 +707,26 @@ void AJeepCourse::PlaceProps()
 void AJeepCourse::Dress(int32 For)
 {
 	FRandomStream R(41);
-	TArray<FTransform> At[8];
+	TArray<FTransform> At[12];
 	TArray<FShape::FBoulder> Big;
+	// the surface as it is drawn: the strip along the track is finer than the samples of the tiles
+	auto Skin = [this](float U, float V)
+	{
+		return FMath::Max(Beside(U, V) < StripHalf - 1.2f ? FJeepCourseLook::Surface(U, V, GroundAt(U, V), LandAt(U, V)) : LookAt(U, V), LandAt(U, V));
+	};
+	// how far the ground falls away below something flat of radius R (m) that lies there: by that much it has to sink in
+	auto Hollow = [&](float U, float V, float R)
+	{
+		const FVector N = LookNormal(U, V);
+		const float H = Skin(U, V), Du = -float(N.Y / N.Z), Dv = float(N.X / N.Z);
+		float Least = 0.f;
+		for (int32 I = 0; I < 6; ++I)
+		{
+			const float X = R * FMath::Cos(I * PI / 3.f), Y = R * FMath::Sin(I * PI / 3.f);
+			Least = FMath::Min(Least, Skin(U + X, V + Y) - H - Du * X - Dv * Y);
+		}
+		return FMath::Min(-Least, 0.12f);
+	};
 	// lies on the ground and leans with it; Sink in m
 	auto Lay = [&](int32 K, float U, float V, float Scale, float Sink, float Tilt)
 	{
@@ -713,9 +736,80 @@ void AJeepCourse::Dress(int32 For)
 		float Rut = FJeepCourseLook::Ruts().At(S, D, Packed);
 		for (int32 I = -4; I <= 4; ++I) Rut = FMath::Min(Rut, FJeepCourseLook::Ruts().At(S, D + 0.125f * I * Scale, Packed) + 0.004f * FMath::Abs(I));
 		const FQuat Q = FQuat::FindBetweenNormals(FVector::UpVector, LookNormal(U, V)) * FRotator(R.FRandRange(-Tilt, Tilt), R.FRandRange(0.f, 360.f), R.FRandRange(-Tilt, Tilt)).Quaternion();
-		At[K].Add(FTransform(Q, ToUe(U, V, FMath::Max(LookAt(U, V), LandAt(U, V)) + Rut - Sink), FVector(Scale)));
+		At[K].Add(FTransform(Q, ToUe(U, V, Skin(U, V) + Rut - Sink - (K == 2 || K == 3 ? Hollow(U, V, 0.32f * Scale) : K == 4 ? 0.28f * Scale : 0.f)), FVector(Scale)));
 	};
-	enum { GravelA, GravelB, Stones, Clods, Boulder, Tuft, Tall, Kinds };
+	enum { GravelA, GravelB, Stones, Clods, Boulder, Tuft, Tall, RidgeA, RidgeB, Spoil, Kinds };
+	// a ridge of loose earth along a direction; its skirt reaches 10 cm below the ground
+	auto Ridge = [&](float U, float V, float Du, float Dv, float Scale, float Tall_)
+	{
+		const float Yaw = FMath::RadiansToDegrees(FMath::Atan2(Du, -Dv)) + (R.FRand() < 0.5f ? 180.f : 0.f) + R.FRandRange(-12.f, 12.f);
+		float S, D, Packed;
+		FShape::Along(U, V, S, D);
+		const FQuat Q = FQuat::FindBetweenNormals(FVector::UpVector, LookNormal(U, V)) * FRotator(0.f, Yaw, 0.f).Quaternion();
+		At[R.FRand() < 0.5f ? RidgeA : RidgeB].Add(FTransform(Q, ToUe(U, V, Skin(U, V) + FMath::Min(FJeepCourseLook::Ruts().At(S, D, Packed), 0.02f) - 0.01f), FVector(Scale * R.FRandRange(0.9f, 1.25f), Scale, Scale * Tall_)));
+	};
+	// thrown out of the banked curves, torn into pieces, a second row slipping down from the crest
+	for (float S = 0.f; S < FShape::Length; S += 1.25f)
+	{
+		float U, V, Du, Dv;
+		const float On = FJeepCourseLook::Curve(S, 20.f), Heaps = 0.5f + 0.5f * FJeepCourseLook::Noise(S / 2.3f, 2.f, 67);
+		FShape::Centre(S, U, V, Du, Dv);
+		auto Out = [&](float D, float Scale, float High) { Ridge(U + Dv * D, V - Du * D, Du, Dv, Scale, High); };
+		if (On > 0.3f)
+		{
+			if (R.FRand() < 0.35f + 0.6f * Heaps) Out(6.55f + 0.5f * FJeepCourseLook::Noise(S / 6.3f, 1.f, 66) + R.FRandRange(-0.15f, 0.15f), 0.65f + 0.65f * Heaps * R.FRand(), 1.f);
+			if (R.FRand() < 0.22f) Out(R.FRandRange(5.2f, 5.9f), R.FRandRange(0.35f, 0.6f), 0.8f);
+			if (R.FRand() < 0.20f) Out(-R.FRandRange(6.6f, 7.6f), R.FRandRange(0.45f, 0.8f), 0.7f);
+			continue;
+		}
+		// along the straights the earth lies in low rows at the edge of the grass
+		for (const float Side : { -1.f, 1.f })
+		{
+			if (FJeepCourseLook::Noise(S / 7.f, Side * 4.f, 121) + 0.35f < 0.9f * R.FRand()) continue;
+			Out(Side * R.FRandRange(6.5f, 8.1f), R.FRandRange(0.45f, 0.95f), R.FRandRange(0.8f, 1.3f));
+		}
+	}
+	// broken shoulders beside the deepest ruts
+	const FJeepCourseLook::FRuts& Rut = FJeepCourseLook::Ruts();
+	for (float S = 0.f; S < FShape::Length; S += For == 1 ? 2.2f : 1.1f)
+	{
+		const int32 I = int32(S / FShape::Length * FJeepCourseLook::FRuts::Stations), K = FJeepCourseLook::FRuts::Passes - 1 - R.RandHelper(5);
+		if (Rut.Deep[K][I] < 0.45f || FJeepCourseLook::Lip(S, 0.f) > 0.1f || R.FRand() < 0.45f) continue;
+		const float D = Rut.Middle[K][I] + (R.FRand() < 0.5f ? -1.f : 1.f) * (0.78f + (R.FRand() < 0.5f ? -0.27f : 0.27f));
+		float U, V, Du, Dv, Packed;
+		if (Rut.At(S, D, Packed) < 0.004f || Packed > 0.3f) continue;
+		FShape::Centre(S, U, V, Du, Dv);
+		Ridge(U + Dv * D, V - Du * D, Du, Dv, R.FRandRange(0.20f, 0.36f), R.FRandRange(0.7f, 1.1f));
+	}
+	// spoil round the foot of the hill and of the crater: where the heap begins, seen from outside
+	for (int32 H = 0; H < 2; ++H)
+	{
+		const float Mu = H ? 14.f : -38.f;
+		for (float A = 0.f; A < 2.f * PI; A += H ? 0.075f : 0.042f)
+		{
+			const float Cu = FMath::Cos(A), Cv = FMath::Sin(A);
+			float Q = H ? 24.f : 40.f;
+			while (Q > 8.f && FShape::At(Mu + Cu * Q, Cv * Q).Heap < 0.22f) Q -= 0.25f;
+			const float U = Mu + Cu * Q, V = Cv * Q;
+			if (Q <= 8.f || Beside(U, V) < FShape::HalfWidth + 3.f || FMath::Abs(FJeepCourseLook::Trail(U, V)) < 1.9f) continue;
+			const float P = R.FRand(), Wash = FJeepCourseLook::Washed(Mu + Cu * (Q - 3.f), Cv * (Q - 3.f), FShape::At(Mu + Cu * (Q - 3.f), Cv * (Q - 3.f)));
+			if (P < 0.42f) Ridge(U, V, -Cv, Cu, R.FRandRange(0.7f, 1.35f), R.FRandRange(0.7f, 1.2f));
+			// every channel has washed out a fan
+			if (P > 0.72f || Wash > 0.09f) Lay(Spoil, U + Cu * R.FRandRange(-0.6f, 1.2f), V + Cv * R.FRandRange(-0.6f, 1.2f), R.FRandRange(0.7f, 1.7f), 0.01f, 2.f);
+			for (int32 I = 0; I < (For == 1 ? 2 : 4); ++I)
+			{
+				const float W = Q + 1.6f * (R.FRand() + R.FRand() - 1.f), T = A + R.FRandRange(-0.04f, 0.04f);
+				Lay(R.FRand() < 0.6f ? Clods : Stones, Mu + W * FMath::Cos(T), W * FMath::Sin(T), 0.6f + 1.0f * FMath::Square(R.FRand()), 0.015f, 6.f);
+			}
+		}
+	}
+	// what has fallen beside the trail
+	for (int32 I = 0; I < (For == 1 ? 1500 : 4000); ++I)
+	{
+		const float U = R.FRandRange(-90.f, 106.f), V = R.FRandRange(-44.f, 44.f), D = FMath::Abs(FJeepCourseLook::Trail(U, V));
+		if (D < 1.05f || D > 1.7f || Beside(U, V) < FShape::HalfWidth || FShape::At(U, V).Rock > 0.f) continue;
+		Lay(R.FRand() < 0.5f ? Clods : R.FRand() < 0.5f ? GravelA : GravelB, U, V, R.FRandRange(0.4f, 0.9f), 0.01f, 5.f);
+	}
 	for (float S = 0.f; S < FShape::Length; S += For == 1 ? 0.17f : 0.11f)
 	{
 		float U, V, Du, Dv;
@@ -732,9 +826,11 @@ void AJeepCourse::Dress(int32 For)
 		if (R.FRand() < 0.50f)
 		{
 			// the savanna's grass comes in from outside
-			const float G = Side * (FShape::HalfWidth + 1.6f + 4.2f * R.FRand());
+			const float G = Side * (FShape::HalfWidth + 1.2f + 4.6f * R.FRand());
 			const float Gu = U + Dv * G, Gv = V - Du * G;
-			if (FJeepCourseLook::Noise(Gu / 4.f, Gv / 4.f, 52) > 0.1f - 0.12f * (FMath::Abs(G) - FShape::HalfWidth)) Lay(R.FRand() < 0.7f ? Tuft : Tall, Gu, Gv, 0.45f + 0.65f * R.FRand(), 0.01f, 5.f);
+			// thins out in clumps: a few plants stand close together, then there is bare earth again
+			if (FJeepCourseLook::Noise(Gu / 1.9f, Gv / 1.9f, 52) > 0.75f - 0.24f * (FMath::Abs(G) - FShape::HalfWidth) && FMath::Abs(FJeepCourseLook::Trail(Gu, Gv)) > 1.4f)
+				for (int32 I = 0; I < 3; ++I) Lay(R.FRand() < 0.35f ? Tuft : Tall, Gu + R.FRandRange(-0.45f, 0.45f), Gv + R.FRandRange(-0.45f, 0.45f), 0.40f + 0.60f * R.FRand(), 0.01f, 5.f);
 		}
 	}
 	// what the wheels have thrown up lies on the ridges between the ruts, not in them
@@ -755,7 +851,7 @@ void AJeepCourse::Dress(int32 For)
 	for (int32 I = 0; I < (For == 1 ? 1500 : 4200); ++I)
 	{
 		const float Curve = PI * FShape::Radius, S = (I % 2 ? 2.f : 4.f) * FShape::Straight + (I % 2 ? 0.f : Curve) + R.FRandRange(16.f, Curve - 16.f);
-		const float P = R.FRand(), D = P < 0.72f ? 6.8f + 1.5f * (R.FRand() + R.FRand() - 1.f) : P < 0.88f ? R.FRandRange(7.8f, 10.5f) : R.FRandRange(4.2f, 6.f);
+		const float P = R.FRand(), D = P < 0.60f ? 6.8f + 1.5f * (R.FRand() + R.FRand() - 1.f) : P < 0.88f ? R.FRandRange(7.8f, 10.5f) : R.FRandRange(4.2f, 6.f);
 		if (FJeepCourseLook::Noise(S / 2.3f, 2.f, 67) + 0.75f < 1.5f * R.FRand()) continue;
 		float U, V, Du, Dv;
 		FShape::Centre(S, U, V, Du, Dv);
@@ -771,10 +867,11 @@ void AJeepCourse::Dress(int32 For)
 			if (!FShape::Boulder(A, B, O)) continue;
 			Big.Add(O);
 			// what has broken off lies round it
-			for (int32 I = 0; I < 9; ++I)
+			for (int32 I = 0; I < (For == 1 ? 7 : 12); ++I)
 			{
 				const float W = R.FRandRange(0.f, 6.283f), Q = R.FRandRange(0.72f, 1.5f), U = O.U + O.Long * Q * FMath::Cos(W), V = O.V + O.Long * Q * FMath::Sin(W), P = R.FRand();
-				if (P < 0.42f) Lay(Boulder, U, V, 0.20f + 0.55f * FMath::Square(R.FRand()), 0.04f, 25.f);
+				if (P < 0.42f) Lay(Boulder, U, V, 0.18f + 0.75f * FMath::Square(R.FRand()), 0.05f, 25.f);
+				else if (P < 0.50f) Lay(Spoil, U, V, R.FRandRange(0.5f, 1.1f), 0.02f, 3.f);
 				else Lay(P < 0.55f ? Stones : P < 0.8f ? Clods : GravelA, U, V, 0.7f + 0.8f * R.FRand(), 0.015f, 8.f);
 			}
 		}
@@ -786,6 +883,14 @@ void AJeepCourse::Dress(int32 For)
 		if (S.Heap > 0.12f || S.Track > 0.f || S.Rock > 0.05f || FMath::Abs(Beside(U, V)) < FShape::HalfWidth + 6.f) continue;
 		if (FJeepCourseLook::Noise(U / 6.f, V / 6.f, 53) + 0.6f < 1.3f * R.FRand()) continue;
 		Lay(R.FRand() < 0.6f ? Tall : Tuft, U, V, 0.7f + 0.7f * R.FRand(), 0.01f, 4.f);
+	}
+	// the meadow climbs the foot of hill and crater in tongues
+	for (int32 I = 0; I < (For == 1 ? 5000 : 15000); ++I)
+	{
+		const float U = R.FRandRange(-74.f, 38.f), V = R.FRandRange(-36.f, 36.f);
+		const FShape::FSample S = FShape::At(U, V);
+		if (S.Heap < 0.02f || S.Track > 0.f || R.FRand() > FJeepCourseLook::Grass(U, V, S) || FMath::Abs(FJeepCourseLook::Trail(U, V)) < 1.4f) continue;
+		Lay(R.FRand() < 0.15f ? Tuft : Tall, U, V, 0.5f + 0.7f * R.FRand(), 0.01f, 5.f);
 	}
 	for (int32 I = 0; I < 16000; ++I)
 	{
@@ -803,8 +908,8 @@ void AJeepCourse::Dress(int32 For)
 	const FString Path[Kinds] = {
 		KitPath(TEXT("SM_Course_Gravel_A")), KitPath(TEXT("SM_Course_Gravel_B")),
 		KitPath(TEXT("SM_Course_Stones")), KitPath(TEXT("SM_Course_Clods")),
-		BoulderMesh, TuftMesh, TallMesh };
-	const float Reach[Kinds] = { 45.f, 45.f, 70.f, 90.f, 160.f, 80.f, 160.f };
+		BoulderMesh, TuftMesh, TallMesh, KitPath(TEXT("SM_Course_Ridge_A")), KitPath(TEXT("SM_Course_Ridge_B")), KitPath(TEXT("SM_Course_Spoil")) };
+	const float Reach[Kinds] = { 45.f, 45.f, 70.f, 90.f, 160.f, 80.f, 160.f, 200.f, 200.f, 200.f };
 	int32 Total = 0;
 	for (int32 K = 0; K < Kinds; ++K)
 	{
@@ -815,8 +920,8 @@ void AJeepCourse::Dress(int32 For)
 		S.For = For;
 		if (K == Tuft || K == Tall)
 		{
-			// the dark foot of the plant belongs under the ground
-			const double Foot = S.Mesh->GetBoundingBox().Max.Z * 0.24;
+			// rooted, with the dark foot still in sight
+			const double Foot = S.Mesh->GetBoundingBox().Max.Z * 0.10;
 			for (FTransform& T : At[K]) T.AddToTranslation(FVector(0, 0, -Foot * T.GetScale3D().Z));
 		}
 		if (K == Boulder)
@@ -831,18 +936,36 @@ void AJeepCourse::Dress(int32 For)
 			}
 			FJeepCourseSwarm Large, Other;
 			Other.Mesh = Part<UStaticMesh>(Boulder2Mesh);
-			// two to each, back to back: the scan is thick at one end and thin at the other
-			for (int32 I = 0; I < 2 * Big.Num(); ++I)
+			// each of the humps one climbs over is a group: one or two big stones and smaller ones leaning on them, half buried, with earth between
+			TArray<FShape::FBoulder> Group;
+			for (const FShape::FBoulder& O : Big)
 			{
-				const FShape::FBoulder& O = Big[I / 2];
-				const float Less = I % 2 ? R.FRandRange(0.72f, 0.9f) : 1.f;
+				const int32 N = 2 + int32(O.Long * (For == 1 ? 0.7f : 1.2f));
+				const float Cs = FMath::Cos(O.Turn), Sn = FMath::Sin(O.Turn);
+				for (int32 I = 0; I < N; ++I)
+				{
+					const float W = R.FRandRange(0.f, 6.283f), Q = I == 0 ? R.FRandRange(0.f, 0.22f) : R.FRandRange(0.45f, 0.85f), X = O.Long * Q * FMath::Cos(W), Y = O.Wide * Q * FMath::Sin(W);
+					FShape::FBoulder& G = Group.AddDefaulted_GetRef();
+					G.U = O.U + X * Cs - Y * Sn;
+					G.V = O.V + X * Sn + Y * Cs;
+					G.Long = O.Long * (I == 0 ? R.FRandRange(0.62f, 0.85f) : R.FRandRange(0.20f, 0.48f));
+					G.Wide = G.Long * R.FRandRange(0.6f, 0.95f);
+					// never below what the wheels feel in its middle, the small ones a good deal above it
+					G.Tall = O.Tall * FMath::Pow(1.f - Q * Q, 1.5f) + (I == 0 ? 0.03f : 0.05f + 0.10f * R.FRand());
+					G.Turn = R.FRandRange(0.f, 3.1416f);
+				}
+			}
+			for (int32 I = 0; I < Group.Num(); ++I)
+			{
+				const FShape::FBoulder& O = Group[I];
+				constexpr float Less = 1.f;
 				// 0.55 of its height is above the ground; a hand higher than what the wheels feel, never lower
 				// two different stones in turn, leaning, none as round as the ground below it
-				const bool bOther = Other.Mesh && (I / 2 + I) % 2 == 1;
+				const bool bOther = Other.Mesh && I % 2 == 1;
 				const FBox Box = (bOther ? Other.Mesh : S.Mesh)->GetBoundingBox();
 				const float Fit = R.FRandRange(0.80f, 0.98f), Slim = R.FRandRange(0.72f, 0.98f);
 				const FVector Now(200.f * O.Long * Fit / Box.GetSize().X, 200.f * O.Wide * Slim / Box.GetSize().Y, (O.Tall * Less + 0.05f) * 100.f / 0.55f / Box.GetSize().Z);
-				const FQuat Q = FRotator(R.FRandRange(-5.f, 5.f), 0.f, R.FRandRange(-5.f, 5.f)).Quaternion() * FQuat(FVector::UpVector, HALF_PI + O.Turn + (I % 2 ? PI : 0.f) + R.FRandRange(-0.35f, 0.35f));
+				const FQuat Q = FRotator(R.FRandRange(-9.f, 9.f), 0.f, R.FRandRange(-9.f, 9.f)).Quaternion() * FQuat(FVector::UpVector, HALF_PI + O.Turn + R.FRandRange(0.f, 2.f * PI));
 				const FVector Foot = ToUe(O.U, O.V, GroundAt(O.U, O.V) + 0.03f) - Q.RotateVector(FVector(Box.GetCenter().X * Now.X, Box.GetCenter().Y * Now.Y, 0.f));
 				(bOther ? Other : Large).At.Add(FTransform(Q, Foot - FVector(0, 0, (Box.Min.Z + 0.45f * Box.GetSize().Z) * Now.Z), Now));
 			}
@@ -861,8 +984,8 @@ void AJeepCourse::Dress(int32 For)
 		S.At = At[K];
 		RawSwarms.Add(MoveTemp(S));
 	}
-	UE_LOG(LogTemp, Display, TEXT("JeepCourse: %d stones, clods and tufts (gravel %d + %d, stones %d, clods %d, boulders %d, grass %d + %d)"), Total,
-		At[0].Num(), At[1].Num(), At[2].Num(), At[3].Num(), At[4].Num(), At[5].Num(), At[6].Num());
+	UE_LOG(LogTemp, Display, TEXT("JeepCourse: %d stones, clods and tufts (gravel %d + %d, stones %d, clods %d, boulders %d, grass %d + %d, ridges %d + %d, spoil %d)"), Total,
+		At[0].Num(), At[1].Num(), At[2].Num(), At[3].Num(), At[4].Num(), At[5].Num(), At[6].Num(), At[7].Num(), At[8].Num(), At[9].Num());
 }
 
 bool AJeepCourse::BuildNextTile()

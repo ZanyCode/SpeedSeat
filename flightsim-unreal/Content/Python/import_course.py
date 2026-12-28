@@ -32,6 +32,7 @@ LODS = {   # share of the triangles and screen size of LOD 0, 1, 2, ...
     "Course_Tyres_A": ((1.0, 1.0), (0.30, 0.16), (0.08, 0.05)), "Course_Tyres_B": ((1.0, 1.0), (0.30, 0.16), (0.08, 0.05)), "Course_Tyres_C": ((1.0, 1.0), (0.30, 0.16), (0.08, 0.05)),
     "Course_Gravel_A": ((1.0, 1.0), (0.45, 0.12), (0.20, 0.06)), "Course_Gravel_B": ((1.0, 1.0), (0.45, 0.12), (0.20, 0.06)),
     "Course_Stones": ((1.0, 1.0), (0.30, 0.07), (0.10, 0.025)), "Course_Clods": ((0.8, 1.0), (0.25, 0.09), (0.08, 0.035)),
+    "Course_Ridge_A": ((1.0, 1.0), (0.35, 0.16), (0.10, 0.055)), "Course_Ridge_B": ((1.0, 1.0), (0.35, 0.16), (0.10, 0.055)), "Course_Spoil": ((1.0, 1.0), (0.35, 0.16), (0.10, 0.055)),
 }
 
 
@@ -121,9 +122,12 @@ def timber(name, T):
     w = B.sample(m, T["T_Course_Wood"], None, -1200, 300)
     n = B.sample(m, T["T_Course_Wood_N"], None, -1200, 600, normal=True)
     r = B.expr(m, unreal.MaterialExpressionPerInstanceRandom, -1200, 900)
+    # close up the same wood again, much smaller and turned end for end: fibres and cracks between the broad grain
+    fuv = code(m, C2, "return float2(U.x * 5.3 + U.y * .31, U.y * -3.1);", -1500, 1100, U=coords(m, 0, -1700, 1100))
+    f, fn = B.wsample(m, T["T_Course_Wood"], fuv, -1200, 1100), B.wsample(m, T["T_Course_Wood_N"], fuv, -1200, 1300, normal=True)
     d = code(m, C1, "float l = dot(W, float3(.3, .59, .11)); return saturate((A * 1.35 + (.22 - l) * 1.3 - .25) * 1.6) * .85;", -900, 300, A=(vc, "A"), W=(w, "RGB"))
-    B.out(m, code(m, C3, "return lerp(C * W * lerp(.88, 1.12, R), float3(.235, .148, .097) * (.7 + 1.2 * dot(W, float3(.3, .59, .11))), D);", -600, 0, C=vc, W=(w, "RGB"), D=d, R=r), P.MP_BASE_COLOR)
-    B.out(m, code(m, C3, "return normalize(float3(N.xy * lerp(1.1, .5, D), N.z));", -600, 600, N=(n, "RGB"), D=d), P.MP_NORMAL)
+    B.out(m, code(m, C3, "float k = dot(F, float3(.3, .59, .11)) / .16; W *= lerp(1, clamp(k, .45, 1.6), .55);\nreturn lerp(C * W * lerp(.88, 1.12, R), float3(.235, .148, .097) * (.7 + 1.2 * dot(W, float3(.3, .59, .11))), D);", -600, 0, C=vc, W=(w, "RGB"), D=d, R=r, F=(f, "RGB")), P.MP_BASE_COLOR)
+    B.out(m, code(m, C3, "return normalize(float3((N.xy + F.xy * float2(.8, -.8)) * lerp(1.1, .5, D), N.z));", -600, 600, N=(n, "RGB"), D=d, F=(fn, "RGB")), P.MP_NORMAL)
     B.out(m, B.const(m, 0.86, -600, 300), P.MP_ROUGHNESS)
     B.out(m, B.const(m, 0.3, -600, 400), P.MP_SPECULAR)
     return done(m)
@@ -204,7 +208,7 @@ if (side < 7.9)
 }
 float on = 1 - smoothstep(5.2, 7.2, side + (tm.r - 0.5) * 1.5 + (lm.r - 0.5));       // the track proper
 bool field = c.x > 42.0 && c.x < 84.0 && abs(c.y) < 27.0;
-float rock = field ? lm.a : 0, gravel = lerp(field ? 0 : lm.a, tm.a, on), packed = tm.g * on, damp = tm.b * on, hollow = lerp(lm.r, tm.r, on);
+float rock = field ? lm.a : 0, gravel = lerp(field ? 0 : lm.a, tm.a, on), packed = tm.g * on, tone = lerp(lm.b, tm.b, on), damp = saturate(2.6 * tone - 1.6), polish = smoothstep(0.52, 0.72, tone) * (1 - damp), dust = saturate(1 - 2.1 * tone), hollow = lerp(lm.r, tm.r, on);
 float4 m1 = Macro.SampleGrad(E.S, c / 47.0, cx / 47.0, cy / 47.0), m2 = Macro.SampleGrad(E.S, E.q / 173.0, E.qx / 173.0, E.qy / 173.0);
 float dry = saturate(0.5 + (m1.b - 0.35) * 0.35 + (m2.b - 0.35) * 0.6);
 float calm = smoothstep(25.0, 140.0, E.D);      // ruts get fainter with the distance, they never end
@@ -233,13 +237,15 @@ if (packed > 0.10 && E.D < 40.0)
 }
 float3 earth = lerp(float3(0.178, 0.103, 0.066), float3(0.262, 0.172, 0.115), dry);
 earth = lerp(earth, float3(0.172, 0.098, 0.063), packed * 0.50 * (1 - 0.55 * calm));
+earth = lerp(earth, float3(0.138, 0.077, 0.050), polish * 0.75);
+earth = lerp(earth, float3(0.335, 0.232, 0.158), saturate(dust * 1.25 + (E.L(a) - 1) * 0.25 * dust));
 earth = lerp(earth, float3(0.088, 0.050, 0.034), damp * 0.85);
 float3 col = earth * lerp(E.L(a).xxx, a, 0.5);
-float rough = lerp(lerp(0.97, 0.72, packed), 0.55, damp * 0.9);
+float rough = lerp(lerp(0.97, 0.70, max(packed, 0.8 * polish)), 0.55, damp * 0.9);
 // ---- stones on top: they stand out of the earth, so the brightest of the scan come first
 if (gravel > 0.03)
 {
-    float3 b; float2 bn; E.Get(RkyT, RkyN, 2.3, 6.1, b, bn);
+    float3 b; float2 bn; E.Get(RkyT, RkyN, 1.25, 4.3, b, bn);
     float w = smoothstep(0.42, 0.78, gravel * 0.85 + (E.L(b) - 1) * 0.42);
     float3 g = lerp(earth * 1.05, float3(0.215, 0.158, 0.115), 0.5) * lerp(E.L(b).xxx, b, 0.6);
     col = lerp(col, g, w); n = lerp(n, bn * 1.2, w); rough = lerp(rough, 0.86, w);
@@ -253,23 +259,17 @@ const float gritFar = 110.0;
 if (E.D < gritFar)
 {
     float4 g = GriM.SampleGrad(E.S, c / 6.0, cx / 6.0, cy / 6.0); float2 gn = GriN.SampleGrad(E.S, c / 6.0, cx / 6.0, cy / 6.0).rg * 2 - 1;
-    float much = lerp(0.42 + 0.45 * lm.a + 0.25 * lm.r - 0.7 * lm.b, 0.32 + 0.62 * tm.a + 0.5 * (tm.r - 0.5), on) * (1 - 0.88 * packed) + (m1.g - 0.5) * 0.22;
+    float much = lerp(0.42 + 0.45 * lm.a + 0.25 * lm.r, 0.32 + 0.62 * tm.a + 0.5 * (tm.r - 0.5), on) * (1 - 0.88 * packed) + (m1.g - 0.5) * 0.22;
     float here = smoothstep(-0.03, 0.05, much - g.g) * (1 - smoothstep(gritFar * 0.6, gritFar, E.D)), top = here * smoothstep(0.03, 0.22, g.r);
     col *= lerp(1.0, g.a, here * (1 - top));
     float3 s = lerp(float3(0.120, 0.072, 0.050), float3(0.275, 0.190, 0.130), g.b) * lerp(1.0, E.L(a), 0.35);
-    col = lerp(col, lerp(s, earth, 0.30), top); n = lerp(n, gn * 2.0, top); rough = lerp(rough, 0.82, top);
+    col = lerp(col, lerp(s, earth, 0.30), top); n = lerp(n, gn * 1.5, top); rough = lerp(rough, 0.82, top);
 }
 if (rock > 0.02)
 {
     float3 b; float2 bn; E.Get(RokT, RokN, 3.1, 7.9, b, bn);
     float w = smoothstep(0.35, 0.65, rock + (E.L(b) - 1) * 0.3);
     col = lerp(col, float3(0.175, 0.128, 0.094) * b * lerp(0.7, 1.2, dry), w); n = lerp(n, bn * 1.3, w); rough = lerp(rough, 0.85, w);
-}
-if (lm.b * (1 - on) > 0.02)
-{
-    float3 b; float2 bn; E.Get(GraT, GraN, 2.0, 5.3, b, bn);
-    float w = smoothstep(0.30, 0.85, lm.b * (1 - on) * (1 - rock) * 0.85 + (E.L(b) - 1) * 0.60);
-    col = lerp(col, lerp(float3(0.155, 0.118, 0.060), float3(0.245, 0.190, 0.108), dry) * lerp(E.L(b).xxx, b, 0.5), w); n = lerp(n, bn, w);
 }
 // light does not reach the bottom of ruts and gullies
 col *= lerp(1.0, clamp(0.35 + 1.3 * hollow, 0.45, 1.30), 0.80 * (1 - 0.55 * calm * on));
@@ -340,14 +340,14 @@ def course(name, T):
     cuv = code(m, C2, f"float3 w = LWCToFloat(P) * 0.01; return float2((w.y - {SHAPE['EAST']}) / {SHAPE['LANDU']}, ({SHAPE['NORTH']} - w.x) / {SHAPE['LANDV']}) + 0.5;", -2200, -600, P=wp)
     lm = B.wsample(m, T["T_Course_Land_M"], cuv, -1900, -600)
     brk = B.wsample(m, scan(*rocky, "B"), code(m, C2, "return LWCToFloat(P).xy / 310.0;", -2200, -400, P=wp), -1900, -400)
-    cov = code(m, C1, "float n = saturate(dot(B, float3(0.3, 0.59, 0.11)) * 2.6) - 0.5; return smoothstep(0.30, 0.74, G + n * 0.75 * saturate(4.0 * G * (1.0 - G) + 0.05));", -1500, -500, G=(lm, "G"), B=(brk, "RGB"))
+    cov = code(m, C1, "float n = saturate(dot(B, float3(0.3, 0.59, 0.11)) * 2.6) - 0.5; return smoothstep(0.38, 0.62, G + n * 0.75 * saturate(4.0 * G * (1.0 - G) + 0.05));", -1500, -500, G=(lm, "G"), B=(brk, "RGB"))
     ins["Cov"] = (cov, "")
     N_, C_, L_ = "NORMAL", "COLOR", "LINEAR_COLOR"
     peb = lambda a: unreal.load_asset(f"/Game/Flight/Textures/{a}")      # noqa: E731
     tex = {"LandN": (T["T_Course_Land_N"], N_), "LandM": (T["T_Course_Land_M"], L_), "TrkN": (T["T_Course_Track_N"], N_), "TrkM": (T["T_Course_Track_M"], L_),
            "LatT": (peb("red_laterite_soil_stones_diff_2k"), C_), "LatN": (peb("red_laterite_soil_stones_nor_gl_2k"), N_),
            "CloT": (scan("Soil", "olxjG0", "B"), C_), "CloN": (scan("Soil", "olxjG0", "N"), N_), "RkyT": (scan(*rocky, "B"), C_), "RkyN": (scan(*rocky, "N"), N_),
-           "GraT": (t["dry_d"], C_), "GraN": (t["dry_n"], N_), "RokT": (t["rock_d"], C_), "RokN": (t["rock_n"], N_), "Macro": (t["macro"], L_), "GriN": (T["T_Course_Grit_N"], N_), "GriM": (T["T_Course_Grit_M"], L_)}
+           "RokT": (t["rock_d"], C_), "RokN": (t["rock_n"], N_), "Macro": (t["macro"], L_), "GriN": (T["T_Course_Grit_N"], N_), "GriM": (T["T_Course_Grit_M"], L_)}
     # the landscape, exactly as landscape_material() feeds it, left out where the earth covers it
     shifted = B.op(m, SUB, B.mask(m, wp, "rg", -2250, 1500), B.const(m, (t["x0"], t["x0"]), -2250, 1580), -2100, 1500)
     muv = B.op(m, unreal.MaterialExpressionDivide, shifted, B.const(m, t["extent"], -2100, 1580), -1950, 1500)
@@ -373,21 +373,36 @@ def course(name, T):
     return done(m)
 
 
+def lit(m, n, up):
+    """What is a hand high gets its light from the bright ground all round it. A shadow side as dark as that of a house would read as a hole, so
+    the normals of small lumps lean upwards by `up`."""
+    m.set_editor_property("tangent_space_normal", False)
+    t = B.expr(m, unreal.MaterialExpressionTransform, -400, 600)
+    t.set_editor_property("transform_source_type", unreal.MaterialVectorCoordTransformSource.TRANSFORMSOURCE_TANGENT)
+    t.set_editor_property("transform_type", unreal.MaterialVectorCoordTransform.TRANSFORM_WORLD)
+    src, pin = n if isinstance(n, tuple) else (n, "")
+    if not MEL.connect_material_expressions(src, pin, t, ""):
+        raise RuntimeError(f"{m.get_name()}: cannot connect the normal")
+    B.out(m, code(m, C3, "return normalize(normalize(N) + float3(0, 0, U));", -200, 600, N=t, U=up), P.MP_NORMAL)
+
+
 def loose(name, T):
     """gravel, stones, clods, tyres: vertex colour with the grain of a scan, earth where its alpha says so; each one a little different"""
     m = material(name)
     m.set_editor_property("used_with_instanced_static_meshes", True)
     vc = B.expr(m, unreal.MaterialExpressionVertexColor, -1200, 0)
-    t = B.sample(m, unreal.load_asset("/Game/Fab/Megascans/Surfaces/Soil_olxjG0/Medium/olxjG0_tier_2/Textures/T_olxjG0_2K_B"), coords(m, 0, -1500, 300, 2.0), -1200, 300)
-    n = B.sample(m, unreal.load_asset("/Game/Fab/Megascans/Surfaces/Soil_olxjG0/Medium/olxjG0_tier_2/Textures/T_olxjG0_2K_N"), coords(m, 0, -1500, 600, 2.0), -1200, 600, normal=True)
+    # heaps of earth (alpha 1) carry the grain of the ground they lie on, in its size; the rest its own
+    uv = code(m, C2, "return A > .8 ? P.xy / 95 : U;", -1400, 450, A=(vc, "A"), P=B.expr(m, unreal.MaterialExpressionWorldPosition, -1700, 450), U=coords(m, 0, -1700, 300, 2.0))
+    t = B.sample(m, unreal.load_asset("/Game/Fab/Megascans/Surfaces/Soil_olxjG0/Medium/olxjG0_tier_2/Textures/T_olxjG0_2K_B"), uv, -1200, 300)
+    n = B.sample(m, unreal.load_asset("/Game/Fab/Megascans/Surfaces/Soil_olxjG0/Medium/olxjG0_tier_2/Textures/T_olxjG0_2K_N"), uv, -1200, 600, normal=True)
     rnd = B.expr(m, unreal.MaterialExpressionPerInstanceRandom, -1200, 900)
     tx = B.expr(m, unreal.MaterialExpressionTextureObject, -1500, 1100)
     tx.set_editor_property("texture", unreal.load_asset("/Game/Fab/Megascans/Surfaces/Soil_olxjG0/Medium/olxjG0_tier_2/Textures/T_olxjG0_2K_B"))
     B.out(m, code(m, C3, """float3 w = float3(.3, .59, .11);
 float g = clamp(dot(T, w) / max(dot(Tx.SampleLevel(TxSampler, float2(.5, .5), 12).rgb, w), .004), .35, 1.7);
 float e = saturate((A * 1.35 + (g - 1) * .5 - .35) * 1.5);
-return lerp(C * lerp(.75, 1.2, saturate(g * .6)), float3(.240, .152, .100) * g, e * .85) * lerp(.85, 1.2, R);""", -600, 0, T=(t, "RGB"), C=vc, A=(vc, "A"), R=rnd, Tx=tx), P.MP_BASE_COLOR)
-    B.out(m, code(m, C3, "return normalize(float3(N.xy * .7, N.z));", -600, 600, N=(n, "RGB")), P.MP_NORMAL)
+return lerp(C * lerp(.75, 1.2, saturate(g * .6)), float3(.222, .137, .087) * lerp(g, g * g, .6) * clamp(dot(C, w) / .185, .4, 1.5), e * .85) * lerp(.85, 1.2, R);""", -600, 0, T=(t, "RGB"), C=vc, A=(vc, "A"), R=rnd, Tx=tx), P.MP_BASE_COLOR)
+    lit(m, code(m, C3, "return normalize(float3(N.xy * 1.3, N.z));", -600, 600, N=(n, "RGB")), code(m, C1, "return saturate(A * 1.4) * .38;", -600, 750, A=(vc, "A")))
     B.out(m, code(m, C1, "return lerp(.72, .95, saturate(A * 1.5));", -600, 300, A=(vc, "A")), P.MP_ROUGHNESS)
     B.out(m, B.const(m, 0.25, -600, 400), P.MP_SPECULAR)
     return done(m)
@@ -403,8 +418,8 @@ def stone(name, scan="Tundra_Icelandic_Rock_Boulder_Volcanic_Medium_32_yibmaat")
     tx = B.expr(m, unreal.MaterialExpressionTextureObject, -900, 700)
     tx.set_editor_property("texture", unreal.load_asset(root + "B"))
     B.out(m, code(m, C3, """float3 w = float3(.3, .59, .11);
-return clamp(dot(T, w) / max(dot(Tx.SampleLevel(TxSampler, float2(.5, .5), 12).rgb, w), .004), .3, 1.8) * float3(.230, .165, .118);""", -500, 0, T=(t, "RGB"), Tx=tx), P.MP_BASE_COLOR)
-    B.out(m, B.sample(m, unreal.load_asset(root + "N"), None, -900, 300, normal=True), P.MP_NORMAL, "RGB")
+return clamp(dot(T, w) / max(dot(Tx.SampleLevel(TxSampler, float2(.5, .5), 12).rgb, w), .004), .3, 1.8) * float3(.262, .186, .132);""", -500, 0, T=(t, "RGB"), Tx=tx), P.MP_BASE_COLOR)
+    lit(m, (B.sample(m, unreal.load_asset(root + "N"), None, -900, 300, normal=True), "RGB"), B.const(m, 0.45, -500, 700))
     B.out(m, B.const(m, 0.9, -500, 400), P.MP_ROUGHNESS)
     B.out(m, B.const(m, 0.2, -500, 500), P.MP_SPECULAR)
     return done(m)

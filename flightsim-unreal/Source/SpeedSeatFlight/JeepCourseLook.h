@@ -67,6 +67,39 @@ struct FJeepCourseLook
 		return On * (0.012f + 0.050f * FMath::SmoothStep(4.8f, 6.6f, D)) * (0.9f * Slab + 0.6f * Step - 0.8f * Rill);
 	}
 
+	/** 0 .. 1 in the banked curves, fading out at both ends. */
+	static float Curve(float Along, float Fade = 24.f)
+	{
+		const float C = PI * FShape::Radius, S = Along - 2.f * FShape::Straight, T = S < C ? S : S - 2.f * FShape::Straight - C;
+		return FMath::SmoothStep(2.f, Fade, T) * (1.f - FMath::SmoothStep(C - Fade, C - 2.f, T));
+	}
+
+	/** Channels the rain has washed down the banks, 0 .. 1: from the crest to the inside, winding, a few metres apart. */
+	static float Gully(float Along, float D)
+	{
+		const float On = D > 0.4f && D < 10.f ? Curve(Along) : 0.f;
+		if (On <= 0.f) return 0.f;
+		const float Bend = Along + 0.9f * Noise(Along / 4.f, D / 1.9f, 101) + 0.25f * Noise(Along / 0.9f, D / 0.6f, 102);
+		const float Main = 1.f - FMath::Min(FMath::Abs(Noise(Bend / 2.4f, D / 13.f, 103)) * (6.5f - 0.35f * D), 1.f);
+		const float Side = 1.f - FMath::Min(FMath::Abs(Noise(Bend / 1.5f + 0.35f * D, D / 5.f, 104)) * 7.f, 1.f);
+		const float There = FMath::SmoothStep(-0.7f, 0.0f, Noise(Along / 9.f, D / 14.f, 105));
+		return On * There * FMath::SmoothStep(0.4f, 3.f, D) * FMath::Max(Main, 0.6f * Side * FMath::SmoothStep(3.f, 5.5f, D));
+	}
+
+	/** Loose earth swept together between the lines through the banked curves, m: two torn ridges. */
+	static float Windrow(float Along, float D)
+	{
+		const float On = D > 1.2f && D < 6.6f ? Curve(Along) : 0.f;
+		if (On <= 0.f) return 0.f;
+		float H = 0.f;
+		for (int32 K = 0; K < 2; ++K)
+		{
+			const float Line = (K ? 4.7f : 2.7f) + 0.55f * Noise(Along / 8.f, K * 5.f, 106), Q = (D - Line) / (0.24f + 0.08f * Noise(Along / 2.f, K * 3.f, 107));
+			H += FMath::Exp(-Q * Q) * FMath::Max(0.45f + 0.9f * Noise(Along / 2.7f, K * 7.f, 108), 0.f) * (0.75f + 0.55f * Noise(Along / 0.45f, D / 0.35f, 109));
+		}
+		return 0.085f * On * H;
+	}
+
 	/** Lumps on top of the shape, m (-0.2 .. +0.09); next to nothing where the wheels run. */
 	static float Relief(float U, float V, const FShape::FSample& S)
 	{
@@ -78,7 +111,18 @@ struct FJeepCourseLook
 		const float Verge = Off * (1.f - FMath::SmoothStep(FShape::HalfWidth + 2.5f, FShape::HalfWidth + 5.f, Side));
 		const float Big = Noise(U / 4.3f, V / 4.3f, 11), Mid = Noise(U / 1.7f + 5.f, V / 1.7f, 12), Small = Noise(U / 0.8f, V / 0.8f + 9.f, 13);
 		return FMath::Max(Mound * 0.9f, Verge * 0.6f) * (0.036f * Big + 0.032f * Mid + 0.022f * Small) - 0.004f * Off + 0.006f * (1.f - Off) * Mid + Broken(Along, D, S.Heap) + Thrown(Along, D) + Slumps(Along, D)
+			- 0.10f * Gully(Along, D) * FMath::SmoothStep(5.4f, 6.5f, D) - Washed(U, V, S)      // (inside of that the gullies are in FRuts)
 			- 0.5f * S.Bump;      // the stone on it makes up for that (AJeepCourse::Dress)
+	}
+
+	/** Channels down the sides of the big hill, m; none where the trail goes up. */
+	static float Washed(float U, float V, const FShape::FSample& S)
+	{
+		if (S.Heap < 0.1f || U > -4.f || U < -80.f || FMath::Abs(V) > 40.f) return 0.f;
+		const float X = U + 38.f, R = FMath::Sqrt(X * X + V * V), A = FMath::Atan2(V, X);
+		const float Bend = A * 15.f + 0.55f * Noise(R / 3.2f, A * 2.f, 111) + 0.2f * Noise(R / 1.1f, A * 5.f, 112);
+		const float Main = 1.f - FMath::Min(FMath::Abs(Noise(Bend / 2.1f, R / 26.f, 113)) * 4.2f, 1.f);
+		return 0.17f * Main * FMath::SmoothStep(6.f, 13.f, R) * FMath::SmoothStep(0.1f, 0.8f, S.Heap) * FMath::SmoothStep(1.4f, 2.6f, FMath::Abs(Trail(U, V)));
 	}
 
 	/** Where the apron still lies on the natural ground, 1 .. 0. It ends in a ragged line; the material has faded out before. */
@@ -88,7 +132,8 @@ struct FJeepCourseLook
 		FShape::Along(U, V, Along, D);
 		const float Ragged = 1.1f * Noise(U / 5.f, V / 5.f, 21) + 0.5f * Noise(U / 1.9f, V / 1.9f, 22);
 		const float Beside = 1.f - FMath::SmoothStep(FShape::HalfWidth + 5.5f, FShape::HalfWidth + 8.f, FMath::Abs(D) + Ragged);
-		return FMath::Max(FMath::Max(Beside, FMath::SmoothStep(0.f, 0.12f, S.Heap)), FMath::SmoothStep(0.f, 0.3f, S.Rock));
+		const float Way = 1.f - FMath::SmoothStep(1.7f, 2.5f, FMath::Abs(Trail(U, V)) + 0.4f * Ragged);
+		return FMath::Max(FMath::Max(FMath::Max(Beside, Way), FMath::SmoothStep(0.f, 0.12f, S.Heap)), FMath::SmoothStep(0.f, 0.3f, S.Rock));
 	}
 
 	/** Where old grass has come back on the heaps, 0 .. 1: up from the foot in tongues and islands (the maps and the tufts agree on it). */
@@ -177,21 +222,75 @@ struct FJeepCourseLook
 					if (Q > 3.2f) continue;
 					const float Q2 = Q * Q, Bed = FMath::Exp(-Q2 * Q2 * Q2) * P;      // flat with steep sides
 					// crumbs: the edge is torn, higher here and gone there
-					const float Torn = 0.50f + 0.55f * Noise(Along / 0.9f + K * 7.f, D / 0.5f, 81) + 0.60f * Noise(Along / 0.33f, D / 0.16f + K * 3.f, 82);
-					const float Lip = FMath::Exp(-FMath::Square((Q - 1.50f) / 0.34f)) * P * FMath::Max(Torn, 0.1f);
-					H = H * (1.f - 0.62f * Bed) - 0.046f * Bed + 0.034f * Lip;
+					const float Torn = 0.50f + 0.85f * Noise(Along / 0.9f + K * 7.f, D / 0.5f, 81) + 0.60f * Noise(Along / 0.33f, D / 0.16f + K * 3.f, 82);
+					const float Lip = FMath::Exp(-FMath::Square((Q - 1.50f) / 0.36f)) * P * FMath::Max(Torn, 0.04f);
+					H = H * (1.f - 0.62f * Bed) - 0.046f * Bed + 0.050f * Lip;
 					Packed = FMath::Max(Packed * (1.f - 0.12f * Lip), Bed);
 				}
 			}
 			const float Hard = Lip(Along, D);
 			Packed = FMath::Max(Packed, 0.85f * Hard);
+			const float Wash = Gully(Along, D), Swept = Windrow(Along, D);
+			H = H * (1.f - 0.7f * Wash) + Swept * (1.f - 0.8f * Packed) - 0.075f * Wash;
+			Packed *= 1.f - 0.8f * Wash;
 			H *= (1.f - 0.65f * Hard) * (1.f - FMath::SmoothStep(5.4f, 6.5f, Side));
 			// the middle third of a ridge may stand up, a sharp crest may not reach the car's floor
-			return H > 0.035f ? 0.035f + 0.3f * (H - 0.035f) : H;
+			return H > 0.05f ? 0.05f + 0.35f * (H - 0.05f) : H;
 		}
 	private:
 		static float Lip(float Along, float D) { return FJeepCourseLook::Lip(Along, D); }
 	};
+	/** The ways across the infield, from the track over the hill and the crater to the boulders and back: metres to the middle, + = right. */
+	struct FTrail
+	{
+		static constexpr int32 Nu = 420, Nv = 240;
+		static constexpr float Cell = 0.5f, U0 = -105.f, V0 = -60.f, Far = 6.f;
+		TArray<float> D;
+
+		FTrail()
+		{
+			D.Init(Far, Nu * Nv);
+			static const float A[][2] = { {-86, -52}, {-84, -45}, {-79, -35}, {-73, -21}, {-64, -8}, {-52, -1}, {-38, 0}, {-27, 1}, {-15, 3}, {-4, 2}, {5, 0}, {14, 0}, {23, 0}, {32, 2}, {44, 4}, {52, 5} };
+			static const float B[][2] = { {82, -5}, {89, -12}, {95, -23}, {101, -36}, {107, -45} };
+			static const float C[][2] = { {-66, 53}, {-67, 45}, {-66, 34}, {-61, 22}, {-53, 11}, {-44, 4}, {-38, 1} };
+			Lay(A, UE_ARRAY_COUNT(A));
+			Lay(B, UE_ARRAY_COUNT(B));
+			Lay(C, UE_ARRAY_COUNT(C));
+		}
+		void Lay(const float (*P)[2], int32 N)
+		{
+			for (int32 K = 0; K + 1 < N; ++K)
+			{
+				const float* A = P[K > 0 ? K - 1 : 0]; const float* B = P[K]; const float* C = P[K + 1]; const float* E = P[K + 2 < N ? K + 2 : N - 1];
+				for (int32 I = 0; I < 60; ++I)
+				{
+					const float T = I / 60.f, T2 = T * T, T3 = T2 * T;
+					auto Spline = [&](int32 X) { return 0.5f * (2.f * B[X] + (C[X] - A[X]) * T + (2.f * A[X] - 5.f * B[X] + 4.f * C[X] - E[X]) * T2 + (3.f * B[X] - A[X] - 3.f * C[X] + E[X]) * T3); };
+					auto Slope = [&](int32 X) { return 0.5f * ((C[X] - A[X]) + 2.f * (2.f * A[X] - 5.f * B[X] + 4.f * C[X] - E[X]) * T + 3.f * (3.f * B[X] - A[X] - 3.f * C[X] + E[X]) * T2); };
+					const float U = Spline(0), V = Spline(1), Du = Slope(0), Dv = Slope(1);
+					const int32 Cu = int32((U - U0) / Cell), Cv = int32((V - V0) / Cell), W = int32(Far / Cell) + 1;
+					for (int32 J = FMath::Max(Cv - W, 0); J <= FMath::Min(Cv + W, Nv - 1); ++J) for (int32 H = FMath::Max(Cu - W, 0); H <= FMath::Min(Cu + W, Nu - 1); ++H)
+					{
+						const float X = U0 + H * Cell - U, Y = V0 + J * Cell - V, Q = FMath::Sqrt(X * X + Y * Y);
+						float& At = D[J * Nu + H];
+						if (Q < FMath::Abs(At)) At = Du * Y - Dv * X < 0.f ? -Q : Q;
+					}
+				}
+			}
+		}
+		float At(float U, float V) const
+		{
+			const float X = (U - U0) / Cell, Y = (V - V0) / Cell;
+			if (X < 0.f || Y < 0.f || X >= Nu - 1.f || Y >= Nv - 1.f) return Far;
+			const int32 I = int32(X), J = int32(Y);
+			const float Fx = X - I, Fy = Y - J, P = D[J * Nu + I], Q = D[J * Nu + I + 1], R = D[(J + 1) * Nu + I], S = D[(J + 1) * Nu + I + 1];
+			// where left turns into right far from any trail there is no middle in between
+			if (FMath::Min(FMath::Min(P, Q), FMath::Min(R, S)) < -1.5f && FMath::Max(FMath::Max(P, Q), FMath::Max(R, S)) > 1.5f) return P;
+			return (P * (1.f - Fx) + Q * Fx) * (1.f - Fy) + (R * (1.f - Fx) + S * Fx) * Fy;
+		}
+	};
+	static float Trail(float U, float V) { static const FTrail T; return T.At(U, V); }
+
 	static const FRuts& Ruts() { static const FRuts R; return R; }
 
 private:

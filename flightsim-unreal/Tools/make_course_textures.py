@@ -4,10 +4,11 @@
 
 The shape comes from the game's own headers (JeepCourseShape.h, JeepCourseLook.h): a small C++ program built here samples them.
   T_Course_Land_N/_M   312 x 180 m, u = east, v = south. N: slopes of the erosion gullies, clods and old wheel marks on the heaps.
-                       M: R hollows and ridges (0.5 = level), G how much of the ground is the course's earth, B grass, A gravel; between
+                       M: R hollows and ridges (0.5 = level), G how much of the ground is the course's earth (where grass has come back it is
+                       the landscape's), B tone: 0 pale loose dust, 0.5 plain, 1 damp; A gravel; between
                        the boulders (inside the box ROCKS) A is the rock instead
   T_Course_Track_N/_M  the track unrolled in four rows of a quarter of the lap, 16 m wide. N: slope along and across (outwards).
-                       M: R height of the ruts, G how packed, B damp, A loose gravel
+                       M: R height of the ruts, G how packed, B tone as above (0.75 = polished by the wheels), A loose gravel
   T_Course_Grit_N/_M   6 x 6 m of loose stones, repeats. M: R height, G how dense the gravel must be for this stone to lie there,
                        B its tone, A shade round its foot
   T_Course_Wood/_N, T_Course_Signs   timber and everything painted of gate, fences, boards, flags and marshal posts
@@ -46,21 +47,22 @@ DUMP = r"""
 #include <vector>
 int main(int, char** a) {
     const int W = 2048, H = 1024; typedef FJeepCourseShape F;
-    std::vector<float> o; o.reserve(size_t(W) * H * 9);
+    std::vector<float> o; o.reserve(size_t(W) * H * 10);
     for (int j = 0; j < H; ++j) for (int i = 0; i < W; ++i) {
         const float u = ((i + .5f) / W * 2 - 1) * F::HalfU, v = ((j + .5f) / H * 2 - 1) * F::HalfV;
         const F::FSample s = F::At(u, v); float al, d; F::Along(u, v, al, d);
-        const float r[9] = { s.Height, s.Track, s.Rock, s.Heap, al, d, FJeepCourseLook::Apron(u, v, s), FJeepCourseLook::Surface(u, v, 0, 0), FJeepCourseLook::Grass(u, v, s) };
-        o.insert(o.end(), r, r + 9);
+        const float r[10] = { s.Height, s.Track, s.Rock, s.Heap, al, d, FJeepCourseLook::Apron(u, v, s), FJeepCourseLook::Surface(u, v, 0, 0), FJeepCourseLook::Grass(u, v, s), FJeepCourseLook::Trail(u, v) };
+        o.insert(o.end(), r, r + 10);
     }
     // the ruts: rows across (outwards), columns along
-    const int M = 8192, K = 512; std::vector<float> h(size_t(M) * K), p(size_t(M) * K), l(size_t(M) * K);
+    const int M = 8192, K = 512; std::vector<float> h(size_t(M) * K), p(size_t(M) * K), l(size_t(M) * K), g(size_t(M) * K), w(size_t(M) * K);
     for (int j = 0; j < K; ++j) for (int i = 0; i < M; ++i) {
         const float s = F::Length * i / M, d = ((j + .5f) / K - .5f) * 16.f;
         h[size_t(j) * M + i] = FJeepCourseLook::Ruts().At(s, d, p[size_t(j) * M + i]); l[size_t(j) * M + i] = FJeepCourseLook::Lip(s, d);
+        g[size_t(j) * M + i] = FJeepCourseLook::Gully(s, d); w[size_t(j) * M + i] = FJeepCourseLook::Windrow(s, d);
     }
     FILE* f = fopen(a[1], "wb"); fwrite(o.data(), 4, o.size(), f); fclose(f);
-    f = fopen(a[2], "wb"); for (auto* v : { &h, &p, &l }) fwrite(v->data(), 4, v->size(), f); fclose(f); return 0; }
+    f = fopen(a[2], "wb"); for (auto* v : { &h, &p, &l, &g, &w }) fwrite(v->data(), 4, v->size(), f); fclose(f); return 0; }
 """
 
 
@@ -73,7 +75,7 @@ def shape():
     r = subprocess.run(["cmd", "/c", os.path.join(d, "b.bat")], capture_output=True, text=True, errors="replace")
     if r.returncode:
         sys.exit(r.stdout[-4000:] + r.stderr[-1000:])
-    return np.fromfile(os.path.join(d, "shape.bin"), np.float32).reshape(H, W, 9).transpose(2, 0, 1), np.fromfile(os.path.join(d, "ruts.bin"), np.float32).reshape(3, 512, 8192)
+    return np.fromfile(os.path.join(d, "shape.bin"), np.float32).reshape(H, W, 10).transpose(2, 0, 1), np.fromfile(os.path.join(d, "ruts.bin"), np.float32).reshape(5, 512, 8192)
 
 
 def noise(shape_, cell, seed, wrap=False):
@@ -102,7 +104,7 @@ def shaded(n, base, light=(-.55, -.45, .70)):
 
 def land(shape_):
     from erosion import erode
-    Hh, Tr, Rock, Heap, Al, D, Apron, Sf, Grass = shape_
+    Hh, Tr, Rock, Heap, Al, D, Apron, Sf, Grass, Trail = shape_
     du, dv = 2 * HU / W, 2 * HV / H
     side = np.abs(D)
     u = ((np.arange(W) + .5) / W * 2 - 1) * HU
@@ -125,7 +127,7 @@ def land(shape_):
     # wheel marks: over the hill, round and through the crater, off the track and back on it
     marks = np.zeros((H, W), np.float32)
 
-    def drive(pts, depth):
+    def drive(pts, depth, wide=.8):
         p = np.array(pts, float)
         t = np.linspace(0, len(p) - 1, 1400)
         k = np.arange(len(p))
@@ -142,43 +144,45 @@ def land(shape_):
                 a = np.clip(i[:-1] + np.diff(i) * f, 0, W - 1).astype(int)
                 b = np.clip(j[:-1] + np.diff(j) * f, 0, H - 1).astype(int)
                 m[b, a] = 1
-            m = gaussian_filter(m, .8)
+            m = gaussian_filter(m, wide)
             np.maximum(marks, np.clip(m * 2.2, 0, 1) * depth, out=marks)
-    for k in range(14):
-        o = r.normal(0, 2.6)
-        drive([(-76 + r.uniform(-4, 4), o * 2 + r.uniform(-8, 8)), (-60, o * 1.6), (-46, o), (-36, o * .7), (-24, o * 1.4), (-10, o * 2 + r.uniform(-4, 4))], r.uniform(.5, 1))
-    for k in range(5):
-        a0, rr = r.uniform(0, 6.3), 13 + r.normal(0, 1.2)
-        drive([(14 + rr * math.cos(a0 + b), rr * math.sin(a0 + b)) for b in np.linspace(0, r.uniform(3, 6), 14)], r.uniform(.4, .9))
-    for k in range(4):
-        a0 = r.uniform(0, 6.3)
-        drive([(14 + q * math.cos(a0), q * math.sin(a0)) for q in (-24, -14, -5, 0, 6, 14, 24)], r.uniform(.5, 1))
-    # round the foot of the hill, along its flank, and through the boulders
-    for k in range(4):
-        a0, rr = r.uniform(0, 6.3), r.uniform(16, 24)
-        drive([(-38 + (rr + 4 * math.sin(2.3 * b + k)) * math.cos(a0 + b), (rr + 5 * math.sin(1.7 * b + 2 * k)) * .8 * math.sin(a0 + b)) for b in np.linspace(0, r.uniform(1.0, 2.0), 12)], r.uniform(.5, .9))
-    marks *= ss(.05, .5, Heap)
+    # the way over the hill, through the crater and to the boulders (FTrail): a few passes in nearly the same line
+    t1, t2, t3 = noise((H, W), 26, 41), noise((H, W), 34, 42), noise((H, W), 30, 43)
+    trail = np.zeros((H, W), np.float32)
+    for o, deep in ((.10 * t1, 1.0), (.30 * t2 + .12, .75), (.42 * t3 - .16, .55)):
+        q = (np.abs(np.abs(Trail + o) - .78) / .15)
+        trail = np.maximum(trail, np.exp(-q ** 4) * deep * ss(5.5, 4.0, np.abs(Trail)))
+    marks = np.maximum(marks, trail)
+    swept = ss(1.9, 1.0, np.abs(Trail) + .25 * noise((H, W), 5, 44))
+    # some have gone once round the rim of the crater
+    for k in range(2):
+        a0, rr = 2.6 + 1.2 * k, 13.5 + .5 * k
+        drive([(14 + (rr + 1.2 * math.sin(2 * b + 1)) * math.cos(b), (rr + 1.2 * math.sin(2 * b + 1)) * math.sin(b)) for b in np.linspace(a0, a0 + 5.0, 20)], .55)
+    marks *= np.maximum(ss(.05, .5, Heap), ss(.05, .3, trail))
     clod *= 1 - marks
 
     # ---- where the course's earth ends: torn, over several metres
     n1, n2, n3 = noise((H, W), (5.0 / dv / 2, 5.0 / du / 2), 11), noise((H, W), (1.6 / dv / 2, 1.6 / du / 2), 12), noise((H, W), 1.6, 13)
-    beside = 1 - ss(HALF + .3, HALF + 5.6, side + .75 * n1 + .55 * n2 + .30 * n3)
+    beside = 1 - ss(HALF + 1.0, HALF + 4.4, side + .85 * n1 + .80 * n2 + .45 * n3)
     on = ss(.10, 1.0, Heap + .30 * n1 + .17 * n2 + .08 * n3 + .30 * flow)
     earth = np.maximum(beside, on)
     # old grass on the quiet parts: up from the foot in tongues between the gullies, a few islands higher up
     grass = ss(.25, .75, Grass + .16 * n2 + .14 * n3 - .7 * flow - .6 * marks) * ss(.02, .15, Heap)
     # between track and verge a few tufts survive as well
     grass = np.maximum(grass, ss(.9, 2.0, n1 * .5 + n2 * .8 + n3 * .3) * ss(HALF + 1.2, HALF + 3.0, side) * (1 - ss(.1, .5, Heap)))
+    grass *= 1 - ss(.15, .6, np.maximum(trail, .7 * swept))
+    earth *= 1 - .97 * grass                                # there the ground looks like the meadow: no colour of its own, so no seam round a heap
+    earth = np.maximum(earth, np.clip(np.maximum(1.15 * ss(.05, .55, gaussian_filter(trail, 2.0)), swept * (.55 + .22 * n2)), 0, 1))
     earth *= ss(.05, .45, Apron)
     rocks = ss(.35, .8, Rock)
     box = (U > ROCKS[0]) & (U < ROCKS[1]) & (np.abs(V) < ROCKS[2])
     earth = np.maximum(earth, ss(.02, .30, Rock + .16 * n3 + .10 * n2) * (Rock > .01) * box)
     # driven bare round the boulders, in tongues from one to the next; no patch with a border
     close = gaussian_filter((Rock > .01).astype(np.float32), 9) * 2.2
-    worn = ss(.35, 1.0, close + .28 * n1 + .24 * n2 + .12 * n3) * ss(.05, .35, close) * box
+    worn = ss(.50, 1.05, close + .28 * n1 + .34 * n2 + .20 * n3) * ss(.05, .35, close) * box
     earth = np.maximum(earth, .85 * worn)
     berm = np.exp(-((side + .35 * n2 - HALF - 1.7) / 1.15) ** 2)
-    gravel = np.clip(berm * (.55 + .35 * n2) + ss(.55, .95, flow) * .75 + .55 * foot * ss(.2, 1.4, n1 + n3 * .5) + .35 * np.clip(n2 - 1, 0, 1), 0, 1)
+    gravel = np.clip(berm * (.55 + .35 * n2) + ss(.55, .95, flow) * .75 + .65 * foot * ss(-.2, 1.0, n1 + n3 * .5) + .35 * np.clip(n2 - 1, 0, 1), 0, 1)
     near = np.maximum(ss(ROCKS[0] - 3, ROCKS[0], U) * ss(ROCKS[1] + 3, ROCKS[1], U) * ss(ROCKS[2] + 3, ROCKS[2], np.abs(V)), 0)
     a = np.where(box, rocks * .25, gravel * (1 - near))      # the boulders themselves are scanned stones (AJeepCourse::Dress)
 
@@ -187,12 +191,15 @@ def land(shape_):
     n = slopes(relief, du, dv, 1.8)
     save(n * .5 + .5, "T_Course_Land_N")
     hollow = np.clip(.5 + 3.2 * (relief - gaussian_filter(relief, 7)) + 4.0 * (relief - gaussian_filter(relief, 1.6)) - .13 * ss(.6, 1, flow) * mound - .16 * marks, 0, 1)
-    save(np.dstack([hollow, earth, grass, a]), "T_Course_Land_M")
+    # washed channels and the foot stay dark, what the wind reaches is pale, the trail is polished
+    tone = .5 + .42 * ss(.45, .95, flow) * mound - .36 * ss(-.1, 1.3, n1 + .6 * n2) * (1 - ss(.3, .7, flow)) * mound + .14 * foot * ss(0, 1, n2)
+    tone = np.where(mound > .02, tone, .5 - .30 * ss(.0, 1.6, n2 + .5 * n1) + .18 * ss(.6, 1.8, -n2))
+    tone = tone * (1 - .85 * trail) + .74 * .85 * trail
+    save(np.dstack([hollow, earth, np.clip(tone, 0, 1), a]), "T_Course_Land_M")
     # preview: how it will be lit, over the real slopes
     whole = slopes(Hh + relief, du, dv, 1.0)
     c = np.array([.24, .125, .070]) * (.55 + .9 * hollow[..., None])
-    c = c * (1 - .45 * flow[..., None])
-    c = c * (1 - grass[..., None]) + np.array([.20, .165, .08]) * grass[..., None]
+    c = c * (1.55 - 1.1 * np.clip(tone, 0, 1)[..., None])
     c = c * earth[..., None] + np.array([.24, .20, .11]) * (1 - earth[..., None])
     save(shaded(whole, c * 2.0), "preview_land")
     print(f"land: gullies {cut.min() * 100:.0f} cm, fans {cut.max() * 100:.0f} cm, visible relief {relief.std() * 100:.1f} cm rms")
@@ -205,7 +212,7 @@ def track(ruts):
     ph = along / LENGTH * 2 * math.pi
     across = ((np.arange(N // ROWS) + .5) / (N // ROWS) - .5) * WIDE     # 512 samples of 3.1 cm
     y = across[:, None].astype(np.float32)
-    h, packed, lip = (np.array(a) for a in ruts)
+    h, packed, lip, gully, windrow = (np.array(a) for a in ruts)
     loose = noise(h.shape, (3.0, 1.3), 31, True)
     lumps = noise(h.shape, (11.0, 5.0), 32, True)
     patch = noise(h.shape, (40.0, 60.0), 33, True)
@@ -231,19 +238,32 @@ def track(ruts):
     # swept earth lies higher towards the edges
     h += .012 * ss(2.5, 5.5, side) * (1 + .4 * patch)
     gravel *= 1 - .9 * lip
+    windrow = np.clip(windrow / .07, 0, 1)
+    gravel = np.clip(gravel + .55 * windrow + .35 * gully * ss(-.5, .8, lumps), 0, 1)
+    # clods of a hand's width and fist-sized crumbs where nobody has driven since
+    crumb = np.clip(noise(h.shape, (2.2, .95), 45, True) - .7, 0, 1.6) + .8 * np.clip(noise(h.shape, (4.2, 1.7), 46, True) - .9, 0, 1.6)
+    h += .016 * crumb * (1 - packed) * np.clip(.25 + .9 * windrow + .7 * out + .5 * curve * ss(1.5, 4.5, y), 0, 1)
     # damp: hollows of the washboard, the foot of the jumps, long shady patches
-    damp = .5 * ss(.6, 1.6, noise(h.shape, (60.0, 22.0), 34, True))
+    damp = .30 * ss(.6, 2.2, noise(h.shape, (50.0, 40.0), 34, True) + .45 * lumps + .3 * patch)
     for s0, wd, a in ((88, 5, .9), (129, 6, .6), (331, 5, .8), (346, 4, .7), (369, 5, .7), (433, 7, .8), (41, 1.6, .7), (48, 1.6, .8), (55, 1.6, .8), (62, 1.6, .8), (69, 1.6, .7), (76, 1.6, .6)):
         damp += a * np.exp(-((along - s0) / wd) ** 2)[None, :] * np.exp(-(y / 4.2) ** 2) * np.clip(.8 + .35 * lumps, 0, 1.3)
     damp = np.clip(damp * (.75 + .5 * packed), 0, 1)
+    # the line everybody takes is polished and dark, beside it lies pale dust
+    way = gaussian_filter(packed, (13, 90), mode=("nearest", "wrap"))
+    polish = ss(.10, .34, way + .03 * lumps) * (.65 + .35 * packed)
+    strong = .55 + .45 * curve
+    dust = np.clip(ss(.20, .05, way) * (.55 + .35 * patch) + .8 * windrow + .25 * ss(4.0, 6.0, side) + .5 * curve * ss(2.0, 5.0, y) * ss(-.3, .9, lumps + patch), 0, 1) * (1 - .9 * packed)
+    tone = .5 + strong * (.30 * np.maximum(polish, .9 * packed) - .55 * dust * (1 - polish)) + .34 * np.maximum(gully, 0)
+    tone = np.clip(np.maximum(tone, .5 + .5 * damp - .2 * (damp < .05)), 0, 1)
     fade = 1 - ss(6.2, 7.8, side)
+    tone = .5 + (tone - .5) * fade
     h *= fade
     ds, dd = LENGTH / m, WIDE / len(across)
     gd, gs = np.gradient(np.hstack([h[:, -4:], h, h[:, :4]]), dd, ds)
     gd, gs = gd[:, 4:-4], gs[:, 4:-4]
     n = np.dstack([-gs * .95, -gd * .95, np.ones_like(h)])
     n /= np.linalg.norm(n, axis=2, keepdims=True)
-    mask = np.dstack([np.clip(.5 + h * 6.5, 0, 1), packed, damp, gravel])
+    mask = np.dstack([np.clip(.5 + h * 6.5, 0, 1), packed, tone, gravel])
 
     def rows(a):
         """a quarter of the lap per row, with a little of the neighbours at both ends"""
@@ -257,8 +277,8 @@ def track(ruts):
         return res
     save(rows(n) * .5 + .5, "T_Course_Track_N")
     save(rows(mask), "T_Course_Track_M")
-    c = np.array([.25, .135, .078]) * (.62 + .75 * mask[..., :1]) * (1 - .5 * damp[..., None])
-    save(shaded(n, c * 2.1)[:, :2048], "preview_track")
+    c = np.array([.25, .135, .078]) * (.62 + .75 * mask[..., :1]) * (1.5 - tone[..., None])
+    save(shaded(n, c * 2.1)[:, 1750:3798], "preview_track")
     print(f"track: ruts {h.min() * 100:.1f} .. {h.max() * 100:.1f} cm")
 
 
@@ -268,7 +288,7 @@ def grit():
     px = n / metres
     r = np.random.default_rng(12)
     H_, G, B_ = np.zeros((n, n), np.float32), np.ones((n, n), np.float32), np.full((n, n), .5, np.float32)
-    size = np.sort(np.clip(.009 * (1 - r.random(30000)) ** (-1 / 2.1), .009, .105))
+    size = np.sort(np.clip(.009 * (1 - r.random(30000)) ** (-1 / 2.1), .009, .052))
     for d in size:
         q = d / 2 * px
         k = int(q * 1.5) + 2
@@ -278,12 +298,12 @@ def grit():
         xx, yy = xx - (x0 - ix), yy - (y0 - iy)
         t, e = r.uniform(0, 6.3), r.uniform(.6, 1.0)
         a, b = (xx * math.cos(t) + yy * math.sin(t)) / q, (yy * math.cos(t) - xx * math.sin(t)) / (q * e)
-        top = r.uniform(.45, .8)
+        top = r.uniform(.75, 1.1)
         z = np.full_like(a, top)
         for m in range(7):                                                   # sides, steep and gentle
             f = m / 7 * 6.283 + r.uniform(-.35, .35)
             z = np.minimum(z, (r.uniform(.78, 1.08) - a * math.cos(f) - b * math.sin(f)) * r.uniform(.9, 2.4))
-        z = np.minimum(z, top - .35 * (a * r.normal(0, .5) + b * r.normal(0, .5)) - .1)
+        z = np.minimum(z, top - .35 * (a * r.normal(0, .5) + b * r.normal(0, .5)) - .1) - .45 * (a * a + b * b)      # never a flat top
         lies = z > 0
         if not lies.any():
             continue
@@ -296,7 +316,7 @@ def grit():
         G[j, i] = np.where(over, thr, G[j, i])
         B_[j, i] = np.where(over, tone, B_[j, i])
     covered = (H_ > 0).mean()
-    foot = np.clip(1 - 2.6 * (gaussian_filter((H_ > .002).astype(np.float32), 2.2, mode="wrap")) * (H_ <= .002), .25, 1)
+    foot = np.clip(1 - 2.6 * (gaussian_filter((H_ > .002).astype(np.float32), 2.2, mode="wrap")) * (H_ <= .002), .78, 1)
     fine = noise((n, n), .8, 13, True) * .0005 * (H_ > 0)
     d = metres / n
     z = gaussian_filter(H_ + fine, .55, mode="wrap")
