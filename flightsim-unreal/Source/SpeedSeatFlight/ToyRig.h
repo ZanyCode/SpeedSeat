@@ -55,6 +55,13 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UProceduralMeshComponent> Card;
 	UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> CardLook;
 	FIntPoint CardAt = FIntPoint(MAX_int32, MAX_int32);
+	/** The spot where it is parked, at the size a 30 cm plane needs: earth of its own with crumbs, short blades, clover and twigs, laid once
+	 *  where it stands and left there. Few and wide blades without shadow on Niedrig. */
+	void LayGround(const FVector& At, const TFunctionRef<FGroundSample(const FVector& Ue)>& Below);
+	UPROPERTY(Transient) TObjectPtr<UProceduralMeshComponent> Earth;
+	UPROPERTY(Transient) TArray<TObjectPtr<UInstancedStaticMeshComponent>> Turf;
+	FVector EarthAt = FVector(1e9);
+	bool bEarthLow = false;
 	float Bank = 0.f, Rise = 0.f;          // degrees, cm: both wheels on the ground of a slope
 	/** Surfaces follow the stick with the speed of small servos. */
 	float Pitch = 0.f, Roll = 0.f, Yaw = 0.f;

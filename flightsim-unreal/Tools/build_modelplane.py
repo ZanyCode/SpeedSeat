@@ -33,14 +33,14 @@ LOOKS = {
 }
 NORMALS = {}
 MATS = {}
-for n in ("M_MpSkin", "M_MpParts", "M_MpBlade", "M_MpCanopy", "M_MpDisc"):
+for n in ("M_MpSkin", "M_MpParts", "M_MpBlade", "M_MpCanopy", "M_MpDisc", "M_MpBand"):
     m = bpy.data.materials.new(n)
     m.use_nodes = True
     nt = m.node_tree
     b = next(q for q in nt.nodes if q.type == "BSDF_PRINCIPLED")
     vc = nt.nodes.new("ShaderNodeVertexColor")
     vc.layer_name = "Col"
-    if n == "M_MpSkin":
+    if n in ("M_MpSkin", "M_MpBand"):
         t = nt.nodes.new("ShaderNodeTexImage")
         t.image = bpy.data.images.load(os.path.join(OUT, "T_Mp_Skin.png"))
         t.image.alpha_mode = "CHANNEL_PACKED"
@@ -438,7 +438,7 @@ for y0, y1, lift in ((.0158, -.0158, 0), (-.0158, .0158, .00032), (.0172, .0150,
         if z:
             pts.append((x, y, z))
     pts += [(PEG[1][0] - .0010, y1, PEG[1][1] + .0014), (PEG[1][0] - .0016, y1, PEG[1][1] - .0002), (PEG[1][0] - .0006, y1, PEG[1][1] - .0017), (PEG[1][0] + .0012, y1, PEG[1][1] - .0014)]
-    o = ribbon("Band", pts, .0017, .00042, "Band")
+    o = ribbon("Band", pts, .00145, .00034, "Band")
     run = [0.0]
     for p, q in zip(pts, pts[1:]):
         run.append(run[-1] + math.dist(p, q))
@@ -447,7 +447,7 @@ for y0, y1, lift in ((.0158, -.0158, 0), (-.0158, .0158, .00032), (.0172, .0150,
         o.data.uv_layers["UVMap"].data[lp.index].uv = skin.patch_uv("band", run[k] / run[-1], (0, .06, .94, 1, 1, .94, .06, 0)[i])
         o.data.color_attributes["Col"].data[lp.index].color = (1, 1, 1, 1)
     o.data.materials.clear()
-    o.data.materials.append(MATS["M_MpSkin"])
+    o.data.materials.append(MATS["M_MpBand"])
     air.append(o)
 for x, z in PEG:
     air.append(tube("Peg", [(x, -0.0195, z), (x, -0.0190, z), (x, 0.0190, z), (x, 0.0195, z)], [.0009, .0013, .0013, .0009], "Wood", 12))

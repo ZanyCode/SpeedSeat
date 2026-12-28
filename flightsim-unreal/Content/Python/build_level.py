@@ -3507,6 +3507,7 @@ def modelplane_ground(path):
         pins.update({t: (fine, "RGB"), t + "W": (wide, "RGB"), t + "N": (n, "RGB")})
     look = """float2 p = LWCToFloat(P).xy;
 float la = dot(A, .333) / max(dot(AW, .333), .01), lb = dot(B, .333) / max(dot(BW, .333), .01);
+la = pow(la, 1.5); lb = pow(lb, 1.5);      // the scans are flat, crumbs need their shade
 float k = smoothstep(-.25, .25, .7 * sin(p.x * .061 + 1.3 * sin(p.y * .047)) * sin(p.y * .073 + 1.7 * sin(p.x * .039)) + (la - lb) * .6);
 """
     pins["P"] = wp
@@ -3516,7 +3517,7 @@ return lerp(c, float3(.052, .066, .022) * lerp(la, lb, k), moss);""", pins, x=-5
     out(m, base, unreal.MaterialProperty.MP_BASE_COLOR)
     out(m, const(m, 0.94, -300, 300), unreal.MaterialProperty.MP_ROUGHNESS)
     out(m, const(m, 0.2, -300, 400), unreal.MaterialProperty.MP_SPECULAR)
-    out(m, hlsl(m, look + "float2 a = float2(.94 * AN.x - .34 * AN.y, .34 * AN.x + .94 * AN.y), b = float2(.42 * BN.x - .91 * BN.y, .91 * BN.x + .42 * BN.y); return normalize(G + float3(lerp(a, b, k) * 1.25, 0));",
+    out(m, hlsl(m, look + "float2 a = float2(.94 * AN.x - .34 * AN.y, .34 * AN.x + .94 * AN.y), b = float2(.42 * BN.x - .91 * BN.y, .91 * BN.x + .42 * BN.y); return normalize(G + float3(lerp(a, b, k) * 1.9, 0));",
                 {**pins, "G": expr(m, unreal.MaterialExpressionVertexNormalWS, -900, 1700)}, x=-500, y=500), unreal.MaterialProperty.MP_NORMAL)
     out(m, hlsl(m, look + "return saturate((V - .5) * 3 + .5 + (lerp(la, lb, k) - 1) * .8);", {**pins, "V": (vc, "A")}, "FLOAT1", -500, 900), unreal.MaterialProperty.MP_OPACITY_MASK)
     # drawn a little nearer to the eye, so that the coarser ground of the island never comes through
