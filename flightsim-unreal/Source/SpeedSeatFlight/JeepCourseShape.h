@@ -24,6 +24,7 @@ struct FJeepCourseShape
 		float Height = 0.f;    // above the natural ground; below 0 the course is hidden under it
 		float Track = 0.f;     // 0..1 packed earth of the track
 		float Rock = 0.f;      // 0..1 boulders
+		float Bump = 0.f;      // m a boulder rises
 		float Soil = 0.f;      // 0..1 heaped earth
 		float Heap = 0.f;      // m of heaped earth
 		float Cover = 0.f;     // 0..1 how much of the natural ground the earth hides; 0 before the mesh dives below it
@@ -60,6 +61,21 @@ struct FJeepCourseShape
 		if (S < 2.f * Straight) { U = Straight - S; V = Radius; DirU = -1.f; DirV = 0.f; return; }
 		const float A = (S - 2.f * Straight) / Radius;
 		U = -Straight - Radius * FMath::Sin(A); V = Radius * FMath::Cos(A); DirU = -FMath::Cos(A); DirV = -FMath::Sin(A);
+	}
+
+	/** One of the boulders inside the loop: an oval, Long and Wide are its half sizes, Tall its height, Turn its direction (rad). */
+	struct FBoulder { float U, V, Long, Wide, Tall, Turn; };
+	/** The boulder of a cell of 5 m, if there is one: they lie in a ragged patch, big and small. */
+	static bool Boulder(int32 A, int32 B, FBoulder& R)
+	{
+		R.U = (A + 0.2f + 0.6f * Dice(A, B, 1)) * 5.f;
+		R.V = (B + 0.2f + 0.6f * Dice(A, B, 2)) * 5.f;
+		if (Dice(A, B, 5) < 0.16f || FMath::Square((R.U - 63.f) / 18.f) + FMath::Square(R.V / 23.f) > 0.85f + 0.4f * Dice(A, B, 6)) return false;
+		R.Long = 1.2f + 1.7f * Dice(A, B, 3);
+		R.Wide = R.Long * (0.62f + 0.38f * Dice(A, B, 7));
+		R.Tall = FMath::Min(0.17f + 0.20f * Dice(A, B, 4) + 0.10f * R.Long * Dice(A, B, 8), 0.24f * R.Wide);      // never steeper than the jeep can climb
+		R.Turn = 3.1416f * Dice(A, B, 9);
+		return true;
 	}
 
 	static FSample At(float U, float V)
@@ -103,16 +119,23 @@ struct FJeepCourseShape
 		float Rock = 0.f;
 		if (D < -HalfWidth - 3.f)
 		{
-			// hill: gentle from the west, steep towards the east, flat top
+			// hill: gentle from the west, steep towards the east, flat top; tipped by lorries, so its outline has bays and noses and it has a shoulder
 			{
-				const float X = U + 38.f, R = FMath::Sqrt(X * X + V * V);
+				const float X = U + 38.f, R = FMath::Sqrt(X * X + V * V), A = FMath::Atan2(V, X);
 				const float Foot = 27.f - (R > 0.1f ? X / R : 0.f) * 7.5f;
-				Mound = FMath::Max(Mound, 8.5f * (1.f - Ramp(R, 3.f, 3.f + Foot)));
+				const float Out = 1.f + 0.09f * FMath::Sin(2.f * A + 0.7f) + 0.07f * FMath::Sin(3.f * A + 2.1f) + 0.035f * FMath::Sin(7.f * A + 1.f);
+				const float Body = 8.5f * (1.f - Ramp(R / Out, 3.f, 3.f + Foot));
+				const float Shoulder = 1.5f * FMath::Exp(-(FMath::Square(U + 50.f) + FMath::Square(V - 14.f)) / 60.f) + 1.1f * FMath::Exp(-(FMath::Square(U + 31.f) + FMath::Square(V + 15.f)) / 38.f);
+				const float Lumps = 0.12f * FMath::Sin(U * 0.62f + 1.3f * FMath::Sin(V * 0.31f)) * FMath::Sin(V * 0.53f + 1.1f * FMath::Sin(U * 0.27f));
+				Mound = FMath::Max(Mound, Body + (Shoulder + Lumps) * FMath::Clamp(Body / 1.5f, 0.f, 1.f));
 			}
 			// crater
 			{
-				const float X = U - 14.f, R = FMath::Sqrt(X * X + V * V);
-				Mound = FMath::Max(Mound, 2.4f * FMath::Exp(-FMath::Square((R - 13.f) / 4.2f)) - 0.05f);
+				// ... its rim high and low, worn down where one drives through
+				const float X = U - 14.f, R = FMath::Sqrt(X * X + V * V), A = FMath::Atan2(V, X);
+				const float Rim = 13.f + 1.4f * FMath::Sin(2.f * A + 1.f) + 0.8f * FMath::Sin(3.f * A + 0.4f), Thick = 4.2f * (1.f + 0.18f * FMath::Sin(A + 2.f));
+				const float Tall = 2.4f * (0.80f + 0.18f * FMath::Sin(A + 0.5f) + 0.10f * FMath::Sin(4.f * A)) * (1.f - 0.6f * FMath::Exp(-FMath::Square((FMath::Abs(A) - 3.1416f) / 0.32f)));
+				Mound = FMath::Max(Mound, Tall * FMath::Exp(-FMath::Square((R - Rim) / Thick)) - 0.05f);
 			}
 			// boulders, worn round
 			if (U > 42.f && U < 84.f && FMath::Abs(V) < 27.f)
@@ -122,11 +145,11 @@ struct FJeepCourseShape
 				{
 					for (int32 B = Cv - 1; B <= Cv + 1; ++B)
 					{
-						const float Pu = (A + 0.2f + 0.6f * Dice(A, B, 1)) * 5.f, Pv = (B + 0.2f + 0.6f * Dice(A, B, 2)) * 5.f;
-						if (Pu < 46.f || Pu > 80.f || FMath::Abs(Pv) > 23.f) continue;
-						const float Size = 1.8f + 0.9f * Dice(A, B, 3), Tall = 0.22f + 0.36f * Dice(A, B, 4);
-						const float Q = (FMath::Square(U - Pu) + FMath::Square(V - Pv)) / (Size * Size);
-						if (Q < 1.f) Rock = FMath::Max(Rock, Tall * (1.f - Q) * FMath::Sqrt(1.f - Q));
+						FBoulder O;
+						if (!Boulder(A, B, O)) continue;
+						const float Cs = FMath::Cos(O.Turn), Sn = FMath::Sin(O.Turn), X = (U - O.U) * Cs + (V - O.V) * Sn, Y = (V - O.V) * Cs - (U - O.U) * Sn;
+						const float Q = FMath::Square(X / O.Long) + FMath::Square(Y / O.Wide);
+						if (Q < 1.f) Rock = FMath::Max(Rock, O.Tall * (1.f - Q) * FMath::Sqrt(1.f - Q));
 					}
 				}
 			}
@@ -142,6 +165,7 @@ struct FJeepCourseShape
 
 		FSample R;
 		R.Track = 1.f - Ramp(Side, HalfWidth - 0.9f, HalfWidth + 1.f);
+		R.Bump = Rock;
 		R.Rock = FMath::Clamp(Rock / 0.12f, 0.f, 1.f);
 		R.Soil = FMath::Clamp(Heap / 0.4f, 0.f, 1.f);
 		R.Heap = Heap;

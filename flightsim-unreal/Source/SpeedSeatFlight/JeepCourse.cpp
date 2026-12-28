@@ -1,17 +1,27 @@
 #include "JeepCourse.h"
+#include "JeepCourseBake.h"
 #include "JeepCourseLook.h"
 #include "JeepCourseShape.h"
+#include "Async/Async.h"
 #include "Async/ParallelFor.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Engine/AssetManager.h"
 #include "Engine/StaticMesh.h"
+#include "Engine/StreamableManager.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
 #include "HAL/IConsoleManager.h"
 #include "Materials/MaterialInterface.h"
 #include "MeshDescription.h"
-#include "ProceduralMeshComponent.h"
+#include "Misc/CommandLine.h"
+#include "Misc/PackageName.h"
+#include "Misc/Parse.h"
+#include "PhysicsEngine/BodySetup.h"
 #include "StaticMeshAttributes.h"
 #include "StaticMeshResources.h"
+#include "UObject/Package.h"
+#include "UObject/SavePackage.h"
 
 namespace
 {
@@ -41,6 +51,9 @@ namespace
 	// a running game keeps the files it shows open: new versions are tried in a folder of their own (import_course.py)
 	TAutoConsoleVariable<FString> CourseKit(TEXT("ssf.CourseKit"), TEXT("Course"), TEXT("Folder below /Game/Flight/Jeep with the materials and props of the jeep course"));
 
+	TAutoConsoleVariable<int32> CourseLive(TEXT("ssf.CourseLive"), 0, TEXT("1: work the jeep course out when the game starts (seconds) instead of loading what bake_course.py has made"));
+	constexpr double FrameShare = 0.0015;      // s for putting parts into the world, each frame
+
 	/** Across the track, from the outside inwards. */
 	float StripD(int32 C) { return C < 16 ? StripHalf - 0.25f * C : C <= 120 ? StripFine - 0.125f * (C - 16) : -StripFine - 0.25f * (C - 120); }
 
@@ -58,15 +71,37 @@ namespace
 		return C && C->GetInt() <= 0;
 	}
 
-	FString KitPath(const TCHAR* Name)
+	const TCHAR* const PrintMat = TEXT("/Game/Flight/Jeep/Car/M_JeepTyreTrack.M_JeepTyreTrack");
+	const TCHAR* const BoulderMesh = TEXT("/Game/Fab/Megascans/3D/Tundra_Icelandic_Rock_Boulder_Volcanic_Medium_32_yibmaat/Medium/SM_yibmaat_tier_2/StaticMeshes/SM_yibmaat_tier_2.SM_yibmaat_tier_2");
+	const TCHAR* const TuftMesh = TEXT("/Game/Flight/Vegetation/Plants/SM_GC_TuftDry.SM_GC_TuftDry");
+	const TCHAR* const TallMesh = TEXT("/Game/Flight/Vegetation/Plants/SM_GC_TuftTall.SM_GC_TuftTall");
+}
+
+FString AJeepCourse::KitPath(const TCHAR* Name) const { return FString::Printf(TEXT("/Game/Flight/Jeep/%s/%s.%s"), *KitName, Name, Name); }
+
+TArray<FString> AJeepCourse::KitPaths() const
+{
+	TArray<FString> P = { PrintMat, BoulderMesh, TuftMesh, TallMesh };
+	for (const TCHAR* N : { TEXT("M_JeepCourse"), TEXT("M_JeepStone"), TEXT("SM_Course_Gravel_A"), TEXT("SM_Course_Gravel_B"), TEXT("SM_Course_Stones"), TEXT("SM_Course_Clods"),
+		TEXT("SM_Course_Gate"), TEXT("SM_Course_Arrow"), TEXT("SM_Course_Tyres_A"), TEXT("SM_Course_Tyres_B"), TEXT("SM_Course_Tyres_C"), TEXT("SM_Course_TyreWall"), TEXT("SM_Course_Fence"),
+		TEXT("SM_Course_Banner_1"), TEXT("SM_Course_Banner_2"), TEXT("SM_Course_Banner_3"), TEXT("SM_Course_Banner_4"), TEXT("SM_Course_Post"), TEXT("SM_Course_Flag_1"), TEXT("SM_Course_Flag_2") }) P.Add(KitPath(N));
+	return P;
+}
+
+void AJeepCourse::FillKit(bool bLoad)
+{
+	for (const FString& P : KitPaths())
 	{
-		return FString::Printf(TEXT("/Game/Flight/Jeep/%s/%s.%s"), *CourseKit.GetValueOnGameThread(), Name, Name);
+		UObject* O = bLoad ? StaticLoadObject(UObject::StaticClass(), nullptr, *P, nullptr, LOAD_NoWarn | LOAD_Quiet) : FSoftObjectPath(P).ResolveObject();
+		if (O) Kit.Add(P, O);
+		else UE_LOG(LogTemp, Warning, TEXT("JeepCourse: %s is missing"), *P);
 	}
 }
 
 AJeepCourse::AJeepCourse()
 {
-	PrimaryActorTick.bCanEverTick = false;
+	PrimaryActorTick.bCanEverTick = true;      // only until everything is there
+	PrimaryActorTick.bStartWithTickEnabled = false;
 	Root = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
 	RootComponent = Root;
 }
@@ -102,20 +137,43 @@ bool AJeepCourse::TraceLandscape(const FVector& Ue, float& HeightM) const
 	return false;
 }
 
-void AJeepCourse::SampleGround()
+bool AJeepCourse::SampleGround(double Until)
 {
-	GroundU = FMath::CeilToInt32(2.f * FShape::HalfU / Coarse) + 1;
-	GroundV = FMath::CeilToInt32(2.f * FShape::HalfV / Coarse) + 1;
-	Ground.SetNumZeroed(GroundU * GroundV);
-	float Last = 25.f;
-	for (int32 J = 0; J < GroundV; ++J)
+	if (NextGround == 0)
 	{
-		for (int32 I = 0; I < GroundU; ++I)
-		{
-			TraceLandscape(ToUe(-FShape::HalfU + I * Coarse, -FShape::HalfV + J * Coarse, 0.f), Last);
-			Ground[J * GroundU + I] = Last;
-		}
+		GroundU = FMath::CeilToInt32(2.f * FShape::HalfU / Coarse) + 1;
+		GroundV = FMath::CeilToInt32(2.f * FShape::HalfV / Coarse) + 1;
+		Ground.SetNumZeroed(GroundU * GroundV);
+		LastHeight = 25.f;
 	}
+	while (NextGround < Ground.Num())
+	{
+		TraceLandscape(ToUe(-FShape::HalfU + (NextGround % GroundU) * Coarse, -FShape::HalfV + (NextGround / GroundU) * Coarse, 0.f), LastHeight);
+		Ground[NextGround++] = LastHeight;
+		if (NextGround % 16 == 0 && FPlatformTime::Seconds() > Until) break;
+	}
+	return NextGround >= Ground.Num();
+}
+
+bool AJeepCourse::SampleLand(double Until)
+{
+	if (NextLand == 0)
+	{
+		// the landscape at its own points, so that the thin edge neither floats nor sinks
+		LandI = FMath::FloorToInt32((FShape::North + LookV0) / LandCell) - 1;
+		LandJ = FMath::FloorToInt32((FShape::East + LookU0) / LandCell) - 1;
+		LandNx = FMath::CeilToInt32(-2.f * LookV0 / LandCell) + 4;
+		LandNy = FMath::CeilToInt32(-2.f * LookU0 / LandCell) + 4;
+		Land.SetNumZeroed(LandNx * LandNy);
+		LastHeight = 25.f;
+	}
+	while (NextLand < Land.Num())
+	{
+		TraceLandscape(FVector(LandI + NextLand % LandNx, LandJ + NextLand / LandNx, 0) * LandCell * 100.f, LastHeight);
+		Land[NextLand++] = LastHeight;
+		if (NextLand % 16 == 0 && FPlatformTime::Seconds() > Until) break;
+	}
+	return NextLand >= Land.Num();
 }
 
 float AJeepCourse::GroundAt(float U, float V) const
@@ -154,21 +212,6 @@ FVector AJeepCourse::LookNormal(float U, float V) const
 
 void AJeepCourse::SampleLook()
 {
-	// the landscape at its own points, so that the thin edge neither floats nor sinks
-	LandI = FMath::FloorToInt32((FShape::North + LookV0) / LandCell) - 1;
-	LandJ = FMath::FloorToInt32((FShape::East + LookU0) / LandCell) - 1;
-	LandNx = FMath::CeilToInt32(-2.f * LookV0 / LandCell) + 4;
-	LandNy = FMath::CeilToInt32(-2.f * LookU0 / LandCell) + 4;
-	Land.SetNumZeroed(LandNx * LandNy);
-	float Last = 25.f;
-	for (int32 J = 0; J < LandNy; ++J)
-	{
-		for (int32 I = 0; I < LandNx; ++I)
-		{
-			TraceLandscape(FVector(LandI + I, LandJ + J, 0) * LandCell * 100.f, Last);
-			Land[J * LandNx + I] = Last;
-		}
-	}
 	Look.SetNumUninitialized(LookNu * LookNv);
 	ParallelFor(LookNv, [this](int32 J)
 	{
@@ -255,33 +298,133 @@ void AJeepCourse::BuildLookTile(int32 I0, int32 J0, UMaterialInterface* Mat)
 		}
 		if (M.Triangles().Num() == 0) return;
 	}
-	ShowMesh(Desc, Sizes, Origin, Mat);
+	AddPiece(Desc, Sizes, Origin, Mat, false, false);
 }
 
-void AJeepCourse::ShowMesh(const TArray<FMeshDescription>& Desc, const float* Sizes, const FVector& Origin, UMaterialInterface* Mat)
+void AJeepCourse::AddPiece(TArray<FMeshDescription>& Desc, const float* Sizes, const FVector& Origin, UMaterialInterface* Mat, bool bDrive, bool bFine, float Reach)
 {
-	UStaticMesh* Mesh = NewObject<UStaticMesh>(this);
+	FRaw& R = Raw.AddDefaulted_GetRef();
+	if (Sizes) R.Sizes.Append(Sizes, Desc.Num());
+	R.Desc = MoveTemp(Desc);
+	R.At = Origin;
+	R.Mat = Mat;
+	R.bDrive = bDrive;
+	R.bFine = bFine;
+	R.Reach = Reach;
+}
+
+void AJeepCourse::MakePiece(UJeepCourseBake* To, FRaw& R)
+{
+	TArray<FMeshDescription>& Desc = R.Desc;
+	const float* Sizes = R.Sizes.Num() ? R.Sizes.GetData() : nullptr;
+	UMaterialInterface* Mat = R.Mat;
+	const bool bDrive = R.bDrive;
+	UStaticMesh* Mesh = NewObject<UStaticMesh>(To, *FString::Printf(TEXT("Ground_%d"), To->Pieces.Num()));
 	FStaticMaterial Slot(Mat, TEXT("Earth"));
 #if WITH_EDITORONLY_DATA
 	Slot.ImportedMaterialSlotName = TEXT("Earth");      // (the packaged game does not have it)
 #endif
 	Mesh->GetStaticMaterials().Add(Slot);
-	UStaticMesh::FBuildMeshDescriptionsParams P;
-	P.bMarkPackageDirty = false;
-	P.bCommitMeshDescription = false;
-	P.bFastBuild = true;
-	TArray<const FMeshDescription*> Of;
-	for (const FMeshDescription& M : Desc) Of.Add(&M);
-	if (!Mesh->BuildFromMeshDescriptions(Of, P) || !Mesh->GetRenderData()) return;
-	for (int32 L = 0; L < Desc.Num(); ++L) Mesh->GetRenderData()->ScreenSize[L].Default = Sizes[L];
-	LookMeshes.Add(Mesh);
+	Mesh->NeverStream = true;
+	Mesh->CreateBodySetup();
+	UBodySetup* Body = Mesh->GetBodySetup();
+	if (bDrive) Body->CollisionTraceFlag = CTF_UseComplexAsSimple;
+	else Body->bNeverNeedsCookedCollisionData = true;
+#if WITH_EDITOR
+	if (bToFiles)
+	{
+		Mesh->bGenerateMeshDistanceField = false;
+		Mesh->SetAutoComputeLODScreenSize(false);
+		Mesh->SetNumSourceModels(Desc.Num());
+		for (int32 L = 0; L < Desc.Num(); ++L)
+		{
+			FStaticMeshSourceModel& M = Mesh->GetSourceModel(L);
+			M.BuildSettings.bRecomputeNormals = M.BuildSettings.bRecomputeTangents = false;
+			M.BuildSettings.bRemoveDegenerates = M.BuildSettings.bGenerateLightmapUVs = false;
+			M.ScreenSize.Default = Sizes ? Sizes[L] : 1.f;
+			Mesh->CreateMeshDescription(L, MoveTemp(Desc[L]));
+			Mesh->CommitMeshDescription(L);
+		}
+		Mesh->Build(true);
+	}
+	else
+#endif
+	{
+		UStaticMesh::FBuildMeshDescriptionsParams P;
+		P.bMarkPackageDirty = false;
+		P.bCommitMeshDescription = false;
+		P.bFastBuild = true;
+		P.bAllowCpuAccess = bDrive;       // the collision is made from it
+		TArray<const FMeshDescription*> Of;
+		for (const FMeshDescription& M : Desc) Of.Add(&M);
+		if (!Mesh->BuildFromMeshDescriptions(Of, P)) return;
+		if (Sizes && Mesh->GetRenderData()) for (int32 L = 0; L < Desc.Num(); ++L) Mesh->GetRenderData()->ScreenSize[L].Default = Sizes[L];
+		if (bDrive) Body->CreatePhysicsMeshes();
+	}
+	if (!Mesh->GetRenderData()) return;
+	FJeepCoursePiece& Q = To->Pieces.AddDefaulted_GetRef();
+	Q.Mesh = Mesh;
+	Q.At = R.At;
+	Q.bFine = R.bFine;
+	Q.Reach = R.Reach;
+}
+
+void AJeepCourse::ShowLook(const FJeepCoursePiece& P)
+{
 	UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(this);
-	C->SetStaticMesh(Mesh);
+	C->SetStaticMesh(P.Mesh);
 	C->SetupAttachment(Root);
-	C->SetWorldLocation(Origin);
+	C->SetWorldLocation(P.At);
 	C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	C->bAffectDistanceFieldLighting = false;
+	if (P.Reach > 0.f)
+	{
+		C->SetCastShadow(false);
+		C->SetCullDistance(P.Reach * (bLow ? 60.f : 100.f));
+	}
+	if (P.bFine && bLow)
+	{
+		C->bOverrideMinLOD = true;
+		C->MinLOD = 1;
+	}
 	C->RegisterComponent();
+	Props.Add(C);
+}
+
+void AJeepCourse::ShowDrive(const FJeepCoursePiece& P)
+{
+	UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(this);
+	C->SetStaticMesh(P.Mesh);
+	C->SetupAttachment(Root);
+	C->ComponentTags.Add(TEXT("Runway"));     // ground for every vehicle, not an obstacle
+	C->ComponentTags.Add(TEXT("JeepCourse"));
+	C->SetWorldLocation(P.At);
+	C->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+	C->SetCollisionObjectType(ECC_WorldStatic);
+	C->SetCollisionResponseToAllChannels(ECR_Ignore);   // found by the vehicles' object traces; the plants' traces look for the landscape
+	C->SetVisibility(false);           // the wheels' ground; the eye gets ShowLook
+	C->SetCastShadow(false);
+	C->bAffectDistanceFieldLighting = false;
+	C->RegisterComponent();
+	Tiles.Add(C);
+}
+
+void AJeepCourse::ShowSwarm(const FJeepCourseSwarm& S)
+{
+	if (!S.Mesh || S.For == (bLow ? 2 : 1)) return;
+	UHierarchicalInstancedStaticMeshComponent* C = NewObject<UHierarchicalInstancedStaticMeshComponent>(this);
+	C->SetStaticMesh(S.Mesh);
+	if (S.Material) C->SetMaterial(0, S.Material);
+	// far from what throws them the shadows of cloth read as holes in the ground, and turn the grass below it black
+	const FString Name = S.Mesh->GetName();
+	if (Name.Contains(TEXT("Flag")) || Name.Contains(TEXT("Banner"))) C->SetCastShadow(false);
+	C->SetupAttachment(Root);
+	C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	C->SetCullDistances(int32(S.Reach * 65.f), int32(S.Reach * 100.f));
+	C->bAffectDynamicIndirectLighting = false;
+	C->bAffectDistanceFieldLighting = false;
+	C->RegisterComponent();
+	C->AddInstances(S.At, false, true);
 	Props.Add(C);
 }
 
@@ -324,7 +467,7 @@ void AJeepCourse::BuildStrip(UMaterialInterface* Mat)
 		}
 	});
 	// Niedrig does without the finest level: 5 400 triangles for each 26 m instead of 21 800
-	const int32 First = IsLow() ? 1 : 0;
+	const int32 First = bLow && !bToFiles ? 1 : 0;
 	constexpr int32 Steps[] = { 1, 2, 4, 8 };
 	constexpr float Sizes[] = { 2.f, 1.2f, 0.45f, 0.19f };      // up to 34, 90 and 215 m
 	for (int32 T = 0; T < StripTiles; ++T)
@@ -388,15 +531,21 @@ void AJeepCourse::BuildStrip(UMaterialInterface* Mat)
 				}
 			}
 		}
-		ShowMesh(Desc, Sizes + First, Base + FVector(Mid), Mat);
+		AddPiece(Desc, Sizes + First, Base + FVector(Mid), Mat, false, First == 0);
 	}
 }
 
 void AJeepCourse::BuildTile(int32 U0, int32 V0, int32 Nu, int32 Nv)
 {
-	TArray<FVector> Verts;
-	TArray<int32> Tris;
-	Verts.Reserve((Nu + 1) * (Nv + 1));
+	TArray<FMeshDescription> Desc;
+	FMeshDescription& M = Desc.AddDefaulted_GetRef();
+	FStaticMeshAttributes At(M);
+	At.Register();
+	TVertexAttributesRef<FVector3f> Pos = At.GetVertexPositions();
+	TVertexInstanceAttributesRef<FVector3f> Nrm = At.GetVertexInstanceNormals(), Tan = At.GetVertexInstanceTangents();
+	const FPolygonGroupID Group = M.CreatePolygonGroup();
+	At.GetPolygonGroupMaterialSlotNames()[Group] = TEXT("Earth");
+	TArray<FVertexInstanceID> Id;
 	TArray<bool> Seen;
 	const FVector Origin = ToUe(-FShape::HalfU + U0 * Cell, -FShape::HalfV + V0 * Cell, GroundAt(-FShape::HalfU + U0 * Cell, -FShape::HalfV + V0 * Cell));
 	bool bAny = false;
@@ -406,7 +555,11 @@ void AJeepCourse::BuildTile(int32 U0, int32 V0, int32 Nu, int32 Nv)
 		{
 			const float U = -FShape::HalfU + (U0 + I) * Cell, V = -FShape::HalfV + (V0 + J) * Cell;
 			const float H = FShape::At(U, V).Height;
-			Verts.Add(ToUe(U, V, GroundAt(U, V) + H) - Origin);
+			const FVertexID P = M.CreateVertex();
+			Pos[P] = FVector3f(ToUe(U, V, GroundAt(U, V) + H) - Origin);
+			Id.Add(M.CreateVertexInstance(P));
+			Nrm[Id.Last()] = FVector3f(0, 0, 1);
+			Tan[Id.Last()] = FVector3f(0, 1, 0);
 			const bool bUp = H > -0.33f;
 			Seen.Add(bUp);
 			bAny |= bUp;
@@ -420,39 +573,80 @@ void AJeepCourse::BuildTile(int32 U0, int32 V0, int32 Nu, int32 Nv)
 			const int32 A = J * (Nu + 1) + I, B = A + 1, C = A + Nu + 1, D = C + 1;
 			if (!Seen[A] && !Seen[B] && !Seen[C] && !Seen[D]) continue;   // all of it is under the grass
 			// U = east (+Y), V = south (-X): this order faces up in Unreal
-			Tris.Append({ A, C, B, B, C, D });
+			M.CreateTriangle(Group, { Id[A], Id[C], Id[B] });
+			M.CreateTriangle(Group, { Id[B], Id[C], Id[D] });
 		}
 	}
-	UProceduralMeshComponent* M = NewObject<UProceduralMeshComponent>(this);
-	M->SetupAttachment(Root);
-	M->bUseComplexAsSimpleCollision = true;
-	M->bUseAsyncCooking = false;       // the jeep stands on it in the first frame
-	M->ComponentTags.Add(TEXT("Runway"));     // ground for every vehicle, not an obstacle
-	M->ComponentTags.Add(TEXT("JeepCourse"));
-	M->SetWorldLocation(Origin);
-	M->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
-	M->SetCollisionObjectType(ECC_WorldStatic);
-	M->SetCollisionResponseToAllChannels(ECR_Ignore);   // found by the vehicles' object traces; the plants' traces look for the landscape
-	M->SetVisibility(false);           // the wheels' ground; the eye gets BuildLookTile
-	M->SetCastShadow(false);
-	M->RegisterComponent();
-	M->CreateMeshSection_LinearColor(0, Verts, Tris, TArray<FVector>(), TArray<FVector2D>(), TArray<FLinearColor>(), TArray<FProcMeshTangent>(), true, false);
-	Tiles.Add(M);
+	if (M.Triangles().Num()) AddPiece(Desc, nullptr, Origin, nullptr, true, false);
 }
 
-UHierarchicalInstancedStaticMeshComponent* AJeepCourse::Swarm(const FString& Path, float Reach)
+void AJeepCourse::BuildPrints()
 {
-	UStaticMesh* Mesh = LoadObject<UStaticMesh>(nullptr, *Path, nullptr, LOAD_NoWarn | LOAD_Quiet);
-	if (!Mesh) return nullptr;
-	UHierarchicalInstancedStaticMeshComponent* C = NewObject<UHierarchicalInstancedStaticMeshComponent>(this);
-	C->SetStaticMesh(Mesh);
-	C->SetupAttachment(Root);
-	C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-	C->SetCullDistances(int32(Reach * 65.f), int32(Reach * 100.f));
-	C->bAffectDynamicIndirectLighting = false;
-	C->bAffectDistanceFieldLighting = false;
-	C->RegisterComponent();
-	return C;
+	UMaterialInterface* Mat = Part<UMaterialInterface>(PrintMat);
+	if (!Mat) return;
+	typedef FJeepCourseLook::FRuts FRuts;
+	const FRuts& Ruts = FJeepCourseLook::Ruts();
+	constexpr float Half = 0.145f, Step = FShape::Length / StripRows;
+	for (int32 T = 0; T < StripTiles; ++T)
+	{
+		TArray<FMeshDescription> Desc;
+		FMeshDescription& M = Desc.AddDefaulted_GetRef();
+		FStaticMeshAttributes Att(M);
+		Att.Register();
+		TVertexAttributesRef<FVector3f> Pos = Att.GetVertexPositions();
+		TVertexInstanceAttributesRef<FVector3f> Nr = Att.GetVertexInstanceNormals(), Tan = Att.GetVertexInstanceTangents();
+		TVertexInstanceAttributesRef<FVector2f> Uv = Att.GetVertexInstanceUVs();
+		TVertexInstanceAttributesRef<FVector4f> Col = Att.GetVertexInstanceColors();
+		const FPolygonGroupID Group = M.CreatePolygonGroup();
+		Att.GetPolygonGroupMaterialSlotNames()[Group] = TEXT("Earth");
+		float Um, Vm, Du, Dv;
+		FShape::Centre((T + 0.5f) * StripTile * Step, Um, Vm, Du, Dv);
+		const FVector Origin = ToUe(Um, Vm, GroundAt(Um, Vm));
+		// the last passes: the usual line and a few strays
+		for (int32 K = FRuts::Passes - 6; K < FRuts::Passes; ++K)
+		{
+			for (const float Wheel : { -0.78f, 0.78f })
+			{
+				FVertexInstanceID Before[2];
+				float AlphaBefore = 0.f;
+				for (int32 I = 0; I <= StripTile; ++I)
+				{
+					const float S = (T * StripTile + I) * Step, X = S / FShape::Length * FRuts::Stations;
+					const int32 A = int32(X) % FRuts::Stations, B = (A + 1) % FRuts::Stations;
+					const float F = X - FMath::FloorToFloat(X);
+					const float Line = FMath::Lerp(Ruts.Middle[K][A], Ruts.Middle[K][B], F) + Wheel, Deep = FMath::Lerp(Ruts.Deep[K][A], Ruts.Deep[K][B], F);
+					// dried out and blown over in places
+					const float Alpha = FMath::Clamp(1.5f * Deep - 0.35f + 0.55f * FJeepCourseLook::Noise(S / 2.7f + 9.f * K, Wheel, 91), 0.f, 0.9f);
+					FVertexInstanceID Now[2];
+					FShape::Centre(S, Um, Vm, Du, Dv);
+					for (int32 E = 0; E < 2; ++E)
+					{
+						const float D = Line + (E ? -Half : Half), U = Um + Dv * D, V = Vm - Du * D;
+						float Packed;
+						const float Z = FJeepCourseLook::Surface(U, V, GroundAt(U, V), LandAt(U, V)) + FMath::Max(Ruts.At(S, D, Packed), Ruts.At(S, Line, Packed)) + 0.012f;
+						const FVertexID P = M.CreateVertex();
+						Pos[P] = FVector3f(ToUe(U, V, Z) - Origin);
+						Now[E] = M.CreateVertexInstance(P);
+						Nr[Now[E]] = FVector3f(0, 0, 1);
+						Tan[Now[E]] = FVector3f(0, 1, 0);
+						Uv.Set(Now[E], 0, FVector2f(float(E), S / 0.5f));
+						Col[Now[E]] = FVector4f(1, 1, 1, Alpha);
+					}
+					if (I && (Alpha > 0.02f || AlphaBefore > 0.02f))
+					{
+						// the same order as in BuildStrip: outside to inside is to the right of the way
+						M.CreateTriangle(Group, { Before[0], Before[1], Now[0] });
+						M.CreateTriangle(Group, { Now[0], Before[1], Now[1] });
+					}
+					Before[0] = Now[0];
+					Before[1] = Now[1];
+					AlphaBefore = Alpha;
+				}
+			}
+		}
+		if (M.Triangles().Num() == 0) continue;
+		AddPiece(Desc, nullptr, Origin, Mat, false, false, 42.f);
+	}
 }
 
 void AJeepCourse::PlaceProps()
@@ -556,15 +750,19 @@ void AJeepCourse::PlaceProps()
 	for (int32 K = 0; K < Kinds; ++K)
 	{
 		if (Set[K].Num() == 0) continue;
-		if (UHierarchicalInstancedStaticMeshComponent* C = Swarm(KitPath(*(FString(TEXT("SM_Course_")) + Names[K])), Reach[K])) C->AddInstances(Set[K], false, true);
-		else UE_LOG(LogTemp, Warning, TEXT("JeepCourse: SM_Course_%s is missing"), Names[K]);
+		FJeepCourseSwarm S;
+		S.Mesh = Part<UStaticMesh>(KitPath(*(FString(TEXT("SM_Course_")) + Names[K])));
+		S.Reach = Reach[K];
+		S.At = MoveTemp(Set[K]);
+		if (S.Mesh) RawSwarms.Add(MoveTemp(S));
 	}
 }
 
-void AJeepCourse::Dress()
+void AJeepCourse::Dress(int32 For)
 {
 	FRandomStream R(41);
 	TArray<FTransform> At[8];
+	TArray<FShape::FBoulder> Big;
 	// lies on the ground and leans with it; Sink in m
 	auto Lay = [&](int32 K, float U, float V, float Scale, float Sink, float Tilt)
 	{
@@ -577,7 +775,7 @@ void AJeepCourse::Dress()
 		At[K].Add(FTransform(Q, ToUe(U, V, FMath::Max(LookAt(U, V), LandAt(U, V)) + Rut - Sink), FVector(Scale)));
 	};
 	enum { GravelA, GravelB, Stones, Clods, Boulder, Tuft, Tall, Kinds };
-	for (float S = 0.f; S < FShape::Length; S += 0.20f)
+	for (float S = 0.f; S < FShape::Length; S += For == 1 ? 0.17f : 0.11f)
 	{
 		float U, V, Du, Dv;
 		FShape::Centre(S, U, V, Du, Dv);
@@ -599,18 +797,46 @@ void AJeepCourse::Dress()
 		}
 	}
 	// what the wheels have thrown up lies on the ridges between the ruts, not in them
-	const int32 Crumbs = IsLow() ? 5000 : 14000;
+	const int32 Crumbs = For == 1 ? 11000 : 45000;
 	for (int32 I = 0; I < Crumbs; ++I)
 	{
 		float U, V, Du, Dv, Packed;
 		const float S = R.FRandRange(0.f, FShape::Length), D = R.FRandRange(-6.2f, 6.2f);
 		const float H = FJeepCourseLook::Ruts().At(S, D, Packed);
-		if (Packed > 0.25f || H < 0.006f || R.FRand() > 0.25f + 30.f * H) continue;
+		if (Packed > 0.25f || R.FRand() > 0.07f + 26.f * FMath::Max(H, 0.f)) continue;
 		FShape::Centre(S, U, V, Du, Dv);
 		const float A = U + Dv * D, B = V - Du * D, P = R.FRand();
 		if (P < 0.45f) Lay(Clods, A, B, 0.30f + 0.35f * FMath::Square(R.FRand()), 0.012f, 6.f);
 		else if (P < 0.92f) Lay(P < 0.7f ? GravelA : GravelB, A, B, R.FRandRange(0.45f, 0.9f), 0.008f, 0.f);
 		else Lay(Stones, A, B, 0.30f + 0.35f * R.FRand(), 0.01f, 8.f);
+	}
+	// loose soil on the banks: a band of clods where the wheels throw it, some of it rolled back down
+	for (int32 I = 0; I < (For == 1 ? 1500 : 4200); ++I)
+	{
+		const float Curve = PI * FShape::Radius, S = (I % 2 ? 2.f : 4.f) * FShape::Straight + (I % 2 ? 0.f : Curve) + R.FRandRange(16.f, Curve - 16.f);
+		const float P = R.FRand(), D = P < 0.72f ? 6.8f + 1.5f * (R.FRand() + R.FRand() - 1.f) : P < 0.88f ? R.FRandRange(7.8f, 10.5f) : R.FRandRange(4.2f, 6.f);
+		if (FJeepCourseLook::Noise(S / 2.3f, 2.f, 67) + 0.75f < 1.5f * R.FRand()) continue;
+		float U, V, Du, Dv;
+		FShape::Centre(S, U, V, Du, Dv);
+		const float Q = R.FRand();
+		Lay(Q < 0.62f ? Clods : Q < 0.80f ? GravelA : Q < 0.95f ? GravelB : Stones, U + Dv * D, V - Du * D, (D > 6.1f ? 0.70f : 0.40f) + 0.95f * FMath::Square(R.FRand()), 0.015f, 8.f);
+	}
+	// the boulders one climbs over: scanned stones sunk into the earth, as high as the ground the wheels feel there
+	for (int32 A = 8; A <= 17; ++A)
+	{
+		for (int32 B = -6; B <= 5; ++B)
+		{
+			FShape::FBoulder O;
+			if (!FShape::Boulder(A, B, O)) continue;
+			Big.Add(O);
+			// what has broken off lies round it
+			for (int32 I = 0; I < 5; ++I)
+			{
+				const float W = R.FRandRange(0.f, 6.283f), Q = R.FRandRange(0.95f, 1.5f), U = O.U + O.Long * Q * FMath::Cos(W), V = O.V + O.Long * Q * FMath::Sin(W), P = R.FRand();
+				if (P < 0.25f) Lay(Boulder, U, V, 0.18f + 0.40f * FMath::Square(R.FRand()), 0.03f, 25.f);
+				else Lay(P < 0.55f ? Stones : P < 0.8f ? Clods : GravelA, U, V, 0.7f + 0.8f * R.FRand(), 0.015f, 8.f);
+			}
+		}
 	}
 	for (int32 I = 0; I < 16000; ++I)
 	{
@@ -628,66 +854,356 @@ void AJeepCourse::Dress()
 	const FString Path[Kinds] = {
 		KitPath(TEXT("SM_Course_Gravel_A")), KitPath(TEXT("SM_Course_Gravel_B")),
 		KitPath(TEXT("SM_Course_Stones")), KitPath(TEXT("SM_Course_Clods")),
-		TEXT("/Game/Fab/Megascans/3D/Tundra_Icelandic_Rock_Boulder_Volcanic_Medium_32_yibmaat/Medium/SM_yibmaat_tier_2/StaticMeshes/SM_yibmaat_tier_2.SM_yibmaat_tier_2"),
-		TEXT("/Game/Flight/Vegetation/Plants/SM_GC_TuftDry.SM_GC_TuftDry"), TEXT("/Game/Flight/Vegetation/Plants/SM_GC_TuftTall.SM_GC_TuftTall") };
+		BoulderMesh, TuftMesh, TallMesh };
 	const float Reach[Kinds] = { 45.f, 45.f, 70.f, 90.f, 160.f, 80.f, 90.f };
 	int32 Total = 0;
 	for (int32 K = 0; K < Kinds; ++K)
 	{
-		UHierarchicalInstancedStaticMeshComponent* C = At[K].Num() ? Swarm(Path[K], Reach[K]) : nullptr;
-		if (!C) continue;
+		FJeepCourseSwarm S;
+		S.Mesh = At[K].Num() ? Part<UStaticMesh>(Path[K]) : nullptr;
+		if (!S.Mesh) continue;
+		S.Reach = Reach[K];
+		S.For = For;
 		if (K == Tuft || K == Tall)
 		{
 			// the dark foot of the plant belongs under the ground
-			const double Foot = C->GetStaticMesh()->GetBoundingBox().Max.Z * 0.24;
+			const double Foot = S.Mesh->GetBoundingBox().Max.Z * 0.24;
 			for (FTransform& T : At[K]) T.AddToTranslation(FVector(0, 0, -Foot * T.GetScale3D().Z));
 		}
 		if (K == Boulder)
 		{
 			// a scan of a metre and a half: Scale above is its size in metres
-			const float Size = FMath::Max(float(C->GetStaticMesh()->GetBounds().BoxExtent.GetMax()) * 0.02f, 0.01f), Low = float(C->GetStaticMesh()->GetBoundingBox().Min.Z);
+			const float Size = FMath::Max(float(S.Mesh->GetBounds().BoxExtent.GetMax()) * 0.02f, 0.01f), Low = float(S.Mesh->GetBoundingBox().Min.Z);
 			for (FTransform& T : At[K])
 			{
 				const double Now = T.GetScale3D().X / Size;
 				T.SetScale3D(FVector(Now, Now, Now * R.FRandRange(0.6f, 0.95f)));
 				T.AddToTranslation(FVector(0, 0, -Low * Now * 0.35f));
 			}
-			if (UMaterialInterface* Mat = LoadObject<UMaterialInterface>(nullptr, *KitPath(TEXT("M_JeepStone")), nullptr, LOAD_NoWarn | LOAD_Quiet)) C->SetMaterial(0, Mat);
+			const FBox Box = S.Mesh->GetBoundingBox();
+			FJeepCourseSwarm Large;
+			// two to each, back to back: the scan is thick at one end and thin at the other
+			for (int32 I = 0; I < 2 * Big.Num(); ++I)
+			{
+				const FShape::FBoulder& O = Big[I / 2];
+				const float Less = I % 2 ? R.FRandRange(0.72f, 0.9f) : 1.f;
+				// 0.55 of its height is above the ground; a hand higher than what the wheels feel, never lower
+				const FVector Now(200.f * O.Long * 0.92f / Box.GetSize().X, 200.f * O.Wide * 0.92f / Box.GetSize().Y, (O.Tall * Less + 0.05f) * 100.f / 0.55f / Box.GetSize().Z);
+				const FQuat Q(FVector::UpVector, HALF_PI + O.Turn + (I % 2 ? PI + R.FRandRange(-0.35f, 0.35f) : 0.f));
+				const FVector Foot = ToUe(O.U, O.V, GroundAt(O.U, O.V) + 0.03f) - Q.RotateVector(FVector(Box.GetCenter().X * Now.X, Box.GetCenter().Y * Now.Y, 0.f));
+				Large.At.Add(FTransform(Q, Foot - FVector(0, 0, (Box.Min.Z + 0.45f * Box.GetSize().Z) * Now.Z), Now));
+			}
+			S.Material = Part<UMaterialInterface>(KitPath(TEXT("M_JeepStone")));
+			Large.Mesh = S.Mesh;
+			Large.Material = S.Material;
+			Large.Reach = 450.f;
+			Large.For = For;
+			RawSwarms.Add(MoveTemp(Large));
 		}
-		C->AddInstances(At[K], false, true);
 		Total += At[K].Num();
+		S.At = At[K];
+		RawSwarms.Add(MoveTemp(S));
 	}
 	UE_LOG(LogTemp, Display, TEXT("JeepCourse: %d stones, clods and tufts (gravel %d + %d, stones %d, clods %d, boulders %d, grass %d + %d)"), Total,
 		At[0].Num(), At[1].Num(), At[2].Num(), At[3].Num(), At[4].Num(), At[5].Num(), At[6].Num());
 }
 
-void AJeepCourse::BeginPlay()
+bool AJeepCourse::BuildNextTile()
 {
-	Super::BeginPlay();
-	Build();
+	const int32 Nu = FMath::RoundToInt32(2.f * FShape::HalfU / Cell), Nv = FMath::RoundToInt32(2.f * FShape::HalfV / Cell);
+	const int32 Wide = FMath::DivideAndRoundUp(Nu, TileCells), High = FMath::DivideAndRoundUp(Nv, TileCells);
+	if (NextTile >= Wide * High) return false;
+	const int32 U = (NextTile % Wide) * TileCells, V = (NextTile / Wide) * TileCells;
+	++NextTile;
+	BuildTile(U, V, FMath::Min(TileCells, Nu - U), FMath::Min(TileCells, Nv - V));
+	return true;
+}
+
+void AJeepCourse::WorkOut()
+{
+	SampleLook();
+	UMaterialInterface* Mat = Part<UMaterialInterface>(KitPath(TEXT("M_JeepCourse")));
+	BuildStrip(Mat);
+	for (int32 J = 0; J < LookTilesV; ++J) for (int32 I = 0; I < LookTilesU; ++I) BuildLookTile(I * LookTile, J * LookTile, Mat);
+	BuildPrints();
+	PlaceProps();
+	if (bToFiles) { Dress(1); Dress(2); }
+	else Dress(bLow ? 1 : 2);
+}
+
+void AJeepCourse::Compose(UJeepCourseBake* D, UJeepCourseBake* L)
+{
+	Drive = D;
+	Look3d = L;
+	const double T0 = FPlatformTime::Seconds();
+	bLow = IsLow();
+	FillKit(true);
+	SampleGround(MAX_dbl);
+	SampleLand(MAX_dbl);
+	for (int32 K = 0; K < 60; ++K)
+	{
+		// anywhere under the course; heights as the vehicles' and the course's own traces find them
+		const FVector P = ToUe(-FShape::HalfU + 2.f * FShape::HalfU * FMath::Frac(K * 0.754877f + 0.5f), -FShape::HalfV + 2.f * FShape::HalfV * FMath::Frac(K * 0.569840f + 0.5f), 0.f);
+		float H;
+		if (TraceLandscape(P, H)) Drive->Probes.Add(FVector(P.X, P.Y, H * 100.f));
+	}
+	while (BuildNextTile()) {}
+	for (FRaw& R : Raw) MakePiece(Drive, R);
+	Raw.Reset();
+	WorkOut();
+	for (FRaw& R : Raw) MakePiece(Look3d, R);
+	Raw.Empty();
+	Look3d->Swarms = MoveTemp(RawSwarms);
+	int32 Tris = 0;
+	for (const FJeepCoursePiece& P : Look3d->Pieces) Tris += P.Mesh->GetNumTriangles(0);
+	UE_LOG(LogTemp, Display, TEXT("JeepCourse: worked out %d tiles to drive on, %d to look at (%d triangles in the finest level), ground %.1f m at the start, %.0f ms"),
+		Drive->Pieces.Num(), Look3d->Pieces.Num(), Tris, GroundAt(FShape::StartU, FShape::StartV), (FPlatformTime::Seconds() - T0) * 1000.0);
+}
+
+bool AJeepCourse::LiveStep(double Until)
+{
+	if (!SampleGround(Until)) return false;
+	if (BuildNextTile())
+	{
+		for (FRaw& R : Raw) { MakePiece(Drive, R); ShowDrive(Drive->Pieces.Last()); ++InWorld[0]; }
+		Raw.Reset();
+		return false;
+	}
+	if (!SampleLand(Until)) return false;
+	if (!Working.IsValid())
+	{
+		if (Coming[1].IsValid() && !Coming[1]->HasLoadCompleted()) return false;
+		FillKit(false);
+		Coming[1].Reset();
+		// the actor waits for it in EndPlay; until it is ready nobody else touches Raw, Look and the heights
+		Working = Async(EAsyncExecution::ThreadPool, [this]() { WorkOut(); });
+		return false;
+	}
+	if (!bWorked)
+	{
+		if (!Working.IsReady()) return false;
+		bWorked = true;
+		Look3d->Swarms = MoveTemp(RawSwarms);
+		NextRaw = 0;
+	}
+	if (NextRaw < Raw.Num())
+	{
+		const int32 Before = Look3d->Pieces.Num();
+		MakePiece(Look3d, Raw[NextRaw]);
+		Raw[NextRaw++].Desc.Empty();
+		if (Look3d->Pieces.Num() > Before) { ShowLook(Look3d->Pieces.Last()); ++InWorld[1]; }
+		return false;
+	}
+	Raw.Empty();
+	return ShowSome(1, Until);
+}
+
+void AJeepCourse::Clear()
+{
+	for (UStaticMeshComponent* C : Tiles) if (C) C->DestroyComponent();
+	for (UStaticMeshComponent* C : Props) if (C) C->DestroyComponent();
+	Tiles.Reset();
+	Props.Reset();
+	Drive = Look3d = nullptr;
+	InWorld[0] = InWorld[1] = 0;
+	NextGround = NextLand = NextTile = NextRaw = 0;
+	Raw.Reset();
+	RawSwarms.Reset();
+	Kit.Reset();
+	KitName = CourseKit.GetValueOnGameThread();
+	bLive = bWorked = false;
 }
 
 void AJeepCourse::Build()
 {
-	const double T0 = FPlatformTime::Seconds();
-	SampleGround();
-	const int32 Nu = FMath::RoundToInt32(2.f * FShape::HalfU / Cell), Nv = FMath::RoundToInt32(2.f * FShape::HalfV / Cell);
-	for (int32 V = 0; V < Nv; V += TileCells)
+	Clear();
+	Compose(NewObject<UJeepCourseBake>(this), NewObject<UJeepCourseBake>(this));
+	ShowSome(0, MAX_dbl);
+	ShowSome(1, MAX_dbl);
+}
+
+bool AJeepCourse::Bake(const FString& Folder)
+{
+#if WITH_EDITOR
+	Clear();
+	float H;
+	if (!TraceLandscape(StartUe(), H)) { UE_LOG(LogTemp, Error, TEXT("JeepCourse: no landscape here, load the island first")); return false; }
+	static const TCHAR* Names[2] = { TEXT("DA_CourseDrive"), TEXT("DA_CourseLook") };
+	UJeepCourseBake* Of[2];
+	for (int32 K = 0; K < 2; ++K)
 	{
-		for (int32 U = 0; U < Nu; U += TileCells) BuildTile(U, V, FMath::Min(TileCells, Nu - U), FMath::Min(TileCells, Nv - V));
+		const FString Path = Folder / Names[K];
+		if (FPackageName::DoesPackageExist(Path)) LoadPackage(nullptr, *Path, LOAD_None);
+		UPackage* Pack = CreatePackage(*Path);
+		Pack->FullyLoad();
+		// the last one steps aside with all its meshes
+		if (UObject* Old = StaticFindObjectFast(nullptr, Pack, Names[K]))
+		{
+			Old->ClearFlags(RF_Public | RF_Standalone);
+			Old->Rename(nullptr, GetTransientPackage(), REN_DontCreateRedirectors | REN_NonTransactional);
+		}
+		Of[K] = NewObject<UJeepCourseBake>(Pack, Names[K], RF_Public | RF_Standalone);
 	}
-	const double T1 = FPlatformTime::Seconds();
-	SampleLook();
-	UMaterialInterface* Mat = LoadObject<UMaterialInterface>(nullptr, *KitPath(TEXT("M_JeepCourse")), nullptr, LOAD_NoWarn | LOAD_Quiet);
-	const double T2 = FPlatformTime::Seconds();
-	for (int32 J = 0; J < LookTilesV; ++J) for (int32 I = 0; I < LookTilesU; ++I) BuildLookTile(I * LookTile, J * LookTile, Mat);
-	BuildStrip(Mat);
-	const double T3 = FPlatformTime::Seconds();
-	PlaceProps();
-	Dress();
-	int32 Tris = 0;
-	for (const UStaticMesh* M : LookMeshes) Tris += M->GetNumTriangles(0);
-	UE_LOG(LogTemp, Display, TEXT("JeepCourse: %d tiles to drive on, %d to look at (%d triangles in the finest level), ground %.1f m at the start, %.0f ms (ground %.0f, heights %.0f, tiles %.0f, dressing %.0f)"),
-		Tiles.Num(), LookMeshes.Num(), Tris, GroundAt(FShape::StartU, FShape::StartV), (FPlatformTime::Seconds() - T0) * 1000.0,
-		(T1 - T0) * 1000.0, (T2 - T1) * 1000.0, (T3 - T2) * 1000.0, (FPlatformTime::Seconds() - T3) * 1000.0);
+	bToFiles = true;
+	Compose(Of[0], Of[1]);
+	bToFiles = false;
+	bool bAll = true;
+	for (int32 K = 0; K < 2; ++K)
+	{
+		UPackage* Pack = Of[K]->GetPackage();
+		Pack->MarkPackageDirty();
+		FSavePackageArgs Args;
+		Args.TopLevelFlags = RF_Public | RF_Standalone;
+		const FString File = FPackageName::LongPackageNameToFilename(Pack->GetName(), FPackageName::GetAssetPackageExtension());
+		const bool bSaved = UPackage::SavePackage(Pack, Of[K], *File, Args);
+		if (bSaved) { UE_LOG(LogTemp, Display, TEXT("JeepCourse: %s saved, %d pieces, %d swarms, %.1f MB"), *File, Of[K]->Pieces.Num(), Of[K]->Swarms.Num(), IFileManager::Get().FileSize(*File) / 1048576.0); }
+		else { UE_LOG(LogTemp, Error, TEXT("JeepCourse: %s was not saved"), *File); }
+		bAll &= bSaved;
+	}
+	return bAll;
+#else
+	return false;
+#endif
+}
+
+void AJeepCourse::BeginPlay()
+{
+	Super::BeginPlay();
+	bLow = IsLow();
+	const double T0 = FPlatformTime::Seconds();
+	static const TCHAR* Files[2] = { TEXT("/Game/Flight/Jeep/Ground/DA_CourseDrive"), TEXT("/Game/Flight/Jeep/Ground/DA_CourseLook") };
+	const bool bMade = FPackageName::DoesPackageExist(Files[0]) && FPackageName::DoesPackageExist(Files[1]);
+	FString Shots;
+	const bool bShots = FParse::Value(FCommandLine::Get(), TEXT("shotlist="), Shots);      // pictures: nothing may be missing in the first one
+	if (!bMade || CourseLive.GetValueOnGameThread() || CourseKit.GetValueOnGameThread() != TEXT("Course"))
+	{
+		if (!bMade) UE_LOG(LogTemp, Display, TEXT("JeepCourse: not baked (Content/Python/bake_course.py), the game works it out"));
+		if (bShots) { Build(); return; }
+		Clear();
+		bLive = true;
+		Drive = NewObject<UJeepCourseBake>(this);
+		Look3d = NewObject<UJeepCourseBake>(this);
+		TArray<FSoftObjectPath> Paths;
+		for (const FString& P : KitPaths()) Paths.Add(FSoftObjectPath(P));
+		Coming[1] = UAssetManager::GetStreamableManager().RequestAsyncLoad(Paths);
+		SetActorTickEnabled(true);
+		Spent = Longest = FPlatformTime::Seconds() - T0;
+		return;
+	}
+	for (int32 K = 0; K < 2; ++K)
+	{
+		const FString Path = FString(Files[K]) + TEXT(".") + FPackageName::GetShortName(Files[K]);
+		Coming[K] = UAssetManager::GetStreamableManager().RequestAsyncLoad(FSoftObjectPath(Path), FStreamableDelegate(), K ? FStreamableManager::DefaultAsyncLoadPriority : FStreamableManager::AsyncLoadHighPriority);
+	}
+	SetActorTickEnabled(true);
+	// the table of the ruts, for the tyre prints
+	Async(EAsyncExecution::ThreadPool, []() { FJeepCourseLook::Ruts(); });
+	if (bShots)
+	{
+		for (int32 K = 0; K < 2; ++K) if (Loaded(K, true)) ShowSome(K, MAX_dbl);
+	}
+	Spent = FPlatformTime::Seconds() - T0;
+}
+
+void AJeepCourse::EndPlay(const EEndPlayReason::Type Why)
+{
+	if (Working.IsValid()) Working.Wait();
+	for (TSharedPtr<FStreamableHandle>& H : Coming)
+	{
+		if (H.IsValid()) H->CancelHandle();
+		H.Reset();
+	}
+	Super::EndPlay(Why);
+}
+
+bool AJeepCourse::Loaded(int32 Which, bool bWait)
+{
+	TObjectPtr<UJeepCourseBake>& To = Which ? Look3d : Drive;
+	if (To) return true;
+	TSharedPtr<FStreamableHandle>& H = Coming[Which];
+	if (!H.IsValid()) return false;
+	if (bWait) H->WaitUntilComplete();
+	if (!H->HasLoadCompleted()) return false;
+	To = Cast<UJeepCourseBake>(H->GetLoadedAsset());
+	H.Reset();
+	if (!To) UE_LOG(LogTemp, Error, TEXT("JeepCourse: %s cannot be read"), Which ? TEXT("DA_CourseLook") : TEXT("DA_CourseDrive"));
+	return To != nullptr;
+}
+
+bool AJeepCourse::Fits() const
+{
+	float Worst = 0.f;
+	for (const FVector& P : Drive->Probes)
+	{
+		float H = -1000.f;
+		TraceLandscape(P, H);
+		Worst = FMath::Max(Worst, FMath::Abs(H * 100.f - float(P.Z)));
+	}
+	if (Worst > 3.f) UE_LOG(LogTemp, Warning, TEXT("JeepCourse: the landscape under the course has moved by up to %.0f cm since it was baked: run Content/Python/bake_course.py"), Worst);
+	return Worst <= 3.f;
+}
+
+bool AJeepCourse::ShowSome(int32 Which, double Until)
+{
+	const UJeepCourseBake* B = Which ? Look3d : Drive;
+	const int32 All = B->Pieces.Num() + B->Swarms.Num();
+	int32& N = InWorld[Which];
+	while (N < All)
+	{
+		if (N >= B->Pieces.Num()) ShowSwarm(B->Swarms[N - B->Pieces.Num()]);
+		else if (Which) ShowLook(B->Pieces[N]);
+		else ShowDrive(B->Pieces[N]);
+		++N;
+		if (FPlatformTime::Seconds() > Until) break;
+	}
+	return N >= All;
+}
+
+void AJeepCourse::NeedGround(const UWorld* World)
+{
+	for (TActorIterator<AJeepCourse> It(World); It; ++It)
+	{
+		const double T0 = FPlatformTime::Seconds();
+		if (It->bLive)
+		{
+			if (It->bWorked || It->Working.IsValid()) continue;
+			It->SampleGround(MAX_dbl);
+			bool bMore = false;
+			while (It->BuildNextTile())
+			{
+				for (FRaw& R : It->Raw) { It->MakePiece(It->Drive, R); It->ShowDrive(It->Drive->Pieces.Last()); ++It->InWorld[0]; }
+				It->Raw.Reset();
+				bMore = true;
+			}
+			if (!bMore) continue;
+		}
+		else
+		{
+			if (It->Drive && It->InWorld[0] >= It->Drive->Pieces.Num()) continue;
+			if (It->Loaded(0, true)) It->ShowSome(0, MAX_dbl);
+		}
+		UE_LOG(LogTemp, Display, TEXT("JeepCourse: ground needed at once, %.1f ms"), (FPlatformTime::Seconds() - T0) * 1000.0);
+	}
+}
+
+void AJeepCourse::Tick(float Dt)
+{
+	Super::Tick(Dt);
+	const double T0 = FPlatformTime::Seconds();
+	bool bDone = false;
+	if (bLive) bDone = LiveStep(T0 + 2.0 * FrameShare);
+	else if (Loaded(0, false) && ShowSome(0, T0 + FrameShare) && Loaded(1, false)) bDone = ShowSome(1, T0 + FrameShare);
+	else bDone = !Drive && !Coming[0].IsValid();      // unreadable, already in the log
+	const double Took = FPlatformTime::Seconds() - T0;
+	Spent += Took;
+	Longest = FMath::Max(Longest, Took);
+	if (!bDone) return;
+	SetActorTickEnabled(false);
+	if (!Drive || !Look3d) return;
+	UE_LOG(LogTemp, Display, TEXT("JeepCourse: %d tiles to drive on, %d to look at, %.1f ms of the game's time, at most %.1f ms in one frame"), Tiles.Num(), Look3d->Pieces.Num(), Spent * 1000.0, Longest * 1000.0);
+	if (bLive) return;
+	const bool bFits = Fits();
+#if WITH_EDITOR
+	if (!bFits) Build();      // slow, but right; the packaged game keeps what it has
+#endif
 }

@@ -229,7 +229,7 @@ def dirty(z, n):
     return max(0.0, min(1.0, .75 * (1 - sstep(.0, .9, z)) + .25 * max(n.z, 0) + .08))
 
 
-def pole(p, pts, r0, r1, seed, tint=1.0, seg=10, caps=True):
+def pole(p, pts, r0, r1, seed, tint=1.0, seg=10, caps=True, rough=0.0):
     """round timber through pts: the grain runs along it, each pole shows another piece of the wood"""
     pts = [Vector(q) for q in pts]
     n, rs = len(pts), random.Random(seed)
@@ -246,6 +246,8 @@ def pole(p, pts, r0, r1, seed, tint=1.0, seg=10, caps=True):
         for k in range(seg):
             a = 2 * math.pi * k / seg
             rr = r * (1 + .07 * noise.noise(Vector((math.cos(a), math.sin(a), dist[i] * 1.3)) + off))
+            if rough:      # a trunk seen from close by: flat sides, dents, swollen where a branch was
+                rr *= 1 + rough * (noise.noise(Vector((math.cos(a) * 1.8, math.sin(a) * 1.8, dist[i] * 3.7)) + off) + max(0, noise.noise(Vector((math.cos(a) * 1.3, math.sin(a) * 1.3, dist[i] * 2.1)) - off) - .25) * 2.2)
             vs.append(q + (side * math.cos(a) + up * math.sin(a)) * rr)
     round_ = max(1, round(2 * math.pi * r0 / .6 * 2)) / 2      # whole half turns of the texture, so that its seam falls on itself for thick poles
     fs, uv = [], []
@@ -356,6 +358,24 @@ def bags(p, at, n, seed, row=.42):
         p.add(vs, fs, lambda co, nn: (.40 * t * (.65 + .35 * max(nn.z, 0)), .33 * t * (.65 + .35 * max(nn.z, 0)), .22 * t * (.65 + .35 * max(nn.z, 0)), .35), True)
 
 
+def heap(p, at, wide, tall, seed, n=22):
+    """earth stamped down round a foot: runs out below the ground, lumps and clods on it"""
+    rs, off = random.Random(seed), Vector((seed * 2.9, seed, 3))
+    rings = [(0, 1.0), (.25, .95), (.45, .72), (.65, .42), (.85, .10), (1.05, -.22), (1.3, -.75)]
+    S, vs = 20, []
+    for q, z in rings:
+        for k in range(S):
+            a = 2 * math.pi * k / S
+            d = Vector((math.cos(a), math.sin(a), 0))
+            w = wide * q * (1 + .28 * noise.noise(d * 1.4 + off))
+            vs.append(Vector((at[0], at[1], tall * (z + (.35 * noise.noise(d * w * 7 + off) if q else 0)))) + d * w)
+    fs = [(i * S + k, (i + 1) * S + k, (i + 1) * S + (k + 1) % S, i * S + (k + 1) % S) for i in range(len(rings) - 1) for k in range(S)]
+    p.add(vs, fs, lambda co, nn: tuple(c * (.86 + .3 * noise.noise(co * 6 + off)) for c in EARTH) + (1.0,), True)
+    for i in range(n):
+        a, q = rs.uniform(0, 6.283), wide * rs.uniform(.45, 1.25)
+        p.rock((at[0] + q * math.cos(a), at[1] + q * math.sin(a), tall * max(0, .9 - q / wide) - .01), .03 + .11 * rs.random() ** 2, EARTH, 2, .65, .7, True, .40, 1.0, seed * 50 + i)
+
+
 def line(a, b, n, wob=0.0, seed=0):
     a, b = Vector(a), Vector(b)
     off = Vector((seed * 3.1, seed, 1))
@@ -366,15 +386,16 @@ def line(a, b, n, wob=0.0, seed=0):
 p = Part("SM_Course_Gate")
 for s in (1, -1):
     y = 7.2 * s
-    pole(p, line((0, y, -1.0), (.02, y - .02 * s, 5.75), 12, .03, 3 + s), .165, .135, 11 + s, 1.0, 16)
+    pole(p, line((0, y, -1.0), (.02, y - .02 * s, 5.75), 34, .03, 3 + s), .165, .135, 11 + s, 1.0, 20, True, .085)
     # braces end beside the post under a lashing, not inside it
     for x in (1, -1):
         foot, top = Vector((1.55 * x, y + .25 * s, -.5)), Vector((.13 * x, y + .14 * s, 3.25))
-        pole(p, line(foot, top + (top - foot).normalized() * .22, 7, .02, 20 + x + 5 * s), .085, .070, 30 + x + 5 * s, .93, 10)
+        pole(p, line(foot, top + (top - foot).normalized() * .22, 14, .02, 20 + x + 5 * s), .085, .070, 30 + x + 5 * s, .93, 12, True, .07)
+        heap(p, (1.30 * x, y + .23 * s), .27, .07, 40 + x + 5 * s, 7)
     lashing(p, (.0, y + .06 * s, 3.22), (0, 0, 1), .235, 7)
     lashing(p, (.0, y, 5.36), (0, 0, 1), .172, 6)
     lashing(p, (.0, y, 3.70), (0, 0, 1), .170, 4)
-    bags(p, (0, y), 7, 5 + s, .46)
+    heap(p, (0, y), .62, .15, 5 + s)
     for z in (3.86, 5.18):
         pole(p, [(0, 3.02 * s, z), (0, 7.1 * s, z + .04)], .010, .010, 50, .35, 5, False)
 pole(p, line((.21, -7.7, 5.36), (.21, 7.7, 5.40), 14, .035, 9), .115, .100, 41, .97, 12)

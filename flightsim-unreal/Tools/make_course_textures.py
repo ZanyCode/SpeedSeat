@@ -142,7 +142,7 @@ def land(shape_):
                 m[b, a] = 1
             m = gaussian_filter(m, .8)
             np.maximum(marks, np.clip(m * 2.2, 0, 1) * depth, out=marks)
-    for k in range(9):
+    for k in range(14):
         o = r.normal(0, 2.6)
         drive([(-76 + r.uniform(-4, 4), o * 2 + r.uniform(-8, 8)), (-60, o * 1.6), (-46, o), (-36, o * .7), (-24, o * 1.4), (-10, o * 2 + r.uniform(-4, 4))], r.uniform(.5, 1))
     for k in range(5):
@@ -151,6 +151,10 @@ def land(shape_):
     for k in range(4):
         a0 = r.uniform(0, 6.3)
         drive([(14 + q * math.cos(a0), q * math.sin(a0)) for q in (-24, -14, -5, 0, 6, 14, 24)], r.uniform(.5, 1))
+    # round the foot of the hill, along its flank, and through the boulders
+    for k in range(4):
+        a0, rr = r.uniform(0, 6.3), r.uniform(16, 24)
+        drive([(-38 + (rr + 4 * math.sin(2.3 * b + k)) * math.cos(a0 + b), (rr + 5 * math.sin(1.7 * b + 2 * k)) * .8 * math.sin(a0 + b)) for b in np.linspace(0, r.uniform(1.0, 2.0), 12)], r.uniform(.5, .9))
     marks *= ss(.05, .5, Heap)
     clod *= 1 - marks
 
@@ -166,17 +170,19 @@ def land(shape_):
     earth *= ss(.05, .45, Apron)
     rocks = ss(.35, .8, Rock)
     box = (U > ROCKS[0]) & (U < ROCKS[1]) & (np.abs(V) < ROCKS[2])
-    earth = np.maximum(earth, ss(.12, .5, Rock + .12 * n3) * (Rock > .02))
+    earth = np.maximum(earth, ss(.02, .30, Rock + .16 * n3 + .10 * n2) * (Rock > .01) * box)
+    worn = ss(.2, 1.5, n1 * .7 + n2 * .6) * ss(1.15, .75, np.hypot((U - 63) / 21, V / 25)) * box        # driven bare between them
+    earth = np.maximum(earth, .85 * worn)
     berm = np.exp(-((side + .35 * n2 - HALF - 1.7) / 1.15) ** 2)
     gravel = np.clip(berm * (.55 + .35 * n2) + ss(.55, .95, flow) * .75 + .55 * foot * ss(.2, 1.4, n1 + n3 * .5) + .35 * np.clip(n2 - 1, 0, 1), 0, 1)
     near = np.maximum(ss(ROCKS[0] - 3, ROCKS[0], U) * ss(ROCKS[1] + 3, ROCKS[1], U) * ss(ROCKS[2] + 3, ROCKS[2], np.abs(V)), 0)
-    a = np.where(box, rocks, gravel * (1 - near))
+    a = np.where(box, rocks * .25, gravel * (1 - near))      # the boulders themselves are scanned stones (AJeepCourse::Dress)
 
-    relief = cut + clod - .045 * marks + rough * mound * .8
+    relief = cut * .8 + clod - .085 * marks + rough * mound * .8
     relief += (1 - mound) * .012 * n3 * earth * ss(HALF - 1, HALF + 1, side) + berm * .02 * noise((H, W), 1.3, 17)
     n = slopes(relief, du, dv, 1.8)
     save(n * .5 + .5, "T_Course_Land_N")
-    hollow = np.clip(.5 + 3.2 * (relief - gaussian_filter(relief, 7)) + 4.0 * (relief - gaussian_filter(relief, 1.6)) - .30 * ss(.45, .95, flow) * mound, 0, 1)
+    hollow = np.clip(.5 + 3.2 * (relief - gaussian_filter(relief, 7)) + 4.0 * (relief - gaussian_filter(relief, 1.6)) - .13 * ss(.6, 1, flow) * mound - .16 * marks, 0, 1)
     save(np.dstack([hollow, earth, grass, a]), "T_Course_Land_M")
     # preview: how it will be lit, over the real slopes
     whole = slopes(Hh + relief, du, dv, 1.0)
@@ -207,7 +213,7 @@ def track(ruts):
     h += .012 * ss(2.5, 5.5, side) * (1 + .4 * patch)
     gravel *= 1 - .9 * lip
     # damp: hollows of the washboard, the foot of the jumps, long shady patches
-    damp = .55 * ss(.35, 1.3, patch) + .5 * ss(.6, 1.6, noise(h.shape, (60.0, 22.0), 34, True))
+    damp = .85 * ss(.45, 1.1, patch + .25 * lumps) + .6 * ss(.6, 1.6, noise(h.shape, (60.0, 22.0), 34, True))
     for s0, wd, a in ((88, 5, .9), (129, 6, .6), (331, 5, .8), (346, 4, .7), (369, 5, .7), (433, 7, .8), (41, 1.6, .7), (48, 1.6, .8), (55, 1.6, .8), (62, 1.6, .8), (69, 1.6, .7), (76, 1.6, .6)):
         damp += a * np.exp(-((along - s0) / wd) ** 2)[None, :] * np.exp(-(y / 4.2) ** 2) * np.clip(.8 + .35 * lumps, 0, 1.3)
     damp = np.clip(damp * (.75 + .5 * packed), 0, 1)
@@ -245,7 +251,7 @@ def wood():
     bend = 9 * noise(S, (150, 60), 1, True) + 3 * noise(S, (60, 25), 2, True)
     knots = np.zeros(S, np.float32)
     r = np.random.default_rng(6)
-    for _ in range(7):
+    for _ in range(13):
         a, b, q = r.uniform(0, n), r.uniform(0, n), r.uniform(9, 20)
         dx, dy = (x - a + n / 2) % n - n / 2, (y - b + n / 2) % n - n / 2
         e = np.exp(-(dx / q) ** 2 / 2 - (dy / (q * 2.6)) ** 2 / 2)
@@ -253,14 +259,20 @@ def wood():
         knots = np.maximum(knots, np.exp(-((np.hypot(dx / q, dy / q / 1.25)) / .8) ** 2))
     def along(a):
         return map_coordinates(a, [y, x + bend], order=1, mode="wrap")
-    fibre = along(noise(S, (46, .75), 3, True)) * .55 + along(noise(S, (120, 2.4), 4, True)) * .45
-    rings = along(noise(S, (260, 6.5), 5, True))
+    fibre = along(noise(S, (16, .75), 3, True)) * .6 + along(noise(S, (42, 2.2), 4, True)) * .4
+    rings = along(noise(S, (90, 6.5), 5, True))
     # cracks from drying: long, thin, dark, deeper in the middle
     c = along(noise(S, (75, 1.1), 7, True))
     open_ = ss(.3, 1.2, noise(S, (110, 40), 8, True))
     crack = ss(1.75, 2.5, c) * (.35 + .65 * open_)
     wide = along(noise(S, (130, 2.0), 9, True))
     crack = np.maximum(crack, ss(2.2, 2.7, wide) * open_)
+    # short cracks across, and plates of bark that are still there
+    split = ss(2.0, 2.8, noise(S, (1.2, 14), 11, True)) * ss(.2, 1.0, noise(S, (30, 30), 12, True))
+    crack = np.maximum(crack, .6 * split)
+    bark = ss(.55, .75, noise(S, (75, 34), 13, True) + .30 * noise(S, (9, 5), 14, True))
+    plates = noise(S, (13, 6), 15, True) + .6 * noise(S, (4, 2.2), 16, True)
+    gaps = ss(-.35, -1.1, plates)
     stain = noise(S, (120, 60), 10, True)
     h = .35 * fibre + .5 * rings * .5 - 3.4 * crack + .8 * knots * (1 + .4 * np.sin(np.hypot(x - 512, y - 512)))
     v = .47 + .050 * fibre + .055 * rings + .045 * stain
@@ -268,6 +280,9 @@ def wood():
     warm = ss(.2, 1.8, stain + .6 * rings)[..., None]
     col = col * (1 - .35 * warm) + np.array([.52, .36, .235]) * (v / .47)[..., None] * .35 * warm
     col *= (1 - .78 * crack - .45 * knots)[..., None]
+    rind = np.array([.255, .185, .135]) * (1 + .22 * plates[..., None] + .10 * fibre[..., None]) * (1 - .72 * gaps[..., None])
+    col = col * (1 - bark[..., None]) + np.clip(rind, .03, 1) * bark[..., None]
+    h = h * (1 - .75 * bark) + bark * (3.2 + 1.7 * np.clip(plates, -1.4, 1.6))
     save(col, "T_Course_Wood")
     gy, gx = (np.roll(h, -1, 0) - np.roll(h, 1, 0)) / 2, (np.roll(h, -1, 1) - np.roll(h, 1, 1)) / 2
     k = np.dstack([-gx * .55, -gy * .55, np.ones(S)])

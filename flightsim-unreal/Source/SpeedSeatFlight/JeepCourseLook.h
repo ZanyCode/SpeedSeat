@@ -43,6 +43,19 @@ struct FJeepCourseLook
 		return On * (0.035f - 0.12f * G * G - 0.045f * Fine - 0.09f * Edge);
 	}
 
+	/** Loose earth the wheels have thrown to the outside of the banked curves, m: a torn ridge beyond the last rut, heaps of it on the crest. */
+	static float Thrown(float Along, float D)
+	{
+		if (D < 5.0f || D > 9.5f) return 0.f;
+		const float C = PI * FShape::Radius, S = Along - 2.f * FShape::Straight, T = S < C ? S : S - 2.f * FShape::Straight - C;
+		const float On = FMath::SmoothStep(8.f, 26.f, T) * (1.f - FMath::SmoothStep(C - 26.f, C - 8.f, T));
+		if (On <= 0.f) return 0.f;
+		const float Line = 6.7f + 0.55f * Noise(Along / 6.3f, 1.f, 66), Heaps = 0.5f + 0.5f * Noise(Along / 2.3f, 2.f, 67);
+		const float Clods = 0.65f + 0.6f * Noise(Along / 0.55f, D / 0.45f, 68);
+		const float Crest = FMath::Exp(-FMath::Square((D - 8.2f) / 0.7f)) * (0.22f * FMath::Max(Noise(Along / 3.1f, 4.f, 69), 0.f) - 0.20f * FMath::SmoothStep(0.1f, 0.6f, Noise(Along / 1.6f, 6.f, 70)));
+		return On * (FMath::Exp(-FMath::Square((D - Line) / 0.5f)) * (0.03f + 0.13f * Heaps) * Clods + Crest);
+	}
+
 	/** Lumps on top of the shape, m (-0.2 .. +0.09); next to nothing where the wheels run. */
 	static float Relief(float U, float V, const FShape::FSample& S)
 	{
@@ -53,7 +66,8 @@ struct FJeepCourseLook
 		const float Mound = FMath::Clamp(S.Heap / 0.3f, 0.f, 1.f) * Off;
 		const float Verge = Off * (1.f - FMath::SmoothStep(FShape::HalfWidth + 2.5f, FShape::HalfWidth + 5.f, Side));
 		const float Big = Noise(U / 4.3f, V / 4.3f, 11), Mid = Noise(U / 1.7f + 5.f, V / 1.7f, 12), Small = Noise(U / 0.8f, V / 0.8f + 9.f, 13);
-		return FMath::Max(Mound * 0.9f, Verge * 0.6f) * (0.036f * Big + 0.032f * Mid + 0.022f * Small) - 0.004f * Off + 0.006f * (1.f - Off) * Mid + Broken(Along, D, S.Heap);
+		return FMath::Max(Mound * 0.9f, Verge * 0.6f) * (0.036f * Big + 0.032f * Mid + 0.022f * Small) - 0.004f * Off + 0.006f * (1.f - Off) * Mid + Broken(Along, D, S.Heap) + Thrown(Along, D)
+			- 0.5f * S.Bump;      // the stone on it makes up for that (AJeepCourse::Dress)
 	}
 
 	/** Where the apron still lies on the natural ground, 1 .. 0. It ends in a ragged line; the material has faded out before. */
@@ -150,11 +164,11 @@ struct FJeepCourseLook
 				{
 					const float Q = FMath::Abs(D - M - (W ? 0.78f : -0.78f)) / 0.135f;
 					if (Q > 3.2f) continue;
-					const float Bed = FMath::Exp(-Q * Q * Q * Q) * P;
+					const float Q2 = Q * Q, Bed = FMath::Exp(-Q2 * Q2 * Q2) * P;      // flat with steep sides
 					// crumbs: the edge is torn, higher here and gone there
-					const float Torn = 0.65f + 0.75f * Noise(Along / 0.9f + K * 7.f, D / 0.5f, 81);
-					const float Lip = FMath::Exp(-FMath::Square((Q - 1.62f) / 0.42f)) * P * FMath::Max(Torn, 0.1f);
-					H = H * (1.f - 0.62f * Bed) - 0.046f * Bed + 0.030f * Lip;
+					const float Torn = 0.50f + 0.55f * Noise(Along / 0.9f + K * 7.f, D / 0.5f, 81) + 0.60f * Noise(Along / 0.33f, D / 0.16f + K * 3.f, 82);
+					const float Lip = FMath::Exp(-FMath::Square((Q - 1.50f) / 0.34f)) * P * FMath::Max(Torn, 0.1f);
+					H = H * (1.f - 0.62f * Bed) - 0.046f * Bed + 0.034f * Lip;
 					Packed = FMath::Max(Packed * (1.f - 0.12f * Lip), Bed);
 				}
 			}
