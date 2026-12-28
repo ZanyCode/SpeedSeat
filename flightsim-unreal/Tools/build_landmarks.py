@@ -152,18 +152,18 @@ def ruin():
     f = np.minimum(f, F.box((8.2, 0, -0.6), (0.01, 0.01, 0.01), 0.0))
     scar = np.hypot(F.x - 9.8, F.y - 9.8) - (2.0 + F.z * 0.62)
     f = ss(f, scar, 1.0)
-    heap = F.ell((8.4, 8.4, -1.6), (6.3, 6.3, 4.6)) + F.noise(2.6, 3) * 1.5 + np.abs(F.noise(1.2, 12)) * 1.1 + F.noise(0.75, 21) * 0.40 - 0.25
+    heap = (F.z - (5.2 - 0.64 * np.hypot(F.x - 6.6, F.y - 6.6))) * 0.84 + F.noise(2.6, 3) * 0.55 + F.noise(0.75, 21) * 0.30          # a cone of rubble, as steep as stones lie
     f = su(f, heap, 1.2) + F.noise(1.1, 1) * 0.16
     v, q = F.mesh(f)
     core = m.obj(v, q, "M_RuinEarth", sharp=80, col=lambda c, n: (0.22 + 0.5 * nz(c.x, c.y, c.z, 0.4) + 0.5 * nz(c.x, c.y, c.z, 1.3), 0))
-    decimate(core, 8000)
+    decimate(core, 6000)
     box_uv(core.data)
     # stones that fell from the corner lie on the slope of rubble, half sunk, and some around the foot
     core.data.update()
-    for k in range(120):
-        r = rnd.random() ** 0.8
-        b = math.radians(45 + rnd.uniform(-55, 55) * (0.4 + 0.6 * r))
-        x, y = 4.6 + math.cos(b) * r * 12.5, 4.6 + math.sin(b) * r * 12.5
+    for k in range(210):
+        r = 0.12 + 0.88 * rnd.random() ** 0.62
+        b = math.radians(45 + rnd.uniform(-75, 75))
+        x, y = 5.4 + math.cos(b) * r * 10.5, 5.4 + math.sin(b) * r * 10.5
         hit = core.ray_cast(Vector((x, y, 20)), Vector((0, 0, -1)))
         big = rnd.random() < 0.5
         seed += 1
@@ -172,10 +172,10 @@ def ruin():
         base = Vector((x, y, max(hit[1].z if hit[0] else -0.2, -0.15))) - no * sz[2] * rnd.uniform(0.02, 0.30)                    # lies on the slope, sunk into it
         e_ = (no.lerp(Vector((0, 0, 1)), 0.25).normalized().to_track_quat("Z", "Y").to_matrix() @ Matrix.Rotation(rnd.uniform(0, 3.14), 3, "Z") @ Matrix.Rotation(rnd.uniform(-0.3, 0.3), 3, "X")).to_euler("XYZ")
         m.block(tuple(base), sz, tuple(math.degrees(a_) for a_ in e_), "M_RuinStone", 0.04, 0.025, seed, 0.45, col=moss)
-    for k in range(230):                                                  # broken pieces between them: the slope is rubble, no lawn
+    for k in range(170):                                                  # broken pieces between them: the slope is rubble, no lawn
         r = rnd.random() ** 0.6
         b = math.radians(45 + rnd.uniform(-62, 62))
-        x, y = 4.6 + math.cos(b) * r * 12.0, 4.6 + math.sin(b) * r * 12.0
+        x, y = 5.4 + math.cos(b) * r * 10.0, 5.4 + math.sin(b) * r * 10.0
         hit = core.ray_cast(Vector((x, y, 20)), Vector((0, 0, -1)))
         if not hit[0] or hit[1].z < -0.4:
             continue

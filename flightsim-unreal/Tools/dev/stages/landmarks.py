@@ -80,6 +80,7 @@ if want("kraken"):
 if want("galleon"):
     at = (SEA, 0)
     stage.put(M["egg_galleon"], (*at, -0.4), yaw=20, scale=1.25)
+    foam("hull", at[0] - 1.4, at[1] - 0.5, 20, 23.6, 7.5)
     orbit("galleon_air", at, 105, 35, 95, 8)
     orbit("galleon_low", at, 42, 6, 60, 7)
 if want("wreck"):

@@ -402,8 +402,8 @@ return c * (1.0 + 1.6 * glow * step(r, 0.8)) * (1.0 - pupil);""", ins, "FLOAT3",
             g = B.sample(m, unreal.load_asset(f"{TEX}/T_Lm_coast_sand_01_diff_1k"), B.hlsl(m, "return LWCToFloat(P).xy / 200.0;", {"P": wp}, "FLOAT2", -700, 0), -500, 0)
             z = B.sample(m, NOISE, B.hlsl(m, "return LWCToFloat(P).xy / 1900.0;", {"P": wp}, "FLOAT2", -700, 200), -500, 200, linear=True)
             ins = {"G": (g, "RGB"), "N": (z, "RGB"), "UV": uv}
-            B.out(m, B.hlsl(m, "return G * (0.9 + 0.2 * N.r);", ins, "FLOAT3", -200, 0), P.MP_BASE_COLOR)
-            B.out(m, B.hlsl(m, "float r = length(UV - 0.5) * 2.0; return smoothstep(1.0, 0.45, r + (N.r - 0.5) * 0.7 + (N.g - 0.5) * 0.3) * 0.9;", ins, "FLOAT1", -200, 300), P.MP_OPACITY)
+            B.out(m, B.hlsl(m, "return lerp(dot(G, 0.333).xxx, G, 0.55) * float3(1.75, 1.80, 1.90) * (0.94 + 0.12 * N.r);", ins, "FLOAT3", -200, 0), P.MP_BASE_COLOR)
+            B.out(m, B.hlsl(m, "float r = length(UV - 0.5) * 2.0; return smoothstep(1.0, 0.45, r + (N.r - 0.5) * 0.7 + (N.g - 0.5) * 0.3) * smoothstep(1.0, 0.80, r) * 0.9;", ins, "FLOAT1", -200, 300), P.MP_OPACITY)
         elif kind in ("forest", "yard"):        # soft-edged round patches: litter with moss under the trees at the ruin; dense short grass in the keeper's yard
             wp, uv = ex("WorldPosition"), ex("TextureCoordinate", -900, 300)
             tx = "leaves_forest_ground_diff_2k" if kind == "forest" else "aerial_grass_rock_diff_2k"
@@ -439,7 +439,7 @@ float2 e = abs(q) - h; float d = 16.0 - (length(max(e, 0.0)) + min(max(e.x, e.y)
 d += (N.r - 0.5) * 34.0 + (F.r - 0.5) * 15.0 + (dot(G, 0.333) - 0.3) * 6.0;
 """
                 B.out(m, B.hlsl(m, edge + """float f = 0.90 + 0.10 * sin((q.x + (N.r - 0.5) * 1.6) * 6.2832 / 1.6) * smoothstep(0.30, 0.55, N.r);
-float3 c = lerp(dot(G, 0.333).xxx, G, 0.55) * float3(1.75, 1.30, 0.88) * f * (0.75 + 0.5 * F.r);
+float3 c = lerp(dot(G, 0.333).xxx, G, 0.38) * float3(1.32, 1.04, 0.78) * f * (0.75 + 0.5 * F.r);
 return lerp(dot(G, 0.333) * float3(0.95, 0.95, 0.50), c, smoothstep(3.0, 15.0, d));""", ins, "FLOAT3", -200, 0), P.MP_BASE_COLOR)
                 B.out(m, B.hlsl(m, edge + "return smoothstep(0.0, 9.0, d) * lerp(0.55, 0.92, smoothstep(6.0, 16.0, d));", ins, "FLOAT1", -200, 300), P.MP_OPACITY)
         else:

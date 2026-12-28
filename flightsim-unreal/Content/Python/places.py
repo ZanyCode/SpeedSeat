@@ -187,6 +187,7 @@ def build_eggs(ctx, H, place_fn, rp, log):
     sk = cays["skull_cay"]
     egg("egg_pirate_camp", sk[0] + 30, sk[1] + 20, H(sk[0] + 30, sk[1] + 20) + 0.05, 125, scale=1.5)
     egg("egg_galleon", sk[0] + 210, sk[1] + 170, 0.0, 125, "pirates", "Piratenversteck auf Skull Cay", 260, 150, scale=1.3)
+    foam("hull", sk[0] + 210.9, sk[1] + 168.7, 125, 24.5, 7.8)          # stays even with landmarks.WATERLINE: the sea draws no foam at this hull
     if "egg_camp_fx" in meshes:                             # flame and smoke over the camp fire, seen from far away
         fx_ = egg("egg_camp_fx", sk[0] + 30, sk[1] + 20, H(sk[0] + 30, sk[1] + 20) + 0.05, 125, scale=1.5, collide=False)
         fx_.static_mesh_component.set_cast_shadow(False)
