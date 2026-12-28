@@ -336,12 +336,12 @@ TArray<FloraShapes::FTop> FloraShapes::Plant(FMeshDescription& Out, int32 Kind, 
 		break;
 	case BeachVine:    // beach morning glory: runners over the sand, round leaves, pink funnels
 		P.Bend = 0.25f;
-		for (int32 i = 0; i < 6; ++i)
+		for (int32 i = 0; i < 11; ++i)
 		{
-			// all to one side, unequal lengths: runners in all directions were a star, the same one everywhere
-			static const int32 Joints[] = { 15, 6, 11, 8, 17, 9 };
-			float Yaw = (i - 2.5f) * 0.36f + Rnd(-0.35f, 0.35f);
-			V3 At(Rnd(-25.f, 25.f), (i - 2.5f) * 9.f + Rnd(-14.f, 14.f), 1.f);
+			// a mat of short runners that start anywhere in it: from one root they were a star, the few long ones rows of dashes
+			static const int32 Joints[] = { 9, 5, 7, 6, 10, 5, 8, 4, 7, 6, 5 };
+			float Yaw = i * 2.4f + Rnd(-0.9f, 0.9f);
+			V3 At(Rnd(-55.f, 55.f), Rnd(-38.f, 38.f), 1.f);
 			for (int32 k = 0; k < Joints[i]; ++k)
 			{
 				Yaw += Rnd(-0.35f, 0.35f);
@@ -353,7 +353,7 @@ TArray<FloraShapes::FTop> FloraShapes::Plant(FMeshDescription& Out, int32 Kind, 
 					const V3 Q = Next + V3(FMath::Cos(Ly) * 3.5f, FMath::Sin(Ly) * 3.5f, H);
 					if (bNear) P.Tube(Next, Q, 0.13f, 0.12f, Fresh * 0.7f, Fresh * 0.8f);
 					FPen::FLeaf L;
-					L.Yaw = Ly; L.Rise = Rnd(-0.1f, 0.45f); L.Droop = 0.3f; L.Len = Rnd(5.5f, 7.5f); L.Width = L.Len * 1.05f; L.Wide = 1.1f; L.Blunt = 0.42f; L.Fold = 0.3f;
+					L.Yaw = Ly; L.Rise = Rnd(-0.1f, 0.45f); L.Droop = 0.3f; L.Len = Rnd(5.5f, 8.0f) * (bNear ? 1.f : 1.55f); L.Width = L.Len * 1.05f; L.Wide = 1.1f; L.Blunt = 0.42f; L.Fold = 0.3f;
 					L.Segs = bNear ? 5 : 3; L.bMid = bNear; L.Root = Green * 1.2f; L.Tip = Fresh * 1.05f;
 					P.Leaf(Q, L);
 				}

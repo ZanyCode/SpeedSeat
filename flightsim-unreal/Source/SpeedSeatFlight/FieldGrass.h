@@ -38,7 +38,7 @@ public:
 
 private:
 	static constexpr float Tile = 125.f;       // cm: half a square of the landscape, on its grid
-	static constexpr int32 Rings = 10;
+	static constexpr int32 Rings = 14;
 	UPROPERTY(Transient) TArray<TObjectPtr<UInstancedStaticMeshComponent>> Ring;
 	UPROPERTY(Transient) TArray<TObjectPtr<UStaticMesh>> Meshes;
 	UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> Mat;

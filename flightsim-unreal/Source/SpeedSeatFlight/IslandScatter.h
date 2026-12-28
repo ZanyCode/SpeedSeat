@@ -38,6 +38,8 @@ struct FScatterLayer
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) float RandomTiltDeg = 0.f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) float SinkCm = 20.f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) float CullDistanceM = 4000.f;
+	/** The lower presets do not thin this layer below this share (the thicket that hides the ground of the forest). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float DensityFloor = 0.f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) bool bCollision = false;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) bool bCastShadow = true;
 	/** Allow on surfaces below sea level (mangroves standing in water). */

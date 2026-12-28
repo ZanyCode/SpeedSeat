@@ -340,7 +340,7 @@ class Tree:
     def stick(self, b, mat):
         """trunk of the farthest model"""
         n = self.trunk - 1
-        b.tube([self.P[0], self.P[n // 2], self.P[n], self.centre], [self.r[0], self.r[n // 2], self.r[n], self.r[n] * 0.6], mat, 3, 1.0)
+        b.tube([self.P[0], self.P[n // 2], self.P[n], self.centre], [self.r[0] * 1.3, self.r[n // 2] * 1.4, self.r[n] * 1.4, self.r[n]], mat, 3, 1.0)
 
     def twigs(self, b, atlas, n, size, corners, droop, flowers=False, up=0.75, seed=1, ref=None, lying=0.55):
         """twig cards at the ends of the branches. `lying`: share that lies on the surface of its lump and faces outwards (seen from
@@ -523,7 +523,7 @@ def broadleaf(kind, lod=0):
         t.wood(b, "M_Bark", t.r0 * 0.055, 11, 1, sh, smooth=0.12)
         t.twigs(b, atlas + "S", int(n0 * 2.3), size * 0.56, 5, 0.25, f)
     elif lod == 1:
-        t.wood(b, "M_Bark", t.r0 * 0.15, 6, 2, sh)
+        t.wood(b, "M_Bark", t.r0 * 0.15, 6, 2, sh, smooth=0.2)
         t.twigs(b, atlas + "S", int(n0 * 0.56), size * 1.08, 5, 0.0, f, ref=size * 0.7)
     elif lod == 2:
         t.wood(b, "M_Bark", t.r0 * 0.36, 4, 4)
@@ -534,7 +534,7 @@ def broadleaf(kind, lod=0):
     return b
 
 
-def shrub(atlas, seed, R, H, n_stems, size, n0, lod=0, foot=0.12):
+def shrub(atlas, seed, R, H, n_stems, size, n0, lod=0, foot=0.12, wood=True):
     """several stems out of one root, foliage down to knee height"""
     rnd = random.Random(seed)
     b = Builder()
@@ -562,13 +562,55 @@ def shrub(atlas, seed, R, H, n_stems, size, n0, lod=0, foot=0.12):
             else:
                 t.twigs(b, atlas, n0 // n_stems, size, 8, 0.4, atlas in ("Bract", "Flame"), seed=k)
         elif lod == 1:
-            t.wood(b, "M_Bark", 0.016, 3, 2)
+            if wood:
+                t.wood(b, "M_Bark", 0.016, 3, 2)
             if atlas + "S" in CARDS:
                 t.twigs(b, atlas + "S", max(3, int(n0 * 0.8) // n_stems), size * 0.95, 5, 0.0, seed=k)
             else:
                 t.twigs(b, atlas, max(3, int(n0 * 0.34) // n_stems), size * 1.5, 5, 0.0, atlas in ("Bract", "Flame"), seed=k)
         else:       # few large twigs instead of one ball per lump: from far away the outline stays ragged
             t.twigs(b, atlas, max(4, int(n0 * 0.17) // n_stems), size * 2.1, 4, 0.0, atlas in ("Bract", "Flame"), seed=k, ref=size * 1.4)
+    return b
+
+
+def thicket(atlas, seed, R, H, lod=0):
+    """undergrowth that closes the forest between the trees. Far away it is a closed shell of leaves: it hides the ground with few
+    triangles and hardly any overdraw"""
+    if lod == 0:
+        return shrub(atlas, seed, R, H, 6, 2.2, 120, 0, 0.10)
+    # from the middle model on: the shell inside, twigs sticking out of it, so the outline stays leafy
+    b = shrub(atlas, seed, R, H, 6, (2.4, 1.5)[lod - 1], (170, 290)[lod - 1], lod, 0.10, False) if lod < 3 else Builder()
+    rnd = random.Random(seed)
+    R, H = R * (0.66, 0.74, 0.98)[lod - 1], H * (0.66, 0.74, 1.0)[lod - 1]
+    nu, nv = ((9, 3), (8, 2), (6, 2))[lod - 1]
+    ph = [rnd.uniform(0, 6.283) for _ in range(4)]
+
+    def at(k, j):
+        a, h = 2 * math.pi * (k % nu) / nu, j / nv * math.pi / 2 * 0.86
+        bump = 1 + 0.17 * math.sin(2 * a + ph[0]) + 0.12 * math.sin(3 * a + ph[1] + 2 * h) + 0.10 * math.sin(5 * a + ph[2])
+        d = Vector((math.cos(a) * math.cos(h), math.sin(a) * math.cos(h), math.sin(h)))
+        p = Vector((d.x * R * 1.12 * bump, d.y * R * 1.05 * bump, d.z * H * (0.86 + 0.22 * bump * math.sin(a * 2 + ph[3])) - (0.7 if j == 0 else 0)))
+        return p, (d + Vector((0, 0, 0.35))).normalized(), (0.42 + 0.58 * math.sin(h), 0.5, 0.3)
+    uvs = CARDS[atlas]["ball"]["uv"]
+    for k in range(nu):
+        for j in range(nv + 1):
+            q = [at(k, j), at(k + 1, j), at(k + 1, j + 1), at(k, j + 1)] if j < nv else [at(k, j), at(k + 1, j), (Vector((0, 0, H * 0.95)), Vector((0, 0, 1)), (1.0, 0.5, 0.3))]
+            u, v, s = rnd.uniform(0.2, 0.34), rnd.uniform(0.2, 0.34), 0.46
+            uv = [(u, v), (u + s, v), (u + s, v + s), (u, v + s)][:len(q)]
+            g = rnd.random()
+            b.face([x[0] for x in q], [(uvs[0] + (uvs[2] - uvs[0]) * x, uvs[1] + (uvs[3] - uvs[1]) * y) for x, y in uv], "M_Card" + atlas, [x[1] for x in q], [(x[2][0], g, 0.3) for x in q])
+    return b
+
+
+def palm_litter(seed):
+    """under the palms: a fallen frond or two, nuts and husks"""
+    rnd = random.Random(seed)
+    b = Builder()
+    for k in range(rnd.choice((2, 3))):
+        a = rnd.uniform(0, 6.283)
+        frond(b, "Palm", "f3", (rnd.uniform(-1, 1), rnd.uniform(-1, 1), 0.10 + 0.03 * k), a, 0.02, rnd.uniform(2.6, 3.8), 0.50, 4, 2, 0.05, rnd.uniform(-0.25, 0.25), 0.85, rnd, 0.0, (0.1, 0.2))
+    for k in range(rnd.randint(3, 5)):
+        b.sphere((rnd.uniform(-1.6, 1.6), rnd.uniform(-1.6, 1.6), 0.07), rnd.uniform(0.10, 0.14), "M_Coconut" if k % 3 == 0 else "M_PalmTrunk", 4, 6)
     return b
 
 
@@ -646,15 +688,15 @@ def palm(name, height, lean, seed, lod=0):
         off = lean * height * (t ** 1.7)
         w = bow * math.sin(t * math.pi * 2) * (0 if lod > 2 else 1)
         pts.append((math.cos(lean_dir) * off - math.sin(lean_dir) * w, math.sin(lean_dir) * off + math.cos(lean_dir) * w, height * t - (0.3 if i == 0 else 0)))
-        radii.append((0.115 + 0.035 * (1 - t) + 0.12 * math.exp(-height * t / 0.45)) * (1 + (0.05 * math.sin(i * 2.3) if lod == 0 else 0)))
+        radii.append((0.080 + 0.0036 * height + 0.035 * (1 - t) + 0.14 * math.exp(-height * t / 0.55)) * (1, 1, 1.25, 1.6)[lod] * (1 + (0.05 * math.sin(i * 2.3) if lod == 0 else 0)))
     ph = rnd.uniform(0, 6)
     if lod < 2:                                  # small swollen foot
         # deep enough that the lower side of a leaning trunk stays in the ground on a slope
-        foot = [(-0.95, 0.36), (-0.12, 0.37), (0.06, 0.33), (0.20, 0.265), (0.42, 0.21)] if lod == 0 else [(-0.95, 0.36), (0.02, 0.35), (0.28, 0.24)]
+        foot = [(-0.95, 0.47), (-0.12, 0.48), (0.08, 0.43), (0.26, 0.345), (0.50, 0.27)] if lod == 0 else [(-0.95, 0.47), (0.04, 0.45), (0.36, 0.31)]
         x1, y1, z1 = pts[1]
         pts = [(x1 * (max(z, 0) / z1) ** 1.7, y1 * (max(z, 0) / z1) ** 1.7, z) for z, _ in foot] + pts[1:]
         radii = [r_ for _, r_ in foot] + radii[1:]
-    b.tube(pts, radii, "M_PalmTrunk", (11, 6, 4, 3)[lod], 0.5, (lambda a, z: 1 + 0.05 * math.cos(2 * a + ph) + 0.09 * math.exp(-max(z - 0.25, 0) / 0.25) * math.cos(7 * a + ph)) if lod == 0 else None)
+    b.tube(pts, radii, "M_PalmTrunk", (11, 6, 4, 3)[lod], 0.5, (lambda a, z: 1 + 0.05 * math.cos(2 * a + ph) + 0.09 * math.exp(-max(z - 0.35, 0) / 0.35) * math.cos(7 * a + ph)) if lod == 0 else None)
     top = Vector(pts[-1])
     nf = 27
     ga = math.pi * (3 - math.sqrt(5))
@@ -674,16 +716,16 @@ def palm(name, height, lean, seed, lod=0):
         if k % keep:
             continue
         frond(b, "Palm", cell, root, az, elev, L, 0.80 * wide, segs, panels, sag, tw, light, rnd, 1.0, (0.25 + 0.3 * t, 0.75 + 0.55 * t))
-    for k in range(rnd.randint(3, 5)):            # dry fronds hanging down along the trunk
+    for k in range(rnd.randint(7, 10)):            # brown skirt: dry fronds hanging down along the trunk
         az = rnd.uniform(0, 6.283)
         if lod > 1:
             continue
-        frond(b, "Palm", "f3", top + Vector((math.cos(az) * 0.12, math.sin(az) * 0.12, -0.45)), az, math.radians(rnd.uniform(-62, -40)), rnd.uniform(3.4, 4.6), 0.62, 5 - 2 * lod, 1, 1.0, rnd.uniform(-1, 1), 0.75, rnd,
+        frond(b, "Palm", "f3", top + Vector((math.cos(az) * 0.12, math.sin(az) * 0.12, -0.45)), az, math.radians(rnd.uniform(-78, -48)), rnd.uniform(2.6, 4.4), 0.62, 5 - 2 * lod, 1, 1.0, rnd.uniform(-1, 1), 0.75, rnd,
               0.7, (0.8, 1.1))
     if lod < 2:
         for c in range(2):
             a0 = rnd.uniform(0, 6.283)
-            for k in range(rnd.randint(4, 7)):
+            for k in range(rnd.randint(6, 9)):
                 a = a0 + rnd.uniform(-0.55, 0.55)
                 pos = (top.x + 0.33 * math.cos(a), top.y + 0.33 * math.sin(a), top.z - 0.35 - rnd.uniform(0, 0.38))
                 if lod == 0 or k % 2 == 0:
@@ -1159,6 +1201,8 @@ PLANTS = {
     "SM_Bush_A": (lambda l: shrub("Heart", 50, 1.35, 1.7, 3, 0.95, 170, l), BUSH), "SM_Bush_B": (lambda l: shrub("Small", 51, 1.75, 2.1, 3, 1.1, 190, l), BUSH),
     "SM_Bush_C": (lambda l: shrub("Feather", 53, 1.9, 3.0, 5, 1.25, 170, l, 0.2), BUSH),
     "SM_Bougainvillea": (lambda l: shrub("Bract", 52, 1.6, 2.0, 3, 0.95, 180, l), BUSH),
+    "SM_Thicket_A": (lambda l: thicket("Heart", 63, 4.6, 3.1, l), (16, 55, 220)), "SM_Thicket_B": (lambda l: thicket("Small", 64, 5.0, 3.8, l), (16, 55, 220)),
+    "SM_PalmLitter": (lambda l: palm_litter(65), ()),
     "SM_Sapling_A": (lambda l: sapling("Fig", 60, 4.2, 1.3, 44, l), BUSH), "SM_Sapling_B": (lambda l: sapling("Heart", 61, 2.8, 0.95, 36, l), BUSH),
     "SM_Cane": (lambda l: cane(61, n=9 if l == 0 else 4, w=1.5 + 0.6 * l), (25,)),
     "SM_Agave": (lambda l: agave(70, l), (14,)), "SM_Cactus_A": (lambda l: cactus(80), ()), "SM_Cactus_B": (lambda l: cactus(81), ()),

@@ -51,7 +51,7 @@ AREAS = {
     "02_vegetation": ("", [
         "wald_anflug, -681, -125, 520, 38.7, -10, 60",
         agl("wald_tief", -200, 300, 35, 60, -12),
-        agl("wald_boden", -200, 500, 1.8, 60, 2),
+        agl("wald_boden", -201.8, 501.4, 1.8, 60, 2),
         agl("palmen_strand", -1660, 3220, 1.8, 30, 4),
         agl("mangrove_nah", -2850, -1185, 1.8, 15, 3),
         agl("savanne_baeume", 600, -1500, 6, 120, -3)]),
@@ -125,7 +125,7 @@ AREAS = {
         rel("toy_rear_wood_stand_rel", (-0.36, 0.24, 0.17), (0, 0, 0.0), 45, 0, 0),
         rel("toy_near_wood_stand_rel", (0.16, -0.15, 0.09), (0.03, 0, 0.01), 45, 0, 0),
         rel("toy_flight_wood_rel", (0.50, 0.42, -0.04), (0, 0, 0.0), 50, 6, 0, 2.2, bank=-28, last=6),
-        rel("toy_chase_wood_rel", (-0.95, 0, 0.27), (0, 0, 0.09), 78, 10, 0, 1.6, bank=15, last=4),
+        rel("toy_chase_wood_rel", (-0.72, 0, 0.21), (0, 0, 0.09), 78, 10, 0, 1.6, bank=15, last=4),
         rel("toy_trees_wood_rel", (-1.7, 0.9, -0.3), (0.2, 0, 0.1), 65, 12, 0, 2.6, bank=35, last=3),
         "toy_cockpit_wood, 0, 0, 0, 0, -3, 90, 6, 0, 1.8, 0, 10, 0"]),
     "11_landmarks": ("", [

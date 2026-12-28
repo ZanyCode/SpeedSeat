@@ -293,7 +293,7 @@ void AFieldFlora::Place(const FVector& Cam)
 				const int32 I = P.Kind * 2 + (D > CloseUp ? 1 : 0);
 				FQuat Q(FVector::UpVector, FMath::DegreesToRadians(P.Yaw));
 				if (P.bLean) Q = FQuat::FindBetweenNormals(FVector::UpVector, FVector(P.Up)) * Q;
-				const FTransform T(Q, FVector(P.At), FVector(P.Scale));
+				const FTransform T(Q, FVector(P.At), P.bLean ? FVector(0.65 + 0.8 * P.Rand, 1.4 - 0.7 * FMath::Frac(P.Rand * 7.3), 1.0) * P.Scale : FVector(P.Scale));      // no two mats alike
 				At[I].Add(T);
 				Data[I].Append({ P.At.X, P.At.Y, P.At.Z, P.Rand, P.Scale, 1.f, P.Far, 0.f });
 				const TArray<FHead>& H = Heads[P.Kind];

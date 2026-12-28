@@ -49,7 +49,8 @@ cover *= 1.0 - smoothstep(0.45, 0.80, Shade.SampleLevel(ShadeSampler, (Root.xy -
 // taxiway joins them (metres in the frame of the runway, mown_strip.py)
 float2 toApron = abs(float2(rAlong + 330.0, rAcross + 74.25)) - float2(127.0, 33.75);
 float off = length(max(toApron, 0.0));
-float rim = max(smoothstep(14.9, 15.2, abs(rAcross)) * (1.0 - smoothstep(17.0, 18.0, abs(rAcross))) * step(abs(rAlong), 650.0), step(0.05, off) * (1.0 - smoothstep(1.2, 2.0, off)));
+// the strip along the runway runs out unevenly into the mown grass: with a straight end it was a band
+float rim = max(smoothstep(14.9, 15.2, abs(rAcross)) * (1.0 - smoothstep(16.0, 23.0, abs(rAcross) + (n4 - 0.5) * 9.0)) * step(abs(rAlong), 650.0), step(0.05, off) * (1.0 - smoothstep(1.2, 2.0, off)));
 if (rAcross < 0.0 && rAcross > -44.0 && abs(rAlong + 300.0) < 14.0) rim = 0.0;
 // the foot of the halls (village.py AIRFIELD): 1 m at the back and the sides, in front only beside the doors
 if (rAcross < -108.0 && rAcross > -156.0 && rAlong > -484.0 && rAlong < -212.0)
@@ -68,24 +69,35 @@ if (rAcross < -108.0 && rAcross > -156.0 && rAlong > -484.0 && rAlong < -212.0)
 if (rAcross < -106.0 && rAcross > -131.0 && ((rAlong > -273.0 && rAlong < -251.0) || (rAcross > -125.0 && rAlong > -229.0 && rAlong < -215.0)
     || (rAcross > -120.0 && ((rAlong > -343.0 && rAlong < -309.0) || (rAlong > -398.0 && rAlong < -362.0))))) rim = 0.0;
 rim *= smoothstep(0.50, 0.66, n3 * 0.7 + n4 * 0.45);
+// the mower does not reach round the edge lamps (places.py: every 1300 / 21 m, 16.5 m beside the centre line)
+float2 lampAt = float2((abs(frac((rAlong + 650.0) / 61.905 + 0.5) - 0.5)) * 61.905, abs(rAcross) - 16.5);
+float lamp = abs(rAlong) < 655.0 && abs(rAcross) < 20.0 ? smoothstep(0.16, 0.26, length(lampAt)) * (1.0 - smoothstep(0.5, 1.7, length(lampAt) + (n3 - 0.5) * 0.8)) : 0.0;
+rim = max(rim, lamp);
 cover = max(cover, rim);
 
 // --- how many, how big ---
-float keep = pow(300.0 / max(d, 1.0), 1.35);                    // FieldGrass.cpp: Near
+float keep = pow(300.0 / max(d, 1.0), 1.35) * min(1.0, pow(4000.0 / max(d, 1.0), 1.5));                    // FieldGrass.cpp: Near
 float grow = saturate((keep - rank) / (0.15 * min(keep, 1.0)));
-float edge = Far * min(1.0, 0.48 + 0.25 * n2 + 0.50 * n1);      // ragged over tens of metres: seen from standing height an even end was a straight line
-float fade = saturate((d - edge * 0.35) / (edge * 0.62));
+float edge = Far * min(1.0, 0.60 + 0.25 * n2 + 0.40 * n1);      // ragged over tens of metres: seen from standing height an even end was a straight line
+float fade = saturate((d - edge * 0.28) / (edge * 0.70));
 grow *= saturate((1.0 - fade) * 1.8 - rc * 0.8) * smoothstep(0.25, 0.65, cover + (rb - 0.5) * 0.35);
 // no lawn: tussocks that stand out, low matted places between them, single blades far above the rest
 float tussock = smoothstep(0.42, 0.72, n3) * (0.35 + 0.65 * n4);
 float canopy = (6.0 + 12.0 * n1 + 8.0 * n2 * n2) * lerp(0.62, 2.0, tussock);
-canopy = lerp(canopy, 4.0 + 2.0 * n4, mown);
-canopy = lerp(canopy, 11.0 + 26.0 * n4 * n4 + 8.0 * n3, rim);      // clumps the mower does not reach
+// mown some days ago: uneven, tussocks that came up again, worn patches
+float regrown = smoothstep(0.50, 0.68, n3 * 0.65 + n1 * 0.45);
+canopy = lerp(canopy, 4.0 + 5.0 * n4 + 12.0 * regrown, mown);
+grow *= 1.0 - mown * (1.0 - rim) * 0.9 * smoothstep(0.60, 0.72, n2 * 0.55 + n4 * 0.55);
+canopy = lerp(canopy, 11.0 + 26.0 * n4 * n4 + 8.0 * n3 + 16.0 * lamp, rim);      // clumps the mower does not reach
 // savanna grass stands in tall tufts with bare ground between them
 canopy *= lerp(1.0, 0.8 + 1.5 * tussock, dryland * (1.0 - mown));
 grow *= lerp(1.0, saturate(0.25 + 1.9 * tussock + (rb - 0.5) * 0.5), dryland * (1.0 - mown));
+// on sand: beach grass, fewer, taller and broader blades instead of a pale fuzz
+float sandy = smoothstep(0.16, 0.30, dot(land, float3(0.30, 0.59, 0.11))) * (1.0 - mown) * (1.0 - rim);
+grow *= 1.0 - sandy * step(0.42, rb * 0.5 + rc * 0.5 + 0.15 * tussock);
+canopy *= 1.0 + 1.1 * sandy;
 float H = canopy * (0.35 + 0.62 * rb + 0.75 * pow(rc, 7.0) * (1.0 - mown));
-float W = 0.25 * lerp(0.85, 1.35, tussock) * Wide * pow(max(1.0, d / 540.0), 1.22) * (0.65 + 0.7 * rc);
+float W = 0.25 * lerp(0.85, 1.35, tussock) * Wide * (1.0 + 1.1 * sandy) * pow(max(1.0, d / 540.0), 1.22) * (0.65 + 0.7 * rc);
 float ang = Uv2.y + tileRnd * 6.2832;
 float2 dir = float2(cos(ang), sin(ang));
 // whole patches lie over to one side
@@ -151,13 +163,14 @@ if (kind > 2.5)
 float deep = saturate(p.z / max(canopy * 0.85, 1.0));
 float ao = lerp(lerp(0.16, 1.0, deep), 0.8, 0.45 * saturate(d / 4000.0));
 ao = lerp(ao, 1.0, fade);
-float dry = step(rc, lerp(0.20 + 0.34 * saturate(n2 * 1.6 - 0.45) + 0.22 * tussock, 0.90, dryland));
+float dry = step(rc, lerp(0.20 + 0.34 * saturate(n2 * 1.6 - 0.45) + 0.22 * tussock + 0.45 * mown * smoothstep(0.52, 0.70, n2 * 0.5 + n4 * 0.5), 0.90, dryland));
 OutA = float4(t, ao, saturate(ra * 0.5 + n1 * 0.45 + n4 * 0.35 - 0.1), dry);
 OutB = float4(kind, fade, s, rb);
 return p * grow + side * w * s * grow + float3(0.0, 0.0, ground - 0.4);
 """
 
-COLOR = MOWN % "Xy.xy" + r"""
+# the colour of the far open land in the landscape material (FAR_MEADOW in build_level.py): the blades end in it
+COLOR = "const float3 FAR_MEADOW = float3(1.12, 1.10, 1.08);\n" + MOWN % "Xy.xy" + r"""
 float t = A.x, ao = A.y, hue = A.z, dry = A.w, kind = B.x, fade = B.y, s = B.z, r = B.w;
 float dryland = smoothstep(0.90, 1.02, Ground.r / max(Ground.g, 0.004));      // as in the vertex shader
 Ground = lerp(Ground, dot(Ground, float3(0.30, 0.59, 0.11)).xxx, 0.25);      // the ground material calms the meadow by the same share
@@ -165,7 +178,7 @@ float3 Sand = Ground;      // the far blades still turn into the real ground
 Ground *= min(1.0, 0.17 / max(dot(Ground, float3(0.30, 0.59, 0.11)), 0.01));      // on white sand the grass itself was white
 float3 green = lerp(float3(0.036, 0.092, 0.014), float3(0.125, 0.195, 0.036), hue);
 green = lerp(green, Ground * float3(1.80, 1.90, 1.45), 0.62);
-green = lerp(green, Ground * lerp(float3(1.25, 1.18, 1.05), float3(1.65, 1.55, 1.30), hue), 0.85 * mown);
+green = lerp(green, Ground * lerp(float3(1.25, 1.18, 1.05), float3(1.65, 1.55, 1.30), hue), 0.55 * mown);
 green *= lerp(0.8, 1.2, t);
 float3 straw = lerp(float3(0.26, 0.21, 0.095), float3(0.38, 0.32, 0.17), r);
 straw = lerp(straw, Ground * lerp(1.0, 1.5, r), 0.5 * dryland);
@@ -186,11 +199,11 @@ if (kind > 2.5)
     float thin = max(1.0 - smoothstep(0.40, 0.95, dry + (g2 - 0.5) * 0.5), max(saturate(dryland * 1.7), mown));
     // never without a texture: the flat ground colour looks like clay
     float3 bare = Ground * lerp(0.62, 1.38, saturate(0.5 * g1 + 0.5 * Texture2DSample(Noise, NoiseSampler, Xy.yx / 37.0).r));
-    return lerp(grain, 1.0, thin) * lerp(felt, bare * lerp(float3(1.25, 1.0, 1.05), float3(1.14, 1.0, 1.1), fade), saturate(max(fade * 1.6, thin)));
+    return lerp(grain, 1.0, thin) * lerp(felt, bare * lerp(float3(1.25, 1.0, 1.05), lerp(FAR_MEADOW, float3(1.14, 1.0, 1.1), mown), fade), saturate(max(fade * 1.6, thin)));
 }
 c *= lerp(0.78, 1.0, saturate(abs(s) * 1.6));                                         // midrib
 c *= ao * 1.4;
-return lerp(c, Sand * float3(1.14, 1.0, 1.1), pow(fade, 0.65));
+return lerp(c, Sand * lerp(FAR_MEADOW, float3(1.10, 1.10, 1.10), mown), pow(fade, 0.65));
 """
 
 

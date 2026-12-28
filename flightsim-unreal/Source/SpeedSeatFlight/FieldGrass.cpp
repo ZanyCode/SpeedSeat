@@ -16,15 +16,15 @@
 
 namespace
 {
-	// Keep(d) = (Near / d)^1.35: share of the blades that still stand at the distance d (cm), all within Near. Same in the material.
+	// Keep(d) = (Near / d)^1.35, from 40 m on also times (40 m / d)^1.5 so that the meadow thins out over a long way: share of the blades that still stand at the distance d (cm), all within Near. Same in the material.
 	constexpr float Near = 300.f;
 	// ranks in the mesh of each ring, and where Keep has come down to that; the first ring only has smoother curves
-	constexpr float RankTo[] = { 1.f, 1.f, 0.6f, 0.4f, 0.25f, 0.15f, 0.09f, 0.055f, 0.033f, 0.02f };
-	constexpr float RingFrom[] = { 0.f, 50.f, 438.f, 592.f, 838.f, 1223.f, 1786.f, 2572.f, 3754.f, 5441.f };
+	constexpr float RankTo[] = { 1.f, 1.f, 0.6f, 0.4f, 0.25f, 0.15f, 0.09f, 0.055f, 0.033f, 0.02f, 0.012f, 0.006f, 0.003f, 0.0015f };
+	constexpr float RingFrom[] = { 0.f, 50.f, 438.f, 592.f, 838.f, 1223.f, 1786.f, 2572.f, 3754.f, 4630.f, 5540.f, 7060.f, 9000.f, 11480.f };
 	constexpr int32 FirstSimple = 4;                                      // from here on a blade is a single triangle
 	constexpr int32 FirstBig = 6;                                         // from here on tiles of 2.5 x 2.5 m
 	constexpr float Margin = 100.f;                                       // how far the camera moves between two layouts
-	constexpr float FarByQuality[] = { 4500.f, 5000.f, 6500.f, 7500.f, 11000.f };
+	constexpr float FarByQuality[] = { 8000.f, 8500.f, 9500.f, 11000.f, 14000.f };
 	constexpr float BladesByQuality[] = { 1500.f, 3500.f, 8000.f, 12000.f, 16000.f };   // per m2
 
 	enum EKind { Blade = 0, Litter = 1, Stem = 2, Mat = 3 };

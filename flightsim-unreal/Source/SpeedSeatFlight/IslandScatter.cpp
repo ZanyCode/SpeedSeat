@@ -127,9 +127,14 @@ void AIslandScatter::TraceLayer(int32 L, int32 Attempts, int32 NumMeshes, TArray
 	const FScatterLayer& Layer = ScatterLayers[L];
 	const UWorld* W = GetWorld();
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(IslandScatter), false, this);
-	FRandomStream Rng(Seed * 31 + L * 7919);
+	// Every attempt has its own dice. With one row of dice for the whole layer a single ray that hits something else in the editor than in
+	// the game moved all later plants: T_TreeShade (editor) then lay beside the trees (game). By name: a new layer moves no other one.
+	const uint32 Name = FCrc::StrCrc32(*Layer.Name);
 	for (int32 i = 0; i < Attempts; ++i)
 	{
+		uint32 Mix = (Name ^ uint32(Seed * 31)) + uint32(i) * 0x9E3779B9u;
+		Mix = (Mix ^ (Mix >> 16)) * 0x85EBCA6Bu; Mix = (Mix ^ (Mix >> 13)) * 0xC2B2AE35u; Mix ^= Mix >> 16;
+		FRandomStream Rng(int32(Mix & 0x7FFFFFFFu));
 		const float Xm = (Rng.FRand() - 0.5f) * ExtentM;
 		const float Ym = (Rng.FRand() - 0.5f) * ExtentM;
 		const FVector P(Xm * 100.f, Ym * 100.f, 0.f);
@@ -137,7 +142,7 @@ void AIslandScatter::TraceLayer(int32 L, int32 Attempts, int32 NumMeshes, TArray
 		if (Rng.FRand() >= Z) continue;
 		if (Layer.Clumping > 0.f)
 		{
-			const int32 NoiseSeed = Seed + (Layer.NoiseGroup >= 0 ? 500 + Layer.NoiseGroup : L);
+			const int32 NoiseSeed = Seed + (Layer.NoiseGroup >= 0 ? 500 + Layer.NoiseGroup : int32(Name % 100000u));
 			const float N = 0.65f * ValueNoise(Xm / Layer.NoiseScaleM, Ym / Layer.NoiseScaleM, NoiseSeed)
 				+ 0.35f * ValueNoise(Xm / Layer.NoiseScaleM * 3.f, Ym / Layer.NoiseScaleM * 3.f, NoiseSeed + 99);
 			if (N < Layer.Clumping * Rng.FRand()) continue;
@@ -186,7 +191,7 @@ FString AIslandScatter::BakePath() { return FPaths::Combine(FPaths::ProjectConte
 
 uint32 AIslandScatter::RulesCrc() const
 {
-	FString Rules = FString::Printf(TEXT("v2 %d %.2f"), Seed, ExtentM);
+	FString Rules = FString::Printf(TEXT("v3 %d %.2f"), Seed, ExtentM);
 	for (const FScatterLayer& L : ScatterLayers)
 	{
 		FString T;
@@ -389,7 +394,7 @@ void AIslandScatter::Rebuild()
 		for (UStaticMesh* M : Meshes) Hism.Add(MakeComponent(M, LayerCull));
 
 		// attempts are always made in the same order: a lower density is the beginning of a higher one
-		const float LayerDensity = Layer.CullDistanceM >= 3000.f ? Trees : Density;
+		const float LayerDensity = Layer.CullDistanceM >= 3000.f ? Trees : FMath::Max(Density, Layer.DensityFloor);
 		const int32 Attempts = int32(Layer.DensityPerKm2 * LayerDensity * ExtentM * ExtentM / 1e6);
 		TArray<FPlant> Traced;
 		if (!bBaked) TraceLayer(L, Attempts, Meshes.Num(), Traced);
