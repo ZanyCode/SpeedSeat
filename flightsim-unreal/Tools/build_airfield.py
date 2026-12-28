@@ -449,90 +449,217 @@ def cones(k):
 
 def ground_gear(k):
     """what stands around on an apron: ground power unit, fire extinguisher, tow bar, a cart with luggage"""
-    red, dark, rub = St("smooth", (0.46, 0.035, 0.02)), St("smooth", (0.045, 0.045, 0.048)), St("smooth", (0.018, 0.018, 0.02), dirt=False)
-    chrome, pale = St("smooth", (0.45, 0.45, 0.44), dirt=False), St("smooth", (0.62, 0.60, 0.52))
-    # power unit: frame, housing in two parts, louvres, control panel, cable on its hooks
-    for y in (-0.36, 0.36):
-        k.box(-0.86, 0.80, y - 0.04, y + 0.04, 0.27, 0.35, dark, bottom=True)
-    k.chamfer(-0.80, 0.34, -0.44, 0.44, 0.36, 1.02, YEL, 0.045)
-    k.chamfer(0.36, 0.76, -0.44, 0.44, 0.36, 0.92, YEL, 0.045)
-    k.chamfer(-0.74, 0.28, -0.38, 0.38, 1.02, 1.07, dark, 0.02)
+    fl = lambda c, sl="smooth", **q: St(sl, c, dirt=False, **q)      # noqa: E731  (no splashed mud: it turned rubber and steel into wood)
+    red, dark, rub = fl((0.36, 0.030, 0.018)), fl((0.050, 0.052, 0.055)), fl((0.022, 0.022, 0.023))
+    chrome, pale, steel = fl((0.42, 0.42, 0.41)), fl((0.56, 0.54, 0.46)), fl((0.17, 0.172, 0.17))
+    yel, yel2, primer, bare = fl((0.50, 0.285, 0.022)), fl((0.44, 0.245, 0.020)), fl((0.10, 0.052, 0.032)), fl((0.24, 0.235, 0.22))
+    gap = fl((0.012, 0.011, 0.010))
+    r = k.rnd
+
+    def chip(o, u, v, size, st=primer):
+        """a flake of paint gone: an uneven patch on the plane through o with the directions u, v"""
+        pts = []
+        for i in range(7):
+            q, w = 2 * math.pi * i / 7, size * r.uniform(0.45, 1.0)
+            pts.append(tuple(o[t] + u[t] * math.cos(q) * w * 1.5 + v[t] * math.sin(q) * w for t in range(3)))
+        k.poly(pts, st)
+
+    # ---- power unit: tow bar at -x, sheet steel on a frame of channels
+    k.quiet += 1
+    x0, x1, w, z0, z1 = -0.92, 0.82, 0.43, 0.40, 1.08
+    for s in (-1, 1):
+        a, b = sorted((s * 0.40, s * 0.33))
+        k.box(x0 - 0.04, x1 + 0.04, a, b, 0.29, 0.31, steel, bottom=True)
+        k.box(x0 - 0.04, x1 + 0.04, a, b, 0.385, 0.40, steel, bottom=True)
+        a, b = sorted((s * 0.395, s * 0.385))
+        k.box(x0 - 0.04, x1 + 0.04, a, b, 0.31, 0.385, dark)
+    for x in (x0 - 0.04, -0.05, x1):
+        k.box(x, x + 0.04, -0.40, 0.40, 0.30, 0.395, dark, bottom=True)
+    k.quiet -= 1
+    k.block(x0, x1, -w, w, 0.0, z1)
+    k.quiet += 1
+    k.chamfer(x0, x1, -w, w, z0, z1, yel2, 0.010)
+    k.chamfer(x0 - 0.02, x1 + 0.02, -w - 0.02, w + 0.02, z1 + 0.002, z1 + 0.030, yel, 0.008)                       # lid with a rain lip
     if k.lod < 2:
         for s in (-1, 1):
-            k.box(-0.66, 0.02, s * 0.441 - 0.004, s * 0.441 + 0.004, 0.52, 0.90, dark, bottom=True)
-            for i in range(9):
-                k.beam((-0.65, s * 0.452, 0.545 + i * 0.04), (0.01, s * 0.452, 0.545 + i * 0.04), 0.022, 0.008, YEL)
-            k.box(0.12, 0.26, s * 0.452 - 0.012, s * 0.452 + 0.012, 0.72, 0.75, chrome, bottom=True)              # latch
-            k.box(-0.30, -0.02, s * 0.446 - 0.003, s * 0.446 + 0.003, 0.925, 0.985, pale, bottom=True)          # plates with writing
-            k.box(0.44, 0.68, s * 0.446 - 0.003, s * 0.446 + 0.003, 0.70, 0.82, red, bottom=True)
-            for x, z in ((-0.6, 0.40), (0.5, 0.38), (-0.2, 0.41)):                                                   # chipped paint above the frame
-                k.box(x, x + 0.13, s * 0.443 - 0.003, s * 0.443 + 0.003, z, z + 0.035, St("rust", (0.45, 0.46, 0.46)), bottom=True)
-            k.beam((0.35, s * 0.446, 0.40), (0.35, s * 0.446, 0.98), 0.012, 0.006, rub, up=(1, 0, 0))             # gap between the parts
-            for x in (-0.72, 0.22):
-                k.box(x - 0.03, x + 0.03, s * 0.30 - 0.03, s * 0.30 + 0.03, 1.07, 1.13, chrome)                   # lifting eyes
-        k.box(0.76, 0.775, -0.33, 0.33, 0.50, 0.84, dark, bottom=True)                                            # panel with gauges, switches, sockets
-        for y, z, r_ in ((-0.22, 0.74, 0.055), (-0.06, 0.74, 0.055), (0.10, 0.74, 0.055)):
-            k.cyl((0.775, y, z), r_, r_, 0.012, chrome, 12, axis="x")
-            k.cyl((0.787, y, z), r_ * 0.82, r_ * 0.82, 0.003, pale, 12, axis="x")
-        for i in range(5):
-            k.box(0.775, 0.80, -0.26 + i * 0.09, -0.235 + i * 0.09, 0.60, 0.64, red if i == 4 else pale, bottom=True)
-        k.cyl((0.775, 0.25, 0.60), 0.05, 0.045, 0.05, rub, 10, axis="x")
-        k.pipe([(-0.55, 0.20, 1.05), (-0.55, 0.20, 1.26), (-0.66, 0.20, 1.31)], 0.035, St("rust", (0.45, 0.46, 0.46)), 8)                   # exhaust
-        for i in range(5):                              # cable rolled up at the back
-            ring = [(-0.825 - 0.026 * i, (0.19 + 0.012 * (i % 3)) * math.cos(q), 0.70 - 0.02 * (i % 2) + (0.21 + 0.018 * (i * 2 % 3)) * math.sin(q)) for q in [j * math.pi / 10 for j in range(21)]]
-            k.pipe(ring, 0.015, rub, 5)
-        k.pipe([(0.80, 0.25, 0.60), (0.98, 0.30, 0.36), (1.15, 0.55, 0.03), (1.6, 0.95, 0.025), (2.0, 0.70, 0.025), (2.15, 0.30, 0.025)], 0.022, rub, 6)
-        k.chamfer(2.10, 2.30, 0.18, 0.32, 0.0, 0.10, rub, 0.02)
-    for x in (-0.55, 0.50):
-        for y in (-0.47, 0.47):
-            k.tyre(x, y, 0.2, 0.2, 0.13, YEL)
-    k.beam((-0.86, -0.25, 0.31), (-1.55, 0, 0.16), 0.045, 0.045, dark)
-    k.beam((-0.86, 0.25, 0.31), (-1.55, 0, 0.16), 0.045, 0.045, dark)
-    k.beam((-1.52, 0, 0.17), (-1.80, 0, 0.13), 0.05, 0.05, dark)
-    k.cyl((-1.86, 0, 0.10), 0.06, 0.06, 0.05, chrome, 10)
-    # fire extinguisher on its trolley
-    k.lathe((2.4, -0.75, 0.16), [(0.001, 0), (0.12, 0.02), (0.155, 0.08), (0.155, 0.80), (0.12, 0.92), (0.045, 0.97), (0.045, 1.02), (0.001, 1.02)], red, 14)
-    k.box(2.248, 2.252, -0.83, -0.67, 0.55, 0.80, pale)
-    for y in (-0.95, -0.55):
-        k.tyre(2.52, y, 0.17, 0.17, 0.06, red)
-    if k.lod < 2:
-        k.pipe([(2.52, -0.95, 0.17), (2.60, -0.93, 0.6), (2.66, -0.93, 1.22), (2.66, -0.57, 1.22), (2.60, -0.57, 0.6), (2.52, -0.55, 0.17)], 0.016, dark, 6)
-        k.pipe([(2.4, -0.75, 1.17), (2.25, -0.75, 1.20), (2.16, -0.72, 0.95), (2.18, -0.70, 0.45), (2.30, -0.60, 0.30)], 0.014, rub, 6)
-    # tow bar
-    k.pipe([(-1.2, -1.9, 0.10), (2.2, -2.1, 0.10)], 0.035, red, 8)
-    k.beam((2.2, -2.42, 0.10), (2.2, -1.78, 0.10), 0.05, 0.05, dark)
-    for y in (-2.40, -1.80):
-        k.beam((2.2, y, 0.10), (2.42, y, 0.14), 0.04, 0.04, chrome)
-    k.tyre(0.6, -1.90, 0.10, 0.10, 0.05)
-    # luggage cart: steel frame, boards, rail, five pieces of luggage
-    for y in (1.92, 2.78):
-        k.box(-1.72, 0.06, y - 0.03, y + 0.03, 0.34, 0.41, dark, bottom=True)
-    for i in range(7 if k.lod < 2 else 1):
-        a_, w_ = (-1.70 + i * 0.25, 0.235) if k.lod < 2 else (-1.70, 1.74)
-        k.box(a_, a_ + w_, 1.90, 2.80, 0.41, 0.445, WOOD, bottom=True)
-    for x in (-1.40, -0.26):
-        for y in (1.93, 2.77):
-            k.tyre(x, y, 0.2, 0.2, 0.10, pale)
-    k.pipe([(0.04, 1.94, 0.42), (0.10, 1.94, 1.22), (0.12, 2.00, 1.28), (0.12, 2.70, 1.28), (0.10, 2.76, 1.22), (0.04, 2.76, 0.42)], 0.02, chrome, 8)
-    k.pipe([(0.07, 1.95, 0.85), (0.07, 2.75, 0.85)], 0.014, chrome, 6)
-    k.beam((-1.72, 2.35, 0.36), (-2.35, 2.35, 0.14), 0.04, 0.04, dark)
-
-    def case(x, y, z, L, W_, H_, col, yaw, strap=None):
-        c_ = St("smooth", col, dirt=False)
-        k.push(x, y, z, yaw)
-        k.chamfer(-L / 2, L / 2, -W_ / 2, W_ / 2, 0.0, H_, c_, min(0.045, W_ * 0.18))
-        if k.lod < 2:
-            for q in (-0.28, 0.28):                     # straps or corner bands
-                k.box(q * L - 0.018, q * L + 0.018, -W_ / 2 - 0.006, W_ / 2 + 0.006, 0.02, H_ + 0.006, strap or rub)
-            k.box(-L / 2 - 0.004, L / 2 + 0.004, -W_ / 2 - 0.004, W_ / 2 + 0.004, H_ * 0.5 - 0.008, H_ * 0.5 + 0.008, chrome, top=False)
-            k.pipe([(-0.09, -W_ / 2, H_ * 0.62), (-0.08, -W_ / 2 - 0.05, H_ * 0.64), (0.08, -W_ / 2 - 0.05, H_ * 0.64), (0.09, -W_ / 2, H_ * 0.62)], 0.012, rub, 6)
+            y = s * w
+            face = lambda xa, xb, za, zb, o0, o1, st: k.box(xa, xb, *sorted((y + s * o0, y + s * o1)), za, zb, st, bottom=True)      # noqa: E731, B023
+            face(x0 + 0.035, x1 - 0.035, z0 + 0.03, z1 - 0.03, 0, 0.0015, gap)                                      # the dark gap round the doors
+            for d, (a, b) in enumerate(((x0 + 0.045, -0.065), (-0.050, x1 - 0.045))):
+                face(a, b, z0 + 0.04, z1 - 0.04, 0, 0.010, yel)
+                for x in (a + 0.10, b - 0.10):                                                                       # hinges below the lid
+                    face(x - 0.035, x + 0.035, z1 - 0.085, z1 - 0.045, 0.008, 0.016, steel)
+                    k.cyl((x - 0.038, y + s * 0.018, z1 - 0.043), 0.007, 0.007, 0.076, steel, 6, axis="x", bottom=True)
+                m = (a + b) / 2
+                face(m - 0.055, m + 0.055, z0 + 0.075, z0 + 0.125, 0.008, 0.013, chrome)                              # lock with a folding handle
+                face(m - 0.040, m + 0.040, z0 + 0.092, z0 + 0.106, 0.013, 0.026, rub)
+                if d == 0:                                                                                           # pressed louvres of the engine room
+                    for c in (0, 1):
+                        u0 = a + 0.08 + c * (b - a - 0.12) / 2
+                        u1 = u0 + (b - a - 0.20) / 2
+                        for i in range(8 if k.lod == 0 else 4):
+                            z = z0 + 0.19 + i * (0.045 if k.lod == 0 else 0.09)
+                            q = [(u0, y + s * 0.0105, z), (u1, y + s * 0.0105, z), (u1, y + s * 0.030, z + 0.004), (u0, y + s * 0.030, z + 0.004)]
+                            t = [(u0, y + s * 0.030, z + 0.004), (u1, y + s * 0.030, z + 0.004), (u1, y + s * 0.0105, z + 0.030), (u0, y + s * 0.0105, z + 0.030)]
+                            k.poly(q if s < 0 else q[::-1], gap)
+                            k.poly(t if s < 0 else t[::-1], yel)
+                else:
+                    face(m - 0.17, m + 0.17, z0 + 0.38, z0 + 0.50, 0.010, 0.0125, pale)                               # plate with lettering
+                    if k.lod == 0:
+                        for i, (l_, h_) in enumerate(((0.26, 0.026), (0.20, 0.010), (0.23, 0.010), (0.15, 0.010))):
+                            z = z0 + 0.465 - i * 0.022 - (0.008 if i else 0)
+                            face(m - 0.13, m - 0.13 + l_, z, z + h_, 0.0125, 0.0135, red if i == 0 else rub)
+                        for o_, c_, q in ((0.012, rub, ((0.06, 0.20), (0.20, 0.20), (0.13, 0.32))), (0.013, fl((0.62, 0.40, 0.03)), ((0.082, 0.213), (0.178, 0.213), (0.13, 0.296)))):      # warning triangle
+                            t = [(m + u_, y + s * o_, z0 + v_) for u_, v_ in q]
+                            k.poly(t if s < 0 else t[::-1], c_)
+            if k.lod == 0:
+                u, v = ((1, 0, 0) if s < 0 else (-1, 0, 0)), (0, 0, 1)
+                for _ in range(16):                                                                                  # flakes, most of them low and at the edges of the doors
+                    at_edge = r.random() < 0.45
+                    x = r.choice((x0 + 0.06, -0.075, -0.04, x1 - 0.06)) + r.uniform(-0.008, 0.012) if at_edge else r.uniform(x0 + 0.07, x1 - 0.07)
+                    z = r.uniform(z0 + 0.05, z1 - 0.10) if at_edge else z0 + 0.048 + abs(r.gauss(0, 0.018))
+                    chip((x, y + s * 0.0112, z), u, v, r.uniform(0.004, 0.015), r.choice((primer, primer, bare)))
+                for _ in range(9):
+                    chip((r.uniform(x0, x1), y + s * 0.0206, z1 + 0.016), u, v, r.uniform(0.003, 0.008), r.choice((primer, bare)))
+        # radiator grille on the end with the tow bar
+        k.box(x0 - 0.012, x0, -0.31, 0.31, z0 + 0.09, z1 - 0.07, dark, bottom=True)
+        k.box(x0 - 0.014, x0 - 0.012, -0.285, 0.285, z0 + 0.115, z1 - 0.095, gap, bottom=True)
+        n_ = 15 if k.lod == 0 else 6
+        for i in range(n_):
+            z = z0 + 0.13 + (z1 - z0 - 0.24) * i / (n_ - 1)
+            k.box(x0 - 0.026, x0 - 0.014, -0.285, 0.285, z - 0.004, z + 0.006, steel, bottom=True)
+        for y in (-0.10, 0.10):
+            k.box(x0 - 0.030, x0 - 0.020, y - 0.006, y + 0.006, z0 + 0.115, z1 - 0.095, steel)
+        for y in (-0.37, 0.37):                                                                                      # reflectors
+            k.cyl((x0 - 0.012, y, z0 + 0.14), 0.030, 0.030, 0.012, fl((0.42, 0.02, 0.012)), 12, axis="x", bottom=True)
+        # panel with instruments on the other end, behind a frame
+        k.box(x1, x1 + 0.012, -0.36, 0.36, z0 + 0.24, z1 - 0.05, steel, bottom=True)
+        k.box(x1 + 0.012, x1 + 0.015, -0.335, 0.335, z0 + 0.265, z1 - 0.075, dark, bottom=True)
+        for y in (-0.23, -0.08, 0.07):
+            k.cyl((x1 + 0.015, y, z1 - 0.18), 0.058, 0.058, 0.014, chrome, 16, axis="x")
+            k.cyl((x1 + 0.029, y, z1 - 0.18), 0.048, 0.048, 0.002, pale, 16, axis="x")
+            k.beam((x1 + 0.032, y, z1 - 0.18), (x1 + 0.032, y + 0.020, z1 - 0.145), 0.005, 0.002, rub)
+        for i in range(6):
+            k.box(x1 + 0.015, x1 + 0.034, -0.27 + i * 0.07, -0.252 + i * 0.07, z0 + 0.31, z0 + 0.345, red if i == 5 else pale, bottom=True)
+        for y, c in ((0.20, fl((0.05, 0.30, 0.05))), (0.26, red)):
+            k.cyl((x1 + 0.015, y, z1 - 0.15), 0.014, 0.012, 0.014, c, 8, axis="x")
+        k.cyl((x1 + 0.012, 0.27, z0 + 0.14), 0.052, 0.045, 0.06, rub, 12, axis="x")
+        # exhaust with a flap, filler cap, two lifting eyes on the lid
+        k.cyl((-0.62, 0.24, z1 + 0.028), 0.036, 0.036, 0.006, steel, 12)
+        k.pipe([(-0.62, 0.24, z1 + 0.03), (-0.62, 0.24, z1 + 0.17)], 0.024, fl((0.060, 0.050, 0.045)), 10)
+        k.push(-0.62, 0.24, z1 + 0.174, 20, -24)
+        k.cyl((0, 0, 0), 0.029, 0.029, 0.004, steel, 10, bottom=True)
         k.pop()
-    case(-1.28, 2.30, 0.445, 0.68, 0.44, 0.24, (0.035, 0.060, 0.115), 86)
-    case(-1.26, 2.32, 0.690, 0.58, 0.40, 0.20, (0.23, 0.105, 0.045), 93, St("smooth", (0.10, 0.045, 0.02), dirt=False))
-    case(-0.72, 2.16, 0.445, 0.62, 0.26, 0.44, (0.075, 0.085, 0.075), 4)
-    case(-0.26, 2.52, 0.445, 0.46, 0.34, 0.30, (0.32, 0.27, 0.19), 78, St("smooth", (0.10, 0.045, 0.02), dirt=False))
-    bag = St("cloth", (0.09, 0.11, 0.06), dirt=False)
-    k.lathe((-0.72, 2.56, 0.445), [(0.001, 0.0), (0.17, 0.01), (0.20, 0.10), (0.19, 0.32), (0.10, 0.44), (0.05, 0.47), (0.08, 0.52), (0.001, 0.52)], bag, 12)      # kit bag
+        k.cyl((-0.30, -0.26, z1 + 0.028), 0.042, 0.040, 0.022, chrome, 14)
+        for x in (-0.72, 0.62):
+            k.pipe([(x, -0.035, z1 + 0.028), (x, -0.030, z1 + 0.068), (x, 0.030, z1 + 0.068), (x, 0.035, z1 + 0.028)], 0.008, steel, 6)
+        # cable: long loops over a bracket beside the panel, one end on the ground
+        k.box(x1 + 0.012, x1 + 0.17, -0.42, -0.39, z0 + 0.52, z0 + 0.55, steel, bottom=True)
+        for i in range(4 if k.lod == 0 else 2):
+            x, d = x1 + 0.045 + 0.033 * i, 0.010 * (i % 2)
+            k.pipe([(x, -0.405 + 0.075 * math.cos(q), z0 + (0.49 if math.sin(q) > 0 else 0.05 - d * 3) + 0.075 * math.sin(q)) for q in [j_ * math.pi / 8 + 0.01 for j_ in range(17)]], 0.0135, rub, 6)
+        k.pipe([(x1 + 0.07, 0.27, z0 + 0.14), (x1 + 0.20, 0.30, 0.34), (x1 + 0.28, 0.48, 0.05), (x1 + 0.55, 0.82, 0.015), (x1 + 0.95, 0.88, 0.015), (x1 + 1.22, 0.60, 0.015), (x1 + 1.25, 0.32, 0.018)], 0.0135, rub, 6)
+        k.chamfer(x1 + 1.20, x1 + 1.30, 0.17, 0.33, 0.0, 0.055, rub, 0.012)
+    k.quiet -= 1
+    for x in (-0.58, 0.50):
+        k.beam((x, -0.40, 0.205), (x, 0.40, 0.205), 0.035, 0.035, dark)
+        for y in (-0.47, 0.47):
+            k.tyre(x, y, 0.205, 0.205, 0.105, yel2)
+            if k.lod == 0:                                                                                           # leaf spring
+                k.beam((x - 0.17, y * 0.76, 0.275), (x + 0.17, y * 0.76, 0.275), 0.04, 0.012, dark)
+                k.beam((x - 0.11, y * 0.76, 0.262), (x + 0.11, y * 0.76, 0.262), 0.04, 0.012, dark)
+    for s in (-1, 1):                                                                                                # tow bar of flat steel with an eye
+        k.beam((x0, s * 0.24, 0.33), (-1.58, s * 0.02, 0.165), 0.018, 0.045, yel2)
+    k.beam((-1.55, 0, 0.17), (-1.78, 0, 0.12), 0.030, 0.045, steel)
+    k.pipe([(-1.83 + 0.045 * math.cos(q), 0.045 * math.sin(q), 0.112) for q in [j_ * math.pi / 5 for j_ in range(11)]], 0.011, steel, 6)
+    # ---- fire extinguisher on its trolley
+    k.lathe((2.4, -0.75, 0.16), [(0.001, 0), (0.11, 0.008), (0.142, 0.045), (0.150, 0.09), (0.150, 0.78), (0.135, 0.86), (0.095, 0.92), (0.042, 0.95), (0.042, 1.00), (0.001, 1.00)], red, 20 if k.lod == 0 else 12)
+    if k.lod < 2:
+        for z in (0.36, 0.86):
+            k.lathe((2.4, -0.75, z), [(0.151, 0), (0.154, 0.002), (0.154, 0.028), (0.151, 0.03)], steel, 16)
+        k.box(2.244, 2.249, -0.81, -0.69, 0.52, 0.76, pale)
+        k.box(2.242, 2.2445, -0.80, -0.70, 0.70, 0.74, red)
+        k.box(2.36, 2.44, -0.77, -0.73, 1.16, 1.21, chrome, bottom=True)
+        k.pipe([(2.52, -0.93, 0.17), (2.58, -0.93, 0.6), (2.63, -0.93, 1.20), (2.63, -0.57, 1.20), (2.58, -0.57, 0.6), (2.52, -0.57, 0.17)], 0.013, red, 8)
+        k.pipe([(2.4, -0.75, 1.19), (2.28, -0.75, 1.21), (2.21, -0.73, 1.0), (2.215, -0.70, 0.45), (2.29, -0.60, 0.26)], 0.011, rub, 7)
+    for y in (-0.96, -0.54):
+        k.tyre(2.52, y, 0.16, 0.16, 0.05, steel)
+    # ---- tow bar
+    k.pipe([(-1.2, -1.9, 0.10), (2.2, -2.1, 0.10)], 0.028, red, 10)
+    k.pipe([(0.2, -1.982, 0.10), (0.7, -2.012, 0.10)], 0.0285, pale, 10)
+    k.beam((2.2, -2.42, 0.10), (2.2, -1.78, 0.10), 0.045, 0.045, steel)
+    for y in (-2.40, -1.80):
+        k.beam((2.2, y, 0.10), (2.42, y, 0.14), 0.035, 0.018, chrome)
+    k.tyre(0.6, -1.92, 0.10, 0.10, 0.04, steel)
+    # ---- luggage cart: angle iron, worn boards, a rail of pipe
+    for y in (1.90, 2.80):
+        a, b = sorted((y, y + (0.006 if y < 2 else -0.006)))
+        k.box(-1.74, 0.08, a, b, 0.335, 0.452, steel, bottom=True)
+        a, b = sorted((y, y + (0.05 if y < 2 else -0.05)))
+        k.box(-1.74, 0.08, a, b, 0.335, 0.341, steel, bottom=True)
+    for x in (-1.74, 0.074):
+        k.box(x, x + 0.006, 1.90, 2.80, 0.335, 0.452, steel, bottom=True)
+    for x in (-1.33, -0.33):
+        k.box(x - 0.02, x + 0.02, 1.92, 2.78, 0.341, 0.41, dark, bottom=True)
+        k.beam((x, 1.95, 0.19), (x, 2.75, 0.19), 0.03, 0.03, dark)
+        for y in (1.99, 2.71):
+            k.box(x - 0.05, x + 0.05, y - 0.01, y + 0.01, 0.17, 0.345, dark, bottom=True)
+    m = 8 if k.lod < 2 else 1
+    for i in range(m):
+        wb = 1.80 / m
+        k.box(-1.731 + i * wb, -1.731 + (i + 1) * wb - (0.008 if m > 1 else 0), 1.907, 2.793, 0.412, 0.440 + r.uniform(-0.003, 0.003), WOOD.but(dirt=False, col=(0.80, 0.78, 0.74)), bottom=True)
+    for x in (-1.33, -0.33):
+        for y in (1.90, 2.80):
+            k.tyre(x, y, 0.19, 0.19, 0.075, fl((0.26, 0.035, 0.022)))
+    k.pipe([(0.045, 1.93, 0.40), (0.06, 1.93, 1.10), (0.075, 1.98, 1.17), (0.075, 2.72, 1.17), (0.06, 2.77, 1.10), (0.045, 2.77, 0.40)], 0.016, steel, 10)
+    for z in (0.66, 0.90):
+        k.pipe([(0.052, 1.935, z), (0.052, 2.765, z)], 0.010, steel, 8)
+    for s in (-1, 1):
+        k.beam((-1.74, 2.35 + s * 0.22, 0.36), (-2.22, 2.35 + s * 0.01, 0.17), 0.012, 0.035, steel)
+    k.pipe([(-2.20, 2.35, 0.17), (-2.36, 2.35, 0.13), (-2.36, 2.24, 0.13)], 0.011, steel, 8)
+    k.pipe([(-2.36, 2.35, 0.13), (-2.36, 2.46, 0.13)], 0.011, steel, 8)
+
+    leather, brass = fl((0.095, 0.040, 0.018)), fl((0.34, 0.24, 0.09))
+
+    def case(x, y, z, L, W_, H_, col, yaw, cloth=False, straps=False):
+        """a suitcase lying or standing: lid with its seam, corners, handle, locks"""
+        c_ = fl(col, "cloth" if cloth else "smooth")
+        edge = leather if not cloth else rub
+        k.push(x, y, z, yaw)
+        k.chamfer(-L / 2, L / 2, -W_ / 2, W_ / 2, 0.0, H_, c_, 0.016)
+        if k.lod < 2:
+            t, y_ = H_ * 0.56, -W_ / 2
+            k.box(-L / 2 - 0.0015, L / 2 + 0.0015, -W_ / 2 - 0.0015, W_ / 2 + 0.0015, t - 0.003, t + 0.003, gap, top=False)              # seam of the lid with its two rims
+            for d in (-0.010, 0.006):
+                k.box(-L / 2 - 0.003, L / 2 + 0.003, -W_ / 2 - 0.003, W_ / 2 + 0.003, t + d, t + d + 0.005, edge if cloth else brass, bottom=True)
+            for a in (-0.075, 0.055):
+                k.box(a, a + 0.02, y_ - 0.010, y_, H_ * 0.40, H_ * 0.47, brass, bottom=True)
+            k.pipe([(-0.065, y_ - 0.005, H_ * 0.44), (-0.055, y_ - 0.034, H_ * 0.43), (0.055, y_ - 0.034, H_ * 0.43), (0.065, y_ - 0.005, H_ * 0.44)], 0.0085, leather, 7)
+            for x_ in (-0.32, 0.32):
+                k.box(x_ * L - 0.016, x_ * L + 0.016, y_ - 0.006, y_, t - 0.030, t + 0.030, brass, bottom=True)                             # locks
+            if k.lod == 0:
+                for sx in (-1, 1):                                                                                                         # corner caps
+                    for sy in (-1, 1):
+                        for lo, hi in ((-0.002, 0.042), (H_ - 0.042, H_ + 0.002)):
+                            k.box(*sorted((sx * (L / 2 + 0.002), sx * (L / 2 - 0.045))), *sorted((sy * (W_ / 2 + 0.002), sy * (W_ / 2 - 0.045))), lo, hi, edge, bottom=True)
+                if straps:
+                    for q in (-0.22, 0.22):
+                        k.box(q * L - 0.013, q * L + 0.013, -W_ / 2 - 0.0045, W_ / 2 + 0.0045, -0.001, H_ + 0.0035, leather, bottom=True)
+                        k.box(q * L - 0.018, q * L + 0.018, -W_ / 2 - 0.009, -W_ / 2 - 0.004, H_ * 0.62, H_ * 0.62 + 0.03, brass, bottom=True)
+        k.pop()
+    k.quiet += 1
+    case(-1.30, 2.32, 0.445, 0.70, 0.46, 0.19, (0.022, 0.035, 0.060), 87, cloth=True)
+    case(-1.27, 2.30, 0.637, 0.60, 0.40, 0.165, (0.155, 0.070, 0.030), 95, straps=True)
+    case(-0.76, 2.14, 0.445, 0.60, 0.20, 0.42, (0.050, 0.055, 0.045), 3, cloth=True)
+    case(-0.76, 2.38, 0.445, 0.54, 0.17, 0.37, (0.21, 0.165, 0.105), -2)
+    case(-0.28, 2.50, 0.445, 0.44, 0.31, 0.15, (0.060, 0.016, 0.014), 80)
+    if k.lod < 2:                                                                                                            # a soft bag that has sunk a little, tied at the top
+        n_, rings = 14, []
+        for z, q in ((0.0, 0.10), (0.012, 0.155), (0.07, 0.185), (0.16, 0.18), (0.25, 0.165), (0.31, 0.12), (0.345, 0.05), (0.365, 0.034), (0.40, 0.055), (0.425, 0.062)):
+            rings.append([(-0.80 + 0.03 * z + q * (1 + 0.07 * math.sin(3 * u + z * 14) + 0.05 * math.sin(7 * u + z * 5)) * math.cos(u) * 1.15, 2.64 + q * 0.78 * (1 + 0.08 * math.sin(4 * u + 1 + z * 11)) * math.sin(u), 0.445 + z) for u in [2 * math.pi * i / n_ for i in range(n_)]])
+        k.loft(rings, fl((0.055, 0.062, 0.036), "cloth"), ends=(False, True))
+        k.pipe([(-0.80 + 0.04 * math.cos(u), 2.64 + 0.032 * math.sin(u), 0.445 + 0.362) for u in [2 * math.pi * i / 8 for i in range(9)]], 0.006, leather, 5)
+    k.quiet -= 1
 
 
 def paving(k):
@@ -554,12 +681,12 @@ def paving(k):
         parts.append([b, d, c, a])
     s = St("concrete", (0.4, 0.4, 0.38), dirt=False)
     for p in parts:
-        k.poly([(x, y, 0) for x, y in p], s, [(x, y) for x, y in p])
+        k.poly([(x, y, 0) for x, y in p], s, [(x, y) for x, y in p], ao=1.0)
     for a, b in zip(out, out[1:] + out[:1]):
         L = math.dist(a, b)
-        n = ((b[1] - a[1]) / L, (a[0] - b[0]) / L)                                      # nearly level into the gravel (a steep edge was a dark line round the slab), then down
-        for o0, z0, o1, z1 in ((0.0, 0.0, 0.55, -0.045), (0.55, -0.045, 0.75, -0.30)):
-            k.poly([(b[0] + n[0] * o0, b[1] + n[1] * o0, z0), (a[0] + n[0] * o0, a[1] + n[1] * o0, z0), (a[0] + n[0] * o1, a[1] + n[1] * o1, z1), (b[0] + n[0] * o1, b[1] + n[1] * o1, z1)], s, [b, a, a, b])
+        n = ((b[1] - a[1]) / L, (a[0] - b[0]) / L)                                      # nearly level into the gravel, which the material draws where the face is not level; a steep edge was a dark line round the slab
+        for o0, z0, o1, z1, s0, s1 in ((0.0, 0.0, 0.45, -0.02, 1.0, 0.75), (0.45, -0.02, 1.50, -0.12, 0.75, 0.3), (1.50, -0.12, 1.80, -0.40, 0.3, 0.3)):
+            k.poly([(b[0] + n[0] * o0, b[1] + n[1] * o0, z0), (a[0] + n[0] * o0, a[1] + n[1] * o0, z0), (a[0] + n[0] * o1, a[1] + n[1] * o1, z1), (b[0] + n[0] * o1, b[1] + n[1] * o1, z1)], s, [b, a, a, b], ao=1.0, fall=(s0, s0, s1, s1))
 
 
 def SM_Cessna_Hulls(k):

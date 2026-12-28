@@ -109,7 +109,7 @@ class K:
         return [s[3] for s in sorted(res, key=lambda s: -s[0])[:most]]
 
     # ---- faces
-    def poly(self, vs, st, uv=None, smooth=False, ao=None, grain=None):
+    def poly(self, vs, st, uv=None, smooth=False, ao=None, grain=None, fall=None):
         """a flat face; vs counter-clockwise seen from outside. uv: explicit texture positions. grain: direction of the planks"""
         w = [self.m @ Vector(v) for v in vs]
         n = Vector((0, 0, 0))
@@ -156,11 +156,12 @@ class K:
             l[self.uv[1]].uv = (sl, st.tint)
             z = w[i].z - self.base
             l[self.uv[2]].uv = ((max(0.0, z), max(0.0, self.eave - w[i].z) if self.eave is not None and w[i].z < self.eave + 0.05 else FAR) if st.dirt else (FAR, FAR))
-            l[self.cl] = (*c, a)
+            l[self.cl] = (*c, a * fall[i] if fall else a)
         return f
 
     uo = (0.0, 0.0)
     rnd_pane = 0.0
+    crooked = 0.0                       # metres
 
     def box(self, x0, x1, y0, y1, z0, z1, st, top=True, bottom=False, ao=None, skip=""):
         """block; skip: sides to leave out, e.g. 'x-' """
@@ -377,7 +378,17 @@ class K:
                 if b - a < 1e-6:
                     continue
                 run = None
+                sills = [o for o in ops if o.get("kind", "window") in ("window", "shop", "louvre") and abs(o["z"] - b) < 1e-3 and b - a > 0.3]
                 for u0, u1 in zip(us[:-1], us[1:]):
+                    if self.lod == 0 and any(abs((u0 + u1) / 2 - o["u"]) < o["w"] / 2 for o in sills) and not hole((u0 + u1) / 2, (a + b) / 2):
+                        if run is not None:
+                            rect(run, u0, a, b, st)
+                            run = None
+                        m_ = max(a, b - 0.75)             # dirt that runs down from the sill
+                        if m_ > a + 1e-3:
+                            rect(u0, u1, a, m_, st)
+                        rect(u0, u1, m_, b, st, fall=(1.0, 1.0, 0.56, 0.56))
+                        continue
                     if hole((u0 + u1) / 2, (a + b) / 2):
                         if run is not None:
                             rect(run, u0, a, b, st)
@@ -391,6 +402,9 @@ class K:
         for o in ops:
             u, z, w, h, kind, sh = o["u"], o["z"], o["w"], o["h"], o.get("kind", "window"), o.get("s", 0)
             a, b, c, e = u - w / 2, u + w / 2, z, z + h
+            if kind == "window" and sh == 1:              # not every window alike; by its place, so that every LOD agrees
+                d_ = (abs(p0.x * 3.7 + p0.y * 5.3 + u * 7.9 + z * 11.3) * 1.618) % 1.0
+                sh = 1 if d_ < 0.62 else 2 if d_ < 0.84 else 3 if d_ < 0.93 else 0
             r = 0.0 if self.lod == 2 else reveal
             self.rnd_pane = self.rnd.random() if kind == "window" else (2.0 if kind == "shop" else self.rnd.random())
             if self.lod < 2:
@@ -771,37 +785,62 @@ class K:
             self.poly([(x - a, y - b, z + high * 0.6), (x + a, y - b, z + high * 0.6), (x + a, y + b, z + high * 0.6), (x - a, y + b, z + high * 0.6)], st)
             return
         self.poly([(x - a, y - b, z), (x + a, y - b, z), (x + a, y + b, z), (x - a, y + b, z)], st, ao=0.3)
-        na, nb = max(2, int(2 * a / (size * 1.2))), max(2, int(2 * b / (size * 1.2)))
-        for i in range(na):
-            for j in range(nb):
-                u, v = (i + 0.5) / na * 2 - 1, (j + 0.5) / nb * 2 - 1
-                c = (x + u * a + self.rnd.uniform(-1, 1) * size * 0.2, y + v * b + self.rnd.uniform(-1, 1) * size * 0.2, z + high * (1 - 0.5 * (u * u + v * v)) - size * 0.4 + self.rnd.uniform(0, 0.02))
-                f = self.rnd.uniform(0.75, 1.15)
-                self.blob(c, size * self.rnd.uniform(0.48, 0.58), St("smooth", tuple(min(1, q * f) for q in col), dirt=False))
+        r = size / 2
+        for q in (0, 1):                                  # two layers, the upper one in the gaps of the lower one
+            na, nb = int(2 * a / size) - q, int(2 * b / size) - q
+            for i in range(na):
+                for j in range(nb):
+                    if q and self.rnd.random() < 0.22:    # some are sold
+                        continue
+                    c = (x + (i - (na - 1) / 2) * size + self.rnd.uniform(-1, 1) * size * 0.06, y + (j - (nb - 1) / 2) * size + self.rnd.uniform(-1, 1) * size * 0.06, z + r + q * size * 0.72)
+                    f = self.rnd.uniform(0.75, 1.15)
+                    self.ball(c, r * self.rnd.uniform(0.93, 1.03), St("smooth", tuple(min(1, v * f) for v in col), dirt=False), q == 1)
 
-    def blob(self, c, r, st, n=5):
-        """low ball: upper half only"""
-        ring = [(c[0] + r * math.cos(2 * math.pi * i / n), c[1] + r * math.sin(2 * math.pi * i / n), c[2]) for i in range(n)]
-        r2 = [(c[0] + r * 0.72 * math.cos(2 * math.pi * (i + 0.5) / n), c[1] + r * 0.72 * math.sin(2 * math.pi * (i + 0.5) / n), c[2] + r * 0.7) for i in range(n)]
-        for i in range(n):
-            j = (i + 1) % n
-            self.poly([ring[i], ring[j], r2[i]], st, [(0, 0), (.02, 0), (.01, .02)], True, 0.75)
-            self.poly([ring[j], r2[j], r2[i]], st, [(0, 0), (.02, 0), (.01, .02)], True)
-        self.poly(r2, st, [(0.01 * i, 0.01 * (i % 2)) for i in range(n)], True)
+    def ball(self, c, r, st, whole=True, n=8):
+        """round fruit; whole=False leaves out what lies hidden"""
+        rows = [math.radians(v) for v in ((-62, -25, 15, 55, 90) if whole else (-10, 25, 60, 90))]
+        P = [[(c[0] + r * math.cos(v) * math.cos(2 * math.pi * i / n), c[1] + r * math.cos(v) * math.sin(2 * math.pi * i / n), c[2] + r * math.sin(v)) for i in range(n)] for v in rows[:-1]] + [[(c[0], c[1], c[2] + r * 0.96)]]
+        for lo, hi in zip(P[:-1], P[1:]):
+            for i in range(n):
+                j = (i + 1) % n
+                q = [lo[i], lo[j], hi[0]] if len(hi) == 1 else [lo[i], lo[j], hi[j], hi[i]]
+                self.poly(q, st, [(0, 0), (.02, 0), (.02, .02), (0, .02)][:len(q)], True)
 
     def tyre(self, x, y, z, r, w, hub=METAL):
-        """wheel, axle along y, centre at (x, y, z)"""
-        n = 16
-        self.cyl((x, y - w / 2, z), r * 0.93, r, w * 0.2, BLACK, n, axis="y", cap=False, bottom=True)
-        self.cyl((x, y - w * 0.3, z), r, r, w * 0.6, BLACK, n, axis="y", cap=False)
-        self.cyl((x, y + w * 0.3, z), r, r * 0.93, w * 0.2, BLACK, n, axis="y")
-        if self.lod < 2:
-            self.cyl((x, y + w / 2, z), r * 0.58, r * 0.5, 0.012, hub, 12, axis="y")
-            self.cyl((x, y - w / 2 - 0.012, z), r * 0.5, r * 0.58, 0.012, hub, 12, axis="y", cap=False, bottom=True)
-            if self.lod == 0 and r > 0.16:              # dark ring of slots and a hub cap
-                for o, d in ((y + w / 2 + 0.010, 1), (y - w / 2 - 0.018, -1)):
-                    self.cyl((x, o, z), r * 0.44, r * 0.42, 0.008, DARKM, 12, axis="y", bottom=True)
-                    self.cyl((x, o + d * 0.006 - (0.012 if d < 0 else 0), z), r * 0.32, r * 0.26, 0.020, hub, 12, axis="y", bottom=True)
+        """wheel, axle along y, centre at (x, y, z): rubber with round shoulders and grooves, steel rim lying inside it, bolts"""
+        n = (16 if r > 0.18 else 12) if self.lod == 0 else 10
+        rub, tread = St("smooth", (0.030, 0.029, 0.028), dirt=False), St("smooth", (0.014, 0.014, 0.014), dirt=False)
+        hub = hub.but(dirt=False)
+
+        def band(prof, st, smooth=True):                  # (radius, offset along y)
+            for (r0, o0), (r1, o1) in zip(prof[:-1], prof[1:]):
+                for i in range(n):
+                    a, b = 2 * math.pi * i / n, 2 * math.pi * (i + 1) / n
+                    q = [(x + r0 * math.cos(a), y + o0, z + r0 * math.sin(a)), (x + r1 * math.cos(a), y + o1, z + r1 * math.sin(a)),
+                         (x + r1 * math.cos(b), y + o1, z + r1 * math.sin(b)), (x + r0 * math.cos(b), y + o0, z + r0 * math.sin(b))]
+                    self.poly(q, st, smooth=smooth)
+        h, ri = w / 2, r * 0.60
+        if self.lod == 2:
+            band([(0.001, -h), (r, -h), (r, h), (0.001, h)], rub, False)
+            return
+        if self.lod == 1:
+            band([(ri, -h * 0.86), (r * 0.94, -h * 0.95), (r, -h * 0.6), (r, h * 0.6), (r * 0.94, h * 0.95), (ri, h * 0.86)], rub)
+            band([(0.001, -h * 0.40), (ri, -h * 0.86)], hub)
+            band([(ri, h * 0.86), (0.001, h * 0.40)], hub)
+            return
+        band([(ri, -h * 0.86), (r * 0.80, -h), (r * 0.94, -h * 0.90), (r, -h * 0.62), (r, h * 0.62), (r * 0.94, h * 0.90), (r * 0.80, h), (ri, h * 0.86)], rub)
+        if self.lod == 0 and r > 0.18:
+            for o in (-0.34, 0.0, 0.34):                  # grooves of the tread
+                band([(r * 1.004, h * o - w * 0.035), (r * 1.004, h * o + w * 0.035)], tread)
+        # rim: flange, well, disc, hub cap, on both sides
+        band([(0.001, -h * 0.62), (r * 0.20, -h * 0.62), (r * 0.22, -h * 0.50), (r * 0.44, -h * 0.46), (r * 0.54, -h * 0.60), (ri * 1.02, -h * 0.90)], hub)
+        band([(ri * 1.02, h * 0.90), (r * 0.54, h * 0.60), (r * 0.44, h * 0.46), (r * 0.22, h * 0.50), (r * 0.20, h * 0.62), (0.001, h * 0.62)], hub)
+        if self.lod == 0 and r > 0.2:
+            for i in range(5):
+                a = 2 * math.pi * i / 5 + 0.3
+                for s_ in (-1, 1):
+                    q = (x + r * 0.32 * math.cos(a), y + s_ * h * 0.52, z + r * 0.32 * math.sin(a))
+                    self.box(q[0] - r * 0.035, q[0] + r * 0.035, q[1] - 0.008, q[1] + 0.008, q[2] - r * 0.035, q[2] + r * 0.035, DARKM.but(dirt=False), bottom=True)
 
     def chamfer(self, x0, x1, y0, y1, z0, z1, st, e=0.03, bottom=True):
         """box with rounded edges for sheet metal, cases and bags"""
@@ -844,6 +883,15 @@ class K:
     def mesh(self):
         bm = self.bm
         bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=2e-4)
+        self.straight = [v.co.copy() for v in bm.verts]      # footprints are taken from here, so that the plan of the village stays as it is
+        if self.crooked:                                  # nothing in the village is quite straight: walls lean, eaves and ridges sag a little
+            q, h = self.crooked, sum(map(ord, self.name)) * 0.7
+            for v in bm.verts:
+                x, y, z = v.co
+                up = max(0.0, min(1.0, z / 2.5))
+                v.co.x += q * up * (0.8 * math.sin(y * 0.55 + h) + 0.45 * math.sin(y * 1.9 + z * 0.9 + h * 2.0))
+                v.co.y += q * up * (0.8 * math.sin(x * 0.60 + h * 1.3) + 0.45 * math.sin(x * 2.1 + z * 0.8 + h))
+                v.co.z += q * up * (0.7 * math.sin(x * 0.75 + y * 0.35 + h * 0.6) + 0.5 * math.sin(y * 1.25 - x * 0.4 + h))
         me = bpy.data.meshes.new(self.name)
         bm.to_mesh(me)
         bm.free()

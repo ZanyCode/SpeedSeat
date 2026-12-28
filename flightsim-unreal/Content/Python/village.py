@@ -15,8 +15,9 @@ import kit
 
 # metres after which small things are no longer drawn (Niedrig has no time for them)
 CULL = {"drift": 110, "shed": 1300, "trestles": 400, "person_stand": 450, "person_walk": 450, "person_woman": 450, "person_carry": 450, "person_sit": 350, "person_child": 400, "person_lean": 450, "person_talk": 450, "person_shopper": 450, "person_mech": 450, "person_marshal": 450, "person_sweep": 450, "person_porter": 450, "person_sit_b": 350, "domino_table": 300, "vendor": 500, "net_heap": 400, "chicken": 130, "laundry_line": 400,
-        "crate_stack": 260, "bin_barrel": 260, "bench": 380, "kerb": 380, "wire": 450, "fence_garden": 650, "wall_garden": 900, "fence": 700, "water_tank": 900, "cones": 300,
+        "crate_stack": 260, "bin_barrel": 260, "bench": 380, "kerb": 380, "wire": 450, "fence_garden": 650, "fence_picket": 600, "wall_garden": 900, "wall_5": 900, "fence": 700, "fence_yard": 650, "water_tank": 900, "cones": 300,
         "well": 700, "tree_ring": 700, "boat_dinghy": 1500, "lamp_post": 1500, "car": 1300, "pickup": 1300}
+CULL.update({n + t: CULL[n] for n, ts in (("person_stand", ("_l", "_r", "_b", "_b_l", "_b_r")), ("person_woman", ("_l", "_r")), ("person_talk", ("_l", "_r")), ("person_shopper", ("_l", "_r")), ("person_sit", ("_c", "_t", "_b_t", "_c_t"))) for t in ts})      # heads turned to one side, hands on a table
 NO_COLLISION = {"drift", "chicken", "laundry_line", "wire", "kerb", "cones"} | {n for n in CULL if n.startswith("person")}
 NO_SHADOW = {"drift", "wire", "kerb", "SM_Cessna_Hulls"}
 HULLS = [(0.05, 0.17, 0.30), (0.42, 0.09, 0.06), (0.50, 0.36, 0.08), (0.05, 0.22, 0.19), (0.58, 0.56, 0.50), (0.10, 0.30, 0.42)]
@@ -32,6 +33,8 @@ def _cd(c):
 
 
 def put(c, name, x, y, z, yaw=0.0, cols=None, folder="Places/Village", scale=(1, 1, 1), pitch=0.0, roll=0.0):
+    while name.count("_") > 1 and name not in c.kit and name.startswith("person_"):      # the turned head is not imported yet: the plain figure
+        name = name.rsplit("_", 1)[0]
     if name not in c.kit and name.startswith("person_"):           # a figure that is not imported yet
         B.log(f"village: {name} is missing, person_stand takes its place")
         name = "person_stand"
@@ -100,7 +103,7 @@ def ground(spawn_, meta, tools_out, only=None):
 
 # ------------------------------------------------------------------ airfield ---
 AIRFIELD = [("terminal", -380, -124, None), ("hangar", -262, -141, None), ("hangar_small", -222, -136, None), ("tower", -478, -118, None), ("fuel_station", -326, -112, None)]
-PARKED = ((-441, -78, -90), (-426, -78.5, -88), (-411, -77.5, -91), (-394, -78, -90), (-358, -78, -92), (-238.6, -119, -88), (-260.6, -140.6, -87))
+PARKED = ((-441, -78, -90), (-411, -77.5, -91), (-394, -78, -90), (-358, -78, -92), (-342, -78.3, -88), (-326, -77.8, -91), (-238.6, -119, -88), (-260.6, -140.6, -87))
 CESSNA = [("SM_Cessna_Airframe", (0, 0, 0)), ("SM_Cessna_Propeller", (236, 0, 0)), ("SM_Cessna_FlapL", (-55.29, -187.5, 112.08)), ("SM_Cessna_FlapR", (-55.29, 187.5, 112.08)),
           ("SM_Cessna_AileronL", (-40.59, -417.5, 118.91)), ("SM_Cessna_AileronR", (-40.59, 417.5, 118.91)), ("SM_Cessna_Elevator", (-533, 0, 30)), ("SM_Cessna_Rudder", (-516.1, 0, 36))]
 
@@ -123,7 +126,7 @@ def airfield(c):
             if pm:
                 c.inst(pm, (x * 100 + off[0] * cw - off[1] * sw, y * 100 + off[0] * sw + off[1] * cw, (elev + up) * 100 + 111 + off[2]), w, folder=A, collide=False)
         put(c, "SM_Cessna_Hulls", x, y, elev + up + 1.11, w, None, A)                     # collision only, not drawn
-        if k % 2 == 0 and k < 5:
+        if k % 2 == 0 and k < 6:
             put(c, "cones", *c.rp(a + 6.6, l + 1.0), elev + 0.01, r.uniform(0, 360), None, A)
     put(c, "windsock", *c.rp(rw["length"] / 2 - 260, -48), c.H(*c.rp(rw["length"] / 2 - 260, -48)) - 0.02, 180.0, None, A)
     for s in (1, -1):                                                # PAPI on the left of both touchdown zones, lenses to the approach
@@ -134,9 +137,9 @@ def airfield(c):
                                ("bin_barrel", -368.0, -133.6, 0, None), ("bin_barrel", -248.2, -128.0, 0, None), ("bin_barrel", -247.5, -128.5, 0, None), ("bin_barrel", -248.0, -129.1, 0, None), ("crate_stack", -243, -146, 200, None), ("crate_stack", -211, -141, 20, None), ("bench", -472, -112.5, 90, None),
                                ("crate_stack", -272, -149, 120, None)):
         put(c, nm, *c.rp(a, l), elev - 0.02, head + yaw, None if col is None else (*col, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5), A)
-    for nm, a, l, yaw, z in (("person_stand", -423.5, -73.5, 200, 0.02), ("person_woman", -422.6, -72.6, 20, 0.02), ("person_walk", -372, -104, 60, 0.02), ("person_marshal", -331, -98.5, 150, 0.02),
+    for nm, a, l, yaw, z in (("person_stand", -318.0, -70.5, 200, 0.02), ("person_woman", -317.1, -69.6, 20, 0.02), ("person_walk", -372, -104, 60, 0.02), ("person_marshal", -331, -98.5, 150, 0.02),
                              ("person_sit", -376.0, -121.5 + 0.77, 90, 0.23), ("person_mech", -270.4, -124.6, 5, 0.02),
-                             ("person_talk", -268.6, -124.9, 175, 0.02), ("person_porter", -240, -112, 250, 0.02), ("person_talk", -423.4, -72.2, 290, 0.02), ("person_shopper", -384, -108, 120, 0.02)):
+                             ("person_talk", -268.6, -124.9, 175, 0.02), ("person_porter", -240, -112, 250, 0.02), ("person_talk", -317.9, -69.2, 290, 0.02), ("person_marshal", -284.5, -68.5, 100, 0.02), ("person_mech", -339.5, -74.8, 200, 0.02), ("person_shopper", -384, -108, 120, 0.02)):
         cl = (*r.choice(((0.17, 0.085, 0.05), (0.11, 0.055, 0.035), (0.24, 0.13, 0.08), (0.33, 0.20, 0.13))), *r.choice(((0.62, 0.61, 0.56), (0.06, 0.17, 0.33), (0.60, 0.42, 0.08), (0.42, 0.07, 0.05))),
               *r.choice(((0.05, 0.07, 0.12), (0.36, 0.30, 0.20), (0.15, 0.12, 0.08))))
         put(c, nm, *c.rp(a, l), elev + z, head + yaw, cl, A)
@@ -148,9 +151,9 @@ def airfield(c):
         for a in (-520, -180):
             x, y = c.rp(a, l)
             put(c, "fence", x, y, c.H(x, y) - 0.05, head + 90, None, A)
-    for a, l, yaw in ((-404.5, -92.0, 20), (-250.8, -112.5, -35), (-347.5, -86.5, 75)):
+    for a, l, yaw in ((-404.5, -92.0, 20), (-250.8, -112.5, -35), (-334.0, -88.0, 75), (-280.0, -75.5, 160)):
         put(c, "ground_gear", *c.rp(a, l), elev + 0.01, head + yaw, None, A)
-    for a, l, yaw in ((-333.0, -100.5, 10), (-234.0, -124.5, 60), (-246.6, -121.5, 200), (-386.0, -104.5, 130)):
+    for a, l, yaw in ((-333.0, -100.5, 10), (-234.0, -124.5, 60), (-246.6, -121.5, 200), (-386.0, -104.5, 130), (-276.0, -70.5, 30), (-315.5, -84.5, 80)):
         put(c, "cones", *c.rp(a, l), elev + 0.01, head + yaw, None, A)
     dress_airfield(c)
     ground(c.spawn, c.meta, c.tools_out, {"airfield"})
@@ -160,7 +163,7 @@ def airfield(c):
 def village(c):
     p = c.plan
     for h in p["houses"]:
-        put(c, h["m"], h["x"], h["y"], h["z"], h["yaw"], h["c"])
+        put(c, h["m"], h["x"], h["y"], h["z"], h["yaw"], h["c"], scale=h.get("s", (1, 1, 1)))
     for q in p["props"]:
         s = q["s"]
         put(c, q["m"], q["x"], q["y"], q["z"], q["yaw"], q["c"], "Places/Village", (s, s, s))
@@ -172,19 +175,19 @@ def village(c):
         L, yaw = math.hypot(bx - ax, by - ay), math.degrees(math.atan2(by - ay, bx - ax))
         slope = math.degrees(math.atan2(bz - az, L))
         mx, my, mz = (ax + bx) / 2, (ay + by) / 2, (az + bz) / 2
-        if f["m"] == "fence":                                       # model along x, 20 m
-            put(c, "fence", mx, my, mz - 0.05, yaw, None, "Places/Village", (L / 20.0, 1, 1), pitch=slope)
-        else:                                                       # model along y, 10 m, front +x to the left of a -> b
-            put(c, f["m"], mx, my, mz - 0.03, yaw - 90, f["c"], "Places/Village", (1, L / 10.0, 1), roll=-slope)
+        if f["m"] == "fence":                                       # model along x, 5 m like the pieces of the plan
+            put(c, "fence_yard", mx, my, mz - 0.05, yaw, None, "Places/Village", (L / 5.0, 1, 1), pitch=slope)
+        else:                                                       # model along y, 5 m, front +x to the left of a -> b
+            put(c, {"wall_garden": "wall_5", "fence_garden": "fence_picket"}[f["m"]], mx, my, mz - 0.03, yaw - 90, f["c"], "Places/Village", (1, L / 5.0, 1), roll=-slope)
     for ax, ay, az, bx, by, bz in p["kerbs"]:
         L, yaw = math.hypot(bx - ax, by - ay), math.degrees(math.atan2(by - ay, bx - ax))
         put(c, "kerb", (ax + bx) / 2, (ay + by) / 2, (az + bz) / 2, yaw - 90, None, "Places/Village", (1, L / 10.0, 1), roll=-math.degrees(math.atan2(bz - az, L)))
     # poles with a lamp and the wires; the lamps shine at night
     lamp_m = c.ctx["emissive_material"](f"{c.mats}/M_B_StreetLamp", (1.0, 0.78, 0.45), 2.5, True)
     lr = random.Random(57)
-    # old sodium lamps, newer warm ones, a few pale ones; every eleventh is broken
+    # old sodium lamps, newer warm ones, a few paler ones; every eleventh is broken
     lamps = [(kit.street_glow(i, col_, st_), unreal.Color(r=rgb[0], g=rgb[1], b=rgb[2], a=255), li_) for i, (col_, st_, rgb, li_) in enumerate((
-        ((1.0, 0.55, 0.20), 4.0, (255, 160, 80), 520.0), ((1.0, 0.72, 0.42), 5.0, (255, 192, 125), 680.0), ((0.85, 0.92, 1.0), 4.0, (225, 235, 255), 520.0)))]
+        ((1.0, 0.55, 0.20), 4.0, (255, 160, 80), 520.0), ((1.0, 0.72, 0.42), 5.0, (255, 192, 125), 680.0), ((1.0, 0.82, 0.60), 4.0, (255, 214, 165), 480.0)))]
     sph = unreal.load_asset("/Engine/BasicShapes/Sphere")
     for k, q in enumerate(p["poles"]):
         put(c, "lamp_post", q["x"], q["y"], q["z"], q["yaw"], None, "Places/Lamps")
@@ -233,25 +236,26 @@ def village(c):
             u, v = (g.uniform(b[0], b[3]), side * (b[4] + g.uniform(0.7, 1.3))) if g.random() < 0.6 else (b[0] - g.uniform(0.7, 1.4), g.uniform(b[1], b[4]))
             x, y = at(u, v)
             m = plants[g.choice(["SM_Bush_A", "SM_Taro_A", "SM_Taro_C", "SM_Xanadu_A", "SM_Agave", "SM_Bush_B", "SM_Bougainvillea"])]
-            if m and all((x - q["x"]) ** 2 + (y - q["y"]) ** 2 > 2.2 for q in near):
+            if m and all((x - q["x"]) ** 2 + (y - q["y"]) ** 2 > 3.6 for q in near):
                 s = g.uniform(0.35, 0.7)
                 c.inst(m, (x * 100, y * 100, c.H(x, y) * 100 - 6), g.uniform(0, 360), (s, s, s), folder="Places/Gardens", collide=False)
                 n += 1
         for _ in range(g.choice((3, 4, 5, 6))):                    # mango, breadfruit, flame trees, palms and bananas between the houses
             x, y = at(b[0] - g.uniform(2.5, 9), g.uniform(-10, 10)) if g.random() < 0.7 else at(g.uniform(b[0], b[3] + 2), g.choice((-1, 1)) * (b[4] + g.uniform(2.0, 5.0)))
             m = plants[g.choice(["SM_Palm_A", "SM_Palm_C", "SM_Banana_A", "SM_Banana_B", "SM_Banana_A", "SM_Palm_B", "SM_FlameTree", "SM_RainTree_A", "SM_RainTree_B", "SM_RainTree_C", "SM_RainTree_A", "SM_Kapok"])]
-            if m and free(x, y, 2.6):
+            if m and free(x, y, 2.6) and all((x - q["x"]) ** 2 + (y - q["y"]) ** 2 > 6.0 for q in near):
                 big = "Tree" in m.get_name() or "Kapok" in m.get_name()
                 fence_m.append((x, y))
                 s = g.uniform(0.42, 0.62) if big else g.uniform(0.80, 1.15)
                 c.inst(m, (x * 100, y * 100, c.H(x, y) * 100 - 20), g.uniform(0, 360), (s, s, s), folder="Places/Trees", collide=False)
                 n += 1
-    for ax, ay, bx, by in p.get("hedges", ()):                      # hedges between the lots
-        L = math.hypot(bx - ax, by - ay)
+    for ax, ay, bx, by_ in p.get("hedges", ()):                     # hedges between the lots
+        L = math.hypot(bx - ax, by_ - ay)
         kind = plants[g.choice(["SM_Bush_A", "SM_Bush_B", "SM_Bush_A", "SM_Bougainvillea"])]
+        by = [q for q in p["people"] if abs(q["x"] - (ax + bx) / 2) < L / 2 + 2 and abs(q["y"] - (ay + by_) / 2) < L / 2 + 2]
         for i in range(int(L / 0.85) + 1):
-            x, y = ax + (bx - ax) * i * 0.85 / L + g.gauss(0, 0.08), ay + (by - ay) * i * 0.85 / L + g.gauss(0, 0.08)
-            if kind and g.random() < 0.94:
+            x, y = ax + (bx - ax) * i * 0.85 / L + g.gauss(0, 0.08), ay + (by_ - ay) * i * 0.85 / L + g.gauss(0, 0.08)
+            if kind and g.random() < 0.94 and all((x - q["x"]) ** 2 + (y - q["y"]) ** 2 > 2.4 for q in by):
                 s = g.uniform(0.42, 0.58)
                 c.inst(kind, (x * 100, y * 100, c.H(x, y) * 100 - 8), g.uniform(0, 360), (s, s, s * g.uniform(0.8, 1.1)), folder="Places/Gardens", collide=False)
                 n += 1
@@ -386,18 +390,18 @@ def dressing(c, boxes):
                         drop(g.choice(("Tuft", "Tuft", "TuftTall", "TuftDry", "Rosette")), h["x"] + u * co - v * si, h["y"] + u * si + v * co, k_ * 0.85, k_ * 1.1)
             while t < L:
                 u, v = ax + (bx - ax) * t / L, ay + (by - ay) * t / L
-                if 0.5 + 0.5 * math.sin(t * 1.3 + ph) + g.uniform(-0.3, 0.3) > 0.55 and not (front and abs(v) < 1.3):
-                    o = abs(g.gauss(0.0, 0.16)) + 0.02
+                if 0.5 + 0.5 * math.sin(t * 1.3 + ph) + g.uniform(-0.2, 0.2) > 0.42 and not (front and abs(v) < 1.3):
+                    o = abs(g.gauss(0.0, 0.13)) + 0.02
                     u, v = u + nx * o, v + ny * o
                     drop(g.choice(WALLS), h["x"] + u * co - v * si, h["y"] + u * si + v * co, 0.35, 0.95)
-                t += g.uniform(0.11, 0.32)
+                t += g.uniform(0.13, 0.38)
             t = g.uniform(0.6, 1.4)
             while t < L - 0.5:                                      # sand and earth washed against the wall
                 u, v = ax + (bx - ax) * t / L - nx * 0.02, ay + (by - ay) * t / L - ny * 0.02
                 if not (front and abs(v) < 1.1) and g.random() < 0.35:
                     heap(h["x"] + u * co - v * si, h["y"] + u * si + v * co, h["yaw"] + math.degrees(math.atan2(ny, nx)), g.uniform(0.9, 1.7))
                 t += g.uniform(0.9, 1.7)
-        for _ in range(9):                                          # and scattered over the yard
+        for _ in range(3):                                          # and scattered over the yard
             u, v = g.uniform(b[0] - 6, b[3] + 3), g.uniform(-b[4] - 4, -b[1] + 4)
             if not (x0 < u < x1 and y0 < v < y1):
                 drop(g.choice(["SwardDry", "Rosette", "Leaves", "Leaves", "Pebbles", "TuftDry", "Twigs", "Stones"]), h["x"] + u * co - v * si, h["y"] + u * si + v * co, 0.6, 1.1)
@@ -420,11 +424,11 @@ def dressing(c, boxes):
         heap(q["x"], q["y"], g.uniform(0, 360), 0.6)
     for s in P["streets"]:
         pts = dense(s["pts"], 1.0)
-        for (ax, ay), (bx, by) in zip(pts[:-1], pts[1:]):
+        for i_, ((ax, ay), (bx, by)) in enumerate(zip(pts[:-1], pts[1:])):
             L = max(0.05, math.hypot(bx - ax, by - ay))
             for sd in (-1, 1):
-                for _ in range(g.choice((0, 1, 2, 3, 3))):
-                    o = s["half"] + 0.12 + abs(g.gauss(0, 0.65))
+                for _ in range(int((0.5 + 0.5 * math.sin(i_ * 0.55 + sd * 1.9) * math.sin(i_ * 0.13 + sd)) ** 2 * 7 + g.random() * 0.6)):      # in bands with bare earth between them
+                    o = s["half"] + 0.15 + abs(g.gauss(0, 0.45))
                     drop(g.choice(EDGE), ax - (by - ay) / L * o * sd, ay + (bx - ax) / L * o * sd, 0.45, 0.95, 0.05)
     for name, x, y, z, s in P["trees"]:                             # leaves under the trees of the plaza
         for _ in range(14):

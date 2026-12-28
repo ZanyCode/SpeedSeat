@@ -539,7 +539,7 @@ for si, st in enumerate(streets):
             solids.append(rect(x, y, 0, (-0.2, -0.2, 0.2, 0.2)))
             if rnd.random() < 0.30:                       # somebody leans at the post
                 a = dirn + rnd.choice((0, 180)) + rnd.uniform(-25, 25)
-                person("person_lean", x + cos(rad(a)) * 0.10, y + sin(rad(a)) * 0.10, a)
+                person("person_lean", x + cos(rad(a)) * 0.12, y + sin(rad(a)) * 0.12, a)      # his back is at the origin, the post 12 cm thick there
                 if rnd.random() < 0.7:
                     person(rnd.choice(TALKERS), x + cos(rad(a)) * 1.25, y + sin(rad(a)) * 1.25, a + 180 + rnd.uniform(-20, 20))
             if line and math.dist((line[-1]["x"], line[-1]["y"]), (x, y)) < 50:
@@ -720,13 +720,123 @@ for i_, s in enumerate(streets):
             asph.append((P_, s["half"]))
 R = np.minimum(R, half_(sdf([(streets[MAIN]["pts"][:14], 2.0)], big, to2, SCALE / 2)))
 G = half_(sdf(asph, big, to2, SCALE / 2))
+
+# ---- what fills the plots, with random numbers of its own so that houses, streets and people stay where they are
+xr = random.Random(29)
+LAND = [q_ for q_ in houses if q_["m"].startswith(("house_", "hut_"))]
+n_path = 0
+FULL = Image.new("L", (4096, 4096), 0)                    # where something stands or drives, 26 cm per point
+fu = ImageDraw.Draw(FULL)
+to4 = lambda x, y: ((x - X0) / SZ * 4096, (y - Y0) / SZ * 4096)      # noqa: E731
+for P_ in solids:
+    fu.polygon([to4(*p) for p in P_], fill=255)
+for f_ in fences:
+    fu.line([to4(*f_["a"][:2]), to4(*f_["b"][:2])], fill=255, width=3)
+for f in fields:
+    fu.polygon([to4(*p) for p in rect(f["x"], f["y"], f["yaw"], (-f["sx"] / 2, -f["sy"] / 2, f["sx"] / 2, f["sy"] / 2))], fill=255)
+for s__ in streets:
+    fu.line([to4(*p) for p in s__["pts"]], fill=255, width=int((2 * s__["half"] + 1.2) / SZ * 4096), joint="curve")
+for q_ in CAMS:
+    fu.ellipse([v_ + o_ for v_, o_ in zip(to4(*q_) * 2, (-42, -42, 42, 42))], fill=255)
+
+
+def full(x, y):
+    u_, v_ = to4(x, y)
+    return not (0 <= u_ < 4096 and 0 <= v_ < 4096) or FULL.getpixel((int(u_), int(v_))) > 0
+
+
+def occupy(P_):
+    solids.append(P_)
+    fu.polygon([to4(*p) for p in P_], fill=255)
+
+
+for i_, h in enumerate(LAND):                             # footpaths from back yard to back yard, where no fence is in the way
+    c_, s_ = cos(rad(h["yaw"])), sin(rad(h["yaw"]))
+    b_ = footprint(h["m"])[0] - 1.8
+    p_ = (h["x"] + b_ * c_, h["y"] + b_ * s_)
+    for o_ in sorted(LAND[:i_], key=lambda q_: math.dist((q_["x"], q_["y"]), (h["x"], h["y"])))[:3]:
+        c2, s2 = cos(rad(o_["yaw"])), sin(rad(o_["yaw"]))
+        b2 = footprint(o_["m"])[0] - 1.8
+        q_ = (o_["x"] + b2 * c2, o_["y"] + b2 * s2)
+        L_ = math.dist(p_, q_)
+        if not 6 < L_ < 38:
+            continue
+        bend = xr.uniform(-0.16, 0.16) * L_
+        way_ = [(p_[0] + (q_[0] - p_[0]) * t_ - (q_[1] - p_[1]) / L_ * bend * 4 * t_ * (1 - t_), p_[1] + (q_[1] - p_[1]) * t_ + (q_[0] - p_[0]) / L_ * bend * 4 * t_ * (1 - t_)) for t_ in np.linspace(0, 1, int(L_ / 0.6) + 2)]
+        if any(full(*w_) for w_ in way_[4:-4]):
+            continue
+        dr.line([to(*w_) for w_ in way_], fill=228, width=2, joint="curve")
+        n_path += 1
+n_bed = n_shed = n_line = n_tree = 0
+for yd in yards:
+    at, front, back, wid = yd["frame"]
+    h = yd["h"]
+    c, s = cos(rad(h["yaw"])), sin(rad(h["yaw"]))         # at() reads h, c and s
+    if h not in LAND:
+        continue
+    f0 = footprint(h["m"])[0]
+    free_at = lambda a_, b_, u_, v_: not any(full(*at(a_ + i_ * u_, b_ + j_ * v_)) for i_ in (-1, -0.6, -0.2, 0.2, 0.6, 1) for j_ in (-1, -0.6, -0.2, 0.2, 0.6, 1))      # noqa: E731, B023
+    if xr.random() < 0.6:                                 # vegetable beds
+        for _ in range(10):
+            a_, b_, u_, v_ = xr.uniform(back - 5.0, f0 - 2.0), xr.uniform(-wid, wid), xr.uniform(1.7, 2.8), xr.uniform(1.5, 2.4)
+            if free_at(a_, b_, u_, v_) and H(*at(a_, b_)) > 1.6:
+                fields.append({"x": round(at(a_, b_)[0], 1), "y": round(at(a_, b_)[1], 1), "sx": round(2 * u_, 1), "sy": round(2 * v_, 1), "yaw": round(h["yaw"] + xr.choice((0, 90)), 1), "crop": "garden"})
+                occupy(rect(*at(a_, b_), h["yaw"], (-u_, -v_, u_, v_)))
+                n_bed += 1
+                break
+    if xr.random() < 0.30:
+        for _ in range(8):
+            a_, b_ = xr.uniform(back - 4.0, f0 - 2.2), xr.uniform(-wid - 1, wid + 1)
+            if free_at(a_, b_, 1.6, 2.2) and H(*at(a_, b_)) > 1.3 and put("shed", *at(a_, b_), h["yaw"] + xr.choice((0, 90, 180)) + xr.uniform(-12, 12), cols=[*xr.choice([(0.30, 0.22, 0.14), (0.10, 0.24, 0.24), (0.42, 0.40, 0.34), (0.34, 0.10, 0.07), (0.44, 0.34, 0.14)]), *xr.choice([(0.30, 0.10, 0.06), (0.42, 0.43, 0.42), (0.20, 0.26, 0.24)]), 0.5, 0.5, 0.5], sink=0.02, scale=xr.uniform(0.85, 1.2)):
+                occupy(solids.pop())
+                n_shed += 1
+                break
+    if xr.random() < 0.30:
+        for _ in range(8):
+            a_, b_ = xr.uniform(back, f0 - 1.5), xr.uniform(-wid + 1, wid - 1)
+            if free_at(a_, b_, 0.6, 2.6) and put("laundry_line", *at(a_, b_), h["yaw"] + xr.uniform(-20, 20), cols=[*xr.choice([(0.70, 0.69, 0.65), (0.38, 0.50, 0.58), (0.62, 0.40, 0.42)]), *xr.choice(SHIRT), *xr.choice(PANTS)]):
+                occupy(solids.pop())
+                n_line += 1
+                break
+    if xr.random() < 0.24:
+        for _ in range(8):
+            a_, b_ = xr.uniform(back - 6, back + 1), xr.uniform(-wid - 2, wid + 2)
+            if free_at(a_, b_, 1.0, 1.0) and H(*at(a_, b_)) > 1.3:
+                n_ = xr.choice(("SM_RainTree_A", "SM_RainTree_C", "SM_FlameTree", "SM_Banana_A", "SM_Banana_B", "SM_Palm_A", "SM_Palm_C"))
+                x_, y_ = at(a_, b_)
+                trees.append([n_, round(x_, 2), round(y_, 2), round(H(x_, y_), 2), round(xr.uniform(0.38, 0.58) if "Tree" in n_ else xr.uniform(0.75, 1.1), 2)])
+                occupy(rect(x_, y_, 0, (-0.8, -0.8, 0.8, 0.8)))
+                n_tree += 1
+                break
+n_gap = 0
+for _ in range(3000):                                     # gardens in the wide gaps between the rows of houses
+    a_, r_ = xr.uniform(0, 6.283), xr.uniform(35, 260)
+    x_, y_, u_, v_ = PX + cos(a_) * r_, PY + sin(a_) * r_, xr.uniform(4.5, 8.0), xr.uniform(3.2, 5.5)
+    si_ = street_dist(x_, y_)
+    if n_gap > 27 or not 9 < si_[0] < 45 or H(x_, y_) < 2.0:
+        continue
+    w_ = deg(math.atan2(*reversed([q_ - p_ for p_, q_ in zip((x_, y_), min(streets[si_[1]]["pts"], key=lambda p: math.dist(p, (x_, y_))))]))) + xr.uniform(-12, 12)
+    P_ = rect(x_, y_, w_, (-u_ - 0.8, -v_ - 0.8, u_ + 0.8, v_ + 0.8))
+    if any(full(*q_) for q_ in samples(P_) + samples(rect(x_, y_, w_, (-u_ * 0.6, -v_ * 0.6, u_ * 0.6, v_ * 0.6)))):
+        continue
+    fields.append({"x": round(x_, 1), "y": round(y_, 1), "sx": round(2 * u_, 1), "sy": round(2 * v_, 1), "yaw": round(w_, 1), "crop": xr.choice(("garden", "garden", "banana", "soil"))})
+    occupy(P_)
+    n_gap += 1
+print("gardens in the gaps", n_gap)
+print("in the plots: paths", n_path, "beds", n_bed, "sheds", n_shed, "washing lines", n_line, "trees", n_tree)
 Bm = ndimage.gaussian_filter(np.asarray(YARD, np.float32) / 255, 1.6)
 F = Image.new("L", (2048, 2048), 0)
 fd = ImageDraw.Draw(F)
 for f in fields:
     if f["crop"] not in ("grass", "coco"):
-        fd.polygon([to(*p) for p in rect(f["x"], f["y"], f["yaw"], (-f["sx"] / 2, -f["sy"] / 2, f["sx"] / 2, f["sy"] / 2))], fill=255)
-A = ndimage.gaussian_filter(np.asarray(F, np.float32) / 255, 0.8)
+        bx_, by_ = f["sx"] / 2, f["sy"] / 2
+        rim_ = [(u_ * bx_, v_ * by_) for u_, v_ in [(-1 + t_ / 6, -1) for t_ in range(12)] + [(1, -1 + t_ / 6) for t_ in range(12)] + [(1 - t_ / 6, 1) for t_ in range(12)] + [(-1, 1 - t_ / 6) for t_ in range(12)]]
+        j_ = min(0.9, by_ * 0.12)                         # nobody ploughs along a ruler, and not every plot was turned this year
+        c_, s_ = cos(rad(f["yaw"])), sin(rad(f["yaw"]))
+        rim_ = [(u_ * 0.985 + xr.uniform(-j_, j_), v_ * 0.97 + xr.uniform(-j_, j_)) for u_, v_ in rim_]
+        fd.polygon([to(f["x"] + u_ * c_ - v_ * s_, f["y"] + u_ * s_ + v_ * c_) for u_, v_ in rim_], fill=xr.choice((255, 255, 235, 190, 165)))
+A = ndimage.gaussian_filter(np.asarray(F, np.float32) / 255, 1.8)
+A = np.where(A > 0.45, A, 0.0)                            # low values mean dirt at a wall: a slow slope drew a ring round every plot
 foot = Image.new("L", big, 255)                            # what gathers at walls, fences, hedges and posts: in the low values of the field channel
 ft = ImageDraw.Draw(foot)
 for h in houses:
@@ -791,7 +901,7 @@ def wheels(pts, gauge=0.85, width=3):
 wheels([(-190, -157.5), (-260, -158), (-330, -157), (-420, -158), (-505, -157), (-513, -148), (-513, -90), (-512, -34), (-530, -27), (-600, -27)])      # round along the fence to the runway strip
 wheels([(-186, -157), (-186, -110), (-187, -40), (-170, -28), (-60, -28)])
 wheels([(-238.6, -122), (-238.8, -112), (-238.0, -104)], 1.25, 4)
-Ba = np.maximum(Ba, ndimage.gaussian_filter(np.asarray(W2, np.float32) / 255, 1.0) * 0.95)
+Ba = np.maximum(Ba, ndimage.gaussian_filter(np.asarray(W2, np.float32) / 255, 1.3) * np.clip(0.50 + 0.10 * wob, 0.12, 0.72))      # it comes and goes in the grass
 ditch = Image.new("L", (AN, AN), 255)
 wd = ImageDraw.Draw(ditch)
 for pts_ in ([(-600, -169), (-520, -168.5), (-430, -169.5), (-334, -168.5)], [(-318, -168.5), (-240, -169.5), (-175, -168.5), (-172, -120), (-173, -60), (-160, -44), (-60, -43)]):
@@ -812,8 +922,18 @@ Rr = np.maximum(0, d + 0.7)
 Br = np.clip(1.15 - np.maximum(dy, 0) / 6.0, 0, 1) * np.clip(1.1 - np.maximum(dx, 0) / 40, 0, 1) * 0.62
 save("T_GroundRunway.png", Rr, np.full_like(Rr, 99), Br, np.zeros_like(Rr))
 
+# sizes and roofs differ (never larger than planned), but not where a room was built on
+with_annex = [(q_["x"], q_["y"]) for q_ in props if q_["m"] == "annex"]
+for h in houses:
+    if not h["m"].startswith(("house_", "hut_")) or any(math.dist((h["x"], h["y"]), q_) < 7.5 for q_ in with_annex):
+        continue
+    h["s"] = [round(xr.uniform(0.92, 1.0), 3), round(xr.uniform(0.86, 1.0), 3), round(xr.uniform(0.94, 1.08), 3)]
+for h in houses:
+    if h["m"] in ("house_small", "house_cottage", "house_two") and xr.random() < 0.45:
+        h["m"] += "_b"
+
 # no clones: the same figure as far from its twin as possible, tops unlike those of the neighbours, more white, blue, green and grey
-KINS = (("person_stand", "person_woman", "person_talk", "person_shopper", "person_carry"), ("person_walk", "person_carry", "person_porter", "person_shopper"), ("person_sit", "person_sit_b"))
+KINS = (("person_stand", "person_woman", "person_talk", "person_shopper", "person_carry", "person_stand_b"), ("person_walk", "person_carry", "person_porter", "person_shopper"), ("person_sit", "person_sit_b", "person_sit_c"))
 TOPS = [(0.62, 0.61, 0.56)] * 3 + [(0.06, 0.17, 0.33), (0.20, 0.36, 0.44), (0.30, 0.42, 0.52), (0.09, 0.27, 0.16), (0.24, 0.36, 0.22), (0.30, 0.30, 0.29), (0.10, 0.10, 0.11)] * 2 + [(0.42, 0.07, 0.05), (0.60, 0.42, 0.08), (0.50, 0.22, 0.26), (0.50, 0.25, 0.06)]
 rp_ = random.Random(12)
 done_ = []
@@ -831,7 +951,33 @@ for q in people:
     pick = [t_ for t_ in (rp_.choice(TOPS) for _ in range(12)) if t_ not in warm] or [TOPS[0]]
     q["c"][3:6] = max(pick, key=lambda t_: min((sum(abs(u_ - v_) for u_, v_ in zip(t_, b_)) for b_ in by), default=1.0))
     done_.append(q)
+# who has a twin near by or stands in a fence goes home
+gone = []
+for q in people:
+    if q["m"] == "person_lean" or q["m"].startswith("person_sit") and any(math.dist((o["x"], o["y"]), (q["x"], q["y"])) < 1.0 for o in props if o["m"] == "domino_table"):
+        continue
+    if at_fence(q["x"], q["y"], 0.8) or any(o is not q and o["m"] == q["m"] and not any(o is g_ for g_ in gone) and math.dist((o["x"], o["y"]), (q["x"], q["y"])) < 15 for o in people):
+        gone.append(q)
+people[:] = [q for q in people if not any(q is g_ for g_ in gone)]
+# heads to the partner: whoever listens looks at the one who tells something, he at the nearest
+for q in people:
+    if q["m"].startswith("person_sit") and any(math.dist((o["x"], o["y"]), (q["x"], q["y"])) < 1.0 for o in props if o["m"] == "domino_table"):
+        q["m"] += "_t"
+        continue
+    if q["m"] not in ("person_stand", "person_stand_b", "person_woman", "person_talk", "person_shopper"):
+        continue
+    near_ = sorted((math.dist((o["x"], o["y"]), (q["x"], q["y"])), i_) for i_, o in enumerate(people) if o is not q and abs(o["x"] - q["x"]) < 2.7 and abs(o["y"] - q["y"]) < 2.7)
+    near_ = [(d__, people[i_]) for d__, i_ in near_ if d__ < 2.7]
+    if not near_:
+        continue
+    o = near_[0][1] if q["m"] == "person_talk" else next((o for _, o in near_ if o["m"].startswith("person_talk")), near_[0][1])
+    turn = (deg(math.atan2(o["y"] - q["y"], o["x"] - q["x"])) - q["yaw"] + 180) % 360 - 180      # + = to his right
+    if abs(turn) > 55:                                    # the body turns as well
+        q["yaw"] = round(q["yaw"] + turn - math.copysign(38, turn), 1)
+        turn = math.copysign(38, turn)
+    q["m"] += "_r" if turn > 20 else "_l" if turn < -20 else ""
 from collections import Counter      # noqa: E402
+print("went home", len(gone))
 pairs = sum(1 for i_, q in enumerate(people) for o in people[:i_] if o["m"] == q["m"] and math.dist((o["x"], o["y"]), (q["x"], q["y"])) < 15)
 print("people", dict(Counter(q["m"] for q in people)), "twins nearer than 15 m:", pairs)
 

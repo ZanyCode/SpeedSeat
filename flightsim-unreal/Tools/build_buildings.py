@@ -35,12 +35,12 @@ for m in list(bpy.data.meshes):
     bpy.data.meshes.remove(m)
 
 # name: number of models (3 = with two reduced ones, 1 = flat things that need none)
-MODELS = {build_houses: "house_small house_cottage house_stilt house_two house_block house_colonial annex shed hut_fisher shop church market distillery hotel school warehouse gas_station beach_bar",
+MODELS = {build_houses: "house_small house_small_b house_cottage house_cottage_b house_two_b house_stilt house_two house_block house_colonial annex shed hut_fisher shop church market distillery hotel school warehouse gas_station beach_bar",
           build_airfield: "hangar hangar_small terminal tower fuel_station fuel_truck windsock papi runway_light flood_mast container cones ground_gear paving SM_Cessna_Hulls",
-          build_props: "boat_fishing trestles drift boat_dinghy boat_yacht pier pier_head car pickup water_tank fence_garden wall_garden fence lamp_post wire bench bin_barrel crate_stack laundry_line chicken kerb tree_ring well domino_table vendor net_heap"}
+          build_props: "boat_fishing trestles drift boat_dinghy boat_yacht pier pier_head car pickup water_tank fence_garden fence_picket wall_garden wall_5 fence fence_yard lamp_post wire bench bin_barrel crate_stack laundry_line chicken kerb tree_ring well domino_table vendor net_heap"}
 FLAT = {"paving", "SM_Cessna_Hulls"}
 NO_HULLS = {"drift", "wire", "kerb", "laundry_line", "chicken", "cones", "paving", "runway_light"}
-ONE_HULL = {"fence", "fence_garden", "bench", "bin_barrel", "crate_stack", "container", "ground_gear"}            # the block around it
+ONE_HULL = {"fence", "fence_yard", "fence_garden", "fence_picket", "bench", "bin_barrel", "crate_stack", "container", "ground_gear"}            # the block around it
 
 
 def mat(name):
@@ -232,14 +232,15 @@ def main():
             tris, foot = [], []
             for lod in range(1 if name in FLAT else 3):
                 k = kitmesh.K(name, lod)
+                k.crooked = 0.030 if name.startswith(("house_", "annex", "shed", "hut_")) else 0.014 if mod is build_houses else 0.0
                 getattr(mod, name)(k)
                 ob = k.mesh()
                 tris.append(kitmesh.triangles(ob))
                 if not foot:                              # where the walls meet the ground (the box also holds the eaves)
-                    low = [q.co for q in ob.data.vertices if q.co.z < 0.05]
+                    low = [q for q in k.straight if q.z < 0.05]
                     foot = [round(v, 2) for v in (min(q.x for q in low), min(q.y for q in low), max(q.x for q in low), max(q.y for q in low))] if low else []
                 if lod == 0:
-                    bb = [Vector(c) for c in ob.bound_box]
+                    bb = k.straight
                     lo, hi = [min(c[i] for c in bb) for i in range(3)], [max(c[i] for c in bb) for i in range(3)]
                     hulls = [] if name in NO_HULLS else k.solids()
                     if name in ONE_HULL:

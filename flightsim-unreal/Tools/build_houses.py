@@ -102,7 +102,22 @@ def meter(k, side_x, y, z=1.5, top=3.0):
 
 # ------------------------------------------------------------------ homes ---
 
-def house_small(k):
+def house_small_b(k):
+    """the same with a hip roof"""
+    house_small(k, True)
+
+
+def house_cottage_b(k):
+    """the same with a gable roof along the street"""
+    house_cottage(k, True)
+
+
+def house_two_b(k):
+    """the same with its gable to the street"""
+    house_two(k, True)
+
+
+def house_small(k, other=False):
     """chattel house: clapboard, steep gable towards the street, small porch"""
     b = 0.55
     x0, x1, y0, y1 = -3.3, 1.7, -2.6, 2.6
@@ -112,7 +127,10 @@ def house_small(k):
     side = lift([W(1.2), W(3.4, s=2)], b)
     k.body(x0, x1, y0, y1, b, ze, CLAP, {"x+": lift([W(1.15, w=0.85), D(2.6), W(4.05, w=0.85)], b), "y+": side, "y-": side, "x-": lift([D(1.3), W(3.6, s=3)], b)}, corner=TRIM)
     k.eave = None
-    k.gable(x0, x1, y0, y1, ze, zr, CORR, CLAP, over=0.4, end=0.3, axis="x")
+    if other:
+        k.hip(x0, x1, y0, y1, ze, zr - 0.25, CORR, over=0.4)
+    else:
+        k.gable(x0, x1, y0, y1, ze, zr, CORR, CLAP, over=0.4, end=0.3, axis="x")
     porch(k, x1, 3.5, y0, y1, b, ze - 0.05, b + 2.15, (y0 + 0.12, -0.75, 0.75, y1 - 0.12), gap=(-0.69, 0.69))
     k.steps(3.5, 0, 1.3, b, CONC)
     k.push(x0, 1.3, 0, 180)
@@ -127,7 +145,7 @@ def house_small(k):
     k.pop()
 
 
-def house_cottage(k):
+def house_cottage(k, other=False):
     """hip roof, porch over the whole width with gingerbread"""
     b = 0.45
     x0, x1, y0, y1 = -3.0, 1.3, -3.3, 3.3
@@ -137,7 +155,10 @@ def house_cottage(k):
     k.body(x0, x1, y0, y1, b, ze, CLAP, {"x+": lift([W(1.2), D(3.3, w=1.15, leaf=SHUT), W(5.4)], b), "y+": lift([W(1.3), W(3.2)], b), "y-": lift([W(1.1, s=2), W(3.0)], b),
                                           "x-": lift([W(1.3), D(3.0), W(5.1, z=1.5, w=0.6, h=0.6, s=0)], b)}, corner=TRIM)
     k.eave = None
-    k.hip(x0, x1, y0, y1, ze, zr, CORR, over=0.35)
+    if other:
+        k.gable(x0, x1, y0, y1, ze, zr, CORR, CLAP, over=0.35, end=0.3, axis="y")
+    else:
+        k.hip(x0, x1, y0, y1, ze, zr, CORR, over=0.35)
     porch(k, x1, 3.2, y0, y1, b, ze + 0.02, b + 2.2, (y0 + 0.12, -1.1, 1.1, y1 - 0.12), gap=(-0.75, 0.75), cross=True, st=CORR)
     k.steps(3.2, 0, 1.4, b, CONC)
     k.push(x0, -0.3, 0, 180)
@@ -205,7 +226,7 @@ def house_stilt(k):
             k.poly(q[::-1], h, smooth=True)
 
 
-def house_two(k):
+def house_two(k, other=False):
     """two storeys, plaster, balcony on posts, hip roof"""
     x0, x1, y0, y1 = -4.2, 2.6, -3.9, 3.9
     b, f2, ze, zr = 0.25, 3.15, 6.0, 7.7
@@ -218,7 +239,10 @@ def house_two(k):
         for a, c, d, e in ((x1, x1 + 0.05, y0, y1), (x0 - 0.05, x0, y0, y1), (x0, x1, y1, y1 + 0.05), (x0, x1, y0 - 0.05, y0)):
             k.box(a, c, d, e, f2 - 0.12, f2 + 0.06, TRIM, bottom=True)
     k.eave = None
-    k.hip(x0, x1, y0, y1, ze, zr, CORR, over=0.6)
+    if other:
+        k.gable(x0, x1, y0, y1, ze, zr + 0.35, CORR, PLAST, over=0.5, end=0.4, axis="x")
+    else:
+        k.hip(x0, x1, y0, y1, ze, zr, CORR, over=0.6)
     porch(k, x1, 4.3, y0 + 0.4, y1 - 0.4, f2, 5.75, 5.3, (y0 + 0.55, -1.15, 1.15, y1 - 0.55), rail=TRIM, brackets=True, floor=CONC, st=CORR, sides=True)
     k.box(x1, 4.35, y0 + 0.3, y1 - 0.3, -0.5, 0.12, CONC)
     for y in (y0 + 0.55, -1.15, 1.15, y1 - 0.55):

@@ -117,7 +117,7 @@ def trestles(k):
 def drift(k):
     """sand and earth washed against a wall: 2 m along y, wall at x = 0. The decal of the ground colours it"""
     n = 9 if k.lod == 0 else 5
-    st = St("smooth", (0.36, 0.28, 0.19), dirt=False)
+    st = St("smooth", (0.265, 0.200, 0.130), dirt=False)
     rows = []
     for i in range(n):
         t = i / (n - 1)
@@ -309,9 +309,11 @@ def vehicle(k, stations, cab, wheels, r=0.34, paint=St("smooth", (0.5, 0.1, 0.06
         for s in (-1, 1):
             a, b = sorted((s * (w + 0.004), s * (w - 0.25)))
             if k.lod < 2:
-                n = 14                                  # dark wheel arch
-                k.poly([(x + (r + 0.07) * math.cos(-s * 2 * math.pi * i / n), s * (w + 0.006), max(r - 0.08, r + (r + 0.07) * math.sin(-s * 2 * math.pi * i / n) * -s * -s)) for i in range(n)], BLACK.but(dirt=False))
-            k.tyre(x, s * (w - 0.08), r, r, 0.2)
+                for i in range(9):                      # dark wheel arch: a ring, the rim lies deeper than the side of the car
+                    e = [math.radians(-20 + 220 * t / 9) for t in (i, i + 1)]
+                    q = [(x + q_ * math.cos(a_), s * (w + 0.006), r + q_ * math.sin(a_)) for q_, a_ in ((r * 0.93, e[0]), (r + 0.07, e[0]), (r + 0.07, e[1]), (r * 0.93, e[1]))]
+                    k.poly(q if s < 0 else q[::-1], BLACK.but(dirt=False))
+            k.tyre(x, s * (w - 0.04), r, r, 0.2)
     xf, xb = stations[-1][0], stations[0][0]
     zf, zb = (stations[-1][2] + stations[-1][3]) / 2, (stations[0][2] + stations[0][3]) / 2
     wf = stations[-1][1]
@@ -410,19 +412,19 @@ def water_tank(k):
     k.pipe([(0.6, 0.2, 1.9), (0.82, 0.2, 1.9), (0.82, 0.2, 0.05)], 0.025, WHITE)
 
 
-def fence_garden(k):
+def fence_garden(k, H=5.0):
     """10 m of picket fence along y, front +x"""
-    n = 63 if k.lod == 0 else 16
+    n = round((63 if k.lod == 0 else 16) * H / 5) if H == 5.0 else (32 if k.lod == 0 else 10)
     r = k.rnd
     P = BOARDW.but(col=(0.72, 0.70, 0.62), tint=ACC)
     for z in (0.28, 0.78):
-        k.box(-0.03, 0.0, -5, 5, z, z + 0.07, P, bottom=k.lod == 0)
+        k.box(-0.03, 0.0, -H, H, z, z + 0.07, P, bottom=k.lod == 0)
     if k.lod == 2:
-        k.box(-0.01, 0.01, -5, 5, 0.1, 1.0, P)
+        k.box(-0.01, 0.01, -H, H, 0.1, 1.0, P)
         return
     for i in range(n):
-        y = -5 + 10 * (i + 0.5) / n
-        w = 0.042 if k.lod == 0 else 0.16
+        y = -H + 2 * H * (i + 0.5) / n
+        w = 0.046 if k.lod == 0 else 0.17
         h = 0.98 + r.uniform(-0.03, 0.03)
         if k.lod == 0 and r.random() < 0.03:
             continue
@@ -434,17 +436,25 @@ def fence_garden(k):
             for u, v in ((1, 2), (4, 0)):
                 p, q = a[u], a[v]
                 k.poly([(0.022, p[1], p[2]), (0, p[1], p[2]), (0, q[1], q[2]), (0.022, q[1], q[2])], P)
-    for i in range(6):
-        y = -5 + 2 * i
+    for y in [-H + 0.04 + (2 * H - 0.08) * i / round(H * 0.8) for i in range(round(H * 0.8) + 1)]:
         k.box(-0.11, -0.03, y - 0.04, y + 0.04, -0.4, 1.04, WOOD)
 
 
-def wall_garden(k):
+def fence_picket(k):
+    """the same, 5 m"""
+    fence_garden(k, 2.5)
+
+
+def wall_5(k):
+    """5 m of wall_garden"""
+    wall_garden(k, 2.5)
+
+
+def wall_garden(k, H=5.0):
     """10 m low wall of painted blocks with pillars, along y"""
-    k.box(-0.09, 0.09, -5, 5, -0.5, 0.72, BLOCK.but(tint=WALL, col=(0.6, 0.58, 0.5)))
-    k.box(-0.13, 0.13, -5, 5, 0.72, 0.79, CONC, bottom=True)
-    for i in range(5):
-        y = -5 + 2.5 * i
+    k.box(-0.09, 0.09, -H, H, -0.5, 0.72, BLOCK.but(tint=WALL, col=(0.6, 0.58, 0.5)))
+    k.box(-0.13, 0.13, -H, H, 0.72, 0.79, CONC, bottom=True)
+    for y in ((-2.36, 2.36) if H < 5 else (-5, -2.5, 0, 2.5, 5)):
         k.box(-0.16, 0.16, y - 0.16, y + 0.16, -0.5, 1.02, BLOCK.but(tint=WALL, col=(0.6, 0.58, 0.5)))
         k.box(-0.2, 0.2, y - 0.2, y + 0.2, 1.02, 1.1, CONC, bottom=True)
 
@@ -459,6 +469,20 @@ def fence(k):
         dx, dy = r.uniform(-0.05, 0.05), r.uniform(-0.05, 0.05)
         if k.lod < 2 or i % 2 == 0:
             k.beam((x, 0, -0.4), (x + dx, dy, h), 0.085, 0.085, WOOD)
+        pts.append((x + dx * 0.8, dy * 0.8 - 0.05))
+    if k.lod < 2:
+        for z in (0.35, 0.68, 1.0):
+            k.pipe([(p[0], p[1], z + r.uniform(-0.03, 0.03)) for p in pts], 0.006 if k.lod == 0 else 0.012, METAL, 3)
+
+
+def fence_yard(k):
+    """5 m field fence along x: crooked posts and wire"""
+    r = k.rnd
+    pts = []
+    for i in range(3):
+        x, h = -2.45 + 2.45 * i, 1.15 + r.uniform(-0.10, 0.12)
+        dx, dy = r.uniform(-0.06, 0.06), r.uniform(-0.06, 0.06)
+        k.beam((x, 0, -0.4), (x + dx, dy, h), 0.085, 0.085, WOOD)
         pts.append((x + dx * 0.8, dy * 0.8 - 0.05))
     if k.lod < 2:
         for z in (0.35, 0.68, 1.0):
@@ -669,7 +693,7 @@ def vendor(k):
         k.box(0.32, 0.38, y - 0.03, y + 0.03, 0, 0.62, WOOD)
     F = ((0.62, 0.36, 0.03), (0.18, 0.34, 0.04), (0.62, 0.50, 0.05), (0.50, 0.08, 0.03))
     for i, f in enumerate(F):
-        k.heap(0, -0.69 + i * 0.46, 0.80, 0.38, 0.20, f, size=(0.09, 0.15, 0.08, 0.08)[i], high=0.12)
+        k.heap(0, -0.69 + i * 0.46, 0.715, 0.40, 0.215, f, size=(0.095, 0.17, 0.090, 0.090)[i], high=0.20)
     k.pipe([(-0.38, 0.2, 0.7), (-0.38, 0.2, 2.35)], 0.022, WHITE, 6)
     n = 8
     for i in range(n):                                              # panels in two colours
