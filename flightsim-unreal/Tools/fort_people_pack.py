@@ -90,16 +90,22 @@ def _place(P, scale, W, H):
     return pos
 
 
-def repack(P, pairs, px):
-    """new texture points in every object; {"c": picture, "n": normal map at half its size}"""
+def repack(P, pairs, px, tile=None):
+    """new texture points in every object; {"c": picture, "n": normal map at half its size}. tile: (colour, normal) of a small picture that is laid in as it is, P.tile = its place"""
     n = px["c"].shape[0]
     Q = _pieces(pairs, n)
     head = [i for i, p in enumerate(Q) if pairs[p["o"]][0].get("head") and p["kind"] != "hair" and not p["eye"]]
     face = max(head, key=lambda i: Q[i]["area"])
+    if tile:
+        th, tw = tile[0].shape[:2]
+        Q.append(dict(tris=np.array([[(0, 0), (tw, 0), (tw, th)], [(0, 0), (tw, th), (0, th)]], float), area=float(tw * th), tile=True))
 
     def scales(s):
         r = []
         for i, p in enumerate(Q):
+            if p.get("tile"):
+                r.append(1.0)
+                continue
             o = pairs[p["o"]][0]
             r.append(1.0 if i == face or p["eye"] else max(s, .8) if p["kind"] == "hair" else .5 if o.get("head") else .6 * s if p["down"] else s)
         return r
@@ -120,6 +126,9 @@ def repack(P, pairs, px):
     acc = {k: np.zeros((H * SS, W * SS, 4), np.float32) for k in "cn"}
     on = np.zeros((H * SS, W * SS), bool)
     for p, k, at in zip(Q, sc, pos):
+        if p.get("tile"):
+            P.tile = np.round(at).astype(int)
+            continue
         for t in p["tris"]:
             a = (t * k + at + .5) * SS - .5
             r = _fill(a, W * SS, H * SS, 1.2)
@@ -152,6 +161,10 @@ def repack(P, pairs, px):
     acc["n"][~on] = (.5, .5, 1, 1)
     acc["c"][..., 3] = alpha
     out = {k: v.reshape(H, SS, W, SS, 4).mean((1, 3)) for k, v in acc.items()}
+    if tile:
+        x, y = P.tile
+        P.tile = (x / W, y / H, tw / W, th / H)
+        out["c"][y:y + th, x:x + tw], out["n"][y:y + th, x:x + tw] = tile
     out["n"] = out["n"].reshape(H // 2, 2, W // 2, 2, 4).mean((1, 3))
     return out
 

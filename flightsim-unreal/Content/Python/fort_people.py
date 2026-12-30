@@ -60,7 +60,7 @@ PEOPLE = [
     ("workshop", "mechanic_m", "bench", -6.57, -5.0, .02, 180, "", .2, dict(room=HALL)),
     ("workshop", "mechanic_f", "bench", -6.57, 5.9, .02, 180, "cap", .6, dict(room=HALL)),
     ("workshop", "mechanic_m", "bench", -6.57, 11.4, .02, 180, "scarf", .8, dict(top=(.09, .10, .11), low=(.09, .10, .11), room=HALL)),
-    ("workshop", "mechanic_m", "mug", 3.6, -8.2, .02, 20, "headset", .1, dict(room=HALL)),
+    ("workshop", "mechanic_m", "mug", 3.4, -2.6, .02, 255, "headset", .1, dict(room=HALL)),
     # ---- roof of the headquarters: invisible from the ground, not from the air
     ("hq", "sport", "sunbathe", 2.4, 2.0, 7.68, 100, "glasses", .1, {}),
     ("hq", "sport", "sunbathe", 2.5, 3.5, 7.68, 94, "moustache+cap", .6, dict(low=(.30, .05, .03))),
@@ -68,9 +68,9 @@ PEOPLE = [
     ("hq", "officer", "stand", 4.8, -6.2, 7.68, -20, "officer+moustache+glasses", .5, {}),
     # ---- tables in front of the mess
     ("mess", "soldier_b", "sit_talk", 12 - .72, -8.5 + .5, -.02, 0, "beret+glasses", .1, {}),
-    ("mess", "soldier_g", "sit", 12 + .72, -8.5 + .55, -.02, 180, "cap+glasses", .5, {}),
+    ("mess", "soldier_g", "table", 12 + .72, -8.5 + .55, -.02, 180, "cap+glasses", .5, {}),
     ("mess", "soldier_f", "sit_talk", 12 + .72, -8.5 - .45, -.02, 180, "beret", .7, {}),
-    ("mess", "mechanic_m", "cards", 12 - .72, -5.0 + .45, -.02, 0, "", .3, dict(alt="sit")),
+    ("mess", "mechanic_m", "table", 12 - .72, -5.0 + .45, -.02, 0, "", .3, {}),
     ("mess", "soldier_d", "cards", 12 + .72, -5.0 + .4, -.02, 180, "sailor+glasses", .6, CREW),
     ("mess", "sport", "cards", 12 - .72, -5.0 - .45, -.02, 0, "moustache", .85, {}),
     # ---- gallery of the control tower
@@ -101,7 +101,7 @@ def places(c, only=None):
         px, py = x, -y                                          # models look to the left with +y, the engine to the right
         wx, wy = c.world(lx + px * math.cos(a) - py * math.sin(a), ly + px * math.sin(a) + py * math.cos(a))
         if clip not in J["clips"]:                             # the table of the clips is older than this list: figures not imported yet
-            clip = {"bench": "work", "chess": "sit"}.get(clip, "stand")
+            clip = {"bench": "work", "chess": "sit", "table": "sit"}.get(clip, "stand")
         item = J["clips"][clip]["item"]
         if item and not J["figures"][fig]["owned"] & item and "alt" in o:
             clip, item = o["alt"], 0
@@ -112,7 +112,7 @@ def places(c, only=None):
     return res
 
 
-SEATED = ("eat", "cards", "sit", "sit_talk", "console", "chess")
+SEATED = ("eat", "cards", "sit", "table", "sit_talk", "console", "chess")
 
 
 def shades(c, only=None):

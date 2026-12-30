@@ -805,11 +805,12 @@ def build(P):
     """objects of all pieces of this figure"""
     import bpy
     B = Fitter(P)
+    import fort_people_detail as FD
     obs = []
     mat = bpy.data.materials.get("Gear") or bpy.data.materials.new("Gear")
     from mathutils import geometry      # noqa: F401
-    for name in P.spec["gear"]:
-        made = MAKE[name](P, B)
+    for name in ["always", *P.spec["gear"]]:
+        made = (FD.boots(P, B) if not P.spec.get("shoes_white") else []) + FD.patches(P, B) if name == "always" else MAKE[name](P, B)
         if name in ("cap", "beret", "chef", "sailor", "officer"):
             made = fit(P, B, made)
         for i, p in enumerate(made):

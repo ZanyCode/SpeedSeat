@@ -55,14 +55,14 @@ def walk(t, way=None):
     return f
 
 
-def run(t):
-    """4 m/s: each foot is on the ground for a third of the cycle, in between the body flies"""
-    stance = .37
+def run(t, stance=.37, knee=.29, heel=38, lean=9, twist=14, fly=.022, wide=.045, swing=1.0, elbow=0.0, roll=0.0):
+    """4 m/s: each foot is on the ground for a third of the cycle, in between the body flies. knee: how high the foot comes, heel: how far it
+    kicks up behind; swing, elbow: size of the arms' way, how far they hang down; roll: the shoulders go from side to side"""
 
     def f(p):
         way = RUN * stance / p.k
         h = math.cos(2 * TAU * (t - stance / 2))                # lowest in the middle of each stance
-        p.hips(0.0, .010 * math.sin(TAU * (t - .02)), .082 + .022 * h, -9 * math.cos(TAU * t), 3 * math.sin(TAU * (t - .05)), 9)
+        p.hips(0.0, (.010 + .004 * roll) * math.sin(TAU * (t - .02)), .082 + fly * h, -.64 * twist * math.cos(TAU * t), (3 + roll) * math.sin(TAU * (t - .05)), lean)
         for s, sg, q in (("L", 1, t % 1), ("R", -1, (t + .5) % 1)):
             if q < stance:
                 u = q / stance
@@ -72,17 +72,27 @@ def run(t):
             else:
                 u = (q - stance) / (1 - stance)
                 x = .04 + way * (-.60 + smooth(.08, .95, u)) + .10 * math.sin(math.pi * smooth(.5, 1, u))
-                up = .36 * math.sin(math.pi * min(1, u ** .75)) ** 1.1 * (1 - .45 * u) + .05 * math.sin(math.pi * u)
-                tp = 46 + 38 * math.sin(math.pi * min(1, u * 1.35)) - 52 * smooth(.35, 1, u)
+                up = knee * math.sin(math.pi * min(1, u ** .75)) ** 1.1 * (1 - .45 * u) + .05 * math.sin(math.pi * u)
+                tp = 46 + heel * math.sin(math.pi * min(1, u * 1.35)) - 52 * smooth(.35, 1, u)
                 toes = 0
-            p.foot(s, x, sg * .045, sg * 4, up=up, tip=tp, toes=toes)
+            p.foot(s, x, sg * wide, sg * 4, up=up, tip=tp, toes=toes)
         w = math.cos(TAU * (t - .04))
-        p.spine(9, 0, 14 * w)
+        p.spine(lean, roll * math.sin(TAU * (t - .05)), twist * w)
         p.head(0, 4)
         for s, k in (("L", -w), ("R", w)):                     # elbows bent, the fists go from the hip to the chest
-            p.arm(s, (.14 + .20 * k, .075 - .05 * max(0, k), -.31 + .13 * k), (-1, .32, -.25), fingers=(.75 + .1 * k, -.25 * max(0, k) - .05, .10 + .75 * k), back=(.1, 1, .15))
+            p.arm(s, (.14 + .20 * k * swing - .04 * elbow, .075 + .03 * roll * .3 - .05 * max(0, k), -.31 + .13 * k * swing - .10 * elbow), (-1, .32, -.25), fingers=(.75 + .1 * k - .35 * elbow, -.25 * max(0, k) - .05, .10 + .75 * k * swing - .55 * elbow), back=(.1, 1, .15))
             p.fist(s, .75)
     return f
+
+
+def jog(t):
+    """an easy trot: short lift, upright, the arms hang low"""
+    return run(t, stance=.42, knee=.17, heel=22, lean=4, twist=9, fly=.014, wide=.060, swing=.62, elbow=.75, roll=2.5)
+
+
+def sprint(t):
+    """after the ball: far forward, knees and fists high"""
+    return run(t, stance=.33, knee=.34, heel=46, lean=15, twist=18, fly=.016, wide=.035, swing=1.25, elbow=-.25)
 
 
 def idle(t):
@@ -155,8 +165,8 @@ def in_hand(p, s, along=0.0, out=0.0):
     return M
 
 
-def thumb_grip(p, s, k=.85):
-    p.r.fingers(s, (62 * k, 80 * k, 45 * k), thumb=(8, 26, 30), thumb_in=30, along=26)
+def thumb_grip(p, s, k=.85, thumb=(-26, 32, 36), into=30):
+    p.r.fingers(s, (62 * k, 80 * k, 45 * k), thumb=thumb, thumb_in=into, along=26)
 
 
 def pinch(p, s, tip, fingers, back, length, tilt=0.0):
@@ -411,7 +421,7 @@ def stir(t):
         for _ in range(3):                                      # the fist closes round the stick
             w = locals().get("w", g - Vector((.085, .03, -.03)))
             p.arm("R", w / p.k, (-.35, 1, -.55), fingers=(.78, -.60, -.18), back=(.45, .75, .48), world=True)
-            thumb_grip(p, "R")
+            thumb_grip(p, "R", .98)
             w = w + g - in_hand(p, "R").translation
         T = Matrix((x, y, d)).transposed().to_4x4()
         T.translation = g
@@ -442,7 +452,7 @@ def cutlery(p, s, tip, d, back, length, pole=(-.45, .8, -1.2)):
     for _ in range(6):
         f, b = R.col[0], R.col[2]
         p.arm(s, w / p.k, pole, fingers=(f.x, f.y * sg, f.z), back=(b.x, b.y * sg, b.z), world=True)
-        p.r.fingers(s, [(40, 42, 20), (48, 50, 26), (62, 66, 34), (70, 72, 38)], spread=0, thumb=(2, 22, 24), thumb_in=22, along=18)
+        p.r.fingers(s, [(42, 40, 18), (52, 52, 26), (66, 68, 36), (72, 74, 40)], spread=0, thumb=(12, 24, 30), thumb_in=36, along=18)
         F = p.r.m("wrist." + s).to_3x3() @ p.r.hand_frame(s)
         a = (p.r.at("finger2-3." + s, "tail") + p.r.at("finger1-3." + s, "tail")) / 2
         c = (p.r.at("finger2-1." + s) + p.r.at("finger1-2." + s)) / 2 + F.col[2] * .012
@@ -568,8 +578,8 @@ def chess(t):
         seat(p, .54, tip=10, l=(.34, .15), r=(.22, -.14))
         p.spine(28 + .8 * w, 3, -4)
         p.head(2 + 2 * w, 26 + w, -3)
-        lay(p, "L", (.46, .13, .80), .760, (.42, -.90, -.02), (-.05, .05, 1), (18, 24, 12), pole=(-.3, 1, -.8), spread=2, thumb=(6, 12, 12), thumb_in=6)
-        lay(p, "R", (.385, -.12, .80), .760, (.42, -.90, -.02), (-.05, .05, 1), (24, 30, 16), pole=(-.3, 1, -.8), spread=1, thumb=(6, 14, 14), thumb_in=6)
+        lay(p, "L", (.46, .13, .80), .760, (.42, -.90, .12), (-.05, .18, 1), (12, 18, 10), pole=(-.3, 1, -.8), spread=2, thumb=(6, 12, 12), thumb_in=6)
+        lay(p, "R", (.385, -.12, .80), .760, (.42, -.90, .12), (-.05, .18, 1), (16, 22, 12), pole=(-.3, 1, -.8), spread=1, thumb=(6, 14, 14), thumb_in=6)
     return f
 
 
@@ -609,6 +619,18 @@ def cards(t):
     return f
 
 
+def table(t):
+    """on a bench (0.45 m) at a table 0.735 m high: both forearms lie on it, one hand over the other; looks round at the others"""
+    def f(p):
+        w = math.sin(TAU * t)
+        seat(p, tip=5, l=(.36, .13), r=(.24, -.13))
+        p.spine(21 + 1.2 * w, 2, 5 * w)
+        p.head(14 * w, 4 - 3 * w, 2)
+        lay(p, "L", (.44, .12, .80), .762, (.50, -.86, .12), (-.05, .18, 1), (12, 18, 10), pole=(-.3, 1, -.8), spread=2, thumb=(6, 12, 12), thumb_in=6)
+        lay(p, "R", (.365, -.13, .80), .762, (.50, -.86, .12), (-.05, .18, 1), (16, 22, 12), pole=(-.3, 1, -.8), spread=1, thumb=(6, 14, 14), thumb_in=6)
+    return f
+
+
 def eat(t):
     """at a table 0.76 m high (edge 0.27 m before the seat, middle of the plate 0.50 m): fork to the plate, up to the mouth, chewing; the left
     forearm lies on the table beside the plate, the right one leans on the edge while the fork is down"""
@@ -618,7 +640,7 @@ def eat(t):
         seat(p, tip=6)
         p.spine(20 + 5 * q, 0, -3)
         p.head(4 * (1 - q), 20 - 9 * q + .8 * chew, -2 * (1 - q))
-        lay(p, "L", (.365, .225, .79), .760, (.84, -.54, -.02), (-.05, .06, 1), (16, 22, 12), pole=(-.3, 1, -.9), spread=2, thumb=(6, 12, 12), thumb_in=6)
+        lay(p, "L", (.365, .225, .79), .760, (.84, -.54, .13), (-.18, .10, 1), (12, 18, 12), pole=(-.3, 1, -.9), spread=2, thumb=(6, 12, 12), thumb_in=6)
         mouth = p.r.m("head") @ (p.r.joint("head") + Vector((.112, 0, .012)))
         dig = .022 * math.sin(TAU * 3 * t) * (1 - q) * (t < .28)
         a = Vector((.490 + dig, -.020, .800))
@@ -955,6 +977,9 @@ CLIPS = {
     "helm": (loop(helm, 12), .16, 0),
     "bench": (loop(bench, 8), .55, 0),
     "chess": (loop(chess, 4), .10, 0),
+    "run_easy": (loop(jog, 16), 3.2 / RUN, RUN),
+    "run_fast": (loop(sprint, 16), 5.0 / RUN, RUN),
+    "table": (loop(table, 8), .10, 0),
 }
 
 
@@ -983,7 +1008,7 @@ AHEAD, PARTNER = (6, 0, 1.45), (1.35, 0, 1.58)
 FACE = {
     "stand": lambda p, t: ((0, 1), 0, 1), "guard": lambda p, t: ((0, 0), 0, 1), "lean": lambda p, t: ((0, 0), 0, 1), "lean_wall": lambda p, t: ((0, 0), 0, 1),
     "pockets": lambda p, t: ((0, 1), 0, 1), "smoke": lambda p, t: ((0, 0), 0, .8), "tray": lambda p, t: (AHEAD, 0, .8), "sit": lambda p, t: ((0, 2), 0, 1),
-    "walk": lambda p, t: (AHEAD, 0, .8), "carry_walk": lambda p, t: ((4, 0, .4), 0, .5), "tray_walk": lambda p, t: ((4, 0, .6), 0, .5), "run": lambda p, t: (AHEAD, 1.18, 0),
+    "walk": lambda p, t: (AHEAD, 0, .8), "carry_walk": lambda p, t: ((4, 0, .4), 0, .5), "tray_walk": lambda p, t: ((4, 0, .6), 0, .5), "run": lambda p, t: (AHEAD, 1.18, 0), "run_easy": lambda p, t: (AHEAD, 1.10, .5), "run_fast": lambda p, t: ((5, 0, .8), 1.30, 0), "table": lambda p, t: ((0, 2), 0, 1),
     "march": lambda p, t: (AHEAD, 0, 0), "salute": lambda p, t: (AHEAD, 0, .4), "wave": lambda p, t: ((4, 0, 1.6), .25, 1), "welcome": lambda p, t: (PARTNER, .7, 1),
     "talk": lambda p, t: (PARTNER if t < .75 else (1.2, .5, 1.2), .8, .5), "listen": lambda p, t: (PARTNER, 0, .6),
     "sit_talk": lambda p, t: ((1.0, .75, 1.2) if t < .7 else (1.44, 0, 1.2), .75, .4),

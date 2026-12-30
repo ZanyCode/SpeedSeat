@@ -30,6 +30,7 @@ import people_rb as RB  # noqa: E402
 import fort_people_clips as FC  # noqa: E402
 import fort_people_gear as FG  # noqa: E402
 import fort_people_pack as PK  # noqa: E402
+import fort_people_detail as FD  # noqa: E402
 
 sys.modules["build_people"] = BP
 OUT = os.environ.get("FORT_PEOPLE_OUT") or os.path.join(HERE, "out", "fort_people")
@@ -57,7 +58,7 @@ FIGURES = {
     "soldier_b": {"blouse": .165, "what": "Soldat, kurzer Ärmel, Bart", "body": "Male_Adult_11", "head": "Male_Adult_12", "bare": SHORT, "dye": ("top", "low"), "face": (1.0, -0.35, 0.7), "top": TAN, "low": CAMO, "camo": ("low",),
                   "gear": "sailor tray cap beret helmet glasses vest backpack scarf crate mug rod fork".split(),
                   "looks": ["cap", "helmet+vest+scarf", "beret+glasses", "cap+vest", "helmet+backpack", "cap+scarf", "beret+scarf"]},
-    "soldier_c": {"under": {1: SAND, 4: SAND, 7: SAND, 16: SAND, 10: OLIVE}, "laces": True, "blouse": .165, "what": "Soldat, Feldjacke, rothaarig", "body": "Construction_Male_02", "head": "Male_Adult_11", "without": ("helmet",), "bare": ("hand", "neck"), "dye": ("top", "low"), "face": (0.5, -0.35, 0.9), "top": CAMO, "low": OLIVE, "camo": ("top",), "no_red": (.16, .20, .26),
+    "soldier_c": {"under": {i: (.36, .275, .135) for i in (1, 4, 7, 16, 10)}, "laces": True, "blouse": .165, "what": "Soldat, Feldjacke, rothaarig", "body": "Construction_Male_02", "head": "Male_Adult_11", "without": ("helmet",), "bare": ("hand", "neck"), "dye": ("top", "low"), "face": (0.5, -0.35, 0.9), "top": CAMO, "low": OLIVE, "camo": ("top",), "no_red": (.16, .20, .26),
                   "gear": "tray cap beret helmet headset glasses vest backpack scarf crate mug clipboard".split(),
                   "looks": ["beret", "cap+glasses", "scarf", "helmet+vest", "cap+backpack+scarf", "headset+glasses", "beret+vest"]},
     "soldier_d": {"blouse": .165, "folds": 1.4, "what": "Soldat, T-Shirt, Zopf", "body": "Male_Adult_09", "tone": PF.LIGHT, "bare": SHORT, "dye": ("top", "low"), "face": (1.5, -0.35, 0.5), "top": DRAB, "low": CAMO, "camo": ("low",), "flatten": ("top",),
@@ -293,10 +294,11 @@ def tailor(P, pairs):
                 d = np.array((v.x - q[0] + .008, v.y - q[1]))
                 r = max(np.linalg.norm(d), 1e-4)
                 if v.z < z0:                                   # the shaft of the boot
-                    n = min(r, .050 + .010 * max(0, (v.z - .09) / .08))
+                    n = min(r, .050 + .010 * max(0, (v.z - .09) / .08) + .016 * min(1, max(0, (.10 - v.z) / .05)))
                 else:                                          # the cloth hangs over it
                     t = (v.z - z0) / .13
-                    n = r * (1 + .10 * math.sin(math.pi * min(1, t * 1.6)) * (1 - t))
+                    q_ = FC.smooth(.02, .30, t)                 # tucked in: narrow at the edge of the shaft, widest a hand above
+                    n = min(r, .066) * (1 - q_) + r * (1 + .10 * math.sin(math.pi * min(1, t * 1.3)) * (1 - t)) * q_
                 v.x, v.y = q[0] - .008 + d[0] / r * n, q[1] + d[1] / r * n
         if hem:
             for i in top:
@@ -417,6 +419,52 @@ def maps(P, pairs, n):
     return pos, nor / np.maximum(np.linalg.norm(nor, axis=-1, keepdims=True), 1e-6), reg, bone
 
 
+def skin_parts(p, nn, r, is_, head, ez):
+    """pixels of the bare skin by part of the body; the face without beard, brows and lips"""
+    skin = r == 3
+    return {"face": skin & head & (nn[:, 0] > .25) & (p[:, 2] > ez - .055) & (p[:, 2] < ez + .055), "neck": skin & ~is_("upperarm", "lowerarm", "wrist", "finger", "upperleg", "lowerleg", "foot", "toe") & (p[:, 2] < ez - .135),
+            "arm": skin & is_("upperarm", "lowerarm"), "hand": skin & is_("wrist", "finger")}
+
+
+def middle(c):
+    """mean colour without the darkest and brightest quarter"""
+    t = c @ np.array([.3, .6, .1])
+    a, b = np.percentile(t, (30, 80))
+    return c[(t >= a) & (t <= b)].mean(0)
+
+
+def skin_tone(P, out, p, nn, r, is_, head, mane, ez):
+    """one tone from the forehead to the finger tips: the photos of head and body come from different people"""
+    parts = {k: m for k, m in skin_parts(p, nn, r, is_, head, ez).items() if m.sum() > 200}
+    now = {k: middle(out[m]) for k, m in parts.items()}
+    low = [now[k] for k in ("arm", "hand") if k in now]
+    want = np.exp(.60 * np.log(now["face"]) + .40 * np.mean(np.log(low), 0)) if low else now["face"]
+    y = want @ np.array([.3, .6, .1])
+    want = want * (1 - .12) + .12 * y * np.array((1.38, .87, .64))      # a little towards the hue skin has in daylight: neither beetroot nor chalk
+    goal = {"face": want, "neck": want * .97, "arm": want * (.99, .985, .98), "hand": want * (.98, .955, .94)}
+    k = {n: goal[n] / now[n] for n in now}
+    f = np.ones((len(p), 3))
+    on_head = (head | (p[:, 2] > ez - .135)) & ((r == 3) | (r == 5)) & ~mane
+    f[on_head] = k["face"]
+    if "neck" in k:                                            # from the chin down to the collar one runs into the other
+        w = np.clip((ez - .085 - p[:, 2]) / .05, 0, 1)[:, None]
+        m = (r == 3) & ~is_("upperarm", "lowerarm", "wrist", "finger")
+        f[m] = (f * (1 - w) + k["neck"] * w)[m]
+    for n in ("arm", "hand"):
+        if n in k:
+            f[parts[n]] = k[n]
+    legs = (r == 3) & is_("upperleg", "lowerleg")
+    if legs.any():
+        f[legs] = goal["arm"] / middle(out[legs])
+    out *= f
+
+
+def lab(c):
+    q = np.array(c) @ np.array([[.4124, .2126, .0193], [.3576, .7152, .1192], [.1805, .0722, .9505]]) / np.array((.9505, 1, 1.089))
+    q = np.where(q > .008856, np.cbrt(q), 7.787 * q + 16 / 116)
+    return np.array((116 * q[1] - 16, 500 * (q[0] - q[1]), 200 * (q[1] - q[2])))
+
+
 def paint(P, px, pos, nor, reg, bone):
     """uniform instead of the photo's cloth: pattern, faded and dusty cloth, boots, emblem on the sleeve, stripes, grease"""
     import make_fort_people_textures as FT
@@ -471,7 +519,7 @@ def paint(P, px, pos, nor, reg, bone):
         for i, col in spec.get("under", {}).items() if k == 1 else ():
             w = under[m] == i
             if w.any():
-                q[w] = np.array(col) / np.array(want[1]) * (np.clip(y[m][w] / np.median(y[m][w]), .35, 1.4) * (.92 + .16 * f4[m][w]))[:, None]
+                q[w] = np.array(col) / np.array(want[1]) * (np.clip(y[m][w] / np.median(y[m][w]), .45, 1.12) * (.95 + .10 * f4[m][w]))[:, None]
         w = shirt[m]
         if w.any():
             v = y[m][w]
@@ -495,6 +543,14 @@ def paint(P, px, pos, nor, reg, bone):
             q = q * (1 - .72 * o)[:, None]
             gloss[m] -= .25 * o
         out[m] = q / GAIN
+    body = (r == 1) & is_("spine", "root", "pelvis", "upperleg") & (np.abs(p[:, 1]) < sh[1])
+    if body.sum() > 500 and not spec.get("oil") == 1.0:        # hem: two rows of stitches, a thick edge, its shadow on the trousers
+        z0 = float(np.percentile(p[body][:, 2], .8))
+        d = p[:, 2] - z0
+        high += body * (.0016 * np.clip((.024 - d) / .003, 0, 1) - .0010 * (bump(d, .021, .0014) + bump(d, .017, .0014)))
+        out[body] *= (1 - .30 * bump(d, .019, .0045) * (.6 + .4 * f4))[body, None]
+        q = (r == 2) & (d < .006) & (d > -.05)
+        out[q] *= (1 - .55 * np.clip(1 + d[q] / .05, 0, 1) ** 1.5)[:, None]
     cloth = (r == 1) | (r == 2)
     fold = spec.get("folds", .55)                              # wrinkles: across the sleeve at the elbow, across the body at waist and armpit
     ridge = lambda q: (1 - np.abs(2 * FT.noise3(q) - 1)) ** 2      # noqa: E731
@@ -521,7 +577,7 @@ def paint(P, px, pos, nor, reg, bone):
         sole = p[foot][:, 2] < .028
         col = np.where(sole[:, None], (.020, .018, .016), spec.get("boots", (.085, .050, .026)))
         q = col * t[:, None] * (.93 + .14 * f3[foot])[:, None]
-        d = np.clip((f1[foot] * .5 + f2[foot] * .5 - .20 - (p[foot][:, 2] - .03) * 4.5) / .55, 0, 1)[:, None] * (.30 if spec.get("blouse") else .45)      # a haze of dust, no spots
+        d = np.clip((f1[foot] * .5 + f2[foot] * .5 - .20 - (p[foot][:, 2] - .03) * 4.5) / .55, 0, 1)[:, None] * (.13 if spec.get("blouse") else .22)      # a haze of dust, no spots
         if spec.get("blouse"):                                 # the photo shows a low shoe of another colour: one leather from the sole to the shaft
             q = np.where(sole[:, None], (.012, .011, .010), np.array(spec.get("boots", (.085, .050, .026))) * (.80 + .20 * t + .25 * (f3[foot] - .5))[:, None])
             ankle = np.where(p[foot][:, 1] > 0, J("foot.L")[0], J("foot.R")[0])
@@ -533,20 +589,21 @@ def paint(P, px, pos, nor, reg, bone):
         gloss[foot] = .75 + .3 * d[:, 0]
         if spec.get("blouse"):                                 # shaft: leather with tongue and laces, the edge of the trousers above it
             leather = boot & foot
-            out[leather] = np.array(spec.get("boots", (.085, .050, .026))) * (.75 + .5 * f3[leather])[:, None] * .85 + np.array((.24, .165, .10)) * .12
-            for s_ in "LR":
+            out[leather] = np.array(spec.get("boots", (.085, .050, .026))) * (.90 + .30 * f3[leather])[:, None] + np.array((.24, .165, .10)) * .05
+            out[leather] = np.clip(out[leather] / (GAIN * np.array(want[2])), 0, 1)      # these faces belong to the trousers: the material colours them once more
+            for s_ in "LR":                                    # the tongue below the laces (fort_people_detail.boots)
                 a = J("foot." + s_)
-                fr = foot & (np.abs(p[:, 1] - a[1] - (.008 if s_ == "L" else -.008)) < .021) & (front > .15) & (p[:, 2] > .055) & (p[:, 2] < spec["blouse"] - .006) & (p[:, 1] * a[1] > 0)
-                v = (p[:, 2] + .35 * np.abs(p[:, 1] - a[1])) / .0105
-                bar = np.clip((np.abs(v % 1 - .5) - .24) * 12 + .5, 0, 1) * fr
-                out[fr] *= .55
-                out = out * (1 - bar[:, None]) + np.array((.105, .078, .043)) * bar[:, None]
-                high += .0022 * bar
+                fr = foot & (np.abs(p[:, 1] - a[1] - (.008 if s_ == "L" else -.008)) < .017) & (front > .15) & (p[:, 2] > .055) & (p[:, 2] < spec["blouse"] - .006) & (p[:, 1] * a[1] > 0)
+                out[fr] *= .6
             e = np.exp(-((p[:, 2] - spec["blouse"]) / .007) ** 2) * (boot | (r == 2))
             out *= (1 - .75 * e)[:, None]
     skin = r == 3
     head = p[:, 2] > J("neck01")[2] + .02
     H0 = J("head")
+    if spec.get("grey"):                                       # most of his short hair is only in the photo of the skin
+        q = skin & head & (p[:, 2] > H0[2] - .005) & (p[:, 0] < H0[0] + .040 - .25 * np.clip(H0[2] + .11 - p[:, 2], 0, .2)) & ~((np.abs(p[:, 1]) > .066) & (p[:, 2] < H0[2] + .080) & (p[:, 0] > H0[0] - .02))
+        r = np.where(q, 5, r)
+        skin = r == 3
     scalp = (p[:, 2] > H0[2] + .100) | (p[:, 0] < H0[0] + .030)   # region 5 is everything on the head that is no skin: lips, lashes and ears are not meant
     ear = (np.abs(p[:, 1]) > .066) & (p[:, 2] < H0[2] + .075)
     mane = (r == 5) & head & scalp & ~ear
@@ -621,6 +678,7 @@ def paint(P, px, pos, nor, reg, bone):
     if spec.get("collar"):                                     # the band of the collar is open at the back: cloth below it, no skin
         q = skin & (p[:, 0] < .0) & (p[:, 2] < J("neck01")[2] + .075) & (np.abs(p[:, 1]) < .06)
         out[q] = np.array(want[1]) * .55
+    skin_tone(P, out, p, nn, r, is_, head, mane, ez)
     if spec.get("lip"):                                        # the moustache grows out of the skin: short hair painted below the locks
         E = np.concatenate([pos[reg == 4]])
         f_, my, ez = E[:, 0].max(), E[:, 1].mean(), (E[:, 2].min() + E[:, 2].max()) / 2
@@ -648,6 +706,8 @@ def paint(P, px, pos, nor, reg, bone):
             q = p - (a + ax * .105)
             u, v = q[:, 0] * -sg / .066 + .5, q @ ax / .066 + .5
             m = (u > 0) & (u < 1) & (v > 0) & (v < 1) & (nn @ side > .25) & (np.abs(q @ side - .045) < .055) & (p[:, 1] * sg > sh[1] - .01) & (r == 1)
+            if m.sum() > 150:
+                P.sewn = getattr(P, "sewn", "") + s
             if m.any():
                 t = em[np.clip((v[m] * 256).astype(int), 0, 255), np.clip((u[m] * 256).astype(int), 0, 255)]
                 col = FT.lin(t[:, :3]) * (.75 + .5 * f4[m])[:, None] / np.maximum(np.array(want[1]) * GAIN, .02)
@@ -667,6 +727,14 @@ def paint(P, px, pos, nor, reg, bone):
         q = ~on & (px["c"][..., 3] > .02)
         g = FT.lin(px["c"][q][:, :3]) @ np.array([.3, .6, .1])
         px["c"][q, :3] = FT.srgb(np.clip(np.array(spec["grey"]) * 1.7 * np.clip(g / max(np.median(g), 1e-3), .5, 1.6)[:, None], 0, 1))
+    if mane.any():
+        P.tone = np.median(out[mane], 0)
+        P.mane = p[mane], nn[mane].astype(float)
+        P.brow = p[skin & head], nn[skin & head].astype(float)
+    parts = {k: middle(out[m]) for k, m in skin_parts(p, nn, r, is_, head, ez).items() if m.sum() > 200}
+    P.skin = {k: [round(float(v), 4) for v in c] for k, c in parts.items()}
+    far = {k: round(float(np.linalg.norm(lab(c) - lab(parts["face"]))), 1) for k, c in parts.items()}
+    print("STEP skin", P.name, "distance to the face (Lab)", far, "BAD" if max(far.values()) > 6 else "ok", flush=True)
     flat = px["n"][on]
     flat[boot, :2] = .5 + (flat[boot, :2] - .5) * .2
     px["n"][on] = flat
@@ -767,11 +835,13 @@ def export(P, pairs, gear):
             keep_groups(o, want * BP.count(o) / total)
         g = []
         for o in gear:
+            if "lod" in o and o["lod"] != lod or lod > 1 and not o["gear"]:      # cards have their own second version; laces and soles are too small beyond
+                continue
             c = BP.link(o.copy())
             c.data = o.data.copy()
             n = min(BP.count(o), o["want"] or 1e6)
-            small = n < 300 and lod < 2                        # frames of glasses, straps and badges fall apart when they are reduced
-            keep_groups(c, max(8, n * (1.0 if small and not lod else .7 if small else (.75, .3, .09, .03)[lod])))
+            small = (n < 300 or "lod" in o) and lod < 2                        # frames of glasses, straps and badges fall apart when they are reduced
+            keep_groups(c, max(8, n * (1.0 if small and not lod or "lod" in o else .7 if small else (.75, .3, .09, .03)[lod])))
             g.append(c)
         copy += g
         if lod < 3:
@@ -844,7 +914,12 @@ def make(name, spec):
         px = {k: z[k].astype(np.float32) / 65535 for k in "cn"}
         pos, nor, reg, bone = z["pos"], z["nor"].astype(np.float32), z["reg"], z["bone"]
     paint(P, px, pos, nor, reg, bone)
-    px = PK.repack(P, pairs, px)
+    cards = name in FD.STYLE and getattr(P, "mane", None) is not None
+    tile = FD.tile(P.tone, len(name)) if cards else None
+    if cards:
+        import make_fort_people_textures as FT
+        tile[0][..., :3] = FT.srgb(tile[0][..., :3])
+    px = PK.repack(P, pairs, px, tile)
     write(px["c"], os.path.join(OUT, f"T_{name}_C.png"))
     write(px["n"], os.path.join(OUT, f"T_{name}_N.png"))
     say("painted")
@@ -854,12 +929,17 @@ def make(name, spec):
     for o in gear:
         bind(P, o, o["bone"] or None)
         o.vertex_groups.new(name=f"gear:{o['gear']}").add(list(range(len(o.data.vertices))), 1.0, "REPLACE")
+    more = FD.hair(P, P.tile) if cards else []
+    for o in more:
+        bind(P, o, "head")
+        o.vertex_groups.new(name="gear:-1").add(list(range(len(o.data.vertices))), 1.0, "REPLACE")
+    gear = more + gear
     say("gear", len(gear), sum(BP.count(o) for o in gear))
     finish_colours(pairs)
     for o, _ in pairs:
         tidy(o)
     tris = export(P, pairs, gear)
-    json.dump({"tris": tris, "top": spec.get("top", CAMO), "low": spec.get("low", CAMO), "gain": GAIN, "slots": ["Body"] + (["Cut"] if any(k == "hair" for _, k in pairs) else []) + ["Gear", "Shade"], "bones": len(P.rig.names) + 1, "rows": rows()[1], "scale": P.pose.k, "face": P.face, "arm": arm(P)}, open(os.path.join(OUT, name + ".json"), "w"), indent=1)
+    json.dump({"tris": tris, "top": spec.get("top", CAMO), "low": spec.get("low", CAMO), "gain": GAIN, "slots": ["Body"] + (["Cut"] if more or any(k == "hair" for _, k in pairs) else []) + ["Gear", "Shade"], "bones": len(P.rig.names) + 1, "rows": rows()[1], "scale": P.pose.k, "face": P.face, "arm": arm(P), "skin": P.skin}, open(os.path.join(OUT, name + ".json"), "w"), indent=1)
     say("done", tris)
 
 

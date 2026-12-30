@@ -44,7 +44,7 @@ for k, clip in enumerate(("walk", "run")):
     team = [n for n in ("soldier_a", "soldier_f", "soldier_b", "mechanic_m", "soldier_g", "sailor", "soldier_c", "soldier_d", "mechanic_f", "soldier_a", "soldier_f", "soldier_b") if n in K] or names
     for i in range(12):                                        # everybody somebody else, a twelfth of a cycle apart
         n = team[i % len(team)]
-        F.group(K[n], [((i * 1.35, -20, 0) if not k else (i * 1.9 - 2.5, -23.5, 0), 0, 1, still(clip, i / 12, FIG[n]["looks"][(i // 9 + k) % len(FIG[n]["looks"])] & ~F.info()["gear"]["backpack"]))])
+        F.group(K[n], [((i * 1.35, -20, 0) if not k else (i * 1.9 - 2.5, -23.5, 0), 0, 1, still(("run", "run_easy", "run_fast")[i % 3] if k else clip, i / 12, FIG[n]["looks"][(i // 9 + k) % len(FIG[n]["looks"])] & ~F.info()["gear"]["backpack"]))])
 # all clips: x = 50
 for i, clip in enumerate(J["clips"]):
     n = next((q for q in ("mechanic_f", "soldier_c", "sport", "cook", "sailor", "soldier_b", "soldier_a") if FIG[q]["owned"] & J["clips"][clip]["item"] or not J["clips"][clip]["item"]), "soldier_a") if J["clips"][clip]["item"] else names[(i * 4 + 1) % len(names)]
@@ -64,6 +64,10 @@ if hull:
     c = types.SimpleNamespace(world=lambda x, y: (x - bx + 200, y - by), H=lambda x, y: 0.0)
     W.FRAMES["bunker"] = (bx, by, 0.0, 0.0)
     W.build(c, only=("bunker",))
+# the same skin in full sun: head, neck and arms side by side
+for i, n in enumerate(("sport", "officer", "soldier_c", "soldier_b")):
+    put(n, "stand", (-16.0, 2.0 + i * 1.1, 0), 180, 0, .2 * i)
+stage.cam("sun", (-18.6, 3.65, 1.5), look=(-16.0, 3.65, 1.2), fov=75)
 stage.cam("lineup_a", (3.2, m * .18, 1.55), look=(0, m * .18, 1.05), fov=62)
 stage.cam("lineup_b", (3.2, m * .52, 1.55), look=(0, m * .52, 1.05), fov=62)
 stage.cam("lineup_c", (3.2, m * .85, 1.55), look=(0, m * .85, 1.05), fov=62)
