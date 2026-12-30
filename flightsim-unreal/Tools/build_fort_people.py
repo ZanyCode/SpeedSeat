@@ -645,6 +645,10 @@ def paint(P, px, pos, nor, reg, bone):
         edge = (np.abs((v * 3) % 1 - .5) > .42) | (np.abs((u * 4) % 1 - .5) > .46)
         col = np.where(edge[:, None], .03, col)
         out[m] = np.clip(col[m] / np.maximum(np.array(want[1]) * GAIN, .02), 0, 1)
+    if spec.get("grey"):                                       # the loose locks beside the ears as grey as the hair painted on the head
+        q = ~on & (px["c"][..., 3] > .02)
+        g = FT.lin(px["c"][q][:, :3]) @ np.array([.3, .6, .1])
+        px["c"][q, :3] = FT.srgb(np.clip(np.array(spec["grey"]) * 1.7 * np.clip(g / max(np.median(g), 1e-3), .5, 1.6)[:, None], 0, 1))
     flat = px["n"][on]
     flat[boot, :2] = .5 + (flat[boot, :2] - .5) * .2
     px["n"][on] = flat
