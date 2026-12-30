@@ -272,22 +272,22 @@ void UFortEffects::Wake(uint32 Key, const FVector& Bow, const FVector& Vel, floa
 		P.V0 = FVector3f(Out);
 		P.K = 0.9f;
 		P.S0 = S0; P.S1 = S1; P.Life = Life; P.Alpha = Alpha; P.Pow = 0.75f; P.In = 0.25f;
-		P.Turn = Heading + Fx->R(-0.5f, 0.5f);
+		P.Turn = Fx->R(0.f, 6.28f);        // never the same lace twice
 		P.Row = FoamCell;
 		P.Tint = White;
 		P.bMirror = Fx->Rnd.FRand() < 0.5f;
 	};
 	Mv.Due += Step;
-	const float Every = FMath::Max(Beam * 0.62f, 60.f);
+	const float Every = FMath::Max(Beam * 0.80f, 60.f);
 	while (Mv.Due > Every)
 	{
 		Mv.Due -= Every;
 		const FVector Stern = Bow - Ahead * (Length + Mv.Due);
-		Foam(Stern + Side * Fx->R(-0.2f, 0.2f) * Beam, -Vel * 0.08f, Beam * 0.50f, Beam * (0.95f + 0.7f * Fast), 7.f + 6.f * Fast, 0.26f + 0.30f * Fast);      // churned by the screw
+		Foam(Stern + Side * Fx->R(-0.2f, 0.2f) * Beam, -Vel * 0.08f, Beam * 0.50f, Beam * (0.95f + 0.7f * Fast), 7.f + 6.f * Fast, 0.24f + 0.26f * Fast);      // churned by the screw
 		for (float W : { -1.f, 1.f })
 		{
 			const FVector At = Bow - Ahead * (Length * 0.16f + Mv.Due) + Side * W * Beam * 0.34f;
-			Foam(At, Side * W * Speed * 0.36f, Beam * 0.16f, Beam * (0.40f + 0.35f * Fast), 3.0f + 2.2f * Fast, 0.24f + 0.42f * Fast);                       // the two arms
+			Foam(At, Side * W * Speed * 0.36f, Beam * 0.16f, Beam * (0.40f + 0.35f * Fast), 3.0f + 2.2f * Fast, 0.22f + 0.34f * Fast);                       // the two arms
 		}
 	}
 	if (Speed < 330.f) return;
@@ -525,7 +525,7 @@ void UFortEffects::Tick(float Dt)
 		if (S.Kind == EFortSource::Weld && S.Bright > 0.f && Dist < 1200.f * M)
 		{
 			const FLinearColor Blue(0.55f, 0.75f, 1.f);
-			Shine(S.Pos, FMath::Max(55.f, Dist * 0.004f) * (0.8f + 0.3f * S.Bright), LampCell, Blue, 9.f * S.Bright);
+			Shine(S.Pos, FMath::Max(38.f, Dist * 0.004f) * (0.8f + 0.3f * S.Bright), LampCell, Blue, 9.f * S.Bright);
 			S.Due2 += Dt * 55.f * S.Bright;
 			for (; S.Due2 > 1.f; S.Due2 -= 1.f)
 			{
@@ -648,7 +648,7 @@ void UFortEffects::Tick(float Dt)
 			const FVector Sun(FMath::Cos(E) * FMath::Cos(Az), FMath::Cos(E) * FMath::Sin(Az), FMath::Sin(E));
 			const float Up = Ramp(Elev, -2.f, 7.f), High = Ramp(Elev, 0.f, 20.f), Dusk = Ramp(Elev, -13.f, 4.f);
 			const FLinearColor SunC = FMath::Lerp(FLinearColor(1.f, 0.40f, 0.13f), FLinearColor(1.f, 0.96f, 0.90f), High) * (3.1f * Up * FMath::Lerp(0.45f, 1.f, High));
-			const FLinearColor SkyC = FMath::Lerp(FLinearColor(0.35f, 0.42f, 0.62f), FLinearColor(0.62f, 0.85f, 1.18f), High) * FMath::Lerp(0.07f, 1.f, Dusk * FMath::Lerp(0.42f, 1.f, High));
+			const FLinearColor SkyC = FMath::Lerp(FLinearColor(0.35f, 0.42f, 0.62f), FLinearColor(0.62f, 0.85f, 1.18f), High) * FMath::Lerp(0.14f, 1.f, Dusk * FMath::Lerp(0.42f, 1.f, High));
 			Look->SetVectorParameterValue(TEXT("SunDir"), FLinearColor(Sun));
 			Look->SetVectorParameterValue(TEXT("SunCol"), SunC);
 			Look->SetVectorParameterValue(TEXT("SkyCol"), SkyC);
@@ -662,7 +662,7 @@ void UFortEffects::Tick(float Dt)
 	static const IConsoleVariable* Q = IConsoleManager::Get().FindConsoleVariable(TEXT("sg.EffectsQuality"));
 	const int32 Quality = Q ? Q->GetInt() : 2, MaxLights = Quality <= 0 ? 1 : Quality == 1 ? 3 : 6;
 	if (Lamps < 0.05f) Gleams.Reset();
-	Gleams.Sort([&](const FGleam& A, const FGleam& B) { return A.Candela / (1e4 + FVector::DistSquared(A.Pos, Eye)) > B.Candela / (1e4 + FVector::DistSquared(B.Pos, Eye)); });
+	Gleams.Sort([&](const FGleam& A, const FGleam& B) { return FMath::Sqrt(A.Candela) / (1e4 + FVector::DistSquared(A.Pos, Eye)) > FMath::Sqrt(B.Candela) / (1e4 + FVector::DistSquared(B.Pos, Eye)); });      // the near one first
 	for (int32 I = 0; I < 6; ++I)
 	{
 		const bool bOn = I < MaxLights && Gleams.IsValidIndex(I) && FVector::Dist(Gleams[I].Pos, Eye) < 400.f * M;

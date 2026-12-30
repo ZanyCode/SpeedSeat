@@ -102,7 +102,11 @@ def puffs():
             g = np.linspace(-1, 1, len(d), dtype=np.float32) ** 2
             q = np.sqrt(g[:, None, None] + g[None, :, None] + g[None, None, :])
             d *= np.clip((1.02 - q) / 0.34, 0, 1) ** 1.5          # never the corners of the box it was simulated in
-            put(row + c, *volume(d, f, 24 - 6 * c / 7))
+            pa, pb = volume(d, f, 13 - 8 * c / 7)
+            x = np.linspace(-1, 1, N)
+            rim = np.clip((0.98 - np.hypot(x[:, None], x[None])) / 0.55, 0, 1)
+            rim = (rim * rim * (3 - 2 * rim))[..., None]            # thin at the rim: many of them one over the other must not show their outlines
+            put(row + c, pa * rim, pb * rim)
             print(kind, c, fr, r, flush=True)
 
 
@@ -174,7 +178,7 @@ def single():
     warp = nd.gaussian_filter(r.normal(0, 1, (N, N)), 14)
     warp /= warp.std()
     lace = np.clip(1 - cells(90) * 2.2, 0, 1) * 0.75 + np.clip(1 - cells(420) * 1.9, 0, 1) * 0.5
-    foam = np.clip(lace + np.clip(warp * 0.35 + 0.12, 0, 1), 0, 1) * np.clip((0.92 + warp * 0.12 - rr) * 2.6, 0, 1)
+    foam = np.clip(lace + np.clip(warp * 0.35 + 0.12, 0, 1), 0, 1) * np.clip((0.84 + warp * 0.12 - rr) * 1.8, 0, 1)
     foam = nd.gaussian_filter(foam, 0.6)
     put(26, np.dstack([foam * 0.5, foam * 0.5, foam * 0.95, foam]), np.dstack([foam * 0.5, foam * 0.5, foam * 0.3, zero]))
     # sparks: short bright strokes that fly outwards and drop
