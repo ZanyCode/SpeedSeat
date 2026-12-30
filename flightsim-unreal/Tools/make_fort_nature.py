@@ -216,7 +216,7 @@ shore = ss(-2.5, -.8, h) * ss(2.6, 1.0, h) * quay
 rocks("shore", shore * (0.10 + .75 * rough) * ss(-.6, .6, c2), BLOCK, 4.0, 31, (1.0, 5.0), .30, cull=1500)
 rocks("shore big", ss(-5, -2, h) * ss(3, 1, h) * quay * (0.02 + .95 * rough) * ss(-.5, .6, c1), BIG, 11, 32, (5, 15), .30)
 foot = nd.gaussian_filter((nd.maximum_filter(SLOPEW * (h > 1), 9) > 42).astype(np.float32), 2) * ss(10, 5, np.abs(dl)) * quay
-rocks("foot", foot * .75 * ss(-.7, .3, c2), dict(BLOCK, **BIG), 6.0, 37, (3.0, 14.0), .30, low=-14, floor=-.4)
+rocks("foot", foot * .9 * ss(-.9, .1, c2), dict(BLOCK, **BIG), 5.5, 37, (3.5, 19.0), .30, low=-14, floor=-.4)
 rocks("slopes", ss(22, 36, SLOPEW) * ss(3, 8, h) * .6 * ss(-.2, .7, c2) * (1 - .7 * wood), BLOCK, 8.5, 33, (1.2, 4.5), .35, cull=1200)
 rocks("crags", ss(28, 40, SLOPEW) * ss(4, 10, h) * .75 * ss(-.1, .8, c1), BIG, 21, 34, (7, 16), .36)
 rocks("field", np.clip(OPEN * .10 + LAVA * .35, 0, 1) * ss(2, 5, h) * ss(.1, .9, c2), BLOCK, 9.5, 35, (.7, 2.6), .35, cull=600, slope=(0, 30))
@@ -230,13 +230,17 @@ rocks("scree", np.clip(nearroad * ss(35, 70, h) * .5 + hilly * .35 * ss(0, .8, c
 px, py = xx - CX, yy - CY
 portal = ((px > 468) & (px < 512) & (np.abs(py - 330) > 13) & (np.abs(py - 330) < 48)).astype(np.float32)
 rocks("portal", portal * .6, dict(BLOCK, **BIG), 4.2, 43, (.8, 6.5), .32, free=-1, road_m=5)
+# beside the front of the submarine pen: fallen blocks at the water line, wedged against the concrete
+pen = ss(33, 36, np.abs(py + 330)) * ss(86, 50, np.abs(py + 330)) * (np.abs(px - 506) < 16)
+rocks("pen foot", pen * .85, dict(BLOCK, **BIG), 5.0, 45, (3.0, 11.0), .33, free=-99, road_m=5, low=-6, floor=-.6)
 rocks("portal scree", portal * .8, SCREE, 4.0, 44, (3.0, 6.0), .45, align=1, tilt=3, free=-1, road_m=5, collide=False, shadow=False)
 
 # cliffs: scanned walls on everything steep, their face along the ground (axis Y = out of the slope, Z = up along it)
 WALL = {"lava_cliff:basalt": (15.5, 2.5, 4.2), "dolerite_b:basalt": (11.1, 1.3, 3.7), "nordic:basalt": (13.9, 4.2, 8.9), "quarry:basalt": (13.9, 2.7, 6.5), "dolerite_a:basalt": (6.9, .7, 4.2)}
 x, y, r = points(5.0, 36)
 sl, hh = at(SLOPEW, x, y), at(h, x, y)
-ok = (sl > 44) & (hh > .5) & (at(FREE, x, y) > 14) & (at(ROAD, x, y) > 10) & (at(STRIP, x, y) > 0)
+PENGAP = np.hypot(np.clip(np.abs(px - 520) - 26, 0, None), np.clip(np.abs(py + 330) - 31, 0, None))          # to the concrete front of the pen: closer than the round opening allows
+ok = (sl > 44) & (hh > .5) & ((at(FREE, x, y) > 14) | (np.hypot(x - CX - 520, y - CY + 330) < 75) & (at(PENGAP, x, y) > 9)) & (at(ROAD, x, y) > 10) & (at(STRIP, x, y) > 0)
 x, y, sl, hh = x[ok], y[ok], sl[ok], hh[ok]
 order = np.argsort(-sl + r.random(len(sl)) * 14)
 kept, cells = [], {}
@@ -270,7 +274,8 @@ for i, w, s in kept:
     steep_n = normals(x[[i]], y[[i]], gxw, gyw)[0]
     gap = (e[:, 2] - at(h, e[:, 0], e[:, 1])) * steep_n[2]
     push = max(gap.max() + .25, 0)
-    if push > front * s * .55 + .4:
+    rim = max(at(h, e[8:, 0], e[8:, 1]).max(), hh[i])          # nothing may stand up over the edge of a ridge like a torn sheet
+    if push > front * s * .55 + .4 or e[8:, 2].max() - face[2] * min(push, front * s * .32) > rim + 1.0:
         dropped += 1
         continue
     pos = pos - face * min(push, front * s * .32)

@@ -42,6 +42,7 @@ public:
 private:
 	void Request(bool bNow);
 	void ShowSea();
+	void CheckOpenings() const;          // -fortcheck
 
 	UPROPERTY() TObjectPtr<ULevelStreamingDynamic> Streaming;
 	TWeakObjectPtr<AActor> MainSea, FortSea;

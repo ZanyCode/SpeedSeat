@@ -11,6 +11,7 @@
 #include "FlightObstacles.h"
 #include "EngineUtils.h"
 #include "Kismet/GameplayStatics.h"
+#include "LandscapeProxy.h"
 #include "Misc/App.h"
 #include "Misc/CommandLine.h"
 #include "Misc/PackageName.h"
@@ -94,6 +95,29 @@ void UFortLevel::Tick(float DeltaTime)
 	FFlightObstacles::PlantsAdded(Streaming->GetLoadedLevel());      // its trees are obstacles too
 	ShowSea();
 	OnLoaded.Broadcast();
+	if (FParse::Param(FCommandLine::Get(), TEXT("fortcheck"))) CheckOpenings();
+}
+
+// The editor keeps a second ground without openings, so only a running game can tell whether one gets in and down there.
+void UFortLevel::CheckOpenings() const
+{
+	const ALandscapeProxy* Ground = nullptr;
+	for (AActor* A : Level()->Actors) if (const ALandscapeProxy* G = Cast<ALandscapeProxy>(A)) { Ground = G; break; }
+	if (!Ground) return;
+	struct FAt { const TCHAR* Name; double X, Y; bool bOpen; };          // Tools/make_fort.py, OPEN: local metres
+	for (const FAt& P : { FAt{ TEXT("blast door"), 479, 330, true }, FAt{ TEXT("silo"), 760, 60, true }, FAt{ TEXT("submarine pen"), 530, -330, true }, FAt{ TEXT("stairs of the pen"), 597.5, -297.5, true },
+		FAt{ TEXT("beside the silo"), 780, 60, false }, FAt{ TEXT("runway"), -900, 150, false } })
+	{
+		FHitResult Hit;
+		const FVector Top(150000.0 + P.X * 100.0, 1100000.0 + P.Y * 100.0, 40000.0);
+		bool bGround = false;
+		for (UActorComponent* C : Ground->GetComponents())
+		{
+			UPrimitiveComponent* Body = Cast<UPrimitiveComponent>(C);
+			bGround |= Body && Body->IsCollisionEnabled() && Body->LineTraceComponent(Hit, Top, Top - FVector(0, 0, 50000.0), FCollisionQueryParams());
+		}
+		UE_LOG(LogTemp, Display, TEXT("FortCheck: %s %s: %s"), P.Name, bGround != P.bOpen ? TEXT("ok") : TEXT("WRONG"), bGround ? *FString::Printf(TEXT("ground at %.1f m"), Hit.ImpactPoint.Z / 100.0) : TEXT("open"));
+	}
 }
 
 // Two seas with the same waves; the second also knows the shores of this island. From the main island nobody can tell them apart, so it keeps its own.

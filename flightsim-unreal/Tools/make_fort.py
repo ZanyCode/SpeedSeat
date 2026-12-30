@@ -459,6 +459,12 @@ _front = rect_dist((_hb["pos"][0] + _hb["size"][0] / 2 + 34, _hb["pos"][1]), (56
 h = np.where(_front < 30, np.minimum(h, -8.0 + 1.6 * _front), h).astype(np.float32)
 _basin = rect_dist((470, -330), (90, 70))
 h = np.where(_basin < 40, np.minimum(h, -11.0 + 1.6 * _basin), h).astype(np.float32)
+# the cliff round the pen leans back like the others: vertical it hung there as a cloth with teeth. The portal covers the first 42 m
+_pen = rect_dist((575, -330), (240, 200))
+_g2 = np.clip(1.75 + 1.1 * _n1 + 0.5 * noise(150, 2, seed=66), 1.15, 2.4)
+_hp = np.where(is_land, np.maximum(limit(h, np.where(_pen < 40, _g2, 60.0).astype(np.float32)), np.minimum(h, 1.0)), h)
+_hp = np.where(is_land, beds(_hp.astype(np.float32), ss(8, 20, rect_dist((556, -330), (110, 66))), seed=67), _hp)
+h = (h + (_hp - h) * ss(40, 22, _pen)).astype(np.float32)
 h = np.where(pad_d["harbour"] == 0, PADS["harbour"]["z"], h)
 h = np.clip(h, -60, 700).astype(np.float32)
 
@@ -577,6 +583,7 @@ SAND = ss(3.4, 1.6, h + 1.4 * _z3) * ss(70, 25, dl + 60 * _z2) * ss(26, 14, slop
 SAND = np.where(h < 0.3, ss(34, 20, slope), SAND).astype(np.float32)
 # bare rock and ash: steep, high, on the ribs; green climbs in the hollows of the lee side
 LAVA = np.clip(ss(33, 41, slope + 10 * _z3) + ss(150, 215, h + 70 * _z1 - 45 * hollow + 30 * _z2) + ss(0.30, 0.55, _z1 - 0.35 * hollow) * ss(30, 60, h), 0, 1) * (h > 0.5) * (1 - SAND) * (1 - 0.9 * used * ss(9.5, 7, np.minimum(road_d, work_d)))
+LAVA = np.maximum(LAVA, ss(50, 20, rect_dist((556, -330), (150, 190))) * ss(0.75, 1.1, np.hypot(*np.gradient(ndimage.gaussian_filter(h, 1.5), SP))))          # the cliff round the pen: dark basalt, no green cloth
 WOOD = ss(-0.02, 0.20, _z1 * 0.7 + _z2 * 0.55 + 0.24 * hollow + 0.10 * north - 0.02) * ss(3.5, 7, h) * ss(205, 140, h) * ss(39, 30, slope) * (1 - 0.9 * LAVA) * (1 - SAND)
 WOOD = WOOD * ss(16, 34, work_d) * ss(9, 17, road_d)
 OPENL = np.clip(1 - WOOD - LAVA - SAND, 0, 1) * (h > 0)
@@ -635,7 +642,9 @@ if os.path.exists(_lf):
     _hard = np.minimum(_hard, np.maximum(cKDTree(_ll).query(np.stack([X.ravel(), Y.ravel()], 1), workers=-1)[0].reshape(N, N) - 3.0, 0))
 _thin = np.minimum(pad_d["camp"], pad_d["motorpool"])
 _grow = ss(0.5, 4, _hard) * (0.12 + 0.88 * ss(0, 10, _thin))
-tex_out("T_FortCover.png", [OPENL * (1 - 0.8 * used) * _grow, WOOD * ss(0.5, 4, _hard), SAND * ss(0.5, 4, _hard), np.clip(0.5 + np.where(side_d < road_d, side_d * side_s, road_d * road_s) / 18, 0, 1)])
+# the grass of the landscape does not know the openings: it hung down into the vault behind the blast door
+_in = 1 - ss(6, 10, ndimage.distance_transform_edt(~holes) * SP)
+tex_out("T_FortCover.png", [OPENL * (1 - 0.8 * used) * _grow * (1 - _in), WOOD * ss(0.5, 4, _hard) * (1 - _in), SAND * ss(0.5, 4, _hard) * (1 - _in), np.clip(0.5 + np.where(side_d < road_d, side_d * side_s, road_d * road_s) / 18, 0, 1)])
 
 # ---------------------------------------------------------------- preview
 gx, gy = np.gradient(h, SP)

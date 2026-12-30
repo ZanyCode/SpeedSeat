@@ -220,6 +220,8 @@ option and `python Tools/seat_packets.py 20999 170 <log> --limits` check the jet
 Performance (RTX 3050, 1080p, all ten review motifs): Episch 42-77 fps, Niedrig 100-220 fps; table in the review folder
 (`Saved/Kritik/leistung-perf149.md`).
 
+**Isla Tormenta** (`Content/Maps/Tormenta`, streamed into the main map by `FortLevel`): `python Tools/make_fort.py` (shape, colour, maps; reads the roads in `Tools/out/fort_life.json` and `fort_side_roads.json`), `make_fort_nature.py` (plants, rocks, cliffs), `make_fort_ground.py` (gravel, tracks, oil, puddles, low grass), `make_seamaps.py fort`, `blender -b -P Tools/build_breakers.py -- fort`, then `python Tools/dev/ssf.py fort landscape,sea,nature`. The other stages are in `Content/Python/build_fort.py`. The start switch `-fortcheck` logs whether the openings of bunker, silo and submarine pen are open; the editor always shows them closed.
+
 ## Layout
 | Path | What |
 |---|---|

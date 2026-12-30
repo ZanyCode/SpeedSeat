@@ -76,8 +76,8 @@ for poly in bp.PAVING:
     ImageDraw.Draw(im).polygon([((px - X0) / SP, (py - Y0) / SP) for px, py in poly], fill=1)
 slab = np.minimum(slab, ndimage.distance_transform_edt(np.asarray(im) == 0) * SP)
 
-rough = 3.0 * n1 + 4.0 * n2
-gravel = np.maximum.reduce([ss(4.5, -3.5, pads[k] + rough) for k in ("motorpool", "harbour", "command")])
+rough = 5.0 * n1 + 9.0 * n2
+gravel = np.maximum.reduce([ss(7, -5, pads[k] + 2 + rough) for k in ("motorpool", "harbour", "command")])
 inside = ss(1, -2, pads["camp"] + .4 * rough)
 gravel = np.maximum(gravel, inside * np.maximum(ss(4.2, 2.6, wall + 1.2 * n1), ss(5.2, 3.6, lane + 1.4 * n1)))         # round the houses and where cars drive
 gravel = np.maximum(gravel, ss(5.5, 3.8, lane + 1.4 * n1) * ss(5, 10, road))
@@ -136,8 +136,10 @@ yard = np.minimum.reduce([pads[k] for k in ("motorpool", "harbour", "command", "
 things = away(np.array([p[1:3] for p in bp.PROPS], float))
 free = np.minimum.reduce([slab - 4.5, lane - 5, road - 5, things - 3])          # the grass map has a point every 2.5 m, so keep that much more
 grass = np.where(yard < 0, 0, .5 + .5 * ss(5, 12, np.minimum.reduce([yard + 2 * n2, slab - 4, road - 3, lane - 3])))
-low = np.maximum(ss(3.4, 2.2, fence), ss(.55, .75, n2 + .3 * n1) * ss(9, 14, np.minimum.reduce([lane, things + 5, wall + 4, slab + 4])) * ss(-26, -14, yard))
+low = np.maximum(ss(3.4, 2.2, fence), np.maximum(ss(.35, .55, n2 + .3 * n1) * ss(-26, -14, yard), ss(-.10, .25, n2 + .4 * n1) * inside) * ss(7, 11, np.minimum.reduce([lane, things + 5, wall + 3, slab + 3])))
 grass = np.where(yard < 1, .5 * low, grass) * ss(0, 1.5, free)
+hole = np.fromfile(os.path.join(OUT, "fort_holes.r8"), np.uint8).reshape(2017, 2017) > 0
+grass *= ss(6, 10, ndimage.map_coordinates(ndimage.distance_transform_edt(~hole) * 2.5, [(Y + 2520) / 2.5, (X + 2520) / 2.5], order=1))          # none over the openings: it hung into the vault
 edge = ss(0, 30, np.minimum.reduce([X - X0, X0 + EXT - X, Y - Y0, Y0 + EXT - Y]))
 gravel, earth, dark, grass = gravel * edge, earth * edge, dark * edge, 1 - (1 - grass) * edge
 for a in (gravel, earth, dark):

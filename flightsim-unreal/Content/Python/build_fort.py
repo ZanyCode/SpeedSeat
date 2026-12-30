@@ -64,31 +64,48 @@ def fort_hlsl():
     # grey rock and gravel in the blue light of the sky looked violet: volcanic stone is a warm grey
     used = """if (max(yard, Bs.b) > 0.01)
 {   // used ground (Tools/make_fort_ground.py): rolled gravel in yard, quay and round the houses, trodden earth in the camp, tyre tracks, oil
-    float far = 1 - smoothstep(25.0, 110.0, d), wear = (G.C(Crown, q, qx, qy, 61.0).r - 0.45) * 0.55 + (G.C(Crown, p, px, py, 17.0).r - 0.45) * 0.35 + (m2.b - 0.3) * 0.3;          // fields of 60 and 17 m, not spots
-    float3 s1 = G.C(PebT, q, qx, qy, 0.62).rgb / G.Mean(PebT), s2 = G.C(SoilT, p, px, py, 2.3).rgb / G.Mean(SoilT);
-    float grain = lerp(1.0, clamp(dot(s1, 0.333), 0.45, 1.7), 0.75 * far);          // stones of 2 to 6 cm; only their brightness, the scan is spotted with lichen
-    float3 stone = lerp(float3(0.262, 0.236, 0.198), float3(0.176, 0.160, 0.138), smoothstep(-0.10, 0.16, wear)) * grain;
-    float3 soil = lerp(float3(0.236, 0.186, 0.130), float3(0.162, 0.126, 0.090), smoothstep(-0.12, 0.14, wear)) * lerp(1.0.xxx, clamp(s2, 0.55, 1.5), 0.7 * lerp(0.4, 1.0, far));
-    float gr = smoothstep(0.25, 0.75, Bs.r + (grain - 1) * 0.35 + wear * 0.5);          // stones spread out at the edge instead of a blurred line
+    float nearby = 1 - smoothstep(30.0, 140.0, d);
+    float wear = (G.C(Crown, q, qx, qy, 61.0).r - 0.45) * 0.45 + (G.C(Crown, r, rx, ry, 143.0).r - 0.45) * 0.45 + (m1.b - 0.28) * 0.35 * nearby + (m2.b - 0.3) * 0.45;          // fields of 60 to 140 m turned against each other, nothing that comes back in rows
+    float g0 = clamp(G.L(gv), 0.35, 1.9), press = smoothstep(0.03, 0.40, Bs.b), oil = smoothstep(0.52, 0.85, Bs.b + (g0 - 1) * 0.12), lush = smoothstep(0.12, 0.42, Bs.a) * (1 - press);
+    float3 stone = lerp(float3(0.315, 0.254, 0.176), float3(0.215, 0.171, 0.118), smoothstep(-0.16, 0.20, wear)) * clamp(gv, 0.3, 2.0);
+    float3 soil = lerp(float3(0.310, 0.218, 0.130), float3(0.205, 0.146, 0.088), smoothstep(-0.16, 0.18, wear)) * lerp(1.0.xxx, clamp(gv, 0.5, 1.5), 0.55);
+    float gr = smoothstep(0.30, 0.70, Bs.r + (g0 - 1) * 0.40 + wear * 0.6);          // stones spread out at the edge instead of a blurred line
     float3 bc = lerp(soil, stone, gr);
-    float press = smoothstep(0.03, 0.40, Bs.b);
-    bc = lerp(bc, soil * 0.62, press * 0.80);          // wheels press the stones into the earth
-    float oil = smoothstep(0.52, 0.85, Bs.b + (grain - 1) * 0.12);
+    bc = lerp(bc, soil * 0.58, press * 0.85);          // wheels press the stones into the earth
+    float low = G.C(Crown, p, px, py, 83.0).r * 0.55 + G.C(Crown, r, rx, ry, 37.0).r * 0.45 + (m1.b - 0.28) * 0.07 - (g0 - 1) * 0.012 + press * 0.03;
+    float flat = smoothstep(0.985, 0.996, Nv.z) * smoothstep(0.5, 0.9, yard) * smoothstep(0.35, 0.75, press) * (1 - smoothstep(40.0, 65.0, d));          // dry weather: a handful of puddles, only in wheel ruts, gone from 65 m on
+    float damp = smoothstep(0.64, 0.74, low) * flat, pool = smoothstep(0.74, 0.76, low) * flat;
+    bc *= lerp(1.0, 0.45, damp); bc = lerp(bc, float3(0.085, 0.062, 0.038), pool * 0.9);          // brown water with a dark wet rim
+    bc = lerp(bc, lerp(float3(0.110, 0.104, 0.044), float3(0.180, 0.150, 0.078), smoothstep(-0.1, 0.15, wear)) * clamp(gv, 0.6, 1.4), lush * 0.75);          // islands where grass stands
     bc *= lerp(1.0.xxx, float3(0.26, 0.25, 0.25), oil);
-    float on = smoothstep(0.15, 0.6, yard + wear * 0.6);
-    col = lerp(col, bc, on); rough = lerp(rough, lerp(0.92, 0.45, oil), on); Nw = normalize(lerp(Nw, Nv, on * (0.55 + 0.3 * oil)));
+    float on = smoothstep(0.30, 0.62, yard + (g0 - 1) * 0.30 + wear * 0.7 + (m1.b - 0.28) * 0.8 * nearby);          // frayed by the stones themselves
+    col = lerp(col, bc, on); rough = lerp(rough, lerp(lerp(0.92, 0.62, damp), 0.45, oil), on); rough = lerp(rough, 0.16, pool * on);
+    Nw = normalize(lerp(Nw, normalize(Nv + float3(gn * 1.15 * (1 - 0.55 * press) * (1 - 0.95 * pool) * (1 - 0.5 * oil), 0)), on));
 }
 """
     track = """float yard = max(Bs.r, Bs.g);
+float3 gv = 1; float2 gn = 0;
+if (max(yard, Ms.b) > 0.01 && d < 420.0)
+{   // scanned gravel, laid in turned hexagons so that nothing repeats; a larger copy carries on where the stones are too small to see
+    float3 gm = G.Mean(GravT);
+#if SSF_LOW
+    float gf = 1 - smoothstep(60.0, 160.0, d);
+    if (gf > 0) { gv = lerp(1.0.xxx, G.Two(GravT, p, px, py, 2.6) / gm, gf); gn = G.N(GravN, p, px, py, 2.6) * gf; }
+#else
+    float gf = 1 - smoothstep(18.0, 70.0, d), gw = 1 - smoothstep(140.0, 420.0, d); float3 hc; float2 hn;
+    G.Hex(GravT, GravN, q, qx, qy, 9.0, hc, hn); gv = lerp(1.0.xxx, hc / gm, gw * 0.75); gn = mul(hn, R1) * gw * 0.6;
+    if (gf > 0) { G.Hex(GravT, GravN, p, px, py, 2.3, hc, hn); gv = lerp(gv, hc / gm * lerp(1.0.xxx, gv, 0.35), gf); gn = lerp(gn, hn + gn * 0.3, gf); }
+#endif
+}
 {   // tracks: pale dust, two darker ruts, gravel and tufts between and beside them; the sea keeps the foot of the rock dark and wet
     float lat = abs(Rd * 2 - 1) * 9.0, edge = lat + (m1.b - 0.3) * 2.2 + (m2.b - 0.3) * 1.6, on = smoothstep(4.0, 2.9, edge) * smoothstep(0.15, 0.4, Ms.b) * (1 - smoothstep(0.2, 0.7, yard));
     if (on > 0.01)
     {
-        float3 g1 = lerp(1.0.xxx, dot(G.C(PebT, q, qx, qy, 0.75).rgb / G.Mean(PebT), 0.333).xxx, 0.8);
+        float3 g1 = gv;
         float rut = smoothstep(0.55, 0.15, abs(lat - 1.0 + (m2.b - 0.3) * 0.5)), mid = smoothstep(0.65, 0.15, lat) * smoothstep(0.22, 0.42, m1.b + m2.b * 0.4), side = smoothstep(2.0, 3.2, lat);
         float3 tc = lerp(float3(0.330, 0.262, 0.178), float3(0.205, 0.160, 0.112), max(rut, side * 0.6));
-        tc = lerp(tc, float3(0.120, 0.118, 0.050), mid * 0.65) * lerp(1.0.xxx, clamp(g1, 0.4, 1.8), lerp(0.95, 0.35, rut) * (1 - 0.7 * smoothstep(60.0, 300.0, d)));
-        col = lerp(col, tc, on * 0.92); rough = lerp(rough, 0.88, on); Nw = normalize(lerp(Nw, Nv, on * 0.6));
+        tc = lerp(tc, float3(0.120, 0.118, 0.050), mid * 0.65) * lerp(1.0.xxx, clamp(g1, 0.35, 1.9), lerp(1.0, 0.55, rut));
+        col = lerp(col, tc, on * 0.92); rough = lerp(rough, 0.88, on); Nw = normalize(lerp(Nw, normalize(Nv + float3(gn * lerp(1.0, 0.45, rut), 0)), on));
     }
     float litter = smoothstep(0.35, 0.8, Ms.r) * (1 - wSand);      // the floor of the wood: warm fallen leaves, not blue mud
     col = lerp(col, col * float3(1.95, 1.50, 1.02), litter);
@@ -100,10 +117,17 @@ def fort_hlsl():
     col *= lerp(1.0, 0.42, wz); rough = lerp(rough, 0.42, wz);
 }
 """
-    return BL.GROUND_HLSL.replace(end, track + "{ float hi = max(col.r, max(col.g, col.b)), lo = min(col.r, min(col.g, col.b)); col *= lerp(1.0.xxx, float3(1.06, 1.05, 0.74), 1 - smoothstep(0.25, 0.55, (hi - lo) / max(hi, 0.001))); }\n" + used + end)
+    src = BL.GROUND_HLSL
+    i, j = src.index("// ---- wet gravel of the stream beds"), src.index("// ---- lava: ropy flows")          # beside the roads: the same scanned gravel, not pebbles with pale lichen
+    bed = src[i:j].replace("PebT", "GravT").replace("PebN", "GravN").replace("float3(0.115, 0.100, 0.078)", "float3(0.190, 0.152, 0.106)").replace("lerp(rough, 0.62, e)", "lerp(rough, 0.85, e)")
+    assert "GravN" in bed and "0.190" in bed
+    src = src[:i] + bed + src[j:]
+    return src.replace(end, track + "{ float hi = max(col.r, max(col.g, col.b)), lo = min(col.r, min(col.g, col.b)); col *= lerp(1.0.xxx, lerp(float3(1.06, 1.05, 0.74), float3(1.12, 0.98, 0.78), smoothstep(0.85, 0.6, Nv.z)), 1 - smoothstep(0.25, 0.55, (hi - lo) / max(hi, 0.001))); }\n" + used + end)
 
 
 BASE = (-1000.0, -600.0, 1600.0)          # Tools/make_fort_ground.py: corner (local m) and side of the square with the used ground
+
+GRAVEL = "/Game/Fab/Megascans/Surfaces/Gravel_Ground_ufmpcers/Medium/ufmpcers_tier_2/Textures/T_ufmpcers_2K_"
 
 
 def map_texture(name, srgb):
@@ -169,6 +193,8 @@ def grass_types(maps, ground, ext):
                 for k in ("scale_x", "scale_y", "scale_z"):
                     s = v.get_editor_property(k)
                     v.set_editor_property(k, unreal.FloatInterval(s.min * 0.5, s.max * 0.45))
+            if nm == "Forest":          # the floor of the wood was bare between the plants
+                BL._set(v, "grass_density", float(getattr(v.get_editor_property("grass_density"), "default", v.get_editor_property("grass_density"))) * 1.6)
             new.append(v)
         if nm == "Beach":          # branches washed up
             for v in unreal.load_asset("/Game/Flight/Vegetation/Ground/GT_Savanna").get_editor_property("grass_varieties"):
@@ -219,6 +245,11 @@ def ground_material(c, hole=False, rock=False):
         MEL.connect_material_expressions(rel, "", ddy, "")
         ins = {"P": (wp, ""), "VN": (expr(m, E.MaterialExpressionVertexNormalWS, -2100, 900), ""), "PX": (ddx, ""), "PY": (ddy, ""),
                "Dist": (expr(m, E.MaterialExpressionPixelDepth, -2100, 1000), ""), "Cm": (cm, "RGB"), "CmA": (cm, "A"), "Ms": (ms, "RGB"), "MsA": (ms, "A"), "Gc": (gc, "RGB"), "GcA": (const(m, 0.0, -2100, 1100), ""), "Rd": (gc, "A"), "Bs": (bs, "RGBA"), "Ts": (ms, "G")}
+        for k, (n, kind) in enumerate((("B", "COLOR"), ("N", "NORMAL"))):          # gravel of yard and tracks, only on this island
+            g = expr(m, E.MaterialExpressionTextureObject, -1500, 1200 + k * 90)
+            g.set_editor_property("texture", unreal.load_asset(GRAVEL + n))
+            g.set_editor_property("sampler_type", getattr(E.MaterialSamplerType, "SAMPLERTYPE_" + kind))
+            ins["Grav" + "TN"[k]] = (g, "")
         hi, lo = BL.ground_node(m, t, ins, False, 0, rock), BL.ground_node(m, t, ins, True, 2000, rock)
         for name, prop in (("return", E.MaterialProperty.MP_BASE_COLOR), ("OutN", E.MaterialProperty.MP_NORMAL), ("OutR", E.MaterialProperty.MP_ROUGHNESS)):
             q = expr(m, E.MaterialExpressionQualitySwitch, -200, 0)
