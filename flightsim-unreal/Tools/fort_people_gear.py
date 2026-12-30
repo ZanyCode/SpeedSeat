@@ -469,8 +469,8 @@ def moustache(P, B):
                 zz = z - .0525 + up * (1 - .5 * t) - .0085 * math.sin(math.pi * min(1, q * .75)) * t ** .6 + .010 * max(0, q - .72) / .28 * t
                 h = B.hit((f + .2, y, zz), (-1, 0, 0), 0)
                 p = h[0] if h and h[0].x > f - .05 else Vector((f - .012, y, zz))
-                C.append(p + Vector((.0012 + .0040 * math.sin(math.pi * min(1, t + .12)) * (1 - .6 * q), 0, 0)))
-                R.append(.0036 * math.sin(math.pi * (.16 + .80 * t)) ** .7 + .0002)
+                C.append(p + Vector((.0004 + .0022 * math.sin(math.pi * min(1, t + .12)) * (1 - .6 * q), 0, 0)))
+                R.append(.0021 * math.sin(math.pi * (.16 + .80 * t)) ** .7 + .0002)
             r.append(piece(metres(PP.tube(C, R, 5, 1, 1, .9)), "hair", g, 0, .95, "head", 60))
     return r
 
@@ -628,7 +628,11 @@ def apron(P, B):
     r = [piece(grid(G, .003, [[Vector((1, 0, 0))] * 15] * 18), "white", g, 0, .92, None, 420),
          piece(grid([[q - Vector((.003, 0, 0)) for q in row[::-1]] for row in G]), "white", g, 0, .92, None, 260)]      # seen from behind between the legs and beside the hips
     a = np.radians(np.linspace(55, 305, 21))
-    r.append(B.strap([(-.005, 0, waist)] * 21, [(math.cos(q), math.sin(q), 0) for q in a], .016, .013, "white", g, thick=.003))
+    tie = waist + .035
+    r.append(B.strap([(-.005, 0, tie)] * 21, [(math.cos(q), math.sin(q), 0) for q in a], .026, .017, "white", g, thick=.004))
+    for y, z, w, l, t in ((.034, .004, .026, .060, 14), (-.034, .004, .026, .060, -14), (.022, -.075, .022, .125, 80), (-.018, -.090, .022, .150, -84), (0, 0, .024, .024, 0)):      # the bow at the back
+        M = on(B, -1, y, tie + z, .021, (.006, l, w)) @ Matrix.Rotation(math.radians(t), 4, "X")
+        r.append(piece(solid((.006, l, w), .002, 1, M), "white", g, 0, .92, None, 24))
     pts = [(0, .10, top), (0, .092, top + .05), (0, .075, neck.z + .0), (0, .060, neck.z + .03), (0, .0, neck.z + .055), (0, -.060, neck.z + .03), (0, -.075, neck.z + .0), (0, -.092, top + .05), (0, -.10, top)]
     d = [(1, .1, .1), (1, .3, .3), (.4, .6, .9), (-.5, .8, .6), (-1, 0, .4), (-.5, -.8, .6), (.4, -.6, .9), (1, -.3, .3), (1, -.1, .1)]
     n = np.linspace(0, len(pts) - 1, 41)

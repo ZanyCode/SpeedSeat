@@ -28,10 +28,10 @@ CALM = (.115, .110, .055)               # faded shirt
 # frame, figure, clip, x, y, z, yaw, look, phase, extras
 PEOPLE = [
     # ---- control room: operators at their consoles, one with coffee, one explains the football plan
-    ("bunker", "radar", "console", 55.4 - .72, 11.2 - .86, 0, 90, "headset+badge", .10, dict(room=CONTROL)),
-    ("bunker", "soldier_f", "console", 43.8 - .72, 14.2 - .86, 0, 92, "headset", .55, dict(room=CONTROL)),
-    ("bunker", "soldier_a", "console", 56.2 - .72, 14.2 - .86, 0, 88, "headset", .80, dict(room=CONTROL)),
-    ("bunker", "soldier_c", "console", 44.6 - .72, 11.2 - .86, 0, 95, "headset+glasses", .32, dict(room=CONTROL)),
+    ("bunker", "radar", "console", 55.4 - .58, 11.2 - .86, 0, 90, "headset+badge", .10, dict(room=CONTROL)),
+    ("bunker", "soldier_f", "console", 43.8 - .58, 14.2 - .86, 0, 92, "headset", .55, dict(room=CONTROL)),
+    ("bunker", "soldier_a", "console", 56.2 - .58, 14.2 - .86, 0, 88, "headset", .80, dict(room=CONTROL)),
+    ("bunker", "soldier_c", "console", 44.6 - .58, 11.2 - .86, 0, 95, "headset+glasses", .32, dict(room=CONTROL)),
     ("bunker", "soldier_g", "clipboard", 51.6, 12.1, 0, 60, "beret", .2, dict(room=CONTROL)),
     ("bunker", "soldier_a", "mug", 53.0, 12.7, 0, 200, "beret", .6, dict(room=CONTROL)),
     ("bunker", "soldier_d", "talk", 44.4, 6.4, 0, 175, "", .1, dict(room=CONTROL)),
@@ -44,13 +44,13 @@ PEOPLE = [
     ("bunker", "sport", "cards", 55.4 - .72, -7.6 + .4, .01, 0, "cap", .70, dict(room=MESS, low=(.10, .10, .045))),
     ("bunker", "soldier_d", "cards", 55.4 + .72, -7.6 - .4, .01, 180, "cap", .25, dict(room=MESS, top=(.30, .21, .10))),
     ("bunker", "soldier_g", "sit", 54.6, -5.27, .08, 90, "scarf", .3, dict(room=MESS)),
-    ("bunker", "cook", "stir", 45.92, -7.4, 0, 180, "chef+apron+moustache", 0, dict(room=MESS)),
+    ("bunker", "cook", "stir", 45.97, -7.18, 0, 180, "chef+apron+moustache", 0, dict(room=MESS)),
     # ---- dormitory: somebody has the day off
     ("bunker", "soldier_d", "sunbathe", 39.6, -10.4 + 1.05 - .02, 1.50, 90, "", .2, dict(room=MESS, bare=True, top=(.42, .40, .34))),
     ("bunker", "soldier_b", "guard", 29.0, 1.35, 0, 200, "beret+scarf", .4, dict(room=CONTROL)),
     # ---- rowing club in the submarine pen
     ("pen", "sailor", "work", 96.3, -6.75, 2, -100, "sailor", .1, dict(room=PEN)),
-    ("pen", "mechanic_f", "kneel", 98.2, -9.6, 2, 110, "cap", .4, dict(room=PEN)),
+    ("pen", "mechanic_f", "kneel", 98.06, -8.69, 2, 170, "cap", .4, dict(room=PEN)),
     ("pen", "sailor", "mug", 94.6, -5.6, 2, -60, "scarf", .7, dict(room=PEN)),
     ("pen", "sport", "stand", 29.0, 13.6, 2, -90, "glasses", .3, dict(room=PEN)),
     ("pen", "sport", "cheer", 27.6, 14.2, 2, -70, "", .1, dict(room=PEN, low=(.35, .05, .03))),
@@ -78,7 +78,7 @@ PEOPLE = [
     ("radome", "soldier_f", "dance", .9, .4, .06, 150, "", .0, dict(room=(.55, .36, .42))),
     ("radome", "sailor", "cheer", -.9, .9, .06, -30, "sailor", .35, dict(room=(.50, .40, .46))),
     ("radome", "sport", "dance", .2, -1.5, .06, 80, "", .6, dict(room=(.62, .45, .28))),
-    ("radome", "radar", "clipboard", -4.65, 0.1, .06, 180, "headset+badge", .2, dict(room=(.45, .36, .42))),
+    ("radome", "radar", "dj", -6.21, 0, .06, 0, "headset+badge", .2, dict(room=(.45, .36, .42))),
     # ---- harbour store: in the shade of the gate
     ("store", "sailor", "lean", 7.55, 3.9, 0, 0, "sailor+scarf", .3, {}),
 ]

@@ -144,6 +144,38 @@ for a in args[1:]:
     for k in range(cl["frames"]) if r == "*" else [int(r)]:
         put(n, int(lod), cl["row"] + k, gear, (0, i * step, 0), yaw)
         i += 1
+
+
+def slab(pts, x0=None, col=(.35, .37, .35)):
+    """a piece of furniture for the hands: outline in (x, z), stretched along y"""
+    ya, yb = x0 or (-.7, .7)
+    n = len(pts)
+    me = bpy.data.meshes.new("f")
+    me.from_pydata([(x, ya, z) for x, z in pts] + [(x, yb, z) for x, z in pts], [], [list(range(n))[::-1], list(range(n, 2 * n))] + [[j, (j + 1) % n, (j + 1) % n + n, j + n] for j in range(n)])
+    m = bpy.data.materials.new("f")
+    m.use_nodes = True
+    next(n for n in m.node_tree.nodes if n.type == "BSDF_PRINCIPLED").inputs["Base Color"].default_value = (*col, 1)
+    me.materials.append(m)
+    bpy.context.collection.objects.link(bpy.data.objects.new("f", me))
+
+
+box = lambda a, b, z0, z1, y, c=(.35, .37, .35): slab([(a, z0), (b, z0), (b, z1), (a, z1)], y, c)      # noqa: E731
+fur = opt.get("set", "")                                       # the furniture of the clip, for the first figure
+if fur == "console":
+    slab([(.41, .70), (.44, .80), (.81, .90), (.98, 1.38), (1.31, 1.38), (1.31, 0), (.74, 0), (.74, .68)], (-.95, .95))
+    slab([(.48, .814), (.76, .890), (.76, .894), (.48, .818)], (-.35, .05), (.03, .03, .03))
+    slab([(.86, 1.06), (.93, 1.25), (.925, 1.25), (.855, 1.06)], (-.40, .10), (0, .4, .1))
+    box(-.30, .18, .44, .54, (-.24, .24), (.05, .12, .04))
+elif fur == "table":
+    box(.27, 1.17, .72, .76, (-.5, 1.3), (.5, .4, .28)), box(-.15, .15, .42, .46, (-.5, 1.3), (.5, .4, .28))
+    if "plate" in opt:
+        box(.37, .63, .76, .772, (-.13, .13), (.8, .8, .78)), box(.41, .59, .772, .792, (-.09, .09), (.3, .1, .03))
+elif fur == "dj":
+    box(.32, 1.12, 0, .95, (-1.4, 1.4), (.4, .3, .2))
+    for y in (-.55, .55):
+        box(.47, .97, .95, 1.06, (y - .28, y + .28), (.05, .05, .05)), box(.52, .92, 1.06, 1.072, (y - .2, y + .2), (.01, .01, .01))
+elif fur == "stove":
+    box(.17, .9, 0, .96, (-.9, .9)), box(.40, .70, .96, 1.05, (-.15, .15), (.05, .05, .2))
 L = (i - 1) * step
 sc = bpy.context.scene
 sc.render.engine = "CYCLES"

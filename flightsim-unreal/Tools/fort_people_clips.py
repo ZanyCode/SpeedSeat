@@ -159,6 +159,26 @@ def thumb_grip(p, s, k=.85):
     p.r.fingers(s, (62 * k, 80 * k, 45 * k), thumb=(8, 26, 30), thumb_in=30, along=26)
 
 
+def pinch(p, s, tip, fingers, back, length, tilt=0.0):
+    """a thin thing (fork, pencil) between thumb, forefinger and middle finger, its end in the fold of the thumb; its point comes to `tip`
+    (world, metres of this body). Returns its matrix, X along it, origin `length` before the point"""
+    w = Vector(tip) - Vector(fingers).normalized() * .20 * p.k
+    for _ in range(4):
+        p.arm(s, w / p.k, (-.45, .8, -1.5), fingers=fingers, back=back, world=True)
+        p.r.fingers(s, [(40, 42, 20), (48, 50, 26), (62, 66, 34), (70, 72, 38)], spread=0, thumb=(2, 22, 24), thumb_in=22, along=18)
+        a = (p.r.at("finger2-3." + s, "tail") + p.r.at("finger1-3." + s, "tail")) / 2
+        F = p.r.m("wrist." + s).to_3x3() @ p.r.hand_frame(s)
+        b = (p.r.at("finger2-1." + s) + p.r.at("finger1-2." + s)) / 2 + F.col[2] * (.012 + tilt)
+        d = (a - b).normalized()
+        o = a - d * .012
+        w += Vector(tip) - (o + d * length)
+    z = Vector((0, 0, 1)) - d * d.z
+    z = z.normalized() if z.length > .1 else F.col[2]
+    M = Matrix((d, z.cross(d), z)).transposed().to_4x4()
+    M.translation = o
+    return M
+
+
 def ease(t):
     """guard: hands on the back, feet apart, looks left and right"""
     def f(p):
@@ -223,14 +243,14 @@ def look_up(t):
 
 
 def point_up(t):
-    """shows the others the aeroplane"""
+    """shows the others the aeroplane: the arm goes past the face, the eyes follow it"""
     def f(p):
         w = math.sin(TAU * t)
         stance(p, .5 * w, -1)
-        p.spine(-8, 4, -4)
-        p.shoulder("L", 12)
-        p.head(10 + 6 * w, -28)
-        p.arm("L", (.36 - .02 * w, .20 + .05 * w, .33), (-.4, 1, -.5), fingers=(.70, .32, .62), back=(-.45, .3, .8))
+        p.spine(-3, 3, 6)
+        p.shoulder("L", 10)
+        p.head(30 + 5 * w, -22)
+        p.arm("L", (.31 - .02 * w, .31 + .04 * w, .26), (-.4, 1, -.6), fingers=(.60, .58, .55), back=(-.45, .3, .8))
         p.r.fingers("L", [(3, 5, 3), (52, 66, 36), (58, 70, 40), (62, 72, 42)], spread=1, thumb=(4, 24, 24), thumb_in=20, along=26)
         PF.pocket(p, "R")
     return f
@@ -376,17 +396,17 @@ def cheer(t):
 
 
 def stir(t):
-    """the cook at a pot (1.16 m high, 0.45 m before him)"""
+    """the cook at a pan (its middle 0.55 m before him, 1.0 m high)"""
     def f(p):
         a = TAU * 2 * t
         stance(p, math.sin(TAU * t))
         p.spine(9, 0, 3 * math.sin(a))
-        p.head(-4, 26)
-        c = Vector((.35 + .045 * math.cos(a), -.06 + .06 * math.sin(a), 1.34))
+        p.head(-4, 28)
+        c = Vector((.395 + .03 * math.cos(a), -.05 + .04 * math.sin(a), 1.285))
         p.arm("R", c - Vector((.07, .05, 0)), (-.35, 1, -.75), fingers=(.86, -.42, .10), back=(.35, .90, .25), world=True)
         thumb_grip(p, "R")
         M = in_hand(p, "R")
-        d = (Vector((.46, .02, 1.02)) * p.k - M.translation).normalized()      # the ladle's stick goes down into the pot
+        d = (Vector((.55 + .03 * math.cos(a), .0 + .05 * math.sin(a), 1.0)) * p.k - M.translation).normalized()      # the ladle's stick goes down into the pan
         x = d.cross(Vector((1, 0, 0))).normalized()
         T = Matrix((x, d.cross(x), d)).transposed().to_4x4()
         T.translation = M.translation
@@ -474,16 +494,20 @@ def sit_b(t):
 
 
 def console(t):
-    """at a desk (keys 0.61 m before the seat, 0.86 m high, a chair 0.53 m high), typing, looks up at the screens"""
+    """at a desk (front edge 0.41 m before the seat and 0.80 m high, middle of the keys 0.60 m before it and 0.15 m to the right, chair 0.53 m high):
+    wrists on the edge, fingers on the keys, eyes on the screen above them; now and then a look at the keys"""
     def f(p):
-        q = smooth(.55, .7, t) * (1 - smooth(.85, 1, t))
-        seat(p, .53, tip=2)
-        p.spine(13 - 5 * q, 0, 0)
-        p.head(18 * q, 13 - 17 * q)
+        q = smooth(.62, .70, t) * (1 - smooth(.86, .94, t))
+        seat(p, .53, tip=3)
+        p.spine(12, 0, -7)
+        p.head(-13 + 2 * math.sin(TAU * t), 7 + 15 * q)
+        k = p.k
         for s, sg, o in (("L", 1, 0), ("R", -1, .5)):
-            b = max(0, math.sin(TAU * (4 * t + o))) * (1 - q)
-            p.arm(s, (.485, sg * .115, .905 + .008 * b), (-.55, .7, -.6), fingers=(.97, -.14 * 1, -.12), back=(.12, .10, 1), world=True)
-            p.r.fingers(s, [(20 + 14 * b, 24, 12), (22, 24 + 10 * b, 12), (24 + 10 * (1 - b), 24, 14), (26, 26, 14)], spread=4, thumb=(6, 10, 10), thumb_in=-4)
+            b = max(0, math.sin(TAU * (4 * t + o))) * (1 - .6 * q)
+            c = max(0, math.sin(TAU * (4 * t + o + .3))) * (1 - .6 * q)
+            w = Vector((.472, -.150 + sg * .098 + .012 * math.sin(TAU * (t + o)), .862)) / k
+            p.arm(s, w, (-.5, .9, -.75), fingers=(.99, -.10, -.05), back=(.06, .16, 1), world=True)
+            p.r.fingers(s, [(22 + 12 * b, 26, 12), (26, 26 + 10 * b, 12), (26 + 10 * c, 26, 12), (24 + 8 * c, 24, 10)], spread=5, thumb=(8, 10, 12), thumb_in=0)
     return f
 
 
@@ -506,30 +530,24 @@ def cards(t):
 
 
 def eat(t):
-    """at a table 0.76 m high, the plate 0.48 m before the seat: fork to the plate, up to the mouth, chewing; the left forearm lies on the table"""
+    """at a table 0.76 m high (edge 0.27 m before the seat, middle of the plate 0.50 m): fork to the plate, up to the mouth, chewing; the left
+    forearm lies on the table beside the plate"""
     def f(p):
-        q = smooth(.28, .42, t) * (1 - smooth(.54, .68, t))    # 0 at the plate, 1 at the mouth
+        q = smooth(.28, .44, t) * (1 - smooth(.54, .70, t))    # 0 at the plate, 1 at the mouth
         chew = math.sin(TAU * 5 * t) * smooth(.60, .68, t) * (1 - smooth(.95, 1, t))
-        seat(p, tip=4)
-        p.spine(15 + 5 * q, 0, -2)
-        p.head(5 * (1 - q), 17 - 6 * q + .8 * chew, -2 * (1 - q))
-        p.arm("L", (.335, .235, .800), (-.4, 1, -.5), fingers=(.95, -.30, -.04), back=(.10, .10, 1), world=True)
-        p.r.fingers("L", (24, 32, 18), spread=2, thumb=(5, 14, 14), thumb_in=4)
+        seat(p, tip=5)
+        p.spine(18 + 5 * q, 0, -3)
+        p.head(4 * (1 - q), 20 - 9 * q + .8 * chew, -2 * (1 - q))
         k = p.k
-        mouth = p.r.m("head") @ (p.r.joint("head") + Vector((.108, 0, .012)))
-        dig = .018 * math.sin(TAU * 3 * t) * (1 - q) * (t < .28)
-        a = Vector((.475 + dig, .0, .785))
-        d = Vector((.42, .48, -.62)).normalized().lerp(Vector((-.66, .62, .22)).normalized(), q)
-        d = d.normalized() if d.length > .05 else Vector((0, 1, 0))
-        tip = a.lerp(mouth / k, q) + Vector((.05, -.03, 0)) * math.sin(math.pi * q)
-        grip = tip - d * (.128 / k)
-        p.hold("R", grip, d, (.55, .75, .15), (.55, -.55, .60), r=.004)
-        p.r.fingers("R", [(38, 62, 30), (48, 66, 34), (56, 68, 36), (60, 70, 38)], spread=1, thumb=(4, 24, 26), thumb_in=26, along=26)
-        up = Vector((0, 0, 1))
-        z = (up - d * d.dot(up)).normalized()
-        T = Matrix((d, z.cross(d), z)).transposed().to_4x4()
-        T.translation = grip * k
-        held(p, T)
+        p.arm("L", Vector((.375, .235, .790)) / k, (-.2, 1, -.25), fingers=(.86, -.51, -.03), back=(.03, .06, 1), world=True)
+        p.r.fingers("L", (13, 18, 10), spread=2, thumb=(6, 12, 12), thumb_in=6)
+        mouth = p.r.m("head") @ (p.r.joint("head") + Vector((.112, 0, .012)))
+        dig = .022 * math.sin(TAU * 3 * t) * (1 - q) * (t < .28)
+        a = Vector((.500 + dig, -.015, .800))
+        tip = a.lerp(mouth, q) + Vector((.06, -.03, 0)) * math.sin(math.pi * q)
+        fg = Vector((.86, .50, .05)).lerp(Vector((-.05, .75, .65)), q)
+        bk = Vector((-.20, .06, .90)).lerp(Vector((.95, .03, .20)), q)
+        held(p, pinch(p, "R", tip, fg, bk, .125))
     return f
 
 
@@ -605,6 +623,23 @@ def keeper(t):
 
 MARCH = 1.5
 # name: (poses, loops per second, metres per loop). A loop with 0 metres stays where it is.
+def dj(t):
+    """behind the record players (tops 1.07 m high, 0.60 m before her, 0.55 m to each side): one hand on the record, the other at the headphones, nods"""
+    def f(p):
+        a = TAU * 2 * t
+        b = .5 - .5 * math.cos(2 * a)
+        p.hips(0.0, .02 * math.sin(a), .010 + .012 * b, 0, -2 * math.sin(a))
+        p.foot("L", .02, .13, 12), p.foot("R", -.02, -.13, -12)
+        p.spine(9, -3, -8)
+        p.head(-4, 6 + 7 * b, -6)
+        p.arm("R", Vector((.50 + .035 * math.sin(a), -.45 + .02 * math.cos(a), 1.100)) / p.k, (-.4, 1, -.5), fingers=(.93, -.30, -.16), back=(.12, .1, 1), world=True)
+        p.r.fingers("R", (14, 18, 10), spread=5, thumb=(6, 10, 10), thumb_in=-8)
+        e = p.r.m("head") @ (p.r.joint("head") + Vector((.005, .098, .055)))
+        p.arm("L", (e + Vector((.035, .075, -.120)) * p.k) / p.k, (-.1, 1, -.75), fingers=(-.25, -.38, .90), back=(.35, 1, .30), world=True)
+        p.r.fingers("L", (20, 26, 14), spread=4, thumb=(6, 12, 12), thumb_in=-6)
+    return f
+
+
 def dance(t):
     """on the dance floor: hips to the side on every beat, arms low and bent"""
     def f(p):
@@ -655,4 +690,5 @@ CLIPS = {
     "keeper": (loop(keeper, 8), .8, 0),
     "eat": (loop(eat, 24), .14, 0),
     "dance": (loop(dance, 16), 1.0, 0),
+    "dj": (loop(dj, 16), 1.0, 0),
 }

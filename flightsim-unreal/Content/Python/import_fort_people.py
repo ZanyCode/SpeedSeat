@@ -91,16 +91,16 @@ float3 v = normalize(V), n = normalize(N);
 float3 to = normalize(float3(v.xy * 0.55 + float2(-v.y, v.x) * 0.30, 0.62));
 float eye = step(VC.a, 0.2) * (1.0 - Gear);
 float sk = VC.b * (1.0 - Gear);
-float glint = smoothstep(0.90, 0.97, dot(reflect(-v, n), to)) * eye;
+float glint = smoothstep(0.93, 0.975, dot(reflect(-v, n), to)) * eye;
 float3 c = lerp(C, dot(C, float3(0.3, 0.6, 0.1)).xxx, 0.35 * sk);
 Lamp = 0;
 if (dot(Room, 1.0) > 0.001)                                                        // rooms without light of the engine: lamps above, a little from the side
 {
     float up = normalize(Fine).z, side = dot(normalize(Fine).xy, float2(0.6, 0.8));
     Lamp = Own * Room * (0.62 + 0.42 * up + 0.16 * side) * lerp(0.55, 1.0, AO) * 3.18 * (1.0 + 0.25 * sk);
-    return glint * 0.6 + 0.0;
+    return glint * 0.95 + 0.0;
 }
-return c * (1.0 + .20 * sk) + glint * 0.7;
+return c * (1.0 + .20 * sk) + glint * 1.15;
 """
 
 
