@@ -28,7 +28,7 @@ importlib.reload(P)
 # opening (door, mouth, shaft) reaches far, else the opening shows the sea behind it; the others only have to cover the way to their door
 INSIDE = {"bunker": 1500, "crewrooms": 60, "secret": 120, "tunnel": 120, "silo": 1500, "pen": 3000, "pen_stairs": 160}
 LOD_DIST = {"small": (25.0, 80.0), "house": (70.0, 230.0), "large": (120.0, 380.0)}
-SMALL = {"veg", "campfire", "stones", "planter", "signpost", "shade", "drums", "guardhouse", "barrier_post", "barrier_arm", "fence_sec", "flagpole", "flag", "goal", "scoreboard", "genset", "crates", "tyres"}
+SMALL = {"veg", "campfire", "stones", "planter", "signpost", "shade", "drums", "guardhouse", "barrier_post", "barrier_arm", "halt_sign", "guard_seat", "tool_cart", "step_ladder", "tray_table", "fence_sec", "flagpole", "flag", "goal", "scoreboard", "genset", "crates", "tyres"}
 LARGE = {"hq", "fort_tower", "water_tower", "shelter_1", "shelter_2", "shelter_3", "shelter_4", "store", "workshop", "radome", "portal", "pen_portal", "silo_top", "crane_base", "crane_top", "mast"}
 NO_SHADOW = {"camp_paths", "camp_ground", "paving", *INSIDE}
 
@@ -539,13 +539,17 @@ def build(c):
                 for j in range(cols):
                     f, l = bx + (j + 0.5 - cols / 2) * L / cols * math.cos(math.radians(a)), -by - (j + 0.5 - cols / 2) * L / cols * math.sin(math.radians(a))
                     walls.append((wx + f * math.cos(g) - l * math.sin(g), wy + f * math.sin(g) + l * math.cos(g), z + bz + r_ * h / rows - 0.02, yaw - a + 180.0 * (r_ % 2), (L / cols / 3.30, 1.35 - 0.10 * r_, h / rows / 0.39)))
-        for i, (bx, by, bz, q) in enumerate(model[name].get("tufts", ())):             # grass on heaped earth
+        for i, (bx, by, bz, q, nx, ny, nz) in enumerate(model[name].get("tufts", ())):             # grass on heaped earth
             if name == "paving" and i % 2:
                 continue
             gx, gy = wx + bx * math.cos(g) + by * math.sin(g), wy + bx * math.sin(g) - by * math.cos(g)
-            kind = ("SM_GC_TuftDry", "SM_GC_TuftTall", "SM_GC_SwardDry", "SM_GC_TuftDry", "SM_GC_SwardLong", "SM_GC_TuftTall", "SM_GC_SwardDry")[min(6, int(q * 7))] if i % 23 else "SM_Bush_B"
+            kind = ("SM_GC_TuftDry", "SM_GC_TuftTall", "SM_GC_TuftDry")[min(2, int(q * 3))] if i % 23 else "SM_Bush_B"
             if z + bz > c.H(gx, gy) + 0.05:
-                grass.setdefault(kind, []).append((gx, gy, z + bz - 0.05, q * 5000 % 360, 0.35 + 0.25 * q if i % 23 == 0 else 0.9 + 0.9 * (q * 13 % 1)))
+                if i % 23 == 0:
+                    grass.setdefault(kind, []).append((gx, gy, z + bz - 0.05, q * 5000 % 360, 0.35 + 0.25 * q))
+                    continue
+                n, t, s_ = unreal.Vector(nx * math.cos(g) + ny * math.sin(g), nx * math.sin(g) - ny * math.cos(g), nz), math.radians(q * 5000 % 360), 0.7 + 0.6 * (q * 13 % 1)          # stands on the slope, the whole foot in the earth
+                grass.setdefault(kind, []).append(unreal.Transform(unreal.Vector(gx * 100, gy * 100, (z + bz) * 100 - 2.0), unreal.MathLibrary.make_rot_from_zx(n, unreal.Vector(math.cos(t), math.sin(t), 0)), unreal.Vector(s_, s_, s_)))
         if not (single or tags or movable):
             sc = scale if isinstance(scale, tuple) else (scale, scale, scale)
             many.setdefault((name, cull, collide), []).append(unreal.Transform(unreal.Vector(wx * 100, wy * 100, z * 100), unreal.Rotator(roll=0, pitch=0, yaw=yaw), unreal.Vector(*sc)))
@@ -615,12 +619,15 @@ def build(c):
     for x, y, yaw in ((-452, 470, 20), (-538, 616, 90), (-412, 655, 0)):
         put("tyres", x, y, None, yaw)
     for n, bx, by in P.BARRIERS:
-        rd = {"west": 246.0, "hafen": 228.0, "bunker": 322.0}[n]          # direction of the road
-        px, py = off(bx, by, rd, 0, 0)
-        put("barrier_post", px, py, None, rd)
-        put("barrier_arm", px, py, c.H(*c.world(px, py)) + 0.95, rd - 90.0, tags=[f"FortBarrier:{n}"], movable=True)
-        gx, gy = off(bx, by, rd, 3.0, 8.5)
-        put("guardhouse", gx, gy, None, rd + 180.0)
+        arm, hut, seat, signs = P.GATES[n]
+        put("barrier_post", bx, by, None, arm)
+        put("barrier_arm", bx, by, c.H(*c.world(bx, by)) + 0.95, arm, tags=[f"FortBarrier:{n}"], movable=True)
+        put("guardhouse", *hut, None, arm)
+        put("guard_seat", *seat, None, arm)
+        a, r = math.radians(arm), math.radians(arm + 90.0)
+        for sx, sy in signs:                                               # each faces away from the arm, towards who comes
+            d = (sx - bx - 3.9 * math.cos(a)) * math.cos(r) + (sy - by - 3.9 * math.sin(a)) * math.sin(r)
+            put("halt_sign", sx, sy, None, arm + (90.0 if d > 0 else -90.0))
 
     put("camp_paths", -480, 120, 22.0, single=True, cull=700, collide=False)
     kits, scans = {}, {}
@@ -712,9 +719,17 @@ def build(c):
     for name in ("pen_house", "pen_stairs"):
         put(name, *P.PEN_STAIRS, single=True)
 
+    own = {}                                       # the blades take their colour from a map: the one of this island, not that of the main island (blue sea out here)
+    for v in unreal.load_asset("/Game/Flight/Fort/Terrain/GT_FortSavanna").get_editor_property("grass_varieties"):
+        own[v.get_editor_property("grass_mesh").get_name()] = list(v.get_editor_property("override_materials"))
     for name, L in grass.items():
         a = c.instances(plants[name], L, "FortGrass_" + name, collide=False, cull=350 if "Bush" in name else 140, shadow="Bush" in name)
-        a.get_components_by_class(unreal.HierarchicalInstancedStaticMeshComponent)[0].set_editor_property("affect_distance_field_lighting", False)
+        h = a.get_components_by_class(unreal.HierarchicalInstancedStaticMeshComponent)[0]
+        h.set_editor_property("affect_distance_field_lighting", False)
+        if "Bush" not in name:
+            if not own.get(name):
+                raise RuntimeError(f"no material of this island for {name}")
+            h.set_editor_property("override_materials", own[name])
     B.log(f"fort buildings: {sum(map(len, grass.values()))} tufts on the banks")
     fort_props.place(c, "sandbags", walls, "FortSandbagWalls", cull=450, collide=False)      # the collision is in the models
     for (name, cull, collide), L in many.items():

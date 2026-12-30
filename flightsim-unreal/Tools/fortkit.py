@@ -55,7 +55,7 @@ def L_(v, n):
 
 
 class FK(kitmesh.K):
-    tufts = None                     # places for grass on heaped earth: x, y, z, size
+    tufts = None                     # places for grass on heaped earth: x, y, z, random number, normal of the bank
     bags = None                      # walls of scanned sandbags: x, y, z, direction, length, height
     grid = 1.1                       # metres between the points that hold light
     most = 200                       # collision shapes
@@ -149,7 +149,7 @@ class FK(kitmesh.K):
                     a, b = r.random(), r.random()
                     a, b = (1 - a, 1 - b) if a + b > 1 else (a, b)
                     p = w[0] + (w[i] - w[0]) * a + (w[i + 1] - w[0]) * b
-                    self.tufts.append([round(v, 2) for v in (*p, r.random())])
+                    self.tufts.append([round(v, 2) for v in (*p, r.random(), *n_.normalized())])
         if not self.inside and st != GLASS and st.sl == "concrete" and self.lod < 2 and not isinstance(st, Glow) and not getattr(st, "earth", False):      # cast concrete of the rooms in the open too
             w = [self.m @ Vector(v) for v in vs[:3]]
             new = "f_floor" if abs((w[1] - w[0]).cross(w[2] - w[0]).normalized().z) > 0.6 else "f_conc"

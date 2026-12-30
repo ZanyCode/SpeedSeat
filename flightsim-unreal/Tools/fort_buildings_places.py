@@ -20,7 +20,13 @@ HOUSES = [
     ("radome", 841.0, 640, 180, 8.0, 8.0, "radarhaus"), ("radar_post", 806.0, 622, 200, 2.4, 2.4, None), ("mast", 792.0, 640, 0, 1.0, 1.0, None),
     ("guardhouse", 733.5, 95, 0, 1.7, 2.1, "silohaus"),
 ]
-BARRIERS = [("west", -639.1, -300.6), ("hafen", -354.1, -179.4), ("bunker", 248.4, 437.1)]
+BARRIERS = [("west", -641.20, -300.14), ("hafen", -355.70, -180.69), ("bunker", 246.96, 435.48)]          # foot with the pivot
+# name -> direction from the pivot to the rest (7.8 m, across both lanes), hut, seat of the guard, HALT signs for both ways
+GATES = {
+    "west": (348.3, (-645.28, -302.56), (-643.77, -306.14), ((-643.81, -308.79), (-630.95, -293.07))),
+    "hafen": (39.0, (-356.41, -185.38), (-352.68, -186.49), ((-350.66, -188.19), (-354.68, -168.29))),
+    "bunker": (53.3, (247.43, 430.76), (251.31, 430.62), ((253.70, 429.46), (244.88, 447.76))),
+}
 # what makes the camp and the yards look lived in: (mesh, x, y, yaw); "kit:" from the main island, "SM_" a plant (yaw, scale)
 PROPS = [
     ("kit:bench", -552.6, -8, 0), ("kit:bench", -552.6, 42, 0), ("kit:bench", -552.6, 92, 0), ("kit:bench", -430, 24, 90), ("kit:bench", -450, 24, 90), ("kit:bench", -508, 221, 180), ("kit:bench", -508, 229, 180),
@@ -29,6 +35,7 @@ PROPS = [
     ("kit:lamp_post", -546, -40, 0), ("kit:lamp_post", -546, 5, 0), ("kit:lamp_post", -546, 55, 0), ("kit:lamp_post", -546, 104, 0), ("kit:lamp_post", -470, 80, 180), ("kit:lamp_post", -470, 30, 180), ("kit:lamp_post", -412, 208, 90), ("kit:lamp_post", -444, 208, 90),
     ("planter", -444.2, -2, 0), ("planter", -435.8, -2, 40), ("planter", -503.6, 126, 80), ("planter", -503.6, 134, 10), ("planter", -379.5, 193.0, 0), ("planter", -379.5, 207.0, 60),
     ("planter", -552.5, -17, 0), ("planter", -552.5, 33, 50), ("planter", -552.5, 83, 100),
+    ("tool_cart", -439.4, 504.2, 0), ("tool_cart", -439.4, 526.2, 0), ("tool_cart", -741.0, 508.4, 90), ("step_ladder", -746.5, 497.2, 90), ("tray_table", -503.8, 131.9, 0), ("kit:bench", -398.0, 583.5, 0), ("halt_sign", -384.1, 176.7, 0),
     ("signpost", -455, 206, 20), ("signpost", -471, 112, 0),
     ("shade", -488, 176, 0), ("shade", -400, 236, 90), ("shade", -546, 210, 0), ("shade", -482, 588, 0), ("shade", -249, -150, 90),
     ("crates", -500, 152, 60), ("crates", -484, 470, 20), ("crates", -536, 500, 90), ("crates", -390, 232, 30), ("crates", -405, 610, 0),
