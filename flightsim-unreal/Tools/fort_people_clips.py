@@ -956,3 +956,58 @@ CLIPS = {
     "bench": (loop(bench, 8), .55, 0),
     "chess": (loop(chess, 4), .10, 0),
 }
+
+
+# ---------------------------------------------------------------- faces
+# per clip: f(p, t) -> (what the eyes look at, mouth, visitor). The first is a point in front of the figure (metres), or two degrees (left, down)
+# in the head, or None (straight on). mouth: 0..1 talks, below 0 chews, 1 + x stays open by x. visitor: 0..1 how readily the eyes go to
+# somebody who comes close; below 0 the lids are that far shut.
+
+def _hands(p):
+    return (p.r.at("finger3-1.L") + p.r.at("finger3-1.R")) / 2
+
+
+def _held(p, d=(0, 0, 0)):
+    return p.held @ Vector(d) if p.held is not None else _hands(p)
+
+
+def _eat(p, t):
+    if t < .30 or t > .97:
+        return (.50, -.02, .79), 0, 0
+    if t < .58:
+        return (1.44, .80, 1.20), 1.55 * (.40 < t) * (t < .54), .5      # the partner sits across, one seat on
+    return (1.44, .80, 1.20), -.55, .8
+
+
+AHEAD, PARTNER = (6, 0, 1.45), (1.35, 0, 1.58)
+FACE = {
+    "stand": lambda p, t: ((0, 1), 0, 1), "guard": lambda p, t: ((0, 0), 0, 1), "lean": lambda p, t: ((0, 0), 0, 1), "lean_wall": lambda p, t: ((0, 0), 0, 1),
+    "pockets": lambda p, t: ((0, 1), 0, 1), "smoke": lambda p, t: ((0, 0), 0, .8), "tray": lambda p, t: (AHEAD, 0, .8), "sit": lambda p, t: ((0, 2), 0, 1),
+    "walk": lambda p, t: (AHEAD, 0, .8), "carry_walk": lambda p, t: ((4, 0, .4), 0, .5), "tray_walk": lambda p, t: ((4, 0, .6), 0, .5), "run": lambda p, t: (AHEAD, 1.18, 0),
+    "march": lambda p, t: (AHEAD, 0, 0), "salute": lambda p, t: (AHEAD, 0, .4), "wave": lambda p, t: ((4, 0, 1.6), .25, 1), "welcome": lambda p, t: (PARTNER, .7, 1),
+    "talk": lambda p, t: (PARTNER if t < .75 else (1.2, .5, 1.2), .8, .5), "listen": lambda p, t: (PARTNER, 0, .6),
+    "sit_talk": lambda p, t: ((1.0, .75, 1.2) if t < .7 else (1.44, 0, 1.2), .75, .4),
+    "look_up": lambda p, t: ((0, -14), 1.12, 0), "point_up": lambda p, t: ((4, -14), .35, 0), "mug": lambda p, t: ((0, 18) if .42 < t < .72 else (0, 2), 0, .8 * (not .42 < t < .72)),
+    "clipboard": lambda p, t: (_held(p), 0, .5), "check": lambda p, t: ((.7, 0, 2.0), .6, 0) if t < .32 or t > .88 else (_held(p), 0, 0),
+    "binoculars": lambda p, t: ((0, 0), 0, 0), "cheer": lambda p, t: ((8, 0, 1.9), 1.75, 0), "stir": lambda p, t: ((.63, .02, 1.22), 0, .5),
+    "work": lambda p, t: (_held(p, (.10, 0, 0)), 0, .3), "bench": lambda p, t: (_hands(p), 0, .4), "kneel": lambda p, t: (_held(p, (.10, 0, 0)), 0, .3), "engine": lambda p, t: (_hands(p) if t < .62 or t > .94 else (0, 0), 0, .2),
+    "console": lambda p, t: ((.60, -.22, .86) if .62 < t < .94 else (1.0, -.05 + .5 * (t < .3), 1.18), 0, .35),
+    "cards": lambda p, t: ((_held(p) if .12 < t < .45 else (.50, -.03, .76) if .45 < t < .8 else (1.44, 0, 1.20)), .5 * (t > .82 or t < .08), .4),
+    "eat": _eat, "chess": lambda p, t: ((.55, .10 - .2 * (t > .4), .78), 0, .3), "sunbathe": lambda p, t: ((0, 0), 0, -1),
+    "kick": lambda p, t: ((.6 + 9 * smooth(.46, .6, t), 0, .11), 0, 0), "keeper": lambda p, t: ((7, 0, .2), 0, 0), "fish": lambda p, t: ((5, .5, -.6), 0, .7),
+    "dance": lambda p, t: ((0, 0), 1.10, .6), "dj": lambda p, t: ((.52, -.44, 1.02) if t < .6 else AHEAD, 0, .6), "wave_through": lambda p, t: ((3, 0, 1.5), .2, .4),
+    "marshal": lambda p, t: ((12, 0, 3.0), 0, 0), "hose": lambda p, t: ((4, .8, 0), 0, .5), "helm": lambda p, t: ((30, 0, 1.4), 0, .5),
+}
+
+
+def face(name, p, t, eyes):
+    """(left, down) in radians, mouth, visitor for the pose `p` is in; eyes: middle between the eyeballs in the rest pose, relative to the joint of the head"""
+    at, mouth, visitor = FACE.get(name, lambda p, t: (None, 0, .5))(p, t)
+    if at is None:
+        return 0.0, 0.0, mouth, visitor
+    if len(at) == 2:
+        return math.radians(at[0]), math.radians(at[1]), mouth, visitor
+    M = p.r.m("head")
+    d = M.to_3x3().inverted() @ (Vector(at) - M @ (p.r.joint("head") + Vector(eyes)))
+    lim = lambda v, a: max(-math.radians(a), min(math.radians(a), v))      # noqa: E731
+    return lim(math.atan2(d.y, d.x), 30), lim(-math.atan2(d.z, math.hypot(d.x, d.y)), 24), mouth, visitor

@@ -2,11 +2,15 @@
 
     python Tools/dev/ssf.py py Content/Python/import_fort_people.py            (SSF_ONLY=soldier_a,...)
 
+SSF_FORT_TRIAL=<folder> takes a trial build (FORT_PEOPLE_OUT of build_fort_people.py) and writes to a folder of its own: nothing of the game changes.
+
 Custom data of an instance (Tools/fort_people.json describes it): 0-2 skin, 3-5 top, 6-8 lower part (linear, negative = the figure's own),
+top 2,2,2 = a sailor's striped shirt,
 9 first row of the clip, 10 its number of rows, 11 phase, 12 loops per second, 13 equipment (bits), 14 row it comes from (-1 none), 15 time of the change.
 """
 import glob
 import json
+import math
 import os
 
 import unreal
@@ -16,8 +20,11 @@ import import_people as IP
 import kit
 
 EAL, MEL, MP = B.EAL, B.MEL, unreal.MaterialProperty
-SRC = os.path.join(B.TOOLS_OUT, "fort_people")
-HOME = "/Game/Flight/Fort/People"
+TRIAL = os.environ.get("SSF_FORT_TRIAL")
+SRC = TRIAL or os.path.join(B.TOOLS_OUT, "fort_people")
+HOME = "/Game/Flight/Fort/People" + ("Trial" if TRIAL else "")
+MARK = "trial_" if TRIAL else ""
+STRIPES = (2.0, 2.0, 2.0)
 DIST = (7.0, 24.0, 70.0)
 NDATA = 16
 
@@ -47,13 +54,53 @@ S.row(ix, w, int(row0 + i0), (1.0 - k) * (1.0 - old), a, b, c);
 if (k > 0.0) S.row(ix, w, int(row0 + i1), k * (1.0 - old), a, b, c);
 if (old > 0.0) S.row(ix, w, int(D5.x), old, a, b, c);
 """
+FACE = """
+// eyeballs (1, 2), upper lids (3, 4) and jaw (5), only in the first LOD; the last pixel of a row: gaze left, gaze down, mouth, visitor (fort_people_clips.FACE)
+[branch] if (U3.y > 0.5)
+{
+    int kind = int(floor(U3.y + 0.001)), X = COLUMN; float wt = saturate((U3.y - kind) / 0.99), seed = frac(D3.z * 7.31 + 0.13);
+    float4 F = T.Load(int3(X, int(row0 + i0), 0)) * (1.0 - k) * (1.0 - old);
+    if (k > 0.0) F += T.Load(int3(X, int(row0 + i1), 0)) * k * (1.0 - old);
+    if (old > 0.0) F += T.Load(int3(X, int(D5.x), 0)) * old;
+    float3 at = kind == 5 ? Jaw : ((kind == 1 || kind == 3) ? EyeL.xyz : EyeR.xyz);
+    at.z -= 1.0;
+    float left = 0.0, down = 0.0;
+    if (kind == 5)
+    {
+        float say = 0.30 + 0.70 * abs(sin(Clock * 7.1 + seed * 9.0) * sin(Clock * 2.3 + seed * 5.0));
+        float open = F.z > 1.0 ? F.z - 1.0 : (F.z > 0.0 ? F.z * say : -F.z * (0.5 + 0.5 * sin(Clock * 8.0)));
+        down = wt * 0.115 * open;
+    }
+    else
+    {
+        // the eyes jump a little every second or two, and go to a visitor who is near and not too far aside
+        float hop = floor(Clock * 0.7 + seed * 10.0);
+        left = F.x + (frac(sin(hop * 12.99 + seed * 78.2) * 437.5) - 0.5) * 0.14; down = F.y + (frac(sin(hop * 39.3 + seed * 11.1) * 437.5) - 0.5) * 0.05;
+        float3 me = float3(dot(a.xyz, at) + a.w, dot(b.xyz, at) + b.w, dot(c.xyz, at) + c.w);
+        float3 d = Cam * float3(0.01, -0.01, 0.01) + (LP * float3(0.01, -0.01, 0.01) - float3(0, 0, 1)) - me;
+        float3 h = a.xyz * d.x + b.xyz * d.y + c.xyz * d.z;
+        float vl = atan2(h.y, max(h.x, 0.001)), vd = -atan2(h.z, max(length(h.xy), 0.001));
+        float see = h.x > 0.0 ? saturate(F.w) * (1.0 - smoothstep(4.0, 6.5, length(d))) * (1.0 - smoothstep(0.50, 0.75, abs(vl))) * (1.0 - smoothstep(0.35, 0.55, abs(vd))) : 0.0;
+        see *= smoothstep(-0.55, -0.45, sin(Clock * 0.5 + seed * 6.28));
+        left = lerp(left, clamp(vl, -0.52, 0.52), see); down = lerp(down, clamp(vd, -0.38, 0.38), see);
+        float t = frac(Clock / (3.4 + 2.2 * seed) + seed);
+        float shut = max(1.0 - smoothstep(0.0, 0.018, abs(t - 0.02)), saturate(-F.w));
+        if (kind > 2) { down = wt * (max(down, -0.2) * 0.6 * (1.0 - shut) + (kind == 3 ? EyeL.w : EyeR.w) * shut); left = 0.0; }
+    }
+    float3 v = p - at; float s1, c1, s2, c2;
+    sincos(down, s1, c1); sincos(left, s2, c2);
+    v = float3(v.x * c1 + v.z * s1, v.y, v.z * c1 - v.x * s1);
+    p = at + float3(v.x * c2 - v.y * s2, v.x * s2 + v.y * c2, v.z);
+}
+"""
 MOVE = BONES + """
-float3 p = LP * float3(0.01, -0.01, 0.01) - float3(0, 0, 1);                       // metres, Y to the left as in Blender, about a point 1 m up
+float3 p0 = LP * float3(0.01, -0.01, 0.01) - float3(0, 0, 1), p = p0;                // metres, Y to the left as in Blender, about a point 1 m up
+""" + FACE + """
 float3 q = float3(dot(a.xyz, p) + a.w, dot(b.xyz, p) + b.w, dot(c.xyz, p) + c.w);
 float g = round(U3.x), m = max(D4.y, 0.0);
-bool gone = g > 0.5 ? frac(floor(m / exp2(g - 1.0)) * 0.5) < 0.25 : (g < -0.5 ? fmod(m, %d.0) > 0.5 : false);      // equipment he does not have; hair under a hat
+bool gone = g > 0.5 ? frac(floor(m / exp2(g - 1.0)) * 0.5) < 0.25 : (g < -0.5 ? fmod(m, HATBITS.0) > 0.5 : false);      // equipment he does not have; hair under a hat
 if (gone) q = 0;
-return (q - p) * float3(100, -100, 100);
+return (q - p0) * float3(100, -100, 100);
 """
 TURN = BONES + """
 float3 v = V * float3(1, -1, 1);
@@ -62,7 +109,16 @@ return normalize(float3(dot(a.xyz, v), dot(b.xyz, v), dot(c.xyz, v)) + float3(0,
 
 COLOUR = """
 float3 c = C.rgb;
-float3 top = D1.x >= 0.0 ? D1 : Top, low = D2.x >= 0.0 ? D2 : Low;
+float3 top = D1.x >= 0.0 ? D1 : Top;
+[branch] if (D1.x > 1.5)                                                           // stripes, round the body and round the sleeves
+{
+    float side = abs(YZ.x), along = YZ.y - 0.3 - 0.42 * max(side - 0.05, 0.0) * saturate((YZ.y - Arm.y + 0.06) / 0.08);
+    float t = (side - Arm.x) * Arm.z + (YZ.y - Arm.y) * Arm.w;
+    if (t > 0.025 && side > Arm.x - 0.02) along = t + 0.012;
+    float f = along / 0.046, wide = max(fwidth(YZ.x) + fwidth(YZ.y), 0.0005) / 0.046;
+    top = lerp(float3(0.60, 0.58, 0.52), float3(0.030, 0.040, 0.060), Gear > 0.5 ? 1.0 : lerp(saturate((0.27 - abs(frac(f) - 0.5)) / wide + 0.5), 0.54, saturate(wide * 1.6 - 0.6)));
+}
+float3 low = D2.x >= 0.0 ? D2 : Low;
 c *= lerp(1.0, Gain * top, VC.r) * lerp(1.0, Gain * low, VC.g);
 float3 skin = D0.x >= 0.0 ? clamp(pow(D0 / float3(0.17, 0.085, 0.05), 0.45), 0.72, 1.32) : 1.0;
 c *= lerp(1.0, skin, VC.b * (1.0 - Gear));
@@ -77,8 +133,8 @@ float side = Parameters.TwoSidedSign;
 Nrm = normalize(wt * nt.x + wb * nt.y + wn * nt.z) * side;
 A = ao;
 float sk = VC.b * (1.0 - Gear);
-R = clamp((VC.a + sk * 0.09) * N.a, 0.08, 1.0);
-S = (0.35 + 0.05 * sk) * (VC.a > 0.9 ? 0.45 : 1.0);
+R = clamp((VC.a + sk * 0.07) * N.a, 0.08, 1.0);
+S = (0.35 - 0.03 * sk) * (VC.a > 0.9 ? 0.45 : 1.0);
 if (dot(Room, 1.0) > 0.001) S = 0.0;                                               // below the ground: LIGHT does it all
 Own = c;
 return dot(Room, 1.0) > 0.001 ? 0.0 : c;
@@ -105,7 +161,7 @@ return c * (1.0 + .20 * sk) + glint * 1.15;
 
 
 def info():
-    return json.load(open(os.path.join(B.PROJ, "Tools", "fort_people.json"), encoding="utf-8"))
+    return json.load(open(os.path.join(TRIAL, "clips.json") if TRIAL else os.path.join(B.PROJ, "Tools", "fort_people.json"), encoding="utf-8"))
 
 
 def _bones_default():
@@ -116,7 +172,7 @@ def _bones(path):
     """float picture without any filter or smaller versions, always in memory"""
     name = os.path.splitext(os.path.basename(path))[0]
     asset = f"{HOME}/{name}"
-    new, stamp, now = kit._stamp("fort_" + name, [path], ";3")
+    new, stamp, now = kit._stamp(MARK + "fort_" + name, [path], ";3")
     if new or not EAL.does_asset_exist(asset):
         B.import_files([path], HOME, replace=True)
         kit._done(stamp, now)
@@ -131,6 +187,21 @@ def _bones(path):
     if ch:
         EAL.save_loaded_asset(t)
     return t
+
+
+OLD = {"face": {"eyes": [[.094, .032, 1.687], [.094, -.032, 1.687]], "shut": [14, 14], "jaw": [.025, 0, 1.619]}, "arm": [.17, 1.42, .55, -.83], "bones": 59}      # for a build from before the faces moved
+
+
+def _face():
+    """eyes, jaw and arm of the first figure: defaults of the material"""
+    return OLD | json.load(open(sorted(p for p in glob.glob(os.path.join(SRC, "*.json")) if os.path.basename(p) not in ("clips.json", "fort_gear.json"))[0]))
+
+
+def _rgba(m, e):
+    a = B.expr(m, unreal.MaterialExpressionAppendVector, -1600, 3800)
+    MEL.connect_material_expressions(e, "", a, "A")
+    MEL.connect_material_expressions(e, "A", a, "B")
+    return a
 
 
 def material(cut=False, gear=False):
@@ -191,7 +262,6 @@ def material(cut=False, gear=False):
                 MEL.connect_material_expressions(q[1], "", a, "B")
                 ins[n] = a
         lp = B.expr(m, unreal.MaterialExpressionLocalPosition, -1800, 3600)
-        w = B.hlsl(m, MOVE % (hats * 2 if False else 2 ** hats.bit_length()), {**ins, "U3": gu, "LP": lp}, x=-1200, y=2400)
 
         def turn(e, a, b, x):
             t = B.expr(m, unreal.MaterialExpressionTransform, x, 3000)
@@ -202,6 +272,24 @@ def material(cut=False, gear=False):
             return t
         WL = (unreal.MaterialVectorCoordTransformSource.TRANSFORMSOURCE_WORLD, unreal.MaterialVectorCoordTransform.TRANSFORM_INSTANCE)      # not TRANSFORM_LOCAL: it leaves out the turn of the instance, the way back does not
         LW = (unreal.MaterialVectorCoordTransformSource.TRANSFORMSOURCE_LOCAL, unreal.MaterialVectorCoordTransform.TRANSFORM_WORLD)
+        wp = B.expr(m, unreal.MaterialExpressionWorldPosition, -2400, 3500)          # from this point to the camera, in the frame of the figure
+        wp.set_editor_property("world_position_shader_offset", unreal.WorldPositionIncludedOffsets.WPT_EXCLUDE_ALL_SHADER_OFFSETS)
+        sub = B.expr(m, unreal.MaterialExpressionSubtract, -2100, 3500)
+        MEL.connect_material_expressions(B.expr(m, unreal.MaterialExpressionCameraPositionWS, -2400, 3400), "", sub, "A")
+        MEL.connect_material_expressions(wp, "", sub, "B")
+        cam = turn(sub, *WL, -1900)
+        where = {}
+        f = _face()["face"]
+        for n, v in (("EyeL", (*f["eyes"][0], .5)), ("EyeR", (*f["eyes"][1], .5)), ("Jaw", (*f["jaw"], 0)), ("Arm", _face()["arm"])):
+            e = B.expr(m, unreal.MaterialExpressionVectorParameter, -1800, 3800)
+            e.set_editor_property("parameter_name", n)
+            e.set_editor_property("default_value", unreal.LinearColor(*v))
+            where[n] = e
+        arm = where.pop("Arm")
+        where["EyeL"], where["EyeR"] = (_rgba(m, where[n]) for n in ("EyeL", "EyeR"))
+        yz = B.expr(m, unreal.MaterialExpressionVertexInterpolator, -700, 3300)      # height and side in the rest pose, for the stripes
+        MEL.connect_material_expressions(B.hlsl(m, "return float2(-LP.y, LP.z) * 0.01;", {"LP": lp}, "FLOAT2", x=-1200, y=3300), "", yz, "VS")
+        w = B.hlsl(m, MOVE.replace("HATBITS", str(2 ** hats.bit_length())).replace("COLUMN", str(_face()["bones"] * 3)), {**ins, "U3": gu, "LP": lp, "Cam": cam, **where}, x=-1200, y=2400)
         B.out(m, turn(w, *LW, -900), MP.MP_WORLD_POSITION_OFFSET)
         dirs = []
         for cls in (unreal.MaterialExpressionVertexNormalWS, unreal.MaterialExpressionVertexTangentWS):
@@ -216,7 +304,7 @@ def material(cut=False, gear=False):
         room.set_editor_property("default_value", unreal.LinearColor(0, 0, 0, 0))
         room.set_editor_property("use_custom_primitive_data", True)
         room.set_editor_property("primitive_data_index", 0)
-        c = B.custom_node(m, COLOUR, {"Room": (room, ""), "C": (s[0], "RGB"), "N": (s[1], "RGBA"), "VC": (va, ""), **p, "Gain": (gain, ""), "Gear": (B.const(m, 1.0 if gear else 0.0), ""), "Wn": (dirs[0], ""), "Wt": (dirs[1], ""),
+        c = B.custom_node(m, COLOUR, {"YZ": (yz, ""), "Arm": (_rgba(m, arm), ""), "Room": (room, ""), "C": (s[0], "RGB"), "N": (s[1], "RGBA"), "VC": (va, ""), **p, "Gain": (gain, ""), "Gear": (B.const(m, 1.0 if gear else 0.0), ""), "Wn": (dirs[0], ""), "Wt": (dirs[1], ""),
                                       "D0": (kit._custom3(m, 0, 1200), ""), "D1": (kit._custom3(m, 3, 1300), ""), "D2": (kit._custom3(m, 6, 1400), "")}, {"R": "FLOAT1", "A": "FLOAT1", "S": "FLOAT1", "Nrm": "FLOAT3", "Own": "FLOAT3"})
         B.out(m, c, MP.MP_BASE_COLOR, "return")
         for q, n in ((MP.MP_ROUGHNESS, "R"), (MP.MP_AMBIENT_OCCLUSION, "A"), (MP.MP_SPECULAR, "S"), (MP.MP_NORMAL, "Nrm")):
@@ -230,7 +318,7 @@ def material(cut=False, gear=False):
         MEL.connect_material_expressions(e, "", sm, "A")
         MEL.connect_material_expressions(lit, "Lamp", sm, "B")
         B.out(m, sm, MP.MP_EMISSIVE_COLOR)
-    return kit.cached("M_FortPeople" + ("Cut" if cut else "") + ("Gear" if gear else ""), (COLOUR, LIGHT, MOVE, TURN, cut, gear, hats, 1, *BOUNCE), make)
+    return kit.cached("M_FortPeople" + ("Cut" if cut else "") + ("Gear" if gear else ""), (COLOUR, LIGHT, MOVE, TURN, cut, gear, hats, _face()["bones"], 1, *BOUNCE), make)
 
 
 def shade_material():
@@ -248,7 +336,7 @@ def shade_material():
 def _texture(name, kind):
     path, asset = os.path.join(SRC, f"T_{name}_{kind}.png"), f"{HOME}/T_{name}_{kind}"
     if os.path.exists(path):                                   # not B.tex: build_fort.py replaces it by one that never imports a changed picture again
-        new, stamp, now = kit._stamp(f"fort_T_{name}_{kind}", [path], ";1")
+        new, stamp, now = kit._stamp(f"{MARK}fort_T_{name}_{kind}", [path], ";1")
         if new or not EAL.does_asset_exist(asset):
             B.import_files([path], HOME, replace=True)
             kit._done(stamp, now)
@@ -280,6 +368,9 @@ def _instance(name, slot, i):
     MEL.set_material_instance_texture_parameter_value(mi, "B", _bones(os.path.join(SRC, f"T_{name}_B.exr")))
     for k in ("top", "low"):
         MEL.set_material_instance_vector_parameter_value(mi, k.title(), unreal.LinearColor(*i.get(k, (.2, .17, .1)), 1))
+    f = i.get("face", OLD["face"])
+    for k, v in (("EyeL", (*f["eyes"][0], math.radians(f["shut"][0]))), ("EyeR", (*f["eyes"][1], math.radians(f["shut"][1]))), ("Jaw", (*f["jaw"], 0)), ("Arm", i.get("arm", OLD["arm"]))):
+        MEL.set_material_instance_vector_parameter_value(mi, k, unreal.LinearColor(*v))
     MEL.set_material_instance_scalar_parameter_value(mi, "Gain", float(i.get("gain", 2.0)))
     MEL.update_material_instance(mi)
     EAL.save_loaded_asset(mi)
@@ -295,7 +386,7 @@ def _figure(name):
     mesh = unreal.load_asset(asset) if EAL.does_asset_exist(asset) else None
     slots = ["Body"] + [s for s in ("Cut", "Gear", "Shade") if s in i.get("slots", ("Body",))]
     mis = {s: shade_material() if s == "Shade" else _instance(name, s, i) for s in slots}
-    new, stamp, now = kit._stamp("fort_people_" + name, files, f";{DIST};5")
+    new, stamp, now = kit._stamp(MARK + "fort_people_" + name, files, f";{DIST};5")
     if mesh and not new:
         return mesh
     if mesh and mesh.get_num_lods() > 1:
@@ -359,7 +450,7 @@ def meshes(only=None):
             res[n[3:]] = unreal.load_asset(a)
     for p in sorted(glob.glob(os.path.join(SRC, "*.json"))):
         n = os.path.basename(p)[:-5]
-        if n != "fort_gear" and (not only or n in only):
+        if n not in ("fort_gear", "clips") and (not only or n in only):
             try:
                 res[n] = _figure(n)
             except Exception as e:                             # noqa: BLE001

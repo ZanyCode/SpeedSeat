@@ -96,15 +96,36 @@ def load(name, lod):
     at.data.foreach_get("color", c)
     c = c.reshape(-1, 4)
     slots = [m.name.split(".")[0] for m in me.materials]
-    CACHE[name, lod] = (ob, X, ix, w, uv["Gear"][:, 0].round().astype(int), info, c, slots, np.load(os.path.join(OUT, f"T_{name}_B.npy")))
+    CACHE[name, lod] = (ob, X, ix, w, uv["Gear"], info, c, slots, np.load(os.path.join(OUT, f"T_{name}_B.npy")))
     ob.hide_render = True
     return CACHE[name, lod]
 
 
+def face(P, code, look, F):
+    """the same as MOVE in import_fort_people.py, without visitor and blinking (--blink shuts the lids, --mouth opens the mouth)"""
+    P = P.copy()
+    kind, w = np.floor(code + 1e-4).astype(int), code - np.floor(code + 1e-4)
+    yaw, pitch, mouth, vis = (float(v) for v in look)
+    shut = max(float(opt.get("blink", 0)), -vis if vis < 0 else 0)
+    mouth = float(opt["mouth"]) if "mouth" in opt else mouth - 1 if mouth > 1 else abs(mouth) * .5
+
+    def turn(i, c, down, left):
+        q = P[i] - (np.array(c) - C0)
+        x, z = q[:, 0] * np.cos(down) + q[:, 2] * np.sin(down), q[:, 2] * np.cos(down) - q[:, 0] * np.sin(down)
+        P[i] = np.array(c) - C0 + np.stack([x * math.cos(left) - q[:, 1] * math.sin(left), x * math.sin(left) + q[:, 1] * math.cos(left), z], 1)
+    for s in (0, 1):
+        turn(kind == 1 + s, F["eyes"][s], pitch, yaw)
+        i = kind == 3 + s
+        turn(i, F["eyes"][s], w[i] / .99 * (max(pitch, -.2) * .6 * (1 - shut) + math.radians(F["shut"][s]) * shut), 0)
+    i = kind == 5
+    turn(i, F["jaw"], w[i] / .99 * math.radians(7) * mouth, 0)
+    return P
+
+
 def put(name, lod, row, gear, x, yaw, tints=None):
     ob, X, ix, w, G, info, c, slots, A = load(name, lod)
-    M = A[row].reshape(-1, 3, 4)
-    P = X - C0
+    look, M = A[row, -1], A[row, :-1].reshape(-1, 3, 4)
+    G, P = G[:, 0].round().astype(int), face(X - C0, G[:, 1], look, info["face"])
     Y = np.einsum("vk,vkij,vj->vi", w, M[ix][:, :, :, :3], P) + np.einsum("vk,vki->vi", w, M[ix][:, :, :, 3]) + C0
     hats = INFO.get("hats", 0)
     off = np.where(G > 0, (gear >> np.maximum(G - 1, 0)) & 1 == 0, np.where(G < 0, bool(gear & hats), False))

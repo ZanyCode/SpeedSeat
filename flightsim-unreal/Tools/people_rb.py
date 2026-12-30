@@ -83,6 +83,7 @@ class Avatar:
                 n = np.linalg.norm(a[:, ::2], axis=1) / np.maximum(np.linalg.norm(q[:, ::2], axis=1), 1e-5)
                 q[:, ::2] *= np.maximum(n, 1)[:, None]
                 self.V[i] = c + q
+        self.lid = lid                                         # weights of the upper lids (right, left): the garrison blinks
         self.face = {}                                         # weights of lips, cheeks and brows, for `express`
         for g in ob.vertex_groups:
             b = g.name[len(pre):].strip()

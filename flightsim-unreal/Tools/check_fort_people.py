@@ -181,7 +181,7 @@ def main():
         R = np.array(((math.cos(a), -math.sin(a), 0), (math.sin(a), math.cos(a), 0), (0, 0, 1)))
         res = {}
         for i in range(0, c["frames"], max(1, c["frames"] // 8)):
-            M = A[c["row"] + i].reshape(-1, 3, 4)
+            M = A[c["row"] + i, :-1].reshape(-1, 3, 4)
             Q = X - C0
             Y = np.einsum("vk,vkij,vj->vi", w, M[ix][:, :, :, :3], Q) + np.einsum("vk,vki->vi", w, M[ix][:, :, :, 3]) + C0
             Y = Y @ R.T + np.array((x, y, z))
