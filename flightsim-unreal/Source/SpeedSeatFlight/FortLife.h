@@ -31,6 +31,7 @@ private:
  *
  *   -fortlife        there even without the level (tests)
  *   -fortbake        scans the finished level: Content/Data/fort_walk.bin (where one can walk), Tools/out/fort_tags.json; then quits
+ *   -fortvisit       plays a visit by itself and checks what the garrison does (FortLifeCheck.cpp)
  *   -fortcost        logs the time on the game thread every 5 s
  */
 UCLASS()
@@ -64,7 +65,7 @@ private:
 	float Clock = 0.f, SinceLowPass = 100.f, SinceTower = 100.f, NoticeAge = 100.f, SinceSeen = 0.f, ShownHour = -1.f;
 	uint32 Frame = 0;
 	bool bShown = true, bWasFlying = false, bLanded = false, bAway = true, bLeadSaid = false;
-	double CostSum = 0.0, CostMost = 0.0;
+	double CostSum = 0.0, CostMost = 0.0, CostCars = 0.0, CostPeople = 0.0;
 	int32 CostN = 0;
 
 	UPROPERTY() TArray<TObjectPtr<UInstancedStaticMeshComponent>> Figures;
@@ -86,6 +87,7 @@ private:
 	void Hear();
 	void Say(ACessnaPawn* P, const FString& Text, float Seconds);
 	void Bake();
+	void Check(ACessnaPawn* P, float Dt);        // FortLifeCheck.cpp
 	int32 FigureOf(const FString& Name);
 	double Ground(const FVector& At, double Up, double Down, double Otherwise) const;
 };

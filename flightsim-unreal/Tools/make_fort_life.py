@@ -522,6 +522,22 @@ def speeds():
 
 
 
+def side_roads(segs):
+    """Tools/out/fort_side_roads.json for the terrain: lanes that leave the main roads (bays, crossings, turning loops), a point every 2 m.
+    Their ground should rise evenly from the first to the last point of each line, 3 m to both sides"""
+    meta = META if isinstance(META, dict) else None
+    if not meta:
+        return
+    road = np.concatenate([np.array(r)[:, :2] for r in meta["roads"].values()]) - np.array(meta["centre"])[:2]
+    out = {}
+    for s in segs:
+        d = np.array([np.hypot(*(road - q).T).min() for q in s.p])
+        if s.name.startswith(("bucht", "kreuz", "schleife")) and d.max() > 4.0:
+            i = np.unique(np.append(np.arange(0, len(s.p), max(1, round(2.0 / max(np.hypot(*(s.p[1] - s.p[0])), .1)))), len(s.p) - 1))
+            out[f"{s.name}_{s.id}"] = [[round(float(a), 2), round(float(b), 2)] for a, b in s.p[i]]
+    json.dump({"_": "written by make_fort_life.py; metres local to the centre", "half_width": 3.0, "lines": out}, open(os.path.join(HERE, "out", "fort_side_roads.json"), "w"), indent=0)
+
+
 def first_walk(height):
     """Content/Data/fort_walk.bin from the bare terrain, until the game has scanned the finished level (-fortbake)"""
     f = os.path.join(os.path.dirname(HERE), "Content", "Data", "fort_walk.bin")
@@ -607,6 +623,7 @@ def main():
         L.append(f"{kind} {name} {s.id} {i}")
     L += fort_life_places.lines()
     first_walk(height)
+    side_roads(segs)
     # the patrol boats: a round through the mouth of the bay, a point every 5 m
     b = catmull(fort_life_places.BOATS, True, 5.0)
     for x, y in b[::4]:

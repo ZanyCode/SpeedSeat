@@ -3,6 +3,8 @@ headings in degrees, 0 = north, 90 = east. Doors come from the level (tags FortH
 import json
 import math
 import os
+import struct
+import zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TAGS = os.path.join(HERE, "out", "fort_tags.json")
@@ -44,7 +46,7 @@ SPOTS = {
     "werkstatt": row(-440, 502, 3, 0, 22, 180, "work", 60, 160) + row(-470, 560, 4, 0, 9, 90, "work", 50, 150) + ring(-482, 610, 1.1, 2, "talk", 20, 60) + row(-445, 600, 2, 7, 0, 0, "work", 40, 100),
     "hafen": row(-226, -190, 3, 0, -9, 0, "work", 40, 120) + row(-222, -300, 3, 0, -8, 0, "work", 40, 120) + ring(-252, -170, 1.1, 2, "talk", 30, 90) + [(-262, -400, 0, "idle", 30, 80)],
     "angeln": row(-197.5, -90, 3, 0, -7, 0, "fish", 300, 900),
-    "vorfeld": row(-780, 180, 2, 0, 70, 180, "work", 60, 150) + row(-790, 420, 3, 6, 0, 90, "work", 60, 150) + ring(-740, 300, 1.1, 3, "talk", 30, 90) + [(-835, 330, 180, "look_up", 20, 50)],
+    "vorfeld": row(-780, 180, 2, 0, 70, 180, "work", 60, 150) + row(-790, 420, 3, 6, 0, 90, "work", 60, 150) + ring(-740, 300, 1.1, 3, "talk", 30, 90) + [(-828, 337, 180, "look_up", 20, 50)],
     "shelter": row(-745, 668, 3, 0, 55, 0, "work", 50, 140) + ring(-752, 740, 1.1, 2, "talk", 30, 80),
     "gipfel": [(806, 590, 200, "look_up", 60, 160), (845, 625, 90, "work", 60, 160), (800, 650, 300, "idle", 60, 160)],
     "silo": [(742, 75, 0, "work", 60, 160), (775, 90, 270, "talk", 40, 100), (775, 88.6, 90, "talk", 40, 100), (730, 30, 45, "idle", 40, 100)],
@@ -57,7 +59,7 @@ RANKS = {        # clip, m/s, files, m apart, m half width; the corners of the r
 }
 # how many, role, home, hours:what; figures are chosen from those that exist for the role
 PEOPLE = [
-    (2, "guard", "wache", "0-12:wache_west 12-24:wache_hafen"), (1, "guard", "bunker", "5-22:wache_bunker"), (2, "guard", "bunker", "6-23:bunkertor"),
+    (1, "guard", "wache", "0-12:wache_west 13-14:essen"), (1, "guard", "wache", "12-24:wache_west 9-10:lager"), (1, "guard", "wache", "0-12:wache_hafen 13-14:essen"), (1, "guard", "wache", "12-24:wache_hafen 9-10:lager"), (1, "guard", "bunker", "5-22:wache_bunker"), (2, "guard", "bunker", "6-23:bunkertor"),
     (8, "soldier", "kaserne_1", "6-7:essen 8.5-10.5:trupp 12-13:essen 14.5-16:trupp 16.5-19:lager 19-22:feuer"),
     (10, "soldier", "kaserne_2", "6.5-7.5:essen 8-11.5:hafen 12.5-13.5:essen 15.5-18.5:football 19.5-22:lager"),
     (2, "patrol", "kaserne_3", "5-14:streife_lager 17-19:lager"), (2, "patrol", "kaserne_3", "14-24:streife_lager 7-9:essen"),
@@ -70,7 +72,7 @@ PEOPLE = [
 ]
 
 
-FIGURES = {"mechanic": ("mechanic_m", "mechanic_f"), "officer": ("officer", "radar"), "docker": ("sailor", "soldier_b", "sailor", "soldier_g")}
+FIGURES = {"mechanic": ("mechanic_m", "mechanic_f"), "officer": ("officer", "radar"), "docker": ("sailor", "soldier_b")}
 SOLDIERS = ("soldier_a", "soldier_f", "soldier_b", "soldier_c", "soldier_g", "soldier_d")
 
 
@@ -93,9 +95,32 @@ def homes():
     return r
 
 
+def settle(x, y, what):
+    """a place in something solid moves to the nearest free ground (fort_walk.bin, scanned by the game)"""
+    f = os.path.join(os.path.dirname(HERE), "Content", "Data", "fort_walk.bin")
+    b = open(f, "rb").read() if os.path.exists(f) else b""
+    if not settle.grid:
+        settle.grid = (struct.unpack("<5i", b[4:24]), zlib.decompress(b[24:])) if b[:4] == b"FWK1" else ((0, 0, 0, 0, 0), b"")
+    (x0, y0, nx, ny, _), k = settle.grid
+
+    def free(u, v):
+        i, j = math.floor(u) - x0, math.floor(v) - y0
+        return not k or not (0 <= i < nx and 0 <= j < ny) or k[i * ny + j]
+    if free(x, y):
+        return x, y
+    best = min(((math.hypot(i * .5, j * .5), x + i * .5, y + j * .5) for i in range(-8, 9) for j in range(-8, 9) if free(x + i * .5, y + j * .5)), default=None)
+    if best is None or best[0] > 2.6:
+        print(f"{what}: ({x:.1f} {y:.1f}) is in something solid, " + ("nothing free near it" if best is None else f"{best[0]:.1f} m from free ground"))
+    return best[1:] if best else (x, y)
+
+
+settle.grid = None
+
+
 def lines():
-    L = [f"home {n} {x:.2f} {y:.2f} {a:.1f}" for n, (x, y, a) in homes().items()]
+    L = [f"home {n} {x:.2f} {y:.2f} {a:.1f}" for n, (x, y, a) in ((n, (*settle(x, y, n), a)) for n, (x, y, a) in homes().items())]
     for g, S in SPOTS.items():
+        S = [s if s[3] in ("sit", "fish") else (*settle(s[0], s[1], g), *s[2:]) for s in S]      # seats and the edge of the quay are meant so
         L += [f"spot {g} {x:.2f} {y:.2f} {a % 360:.1f} {c} {lo} {hi}" for x, y, a, c, lo, hi in S]
     for n, (clip, v, files, apart, wide, pts) in RANKS.items():
         L.append(f"rank {n} {clip} {v} {files} {apart} {wide} " + " ".join(f"{x} {y}" for x, y in pts))

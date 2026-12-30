@@ -115,6 +115,7 @@ bool FFlGround::FindWay(const FFlVec& A, const FFlVec& B, std::vector<FFlVec>& O
 	std::reverse(Cells.begin(), Cells.end());
 	// as straight as possible
 	size_t At = 0;
+	if (Cells.size() > 1 && !Clear(A, Cells[1])) Out.push_back(Cells[0]);      // first to the middle of its own cell
 	while (At + 1 < Cells.size())
 	{
 		size_t Far = At + 1;
@@ -460,7 +461,7 @@ void FFlCrowd::Move(int Who, float Dt, const FFlTraffic& T, const std::vector<FF
 	const int Here = Ground.Cell(Q.P.X, Q.P.Y);
 	const FFlVec Next = Q.P + FFlVec(std::cos(Want), std::sin(Want)) * 1.0;
 	const int There = Ground.Cell(Next.X, Next.Y);
-	if (There >= 0 && NearLane[There] && T.Coming(Next, 0.6f, 4.f) && !(Here >= 0 && NearLane[Here] && T.Coming(Q.P, 0.5f, 4.f))) V = 0.f;
+	if (There >= 0 && NearLane[There] && T.Coming(Next, 0.6f, 5.5f) && !(Here >= 0 && NearLane[Here] && T.Coming(Q.P, 0.5f, 4.f))) V = 0.f;
 
 	Q.SideFor = std::max(Q.SideFor - Dt, 0.f);
 	Q.Back = std::max(Q.Back - Dt, 0.f);
@@ -469,7 +470,7 @@ void FFlCrowd::Move(int Who, float Dt, const FFlTraffic& T, const std::vector<FF
 	if (!bOpen)
 	{
 		static const float Tries[] = { 0.f, 0.45f, 0.9f, 1.35f, 1.8f, -0.45f, -0.9f, -1.35f, -1.8f, 2.4f, -2.4f, 3.14f };
-		const double Reach = std::min(std::max(0.75, V * 0.55), std::max(Dist, 0.15));
+		const double Reach = Q.Stuck > 0.8f ? 0.25 : std::min(std::max(0.75, V * 0.55), std::max(Dist, 0.15));      // stuck: feel the way
 		for (float A : Tries)
 		{
 			if (std::abs(A) > 2.f && Q.Stuck < 1.f && Q.Back <= 0.f) break;      // steps back only when nothing else helps
@@ -493,8 +494,15 @@ void FFlCrowd::Move(int Who, float Dt, const FFlTraffic& T, const std::vector<FF
 	Q.V += std::min(std::max(V - Q.V, -6.f * Dt), 3.f * Dt);
 	if (Q.V < 0.03f) Q.V = 0.f;
 	const double Go = std::min(double(Q.V * Dt), Dist);
-	const FFlVec P = Q.P + FFlVec(std::cos(Q.Yaw), std::sin(Q.Yaw)) * Go;
-	const bool bFloor = Ground.CanStand(P.X, P.Y) || Dist < 1.6 || !Ground.CanStand(Q.P.X, Q.P.Y);
+	FFlVec P = Q.P + FFlVec(std::cos(Q.Yaw), std::sin(Q.Yaw)) * Go;
+	bool bFloor = Ground.CanStand(P.X, P.Y) || Dist < 1.6 || !Ground.CanStand(Q.P.X, Q.P.Y);
+	if (!bFloor && Go > 0.0)
+	{
+		// a hair's breadth from the corner of a wall: slide along it
+		const FFlVec Px(P.X, Q.P.Y), Py(Q.P.X, P.Y);
+		if (Ground.CanStand(Px.X, Px.Y)) { P = Px; bFloor = true; }
+		else if (Ground.CanStand(Py.X, Py.Y)) { P = Py; bFloor = true; }
+	}
 	if (Go > 0.0 && bFloor && !Taken(P, Who, Body, T, Obstacles)) Q.P = P;
 	else Q.V = 0.f;
 	Q.P.Z = Ground.HeightAt(Q.P.X, Q.P.Y);
@@ -691,6 +699,11 @@ void FFlCrowd::PeopleOnRoads(std::vector<FFlObstacle>& Out) const
 		if (Q.State == FFlPerson::Inside) continue;
 		const int C = Ground.Cell(Q.P.X, Q.P.Y);
 		if (C >= 0 && NearLane[C]) Out.push_back({ Q.P, Body, false });
+		if (Q.V < 0.3f) continue;
+		// and where he will be in a moment: drivers slow down for somebody who is about to step onto the road
+		const FFlVec N = Q.P + FFlVec(std::cos(Q.Yaw), std::sin(Q.Yaw)) * double(Q.V * 1.1f);
+		const int D = Ground.Cell(N.X, N.Y);
+		if (D >= 0 && NearLane[D] && C >= 0 && NearLane[C]) Out.push_back({ N, Body, false });
 	}
 }
 
@@ -752,7 +765,7 @@ void FFlCrowd::Step(float Dt, float InHour, const FFlTraffic& T, const std::vect
 		const bool bLast = Q.WayAt + 1 >= Q.Way.size();
 		Move(i, Dt, T, Obstacles, Q.Way[Q.WayAt], Q.Pace, bLast);
 		const double D = FFlVec::Dist2D(Q.P, Q.Way[Q.WayAt]);
-		if (D < (bLast ? (Q.Stuck > 2.f && Q.Duty >= -1 ? 0.9 : 0.12) : Q.Stuck > 2.f ? 1.4 : 0.7))
+		if (D < (bLast ? (Q.Stuck > 2.f && Q.Duty >= -1 ? 0.9 : 0.12) : 0.35))
 		{
 			if (!bLast) { ++Q.WayAt; continue; }
 			Q.V = 0.f;

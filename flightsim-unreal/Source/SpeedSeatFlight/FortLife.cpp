@@ -53,7 +53,8 @@ namespace
 		if (Is("look_up")) return Q.Seed % 3 ? TEXT("look_up") : TEXT("point_up");
 		if (Is("talk")) return Q.Seed % 2 ? TEXT("talk") : TEXT("listen");
 		if (Is("work")) return Q.Seed % 3 ? TEXT("work") : TEXT("kneel");
-		if (Is("sit") || Is("fish")) return Q.Seed % 2 ? TEXT("sit") : TEXT("sit_talk");
+		if (Is("fish")) return TEXT("fish");
+		if (Is("sit")) return Q.Seed % 2 ? TEXT("sit") : TEXT("sit_talk");
 		if (Q.State == FFlPerson::Playing) return TEXT("stand");
 		if (Q.Role == "guard") return TEXT("guard");
 		if (Q.Role == "officer") return Q.Seed % 2 ? TEXT("clipboard") : TEXT("binoculars");
@@ -398,8 +399,10 @@ void AFortLife::Tick(float Dt)
 	const APlayerCameraManager* Cam = UGameplayStatics::GetPlayerCameraManager(this, 0);
 	if (!Sim || !Cam || Dt <= 0.f) return;
 	const FVector Eye = Cam->GetCameraLocation(), Look = Cam->GetCameraRotation().Vector();
+	static const bool bCheck = FParse::Param(FCommandLine::Get(), TEXT("fortvisit"));
 	if (FVector::DistSquared2D(Eye, UFortState::Centre) > FMath::Square(Reach))
 	{
+		if (bCheck) { Sim->Step.Wait(); Check(Cast<ACessnaPawn>(UGameplayStatics::GetPlayerPawn(this, 0)), Dt); }
 		Hide(true);
 		bAway = true;
 		return;
@@ -414,9 +417,13 @@ void AFortLife::Tick(float Dt)
 
 	ACessnaPawn* P = Cast<ACessnaPawn>(UGameplayStatics::GetPlayerPawn(this, 0));
 	Hear();
+	if (bCheck) Check(P, Dt);
 	Visitors(P, Dt);
+	const double T1 = FPlatformTime::Seconds();
 	ShowCars(Dt, Eye, Look);
+	const double T2 = FPlatformTime::Seconds();
 	ShowPeople(Eye, Look);
+	const double T3 = FPlatformTime::Seconds();
 	ShowBoat(Dt, Eye);
 	ShowParts(Dt, Eye);
 
@@ -436,12 +443,14 @@ void AFortLife::Tick(float Dt)
 	if (!bCost) return;
 	const double Ms = (FPlatformTime::Seconds() - T0) * 1000.0;
 	CostSum += Ms;
+	CostCars += (T2 - T1) * 1000.0;
+	CostPeople += (T3 - T2) * 1000.0;
 	CostMost = FMath::Max(CostMost, Ms);
 	if (Waited > 0.0001) UE_LOG(LogTemp, Display, TEXT("FortLife: waited %.2f ms for the other thread"), Waited * 1000.0);
 	if (++CostN >= 300)
 	{
-		UE_LOG(LogTemp, Display, TEXT("FortLife: %.3f ms on the game thread on average, %.3f ms at most, of 300 pictures; the other thread %.3f ms"), CostSum / CostN, CostMost, Sim->StepMs);
-		CostSum = CostMost = 0.0;
+		UE_LOG(LogTemp, Display, TEXT("FortLife: %.3f ms on the game thread on average, %.3f ms at most, of 300 pictures (vehicles %.3f, people %.3f); the other thread %.3f ms"), CostSum / CostN, CostMost, CostCars / CostN, CostPeople / CostN, Sim->StepMs);
+		CostSum = CostMost = CostCars = CostPeople = 0.0;
 		CostN = 0;
 	}
 }
@@ -506,10 +515,12 @@ void AFortLife::Visitors(ACessnaPawn* P, float Dt)
 		const FFlVec End = Sim->Guide.Stand;
 		const bool bField = FFlVec::Dist2D(At, End) < 1400.0;
 		const bool bRunway = Sim->Guide.OnRunway(At, 12.0);
-		// on it, or low and near and about to be
-		const FVector V = P->GetVelocity();
-		const FFlVec Soon(At.X + V.X * 0.01 * 25.0, At.Y + V.Y * 0.01 * 25.0);
-		const bool bComing = !bGround && High < 260.0 && (Sim->Guide.OnRunway(Soon, 60.0) || Sim->Guide.OnRunway(FFlVec(At.X + V.X * 0.12, At.Y + V.Y * 0.12), 60.0) || bRunway);
+		// on it, or on the way to it: within the next minute low over it at this speed and rate of descent
+		const FVector V = M.Attitude.RotateVector(M.VelBody);          // north, east, down, m/s
+		bool bComing = false;
+		if (!bGround && High < 500.0)
+			for (float T = 0.f; T <= 60.f && !bComing; T += 3.f)
+				bComing = High - V.Z * T < 90.0 && Sim->Guide.OnRunway(FFlVec(At.X + V.X * T, At.Y + V.Y * T), 25.0);
 		Sim->Traffic.bRunwayFree = !(bComing || bGround && bRunway);
 		if (!bGround && High > 8.0) { bWasFlying = true; bLanded = false; bLeadSaid = false; }
 		if (bGround && bWasFlying && bField && Speed < 45.f) { bLanded = true; bWasFlying = false; }
@@ -577,10 +588,10 @@ void AFortLife::ShowPeople(const FVector& Eye, const FVector& Look)
 		const FVector D = W - Eye;
 		const double Dist = D.Size();
 		// far or behind the camera: seldom
-		const uint32 Every = Dist > PeopleReach ? 30 : Dist > 15000.0 ? 3 : Dist > 2500.0 && (D | Look) < Dist * 0.3 ? 6 : 1;
+		const uint32 Every = Dist > PeopleReach ? 30 : Dist > 2500.0 && (D | Look) < Dist * 0.35 ? 10 : Dist > 15000.0 ? 4 : Dist > 5000.0 ? 2 : 1;
 		if (bOut == S.bOut && (Frame + i) % Every) continue;
-		if (Dist < 9000.0 && (Frame + i) % 5 == 0) S.LiftTo = float(Ground(W, 60.0, 90.0, W.Z) - W.Z);
-		S.Lift = Dist < 9000.0 ? FMath::Lerp(S.Lift, S.LiftTo, 0.3f) : 0.f;
+		if (Dist < 6000.0 && (Frame / Every + i) % 10 == 0) S.LiftTo = float(Ground(W, 60.0, 90.0, W.Z) - W.Z);
+		S.Lift = Dist < 6000.0 ? FMath::Lerp(S.Lift, S.LiftTo, 0.3f) : 0.f;
 		W.Z += S.Lift;
 		const bool bSport = S.Sport >= 0 && Q.State == FFlPerson::Playing;
 		const int32 F = bSport ? S.Sport / 1000 : S.Figure, I = bSport ? S.Sport % 1000 : S.Instance;
@@ -681,7 +692,8 @@ void AFortLife::ShowCars(float Dt, const FVector& Eye, const FVector& Look)
 		if (bRuns)
 		{
 			if (Dist < 60000.0 && Snd) Snd->Engine(i + 1, S.bLorry ? EFortLoop::Lorry : EFortLoop::Car, Mid + FVector(0, 0, 100), Vel, S.Rev);
-			if (Fx && Dist < 150000.0 && V > 1.f) Fx->Dust(i + 1, Rw, Vel, S.bLorry ? 200.f : 140.f);
+			// runway and apron are paved
+			if (Fx && Dist < 150000.0 && V > 1.f && !(R.X < -700.0 && R.X > -930.0)) Fx->Dust(i + 1, Rw, Vel, S.bLorry ? 200.f : 140.f);
 		}
 		if (!bNow) continue;
 		FRotator Rot = (Fw - Rw).Rotation();
@@ -807,7 +819,8 @@ void AFortLife::Bake()
 	TArray<uint8> Raw;
 	Raw.SetNumZeroed(Nx * Ny * 3);
 	int16* High = reinterpret_cast<int16*>(Raw.GetData() + Nx * Ny);
-	const FCollisionShape Body = FCollisionShape::MakeCapsule(28.f, 75.f);
+	const FCollisionShape Body = FCollisionShape::MakeBox(FVector(50.0, 50.0, 65.0));      // the whole cell, or a fence would slip through between two
+	TMap<FString, int32> In;
 	int32 Free = 0, Built = 0;
 	for (int32 i = 0; i < Nx; ++i)
 		for (int32 j = 0; j < Ny; ++j)
@@ -818,9 +831,10 @@ void AFortLife::Bake()
 			double Land = Top.ImpactPoint.Z;
 			bool bLand = Cast<ALandscapeProxy>(Top.GetActor()) != nullptr;
 			FHitResult Under = Top;
+			FCollisionQueryParams Q = Params;
 			for (int32 n = 0; n < 12 && !bLand; ++n)
 			{
-				FCollisionQueryParams Q = Params;
+				if (Under.GetComponent()) Q.AddIgnoredComponent(Under.GetComponent());      // otherwise the ray starts inside a slab and stays there
 				if (!W->LineTraceSingleByObjectType(Under, Under.ImpactPoint - FVector(0, 0, 2), At - FVector(0, 0, 6000), Static, Q)) break;
 				Land = Under.ImpactPoint.Z;
 				bLand = Cast<ALandscapeProxy>(Under.GetActor()) != nullptr;
@@ -829,12 +843,34 @@ void AFortLife::Bake()
 			High[i * Ny + j] = int16(FMath::Clamp(Over < 60.0 || !bLand ? Z : Land, -30000.0, 32000.0));
 			const bool bPier = Land < 50.0 && Z > 60.0 && Z < 400.0;
 			if (Over > 30.0) ++Built;
-			if (Z < 40.0 || Top.ImpactNormal.Z < 0.8 || (Over > 60.0 && !bPier)) continue;
+			if (bLand && Over > 215.0 && !bPier)
+			{
+				// under a roof: eaves, a porch, an open door, a carport. People go there, but do not take it as a short cut
+				FHitResult Floor;
+				const FVector Head(At.X, At.Y, Land + 185.0);
+				if (Land < 40.0 || !W->LineTraceSingleByObjectType(Floor, Head, Head - FVector(0, 0, 230), Static, Params) || Floor.bStartPenetrating) continue;
+				const double F = Floor.ImpactPoint.Z;
+				if (F - Land > 60.0 || FMath::Abs(Floor.ImpactNormal.Z) < 0.8 || W->OverlapAnyTestByObjectType(FVector(At.X, At.Y, F + 40.0 + 65.0), FQuat::Identity, Static, Body, Params)) continue;
+				High[i * Ny + j] = int16(FMath::Clamp(F, -30000.0, 32000.0));
+				Raw[i * Ny + j] = 2;
+				++Free;
+				continue;
+			}
+			if (Z < 40.0 || FMath::Abs(Top.ImpactNormal.Z) < 0.8 || (Over > 60.0 && !bPier)) continue;
 			if (bPier) High[i * Ny + j] = int16(Z);
-			if (W->OverlapAnyTestByObjectType(FVector(At.X, At.Y, Z + 40.0 + 75.0), FQuat::Identity, Static, Body, Params)) continue;
+			if (W->OverlapAnyTestByObjectType(FVector(At.X, At.Y, Z + 40.0 + 65.0), FQuat::Identity, Static, Body, Params))
+			{
+				TArray<FOverlapResult> Over2;
+				if ((i + j) % 7 == 0 && W->OverlapMultiByObjectType(Over2, FVector(At.X, At.Y, Z + 40.0 + 65.0), FQuat::Identity, Static, Body, Params) && Over2.Num() && Over2[0].GetActor())
+					++In.FindOrAdd(Over2[0].GetActor()->GetActorNameOrLabel() + TEXT(" ") + GetNameSafe(Over2[0].GetComponent()) + (Top.GetActor() == Over2[0].GetActor() ? TEXT(" stands on it") : TEXT("")));
+				continue;
+			}
 			Raw[i * Ny + j] = 1;
 			++Free;
 		}
+	In.ValueSort(TGreater<int32>());
+	int32 Told = 0;
+	for (const auto& [Name, Num] : In) if (Told++ < 25) UE_LOG(LogTemp, Display, TEXT("FortLife: in the way: %s, about %d m2"), *Name, Num * 7);
 	TArray<uint8> Out;
 	int32 Size = FCompression::CompressMemoryBound(NAME_Zlib, Raw.Num());
 	Out.SetNumUninitialized(24 + Size);
