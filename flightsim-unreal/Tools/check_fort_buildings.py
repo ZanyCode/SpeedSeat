@@ -67,6 +67,9 @@ def props():
     big = {"kit:container": 3.2, "shade": 3.3, "kit:laundry_line": 2.0, "tent": 3.4, "veg": 3.6}
     for name, x, y, yaw, *_ in P.PROPS + P.TREES:
         r, t = big.get(name, 0.8), []
+        g = [H(x + a * r, y + b * r) for a in (-1, 0, 1) for b in (-1, 0, 1)]
+        if name[:3] != "SM_" and max(g) - min(g) > 0.35:
+            t.append(f"slope {max(g) - min(g):.1f} m")
         lane = min((seg((x, y), a, b), n) for n, L in life["lines"].items() for a, b in zip(L[:-1], L[1:]))
         if lane[0] < r + 2.2:
             t.append(f"lane {lane[1]} {lane[0]:.1f} m")

@@ -639,7 +639,7 @@ def spindle(k, x, y, z0, z1, r=0.24):
 
 def giant(k):
     """SpeedSeat XXL: 9.4 m, on three spindles, looks to -x. The steering wheel is of the ordinary size."""
-    A, SH, PAD, STR = S("smooth", 0.30, 0.31, 0.31), S("smooth", 0.095, 0.10, 0.11), S("cloth", 0.17, 0.17, 0.18), S("cloth", 0.62, 0.30, 0.03)
+    A, SH, PAD, STR = S("smooth", 0.30, 0.31, 0.31), S("smooth", 0.095, 0.10, 0.11), S("cloth", 0.040, 0.041, 0.046), S("cloth", 0.62, 0.30, 0.03)
     k.box(-3.3, 3.3, -2.7, 2.7, 0.0, 0.35, S("smooth", 0.10, 0.11, 0.11))
     for x, y in ((-2.4, 2.0), (-2.4, -2.0), (2.3, 0.0)):
         k.cyl((x, y, 0.35), 0.62, 0.55, 0.75, YEL, 16)
@@ -671,6 +671,13 @@ def giant(k):
             y = s * 0.62
             k.poly([(x0 - 0.05, y - 0.17, z0), (x0 - 0.05, y + 0.17, z0), (x1 - 0.05, y + 0.17, z1), (x1 - 0.05, y - 0.17, z1)][::-1], STR)
         k.poly([(-1.9, s * 0.62 - 0.17, 4.17), (-1.9, s * 0.62 + 0.17, 4.17), (0.95, s * 0.62 + 0.17, 4.02), (0.95, s * 0.62 - 0.17, 4.02)][::-1], STR)
+        for r0, r1 in zip(B[:4], B[1:5]):                                             # ochre edge on the wings of the back and of the seat
+            i = 2 if s < 0 else 8
+            a_, b_ = Vector(r0[i]), Vector(r1[i])
+            k.beam(a_, b_, 0.13, 0.13, STR, up=Y)
+        for r0, r1 in zip(R[1:-1], R[2:]):
+            i = 2 if s < 0 else 8
+            k.beam(r0[i], r1[i], 0.13, 0.13, STR, up=Y)
         k.cyl((2.12, s * 0.62, 7.62), 0.17, 0.17, 0.4, RUB, 10, axis="x") if False else None
     k.print_("emblem", (2.30 - 0.72, 0, 8.5), NY, (0.2, 0, 1), w=0.9) if False else None
     k.print_("emblem", (2.30, 0, 8.55), NY, (0.21, 0, 1), w=1.0)
