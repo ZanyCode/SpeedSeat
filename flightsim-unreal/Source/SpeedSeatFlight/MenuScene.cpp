@@ -3,6 +3,7 @@
 
 #include "CessnaPawn.h"
 #include "FlightDayNight.h"
+#include "FlightEggs.h"
 #include "FlightGameMode.h"
 #include "FlightHUD.h"
 #include "Components/DirectionalLightComponent.h"
@@ -260,6 +261,7 @@ void ACessnaPawn::UpdateMenuShots(float Dt)
 				{ TEXT("menu_7_auswahl_jet"), TEXT("page_choose"), TEXT("craft_eurofighter"), FString(), false, 0, 3.f },
 				{ TEXT("karte_1_beide"), TEXT("page_map"), TEXT("mappart_0"), TEXT("cessna"), false, 0, 2.5f }, { TEXT("karte_2_vulkaninsel"), TEXT("page_map"), TEXT("mappart_1"), FString(), false, 0, 2.5f },
 				{ TEXT("karte_3_tormenta"), TEXT("page_map"), TEXT("mappart_2"), FString(), false, 0, 2.5f },
+				{ TEXT("karte_4_entdeckt"), TEXT("page_map"), TEXT("mappart_1"), FString(), false, 0, 2.5f },
 				{ TEXT("menu_8_erweitert"), TEXT("page_advanced"), FString(), FString(), false, 0, 2.5f } };
 			for (const FCraftInfo& C : CraftList())
 			{
@@ -322,6 +324,12 @@ void ACessnaPawn::UpdateMenuShots(float Dt)
 			CameraMode = S.Name.StartsWith(TEXT("mini_cockpit")) ? EFlightCamera::Cockpit : EFlightCamera::Chase;
 			Hud->SetMiniMap(S.Name.StartsWith(TEXT("mini_norden")) ? 0 : 1);
 			Hud->ShowFortHint(bFort);
+			if (AFlightEggs* Eg = AFlightEggs::Get(GetWorld()))
+			{
+				static const TSet<FName> Own = Eg->Found;      // the player's own ones come back with the next picture
+				Eg->Found = Own;
+				if (S.Name.Contains(TEXT("entdeckt"))) for (const AFlightEggs::FEgg& E : Eg->Eggs) Eg->Found.Add(E.Id);
+			}
 			Hud->bNothing = S.Click == TEXT("nothing");
 			bAutopilot = S.bAir && !Hud->bNothing;
 			Hud->ShowHints(S.Hints != 0);

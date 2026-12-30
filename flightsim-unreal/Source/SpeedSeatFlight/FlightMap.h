@@ -70,6 +70,8 @@ public:
 	void AddLines(FCanvasPen& Pen, const FView& V, float Unit) const;
 	/** A runway with a light border. */
 	void AddRunway(FCanvasPen& Pen, const FView& V, const FRunway& R, const FLinearColor& C, float LeastPx) const;
+	/** A convex area, cut at the frame. */
+	static void AddShape(FCanvasPen& Pen, const FView& V, TArray<FVector2D> P, const FLinearColor& C);
 	/** Cut to the frame; false = nothing left. */
 	static bool Clip(const FView& V, FVector2D& A, FVector2D& B, double Edge = 0.0);
 
