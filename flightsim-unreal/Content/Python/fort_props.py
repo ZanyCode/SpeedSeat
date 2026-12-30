@@ -23,6 +23,7 @@ THINGS = {
     "desk": ("yfclfi0", 0, 1024), "armchair": ("ygosbjh", 0, 512), "files_cab": ("yf1fafl", 0, 512), "files": ("yfnjcbs", 0, 512), "binder": ("yghlef3", 0, 256), "tray": ("yfnkcdi", 0, 256), "towel": ("vgbibg0", 0, 256),
     "carton": ("tfglaawra", 0, 512), "carton_big": ("vgyidauaw", 0, 512), "carton_flat": ("vicifcy", 0, 512), "workbench": ("wbuidixga", 1, 1024), "engine": ("xgziee2", 0, 512), "motor": ("wdkmfhdaw", 0, 512),
     "manifold": ("xh2kajh", 0, 512), "gearbox": ("xf4fcdi", 0, 512), "exhaust": ("wcvoagh", 0, 256), "gas": ("yhejcam", 0, 512), "tyre": ("yc2kdcsqx", 0, 512), "bagstack": ("yd0pbia", 0, 512), "briefcase": ("wk2jchx", 0, 256), "blanket": ("ycblbew", 0, 512)}
+NEAR = {"rack", "steel_table", "cabinet", "armchair"}                                             # thin legs: the coarsest step would lose them and hover
 DULL = {"sandbags": 0.62, "sandpile": 0.62, "bagstack": 0.62, "crate": 0.35, "crate_long": 0.35, "pallet": 0.3}
 OUT_COL = """
 float3 c = lerp(C.rgb, dot(C.rgb, float3(0.3, 0.6, 0.1)) * float3(1.12, 1.0, 0.80), Dull); R = O.g; A = O.r; Nrm = N.rgb;
@@ -115,15 +116,15 @@ def thing(name, inside=False):
         if any(got.get(q) != tex[s] for q, s in (("C", "B"), ("N", "N"), ("O", "ORM"))):
             raise RuntimeError(f"fort props: the textures of {name} did not get into its material: {got}")
         EAL.save_loaded_asset(mi)
-    if not EAL.does_asset_exist(path):
+    if not EAL.does_asset_exist(path) or (name in NEAR and unreal.load_asset(path).get_num_lods() > 2):
         meshes = sorted(p for p in files if "/StaticMeshes/" in p)
-        mesh = EAL.duplicate_asset(meshes[which], path)
+        mesh = unreal.load_asset(path) if EAL.does_asset_exist(path) else EAL.duplicate_asset(meshes[which], path)
         ns = mesh.get_editor_property("nanite_settings")
         ns.enabled = False
         mesh.set_editor_property("nanite_settings", ns)
         n = mesh.get_num_triangles(0)
         r = mesh.get_bounds().sphere_radius / 100
-        L = [(1.0, 1.0)] + ([(0.35, min(0.9, 2.54 * r / 14))] if n > 500 else []) + ([(0.10, min(0.5, 2.54 * r / 40))] if n > 1200 else [])
+        L = [(1.0, 1.0)] + ([(0.35, min(0.9, 2.54 * r / 14))] if n > 500 else []) + ([(0.10, min(0.5, 2.54 * r / 40))] if n > 1200 and name not in NEAR else [])
         o = unreal.StaticMeshReductionOptions()
         o.auto_compute_lod_screen_size = False
         o.reduction_settings = [unreal.StaticMeshReductionSettings(percent_triangles=a, screen_size=b) for a, b in L]
@@ -133,7 +134,7 @@ def thing(name, inside=False):
         sme.add_simple_collisions(mesh, unreal.ScriptCollisionShapeType.BOX)
         B.log(f"fort props: {name} {[mesh.get_num_triangles(k) for k in range(mesh.get_num_lods())]} triangles, textures {size}")
     mesh = unreal.load_asset(path)
-    if mesh.get_material(0) != mi:
+    if mesh.get_material(0) != mi or name in NEAR:
         for i in range(len(mesh.static_materials)):
             mesh.set_material(i, mi)
         EAL.save_loaded_asset(mesh)

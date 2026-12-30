@@ -307,9 +307,13 @@ def tool_cart(k):
             z += h
         for x in (-0.17, 0.17):
             for y in (-0.31, 0.31):
-                k.cyl((x, y - 0.018, 0.062), 0.062, 0.062, 0.036, BLACK, 12, axis="y")
+                k.cyl((x, y - 0.025, 0.062), 0.062, 0.062, 0.05, BLACK, 12 if k.lod == 0 else 16, axis="y", bottom=True)
                 k.box(x - 0.03, x + 0.03, y - 0.03, y + 0.03, 0.115, 0.14, DARKM, bottom=True)
         k.pipe([(-0.18, 0.38, 0.80), (-0.18, 0.47, 0.84), (0.18, 0.47, 0.84), (0.18, 0.38, 0.80)], 0.013, METAL, 6)
+    else:                                                                     # castors far away: without them the chest hovers
+        for x in (-0.17, 0.17):
+            for y in (-0.31, 0.31):
+                k.box(x - 0.05, x + 0.05, y - 0.03, y + 0.03, 0, 0.14, BLACK)
     if k.lod == 0:
         for i in range(6):                                                    # spanners, a hammer, a rag
             k.beam((-0.16, -0.30 + i * 0.06, 0.95), (-0.02 + 0.02 * i, -0.29 + i * 0.06, 0.95), 0.016, 0.008, METAL)
@@ -1060,7 +1064,7 @@ def crates(k):
     for x, y, z, s, yaw, p in ((0, 0, 0, 1.2, 4, "beans"), (0.1, 1.35, 0, 1.2, -3, "beans"), (0.05, 0.6, 1.2, 1.2, 9, "up"), (-1.45, 0.4, 0, 1.2, 2, "beans"), (-1.4, 1.8, 0, 1.1, 14, "up")):
         k.push(x, y, z, yaw)
         h = s / 2
-        k.box(-h, h, -h, h, 0.08, s, WOOD)
+        k.box(-h, h, -h, h, 0.08 if k.lod < 2 or z else 0.0, s, WOOD)
         if k.lod < 2:
             for a in (-1, 1):
                 k.quiet += 1
@@ -1072,7 +1076,7 @@ def crates(k):
                 k.quiet -= 1
             k.print_(p, (h + 0.034, 0, s * 0.52), *F3, w=s * 0.62)
         k.pop()
-    k.box(-0.35, 0.35, -3.6, -0.9, 0.05, 0.55, WOOD)
+    k.box(-0.35, 0.35, -3.6, -0.9, 0.0, 0.55, WOOD)
     k.print_("spare", (0.354, -2.2, 0.3), *F3, w=1.0)
 
 
@@ -2027,7 +2031,7 @@ def drums(k):
     G, O, R = OLIVE.but(dirt=True), OCH.but(dirt=True), REDL.but(dirt=True)
     for x, y, z, c in ((0, 0, 0, G), (0.62, 0.05, 0, G), (0.28, 0.58, 0, O), (0.92, 0.62, 0, G), (0.32, 0.22, 0.88, R)):
         drum(x, y, z, c)
-    drum(-1.4, 0.3, 0, G, True)
+    drum(-1.4, 0.3, (0, -0.04, -0.024)[k.lod], G, True)                         # fewer sides, less deep
 
 
 def shed(k):
@@ -2143,9 +2147,8 @@ def pipe_run(k):
         k.cyl((0, 1.2, 0.34), 0.03, 0.03, 0.36, METAL, 6)
         k.lathe((0, 1.2, 0.70), [(0.13, 0.0), (0.16, 0.02), (0.13, 0.04)], REDL, 10)
     k.quiet -= 1
-    if k.lod < 2:
-        for y in (-3.4, 0.6, 4.2):
-            k.box(-0.22, 0.45, y - 0.12, y + 0.12, -0.25, 0.23, CON2)
+    for y in (-3.4, 0.6, 4.2):
+        k.box(-0.22, 0.45, y - 0.12, y + 0.12, -0.25, 0.23, CON2)
     k.block(-0.2, 0.4, -5, 5, 0, 0.5)
 
 
