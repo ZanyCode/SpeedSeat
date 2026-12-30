@@ -185,7 +185,7 @@ RANKS = {        # clip, m/s, files, m apart, m half width; the corners of the r
 PEOPLE = [
     (2, "guard", "wache", "0-12:wache_west 13-14:essen"), (2, "guard", "wache", "12-24:wache_west 9-10:lager"), (2, "guard", "hafenbuero", "0-12:wache_hafen"), (2, "guard", "hafenbuero", "12-24:wache_hafen"), (1, "guard", "bunker", "5-22:wache_bunker"), (2, "guard", "bunker", "6-23:bunkertor"),
     (2, "guard", "wache", "6-22:lagertor"),
-    (9, "drill", "kaserne_1", "6-7:essen 7.5-11.8:trupp 12-13:essen 13.5-18:trupp 18-22:lager"),
+    (9, "drill", "kaserne_1", "6-7:essen 7.5-11.8:trupp 12-13:essen 13.5-17.2:trupp 17.2-22:lager"),
     (9, "drill", "kaserne_2", "6.5-7.5:essen 8-12:trupp_2 12.3-13.3:essen 13.8-18:trupp_2 18-22:lager"),
     (5, "soldier", "kaserne_2", "6.5-7.5:essen 8-10.2:traeger_kai 10.5-12:football 13-14:essen 14-15.3:traeger_kai 15.5-18.5:football 19.5-22:lager"),
     (5, "soldier", "kaserne_2", "6.5-7.5:essen 8-10.2:traeger_hof 10.5-12:football 13-14:essen 14-15.3:traeger_hof 15.5-18.5:football"),

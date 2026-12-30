@@ -763,15 +763,15 @@ person soldier_g guard bunker 6-23:bunkertor
 person soldier_c guard bunker 6-23:bunkertor
 person soldier_g guard wache 6-22:lagertor
 person soldier_c guard wache 6-22:lagertor
-person soldier_a drill kaserne_1 6-7:essen 7.5-11.8:trupp 12-13:essen 13.5-18:trupp 18-22:lager
-person soldier_g drill kaserne_1 6-7:essen 7.5-11.8:trupp 12-13:essen 13.5-18:trupp 18-22:lager
-person soldier_a drill kaserne_1 6-7:essen 7.5-11.8:trupp 12-13:essen 13.5-18:trupp 18-22:lager
-person soldier_g drill kaserne_1 6-7:essen 7.5-11.8:trupp 12-13:essen 13.5-18:trupp 18-22:lager
-person soldier_a drill kaserne_1 6-7:essen 7.5-11.8:trupp 12-13:essen 13.5-18:trupp 18-22:lager
-person soldier_g drill kaserne_1 6-7:essen 7.5-11.8:trupp 12-13:essen 13.5-18:trupp 18-22:lager
-person soldier_a drill kaserne_1 6-7:essen 7.5-11.8:trupp 12-13:essen 13.5-18:trupp 18-22:lager
-person soldier_g drill kaserne_1 6-7:essen 7.5-11.8:trupp 12-13:essen 13.5-18:trupp 18-22:lager
-person soldier_a drill kaserne_1 6-7:essen 7.5-11.8:trupp 12-13:essen 13.5-18:trupp 18-22:lager
+person soldier_a drill kaserne_1 6-7:essen 7.5-11.8:trupp 12-13:essen 13.5-17.2:trupp 17.2-22:lager
+person soldier_g drill kaserne_1 6-7:essen 7.5-11.8:trupp 12-13:essen 13.5-17.2:trupp 17.2-22:lager
+person soldier_a drill kaserne_1 6-7:essen 7.5-11.8:trupp 12-13:essen 13.5-17.2:trupp 17.2-22:lager
+person soldier_g drill kaserne_1 6-7:essen 7.5-11.8:trupp 12-13:essen 13.5-17.2:trupp 17.2-22:lager
+person soldier_a drill kaserne_1 6-7:essen 7.5-11.8:trupp 12-13:essen 13.5-17.2:trupp 17.2-22:lager
+person soldier_g drill kaserne_1 6-7:essen 7.5-11.8:trupp 12-13:essen 13.5-17.2:trupp 17.2-22:lager
+person soldier_a drill kaserne_1 6-7:essen 7.5-11.8:trupp 12-13:essen 13.5-17.2:trupp 17.2-22:lager
+person soldier_g drill kaserne_1 6-7:essen 7.5-11.8:trupp 12-13:essen 13.5-17.2:trupp 17.2-22:lager
+person soldier_a drill kaserne_1 6-7:essen 7.5-11.8:trupp 12-13:essen 13.5-17.2:trupp 17.2-22:lager
 person soldier_g drill kaserne_2 6.5-7.5:essen 8-12:trupp_2 12.3-13.3:essen 13.8-18:trupp_2 18-22:lager
 person soldier_a drill kaserne_2 6.5-7.5:essen 8-12:trupp_2 12.3-13.3:essen 13.8-18:trupp_2 18-22:lager
 person soldier_g drill kaserne_2 6.5-7.5:essen 8-12:trupp_2 12.3-13.3:essen 13.8-18:trupp_2 18-22:lager
