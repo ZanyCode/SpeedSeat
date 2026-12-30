@@ -199,12 +199,36 @@ def skin_material():
 
 PANE_SKY = """
 float3 n = normalize(N + 0.035 * float3(sin(P.y * 0.021 + P.z * 0.013), sin(P.x * 0.017), sin(P.x * 0.011 + P.y * 0.019) * 0.6)), v = normalize(V), r = reflect(-v, n);          // panes are never quite even
-float F = 0.07 + 0.93 * pow(1.0 - saturate(dot(n, v)), 4.0);
+float F = 0.115 + 0.885 * pow(1.0 - saturate(dot(n, v)), 3.2);
 float3 sky = lerp(float3(0.62, 0.70, 0.76), float3(0.15, 0.32, 0.62), saturate(r.z * 1.6));
 sky = lerp(sky, float3(0.95, 0.95, 0.93), 0.6 * smoothstep(0.55, 0.75, 0.5 + 0.25 * sin(r.x * 7.0 + r.z * 9.0) + 0.25 * sin(r.y * 9.0 - r.z * 5.0 + 1.0)));      // clouds
 float tree = 0.10 + 0.05 * sin(atan2(r.y, r.x) * 23.0) + 0.03 * sin(atan2(r.y, r.x) * 71.0);
 sky = lerp(float3(0.035, 0.050, 0.025), sky, smoothstep(tree - 0.02, tree + 0.02, r.z));
 return E + sky * F * 1.5 * (1.0 - 0.97 * Night);
+"""
+
+PANE_IN = """
+float3 n = normalize(N), v = normalize(V); float h = 1.0 - UV.y, r = frac(U1.x * 7.13 + PR * 5.7), q = frac(r * 13.7);
+bool car = U1.x > 2.5, plain = U1.x > 2.1;
+if (car) { E = 0; return lerp(float3(0.014, 0.017, 0.018), float3(0.10, 0.135, 0.16), saturate(h * h * 0.9)); }
+float2 t = float2(dot(v.xy, float2(-n.y, n.x)), v.z) / max(dot(n, v), 0.18);               // what hangs 12 cm behind the glass moves a little against the frame
+float2 p = float2(UV.x, h) + t * float2(0.10, -0.08);
+float fold = 0.70 + 0.30 * sin(p.x * 61.0 + r * 20.0 + 1.5 * sin(p.y * 3.0 + r * 9.0));
+float w = r < 0.22 ? 0.0 : (q < 0.30 ? 0.52 : 0.14 + 0.16 * frac(r * 29.3));
+float cur = plain ? 0.0 : smoothstep(w + 0.012, w - 0.012, min(p.x, 1.0 - p.x) + 0.02 * sin(p.y * 5.0));
+float down = plain ? 0.25 + 0.55 * frac(r * 31.0) : 0.0, slat = frac(p.y * 17.0);           // office, hall, tower: blind let down to its own height
+float blind = step(1.0 - down, p.y);
+float3 cloth = q < 0.45 ? float3(0.34, 0.31, 0.23) : (q < 0.75 ? float3(0.13, 0.16, 0.09) : float3(0.25, 0.10, 0.07));
+float depth = saturate(0.35 + 0.65 * p.y);
+float3 room = float3(0.016, 0.015, 0.012) * depth;                                          // by day a room is a dark hole, with a pale sill below
+room = lerp(room, float3(0.060, 0.054, 0.042), smoothstep(0.075, 0.055, p.y));
+float3 c = lerp(room, cloth * fold * 0.42, cur);
+c = lerp(c, float3(0.40, 0.39, 0.33) * lerp(0.35, 0.80, smoothstep(0.0, 0.55, slat)), blind);
+float lit = step(0.16, frac(r * 3.1));
+float3 warm = q < 0.62 ? float3(30.0, 16.0, 5.5) : (q < 0.88 ? float3(20.0, 8.0, 1.8) : float3(13.0, 12.0, 8.5));
+float glow = 0.13 + 0.55 * exp(-dot((p - float2(0.5 + 0.3 * (q - 0.5), 0.80)) * float2(1.0, 1.4), (p - float2(0.5 + 0.3 * (q - 0.5), 0.80)) * float2(1.0, 1.4)) / 0.10);
+E = Lamps * lit * warm * (0.40 + 1.05 * frac(r * 51.7) * frac(r * 51.7)) * (0.55 + 0.45 * h) * lerp(glow, 0.22 * fold * (0.6 + 1.2 * cloth), max(cur, blind));
+return c;
 """
 
 
@@ -213,13 +237,13 @@ def pane_material():
     def make(m):
         pr = B.expr(m, unreal.MaterialExpressionPerInstanceRandom, -1200, 300)
         nv = {"N": (B.expr(m, unreal.MaterialExpressionVertexNormalWS, -1200, 500), ""), "V": (B.expr(m, unreal.MaterialExpressionCameraVectorWS, -1200, 600), "")}
-        c = B.custom_node(m, kit.GLASS, {"P": (kit._uv(m, 0), ""), "U1": (kit._uv(m, 1, 100), ""), "PR": (pr, ""), "Lamps": (B.night_param(m, -1200, 400, "Lamps"), ""), **nv}, {"E": "FLOAT3"})
+        c = B.custom_node(m, PANE_IN, {"UV": (kit._uv(m, 0), ""), "U1": (kit._uv(m, 1, 100), ""), "PR": (pr, ""), "Lamps": (B.night_param(m, -1200, 400, "Lamps"), ""), **nv}, {"E": "FLOAT3"})
         wp = B.hlsl(m, "return LWCToFloat(W);", {"W": B.expr(m, unreal.MaterialExpressionWorldPosition, -1400, 700)}, x=-1200, y=700)
         e = B.hlsl(m, PANE_SKY, {"E": (c, "E"), **nv, "P": wp, "Night": _night(m)}, x=-200, y=300)
         B.out(m, c, MP.MP_BASE_COLOR, "return")
         B.out(m, e, MP.MP_EMISSIVE_COLOR)
         B.out(m, B.const(m, 0.35), MP.MP_ROUGHNESS)
-    return cached("M_FortPane", (kit.GLASS, PANE_SKY, 1), make)
+    return cached("M_FortPane", (PANE_IN, PANE_SKY, 2), make)
 
 
 def inside_material():
@@ -324,6 +348,11 @@ float3 e = Ce.rgb * 0.95, s = Cg.rgb * 0.75, c;
 float grass = smoothstep(0.12, 0.70, k * 0.45 + f * 0.40 + (n.z - 0.6) * 0.5);
 float3 g = lerp(float3(0.115, 0.115, 0.045), float3(0.235, 0.190, 0.105), smoothstep(0.35, 0.7, f * 0.5 + k * 0.5)) * (0.55 + 0.9 * dot(Cg.rgb, 0.5));      // dry island grass
 c = lerp(lerp(e, s, 0.35), g, grass * 0.62);
+float yard = max(Bs.r, Bs.g), gl = dot(Gr.rgb, float3(0.30, 0.59, 0.11)) / 0.115;          // rolled gravel and trodden earth as build_fort.py lays them
+float3 gv = clamp(Gr.rgb / 0.115, 0.35, 1.9), stone = float3(0.290, 0.213, 0.125) * gv, soil = float3(0.277, 0.181, 0.096) * lerp(1.0.xxx, gv, 0.55);
+float foot = smoothstep(0.75, 0.15, Va + (f - 0.5) * 0.55 + (k - 0.5) * 0.35 + (gl - 1.0) * 0.10);
+c = lerp(c, lerp(soil, stone, smoothstep(0.30, 0.70, Bs.r + (gl - 1.0) * 0.4)), foot * smoothstep(0.25, 0.60, yard + (gl - 1.0) * 0.2));
+c = lerp(c, c * float3(0.80, 0.84, 0.70), smoothstep(0.55, 0.75, f) * (1.0 - foot) * 0.6);          // damp and moss in patches
 R = 0.95;
 return c;
 """
@@ -355,7 +384,12 @@ def _ground(m, code, extra, outs):
 
 
 def earth_material():
-    return cached("M_FortEarth", (EARTH_COL, 3), lambda m: _ground(m, EARTH_COL, {"VN": (B.expr(m, unreal.MaterialExpressionVertexNormalWS, -1000, 900), "")}, {"R": "FLOAT1"}))
+    def make(m):
+        wp = B.expr(m, unreal.MaterialExpressionWorldPosition, -1600, 1100)
+        base = kit._sample(m, unreal.load_asset("/Game/Flight/Fort/Terrain/T_FortBase"), B.hlsl(m, "return saturate((LWCToFloat(P).xy * 0.01 - float2(500.0, 10400.0)) / 1600.0);", {"P": wp}, "FLOAT2", -1300, 1100), 1100, False)
+        grav = kit._sample(m, unreal.load_asset("/Game/Fab/Megascans/Surfaces/Gravel_Ground_ufmpcers/Medium/ufmpcers_tier_2/Textures/T_ufmpcers_2K_B"), B.hlsl(m, "return LWCToFloat(P).xy / 260.0;", {"P": wp}, "FLOAT2", -1300, 1300), 1300, True)
+        _ground(m, EARTH_COL, {"VN": (B.expr(m, unreal.MaterialExpressionVertexNormalWS, -1000, 900), ""), "Bs": (base, "RGBA"), "Gr": (grav, "RGB"), "Va": (B.expr(m, unreal.MaterialExpressionVertexColor, -1000, 1000), "A")}, {"R": "FLOAT1"})
+    return cached("M_FortEarth", (EARTH_COL, 5), make)
 
 
 def yard_material():
@@ -436,8 +470,27 @@ float out_ = 1.0 - smoothstep(0.62, 1.38, tm / max(min(tw > 0 ? tw : 1e5, t * 1.
 float3 c = lerp(room + lamp * float3(1.0, 0.82, 0.56), sky, out_) * F;
 c += float3(0.0045, 0.0085, 0.0075) + sky * 0.06 * exp(-max(q.x, 0.0) / 12.0) * float3(0.2, 0.8, 0.9);      // the water itself, lighter towards the mouth
 float oil = smoothstep(0.56, 0.70, Na.r) * 0.35; c *= 1.0 + oil * (cos(float3(0.0, 2.1, 4.2) + Na.r * 60.0 + r.z * 9.0) * 0.35 - 0.2);
+float2 s = q - float2(SUBX, SUBY); s.x *= SUBD;                                                         // along the boat, bow at +x
+float xb = s.x, hw = 0.0;                                                                                 // half width of the hull at the height of the water
+static const float2 HL[11] = {float2(-23.4, 0.0), float2(-23.0, 0.58), float2(-20.0, 1.55), float2(-17.0, 2.20), float2(-10.0, 2.68), float2(8.0, 2.74), float2(16.0, 2.62), float2(22.0, 2.14), float2(25.0, 1.40), float2(26.3, 0.72), float2(26.8, 0.0)};
+for (int i = 0; i < 10; i++) if (xb >= HL[i].x && xb < HL[i + 1].x) hw = lerp(HL[i].y, HL[i + 1].y, (xb - HL[i].x) / (HL[i + 1].x - HL[i].x));
+float side_ = min(abs(abs(s.y) - hw), max(0.0, abs(xb - 1.7) - 25.1) + 0.3 * abs(s.y)), wob = (Wa.r - 0.5) * 0.5 + (Wb.g - 0.5) * 0.4 + (Na.r - 0.5) * 0.7;
+float in2 = step(-24.2, xb) * step(xb, 27.6);
+float lace = smoothstep(0.42, 0.62, Na.r * 0.55 + Wb.r * 0.45 + 0.20 * exp(-side_ * 4.0));
+float foam = in2 * (0.70 * smoothstep(0.16 + 0.12 * wob, 0.03, side_) + 0.45 * lace * smoothstep(0.95 + wob, 0.10, side_));
+float wall_ = 12.0 - abs(q.y);                                                                           // edge of the quays
+foam += 0.35 * lace * smoothstep(0.50 + 0.6 * wob, 0.05, wall_) * step(0.0, wall_);
+float3 day = lerp(float3(0.060, 0.056, 0.044), float3(0.30, 0.34, 0.36) * lerp(1.0, 0.04, Night), saturate(1.0 - q.x / 34.0));
+c *= 1.0 - 0.55 * in2 * smoothstep(2.2, 0.0, side_);                                                     // the hull takes the light from the water beside it
+c = lerp(c, day, saturate(foam) * smoothstep(150.0, 60.0, dist));
 return c * 3.18;
 """
+
+
+def pool_code():
+    import fort_vehicle_places as V
+    x, y, yaw = next(t[2:5] for t in V.PLACES if t[0] == "submarine")
+    return POOL_COL.replace("SUBX", f"{x - 505.0:.2f}").replace("SUBY", f"{y + 330.0:.2f}").replace("SUBD", "-1.0" if abs(yaw) > 90 else "1.0")
 
 
 def pool_material():
@@ -449,10 +502,10 @@ def pool_material():
         wp, tm = B.expr(m, unreal.MaterialExpressionWorldPosition, -1700, 0), B.expr(m, unreal.MaterialExpressionTime, -1700, 200)
         uv = lambda s, dx, dy, y: B.hlsl(m, f"return LWCToFloat(P).xy / {s:.1f} + float2({dx}, {dy}) * T;", {"P": wp, "T": tm}, "FLOAT2", -1400, y)      # noqa: E731
         rip = lambda s, dx, dy, y: (kit._sample(m, unreal.load_asset("/Game/Flight/Textures/T_SeaRipB"), uv(s, dx, dy, y), y, False), "RGB")      # noqa: E731
-        c = B.hlsl(m, POOL_COL, {"P": wp, "C": B.expr(m, unreal.MaterialExpressionCameraPositionWS, -1700, 400), "Wa": rip(610.0, 0.012, 0.007, 0), "Wb": rip(270.0, -0.017, 0.013, 300),
+        c = B.hlsl(m, pool_code(), {"P": wp, "C": B.expr(m, unreal.MaterialExpressionCameraPositionWS, -1700, 400), "Wa": rip(610.0, 0.012, 0.007, 0), "Wb": rip(270.0, -0.017, 0.013, 300),
                                  "Na": (kit._sample(m, T["noise"], uv(1500.0, 0.0006, 0.0004, 600), 600, False), "R"), "Night": _night(m)})
         B.out(m, c, MP.MP_EMISSIVE_COLOR)
-    return cached("M_FortPool", (POOL_COL, 2), make)
+    return cached("M_FortPool", (pool_code(), 3), make)
 
 
 MAKERS = {"M_Kit": kit.kit_material, "M_KitGlass": pane_material, "M_FortIn": inside_material, "M_FortPrint": print_material, "M_FortPrintIn": lambda: print_material(True),
@@ -572,13 +625,20 @@ def build(c):
             if name == "paving" and i % 2:
                 continue
             gx, gy = wx + bx * math.cos(g) + by * math.sin(g), wy + bx * math.sin(g) - by * math.cos(g)
-            kind = ("SM_GC_TuftDry", "SM_GC_TuftTall", "SM_GC_TuftDry")[min(2, int(q * 3))] if i % 23 else "SM_Bush_B"
-            if z + bz > c.H(gx, gy) + 0.05:
-                if i % 23 == 0:
-                    grass.setdefault(kind, []).append((gx, gy, z + bz - 0.05, q * 5000 % 360, 0.35 + 0.25 * q))
-                    continue
-                n, t, s_ = unreal.Vector(nx * math.cos(g) + ny * math.sin(g), nx * math.sin(g) - ny * math.cos(g), nz), math.radians(q * 5000 % 360), 0.7 + 0.6 * (q * 13 % 1)          # stands on the slope, the whole foot in the earth
-                grass.setdefault(kind, []).append(unreal.Transform(unreal.Vector(gx * 100, gy * 100, (z + bz) * 100 - 2.0), unreal.MathLibrary.make_rot_from_zx(n, unreal.Vector(math.cos(t), math.sin(t), 0)), unreal.Vector(s_, s_, s_)))
+            clump = math.sin(gx * 0.83 + 1.7 * math.sin(gy * 0.61)) + math.sin(gy * 1.07 - 1.3 * math.sin(gx * 0.47)) + 0.7 * (q - 0.5)          # overgrown in places, bare in others
+            if clump < -0.25 or z + bz <= c.H(gx, gy) + 0.03:
+                continue
+            if clump > 0.95 and q * 7 % 1 < 0.16:
+                grass.setdefault("SM_Bush_B", []).append((gx, gy, z + bz - 0.08, q * 5000 % 360, 0.26 + 0.42 * (q * 31 % 1)))
+                continue
+            n = unreal.Vector(nx * math.cos(g) + ny * math.sin(g), nx * math.sin(g) - ny * math.cos(g), nz)          # stands on the slope, the whole foot in the earth
+            for j in range(1 + (clump > 0.35) + 2 * (clump > 1.0)):
+                a_, d_ = q * 40 + j * 2.4, 0.42 * j ** 0.6
+                ox, oy = d_ * math.cos(a_), d_ * math.sin(a_)
+                kind = "SM_GC_TuftTall" if clump > 0.6 and (q * 17 + j * 0.37) % 1 < 0.6 else "SM_GC_TuftDry"
+                t, s_ = math.radians((q * 5000 + j * 97) % 360), (0.50 + 0.55 * ((q * 13 + j * 0.29) % 1.0)) * (0.85 + 0.35 * max(0.0, clump))
+                up = -(n.x * ox + n.y * oy) / max(0.3, n.z)
+                grass.setdefault(kind, []).append(unreal.Transform(unreal.Vector((gx + ox) * 100, (gy + oy) * 100, (z + bz + up) * 100 - 2.5), unreal.MathLibrary.make_rot_from_zx(n, unreal.Vector(math.cos(t), math.sin(t), 0)), unreal.Vector(s_, s_, s_)))
         if not (single or tags or movable):
             sc = scale if isinstance(scale, tuple) else (scale, scale, scale)
             many.setdefault((name, cull, collide), []).append(unreal.Transform(unreal.Vector(wx * 100, wy * 100, z * 100), unreal.Rotator(roll=0, pitch=0, yaw=yaw), unreal.Vector(*sc)))

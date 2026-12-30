@@ -718,7 +718,8 @@ def shelter(k, open_=False, number="one"):
     k.quiet += 1
     for A, B in zip(R[:-1], R[1:]):
         for i in range(len(prof) - 1):
-            k.poly([A[i], A[i + 1], B[i + 1], B[i]][::-1], EARTH, smooth=True)
+            F = [min(1.0, max(0.0, z_ / 1.8)) for z_ in (A[i][2], A[i + 1][2], B[i + 1][2], B[i][2])]
+            k.poly([A[i], A[i + 1], B[i + 1], B[i]][::-1], EARTH, smooth=True, ao=1.0, fall=F[::-1])
     # what shows of the earth beside the face
     for s in (-1, 1):
         q = [(-1.2, s * FW, 0), (-1.2, s * FW, 5.2), (-1.2, s * 14.2, 5.6), (-1.2, s * 17.5, 2.2), (-1.2, s * 20.5, -0.3)]
@@ -1373,8 +1374,32 @@ def emplacement(k):
         a = 2 * math.pi * (i + 0.5) / n
         if abs(math.atan2(math.sin(a), math.cos(a))) < 0.36:
             continue
-        L = 2 * R * math.tan(math.pi / n) + 0.35
-        gabion(k, R * math.cos(a), R * math.sin(a), math.degrees(a) + 90, L, h)
+        L = 2 * R * math.tan(math.pi / n)
+        k.push(R * math.cos(a), R * math.sin(a), 0, math.degrees(a) + 90)                         # own x along the wall, +y towards the launcher
+        k.block(-L / 2, L / 2, -0.6, 0.35, -0.3, h)
+        k.quiet += 1
+        r = k.rnd
+        if k.lod == 0:
+            c = 5
+            for j in range(c):                                                                     # planks of uneven length, height and distance
+                z0_, z1_ = -0.12 + (h + 0.06) * j / c, -0.12 + (h + 0.06) * (j + 1) / c - r.uniform(0.012, 0.030)
+                e = -L / 2 + (0.0 if j % 2 else L * 0.36)
+                for u, v in ((-L / 2, e), (e, L / 2)):
+                    if v - u > 0.2:
+                        g = r.uniform(0.62, 1.05)
+                        d = r.uniform(-0.018, 0.018)
+                        k.box(u + 0.008, v - 0.008, d + 0.10, d + 0.175, z0_, z1_, St("wood", (0.60 * g, 0.50 * g, 0.40 * g)), bottom=True)
+            for j in range(4):                                                                     # posts of round timber, cut at a slant
+                u, t = -L / 2 + L * (j + 0.5) / 4 + r.uniform(-0.07, 0.07), r.uniform(0.10, 0.30)
+                k.cyl((u, 0.27, -0.5), 0.105, 0.095, h + t + 0.5, St("wood", (0.46, 0.36, 0.27)), 9)
+            for q in (-0.03, -0.60):                                                               # beam on top, anchor beam in the earth
+                k.box(-L / 2 - 0.05, L / 2 + 0.05, q, q + 0.25, h - 0.10, h + 0.06 + (q > -0.1) * 0.03, St("wood", (0.50, 0.40, 0.30)), bottom=True)
+            for u in (-L / 4, L / 4):
+                k.box(u - 0.07, u + 0.07, -0.60, 0.16, h - 0.02, h + 0.10, St("wood", (0.44, 0.35, 0.26)), bottom=True)
+        else:
+            k.box(-L / 2 - 0.05, L / 2 + 0.05, -0.05, 0.18, -0.3, h + 0.06, St("wood", (0.50, 0.41, 0.32)))
+        k.quiet -= 1
+        k.pop()
     # earth heaped against it, one piece with rounded ends and an uneven edge
     k.quiet += 1
     m = 40 if k.lod == 0 else 20
@@ -1385,10 +1410,11 @@ def emplacement(k):
         a = a0 + (2 * math.pi - 2 * a0) * t
         f = min(1.0, 8 * t, 8 * (1 - t)) ** 0.5
         u = math.sin(i * 2.3) * 0.18 + math.sin(i * 0.9) * 0.15
-        J.append([((R + d) * math.cos(a), (R + d) * math.sin(a), z) for d, z in ((0.35, -0.4), (0.38, (h - 0.12) * f), (0.95, (h - 0.10 + 0.4 * u) * f), (1.9, (0.62 + u) * f), (3.0 + u, 0.05 * f - 0.05), (3.9 + 1.5 * u, -0.6), (6.4, -2.6))])
+        J.append([((R + d) * math.cos(a), (R + d) * math.sin(a), z) for d, z in ((0.02, -0.4), (0.04, (h - 0.05) * f), (0.95, (h - 0.02 + 0.5 * u) * f), (2.1 + u, (0.60 + u) * f), (3.6 + 2.2 * u, (0.17 + 0.3 * u) * f - 0.03), (5.0 + 3.0 * u, -0.28), (7.6, -2.6))])
     for A, B in zip(J[:-1], J[1:]):
         for j in range(6):
-            k.poly([A[j], A[j + 1], B[j + 1], B[j]], EARTH, smooth=True)
+            F = (1.0, 1.0, 1.0, 0.62, 0.12, 0.0, 0.0)
+            k.poly([A[j], A[j + 1], B[j + 1], B[j]], EARTH, smooth=True, ao=1.0, fall=[F[j], F[j + 1], F[j + 1], F[j]])
     k.quiet -= 1
     for s in (-1, 1):
         a = s * 0.30
@@ -1730,7 +1756,13 @@ def campfire(k):
     r = k.rnd
     for i in range(11):
         a = 2 * math.pi * i / 11
-        k.ball((0.62 * math.cos(a), 0.62 * math.sin(a), 0.06), r.uniform(0.13, 0.18), St("f_floor", (r.uniform(0.045, 0.085),) * 3, dirt=False), n=7)
+        s_, y_ = [r.uniform(0.80, 1.18) for _ in range(40)], r.uniform(0.0, 3.0)
+        R_, H_ = r.uniform(0.15, 0.20), r.uniform(0.15, 0.24)
+        k.push(0.64 * math.cos(a), 0.64 * math.sin(a), -0.03, math.degrees(y_))
+        rg = lambda f, z_, o: [(R_ * f * s_[(i_ + o) % 40] * 1.18 * math.cos(2 * math.pi * i_ / 9), R_ * f * s_[(i_ * 3 + o) % 40] * 0.86 * math.sin(2 * math.pi * i_ / 9), z_ * H_ + 0.02 * (s_[(i_ + 2 * o) % 40] - 1)) for i_ in range(9)]      # noqa: E731,B023
+        c_ = r.uniform(0.09, 0.17)
+        k.loft([rg(0.92, 0.0, 0), rg(1.06, 0.40, 3), rg(0.90, 0.78, 7), rg(0.52, 1.0, 11)], St("f_floor", (c_, c_ * 0.93, c_ * 0.84), dirt=False), smooth=False, ends=(False, True))
+        k.pop()
     for i in range(6):
         a = math.pi / 3 * i + 0.3
         d, q = r.uniform(-0.2, 0.2), r.uniform(0.38, 0.47)                    # charred round logs with uneven ends, the lower one grey with ash
@@ -1746,7 +1778,25 @@ def campfire(k):
     for i in range(5):                                                                   # gap towards the pots
         a = 2 * math.pi * (i + 0.5) / 6
         k.push(2.6 * math.cos(a), 2.6 * math.sin(a), 0, math.degrees(a))
-        k.cyl((0, -0.85, 0.24), 0.23, 0.23, 1.7, St("wood", (0.62, 0.50, 0.38)), 10, axis="y", bottom=True)
+        m_, w_ = (16, 8, 6)[k.lod], [r.uniform(0.90, 1.09) for _ in range(16)]
+        rg = lambda f, y_, w2=0.0: [((0.235 * f * w_[j] + w2 * math.sin(j * 2.3 + y_ * 3)) * math.cos(2 * math.pi * j / m_), y_ + 0.03 * (w_[j] - 1.0), 0.215 + (0.235 * f * w_[j] + w2 * math.sin(j * 2.3 + y_ * 3)) * math.sin(2 * math.pi * j / m_)) for j in range(m_)][::-1]      # noqa: E731,B023
+        Y_ = [-0.85, -0.83, -0.42, 0.05, 0.47, 0.83, 0.85] if k.lod == 0 else [-0.85, 0.85]
+        for n_, (ya, yb) in enumerate(zip(Y_[:-1], Y_[1:])):                                 # bark runs along the trunk, a worn strip on top
+            A, B = rg(0.97 if n_ == 0 else 1.0, ya, 0.010), rg(0.97 if yb == 0.85 else 1.0, yb, 0.010)
+            for j in range(m_):
+                i_ = (j + 1) % m_
+                top_ = (A[j][2] + A[i_][2]) / 2 > 0.40
+                q_ = 0.74 + 0.40 * w_[j] * (0.7 if j % 2 else 0.4)
+                k.poly([A[j], B[j], B[i_], A[i_]][::-1], St("wood", (0.62, 0.47, 0.32) if top_ else (0.25 * q_, 0.185 * q_, 0.13 * q_), dirt=False), smooth=not j % 3 == 0, grain=(0, 1, 0))
+        for s, y_ in ((-1, -0.85), (1, 0.85)):                                               # cut faces with rings and a crack
+            prev = 0.97
+            for f, c_ in ((0.88, (0.20, 0.14, 0.09)), (0.70, (0.66, 0.50, 0.32)), (0.62, (0.42, 0.29, 0.17)), (0.42, (0.64, 0.48, 0.30)), (0.35, (0.42, 0.29, 0.17)), (0.12, (0.62, 0.46, 0.29)), (0.0, (0.34, 0.22, 0.13))) if k.lod == 0 else ((0.0, (0.52, 0.38, 0.24)),):
+                A, B = rg(prev, y_, 0.010 * (prev > 0.9)), rg(max(f, 0.001), y_)
+                for j in range(m_):
+                    i_ = (j + 1) % m_
+                    q = [A[j], A[i_], B[i_], B[j]] if f else [A[j], A[i_], (0, y_, 0.215)]
+                    k.poly(q if s > 0 else q[::-1], St("smooth", c_, dirt=False))
+                prev = f
         k.block(-0.2, 0.2, -0.85, 0.85, 0, 0.45)
         k.pop()
 

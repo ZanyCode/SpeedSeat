@@ -349,7 +349,7 @@ class FK(kitmesh.K):
         w_, d_ = St("f_bare", (0.62, 0.62, 0.58), dirt=False), St("smooth", (0.10, 0.10, 0.10), dirt=False)
         T = (lambda u, v, h: (x + u, y + v, z + h)) if along == "x" else (lambda u, v, h: (x - v, y + u, z + h))
         sec = lambda u: [T(u, v, h) for v, h in ((-0.17, -0.095), (-0.165, -0.085), (-0.06, -0.035), (-0.05, 0.03), (0.05, 0.03), (0.06, -0.035), (0.165, -0.085), (0.17, -0.095), (0.055, -0.045), (-0.055, -0.045))]      # noqa: E731
-        self.loft([sec(-L / 2 - 0.05), sec(L / 2 + 0.05)], w_, smooth=False, ends=(True, True))      # reflector of sheet steel with two tubes in sockets
+        self.loft([sec(-L / 2 - 0.05)[::-1], sec(L / 2 + 0.05)[::-1]], w_, smooth=False, ends=(True, True))      # reflector of sheet steel with two tubes in sockets
         for v in (-0.075, 0.075):
             for u0, u1, r_, s_ in ((-L / 2 + 0.03, L / 2 - 0.03, 0.019, Glow(col, 3.4)), (-L / 2 - 0.03, -L / 2 + 0.03, 0.024, d_), (L / 2 - 0.03, L / 2 + 0.03, 0.024, d_)):
                 self.pipe([T(u0, v, -0.105), T(u1, v, -0.105)], r_, s_, 8)
@@ -365,7 +365,7 @@ class FK(kitmesh.K):
         q = n.orthogonal().normalized()
         self.quiet += 1
         b, iron = n.cross(q), St("smooth", (0.14, 0.15, 0.14), dirt=False)
-        ring = lambda r, h: [p + n * h + (q * math.cos(math.pi * i / 6) + b * math.sin(math.pi * i / 6)) * r for i in range(12)]      # noqa: E731
+        ring = lambda r, h: [p + n * h + (q * math.cos(math.pi * i / 9) + b * math.sin(math.pi * i / 9)) * r for i in range(18)]      # noqa: E731
         self.loft([ring(0.16, 0.0), ring(0.16, 0.035), ring(0.125, 0.06)], iron, smooth=False, ends=(False, True))
         self.loft([ring(0.095, 0.05), ring(0.10, 0.10), ring(0.075, 0.155), ring(0.03, 0.175)], Glow(col, 2.6), ends=(False, True))
         for t in (0.0, math.pi / 2):                                   # wire guard
@@ -484,7 +484,7 @@ class FK(kitmesh.K):
                                 g += Vector((q.x * a.x, q.y * a.y, q.z * a.z))
                     k = 1.0 / rays
                     amb = self.ambient * (1.0 - 0.75 * near * k)
-                    e = (e + g * k * 1.7 + Vector((amb, amb, amb))) * (1.0 - 0.72 * min(1.0, 1.9 * close * k))        # dark where things touch
+                    e = (e + g * k * 1.7 + Vector((amb, amb, amb))) * (1.0 - (0.34 if n.z > -0.7 else 0.12) * min(1.0, 1.5 * close * k))        # a little darker where things touch: more spread over the coarse mesh as a smudge
                     memo[key] = (e.x, e.y, e.z, sky * k)
                 r_ = memo[key]
                 A[li].uv, B[li].uv = (r_[0], r_[1]), (r_[2], r_[3])
