@@ -146,7 +146,8 @@ SPOTS = {
     # the crews of the helicopters: what is to be done today
     "lage": [(-752.9, 499.4, 25, "point", 60, 200), (-751.6, 497.6, 78, "clipboard", 60, 200), (-751.3, 501.3, 215, "listen", 60, 200), (-752.6, 502.3, 252, "talk", 60, 200), (-754.6, 500.9, 330, "talk", 60, 200)],
     # the camp: benches, tables in the shade, smokers under the trees, against the wall of the barracks
-    "lager": shade(-400, 236, 90, ("cards", "cards", "sit_talk", "sit")) + shade(-516.5, 68.5, 90, ("cards", "cards", "sit", "sit_talk")) + bench(-552.6, -8, 0, ("sit", "sit_talk")) + bench(-552.6, 42, 0, ("sit_talk", "sit")) + bench(-552.6, 92, 0, ("sit",))
+    "netz": shade(-400, 236, 90, ("cards", "cards", "sit_talk", "sit"), 300, 900),      # a round that stays, beside the way to the pitch
+    "lager": shade(-516.5, 68.5, 90, ("cards", "cards", "sit", "sit_talk")) + bench(-552.6, -8, 0, ("sit", "sit_talk")) + bench(-552.6, 42, 0, ("sit_talk", "sit")) + bench(-552.6, 92, 0, ("sit",))
              + knot(-466, 102.5, 3, 40, 160, 5, .9, ("smoke", "talk", "smoke")) + knot(-404, 63, 3, 40, 160, 8, .85, ("talk", "smoke", "talk")) + [(-519.5, 60.4, 0, "sit", 60, 240), (-519.5, 76.6, 0, "sit_talk", 60, 240)] + shade(-548, -38, 0, ("sit_talk", "sit", "cards")) + shade(-430, -34, 0, ("sit", "sit_talk")),
     # the canteen: a line at the door, those who have got theirs at the tables
     "essen": [(-502.3 + u, 130.1 + v, a, c, 25, 60) for u, v, a, c in ((0, 0, 176, "queue"), (.95, .28, 196, "queue"), (2.35, -.22, 28, "talk"), (3.12, .12, 202, "listen"), (4.75, .5, 170, "queue"), (5.5, 1.15, 250, "talk"), (6.45, .35, 95, "queue"), (8.1, .9, 188, "queue"))]      # two and two in conversation, gaps between
@@ -230,7 +231,7 @@ PEOPLE = [
     (7, "soldier", "tower", "7.5-12:traeger_vorfeld 13-18:traeger_vorfeld 19-22:feuer"),
     (6, "soldier", "hafenbuero", "10.2-14:traeger_kai 15.3-18:traeger_kai"),
     (7, "soldier", "werkstatt", "10.2-14:traeger_hof 15.3-18:traeger_hof"),
-    (8, "soldier", "kaserne_3", "7-8:essen 9-10.4:lager 10.5-11.2:zuschauer 11.2-12:essen 12.2-15.4:lager 15.5-18.5:zuschauer 19-22.5:feuer"),
+    (5, "soldier", "kaserne_3", "7-8:essen 9-10.4:lager 10.5-11.2:zuschauer 11.2-12:essen 12.2-15.4:lager 15.5-18.5:zuschauer 19-22.5:feuer"), (3, "soldier", "kaserne_3", "7-8:essen 8.2-11.4:netz 11.5-12.2:essen 12.4-22.8:netz"),
     (5, "soldier", "tower", "8-12:lage 13-17.5:lage"), (3, "officer", "wache", "8-12:stab 13-18:stab"),
     (2, "patrol", "kaserne_3", "5-14:streife_lager 17-19:lager"), (2, "patrol", "kaserne_3", "14-24:streife_lager 7-9:essen"),
     (2, "patrol", "werkstatt", "7-20:streife_hof"), (2, "patrol", "wache", "20-7:streife_hof 12-15:lager"), (2, "patrol", "tower", "6-21:streife_flug"),

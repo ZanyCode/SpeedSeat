@@ -512,10 +512,10 @@ spot lage -751.60 497.60 78.0 clipboard 60 200
 spot lage -751.30 501.30 215.0 listen 60 200
 spot lage -752.60 502.30 252.0 talk 60 200
 spot lage -754.60 500.90 330.0 talk 60 200
-spot lager -399.95 235.38 11.0 cards 60 240
-spot lager -398.55 236.30 171.0 cards 60 240
-spot lager -399.95 236.55 347.0 sit_talk 60 240
-spot lager -398.55 235.56 188.0 table 60 240
+spot netz -399.95 235.38 11.0 cards 300 900
+spot netz -398.55 236.30 171.0 cards 300 900
+spot netz -399.95 236.55 347.0 sit_talk 300 900
+spot netz -398.55 235.56 188.0 table 300 900
 spot lager -516.45 67.88 11.0 cards 60 240
 spot lager -515.05 68.80 171.0 cards 60 240
 spot lager -516.45 69.05 347.0 table 60 240
@@ -851,9 +851,9 @@ person soldier_f soldier kaserne_3 7-8:essen 9-10.4:lager 10.5-11.2:zuschauer 11
 person soldier_b soldier kaserne_3 7-8:essen 9-10.4:lager 10.5-11.2:zuschauer 11.2-12:essen 12.2-15.4:lager 15.5-18.5:zuschauer 19-22.5:feuer
 person soldier_c soldier kaserne_3 7-8:essen 9-10.4:lager 10.5-11.2:zuschauer 11.2-12:essen 12.2-15.4:lager 15.5-18.5:zuschauer 19-22.5:feuer
 person soldier_g soldier kaserne_3 7-8:essen 9-10.4:lager 10.5-11.2:zuschauer 11.2-12:essen 12.2-15.4:lager 15.5-18.5:zuschauer 19-22.5:feuer
-person soldier_d soldier kaserne_3 7-8:essen 9-10.4:lager 10.5-11.2:zuschauer 11.2-12:essen 12.2-15.4:lager 15.5-18.5:zuschauer 19-22.5:feuer
-person soldier_a soldier kaserne_3 7-8:essen 9-10.4:lager 10.5-11.2:zuschauer 11.2-12:essen 12.2-15.4:lager 15.5-18.5:zuschauer 19-22.5:feuer
-person soldier_f soldier kaserne_3 7-8:essen 9-10.4:lager 10.5-11.2:zuschauer 11.2-12:essen 12.2-15.4:lager 15.5-18.5:zuschauer 19-22.5:feuer
+person soldier_d soldier kaserne_3 7-8:essen 8.2-11.4:netz 11.5-12.2:essen 12.4-22.8:netz
+person soldier_a soldier kaserne_3 7-8:essen 8.2-11.4:netz 11.5-12.2:essen 12.4-22.8:netz
+person soldier_f soldier kaserne_3 7-8:essen 8.2-11.4:netz 11.5-12.2:essen 12.4-22.8:netz
 person soldier_b soldier tower 8-12:lage 13-17.5:lage
 person soldier_c soldier tower 8-12:lage 13-17.5:lage
 person soldier_g soldier tower 8-12:lage 13-17.5:lage

@@ -597,7 +597,11 @@ void FFlCrowd::StepRank(FFlRank& R, float Dt, const FFlTraffic& T, const std::ve
 		const int C = Ground.Cell(P.X, P.Y), D = Ground.Cell(Q.P.X, Q.P.Y);
 		if (C >= 0 && NearLane[C] && T.Coming(P, 0.8f, 6.f) && !(D >= 0 && NearLane[D])) bWait = true;
 		for (int k = 0; k < int(People.size()) && !bWait; ++k)
-			if (People[k].State != FFlPerson::Inside && !(People[k].State == FFlPerson::InRank && People[k].Duty == Q.Duty)) bWait = FFlVec::Dist2D(People[k].P, P) < 0.75;
+			if (People[k].State != FFlPerson::Inside && !(People[k].State == FFlPerson::InRank && People[k].Duty == Q.Duty))
+			{
+				const double Next = FFlVec::Dist2D(People[k].P, Q.P + FFlVec(std::cos(Q.Yaw), std::sin(Q.Yaw)) * 0.15);      // somebody who comes from the side
+				bWait = FFlVec::Dist2D(People[k].P, P) < 0.75 || Next < 0.60 && Next < FFlVec::Dist2D(People[k].P, Q.P);
+			}
 		for (const FFlObstacle& O : Obstacles) bWait |= FFlVec::Dist2D(O.P, P) < O.R + 0.8;
 	}
 	R.Waits = bWait ? R.Waits + Dt : 0.f;
