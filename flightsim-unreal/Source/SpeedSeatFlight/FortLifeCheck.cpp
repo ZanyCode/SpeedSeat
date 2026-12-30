@@ -199,12 +199,25 @@ void AFortLife::Scenes(float Dt)
 	T += Dt;
 	Wait -= Dt;
 	if (T < 8.f) return;
-	bool bNow = S.Kind == 0 || S.Kind == 3;
 	const FFlVec Me{ S.X, S.Y }, To{ S.Tx - S.X, S.Ty - S.Y };
 	auto Sees = [&](const FFlVec& P, double Reach) { const FFlVec D = P - Me; const double L = D.Size2D(); return L > 2.0 && L < Reach && (D.X * To.X + D.Y * To.Y) / (L * To.Size2D()) > 0.8; };
-	if (S.Kind == 1) for (const FFlVehicle& V : Sim->Traffic.Vehicles) bNow |= V.V > 0.5f && Sees(V.Middle(), 28.0);
-	if (S.Kind == 2) for (const FFlPerson& Q : Crowd.People) bNow |= Q.State == FFlPerson::InRank && Q.V > 0.5f && Sees(Q.P, 16.0);
-	if (S.Kind == 4) for (const FFlPerson& Q : Crowd.People) bNow |= Q.V > 0.5f && Sees(Q.P, 12.0);
+	auto Now = [&]()
+	{
+		if (S.Kind == 1) for (const FFlVehicle& V : Sim->Traffic.Vehicles) if (V.V > 0.5f && Sees(V.Middle(), 28.0)) return true;
+		if (S.Kind == 2) for (const FFlPerson& Q : Crowd.People) if (Q.State == FFlPerson::InRank && Q.V > 0.5f && Sees(Q.P, 16.0)) return true;
+		if (S.Kind == 4) for (const FFlPerson& Q : Crowd.People) if (Q.V > 0.5f && Sees(Q.P, 12.0)) return true;
+		return S.Kind == 0 || S.Kind == 3;
+	};
+	bool bNow = Now();
+	// nobody here: the island goes on without pictures until somebody comes, then half a second to settle
+	for (int32 i = 0; !bNow && i < 40; ++i)
+	{
+		Sim->Dt = 0.05f;
+		Sim->Launch();
+		Sim->Step.Wait();
+		T += 0.05f;
+		if ((bNow = Now()) == true) { Wait = 0.5f; }
+	}
 	if (bNow && Wait <= 0.f) { Wait = S.Every; Picture(S.Name); ++Shots; }
-	if (Shots >= S.Num || T > 300.f) { UE_LOG(LogTemp, Display, TEXT("FortScenes: %s, %d pictures"), S.Name, Shots); ++At; Shots = 0; T = 0.f; }
+	if (Shots >= S.Num || T > 600.f) { UE_LOG(LogTemp, Display, TEXT("FortScenes: %s, %d pictures"), S.Name, Shots); ++At; Shots = 0; T = 0.f; }
 }
