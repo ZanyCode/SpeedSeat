@@ -44,7 +44,7 @@ PEOPLE = [
     ("bunker", "soldier_g", "sit", 54.6, -5.27, .08, 90, "scarf", .3, dict(room=MESS)),
     ("bunker", "cook", "stir", 45.87, -7.4, 0, 180, "chef+apron+moustache", 0, dict(room=MESS)),
     # ---- dormitory: somebody has the day off
-    ("bunker", "soldier_d", "sunbathe", 39.6, -10.4 + 1.05 - .02, 1.575, 90, "", .2, dict(room=MESS, bare=True, top=(.42, .40, .34))),
+    ("bunker", "soldier_d", "sunbathe", 39.6, -10.4 + 1.05 - .02, 1.50, 90, "", .2, dict(room=MESS, bare=True, top=(.42, .40, .34))),
     ("bunker", "soldier_b", "guard", 29.0, 1.35, 0, 200, "beret+scarf", .4, dict(room=CONTROL)),
     # ---- rowing club in the submarine pen
     ("pen", "sailor", "work", 96.3, -6.75, 2, -100, "sailor", .1, dict(room=PEN)),

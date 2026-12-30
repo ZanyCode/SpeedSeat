@@ -22,6 +22,7 @@ names = [n for n in FIG if n in K]
 
 
 def put(n, clip, at, yaw, look=0, phase=.2, **o):
+    n = n if n in K else "soldier_a"
     item = J["clips"][clip]["item"] & FIG[n]["owned"]
     F.group(K[n], [(at, yaw, 1, F.data(clip, FIG[n]["looks"][look % len(FIG[n]["looks"])] | item, phase, J=J, **o))])
 

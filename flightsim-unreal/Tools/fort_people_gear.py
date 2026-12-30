@@ -175,6 +175,9 @@ class Fitter:
 
 # ---------------------------------------------------------------- on the head
 
+SIT = .010                                                     # caps and berets sit this much lower than the crown says: hair gives way
+
+
 def crown_of(P):
     M, top, x0, x1, hy = PP.head_frame(P)
     return M, top, x0, x1, hy
@@ -182,11 +185,11 @@ def crown_of(P):
 
 def cap(P, B):
     g = IDS["cap"]
-    q = PP.cap(P, lift=.018, tip=1)
+    q = PP.cap(P, lift=.018 - SIT, tip=1)
     r = [piece(metres(p[:3]), "camo" if P.spec.get("cap", "camo") == "camo" else P.spec["cap"], g, 1, .92, "head", t) for p, t in zip(q, (1100, 260))]
     M, top, x0, x1, hy = crown_of(P)
     rx, cx = (x1 - x0) / 2 + .006, (x0 + x1) / 2
-    K = M @ Matrix.Translation((cx, 0, top - .052)) @ Matrix.Rotation(math.radians(1), 4, "Y")
+    K = M @ Matrix.Translation((cx, 0, top - .052 - SIT)) @ Matrix.Rotation(math.radians(1), 4, "Y")
     G = [[K @ Vector((rx * (1.030 - .10 * ((v - .3) / .7) ** 2 * (v > .3)) * math.cos(u) + .001, (hy + .006) * 1.02 * math.sin(u), .016 + .032 * v)) for u in np.linspace(-.24, .24, 5)] for v in np.linspace(0, 1, 5)]
     r.append(piece(grid(G), "emblem", g, 0, .7, "head", None, True))
     return r
@@ -196,7 +199,7 @@ def beret(P, B):
     g = IDS["beret"]
     M, top, x0, x1, hy = crown_of(P)
     cx, rx, ry = (x0 + x1) / 2, (x1 - x0) / 2 + .005, hy + .005
-    K = M @ Matrix.Translation((cx, 0, top - .066)) @ Matrix.Rotation(math.radians(-6), 4, "Y") @ Matrix.Rotation(math.radians(-5), 4, "X")
+    K = M @ Matrix.Translation((cx, 0, top - .066 - SIT)) @ Matrix.Rotation(math.radians(-6), 4, "Y") @ Matrix.Rotation(math.radians(-5), 4, "X")
 
     def warp(p, i, w):
         k = max(0.0, min(1.0, (p.z - .018) / .03))
@@ -394,9 +397,9 @@ def goggles(P, B):
     """dust goggles pushed up on cap or helmet"""
     g = IDS["goggles"]
     M, top, x0, x1, hy = crown_of(P)
-    hel = "helmet" in P.spec["gear"] and "cap" not in P.spec["gear"]
-    cx, rx, ry = (x0 + x1) / 2, (x1 - x0) / 2 + (.026 if hel else .012), hy + (.028 if hel else .012)
-    K = M @ Matrix.Translation((cx, 0, top - (.052 if hel else .040))) @ Matrix.Rotation(math.radians(-10), 4, "Y")
+    hel = "helmet" in P.spec["gear"]
+    cx, rx, ry = (x0 + x1) / 2, (x1 - x0) / 2 + (.028 if hel else .004), hy + (.030 if hel else .004)
+    K = M @ Matrix.Translation((cx, 0, top - (.052 if hel else .074))) @ Matrix.Rotation(math.radians(-10 if hel else -17), 4, "Y")
     r = [piece(metres(moved(PP.tube([PP.skull(w, rx, ry) + Vector((0, 0, .004 * math.cos(w))) for w in np.linspace(0, TAU, 41)], .010, 6, 1, 1, .22), K)), "black", g, 0, .85, "head", 200)]
     n = 13
     for dz0, dz1, dx, sw, ro in ((-.026, .026, .010, "black", .6), (-.019, .019, .020, "lens", .1)):
@@ -583,7 +586,7 @@ def apron(P, B):
                 q.x = max(q.x, x - .055 * u * u) + .006 * math.sin(u * 8 + 1) * min(1, (waist - z) / .2)
     r = [piece(grid(G, .004, [[Vector((1, 0, 0))] * 15] * 18), "white", g, 0, .92, None, 420)]
     a = np.radians(np.linspace(55, 305, 21))
-    r.append(B.strap([(-.005, 0, waist)] * 21, [(math.cos(q), math.sin(q), 0) for q in a], .016, .006, "white", g, thick=.003))
+    r.append(B.strap([(-.005, 0, waist)] * 21, [(math.cos(q), math.sin(q), 0) for q in a], .016, .013, "white", g, thick=.003))
     pts = [(0, .10, top), (0, .092, top + .05), (0, .075, neck.z + .0), (0, .060, neck.z + .03), (0, .0, neck.z + .055), (0, -.060, neck.z + .03), (0, -.075, neck.z + .0), (0, -.092, top + .05), (0, -.10, top)]
     d = [(1, .1, .1), (1, .3, .3), (.4, .6, .9), (-.5, .8, .6), (-1, 0, .4), (-.5, -.8, .6), (.4, -.6, .9), (1, -.3, .3), (1, -.1, .1)]
     r.append(B.strap(pts, d, .014, .007, "white", g, thick=.003))
@@ -738,11 +741,25 @@ def build(P):
     """objects of all pieces of this figure"""
     import bpy
     B = Fitter(P)
+    _, top, hx0, hx1, _ = crown_of(P)
+    mid = Vector(((hx0 + hx1) / 2, 0, top - .10))
+
+    def clear(v, gap):
+        """a point of a hat goes outwards until the head and its hair are below it"""
+        d = v - mid
+        L = d.length
+        d /= L
+        h = B.tree.ray_cast(mid + d * .4, -d)
+        out = .4 - h[3] + gap if h[0] else 0
+        return mid + d * out if L < out < L + .035 else v
     obs = []
     mat = bpy.data.materials.get("Gear") or bpy.data.materials.new("Gear")
     from mathutils import geometry      # noqa: F401
     for name in P.spec["gear"]:
         for i, p in enumerate(MAKE[name](P, B)):
+            if name in ("cap", "beret", "chef", "sailor", "officer") or name == "goggles" and "helmet" not in P.spec["gear"]:
+                gap = .006 if p["sw"] == "emblem" else .0045 if p["sw"] == "lens" else .003
+                p["V"] = [clear(v, gap) for v in p["V"]]
             me = bpy.data.meshes.new(f"{P.name}_{name}{i}")
             me.from_pydata([tuple(v) for v in p["V"]], [], [f for f, _ in p["F"]])
             T = place(p, len(obs) * 7 + 1)

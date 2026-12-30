@@ -64,11 +64,11 @@ FIGURES = {
     "soldier_f": {"what": "Soldatin, Jacke, Cargohose, Stiefel", "body": "Female_Adult_04", "flat": .045, "head": "Female_Adult_07", "bare": ("hand", "neck"), "dye": ("top", "low"), "face": (.4, 0, .5), "camo": ("low",), "top": KHAKI, "low": CAMO,
                   "gear": "cap beret helmet headset glasses vest backpack scarf crate mug binoculars".split(),
                   "looks": ["cap", "beret+scarf", "glasses", "helmet+vest", "beret", "cap+backpack", "scarf+headset"]},
-    "soldier_g": {"what": "Soldatin, aufgekrempelte Ärmel", "body": "Female_Adult_01", "head": "Business_Female_01", "tone": PF.DARK, "bare": SHORT, "dye": ("top", "low"), "face": (.6, .1, .6), "camo": ("top", "low"),
+    "soldier_g": {"what": "Soldatin, aufgekrempelte Ärmel", "body": "Female_Adult_01", "head": "Business_Female_01", "tone": PF.DARK, "bare": ("hand", "forearm", "neck"), "dye": ("top", "low"), "face": (.6, .1, .6), "camo": ("top", "low"),
                   "gear": "cap beret helmet glasses vest backpack scarf crate mug clipboard".split(),
                   "looks": ["beret", "cap+glasses", "vest+cap", "scarf", "helmet+vest", "beret+backpack"]},
     "mechanic_m": {"what": "Mechaniker, Overall mit Werkzeuggürtel", "body": "Construction_Male_03", "without": ("helmet",), "head": "Male_Adult_17", "bare": ("hand", "neck"), "dye": ("top", "low"), "face": (.3, .3, .5), "no_red": (.16, .20, .26), "top": OLIVE, "low": OLIVE, "camo": (), "oil": 1.0,
-                   "gear": "cap headset goggles glasses wrench mug scarf".split(), "looks": ["cap", "goggles", "headset", "cap+glasses", "scarf"]},
+                   "gear": "cap headset goggles glasses wrench mug scarf".split(), "looks": ["cap", "goggles", "headset", "cap+glasses", "scarf", ""]},
     "mechanic_f": {"what": "Mechanikerin, Trägerhemd", "body": "Sports_Female_02", "head": "Female_Adult_12", "tone": PF.LIGHT, "bare": (*SHORT, "chest"), "dye": ("top", "low"), "face": (.6, .2, .7), "top": SAND, "low": OLIVE, "camo": (), "oil": .8,
                    "gear": "cap headset goggles glasses wrench mug scarf".split(), "looks": ["goggles", "cap", "scarf", "headset"]},
     "cook": {"what": "Koch", "body": "Business_Male_06", "head": "Male_Adult_14", "bare": ("hand", "neck"), "dye": ("top", "low"), "face": (.8, .4, .8), "top": WHITE, "low": (.10, .10, .10), "camo": (), "dirt": .5,
@@ -220,7 +220,7 @@ def bake_all(P, pairs):
         if any(m["alpha"] for m in low.data.materials):
             BP.bake(low, None, ims["a"], "EMIT", "ALPHA")
     for low, kind in pairs:
-        BP.bake(low, None, ims["o"], "AO", "BSDF", 6 if ROUGH else 40)
+        BP.bake(low, None, ims["o"], "AO", "BSDF", 6 if ROUGH else 32)
     px = {}
     for k, im in ims.items():
         q = np.empty(n * n * 4, np.float32)
@@ -338,7 +338,7 @@ def paint(P, px, pos, nor, reg, bone):
         q = q * (1 - .55 * d) + np.clip(dust, 0, 2.2) * .85 * .55 * d      # light dust on dark cloth, stains on light cloth
         q = q * (1 - .22 * sweat[m] * dirt)[:, None]
         if spec.get("oil"):
-            o = np.clip((f2[m] * .45 + f3[m] * .35 + f1[m] * .2 - .60 + .10 * spot[m]) / .06, 0, 1) * spec["oil"] * np.clip(.35 + spot[m], 0, 1)
+            o = np.clip((f2[m] * .45 + f3[m] * .35 + f4[m] * .2 - .58 + .10 * spot[m]) / .17, 0, 1) * spec["oil"] * np.clip(.35 + spot[m], 0, 1)
             q = q * (1 - .72 * o)[:, None]
             gloss[m] -= .25 * o
         out[m] = q / GAIN
@@ -469,7 +469,7 @@ def export(P, pairs, gear):
         for o in gear:
             c = BP.link(o.copy())
             c.data = o.data.copy()
-            keep_groups(c, max(8, min(BP.count(o), o["want"] or 1e6) * (1, .4, .12, .04)[lod]))
+            keep_groups(c, max(8, min(BP.count(o), o["want"] or 1e6) * (.75, .3, .09, .03)[lod]))
             g.append(c)
         copy += g
         bpy.ops.object.select_all(action="DESELECT")
@@ -519,7 +519,7 @@ def make(name, spec):
     if "--bones" in ARGS:                                      # only the poses are new
         return
     BP.gpu()
-    BP.SIZE = 1024 if ROUGH else 2048
+    BP.SIZE = 1024                                             # 13 figures share 25 MB; 2048 shows no more than this at 2 m
     if "--shape" not in ARGS:                                  # else: the picture of the last run stays (same pieces, same places)
         BP.atlas(P, pairs)
         np.savez(os.path.join(OUT, name + "_uv.npz"), **{o.name: np.array([tuple(q.uv) for q in o.data.uv_layers["Atlas"].data], np.float32) for o, _ in pairs})
