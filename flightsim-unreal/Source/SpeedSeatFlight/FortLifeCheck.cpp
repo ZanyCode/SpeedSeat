@@ -4,8 +4,13 @@
 #include "FortLife.h"
 
 #include "CessnaPawn.h"
+#include "FlightDayNight.h"
 #include "FortLifeRun.h"
+#include "Camera/CameraActor.h"
+#include "Camera/CameraComponent.h"
 #include "FortState.h"
+#include "GameFramework/PlayerController.h"
+#include "Kismet/GameplayStatics.h"
 #include "HAL/PlatformMisc.h"
 #include "Misc/Paths.h"
 #include "UnrealClient.h"
@@ -155,4 +160,42 @@ void AFortLife::Check(ACessnaPawn* P, float Dt)
 		FPlatformMisc::RequestExit(false);
 		C.T = -1000.f;
 	}
+}
+
+/** -fortscenes: frame strips of things that move, from fixed places at eye height: Saved/Screenshots/visit_*.png, then quits. */
+void AFortLife::Scenes(float Dt)
+{
+	struct FScene { const TCHAR* Name; double X, Y, Tx, Ty; int32 Kind; float Every; int32 Num; };      // kind 1: when a vehicle is near
+	static const FScene All[] = {
+		{ TEXT("convoy"), -346, -179, -358, -172, 1, 0.8f, 14 }, { TEXT("squad"), -423, 84, -429, 66, 2, 0.5f, 8 },
+		{ TEXT("football"), -520, 212, -540, 222, 0, 0.5f, 8 }, { TEXT("porters"), -214, -370, -203, -386, 0, 0.7f, 8 } };
+	static ACameraActor* Cam = nullptr;
+	static int32 At = 0, Shots = 0;
+	static float T = 0.f, Wait = 0.f;
+	if (At >= UE_ARRAY_COUNT(All)) { FPlatformMisc::RequestExit(false); return; }
+	APlayerController* Pc = UGameplayStatics::GetPlayerController(this, 0);
+	if (!Pc) return;
+	const FScene& S = All[At];
+	const FFlCrowd& Crowd = Sim->Crowd;
+	if (!Cam)
+	{
+		AFlightDayNight::SetHour(11.f);
+		Cam = GetWorld()->SpawnActor<ACameraActor>();
+		Cam->GetCameraComponent()->SetFieldOfView(70.f);
+		Cam->GetCameraComponent()->bConstrainAspectRatio = false;
+		for (FFlVehicle& V : Sim->Traffic.Vehicles) if (V.Convoy >= 0) V.Wait = 0.f;
+	}
+	const FVector W = UFortState::Centre + FVector(S.X, S.Y, Crowd.Ground.HeightAt(S.X, S.Y) + 1.7) * 100.0;
+	Cam->SetActorLocationAndRotation(W, FRotator(-4, FMath::RadiansToDegrees(FMath::Atan2(S.Ty - S.Y, S.Tx - S.X)), 0));
+	if (Pc->GetViewTarget() != Cam) Pc->SetViewTarget(Cam);
+	T += Dt;
+	Wait -= Dt;
+	if (T < 8.f) return;
+	bool bNow = S.Kind == 0;
+	const FFlVec Me{ S.X, S.Y }, To{ S.Tx - S.X, S.Ty - S.Y };
+	auto Sees = [&](const FFlVec& P, double Reach) { const FFlVec D = P - Me; const double L = D.Size2D(); return L > 2.0 && L < Reach && (D.X * To.X + D.Y * To.Y) / (L * To.Size2D()) > 0.8; };
+	if (S.Kind == 1) for (const FFlVehicle& V : Sim->Traffic.Vehicles) bNow |= V.V > 0.5f && Sees(V.Middle(), 28.0);
+	if (S.Kind == 2) for (const FFlPerson& Q : Crowd.People) bNow |= Q.State == FFlPerson::InRank && Q.V > 0.5f && Sees(Q.P, 16.0);
+	if (bNow && Wait <= 0.f) { Wait = S.Every; Picture(S.Name); ++Shots; }
+	if (Shots >= S.Num || T > 300.f) { UE_LOG(LogTemp, Display, TEXT("FortScenes: %s, %d pictures"), S.Name, Shots); ++At; Shots = 0; T = 0.f; }
 }

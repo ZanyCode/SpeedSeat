@@ -90,6 +90,7 @@ struct FFlVehicle
 	struct FHeld { int Zone; int In, Out; double From, To; };
 	std::vector<FHeld> Held;
 	float HornIn = 0.f, BarrierWait = 0.f;
+	int Convoy = -1;                    // place in the convoy between the yard and the quay
 };
 
 struct FFlSeg
@@ -112,6 +113,7 @@ struct FFlStop
 	int Seg = 0;
 	float At = 0.f, MinS = 30.f, MaxS = 60.f;
 	bool bCover = false, bRunway = false;
+	int Convoy = -1, Side = 0;  // kept for that vehicle of the convoy; 0 = yard, 1 = quay
 	int Owner = -1;             // the vehicle that stands there or is on its way
 };
 
@@ -132,6 +134,8 @@ public:
 	/** After reading: puts the vehicles on their first places. */
 	void Start(int Lorries, int Cars, uint32_t Seed);
 	void Step(float Dt, const std::vector<FFlObstacle>& Obstacles);
+	int ConvoySide = 0;         // where the convoy is or goes to
+	bool bConvoy = false;
 	/** false: an aircraft lands, takes off or taxies; whoever is on the runway leaves it, nobody crosses its ends. */
 	bool bRunwayFree = true;
 	/** 1 by day; at night they stay longer and drive less. */

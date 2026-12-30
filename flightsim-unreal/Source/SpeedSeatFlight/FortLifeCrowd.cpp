@@ -162,7 +162,7 @@ bool FFlCrowd::Read(const std::string& Kind, const std::vector<std::string>& W)
 	}
 	if (Kind == "rank" && W.size() >= 10)      // name clip speed files apart wide x y x y ...
 	{
-		static const char* const Clips[] = { "walk", "march", "run" };
+		static const char* const Clips[] = { "walk", "march", "run", "carry" };
 		FFlRank R;
 		R.Name = W[0];
 		for (const char* C : Clips) if (W[1] == C) R.Clip = C;
@@ -267,7 +267,8 @@ void FFlCrowd::Start(const FFlTraffic& T, uint32_t Seed)
 		for (const auto& D : Q.Duties)
 			if (D.Group <= -2 && D.Group != Football)
 			{
-				Ranks[-2 - D.Group].Members.push_back(i);
+				auto& M = Ranks[-2 - D.Group].Members;
+				if (M.empty() || M.back() != i) M.push_back(i);      // twice a day, but one place
 			}
 	}
 }
@@ -355,7 +356,7 @@ void FFlCrowd::Decide(int Who)
 	{
 		DropSpot(Who);
 		int Slot = 0;
-		for (int i = 0; i < Who; ++i) for (const auto& D : People[i].Duties) Slot += D.Group == Football;
+		for (int i = 0; i < Who; ++i) Slot += std::any_of(People[i].Duties.begin(), People[i].Duties.end(), [](const auto& D) { return D.Group == Football; });
 		Q.Slot = Slot;
 		const int Place = Slot / 2;
 		WalkTo(Who, PitchPoint((Slot % 2 ? 1 : -1) * Pitch.Half * (0.25 + 0.2 * (Place % 3)), Pitch.Wide * (0.35 * (Place % 5) - 0.7)));
@@ -564,6 +565,12 @@ void FFlCrowd::StepRank(FFlRank& R, float Dt, const FFlTraffic& T, const std::ve
 		if (Q.React <= 0.f) Q.Yaw = TurnTo(Q.Yaw, Yaw, 4.f * Dt);
 		Q.V = bWait ? 0.f : R.Speed;
 		Q.Clip = bWait ? "idle" : R.Clip;
+		if (R.Clip[0] == 'c')      // with a crate on the first half of the round, back without
+		{
+			const double N = double(R.Line.size()), U = R.S - (Q.Slot / R.Files) * R.Apart / 0.5;
+			const bool bFull = U - std::floor(U / N) * N < N * 0.5;
+			Q.Clip = bFull ? "carry_walk" : bWait ? "idle" : "walk";
+		}
 		Q.ClipSpeed = Q.V;
 	}
 	if (R.Clip[0] == 'm' && !bWait && (R.NextShout -= Dt) < 0.f)

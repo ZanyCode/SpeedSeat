@@ -64,7 +64,7 @@ int main(int Argc, char** Argv)
 		printf("follow-me from y %.0f: %s after %.0f s, never nearer than %.1f m, up to %.0f m/s, back home: %s\n", Try * 150.0 - 400, bArrived ? "at the stand" : "LOST", Took, Nearest, Fast, Q.State == FFlGuide::Home ? "yes" : "NO");
 		if (!bArrived || Nearest < 9.f || Q.State != FFlGuide::Home) return 1;
 	}
-	T.Start(7, 4, Seed);
+	T.Start(9, 5, Seed);
 	// the scanned ground if there is one, otherwise a plain with some houses
 	FFlGround& G = C.Ground;
 	std::ifstream Scan(Argc > 4 ? Argv[4] : "", std::ios::binary);
@@ -91,6 +91,7 @@ int main(int Argc, char** Argv)
 	for (auto& R : C.Ranks) printf("%s %.0f m, ", R.Name.c_str(), R.Line.size() * 0.5);
 	printf("%zu people\n", C.People.size());
 	const float Hour0 = 5.5f + (Seed % 5) * 3.f, HourPerS = Seed % 2 ? 1.f / 3600.f : 1.f / 300.f;
+	if (std::getenv("FORT_SQUAD")) { C.Settle(12.6f); std::vector<FFlObstacle> No; C.Settle(9.5f); for (int k = 0; k < 600; ++k) { C.Step(0.05f, 9.5f, T, No); if (k % 100 == 0) for (auto& Q : C.People) if (Q.Role == "soldier") printf("SQ %d state %d duty %d %.1f %.1f %s wait %.1f\n", k, Q.State, Q.Duty, Q.P.X, Q.P.Y, Q.Clip, Q.Wait); } }
 	C.Settle(Hour0);
 	int PeopleTouch = 0, UnderCar = 0, InWall = 0, NoWay = 0, Ways = 0, Arrivals = 0;
 	float LongestStuck = 0.f, FastestP = 0.f;
@@ -205,6 +206,7 @@ int main(int Argc, char** Argv)
 					printf("%.1f s: %zu and %zu touch, on %s and %s at (%.0f %.0f), v %.1f %.1f\n", Time, i, k, T.Segs[V.Route.back()].Name.c_str(), T.Segs[T.Vehicles[k].Route.back()].Name.c_str(), V.Middle().X, V.Middle().Y, V.V, T.Vehicles[k].V);
 		}
 	}
+	if (std::getenv("FORT_SQUAD")) for (auto& V : T.Vehicles) if (V.Convoy >= 0) printf("CONVOY %d side %d stop %s moving %d wait %.0f way %.0f\n", V.Convoy, T.ConvoySide, T.Stops[V.Stop].Name.c_str(), V.bMoving, V.Wait, V.Way);
 	const double Took = std::chrono::duration<double>(std::chrono::steady_clock::now() - T0).count();
 	printf("%.0f s played in %.2f s (%.1f us per step), %d trips, %d overlaps, longest stop on the way %.0f s, hardest %.1f m/s2, fastest %.1f m/s\n", Seconds, Took, Took / (Seconds / Dt) * 1e6, Trips, Overlaps, WorstBlocked, WorstA, WorstStep);
 	printf("people: %d ways (%d not found), %d arrivals, touches %d, under a vehicle %d, in walls %d, longest stuck %.0f s, fastest %.1f m/s, goals %d:%d\n", Ways, NoWay, Arrivals, PeopleTouch, UnderCar, InWall, LongestStuck, FastestP, C.Goals[0], C.Goals[1]);

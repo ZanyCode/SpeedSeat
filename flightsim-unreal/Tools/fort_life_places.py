@@ -34,17 +34,22 @@ def ring(x, y, r, n, clip, lo, hi, out=False, a0=0):
 
 SPOTS = {
     # the barriers: one guard each, beside the arm
-    "wache_west": [(-641, -291, 250, "idle", 120, 300)],
-    "wache_hafen": [(-345, -168, 225, "idle", 120, 300)],
+    "wache_west": [(-640.6, -292.6, 250, "idle", 120, 300)],
+    "wache_hafen": [(-350.8, -172.5, 225, "idle", 120, 300)],
     "wache_bunker": [(262, 438, 140, "idle", 120, 300)],
     "bunkertor": [(468, 319, 180, "idle", 90, 240), (468, 341, 180, "idle", 90, 240)],
+    "lagertor": [(-366, 196.2, 0, "idle", 120, 300), (-366, 203.8, 0, "idle", 120, 300)],
+    # in front of the headquarters, beside the football pitch, a briefing on the apron
+    "stab": [(-441, 6, 90, "idle", 40, 120), (-438.6, 6.6, 250, "talk", 40, 120), (-440, 8.4, 300, "talk", 40, 120)],
+    "zuschauer": row(-514, 213, 6, 0, 1.7, 180, "cheer", 60, 200) + ring(-511, 238, 1.1, 3, "talk", 40, 120),
+    "lage": ring(-752, 330, 1.5, 6, "talk", 60, 200),
     # the camp: talking, waiting for food, sweeping the square
     "lager": ring(-480, 140, 1.1, 3, "talk", 40, 120) + ring(-415, 235, 1.0, 2, "talk", 40, 120) + ring(-462, 268, 1.1, 3, "talk", 30, 100) + row(-395, 110, 2, 0, 6, 0, "idle", 20, 60),
     "essen": row(-499, 118, 7, 0, 1.6, 180, "idle", 20, 50) + ring(-488, 150, 1.6, 5, "talk", 60, 200) + ring(-478, 165, 1.6, 5, "talk", 60, 200),
-    "feuer": ring(-420, 262, 2.6, 7, "sit", 120, 400),
+    "feuer": ring(-420, 262, 2.6, 7, "sit", 120, 400) + ring(-420, 262, 4.3, 6, "idle", 60, 200, a0=25) + ring(-429, 256, 1.1, 3, "talk", 40, 120),
     # the yard: engines, crates, tyres
     "werkstatt": row(-440, 502, 3, 0, 22, 180, "work", 60, 160) + row(-470, 560, 4, 0, 9, 90, "work", 50, 150) + ring(-482, 610, 1.1, 2, "talk", 20, 60) + row(-445, 600, 2, 7, 0, 0, "work", 40, 100),
-    "hafen": row(-226, -190, 3, 0, -9, 0, "work", 40, 120) + row(-222, -300, 3, 0, -8, 0, "work", 40, 120) + ring(-252, -170, 1.1, 2, "talk", 30, 90) + [(-262, -400, 0, "idle", 30, 80)],
+    "hafen": ring(-221, -180, 1.1, 3, "talk", 40, 120) + ring(-212, -300, 1.1, 3, "talk", 40, 120) + [(-203, -379, 200, "idle", 60, 160), (-201, -368, 90, "talk", 40, 100), (-202.4, -366.8, 230, "talk", 40, 100), (-226, -199, 0, "idle", 40, 120), (-205, -150, 90, "idle", 40, 120)],
     "angeln": row(-197.5, -90, 3, 0, -7, 0, "fish", 300, 900),
     "vorfeld": row(-780, 180, 2, 0, 70, 180, "work", 60, 150) + row(-790, 420, 3, 6, 0, 90, "work", 60, 150) + ring(-740, 300, 1.1, 3, "talk", 30, 90) + [(-828, 337, 180, "look_up", 20, 50)],
     "shelter": row(-745, 668, 3, 0, 55, 0, "work", 50, 140) + ring(-752, 740, 1.1, 2, "talk", 30, 80),
@@ -52,7 +57,11 @@ SPOTS = {
     "silo": [(742, 75, 0, "work", 60, 160), (775, 90, 270, "talk", 40, 100), (775, 88.6, 90, "talk", 40, 100), (730, 30, 45, "idle", 40, 100)],
 }
 RANKS = {        # clip, m/s, files, m apart, m half width; the corners of the round
-    "trupp": ("march", 1.5, 2, 1.15, .5, [(-452, 40), (-428, 40), (-428, 80), (-452, 80)]),
+    # porters: with a crate on the first half of the round, back without: crates to the patrol boat, trailer to lorry, crates to lorry
+    "traeger_kai": ("carry", 1.2, 1, 9.0, .5, [(-223, -349), (-200, -384), (-202, -387), (-226, -351)]),
+    "traeger_vorfeld": ("carry", 1.2, 1, 9.0, .5, [(-757, 437.5), (-791, 428.5), (-791.5, 426.2), (-757, 435)]),
+    "traeger_hof": ("carry", 1.2, 1, 9.0, .5, [(-457, 460), (-453, 501), (-455.5, 501), (-459.5, 460)]),
+    "trupp": ("march", 1.5, 3, 1.25, .42, [(-452, 40), (-428, 40), (-428, 80), (-452, 80)]),
     "streife_lager": ("walk", 1.3, 2, 1.3, .55, [(-584, -52), (-584, 100), (-584, 292), (-470, 293), (-376, 292), (-376, 130), (-376, -20), (-470, -53)]),
     "streife_hof": ("walk", 1.3, 2, 1.3, .55, [(-552, 466), (-552, 556), (-503, 638), (-498, 575), (-470, 480)]),
     "streife_flug": ("walk", 1.35, 2, 1.3, .55, [(-855, 250), (-855, 520), (-832, 540), (-832, 130)]),
@@ -60,8 +69,15 @@ RANKS = {        # clip, m/s, files, m apart, m half width; the corners of the r
 # how many, role, home, hours:what; figures are chosen from those that exist for the role
 PEOPLE = [
     (1, "guard", "wache", "0-12:wache_west 13-14:essen"), (1, "guard", "wache", "12-24:wache_west 9-10:lager"), (1, "guard", "wache", "0-12:wache_hafen 13-14:essen"), (1, "guard", "wache", "12-24:wache_hafen 9-10:lager"), (1, "guard", "bunker", "5-22:wache_bunker"), (2, "guard", "bunker", "6-23:bunkertor"),
-    (8, "soldier", "kaserne_1", "6-7:essen 8.5-10.5:trupp 12-13:essen 14.5-16:trupp 16.5-19:lager 19-22:feuer"),
-    (10, "soldier", "kaserne_2", "6.5-7.5:essen 8-11.5:hafen 12.5-13.5:essen 15.5-18.5:football 19.5-22:lager"),
+    (2, "guard", "wache", "6-22:lagertor"),
+    (12, "soldier", "kaserne_1", "6-7:essen 8.5-11.5:trupp 12-13:essen 14.5-16.5:trupp 16.5-19:lager 19-22:feuer"),
+    (5, "soldier", "kaserne_2", "6.5-7.5:essen 8-10.2:traeger_kai 10.5-12:football 12.5-13.5:essen 13.5-15.3:traeger_kai 15.5-18.5:football 19.5-22:lager"),
+    (5, "soldier", "kaserne_2", "6.5-7.5:essen 8-10.2:traeger_hof 10.5-12:football 12.5-13.5:essen 13.5-15.3:traeger_hof 15.5-18.5:football 19.5-22:lager"),
+    (5, "soldier", "tower", "7.5-12:traeger_vorfeld 13-18:traeger_vorfeld 19-22:feuer"),
+    (5, "soldier", "hafenbuero", "10.2-13.5:traeger_kai 15.3-18:traeger_kai"),
+    (5, "soldier", "werkstatt", "10.2-13.5:traeger_hof 15.3-18:traeger_hof"),
+    (8, "soldier", "kaserne_3", "7-8:essen 9-10.4:lager 10.5-12:zuschauer 12-13.5:essen 13.5-15.4:lager 15.5-18.5:zuschauer 19-22.5:feuer"),
+    (5, "soldier", "tower", "8-12:lage 13-17.5:lage"), (3, "officer", "wache", "8-12:stab 13-18:stab"),
     (2, "patrol", "kaserne_3", "5-14:streife_lager 17-19:lager"), (2, "patrol", "kaserne_3", "14-24:streife_lager 7-9:essen"),
     (2, "patrol", "werkstatt", "7-20:streife_hof"), (2, "patrol", "wache", "20-7:streife_hof 12-15:lager"), (2, "patrol", "tower", "6-21:streife_flug"),
     (7, "mechanic", "werkstatt", "6.5-12:werkstatt 12-13:essen 13-18:werkstatt 19-21.5:feuer"),

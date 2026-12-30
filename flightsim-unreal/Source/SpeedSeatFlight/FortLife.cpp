@@ -48,11 +48,13 @@ namespace
 		if (Is("walk")) return TEXT("walk");
 		if (Is("run")) return TEXT("run");
 		if (Is("march")) return TEXT("march");
+		if (Is("carry_walk")) return TEXT("carry_walk");
 		if (Is("salute")) return TEXT("salute");
 		if (Is("wave")) return Q.Seed % 3 ? TEXT("wave") : TEXT("welcome");
 		if (Is("look_up")) return Q.Seed % 3 ? TEXT("look_up") : TEXT("point_up");
 		if (Is("talk")) return Q.Seed % 2 ? TEXT("talk") : TEXT("listen");
 		if (Is("work")) return Q.Seed % 3 ? TEXT("work") : TEXT("kneel");
+		if (Is("cheer")) { static const TCHAR* const Watch[] = { TEXT("cheer"), TEXT("pockets"), TEXT("talk"), TEXT("mug") }; return Watch[Q.Seed % 4]; }
 		if (Is("fish")) return TEXT("fish");
 		if (Is("sit")) return Q.Seed % 2 ? TEXT("sit") : TEXT("sit_talk");
 		if (Q.State == FFlPerson::Playing) return TEXT("stand");
@@ -217,7 +219,7 @@ void AFortLife::BeginPlay()
 	}
 
 	const uint32 Seed = 11;
-	Sim->Traffic.Start(7, 4, Seed);
+	Sim->Traffic.Start(9, 5, Seed);
 	Sim->Crowd.Start(Sim->Traffic, Seed);
 	Sim->Crowd.Settle(AFlightDayNight::Hour);
 	ShownHour = AFlightDayNight::Hour;
@@ -399,10 +401,11 @@ void AFortLife::Tick(float Dt)
 	const APlayerCameraManager* Cam = UGameplayStatics::GetPlayerCameraManager(this, 0);
 	if (!Sim || !Cam || Dt <= 0.f) return;
 	const FVector Eye = Cam->GetCameraLocation(), Look = Cam->GetCameraRotation().Vector();
-	static const bool bCheck = FParse::Param(FCommandLine::Get(), TEXT("fortvisit"));
+	static const bool bCheck = FParse::Param(FCommandLine::Get(), TEXT("fortvisit")), bScenes = FParse::Param(FCommandLine::Get(), TEXT("fortscenes"));
 	if (FVector::DistSquared2D(Eye, UFortState::Centre) > FMath::Square(Reach))
 	{
 		if (bCheck) { Sim->Step.Wait(); Check(Cast<ACessnaPawn>(UGameplayStatics::GetPlayerPawn(this, 0)), Dt); }
+		if (bScenes) { Sim->Step.Wait(); Scenes(Dt); }
 		Hide(true);
 		bAway = true;
 		return;
@@ -418,6 +421,7 @@ void AFortLife::Tick(float Dt)
 	ACessnaPawn* P = Cast<ACessnaPawn>(UGameplayStatics::GetPlayerPawn(this, 0));
 	Hear();
 	if (bCheck) Check(P, Dt);
+	if (bScenes) Scenes(Dt);
 	Visitors(P, Dt);
 	const double T1 = FPlatformTime::Seconds();
 	ShowCars(Dt, Eye, Look);
@@ -617,7 +621,7 @@ void AFortLife::ShowPeople(const FVector& Eye, const FVector& Look)
 		}
 	}
 	for (int32 f = 0; f < Figures.Num(); ++f) if (Dirty >> f & 1) Figures[f]->MarkRenderInstancesDirty();
-	if (Frame % 60 == 1) for (UInstancedStaticMeshComponent* F : Figures) F->UpdateBounds();
+	if (Frame % 20 == 1) for (UInstancedStaticMeshComponent* F : Figures) F->UpdateBounds();
 	if (Ball)
 	{
 		const bool bBall = bAnybody && C.bBall;

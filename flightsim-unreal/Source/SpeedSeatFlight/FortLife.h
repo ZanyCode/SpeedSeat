@@ -31,6 +31,7 @@ private:
  *
  *   -fortlife        there even without the level (tests)
  *   -fortbake        scans the finished level: Content/Data/fort_walk.bin (where one can walk), Tools/out/fort_tags.json; then quits
+ *   -fortscenes      frame strips from fixed places (FortLifeCheck.cpp)
  *   -fortvisit       plays a visit by itself and checks what the garrison does (FortLifeCheck.cpp)
  *   -fortcost        logs the time on the game thread every 5 s
  */
@@ -88,6 +89,7 @@ private:
 	void Say(ACessnaPawn* P, const FString& Text, float Seconds);
 	void Bake();
 	void Check(ACessnaPawn* P, float Dt);        // FortLifeCheck.cpp
+	void Scenes(float Dt);
 	int32 FigureOf(const FString& Name);
 	double Ground(const FVector& At, double Up, double Down, double Otherwise) const;
 };

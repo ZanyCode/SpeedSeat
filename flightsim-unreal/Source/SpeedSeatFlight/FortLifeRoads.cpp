@@ -80,6 +80,7 @@ bool FFlTraffic::Read(const std::string& Kind, const std::vector<std::string>& W
 bool FFlTraffic::Suits(const FFlStop& S, const FFlVehicle& V) const
 {
 	if (S.bRunway && !bRunwayFree) return false;
+	if (S.Convoy != V.Convoy || S.Convoy >= 0 && S.Side != ConvoySide) return false;
 	if (S.Who == "all") return true;
 	if (S.Who == "car") return V.Kind == EFlVehicle::Car;
 	if (S.Who == "lorry") return V.Kind == EFlVehicle::Tarp || V.Kind == EFlVehicle::Open;
@@ -92,11 +93,23 @@ void FFlTraffic::Start(int Lorries, int Cars, uint32_t Seed)
 	Vehicles.clear();
 	for (auto& H : Holders) H.clear();
 	for (auto& S : Stops) S.Owner = -1;
+	// a car and two lorries shuttle between the yard and the quay, one behind the other
+	static const char* const Kept[2][3] = { { "hof_1", "hof_2", "hof_3" }, { "mole", "kai_kran", "kai_nord" } };
+	int Found = 0;
+	for (int Side = 0; Side < 2; ++Side)
+		for (int k = 0; k < 3; ++k)      // nobody has to pass anybody: the car stands in the turning loop and leaves first
+			for (FFlStop& S : Stops) if (S.Name == Kept[Side][k]) { S.Convoy = k; S.Side = Side; ++Found; }
+	bConvoy = Found == 6 && Lorries >= 5 && Cars >= 1;
+	if (!bConvoy) for (FFlStop& S : Stops) S.Convoy = -1;
+	ConvoySide = 0;
+	int InConvoy = 1;
 	for (int i = 0; i < Lorries + Cars; ++i)
 	{
 		FFlVehicle V;
 		if (i >= Lorries) { V.Kind = EFlVehicle::Car; V.Shape = { 0.7f, 0.75f, 2.4f, 0.95f, 1.4f }; }
 		else V.Kind = i % 5 == 1 ? EFlVehicle::Fuel : i % 2 ? EFlVehicle::Open : EFlVehicle::Tarp;
+		if (bConvoy && i == Lorries) V.Convoy = 0;
+		else if (bConvoy && V.IsLorry() && V.Kind != EFlVehicle::Fuel && InConvoy < 3) V.Convoy = InConvoy++;
 		int S = -1;
 		for (int Try = 0; Try < 400 && S < 0; ++Try)
 		{
@@ -186,7 +199,8 @@ bool FFlTraffic::Path(int From, int To, std::vector<int>& Out, float& Seconds) c
 		Q.pop();
 		if (T > D[G]) continue;
 		if (G == To) break;
-		if (Segs[G].Kind == "bay" && Segs[G].Stop >= 0) continue;      // no way through somebody's place
+		if (Segs[G].Kind == "bay" && Segs[G].Stop >= 0)      // no way through somebody's place; round an empty turning loop there is
+			if (Segs[G].Name.rfind("schleife", 0) != 0 || Stops[Segs[G].Stop].Owner >= 0) continue;
 		for (int N : Segs[G].Next)
 		{
 			const float U = T + Segs[G].Seconds;
@@ -349,6 +363,16 @@ void FFlTraffic::Drive(int Who, float Dt, const std::vector<FFlObstacle>& Obstac
 		if (Stops[V.Stop].bRunway && !bRunwayFree) { LeaveRunway(Who); return; }
 		V.Wait -= Dt * Busy;
 		if (V.Wait > 0.f) return;
+		if (V.Convoy >= 0 && Stops[V.Stop].Side == ConvoySide)
+		{
+			// they set off together, the car first, once all of them stand there and are ready
+			for (const FFlVehicle& O : Vehicles) if (O.Convoy >= 0 && (O.bMoving || O.Wait > 0.f)) return;
+			ConvoySide = 1 - ConvoySide;
+			for (FFlVehicle& O : Vehicles) if (O.Convoy >= 0) O.Wait = 1.f;
+			return;
+		}
+		if (V.Convoy > 0)      // the car first
+			for (const FFlVehicle& O : Vehicles) if (O.Convoy >= 0 && O.Convoy < V.Convoy && !O.bMoving && Stops[O.Stop].Side != ConvoySide) { V.Wait = 4.f; return; }
 		if (!Depart(Who)) V.Wait = 5.f;
 		return;
 	}
