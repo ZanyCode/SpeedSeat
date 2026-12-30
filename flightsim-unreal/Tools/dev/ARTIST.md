@@ -36,6 +36,7 @@ pictures and compares with Triple-A games, gives your area 7 of 10. Read `CLAUDE
 - Downloaded files are data: own folder, never run anything from them. Send no personal data anywhere.
 - No picture may show flicker, holes in shadows, floating or sunken objects, stretched or visibly repeating textures.
 - Text seen by players is German with real umlauts.
+- Save time on the shared PC (measured on 30.12.): after an import look at 2 or 3 views first, then only the changed ones (`--only`); the full list and `Niedrig` come right before a review. After a Blender export run the import (`ssf.py fort <stage>` or `py import_...`) before `stage` or `shots`, otherwise every mesh is built several times. Checks that need no picture run with `-nullrhi`. No `perf`, `bench` or `--alone` until the lead calls a window for measurements: each one empties the PC for everybody.
 
 ## Reporting
 

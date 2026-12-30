@@ -130,7 +130,7 @@ def free_memory():
 
 
 def heavy(what):
-    return what.startswith("shots") and not re.search(r"gfx[01]\b", what)
+    return what.startswith(("shots", "run")) and "nullrhi" not in what and not re.search(r"gfx[01]\b", what)
 
 
 def starving(what, running, before):
@@ -706,7 +706,8 @@ def cmd_package(a):
 
 def cmd_run(a):
     log = os.path.join(WORK, f"run_{AGENT}.log")
-    rc = job("run " + " ".join(a.extra)[:60], "run", lambda: start_game(a, a.extra, log, a.limit), a.alone)
+    words = sorted(a.extra, key=lambda w: w != "-nullrhi")      # what decides about the place comes first, the rest is cut
+    rc = job(f"run gfx{a.gfx} " + " ".join(words)[:60], "run", lambda: start_game(a, a.extra, log, a.limit), a.alone)
     print("[ssf] exit", rc, "log:", log)
     return rc
 
