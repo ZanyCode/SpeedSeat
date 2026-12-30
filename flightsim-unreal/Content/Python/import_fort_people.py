@@ -69,7 +69,7 @@ c *= lerp(1.0, skin, VC.b * (1.0 - Gear));
 float2 t = (N.rg * 2.0 - 1.0) * float2(1.0, -1.0);
 float3 nt = float3(t, sqrt(saturate(1.0 - dot(t, t))));
 float ao = N.b * lerp(1.0, VC.b, Gear);
-c *= lerp(1.0, ao, 0.35 - 0.2 * VC.b * (1.0 - Gear));
+c *= lerp(1.0, ao, 0.22 - 0.1 * VC.b * (1.0 - Gear));
 // the normal turned with the bones: Wn and Wt come from the vertex shader
 float3 wn = normalize(Wn), wt = normalize(Wt - wn * dot(Wt, wn));
 float3 wb = cross(wn, wt) * (determinant(Parameters.TangentToWorld) < 0.0 ? -1.0 : 1.0);
@@ -83,6 +83,8 @@ if (dot(Room, 1.0) > 0.001) S = 0.0;                                            
 Own = c;
 return dot(Room, 1.0) > 0.001 ? 0.0 : c;
 """
+
+BOUNCE = (.18, .10)                                         # made-up light from sunlit ground on Hoch and Niedrig, little: it knows no cloud and no house, more makes people in the shade glow orange
 
 LIGHT = """
 float3 v = normalize(V), n = normalize(N);
@@ -98,7 +100,7 @@ if (dot(Room, 1.0) > 0.001)                                                     
     Lamp = Own * Room * (0.62 + 0.42 * up + 0.16 * side) * lerp(0.55, 1.0, AO) * 3.18 * (1.0 + 0.25 * sk);
     return glint * 0.6 + 0.0;
 }
-return c * (1.0 + .75 * sk) + glint * 2.0;
+return c * (1.0 + .20 * sk) + glint * 0.7;
 """
 
 
@@ -198,7 +200,7 @@ def material(cut=False, gear=False):
             if not MEL.connect_material_expressions(e, "", t, ""):
                 B.log("fort people: transform not connected")
             return t
-        WL = (unreal.MaterialVectorCoordTransformSource.TRANSFORMSOURCE_WORLD, unreal.MaterialVectorCoordTransform.TRANSFORM_LOCAL)
+        WL = (unreal.MaterialVectorCoordTransformSource.TRANSFORMSOURCE_WORLD, unreal.MaterialVectorCoordTransform.TRANSFORM_INSTANCE)      # not TRANSFORM_LOCAL: it leaves out the turn of the instance, the way back does not
         LW = (unreal.MaterialVectorCoordTransformSource.TRANSFORMSOURCE_LOCAL, unreal.MaterialVectorCoordTransform.TRANSFORM_WORLD)
         B.out(m, turn(w, *LW, -900), MP.MP_WORLD_POSITION_OFFSET)
         dirs = []
@@ -223,12 +225,24 @@ def material(cut=False, gear=False):
             B.out(m, s[0], MP.MP_OPACITY_MASK, "A")
         lit = B.custom_node(m, LIGHT, {"C": (c, "return"), "VC": (va, ""), "Gear": (B.const(m, 1.0 if gear else 0.0), ""), "N": (dirs[0], ""), "V": (B.expr(m, unreal.MaterialExpressionCameraVectorWS, -1300, 1900), ""),
                                        "Room": (room, ""), "Own": (c, "Own"), "Fine": (c, "Nrm"), "AO": (c, "A")}, {"Lamp": "FLOAT3"}, -300)
-        e = kit.shade_bounce(m, (lit, "return"), high=IP.BOUNCE[0], low=IP.BOUNCE[1])
+        e = kit.shade_bounce(m, (lit, "return"), high=BOUNCE[0], low=BOUNCE[1])
         sm = B.expr(m, unreal.MaterialExpressionAdd, 0, 1900)
         MEL.connect_material_expressions(e, "", sm, "A")
         MEL.connect_material_expressions(lit, "Lamp", sm, "B")
         B.out(m, sm, MP.MP_EMISSIVE_COLOR)
-    return kit.cached("M_FortPeople" + ("Cut" if cut else "") + ("Gear" if gear else ""), (COLOUR, LIGHT, MOVE, TURN, cut, gear, hats, 1, *IP.BOUNCE), make)
+    return kit.cached("M_FortPeople" + ("Cut" if cut else "") + ("Gear" if gear else ""), (COLOUR, LIGHT, MOVE, TURN, cut, gear, hats, 1, *BOUNCE), make)
+
+
+def shade_material():
+    """soft dark spot on the ground under the feet; darkens whatever light there is, so it fits day, night and rooms"""
+    def make(m):
+        m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
+        m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
+        m.set_editor_property("two_sided", True)
+        uv = B.expr(m, unreal.MaterialExpressionTextureCoordinate, -900, 0)
+        B.out(m, B.const(m, (0.0, 0.0, 0.0)), MP.MP_EMISSIVE_COLOR)
+        B.out(m, B.hlsl(m, "float r = saturate(1.0 - length(UV * 2.0 - 1.0)); return 0.62 * r * r * (3.0 - 2.0 * r);", {"UV": uv}, "FLOAT1"), MP.MP_OPACITY)
+    return kit.cached("M_FortFootShade", ("foot shade", 3), make)
 
 
 def _texture(name, kind):
@@ -271,8 +285,8 @@ def _figure(name):
     files = [os.path.join(SRC, name + s + ".fbx") for s in ("", "_lod1", "_lod2", "_lod3")]
     asset = f"{HOME}/SM_{name}"
     mesh = unreal.load_asset(asset) if EAL.does_asset_exist(asset) else None
-    slots = ["Body"] + [s for s in ("Cut", "Gear") if s in i.get("slots", ("Body",))]
-    mis = {s: _instance(name, s, i) for s in slots}
+    slots = ["Body"] + [s for s in ("Cut", "Gear", "Shade") if s in i.get("slots", ("Body",))]
+    mis = {s: shade_material() if s == "Shade" else _instance(name, s, i) for s in slots}
     new, stamp, now = kit._stamp("fort_people_" + name, files, f";{DIST};5")
     if mesh and not new:
         return mesh
@@ -287,7 +301,7 @@ def _figure(name):
 
     def dress(ms):
         for k, sm in enumerate(ms.static_materials):
-            ms.set_material(k, mis[next((s for s in ("Cut", "Gear") if s in str(sm.material_slot_name)), "Body")])
+            ms.set_material(k, mis[next((s for s in ("Cut", "Gear", "Shade") if s in str(sm.material_slot_name)), "Body")])
     tmp = kit._import(files[0], "/Game/Flight/Kit/TmpF")
     if not mesh:
         EAL.rename_loaded_asset(tmp, asset)

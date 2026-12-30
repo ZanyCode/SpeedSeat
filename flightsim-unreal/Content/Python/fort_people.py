@@ -23,15 +23,15 @@ _h = lambda n: (H[n][1], H[n][2], None, H[n][3])      # noqa: E731
 FRAMES = {
     "bunker": (*P.BUNKER, 0.0), "pen": (*P.PEN, 0.0), "hq": _h("hq"), "mess": _h("mess"), "workshop": _h("workshop"), "radome": _h("radome"), "tower": _h("fort_tower"), "store": _h("store"),
 }
-CONTROL, MESS, PEN = (.40, .36, .28), (.52, .46, .34), (.40, .34, .25)
+CONTROL, MESS, PEN, HALL = (.40, .36, .28), (.52, .46, .34), (.40, .34, .25), (.36, .36, .32)
 CALM = (.115, .110, .055)               # faded shirt
 # frame, figure, clip, x, y, z, yaw, look, phase, extras
 PEOPLE = [
     # ---- control room: operators at their consoles, one with coffee, one explains the football plan
-    ("bunker", "radar", "console", 55.4 - .72, 11.2 - .95, 0, 90, "headset+badge", .10, dict(room=CONTROL)),
-    ("bunker", "soldier_f", "console", 43.8 - .72, 14.2 - .95, 0, 92, "headset", .55, dict(room=CONTROL)),
-    ("bunker", "soldier_a", "console", 56.2 - .72, 14.2 - .95, 0, 88, "headset", .80, dict(room=CONTROL)),
-    ("bunker", "soldier_c", "console", 44.6 - .72, 11.2 - .95, 0, 95, "headset+glasses", .32, dict(room=CONTROL)),
+    ("bunker", "radar", "console", 55.4 - .72, 11.2 - .86, 0, 90, "headset+badge", .10, dict(room=CONTROL)),
+    ("bunker", "soldier_f", "console", 43.8 - .72, 14.2 - .86, 0, 92, "headset", .55, dict(room=CONTROL)),
+    ("bunker", "soldier_a", "console", 56.2 - .72, 14.2 - .86, 0, 88, "headset", .80, dict(room=CONTROL)),
+    ("bunker", "soldier_c", "console", 44.6 - .72, 11.2 - .86, 0, 95, "headset+glasses", .32, dict(room=CONTROL)),
     ("bunker", "soldier_g", "clipboard", 51.6, 12.1, 0, 60, "beret", .2, dict(room=CONTROL)),
     ("bunker", "soldier_a", "mug", 53.0, 12.7, 0, 200, "beret", .6, dict(room=CONTROL)),
     ("bunker", "soldier_d", "talk", 44.4, 6.4, 0, 175, "", .1, dict(room=CONTROL)),
@@ -55,14 +55,14 @@ PEOPLE = [
     ("pen", "sport", "stand", 29.0, 13.6, 2, -90, "glasses", .3, dict(room=PEN)),
     ("pen", "sport", "cheer", 27.6, 14.2, 2, -70, "", .1, dict(room=PEN, low=(.35, .05, .03))),
     # ---- workshop: at the benches and at the engine on its stand
-    ("workshop", "mechanic_m", "work", -6.35, -5.0, .02, 180, "", .2, {}),
-    ("workshop", "mechanic_f", "work", -6.35, 5.9, .02, 180, "cap", .6, {}),
-    ("workshop", "mechanic_m", "work", -.2, -12.65, .02, -90, "scarf", .8, dict(top=(.09, .10, .11), low=(.09, .10, .11))),
-    ("workshop", "mechanic_m", "mug", 3.6, -8.2, .02, 20, "headset", .1, {}),
+    ("workshop", "mechanic_m", "work", -6.35, -5.0, .02, 180, "", .2, dict(room=HALL)),
+    ("workshop", "mechanic_f", "work", -6.35, 5.9, .02, 180, "cap", .6, dict(room=HALL)),
+    ("workshop", "mechanic_m", "work", -.2, -12.65, .02, -90, "scarf", .8, dict(top=(.09, .10, .11), low=(.09, .10, .11), room=HALL)),
+    ("workshop", "mechanic_m", "mug", 3.6, -8.2, .02, 20, "headset", .1, dict(room=HALL)),
     # ---- roof of the headquarters: invisible from the ground, not from the air
     ("hq", "sport", "sunbathe", 2.4, 2.0, 7.69, 100, "glasses", .1, {}),
     ("hq", "sport", "sunbathe", 2.5, 3.5, 7.69, 94, "", .6, dict(low=(.30, .05, .03))),
-    ("hq", "soldier_c", "binoculars", 4.9, -7.5, 7.69, 15, "beret", .1, {}),
+    ("hq", "soldier_a", "binoculars", 4.9, -7.5, 7.69, 15, "beret", .1, {}),
     ("hq", "officer", "stand", 4.8, -6.2, 7.69, -20, "officer+moustache+glasses", .5, {}),
     # ---- tables in front of the mess
     ("mess", "soldier_b", "sit_talk", 12 - .72, -8.5 + .5, -.03, 0, "beret+glasses", .1, {}),
@@ -72,12 +72,12 @@ PEOPLE = [
     ("mess", "sailor", "cards", 12 + .72, -5.0 + .4, -.03, 180, "sailor+glasses", .6, {}),
     ("mess", "sport", "cards", 12 - .72, -5.0 - .45, -.03, 0, "glasses", .85, {}),
     # ---- gallery of the control tower
-    ("tower", "soldier_c", "binoculars", 4.1, .8, 13.55, 10, "headset+glasses", .4, {}),
+    ("tower", "soldier_f", "binoculars", 4.1, .8, 13.55, 10, "headset", .4, {}),
     ("tower", "radar", "point_up", 4.1, -.7, 13.55, -15, "headset", .1, {}),
     # ---- the radar dome dances
-    ("radome", "soldier_f", "cheer", .9, .4, .06, 150, "", .0, dict(room=(.55, .36, .42))),
-    ("radome", "sailor", "cheer", -.9, .9, .06, -30, "sailor", .35, dict(room=(.40, .42, .60))),
-    ("radome", "sport", "cheer", .2, -1.5, .06, 80, "", .6, dict(room=(.62, .45, .28))),
+    ("radome", "soldier_f", "dance", .9, .4, .06, 150, "", .0, dict(room=(.55, .36, .42))),
+    ("radome", "sailor", "cheer", -.9, .9, .06, -30, "sailor", .35, dict(room=(.50, .40, .46))),
+    ("radome", "sport", "dance", .2, -1.5, .06, 80, "", .6, dict(room=(.62, .45, .28))),
     ("radome", "radar", "clipboard", -4.65, 0.1, .06, 180, "headset+badge", .2, dict(room=(.45, .36, .42))),
     # ---- harbour store: in the shade of the gate
     ("store", "sailor", "lean", 7.55, 3.9, 0, 0, "sailor+scarf", .3, {}),
@@ -101,6 +101,8 @@ def places(c, only=None):
         item = J["clips"][clip]["item"]
         if item and not J["figures"][fig]["owned"] & item and "alt" in o:
             clip, item = o["alt"], 0
+        if item and not J["figures"][fig]["owned"] & item and not o.get("bare") and clip != "work":
+            B.log(f"fort people: {fig} was made without what {clip} holds ({fr})")
         bits = sum(J["gear"][n] for n in look.split("+") if n) | (item & J["figures"][fig]["owned"] if not o.get("bare") else 0)
         res.append((fig, (wx, wy, lz + z), fy - yaw, F.data(clip, bits, phase, skin=SKINS[i * 7 % 4] if fig in ("soldier_d", "sport", "sailor") else None, top=o.get("top"), low=o.get("low"), J=J), o.get("room")))
     return res
@@ -109,29 +111,16 @@ def places(c, only=None):
 SEATED = ("eat", "cards", "sit", "sit_talk", "console")
 
 
-def shade_material():
-    """soft dark spot on the floor: rooms the engine does not light have no shadows"""
-    def make(m):
-        m.set_editor_property("blend_mode", F.unreal.BlendMode.BLEND_TRANSLUCENT)
-        m.set_editor_property("shading_model", F.unreal.MaterialShadingModel.MSM_UNLIT)
-        uv = B.expr(m, F.unreal.MaterialExpressionTextureCoordinate, -900, 0)
-        m.set_editor_property("two_sided", True)
-        n = B.hlsl(m, "float r = saturate(1.0 - length(UV * 2.0 - 1.0)); return 0.72 * r * r * (3.0 - 2.0 * r);", {"UV": uv}, "FLOAT1")
-        B.out(m, B.const(m, (0.0, 0.0, 0.0)), F.unreal.MaterialProperty.MP_EMISSIVE_COLOR)
-        B.out(m, n, F.unreal.MaterialProperty.MP_OPACITY)
-    return F.kit.cached("M_FortFootShade", ("foot shade", 2), make)
-
-
 def shades(c, only=None):
-    """[(world position, yaw, length, width)] of the dark spots below people in rooms"""
+    """[(world position, yaw, length, width)] of the dark spots below people who sit in rooms (everybody brings the one under his feet along)"""
     res = []
     for (fig, at, yaw, data, room), row in zip(places(c, only), [p for p in PEOPLE if not only or p[0] in only]):
         clip = row[2]
-        if not room or clip == "sunbathe":
+        if not room or clip not in SEATED:
             continue
         f = math.radians(yaw)
-        for ahead, long, wide in (((.0, .75, .80), (.36, .75, .70)) if clip in SEATED else ((.03, .85, .80), (.03, .50, .50))):
-            res.append(((at[0] + ahead * math.cos(f), at[1] + ahead * math.sin(f), at[2] - (.01 if clip in SEATED else 0) + .022 + .001 * (len(res) % 5)), yaw, long, wide))
+        for ahead, long, wide in ((.0, .75, .80), (.36, .75, .70)):
+            res.append(((at[0] + ahead * math.cos(f), at[1] + ahead * math.sin(f), at[2] - .01 + .022 + .001 * (len(res) % 5)), yaw, long, wide))
     return res
 
 
@@ -153,7 +142,7 @@ def build(c, only=None):
     if S:
         a = F.group(F.unreal.load_asset("/Engine/BasicShapes/Plane"), [], "FortPeople_shade", tags=("FortPeople",))
         for comp in a.get_components_by_class(F.unreal.InstancedStaticMeshComponent):
-            comp.set_material(0, shade_material())
+            comp.set_material(0, F.shade_material())
             for (x, y, z), yaw, long, wide in S:
                 comp.add_instance(F.unreal.Transform(F.unreal.Vector(x * 100, y * 100, z * 100), F.unreal.Rotator(roll=0, pitch=0, yaw=yaw), F.unreal.Vector(long, wide, 1)), True)
             comp.set_cull_distances(0, 4000)

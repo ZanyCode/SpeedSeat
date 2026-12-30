@@ -278,16 +278,16 @@ def talk(t):
 
 
 def listen(t):
-    """arms crossed, nods"""
+    """hands folded before the belt, the right one round the left wrist (both can be seen), nods"""
     def f(p):
         w = math.sin(TAU * t)
         stance(p, w)
-        p.spine(-1, -4, 2 * w)
+        p.spine(-1, -3, 2 * w)
         p.head(6, 3 + 4 * max(0, math.sin(3 * TAU * t)) * (t < .5), -3)
-        p.arm("L", (.175, -.150, -.255), (-.25, 1, -1), fingers=(-.30, -1, .10), back=(1, -.30, .10))      # goes in under the right upper arm
-        p.arm("R", (.235, -.150, -.215), (-.25, 1, -1), fingers=(-.42, -1, .20), back=(.92, -.38, .25))    # lies on the left one
-        p.r.fingers("L", (10, 16, 10), spread=1, thumb=(6, 10, 10), thumb_in=6, along=16)
-        p.r.fingers("R", (26, 34, 20), spread=2, thumb=(4, 12, 12), thumb_in=-4, along=12)
+        p.arm("L", (.195, -.105, -.435), (-.45, 1, -.25), fingers=(.14, -.72, -.68), back=(1, .10, .10))
+        p.arm("R", (.232, -.095, -.405), (-.45, 1, -.25), fingers=(.10, -.86, -.50), back=(1, .05, .25))
+        p.r.fingers("L", (22, 30, 18), spread=1, thumb=(4, 10, 10), thumb_in=6)
+        p.r.fingers("R", (34, 46, 26), spread=1, thumb=(4, 14, 14), thumb_in=8)
     return f
 
 
@@ -383,7 +383,7 @@ def stir(t):
         p.spine(9, 0, 3 * math.sin(a))
         p.head(-4, 26)
         c = Vector((.35 + .045 * math.cos(a), -.06 + .06 * math.sin(a), 1.34))
-        p.arm("R", c - Vector((.02, 0, 0)), (-.5, 1, -.5), fingers=(.55, -.80, -.10), back=(.55, .5, .65), world=True)
+        p.arm("R", c - Vector((.07, .05, 0)), (-.35, 1, -.75), fingers=(.86, -.42, .10), back=(.35, .90, .25), world=True)
         thumb_grip(p, "R")
         M = in_hand(p, "R")
         d = (Vector((.46, .02, 1.02)) * p.k - M.translation).normalized()      # the ladle's stick goes down into the pot
@@ -474,16 +474,16 @@ def sit_b(t):
 
 
 def console(t):
-    """at a desk 0.82 m high (edge 0.30 m before the seat, a chair 0.53 m high), typing, looks up at the screens"""
+    """at a desk (keys 0.61 m before the seat, 0.86 m high, a chair 0.53 m high), typing, looks up at the screens"""
     def f(p):
         q = smooth(.55, .7, t) * (1 - smooth(.85, 1, t))
         seat(p, .53, tip=2)
-        p.spine(9 - 4 * q, 0, 0)
-        p.head(18 * q, 15 - 17 * q)
+        p.spine(13 - 5 * q, 0, 0)
+        p.head(18 * q, 13 - 17 * q)
         for s, sg, o in (("L", 1, 0), ("R", -1, .5)):
             b = max(0, math.sin(TAU * (4 * t + o))) * (1 - q)
-            p.arm(s, (.415, sg * .105, .875 + .010 * b), (-.55, .7, -.6), fingers=(.97, -.18, -.10), back=(.10, .15, 1), world=True)
-            p.r.fingers(s, [(16 + 18 * b, 26, 14), (18, 28 + 10 * b, 14), (20 + 12 * (1 - b), 28, 16), (22, 30, 16)], spread=4, thumb=(6, 10, 10), thumb_in=-4)
+            p.arm(s, (.485, sg * .115, .905 + .008 * b), (-.55, .7, -.6), fingers=(.97, -.14 * 1, -.12), back=(.12, .10, 1), world=True)
+            p.r.fingers(s, [(20 + 14 * b, 24, 12), (22, 24 + 10 * b, 12), (24 + 10 * (1 - b), 24, 14), (26, 26, 14)], spread=4, thumb=(6, 10, 10), thumb_in=-4)
     return f
 
 
@@ -605,6 +605,23 @@ def keeper(t):
 
 MARCH = 1.5
 # name: (poses, loops per second, metres per loop). A loop with 0 metres stays where it is.
+def dance(t):
+    """on the dance floor: hips to the side on every beat, arms low and bent"""
+    def f(p):
+        a = TAU * 2 * t
+        w, b = math.sin(a), .5 - .5 * math.cos(2 * a)
+        p.hips(0.0, .055 * w, .030 + .030 * b, 7 * math.sin(a / 2), -5 * w)
+        for s, sg in (("L", 1), ("R", -1)):
+            up = max(0, -sg * w)
+            p.foot(s, .03 * sg, sg * .145, sg * 16, tip=20 * up)
+            p.shoulder(s, 4 + 6 * up)
+            p.arm(s, (.23 + .05 * sg * math.sin(a / 2), .10 - .05 * w * sg, -.20 + .09 * up), (-.45, 1, -.55), fingers=(.70, -.25, .62), back=(.2, 1, 0))
+            p.r.fingers(s, (34, 44, 26), spread=2, thumb=(4, 14, 14), thumb_in=6)
+        p.spine(3, 4 * w, -9 * math.sin(a / 2))
+        p.head(-6 * math.sin(a / 2), 2 + 5 * b, -3 * w)
+    return f
+
+
 CLIPS = {
     "stand": (loop(idle, 8), .13, 0),
     "walk": (loop(walk, 16), 1.4 / WALK, WALK),
@@ -637,4 +654,5 @@ CLIPS = {
     "fish": (loop(fish, 24), .07, 0),
     "keeper": (loop(keeper, 8), .8, 0),
     "eat": (loop(eat, 24), .14, 0),
+    "dance": (loop(dance, 16), 1.0, 0),
 }

@@ -752,7 +752,7 @@ def rod(P, B):
 def fork(P, B):
     """X = from the hand to the tines (0.13 m), Z = up when it lies on a plate"""
     g = IDS["fork"]
-    r = [piece(metres(PP.tube([(-.060, 0, 0), (-.02, 0, .001), (.05, 0, .003), (.085, 0, 0)], [.0042, .0040, .0026, .0030], 6, 1, 1, 1.6)), "metal", g, 0, .3, "held")]
+    r = [piece(metres(PP.tube([(-.060, 0, 0), (-.02, 0, .001), (.05, 0, .003), (.085, 0, 0)], [.0056, .0054, .0034, .0036], 6, 1, 1, 1.6)), "metal", g, 0, .3, "held")]
     r.append(piece(solid((.018, .021, .0022), .001, 1, Matrix.Translation((.093, 0, 0))), "metal", g, 0, .3, "held"))
     for y in (-.0085, -.0028, .0028, .0085):
         r.append(piece(metres(PP.tube([(.100, y, 0), (.115, y, .001), (.130, y, .004)], [.0015, .0014, .0007], 4, 1, 1)), "metal", g, 0, .3, "held"))

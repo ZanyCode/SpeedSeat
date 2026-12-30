@@ -31,6 +31,7 @@ static const FFortClip FortClips[] = {
 	{ TEXT("fish"), 326, 24, 0.0700f, 0.000f, 8388608 },
 	{ TEXT("keeper"), 350, 8, 0.8000f, 0.000f, 0 },
 	{ TEXT("eat"), 358, 24, 0.1400f, 0.000f, 2048 },
+	{ TEXT("dance"), 382, 16, 1.0000f, 0.000f, 0 },
 };
 
 static const TCHAR* const FortFigures[] = { TEXT("soldier_a"), TEXT("soldier_b"), TEXT("soldier_c"), TEXT("soldier_d"), TEXT("soldier_f"), TEXT("soldier_g"), TEXT("mechanic_m"), TEXT("mechanic_f"), TEXT("cook"), TEXT("officer"), TEXT("radar"), TEXT("sailor"), TEXT("sport") };

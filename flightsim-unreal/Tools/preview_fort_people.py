@@ -120,6 +120,8 @@ def put(name, lod, row, gear, x, yaw, tints=None):
     t = me.color_attributes.new("Tint", "FLOAT_COLOR", "CORNER")
     t.data.foreach_set("color", col.astype(np.float32).ravel())
     for i, s in enumerate(slots):
+        if s == "Shade":
+            continue
         me.materials[i] = (material("fort_gear" if s == "Gear" else name, s == "Cut", info, gear=s == "Gear"))
     try:
         me.free_normals_split()

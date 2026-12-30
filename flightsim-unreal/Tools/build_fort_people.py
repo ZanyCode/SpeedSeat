@@ -451,6 +451,20 @@ def join(obs, name):
     return obs
 
 
+def foot_shade(P):
+    """soft dark spot on the ground that every figure brings along (slot Shade): in the shade nothing else ties the feet to the floor"""
+    me = bpy.data.meshes.new(P.name + "_shade")
+    q = [(-.40, -.36), (.46, -.36), (.46, .36), (-.40, .36)]
+    me.from_pydata([(x, y, .025) for x, y in q], [], [(0, 1, 2, 3)])
+    me.uv_layers.new(name="Atlas").data.foreach_set("uv", np.array([0, 0, 1, 0, 1, 1, 0, 1], np.float32))
+    me.color_attributes.new("Col", "FLOAT_COLOR", "CORNER").data.foreach_set("color", np.ones(16, np.float32))
+    me.materials.append(bpy.data.materials.get("Shade") or bpy.data.materials.new("Shade"))
+    o = bpy.data.objects.new(me.name, me)
+    bpy.context.collection.objects.link(o)
+    o.vertex_groups.new(name=P.rig.names[0]).add([0, 1, 2, 3], 1.0, "REPLACE")
+    return o
+
+
 def export(P, pairs, gear):
     names = P.rig.names + ["held"]
     tris = []
@@ -475,6 +489,8 @@ def export(P, pairs, gear):
             keep_groups(c, max(8, n * (1.0 if small and not lod else .7 if small else (.75, .3, .09, .03)[lod])))
             g.append(c)
         copy += g
+        if lod < 3:
+            copy.append(foot_shade(P))
         bpy.ops.object.select_all(action="DESELECT")
         for o in copy:
             o.select_set(True)
@@ -555,7 +571,7 @@ def make(name, spec):
     for o, _ in pairs:
         tidy(o)
     tris = export(P, pairs, gear)
-    json.dump({"tris": tris, "top": spec.get("top", CAMO), "low": spec.get("low", CAMO), "gain": GAIN, "slots": ["Body"] + (["Cut"] if any(k == "hair" for _, k in pairs) else []) + ["Gear"], "bones": len(P.rig.names) + 1, "rows": rows()[1], "scale": P.pose.k}, open(os.path.join(OUT, name + ".json"), "w"), indent=1)
+    json.dump({"tris": tris, "top": spec.get("top", CAMO), "low": spec.get("low", CAMO), "gain": GAIN, "slots": ["Body"] + (["Cut"] if any(k == "hair" for _, k in pairs) else []) + ["Gear", "Shade"], "bones": len(P.rig.names) + 1, "rows": rows()[1], "scale": P.pose.k}, open(os.path.join(OUT, name + ".json"), "w"), indent=1)
     say("done", tris)
 
 
