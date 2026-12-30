@@ -70,7 +70,7 @@ struct FFlVehicle
 	bool bMoving = false;               // on the way to a stop; false = stands there
 	float Wait = 0.f;                   // s until it leaves
 	int Stop = -1;                      // where it stands or goes to
-	double Way = 0.0;                   // m driven, for the wheels
+	double Way = 0.0, LeftAt = 0.0;     // m driven, for the wheels; when it last set off
 	float SteerDeg = 0.f;               // right is positive
 	float Blocked = 0.f;                // s it has stood on its way
 	const char* Why = "";               // what it waits for
@@ -93,6 +93,8 @@ struct FFlVehicle
 	bool bCheck = false;                // a guard is on his way to its window or looks at the papers
 	bool bCamp = false;                 // stays inside the camp
 	int Convoy = -1;                    // place in the convoy between the yard and the quay
+	int Follow = -1, Trip = 0, Seen = 0;      // drives behind that vehicle wherever it goes; trips so far; the trip of the other that it has joined
+	float Idle = 0.f;                   // s it has waited for the one that belongs to it
 };
 
 struct FFlSeg
@@ -181,12 +183,14 @@ private:
 /**
  * Leads an aircraft that has landed from the runway to its stand: drives out to meet it, turns round in front of it, keeps ahead of it as
  * fast as it taxis, waits when it waits, and drives home when it stands there, takes off again or goes its own way.
- *   guide home <x> <y> <yaw> stand <x> <y> runway <x1> <y1> <x2> <y2> exit <x> <y> ...      (exit: from the runway to the stand)
+ *   guide home <x> <y> <yaw> stand <x> <y> runway <x1> <y1> <x2> <y2> tour <n> <x> <y> ... exit <x> <y> ...      (exit: from the runway to the stand)
+ *
+ * When nobody lands it shows a lorry the way round the apron: along the closed line `tour`, at whose first point the lorry is parked.
  */
 class FFlGuide
 {
 public:
-	enum EState : uint8_t { Home, Meet, Lead, Return };
+	enum EState : uint8_t { Home, Meet, Lead, Return, Tour };
 	EState State = Home;
 	FFlVec P;                       // middle between the axles, on the ground (z is up to the actor)
 	double Yaw = 0.0, Way = 0.0;
@@ -197,8 +201,16 @@ public:
 	FFlVec Stand;
 
 	bool Read(const std::vector<std::string>& W);
-	/** Aircraft: middle, heading (rad), speed over ground; bTaxi = on the ground near the airfield and not taking off. */
-	void Step(float Dt, bool bTaxi, const FFlVec& Aircraft, double Heading, float Speed);
+	/** Aircraft: middle, heading (rad), speed over ground; bTaxi = on the ground near the airfield and not taking off.
+	 *  Road = whom not to run into; bMayTour = nobody lands or takes off. */
+	void Step(float Dt, bool bTaxi, const FFlVec& Aircraft, double Heading, float Speed, const std::vector<FFlObstacle>* Road = nullptr, bool bMayTour = false);
+	/** The lorry behind it, driven like the others; without a route. */
+	FFlVehicle Guest;
+	bool bGuest = false;
+	std::vector<FFlVec> Loop;       // the tour, a point every metre, closed
+	int Tours = 0;
+	/** What others have to keep away from: itself and the lorry. */
+	void Bodies(std::vector<FFlObstacle>& Out) const;
 	bool Active() const { return State == Meet || State == Lead; }
 	bool OnRunway(const FFlVec& Q, double Margin) const;
 
@@ -207,8 +219,12 @@ private:
 	double HomeYaw = 0.0;
 	std::vector<FFlVec> Exit;
 	std::vector<FFlVec> Line;       // the way of the aircraft, a point every metre
-	float Age = 0.f, Alone = 0.f;
+	float Age = 0.f, Alone = 0.f, TourIn = 12.f;
 	bool bServed = false;
+	double AimS = 0.0, GuestS = 0.0;       // m along the tour: the point it steers to, the bumper of the lorry
+	FFlVec OnLoop(double S) const;
+	void StepGuest(float Dt, const std::vector<FFlObstacle>& Road);
+	bool Clear(const std::vector<FFlObstacle>& Road, double Reach) const;
 	void Plan(const FFlVec& From);
 	void Steer(float Dt, const FFlVec& To, float Want);
 	int Nearest(const FFlVec& Q) const;

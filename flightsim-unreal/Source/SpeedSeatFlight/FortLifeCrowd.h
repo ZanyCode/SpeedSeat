@@ -111,6 +111,8 @@ public:
 	int Goals[2] = { 0, 0 };
 
 	bool Read(const std::string& Kind, const std::vector<std::string>& W);
+	/** Lines beside the roads on which something drives too (the tour of the follow-me car). */
+	std::vector<FFlVec> AlsoLanes;
 	/** After reading and after the ground is there. */
 	void Start(const FFlTraffic& T, uint32_t Seed);
 	/** Everybody at once to where he belongs at this hour (start, coming back after a while, another time of day in the menu). */

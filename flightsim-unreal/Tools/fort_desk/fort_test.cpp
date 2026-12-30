@@ -92,6 +92,7 @@ int main(int Argc, char** Argv)
 		for (const auto& B : Houses)
 			for (double X = B[0]; X < B[2]; X += 1) for (double Y = B[1]; Y < B[3]; Y += 1) G.Kind[G.Cell(X, Y)] = FFlGround::Blocked;
 	}
+	C.AlsoLanes = Guide.Loop;
 	C.Start(T, Seed);
 	for (auto& R : C.Ranks) printf("%s %.0f m, ", R.Name.c_str(), R.Line.size() * 0.5);
 	printf("%zu people\n", C.People.size());
@@ -113,6 +114,8 @@ int main(int Argc, char** Argv)
 	std::vector<bool> Was(T.Vehicles.size());
 	const auto T0 = std::chrono::steady_clock::now();
 	const std::vector<FFlObstacle> None;
+	float Toured = 0.f, GuestStands = 0.f, LongestGuest = 0.f, Under = 0.f;
+	int TourBad = 0, TourWall = 0;
 	int Said = 0, Busy = 0, Gates[5] = {}, Heeded = 0, InCamp = 0;
 	float LongestBusy = 0.f;
 	for (int n = 0; n < int(Seconds / Dt); ++n)
@@ -138,14 +141,54 @@ int main(int Argc, char** Argv)
 		for (auto& O : Visit) OnRoad.push_back(O);
 		C.PeopleOnRoads(OnRoad);
 		C.AtTheGates(T);
+		Guide.Bodies(OnRoad);
 		T.Step(Dt, OnRoad);
+		{
+			std::vector<FFlObstacle> Others = Visit;
+			C.PeopleOnRoads(Others);
+			Guide.Step(Dt, false, { 4000, 0 }, 0.0, 0.f, &Others, T.bRunwayFree);
+			Toured += Guide.State == FFlGuide::Tour ? Dt : 0.f;
+			// the car as a vehicle like the others
+			FFlVehicle Car;
+			Car.Shape = { 0.7f, 0.75f, 2.4f, 0.95f, 1.4f };
+			const FFlVec D(std::cos(Guide.Yaw), std::sin(Guide.Yaw));
+			Car.FrontAxle = Guide.P + D * 1.2;
+			Car.RearAxle = Guide.P - D * 1.2;
+			if (Guide.bGuest)
+			{
+				const FFlVehicle* const Own[] = { &Guide.Guest, &Car };
+				GuestStands = Guide.State == FFlGuide::Tour && Guide.Guest.V < 0.05f && Guide.V < 0.05f ? GuestStands + Dt : 0.f;
+				LongestGuest = std::max(LongestGuest, GuestStands);
+				if (FFlTraffic::Overlap(Car, Guide.Guest, 0.1f) && TourBad++ < 5) printf("%.1f s: follow-me car and its lorry touch at (%.0f %.0f)\n", Time, Guide.P.X, Guide.P.Y);
+				for (const FFlVehicle* O : Own)
+				{
+					for (auto& V : T.Vehicles) if (FFlTraffic::Overlap(*O, V, 0.1f) && TourBad++ < 5) printf("%.1f s: the tour touches a vehicle at (%.0f %.0f)\n", Time, V.Middle().X, V.Middle().Y);
+					for (auto& Q : C.People)
+					{
+						const FFlVec E = Q.P - O->Middle();
+						const double c = std::cos(O->Yaw()), s = std::sin(O->Yaw());
+						if (Q.State != FFlPerson::Inside && c * E.X + s * E.Y < O->Shape.Base * 0.5 + O->Shape.Front + 0.1 && c * E.X + s * E.Y > -O->Shape.Base * 0.5 - O->Shape.Rear - 0.1 && std::abs(-s * E.X + c * E.Y) < O->Shape.Half + 0.1 && TourBad++ < 5)
+							printf("%.1f s: %s (%d) under the tour at (%.1f %.1f), v %.1f\n", Time, Q.Role.c_str(), Q.State, Q.P.X, Q.P.Y, O->V);
+					}
+					for (int k = 0; k < 9; ++k)
+					{
+						FFlVec E[4];
+						FFlTraffic::Corners(*O, 0.f, E);
+						const FFlVec X = k < 4 ? E[k] : O->Middle();
+						if (!C.Ground.CanStand(X.X, X.Y) && TourWall++ < 5) printf("%.1f s: the tour is in something solid at (%.1f %.1f)\n", Time, X.X, X.Y);
+					}
+				}
+			}
+		}
 		T.Events.clear();
 		std::vector<FFlVec> Old;
 		std::vector<int> OldState;
 		for (auto& Q : C.People) { Old.push_back(Q.P); OldState.push_back(Q.State); }
 		const float Hour = std::fmod(Hour0 + Time * HourPerS, 24.f);
 		const auto Clock0 = std::chrono::steady_clock::now();
-		C.Step(Dt, Hour, T, Visit);
+		std::vector<FFlObstacle> Around = Visit;
+		Guide.Bodies(Around);
+		C.Step(Dt, Hour, T, Around);
 		CrowdS += std::chrono::duration<double>(std::chrono::steady_clock::now() - Clock0).count();
 		for (auto& Q : C.People) if (!Visit.empty() && Q.Role == "guard" && !std::strcmp(Q.Clip, "salute") && FFlVec::Dist2D(Q.P, Visit[0].P) < 20) bSaluted = true;
 		for (auto& Q : C.People) { static std::map<const void*, int> Last; if (Q.Check >= 0 && Last[&Q] != Q.Phase) ++Gates[Q.Phase]; Last[&Q] = Q.Check >= 0 ? Q.Phase : -1; }
@@ -186,8 +229,9 @@ int main(int Argc, char** Argv)
 				const auto& V = T.Vehicles[v];
 				const FFlVec D = Q.P - V.Middle();
 				const double c = std::cos(V.Yaw()), s = std::sin(V.Yaw());
-				if (std::abs(c * D.X + s * D.Y) < V.Length() * 0.5 + 0.1 && std::abs(-s * D.X + c * D.Y) < V.Shape.Half + 0.1 && UnderCar++ % 50 == 0)
-					printf("%.0f s: person %zu (%s %d) at vehicle %zu (%.1f m/s) (%.1f %.1f)\n", Time, i, Q.Role.c_str(), Q.State, v, V.V, Q.P.X, Q.P.Y);
+				const double Fore = c * D.X + s * D.Y;      // the middle lies between the axles, not between the bumpers
+				if (Fore < V.Shape.Base * 0.5 + V.Shape.Front + 0.1 && Fore > -V.Shape.Base * 0.5 - V.Shape.Rear - 0.1 && std::abs(-s * D.X + c * D.Y) < V.Shape.Half + 0.1 && UnderCar++ % 50 == 0)
+					printf("%.0f s: person %zu (%s %d) at vehicle %zu (%.1f m/s) (%.1f %.1f), v %.1f, stuck %.1f, vehicle at (%.1f %.1f) why '%s' moving %d\n", Time, i, Q.Role.c_str(), Q.State, v, V.V, Q.P.X, Q.P.Y, Q.V, Q.Stuck, V.FrontAxle.X, V.FrontAxle.Y, V.Why, V.bMoving);
 			}
 		}
 		for (size_t i = 0; i < T.Vehicles.size(); ++i)
@@ -196,6 +240,7 @@ int main(int Argc, char** Argv)
 			InCamp += V.bMoving && V.FrontAxle.X > -590 && V.FrontAxle.X < -370 && V.FrontAxle.Y > -60 && V.FrontAxle.Y < 300;
 			if (Was[i] && !V.bMoving) { ++Trips; ++Visits[V.Stop >= 0 ? T.Stops[V.Stop].Name : "(roadside)"]; }
 			Was[i] = V.bMoving;
+			Under += V.V > 1.f ? Dt : 0.f;
 			WorstBlocked = std::max(WorstBlocked, V.Blocked);
 			WorstA = std::max(WorstA, std::abs(V.A));
 			WorstStep = std::max(WorstStep, float(FFlVec::Dist2D(V.FrontAxle, Before[i]) / Dt));
@@ -228,8 +273,10 @@ int main(int Argc, char** Argv)
 	printf("\nrunway empty after at most %.0f s\n", LongestBusy);
 	for (auto& V : Visits) printf("  %s %d", V.first.c_str(), V.second);
 	printf("\n");
+	printf("tour: %d rounds, %.0f s, longest stop %.0f s, %d touches, in walls %d; vehicles under way on average %.1f\n", Guide.Tours, Toured, LongestGuest, TourBad, TourWall, Under / Seconds);
 	printf("gates: seen %d, to the window %d, papers %d, back %d, waved through %d; turned to a vehicle %d\n", Gates[0], Gates[1], Gates[2], Gates[3], Gates[4], Heeded);
 	printf("cars that drive inside the camp: %.2f on average\n", InCamp * Dt / Seconds);
+	if (Guide.bGuest && (Guide.Tours < Seconds / 200 && Seed % 2 || TourBad || TourWall)) return 1;
 	return Bad || Overlaps || LongestBusy > 100 || Opened != Calls || C.GaveUp > 3 + Seconds / 600 || PeopleTouch || UnderCar || InWall > Seconds / 20 ?      // the scan calls a whole square metre solid when a wall touches it
 		 1 : 0;
 }

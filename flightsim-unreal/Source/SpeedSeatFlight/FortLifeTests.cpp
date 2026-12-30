@@ -24,6 +24,7 @@ namespace
 			bOk = AFortLife::ReadPlan(S) && AFortLife::ReadGround(S.Crowd.Ground);
 			if (!bOk) return;
 			S.Traffic.Start(9, 5, Seed);
+			S.Crowd.AlsoLanes = S.Guide.Loop;
 			S.Crowd.Start(S.Traffic, Seed);
 			S.Crowd.Settle(Hour);
 			S.Hour = Hour;
@@ -35,8 +36,11 @@ namespace
 			S.Crowd.PeopleOnRoads(Road);
 			S.Crowd.AtTheGates(S.Traffic);
 			S.Traffic.Step(Dt, Road);
+			S.Guide.Step(Dt, false, FFlVec(4000, 0), 0.0, 0.f, &Road, S.Traffic.bRunwayFree);
+			std::vector<FFlObstacle> Around = Visitor;
+			S.Guide.Bodies(Around);
 			S.Hour = FMath::Fmod(S.Hour + Dt * HourPerS, 24.f);
-			S.Crowd.Step(Dt, S.Hour, S.Traffic, Visitor);
+			S.Crowd.Step(Dt, S.Hour, S.Traffic, Around);
 			while (!S.Crowd.Wishes.empty())
 			{
 				const auto W = S.Crowd.Wishes.back();
@@ -60,7 +64,7 @@ bool FFortLifeTwentyMinutes::RunTest(const FString&)
 {
 	FPlay P(9.f);
 	if (!TestTrue(TEXT("plan and ground"), P.bOk)) return false;
-	int32 Overlaps = 0, Touch = 0, Under = 0, Trips = 0;
+	int32 Overlaps = 0, Touch = 0, Under = 0, Trips = 0, Tour = 0;
 	float Stuck = 0.f;
 	std::vector<bool> Was(P.S.Traffic.Vehicles.size());
 	for (int32 n = 0; n < int32(1200.f / Dt); ++n)
@@ -74,22 +78,30 @@ bool FFortLifeTwentyMinutes::RunTest(const FString&)
 			Was[i] = V[i].bMoving;
 			for (size_t k = i + 1; k < V.size(); ++k) Overlaps += FFlTraffic::Overlap(V[i], V[k], 0.f);
 		}
+		// the follow-me car and the lorry behind it
+		const FFlGuide& G = P.S.Guide;
+		Tour += G.bGuest && FFlVec::Dist2D(G.P, G.Guest.Middle()) < 4.5;
+		for (const FFlVehicle& C : V) Tour += FFlTraffic::Overlap(C, G.Guest, 0.f);
 		const auto& Q = P.S.Crowd.People;
 		for (size_t i = 0; i < Q.size(); ++i)
 		{
 			if (Q[i].State == FFlPerson::Inside) continue;
+			Tour += FFlVec::Dist2D(Q[i].P, G.P) < 0.95 || FFlVec::Dist2D(Q[i].P, G.Guest.FrontAxle) < 1.25 || FFlVec::Dist2D(Q[i].P, G.Guest.RearAxle) < 1.25;
 			for (size_t k = i + 1; k < Q.size(); ++k) Touch += Q[k].State != FFlPerson::Inside && FFlVec::Dist2D(Q[i].P, Q[k].P) < 0.45;
 			for (const FFlVehicle& C : V)
 			{
 				const FFlVec D = Q[i].P - C.Middle();
 				const double Cy = std::cos(C.Yaw()), Sy = std::sin(C.Yaw());
-				Under += std::abs(Cy * D.X + Sy * D.Y) < C.Length() * 0.5 && std::abs(-Sy * D.X + Cy * D.Y) < C.Shape.Half;
+				const double Fore = Cy * D.X + Sy * D.Y;      // the middle lies between the axles, not between the bumpers
+				Under += Fore < C.Shape.Base * 0.5 + C.Shape.Front && Fore > -C.Shape.Base * 0.5 - C.Shape.Rear && std::abs(-Sy * D.X + Cy * D.Y) < C.Shape.Half;
 			}
 		}
 	}
 	TestEqual(TEXT("vehicles that overlap"), Overlaps, 0);
 	TestEqual(TEXT("people in each other"), Touch, 0);
 	TestEqual(TEXT("people under a vehicle"), Under, 0);
+	TestEqual(TEXT("whoever the follow-me car or its lorry touch"), Tour, 0);
+	TestTrue(FString::Printf(TEXT("the follow-me car shows the lorry round (%d times)"), P.S.Guide.Tours), P.S.Guide.Tours >= 6);
 	TestTrue(FString::Printf(TEXT("nobody is stuck on the road (longest stop %.0f s)"), Stuck), Stuck < 60.f);
 	TestTrue(FString::Printf(TEXT("they get somewhere (%d trips)"), Trips), Trips > 30);
 	TestTrue(FString::Printf(TEXT("people find their way (%d gave up)"), P.S.Crowd.GaveUp), P.S.Crowd.GaveUp < 5);

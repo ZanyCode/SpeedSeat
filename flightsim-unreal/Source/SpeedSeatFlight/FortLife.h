@@ -7,7 +7,6 @@
 
 class ACessnaPawn;
 class UInstancedStaticMeshComponent;
-class USpotLightComponent;
 class UStaticMeshComponent;
 
 /** Puts AFortLife into the game as soon as the military island is there. */
@@ -62,7 +61,7 @@ private:
 	TSharedPtr<struct FFortLifeSim> Sim;
 	TArray<FShownPerson> Shown;
 	TArray<FStill> Stills;
-	TArray<FShownCar> Cars;                   // as Sim's vehicles, then the follow-me car
+	TArray<FShownCar> Cars;                   // as Sim's vehicles, then the follow-me car and the lorry it leads
 	TArray<FWheel> WheelsOf[2];               // lorry, car
 	TArray<FPart> Parts;
 	TArray<TPair<int32, FMoved>> Crew;         // of the patrol boat
@@ -80,7 +79,6 @@ private:
 	UPROPERTY() TObjectPtr<UStaticMeshComponent> Boat;
 	UPROPERTY() TObjectPtr<UStaticMeshComponent> BoatRadar;
 	UPROPERTY() TObjectPtr<UStaticMeshComponent> Ball;
-	UPROPERTY() TArray<TObjectPtr<USpotLightComponent>> Beams;
 
 	UStaticMeshComponent* AddMesh(const TCHAR* Path, USceneComponent* Under = nullptr);
 	void FindParts();

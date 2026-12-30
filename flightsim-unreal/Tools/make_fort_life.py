@@ -59,6 +59,8 @@ BAYS = [
 ]
 # Longer side ways: from the lane of the ring near the first point, along the others, back to the lane near the last
 DETOURS = [("piste", "ring", 1, (-727, 150), [(-752, 78), (-800, 60), (-880, 60), (-899, 110), (-899, 575), (-870, 603), (-740, 603), (-690, 604)], -1, (-641, 624), "car", 4, 9),
+           # right through the yard: in beside the row of lorries, along in front of the three that are being repaired and loaded, out beside the open shed
+           ("werkhof", "ring", 1, (-349, 468), [(-366, 494), (-384, 498), (-400, 498), (-412, 494.5), (-424, 489), (-434, 494), (-434, 508), (-430, 520), (-430, 570), (-428, 590), (-412, 612)], 1, (-414, 643), "all", 6, 16),
            # through the gate of the camp, past canteen and tents to the headquarters, round the parade ground and out again
            ("stab", "ring", 1, (-295.5, 160), [(-318, 197), (-335, 198.4), (-441, 198.4), (-467, 189), (-477, 160), (-480, 110), (-480, 17), (-411, 17), (-410.5, 100), (-416, 142), (-435.8, 168.9), (-459.7, 201.8), (-332, 201.8), (-318, 203)], 1, (-297.5, 240), "car", 25, 55, 
             [("stab_kantine", (-480, 112), 12, 28), ("stab_zelte", (-480, 84), 8, 18), ("stab", (-441, 17), 12, 28), ("stab_appell", (-410.7, 72), 8, 18)], ((-432, 164), (-479, 150)))]
@@ -587,6 +589,9 @@ def main():
         for w in ((1, -1) if way == 0 else (way,)):
             s, i, d = lane_near(where, road, q, w)
             barriers.append((name, s, i, "barrier"))
+    # the gate of the camp has no arm: whoever drives in stops for the guard and his papers
+    s, i = min(((s, nearest(s.p, (-372.0, 198.4))) for s in segs if s.name == "bucht_stab" or s.name.startswith("bucht_stab'")), key=lambda k: k[1][1])
+    barriers.append(("schranke_lager", s, i[0], "barrier"))
     for name, road, q, w in LIGHTS:
         s, i, d = lane_near(where, road, q, w)
         barriers.append((name, s, i, "light"))

@@ -112,6 +112,8 @@ void FFlTraffic::Start(int Lorries, int Cars, uint32_t Seed)
 		else V.Kind = i % 5 == 1 ? EFlVehicle::Fuel : i % 2 ? EFlVehicle::Open : EFlVehicle::Tarp;
 		if (bConvoy && i == Lorries) V.Convoy = 0;
 		else if (bConvoy && V.IsLorry() && V.Kind != EFlVehicle::Fuel && InConvoy < 3) V.Convoy = InConvoy++;
+		// two pairs that always drive one behind the other: a car with a lorry, two lorries
+		if (Lorries >= 8 && Cars >= 4) V.Follow = i == Lorries + 1 ? 5 : i == 8 ? 7 : -1;
 		V.bCamp = i >= Lorries + Cars - 2 && Cars > 3 && std::any_of(Stops.begin(), Stops.end(), [](const FFlStop& P) { return P.Pull > 0.f; });
 		int S = -1;
 		for (int Try = 0; Try < 400 && S < 0; ++Try)
@@ -256,6 +258,14 @@ bool FFlTraffic::Depart(int Who)
 		if (!Path(Here, Stops[k].Seg, Way, T)) continue;
 		// not always the nearest one: the far ends of the island get visitors too. The crane and the apron want lorries.
 		float Score = Rng.Range(0.f, 100.f) + T * 0.12f;
+		if (V.Follow >= 0)      // as near as possible to where the other one goes
+		{
+			const FFlSeg::FPoint &A = Segs[Stops[k].Seg].P[0], &B = Segs[Stops[Vehicles[V.Follow].Stop].Seg].P[0];
+			Score = float(FFlVec::Dist2D({ A.X, A.Y }, { B.X, B.Y }));
+			if (Score < BestScore) { BestScore = Score; To = k; Best = Way; }
+			continue;
+		}
+		if (Stops[k].Name == "werkhof") Score -= 30.f;      // right through the yard, where one sees it
 		if (Stops[k].Who != "all") Score -= 25.f;
 		Score -= Stops[k].Pull;
 		const FFlSeg::FPoint& Q = Segs[Stops[k].Seg].P[0];
@@ -263,6 +273,7 @@ bool FFlTraffic::Depart(int Who)
 		if (Score < BestScore) { BestScore = Score; To = k; Best = Way; }
 	}
 	if (To < 0) return false;
+	++V.Trip;
 	GoTo(Who, To, V.Route.size(), Best);      // the old place stays reserved until its tail is out, see Drive
 	return true;
 }
@@ -383,7 +394,18 @@ void FFlTraffic::Drive(int Who, float Dt, const std::vector<FFlObstacle>& Obstac
 		}
 		if (V.Convoy > 0)      // the car first
 			for (const FFlVehicle& O : Vehicles) if (O.Convoy >= 0 && O.Convoy < V.Convoy && !O.bMoving && Stops[O.Stop].Side != ConvoySide) { V.Wait = 4.f; return; }
+		if (V.Follow >= 0)      // off as soon as the other one is out of its place
+		{
+			const FFlVehicle& L = Vehicles[V.Follow];
+			if (L.Trip == V.Seen || !L.bMoving || L.Way - L.LeftAt < 9.0) return;
+			V.Seen = L.Trip;
+		}
+		else
+			for (const FFlVehicle& O : Vehicles)
+				if (O.Follow == Who && (O.bMoving || O.Wait > 0.f) && (V.Idle += Dt) < 45.f) return;      // not without the one behind it
+		V.Idle = 0.f;
 		if (!Depart(Who)) V.Wait = 5.f;
+		else V.LeftAt = V.Way;
 		return;
 	}
 	const double Look = V.V * V.V / (2.0 * Brake) + 9.0;
@@ -506,7 +528,7 @@ void FFlTraffic::Drive(int Who, float Dt, const std::vector<FFlObstacle>& Obstac
 		V.V = V.A = 0.f;
 		V.Blocked = 0.f;
 		V.BarrierWait = 0.f;
-		V.Wait = Rng.Range(Stops[V.Stop].MinS, Stops[V.Stop].MaxS);
+		V.Wait = Rng.Range(Stops[V.Stop].MinS, Stops[V.Stop].MaxS) * 0.7f;
 	}
 	Place(V);
 }
@@ -605,6 +627,24 @@ bool FFlGuide::Read(const std::vector<std::string>& W)
 		if (K == "home" && i + 3 < W.size()) { HomeP = A; HomeYaw = Num(W[i + 3]) * 0.01745329252; i += 4; }
 		else if (K == "stand") { Stand = A; i += 3; }
 		else if (K == "runway" && i + 4 < W.size()) { RunA = A; RunB = { Num(W[i + 3]), Num(W[i + 4]) }; i += 5; }
+		else if (K == "tour")
+		{
+			std::vector<FFlVec> C;
+			int N = int(Num(W[i + 1]));
+			for (i += 2; N-- > 0 && i + 1 < W.size(); i += 2) C.push_back({ Num(W[i]), Num(W[i + 1]) });
+			for (size_t k = 0; k < C.size(); ++k)
+			{
+				const FFlVec D = C[(k + 1) % C.size()] - C[k];
+				const int M = int(D.Size2D());
+				for (int m = 0; m < M; ++m) Loop.push_back(C[k] + D * (double(m) / M));
+			}
+			const size_t M = Loop.size();
+			for (int Pass = 0; Pass < 50; ++Pass)
+				for (size_t k = 0; k < M; ++k) Loop[k] = (Loop[(k + M - 3) % M] + Loop[k] + Loop[(k + 3) % M]) * (1.0 / 3.0);
+			bGuest = M > 60;
+			Guest.Kind = EFlVehicle::Open;
+			if (bGuest) StepGuest(0.f, {});
+		}
 		else if (K == "exit") { ++i; while (i + 1 < W.size()) { Exit.push_back({ Num(W[i]), Num(W[i + 1]) }); i += 2; } }
 		else return false;
 	}
@@ -672,13 +712,80 @@ void FFlGuide::Steer(float Dt, const FFlVec& To, float Want)
 	Way += V * Dt;
 }
 
-void FFlGuide::Step(float Dt, bool bTaxi, const FFlVec& A, double Heading, float Speed)
+FFlVec FFlGuide::OnLoop(double S) const
+{
+	const int N = int(Loop.size());
+	const double F = std::floor(S);
+	const int i = ((int(F) % N) + N) % N;
+	return Loop[i] + (Loop[(i + 1) % N] - Loop[i]) * (S - F);
+}
+
+void FFlGuide::Bodies(std::vector<FFlObstacle>& Out) const
+{
+	Out.push_back({ P, 2.2f, false });
+	if (!bGuest) return;
+	Out.push_back({ Guest.FrontAxle, 1.7f, false });
+	Out.push_back({ Guest.Middle(), 1.7f, false });
+	Out.push_back({ Guest.RearAxle, 1.9f, false });
+}
+
+/** Is the ground in front of it free that far? */
+bool FFlGuide::Clear(const std::vector<FFlObstacle>& Road, double Reach) const
+{
+	const double C = std::cos(Yaw), S = std::sin(Yaw);
+	for (const FFlObstacle& O : Road)
+	{
+		const FFlVec D = O.P - P;
+		const double F = C * D.X + S * D.Y, R = std::abs(-S * D.X + C * D.Y);
+		if (F > 0.0 && F < Reach + 2.0 + O.R && R < 1.2 + O.R && std::abs(D.Z) < 4.0) return false;
+	}
+	return true;
+}
+
+/** The lorry keeps to the line: behind the car while that leads, then on to its parking place. */
+void FFlGuide::StepGuest(float Dt, const std::vector<FFlObstacle>& Road)
+{
+	const double L = double(Loop.size());
+	FFlVehicle& G = Guest;
+	double Room = State == Tour ? AimS - GuestS - 21.0 : std::ceil((GuestS - 0.3) / L) * L - GuestS;
+	const double Look = G.V * G.V / 3.0 + 9.0;
+	auto Hits = [&](const FFlVec& O, double R)
+	{
+		if (FFlVec::Dist2D(O, G.FrontAxle) > Look + 6.0 + R) return;
+		for (double D = 0.0; D < Look; D += 1.0)
+			if (FFlVec::Dist2D(OnLoop(GuestS + D), O) < R + 1.7) { Room = std::min(Room, D - 2.0); return; }
+	};
+	if (Dt > 0.f)
+	{
+		for (const FFlObstacle& O : Road) Hits(O.P, O.R);
+		if (State != Home) Hits(P, 1.8);
+	}
+	const float Want = float(std::min(6.8, std::sqrt(2.0 * 1.4 * std::max(Room, 0.0))));
+	const float New = std::max(0.f, G.V + std::min(std::max(Want - G.V, -5.f * Dt), 1.1f * Dt));
+	G.A = Dt > 0.f ? (New - G.V) / Dt : 0.f;
+	G.V = New < 0.03f && Room < 0.05 ? 0.f : New;
+	GuestS += G.V * Dt;
+	G.Way += G.V * Dt;
+	G.bMoving = G.V > 0.05f;
+	G.FrontAxle = OnLoop(GuestS - G.Shape.Front);
+	G.RearAxle = OnLoop(GuestS - G.Shape.Front - G.Shape.Base);
+	const FFlVec D = OnLoop(GuestS - G.Shape.Front + 0.8) - OnLoop(GuestS - G.Shape.Front - 0.8);
+	double Off = std::atan2(D.Y, D.X) - G.Yaw();
+	while (Off > 3.14159265) Off -= 6.2831853;
+	while (Off < -3.14159265) Off += 6.2831853;
+	G.SteerDeg = float(std::min(std::max(Off * 57.29578, -35.0), 35.0));
+}
+
+void FFlGuide::Step(float Dt, bool bTaxi, const FFlVec& A, double Heading, float Speed, const std::vector<FFlObstacle>* Road, bool bMayTour)
 {
 	if (!bThere) return;
+	static const std::vector<FFlObstacle> Nobody;
+	const std::vector<FFlObstacle>& Others = Road ? *Road : Nobody;
+	if (bGuest) StepGuest(Dt, Others);
 	Age += Dt;
 	const double ToStand = FFlVec::Dist2D(A, Stand);
 	if (!bTaxi && FFlVec::Dist2D(A, Stand) > 60.0) bServed = false;         // it has gone: next time again
-	if (State == Home || State == Return)
+	if (State == Home || State == Return || State == Tour)
 	{
 		if (bTaxi && !bServed && Speed < 28.f && ToStand > 25.0)
 		{
@@ -688,7 +795,28 @@ void FFlGuide::Step(float Dt, bool bTaxi, const FFlVec& A, double Heading, float
 		}
 	}
 	else if (!bTaxi) { State = Return; }
-	if (State == Home) { V = 0.f; SteerDeg = 0.f; return; }
+	if (State == Home)
+	{
+		V = SteerDeg = 0.f;
+		if (!bGuest || !bMayTour || bTaxi && !bServed || Guest.V > 0.f || (TourIn -= Dt) > 0.f) return;
+		State = Tour;
+		Age = 0.f;
+		GuestS = 0.0;
+		AimS = 16.0;
+		while (AimS < 60.0 && FFlVec::Dist2D(P, OnLoop(AimS)) > FFlVec::Dist2D(P, OnLoop(AimS + 1.0))) AimS += 1.0;
+		AimS += 9.0;
+		++Tours;
+	}
+	if (State == Tour)
+	{
+		const double L = double(Loop.size());
+		while (FFlVec::Dist2D(P, OnLoop(AimS)) < 8.5) AimS += 0.5;
+		if (AimS > L - 4.0 || !bMayTour) { State = Return; TourIn = 14.f + float(Tours * 7 % 17); }
+		const double Behind = AimS - GuestS;      // not without the lorry
+		const double Reach = V * V / 5.0 + 3.5;
+		Steer(Dt, OnLoop(AimS), !Clear(Others, Reach) ? 0.f : Behind > 46.0 ? 1.5f : Behind > 36.0 ? 4.5f : 6.8f);
+		return;
+	}
 	if (State == Return)
 	{
 		// round the stand, not through the aircraft on it
@@ -714,7 +842,7 @@ void FFlGuide::Step(float Dt, bool bTaxi, const FFlVec& A, double Heading, float
 			V = 0.f;
 			return;
 		}
-		Steer(Dt, To, float(std::min(9.0, 0.8 + L * 0.5)));
+		Steer(Dt, To, Clear(Others, V * V / 5.0 + 3.0) ? float(std::min(9.0, 0.8 + L * 0.5)) : 0.f);
 		return;
 	}
 	if (FFlVec::Dist2D(A, Line[Nearest(A)]) > 18.0 && (State == Meet || OnRunway(A, 5.0)))      // it rolls the other way

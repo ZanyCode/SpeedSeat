@@ -219,17 +219,18 @@ void FFlCrowd::Start(const FFlTraffic& T, uint32_t Seed)
 		for (size_t b = 0; b < T.Barriers.size() && GroupNames[g].compare(0, 6, "wache_") == 0; ++b)
 			if (T.Barriers[b].Name == "schranke_" + GroupNames[g].substr(6)) GateOf[g] = int(b);
 	NearLane.assign(Ground.Kind.size(), 0);
-	for (const FFlSeg& S : T.Segs)
-		for (const auto& P : S.P)
-		{
-			Ground.MarkSlow({ P.X, P.Y }, 2.2);
-			for (int I = -3; I <= 3; ++I)
-				for (int J = -3; J <= 3; ++J)
-				{
-					const int C = Ground.Cell(P.X + I, P.Y + J);
-					if (C >= 0) NearLane[C] = 1;
-				}
-		}
+	auto Lane = [this](double X, double Y)
+	{
+		Ground.MarkSlow({ X, Y }, 2.2);
+		for (int I = -3; I <= 3; ++I)
+			for (int J = -3; J <= 3; ++J)
+			{
+				const int C = Ground.Cell(X + I, Y + J);
+				if (C >= 0) NearLane[C] = 1;
+			}
+	};
+	for (const FFlSeg& S : T.Segs) for (const auto& P : S.P) Lane(P.X, P.Y);
+	for (const FFlVec& P : AlsoLanes) Lane(P.X, P.Y);
 	if (Pitch.bThere)
 		for (double A = -Pitch.Half; A <= Pitch.Half; A += 1.0)
 			for (double B = -Pitch.Wide; B <= Pitch.Wide; B += 1.0) Ground.MarkSlow(PitchPoint(A, B), 1.0);
@@ -560,16 +561,23 @@ void FFlCrowd::Move(int Who, float Dt, const FFlTraffic& T, const std::vector<FF
 	Q.ClipSpeed = Q.V < 0.12f ? 0.f : std::max(Q.V, 0.5f);
 }
 
+/** Porters come as they come: no two gaps between them are the same. */
+static double Uneven(const FFlRank& R, int Slot)
+{
+	const double F = Slot * 0.618034 + 0.31;
+	return R.Clip[0] == 'c' ? (F - std::floor(F) - 0.5) * R.Apart * 0.62 : 0.0;
+}
+
 FFlVec FFlCrowd::SlotOf(const FFlRank& R, int Slot, float& Yaw) const
 {
 	const int N = int(R.Line.size());
-	const double S = R.S - (Slot / R.Files) * R.Apart / 0.5;
+	const double S = R.S - ((Slot / R.Files) * R.Apart + Uneven(R, Slot)) / 0.5;
 	const double U = S - std::floor(S / N) * N;
 	const int I = int(U) % N;
 	auto On = [&](int K) { const FFlVec E = R.Line[(I + K + N) % N], G = R.Line[(I + K + 1 + N) % N]; return E + (G - E) * (U - std::floor(U)); };
 	const FFlVec Q = On(5), Z = On(-4);
 	Yaw = float(std::atan2(Q.Y - Z.Y, Q.X - Z.X));
-	const double Side = R.Files > 1 ? (Slot % R.Files - 0.5 * (R.Files - 1)) * R.Wide * 2.0 : 0.0;
+	const double Side = R.Files > 1 ? (Slot % R.Files - 0.5 * (R.Files - 1)) * R.Wide * 2.0 : R.Clip[0] == 'c' ? (Slot * 7 % 5 - 2) * 0.11 : 0.0;
 	const FFlVec P = On(0);
 	return { P.X - std::sin(Yaw) * Side, P.Y + std::cos(Yaw) * Side };
 }
@@ -619,7 +627,7 @@ void FFlCrowd::StepRank(FFlRank& R, float Dt, const FFlTraffic& T, const std::ve
 		Q.Clip = bWait ? "idle" : R.Clip;
 		if (R.Clip[0] == 'c')      // with a crate on the first half of the round, back without
 		{
-			const double N = double(R.Line.size()), U = R.S - (Q.Slot / R.Files) * R.Apart / 0.5;
+			const double N = double(R.Line.size()), U = R.S - ((Q.Slot / R.Files) * R.Apart + Uneven(R, Q.Slot)) / 0.5;
 			const bool bFull = U - std::floor(U / N) * N < N * 0.5;
 			Q.Clip = bFull ? "carry_walk" : bWait ? "idle" : "walk";
 		}
@@ -657,7 +665,9 @@ void FFlCrowd::StepFootball(float Dt, const FFlTraffic& T, const std::vector<FFl
 		if (Q.State != FFlPerson::Playing) continue;
 		if (Q.React > 0.f) { Q.V = 0.f; continue; }
 		const int Team = Q.Slot % 2, Way = Team ? -1 : 1, Place = Q.Slot / 2;      // team 0 plays towards +
-		FFlVec Goal = PitchPoint(Way * (-Pitch.Half * (0.75 - 0.42 * (Place % 3)) + (Ba * Way) * 0.35), Pitch.Wide * (0.35 * (Place % 5) - 0.7) * 0.9 + Bc * 0.25);
+		// the whole game moves with the ball: nobody waits at the other end of the pitch
+		const double Up = std::min(std::max(-Pitch.Half * (0.40 - 0.30 * (Place % 3)) + (Ba * Way) * 0.72, -Pitch.Half * 0.85), Pitch.Half * 0.85);
+		FFlVec Goal = PitchPoint(Way * Up, std::min(std::max(Pitch.Wide * (0.28 * (Place % 5) - 0.56 + 0.12 * Team) + Bc * 0.45, -Pitch.Wide * 0.92), Pitch.Wide * 0.92));
 		float Speed = 2.6f;
 		if (Place == 4) { Goal = PitchPoint(-Way * (Pitch.Half - 1.8), std::min(std::max(Bc, -2.5), 2.5)); Speed = 2.0f; }      // keeper
 		if (bBall && i == Chaser[Team])

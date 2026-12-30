@@ -33,12 +33,15 @@ struct FFortLifeSim : public TSharedFromThis<FFortLifeSim>
 		for (int32 i = 0; i < N; ++i)
 		{
 			Road = Obstacles;
-			if (Guide.State != FFlGuide::Home) Road.push_back({ Guide.P, 2.2f, false });
+			Guide.Bodies(Road);
 			const size_t Mine = Road.size();
 			if (bCrowd) Crowd.PeopleOnRoads(Road);
 			if (bCrowd) Crowd.AtTheGates(Traffic);
 			Traffic.Step(Dt / N, Road);
-			Guide.Step(Dt / N, bTaxi, Aircraft, Heading, Speed);
+			// the last ones are people and the player, not itself
+			std::vector<FFlObstacle> Others = Obstacles;
+			Others.insert(Others.end(), Road.begin() + Mine, Road.end());
+			Guide.Step(Dt / N, bTaxi, Aircraft, Heading, Speed, &Others, Traffic.bRunwayFree && Traffic.Busy > 0.6f);
 			Road.resize(Mine);
 			if (bCrowd) Crowd.Step(Dt / N, Hour, Traffic, Road);
 		}

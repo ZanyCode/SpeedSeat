@@ -4,7 +4,6 @@
 #include "CessnaPawn.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Components/InstancedStaticMeshComponent.h"
-#include "Components/SpotLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/TextRenderComponent.h"
 #include "Engine/OverlapResult.h"
@@ -48,7 +47,7 @@ namespace
 	}
 
 	/** The names the crowd uses -> what the figures can do. */
-	constexpr double DriverReach = 20000.0, WheelReach = 152000.0, BodyCull = 150000.0;      // cm; bodies and wheels vanish at the same distance, or one of them hovers
+	constexpr double DriverReach = 20000.0, WheelReach = 62000.0, BodyCull = 150000.0;      // cm; wheels are less than two pixels high from there on
 
 	const TCHAR* ClipOf(const FFlPerson& Q, float Clock, bool bGuiding)
 	{
@@ -71,8 +70,8 @@ namespace
 		if (Is("salute")) return TEXT("salute");
 		if (Is("wave")) return Q.Seed % 3 ? TEXT("wave") : TEXT("welcome");
 		if (Is("look_up")) return Q.Seed % 3 ? TEXT("look_up") : TEXT("point_up");
-		if (Is("talk")) { static const TCHAR* const L[] = { TEXT("talk"), TEXT("listen"), TEXT("pockets"), TEXT("talk"), TEXT("mug"), TEXT("listen"), TEXT("stand") }; return Turns(L); }
-				if (Is("cheer")) { static const TCHAR* const L[] = { TEXT("cheer"), TEXT("pockets"), TEXT("talk"), TEXT("mug"), TEXT("stand") }; return Turns(L); }
+		if (Is("talk")) { static const TCHAR* const L[] = { TEXT("talk"), TEXT("listen"), TEXT("smoke"), TEXT("talk"), TEXT("mug"), TEXT("listen"), TEXT("talk") }; const TCHAR* R = Turns(L); return HasClip(R) ? R : TEXT("talk"); }
+		if (Is("cheer")) { static const TCHAR* const L[] = { TEXT("cheer"), TEXT("cheer"), TEXT("talk"), TEXT("mug"), TEXT("listen") }; return Turns(L); }
 		if (Is("queue")) { static const TCHAR* const L[] = { TEXT("tray"), TEXT("tray"), TEXT("talk"), TEXT("tray"), TEXT("listen") }; const TCHAR* R = Turns(L); return HasClip(R) ? R : TEXT("stand"); }
 		if (Is("signal") && !bGuiding) return Turns(MakeArrayView<const TCHAR* const>({ TEXT("pockets"), TEXT("stand") }));
 		// clips by their own name, and what stands in for one that a figure does not have
@@ -86,9 +85,9 @@ namespace
 		if (Is("fish")) return TEXT("fish");
 		if (Is("sit") || Is("sit_talk")) return Q.Seed % 2 ? TEXT("sit") : TEXT("sit_talk");
 		if (Q.State == FFlPerson::Playing) return Q.Slot / 2 == 4 && HasClip(TEXT("keeper")) ? TEXT("keeper") : TEXT("stand");
-		if (Q.Role == "guard") { static const TCHAR* const L[] = { TEXT("guard"), TEXT("stand"), TEXT("guard"), TEXT("pockets"), TEXT("listen") }; return Q.Check >= 0 ? TEXT("stand") : Turns(L); }
+		if (Q.Role == "guard") { static const TCHAR* const L[] = { TEXT("guard"), TEXT("listen"), TEXT("guard"), TEXT("guard"), TEXT("pockets") }; return Q.Check >= 0 ? TEXT("stand") : Turns(L); }
 		if (Q.Role == "officer") return Q.Seed % 2 ? TEXT("clipboard") : TEXT("binoculars");
-		static const TCHAR* const Idle[] = { TEXT("stand"), TEXT("pockets"), TEXT("mug") };
+		static const TCHAR* const Idle[] = { TEXT("pockets"), TEXT("listen"), TEXT("mug") };
 		return Q.State == FFlPerson::Staying ? Turns(Idle) : TEXT("stand");
 	}
 
@@ -275,6 +274,7 @@ void AFortLife::BeginPlay()
 
 	const uint32 Seed = 11;
 	Sim->Traffic.Start(9, 5, Seed);
+	Sim->Crowd.AlsoLanes = Sim->Guide.Loop;
 	Sim->Crowd.Start(Sim->Traffic, Seed);
 	Sim->Crowd.Settle(AFlightDayNight::Hour);
 	ShownHour = AFlightDayNight::Hour;
@@ -296,10 +296,10 @@ void AFortLife::BeginPlay()
 	}
 	const int32 Num = int32(Sim->Traffic.Vehicles.size());
 	int32 Open = 0;
-	for (int32 i = 0; i <= Num; ++i)
+	for (int32 i = 0; i <= Num + 1; ++i)      // the follow-me car, and the lorry that it leads
 	{
-		if (i == Num && !Sim->Guide.bThere) break;
-		const EFlVehicle Kind = i == Num ? EFlVehicle::Car : Sim->Traffic.Vehicles[i].Kind;
+		if (i == Num && !Sim->Guide.bThere || i > Num && !Sim->Guide.bGuest) break;
+		const EFlVehicle Kind = i == Num ? EFlVehicle::Car : i > Num ? Sim->Guide.Guest.Kind : Sim->Traffic.Vehicles[i].Kind;
 		const TCHAR* const Names[] = { TEXT("SM_FortLorry_Tarp"), TEXT("SM_FortLorry_Open"), TEXT("SM_FortLorry_Fuel"), TEXT("SM_FortCar_Body") };
 		FShownCar S;
 		S.bLorry = Kind != EFlVehicle::Car;
@@ -309,7 +309,7 @@ void AFortLife::BeginPlay()
 			S.Body->SetCullDistance(float(BodyCull));
 			// something on the open ones; one of them drives empty
 			static const TCHAR* const Loads[] = { TEXT("SM_FortLorry_LoadA"), TEXT("SM_FortLorry_LoadB"), TEXT("SM_FortLorry_LoadC"), nullptr };
-			if (const TCHAR* L = Kind == EFlVehicle::Open ? Loads[Open++ % 4] : nullptr)
+			if (const TCHAR* L = Kind == EFlVehicle::Open ? Loads[i > Num ? 0 : Open++ % 4] : nullptr)
 				if (UStaticMeshComponent* Load = AddMesh(*(FString(Folder) + L), S.Body)) Load->SetCullDistance(float(BodyCull));
 			S.Body->SetCollisionProfileName(TEXT("BlockAllDynamic"));
 			S.Body->SetCollisionEnabled(ECollisionEnabled::NoCollision);
@@ -347,22 +347,6 @@ void AFortLife::BeginPlay()
 			}
 		}
 		Cars.Add(S);
-	}
-	for (int32 i = 0; i < 2; ++i)
-	{
-		USpotLightComponent* L = NewObject<USpotLightComponent>(this);
-		L->SetMobility(EComponentMobility::Movable);
-		L->SetIntensityUnits(ELightUnits::Candelas);
-		L->SetIntensity(900.f);
-		L->SetAttenuationRadius(3500.f);
-		L->SetOuterConeAngle(32.f);
-		L->SetInnerConeAngle(10.f);
-		L->SetLightColor(FLinearColor(1.f, 0.86f, 0.62f));
-		L->SetCastShadows(false);
-		L->SetupAttachment(RootComponent);
-		L->RegisterComponent();
-		L->SetVisibility(false);
-		Beams.Add(L);
 	}
 	Boat = AddMesh(*(FString(Folder) + TEXT("SM_FortBoat_Body")));
 	BoatRadar = Boat ? AddMesh(*(FString(Folder) + TEXT("SM_FortBoat_Radar")), Boat) : nullptr;
@@ -735,7 +719,7 @@ void AFortLife::ShowPeople(const FVector& Eye, const FVector& Look)
 		S.bSport = bSport;
 		S.bOut = bOut;
 		if (Put(Figures[F], I, FTransform(FRotator(0, FMath::RadiansToDegrees(Q.Yaw), 0), W, Size), S.Move)) Dirty |= 1u << F;
-		const TCHAR* Clip = ClipOf(Q, Clock, Sim->Guide.Active());
+		const TCHAR* Clip = ClipOf(Q, Clock, Sim->Guide.State != FFlGuide::Home);
 		if (S.bCap && FCString::Strncmp(Clip, TEXT("tray"), 4) == 0) Clip = TEXT("stand");      // cap and tray are one place in the figure
 		const float V = Q.ClipSpeed > 0.05f ? FMath::RoundToFloat(Q.ClipSpeed * 5.f) / 5.f : -1.f;
 		if (S.Clip != Clip || !FMath::IsNearlyEqual(V, S.Speed, 0.01f))
@@ -801,14 +785,11 @@ void AFortLife::ShowCars(float Dt, const FVector& Eye, const FVector& Look)
 {
 	UFortEffects* Fx = UFortEffects::Get(this);
 	UFortSound* Snd = UFortSound::Get(this);
-	const float Lamps = AFlightDayNight::LampFactor;
 	const ACessnaPawn* P = Cast<ACessnaPawn>(UGameplayStatics::GetPlayerPawn(this, 0));
 	const FVector Me = P ? P->GetActorLocation() : Eye;
 	const int32 Num = int32(Sim->Traffic.Vehicles.size());
 	bool bDirty[2] = { false, false };
 	uint32 Drivers = 0;
-	struct FLit { double D; FTransform T; bool bLorry; };
-	TArray<FLit, TInlineAllocator<16>> Lit;
 	for (int32 i = 0; i < Cars.Num(); ++i)
 	{
 		FShownCar& S = Cars[i];
@@ -829,13 +810,13 @@ void AFortLife::ShowCars(float Dt, const FVector& Eye, const FVector& Look)
 		}
 		else
 		{
-			const FFlVehicle& Q = Sim->Traffic.Vehicles[i];
+			const FFlVehicle& Q = i > Num ? Sim->Guide.Guest : Sim->Traffic.Vehicles[i];
 			F = Q.FrontAxle; R = Q.RearAxle; V = Q.V; A = Q.A; Way = Q.Way; Steer = Q.SteerDeg; bRuns = Q.bMoving || Q.Wait < 4.f;
 		}
 		FVector Fw = World(F), Rw = World(R);
 		const FVector Mid = (Fw + Rw) * 0.5, D = Mid - Eye;
 		const double Dist = D.Size();
-		const uint32 Every = Dist > 150000.0 ? 12 : Dist > 60000.0 ? 4 : Dist > 4000.0 && (D | Look) < Dist * 0.42 ? 4 : Dist > 12000.0 ? 2 : 1;      // setting a body is what costs most here
+		const uint32 Every = Dist > 150000.0 ? 12 : Dist > 60000.0 ? 4 : Dist > 3000.0 && (D | Look) < Dist * 0.42 ? 5 : Dist > 9000.0 ? 2 : 1;      // setting a body is what costs most here
 		const bool bNow = (Frame + i) % Every == 0;
 		const FVector Vel = (Fw - Rw).GetSafeNormal() * V * 100.0;
 		// on the ground that is really there
@@ -892,6 +873,7 @@ void AFortLife::ShowCars(float Dt, const FVector& Eye, const FVector& Look)
 		const bool bSame = S.Body->GetComponentTransform().Equals(Body, 0.02);
 		if (!bSame) S.Body->SetWorldTransform(Body, false, nullptr, ETeleportType::None);
 		if (S.bLorry && bRuns && Fx && Dist < 40000.0) Fx->Exhaust(i + 1, Body.TransformPosition(FVector(62, 112, 275)), Vel, FMath::Clamp(A * 0.6f, 0.f, 1.f), Body.GetUnitAxis(EAxis::X));
+		if (!S.bLorry && bRuns && Fx && Dist < 40000.0) Fx->Headlight(i + 1, Body.TransformPosition(FVector(178, 0, 86)), Body.GetUnitAxis(EAxis::X), 56.f);
 		// one that stands still and has settled: nothing to move until it starts or we come nearer or go away
 		const int32 Near = (Dist < WheelReach ? 1 : 0) + (Dist < DriverReach ? 2 : 0) + (bRuns ? 4 : 0);
 		S.Still = V == 0.f && Near == S.Near && bSame && FMath::Abs(S.Nod) < 0.01f ? S.Still + 1 : 0;
@@ -915,19 +897,9 @@ void AFortLife::ShowCars(float Dt, const FVector& Eye, const FVector& Look)
 			const FVector Seat = S.bLorry ? FVector(105, -55, 152 - 53) : FVector(-5, -38, 86 - 53);
 			if (Put(Figures[S.Driver / 1000], S.Driver % 1000, FTransform(FQuat::Identity, Seat, FVector(0.95)) * Body, S.DriverMove)) Drivers |= 1u << S.Driver / 1000;
 		}
-		if (Lamps > 0.25f && bRuns && Dist < 30000.0) Lit.Add({ Dist, Body, S.bLorry });
 	}
 	for (int32 k = 0; k < 2; ++k) if (bDirty[k]) { Wheels[k]->MarkRenderInstancesDirty(); if (Frame % 60 == 2) Wheels[k]->UpdateBounds(); }
 	for (int32 f = 0; f < Figures.Num(); ++f) if (Drivers >> f & 1) Figures[f]->MarkRenderInstancesDirty();
-	Lit.Sort([](const FLit& X, const FLit& Y) { return X.D < Y.D; });
-	for (int32 b = 0; b < Beams.Num(); ++b)
-	{
-		const bool bOn = b < Lit.Num();
-		if (Beams[b]->IsVisible() != bOn) Beams[b]->SetVisibility(bOn);
-		if (!bOn) continue;
-		Beams[b]->SetWorldTransform(FTransform(FRotator(-7.f, 0, 0), Lit[b].bLorry ? FVector(375, 0, 122) : FVector(188, 0, 86)) * Lit[b].T);
-		Beams[b]->SetIntensity(900.f * Lamps);
-	}
 }
 
 void AFortLife::ShowBoat(float Dt, const FVector& Eye)
