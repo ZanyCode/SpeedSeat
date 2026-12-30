@@ -183,6 +183,8 @@ def cab(p):
 def planks(p, x0, x1, y0, y1, z, n, look=WOODC, t=.035, along="x", seed=2):
     g = random.Random(seed)
     w = ((y1 - y0) if along == "x" else (x1 - x0)) / n
+    if t > .02 and n > 3:
+        p.box(x0 + .02, x1 - .02, y0 + .02, y1 - .02, z - t - .004, z - t + .004, DARK, 0)                # no light through the gaps
     for i in range(n):
         k = g.uniform(.72, 1.2)
         c = look.but(colour=tuple(v * k for v in look.colour))

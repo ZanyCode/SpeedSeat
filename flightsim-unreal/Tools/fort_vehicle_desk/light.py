@@ -303,6 +303,22 @@ def drape(p):
     if sum(f.normal.z for f in bm.faces) < 0:
         K.bmesh.ops.reverse_faces(bm, faces=bm.faces[:])
     tree = BVHTree.FromBMesh(bm)
+    # hem all round, eyelets of brass
+    rim = [e for e in bm.edges if e.is_boundary]
+    loop = [rim[0].verts[0], rim[0].verts[1]]
+    while loop[-1] is not loop[0]:
+        nx = [e.other_vert(loop[-1]) for e in loop[-1].link_edges if e.is_boundary and e.other_vert(loop[-1]) is not loop[-2]]
+        if not nx:
+            break
+        loop.append(nx[0])
+    cl = CANVAS_G.but(colour=(.060, .072, .036))
+    p.tube([v.co.copy() for v in loop[:-1]], .013, cl, 6, closed=True, flat=.6)
+    for v in loop[2:-2:7]:
+        inn = [e.other_vert(v).co - v.co for e in v.link_edges if not e.is_boundary]
+        if inn and v.normal.length > .5:
+            q = v.co + sum(inn, Vector()).normalized() * .055
+            hit = tree.find_nearest(q)
+            p.lathe([(.030, 0), (.028, .007), (.016, .007)], BRASS, hit[0] + hit[1] * .002, hit[1].to_track_quat("Y", "Z").to_matrix().to_4x4(), 10)
     p.add(bm, CANVAS_G.but(colour=(.085, .100, .052)), recalc=False)
     for o in (*made, c):
         bpy.data.objects.remove(o, do_unlink=True)
@@ -355,14 +371,14 @@ def trailer_covered(p):
             p.decal((-1.95 + i * 1.3, s * 1.161, .865), (-s, 0, 0), (0, 0, 1), .9, .09, "redwhite" if i % 2 else "redwhite", off=.004)
 
     top = drape(p)
-    for x in (-1.15, -.02, 1.20):                                                              # ropes over it, taut: never below the line between their neighbours
+    for x in (-1.62, -.02, 1.20):                                                              # ropes over it, taut: never below the line between their neighbours
         pts = [(x, -1.14 + 2.28 * j / 30, 0) for j in range(31)]
         pts = [(x, y, max(top(x + d, y) for d in (-.02, 0, .02)) + .003) for _, y, _ in pts]
-        for k in range(14 if x < -1 else 3):
+        for k in range(3):
             for j in range(1, 30):
                 a, b, c = pts[j - 1], pts[j], pts[j + 1]
                 pts[j] = (b[0], b[1], max(b[2], (a[2] + c[2]) / 2))
-        p.tube([(x, -1.10, .78), (x, -1.232, .84), (x, -1.225, .97), *pts, (x, 1.225, .97), (x, 1.232, .84), (x, 1.10, .78)], .014, ROPE, 6)
+        p.tube([*bend([(x, -1.08, .74), (x, -1.235, .80), (x, -1.228, .985), pts[0]], .10, 4), *pts[1:-1], *bend([pts[-1], (x, 1.228, .985), (x, 1.235, .80), (x, 1.08, .74)], .10, 4)], .014, ROPE, 6)
     was = p.m
     # sign on a peg: nobody must know
     p.box(2.42, 2.45, -.42, .42, 1.02, 1.32, WOODC, .006)

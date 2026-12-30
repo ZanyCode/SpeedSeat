@@ -34,7 +34,7 @@ ALONG_Z = RX(90)           # ... upwards
 class Look:
     def __init__(self, colour, rough=.7, metal=0.0, chip=1.0, mat="M_FortMetal"):
         self.colour, self.rough, self.metal, self.chip, self.mat = colour, rough, metal, chip, mat
-        self.thin = mat == "M_FortGlass"
+        self.thin = mat in ("M_FortGlass", "M_FortPane")
         self.tidy = False                                       # wiped now and then: hardly any mud (seats, instruments)
 
     def but(self, **k):
@@ -115,6 +115,10 @@ class Part:
                     co, no = Vector(), Vector()
                     co[ax], no[ax] = lo + (hi - lo) * i / (n + 1), 1
                     bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], plane_co=co, plane_no=no, dist=1e-5)
+        if uv is None and not callable(look) and look.mat == "M_FortPane":                 # 0..1 over the pane: dirt lies at its rim
+            lo, hi = [min(v.co[k] for v in bm.verts) for k in range(3)], [max(v.co[k] for v in bm.verts) for k in range(3)]
+            ax = [k for k in range(3) if k != min(range(3), key=lambda k: hi[k] - lo[k])]
+            uv = lambda co: tuple((co[k] - lo[k]) / max(hi[k] - lo[k], 1e-6) for k in ax)      # noqa: E731
         bm.verts.index_update()
         looks = [look(f.calc_center_median(), f.normal) for f in bm.faces] if callable(look) else [look] * len(bm.faces)
         M = self.m @ m if m is not None else self.m
@@ -523,7 +527,7 @@ def draw_lines(a, P, lines, salt=0.0):
         if k == "gap":
             dark[m] = np.minimum(dark[m], 1 - .93 * core)
             lip[m] = np.maximum(lip[m], ring * .74)
-            dust[m] = np.maximum(dust[m], ring * .42)
+            dust[m] = np.maximum(dust[m], ring * .60)
         elif k == "weld":
             dark[m] = np.minimum(dark[m], 1 - .85 * ring)
             lip[m] = np.maximum(lip[m], core * .70)
@@ -621,9 +625,9 @@ def bake_masks(obs, name, size=2048, camo=1024, shade=.6, mud=1.0, ground=0.0, c
     up = ramp(nrm.outputs[2], .55, .95)
     side = math_("SUBTRACT", 1, math_("MINIMUM", math_("ABSOLUTE", nrm.outputs[2]), 1))
     # thrown up mud below, streaks of rain on the sides, dust that lies on top and in corners
-    low = math_("MULTIPLY", ramp(math_("ADD", pos.outputs[2], math_("MULTIPLY", noise_(1.7), -.9)), 1.05 + ground if ground is not None else -99, -.05 + (ground or 0)), mud)
-    streak = math_("MULTIPLY", ramp(noise_(9.0, (1, 1, .06), 3), .50, .72), math_("MULTIPLY", side, .42))
-    lie = math_("MULTIPLY", up, math_("ADD", .10, math_("MULTIPLY", ramp(noise_(1.6, detail=2), .30, .72), .32)))
+    low = math_("MULTIPLY", ramp(math_("ADD", pos.outputs[2], math_("MULTIPLY", noise_(1.7), -.9)), 1.55 + ground if ground is not None else -99, -.05 + (ground or 0)), mud)
+    streak = math_("MULTIPLY", ramp(noise_(9.0, (1, 1, .06), 3), .50, .72), math_("MULTIPLY", side, .52))
+    lie = math_("MULTIPLY", up, math_("ADD", .16, math_("MULTIPLY", ramp(noise_(1.6, detail=2), .30, .72), .36)))
     nook = math_("MULTIPLY", ramp(near, .80, .35), .75)
     dirt = math_("MAXIMUM", math_("MAXIMUM", low, streak), math_("MAXIMUM", lie, nook))
     tidy = N.new("ShaderNodeAttribute")
@@ -804,6 +808,9 @@ def preview_materials(name, spec):
             L.new(mix(1.0, t.outputs[0], vc.outputs[0], "MULTIPLY"), b.inputs["Base Color"])
             L.new(ma("GREATER_THAN", t.outputs[1], .5), b.inputs["Alpha"])
             L.new(sf.outputs[0], b.inputs["Roughness"])
+            continue
+        if key == "M_FortPane":
+            b.inputs["Roughness"].default_value, b.inputs["Base Color"].default_value = .05, (.004, .007, .008, 1)
             continue
         if key == "M_FortGlass":
             b.inputs["Alpha"].default_value, b.inputs["Roughness"].default_value = .25, .05

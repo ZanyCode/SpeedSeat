@@ -8,7 +8,6 @@ FOUL = L((.130, .036, .024), .8, chip=0)
 BOOT = L((.016, .017, .017), .7, chip=0)
 SLIME = L((.040, .048, .026), .7, chip=0)
 TEAK = L((.25, .19, .125), .85, chip=0)
-PANE_B = L((.010, .018, .022), .34, chip=0)                  # leans outwards: a mirror would only show the deck
 ORANGE = L((.62, .13, .02), .6, chip=.5)
 
 
@@ -54,7 +53,7 @@ def skin(rings, closed=False, cap0=True, cap1=False):
     return bm
 
 
-def window(p, c, look=PANE_B, rim=.022, rl=RUBBER, off=.012):
+def window(p, c, look=PANE, rim=.022, rl=RUBBER, off=.012):
     """dark pane on a wall between four corners, with a rubber rim"""
     c = [Vector(q) for q in c]
     n = (c[1] - c[0]).cross(c[3] - c[0]).normalized() * off
@@ -265,7 +264,7 @@ def submarine(p):
         """rubber tiles: each a little different, some patched, some gone; water line with slime and rust"""
         k = (round(c.x / 1.45), round(math.atan2(c.y, c.z - ZC) * 4.4))
         if k not in shade:
-            shade[k] = g.uniform(.86, 1.16) if g.random() > .05 else 1.32
+            shade[k] = g.uniform(.96, 1.05)
         f = shade[k]
         if c.z < -.28:
             return FOUL.but(colour=(.075, .030, .022))
@@ -320,10 +319,10 @@ def submarine(p):
                 K.bmesh.ops.reverse_faces(bm, faces=bm.faces[:])
             p.add(bm, GAP, recalc=False)
             p.tube(e8, .016, TILE.but(colour=(.030, .033, .033)), 5, closed=True)
-            for k in range(g.choice((0, 0, 1, 1, 2, 3))):                                        # thin runs, wide at the slot
+            for k in range(g.choice((1, 1, 2, 2, 3))):                                        # thin runs, wide at the slot
                 x1 = m.x + g.uniform(-.2, .2)
-                e = m - d * min(g.uniform(.25, 1.1), (m.z - .2) * .9)
-                p.run((x1, m.y, m.z), (x1 + g.uniform(-.03, .03), e.y, e.z), g.uniform(.06, .16))
+                e = m - d * min(g.uniform(.4, 1.7), (m.z - .2) * .9)
+                p.run((x1, m.y, m.z), (x1 + g.uniform(-.03, .03), e.y, e.z), g.uniform(.08, .24))
     # deck: joints, hatches, bollards, wire over the deck, wooden gratings before the sail
     for i in range(20):
         x = -17.5 + i * 2.05
@@ -366,9 +365,19 @@ def submarine(p):
     def stile(c, nn):
         k = (round(c.x / .9), round(c.z / 1.0), c.y > 0)
         if k not in sl:
-            sl[k] = g.uniform(.85, 1.2)
+            sl[k] = g.uniform(.97, 1.04)
         return TILE.but(colour=tuple(v * sl[k] * 1.12 for v in TILE.colour), chip=.24)
     p.add(skin([foil(a, b, w, z) for z, a, b, w in levels], True, False, True), stile)
+    for z in (2.9, 3.8, 4.9, 5.8, 6.5):                                                          # joints of the tiles
+        k = max(i for i, q in enumerate(levels) if q[0] <= z)
+        t = (z - levels[k][0]) / (levels[k + 1][0] - levels[k][0])
+        a, b, w = (levels[k][i] + (levels[k + 1][i] - levels[k][i]) * t for i in (1, 2, 3))
+        p.line(foil(a, b, w, z, 40), .030, closed=True)
+    for i in (3, 4, 5, 6, 7, 8, 9):
+        for s in (1, -1):
+            p.line([foil(a, b, w, z)[i if s > 0 else -i] for z, a, b, w in levels], .030)
+    # low fin that joins the casing with the upper rudder
+    p.add(skin([[(x, w, -1.3), (x, w, zt - .16), (x, w * .45, zt), (x, -w * .45, zt), (x, -w, zt - .16), (x, -w, -1.3)] for x, w, zt in ((-20.6, .42, 1.12), (-22.5, .34, .98), (-24.4, .24, .84), (-26.0, .14, .72), (-27.0, .04, .62))], True, True, True), lambda c, n_: TILE.but(chip=.4))
     # cockpit on top: rim, instruments, two seats; windows below its front edge
     p.box(7.0, 9.0, -.46, .46, 6.92, 7.012, GAP, .0)
     p.tube(bend([(7.0, -.48, 7.03), (9.02, -.48, 7.03), (9.02, .48, 7.03), (7.0, .48, 7.03), (7.0, -.40, 7.03)], .15, 3), .04, RUBBER, 6)
@@ -424,7 +433,7 @@ def submarine(p):
     for a, sp, x0, x1 in ((0, 3.55, -27.4, -24.2), (90, 3.3, -27.2, -24.4), (180, 3.0, -27.4, -24.2), (270, 3.3, -27.2, -24.4)):
         p.m = was @ T((0, 0, ZC)) @ RX(a)
         rows = []
-        for z, k, t in ((.6, 1.0, .17), (sp * .6, .82, .12), (sp - .08, .62, .07), (sp, .5, .02)):
+        for z, k, t in ((.05, 1.12, .19), (.6, 1.0, .17), (sp * .6, .82, .12), (sp - .08, .62, .07), (sp, .5, .02)):
             c, ln = x0 + (x1 - x0) * .42, (x1 - x0) * k
             ring = []
             for i in range(9):

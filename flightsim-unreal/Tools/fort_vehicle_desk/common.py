@@ -23,7 +23,7 @@ SEATC = L((.110, .062, .034), .44, chip=0)                      # brown vinyl
 SEATC.tidy = True
 ROPE = L((.34, .27, .17), .95, chip=0)
 GLASS = L((.02, .028, .024), .05, chip=0, mat="M_FortGlass")
-PANE = L((.003, .006, .007), .05, chip=0)                       # dark window that one cannot look through
+PANE = L((.003, .006, .007), .05, chip=0, mat="M_FortPane")                       # dark window that one cannot look through
 CREAM = L((.50, .46, .36), .45, chip=.5)
 RED = L((.36, .040, .022), .42, chip=.5)
 YELLOW = L((.47, .27, .035), .42, chip=1)

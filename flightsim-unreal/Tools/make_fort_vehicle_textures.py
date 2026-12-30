@@ -339,7 +339,7 @@ for i in range(6):
 small = A.resize((S, S), Image.LANCZOS)
 small.paste(bird(512), (0, 0))
 for i, key in enumerate(("emblem", "n417", "n208", "n533", "n102", "n660", "n071", "p07", "u2", "rocket", "smoke", "diesel", "step", "lift", "dist", "gull", "cucumber", "kolibri", "stripe", "redwhite", "check", "flower", "sticker", "danger", "fire", "data", "arrow")):
-    spray(small, key, .6 if key[0] in "npu" else .45, 20 + i)
+    spray(small, key, .6 if key[0] in "npu" else .15 if key in ("step", "lift", "rocket", "smoke") else .45, 20 + i)
 # colour runs on under the transparent places, so that no dark rim shows in the small mips
 a = np.asarray(small).astype(np.float32) / 255
 w = a[..., 3:4]
@@ -371,8 +371,7 @@ normal(.22 * noise(n, 2.0, 9) * .5 + 1.6 * noise(n, 26, 10) * .8 - scr * .7 + .5
 # canvas: twill of 5 mm threads, folds
 n = 1024
 yy, xx = np.mgrid[0:n, 0:n]
-fx = map_coordinates(noise(n, 40, 12), [(yy * .55) % n, xx], order=1, mode="wrap")
 weave = np.sin(2 * math.pi * xx / 8) * np.sin(2 * math.pi * yy / 8)
-crease = -np.abs(noise(n, 30, 13)) * 2.2 - np.abs(noise(n, 14, 14)) * .7
-normal(.34 * weave + crease * 1.5 + 1.2 * fx, "T_Fort_Canvas_N")
+fold = gaussian_filter(np.random.default_rng(13).standard_normal((n, n)).astype(np.float32), (190, 20), mode="wrap")        # long, soft, running down
+normal(.28 * weave + 1.5 * fold / fold.std(), "T_Fort_Canvas_N")
 print("done")
