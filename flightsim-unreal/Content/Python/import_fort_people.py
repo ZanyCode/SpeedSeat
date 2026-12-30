@@ -85,7 +85,8 @@ FACE = """
         left = lerp(left, clamp(vl, -0.52, 0.52), see); down = lerp(down, clamp(vd, -0.38, 0.38), see);
         float t = frac(Clock / (3.4 + 2.2 * seed) + seed);
         float shut = max(1.0 - smoothstep(0.0, 0.018, abs(t - 0.02)), saturate(-F.w));
-        if (kind > 2) { down = wt * (max(down, -0.2) * 0.6 * (1.0 - shut) + (kind == 3 ? EyeL.w : EyeR.w) * shut); left = 0.0; }
+        // looking down the lid comes at most half way: 14 degrees shut some eyes, so with a share of the gaze (24 degrees) they were closed
+        if (kind > 2) { float all = kind == 3 ? EyeL.w : EyeR.w; down = wt * lerp(down < 0.0 ? max(down, -0.2) * 0.6 : all * 0.5 * saturate(down / 0.42), all, shut); left = 0.0; }
     }
     float3 v = p - at; float s1, c1, s2, c2;
     sincos(down, s1, c1); sincos(left, s2, c2);
