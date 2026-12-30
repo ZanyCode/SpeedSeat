@@ -835,7 +835,7 @@ void AFortLife::ShowCars(float Dt, const FVector& Eye, const FVector& Look)
 		FVector Fw = World(F), Rw = World(R);
 		const FVector Mid = (Fw + Rw) * 0.5, D = Mid - Eye;
 		const double Dist = D.Size();
-		const uint32 Every = Dist > 150000.0 ? 12 : Dist > 60000.0 ? 4 : Dist > 4000.0 && (D | Look) < Dist * 0.3 ? 4 : Dist > 25000.0 ? 2 : 1;      // setting a body is what costs most here
+		const uint32 Every = Dist > 150000.0 ? 12 : Dist > 60000.0 ? 4 : Dist > 4000.0 && (D | Look) < Dist * 0.42 ? 4 : Dist > 12000.0 ? 2 : 1;      // setting a body is what costs most here
 		const bool bNow = (Frame + i) % Every == 0;
 		const FVector Vel = (Fw - Rw).GetSafeNormal() * V * 100.0;
 		// on the ground that is really there
