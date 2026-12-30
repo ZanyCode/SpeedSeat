@@ -478,10 +478,16 @@ void AFlightHUD::DrawMainPage(ACessnaPawn* P)
 	if (Craft.StartAir) Cells.Add({ Craft.StartAir, TEXT("reset_air") });
 	if (!P->IsWalker()) Cells.Add({ FString::Printf(TEXT("Kamera: %s"), CameraText(P->CameraMode)), TEXT("camera") });
 	Cells.Add({ TEXT("Karte"), TEXT("page_map") });
-	Cells.Add({ TEXT("Anderes Fahrzeug wählen"), TEXT("page_choose") });
-	for (int32 i = 0; i < Cells.Num(); ++i)      // the last one alone in its line takes the whole line
-		Button(Cells[i].Name, Cells[i].Id, Cx + (i % 2) * (HalfW + Gap), Y + (i / 2) * 54.f, i + 1 == Cells.Num() && i % 2 == 0 ? Cw : HalfW, 46.f);
-	Y += (Cells.Num() + 1) / 2 * 54.f;
+	Cells.Add({ TEXT("Fahrzeug wählen"), TEXT("page_choose") });
+	const int32 Pairs = Cells.Num() / 2 - Cells.Num() % 2;      // of an odd number the last three share a line
+	const float ThirdW = (Cw - 2.f * Gap) / 3.f;
+	for (int32 i = 0; i < Cells.Num(); ++i)
+	{
+		const int32 K = i - 2 * Pairs;
+		if (K < 0) Button(Cells[i].Name, Cells[i].Id, Cx + (i % 2) * (HalfW + Gap), Y + (i / 2) * 54.f, HalfW, 46.f);
+		else Button(Cells[i].Name, Cells[i].Id, Cx + K * (ThirdW + Gap), Y + Pairs * 54.f, ThirdW, 46.f);
+	}
+	Y += (Pairs + Cells.Num() % 2) * 54.f;
 	if (bFlies) Y = Toggle(TEXT("Autopilot fliegt"), FString(), "autopilot", P->bAutopilot, Y);
 	Y = DrawTimeOfDay(Y + 10.f, true);
 
@@ -607,10 +613,10 @@ void AFlightHUD::DrawAdvancedPage(ACessnaPawn* P)
 	float Y = Section(TEXT("Instrumente im Spiel"), Top);
 	Y = Segments({ TEXT("Kompakt"), TEXT("Ausführlich") }, TEXT("hudall_"), bAllInstruments ? 1 : 0, Cx, Y, Cw, 46.f) + 18.f;
 	Fit(TEXT("Ausführlich zeigt auch Lage, Trimmung, Bildrate und die Werte für den Sitz."), Cx + 4.f, Y, Cw - 8.f, 18.f, Dim);
-	Y += 26.f;
-	RowName(TEXT("Kleine Karte"), FString(), Y, 44.f, 200.f);
+	Y += 22.f;
+	RowName(TEXT("Kleine Karte"), FString(), Y, 48.f, 200.f);
 	Segments({ TEXT("Norden oben"), TEXT("Fahrt oben"), TEXT("Aus") }, TEXT("minimap_"), MiniMap, Cx + 210.f, Y, Cw - 210.f, 44.f);
-	Y += 64.f;
+	Y += 54.f;
 	if (P->Telemetry)
 	{
 		const FSpeedSeatTelemetry& T = *P->Telemetry;
@@ -631,7 +637,7 @@ void AFlightHUD::DrawAdvancedPage(ACessnaPawn* P)
 	{
 		Label(Name, Cx + 4.f, Y + 11.f, 18.f, Dim);
 		Fit(Value, Cx + 150.f, Y + 11.f, Cw - 154.f, 18.f, White);
-		Y += 30.f;
+		Y += 28.f;
 	};
 	if (P->Telemetry) Fact(TEXT("SpeedSeat"), FString::Printf(TEXT("%s an %s, Port %d, Format wie F1 25"), !P->Telemetry->bEnabled ? TEXT("ausgeschaltet, sonst") : P->Telemetry->bLastSendOk ? TEXT("sendet") : TEXT("sendet noch nicht"), *P->Telemetry->Host, P->Telemetry->Port));
 	static const TCHAR* Tech[5] = { TEXT("ohne Lumen und Wolken, TAA"), TEXT("Lumen, Wolken, TAA"), TEXT("Lumen, Nanite, virtuelle Schatten, TSR"), TEXT("wie Hoch, volle Vegetation und Sichtweite"), TEXT("wie Episch, Lumen mit Raytracing (RTX)") };

@@ -238,6 +238,16 @@ void FFlightMap::AddLines(FCanvasPen& Pen, const FView& V, float Unit) const
 	if (M < 2.6 && HouseBox.bIsValid && Seen.Intersect(HouseBox)) for (const FHouse& H : Houses) if (Seen.IsInside(H.C[0])) Shape(H.C, FLinearColor(0.62f, 0.25f, 0.13f));
 }
 
+namespace
+{
+	/** Point of a runway on the screen, 0 to 1 from end to end. */
+	FVector2D Along(const FFlightMap::FRunway& R, const FFlightMap::FView& V, double T)
+	{
+		const double A = FMath::DegreesToRadians(double(R.Heading)), K = (T - 0.5) * R.Length;
+		return V.At(R.N + FMath::Cos(A) * K, R.E + FMath::Sin(A) * K);
+	}
+}
+
 void FFlightMap::AddRunway(FCanvasPen& Pen, const FView& V, const FRunway& R, const FLinearColor& C, float LeastPx) const
 {
 	const double A = FMath::DegreesToRadians(double(R.Heading)), Dn = FMath::Cos(A) * R.Length * 0.5, De = FMath::Sin(A) * R.Length * 0.5;
@@ -247,6 +257,18 @@ void FFlightMap::AddRunway(FCanvasPen& Pen, const FView& V, const FRunway& R, co
 	const FVector2D D = (Q - P).GetSafeNormal() * (W * 0.28);
 	Pen.Line(P - D, Q + D, FLinearColor(0.f, 0.004f, 0.010f, 0.85f), W * 1.55f);
 	Pen.Line(P, Q, C, W);
+	if (W < 2.2f * LeastPx) return;
+	// from close by the asphalt with its lines, so that the white arrow can be seen on it
+	const FVector2D U = (Q - P).GetSafeNormal() * (W * 0.10);
+	Pen.Line(P + U, Q - U, FLinearColor(0.075f, 0.085f, 0.095f), W * 0.80f);
+	const double Long = (Q - P).Size(), Step = 60.0 / V.MPerPx;
+	const FVector2D Way = Along(R, V, 1.0) - Along(R, V, 0.0);
+	const int32 Num = FMath::Max(1, int32(Way.Size() / Step));
+	for (int32 i = 0; i < Num && Long > Step; ++i)
+	{
+		FVector2D A0 = Along(R, V, (i + 0.25) / Num), B0 = Along(R, V, (i + 0.75) / Num);
+		if (Clip(V, A0, B0, 2.0)) Pen.Line(A0, B0, C, FMath::Max(1.2f, W * 0.07f));
+	}
 }
 
 // ------------------------------------------------------------------ minimap ---
@@ -321,6 +343,9 @@ void AFlightHUD::DrawMiniMap(ACessnaPawn* P)
 
 	// what lies outside stands at the rim with its distance
 	struct FRim { double N, E; bool bFort; };
+	const double Rwy = FMath::DegreesToRadians(double(Map.Runways[0].Heading)), Rn = FMath::Cos(Rwy) * Map.Runways[0].Length * 0.5, Re = FMath::Sin(Rwy) * Map.Runways[0].Length * 0.5;
+	FVector2D Ra = M.At(Map.Runways[0].N - Rn, Map.Runways[0].E - Re), Rb = M.At(Map.Runways[0].N + Rn, Map.Runways[0].E + Re);
+	const bool bRunwaySeen = FFlightMap::Clip(M, Ra, Rb, 8.0 * Scale);
 	struct FText { FString S; FVector2D At; float Align; };
 	TArray<FText> Texts;
 	TArray<FVector2D> Taken;
@@ -329,10 +354,10 @@ void AFlightHUD::DrawMiniMap(ACessnaPawn* P)
 	for (const FRim& G : Rims)
 	{
 		const FVector2D Q = M.At(G.N, G.E);
-		if (M.Inside(Q, G.bFort ? -900.0 / M.MPerPx : 6.0 * Scale)) continue;      // a part of the island is in the picture
+		if (G.bFort ? M.Inside(Q, -900.0 / M.MPerPx) : bRunwaySeen) continue;      // a part of the island is in the picture
 		const FVector2D D = (Q - M.Mid).GetSafeNormal();
 		// from the own place outwards until the border
-		const double In = 20.0 * Scale;
+		const double In = 25.0 * Scale;
 		const double Tx = FMath::Abs(D.X) < 1e-6 ? 1e9 : ((D.X > 0 ? M.Max.X - In : M.Min.X + In) - M.Mid.X) / D.X, Ty = FMath::Abs(D.Y) < 1e-6 ? 1e9 : ((D.Y > 0 ? M.Max.Y - In : M.Min.Y + In) - M.Mid.Y) / D.Y;
 		FVector2D At = M.Mid + D * FMath::Min(Tx, Ty);
 		for (const FVector2D& O : Taken)
@@ -343,7 +368,8 @@ void AFlightHUD::DrawMiniMap(ACessnaPawn* P)
 			}
 		Taken.Add(At);
 		const FVector2D Side(-D.Y, D.X);
-		Pen.Tri(At + D * 18.0 * Scale, At + D * 9.0 * Scale + Side * 8.0 * Scale, At + D * 9.0 * Scale - Side * 8.0 * Scale, White);
+		for (const double K : { 3.0, 0.0 })      // the tip that shows the way, with a dark edge
+			Pen.Convex({ At + D * (20.0 + K * 0.9) * Scale, At + D * 4.0 * Scale + Side * (9.5 + K) * Scale, At + D * 4.0 * Scale - Side * (9.5 + K) * Scale }, K > 0.0 ? Shade : White);
 		Sign(Pen, At, 9.5f * Scale, G.bFort);
 		const bool bLeft = At.X > Middle.X;                    // the text stands on the inner side
 		Texts.Add({ Far(FVector2D(G.N - M.N, G.E - M.E).Size()), At + FVector2D((bLeft ? -17.0 : 17.0) * Scale, 0.0), bLeft ? 1.f : 0.f });
@@ -356,7 +382,11 @@ void AFlightHUD::DrawMiniMap(ACessnaPawn* P)
 		const double T = FMath::Min(Half.X / FMath::Max(FMath::Abs(D.X), 1e-6), Half.Y / FMath::Max(FMath::Abs(D.Y), 1e-6));
 		const FVector2D Q = Middle + D * T;
 		bool bFree = true;
-		for (const FVector2D& K : Taken) bFree &= FVector2D::Distance(K, Q) > 32.0 * Scale;
+		for (const FVector2D& K : Taken)      // the sign with its number beside it
+		{
+			const double Reach = (K.X > Middle.X ? -92.0 : 92.0) * Scale;
+			bFree &= !(FMath::Abs(Q.Y - K.Y) < 27.0 * Scale && Q.X > FMath::Min(K.X + Reach, K.X - 30.0 * Scale) && Q.X < FMath::Max(K.X + Reach, K.X + 30.0 * Scale));
+		}
 		if (bFree) { Pen.Disk(Q, 11.f * Scale, Fade(Shade, 0.8f)); Texts.Add({ TEXT("N"), Q, 0.5f }); }
 	}
 	// scale: a round number of metres, in the corner that no marker stands in
@@ -432,7 +462,7 @@ void AFlightHUD::DrawMapPage(ACessnaPawn* P)
 	auto Name = [&](const FString& T, const FVector2D& O, float Px, const FLinearColor& C, double Off, bool bCentre = false)
 	{
 		const double Tw = HudText::Width(T, Px * Scale, EWeight::SemiBold), Th = Px * 0.95 * Scale;
-		const FVector2D Tries[] = { FVector2D(-Tw * 0.5, 0), FVector2D(Off, 0), FVector2D(-Off - Tw, 0), FVector2D(-Tw * 0.5, -Off - Th * 0.4), FVector2D(-Tw * 0.5, Off + Th * 0.4),
+		const FVector2D Tries[] = { FVector2D(-Tw * 0.5, 0), FVector2D(-Tw * 0.5, Off + Th * 0.4), FVector2D(Off, 0), FVector2D(-Off - Tw, 0), FVector2D(-Tw * 0.5, -Off - Th * 0.4),
 			FVector2D(Off * 0.7, -Off - Th * 0.3), FVector2D(Off * 0.7, Off + Th * 0.3), FVector2D(-Off * 0.7 - Tw, -Off - Th * 0.3), FVector2D(-Off * 0.7 - Tw, Off + Th * 0.3) };
 		for (int32 i = bCentre ? 0 : 1; i < UE_ARRAY_COUNT(Tries); ++i)
 		{
@@ -452,7 +482,7 @@ void AFlightHUD::DrawMapPage(ACessnaPawn* P)
 	const FLinearColor RankCol[4] = { FLinearColor(0.80f, 0.84f, 0.80f), White, FLinearColor(0.30f, 0.62f, 0.78f), White };
 	for (const int32 Rank : { 1, 3, 0, 2 })
 		for (const FFlightMap::FPlace& Pl : Map.Places)
-			if (Pl.Rank == Rank && (Rank != 3 || MapPart == 2)) Name(Pl.Name, M.At(Pl.N, Pl.E), Rank == 1 ? Big : Small, RankCol[Rank], 9.0 * Scale, true);
+			if (Pl.Rank == Rank && (Rank != 3 || MapPart == 2)) Name(Pl.Name, M.At(Pl.N, Pl.E), Rank == 1 ? Big : Small, RankCol[Rank], (Rank == 3 ? 20.0 : 12.0) * Scale, Rank == 1 || Rank == 2);
 	if (Eg)
 		for (const AFlightEggs::FEgg& E : Eg->Eggs)
 		{

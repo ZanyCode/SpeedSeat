@@ -313,7 +313,7 @@ void ACessnaPawn::UpdateMenuShots(float Dt)
 				else
 				{
 					FVector Ned(600.0, 10800.0, -300.0);
-					Ned.Z = QueryGround(Ned).GroundDown;
+					Ned.Z = FMath::Min(double(QueryGround(Ned).GroundDown), -16.0);
 					Model.ResetOnRunway(Ned, 60.f);
 				}
 				if (S.bAir) Model.Controls.Throttle = 0.65f;
