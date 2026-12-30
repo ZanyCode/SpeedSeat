@@ -227,6 +227,11 @@ void AFlightDayNight::SetUpSky()
 			C->SetViewSampleCountScale(6.3f);         // the preset limits it, r.VolumetricCloud.ViewRaySampleMaxCount
 		}
 	}
+	// the same shadows, only smaller and lighter over Isla Tormenta (import_fort_shadow.py)
+	if (!FParse::Param(FCommandLine::Get(), TEXT("oldcloudshadow")))
+	{
+		if (UMaterialInterface* Fort = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Flight/Fort/Effects/M_FortCloudShadow.M_FortCloudShadow"), nullptr, LOAD_NoWarn | LOAD_Quiet)) Shadow = Fort;
+	}
 	if (Shadow && Sun.IsValid()) Sun->SetLightFunctionMaterial(Shadow);
 	if (Sun.IsValid())
 	{
