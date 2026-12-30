@@ -165,10 +165,10 @@ void AFortLife::Check(ACessnaPawn* P, float Dt)
 /** -fortscenes: frame strips of things that move, from fixed places at eye height: Saved/Screenshots/visit_*.png, then quits. */
 void AFortLife::Scenes(float Dt)
 {
-	struct FScene { const TCHAR* Name; double X, Y, Tx, Ty; int32 Kind; float Every; int32 Num; };      // kind 1: when a vehicle is near
+	struct FScene { const TCHAR* Name; double X, Y, Tx, Ty; int32 Kind; float Every; int32 Num; };      // kind 1: when a vehicle is near, 2: a rank, 3: the boat, 4: anybody who moves
 	static const FScene All[] = {
 		{ TEXT("convoy"), -346, -179, -358, -172, 1, 0.8f, 14 }, { TEXT("squad"), -423, 84, -429, 66, 2, 0.5f, 8 },
-		{ TEXT("football"), -520, 212, -540, 222, 0, 0.5f, 8 }, { TEXT("porters"), -214, -370, -203, -386, 0, 0.7f, 8 }, { TEXT("boat"), 0, 0, 0, 0, 3, 1.5f, 6 } };
+		{ TEXT("football"), -520, 212, -540, 222, 4, 0.5f, 8 }, { TEXT("porters"), -214, -370, -203, -386, 2, 0.7f, 8 }, { TEXT("boat"), 0, 0, 0, 0, 3, 1.5f, 6 } };
 	static ACameraActor* Cam = nullptr;
 	static int32 At = 0, Shots = 0;
 	static float T = 0.f, Wait = 0.f;
@@ -204,6 +204,7 @@ void AFortLife::Scenes(float Dt)
 	auto Sees = [&](const FFlVec& P, double Reach) { const FFlVec D = P - Me; const double L = D.Size2D(); return L > 2.0 && L < Reach && (D.X * To.X + D.Y * To.Y) / (L * To.Size2D()) > 0.8; };
 	if (S.Kind == 1) for (const FFlVehicle& V : Sim->Traffic.Vehicles) bNow |= V.V > 0.5f && Sees(V.Middle(), 28.0);
 	if (S.Kind == 2) for (const FFlPerson& Q : Crowd.People) bNow |= Q.State == FFlPerson::InRank && Q.V > 0.5f && Sees(Q.P, 16.0);
+	if (S.Kind == 4) for (const FFlPerson& Q : Crowd.People) bNow |= Q.V > 0.5f && Sees(Q.P, 12.0);
 	if (bNow && Wait <= 0.f) { Wait = S.Every; Picture(S.Name); ++Shots; }
 	if (Shots >= S.Num || T > 300.f) { UE_LOG(LogTemp, Display, TEXT("FortScenes: %s, %d pictures"), S.Name, Shots); ++At; Shots = 0; T = 0.f; }
 }

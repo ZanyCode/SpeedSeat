@@ -1,7 +1,6 @@
 # Isla Tormenta: people, vehicles, boat (name@hour, north m, east m, height m, heading, pitch, field of view); eye height, 5 to 15 m from what happens
 fl_essen@12.7, 1010.0, 11113.0, 23.7, 129, -5, 70
 fl_tische@12.7, 1017.0, 11144.0, 23.7, 126, -5, 70
-fl_trupp@9.5, 1077.0, 11085.0, 23.7, 254, -5, 70
 fl_fussball@11, 991.0, 11216.0, 23.7, 155, -5, 75
 fl_ball@17, 980.0, 11212.0, 23.7, 153, -5, 75
 fl_hof@10.9, 1067.0, 11510.0, 23.7, 228, -5, 75
@@ -14,5 +13,4 @@ fl_traeger_vorfeld@10, 728.0, 11436.0, 17.7, 222, -5, 75
 fl_stab@10, 1066.0, 11014.0, 23.7, 233, -5, 70
 fl_feuer@20.5, 1087.0, 11255.0, 23.7, 135, -5, 75
 fl_folge@11, 725, 11275, 17.8, 325, -5, 60
-fl_boot@10, 1560, 10750, 9.0, 250, -5, 60
 fl_basis_luft@10, 880, 10800, 131.3, 50, -25, 70

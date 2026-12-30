@@ -311,6 +311,7 @@ void AFortLife::BeginPlay()
 
 	// ---- people
 	const FTransform Away(FQuat::Identity, UFortState::Centre, FVector(0.001));
+	int32 Players = 0;      // counted as the crowd does it, the team follows from it
 	for (size_t i = 0; i < Sim->Crowd.People.size(); ++i)
 	{
 		const FFlPerson& Q = Sim->Crowd.People[i];
@@ -324,7 +325,7 @@ void AFortLife::BeginPlay()
 				if (const int32 F = FigureOf(TEXT("sport")); F != INDEX_NONE)
 				{
 					FFortLook L = FFortPeople::RandomLook(TEXT("sport"), int32(i));
-					L.Top = Q.Slot % 2 ? FVector3f(0.55f, 0.05f, 0.03f) : FVector3f(0.03f, 0.12f, 0.42f);
+					L.Top = Players++ % 2 ? FVector3f(0.55f, 0.05f, 0.03f) : FVector3f(0.03f, 0.12f, 0.42f);
 					S.Sport = F * 1000 + FFortPeople::Add(Figures[F], Away, L, TEXT("stand"));
 				}
 		Shown.Add(S);
