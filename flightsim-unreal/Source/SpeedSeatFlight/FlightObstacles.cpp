@@ -1,11 +1,13 @@
 #include "FlightObstacles.h"
 #include "Components/InstancedStaticMeshComponent.h"
+#include "Engine/Level.h"
 #include "Engine/OverlapResult.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 
 int32 FFlightObstacles::PlantVersion = 0;
+TArray<TWeakObjectPtr<ULevel>> FFlightObstacles::Added;
 
 namespace
 {
@@ -157,10 +159,61 @@ bool FFlightObstacles::IsPlant(const UStaticMesh* Mesh)
 	return Mesh && Mesh->GetPathName().Contains(TEXT("/Flight/Vegetation/"));
 }
 
+int32 FFlightObstacles::AddTrees(UStaticMeshComponent* C, int32 From, int32 Most)
+{
+	if (!C || !IsPlant(C->GetStaticMesh())) return 0;
+	const UInstancedStaticMeshComponent* Many = Cast<UInstancedStaticMeshComponent>(C);
+	// the leaves would otherwise count as ground and walls in the exact traces
+	if (C->GetCollisionEnabled() != ECollisionEnabled::NoCollision) C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	const int32 Shape = ShapeOf(C->GetStaticMesh());
+	const int32 Limbs = LimbsOf(C->GetStaticMesh());
+	if (Shape == INDEX_NONE && Limbs == INDEX_NONE) return 0;
+	const int32 End = FMath::Min(Many ? Many->GetInstanceCount() : 1, Most < MAX_int32 - From ? From + Most : MAX_int32);
+	if (From == 0) Trees.Reserve(Trees.Num() + (Many ? Many->GetInstanceCount() : 1));
+	for (int32 i = From; i < End; ++i)
+	{
+		FTransform T = C->GetComponentTransform();
+		if (Many && !Many->GetInstanceTransform(i, T, true)) continue;
+		const FVector L = T.GetLocation();
+		Grid.FindOrAdd(FIntPoint(FMath::FloorToInt32(L.X / CellCm), FMath::FloorToInt32(L.Y / CellCm))).Add(Trees.Num());
+		Trees.Add({ FVector3f(L), FQuat4f(T.GetRotation()), float(T.GetScale3D().Z), Shape, Limbs });
+	}
+	return FMath::Max(End - From, 0);
+}
+
+void FFlightObstacles::UpdateTrees(UWorld* W)
+{
+	if (BuiltVersion != PlantVersion) { BuildTrees(W); return; }
+	for (; AddedSeen < Added.Num(); ++AddedSeen)
+	{
+		const ULevel* L = Added[AddedSeen].Get();
+		if (!L || L->GetWorld() != W) continue;
+		for (AActor* A : L->Actors)
+		{
+			if (!A) continue;
+			TInlineComponentArray<UStaticMeshComponent*> Comps(A);
+			for (UStaticMeshComponent* C : Comps)
+			{
+				if (IsPlant(C->GetStaticMesh())) Pending.Add(C);
+			}
+		}
+	}
+	for (int32 Left = 1000; Left > 0 && Pending.Num() > 0;)
+	{
+		const int32 N = AddTrees(Pending.Last().Get(), PendingAt, Left);
+		PendingAt += N;
+		Left -= FMath::Max(N, 1);
+		if (Left > 0) { Pending.Pop(); PendingAt = 0; }          // fewer than allowed: this one is complete
+	}
+}
+
 void FFlightObstacles::BuildTrees(UWorld* W)
 {
 	const double T0 = FPlatformTime::Seconds();
 	BuiltVersion = PlantVersion;
+	AddedSeen = Added.Num();
+	Pending.Reset();
+	PendingAt = 0;
 	Trees.Reset();
 	Grid.Reset();
 	NearTrees.Reset();
@@ -170,23 +223,7 @@ void FFlightObstacles::BuildTrees(UWorld* W)
 		TInlineComponentArray<UStaticMeshComponent*> Comps(*It);      // most are instances, a few stand alone (the palms of the hammock)
 		for (UStaticMeshComponent* C : Comps)
 		{
-			if (!IsPlant(C->GetStaticMesh())) continue;
-			const UInstancedStaticMeshComponent* Many = Cast<UInstancedStaticMeshComponent>(C);
-			// the leaves would otherwise count as ground and walls in the exact traces
-			if (C->GetCollisionEnabled() != ECollisionEnabled::NoCollision) C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-			const int32 Shape = ShapeOf(C->GetStaticMesh());
-			const int32 Limbs = LimbsOf(C->GetStaticMesh());
-			if (Shape == INDEX_NONE && Limbs == INDEX_NONE) continue;
-			const int32 N = Many ? Many->GetInstanceCount() : 1;
-			Trees.Reserve(Trees.Num() + N);
-			for (int32 i = 0; i < N; ++i)
-			{
-				FTransform T = C->GetComponentTransform();
-				if (Many && !Many->GetInstanceTransform(i, T, true)) continue;
-				const FVector L = T.GetLocation();
-				Grid.FindOrAdd(FIntPoint(FMath::FloorToInt32(L.X / CellCm), FMath::FloorToInt32(L.Y / CellCm))).Add(Trees.Num());
-				Trees.Add({ FVector3f(L), FQuat4f(T.GetRotation()), float(T.GetScale3D().Z), Shape, Limbs });
-			}
+			AddTrees(C, 0, MAX_int32);
 		}
 	}
 	UE_LOG(LogTemp, Display, TEXT("FlightObstacles: %d trees in %d cells, %.0f ms"), Trees.Num(), Grid.Num(), (FPlatformTime::Seconds() - T0) * 1000.0);
@@ -196,7 +233,7 @@ void FFlightObstacles::Gather(UWorld* W, const AActor* InSelf, const FVector& Po
 {
 	World = W;
 	Self = InSelf;
-	if (BuiltVersion != PlantVersion) BuildTrees(W);
+	UpdateTrees(W);
 
 	const FVector P = ToUe(PosNed);
 	const float R = Reach * 100.f;
@@ -344,7 +381,7 @@ void FFlightObstacles::GatherSmall(UWorld* W, const AActor* InSelf, const FVecto
 {
 	World = W;
 	Self = InSelf;
-	if (BuiltVersion != PlantVersion) BuildTrees(W);
+	UpdateTrees(W);
 	const FVector P = ToUe(PosNed);
 	const float R = Reach * 100.f;
 	NearTrees.Reset();      // Foliage() looks at these
@@ -419,7 +456,7 @@ bool FFlightObstacles::QueryLimbs(const FVector& P, float Radius, FObstacleHit& 
 
 bool FFlightObstacles::IsFree(UWorld* W, const AActor* InSelf, const FVector& P, float Radius, bool bOpenSky)
 {
-	if (BuiltVersion != PlantVersion) BuildTrees(W);
+	UpdateTrees(W);
 	const FVector Pu = ToUe(P);
 	const FIntPoint Mid(FMath::FloorToInt32(Pu.X / CellCm), FMath::FloorToInt32(Pu.Y / CellCm));
 	for (int32 K = 0; K < 9; ++K)
@@ -488,7 +525,7 @@ bool FFlightObstacles::QueryBall(const FVector& P, const FVector& V, float Radiu
 
 bool FFlightObstacles::FindForestEdge(UWorld* W, const FVector& From, TFunctionRef<FGroundSample(const FVector&)> Ground, FVector& Out, float& HeadingDeg)
 {
-	if (BuiltVersion != PlantVersion) BuildTrees(W);
+	UpdateTrees(W);
 	const FVector F = ToUe(From);
 	auto IsTree = [this](int32 I) { return Trees[I].Shape != INDEX_NONE && Shapes[Trees[I].Shape].TrunkTop > 7.f; };
 	// woods: cells of 32 m with at least 5 real trees, the nearest ones first, not right beside the runway

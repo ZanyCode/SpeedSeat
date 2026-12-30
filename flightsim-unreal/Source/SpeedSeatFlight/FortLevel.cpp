@@ -91,7 +91,7 @@ void UFortLevel::Tick(float DeltaTime)
 		if (It->ActorHasTag(TEXT("FortOcean"))) FortSea = *It;
 		else if (const AStaticMeshActor* S = Cast<AStaticMeshActor>(*It); S && S->GetStaticMeshComponent()->GetStaticMesh() && S->GetStaticMeshComponent()->GetStaticMesh()->GetName() == TEXT("SM_SeaGrid")) MainSea = *It;
 	}
-	FFlightObstacles::PlantsChanged();      // its trees are obstacles too
+	FFlightObstacles::PlantsAdded(Streaming->GetLoadedLevel());      // its trees are obstacles too
 	ShowSea();
 	OnLoaded.Broadcast();
 }

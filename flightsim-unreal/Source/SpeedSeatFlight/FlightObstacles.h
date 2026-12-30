@@ -4,7 +4,9 @@
 #include "CollisionQueryParams.h"
 #include "FlightModel.h"
 
+class ULevel;
 class UStaticMesh;
+class UStaticMeshComponent;
 class UPrimitiveComponent;
 
 /**
@@ -47,6 +49,8 @@ public:
 	static bool IsPlant(const UStaticMesh* Mesh);
 	/** IslandScatter calls this when it has placed its plants anew. */
 	static void PlantsChanged() { ++PlantVersion; }
+	/** A level has come during the game: its plants are added a few at a time (all at once would be a jerk of 0.2 s). */
+	static void PlantsAdded(ULevel* Level) { Added.Add(Level); }
 
 private:
 	struct FTree { FVector3f Loc; FQuat4f Rot; float Scale; int32 Shape; int32 Limbs; };   // UE axes, cm
@@ -56,10 +60,15 @@ private:
 	bool bSolidNear = false;
 	int32 BuiltVersion = -1;
 	static int32 PlantVersion;
+	static TArray<TWeakObjectPtr<ULevel>> Added;
+	int32 AddedSeen = 0, PendingAt = 0;
+	TArray<TWeakObjectPtr<UStaticMeshComponent>> Pending;      // components of a level that came later; the first one from PendingAt on
 	TWeakObjectPtr<UWorld> World;
 	TWeakObjectPtr<const AActor> Self;
 
+	void UpdateTrees(UWorld* InWorld);
 	void BuildTrees(UWorld* InWorld);
+	int32 AddTrees(UStaticMeshComponent* C, int32 From, int32 Most);      // returns how many it looked at
 	void FindSolids(UWorld* InWorld, const FVector& P, float R);   // UE, cm
 	bool QueryTrees(const FVector& A, const FVector& B, const FVector& V, float Radius, FObstacleHit& Hit) const;
 	bool QuerySolids(const FVector& A, const FVector& B, const FVector& V, FObstacleHit& Hit) const;
