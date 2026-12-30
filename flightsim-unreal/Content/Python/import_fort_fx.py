@@ -26,7 +26,7 @@ float all = (a.r + a.g + a.b + b.r + b.g + b.b) / 6.0;
 float3 tint = C.rgb;
 float3 light = SunCol.rgb * direct + SkyCol.rgb * (0.65 * a.g + 0.55 * all) + (SunCol.rgb * max(Sun.z, 0.0) * 0.10 + SkyCol.rgb * 0.15) * b.g;
 light += float3(1.0, 0.36, 0.09) * max(S.x, 0.0) * Fire * 0.25 * (b.g + 0.3 * all);
-light *= lerp(0.70, 1.18, saturate(a.g * 1.5));      // folds
+light *= lerp(0.45, 1.22, saturate(a.g * 1.7));      // folds
 float alpha = a.a * C.a * soft;
 light += float3(1.0, 0.88, 0.70) * max(-M.y, 0.0) * (0.5 * all + 0.5 * a.g);      // lamps beside it
 float h = b.a * max(M.y, 0.0);
@@ -76,8 +76,9 @@ if (w <= 0.0) return float3(0, 0, 0);
 float3 to = d / sqrt(max(dd, 1.0)), n = normalize(Nrm.xyz + 1e-4);
 float cone = U3.x < -1.5 ? 1.0 : saturate((dot(normalize(Dir), to) - U3.x) / max(U2.y - U3.x, 1e-3));
 float3 base = Base.rgb;
-if (U3.y > 1e4 && max(base.r, max(base.g, base.b)) < 0.006) base = 0.30;      // the arc in the workshop, whose walls carry their light in them and have no colour here
-return base * C.rgb * (U1.y * 1e4 / (dd + U3.y) * w * w * cone * cone * (dot(Nrm.xyz, Nrm.xyz) < 0.1 ? 0.5 : saturate(dot(n, -to))) / 3.14159);
+bool own = max(base.r, max(base.g, base.b)) < 0.006;
+if (own) base = U3.y > 1e4 ? 0.05 : 0.0;      // the arc in the workshop, whose walls carry their light in them and have no colour here
+return base * C.rgb * (U1.y * 1e4 / (dd + U3.y) * w * w * cone * cone * (0.72 + 0.28 * sin(to.x * 23.0 + 5.0 * sin(to.y * 9.0)) * sin(to.y * 19.0 + 4.0 * sin(to.x * 11.0))) * (own || dot(Nrm.xyz, Nrm.xyz) < 0.1 ? 0.5 : saturate(dot(n, -to))) / 3.14159);
 """
 
 
@@ -164,6 +165,34 @@ def wake_material():
 
 
 
+
+# the simulated flames: how hot -> deep orange, yellow, nearly white; hot gas hides a little of what is behind it
+FIRE = """
+float h = lerp(Texture2DSample(T, TSampler, U0).r, Texture2DSample(T, TSampler, U1).r, M.x);
+float soft = saturate((SD - PD) / max(abs(S.y), 1.0));
+float3 c = float3(1.0, 0.13, 0.010) * h * 1.3 + float3(1.0, 0.46, 0.06) * h * h * 2.6 + float3(1.0, 0.85, 0.45) * pow(h, 5.0) * 3.0;
+return float4(c * M.y * soft * 3.0, saturate(h * 1.5) * 0.75 * soft);
+"""
+
+
+def fire_material():
+    path, t = f"{DEST}/M_FortFire", texture("T_FortFire")
+    m = unreal.load_asset(path) or unreal.AssetToolsHelpers.get_asset_tools().create_asset("M_FortFire", DEST, unreal.Material, unreal.MaterialFactoryNew())
+    MEL.delete_all_material_expressions(m)
+    m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_ALPHA_COMPOSITE)
+    m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
+    m.set_editor_property("two_sided", True)
+    E = unreal
+    r = B.hlsl(m, FIRE, {"T": B.tex_object(m, t, -900, 100), "U0": uv(m, 0, 300), "U1": uv(m, 1, 380), "M": uv(m, 2, 460), "S": uv(m, 3, 540),
+                         "SD": B.expr(m, E.MaterialExpressionSceneDepth, -900, 780), "PD": B.expr(m, E.MaterialExpressionPixelDepth, -900, 860)}, "FLOAT4")
+    B.out(m, B.mask(m, r, "rgb", -250, 0), MP.MP_EMISSIVE_COLOR)
+    B.out(m, B.mask(m, r, "a", -250, 200), MP.MP_OPACITY)
+    MEL.recompile_material(m)
+    EAL.save_loaded_asset(m)
+    s = MEL.get_statistics(m)
+    unreal.log(f"[fort_fx] M_FortFire: {s.num_pixel_shader_instructions} pixel, {s.num_vertex_shader_instructions} vertex instructions")
+
+
 def glow_material():
     path = f"{DEST}/M_FortGlow"
     m = unreal.load_asset(path) or unreal.AssetToolsHelpers.get_asset_tools().create_asset("M_FortGlow", DEST, unreal.Material, unreal.MaterialFactoryNew())
@@ -195,3 +224,4 @@ material(texture("T_FortFxA"), texture("T_FortFxB"))
 wake_material()
 unreal.log("[fort_fx] DONE")
 glow_material()
+fire_material()
