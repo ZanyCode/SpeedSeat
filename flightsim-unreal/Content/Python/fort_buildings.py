@@ -26,7 +26,7 @@ import fort_buildings_places as P  # noqa: E402
 importlib.reload(P)
 INSIDE = {"bunker": 90, "secret": 70, "tunnel": 60, "silo": 260, "pen": 420, "pen_stairs": 60}                     # metres at which a room is drawn, from its hull
 LOD_DIST = {"small": (25.0, 80.0), "house": (70.0, 230.0), "large": (120.0, 380.0)}
-SMALL = {"campfire", "stones", "planter", "signpost", "shade", "drums", "sandbags", "guardhouse", "barrier_post", "barrier_arm", "fence_sec", "flagpole", "flag", "goal", "scoreboard", "genset", "crates", "tyres"}
+SMALL = {"veg", "campfire", "stones", "planter", "signpost", "shade", "drums", "guardhouse", "barrier_post", "barrier_arm", "fence_sec", "flagpole", "flag", "goal", "scoreboard", "genset", "crates", "tyres"}
 LARGE = {"hq", "fort_tower", "water_tower", "shelter_1", "shelter_2", "shelter_3", "shelter_4", "store", "workshop", "radome", "portal", "pen_portal", "silo_top", "crane_base", "crane_top", "mast"}
 NO_SHADOW = {"camp_paths", "camp_ground", "yard_ground", "fore_ground", "paving", *INSIDE}
 
@@ -495,7 +495,7 @@ def build(c):
             wx, wy = c.world(x, y)
             kits.setdefault(name[4:], []).append((wx, wy, c.H(wx, wy), yaw, 1.0))
         else:
-            put(name, x, y, None, yaw, cull=450)
+            put(name, x, y, None, yaw, cull=900 if name == "tent" else 450)
     for name, L in kits.items():
         m = unreal.load_asset(f"/Game/Flight/Kit/Meshes/{name}")
         if m:

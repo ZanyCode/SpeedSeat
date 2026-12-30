@@ -64,7 +64,7 @@ def props():
     import fort_life_places as F
     life = json.load(open(os.path.join(HERE, "out", "fort_life.json"), encoding="utf-8"))
     seg = lambda p, a, b: (lambda d, t: math.hypot(p[0] - a[0] - d[0] * t, p[1] - a[1] - d[1] * t))((b[0] - a[0], b[1] - a[1]), max(0.0, min(1.0, ((p[0] - a[0]) * (b[0] - a[0]) + (p[1] - a[1]) * (b[1] - a[1])) / max(1e-9, (b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2))))      # noqa: E731
-    big = {"kit:container": 3.2, "shade": 3.3, "kit:laundry_line": 2.0}
+    big = {"kit:container": 3.2, "shade": 3.3, "kit:laundry_line": 2.0, "tent": 3.4, "veg": 3.6}
     for name, x, y, yaw, *_ in P.PROPS + P.TREES:
         r, t = big.get(name, 0.8), []
         lane = min((seg((x, y), a, b), n) for n, L in life["lines"].items() for a, b in zip(L[:-1], L[1:]))

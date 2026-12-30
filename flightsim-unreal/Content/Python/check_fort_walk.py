@@ -18,7 +18,7 @@ ROUTES = {
     "mess": (60.0, [(505, 330), (524.9, 330), (524.9, 333.5)]),
     "office": (60.0, [(505, 330), (535.7, 330), (535.7, 336)]),
     "store": (60.0, [(505, 330), (544.8, 330), (544.8, 336)]),
-    "secret hall": (60.0, [(505, 330), (537.4, 330), (537.4, 326.3), (560, 326.3), (564, 326.3), (565, 335), (573, 334)]),
+    "secret hall": (60.0, [(505, 330), (537.4, 330), (537.4, 326.3), (560, 326.3), (567, 326.3), (567, 319)]),
     "tunnel and silo": (60.0, [(505, 330), (558.2, 330), (659, 270), (760, 210), (760, 66.5), *spiral(760, 60, 7.65, A0, TURN, 200), (760 + 11.5 * math.cos(END + 0.14), 60 - 11.5 * math.sin(END + 0.14))]),
     "pen": (2.0, [(515, -347), (560, -347), (596, -347), (603, -330), (603, -313), (597.5, -313), (597.5, -301), *spiral(597.5, -297.5, 3.85, B0, TURN2, 400), (603, -297.5), (608, -297.5), (612, -297.5)]),
     "pen quay north": (2.0, [(515, -313), (590, -313)]),
@@ -42,8 +42,10 @@ def hit(h):
 
 out, bad = [], 0
 for name, (z, pts) in ROUTES.items():
-    trouble, way, last = [], 0.0, None
-    for (ax, ay), (bx, by) in zip(pts[:-1], pts[1:]):
+    trouble, way, last, top = [], 0.0, None, None
+    for k, ((ax, ay), (bx, by)) in enumerate([*zip(pts[:-1], pts[1:]), *zip(pts[::-1][:-1], pts[::-1][1:])]):          # there and back
+        if k == len(pts) - 1:
+            top = z
         L = math.hypot(bx - ax, by - ay)
         n = max(1, math.ceil(L / 0.2))
         for i in range(n):
@@ -66,7 +68,7 @@ for name, (z, pts) in ROUTES.items():
     for t in trouble:
         if not seen or t.split(" at")[0] != seen[-1].split(" at")[0]:
             seen.append(t)
-    out.append(f"{'FAIL' if trouble else 'ok  '} {name}: {way:.0f} m, ends at z {z:.1f}" + "".join("\n       " + t for t in seen[:6]) + (f"\n       ({len(trouble)} in all)" if trouble else ""))
+    out.append(f"{'FAIL' if trouble else 'ok  '} {name}: {way:.0f} m there and back, ends at z {top:.1f}" + "".join("\n       " + t for t in seen[:6]) + (f"\n       ({len(trouble)} in all)" if trouble else ""))
 unreal.log_warning("fort walk\n" + "\n".join(out))
 if bad:
     raise RuntimeError(f"{bad} routes are not free:\n" + "\n".join(out))

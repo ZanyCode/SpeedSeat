@@ -303,7 +303,7 @@ def water_tower(k):
 
 
 FLAT = ("paving", "camp_ground", "yard_ground", "fore_ground")
-NO_HULLS = FLAT + ("camp_paths", "stones")
+NO_HULLS = FLAT + ("veg", "camp_paths", "stones")
 
 
 def wrap(k, name, r, a0, z, w, n=8, c=(0, 0)):
@@ -1084,9 +1084,9 @@ def emplacement(k):
     """where a launcher is parked: concrete pad, low ring of gabions with grass, gap towards +x (the road), and the corner its crew has made cosy.
     The launcher stands at the origin."""
     R, n, h = 12.5, 16, 1.15
-    k.box(-7, 7, -7, 7, -0.6, 0.05, CON2.but(dirt=False))
+    k.box(-7, 7, -7, 7, -2.0, 0.05, CON2.but(dirt=False))
     k.quiet += 1
-    k.box(6.9, 16.5, -3.2, 3.2, -0.5, 0.04, CON2.but(dirt=False))
+    k.box(6.9, 16.5, -3.2, 3.2, -2.5, 0.04, CON2.but(dirt=False))
     for s in (-1, 1):
         k.box(-6.8, 6.8, *sorted((s * 6.6, s * 6.8)), 0.05, 0.058, St("smooth", (0.55, 0.36, 0.04)))
         k.box(*sorted((s * 6.6, s * 6.8)), -6.8, 6.8, 0.05, 0.058, St("smooth", (0.55, 0.36, 0.04)))
@@ -1107,9 +1107,9 @@ def emplacement(k):
         a = a0 + (2 * math.pi - 2 * a0) * t
         f = min(1.0, 8 * t, 8 * (1 - t)) ** 0.5
         u = math.sin(i * 2.3) * 0.18 + math.sin(i * 0.9) * 0.15
-        J.append([((R + d) * math.cos(a), (R + d) * math.sin(a), z) for d, z in ((0.35, -0.4), (0.38, (h - 0.12) * f), (0.95, (h - 0.10 + 0.4 * u) * f), (1.9, (0.62 + u) * f), (3.0 + u, 0.05 * f - 0.05), (3.9 + 1.5 * u, -0.6))])
+        J.append([((R + d) * math.cos(a), (R + d) * math.sin(a), z) for d, z in ((0.35, -0.4), (0.38, (h - 0.12) * f), (0.95, (h - 0.10 + 0.4 * u) * f), (1.9, (0.62 + u) * f), (3.0 + u, 0.05 * f - 0.05), (3.9 + 1.5 * u, -0.6), (6.4, -2.6))])
     for A, B in zip(J[:-1], J[1:]):
-        for j in range(5):
+        for j in range(6):
             k.poly([A[j], A[j + 1], B[j + 1], B[j]], EARTH, smooth=True)
     k.quiet -= 1
     for s in (-1, 1):
@@ -1578,6 +1578,78 @@ def shade(k):
     k.block(-1.1, 1.1, 0.4, 1.1, 0, 0.74)
 
 
+def tent(k):
+    """canvas tent on wooden poles, 5 x 4 m, door to +x, its flaps rolled up; two camp beds inside"""
+    C, D = St("cloth", (0.20, 0.215, 0.12), dirt=False), St("cloth", (0.13, 0.14, 0.08), dirt=False)
+    L, W, h, H = 2.5, 2.1, 1.15, 2.55
+    n = 6 if k.lod == 0 else 2
+    sag = lambda s, t: -0.10 * math.sin(math.pi * t) * (0.6 + 0.4 * abs(math.sin(math.pi * s * 2.0)))      # noqa: E731
+    k.quiet += 1
+    for s in (-1, 1):
+        P = [[(-L + 2 * L * i / n, s * (W + 0.18) * t, H + (h - 0.05 - H) * t + sag(i / n, t)) for t in (0.0, 0.5, 1.0)] for i in range(n + 1)]
+        for A, B in zip(P[:-1], P[1:]):
+            for j in range(2):
+                q = [A[j], A[j + 1], B[j + 1], B[j]]
+                q = q if s < 0 else q[::-1]
+                k.poly(q, C, smooth=True)
+                k.poly(q[::-1], D, smooth=True)
+        q = [(-L, s * W, 0), (L, s * W, 0), (L, s * W, h), (-L, s * W, h)]
+        k.poly(q if s < 0 else q[::-1], C)
+        k.poly(q[::-1] if s < 0 else q, D)
+        for x in (-L, 0, L):
+            if k.lod < 2:
+                k.pipe([(x, s * (W + 0.18), h - 0.05), (x, s * (W + 1.35), 0.0)], 0.008, WOOD, 4)
+                k.beam((x, s * (W + 1.35), -0.05), (x, s * (W + 1.42), 0.16), 0.03, 0.03, WOOD)
+    q = [(-L, W, 0), (-L, -W, 0), (-L, -W, h), (-L, 0, H - 0.05), (-L, W, h)]
+    k.poly(q, C)
+    k.poly(q[::-1], D)
+    for s in (-1, 1):                                                                              # front: two flaps tied back
+        q = [(L, s * W, 0), (L, s * W, h), (L, 0, H - 0.05), (L, s * 0.62, 1.5), (L, s * 0.85, 0)]
+        q = q[::-1] if s > 0 else q
+        k.poly(q, C)
+        k.poly(q[::-1], D)
+        k.beam((L + 0.05, s * 0.06, H - 0.25), (L + 0.05, s * 0.72, 1.05), 0.13, 0.13, C)
+        k.beam((s * (L - 0.05), 0, 0), (s * (L - 0.05), 0, H), 0.07, 0.07, WOOD, up=Vector((1, 0, 0)))
+    k.beam((-L, 0, H - 0.03), (L, 0, H - 0.03), 0.07, 0.05, WOOD)
+    k.poly([(-L, -W, 0.03), (L + 0.6, -W * 0.5, 0.03), (L + 0.6, W * 0.5, 0.03), (-L, W, 0.03)], St("boards", (0.35, 0.27, 0.18), dirt=False))
+    if k.lod < 2:
+        for s, c in ((-1, (0.13, 0.17, 0.10)), (1, (0.34, 0.10, 0.06))):
+            k.box(-2.1, -0.1, s * 1.45 - 0.38, s * 1.45 + 0.38, 0.34, 0.44, St("cloth", c, dirt=False), bottom=True)
+            for x in (-2.0, -0.2):
+                k.box(x - 0.03, x + 0.03, s * 1.45 - 0.36, s * 1.45 + 0.36, 0.03, 0.34, WOOD)
+            k.box(0.7, 1.4, s * 1.5 - 0.28, s * 1.5 + 0.28, 0.03, 0.45, OLIVE)
+    k.quiet -= 1
+    for s in (-1, 1):
+        k.block(-L, L, *sorted((s * W, s * (W - 0.15))), 0, 2.0)
+    k.block(-L - 0.1, -L, -W, W, 0, 2.3)
+
+
+def veg(k):
+    """vegetable garden of the kitchen, 7 x 4 m: beans on poles, cabbages, a scarecrow in uniform"""
+    k.quiet += 1
+    r = k.rnd
+    G, G2 = St("cloth", (0.06, 0.13, 0.035), dirt=False), St("cloth", (0.13, 0.20, 0.07), dirt=False)
+    E = St("cloth", (0.075, 0.045, 0.030), dirt=False)
+    for i in range(4):
+        y = -1.5 + i
+        k.loft([[(x, y - 0.32, -0.02), (x, y - 0.18, 0.13), (x, y + 0.18, 0.13), (x, y + 0.32, -0.02)][::1 if x > 0 else 1] for x in (-3.3, 3.3)], E, smooth=False, close=False)
+        for j in range(12 if k.lod == 0 else 7):
+            x = -3.1 + 6.2 * j / (11 if k.lod == 0 else 6)
+            if i % 2:
+                k.beam((x, y, 0), (x + r.uniform(-0.05, 0.05), y, 1.7), 0.025, 0.025, WOOD)
+                for q in range(4 if k.lod == 0 else 2):
+                    k.ball((x + r.uniform(-0.05, 0.05), y + r.uniform(-0.05, 0.05), 0.35 + q * (0.38 if k.lod == 0 else 0.7)), r.uniform(0.13, 0.20), G, n=6)
+            else:
+                k.ball((x, y, 0.22), r.uniform(0.13, 0.19), G2, n=7)
+    k.beam((3.9, 0, 0), (3.9, 0, 1.9), 0.06, 0.06, WOOD)                                            # scarecrow
+    k.beam((3.9, -0.75, 1.40), (3.9, 0.75, 1.40), 0.05, 0.05, WOOD)
+    k.beam((3.9, -0.62, 1.38), (3.9, 0.62, 1.38), 0.17, 0.15, OLIVE)
+    k.box(3.76, 4.04, -0.24, 0.24, 0.75, 1.46, OLIVE)
+    k.ball((3.9, 0, 1.72), 0.15, St("cloth", (0.45, 0.36, 0.22), dirt=False), n=10)
+    k.lathe((3.9, 0, 1.80), [(0.30, 0.0), (0.16, 0.03), (0.15, 0.14), (0.0, 0.17)], OLIVE2, 12)
+    k.quiet -= 1
+
+
 def drums(k):
     """oil drums, one of them lying"""
     def drum(x, y, z, c, lie=False):
@@ -1597,5 +1669,5 @@ def drums(k):
     drum(-1.4, 0.3, 0, G, True)
 
 
-NAMES = """camp_paths stones planter signpost shade drums campfire paving camp_ground yard_ground fore_ground parade barrack mess hq sandbags guardhouse barrier_post barrier_arm watchtower water_tower fence_sec gate flagpole flag goal scoreboard genset mast fort_tower
+NAMES = """tent veg camp_paths stones planter signpost shade drums campfire paving camp_ground yard_ground fore_ground parade barrack mess hq sandbags guardhouse barrier_post barrier_arm watchtower water_tower fence_sec gate flagpole flag goal scoreboard genset mast fort_tower
 shelter_1 shelter_2 shelter_3 shelter_4 quay crane_base crane_top store crates mole_light workshop fuel_tanks carport tyres emplacement radome radar_post radar_dish""".split()

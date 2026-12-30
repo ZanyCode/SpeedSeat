@@ -577,7 +577,7 @@ def secret(k):
             t = (i + 0.7) / 12.4
             k.beam((a + (b - a) * t, w, F * t + 0.86), (a + (b - a) * t, y, F * t + 0.93), 0.03, 0.03, IRON, up=X)
     k.quiet -= 1
-    q = lambda y, dz: [(a - 0.4, y, dz), (b + 0.1, y, F + dz)]      # noqa: E731
+    q = lambda y, dz: [(a, y, dz), (b + 0.1, y, F + dz)]      # noqa: E731
     k.solid([p for y in (ya - 0.3, yb + 0.3) for dz in (0.0, -0.5) for p in q(y, dz)])
     k.solid([p for y in (ya - 0.35, ya) for dz in (-0.4, 3.0) for p in q(y, dz)])
     k.solid([p for y in (yb, yb + 0.35) for dz in (-0.4, 3.0) for p in q(y, dz)])
@@ -1151,7 +1151,22 @@ def pen_house(k):
     n = 20 if k.lod < 2 else 10
     k.quiet += 1
     CP = CON2.but(dirt=False)                                                                            # slab on the slope, steps to the door
-    k.box(-6.5, 6.5, -6.5, 6.5, -5.0, 0.0, CON2, top=False)
+    k.box(-6.5, 6.5, -6.5, 6.5, -5.0, 0.0, CP, top=False)
+    from fortkit import EARTH
+    SQ = [(6.5, -6.5), (6.5, 6.5), (-6.5, 6.5), (-6.5, -6.5)]                                              # earth heaped against it
+    m_ = 7 if k.lod < 2 else 2
+    ring_ = []
+    for (ax, ay), (bx, by) in zip(SQ, SQ[1:] + SQ[:1]):
+        for i in range(m_):
+            x, y = ax + (bx - ax) * i / m_, ay + (by - ay) * i / m_
+            u = 0.22 * math.sin(3.1 * x + 1.7 * y) + 0.12 * math.sin(5.3 * y - 2.0 * x)
+            c_ = 1.0 if i == 0 else 0.0
+            ox, oy = (math.copysign(1, x) if abs(x) > 6.4 else 0.0), (math.copysign(1, y) if abs(y) > 6.4 else 0.0)
+            l_ = math.hypot(ox, oy)
+            ring_.append([(x + ox / l_ * d, y + oy / l_ * d, z) for d, z in ((-0.05, -0.42 + 0.5 * u), (0.9 + u, -0.62 + 0.4 * u), (3.6 + u, -1.75 + 0.6 * u), (7.0, -3.4), (11.0, -5.6))])
+    for A_, B_ in zip(ring_, ring_[1:] + ring_[:1]):
+        for j in range(4):
+            k.poly([A_[j], A_[j + 1], B_[j + 1], B_[j]], EARTH, smooth=True)
     for sx in (-1, 1):
         for sy in (-1, 1):                                                                               # corners the ring below leaves open
             t = [(6.5 * sx, 6.5 * sy, 0.0)] + [(x, y, 0.0) for x, y in ((6.5 * sx, 6.5 * sy * 0.7), (6.5 * sx * 0.7, 6.5 * sy))]

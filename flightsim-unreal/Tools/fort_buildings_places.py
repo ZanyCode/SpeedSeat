@@ -32,6 +32,13 @@ PROPS = [
     ("crates", -500, 152, 60), ("crates", -455, 455, 20), ("crates", -536, 500, 90), ("crates", -390, 232, 30), ("crates", -405, 610, 0),
     ("kit:container", -546, 588, 90), ("kit:container", -546, 598, 90), ("kit:container", -268, -245, 90), ("kit:container", -268, -205, 90),
     ("kit:crate_stack", -262, -235, 0), ("kit:crate_stack", -238, -300, 40), ("kit:net_heap", -206, -95, 0), ("kit:net_heap", -205, -430, 30),
+    *[("tent", -527, 52 + 8.5 * i, 0) for i in range(5)], *[("tent", -506, 52 + 8.5 * i, 180) for i in range(5)],
+    ("kit:bench", -519.5, 60, 0), ("kit:bench", -519.5, 77, 0), ("crates", -516.5, 95, 10), ("drums", -516, 46, 0),
+    ("veg", -514, 153, 0), ("veg", -514, 160, 0), ("crates", -503, 113.5, 0), ("drums", -503.5, 147, 40),
+    ("shade", -548, -38, 0), ("shade", -430, -34, 0), ("crates", -453, -20, 0), ("planter", -434, 58, 0), ("planter", -446, 98, 0),
+    ("kit:container", -470, 462, 0), ("kit:container", -470, 456, 0), ("kit:container", -478, 459, 90), ("shade", -425, 470, 0), ("crates", -416, 480, 30), ("drums", -432, 462, 0), ("kit:trestles", -456, 560, 0), ("tyres", -497, 550, 40), ("crates", -497, 490, 0),
+    ("kit:container", -232, -268, 0), ("kit:container", -232, -272.6, 0), ("kit:container", -230, -334, 90), ("kit:container", -225, -334, 90), ("kit:crate_stack", -218, -286, 20), ("kit:crate_stack", -229, -345, 70),
+    ("crates", -229, -290, 15), ("crates", -219, -338, 65), ("kit:net_heap", -208, -285, 0), ("kit:net_heap", -212, -350, 90), ("drums", -224, -318, 70), ("kit:lamp_post", -246, -285, 0), ("shade", -262, -272, 0),
     ("drums", -500, 541, 0), ("drums", -462, 648, 90), ("drums", -209, -300, 0), ("drums", -726, 560, 0), ("drums", -455, -30, 30),
 ]
 TREES = [
