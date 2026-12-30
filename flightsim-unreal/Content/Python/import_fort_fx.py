@@ -30,8 +30,8 @@ light *= lerp(0.45, 1.22, saturate(a.g * 1.7));      // folds
 float alpha = a.a * C.a * soft;
 light += float3(1.0, 0.88, 0.70) * max(-M.y, 0.0) * (0.5 * all + 0.5 * a.g);      // lamps beside it
 float2 e = frac(U0 * float2(8.0, 4.0)) * 2.0 - 1.0;
-e = saturate(1.0 - e * e);
-float h = (S.x < -1.5 ? e.x * e.x * e.x * e.y * sqrt(e.y) : b.a) * max(M.y, 0.0);      // sparks and coals are a few pixels wide, there the atlas is only a flat square
+float r2 = saturate(1.0 - dot(e, e));
+float h = (S.x < -1.5 ? r2 * r2 * r2 : b.a) * max(M.y, 0.0);      // sparks and coals are a few pixels wide, there the atlas is only a flat square
 float3 glow = S.x < -0.5 ? tint * h : (float3(1.0, 0.17, 0.016) * h + float3(1.0, 0.50, 0.10) * h * h * 1.6 + float3(0.95, 0.85, 0.50) * h * h * h * h * 1.5) * C.a;
 glow *= Fire * soft;
 float cover = S.x < -0.5 ? 0.0 : saturate(h * 1.7) * C.a * soft;      // a flame hides what is behind it, or it turns pale before the sky
@@ -73,14 +73,14 @@ return o4 + (1.0 - o4.a) * float4(SkyCol.rgb * float3(0.11, 0.17, 0.20) * max(cr
 # a lamp at night: D0 = this side of its box from the lamp (cm), R = from the camera; the surface behind lies on the same ray. As a light of the engine: candela / d2 * colour / pi
 GLOW = """
 float3 d = float3(U0, U1.x) + R * (SD / max(PD, 1.0) - 1.0);
-float dd = dot(d, d), q = dd / (U2.x * U2.x), w = saturate(1.0 - q * q);
+float dd = dot(d, d), q = dd / (U2.x * U2.x), w = saturate(U3.y < 0.0 ? 1.0 - q : 1.0 - q * q);
 if (w <= 0.0) return float3(0, 0, 0);
 float3 to = d / sqrt(max(dd, 1.0)), n = normalize(Nrm.xyz + 1e-4);
 float cone = U3.x < -1.5 ? 1.0 : saturate((dot(normalize(Dir), to) - U3.x) / max(U2.y - U3.x, 1e-3));
 float3 base = Base.rgb;
 bool own = max(base.r, max(base.g, base.b)) < 0.006;
 if (own) base = U3.y > 1e4 ? 0.05 : 0.0;      // the arc in the workshop, whose walls carry their light in them and have no colour here
-return base * C.rgb * (U1.y * 1e4 / (dd + U3.y) * w * w * cone * cone * (U3.x < -1.5 ? 1.0 : 0.72 + 0.28 * sin(to.x * 23.0 + 5.0 * sin(to.y * 9.0)) * sin(to.y * 19.0 + 4.0 * sin(to.x * 11.0))) * (own || dot(Nrm.xyz, Nrm.xyz) < 0.1 ? 0.5 : saturate(dot(n, -to))) / 3.14159);
+return base * C.rgb * ((U3.y < 0.0 ? U1.y : U1.y * 1e4 / (dd + U3.y)) * w * w * cone * cone * (U3.x < -1.5 ? 1.0 : 0.72 + 0.28 * sin(to.x * 23.0 + 5.0 * sin(to.y * 9.0)) * sin(to.y * 19.0 + 4.0 * sin(to.x * 11.0))) * (own || dot(Nrm.xyz, Nrm.xyz) < 0.1 ? 0.5 : U3.x < -1.5 ? saturate((dot(n, -to) + 0.3) / 1.3) : saturate(dot(n, -to))) / 3.14159);
 """
 
 
@@ -172,8 +172,8 @@ def wake_material():
 FIRE = """
 float h = lerp(Texture2DSample(T, TSampler, U0).r, Texture2DSample(T, TSampler, U1).r, M.x);
 float soft = saturate((SD - PD) / max(abs(S.y), 1.0));
-float3 c = float3(1.0, 0.13, 0.010) * h * 1.3 + float3(1.0, 0.46, 0.06) * h * h * 2.6 + float3(1.0, 0.85, 0.45) * pow(h, 5.0) * 3.0;
-return float4(c * M.y * soft * 3.0, saturate(h * 1.5) * 0.75 * soft);
+float3 c = float3(1.0, 0.13, 0.010) * h * 1.3 + float3(1.0, 0.46, 0.06) * h * h * 2.3 + float3(1.0, 0.80, 0.38) * pow(h, 6.0) * 1.5;
+return float4(c * M.y * soft * 3.0, saturate(h * 1.5) * 0.55 * soft);
 """
 
 

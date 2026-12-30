@@ -45,7 +45,7 @@ struct FFortGlow
 	FVector3f Pos, Dir;                 // from the component; the direction counts only for cones
 	FLinearColor Color;
 	float Candela = 0.f, Radius = 1000.f;      // cm
-	float Near = 20.f;                  // cm; inside it does not get brighter
+	float Near = 20.f;                  // cm; inside it does not get brighter. Negative: Candela is lux instead, thinning out with (1 - (d/Radius)^2)^2
 	float CosIn = -1.f, CosOut = -2.f;         // cone; -2 = shines to all sides
 };
 

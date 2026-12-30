@@ -170,6 +170,7 @@ void AFlightDayNight::BeginPlay()
 			{
 				P->bVisibleInReflectionCaptures = false;
 				P->bVisibleInRealTimeSkyCaptures = false;
+				P->TranslucencySortPriority = -200;      // behind the painted clouds of Niedrig (their dome has -100), or they shine through
 				P->MarkRenderStateDirty();
 			});
 		}

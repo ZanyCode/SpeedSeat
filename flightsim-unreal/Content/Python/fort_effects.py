@@ -9,6 +9,21 @@ import unreal
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "Tools"))
 
 
+# more street lamps like those of the buildings (x, y, yaw of the arm): harbour, fence of the camp, yard, back of the apron; clear of lanes, walks, houses and trees
+# (checked with props() of Tools/check_fort_buildings.py), none where aircraft taxi
+POSTS = [
+    (-206.5, -405, 180), (-246.0, -405, 0), (-206.5, -355, 180), (-246.0, -355, 0), (-206.5, -305, 180), (-206.5, -255, 180),
+    (-246.0, -255, 0), (-206.5, -205, 180), (-246.0, -205, 0), (-206.5, -155, 180), (-246.0, -155, 0), (-545, 294, 270),
+    (-445, -52, 90), (-405, -52, 90), (-405, 294, 270), (-582, -10, 0), (-380, -10, 180), (-582, 30, 0),
+    (-380, 30, 180), (-582, 70, 0), (-380, 70, 180), (-582, 110, 0), (-380, 110, 180), (-582, 150, 0),
+    (-380, 150, 180), (-582, 190, 0), (-380, 190, 180), (-582, 230, 0), (-380, 230, 180), (-582, 270, 0),
+    (-486, 110, 0), (-486, -10, 0), (-486, 200, 90), (-550, 655, 270), (-530, 488, 90), (-510, 655, 270),
+    (-490, 488, 90), (-470, 655, 270), (-450, 488, 90), (-410, 488, 90), (-398, 575, 180), (-706.0, 140, 180),
+    (-706.0, 180, 180), (-706.0, 220, 180), (-706.0, 260, 180), (-706.0, 300, 180), (-706.0, 340, 180), (-706.0, 420, 180),
+    (-706.0, 460, 180), (-706.0, 500, 180),
+]
+
+
 def build(c):
     sys.modules.pop("fort_buildings_places", None)
     import fort_buildings_places as P
@@ -75,10 +90,15 @@ def build(c):
         mark("FortFx:lamp:0.7", *at(h, h[4] + 0.5, 0, 2.7))
     for s in (-9.9, 0, 9.9):
         mark("FortFx:lamp", *at(w, 8.6, s, 4.9))
-    for bx, by, rd in ((*P.BARRIERS[0][1:], 246.0), (*P.BARRIERS[1][1:], 228.0), (*P.BARRIERS[2][1:], 322.0)):
+    for rd, (hx, hy), *_ in P.GATES.values():                          # at the huts of the barriers
         a = math.radians(rd)
-        x, y = bx + 3 * math.cos(a) - 6.2 * math.sin(a), by + 3 * math.sin(a) + 6.2 * math.cos(a)
-        mark("FortFx:lamp:0.7", x, y, ground(x, y) + 2.7)
+        x, y = hx + 2 * math.cos(a), hy + 2 * math.sin(a)
+        mark("FortFx:lamp:0.7", x, y, ground(hx, hy) + 2.7)
+    for name, sides in (("barrack", (-10, 0, 10)), ("hq", (-7, 7)), ("mess", (-8, 0, 8))):      # what falls out of the windows, front and back
+        for h in H[name]:
+            for s in sides:
+                for f in (h[4] + 2.0, -h[4] - 2.0):
+                    mark("FortFx:window", *at(h, f, s, 1.6))
     x, y, z = P.BUNKER
     for s in (-3.6, 6.2):
         mark("FortFx:lamp:1.2", x - 0.32, y - s, z + 5.68)              # in the two housings over the portal (fort_inside.py: portal)
@@ -88,6 +108,12 @@ def build(c):
         if name == "kit:lamp_post":
             a = math.radians(yaw)
             mark("FortFx:lamp:2.2", x + 1.48 * math.cos(a), y + 1.48 * math.sin(a), ground(x, y) + 5.25)
+    places = []
+    for x, y, yaw in POSTS:
+        a, g = math.radians(yaw), ground(x, y)
+        places.append((*c.world(x, y), g, yaw, 1.0))
+        mark("FortFx:lamp:2.2", x + 1.48 * math.cos(a), y + 1.48 * math.sin(a), g + 5.25)
+    c.instances(unreal.load_asset("/Game/Flight/Kit/Meshes/lamp_post"), places, "FortFx_lamp_posts", collide=True, cull=450)
     for i in range(11):
         for x in (-825.0, -713.0):
             mark("FortFx:lamp:0.4", x, 130.0 + 40 * i, ground(x, 130.0 + 40 * i) + 0.45)

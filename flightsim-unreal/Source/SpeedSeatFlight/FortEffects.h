@@ -17,6 +17,7 @@ enum class EFortSource : uint8
 	Lamp,          // a lamp: glow, light around it, pool of light on the ground below
 	Flood,         // floodlight: light cone along the source's X axis, pool of light where it hits
 	Red,           // obstacle light that comes and goes
+	Window,        // light that falls out of lit windows onto the ground before the house; nothing to see of the source itself
 	Num
 };
 
@@ -38,8 +39,8 @@ public:
 
 	/** Dust behind a vehicle on earth. Key = a number of your own per vehicle, Rear = on the ground under its rear axle, Width = its track in cm. */
 	void Dust(uint32 Key, const FVector& Rear, const FVector& Vel, float Width);
-	/** Exhaust pipe of a running engine, Throttle 0..1 (pulling away: dark puffs). */
-	void Exhaust(uint32 Key, const FVector& Pipe, const FVector& Vel, float Throttle);
+	/** Exhaust pipe of a running engine, Throttle 0..1 (pulling away: dark puffs). Ahead = X axis of the body, so that the headlights of a standing lorry point somewhere. */
+	void Exhaust(uint32 Key, const FVector& Pipe, const FVector& Vel, float Throttle, const FVector& Ahead = FVector::ZeroVector);
 	/** Bow wave, spray and wake of a boat. Bow = at the waterline, Length and Beam in cm. */
 	void Wake(uint32 Key, const FVector& Bow, const FVector& Vel, float Length, float Beam);
 

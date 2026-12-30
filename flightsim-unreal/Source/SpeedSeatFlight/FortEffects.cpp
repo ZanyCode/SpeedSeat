@@ -19,7 +19,7 @@
 
 namespace
 {
-	const TCHAR* KindNames[] = { TEXT("chimney"), TEXT("kitchen"), TEXT("barbecue"), TEXT("steam"), TEXT("diesel"), TEXT("weld"), TEXT("lamp"), TEXT("flood"), TEXT("red") };
+	const TCHAR* KindNames[] = { TEXT("chimney"), TEXT("kitchen"), TEXT("barbecue"), TEXT("steam"), TEXT("diesel"), TEXT("weld"), TEXT("lamp"), TEXT("flood"), TEXT("red"), TEXT("window") };
 	static_assert(UE_ARRAY_COUNT(KindNames) == int32(EFortSource::Num));
 	constexpr int32 MaxPuffs = 2600;
 	constexpr float M = 100.f;
@@ -77,12 +77,12 @@ namespace
 	constexpr float ConeIn = 1.f, ConeOut = 58.f, HeadOut = 24.f;      // degrees: floodlights, headlights
 	struct FGleam { FVector Pos; FLinearColor Color; float Candela, Radius; FVector Dir = FVector::ZeroVector; bool bShadow = false; float Near = 20.f, Out = ConeOut; };      // Dir: a cone
 
-	/** Where a tagged actor points; a floodlight that is only turned, not tilted, shines 26 degrees down like the lamps on the masts. */
+	/** Where a tagged actor points; a floodlight that is only turned, not tilted, shines 16 degrees down like the lamps on the masts. */
 	FVector Aim(EFortSource Kind, const AActor* A)
 	{
 		const FVector F = A->GetActorForwardVector();
 		if (Kind == EFortSource::Lamp) return FVector(0, 0, -1);
-		return Kind == EFortSource::Flood && F.Z > -0.15 ? FVector(F.X * 0.90, F.Y * 0.90, -0.436) : F;
+		return Kind == EFortSource::Flood && F.Z > -0.15 ? FVector(F.X * 0.96, F.Y * 0.96, -0.28) : F;
 	}
 
 	float Ramp(float X, float A, float B) { return FMath::SmoothStep(A, B, X); }
@@ -259,13 +259,14 @@ void UFortEffects::Dust(uint32 Key, const FVector& Rear, const FVector& Vel, flo
 	}
 }
 
-void UFortEffects::Exhaust(uint32 Key, const FVector& Pipe, const FVector& Vel, float Throttle)
+void UFortEffects::Exhaust(uint32 Key, const FVector& Pipe, const FVector& Vel, float Throttle, const FVector& Ahead)
 {
 	if (!Fx || FVector::DistSquared(Pipe, Fx->Eye) > FMath::Square(400.f * M)) return;
 	{
 		// a running lorry has its headlights on: they sit 2.7 m before the pipe, in the middle, 1 m above the ground
 		FHead& H = Fx->Heads.FindOrAdd(Key);
-		if (Vel.SizeSquared2D() > 900.0) H.Dir = Vel.GetSafeNormal2D();
+		if (!Ahead.IsZero()) H.Dir = Ahead.GetSafeNormal2D();
+		else if (Vel.SizeSquared2D() > 900.0) H.Dir = Vel.GetSafeNormal2D();
 		const FVector Right(-H.Dir.Y, H.Dir.X, 0);
 		H.Pos = Pipe + H.Dir * 270.0 - Right * 112.0 - FVector(0, 0, 175);
 		H.Seen = Fx->Now;
@@ -326,10 +327,10 @@ void UFortEffects::Wake(uint32 Key, const FVector& Bow, const FVector& Vel, floa
 		P.P0 = Bow - Fore * (0.02f + 0.30f * Aft * Aft) * Length + Side * W * Beam * (0.20f + 0.36f * FMath::Min(Aft * 1.6f, 1.f)) + FVector(0, 0, -10);
 		P.V0 = FVector3f(Vel * Fx->R(0.35f, 0.7f) + Side * W * Speed * Fx->R(0.25f, 0.6f));      // away from the hull, never up its side
 		P.K = 1.8f;
-		P.Life = Fx->R(0.3f, 0.7f);
-		P.S0 = (6.f + 11.f * Fast) * Fx->R(0.6f, 1.5f);
+		P.Life = Fx->R(0.35f, 0.9f);
+		P.S0 = (9.f + 17.f * Fast) * Fx->R(0.6f, 1.5f);
 		P.S1 = P.S0 * Fx->R(1.8f, 2.8f);
-		P.Alpha = (0.10f + 0.12f * Fast) * Fx->R(0.6f, 1.2f) * (1.f - 0.6f * Aft);
+		P.Alpha = (0.15f + 0.17f * Fast) * Fx->R(0.6f, 1.2f) * (1.f - 0.6f * Aft);
 		P.Row = SprayCell;
 		P.Tint = FLinearColor(0.86f, 0.90f, 0.92f);
 		P.In = 0.06f;
@@ -417,7 +418,7 @@ void UFortEffects::OnWorldBeginPlay(UWorld& World)
 			FVector P = At + FVector((K % 3) * 900.0, (K / 3) * 900.0, 0);
 			FHitResult H;
 			if (World.LineTraceSingleByObjectType(H, P + FVector(0, 0, 50000), P - FVector(0, 0, 50000), FCollisionObjectQueryParams(ECC_WorldStatic))) P.Z = H.ImpactPoint.Z;
-			const float High[] = { 450.f, 380.f, 60.f, 120.f, 180.f, 90.f, 420.f, 700.f, 600.f };
+			const float High[] = { 450.f, 380.f, 60.f, 120.f, 180.f, 90.f, 420.f, 700.f, 600.f, 160.f };
 			AddSource(EFortSource(K), P + FVector(0, 0, High[K]), K == int32(EFortSource::Flood) ? FVector(1, 0.2, -0.75) : FVector(0, 1, 0.1));
 			++N;
 		}
@@ -539,7 +540,7 @@ void UFortEffects::Tick(float Dt)
 	{
 		if (const AActor* A = S.Owner.Get()) { S.Pos = A->GetActorLocation(); if (S.Kind != EFortSource::Lamp) S.Dir = Aim(S.Kind, A); }
 		const float Dist = float(FVector::Dist(S.Pos, Eye));
-		const bool bLamp = S.Kind == EFortSource::Lamp || S.Kind == EFortSource::Flood || S.Kind == EFortSource::Red;
+		const bool bLamp = S.Kind == EFortSource::Lamp || S.Kind == EFortSource::Flood || S.Kind == EFortSource::Red || S.Kind == EFortSource::Window;
 		if (Dist > (bLamp ? LampReach : SmokeReach) * (S.bAwake ? 1.05f : 1.f)) { S.bAwake = false; continue; }
 		S.Bright = S.Kind == EFortSource::Weld ? Fx->Arc(S) : 1.f;
 		if (!bLamp)
@@ -605,15 +606,15 @@ void UFortEffects::Tick(float Dt)
 		if (S.Kind == EFortSource::Weld && S.Bright > 0.f && Dist < 1200.f * M)
 		{
 			const FLinearColor Blue(0.55f, 0.75f, 1.f);
-			Shine(S.Pos, FMath::Max(34.f, Dist * 0.003f), BallCell, Blue, 1.1f * S.Bright);
-			Shine(S.Pos, FMath::Max(12.f, Dist * 0.0022f), BallCell, FLinearColor(0.9f, 0.96f, 1.f), 9.f * S.Bright).Glow = -2.f;
+			Shine(S.Pos, FMath::Max(38.f, Dist * 0.012f), LampCell, Blue, 1.3f * S.Bright);
+			Shine(S.Pos, FMath::Max(7.f, Dist * 0.0026f), BallCell, FLinearColor(0.9f, 0.96f, 1.f), 9.f * S.Bright).Glow = -2.f;
 			S.Due2 += FMath::Min(Dt, 0.1f) * 70.f * S.Bright;
 			for (; S.Due2 > 1.f; S.Due2 -= 1.f)
 			{
 				const FVector3f Out(S.Dir);
-				Fx->Spark(Now, S.Pos, Out * Fx->R(40.f, 480.f) + FVector3f(Fx->R(-260.f, 260.f), Fx->R(-260.f, 260.f), Fx->R(-40.f, 420.f)), Fx->R(0.25f, 1.1f), 5.f).Floor = float(S.Pos.Z) - 108.f;
+				Fx->Spark(Now, S.Pos, Out * Fx->R(40.f, 480.f) + FVector3f(Fx->R(-260.f, 260.f), Fx->R(-260.f, 260.f), Fx->R(-40.f, 420.f)), Fx->R(0.25f, 1.1f), 4.f).Floor = float(S.Pos.Z) - 108.f;
 			}
-			FGleam& Arc = Gleams.Add_GetRef({ S.Pos + FVector(0, 0, 95), FLinearColor(0.55f, 0.75f, 1.f), 60.f * S.Bright, 1100.f });
+			FGleam& Arc = Gleams.Add_GetRef({ S.Pos + FVector(0, 0, 95), FLinearColor(0.55f, 0.75f, 1.f), 70.f * S.Bright, 900.f });
 			Arc.Near = 150.f;      // wall and floor rather than only the welder next to it
 		}
 		if (bLamp)
@@ -638,7 +639,12 @@ void UFortEffects::Tick(float Dt)
 			const bool bFlood = S.Kind == EFortSource::Flood;
 			const FLinearColor C = bFlood ? FLinearColor(1.f, 0.82f, 0.56f) : FLinearColor(1.f, 0.66f, 0.32f);
 			const float Facing = bFlood ? FMath::Pow(FMath::Max(0.f, float(FVector::DotProduct(S.Dir, (Eye - S.Pos).GetSafeNormal()))), 6.f) : 0.3f;
-			Shine(S.Pos, FMath::Max((bFlood ? 90.f + 160.f * Facing : 60.f) * S.Size, Dist * 0.0034f), bFlood ? LampCell : BallCell, C, (bFlood ? 1.2f + 5.f * Facing : 0.8f) * Lamps * Fog).Soft = 8.f;
+			if (S.Kind != EFortSource::Window)
+			{
+				FFortSprite& Head = Shine(S.Pos, FMath::Max((bFlood ? 90.f + 160.f * Facing : 60.f) * S.Size, Dist * 0.0034f), bFlood ? LampCell : BallCell, C, (bFlood ? 1.2f + 5.f * Facing : 0.9f) * Lamps * Fog);
+				Head.Soft = 8.f;
+				if (!bFlood) Head.Glow = -2.f;
+			}
 			if (Dist < 1800.f * M)
 			{
 				const float Far = 1.f - Ramp(Dist, 1100.f * M, 1800.f * M);
@@ -652,8 +658,13 @@ void UFortEffects::Tick(float Dt)
 					B.Axis = FVector3f(S.Dir * Half);
 					B.Soft = 400.f;
 				}
-				if (bFlood) Gleams.Add({ S.Pos + S.Dir * 60.0, C, 6500.f * S.Size * Lamps * Far, FMath::Clamp(Way * 3.f, 2500.f, 7000.f), S.Dir, true });
-				else Gleams.Add({ S.Pos - FVector(0, 0, 20), C, 24.f * S.Size * Lamps * Far, 1300.f });
+				if (bFlood)
+				{
+					Gleams.Add({ S.Pos + S.Dir * 60.0, C, 20.f * S.Size * Lamps * Far, 6200.f, S.Dir, true, -1.f });
+					Gleams.Add({ S.Pos + FVector(0, 0, 150), C, 4.f * S.Size * Lamps * Far, 7500.f, FVector::ZeroVector, false, -1.f });      // the other heads of the mast: weak and wide, so that the yard between two masts is not black
+				}
+				else if (S.Kind == EFortSource::Window) Gleams.Add({ S.Pos, C, 30.f * S.Size * Lamps * Far, 1000.f, FVector::ZeroVector, false, 120.f });
+				else Gleams.Add({ S.Pos - FVector(0, 0, 20), C, 55.f * S.Size * Lamps * Far, 900.f + 500.f * S.Size, FVector::ZeroVector, false, 60.f });
 			}
 		}
 	}
@@ -663,7 +674,7 @@ void UFortEffects::Tick(float Dt)
 		const FHead& H = It.Value();
 		if (Now - H.Seen > 0.6) { It.RemoveCurrent(); continue; }
 		if (Lamps < 0.02f || H.Dir.IsZero()) continue;
-		FGleam& G = Gleams.Add_GetRef({ H.Pos, FLinearColor(1.f, 0.86f, 0.62f), 4200.f * Lamps, 4500.f, (H.Dir + FVector(0, 0, -0.10)).GetSafeNormal() });
+		FGleam& G = Gleams.Add_GetRef({ H.Pos, FLinearColor(1.f, 0.86f, 0.62f), 9000.f * Lamps, 5000.f, (H.Dir + FVector(0, 0, -0.10)).GetSafeNormal() });
 		G.Out = HeadOut;
 	}
 	for (auto It = Fx->Movers.CreateIterator(); It; ++It) if (Now - It.Value().Seen > 4.0) It.RemoveCurrent();
@@ -683,9 +694,9 @@ void UFortEffects::Tick(float Dt)
 		{
 			// a thin streak: the way it flew while the picture was taken, some longer, some shorter; white hot at first, then orange
 			const bool bWeld = P.Heat > 1.f;
-			const FVector Way = (At - P.At(FMath::Max(T - (bWeld ? 0.030f : 0.045f) * P.Thick, 0.f))) * 0.5;
+			const FVector Way = (At - P.At(FMath::Max(T - (bWeld ? 0.075f : 0.050f) * P.Thick, 0.f))) * 0.5;
 			const float Cool = X * X * (3.f - 2.f * X);
-			FFortSprite& S = Shine(At - Way, FMath::Max(P.S0 * 2.f, Dist * 0.0021f), BallCell, FLinearColor(1.f, FMath::Lerp(bWeld ? 0.80f : 0.50f, 0.20f, Cool), FMath::Lerp(bWeld ? 0.52f : 0.14f, 0.02f, Cool)), (bWeld ? 1.f : 3.2f) * P.Heat * (1.f - Cool));
+			FFortSprite& S = Shine(At - Way, FMath::Max(P.S0 * 2.f, Dist * (bWeld ? 0.0018f : 0.0022f)), BallCell, FLinearColor(1.f, FMath::Lerp(bWeld ? 0.80f : 0.50f, 0.20f, Cool), FMath::Lerp(bWeld ? 0.52f : 0.14f, 0.02f, Cool)), (bWeld ? 1.f : 3.2f) * P.Heat * (1.f - Cool));
 			S.Glow = -2.f;      // shape from the shader, not from the atlas
 			S.Axis = FVector3f(Way) + FVector3f(Way.GetSafeNormal(1e-6, FVector::UpVector)) * S.Half;
 			S.Soft = 2.f;
@@ -718,7 +729,7 @@ void UFortEffects::Tick(float Dt)
 			{
 				const float D2 = float(FVector::DistSquared(G.Pos, At));
 				if (D2 > FMath::Square(G.Radius * 1.3f)) continue;
-				const float E = G.Candela * FMath::Square(1.f - D2 / FMath::Square(G.Radius * 1.3f)) / (0.6f + D2 * 1e-4f);
+				const float E = G.Candela * FMath::Square(1.f - D2 / FMath::Square(G.Radius * 1.3f)) / (G.Near < 0.f ? 1.f : 0.6f + D2 * 1e-4f);
 				if (G.Color.B < 0.2f) S.Glow += FMath::Min(E * 0.010f, 1.2f); else Lit += E * (G.Dir.IsZero() ? 1.f : FMath::Square(FMath::Max(0.f, float(FVector::DotProduct(G.Dir, (At - G.Pos).GetSafeNormal())) - 0.7f) * 3.3f));
 			}
 			S.Heat = -FMath::Min(Lit * 0.06f, 0.9f);
@@ -802,6 +813,7 @@ void UFortEffects::Tick(float Dt)
 				L->IntensityUnits = ELightUnits::Candelas;
 				L->SetCastShadows(true);
 				L->SetSourceRadius(bCone ? 15.f : 12.f);
+				if (bCone) { L->SetUseInverseSquaredFalloff(false); L->SetLightFalloffExponent(2.f); }      // lux, as M_FortGlow does it
 				L->SetAffectGlobalIllumination(false);
 				L->SetupAttachment(Sprites);
 				L->SetUsingAbsoluteLocation(true);
@@ -814,7 +826,7 @@ void UFortEffects::Tick(float Dt)
 			L->SetIntensity(G.Candela * Real);
 			if (!L->IsVisible()) L->SetVisibility(true);
 		}
-		if (Real > 0.99f || Shown.Num() >= 48) continue;
+		if (Real > 0.99f || Shown.Num() >= 110) continue;
 		FFortGlow& S = Shown.AddDefaulted_GetRef();
 		S.Pos = FVector3f(G.Pos - Base);
 		S.Dir = FVector3f(G.Dir);
