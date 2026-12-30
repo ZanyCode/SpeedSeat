@@ -660,6 +660,9 @@ def build(c):
         m = unreal.load_asset(f"/Game/Flight/Kit/Meshes/{name}")
         if m:
             c.instances(m, L, "FortKit_" + name, collide=name not in ("laundry_line",), cull=450)
+    for i, (x, y) in enumerate(P.WALL_GRASS):                                                       # dry grass where nobody walks: along the walls
+        wx, wy = c.world(x, y)
+        grass.setdefault(("SM_GC_TuftDry", "SM_GC_TuftDry", "SM_GC_TuftTall")[i % 3], []).append((wx, wy, c.H(wx, wy) - 0.03, i * 137.5 % 360, 0.65 + 0.5 * (i * 0.618 % 1)))
     for x, y, yaw in P.STONES:
         put("stones", x, y, None, yaw, cull=260, collide=False)
     plants, trees = B.loaded_plants(), {}
@@ -671,7 +674,7 @@ def build(c):
         if not m:
             B.log(f"fort: plant {name} is missing")
             continue
-        a = c.instances(m, L, "FortTree_" + name, collide=name[3:7] not in ("Boug", "Agav"), cull=0)
+        a = c.instances(m, L, "FortTree_" + name, collide=name[3:7] not in ("Boug", "Agav", "Bush"), cull=600 if name[3:7] == "Bush" else 0)
         co = a.get_components_by_class(unreal.HierarchicalInstancedStaticMeshComponent)[0]
         for k_, v in (("receives_decals", False), ("world_position_offset_disable_distance", 25000), ("affect_distance_field_lighting", False)):
             co.set_editor_property(k_, v)

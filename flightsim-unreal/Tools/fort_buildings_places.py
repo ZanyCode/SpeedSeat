@@ -17,6 +17,7 @@ HOUSES = [
     ("water_tower", -563.0, 168, 0, 4.6, 4.6, None), ("scoreboard", -512.0, 225, 180, 0.3, 3.0, None),
     ("workshop", -513.0, 520, 0, 8.5, 15.5, "werkstatt"), ("carport", -422.0, 628, 180, 5.0, 10.5, None), ("fuel_tanks", -470.0, 640, 270, 6.0, 5.0, None),
     ("fort_tower", -838.1, 560, 0, 3.4, 3.4, "tower"), ("store", -252.0, -222, 0, 7.5, 13.5, None), ("guardhouse", -263.5, -120, 0, 1.7, 2.1, "hafenbuero"),
+    ("shed", -578.0, 5, 0, 1.6, 2.1, None), ("shed", -578.0, 105, 0, 1.6, 2.1, None), ("shed", -526.0, 152, 90, 1.6, 2.1, None), ("shed", -264.0, -252, 0, 1.6, 2.1, None),
     ("radome", 841.0, 640, 180, 8.0, 8.0, "radarhaus"), ("radar_post", 806.0, 622, 200, 2.4, 2.4, None), ("mast", 792.0, 640, 0, 1.0, 1.0, None),
     ("guardhouse", 733.5, 95, 0, 1.7, 2.1, "silohaus"),
 ]
@@ -48,7 +49,7 @@ PROPS = [
     ("container_b", -470, 464, 0), ("container_c", -470, 468, 0), ("container_a", -478.5, 466, 90), ("shade", -425, 470, 0), ("crates", -416, 480, 30), ("drums", -432, 462, 0), ("kit:trestles", -456, 560, 0), ("tyres", -497, 550, 40), ("crates", -497, 490, 0),
     ("container_d", -232, -268, 0), ("container_b", -232, -272.6, 0), ("container_c", -230, -334, 90), ("container_a", -225, -334, 90), ("kit:crate_stack", -218, -286, 20), ("kit:crate_stack", -229, -345, 70),
     ("crates", -229, -290, 15), ("crates", -219, -338, 65), ("nets", -208, -285, 0), ("nets", -212, -350, 90), ("drums", -224, -318, 70), ("kit:lamp_post", -246, -285, 0), ("shade", -262, -272, 0),
-    ("drums", -500, 541, 0), ("drums", -462, 648, 90), ("drums", -209, -300, 0), ("drums", -726, 560, 0), ("drums", -455, -30, 30),
+    ("drums", -500, 541, 0), ("drums", -462, 648, 90), ("drums", -209, -300, 0), ("crates", -259, -205, 80), ("drums", -260.5, -252, 0), ("tyres", -262, -257.5, 0), ("crates", -227, -341, 0), ("nets", -235.5, -262, 40), ("drums", -227.5, -268.5, 0), ("drums", -726, 560, 0), ("drums", -455, -30, 30),
 ]
 TREES = [
     ("SM_RainTree_A", -462, 100, 40, 0.8), ("SM_RainTree_B", -500, 165, 120, 0.85), ("SM_RainTree_C", -400, 60, 10, 0.8), ("SM_RainTree_A", -522, -46, 200, 0.75), ("SM_RainTree_B", -400, 275, 300, 0.7), ("SM_RainTree_C", -470, -44, 80, 0.7),
@@ -58,6 +59,20 @@ TREES = [
     ("SM_RainTree_B", -548, 625, 10, 0.8), ("SM_RainTree_A", -392, 585, 60, 0.7), ("SM_Palm_C", -404, 470, 60, 0.9), ("SM_Palm_A", -398, 482, 160, 0.9),
     ("SM_Bougainvillea", -452.5, -5.5, 0, 0.8), ("SM_Bougainvillea", -427.5, -5.5, 90, 0.8), ("SM_Bougainvillea", -503, 144.5, 0, 0.8), ("SM_Agave", -462, 88, 0, 1.0), ("SM_Agave", -462, 36, 60, 1.0), ("SM_Agave", -418, 88, 120, 1.0), ("SM_Agave", -418, 34, 0, 1.0),
 ]
+# planted close to the walls of the houses: bushes (as TREES) and dry grass (x, y). Doors, benches and windows stay free
+_r = random.Random(31)
+WALL_GRASS = []
+for _x, _y, _fx, _fy, _back, _front in ((-560.5, -20, 5.5, 15.5, 1, 1), (-560.5, 30, 5.5, 15.5, 1, 1), (-560.5, 80, 5.5, 15.5, 1, 1), (-512.0, 130, 7.5, 12.5, 1, 0), (-440.0, -14, 11.5, 6.5, 0, 0)):
+    for _s in (-1, 1):                                                                     # both gables
+        for _i in range(3):
+            TREES.append(("SM_Bush_B", _x + (_i - 1) * _fx * 0.55 + _r.uniform(-0.5, 0.5), _y + _s * (_fy + 0.9), _r.uniform(0, 360), _r.uniform(0.32, 0.55))) if _r.random() < 0.75 else None
+        WALL_GRASS += [(_x + _r.uniform(-_fx, _fx), _y + _s * (_fy + _r.uniform(0.35, 1.0))) for _ in range(14)]
+    if _back:                                                                              # along the back
+        TREES += [("SM_Bush_B", _x - _fx - 0.9, _y - _fy + 1.5 + _i * 2.6 + _r.uniform(-0.6, 0.6), _r.uniform(0, 360), _r.uniform(0.30, 0.58)) for _i in range(int((2 * _fy - 2) / 2.6)) if _r.random() < 0.7]
+        WALL_GRASS += [(_x - _fx - _r.uniform(0.3, 1.1), _y + _r.uniform(-_fy, _fy)) for _ in range(34)]
+    if _front:                                                                             # beside the benches, not in front of the door
+        TREES += [("SM_Bush_B", _x + _fx + 0.8, _y + _o, _r.uniform(0, 360), _r.uniform(0.28, 0.40)) for _o in (-13.6, -8.2, -6.0, 6.4, 8.6, 14.6)]
+        WALL_GRASS += [(_x + _fx + _r.uniform(0.3, 0.7), _y + _s * _r.uniform(5.0, 15.0)) for _s in (-1, 1) for _ in range(9)]
 # rows of whitewashed stones along the ways: x, y, direction (10 m each)
 STONES = [(-452 + 0, 38 + 10 * i, 90) for i in range(0)] + [(-460.5, 40 + 10 * i, 90) for i in range(5)] + [(-419.5, 40 + 10 * i, 90) for i in range(5)] + [(-380 - 10 * i, 204.4, 180) for i in range(6)] + [(-380 - 10 * i, 195.6, 180) for i in range(6)] \
     + [(-484.4, 60 + 10 * i, 90) for i in range(8)] + [(-475.6, 85 + 10 * i, 90) for i in range(2)]

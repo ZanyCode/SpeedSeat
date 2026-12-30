@@ -2001,5 +2001,32 @@ def drums(k):
     drum(-1.4, 0.3, 0, G, True)
 
 
+def shed(k):
+    """little shed for tools behind the houses: corrugated sheet on a frame, door of planks a hand wide open, firewood under the roof"""
+    k.box(-1.7, 1.7, -2.2, 2.2, -0.6, 0.08, CON2)
+    k.quiet += 1
+    for a, b in (((1.5, 2.0), (-1.5, 2.0)), ((-1.5, 2.0), (-1.5, -2.0)), ((-1.5, -2.0), (1.5, -2.0))):
+        k.wall(a, b, 0.05, 2.15, SHEETG, [], 0.05, OLIVE2)
+    for y0, y1 in ((-2.0, -0.5), (0.5, 2.0)):
+        k.poly([(1.5, y0, 0.05), (1.5, y1, 0.05), (1.5, y1, 2.15), (1.5, y0, 2.15)], SHEETG)
+    k.poly([(1.47, -0.5, 0.05), (1.47, 0.5, 0.05), (1.47, 0.5, 2.15), (1.47, -0.5, 2.15)], St("smooth", (0.02, 0.02, 0.018), dirt=False))        # dark inside
+    k.quiet -= 1
+    k.push(1.5, 0.5, 0.08, 24)                                                             # door
+    for i in range(6 if k.lod < 2 else 1):
+        w = 1.0 / (6 if k.lod < 2 else 1)
+        k.box(0.0, 0.035, -(i + 1) * w + 0.004, -i * w - 0.004, 0.02, 1.98, BAG if k.lod == 2 else St("f_plank", (0.30, 0.27, 0.20)))
+    k.pop()
+    k.gable(-1.5, 1.5, -2.0, 2.0, 2.15, 2.75, ROOFG, SHEETG, 0.30, 0.25, 0.03, "y", OLIVE2, rafters=False)
+    if k.lod < 2:
+        import random
+        r = random.Random(8)
+        k.quiet += 1
+        for i in range(34):                                                                 # firewood at the side
+            row, col = divmod(i, 9)
+            k.cyl((-1.25 + col * 0.24 + 0.12 * (row % 2) + r.uniform(-0.02, 0.02), 2.06, 0.10 + row * 0.20), 0.105, 0.105, r.uniform(0.36, 0.46), St("k_boards", (0.26, 0.19, 0.12)), 7, axis="y")
+        k.quiet -= 1
+    k.block(-1.5, 1.55, -2.0, 2.5, 0, 2.4)
+
+
 NAMES = """tent veg camp_paths stones planter signpost shade drums campfire paving camp_ground parade barrack mess hq sandbags guardhouse barrier_post barrier_arm halt_sign guard_seat tool_cart step_ladder tray_table watchtower water_tower fence_sec gate flagpole flag goal scoreboard genset mast fort_tower
-shelter_1 shelter_2 shelter_3 shelter_4 container_a container_b container_c container_d quay crane_base crane_top store crates mole_light workshop fuel_tanks carport tyres emplacement radome radar_post radar_dish""".split()
+shelter_1 shelter_2 shelter_3 shelter_4 container_a container_b container_c container_d quay crane_base crane_top store crates mole_light workshop fuel_tanks carport shed tyres emplacement radome radar_post radar_dish""".split()
