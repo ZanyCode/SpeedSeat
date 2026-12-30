@@ -1,6 +1,6 @@
 """Atlas of the smoke, dust, spray and lamps of Isla Tormenta: Tools/out/fort_fx/T_FortFxA.png and T_FortFxB.png, 2048 x 1024, 8 x 4 cells.
 
-    python Tools/make_fort_fx.py            (after Tools/sim_fort_fx.py for puff1, puff2, fire)
+    python Tools/make_fort_fx.py            (after Tools/sim_fort_fx.py for puff1, puff2)
 
 Every cell is a volume seen from the front, with the light that falls through it from six sides (right, above, front | left, below, back), so
 the game lights it with one cheap formula for any sun and any angle, on every graphics setting:
@@ -111,24 +111,35 @@ def puffs():
 
 
 def fire():
-    lo, hi, sh = bounds("fire", 85, 0.08)
-    half = sh[2] / 2
-    pics = {}
-    for fr in range(42, 42 + 32, 2):
-        d, f = load("fire", fr)
-        lo0 = np.argwhere(f > 0.05).min(0)[0]
-        d, f = window(d, (sh[2] / 2, sh[1] / 2), half, lo0), window(f, (sh[2] / 2, sh[1] / 2), half, lo0)
-        n = len(d)
-        h = np.arange(n, dtype=np.float32) / n
-        g = np.linspace(-1, 1, n, dtype=np.float32) ** 2
-        rad = np.sqrt(g[:, None] + g[None, :])
-        foot = np.clip((0.16 + 1.5 * np.sqrt(h)[:, None, None] - rad[None]) / 0.12, 0, 1) * np.clip(h / 0.04, 0, 1)[:, None, None]
-        d, f = d * foot * (np.clip((0.86 - h) / 0.42, 0, 1) ** 1.5)[:, None, None], f * foot        # smoke is gone before the top edge
-        pics[fr] = volume(d * 0.5, f, 20, 13)
+    """one tongue of flame that licks upwards, 8 pictures in a loop: a tapering body, pushed and torn by noise that climbs through it"""
+    r = np.random.default_rng(77)
+    y, x = np.mgrid[0:1:N * 1j, -1:1:N * 1j]      # y = 0 at the foot
+
+    def noise(nx, ny):
+        """tiles in y with period 1, smooth"""
+        g = r.uniform(-1, 1, (ny, nx + 3))
+        def at(px, py):
+            u, v = (px + 1) / 2 * nx, (py % 1.0) * ny
+            i, j = np.floor(u).astype(int).clip(0, nx + 1), np.floor(v).astype(int) % ny
+            fu, fv = u - np.floor(u), v - np.floor(v)
+            fu, fv = fu * fu * (3 - 2 * fu), fv * fv * (3 - 2 * fv)
+            q = lambda a, b: g[b % ny, a.clip(0, nx + 2)]      # noqa: E731
+            return (q(i, j) * (1 - fu) + q(i + 1, j) * fu) * (1 - fv) + (q(i, j + 1) * (1 - fu) + q(i + 1, j + 1) * fu) * fv
+        return at
+    n1, n2, n3, n4 = noise(2, 3), noise(4, 5), noise(7, 9), noise(14, 17)
     for c in range(8):
-        w = c / 8
-        p, q = pics[42 + 16 + 2 * c], pics[42 + 2 * c]
-        put(16 + c, p[0] * (1 - w) + q[0] * w, p[1] * (1 - w) + q[1] * w, bottom=True)
+        t = c / 8
+        bend = n1(x * 0.5, y * 0.8 - t) * 0.34 * y ** 0.9 + n2(x, y - t) * 0.15 * y ** 0.7
+        q = x + bend
+        tear = 0.5 + 0.5 * (0.5 * n2(q, y * 1.1 - t + 0.3) + 0.35 * n3(q, y - 2 * t) + 0.2 * n4(q, y - 2 * t))
+        wide = 0.52 * np.clip(y / 0.10, 0, 1) ** 0.45 * np.clip(1 - y, 0, 1) ** 0.85 * (0.75 + 0.5 * tear)
+        body = np.clip(1 - np.abs(q) / np.maximum(wide, 1e-3), 0, 1)
+        hot = body ** 0.8 * (1.15 - 0.5 * y) - np.clip(y - 0.18, 0, 1) * (1 - tear) * 1.9      # torn into tips the higher
+        hot = np.clip(hot, 0, 1)
+        hot = hot * hot * (3 - 2 * hot) * np.clip((1 - y) * 6, 0, 1) * np.clip(y / 0.03, 0, 1)
+        hot = nd.gaussian_filter(hot, 0.8)[::-1]
+        soot = np.clip(hot * 0.35, 0, 1)
+        put(16 + c, np.dstack([soot * 0.5, soot * 0.5, soot * 0.5, soot]), np.dstack([soot * 0.5, soot * 0.5, soot * 0.5, np.clip(hot, 0, 1)]), bottom=True)
     print("fire", flush=True)
 
 
@@ -201,8 +212,8 @@ def single():
     put(28, np.dstack([ball * (0.6 + nx), ball * (0.6 + nz), ball * 0.8, ball]), np.dstack([ball * (0.6 - nx), ball * (0.6 - nz), ball * 0.45, glow]))
     # light cone: thin near its flanks, fades along the way
     v = (y + 1) / 2
-    q = np.abs(x) / (0.05 + 0.80 * v)
-    beam = np.clip(1 - q * q, 0, 1) ** 1.6 * (0.10 / (0.10 + v)) * np.clip((1 - v) * 1.6, 0, 1) ** 1.3 * np.clip(v / 0.02, 0, 1)
+    q = np.abs(x) / (0.06 + 0.92 * v)
+    beam = np.clip(1 - q * q, 0, 1) ** 3.2 * (0.12 / (0.12 + v)) * np.clip((1 - v) * 2.2, 0, 1) * np.clip(v / 0.02, 0, 1)
     put(29, np.dstack([zero] * 4), np.dstack([zero, zero, zero, beam]), bottom=True)
     pool = np.clip(1 - rr * rr, 0, 1) ** 2.2 / (1 + 2.0 * rr * rr)
     put(30, np.dstack([zero] * 4), np.dstack([zero, zero, zero, pool]))

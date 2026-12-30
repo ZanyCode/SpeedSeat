@@ -62,5 +62,7 @@ private:
 	UPROPERTY() TObjectPtr<class AActor> Holder;
 	UPROPERTY() TObjectPtr<UFortSprites> Sprites;
 	UPROPERTY() TObjectPtr<class UMaterialInstanceDynamic> Look;
+	UPROPERTY() TObjectPtr<class UFortWake> Wakes;
+	UPROPERTY() TObjectPtr<class UMaterialInstanceDynamic> WakeLook;
 	UPROPERTY() TArray<TObjectPtr<class UPointLightComponent>> Lights;
 };

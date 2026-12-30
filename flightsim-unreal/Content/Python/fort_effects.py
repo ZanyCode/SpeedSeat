@@ -36,8 +36,8 @@ def build(c):
 
     # ---- smoke
     m = H["mess"][0]
-    mark("FortFx:kitchen:0.6", *at(m, -3.2, -8.0, 8.55))
-    mark("FortFx:chimney:0.35", *at(m, -3.2, -6.6, 7.95))
+    mark("FortFx:kitchen:1.0", *at(m, -3.2, -8.0, 8.55))
+    mark("FortFx:chimney:0.5", *at(m, -3.2, -6.6, 7.95))
     x, y, z, yaw = at(m, -7.3, 2.0, 2.3)
     mark("FortFx:steam:0.5", x, y, z, yaw + 180)                       # behind the kitchen
     mark("FortFx:barbecue:1.1 FortSound:fire", -420, 262, ground(-420, 262) + 0.12)      # the evening round sits here
