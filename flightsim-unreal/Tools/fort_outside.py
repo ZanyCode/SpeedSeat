@@ -738,7 +738,7 @@ def shelter_4(k): shelter(k, False, "four")
 def quay(k):
     """20 m of quay along y, water at x > 0, top at z = 0 (the quay stands 3 m above the sea)"""
     k.box(-9.0, 0.0, -10, 10, -13.0, -0.35, CON3, top=False)
-    k.box(-9.0, 0.12, -10, 10, -0.35, 0.03, CON2, bottom=True)
+    k.box(-9.0, 0.12, -10, 10, -0.35, 0.03, CON2.but(dirt=False), bottom=True)
     k.box(-0.45, 0.14, -10, 10, 0.03, 0.22, St("smooth", (0.52, 0.34, 0.05)))
     if k.lod < 2:
         k.quiet += 1
@@ -1084,9 +1084,9 @@ def emplacement(k):
     """where a launcher is parked: concrete pad, low ring of gabions with grass, gap towards +x (the road), and the corner its crew has made cosy.
     The launcher stands at the origin."""
     R, n, h = 12.5, 16, 1.15
-    k.box(-7, 7, -7, 7, -0.6, 0.05, CON2)
+    k.box(-7, 7, -7, 7, -0.6, 0.05, CON2.but(dirt=False))
     k.quiet += 1
-    k.box(6.9, 16.5, -3.2, 3.2, -0.5, 0.04, CON2)
+    k.box(6.9, 16.5, -3.2, 3.2, -0.5, 0.04, CON2.but(dirt=False))
     for s in (-1, 1):
         k.box(-6.8, 6.8, *sorted((s * 6.6, s * 6.8)), 0.05, 0.058, St("smooth", (0.55, 0.36, 0.04)))
         k.box(*sorted((s * 6.6, s * 6.8)), -6.8, 6.8, 0.05, 0.058, St("smooth", (0.55, 0.36, 0.04)))
@@ -1228,8 +1228,8 @@ def radome(k):
     k.quiet += 1
     tri([[(x * 0.985, y * 0.985, z) for x, y, z in q] for q in P], True)
     W = St("cloth", (0.26, 0.025, 0.05), dirt=False)
-    k.lathe((0, 0, z0 - 0.22), [(7.6, 0.62), (6.92, 0.55), (6.82, 0.45), (6.82, 0.10), (6.90, 0.0), (7.2, 0.0)], St("smooth", (0.50, 0.33, 0.06), dirt=False), 40)      # cornice, closes the joint to the dome
-    k.lathe((0, 0, z0 + 0.36), [(6.86, 0.05), (6.86, 0.0)], Glow((1.0, 0.25, 0.55), 1.4), 40)
+    k.lathe((0, 0, z0 - 0.22), [(7.0, 0.70), (6.60, 0.66), (6.52, 0.58), (6.52, 0.12), (6.60, 0.0), (7.2, 0.0)], St("smooth", (0.50, 0.33, 0.06), dirt=False), 40)      # cornice, closes the joint to the dome
+    k.lathe((0, 0, z0 + 0.36), [(6.50, 0.05), (6.50, 0.0)], Glow((1.0, 0.25, 0.55), 1.4), 40)
     for i in range(m):
         a, b = 2 * math.pi * (i - 0.5) / m, 2 * math.pi * (i + 0.5) / m
         lo = 2.4 if i == 0 else 0.0
@@ -1382,7 +1382,7 @@ def camp_ground(k):
     x0, x1, y0, y1 = -552.0, -518.0, 198.0, 252.0
     for a, b in (((x0, y0), (x1, y0)), ((x1, y0), (x1, y1)), ((x1, y1), (x0, y1)), ((x0, y1), (x0, y0)), ((x0, 225), (x1, 225))):
         P([a, b], 0.13, 1, 0.03, 0.03)
-    c = [(-535 + 6 * math.cos(math.pi * i / 12), 225 + 6 * math.sin(math.pi * i / 12)) for i in range(25)]
+    c = [(-535 + 6 * math.cos(math.pi * i / 24), 225 + 6 * math.sin(math.pi * i / 24)) for i in range(49)]
     P(c, 0.13, 1, 0.03, 0.03)
     for y, s in ((y0, 1), (y1, -1)):
         P([(-543, y), (-543, y + s * 8), (-527, y + s * 8), (-527, y)], 0.13, 1, 0.03, 0.03)

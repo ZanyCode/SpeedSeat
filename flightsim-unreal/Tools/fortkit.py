@@ -278,6 +278,11 @@ class FK(kitmesh.K):
                         hit += 1
                 s += c * (e * hit / 2)
             return s
+        soft = {}                                                      # normals of the smooth faces round a point, so that light runs on over them
+        for p in me.polygons:
+            if p.use_smooth:
+                for v in p.vertices:
+                    soft[v] = soft.get(v, Vector((0, 0, 0))) + p.normal * p.area
         seen = {}
 
         def face_light(i):
@@ -291,9 +296,11 @@ class FK(kitmesh.K):
             if own[i]:
                 continue
             p = me.polygons[i]
-            n = p.normal
             for li in p.loop_indices:
-                v = co[me.loops[li].vertex_index]
+                vi = me.loops[li].vertex_index
+                v, n = co[vi], p.normal
+                if p.use_smooth and soft[vi].length > 1e-9 and soft[vi].normalized().dot(n) > 0.6:
+                    n = soft[vi].normalized()
                 key = (round(v.x, 2), round(v.y, 2), round(v.z, 2), round(n.x, 1), round(n.y, 1), round(n.z, 1))
                 if key not in memo:
                     s = v + (p.center - v) * min(0.35, 0.09 / max(0.02, (p.center - v).length)) + n * 0.015

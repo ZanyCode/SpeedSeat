@@ -176,7 +176,7 @@ EARTH_COL = """
 float3 n = normalize(VN); float f = Nb.r, k = Na.r;
 float3 e = Ce.rgb * 0.95, s = Cg.rgb * 0.75, c;
 float grass = smoothstep(0.30, 0.62, k * 0.7 + f * 0.3 + (n.z - 0.6) * 0.5);
-float3 g = lerp(float3(0.105, 0.125, 0.036), float3(0.225, 0.195, 0.080), smoothstep(0.35, 0.7, f * 0.5 + k * 0.5)) * (0.55 + 0.9 * dot(Cg.rgb, 0.5));      // dry island grass
+float3 g = lerp(float3(0.115, 0.115, 0.045), float3(0.235, 0.190, 0.105), smoothstep(0.35, 0.7, f * 0.5 + k * 0.5)) * (0.55 + 0.9 * dot(Cg.rgb, 0.5));      // dry island grass
 c = lerp(lerp(e, s, 0.35), g, grass * 0.88);
 R = 0.95;
 return c;
@@ -412,7 +412,7 @@ def build(c):
     mark(["FortHome:bunker"], 470, 330, 60.1, 180)
     mark(["FortHome:shelter_1"], -737, 662, 16.1, 180)
     for name, y in P.SHELTERS:
-        put(name, -735.0, y, 16.0, 180.0, single=True)
+        put(name, -735.0, y, 16.03, 180.0, single=True)
     put("radar_dish", 806.0, 622.0, c.H(*c.world(806.0, 622.0)) + 6.1, 0.0, tags=["FortRadar:gipfel:9"], movable=True)
 
     # ---- camp

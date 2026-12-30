@@ -646,7 +646,7 @@ def giant(k):
     def back(z, x, w, b, d=0.55):
         return [(x + q, y, z) for y, q in ((-w, d * 0.5), (-w * 1.04, -b * 0.6), (-w * 0.95, -b), (-w * 0.76, -b * 0.55), (-w * 0.60, 0.0), (0, 0.05), (w * 0.60, 0.0), (w * 0.76, -b * 0.55), (w * 0.95, -b), (w * 1.04, -b * 0.6), (w, d * 0.5), (w * 0.6, d), (-w * 0.6, d))]
     B = [back(3.9, 1.25, 1.62, 0.55), back(4.8, 1.42, 1.72, 0.95), back(5.9, 1.68, 1.74, 1.0), back(6.8, 1.92, 1.80, 0.75), back(7.5, 2.10, 1.62, 0.50), back(8.0, 2.23, 1.10, 0.62), back(8.6, 2.36, 1.02, 0.70), back(9.15, 2.48, 0.90, 0.5), back(9.4, 2.56, 0.62, 0.15, 0.35)]
-    k.loft([r for r in B], PAD, ends=(True, True))
+    k.loft([r[::-1] for r in B], PAD, ends=(True, True))
     for s in (-1, 1):                                                             # stripes and belts
         for (z0, x0, _, _), (z1, x1, _, _) in zip(((4.3, 1.32, 0, 0), (5.9, 1.68, 0, 0)), ((5.9, 1.68, 0, 0), (7.45, 2.09, 0, 0))):
             y = s * 0.62
@@ -906,7 +906,7 @@ def ring(k, R0, R1, z0, z1, n, st, gap=None):
 def silo_top(k):
     """collar of the shaft, two sliding halves of the lid pushed apart on rails, railing with an opening where the stairs arrive"""
     n = 24 if k.lod < 2 else 12
-    ring(k, 8.5, 14.5, -1.2, 0.02, n, CON2)
+    ring(k, 8.5, 14.5, -1.2, 0.02, n, CON2.but(dirt=False))
     a1 = -math.pi / 2 + 0.55 + 2 * math.pi * (5 / 24)                                              # end of the stairs
     for i in range(n):
         a, b = 2 * math.pi * i / n, 2 * math.pi * (i + 1) / n
@@ -1124,14 +1124,29 @@ def pen_house(k):
     """small concrete house over the shaft, door to +x"""
     n = 20 if k.lod < 2 else 10
     k.quiet += 1
-    k.box(-8.5, 8.5, -8.5, 8.5, -2.0, 0.0, CON2, top=False)
-    ring_sq = [(8.5, 8.5), (-8.5, 8.5), (-8.5, -8.5), (8.5, -8.5)]
+    CP = CON2.but(dirt=False)                                                                            # slab on the slope, steps to the door
+    k.box(-6.5, 6.5, -6.5, 6.5, -5.0, 0.0, CON2, top=False)
+    for sx in (-1, 1):
+        for sy in (-1, 1):                                                                               # corners the ring below leaves open
+            t = [(6.5 * sx, 6.5 * sy, 0.0)] + [(x, y, 0.0) for x, y in ((6.5 * sx, 6.5 * sy * 0.7), (6.5 * sx * 0.7, 6.5 * sy))]
+            k.poly(t if sx * sy < 0 else [t[0], t[2], t[1]], CP.but(col=tuple(v * 0.98 for v in CP.col)))
+    k.quiet -= 1
+    for i in range(11):
+        k.box(6.5 + 0.32 * i, 6.5 + 0.32 * (i + 1), -1.5, 1.5, -0.18 * (i + 1) - 1.2, -0.18 * (i + 1), CP)
+        k.block(6.5 + 0.32 * i, 6.5 + 0.32 * (i + 1), -1.5, 1.5, -0.18 * (i + 1) - 1.2, -0.18 * (i + 1))
+    k.quiet += 1
+    if k.lod < 2:
+        k.quiet -= 1
+        for a, b in (((6.4, 1.6), (6.4, 6.4)), ((6.4, 6.4), (-6.4, 6.4)), ((-6.4, 6.4), (-6.4, -6.4)), ((-6.4, -6.4), (6.4, -6.4)), ((6.4, -6.4), (6.4, -1.6))):
+            k.rail(a, b, 0.0, OCH, gap=0.9)
+            k.block(*sorted((a[0] - 0.04, b[0] + 0.04)), *sorted((a[1], b[1] + 0.05)), 0, 1.0) if a[0] == b[0] else k.block(*sorted((a[0], b[0])), a[1] - 0.05, a[1] + 0.05, 0, 1.0)
+        k.quiet += 1
     for i in range(n):                                                                                   # slab with the round hole
         a, b = 2 * math.pi * i / n, 2 * math.pi * (i + 1) / n
-        f = lambda t: 8.5 / max(abs(math.cos(t)), abs(math.sin(t)))      # noqa: E731
-        k.poly([(4.6 * math.cos(a), 4.6 * math.sin(a), 0.0), (f(a) * math.cos(a), f(a) * math.sin(a), 0.0), (f(b) * math.cos(b), f(b) * math.sin(b), 0.0), (4.6 * math.cos(b), 4.6 * math.sin(b), 0.0)], CON2)
+        f = lambda t: 6.5 / max(abs(math.cos(t)), abs(math.sin(t)))      # noqa: E731
+        k.poly([(4.6 * math.cos(a), 4.6 * math.sin(a), 0.0), (f(a) * math.cos(a), f(a) * math.sin(a), 0.0), (f(b) * math.cos(b), f(b) * math.sin(b), 0.0), (4.6 * math.cos(b), 4.6 * math.sin(b), 0.0)], CP)
         k.quiet -= 1
-        k.solid([(r * math.cos(t), r * math.sin(t), z) for t in (a, b) for r in (4.6, 8.5) for z in (-0.5, 0.0)])
+        k.solid([(r * math.cos(t), r * math.sin(t), z) for t in (a, b) for r in (4.6, 6.5) for z in (-0.5, 0.0)])
         k.quiet += 1
     R = 5.1
     for i in range(n):
