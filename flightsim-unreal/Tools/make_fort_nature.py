@@ -280,6 +280,9 @@ for k, v in rows.items():
     put(k, "cliffs", np.array(v), 0, True, True, 1)
 print("cliffs", {k: len(v) for k, v in rows.items()})
 np.save(os.path.join(OUT, "fort_walls", "bare.npy"), want & ~hidden)
+import fort_rooms  # noqa: E402
+fort_rooms.clean(list(layers.values()))          # nothing reaches into a room, tunnel, opening, house, walking route or road, in all three dimensions
+layers = {k: v for k, v in layers.items() if v["at"]}
 json.dump({"layers": list(layers.values())}, open(os.path.join(OUT, "fort_nature.json"), "w"))
 print(len(layers), "layers,", sum(len(v["at"]) for v in layers.values()), "pieces,", round(os.path.getsize(os.path.join(OUT, "fort_nature.json")) / 1e6, 1), "MB")
 im = np.zeros((N, N, 3), np.uint8) + (np.clip(h, 0, 255) * .5).astype(np.uint8)[..., None]
