@@ -113,7 +113,7 @@ class FK(kitmesh.K):
         self.poly(R[0][::-1], st)
         self.poly(R[-1], st)
 
-    def bedding(self, x0, x1, y0, y1, z, st, amp=0.02, drop=0.0, seed=0, n=10, m=6, puff=0.0):
+    def bedding(self, x0, x1, y0, y1, z, st, amp=0.02, drop=0.0, seed=0, n=10, m=6, puff=0.0, stripe=None):
         """cloth that lies on something: folds of height amp, hangs down by drop over the long sides, puff: thicker in the middle (pillow)"""
         a_, b_ = seed * 1.7, seed * 0.9
         def P(i, j):
@@ -125,12 +125,12 @@ class FK(kitmesh.K):
         g, self.grid = self.grid, 0
         for i in range(n):
             for j in range(m):
-                self.poly([P(i, j), P(i + 1, j), P(i + 1, j + 1), P(i, j + 1)], st, smooth=True)
+                self.poly([P(i, j), P(i + 1, j), P(i + 1, j + 1), P(i, j + 1)], stripe if stripe and i in (1, n - 2) else st, smooth=True)
             for j, o in ((0, -1), (m, 1)) if drop else ():
                 w = lambda i_, h: P(i_, j) + Vector((0, o * (0.012 + 0.012 * math.sin(i_ * 1.9 + a_) * h), -(drop * (1 + 0.16 * math.sin(i_ * 0.8 + b_)) * h)))      # noqa: E731
                 for h0, h1 in ((0.0, 0.5), (0.5, 1.0)):
                     q = [w(i, h1), w(i + 1, h1), w(i + 1, h0), w(i, h0)]
-                    self.poly(q if o < 0 else q[::-1], st, smooth=True)
+                    self.poly(q if o < 0 else q[::-1], stripe if stripe and i in (1, n - 2) else st, smooth=True)
         for i, o in ((0, -1), (n, 1)):
             for j in range(m):
                 q = [P(i, j), P(i, j + 1), P(i, j + 1) - Vector((0, 0, 0.05 + amp)), P(i, j) - Vector((0, 0, 0.05 + amp))]
@@ -337,9 +337,9 @@ class FK(kitmesh.K):
         self.cyl((x, y, z + h), 0.011, 0.012, 0.018, St("wood", (0.6, 0.42, 0.25), dirt=False), 8)
 
     # ---- light
-    def lamp(self, p, power=1.0, col=(1.0, 0.90, 0.74), r=0.15):
-        """power: light on a surface 1 m away, 1 = the sun"""
-        self.lamps.append((self.m @ Vector(p), power, Vector(col), r))
+    def lamp(self, p, power=1.0, col=(1.0, 0.90, 0.74), r=0.15, shade=0.0, aim=None):
+        """power: light on a surface 1 m away, 1 = the sun; shade: 1 = under a shade that lets nothing out to the side and upwards; aim: direction of a spotlight"""
+        self.lamps.append((self.m @ Vector(p), power, Vector(col), r, shade, (self.m.to_3x3() @ Vector(aim)).normalized() if aim else None))
 
     def tube(self, x, y, z, along="x", L=1.5, power=1.6, col=(1.0, 0.95, 0.84), box=True, n=2):
         """neon tube below a ceiling at z"""
@@ -357,7 +357,7 @@ class FK(kitmesh.K):
         self.inside = s
         for i in range(n):
             t = (i + 0.5) / n * 2 - 1
-            self.lamp((x + (a * t if along == "x" else 0), y + (b * t if along == "y" else 0), z - 0.24), power / n, col, 0.3)
+            self.lamp((x + (a * t if along == "x" else 0), y + (b * t if along == "y" else 0), z - 0.24), power / n * 1.15, col, 0.3, 0.55)
 
     def cage(self, p, n=(0, 0, -1), power=1.0, col=(1.0, 0.80, 0.52)):
         """bulkhead lamp on a wall or ceiling, n = away from it"""
@@ -374,9 +374,11 @@ class FK(kitmesh.K):
         self.quiet -= 1
         self.lamp(p + n * 0.45, power * 1.25, col, 1.05)                    # wide: a point this close to the wall lit single corners of the mesh
 
-    def bake(self, ob, rays=20, bounce=True):
+    rays = 28
+
+    def bake(self, ob, rays=None, bounce=True):
         """light of the lamps and of the sky on every face of a room"""
-        me = ob.data
+        rays, me = rays or self.rays, ob.data
         idx = np.empty(len(me.polygons), int)
         me.polygons.foreach_get("material_index", idx)
         faces = [i for i in range(len(idx)) if idx[i] in (2, 4)]
@@ -404,7 +406,7 @@ class FK(kitmesh.K):
 
         def direct(p, n):
             s = Vector((0, 0, 0))
-            for q, pw, c, r in self.lamps:
+            for q, pw, c, r, shade, aim in self.lamps:
                 d = q - p
                 l2 = d.length_squared
                 if l2 > pw * 900.0:
@@ -414,6 +416,12 @@ class FK(kitmesh.K):
                 if cos <= 0:
                     continue
                 e = pw * cos / (l2 + r * r + (0.25 if n.z > -0.7 else 2.5))      # a ceiling right above its lamp: soft, without the edge of the lamp's own shadow
+                if shade:                                              # d.z / l: 1 = straight below the lamp
+                    t_ = min(1.0, max(0.0, (d.z / l - 0.05) / 0.75))
+                    e *= 1.0 - shade * (1.0 - t_ * t_ * (3 - 2 * t_))
+                if aim:                                                # cone of about 30 degrees with a soft edge
+                    t_ = min(1.0, max(0.0, (-d.dot(aim) / l - 0.76) / 0.16))
+                    e *= 0.015 + 0.985 * t_ * t_ * (3 - 2 * t_)
                 if e < 0.0015:
                     continue
                 hit = 0
@@ -476,7 +484,7 @@ class FK(kitmesh.K):
                                 g += Vector((q.x * a.x, q.y * a.y, q.z * a.z))
                     k = 1.0 / rays
                     amb = self.ambient * (1.0 - 0.75 * near * k)
-                    e = (e + g * k * 1.7 + Vector((amb, amb, amb))) * (1.0 - 0.55 * min(1.0, 1.7 * close * k))        # dark where things touch
+                    e = (e + g * k * 1.7 + Vector((amb, amb, amb))) * (1.0 - 0.72 * min(1.0, 1.9 * close * k))        # dark where things touch
                     memo[key] = (e.x, e.y, e.z, sky * k)
                 r_ = memo[key]
                 A[li].uv, B[li].uv = (r_[0], r_[1]), (r_[2], r_[3])

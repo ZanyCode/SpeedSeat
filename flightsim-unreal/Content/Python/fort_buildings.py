@@ -55,6 +55,7 @@ float3 L = float3(U3.x, 1.0 - U3.y, U4.x); float sky = saturate(1.0 - U4.y);
 float3 paint = VC.rgb * VC.rgb;
 if (below > 6.5 && below < 7.5) return paint * U3.x * 3.18;                           // lamps
 L += sky * float3(0.36, 0.42, 0.50) * lerp(1.0, 0.03, Night);
+L *= pow(clamp(dot(L, 0.333) / 0.38, 0.12, 2.5), 0.28);                                     // dark corners darker, pools of light brighter
 float k = S - 20.0, up = saturate(abs(VN.z) * 2.5 - 1.2); float3 p = LWCToFloat(P) * 0.01;
 float mix2 = smoothstep(0.42, 0.62, Na.r); if (k < 3.5) { C = lerp(C, C2, mix2 * 0.85); }          // a second, larger look of the same surface in patches: no repeating stain
 float hide = k > 11.5 && k < 12.5 ? 1.0 - 0.55 * smoothstep(0.7, 1.6, sin(p.x * 0.61 + 1.3 * sin(p.z * 0.9)) + sin(p.y * 0.47 + 1.7 * sin(p.z * 0.7 + p.x * 0.23))) : 0.0;      // sheets: rust only in some places, so that the pattern does not repeat
@@ -67,7 +68,15 @@ if (k > 1.5 && k < 3.5) {                                                       
   float2 id = floor(q); if (!straight) id.x = 0.0;
   float j = smoothstep(0.012 + w.y, 0.003, e.y) * saturate(0.03 / w.y); if (straight) j = max(j, smoothstep(0.012 + w.x, 0.003, e.x) * saturate(0.03 / w.x));
   float2 h = (abs(frac(q) - 0.5) - 0.28) * sz; float hole = (!fl && straight) ? smoothstep(0.030 + w.x, 0.018, length(h)) * saturate(0.03 / w.x) : 0.0;
-  c *= (0.92 + 0.16 * frac(sin(dot(id, float2(12.99, 78.23))) * 43758.5)) * (1.0 - 0.55 * max(j, hole));
+  float hs = frac(sin(dot(id, float2(12.99, 78.23))) * 43758.5);                            // no two panels alike: some new and pale, some old and damp
+  c *= (0.84 + 0.26 * hs) * (1.0 - 0.55 * max(j, hole)); c *= hs > 0.86 ? float3(1.10, 1.09, 1.05) : hs < 0.14 ? float3(0.86, 0.90, 0.90) : float3(1, 1, 1);
+  if (!fl) {                                                                                // water that came through the joints and ran down, mud at the foot
+    float a = p.x + p.y * 0.83, run_ = smoothstep(1.15, 1.75, sin(a * 1.31) + sin(a * 3.7 + 1.0) * 0.6 + (Na.r - 0.5) * 1.4) * (0.45 + 0.55 * frac(q.y));
+    c *= lerp(float3(1, 1, 1), float3(0.55, 0.52, 0.46), run_ * 0.75);
+  }
+}
+if (k > 8.5 && k < 9.5) {                                                                 // cloth: the weave catches the light, rubbed spots
+  c *= (0.86 + 0.28 * Na.r) * (0.90 + 0.20 * frac(dot(floor(p.xy * 160.0), float2(0.5, 0.5))) * saturate(0.02 / max(fwidth(p.x) + fwidth(p.y), 1e-5)));
 }
 float2 n = N.rg * 2.0 - 1.0; float rough = N.b;
 float3 V = normalize(LWCToFloat(Cam) - LWCToFloat(P)), T0 = up > 0.5 ? float3(1, 0, 0) : normalize(cross(float3(0, 0, 1), VN)), B0 = up > 0.5 ? float3(0, 1, 0) : float3(0, 0, 1);
@@ -84,6 +93,7 @@ return (c * L + F * lamp * dot(L, 0.333) * 1.6 * (up > 0.5 && VN.z < 0.0 ? 0.0 :
 PRINT_COL = """
 if (1.0 - U2.y > 6.5 && 1.0 - U2.y < 7.5) return T.rgb * U3.x * 3.18;                 // screens
 float3 L = float3(U3.x, 1.0 - U3.y, U4.x) + saturate(1.0 - U4.y) * float3(0.36, 0.42, 0.50) * lerp(1.0, 0.03, Night);
+L *= pow(clamp(dot(L, 0.333) / 0.38, 0.12, 2.5), 0.28);
 return T.rgb * L * 3.18 * Level;
 """
 LEVEL = 1.0

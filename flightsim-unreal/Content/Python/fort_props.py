@@ -17,7 +17,7 @@ THINGS = {
     "crate": ("wlkjbhn", 0, 512), "crate_long": ("wlkjde2", 0, 512), "box_green": ("ud4nfhofa", 0, 512), "trunk": ("uh2ucdkfa", 0, 512), "crate_rope": ("ydxseav", 0, 512), "crate_small": ("vlqjdg2", 0, 512),
     "crate_open": ("vijncb3", 0, 512), "barrel_green": ("teufceuda", 0, 512), "barrel_red": ("tewscfuda", 0, 512), "drum_blue": ("vgyiciqaw", 0, 512), "pallet": ("vh1icei", 0, 512), "pallet_tarp": ("xiwcfassc", 0, 1024),
     "tarped": ("vh3lbfy", 0, 1024), "jerrycans": ("ucuwaddfa", 0, 512), "bin": ("ucynedrfa", 0, 512), "toolbox": ("vhvpado", 0, 512), "wrench": ("wlkmeji", 0, 256), "hammer": ("tmrldgyhw", 0, 256), "saw": ("wlkldew", 0, 256),
-    "valve": ("xmqgcea", 1, 512), "fuses": ("vgyiedcaw", 0, 1024), "switch": ("ybjsdbu", 0, 256), "fusebox": ("ujyqaelga", 0, 512), "pot": ("wdktcix", 0, 512), "pan": ("yjwebaq", 0, 256), "cabinet": ("vjhledeaw", 0, 1024),
+    "valve": ("xmqgcea", 1, 512), "fuses": ("vgyiedcaw", 0, 512), "switch": ("ybjsdbu", 0, 256), "fusebox": ("ujyqaelga", 0, 512), "pot": ("wdktcix", 0, 512), "pan": ("yjwebaq", 0, 256), "cabinet": ("vjhledeaw", 0, 1024),
     "rack": ("vhtmaifaw", 0, 512), "steel_table": ("vhtpearaw", 0, 512), "sandbags": ("yd0laif", 0, 1024), "sandpile": ("yd0tae2", 0, 512), "tarp": ("vieldbo", 0, 1024), "mat": ("yjzobe3", 0, 512), "bucket": ("xi4tehh", 0, 256),
     "panel_a": ("xk0ldeziy", 2, 1024), "panel_b": ("xk0ldeziy", 3, 1024), "sack": ("xiwoaii", 0, 512),
     "desk": ("yfclfi0", 0, 1024), "armchair": ("ygosbjh", 0, 512), "files_cab": ("yf1fafl", 0, 512), "files": ("yfnjcbs", 0, 512), "binder": ("yghlef3", 0, 256), "tray": ("yfnkcdi", 0, 256), "towel": ("vgbibg0", 0, 256),

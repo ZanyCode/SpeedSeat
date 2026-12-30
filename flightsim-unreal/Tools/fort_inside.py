@@ -163,7 +163,7 @@ def bed(k, x, y, z, yaw, col=(0.13, 0.17, 0.10), messy=False):
             k.box(-0.9 + i * 0.3, -0.87 + i * 0.3, -0.42, 0.42, h - 0.015, h, IRON, bottom=True)
         k.box(-0.97, 0.97, -0.42, 0.42, h, h + 0.11, S("f_cotton", 0.52, 0.50, 0.43), bottom=True)                      # mattress, sheet, blanket, pillow
         k.bedding(-0.96, 0.10, -0.425, 0.425, h + 0.112, S("f_cotton", 0.66, 0.65, 0.60), 0.008, 0.07, s_, 8, 5)
-        k.bedding(-0.20 if messy else -0.42, 0.985, -0.44, 0.44, h + (0.135 if messy else 0.125), S("f_cotton", *(v * 1.7 for v in col)), 0.030 if messy else 0.010, 0.16, s_ + 2, 12, 7)
+        k.bedding(-0.20 if messy else -0.42, 0.985, -0.44, 0.44, h + (0.135 if messy else 0.125), S("f_cotton", *(v * 1.7 for v in col)), 0.034 if messy else 0.016, 0.16, s_ + 2, 16, 8, stripe=S("f_cotton", 0.42, 0.38, 0.28))
         k.bedding(-0.50, -0.30, -0.44, 0.44, h + 0.145, S("f_cotton", 0.66, 0.65, 0.60), 0.010, 0.13, s_ + 4, 3, 6) if not messy else None          # the sheet turned back over the blanket
         k.bedding(-0.93, -0.55, -0.30, 0.30, h + 0.13, S("f_cotton", 0.68, 0.67, 0.63), 0.010, 0.0, s_ + 5, 7, 8, puff=0.085)
     k.pop()
@@ -401,7 +401,7 @@ def lagezentrum(k, x0, x1, y0, y1):
             k.lathe((x, y, 3.9), [(0.42, 0.0), (0.36, 0.10), (0.10, 0.25), (0, 0.27)], GRN, 14)
             k.cyl((x, y, 3.90), 0.30, 0.30, 0.03, Glow((1.0, 0.86, 0.6), 2.4), 14, bottom=True)
             k.quiet -= 1
-            k.lamp((x, y, 3.8), 5.5, (1.0, 0.84, 0.6), 0.25)
+            k.lamp((x, y, 3.8), 7.5, (1.0, 0.84, 0.6), 0.25, 0.8)
     sc = [("s_radar1", "s_text", "s_scope"), ("s_cards", "s_radar2", "s_text"), ("s_scope", "s_radar1", "s_cards")]
     for r, y in enumerate((14.2, 11.2)):
         for i, x in enumerate((43.8, 56.2) if r == 0 else (44.6, 55.4)):
@@ -613,9 +613,24 @@ def crew(k, y1):
             c_ = (S("f_cotton", 0.13, 0.15, 0.08), S("f_cotton", 0.40, 0.30, 0.16), S("f_cotton", 0.10, 0.15, 0.24))[i % 3]
             ov = lambda w, d, z_, o=0.0: [(31.09 + d * math.cos(2 * math.pi * j / 16) * (1 + 0.22 * math.sin(3 * 2 * math.pi * j / 16 + i)), y_ + o + w * math.sin(2 * math.pi * j / 16), z_ + 0.01 * math.sin(j * 2.1)) for j in range(16)]      # noqa: E731
             k.loft([ov(0.17, 0.060, 0.80), ov(0.165, 0.062, 1.05), ov(0.14, 0.058, 1.35), ov(0.16, 0.055, 1.58), ov(0.10, 0.045, 1.70), ov(0.03, 0.02, 1.76)], c_, ends=(True, True))
-    k.box(59.9, 63.7, -7.7, -5.3, 0.0, 0.014, S("f_cotton", 0.34, 0.07, 0.05))                        # carpet of the commander
-    k.box(60.1, 63.5, -7.5, -5.5, 0.014, 0.018, S("f_cotton", 0.42, 0.30, 0.13))
-    k.box(60.35, 63.25, -7.25, -5.75, 0.018, 0.022, S("f_cotton", 0.30, 0.06, 0.05))
+    RG = [S("f_cotton", 0.30, 0.055, 0.045), S("f_cotton", 0.44, 0.33, 0.16), S("f_cotton", 0.07, 0.09, 0.15), S("f_cotton", 0.40, 0.08, 0.055)]
+    n_, m_ = 38, 24                                                                                # carpet of the commander: knotted, border, rows of diamonds, fringe, not quite flat
+    def cp(i, j):
+        x, y = 59.9 + 3.8 * i / n_, -7.7 + 2.4 * j / m_
+        return (x + 0.012 * math.sin(y * 3.0), y + 0.015 * math.sin(x * 2.3), 0.010 + 0.006 * max(0.0, math.sin(x * 2.9 + y * 1.3)) + 0.010 * max(0.0, math.sin(x * 1.1 - y * 2.2)) ** 4)
+    g_, k.grid = k.grid, 0
+    for i in range(n_):
+        for j in range(m_):
+            e = min(i, n_ - 1 - i, j, m_ - 1 - j)
+            u, v = abs((i % 9) - 4), abs(((j + 3) % 9) - 4)
+            c_ = RG[0] if e == 0 else RG[1] if e in (1, 4) else RG[2 if (i + j) % 3 else 1] if e in (2, 3) else RG[1] if u + v == 3 else RG[2] if u + v < 3 else RG[3 if (i * 7 + j * 5) % 11 < 3 else 0]
+            k.poly([cp(i, j), cp(i + 1, j), cp(i + 1, j + 1), cp(i, j + 1)], c_, smooth=True)
+    for i, o in ((0, -1), (n_, 1)):
+        for j in range(m_ * 2):
+            a, b = Vector(cp(i, j / 2)), Vector(cp(i, j / 2 + 0.3))
+            q = [a, b, b + Vector((o * 0.07, 0.01 * math.sin(j * 1.7), -0.008)), a + Vector((o * 0.07, 0.01 * math.sin(j * 1.7), -0.008))]
+            k.poly(q[::-1] if o > 0 else q, S("f_cotton", 0.62, 0.55, 0.40))
+    k.grid = g_
     for q in (1.45, 1.85):                                                                         # shelf with plates and mugs in the mess
         k.box(56.72, 57.0, -5.4, -2.9, q, q + 0.03, WOODI, bottom=True)
         for i in range(7):
@@ -632,7 +647,7 @@ def crew(k, y1):
 def secret(k):
     """stairs down behind the sign 'boiler room, very boring', then a hall with the wonder weapon"""
     k.inside = k.closed = True
-    k.grid = 1.3
+    k.grid = 0.95
     x0, x1, y0, y1, F, C = 84.6, 112.0, -5.0, 20.0, -13.6, -1.1
     # stairs from (64.8, 0) to (84.6, F)
     a, b, n = 64.8, 84.6, 74
@@ -686,7 +701,7 @@ def secret(k):
         k.beam(p, p + d * 0.7, 0.6, 0.6, IRON)
         k.beam(p + d * 0.70, p + d * 0.74, 0.5, 0.5, Glow((1.0, 0.92, 0.78), 3.0))
         k.quiet -= 1
-        k.lamp(p + d * 1.1, 42.0 if sx < 0 else 26.0, (1.0, 0.90, 0.74), 0.3)
+        k.lamp(p + d * 1.1, 120.0 if sx < 0 else 75.0, (1.0, 0.90, 0.74), 0.3, aim=d)
     k.quiet += 1                                                              # painted ring
     for i in range(48):
         t, v = 2 * math.pi * i / 48, 2 * math.pi * (i + 0.8) / 48
@@ -695,7 +710,19 @@ def secret(k):
     console(k, 90.0, -2.0, F, 180 + 25, 2.6, ("s_seat", "s_scope"))
     chair(k, 89.0, -2.6, F, 25)
     k.plate("blueprint", (x0 + 0.03, 9.2, F + 2.0), Y, Z, w=4.4)
-    k.lamp((87.4, 9.2, F + 3.4), 3.0)
+    k.lamp((86.6, 9.2, F + 4.0), 7.0, r=0.3, shade=0.9)
+    for y in (-1.5, 17.0):                                                     # small lamps by the walls, the corners between stay dark
+        k.cage((x1, y, F + 3.6), (-1, 0, 0), 3.0, (1.0, 0.72, 0.42))
+    k.quiet += 1                                                               # supply of the wonder weapon: far more cables than it needs
+    for i in range(5):
+        r_ = 0.05 + 0.02 * (i % 3)
+        k.pipe([(x0 + 0.12, 6.2 - i * 0.22, F + 7.6 - i * 0.05), (x0 + 0.12, y0 + 0.9 + i * 0.05, F + 7.6 - i * 0.05), (x0 + 0.9 + i * 0.05, y0 + 0.12, F + 7.6 - i * 0.05), (x1 - 0.9, y0 + 0.12, F + 7.6 - i * 0.24)], r_, (IRON, RUB, RUB, YEL, IRON)[i], 6)
+    k.box(x0, x0 + 0.35, 5.0, 6.5, F + 7.0, F + 8.2, GRN)                       # they start in this box
+    for y in (12.8, 13.4, 14.0):
+        k.pipe([(x0 + 0.14, y, F + 0.1), (x0 + 0.14, y, C - 0.2)], 0.09, IRON, 8)
+        for z in (F + 2.8, F + 6.0, F + 9.2):
+            k.cyl((x0 + 0.14, y, z), 0.13, 0.13, 0.10, IRON, 10, bottom=True)
+    k.quiet -= 1
     k.print_("emblem", (x1 - 0.02, 7.5, F + 8.0), NY, Z, w=5.0)
     k.plate("secret", (x1 - 0.04, 7.5, F + 4.4), NY, Z, w=5.0)
     for x, y in ((108.6, -3.2), (109.9, -3.1), (109.2, -1.8)):                    # spare spindles
@@ -831,8 +858,9 @@ def tunnel(k):
                 k.solid([q(r, s, z) for r in (A, B) for s in (s0, s1) for z in (z0, z1)])
         for j, r in enumerate(rings[1:-1]):
             p = r[0] + Vector((*(lx * -1.93), 2.25))
-            if j % 2 == 0:
-                k.cage(p, (lx.x, lx.y, 0), 3.2, (1.0, 0.78, 0.48))
+            if j % 2 == 0:                                                              # every 14 m, dim between them
+                k.cage(p, (lx.x, lx.y, 0), 0.9, (1.0, 0.76, 0.45))
+                k.lamp(p + Vector((lx.x, lx.y, 0)) * 1.7, 2.9, (1.0, 0.76, 0.45), 0.8)      # most of it from the middle: the mesh is coarse next to the lamp
         k.quiet += 1
         for s, z, r_, c in ((1.88, 1.9, 0.06, RED_), (1.88, 1.7, 0.045, S("smooth", 0.3, 0.31, 0.3))):
             k.pipe([q(r, s, z) for r in rings], r_, c, 6)
@@ -866,7 +894,8 @@ def helix(k, R, r, z0, z1, a0, turns, n, st=IRON, rail=True, seg=24, posts=1):
     k.quiet += 1
     for i in range(N):
         k.poly([P(i, r), P(i, R), P(i + 1, R), P(i + 1, r)], st)
-        k.poly([P(i + 1, r, -0.10), P(i + 1, R, -0.10), P(i, R, -0.10), P(i, r, -0.10)], S("f_bare", 0.20, 0.20, 0.19))
+        k.poly([P(i + 1, r, -0.10), P(i + 1, R, -0.10), P(i, R, -0.10), P(i, r, -0.10)], S("f_steel", 0.17, 0.18, 0.16))
+        k.beam(P(i, r + 0.02, -0.13), P(i, R, -0.13), 0.05, 0.07, IRON)                    # bearers, seen from below
         k.poly([P(i, r, -0.10), P(i, r, 0.0), P(i + 1, r, 0.0), P(i + 1, r, -0.10)][::-1], YEL)
         for j in range(4):                                                             # treads
             t = i + (j + 0.5) / 4
@@ -945,7 +974,7 @@ def silo(k):
     for z in (-42, -33, -24, -15, -6):                                                       # rings of light
         for i in range(6):
             a = math.pi / 3 * i + z
-            k.cage((R * 0.995 * math.cos(a), R * 0.995 * math.sin(a), z), (-math.cos(a), -math.sin(a), 0), 7.0, (1.0, 0.80, 0.52))
+            k.cage((R * 0.995 * math.cos(a), R * 0.995 * math.sin(a), z), (-math.cos(a), -math.sin(a), 0), 4.4, (1.0, 0.80, 0.52))
     for z in (-40, -28, -16):
         k.quiet += 1
         for i in range(48):
@@ -1030,13 +1059,13 @@ def ring(k, R0, R1, z0, z1, n, st, gap=None):
 
 def silo_top(k):
     """collar of the shaft, two sliding halves of the lid pushed apart on rails, railing with an opening where the stairs arrive"""
-    n = 24 if k.lod < 2 else 12
+    n = 48 if k.lod == 0 else 24 if k.lod == 1 else 12
     ring(k, 8.5, 14.5, -1.2, 0.02, n, CON2.but(dirt=False))
     a1 = -math.pi / 2 + 0.55 + 2 * math.pi * (5 / 24)                                              # end of the stairs
     for i in range(n):
         a, b = 2 * math.pi * i / n, 2 * math.pi * (i + 1) / n
         m = (a + b) / 2
-        if abs(math.atan2(math.sin(m - a1 - 0.02), math.cos(m - a1 - 0.02))) < 0.24:
+        if abs(math.atan2(math.sin(m - a1 - 0.02), math.cos(m - a1 - 0.02))) < (0.25 if n == 48 else 0.24):
             continue
         p, q = [(8.75 * math.cos(t), 8.75 * math.sin(t)) for t in (a, b)]
         k.rail(p, q, 0.02, OCH, gap=0.9)
@@ -1076,6 +1105,27 @@ def pen_portal(k):
     k.box(-3.0, D, -w - 0.08, w + 0.08, h + 0.08, H, CON2, bottom=True)
     k.box(-3.4, -3.0, -w, w, h, h + 1.0, CON2, bottom=True)
     k.box(-4.6, -3.0, -W - 0.5, W + 0.5, H - 1.4, H + 0.6, CON2, bottom=True)
+    WET = CON2.but(col=(CON2.col[0] * 0.42, CON2.col[1] * 0.50, CON2.col[2] * 0.40))
+    k.quiet += 1
+    for s in (-1, 1):                                                                              # retaining walls that run down into the rock on both sides
+        steps = [(W, H - 1.0), (W + 5, H - 5.0), (W + 10, H - 10.5), (W + 16, H - 17.0)]
+        for (u0, h0), (u1, h1) in zip(steps[:-1], steps[1:]):
+            x = -2.4 + (u0 - W) * 0.16
+            k.box(x, x + 9.0, *sorted((s * u0, s * u1)), -13.0, h1, CON2)
+            q_ = [(x, s * u0, h1), (x, s * u0, h0), (x + 9.0, s * u0, h0), (x + 9.0, s * u0, h1), (x, s * u1, h1), (x + 9.0, s * u1, h1)]
+            for f in ((0, 4, 1), (1, 4, 5, 2), (3, 2, 5)):                                          # sloping top
+                t_ = [q_[i] for i in f]
+                k.poly(t_ if s < 0 else t_[::-1], CON2)
+        for u in (w + 4.9, W - 0.6):                                                               # leaning buttresses
+            y0_, y1_ = sorted((s * u - 0.7, s * u + 0.7))
+            a_ = [(-6.6, -13.0), (-3.0, -13.0), (-3.0, H - 2.5), (-3.6, H - 2.5)]
+            k.poly([(x, y0_, z) for x, z in a_], CON2)
+            k.poly([(x, y1_, z) for x, z in a_][::-1], CON2)
+            k.poly([(-6.6, y1_, -13.0), (-6.6, y0_, -13.0), (-3.6, y0_, H - 2.5), (-3.6, y1_, H - 2.5)], CON2)
+            k.poly([(-3.6, y0_, H - 2.5), (-3.0, y0_, H - 2.5), (-3.0, y1_, H - 2.5), (-3.6, y1_, H - 2.5)], CON2)
+        k.box(-4.56, -3.0, *sorted((s * (w - 0.24), s * (w + 3.56))), -4.0, 0.9, WET)              # weed as far as the tide reaches
+        k.box(-3.05, -2.9, *sorted((s * (w + 3.5), s * W)), -4.0, 0.7, WET)
+    k.quiet -= 1
     if k.lod < 2:
         k.quiet += 1
         for i in range(9):                                                                         # teeth over the opening
@@ -1166,11 +1216,21 @@ def pen(k):
         for y in (-15.5, 15.5):
             k.quiet += 1
             k.lathe((x, y, PH - 3.6), [(0.75, 0.0), (0.62, 0.25), (0.15, 0.55), (0.0, 0.6)], GRN, 14)
-            k.cyl((x, y, PH - 3.62), 0.58, 0.58, 0.04, Glow((1.0, 0.84, 0.58), 2.6), 14, bottom=True)
+            out = (x // 12 + (y > 0)) % 3 == 1                                       # burnt out years ago, nobody has the long ladder
+            k.cyl((x, y, PH - 3.62), 0.58, 0.58, 0.04, WHT if out else Glow((1.0, 0.84, 0.58), 2.6), 14, bottom=True)
             k.pipe([(x, y, PH), (x, y, PH - 3.0)], 0.045, IRON, 6)
             k.cyl((x, y, PH - 0.10), 0.16, 0.16, 0.10, IRON, 10, bottom=True)
             k.quiet -= 1
-            k.lamp((x, y, PH - 3.8), 34.0, (1.0, 0.82, 0.56), 0.4)
+            if not out:
+                k.lamp((x, y, PH - 3.8), 58.0, (1.0, 0.82, 0.56), 0.4, 0.92)
+    k.quiet += 1                                                              # water, air and power run round the pillars, above the heads
+    for s in (-1, 1):
+        for h, r_, st in ((5.6, 0.11, IRON), (5.95, 0.07, S("smooth", 0.36, 0.10, 0.07)), (6.2, 0.045, RUB)):
+            pts = []
+            for x in range(8, int(PL), 12):
+                pts += [(x - 1.15, s * (PQ - 0.16), q + h), (x - 0.95, s * (PQ - 1.46), q + h), (x + 0.95, s * (PQ - 1.46), q + h), (x + 1.15, s * (PQ - 0.16), q + h)]
+            k.pipe([(-2.5, s * (PQ - 0.16), q + h)] + pts + [(PL - 0.4, s * (PQ - 0.16), q + h)], r_, st, 6)
+    k.quiet -= 1
     # workshop corner at the end: benches, crates, torpedo tube... now a rowing club
     k.plate("pen", (PL - 0.04, 0, 8.0), NY, Z, w=9.0)
     k.print_("emblem", (PL - 0.02, 0, 12.2), NY, Z, w=4.6)
@@ -1309,7 +1369,7 @@ def pen_house(k):
         k.poly(q, OLIVE2)
         k.poly(q[::-1], OLIVE2)
     k.box(4.4, 5.25, -1.55, 1.55, 2.4, 2.65, CON2, bottom=True)
-    k.lathe((0, 0, 3.4), [(5.7, -0.15), (5.7, 0.10), (0.6, 0.75), (0.6, 1.5), (0.9, 1.5), (0.0, 1.9)], CON2, n)
+    k.lathe((0, 0, 3.4), [(5.7, -0.15), (5.7, 0.10), (0.6, 0.75), (0.6, 1.5), (0.9, 1.5), (0.0, 1.9)], CON2, n * 2 if k.lod == 0 else n)
     k.quiet -= 1
     k.block(-5, 5, -5, 5, 3.4, 4.0)
     k.plate("pen", (5.42, 0, 3.1), *F3, w=3.0)

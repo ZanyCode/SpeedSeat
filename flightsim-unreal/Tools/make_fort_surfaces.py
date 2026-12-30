@@ -1,4 +1,4 @@
-"""Packs the surfaces of the military island (fort_surfaces.py) into slices of 1024 px: Tools/out/fort/surf/S??_<name>_C.png and _N.png.
+"""Packs the surfaces of the military island (fort_surfaces.py) into slices of 1024 px (normals 512): Tools/out/fort/surf/S??_<name>_C.png and _N.png.
 
     python Tools/dev/ssf.py py Content/Python/export_fort_surfaces.py      # pictures out of Content/Fab
     python Tools/make_fort_surfaces.py
@@ -88,7 +88,10 @@ def main():
             k = KIT[KIT.index(name[2:])]
             C, M = (read(glob.glob(os.path.join(KITP, f"K??_{k}{s}.png"))[0], "RGBA") for s in ("_C", "_N"))
         for s, A in (("_C", C), ("_N", M)):
-            Image.fromarray((np.clip(A, 0, 1) * 255 + 0.5).astype(np.uint8), "RGBA").save(os.path.join(OUT, f"S{i:02d}_{name}{s}.png"))
+            im = Image.fromarray((np.clip(A, 0, 1) * 255 + 0.5).astype(np.uint8), "RGBA")
+            if s == "_N":                                               # half the size: 14 MB less in the package, hardly to be seen in lit rooms
+                im = Image.merge("RGBA", [b.resize((N // 2, N // 2), Image.BOX) for b in im.split()])
+            im.save(os.path.join(OUT, f"S{i:02d}_{name}{s}.png"))
 
 
 if __name__ == "__main__":
