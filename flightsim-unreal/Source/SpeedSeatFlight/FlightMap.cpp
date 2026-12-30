@@ -17,6 +17,9 @@
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
 #include "TextureResource.h"
+#include "ProfilingDebugging/CsvProfiler.h"
+
+CSV_DEFINE_CATEGORY(FlightMap, true);
 
 using HudText::EWeight;
 using namespace HudStyle;
@@ -313,6 +316,7 @@ void AFlightHUD::AddMapSymbols(FCanvasPen& Pen, const FFlightMap::FView& V, ACes
 void AFlightHUD::DrawMiniMap(ACessnaPawn* P)
 {
 	if (MiniMap == 2) return;
+	CSV_SCOPED_TIMING_STAT(FlightMap, MiniMap);
 	const FFlightMap& Map = FFlightMap::Get();
 	constexpr float Size = 272.f, Border = 24.f, Strip = 40.f;
 	const FLinearColor Back(0.004f, 0.010f, 0.020f, 0.86f);
