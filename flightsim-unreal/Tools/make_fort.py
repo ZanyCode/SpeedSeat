@@ -18,6 +18,7 @@ import sys
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 from scipy import ndimage
+from scipy.interpolate import CubicSpline
 from scipy.linalg import solveh_banded
 from scipy.spatial import cKDTree
 
@@ -250,7 +251,7 @@ def limit(h, g):
 def beds(h, w, seed=64):
     """beds of lava in the faces: steps and ledges of two sizes"""
     sl = np.hypot(*np.gradient(ndimage.gaussian_filter(h, 1.5), SP))
-    for size, k, part in ((10.5, 18, 0.62), (27.0, 11, 0.50)):
+    for size, k, part in ((10.5, 18, 0.30), (27.0, 11, 0.34)):
         b = (h + 0.7 * size * noise(k, 3, seed=seed + int(size))) / size
         f = b - np.floor(b)
         m = ss(0.62, 1.05, sl) * ss(2, 6, h) * w * ss(-0.5, 0.1, noise(20, 2, seed=seed + 1 + int(size)))
@@ -399,6 +400,10 @@ _oc = noise(150, 3, seed=94)
 h = h + ss(60, 110, h) * (0.12 + 0.88 * np.maximum(ss(0.28, 0.6, _st), ss(150, 185, h))) * ss(6, 16, road_d) * ss(2, 14, _pd) * ndimage.gaussian_filter(6.5 * ss(0.02, 0.20, _oc) + 3.0 * ss(0.2, 0.34, _oc) - 3 * ss(-0.1, -0.35, _oc), 1.3)
 _g2 = np.where((road_d < 9) | (_pd < 6), 60.0, _g).astype(np.float32)
 h = np.where(is_land, np.maximum(limit(h.astype(np.float32), _g2), 0.05 * np.minimum(dl, 6)), h).astype(np.float32)
+# beside road and pads the cut above ended in an upright wall (from the sea a comb of teeth below the rim): the flank goes down from their edge as a buttress
+_top = np.where(is_land & ((road_d < 9) | (_pd < 6)) & (h > 20), h, -500).astype(np.float32)
+_flank = -limit(-_top, np.clip(1.45 + 0.9 * _n1, 1.05, 1.9).astype(np.float32))
+h = np.where(is_land, np.maximum(h, np.minimum(_flank, 1.6 * np.maximum(dl, 0))), h).astype(np.float32)
 h = np.where(is_land, beds(h, ss(25, 40, _keep) * ss(5, 20, road_d) * ss(3, 14, _pd) * ss(50, 70, h), 164), h).astype(np.float32)
 # single points that stand out look like broken ground from near by: rounded beside the roads, a little everywhere up there
 _soft = ss(45, 60, h) * np.where(road_d < 70, 0.9, 0.45) * ss(4.0, 9.0, road_d) * ss(1, 8, _pd)
@@ -415,7 +420,9 @@ h = pads_in(h)
 for s in LAUNCH:
     h = level(h, pad_d[f"launcher{s['id']}"], s["z"], 1.1, 0.7, 0.3, 90 + s["id"])
 _ro = np.where(np.minimum.reduce([pad_d[k] for k in pad_d]) > 0, np.maximum(road_d - 5.5, 0), 99)          # the bank of a pad does not lie on a road
-h = np.where(_ro < 25, np.clip(h, _rz - 0.6 * _ro, _rz + 0.9 * _ro), h).astype(np.float32)
+# steeper farther out, so that it meets the mountain: a limit that ended at 30 m left a wall of 30 m there, from the sea a comb of teeth below the rim
+_lo, _hi = _rz - 0.6 * _ro - 1.1 * np.maximum(_ro - 12, 0), _rz + 0.9 * _ro + 1.3 * np.maximum(_ro - 12, 0)
+h = np.where((_ro < 25) | (is_land & (_ro < 98) & (road_d < 335)), np.clip(h, np.where(_ro < 25, _lo, np.minimum(_lo, 1.5 * np.maximum(dl, 0))), _hi), h).astype(np.float32)
 _tx = rect_dist((-807.5, 737.5), (55, 205))              # taxiway to the shelters
 h = np.where(_tx < 45, np.where(_tx <= 0, 16.0, np.clip(h, 16.0 - 0.4 * _tx, 16.0 + 0.5 * _tx)), h).astype(np.float32)
 h = np.where(pad_d["shelters"] == 0, PADS["shelters"]["z"], h).astype(np.float32)
@@ -623,7 +630,7 @@ tex_out("T_FortColor.png", [_g[..., 0], _g[..., 1], _g[..., 2], 1 - SAND])
 # R canopy, G shade of the trees (written by fort_nature later), B gravel (roads, beds of the streams), A bare rock
 ROADW = ss(5.4, 3.6, np.minimum(road_d, side_d + 0.6) + 1.2 * _z3)
 tex_out("T_FortMasks.png", [WOOD, WOOD * 0.35, np.maximum.reduce([ROADW * 0.9, STREAM * 0.8, 0.6 * used * ss(0.02, 0.30, _w4 + 0.6 * _w5) * ss(16, 4, work_d)]), LAVA])
-# where people paved, built or park nothing grows; on the earth of camp and motor pool little. A = distance to the middle of a road, left - right + (0.5 = on it, 0 and 1 = 9 m)
+# where people paved, built or park nothing grows; on the earth of camp and motor pool little. T_FortTrack = distance to the middle of a road, left - right + (0.5 = on it, 0 and 1 = 9 m)
 _hard = np.minimum.reduce([pad_d[k] - 3 for k in pad_d if k not in ("camp", "motorpool")] + [np.maximum(np.abs(X - RW["centre"][0]) - 26, np.abs(Y - RW["centre"][1]) - RW["length"] / 2 - 10), _pave, road_d - 5, side_d - 4, rect_dist((540, -330), (170, 80)), rect_dist((505, 330), (75, 60)), rect_dist((597.5, -297.5), (20, 20))])
 sys.path.insert(0, HERE)
 import fort_buildings_places as _bp
@@ -644,7 +651,27 @@ _thin = np.minimum(pad_d["camp"], pad_d["motorpool"])
 _grow = ss(0.5, 4, _hard) * (0.12 + 0.88 * ss(0, 10, _thin))
 # the grass of the landscape does not know the openings: it hung down into the vault behind the blast door
 _in = 1 - ss(6, 10, ndimage.distance_transform_edt(~holes) * SP)
-tex_out("T_FortCover.png", [OPENL * (1 - 0.8 * used) * _grow * (1 - _in), WOOD * ss(0.5, 4, _hard) * (1 - _in), SAND * ss(0.5, 4, _hard) * (1 - _in), np.clip(0.5 + np.where(side_d < road_d, side_d * side_s, road_d * road_s) / 18, 0, 1)])
+# the points of a road are 6 m apart: measured to the nearest one the ruts ran in zigzag
+_dn, _tn = [], []
+for _l in _all:
+    _c = np.cumsum(np.r_[0, np.hypot(*np.diff(np.asarray(_l)[:, :2], axis=0).T)])
+    _f = CubicSpline(_c, np.asarray(_l)[:, :2])
+    _s = np.arange(0, _c[-1], 0.4)
+    _dn.append(_f(_s)); _tn.append(_f(_s, 1))
+_dn, _tn = np.concatenate(_dn), np.concatenate(_tn)
+_rt = (road_d * road_s).astype(np.float32)
+_nr = road_d < 14
+_P = np.stack([X[_nr], Y[_nr]], 1)
+_k = cKDTree(_dn).query(_P, workers=-1)[1]
+_v, _tk = _P - _dn[_k], _tn[_k]
+_cr = _tk[:, 0] * _v[:, 1] - _tk[:, 1] * _v[:, 0]
+_sg = np.where(_cr > 0, 1.0, -1.0)
+if (_sg * road_s[_nr]).mean() < 0:
+    _sg = -_sg
+_rt[_nr] = np.hypot(*_v.T) * _sg
+tex_out("T_FortCover.png", [OPENL * (1 - 0.8 * used) * _grow * (1 - _in), WOOD * ss(0.5, 4, _hard) * (1 - _in), SAND * ss(0.5, 4, _hard) * (1 - _in)])
+# on its own and hardly compressed: beside three other channels the distance was only right to 0.6 m, and the ruts ran in waves
+Image.fromarray(np.ascontiguousarray((np.clip(0.5 + np.where((side_d < road_d) & (road_d > 4.5), side_d * side_s, _rt) / 18, 0, 1) * 255 + 0.5).astype(np.uint8).T), "L").resize((2048, 2048), Image.BICUBIC).save(os.path.join(OUT, "textures", "T_FortTrack.png"))
 
 # ---------------------------------------------------------------- preview
 gx, gy = np.gradient(h, SP)

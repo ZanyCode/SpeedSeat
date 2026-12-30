@@ -102,21 +102,25 @@ if (max(yard, Ms.b) > 0.01 && d < 420.0)
 #endif
 }
 {   // tracks: pale dust, two darker ruts, gravel and tufts between and beside them; the sea keeps the foot of the rock dark and wet
-    float lat = abs(Rd * 2 - 1) * 9.0, edge = lat + (m1.b - 0.3) * 2.2 + (m2.b - 0.3) * 1.6, on = smoothstep(4.0, 2.9, edge) * smoothstep(0.15, 0.4, Ms.b) * (1 - smoothstep(0.2, 0.7, yard));
+    float lat = abs(Rd * 2 - 1) * 9.0, edge = lat + (m1.b - 0.3) * 0.8 + (m2.b - 0.3) * 0.7, on = smoothstep(3.9, 2.5, edge) * smoothstep(0.15, 0.4, Ms.b) * (1 - smoothstep(0.2, 0.7, yard));
     if (on > 0.01)
-    {
-        float3 g1 = gv;
-        float rut = smoothstep(0.46, 0.24, abs(lat - 1.0 + (m1.b - 0.3) * 0.30)), mid = smoothstep(0.65, 0.15, lat) * smoothstep(0.22, 0.42, m1.b + m2.b * 0.4), side = smoothstep(2.0, 3.2, lat);
-        float3 tc = lerp(float3(0.330, 0.262, 0.178), float3(0.205, 0.160, 0.112), max(rut, side * 0.6));
-        tc = lerp(tc, float3(0.120, 0.118, 0.050), mid * 0.65) * lerp(1.0.xxx, clamp(g1, 0.35, 1.9), lerp(1.0, 0.55, rut));
-        col = lerp(col, tc, on * 0.92); rough = lerp(rough, 0.88, on); Nw = normalize(lerp(Nw, normalize(Nv + float3(gn * lerp(1.0, 0.45, rut), 0)), on));
+    {   // two sunken wheel ruts with gravel pushed up beside them, grass on the ridge between, broken shoulders
+        float g1 = clamp(G.L(gv), 0.3, 2.0), x = lat - 1.02 + (m2.b - 0.3) * 0.22, rut = smoothstep(0.40, 0.22, abs(x) + (m1.b - 0.3) * 0.10), berm = smoothstep(0.26, 0.0, abs(abs(x) - 0.50));
+        float mid = smoothstep(0.62, 0.30, lat + (g1 - 1) * 0.12) * smoothstep(0.16, 0.34, m1.b * 0.7 + m2.b * 0.5), side = smoothstep(1.9, 3.0, lat + (g1 - 1) * 0.35);
+        float3 tc = lerp(float3(0.330, 0.262, 0.178), float3(0.185, 0.140, 0.094), rut) * lerp(1.0, 1.22, berm);
+        tc *= lerp(1.0, clamp(g1, 0.35, 1.9), lerp(1.0, 0.40, rut));
+        tc = lerp(tc, lerp(float3(0.060, 0.070, 0.022), float3(0.150, 0.140, 0.055), saturate(m1.b * 1.8)) * lerp(0.75, 1.25, G.Pick), max(mid * 0.42 * smoothstep(0.7, 1.2, g1 + m1.b), side * 0.35 * smoothstep(0.2, 0.5, m1.b)));
+        const float e = 1.2 / 2048.0;          // which way is across: two more looks at the map (derivatives of its 256 steps came out as a dot pattern)
+        float2 gl = float2(TrackT.SampleLevel(TrackTSampler, TUv + float2(e, 0), 0).r - TrackT.SampleLevel(TrackTSampler, TUv - float2(e, 0), 0).r, TrackT.SampleLevel(TrackTSampler, TUv + float2(0, e), 0).r - TrackT.SampleLevel(TrackTSampler, TUv - float2(0, e), 0).r) * (Rd > 0.5 ? 3.05 : -3.05);
+        gl /= max(length(gl), 1.0);
+        float dip = (smoothstep(0.08, 0.28, abs(x)) * smoothstep(0.55, 0.36, abs(x)) - 0.4 * smoothstep(0.50, 0.60, abs(x)) * smoothstep(0.85, 0.65, abs(x))) * sign(x) * 0.75;          // the sides of the rut
+        tc *= 1 - 0.30 * rut;
+        col = lerp(col, tc, on * 0.95); rough = lerp(rough, 0.88, on); Nw = normalize(lerp(Nw, normalize(Nv + float3(gn * lerp(1.1, 0.35, rut) - gl * dip * (1 - smoothstep(60.0, 220.0, d)), 0)), on));
     }
     float litter = smoothstep(0.35, 0.8, Ms.r) * (1 - wSand);      // the floor of the wood: warm fallen leaves, not blue mud
     col = lerp(col, col * float3(1.95, 1.50, 1.02), litter);
     float zone = G.C(Crown, p, px, py, 137.0).r * 0.6 + G.C(Crown, q, qx, qy, 390.0).r * 0.4, bare = smoothstep(0.2, 0.7, wLava);      // flows of different age: rust, pale ash, black
     col *= lerp(1.0.xxx, lerp(lerp(float3(0.62, 0.62, 0.64), 1.0.xxx, smoothstep(0.30, 0.42, zone)), lerp(float3(1.45, 1.36, 1.18), float3(1.55, 1.05, 0.72), smoothstep(0.35, 0.6, m2.b)), smoothstep(0.50, 0.66, zone)), bare);
-    float drift = smoothstep(0.30, 0.05, abs(wp.z - 1.05 - (m2.b - 0.3) * 1.6)) * smoothstep(0.34, 0.62, m1.b + (G.Pick - 0.5) * 0.5) * wSand;      // weed and bits of wood where the last tide ended
-    col *= lerp(1.0.xxx, float3(0.62, 0.54, 0.42), drift);
     float steep = smoothstep(0.86, 0.66, Nv.z) * (1 - wSand);
     if (steep > 0.01)
     {   // beds of the cliffs: ochre tuff, rust, ash and dark flows on top of each other, bent a little and of uneven height
@@ -131,6 +135,12 @@ if (max(yard, Ms.b) > 0.01 && d < 420.0)
 }
 """
     src = BL.GROUND_HLSL
+    # beach: one even fall from dry sand over dark to a gloss at the water (blotches of noise read as camouflage); finer, warmer sand without cracks
+    i, j = src.index("float wetZ = "), src.index("dn *= 1 - 0.80 * film * wSand;")
+    src = src[:i] + """float wetZ = wp.z + (G.C(Crown, q, qx, qy, 61.0).r - 0.42) * 0.30 + (G.C(Crown, p, px, py, 19.0).r - 0.42) * 0.08 + (G.Pick - 0.5) * 0.04, under = smoothstep(-0.8, -0.2, wp.z);
+    float wetS = smoothstep(1.05, 0.22, wetZ) * under, film = smoothstep(0.55, 0.12, wetZ) * under;
+    sc = lerp(sc, float3(0.455, 0.375, 0.265) * (0.90 + 0.14 * big + 0.05 * rip) * lerp(1.0, clamp(G.L(sc) / 0.40, 0.6, 1.4), 0.35), 0.72);
+    col = lerp(col, sc * lerp(1.0.xxx, float3(0.44, 0.375, 0.285), wetS), wSand); rough = lerp(rough, lerp(0.62, 0.24, film), wetS * wSand); dn *= 1 - max(0.35, 0.85 * wetS) * wSand; """ + src[j:].replace("dn *= 1 - 0.80 * film * wSand;", "", 1)
     i, j = src.index("// ---- wet gravel of the stream beds"), src.index("// ---- lava: ropy flows")          # beside the roads: the same scanned gravel, not pebbles with pale lichen
     bed = src[i:j].replace("PebT", "GravT").replace("PebN", "GravN").replace("float3(0.115, 0.100, 0.078)", "float3(0.190, 0.152, 0.106)").replace("lerp(rough, 0.62, e)", "lerp(rough, 0.85, e)")
     assert "GravN" in bed and "0.190" in bed
@@ -143,14 +153,15 @@ BASE = (-1000.0, -600.0, 1600.0)          # Tools/make_fort_ground.py: corner (l
 GRAVEL = "/Game/Fab/Megascans/Surfaces/Gravel_Ground_ufmpcers/Medium/ufmpcers_tier_2/Textures/T_ufmpcers_2K_"
 
 
-def map_texture(name, srgb):
+def map_texture(name, srgb, kind="TC_BC7"):
+    kind = getattr(unreal.TextureCompressionSettings, kind)
     t = tex(os.path.join(OUT, "textures", name + ".png"), srgb=srgb)
     clamp = unreal.TextureAddress.TA_CLAMP
-    if t.address_x != clamp or not t.never_stream or t.compression_settings != unreal.TextureCompressionSettings.TC_BC7:
+    if t.address_x != clamp or not t.never_stream or t.compression_settings != kind:
         t.set_editor_property("address_x", clamp)
         t.set_editor_property("never_stream", True)          # the grass is placed from these maps: from a blurred mip it grew on runway, slabs and in the houses
         t.set_editor_property("address_y", clamp)
-        t.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_BC7)
+        t.set_editor_property("compression_settings", kind)
         t.set_editor_property("srgb", srgb)
         EAL.save_loaded_asset(t)
     return t
@@ -250,8 +261,11 @@ def ground_material(c, hole=False, rock=False):
     """The ground of the main island with the maps of this one. `hole`: masked, only for the few components with an opening."""
     t = c.G["t"]
     maps = [map_texture(n, s) for n, s in (("T_FortColor", True), ("T_FortMasks", False), ("T_FortCover", False), ("T_FortBase", False))]
-    m0 = c.meta["landscape_location_cm"]
-    ext = (c.meta["size"] - 1) * c.meta["spacing_m"] * 100.0
+    track = map_texture("T_FortTrack", False, "TC_GRAYSCALE")
+    # a point of the ground lies in the middle of its pixel (the maps were up to 1.2 m off, the ruts beside the road)
+    step = c.meta["spacing_m"] * 100.0
+    m0 = [v - step / 2 for v in c.meta["landscape_location_cm"][:2]]
+    ext = c.meta["size"] * step
     code = fort_hlsl()
     src = open(os.path.join(HERE, "build_fort.py"), encoding="utf-8").read()
     own = src[src.index("def ground_material"):src.index("# ---- end of the ground material")]
@@ -272,6 +286,8 @@ def ground_material(c, hole=False, rock=False):
         inside = expr(m, E.MaterialExpressionSaturate, -1800, 160)          # the shared sampler wraps
         MEL.connect_material_expressions(op(m, E.MaterialExpressionDivide, op(m, E.MaterialExpressionSubtract, BL.mask(m, wp, "rg", -2250, 160), const(m, tuple(b0), -2250, 240), -2100, 160), const(m, BASE[2] * 100.0, -2100, 240), -1950, 160), "", inside, "")
         bs = BL.wsample(m, maps[3], inside, -1700, 800)
+        rd = BL.wsample(m, track, uv, -1700, 1000)
+        rd.set_editor_property("sampler_type", E.MaterialSamplerType.SAMPLERTYPE_LINEAR_GRAYSCALE)
         for s, x in ((cm, 0), (ms, 1), (gc, 1), (bs, 1)):
             s.set_editor_property("sampler_type", E.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR if x else E.MaterialSamplerType.SAMPLERTYPE_COLOR)
         rel = expr(m, E.MaterialExpressionWorldPosition, -2400, 700)
@@ -280,12 +296,16 @@ def ground_material(c, hole=False, rock=False):
         MEL.connect_material_expressions(rel, "", ddx, "")
         MEL.connect_material_expressions(rel, "", ddy, "")
         ins = {"P": (wp, ""), "VN": (expr(m, E.MaterialExpressionVertexNormalWS, -2100, 900), ""), "PX": (ddx, ""), "PY": (ddy, ""),
-               "Dist": (expr(m, E.MaterialExpressionPixelDepth, -2100, 1000), ""), "Cm": (cm, "RGB"), "CmA": (cm, "A"), "Ms": (ms, "RGB"), "MsA": (ms, "A"), "Gc": (gc, "RGB"), "GcA": (const(m, 0.0, -2100, 1100), ""), "Rd": (gc, "A"), "Bs": (bs, "RGBA"), "Ts": (ms, "G")}
+               "Dist": (expr(m, E.MaterialExpressionPixelDepth, -2100, 1000), ""), "Cm": (cm, "RGB"), "CmA": (cm, "A"), "Ms": (ms, "RGB"), "MsA": (ms, "A"), "Gc": (gc, "RGB"), "GcA": (const(m, 0.0, -2100, 1100), ""), "Rd": (rd, "R"), "Bs": (bs, "RGBA"), "Ts": (ms, "G")}
         for k, (n, kind) in enumerate((("B", "COLOR"), ("N", "NORMAL"))):          # gravel of yard and tracks, only on this island
             g = expr(m, E.MaterialExpressionTextureObject, -1500, 1200 + k * 90)
             g.set_editor_property("texture", unreal.load_asset(GRAVEL + n))
             g.set_editor_property("sampler_type", getattr(E.MaterialSamplerType, "SAMPLERTYPE_" + kind))
             ins["Grav" + "TN"[k]] = (g, "")
+        g = expr(m, E.MaterialExpressionTextureObject, -1500, 1400)
+        g.set_editor_property("texture", track)
+        g.set_editor_property("sampler_type", E.MaterialSamplerType.SAMPLERTYPE_LINEAR_GRAYSCALE)
+        ins["TrackT"], ins["TUv"] = (g, ""), (uv, "")
         hi, lo = BL.ground_node(m, t, ins, False, 0, rock), BL.ground_node(m, t, ins, True, 2000, rock)
         for name, prop in (("return", E.MaterialProperty.MP_BASE_COLOR), ("OutN", E.MaterialProperty.MP_NORMAL), ("OutR", E.MaterialProperty.MP_ROUGHNESS)):
             q = expr(m, E.MaterialExpressionQualitySwitch, -200, 0)

@@ -44,7 +44,7 @@ def noise(cell_m, seed):
     return g
 
 
-OPEN, WOOD, SAND, _ = picture("T_FortCover")
+OPEN, WOOD, SAND = picture("T_FortCover")
 LAVA = picture("T_FortMasks")[3]
 gy, gx = np.gradient(nd.gaussian_filter(h, 0.8), SP)
 SLOPE = np.degrees(np.arctan(np.hypot(gx, gy)))
@@ -217,8 +217,8 @@ rocks("shore", shore * (0.10 + .75 * rough) * ss(-.6, .6, c2), BLOCK, 4.0, 31, (
 rocks("shore big", ss(-5, -2, h) * ss(3, 1, h) * quay * (0.02 + .95 * rough) * ss(-.5, .6, c1), BIG, 11, 32, (5, 15), .30)
 foot = nd.gaussian_filter((nd.maximum_filter(SLOPEW * (h > 1), 9) > 42).astype(np.float32), 2) * ss(10, 5, np.abs(dl)) * quay
 rocks("foot", foot * .9 * ss(-.9, .1, c2), dict(BLOCK, **BIG), 5.5, 37, (3.5, 19.0), .30, low=-14, floor=-.4)
-rocks("slopes", ss(22, 36, SLOPEW) * ss(3, 8, h) * .6 * ss(-.2, .7, c2) * (1 - .7 * wood), BLOCK, 8.5, 33, (1.2, 4.5), .35, cull=1200)
-rocks("crags", ss(28, 40, SLOPEW) * ss(4, 10, h) * .75 * ss(-.1, .8, c1), BIG, 21, 34, (7, 16), .36)
+rocks("slopes", ss(22, 36, SLOPEW) * ss(50, 43, SLOPEW) * ss(3, 8, h) * .6 * ss(-.2, .7, c2) * (1 - .7 * wood), BLOCK, 8.5, 33, (1.2, 4.5), .35, cull=1200)
+rocks("crags", ss(28, 40, SLOPEW) * ss(50, 43, SLOPEW) * ss(4, 10, h) * .75 * ss(-.1, .8, c1), BIG, 21, 34, (7, 16), .36)
 rocks("field", np.clip(OPEN * .10 + LAVA * .35, 0, 1) * ss(2, 5, h) * ss(.1, .9, c2), BLOCK, 9.5, 35, (.7, 2.6), .35, cull=600, slope=(0, 30))
 
 # loose stones beside the tracks in the mountain, scree on the slopes and at the foot of the walls, rubble beside the portal of the bunker
@@ -235,55 +235,51 @@ pen = ss(33, 36, np.abs(py + 330)) * ss(86, 50, np.abs(py + 330)) * (np.abs(px -
 rocks("pen foot", pen * .85, dict(BLOCK, **BIG), 5.0, 45, (3.0, 11.0), .33, free=-99, road_m=5, low=-6, floor=-.6)
 rocks("portal scree", portal * .8, SCREE, 4.0, 44, (3.0, 6.0), .45, align=1, tilt=3, free=-1, road_m=5, collide=False, shadow=False)
 
-# cliffs: scanned walls on everything steep, their face along the ground (axis Y = out of the slope, Z = up along it)
-WALL = {"lava_cliff:basalt": (15.5, 2.5, 4.2), "dolerite_b:basalt": (11.1, 1.3, 3.7), "nordic:basalt": (13.9, 4.2, 8.9), "quarry:basalt": (13.9, 2.7, 6.5), "dolerite_a:basalt": (6.9, .7, 4.2)}
-x, y, r = points(5.0, 36)
-sl, hh = at(SLOPEW, x, y), at(h, x, y)
+# grass on the ridge between the ruts of the tracks and along their shoulders
+from scipy.interpolate import CubicSpline  # noqa: E402
+BASEMAP = np.asarray(Image.open(os.path.join(OUT, "textures", "T_FortBase.png")).convert("RGB"), np.float32).max(2) / 255
+r, tufts = np.random.default_rng(47), []
+for q in M["roads"].values():
+    q = np.asarray(q, float)[:, :2]
+    c = np.cumsum(np.r_[0, np.hypot(*np.diff(q, axis=0).T)])
+    f = CubicSpline(c, q)
+    for every, off, wide in ((.30, 0, .22), (1.6, 2.9, .75), (1.6, -2.9, .75)):
+        t = np.arange(0, c[-1], every)
+        t = t + r.random(len(t)) * every
+        t = t[t < c[-1]]
+        a, b = f(t), f(t, 1)
+        b /= np.linalg.norm(b, axis=1)[:, None]
+        tufts.append(np.c_[a + np.c_[-b[:, 1], b[:, 0]] * (off + r.normal(0, wide, len(t)))[:, None], np.full(len(t), off)])
+tufts = np.concatenate(tufts)
+x, y = tufts[:, 0], tufts[:, 1]
+u, v = ((x - CX + 1000) / 1600 * BASEMAP.shape[1]).astype(int), ((y - CY + 600) / 1600 * BASEMAP.shape[0]).astype(int)
+inside = (u >= 0) & (v >= 0) & (u < BASEMAP.shape[1]) & (v < BASEMAP.shape[0])
+used = np.where(inside, BASEMAP[np.clip(v, 0, BASEMAP.shape[0] - 1), np.clip(u, 0, BASEMAP.shape[1] - 1)], 0)
+ok = (used < .2) & (r.random(len(x)) < ss(-1.1, .5, at(c2, x, y)) * .9) & (at(STRIP, x, y) > 0) & (at(FREE, x, y) > 1.5) & (at(h, x, y) > 1)
+x, y = x[ok], y[ok]
+ya, za = axes(normals(x, y), r, tilt=8)
+s, which = r.uniform(.45, 1.0, len(x)), r.random(len(x))
+for k, (m, lo, hi) in enumerate((("SM_GC_TuftTall", 0, .3), ("SM_GC_TuftDry", .3, 1))):
+    q = (which >= lo) & (which < hi)
+    put(m, "track grass", np.c_[x, y, at(h, x, y) - .02, ya, za, s, s, s * r.uniform(.6, 1.0, len(x))][q], 90, False, False, 1)
+print("track grass", len(x))
+
+# cliffs: large scanned walls laid over everything steep like scales (Tools/fort_walls.py), so that no smooth ground is left between them
+import fort_walls  # noqa: E402
+WALL = {"lava_cliff": (-24, -12, 0), "dolerite_b": (-14, -4), "nordic": (-23, -10, 0), "quarry": (-28, -16, -4), "dolerite_a": (-3, 6)}          # leans tried, degrees
 PENGAP = np.hypot(np.clip(np.abs(px - 520) - 26, 0, None), np.clip(np.abs(py + 330) - 31, 0, None))          # to the concrete front of the pen: closer than the round opening allows
-ok = (sl > 44) & (hh > .5) & ((at(FREE, x, y) > 14) | (np.hypot(x - CX - 520, y - CY + 330) < 75) & (at(PENGAP, x, y) > 9)) & (at(ROAD, x, y) > 10) & (at(STRIP, x, y) > 0)
-x, y, sl, hh = x[ok], y[ok], sl[ok], hh[ok]
-order = np.argsort(-sl + r.random(len(sl)) * 14)
-kept, cells = [], {}
-names = list(WALL)
-for i in order:
-    p = np.array([x[i], y[i], hh[i]])
-    w = r.choice(len(names), p=(.27, .2, .23, .2, .1))
-    s = r.uniform(1.1, 1.8) + 1.3 * r.random() ** 3
-    rad = WALL[names[w]][0] * s * .30 + WALL[names[w]][2] * s * .2
-    c = tuple((p // 24).astype(int))
-    near = [q for a in (-1, 0, 1) for b in (-1, 0, 1) for d in (-1, 0, 1) for q in cells.get((c[0] + a, c[1] + b, c[2] + d), ())]
-    if any(np.linalg.norm(p - q[0]) < .5 * (rad + q[1]) + .18 * (rad + q[1]) for q in near):
-        continue
-    cells.setdefault(c, []).append((p, rad))
-    kept.append((i, w, s))
-rows, dropped = {}, 0
-for i, w, s in kept:
-    nrm = normals(x[[i]], y[[i]], gxw, gyw)[0]
-    out = np.array([nrm[0], nrm[1], 0]) / np.hypot(nrm[0], nrm[1])
-    a = np.radians(min(sl[i] + 2, 88) + r.uniform(-4, 4))
-    up = np.array([-out[0] * np.cos(a), -out[1] * np.cos(a), np.sin(a)])
-    face = np.array([out[0] * np.sin(a), out[1] * np.sin(a), np.cos(a)])
-    t = np.radians(r.uniform(-9, 9))          # turned in the plane of the wall
-    side = np.cross(face, up)
-    up = up * np.cos(t) + side * np.sin(t)
-    wd, front, high = WALL[names[w]]
-    pos = np.array([x[i], y[i], hh[i]]) - up * high * s * .5 - face * front * s * .22
-    # the rim of the scan lies in the slope all round (it stuck out as a folded sheet with a cut edge and a gap below)
-    side = np.cross(face, up)
-    e = np.array([pos + side * wd * s * a * 1.08 + up * high * s * b * 1.05 for a, b in ((-.5, 0), (-.25, 0), (0, 0), (.25, 0), (.5, 0), (-.5, .5), (.5, .5), (-.5, 1), (-.2, 1), (.2, 1), (.5, 1))])
-    steep_n = normals(x[[i]], y[[i]], gxw, gyw)[0]
-    gap = (e[:, 2] - at(h, e[:, 0], e[:, 1])) * steep_n[2]
-    push = max(gap.max() + .25, 0)
-    rim = max(at(h, e[8:, 0], e[8:, 1]).max(), hh[i])          # nothing may stand up over the edge of a ridge like a torn sheet
-    if push > front * s * .55 + .4 or e[8:, 2].max() - face[2] * min(push, front * s * .32) > rim + 1.0:
-        dropped += 1
-        continue
-    pos = pos - face * min(push, front * s * .32)
-    look = names[w].replace(":basalt", ":talus") if r.random() < pale(x[[i]], y[[i]])[0] else names[w]
-    rows.setdefault(look, []).append(np.r_[pos, face, up, s * r.uniform(.9, 1.25), s * r.uniform(.8, 1.1), s * r.uniform(.9, 1.2)])
+GATE = (np.abs(py - 330) < 13) & (px > 440) & (px < 530)          # the way into the bunker
+clear = (np.where(np.hypot(px - 520, py + 330) < 75, PENGAP - 2, np.where(np.hypot(px - 474, py - 330) < 60, 99, FREE - 3)) < 0) | (ROAD < 6.5) | (STRIP < 0) | GATE
+want = (nd.gaussian_filter(SLOPEW, 1) > np.where(dl < 160, 42, 49)) & (h > .3) & ~nd.binary_dilation(clear, iterations=1)
+want = nd.binary_opening(want, iterations=1)
+walls, hidden, top = fort_walls.cover({"h": h.astype(float), "sp": SP, "x0": X0, "y0": Y0}, want, clear, WALL, {"lava_cliff": .20, "dolerite_b": .16, "nordic": .36, "quarry": .20, "dolerite_a": .08}, (24, 46), 36, big=np.clip(1.12 + .42 * noise(45, 48), .62, 1.7))
+rows, r = {}, np.random.default_rng(36)
+for n, o, Y, Z, sc in walls:
+    rows.setdefault(n + (":talus" if r.random() < pale(o[[0]], o[[1]])[0] * .6 else ":basalt"), []).append(np.r_[o, Y, Z, sc])
 for k, v in rows.items():
     put(k, "cliffs", np.array(v), 0, True, True, 1)
-print("cliffs", dropped, "do not fit,", {k: len(v) for k, v in rows.items()})
+print("cliffs", {k: len(v) for k, v in rows.items()})
+np.save(os.path.join(OUT, "fort_walls", "bare.npy"), want & ~hidden)
 json.dump({"layers": list(layers.values())}, open(os.path.join(OUT, "fort_nature.json"), "w"))
 print(len(layers), "layers,", sum(len(v["at"]) for v in layers.values()), "pieces,", round(os.path.getsize(os.path.join(OUT, "fort_nature.json")) / 1e6, 1), "MB")
 im = np.zeros((N, N, 3), np.uint8) + (np.clip(h, 0, 255) * .5).astype(np.uint8)[..., None]

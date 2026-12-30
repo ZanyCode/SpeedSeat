@@ -86,6 +86,8 @@ def materials(c):
     caps *= (1.0 - smoothstep(-10.0, 15.0, S.z)) * smoothstep(120.0, 420.0, S.x) * 0.70 * smoothstep(0.28, 0.66, l) * smoothstep(49000.0, 69000.0, length(LWCToFloat(P).xy - float2(165000.0, 1065000.0)));          // softer than the open sea at the main island, none in the harbour bay
     float cliff = smoothstep(0.07, 0.20, thin / (S.x * 100.0 + 80.0)) * step(0.0, S.x) * smoothstep(49000.0, 69000.0, length(LWCToFloat(P).xy - float2(165000.0, 1065000.0))), beat = 0.5 + 0.5 * sin(T * 0.65 - S.x * 0.5 + N.x * 9.0), reach = 11.0 + 25.0 * beat * soft2 + 5.0 * N.x;
     contact = max(contact, smoothstep(reach, reach * 0.30, S.x) * saturate(l * 2.0 - 0.25 + 0.35 * beat) * cliff * 0.94);
+    float run = 1.0 + 9.0 * smoothstep(0.38, 0.68, N.x) * (0.45 + 0.55 * sin(T * 0.42 + N.x * 14.0)) + 3.0 * soft2;          // on the beach the last sheet of water runs up in tongues: wide here, a thread there
+    beach = max(beach * lerp(0.35, 1.0, smoothstep(0.30, 0.55, soft2 + (N.x - 0.5) * 0.6)), smoothstep(run, run * 0.35, S.x) * step(0.0, S.x) * saturate(l * 2.4 - 0.85) * (1.0 - cliff) * 0.80);
 }
 """ + end)
         if "M" in tag:

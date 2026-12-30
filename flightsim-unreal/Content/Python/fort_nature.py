@@ -21,6 +21,9 @@ def build(c):
             mats = [mat] * len(mesh.static_materials) if mesh else None
         else:
             mesh = plants.get(name)
+            if name.startswith("SM_GC_"):          # grass in the colours of this island, as the landscape lays it
+                gt = unreal.load_asset("/Game/Flight/Fort/Terrain/GT_FortSavanna")
+                mats = next((list(v.get_editor_property("override_materials")) for v in gt.get_editor_property("grass_varieties") if v.get_editor_property("grass_mesh") == mesh), None) or None
         if not mesh:
             c.log(f"nature: {name} is missing")
             continue
