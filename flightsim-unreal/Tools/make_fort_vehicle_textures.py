@@ -139,7 +139,13 @@ def spray(img, key, amount=.55, seed=1):
 
 
 for key, s in (("n417", "T-417"), ("n208", "T-208"), ("n533", "T-533"), ("n102", "T-102"), ("n660", "T-660"), ("n071", "T-071")):
-    words(key, s)
+    x0, y0, x1, y1 = at(key)                                    # every digit has its own slot: the material mixes them for parked rows (fort_vehicle_materials.atlas)
+    D.rectangle((x0, y0, x1, y1), fill=(*CREAM, 0))
+    f = font((y1 - y0) * .86, True)
+    for ch, u in zip(s, (.20, .325, .45, .60, .75)):
+        b = D.textbbox((0, 0), ch, font=f)
+        h = D.textbbox((0, 0), "0", font=f)
+        D.text((x0 + (x1 - x0) * u - (b[0] + b[2]) / 2, (y0 + y1) / 2 - (h[1] + h[3]) / 2), ch, font=f, fill=(*CREAM, 255))
 words("p07", "P 07")
 words("u2", "U 2")
 words("rocket", "VORSICHT RAKETE", (196, 60, 34))
