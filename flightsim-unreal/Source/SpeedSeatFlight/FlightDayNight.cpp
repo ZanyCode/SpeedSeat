@@ -21,6 +21,7 @@
 #include "FlightAudio.h"
 #include "HAL/IConsoleManager.h"
 #include "Kismet/GameplayStatics.h"
+#include "Engine/Texture.h"
 #include "Kismet/KismetMaterialLibrary.h"
 #include "Kismet/KismetRenderingLibrary.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -265,6 +266,13 @@ void AFlightDayNight::SetUpSky()
 	SetUpLamps();
 	// bright stars shone through the dark clouds of Niedrig, which are not quite opaque (import_fort_shadow.py)
 	if (UMaterialInterface* Hidden = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Flight/Fort/Effects/M_FortStars.M_FortStars"), nullptr, LOAD_NoWarn | LOAD_Quiet)) Star = StarView = UMaterialInstanceDynamic::Create(Hidden, this);
+	if (Star)
+	{
+		// the sky does not ask for the fine levels of a texture: on a busy PC the stars stayed a blur, that is, no stars
+		TArray<UTexture*> Used;
+		Star->GetUsedTextures(Used);
+		for (UTexture* T : Used) if (UStreamableRenderAsset* Kept = Cast<UStreamableRenderAsset>(T)) Kept->bForceMiplevelsToBeResident = true;
+	}
 	for (const TWeakObjectPtr<AActor>& A : Stars)
 	{
 		A->ForEachComponent<UPrimitiveComponent>(false, [Star](UPrimitiveComponent* P)
