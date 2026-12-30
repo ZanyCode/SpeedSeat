@@ -26,5 +26,5 @@ seconds, seeds = (sys.argv[1:] + ["1200", "1,2,3"][len(sys.argv) - 1:])[:2]
 bad = 0
 for seed in seeds.split(","):
     print("--- seed", seed, flush=True)
-    bad |= subprocess.run([os.path.join(out, "fort.exe"), data, seconds, seed]).returncode
+    bad |= subprocess.run([os.path.join(out, "fort.exe"), data, seconds, seed, os.path.join(os.path.dirname(TOOLS), "Saved", "fort_walk.raw")]).returncode
 sys.exit(bad)

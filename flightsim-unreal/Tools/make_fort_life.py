@@ -15,6 +15,7 @@ import json
 import math
 import os
 
+import fort_life_places
 import numpy as np
 from scipy.spatial import cKDTree
 
@@ -516,9 +517,7 @@ def speeds():
                 v[i] = min(v[i], math.sqrt(v[i + 1] ** 2 + 2 * BRAKE * STEP))
 
 
-# ---------------------------------------------------------------- people
 
-exec(open(os.path.join(HERE, "fort_people_places.py"), encoding="utf-8").read()) if os.path.exists(os.path.join(HERE, "fort_people_places.py")) else None
 
 
 def main():
@@ -582,8 +581,12 @@ def main():
         L.append(f"stop {name} {s.id} {at:.1f} {who} {cover} {lo} {hi}")
     for name, s, i, kind in barriers:
         L.append(f"{kind} {name} {s.id} {i}")
-    if "people_lines" in globals():
-        L += people_lines(height)
+    L += fort_life_places.lines()
+    P = np.concatenate([s.p for s in segs])
+    for g, S in fort_life_places.SPOTS.items():
+        for x, y, *_ in S:
+            if (d := np.linalg.norm(P - (x, y), axis=1).min()) < 2.4:
+                print(f"{g}: a place at {x:.0f} {y:.0f} is {d:.1f} m from a lane")
     with open(OUT, "w", encoding="utf-8", newline="\n") as f:
         f.write("\n".join(L) + "\n")
     keep = {"_": "Must stay free of buildings, for the vehicles (Tools/make_fort_life.py). Metres, local; every line with 3 m to both sides, 6 m high.",
@@ -614,8 +617,7 @@ def plan():
         q = s.p[int(at)]
         ax.plot(q[1], q[0], "r.")
         ax.text(q[1] + 4, q[0], n, fontsize=7)
-    if "people_plan" in globals():
-        people_plan(ax)
+    fort_life_places.plan(ax)
     ax.set_aspect("equal")
     ax.set_xlabel("east")
     fig.tight_layout()

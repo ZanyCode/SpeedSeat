@@ -458,3 +458,169 @@ light ampel_a 118 302
 light ampel_b 33 63
 light ampel_c 8 453
 light ampel_d 9 82
+home kaserne_1 -556.00 -20.00 0.0
+home kaserne_2 -556.00 30.00 0.0
+home kaserne_3 -556.00 80.00 0.0
+home kueche -505.00 130.00 0.0
+home wache -385.00 180.00 0.0
+home werkstatt -505.00 520.00 0.0
+home tower -835.00 560.00 0.0
+home hafenbuero -262.00 -120.00 0.0
+home bunker 470.00 330.00 180.0
+home shelter_1 -640.00 700.00 0.0
+home radarhaus 838.00 640.00 180.0
+home silohaus 735.00 95.00 0.0
+spot wache_west -641.00 -291.00 250.0 idle 120 300
+spot wache_hafen -345.00 -168.00 225.0 idle 120 300
+spot wache_bunker 262.00 438.00 140.0 idle 120 300
+spot bunkertor 468.00 319.00 180.0 idle 90 240
+spot bunkertor 468.00 341.00 180.0 idle 90 240
+spot lager -478.90 140.00 180.0 talk 40 120
+spot lager -480.55 140.95 300.0 talk 40 120
+spot lager -480.55 139.05 60.0 talk 40 120
+spot lager -414.00 235.00 180.0 talk 40 120
+spot lager -416.00 235.00 0.0 talk 40 120
+spot lager -460.90 268.00 180.0 talk 30 100
+spot lager -462.55 268.95 300.0 talk 30 100
+spot lager -462.55 267.05 60.0 talk 30 100
+spot lager -395.00 110.00 0.0 idle 20 60
+spot lager -395.00 116.00 0.0 idle 20 60
+spot essen -499.00 118.00 180.0 idle 20 50
+spot essen -499.00 119.60 180.0 idle 20 50
+spot essen -499.00 121.20 180.0 idle 20 50
+spot essen -499.00 122.80 180.0 idle 20 50
+spot essen -499.00 124.40 180.0 idle 20 50
+spot essen -499.00 126.00 180.0 idle 20 50
+spot essen -499.00 127.60 180.0 idle 20 50
+spot essen -486.40 150.00 180.0 talk 60 200
+spot essen -487.51 151.52 252.0 talk 60 200
+spot essen -489.29 150.94 324.0 talk 60 200
+spot essen -489.29 149.06 36.0 talk 60 200
+spot essen -487.51 148.48 108.0 talk 60 200
+spot essen -476.40 165.00 180.0 talk 60 200
+spot essen -477.51 166.52 252.0 talk 60 200
+spot essen -479.29 165.94 324.0 talk 60 200
+spot essen -479.29 164.06 36.0 talk 60 200
+spot essen -477.51 163.48 108.0 talk 60 200
+spot feuer -417.40 262.00 180.0 sit 120 400
+spot feuer -418.38 264.03 231.4 sit 120 400
+spot feuer -420.58 264.53 282.9 sit 120 400
+spot feuer -422.34 263.13 334.3 sit 120 400
+spot feuer -422.34 260.87 25.7 sit 120 400
+spot feuer -420.58 259.47 77.1 sit 120 400
+spot feuer -418.38 259.97 128.6 sit 120 400
+spot werkstatt -440.00 502.00 180.0 work 60 160
+spot werkstatt -440.00 524.00 180.0 work 60 160
+spot werkstatt -440.00 546.00 180.0 work 60 160
+spot werkstatt -470.00 560.00 90.0 work 50 150
+spot werkstatt -470.00 569.00 90.0 work 50 150
+spot werkstatt -470.00 578.00 90.0 work 50 150
+spot werkstatt -470.00 587.00 90.0 work 50 150
+spot werkstatt -480.90 610.00 180.0 talk 20 60
+spot werkstatt -483.10 610.00 0.0 talk 20 60
+spot werkstatt -445.00 600.00 0.0 work 40 100
+spot werkstatt -438.00 600.00 0.0 work 40 100
+spot hafen -226.00 -190.00 0.0 work 40 120
+spot hafen -226.00 -199.00 0.0 work 40 120
+spot hafen -226.00 -208.00 0.0 work 40 120
+spot hafen -222.00 -300.00 0.0 work 40 120
+spot hafen -222.00 -308.00 0.0 work 40 120
+spot hafen -222.00 -316.00 0.0 work 40 120
+spot hafen -250.90 -170.00 180.0 talk 30 90
+spot hafen -253.10 -170.00 0.0 talk 30 90
+spot hafen -262.00 -400.00 0.0 idle 30 80
+spot angeln -197.50 -90.00 0.0 fish 300 900
+spot angeln -197.50 -97.00 0.0 fish 300 900
+spot angeln -197.50 -104.00 0.0 fish 300 900
+spot vorfeld -780.00 180.00 180.0 work 60 150
+spot vorfeld -780.00 250.00 180.0 work 60 150
+spot vorfeld -790.00 420.00 90.0 work 60 150
+spot vorfeld -784.00 420.00 90.0 work 60 150
+spot vorfeld -778.00 420.00 90.0 work 60 150
+spot vorfeld -738.90 300.00 180.0 talk 30 90
+spot vorfeld -740.55 300.95 300.0 talk 30 90
+spot vorfeld -740.55 299.05 60.0 talk 30 90
+spot vorfeld -835.00 330.00 180.0 look_up 20 50
+spot shelter -655.00 700.00 270.0 work 50 140
+spot shelter -655.00 755.00 270.0 work 50 140
+spot shelter -655.00 810.00 270.0 work 50 140
+spot shelter -630.90 780.00 180.0 talk 30 80
+spot shelter -633.10 780.00 0.0 talk 30 80
+spot gipfel 806.00 590.00 200.0 look_up 60 160
+spot gipfel 845.00 625.00 90.0 work 60 160
+spot gipfel 800.00 650.00 300.0 idle 60 160
+spot silo 742.00 75.00 0.0 work 60 160
+spot silo 775.00 90.00 270.0 talk 40 100
+spot silo 775.00 88.60 90.0 talk 40 100
+spot silo 730.00 30.00 45.0 idle 40 100
+rank trupp march 1.5 2 1.15 0.5 -452 40 -428 40 -428 80 -452 80
+rank streife_lager walk 1.3 2 1.3 0.55 -584 -52 -584 100 -584 292 -470 293 -376 292 -376 130 -376 -20 -470 -53
+rank streife_hof walk 1.3 2 1.3 0.55 -552 466 -552 560 -500 640 -470 480
+rank streife_flug walk 1.35 2 1.3 0.55 -855 250 -855 520 -832 540 -832 130
+pitch -535 225 90 27 17
+person soldier_a guard wache 0-12:wache_west 12-24:wache_hafen
+person soldier_f guard wache 0-12:wache_west 12-24:wache_hafen
+person soldier_a guard bunker 5-22:wache_bunker
+person soldier_f guard bunker 6-23:bunkertor
+person soldier_a guard bunker 6-23:bunkertor
+person soldier_a soldier kaserne_1 6-7:essen 8.5-10.5:trupp 12-13:essen 14.5-16:trupp 16.5-19:lager 19-22:feuer
+person soldier_f soldier kaserne_1 6-7:essen 8.5-10.5:trupp 12-13:essen 14.5-16:trupp 16.5-19:lager 19-22:feuer
+person soldier_a soldier kaserne_1 6-7:essen 8.5-10.5:trupp 12-13:essen 14.5-16:trupp 16.5-19:lager 19-22:feuer
+person soldier_f soldier kaserne_1 6-7:essen 8.5-10.5:trupp 12-13:essen 14.5-16:trupp 16.5-19:lager 19-22:feuer
+person soldier_a soldier kaserne_1 6-7:essen 8.5-10.5:trupp 12-13:essen 14.5-16:trupp 16.5-19:lager 19-22:feuer
+person soldier_f soldier kaserne_1 6-7:essen 8.5-10.5:trupp 12-13:essen 14.5-16:trupp 16.5-19:lager 19-22:feuer
+person soldier_a soldier kaserne_1 6-7:essen 8.5-10.5:trupp 12-13:essen 14.5-16:trupp 16.5-19:lager 19-22:feuer
+person soldier_f soldier kaserne_1 6-7:essen 8.5-10.5:trupp 12-13:essen 14.5-16:trupp 16.5-19:lager 19-22:feuer
+person soldier_a soldier kaserne_2 6.5-7.5:essen 8-11.5:hafen 12.5-13.5:essen 15.5-18.5:football 19.5-22:lager
+person soldier_f soldier kaserne_2 6.5-7.5:essen 8-11.5:hafen 12.5-13.5:essen 15.5-18.5:football 19.5-22:lager
+person soldier_a soldier kaserne_2 6.5-7.5:essen 8-11.5:hafen 12.5-13.5:essen 15.5-18.5:football 19.5-22:lager
+person soldier_f soldier kaserne_2 6.5-7.5:essen 8-11.5:hafen 12.5-13.5:essen 15.5-18.5:football 19.5-22:lager
+person soldier_a soldier kaserne_2 6.5-7.5:essen 8-11.5:hafen 12.5-13.5:essen 15.5-18.5:football 19.5-22:lager
+person soldier_f soldier kaserne_2 6.5-7.5:essen 8-11.5:hafen 12.5-13.5:essen 15.5-18.5:football 19.5-22:lager
+person soldier_a soldier kaserne_2 6.5-7.5:essen 8-11.5:hafen 12.5-13.5:essen 15.5-18.5:football 19.5-22:lager
+person soldier_f soldier kaserne_2 6.5-7.5:essen 8-11.5:hafen 12.5-13.5:essen 15.5-18.5:football 19.5-22:lager
+person soldier_a soldier kaserne_2 6.5-7.5:essen 8-11.5:hafen 12.5-13.5:essen 15.5-18.5:football 19.5-22:lager
+person soldier_f soldier kaserne_2 6.5-7.5:essen 8-11.5:hafen 12.5-13.5:essen 15.5-18.5:football 19.5-22:lager
+person soldier_a patrol kaserne_3 5-14:streife_lager 17-19:lager
+person soldier_f patrol kaserne_3 5-14:streife_lager 17-19:lager
+person soldier_a patrol kaserne_3 14-24:streife_lager 7-9:essen
+person soldier_f patrol kaserne_3 14-24:streife_lager 7-9:essen
+person soldier_a patrol werkstatt 7-20:streife_hof
+person soldier_f patrol werkstatt 7-20:streife_hof
+person soldier_a patrol wache 20-7:streife_hof 12-15:lager
+person soldier_f patrol wache 20-7:streife_hof 12-15:lager
+person soldier_a patrol tower 6-21:streife_flug
+person soldier_f patrol tower 6-21:streife_flug
+person soldier_a mechanic werkstatt 6.5-12:werkstatt 12-13:essen 13-18:werkstatt 19-21.5:feuer
+person soldier_f mechanic werkstatt 6.5-12:werkstatt 12-13:essen 13-18:werkstatt 19-21.5:feuer
+person soldier_a mechanic werkstatt 6.5-12:werkstatt 12-13:essen 13-18:werkstatt 19-21.5:feuer
+person soldier_f mechanic werkstatt 6.5-12:werkstatt 12-13:essen 13-18:werkstatt 19-21.5:feuer
+person soldier_a mechanic werkstatt 6.5-12:werkstatt 12-13:essen 13-18:werkstatt 19-21.5:feuer
+person soldier_f mechanic werkstatt 6.5-12:werkstatt 12-13:essen 13-18:werkstatt 19-21.5:feuer
+person soldier_a mechanic werkstatt 6.5-12:werkstatt 12-13:essen 13-18:werkstatt 19-21.5:feuer
+person soldier_f mechanic tower 6-12:vorfeld 13-19:vorfeld
+person soldier_a mechanic tower 6-12:vorfeld 13-19:vorfeld
+person soldier_f mechanic tower 6-12:vorfeld 13-19:vorfeld
+person soldier_a mechanic tower 6-12:vorfeld 13-19:vorfeld
+person soldier_f mechanic tower 6-12:vorfeld 13-19:vorfeld
+person soldier_a mechanic tower 6-12:vorfeld 13-19:vorfeld
+person soldier_f mechanic shelter_1 7-12:shelter 13-18.5:shelter
+person soldier_a mechanic shelter_1 7-12:shelter 13-18.5:shelter
+person soldier_f mechanic shelter_1 7-12:shelter 13-18.5:shelter
+person soldier_a mechanic shelter_1 7-12:shelter 13-18.5:shelter
+person soldier_a docker hafenbuero 6-12:hafen 13-18:hafen 18-20:lager
+person soldier_f docker hafenbuero 6-12:hafen 13-18:hafen 18-20:lager
+person soldier_a docker hafenbuero 6-12:hafen 13-18:hafen 18-20:lager
+person soldier_f docker hafenbuero 6-12:hafen 13-18:hafen 18-20:lager
+person soldier_a docker hafenbuero 6-12:hafen 13-18:hafen 18-20:lager
+person soldier_f docker hafenbuero 5-9:angeln 17-22:angeln 10-15:hafen
+person soldier_a docker hafenbuero 5-9:angeln 17-22:angeln 10-15:hafen
+person soldier_f docker hafenbuero 5-9:angeln 17-22:angeln 10-15:hafen
+person soldier_a officer radarhaus 8-18:gipfel
+person soldier_f officer radarhaus 8-18:gipfel
+person soldier_a soldier silohaus 8-19:silo
+person soldier_f soldier silohaus 8-19:silo
+person soldier_a soldier silohaus 8-19:silo
+person soldier_f soldier kaserne_3 9-13:lager 13-14:essen 14-18:lager 18-21:feuer
+person soldier_a soldier kaserne_3 9-13:lager 13-14:essen 14-18:lager 18-21:feuer
+person soldier_f soldier kaserne_3 9-13:lager 13-14:essen 14-18:lager 18-21:feuer
