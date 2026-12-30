@@ -189,7 +189,7 @@ void AFortLife::Check(ACessnaPawn* P, float Dt)
 				for (int32 k = 0; k < 8; ++k) Low = FMath::Min(Low, Crowd.Ground.HeightAt(S.P.X + 1.3 * FMath::Cos(k * PI / 4), S.P.Y + 1.3 * FMath::Sin(k * PI / 4)));
 				auto W = [&](const FFlVec& P, double Z) { return UFortState::Centre + FVector(P.X, P.Y, Low + Z) * 100.0; };
 				FHitResult Hit;
-				if (Is(S.Clip.c_str(), "sit") || Is(S.Clip.c_str(), "sit_talk") || Is(S.Clip.c_str(), "eat") || Is(S.Clip.c_str(), "cards"))
+				if (Is(S.Clip.c_str(), "sit") || Is(S.Clip.c_str(), "sit_talk") || Is(S.Clip.c_str(), "table") || Is(S.Clip.c_str(), "eat") || Is(S.Clip.c_str(), "cards"))
 				{
 					if (GetWorld()->SweepSingleByObjectType(Hit, W(S.P, 1.0), W(S.P, 0.25), FQuat::Identity, FCollisionObjectQueryParams(FCollisionObjectQueryParams::AllStaticObjects), FCollisionShape::MakeSphere(6.f), Q)) continue;
 					if (Benches.ContainsByPredicate([&](const TPair<FTransform, FBox>& B) { return B.Value.IsInside(B.Key.InverseTransformPosition(W(S.P, 0.5))); })) continue;

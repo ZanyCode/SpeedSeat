@@ -49,7 +49,7 @@ def shade(x, y, yaw, clips, lo=60, hi=240):
     c, q, out = math.cos(math.radians(yaw)), math.sin(math.radians(yaw)), []
     for i, clip in enumerate(clips):
         u, v, a = (-.62, .35, .62, -.42, 0)[i], (.05, 1.45)[i % 2], (-90, 90)[i % 2]
-        out.append((x + u * c + v * q, y + u * q - v * c, yaw + a, clip, lo, hi))
+        out.append((x + u * c + v * q, y + u * q - v * c, yaw + a, "table" if clip == "sit" else clip, lo, hi))      # forearms on the table
     return out
 
 
@@ -61,7 +61,7 @@ def bench(x, y, yaw, clips, lo=60, hi=240):
 # ---- things one works at: name -> x, y, yaw, outline in its own frame (x forwards, y right: x0, x1, y0, y1); what stands in the level is read from
 # the places of the vehicles and houses, so a check finds everybody who was forgotten when something moved
 WORKERS = {"engine": .60, "work": .55, "bench": .45, "kneel": .55, "hose": .60}      # clip -> m from the person to his hands
-SITTERS = ("sit", "sit_talk", "cards", "eat")
+SITTERS = ("sit", "sit_talk", "table", "cards", "eat")
 
 
 def pieces():

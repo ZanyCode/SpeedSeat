@@ -515,10 +515,10 @@ spot lage -754.60 500.90 330.0 talk 60 200
 spot lager -399.95 235.38 0.0 cards 60 240
 spot lager -398.55 236.35 180.0 cards 60 240
 spot lager -399.95 236.62 0.0 sit_talk 60 240
-spot lager -398.55 235.58 180.0 sit 60 240
+spot lager -398.55 235.58 180.0 table 60 240
 spot lager -516.45 67.88 0.0 cards 60 240
 spot lager -515.05 68.85 180.0 cards 60 240
-spot lager -516.45 69.12 0.0 sit 60 240
+spot lager -516.45 69.12 0.0 table 60 240
 spot lager -515.05 68.08 180.0 sit_talk 60 240
 spot lager -552.60 -8.42 6.0 sit 60 240
 spot lager -552.60 -7.54 352.0 sit_talk 60 240
@@ -534,9 +534,9 @@ spot lager -403.45 62.25 124.0 talk 40 160
 spot lager -519.50 60.40 0.0 sit 60 240
 spot lager -519.50 76.60 0.0 sit_talk 60 240
 spot lager -548.62 -38.05 270.0 sit_talk 60 240
-spot lager -547.65 -39.45 90.0 sit 60 240
+spot lager -547.65 -39.45 90.0 table 60 240
 spot lager -547.38 -38.05 270.0 cards 60 240
-spot lager -430.62 -34.05 270.0 sit 60 240
+spot lager -430.62 -34.05 270.0 table 60 240
 spot lager -429.65 -35.45 90.0 sit_talk 60 240
 spot essen -502.30 130.10 180.0 queue 25 60
 spot essen -501.23 130.20 188.0 queue 25 60
@@ -590,7 +590,7 @@ spot werkstatt -519.51 510.30 180.0 bench 60 200
 spot werkstatt -509.60 518.95 90.0 kneel 60 200
 spot werkstatt -508.50 518.30 149.0 talk 60 200
 spot werkstatt -449.33 569.34 178.5 engine 40 120
-spot werkstatt -425.62 469.95 270.0 sit 60 240
+spot werkstatt -425.62 469.95 270.0 table 60 240
 spot werkstatt -424.65 468.55 90.0 sit_talk 60 240
 spot schweissen -512.25 532.72 90.0 engine 900 1500
 spot hafen -215.20 -217.00 60.0 clipboard 60 200
@@ -599,7 +599,7 @@ spot hafen -215.40 -219.00 20.0 talk 60 200
 spot hafen -220.90 -213.60 190.0 talk 60 200
 spot hafen -262.62 -272.05 270.0 cards 60 240
 spot hafen -261.65 -273.45 90.0 cards 60 240
-spot hafen -261.38 -272.05 270.0 sit 60 240
+spot hafen -261.38 -272.05 270.0 table 60 240
 spot hafen -203.91 -366.28 357.2 talk 40 100
 spot hafen -202.97 -367.06 149.9 clipboard 40 100
 spot angeln -197.50 -90.00 0.0 fish 300 900

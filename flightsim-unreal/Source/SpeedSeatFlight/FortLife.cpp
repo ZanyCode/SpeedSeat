@@ -57,7 +57,12 @@ namespace
 		const char* C = Q.Clip;
 		auto Is = [C](const char* N) { return FCStringAnsi::Strcmp(C, N) == 0; };
 		if (Is("walk")) return TEXT("walk");
-		if (Is("run")) return TEXT("run");
+		if (Is("run"))      // long strides after the ball, otherwise two kinds of jog
+		{
+			static const bool bNew = HasClip(TEXT("run_easy")) && HasClip(TEXT("run_fast"));
+			return !bNew ? TEXT("run") : Q.ClipSpeed > 3.9f ? TEXT("run_fast") : Q.Seed % 2 ? TEXT("run_easy") : TEXT("run");
+		}
+		if (Is("table")) { static const bool bTable = HasClip(TEXT("table")); return bTable ? TEXT("table") : TEXT("sit"); }
 		if (Is("march")) return TEXT("march");
 		if (Is("carry_walk")) return TEXT("carry_walk");
 		if (Is("salute")) return TEXT("salute");
@@ -360,6 +365,7 @@ void AFortLife::BeginPlay()
 			Look.Gear = 2;
 			Look.Skin = Skins[i % 5];
 		}
+		for (const FFlPerson::FDuty& D : Q.Duties) if (D.To > 19.f || D.From > D.To || D.From < 5.5f) Look.Gear &= ~128;      // no sunglasses at the camp fire or at night
 		S.bCap = (Look.Gear & 1) != 0;
 		if (S.Figure != INDEX_NONE) S.Instance = FFortPeople::Add(Figures[S.Figure], Away, Look, TEXT("stand"));
 		// whoever plays football changes for it
@@ -674,7 +680,7 @@ void AFortLife::ShowPeople(const FVector& Eye, const FVector& Look)
 			if (!S.Move.bStill && Put(Figures[S.bSport ? S.Sport / 1000 : S.Figure], S.bSport ? S.Sport % 1000 : S.Instance, S.Move.Last, S.Move)) Dirty |= 1u << (S.bSport ? S.Sport / 1000 : S.Figure);
 			continue;
 		}
-		const bool bSits = Q.State == FFlPerson::Staying && (Q.Clip[0] == 's' && Q.Clip[1] == 'i' && Q.Clip[2] == 't' || Q.Clip[0] == 'e' && Q.Clip[1] == 'a' || Q.Clip[0] == 'c' && Q.Clip[1] == 'a' && Q.Clip[3] == 'd');       // on a log or bench, which the scan took for ground: the bare ground beside it counts
+		const bool bSits = Q.State == FFlPerson::Staying && (Q.Clip[0] == 's' && Q.Clip[1] == 'i' && Q.Clip[2] == 't' || Q.Clip[0] == 'e' && Q.Clip[1] == 'a' || Q.Clip[0] == 't' && Q.Clip[1] == 'a' && Q.Clip[2] == 'b' || Q.Clip[0] == 'c' && Q.Clip[1] == 'a' && Q.Clip[3] == 'd');       // on a log or bench, which the scan took for ground: the bare ground beside it counts
 		if (bSits)
 		{
 			double Low = 0.0;

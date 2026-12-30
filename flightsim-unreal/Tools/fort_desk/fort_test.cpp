@@ -176,7 +176,7 @@ int main(int Argc, char** Argv)
 			const int Cl = G.Cell(Q.P.X, Q.P.Y);
 			const bool bDeep = !G.CanStand(Q.P.X + .3, Q.P.Y + .3) && !G.CanStand(Q.P.X - .3, Q.P.Y + .3) && !G.CanStand(Q.P.X + .3, Q.P.Y - .3) && !G.CanStand(Q.P.X - .3, Q.P.Y - .3);
 			bool bSeat = false;      // on the way to or from a seat
-			for (auto& Gr : C.Groups) for (auto& Sp : Gr) bSeat |= (Sp.Clip == "sit" || Sp.Clip == "sit_talk" || Sp.Clip == "cards" || Sp.Clip == "eat" || Sp.Clip == "fish" || Sp.Clip == "engine" || Sp.Clip == "work" || Sp.Clip == "bench" || Sp.Clip == "kneel" || Sp.Clip == "hose") && FFlVec::Dist2D(Sp.P, Q.P) < 3.0;
+			for (auto& Gr : C.Groups) for (auto& Sp : Gr) bSeat |= (Sp.Clip == "sit" || Sp.Clip == "sit_talk" || Sp.Clip == "table" || Sp.Clip == "cards" || Sp.Clip == "eat" || Sp.Clip == "fish" || Sp.Clip == "engine" || Sp.Clip == "work" || Sp.Clip == "bench" || Sp.Clip == "kneel" || Sp.Clip == "hose") && FFlVec::Dist2D(Sp.P, Q.P) < 3.0;
 			if (Cl >= 0 && bDeep && !bSeat && (Q.State == FFlPerson::InRank || Q.Way.size() && FFlVec::Dist2D(Q.P, Q.Way.back()) > 2.5) && InWall++ < 5) printf("%.0f s: person %zu in a wall at (%.1f %.1f)\n", Time, i, Q.P.X, Q.P.Y);
 			for (size_t k = i + 1; k < C.People.size(); ++k)
 				if (C.People[k].State != FFlPerson::Inside && FFlVec::Dist2D(Q.P, C.People[k].P) < 0.45 && PeopleTouch++ % 200 == 0)

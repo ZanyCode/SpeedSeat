@@ -153,7 +153,7 @@ bool FFortLifePlaces::RunTest(const FString&)
 		{
 			auto Is = [&S](std::initializer_list<const char*> L) { for (const char* N : L) if (S.Clip == N) return true; return false; };
 			const FString Where = FString::Printf(TEXT("%s of %s at (%.1f %.1f)"), UTF8_TO_TCHAR(S.Clip.c_str()), UTF8_TO_TCHAR(C.GroupNames[g].c_str()), S.P.X, S.P.Y);
-			const bool bSits = Is({ "sit", "sit_talk", "eat", "cards" });
+			const bool bSits = Is({ "sit", "sit_talk", "eat", "cards", "table" });
 			if (bSits) TestTrue(*(TEXT("something to sit on: ") + Where), Off(Seats, S.P.X, S.P.Y) < 0.15);
 			const double Reach = Is({ "engine", "hose" }) ? 0.6 : Is({ "work", "kneel" }) ? 0.55 : Is({ "bench" }) ? 0.45 : 0.0;
 			if (Reach > 0.0)
