@@ -1,0 +1,454 @@
+"""Isla Tormenta - terrain of the military island (plan: Tools/dev/FORT.md, positions: Tools/fort_layout.json).
+
+    python Tools/make_fort.py            # everything: heights, holes, maps, preview (about a minute)
+    python Tools/make_fort.py --fast     # without erosion, to try a shape
+
+Outputs in Tools/out/:
+  fort_height.r16    landscape heightmap 2017 x 2017, 2.5 m (rows = Y, columns = X)
+  fort_holes.r8      255 = no ground here (blast door, submarine pen, silo shaft)
+  fort_meta.json     heights and world positions of runway, pads, launchers, roads, openings, coast. ALL POSITIONS IN WORLD METRES
+  fort_preview.png   map, north up
+"""
+import json
+import math
+import os
+import sys
+
+import numpy as np
+from PIL import Image, ImageDraw, ImageFont
+from scipy import ndimage
+from scipy.linalg import solveh_banded
+from scipy.spatial import cKDTree
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+OUT = os.path.join(HERE, "out")
+sys.path.insert(0, HERE)
+FAST = "--fast" in sys.argv
+L = json.load(open(os.path.join(HERE, "fort_layout.json"), encoding="utf-8"))
+CX, CY = L["centre"]
+N, SP = L["landscape"]["vertices"], L["landscape"]["spacing_m"]
+EXT = (N - 1) * SP
+HALF = EXT / 2
+Z_SCALE = 280.0
+_c = np.linspace(-HALF, HALF, N, dtype=np.float32)
+X, Y = np.meshgrid(_c, _c, indexing="ij")       # local metres: [i = north, j = east]
+
+
+# ---------------------------------------------------------------- helpers (as in make_island.py)
+def noise(cells, octaves=4, gain=0.5, seed=0):
+    r = np.random.default_rng(seed)
+    acc, amp, tot = np.zeros((N, N), np.float32), 1.0, 0.0
+    for o in range(octaves):
+        c = int(cells * 2 ** o)
+        g = r.uniform(-1, 1, (c + 1, c + 1)).astype(np.float32)
+        acc += amp * np.asarray(Image.fromarray(g).resize((N, N), Image.BICUBIC))
+        tot += amp
+        amp *= gain
+    return acc / tot
+
+
+def ss(e0, e1, x):
+    t = np.clip((x - e0) / (e1 - e0), 0, 1)
+    return t * t * (3 - 2 * t)
+
+
+def smooth_line(pts, closed=False, step=2.0):
+    """Catmull-Rom (centripetal) through the points, resampled evenly"""
+    P = [np.array(p, float) for p in pts]
+    if closed and np.hypot(*(P[0] - P[-1])[:2]) < 1:
+        P = P[:-1]
+    n = len(P)
+    res = []
+    for k in range(n if closed else n - 1):
+        p1, p2 = P[k], P[(k + 1) % n]
+        p0 = P[(k - 1) % n] if closed or k > 0 else 2 * p1 - p2
+        p3 = P[(k + 2) % n] if closed or k < n - 2 else 2 * p2 - p1
+        t0 = 0.0
+        t1 = t0 + max(np.linalg.norm(p1 - p0), 1e-6) ** 0.5
+        t2 = t1 + max(np.linalg.norm(p2 - p1), 1e-6) ** 0.5
+        t3 = t2 + max(np.linalg.norm(p3 - p2), 1e-6) ** 0.5
+        for t in np.linspace(t1, t2, max(3, int(np.linalg.norm(p2 - p1))), endpoint=False):
+            a1 = (t1 - t) / (t1 - t0) * p0 + (t - t0) / (t1 - t0) * p1
+            a2 = (t2 - t) / (t2 - t1) * p1 + (t - t1) / (t2 - t1) * p2
+            a3 = (t3 - t) / (t3 - t2) * p2 + (t - t2) / (t3 - t2) * p3
+            b1 = (t2 - t) / (t2 - t0) * a1 + (t - t0) / (t2 - t0) * a2
+            b2 = (t3 - t) / (t3 - t1) * a2 + (t - t1) / (t3 - t1) * a3
+            res.append((t2 - t) / (t2 - t1) * b1 + (t - t1) / (t2 - t1) * b2)
+    res.append(P[0] if closed else P[-1])
+    res = np.array(res)
+    s = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(res[:, :2], axis=0).T))])
+    m = max(2, int(round(s[-1] / step)) + 1)
+    return np.stack([np.interp(np.linspace(0, s[-1], m), s, res[:, k]) for k in range(res.shape[1])], 1)
+
+
+def polygon_mask(pts):
+    im = Image.new("L", (N, N), 0)
+    ImageDraw.Draw(im).polygon([((y + HALF) / SP, (x + HALF) / SP) for x, y in pts], fill=1)
+    return np.asarray(im, bool)
+
+
+def signed(mask):
+    """metres to the edge, positive inside"""
+    return ((ndimage.distance_transform_edt(mask) - ndimage.distance_transform_edt(~mask)) * SP).astype(np.float32)
+
+
+def rect_dist(pos, size, yaw=0.0):
+    a = math.radians(yaw)
+    u = (X - pos[0]) * math.cos(a) + (Y - pos[1]) * math.sin(a)
+    v = -(X - pos[0]) * math.sin(a) + (Y - pos[1]) * math.cos(a)
+    return np.hypot(np.maximum(np.abs(u) - size[0] / 2, 0), np.maximum(np.abs(v) - size[1] / 2, 0)).astype(np.float32)
+
+
+def smin(a, b, k):
+    return -k * np.logaddexp(-a / k, -b / k)
+
+
+def at(a, x, y):
+    return ndimage.map_coordinates(a, [(np.atleast_1d(x) + HALF) / SP, (np.atleast_1d(y) + HALF) / SP], order=1, mode="nearest")
+
+
+def warp(a, amount, seed):
+    """bends the lines of a map with noise, so that nothing drawn by hand looks drawn"""
+    dx = sum(noise(c, 2, seed=seed + k) * w for k, (c, w) in enumerate(((9, 1.0), (28, 0.45), (80, 0.18))))
+    dy = sum(noise(c, 2, seed=seed + 50 + k) * w for k, (c, w) in enumerate(((9, 1.0), (28, 0.45), (80, 0.18))))
+    ii, jj = np.meshgrid(np.arange(N, dtype=np.float32), np.arange(N, dtype=np.float32), indexing="ij")
+    return ndimage.map_coordinates(a, [ii + dx * amount / SP, jj + dy * amount / SP], order=1, mode="nearest").astype(np.float32)
+
+
+# ---------------------------------------------------------------- outline
+COAST = [(240, -860), (420, -1000), (700, -1090), (1000, -1010), (1190, -740), (1330, -350), (1390, 50), (1370, 430), (1230, 800), (960, 1120), (600, 1330),
+         (200, 1390), (-150, 1290), (-480, 1340), (-820, 1430), (-1180, 1360), (-1370, 1080), (-1330, 650), (-1230, 250), (-1280, -200), (-1210, -600), (-1150, -1000),
+         (-960, -1290), (-690, -1230), (-540, -990), (-400, -880), (-250, -850), (-110, -850), (-60, -780), (60, -600), (200, -700)]
+B = L["bay"]
+hd = math.radians(B["mouth_heading"])
+MOUTH = (B["centre"][0] + 430 * math.cos(hd), B["centre"][1] + 430 * math.sin(hd))
+coast = warp(signed(polygon_mask(smooth_line(COAST, True))), 170, 10)
+bay = B["radius"] - np.hypot(X - B["centre"][0], Y - B["centre"][1])
+bay = warp(bay, 95, 200)
+_u = (X - B["centre"][0]) * math.cos(hd) + (Y - B["centre"][1]) * math.sin(hd)
+_v = -(X - B["centre"][0]) * math.sin(hd) + (Y - B["centre"][1]) * math.cos(hd)
+_mw = B["mouth_width"] / 2 + 60 * ss(560, 900, _u) + 14 * noise(40, 2, seed=205)
+mouth = np.where(_u > 0, _mw - np.abs(_v), -1e3)
+bay = np.maximum(bay, mouth)                                   # > 0: water of the bay and its mouth
+bay = np.minimum(bay, X + 212 + 9 * noise(60, 2, seed=206))     # straight shore under the quay and along the mole
+# the headland with the submarine pen stands out into the bay, straight above the opening
+_hl = 26 - rect_dist((640, -330), (215, 150)) + 40 * noise(34, 3, seed=207)
+bay = np.minimum(bay, -_hl)
+land = smin(coast, -bay, 9.0).astype(np.float32)               # > 0 land
+is_land = land > 0
+dl = signed(is_land)                                           # true distance to the shore
+bay_side = ss(120, -60, bay * -1 - np.maximum(-coast, 0)) * (bay > -400)
+
+# ---------------------------------------------------------------- land: plain, cliffs, crescent ridge
+theta = np.degrees(np.arctan2(Y - 100, X))                     # 0 = north, 90 = east
+hills = noise(7, 5, seed=3)
+# sea cliffs in the north and east, low rock and beaches in the south and west
+north = ss(60, 330, X + 0.55 * Y - 60 + 130 * noise(6, 2, seed=5))
+cliff_h = (26 + 26 * ss(-0.3, 0.5, noise(8, 3, seed=6))) * north + (4.5 + 5 * ss(-0.1, 0.5, noise(9, 3, seed=8))) * (1 - north)
+outer = np.maximum(coast, 0)                                   # distance to the open sea (not to the bay)
+h = cliff_h * ss(-2, 34, outer + 9 * noise(70, 3, seed=9)) + np.minimum(outer * 0.02, 14) * (0.8 + 0.5 * hills)
+h = np.where(north < 0.5, np.minimum(h, 1.2 + outer * (0.09 + 0.25 * ss(0.05, 0.4, noise(8, 2, seed=11)))) * (1 - ss(0.2, 0.5, north)) + h * ss(0.2, 0.5, north), h)
+# the crest: crater rim, highest in the north-east
+CREST = smooth_line([(560, -1010, 48), (820, -900, 86), (960, -660, 112), (985, -330, 150), (1005, -20, 186), (1030, 290, 224), (930, 510, 246), (820, 632, 268), (650, 800, 226), (430, 950, 164),
+                     (190, 1050, 92), (-90, 1090, 46), (-330, 1100, 20)], step=4.0)
+_t = cKDTree(CREST[:, :2])
+_wx, _wy = X + 46 * noise(16, 3, seed=21), Y + 46 * noise(16, 3, seed=22)
+_d, _i = _t.query(np.stack([_wx.ravel(), _wy.ravel()], 1).astype(np.float32), workers=-1)
+rd, rz = _d.reshape(N, N).astype(np.float32), CREST[_i.reshape(N, N), 2].astype(np.float32)
+rz = ndimage.gaussian_filter(rz, 12) * (1 + 0.10 * noise(26, 3, seed=23) * ss(0, 60, rd))
+_in = np.hypot(X - B["centre"][0], Y - B["centre"][1]) < np.hypot(CREST[_i.reshape(N, N), 0] - B["centre"][0], CREST[_i.reshape(N, N), 1] - B["centre"][1])
+_reach = np.where(_in, 640.0, 520.0)
+prof = np.where(_in, 0.30 * np.exp(-rd / 60) + 0.70 * np.clip(1 - rd / 640, 0, 1) ** 1.25, np.clip(1 - rd / 520, 0, 1) ** 1.35)
+prof = ndimage.gaussian_filter(prof.astype(np.float32), 3)
+h = np.where(is_land, h + np.maximum(rz - h, 0) * prof, h).astype(np.float32)
+# the wall round the northern half of the bay: a drowned crater
+_ba = np.degrees(np.arctan2(Y - B["centre"][1], X - B["centre"][0]))
+_wn = ss(118, 78, np.abs(_ba - 28)) * ss(-460, -400, bay)
+_wall = (34 + 14 * noise(14, 3, seed=31)) * ss(2, 26, -bay + 8 * noise(60, 3, seed=32)) + 0.10 * np.clip(-bay, 0, 260)
+h = np.where(is_land, h * (1 - _wn) + np.maximum(h, _wall) * _wn, h).astype(np.float32)
+# harbour side and mole: low
+_low = (1 - _wn) * ss(-170, -60, bay)
+h = np.where(is_land, h * (1 - _low) + np.minimum(h, 2.6 + 0.10 * np.maximum(-bay, 0)) * _low, h).astype(np.float32)
+# bluffs: over the pen, behind the blast door
+for (bx, by), (sx, sy), top in (((640, -330), (150, 190), 58), ((600, 345), (185, 230), 118)):
+    _bd = np.maximum(warp(rect_dist((bx, by), (sx - 30, sy - 30)), 60, 330) - 20, 0) + 6 * noise(90, 3, seed=33)
+    _bt = top * (1 + 0.35 * noise(26, 4, seed=34))
+    h = np.where(is_land, np.maximum(h, _bt - 1.7 * np.maximum(_bd, 0)), h)
+# the rock breaks in steps: cliff bands with ledges between them, only on the slopes of the ridge
+_hb = h + 10 * noise(22, 3, seed=35)
+for z0, z1, w in ((64, 100, 0.55), (132, 164, 0.45), (196, 222, 0.35)):
+    _s = ss(z0 + (z1 - z0) * 0.36, z0 + (z1 - z0) * 0.64, _hb) * (z1 - z0) + z0
+    _m = ss(z0 - 2, z0 + 3, _hb) * ss(z1 + 2, z1 - 3, _hb) * ss(-0.35, 0.25, noise(12, 3, seed=int(z0)))
+    h = np.where(is_land, h + (_s - _hb) * w * _m, h)
+h = h.astype(np.float32)
+
+# ---------------------------------------------------------------- pads: which ground stays level
+RW = L["runway"]
+PADS = {k: dict(v) for k, v in L["pads"].items()}
+yaw_r = RW["heading_deg"]
+runway_d = rect_dist(RW["centre"], (RW["length"] + 150, RW["width"] + 90), yaw_r)
+pad_d = {k: rect_dist(p["pos"], (p["size"][0] + 6, p["size"][1] + 6)) for k, p in PADS.items()}
+flat = ss(60, 5, runway_d)
+for k, d in pad_d.items():
+    flat = np.maximum(flat, ss(40, 4, d))
+
+# ---------------------------------------------------------------- water on the rock
+if not FAST:
+    from erosion import erode
+    from terrain_relief import island_relief
+    _rel = (noise(24, 5, seed=41) * 14 + noise(64, 3, seed=42) * 5) * ss(24, 110, h) * (1 - flat)
+    h = np.where(is_land, h + _rel, h).astype(np.float32)
+    _lo = h[::2, ::2].copy()
+    _er, _fl = erode(_lo, SP * 2, droplets=700000, seed=5, protect=np.clip(flat[::2, ::2], 0, 1), talus_deg=52.0)
+    _dz = ndimage.gaussian_filter(ndimage.zoom(_er - _lo, 2, order=1)[:N, :N], 0.8)
+    _dz = np.pad(_dz, ((0, N - _dz.shape[0]), (0, N - _dz.shape[1])), mode="edge")
+    h = np.where(is_land, np.maximum(h + _dz, np.minimum(h, 0.5)), h).astype(np.float32)
+    h2, _ = island_relief(h, SP, np.clip(flat + ss(30, 8, h), 0, 1), ~is_land, seed=7)
+    h = np.where(is_land, np.maximum(h * 0.35 + h2 * 0.65, np.minimum(h, 0.5)), h).astype(np.float32)
+    FLOW = np.pad(ndimage.zoom(np.log1p(_fl), 2, order=1)[:N, :N], ((0, max(0, N - 2 * _fl.shape[0])), (0, max(0, N - 2 * _fl.shape[1]))), mode="edge")[:N, :N]
+else:
+    FLOW = np.zeros((N, N), np.float32)
+
+# ---------------------------------------------------------------- sea floor
+sea_d = np.maximum(-dl, 0)
+shelf = 1 - north                                              # south and west: sand shelf with a reef, north and east: straight down
+_rw = 270 + 90 * noise(7, 3, seed=51)
+_rx = sea_d / _rw
+_lag = -0.6 - 4.6 * ss(0.03, 0.45, _rx) * (1 - 0.35 * noise(20, 3, seed=52)) + 3.4 * np.exp(-((_rx - 1) / 0.13) ** 2) * (0.75 + 0.5 * noise(36, 3, seed=53)) - 34 * ss(1.02, 2.3, _rx)
+_deep = -1.5 - 17 * ss(0, 70, sea_d) - 20 * ss(50, 420, sea_d) + 2.5 * noise(60, 3, seed=54) * ss(10, 60, sea_d)
+floor = _deep * (1 - shelf) + _lag * shelf
+_bd = np.maximum(bay, 0)
+_bay_floor = -B["depth"] * ss(0, 60, _bd) * (0.92 + 0.12 * noise(20, 3, seed=55)) - 0.4 - 6 * ss(350, 750, _u) * ss(0, 60, _bd)
+floor = np.where(bay > -20, np.minimum(floor, _bay_floor), floor)
+floor = floor - (floor + 60) * ss(700, 1100, sea_d)
+_edge = HALF - np.maximum(np.abs(X), np.abs(Y))
+floor = np.minimum(floor, -60 + 58 * ss(20, 520, _edge))
+h = np.where(is_land, np.maximum(h, 0.15 * np.minimum(dl, 6)), np.minimum(floor, -0.12 * np.minimum(sea_d, 8))).astype(np.float32)
+
+
+# ---------------------------------------------------------------- earthworks
+def level(h, d, z, cut, fill, rough=0.0, seed=70):
+    """level at z where d = 0, around it banks that rise at most `cut` and fall at most `fill` (metres per metre)"""
+    n = (1 + rough * noise(110, 3, seed=seed)) if rough else 1.0
+    return np.clip(h, z - fill * d * n, z + cut * d * n).astype(np.float32)
+
+
+CUT = {"runway": (0.35, 0.40), "apron": (0.5, 0.5), "shelters": (0.6, 0.5), "camp": (0.6, 0.45), "motorpool": (0.6, 0.45), "harbour": (0.5, 1.7), "command": (1.7, 0.75), "silo": (1.2, 0.8), "radar": (1.2, 0.95)}
+
+
+def pads_in(h):
+    # free approach at both ends of the runway: 1:40
+    a = math.radians(yaw_r)
+    al = np.abs((X - RW["centre"][0]) * math.cos(a) + (Y - RW["centre"][1]) * math.sin(a)) - RW["length"] / 2 - 60
+    ac = np.abs(-(X - RW["centre"][0]) * math.sin(a) + (Y - RW["centre"][1]) * math.cos(a))
+    lim = RW["elevation"] + np.maximum(al, 0) / 40 + 0.5 * np.maximum(ac - 60 - 0.10 * np.maximum(al, 0), 0)
+    h = np.where(al > 0, np.minimum(h, lim), h)
+    for k, p in PADS.items():
+        if k in CUT:
+            h = level(h, pad_d[k], p["z"], *CUT[k], rough=0.35, seed=70 + len(k))
+    h = level(h, runway_d, RW["elevation"], *CUT["runway"])
+    return h.astype(np.float32)
+
+
+h = pads_in(h)
+LAUNCH = []
+for s in L["launchers"]:
+    x, y = s["pos"]
+    r = 24.0
+    d = np.maximum(np.hypot(X - x, Y - y) - r, 0)
+    z = float(np.clip(np.percentile(h[d == 0], 60), 3.0, 206))
+    h = level(h, d, z, 1.1, 0.7, 0.3, 90 + s["id"])
+    LAUNCH.append({"id": s["id"], "name": s["name"], "local": [x, y], "z": round(z, 2), "radius": r})
+    pad_d[f"launcher{s['id']}"] = d
+    PADS[f"launcher{s['id']}"] = {"pos": [x, y], "size": [2 * r, 2 * r], "z": z}
+
+# roads: smoothed lines, ends snapped to the road they leave, height with a limited gradient
+ROADS, GRADE = {}, {"summit": 0.15, "silo": 0.17, "mole": 0.12, "north": 0.12}
+ROAD_HALF = 4.5
+
+
+def grade_line(ground, fixed, g, closed):
+    """height along a road: follows the ground smoothly, meets the fixed heights, rises at most g per sample"""
+    n = len(ground)
+    rep = 3 if closed else 1
+    want = np.tile(ground, rep).astype(float)
+    w = np.ones(n * rep)
+    for i, v in fixed.items():
+        for r in range(rep):
+            want[i + r * n], w[i + r * n] = v, 1e5
+    pin = w > 1
+    lam = 12.0 ** 4                                             # bends no sharper than about 25 m
+    m = n * rep
+    ab = np.zeros((3, m))
+    ab[2] += lam * np.concatenate([[1, 5], np.full(m - 4, 6), [5, 1]])
+    ab[1, 1:] += lam * -np.concatenate([[2], np.full(m - 3, 4), [2]])
+    ab[0, 2:] += lam
+    ab[2] += w
+    z = want.copy()
+    for _ in range(12):
+        z = solveh_banded(ab, w * z)
+        z[pin] = want[pin]
+        for i in range(1, m):
+            z[i] = z[i] if pin[i] else min(max(z[i], z[i - 1] - g), z[i - 1] + g)
+        for i in range(m - 2, -1, -1):
+            z[i] = z[i] if pin[i] else min(max(z[i], z[i + 1] - g), z[i + 1] + g)
+    return z[n:2 * n] if closed else z
+
+
+_all = []
+for name, pts in L["roads"].items():
+    closed = np.hypot(pts[0][0] - pts[-1][0], pts[0][1] - pts[-1][1]) < 1
+    line = smooth_line(pts, closed)
+    fixed = {}
+    for e in ((0,) if closed else (0, -1)):
+        if _all and not closed:
+            q = np.concatenate(_all)
+            dd = np.hypot(q[:, 0] - line[e, 0], q[:, 1] - line[e, 1])
+            k = int(np.argmin(dd))
+            if dd[k] < 60:
+                w = np.linspace(1, 0, min(len(line), 30))[:, None]
+                part = line[:len(w)] if e == 0 else line[::-1][:len(w)]
+                part += w * (q[k, :2] - part[0])
+                fixed[e % len(line)] = q[k, 2]
+    ground = at(ndimage.gaussian_filter(h, 3), line[:, 0], line[:, 1])
+    for k, p in PADS.items():
+        on = at(pad_d[k], line[:, 0], line[:, 1]) < 1.0
+        for i in np.where(on)[0]:
+            fixed.setdefault(int(i), p["z"])
+    z = grade_line(np.maximum(ground, 2.6), fixed, GRADE.get(name, 0.10) * 2.0, closed)
+    line = np.column_stack([line, z])
+    _all.append(line)
+    ROADS[name] = line
+    print(f"road {name}: {2 * (len(line) - 1)} m, {z.min():.0f}..{z.max():.0f} m, steepest {np.abs(np.gradient(z)).max() / 2 * 100:.0f} %")
+_q = np.concatenate(_all)
+_d, _i = cKDTree(_q[:, :2]).query(np.stack([X.ravel(), Y.ravel()], 1), distance_upper_bound=90, workers=-1)
+road_d = np.minimum(_d, 90).reshape(N, N).astype(np.float32)
+_rz = np.append(_q[:, 2], 0)[_i.reshape(N, N)].astype(np.float32)
+_e = np.maximum(road_d - ROAD_HALF - 1.5, 0)
+_rn = 1 + 0.35 * noise(150, 3, seed=81)
+_rh = np.clip(h, _rz - 0.75 * _e * _rn, _rz + 1.15 * _e * _rn)
+h = np.where(road_d < 85, _rh, h).astype(np.float32)
+h = pads_in(h)
+for s in LAUNCH:
+    h = level(h, pad_d[f"launcher{s['id']}"], s["z"], 1.1, 0.7, 0.3, 90 + s["id"])
+# the basin in front of the quay and in the pen is deep enough for ships up to the wall
+_hb = L["pads"]["harbour"]
+_front = rect_dist((_hb["pos"][0] + _hb["size"][0] / 2 + 34, _hb["pos"][1]), (56, _hb["size"][1] - 10))
+h = np.where(_front < 30, np.minimum(h, -8.0 + 1.6 * _front), h).astype(np.float32)
+_basin = rect_dist((470, -330), (90, 70))
+h = np.where(_basin < 40, np.minimum(h, -11.0 + 1.6 * _basin), h).astype(np.float32)
+h = np.where(pad_d["harbour"] == 0, PADS["harbour"]["z"], h)
+h = np.clip(h, -60, 700).astype(np.float32)
+
+# ---------------------------------------------------------------- openings in the ground (quads without landscape)
+# a quad belongs to its corner with the smallest index, as in Unreal
+_qmin = np.minimum.reduce([h[:-1, :-1], h[1:, :-1], h[:-1, 1:], h[1:, 1:]])
+_qx, _qy = X[:-1, :-1] + SP / 2, Y[:-1, :-1] + SP / 2
+holes = np.zeros((N, N), bool)
+OPEN = {
+    "command": {"what": "blast door: the ground is open in the slope, the bunker goes north from here under the mountain", "local": [474.0, 330.0], "heading_deg": 0.0, "width": 15.0, "height": 11.0, "z": 60.0},
+    "subpen": {"what": "mouth of the submarine pen, opens south; the basin goes north from here into the cliff", "local": [505.0, -330.0], "heading_deg": 0.0, "width": 50.0, "height": 19.0, "z": 0.0},
+    "silo": {"what": "shaft, round", "local": [760.0, 60.0], "radius": 11.0, "z": 150.0},
+}
+o = OPEN["command"]
+holes[:-1, :-1] |= (np.abs(_qy - o["local"][1]) < o["width"] / 2) & (_qx > o["local"][0]) & (_qx < o["local"][0] + 45) & (_qmin < o["z"] + o["height"]) & (_qmin > o["z"] - 2)
+o = OPEN["subpen"]
+holes[:-1, :-1] |= (np.abs(_qy - o["local"][1]) < o["width"] / 2) & (_qx > o["local"][0] - 25) & (_qx < o["local"][0] + 60) & (_qmin < o["height"])
+o = OPEN["silo"]
+holes[:-1, :-1] |= np.hypot(_qx - o["local"][0], _qy - o["local"][1]) < o["radius"]
+
+
+# ---------------------------------------------------------------- write
+os.makedirs(OUT, exist_ok=True)
+np.clip(np.round(h * 100.0 / Z_SCALE * 128.0 + 32768), 0, 65535).astype("<u2").T.copy().tofile(os.path.join(OUT, "fort_height.r16"))
+(holes.astype(np.uint8) * 255).T.copy().tofile(os.path.join(OUT, "fort_holes.r8"))
+
+
+def world(p):
+    return [round(float(p[0]) + CX, 2), round(float(p[1]) + CY, 2)] + [round(float(v), 2) for v in p[2:]]
+
+
+a = math.radians(RW["heading_deg"])
+ends = [[RW["centre"][0] + s * RW["length"] / 2 * math.cos(a), RW["centre"][1] + s * RW["length"] / 2 * math.sin(a), RW["elevation"]] for s in (-1, 1)]
+for o in OPEN.values():
+    o["pos"] = world(o["local"])
+# how much rock lies over what is built inside the mountain
+cover = {"command_x480_620": [round(float(v), 1) for v in at(h, np.arange(480, 621, 20), np.full(8, 330))], "subpen_x500_640": [round(float(v), 1) for v in at(h, np.arange(500, 641, 20), np.full(8, -330))]}
+import re as _re
+_labels, _n = ndimage.label(h > 0)
+_sizes = ndimage.sum(h > 0, _labels, range(1, _n + 1))
+print(f"{_n} pieces of land, largest {_sizes.max() * SP * SP / 1e6:.2f} km2, others", sorted((_sizes * SP * SP).astype(int))[-6:-1])
+
+
+def outline(level_, step=14.0):
+    """coast as closed lines (for the map): the edge of h > level, walked cell by cell"""
+    m = ndimage.gaussian_filter(np.where(h > level_, 1.0, 0.0), 1.2) > 0.5
+    lab, n = ndimage.label(m)
+    res = []
+    for k in range(1, n + 1):
+        c = lab == k
+        if c.sum() < 60:
+            continue
+        i0, j0 = np.argwhere(c)[0]
+        dirs = ((-1, 0), (-1, 1), (0, 1), (1, 1), (1, 0), (1, -1), (0, -1), (-1, -1))
+        p, d, line = (int(i0), int(j0)), 6, []
+        for _ in range(60000):
+            line.append(p)
+            for t in range(8):
+                e = (d + 6 + t) % 8
+                q = (p[0] + dirs[e][0], p[1] + dirs[e][1])
+                if 0 <= q[0] < N and 0 <= q[1] < N and c[q]:
+                    p, d = q, e
+                    break
+            if p == line[0] and len(line) > 3:
+                break
+        res.append([world((-HALF + i * SP, -HALF + j * SP)) for i, j in line[::max(1, int(step / SP))]])
+    return sorted(res, key=len, reverse=True)
+
+
+meta = {
+    "_": "Isla Tormenta, written by Tools/make_fort.py. ALL POSITIONS ARE WORLD METRES (x north, y east, z up; Unreal = x 100). world = centre + local.",
+    "name": L["name"], "centre": [CX, CY], "size": N, "spacing_m": SP, "z_scale": Z_SCALE,
+    "landscape_location_cm": [(CX - HALF) * 100, (CY - HALF) * 100, 0.0],
+    "height_max": round(float(h.max()), 1), "summit": world([*(float(v[np.unravel_index(np.argmax(h), h.shape)]) for v in (X, Y)), h.max()]),
+    "runway": {"centre": world([*RW["centre"], RW["elevation"]]), "heading_deg": RW["heading_deg"], "length": RW["length"], "width": RW["width"], "elevation": RW["elevation"], "ends": [world(e) for e in ends]},
+    "pads": {k: {"pos": world(p["pos"]), "size": p["size"], "z": round(float(p["z"]), 2), **({"what": p["what"]} if "what" in p else {})} for k, p in PADS.items() if not k.startswith("launcher")},
+    "launchers": [{"id": s["id"], "name": s["name"], "pos": world([*s["local"], s["z"]]), "radius": s["radius"]} for s in LAUNCH],
+    "road_width": 7.0,
+    "roads": {k: [world(p) for p in v[::3].tolist() + ([v[-1].tolist()] if (len(v) - 1) % 3 else [])] for k, v in ROADS.items()},
+    "openings": OPEN, "rock_above": cover,
+    "bay": {"centre": world(B["centre"]), "radius": B["radius"], "mouth": world(MOUTH), "depth": B["depth"]},
+    "coast": outline(0.0),
+}
+json.dump(meta, open(os.path.join(OUT, "fort_meta.json"), "w", encoding="utf-8"), indent=1, ensure_ascii=False)
+np.savez_compressed(os.path.join(OUT, "fort_fields.npz"), h=h, dl=dl, bay=bay, flow=FLOW, road_d=road_d, north=north, holes=holes, runway_d=runway_d, pads=np.minimum.reduce(list(pad_d.values())), shelf=shelf)
+
+# ---------------------------------------------------------------- preview
+gx, gy = np.gradient(h, SP)
+nz = 1 / np.sqrt(1 + gx * gx + gy * gy)
+shade = np.clip((gx * 0.55 - gy * -0.45 + 0.75) * nz, 0, 1.3)           # light from the south-west
+land_c = np.stack([np.interp(h, (0, 3, 25, 120, 265), v) for v in ((0.72, 0.42, 0.36, 0.38, 0.50), (0.66, 0.47, 0.42, 0.36, 0.47), (0.48, 0.27, 0.25, 0.30, 0.44))], -1)
+land_c = np.where((nz < 0.72)[..., None], (0.24, 0.22, 0.21), land_c) * shade[..., None]
+sea_c = np.stack([np.interp(-h, (0, 4, 14, 40, 60), v) for v in ((0.35, 0.22, 0.10, 0.05, 0.03), (0.72, 0.60, 0.42, 0.26, 0.20), (0.70, 0.62, 0.50, 0.38, 0.32))], -1)
+pic = np.where((h > 0)[..., None], land_c, sea_c)
+for z in range(20, 260, 20):
+    e = (h > z) != ndimage.binary_erosion(h > z)
+    pic[e] *= 0.75
+pic[road_d < 4] = (0.62, 0.55, 0.42)
+pic[runway_d < 1] = pic[runway_d < 1] * 0.6 + 0.16
+pic[holes] = (0.9, 0.0, 0.7)
+im = Image.fromarray((np.clip(pic, 0, 1) * 255).astype(np.uint8)[::-1].copy())
+dr = ImageDraw.Draw(im)
+font = ImageFont.truetype("arial.ttf", 22)
+px = lambda x, y: ((y + HALF) / SP, (HALF - x) / SP)
+for k, p in PADS.items():
+    (x, y), (sx, sy) = p["pos"], p["size"]
+    p0, p1 = px(x + sx / 2, y - sy / 2), px(x - sx / 2, y + sy / 2)
+    if k.startswith("launcher"):
+        dr.ellipse([p0, p1], outline=(255, 70, 40), width=3)
+    else:
+        dr.rectangle([p0, p1], outline=(255, 235, 120), width=2)
+    dr.text((p0[0], p0[1] - 24), f"{k} {p['z']:.0f}", font=font, fill="white", stroke_width=2, stroke_fill="black")
+im.crop((380, 380, 1660, 1660)).save(os.path.join(OUT, "fort_preview.png"))
+print("summit", meta["summit"], "launchers", [(s["name"], s["z"]) for s in LAUNCH], "rock", cover)
+print("holes", int(holes.sum()), "quads; highest", round(float(h.max()), 1), "m")
