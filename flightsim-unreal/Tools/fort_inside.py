@@ -927,6 +927,21 @@ def silo(k):
     a0 = door + 0.55
     turns = 4 + (math.pi - a0) / (2 * math.pi) - 0.0
     helix(k, R, R - 1.7, F, 0.0, a0, 4 + 5 / 24, 24, seg=48, posts=2)
+    e = a0 + 2 * math.pi * 5 / 24                                                             # landing at the top, railing at its end and towards the shaft
+    q = lambda f, t, z: (f * math.cos(t), f * math.sin(t), z)      # noqa: E731
+    k.solid([q(f, t, z) for f in (R - 1.7, R + 0.15) for t in (e - 0.02, e + 0.32) for z in (-0.25, 0.0)])
+    k.solid([q(f, e + 0.32, z) for f in (R - 1.7, R + 0.2) for z in (0.0, 1.05)] + [q(f, e + 0.335, z) for f in (R - 1.7, R + 0.2) for z in (0.0, 1.05)])
+    k.quiet += 1
+    for i in range(4):
+        a, b = e + 0.08 * i, e + 0.08 * (i + 1)
+        k.poly([q(R - 1.7, a, 0.0), q(R + 0.12, a, 0.0), q(R + 0.12, b, 0.0), q(R - 1.7, b, 0.0)], IRON)
+        k.poly([q(R - 1.7, b, -0.10), q(R + 0.12, b, -0.10), q(R + 0.12, a, -0.10), q(R - 1.7, a, -0.10)], S("f_bare", 0.20, 0.20, 0.19))
+        k.poly([q(R - 1.7, a, -0.10), q(R - 1.7, a, 0.0), q(R - 1.7, b, 0.0), q(R - 1.7, b, -0.10)][::-1], YEL)
+    for f, t in ((R - 1.67, e + 0.16), (R - 1.67, e + 0.32), (R - 0.8, e + 0.32), (R + 0.05, e + 0.32)):
+        k.beam(q(f, t, 0), q(f, t, 1.0), 0.05, 0.05, YEL, up=X)
+    for h, w in ((1.0, 0.027), (0.5, 0.016)):
+        k.pipe([q(R - 1.67, e + 0.08 * i, h) for i in range(5)] + [q(R + 0.05, e + 0.32, h)], w, YEL, 6)
+    k.quiet -= 1
     for z in (-42, -33, -24, -15, -6):                                                       # rings of light
         for i in range(6):
             a = math.pi / 3 * i + z
@@ -1021,7 +1036,7 @@ def silo_top(k):
     for i in range(n):
         a, b = 2 * math.pi * i / n, 2 * math.pi * (i + 1) / n
         m = (a + b) / 2
-        if abs(math.atan2(math.sin(m - a1 + 0.14), math.cos(m - a1 + 0.14))) < 0.24:
+        if abs(math.atan2(math.sin(m - a1 - 0.02), math.cos(m - a1 - 0.02))) < 0.24:
             continue
         p, q = [(8.75 * math.cos(t), 8.75 * math.sin(t)) for t in (a, b)]
         k.rail(p, q, 0.02, OCH, gap=0.9)
@@ -1223,8 +1238,8 @@ def pen_stairs(k):
     extra = ((0.0 - a0) % (2 * math.pi)) / (2 * math.pi)
     N = round((n + extra) * seg)
     helix(k, R, R - 1.5, F, 0.0, a0, N / seg, 20, seg=seg, posts=2)
-    k.solid([(q * math.cos(t), q * math.sin(t), z) for q in (R - 1.5, R + 0.6) for t in (-0.05, 0.45) for z in (-0.25, 0.0)])      # landing
-    k.poly([(q * math.cos(t), q * math.sin(t), 0.004) for q, t in ((R - 1.5, -0.05), (R, -0.05), (R, 0.45), (R - 1.5, 0.45))], IRON)
+    k.solid([(q * math.cos(t), q * math.sin(t), z) for q in (R - 1.5, R + 0.6) for t in (-0.09, 0.45) for z in (-0.25, 0.0)])      # landing
+    k.poly([(q * math.cos(t), q * math.sin(t), 0.004) for q, t in ((R - 1.5, -0.09), (R, -0.09), (R, 0.45), (R - 1.5, 0.45))], IRON)
     for i in range(18):
         a, z = i * 2.4, F + 2.6 + i * 3.6
         k.cage((R * 0.985 * math.cos(a), R * 0.985 * math.sin(a), min(z, 2.4)), (-math.cos(a), -math.sin(a), 0), 3.4, (1.0, 0.80, 0.52))

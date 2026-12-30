@@ -540,8 +540,10 @@ def build(c):
                     f, l = bx + (j + 0.5 - cols / 2) * L / cols * math.cos(math.radians(a)), -by - (j + 0.5 - cols / 2) * L / cols * math.sin(math.radians(a))
                     walls.append((wx + f * math.cos(g) - l * math.sin(g), wy + f * math.sin(g) + l * math.cos(g), z + bz + r_ * h / rows - 0.02, yaw - a + 180.0 * (r_ % 2), (L / cols / 3.30, 1.35 - 0.10 * r_, h / rows / 0.39)))
         for i, (bx, by, bz, q) in enumerate(model[name].get("tufts", ())):             # grass on heaped earth
+            if name == "paving" and i % 2:
+                continue
             gx, gy = wx + bx * math.cos(g) + by * math.sin(g), wy + bx * math.sin(g) - by * math.cos(g)
-            kind = ("SM_GC_TuftDry", "SM_GC_TuftTall", "SM_GC_SwardDry", "SM_GC_TuftDry", "SM_GC_SwardLong", "SM_GC_TuftTall", "SM_GC_SwardDry")[int(q * 7)] if i % 23 else "SM_Bush_B"
+            kind = ("SM_GC_TuftDry", "SM_GC_TuftTall", "SM_GC_SwardDry", "SM_GC_TuftDry", "SM_GC_SwardLong", "SM_GC_TuftTall", "SM_GC_SwardDry")[min(6, int(q * 7))] if i % 23 else "SM_Bush_B"
             if z + bz > c.H(gx, gy) + 0.05:
                 grass.setdefault(kind, []).append((gx, gy, z + bz - 0.05, q * 5000 % 360, 0.35 + 0.25 * q if i % 23 == 0 else 0.9 + 0.9 * (q * 13 % 1)))
         if not (single or tags or movable):
