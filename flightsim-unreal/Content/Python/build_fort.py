@@ -74,6 +74,47 @@ def map_texture(name, srgb):
     return t
 
 
+def grass_types(maps, ground, ext):
+    """The grass types of the main island with materials that take their colour from the map of this island (outside
+    their own map those blades were white). Same meshes, so the only cost is three materials."""
+    src = open(os.path.join(HERE, "build_level.py"), encoding="utf-8").read()
+    src = src[src.index("def ground_grass_material"):]
+    src = src[:src.index("\ndef ", 10)]
+    assert src.count("(x0, x0)") == 1
+    env = dict(vars(BL))
+    exec(src.replace("(x0, x0)", "tuple(x0)"), env)                                   # x0 of this island: a corner, not a square round the origin
+    key = hashlib.md5((src + repr((ground, ext))).encode()).hexdigest()[:8]
+    blades = BL.card_texture(os.path.join(BL.CARD_DIR, "T_Card_Grass.png"))
+    swap = {}
+    dry = dict(mean=(0.25, 0.18, 0.09), fresh=0.0)
+    for name, kw in (("M_GroundGrass", {}), ("M_GroundGrassDry", dict(dry, tip=(1.20, 1.06, 0.88))), ("M_GroundGrassFar", dict(dry, tip=(1.08, 1.0, 0.87), reach=(8000.0, 6500.0), near=2200.0))):
+        full = f"{MATS}/Mat/{name}_Fort_{key}"
+        if not EAL.does_asset_exist(full):
+            BL._MAT_TARGET[0] = full
+            try:
+                env["ground_grass_material"](full, blades, maps[0], (ground[0], ground[1]), ext, tex(os.path.join(BL.TOOLS_OUT, "textures", "T_CrownNoise.png"), srgb=False), **kw)
+            finally:
+                BL._MAT_TARGET[0] = None
+        swap[name] = unreal.load_asset(full)
+    res = {}
+    for nm in ("Meadow", "Forest", "Savanna", "Beach"):
+        path = f"{MATS}/GT_Fort{nm}"
+        gt = unreal.load_asset(path) if EAL.does_asset_exist(path) else EAL.duplicate_asset("/Game/Flight/Vegetation/Ground/GT_" + nm, path)
+        vs = unreal.load_asset("/Game/Flight/Vegetation/Ground/GT_" + nm).get_editor_property("grass_varieties")
+        new = []
+        for v in vs:
+            mats = [s.material_interface for s in v.get_editor_property("grass_mesh").static_materials]
+            to = [next((swap[k] for k in sorted(swap, key=len, reverse=True) if m and m.get_name().split("_Fort")[0].startswith(k + "_") or m and m.get_name() == k), m) for m in mats]
+            if to != mats:
+                v.set_editor_property("override_materials", to)
+            new.append(v)
+        gt.set_editor_property("grass_varieties", new)
+        EAL.save_loaded_asset(gt)
+        res[nm] = gt
+    log(f"grass types: {sum(1 for g in res.values() for v in g.get_editor_property('grass_varieties') if v.get_editor_property('override_materials'))} kinds take the colour of this island")
+    return res
+
+
 def ground_material(c, hole=False, rock=False):
     """The ground of the main island with the maps of this one. `hole`: masked, only for the few components with an opening."""
     t = c.G["t"]
@@ -118,11 +159,11 @@ def ground_material(c, hole=False, rock=False):
 return float4(Gc.r * (1 - dry) * (1 - Soil) * (1 - smoothstep(0.6, 0.9, Gc.g)), Gc.g * (1 - dry), saturate(Gc.r + Gc.g) * dry * (1 - Soil * 0.85), 0) * (1 - smoothstep(0.15, 0.5, Gc.b)) * flat + float4(0, 0, 0, Gc.b * step(1.2, P.z * 0.01));""",
                         {"Cm": cm, "Ms": (ms, "RGBA"), "Gc": gc, "Soil": soil, "N": ins["VN"][0], "P": BL.hlsl(m, "return LWCToFloat(P);", {"P": wp}, "FLOAT3", -1300, 1500)}, "FLOAT4", -1100, 1300)
         go = expr(m, E.MaterialExpressionLandscapeGrassOutput, -600, 2400)
-        gts = []
+        gts, types_ = [], grass_types(maps, m0, ext)
         for nm, ch in (("Meadow", "r"), ("Forest", "g"), ("Savanna", "b"), ("Beach", "a")):
             gi = E.GrassInput()
             gi.set_editor_property("name", nm)
-            gi.set_editor_property("grass_type", unreal.load_asset("/Game/Flight/Vegetation/Ground/GT_" + nm))
+            gi.set_editor_property("grass_type", types_[nm])
             gts.append((gi, nm, ch))
         go.set_editor_property("grass_types", [g[0] for g in gts])
         for _, nm, ch in gts:

@@ -64,6 +64,8 @@ lines = [np.asarray(r)[:, :2] for r in M["roads"].values()]
 f = os.path.join(OUT, "fort_life.json")
 if os.path.exists(f):
     lines += [np.asarray(v, float)[:, :2] + (CX, CY) for v in json.load(open(f, encoding="utf-8"))["lines"].values() if len(v) > 1]
+mask |= (np.abs(xx - CX + 807.5) < 32) & (np.abs(yy - CY - 737.5) < 112)               # taxiway to the shelters
+lines.append(np.array([(-900, 740), (-790, 740)], float) + (CX, CY))
 lines.append(np.array([(-900, 250), (-845, 250), (-790, 330)], float) + (CX, CY))
 road = np.zeros((N, N), bool)
 for q in lines:
@@ -196,7 +198,7 @@ rocks("field", np.clip(OPEN * .10 + LAVA * .35, 0, 1) * ss(2, 5, h) * ss(.1, .9,
 WALL = {"lava_cliff:basalt": (15.5, 2.5, 4.2), "dolerite_b:basalt": (11.1, 1.3, 3.7), "nordic:basalt": (13.9, 4.2, 8.9), "quarry:basalt": (13.9, 2.7, 6.5), "dolerite_a:basalt": (6.9, .7, 4.2)}
 x, y, r = points(5.0, 36)
 sl, hh = at(SLOPEW, x, y), at(h, x, y)
-ok = (sl > 43) & (hh > .5) & (at(FREE, x, y) > 14) & (at(ROAD, x, y) > 10) & (at(STRIP, x, y) > 0)
+ok = (sl > 46) & (hh > .5) & (at(FREE, x, y) > 14) & (at(ROAD, x, y) > 10) & (at(STRIP, x, y) > 0)
 x, y, sl, hh = x[ok], y[ok], sl[ok], hh[ok]
 order = np.argsort(-sl + r.random(len(sl)) * 14)
 kept, cells = [], {}
@@ -204,7 +206,7 @@ names = list(WALL)
 for i in order:
     p = np.array([x[i], y[i], hh[i]])
     w = r.choice(len(names), p=(.27, .2, .23, .2, .1))
-    s = r.uniform(1.0, 2.2)
+    s = r.uniform(1.1, 1.8) + 1.3 * r.random() ** 3
     rad = WALL[names[w]][0] * s * .30 + WALL[names[w]][2] * s * .2
     c = tuple((p // 24).astype(int))
     near = [q for a in (-1, 0, 1) for b in (-1, 0, 1) for d in (-1, 0, 1) for q in cells.get((c[0] + a, c[1] + b, c[2] + d), ())]
@@ -223,7 +225,7 @@ for i, w, s in kept:
     side = np.cross(face, up)
     up = up * np.cos(t) + side * np.sin(t)
     wd, front, high = WALL[names[w]]
-    pos = np.array([x[i], y[i], hh[i]]) - up * high * s * .5 - face * front * s * .45
+    pos = np.array([x[i], y[i], hh[i]]) - up * high * s * .5 - face * front * s * .22
     rows.setdefault(names[w], []).append(np.r_[pos, face, up, s * r.uniform(.9, 1.25), s * r.uniform(.8, 1.1), s * r.uniform(.9, 1.2)])
 for k, v in rows.items():
     put(k, "cliffs", np.array(v), 0, True, True, 1)

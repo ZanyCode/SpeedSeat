@@ -6,6 +6,7 @@ many textures as before. The recipe is taken from build_level.water_material and
 its material and its map stay as they are. The game shows this sea instead of the other one while the camera is near (FortLevel.cpp).
 The modelled breakers: Tools/build_breakers.py fort.
 """
+import hashlib
 import os
 
 import unreal
@@ -73,6 +74,7 @@ def materials(c):
     sea = [BL.tex(os.path.join(tx, n + ".png"), srgb=False) for n in ("T_SeaRipA", "T_SeaRipB", "T_SeaRipC", "T_SeaFoam", "T_SeaBed", "T_ReefBed")]
     depth1 = BL.MAP["depth"]
     raw, total = BL.hlsl, [0]
+    key = hashlib.md5((BL._recipe_source("water_material") + open(os.path.abspath(__file__), encoding="utf-8").read().split("def patch")[1].split("def build")[0] + repr((square, sorted((k, str(v)) for k, v in BL.MAP.items() if isinstance(v, (int, float)))))).encode()).hexdigest()[:8]
 
     def hlsl(m, code, ins, kind="FLOAT3", x=-500, y=0):
         tag = {k: v for k, v in ins.items() if k in ("M", "DM")}
@@ -95,7 +97,11 @@ def materials(c):
         for name, strip in (("M_Ocean", False), ("M_Breaker", True)):
             total[0] = 0
             os.environ["SSF_NO_MAT_CACHE"] = "1"
-            path = f"/Game/Flight/Fort/Terrain/Mat/{name}_Fort"
+            # the recipe is part of the name: a material that the open map used cannot be replaced
+            path = f"/Game/Flight/Fort/Terrain/Mat/{name}_Fort_{key}"
+            if unreal.EditorAssetLibrary.does_asset_exist(path):
+                out.append(unreal.load_asset(path))
+                continue
             BL._MAT_TARGET[0] = path
             out.append(BL.water_material(path, *sea, strip=strip))
             c.log(f"sea: {name}_Fort, {total[0]} places changed")

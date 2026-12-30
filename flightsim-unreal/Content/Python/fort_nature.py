@@ -27,7 +27,7 @@ def build(c):
         xf = [T(V(p[0] * 100, p[1] * 100, p[2] * 100), rot(V(*p[6:9]), V(*p[3:6])), V(*p[9:12])) for p in L["at"]]
         a = c.instances(mesh, xf, f"{L['group']}_{name.split(':')[0]}", collide=L["collide"], cull=L["cull"], shadow=L["shadow"], materials=mats)
         comp = a.get_components_by_class(unreal.HierarchicalInstancedStaticMeshComponent)[0]
-        for k, v in (("receives_decals", False), ("world_position_offset_disable_distance", 25000), ("affect_distance_field_lighting", False), ("enable_density_scaling", False),
+        for k, v in (("receives_decals", False), ("world_position_offset_disable_distance", 25000), ("affect_distance_field_lighting", False),
                      ("shadow_cache_invalidation_behavior", unreal.ShadowCacheInvalidationBehavior.RIGID)):
             try:
                 comp.set_editor_property(k, v)
