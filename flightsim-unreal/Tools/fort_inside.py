@@ -324,9 +324,9 @@ def bunker(k):
     for s in (-1, 1):
         a = [(0.0, s * w, 0.0), (TX, s * w, 0.0), (TX, s * w, 2.9), (0.0, s * w, 2.9)]
         k.poly(a if s > 0 else a[::-1], RAW) if False else k.poly(a[::-1] if s < 0 else a, RAW)
-    V = [(w * math.cos(math.pi * i / 8), 2.9 + 1.68 * math.sin(math.pi * i / 8)) for i in range(9)]
+    V = [(w * math.cos(math.pi * i / 16), 2.9 + 1.68 * math.sin(math.pi * i / 16)) for i in range(17)]
     for (y0, z0), (y1, z1) in zip(V[:-1], V[1:]):
-        k.poly([(0.0, y0, z0), (TX, y0, z0), (TX, y1, z1), (0.0, y1, z1)], RAW, smooth=True)
+        k.poly([(0.0, y0, z0), (TX, y0, z0), (TX, y1, z1), (0.0, y1, z1)], S("f_old", 0.40, 0.39, 0.36), smooth=True)
     E = [(y, z) for y, z in V] + [(-w, 0.0), (-2.0, 0.0), (-2.0, 3.0), (2.0, 3.0), (2.0, 0.0), (w, 0.0)]
     for q in ([(-w, 0), (-2, 0), (-2, 3.0), (-w, 3.0)], [(2, 0), (w, 0), (w, 3.0), (2, 3.0)]):
         k.poly([(TX, y, z) for y, z in q][::-1], RAW)
@@ -384,7 +384,7 @@ def bunker(k):
     # head of the secret stairs
     x0, x1, y0, y1 = 61.8, 64.8, c + 0.4, 5.0
     room(k, x0, x1, y0, y1, 0, 2.7, wall=RAW, band=None, floor=FLOOR, ceil=RAW, doors={"y-": [(62.6, 64.2, 2.3)], "x+": [(2.6, 4.8, 2.55)]}, reveal=False)
-    k.cage((63.2, 5.0, 2.2), NY, 1.6, (1.0, 0.45, 0.2))
+    k.cage((63.2, 5.0, 2.2), NY, 1.6, (1.0, 0.68, 0.42))
     k.plate("cellar", (x0 + 0.03, 3.7, 1.7), Y, Z, w=1.6)
     k.inside = False
 
@@ -938,9 +938,10 @@ def helix(k, R, r, z0, z1, a0, turns, n, st=IRON, rail=True, seg=24, posts=1):
     k.quiet += 1
     for i in range(N):
         k.poly([P(i, r), P(i, W), P(i + 1, W), P(i + 1, r)], st)
-        k.poly([P(i + 1, r, -0.10), P(i + 1, W, -0.10), P(i, W, -0.10), P(i, r, -0.10)], S("f_steel", 0.33, 0.34, 0.31))
+        k.poly([P(i + 1, r, -0.10), P(i + 1, W, -0.10), P(i, W, -0.10), P(i, r, -0.10)], S("f_steel", 0.36, 0.37, 0.34), smooth=True)
         k.beam(P(i, r + 0.02, -0.13), P(i, W, -0.13), 0.05, 0.07, S("f_steel", 0.24, 0.25, 0.23))                    # bearers, seen from below
-        k.poly([P(i, r, -0.10), P(i, r, 0.0), P(i + 1, r, 0.0), P(i + 1, r, -0.10)][::-1], YEL)
+        k.poly([P(i, r, -0.13), P(i, r, 0.09), P(i + 1, r, 0.09), P(i + 1, r, -0.13)], YEL)          # toe board, seen from the shaft
+        k.poly([P(i, r + 0.01, 0.0), P(i, r + 0.01, 0.09), P(i + 1, r + 0.01, 0.09), P(i + 1, r + 0.01, 0.0)][::-1], YEL)
         for j in range(4):                                                             # treads
             t = i + (j + 0.5) / 4
             k.beam(P(t, r + 0.05, 0.015), P(t, R - 0.05, 0.015), 0.06, 0.03, METAL)
@@ -1009,7 +1010,7 @@ def silo(k):
         a, b = e + 0.08 * i, e + 0.08 * (i + 1)
         k.poly([q(R - 1.7, a, 0.0), q(R + 0.12, a, 0.0), q(R + 0.12, b, 0.0), q(R - 1.7, b, 0.0)], IRON)
         k.poly([q(R - 1.7, b, -0.10), q(R + 0.12, b, -0.10), q(R + 0.12, a, -0.10), q(R - 1.7, a, -0.10)], S("f_bare", 0.20, 0.20, 0.19))
-        k.poly([q(R - 1.7, a, -0.10), q(R - 1.7, a, 0.0), q(R - 1.7, b, 0.0), q(R - 1.7, b, -0.10)][::-1], YEL)
+        k.poly([q(R - 1.7, a, -0.13), q(R - 1.7, a, 0.09), q(R - 1.7, b, 0.09), q(R - 1.7, b, -0.13)], YEL)
     for f, t in ((R - 1.67, e + 0.16), (R - 1.67, e + 0.32), (R - 0.8, e + 0.32), (R + 0.05, e + 0.32)):
         k.beam(q(f, t, 0), q(f, t, 1.0), 0.05, 0.05, YEL, up=X)
     for h, w in ((1.0, 0.027), (0.5, 0.016)):
@@ -1417,7 +1418,7 @@ def pen_house(k):
     k.lathe((0, 0, 3.4), [(5.0, -0.02), (5.52, -0.10), (5.55, -0.20), (5.74, -0.20), (5.78, -0.14), (5.78, 0.22), (5.70, 0.28), (3.2, 0.62), (0.75, 0.85), (0.75, 0.92), (0.6, 0.95), (0.6, 1.5), (0.92, 1.5), (0.94, 1.62), (0.0, 1.95)], CON2, n * 2 if k.lod == 0 else n)
     k.quiet -= 1
     k.block(-5, 5, -5, 5, 3.4, 4.0)
-    k.plate("pen", (5.42, 0, 3.1), *F3, w=3.0)
+    k.plate("pen", (5.42, 0, 2.90), *F3, w=2.7)
     k.plate("stairs", (5.32, 2.7, 1.5), *F3, w=1.5)
     if k.lod < 2:
         for y in (2.0, 3.4):

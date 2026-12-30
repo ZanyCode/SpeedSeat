@@ -11,7 +11,7 @@ def S(sl, *c):
 
 
 ALU, SHELL, IRON, STEEL = S("f_bare", 0.46, 0.47, 0.47), S("smooth", 0.055, 0.058, 0.064), S("smooth", 0.13, 0.14, 0.145), S("f_bare", 0.62, 0.63, 0.62)
-LEATHER, WEAVE, OCH = S("f_vinyl", 0.050, 0.052, 0.060), S("f_cotton", 0.105, 0.108, 0.120), S("f_vinyl", 0.62, 0.27, 0.025)
+LEATHER, WEAVE, OCH = S("f_cotton", 0.036, 0.037, 0.042), S("f_cotton", 0.115, 0.118, 0.130), S("f_cotton", 0.62, 0.27, 0.025)
 YEL, RUB, THREAD, BELT, RED = S("smooth", 0.62, 0.37, 0.03), S("smooth", 0.022, 0.022, 0.024), S("smooth", 0.66, 0.56, 0.36), S("f_cotton", 0.50, 0.21, 0.02), S("smooth", 0.46, 0.04, 0.028)
 X, Y, Z = (1, 0, 0), (0, 1, 0), (0, 0, 1)
 smooth = lambda t: max(0.0, min(1.0, t)) ** 2 * (3 - 2 * max(0.0, min(1.0, t)))      # noqa: E731

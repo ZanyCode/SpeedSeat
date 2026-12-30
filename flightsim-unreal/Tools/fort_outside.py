@@ -1410,7 +1410,8 @@ def emplacement(k):
         a = a0 + (2 * math.pi - 2 * a0) * t
         f = min(1.0, 8 * t, 8 * (1 - t)) ** 0.5
         u = math.sin(i * 2.3) * 0.18 + math.sin(i * 0.9) * 0.15
-        J.append([((R + d) * math.cos(a), (R + d) * math.sin(a), z) for d, z in ((0.02, -0.4), (0.04, (h - 0.05) * f), (0.95, (h - 0.02 + 0.5 * u) * f), (2.1 + u, (0.60 + u) * f), (3.6 + 2.2 * u, (0.17 + 0.3 * u) * f - 0.03), (5.0 + 3.0 * u, -0.28), (7.6, -2.6))])
+        v_ = 0.9 * math.sin(i * 1.31 + 0.6) + 0.6 * math.sin(i * 2.9)                             # tongues of earth, no even ring
+        J.append([((R + d) * math.cos(a), (R + d) * math.sin(a), z) for d, z in ((0.02, -0.4), (0.04, (h - 0.05) * f), (0.95, (h - 0.02 + 0.5 * u) * f), (2.1 + u, (0.60 + u) * f), (3.6 + 2.2 * u, (0.17 + 0.3 * u) * f - 0.03), (5.2 + 3.0 * u + v_, -0.20), (8.6 + v_, -2.6))])
     for A, B in zip(J[:-1], J[1:]):
         for j in range(6):
             F = (1.0, 1.0, 1.0, 0.62, 0.12, 0.0, 0.0)

@@ -351,7 +351,8 @@ c = lerp(lerp(e, s, 0.35), g, grass * 0.62);
 float yard = max(Bs.r, Bs.g), gl = dot(Gr.rgb, float3(0.30, 0.59, 0.11)) / 0.115;          // rolled gravel and trodden earth as build_fort.py lays them
 float3 gv = clamp(Gr.rgb / 0.115, 0.35, 1.9), stone = float3(0.290, 0.213, 0.125) * gv, soil = float3(0.277, 0.181, 0.096) * lerp(1.0.xxx, gv, 0.55);
 float foot = smoothstep(0.75, 0.15, Va + (f - 0.5) * 0.55 + (k - 0.5) * 0.35 + (gl - 1.0) * 0.10);
-c = lerp(c, lerp(soil, stone, smoothstep(0.30, 0.70, Bs.r + (gl - 1.0) * 0.4)), foot * smoothstep(0.25, 0.60, yard + (gl - 1.0) * 0.2));
+float3 open_ = Cm.rgb * float3(1.16, 0.98, 0.84) * lerp(0.80, 1.15, f) * lerp(1.0.xxx, gv, 0.35);                    // outside the used ground: the colour map of the island
+c = lerp(c, lerp(open_, lerp(soil, stone, smoothstep(0.30, 0.70, Bs.r + (gl - 1.0) * 0.4)), smoothstep(0.25, 0.60, yard + (gl - 1.0) * 0.2)), foot);
 c = lerp(c, c * float3(0.80, 0.84, 0.70), smoothstep(0.55, 0.75, f) * (1.0 - foot) * 0.6);          // damp and moss in patches
 R = 0.95;
 return c;
@@ -387,9 +388,10 @@ def earth_material():
     def make(m):
         wp = B.expr(m, unreal.MaterialExpressionWorldPosition, -1600, 1100)
         base = kit._sample(m, unreal.load_asset("/Game/Flight/Fort/Terrain/T_FortBase"), B.hlsl(m, "return saturate((LWCToFloat(P).xy * 0.01 - float2(500.0, 10400.0)) / 1600.0);", {"P": wp}, "FLOAT2", -1300, 1100), 1100, False)
+        cmap = kit._sample(m, unreal.load_asset("/Game/Flight/Fort/Terrain/T_FortColor"), B.hlsl(m, "return (LWCToFloat(P).xy - float2(-102000.0, 848000.0)) / 504000.0;", {"P": wp}, "FLOAT2", -1300, 1500), 1500, True)
         grav = kit._sample(m, unreal.load_asset("/Game/Fab/Megascans/Surfaces/Gravel_Ground_ufmpcers/Medium/ufmpcers_tier_2/Textures/T_ufmpcers_2K_B"), B.hlsl(m, "return LWCToFloat(P).xy / 260.0;", {"P": wp}, "FLOAT2", -1300, 1300), 1300, True)
-        _ground(m, EARTH_COL, {"VN": (B.expr(m, unreal.MaterialExpressionVertexNormalWS, -1000, 900), ""), "Bs": (base, "RGBA"), "Gr": (grav, "RGB"), "Va": (B.expr(m, unreal.MaterialExpressionVertexColor, -1000, 1000), "A")}, {"R": "FLOAT1"})
-    return cached("M_FortEarth", (EARTH_COL, 5), make)
+        _ground(m, EARTH_COL, {"VN": (B.expr(m, unreal.MaterialExpressionVertexNormalWS, -1000, 900), ""), "Bs": (base, "RGBA"), "Gr": (grav, "RGB"), "Cm": (cmap, "RGB"), "Va": (B.expr(m, unreal.MaterialExpressionVertexColor, -1000, 1000), "A")}, {"R": "FLOAT1"})
+    return cached("M_FortEarth", (EARTH_COL, 6), make)
 
 
 def yard_material():
@@ -477,7 +479,7 @@ for (int i = 0; i < 10; i++) if (xb >= HL[i].x && xb < HL[i + 1].x) hw = lerp(HL
 float side_ = min(abs(abs(s.y) - hw), max(0.0, abs(xb - 1.7) - 25.1) + 0.3 * abs(s.y)), wob = (Wa.r - 0.5) * 0.5 + (Wb.g - 0.5) * 0.4 + (Na.r - 0.5) * 0.7;
 float in2 = step(-24.2, xb) * step(xb, 27.6);
 float lace = smoothstep(0.42, 0.62, Na.r * 0.55 + Wb.r * 0.45 + 0.20 * exp(-side_ * 4.0));
-float foam = in2 * (0.70 * smoothstep(0.16 + 0.12 * wob, 0.03, side_) + 0.45 * lace * smoothstep(0.95 + wob, 0.10, side_));
+float foam = in2 * (0.90 * smoothstep(0.30 + 0.25 * wob, 0.05, side_) + 0.60 * lace * smoothstep(1.30 + 1.2 * wob, 0.10, side_));
 float wall_ = 12.0 - abs(q.y);                                                                           // edge of the quays
 foam += 0.35 * lace * smoothstep(0.50 + 0.6 * wob, 0.05, wall_) * step(0.0, wall_);
 float3 day = lerp(float3(0.060, 0.056, 0.044), float3(0.30, 0.34, 0.36) * lerp(1.0, 0.04, Night), saturate(1.0 - q.x / 34.0));
@@ -505,7 +507,7 @@ def pool_material():
         c = B.hlsl(m, pool_code(), {"P": wp, "C": B.expr(m, unreal.MaterialExpressionCameraPositionWS, -1700, 400), "Wa": rip(610.0, 0.012, 0.007, 0), "Wb": rip(270.0, -0.017, 0.013, 300),
                                  "Na": (kit._sample(m, T["noise"], uv(1500.0, 0.0006, 0.0004, 600), 600, False), "R"), "Night": _night(m)})
         B.out(m, c, MP.MP_EMISSIVE_COLOR)
-    return cached("M_FortPool", (pool_code(), 3), make)
+    return cached("M_FortPool", (pool_code(), 4), make)
 
 
 MAKERS = {"M_Kit": kit.kit_material, "M_KitGlass": pane_material, "M_FortIn": inside_material, "M_FortPrint": print_material, "M_FortPrintIn": lambda: print_material(True),
