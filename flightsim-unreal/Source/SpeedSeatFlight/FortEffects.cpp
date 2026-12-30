@@ -593,6 +593,7 @@ void UFortEffects::Tick(float Dt)
 					}
 					const float Glim = FMath::Square(0.62f + 0.38f * FMath::Sin(float(FMath::Fmod(Now * (0.9 + (I % 5) * 0.37) + I * 1.7, 6.2832))));
 					FFortSprite& C = Shine(S.Pos + At * S.Size, FMath::Max((2.6f + I % 4 * 0.9f) * S.Size, Dist * 0.0014f), BallCell, FLinearColor(1.f, 0.20f + 0.16f * Glim, 0.03f), (I < 26 ? 1.8f : 1.1f) * Glim);
+					C.Glow = -2.f;
 					C.Soft = 6.f;
 				}
 			S.Due2 += Dt * 22.f;
@@ -605,7 +606,7 @@ void UFortEffects::Tick(float Dt)
 		{
 			const FLinearColor Blue(0.55f, 0.75f, 1.f);
 			Shine(S.Pos, FMath::Max(34.f, Dist * 0.003f), BallCell, Blue, 1.1f * S.Bright);
-			Shine(S.Pos, FMath::Max(12.f, Dist * 0.0022f), BallCell, FLinearColor(0.9f, 0.96f, 1.f), 6.f * S.Bright);
+			Shine(S.Pos, FMath::Max(12.f, Dist * 0.0022f), BallCell, FLinearColor(0.9f, 0.96f, 1.f), 9.f * S.Bright).Glow = -2.f;
 			S.Due2 += FMath::Min(Dt, 0.1f) * 70.f * S.Bright;
 			for (; S.Due2 > 1.f; S.Due2 -= 1.f)
 			{
@@ -684,7 +685,8 @@ void UFortEffects::Tick(float Dt)
 			const bool bWeld = P.Heat > 1.f;
 			const FVector Way = (At - P.At(FMath::Max(T - (bWeld ? 0.030f : 0.045f) * P.Thick, 0.f))) * 0.5;
 			const float Cool = X * X * (3.f - 2.f * X);
-			FFortSprite& S = Shine(At - Way, FMath::Max(P.S0, Dist * 0.0017f), BallCell, FLinearColor(1.f, FMath::Lerp(bWeld ? 0.80f : 0.50f, 0.20f, Cool), FMath::Lerp(bWeld ? 0.52f : 0.14f, 0.02f, Cool)), (bWeld ? 1.f : 3.2f) * P.Heat * (1.f - Cool));
+			FFortSprite& S = Shine(At - Way, FMath::Max(P.S0 * 2.f, Dist * 0.0021f), BallCell, FLinearColor(1.f, FMath::Lerp(bWeld ? 0.80f : 0.50f, 0.20f, Cool), FMath::Lerp(bWeld ? 0.52f : 0.14f, 0.02f, Cool)), (bWeld ? 1.f : 3.2f) * P.Heat * (1.f - Cool));
+			S.Glow = -2.f;      // shape from the shader, not from the atlas
 			S.Axis = FVector3f(Way) + FVector3f(Way.GetSafeNormal(1e-6, FVector::UpVector)) * S.Half;
 			S.Soft = 2.f;
 			continue;
