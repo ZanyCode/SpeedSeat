@@ -57,12 +57,12 @@ def walk(t, way=None):
 
 def run(t):
     """4 m/s: each foot is on the ground for a third of the cycle, in between the body flies"""
-    stance = .34
+    stance = .37
 
     def f(p):
         way = RUN * stance / p.k
         h = math.cos(2 * TAU * (t - stance / 2))                # lowest in the middle of each stance
-        p.hips(0.0, .010 * math.sin(TAU * (t - .02)), .050 + .034 * h, -9 * math.cos(TAU * t), 3 * math.sin(TAU * (t - .05)), 9)
+        p.hips(0.0, .010 * math.sin(TAU * (t - .02)), .082 + .022 * h, -9 * math.cos(TAU * t), 3 * math.sin(TAU * (t - .05)), 9)
         for s, sg, q in (("L", 1, t % 1), ("R", -1, (t + .5) % 1)):
             if q < stance:
                 u = q / stance
@@ -72,7 +72,7 @@ def run(t):
             else:
                 u = (q - stance) / (1 - stance)
                 x = .04 + way * (-.60 + smooth(.08, .95, u)) + .10 * math.sin(math.pi * smooth(.5, 1, u))
-                up = .40 * math.sin(math.pi * min(1, u ** .62)) ** 1.1 * (1 - .45 * u) + .05 * math.sin(math.pi * u)
+                up = .36 * math.sin(math.pi * min(1, u ** .75)) ** 1.1 * (1 - .45 * u) + .05 * math.sin(math.pi * u)
                 tp = 46 + 38 * math.sin(math.pi * min(1, u * 1.35)) - 52 * smooth(.35, 1, u)
                 toes = 0
             p.foot(s, x, sg * .045, sg * 4, up=up, tip=tp, toes=toes)
@@ -189,8 +189,8 @@ def ease(t):
         for s in "LR":
             p.shoulder(s, 0, -8)
         p.head(26 * smooth(-.6, .6, w) - 13, 0)
-        p.arm("L", (-.175, -.125, -.420), (-.6, 1, 0), fingers=(-.10, -.80, -.55), back=(.9, .2, -.1))
-        p.arm("R", (-.200, -.115, -.395), (-.6, 1, 0), fingers=(-.10, -.80, -.55), back=(.9, .2, -.1))
+        p.arm("L", (-.140, -.125, -.430), (-.6, 1, 0), fingers=(-.10, -.80, -.55), back=(.9, .2, -.1))
+        p.arm("R", (-.172, -.115, -.405), (-.6, 1, 0), fingers=(-.10, -.80, -.55), back=(.9, .2, -.1))
         p.relax("L", 1.4), p.relax("R", 1.4)
     return f
 
@@ -657,6 +657,181 @@ def dance(t):
     return f
 
 
+# ---------------------------------------------------------------- asked for by the scenes of the crowd (FortLife)
+
+def check(t):
+    """at a driver's window (eyes 2.0 m high, 0.7 m before him): up to the driver, down to the list, ticks, nods. 6 s"""
+    up = 1 - smooth(.30, .37, t) * (1 - smooth(.82, .90, t))   # 1: looks at the driver
+    nod = max(0, math.sin(TAU * 5 * t)) * (t < .22)
+    def f(p):
+        w = math.sin(TAU * t)
+        stance(p, .5 * w, -1)
+        p.spine(4 - 3 * up, 2, 2)
+        p.head(3 - 3 * up, 27 - 45 * up + 7 * nod)
+        p.arm("L", (.235, -.045, -.225), (-.5, 1, -.8), fingers=(.70, -.72, .08), back=(.15, .10, -1))
+        p.r.fingers("L", (24, 34, 20), spread=2, thumb=(0, 20, 20), thumb_in=-8)
+        c = (p.r.at("finger2-1.L") + p.r.at("finger4-2.L")) / 2
+        M = rot(0, -34, 6).to_4x4()
+        M.translation = c + Vector((.015, -.045, .030)) * p.k
+        held(p, M)
+        tick = (1 - up) * math.sin(TAU * 6 * t)
+        q = M @ Vector((.05 - .10 * smooth(.35, .8, t) * (1 - up), -.03 + .03 * tick, .02 + .02 * max(0, tick)))
+        p.arm("R", (q - Vector((.085, -.070, -.045)) * p.k) / p.k, (-.5, 1, -.8), fingers=(.75, -.60, -.30), back=(.3, .5, .8), world=True)
+        p.r.fingers("R", (40, 50, 30), spread=0, thumb=(5, 22, 22), thumb_in=20, along=22)
+    return f
+
+
+def wave_through(t):
+    """a little aside, the right arm sweeps past the chest to his left, twice in the loop: drive on"""
+    def f(p):
+        a = (2 * t) % 1
+        q = smooth(.05, .50, a) * (1 - smooth(.60, .98, a))
+        stance(p, .5 * math.sin(TAU * t), -1, turn=8)
+        p.spine(-1, 0, -8 + 22 * q)
+        p.head(6 + 26 * q, 0)
+        p.arm("R", (.33 - .02 * q, .13 - .42 * q, -.13 + .05 * math.sin(math.pi * q)), (-.35, 1, -.45), fingers=(.80 - .55 * q, .25 - 1.15 * q, .18), back=(.55 * q, .55, .75 - .3 * q))
+        p.r.fingers("R", (8, 12, 8), spread=2, thumb=(0, 8, 8), thumb_in=0, along=12)
+        p.hang("L", .03, .045)
+    return f
+
+
+def engine(t):
+    """bent over the edge of a bonnet (1.15 m high, 0.45 m before him), both hands inside; once in the loop he wipes his brow"""
+    q = smooth(.62, .70, t) * (1 - smooth(.86, .94, t))
+    def f(p):
+        w = math.sin(TAU * 4 * t) * (1 - q)
+        p.hips(-.05, .0, .012, 0, 0, 12 - 5 * q)
+        p.foot("L", .10, .13, 12), p.foot("R", -.10, -.13, -14)
+        p.spine(26 - 14 * q, 0, 3 * w)
+        p.head(3, 30 - 24 * q)
+        a = Vector((.60 + .02 * w, .13, 1.10 + .02 * w))
+        p.arm("L", a, (-.35, 1, .25), fingers=(.80, -.35, -.50), back=(.45, .25, .85), world=True)
+        p.r.fingers("L", (26, 34, 20), spread=3, thumb=(4, 14, 14), thumb_in=4)
+        b = Vector((.60 - .03 * w, -.12 - .02 * w, 1.10))
+        fr = Vector((.80, -.35, -.50)).lerp(Vector((.15, -.85, .45)), q)          # the arm mirrors y for the right side
+        c = (brow(p, "R") - Vector((fr.x, -fr.y, fr.z)).normalized() * .11 * p.k + Vector((.035, 0, .03)) * p.k) / p.k
+        p.arm("R", b.lerp(c, q), (-.35, 1, .25 - .9 * q), fingers=tuple(fr), back=(.45 - .2 * q, .25, .85), world=True)
+        p.r.fingers("R", (30, 38, 22), spread=2, thumb=(4, 14, 14), thumb_in=8)
+    return f
+
+
+def arms_crossed(p):
+    p.arm("L", (.195, -.185, -.255), (-.35, 1, -.75), fingers=(-.12, -.95, .28), back=(1, .15, .1))
+    p.r.fingers("L", (20, 26, 14), spread=2, thumb=(4, 8, 8), thumb_in=4)
+    p.arm("R", (.255, -.165, -.235), (-.35, 1, -.75), fingers=(-.10, -.97, .20), back=(1, .1, .1))
+    p.r.fingers("R", (26, 34, 18), spread=2, thumb=(4, 8, 8), thumb_in=4)
+
+
+def lean_wall(t):
+    """the back at a wall 0.25 m behind him, arms crossed, the right sole against the wall"""
+    def f(p):
+        w = math.sin(TAU * t)
+        p.hips(-.105, .02, .022, 0, 2, -7)
+        p.foot("L", .10, .07, 10)
+        p.foot("R", -.115, -.085, -8, up=.30, tip=62, knee=(1, -.15, .2))
+        p.spine(5 + .6 * math.sin(2 * TAU * t), -1, 0)
+        p.head(16 * w, 5, 3)
+        arms_crossed(p)
+    return f
+
+
+def smoke(t):
+    """a break: weight on one leg, now and then the right hand goes to the mouth"""
+    q = smooth(.30, .40, t) * (1 - smooth(.52, .64, t))
+    def f(p):
+        w = math.sin(TAU * t)
+        stance(p, w)
+        p.spine(0 - 2 * q, -3, 3)
+        p.head(12 * w * (1 - q), 2 - 10 * smooth(.62, .70, t) * (1 - smooth(.78, .9, t)), 0)
+        m = p.r.m("head") @ (p.r.joint("head") + Vector((.118, -.012, .018)))
+        fg = Vector((.30, .70, .62)).normalized()
+        at = m - Vector((fg.x, fg.y, fg.z)) * .165 * p.k
+        lo = p.r.at("upperarm01.R") + Vector((.20, .02, -.42)) * p.k
+        f0 = Vector((.80, .25, -.35)).lerp(fg, q)
+        p.arm("R", lo.lerp(at, q) / p.k, (-.45, 1, -.9), fingers=(f0.x, -f0.y, f0.z), back=(.45, .8, .35), world=True)
+        p.r.fingers("R", [(16, 22, 12), (18, 24, 14), (44, 56, 30), (52, 62, 34)], spread=2, thumb=(4, 20, 20), thumb_in=14)
+        PF.pocket(p, "L")
+    return f
+
+
+def tray_arms(p):
+    for s in "LR":
+        p.arm(s, (.27, .030, -.300), (-1, .6, -.4), fingers=(.97, -.22, .05), back=(.05, .20, -1))
+        p.r.fingers(s, (10, 14, 8), spread=3, thumb=(-6, 8, 8), thumb_in=-22)
+    a = (p.r.at("finger2-2.L") + p.r.at("finger2-2.R")) / 2
+    M = Matrix.Identity(4)
+    M.translation = a + Vector((.02, 0, .018))
+    held(p, M)
+
+
+def tray(t):
+    """in the queue of the canteen with a tray"""
+    def f(p):
+        w = math.sin(TAU * t)
+        stance(p, w)
+        p.spine(-3, -3, 2 * w)
+        p.head(14 * w, 6)
+        tray_arms(p)
+    return f
+
+
+def tray_walk(t):
+    def f(p):
+        legs(p, t, WALK, lift=.08, yaw=3, low=.032)
+        p.spine(-3, 0, 2 * math.cos(TAU * t))
+        p.head(0, 10)
+        tray_arms(p)
+    return f
+
+
+def marshal(t):
+    """both arms up, the forearms beckon the aircraft closer"""
+    def f(p):
+        w = .5 - .5 * math.cos(TAU * 2 * t)
+        p.hips(0.0, 0.0, .008)
+        p.foot("L", 0, .135, 12), p.foot("R", 0, -.135, -12)
+        p.spine(-3, 0, 0)
+        p.head(0, -6)
+        for s in "LR":
+            p.shoulder(s, 10)
+            a = math.radians(12 + 62 * w)
+            e = Vector((.06, .265, .06))                       # elbow beside the shoulder, the forearm swings from straight up towards the head
+            p.arm(s, e + Vector((.05, -.26 * math.sin(a) * .75, .26 * math.cos(a))), (0, 1, -.35), fingers=(.10, -math.sin(a), math.cos(a)), back=(.1, math.cos(a), math.sin(a)))
+            p.r.fingers(s, (4, 8, 5), spread=1, thumb=(0, 6, 6), thumb_in=2, along=14)
+    return f
+
+
+def hose(t):
+    """holds a thick hose at the hip, the left hand before the right one"""
+    def f(p):
+        w = math.sin(TAU * t)
+        p.hips(0, .012, .016, -14, 2)
+        p.foot("L", .16, .10, 6), p.foot("R", -.10, -.13, -26)
+        p.spine(5, 0, 2 * w)
+        p.head(12 + 5 * w, 12)
+        p.arm("L", (.33, .0, -.36), (-.7, 1, -.5), fingers=(.35, -.90, .10), back=(.30, .15, -1))
+        p.arm("R", (.10, .085, -.41), (-1, .8, -.1), fingers=(.55, -.60, -.35), back=(.35, 1, -.2))
+        for s in "LR":
+            p.r.fingers(s, (44, 56, 32), spread=0, thumb=(6, 22, 24), thumb_in=18)
+    return f
+
+
+def helm(t):
+    """at a wheel (its middle 1.05 m high, 0.4 m before him, 0.28 m across): small corrections"""
+    def f(p):
+        a = math.radians(16 * math.sin(TAU * t) + 6 * math.sin(TAU * 3 * t))
+        p.hips(0, 0, .014)
+        p.foot("L", .04, .16, 14), p.foot("R", 0, -.16, -14)
+        p.spine(3, 0, 0)
+        p.head(9 * math.sin(TAU * t + .6), 1)
+        for s, sg in (("L", 1), ("R", -1)):
+            b = a if sg > 0 else a + math.pi
+            y, z = .28 * math.cos(b), .28 * math.sin(b)
+            p.arm(s, Vector((.40 - .085, y + sg * .015, 1.05 + z - .02)) / p.k, (-.6, 1, -.7), fingers=(.80, -.45, .25), back=(.15, .75, .60), world=True)
+            p.r.fingers(s, (46, 60, 34), spread=1, thumb=(6, 24, 26), thumb_in=20)
+    return f
+
+
 CLIPS = {
     "stand": (loop(idle, 8), .13, 0),
     "walk": (loop(walk, 16), 1.4 / WALK, WALK),
@@ -691,4 +866,14 @@ CLIPS = {
     "eat": (loop(eat, 24), .14, 0),
     "dance": (loop(dance, 16), 1.0, 0),
     "dj": (loop(dj, 16), 1.0, 0),
+    "check": (loop(check, 24), .165, 0),
+    "wave_through": (loop(wave_through, 24), .33, 0),
+    "engine": (loop(engine, 24), .12, 0),
+    "lean_wall": (loop(lean_wall, 8), .09, 0),
+    "smoke": (loop(smoke, 20), .10, 0),
+    "tray": (loop(tray, 8), .12, 0),
+    "tray_walk": (loop(tray_walk, 16), 1.2 / WALK, WALK),
+    "marshal": (loop(marshal, 16), .45, 0),
+    "hose": (loop(hose, 8), .10, 0),
+    "helm": (loop(helm, 12), .16, 0),
 }

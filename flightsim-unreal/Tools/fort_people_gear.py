@@ -14,7 +14,7 @@ from mathutils.bvhtree import BVHTree
 import people_props as PP
 
 TAU = 2 * math.pi
-IDS = {n: i + 1 for i, n in enumerate("cap beret helmet chef sailor officer headset glasses vest backpack scarf fork crate wrench cards mug ladle binoculars clipboard apron moustache badge towel rod".split())}
+IDS = {n: i + 1 for i, n in enumerate("cap beret helmet chef sailor officer headset glasses vest backpack scarf fork crate wrench cards mug ladle binoculars clipboard apron moustache badge towel rod tray".split())}
 HATS = sum(1 << (IDS[n] - 1) for n in ("cap", "beret", "helmet", "chef", "sailor", "officer"))
 # part of the picture (x, y, size) in 1/8 of its edge, and how many metres that edge covers
 SW = {"camo": (0, 0, 4, .62), "ochre": (4, 0, 2, .40), "olive": (6, 0, 2, .40), "web": (4, 2, 2, .22), "white": (6, 2, 2, .40), "wood": (0, 4, 2, .62), "leather": (2, 4, 2, .30),
@@ -727,6 +727,18 @@ def binoculars(P, B):
     return r
 
 
+def tray_(P, B):
+    """of the canteen: tray, plate, mug, bread; its near edge at the hands. Number 25 is the last one a float can tell apart, and not from a cap: nobody has both"""
+    g = IDS["tray"]
+    T = Matrix.Translation
+    r = [piece(solid((.30, .42, .010), .004, 1, T((.10, 0, 0))), "metal", g, 0, .4, "held", 44)]
+    r += [piece(solid((.020, .42, .022), .004, 1, T((x, 0, .008))), "metal", g, 0, .4, "held", 12) for x in (-.045, .245)]
+    r.append(piece(PP.tube([Vector((.11, .06, .006)), Vector((.11, .06, .022))], [.075, .105], 12, 1, 1, 1), "white", g, 0, .3, "held", 40))
+    r.append(piece(PP.tube([Vector((.11, .06, .020)), Vector((.11, .06, .034)), Vector((.11, .06, .046))], [.085, .070, .002], 9, 1, 1, 1), "leather", g, 0, .6, "held", 36))
+    r.append(piece(PP.tube([Vector((.15, -.12, .006)), Vector((.15, -.12, .090)), Vector((.15, -.12, .088)), Vector((.15, -.12, .070))], [.036, .038, .033, .002], 10, 1, 1, 1), "enamel", g, 0, .35, "held", 50))
+    return r
+
+
 def clipboard(P, B):
     g = IDS["clipboard"]
     G = [[(x, y, .0032) for y in (.100, -.100)] for x in (-.135, .135)]
@@ -763,7 +775,7 @@ def fork(P, B):
     return r
 
 
-MAKE = {"towel": towel, "rod": rod, "cap": cap, "beret": beret, "helmet": helmet, "chef": chef, "sailor": sailor, "officer": officer, "headset": headset, "glasses": glasses, "vest": vest, "backpack": backpack, "scarf": scarf, "fork": fork, "crate": crate, "wrench": wrench,
+MAKE = {"tray": tray_, "towel": towel, "rod": rod, "cap": cap, "beret": beret, "helmet": helmet, "chef": chef, "sailor": sailor, "officer": officer, "headset": headset, "glasses": glasses, "vest": vest, "backpack": backpack, "scarf": scarf, "fork": fork, "crate": crate, "wrench": wrench,
         "cards": cards, "mug": mug, "ladle": ladle, "binoculars": binoculars, "clipboard": clipboard, "apron": apron, "moustache": moustache, "badge": badge_}
 
 

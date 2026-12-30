@@ -15,11 +15,12 @@ import bpy  # noqa: E402
 import numpy as np  # noqa: E402
 from mathutils import Vector  # noqa: E402
 
-OUT = os.path.join(HERE, "out", "fort_people")
+OUT = os.environ.get("FORT_PEOPLE_OUT") or os.path.join(HERE, "out", "fort_people")
 args = sys.argv[sys.argv.index("--") + 1:]
 opt = dict(a[2:].split("=", 1) if "=" in a else (a[2:], "1") for a in args if a.startswith("--"))
 args = [a for a in args if not a.startswith("--")]
-INFO = json.load(open(os.path.join(HERE, "fort_people.json")))
+_j = os.path.join(OUT, "clips.json")                          # a trial build beside the real one brings its own table
+INFO = json.load(open(_j if os.path.exists(_j) else os.path.join(HERE, "fort_people.json"), encoding="utf-8"))
 C0 = np.array((0.0, 0.0, 1.0))
 bpy.ops.wm.read_factory_settings(use_empty=True)
 CACHE = {}

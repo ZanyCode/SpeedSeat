@@ -30,7 +30,7 @@ import fort_people_clips as FC  # noqa: E402
 import fort_people_gear as FG  # noqa: E402
 
 sys.modules["build_people"] = BP
-OUT = os.path.join(HERE, "out", "fort_people")
+OUT = os.environ.get("FORT_PEOPLE_OUT") or os.path.join(HERE, "out", "fort_people")
 ARGS = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 ROUGH = "--rough" in ARGS
 C0 = np.array((0.0, 0.0, 1.0))                                 # the bones turn about this point: small numbers in the half floats
@@ -50,42 +50,42 @@ GAIN = 2.5
 # look names are joined by "+"; the first look is the plain one
 FIGURES = {
     "soldier_a": {"under": {2: DRAB}, "blouse": .165, "what": "Soldat, Feldanzug, langer Ärmel", "body": "Wood_Male_01", "head": "Business_Male_05", "tone": PF.MID, "bare": ("hand", "neck"), "dye": ("top", "low"), "face": (0.35, -0.35, -0.5), "gaze": (5, 0), "camo": ("top", "low"),
-                  "gear": "cap beret helmet headset glasses vest backpack scarf crate mug binoculars".split(),
+                  "gear": "tray cap beret helmet headset glasses vest backpack scarf crate mug binoculars".split(),
                   "looks": ["cap", "beret", "helmet+vest", "cap+glasses+scarf", "helmet", "beret+scarf", "cap+backpack", "vest+glasses", "scarf"]},
     "soldier_b": {"blouse": .165, "what": "Soldat, kurzer Ärmel, Bart", "body": "Male_Adult_11", "head": "Male_Adult_12", "bare": SHORT, "dye": ("top", "low"), "face": (1.0, -0.35, 0.7), "gaze": (-6, 1), "top": TAN, "low": CAMO, "camo": ("low",),
-                  "gear": "cap beret helmet glasses vest backpack scarf crate mug rod fork".split(),
+                  "gear": "tray cap beret helmet glasses vest backpack scarf crate mug rod fork".split(),
                   "looks": ["cap", "helmet+vest+scarf", "beret+glasses", "cap+vest", "helmet+backpack", "cap+scarf", "beret+scarf"]},
-    "soldier_c": {"under": {1: SAND, 4: SAND, 7: SAND, 16: SAND, 10: SAND}, "laces": True, "blouse": .165, "what": "Soldat, Feldjacke, rothaarig", "body": "Construction_Male_02", "head": "Male_Adult_11", "without": ("helmet",), "bare": ("hand", "neck"), "dye": ("top", "low"), "face": (0.5, -0.35, 0.9), "gaze": (7, -2), "top": CAMO, "low": OLIVE, "camo": ("top",), "no_red": (.16, .20, .26),
-                  "gear": "cap beret helmet headset glasses vest backpack scarf crate mug clipboard".split(),
+    "soldier_c": {"under": {1: SAND, 4: SAND, 7: SAND, 16: SAND, 10: OLIVE}, "laces": True, "blouse": .165, "what": "Soldat, Feldjacke, rothaarig", "body": "Construction_Male_02", "head": "Male_Adult_11", "without": ("helmet",), "bare": ("hand", "neck"), "dye": ("top", "low"), "face": (0.5, -0.35, 0.9), "gaze": (7, -2), "top": CAMO, "low": OLIVE, "camo": ("top",), "no_red": (.16, .20, .26),
+                  "gear": "tray cap beret helmet headset glasses vest backpack scarf crate mug clipboard".split(),
                   "looks": ["beret", "cap+glasses", "scarf", "helmet+vest", "cap+backpack+scarf", "headset+glasses", "beret+vest"]},
     "soldier_d": {"blouse": .165, "folds": 1.4, "what": "Soldat, T-Shirt, Zopf", "body": "Male_Adult_09", "tone": PF.LIGHT, "bare": SHORT, "dye": ("top", "low"), "face": (1.5, -0.35, 0.5), "gaze": (-4, 0), "top": DRAB, "low": CAMO, "camo": ("low",), "flatten": ("top",),
-                  "gear": "cap helmet glasses vest scarf crate mug cards fork".split(),
+                  "gear": "tray cap helmet glasses vest scarf crate mug cards fork".split(),
                   "looks": ["", "cap", "glasses", "cap+vest", "scarf+glasses", "helmet+vest"]},
     "soldier_f": {"under": {6: SAND}, "what": "Soldatin, Jacke, Cargohose, Stiefel", "body": "Female_Adult_04", "flat": .045, "head": "Female_Adult_07", "bare": ("hand", "neck"), "dye": ("top", "low"), "face": (0.9, -0.35, -0.2), "gaze": (-7, 1), "camo": ("low",), "top": KHAKI, "low": CAMO,
-                  "gear": "cap beret helmet headset glasses vest backpack scarf crate mug binoculars".split(),
+                  "gear": "tray cap beret helmet headset glasses vest backpack scarf crate mug binoculars".split(),
                   "looks": ["cap", "beret+scarf", "glasses", "helmet+vest", "beret", "cap+backpack", "scarf+headset"]},
     "soldier_g": {"blouse": .165, "what": "Soldatin, aufgekrempelte Ärmel", "body": "Female_Adult_01", "head": "Business_Female_01", "tone": PF.DARK, "bare": ("hand", "forearm", "neck"), "dye": ("top", "low"), "face": (1.5, -0.35, 0.8), "gaze": (4, 0), "camo": ("top", "low"),
-                  "gear": "cap beret helmet glasses vest backpack scarf crate mug clipboard fork".split(),
+                  "gear": "tray cap beret helmet glasses vest backpack scarf crate mug clipboard fork".split(),
                   "looks": ["beret", "cap+glasses", "vest+cap", "scarf", "helmet+vest", "beret+backpack"]},
     "mechanic_m": {"what": "Mechaniker, Overall mit Werkzeuggürtel, eigene Mütze", "body": "Construction_Male_03", "without": ("helmet",), "head": "Male_Adult_17", "bare": ("hand", "neck"), "dye": ("top", "low"), "face": (0.7, -0.35, 0.9), "gaze": (-5, 3), "no_red": (.16, .20, .26), "top": OLIVE, "low": OLIVE, "camo": (), "oil": 1.0,
                    "gear": "headset glasses wrench mug scarf".split(), "looks": ["", "headset", "scarf", "glasses", "headset+scarf"]},
     "mechanic_f": {"what": "Mechanikerin, Trägerhemd", "body": "Sports_Female_02", "head": "Female_Adult_12", "tone": PF.LIGHT, "bare": (*SHORT, "chest"), "dye": ("top", "low"), "face": (1.6, -0.35, 0.4), "gaze": (6, 0), "top": SAND, "low": OLIVE, "camo": (), "oil": .8,
-                   "gear": "cap headset glasses wrench mug scarf fork".split(), "looks": ["cap", "headset", "scarf", "cap+scarf", ""]},
+                   "gear": "tray cap headset glasses wrench mug scarf fork".split(), "looks": ["cap", "headset", "scarf", "cap+scarf", ""]},
     "cook": {"lip": (.045, .030, .020), "collar": True, "what": "Koch", "body": "Business_Male_06", "head": "Male_Adult_14", "bare": ("hand", "neck"), "dye": ("top", "low"), "face": (1.5, -0.35, 1.0), "gaze": (-3, 3), "top": WHITE, "low": (.10, .10, .10), "camo": (), "dirt": .5,
-             "gear": "chef apron ladle mug moustache cards".split(), "looks": ["chef+apron+moustache", "apron+moustache"]},
+             "gear": "tray chef apron ladle mug moustache cards".split(), "looks": ["chef+apron+moustache", "apron+moustache"]},
     "officer": {"lip": (.16, .15, .14), "what": "Kommandant", "body": "Pilot_Male_03", "without": ("helmet",), "head": "Male_Adult_03", "bare": SHORT, "dye": ("top", "low"), "face": (0.1, -0.35, -0.9), "gaze": (3, -1), "top": TAN, "low": OLIVE, "camo": (), "dirt": .25, "ribbons": True,
                 "gear": "officer glasses moustache binoculars mug clipboard".split(), "looks": ["officer+moustache", "officer+moustache+glasses", "moustache"]},
     "radar": {"folds": 1.0, "hem": .865, "what": "Radartechnikerin", "body": "Medical_Female_01", "head": "Female_Adult_02", "bare": SHORT, "dye": ("top", "low"), "face": (0.8, -0.35, 0.6), "gaze": (-5, -1), "top": TAN, "low": DRAB, "camo": (), "dirt": .3,
               "gear": "headset glasses badge mug clipboard".split(), "looks": ["headset+badge", "badge", "headset"]},
     "sailor": {"folds": 1.0, "what": "Matrose, Ringelhemd", "body": "Male_Adult_06", "head": "Male_Adult_16", "bare": ("hand", "neck"), "dye": ("top", "low"), "face": (1.6, -0.2, 0.9), "gaze": (6, 0), "top": WHITE, "low": NAVY, "camo": (), "stripes": NAVY, "dirt": .5,
-               "gear": "sailor scarf crate glasses mug cards rod fork".split(), "looks": ["sailor", "sailor+scarf", "scarf", "sailor+glasses"]},
+               "gear": "tray sailor scarf crate glasses mug cards rod fork".split(), "looks": ["sailor", "sailor+scarf", "scarf", "sailor+glasses"]},
     "sport": {"folds": 1.5, "what": "Freiwache: Trägerhemd und kurze Hose", "body": "Sports_Male_04", "head": "Male_Adult_13", "bare": (*SHORT, "chest", "leg", "knee"), "dye": ("top", "low"), "face": (1.4, -0.35, 0.3), "gaze": (-6, 0), "top": TAN, "low": OLIVE, "camo": (), "dirt": .5, "flatten": ("top",), "shoes_white": True,
-              "gear": "cap glasses mug cards towel fork".split(), "looks": ["", "glasses", "cap", "cap+glasses"]},
+              "gear": "tray cap glasses mug cards towel fork".split(), "looks": ["", "glasses", "cap", "cap+glasses"]},
 }
 FORMAL = ("cook", "officer")                                   # there is only one of them
 
 
-ITEM = {"carry_walk": "crate", "mug": "mug", "clipboard": "clipboard", "binoculars": "binoculars", "stir": "ladle", "work": "wrench", "kneel": "wrench", "cards": "cards", "eat": "fork", "fish": "rod", "sunbathe": "towel"}      # what a clip holds
+ITEM = {"carry_walk": "crate", "mug": "mug", "clipboard": "clipboard", "binoculars": "binoculars", "stir": "ladle", "work": "wrench", "kneel": "wrench", "cards": "cards", "eat": "fork", "fish": "rod", "sunbathe": "towel", "check": "clipboard", "tray": "tray", "tray_walk": "tray"}      # what a clip holds
 HANDS = sum(1 << (FG.IDS[n] - 1) for n in {*ITEM.values()})
 
 
@@ -125,6 +125,7 @@ def bone_texture(P, lows, path):
             Y = np.einsum("vb,bij,vj->vi", W, S[:, :3, :3], X) + W @ S[:, :3, 3]
             lo = Y[:, 2].min()
             if name.startswith("run"):                         # between the steps he flies: only the foot below the ground is lifted
+                print("STEP run", P.name, i, "lowest", round(float(lo), 3), flush=True)
                 lo = min(lo, 0.0)
             S[:, 2, 3] -= lo
             H = np.eye(4) if P.pose.held is None else np.array(P.pose.held)
@@ -236,6 +237,52 @@ def look_aside(P, pairs):
                 continue
             for j, y in zip(i[m], (Y - c) @ R.T + c):
                 o.data.vertices[int(j)].co = y
+
+
+def patch(P, pairs):
+    """a triangle missing in the scan (armpit of the T-shirt) is closed in the colour of its neighbour"""
+    import bmesh
+    for o, kind in pairs:
+        if kind != "scan" or o.get("head"):
+            continue
+        q = bmesh.new()
+        q.from_mesh(o.data)
+        q.verts.ensure_lookup_table()
+        at = lambda v: tuple(round(c, 4) for c in v.co)      # noqa: E731
+        n, first = {}, {}
+        for f in q.faces:
+            w = [at(v) for v in f.verts]
+            for v, k in zip(f.verts, w):
+                first.setdefault(k, v)
+            for a, b in zip(w, w[1:] + w[:1]):
+                n[a, b] = n.get((a, b), 0) + 1
+        nxt = {}
+        for a, b in n:
+            if (b, a) not in n:
+                nxt.setdefault(b, []).append(a)                # the hole runs the other way round
+        done = set()
+        for a in list(nxt):
+            for b in nxt[a]:
+                for c in nxt.get(b, ()):
+                    k = frozenset((a, b, c))
+                    if len(k) < 3 or k in done or a not in nxt.get(c, ()):
+                        continue
+                    area = (Vector(b) - Vector(a)).cross(Vector(c) - Vector(a)).length / 2
+                    if not 1e-4 < area < .01:
+                        continue
+                    done.add(k)
+                    l = first[a].link_loops[0]
+                    f = q.faces.new([first[a], first[b], first[c]], l.face)
+                    f.smooth = True
+                    for m in f.loops:
+                        m.copy_from(l)
+                    for uv in q.loops.layers.uv.values():
+                        for m, d in zip(f.loops, ((0, 0), (.001, 0), (0, .001))):
+                            m[uv].uv = (l[uv].uv[0] + d[0], l[uv].uv[1] + d[1])
+        q.to_mesh(o.data)
+        q.free()
+        if done:
+            print("STEP patched", P.name, len(done), flush=True)
 
 
 def tailor(P, pairs):
@@ -730,6 +777,7 @@ def make(name, spec):
     write(px["c"], n, os.path.join(OUT, f"T_{name}_C.png"))
     write(px["n"], n // 2, os.path.join(OUT, f"T_{name}_N.png"))
     say("painted")
+    patch(P, pairs)
     look_aside(P, pairs)
     tailor(P, pairs)
     gear = FG.build(P)                                         # only now: it must not cast shade on the body or get into its picture
@@ -793,7 +841,8 @@ def main():
         except Exception:                                      # noqa: BLE001
             import traceback
             traceback.print_exc()
-    tables()
+    if not os.environ.get("FORT_PEOPLE_OUT"):                  # a trial build beside the real one leaves the tables of the game alone
+        tables()
 
 
 if __name__ == "__main__":

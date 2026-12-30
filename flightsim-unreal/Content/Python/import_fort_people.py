@@ -42,7 +42,7 @@ w /= max(dot(w, 1.0), 0.001);
 float row0 = max(D3.x, 0.0), n = max(D3.y, 1.0);
 float f = frac(D3.z + max(D4.x, 0.0) * Clock) * n, i0 = min(floor(f), n - 1.0), i1 = fmod(i0 + 1.0, n), k = n > 1.5 ? f - i0 : 0.0;
 float4 a = 0, b = 0, c = 0;
-float old = D5.x >= 0.0 ? 1.0 - smoothstep(0.0, 0.3, Clock - D5.y) : 0.0;
+float old = D5.x >= 0.0 ? 1.0 - smoothstep(0.0, 0.2, Clock - D5.y) : 0.0;
 S.row(ix, w, int(row0 + i0), (1.0 - k) * (1.0 - old), a, b, c);
 if (k > 0.0) S.row(ix, w, int(row0 + i1), k * (1.0 - old), a, b, c);
 if (old > 0.0) S.row(ix, w, int(D5.x), old, a, b, c);
