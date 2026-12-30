@@ -460,9 +460,11 @@ void AFortLife::Tick(float Dt)
 	Clock += Dt;
 
 	ACessnaPawn* P = Cast<ACessnaPawn>(UGameplayStatics::GetPlayerPawn(this, 0));
-	Hear();
+	const double C0 = FPlatformTime::Seconds();
 	if (bCheck) Check(P, Dt);
 	if (bScenes) Scenes(Dt);
+	const double Own = FPlatformTime::Seconds() - C0;      // the test script is not part of the game
+	Hear();
 	Visitors(P, Dt);
 	const double T1 = FPlatformTime::Seconds();
 	ShowCars(Dt, Eye, Look);
@@ -486,16 +488,18 @@ void AFortLife::Tick(float Dt)
 
 	static const bool bCost = FParse::Param(FCommandLine::Get(), TEXT("fortcost"));
 	if (!bCost) return;
-	const double Ms = (FPlatformTime::Seconds() - T0) * 1000.0;
+	const double Ms = (FPlatformTime::Seconds() - T0 - Own) * 1000.0;
 	CostSum += Ms;
+	CostVisit += (T1 - T0 - Waited - Own) * 1000.0;
+	CostRest += (FPlatformTime::Seconds() - T3) * 1000.0;
 	CostCars += (T2 - T1) * 1000.0;
 	CostPeople += (T3 - T2) * 1000.0;
 	CostMost = FMath::Max(CostMost, Ms);
 	if (Waited > 0.0001) UE_LOG(LogTemp, Display, TEXT("FortLife: waited %.2f ms for the other thread"), Waited * 1000.0);
 	if (++CostN >= 300)
 	{
-		UE_LOG(LogTemp, Display, TEXT("FortLife: %.3f ms on the game thread on average, %.3f ms at most, of 300 pictures (vehicles %.3f, people %.3f); the other thread %.3f ms"), CostSum / CostN, CostMost, CostCars / CostN, CostPeople / CostN, Sim->StepMs);
-		CostSum = CostMost = CostCars = CostPeople = 0.0;
+		UE_LOG(LogTemp, Display, TEXT("FortLife: %.3f ms on the game thread on average, %.3f ms at most, of 300 pictures (vehicles %.3f, people %.3f, visitor and sounds %.3f, boat, parts and start %.3f); the other thread %.3f ms"), CostSum / CostN, CostMost, CostCars / CostN, CostPeople / CostN, CostVisit / CostN, CostRest / CostN, Sim->StepMs);
+		CostSum = CostMost = CostCars = CostPeople = CostVisit = CostRest = 0.0;
 		CostN = 0;
 	}
 }
@@ -746,12 +750,14 @@ void AFortLife::ShowCars(float Dt, const FVector& Eye, const FVector& Look)
 		FVector Fw = World(F), Rw = World(R);
 		const FVector Mid = (Fw + Rw) * 0.5, D = Mid - Eye;
 		const double Dist = D.Size();
-		const uint32 Every = Dist > 150000.0 ? 12 : Dist > 60000.0 ? 4 : Dist > 4000.0 && (D | Look) < Dist * 0.3 ? 4 : 1;
+		const uint32 Every = Dist > 150000.0 ? 12 : Dist > 60000.0 ? 4 : Dist > 4000.0 && (D | Look) < Dist * 0.3 ? 4 : Dist > 25000.0 ? 2 : 1;      // setting a body is what costs most here
 		const bool bNow = (Frame + i) % Every == 0;
 		const FVector Vel = (Fw - Rw).GetSafeNormal() * V * 100.0;
 		// on the ground that is really there
-		if (Dist < 25000.0 && bNow && (Frame / Every + i) % 3 == 0)
+		const uint32 Turn = Frame / Every + i;
+		if (Dist < 25000.0 && bNow && Turn % 3 == 0 && (Turn % 60 == 0 || FVector::DistSquared(Mid, S.Felt) > 100.0))      // one that stands needs it only now and then
 		{
+			S.Felt = Mid;
 			const FVector Side = FVector(-(Fw.Y - Rw.Y), Fw.X - Rw.X, 0).GetSafeNormal() * (S.bLorry ? 100.0 : 70.0);
 			const double Zl = Ground(Rw - Side, 80, 120, Rw.Z), Zr = Ground(Rw + Side, 80, 120, Rw.Z);
 			S.FrontTo = float(Ground(Fw, 80, 120, Fw.Z) - Fw.Z);
@@ -784,9 +790,15 @@ void AFortLife::ShowCars(float Dt, const FVector& Eye, const FVector& Look)
 		const FTransform Body = FTransform(FRotator(S.Nod, 0, FMath::Clamp(-Steer * V * V * 0.0016f, -2.5f, 2.5f))) * Base;
 		const bool bSolid = FVector::DistSquared(Mid, Me) < FMath::Square(9000.0);
 		if (bSolid != S.bSolid) { S.Body->SetCollisionEnabled(bSolid ? ECollisionEnabled::QueryAndPhysics : ECollisionEnabled::NoCollision); S.bSolid = bSolid; }
-		if (!S.Body->GetComponentTransform().Equals(Body, 0.02)) S.Body->SetWorldTransform(Body, false, nullptr, ETeleportType::None);
+		const bool bSame = S.Body->GetComponentTransform().Equals(Body, 0.02);
+		if (!bSame) S.Body->SetWorldTransform(Body, false, nullptr, ETeleportType::None);
 		if (S.bLorry && bRuns && Fx && Dist < 40000.0) Fx->Exhaust(i + 1, Body.TransformPosition(FVector(62, 112, 275)), Vel, FMath::Clamp(A * 0.6f, 0.f, 1.f), Body.GetUnitAxis(EAxis::X));
-		if (Dist < 62000.0)
+		// one that stands still and has settled: nothing to move until it starts or we come nearer or go away
+		const int32 Near = (Dist < 62000.0 ? 1 : 0) + (Dist < 20000.0 ? 2 : 0) + (bRuns ? 4 : 0);
+		S.Still = V == 0.f && Near == S.Near && bSame && FMath::Abs(S.Nod) < 0.01f ? S.Still + 1 : 0;
+		S.Near = Near;
+		const bool bRests = S.Still > 3;
+		if (Dist < 62000.0 && !bRests)
 		{
 			const int32 k = S.bLorry ? 0 : 1;
 			for (int32 w = 0; w < WheelsOf[k].Num(); ++w)
@@ -797,7 +809,7 @@ void AFortLife::ShowCars(float Dt, const FVector& Eye, const FVector& Look)
 				bDirty[k] |= Put(Wheels[k], S.Wheels + w, FTransform(Q, Wh.At, FVector(1, Wh.ScaleY, 1)) * Base, S.WheelMove[w]);
 			}
 		}
-		if (S.Driver >= 0 && Dist < 20000.0)
+		if (S.Driver >= 0 && Dist < 20000.0 && !bRests)
 		{
 			const FVector Seat = S.bLorry ? FVector(105, -55, 152 - 53) : FVector(-5, -38, 86 - 53);
 			if (Put(Figures[S.Driver / 1000], S.Driver % 1000, FTransform(FQuat::Identity, Seat, bRuns || bGuide ? FVector(0.95) : FVector(0.001)) * Body, S.DriverMove)) Drivers |= 1u << S.Driver / 1000;
@@ -888,6 +900,7 @@ void AFortLife::ShowParts(float Dt, const FVector& Eye)
 			P.Angle = Want;
 		}
 		P.Angle = FMath::Fmod(P.Angle, 360.f);
+		if (Dist > 40000.0 && (Frame + uint32(&P - Parts.GetData())) % 3) continue;      // far away every third picture is enough
 		A->SetActorRotation(P.Rest.Quaternion() * FQuat(FVector::UpVector, FMath::DegreesToRadians(P.Angle)));
 	}
 }

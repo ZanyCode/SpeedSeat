@@ -26,7 +26,7 @@ if b.returncode:
     print("\n".join([x for x in b.stdout.splitlines() if "error" in x][:12]) or b.stderr[-2000:])
     sys.exit(1)
 print("\n".join(x for x in b.stdout.splitlines() if "warning" in x))
-walk = os.path.join(os.path.dirname(TOOLS), "Content", "Data", "fort_walk.bin")
+walk = os.environ.get("FORT_WALK") or os.path.join(os.path.dirname(TOOLS), "Content", "Data", "fort_walk.bin")
 raw = os.path.join(out, "walk.raw")
 if os.path.exists(walk):
     b = open(walk, "rb").read()

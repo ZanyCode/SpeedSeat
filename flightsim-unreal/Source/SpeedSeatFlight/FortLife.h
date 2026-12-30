@@ -54,7 +54,7 @@ private:
 	/** An instance that moves: where it was in the last picture, for the motion vectors (without them everything that walks is smeared). */
 	struct FMoved { FTransform Last; uint32 At = 0; bool bStill = false; };
 	struct FShownPerson { FMoved Move; int32 Figure = -1, Instance = -1, Sport = -1; FString Clip; float Speed = -1.f, Lift = 0.f, LiftTo = 0.f; bool bOut = false, bSport = false, bDrill = false, bCap = false; };
-	struct FShownCar { UStaticMeshComponent* Body = nullptr; int32 Wheels = 0; bool bLorry = true, bSolid = false; float FrontLift = 0.f, RearLift = 0.f, Roll = 0.f, FrontTo = 0.f, RearTo = 0.f, RollTo = 0.f, Nod = 0.f, Rev = 0.f; int32 Driver = -1; FMoved DriverMove, WheelMove[10]; };
+	struct FShownCar { UStaticMeshComponent* Body = nullptr; int32 Wheels = 0; bool bLorry = true, bSolid = false; float FrontLift = 0.f, RearLift = 0.f, Roll = 0.f, FrontTo = 0.f, RearTo = 0.f, RollTo = 0.f, Nod = 0.f, Rev = 0.f; int32 Driver = -1, Still = 0, Near = -1; FVector Felt = FVector::ZeroVector; FMoved DriverMove, WheelMove[10]; };
 	struct FWheel { FVector At; float Radius; float ScaleY; bool bSteer; };
 	struct FPart { TWeakObjectPtr<AActor> Actor; FRotator Rest; float Rpm = 0.f; int32 Barrier = -1; int32 Kind = 0; float Angle = 0.f; };
 
@@ -69,7 +69,7 @@ private:
 	float Clock = 0.f, SinceLowPass = 100.f, SinceTower = 100.f, NoticeAge = 100.f, SinceSeen = 0.f, ShownHour = -1.f;
 	uint32 Frame = 0;
 	bool bShown = true, bWasFlying = false, bLanded = false, bAway = true, bLeadSaid = false;
-	double CostSum = 0.0, CostMost = 0.0, CostCars = 0.0, CostPeople = 0.0;
+	double CostSum = 0.0, CostMost = 0.0, CostCars = 0.0, CostPeople = 0.0, CostVisit = 0.0, CostRest = 0.0;
 	int32 CostN = 0;
 
 	UPROPERTY() TArray<TObjectPtr<UInstancedStaticMeshComponent>> Figures;
