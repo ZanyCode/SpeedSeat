@@ -60,6 +60,14 @@ namespace
 	struct FMover { FVector Last = FVector::ZeroVector; double Seen = 0.0; float Due = 0.f, Due2 = 0.f; };
 	struct FGleam { FVector Pos; FLinearColor Color; float Candela, Radius; };
 
+	/** Where a tagged actor points; a floodlight that is only turned, not tilted, shines 38 degrees down like the lamps on the masts. */
+	FVector Aim(EFortSource Kind, const AActor* A)
+	{
+		const FVector F = A->GetActorForwardVector();
+		if (Kind == EFortSource::Lamp) return FVector(0, 0, -1);
+		return Kind == EFortSource::Flood && F.Z > -0.15 ? FVector(F.X * 0.79, F.Y * 0.79, -0.61) : F;
+	}
+
 	float Ramp(float X, float A, float B) { return FMath::SmoothStep(A, B, X); }
 }
 
@@ -357,7 +365,7 @@ void UFortEffects::ReadLevel()
 				for (int32 I = 0; Kind == INDEX_NONE && W.Num() > 1 && I < int32(EFortSource::Num); ++I) if (W[1].Equals(KindNames[I], ESearchCase::IgnoreCase)) Kind = I;
 				if (Kind == INDEX_NONE) { UE_LOG(LogTemp, Warning, TEXT("FortEffects: %s has the unknown tag %s"), *A->GetName(), *T); continue; }
 				const bool bFx = T.StartsWith(TEXT("FortFx:"));
-				AddSource(EFortSource(Kind), A->GetActorLocation(), Kind == int32(EFortSource::Lamp) ? FVector(0, 0, -1) : A->GetActorForwardVector(), bFx && W.Num() > 2 ? FCString::Atof(*W[2]) : 1.f);
+				AddSource(EFortSource(Kind), A->GetActorLocation(), Aim(EFortSource(Kind), A), bFx && W.Num() > 2 ? FCString::Atof(*W[2]) : 1.f);
 				Fx->Sources.Last().Owner = A;
 				++Found;
 			}
@@ -474,7 +482,7 @@ void UFortEffects::Tick(float Dt)
 
 	for (FSource& S : Fx->Sources)
 	{
-		if (const AActor* A = S.Owner.Get()) { S.Pos = A->GetActorLocation(); if (S.Kind != EFortSource::Lamp) S.Dir = A->GetActorForwardVector(); }
+		if (const AActor* A = S.Owner.Get()) { S.Pos = A->GetActorLocation(); if (S.Kind != EFortSource::Lamp) S.Dir = Aim(S.Kind, A); }
 		const float Dist = float(FVector::Dist(S.Pos, Eye));
 		const bool bLamp = S.Kind == EFortSource::Lamp || S.Kind == EFortSource::Flood || S.Kind == EFortSource::Red;
 		if (Dist > (bLamp ? LampReach : SmokeReach) * (S.bAwake ? 1.05f : 1.f)) { S.bAwake = false; continue; }
