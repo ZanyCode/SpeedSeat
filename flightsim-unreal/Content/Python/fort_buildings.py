@@ -30,7 +30,7 @@ INSIDE = {"bunker": 1500, "crewrooms": 60, "secret": 120, "tunnel": 120, "silo":
 LOD_DIST = {"small": (25.0, 80.0), "house": (70.0, 230.0), "large": (120.0, 380.0)}
 SMALL = {"veg", "campfire", "stones", "planter", "signpost", "shade", "drums", "guardhouse", "barrier_post", "barrier_arm", "halt_sign", "guard_seat", "tool_cart", "step_ladder", "tray_table", "fence_sec", "flagpole", "flag", "goal", "scoreboard", "genset", "crates", "tyres"}
 LARGE = {"hq", "fort_tower", "water_tower", "shelter_1", "shelter_2", "shelter_3", "shelter_4", "store", "workshop", "radome", "portal", "pen_portal", "silo_top", "crane_base", "crane_top", "mast"}
-NO_SHADOW = {"camp_paths", "camp_ground", "paving", *INSIDE}
+NO_SHADOW = {"bays_5", "bays_4", "kerb", "camp_paths", "camp_ground", "paving", *INSIDE}
 
 
 # ------------------------------------------------------------------ materials ---
@@ -671,7 +671,18 @@ def build(c):
             wx, wy = c.world(x, y)
             kits.setdefault(name[4:], []).append((wx, wy, c.H(wx, wy), yaw, 1.0))
         else:
-            put(name, x, y, None, yaw, cull=900 if name == "tent" else 450)
+            put(name, x, y, None, yaw, cull=900 if name == "tent" else P.FAR_CULL.get(name, 450))
+    for name, x, y, yaw, *up in P.DENSE:                                                             # rows along the ways and at the edges
+        wx, wy = c.world(x, y)
+        if name.startswith("kit:"):
+            kits.setdefault(name[4:], []).append((wx, wy, c.H(wx, wy), yaw, 1.0))
+        elif name in P.GROUPS:
+            g = math.radians(yaw)
+            for n, dx, dy, dz, a, s_ in P.GROUPS[name]:
+                px, py = c.world(x + dx * math.cos(g) - dy * math.sin(g), y + dx * math.sin(g) + dy * math.cos(g))
+                scans.setdefault(n, []).append((px, py, c.H(px, py) + dz - 0.015, yaw + a, s_))
+        else:
+            put(name, x, y, c.H(wx, wy) + up[0] if up else None, yaw, cull=P.FAR_CULL.get(name, 450), collide=name not in P.FLAT)
     for name, L in scans.items():
         fort_props.place(c, name, L, "FortScan_" + name, cull=130 if name in ("box_green", "toolbox", "bucket", "jerrycans", "crate_open", "sack") else 320)
     for name, L in kits.items():

@@ -9,6 +9,7 @@ from kitmesh import ACC, BLACK, CONC, CORR, DARKM, GLASS, METAL, PLAST, ROOF, RU
 
 SAND = St("plaster", (0.50, 0.40, 0.25))
 OLIVE = St("smooth", (0.095, 0.115, 0.055))
+WHT = St("smooth", (0.62, 0.61, 0.57))
 OLIVE2 = St("smooth", (0.055, 0.070, 0.038))
 ROOFG = St("corr", (0.115, 0.135, 0.075))
 SHEETG = St("box", (0.165, 0.185, 0.115))
@@ -2005,5 +2006,114 @@ def shed(k):
     k.block(-1.5, 1.55, -2.0, 2.5, 0, 2.4)
 
 
+def kerb(k):
+    """10 m of kerb along local y, whitewashed at the joints"""
+    if k.lod == 2:
+        k.box(-0.07, 0.07, -5, 5, -0.12, 0.12, CON2)
+        return
+    for i in range(5):
+        k.box(-0.07, 0.07, -5 + 2 * i + 0.01, -3 + 2 * i - 0.01, -0.12, 0.12, WHT if i % 2 and k.lod == 0 else CON2)
+
+
+def bays(k, n, w, L):
+    """parking bays side by side along y, painted lines on the ground, a wooden stop at the end of each"""
+    k.quiet += 1
+    for i in range(n + 1):
+        y = (i - n / 2) * w
+        k.yard([(-L / 2, y - 0.07), (L / 2, y - 0.07), (L / 2, y + 0.07), (-L / 2, y + 0.07)], (0.75,) * 4, 1, 0.03)
+    k.quiet -= 1
+    if k.lod < 2:
+        for i in range(n):
+            k.box(-L / 2 - 0.35, -L / 2 - 0.12, (i - n / 2 + 0.5) * w - 0.9, (i - n / 2 + 0.5) * w + 0.9, 0.0, 0.16, St("wood", (0.30, 0.24, 0.16)))
+
+
+def bays_5(k):
+    bays(k, 5, 4.6, 9.6)
+
+
+def bays_4(k):
+    bays(k, 4, 3.4, 5.6)
+
+
+def pipe_run(k):
+    """10 m of water pipe on concrete feet, with flanges and one valve"""
+    n = 8 if k.lod == 0 else 5 if k.lod == 1 else 3
+    k.quiet += 1
+    for x, z, r in ((0.0, 0.34, 0.11), (0.30, 0.30, 0.06)) if k.lod < 2 else ((0.0, 0.34, 0.11),):
+        k.pipe([(x, -5, z), (x, 5, z)], r, St("smooth", (0.16, 0.24, 0.22)) if x == 0 else METAL, n)
+    if k.lod == 0:
+        for y in (-4.9, 0.0):
+            k.cyl((0, y, 0.34), 0.17, 0.17, 0.06, METAL, 10, axis="y", bottom=True)
+        k.cyl((0, 1.2, 0.34), 0.03, 0.03, 0.36, METAL, 6)
+        k.lathe((0, 1.2, 0.70), [(0.13, 0.0), (0.16, 0.02), (0.13, 0.04)], REDL, 10)
+    k.quiet -= 1
+    if k.lod < 2:
+        for y in (-3.4, 0.6, 4.2):
+            k.box(-0.22, 0.45, y - 0.12, y + 0.12, -0.25, 0.23, CON2)
+    k.block(-0.2, 0.4, -5, 5, 0, 0.5)
+
+
+def crate_row(k):
+    """9 m of stacked crates on pallets, 2 to 3 high, some under a tarpaulin"""
+    import random
+    r = random.Random(12)
+    W1, W2 = St("k_boards", (0.34, 0.27, 0.17)), St("k_boards", (0.20, 0.23, 0.14))
+    if k.lod == 2:
+        for a, b, h in ((-4.5, -1.4, 2.2), (-1.4, 1.7, 1.5), (1.7, 4.5, 2.3)):
+            k.box(a, b, -1.1, 1.1, 0, h, W1 if h != 1.5 else W2)
+    else:
+        for i in range(6):
+            x = -4.45 + 1.5 * i
+            k.box(x, x + 1.38, -1.1, 1.1, 0.0, 0.13, W1, bottom=False)
+            hs = r.choice(((0.75, 0.75, 0.70), (0.9, 0.6), (0.75, 0.75)))
+            z = 0.14
+            for h in hs:
+                for s in (-1, 1):
+                    dx, dy = r.uniform(-0.05, 0.05), r.uniform(-0.05, 0.03)
+                    k.box(x + 0.05 + dx, x + 1.32 + dx, *sorted((s * 0.03 + dy, s * 1.05 + dy)), z, z + h - 0.02, W2 if (i * 5 + round(h * 100)) % 3 == 0 else W1)
+                    if k.lod == 0:
+                        for u in (0.12, 1.14):                                                    # battens
+                            k.box(x + 0.05 + dx + u, x + 0.05 + dx + u + 0.09, *sorted((s * 1.05 + dy, s * 1.08 + dy)), z, z + h - 0.02, W1)
+                z += h
+    k.block(-4.5, 4.5, -1.1, 1.1, 0, 2.2)
+
+
+def fuel_point(k):
+    """two pumps under a flat roof, hose on its hook, sand bucket"""
+    k.box(-1.6, 1.6, -4.0, 4.0, -0.4, 0.14, CON2)
+    for y in (-3.4, 3.4):
+        k.box(-0.09, 0.09, y - 0.09, y + 0.09, 0.14, 3.5, OLIVE2)
+    k.box(-2.6, 2.6, -4.6, 4.6, 3.5, 3.72, ROOFG, bottom=True)
+    for y in (-1.5, 1.5):
+        k.box(-0.32, 0.32, y - 0.45, y + 0.45, 0.14, 1.70, REDL if y < 0 else OCH)
+        if k.lod < 2:
+            k.quiet += 1
+            for s in (-1, 1):
+                k.box(*sorted((s * 0.32, s * 0.335)), y - 0.30, y + 0.30, 1.15, 1.55, WHT)
+                k.pipe([(s * 0.34, y + 0.38, 1.2), (s * 0.50, y + 0.52, 0.5), (s * 0.48, y + 0.30, 0.32), (s * 0.40, y - 0.1, 0.9)], 0.022, BLACK, 5)
+            k.quiet -= 1
+    if k.lod < 2:
+        k.cyl((0.9, 3.0, 0.14), 0.17, 0.14, 0.32, REDL, 10)
+    k.block(-0.35, 0.35, -2.0, 2.0, 0, 1.7)
+
+
+def gym(k):
+    """sports corner: three pull-up bars of different height, parallel bars, sand pit with a frame"""
+    W = St("wood", (0.33, 0.25, 0.16))
+    for i, h in enumerate((1.9, 2.3, 2.7)):
+        for y in (-3.6 + 1.7 * i, -1.9 + 1.7 * i):
+            k.box(-0.07, 0.07, y - 0.07, y + 0.07, -0.4, h + 0.1, W)
+        k.pipe([(0, -3.6 + 1.7 * i, h), (0, -1.9 + 1.7 * i, h)], 0.022, METAL, 6 if k.lod == 0 else 3)
+    for x in (2.4, 2.95):
+        for y in (-2.0, 0.0):
+            k.box(x - 0.04, x + 0.04, y - 0.04, y + 0.04, -0.3, 1.35, METAL)
+        k.pipe([(x, -2.3, 1.37), (x, 0.3, 1.37)], 0.03, METAL, 6 if k.lod == 0 else 3)
+    for a, b, c, d in ((1.6, 4.0, 1.0, 1.12), (1.6, 4.0, 3.9, 4.02), (1.6, 1.72, 1.0, 4.0), (3.88, 4.0, 1.0, 4.0)):
+        k.box(a, b, c, d, -0.1, 0.18, W)
+    for y in (-3.6, -1.9, -0.2, 1.5):
+        k.block(-0.08, 0.08, y - 0.08, y + 0.08, 0, 2.4)
+    k.block(2.3, 3.05, -2.1, 0.1, 0, 1.4)
+
+
 NAMES = """tent veg camp_paths stones planter signpost shade drums campfire paving camp_ground parade barrack mess hq sandbags guardhouse barrier_post barrier_arm halt_sign guard_seat tool_cart step_ladder tray_table watchtower water_tower fence_sec gate flagpole flag goal scoreboard genset mast fort_tower
-shelter_1 shelter_2 shelter_3 shelter_4 container_a container_b container_c container_d quay crane_base crane_top store crates mole_light workshop fuel_tanks carport shed tyres emplacement radome radar_post radar_dish""".split()
+shelter_1 shelter_2 shelter_3 shelter_4 container_a container_b container_c container_d quay crane_base crane_top store crates mole_light workshop fuel_tanks carport shed kerb bays_5 bays_4 pipe_run crate_row fuel_point gym tyres emplacement radome radar_post radar_dish""".split()
