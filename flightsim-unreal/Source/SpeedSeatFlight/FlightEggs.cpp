@@ -2,6 +2,7 @@
 
 #include "CessnaPawn.h"
 #include "FlightBench.h"
+#include "Engine/Level.h"
 #include "EngineUtils.h"
 #include "FlightDayNight.h"
 #include "Kismet/GameplayStatics.h"
@@ -47,45 +48,58 @@ void AFlightEggs::BeginPlay()
 		F.ParseIntoArray(Ids, TEXT(","));
 		for (const FString& I : Ids) Found.Add(FName(*I));
 	}
-	TMap<FName, int32> Index;
-	for (TActorIterator<AActor> It(GetWorld()); It; ++It)
+	for (TActorIterator<AActor> It(GetWorld()); It; ++It) Add(*It);
+	// Isla Tormenta is a level of its own that arrives a little later
+	LevelAdded = FWorldDelegates::LevelAddedToWorld.AddWeakLambda(this, [this](ULevel* Level, UWorld* World)
 	{
-		AActor* A = *It;
-		FString V;
-		const bool bNight = A->ActorHasTag(TEXT("NightOnly"));
-		if (TagValue(A, TEXT("Anim:"), V))
-		{
-			TArray<FString> P;
-			V.ParseIntoArray(P, TEXT(":"));
-			FAnim An;
-			An.A = A;
-			An.Base = A->GetActorLocation();
-			An.BaseRot = A->GetActorRotation();
-			An.bNightOnly = bNight;
-			if (P[0] == TEXT("spin")) An.Kind = 1;
-			else if (P[0] == TEXT("bob")) { An.Kind = 2; An.P1 = P.Num() > 1 ? FCString::Atof(*P[1]) : 1.f; }
-			else if (P[0] == TEXT("circle")) { An.Kind = 3; An.P1 = P.Num() > 1 ? FCString::Atof(*P[1]) : 50.f; An.P2 = P.Num() > 2 ? FCString::Atof(*P[2]) : 60.f; }
-			else if (P[0] == TEXT("tentacle")) { An.Kind = 4; An.P1 = P.Num() > 1 ? FCString::Atof(*P[1]) : 0.f; }
-			Anims.Add(An);
-		}
-		else if (bNight)
-		{
-			FAnim An; An.A = A; An.Kind = 0; An.bNightOnly = true; An.Base = A->GetActorLocation(); An.BaseRot = A->GetActorRotation();
-			Anims.Add(An);
-		}
-		if (!A->ActorHasTag(TEXT("Egg")) || !TagValue(A, TEXT("EggId:"), V)) continue;
-		const FName Id(*V);
-		if (Index.Contains(Id)) continue;
-		FEgg E;
-		E.Id = Id;
-		E.Name = TagValue(A, TEXT("EggName:"), V) ? V : Id.ToString();
-		E.Pos = A->GetActorLocation();
-		if (TagValue(A, TEXT("EggR:"), V)) E.Radius = FCString::Atof(*V);
-		if (TagValue(A, TEXT("EggAgl:"), V)) E.MaxAgl = FCString::Atof(*V);
-		E.bNightOnly = bNight;
-		Index.Add(Id, Eggs.Add(E));
-	}
+		if (!Level || World != GetWorld()) return;
+		for (AActor* A : Level->Actors) if (A) Add(A);
+		UE_LOG(LogTemp, Display, TEXT("Easter eggs: %d with the new level"), Eggs.Num());
+	});
 	UE_LOG(LogTemp, Display, TEXT("Easter eggs: %d placed, %d found before"), Eggs.Num(), Found.Num());
+}
+
+void AFlightEggs::EndPlay(const EEndPlayReason::Type Reason)
+{
+	FWorldDelegates::LevelAddedToWorld.Remove(LevelAdded);
+	Super::EndPlay(Reason);
+}
+
+void AFlightEggs::Add(AActor* A)
+{
+	FString V;
+	const bool bNight = A->ActorHasTag(TEXT("NightOnly"));
+	if (TagValue(A, TEXT("Anim:"), V))
+	{
+		TArray<FString> P;
+		V.ParseIntoArray(P, TEXT(":"));
+		FAnim An;
+		An.A = A;
+		An.Base = A->GetActorLocation();
+		An.BaseRot = A->GetActorRotation();
+		An.bNightOnly = bNight;
+		if (P[0] == TEXT("spin")) An.Kind = 1;
+		else if (P[0] == TEXT("bob")) { An.Kind = 2; An.P1 = P.Num() > 1 ? FCString::Atof(*P[1]) : 1.f; }
+		else if (P[0] == TEXT("circle")) { An.Kind = 3; An.P1 = P.Num() > 1 ? FCString::Atof(*P[1]) : 50.f; An.P2 = P.Num() > 2 ? FCString::Atof(*P[2]) : 60.f; }
+		else if (P[0] == TEXT("tentacle")) { An.Kind = 4; An.P1 = P.Num() > 1 ? FCString::Atof(*P[1]) : 0.f; }
+		Anims.Add(An);
+	}
+	else if (bNight)
+	{
+		FAnim An; An.A = A; An.Kind = 0; An.bNightOnly = true; An.Base = A->GetActorLocation(); An.BaseRot = A->GetActorRotation();
+		Anims.Add(An);
+	}
+	if (!A->ActorHasTag(TEXT("Egg")) || !TagValue(A, TEXT("EggId:"), V)) return;
+	const FName Id(*V);
+	if (Eggs.ContainsByPredicate([Id](const FEgg& Have) { return Have.Id == Id; })) return;
+	FEgg E;
+	E.Id = Id;
+	E.Name = TagValue(A, TEXT("EggName:"), V) ? V : Id.ToString();
+	E.Pos = A->GetActorLocation();
+	if (TagValue(A, TEXT("EggR:"), V)) E.Radius = FCString::Atof(*V);
+	if (TagValue(A, TEXT("EggAgl:"), V)) E.MaxAgl = FCString::Atof(*V);
+	E.bNightOnly = bNight;
+	Eggs.Add(E);
 }
 
 void AFlightEggs::Save() const

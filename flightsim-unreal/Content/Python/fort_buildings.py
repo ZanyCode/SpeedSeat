@@ -1,0 +1,473 @@
+"""Buildings, harbour, bunker, submarine pen, silo and what there is to discover on Isla Tormenta (stage `buildings` of build_fort.py).
+
+Models: Tools/build_fort_buildings.py -> /Game/Flight/Fort/Buildings; prints: Tools/make_fort_prints.py; places: Tools/fort_buildings_places.py.
+The rooms below the ground are not lit by the engine (material M_FortIn: light worked out in Blender), so they look the same on
+`Niedrig` with DirectX 11; they are drawn only near the player (cull distance) and lie in holes of the landscape.
+"""
+import hashlib
+import importlib
+import json
+import math
+import os
+import sys
+
+import unreal
+
+import build_level as B
+import kit
+
+EAL, MEL, MP = unreal.EditorAssetLibrary, unreal.MaterialEditingLibrary, unreal.MaterialProperty
+DEST = "/Game/Flight/Fort/Buildings"
+SRC = os.path.join(B.TOOLS_OUT, "fort")
+TOOLS = os.path.dirname(B.TOOLS_OUT)
+sys.path.insert(0, TOOLS)
+import fort_buildings_places as P  # noqa: E402
+
+importlib.reload(P)
+INSIDE = {"bunker": 90, "secret": 70, "tunnel": 60, "silo": 260, "pen": 420, "pen_stairs": 60}                     # metres at which a room is drawn, from its hull
+LOD_DIST = {"small": (25.0, 80.0), "house": (70.0, 230.0), "large": (120.0, 380.0)}
+SMALL = {"sandbags", "guardhouse", "barrier_post", "barrier_arm", "fence_sec", "flagpole", "flag", "goal", "scoreboard", "genset", "crates", "tyres"}
+LARGE = {"hq", "fort_tower", "water_tower", "shelter_1", "shelter_2", "shelter_3", "shelter_4", "store", "workshop", "radome", "portal", "pen_portal", "silo_top", "crane_base", "crane_top", "mast"}
+NO_SHADOW = {"camp_ground", "yard_ground", "fore_ground", "paving", *INSIDE}
+
+
+# ------------------------------------------------------------------ materials ---
+def cached(name, recipe, make):
+    full = f"{DEST}/Mat/{name}_{hashlib.md5(repr(recipe).encode()).hexdigest()[:10]}"
+    m = unreal.load_asset(full) if EAL.does_asset_exist(full) else None
+    if m:
+        return m
+    B._MAT_TARGET[0] = full
+    try:
+        m = B.new_material(full)
+    finally:
+        B._MAT_TARGET[0] = None
+    make(m)
+    B.finish(m)
+    return m
+
+
+IN_COL = """
+float below = 1.0 - U2.y;                                                          // the import turns V upside down
+float3 L = float3(U3.x, 1.0 - U3.y, U4.x); float sky = saturate(1.0 - U4.y);
+float3 paint = VC.rgb * VC.rgb;
+if (below > 6.5 && below < 7.5) return paint * U3.x * 3.18;                           // lamps
+float n = Na.r;
+float3 c = C.rgb * lerp(float3(1, 1, 1), paint, C.a) * (0.86 + 0.28 * n) * lerp(0.80, 1.0, VC.a);
+c *= 0.80 + 0.40 * N.r;                                                               // a little relief from the picture of the surface, as if lit from one side
+L += sky * float3(0.36, 0.42, 0.50) * lerp(1.0, 0.03, Night);
+return c * L * 3.18 * Level;
+"""
+PRINT_COL = """
+if (1.0 - U2.y > 6.5 && 1.0 - U2.y < 7.5) return T.rgb * U3.x * 3.18;                 // screens
+float3 L = float3(U3.x, 1.0 - U3.y, U4.x) + saturate(1.0 - U4.y) * float3(0.36, 0.42, 0.50) * lerp(1.0, 0.03, Night);
+return T.rgb * L * 3.18 * Level;
+"""
+LEVEL = 1.0
+
+
+def _night(m):
+    return B.night_param(m, -1500, 1500, "Night"), ""
+
+
+def _unlit(m):
+    m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
+
+
+def inside_material():
+    T = kit.textures()
+
+    def make(m):
+        _unlit(m)
+        U = [kit._uv(m, i, 100 * i) for i in range(5)]
+        uvs = B.hlsl(m, "return float3(U0, round(U1.x));", {"U0": U[0], "U1": U[1]}, x=-1100)
+        wp = B.expr(m, unreal.MaterialExpressionWorldPosition, -1500, 700)
+        na = B.hlsl(m, "float3 p = LWCToFloat(P) * 0.01; return float2(p.x + p.y * 0.83, p.z * 1.4 + p.y * 0.3) / 7.0;", {"P": wp}, "FLOAT2", -1100, 300)
+        vc = B.expr(m, unreal.MaterialExpressionVertexColor, -1500, 500)
+        va = B.expr(m, unreal.MaterialExpressionAppendVector, -1300, 500)
+        MEL.connect_material_expressions(vc, "", va, "A")
+        MEL.connect_material_expressions(vc, "A", va, "B")
+        c = B.hlsl(m, IN_COL, {"C": (kit._join(m, kit._sample(m, T["kc"], uvs, 0, True), 0), ""), "N": (kit._sample(m, T["kn"], uvs, 200, False), "RGB"), "Na": (kit._sample(m, T["noise"], na, 400, False), "R"),
+                               "VC": va, "U2": U[2], "U3": U[3], "U4": U[4], "Night": _night(m), "Level": B.const(m, LEVEL)})
+        B.out(m, c, MP.MP_EMISSIVE_COLOR)
+    return cached("M_FortIn", (IN_COL, LEVEL, 3), make)
+
+
+def _print_tex(name, srgb=True):
+    t = B.tex(os.path.join(SRC, name + ".png"), f"{DEST}/Textures", srgb=srgb)
+    if t.compression_settings != unreal.TextureCompressionSettings.TC_BC7:
+        t.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_BC7)
+        t.set_editor_property("srgb", srgb)
+        EAL.save_loaded_asset(t)
+    return t
+
+
+def print_material(inside=False):
+    t = _print_tex("T_FortPrints")
+
+    def make(m):
+        m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MASKED)
+        m.set_editor_property("opacity_mask_clip_value", 0.45)
+        s = kit._sample(m, t, kit._uv(m, 0), 0, True)
+        B.out(m, s, MP.MP_OPACITY_MASK, "A")
+        if inside:
+            _unlit(m)
+            c = B.hlsl(m, PRINT_COL, {"T": (s, "RGB"), "U2": kit._uv(m, 2, 200), "U3": kit._uv(m, 3, 300), "U4": kit._uv(m, 4, 400), "Night": _night(m), "Level": B.const(m, LEVEL)})
+            B.out(m, c, MP.MP_EMISSIVE_COLOR)
+            return
+        B.out(m, B.hlsl(m, "return T.rgb * 0.88;", {"T": (s, "RGB")}), MP.MP_BASE_COLOR)
+        B.out(m, B.const(m, 0.62), MP.MP_ROUGHNESS)
+        B.out(m, B.const(m, 0.35), MP.MP_SPECULAR)
+    return cached("M_FortPrintIn" if inside else "M_FortPrint", (PRINT_COL, LEVEL, inside, 3), make)
+
+
+MESH_A = """
+float w = max(fwidth(U.x), fwidth(U.y)) + 1e-4, a;
+float ign = frac(52.9829189 * frac(dot(Pix, float2(0.06711056, 0.00583715))));
+if (K < 0.5) {                                                                        // wire mesh, 6 cm, wire 3.5 mm
+  float2 q = float2(U.x + U.y, U.x - U.y) / 0.085; float2 d = (0.5 - abs(frac(q) - 0.5)) * 0.085;
+  float l = min(d.x, d.y); a = smoothstep(0.0035 + w, 0.0018, l);
+  a = lerp(a, 0.16, saturate(w / 0.030 - 0.35));
+} else if (K < 1.5) {                                                                 // coil of tape from afar
+  float x = U.x / 0.5; a = smoothstep(0.02 + w, 0.0, abs(abs(sin(x * 6.283)) * 0.23 - abs(U.y - 0.25))); a = lerp(a, 0.22, saturate(w / 0.05 - 0.3));
+} else {                                                                               // camouflage net: leaves of cloth
+  float2 q = U / 0.16; float2 id = floor(q); float h = frac(sin(dot(id, float2(12.99, 78.23))) * 43758.5), h2 = frac(h * 73.1);
+  float2 g = frac(q) - 0.5; float an = h * 6.28; g = float2(g.x * cos(an) - g.y * sin(an), g.x * sin(an) + g.y * cos(an));
+  a = step(length(g * float2(1.0, 0.62)), 0.36 + 0.16 * h2) * step(0.16, h2) ; a = lerp(a, 0.62, saturate(w / 0.10 - 0.4));
+}
+return a > ign * 0.98 + 0.01 ? 1.0 : 0.0;
+"""
+
+
+def mesh_material():
+    def make(m):
+        m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MASKED)
+        m.set_editor_property("two_sided", True)
+        u, k = kit._uv(m, 0), B.hlsl(m, "return round(U1.x);", {"U1": kit._uv(m, 1, 100)}, "FLOAT1", -1100, 100)
+        sp = B.expr(m, unreal.MaterialExpressionScreenPosition, -1500, 300)
+        pix = B.hlsl(m, "return SP * View.ViewSizeAndInvSize.xy;", {"SP": (sp, "ViewportUV")}, "FLOAT2", -1100, 300)
+        B.out(m, B.hlsl(m, MESH_A, {"U": u, "K": k, "Pix": pix}, "FLOAT1"), MP.MP_OPACITY_MASK)
+        B.out(m, B.hlsl(m, """if (K < 1.5) return float3(0.30, 0.31, 0.31);
+float2 id = floor(U / 0.16); float h = frac(sin(dot(floor(id / 5.0 + 0.3 * sin(id.yx)), float2(39.3, 11.1))) * 43758.5);
+return h < 0.4 ? float3(0.085, 0.105, 0.040) : (h < 0.75 ? float3(0.135, 0.125, 0.060) : float3(0.200, 0.155, 0.090));""", {"U": u, "K": k}, x=-500, y=300), MP.MP_BASE_COLOR)
+        B.out(m, B.const(m, 0.75), MP.MP_ROUGHNESS)
+        B.out(m, B.const(m, 0.3), MP.MP_SPECULAR)
+    return cached("M_FortMesh", (MESH_A, 3), make)
+
+
+GROUND_IN = {"Cg": 4, "Ce": 2, "Cs": 0}
+EARTH_COL = """
+float3 n = normalize(VN); float f = Nb.r, k = Na.r;
+float3 e = Ce.rgb * 0.95, s = Cg.rgb * 0.75, c;
+float grass = smoothstep(0.30, 0.62, k * 0.7 + f * 0.3 + (n.z - 0.6) * 0.5);
+float3 g = lerp(float3(0.105, 0.125, 0.036), float3(0.225, 0.195, 0.080), smoothstep(0.35, 0.7, f * 0.5 + k * 0.5)) * (0.55 + 0.9 * dot(Cg.rgb, 0.5));      // dry island grass
+c = lerp(lerp(e, s, 0.35), g, grass * 0.88);
+R = 0.95;
+return c;
+"""
+YARD_COL = """
+float kind = round(1.0 - U3.y), a = saturate(U3.x), f = Nb.r, k = Na.r;
+float t = a + (k - 0.5) * 0.55 + (f - 0.5) * 0.65;
+O = kind > 0.5 && kind < 1.5 ? step(0.30, a) * step(0.34, f * 0.6 + k * 0.4) : step(0.45, t);
+R = 0.94;
+if (kind > 0.5 && kind < 1.5) return float3(0.62, 0.61, 0.57);                          // chalk
+float3 gr = Cg.rgb * (0.62 + 0.30 * k), ea = lerp(Ce.rgb, Cs.rgb * float3(0.62, 0.52, 0.38), 0.45) * (0.72 + 0.35 * f);
+return kind > 1.5 ? ea : lerp(gr, ea, smoothstep(0.42, 0.66, k * 0.75 + f * 0.25) * 0.75);
+"""
+
+
+def _ground(m, code, extra, outs):
+    T = kit.textures()
+    wp = B.expr(m, unreal.MaterialExpressionWorldPosition, -1600, 0)
+    q = lambda c, y, kind="FLOAT2": B.hlsl(m, c, {"P": wp}, kind, -1300, y)      # noqa: E731
+    ins = {n: (kit._sample(m, T["gc"], q(f"return float3(LWCToFloat(P).xy / {tile:.1f}, {i:.1f});", 100 * i, "FLOAT3"), 100 * i, True), "RGB") for n, i, tile in (("Cg", 4, 210.0), ("Ce", 2, 260.0), ("Cs", 0, 240.0))}
+    ins["Na"] = (kit._sample(m, T["noise"], q("return LWCToFloat(P).xy / 900.0;", 700), 700, False), "R")
+    ins["Nb"] = (kit._sample(m, T["noise"], q("float2 p = LWCToFloat(P).xy / 190.0; return float2(p.x * 0.8 + p.y * 0.6, p.y * 0.8 - p.x * 0.6);", 800), 800, False), "R")
+    ins.update(extra)
+    c = B.custom_node(m, code, ins, outs)
+    B.out(m, c, MP.MP_BASE_COLOR, "return")
+    B.out(m, c, MP.MP_ROUGHNESS, "R")
+    B.out(m, B.const(m, 0.25), MP.MP_SPECULAR)
+    return c
+
+
+def earth_material():
+    return cached("M_FortEarth", (EARTH_COL, 3), lambda m: _ground(m, EARTH_COL, {"VN": (B.expr(m, unreal.MaterialExpressionVertexNormalWS, -1000, 900), "")}, {"R": "FLOAT1"}))
+
+
+def yard_material():
+    def make(m):
+        m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MASKED)
+        c = _ground(m, YARD_COL, {"U3": (kit._uv(m, 3, 900), "")}, {"R": "FLOAT1", "O": "FLOAT1"})
+        B.out(m, c, MP.MP_OPACITY_MASK, "O")
+    return cached("M_FortYard", (YARD_COL, 3), make)
+
+
+def _pave_code():
+    """the concrete of the main airfield, with the lines of this one. a = metres along the runway from its middle, l = to the south"""
+    A = kit.APRON
+    head = A[:A.index("// oil and fuel where the aircraft stand")]
+    oil = A[A.index("{ float2 oc = float2(a, l) / 11.0"):A.index("float tw = 0.13")]
+    tail = """
+float y = 99.0;
+#define SEG(x0, y0, x1, y1) { float2 b = float2((x1) - (x0), (y1) - (y0)), g = float2(a - (x0), l - (y0)); y = min(y, length(g - b * saturate(dot(g, b) / dot(b, b)))); }
+#define ARC(cx, cy, sx, sy, r) { float2 g = float2((a - (cx)) * (sx), (l - (cy)) * (sy)); if (g.x > 0.0 && g.y > 0.0) y = min(y, abs(length(g) - (r))); }
+static const float ST[3] = {30.0, 180.0, 320.0}, SH[4] = {505.0, 560.0, 615.0, 670.0};
+SEG(100.0, -13.0, 100.0, -80.0) ARC(112.0, -80.0, -1.0, -1.0, 12.0) ARC(88.0, -80.0, 1.0, -1.0, 12.0) SEG(-28.0, -92.0, 385.0, -92.0)
+for (int i = 0; i < 3; i++) { SEG(ST[i], -92.0, ST[i], -122.0) SEG(ST[i] - 2.2, -122.0, ST[i] + 2.2, -122.0) }
+SEG(590.0, -13.0, 590.0, -118.0) ARC(602.0, -118.0, -1.0, -1.0, 12.0) ARC(578.0, -118.0, 1.0, -1.0, 12.0) SEG(505.0, -130.0, 670.0, -130.0)
+for (int j = 0; j < 4; j++) SEG(SH[j], -130.0, SH[j], -166.0)
+float tw = 0.13 + 0.05 * f + aw * 0.5, tr = 0.0;
+tr = exp(-pow((abs(l + 92.0) - 1.25) / tw, 2.0)) * step(-28.0, a) * step(a, 385.0) + exp(-pow((abs(a - 100.0) - 1.25) / tw, 2.0)) * step(-86.0, l) + exp(-pow((abs(a - 590.0) - 1.25) / tw, 2.0)) * step(-124.0, l) + exp(-pow((abs(l + 130.0) - 1.25) / tw, 2.0)) * step(500.0, a);
+c *= 1.0 - 0.40 * (0.13 / tw) * saturate(tr) * lerp(0.62, 1.0, smoothstep(0.30, 0.65, n * 0.6 + k * 0.4));
+float ly = smoothstep(0.085 + aw * 0.5, 0.085 - aw * 0.5, y) * saturate(0.2 / aw);
+float aa_ = max(fwidth(a), 0.012), al_ = max(fwidth(l), 0.012), at_ = min(abs(a - 100.0), abs(a - 590.0));
+float hl = -l - 27.0, hi = floor(hl / 0.70), hf = (frac(hl / 0.70) - 0.5) * 0.70, dash = smoothstep(0.45 + aa_ * 0.5, 0.45 - aa_ * 0.5, abs(frac(a / 1.8) - 0.5) * 1.8);
+float hold = smoothstep(0.16 + al_ * 0.5, 0.16 - al_ * 0.5, abs(hf)) * step(0.0, hi) * step(hi, 3.0) * (hi < 1.5 ? dash : 1.0) * step(at_, 12.0);
+hold = lerp(hold, 0.42 * step(0.0, hl) * step(hl, 2.80) * step(at_, 12.0), saturate(al_ * 4.0 - 0.9));
+ly = max(ly, saturate(hold));
+float wear = smoothstep(0.66, 0.36, f * 0.6 + k * 0.4);
+c = lerp(c, float3(0.62, 0.39, 0.025) * (0.8 + 0.4 * n), max(ly * (1.0 - 0.45 * wear), hold * 0.92) * 0.95 * (1.0 - smoothstep(0.10, 0.45, crack)));
+R = lerp(0.88, 0.55, saturate(oil) * 0.8);
+return c * float3(1.03, 1.0, 0.93);
+"""
+    return head + "float oil = 0.0;\n" + oil + tail
+
+
+def _meta():
+    return {"runway": dict(center=[P.RUNWAY["x"] + 1500.0, P.RUNWAY["y"] + 11000.0], elevation=P.RUNWAY["z"], length=P.RUNWAY["length"], width=P.RUNWAY["width"], heading_deg=90.0)}
+
+
+def paving_material():
+    return kit._paved("M_FortApron", _pave_code(), _meta(), lambda m, s, ns, wp, rw, h: {"Cc": (s(5, 300.0, 500), "RGB"), "Nw": ns("return LWCToFloat(P).yx / 52000.0 + 0.11;", 600)})
+
+
+def runway_material():
+    keep = kit.RUNWAY
+    kit.RUNWAY = keep.replace("abs(a + 300.0)", "min(abs(a - 100.0), abs(a - 590.0))").replace("smoothstep(14.5, 12.0,", "smoothstep(17.0, 13.0,")
+    if kit.RUNWAY == keep:
+        raise RuntimeError("kit.RUNWAY has changed: the place of the taxiways is not found")
+    try:
+        return kit.runway_material(_meta(), _print_tex("T_FortNumbers", False))
+    finally:
+        kit.RUNWAY = keep
+
+
+MAKERS = {"M_Kit": kit.kit_material, "M_KitGlass": kit.glass_material, "M_FortIn": inside_material, "M_FortPrint": print_material, "M_FortPrintIn": lambda: print_material(True),
+          "M_FortMesh": mesh_material, "M_FortEarth": earth_material, "M_FortYard": yard_material, "M_FortPaving": paving_material}
+
+
+# ------------------------------------------------------------------ meshes ---
+def meshes():
+    src = os.path.join(SRC, "mesh")
+    info = json.load(open(os.path.join(src, "fort.json")))
+    sme = unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem)
+    mats, res = {}, {}
+    for name in sorted(info):
+        files = [f for f in (os.path.join(src, *d, name + ".fbx") for d in ((), ("lod1",), ("lod2",))) if os.path.exists(f)]
+        if len(info[name]["tris"]) == 1:
+            files = files[:1]
+        hulls = info[name]["hulls"]
+        new, stamp, now = kit._stamp("fort_" + name, files, f";2;{hulls}")
+        path = f"{DEST}/{name}"
+        mesh = unreal.load_asset(path) if EAL.does_asset_exist(path) else None
+        dirty = new or not mesh
+        if dirty:
+            if mesh:
+                sme.remove_lods(mesh)
+            mesh = kit._import(files[0], DEST, hulls > 0)
+            if not mesh:
+                raise RuntimeError(f"fort: {name} was not imported")
+            ns = mesh.get_editor_property("nanite_settings")
+            if ns.enabled:
+                ns.enabled = False
+                mesh.set_editor_property("nanite_settings", ns)
+
+            def settings(ms):
+                bs = sme.get_lod_build_settings(ms, 0)
+                for k_, v in (("use_full_precision_u_vs", name in INSIDE or name.endswith("_ground")), ("recompute_normals", False), ("generate_lightmap_u_vs", False)):
+                    bs.set_editor_property(k_, v)
+                sme.set_lod_build_settings(ms, 0, bs)
+            settings(mesh)
+            for k_, f in enumerate(files[1:], 1):
+                low = kit._import(f, f"{DEST}/Tmp{k_}")
+                settings(low)
+                if sme.set_lod_from_static_mesh(mesh, k_, low, 0, True) != k_:
+                    B.log(f"fort: LOD {k_} of {name} failed")
+                EAL.delete_loaded_asset(low)
+            if len(files) > 1:
+                sme.set_lod_screen_sizes(mesh, B.lod_screens(mesh, LOD_DIST["small" if name in SMALL else "large" if name in LARGE else "house"]))
+            have = sme.get_convex_collision_count(mesh) + sme.get_simple_collision_count(mesh)
+            if have != hulls:
+                B.log(f"fort: {name} has {have} collision shapes instead of {hulls}")
+            mesh.get_editor_property("body_setup").set_editor_property("collision_trace_flag", unreal.CollisionTraceFlag.CTF_USE_SIMPLE_AS_COMPLEX if have else unreal.CollisionTraceFlag.CTF_USE_COMPLEX_AS_SIMPLE)
+        for i, sm in enumerate(mesh.static_materials):
+            slot = str(sm.material_slot_name).split(".")[0]
+            slot = slot if slot in MAKERS else next((k_ for k_ in sorted(MAKERS, key=len, reverse=True) if slot.startswith(k_)), "M_Kit")
+            mats[slot] = mats.get(slot) or MAKERS[slot]()
+            if sm.material_interface != mats[slot]:
+                mesh.set_material(i, mats[slot])
+                dirty = True
+        if dirty:
+            if not EAL.save_loaded_asset(mesh):
+                raise RuntimeError(f"fort: {name} could not be saved")
+            kit._done(stamp, now)
+        res[name] = mesh
+    for d in (1, 2):
+        if EAL.does_directory_exist(f"{DEST}/Tmp{d}"):
+            EAL.delete_directory(f"{DEST}/Tmp{d}")
+    B.log(f"fort: {len(res)} meshes")
+    return res
+
+
+# ------------------------------------------------------------------ discoveries ---
+B_, S_, E_ = P.BUNKER, P.SILO, P.PEN
+# id, name, local x, y, z, radius m. Radii are small: found on foot, never from the air (a room is always deeper than that)
+EGGS = [
+    ("tormenta_seat", "Die Wunderwaffe: SpeedSeat XXL", B_[0] + 97.0, B_[1] - 7.5, B_[2] - 11.5, 12.0),
+    ("tormenta_gnome", "Der wahre Kommandant", B_[0] + 50.0, B_[1] - 7.5, B_[2] + 1.2, 3.5),
+    ("tormenta_chess", "Schwarz ist seit März am Zug", B_[0] + 54.6, B_[1] + 4.6, B_[2] + 1.2, 2.2),
+    ("tormenta_excuses", "Die amtliche Liste der Ausreden", B_[0] + 59.6, B_[1] + 6.4, B_[2] + 1.5, 2.2),
+    ("tormenta_beans", "Bohnenvorrat bis 2087", B_[0] + 71.6, B_[1] + 7.4, B_[2] + 1.2, 3.2),
+    ("tormenta_jet", "Die aufblasbare Luftwaffe", -735.0 + 17.0, 710.0, 18.0, 9.0),
+    ("tormenta_nest", "Start verschoben: Es wird gebrütet", S_[0], S_[1], S_[2] - 19.0, 9.5),
+    ("tormenta_disco", "Die Radarkuppel hat Tanzabend", 841.0, 640.0, 264.0, 6.0),
+    ("tormenta_score", "Garnison 0, Fischer 14", -515.0, 225.0, 24.0, 7.0),
+]
+
+
+# ------------------------------------------------------------------ everything in its place ---
+def build(c):
+    K = meshes()
+    many = {}
+
+    def put(name, x, y, z=None, yaw=0.0, scale=1.0, single=False, cull=0, label=None, tags=(), movable=False, collide=True):
+        """local metres; the same mesh several times becomes one draw call"""
+        wx, wy = c.world(x, y)
+        z = c.H(wx, wy) if z is None else z
+        if not (single or tags or movable):
+            many.setdefault((name, cull, collide), []).append((wx, wy, z, yaw, scale))
+            return None
+        a = c.mesh(K[name], (wx, wy, z), yaw, scale, label or name, collide=collide, cull=cull or INSIDE.get(name, 0), shadow=name not in NO_SHADOW)
+        if movable:
+            a.static_mesh_component.set_mobility(unreal.ComponentMobility.MOVABLE)
+        if tags:
+            a.tags = [unreal.Name(t) for t in tags]
+        a.static_mesh_component.set_editor_property("receives_decals", False)
+        return a
+
+    def mark(tags, x, y, z, yaw=0.0):
+        wx, wy = c.world(x, y)
+        a = c.spawn(unreal.TargetPoint, (wx, wy, z), (0, yaw, 0), tags[0].replace(":", "_"))
+        a.tags = [unreal.Name(t) for t in tags]
+
+    off = lambda x, y, yaw, f, l: (x + f * math.cos(math.radians(yaw)) - l * math.sin(math.radians(yaw)), y + f * math.sin(math.radians(yaw)) + l * math.cos(math.radians(yaw)))      # noqa: E731
+
+    # ---- runway, paved places
+    r = P.RUNWAY
+    wx, wy = c.world(r["x"], r["y"])
+    a = c.mesh("/Engine/BasicShapes/Cube", (wx, wy, r["z"] - 0.06), 90.0, (r["length"], r["width"], 0.2), "FortRunway", [runway_material()], shadow=False)
+    b = put("paving", r["x"], r["y"], r["z"] + 0.03, single=True, label="FortApron")
+    for q in (a, b):
+        q.tags = [unreal.Name("Runway")]
+        q.static_mesh_component.component_tags = [unreal.Name("Runway")]
+        q.static_mesh_component.set_editor_property("receives_decals", False)
+    put("camp_ground", -480, 120, 22.0, single=True, cull=900, collide=False)
+    put("yard_ground", -480, 560, 22.0, single=True, cull=900, collide=False)
+    put("fore_ground", 420, 330, 60.0, single=True, cull=900, collide=False)
+
+    # ---- houses
+    for name, x, y, yaw, fx, _, home in P.HOUSES:
+        put(name, x, y, None, yaw)
+        if home:
+            hx, hy = off(x, y, yaw, fx, -1.4 if name == "fort_tower" else 0.9 if name == "guardhouse" else 0.0)
+            mark([f"FortHome:{home}"], hx, hy, c.H(*c.world(hx, hy)) + 0.1, yaw)
+    mark(["FortHome:bunker"], 470, 330, 60.1, 180)
+    mark(["FortHome:shelter_1"], -737, 662, 16.1, 180)
+    for name, y in P.SHELTERS:
+        put(name, -735.0, y, 16.0, 180.0, single=True)
+    put("radar_dish", 806.0, 622.0, c.H(*c.world(806.0, 622.0)) + 6.1, 0.0, tags=["FortRadar:gipfel:9"], movable=True)
+
+    # ---- camp
+    put("parade", -440, 60, 22.0, single=True)
+    x0, x1, y0, y1 = P.CAMP
+    for y in range(int(y0) + 5, int(y1), 10):
+        if abs(y - P.GATE_Y) > 6:
+            put("fence_sec", x1, y, None, 0.0, cull=700)
+        put("fence_sec", x0, y, None, 180.0, cull=700)
+    for x in range(int(x0) + 5, int(x1), 10):
+        put("fence_sec", x, y1, None, 90.0, cull=700)
+        put("fence_sec", x, y0, None, -90.0, cull=700)
+    for s in (-1, 1):                                               # rest of the fence beside the gate
+        put("fence_sec", x1, P.GATE_Y + s * 7.95, None, 0.0, (1.0, 0.41, 1.0), cull=700)
+    put("gate", x1, P.GATE_Y, None, 0.0, single=True)
+    for x, y, yaw in ((x1 - 3, y0 + 3, -45), (x1 - 3, y1 - 3, 45), (x0 + 3, y1 - 3, 135), (x0 + 3, y0 + 3, -135)):
+        put("watchtower", x, y, None, yaw)
+    put("flagpole", -423, 60, 22.0)
+    put("flag", -423, 60, 22.0 + 10.6, -65.0, tags=["FortFlag:camp"], movable=True)
+    put("goal", -535, 198, 22.0, 90.0)
+    put("goal", -535, 252, 22.0, -90.0)
+    for x, y, yaw in ((-452, -28, 0), (-516, 645, 90), (812, 652, 30), (722, 84, 0), (-546, 540, 0), (395, 300, 90)):
+        put("genset", x, y, None, yaw)
+    for x, y, yaw in ((-378, 186, 0), (-379, 210.5, 0), (452, 312, 180), (452, 348, 180)):
+        put("sandbags", x, y, None, yaw)
+    for x, y, yaw in ((-452, 470, 20), (-538, 616, 90), (-412, 655, 0)):
+        put("tyres", x, y, None, yaw)
+    for n, bx, by in P.BARRIERS:
+        rd = {"west": 246.0, "hafen": 228.0, "bunker": 322.0}[n]          # direction of the road
+        px, py = off(bx, by, rd, 0, 0)
+        put("barrier_post", px, py, None, rd)
+        put("barrier_arm", px, py, c.H(*c.world(px, py)) + 0.95, rd - 90.0, tags=[f"FortBarrier:{n}"], movable=True)
+        gx, gy = off(bx, by, rd, 3.0, 8.5)
+        put("guardhouse", gx, gy, None, rd + 180.0)
+
+    # ---- harbour
+    q = P.QUAY
+    n = round((q["y1"] - q["y0"]) / 20)
+    for i in range(n):
+        put("quay", q["x"], q["y0"] + 10 + i * 20, q["z"], 0.0)
+    cy = -352.0
+    put("crane_base", q["x"] - 5.6, cy, q["z"] + 0.05, single=True)
+    put("crane_top", q["x"] - 5.6, cy, q["z"] + 9.05, 28.0, tags=["FortCrane:hafen"], movable=True)
+    for x, y, yaw in ((-214, -240, 10), (-212, -268, -40), (-210, -392, 80), (-222, -150, 0), (-216, -128, 60)):
+        put("crates", x, y, q["z"], yaw)
+    put("mole_light", -112, -762, None)
+
+    # ---- lamps on masts, wind sock and lights of the runway come from the kit of the main island
+    km = lambda n: unreal.load_asset(f"/Game/Flight/Kit/Meshes/{n}")      # noqa: E731
+    flood, sock, light, papi = km("flood_mast"), km("windsock"), km("runway_light"), km("papi")
+    W = lambda x, y, yaw=0.0, z=None: (*c.world(x, y), c.H(*c.world(x, y)) if z is None else z, yaw, 1.0)      # noqa: E731
+    if flood:
+        c.instances(flood, [W(x, y, math.degrees(math.atan2((330 if y > 0 else -250) - y, -600 - x)) if False else 0.0) for x, y in P.FLOODS], "FortFloods", collide=True)
+        for i, (x, y) in enumerate(P.FLOODS):
+            mark([f"FortLight:mast_{i}"], x, y, c.H(*c.world(x, y)) + 11.0)
+    if sock:
+        c.instances(sock, [W(-868, 330)], "FortWindsock", collide=True)
+    if light:
+        L = [W(r["x"] + s * 23.6, r["y"] - 800 + 50 * i, 0.0, r["z"]) for i in range(33) for s in (-1, 1)] + [W(r["x"] - 21 + 6 * i, r["y"] + s * 802, 0.0, r["z"]) for i in range(8) for s in (-1, 1)]
+        c.instances(light, L, "FortRunwayLights", cull=900, shadow=False)
+    if papi:
+        c.instances(papi, [W(r["x"] - 34 - 9 * i, r["y"] + s * 500, 90.0 * s + 180, None) for i in range(4) for s in (-1, 1)], "FortPapi", cull=900)
+
+    # ---- launchers are parked here
+    for s in c.layout["launchers"]:
+        x, y = s["pos"]
+        end = min((p for rd in c.layout["roads"].values() for p in (rd[0], rd[-1])), key=lambda p: math.hypot(p[0] - x, p[1] - y))
+        put("emplacement", x, y, None, math.degrees(math.atan2(end[1] - y, end[0] - x)), cull=1800)
+
+    # ---- below the ground
+    put("portal", *P.BUNKER, single=True)
+    for name in ("bunker", "secret", "tunnel"):
+        put(name, *P.BUNKER, single=True)
+    for name in ("silo_top", "silo"):
+        put(name, *P.SILO, single=True)
+    put("pen_portal", *P.PEN, single=True)
+    put("pen", *P.PEN, single=True)
+    for name in ("pen_house", "pen_stairs"):
+        put(name, *P.PEN_STAIRS, single=True)
+
+    for (name, cull, collide), L in many.items():
+        c.instances(K[name], L, "Fort_" + name, collide=collide, cull=cull, shadow=name not in NO_SHADOW).set_actor_enable_collision(collide)
+    for i, name, x, y, z, rad in EGGS:
+        mark(["Egg", f"EggId:{i}", f"EggName:{name}", f"EggR:{rad}", "EggAgl:9999"], x, y, z)
+    B.log(f"fort buildings: {sum(len(v) for v in many.values())} instances of {len(many)} meshes, {len(EGGS)} discoveries")

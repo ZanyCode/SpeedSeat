@@ -5,6 +5,8 @@
                       DirectX 11 as on Kino, and it costs nothing.  UV3 = light red, green; UV4 = light blue, share of the open sky (fades at night)
   M_FortPrint(In)     signs, screens, posters (Tools/make_fort_prints.py), outside / in rooms
   M_FortMesh          wire mesh, barbed wire tape and camouflage nets (UV1.x = kind); full of holes
+  M_FortYard          trodden earth, gravel, chalk lines: flat, with a ragged edge (UVLightA = how much, kind 0 gravel 1 chalk 2 bare earth)
+  M_FortPaving        concrete of the airfield
   M_FortEarth         heaped earth and grass (ground textures of the island by world position)
 Set k.inside = True for faces that belong to a room.
 """
@@ -24,7 +26,7 @@ from kitmesh import FAR, GLASS, St  # noqa: F401
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PRINTS = json.load(open(os.path.join(HERE, "out", "fort", "prints.json")))
-SLOTS = ("M_Kit", "M_KitGlass", "M_FortIn", "M_FortPrint", "M_FortPrintIn", "M_FortMesh", "M_FortEarth")
+SLOTS = ("M_Kit", "M_KitGlass", "M_FortIn", "M_FortPrint", "M_FortPrintIn", "M_FortMesh", "M_FortEarth", "M_FortYard", "M_FortPaving")
 MESH = {"wire": 0, "tape": 1, "net": 2}
 
 
@@ -146,6 +148,28 @@ class FK(kitmesh.K):
             f.material_index = 5
             for l in f.loops:
                 l[self.uv[1]].uv = (MESH[kind], 0)
+
+    def yard(self, vs, a, kind=0, z=0.02):
+        """flat piece of ground; a: how much of it is there, for each corner (0 at a ragged edge)"""
+        f = kitmesh.K.poly(self, [(x, y, z) for x, y in vs], St("smooth", dirt=False), [(x, y) for x, y in vs], ao=1.0)
+        if f:
+            f.material_index = 7
+            for l, v in zip(f.loops, a):
+                l[self.uv[3]].uv = (v, kind)
+
+    def strip(self, pts, w, kind=0, z=0.02, soft=0.8, end=True):
+        """path along pts, w wide, with soft edges"""
+        P = [Vector(p) for p in pts]
+        D = [(b - a).normalized() for a, b in zip(P[:-1], P[1:])]
+        N = []
+        for i in range(len(P)):
+            d = (D[max(0, i - 1)] + D[min(len(D) - 1, i)]).normalized()
+            n = Vector((-d.y, d.x))
+            N.append(n / max(0.5, n.dot(Vector((-D[min(len(D) - 1, i)].y, D[min(len(D) - 1, i)].x)))))
+        q = [(-w / 2 - soft, 0.0), (-w / 2 + soft, 1.0), (w / 2 - soft, 1.0), (w / 2 + soft, 0.0)]
+        for i in range(len(P) - 1):
+            for (s0, a0), (s1, a1) in zip(q[:-1], q[1:]):
+                self.yard([P[i] + N[i] * s0, P[i + 1] + N[i + 1] * s0, P[i + 1] + N[i + 1] * s1, P[i] + N[i] * s1], (a0, a0, a1, a1), kind, z)
 
     # ---- light
     def lamp(self, p, power=1.0, col=(1.0, 0.90, 0.74), r=0.15):

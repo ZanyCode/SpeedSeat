@@ -3,12 +3,12 @@
  "holes": [
   {"name": "command_door", "x": [475.0, 487.5], "y": [325.0, 335.0], "floor": 60.0},
   {"name": "subpen_mouth", "x": [500.0, 522.5], "y": [-352.5, -307.5], "floor": -10.0},
-  {"name": "silo_shaft",   "x": [752.5, 767.5], "y": [52.5, 67.5], "floor": 105.0},
-  {"name": "silo_stairs",  "x": [752.5, 757.5], "y": [35.0, 42.5], "floor": 147.0}
+  {"name": "silo_shaft", "x": [749.0, 771.0], "y": [49.0, 71.0], "floor": 100.0},
+  {"name": "subpen_stairs", "x": [592.5, 602.5], "y": [-302.5, -292.5], "floor": 2.0}
  ],
  "keep": [
   {"name": "command bunker", "x": [487.5, 570.0], "y": [280.0, 380.0], "above": 70.0},
-  {"name": "submarine pen",  "x": [522.5, 625.0], "y": [-365.0, -295.0], "above": 24.0}
+  {"name": "submarine pen", "x": [522.5, 625.0], "y": [-365.0, -295.0], "above": 24.0}
  ],
- "tunnel": {"name": "command bunker to silo: ground at least 6 m above this line", "from": [560.0, 330.0, 60.0], "to": [760.0, 68.0, 105.0]}
+ "tunnel": {"name": "command bunker to silo: ground at least 6 m above this line", "points": [[558, 330, 60], [760, 210, 82], [760, 71, 100]]}
 }

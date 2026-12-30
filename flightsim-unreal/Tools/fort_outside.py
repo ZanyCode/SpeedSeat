@@ -94,7 +94,7 @@ def mess(k):
         k.cyl((-3.2, y, 6.4 + h), 0.45, 0.08, 0.25, ZN, 10)
     k.box(-4.8, -3.6, 4.0, 6.4, 5.0, 6.7, GREY)          # extractor
     if k.lod < 2:
-        for y in (-8.0, -4.5, 6.5):                      # tables with benches in front
+        for y in (-8.5, -5.0):                           # tables with benches in front
             table(k, x1 + 5.0, y)
         k.plate("menu", (x1 + 0.05, -2.4, 1.75), *F3, h=1.0)
 
@@ -300,6 +300,10 @@ def water_tower(k):
     N = 10                                                           # emblem painted round the tank
     for s in (0, math.pi):
         wrap(k, "emblem", 3.625, s, h + 2.45, 2.5, N)
+
+
+FLAT = ("paving", "camp_ground", "yard_ground", "fore_ground")
+NO_HULLS = FLAT
 
 
 def wrap(k, name, r, a0, z, w, n=8, c=(0, 0)):
@@ -1309,5 +1313,79 @@ def radar_dish(k):
     k.block(-1.6, 0.4, -4.4, 4.4, 0.8, 3.9)
 
 
-NAMES = """barrack mess hq sandbags guardhouse barrier_post barrier_arm watchtower water_tower fence_sec gate flagpole flag goal scoreboard genset mast fort_tower
+# ------------------------------------------------------------------ ground: origin local (-900, 150, 16) / camp (-480, 120, 22) ---
+def paving(k):
+    import fort_buildings_places as P
+    import kitmesh
+    k.quiet += 1
+    for q in P.PAVING:
+        v = [(x + 900.0, -(y - 150.0)) for x, y in q]
+        area = sum(v[i][0] * v[(i + 1) % 4][1] - v[(i + 1) % 4][0] * v[i][1] for i in range(4))
+        v = v if area > 0 else v[::-1]
+        for f in [[(x, y, 0.0) for x, y in v]] + [[(*v[i], -7.0), (*v[(i + 1) % 4], -7.0), (*v[(i + 1) % 4], 0.0), (*v[i], 0.0)] for i in range(4)]:
+            g = kitmesh.K.poly(k, f, St("concrete", dirt=False), ao=1.0)
+            g.material_index = 8
+    k.quiet -= 1
+
+
+def camp_ground(k):
+    """paths, trodden places and the lines of the football pitch; local (x, y) of the island -> own frame"""
+    T = lambda L: [(x + 480.0, -(y - 120.0)) for x, y in L]      # noqa: E731
+    P = lambda L, w, kind=0, z=0.02, soft=0.7: k.strip(T(L), w, kind, z, soft)      # noqa: E731
+    P([(-300, 200), (-345, 200), (-395, 200), (-440, 200), (-466, 190), (-478, 160), (-480, 120), (-480, 60), (-490, 20), (-500, -30)], 6.0)
+    P([(-440, 200), (-425, 150), (-418, 100), (-420, 40), (-425, 0), (-430, -10)], 5.0, 0, 0.026)
+    P([(-545, -36), (-545, 100), (-548, 140), (-556, 160)], 4.0, 0, 0.024)
+    P([(-545, 30), (-515, 32), (-488, 30)], 3.6, 0, 0.028)
+    P([(-556, -20), (-540, -20)], 2.6, 2, 0.03)
+    P([(-556, 30), (-540, 30)], 2.6, 2, 0.03)
+    P([(-556, 80), (-540, 80)], 2.6, 2, 0.03)
+    P([(-385, 180), (-388, 200)], 2.4, 2, 0.03)
+    P([(-507, 108), (-496, 112), (-484, 118), (-478, 130), (-478, 150)], 9.0, 2, 0.022, 2.5)
+    P([(-470, 262), (-440, 262), (-412, 262)], 11.0, 2, 0.022, 3.5)
+    P([(-512, 200), (-478, 190)], 2.2, 2, 0.024, 0.9)
+    P([(-584, -52), (-584, 100), (-584, 292), (-470, 293), (-376, 292), (-376, 130), (-376, -20), (-470, -53), (-584, -52)], 1.3, 2, 0.018, 0.6)      # the sentries' path
+    # pitch: 54 x 34, long side along y
+    x0, x1, y0, y1 = -552.0, -518.0, 198.0, 252.0
+    for a, b in (((x0, y0), (x1, y0)), ((x1, y0), (x1, y1)), ((x1, y1), (x0, y1)), ((x0, y1), (x0, y0)), ((x0, 225), (x1, 225))):
+        P([a, b], 0.13, 1, 0.03, 0.03)
+    c = [(-535 + 6 * math.cos(math.pi * i / 12), 225 + 6 * math.sin(math.pi * i / 12)) for i in range(25)]
+    P(c, 0.13, 1, 0.03, 0.03)
+    for y, s in ((y0, 1), (y1, -1)):
+        P([(-543, y), (-543, y + s * 8), (-527, y + s * 8), (-527, y)], 0.13, 1, 0.03, 0.03)
+        P([(-541, y + s * 1.5), (-529, y + s * 1.5)], 3.6, 2, 0.026, 1.6)
+    P([(-535, 218), (-535, 232)], 5.0, 2, 0.026, 2.2)
+
+
+def yard_ground(k):
+    """gravel of the motor pool, origin local (-480, 560, 22)"""
+    T = lambda L: [(x + 480.0, -(y - 560.0)) for x, y in L]      # noqa: E731
+    k.strip(T([(-448, 470), (-448, 652)]), 78.0, 0, 0.018, 4.0)
+    k.strip(T([(-505, 505), (-480, 505)]), 24.0, 2, 0.024, 3.0)
+    k.strip(T([(-505, 520), (-486, 520)]), 26.0, 2, 0.028, 3.0)
+
+
+def fore_ground(k):
+    """turning place in front of the blast door, origin local (420, 330, 60)"""
+    T = lambda L: [(x - 420.0, -(y - 330.0)) for x, y in L]      # noqa: E731
+    k.strip(T([(372, 330), (474, 330)]), 62.0, 0, 0.018, 7.0)
+    k.strip(T([(400, 330), (474, 330)]), 5.5, 2, 0.026, 1.4)
+
+
+def parade(k):
+    """concrete square 32 x 50 m with the emblem"""
+    k.quiet += 1
+    n, m = 8, 12
+    for i in range(n):
+        for j in range(m):
+            g = k.rnd.uniform(0.86, 1.1)
+            x, y = -16 + 32 * i / n, -25 + 50 * j / m
+            k.box(x + 0.02, x + 4 - 0.02, y + 0.02, y + 50 / m - 0.02, -0.3, 0.05, CON2.but(col=tuple(v * g for v in CON2.col), dirt=False), skip="b") if k.lod < 2 else None
+    if k.lod == 2:
+        k.box(-16, 16, -25, 25, -0.3, 0.05, CON2)
+    k.quiet -= 1
+    k.block(-16, 16, -25, 25, -0.3, 0.05)
+    k.print_("emblem", (0, 0, 0.062), (0, -1, 0), (1, 0, 0), w=13.0)
+
+
+NAMES = """paving camp_ground yard_ground fore_ground parade barrack mess hq sandbags guardhouse barrier_post barrier_arm watchtower water_tower fence_sec gate flagpole flag goal scoreboard genset mast fort_tower
 shelter_1 shelter_2 shelter_3 shelter_4 quay crane_base crane_top store crates mole_light workshop fuel_tanks carport tyres emplacement radome radar_post radar_dish""".split()

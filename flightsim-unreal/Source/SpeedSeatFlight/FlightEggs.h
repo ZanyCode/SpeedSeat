@@ -18,6 +18,7 @@ class SPEEDSEATFLIGHT_API AFlightEggs : public AActor
 public:
 	AFlightEggs();
 	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 	virtual void Tick(float DeltaSeconds) override;
 
 	struct FEgg { FName Id; FString Name; FVector Pos; float Radius = 100.f, MaxAgl = 100.f; bool bNightOnly = false; };
@@ -32,5 +33,8 @@ private:
 	struct FAnim { TWeakObjectPtr<AActor> A; int32 Kind = 0; FVector Base; FRotator BaseRot; float P1 = 0, P2 = 0; bool bNightOnly = false; };
 	TArray<FAnim> Anims;
 	float Time = 0.f;
+	FDelegateHandle LevelAdded;
+	/** takes an actor in when it is an egg or has something to animate */
+	void Add(AActor* A);
 	void Save() const;
 };
