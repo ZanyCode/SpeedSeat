@@ -96,6 +96,7 @@ class Part:
 
     def __init__(self, name):
         self.name = name
+        self.strips = set()                                     # faces of seams()
         self.V, self.F, self.A, self.UV = [], [], [], []       # points, faces, look of each face, atlas coordinates of each face or None
         self.warp = None                                        # co -> co, for everything added while it is set (wreck)
         self.m = Matrix()                                       # the same for a movement
@@ -304,6 +305,24 @@ class Part:
         own = [i for i, a in enumerate(self.A) if not a.thin]
         if not own or not self.lines:
             return
+        for i in list(own):                                       # a twisted panel gets its diagonal here: every program picks its own, and strips would sink under it
+            f = self.F[i]
+            if len(f) != 4:
+                continue
+            a, b, c, d = (Vector(self.V[k]) for k in f)
+            n = (b - a).cross(c - a)
+            if n.length < 1e-9 or abs((d - a).dot(n.normalized())) < .0008:
+                continue
+            o = 0 if (c - a).length <= (d - b).length else 1
+            turn = lambda q: [q[(o + k) % 4] for k in range(4)]      # noqa: E731
+            f, uv = turn(f), self.UV[i] and turn(self.UV[i])
+            self.F[i], self.UV[i] = tuple(f[:3]), uv and uv[:3]
+            own.append(len(self.F))
+            if i in self.lid:
+                self.lid.add(len(self.F))
+            self.F.append((f[0], f[2], f[3]))
+            self.A.append(self.A[i])
+            self.UV.append(uv and [uv[0], uv[2], uv[3]])
         tree = BVHTree.FromPolygons(self.V, [self.F[i] for i in own])
         was, self.m = self.m, Matrix()
         for kind, w, pts, *lk in self.lines:
@@ -365,6 +384,7 @@ class Part:
     def _on(self, bm, look, face):
         n = len(self.F)
         self.add(bm, look, recalc=False)
+        self.strips.update(range(n, len(self.F)))
         if face in self.lid:                                       # what sits on the bonnet goes with it
             self.lid.update(range(n, len(self.F)))
 
@@ -499,6 +519,7 @@ class Part:
                 u2[li].uv = (a.rough, a.metal)
                 col.data[li].color = (*a.colour, a.chip)
         me.attributes.new("thin", "BOOLEAN", "FACE").data.foreach_set("value", [a.thin for a in self.A])
+        me.attributes.new("strip", "BOOLEAN", "FACE").data.foreach_set("value", [i in self.strips and not a.thin for i, a in enumerate(self.A)])
         me.attributes.new("tidy", "FLOAT", "FACE").data.foreach_set("value", [float(a.tidy) for a in self.A])
         me.attributes.new("lid", "BOOLEAN", "FACE").data.foreach_set("value", [i in self.lid for i in range(len(self.F))])
         me.set_sharp_from_angle(angle=rad(38))
@@ -556,6 +577,36 @@ def unwrap(obs, margin=.0022):
     bpy.ops.uv.smart_project(angle_limit=rad(60), island_margin=margin, area_weight=0.0, correct_aspect=True, scale_to_bounds=False)
     print("PART unwrap", obs[0].name, round(time.time() - t0, 1), "s", flush=True)
     bpy.ops.object.mode_set(mode="OBJECT")
+    for ob in obs:
+        strips_on_skin(ob.data)
+
+
+def strips_on_skin(me):
+    """strokes, beads and studs take the wear of the skin below them: a place of their own in the picture is smaller than a pixel and comes out black"""
+    from mathutils.bvhtree import BVHTree
+    get = lambda n: [d.value for d in me.attributes[n].data] if n in me.attributes else [False] * len(me.polygons)      # noqa: E731
+    strip, thin = get("strip"), get("thin")
+    skin = [p for p in me.polygons if not strip[p.index] and not thin[p.index]]
+    if not any(strip) or not skin:
+        return
+    tree = BVHTree.FromPolygons([v.co for v in me.vertices], [tuple(p.vertices) for p in skin])
+    uv = me.uv_layers["Mask"].data
+    for p in me.polygons:
+        if not strip[p.index]:
+            continue
+        ix = tree.find_nearest(p.center)[2]
+        q = skin[ix]
+        P = [me.vertices[i].co for i in q.vertices]
+        U = [uv[i].uv.copy() for i in q.loop_indices]
+        k = max(range(1, len(P) - 1), key=lambda i: (P[i] - P[0]).cross(P[i + 1] - P[0]).length)
+        a, b = P[k] - P[0], P[k + 1] - P[0]
+        aa, bb, ab = a.dot(a), b.dot(b), a.dot(b)
+        det = aa * bb - ab * ab
+        for li in p.loop_indices:
+            d = me.vertices[me.loops[li].vertex_index].co - P[0]
+            s, t = ((d.dot(a) * bb - d.dot(b) * ab) / det, (d.dot(b) * aa - d.dot(a) * ab) / det) if det > 1e-14 else (0, 0)
+            w = U[0] + (U[k] - U[0]) * s + (U[k + 1] - U[0]) * t
+            uv[li].uv = [min(max(w[i], min(u[i] for u in U)), max(u[i] for u in U)) for i in (0, 1)]
 
 
 def use_gpu():
@@ -646,8 +697,8 @@ def bake_masks(obs, name, size=2048, camo=1024, shade=.6, mud=1.0, ground=0.0, c
         bpy.context.collection.objects.link(c)
         bm = bmesh.new()
         bm.from_mesh(c.data)
-        lay = bm.faces.layers.bool.get("thin")
-        bmesh.ops.delete(bm, geom=[f for f in bm.faces if f[lay]], context="FACES")
+        lay, st = bm.faces.layers.bool.get("thin"), bm.faces.layers.bool.get("strip")
+        bmesh.ops.delete(bm, geom=[f for f in bm.faces if f[lay] or st and f[st]], context="FACES")
         bm.to_mesh(c.data)
         bm.free()
         copies.append(c)
