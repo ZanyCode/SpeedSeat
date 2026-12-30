@@ -166,7 +166,7 @@ def violations(layers, log=print):
                 if n:
                     nm = who[0][who[1][u[g], v[g]].max() - 1] if who else nm
                     hits.append((nm, int(n)))
-            if L["group"] == "track grass":          # the blades between and beside the ruts belong there, on the paths of the walks they do not
+            if L["group"].startswith("track grass"):          # the blades between and beside the ruts belong there, on the paths of the walks they do not
                 hits = [v for v in hits if not v[0].startswith("road")]
             if hits:
                 bad.append((k, int(q), hits))
