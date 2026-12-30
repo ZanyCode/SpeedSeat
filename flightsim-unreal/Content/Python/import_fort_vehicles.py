@@ -25,7 +25,7 @@ MEL, EAL, AT, P = unreal.MaterialEditingLibrary, unreal.EditorAssetLibrary, unre
 C1, C2, C3, C4 = (getattr(unreal.CustomMaterialOutputType, f"CMOT_FLOAT{k}") for k in range(1, 5))
 RECIPE = 1
 # size in the package: these masks at half their size (big plain bodies, details are real shapes there); patches of camouflage are distances and stay sharp at 512
-HALF = re.compile(r"T_Fort_(Radar|Launcher|TrailerCovered|Boat|LorryFuel)_Mask|.*_Camo")
+HALF = re.compile(r"T_Fort_(Sub|Radar|Launcher|TrailerCovered|Boat|LorryFuel)_Mask|.*_Camo")
 ONLY = [x for x in os.environ.pop("ONLY", "").split(",") if x]
 ERR = []
 
@@ -155,7 +155,7 @@ def lod_steps(tris, name=""):
 
 def mesh(name, slots, info):
     f = os.path.join(SRC, name + ".fbx")
-    s = f"{os.path.getmtime(f)} slim3"
+    s = f"{os.path.getmtime(f)} slim4"
     p = f"{DEST}/{name}"
     fresh = not (EAL.does_asset_exist(p) and DONE.get(name) == s)
     if fresh:
@@ -189,12 +189,13 @@ def mesh(name, slots, info):
         SM.set_lods(q, r)
         far = f"{name}_Far"
         if os.path.exists(os.path.join(SRC, far + ".fbx")):                 # lattice: a version of its own instead of a reduced one, which falls into pieces
-            r.reduction_settings = [unreal.StaticMeshReductionSettings(1.0, 1.0), unreal.StaticMeshReductionSettings(1.0, .30)]
+            wheel = "Wheel" in name                                          # wheels: one reduced step, then the round simple one
+            r.reduction_settings = [unreal.StaticMeshReductionSettings(1.0, 1.0)] + ([unreal.StaticMeshReductionSettings(.40, .28)] if wheel else []) + [unreal.StaticMeshReductionSettings(1.0, .10 if wheel else .30)]
             SM.set_lods(q, r)
             f_ = import_file(os.path.join(SRC, far + ".fbx"), o)
             for i, sm in enumerate(f_.static_materials):                     # the slots of the near version are found again by their material
                 f_.set_material(i, slots[str(sm.material_slot_name).split(".")[0]])
-            if SM.set_lod_from_static_mesh(q, 1, unreal.load_asset(f"{DEST}/{far}"), 0, True) < 0:
+            if SM.set_lod_from_static_mesh(q, 2 if wheel else 1, unreal.load_asset(f"{DEST}/{far}"), 0, True) < 0:
                 ERR.append(far)
             EAL.delete_asset(f"{DEST}/{far}")
         for k in range(q.get_num_lods()):                                # half the indices: the mirrored ones are only a short cut for mirrored vehicles

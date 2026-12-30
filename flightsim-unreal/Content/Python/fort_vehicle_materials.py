@@ -9,7 +9,7 @@ One instance of the first two per group of groups.json. Parked rows are instance
 """
 import unreal
 
-RECIPE = 13
+RECIPE = 14
 I = None
 INFO = {}
 SHARED = {}
@@ -40,11 +40,11 @@ def surface(name, T, cloth):
     soft = I["scalar"](m, "Soft", 1, -1600, 2700)                 # width of the sprayed edge between the two colours
     rnd = one_of_many(m, -1600, 2600)
     # x dust, y bare metal, z rust round it, w scratches
-    st = code(m, C4, """float q = K.b + (D.g - .5) * .16 + (E.r - .5) * .18, clean = smoothstep(.07, .30, U.x);
-float dust = (smoothstep(.10, .78, q) * .44 + smoothstep(.68, 1.0, q) * .42) * lerp(.82, 1.08, D.g) * DA * clean * (R > 0 ? lerp(.25, 1.55, frac(R * 7.31)) : 1);      // soft dust that follows shape and height, caked mud only low down
+    st = code(m, C4, """float q = K.b + (D.g - .5) * .30 + (E.r - .5) * .16, clean = smoothstep(.07, .30, U.x);
+float dust = (smoothstep(.20, .80, q) * .42 + smoothstep(.70, .86, q) * .46) * lerp(.82, 1.08, D.g) * DA * clean * (R > 0 ? lerp(.25, 1.55, frac(R * 7.31)) : 1);      // soft dust that follows shape and height, caked mud only low down
 dust *= lerp(.55, 1, smoothstep(.02, .09, dot(C, .3333)));                       // rubber and other dark things stay darker
 float chip = K.g * .56 + D.g * .42 + (E.r - .5) * .34, on = smoothstep(.2, .4, A);
-float bare = smoothstep(.81, .84, chip) * on * BA, rim = smoothstep(.71, .75, chip) * on;
+float bare = smoothstep(.755, .775, chip) * on * BA, rim = smoothstep(.665, .69, chip) * on;
 return float4(dust, bare, rim, saturate(D.b) * on);""", -1150, 500, K=(k, "RGB"), D=(d, "RGB"), E=(d2, "RGB"), A=(vc, "A"), DA=da, U=s, C=vc, BA=bare, R=rnd)
     base = code(m, C3, """float3 p = lerp(C, CC, smoothstep(.5575 - .0245 * SO, .5575 + .0245 * SO, M + (D.g - .5) * .022) * smoothstep(.6, .8, A) * CA);
 p *= lerp(1, lerp(.84, 1.16, E.r) * lerp(.95, 1.05, D.r), .3 + .7 * V) * (R > 0 ? lerp(.80, 1.22, frac(R * 13.7)) : 1);          // bleached and darker places
@@ -53,20 +53,21 @@ p = lerp(p, p * 1.35 + .02, S.w * .5);
 p = lerp(p, float3(.085, .050, .034) * lerp(.7, 1.3, D.r), S.z * .85);
 p = lerp(p, float3(.30, .285, .27), S.y * .8);
 p = lerp(p, DC * lerp(1.0, .48, smoothstep(.30, .62, S.x)) * lerp(.80, 1.14, D.g), S.x);
-""" + ("p *= 1 + (N.x + N.y) * .22 * smoothstep(.0045, .0015, max(length(ddx(W)), length(ddy(W))));            // threads, only where a pixel is finer than they are\n" if cloth else "") + """return p * lerp(.58, 1, sqrt(saturate(K.r))) * lerp(.22, 1, smoothstep(.02, .16, K.r));     // the last factor: joints of the sheets""", -800, 0, **({"N": (n, "RGB"), "W": coords(m, 0, -1100, 1300)} if cloth else {}), SO=soft, C=vc, A=(vc, "A"), CC=cc, M=c, CA=ca, S=st, D=(d, "RGB"), E=(d2, "RGB"), DC=dc, K=(k, "RGB"), V=vary, R=rnd)
+""" + ("p *= 1 + (N.x + N.y) * .22 * smoothstep(.0045, .0015, max(length(ddx(W)), length(ddy(W))));            // threads, only where a pixel is finer than they are\n" if cloth else "") + """return p * lerp(.68, 1, sqrt(saturate(K.r))) * lerp(.22, 1, smoothstep(.02, .16, K.r));     // the last factor: joints of the sheets""", -800, 0, **({"N": (n, "RGB"), "W": coords(m, 0, -1100, 1300)} if cloth else {}), SO=soft, C=vc, A=(vc, "A"), CC=cc, M=c, CA=ca, S=st, D=(d, "RGB"), E=(d2, "RGB"), DC=dc, K=(k, "RGB"), V=vary, R=rnd)
     B.out(m, base, P.MP_BASE_COLOR)
-    B.out(m, code(m, C1, "return saturate(max(lerp(U.x, .34, S.y * .8) + (((D.r - .5) * .14 + (E.r - .5) * .34 + (K.b - .2) * .25) * V - K.g * .10 - S.w * .06) * smoothstep(.07, .30, U.x), S.x * 1.1));", -800, 300, U=s, S=st, D=(d, "RGB"), E=(d2, "RGB"), K=(k, "RGB"), V=vary), P.MP_ROUGHNESS)
+    B.out(m, code(m, C1, "return saturate(max(lerp(U.x, .34, S.y * .8) + (((D.r - .5) * .14 + (E.r - .5) * .20 + (K.b - .2) * .25) * V - K.g * .10 - S.w * .06) * smoothstep(.07, .30, U.x), S.x * 1.1));", -800, 300, U=s, S=st, D=(d, "RGB"), E=(d2, "RGB"), K=(k, "RGB"), V=vary), P.MP_ROUGHNESS)
     if not cloth:
         B.out(m, code(m, C1, "return saturate(max(1 - U.y, S.y * .8)) * (1 - S.x);", -800, 450, U=s, S=st), P.MP_METALLIC)
     B.out(m, code(m, C1, "return .5 * (1 - S.x * .7) * lerp(.55, 1, K.r);", -800, 600, S=st, K=(k, "RGB")), P.MP_SPECULAR)
-    B.out(m, code(m, C1, "return lerp(.45, 1, K.r);", -800, 700, K=(k, "RGB")), P.MP_AMBIENT_OCCLUSION)
+    B.out(m, code(m, C1, "return lerp(.62, 1, K.r);", -800, 700, K=(k, "RGB")), P.MP_AMBIENT_OCCLUSION)
     # relief of joints, seams and rivets: slope of the shade picture, brought into the metres of UV0
     uv0 = coords(m, 0, -1100, 1100)
-    B.out(m, code(m, C3, f"""float2 n = N.xy * {'.42' if cloth else '.30'} * (1 - S.x * .4) * smoothstep(.07, .30, U.x);
+    B.out(m, code(m, C3, f"""float2 n = N.xy * {'.42' if cloth else '.17'} * (1 - S.x * .4) * smoothstep(.07, .30, U.x);
 float2 a = ddx(W), b = ddy(W), h = float2(ddx(K.r), ddy(K.r));
+h *= smoothstep(.02, .07, length(h));                 // the grain of the baked shade is no relief
 {'n *= smoothstep(.0045, .0015, max(length(a), length(b)));' if cloth else ''}
 float d = a.x * b.y - a.y * b.x;
-float2 g = float2(h.x * b.y - h.y * a.y, h.y * a.x - h.x * b.x) / (abs(d) < 1e-9 ? 1e-9 : d) * {'.0015' if cloth else '.006'};
+float2 g = float2(h.x * b.y - h.y * a.y, h.y * a.x - h.x * b.x) / (abs(d) < 1e-9 ? 1e-9 : d) * {'.0015' if cloth else '.003'};
 n -= g / max(1, length(g) * 1.6);
 return normalize(float3(n, N.z));""", -800, 900, N=(n, "RGB"), S=st, U=s, W=uv0, K=(k, "RGB")), P.MP_NORMAL)
     B.finish(m)
@@ -117,13 +118,13 @@ def pane(name, T):
     B, P, code, coords = I["B"], I["P"], I["code"], I["coords"]
     m = I["AT"].create_asset(name, I["DEST"], unreal.Material, unreal.MaterialFactoryNew())
     d = B.sample(m, T["detail"], coords(m, 0, -1300, 0, .35), -900, 0, linear=True)
-    e = code(m, I["C1"], "float2 q = min(U, 1 - U); return saturate(smoothstep(.10, 0, min(q.x, q.y) - (D.g - .5) * .06) * .55 + smoothstep(.22, 0, q.y) * .15);", -700, 150, U=coords(m, 0, -1300, 200), D=(d, "RGB"))
+    e = code(m, I["C1"], "float2 q = min(U, 1 - U); return saturate(smoothstep(.05, 0, min(q.x, q.y)) * .16 + smoothstep(.20, 0, U.y) * .10 * lerp(.6, 1.4, D.g));", -700, 150, U=coords(m, 0, -1300, 200), D=(d, "RGB"))
     rv = B.expr(m, unreal.MaterialExpressionReflectionVectorWS, -1300, 500)
     fr = B.expr(m, unreal.MaterialExpressionFresnel, -900, 750)
     fr.set_editor_property("exponent", 4.0)
     fr.set_editor_property("base_reflect_fraction", 0.05)
     night = B.night_param(m, -900, 900, "Night")
-    B.out(m, code(m, I["C3"], "return lerp(float3(.004, .007, .008), float3(.20, .165, .115), E);", -400, 0, E=e), P.MP_BASE_COLOR)
+    B.out(m, code(m, I["C3"], "return lerp(float3(.004, .007, .008), float3(.19, .18, .155), E);", -400, 0, E=e), P.MP_BASE_COLOR)
     B.out(m, code(m, I["C1"], "return lerp(.05, .8, E);", -400, 200, E=e), P.MP_ROUGHNESS)
     B.out(m, B.const(m, .04, -400, 350), P.MP_SPECULAR)                                                # the sky below is the only mirror
     # a plain dark pane: only the real mirror direction counts, so the horizon runs on from pane to pane; old glass is a little wavy
@@ -141,10 +142,10 @@ def glass(name, T):
     fr = B.expr(m, unreal.MaterialExpressionFresnel, -900, 300)
     fr.set_editor_property("exponent", 4.0)
     fr.set_editor_property("base_reflect_fraction", 0.05)
-    B.out(m, code(m, I["C1"], "return saturate(.24 + F * .62);", -500, 300, F=fr), P.MP_OPACITY)
+    B.out(m, code(m, I["C1"], "return saturate(.08 + F * .80);", -500, 300, F=fr), P.MP_OPACITY)
     # only the sky in the pane, not lit: a lit pane costs five times as much
     (rv, c), night = sky(m, T, 500), B.night_param(m, -900, 750, "Night")
-    B.out(m, code(m, I["C3"], SKY + "return s * (.13 + F * 1.3) * (1 - .97 * saturate(N));", -500, 500, R=rv, D=(c, "RGB"), F=fr, N=night), P.MP_EMISSIVE_COLOR)
+    B.out(m, code(m, I["C3"], SKY + "return s * (.045 + F * 1.35) * (1 - .97 * saturate(N));", -500, 500, R=rv, D=(c, "RGB"), F=fr, N=night), P.MP_EMISSIVE_COLOR)
     B.finish(m)
     return m
 

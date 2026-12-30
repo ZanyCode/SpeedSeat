@@ -18,10 +18,9 @@ def cab(p, x0, x1, w, zb, zw, zt, number="n660"):
         p.tube([(a, y + s * .004, b) for a, b in win], .012, RUBBER, 5, closed=True)
         dx0, dx1 = x0 + .54, x1 - .10
         for a, b, c, d in ((dx0, dx0, zb + .06, zt - .08), (dx1, dx1, zb + .25, zw), (dx0, dx1, zb + .06, zb + .06)):
-            p.line([(a, y, c), (b, y, d)], .016)
-            p.tube([(a, y, c), (b, y, d)], .005, RUBBER, 4)
+            p.line([(a, y, c), (b, y, d)], .014)
         for a_, b_ in (((x1 - .012, zb + .22), (x1 - .012, zw)), ((x1 - .012, zw), (xt - .012, zt)), ((x0 + .012, zb), (x0 + .012, zt)), ((x0, zt - .012), (xt, zt - .012))):
-            p.tube([(a_[0], y - s * .012, a_[1]), (b_[0], y - s * .012, b_[1])], .024, OLIVE, 10)              # round corners of the pressed cab
+            p.tube([(a_[0], y - s * .012, a_[1]), (b_[0], y - s * .012, b_[1])], .017, OLIVE, 8)              # corners of the pressed cab
         p.rivets([(x0 + .04, y, zb + .06), (x0 + .04, y, zt - .06)], .11)
         p.rivets([(x0 + .10, y, zt - .05), (xt - .10, y, zt - .05)], .11)
         for z in (zb + .30, zw - .12):
@@ -333,7 +332,7 @@ def radar_antenna(p):
     dish = lambda y, z: -.55 + (y * y + (z - zc) ** 2 * 1.3) / (4 * F)      # noqa: E731
     H = lambda y: .92 * math.sqrt(max(0, 1 - abs(y / 2.52) ** 2.6))      # noqa: E731
     ys = [-2.5 + 5 * i / 20 for i in range(21)]
-    # skin: perforated sheet as a real surface of thin plates (the holes are drawn), ribs behind it
+    # skin: closed sheet, ribs behind it; the far version has the same, so nothing changes at the step
     for a, b in zip(ys, ys[1:]):
         for k in range(4):
             v = [(-1 + k * .5), (-1 + (k + 1) * .5)]
@@ -351,8 +350,7 @@ def radar_antenna(p):
                     bm.free()
                     continue
                 K.bmesh.ops.dissolve_degenerate(bm, dist=1e-4, edges=bm.edges[:])
-                u0, v0, u1, v1 = K.region("wire")
-                p.add(bm, ATLASL.but(colour=(.42, .44, .28), thin=True), recalc=False, uv=lambda c: (u0 + (u1 - u0) * ((c.y - a) / .25 * .5), v0 + (v1 - v0) * (.5 + .5 * (c.z - zc) / .92)))
+                p.add(bm, OLIVE, recalc=False)
     rim = [(dish(y, zc + H(y)), y, zc + H(y)) for y in ys] + [(dish(y, zc - H(y)), y, zc - H(y)) for y in ys[::-1][1:-1]]
     p.tube(rim, .030, OLIVE, 7, closed=True)
     for z in (-.55, 0, .55):
@@ -390,7 +388,8 @@ def radar_far(p):
     H = lambda y: .92 * math.sqrt(max(0, 1 - abs(y / 2.52) ** 2.6))      # noqa: E731
     ys = [-2.5, -2.3, -2.0, -1.4, -.7, 0, .7, 1.4, 2.0, 2.3, 2.5]
     rim = [(dish(y, zc + H(y)), y, zc + H(y)) for y in ys] + [(dish(y, zc - H(y)), y, zc - H(y)) for y in ys[::-1][1:-1]]
-    p.tube(rim, .044, OLIVE, 4, closed=True)
+    p.tube(rim, .040, OLIVE, 4, closed=True)
+    p.sheet([[(dish(y, zc + H(y) * t), y, zc + H(y) * t) for t in (-1, -.5, 0, .5, 1)] for y in ys], OLIVE, .012)
     for z in (-.55, 0, .55):
         p.tube([(dish(y, zc + z), y, zc + z) for y in ys if H(y) > abs(z)], .030, OLIVE, 4)
     for y in (-2.0, -1.4, -.7, 0, .7, 1.4, 2.0):

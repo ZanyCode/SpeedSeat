@@ -7,6 +7,21 @@ F = [(4.62, 1.42, .05, .05, 2.0), (4.50, 1.42, .34, .28, 2.0), (4.15, 1.45, .70,
      (-1.8, 1.82, 1.02, .98, 2.8), (-2.7, 2.02, .72, .72, 2.4), (-3.6, 2.22, .46, .47, 2.1), (-5.2, 2.42, .33, .34, 2.0), (-6.9, 2.62, .24, .26, 2.0), (-7.35, 2.68, .16, .18, 2.0)]
 
 
+def _nose():
+    """the front is calculated, not a table: an ellipse, so the light runs over it without dents"""
+    rows = []
+    for i in range(1, 25):
+        t = math.pi / 2 * i / 24
+        x = 2.2 + 2.42 * math.cos(math.pi / 2 - t)                                               # 2.2 .. 4.62
+        k = math.sqrt(max(0, 1 - ((x - 2.2) / 2.42) ** 2))
+        d = (x - 2.2) / 2.42
+        rows.append((x, 1.76 - .34 * d ** 1.7, max(.004, 1.18 * k), max(.004, 1.08 * k * (1 - .10 * d)), 3.1 - 1.1 * min(1, d * 1.25) ** 1.2))
+    return rows[::-1]
+
+
+F = _nose() + [q for q in F if q[0] <= 2.2]
+
+
 def at(x, a, off=0.0):
     """point of the skin at x, a degrees round from the left side (90 = top)"""
     z, w, h, n = curve(F, x)
@@ -170,15 +185,14 @@ def heli(p):
         patch(p, [f(4.12, 52), f(4.12, 87), f(3.12, 87), f(3.12, 48)], nu=5, nv=7)
         patch(p, [f(3.95, 14), f(4.10, 44), f(3.22, 42), f(3.22, 8)], nu=4, nv=6)
         patch(p, [f(3.02, 86), f(3.02, 50), f(2.62, 52), f(2.62, 86)], nu=5, nv=3)
-        patch(p, [f(4.34, -58), f(4.34, -14), f(3.98, -14), f(3.98, -52)], look=PANE, off=.010, nu=4, nv=3)
+        patch(p, [f(4.20, -50), f(4.20, -20), f(3.84, -20), f(3.84, -50)], look=PANE, off=.010, nu=5, nv=5)
         patch(p, [f(3.02, 2), f(3.02, 44), f(2.42, 44), f(2.42, 2)], nu=4, nv=4)
         # joint of the cockpit door, cabin door with its rails and two windows, further windows
         def joint(pts):
             q = []
             for (xa, aa), (xb, ab) in zip(pts, pts[1:] + pts[:1]):
-                q += [at(*f(xa + (xb - xa) * t / 5, aa + (ab - aa) * t / 5), .002) for t in range(5)]
+                q += [at(*f(xa + (xb - xa) * t / 9, aa + (ab - aa) * t / 9), .0) for t in range(9)]
             p.line(q, .012, closed=True)
-            p.tube([v + (v - Vector((v.x, 0, 1.76))).normalized() * .001 for v in q], .013, OLIVE, 6, closed=True)                    # raised frame of the door
         joint([(3.16, -40), (3.16, 47), (2.30, 47), (2.30, -40)])
         joint([(2.02, -44), (2.02, 47), (.32, 47), (.32, -44)])
         for x in (1.74, .92):

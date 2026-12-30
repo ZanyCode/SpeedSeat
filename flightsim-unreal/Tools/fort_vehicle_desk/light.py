@@ -9,6 +9,10 @@ def car_wheel(p):
     wheel(p, (0, 0, 0), .38, .20, .21, OLIVE_IN, 22, 1, 5, 34)
 
 
+def car_wheel_far(p):
+    wheel_far(p, .38, .20, .21)
+
+
 def arch(cx, r, a0, a1, z0=.38, n=10):
     return [(cx + r * math.cos(math.radians(a0 + (a1 - a0) * i / n)), z0 + r * math.sin(math.radians(a0 + (a1 - a0) * i / n))) for i in range(n + 1)]
 
@@ -45,7 +49,7 @@ def car(p):
             p.box(-.44 + i * .32, -.20 + i * .32, min(s * W, s * (W + .008)), max(s * W, s * (W + .008)), .545, .575, OLIVE, .007)
         # flat wings with an edge turned down
         for cx in (1.22, -1.18):
-            fender(p, cx, .38, .475, W - .06, W + .12, 22 if cx > 0 else 14, 168 if cx < 0 else 160, OLIVE, .020, 18, .062) if s > 0 else None
+            fender(p, cx, .38, .475, W - .06, W + .12, 22 if cx > 0 else 14, 168 if cx < 0 else 160, OLIVE, .007, 14, .050) if s > 0 else None
         p.tube([(-.52, s * .55, .40), (-.45, s * (W + .08), .36), (.48, s * (W + .08), .36), (.55, s * .55, .40)], .022, DARK, 7)      # step tube
         # canvas door strap, handles, mirror, lamps
         p.tube([(.50, s * (W - .01), .92), (.05, s * (W + .005), .86), (-.40, s * (W - .01), .90)], .014, CANVAS_G, 4, flat=.25)
@@ -56,10 +60,20 @@ def car(p):
         p.lamp((-1.875, s * .62, .64), (-1, 0, 0), .035, "amber", BLACK, .008, .03, 12)
         p.decal((.06, s * (W + .001), .455), (-s, 0, 0), (0, 0, 1), .30, .075, "n071", off=.004)
     # bonnet: falls to the front, ribs, strap catches; nose sheet with slots
-    rows = [[(x, y, z + .035 * (1 - (y / W) ** 2)) for y in (-W + .012, -.60, -.35, 0, .35, .60, W - .012)] for x, z in ((.62, 1.045), (.95, 1.020), (1.3, .990), (1.60, .955), (1.74, .925), (1.81, .885), (1.835, .82))]
-    p.sheet(rows, OLIVE, .016)
+    BON = ((.62, 1.045), (.95, 1.024), (1.3, .998), (1.60, .970), (1.74, .952), (1.80, .938), (1.832, .915), (1.848, .885), (1.852, .832))
+
+    def lid(x, y):                                                                               # crown runs out towards the front: straight edge over the nose sheet
+        for (a, za), (b, zb) in zip(BON, BON[1:]):
+            if a <= x <= b:
+                return za + (zb - za) * (x - a) / (b - a) + .035 * (1 - (y / W) ** 2) * min(1, (1.852 - x) / .45)
+    p.sheet([[(x, -W + .008, lid(x, W) - .028), (x, -W + .008, lid(x, W) - .006)] + [(x, y, lid(x, y)) for y in (-W + .016, -.60, -.35, 0, .35, .60, W - .016)] + [(x, W - .008, lid(x, W) - .006), (x, W - .008, lid(x, W) - .028)] for x, _ in BON], OLIVE, .005)
+    p.rivets([(1.76, -.66, lid(1.76, .66)), (1.76, .66, lid(1.76, .66))], .11, .007, real=True)
+    p.line([(1.70, y, lid(1.70, y)) for y in (-.72, -.4, 0, .4, .72)], .007)
     for y in (-.42, -.21, .21, .42):
-        p.hull([(.70, y - .02, 1.040 + .02), (1.56, y - .02, .968 + .02), (1.56, y + .02, .968 + .02), (.70, y + .02, 1.040 + .02), (.70, y - .012, 1.078), (1.56, y - .012, 1.000), (1.56, y + .012, 1.000), (.70, y + .012, 1.078)], OLIVE, .004)
+        rib = []                                                                                 # pressed ribs that follow the sheet
+        for x, h in ((.70, -.001), (.73, .009), (.95, .009), (1.3, .009), (1.56, .009), (1.59, -.001)):
+            rib.append([(x, y + d, lid(x, y + d) + (h if abs(d) < .015 else -.002)) for d in (-.022, -.013, .013, .022)])
+        p.loft(rib, OLIVE, caps=(False, False), closed=False)
     p.panel([(1.842, -W + .02, .52), (1.842, W - .02, .52), (1.842, W - .02, .83), (1.842, -W + .02, .83)], OLIVE, .032, [[(.29, .16), (.71, .16), (.71, .86), (.29, .86)]], .008)
     p.box(1.770, 1.790, -.36, .36, .54, .82, GAP, 0)
     for i in range(10):                                                                          # pressed bars before the radiator

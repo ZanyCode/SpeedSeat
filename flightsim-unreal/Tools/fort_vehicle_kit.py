@@ -45,6 +45,8 @@ class Look:
         return q
 
 
+SEAM = Look((.006, .006, .006), .95, 0, 0)
+SEAM.thin = True                        # not in the bake: stays dark
 ATLASL = Look((1, 1, 1), .6, 0, 0, "M_FortAtlas")
 MATS = {}
 
@@ -292,8 +294,87 @@ class Part:
         q = [self.m @ Vector(p) for p in pts]
         self.lines.append((kind, w, q + q[:1] if closed else q))
 
-    def rivets(self, pts, step=.09, r=.008):
+    def paint(self, pts, w, look):
+        """painted stroke that lies on the skin (draught marks)"""
+        self.lines.append(("paint", w, [self.m @ Vector(p) for p in pts], look))
+
+    def seams(self):
+        """joints, weld beads, studs and painted strokes as thin real strips on the finished skin: sharp at every distance, a drawn line is only as fine as the picture of wear"""
+        from mathutils.bvhtree import BVHTree
+        own = [i for i, a in enumerate(self.A) if not a.thin]
+        if not own or not self.lines:
+            return
+        tree = BVHTree.FromPolygons(self.V, [self.F[i] for i in own])
+        was, self.m = self.m, Matrix()
+        for kind, w, pts, *lk in self.lines:
+            if kind not in ("gap", "weld", "stud", "paint"):
+                continue
+            q = [pts[0]]
+            for a, b in zip(pts, pts[1:]):
+                n = max(1, math.ceil((b - a).length / .045)) if kind != "stud" else 1
+                q += [a.lerp(b, (i + 1) / n) for i in range(n)]
+            hit = [tree.find_nearest(p, .10) for p in q]
+            keep, k = [0], 0                                      # many samples, few points: a straight piece may leave the skin by 1 mm only, else it dives under the next facet
+            while k < len(hit) - 1:
+                e = k + 1
+                while e + 1 < len(hit) and hit[k][0] is not None and hit[e + 1][0] is not None and hit[e][0] is not None:
+                    a, b = hit[k][0], hit[e + 1][0]
+                    d = b - a
+                    if d.length < 1e-6 or hit[k][1].dot(hit[e + 1][1]) < .985 or any(h[0] is None or (h[0] - a - d * max(0, min(1, (h[0] - a).dot(d) / d.length_squared))).length > .0011 for h in hit[k + 1:e + 1]):
+                        break
+                    e += 1
+                k = e
+                keep.append(k)
+            hit = [hit[i] for i in keep]
+            if kind == "stud":
+                co, no, ix, _ = hit[0]
+                if co is None:
+                    continue
+                u = no.orthogonal().normalized()
+                v = no.cross(u)
+                bm = bmesh.new()
+                ring = [bm.verts.new(co + (u * math.cos(t) + v * math.sin(t)) * w - no * .001) for t in (2 * math.pi * i / 6 for i in range(6))]
+                top = bm.verts.new(co + no * w * .55)
+                for i in range(6):
+                    bm.faces.new((ring[i], ring[(i + 1) % 6], top))
+                self._on(bm, self.A[own[ix]], own[ix])
+                continue
+            for (a, na, ia, _), (b, nb, ib, _) in zip(hit, hit[1:]):
+                if a is None or b is None or (b - a).length < 1e-4 or na.dot(nb) < .3:
+                    continue
+                t = (b - a).normalized()
+                sa, sb = t.cross(na).normalized() * w / 2, t.cross(nb).normalized() * w / 2
+                e = t * w * .25
+                bm = bmesh.new()
+                if kind == "weld":
+                    h = w * .30
+                    A = [bm.verts.new(c) for c in (a - sa, a + na * h, a + sa)]
+                    B = [bm.verts.new(c) for c in (b - sb, b + nb * h, b + sb)]
+                    fs = [bm.faces.new((A[i + 1], A[i], B[i], B[i + 1])) for i in range(2)]
+                    look = self.A[own[ia]]
+                else:
+                    h = .0035
+                    fs = [bm.faces.new([bm.verts.new(c) for c in (a + sa + na * h - e, a - sa + na * h - e, b - sb + nb * h + e, b + sb + nb * h + e)])]
+                    look = SEAM if kind == "gap" else lk[0]
+                bm.normal_update()
+                if fs[0].normal.dot(na) < 0:
+                    bmesh.ops.reverse_faces(bm, faces=bm.faces[:])
+                self._on(bm, look, own[ia])
+        self.m = was
+
+    def _on(self, bm, look, face):
+        n = len(self.F)
+        self.add(bm, look, recalc=False)
+        if face in self.lid:                                       # what sits on the bonnet goes with it
+            self.lid.update(range(n, len(self.F)))
+
+    def rivets(self, pts, step=.09, r=.008, real=False):
         q = [self.m @ Vector(p) for p in pts]
+        if real:
+            for a, b in zip(q, q[1:]):
+                n = max(1, round((b - a).length / step))
+                self.lines += [("stud", r, [a.lerp(b, (i + .5) / n)] * 2) for i in range(n)]
+            return
         for a, b in zip(q, q[1:]):
             n = max(1, round((b - a).length / step))
             for i in range(n):
@@ -396,6 +477,7 @@ class Part:
 
     # ---------------------------------------------------------------- finish
     def mesh(self):
+        self.seams()
         me = bpy.data.meshes.new(self.name)
         me.from_pydata(self.V, [], self.F)
         names = sorted({a.mat for a in self.A})
@@ -506,7 +588,7 @@ def draw_lines(a, P, lines, salt=0.0):
     st = np.linalg.norm(P[1:, :-1] - P[:-1, :-1], axis=2)
     px = float(np.median(st[(st > 1e-5) & (st < .2)]))              # metres per texel
     print("PART lines", len(lines), "texel", round(px * 1000, 1), "mm", flush=True)
-    seg = [(k, w, u, v) for k, w, pts in lines for u, v in zip(pts, pts[1:])]
+    seg = [(k, w, u, v) for k, w, pts, *_ in lines if k not in ("stud", "paint") for u, v in zip(pts, pts[1:])]
     dark, lip, dust = np.ones(len(q), np.float32), np.zeros(len(q), np.float32), np.zeros(len(q), np.float32)
     for k, w, u, v in seg:
         u, v = np.array(u, np.float32), np.array(v, np.float32)
@@ -533,13 +615,13 @@ def draw_lines(a, P, lines, salt=0.0):
         core = np.clip(1.5 - r / h, 0, 1) * thin
         ring = np.clip(1 - np.abs(r / h - 2.1) / 1.1, 0, 1) * thin
         if k == "gap":
-            dark[m] = np.minimum(dark[m], 1 - .93 * core)
-            lip[m] = np.maximum(lip[m], ring * .74)
-            dust[m] = np.maximum(dust[m], ring * .60)
+            dark[m] = np.minimum(dark[m], 1 - .40 * core)                       # the joint itself is a real strip (seams)
+            lip[m] = np.maximum(lip[m], ring * .60)
+            dust[m] = np.maximum(dust[m], ring * .42)
         elif k == "weld":
-            dark[m] = np.minimum(dark[m], 1 - .85 * ring)
-            lip[m] = np.maximum(lip[m], core * .70)
-            dust[m] = np.maximum(dust[m], core * .60)
+            dark[m] = np.minimum(dark[m], 1 - .45 * ring)
+            lip[m] = np.maximum(lip[m], core * .60)
+            dust[m] = np.maximum(dust[m], core * .30)
         else:
             dark[m] = np.minimum(dark[m], 1 - .60 * ring)
             lip[m] = np.maximum(lip[m], core * .45)

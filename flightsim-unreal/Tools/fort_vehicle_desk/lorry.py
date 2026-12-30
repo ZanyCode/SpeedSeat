@@ -2,9 +2,9 @@
 from common import *
 
 
-def fender(p, x, z, r, y0, y1, a0, a1, look=OLIVE, t=.02, n=12, skirt=.07):
+def fender(p, x, z, r, y0, y1, a0, a1, look=OLIVE, t=.007, n=12, skirt=.06):
     """mudguard: a strip bent round the wheel at x, z from angle a0 to a1 (0 = forwards, 90 = up)"""
-    pts, n, e = [], max(2 * n, 24), min(.055, .3 * (y1 - y0))
+    pts, n, e = [], max(2 * n, 24), min(.020, .3 * (y1 - y0))
     for i in range(n + 1):
         a = math.radians(a0 + (a1 - a0) * i / n)
         pts.append((x + r * math.cos(a), z + r * math.sin(a)))
@@ -12,11 +12,12 @@ def fender(p, x, z, r, y0, y1, a0, a1, look=OLIVE, t=.02, n=12, skirt=.07):
         rows = []
         for (px, pz) in pts:
             d = Vector((x - px, 0, z - pz)).normalized()
-            ys = [y0, y0 + .02] + [y1 - e + e * math.sin(math.pi / 8 * k) for k in range(5)] + [y1]
-            dn = [0, 0] + [e * (1 - math.cos(math.pi / 8 * k)) for k in range(5)] + [max(skirt, e + .005)]
+            b = y1 - .30 * (y1 - y0)                                                              # pressed bead along the wing, sharp fold at its edge
+            ys = [y0, b - .022, b - .012, b + .012, b + .022, y1 - e, y1 - .3 * e, y1, y1]
+            dn = [0, 0, -.009, -.009, 0, 0, .3 * e, e, max(skirt, e + .005)]
             rows.append([(px + d.x * q, s * y, pz + d.z * q) for y, q in zip(ys, dn)])
         p.sheet(rows, look, t)
-        p.tube([r_[-1] for r_ in rows], t * .75, look, 6)                                          # rolled edge
+        p.tube([r_[-1] for r_ in rows], .008, look, 5)                                          # rolled edge
 
 
 def chassis(p):
@@ -68,7 +69,10 @@ def chassis(p):
         p.box(.335, .505, -1.225, -1.218, 1.30 + i * .11, 1.36 + i * .11, DARK, .002)
 
 
-def hood_ring(x, w, zt, zb, r=.10):
+HR = .050                    # radius of the fold between top and side of the bonnet
+
+
+def hood_ring(x, w, zt, zb, r=HR):
     y = [(-w, zb), (-w, zt - r)] + [(-w + r * (1 - math.cos(a)), zt - r + r * math.sin(a)) for a in (math.pi / 8 * i for i in range(1, 4))] + [(-w + r, zt), (0, zt + .025), (w - r, zt)] + \
         [(w - r + r * math.sin(a), zt - r + r * math.cos(a)) for a in (math.pi / 8 * i for i in range(1, 4))] + [(w, zt - r), (w, zb)]
     return [(x, a, b) for a, b in y]
@@ -81,14 +85,33 @@ def bonnet(p):
     """long nose with a flat top, louvres, grille, headlamps on the wings"""
     i0 = len(p.F)
     p.loft([hood_ring(x, w, zt, 1.02) for x, w, zt in HOOD], OLIVE)
-    rim = {x: zt - .10 for x, w, zt in HOOD}
+    rim = {x: zt - HR for x, w, zt in HOOD}
     for i in range(i0, len(p.F)):                                                                 # the lid: everything over the upper edge of the sides
         q = [p.V[k] for k in p.F[i]]
         if max(v.x for v in q) - min(v.x for v in q) > .01 and all(v.z > rim[min(rim, key=lambda k: abs(k - v.x))] - .003 for v in q):
             p.lid.add(i)
     i0 = len(p.F)
-    p.box(1.88, 3.40, -.012, .012, 1.80, 1.878, OLIVE, .004)                                    # hinge down the middle, falls with the lid
+    for a, b in zip(HOOD, HOOD[1:5]):                                                             # piano hinge down the middle, pressed ribs beside it; all of it falls with the lid
+        p.tube([(a[0], 0, a[2] + .026), (b[0], 0, b[2] + .026)], .009, OLIVE, 6)
+    for s in (1, -1):
+        rib = []
+        for x, h in ((1.98, -.002), (2.02, .011), (2.60, .011), (3.10, .011), (3.14, -.002)):
+            i = max(k for k in range(len(HOOD) - 1) if HOOD[k][0] <= x)
+            u = (x - HOOD[i][0]) / (HOOD[i + 1][0] - HOOD[i][0])
+            w, zt = (HOOD[i][k] + (HOOD[i + 1][k] - HOOD[i][k]) * u for k in (1, 2))
+            f = lambda y: zt + .025 * (1 - abs(y) / (w - HR))      # noqa: E731
+            rib.append([(x, y, f(y) + d) for y, d in ((s * (.40 * w / .62 - .055), -.003), (s * (.40 * w / .62 - .038), h), (s * (.40 * w / .62 + .038), h), (s * (.40 * w / .62 + .055), -.003))])
+        p.loft(rib, OLIVE, caps=(False, False), closed=False)
     p.lid.update(range(i0, len(p.F)))
+    side = lambda x: next(a[1] + (b[1] - a[1]) * (x - a[0]) / (b[0] - a[0]) for a, b in zip(HOOD, HOOD[1:]) if a[0] <= x <= b[0])      # noqa: E731
+    top = lambda x: next(a[2] + (b[2] - a[2]) * (x - a[0]) / (b[0] - a[0]) for a, b in zip(HOOD, HOOD[1:]) if a[0] <= x <= b[0])      # noqa: E731
+    for s in (1, -1):                                                                             # joint under the lid, frame of the nose, seam at the fire wall
+        p.line([(x, s * side(x), top(x) - HR - .012) for x in (1.90, 2.2, 2.6, 3.0, 3.3)], .010)
+        p.line([(3.30, s * side(3.30), z) for z in (1.04, 1.35, top(3.3) - HR - .012)], .009)
+        p.rivets([(3.36, s * side(3.36), 1.08), (3.36, s * side(3.36), 1.62)], .09, .009, real=True)
+        p.rivets([(1.90, s * side(1.90), 1.08), (1.90, s * side(1.90), 1.70)], .12, .009, real=True)
+        p.line([(1.93, s * side(1.93), 1.04), (1.93, s * side(1.93), 1.74)], .008)
+    p.line([(3.30, y, top(3.3) + .02) for y in (-.50, -.25, 0, .25, .50)], .009)
     # grille with its bars, behind it darkness
     p.box(3.452, 3.468, -.42, .42, 1.06, 1.60, GAP, 0)
     for i in range(11):
@@ -130,8 +153,8 @@ def engine(p):
     # bay: fire wall, inner sides, tray, radiator shell from behind
     p.box(1.872, 1.888, -.64, .64, 1.03, 1.76, DARK, 0)
     for s in (1, -1):
-        p.sheet([[(x, s * (w - .012), 1.03), (x, s * (w - .012), zt - .102)] for x, w, zt in HOOD[:5]], DARK, .005)
-        p.tube([(x, s * (w - .006), zt - .10) for x, w, zt in HOOD[:6]], .010, RUBBER, 5)
+        p.sheet([[(x, s * (w - .012), 1.03), (x, s * (w - .012), zt - HR - .002)] for x, w, zt in HOOD[:5]], DARK, .005)
+        p.tube([(x, s * (w - .006), zt - HR) for x, w, zt in HOOD[:6]], .010, RUBBER, 5)
     p.box(1.88, 3.44, -.56, .56, 1.022, 1.034, DARK, 0)
     p.box(3.33, 3.40, -.45, .45, 1.06, 1.52, BLACK.but(rough=.7), .004)
     for i in range(22):
@@ -236,7 +259,7 @@ def cab(p):
     xt = 1.72                                                                                   # the windscreen leans back
     # floor, back wall, doors with openings
     p.box(x0, x1, -w + .03, w - .03, z0, z0 + .04, DARK, .004)
-    hole = [(.10, .56), (.875, .56), (.83, .93), (.10, .93)]
+    hole = [(.13, .52), (.865, .52), (.82, .93), (.13, .93)]
     for s in (1, -1):
         c = [(x1, s * w, z0), (x0, s * w, z0), (x0, s * (w - .04), zt), (xt, s * (w - .04), zt)] if s > 0 else [(x0, s * w, z0), (x1, s * w, z0), (xt, s * (w - .04), zt), (x0, s * (w - .04), zt)]
         h = [(1 - u, v) for u, v in hole] if s < 0 else hole
@@ -248,18 +271,26 @@ def cab(p):
         hh = [min(q[0] for q in h), max(q[0] for q in h)]
         g = lambda u, v: Vector(c[0]).lerp(Vector(c[1]), u).lerp(Vector(c[3]).lerp(Vector(c[2]), u), v) - Vector((0, s * .018, 0))      # noqa: E731
         p.panel([g(*h[i]) for i in (range(4) if s < 0 else (3, 2, 1, 0))], GLASS, 0)
-        p.tube([g(*q) + Vector((0, s * .020, 0)) for q in h], .013, RUBBER, 6, closed=True)               # rubber round the pane
+        p.tube([g(*q) + Vector((0, s * .027, 0)) for q in h], .010, RUBBER, 6, closed=True)               # rubber round the pane
         for a_, b_ in (((x1, s * (w - .012), z0), (x1, s * (w - .012), zb)), ((x1, s * (w - .012), zb), (xt, s * (w - .050), zt)), ((x0 + .012, s * (w - .012), z0), (x0 + .012, s * (w - .050), zt))):
-            p.tube([a_, b_], .026, OLIVE, 10)                                                              # round corners of the pressed cab
+            p.tube([a_, b_], .017, OLIVE, 8)                                                              # corners of the pressed cab
+        # leaf of the door: a sheet of its own that stands proud, its joint all round
+        on = lambda x, z, d=0.0: Vector((x, s * (w - .04 * (z - z0) / (zt - z0) + d), z))      # noqa: E731
+        dl = [(x1 - .078, z0 + .038), (x1 - .078, zb - .02), (x1 - .078 - (x1 - xt) * (zt - .06 - zb) / (zt - zb), zt - .06), (x0 + .108, zt - .06), (x0 + .108, z0 + .038)]
+        wn = [Vector(c[0]).lerp(Vector(c[1]), u).lerp(Vector(c[3]).lerp(Vector(c[2]), u), v) for u, v in h]
+        bm = K.bmesh.new()
+        rg = [[bm.verts.new(on(a, b, .008)) for a, b in q_] for q_ in (dl, [(v.x, v.z) for v in wn])]
+        K.bmesh.ops.triangle_fill(bm, use_beauty=True, use_dissolve=True, edges=[bm.edges.new((r_[i], r_[(i + 1) % len(r_)])) for r_ in rg for i in range(len(r_))])
+        ex = K.bmesh.ops.extrude_face_region(bm, geom=bm.faces[:])
+        K.bmesh.ops.translate(bm, verts=[v for v in ex["geom"] if isinstance(v, K.bmesh.types.BMVert)], vec=(0, -s * .010, 0))
+        p.add(bm, OLIVE, .003)
+        gp = [(x1 - .070, z0 + .030), (x1 - .070, zb - .02), (x1 - .070 - (x1 - xt) * (zt - .052 - zb) / (zt - zb), zt - .052), (x0 + .100, zt - .052), (x0 + .100, z0 + .030)]
+        p.line([on(a, b) for a, b in gp], .012, closed=True)
         # joints of the door, hinges, handle, grab rail, pressed swage
-        for a, b in (((x0 + .10, z0 + .03), (x0 + .10, zt - .05)), ((x1 - .07, z0 + .03), (x1 - .07, zb - .02)), ((x0 + .10, z0 + .03), (x1 - .07, z0 + .03))):
-            lean = lambda q: (q[0], s * (w - .04 * (q[1] - z0) / (zt - z0)), q[1])      # noqa: E731
-            p.line([lean(a), lean(b)], .016)
-            p.tube([lean(a), lean(b)], .005, RUBBER, 4)
-        p.rivets([(x0 + .05, s * (w - .001), z0 + .06), (x0 + .05, s * (w - .038), zt - .06)], .11)
-        p.rivets([(x1 - .025, s * (w - .001), z0 + .06), (x1 - .025, s * (w - .02), zb - .05)], .11)
+        p.rivets([(x0 + .05, s * (w - .001), z0 + .06), (x0 + .05, s * (w - .038), zt - .06)], .11, .009, real=True)
+        p.rivets([(x1 - .025, s * (w - .001), z0 + .06), (x1 - .032, s * (w - .02), zb - .05)], .11, .009, real=True)
         p.run((x0 + .17, s * w, 1.51), (x0 + .175, s * w, 1.30), .018)
-        p.box(x0 + .16, x1 - .14, s * w - .004, s * w + .010, 1.60, 1.66, OLIVE, .008)
+        p.box(x0 + .16, x1 - .14, s * w - .012, s * w + .012, 1.60, 1.65, OLIVE, .004)
         for z in (1.12, 1.68):
             p.lathe([(.016, -.07), (.018, -.066), (.018, -.024), (.015, -.022), (.015, .022), (.018, .024), (.018, .066), (.016, .07)], OLIVE, (x1 - .07, s * (w + .010), z), ALONG_Z, 12)
             p.box(x1 - .20, x1 - .07, s * w - .004, s * w + .009, z - .045, z + .045, OLIVE, .006, seg=2)      # leaf of the hinge
@@ -268,13 +299,13 @@ def cab(p):
         p.tube(bend([(x0 + .17, s * w, 1.52), (x0 + .17, s * (w + .035), 1.52), (x0 + .32, s * (w + .035), 1.52), (x0 + .32, s * w, 1.52)], .02, 2), .010, BLACK, 6)
         p.tube(bend([(x0 + .03, s * w, 1.25), (x0 + .03, s * (w + .05), 1.25), (x0 + .03, s * (w + .05), 2.05), (x0 + .03, s * w, 2.05)], .03, 3), .012, OLIVE, 6)
         mirror_arm(p, (x1 - .05, s * (w - .012), 1.90), (.19, s * .21, 0))
-        p.decal((1.20, s * (w + .001), 1.33), (-s, 0, 0), (0, 0, 1), .40, .40, "emblem", off=.006)
+        p.decal((1.20, s * (w + .001), 1.33), (-s, 0, 0), (0, 0, 1), .40, .40, "emblem", off=.010)
     p.panel([(x0, w - .02, z0), (x0, -w + .02, z0), (x0, -w + .05, zt), (x0, w - .05, zt)], OLIVE, .03, [[(.33, .60), (.67, .60), (.67, .88), (.33, .88)]], .006)
     p.panel([(x0 + .012, .37, 1.90), (x0 + .012, -.37, 1.90), (x0 + .012, -.37, 2.38), (x0 + .012, .37, 2.38)], GLASS, 0)
     # fire wall, windscreen frame with two panes
     p.box(x1 - .03, x1, -w + .02, w - .02, z0, zb, OLIVE, .006)
     c = [(x1, -w + .01, zb - .02), (x1, w - .01, zb - .02), (xt, w - .05, zt), (xt, -w + .05, zt)]
-    hs = [[(.055, .16), (.475, .16), (.475, .86), (.065, .86)], [(.525, .16), (.945, .16), (.935, .86), (.525, .86)]]
+    hs = [[(.050, .10), (.482, .10), (.482, .88), (.060, .88)], [(.518, .10), (.950, .10), (.940, .88), (.518, .88)]]
     p.panel(c, OLIVE, .035, hs, .008)
     f = lambda u, v, d=.015: Vector(c[0]).lerp(Vector(c[1]), u).lerp(Vector(c[3]).lerp(Vector(c[2]), u), v) - Vector((d, 0, 0))      # noqa: E731
     for h in hs:
@@ -570,6 +601,10 @@ def body(kind):
         (bed(p), tarp(p)) if kind == "tarp" else (bed(p, number="n208"), numbers(p)) if kind == "open" else fuel(p)
         fender(p, -1.35, .56, .72, .82, 1.20, 40, 150, DARK, .012, 8, .03) if kind == "fuel" else None
     return make
+
+
+def lorry_wheel_far(p):
+    wheel_far(p, .56, .30, .30)
 
 
 def lorry_wheel(p):

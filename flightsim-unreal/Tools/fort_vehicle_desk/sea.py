@@ -78,7 +78,7 @@ def boat(p):
             flare = t ** (1.0 + .5 * K.sstep(2, 9, x))
             half.append((yc + .05 + (ys - yc - .05) * flare, zc + .05 + (zs - zc - .05) * t))
         rings.append([(x, y, z) for y, z in half[::-1]] + [(x, -y, z) for y, z in half[1:]])
-    banded(p, skin(rings), (0, .20), lambda c, n: FOUL if c.z < 0 else BOOT if c.z < .20 else GREY)
+    banded(p, skin(rings), (0, .07, .20), lambda c, n: FOUL if c.z < 0 else SLIME if c.z < .07 else BOOT if c.z < .20 else GREY)
     # rubbing strake, ochre stripe behind the bow, deck, bulwark at the bow
     for s in (1, -1):
         q = [(x, s * (curve(HULL, x)[3] + .02), curve(HULL, x)[4] - .10) for x in xs[:-1]]
@@ -228,8 +228,18 @@ def boat(p):
         # side of the hull: plates, ports for the water on deck with their long streaks, eye for the anchor
         for x in (-8.2, -6.1, -4.0, -1.9, .2, 2.3, 4.4, 6.4):
             q = [side_at(x, t, s, .002) for t in (.10, .3, .5, .7, .9)]
-            p.tube(q, .006, GREY, 5, cap=False)
-            p.line(q, .03, "weld")
+            p.line(q, .022, "weld")
+        for a, b, t in ((-9.4, 8.6, .46),):                                                        # long seam of the plating, stringer bolts under the strake
+            p.line([side_at(a + (b - a) * i / 60, t, s) for i in range(61)], .020, "weld")
+        for x0 in (8.80, -8.95):                                                                     # draught marks at stem and stern
+            def on(u, z, x0=x0):
+                x = x0 - s * u
+                zk, yc, zc, ys, zs = curve(HULL, x)
+                t = max(.01, min(1, (z - zc - .05) / (zs - zc - .05)))
+                return Vector(side_at(x, t, s))
+            marks(p, on, .26 if x0 < 0 else 1.20, 1.0 if x0 < 0 else 1.90, .19, .10, first=12 if x0 < 0 else 16)
+        for x in (-6.9, -4.9, -3.2, -.5, 2.0, 5.3):                                                  # rust that weeps from the strake
+            p.run(Vector(side_at(x, .90, s)), Vector(side_at(x + .02, .90 - .16 - .05 * (round(x * 10) % 5), s)), .05)
         for x in (-8.0, -5.4, -2.1, 1.0, 3.7):
             e = Vector(side_at(x, .86, s, .004))
             p.box(e.x - .13, e.x + .13, e.y - .008, e.y + .008, e.z - .045, e.z + .045, GAP, .003)
@@ -377,7 +387,7 @@ def submarine(p):
     for i in range(17):                                                                          # weld seams of the hull plates
         x = -25.5 + 2.9 * i
         r = r_hull(x)
-        p.line([(x, r * math.sin(a), ZC + r * math.cos(a)) for a in (2 * math.pi * j / 28 for j in range(28))], .03, "weld", closed=True)
+        p.line([(x, r * math.sin(a), ZC + r * math.cos(a)) for a in (math.pi * (j - 11) / 14 for j in range(23))], .026, "weld")
     # casing with the deck
     CAS = [(-21.5, .35, .90), (-19, .85, 1.62), (-15, 1.20, 2.0), (-8, 1.42, 2.1), (10, 1.45, 2.1), (18, 1.30, 2.1), (23, .95, 1.98), (26, .42, 1.40)]
 
@@ -406,8 +416,21 @@ def submarine(p):
     casing = nose(cx[0], -1.6, .05, .02)[::-1] + casing + nose(cx[-1], 2.65, .16, .06)
     for x in range(-20, 26, 3):
         q = section(x + .5)
-        p.line(q[:5], .022)
-        p.line(q[-5:], .022)
+        p.line(q[:5], .018)
+        p.line(q[-5:], .018)
+    for s in (1, -1):                                                                             # long joint of the casing, draught marks at bow and stern
+        p.line([Vector(section(x)[1 if s > 0 else -2]).lerp(Vector(section(x)[2 if s > 0 else -3]), .80) for x in (-20 + 1.5 * i for i in range(31))], .014)
+        for x0 in (23.4, -18.6):
+            def on(u, z, x0=x0):
+                q = section(x0 - s * u)
+                a, b = Vector(q[0 if s > 0 else -1]), Vector(q[2 if s > 0 else -3])
+                a2 = Vector(q[1 if s > 0 else -2])
+                if z > a2.z:
+                    a = a2
+                else:
+                    b = a2
+                return a.lerp(b, (z - a.z) / (b.z - a.z))
+            marks(p, on, .82 if x0 > 0 else .60, 1.40 if x0 > 0 else 1.10, .25, .15, first=46 if x0 > 0 else 44)
     banded(p, skin(casing, False, True, True), (.10, .27), lambda c, nn: (TILE.but(colour=(.036, .039, .038), rough=.9, chip=.4) if nn.z > (.9 if cx[0] < c.x < cx[-1] else .28) and c.z > .27 else tile(c, nn)))
     for s in (1, -1):                                                                           # flooding slots with streaks of rust below
         for i in range(34):
@@ -422,7 +445,7 @@ def submarine(p):
             c = [m + Vector((-.24, 0, 0)), m + Vector((.24, 0, 0)), m + Vector((.24, 0, 0)) + d * .20, m + Vector((-.24, 0, 0)) + d * .20]
             c = [v + out * .012 for v in c]
             if i % 9 == 4:                                                                       # some have a lid
-                p.line(c, .03, closed=True)
+                p.line(c, .014, closed=True)
                 continue
             ln = (.24, .24, .17, .24, .20)[i % 5]
             mm = m + d * .10 + out * .010
@@ -487,10 +510,10 @@ def submarine(p):
         k = max(i for i, q in enumerate(levels) if q[0] <= z)
         t = (z - levels[k][0]) / (levels[k + 1][0] - levels[k][0])
         a, b, w = (levels[k][i] + (levels[k + 1][i] - levels[k][i]) * t for i in (1, 2, 3))
-        p.line(foil(a, b, w, z, 40), .030, closed=True)
+        p.line(foil(a, b, w, z, 18), .016, closed=True)
     for i in (3, 4, 5, 6, 7, 8, 9):
         for s in (1, -1):
-            p.line([foil(a, b, w, z)[i if s > 0 else -i] for z, a, b, w in levels], .030)
+            p.line([foil(a, b, w, z)[i if s > 0 else -i] for z, a, b, w in levels], .016)
     # low fin that joins the casing with the upper rudder
     p.add(skin([[(x, w, -1.3), (x, w, zt - .16), (x, w * .45, zt), (x, -w * .45, zt), (x, -w, zt - .16), (x, -w, -1.3)] for x, w, zt in ((-20.6, .42, 1.12), (-22.5, .34, .98), (-24.4, .24, .84), (-26.0, .14, .72), (-27.0, .04, .62))], True, True, True), lambda c, n_: TILE.but(chip=.4))
     # cockpit on top: rim, instruments, two seats; windows below its front edge

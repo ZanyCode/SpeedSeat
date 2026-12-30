@@ -77,6 +77,30 @@ def wheel(p, c, R, W, rim, rl=OLIVE_IN, lugs=24, side=1, bolts=8, sides=28, yaw=
     p.m = was
 
 
+def wheel_far(p, R, W, rim, rl=OLIVE_IN, sides=22):
+    """the wheel for the far distance steps: few faces, but round; a reduced one turns into an octagon because the lugs eat the triangles"""
+    p.lathe([(rim, W * .40), (R * .80, W * .52), (R * .93, W * .50), (R * .99, W * .36), (R * .99, -W * .36), (R * .93, -W * .50), (R * .80, -W * .52), (rim, -W * .30)], RUBBER, sides=sides, caps=False)
+    p.lathe([(rim * 1.04, W * .40), (rim * .95, W * .40), (rim * .88, W * .10), (rim * .58, W * .10), (rim * .50, W * .20), (rim * .30, W * .20), (rim * .26, W * .34), (0, W * .36)], rl, sides=14, caps=False)
+    p.lathe([(rim * 1.01, -W * .30), (0, -W * .20)], BLACK.but(chip=0), sides=12, caps=False)
+
+
+SEG7 = {"0": "abcdef", "1": "bc", "2": "abged", "3": "abgcd", "4": "fgbc", "5": "afgcd", "6": "afgedc", "7": "abc", "8": "abcdefg", "9": "abcdfg"}
+
+
+def marks(p, at, z0, z1, step=.2, h=.10, look=None, first=0):
+    """draught marks: numbers in stencil strokes and ticks up the side; at(u, z) = point of the skin u metres to the reader's right"""
+    look = look or L((.62, .60, .52), .6, chip=0)
+    pt = {"a": ((0, 1), (1, 1)), "b": ((1, 1), (1, .5)), "c": ((1, .5), (1, 0)), "d": ((0, 0), (1, 0)), "e": ((0, .5), (0, 0)), "f": ((0, 1), (0, .5)), "g": ((0, .5), (1, .5))}
+    n, z = first, z0
+    while z < z1:
+        for i, c in enumerate(str(n)):
+            for k in SEG7[c]:
+                q = [at((i * .85 + .5 * x) * h, z + y * h) for x, y in pt[k]]
+                p.paint([q[0].lerp(q[1], .06), q[0].lerp(q[1], .94)], h * .17, look)
+        p.paint([at(-.9 * h, z), at(-.3 * h, z)], h * .16, look)
+        n, z = n + 2, z + step
+
+
 def loop(q, r=.05, n=3):
     """closed outline with round corners, for a closed tube"""
     q = [Vector(v) for v in q]
