@@ -125,18 +125,18 @@ static const FFortGear FortLooks[] = {
 static constexpr int32 FortHands = 29882368;      // everything that is held
 static const FFortGear FortOwned[] = {
 	{ TEXT("soldier_a"), 16947143 },
-	{ TEXT("soldier_b"), 25206663 },
+	{ TEXT("soldier_b"), 25206679 },
 	{ TEXT("soldier_c"), 17078215 },
-	{ TEXT("soldier_d"), 16833925 },
+	{ TEXT("soldier_d"), 16833941 },
 	{ TEXT("soldier_f"), 16947143 },
 	{ TEXT("soldier_g"), 17080199 },
 	{ TEXT("mechanic_m"), 42176 },
-	{ TEXT("mechanic_f"), 16821441 },
+	{ TEXT("mechanic_f"), 16821457 },
 	{ TEXT("cook"), 18464776 },
 	{ TEXT("officer"), 1474720 },
-	{ TEXT("radar"), 2392256 },
+	{ TEXT("radar"), 2392272 },
 	{ TEXT("sailor"), 25222288 },
-	{ TEXT("sport"), 21022849 },
+	{ TEXT("sport"), 22071441 },
 };
 
 struct FFortCloth { const TCHAR* Figure; float Top[3], Low[3]; };
