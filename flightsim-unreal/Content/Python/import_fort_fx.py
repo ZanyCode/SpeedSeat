@@ -75,7 +75,9 @@ float dd = dot(d, d), q = dd / (U2.x * U2.x), w = saturate(1.0 - q * q);
 if (w <= 0.0) return float3(0, 0, 0);
 float3 to = d / sqrt(max(dd, 1.0)), n = normalize(Nrm.xyz + 1e-4);
 float cone = U3.x < -1.5 ? 1.0 : saturate((dot(normalize(Dir), to) - U3.x) / max(U2.y - U3.x, 1e-3));
-return Base.rgb * C.rgb * (U1.y * 1e4 / (dd + U3.y) * w * w * cone * cone * saturate(dot(n, -to)) / 3.14159);
+float3 base = Base.rgb;
+if (U3.y > 1e4 && max(base.r, max(base.g, base.b)) < 0.006) base = 0.30;      // the arc in the workshop, whose walls carry their light in them and have no colour here
+return base * C.rgb * (U1.y * 1e4 / (dd + U3.y) * w * w * cone * cone * (dot(Nrm.xyz, Nrm.xyz) < 0.1 ? 0.5 : saturate(dot(n, -to))) / 3.14159);
 """
 
 

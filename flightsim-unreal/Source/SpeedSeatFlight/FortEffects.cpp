@@ -216,7 +216,7 @@ struct FFortFx
 		const double T = Now + S.Phase * 31.0;
 		const int32 Slot = int32(T / 1.7);
 		const uint32 H = FCrc::MemCrc32(&Slot, 4, uint32(S.Id) * 77u);
-		if (H % 10 < 4) return 0.f;
+		if (H % 10 < 4 && !bTest) return 0.f;
 		return FMath::Clamp(0.75f + 0.5f * FMath::Sin(float(FMath::Fmod(T * 97.0, 6.2832))) * FMath::Sin(float(FMath::Fmod(T * 61.0, 6.2832))), 0.15f, 1.2f);
 	}
 };
@@ -390,6 +390,7 @@ void UFortEffects::ReadLevel()
 void UFortEffects::OnWorldBeginPlay(UWorld& World)
 {
 	Super::OnWorldBeginPlay(World);
+	if (FParse::Param(FCommandLine::Get(), TEXT("nofortfx"))) return;      // to measure what all this costs
 	Fx = MakeShared<FFortFx>();
 	ReadLevel();
 	Fx->LevelAdded = FWorldDelegates::LevelAddedToWorld.AddWeakLambda(this, [this](ULevel*, UWorld* W) { if (W == GetWorld()) ReadLevel(); });
@@ -587,14 +588,15 @@ void UFortEffects::Tick(float Dt)
 		if (S.Kind == EFortSource::Weld && S.Bright > 0.f && Dist < 1200.f * M)
 		{
 			const FLinearColor Blue(0.55f, 0.75f, 1.f);
-			Shine(S.Pos, FMath::Max(60.f, Dist * 0.004f) * (0.8f + 0.3f * S.Bright), LampCell, Blue, 16.f * S.Bright);
+			Shine(S.Pos, FMath::Max(60.f, Dist * 0.004f) * (0.8f + 0.3f * S.Bright), BallCell, Blue, 7.f * S.Bright);
+			Shine(S.Pos, FMath::Max(16.f, Dist * 0.002f), BallCell, FLinearColor(0.9f, 0.96f, 1.f), 22.f * S.Bright);
 			S.Due2 += FMath::Min(Dt, 0.1f) * 130.f * S.Bright;
 			for (; S.Due2 > 1.f; S.Due2 -= 1.f)
 			{
 				const FVector3f Out(S.Dir);
 				Fx->Spark(Now, S.Pos, Out * Fx->R(40.f, 480.f) + FVector3f(Fx->R(-260.f, 260.f), Fx->R(-260.f, 260.f), Fx->R(-40.f, 420.f)), Fx->R(0.4f, 1.2f), 4.f).Floor = float(S.Pos.Z) - 108.f;
 			}
-			FGleam& Arc = Gleams.Add_GetRef({ S.Pos + FVector(0, 0, 95), FLinearColor(0.72f, 0.86f, 1.f), 330.f * S.Bright, 1700.f });
+			FGleam& Arc = Gleams.Add_GetRef({ S.Pos + FVector(0, 0, 95), FLinearColor(0.72f, 0.86f, 1.f), 230.f * S.Bright, 1700.f });
 			Arc.Near = 150.f;      // wall and floor rather than only the welder next to it
 		}
 		if (bLamp)
