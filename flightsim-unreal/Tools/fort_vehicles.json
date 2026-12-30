@@ -1,0 +1,51 @@
+{
+ "_": "Vehicles of the military island (Tools/build_fort_vehicles.py). Metres in the axes of Unreal: x forwards, y RIGHT, z up. Every mesh is /Game/Flight/Fort/Vehicles/<mesh>. Whole vehicles: origin on the ground in the middle (boat, submarine: on the water line). Moving parts: origin at their real axis; 'at' = place of that origin in the parent's axes. Wheels: rim outwards on the left (-y); on the right 'scale_y' -1 mirrors it, so that rolling is the same pitch on both sides (negative = forwards). 'size' is written by the Blender script.",
+ "launcher": {"body": "SM_FortLauncher", "length": 10.6, "width": 3.1, "note": "parked scenery in one mesh, wheels included; origin in the middle on the ground"},
+ "radar": {
+  "body": "SM_FortRadar_Body",
+  "antenna": {"mesh": "SM_FortRadar_Antenna", "at": [-2.3, 0, 3.05], "parent": "body", "axis": "yaw", "rpm": 12}
+ },
+ "lorry": {
+  "bodies": {"tarp": "SM_FortLorry_Tarp", "open": "SM_FortLorry_Open", "fuel": "SM_FortLorry_Fuel"},
+  "wheel": {"mesh": "SM_FortLorry_Wheel", "radius": 0.56,
+   "at": [{"p": [2.55, -1.0, 0.56], "scale_y": 1, "steer": true}, {"p": [2.55, 1.0, 0.56], "scale_y": -1, "steer": true}, {"p": [-1.35, -1.0, 0.56], "scale_y": 1}, {"p": [-1.35, 1.0, 0.56], "scale_y": -1}, {"p": [-2.65, -1.0, 0.56], "scale_y": 1}, {"p": [-2.65, 1.0, 0.56], "scale_y": -1}]},
+  "wheelbase": 4.55, "max_steer_deg": 32,
+  "driver": {"at": [1.05, -0.55, 1.52], "note": "hip point"}, "passenger": {"at": [1.05, 0.55, 1.52]},
+  "bed": {"floor_z": 1.25, "x": [-3.6, 0.5], "bench_y": [-0.95, 0.95], "bench_z": 1.68, "note": "tarp: benches free for soldiers; open: loaded with crates"},
+  "exhaust": [0.62, 1.12, 2.75], "headlamps": [[3.55, -0.86, 1.22], [3.55, 0.86, 1.22]], "tail_lamps": [[-3.72, -1.0, 0.98], [-3.72, 1.0, 0.98]]
+ },
+ "car": {
+  "body": "SM_FortCar_Body",
+  "wheel": {"mesh": "SM_FortCar_Wheel", "radius": 0.38,
+   "at": [{"p": [1.22, -0.70, 0.38], "scale_y": 1, "steer": true}, {"p": [1.22, 0.70, 0.38], "scale_y": -1, "steer": true}, {"p": [-1.18, -0.70, 0.38], "scale_y": 1}, {"p": [-1.18, 0.70, 0.38], "scale_y": -1}]},
+  "wheelbase": 2.4, "max_steer_deg": 35,
+  "driver": {"at": [-0.05, -0.38, 0.86], "note": "hip point"}, "passenger": {"at": [-0.05, 0.38, 0.86]}, "rear": [{"at": [-0.95, -0.36, 0.90]}, {"at": [-0.95, 0.36, 0.90]}],
+  "steering_wheel": [0.42, -0.38, 1.13], "headlamps": [[1.78, -0.56, 0.86], [1.78, 0.56, 0.86]]
+ },
+ "boat": {
+  "body": "SM_FortBoat_Body", "length": 19.0, "beam": 4.7, "origin": "water line amidships",
+  "radar": {"mesh": "SM_FortBoat_Radar", "at": [-0.9, 0, 6.05], "parent": "body", "axis": "yaw", "rpm": 24},
+  "helm": [1.2, -0.5, 2.0], "deck": [{"at": [-6.0, 0, 1.15]}, {"at": [3.6, 1.3, 1.6]}], "propellers": [-8.9, 0, -0.7]
+ },
+ "submarine": {"body": "SM_FortSubmarine", "length": 58.0, "beam": 6.4, "origin": "water line amidships", "deck_z": 2.1, "sail": {"x": [2.0, 10.0], "top_z": 7.0}, "gangway": [-4.0, 2.0, 2.1]},
+ "helicopter": {
+  "body": "SM_FortHeli_Body",
+  "rotor": {"mesh": "SM_FortHeli_Rotor", "at": [0.9, 0, 3.72], "parent": "body", "axis": "yaw", "radius": 6.4, "blades": 4},
+  "tail_rotor": {"mesh": "SM_FortHeli_TailRotor", "at": [-7.55, 0.42, 3.55], "parent": "body", "axis": "pitch", "radius": 1.15},
+  "length": 13.4
+ },
+ "forklift": {
+  "body": "SM_FortForklift_Body",
+  "fork": {"mesh": "SM_FortForklift_Fork", "at": [1.08, 0, 0.10], "parent": "body", "axis": "lift", "min": 0, "max": 1.6},
+  "driver": {"at": [-0.25, 0, 1.08], "note": "hip point"}, "wheel_radius": 0.32, "wheelbase": 1.55
+ },
+ "trailers": {"cargo": "SM_FortTrailer_Cargo", "covered": "SM_FortTrailer_Covered", "generator": "SM_FortTrailer_Generator", "note": "wheels are part of the mesh; the towing eye is at the front end; covered = a large thing under a tarpaulin that looks suspiciously like a seat"},
+ "life": [
+  {"name": "lorry_tarp", "body": "SM_FortLorry_Tarp", "wheel": "SM_FortLorry_Wheel", "wheels": [[2.55, -1.0, 0.56, 1], [2.55, 1.0, 0.56, -1], [-1.35, -1.0, 0.56, 1], [-1.35, 1.0, 0.56, -1], [-2.65, -1.0, 0.56, 1], [-2.65, 1.0, 0.56, -1]], "steer": [0, 1], "radius": 0.56, "length": 7.5, "width": 2.45, "axles": [2.55, -2.0]},
+  {"name": "lorry_open", "body": "SM_FortLorry_Open", "wheel": "SM_FortLorry_Wheel", "wheels": [[2.55, -1.0, 0.56, 1], [2.55, 1.0, 0.56, -1], [-1.35, -1.0, 0.56, 1], [-1.35, 1.0, 0.56, -1], [-2.65, -1.0, 0.56, 1], [-2.65, 1.0, 0.56, -1]], "steer": [0, 1], "radius": 0.56, "length": 7.5, "width": 2.45, "axles": [2.55, -2.0]},
+  {"name": "lorry_fuel", "body": "SM_FortLorry_Fuel", "wheel": "SM_FortLorry_Wheel", "wheels": [[2.55, -1.0, 0.56, 1], [2.55, 1.0, 0.56, -1], [-1.35, -1.0, 0.56, 1], [-1.35, 1.0, 0.56, -1], [-2.65, -1.0, 0.56, 1], [-2.65, 1.0, 0.56, -1]], "steer": [0, 1], "radius": 0.56, "length": 7.5, "width": 2.45, "axles": [2.55, -2.0]},
+  {"name": "car", "body": "SM_FortCar_Body", "wheel": "SM_FortCar_Wheel", "wheels": [[1.22, -0.7, 0.38, 1], [1.22, 0.7, 0.38, -1], [-1.18, -0.7, 0.38, 1], [-1.18, 0.7, 0.38, -1]], "steer": [0, 1], "radius": 0.38, "length": 3.9, "width": 1.7, "axles": [1.22, -1.18]},
+  {"name": "boat", "body": "SM_FortBoat_Body", "length": 19.0, "width": 4.7}
+ ],
+ "size": {}
+}

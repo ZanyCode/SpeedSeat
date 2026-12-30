@@ -1,0 +1,220 @@
+"""Imports the vehicles of the military island (Tools/build_fort_vehicles.py -> Tools/out/fort_vehicles) and makes their materials.
+
+    python Tools/make_fort_vehicle_textures.py
+    blender -b -P Tools/build_fort_vehicles.py
+    python Tools/dev/ssf.py py Content/Python/import_fort_vehicles.py [ONLY=Launcher,Rocket] [MATS=1]
+
+Everything goes to /Game/Flight/Fort/Vehicles; touches no level. One material for all metal and paint (M_FortMetal), one for cloth, one for
+signs and lamps (T_Fort_Atlas), one for glass; each vehicle has an instance with its own pictures of wear and its colours (groups.json).
+MATS=1 makes the materials anew, otherwise only when RECIPE changes.
+"""
+import json
+import os
+import re
+import traceback
+
+import unreal
+
+import build_level as B
+
+DEST = "/Game/Flight/Fort/Vehicles"
+PROJ = unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir())
+SRC = os.path.join(PROJ, "Tools", "out", "fort_vehicles")
+STAMPS = os.path.join(PROJ, "Saved", "import_stamps", "fort_vehicles.json")
+MEL, EAL, AT, P = unreal.MaterialEditingLibrary, unreal.EditorAssetLibrary, unreal.AssetToolsHelpers.get_asset_tools(), unreal.MaterialProperty
+C1, C2, C3, C4 = (getattr(unreal.CustomMaterialOutputType, f"CMOT_FLOAT{k}") for k in range(1, 5))
+RECIPE = 1
+ONLY = [x for x in os.environ.get("ONLY", "").split(",") if x]
+ERR = []
+
+
+def log(s):
+    unreal.log_warning("[build_level] fort_vehicles: " + s)
+
+
+def stamps():
+    try:
+        return json.load(open(STAMPS))
+    except (OSError, ValueError):
+        return {}
+
+
+DONE = stamps()
+
+
+def import_file(path, options=None):
+    t = unreal.AssetImportTask()
+    t.filename, t.destination_path = path, DEST
+    t.automated = t.replace_existing = t.save = True
+    t.options = options
+    AT.import_asset_tasks([t])
+    return unreal.load_asset(f"{DEST}/{os.path.splitext(os.path.basename(path))[0]}")
+
+
+def picture(name, kind="colour"):
+    """kind: colour, data, normal, grey; imported again only when the file changed"""
+    f, p = os.path.join(SRC, name + ".png"), f"{DEST}/{name}"
+    if not os.path.exists(f):
+        return unreal.load_asset(p) if EAL.does_asset_exist(p) else None
+    s = f"{os.path.getmtime(f)} {kind}"
+    if EAL.does_asset_exist(p) and DONE.get(name) == s:
+        return unreal.load_asset(p)
+    t = import_file(f)
+    C = unreal.TextureCompressionSettings
+    t.set_editor_property("compression_settings", {"normal": C.TC_NORMALMAP, "grey": C.TC_ALPHA}.get(kind, C.TC_DEFAULT))
+    t.set_editor_property("srgb", kind == "colour")
+    if name == "T_Fort_Atlas" or kind == "grey" or name.endswith("_Mask"):
+        for ax in "xy":
+            t.set_editor_property("address_" + ax, unreal.TextureAddress.TA_CLAMP)
+    EAL.save_loaded_asset(t)
+    DONE[name] = s
+    return t
+
+
+def code(m, out, text, x, y, **inputs):
+    """a few lines of HLSL; inputs: expression or (expression, pin)"""
+    e = B.expr(m, unreal.MaterialExpressionCustom, x, y)
+    e.set_editor_property("code", text)
+    e.set_editor_property("output_type", out)
+    pins = []
+    for k in inputs:
+        pin = unreal.CustomInput()
+        pin.set_editor_property("input_name", k)
+        pins.append(pin)
+    e.set_editor_property("inputs", pins)
+    for k, v in inputs.items():
+        src, pin = v if isinstance(v, tuple) else (v, "")
+        if not MEL.connect_material_expressions(src, pin, e, k):
+            raise RuntimeError(f"{m.get_name()}: cannot connect {k}")
+    return e
+
+
+def coords(m, channel, x, y, tile=1.0):
+    e = B.expr(m, unreal.MaterialExpressionTextureCoordinate, x, y)
+    e.set_editor_property("coordinate_index", channel)
+    e.set_editor_property("u_tiling", tile)
+    e.set_editor_property("v_tiling", tile)
+    return e
+
+
+def param_tex(m, name, texture, uv, x, y, kind):
+    e = B.expr(m, unreal.MaterialExpressionTextureSampleParameter2D, x, y)
+    e.set_editor_property("parameter_name", name)
+    e.set_editor_property("texture", texture)
+    e.set_editor_property("sampler_type", getattr(unreal.MaterialSamplerType, "SAMPLERTYPE_" + kind))
+    MEL.connect_material_expressions(uv, "", e, "UVs")
+    return e
+
+
+def scalar(m, name, v, x, y):
+    e = B.expr(m, unreal.MaterialExpressionScalarParameter, x, y)
+    e.set_editor_property("parameter_name", name)
+    e.set_editor_property("default_value", float(v))
+    return e
+
+
+def vector(m, name, v, x, y):
+    e = B.expr(m, unreal.MaterialExpressionVectorParameter, x, y)
+    e.set_editor_property("parameter_name", name)
+    e.set_editor_property("default_value", unreal.LinearColor(*v, 1))
+    return e
+
+
+def plain(name):
+    """for the stand-ins"""
+    m = AT.create_asset(name, DEST, unreal.Material, unreal.MaterialFactoryNew())
+    B.out(m, B.expr(m, unreal.MaterialExpressionVertexColor, -600, 0), P.MP_BASE_COLOR)
+    B.out(m, B.const(m, .8, -400, 200), P.MP_ROUGHNESS)
+    B.finish(m)
+    return m
+
+
+SM = unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem)
+
+
+def lod_steps(tris):
+    """the last step has a few hundred triangles"""
+    s = [(1.0, 1.0)]
+    for share, screen in ((.42, .28), (.15, .11), (.045, .04)):
+        if tris * share > 150 or share == .42 and tris > 400:
+            s.append((max(share, 220 / tris), screen))
+    return s
+
+
+def mesh(name, slots, info):
+    f = os.path.join(SRC, name + ".fbx")
+    s = f"{os.path.getmtime(f)}"
+    p = f"{DEST}/{name}"
+    fresh = not (EAL.does_asset_exist(p) and DONE.get(name) == s)
+    if fresh:
+        o = unreal.FbxImportUI()
+        o.import_materials = o.import_textures = o.import_as_skeletal = False
+        d = o.static_mesh_import_data
+        d.combine_meshes = True
+        d.generate_lightmap_u_vs = d.auto_generate_collision = False
+        d.normal_import_method = unreal.FBXNormalImportMethod.FBXNIM_IMPORT_NORMALS
+        d.vertex_color_import_option = unreal.VertexColorImportOption.REPLACE
+        old = unreal.load_asset(p) if EAL.does_asset_exist(p) else None
+        if old and {str(x.material_slot_name).split(".")[0] for x in old.static_materials} != set(info.get("mats", [])):
+            EAL.delete_asset(p)                      # an import over an older mesh keeps its slots
+        if not import_file(f, o):
+            ERR.append(name)
+            return
+    q = unreal.load_asset(p)
+    for i, sm in enumerate(q.static_materials):
+        key = str(sm.material_slot_name).split(".")[0]
+        if slots.get(key):
+            q.set_material(i, slots[key])
+        else:
+            ERR.append(f"{name}: no material for {key}")
+    if fresh:
+        r = unreal.StaticMeshReductionOptions()
+        r.auto_compute_lod_screen_size = False
+        r.reduction_settings = [unreal.StaticMeshReductionSettings(a, b) for a, b in lod_steps(q.get_num_triangles(0))]
+        SM.set_lods(q, r)
+        collide(q, info)
+        DONE[name] = s
+    EAL.save_loaded_asset(q)
+    b = q.get_bounding_box()
+    log(f"{name} {[q.get_num_triangles(k) for k in range(q.get_num_lods())]} triangles, {len(q.static_materials)} materials, min {[round(v) for v in b.min.to_tuple()]} max {[round(v) for v in b.max.to_tuple()]}")
+
+
+def collide(q, info):
+    """boxes from groups.json: [x0, x1, y0, y1, z0, z1] in metres (Unreal), else one round the whole"""
+    SM.remove_collisions(q)
+    if info.get("nocollide"):
+        return
+    q.get_editor_property("body_setup").set_editor_property("collision_trace_flag", unreal.CollisionTraceFlag.CTF_USE_SIMPLE_AS_COMPLEX)
+    SM.add_simple_collisions(q, unreal.ScriptCollisionShapeType.BOX)
+
+
+def main():
+    try:
+        G = json.load(open(os.path.join(SRC, "groups.json")))
+    except (OSError, ValueError):
+        G = {}
+    names = sorted(f[:-4] for f in os.listdir(SRC) if f.startswith("SM_") and f.endswith(".fbx"))
+    if ONLY:
+        names = [n for n in names if any(re.search(x, n) for x in ONLY)]
+    std = None
+    if any(n not in G for n in names):
+        std = unreal.load_asset(f"{DEST}/M_FortStandin") if EAL.does_asset_exist(f"{DEST}/M_FortStandin") else plain("M_FortStandin")
+    if G:
+        import fort_vehicle_materials as M
+        M.make(globals(), G)
+    for n in names:
+        try:
+            info = G.get(n, {"mats": ["M_FortMetal"]})
+            mesh(n, {k: std for k in ("M_FortMetal",)} if n not in G else M.slots(n), info)
+        except Exception:  # noqa: BLE001
+            ERR.append(n)
+            unreal.log_error(f"[fort_vehicles] {n}: " + traceback.format_exc())
+    os.makedirs(os.path.dirname(STAMPS), exist_ok=True)
+    json.dump(DONE, open(STAMPS, "w"), indent=1)
+    log(f"DONE {len(names)} parts" + (", FAILED: " + "; ".join(ERR) if ERR else ""))
+
+
+try:
+    main()
+except Exception:  # noqa: BLE001
+    unreal.log_error("[fort_vehicles] FAILED: " + traceback.format_exc())
