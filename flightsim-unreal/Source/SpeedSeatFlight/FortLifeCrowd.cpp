@@ -212,6 +212,10 @@ bool FFlCrowd::Read(const std::string& Kind, const std::vector<std::string>& W)
 void FFlCrowd::Start(const FFlTraffic& T, uint32_t Seed)
 {
 	Rng.S = Seed;
+	GateOf.assign(Groups.size(), -1);
+	for (size_t g = 0; g < Groups.size(); ++g)
+		for (size_t b = 0; b < T.Barriers.size() && GroupNames[g].compare(0, 6, "wache_") == 0; ++b)
+			if (T.Barriers[b].Name == "schranke_" + GroupNames[g].substr(6)) GateOf[g] = int(b);
 	NearLane.assign(Ground.Kind.size(), 0);
 	for (const FFlSeg& S : T.Segs)
 		for (const auto& P : S.P)
@@ -397,6 +401,7 @@ void FFlCrowd::Settle(float InHour)
 		Q.Asked = 0;
 		Q.Way.clear();
 		Q.React = Q.V = 0.f;
+		Q.Check = -1;
 		Q.Spot = -1;
 		Q.P = Homes[Q.Home].P;
 		Q.Duty = DutyNow(Q);
@@ -712,6 +717,7 @@ void FFlCrowd::PeopleOnRoads(std::vector<FFlObstacle>& Out) const
 	for (const FFlPerson& Q : People)
 	{
 		if (Q.State == FFlPerson::Inside) continue;
+		if (Q.State == FFlPerson::Staying && Q.Spot >= 0 && Q.Duty >= 0 && GateOf[Q.Duty] >= 0) continue;      // knows how far away to stay
 		const int C = Ground.Cell(Q.P.X, Q.P.Y);
 		if (C >= 0 && NearLane[C]) Out.push_back({ Q.P, Body, false });
 		if (Q.V < 0.3f) continue;
@@ -722,23 +728,102 @@ void FFlCrowd::PeopleOnRoads(std::vector<FFlObstacle>& Out) const
 	}
 }
 
+// ---------------------------------------------------------------- the barriers
+
+void FFlCrowd::AtTheGates(FFlTraffic& T)
+{
+	for (FFlVehicle& V : T.Vehicles) V.bCheck = false;
+	for (const FFlPerson& Q : People) if (Q.Check >= 0 && (Q.Phase == 1 || Q.Phase == 2)) T.Vehicles[Q.Check].bCheck = true;
+	for (int B : Cleared) T.Barriers[B].Hold = std::max(T.Barriers[B].Hold, 6.f);
+	Cleared.clear();
+}
+
+/** A guard on his place: turns to what comes, steps up to the window when it has stopped, looks at the papers, steps back and waves it through. */
+bool FFlCrowd::Gate(int Who, float Dt, const FFlTraffic& T, const std::vector<FFlObstacle>& Obstacles)
+{
+	FFlPerson& Q = People[Who];
+	if (Q.State != FFlPerson::Staying || Q.Spot < 0 || Q.Duty < 0 || GateOf[Q.Duty] < 0) { Q.Check = -1; return false; }
+	const FFlSpot& S = Groups[Q.Duty][Q.Spot];
+	const FFlBarrier& B = T.Barriers[GateOf[Q.Duty]];
+	double F = 0.0, R = 0.0;                                   // his place seen from the front axle: m ahead, m to the right
+	auto See = [&](const FFlVehicle& V)
+	{
+		const double C = std::cos(V.Yaw()), Z = std::sin(V.Yaw());
+		const FFlVec D = S.P - V.FrontAxle;
+		F = C * D.X + Z * D.Y;
+		R = -Z * D.X + C * D.Y;
+	};
+	if (Q.Check < 0)
+	{
+		double Best = 28.0;
+		for (int v = 0; v < int(T.Vehicles.size()); ++v)
+		{
+			if (!T.Vehicles[v].bMoving) continue;
+			See(T.Vehicles[v]);
+			if (F > 0.0 && F < Best && R > (F > 10.0 ? -1.0 : 0.8) && R < (F > 10.0 ? 9.0 : 3.5)) { Best = F; Q.Check = v; }
+		}
+		if (Q.Check < 0) return false;
+		Q.Phase = 0;
+		Q.React = 0.f;
+	}
+	const FFlVehicle& V = T.Vehicles[Q.Check];
+	See(V);
+	const double Head = V.Yaw();
+	const FFlVec Ahead(std::cos(Head), std::sin(Head)), Right(-Ahead.Y, Ahead.X);
+	const FFlVec Window = V.FrontAxle - Ahead * (V.IsLorry() ? 0.9 : 1.25) + Right * double(V.Shape.Half + 0.45f);
+	auto Face = [&](const FFlVec& P, float Speed) { Q.Yaw = TurnTo(Q.Yaw, float(std::atan2(P.Y - Q.P.Y, P.X - Q.P.X)), Speed * Dt); };
+	auto Go = [&](const FFlVec& To)
+	{
+		const FFlVec D = To - Q.P;
+		const double L = D.Size2D(), Way = std::min(L, 1.25 * Dt);
+		if (L < 0.06) { Q.V = Q.ClipSpeed = 0.f; return true; }
+		Face(To, 7.f);
+		const FFlVec N = Q.P + D * (Way / L);
+		bool bFree = std::abs(Turn(float(std::atan2(D.Y, D.X)) - Q.Yaw)) < 0.8f;
+		for (const FFlObstacle& O : Obstacles) bFree &= FFlVec::Dist2D(O.P, N) > O.R + 0.35 || FFlVec::Dist2D(O.P, N) > FFlVec::Dist2D(O.P, Q.P);
+		if (bFree) { Q.P = N; Q.P.Z = Ground.HeightAt(N.X, N.Y); }
+		Q.V = Q.ClipSpeed = bFree ? 1.25f : 0.f;
+		Q.Clip = bFree ? "walk" : "idle";
+		return false;
+	};
+	const bool bRolls = V.V > 0.6f && B.Open > 0.5f;
+	Q.V = Q.ClipSpeed = 0.f;
+	Q.Clip = "idle";
+	switch (Q.Phase)
+	{
+	case 0:
+		Face(V.FrontAxle, 2.5f);
+		if (V.BarrierWait > 0.4f && V.V < 0.3f) Q.Phase = 1;
+		else if (bRolls && F < 9.0) { Q.Phase = 4; Q.CheckFor = 7.f; }
+		else if (F < -2.0 || F > 34.0 || !V.bMoving) Q.Check = -1;
+		break;
+	case 1:
+		if (bRolls) Q.Phase = 3;
+		else if (Go(Window)) { Q.Phase = 2; Q.CheckFor = V.IsLorry() ? 4.5f : 3.4f; }
+		break;
+	case 2:
+		Face(V.FrontAxle - Ahead * (V.IsLorry() ? 0.9 : 1.25), 5.f);
+		Q.Clip = "check";
+		if (bRolls) Q.Phase = 3;
+		else if ((Q.CheckFor -= Dt) < 0.f) { Cleared.push_back(GateOf[Q.Duty]); Q.Phase = 3; }
+		break;
+	case 3:
+		if (Go(S.P)) { Q.Phase = 4; Q.CheckFor = 7.f; }
+		break;
+	default:
+		Face(V.FrontAxle + Ahead, 4.f);
+		Q.Clip = "wave_through";
+		if (F < -5.0 || (Q.CheckFor -= Dt) < 0.f) { Q.Check = -1; Q.Calm = std::max(Q.Calm, 3.f); }
+	}
+	Q.Wait = std::max(Q.Wait, 1.f);
+	return true;
+}
+
 // ---------------------------------------------------------------- a step
 
 void FFlCrowd::Step(float Dt, float InHour, const FFlTraffic& T, const std::vector<FFlObstacle>& Obstacles)
 {
 	Hour = InHour;
-	// a barrier begins to open: its guard salutes whoever comes through
-	for (const FFlBarrier& B : T.Barriers)
-	{
-		if (B.bLight || !B.bWanted || B.Open <= 0.f || B.Open > 0.08f) continue;
-		for (FFlPerson& Q : People)
-			if (Q.Role == "guard" && Q.State == FFlPerson::Staying && Q.React <= 0.f && FFlVec::Dist2D(Q.P, B.P) < 16.0)
-			{
-				Q.React = 4.5f;
-				Q.ReactYaw = float(std::atan2(B.P.Y - Q.P.Y, B.P.X - Q.P.X));
-				Q.ReactClip = "salute";
-			}
-	}
 	for (int i = 0; i < int(People.size()); ++i)
 	{
 		FFlPerson& Q = People[i];
@@ -749,6 +834,7 @@ void FFlCrowd::Step(float Dt, float InHour, const FFlTraffic& T, const std::vect
 			if ((Q.Wait -= Dt) < 0.f) Decide(i);
 			continue;
 		}
+		if (Gate(i, Dt, T, Obstacles)) continue;
 		Greet(i, Obstacles);
 		const bool bNewDuty = (Q.State == FFlPerson::Staying || Q.State == FFlPerson::InRank || Q.State == FFlPerson::Playing) && DutyNow(Q) != Q.Duty;
 		if (Q.React > 0.f)

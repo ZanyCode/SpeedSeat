@@ -41,8 +41,10 @@ namespace
 	FFlVec Local(const FVector& W) { const FVector D = (W - UFortState::Centre) * 0.01; return { D.X, D.Y, D.Z }; }
 
 	/** The names the crowd uses -> what the figures can do. */
-	const TCHAR* ClipOf(const FFlPerson& Q)
+	const TCHAR* ClipOf(const FFlPerson& Q, float Clock, bool bGuiding)
 	{
+		// nobody does the same for ever, and neighbours do different things
+		auto Turns = [&Q, Clock](TArrayView<const TCHAR* const> L) { return L[(uint32(Q.Seed) * 7u + uint32((Clock + Q.Seed * 2.7f) / (13.f + Q.Seed % 7))) % uint32(L.Num())]; };
 		const char* C = Q.Clip;
 		auto Is = [C](const char* N) { return FCStringAnsi::Strcmp(C, N) == 0; };
 		if (Is("walk")) return TEXT("walk");
@@ -52,16 +54,27 @@ namespace
 		if (Is("salute")) return TEXT("salute");
 		if (Is("wave")) return Q.Seed % 3 ? TEXT("wave") : TEXT("welcome");
 		if (Is("look_up")) return Q.Seed % 3 ? TEXT("look_up") : TEXT("point_up");
-		if (Is("talk")) return Q.Seed % 2 ? TEXT("talk") : TEXT("listen");
+		if (Is("talk")) { static const TCHAR* const L[] = { TEXT("talk"), TEXT("listen"), TEXT("pockets"), TEXT("talk"), TEXT("mug"), TEXT("listen"), TEXT("stand") }; return Turns(L); }
 		if (Is("work")) return Q.Seed % 3 ? TEXT("work") : TEXT("kneel");
-		if (Is("cheer")) { static const TCHAR* const Watch[] = { TEXT("cheer"), TEXT("pockets"), TEXT("talk"), TEXT("mug") }; return Watch[Q.Seed % 4]; }
+		if (Is("cheer")) { static const TCHAR* const L[] = { TEXT("cheer"), TEXT("pockets"), TEXT("talk"), TEXT("mug"), TEXT("stand") }; return Turns(L); }
+		if (Is("queue")) { static const TCHAR* const L[] = { TEXT("tray"), TEXT("stand"), TEXT("pockets"), TEXT("tray"), TEXT("listen") }; const TCHAR* R = Turns(L); return FFortPeople::Find(R) ? R : TEXT("stand"); }
+		if (Is("signal") && !bGuiding) return Turns(MakeArrayView<const TCHAR* const>({ TEXT("pockets"), TEXT("stand") }));
+		// clips by their own name, and what stands in for one that a figure does not have
+		static const struct { const char* Name; const TCHAR* Clip; const TCHAR* Else; } Own[] = {
+			{ "check", TEXT("check"), TEXT("clipboard") }, { "wave_through", TEXT("wave_through"), TEXT("welcome") }, { "engine", TEXT("engine"), TEXT("work") }, { "lean_wall", TEXT("lean_wall"), TEXT("lean") },
+			{ "smoke", TEXT("smoke"), TEXT("pockets") }, { "hose", TEXT("hose"), TEXT("work") }, { "signal", TEXT("marshal"), TEXT("welcome") }, { "clipboard", TEXT("clipboard"), TEXT("stand") },
+			{ "point", TEXT("point_up"), TEXT("talk") }, { "listen", TEXT("listen"), TEXT("stand") }, { "kneel", TEXT("kneel"), TEXT("work") }, { "eat", TEXT("eat"), TEXT("sit") }, { "cards", TEXT("cards"), TEXT("sit_talk") } };
+		auto Lacks = [&Q](std::initializer_list<const char*> L) { for (const char* F : L) if (Q.Figure == F) return false; return true; };      // fork, cards and clipboard belong to some figures only
+		if (Is("eat") && Lacks({ "soldier_b", "soldier_d", "soldier_g", "mechanic_f", "sailor" }) || Is("cards") && Lacks({ "soldier_d", "sailor" })) return Q.Seed % 2 ? TEXT("sit") : TEXT("sit_talk");
+		if (Is("clipboard") && Lacks({ "soldier_c", "soldier_g", "officer", "radar" })) return TEXT("listen");
+		for (const auto& O : Own) if (Is(O.Name)) return FFortPeople::Find(O.Clip) ? O.Clip : O.Else;
 		if (Is("fish")) return TEXT("fish");
-		if (Is("sit")) return Q.Seed % 2 ? TEXT("sit") : TEXT("sit_talk");
+		if (Is("sit") || Is("sit_talk")) return Q.Seed % 2 ? TEXT("sit") : TEXT("sit_talk");
 		if (Q.State == FFlPerson::Playing) return TEXT("stand");
-		if (Q.Role == "guard") return TEXT("guard");
+		if (Q.Role == "guard") { static const TCHAR* const L[] = { TEXT("guard"), TEXT("stand"), TEXT("guard"), TEXT("pockets"), TEXT("listen") }; return Q.Check >= 0 ? TEXT("stand") : Turns(L); }
 		if (Q.Role == "officer") return Q.Seed % 2 ? TEXT("clipboard") : TEXT("binoculars");
-		static const TCHAR* const Idle[] = { TEXT("stand"), TEXT("pockets"), TEXT("mug"), TEXT("lean") };
-		return Q.State == FFlPerson::Staying ? Idle[Q.Seed % 3] : TEXT("stand");
+		static const TCHAR* const Idle[] = { TEXT("stand"), TEXT("pockets"), TEXT("mug") };
+		return Q.State == FFlPerson::Staying ? Turns(Idle) : TEXT("stand");
 	}
 
 	/** What they say, by what they do. */
@@ -309,6 +322,13 @@ void AFortLife::BeginPlay()
 	BoatRadar = Boat ? AddMesh(*(FString(Folder) + TEXT("SM_FortBoat_Radar")), Boat) : nullptr;
 	if (BoatRadar) BoatRadar->SetRelativeLocation(FVector(-90.0, 0, 605.0));
 
+	// on deck: one at the bow with glasses, one beside the bridge, one aft
+	if (const int32 F = Boat ? FigureOf(TEXT("sailor")) : INDEX_NONE; F != INDEX_NONE)
+	{
+		static const TCHAR* const Does[] = { TEXT("binoculars"), TEXT("stand"), TEXT("pockets") };
+		for (int32 i = 0; i < 3; ++i) Crew.Add({ F * 1000 + FFortPeople::Add(Figures[F], FTransform(FQuat::Identity, UFortState::Centre, FVector(0.001)), FFortPeople::RandomLook(TEXT("sailor"), 40 + i), Does[i]), FMoved() });
+	}
+
 	// ---- people
 	const FTransform Away(FQuat::Identity, UFortState::Centre, FVector(0.001));
 	int32 Players = 0;      // counted as the crowd does it, the team follows from it
@@ -318,13 +338,24 @@ void AFortLife::BeginPlay()
 		FShownPerson S;
 		const FString Name(UTF8_TO_TCHAR(Q.Figure.c_str()));
 		S.Figure = FigureOf(Name);
-		if (S.Figure != INDEX_NONE) S.Instance = FFortPeople::Add(Figures[S.Figure], Away, FFortPeople::RandomLook(*Name, int32(i)), TEXT("stand"));
+		for (const FFlPerson::FDuty& D : Q.Duties) S.bDrill |= D.Group <= -2 && D.Group != -1000 && Sim->Crowd.Ranks[-2 - D.Group].Clip[0] == 'm';
+		FFortLook Look = FFortPeople::RandomLook(*Name, int32(i));
+		static const FVector3f Skins[] = { { -1.f, -1.f, -1.f }, { 0.42f, 0.25f, 0.16f }, { 0.20f, 0.105f, 0.060f }, { 0.56f, 0.36f, 0.26f }, { 0.105f, 0.055f, 0.034f } };
+		if (S.bDrill)      // the squad in one dress: beret, the same jacket and trousers
+		{
+			Look = FFortLook();
+			Look.Gear = 2;
+			Look.Skin = Skins[i % 5];
+		}
+		S.bCap = (Look.Gear & 1) != 0;
+		if (S.Figure != INDEX_NONE) S.Instance = FFortPeople::Add(Figures[S.Figure], Away, Look, TEXT("stand"));
 		// whoever plays football changes for it
 		for (const FFlPerson::FDuty& D : Q.Duties)
 			if (D.Group == -1000 && S.Sport < 0)
 				if (const int32 F = FigureOf(TEXT("sport")); F != INDEX_NONE)
 				{
-					FFortLook L = FFortPeople::RandomLook(TEXT("sport"), int32(i));
+					FFortLook L;      // no caps
+					L.Skin = Skins[(i * 2 + 1) % 5];
 					L.Top = Players++ % 2 ? FVector3f(0.55f, 0.05f, 0.03f) : FVector3f(0.03f, 0.12f, 0.42f);
 					S.Sport = F * 1000 + FFortPeople::Add(Figures[F], Away, L, TEXT("stand"));
 				}
@@ -620,7 +651,7 @@ void AFortLife::ShowPeople(const FVector& Eye, const FVector& Look)
 			if (!S.Move.bStill && Put(Figures[S.bSport ? S.Sport / 1000 : S.Figure], S.bSport ? S.Sport % 1000 : S.Instance, S.Move.Last, S.Move)) Dirty |= 1u << (S.bSport ? S.Sport / 1000 : S.Figure);
 			continue;
 		}
-		const bool bSits = Q.Clip[0] == 's' && Q.Clip[1] == 'i' && Q.State == FFlPerson::Staying;       // on a log or bench, which the scan took for ground: the bare ground beside it counts
+		const bool bSits = Q.State == FFlPerson::Staying && (Q.Clip[0] == 's' && Q.Clip[1] == 'i' && Q.Clip[2] == 't' || Q.Clip[0] == 'e' && Q.Clip[1] == 'a' || Q.Clip[0] == 'c' && Q.Clip[1] == 'a' && Q.Clip[3] == 'd');       // on a log or bench, which the scan took for ground: the bare ground beside it counts
 		if (bSits)
 		{
 			double Low = 0.0;
@@ -633,7 +664,7 @@ void AFortLife::ShowPeople(const FVector& Eye, const FVector& Look)
 		W.Z += S.Lift;
 		const bool bSport = S.Sport >= 0 && Q.State == FFlPerson::Playing;
 		const int32 F = bSport ? S.Sport / 1000 : S.Figure, I = bSport ? S.Sport % 1000 : S.Instance;
-		const FVector Size(bOut ? 0.96 + 0.02 * (Q.Seed % 5) : 0.001);
+		const FVector Size(!bOut ? 0.001 : S.bDrill ? 1.0 : 0.96 + 0.02 * (Q.Seed % 5));
 		if (S.Sport >= 0 && bSport != S.bSport)        // the other one goes
 		{
 			const int32 Fo = bSport ? S.Figure : S.Sport / 1000, Io = bSport ? S.Instance : S.Sport % 1000;
@@ -645,11 +676,15 @@ void AFortLife::ShowPeople(const FVector& Eye, const FVector& Look)
 		S.bSport = bSport;
 		S.bOut = bOut;
 		if (Put(Figures[F], I, FTransform(FRotator(0, FMath::RadiansToDegrees(Q.Yaw), 0), W, Size), S.Move)) Dirty |= 1u << F;
-		const TCHAR* Clip = ClipOf(Q);
+		const TCHAR* Clip = ClipOf(Q, Clock, Sim->Guide.Active());
+		if (S.bCap && FCString::Strncmp(Clip, TEXT("tray"), 4) == 0) Clip = TEXT("stand");      // cap and tray are one place in the figure
 		const float V = Q.ClipSpeed > 0.05f ? FMath::RoundToFloat(Q.ClipSpeed * 5.f) / 5.f : -1.f;
 		if (S.Clip != Clip || !FMath::IsNearlyEqual(V, S.Speed, 0.01f))
 		{
-			FFortPeople::Play(Figures[F], I, Clip, V);
+			float Phase = -1.f;
+			if (S.bDrill && Q.State == FFlPerson::InRank && V > 0.f)      // in step: the same foot for all of them, whenever they began
+				if (const FFortClip* K = FFortPeople::Find(Clip); K && K->Metres > 0.f) Phase = FMath::Frac(V / K->Metres * float(GetWorld()->GetTimeSeconds()));
+			FFortPeople::Play(Figures[F], I, Clip, V, Phase);
 			S.Clip = Clip;
 			S.Speed = V;
 			Dirty |= 1u << F;
@@ -758,7 +793,7 @@ void AFortLife::ShowCars(float Dt, const FVector& Eye, const FVector& Look)
 		if (S.Driver >= 0 && Dist < 20000.0)
 		{
 			const FVector Seat = S.bLorry ? FVector(105, -55, 152 - 53) : FVector(-5, -38, 86 - 53);
-			if (Put(Figures[S.Driver / 1000], S.Driver % 1000, FTransform(FQuat::Identity, Seat, bRuns ? FVector(0.95) : FVector(0.001)) * Body, S.DriverMove)) Drivers |= 1u << S.Driver / 1000;
+			if (Put(Figures[S.Driver / 1000], S.Driver % 1000, FTransform(FQuat::Identity, Seat, bRuns || bGuide ? FVector(0.95) : FVector(0.001)) * Body, S.DriverMove)) Drivers |= 1u << S.Driver / 1000;
 		}
 		if (Lamps > 0.25f && bRuns && Dist < 30000.0) Lit.Add({ Dist, Body, S.bLorry });
 	}
@@ -799,6 +834,13 @@ void AFortLife::ShowBoat(float Dt, const FVector& Eye)
 	C.Z = 6.0 * FMath::Sin(Clock * 1.1f);
 	const FRotator Rot(0.6f * FMath::Sin(Clock * 0.9f) + (Speed > 5.f ? 2.2f : 0.3f), Dir.Rotation().Yaw, 1.6f * FMath::Sin(Clock * 0.7f) - Lean);
 	Boat->SetWorldLocationAndRotation(C, Rot);
+	if (Dist < 70000.0)
+	{
+		static const FTransform Deck[] = { FTransform(FRotator(0, 0, 0), FVector(490, 25, 164)), FTransform(FRotator(0, 25, 0), FVector(150, 192, 133)), FTransform(FRotator(0, 200, 0), FVector(-690, -80, 117)) };
+		bool bNew = false;
+		for (int32 i = 0; i < Crew.Num(); ++i) bNew |= Put(Figures[Crew[i].Key / 1000], Crew[i].Key % 1000, Deck[i] * Boat->GetComponentTransform(), Crew[i].Value);
+		if (bNew) Figures[Crew[0].Key / 1000]->MarkRenderInstancesDirty();
+	}
 	if (BoatRadar && Dist < 60000.0) BoatRadar->SetRelativeRotation(FRotator(0, FMath::Fmod(Clock * 144.f, 360.f), 0));
 	const FVector Vel = Dir * Speed * 100.0;
 	if (UFortEffects* Fx = UFortEffects::Get(this)) Fx->Wake(BoatKey, C + Dir * 930.0, Vel, 1900.f, 470.f);

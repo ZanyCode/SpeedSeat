@@ -38,7 +38,6 @@ TOP = 13.0
 LOOPS = [("command", 1, "bunker", 24), ("west", 1, "westkap", 4), ("mole", 1, "mole", 4), ("summit", 1, "radar", 4), ("north", 1, "nordkap", 4), ("east", 1, "ostkueste", 4), ("south", 1, "suedost", 4)]
 # Places beside a lane: name, road, near this point, +1 = lane in the direction of the road, m to the side, m to get there, who, 1 = under a roof or trees, s to stay
 BAYS = [
-    ("lager_tor",   "ring", (-312, 205), 1, 3.8, 17, "all", 0, 25, 60),
     ("lager_kueche", "ring", (-322, 315), 1, 3.8, 17, "all", 0, 40, 90),
     ("hof_1", "ring", (-392, 545), 1, 22, 36, "all", 1, 50, 140),
     ("hof_2", "ring", (-392, 545), 1, 27, 38, "all", 1, 50, 140),
@@ -58,8 +57,10 @@ BAYS = [
     ("silo_platz", "north", (850, -45), 1, 3.8, 17, "lorry", 0, 40, 80),
     ("serpentine", "summit", (262, 850), 1, 3.8, 17, "all", 1, 30, 50),
 ]
-# Across the runway and back: from the lane of the ring near the first point, along the others, back to the lane near the last
-DETOURS = [("piste", "ring", 1, (-727, 150), [(-752, 78), (-800, 60), (-880, 60), (-899, 110), (-899, 575), (-870, 603), (-740, 603), (-690, 604)], -1, (-641, 624), "car", 4, 9)]
+# Longer side ways: from the lane of the ring near the first point, along the others, back to the lane near the last
+DETOURS = [("piste", "ring", 1, (-727, 150), [(-752, 78), (-800, 60), (-880, 60), (-899, 110), (-899, 575), (-870, 603), (-740, 603), (-690, 604)], -1, (-641, 624), "car", 4, 9),
+           # through the gate of the camp, past canteen and tents to the headquarters, round the parade ground and out again
+           ("stab", "ring", 1, (-295.5, 160), [(-318, 197), (-335, 198.4), (-441, 198.4), (-467, 189), (-477, 160), (-480, 110), (-480, 17), (-411, 17), (-410.5, 100), (-416, 142), (-435.8, 168.9), (-459.7, 201.8), (-332, 201.8), (-318, 203)], 1, (-297.5, 240), "car", 25, 55, (-441, 17))]
 # Barriers: name, road, near this point, +1 / -1 / 0 = both lanes
 BARRIERS = [("schranke_west", "west", (-640, -300), 0), ("schranke_hafen", "mole", (-352, -178), 0), ("schranke_bunker", "command", (250, 440), 0)]
 # Stop lines at the ends of the runway, red while somebody lands or takes off: name, road, in front of this point, lane
@@ -427,7 +428,7 @@ def split(chain, i0, i1, name, p, who, cover, lo, hi, at):
     stops.append((name, s, s.length * at, who, cover, lo, hi))
 
 
-def detour(where, name, road, way, q0, pts, way1, q1, who, lo, hi):
+def detour(where, name, road, way, q0, pts, way1, q1, who, lo, hi, stand=None):
     a, i, _ = lane_near(where, road, q0, way)
     b, j, _ = lane_near(where, road, q1, way1)
     body = rounded([a.p[max(i - 12, 0)]] + pts + [b.p[min(j + 12, b.length)]], 20)
@@ -442,7 +443,7 @@ def detour(where, name, road, way, q0, pts, way1, q1, who, lo, hi):
     s = add("bucht_" + name, p, "bay")
     a.next.append(s.id)
     s.next.append(after.id)
-    stops.append((name, s, s.length * .5, who, 0, lo, hi))
+    stops.append((name, s, nearest(s.p, stand)[0] if stand else s.length * .5, who, 0, lo, hi))
 
 
 # ---------------------------------------------------------------- which stretches touch each other

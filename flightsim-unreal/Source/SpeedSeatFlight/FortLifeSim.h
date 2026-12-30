@@ -90,6 +90,7 @@ struct FFlVehicle
 	struct FHeld { int Zone; int In, Out; double From, To; };
 	std::vector<FHeld> Held;
 	float HornIn = 0.f, BarrierWait = 0.f;
+	bool bCheck = false;                // a guard is on his way to its window or looks at the papers
 	int Convoy = -1;                    // place in the convoy between the yard and the quay
 };
 

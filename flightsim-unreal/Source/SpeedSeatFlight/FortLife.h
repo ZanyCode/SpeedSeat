@@ -53,7 +53,7 @@ public:
 private:
 	/** An instance that moves: where it was in the last picture, for the motion vectors (without them everything that walks is smeared). */
 	struct FMoved { FTransform Last; uint32 At = 0; bool bStill = false; };
-	struct FShownPerson { FMoved Move; int32 Figure = -1, Instance = -1, Sport = -1; FString Clip; float Speed = -1.f, Lift = 0.f, LiftTo = 0.f; bool bOut = false, bSport = false; };
+	struct FShownPerson { FMoved Move; int32 Figure = -1, Instance = -1, Sport = -1; FString Clip; float Speed = -1.f, Lift = 0.f, LiftTo = 0.f; bool bOut = false, bSport = false, bDrill = false, bCap = false; };
 	struct FShownCar { UStaticMeshComponent* Body = nullptr; int32 Wheels = 0; bool bLorry = true, bSolid = false; float FrontLift = 0.f, RearLift = 0.f, Roll = 0.f, FrontTo = 0.f, RearTo = 0.f, RollTo = 0.f, Nod = 0.f, Rev = 0.f; int32 Driver = -1; FMoved DriverMove, WheelMove[10]; };
 	struct FWheel { FVector At; float Radius; float ScaleY; bool bSteer; };
 	struct FPart { TWeakObjectPtr<AActor> Actor; FRotator Rest; float Rpm = 0.f; int32 Barrier = -1; int32 Kind = 0; float Angle = 0.f; };
@@ -63,6 +63,7 @@ private:
 	TArray<FShownCar> Cars;                   // as Sim's vehicles, then the follow-me car
 	TArray<FWheel> WheelsOf[2];               // lorry, car
 	TArray<FPart> Parts;
+	TArray<TPair<int32, FMoved>> Crew;         // of the patrol boat
 	TArray<FVector> BoatLine;
 	double BoatAt = 0.0;
 	float Clock = 0.f, SinceLowPass = 100.f, SinceTower = 100.f, NoticeAge = 100.f, SinceSeen = 0.f, ShownHour = -1.f;

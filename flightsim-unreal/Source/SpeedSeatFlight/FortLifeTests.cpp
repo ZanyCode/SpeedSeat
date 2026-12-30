@@ -33,6 +33,7 @@ namespace
 		{
 			std::vector<FFlObstacle> Road = Visitor;
 			S.Crowd.PeopleOnRoads(Road);
+			S.Crowd.AtTheGates(S.Traffic);
 			S.Traffic.Step(Dt, Road);
 			S.Hour = FMath::Fmod(S.Hour + Dt * HourPerS, 24.f);
 			S.Crowd.Step(Dt, S.Hour, S.Traffic, Visitor);

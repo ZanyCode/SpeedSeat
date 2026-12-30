@@ -165,10 +165,10 @@ void AFortLife::Check(ACessnaPawn* P, float Dt)
 /** -fortscenes: frame strips of things that move, from fixed places at eye height: Saved/Screenshots/visit_*.png, then quits. */
 void AFortLife::Scenes(float Dt)
 {
-	struct FScene { const TCHAR* Name; double X, Y, Tx, Ty; int32 Kind; float Every; int32 Num; };      // kind 1: when a vehicle is near, 2: a rank, 3: the boat, 4: anybody who moves
+	struct FScene { const TCHAR* Name; double X, Y, Tx, Ty; int32 Kind; float Every; int32 Num; };      // kind 1: when a vehicle is near, 2: a rank, 3: the boat, 4: anybody who moves, 5: a guard at a barrier has somebody to look after, 6: porters with crates
 	static const FScene All[] = {
-		{ TEXT("convoy"), -346, -179, -358, -172, 1, 0.8f, 14 }, { TEXT("squad"), -423, 84, -429, 66, 2, 0.5f, 8 },
-		{ TEXT("football"), -520, 212, -540, 222, 4, 0.5f, 8 }, { TEXT("porters"), -214, -370, -203, -386, 2, 0.7f, 8 }, { TEXT("boat"), 0, 0, 0, 0, 3, 1.5f, 6 } };
+		{ TEXT("gate"), -344.6, -179.4, -353.5, -174.7, 5, 0.9f, 22 }, { TEXT("squad"), -423, 84, -429, 66, 2, 0.5f, 8 },
+		{ TEXT("football"), -520, 212, -540, 222, 4, 0.5f, 8 }, { TEXT("porters"), -214, -370, -203, -386, 6, 0.7f, 8 }, { TEXT("boat"), 0, 0, 0, 0, 3, 1.5f, 6 } };
 	static ACameraActor* Cam = nullptr;
 	static int32 At = 0, Shots = 0;
 	static float T = 0.f, Wait = 0.f;
@@ -205,7 +205,9 @@ void AFortLife::Scenes(float Dt)
 	{
 		if (S.Kind == 1) for (const FFlVehicle& V : Sim->Traffic.Vehicles) if (V.V > 0.5f && Sees(V.Middle(), 28.0)) return true;
 		if (S.Kind == 2) for (const FFlPerson& Q : Crowd.People) if (Q.State == FFlPerson::InRank && Q.V > 0.5f && Sees(Q.P, 16.0)) return true;
+		if (S.Kind == 6) for (const FFlPerson& Q : Crowd.People) if (Q.V > 0.5f && FCStringAnsi::Strcmp(Q.Clip, "carry_walk") == 0 && Sees(Q.P, 14.0)) return true;
 		if (S.Kind == 4) for (const FFlPerson& Q : Crowd.People) if (Q.V > 0.5f && Sees(Q.P, 12.0)) return true;
+		if (S.Kind == 5) for (const FFlPerson& Q : Crowd.People) if (Q.Check >= 0 && Sees(Q.P, 30.0)) return true;
 		return S.Kind == 0 || S.Kind == 3;
 	};
 	bool bNow = Now();

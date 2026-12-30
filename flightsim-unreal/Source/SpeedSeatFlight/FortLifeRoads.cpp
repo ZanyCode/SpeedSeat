@@ -250,6 +250,8 @@ bool FFlTraffic::Depart(int Who)
 		// not always the nearest one: the far ends of the island get visitors too. The crane and the apron want lorries.
 		float Score = Rng.Range(0.f, 100.f) + T * 0.12f;
 		if (Stops[k].Who != "all") Score -= 25.f;
+		const FFlSeg::FPoint& Q = Segs[Stops[k].Seg].P[0];
+		if (FFlVec::Dist2D({ Q.X, Q.Y }, { -470.0, 200.0 }) < 520.0) Score -= 38.f;      // between camp, yard, quay and apron there is always something to fetch
 		if (Score < BestScore) { BestScore = Score; To = k; Best = Way; }
 	}
 	if (To < 0) return false;
@@ -424,7 +426,7 @@ void FFlTraffic::Drive(int Who, float Dt, const std::vector<FFlObstacle>& Obstac
 				{
 					Limit(D - 3.0, "barrier");
 					if (D < 7.0 && V.V < 0.5f) V.BarrierWait += Dt;
-					if (V.BarrierWait > 1.8f) Bar.Hold = 4.f;
+					if (V.BarrierWait > (V.bCheck ? 16.f : 2.5f)) Bar.Hold = 5.f;      // nobody there: it opens by itself
 				}
 				else if (D < 25.0) { Bar.Hold = std::max(Bar.Hold, 1.5f); V.BarrierWait = 0.f; }
 			}

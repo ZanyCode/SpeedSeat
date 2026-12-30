@@ -66,6 +66,8 @@ struct FFlPerson
 	const char* ReactClip = "";
 	int Tries = 0;              // how often it got stuck on this way
 	int Slot = 0;               // in a rank or a team
+	int Check = -1, Phase = 0;  // guard at a barrier: the vehicle he looks after; 0 sees it come, 1 walks to its window, 2 papers, 3 back, 4 waves it through
+	float CheckFor = 0.f;
 };
 
 /** People that keep their places relative to each other: a patrol of two, the squad. */
@@ -111,6 +113,8 @@ public:
 	void Step(float Dt, float Hour, const FFlTraffic& T, const std::vector<FFlObstacle>& Obstacles);
 	/** An aircraft passes low over the base: heads up, arms up. */
 	void LowPass(const FFlVec& P, float Reach);
+	/** What the guards at the barriers tell the traffic; call it before every step of the traffic. */
+	void AtTheGates(FFlTraffic& T);
 	/** What drivers have to look out for. */
 	void PeopleOnRoads(std::vector<FFlObstacle>& Out) const;
 	bool Outside(const FFlPerson& Q) const { return Q.State != FFlPerson::Inside; }
@@ -134,6 +138,9 @@ private:
 	bool Taken(const FFlVec& P, int Who, float R, const FFlTraffic& T, const std::vector<FFlObstacle>& Obstacles) const;
 	void StepRank(FFlRank& R, float Dt, const FFlTraffic& T, const std::vector<FFlObstacle>& Obstacles);
 	void StepFootball(float Dt, const FFlTraffic& T, const std::vector<FFlObstacle>& Obstacles);
+	std::vector<int> GateOf;              // per group: the barrier it guards, or -1
+	std::vector<int> Cleared;             // barriers that may open
+	bool Gate(int Who, float Dt, const FFlTraffic& T, const std::vector<FFlObstacle>& Obstacles);
 	void Greet(int Who, const std::vector<FFlObstacle>& Obstacles);
 	FFlVec SlotOf(const FFlRank& R, int Slot, float& Yaw) const;
 	FFlVec PitchPoint(double Along, double Across) const;

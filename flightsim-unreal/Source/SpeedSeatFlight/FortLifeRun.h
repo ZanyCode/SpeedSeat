@@ -36,6 +36,7 @@ struct FFortLifeSim : public TSharedFromThis<FFortLifeSim>
 			if (Guide.State != FFlGuide::Home) Road.push_back({ Guide.P, 2.2f, false });
 			const size_t Mine = Road.size();
 			if (bCrowd) Crowd.PeopleOnRoads(Road);
+			if (bCrowd) Crowd.AtTheGates(Traffic);
 			Traffic.Step(Dt / N, Road);
 			Guide.Step(Dt / N, bTaxi, Aircraft, Heading, Speed);
 			Road.resize(Mine);
