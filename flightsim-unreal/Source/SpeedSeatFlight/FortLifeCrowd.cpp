@@ -689,10 +689,10 @@ void FFlCrowd::Greet(int Who, const std::vector<FFlObstacle>& Obstacles)
 	{
 		if (!O.bPlayer || std::abs(O.P.Z - Q.P.Z) > 3.0) continue;
 		const double D = FFlVec::Dist2D(O.P, Q.P);
-		if (D > 7.5 || D < 0.2) continue;
+		if (D > (Q.Role == "guard" ? 14.0 : 7.5) || D < 0.2) continue;      // a guard sees across his whole gate
 		const bool bStands = Q.State == FFlPerson::Staying;
-		// whoever marches or plays goes on; some of the others are busy too
-		if (Q.State == FFlPerson::InRank && Ranks[-2 - Q.Duty].Clip[0] == 'm' || Q.State == FFlPerson::Playing || Rng.Frand() < 0.25f) { Q.Calm = Rng.Range(6.f, 15.f); return; }
+		// whoever marches or plays goes on; some of the others are busy too, but never a guard
+		if (Q.State == FFlPerson::InRank && Ranks[-2 - Q.Duty].Clip[0] == 'm' || Q.State == FFlPerson::Playing || Q.Role != "guard" && Rng.Frand() < 0.25f) { Q.Calm = Rng.Range(6.f, 15.f); return; }
 		Q.React = Rng.Range(3.5f, 5.5f);
 		Q.ReactYaw = float(std::atan2(O.P.Y - Q.P.Y, O.P.X - Q.P.X));
 		Q.ReactClip = Q.Role == "guard" || Q.Role == "patrol" ? "salute" : Rng.Frand() < (bStands ? 0.4f : 0.7f) ? "wave" : "talk";
