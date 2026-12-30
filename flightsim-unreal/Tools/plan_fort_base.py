@@ -74,7 +74,8 @@ def taken():
             r.append(("spot", t[1], [(float(t[2]), float(t[3]))], 0.8))
     a = P.CAMP
     r.append(("fence", "camp", [(a[0], a[2]), (a[1], a[2]), (a[1], a[3]), (a[0], a[3]), (a[0], a[2])], 1.0))
-    r.append(("pitch", "pitch", rect(-535, 225, 90, -15, 15, -10, 10), 0))
+    x, y, yaw, a, b = F.PITCH
+    r.append(("pitch", "pitch", rect(x, y, yaw, -a, a, -b, b), 0))
     return r
 
 
