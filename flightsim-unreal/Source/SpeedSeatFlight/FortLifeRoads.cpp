@@ -557,3 +557,164 @@ bool FFlTraffic::Coming(const FFlVec& P, float Radius, float Seconds) const
 	}
 	return false;
 }
+
+// ---------------------------------------------------------------- the follow-me car
+
+bool FFlGuide::Read(const std::vector<std::string>& W)
+{
+	for (size_t i = 0; i + 2 < W.size(); )
+	{
+		const std::string& K = W[i];
+		const FFlVec A(Num(W[i + 1]), Num(W[i + 2]));
+		if (K == "home" && i + 3 < W.size()) { HomeP = A; HomeYaw = Num(W[i + 3]) * 0.01745329252; i += 4; }
+		else if (K == "stand") { Stand = A; i += 3; }
+		else if (K == "runway" && i + 4 < W.size()) { RunA = A; RunB = { Num(W[i + 3]), Num(W[i + 4]) }; i += 5; }
+		else if (K == "exit") { ++i; while (i + 1 < W.size()) { Exit.push_back({ Num(W[i]), Num(W[i + 1]) }); i += 2; } }
+		else return false;
+	}
+	P = HomeP;
+	Yaw = HomeYaw;
+	bThere = Exit.size() >= 2;
+	return bThere;
+}
+
+bool FFlGuide::OnRunway(const FFlVec& Q, double Margin) const
+{
+	const FFlVec D = RunB - RunA, R = Q - RunA;
+	const double L = std::max(D.Size2D(), 1.0), A = (R.X * D.X + R.Y * D.Y) / L, B = (R.X * D.Y - R.Y * D.X) / L;
+	return A > -60.0 && A < L + 60.0 && std::abs(B) < 23.0 + Margin;
+}
+
+void FFlGuide::Plan(const FFlVec& From)
+{
+	std::vector<FFlVec> C = { From };
+	if (OnRunway(From, 2.0)) C.insert(C.end(), Exit.begin(), Exit.end());
+	else
+	{
+		// already off the runway: join where the way is nearest
+		size_t Best = 0;
+		for (size_t i = 0; i < Exit.size(); ++i) if (FFlVec::Dist2D(Exit[i], From) < FFlVec::Dist2D(Exit[Best], From)) Best = i;
+		C.insert(C.end(), Exit.begin() + Best, Exit.end());
+	}
+	C.push_back(Stand);
+	Line.clear();
+	for (size_t i = 0; i + 1 < C.size(); ++i)
+	{
+		const FFlVec D = C[i + 1] - C[i];
+		const int N = int(D.Size2D());
+		for (int k = 0; k < N; ++k) Line.push_back(C[i] + D * (double(k) / N));
+	}
+	Line.push_back(Stand);
+	for (int Pass = 0; Pass < 60; ++Pass)
+		for (size_t i = 3; i + 3 < Line.size(); ++i) Line[i] = (Line[i - 3] + Line[i] + Line[i + 3]) * (1.0 / 3.0);
+}
+
+int FFlGuide::Nearest(const FFlVec& Q) const
+{
+	int B = 0;
+	double D = 1e18;
+	for (int i = 0; i < int(Line.size()); ++i) if (const double E = FFlVec::Dist2D(Line[i], Q); E < D) { D = E; B = i; }
+	return B;
+}
+
+/** A car that is steered towards a point; it cannot turn tighter than 6 m. */
+void FFlGuide::Steer(float Dt, const FFlVec& To, float Want)
+{
+	const FFlVec D = To - P;
+	double Off = std::atan2(D.Y, D.X) - Yaw;
+	while (Off > 3.14159265) Off -= 6.2831853;
+	while (Off < -3.14159265) Off += 6.2831853;
+	const double Dist = std::max(D.Size2D(), 4.0);
+	const double Bend = std::min(std::max(std::abs(Off) > 1.6 ? (Off > 0 ? 1.0 : -1.0) : 2.0 * std::sin(Off) / Dist, -1.0 / 6.0), 1.0 / 6.0);
+	SteerDeg += float(std::min(std::max(std::atan(Bend * 2.4) * 57.3 - SteerDeg, -60.0 * Dt), 60.0 * Dt));
+	const double Real = std::tan(SteerDeg / 57.3) / 2.4;
+	Want = std::min(Want, float(std::sqrt(2.6 / std::max(std::abs(Real), 0.004))));
+	V += std::min(std::max(Want - V, -3.5f * Dt), 2.f * Dt);
+	V = std::max(V, 0.f);
+	Yaw += V * Real * Dt;
+	P = P + FFlVec(std::cos(Yaw), std::sin(Yaw)) * double(V * Dt);
+	Way += V * Dt;
+}
+
+void FFlGuide::Step(float Dt, bool bTaxi, const FFlVec& A, double Heading, float Speed)
+{
+	if (!bThere) return;
+	Age += Dt;
+	const double ToStand = FFlVec::Dist2D(A, Stand);
+	if (!bTaxi && FFlVec::Dist2D(A, Stand) > 60.0) bServed = false;         // it has gone: next time again
+	if (State == Home || State == Return)
+	{
+		if (bTaxi && !bServed && Speed < 28.f && ToStand > 25.0)
+		{
+			State = Meet;
+			Age = Alone = 0.f;
+			Plan(A + FFlVec(std::cos(Heading), std::sin(Heading)) * double(Speed * 3.f));
+		}
+	}
+	else if (!bTaxi) { State = Return; }
+	if (State == Home) { V = 0.f; SteerDeg = 0.f; return; }
+	if (State == Return)
+	{
+		// round the stand, not through the aircraft on it
+		FFlVec To = HomeP;
+		if (bTaxi || ToStand < 40.0)
+		{
+			const FFlVec D = HomeP - P, R = A - P;
+			const double L = std::max(D.Size2D(), 0.1), T = (R.X * D.X + R.Y * D.Y) / L, Side = (R.X * D.Y - R.Y * D.X) / L, Far = R.Size2D();
+			if (T > 0.0 && T < L && std::abs(Side) < 17.0)
+			{
+				// round it on the side where the car is already, at 19 m
+				const double K = Side >= 0.0 ? 1.0 : -1.0;
+				const FFlVec N(-D.Y / L * K, D.X / L * K);
+				To = A + N * 19.0;
+				if (Far < 19.0) To = P + N * 12.0 - R * (8.0 / std::max(Far, 0.5));
+			}
+		}
+		const double L = FFlVec::Dist2D(P, HomeP);
+		if (L < 3.5)
+		{
+			// into its place, and straight
+			State = Home;
+			V = 0.f;
+			return;
+		}
+		Steer(Dt, To, float(std::min(9.0, 0.8 + L * 0.5)));
+		return;
+	}
+	if (FFlVec::Dist2D(A, Line[Nearest(A)]) > 18.0 && (State == Meet || OnRunway(A, 5.0)))      // it rolls the other way
+	{
+		Plan(A + FFlVec(std::cos(Heading), std::sin(Heading)) * double(Speed * 2.f));
+		if (State == Lead && FFlVec::Dist2D(P, A) > 80.0) State = Meet;
+	}
+	const int N = int(Line.size()), Ia = Nearest(A), Ic = Nearest(P);
+	const FFlVec Dir = [&]() { const FFlVec D = Line[std::min(Ia + 3, N - 1)] - Line[std::max(Ia - 3, 0)]; const double L = std::max(D.Size2D(), 0.1); return D * (1.0 / L); }();
+	if (State == Meet)
+	{
+		// along its way towards it, to a point well ahead of it, then round into its direction
+		const int M = std::min(Ia + 55 + int(Speed * 3.f), N - 1);
+		const double Off = FFlVec::Dist2D(P, Line[Ic]);
+		if (FFlVec::Dist2D(P, Line[M]) < 14.0 || Off < 12.0 && Ic < M + 20) { State = Lead; bMet = true; Age = 0.f; }
+		else if (Off > 25.0 && Ic > M + 40) Steer(Dt, Line[Ic], 14.f);
+		else
+		{
+			const int K = std::max(Ic - 18, M);
+			const FFlVec D = Line[K] - Line[std::max(K - 4, 0)];
+			const double L = std::max(D.Size2D(), 0.1);
+			Steer(Dt, Line[K] + FFlVec(D.Y / L, -D.X / L) * (OnRunway(Line[K], 0.0) ? 14.0 : 5.0), 14.f);       // on its own side, clear of the wings
+		}
+		if (Age > 120.f) State = Return;
+		return;
+	}
+	// ahead of it, never nearer than 22 m
+	const double Ahead = std::min(double(Ic - Ia), FFlVec::Dist2D(A, P));
+	float Want = float(Speed + (34.0 - Ahead) * 0.4);
+	if (Speed < 0.6f && Ahead > 26.0) Want = 0.f;
+	if (Ic >= N - 2 || FFlVec::Dist2D(P, Line[N - 1]) < 14.0) Want = Ahead < 22.0 ? 4.f : 0.f;      // it rolls on past the stand and makes room
+	const FFlVec Aim = Ic + 9 < N ? Line[Ic + 9] : Line[N - 1] + (Line[N - 1] - Line[std::max(N - 12, 0)]) * 2.0;
+	Steer(Dt, Aim, std::min(std::max(Want, 0.f), 16.f));
+	(void)Dir;
+	if (ToStand < 13.0 && Speed < 1.f) { bArrived = true; bServed = true; State = Return; return; }
+	// it does not want to come along
+	Alone = FFlVec::Dist2D(A, Line[Ia]) > 45.0 || Speed < 0.5f && Ahead < 60.0 ? Alone + Dt : 0.f;
+	if (Alone > 120.f || FFlVec::Dist2D(A, P) > 260.0) { bServed = true; State = Return; }
+}

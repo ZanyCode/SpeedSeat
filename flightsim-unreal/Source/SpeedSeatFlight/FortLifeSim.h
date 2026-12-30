@@ -168,3 +168,41 @@ private:
 	double ZoneLimit(int Who, double Look);
 	void Drive(int Who, float Dt, const std::vector<FFlObstacle>& Obstacles);
 };
+
+// ---------------------------------------------------------------- the follow-me car
+
+/**
+ * Leads an aircraft that has landed from the runway to its stand: drives out to meet it, turns round in front of it, keeps ahead of it as
+ * fast as it taxis, waits when it waits, and drives home when it stands there, takes off again or goes its own way.
+ *   guide home <x> <y> <yaw> stand <x> <y> runway <x1> <y1> <x2> <y2> exit <x> <y> ...      (exit: from the runway to the stand)
+ */
+class FFlGuide
+{
+public:
+	enum EState : uint8_t { Home, Meet, Lead, Return };
+	EState State = Home;
+	FFlVec P;                       // middle between the axles, on the ground (z is up to the actor)
+	double Yaw = 0.0, Way = 0.0;
+	float V = 0.f, SteerDeg = 0.f;
+	bool bThere = false;            // is there one at all?
+	bool bArrived = false;          // the aircraft has just reached its stand; whoever reads it sets it back
+	bool bMet = false;              // it has just taken over
+	FFlVec Stand;
+
+	bool Read(const std::vector<std::string>& W);
+	/** Aircraft: middle, heading (rad), speed over ground; bTaxi = on the ground near the airfield and not taking off. */
+	void Step(float Dt, bool bTaxi, const FFlVec& Aircraft, double Heading, float Speed);
+	bool Active() const { return State == Meet || State == Lead; }
+	bool OnRunway(const FFlVec& Q, double Margin) const;
+
+private:
+	FFlVec HomeP, RunA, RunB;
+	double HomeYaw = 0.0;
+	std::vector<FFlVec> Exit;
+	std::vector<FFlVec> Line;       // the way of the aircraft, a point every metre
+	float Age = 0.f, Alone = 0.f;
+	bool bServed = false;
+	void Plan(const FFlVec& From);
+	void Steer(float Dt, const FFlVec& To, float Want);
+	int Nearest(const FFlVec& Q) const;
+};

@@ -15,6 +15,7 @@ int main(int Argc, char** Argv)
 	const uint32_t Seed = Argc > 3 ? atoi(Argv[3]) : 1;
 	FFlTraffic T;
 	FFlCrowd C;
+	FFlGuide Guide;
 	std::string Line;
 	while (std::getline(F, Line))
 	{
@@ -24,8 +25,42 @@ int main(int Argc, char** Argv)
 		if (K.empty() || K[0] == '#') continue;
 		std::vector<std::string> W;
 		while (I >> X) W.push_back(X);
-		if (T.Read(K, W) || C.Read(K, W)) continue;
+		if (T.Read(K, W) || C.Read(K, W) || K == "guide" && Guide.Read(W)) continue;
 		if ((K == "seg" || K == "next" || K == "zone" || K == "stop" || K == "barrier" || K == "light" || K == "person" || K == "spot" || K == "home" || K == "rank" || K == "pitch")) { printf("bad line: %.80s\n", Line.c_str()); return 1; }
+	}
+	// ---- the follow-me car: an aircraft lands at several places, taxis after the car, stops now and then
+	for (int Try = 0; Try < 6 && Guide.bThere; ++Try)
+	{
+		FFlGuide Q = Guide;
+		FFlVec A(-900, Try * 150.0 - 400);
+		double Head = Try % 2 ? -1.5708 : 1.5708;
+		float V = 26.f, Nearest = 1e9f, Took = 0.f, Fast = 0.f;
+		bool bArrived = false;
+		const float Dt = 1.f / 60.f;
+		for (int n = 0; n < 60 * 400 && !(bArrived && Q.State == FFlGuide::Home); ++n)
+		{
+			Q.Step(Dt, true, A, Head, V);
+			if (!bArrived)
+			{
+				float Want = Q.State == FFlGuide::Lead ? std::min(9.f, float(FFlVec::Dist2D(A, Q.P) - 20.0) * 0.5f) : 5.f;
+				if (n % 3000 > 2700) Want = 0.f;
+				FFlVec To = Q.State == FFlGuide::Lead ? Q.P : A + FFlVec(std::cos(Head), std::sin(Head));
+				if (FFlVec::Dist2D(A, Q.Stand) < 35) { To = Q.Stand; Want = std::min(Want + 2.f, float(FFlVec::Dist2D(A, Q.Stand)) * 0.4f); if (FFlVec::Dist2D(A, Q.Stand) < 6) Want = 0.f; }
+				V += std::min(std::max(Want - V, -2.5f * Dt), 1.f * Dt);
+				double Off = std::atan2(To.Y - A.Y, To.X - A.X) - Head;
+				while (Off > 3.1416) Off -= 6.2832;
+				while (Off < -3.1416) Off += 6.2832;
+				Head += std::min(std::max(Off, -0.6 * Dt), 0.6 * Dt) * std::min(V, 3.f) / 3.f;
+				A = A + FFlVec(std::cos(Head), std::sin(Head)) * double(std::max(V, 0.f) * Dt);
+			}
+			Took += Dt;
+			if (FFlVec::Dist2D(A, Q.P) < 10.0 && n % 40 == 0) printf("   %.1f s state %d car %.0f %.0f yaw %.1f v %.1f aircraft %.0f %.0f head %.1f v %.1f\n", Took, Q.State, Q.P.X, Q.P.Y, Q.Yaw, Q.V, A.X, A.Y, Head, V);
+			Nearest = std::min(Nearest, float(FFlVec::Dist2D(A, Q.P)));
+			Fast = std::max(Fast, Q.V);
+			bArrived |= Q.bArrived;
+		}
+		printf("follow-me from y %.0f: %s after %.0f s, never nearer than %.1f m, up to %.0f m/s, back home: %s\n", Try * 150.0 - 400, bArrived ? "at the stand" : "LOST", Took, Nearest, Fast, Q.State == FFlGuide::Home ? "yes" : "NO");
+		if (!bArrived || Nearest < 9.f || Q.State != FFlGuide::Home) return 1;
 	}
 	T.Start(7, 4, Seed);
 	// the scanned ground if there is one, otherwise a plain with some houses

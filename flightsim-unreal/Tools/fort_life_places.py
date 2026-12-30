@@ -16,6 +16,9 @@ HOMES = {
 PITCH = (-535, 225, 90, 27, 17)             # middle, heading of its long side, half length, half width
 PARADE = (-440, 60, 15, 24)                 # middle, half along x, half along y
 
+# the follow-me car: its own place; where a visitor's aircraft is parked; the runway; the way from the runway to the stand
+GUIDE = {"home": (-762, 262, 180), "stand": (-790, 330), "runway": (-900, -650, -900, 950), "exit": (-900, 235, -870, 250, -835, 250, -808, 285)}
+
 
 def row(x, y, n, dx, dy, yaw, clip, lo, hi):
     return [(x + dx * i, y + dy * i, yaw, clip, lo, hi) for i in range(n)]
@@ -87,6 +90,7 @@ def lines():
         L += [f"spot {g} {x:.2f} {y:.2f} {a % 360:.1f} {c} {lo} {hi}" for x, y, a, c, lo, hi in S]
     for n, (clip, v, files, apart, wide, pts) in RANKS.items():
         L.append(f"rank {n} {clip} {v} {files} {apart} {wide} " + " ".join(f"{x} {y}" for x, y in pts))
+    L.append("guide " + " ".join(f"{k} " + " ".join(map(str, v)) for k, v in GUIDE.items()))
     L.append("pitch " + " ".join(map(str, PITCH)))
     k = {}
     for n, role, home, duties in PEOPLE:
