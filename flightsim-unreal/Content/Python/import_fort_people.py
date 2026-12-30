@@ -98,7 +98,7 @@ if (dot(Room, 1.0) > 0.001)                                                     
     Lamp = Own * Room * (0.62 + 0.42 * up + 0.16 * side) * lerp(0.55, 1.0, AO) * 3.18 * (1.0 + 0.25 * sk);
     return glint * 0.6 + 0.0;
 }
-return c * (1.0 + 1.1 * sk + 1.4 * eye) + glint * 3.5;
+return c * (1.0 + .75 * sk) + glint * 2.0;
 """
 
 
@@ -234,7 +234,9 @@ def material(cut=False, gear=False):
 def _texture(name, kind):
     t = B.tex(os.path.join(SRC, f"T_{name}_{kind}.png"), HOME, srgb=kind == "C")
     ch = False
-    for k, v in {"compression_settings": unreal.TextureCompressionSettings.TC_BC7, "max_texture_size": 2048 if kind == "C" else 1024, "lod_group": unreal.TextureGroup.TEXTUREGROUP_WORLD}.items():
+    j = os.path.join(SRC, name + ".json")
+    solid = kind == "C" and os.path.exists(j) and "Cut" not in json.load(open(j)).get("slots", ("Cut",))      # no hair cards: half the size without alpha
+    for k, v in {"compression_settings": unreal.TextureCompressionSettings.TC_DEFAULT if solid else unreal.TextureCompressionSettings.TC_BC7, "compression_no_alpha": solid, "max_texture_size": 2048 if kind == "C" else 1024, "lod_group": unreal.TextureGroup.TEXTUREGROUP_WORLD}.items():
         if t.get_editor_property(k) != v:
             t.set_editor_property(k, v)
             ch = True

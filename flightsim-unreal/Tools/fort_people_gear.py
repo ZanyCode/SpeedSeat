@@ -14,11 +14,11 @@ from mathutils.bvhtree import BVHTree
 import people_props as PP
 
 TAU = 2 * math.pi
-IDS = {n: i + 1 for i, n in enumerate("cap beret helmet chef sailor officer headset glasses vest backpack scarf goggles crate wrench cards mug ladle binoculars clipboard apron moustache badge towel rod".split())}
+IDS = {n: i + 1 for i, n in enumerate("cap beret helmet chef sailor officer headset glasses vest backpack scarf fork crate wrench cards mug ladle binoculars clipboard apron moustache badge towel rod".split())}
 HATS = sum(1 << (IDS[n] - 1) for n in ("cap", "beret", "helmet", "chef", "sailor", "officer"))
 # part of the picture (x, y, size) in 1/8 of its edge, and how many metres that edge covers
 SW = {"camo": (0, 0, 4, .62), "ochre": (4, 0, 2, .40), "olive": (6, 0, 2, .40), "web": (4, 2, 2, .22), "white": (6, 2, 2, .40), "wood": (0, 4, 2, .62), "leather": (2, 4, 2, .30),
-      "black": (4, 4, 1, .20), "metal": (5, 4, 1, .20), "lens": (6, 4, 1, .10), "cards": (7, 4, 1, .125), "emblem": (0, 6, 1, .07), "hair": (1, 6, 1, .09), "paper": (2, 6, 1, .32), "gold": (3, 6, 1, .10), "enamel": (4, 5, 1, .30), "hazard": (5, 5, 1, .30), "stencil": (6, 5, 2, .34)}
+      "black": (4, 4, 1, .20), "metal": (5, 4, 1, .20), "lens": (6, 4, 1, .10), "cards": (7, 4, 1, .125), "emblem": (0, 6, 1, .07), "hair": (1, 6, 1, .09), "paper": (2, 6, 1, .32), "pass": (4, 6, 1, .08), "gold": (3, 6, 1, .10), "enamel": (4, 5, 1, .30), "hazard": (5, 5, 1, .30), "stencil": (6, 5, 2, .34)}
 
 
 def piece(p, sw, gear, tint=0, rough=.8, bone=None, tris=None, uv=None):
@@ -153,12 +153,12 @@ class Fitter:
             P = [r[::-1] for r in P]
         return P
 
-    def strap(self, pts, dirs, w, off, sw="web", gear=0, tint=0, thick=.003):
-        """webbing along points on the body: every point is pushed along its direction onto the cloth"""
+    def strap(self, pts, dirs, w, off, sw="web", gear=0, tint=0, thick=.003, far=.35):
+        """webbing along points on the body: every point is pushed along its direction onto the cloth, from `far` metres away"""
         C = []
         for p, d in zip(pts, dirs):
             d = Vector(d).normalized()
-            h = self.hit(Vector(p) + d * .35, -d, off)
+            h = self.hit(Vector(p) + d * (far[len(C)] if isinstance(far, list) else far), -d, off)
             C.append((h[0] if h else Vector(p) + d * off, d))
         G, N = [], []
         for i, (c, d) in enumerate(C):
@@ -175,43 +175,128 @@ class Fitter:
 
 # ---------------------------------------------------------------- on the head
 
-SIT = .010                                                     # caps and berets sit this much lower than the crown says: hair gives way
-
-
 def crown_of(P):
     M, top, x0, x1, hy = PP.head_frame(P)
     return M, top, x0, x1, hy
 
 
-def cap(P, B):
-    g = IDS["cap"]
-    q = PP.cap(P, lift=.018 - SIT, tip=1)
-    r = [piece(metres(p[:3]), "camo" if P.spec.get("cap", "camo") == "camo" else P.spec["cap"], g, 1, .92, "head", t) for p, t in zip(q, (1100, 260))]
+def seat(P, B, up=.038, tip=-6, roll=0.0):
+    """frame of a hat: X to the front, origin in the middle of its band, `up` metres above the eyes; and the radii of an oval head.
+    What is made in this frame is pulled onto the real head by `fit`"""
     M, top, x0, x1, hy = crown_of(P)
-    rx, cx = (x1 - x0) / 2 + .006, (x0 + x1) / 2
-    K = M @ Matrix.Translation((cx, 0, top - .052 - SIT)) @ Matrix.Rotation(math.radians(1), 4, "Y")
-    G = [[K @ Vector((rx * (1.030 - .10 * ((v - .3) / .7) ** 2 * (v > .3)) * math.cos(u) + .001, (hy + .006) * 1.02 * math.sin(u), .016 + .032 * v)) for u in np.linspace(-.24, .24, 5)] for v in np.linspace(0, 1, 5)]
-    r.append(piece(grid(G), "emblem", g, 0, .7, "head", None, True))
+    B.oval = (x1 - x0) / 2, hy
+    B.K = Matrix.Translation(((x0 + x1) / 2, 0, float(B.eyes[:, 2].mean()) + up)) @ Matrix.Rotation(math.radians(tip), 4, "Y") @ Matrix.Rotation(math.radians(roll), 4, "X")
+    return (B.K, *B.oval)
+
+
+def fit(P, B, pieces, gap=.0035):
+    """band as wide as this head with its hair at every angle, crown as high as this skull; then nothing of the head is left outside"""
+    K, (rx, ry), n = B.K, B.oval, 72
+    I = K.inverted()
+
+    def reach(a, z):
+        d = Vector((math.cos(a), math.sin(a), 0))
+        h = B.tree.ray_cast(K @ (d * .22 + Vector((0, 0, z))), (K.to_3x3() @ -d).normalized())
+        return .22 - h[3] if h[0] and h[3] < .19 else np.nan
+    A = np.linspace(0, TAU, n, endpoint=False)
+    R = np.nanmax(np.array([[reach(a, z) for a in A] for z in (0.0, .008, .016, .024)]), 0)
+    base = np.array([1 / max(1e-6, 1) * PP.skull(a, rx, ry).length for a in A])
+    dirs = np.array([math.atan2(PP.skull(a, rx, ry).y, PP.skull(a, rx, ry).x) for a in A]) % TAU
+    R = np.interp(dirs, A, np.where(np.isnan(R), base, R), period=TAU)
+    q = np.clip((R + gap) / base, .82, 1.22)
+    for _ in range(3):                                         # cloth is stretched: it bridges hollows, it does not follow every lock
+        q = np.maximum(q, (np.roll(q, 1) + np.roll(q, -1)) / 2)
+    q = (np.roll(q, 1) + 2 * q + np.roll(q, -1)) / 4
+    h = B.tree.ray_cast(K @ Vector((0, 0, .3)), (K.to_3x3() @ Vector((0, 0, -1))).normalized())
+    top = .3 - h[3] if h[0] else .08
+    zs = max((I @ v).z for p in pieces for v in p["V"])
+    k = max(1.0, (top + .007 - .016) / max(zs - .016, .01))
+    mid = K @ Vector((0, 0, -.02))
+    for p in pieces:
+        out = []
+        for v in p["V"]:
+            v = I @ v
+            a = float(np.interp(math.atan2(v.y, v.x) % TAU, dirs, q, period=TAU))
+            r = math.hypot(v.x, v.y)
+            if r > rx:                                         # peak and wide tops keep their own reach beyond the band
+                f = (rx * a + r - rx) / r
+            else:
+                f = a
+            v = Vector((v.x * f, v.y * f, .016 + (v.z - .016) * k if v.z > .016 else v.z))
+            v = K @ v
+            d = v - mid
+            L = d.length
+            d /= L
+            h = B.tree.ray_cast(mid + d * .4, -d)
+            w = .4 - h[3] + (.0055 if p["sw"] == "emblem" else .003) if h[0] else 0
+            out.append(mid + d * w if L < w < L + .03 else v)
+        p["V"] = out
+    print("STEP hat", P.name, "band", q.min().round(2), q.max().round(2), "height x", round(k, 2), flush=True)
+    return pieces
+
+
+def peak(rx, ry, long, drop, half=66, bend=.10, thick=.0035):
+    """peak of a cap: starts at the band, curved down at the sides"""
+    V, T, F = [], [], []
+    n, m = 16, 5
+    for layer, dz in ((0, 0.0), (1, -thick)):
+        for i in range(m + 1):
+            for k in range(n + 1):
+                w = math.radians(-half + 2 * half * k / n)
+                t = i / m
+                e = PP.skull(w, rx, ry)
+                d = long * math.cos(w * .68) ** 1.2 * t
+                V.append(Vector((e.x + d, e.y * (1 - .06 * t), .006 - drop * d - bend * e.y * e.y / .08 * t + dz)))
+                T.append((k / n * .2, t * .06))
+        o = layer * (m + 1) * (n + 1)
+        for i in range(m):
+            for k in range(n):
+                f = [o + i * (n + 1) + k, o + (i + 1) * (n + 1) + k, o + (i + 1) * (n + 1) + k + 1, o + i * (n + 1) + k + 1]
+                F.append((f if not layer else f[::-1],) * 2)
+    o = (m + 1) * (n + 1)
+    for k in range(n):
+        f = [m * (n + 1) + k, o + m * (n + 1) + k, o + m * (n + 1) + k + 1, m * (n + 1) + k + 1]
+        F.append((f, f))
+    return V, T, F
+
+
+def cap(P, B):
+    """field cap: soft crown that falls in a little, seam round the top, short peak"""
+    g = IDS["cap"]
+    K, rx, ry = seat(P, B)
+    sw = P.spec.get("cap", "camo")
+
+    def warp(p, i, w):
+        k = max(0.0, min(1.0, p.z / .06))
+        p.z += .006 * k * math.cos(w) - .004 * k * noise.noise(Vector((p.x * 22, p.y * 22, 1.5)))
+        f = 1 + .022 * k * noise.noise(Vector((math.cos(w) * 2.2, math.sin(w) * 2.2, p.z * 30)))
+        return Vector((p.x * f, p.y * f, p.z))
+    prof = [(rx * .985, ry * .985, -.001), (rx + .001, ry + .001, 0), (rx + .001, ry + .001, .020), (rx * 1.012, ry * 1.012, .034), (rx * 1.005, ry * 1.005, .052), (rx * .97, ry * .97, .064), (rx * .90, ry * .90, .071), (rx * .62, ry * .62, .077), (rx * .3, ry * .3, .079), (.001, .001, .079)]
+    r = [piece(metres(moved(PP.lathe(prof, 44, 1, 1, warp=warp, full=True), K)), sw, g, 1, .92, "head", 900)]
+    r.append(piece(metres(moved(PP.tube([warp(PP.skull(w, rx * 1.004 + .001, ry * 1.004 + .001) + Vector((0, 0, .0215)), 0, w) for w in np.linspace(0, TAU, 41)], .0011, 4, 1, 1), K)), "olive", g, 0, .95, "head", 160))
+    r.append(piece(metres(moved(peak(rx, ry, .058, .34, 60, .16), K)), sw, g, 1, .92, "head", 260))
+    r.append(badge(K @ Matrix.Translation((rx + .003, 0, .041)), .032, g, "head"))
     return r
 
 
 def beret(P, B):
+    """felt: a narrow leather band on the head, the cloth lies close and falls over the right ear"""
     g = IDS["beret"]
-    M, top, x0, x1, hy = crown_of(P)
-    cx, rx, ry = (x0 + x1) / 2, (x1 - x0) / 2 + .005, hy + .005
-    K = M @ Matrix.Translation((cx, 0, top - .066 - SIT)) @ Matrix.Rotation(math.radians(-6), 4, "Y") @ Matrix.Rotation(math.radians(-5), 4, "X")
+    K, rx, ry = seat(P, B, .040, -7, -3)
 
     def warp(p, i, w):
-        k = max(0.0, min(1.0, (p.z - .018) / .03))
-        s = max(0.0, -math.sin(w))                             # hangs over the right ear
-        p.y -= .034 * k * (.5 + .5 * s)
-        p.z -= .050 * k * s ** 1.5 + .010 * k * max(0, math.cos(w - .9))
-        p += Vector((math.cos(w), math.sin(w), .5)) * .004 * k * noise.noise(p * 26)
-        return p
-    prof = [(rx * .985, ry * .985, -.002), (rx, ry, .000), (rx, ry, .018), (rx * 1.06, ry * 1.06, .024), (rx * 1.20, ry * 1.22, .034), (rx * 1.24, ry * 1.27, .044), (rx * 1.17, ry * 1.19, .056), (rx * .95, ry * .95, .064), (rx * .6, ry * .6, .069), (rx * .25, ry * .25, .070), (.001, .001, .070)]
-    r = [piece(metres(moved(PP.lathe(prof, 40, 1, 1, warp=warp, full=True), K)), P.spec.get("beret", "olive"), g, 0, .96, "head", 900)]
-    r.append(piece(metres(moved(PP.lathe([(rx + .0012, ry + .0012, -.003), (rx + .0025, ry + .0025, .004), (rx + .0012, ry + .0012, .010)], 40, 1, 1, full=True), K)), "leather", g, 0, .6, "head", 200))
-    r.append(badge(K @ Matrix.Translation(PP.skull(.42, rx + .012, ry + .012) + Vector((0, 0, .030))) @ Matrix.Rotation(.42, 4, "Z"), .032, g, "head"))
+        k = max(0.0, min(1.0, (p.z - .012) / .05))
+        s = max(0.0, math.cos(w + math.pi * .56))              # right side, a little to the back
+        r = min(1.0, math.hypot(p.x / rx, p.y / ry))
+        p.y -= .016 * k * r
+        p.z -= .050 * k * s ** 1.1 * r
+        q = 1 + .20 * k * s ** 1.5 * r
+        p.x, p.y = p.x * q, p.y * q
+        return p + Vector((math.cos(w), math.sin(w), .6)) * .005 * k * noise.noise(p * 24)
+    prof = [(rx * .985, ry * .985, -.001), (rx, ry, 0), (rx + .001, ry + .001, .014), (rx * 1.02, ry * 1.02, .026), (rx * 1.04, ry * 1.04, .040), (rx * 1.02, ry * 1.02, .054), (rx * .92, ry * .92, .067), (rx * .72, ry * .72, .076), (rx * .45, ry * .45, .080), (rx * .2, ry * .2, .081), (.001, .001, .081)]
+    r = [piece(metres(moved(PP.lathe(prof, 48, 1, 1, warp=warp, full=True), K)), P.spec.get("beret", "olive"), g, 0, .97, "head", 1000)]
+    r.append(piece(metres(moved(PP.lathe([(rx + .0012, ry + .0012, -.003), (rx + .0022, ry + .0022, .003), (rx + .0012, ry + .0012, .009)], 40, 1, 1, full=True), K)), "leather", g, 0, .7, "head", 200))
+    r.append(badge(K @ Matrix.Translation(PP.skull(.45, rx + .007, ry + .007) + Vector((0, 0, .034))) @ Matrix.Rotation(.45, 4, "Z"), .030, g, "head"))
     return r
 
 
@@ -268,9 +353,7 @@ def helmet(P, B):
 
 def chef(P, B):
     g = IDS["chef"]
-    M, top, x0, x1, hy = crown_of(P)
-    cx, rx, ry = (x0 + x1) / 2, (x1 - x0) / 2 + .005, hy + .005
-    K = M @ Matrix.Translation((cx, 0, top - .058)) @ Matrix.Rotation(math.radians(-5), 4, "Y")
+    K, rx, ry = seat(P, B)
 
     def warp(p, i, w):
         if i >= 3:
@@ -288,9 +371,7 @@ def chef(P, B):
 def sailor(P, B):
     """round white cap with a turned-up rim, a dark ribbon with two tails"""
     g = IDS["sailor"]
-    M, top, x0, x1, hy = crown_of(P)
-    cx, rx, ry = (x0 + x1) / 2, (x1 - x0) / 2 + .005, hy + .005
-    K = M @ Matrix.Translation((cx, 0, top - .058)) @ Matrix.Rotation(math.radians(-4), 4, "Y") @ Matrix.Rotation(math.radians(4), 4, "X")
+    K, rx, ry = seat(P, B, .050, -7, 3)
     prof = [(rx * .98, ry * .98, 0), (rx, ry, .001), (rx, ry, .028), (rx * 1.17, ry * 1.17, .037), (rx * 1.20, ry * 1.20, .044), (rx * 1.10, ry * 1.10, .053), (rx * .6, ry * .6, .058), (.001, .001, .058)]
     r = [piece(metres(moved(PP.lathe(prof, 40, 1, 1, full=True, warp=lambda p, i, w: p + Vector((0, 0, .004 * math.sin(3 * w) * (i > 2)))), K)), "white", g, 0, .9, "head", 700)]
     r.append(piece(metres(moved(PP.lathe([(rx + .001, ry + .001, .002), (rx + .0022, ry + .0022, .013), (rx + .001, ry + .001, .025)], 40, 1, 1, full=True), K)), "black", g, 0, .7, "head", 160))
@@ -304,9 +385,7 @@ def sailor(P, B):
 def officer(P, B):
     """peaked cap: wide ochre top, dark band, gold cord, badge"""
     g = IDS["officer"]
-    M, top, x0, x1, hy = crown_of(P)
-    cx, rx, ry = (x0 + x1) / 2, (x1 - x0) / 2 + .005, hy + .005
-    K = M @ Matrix.Translation((cx, 0, top - .062)) @ Matrix.Rotation(math.radians(1), 4, "Y")
+    K, rx, ry = seat(P, B, .040, -4)
 
     def warp(p, i, w):
         k = min(1, max(0, (p.z - .036) / .03))
@@ -316,27 +395,7 @@ def officer(P, B):
     r = [piece(metres(moved(PP.lathe(prof, 48, 1, 1, warp=warp, full=True), K)), "ochre", g, 0, .9, "head", 700)]
     r.append(piece(metres(moved(PP.tube([warp(PP.skull(w, rx * 1.272, ry * 1.312) + Vector((0, 0, .073)), 3, w) for w in np.linspace(0, TAU, 49)], .0022, 5, 1, 1), K)), "black", g, 0, .7, "head", 200))
     r.append(piece(metres(moved(PP.lathe([(rx * .98, ry * .98, 0), (rx + .001, ry + .001, 0), (rx + .001, ry + .001, .037)], 40, 1, 1, full=True), K)), "black", g, 0, .85, "head", 160))
-    V, T, F = [], [], []
-    n, m = 16, 5
-    for layer, dz in ((0, 0.0), (1, -.0035)):
-        for i in range(m + 1):
-            for k in range(n + 1):
-                w = math.radians(-66 + 132 * k / n)
-                t = i / m
-                e = PP.skull(w, rx, ry)
-                d = .052 * math.cos(w * .68) ** 1.2 * t
-                V.append(Vector((e.x + d, e.y * (1 - .06 * t), .006 - .62 * d - .10 * e.y * e.y / .08 * t * .3 + dz)))
-                T.append((k / n * .2, t * .06))
-        o = layer * (m + 1) * (n + 1)
-        for i in range(m):
-            for k in range(n):
-                f = [o + i * (n + 1) + k, o + (i + 1) * (n + 1) + k, o + (i + 1) * (n + 1) + k + 1, o + i * (n + 1) + k + 1]
-                F.append((f if not layer else f[::-1],) * 2)
-    o = (m + 1) * (n + 1)
-    for k in range(n):
-        f = [m * (n + 1) + k, o + m * (n + 1) + k, o + m * (n + 1) + k + 1, m * (n + 1) + k + 1]
-        F.append((f, f))
-    r.append(piece(moved((V, T, F), K), "lens", g, 0, .25, "head", 260, True))
+    r.append(piece(moved(peak(rx, ry, .052, .62, 66, .03), K), "lens", g, 0, .25, "head", 260, True))
     r.append(piece(metres(moved(PP.tube([PP.skull(w, rx + .004, ry + .004) + Vector((0, 0, .008)) for w in np.linspace(-1.25, 1.25, 21)], .0036, 6, 1, 1), K)), "gold", g, 0, .4, "head", 160))
     r.append(badge(K @ Matrix.Translation((rx + .008, 0, .044)) @ Matrix.Rotation(math.radians(-22), 4, "Y"), .042, g, "head"))
     return r
@@ -393,44 +452,26 @@ def glasses(P, B, ids="glasses"):
     return r
 
 
-def goggles(P, B):
-    """dust goggles pushed up on cap or helmet"""
-    g = IDS["goggles"]
-    M, top, x0, x1, hy = crown_of(P)
-    hel = "helmet" in P.spec["gear"]
-    cx, rx, ry = (x0 + x1) / 2, (x1 - x0) / 2 + (.028 if hel else .004), hy + (.030 if hel else .004)
-    K = M @ Matrix.Translation((cx, 0, top - (.052 if hel else .074))) @ Matrix.Rotation(math.radians(-10 if hel else -17), 4, "Y")
-    r = [piece(metres(moved(PP.tube([PP.skull(w, rx, ry) + Vector((0, 0, .004 * math.cos(w))) for w in np.linspace(0, TAU, 41)], .010, 6, 1, 1, .22), K)), "black", g, 0, .85, "head", 200)]
-    n = 13
-    for dz0, dz1, dx, sw, ro in ((-.026, .026, .010, "black", .6), (-.019, .019, .020, "lens", .1)):
-        G, N = [], []
-        for v in np.linspace(0, 1, 5):
-            row = []
-            for w in np.linspace(-.80 if sw == "black" else -.68, .80 if sw == "black" else .68, n):
-                k = (1 - (abs(w) / .85) ** 4) ** .5
-                e = PP.skull(w, rx + dx, ry + dx)
-                row.append(K @ Vector((e.x - .06 * (v - .5) ** 2 * (sw == "lens"), e.y, (dz0 + (dz1 - dz0) * v) * k + .004 * (abs(w) < .12) * (v < .5) * 2)))
-            G.append(row)
-            N.append([(K.to_3x3() @ PP.skull(w, 1, 1)).normalized() for w in np.linspace(-.8, .8, n)])
-        r.append(piece(grid(G, .016 if sw == "black" else .004, N), sw, g, 0, ro, "head", None, sw == "lens"))
-    return r
-
-
 def moustache(P, B):
-    """a big one, turned up at the ends"""
+    """bushy, in locks that start under the nose, sweep outwards and turn up a little"""
     g = IDS["moustache"]
     f, my, ey, z = eye_line(B)
     r = []
-    zz = z - .054
+    rnd = np.random.default_rng(5)
     for s in (1, -1):
-        C, R = [], []
-        for t in np.linspace(0, 1, 9):
-            y = my + s * (.002 + .047 * t)
-            h = B.hit((f + .2, y, zz - .010 * math.sin(math.pi * t * .8) + .014 * max(0, t - .6) ** 1.2 * 3), (-1, 0, 0), -.001)
-            p = h[0] if h and h[0].x > f - .05 else Vector((f - .012, y, zz))
-            C.append(p + Vector((.002 + .003 * math.sin(math.pi * t), 0, 0)))
-            R.append(.0085 * (1 - t) ** .55 * (.75 + .5 * min(1, t * 4)) + .0008)
-        r.append(piece(metres(PP.tube(C, R, 8, 1, 1, .75)), "hair", g, 0, .85, "head", 150))
+        for k in range(9):
+            a, b = .001 + .0026 * k * .8, min(.040, .016 + .0034 * k + .010 * rnd.random())
+            up = (k % 3 - 1) * .0030
+            C, R = [], []
+            for t in np.linspace(0, 1, 6):
+                y = my + s * (a + (b - a) * t)
+                q = abs(y - my) / .040
+                zz = z - .0525 + up * (1 - .5 * t) - .0085 * math.sin(math.pi * min(1, q * .75)) * t ** .6 + .010 * max(0, q - .72) / .28 * t
+                h = B.hit((f + .2, y, zz), (-1, 0, 0), 0)
+                p = h[0] if h and h[0].x > f - .05 else Vector((f - .012, y, zz))
+                C.append(p + Vector((.0012 + .0040 * math.sin(math.pi * min(1, t + .12)) * (1 - .6 * q), 0, 0)))
+                R.append(.0036 * math.sin(math.pi * (.16 + .80 * t)) ** .7 + .0002)
+            r.append(piece(metres(PP.tube(C, R, 5, 1, 1, .9)), "hair", g, 0, .95, "head", 60))
     return r
 
 
@@ -455,7 +496,7 @@ def over_shoulder(B, y0, y1, gear, w=.045, off=.010, sw="web", z0=None, z1=None)
             pts.append((sh.x, s * y0, top - .04)), dirs.append((math.cos(math.radians(a)), 0, math.sin(math.radians(a))))
         for t in np.linspace(1, 0, 6):
             pts.append((.0, s * (y1 + (y0 - y1) * t), z1 + (top - .02 - z1) * t)), dirs.append((-1, 0, .1 + .5 * t))
-        r.append(B.strap(pts, dirs, w, off, sw, gear, thick=.006))
+        r.append(B.strap(pts, dirs, w, off, sw, gear, thick=.006, far=[.24] * 6 + [.12] * 7 + [.24] * 6))      # near: otherwise wide hair catches the strap
     return r
 
 
@@ -584,20 +625,25 @@ def apron(P, B):
             for k, q in enumerate(G[i]):
                 u = k / 14 * 2 - 1
                 q.x = max(q.x, x - .055 * u * u) + .006 * math.sin(u * 8 + 1) * min(1, (waist - z) / .2)
-    r = [piece(grid(G, .004, [[Vector((1, 0, 0))] * 15] * 18), "white", g, 0, .92, None, 420)]
+    r = [piece(grid(G, .003, [[Vector((1, 0, 0))] * 15] * 18), "white", g, 0, .92, None, 420),
+         piece(grid([[q - Vector((.003, 0, 0)) for q in row[::-1]] for row in G]), "white", g, 0, .92, None, 260)]      # seen from behind between the legs and beside the hips
     a = np.radians(np.linspace(55, 305, 21))
     r.append(B.strap([(-.005, 0, waist)] * 21, [(math.cos(q), math.sin(q), 0) for q in a], .016, .013, "white", g, thick=.003))
     pts = [(0, .10, top), (0, .092, top + .05), (0, .075, neck.z + .0), (0, .060, neck.z + .03), (0, .0, neck.z + .055), (0, -.060, neck.z + .03), (0, -.075, neck.z + .0), (0, -.092, top + .05), (0, -.10, top)]
     d = [(1, .1, .1), (1, .3, .3), (.4, .6, .9), (-.5, .8, .6), (-1, 0, .4), (-.5, -.8, .6), (.4, -.6, .9), (1, -.3, .3), (1, -.1, .1)]
-    r.append(B.strap(pts, d, .014, .007, "white", g, thick=.003))
+    n = np.linspace(0, len(pts) - 1, 41)
+    many = lambda L: [Vector(np.array([np.interp(t, range(len(L)), [q[i] for q in L]) for i in range(3)])) for t in n]      # noqa: E731
+    r.append(B.strap(many(pts), many(d), .024, .013, "white", g, thick=.003))
     return r
 
 
 def badge_(P, B):
     """pass on a clip at the chest pocket"""
     sh, hip, neck = body_frame(B)
-    M = on(B, 1, sh.y * .52, sh.z - .155, .004, (.003, .055, .080))
-    return [piece(solid((.002, .054, .080), .001, 1, M), "paper", IDS["badge"], 0, .4, None, 44, True), piece(solid((.006, .014, .012), .001, 1, M @ Matrix.Translation((.001, 0, .044))), "metal", IDS["badge"], 0, .35, None, 12)]
+    a, b = .035, .031
+    M = on(B, 1, sh.y * .52, sh.z - .155, .004, (.003, 2 * a, 2 * b))
+    face = ([M @ Vector((.0016, y, z)) for y, z in ((-a, -b), (a, -b), (a, b), (-a, b))], [(0, 0), (1, 0), (1, 1), (0, 1)], [((0, 1, 2, 3), (0, 1, 2, 3))])
+    return [piece(solid((.002, 2 * a, 2 * b), .001, 1, M), "white", IDS["badge"], 0, .4, None, 44), piece(face, "pass", IDS["badge"], 0, .4, None, None, True), piece(solid((.006, .014, .012), .001, 1, M @ Matrix.Translation((.001, 0, b + .004))), "metal", IDS["badge"], 0, .35, None, 12)]
 
 
 # ---------------------------------------------------------------- in the hands (own frame, moved by the bone "held")
@@ -696,22 +742,24 @@ def towel(P, B):
 
 
 def rod(P, B):
-    """fishing rod along Z with reel, line and float"""
+    """fishing rod along Z with a reel; the line is too thin to be drawn without flicker"""
     g = IDS["rod"]
-    r = [piece(metres(PP.tube([(0, 0, -.22), (0, 0, .34)], [.013, .011], 7, 1, 1)), "leather", g, 0, .7, "held"),
-         piece(metres(PP.tube([(0, 0, .34), (0, 0, 1.1), (.02, 0, 1.9), (.09, 0, 2.6)], [.007, .005, .0035, .0025], 6, 1, 1)), "wood", g, 0, .5, "held"),
-         piece(metres(moved(PP.lathe([(.001, .001, -.03), (.032, .032, -.03), (.032, .032, -.022), (.018, .018, -.02), (.018, .018, .02), (.032, .032, .022), (.032, .032, .03), (.001, .001, .03)], 12, 1, 1), Matrix.Translation((-.05, 0, .16)) @ Matrix.Rotation(math.pi / 2, 4, "X"))), "metal", g, 0, .35, "held")]
-    tip = Vector((.09, 0, 2.6))
-    d = Vector((1, .10, .42)).normalized()                     # as in the clip fish: the line hangs straight down
-    x = d.cross(Vector((0, 1, 0))).normalized()
-    down = Matrix((x, d.cross(x), d)) @ Vector((0, 0, -1))
-    end = tip + down * 4.6
-    r.append(piece(metres(PP.tube([tip, (tip + end) / 2, end], .0016, 4, 1, 1)), "white", g, 0, .5, "held"))
-    r.append(piece(metres(moved(PP.lathe([(.001, .001, -.05), (.02, .02, -.015), (.02, .02, .015), (.001, .001, .05)], 10, 1, 1), Matrix.Translation(end))), "hazard", g, 0, .5, "held"))
+    return [piece(metres(PP.tube([(0, 0, -.22), (0, 0, .34)], [.013, .012], 7, 1, 1)), "leather", g, 0, .7, "held"),
+            piece(metres(PP.tube([(0, 0, .34), (0, 0, 1.0), (.02, 0, 1.7), (.07, 0, 2.3)], [.010, .009, .0075, .006], 6, 1, 1)), "wood", g, 0, .6, "held"),
+            piece(metres(moved(PP.lathe([(.001, .001, -.03), (.032, .032, -.03), (.032, .032, -.022), (.018, .018, -.02), (.018, .018, .02), (.032, .032, .022), (.032, .032, .03), (.001, .001, .03)], 12, 1, 1), Matrix.Translation((-.05, 0, .16)) @ Matrix.Rotation(math.pi / 2, 4, "X"))), "metal", g, 0, .35, "held")]
+
+
+def fork(P, B):
+    """X = from the hand to the tines (0.13 m), Z = up when it lies on a plate"""
+    g = IDS["fork"]
+    r = [piece(metres(PP.tube([(-.060, 0, 0), (-.02, 0, .001), (.05, 0, .003), (.085, 0, 0)], [.0042, .0040, .0026, .0030], 6, 1, 1, 1.6)), "metal", g, 0, .3, "held")]
+    r.append(piece(solid((.018, .021, .0022), .001, 1, Matrix.Translation((.093, 0, 0))), "metal", g, 0, .3, "held"))
+    for y in (-.0085, -.0028, .0028, .0085):
+        r.append(piece(metres(PP.tube([(.100, y, 0), (.115, y, .001), (.130, y, .004)], [.0015, .0014, .0007], 4, 1, 1)), "metal", g, 0, .3, "held"))
     return r
 
 
-MAKE = {"towel": towel, "rod": rod, "cap": cap, "beret": beret, "helmet": helmet, "chef": chef, "sailor": sailor, "officer": officer, "headset": headset, "glasses": glasses, "vest": vest, "backpack": backpack, "scarf": scarf, "goggles": goggles, "crate": crate, "wrench": wrench,
+MAKE = {"towel": towel, "rod": rod, "cap": cap, "beret": beret, "helmet": helmet, "chef": chef, "sailor": sailor, "officer": officer, "headset": headset, "glasses": glasses, "vest": vest, "backpack": backpack, "scarf": scarf, "fork": fork, "crate": crate, "wrench": wrench,
         "cards": cards, "mug": mug, "ladle": ladle, "binoculars": binoculars, "clipboard": clipboard, "apron": apron, "moustache": moustache, "badge": badge_}
 
 
@@ -741,25 +789,14 @@ def build(P):
     """objects of all pieces of this figure"""
     import bpy
     B = Fitter(P)
-    _, top, hx0, hx1, _ = crown_of(P)
-    mid = Vector(((hx0 + hx1) / 2, 0, top - .10))
-
-    def clear(v, gap):
-        """a point of a hat goes outwards until the head and its hair are below it"""
-        d = v - mid
-        L = d.length
-        d /= L
-        h = B.tree.ray_cast(mid + d * .4, -d)
-        out = .4 - h[3] + gap if h[0] else 0
-        return mid + d * out if L < out < L + .035 else v
     obs = []
     mat = bpy.data.materials.get("Gear") or bpy.data.materials.new("Gear")
     from mathutils import geometry      # noqa: F401
     for name in P.spec["gear"]:
-        for i, p in enumerate(MAKE[name](P, B)):
-            if name in ("cap", "beret", "chef", "sailor", "officer") or name == "goggles" and "helmet" not in P.spec["gear"]:
-                gap = .006 if p["sw"] == "emblem" else .0045 if p["sw"] == "lens" else .003
-                p["V"] = [clear(v, gap) for v in p["V"]]
+        made = MAKE[name](P, B)
+        if name in ("cap", "beret", "chef", "sailor", "officer"):
+            made = fit(P, B, made)
+        for i, p in enumerate(made):
             me = bpy.data.meshes.new(f"{P.name}_{name}{i}")
             me.from_pydata([tuple(v) for v in p["V"]], [], [f for f, _ in p["F"]])
             T = place(p, len(obs) * 7 + 1)

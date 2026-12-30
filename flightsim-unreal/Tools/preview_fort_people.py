@@ -145,14 +145,14 @@ for a in args[1:]:
 L = (i - 1) * step
 sc = bpy.context.scene
 sc.render.engine = "CYCLES"
-sc.cycles.samples = 24
+sc.cycles.samples = int(opt.get("samples", 24))
 sc.cycles.use_denoising = True
 pr = bpy.context.preferences.addons["cycles"].preferences
 pr.compute_device_type = "OPTIX"
 pr.get_devices()
 for d in pr.devices:
     d.use = d.type == "OPTIX"
-sc.cycles.device = "GPU"
+sc.cycles.device = "CPU" if "cpu" in opt else "GPU"
 sc.view_settings.view_transform = "AgX"
 w = bpy.data.worlds.new("w")
 w.use_nodes = True

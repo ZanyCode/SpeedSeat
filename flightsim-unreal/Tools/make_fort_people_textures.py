@@ -129,7 +129,7 @@ def main():
     put(6, 4, 1, np.array((.012, .014, .018)) * (1 - g) + np.array((.055, .045, .034)) * g, 0)
     put(3, 6, 1, np.array((.62, .40, .10)) * (.6 + .6 * weave(U, 10, True))[..., None], .5 * weave(U, 10, True), .6)
     k = noise3(np.stack([np.mgrid[0:U, 0:U][1] / U * 70, np.mgrid[0:U, 0:U][0] / U * 6, np.zeros((U, U))], -1))
-    put(1, 6, 1, np.array((.10, .085, .07)) * (.4 + 1.1 * k)[..., None], 1.2 * k)
+    put(1, 6, 1, np.array((.105, .085, .066)) * (.35 + 1.2 * k)[..., None], 1.2 * k)
     # enamel mug: olive with chipped rim
     e = np.array((.12, .15, .085)) * (.92 + .16 * field(U, 6, 91))[..., None]
     chip = np.clip((field(U, 24, 92) - .86) / .02, 0, 1)[..., None]
@@ -181,6 +181,20 @@ def main():
         im.paste(em, (w // 4, 40), em)
         d.text((w // 2, h * .70), "TORMENTA", font=font(int(w * .145)), fill=(28, 26, 22), anchor="mm")
         d.text((w // 2, h * .86), "07 - B", font=font(int(w * .10)), fill=(28, 26, 22), anchor="mm")
+    def pass_(d, w, h, im):
+        d.rectangle((0, 0, w, h), fill=(226, 222, 208))
+        d.rectangle((0, 0, w, h * .20), fill=(150, 116, 64))
+        d.text((w / 2, h * .10), "TORMENTA", font=font(int(w * .13)), fill=(28, 26, 22), anchor="mm")
+        d.rectangle((w * .08, h * .27, w * .46, h * .72), fill=(120, 140, 150))      # the photo
+        d.ellipse((w * .13, h * .52, w * .41, h * .92), fill=(92, 88, 46))
+        d.rectangle((w * .05, h * .72, w * .48, h * .95), fill=(226, 222, 208))
+        d.ellipse((w * .17, h * .30, w * .37, h * .40 + w * .12), fill=(58, 40, 30))
+        d.ellipse((w * .195, h * .345, w * .345, h * .58), fill=(206, 158, 128))
+        for k, L in enumerate((.36, .28, .33, .20)):
+            d.rectangle((w * .54, h * (.30 + .11 * k), w * (.54 + L), h * (.345 + .11 * k)), fill=(60, 58, 54))
+        d.rectangle((w * .08, h * .78, w * .92, h * .90), fill=(44, 60, 40))
+        d.text((w / 2, h * .84), "RADAR", font=font(int(w * .10)), fill=(226, 222, 208), anchor="mm")
+    put(4, 6, 1, drawn(U, U, pass_), 0)
     put(7, 4, 1, drawn(U, U, deck), 0)
     put(2, 6, 1, drawn(U, U, list_), 0)
     put(6, 5, 2, drawn(2 * U, 2 * U, sign) * (.8 + .4 * field(2 * U, 12, 95))[..., None], .1 * weave(2 * U, 5))

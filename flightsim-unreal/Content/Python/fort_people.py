@@ -28,34 +28,36 @@ CALM = (.115, .110, .055)               # faded shirt
 # frame, figure, clip, x, y, z, yaw, look, phase, extras
 PEOPLE = [
     # ---- control room: operators at their consoles, one with coffee, one explains the football plan
-    ("bunker", "radar", "console", 50.0 - .72, 14.2 - .98, .08, 90, "headset+badge", .10, dict(room=CONTROL)),
-    ("bunker", "soldier_f", "console", 43.8 - .72, 14.2 - .98, .08, 92, "headset", .55, dict(room=CONTROL)),
-    ("bunker", "soldier_a", "console", 56.2 - .72, 14.2 - .98, .08, 88, "headset", .80, dict(room=CONTROL)),
-    ("bunker", "soldier_c", "console", 44.6 - .72, 11.2 - .98, .08, 95, "headset+glasses", .32, dict(room=CONTROL)),
+    ("bunker", "radar", "console", 55.4 - .72, 11.2 - .95, 0, 90, "headset+badge", .10, dict(room=CONTROL)),
+    ("bunker", "soldier_f", "console", 43.8 - .72, 14.2 - .95, 0, 92, "headset", .55, dict(room=CONTROL)),
+    ("bunker", "soldier_a", "console", 56.2 - .72, 14.2 - .95, 0, 88, "headset", .80, dict(room=CONTROL)),
+    ("bunker", "soldier_c", "console", 44.6 - .72, 11.2 - .95, 0, 95, "headset+glasses", .32, dict(room=CONTROL)),
     ("bunker", "soldier_g", "clipboard", 51.6, 12.1, 0, 60, "beret", .2, dict(room=CONTROL)),
     ("bunker", "soldier_a", "mug", 53.0, 12.7, 0, 200, "beret", .6, dict(room=CONTROL)),
     ("bunker", "soldier_d", "talk", 44.4, 6.4, 0, 175, "", .1, dict(room=CONTROL)),
     ("bunker", "soldier_f", "listen", 42.9, 8.75, 0, -95, "scarf+headset", .5, dict(room=CONTROL)),
-    # ---- mess of the bunker: four at cards, one alone before the chess board, the cook
-    ("bunker", "soldier_d", "cards", 52.2 - .72, -7.6 + .42, .01, 0, "", .10, dict(room=MESS)),
-    ("bunker", "sailor", "cards", 52.2 - .72, -7.6 - .42, .01, 0, "sailor", .45, dict(room=MESS)),
-    ("bunker", "sport", "cards", 52.2 + .72, -7.6 + .42, .01, 180, "cap", .70, dict(room=MESS, low=(.10, .10, .045))),
-    ("bunker", "soldier_d", "cards", 52.2 + .72, -7.6 - .42, .01, 180, "cap", .25, dict(room=MESS, top=(.30, .21, .10))),
+    # ---- mess of the bunker: people at the plates (0.4 m beside the middle of each table), two at cards, one before the chess board, the cook
+    ("bunker", "soldier_d", "eat", 52.2 - .72, -7.6 - .4, .01, 0, "", .10, dict(room=MESS)),
+    ("bunker", "sailor", "eat", 52.2 + .72, -7.6 + .4, .01, 180, "sailor", .45, dict(room=MESS)),
+    ("bunker", "mechanic_f", "eat", 48.8 - .72, -7.6 - .4, .01, 0, "cap", .70, dict(room=MESS)),
+    ("bunker", "soldier_b", "eat", 48.8 + .72, -7.6 + .4, .01, 180, "scarf", .25, dict(room=MESS)),
+    ("bunker", "sport", "cards", 55.4 - .72, -7.6 + .4, .01, 0, "cap", .70, dict(room=MESS, low=(.10, .10, .045))),
+    ("bunker", "soldier_d", "cards", 55.4 + .72, -7.6 - .4, .01, 180, "cap", .25, dict(room=MESS, top=(.30, .21, .10))),
     ("bunker", "soldier_g", "sit", 54.6, -5.27, .08, 90, "scarf", .3, dict(room=MESS)),
-    ("bunker", "cook", "stir", 45.87, -7.4, 0, 180, "chef+apron+moustache", 0, dict(room=MESS)),
+    ("bunker", "cook", "stir", 45.92, -7.4, 0, 180, "chef+apron+moustache", 0, dict(room=MESS)),
     # ---- dormitory: somebody has the day off
     ("bunker", "soldier_d", "sunbathe", 39.6, -10.4 + 1.05 - .02, 1.50, 90, "", .2, dict(room=MESS, bare=True, top=(.42, .40, .34))),
     ("bunker", "soldier_b", "guard", 29.0, 1.35, 0, 200, "beret+scarf", .4, dict(room=CONTROL)),
     # ---- rowing club in the submarine pen
     ("pen", "sailor", "work", 96.3, -6.75, 2, -100, "sailor", .1, dict(room=PEN)),
-    ("pen", "mechanic_f", "kneel", 98.2, -9.6, 2, 110, "goggles", .4, dict(room=PEN)),
+    ("pen", "mechanic_f", "kneel", 98.2, -9.6, 2, 110, "cap", .4, dict(room=PEN)),
     ("pen", "sailor", "mug", 94.6, -5.6, 2, -60, "scarf", .7, dict(room=PEN)),
     ("pen", "sport", "stand", 29.0, 13.6, 2, -90, "glasses", .3, dict(room=PEN)),
     ("pen", "sport", "cheer", 27.6, 14.2, 2, -70, "", .1, dict(room=PEN, low=(.35, .05, .03))),
     # ---- workshop: at the benches and at the engine on its stand
-    ("workshop", "mechanic_m", "work", -6.35, -5.0, .02, 180, "cap", .2, {}),
-    ("workshop", "mechanic_f", "work", -6.35, 5.9, .02, 180, "goggles", .6, {}),
-    ("workshop", "mechanic_m", "work", -.2, -12.65, .02, -90, "goggles", .8, dict(top=(.09, .10, .11), low=(.09, .10, .11))),
+    ("workshop", "mechanic_m", "work", -6.35, -5.0, .02, 180, "", .2, {}),
+    ("workshop", "mechanic_f", "work", -6.35, 5.9, .02, 180, "cap", .6, {}),
+    ("workshop", "mechanic_m", "work", -.2, -12.65, .02, -90, "scarf", .8, dict(top=(.09, .10, .11), low=(.09, .10, .11))),
     ("workshop", "mechanic_m", "mug", 3.6, -8.2, .02, 20, "headset", .1, {}),
     # ---- roof of the headquarters: invisible from the ground, not from the air
     ("hq", "sport", "sunbathe", 2.4, 2.0, 7.69, 100, "glasses", .1, {}),
@@ -66,7 +68,7 @@ PEOPLE = [
     ("mess", "soldier_b", "sit_talk", 12 - .72, -8.5 + .5, -.03, 0, "beret+glasses", .1, {}),
     ("mess", "soldier_g", "sit", 12 + .72, -8.5 + .55, -.03, 180, "cap+glasses", .5, {}),
     ("mess", "soldier_f", "sit_talk", 12 + .72, -8.5 - .45, -.03, 180, "beret", .7, {}),
-    ("mess", "mechanic_m", "cards", 12 - .72, -5.0 + .45, -.03, 0, "cap", .3, dict(alt="sit")),
+    ("mess", "mechanic_m", "cards", 12 - .72, -5.0 + .45, -.03, 0, "", .3, dict(alt="sit")),
     ("mess", "sailor", "cards", 12 + .72, -5.0 + .4, -.03, 180, "sailor+glasses", .6, {}),
     ("mess", "sport", "cards", 12 - .72, -5.0 - .45, -.03, 0, "glasses", .85, {}),
     # ---- gallery of the control tower
@@ -104,6 +106,35 @@ def places(c, only=None):
     return res
 
 
+SEATED = ("eat", "cards", "sit", "sit_talk", "console")
+
+
+def shade_material():
+    """soft dark spot on the floor: rooms the engine does not light have no shadows"""
+    def make(m):
+        m.set_editor_property("blend_mode", F.unreal.BlendMode.BLEND_TRANSLUCENT)
+        m.set_editor_property("shading_model", F.unreal.MaterialShadingModel.MSM_UNLIT)
+        uv = B.expr(m, F.unreal.MaterialExpressionTextureCoordinate, -900, 0)
+        m.set_editor_property("two_sided", True)
+        n = B.hlsl(m, "float r = saturate(1.0 - length(UV * 2.0 - 1.0)); return 0.72 * r * r * (3.0 - 2.0 * r);", {"UV": uv}, "FLOAT1")
+        B.out(m, B.const(m, (0.0, 0.0, 0.0)), F.unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+        B.out(m, n, F.unreal.MaterialProperty.MP_OPACITY)
+    return F.kit.cached("M_FortFootShade", ("foot shade", 2), make)
+
+
+def shades(c, only=None):
+    """[(world position, yaw, length, width)] of the dark spots below people in rooms"""
+    res = []
+    for (fig, at, yaw, data, room), row in zip(places(c, only), [p for p in PEOPLE if not only or p[0] in only]):
+        clip = row[2]
+        if not room or clip == "sunbathe":
+            continue
+        f = math.radians(yaw)
+        for ahead, long, wide in (((.0, .75, .80), (.36, .75, .70)) if clip in SEATED else ((.03, .85, .80), (.03, .50, .50))):
+            res.append(((at[0] + ahead * math.cos(f), at[1] + ahead * math.sin(f), at[2] - (.01 if clip in SEATED else 0) + .022 + .001 * (len(res) % 5)), yaw, long, wide))
+    return res
+
+
 def build(c, only=None):
     K = F.meshes()
     many = {}
@@ -117,5 +148,15 @@ def build(c, only=None):
         for comp in a.get_components_by_class(F.unreal.InstancedStaticMeshComponent):
             comp.set_cull_distances(0, 6000 if room else 45000)
             comp.set_editor_property("cast_shadow", not room)
+            comp.set_collision_profile_name("NoCollision")
+    S = shades(c, only)
+    if S:
+        a = F.group(F.unreal.load_asset("/Engine/BasicShapes/Plane"), [], "FortPeople_shade", tags=("FortPeople",))
+        for comp in a.get_components_by_class(F.unreal.InstancedStaticMeshComponent):
+            comp.set_material(0, shade_material())
+            for (x, y, z), yaw, long, wide in S:
+                comp.add_instance(F.unreal.Transform(F.unreal.Vector(x * 100, y * 100, z * 100), F.unreal.Rotator(roll=0, pitch=0, yaw=yaw), F.unreal.Vector(long, wide, 1)), True)
+            comp.set_cull_distances(0, 4000)
+            comp.set_editor_property("cast_shadow", False)
             comp.set_collision_profile_name("NoCollision")
     B.log(f"fort people: {sum(len(v) for v in many.values())} people in {len(many)} groups")

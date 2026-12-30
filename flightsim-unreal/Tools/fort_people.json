@@ -209,6 +209,13 @@
    "rate": 0.8,
    "metres": 0,
    "item": 0
+  },
+  "eat": {
+   "row": 358,
+   "frames": 24,
+   "rate": 0.14,
+   "metres": 0,
+   "item": 2048
   }
  },
  "hats": 63,
@@ -221,7 +228,7 @@
     2,
     260,
     1153,
-    2052,
+    4,
     1026,
     513,
     384,
@@ -232,7 +239,7 @@
     "beret",
     "helmet+vest",
     "cap+glasses+scarf",
-    "helmet+goggles",
+    "helmet",
     "beret+scarf",
     "cap+backpack",
     "vest+glasses",
@@ -247,12 +254,11 @@
     "vest",
     "backpack",
     "scarf",
-    "goggles",
     "crate",
     "mug",
     "binoculars"
    ],
-   "owned": 171975,
+   "owned": 169927,
    "top": [
     0.197,
     0.146,
@@ -264,10 +270,10 @@
     0.064
    ],
    "triangles": [
-    19728,
-    8814,
-    2559,
-    986
+    18278,
+    10374,
+    2248,
+    952
    ],
    "scale": 1.0
   },
@@ -276,7 +282,7 @@
    "what": "Soldat, kurzer Ärmel, Bart",
    "looks": [
     1,
-    2308,
+    1284,
     130,
     257,
     516,
@@ -285,7 +291,7 @@
    ],
    "look_names": [
     "cap",
-    "helmet+vest+goggles",
+    "helmet+vest+scarf",
     "beret+glasses",
     "cap+vest",
     "helmet+backpack",
@@ -300,10 +306,10 @@
     "vest",
     "backpack",
     "scarf",
-    "goggles",
     "crate",
     "mug",
-    "rod"
+    "rod",
+    "fork"
    ],
    "owned": 8429447,
    "top": [
@@ -317,10 +323,10 @@
     0.064
    ],
    "triangles": [
-    18887,
-    8398,
-    2457,
-    972
+    17710,
+    10008,
+    2212,
+    978
    ],
    "scale": 1.0
   },
@@ -370,10 +376,10 @@
     0.05
    ],
    "triangles": [
-    18684,
-    8400,
-    2442,
-    956
+    17752,
+    10010,
+    2214,
+    946
    ],
    "scale": 1.0
   },
@@ -402,10 +408,10 @@
     "glasses",
     "vest",
     "scarf",
-    "goggles",
     "crate",
     "mug",
-    "cards"
+    "cards",
+    "fork"
    ],
    "owned": 56709,
    "top": [
@@ -419,10 +425,10 @@
     0.064
    ],
    "triangles": [
-    16535,
-    7200,
-    2050,
-    765
+    15625,
+    8406,
+    1892,
+    798
    ],
    "scale": 1.0
   },
@@ -472,10 +478,10 @@
     0.064
    ],
    "triangles": [
-    21574,
-    8607,
-    2502,
-    963
+    20643,
+    10375,
+    2253,
+    957
    ],
    "scale": 1.0
   },
@@ -508,9 +514,10 @@
     "scarf",
     "crate",
     "mug",
-    "clipboard"
+    "clipboard",
+    "fork"
    ],
-   "owned": 300935,
+   "owned": 302983,
    "top": [
     0.197,
     0.146,
@@ -522,40 +529,38 @@
     0.064
    ],
    "triangles": [
-    20654,
-    8104,
-    2361,
-    927
+    20073,
+    9906,
+    2198,
+    975
    ],
    "scale": 1.0
   },
   "mechanic_m": {
    "mesh": "/Game/Flight/Fort/People/SM_mechanic_m",
-   "what": "Mechaniker, Overall mit Werkzeuggürtel",
+   "what": "Mechaniker, Overall mit Werkzeuggürtel, eigene Mütze",
    "looks": [
-    1,
-    2048,
+    0,
     64,
-    129,
-    1024
+    1024,
+    128,
+    1088
    ],
    "look_names": [
-    "cap",
-    "goggles",
+    "",
     "headset",
-    "cap+glasses",
-    "scarf"
+    "scarf",
+    "glasses",
+    "headset+scarf"
    ],
    "gear": [
-    "cap",
     "headset",
-    "goggles",
     "glasses",
     "wrench",
     "mug",
     "scarf"
    ],
-   "owned": 44225,
+   "owned": 42176,
    "top": [
     0.105,
     0.115,
@@ -567,10 +572,10 @@
     0.05
    ],
    "triangles": [
-    13945,
-    5889,
-    1619,
-    489
+    11752,
+    5380,
+    1324,
+    391
    ],
    "scale": 1.0
   },
@@ -578,25 +583,27 @@
    "mesh": "/Game/Flight/Fort/People/SM_mechanic_f",
    "what": "Mechanikerin, Trägerhemd",
    "looks": [
-    2048,
     1,
+    64,
     1024,
-    64
+    1025,
+    0
    ],
    "look_names": [
-    "goggles",
     "cap",
+    "headset",
     "scarf",
-    "headset"
+    "cap+scarf",
+    ""
    ],
    "gear": [
     "cap",
     "headset",
-    "goggles",
     "glasses",
     "wrench",
     "mug",
-    "scarf"
+    "scarf",
+    "fork"
    ],
    "owned": 44225,
    "top": [
@@ -610,10 +617,10 @@
     0.05
    ],
    "triangles": [
-    15993,
-    5890,
-    1616,
-    492
+    15078,
+    6097,
+    1528,
+    532
    ],
    "scale": 1.0
   },
@@ -648,10 +655,10 @@
     0.1
    ],
    "triangles": [
-    10248,
-    5095,
-    1383,
-    390
+    11113,
+    6009,
+    1473,
+    506
    ],
    "scale": 1.0
   },
@@ -688,10 +695,10 @@
     0.05
    ],
    "triangles": [
-    12454,
-    5521,
-    1547,
-    500
+    13012,
+    6723,
+    1570,
+    607
    ],
    "scale": 1.0
   },
@@ -727,10 +734,10 @@
     0.07
    ],
    "triangles": [
-    12145,
-    4861,
-    1324,
-    395
+    11961,
+    5061,
+    1287,
+    388
    ],
    "scale": 1.0
   },
@@ -756,9 +763,10 @@
     "glasses",
     "mug",
     "cards",
-    "rod"
+    "rod",
+    "fork"
    ],
-   "owned": 8443024,
+   "owned": 8445072,
    "top": [
     0.6,
     0.58,
@@ -770,10 +778,10 @@
     0.06
    ],
    "triangles": [
-    10765,
-    5307,
-    1514,
-    522
+    10616,
+    5786,
+    1480,
+    541
    ],
    "scale": 1.0
   },
@@ -797,9 +805,10 @@
     "glasses",
     "mug",
     "cards",
-    "towel"
+    "towel",
+    "fork"
    ],
-   "owned": 4243585,
+   "owned": 4245633,
    "top": [
     0.33,
     0.22,
@@ -811,10 +820,10 @@
     0.05
    ],
    "triangles": [
-    12289,
-    5198,
-    1428,
-    438
+    12177,
+    5673,
+    1443,
+    512
    ],
    "scale": 1.0
   }
@@ -831,7 +840,7 @@
   "vest": 256,
   "backpack": 512,
   "scarf": 1024,
-  "goggles": 2048,
+  "fork": 2048,
   "crate": 4096,
   "wrench": 8192,
   "cards": 16384,

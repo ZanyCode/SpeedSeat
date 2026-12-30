@@ -284,9 +284,10 @@ def listen(t):
         stance(p, w)
         p.spine(-1, -4, 2 * w)
         p.head(6, 3 + 4 * max(0, math.sin(3 * TAU * t)) * (t < .5), -3)
-        p.arm("L", (.215, -.215, -.215), (-.35, 1, -.8), fingers=(-.42, -1, .22), back=(1, -.35, .15))
-        p.arm("R", (.265, -.200, -.250), (-.35, 1, -.8), fingers=(-.50, -1, .16), back=(1, -.35, .1))
-        p.relax("L", 1.2), p.relax("R", 1.0)
+        p.arm("L", (.175, -.150, -.255), (-.25, 1, -1), fingers=(-.30, -1, .10), back=(1, -.30, .10))      # goes in under the right upper arm
+        p.arm("R", (.235, -.150, -.215), (-.25, 1, -1), fingers=(-.42, -1, .20), back=(.92, -.38, .25))    # lies on the left one
+        p.r.fingers("L", (10, 16, 10), spread=1, thumb=(6, 10, 10), thumb_in=6, along=16)
+        p.r.fingers("R", (26, 34, 20), spread=2, thumb=(4, 12, 12), thumb_in=-4, along=12)
     return f
 
 
@@ -473,15 +474,15 @@ def sit_b(t):
 
 
 def console(t):
-    """at a desk 0.74 m high (edge 0.30 m before the seat), typing, looks up at the screens"""
+    """at a desk 0.82 m high (edge 0.30 m before the seat, a chair 0.53 m high), typing, looks up at the screens"""
     def f(p):
         q = smooth(.55, .7, t) * (1 - smooth(.85, 1, t))
-        seat(p, tip=2)
+        seat(p, .53, tip=2)
         p.spine(9 - 4 * q, 0, 0)
         p.head(18 * q, 15 - 17 * q)
         for s, sg, o in (("L", 1, 0), ("R", -1, .5)):
             b = max(0, math.sin(TAU * (4 * t + o))) * (1 - q)
-            p.arm(s, (.415, sg * .105, .795 + .010 * b), (-.55, .7, -.6), fingers=(.97, -.18, -.10), back=(.10, .15, 1), world=True)
+            p.arm(s, (.415, sg * .105, .875 + .010 * b), (-.55, .7, -.6), fingers=(.97, -.18, -.10), back=(.10, .15, 1), world=True)
             p.r.fingers(s, [(16 + 18 * b, 26, 14), (18, 28 + 10 * b, 14), (20 + 12 * (1 - b), 28, 16), (22, 30, 16)], spread=4, thumb=(6, 10, 10), thumb_in=-4)
     return f
 
@@ -501,6 +502,34 @@ def cards(t):
         a, b = Vector((.33, -.115, .800)), Vector((.50, -.03, .795))
         p.arm("R", a.lerp(b, q), (-.5, 1, -.6), fingers=(.90, -.45, -.12), back=(.10, .25, 1), world=True)
         p.r.fingers("R", (22, 32, 18), spread=2, thumb=(5, 16, 16), thumb_in=10)
+    return f
+
+
+def eat(t):
+    """at a table 0.76 m high, the plate 0.48 m before the seat: fork to the plate, up to the mouth, chewing; the left forearm lies on the table"""
+    def f(p):
+        q = smooth(.28, .42, t) * (1 - smooth(.54, .68, t))    # 0 at the plate, 1 at the mouth
+        chew = math.sin(TAU * 5 * t) * smooth(.60, .68, t) * (1 - smooth(.95, 1, t))
+        seat(p, tip=4)
+        p.spine(15 + 5 * q, 0, -2)
+        p.head(5 * (1 - q), 17 - 6 * q + .8 * chew, -2 * (1 - q))
+        p.arm("L", (.335, .235, .800), (-.4, 1, -.5), fingers=(.95, -.30, -.04), back=(.10, .10, 1), world=True)
+        p.r.fingers("L", (24, 32, 18), spread=2, thumb=(5, 14, 14), thumb_in=4)
+        k = p.k
+        mouth = p.r.m("head") @ (p.r.joint("head") + Vector((.108, 0, .012)))
+        dig = .018 * math.sin(TAU * 3 * t) * (1 - q) * (t < .28)
+        a = Vector((.475 + dig, .0, .785))
+        d = Vector((.42, .48, -.62)).normalized().lerp(Vector((-.66, .62, .22)).normalized(), q)
+        d = d.normalized() if d.length > .05 else Vector((0, 1, 0))
+        tip = a.lerp(mouth / k, q) + Vector((.05, -.03, 0)) * math.sin(math.pi * q)
+        grip = tip - d * (.128 / k)
+        p.hold("R", grip, d, (.55, .75, .15), (.55, -.55, .60), r=.004)
+        p.r.fingers("R", [(38, 62, 30), (48, 66, 34), (56, 68, 36), (60, 70, 38)], spread=1, thumb=(4, 24, 26), thumb_in=26, along=26)
+        up = Vector((0, 0, 1))
+        z = (up - d * d.dot(up)).normalized()
+        T = Matrix((d, z.cross(d), z)).transposed().to_4x4()
+        T.translation = grip * k
+        held(p, T)
     return f
 
 
@@ -607,4 +636,5 @@ CLIPS = {
     "kick": (loop(kick, 24), .75, 0),
     "fish": (loop(fish, 24), .07, 0),
     "keeper": (loop(keeper, 8), .8, 0),
+    "eat": (loop(eat, 24), .14, 0),
 }

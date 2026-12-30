@@ -30,6 +30,7 @@ static const FFortClip FortClips[] = {
 	{ TEXT("kick"), 302, 24, 0.7500f, 0.000f, 0 },
 	{ TEXT("fish"), 326, 24, 0.0700f, 0.000f, 8388608 },
 	{ TEXT("keeper"), 350, 8, 0.8000f, 0.000f, 0 },
+	{ TEXT("eat"), 358, 24, 0.1400f, 0.000f, 2048 },
 };
 
 static const TCHAR* const FortFigures[] = { TEXT("soldier_a"), TEXT("soldier_b"), TEXT("soldier_c"), TEXT("soldier_d"), TEXT("soldier_f"), TEXT("soldier_g"), TEXT("mechanic_m"), TEXT("mechanic_f"), TEXT("cook"), TEXT("officer"), TEXT("radar"), TEXT("sailor"), TEXT("sport") };
@@ -41,13 +42,13 @@ static const FFortGear FortLooks[] = {
 	{ TEXT("soldier_a"), 2 },
 	{ TEXT("soldier_a"), 260 },
 	{ TEXT("soldier_a"), 1153 },
-	{ TEXT("soldier_a"), 2052 },
+	{ TEXT("soldier_a"), 4 },
 	{ TEXT("soldier_a"), 1026 },
 	{ TEXT("soldier_a"), 513 },
 	{ TEXT("soldier_a"), 384 },
 	{ TEXT("soldier_a"), 1024 },
 	{ TEXT("soldier_b"), 1 },
-	{ TEXT("soldier_b"), 2308 },
+	{ TEXT("soldier_b"), 1284 },
 	{ TEXT("soldier_b"), 130 },
 	{ TEXT("soldier_b"), 257 },
 	{ TEXT("soldier_b"), 516 },
@@ -79,15 +80,16 @@ static const FFortGear FortLooks[] = {
 	{ TEXT("soldier_g"), 1024 },
 	{ TEXT("soldier_g"), 260 },
 	{ TEXT("soldier_g"), 514 },
-	{ TEXT("mechanic_m"), 1 },
-	{ TEXT("mechanic_m"), 2048 },
+	{ TEXT("mechanic_m"), 0 },
 	{ TEXT("mechanic_m"), 64 },
-	{ TEXT("mechanic_m"), 129 },
 	{ TEXT("mechanic_m"), 1024 },
-	{ TEXT("mechanic_f"), 2048 },
+	{ TEXT("mechanic_m"), 128 },
+	{ TEXT("mechanic_m"), 1088 },
 	{ TEXT("mechanic_f"), 1 },
-	{ TEXT("mechanic_f"), 1024 },
 	{ TEXT("mechanic_f"), 64 },
+	{ TEXT("mechanic_f"), 1024 },
+	{ TEXT("mechanic_f"), 1025 },
+	{ TEXT("mechanic_f"), 0 },
 	{ TEXT("cook"), 1572872 },
 	{ TEXT("cook"), 1572864 },
 	{ TEXT("officer"), 1048608 },
@@ -106,21 +108,21 @@ static const FFortGear FortLooks[] = {
 	{ TEXT("sport"), 129 },
 };
 
-static constexpr int32 FortHands = 13103104;      // everything that is held
+static constexpr int32 FortHands = 13105152;      // everything that is held
 static const FFortGear FortOwned[] = {
-	{ TEXT("soldier_a"), 171975 },
+	{ TEXT("soldier_a"), 169927 },
 	{ TEXT("soldier_b"), 8429447 },
 	{ TEXT("soldier_c"), 300999 },
 	{ TEXT("soldier_d"), 56709 },
 	{ TEXT("soldier_f"), 169927 },
-	{ TEXT("soldier_g"), 300935 },
-	{ TEXT("mechanic_m"), 44225 },
+	{ TEXT("soldier_g"), 302983 },
+	{ TEXT("mechanic_m"), 42176 },
 	{ TEXT("mechanic_f"), 44225 },
 	{ TEXT("cook"), 1687560 },
 	{ TEXT("officer"), 1474720 },
 	{ TEXT("radar"), 2392256 },
-	{ TEXT("sailor"), 8443024 },
-	{ TEXT("sport"), 4243585 },
+	{ TEXT("sailor"), 8445072 },
+	{ TEXT("sport"), 4245633 },
 };
 
 struct FFortCloth { const TCHAR* Figure; float Top[3], Low[3]; };

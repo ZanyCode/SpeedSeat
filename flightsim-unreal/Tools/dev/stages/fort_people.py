@@ -36,17 +36,20 @@ def still(clip, phase, bits=0):
 calm = ["stand", "pockets", "guard", "talk", "listen", "stand"]
 for r in range(3):
     for i, n in enumerate(names):
-        put(n, calm[(i + r) % 6], (-4.0 * r, i * 1.15, 0), 180 + 12 * ((i * 5 + r) % 3 - 1) if False else 12 * ((i * 5 + r) % 3 - 1), r, (i * .37) % 1)
+        put(n, calm[(i + r) % 6], (-4.0 * r, i * 1.15, 0), 12 * ((i * 5 + r) % 3 - 1), r, (i * .37) % 1)
 m = len(names) * 1.15
-# phases, seen from the side: x = 30
+# phases, seen from the side: y = -20
 for k, clip in enumerate(("walk", "run")):
     c = J["clips"][clip]
-    F.group(K["soldier_a"], [((30, i * 1.35, 0) if not k else (33.5, i * 1.35, 0), 0, 1, still(clip, i / 12, FIG["soldier_a"]["looks"][2 * k + 2])) for i in range(12)])
+    team = [n for n in ("soldier_a", "soldier_f", "soldier_b", "mechanic_m", "soldier_g", "sailor", "soldier_c", "soldier_d", "mechanic_f", "soldier_a", "soldier_f", "soldier_b") if n in K] or names
+    for i in range(12):                                        # everybody somebody else, a twelfth of a cycle apart
+        n = team[i % len(team)]
+        F.group(K[n], [((i * 1.35, -20, 0) if not k else (i * 1.9 - 2.5, -23.5, 0), 0, 1, still(clip, i / 12, FIG[n]["looks"][(i // 9 + k) % len(FIG[n]["looks"])] & ~F.info()["gear"]["backpack"]))])
 # all clips: x = 50
 for i, clip in enumerate(J["clips"]):
-    n = next((q for q in ("mechanic_f", "soldier_c", "sport", "cook", "sailor", "soldier_b", "soldier_a") if FIG[q]["owned"] & J["clips"][clip]["item"] or not J["clips"][clip]["item"]), "soldier_a")
+    n = next((q for q in ("mechanic_f", "soldier_c", "sport", "cook", "sailor", "soldier_b", "soldier_a") if FIG[q]["owned"] & J["clips"][clip]["item"] or not J["clips"][clip]["item"]), "soldier_a") if J["clips"][clip]["item"] else names[(i * 4 + 1) % len(names)]
     n = {"kick": "sport", "keeper": "sport", "sunbathe": "sport", "march": "soldier_a", "salute": "soldier_f", "welcome": "officer", "wave": "soldier_g", "look_up": "soldier_c", "guard": "soldier_a", "console": "radar"}.get(clip, n)
-    put(n, clip, (50 + 2.2 * (i // 10), (i % 10) * 1.6, 0), 200 if clip != "sunbathe" else 90, i, .3)
+    put(n, clip, ((50 + 2.2 * (i // 10), (i % 10) * 1.6, 0) if clip != "sunbathe" else (47.5, 14.5, 0)), 200 if clip != "sunbathe" else 90, i, .3)
 # a crowd at 25 m: x = 80
 for i in range(48):
     put(names[(i * 5) % len(names)], ("walk", "talk", "stand", "listen", "wave", "march", "look_up", "pockets")[i % 8], (80 + (i * 7 % 12) * 1.7, (i * 5 % 16) * 1.5, 0), i * 77 % 360, i, (i * .37) % 1)
@@ -67,10 +70,14 @@ stage.cam("faces_b", (1.75, 6.3, 1.62), look=(0, 6.3, 1.55), fov=62)
 stage.cam("faces_c", (1.75, 11.5, 1.62), look=(0, 11.5, 1.55), fov=62)
 stage.cam("look2", (2.4 - 4, 4.6, 1.6), look=(-4, 4.6, 1.15), fov=80)
 stage.cam("look3", (2.4 - 8, 9.6, 1.6), look=(-8, 9.6, 1.15), fov=80)
-stage.cam("walk", (22.5, 7.4, 1.4), look=(30, 7.4, .95), fov=62)
-stage.cam("walk_side", (25.5, -3.0, 1.5), look=(31, 6, .8), fov=60)
-stage.cam("clips", (41, 7.2, 3.6), look=(51, 7.2, .7), fov=70)
+stage.cam("walk", (7.4, -11.5, 1.5), look=(7.4, -20, .95), fov=88)
+stage.cam("run", (7.4, -30.5, 1.5), look=(7.4, -23.5, .95), fov=100)
+stage.cam("clips_a", (46, 3.2, 2.0), look=(51, 3.2, .8), fov=75)
+stage.cam("clips_b", (46, 11.2, 2.0), look=(51, 11.2, .8), fov=75)
 stage.cam("crowd25", (55 - 0, 12, 1.7), look=(80, 12, 1.0), fov=35)
 stage.cam("control", (200 + 47.5, -6.2, 1.75), look=(200 + 51, -14.5, 1.0), fov=80)
-stage.cam("cards", (200 + 50.4, 4.0, 1.7), look=(200 + 52.0, 7.8, .9), fov=80)
-stage.cam("cook", (200 + 48.6, 6.0, 1.6), look=(200 + 45.8, 7.5, 1.1), fov=70)
+stage.cam("cards", (200 + 50.4, 4.0, 1.7), look=(200 + 52.0, 7.8, .9), fov=70)
+stage.cam("meal", (200 + 50.6, 6.1, 1.45), look=(200 + 52.3, 7.7, .95), fov=60)
+stage.cam("arms", (-2.3, 3.45, 1.5), look=(-4.0, 3.45, 1.25), fov=60)
+stage.cam("cook", (200 + 46.6, 5.4, 1.6), look=(200 + 45.8, 7.5, 1.15), fov=70)
+stage.cam("console", (200 + 52.6, -9.4, 1.45), look=(200 + 54.9, -10.7, .95), fov=65)
