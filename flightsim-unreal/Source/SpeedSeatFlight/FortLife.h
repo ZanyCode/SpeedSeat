@@ -51,8 +51,10 @@ public:
 	static bool ReadGround(struct FFlGround& G);
 
 private:
-	struct FShownPerson { int32 Figure = -1, Instance = -1, Sport = -1; FString Clip; float Speed = -1.f, Lift = 0.f, LiftTo = 0.f; bool bOut = false, bSport = false; };
-	struct FShownCar { UStaticMeshComponent* Body = nullptr; int32 Wheels = 0; bool bLorry = true, bSolid = false; float FrontLift = 0.f, RearLift = 0.f, Roll = 0.f, FrontTo = 0.f, RearTo = 0.f, RollTo = 0.f, Nod = 0.f, Rev = 0.f; int32 Driver = -1; };
+	/** An instance that moves: where it was in the last picture, for the motion vectors (without them everything that walks is smeared). */
+	struct FMoved { FTransform Last; uint32 At = 0; bool bStill = false; };
+	struct FShownPerson { FMoved Move; int32 Figure = -1, Instance = -1, Sport = -1; FString Clip; float Speed = -1.f, Lift = 0.f, LiftTo = 0.f; bool bOut = false, bSport = false; };
+	struct FShownCar { UStaticMeshComponent* Body = nullptr; int32 Wheels = 0; bool bLorry = true, bSolid = false; float FrontLift = 0.f, RearLift = 0.f, Roll = 0.f, FrontTo = 0.f, RearTo = 0.f, RollTo = 0.f, Nod = 0.f, Rev = 0.f; int32 Driver = -1; FMoved DriverMove, WheelMove[10]; };
 	struct FWheel { FVector At; float Radius; float ScaleY; bool bSteer; };
 	struct FPart { TWeakObjectPtr<AActor> Actor; FRotator Rest; float Rpm = 0.f; int32 Barrier = -1; int32 Kind = 0; float Angle = 0.f; };
 
@@ -80,6 +82,7 @@ private:
 	UStaticMeshComponent* AddMesh(const TCHAR* Path, USceneComponent* Under = nullptr);
 	void FindParts();
 	void Hide(bool bHide);
+	bool Put(UInstancedStaticMeshComponent* C, int32 I, const FTransform& T, FMoved& M);
 	void ShowPeople(const FVector& Eye, const FVector& Look);
 	void ShowCars(float Dt, const FVector& Eye, const FVector& Look);
 	void ShowBoat(float Dt, const FVector& Eye);

@@ -168,7 +168,7 @@ void AFortLife::Scenes(float Dt)
 	struct FScene { const TCHAR* Name; double X, Y, Tx, Ty; int32 Kind; float Every; int32 Num; };      // kind 1: when a vehicle is near
 	static const FScene All[] = {
 		{ TEXT("convoy"), -346, -179, -358, -172, 1, 0.8f, 14 }, { TEXT("squad"), -423, 84, -429, 66, 2, 0.5f, 8 },
-		{ TEXT("football"), -520, 212, -540, 222, 0, 0.5f, 8 }, { TEXT("porters"), -214, -370, -203, -386, 0, 0.7f, 8 } };
+		{ TEXT("football"), -520, 212, -540, 222, 0, 0.5f, 8 }, { TEXT("porters"), -214, -370, -203, -386, 0, 0.7f, 8 }, { TEXT("boat"), 0, 0, 0, 0, 3, 1.5f, 6 } };
 	static ACameraActor* Cam = nullptr;
 	static int32 At = 0, Shots = 0;
 	static float T = 0.f, Wait = 0.f;
@@ -180,6 +180,8 @@ void AFortLife::Scenes(float Dt)
 	if (!Cam)
 	{
 		AFlightDayNight::SetHour(11.f);
+		if (ACessnaPawn* Pawn = Cast<ACessnaPawn>(Pc->GetPawn())) Pawn->bHudVisible = false;
+		Pc->ConsoleCommand(TEXT("DisableAllScreenMessages"));
 		Cam = GetWorld()->SpawnActor<ACameraActor>();
 		Cam->GetCameraComponent()->SetFieldOfView(70.f);
 		Cam->GetCameraComponent()->bConstrainAspectRatio = false;
@@ -187,11 +189,17 @@ void AFortLife::Scenes(float Dt)
 	}
 	const FVector W = UFortState::Centre + FVector(S.X, S.Y, Crowd.Ground.HeightAt(S.X, S.Y) + 1.7) * 100.0;
 	Cam->SetActorLocationAndRotation(W, FRotator(-4, FMath::RadiansToDegrees(FMath::Atan2(S.Ty - S.Y, S.Tx - S.X)), 0));
+	if (S.Kind == 3 && Boat)
+	{
+		if (T == 0.f) BoatAt = BoatLine.Num() * 0.18;
+		const FVector B = Boat->GetComponentLocation(), F = Boat->GetForwardVector().GetSafeNormal2D(), Eye = B + F * 2300.0 + FVector(-F.Y, F.X, 0) * 1500.0 + FVector(0, 0, 420);
+		Cam->SetActorLocationAndRotation(Eye, (B + FVector(0, 0, 200) - Eye).Rotation());
+	}
 	if (Pc->GetViewTarget() != Cam) Pc->SetViewTarget(Cam);
 	T += Dt;
 	Wait -= Dt;
 	if (T < 8.f) return;
-	bool bNow = S.Kind == 0;
+	bool bNow = S.Kind == 0 || S.Kind == 3;
 	const FFlVec Me{ S.X, S.Y }, To{ S.Tx - S.X, S.Ty - S.Y };
 	auto Sees = [&](const FFlVec& P, double Reach) { const FFlVec D = P - Me; const double L = D.Size2D(); return L > 2.0 && L < Reach && (D.X * To.X + D.Y * To.Y) / (L * To.Size2D()) > 0.8; };
 	if (S.Kind == 1) for (const FFlVehicle& V : Sim->Traffic.Vehicles) bNow |= V.V > 0.5f && Sees(V.Middle(), 28.0);

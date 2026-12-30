@@ -519,10 +519,11 @@ FFlVec FFlCrowd::SlotOf(const FFlRank& R, int Slot, float& Yaw) const
 	const double S = R.S - (Slot / R.Files) * R.Apart / 0.5;
 	const double U = S - std::floor(S / N) * N;
 	const int I = int(U) % N;
-	const FFlVec A = R.Line[I], B = R.Line[(I + 1) % N], Q = R.Line[(I + 3) % N], Z = R.Line[(I + N - 2) % N];
+	auto On = [&](int K) { const FFlVec E = R.Line[(I + K + N) % N], G = R.Line[(I + K + 1 + N) % N]; return E + (G - E) * (U - std::floor(U)); };
+	const FFlVec Q = On(5), Z = On(-4);
 	Yaw = float(std::atan2(Q.Y - Z.Y, Q.X - Z.X));
 	const double Side = R.Files > 1 ? (Slot % R.Files - 0.5 * (R.Files - 1)) * R.Wide * 2.0 : 0.0;
-	const FFlVec P = A + (B - A) * (U - std::floor(U));
+	const FFlVec P = On(0);
 	return { P.X - std::sin(Yaw) * Side, P.Y + std::cos(Yaw) * Side };
 }
 

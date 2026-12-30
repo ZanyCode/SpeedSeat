@@ -197,6 +197,7 @@ int32 AFortLife::FigureOf(const FString& Name)
 	UInstancedStaticMeshComponent* C = FFortPeople::Make(this, *Name);
 	if (!C) return Name == TEXT("soldier_a") ? INDEX_NONE : FigureOf(TEXT("soldier_a"));
 	C->ComponentTags.Add(*Name);
+	C->SetHasPerInstancePrevTransforms(true);
 	return Figures.Add(C);
 }
 
@@ -234,6 +235,7 @@ void AFortLife::BeginPlay()
 		C->SetStaticMesh(M);
 		C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		C->SetCullDistances(0, 60000);
+		C->SetHasPerInstancePrevTransforms(true);
 		C->SetupAttachment(RootComponent);
 		C->RegisterComponent();
 		Wheels[k] = C;
@@ -577,6 +579,25 @@ void AFortLife::Visitors(ACessnaPawn* P, float Dt)
 	}
 }
 
+/** Moves an instance and tells the picture where it was before; false: nothing to do, it stands still. */
+bool AFortLife::Put(UInstancedStaticMeshComponent* C, int32 I, const FTransform& T, FMoved& M)
+{
+	const bool bSame = T.Equals(M.Last, 0.01);
+	if (bSame && M.bStill) return false;
+	// a jump, or not shown in the last picture: no motion
+	const bool bMotion = !bSame && M.At + 1 == Frame && FVector::DistSquared(T.GetLocation(), M.Last.GetLocation()) < FMath::Square(150.0) && T.GetScale3D().Equals(M.Last.GetScale3D(), 0.01);
+	static TArray<FTransform> Now, Before;
+	Now.SetNum(1);
+	Before.SetNum(1);
+	Now[0] = T;
+	Before[0] = bMotion ? M.Last : T;
+	C->BatchUpdateInstancesTransforms(I, Now, Before, true, false, true);
+	M.Last = T;
+	M.At = Frame;
+	M.bStill = !bMotion;
+	return true;
+}
+
 void AFortLife::ShowPeople(const FVector& Eye, const FVector& Look)
 {
 	uint32 Dirty = 0;
@@ -592,9 +613,15 @@ void AFortLife::ShowPeople(const FVector& Eye, const FVector& Look)
 		const FVector D = W - Eye;
 		const double Dist = D.Size();
 		// far or behind the camera: seldom
-		const uint32 Every = Dist > PeopleReach ? 30 : Dist > 2500.0 && (D | Look) < Dist * 0.35 ? 10 : Dist > 15000.0 ? 4 : Dist > 5000.0 ? 2 : 1;
-		if (bOut == S.bOut && (Frame + i) % Every) continue;
-		if (Dist < 6000.0 && (Frame / Every + i) % 10 == 0) S.LiftTo = float(Ground(W, 60.0, 90.0, W.Z) - W.Z);
+		const uint32 Every = Dist > PeopleReach ? 30 : Dist > 2500.0 && (D | Look) < Dist * 0.35 ? 10 : Dist > 15000.0 ? 4 : 1;
+		if (bOut == S.bOut && (Frame + i) % Every)
+		{
+			if (!S.Move.bStill && Put(Figures[S.bSport ? S.Sport / 1000 : S.Figure], S.bSport ? S.Sport % 1000 : S.Instance, S.Move.Last, S.Move)) Dirty |= 1u << (S.bSport ? S.Sport / 1000 : S.Figure);
+			continue;
+		}
+		const bool bSits = Q.Clip[0] == 's' && Q.Clip[1] == 'i' && Q.State == FFlPerson::Staying;       // the log would count as ground
+		if (bSits) S.LiftTo = 0.f;
+		else if (Dist < 6000.0 && (Frame / Every + i) % 10 == 0) S.LiftTo = float(Ground(W, 60.0, 90.0, W.Z) - W.Z);
 		S.Lift = Dist < 6000.0 ? FMath::Lerp(S.Lift, S.LiftTo, 0.3f) : 0.f;
 		W.Z += S.Lift;
 		const bool bSport = S.Sport >= 0 && Q.State == FFlPerson::Playing;
@@ -606,11 +633,11 @@ void AFortLife::ShowPeople(const FVector& Eye, const FVector& Look)
 			Figures[Fo]->UpdateInstanceTransform(Io, FTransform(FQuat::Identity, W, FVector(0.001)), true, false, true);
 			Dirty |= 1u << Fo;
 			S.Clip.Reset();
+			S.Move = FMoved();
 		}
 		S.bSport = bSport;
 		S.bOut = bOut;
-		Figures[F]->UpdateInstanceTransform(I, FTransform(FRotator(0, FMath::RadiansToDegrees(Q.Yaw), 0), W, Size), true, false, true);
-		Dirty |= 1u << F;
+		if (Put(Figures[F], I, FTransform(FRotator(0, FMath::RadiansToDegrees(Q.Yaw), 0), W, Size), S.Move)) Dirty |= 1u << F;
 		const TCHAR* Clip = ClipOf(Q);
 		const float V = Q.ClipSpeed > 0.05f ? FMath::RoundToFloat(Q.ClipSpeed * 5.f) / 5.f : -1.f;
 		if (S.Clip != Clip || !FMath::IsNearlyEqual(V, S.Speed, 0.01f))
@@ -618,6 +645,7 @@ void AFortLife::ShowPeople(const FVector& Eye, const FVector& Look)
 			FFortPeople::Play(Figures[F], I, Clip, V);
 			S.Clip = Clip;
 			S.Speed = V;
+			Dirty |= 1u << F;
 		}
 	}
 	for (int32 f = 0; f < Figures.Num(); ++f) if (Dirty >> f & 1) Figures[f]->MarkRenderInstancesDirty();
@@ -717,15 +745,13 @@ void AFortLife::ShowCars(float Dt, const FVector& Eye, const FVector& Look)
 				const FWheel& Wh = WheelsOf[k][w];
 				const double Turned = FMath::Fmod(Way / Wh.Radius, 2.0 * PI);
 				const FQuat Q = FQuat(FVector::UpVector, Wh.bSteer ? FMath::DegreesToRadians(Steer) : 0.0) * FQuat(FVector::RightVector, Turned);
-				Wheels[k]->UpdateInstanceTransform(S.Wheels + w, FTransform(Q, Wh.At, FVector(1, Wh.ScaleY, 1)) * Base, true, false, true);
+				bDirty[k] |= Put(Wheels[k], S.Wheels + w, FTransform(Q, Wh.At, FVector(1, Wh.ScaleY, 1)) * Base, S.WheelMove[w]);
 			}
-			bDirty[k] = true;
 		}
 		if (S.Driver >= 0 && Dist < 20000.0)
 		{
 			const FVector Seat = S.bLorry ? FVector(105, -55, 152 - 53) : FVector(-5, -38, 86 - 53);
-			Figures[S.Driver / 1000]->UpdateInstanceTransform(S.Driver % 1000, FTransform(FQuat::Identity, Seat, bRuns ? FVector(0.95) : FVector(0.001)) * Body, true, false, true);
-			Drivers |= 1u << S.Driver / 1000;
+			if (Put(Figures[S.Driver / 1000], S.Driver % 1000, FTransform(FQuat::Identity, Seat, bRuns ? FVector(0.95) : FVector(0.001)) * Body, S.DriverMove)) Drivers |= 1u << S.Driver / 1000;
 		}
 		if (Lamps > 0.25f && bRuns && Dist < 30000.0) Lit.Add({ Dist, Body, S.bLorry });
 	}

@@ -640,7 +640,7 @@ def main():
     P = np.concatenate([s.p for s in segs])
     for g, S in fort_life_places.SPOTS.items():
         for x, y, *_ in S:
-            if (d := np.linalg.norm(P - (x, y), axis=1).min()) < 2.4:
+            if (d := np.linalg.norm(P - (x, y), axis=1).min()) < 2.0:
                 print(f"{g}: a place at {x:.0f} {y:.0f} is {d:.1f} m from a lane")
     with open(OUT, "w", encoding="utf-8", newline="\n") as f:
         f.write("\n".join(L) + "\n")
