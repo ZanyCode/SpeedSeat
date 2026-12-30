@@ -114,7 +114,13 @@ def fire():
         d, f = load("fire", fr)
         lo0 = np.argwhere(f > 0.05).min(0)[0]
         d, f = window(d, (sh[2] / 2, sh[1] / 2), half, lo0), window(f, (sh[2] / 2, sh[1] / 2), half, lo0)
-        pics[fr] = volume(d * 0.6, f, 20, 40)
+        n = len(d)
+        h = np.arange(n, dtype=np.float32) / n
+        g = np.linspace(-1, 1, n, dtype=np.float32) ** 2
+        rad = np.sqrt(g[:, None] + g[None, :])
+        foot = np.clip((0.16 + 1.5 * np.sqrt(h)[:, None, None] - rad[None]) / 0.12, 0, 1) * np.clip(h / 0.04, 0, 1)[:, None, None]
+        d, f = d * foot * (np.clip((0.86 - h) / 0.42, 0, 1) ** 1.5)[:, None, None], f * foot        # smoke is gone before the top edge
+        pics[fr] = volume(d * 0.5, f, 20, 13)
     for c in range(8):
         w = c / 8
         p, q = pics[42 + 16 + 2 * c], pics[42 + 2 * c]

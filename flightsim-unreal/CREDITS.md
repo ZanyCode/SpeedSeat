@@ -126,5 +126,8 @@ Arms and hands of the jeep's driver on the steering wheel (`Tools/build_crew.py`
 ## Easter eggs and animals
 Procedurally modelled with Blender scripts (Tools/build_eggs.py, Tools/build_life.py, Tools/eggkit.py), own work, no external assets.
 
+## Smoke, dust, spray, lamps and sounds of Isla Tormenta
+Own work, no external assets: smoke and flames simulated and lit by `Tools/sim_fort_fx.py` (Blender) and `Tools/make_fort_fx.py`; all sounds `fort_*.ssad` and the tune of the radio synthesised by `Tools/make_fort_audio.py`.
+
 ## Saira Semi Condensed (SIL Open Font License 1.1, https://github.com/google/fonts/tree/main/ofl/sairasemicondensed)
 Font of the menu, the instruments and the Eurofighter's displays, by The Saira Project Authors (`Content/Data/fonts`, licence text in `OFL.txt` there).

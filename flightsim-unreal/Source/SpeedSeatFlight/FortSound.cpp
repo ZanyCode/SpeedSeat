@@ -470,7 +470,7 @@ void UFortSound::Tick(float Dt)
 
 #if WITH_DEV_AUTOMATION_TESTS
 /** Walks and flies past the base without a sound card: Saved/AudioRender/fort_*.wav, none may clip. */
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FFortSoundTest, "SpeedSeat.Audio.Fort", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FFortSoundTest, "SpeedSeat.Audio.Fort", EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
 bool FFortSoundTest::RunTest(const FString&)
 {
 	FSampleBank::Get().LoadAll();
