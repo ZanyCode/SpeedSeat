@@ -77,7 +77,7 @@ def build(only, args):
         obs = [make(m, n, f, at) for n, (f, at) in parts.items()]
         if "--nobake" not in args:
             low = min((o.matrix_world @ v.co).z for o in obs for v in o.data.vertices)
-            K.bake_masks(obs, g, size, 512 if spec.get("camo") else 0, mud=spec.get("mud", 1), ground=spec.get("ground", 0.0), seed=spec.get("seed", 0), camo_scale=spec.get("scale", .42), edge=spec.get("edge", .022), shade=spec.get("shade", .6))
+            K.bake_masks(obs, g, size, size // 2 if spec.get("camo") else 0, mud=spec.get("mud", 1), ground=spec.get("ground", 0.0), seed=spec.get("seed", 0), camo_scale=spec.get("scale", .42), edge=spec.get("edge", .022), shade=spec.get("shade", .6))
             del low
         else:
             K.unwrap(obs)                       # the same as in the last bake as long as the shape is the same

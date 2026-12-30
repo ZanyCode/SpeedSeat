@@ -1,6 +1,7 @@
 """All vehicles of the military island on concrete, near and from 60 m."""
 import math
 
+import os
 import unreal
 
 import stage
@@ -63,3 +64,7 @@ stage.cam("sub_sail", (15, 180, 6), look=(6, 190, 6), fov=55)
 stage.cam("boat_house", (8, 142, 5.0), look=(.4, 150, 3.6), fov=50)
 stage.cam("row", (34, 44, 9), look=(0, 62, 1), fov=80)
 stage.cam("night", (8, -6, 2.0), look=(0, 3, 1.4), fov=60, hour=21.0)
+# NAME=value NIGHT=1 (with --only "^night"): lamps on and panes dark, as AFlightDayNight sets them
+on = os.environ.pop("NIGHT", "") == "1"
+for name in ("Night", "Lamps"):
+    unreal.MaterialLibrary.set_scalar_parameter_value(unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_editor_world(), unreal.load_asset("/Game/Flight/MPC_Flight"), name, 1.0 if on else 0.0)

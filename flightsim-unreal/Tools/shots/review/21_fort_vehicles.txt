@@ -1,0 +1,13 @@
+# Isla Tormenta: parked vehicles (name, north m, east m, height m, heading, pitch, field of view)
+fv_hof, 1063, 11509.5, 25.7, 217, -3, 65
+fv_hof_car, 1073, 11618.5, 25.5, 39, -8, 60
+fv_tank, 1021, 11663.5, 25.6, 229, -3, 65
+fv_kai, 1299, 10620, 5.4, 300, -4, 75
+fv_vorfeld, 746, 11494, 17.9, 34, 2, 70
+fv_gipfel, 2312, 11607, 264.8, 190, 5, 70
+fv_bunker, 1940, 11370, 62.0, 307, -2, 70
+fv_uboot, 2036, 10683, 5.0, 330, 3, 85
+fv_werfer_mole, 1300, 10262, 7.5, 312, 0, 45
+fv_reihe_hof, 1101, 11494, 27.0, 118, -8, 70
+fv_reihe_vorfeld, 768, 11436, 19.0, 60, -5, 70
+fv_reihe_tor, 1111, 11204, 26.6, 38, -10, 60

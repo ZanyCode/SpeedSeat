@@ -159,9 +159,7 @@ def rotor(p):
             pr = [(.26, 0), (.18, .75), (.02, 1.0), (-.30, .55), (-.74, 0), (-.30, -.35), (.02, -.55), (.18, -.5)]
             rows.append([(r, c * y * math.cos(tw) - t * h * math.sin(tw), z + c * y * math.sin(tw) + t * h * math.cos(tw)) for y, h in pr])
         bl = L((.040, .042, .036), .7, chip=.45)
-        p.add(skin(rows, True, True, True), bl)
-        p.m = was @ RZ(a) @ T((0, 0, -.40))
-        p.box(5.98, 6.38, -.31, .12, -.055, .018, YELLOW, .004)
+        p.add(skin(rows, True, True, True), lambda c, n: YELLOW.but(chip=.3) if c.x > 6.02 else bl)
     p.m = was
 
 

@@ -1,13 +1,14 @@
 """Patrol boat MÖWE and submarine SEEGURKE; z = 0 is the water line."""
 from common import *
 
-GREY = L((.150, .180, .175), .62)
+GREY = L((.150, .180, .175), .42)
 GREY_D = L((.075, .092, .092), .8, chip=.5)
 DECK = L((.085, .098, .088), .92, chip=.5)
 FOUL = L((.130, .036, .024), .8, chip=0)
 BOOT = L((.016, .017, .017), .7, chip=0)
 SLIME = L((.040, .048, .026), .7, chip=0)
 TEAK = L((.25, .19, .125), .85, chip=0)
+PANE_B = L((.010, .018, .022), .34, chip=0)                  # leans outwards: a mirror would only show the deck
 ORANGE = L((.62, .13, .02), .6, chip=.5)
 
 
@@ -53,7 +54,7 @@ def skin(rings, closed=False, cap0=True, cap1=False):
     return bm
 
 
-def window(p, c, look=PANE, rim=.022, rl=RUBBER, off=.012):
+def window(p, c, look=PANE_B, rim=.022, rl=RUBBER, off=.012):
     """dark pane on a wall between four corners, with a rubber rim"""
     c = [Vector(q) for q in c]
     n = (c[1] - c[0]).cross(c[3] - c[0]).normalized() * off
@@ -121,7 +122,7 @@ def boat(p):
                 p.lathe([(.05, 0), (.045, .02), (.045, .15), (.07, .17), (.07, .20), (0, .21)], IRON, (x + d, s * (ys - .26), zs + .04), ALONG_Z, 10)
         for x in (-7.2, -4.2, -.8, 2.8):
             ys, zs = curve(HULL, x)[3:5]
-            p.tube([(x + .30 * math.cos(a), s * (ys + .13), zs - .52 + .30 * math.sin(a)) for a in (i * math.pi / 8 for i in range(16))], .11, RUBBER, 8, closed=True)
+            p.tube([(x + .30 * math.cos(a), s * (ys + .13), zs - .52 + .30 * math.sin(a)) for a in (i * math.pi / 13 for i in range(26))], .11, RUBBER, 12, closed=True)
             for d in (-.12, .12):
                 p.tube([(x + d, s * (ys - .05), zs + .06), (x + d, s * (ys + .10), zs - .02), (x + d, s * (ys + .13), zs - .25)], .012, ROPE, 5, cap=False)
         p.wrap(lambda u, v: side_at((8.35 - 1.75 * u) if s > 0 else (6.60 + 1.75 * u), .30 + .58 * v, s, .010), "p07", 10, 5)
@@ -264,12 +265,12 @@ def submarine(p):
         """rubber tiles: each a little different, some patched, some gone; water line with slime and rust"""
         k = (round(c.x / 1.45), round(math.atan2(c.y, c.z - ZC) * 4.4))
         if k not in shade:
-            shade[k] = g.uniform(.80, 1.25) if g.random() > .035 else 2.4
+            shade[k] = g.uniform(.86, 1.16) if g.random() > .05 else 1.32
         f = shade[k]
         if c.z < -.28:
-            return FOUL.but(colour=(.075 * f, .030 * f, .022 * f))
+            return FOUL.but(colour=(.075, .030, .022))
         if c.z < .10:
-            return SLIME.but(colour=tuple(v * f for v in SLIME.colour))
+            return SLIME
         return TILE.but(colour=tuple(v * f for v in TILE.colour), rough=.66 + .1 * (f - 1))
     n = 28
     xs = [-29 + 1.45 * i for i in range(41)]
@@ -301,9 +302,9 @@ def submarine(p):
             p.panel(c if s < 0 else [c[1], c[0], c[3], c[2]], GAP, 0)
             for k in range(g.choice((0, 1, 2, 3))):                                              # thin runs, wide at the slot
                 h, x1 = g.uniform(.20, .80), m.x + g.uniform(-.2, .2)
-                w0 = g.uniform(.015, .045)
+                w0 = g.uniform(.030, .065)
                 e = c[0] - d * h
-                q4 = [Vector((x1 - .004, e.y, e.z)), Vector((x1 + .004, e.y, e.z)), Vector((x1 + w0, c[0].y, c[0].z)), Vector((x1 - w0, c[0].y, c[0].z))]
+                q4 = [Vector((x1 - .012, e.y, e.z)), Vector((x1 + .012, e.y, e.z)), Vector((x1 + w0, c[0].y, c[0].z)), Vector((x1 - w0, c[0].y, c[0].z))]
                 q4 = [v + out * .004 for v in q4]
                 p.panel(q4 if s < 0 else [q4[1], q4[0], q4[3], q4[2]], RUST.but(colour=(.085, .045, .028)), 0)
     # deck: joints, hatches, bollards, wire over the deck, wooden gratings before the sail
@@ -386,7 +387,8 @@ def submarine(p):
         p.wrap(lambda u, v: on(7.4 + (-s) * (u - .5) * 1.9, 2.75 + .95 * v), "u2", 10, 4)
         for i in range(9):                                                                      # rungs up the side
             z = 2.45 + i * .46
-            p.tube(bend([(3.25, s * .58, z), (3.25, s * .78, z), (3.65, s * .84, z), (3.65, s * .64, z)], .04, 2), .014, STEEL, 5)
+            a, b = on(3.25, z), on(3.65, z)
+            p.tube(bend([(3.25, a[1] - s * .03, z), (3.25, a[1] + s * .12, z), (3.65, b[1] + s * .12, z), (3.65, b[1] - s * .03, z)], .04, 2), .016, STEEL, 6)
         # rails beside the sail and draught marks
         p.rail([(-7.5, s * 1.22, 2.1), (-1.0, s * 1.24, 2.1)], 1.0, STEEL, 1.6, .018, 3)
     masts = [(6.45, 0, 10.4, .095, "eye"), (5.75, .22, 9.5, .075, "eye"), (5.0, -.05, 9.2, .17, "snort"), (4.2, .18, 8.7, .10, "dome"), (3.5, -.10, 9.9, .035, "whip")]

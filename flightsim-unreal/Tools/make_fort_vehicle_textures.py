@@ -25,7 +25,7 @@ ATLAS = {
     "rocket": (0, 1088, 512, 1152), "smoke": (0, 1152, 512, 1216), "diesel": (512, 1088, 1024, 1216), "step": (0, 1216, 256, 1280), "lift": (256, 1216, 512, 1280), "dist": (512, 1216, 1024, 1280),
     "gull": (0, 1280, 768, 1408), "cucumber": (0, 1408, 1024, 1536), "kolibri": (768, 1280, 1536, 1408), "plate": (1536, 1280, 1792, 1344), "plate2": (1792, 1280, 2048, 1344), "arrow": (1536, 1344, 1664, 1408),
     "danger": (1024, 1024, 1280, 1280), "fire": (1280, 1024, 1536, 1280), "check": (1536, 1024, 2048, 1280), "data": (1664, 1344, 2048, 1408), "scope": (1024, 1408, 1280, 1664), "deck": (1280, 1408, 1792, 1920),
-    "tread": (0, 1536, 1024, 1792), "sticker": (1792, 1408, 2048, 1664), "flower": (1024, 1664, 1280, 1920), "map": (0, 1792, 512, 2048), "seat": (512, 1792, 768, 2048), "secret": (1024, 1920, 1536, 2048), "gauge": (768, 1792, 1024, 2048),
+    "tread": (0, 1536, 1024, 1792), "sticker": (1792, 1408, 2048, 1664), "flower": (1024, 1664, 1280, 1920), "map": (0, 1792, 512, 2048), "seat": (512, 1792, 768, 2048), "secret": (1024, 1920, 1536, 2048), "gauge": (768, 1792, 1024, 2048), "tyre": (1536, 1920, 2048, 2048),
 }
 S = 2048
 rng = np.random.default_rng(7)
@@ -151,6 +151,7 @@ words("dist", "50 m ABSTAND")
 words("gull", "MÖWE")
 words("cucumber", "SEEGURKE")
 words("kolibri", "KOLIBRI")
+words("tyre", "STURMVOGEL 12-20", stencil=False)
 words("secret", "HIER IST NICHTS", (150, 40, 28), back=(206, 198, 172), fit=.84)
 words("plate", "TORMENTA", BLACK, back=OCHRE, stencil=False, fit=.8)
 words("plate2", "T·208", BLACK, back=OCHRE, stencil=False, fit=.8)

@@ -8,6 +8,7 @@ Metres, +x forwards, +y LEFT, +z up (Unreal flips y on import). Every shape carr
 """
 import math
 import os
+import time
 
 import bmesh
 import bpy
@@ -193,7 +194,7 @@ class Part:
             bm.faces.new(rings[-1])
         self.add(bm, look, **k)
 
-    def lathe(self, prof, look, at=(0, 0, 0), rot=None, sides=20, **k):
+    def lathe(self, prof, look, at=(0, 0, 0), rot=None, sides=20, caps=True, **k):
         """profile (radius, along) turned about y, then turned by rot and moved"""
         bm = bmesh.new()
         rings = []
@@ -206,7 +207,7 @@ class Part:
                 f = list(dict.fromkeys([A[j % len(A)], A[i % len(A)], B[i % len(B)], B[j % len(B)]]))
                 if len(f) > 2:
                     bm.faces.new(f)
-        for r in (rings[0], rings[-1]):
+        for r in (rings[0], rings[-1]) if caps else ():
             if len(r) > 2:
                 bm.faces.new(r)
         self.add(bm, look, m=T(at) @ (rot or Matrix()), **k)
@@ -387,6 +388,14 @@ class Part:
                 col.data[li].color = (*a.colour, a.chip)
         me.attributes.new("thin", "BOOLEAN", "FACE").data.foreach_set("value", [a.thin for a in self.A])
         me.set_sharp_from_angle(angle=rad(38))
+        if "M_FortCanvas" in names:                              # folds of cloth stay soft
+            bm, k = bmesh.new(), names.index("M_FortCanvas")
+            bm.from_mesh(me)
+            for e in bm.edges:
+                if len(e.link_faces) == 2 and all(f.material_index == k for f in e.link_faces) and e.calc_face_angle(0) < rad(84):
+                    e.smooth = True
+            bm.to_mesh(me)
+            bm.free()
         me.validate(clean_customdata=False)
         ob = bpy.data.objects.new(self.name, me)
         bpy.context.collection.objects.link(ob)
@@ -417,7 +426,7 @@ def weighted(ob):
     bpy.ops.object.modifier_apply(modifier=w.name)
 
 
-def unwrap(obs, margin=.0012):
+def unwrap(obs, margin=.0022):
     """all parts of one vehicle share one picture"""
     for x in bpy.context.selected_objects:
         x.select_set(False)
@@ -427,13 +436,19 @@ def unwrap(obs, margin=.0012):
     bpy.context.view_layer.objects.active = obs[0]
     bpy.ops.object.mode_set(mode="EDIT")
     bpy.ops.mesh.select_all(action="SELECT")
+    t0 = time.time()
     bpy.ops.uv.smart_project(angle_limit=rad(60), island_margin=margin, area_weight=0.0, correct_aspect=True, scale_to_bounds=False)
+    print("PART unwrap", obs[0].name, round(time.time() - t0, 1), "s", flush=True)
     bpy.ops.object.mode_set(mode="OBJECT")
 
 
 def use_gpu():
     sc = bpy.context.scene
     sc.render.engine = "CYCLES"
+    if os.environ.get("BAKE") == "cpu":              # while games of others keep the graphics card busy, it is faster this way
+        sc.cycles.device = "CPU"
+        sc.render.threads_mode, sc.render.threads = "FIXED", 10
+        return
     try:
         pf = bpy.context.preferences.addons["cycles"].preferences
         pf.compute_device_type = "OPTIX"
@@ -445,7 +460,7 @@ def use_gpu():
         print("no GPU:", e)
 
 
-def bake_masks(obs, name, size=2048, camo=512, shade=.6, mud=1.0, ground=0.0, camo_scale=.42, seed=0.0, samples=32, edge=.022):
+def bake_masks(obs, name, size=2048, camo=1024, shade=.6, mud=1.0, ground=0.0, camo_scale=.42, seed=0.0, samples=32, edge=.022):
     """T_Fort_<name>_Mask.png and _Camo.png (distance to the rim of a patch: sharp at every size)"""
     use_gpu()
     sc = bpy.context.scene
@@ -545,7 +560,7 @@ def bake_masks(obs, name, size=2048, camo=512, shade=.6, mud=1.0, ground=0.0, ca
             ob.data.materials[i] = m
         ob.data.uv_layers.active = ob.data.uv_layers["Mask"]
     sc.cycles.use_denoising = False
-    sc.render.bake.margin = 6
+    sc.render.bake.margin = 8
     sc.render.bake.use_clear = True
     others = [o for o in bpy.data.objects if o not in obs and o is not floor]
     hid = {o: o.hide_render for o in others}
@@ -561,7 +576,9 @@ def bake_masks(obs, name, size=2048, camo=512, shade=.6, mud=1.0, ground=0.0, ca
         for ob in obs:
             ob.select_set(True)
         bpy.context.view_layer.objects.active = obs[0]
+        t0 = time.time()
         bpy.ops.object.bake(type="EMIT")
+        print("PART bake", name + tag, round(time.time() - t0, 1), "s", flush=True)
         a = np.empty(size * size * 4, np.float32)
         im.pixels.foreach_get(a)
         bpy.data.images.remove(im)

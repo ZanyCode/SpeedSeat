@@ -25,6 +25,7 @@ def build(c):
     size = J["size"]
     cx, cy = c.meta["centre"]
     n = 0
+    rows = {}                                                   # (row, mesh): transforms, how far
 
     def rot(yaw, pitch, roll):
         return unreal.Rotator(roll=roll, pitch=pitch, yaw=yaw)
@@ -48,6 +49,10 @@ def build(c):
 
         def part(mesh, at=(0, 0, 0), sy=1.0, tag=None, cull=far, label="", collide=False):
             nonlocal n
+            if name.startswith("reihe"):                                    # turned, not mirrored: instances of both hands do not mix
+                t = unreal.Transform(unreal.Vector(at[0] * 100, at[1] * 100, at[2] * 100), rot(0 if sy > 0 else 180, 0, 0), unreal.Vector(1, 1, 1))
+                rows.setdefault((name.rsplit("_", 1)[0], mesh), ([], cull, collide))[0].append(unreal.MathLibrary.compose_transforms(t, base))
+                return None
             t = unreal.MathLibrary.compose_transforms(unreal.Transform(unreal.Vector(at[0] * 100, at[1] * 100, at[2] * 100), rot(0, 0, 0), unreal.Vector(1, sy, 1)), base)
             a = c.mesh(D + mesh, (t.translation.x / 100, t.translation.y / 100, t.translation.z / 100), 0.0, (1, sy, 1), f"Fort_{kind}_{name}{label}", collide=collide, cull=cull)
             a.set_actor_rotation(rot(yaw, pitch, roll), False)
@@ -83,4 +88,6 @@ def build(c):
         elif kind == "generator":
             mark("FortFx:diesel:0.5", (-.95, .35, 2.5), "smoke")
             mark("FortSound:generator", (0, 0, 1.0), "sound")
-    c.log(f"  vehicles: {n} actors")
+    for (row, mesh), (xf, cull, collide) in rows.items():
+        c.instances(D + mesh, xf, f"Fort_{row}_{mesh}", collide=collide, cull=cull)
+    c.log(f"  vehicles: {n} actors, {len(rows)} sets of instances with {sum(len(v[0]) for v in rows.values())}")

@@ -19,11 +19,14 @@ PLACES = [
     ("boat", "moewe_1", -192.2, -160, 90, SEA), ("boat", "moewe_2", -192.2, -395, 270, SEA),
     ("submarine", "seegurke", 560, -330, 180, SEA),
     # airfield
-    ("helicopter", "kolibri_1", -745, 500, 180, None), ("helicopter", "kolibri_2", -786.6, 180, 0, None), ("lorry_open", "vorfeld", -784, 422.6, 0, None), ("generator", "vorfeld", -778, 194, 150, None),
+    ("helicopter", "kolibri_1", -745, 500, 180, None), ("helicopter", "kolibri_2", -786.6, 180, 0, None), ("helicopter", "kolibri_3", -745, 520, 180, None), ("helicopter", "kolibri_4", -745, 478, 180, None), ("lorry_open", "vorfeld", -784, 422.6, 0, None), ("generator", "vorfeld", -778, 194, 150, None),
     ("cargo", "vorfeld", -752, 440, 60, None),
     # mountain: the search radar on the summit; the trailer nobody is to notice, right in front of the bunker; power for the silo
     ("radar", "gipfel", 800, 604, 30, None), ("covered", "nichts", 446, 362, 100, None), ("car", "bunker", 446, 300, 160, None), ("generator", "silo", 745.2, 75, 180, None),
 ]
+# parked rows, drawn as instances: name, kinds one after the other (t tarpaulin, o open, c car), x, first y, distance, yaw
+ROWS = [("reihe_hof", "ttottotto", -414, 500.6, 4.6, 0), ("reihe_wagen", "cccc", -452, 566, 3.4, 0), ("reihe_vorfeld", "ottoto", -722, 446, 4.6, 180), ("reihe_tor", "cccc", -384.4, 212, 3.4, 180)]
+PLACES += [({"t": "lorry_tarp", "o": "lorry_open", "c": "car"}[k], f"{n}_{i + 1}", x, round(y + i * d, 1), yaw, None) for n, row, x, y, d, yaw in ROWS for i, k in enumerate(row)]
 MESHES = {
     "lorry_tarp": ["Lorry_Tarp"], "lorry_open": ["Lorry_Open"], "lorry_fuel": ["Lorry_Fuel"], "car": ["Car_Body"], "generator": ["Trailer_Generator"], "cargo": ["Trailer_Cargo"], "covered": ["Trailer_Covered"],
     "forklift": ["Forklift_Body"], "boat": ["Boat_Body"], "submarine": ["Submarine"], "helicopter": ["Heli_Body"], "radar": ["Radar_Body"], "launcher": ["Launcher"],

@@ -56,13 +56,15 @@ def picture(name, kind="colour"):
     f, p = os.path.join(SRC, name + ".png"), f"{DEST}/{name}"
     if not os.path.exists(f):
         return unreal.load_asset(p) if EAL.does_asset_exist(p) else None
-    s = f"{os.path.getmtime(f)} {kind}"
+    s = f"{os.path.getmtime(f)} {kind}" + (" bc1" if kind == "data" else "")
     if EAL.does_asset_exist(p) and DONE.get(name) == s:
         return unreal.load_asset(p)
     t = import_file(f)
     C = unreal.TextureCompressionSettings
     t.set_editor_property("compression_settings", {"normal": C.TC_NORMALMAP, "grey": C.TC_ALPHA}.get(kind, C.TC_DEFAULT))
     t.set_editor_property("srgb", kind == "colour")
+    if kind == "data":
+        t.set_editor_property("compression_no_alpha", True)         # half the memory
     if name == "T_Fort_Atlas" or kind == "grey" or name.endswith("_Mask"):
         for ax in "xy":
             t.set_editor_property("address_" + ax, unreal.TextureAddress.TA_CLAMP)

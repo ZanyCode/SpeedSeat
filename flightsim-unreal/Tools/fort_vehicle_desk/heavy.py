@@ -29,8 +29,8 @@ def cab(p, x0, x1, w, zb, zw, zt, number="n660"):
         mirror_arm(p, (x1 - .10, y, zt - .42), (.22, s * .26, 0), .42, .20)
         p.decal((dx0 + .56, y, zb + .44), (-s, 0, 0), (0, 0, 1), .52, .52, "emblem", off=.005)
         for i in range(2):                                                                      # steps
-            p.box(dx0 + .20, dx0 + .62, min(y, y + s * .10), max(y, y + s * .10), zb - .32 + i * .26, zb - .29 + i * .26, DARK, .004)
-            for x in (dx0 + .21, dx0 + .61):
+            p.box(dx0 + .74, dx0 + 1.06, min(y, y + s * .10), max(y, y + s * .10), zb - .32 + i * .26, zb - .29 + i * .26, DARK, .004)
+            for x in (dx0 + .75, dx0 + 1.05):
                 p.box(x - .012, x + .012, min(y - s * .02, y + s * .02), max(y - s * .02, y + s * .02), zb - .32 + i * .26, zb + .02, DARK, 0)
         p.tube([(x1 + .02, s * (w - .06), zb + .1), (x1 + .04, s * (w - .02), zw + .35)], .008, BLACK, 5)
         p.ball((x1 + .04, s * (w - .02), zw + .36), .024, CREAM, seg=8)

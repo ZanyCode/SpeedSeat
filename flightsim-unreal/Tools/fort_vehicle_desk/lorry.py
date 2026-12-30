@@ -223,40 +223,48 @@ def bed(p, tail=True, number="n417"):
 
 def tarp(p):
     """canvas over five bows, sagging between them, laced to the hooks; its rear flap is rolled up"""
-    x0, x1, w, zl, zt = -3.70, .50, 1.245, 1.62, 3.02
+    x0, x1, w, zl, zt = -3.70, .50, 1.305, 1.62, 3.02
     bows = [x0 + .06, x0 + 1.06, x0 + 2.08, x0 + 3.10, x1 - .06]
+    half = [(w, zl), (w + .004, zl + .17), (w + .002, zl + .34), (w - .002, zl + .51), (w - .010, zl + .68), (w - .022, zl + .83), (w - .040, zl + .96), (w - .075, zl + 1.08), (w - .135, zl + 1.185),
+            (w - .225, zl + 1.268), (w - .35, zl + 1.325), (w - .52, zl + 1.362), (w - .75, zl + 1.39), (w - 1.02, zl + 1.42), (0, zl + 1.435)]
+    line = half + [(-y, z) for y, z in half[-2::-1]]
 
-    def section(k):
-        """(y, z) from the left hem over the top to the right"""
-        q = [(w, zl), (w + .004, zl + .22), (w, zl + .5), (w - .01, zl + .78), (w - .03, zl + .98), (w - .12, zt - .20), (w - .30, zt - .07), (w - .62, zt), (.30, zt + .035), (0, zt + .045)]
-        return q + [(-y, z) for y, z in q[-2::-1]]
-    rows, n = [], 44
-    for i in range(n + 1):
-        x = x0 + (x1 - x0) * i / n
+    def skin(x, y, z):
+        """the cloth where it would be stretched flat at (x, y, z)"""
         j = max(0, min(3, sum(x > b for b in bows) - 1))
-        t = (x - bows[j]) / (bows[j + 1] - bows[j])
-        sag = math.sin(math.pi * max(0, min(1, t))) ** .8
-        row = []
-        for y, z in section(0):
-            top = K.sstep(zt - .3, zt, z)
-            nn = K.noise.noise(Vector((x * 2.3, y * 1.7, z * 1.6))) + .5 * K.noise.noise(Vector((x * 6, y * 3, z * 2.5)))
-            d = (.045 * top + .032 * (1 - top)) * sag + .013 * nn
-            if z == zl:
-                z += .045 * sag * (1 - .3 * math.sin(x * 9)) * 1.0 - .02
-                row.append((x, y + math.copysign(.012 + .015 * nn, y), z))
-            else:
-                row.append((x, y * (1 - d * (1 - top) / 1.2), z - d * top))
-        rows.append(row)
-    p.sheet(rows, CANVAS, .008)
-    for b in bows:                                                                               # bows inside, straps outside
-        s = section(0)
-        p.tube([(b, y * .975, z - .02) for y, z in s], .020, DARK, 6)
+        t = max(0, min(1, (x - bows[j]) / (bows[j + 1] - bows[j])))
+        sag = math.sin(math.pi * t) ** .8
+        top = K.sstep(zl + .95, zl + 1.36, z)
+        n1 = K.noise.noise(Vector((x * 1.9, y * 1.3, z * .9)))                       # broad waves
+        n2 = K.noise.noise(Vector((x * 6.5 + z * 1.4, y * 2.0, z * .8 + 7)))         # pulls from the hooks up to the roof
+        n3 = K.noise.noise(Vector((x * 6.5 - z * 2.2, y * 2.4, z * 1.1 + 31)))
+        d = .055 * top * sag + (1 - top) * .012 * sag + .014 * n1 + .015 * n2 + .009 * n3
+        lift = (.040 * sag * (1 - .3 * math.sin(x * 9)) - .02) if z == zl else 0
+        return x, y - math.copysign(1, y) * d * (1 - top) * min(1, abs(y) * 4), z - d * top + lift
+    n = 62
+    p.sheet([[skin(x0 + (x1 - x0) * i / n, y, z) for y, z in line] for i in range(n + 1)], CANVAS, .008)
+    for z in (zl + .035, zl + .055):                                                              # hem, twice stitched
+        for s in (1, -1):
+            p.tube([Vector(skin(x0 + (x1 - x0) * i / 30, s * w, z)) + Vector((0, s * .0045, .022)) for i in range(31)], .003, CANVAS.but(colour=(.13, .11, .065)), 4, cap=False)
+    for b in bows:
+        p.tube([(b, y * .945, z - .035) for y, z in line], .020, DARK, 6)
+    def section(_):
+        return line
+
+    def beside(x, z, s, off=.013):
+        """point on the side of the cloth"""
+        for a, b in zip(half, half[1:]):
+            if a[1] <= z <= b[1]:
+                y = a[0] + (b[0] - a[0]) * (z - a[1]) / (b[1] - a[1])
+                break
+        q = skin(x, s * y, z + 1e-4)
+        return q[0], q[1] + s * off, q[2]
     for x in [x0 + .42 * i + .15 for i in range(10)]:
         for s in (1, -1):
             p.tube([(x, s * (w + .018), zl + .05), (x + .05, s * (w + .035), 1.40), (x + .02, s * (w + .055), 1.17)], .006, ROPE, 4, cap=False)
             p.lathe([(.018, 0), (.016, .004), (.008, .004)], BRASS, (x, s * (w + .013), zl + .06), RZ(0 if s > 0 else 180), 8)
     # front wall and the rolled up flap at the back, hem stitched
-    f = [(y * .995, z) for y, z in section(0)]
+    f = [(y * .985, z - .01) for y, z in section(0)]
     p.plate([(y, max(z - .02, 1.80)) for y, z in f], "yz", x1 - .05, x1 - .042, CANVAS, 0)
     net(p, (x0 - .02, -1.05, zt - .17), (x0 - .02, 1.05, zt - .17), .085, CANVAS, 9, 4)
     for s in (1, -1):
@@ -269,8 +277,8 @@ def tarp(p):
             p.box(x - .02, x + .02, s * .80 - .02, s * .80 + .02, 1.25, 1.65, DARK, .003)
     # stencils on the cloth
     for s in (1, -1):
-        p.decal((-1.62, s * (w - .012), 2.12), (-s, 0, 0), (0, 0, 1), 1.10, .275, "n417", nu=6, off=.018)
-        p.decal((-2.95, s * (w - .012), 2.12), (-s, 0, 0), (0, 0, 1), .50, .50, "emblem", nu=2, off=.010)
+        p.wrap(lambda u, v: beside(-1.62 - s * (u - .5) * 1.10, 1.985 + .275 * v, s), "n417", 14, 4)
+        p.wrap(lambda u, v: beside(-2.95 - s * (u - .5) * .50, 1.87 + .50 * v, s), "emblem", 8, 6)
 
 
 def load(p):
@@ -307,7 +315,7 @@ def fuel(p):
     def ring(x, k, n=28):
         return [(x, 1.13 * k * math.copysign(abs(math.cos(a)) ** .86, math.cos(a)), 1.93 + .66 * k * math.copysign(abs(math.sin(a)) ** .86, math.sin(a))) for a in (2 * math.pi * i / n for i in range(n))]
     p.loft([ring(-3.66, .62), ring(-3.63, .84), ring(-3.55, .965), ring(-3.45, 1), ring(-2.4, 1), ring(-1.2, 1), ring(0, 1), ring(.18, 1), ring(.28, .965), ring(.35, .84), ring(.38, .62)], OLIVE)
-    for x in (-3.42, -2.45, -1.55, -.65, .15):
+    for x in (-3.42, -2.45, -.65, .15):
         r = ring(x, 1.012, 28)
         p.tube(r, .020, OLIVE, 5, closed=True)
     for x in (-3.0, -1.55, -.1):
@@ -340,8 +348,11 @@ def fuel(p):
         a = math.asin(min(1, abs(z - 1.93) / .66) ** (1 / .86))
         return x, s * (1.13 * math.cos(a) ** .86 + off), z
     for s in (1, -1):
-        for r in (.10, .15, .20):
-            p.tube([(-.95 + r * math.cos(a), s * 1.13, .80 + r * math.sin(a)) for a in (i_ * math.pi / 8 for i_ in range(16))], .024, RUBBER, 6, closed=True)
+        for r in (.10, .15, .20) if s < 0 else ():                                                 # rolled hose on a hook at the back
+            p.tube([(-3.745, -.93 + r * math.cos(a), 1.42 + r * math.sin(a)) for a in (i_ * math.pi / 9 for i_ in range(18))], .024, RUBBER, 7, closed=True)
+        if s < 0:
+            p.tube([(-3.60, -.93, 1.60), (-3.79, -.93, 1.60), (-3.80, -.93, 1.66)], .012, IRON, 5)
+            p.box(-3.70, -3.60, -1.0, -.62, 1.54, 1.60, OLIVE, .006)
         p.wrap(lambda u, v: on(-1.60 - s * (u - .5) * 1.55, 1.80 + .388 * v), "diesel", 6, 3)
         p.wrap(lambda u, v: on(-2.98 - s * (u - .5) * .46, 1.76 + .46 * v), "fire", 2, 5)
         p.wrap(lambda u, v: on(-.18 - s * (u - .5) * .46, 1.76 + .46 * v), "emblem", 2, 5)
@@ -362,4 +373,4 @@ def body(kind):
 
 
 def lorry_wheel(p):
-    wheel(p, (0, 0, 0), .56, .30, .30, OLIVE_IN, 24, 1, 10, 32)
+    wheel(p, (0, 0, 0), .56, .30, .30, OLIVE_IN, 24, 1, 10, 36)

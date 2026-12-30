@@ -8,7 +8,7 @@ One instance of the first two per group of groups.json.
 """
 import unreal
 
-RECIPE = 2
+RECIPE = 5
 I = None
 INFO = {}
 SHARED = {}
@@ -31,25 +31,26 @@ def surface(name, T, cloth):
     cc, dc = I["vector"](m, "CamoColor", (.30, .19, .075), -1600, 1900), I["vector"](m, "DustColor", (.300, .215, .135), -1600, 2050)
     ca, da = I["scalar"](m, "CamoOn", 0, -1600, 2200), I["scalar"](m, "Dust", 1, -1600, 2300)
     # x dust, y bare metal, z rust round it, w scratches
-    st = code(m, C4, """float dust = smoothstep(.22, 1.02, K.b + (D.r - .5) * .34 + (E.r - .5) * .36) * .80 * DA * smoothstep(.07, .30, U.x);
+    st = code(m, C4, """float q = K.b + (D.g - .5) * .28 + (E.r - .5) * .26, clean = smoothstep(.07, .30, U.x);
+float dust = (smoothstep(.34, .62, q) * .34 + smoothstep(.70, .84, q) * .50) * DA * clean;      // thin dust, then caked mud with a rim
 dust *= lerp(.55, 1, smoothstep(.02, .09, dot(C, .3333)));                       // rubber and other dark things stay darker
-float chip = K.g * .54 + D.g * .44 + (E.r - .5) * .30, on = smoothstep(.2, .4, A);
-float bare = smoothstep(.90, .925, chip) * on, rim = smoothstep(.80, .90, chip) * on;
+float chip = K.g * .56 + D.g * .42 + (E.r - .5) * .34, on = smoothstep(.2, .4, A);
+float bare = smoothstep(.83, .85, chip) * on, rim = smoothstep(.74, .77, chip) * on;
 return float4(dust, bare, rim, saturate(D.b) * on);""", -1150, 500, K=(k, "RGB"), D=(d, "RGB"), E=(d2, "RGB"), A=(vc, "A"), DA=da, U=s, C=vc)
     base = code(m, C3, """float3 p = lerp(C, CC, smoothstep(.55, .565, M) * smoothstep(.6, .8, A) * CA);
-p *= lerp(.80, 1.20, E.r) * lerp(.93, 1.07, D.r);                      // bleached and darker places
+p *= lerp(.91, 1.09, E.r) * lerp(.96, 1.04, D.r);                      // bleached and darker places
 p = lerp(p, p * 1.35 + .02, S.w * .5);
 p = lerp(p, float3(.085, .050, .034) * lerp(.7, 1.3, D.r), S.z * .85);
-p = lerp(p, float3(.17, .155, .14), S.y * .75);
-p = lerp(p, DC * lerp(.80, 1.14, D.r), S.x);
+p = lerp(p, float3(.30, .285, .27), S.y * .8);
+p = lerp(p, DC * lerp(1.0, .48, smoothstep(.30, .62, S.x)) * lerp(.80, 1.14, D.g), S.x);
 return p * lerp(.58, 1, sqrt(saturate(K.r)));""", -800, 0, C=vc, A=(vc, "A"), CC=cc, M=c, CA=ca, S=st, D=(d, "RGB"), E=(d2, "RGB"), DC=dc, K=(k, "RGB"))
     B.out(m, base, P.MP_BASE_COLOR)
-    B.out(m, code(m, C1, "return saturate(max(lerp(U.x, .45, S.y * .8) + ((D.r - .5) * .16 - S.w * .06) * smoothstep(.07, .30, U.x), S.x * 1.1));", -800, 300, U=s, S=st, D=(d, "RGB")), P.MP_ROUGHNESS)
+    B.out(m, code(m, C1, "return saturate(max(lerp(U.x, .34, S.y * .8) + ((D.r - .5) * .16 - S.w * .06) * smoothstep(.07, .30, U.x), S.x * 1.1));", -800, 300, U=s, S=st, D=(d, "RGB")), P.MP_ROUGHNESS)
     if not cloth:
         B.out(m, code(m, C1, "return saturate(max(1 - U.y, S.y * .8)) * (1 - S.x);", -800, 450, U=s, S=st), P.MP_METALLIC)
-    B.out(m, code(m, C1, "return .5 * (1 - S.x * .8) * lerp(.45, 1, K.r);", -800, 600, S=st, K=(k, "RGB")), P.MP_SPECULAR)
+    B.out(m, code(m, C1, "return .5 * (1 - S.x * .7) * lerp(.55, 1, K.r);", -800, 600, S=st, K=(k, "RGB")), P.MP_SPECULAR)
     B.out(m, code(m, C1, "return lerp(.45, 1, K.r);", -800, 700, K=(k, "RGB")), P.MP_AMBIENT_OCCLUSION)
-    B.out(m, code(m, C3, f"return normalize(float3(N.xy * {'.42' if cloth else '.45'} * (1 - S.x * .4) * smoothstep(.07, .30, U.x), N.z));", -800, 900, N=(n, "RGB"), S=st, U=s), P.MP_NORMAL)
+    B.out(m, code(m, C3, f"return normalize(float3(N.xy * {'.34' if cloth else '.30'} * (1 - S.x * .4) * smoothstep(.07, .30, U.x), N.z));", -800, 900, N=(n, "RGB"), S=st, U=s), P.MP_NORMAL)
     B.finish(m)
     return m
 
@@ -77,15 +78,18 @@ def glass(name, T):
     B, P, code, coords = I["B"], I["P"], I["code"], I["coords"]
     m = I["AT"].create_asset(name, I["DEST"], unreal.Material, unreal.MaterialFactoryNew())
     m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
-    m.set_editor_property("translucency_lighting_mode", unreal.TranslucencyLightingMode.TLM_SURFACE_PER_PIXEL_LIGHTING)
+    m.set_editor_property("translucency_lighting_mode", unreal.TranslucencyLightingMode.TLM_SURFACE)
     m.set_editor_property("two_sided", True)
     d = B.sample(m, T["detail"], coords(m, 0, -1100, 0, .7), -900, 0, linear=True)
     fr = B.expr(m, unreal.MaterialExpressionFresnel, -900, 300)
     fr.set_editor_property("exponent", 4.0)
     fr.set_editor_property("base_reflect_fraction", 0.05)
-    B.out(m, code(m, I["C3"], "return lerp(float3(.010, .014, .013), float3(.33, .27, .19), D.r * .5);", -500, 0, D=(d, "RGB")), P.MP_BASE_COLOR)
+    B.out(m, code(m, I["C3"], "return lerp(float3(.006, .010, .009), float3(.33, .27, .19), D.r * .07);", -500, 0, D=(d, "RGB")), P.MP_BASE_COLOR)
     B.out(m, B.const(m, .06, -500, 200), P.MP_ROUGHNESS)
-    B.out(m, code(m, I["C1"], "return saturate(.16 + D.r * .22 + F * .55);", -500, 300, D=(d, "RGB"), F=fr), P.MP_OPACITY)
+    B.out(m, code(m, I["C1"], "return saturate(.12 + F * .55);", -500, 300, F=fr), P.MP_OPACITY)
+    # the sky in the pane, without the cost of lighting every pixel
+    rv, night = B.expr(m, unreal.MaterialExpressionReflectionVectorWS, -900, 500), B.night_param(m, -900, 650, "Night")
+    B.out(m, code(m, I["C3"], "float u = saturate(R.z * 1.6 + .15); return lerp(float3(.20, .19, .16), lerp(float3(.75, .88, 1.0), float3(.20, .42, .85), sqrt(u)), smoothstep(-.06, .06, R.z)) * (.10 + F * 1.3) * (1 - .97 * saturate(N));", -500, 500, R=rv, F=fr, N=night), P.MP_EMISSIVE_COLOR)
     B.finish(m)
     return m
 

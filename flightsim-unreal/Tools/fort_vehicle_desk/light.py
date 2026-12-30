@@ -6,7 +6,7 @@ W = .74                      # half width of the car's tub
 
 
 def car_wheel(p):
-    wheel(p, (0, 0, 0), .38, .20, .21, OLIVE_IN, 22, 1, 5, 28)
+    wheel(p, (0, 0, 0), .38, .20, .21, OLIVE_IN, 22, 1, 5, 34)
 
 
 def arch(cx, r, a0, a1, z0=.38, n=10):
@@ -27,7 +27,14 @@ def car(p):
     side += [(.60, 1.06), (.52, .98), (.44, .66), (.38, .60), (-.28, .60), (-.34, .66), (-.40, .92), (-.46, .98), (-1.80, .98), (-1.86, .92)]
     for s in (1, -1):
         y0, y1 = min(s * W, s * (W - .022)), max(s * W, s * (W - .022))
-        p.plate(side, "xz", y0, y1, OLIVE, .006)
+        p.plate(side, "xz", y0, y1, OLIVE, .008, seg=2)
+        o = s * (W + .0015)
+        for a, b, z0, z1 in ((.655, .661, .42, 1.03), (-.505, -.499, .42, .96), (-.505, .661, .432, .438), (1.70, 1.706, .58, .95)):      # joints of the panels
+            p.box(a, b, min(o, o - s * .004), max(o, o - s * .004), z0, z1, GAP, 0)
+        p.bolts([(x, s * W, z) for x, z in ((.70, .46), (.70, .72), (.70, .97), (1.76, .62), (-.55, .46), (-.55, .70), (-1.80, .60), (-1.80, .92), (-.20, .46), (.10, .46), (.40, .46))], (0, s, 0), IRON, .008, .006)
+        for x in (.80, 1.52):                                                                     # rubber catches of the bonnet
+            p.box(x - .018, x + .018, min(s * W, s * (W + .016)), max(s * W, s * (W + .016)), .90, .985 - .06 * (x - .8), RUBBER, .005)
+            p.lathe([(.016, 0), (.016, .02), (0, .022)], IRON, (x, s * W, .895), RZ(0 if s > 0 else 180), 8)
         p.tube([(x, s * (W - .010), z + .004) for x, z in ((.72, 1.04), (.60, 1.06), (.52, .98), (.44, .66), (.38, .60), (-.28, .60), (-.34, .66), (-.40, .92), (-.46, .98), (-1.80, .98))], .013, OLIVE, 6)
         for x0, x1, z in ((-.56, .54, .50), (-1.78, -.52, .88), (.58, 1.72, .885)):                    # swages
             p.box(x0, x1, min(s * W, s * (W + .010)), max(s * W, s * (W + .010)), z - .022, z + .022, OLIVE, .009)
@@ -35,7 +42,7 @@ def car(p):
             p.box(-.44 + i * .32, -.20 + i * .32, min(s * W, s * (W + .008)), max(s * W, s * (W + .008)), .545, .575, OLIVE, .007)
         # flat wings with an edge turned down
         for cx in (1.22, -1.18):
-            fender(p, cx, .38, .475, W - .06, W + .11, 22 if cx > 0 else 14, 168 if cx < 0 else 160, OLIVE, .014, 12, .045)
+            fender(p, cx, .38, .475, W - .06, W + .12, 22 if cx > 0 else 14, 168 if cx < 0 else 160, OLIVE, .020, 18, .062) if s > 0 else None
         p.tube([(-.52, s * .55, .40), (-.45, s * (W + .08), .36), (.48, s * (W + .08), .36), (.55, s * .55, .40)], .022, DARK, 7)      # step tube
         # canvas door strap, handles, mirror, lamps
         p.tube([(.50, s * (W - .01), .92), (.05, s * (W + .005), .86), (-.40, s * (W - .01), .90)], .014, CANVAS_G, 4, flat=.25)
@@ -50,9 +57,14 @@ def car(p):
     p.sheet(rows, OLIVE, .016)
     for y in (-.42, -.21, .21, .42):
         p.hull([(.70, y - .02, 1.040 + .02), (1.56, y - .02, .968 + .02), (1.56, y + .02, .968 + .02), (.70, y + .02, 1.040 + .02), (.70, y - .012, 1.078), (1.56, y - .012, 1.000), (1.56, y + .012, 1.000), (.70, y + .012, 1.078)], OLIVE, .004)
-    p.box(1.81, 1.842, -W + .02, W - .02, .52, .83, OLIVE, .010)
-    for i in range(9):
-        p.box(1.838, 1.846, -.20 + i * .05 - .012, -.20 + i * .05 + .012, .60, .74, GAP, 0)
+    p.panel([(1.842, -W + .02, .52), (1.842, W - .02, .52), (1.842, W - .02, .83), (1.842, -W + .02, .83)], OLIVE, .032, [[(.29, .16), (.71, .16), (.71, .86), (.29, .86)]], .008)
+    p.box(1.770, 1.790, -.36, .36, .54, .82, GAP, 0)
+    for i in range(10):                                                                          # pressed bars before the radiator
+        p.box(1.812, 1.848, -.27 + i * .06 - .012, -.27 + i * .06 + .012, .56, .80, OLIVE, .007, seg=2)
+    p.bolts([(1.842, s * y, z) for s in (1, -1) for y, z in ((.36, .56), (.36, .79), (.69, .56), (.62, .92 - .12))], (1, 0, 0), IRON, .008, .006)
+    for s in (1, -1):
+        p.box(.70, 1.72, s * (W - .012) - .003, s * (W - .012) + .003, .955, .96, GAP, 0)
+        p.lathe([(.013, -.05), (.013, .05)], OLIVE, (.64, s * .45, 1.072), sides=8)
     was = p.m
     p.m = was @ T((1.18, 0, 1.10)) @ RY(5) @ RX(90)
     wheel(p, (0, 0, 0), .35, .18, .20, OLIVE_IN, 18, 1, 5, 22)
@@ -72,7 +84,10 @@ def car(p):
     for z in (.70, .88):
         p.tube(bend([(-1.87, .03, z), (-2.065, .03, z), (-2.065, .41, z), (-1.87, .41, z)], .03, 3), .010, CANVAS_G.but(chip=0), 5, flat=.5)
     # floor, tunnel, bulkhead, dash board
-    p.box(-1.84, .66, -W + .02, W - .02, .44, .47, DARK, 0)
+    p.box(-1.84, .66, -W + .02, W - .02, .44, .47, OLIVE_IN, 0)
+    for s in (1, -1):
+        for i in range(7):
+            p.box(-.30 + i * .125, -.24 + i * .125, s * .40 - .20, s * .40 + .20, .47, .479, OLIVE_IN, .003)
     p.box(-1.84, .60, -.12, .12, .47, .60, DARK, .02)
     p.box(.60, .64, -W + .02, W - .02, .44, 1.05, OLIVE_IN, .004)
     p.box(.44, .62, -W + .03, W - .03, .86, 1.05, OLIVE_IN, .025, seg=2)
@@ -97,8 +112,8 @@ def car(p):
     # seats of canvas over tubes, back bench, roll bar, hood folded behind
     for y in (.38, -.38):
         seat(p, .22, y, .84, .50, SEATC, OLIVE_IN, .55)
-    p.box(-1.32, -.78, -.64, .64, .70, .86, SEATC, .035, seg=2)
-    p.cbox((-1.36, 0, 1.08), (.10, 1.28, .48), SEATC, .035, RY(-12), seg=2)
+    rolls(p, T((-1.05, 0, .78)), 1.28, .54, .15, 11, SEATC)
+    rolls(p, T((-1.36, 0, 1.08)) @ RY(-12) @ RY(90), 1.28, .48, .11, 11, SEATC)
     p.box(-1.30, -.80, -.62, .62, .47, .70, DARK, .01)
     p.tube(bend([(-.62, .66, .98), (-.68, .64, 1.56), (-.68, -.64, 1.56), (-.62, -.66, .98)], .14, 5), .026, OLIVE, 10)
     for s in (1, -1):
@@ -145,7 +160,13 @@ def forklift(p):
         p.box(-.85 + i * .22, -.72 + i * .22, -.40, .40, 2.145, 2.16, Y, .004)
     seat(p, .02, 0, 1.08, .48, BLACK.but(rough=.7), back=.42)
     steering(p, (.24, 0, 1.22), .16, 55, column=.35)
-    p.lathe([(.10, 0), (.15, .03), (.15, .55), (.10, .58)], L((.42, .41, .37), .5, chip=.75), (-1.10, -.30, 1.24), RZ(0) , 16)      # gas bottle
+    p.lathe([(.10, 0), (.15, .03), (.15, .55), (.10, .58)], L((.42, .41, .37), .36, chip=.5), (-1.10, -.30, 1.24), RZ(0) , 24)      # gas bottle
+    p.lathe([(.03, 0), (.03, .05), (.045, .06), (.045, .09), (.02, .10), (0, .10)], BRASS, (-1.10, .28, 1.24), sides=10)
+    p.lathe([(.095, 0), (.10, .02), (.10, .12), (.090, .12), (.088, .02)], L((.42, .41, .37), .36, chip=.5), (-1.10, .27, 1.24), sides=18, caps=False)
+    p.tube(bend([(-1.10, .35, 1.24), (-1.10, .43, 1.24), (-.98, .44, 1.08), (-.90, .40, .98)], .06, 3), .012, RUBBER, 6)
+    for y in (-.17, .13):
+        p.lathe([(.152, -.018), (.157, -.016), (.157, .016), (.152, .018)], IRON, (-1.10, y, 1.24), sides=24)
+        p.box(-1.22, -.98, y - .03, y + .03, 1.085, 1.13, BLACK, .006)
     p.lamp((-.90, 0, 2.17), (0, 0, 1), .055, "amber", BLACK, .008, .03, 12)
 
 
@@ -198,14 +219,118 @@ def trailer_cargo(p):
     # sacks of potatoes, crates, a crate of oranges
     g = random.Random(3)
     for i in range(9):
-        x, y = 1.15 - (i % 3) * .10 - (i // 3) * .52, -.62 + (i % 3) * .62
-        p.ball((x, y, 1.15 + g.uniform(-.02, .03)), 1, L((.27, .215, .13), .95, chip=0, mat="M_FortCanvas"), (.27, .33, .19), 12)
-    for i in range(4):
-        p.ball((.75 + g.uniform(-.1, .1) - (i // 2) * .5, -.3 + (i % 2) * .6, 1.42), 1, L((.29, .23, .145), .95, chip=0, mat="M_FortCanvas"), (.27, .32, .17), 12)
+        sack(p, (1.18 - (i // 3) * .42, -.70 + (i % 3) * .70, 1.045), 90 + g.uniform(-9, 9), 1.0, g.uniform(.82, 1.12), i)
+    for i in range(5):
+        sack(p, (1.02 - (i // 2) * .40, -.38 + (i % 2) * .74, 1.225), 90 + g.uniform(-16, 16), .98, g.uniform(.82, 1.12), i + 20)
     crate(p, T((-1.05, .45, .965)) @ RZ(4), .80, .90, .60)
     crate(p, T((-1.10, -.52, .965)) @ RZ(-3), .85, .80, .42, "wood")
     for i in range(16):
-        p.ball((-1.42 + (i % 4) * .20 + g.uniform(-.02, .02), -.82 + (i // 4) * .19, 1.40 + g.uniform(-.01, .03)), .092, L((.55, .20, .02), .6, chip=0), seg=8)
+        p.ball((-1.42 + (i % 4) * .20 + g.uniform(-.02, .02), -.82 + (i // 4) * .19, 1.40 + g.uniform(-.01, .03)), .092, L((.55, .20, .02), .6, chip=0), seg=12)
+
+
+def drape(p):
+    """a tarpaulin that Blender lets fall over the shape of a racing seat; returns the height of the cloth"""
+    import bpy
+    from mathutils.bvhtree import BVHTree
+    sc, made = bpy.context.scene, []
+
+    def solid(c, s, rot=None, r=.05):
+        bpy.ops.mesh.primitive_cube_add(size=1, location=c)
+        o = bpy.context.object
+        o.scale = s
+        if rot:
+            o.rotation_euler = rot.to_euler()
+        bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
+        b = o.modifiers.new("b", "BEVEL")
+        b.width, b.segments = r, 2
+        o.modifiers.new("c", "COLLISION")
+        o.collision.thickness_outer, o.collision.cloth_friction = .02, 6
+        made.append(o)
+    solid((0, 0, .80), (5.36, 2.26, .24), r=.01)                                                # floor of the trailer
+    solid((.35, 0, 1.45), (1.35, 1.05, .50), RY(-6), .10)                                        # seat
+    for s in (1, -1):
+        solid((.35, s * .52, 1.68), (1.25, .16, .52), RY(-6), .07)                                # its sides
+        solid((-.62, s * .46, 2.35), (.34, .16, 1.10), RY(-12), .07)
+    solid((-.62, 0, 2.20), (.24, .95, 1.50), RY(-12), .08)                                       # back
+    solid((-.80, 0, 3.08), (.24, .46, .40), RY(-12), .09)                                        # head rest
+    solid((1.62, 0, 1.38), (.20, .72, .80), RY(-28), .06)                                        # pedals
+    solid((.98, 0, 2.02), (.12, .46, .40), RY(-30), .06)                                         # wheel
+    nx, ny = 84, 58
+    bpy.ops.mesh.primitive_grid_add(x_subdivisions=nx, y_subdivisions=ny, size=1, location=(-.45, 0, 3.45))
+    c = bpy.context.object
+    c.scale = (6.8, 4.6, 1)
+    bpy.ops.object.transform_apply(location=True, scale=True)
+    for v in c.data.vertices:
+        v.co.z += .03 * K.noise.noise(v.co * 1.3)
+    m = c.modifiers.new("cloth", "CLOTH")
+    t = m.settings
+    t.quality, t.mass, t.air_damping = 5, .9, 1.5
+    t.tension_stiffness = t.compression_stiffness = 25
+    t.shear_stiffness, t.bending_stiffness = 12, 1.2
+    m.collision_settings.collision_quality, m.collision_settings.distance_min, m.collision_settings.friction = 2, .02, 6
+    m.collision_settings.use_self_collision, m.collision_settings.self_distance_min = True, .012
+    end = 150
+    m.point_cache.frame_start, m.point_cache.frame_end = 1, end
+    sc.frame_start, sc.frame_end = 1, end
+    import time
+    t0 = time.time()
+    for f in range(1, end + 1):
+        sc.frame_set(f)
+        if f % 30 == 0:
+            print("PART cloth frame", f, round(time.time() - t0), "s", flush=True)
+    ev = c.evaluated_get(bpy.context.evaluated_depsgraph_get())
+    me = ev.to_mesh()
+    V = [ev.matrix_world @ v.co for v in me.vertices]
+    F = [list(q.vertices) for q in me.polygons]
+    ev.to_mesh_clear()
+    print("PART cloth", [round(min(v[i] for v in V), 2) for i in range(3)], [round(max(v[i] for v in V), 2) for i in range(3)])
+    keep = [(max(-2.62, min(2.32, v.x)), max(-1.185, min(1.185, v.y)), max(.72, v.z)) for v in V]
+    bm = K.bmesh.new()
+    vs = [bm.verts.new(q) for q in keep]
+    for f in F:
+        bm.faces.new([vs[k] for k in f])
+    for _ in range(3):                                                                           # creases as narrow as the mesh
+        K.bmesh.ops.smooth_vert(bm, verts=[v for v in bm.verts if not v.is_boundary], factor=.5, use_axis_x=True, use_axis_y=True, use_axis_z=True)
+    K.bmesh.ops.dissolve_degenerate(bm, dist=1e-3, edges=bm.edges[:])
+    bm.normal_update()
+    if sum(f.normal.z for f in bm.faces) < 0:
+        K.bmesh.ops.reverse_faces(bm, faces=bm.faces[:])
+    tree = BVHTree.FromBMesh(bm)
+    p.add(bm, CANVAS_G.but(colour=(.085, .100, .052)), recalc=False)
+    for o in (*made, c):
+        bpy.data.objects.remove(o, do_unlink=True)
+    sc.frame_set(1)
+
+    def top(x, y):
+        h = tree.ray_cast(Vector((x, y, 6)), Vector((0, 0, -1)))[0]
+        return h.z if h else .93
+    return top
+
+
+def sack(p, c, yaw, s=1.0, tone=1.0, seed=0, look=(.29, .23, .14)):
+    """filled sack: flat below, bulging, tied ears and a seam along the end"""
+    was, p.m = p.m, p.m @ T(c) @ RZ(yaw)
+    q = L(tuple(v * tone for v in look), .95, chip=0, mat="M_FortCanvas")
+    rows = []
+    for i in range(13):
+        t = -1 + 2 * i / 12
+        e = max(.0, 1 - abs(t) ** 3.4)
+        w, h = .19 * s * (.42 + .58 * e ** .5), .125 * s * (.16 + .84 * e ** .6)
+        r = []
+        for k in range(16):
+            a = 2 * math.pi * k / 16
+            ca, sa = math.cos(a), math.sin(a)
+            n = K.noise.noise(Vector((t * 3 + seed, ca * 1.6, sa * 1.6 + seed * 3)))
+            z = h * math.copysign(abs(sa) ** .8, sa) * (1 + .16 * n)
+            r.append((.33 * s * t, w * math.copysign(abs(ca) ** .8, ca) * (1 + .12 * n), max(z, -.075 * s)))
+        rows.append(r)
+    p.loft(rows, q)
+    for e in (1, -1):
+        p.tube([(e * .335 * s, -.10 * s, .0), (e * .345 * s, 0, .004), (e * .335 * s, .10 * s, .0)], .010, ROPE, 5)
+        for y in (-.10, .10):
+            p.hull([(e * .31 * s, y * s - .02, -.015), (e * .39 * s, y * s - .035, -.012), (e * .39 * s, y * s + .035, -.012), (e * .31 * s, y * s + .02, -.015),
+                    (e * .31 * s, y * s - .02, .015), (e * .39 * s, y * s - .035, .008), (e * .39 * s, y * s + .035, .008), (e * .31 * s, y * s + .02, .015)], q, .006)
+    p.m = was
 
 
 def trailer_covered(p):
@@ -222,41 +347,15 @@ def trailer_covered(p):
         for i in range(4):
             p.decal((-1.95 + i * 1.3, s * 1.161, .865), (-s, 0, 0), (0, 0, 1), .9, .09, "redwhite" if i % 2 else "redwhite", off=.004)
 
-    def top(x, y):
-        """height of the cloth over what stands below"""
-        def block(x0, x1, y0, y1, h, soft):
-            d = max(max(x0 - x, x - x1), max(y0 - y, y - y1), 0) if not (x0 < x < x1 and y0 < y < y1) else 0
-            dx, dy = max(x0 - x, x - x1, 0), max(y0 - y, y - y1, 0)
-            d = math.hypot(dx, dy)
-            return h * math.exp(-(d / soft) ** 1.6) if d else h
-        h = max(block(-.35, 1.15, -.42, .42, .98, .34), block(-.85, -.42, -.44, .44, 2.05, .26), block(-.86, -.48, -.20, .20, 2.42, .20),
-                block(-.45, .75, .44, .56, 1.28, .14), block(-.45, .75, -.56, -.44, 1.28, .14), block(1.35, 1.75, -.34, .34, 1.35, .28), block(-1.2, 1.9, -.85, .85, .34, .22))
-        return h
-    rows = []
-    nx, ny = 58, 40
-    for i in range(nx + 1):
-        x = -1.72 + 3.95 * i / nx
-        row = []
-        for j in range(ny + 1):
-            y = -1.10 + 2.20 * j / ny
-            q = Vector((x, y, 0))
-            e = min(x + 1.72, 2.23 - x, y + 1.10, 1.10 - y)
-            f = K.noise.noise(q * 2.2) * .5 + K.noise.noise(q * 5.5) * .3
-            z = .95 + top(x, y) + .010 * f
-            z = max(z, .945 + .012 * (1 + f)) if e > .05 else .935
-            row.append((x + .012 * f, y + .010 * f, z))
-        rows.append(row)
-    p.sheet(rows, CANVAS_G.but(colour=(.075, .092, .050)), .006)
-    for x in (-1.15, -.10, 1.20):                                                              # ropes over it
-        pts = []
-        for j in range(25):
-            y = -1.14 + 2.28 * j / 24
-            pts.append((x, y, .97 + max(top(x + d, max(-1.1, min(1.1, y))) for d in (-.03, .03)) + .02 if abs(y) < 1.12 else .90))
-        for k in range(3):                                                                       # taut: never below the line between its neighbours
-            for j in range(1, 24):
+    top = drape(p)
+    for x in (-1.15, -.02, 1.20):                                                              # ropes over it, taut: never below the line between their neighbours
+        pts = [(x, -1.14 + 2.28 * j / 30, 0) for j in range(31)]
+        pts = [(x, y, max(top(x + d, y) for d in (-.04, 0, .04)) + .012 if abs(y) < 1.12 else .90) for _, y, _ in pts]
+        for k in range(14):
+            for j in range(1, 30):
                 a, b, c = pts[j - 1], pts[j], pts[j + 1]
                 pts[j] = (b[0], b[1], max(b[2], (a[2] + c[2]) / 2))
-        p.tube(pts, .016, ROPE, 5)
+        p.tube(pts, .016, ROPE, 6)
     was = p.m
     # sign on a peg: nobody must know
     p.box(2.42, 2.45, -.42, .42, 1.02, 1.32, WOODC, .006)

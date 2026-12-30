@@ -8,53 +8,70 @@ import fort_vehicle_kit as K
 from fort_vehicle_kit import ALONG_X, ALONG_Z, ATLASL, RX, RY, RZ, T, Look, bend, rrect
 
 L = Look
-OLIVE = L((.105, .108, .050), .78)
+OLIVE = L((.105, .108, .050), .47)
 OLIVE_IN = OLIVE.but(chip=.5)                                   # painted, no patches of ochre
-DARK = L((.050, .054, .032), .75, chip=.5)                      # shaded olive: frames, hollow places
-BLACK = L((.022, .022, .021), .55, chip=.45)
-RUBBER = L((.026, .025, .024), .88, chip=0)
-STEEL = L((.42, .41, .39), .42, .95, chip=0)
-IRON = L((.16, .15, .14), .60, .75, chip=0)
+DARK = L((.058, .062, .038), .62, chip=.5)                      # shaded olive: frames, hollow places
+BLACK = L((.022, .022, .021), .38, chip=.45)
+RUBBER = L((.024, .023, .022), .84, chip=0)
+STEEL = L((.46, .45, .43), .30, .97, chip=0)
+IRON = L((.20, .19, .18), .46, .85, chip=0)
 RUST = L((.13, .062, .034), .92, chip=0)
 GAP = L((.006, .006, .006), .95, chip=0)
 CANVAS = L((.205, .175, .105), .95, chip=0, mat="M_FortCanvas")
 CANVAS_G = L((.105, .105, .058), .95, chip=0, mat="M_FortCanvas")
-SEATC = L((.095, .070, .042), .85, chip=0, mat="M_FortCanvas")
+SEATC = L((.110, .062, .034), .44, chip=0)                      # brown vinyl
 ROPE = L((.34, .27, .17), .95, chip=0)
 GLASS = L((.02, .028, .024), .05, chip=0, mat="M_FortGlass")
-PANE = L((.012, .017, .017), .06, chip=0)                       # dark window that one cannot look through
-CREAM = L((.50, .46, .36), .7, chip=.5)
-RED = L((.36, .040, .022), .6, chip=.5)
-YELLOW = L((.47, .27, .035), .65, chip=1)
+PANE = L((.003, .006, .007), .05, chip=0)                       # dark window that one cannot look through
+CREAM = L((.50, .46, .36), .45, chip=.5)
+RED = L((.36, .040, .022), .42, chip=.5)
+YELLOW = L((.47, .27, .035), .42, chip=1)
 WOODC = L((.23, .175, .115), .9, chip=0)
 BRASS = L((.45, .32, .12), .4, .9, chip=0)
 
 
-def wheel(p, c, R, W, rim, rl=OLIVE_IN, lugs=24, side=1, bolts=8, sides=28, yaw=0.0):
-    """tyre with lugs, dished rim, hub; rim looks to side * y"""
+def wheel(p, c, R, W, rim, rl=OLIVE_IN, lugs=24, side=1, bolts=8, sides=28, yaw=0.0, holes=None):
+    """tyre with round shoulders, raised rings, lettering and lugs; pressed disc with real hand holes, nuts, hub; it looks to side * y"""
     was = p.m
     p.m = was @ T(c) @ RZ(yaw) @ (RZ(180) if side < 0 else K.Matrix())
-    b = .945 * R
-    prof = [(rim, W * .33), (rim * 1.04, W * .42), (rim * 1.10, W * .45), (R * .80, W * .525), (R * .87, W * .53), (R * .92, W * .50), (b, W * .42), (b, -W * .42), (R * .92, -W * .50), (R * .80, -W * .525), (rim * 1.06, -W * .44), (rim, -W * .33)]
-    p.lathe(prof, RUBBER, sides=sides)
+    b, r = (.945 if lugs else 1.0) * R, rim
+    sides = max(sides, 28)
+    h = R - r                                                                                   # height of the side wall
+    wall = [(.06, .44), (.14, .475), (.27, .505), (.285, .522), (.33, .524), (.345, .512), (.52, .528), (.66, .528), (.76, .508)]
+    out = [(r, W * .33), (r, W * .40)] + [(r + h * a, W * y) for a, y in wall] + [(b - .028 * R, W * .465), (b, W * .40)]
+    p.lathe(out + [(q, -y) for q, y in out[::-1]], RUBBER, sides=sides, caps=False)
     for i in range(lugs):
         for s in (1, -1):
             a0 = 2 * math.pi * (i + (.25 if s < 0 else -.25)) / lugs
-            q = []
-            for r, y, da in ((b - .01, .02, .10), (b - .01, .02, .52), (b - .01, W * .46, .82), (R * .90, W * .515, .84), (R * .90, W * .515, .42), (b - .01, W * .46, .40)):
-                pass
             w = 2 * math.pi / lugs
             low = [(.02 * W, .00, b - .02), (.02 * W, .40, b - .02), (W * .50, .78, R * .87), (W * .50, .34, R * .87)]
             top = [(.03 * W, .03, R), (.03 * W, .37, R), (W * .455, .74, R * .992), (W * .455, .38, R * .992)]
             pts = [(rr * math.cos(a0 + w * a), s * y, rr * math.sin(a0 + w * a)) for y, a, rr in low + top]
             p.hull(pts, RUBBER, 0)
-    r = rim
-    p.lathe([(r * 1.04, W * .36), (r * 1.05, W * .43), (r * .99, W * .44), (r * .94, W * .37), (r * .90, W * .10), (r * .60, W * .02), (r * .54, W * .06), (r * .50, W * .22), (r * .34, W * .26), (r * .30, W * .40), (r * .22, W * .44), (0, W * .45)], rl, sides=sides - 6)
-    p.lathe([(r * .98, -W * .30), (r * .9, -W * .1), (r * .3, -W * .05), (0, -W * .05)], DARK, sides=16)
-    p.bolts([(r * .43 * math.cos(2 * math.pi * i / bolts), W * .24, r * .43 * math.sin(2 * math.pi * i / bolts)) for i in range(bolts)], (0, 1, 0), IRON, .013 * R / .56, .016)
-    for i in range(6):
-        a = 2 * math.pi * (i + .5) / 6
-        p.lathe([(r * .115, 0), (r * .105, .003), (0, .003)], GAP, (r * .75 * math.cos(a), W * .062, r * .75 * math.sin(a)), sides=8)
+    # rim: flange, lock ring, well
+    p.lathe([(r * 1.03, W * .37), (r * 1.06, W * .42), (r * 1.05, W * .445), (r * 1.00, W * .445), (r * .985, W * .42), (r * .965, W * .42), (r * .955, W * .36), (r * .90, W * .30), (r * .885, W * .10), (r * .93, W * .05), (r * 1.0, W * .30)], rl, sides=sides, caps=False)
+    # disc with hand holes, dark brake drum behind
+    n = holes or (8 if R > .5 else 6 if R > .3 else 5)
+    ring = lambda q: [(q * math.cos(2 * math.pi * i / sides), q * math.sin(2 * math.pi * i / sides)) for i in range(sides)]      # noqa: E731
+    cut = []
+    for i in range(n):
+        a = 2 * math.pi * (i + .5) / n
+        u, v = (math.cos(a), math.sin(a)), (-math.sin(a), math.cos(a))
+        cut.append([(r * (.725 * u[0] + .085 * math.cos(t) * u[0] + .125 * math.sin(t) * v[0]), r * (.725 * u[1] + .085 * math.cos(t) * u[1] + .125 * math.sin(t) * v[1])) for t in (2 * math.pi * k / 10 for k in range(10))])
+    p.plate(ring(r * .905), "xz", W * .06, W * .06 + .012 * R / .56, rl, .004 * R / .56, cut)
+    p.lathe([(r * .93, -W * .32), (r * .86, -W * .10), (r * .80, -W * .02), (0, -W * .02)], BLACK.but(chip=0), sides=18)
+    y0 = W * .06 + .012 * R / .56
+    p.lathe([(r * .585, y0 - .003), (r * .56, y0 + W * .05), (r * .50, y0 + W * .09), (r * .335, y0 + W * .10), (r * .315, y0 + W * .20), (r * .29, y0 + W * .24), (r * .20, y0 + W * .26), (0, y0 + W * .27)], rl, sides=24)
+    p.bolts([(r * .43 * math.cos(2 * math.pi * i / bolts), y0 + W * .092, r * .43 * math.sin(2 * math.pi * i / bolts)) for i in range(bolts)], (0, 1, 0), IRON, .0165 * R / .56, .026 * R / .56)
+    if R > .3:
+        p.bolts([(r * .245 * math.cos(2 * math.pi * (i + .5) / 6), y0 + W * .245, r * .245 * math.sin(2 * math.pi * (i + .5) / 6)) for i in range(6)], (0, 1, 0), IRON, .008 * R / .56, .010 * R / .56)
+        p.tube([(r * .86, W * .10, 0), (r * .80, W * .20, .0)], .006, BRASS, 5)                       # valve
+        for a in (90, 270):                                                                          # name moulded into the side
+            def on(u, v, a=a):
+                t = math.radians(a + (u - .5) * 88)
+                q = r + h * (.40 + .28 * v)
+                return q * math.cos(t), W * (.516 + .012 * min(1, v * 2)) + .004, q * math.sin(t)
+            p.wrap(on, "tyre", 7, 2, ATLASL.but(colour=(.085, .083, .080), rough=.8))
     p.m = was
 
 
@@ -128,10 +145,22 @@ def cloth(p, rows, look=CANVAS, thick=.006, **k):
     p.sheet(rows, look, thick, **k)
 
 
+def rolls(p, m, w, d, t, n, look):
+    """upholstery: n stitched rolls side by side with piping round the rim; d along x, w along y, t thick, middle at m"""
+    was, p.m = p.m, p.m @ m
+    for i in range(n):
+        y = -w / 2 + w * (i + .5) / n
+        p.box(-d / 2, d / 2, y - w / n / 2 - .001, y + w / n / 2 + .001, -t / 2, t / 2, look, min(.45 * w / n, .42 * t, .030), seg=2)
+    e = [(sx * (d / 2 - .012), sy * (w / 2 - .012), t * .26) for sx, sy in ((1, 1), (1, -1), (-1, -1), (-1, 1))]
+    p.tube(bend([*e, e[0]], .03, 2)[1:-1], .0075, look.but(colour=tuple(v * .55 for v in look.colour)), 5, closed=True)
+    p.m = was
+
+
 def seat(p, x, y, z, w=.46, look=SEATC, frame_=DARK, back=.55):
-    """cushion with its front edge at x, back leaning"""
-    p.box(x - .46, x, y - w / 2, y + w / 2, z - .10, z, look, .035, seg=2)
-    p.cbox((x - .50, y, z + back / 2 - .02), (.09, w * .96, back), look, .035, RY(-11), seg=2)
+    """padded seat with its front edge at x, back leaning"""
+    rolls(p, T((x - .23, y, z - .05)) @ RY(-3), w, .46, .11, 4, look)
+    rolls(p, T((x - .50, y, z + back / 2 - .02)) @ RY(-11) @ RY(90), w * .96, back, .10, 4, look)
+    p.cbox((x - .56, y, z + back / 2 - .02), (.012, w * .90, back * .92), frame_, .004, RY(-11))
     p.box(x - .44, x - .04, y - w / 2 + .03, y + w / 2 - .03, z - .22, z - .10, frame_, .006)
 
 
