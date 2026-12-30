@@ -5,6 +5,7 @@ import os
 import time
 
 import bpy
+from mathutils import Vector
 
 import fort_vehicle_kit as K
 
@@ -21,7 +22,7 @@ GROUPS = {
     "Radar": ("heavy", {"SM_FortRadar_Body": ("radar_body", (0, 0, 0)), "SM_FortRadar_Antenna": ("radar_antenna", (-2.3, 0, 3.05))}, 2048, dict(camo=OCHRE, seed=17), 
               {"front": ((9.5, 7.5, 3.0), (-.2, 0, 2.2), 45), "back": ((-9, -6.5, 4.0), (-.6, 0, 2.3), 45), "near": ((-1.0, 6.0, 2.9), (-.2, .4, 2.2), 55)}),
     "Car": ("light", {"SM_FortCar_Body": ("car", (0, 0, 0))}, 2048, dict(camo=OCHRE, seed=21, scale=.8, edge=.014),
-            {"front": ((4.2, 3.2, 1.8), (.1, 0, .75), 45), "back": ((-4.2, -3.0, 2.2), (-.1, 0, .75), 45), "near": ((1.2, 2.3, 1.9), (0, .2, .85), 60)}),
+            {"front": ((4.2, 3.2, 1.8), (.1, 0, .75), 45), "back": ((-4.2, -3.0, 2.2), (-.1, 0, .75), 45), "near": ((1.2, 2.3, 1.9), (0, .2, .85), 60), "in": ((-.75, .05, 1.75), (.5, .15, .95), 70)}),
     "CarWheel": ("light", {"SM_FortCar_Wheel": ("car_wheel", (0, 0, .38))}, 1024, dict(wear=.6, mud=1.2, edge=.012), {"front": ((.7, 1.2, .6), (0, 0, .38), 45)}),
     "Forklift": ("light", {"SM_FortForklift_Body": ("forklift", (0, 0, 0)), "SM_FortForklift_Fork": ("fork", (1.08, 0, .10))}, 1024, dict(seed=2, edge=.014),
                  {"front": ((3.6, 2.8, 1.9), (0, 0, 1.0), 45), "back": ((-3.6, -2.6, 2.2), (0, 0, 1.0), 45)}),
@@ -30,10 +31,10 @@ GROUPS = {
     "TrailerGenerator": ("light", {"SM_FortTrailer_Generator": ("trailer_generator", (0, 0, 0))}, 1024, dict(camo=OCHRE, seed=8, scale=.7), {"front": ((4.6, 4.0, 2.4), (.2, 0, 1.6), 55)}),
     "Boat": ("sea", {"SM_FortBoat_Body": ("boat", (0, 0, 0)), "SM_FortBoat_Radar": ("boat_radar", (-.9, 0, 6.05))}, 2048, dict(ground=None, mud=0, floor=0.0, seed=3, edge=.03, wear=.7),
              {"front": ((15, 11, 5), (.5, 0, 1.6), 50), "back": ((-14, -9.5, 7), (-1, 0, 1.6), 50), "near": ((5.5, 7.5, 4.2), (.4, 0, 2.6), 50)}),
-    "Sub": ("sea", {"SM_FortSubmarine": ("submarine", (0, 0, 0))}, 2048, dict(ground=None, mud=0, floor=0.0, seed=3, edge=.03, wear=.35, dust=(.10, .105, .095), shade=1.6),
+    "Sub": ("sea", {"SM_FortSubmarine": ("submarine", (0, 0, 0))}, 2048, dict(ground=None, mud=0, floor=0.0, seed=3, edge=.03, wear=.35, dust=(.15, .155, .14), shade=1.6, salt=.62),
             {"front": ((40, 26, 9), (2, 0, 2.0), 55), "back": ((-30, -16, 7), (0, 0, 2.0), 62), "near": ((-17, 7, 4.4), (-3, 0, 3.4), 55), "sail": ((17, 11, 5.0), (5.5, 0, 4.6), 45)}),
     "Heli": ("air", {"SM_FortHeli_Body": ("heli", (0, 0, 0)), "SM_FortHeli_Rotor": ("rotor", (.9, 0, 3.72)), "SM_FortHeli_TailRotor": ("tail_rotor", (-7.55, -.42, 3.55))}, 2048, dict(camo=OCHRE, seed=31, mud=.5, wear=.7),
-             {"front": ((10.5, 8.0, 3.0), (-.4, 0, 1.9), 50), "back": ((-10, -8.5, 4.6), (-1.2, 0, 1.9), 50), "near": ((5.6, 4.2, 2.3), (1.4, 0, 1.8), 50)}),
+             {"front": ((10.5, 8.0, 3.0), (-.4, 0, 1.9), 50), "back": ((-10, -8.5, 4.6), (-1.2, 0, 1.9), 50), "near": ((5.6, 4.2, 2.3), (1.4, 0, 1.8), 50), "nose": ((6.6, 1.9, 2.3), (3.2, 0, 1.75), 40)}),
 }
 LORRY = [(1.9, 3.7, -1.05, 1.05, .45, 1.75), (.45, 1.95, -1.15, 1.15, .45, 2.75)]
 # simple collision: x0, x1, y0, y1, z0, z1 (y left); meshes without a line get one box round the whole
@@ -77,7 +78,7 @@ def build(only, args):
         obs = [make(m, n, f, at) for n, (f, at) in parts.items()]
         if "--nobake" not in args:
             low = min((o.matrix_world @ v.co).z for o in obs for v in o.data.vertices)
-            K.bake_masks(obs, g, size, size // 2 if spec.get("camo") else 0, mud=spec.get("mud", 1), ground=spec.get("ground", 0.0), seed=spec.get("seed", 0), camo_scale=spec.get("scale", .42), edge=spec.get("edge", .022), shade=spec.get("shade", .6))
+            K.bake_masks(obs, g, size, size // 2 if spec.get("camo") else 0, mud=spec.get("mud", 1), ground=spec.get("ground", 0.0), seed=spec.get("seed", 0), camo_scale=spec.get("scale", .42), edge=spec.get("edge", .022), shade=spec.get("shade", .6), lines=[(k, w, [Vector(o.location) + q for q in pts]) for o in obs for k, w, pts in LINES.get(o.name, ())], salt=spec.get("salt", 0))
             del low
         else:
             K.unwrap(obs)                       # the same as in the last bake as long as the shape is the same
@@ -105,8 +106,12 @@ def build(only, args):
     return sizes
 
 
+LINES = {}
+
+
 def make(mod, name, fn, at):
     p = K.Part(name)
+    LINES[name] = p.lines
     f, _, a = fn.partition(":")
     f = getattr(mod, f)
     (f(a) if a else f)(p)

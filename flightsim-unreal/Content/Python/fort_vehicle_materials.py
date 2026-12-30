@@ -8,7 +8,7 @@ One instance of the first two per group of groups.json.
 """
 import unreal
 
-RECIPE = 5
+RECIPE = 6
 I = None
 INFO = {}
 SHARED = {}
@@ -43,7 +43,7 @@ p = lerp(p, p * 1.35 + .02, S.w * .5);
 p = lerp(p, float3(.085, .050, .034) * lerp(.7, 1.3, D.r), S.z * .85);
 p = lerp(p, float3(.30, .285, .27), S.y * .8);
 p = lerp(p, DC * lerp(1.0, .48, smoothstep(.30, .62, S.x)) * lerp(.80, 1.14, D.g), S.x);
-return p * lerp(.58, 1, sqrt(saturate(K.r)));""", -800, 0, C=vc, A=(vc, "A"), CC=cc, M=c, CA=ca, S=st, D=(d, "RGB"), E=(d2, "RGB"), DC=dc, K=(k, "RGB"))
+return p * lerp(.58, 1, sqrt(saturate(K.r))) * lerp(.22, 1, smoothstep(.02, .16, K.r));     // the last factor: joints of the sheets""", -800, 0, C=vc, A=(vc, "A"), CC=cc, M=c, CA=ca, S=st, D=(d, "RGB"), E=(d2, "RGB"), DC=dc, K=(k, "RGB"))
     B.out(m, base, P.MP_BASE_COLOR)
     B.out(m, code(m, C1, "return saturate(max(lerp(U.x, .34, S.y * .8) + ((D.r - .5) * .16 - S.w * .06) * smoothstep(.07, .30, U.x), S.x * 1.1));", -800, 300, U=s, S=st, D=(d, "RGB")), P.MP_ROUGHNESS)
     if not cloth:

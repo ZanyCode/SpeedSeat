@@ -92,6 +92,7 @@ def car(p):
     p.box(.60, .64, -W + .02, W - .02, .44, 1.05, OLIVE_IN, .004)
     p.box(.44, .62, -W + .03, W - .03, .86, 1.05, OLIVE_IN, .025, seg=2)
     p.decal((.438, .38, .955), (0, -1, 0), (0, 0, 1), .42, .155, "dash")
+    gauges(p, (.438, .38, .955), .42, .155)
     p.handle((.44, -.20, 1.0), (.44, -.56, 1.0), (-.05, 0, 0), BLACK, .011)
     p.decal((.437, -.38, .92), (0, -1, 0), (0, 0, 1), .13, .13, "map")
     steering(p, (.42, .38, 1.13), .19, 48, column=.42)
@@ -284,13 +285,19 @@ def drape(p):
     F = [list(q.vertices) for q in me.polygons]
     ev.to_mesh_clear()
     print("PART cloth", [round(min(v[i] for v in V), 2) for i in range(3)], [round(max(v[i] for v in V), 2) for i in range(3)])
-    keep = [(max(-2.62, min(2.32, v.x)), max(-1.185, min(1.185, v.y)), max(.72, v.z)) for v in V]
+    keep = [(max(-2.62, min(2.32, v.x)), max(-1.21, min(1.21, v.y)), max(.72, v.z)) for v in V]
     bm = K.bmesh.new()
     vs = [bm.verts.new(q) for q in keep]
     for f in F:
         bm.faces.new([vs[k] for k in f])
     for _ in range(3):                                                                           # creases as narrow as the mesh
         K.bmesh.ops.smooth_vert(bm, verts=[v for v in bm.verts if not v.is_boundary], factor=.5, use_axis_x=True, use_axis_y=True, use_axis_z=True)
+    for v in bm.verts:                                                                           # clear of the edge of the trailer
+        if abs(v.co.y) > 1.02 and v.co.z < .99:
+            if abs(v.co.y) < 1.17 and v.co.z > .90:
+                v.co.z = .985
+            else:
+                v.co.y = math.copysign(1.215, v.co.y)
     K.bmesh.ops.dissolve_degenerate(bm, dist=1e-3, edges=bm.edges[:])
     bm.normal_update()
     if sum(f.normal.z for f in bm.faces) < 0:
@@ -350,12 +357,12 @@ def trailer_covered(p):
     top = drape(p)
     for x in (-1.15, -.02, 1.20):                                                              # ropes over it, taut: never below the line between their neighbours
         pts = [(x, -1.14 + 2.28 * j / 30, 0) for j in range(31)]
-        pts = [(x, y, max(top(x + d, y) for d in (-.04, 0, .04)) + .012 if abs(y) < 1.12 else .90) for _, y, _ in pts]
-        for k in range(14):
+        pts = [(x, y, max(top(x + d, y) for d in (-.02, 0, .02)) + .003) for _, y, _ in pts]
+        for k in range(14 if x < -1 else 3):
             for j in range(1, 30):
                 a, b, c = pts[j - 1], pts[j], pts[j + 1]
                 pts[j] = (b[0], b[1], max(b[2], (a[2] + c[2]) / 2))
-        p.tube(pts, .016, ROPE, 6)
+        p.tube([(x, -1.10, .78), (x, -1.232, .84), (x, -1.225, .97), *pts, (x, 1.225, .97), (x, 1.232, .84), (x, 1.10, .78)], .014, ROPE, 6)
     was = p.m
     # sign on a peg: nobody must know
     p.box(2.42, 2.45, -.42, .42, 1.02, 1.32, WOODC, .006)

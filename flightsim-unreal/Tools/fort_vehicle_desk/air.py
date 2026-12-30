@@ -14,7 +14,62 @@ def at(x, a, off=0.0):
     return Vector((x, (w + off) * math.copysign(abs(c) ** (2 / n), c), z + (h + off) * math.copysign(abs(s) ** (2 / n), s)))
 
 
-def patch(p, pts, look=PANE, off=.010, nu=6, nv=4, rim=.018, rl=None):
+def solid(bm, name):
+    import bpy
+    me = bpy.data.meshes.new(name)
+    K.bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+    bm.to_mesh(me)
+    bm.free()
+    o = bpy.data.objects.new(name, me)
+    bpy.context.collection.objects.link(o)
+    return o
+
+
+def shell(xs, n, panes):
+    """skin of the fuselage with a hollow cabin and real openings behind the panes"""
+    import bpy
+    ring = lambda x, off=0.0: [tuple(at(x, 360 * j / n, off)) for j in range(n)]      # noqa: E731
+    body = solid(skin([ring(x) for x in xs], True, True, True), "body")
+    made = [solid(skin([ring(x, -.05) for x in (4.22, 4.05, 3.8, 3.5, 3.2, 2.9, 2.5, 2.1, 1.5, .8, 0, -.8, -1.35)], True, True, True), "room")]
+    for (x0, a0), (x1, a1), (x2, a2), (x3, a3) in panes:
+        nu, nv = 5, 5
+        def f(u, v, off):
+            return at((x0 * (1 - u) + x1 * u) * (1 - v) + (x3 * (1 - u) + x2 * u) * v, (a0 * (1 - u) + a1 * u) * (1 - v) + (a3 * (1 - u) + a2 * u) * v, off)
+        bm = K.bmesh.new()
+        lay = [[[bm.verts.new(f(i / nu, j / nv, o)) for i in range(nu + 1)] for j in range(nv + 1)] for o in (.05, -.11)]
+        for v in lay:
+            for j in range(nv):
+                for i in range(nu):
+                    bm.faces.new((v[j][i], v[j][i + 1], v[j + 1][i + 1], v[j + 1][i]))
+        rim = [(0, i) for i in range(nu)] + [(j, nu) for j in range(nv)] + [(nv, nu - i) for i in range(nu)] + [(nv - j, 0) for j in range(nv)]
+        for (j, i), (j2, i2) in zip(rim, rim[1:] + rim[:1]):
+            bm.faces.new((lay[0][j][i], lay[0][j2][i2], lay[1][j2][i2], lay[1][j][i]))
+        made.append(solid(bm, "pane"))
+    for o in made:
+        m = body.modifiers.new("cut", "BOOLEAN")
+        m.operation, m.solver, m.object = "DIFFERENCE", "EXACT", o
+    ev = body.evaluated_get(bpy.context.evaluated_depsgraph_get())
+    bm = K.bmesh.new()
+    bm.from_mesh(ev.to_mesh())
+    ev.to_mesh_clear()
+    print("PART heli shell", len(bm.faces), "faces", len(panes), "openings")
+    for o in (body, *made):
+        bpy.data.objects.remove(o, do_unlink=True)
+    K.bmesh.ops.dissolve_degenerate(bm, dist=1e-4, edges=bm.edges[:])
+    return bm
+
+
+def outside(c, _):
+    """paint outside, dull green within"""
+    z, w, h, n = curve(F, c.x)
+    r = (abs(c.y) / max(w, .01)) ** n + (abs(c.z - z) / max(h, .01)) ** n
+    return OLIVE if r > .93 or c.x < -1.4 or c.x > 4.3 else INSIDE
+
+
+INSIDE = L((.075, .085, .070), .7, chip=.3)
+
+
+def patch(p, pts, look=GLASS, off=-.006, nu=6, nv=4, rim=.018, rl=None):
     """window on the skin between four corners (x, angle), with a frame"""
     (x0, a0), (x1, a1), (x2, a2), (x3, a3) = pts
     f = lambda u, v: at((x0 * (1 - u) + x1 * u) * (1 - v) + (x3 * (1 - u) + x2 * u) * v, (a0 * (1 - u) + a1 * u) * (1 - v) + (a3 * (1 - u) + a2 * u) * v, off)      # noqa: E731
@@ -36,21 +91,43 @@ def patch(p, pts, look=PANE, off=.010, nu=6, nv=4, rim=.018, rl=None):
 def heli(p):
     xs = [4.62, 4.56, 4.42, 4.2, 3.95, 3.6, 3.25, 2.9, 2.55, 2.2, 1.6, 1.0, .4, -.2, -.8, -1.3, -1.8, -2.25, -2.7, -3.15, -3.6, -4.2, -5.0, -6.0, -6.9, -7.35]
     n = 32
-    p.add(skin([[tuple(at(x, 360 * j / n)) for j in range(n)] for x in xs], True, True, True), OLIVE)
+    panes = []
+    for g in (lambda x, a: (x, a), lambda x, a: (x, 180 - a)):
+        panes += [[g(4.12, 52), g(4.12, 87), g(3.12, 87), g(3.12, 48)], [g(3.95, 14), g(4.10, 44), g(3.22, 42), g(3.22, 8)], [g(3.02, 86), g(3.02, 50), g(2.62, 52), g(2.62, 86)], [g(3.02, 2), g(3.02, 44), g(2.42, 44), g(2.42, 2)]]
+        panes += [[g(x, 7), g(x, 37), g(x - d, 37), g(x - d, 7)] for x, d in ((1.74, .52), (.92, .52), (.02, .42), (-.75, .42))]
+    p.add(shell(xs, n, panes), outside, recalc=False)
+    # cockpit: floor, two seats, instrument panel with hood, console, sticks; bulkhead and benches of the cabin
+    p.box(-1.2, 3.55, -.86, .86, 1.00, 1.04, DARK, 0)
+    p.box(3.30, 3.52, -.74, .74, 1.30, 1.74, BLACK, .03, seg=2)
+    p.hull([(3.10, -.78, 1.73), (3.62, -.70, 1.70), (3.62, .70, 1.70), (3.10, .78, 1.73), (3.14, -.74, 1.79), (3.62, -.66, 1.74), (3.62, .66, 1.74), (3.14, .74, 1.79)], BLACK.but(rough=.8), .012)
+    for y in (.38, -.38):
+        p.decal((3.298, y, 1.53), (0, -1, 0), (0, 0, 1), .62, .30, "dash", off=.003)
+        gauges(p, (3.294, y, 1.53), .62, .30)
+        seat(p, 2.96, y * 1.16, 1.42, .50, L((.055, .060, .045), .7, chip=0), OLIVE_IN, .66)
+        p.box(2.30, 2.40, y * 1.16 - .14, y * 1.16 + .14, 2.06, 2.26, BLACK.but(rough=.7), .03, seg=2)
+        for d in (-.10, .10):                                                                  # harness
+            p.tube([(2.415, y * 1.16 + d, 2.04), (2.475, y * 1.16 + d * 1.2, 1.75), (2.60, y * 1.16 + d * .3, 1.49)], .018, L((.32, .25, .12), .9, chip=0), 4, flat=.3)
+        p.tube(bend([(3.05, y * 1.16, 1.04), (3.10, y * 1.16, 1.30), (2.98, y * 1.16, 1.62)], .1, 3), .014, BLACK, 6)
+        p.lathe([(.018, 0), (.026, .03), (.022, .11), (0, .12)], BLACK, (2.98, y * 1.16, 1.60), ALONG_Z, 8)
+    p.box(2.45, 3.30, -.13, .13, 1.04, 1.36, BLACK, .02)
+    p.decal((2.88, 0, 1.361), (0, -1, 0), (1, 0, 0), .25, .50, "panel", off=.003)
+    p.box(2.16, 2.19, -1.0, 1.0, 1.04, 2.45, INSIDE, 0)
+    for s in (1, -1):
+        p.box(-1.1, 1.9, min(s * .50, s * .92), max(s * .50, s * .92), 1.36, 1.42, L((.16, .13, .07), .9, chip=0), .02)
     # glazing of the cockpit: two front panes, two below in the nose, doors, eyebrow windows
     for m in (0, 1):
         f = (lambda x, a: (x, a)) if m == 0 else (lambda x, a: (x, 180 - a))
         patch(p, [f(4.12, 52), f(4.12, 87), f(3.12, 87), f(3.12, 48)], nu=5, nv=7)
         patch(p, [f(3.95, 14), f(4.10, 44), f(3.22, 42), f(3.22, 8)], nu=4, nv=6)
-        patch(p, [f(3.02, 86), f(3.02, 50), f(2.62, 52), f(2.62, 86)], nu=5, nv=3, look=L((.012, .035, .028), .08, chip=0))
-        patch(p, [f(4.34, -58), f(4.34, -14), f(3.98, -14), f(3.98, -52)], nu=4, nv=3)
+        patch(p, [f(3.02, 86), f(3.02, 50), f(2.62, 52), f(2.62, 86)], nu=5, nv=3)
+        patch(p, [f(4.34, -58), f(4.34, -14), f(3.98, -14), f(3.98, -52)], look=PANE, off=.010, nu=4, nv=3)
         patch(p, [f(3.02, 2), f(3.02, 44), f(2.42, 44), f(2.42, 2)], nu=4, nv=4)
         # joint of the cockpit door, cabin door with its rails and two windows, further windows
         def joint(pts):
             q = []
             for (xa, aa), (xb, ab) in zip(pts, pts[1:] + pts[:1]):
                 q += [at(*f(xa + (xb - xa) * t / 5, aa + (ab - aa) * t / 5), .002) for t in range(5)]
-            p.tube(q, .007, GAP, 4, closed=True)
+            p.line(q, .012, closed=True)
         joint([(3.16, -40), (3.16, 47), (2.30, 47), (2.30, -40)])
         joint([(2.02, -44), (2.02, 47), (.32, 47), (.32, -44)])
         for x in (1.74, .92):
@@ -71,11 +148,25 @@ def heli(p):
         p.tube([(-.58, s * 1.30, .60), (-.60, s * 1.42, .30)], .035, STEEL, 9)
         p.tube([(.25, s * 1.05, .88), (-.56, s * 1.40, .36)], .032, OLIVE_IN, 8)
         wheel(p, (-.60, s * 1.60, .33), .33, .20, .15, CREAM, 0, s, 6, 24)
-        p.wrap(lambda u, v: at(*f(-1.55 + (.80 * (u - .5)) * -s, -16 + 40 * v), .010), "emblem", 5, 6)
-        p.wrap(lambda u, v: at(*f(-4.25 + (2.3 * (u - .5)) * -s, -24 + 48 * v), .010), "kolibri", 8, 4)
-        p.wrap(lambda u, v: at(*f(1.15 + (.9 * (u - .5)) * -s, -34 + 13 * v), .010), "step", 4, 2)
+        p.wrap(lambda u, v: at(*f(-1.55 + (.80 * (u - .5)) * -s, -16 + 40 * v), .012), "emblem", 10, 10)
+        p.wrap(lambda u, v: at(*f(-4.25 + (2.3 * (u - .5)) * -s, -24 + 48 * v), .014), "kolibri", 18, 10)
+        p.wrap(lambda u, v: at(*f(1.15 + (.9 * (u - .5)) * -s, -34 + 13 * v), .014), "step", 10, 5)
         for x in (3.4, -2.2):
             p.lamp(at(*f(x, -8 if x < 0 else -24), .0), (0, s, 0), .035, "tail" if s > 0 else "amber", BLACK, .006, .04, 10)
+        # sheets of the hull: joints with rivets, hatches
+        for x, a0, a1 in ((2.24, 50, 90), (.20, -60, 90), (-1.42, -90, 90), (-2.7, -90, 90), (-3.9, -90, 90), (-5.2, -90, 90), (-6.4, -90, 90)):
+            r = [at(*f(x, a0 + (a1 - a0) * i / 24)) for i in range(25)]
+            p.line(r, .011)
+            p.rivets([v + Vector((.045, 0, 0)) for v in r])
+            p.rivets([v - Vector((.045, 0, 0)) for v in r])
+        for a, x0, x1 in ((58, 2.2, -2.7), (-48, 2.2, -2.7), (10, -2.7, -6.9)):
+            r = [at(*f(x0 + (x1 - x0) * i / 30, a)) for i in range(31)]
+            p.line(r, .011)
+            p.rivets([at(*f(x0 + (x1 - x0) * i / 30, a + 3)) for i in range(31)])
+        for x0, x1, a0, a1 in ((3.62, 3.32, -44, -20), (-1.55, -1.95, 28, 52), (-2.05, -2.45, -30, 0), (-.25, -.60, -40, -20), (-4.3, -4.6, 25, 60)):      # service hatches
+            r = [at(*f(x0, a0)), at(*f(x0, (a0 + a1) / 2)), at(*f(x0, a1)), at(*f(x1, a1)), at(*f(x1, (a0 + a1) / 2)), at(*f(x1, a0))]
+            p.line(r, .010, closed=True)
+            p.rivets([v.lerp(sum(r, Vector()) / 6, .12) for v in r + r[:1]], .07)
     # nose wheel, lamp, wipers, wire cutter, pitot tubes
     p.tube([(3.55, 0, .85), (3.62, 0, .28)], .045, OLIVE_IN, 9)
     p.tube([(3.62, -.13, .26), (3.62, .13, .26)], .03, STEEL, 8)
@@ -97,9 +188,11 @@ def heli(p):
         p.m = was
         for x in (1.55, .35, -.85):
             q = curve(E, x)
-            p.tube([(x, s * (q[1] + .003) * math.copysign(abs(math.cos(a)) ** .75, 1), q[0] + (q[2] + .003) * math.copysign(abs(math.sin(a)) ** .75, math.sin(a))) for a in (math.radians(b) for b in range(-10, 91, 10))], .007, GAP, 4, cap=False)
+            arc = lambda x_: [(x_, s * q[1] * math.copysign(abs(math.cos(a)) ** .75, 1), q[0] + q[2] * math.copysign(abs(math.sin(a)) ** .75, math.sin(a))) for a in (math.radians(b) for b in range(-10, 91, 5))]      # noqa: E731
+            p.line(arc(x), .012)
+            p.rivets(arc(x + .05))
         p.decal((.92, s * .822, 3.04), (-s, 0, 0), (0, 0, 1), .70, .32, "louvre", ATLASL.but(colour=(.11, .115, .055), rough=.8), off=.010)
-        p.decal((-.25, s * .805, 3.04), (-s, 0, 0), (0, 0, 1), .55, .16, "step", off=.012)
+        p.decal((-.25, s * .805, 3.04), (-s, 0, 0), (0, 0, 1), .55, .16, "step", off=.03)
     # mast fairing, exhaust soot is in the paint; tail: fin, stabilizer, gear box, skid
     p.lathe([(.50, 0), (.42, .10), (.24, .20), (.18, .30)], OLIVE, (.9, 0, 3.36), ALONG_Z, 20)
     def wing(root, tip, t0, t1, look=OLIVE):

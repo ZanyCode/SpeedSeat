@@ -271,11 +271,15 @@ def submarine(p):
             return FOUL.but(colour=(.075, .030, .022))
         if c.z < .10:
             return SLIME
-        return TILE.but(colour=tuple(v * f for v in TILE.colour), rough=.66 + .1 * (f - 1))
+        return TILE.but(colour=tuple(v * f for v in TILE.colour), rough=.66 + .1 * (f - 1), chip=.4)
     n = 28
     xs = [-29 + 1.45 * i for i in range(41)]
     rings = [[(x, r_hull(x) * math.sin(2 * math.pi * j / n), ZC + r_hull(x) * math.cos(2 * math.pi * j / n)) for j in range(n)] for x in xs]
     banded(p, skin(rings, True, True, True), (-.28, .10), tile)
+    for i in range(17):                                                                          # weld seams of the hull plates
+        x = -25.5 + 2.9 * i
+        r = r_hull(x)
+        p.line([(x, r * math.sin(a), ZC + r * math.cos(a)) for a in (2 * math.pi * j / 28 for j in range(28))], .03, "weld", closed=True)
     # casing with the deck
     CAS = [(-21.5, .35, .90), (-19, .85, 1.62), (-15, 1.20, 2.0), (-8, 1.42, 2.1), (10, 1.45, 2.1), (18, 1.30, 2.1), (23, .95, 1.98), (26, .42, 1.40)]
 
@@ -286,6 +290,10 @@ def submarine(p):
         return [(x, y, zz) for y, zz in q] + [(x, 0, z + .02)] + [(x, -y, zz) for y, zz in q[::-1]]
     cx = [-21.5 + 1.0 * i for i in range(48)]
     casing = [section(min(x, 26)) for x in cx]
+    for x in range(-20, 26, 3):
+        q = section(x + .5)
+        p.line(q[:5], .022)
+        p.line(q[-5:], .022)
     banded(p, skin(casing, False, True, True), (.10,), lambda c, nn: (TILE.but(colour=(.036, .039, .038), rough=.9, chip=.4) if nn.z > .9 else tile(c, nn)))
     for s in (1, -1):                                                                           # flooding slots with streaks of rust below
         for i in range(34):
@@ -299,14 +307,23 @@ def submarine(p):
             out = out if out.y * s > 0 else -out
             c = [m + Vector((-.24, 0, 0)), m + Vector((.24, 0, 0)), m + Vector((.24, 0, 0)) + d * .20, m + Vector((-.24, 0, 0)) + d * .20]
             c = [v + out * .012 for v in c]
-            p.panel(c if s < 0 else [c[1], c[0], c[3], c[2]], GAP, 0)
-            for k in range(g.choice((0, 1, 2, 3))):                                              # thin runs, wide at the slot
-                h, x1 = g.uniform(.20, .80), m.x + g.uniform(-.2, .2)
-                w0 = g.uniform(.030, .065)
-                e = c[0] - d * h
-                q4 = [Vector((x1 - .012, e.y, e.z)), Vector((x1 + .012, e.y, e.z)), Vector((x1 + w0, c[0].y, c[0].z)), Vector((x1 - w0, c[0].y, c[0].z))]
-                q4 = [v + out * .004 for v in q4]
-                p.panel(q4 if s < 0 else [q4[1], q4[0], q4[3], q4[2]], RUST.but(colour=(.085, .045, .028)), 0)
+            if i % 9 == 4:                                                                       # some have a lid
+                p.line(c, .03, closed=True)
+                continue
+            ln = (.24, .24, .17, .24, .20)[i % 5]
+            mm = m + d * .10 + out * .010
+            e8 = [mm + Vector((x_ - 0, 0, 0)) + d * y_ for x_, y_ in rrect(0, 0, 2 * ln, .20, .09, 2)]
+            bm = K.bmesh.new()
+            bm.faces.new([bm.verts.new(q_) for q_ in e8])
+            bm.normal_update()
+            if sum((f_.normal.dot(out) for f_ in bm.faces)) < 0:
+                K.bmesh.ops.reverse_faces(bm, faces=bm.faces[:])
+            p.add(bm, GAP, recalc=False)
+            p.tube(e8, .016, TILE.but(colour=(.030, .033, .033)), 5, closed=True)
+            for k in range(g.choice((0, 0, 1, 1, 2, 3))):                                        # thin runs, wide at the slot
+                x1 = m.x + g.uniform(-.2, .2)
+                e = m - d * min(g.uniform(.25, 1.1), (m.z - .2) * .9)
+                p.run((x1, m.y, m.z), (x1 + g.uniform(-.03, .03), e.y, e.z), g.uniform(.06, .16))
     # deck: joints, hatches, bollards, wire over the deck, wooden gratings before the sail
     for i in range(20):
         x = -17.5 + i * 2.05
@@ -350,7 +367,7 @@ def submarine(p):
         k = (round(c.x / .9), round(c.z / 1.0), c.y > 0)
         if k not in sl:
             sl[k] = g.uniform(.85, 1.2)
-        return TILE.but(colour=tuple(v * sl[k] * 1.12 for v in TILE.colour), chip=.4)
+        return TILE.but(colour=tuple(v * sl[k] * 1.12 for v in TILE.colour), chip=.24)
     p.add(skin([foil(a, b, w, z) for z, a, b, w in levels], True, False, True), stile)
     # cockpit on top: rim, instruments, two seats; windows below its front edge
     p.box(7.0, 9.0, -.46, .46, 6.92, 7.012, GAP, .0)

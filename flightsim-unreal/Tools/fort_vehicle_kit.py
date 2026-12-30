@@ -35,9 +35,11 @@ class Look:
     def __init__(self, colour, rough=.7, metal=0.0, chip=1.0, mat="M_FortMetal"):
         self.colour, self.rough, self.metal, self.chip, self.mat = colour, rough, metal, chip, mat
         self.thin = mat == "M_FortGlass"
+        self.tidy = False                                       # wiped now and then: hardly any mud (seats, instruments)
 
     def but(self, **k):
         q = Look(self.colour, self.rough, self.metal, self.chip, self.mat)
+        q.tidy = self.tidy
         for a, v in k.items():
             setattr(q, a, v)
         return q
@@ -95,6 +97,7 @@ class Part:
         self.V, self.F, self.A, self.UV = [], [], [], []       # points, faces, look of each face, atlas coordinates of each face or None
         self.warp = None                                        # co -> co, for everything added while it is set (wreck)
         self.m = Matrix()                                       # the same for a movement
+        self.lines = []                                         # drawn into the picture of wear: kind, width, points
 
     # ---------------------------------------------------------------- basics
     def add(self, bm, look, bevel=0.0, seg=1, mirror=False, uv=None, m=None, recalc=True, cuts=0.0):
@@ -276,6 +279,23 @@ class Part:
             v.co = at(v.co.x, v.co.y, v.co.z * thick)
         self.add(bm, look, bevel, recalc=bool(thick), **k)
 
+    # ---------------------------------------------------------------- drawn details (no triangles)
+    def line(self, pts, w=.009, kind="gap", closed=False):
+        """joint of two sheets (gap), weld seam (weld); w = width"""
+        q = [self.m @ Vector(p) for p in pts]
+        self.lines.append((kind, w, q + q[:1] if closed else q))
+
+    def rivets(self, pts, step=.09, r=.008):
+        q = [self.m @ Vector(p) for p in pts]
+        for a, b in zip(q, q[1:]):
+            n = max(1, round((b - a).length / step))
+            for i in range(n):
+                self.lines.append(("rivet", r, [a.lerp(b, (i + .5) / n)] * 2))
+
+    def run(self, a, b, w):
+        """streak of rust from a down to b, w wide at a"""
+        self.lines.append(("rust", w, [self.m @ Vector(a), self.m @ Vector(b)]))
+
     # ---------------------------------------------------------------- details
     def bolts(self, pts, axis, look, r=.014, h=.010, sides=6, **k):
         q = Vector(axis).to_track_quat("Y", "Z").to_matrix().to_4x4()
@@ -387,6 +407,7 @@ class Part:
                 u2[li].uv = (a.rough, a.metal)
                 col.data[li].color = (*a.colour, a.chip)
         me.attributes.new("thin", "BOOLEAN", "FACE").data.foreach_set("value", [a.thin for a in self.A])
+        me.attributes.new("tidy", "FLOAT", "FACE").data.foreach_set("value", [float(a.tidy) for a in self.A])
         me.set_sharp_from_angle(angle=rad(38))
         if "M_FortCanvas" in names:                              # folds of cloth stay soft
             bm, k = bmesh.new(), names.index("M_FortCanvas")
@@ -407,7 +428,9 @@ REGIONS = {}
 
 
 def region(key):
-    x0, y0, x1, y1 = (v / 2048 for v in REGIONS[key])
+    x0, y0, x1, y1 = REGIONS[key]
+    k = 5 if y1 - y0 < 200 else 2                              # the small versions of the picture mix neighbours at the border
+    x0, y0, x1, y1 = (x0 + k) / 2048, (y0 + k) / 2048, (x1 - k) / 2048, (y1 - k) / 2048
     return x0, 1 - y1, x1, 1 - y0
 
 
@@ -460,7 +483,64 @@ def use_gpu():
         print("no GPU:", e)
 
 
-def bake_masks(obs, name, size=2048, camo=1024, shade=.6, mud=1.0, ground=0.0, camo_scale=.42, seed=0.0, samples=32, edge=.022):
+def draw_lines(a, P, lines, salt=0.0):
+    """a: picture of wear, P: place of every texel; joints, seams, rivets and runs of rust"""
+    size = a.shape[0]
+    ok = np.isfinite(P).all(2) & (np.abs(P).max(2) < 90)
+    ix = np.flatnonzero(ok.ravel())
+    q = P.reshape(-1, 3)[ix]
+    o = np.argsort(q[:, 0], kind="stable")
+    ix, q = ix[o], q[o]
+    f = a.reshape(-1, 3)
+    st = np.linalg.norm(P[1:, :-1] - P[:-1, :-1], axis=2)
+    px = float(np.median(st[(st > 1e-5) & (st < .2)]))              # metres per texel
+    print("PART lines", len(lines), "texel", round(px * 1000, 1), "mm", flush=True)
+    seg = [(k, w, u, v) for k, w, pts in lines for u, v in zip(pts, pts[1:])]
+    dark, lip, dust = np.ones(len(q), np.float32), np.zeros(len(q), np.float32), np.zeros(len(q), np.float32)
+    for k, w, u, v in seg:
+        u, v = np.array(u, np.float32), np.array(v, np.float32)
+        h = max(w / 2, px * .6)
+        thin = min(1, 1.3 * w / (2 * h))                            # finer than the picture can show: paler instead of wider
+        R = h * 4 + px
+        i0, i1 = np.searchsorted(q[:, 0], (min(u[0], v[0]) - R, max(u[0], v[0]) + R))
+        c = q[i0:i1]
+        m = np.flatnonzero((np.abs(c[:, 1:] - (u[1:] + v[1:]) / 2) < np.abs(u[1:] - v[1:]) / 2 + R).all(1))
+        if not len(m):
+            continue
+        c = c[m]
+        d = v - u
+        t = np.clip(((c - u) @ d) / max(float(d @ d), 1e-9), 0, 1)
+        r = np.linalg.norm(c - u - t[:, None] * d, axis=1)
+        m += i0
+        if k == "rust":
+            half = np.maximum(w / 2 * (1 - .75 * t), px * .6)
+            s = np.clip(1.5 - r / half, 0, 1) * (1 - t) ** .7
+            lip[m] = np.maximum(lip[m], s)
+            dark[m] = np.minimum(dark[m], 1 - .25 * s)
+            continue
+        core = np.clip(1.5 - r / h, 0, 1) * thin
+        ring = np.clip(1 - np.abs(r / h - 2.1) / 1.1, 0, 1) * thin
+        if k == "gap":
+            dark[m] = np.minimum(dark[m], 1 - .93 * core)
+            lip[m] = np.maximum(lip[m], ring * .74)
+            dust[m] = np.maximum(dust[m], ring * .42)
+        elif k == "weld":
+            dark[m] = np.minimum(dark[m], 1 - .85 * ring)
+            lip[m] = np.maximum(lip[m], core * .70)
+            dust[m] = np.maximum(dust[m], core * .60)
+        else:
+            dark[m] = np.minimum(dark[m], 1 - .60 * ring)
+            lip[m] = np.maximum(lip[m], core * .45)
+    f[ix, 0] *= dark
+    f[ix, 1] = np.maximum(f[ix, 1] * np.minimum(1, dark * 1.4), lip)
+    f[ix, 2] = np.maximum(f[ix, 2], dust)
+    if salt:                                                        # dried spray above the water line
+        z = q[:, 2] + .16 * np.sin(q[:, 0] * 1.7) + .09 * np.sin(q[:, 0] * 5.3 + 1)
+        f[ix, 2] = np.maximum(f[ix, 2], salt * np.clip((.95 - z) / .8, 0, 1) * (q[:, 2] > .08))
+    return a
+
+
+def bake_masks(obs, name, size=2048, camo=1024, shade=.6, mud=1.0, ground=0.0, camo_scale=.42, seed=0.0, samples=32, edge=.022, lines=(), salt=0.0):
     """T_Fort_<name>_Mask.png and _Camo.png (distance to the rim of a patch: sharp at every size)"""
     use_gpu()
     sc = bpy.context.scene
@@ -546,6 +626,9 @@ def bake_masks(obs, name, size=2048, camo=1024, shade=.6, mud=1.0, ground=0.0, c
     lie = math_("MULTIPLY", up, math_("ADD", .10, math_("MULTIPLY", ramp(noise_(1.6, detail=2), .30, .72), .32)))
     nook = math_("MULTIPLY", ramp(near, .80, .35), .75)
     dirt = math_("MAXIMUM", math_("MAXIMUM", low, streak), math_("MAXIMUM", lie, nook))
+    tidy = N.new("ShaderNodeAttribute")
+    tidy.attribute_name = "tidy"
+    dirt = math_("MULTIPLY", dirt, math_("SUBTRACT", 1, math_("MULTIPLY", tidy.outputs["Fac"], .72)))
     comb = N.new("ShaderNodeCombineColor")
     L.new(ao.outputs["AO"], comb.inputs[0])
     L.new(worn, comb.inputs[1])
@@ -586,6 +669,15 @@ def bake_masks(obs, name, size=2048, camo=1024, shade=.6, mud=1.0, ground=0.0, c
     a = run("_Mask", size, samples)
     c = a[..., 0]
     a[..., 0] = .4 * c + .15 * (np.roll(c, 1, 0) + np.roll(c, -1, 0) + np.roll(c, 1, 1) + np.roll(c, -1, 1))
+    if lines or salt:
+        far = N.new("ShaderNodeVectorMath")                         # colours below 0 would be lost
+        far.operation = "ADD"
+        L.new(geo.outputs["Position"], far.inputs[0])
+        far.inputs[1].default_value = (100, 100, 100)
+        L.new(far.outputs[0], em.inputs[0])
+        P = run("_Place", size, 1)
+        P[P.max(2) < 1] = np.nan
+        a = draw_lines(a, P - 100, lines, salt)
     save_png(a, f"T_Fort_{name}_Mask")
     if camo:
         big = noise_(camo_scale, (1, 1.25, 1.5), 1.6)

@@ -18,7 +18,9 @@ def cab(p, x0, x1, w, zb, zw, zt, number="n660"):
         p.tube([(a, y + s * .004, b) for a, b in win], .012, RUBBER, 5, closed=True)
         dx0, dx1 = x0 + .54, x1 - .10
         for a, b, c, d in ((dx0, dx0, zb + .06, zt - .08), (dx1, dx1, zb + .25, zw), (dx0, dx1, zb + .06, zb + .06)):
-            p.box(a - .005, b + .005, min(y - s * .01, y + s * .0025), max(y - s * .01, y + s * .0025), c - .005, d + .005, GAP, 0)
+            p.line([(a, y, c), (b, y, d)], .010)
+        p.rivets([(x0 + .04, y, zb + .06), (x0 + .04, y, zt - .06)], .11)
+        p.rivets([(x0 + .10, y, zt - .05), (xt - .10, y, zt - .05)], .11)
         for z in (zb + .30, zw - .12):
             p.lathe([(.018, -.07), (.018, .07)], OLIVE, (dx1 + .015, y + s * .012, z), ALONG_Z, 8)
         p.handle((dx0 + .08, y, zw - .22), (dx0 + .26, y, zw - .22), (0, s * .04, 0), BLACK, .011)

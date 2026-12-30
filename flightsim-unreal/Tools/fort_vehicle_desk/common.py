@@ -20,6 +20,7 @@ GAP = L((.006, .006, .006), .95, chip=0)
 CANVAS = L((.205, .175, .105), .95, chip=0, mat="M_FortCanvas")
 CANVAS_G = L((.105, .105, .058), .95, chip=0, mat="M_FortCanvas")
 SEATC = L((.110, .062, .034), .44, chip=0)                      # brown vinyl
+SEATC.tidy = True
 ROPE = L((.34, .27, .17), .95, chip=0)
 GLASS = L((.02, .028, .024), .05, chip=0, mat="M_FortGlass")
 PANE = L((.003, .006, .007), .05, chip=0)                       # dark window that one cannot look through
@@ -148,10 +149,21 @@ def cloth(p, rows, look=CANVAS, thick=.006, **k):
 def rolls(p, m, w, d, t, n, look):
     """upholstery: n stitched rolls side by side with piping round the rim; d along x, w along y, t thick, middle at m"""
     was, p.m = p.m, p.m @ m
-    for i in range(n):
-        y = -w / 2 + w * (i + .5) / n
-        p.box(-d / 2, d / 2, y - w / n / 2 - .001, y + w / n / 2 + .001, -t / 2, t / 2, look, min(.45 * w / n, .42 * t, .030), seg=2)
-    e = [(sx * (d / 2 - .012), sy * (w / 2 - .012), t * .26) for sx, sy in ((1, 1), (1, -1), (-1, -1), (-1, 1))]
+    rows = []
+    for i in range(6 * n + 1):
+        v = i / (6 * n)
+        e = min(1, 3.2 * min(v, 1 - v) * w / t)                                               # round at the two sides
+        e = math.sqrt(max(0, 1 - (1 - e) ** 2))
+        g = .80 + .20 * abs(math.sin(math.pi * n * v)) ** .55                                    # seams
+        ring = []
+        for k in range(18):
+            a = 2 * math.pi * (k + .5) / 18
+            c, s = math.copysign(abs(math.cos(a)) ** .38, math.cos(a)), math.copysign(abs(math.sin(a)) ** .50, math.sin(a))
+            f = K.noise.noise(Vector((c * 2.2 + n, v * w * 9, m[0][3] + m[1][3] * 3))) * .10      # sat on for years
+            ring.append((d / 2 * c * (.90 + .10 * e), -w / 2 + w * v, t / 2 * s * (g * (.35 + .65 * e) + (f if s > 0 else 0))))
+        rows.append(ring)
+    p.loft(rows, look)
+    e = [(sx * (d / 2 - .006), sy * (w / 2 - .004), t * .05) for sx, sy in ((1, 1), (1, -1), (-1, -1), (-1, 1))]
     p.tube(bend([*e, e[0]], .03, 2)[1:-1], .0075, look.but(colour=tuple(v * .55 for v in look.colour)), 5, closed=True)
     p.m = was
 
@@ -167,7 +179,7 @@ def seat(p, x, y, z, w=.46, look=SEATC, frame_=DARK, back=.55):
 def steering(p, at, r=.21, tilt=62, look=BLACK, column=.5):
     m = T(at) @ RY(-(90 - tilt)) @ K.Matrix()
     was, p.m = p.m, p.m @ m
-    p.tube([(r * math.cos(2 * math.pi * i / 18), r * math.sin(2 * math.pi * i / 18), 0) for i in range(18)], .013, look, 6, closed=True)
+    p.tube([(r * math.cos(2 * math.pi * i / 36), r * math.sin(2 * math.pi * i / 36), 0) for i in range(36)], .013, look, 8, closed=True)
     for i in range(3):
         a = 2 * math.pi * i / 3 + math.pi / 2
         p.tube([(0, 0, -.02), (r * math.cos(a), r * math.sin(a), 0)], .010, look, 5)
@@ -176,9 +188,24 @@ def steering(p, at, r=.21, tilt=62, look=BLACK, column=.5):
     p.m = was
 
 
+def gauges(p, c, w, h, look=BLACK):
+    """rims, glasses and switches over the picture of a dash board seen from behind (looking forwards); c = its middle"""
+    c = Vector(c)
+    at = lambda u, v, d=0.0: c + Vector((-d, w * (.5 - u), h * (.5 - v)))      # noqa: E731
+    for u, v, r in ((.166, .48, .128), (.391, .315, .066), (.547, .315, .066), (.391, .717, .066), (.547, .717, .066)):
+        r *= w
+        q = at(u, v)
+        p.tube([(q.x - .006, q.y + r * math.cos(a), q.z + r * math.sin(a)) for a in (2 * math.pi * i / 20 for i in range(20))], .0045, look, 6, closed=True)
+    for i in range(4):
+        p.ball(at(.696 + i * .073, .29, .003), .0075, L(((.35, .02, .015), (.42, .22, .02), (.03, .22, .04), (.03, .08, .32))[i], .2, chip=0), seg=8)
+        q = at(.696 + i * .073, .64)
+        p.hull([(q.x, q.y - .005, q.z - .012), (q.x, q.y + .005, q.z - .012), (q.x, q.y + .005, q.z + .012), (q.x, q.y - .005, q.z + .012), (q.x - .004, q.y - .004, q.z - .010), (q.x - .004, q.y + .004, q.z - .010), (q.x - .013, q.y + .004, q.z + .010), (q.x - .013, q.y - .004, q.z + .010)], CREAM, 0)
+
+
 def mirror_arm(p, foot, out, h=.34, w=.17, look=BLACK):
     f, o = Vector(foot), Vector(out)
     e = f + o
+    f = f - Vector((.05, math.copysign(.05, o.y), 0))                                           # rooted in the frame of the door
     p.tube(bend([f, (e.x, e.y, f.z), (e.x, e.y, f.z + .30)], .05, 3), .010, look, 6)
     p.cbox((e.x, e.y, f.z + .24), (.035, w, h), look, .012)
     p.cbox((e.x - .019, e.y, f.z + .24), (.003, w * .86, h * .90), L((.62, .64, .66), .06, 1, chip=0), 0)
