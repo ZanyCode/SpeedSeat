@@ -246,8 +246,16 @@ def shade_material():
 
 
 def _texture(name, kind):
-    t = B.tex(os.path.join(SRC, f"T_{name}_{kind}.png"), HOME, srgb=kind == "C")
-    ch = False
+    path, asset = os.path.join(SRC, f"T_{name}_{kind}.png"), f"{HOME}/T_{name}_{kind}"
+    if os.path.exists(path):                                   # not B.tex: build_fort.py replaces it by one that never imports a changed picture again
+        new, stamp, now = kit._stamp(f"fort_T_{name}_{kind}", [path], ";1")
+        if new or not EAL.does_asset_exist(asset):
+            B.import_files([path], HOME, replace=True)
+            kit._done(stamp, now)
+    t = unreal.load_asset(asset)
+    ch = t.srgb != (kind == "C")
+    if ch:
+        t.set_editor_property("srgb", kind == "C")
     j = os.path.join(SRC, name + ".json")
     solid = kind == "C" and os.path.exists(j) and "Cut" not in json.load(open(j)).get("slots", ("Cut",))      # no hair cards: half the size without alpha
     for k, v in {"compression_settings": unreal.TextureCompressionSettings.TC_DEFAULT if solid else unreal.TextureCompressionSettings.TC_BC7, "compression_no_alpha": solid, "max_texture_size": 2048 if kind == "C" else 1024, "lod_group": unreal.TextureGroup.TEXTUREGROUP_WORLD}.items():
