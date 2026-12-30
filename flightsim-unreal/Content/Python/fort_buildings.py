@@ -313,7 +313,7 @@ float ign = frac(52.9829189 * frac(dot(Pix, float2(0.06711056, 0.00583715))));
 if (K < 0.5) {                                                                        // wire mesh, 6 cm, wire 3.5 mm
   float2 q = float2(U.x + U.y, U.x - U.y) / 0.085; float2 d = (0.5 - abs(frac(q) - 0.5)) * 0.085;
   float l = min(d.x, d.y); a = smoothstep(0.0035 + w, 0.0018, l);
-  a = lerp(a, 0.16, saturate(w / 0.030 - 0.35));
+  a = lerp(a, 0.20, saturate(w / 0.022 - 0.25));
 } else if (K < 1.5) {                                                                 // coil of tape from afar
   float x = U.x / 0.5; a = smoothstep(0.02 + w, 0.0, abs(abs(sin(x * 6.283)) * 0.23 - abs(U.y - 0.25))); a = lerp(a, 0.22, saturate(w / 0.05 - 0.3));
 } else {                                                                               // camouflage net: leaves of cloth
@@ -333,12 +333,12 @@ def mesh_material():
         sp = B.expr(m, unreal.MaterialExpressionScreenPosition, -1500, 300)
         pix = B.hlsl(m, "return SP * View.ViewSizeAndInvSize.xy;", {"SP": (sp, "ViewportUV")}, "FLOAT2", -1100, 300)
         B.out(m, B.hlsl(m, MESH_A, {"U": u, "K": k, "Pix": pix}, "FLOAT1"), MP.MP_OPACITY_MASK)
-        B.out(m, B.hlsl(m, """if (K < 1.5) return float3(0.30, 0.31, 0.31);
+        B.out(m, B.hlsl(m, """if (K < 1.5) { float w = max(fwidth(U.x), fwidth(U.y)); return lerp(float3(0.30, 0.31, 0.31), float3(0.105, 0.110, 0.095), saturate(w / 0.022 - 0.2)); }          // from afar the wire is only a veil: bright dots would sparkle
 float2 id = floor(U / 0.16); float h = frac(sin(dot(floor(id / 5.0 + 0.3 * sin(id.yx)), float2(39.3, 11.1))) * 43758.5);
 return h < 0.4 ? float3(0.085, 0.105, 0.040) : (h < 0.75 ? float3(0.135, 0.125, 0.060) : float3(0.200, 0.155, 0.090));""", {"U": u, "K": k}, x=-500, y=300), MP.MP_BASE_COLOR)
         B.out(m, B.const(m, 0.75), MP.MP_ROUGHNESS)
         B.out(m, B.const(m, 0.3), MP.MP_SPECULAR)
-    return cached("M_FortMesh", (MESH_A, 3), make)
+    return cached("M_FortMesh", (MESH_A, 4), make)
 
 
 GROUND_IN = {"Cg": 4, "Ce": 2, "Cs": 0}
@@ -352,6 +352,7 @@ float yard = max(Bs.r, Bs.g), gl = dot(Gr.rgb, float3(0.30, 0.59, 0.11)) / 0.115
 float3 gv = clamp(Gr.rgb / 0.115, 0.35, 1.9), stone = float3(0.290, 0.213, 0.125) * gv, soil = float3(0.277, 0.181, 0.096) * lerp(1.0.xxx, gv, 0.55);
 float foot = smoothstep(0.75, 0.15, Va + (f - 0.5) * 0.55 + (k - 0.5) * 0.35 + (gl - 1.0) * 0.10);
 float3 open_ = Cm.rgb * float3(0.85, 0.77, 0.82) * lerp(0.80, 1.15, f) * lerp(1.0.xxx, gv, 0.35);                    // outside the used ground: the colour map of the island
+c = lerp(c, c * 0.35 + open_ * 0.65, 0.75);                                                          // the bank is the soil of the place, only drier
 c = lerp(c, lerp(open_, lerp(soil, stone, smoothstep(0.30, 0.70, Bs.r + (gl - 1.0) * 0.4)), smoothstep(0.25, 0.60, yard + (gl - 1.0) * 0.2)), foot);
 c = lerp(c, c * float3(0.80, 0.84, 0.70), smoothstep(0.55, 0.75, f) * (1.0 - foot) * 0.6);          // damp and moss in patches
 R = 0.95;
@@ -365,7 +366,7 @@ R = 0.94;
 if (kind > 0.5 && kind < 1.5) return float3(0.62, 0.61, 0.57);                          // chalk
 float3 gr = lerp(dot(Cg.rgb, 0.333), Cg.rgb, 0.6) * float3(1.20, 1.10, 0.92) * (0.80 + 0.35 * k), ea = lerp(Ce.rgb, Cs.rgb * float3(0.62, 0.52, 0.38), 0.45) * (0.72 + 0.35 * f);
 if (kind > 2.5) { R = lerp(0.80, 0.45, smoothstep(0.7, 1.1, t)); return ea * lerp(0.74, 0.20, smoothstep(0.70, 1.25, t)); }          // oil, soaked in
-return kind > 1.5 ? ea : lerp(gr, ea, smoothstep(0.42, 0.66, k * 0.75 + f * 0.25) * 0.75);
+return kind > 1.5 ? ea * lerp(0.86, 0.60, smoothstep(0.45, 1.05, t)) : lerp(gr, ea, smoothstep(0.42, 0.66, k * 0.75 + f * 0.25) * 0.75);
 """
 
 
@@ -391,7 +392,7 @@ def earth_material():
         cmap = kit._sample(m, unreal.load_asset("/Game/Flight/Fort/Terrain/T_FortColor"), B.hlsl(m, "return (LWCToFloat(P).xy - float2(-102000.0, 848000.0)) / 504000.0;", {"P": wp}, "FLOAT2", -1300, 1500), 1500, True)
         grav = kit._sample(m, unreal.load_asset("/Game/Fab/Megascans/Surfaces/Gravel_Ground_ufmpcers/Medium/ufmpcers_tier_2/Textures/T_ufmpcers_2K_B"), B.hlsl(m, "return LWCToFloat(P).xy / 260.0;", {"P": wp}, "FLOAT2", -1300, 1300), 1300, True)
         _ground(m, EARTH_COL, {"VN": (B.expr(m, unreal.MaterialExpressionVertexNormalWS, -1000, 900), ""), "Bs": (base, "RGBA"), "Gr": (grav, "RGB"), "Cm": (cmap, "RGB"), "Va": (B.expr(m, unreal.MaterialExpressionVertexColor, -1000, 1000), "A")}, {"R": "FLOAT1"})
-    return cached("M_FortEarth", (EARTH_COL, 7), make)
+    return cached("M_FortEarth", (EARTH_COL, 8), make)
 
 
 def yard_material():
@@ -399,7 +400,7 @@ def yard_material():
         m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MASKED)
         c = _ground(m, YARD_COL, {"U3": (kit._uv(m, 3, 900), "")}, {"R": "FLOAT1", "O": "FLOAT1"})
         B.out(m, c, MP.MP_OPACITY_MASK, "O")
-    return cached("M_FortYard", (YARD_COL, 3), make)
+    return cached("M_FortYard", (YARD_COL, 4), make)
 
 
 def _pave_code():
@@ -628,9 +629,11 @@ def build(c):
                 continue
             gx, gy = wx + bx * math.cos(g) + by * math.sin(g), wy + bx * math.sin(g) - by * math.cos(g)
             clump = math.sin(gx * 0.83 + 1.7 * math.sin(gy * 0.61)) + math.sin(gy * 1.07 - 1.3 * math.sin(gx * 0.47)) + 0.7 * (q - 0.5)          # overgrown in places, bare in others
-            if clump < -0.25 or z + bz <= c.H(gx, gy) + 0.03:
+            low = z + bz - c.H(gx, gy)
+            clump += 0.75 * max(0.0, 1.0 - low / 0.9) if nz < 0.995 else 0.0                                         # most grows at the foot, where the bank meets the ground
+            if clump < -0.25 or low <= 0.03:
                 continue
-            if clump > 0.95 and q * 7 % 1 < 0.16:
+            if clump > 0.95 and q * 7 % 1 < 0.16 and nz < 0.995:
                 grass.setdefault("SM_Bush_B", []).append((gx, gy, z + bz - 0.08, q * 5000 % 360, 0.26 + 0.42 * (q * 31 % 1)))
                 continue
             n = unreal.Vector(nx * math.cos(g) + ny * math.sin(g), nx * math.sin(g) - ny * math.cos(g), nz)          # stands on the slope, the whole foot in the earth

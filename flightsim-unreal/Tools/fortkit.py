@@ -445,7 +445,7 @@ class FK(kitmesh.K):
                 seen[i] = direct(p.center + p.normal * 0.02, p.normal) if not own[i] else Vector((0, 0, 0))
             return seen[i]
         D = [(math.acos(math.sqrt((k + 0.5) / rays)) * 0.98, k * 2.39996) for k in range(rays)]
-        memo = {}
+        memo, hid, near_ = {}, set(), {}
         for i in faces:
             if own[i]:
                 continue
@@ -486,6 +486,26 @@ class FK(kitmesh.K):
                     amb = self.ambient * (1.0 - 0.75 * near * k)
                     e = (e + g * k * 1.7 + Vector((amb, amb, amb))) * (1.0 - (0.34 if n.z > -0.7 else 0.12) * min(1.0, 1.5 * close * k))        # a little darker where things touch: more spread over the coarse mesh as a smudge
                     memo[key] = (e.x, e.y, e.z, sky * k)
+                    if p.area > 0.03:                                    # behind a board, a clock, a pipe on the wall: dark, but the coarse mesh would smear it out over half a metre
+                        o_ = tree.ray_cast(v + (p.center - v) * 0.01 + n * 0.002, n, 0.14)
+                        if o_[0] is not None:
+                            hid.add(key)
+                near_.setdefault(i, []).append((li, key))
+        nb = {}
+        for L in near_.values():
+            for _, a in L:
+                if a in hid:
+                    nb.setdefault(a, set()).update(b for _, b in L if b != a)
+        for _ in range(6):                                                # such places take the light of the open wall next to them
+            new = {a: [memo[b] for b in B_ if b not in hid] for a, B_ in nb.items() if a in hid}
+            new = {a: v for a, v in new.items() if v}
+            for a, v in new.items():
+                memo[a] = tuple(sum(q[j] for q in v) / len(v) for j in range(4))
+                hid.discard(a)
+            if not new:
+                break
+        for L in near_.values():
+            for li, key in L:
                 r_ = memo[key]
                 A[li].uv, B[li].uv = (r_[0], r_[1]), (r_[2], r_[3])
 

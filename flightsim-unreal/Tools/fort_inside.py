@@ -8,9 +8,11 @@ Frames: +x = north, +y = WEST (Unreal's y = -y here), metres.
 """
 import math
 
+from kitmesh import TILE as TILE_M
 from mathutils import Vector
 
 from fort_outside import BAG, BLACK, CON2, CON3, DARKM, F3, METAL, OCH, OLIVE, OLIVE2, REDL, ROOFG, SAND, SHEETG, STEEL, bags, deckchair, win, wrap
+from fort_desk import chessman, console, gnome, switchgear, tapes, throne, vase
 from fortkit import EARTH, Glow, St
 
 FLAT = ("bunker", "crewrooms", "secret", "tunnel", "silo", "pen", "pen_stairs")
@@ -120,31 +122,6 @@ def chair(k, x, y, z, yaw, st=GRN, scale=1.0):
     k.pop()
 
 
-def console(k, x, y, z, yaw, L=2.4, screens=("s_radar1", "s_text", "s_scope")):
-    """desk with a slanted panel, looks towards +x (the operator sits at x > 0)"""
-    k.push(x, y, z, yaw)
-    k.block(-0.45, 0.45, -L / 2, L / 2, 0, 1.2)
-    k.quiet += 1
-    G = S("f_bare", 0.20, 0.25, 0.20)
-    k.loft([[(0.45, s * L / 2, 0.70), (0.42, s * L / 2, 0.80), (0.05, s * L / 2, 0.90), (-0.12, s * L / 2, 1.38), (-0.45, s * L / 2, 1.38), (-0.45, s * L / 2, 0.0), (0.12, s * L / 2, 0.0), (0.12, s * L / 2, 0.68)][::-1] for s in (-1, 1)], G, smooth=False, ends=(True, True))
-    n = max(1, round(L / 0.8))
-    for i in range(n):
-        c = -L / 2 + (i + 0.5) * L / n
-        k.print_(screens[i % len(screens)], (-0.027, c, 1.145), Y, (-0.17, 0, 0.48), h=0.40, light=0.55)
-        k.print_("buttons", (0.24, c, 0.856), Y, (-0.37, 0, 0.10), h=0.28)
-        for a_, b_, dz_ in ((c - 0.37, c + 0.37, 0.935), (c - 0.37, c + 0.37, 1.355)):                      # raised frames of the screens
-            xz = 0.05 - 0.17 * (dz_ - 0.90) / 0.48
-            k.beam((xz + 0.008, a_, dz_), (xz + 0.008, b_, dz_), 0.022, 0.022, IRON)
-        for s_ in (-1, 1):
-            k.beam((0.045, c + s_ * 0.37, 0.935), (-0.103, c + s_ * 0.37, 1.355), 0.022, 0.022, IRON)
-        k.box(0.121, 0.130, c - L / n / 2 + 0.03, c + L / n / 2 - 0.03, 0.08, 0.60, S("f_bare", 0.15, 0.19, 0.155), bottom=True)      # doors below, with slots and a handle
-        for j in range(5):
-            k.box(0.130, 0.136, c - 0.16, c + 0.16, 0.14 + j * 0.035, 0.155 + j * 0.035, RUB, bottom=True)
-        k.box(0.130, 0.150, c - 0.05, c + 0.05, 0.50, 0.525, METAL, bottom=True)
-    k.quiet -= 1
-    k.pop()
-
-
 @quiet
 def bed(k, x, y, z, yaw, col=(0.13, 0.17, 0.10), messy=False):
     """bunk bed, 2.0 x 0.9, head at -x"""
@@ -222,22 +199,6 @@ def shelf(k, x, y, z, yaw, L, h=2.2, what="tins"):
                 c += 2 * R_ + r.uniform(0.004, 0.03)
             else:
                 break                                                          # boxes are scans: shelf_goods() in fort_buildings_places.py
-    k.pop()
-
-
-@quiet
-def gnome(k, x, y, z, yaw, s=1.0):
-    k.push(x, y, z, yaw, scale=s)
-    k.lathe((0, 0, 0), [(0.0, 0), (0.17, 0.0), (0.19, 0.10), (0.16, 0.26), (0.10, 0.34)], BLU, 14)
-    k.lathe((0, 0, 0.11), [(0.192, 0), (0.194, 0.04), (0.188, 0.05)], S("smooth", 0.10, 0.05, 0.02), 14)
-    k.ball((0.0, 0, 0.32), 0.095, S("smooth", 0.60, 0.34, 0.22), n=10)
-    k.ball((0.095, 0, 0.405), 0.026, S("smooth", 0.62, 0.22, 0.15), n=8)
-    k.lathe((0, 0, 0.44), [(0.112, 0.0), (0.105, 0.04), (0.055, 0.17), (0.0, 0.30)], RED_, 14)
-    k.loft([[(0.055, -0.08, 0.41), (0.10, -0.03, 0.385), (0.10, 0.03, 0.385), (0.055, 0.08, 0.41)], [(0.14, -0.05, 0.27), (0.18, -0.02, 0.25), (0.18, 0.02, 0.25), (0.14, 0.05, 0.27)], [(0.165, -0.004, 0.14), (0.175, 0, 0.14), (0.175, 0.002, 0.14), (0.165, 0.004, 0.14)]], WHT, close=True, ends=(True, True))
-    for e in (-1, 1):
-        k.ball((0.085, e * 0.035, 0.425), 0.010, RUB, n=6)
-        k.beam((0.0, e * 0.15, 0.27), (0.13, e * 0.12, 0.17), 0.07, 0.07, BLU)
-        k.beam((0.08, e * 0.08, 0.03), (0.25, e * 0.09, 0.03), 0.08, 0.07, RUB)
     k.pop()
 
 
@@ -425,7 +386,7 @@ def lagezentrum(k, x0, x1, y0, y1):
     sc = [("s_radar1", "s_text", "s_scope"), ("s_cards", "s_radar2", "s_text"), ("s_scope", "s_radar1", "s_cards")]
     for r, y in enumerate((14.2, 11.2)):
         for i, x in enumerate((43.8, 56.2) if r == 0 else (44.6, 55.4)):
-            console(k, x, y, 0, -90, 3.4, sc[(r + i) % 3])
+            console(k, x, y, 0, -90, 3.4, sc[(r + i) % 3], r * 2 + i)
             chair(k, x - 0.7, y - 1.0, 0, 90 + 12 * r)
             chair(k, x + 0.8, y - 1.15, 0, 70)
             k.quiet += 1
@@ -438,15 +399,9 @@ def lagezentrum(k, x0, x1, y0, y1):
     k.push(50, 5.9, 0.22, 90)
     k.quiet += 1
     L = S("cloth", 0.20, 0.045, 0.03)
-    k.cyl((0, 0, 0), 0.36, 0.30, 0.08, IRON, 12)
-    k.cyl((0, 0, 0.08), 0.06, 0.06, 0.34, METAL, 8)
-    k.box(-0.36, 0.36, -0.38, 0.38, 0.42, 0.60, L, bottom=True)
-    bk = lambda x, z, w, d: [(x + d * math.copysign(abs(math.cos(t)) ** 0.6, math.cos(t)), w * math.copysign(abs(math.sin(t)) ** 0.6, math.sin(t)), z) for t in [2 * math.pi * i / 16 for i in range(16)]]      # noqa: E731
-    k.loft([bk(-0.33, 0.56, 0.30, 0.05), bk(-0.34, 0.62, 0.35, 0.09), bk(-0.39, 0.95, 0.36, 0.10), bk(-0.44, 1.25, 0.34, 0.09), bk(-0.46, 1.40, 0.28, 0.07), bk(-0.465, 1.46, 0.16, 0.03)], L, ends=(True, True))
-    for s in (-1, 1):
-        k.box(-0.32, 0.26, *sorted((s * 0.38, s * 0.50)), 0.62, 0.80, L, bottom=True)
+    throne(k, S("f_cotton", 0.30, 0.040, 0.028))
     k.quiet -= 1
-    gnome(k, -0.02, 0, 0.60, 0, 1.05)
+    gnome(k, 0.02, 0, 0.60, 0, 1.05)
     k.pop()
     k.lamp((50, 7.6, 2.6), 0.8, (1.0, 0.9, 0.75), 0.2)
     # table with the plan of a football match
@@ -461,13 +416,7 @@ def lagezentrum(k, x0, x1, y0, y1):
     k.plate("days", (x1 - 0.03, 6.0, 2.4), Y[:0] + (0, -1, 0), Z, w=2.2)
     k.plate("hq", (x0 + 0.03, 10.0, 3.2), Y, Z, w=2.4) if False else None
     k.print_("emblem", (x0 + 0.012, 10.5, 3.6), Y, Z, w=2.8)
-    k.box(58.6, 59.7, 8.6, 12.0, 0.0, 1.9, S("f_bare", 0.15, 0.20, 0.17))     # computer with tape reels
-    k.quiet += 1
-    for y in (9.2, 10.3, 11.4):
-        for q in (0.8, 1.45):
-            k.cyl((58.55, y, q), 0.24, 0.24, 0.05, METAL, 14, axis="x", bottom=True)
-            k.cyl((58.53, y, q), 0.10, 0.10, 0.07, RUB, 10, axis="x", bottom=True)
-    k.quiet -= 1
+    tapes(k, 58.6, 59.7, 8.6, 12.0)
 
 
 def crew(k, y1):
@@ -600,6 +549,7 @@ def crew(k, y1):
         k.cyl((56.9, y0 + 1.5, z_), 0.062, 0.062, 0.07, S("f_wall", 0.58, 0.56, 0.48), 12, bottom=True)
     k.quiet -= 1
     k.plate("mess", (45.03, -4.2, 2.25), Y, Z, w=1.0)
+    switchgear(k, 57.0, -6.0, 0.95, 180, H - 0.95)
     for x, y in ((48.8, -7.6), (52.2, -7.6), (55.4, -7.6), (54.6, -4.4)):
         chess = (x, y) == (54.6, -4.4)
         k.box(x - 0.45, x + 0.45, y - 0.9 + 0.35 * chess, y + 0.9 - 0.35 * chess, 0.72, 0.76, WOODI, bottom=True)
@@ -629,12 +579,7 @@ def crew(k, y1):
             k.grid = g_
             for q, c_ in ((-0.05, WHT), (0.02, IRON)):
                 k.lathe((x + 0.02, y + q, 0.766), [(0.020, 0), (0.017, 0.055), (0.012, 0.066), (0.0, 0.070)], c_, 10)
-            k.lathe((x - 0.03, y + 0.62, 0.766), [(0.034, 0), (0.040, 0.05), (0.030, 0.085), (0.034, 0.095)], S("f_vinyl", 0.10, 0.22, 0.20), 12)
-            for i in range(5):
-                a_ = i * 1.3 + x
-                e_ = Vector((x - 0.03 + 0.06 * math.cos(a_), y + 0.62 + 0.06 * math.sin(a_), 0.98 + 0.03 * math.sin(i * 2.1)))
-                k.pipe([(x - 0.03, y + 0.62, 0.80), (x - 0.03 + 0.02 * math.cos(a_), y + 0.62 + 0.02 * math.sin(a_), 0.90), e_], 0.003, S("smooth", 0.07, 0.16, 0.04), 4)
-                k.ball(e_, 0.020, S("smooth", *((0.72, 0.50, 0.05), (0.62, 0.12, 0.10), (0.66, 0.62, 0.52))[i % 3]), n=6)
+            vase(k, x - 0.03, y + 0.62, 0.766, x)
         k.quiet -= 1
         k.block(x - 0.45, x + 0.45, y - 0.8, y + 0.8, 0, 0.76)
         if not chess:
@@ -656,11 +601,9 @@ def crew(k, y1):
         k.print_("chess", (x, y, 0.787), Y, NX, w=0.44)
         sq = 0.055
         W_, B_ = S("smooth", 0.62, 0.52, 0.34), S("smooth", 0.05, 0.03, 0.02)
-        for st, L in ((W_, ((0, 1, 5), (1, 1, 1), (4, 3, 1), (5, 2, 1), (6, 1, 1), (3, 4, 3), (6, 0, 6), (2, 2, 3))), (B_, ((1, 6, 1), (3, 5, 1), (5, 6, 1), (6, 6, 1), (4, 7, 5), (6, 7, 6), (0, 4, 3)))):
-            for i, j, h in L:
-                q = 0.03 + 0.012 * h
-                p = (x + (i - 3.5) * sq, y + (j - 3.5) * sq, 0.788)
-                k.lathe(p, [(0.018, 0), (0.017, 0.008), (0.009, 0.02), (0.008, q * 0.7), (0.013, q * 0.85), (0.0, q)], st, 8)
+        for st, L in ((W_, ((0, 1, "R"), (1, 1, "P"), (4, 3, "P"), (5, 2, "P"), (6, 1, "P"), (3, 4, "N"), (6, 0, "K"), (2, 2, "B"), (5, 0, "Q"))), (B_, ((1, 6, "P"), (3, 5, "N"), (5, 6, "P"), (6, 6, "P"), (4, 7, "R"), (6, 7, "K"), (0, 4, "B"), (2, 7, "Q")))):
+            for i, j, kind in L:
+                chessman(k, (x + (i - 3.5) * sq, y + (j - 3.5) * sq, 0.788), kind, st, math.radians(90 if st is W_ else -90) + 0.35 * math.sin(i * 3 + j))
         k.quiet -= 1
         chair(k, x, y - 0.85, 0, 90)
         chair(k, x + 0.1, y + 0.9, 0, -70)
@@ -783,8 +726,8 @@ def secret(k):
     for i in range(m):
         u, v = a + (b - a) * i / m, a + (b - a) * (i + 1) / m
         zu, zv = F * i / m, F * (i + 1) / m
-        k.poly([(v, ya, zv - 0.4), (u, ya, zu - 0.4), (u, ya, zu + 2.7), (v, ya, zv + 2.7)], RAW)
-        k.poly([(u, yb, zu - 0.4), (v, yb, zv - 0.4), (v, yb, zv + 2.7), (u, yb, zu + 2.7)], RAW)
+        for q in ([(v, ya, zv - 0.4), (u, ya, zu - 0.4), (u, ya, zu + 2.7), (v, ya, zv + 2.7)], [(u, yb, zu - 0.4), (v, yb, zv - 0.4), (v, yb, zv + 2.7), (u, yb, zu + 2.7)]):
+            k.poly(q, RAW, [((p[0] - a) / TILE_M["concrete"], p[2] / TILE_M["concrete"]) for p in q])          # joints of the formwork upright and level, not along the stairs
         k.poly([(u, yb, zu + 2.7), (v, yb, zv + 2.7), (v, ya, zv + 2.7), (u, ya, zu + 2.7)], RAW)
     for y in (ya + 0.09, yb - 0.09):
         w = ya if y < (ya + yb) / 2 else yb
@@ -1292,6 +1235,7 @@ def pen(k):
     # passage to the stairs
     room(k, 90.8, 94.2, -28.2, -PQ - 0.0, q, q + 2.9, wall=RAW, band=None, floor=FLOOR, ceil=RAW, doors={"y+": [(90.8, 94.2, 2.9)], "y-": [(91.0, 94.0, 2.75)]}, reveal=False)
     k.cage((90.8, -25.0, q + 2.2), X, 2.0)
+    switchgear(k, 11.5, 21.95, 2.9, -90, 3.0)
     k.inside = False
 
 

@@ -53,7 +53,8 @@ def main():
             tris.append(kitmesh.triangles(ob))
             if lod == 0:
                 P = k.straight
-                box = [round(f(c[i] for c in P), 2) for f in (min, max) for i in range(3)]
+                up = [c for c in P if c.z > 0.06] or P                                    # without the trodden ground round it
+                box = [round(f(c[i] for c in (up if i < 2 else P)), 2) for f in (min, max) for i in range(3)]
                 hulls = [] if name in getattr(mod, "NO_HULLS", ()) else shapes
                 mats, bags, tufts = [m.name for m in ob.data.materials], k.bags, k.tufts
             kitmesh.export(ob, os.path.join(OUT, *(() if lod == 0 else (f"lod{lod}",)), f"{name}.fbx"), hulls if lod == 0 else ())
