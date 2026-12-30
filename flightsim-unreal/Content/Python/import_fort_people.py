@@ -339,6 +339,10 @@ def _figure(name):
     dress(mesh)
     sme.remove_collisions(mesh)
     sme.add_simple_collisions(mesh, unreal.ScriptingCollisionShapeType.CAPSULE)
+    try:                                                       # it names the folder of the temporary import, which is gone
+        mesh.set_editor_property("asset_import_data", None)
+    except Exception as e:                                     # noqa: BLE001
+        B.log(f"fort people: import data of {name} stays: {e}")
     if not saving.save(mesh):
         kit._done(stamp, now)
     b = mesh.get_bounding_box()

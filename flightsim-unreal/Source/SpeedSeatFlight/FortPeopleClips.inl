@@ -33,6 +33,18 @@ static const FFortClip FortClips[] = {
 	{ TEXT("eat"), 358, 24, 0.1400f, 0.000f, 2048 },
 	{ TEXT("dance"), 382, 16, 1.0000f, 0.000f, 0 },
 	{ TEXT("dj"), 398, 16, 1.0000f, 0.000f, 0 },
+	{ TEXT("check"), 414, 24, 0.1650f, 0.000f, 262144 },
+	{ TEXT("wave_through"), 438, 24, 0.3300f, 0.000f, 0 },
+	{ TEXT("engine"), 462, 24, 0.1200f, 0.000f, 0 },
+	{ TEXT("lean_wall"), 486, 8, 0.0900f, 0.000f, 0 },
+	{ TEXT("smoke"), 494, 20, 0.1000f, 0.000f, 0 },
+	{ TEXT("tray"), 514, 8, 0.1200f, 0.000f, 16777216 },
+	{ TEXT("tray_walk"), 522, 16, 0.7500f, 1.600f, 16777216 },
+	{ TEXT("marshal"), 538, 16, 0.4500f, 0.000f, 0 },
+	{ TEXT("hose"), 554, 8, 0.1000f, 0.000f, 0 },
+	{ TEXT("helm"), 562, 12, 0.1600f, 0.000f, 0 },
+	{ TEXT("bench"), 574, 8, 0.5500f, 0.000f, 8192 },
+	{ TEXT("chess"), 582, 4, 0.1000f, 0.000f, 0 },
 };
 
 static const TCHAR* const FortFigures[] = { TEXT("soldier_a"), TEXT("soldier_b"), TEXT("soldier_c"), TEXT("soldier_d"), TEXT("soldier_f"), TEXT("soldier_g"), TEXT("mechanic_m"), TEXT("mechanic_f"), TEXT("cook"), TEXT("officer"), TEXT("radar"), TEXT("sailor"), TEXT("sport") };
@@ -110,21 +122,21 @@ static const FFortGear FortLooks[] = {
 	{ TEXT("sport"), 129 },
 };
 
-static constexpr int32 FortHands = 13105152;      // everything that is held
+static constexpr int32 FortHands = 29882368;      // everything that is held
 static const FFortGear FortOwned[] = {
-	{ TEXT("soldier_a"), 169927 },
-	{ TEXT("soldier_b"), 8429447 },
-	{ TEXT("soldier_c"), 300999 },
-	{ TEXT("soldier_d"), 56709 },
-	{ TEXT("soldier_f"), 169927 },
-	{ TEXT("soldier_g"), 302983 },
+	{ TEXT("soldier_a"), 16947143 },
+	{ TEXT("soldier_b"), 25206663 },
+	{ TEXT("soldier_c"), 17078215 },
+	{ TEXT("soldier_d"), 16833925 },
+	{ TEXT("soldier_f"), 16947143 },
+	{ TEXT("soldier_g"), 17080199 },
 	{ TEXT("mechanic_m"), 42176 },
-	{ TEXT("mechanic_f"), 44225 },
-	{ TEXT("cook"), 1687560 },
+	{ TEXT("mechanic_f"), 16821441 },
+	{ TEXT("cook"), 18464776 },
 	{ TEXT("officer"), 1474720 },
 	{ TEXT("radar"), 2392256 },
-	{ TEXT("sailor"), 8445072 },
-	{ TEXT("sport"), 4245633 },
+	{ TEXT("sailor"), 25222288 },
+	{ TEXT("sport"), 21022849 },
 };
 
 struct FFortCloth { const TCHAR* Figure; float Top[3], Low[3]; };

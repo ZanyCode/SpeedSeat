@@ -230,6 +230,90 @@
    "rate": 1.0,
    "metres": 0,
    "item": 0
+  },
+  "check": {
+   "row": 414,
+   "frames": 24,
+   "rate": 0.165,
+   "metres": 0,
+   "item": 262144
+  },
+  "wave_through": {
+   "row": 438,
+   "frames": 24,
+   "rate": 0.33,
+   "metres": 0,
+   "item": 0
+  },
+  "engine": {
+   "row": 462,
+   "frames": 24,
+   "rate": 0.12,
+   "metres": 0,
+   "item": 0
+  },
+  "lean_wall": {
+   "row": 486,
+   "frames": 8,
+   "rate": 0.09,
+   "metres": 0,
+   "item": 0
+  },
+  "smoke": {
+   "row": 494,
+   "frames": 20,
+   "rate": 0.1,
+   "metres": 0,
+   "item": 0
+  },
+  "tray": {
+   "row": 514,
+   "frames": 8,
+   "rate": 0.12,
+   "metres": 0,
+   "item": 16777216
+  },
+  "tray_walk": {
+   "row": 522,
+   "frames": 16,
+   "rate": 0.75,
+   "metres": 1.6,
+   "item": 16777216
+  },
+  "marshal": {
+   "row": 538,
+   "frames": 16,
+   "rate": 0.45,
+   "metres": 0,
+   "item": 0
+  },
+  "hose": {
+   "row": 554,
+   "frames": 8,
+   "rate": 0.1,
+   "metres": 0,
+   "item": 0
+  },
+  "helm": {
+   "row": 562,
+   "frames": 12,
+   "rate": 0.16,
+   "metres": 0,
+   "item": 0
+  },
+  "bench": {
+   "row": 574,
+   "frames": 8,
+   "rate": 0.55,
+   "metres": 0,
+   "item": 8192
+  },
+  "chess": {
+   "row": 582,
+   "frames": 4,
+   "rate": 0.1,
+   "metres": 0,
+   "item": 0
   }
  },
  "hats": 63,
@@ -260,6 +344,7 @@
     "scarf"
    ],
    "gear": [
+    "tray",
     "cap",
     "beret",
     "helmet",
@@ -272,7 +357,7 @@
     "mug",
     "binoculars"
    ],
-   "owned": 169927,
+   "owned": 16947143,
    "top": [
     0.197,
     0.146,
@@ -284,10 +369,10 @@
     0.064
    ],
    "triangles": [
-    18280,
-    10377,
-    2251,
-    951
+    18474,
+    10509,
+    2298,
+    998
    ],
    "scale": 1.0
   },
@@ -313,6 +398,7 @@
     "beret+scarf"
    ],
    "gear": [
+    "tray",
     "cap",
     "beret",
     "helmet",
@@ -325,7 +411,7 @@
     "rod",
     "fork"
    ],
-   "owned": 8429447,
+   "owned": 25206663,
    "top": [
     0.33,
     0.22,
@@ -337,10 +423,10 @@
     0.064
    ],
    "triangles": [
-    17712,
-    10009,
-    2214,
-    978
+    17906,
+    10141,
+    2261,
+    1025
    ],
    "scale": 1.0
   },
@@ -366,6 +452,7 @@
     "beret+vest"
    ],
    "gear": [
+    "tray",
     "cap",
     "beret",
     "helmet",
@@ -378,7 +465,7 @@
     "mug",
     "clipboard"
    ],
-   "owned": 300999,
+   "owned": 17078215,
    "top": [
     0.197,
     0.146,
@@ -390,10 +477,10 @@
     0.05
    ],
    "triangles": [
-    17755,
-    10012,
-    2216,
-    946
+    17949,
+    10144,
+    2263,
+    993
    ],
    "scale": 1.0
   },
@@ -417,6 +504,7 @@
     "helmet+vest"
    ],
    "gear": [
+    "tray",
     "cap",
     "helmet",
     "glasses",
@@ -427,7 +515,7 @@
     "cards",
     "fork"
    ],
-   "owned": 56709,
+   "owned": 16833925,
    "top": [
     0.15,
     0.14,
@@ -439,10 +527,10 @@
     0.064
    ],
    "triangles": [
-    15628,
-    8406,
-    1895,
-    797
+    15824,
+    8538,
+    1942,
+    845
    ],
    "scale": 1.0
   },
@@ -468,6 +556,7 @@
     "scarf+headset"
    ],
    "gear": [
+    "tray",
     "cap",
     "beret",
     "helmet",
@@ -480,7 +569,7 @@
     "mug",
     "binoculars"
    ],
-   "owned": 169927,
+   "owned": 16947143,
    "top": [
     0.24,
     0.19,
@@ -492,10 +581,10 @@
     0.064
    ],
    "triangles": [
-    20645,
-    10377,
-    2254,
-    957
+    20839,
+    10509,
+    2301,
+    1004
    ],
    "scale": 1.0
   },
@@ -519,6 +608,7 @@
     "beret+backpack"
    ],
    "gear": [
+    "tray",
     "cap",
     "beret",
     "helmet",
@@ -531,7 +621,7 @@
     "clipboard",
     "fork"
    ],
-   "owned": 302983,
+   "owned": 17080199,
    "top": [
     0.197,
     0.146,
@@ -543,10 +633,10 @@
     0.064
    ],
    "triangles": [
-    20075,
-    9907,
-    2200,
-    974
+    20269,
+    10039,
+    2247,
+    1021
    ],
    "scale": 1.0
   },
@@ -611,6 +701,7 @@
     ""
    ],
    "gear": [
+    "tray",
     "cap",
     "headset",
     "glasses",
@@ -619,7 +710,7 @@
     "scarf",
     "fork"
    ],
-   "owned": 44225,
+   "owned": 16821441,
    "top": [
     0.42,
     0.32,
@@ -631,10 +722,10 @@
     0.05
    ],
    "triangles": [
-    15080,
-    6097,
-    1530,
-    532
+    15274,
+    6229,
+    1577,
+    579
    ],
    "scale": 1.0
   },
@@ -650,6 +741,7 @@
     "apron+moustache"
    ],
    "gear": [
+    "tray",
     "chef",
     "apron",
     "ladle",
@@ -657,7 +749,7 @@
     "moustache",
     "cards"
    ],
-   "owned": 1687560,
+   "owned": 18464776,
    "top": [
     0.6,
     0.58,
@@ -669,10 +761,10 @@
     0.1
    ],
    "triangles": [
-    11235,
-    6095,
-    1513,
-    545
+    11429,
+    6227,
+    1560,
+    592
    ],
    "scale": 1.0
   },
@@ -771,6 +863,7 @@
     "sailor+glasses"
    ],
    "gear": [
+    "tray",
     "sailor",
     "scarf",
     "crate",
@@ -780,7 +873,7 @@
     "rod",
     "fork"
    ],
-   "owned": 8445072,
+   "owned": 25222288,
    "top": [
     0.6,
     0.58,
@@ -792,10 +885,10 @@
     0.06
    ],
    "triangles": [
-    10618,
-    5789,
-    1482,
-    541
+    10812,
+    5921,
+    1529,
+    588
    ],
    "scale": 1.0
   },
@@ -815,6 +908,7 @@
     "cap+glasses"
    ],
    "gear": [
+    "tray",
     "cap",
     "glasses",
     "mug",
@@ -822,7 +916,7 @@
     "towel",
     "fork"
    ],
-   "owned": 4245633,
+   "owned": 21022849,
    "top": [
     0.33,
     0.22,
@@ -834,10 +928,10 @@
     0.05
    ],
    "triangles": [
-    12179,
-    5674,
-    1445,
-    512
+    12373,
+    5806,
+    1492,
+    559
    ],
    "scale": 1.0
   }
@@ -866,6 +960,7 @@
   "moustache": 1048576,
   "badge": 2097152,
   "towel": 4194304,
-  "rod": 8388608
+  "rod": 8388608,
+  "tray": 16777216
  }
 }
