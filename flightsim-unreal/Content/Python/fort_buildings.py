@@ -624,10 +624,10 @@ def build(c):
         put("barrier_arm", bx, by, c.H(*c.world(bx, by)) + 0.95, arm, tags=[f"FortBarrier:{n}"], movable=True)
         put("guardhouse", *hut, None, arm)
         put("guard_seat", *seat, None, arm)
-        a, r = math.radians(arm), math.radians(arm + 90.0)
+        g_, h_ = math.radians(arm), math.radians(arm + 90.0)
         for sx, sy in signs:                                               # each faces away from the arm, towards who comes
-            d = (sx - bx - 3.9 * math.cos(a)) * math.cos(r) + (sy - by - 3.9 * math.sin(a)) * math.sin(r)
-            put("halt_sign", sx, sy, None, arm + (90.0 if d > 0 else -90.0))
+            side = (sx - bx - 3.9 * math.cos(g_)) * math.cos(h_) + (sy - by - 3.9 * math.sin(g_)) * math.sin(h_)
+            put("halt_sign", sx, sy, None, arm + (90.0 if side > 0 else -90.0))
 
     put("camp_paths", -480, 120, 22.0, single=True, cull=700, collide=False)
     kits, scans = {}, {}
