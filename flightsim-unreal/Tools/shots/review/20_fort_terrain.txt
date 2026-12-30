@@ -1,0 +1,16 @@
+# Isla Tormenta: ground, coast, sea, plants (name, north m, east m, height m, heading, pitch, field of view)
+fort_anflug_west, 600, 8900, 300, 90, -9, 70
+fort_insel_west, 900, 7700, 520, 78, -9, 60
+fort_bucht_luft, 1330, 9750, 330, 62, -17, 70
+fort_kamm, 1750, 10950, 330, 52, -8, 70
+fort_krater_innen, 1950, 11100, 100, 45, 9, 75
+fort_kueste_no, 3250, 12350, 60, 215, 5, 60
+fort_kueste_tief, 3060, 11050, 7, 190, 7, 70
+fort_steilkueste, 2860, 12100, 90, 200, -8, 70
+fort_lager_boden, 958, 10925, 23.7, 40, 3, 75
+fort_wald_boden, 1500, 11150, 33.5, 60, 2, 75
+fort_strasse_grat, 2357, 11931, 191.7, -41, 3, 75
+fort_strand_sued, 330, 11330, 5.7, 100, -3, 75
+fort_riff, 60, 11300, 130, 40, -30, 70
+fort_horizont, 1000, 3640, 9, 88, 1, 50
+fort_horizont_zoom, 500, 3360, 8, 87, 1, 22

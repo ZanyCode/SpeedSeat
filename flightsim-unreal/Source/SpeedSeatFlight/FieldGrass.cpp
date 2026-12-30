@@ -1,4 +1,5 @@
 #include "FieldGrass.h"
+#include "FortLevel.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
@@ -150,7 +151,7 @@ AFieldGrass::AFieldGrass()
 void AFieldGrass::BeginPlay()
 {
 	Super::BeginPlay();
-	for (TActorIterator<ALandscapeProxy> It(GetWorld()); It; ++It) { Land = *It; break; }
+	for (TActorIterator<ALandscapeProxy> It(GetWorld()); It; ++It) if (!UFortLevel::Owns(*It)) { Land = *It; break; }      // the ground maps are those of the main island
 	UMaterialInterface* M = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Flight/FieldGrass/M_FieldGrass.M_FieldGrass"), nullptr, LOAD_NoWarn | LOAD_Quiet);
 	if (!Land.IsValid() || !M)
 	{

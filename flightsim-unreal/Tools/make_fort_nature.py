@@ -15,7 +15,7 @@ from scipy import ndimage as nd
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, "out")
 M = json.load(open(os.path.join(OUT, "fort_meta.json"), encoding="utf-8"))
-F = np.load(os.path.join(OUT, "fort_fields.npz"))
+F = {k: v.T for k, v in np.load(os.path.join(OUT, "fort_fields.npz")).items()}          # there [x, y], here rows = y
 N, SP = M["size"], M["spacing_m"]
 CX, CY = M["centre"]
 X0, Y0 = (v / 100 for v in M["landscape_location_cm"][:2])
@@ -235,4 +235,4 @@ for L in layers.values():
     q = np.array(L["at"])
     c = (240, 60, 60) if L["group"] == "cliffs" else (150, 150, 255) if ":" in L["mesh"] else (255, 230, 60) if "palm" in L["group"] else (60, 200, 60) if "forest" in L["group"] else (150, 240, 120)
     im[np.clip(((q[:, 1] - Y0) / SP).astype(int), 0, N - 1), np.clip(((q[:, 0] - X0) / SP).astype(int), 0, N - 1)] = c
-Image.fromarray(np.rot90(im[380:1700, 380:1700])).save(os.path.join(OUT, "fort_nature.png"))
+Image.fromarray(im.transpose(1, 0, 2)[::-1][380:1640, 380:1700]).save(os.path.join(OUT, "fort_nature.png"))

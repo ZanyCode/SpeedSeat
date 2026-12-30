@@ -1,4 +1,5 @@
 #include "FieldFlora.h"
+#include "FortLevel.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
@@ -117,7 +118,7 @@ void AFieldFlora::BeginPlay()
 {
 	Super::BeginPlay();
 	Dice.Initialize(172);
-	for (TActorIterator<ALandscapeProxy> It(GetWorld()); It; ++It) { Land = *It; break; }
+	for (TActorIterator<ALandscapeProxy> It(GetWorld()); It; ++It) if (!UFortLevel::Owns(*It)) { Land = *It; break; }      // the ground maps are those of the main island
 	UMaterialInterface* M = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Flight/FieldGrass/M_FieldFlora.M_FieldFlora"), nullptr, LOAD_NoWarn | LOAD_Quiet);
 	if (!Land.IsValid() || !M || !LoadCover())
 	{
