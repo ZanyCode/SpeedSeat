@@ -620,8 +620,14 @@ void AFortLife::ShowPeople(const FVector& Eye, const FVector& Look)
 			if (!S.Move.bStill && Put(Figures[S.bSport ? S.Sport / 1000 : S.Figure], S.bSport ? S.Sport % 1000 : S.Instance, S.Move.Last, S.Move)) Dirty |= 1u << (S.bSport ? S.Sport / 1000 : S.Figure);
 			continue;
 		}
-		const bool bSits = Q.Clip[0] == 's' && Q.Clip[1] == 'i' && Q.State == FFlPerson::Staying;       // the log would count as ground
-		if (bSits) S.LiftTo = 0.f;
+		const bool bSits = Q.Clip[0] == 's' && Q.Clip[1] == 'i' && Q.State == FFlPerson::Staying;       // on a log or bench, which the scan took for ground: the bare ground beside it counts
+		if (bSits)
+		{
+			double Low = 0.0;
+			for (int32 k = 0; k < 8; ++k)
+				Low = FMath::Min(Low, C.Ground.HeightAt(Q.P.X + 1.3 * FMath::Cos(k * PI / 4), Q.P.Y + 1.3 * FMath::Sin(k * PI / 4)) * 100.0 + UFortState::Centre.Z - W.Z);
+			S.LiftTo = float(FMath::Max(Low, -60.0));
+		}
 		else if (Dist < 6000.0 && (Frame / Every + i) % 10 == 0) S.LiftTo = float(Ground(W, 60.0, 90.0, W.Z) - W.Z);
 		S.Lift = Dist < 6000.0 ? FMath::Lerp(S.Lift, S.LiftTo, 0.3f) : 0.f;
 		W.Z += S.Lift;

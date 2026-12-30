@@ -549,8 +549,9 @@ spot feuer -421.00 257.60 75.0 talk 60 200
 spot feuer -428.16 255.71 220.0 talk 40 120
 spot feuer -430.03 255.38 340.0 talk 40 120
 spot feuer -428.81 253.92 100.0 talk 40 120
-spot werkstatt -411.00 497.00 90.0 talk 40 120
-spot werkstatt -410.80 498.30 270.0 talk 40 120
+spot werkstatt -423.50 495.00 70.0 talk 60 200
+spot werkstatt -423.00 496.30 250.0 talk 60 200
+spot werkstatt -420.30 509.70 0.0 work 60 200
 spot werkstatt -449.60 571.00 90.0 work 40 120
 spot werkstatt -440.00 502.00 180.0 work 60 160
 spot werkstatt -440.00 524.00 180.0 work 60 160
@@ -683,6 +684,8 @@ person soldier_a patrol wache 20-7:streife_hof 12-15:lager
 person soldier_f patrol wache 20-7:streife_hof 12-15:lager
 person soldier_b patrol tower 6-21:streife_flug
 person soldier_c patrol tower 6-21:streife_flug
+person mechanic_m mechanic werkstatt 6.5-12:werkstatt 12-13:essen 13-18:werkstatt 19-21.5:feuer
+person mechanic_f mechanic werkstatt 6.5-12:werkstatt 12-13:essen 13-18:werkstatt 19-21.5:feuer
 person mechanic_m mechanic werkstatt 6.5-12:werkstatt 12-13:essen 13-18:werkstatt 19-21.5:feuer
 person mechanic_f mechanic werkstatt 6.5-12:werkstatt 12-13:essen 13-18:werkstatt 19-21.5:feuer
 person mechanic_m mechanic werkstatt 6.5-12:werkstatt 12-13:essen 13-18:werkstatt 19-21.5:feuer

@@ -50,7 +50,7 @@ SPOTS = {
     "feuer": [(-420 + 2.6 * math.cos(math.radians(a + d)), 262 + 2.6 * math.sin(math.radians(a + d)), a + d + 180 - 1.6 * d, "sit", 120, 400) for a in (90, 150, 210, 270, 330) for d in (-9.5, 9.5)]
              + [(-416.6, 264.2, 215, "talk", 60, 200), (-416.0, 263.1, 190, "talk", 60, 200), (-423.9, 264.6, 325, "idle", 60, 200), (-424.6, 263.6, 350, "idle", 60, 200), (-421.0, 257.6, 75, "talk", 60, 200)] + ring(-429, 255, 1.1, 3, "talk", 40, 120, a0=40),
     # the yard: engines, crates, tyres
-    "werkstatt": [(-411, 497, 90, "talk", 40, 120), (-410.8, 498.3, 270, "talk", 40, 120), (-449.6, 571, 90, "work", 40, 120)] + row(-440, 502, 3, 0, 22, 180, "work", 60, 160) + row(-470, 560, 4, 0, 9, 90, "work", 50, 150) + ring(-482, 610, 1.1, 2, "talk", 20, 60) + row(-445, 600, 2, 7, 0, 0, "work", 40, 100),
+    "werkstatt": [(-423.5, 495, 70, "talk", 60, 200), (-423, 496.3, 250, "talk", 60, 200), (-420.3, 509.7, 0, "work", 60, 200), (-449.6, 571, 90, "work", 40, 120)] + row(-440, 502, 3, 0, 22, 180, "work", 60, 160) + row(-470, 560, 4, 0, 9, 90, "work", 50, 150) + ring(-482, 610, 1.1, 2, "talk", 20, 60) + row(-445, 600, 2, 7, 0, 0, "work", 40, 100),
     "hafen": ring(-221, -180, 1.1, 3, "talk", 40, 120) + ring(-212, -300, 1.1, 3, "talk", 40, 120) + [(-203, -379, 200, "idle", 60, 160), (-201, -368, 90, "talk", 40, 100), (-202.4, -366.8, 230, "talk", 40, 100), (-226, -199, 0, "idle", 40, 120), (-205, -150, 90, "idle", 40, 120)],
     "angeln": row(-197.5, -90, 3, 0, -7, 0, "fish", 300, 900),
     "vorfeld": ring(-733, 512, 1.1, 3, "talk", 40, 120) + [(-741.5, 497, 270, "work", 60, 150)] + row(-780, 180, 2, 0, 70, 180, "work", 60, 150) + row(-790, 420, 3, 6, 0, 90, "work", 60, 150) + ring(-740, 300, 1.1, 3, "talk", 30, 90) + [(-828, 337, 180, "look_up", 20, 50)],
@@ -82,7 +82,7 @@ PEOPLE = [
     (5, "soldier", "tower", "8-12:lage 13-17.5:lage"), (3, "officer", "wache", "8-12:stab 13-18:stab"),
     (2, "patrol", "kaserne_3", "5-14:streife_lager 17-19:lager"), (2, "patrol", "kaserne_3", "14-24:streife_lager 7-9:essen"),
     (2, "patrol", "werkstatt", "7-20:streife_hof"), (2, "patrol", "wache", "20-7:streife_hof 12-15:lager"), (2, "patrol", "tower", "6-21:streife_flug"),
-    (7, "mechanic", "werkstatt", "6.5-12:werkstatt 12-13:essen 13-18:werkstatt 19-21.5:feuer"),
+    (9, "mechanic", "werkstatt", "6.5-12:werkstatt 12-13:essen 13-18:werkstatt 19-21.5:feuer"),
     (6, "mechanic", "tower", "6-12:vorfeld 13-19:vorfeld"), (4, "mechanic", "shelter_1", "7-12:shelter 13-18.5:shelter"),
     (5, "docker", "hafenbuero", "6-12:hafen 13-18:hafen 18-20:lager"), (3, "docker", "hafenbuero", "5-9:angeln 17-22:angeln 10-15:hafen"),
     (2, "officer", "radarhaus", "8-18:gipfel"), (3, "soldier", "silohaus", "8-19:silo"),

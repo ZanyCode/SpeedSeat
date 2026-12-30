@@ -28,12 +28,13 @@ namespace
 			S.Crowd.Settle(Hour);
 			S.Hour = Hour;
 		}
+		float HourPerS = 1.f / 3600.f;
 		void Step()
 		{
 			std::vector<FFlObstacle> Road = Visitor;
 			S.Crowd.PeopleOnRoads(Road);
 			S.Traffic.Step(Dt, Road);
-			S.Hour = FMath::Fmod(S.Hour + Dt / 3600.f, 24.f);
+			S.Hour = FMath::Fmod(S.Hour + Dt * HourPerS, 24.f);
 			S.Crowd.Step(Dt, S.Hour, S.Traffic, Visitor);
 			while (!S.Crowd.Wishes.empty())
 			{
@@ -104,6 +105,16 @@ bool FFortLifeDay::RunTest(const FString&)
 	const int32 N = Night.Count(Out), M = Morning.Count(Out);
 	TestTrue(FString::Printf(TEXT("at three in the night only guards and patrols are out (%d), by day most (%d)"), N, M), N > 0 && N < 12 && M > 30);
 	TestTrue(TEXT("the squad marches in the morning"), Morning.Count([](const FFlPerson& Q) { return Q.State == FFlPerson::InRank && FCStringAnsi::Strcmp(Q.Clip, "march") == 0; }) >= 6);
+	// a whole day in twelve minutes: every change of duty, and nobody holds a place that is not in his group
+	FPlay Whole(5.f, 2);
+	Whole.HourPerS = 1.f / 30.f;
+	int32 Wrong = 0;
+	for (int32 n = 0; n < int32(720.f / Dt); ++n)
+	{
+		Whole.Step();
+		Wrong += Whole.Count([&](const FFlPerson& Q) { return Q.Spot >= 0 && (Q.Duty < 0 || Q.Spot >= int(Whole.S.Crowd.Groups[Q.Duty].size()) || Whole.S.Crowd.Groups[Q.Duty][Q.Spot].Owner != int(&Q - Whole.S.Crowd.People.data())); });
+	}
+	TestEqual(TEXT("places that do not belong to their person, through a whole day"), Wrong, 0);
 	TestTrue(TEXT("football in the afternoon"), Evening.S.Crowd.bBall && Evening.Count([](const FFlPerson& Q) { return Q.State == FFlPerson::Playing; }) >= 8);
 	return true;
 }

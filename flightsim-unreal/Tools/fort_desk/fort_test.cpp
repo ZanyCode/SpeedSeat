@@ -6,12 +6,17 @@
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
+#include <crtdbg.h>
 #include <fstream>
 #include <map>
 #include <sstream>
 
 int main(int Argc, char** Argv)
 {
+#ifdef _CRT_REPORT_STDERR
+	for (int k : { _CRT_ERROR, _CRT_ASSERT }) { _CrtSetReportMode(k, _CRTDBG_MODE_FILE); _CrtSetReportFile(k, _CRTDBG_FILE_STDERR); }
+	_set_abort_behavior(0, _WRITE_ABORT_MSG);
+#endif
 	std::ifstream F(Argv[1]);
 	const float Seconds = Argc > 2 ? float(atof(Argv[2])) : 1200.f;
 	const uint32_t Seed = Argc > 3 ? atoi(Argv[3]) : 1;

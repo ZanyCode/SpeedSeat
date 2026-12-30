@@ -12,7 +12,7 @@ namespace
 	constexpr int Football = -1000;
 
 	float Num(const std::string& T) { return float(std::atof(T.c_str())); }
-	float Turn(float A) { while (A > Pi) A -= 2 * Pi; while (A < -Pi) A += 2 * Pi; return A; }
+	float Turn(float A) { return std::remainder(A, 2 * Pi); }
 	float TurnTo(float Yaw, float Want, float Most) { const float D = Turn(Want - Yaw); return Turn(Yaw + std::min(std::max(D, -Most), Most)); }
 	bool InHours(float H, float From, float To) { return From <= To ? H >= From && H < To : H >= From || H < To; }
 }
@@ -336,6 +336,7 @@ void FFlCrowd::Deliver(const FWish& W, std::vector<FFlVec>&& Way)
 void FFlCrowd::Decide(int Who)
 {
 	FFlPerson& Q = People[Who];
+	const int Before = Q.Duty;
 	Q.Duty = DutyNow(Q);
 	if (Q.Duty == -1)      // home
 	{
@@ -373,7 +374,13 @@ void FFlCrowd::Decide(int Who)
 		return;
 	}
 	if (TakeSpot(Who, Q.Duty)) WalkTo(Who, Groups[Q.Duty][Q.Spot].P);
-	else { Q.State = FFlPerson::Staying; Q.Clip = "idle"; Q.Wait = Rng.Range(5.f, 15.f); }
+	else      // all taken: wait here; the old place belongs to another group and is given back
+	{
+		if (Q.Duty != Before) DropSpot(Who);
+		Q.State = FFlPerson::Staying;
+		Q.Clip = "idle";
+		Q.Wait = Rng.Range(5.f, 15.f);
+	}
 }
 
 void FFlCrowd::Settle(float InHour)
