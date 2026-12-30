@@ -351,7 +351,7 @@ c = lerp(lerp(e, s, 0.35), g, grass * 0.62);
 float yard = max(Bs.r, Bs.g), gl = dot(Gr.rgb, float3(0.30, 0.59, 0.11)) / 0.115;          // rolled gravel and trodden earth as build_fort.py lays them
 float3 gv = clamp(Gr.rgb / 0.115, 0.35, 1.9), stone = float3(0.290, 0.213, 0.125) * gv, soil = float3(0.277, 0.181, 0.096) * lerp(1.0.xxx, gv, 0.55);
 float foot = smoothstep(0.75, 0.15, Va + (f - 0.5) * 0.55 + (k - 0.5) * 0.35 + (gl - 1.0) * 0.10);
-float3 open_ = Cm.rgb * float3(1.16, 0.98, 0.84) * lerp(0.80, 1.15, f) * lerp(1.0.xxx, gv, 0.35);                    // outside the used ground: the colour map of the island
+float3 open_ = Cm.rgb * float3(0.85, 0.77, 0.82) * lerp(0.80, 1.15, f) * lerp(1.0.xxx, gv, 0.35);                    // outside the used ground: the colour map of the island
 c = lerp(c, lerp(open_, lerp(soil, stone, smoothstep(0.30, 0.70, Bs.r + (gl - 1.0) * 0.4)), smoothstep(0.25, 0.60, yard + (gl - 1.0) * 0.2)), foot);
 c = lerp(c, c * float3(0.80, 0.84, 0.70), smoothstep(0.55, 0.75, f) * (1.0 - foot) * 0.6);          // damp and moss in patches
 R = 0.95;
@@ -391,7 +391,7 @@ def earth_material():
         cmap = kit._sample(m, unreal.load_asset("/Game/Flight/Fort/Terrain/T_FortColor"), B.hlsl(m, "return (LWCToFloat(P).xy - float2(-102000.0, 848000.0)) / 504000.0;", {"P": wp}, "FLOAT2", -1300, 1500), 1500, True)
         grav = kit._sample(m, unreal.load_asset("/Game/Fab/Megascans/Surfaces/Gravel_Ground_ufmpcers/Medium/ufmpcers_tier_2/Textures/T_ufmpcers_2K_B"), B.hlsl(m, "return LWCToFloat(P).xy / 260.0;", {"P": wp}, "FLOAT2", -1300, 1300), 1300, True)
         _ground(m, EARTH_COL, {"VN": (B.expr(m, unreal.MaterialExpressionVertexNormalWS, -1000, 900), ""), "Bs": (base, "RGBA"), "Gr": (grav, "RGB"), "Cm": (cmap, "RGB"), "Va": (B.expr(m, unreal.MaterialExpressionVertexColor, -1000, 1000), "A")}, {"R": "FLOAT1"})
-    return cached("M_FortEarth", (EARTH_COL, 6), make)
+    return cached("M_FortEarth", (EARTH_COL, 7), make)
 
 
 def yard_material():

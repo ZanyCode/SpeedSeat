@@ -1376,7 +1376,7 @@ def pen_house(k):
             ring_.append([(x + ox / l_ * d, y + oy / l_ * d, z) for d, z in ((-0.05, -0.42 + 0.5 * u - 0.3 * c_), (0.9 + u, -0.62 + 0.4 * u - c_), (3.6 + u, -1.75 + 0.6 * u - c_), (7.0 + 0.5 * far, -3.4 + 0.2 * far), (11.0 + far, -5.8))])
     for A_, B_ in zip(ring_, ring_[1:] + ring_[:1]):
         for j in range(4):
-            F_ = (1.0, 0.95, 0.55, 0.05, 0.0)
+            F_ = (1.0, 0.85, 0.22, 0.0, 0.0)
             k.poly([A_[j], A_[j + 1], B_[j + 1], B_[j]], EARTH, smooth=True, ao=1.0, fall=[F_[j], F_[j + 1], F_[j + 1], F_[j]])
     for sx in (-1, 1):
         for sy in (-1, 1):                                                                               # corners the ring below leaves open
