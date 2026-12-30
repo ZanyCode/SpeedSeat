@@ -253,6 +253,7 @@ def r_hull(x):
 
 
 ZC = -1.35
+SALT = L((.150, .150, .138), .85, chip=.4)                    # dried rim above the slime
 TILE = L((.024, .027, .028), .72, chip=0)
 
 
@@ -270,11 +271,13 @@ def submarine(p):
             return FOUL.but(colour=(.075, .030, .022))
         if c.z < .10:
             return SLIME
+        if c.z < .27:
+            return SALT
         return TILE.but(colour=tuple(v * f for v in TILE.colour), rough=.66 + .1 * (f - 1), chip=.4)
     n = 28
     xs = [-29 + 1.45 * i for i in range(41)]
     rings = [[(x, r_hull(x) * math.sin(2 * math.pi * j / n), ZC + r_hull(x) * math.cos(2 * math.pi * j / n)) for j in range(n)] for x in xs]
-    banded(p, skin(rings, True, True, True), (-.28, .10), tile)
+    banded(p, skin(rings, True, True, True), (-.28, .10, .27), tile)
     for i in range(17):                                                                          # weld seams of the hull plates
         x = -25.5 + 2.9 * i
         r = r_hull(x)
@@ -322,7 +325,7 @@ def submarine(p):
             for k in range(g.choice((1, 1, 2, 2, 3))):                                        # thin runs, wide at the slot
                 x1 = m.x + g.uniform(-.2, .2)
                 e = m - d * min(g.uniform(.4, 1.7), (m.z - .2) * .9)
-                p.run((x1, m.y, m.z), (x1 + g.uniform(-.03, .03), e.y, e.z), g.uniform(.08, .24))
+                p.run((x1, m.y, m.z), (x1 + g.uniform(-.03, .03), e.y, e.z), g.uniform(.12, .34))
     # deck: joints, hatches, bollards, wire over the deck, wooden gratings before the sail
     for i in range(20):
         x = -17.5 + i * 2.05

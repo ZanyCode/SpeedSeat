@@ -518,9 +518,10 @@ def draw_lines(a, P, lines, salt=0.0):
         m += i0
         if k == "rust":
             half = np.maximum(w / 2 * (1 - .75 * t), px * .6)
-            s = np.clip(1.5 - r / half, 0, 1) * (1 - t) ** .7
+            s = np.clip(1.5 - r / half, 0, 1) * (1 - t) ** .45
             lip[m] = np.maximum(lip[m], s)
             dark[m] = np.minimum(dark[m], 1 - .25 * s)
+            dust[m] = np.maximum(dust[m], .62 * np.clip(1.5 - r / (half * 2.2), 0, 1) * (1 - t) ** .6)      # lime beside the rust
             continue
         core = np.clip(1.5 - r / h, 0, 1) * thin
         ring = np.clip(1 - np.abs(r / h - 2.1) / 1.1, 0, 1) * thin

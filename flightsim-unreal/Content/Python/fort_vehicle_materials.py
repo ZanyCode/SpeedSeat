@@ -9,7 +9,7 @@ One instance of the first two per group of groups.json.
 """
 import unreal
 
-RECIPE = 8
+RECIPE = 9
 I = None
 INFO = {}
 SHARED = {}
@@ -87,7 +87,7 @@ def atlas(name, T):
 SKY = """float u = saturate(R.z * 1.5 + .12);
 float3 s = lerp(float3(.80, .90, 1.0), float3(.16, .36, .78), sqrt(u));
 s = lerp(s, float3(.95, .97, 1.0), smoothstep(.55, .85, D.r) * .35 * saturate(R.z * 4));           // clouds
-s = lerp(lerp(float3(.30, .40, .50), float3(.05, .08, .10), saturate(-R.z * 2.2)), s, smoothstep(-.03, .06, R.z));       // below the horizon: sea, darker towards the ground
+s = lerp(lerp(float3(.11, .16, .21), float3(.03, .05, .065), saturate(-R.z * 2.2)), s, smoothstep(-.03, .06, R.z));       // below the horizon: sea, darker towards the ground
 """
 
 
@@ -112,7 +112,7 @@ def pane(name, T):
     B.out(m, code(m, I["C3"], "float room = smoothstep(.58, .62, U.y - .05 * step(.5, frac(U.x * 2.5))) * .010; return lerp(float3(.004, .007, .008) + room, float3(.20, .165, .115), E);", -400, 0, E=e, U=coords(m, 0, -700, 0)), P.MP_BASE_COLOR)
     B.out(m, code(m, I["C1"], "return lerp(.05, .8, E);", -400, 200, E=e), P.MP_ROUGHNESS)
     B.out(m, B.const(m, .04, -400, 350), P.MP_SPECULAR)                                                # the sky below is the only mirror
-    B.out(m, code(m, I["C3"], SKY + "return s * (.10 + F * .85) * (1 - E) * (1 - .97 * saturate(N));", -400, 500, R=rv, D=(c, "RGB"), F=fr, N=night, E=e), P.MP_EMISSIVE_COLOR)
+    B.out(m, code(m, I["C3"], SKY + "return s * (.075 + F * .7) * (1 - E) * (1 - .97 * saturate(N));", -400, 500, R=rv, D=(c, "RGB"), F=fr, N=night, E=e), P.MP_EMISSIVE_COLOR)
     B.finish(m)
     return m
 
