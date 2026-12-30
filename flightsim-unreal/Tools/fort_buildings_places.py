@@ -74,8 +74,8 @@ for _x, _y, _fx, _fy, _back, _front in ((-560.5, -20, 5.5, 15.5, 1, 1), (-560.5,
         TREES += [("SM_Bush_B", _x + _fx + 0.8, _y + _o, _r.uniform(0, 360), _r.uniform(0.28, 0.40)) for _o in (-13.6, -8.2, -6.0, 6.4, 8.6, 14.6)]
         WALL_GRASS += [(_x + _fx + _r.uniform(0.3, 0.7), _y + _s * _r.uniform(5.0, 15.0)) for _s in (-1, 1) for _ in range(9)]
 # ---- what makes the base dense: (mesh, x, y, yaw[, height above the ground]); python Tools/plan_fort_base.py checks and draws it
-FLAT = {"kerb", "bays_5", "bays_4"}                                                          # lies on the ground, may touch lanes and stand under vehicles
-FAR_CULL = {"store": 0, "barrack": 0, "carport": 0, "shed": 700, "container_a": 900, "container_b": 900, "container_c": 900, "container_d": 900, "crate_row": 700, "fence_sec": 600, "fuel_point": 600, "gym": 450, "pipe_run": 350, "kerb": 300, "bays_5": 450, "bays_4": 450}
+FLAT = {"turning", "kerb", "bays_5", "bays_4"}                                                          # lies on the ground, may touch lanes and stand under vehicles
+FAR_CULL = {"store": 0, "barrack": 0, "carport": 0, "shed": 700, "container_a": 900, "container_b": 900, "container_c": 900, "container_d": 900, "crate_row": 700, "fence_sec": 600, "fuel_point": 600, "gym": 450, "pipe_run": 350, "kerb": 300, "turning": 500, "cone": 160, "bays_5": 450, "bays_4": 450}
 _q = random.Random(77)
 
 
@@ -103,13 +103,16 @@ DENSE = [
     *[("fence_sec", -266.6, -447 + 10 * i, 0) for i in range(15)], *[("fence_sec", -266.6, -246 + 10 * i, 0) for i in range(18)],
     *[("kerb", -202.5, -395 + 10 * i, 0) for i in range(32)], ("signpost", -250.5, -296, 200),
     # yard: marked bays, fuel point, wall of containers at the back, second open shed, fence
-    ("bays_5", -414, 507.5, 0), ("bays_4", -414, 527.3, 0), ("bays_4", -452, 571.1, 0), ("bays_5", -430, 565, 0), ("fuel_point", -452.5, 642, 0),
+    ("bays_5", -414, 509.8, 0), ("bays_5", -414, 532.83, 0), ("bays_4", -452, 571.1, 0), ("bays_5", -430, 565, 0), ("fuel_point", -452.5, 642, 0),
     *_stack(-558.8, 482.0, 90, 11, 0, 6.6, 0.55), *_stack(-548.0, 659.2, 0, 1, 0, 0), *_stack(-540.0, 659.2, 0, 4, 6.7, 0, 0.7), *_stack(-507.0, 461.5, 0, 3, -7.6, 0, 0.6), *_stack(-507.0, 464.2, 0, 3, -7.6, 0, 0.5),
     ("carport", -539.0, 640, 0), ("shed", -558.4, 564, 0), ("shed", -558.4, 571, 0),
     *[("crate_row", -505.5, 602 + 9.4 * i, 90) for i in range(1)], ("crate_row", -532, 612, 0), ("crate_row", -541.3, 612, 0), ("crate_row", -404.5, 488, 0), ("crate_row", -505, 657.6, 0),
     *[("drums", -476 - 3.2 * i, 652.5, 0) for i in range(3)], *[("drums", -437, 655 + 1.7 * i, 0) for i in range(3)], *[("tyres", -494.5 - 3.4 * i, 596, 25 * i) for i in range(1)], ("tyres", -499, 545.5, 90), ("tyres", -531, 546, 10),
     *[("pipe_run", -482.0, 645 - 10 * i, 0) for i in range(3)], *[("kerb", -433.5, 498 + 10 * i, 0) for i in range(6)], *[("kerb", -407.6, 620 + 10 * i, 0) for i in range(2)],
     *[("fence_sec", -561.5, 463 + 10 * i, 0) for i in range(20)], *[("fence_sec", -556 + 10 * i, 661.6, 90) for i in range(11)], *[("fence_sec", -556 + 10 * i, 458.4, 270) for i in range(16) if i != 10],
+    ("turning", -473, 512, 0), ("turning", -463, 604, 0), ("tyres", -462.5, 541, 15), ("tyres", -466.5, 543.5, 80), ("tyres", -480, 553, 40), ("drums", -470.5, 551, 0),
+    *[("cone", -473 + 3.4 * math.cos(math.radians(a)), 512 + 5.0 * math.sin(math.radians(a)), a) for a in range(20, 380, 45)], *[("cone", -463 + 3.4 * math.cos(math.radians(a)), 604 + 5.0 * math.sin(math.radians(a)), a) for a in range(0, 360, 45)],
+    *[("cone", -441.5, 556 + 3 * i, 9 * i) for i in range(3)], *[("cone", -460 - 2.6 * i, 632, 20 * i) for i in range(3)],
     ("signpost", -408.5, 575, 160), ("signpost", -433, 612, 80),
     # camp: more houses at the edges, sports corner, washing, water pipe, sheds, kerbs round the parade ground, garden at the headquarters
     ("barrack", -560.5, 130, 0), ("barrack", -391.5, 85, 180), ("barrack", -391.5, 34, 180), ("store", -556.0, 272, 0), ("carport", -497.0, 283, 270), ("carport", -470.0, 283, 270),

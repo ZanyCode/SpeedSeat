@@ -30,7 +30,7 @@ INSIDE = {"bunker": 1500, "crewrooms": 60, "secret": 120, "tunnel": 120, "silo":
 LOD_DIST = {"small": (25.0, 80.0), "house": (70.0, 230.0), "large": (120.0, 380.0)}
 SMALL = {"veg", "campfire", "stones", "planter", "signpost", "shade", "drums", "guardhouse", "barrier_post", "barrier_arm", "halt_sign", "guard_seat", "tool_cart", "step_ladder", "tray_table", "fence_sec", "flagpole", "flag", "goal", "scoreboard", "genset", "crates", "tyres"}
 LARGE = {"hq", "fort_tower", "water_tower", "shelter_1", "shelter_2", "shelter_3", "shelter_4", "store", "workshop", "radome", "portal", "pen_portal", "silo_top", "crane_base", "crane_top", "mast"}
-NO_SHADOW = {"bays_5", "bays_4", "kerb", "camp_paths", "camp_ground", "paving", *INSIDE}
+NO_SHADOW = {"turning", "bays_5", "bays_4", "kerb", "camp_paths", "camp_ground", "paving", *INSIDE}
 
 
 # ------------------------------------------------------------------ materials ---
@@ -334,6 +334,7 @@ O = kind > 0.5 && kind < 1.5 ? step(0.30, a) * step(0.34, f * 0.6 + k * 0.4) : s
 R = 0.94;
 if (kind > 0.5 && kind < 1.5) return float3(0.62, 0.61, 0.57);                          // chalk
 float3 gr = lerp(dot(Cg.rgb, 0.333), Cg.rgb, 0.6) * float3(1.20, 1.10, 0.92) * (0.80 + 0.35 * k), ea = lerp(Ce.rgb, Cs.rgb * float3(0.62, 0.52, 0.38), 0.45) * (0.72 + 0.35 * f);
+if (kind > 2.5) { R = lerp(0.80, 0.45, smoothstep(0.7, 1.1, t)); return ea * lerp(0.42, 0.16, smoothstep(0.5, 1.1, t)); }          // oil, soaked in
 return kind > 1.5 ? ea : lerp(gr, ea, smoothstep(0.42, 0.66, k * 0.75 + f * 0.25) * 0.75);
 """
 

@@ -2035,6 +2035,35 @@ def bays_4(k):
     bays(k, 4, 3.4, 5.6)
 
 
+def turning(k):
+    """where lorries turn (44 m along y, 26 m wide): pairs of wheel tracks in loops, oil where they wait"""
+    k.quiet += 1
+    n = (40, 20, 12)[k.lod]
+    ell = lambda a0, a1, rx, ry, cx=0.0, cy=0.0: [(cx + rx * math.cos(math.radians(a0 + (a1 - a0) * i / n)), cy + ry * math.sin(math.radians(a0 + (a1 - a0) * i / n))) for i in range(n + 1)]      # noqa: E731
+    for i, (a0, a1, rx, ry, cx, cy) in enumerate(((-150, 175, 9.5, 14.0, 0, 0), (10, 200, 11.5, 18.0, 0.8, 1.5), (-95, 60, 7.5, 9.0, 3.0, 9.0), (120, 275, 8.5, 11.0, -2.5, -8.0), (-60, 20, 16.0, 20.0, -5.0, 0))):
+        for d in (-0.95, 0.95):
+            k.strip(ell(a0, a1, rx + d, ry + d, cx, cy), 0.34, 2 if i % 2 else 3 if i == 0 else 2, 0.022 + 0.003 * i, 0.17)
+    r = k.rnd
+    for x, y, q in ((8.5, -9.5, 1.5), (7.9, -7.6, 0.7), (-8.8, 6.0, 1.2), (-7.6, 8.4, 0.5), (1.5, 1.0, 0.9), (10.2, 6.5, 0.8), (-2.0, -15.5, 1.1), (3.0, 16.5, 0.7)):      # oil
+        m = 9 if k.lod < 2 else 6
+        ring = [(x + q * r.uniform(0.7, 1.25) * math.cos(2 * math.pi * j / m), y + q * r.uniform(0.7, 1.25) * math.sin(2 * math.pi * j / m)) for j in range(m)]
+        for j in range(m):
+            k.yard([(x, y), ring[j], ring[(j + 1) % m]], (1.0, 0.0, 0.0), 3, 0.042)
+    k.quiet -= 1
+
+
+def cone(k):
+    """traffic cone with two white bands"""
+    n = (12, 8, 5)[k.lod]
+    R_ = St("smooth", (0.62, 0.13, 0.03))
+    k.box(-0.19, 0.19, -0.19, 0.19, 0.0, 0.035, BLACK if k.lod == 0 else R_)
+    if k.lod == 2:
+        k.cyl((0, 0, 0.03), 0.14, 0.03, 0.67, R_, n)
+        return
+    for z0, z1, c in ((0.03, 0.26, R_), (0.26, 0.38, WHT), (0.38, 0.48, R_), (0.48, 0.57, WHT), (0.57, 0.70, R_)):
+        k.cyl((0, 0, z0), 0.145 - 0.165 * z0, 0.145 - 0.165 * z1, z1 - z0, c, n)
+
+
 def pipe_run(k):
     """10 m of water pipe on concrete feet, with flanges and one valve"""
     n = 8 if k.lod == 0 else 5 if k.lod == 1 else 3
@@ -2116,4 +2145,4 @@ def gym(k):
 
 
 NAMES = """tent veg camp_paths stones planter signpost shade drums campfire paving camp_ground parade barrack mess hq sandbags guardhouse barrier_post barrier_arm halt_sign guard_seat tool_cart step_ladder tray_table watchtower water_tower fence_sec gate flagpole flag goal scoreboard genset mast fort_tower
-shelter_1 shelter_2 shelter_3 shelter_4 container_a container_b container_c container_d quay crane_base crane_top store crates mole_light workshop fuel_tanks carport shed kerb bays_5 bays_4 pipe_run crate_row fuel_point gym tyres emplacement radome radar_post radar_dish""".split()
+shelter_1 shelter_2 shelter_3 shelter_4 container_a container_b container_c container_d quay crane_base crane_top store crates mole_light workshop fuel_tanks carport shed kerb bays_5 bays_4 turning cone pipe_run crate_row fuel_point gym tyres emplacement radome radar_post radar_dish""".split()
