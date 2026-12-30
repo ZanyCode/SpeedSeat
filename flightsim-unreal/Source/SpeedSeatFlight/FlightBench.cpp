@@ -102,6 +102,11 @@ FFlightBench::FFlightBench()
 	View(TEXT("Wald Boden"), TEXT("wald, -200, 500, 312.97, 60, 2, 70"));
 	Drive(TEXT("Jeep Wald A"), EKind::Jeep, 17.f, FVector2D(150, -300), 616.f);
 	Drive(TEXT("Jeep Wald B"), EKind::Jeep, 17.f, FVector2D(-600, 300), 693.f);
+	// the military island (Saved/Overhaul/fort/perf1)
+	View(TEXT("Tormenta Anflug"), TEXT("fort_anflug_west, 600, 8900, 300, 90, -9, 70"));
+	View(TEXT("Tormenta Flugplatz"), TEXT("fb_airfield_air, 490, 10960, 95, 65.9, -8.7, 62"));
+	View(TEXT("Tormenta Hof"), TEXT("fl_hof@9.5, 1068, 11476, 23.7, 106, -4, 88"));
+	View(TEXT("Tormenta Kantine"), TEXT("fl_essen@12.7, 1010, 11113, 23.7, 129, -5, 70"));
 	Drive(TEXT("Flug 2 Wald-Dorf"), EKind::Flight, Fly);
 	// last, because it is an experiment: the same view twice, the second time without the wait of FlightRhi.cpp
 	const FString Village = TEXT("dorf, -2140, -1510, 45, 112, -8, 70");

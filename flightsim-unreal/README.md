@@ -65,8 +65,8 @@ shadows 0.2 ms, but all view distances at a quarter save 1.8 ms.
 By group (`--vars hide=...`): without the trees 4.8 ms, without houses and props 6.5, without the other plants 6.8; ground cover
 and landscape make no measurable difference. The trees were measured with a last LOD of 74 to 198 triangles, seen up to 9 km.
 
-**Measuring on the laptop**: copy the packaged folder, double-click `Benchmark.bat`, wait about 4 minutes, send back
-`Benchmark-Ergebnis.txt` (next to it). It runs `-bench`: a flight, ten fixed views and two jeep drives on `Niedrig` with
+**Measuring on the laptop**: copy the packaged folder, double-click `Benchmark.bat`, wait about 5 minutes, send back
+`Benchmark-Ergebnis.txt` (next to it). It runs `-bench`: a flight, fourteen fixed views (four of them on the military island) and two jeep drives on `Niedrig` with
 DirectX 11, then on `Mittel` if there were 50 fps. It uses its own settings folder, sends nothing to the seat, and the file
 has no computer or user names. `ssf.py bench [--pkg <folder>] [--only jeep+dorf]` does the same here; `--vars r.Foo=1,r.Bar=0` measures each view again with one console variable changed at a time, which is the quickest way to see what something costs
 (`hide=trees`, `plants`, `props`, `grass` or `land` leaves that group out).
