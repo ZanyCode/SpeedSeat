@@ -133,7 +133,7 @@ def spray(img, key, amount=.55, seed=1):
     w, h = x1 - x0, y1 - y0
     a = np.asarray(img.crop((x0, y0, x1, y1))).astype(np.float32) / 255
     n1, n2 = noise(1024, 2.2, seed)[:h, :w], noise(1024, 14, seed + 1)[:h, :w]
-    a[..., 3] *= 1 - amount * smooth(.75, 1.7, n1 * .7 + n2 * .8)
+    a[..., 3] *= 1 - amount * smooth(1.05, 2.0, n1 * .7 + n2 * .8)
     a[..., :3] *= (1 + .05 * n2)[..., None]
     img.paste(Image.fromarray((np.clip(a, 0, 1) * 255).astype(np.uint8)), (x0, y0))
 
@@ -338,7 +338,7 @@ for i in range(6):
 small = A.resize((S, S), Image.LANCZOS)
 small.paste(bird(512), (0, 0))
 for i, key in enumerate(("emblem", "n417", "n208", "n533", "n102", "n660", "n071", "p07", "u2", "rocket", "smoke", "diesel", "step", "lift", "dist", "gull", "cucumber", "kolibri", "stripe", "redwhite", "check", "flower", "sticker", "danger", "fire", "data", "arrow")):
-    spray(small, key, .75 if key[0] in "npu" else .5, 20 + i)
+    spray(small, key, .6 if key[0] in "npu" else .45, 20 + i)
 # colour runs on under the transparent places, so that no dark rim shows in the small mips
 a = np.asarray(small).astype(np.float32) / 255
 w = a[..., 3:4]

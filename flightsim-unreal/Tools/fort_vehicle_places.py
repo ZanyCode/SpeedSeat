@@ -109,6 +109,9 @@ def check():
             q = r[5]
             if min(gap(b, [a, c, a]) for a, c in zip(q, q[1:] + q[:1])) < .8:
                 say(n, "in the walk", k)
+        for q in list(getattr(FB, "PROPS", [])) + list(getattr(FB, "TREES", [])):
+            if gap(b, [(q[1], q[2])] * 2) < (4 if "container" in q[0].lower() else 1.3):
+                say(n, "too near to", q[0], q[1:3], round(gap(b, [(q[1], q[2])] * 2), 1))
         for f in FB.FLOODS:
             if gap(b, [f, f]) < 1.0:
                 say(n, "on a floodlight", f)

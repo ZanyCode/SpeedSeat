@@ -8,7 +8,7 @@ One instance of the first two per group of groups.json.
 """
 import unreal
 
-RECIPE = 1
+RECIPE = 2
 I = None
 INFO = {}
 SHARED = {}
@@ -32,23 +32,24 @@ def surface(name, T, cloth):
     ca, da = I["scalar"](m, "CamoOn", 0, -1600, 2200), I["scalar"](m, "Dust", 1, -1600, 2300)
     # x dust, y bare metal, z rust round it, w scratches
     st = code(m, C4, """float dust = smoothstep(.22, 1.02, K.b + (D.r - .5) * .34 + (E.r - .5) * .36) * .80 * DA * smoothstep(.07, .30, U.x);
+dust *= lerp(.55, 1, smoothstep(.02, .09, dot(C, .3333)));                       // rubber and other dark things stay darker
 float chip = K.g * .54 + D.g * .44 + (E.r - .5) * .30, on = smoothstep(.2, .4, A);
 float bare = smoothstep(.90, .925, chip) * on, rim = smoothstep(.80, .90, chip) * on;
-return float4(dust, bare, rim, saturate(D.b) * on);""", -1150, 500, K=(k, "RGB"), D=(d, "RGB"), E=(d2, "RGB"), A=(vc, "A"), DA=da, U=s)
+return float4(dust, bare, rim, saturate(D.b) * on);""", -1150, 500, K=(k, "RGB"), D=(d, "RGB"), E=(d2, "RGB"), A=(vc, "A"), DA=da, U=s, C=vc)
     base = code(m, C3, """float3 p = lerp(C, CC, smoothstep(.55, .565, M) * smoothstep(.6, .8, A) * CA);
 p *= lerp(.80, 1.20, E.r) * lerp(.93, 1.07, D.r);                      // bleached and darker places
 p = lerp(p, p * 1.35 + .02, S.w * .5);
 p = lerp(p, float3(.085, .050, .034) * lerp(.7, 1.3, D.r), S.z * .85);
 p = lerp(p, float3(.17, .155, .14), S.y * .75);
 p = lerp(p, DC * lerp(.80, 1.14, D.r), S.x);
-return p * lerp(.30, 1, K.r);""", -800, 0, C=vc, A=(vc, "A"), CC=cc, M=c, CA=ca, S=st, D=(d, "RGB"), E=(d2, "RGB"), DC=dc, K=(k, "RGB"))
+return p * lerp(.58, 1, sqrt(saturate(K.r)));""", -800, 0, C=vc, A=(vc, "A"), CC=cc, M=c, CA=ca, S=st, D=(d, "RGB"), E=(d2, "RGB"), DC=dc, K=(k, "RGB"))
     B.out(m, base, P.MP_BASE_COLOR)
-    B.out(m, code(m, C1, "return saturate(max(lerp(U.x, .45, S.y * .8) + (D.r - .5) * .16 - S.w * .06, S.x * 1.1));", -800, 300, U=s, S=st, D=(d, "RGB")), P.MP_ROUGHNESS)
+    B.out(m, code(m, C1, "return saturate(max(lerp(U.x, .45, S.y * .8) + ((D.r - .5) * .16 - S.w * .06) * smoothstep(.07, .30, U.x), S.x * 1.1));", -800, 300, U=s, S=st, D=(d, "RGB")), P.MP_ROUGHNESS)
     if not cloth:
         B.out(m, code(m, C1, "return saturate(max(1 - U.y, S.y * .8)) * (1 - S.x);", -800, 450, U=s, S=st), P.MP_METALLIC)
-    B.out(m, code(m, C1, "return .5 * (1 - S.x * .8) * lerp(.3, 1, K.r);", -800, 600, S=st, K=(k, "RGB")), P.MP_SPECULAR)
-    B.out(m, code(m, C1, "return K.r;", -800, 700, K=(k, "RGB")), P.MP_AMBIENT_OCCLUSION)
-    B.out(m, code(m, C3, f"return normalize(float3(N.xy * {'.8' if cloth else '.9'} * (1 - S.x * .5), N.z));", -800, 900, N=(n, "RGB"), S=st), P.MP_NORMAL)
+    B.out(m, code(m, C1, "return .5 * (1 - S.x * .8) * lerp(.45, 1, K.r);", -800, 600, S=st, K=(k, "RGB")), P.MP_SPECULAR)
+    B.out(m, code(m, C1, "return lerp(.45, 1, K.r);", -800, 700, K=(k, "RGB")), P.MP_AMBIENT_OCCLUSION)
+    B.out(m, code(m, C3, f"return normalize(float3(N.xy * {'.42' if cloth else '.45'} * (1 - S.x * .4) * smoothstep(.07, .30, U.x), N.z));", -800, 900, N=(n, "RGB"), S=st, U=s), P.MP_NORMAL)
     B.finish(m)
     return m
 

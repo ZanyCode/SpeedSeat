@@ -145,7 +145,7 @@ def forklift(p):
         p.box(-.85 + i * .22, -.72 + i * .22, -.40, .40, 2.145, 2.16, Y, .004)
     seat(p, .02, 0, 1.08, .48, BLACK.but(rough=.7), back=.42)
     steering(p, (.24, 0, 1.22), .16, 55, column=.35)
-    p.lathe([(.16, 0), (.17, .02), (.17, .55), (.16, .57)], L((.42, .41, .37), .5, chip=.75), (-1.10, -.30, 1.24), RZ(0) , 16)      # gas bottle
+    p.lathe([(.10, 0), (.15, .03), (.15, .55), (.10, .58)], L((.42, .41, .37), .5, chip=.75), (-1.10, -.30, 1.24), RZ(0) , 16)      # gas bottle
     p.lamp((-.90, 0, 2.17), (0, 0, 1), .055, "amber", BLACK, .008, .03, 12)
 
 
@@ -242,11 +242,11 @@ def trailer_covered(p):
             q = Vector((x, y, 0))
             e = min(x + 1.72, 2.23 - x, y + 1.10, 1.10 - y)
             f = K.noise.noise(q * 2.2) * .5 + K.noise.noise(q * 5.5) * .3
-            z = .95 + top(x, y) + .035 * f * (1 + top(x, y))
+            z = .95 + top(x, y) + .010 * f
             z = max(z, .945 + .012 * (1 + f)) if e > .05 else .935
-            row.append((x + .03 * f, y + .02 * f, z))
+            row.append((x + .012 * f, y + .010 * f, z))
         rows.append(row)
-    p.sheet(rows, CANVAS, .006)
+    p.sheet(rows, CANVAS_G.but(colour=(.075, .092, .050)), .006)
     for x in (-1.15, -.10, 1.20):                                                              # ropes over it
         pts = []
         for j in range(25):
