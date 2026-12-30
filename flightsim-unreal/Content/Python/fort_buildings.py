@@ -26,9 +26,9 @@ import fort_buildings_places as P  # noqa: E402
 importlib.reload(P)
 INSIDE = {"bunker": 90, "secret": 70, "tunnel": 60, "silo": 260, "pen": 420, "pen_stairs": 60}                     # metres at which a room is drawn, from its hull
 LOD_DIST = {"small": (25.0, 80.0), "house": (70.0, 230.0), "large": (120.0, 380.0)}
-SMALL = {"campfire", "sandbags", "guardhouse", "barrier_post", "barrier_arm", "fence_sec", "flagpole", "flag", "goal", "scoreboard", "genset", "crates", "tyres"}
+SMALL = {"campfire", "stones", "planter", "signpost", "shade", "drums", "sandbags", "guardhouse", "barrier_post", "barrier_arm", "fence_sec", "flagpole", "flag", "goal", "scoreboard", "genset", "crates", "tyres"}
 LARGE = {"hq", "fort_tower", "water_tower", "shelter_1", "shelter_2", "shelter_3", "shelter_4", "store", "workshop", "radome", "portal", "pen_portal", "silo_top", "crane_base", "crane_top", "mast"}
-NO_SHADOW = {"camp_ground", "yard_ground", "fore_ground", "paving", *INSIDE}
+NO_SHADOW = {"camp_paths", "camp_ground", "yard_ground", "fore_ground", "paving", *INSIDE}
 
 
 # ------------------------------------------------------------------ materials ---
@@ -187,7 +187,7 @@ float t = a + (k - 0.5) * 0.55 + (f - 0.5) * 0.65;
 O = kind > 0.5 && kind < 1.5 ? step(0.30, a) * step(0.34, f * 0.6 + k * 0.4) : step(0.45, t);
 R = 0.94;
 if (kind > 0.5 && kind < 1.5) return float3(0.62, 0.61, 0.57);                          // chalk
-float3 gr = lerp(dot(Cg.rgb, 0.333), Cg.rgb, 0.6) * float3(0.86, 0.79, 0.66) * (0.72 + 0.35 * k), ea = lerp(Ce.rgb, Cs.rgb * float3(0.62, 0.52, 0.38), 0.45) * (0.72 + 0.35 * f);
+float3 gr = lerp(dot(Cg.rgb, 0.333), Cg.rgb, 0.6) * float3(1.20, 1.10, 0.92) * (0.80 + 0.35 * k), ea = lerp(Ce.rgb, Cs.rgb * float3(0.62, 0.52, 0.38), 0.45) * (0.72 + 0.35 * f);
 return kind > 1.5 ? ea : lerp(gr, ea, smoothstep(0.42, 0.66, k * 0.75 + f * 0.25) * 0.75);
 """
 
@@ -269,8 +269,47 @@ def runway_material():
         kit.RUNWAY = keep
 
 
+POOL_COL = """
+float3 p = LWCToFloat(P) * 0.01, v = normalize(LWCToFloat(P) - LWCToFloat(C));                       // local: x from the mouth, y across
+float2 q = float2(p.x - 2005.0, p.y - 10670.0);
+float dist = length(LWCToFloat(P) - LWCToFloat(C)) * 0.01;
+float2 g = (Wa.rg - 0.5) * 1.0 + (Wb.rg - 0.5) * 0.8; g *= 0.055 * saturate(1.2 - dist / 140.0);
+float3 n = normalize(float3(g, 1.0)), r = reflect(v, n); r.z = max(r.z, 0.02);
+float F = 0.02 + 0.98 * pow(1.0 - saturate(dot(-v, n)), 5.0);
+float t = (12.6 - 0.3) / r.z; float2 h = q + r.xy * t;                                                // where the mirrored ray meets the lamps
+float2 e = float2(frac((h.x - 2.0) / 12.0 + 0.5) - 0.5, 0) * 12.0; e.y = abs(h.y) - 15.5;
+float in_ = step(0.0, h.x) * step(h.x, 104.0);
+float lamp = exp(-dot(e, e) / 0.55) * in_ * 5.0 + exp(-dot(e, e) / 14.0) * in_ * 0.10;
+float tw = r.y == 0 ? 1e4 : (sign(r.y) * 22.0 - q.y) / r.y, zw = 0.3 + r.z * max(tw, 0.0);             // or the side wall
+float rib = lerp(0.72, 1.0, step(0.14, abs(frac((q.x + r.x * tw - 8.0) / 12.0 + 0.5) - 0.5)));
+float3 room = zw < 16.5 ? (zw < 2.0 ? float3(0.020, 0.021, 0.016) : float3(0.135, 0.118, 0.085) * rib * saturate(zw / 9.0 + 0.25)) : float3(0.045, 0.040, 0.030);
+float tm = r.x < -0.001 ? -q.x / r.x : 1e5;                                                             // or out of the mouth into the open
+float3 sky = float3(0.42, 0.52, 0.62) * lerp(1.0, 0.03, Night);
+float out_ = step(tm, min(tw > 0 ? tw : 1e5, t * 1.3));
+float3 c = lerp(room + lamp * float3(1.0, 0.82, 0.56), sky, out_) * F;
+c += float3(0.0045, 0.0085, 0.0075) + sky * 0.06 * exp(-max(q.x, 0.0) / 12.0) * float3(0.2, 0.8, 0.9);      // the water itself, lighter towards the mouth
+float oil = smoothstep(0.56, 0.70, Na.r) * 0.35; c *= 1.0 + oil * (cos(float3(0.0, 2.1, 4.2) + Na.r * 60.0 + r.z * 9.0) * 0.35 - 0.2);
+return c * 3.18;
+"""
+
+
+def pool_material():
+    """still harbour water in the pen: unlit, it mirrors the hall by calculation (lamps, walls, the mouth), so it looks the same on every setting"""
+    T = kit.textures()
+
+    def make(m):
+        _unlit(m)
+        wp, tm = B.expr(m, unreal.MaterialExpressionWorldPosition, -1700, 0), B.expr(m, unreal.MaterialExpressionTime, -1700, 200)
+        uv = lambda s, dx, dy, y: B.hlsl(m, f"return LWCToFloat(P).xy / {s:.1f} + float2({dx}, {dy}) * T;", {"P": wp, "T": tm}, "FLOAT2", -1400, y)      # noqa: E731
+        rip = lambda s, dx, dy, y: (kit._sample(m, unreal.load_asset("/Game/Flight/Textures/T_SeaRipB"), uv(s, dx, dy, y), y, False), "RGB")      # noqa: E731
+        c = B.hlsl(m, POOL_COL, {"P": wp, "C": B.expr(m, unreal.MaterialExpressionCameraPositionWS, -1700, 400), "Wa": rip(610.0, 0.012, 0.007, 0), "Wb": rip(270.0, -0.017, 0.013, 300),
+                                 "Na": (kit._sample(m, T["noise"], uv(1500.0, 0.0006, 0.0004, 600), 600, False), "R"), "Night": _night(m)})
+        B.out(m, c, MP.MP_EMISSIVE_COLOR)
+    return cached("M_FortPool", (POOL_COL, 1), make)
+
+
 MAKERS = {"M_Kit": kit.kit_material, "M_KitGlass": kit.glass_material, "M_FortIn": inside_material, "M_FortPrint": print_material, "M_FortPrintIn": lambda: print_material(True),
-          "M_FortMesh": mesh_material, "M_FortEarth": earth_material, "M_FortYard": yard_material, "M_FortPaving": paving_material}
+          "M_FortMesh": mesh_material, "M_FortEarth": earth_material, "M_FortYard": yard_material, "M_FortPaving": paving_material, "M_FortPool": pool_material}
 
 
 # ------------------------------------------------------------------ meshes ---
@@ -448,6 +487,34 @@ def build(c):
         put("barrier_arm", px, py, c.H(*c.world(px, py)) + 0.95, rd - 90.0, tags=[f"FortBarrier:{n}"], movable=True)
         gx, gy = off(bx, by, rd, 3.0, 8.5)
         put("guardhouse", gx, gy, None, rd + 180.0)
+
+    put("camp_paths", -480, 120, 22.0, single=True, cull=700, collide=False)
+    kits = {}
+    for name, x, y, yaw in P.PROPS:
+        if name.startswith("kit:"):
+            wx, wy = c.world(x, y)
+            kits.setdefault(name[4:], []).append((wx, wy, c.H(wx, wy), yaw, 1.0))
+        else:
+            put(name, x, y, None, yaw, cull=450)
+    for name, L in kits.items():
+        m = unreal.load_asset(f"/Game/Flight/Kit/Meshes/{name}")
+        if m:
+            c.instances(m, L, "FortKit_" + name, collide=name not in ("laundry_line",), cull=450)
+    for x, y, yaw in P.STONES:
+        put("stones", x, y, None, yaw, cull=260, collide=False)
+    plants, trees = B.loaded_plants(), {}
+    for name, x, y, yaw, sc in P.TREES:
+        wx, wy = c.world(x, y)
+        trees.setdefault(name, []).append((wx, wy, c.H(wx, wy) - 0.05, yaw, sc))
+    for name, L in trees.items():
+        m = plants.get(name) or plants.get(name[3:]) or unreal.load_asset(f"/Game/Flight/Vegetation/Plants/{name}")
+        if not m:
+            B.log(f"fort: plant {name} is missing")
+            continue
+        a = c.instances(m, L, "FortTree_" + name, collide=name[3:7] not in ("Boug", "Agav"), cull=0)
+        co = a.get_components_by_class(unreal.HierarchicalInstancedStaticMeshComponent)[0]
+        for k_, v in (("receives_decals", False), ("world_position_offset_disable_distance", 25000), ("affect_distance_field_lighting", False)):
+            co.set_editor_property(k_, v)
 
     # ---- harbour
     q = P.QUAY

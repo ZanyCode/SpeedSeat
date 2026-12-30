@@ -30,7 +30,7 @@ backend needs no change; the Telemetry view shows "SpeedSeat Flight".
   air, and the elevator paddles spring back to neutral: hands off, the flight control computer holds the path. The seat moves like in the
   Cessna (bank left = seat left, nose up = seat back); only jumps are smoothed out (`JetSeatCues.h`).
 - Time of day and how fast it runs: Esc → Tageszeit. Sound: Esc → Ton (5 volume sliders).
-- 22 easter eggs: fly low, the HUD tells you when you found one (counter in the menu, saved).
+- 31 easter eggs, 9 of them on Isla Tormenta, most of those only on foot: fly low, the HUD tells you when you found one (counter in the menu, saved).
 - Settings file: `Saved/settings.ini` ([telemetry] gains and signs, [graphics], [audio], [time], [eggs]).
 
 ## Minimum hardware (binding for every change)

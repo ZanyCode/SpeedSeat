@@ -303,7 +303,7 @@ def water_tower(k):
 
 
 FLAT = ("paving", "camp_ground", "yard_ground", "fore_ground")
-NO_HULLS = FLAT
+NO_HULLS = FLAT + ("camp_paths", "stones")
 
 
 def wrap(k, name, r, a0, z, w, n=8, c=(0, 0)):
@@ -1112,6 +1112,14 @@ def emplacement(k):
         for j in range(5):
             k.poly([A[j], A[j + 1], B[j + 1], B[j]], EARTH, smooth=True)
     k.quiet -= 1
+    for s in (-1, 1):
+        a = s * 0.30
+        k.push(R * math.cos(a), R * math.sin(a), 0, math.degrees(a) + 90)
+        for z, L in ((0.0, 2.3), (0.55, 1.5)):
+            bags(k, s * 0.35, 0, L, 0.6, 0, z)
+        bags(k, s * -0.2, -0.75, 1.6, 0.6, 0)
+        bags(k, s * 0.2, 0.75, 1.9, 0.6, 0)
+        k.pop()
     # hut of the crew
     k.push(-9.0, 6.4, 0, -35)
     k.box(-1.7, 1.7, -2.1, 2.1, -0.4, 0.12, WOOD)
@@ -1193,7 +1201,10 @@ def radome(k):
                 for t in T:
                     g = 0.93 + 0.10 * ((i * 7 + j * 5) % 4) / 3
                     c = pan.but(col=tuple(v * g for v in pan.col)) if not inner else St("smooth", (0.10, 0.09, 0.13), dirt=False)
-                    k.poly(t[::-1] if inner else t, c)
+                    if inner:
+                        k.poly(t[::-1], c, uv=[(x / 3.0, y / 3.0) for x, y, _ in t[::-1]], smooth=True)
+                    else:
+                        k.poly(t, c)
                     if not inner and k.lod == 0:
                         k.beam(t[0], t[2], 0.09, 0.05, St("smooth", (0.36, 0.37, 0.36), dirt=False))
                 if not inner and k.lod == 0 and j:
@@ -1224,7 +1235,7 @@ def radome(k):
     k.pop()
     if k.lod == 2:
         return
-    k.inside = True
+    k.inside = k.closed = True
     k.quiet += 1
     tri([[(x * 0.985, y * 0.985, z) for x, y, z in q] for q in P], True)
     W = St("cloth", (0.26, 0.025, 0.05), dirt=False)
@@ -1359,6 +1370,29 @@ def paving(k):
         for f in [[(x, y, 0.0) for x, y in v]] + [[(*v[i], -7.0), (*v[(i + 1) % 4], -7.0), (*v[(i + 1) % 4], 0.0), (*v[i], 0.0)] for i in range(4)]:
             g = kitmesh.K.poly(k, f, St("concrete", dirt=False), ao=1.0)
             g.material_index = 8
+    from check_fort_buildings import H
+    from fortkit import EARTH
+    inside = lambda x, y, q: all(((q[(i + 1) % len(q)][0] - q[i][0]) * (y - q[i][1]) - (q[(i + 1) % len(q)][1] - q[i][1]) * (x - q[i][0])) >= -0.01 for i in range(len(q)))      # noqa: E731
+    CCW = [q if sum(q[i][0] * q[(i + 1) % len(q)][1] - q[(i + 1) % len(q)][0] * q[i][1] for i in range(len(q))) > 0 else q[::-1] for q in P.PAVING]
+    for n_, q in enumerate(CCW):                                                          # a bank of earth where the ground lies lower than the edge
+        for (ax, ay), (bx, by) in zip(q, q[1:] + q[:1]):
+            L = math.hypot(bx - ax, by - ay)
+            ox, oy, n = (by - ay) / L, -(bx - ax) / L, max(1, round(L / 5))
+            row = []
+            for i in range(n + 1):
+                x, y = ax + (bx - ax) * i / n, ay + (by - ay) * i / n
+                if any(inside(x + ox * 0.6, y + oy * 0.6, o) for m_, o in enumerate(CCW) if m_ != n_) or H(x + ox, y + oy) > 15.93:
+                    row.append(None)
+                    continue
+                d = 0.5
+                while d < 24 and H(x + ox * d, y + oy * d) < 16.0 - d / 3.2:
+                    d += 0.25
+                d += 0.6
+                row.append([(x + ox * t * d + 900.0, -(y + oy * t * d - 150.0), z) for t, z in ((0.0, -0.05), (0.12, -0.06 - 0.02 * k.rnd.random()), (0.55, -0.55 * d / 3.4), (1.0, H(x + ox * d, y + oy * d) - 16.25))])
+            for A, B in zip(row[:-1], row[1:]):
+                if A and B:
+                    for j in range(3):
+                        k.poly([A[j], A[j + 1], B[j + 1], B[j]][::-1], EARTH, smooth=True)
     k.quiet -= 1
 
 
@@ -1374,6 +1408,14 @@ def camp_ground(k):
     P([(-556, 30), (-540, 30)], 2.6, 2, 0.03)
     P([(-556, 80), (-540, 80)], 2.6, 2, 0.03)
     P([(-385, 180), (-388, 200)], 2.4, 2, 0.03)
+    for off in (-0.95, 0.95):
+        for q in ([(-300, 200), (-440, 200), (-466, 190), (-478, 160), (-480, 60), (-490, 20), (-500, -30)], [(-440, 200), (-425, 150), (-418, 100), (-420, 40), (-430, -10)]):
+            r_ = []
+            for i, (x, y) in enumerate(q):
+                a, b = q[max(0, i - 1)], q[min(len(q) - 1, i + 1)]
+                d = math.hypot(b[0] - a[0], b[1] - a[1])
+                r_.append((x - (b[1] - a[1]) / d * off, y + (b[0] - a[0]) / d * off))
+            P(r_, 0.55, 2, 0.034, 0.22)
     P([(-507, 108), (-496, 112), (-484, 118), (-478, 130), (-478, 150)], 9.0, 2, 0.022, 2.5)
     P([(-470, 262), (-440, 262), (-412, 262)], 11.0, 2, 0.022, 3.5)
     P([(-512, 200), (-478, 190)], 2.2, 2, 0.024, 0.9)
@@ -1440,5 +1482,120 @@ def campfire(k):
         k.pop()
 
 
-NAMES = """campfire paving camp_ground yard_ground fore_ground parade barrack mess hq sandbags guardhouse barrier_post barrier_arm watchtower water_tower fence_sec gate flagpole flag goal scoreboard genset mast fort_tower
+def camp_paths(k):
+    """footpaths of concrete slabs between the houses, with a kerb; origin local (-480, 120, 22)"""
+    T = lambda x, y: (x + 480.0, -(y - 120.0))      # noqa: E731
+    k.quiet += 1
+    G = CON2.but(dirt=False)
+    for pts, w in (([(-543.5, -36), (-543.5, 101), (-516, 105), (-516, 113)], 1.6), ([(-554, -20), (-544.3, -20)], 1.2), ([(-554, 30), (-544.3, 30)], 1.2), ([(-554, 80), (-544.3, 80)], 1.2), ([(-542.7, 32), (-490, 32)], 1.6),
+                   ([(-440, -4), (-440, 33)], 2.4), ([(-386, 184), (-386, 194)], 1.4), ([(-502.5, 131), (-486, 131)], 2.0), ([(-503, 505), (-497, 505)], 1.6)):
+        for (ax, ay), (bx, by) in zip(pts[:-1], pts[1:]):
+            L = math.hypot(bx - ax, by - ay)
+            n = max(1, round(L / (1.5 if k.lod == 0 else 6)))
+            dx, dy = (bx - ax) / L, (by - ay) / L
+            for i in range(n):
+                a, b = L * i / n + 0.015, L * (i + 1) / n - 0.015
+                g = k.rnd.uniform(0.84, 1.12)
+                st = G.but(col=tuple(v * g for v in G.col))
+                jz = k.rnd.uniform(0.045, 0.06)
+                q = [T(ax + dx * t - dy * s * w / 2, ay + dy * t + dx * s * w / 2) for t, s in ((a, -1), (b, -1), (b, 1), (a, 1))]
+                area = sum(q[j][0] * q[(j + 1) % 4][1] - q[(j + 1) % 4][0] * q[j][1] for j in range(4))
+                q = q if area > 0 else q[::-1]
+                k.poly([(x, y, jz) for x, y in q], st)
+                for j in range(4) if k.lod < 2 else ():
+                    m = (j + 1) % 4
+                    k.poly([(*q[j], -0.05), (*q[m], -0.05), (*q[m], jz), (*q[j], jz)], G)
+    k.quiet -= 1
+
+
+def stones(k):
+    """whitewashed stones along a way, 10 m: every garrison has them"""
+    k.quiet += 1
+    r = k.rnd
+    for i in range(5):
+        s = r.uniform(0.15, 0.21)
+        k.ball((-4 + 2 * i + r.uniform(-0.1, 0.1), r.uniform(-0.06, 0.06), s * 0.35), s, St("smooth", (0.66, 0.65, 0.60), dirt=False), n=8 if k.lod == 0 else 5)
+    k.quiet -= 1
+
+
+def planter(k):
+    """half an oil drum with flowers"""
+    k.cyl((0, 0, 0), 0.30, 0.30, 0.44, OCH, 18, cap=False)
+    k.quiet += 1
+    for z in (0.0, 0.21, 0.42):
+        k.lathe((0, 0, z), [(0.30, 0), (0.317, 0.012), (0.30, 0.03)], OCH, 18)
+    k.cyl((0, 0, 0.0), 0.28, 0.28, 0.38, St("smooth", (0.07, 0.045, 0.03), dirt=False), 12)
+    r = k.rnd
+    for i in range(26 if k.lod == 0 else 9):
+        a, q, h = r.uniform(0, 6.28), 0.26 * math.sqrt(r.random()), r.uniform(0.5, 0.78)
+        p = Vector((q * math.cos(a), q * math.sin(a), 0.38))
+        t = Vector((q * 1.5 * math.cos(a), q * 1.5 * math.sin(a), h))
+        u = Vector((-math.sin(a * 3), math.cos(a * 3), 0)) * (0.05 if k.lod == 0 else 0.10)
+        L = St("cloth", (0.05, 0.13 + 0.05 * r.random(), 0.03), dirt=False)
+        for v in ((p - u, p + u, t), (p + u, p - u, t)):
+            k.poly(list(v), L)
+        k.ball((t.x, t.y, t.z), r.uniform(0.035, 0.055), St("smooth", r.choice(((0.62, 0.05, 0.04), (0.62, 0.36, 0.04), (0.60, 0.12, 0.28), (0.62, 0.60, 0.52))), dirt=False), n=5)
+    k.quiet -= 1
+
+
+def signpost(k):
+    """a pole with a dozen boards that all point somewhere else"""
+    k.cyl((0, 0, 0), 0.07, 0.06, 3.5, WOOD, 10)
+    for i, (n, w, a) in enumerate((("mess", 1.0, 20), ("dorm", 1.1, 205), ("wash", 1.0, 110), ("hq", 1.5, 290), ("pen", 1.3, 60), ("silo", 1.2, 335), ("office", 1.1, 160))):
+        z = 3.2 - i * 0.27
+        k.push(0, 0, z, a)
+        k.plate(n, (0.10 + w / 2, -0.035, 0), (1, 0, 0), (0, 0, 1), w=w, back=WOOD)
+        k.plate(n, (0.10 + w / 2, 0.035, 0), (-1, 0, 0), (0, 0, 1), w=w, back=WOOD)
+        k.pop()
+
+
+def shade(k):
+    """camouflage net on poles, a table and two benches under it: 6 x 5 m"""
+    P = [(-3, -2.5, 2.7), (3, -2.5, 2.5), (3, 2.5, 2.8), (-3, 2.5, 2.4)]
+    for x, y, z in P:
+        k.beam((x, y, 0), (x * 0.99, y * 0.99, z), 0.08, 0.08, WOOD, up=(1, 0, 0))
+        if k.lod < 2:
+            k.pipe([(x, y, z), (x * 1.45, y * 1.4, 0.0)], 0.012, BLACK, 4)
+    k.beam((0, 0, 0), (0, 0, 3.3), 0.09, 0.09, WOOD, up=(1, 0, 0))
+    n = 4 if k.lod < 2 else 2
+    h = lambda s, t: ((P[0][2] * (1 - s) + P[1][2] * s) * (1 - t) + (P[3][2] * (1 - s) + P[2][2] * s) * t) + 0.65 * (1 - abs(2 * s - 1)) * (1 - abs(2 * t - 1)) - 0.16 * math.sin(math.pi * 2 * s) ** 2      # noqa: E731
+    q = lambda i, j: (-3.25 + 6.5 * i / n, -2.75 + 5.5 * j / n, h(i / n, j / n))      # noqa: E731
+    for i in range(n):
+        for j in range(n):
+            k.web([q(i, j), q(i + 1, j), q(i + 1, j + 1)], "net")
+            k.web([q(i, j), q(i + 1, j + 1), q(i, j + 1)], "net")
+    for y, z, w in ((0.75, 0.74, 0.7), (0.05, 0.44, 0.3), (1.45, 0.44, 0.3)):
+        k.box(-1.1, 1.1, y - w / 2, y + w / 2, z - 0.05, z, WOOD, bottom=True)
+        k.quiet += 1
+        for x in (-0.85, 0.85):
+            k.box(x - 0.04, x + 0.04, y - w * 0.4, y + w * 0.4, 0, z - 0.05, WOOD)
+        k.quiet -= 1
+    if k.lod == 0:
+        k.quiet += 1
+        for x, y, c in ((-0.5, 0.65, REDL), (0.2, 0.9, METAL), (0.7, 0.6, OCH)):
+            k.cyl((x, y, 0.74), 0.045, 0.04, 0.1, c, 10)
+        k.quiet -= 1
+    k.block(-1.1, 1.1, 0.4, 1.1, 0, 0.74)
+
+
+def drums(k):
+    """oil drums, one of them lying"""
+    def drum(x, y, z, c, lie=False):
+        k.push(x, y, z)
+        ax = dict(axis="x") if lie else {}
+        k.cyl((0, 0, 0.30) if lie else (0, 0, 0), 0.29, 0.29, 0.88, c, 18 if k.lod == 0 else 10, bottom=lie, **ax)
+        k.quiet += 1
+        for t in (0.02, 0.29, 0.58, 0.84) if k.lod < 2 else ():
+            k.cyl((t, 0, 0.30) if lie else (0, 0, t), 0.30, 0.30, 0.025, c, 18 if k.lod == 0 else 10, cap=True, bottom=True, **ax)
+        if not lie and k.lod == 0:
+            k.cyl((0.16, 0.08, 0.88), 0.035, 0.035, 0.02, METAL, 8)
+        k.quiet -= 1
+        k.pop()
+    G, O, R = OLIVE.but(dirt=True), OCH.but(dirt=True), REDL.but(dirt=True)
+    for x, y, z, c in ((0, 0, 0, G), (0.62, 0.05, 0, G), (0.28, 0.58, 0, O), (0.92, 0.62, 0, G), (0.32, 0.22, 0.88, R)):
+        drum(x, y, z, c)
+    drum(-1.4, 0.3, 0, G, True)
+
+
+NAMES = """camp_paths stones planter signpost shade drums campfire paving camp_ground yard_ground fore_ground parade barrack mess hq sandbags guardhouse barrier_post barrier_arm watchtower water_tower fence_sec gate flagpole flag goal scoreboard genset mast fort_tower
 shelter_1 shelter_2 shelter_3 shelter_4 quay crane_base crane_top store crates mole_light workshop fuel_tanks carport tyres emplacement radome radar_post radar_dish""".split()

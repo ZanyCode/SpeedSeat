@@ -26,7 +26,7 @@ from kitmesh import FAR, GLASS, St  # noqa: F401
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PRINTS = json.load(open(os.path.join(HERE, "out", "fort", "prints.json")))
-SLOTS = ("M_Kit", "M_KitGlass", "M_FortIn", "M_FortPrint", "M_FortPrintIn", "M_FortMesh", "M_FortEarth", "M_FortYard", "M_FortPaving")
+SLOTS = ("M_Kit", "M_KitGlass", "M_FortIn", "M_FortPrint", "M_FortPrintIn", "M_FortMesh", "M_FortEarth", "M_FortYard", "M_FortPaving", "M_FortPool")
 MESH = {"wire": 0, "tape": 1, "net": 2}
 
 
@@ -59,6 +59,7 @@ class FK(kitmesh.K):
         self.uv += [self.bm.loops.layers.uv.new(n) for n in ("UVLightA", "UVLightB")]
         self.inside, self.lamps, self.sky = False, [], (0.30, 0.38, 0.50)
         self.ambient = 0.012
+        self.closed = False              # no sky to be seen from inside
         self.glow = {}
 
     def solids(self, most=48):
@@ -232,7 +233,7 @@ class FK(kitmesh.K):
             w = q * math.cos(t) + b * math.sin(t)
             self.pipe([p + w * 0.13 + n * 0.05, p + w * 0.115 + n * 0.14, p + n * 0.20, p - w * 0.115 + n * 0.14, p - w * 0.13 + n * 0.05], 0.008, iron, 4)
         self.quiet -= 1
-        self.lamp(p + n * 0.32, power, col, 0.2)
+        self.lamp(p + n * 0.45, power * 1.25, col, 1.05)                    # wide: a point this close to the wall lit single corners of the mesh
 
     def bake(self, ob, rays=20, bounce=True):
         """light of the lamps and of the sky on every face of a room"""
@@ -273,7 +274,8 @@ class FK(kitmesh.K):
                     continue
                 hit = 0
                 for k in range(2):
-                    t = q + Vector((rnd.uniform(-r, r), rnd.uniform(-r, r), rnd.uniform(-r, r) * 0.3)) - p
+                    h = min(r, 0.3)
+                    t = q + Vector((rnd.uniform(-h, h), rnd.uniform(-h, h), rnd.uniform(-h, h) * 0.3)) - p
                     if tree.ray_cast(p, t.normalized(), t.length - 0.06)[0] is None:
                         hit += 1
                 s += c * (e * hit / 2)
@@ -313,7 +315,9 @@ class FK(kitmesh.K):
                     for th, ph in D:
                         d = n * math.cos(th) + (t * math.cos(ph + spin) + b * math.sin(ph + spin)) * math.sin(th)
                         loc, _, fi, dist = tree.ray_cast(s, d, 160.0)
-                        if loc is None:
+                        if loc is None and self.closed:              # an opening into the next room, which is another mesh
+                            g += Vector((0.16, 0.135, 0.10))
+                        elif loc is None:
                             sky += 1.0 if d.z > 0.0 else 0.35
                         else:
                             near += max(0.0, 1.0 - dist / 0.9)

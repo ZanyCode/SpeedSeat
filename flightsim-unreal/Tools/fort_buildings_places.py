@@ -19,6 +19,33 @@ HOUSES = [
     ("guardhouse", 733.5, 95, 0, 1.7, 2.1, "silohaus"),
 ]
 BARRIERS = [("west", -639.1, -300.6), ("hafen", -354.1, -179.4), ("bunker", 248.4, 437.1)]
+# what makes the camp and the yards look lived in: (mesh, x, y, yaw); "kit:" from the main island, "SM_" a plant (yaw, scale)
+PROPS = [
+    ("kit:bench", -552.6, -8, 0), ("kit:bench", -552.6, 42, 0), ("kit:bench", -552.6, 92, 0), ("kit:bench", -430, 24, 90), ("kit:bench", -450, 24, 90), ("kit:bench", -508, 221, 180), ("kit:bench", -508, 229, 180),
+    ("kit:bin_barrel", -553.0, -31, 0), ("kit:bin_barrel", -553.0, 19, 0), ("kit:bin_barrel", -553.0, 69, 0), ("kit:bin_barrel", -503.5, 139, 0), ("kit:bin_barrel", -426, 268, 0), ("kit:bin_barrel", -433, 32, 0), ("kit:bin_barrel", -389, 186, 0),
+    ("kit:laundry_line", -561, 55, 0), ("kit:laundry_line", -561, 5, 0), ("kit:laundry_line", -575, 80, 90), ("kit:laundry_line", -575, 30, 90),
+    ("kit:lamp_post", -546, -40, 0), ("kit:lamp_post", -546, 5, 0), ("kit:lamp_post", -546, 55, 0), ("kit:lamp_post", -546, 104, 0), ("kit:lamp_post", -470, 80, 180), ("kit:lamp_post", -470, 30, 180), ("kit:lamp_post", -412, 208, 90), ("kit:lamp_post", -444, 208, 90),
+    ("planter", -444.2, -2, 0), ("planter", -435.8, -2, 40), ("planter", -503.6, 126, 80), ("planter", -503.6, 134, 10), ("planter", -365, 193, 0), ("planter", -365, 207, 60),
+    ("planter", -552.5, -17, 0), ("planter", -552.5, 33, 50), ("planter", -552.5, 83, 100),
+    ("signpost", -455, 206, 20), ("signpost", -471, 112, 0),
+    ("shade", -488, 176, 0), ("shade", -400, 236, 90), ("shade", -546, 210, 0), ("shade", -482, 588, 0), ("shade", -249, -150, 90),
+    ("crates", -500, 152, 60), ("crates", -455, 455, 20), ("crates", -536, 500, 90), ("crates", -390, 232, 30), ("crates", -405, 610, 0),
+    ("kit:container", -546, 588, 90), ("kit:container", -546, 598, 90), ("kit:container", -268, -245, 90), ("kit:container", -268, -205, 90),
+    ("kit:crate_stack", -262, -235, 0), ("kit:crate_stack", -238, -300, 40), ("kit:net_heap", -206, -95, 0), ("kit:net_heap", -205, -430, 30),
+    ("drums", -500, 541, 0), ("drums", -462, 648, 90), ("drums", -209, -300, 0), ("drums", -726, 560, 0), ("drums", -455, -30, 30),
+]
+TREES = [
+    ("SM_RainTree_A", -462, 100, 40, 0.8), ("SM_RainTree_B", -500, 165, 120, 0.85), ("SM_RainTree_C", -400, 60, 10, 0.8), ("SM_RainTree_A", -522, -46, 200, 0.75), ("SM_RainTree_B", -400, 275, 300, 0.7), ("SM_RainTree_C", -470, -44, 80, 0.7),
+    ("SM_FlameTree", -416, 8, 0, 0.8), ("SM_FlameTree", -520, 20, 90, 0.75), ("SM_FlameTree", -498, 262, 200, 0.8),
+    ("SM_Palm_A", -400, 214, 0, 0.9), ("SM_Palm_B", -420, 186, 70, 0.9), ("SM_Palm_C", -438, 214, 140, 0.95), ("SM_Palm_A", -455, 180, 200, 0.85), ("SM_Palm_B", -468, 200, 20, 0.95), ("SM_Palm_D", -406, 188, 300, 0.9),
+    ("SM_Palm_C", -520, 70, 45, 0.9), ("SM_Palm_D", -520, 88, 10, 0.85), ("SM_Palm_A", -416, 106, 60, 0.9), ("SM_Palm_B", -404, 120, 10, 0.95),
+    ("SM_RainTree_B", -548, 625, 10, 0.8), ("SM_RainTree_A", -392, 585, 60, 0.7), ("SM_Palm_C", -404, 470, 60, 0.9), ("SM_Palm_A", -398, 482, 160, 0.9),
+    ("SM_Bougainvillea", -452.5, -5.5, 0, 0.8), ("SM_Bougainvillea", -427.5, -5.5, 90, 0.8), ("SM_Bougainvillea", -503, 144.5, 0, 0.8), ("SM_Agave", -462, 88, 0, 1.0), ("SM_Agave", -462, 36, 60, 1.0), ("SM_Agave", -418, 88, 120, 1.0), ("SM_Agave", -418, 34, 0, 1.0),
+]
+# rows of whitewashed stones along the ways: x, y, direction (10 m each)
+STONES = [(-452 + 0, 38 + 10 * i, 90) for i in range(0)] + [(-460.5, 40 + 10 * i, 90) for i in range(5)] + [(-419.5, 40 + 10 * i, 90) for i in range(5)] + [(-380 - 10 * i, 204.4, 180) for i in range(6)] + [(-380 - 10 * i, 195.6, 180) for i in range(6)] \
+    + [(-484.4, 60 + 10 * i, 90) for i in range(8)] + [(-475.6, 85 + 10 * i, 90) for i in range(2)]
+
 FLOODS = [(-835, 130), (-835, 330), (-835, 520), (-705, 640), (-705, 840), (-374, 300), (-588, 300), (-588, -58), (-374, -58), (-262, -80), (-262, -440), (-405, 655), (-555, 470), (410, 262), (410, 398)]
 
 # paving, level with the pads (z 16): convex polygons, and the yellow lines are in the material (FORT_APRON)

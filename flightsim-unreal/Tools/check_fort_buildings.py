@@ -57,3 +57,34 @@ def main():
 
 if __name__ == "__main__":
     main()
+
+
+def props():
+    """do trees, benches and the like stand clear of houses, lanes, people's places and walks?"""
+    import fort_life_places as F
+    life = json.load(open(os.path.join(HERE, "out", "fort_life.json"), encoding="utf-8"))
+    seg = lambda p, a, b: (lambda d, t: math.hypot(p[0] - a[0] - d[0] * t, p[1] - a[1] - d[1] * t))((b[0] - a[0], b[1] - a[1]), max(0.0, min(1.0, ((p[0] - a[0]) * (b[0] - a[0]) + (p[1] - a[1]) * (b[1] - a[1])) / max(1e-9, (b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2))))      # noqa: E731
+    big = {"kit:container": 3.2, "shade": 3.3, "kit:laundry_line": 2.0}
+    for name, x, y, yaw, *_ in P.PROPS + P.TREES:
+        r, t = big.get(name, 0.8), []
+        lane = min((seg((x, y), a, b), n) for n, L in life["lines"].items() for a, b in zip(L[:-1], L[1:]))
+        if lane[0] < r + 2.2:
+            t.append(f"lane {lane[1]} {lane[0]:.1f} m")
+        for n, L in F.SPOTS.items():
+            for q in L:
+                if math.hypot(q[0] - x, q[1] - y) < r + (0.0 if name == "shade" else 0.35):
+                    t.append(f"place {n}")
+        for n, q in F.RANKS.items():
+            if min(seg((x, y), a, b) for a, b in zip(q[5], q[5][1:] + q[5][:1])) < r + 0.7:
+                t.append(f"walk {n}")
+        for m, hx, hy, hyaw, a, b, _ in P.HOUSES:
+            c, s = math.cos(math.radians(hyaw)), math.sin(math.radians(hyaw))
+            u, v = (x - hx) * c + (y - hy) * s, -(x - hx) * s + (y - hy) * c
+            if abs(u) < a + r * 0.5 and abs(v) < b + r * 0.5:
+                t.append(f"house {m}")
+        if t:
+            print("PROP", name, x, y, sorted(set(t)))
+
+
+if __name__ == "__main__":
+    props()

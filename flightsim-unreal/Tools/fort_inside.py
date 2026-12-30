@@ -362,7 +362,7 @@ def lagezentrum(k, x0, x1, y0, y1):
             k.lamp((x, y, 3.8), 5.5, (1.0, 0.84, 0.6), 0.25)
     sc = [("s_radar1", "s_text", "s_scope"), ("s_cards", "s_radar2", "s_text"), ("s_scope", "s_radar1", "s_cards")]
     for r, y in enumerate((14.2, 11.2)):
-        for i, x in enumerate((43.8, 50.0, 56.2) if r == 0 else (44.6, 55.4)):
+        for i, x in enumerate((43.8, 56.2) if r == 0 else (44.6, 55.4)):
             console(k, x, y, 0, -90, 3.4, sc[(r + i) % 3])
             chair(k, x - 0.7, y - 1.0, 0, 90 + 12 * r)
             chair(k, x + 0.8, y - 1.15, 0, 70)
@@ -379,7 +379,8 @@ def lagezentrum(k, x0, x1, y0, y1):
     k.cyl((0, 0, 0), 0.36, 0.30, 0.08, IRON, 12)
     k.cyl((0, 0, 0.08), 0.06, 0.06, 0.34, METAL, 8)
     k.box(-0.36, 0.36, -0.38, 0.38, 0.42, 0.60, L, bottom=True)
-    k.beam((-0.33, 0, 0.6), (-0.46, 0, 1.45), 0.70, 0.14, L, up=Y)
+    bk = lambda x, z, w, d: [(x + d * math.copysign(abs(math.cos(t)) ** 0.6, math.cos(t)), w * math.copysign(abs(math.sin(t)) ** 0.6, math.sin(t)), z) for t in [2 * math.pi * i / 16 for i in range(16)]]      # noqa: E731
+    k.loft([bk(-0.33, 0.56, 0.30, 0.05), bk(-0.34, 0.62, 0.35, 0.09), bk(-0.39, 0.95, 0.36, 0.10), bk(-0.44, 1.25, 0.34, 0.09), bk(-0.46, 1.40, 0.28, 0.07), bk(-0.465, 1.46, 0.16, 0.03)], L, ends=(True, True))
     for s in (-1, 1):
         k.box(-0.32, 0.26, *sorted((s * 0.38, s * 0.50)), 0.62, 0.80, L, bottom=True)
     k.quiet -= 1
@@ -429,11 +430,19 @@ def crew(k, y1):
         t = (x - 31.2) / 6.3 if x < 37.5 else (43.8 - x) / 6.3                       # the line where the piece hangs
         yy, q = -5.6 - 0.3 * t, 2.45 - 0.2 * t
         el = lambda cx, cz, w, d, a=0.0: [(cx + w * math.cos(2 * math.pi * j / 10), yy + d * math.sin(2 * math.pi * j / 10) * (1 + 0.5 * math.sin(3 * j + a)), cz + 0.012 * math.sin(2 * j + a)) for j in range(10)][::-1]      # noqa: E731
-        if i in (3, 4):                                                       # long johns
-            c = S("cloth", 0.62, 0.22, 0.20) if i == 3 else S("cloth", 0.6, 0.58, 0.5)
-            k.loft([el(x, q + 0.005 - h, w, d, i) for h, w, d in ((0, 0.19, 0.012), (0.04, 0.20, 0.03), (0.16, 0.205, 0.035), (0.30, 0.20, 0.03))], c, ends=(True, False))
+        if i in (3, 4):                                                       # long johns, striped, hung up by the waistband
+            c = (S("cloth", 0.60, 0.13, 0.10), S("cloth", 0.10, 0.17, 0.30))[i - 3]
+            el = lambda cx, cz, w, d, a=0.0: [(cx + w * math.cos(2 * math.pi * j / 18), yy + d * math.sin(2 * math.pi * j / 18) * (1 + 0.55 * math.sin(4 * j + a)), cz + 0.010 * math.sin(3 * j + a)) for j in range(18)][::-1]      # noqa: E731
+            wh = S("cloth", 0.62, 0.59, 0.50)
+            sw = lambda h: (0.19 + 0.05 * min(1.0, h / 0.28), 0.014 + 0.05 * min(1.0, h / 0.20))      # noqa: E731
+            H_ = [0.0, 0.05] + [0.05 + 0.05 * n for n in range(1, 6)]
+            for n, (h0, h1) in enumerate(zip(H_[:-1], H_[1:])):
+                k.loft([el(x, q + 0.005 - h, *sw(h), 0.6 * h * 10 + i) for h in (h0, h1)], IRON if n == 0 else c if n % 2 else wh, ends=(n == 0, n == 5))
             for s in (-1, 1):
-                k.loft([el(x + s * (0.10 + 0.02 * n + 0.01 * math.sin(4 * n + s)), q + 0.005 - h, w, d, n * 1.7 + s) for n, (h, w, d) in enumerate(((0.28, 0.10, 0.03), (0.45, 0.092, 0.038), (0.62, 0.080, 0.034), (0.80, 0.066, 0.036), (0.90, 0.056, 0.03), (0.93, 0.058, 0.026), (0.97, 0.052, 0.022)))], c, ends=(False, True))
+                leg = lambda h: (x + s * (0.125 + 0.06 * (h - 0.28)), q + 0.005 - h, 0.118 - 0.062 * (h - 0.28) / 0.70, 0.052 - 0.022 * (h - 0.28) / 0.70, 9 * h + s)      # noqa: E731
+                for n in range(14):
+                    h0 = 0.28 + 0.05 * n
+                    k.loft([el(*leg(h)) for h in (h0, h0 + 0.05)], IRON if n == 13 else c if n % 2 else wh, ends=(n == 0, n == 13))
         else:                                                                 # sock
             c = S("cloth", *((0.5, 0.5, 0.46), (0.2, 0.25, 0.14), (0.5, 0.12, 0.08))[i % 3])
             k.loft([el(x + ox, q + 0.005 - h, w, d, n + i) for n, (ox, h, w, d) in enumerate(((0, 0.0, 0.050, 0.010), (0, 0.05, 0.055, 0.020), (0.004, 0.16, 0.046, 0.022), (0.008, 0.25, 0.048, 0.024), (0.035, 0.31, 0.078, 0.026), (0.062, 0.36, 0.082, 0.022), (0.066, 0.385, 0.055, 0.010)))], c, ends=(True, True))
@@ -522,7 +531,13 @@ def crew(k, y1):
     for l in range(n):
         for i in range(n - l):
             for j in range(max(1, 4 - l // 2)):
-                k.cyl((70.2 + i * 0.36 + l * 0.18, y0 + 0.75 + j * 0.36 + (l // 2) * 0.18, l * 0.25), 0.17, 0.17, 0.245, RED_ if (i + j + l) % 5 else YEL, 10)
+                front, c = j == max(1, 4 - l // 2) - 1, (70.2 + i * 0.36 + l * 0.18, y0 + 0.75 + j * 0.36 + (l // 2) * 0.18, l * 0.25)
+                k.cyl(c, 0.17, 0.17, 0.245, METAL if front else RED_, 18 if front else 10)
+                if front:
+                    for z in (0.004, 0.226):
+                        k.lathe((c[0], c[1], c[2] + z), [(0.170, 0), (0.177, 0.005), (0.177, 0.011), (0.170, 0.016)], METAL, 18)
+                    k.lathe((c[0], c[1], c[2] + 0.028), [(0.172, 0), (0.172, 0.19)], RED_ if (i + l) % 5 else YEL, 18)
+                    wrap(k, "beans", 0.1735, math.pi / 2 + 0.25 * math.sin(i * 5 + l * 3), c[2] + 0.123, 0.30, 6, c[:2])
     k.quiet -= 1
     k.block(70.0, 73.5, y0 + 0.5, y0 + 2.1, 0, 1.1)
     k.plate("beans", (71.8, y0 + 0.03, 2.45), (-1, 0, 0), Z, w=1.5)
@@ -535,7 +550,7 @@ def crew(k, y1):
 # ------------------------------------------------------------------ the secret ---
 def secret(k):
     """stairs down behind the sign 'boiler room, very boring', then a hall with the wonder weapon"""
-    k.inside = True
+    k.inside = k.closed = True
     k.grid = 1.3
     x0, x1, y0, y1, F, C = 84.6, 112.0, -5.0, 20.0, -13.6, -1.1
     # stairs from (64.8, 0) to (84.6, F)
@@ -555,8 +570,12 @@ def secret(k):
         k.poly([(v, ya, zv - 0.4), (u, ya, zu - 0.4), (u, ya, zu + 2.7), (v, ya, zv + 2.7)], RAW)
         k.poly([(u, yb, zu - 0.4), (v, yb, zv - 0.4), (v, yb, zv + 2.7), (u, yb, zu + 2.7)], RAW)
         k.poly([(u, yb, zu + 2.7), (v, yb, zv + 2.7), (v, ya, zv + 2.7), (u, ya, zu + 2.7)], RAW)
-    for y in (ya + 0.06, yb - 0.06):
-        k.beam((a, y, 0.95), (b, y, F + 0.95), 0.06, 0.06, YEL)
+    for y in (ya + 0.09, yb - 0.09):
+        w = ya if y < (ya + yb) / 2 else yb
+        k.pipe([(a + 0.25, w, 0.80), (a + 0.25, y, 0.80), (b - 0.25, y, F + 1.12), (b - 0.25, w, F + 1.12)], 0.03, YEL, 8)          # both ends turn into the wall
+        for i in range(12):
+            t = (i + 0.7) / 12.4
+            k.beam((a + (b - a) * t, w, F * t + 0.86), (a + (b - a) * t, y, F * t + 0.93), 0.03, 0.03, IRON, up=X)
     k.quiet -= 1
     q = lambda y, dz: [(a - 0.4, y, dz), (b + 0.1, y, F + dz)]      # noqa: E731
     k.solid([p for y in (ya - 0.3, yb + 0.3) for dz in (0.0, -0.5) for p in q(y, dz)])
@@ -688,7 +707,7 @@ PATH = [(84.4, 0.0, 0.0), (286.0, 120.0, 22.0), (286.0, 260.3, 40.0)]
 
 
 def tunnel(k):
-    k.inside = True
+    k.inside = k.closed = True
     k.grid = 2.4
     w, prof = 2.0, [(-2.0, 0.0), (-2.0, 2.1)] + [(2.0 * math.cos(math.pi - math.pi * i / 6), 2.1 + 1.25 * math.sin(math.pi * i / 6)) for i in range(1, 6)] + [(2.0, 2.1), (2.0, 0.0)]
     P = [Vector(p) for p in PATH]
@@ -1007,6 +1026,13 @@ def pen(k):
             k.cyl((x + 5, s * (PB - 0.35), -0.4), 0.33, 0.33, 2.0, RUB, 10)
         k.box(0, PL - 1, *sorted((s * 20.4, s * 20.0)), PH - 3.0, PH - 2.5, YEL, bottom=True)
     k.box(PL - 10.4, PL - 10, -PB, PB, q, q + 0.14, YEL)
+    for i in range(12):                                                                                # calm water; the sea lies just below it
+        import kitmesh
+        g = kitmesh.K.poly(k, [(a_, b_, 0.30) for a_, b_ in ((i * 7.8 - 0.0, -PB), (i * 7.8 + 7.8, -PB), (i * 7.8 + 7.8, PB), (i * 7.8, PB))], St("smooth", dirt=False), ao=1.0)
+        g.material_index = 9
+    for s in (-1, 1):                                                                                  # weed and wet concrete at the water line
+        a = [(-3, s * (PB - 0.012), -0.2), (PL - 10, s * (PB - 0.012), -0.2), (PL - 10, s * (PB - 0.012), 0.75), (-3, s * (PB - 0.012), 0.75)]
+        k.poly(a if s > 0 else a[::-1], S("concrete", 0.055, 0.065, 0.040))
     k.box(60, 61.6, -20.4, 20.4, PH - 2.5, PH - 1.65, YEL, bottom=True)                                  # travelling crane
     k.box(59.6, 62.0, 13.0, 15.6, PH - 3.2, PH - 2.5, IRON, bottom=True)
     k.pipe([(60.8, 14.3, PH - 3.2), (60.8, 14.3, 6.0)], 0.05, RUB, 4)
@@ -1090,7 +1116,7 @@ def boat(k, x, y, z, yaw):
 
 def pen_stairs(k):
     """round shaft from the plateau (z = 0) down to the walkway of the pen"""
-    k.inside = True
+    k.inside = k.closed = True
     k.grid = 2.0
     R, F = 4.6, 2.0 - Z_PLATEAU
     door = math.pi / 2                                              # the passage of the pen lies at world -y = +y here
