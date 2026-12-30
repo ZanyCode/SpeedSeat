@@ -1,0 +1,170 @@
+// The life on Isla Tormenta in fast motion, with the plan and the ground of the game (Content/Data/fort_life.txt, fort_walk.bin).
+// Run:  UnrealEditor-Cmd.exe SpeedSeatFlight.uproject -ExecCmds="Automation RunTests SpeedSeat.Fort.Life;Quit" -unattended -nullrhi
+// The same and more over many hours, without Unreal: python Tools/fort_desk/run.py
+
+#include "Misc/AutomationTest.h"
+#include "FortLife.h"
+#include "FortLifeRun.h"
+
+#if WITH_DEV_AUTOMATION_TESTS
+
+namespace
+{
+	constexpr auto FortLifeFlags = EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter;
+	constexpr float Dt = 1.f / 20.f;
+
+	struct FPlay
+	{
+		FFortLifeSim S;
+		bool bOk = false;
+		std::vector<FFlObstacle> Visitor;
+
+		explicit FPlay(float Hour, uint32 Seed = 3)
+		{
+			bOk = AFortLife::ReadPlan(S) && AFortLife::ReadGround(S.Crowd.Ground);
+			if (!bOk) return;
+			S.Traffic.Start(7, 4, Seed);
+			S.Crowd.Start(S.Traffic, Seed);
+			S.Crowd.Settle(Hour);
+			S.Hour = Hour;
+		}
+		void Step()
+		{
+			std::vector<FFlObstacle> Road = Visitor;
+			S.Crowd.PeopleOnRoads(Road);
+			S.Traffic.Step(Dt, Road);
+			S.Hour = FMath::Fmod(S.Hour + Dt / 3600.f, 24.f);
+			S.Crowd.Step(Dt, S.Hour, S.Traffic, Visitor);
+			while (!S.Crowd.Wishes.empty())
+			{
+				const auto W = S.Crowd.Wishes.back();
+				S.Crowd.Wishes.pop_back();
+				std::vector<FFlVec> Way;
+				S.Crowd.Ground.FindWay(W.A, W.B, Way);
+				S.Crowd.Deliver(W, std::move(Way));
+			}
+		}
+		int32 Count(TFunctionRef<bool(const FFlPerson&)> F) const
+		{
+			int32 N = 0;
+			for (const FFlPerson& Q : S.Crowd.People) N += F(Q);
+			return N;
+		}
+	};
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FFortLifeTwentyMinutes, "SpeedSeat.Fort.Life.TwentyMinutes", FortLifeFlags)
+bool FFortLifeTwentyMinutes::RunTest(const FString&)
+{
+	FPlay P(9.f);
+	if (!TestTrue(TEXT("plan and ground"), P.bOk)) return false;
+	int32 Overlaps = 0, Touch = 0, Under = 0, Trips = 0;
+	float Stuck = 0.f;
+	std::vector<bool> Was(P.S.Traffic.Vehicles.size());
+	for (int32 n = 0; n < int32(1200.f / Dt); ++n)
+	{
+		P.Step();
+		const auto& V = P.S.Traffic.Vehicles;
+		for (size_t i = 0; i < V.size(); ++i)
+		{
+			Stuck = FMath::Max(Stuck, V[i].Blocked);
+			Trips += Was[i] && !V[i].bMoving;
+			Was[i] = V[i].bMoving;
+			for (size_t k = i + 1; k < V.size(); ++k) Overlaps += FFlTraffic::Overlap(V[i], V[k], 0.f);
+		}
+		const auto& Q = P.S.Crowd.People;
+		for (size_t i = 0; i < Q.size(); ++i)
+		{
+			if (Q[i].State == FFlPerson::Inside) continue;
+			for (size_t k = i + 1; k < Q.size(); ++k) Touch += Q[k].State != FFlPerson::Inside && FFlVec::Dist2D(Q[i].P, Q[k].P) < 0.45;
+			for (const FFlVehicle& C : V)
+			{
+				const FFlVec D = Q[i].P - C.Middle();
+				const double Cy = std::cos(C.Yaw()), Sy = std::sin(C.Yaw());
+				Under += std::abs(Cy * D.X + Sy * D.Y) < C.Length() * 0.5 && std::abs(-Sy * D.X + Cy * D.Y) < C.Shape.Half;
+			}
+		}
+	}
+	TestEqual(TEXT("vehicles that overlap"), Overlaps, 0);
+	TestEqual(TEXT("people in each other"), Touch, 0);
+	TestEqual(TEXT("people under a vehicle"), Under, 0);
+	TestTrue(FString::Printf(TEXT("nobody is stuck on the road (longest stop %.0f s)"), Stuck), Stuck < 60.f);
+	TestTrue(FString::Printf(TEXT("they get somewhere (%d trips)"), Trips), Trips > 30);
+	TestTrue(FString::Printf(TEXT("people find their way (%d gave up)"), P.S.Crowd.GaveUp), P.S.Crowd.GaveUp < 5);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FFortLifeDay, "SpeedSeat.Fort.Life.Day", FortLifeFlags)
+bool FFortLifeDay::RunTest(const FString&)
+{
+	auto Out = [](const FFlPerson& Q) { return Q.State != FFlPerson::Inside; };
+	FPlay Night(3.f), Morning(9.5f), Evening(17.f);
+	if (!TestTrue(TEXT("plan and ground"), Night.bOk && Morning.bOk && Evening.bOk)) return false;
+	for (int32 n = 0; n < 1200; ++n) { Night.Step(); Morning.Step(); Evening.Step(); }
+	const int32 N = Night.Count(Out), M = Morning.Count(Out);
+	TestTrue(FString::Printf(TEXT("at three in the night only guards and patrols are out (%d), by day most (%d)"), N, M), N > 0 && N < 12 && M > 30);
+	TestTrue(TEXT("the squad marches in the morning"), Morning.Count([](const FFlPerson& Q) { return Q.State == FFlPerson::InRank && FCStringAnsi::Strcmp(Q.Clip, "march") == 0; }) >= 6);
+	TestTrue(TEXT("football in the afternoon"), Evening.S.Crowd.bBall && Evening.Count([](const FFlPerson& Q) { return Q.State == FFlPerson::Playing; }) >= 8);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FFortLifeRunway, "SpeedSeat.Fort.Life.Runway", FortLifeFlags)
+bool FFortLifeRunway::RunTest(const FString&)
+{
+	FPlay P(10.f, 2);
+	if (!TestTrue(TEXT("plan and ground"), P.bOk)) return false;
+	float Longest = 0.f;
+	for (int32 Landing = 0; Landing < 6; ++Landing)
+	{
+		P.S.Traffic.bRunwayFree = true;
+		for (int32 n = 0; n < 3000; ++n) P.Step();
+		P.S.Traffic.bRunwayFree = false;
+		int32 Last = 0;
+		for (int32 n = 0; n < 3000; ++n) { P.Step(); if (P.S.Traffic.RunwayBusy()) Last = n; }
+		Longest = FMath::Max(Longest, Last * Dt);
+	}
+	TestTrue(FString::Printf(TEXT("the runway is empty %.0f s after somebody comes in, and stays so"), Longest), Longest < 100.f);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FFortLifeVisitors, "SpeedSeat.Fort.Life.Visitors", FortLifeFlags)
+bool FFortLifeVisitors::RunTest(const FString&)
+{
+	FPlay P(10.f);
+	if (!TestTrue(TEXT("plan and ground"), P.bOk)) return false;
+	// an aircraft, low over the camp
+	for (int32 n = 0; n < 200; ++n) P.Step();
+	P.S.Crowd.LowPass({ -480, 200, 60 }, 450.f);
+	int32 Heads = 0;
+	for (int32 n = 0; n < 60; ++n)
+	{
+		P.Step();
+		Heads = FMath::Max(Heads, P.Count([](const FFlPerson& Q) { return FCStringAnsi::Strcmp(Q.Clip, "look_up") == 0 || FCStringAnsi::Strcmp(Q.Clip, "wave") == 0; }));
+	}
+	TestTrue(FString::Printf(TEXT("they look up and wave (%d)"), Heads), Heads >= 8);
+	// on foot to every barrier
+	int32 Salutes = 0;
+	for (const FFlBarrier& B : P.S.Traffic.Barriers)
+	{
+		if (B.bLight) continue;
+		P.Visitor = { { B.P + FFlVec(4.5, 4.5), 0.4f, true } };
+		bool bSalute = false;
+		for (int32 n = 0; n < 160; ++n)
+		{
+			P.Step();
+			bSalute |= P.Count([&B](const FFlPerson& Q) { return Q.Role == "guard" && FCStringAnsi::Strcmp(Q.Clip, "salute") == 0 && FFlVec::Dist2D(Q.P, B.P) < 20; }) > 0;
+		}
+		TestTrue(FString::Printf(TEXT("barrier %s opens"), UTF8_TO_TCHAR(B.Name.c_str())), B.Open > 0.95f);
+		Salutes += bSalute;
+	}
+	TestTrue(TEXT("a guard salutes"), Salutes >= 1);
+	// somebody has something to say
+	for (const FFlPerson& Q : P.S.Crowd.People)
+		if (Q.State == FFlPerson::Staying && Q.Role == "mechanic") { P.Visitor = { { Q.P + FFlVec(3.0, 0.0), 0.4f, true } }; break; }
+	bool bSaid = false;
+	for (int32 n = 0; n < 1200 && !bSaid; ++n) { P.Step(); bSaid = P.S.Crowd.Speaker >= 0; }
+	TestTrue(TEXT("somebody says a line"), bSaid);
+	return true;
+}
+
+#endif

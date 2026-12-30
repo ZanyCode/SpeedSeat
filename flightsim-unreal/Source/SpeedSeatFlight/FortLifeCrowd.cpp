@@ -32,7 +32,7 @@ double FFlGround::HeightAt(double X, double Y) const
 bool FFlGround::Clear(const FFlVec& A, const FFlVec& B) const
 {
 	const double L = FFlVec::Dist2D(A, B);
-	const int N = int(L / 0.3) + 1;
+	const int N = int(L / 0.12) + 1;
 	const int CA = Cell(A.X, A.Y), CB = Cell(B.X, B.Y);
 	const bool bSlow = CA >= 0 && CB >= 0 && (Kind[CA] == Slow || Kind[CB] == Slow);
 	for (int i = 0; i <= N; ++i)
@@ -243,7 +243,7 @@ void FFlCrowd::Start(const FFlTraffic& T, uint32_t Seed)
 			const int N = int(D.Size2D() / 0.5);
 			for (int k = 0; k < N; ++k) R.Line.push_back(A + D * (double(k) / N));
 		}
-		for (int Pass = 0; Pass < 14 && R.Line.size() > 8; ++Pass)      // round corners
+		for (int Pass = 0; Pass < 40 && R.Line.size() > 8; ++Pass)      // round corners
 		{
 			std::vector<FFlVec> Soft = R.Line;
 			const size_t N = R.Line.size();
@@ -463,21 +463,25 @@ void FFlCrowd::Move(int Who, float Dt, const FFlTraffic& T, const std::vector<FF
 	if (There >= 0 && NearLane[There] && T.Coming(Next, 0.6f, 4.f) && !(Here >= 0 && NearLane[Here] && T.Coming(Q.P, 0.5f, 4.f))) V = 0.f;
 
 	Q.SideFor = std::max(Q.SideFor - Dt, 0.f);
+	Q.Back = std::max(Q.Back - Dt, 0.f);
 	float Yaw = Want;
 	bool bOpen = V <= 0.f;
 	if (!bOpen)
 	{
-		static const float Tries[] = { 0.f, 0.45f, 0.9f, 1.35f, 1.8f, -0.45f, -0.9f, -1.35f, -1.8f };
+		static const float Tries[] = { 0.f, 0.45f, 0.9f, 1.35f, 1.8f, -0.45f, -0.9f, -1.35f, -1.8f, 2.4f, -2.4f, 3.14f };
 		const double Reach = std::min(std::max(0.75, V * 0.55), std::max(Dist, 0.15));
 		for (float A : Tries)
 		{
+			if (std::abs(A) > 2.f && Q.Stuck < 1.f && Q.Back <= 0.f) break;      // steps back only when nothing else helps
 			const float Y = Want + A * Q.Side;
 			const FFlVec D(std::cos(Y), std::sin(Y));
 			const FFlVec P1 = Q.P + D * (Reach * 0.5), P2 = Q.P + D * Reach;
-			const bool bFloor = (Ground.CanStand(P1.X, P1.Y) && Ground.CanStand(P2.X, P2.Y)) || Dist < 1.6 || !Ground.CanStand(Q.P.X, Q.P.Y);
-			if (!bFloor || Taken(P1, Who, Body, T, Obstacles) || Taken(P2, Who, Body + 0.05f, T, Obstacles)) continue;
+			const FFlVec P0 = Q.P + D * 0.1;
+			const bool bFloor = (Ground.CanStand(P0.X, P0.Y) && Ground.CanStand(P1.X, P1.Y) && Ground.CanStand(P2.X, P2.Y)) || Dist < 1.6 || !Ground.CanStand(Q.P.X, Q.P.Y);
+			if (!bFloor || Taken(Q.P + D * 0.04, Who, Body, T, Obstacles) || Taken(P1, Who, Body, T, Obstacles) || Taken(P2, Who, Body + 0.05f, T, Obstacles)) continue;
 			Yaw = Y;
 			bOpen = true;
+			if (std::abs(A) > 2.f && Q.Back <= 0.f) Q.Back = Rng.Range(0.6f, 1.6f);
 			if (A < 0.f && Q.SideFor <= 0.f) { Q.Side = -Q.Side; Q.SideFor = 2.5f; }
 			break;
 		}
@@ -695,6 +699,18 @@ void FFlCrowd::PeopleOnRoads(std::vector<FFlObstacle>& Out) const
 void FFlCrowd::Step(float Dt, float InHour, const FFlTraffic& T, const std::vector<FFlObstacle>& Obstacles)
 {
 	Hour = InHour;
+	// a barrier begins to open: its guard salutes whoever comes through
+	for (const FFlBarrier& B : T.Barriers)
+	{
+		if (B.bLight || !B.bWanted || B.Open <= 0.f || B.Open > 0.08f) continue;
+		for (FFlPerson& Q : People)
+			if (Q.Role == "guard" && Q.State == FFlPerson::Staying && Q.React <= 0.f && FFlVec::Dist2D(Q.P, B.P) < 16.0)
+			{
+				Q.React = 4.5f;
+				Q.ReactYaw = float(std::atan2(B.P.Y - Q.P.Y, B.P.X - Q.P.X));
+				Q.ReactClip = "salute";
+			}
+	}
 	for (int i = 0; i < int(People.size()); ++i)
 	{
 		FFlPerson& Q = People[i];
@@ -736,10 +752,11 @@ void FFlCrowd::Step(float Dt, float InHour, const FFlTraffic& T, const std::vect
 		const bool bLast = Q.WayAt + 1 >= Q.Way.size();
 		Move(i, Dt, T, Obstacles, Q.Way[Q.WayAt], Q.Pace, bLast);
 		const double D = FFlVec::Dist2D(Q.P, Q.Way[Q.WayAt]);
-		if (D < (bLast ? 0.12 : 0.7))
+		if (D < (bLast ? (Q.Stuck > 2.f && Q.Duty >= -1 ? 0.9 : 0.12) : Q.Stuck > 2.f ? 1.4 : 0.7))
 		{
 			if (!bLast) { ++Q.WayAt; continue; }
 			Q.V = 0.f;
+			Q.Tries = 0;
 			Q.Clip = "idle";
 			Q.ClipSpeed = 0.f;
 			if (Q.Duty == -1) { Q.State = FFlPerson::Inside; Q.Wait = Rng.Range(20.f, 90.f); }
@@ -762,7 +779,19 @@ void FFlCrowd::Step(float Dt, float InHour, const FFlTraffic& T, const std::vect
 		else if (Q.Stuck > 6.f || Q.Astray > 600.f)
 		{
 			Q.Side = -Q.Side;
-			WalkTo(i, Q.Way.back());      // from here anew
+			if (++Q.Tries < 4) WalkTo(i, Q.Way.back());      // from here anew
+			else
+			{
+				// it does not work: stand here for a while, then something else
+				Q.Tries = 0;
+				Q.Stuck = Q.Astray = 0.f;
+				Q.State = FFlPerson::Staying;
+				Q.Clip = "idle";
+				Q.ClipSpeed = 0.f;
+				Q.Wait = Rng.Range(5.f, 12.f);
+				DropSpot(i);
+				++GaveUp;
+			}
 		}
 	}
 	for (FFlRank& R : Ranks) StepRank(R, Dt, T, Obstacles);

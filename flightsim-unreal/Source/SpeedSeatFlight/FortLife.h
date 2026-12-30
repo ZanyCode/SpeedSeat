@@ -1,0 +1,91 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/Actor.h"
+#include "Subsystems/WorldSubsystem.h"
+#include "FortLife.generated.h"
+
+class ACessnaPawn;
+class UInstancedStaticMeshComponent;
+class USpotLightComponent;
+class UStaticMeshComponent;
+
+/** Puts AFortLife into the game as soon as the military island is there. */
+UCLASS()
+class SPEEDSEATFLIGHT_API UFortLifeStart : public UTickableWorldSubsystem
+{
+	GENERATED_BODY()
+public:
+	virtual void Tick(float Dt) override;
+	virtual TStatId GetStatId() const override { RETURN_QUICK_DECLARE_CYCLE_STAT(UFortLifeStart, STATGROUP_Tickables); }
+	virtual bool DoesSupportWorldType(const EWorldType::Type T) const override { return T == EWorldType::Game || T == EWorldType::PIE; }
+
+private:
+	bool bDone = false;
+};
+
+/**
+ * The life on Isla Tormenta: lorries, cars, the follow-me car, the patrol boat, the people outdoors, barriers, the harbour crane, radar
+ * and rotor. Who is where is worked out by FFlTraffic, FFlCrowd and FFlGuide (FortLifeSim.h, FortLifeCrowd.h) on another thread; this
+ * actor only shows it, tells it where the player is, and passes on sounds and lines. Plan: Tools/make_fort_life.py.
+ *
+ *   -fortlife        there even without the level (tests)
+ *   -fortbake        scans the finished level: Content/Data/fort_walk.bin (where one can walk), Tools/out/fort_tags.json; then quits
+ *   -fortcost        logs the time on the game thread every 5 s
+ */
+UCLASS()
+class SPEEDSEATFLIGHT_API AFortLife : public AActor
+{
+	GENERATED_BODY()
+public:
+	AFortLife();
+	virtual void BeginPlay() override;
+	virtual void Tick(float Dt) override;
+	virtual void EndPlay(const EEndPlayReason::Type Why) override;
+
+	/** Content/Data/<Name> as lines of words: fort_life.txt. For the tests as well. */
+	static bool ReadPlan(struct FFortLifeSim& Sim);
+	/** Reads fort_walk.bin. */
+	static bool ReadGround(struct FFlGround& G);
+
+private:
+	struct FShownPerson { int32 Figure = -1, Instance = -1, Sport = -1; FString Clip; float Speed = -1.f, Lift = 0.f, LiftTo = 0.f; bool bOut = false, bSport = false; };
+	struct FShownCar { UStaticMeshComponent* Body = nullptr; int32 Wheels = 0; bool bLorry = true, bSolid = false; float FrontLift = 0.f, RearLift = 0.f, Roll = 0.f, FrontTo = 0.f, RearTo = 0.f, RollTo = 0.f, Nod = 0.f, Rev = 0.f; int32 Driver = -1; };
+	struct FWheel { FVector At; float Radius; float ScaleY; bool bSteer; };
+	struct FPart { TWeakObjectPtr<AActor> Actor; FRotator Rest; float Rpm = 0.f; int32 Barrier = -1; int32 Kind = 0; float Angle = 0.f; };
+
+	TSharedPtr<struct FFortLifeSim> Sim;
+	TArray<FShownPerson> Shown;
+	TArray<FShownCar> Cars;                   // as Sim's vehicles, then the follow-me car
+	TArray<FWheel> WheelsOf[2];               // lorry, car
+	TArray<FPart> Parts;
+	TArray<FVector> BoatLine;
+	double BoatAt = 0.0;
+	float Clock = 0.f, SinceLowPass = 100.f, SinceTower = 100.f, NoticeAge = 100.f, SinceSeen = 0.f, ShownHour = -1.f;
+	uint32 Frame = 0;
+	bool bShown = true, bWasFlying = false, bLanded = false, bAway = true, bLeadSaid = false;
+	double CostSum = 0.0, CostMost = 0.0;
+	int32 CostN = 0;
+
+	UPROPERTY() TArray<TObjectPtr<UInstancedStaticMeshComponent>> Figures;
+	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> Bodies;
+	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> Wheels[2];
+	UPROPERTY() TObjectPtr<UStaticMeshComponent> Boat;
+	UPROPERTY() TObjectPtr<UStaticMeshComponent> BoatRadar;
+	UPROPERTY() TObjectPtr<UStaticMeshComponent> Ball;
+	UPROPERTY() TArray<TObjectPtr<USpotLightComponent>> Beams;
+
+	UStaticMeshComponent* AddMesh(const TCHAR* Path, USceneComponent* Under = nullptr);
+	void FindParts();
+	void Hide(bool bHide);
+	void ShowPeople(const FVector& Eye, const FVector& Look);
+	void ShowCars(float Dt, const FVector& Eye, const FVector& Look);
+	void ShowBoat(float Dt, const FVector& Eye);
+	void ShowParts(float Dt, const FVector& Eye);
+	void Visitors(ACessnaPawn* P, float Dt);
+	void Hear();
+	void Say(ACessnaPawn* P, const FString& Text, float Seconds);
+	void Bake();
+	int32 FigureOf(const FString& Name);
+	double Ground(const FVector& At, double Up, double Down, double Otherwise) const;
+};

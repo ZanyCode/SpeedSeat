@@ -60,10 +60,11 @@ struct FFlPerson
 	size_t WayAt = 0;
 	int Asked = 0;              // number of the way it waits for, 0 = none
 	float Pace = 1.4f;
-	float Stuck = 0.f, Side = 1.f, SideFor = 0.f, Astray = 0.f;
+	float Stuck = 0.f, Side = 1.f, SideFor = 0.f, Back = 0.f, Astray = 0.f;
 	// what it does for a moment instead: greeting, looking up
 	float React = 0.f, ReactYaw = 0.f, Calm = 0.f, Quiet = 0.f;
 	const char* ReactClip = "";
+	int Tries = 0;              // how often it got stuck on this way
 	int Slot = 0;               // in a rank or a team
 };
 
@@ -94,6 +95,8 @@ public:
 	std::vector<FFlEvent> Events;         // whistle, cheer, march, kick
 	/** Somebody has something to say to the player: number of the person, or -1. The actor sets it back. */
 	int Speaker = -1;
+	/** How often somebody could not get where he wanted (tests). */
+	int GaveUp = 0;
 
 	struct FPitch { FFlVec C; float Yaw = 0.f, Half = 30.f, Wide = 20.f; bool bThere = false; } Pitch;
 	FFlVec Ball, BallV;

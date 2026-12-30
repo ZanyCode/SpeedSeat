@@ -14,6 +14,8 @@ Everything about lanes is worked out here, so that the game only has to follow l
 import json
 import math
 import os
+import struct
+import zlib
 
 import fort_life_places
 import numpy as np
@@ -520,6 +522,28 @@ def speeds():
 
 
 
+def first_walk(height):
+    """Content/Data/fort_walk.bin from the bare terrain, until the game has scanned the finished level (-fortbake)"""
+    f = os.path.join(os.path.dirname(HERE), "Content", "Data", "fort_walk.bin")
+    if os.path.exists(f) and struct.unpack("<4s5i", open(f, "rb").read(24))[5]:
+        return
+    x0, y0, nx, ny = -960, -500, 1900, 1500
+    X, Y = np.meshgrid(np.arange(nx) + x0 + .5, np.arange(ny) + y0 + .5, indexing="ij")
+    h = height(np.stack([X.ravel(), Y.ravel()], 1)).reshape(nx, ny)
+    gx, gy = np.gradient(h)
+    kind = ((h > .4) & (np.hypot(gx, gy) < .55)).astype(np.uint8)
+    try:        # the houses, where they are planned
+        from fort_buildings_places import HOUSES
+        for _, hx, hy, yaw, a, b, _ in HOUSES:
+            c, t = np.cos(np.radians(yaw)), np.sin(np.radians(yaw))
+            u, v = (X - hx) * c + (Y - hy) * t, -(X - hx) * t + (Y - hy) * c
+            kind[(abs(u) < a + .3) & (abs(v) < b + .3)] = 0
+    except ImportError:
+        pass
+    raw = kind.tobytes() + (np.clip(h, -300, 320) * 100).astype("<i2").tobytes()
+    open(f, "wb").write(struct.pack("<4s5i", b"FWK1", x0, y0, nx, ny, 0) + zlib.compress(raw, 9))
+
+
 def main():
     nodes, where = build()
     n_zones = zones()
@@ -582,6 +606,20 @@ def main():
     for name, s, i, kind in barriers:
         L.append(f"{kind} {name} {s.id} {i}")
     L += fort_life_places.lines()
+    first_walk(height)
+    # the patrol boats: a round through the mouth of the bay, a point every 5 m
+    b = catmull(fort_life_places.BOATS, True, 5.0)
+    for x, y in b[::4]:
+        for dx, dy in ((0, 0), (9, 0), (-9, 0), (0, 9), (0, -9)):
+            if height([[x + dx, y + dy]])[0] > -3.5:
+                print(f"boat: only {-height([[x + dx, y + dy]])[0]:.1f} m of water at {x:.0f} {y:.0f}")
+                break
+    L.append("boat " + " ".join(f"{x:.1f} {y:.1f}" for x, y in b[:-1]))
+    # moving parts of the vehicles
+    V = {v["name"]: v for v in json.load(open(os.path.join(HERE, "fort_vehicles.json"), encoding="utf-8"))["life"]}
+    for n, k in (("lorry", "lorry_tarp"), ("car", "car")):
+        for i, w in enumerate(V[k]["wheels"]):
+            L.append(f"wheel {n} {V[k]['radius']} " + " ".join(map(str, w)) + f" {int(i in V[k]['steer'])}")
     P = np.concatenate([s.p for s in segs])
     for g, S in fort_life_places.SPOTS.items():
         for x, y, *_ in S:

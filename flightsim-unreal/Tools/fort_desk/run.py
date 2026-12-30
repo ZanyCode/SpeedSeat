@@ -3,6 +3,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TOOLS = os.path.dirname(HERE)
@@ -21,10 +22,15 @@ if b.returncode:
     print("\n".join([x for x in b.stdout.splitlines() if "error" in x][:12]) or b.stderr[-2000:])
     sys.exit(1)
 print("\n".join(x for x in b.stdout.splitlines() if "warning" in x))
+walk = os.path.join(os.path.dirname(TOOLS), "Content", "Data", "fort_walk.bin")
+raw = os.path.join(out, "walk.raw")
+if os.path.exists(walk):
+    b = open(walk, "rb").read()
+    open(raw, "wb").write(b[4:20] + zlib.decompress(b[24:]))
 data = os.path.join(os.path.dirname(TOOLS), "Content", "Data", "fort_life.txt")
 seconds, seeds = (sys.argv[1:] + ["1200", "1,2,3"][len(sys.argv) - 1:])[:2]
 bad = 0
 for seed in seeds.split(","):
     print("--- seed", seed, flush=True)
-    bad |= subprocess.run([os.path.join(out, "fort.exe"), data, seconds, seed, os.path.join(os.path.dirname(TOOLS), "Saved", "fort_walk.raw")]).returncode
+    bad |= subprocess.run([os.path.join(out, "fort.exe"), data, seconds, seed, raw]).returncode
 sys.exit(bad)

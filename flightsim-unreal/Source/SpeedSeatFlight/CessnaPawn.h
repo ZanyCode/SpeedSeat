@@ -325,6 +325,8 @@ private:
 	void UpdateGrass(class APlayerController* Pc);
 public:
 	/** What the HUD says for a moment after a switch (key N: new and old grass, for comparing). */
+	/** The vehicle the person got out of, null when there is none. */
+	const FPlayerModel* ParkedVehicle() const { return Parked.Get(); }
 	FString Notice;
 	float NoticeLeft = 0.f;
 private:

@@ -1,3 +1,5 @@
+#include <chrono>
+#include <cstring>
 // Desk test of FortLifeSim: run.py
 #include "FortLifeCrowd.h"
 #include <algorithm>
@@ -92,8 +94,11 @@ int main(int Argc, char** Argv)
 	C.Settle(Hour0);
 	int PeopleTouch = 0, UnderCar = 0, InWall = 0, NoWay = 0, Ways = 0, Arrivals = 0;
 	float LongestStuck = 0.f, FastestP = 0.f;
-	std::map<std::string, int> Heard, NoWayTo;
+	std::map<std::string, int> StuckAt, Asks, Heard, NoWayTo;
 	std::vector<FFlObstacle> OnRoad;
+	double CrowdS = 0.0;
+	int Calls = 0, Opened = 0, Saluted = 0, Lines = 0;
+	bool bSaluted = false;
 	printf("%zu stretches, %zu stops, %zu vehicles\n", T.Segs.size(), T.Stops.size(), T.Vehicles.size());
 	const float Dt = 1.f / 20.f;
 	int Bad = 0, Trips = 0, Overlaps = 0;
@@ -107,11 +112,24 @@ int main(int Argc, char** Argv)
 	for (int n = 0; n < int(Seconds / Dt); ++n)
 	{
 		const float Time = n * Dt;
-		T.bRunwayFree = !(Seed % 2 == 0 && n % 4000 > 3000);
+		T.bRunwayFree = !(Seed % 2 == 0 && n % 12000 > 8000);
 		if (!T.bRunwayFree) { Busy += T.RunwayBusy(); LongestBusy = std::max(LongestBusy, Busy * Dt); } else Busy = 0;
 		std::vector<FFlVec> Before;
 		for (auto& V : T.Vehicles) Before.push_back(V.FrontAxle);
+		// a visitor on foot stands for a minute at each barrier, one step beside the lane
+		std::vector<FFlObstacle> Visit;
+		const int Leg = n / 1200;
+		if (Leg % 4 == 1)
+		{
+			std::vector<int> Arms;
+			for (int b = 0; b < int(T.Barriers.size()); ++b) if (!T.Barriers[b].bLight) Arms.push_back(b);
+			const auto& Bar = T.Barriers[Arms[Leg / 4 % Arms.size()]];
+			Visit.push_back({ Bar.P + FFlVec(4.5, 4.5), 0.4f, true });
+			if (n % 1200 == 200) { ++Calls; Opened += Bar.Open > 0.9f; }
+			if (n % 1200 == 1199) { Saluted += bSaluted; bSaluted = false; }
+		}
 		OnRoad.clear();
+		for (auto& O : Visit) OnRoad.push_back(O);
 		C.PeopleOnRoads(OnRoad);
 		T.Step(Dt, OnRoad);
 		T.Events.clear();
@@ -119,7 +137,11 @@ int main(int Argc, char** Argv)
 		std::vector<int> OldState;
 		for (auto& Q : C.People) { Old.push_back(Q.P); OldState.push_back(Q.State); }
 		const float Hour = std::fmod(Hour0 + Time * HourPerS, 24.f);
-		C.Step(Dt, Hour, T, None);
+		const auto Clock0 = std::chrono::steady_clock::now();
+		C.Step(Dt, Hour, T, Visit);
+		CrowdS += std::chrono::duration<double>(std::chrono::steady_clock::now() - Clock0).count();
+		for (auto& Q : C.People) if (!Visit.empty() && Q.Role == "guard" && !std::strcmp(Q.Clip, "salute") && FFlVec::Dist2D(Q.P, Visit[0].P) < 20) bSaluted = true;
+		if (C.Speaker >= 0) { ++Lines; C.Speaker = -1; }
 		if (n % 2400 == 1200) C.LowPass({ -480, 200, 80 }, 500.f);
 		for (auto& E : C.Events) ++Heard[E.What];
 		C.Events.clear();
@@ -129,6 +151,9 @@ int main(int Argc, char** Argv)
 			C.Wishes.pop_back();
 			std::vector<FFlVec> Way;
 			++Ways;
+			{ const auto& Q = C.People[W.Who]; if (Q.Tries == 3) { const auto& T_ = T; char Tx[200]; snprintf(Tx, 200, "%s%d (%.0f %.0f)->(%.0f %.0f) kind %d", Q.Role.c_str(), Q.Duty, Q.P.X, Q.P.Y, W.B.X, W.B.Y, int(G.Kind[G.Cell(W.B.X, W.B.Y)])); ++StuckAt[Tx];
+				if (StuckAt.size() < 9) { printf("  %.0f s %s side %.0f:", Time, Tx, Q.Side); for (auto& O : C.People) if (&O != &Q && O.State && FFlVec::Dist2D(O.P, Q.P) < 1.6) printf(" [%s%d state %d clip %s %.2f m]", O.Role.c_str(), O.Duty, O.State, O.Clip, FFlVec::Dist2D(O.P, Q.P)); const double a = std::atan2(Q.Way.empty() ? W.B.Y - Q.P.Y : Q.Way[0].Y - Q.P.Y, W.B.X - Q.P.X); printf(" coming %d\n", int(T_.Coming(Q.P + FFlVec(std::cos(a), std::sin(a)), 0.6f, 4.f))); } } }
+			++Asks[C.People[W.Who].Role + std::to_string(C.People[W.Who].Duty)];
 			if (!C.Ground.FindWay(W.A, W.B, Way)) { ++NoWay; ++NoWayTo[std::to_string(int(W.B.X)) + "," + std::to_string(int(W.B.Y))]; }
 			C.Deliver(W, std::move(Way));
 		}
@@ -183,9 +208,12 @@ int main(int Argc, char** Argv)
 	printf("people: %d ways (%d not found), %d arrivals, touches %d, under a vehicle %d, in walls %d, longest stuck %.0f s, fastest %.1f m/s, goals %d:%d\n", Ways, NoWay, Arrivals, PeopleTouch, UnderCar, InWall, LongestStuck, FastestP, C.Goals[0], C.Goals[1]);
 	for (auto& E : Heard) printf("  %s %d", E.first.c_str(), E.second);
 	printf("\n");
+	for (auto& E : Asks) printf("  %s:%d", E.first.c_str(), E.second);
+	for (auto& E : StuckAt) printf("\n  stuck %s: %d", E.first.c_str(), E.second);
 	for (auto& E : NoWayTo) printf("  no way to %s: %d", E.first.c_str(), E.second);
+	printf("\ncrowd without ways %.1f us per step; %d visits at a barrier: %d opened, %d salutes; %d lines said, %d gave up", CrowdS * 1e6 / (Seconds / Dt), Calls, Opened, Saluted, Lines, C.GaveUp);
 	printf("\nrunway empty after at most %.0f s\n", LongestBusy);
 	for (auto& V : Visits) printf("  %s %d", V.first.c_str(), V.second);
 	printf("\n");
-	return Bad || Overlaps || PeopleTouch || UnderCar || InWall ? 1 : 0;
+	return Bad || Overlaps || LongestBusy > 100 || Opened != Calls || C.GaveUp > 3 + Seconds / 600 || PeopleTouch || UnderCar || InWall ? 1 : 0;
 }

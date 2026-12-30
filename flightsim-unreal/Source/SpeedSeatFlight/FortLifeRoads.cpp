@@ -487,6 +487,8 @@ void FFlTraffic::Step(float Dt, const std::vector<FFlObstacle>& Obstacles)
 	for (FFlBarrier& B : Barriers)
 	{
 		if (B.bLight) { B.Open = bRunwayFree ? 1.f : 0.f; continue; }
+		for (const FFlObstacle& O : Obstacles)          // a visitor, on foot or in the jeep
+			if (O.bPlayer && FFlVec::Dist2D(O.P, B.P) < 14.0) B.Hold = std::max(B.Hold, 2.f);
 		B.Hold = std::max(B.Hold - Dt, 0.f);
 		const bool bWant = B.Hold > 0.f;
 		if (bWant != B.bWanted) { B.bWanted = bWant; Events.push_back({ "barrier", B.P }); }

@@ -11,13 +11,15 @@ TAGS = json.load(open(TAGS, encoding="utf-8")) if os.path.exists(TAGS) else {}
 # door: x, y, heading out of the house
 HOMES = {
     "kaserne_1": (-556, -20, 0), "kaserne_2": (-556, 30, 0), "kaserne_3": (-556, 80, 0), "kueche": (-505, 130, 0), "wache": (-385, 180, 0), "werkstatt": (-505, 520, 0),
-    "tower": (-835, 560, 0), "hafenbuero": (-262, -120, 0), "bunker": (470, 330, 180), "shelter_1": (-640, 700, 0), "radarhaus": (838, 640, 180), "silohaus": (735, 95, 0),
+    "tower": (-835, 560, 0), "hafenbuero": (-262, -120, 0), "bunker": (470, 330, 180), "shelter_1": (-735, 662, 180), "radarhaus": (838, 640, 180), "silohaus": (735, 95, 0),
 }
 PITCH = (-535, 225, 90, 27, 17)             # middle, heading of its long side, half length, half width
 PARADE = (-440, 60, 15, 24)                 # middle, half along x, half along y
 
 # the follow-me car: its own place; where a visitor's aircraft is parked; the runway; the way from the runway to the stand
 GUIDE = {"home": (-762, 262, 180), "stand": (-790, 330), "runway": (-900, -650, -900, 950), "exit": (-900, 235, -870, 250, -835, 250, -808, 285)}
+
+BOATS = [(0, -180), (-20, -420), (10, -720), (0, -1000), (-60, -1300), (-150, -1700), (100, -1800), (80, -1350), (90, -1000), (110, -720), (170, -450), (200, -250), (140, -130)]
 
 
 def row(x, y, n, dx, dy, yaw, clip, lo, hi):
@@ -43,7 +45,7 @@ SPOTS = {
     "hafen": row(-226, -190, 3, 0, -9, 0, "work", 40, 120) + row(-222, -300, 3, 0, -8, 0, "work", 40, 120) + ring(-252, -170, 1.1, 2, "talk", 30, 90) + [(-262, -400, 0, "idle", 30, 80)],
     "angeln": row(-197.5, -90, 3, 0, -7, 0, "fish", 300, 900),
     "vorfeld": row(-780, 180, 2, 0, 70, 180, "work", 60, 150) + row(-790, 420, 3, 6, 0, 90, "work", 60, 150) + ring(-740, 300, 1.1, 3, "talk", 30, 90) + [(-835, 330, 180, "look_up", 20, 50)],
-    "shelter": row(-655, 700, 3, 0, 55, 270, "work", 50, 140) + ring(-632, 780, 1.1, 2, "talk", 30, 80),
+    "shelter": row(-745, 668, 3, 0, 55, 0, "work", 50, 140) + ring(-752, 740, 1.1, 2, "talk", 30, 80),
     "gipfel": [(806, 590, 200, "look_up", 60, 160), (845, 625, 90, "work", 60, 160), (800, 650, 300, "idle", 60, 160)],
     "silo": [(742, 75, 0, "work", 60, 160), (775, 90, 270, "talk", 40, 100), (775, 88.6, 90, "talk", 40, 100), (730, 30, 45, "idle", 40, 100)],
 }
@@ -68,17 +70,24 @@ PEOPLE = [
 ]
 
 
+FIGURES = {"mechanic": ("mechanic_m", "mechanic_f"), "officer": ("officer", "radar"), "docker": ("sailor", "soldier_b", "sailor", "soldier_g")}
+SOLDIERS = ("soldier_a", "soldier_f", "soldier_b", "soldier_c", "soldier_g", "soldier_d")
+
+
 def figure(role, n):
-    try:
-        F = json.load(open(os.path.join(HERE, "fort_people.json"), encoding="utf-8"))["figures"]
-    except (OSError, ValueError, KeyError):
-        F = {"soldier_a": {}}
-    mine = [k for k, v in F.items() if role in (v.get("what") or "").lower() or k.startswith(role)] or [k for k in F if k.startswith("soldier")]
-    return sorted(mine)[n % len(mine)]
+    f = FIGURES.get(role, SOLDIERS)
+    return f[n % len(f)]
 
 
 def homes():
     r = dict(HOMES)
+    try:        # in front of the houses, where they are planned
+        from fort_buildings_places import HOUSES
+        for _, x, y, yaw, a, _b, n in HOUSES:
+            if n:
+                r[n] = (x + (a + 1.0) * math.cos(math.radians(yaw)), y + (a + 1.0) * math.sin(math.radians(yaw)), yaw)
+    except ImportError:
+        pass
     for t in TAGS.get("FortHome", []):
         r[t["name"]] = (t["x"], t["y"], t["yaw"])
     return r
