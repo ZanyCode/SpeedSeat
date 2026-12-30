@@ -22,7 +22,7 @@ import fort_vehicle_places as V      # noqa: E402
 AREAS = {"lager": (-600, -72, -330, 312), "hof": (-572, 436, -372, 690), "hafen": (-300, -470, -176, -56)}      # x0, y0, x1, y1
 INFO = json.load(open(os.path.join(HERE, "out", "fort", "mesh", "fort.json"), encoding="utf-8"))
 VEH = {"lorry": (4.2, 1.6), "car": (2.3, 1.1), "generator": (2.4, 1.2), "cargo": (2.6, 1.2), "covered": (2.8, 1.3), "forklift": (2.0, 1.0)}
-SIZE = {"kit:bench": (0.5, 1.1), "kit:laundry_line": (0.4, 3.0), "kit:lamp_post": (0.4, 0.4), "kit:crate_stack": (1.3, 1.3), "kit:trestles": (0.8, 1.4), "bin_": (0.4, 0.4), "cone": (0.2, 0.2), "turning": (13.0, 22.0)}
+SIZE = {"kit:bench": (0.5, 1.1), "kit:laundry_line": (0.4, 3.0), "kit:lamp_post": (0.4, 0.4), "kit:crate_stack": (1.3, 1.3), "kit:trestles": (0.8, 1.4), "bin_": (0.4, 0.4), "cone": (0.2, 0.2), "turning": (13.0, 22.0), "aisle": (4.5, 20.0)}
 
 
 def rect(x, y, yaw, a0, a1, b0, b1):

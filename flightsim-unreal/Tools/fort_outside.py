@@ -1718,7 +1718,7 @@ def parade(k):
             x, y = -16 + 32 * i / n, -25 + 50 * j / m
             k.box(x + 0.02, x + 4 - 0.02, y + 0.02, y + 50 / m - 0.02, -0.3, 0.05, CON2.but(col=tuple(v * g for v in CON2.col), dirt=False), skip="b") if k.lod < 2 else None
     if k.lod == 2:
-        k.box(-16, 16, -25, 25, -0.3, 0.05, CON2)
+        k.box(-16, 16, -25, 25, -0.3, 0.05, CON2.but(dirt=False))
     k.quiet -= 1
     k.block(-16, 16, -25, 25, -0.3, 0.05)
     k.print_("emblem", (0, 0, 0.062), (0, -1, 0), (1, 0, 0), w=13.0)
@@ -2052,6 +2052,22 @@ def turning(k):
     k.quiet -= 1
 
 
+def aisle(k):
+    """40 m of wheel tracks along y in an aisle (9 m wide), oil drops where lorries stand"""
+    k.quiet += 1
+    n = (14, 8, 5)[k.lod]
+    for i, (x0, amp, ph, y0, y1) in enumerate(((-1.6, 0.6, 0.0, -20, 20), (1.7, 0.5, 2.0, -20, 14), (0.4, 1.5, 4.0, -12, 20))):
+        for d in (-0.95, 0.95):
+            k.strip([(x0 + d + amp * math.sin(ph + (y0 + (y1 - y0) * j / n) * 0.11), y0 + (y1 - y0) * j / n) for j in range(n + 1)], 0.36, 3 if i == 1 else 2, 0.022 + 0.003 * i, 0.17)
+    r = k.rnd
+    for x, y, q in ((-3.4, -15.0, 0.9), (3.5, -8.0, 1.3), (3.0, -6.2, 0.5), (-3.8, 2.0, 0.7), (0.5, 7.0, 0.6), (3.6, 13.0, 1.0), (-3.2, 15.5, 1.2)):
+        m = 9 if k.lod < 2 else 6
+        ring = [(x + q * r.uniform(0.7, 1.25) * math.cos(2 * math.pi * j / m), y + q * r.uniform(0.7, 1.25) * math.sin(2 * math.pi * j / m)) for j in range(m)]
+        for j in range(m):
+            k.yard([(x, y), ring[j], ring[(j + 1) % m]], (1.0, 0.0, 0.0), 3, 0.042)
+    k.quiet -= 1
+
+
 def cone(k):
     """traffic cone with two white bands"""
     n = (12, 8, 5)[k.lod]
@@ -2145,4 +2161,4 @@ def gym(k):
 
 
 NAMES = """tent veg camp_paths stones planter signpost shade drums campfire paving camp_ground parade barrack mess hq sandbags guardhouse barrier_post barrier_arm halt_sign guard_seat tool_cart step_ladder tray_table watchtower water_tower fence_sec gate flagpole flag goal scoreboard genset mast fort_tower
-shelter_1 shelter_2 shelter_3 shelter_4 container_a container_b container_c container_d quay crane_base crane_top store crates mole_light workshop fuel_tanks carport shed kerb bays_5 bays_4 turning cone pipe_run crate_row fuel_point gym tyres emplacement radome radar_post radar_dish""".split()
+shelter_1 shelter_2 shelter_3 shelter_4 container_a container_b container_c container_d quay crane_base crane_top store crates mole_light workshop fuel_tanks carport shed kerb bays_5 bays_4 turning aisle cone pipe_run crate_row fuel_point gym tyres emplacement radome radar_post radar_dish""".split()

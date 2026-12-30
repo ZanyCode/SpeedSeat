@@ -30,7 +30,7 @@ INSIDE = {"bunker": 1500, "crewrooms": 60, "secret": 120, "tunnel": 120, "silo":
 LOD_DIST = {"small": (25.0, 80.0), "house": (70.0, 230.0), "large": (120.0, 380.0)}
 SMALL = {"veg", "campfire", "stones", "planter", "signpost", "shade", "drums", "guardhouse", "barrier_post", "barrier_arm", "halt_sign", "guard_seat", "tool_cart", "step_ladder", "tray_table", "fence_sec", "flagpole", "flag", "goal", "scoreboard", "genset", "crates", "tyres"}
 LARGE = {"hq", "fort_tower", "water_tower", "shelter_1", "shelter_2", "shelter_3", "shelter_4", "store", "workshop", "radome", "portal", "pen_portal", "silo_top", "crane_base", "crane_top", "mast"}
-NO_SHADOW = {"turning", "bays_5", "bays_4", "kerb", "camp_paths", "camp_ground", "paving", *INSIDE}
+NO_SHADOW = {"turning", "aisle", "bays_5", "bays_4", "kerb", "camp_paths", "camp_ground", "paving", *INSIDE}
 
 
 # ------------------------------------------------------------------ materials ---
