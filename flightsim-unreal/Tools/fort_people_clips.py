@@ -1,0 +1,610 @@
+"""How the garrison of Isla Tormenta moves: every clip is a list of poses (people_figures.Pose), one row of the bone texture each.
+
+Rows are the same for every figure, so a clip is only (first row, number of rows, loops per second, metres per loop).
+"""
+import math
+
+from mathutils import Matrix, Vector
+
+import people_figures as PF
+from people_mh import rot
+
+TAU = 2 * math.pi
+WALK, RUN = 1.6, 3.0                                           # metres of a whole cycle (two steps), the same for every body: no figure slides
+
+
+def smooth(a, b, x):
+    t = max(0.0, min(1.0, (x - a) / (b - a)))
+    return t * t * (3 - 2 * t)
+
+
+def held(p, M):
+    """where the thing in the hands is (matrix from the frame of the thing to the world, metres of this body)"""
+    p.held = M
+
+
+# ---------------------------------------------------------------- walking
+
+def legs(p, t, way, stance=.60, lift=.11, wide=.065, bob=.016, low=.028, tip=3, yaw=5, sway=.018):
+    """feet of a walk: the one on the ground goes back exactly as fast as the body goes on; `way` = metres of the cycle"""
+    way = way * stance / p.k
+    p.hips(0.0, sway * math.sin(TAU * (t - .02)), low + bob * math.cos(2 * TAU * (t - .05)), -yaw * math.cos(TAU * t), 2.5 * math.sin(TAU * (t - .05)), tip)
+    for s, sg, q in (("L", 1, t % 1), ("R", -1, (t + .5) % 1)):
+        if q < stance:
+            u = q / stance
+            x = way * (.5 - u)
+            tp = -16 * max(0, 1 - u / .16) + 40 * max(0, (u - .62) / .38) ** 1.5
+            toes, up = max(0, tp) * .8, .018 * max(0, 1 - u / .16)
+        else:
+            u = (q - stance) / (1 - stance)
+            x = way * (-.5 + u * u * (3 - 2 * u))
+            up = lift * math.sin(math.pi * u ** .8) * (1 - .35 * u)
+            tp, toes = 40 * (1 - u) ** 1.4 - 16 * u ** 2, 0
+        p.foot(s, x, sg * wide, sg * 5, up=up, tip=tp, toes=toes)
+
+
+def walk(t, way=None):
+    def f(p):
+        legs(p, t, way or WALK)
+        w = math.cos(TAU * t)
+        p.spine(3, 0, 9 * w)
+        p.head(0, 3)
+        for s, k in (("L", -w), ("R", w)):
+            p.arm(s, (.03 + .18 * k, .075, -.500 + .045 * k * k + .02 * max(0, k)), (-1, .35, 0), fingers=(.18 + .45 * k, -.05, -1), back=(.25, 1, .05))
+            p.relax(s, 1.1)
+    return f
+
+
+def run(t):
+    """4 m/s: each foot is on the ground for a third of the cycle, in between the body flies"""
+    stance = .34
+
+    def f(p):
+        way = RUN * stance / p.k
+        h = math.cos(2 * TAU * (t - stance / 2))                # lowest in the middle of each stance
+        p.hips(0.0, .010 * math.sin(TAU * (t - .02)), .050 + .034 * h, -9 * math.cos(TAU * t), 3 * math.sin(TAU * (t - .05)), 9)
+        for s, sg, q in (("L", 1, t % 1), ("R", -1, (t + .5) % 1)):
+            if q < stance:
+                u = q / stance
+                x, up = .04 + way * (.40 - u), 0.0
+                tp = -6 * max(0, 1 - u / .25) + 46 * max(0, (u - .45) / .55) ** 1.4
+                toes = max(0, tp) * .8
+            else:
+                u = (q - stance) / (1 - stance)
+                x = .04 + way * (-.60 + smooth(.08, .95, u)) + .10 * math.sin(math.pi * smooth(.5, 1, u))
+                up = .40 * math.sin(math.pi * min(1, u ** .62)) ** 1.1 * (1 - .45 * u) + .05 * math.sin(math.pi * u)
+                tp = 46 + 38 * math.sin(math.pi * min(1, u * 1.35)) - 52 * smooth(.35, 1, u)
+                toes = 0
+            p.foot(s, x, sg * .045, sg * 4, up=up, tip=tp, toes=toes)
+        w = math.cos(TAU * (t - .04))
+        p.spine(9, 0, 14 * w)
+        p.head(0, 4)
+        for s, k in (("L", -w), ("R", w)):                     # elbows bent, the fists go from the hip to the chest
+            p.arm(s, (.14 + .20 * k, .075 - .05 * max(0, k), -.31 + .13 * k), (-1, .32, -.25), fingers=(.75 + .1 * k, -.25 * max(0, k) - .05, .10 + .75 * k), back=(.1, 1, .15))
+            p.fist(s, .75)
+    return f
+
+
+def idle(t):
+    def f(p):
+        w = math.sin(TAU * t)
+        p.hips(0.0, -.012 + .014 * w, .008, 1, -1.5 + 1.6 * w)
+        p.foot("L", .04, .105, 12), p.foot("R", -.01, -.095, -10)
+        p.spine(1 + .8 * math.sin(2 * TAU * t), 1.5 - 1.6 * w, 2 * w)
+        p.head(9 * math.sin(TAU * t + 1), 2)
+        p.hang("L", .02, .035), p.hang("R", .03, .035)
+    return f
+
+
+def loop(f, n):
+    return [f(i / n) for i in range(n)]
+
+
+def march(t):
+    """drill: straight arms, the knee comes up, the foot comes down flat"""
+    def f(p):
+        legs(p, t, MARCH, lift=.17, bob=.012, tip=0, yaw=2, wide=.055, sway=.006)
+        w = math.cos(TAU * t)
+        p.spine(-2, 0, 4 * w)
+        p.head(0, -1)
+        for s, k in (("L", -w), ("R", w)):
+            q = math.radians(38 * k if k > 0 else 26 * k)
+            p.arm(s, (.02 + .53 * math.sin(q), .060, -.53 * math.cos(q)), (-1, .15, 0), fingers=(math.sin(q), 0, -math.cos(q)), back=(.1, 1, .05))
+            p.fist(s, .9)
+    return f
+
+
+def carry(t):
+    """walking with a crate before the belly"""
+    def f(p):
+        legs(p, t, WALK, lift=.09, yaw=3, low=.035)
+        p.spine(-6, 0, 2 * math.cos(TAU * t))
+        p.head(0, 7)
+        crate_arms(p)
+    return f
+
+
+def crate_arms(p):
+    for s in "LR":
+        p.arm(s, (.29, .055, -.345), (-1, .6, -.3), fingers=(.95, -.35, .05), back=(.1, .55, -.9))
+        p.r.fingers(s, (22, 30, 20), thumb=(-10, 5, 10), thumb_in=-25)
+    a = (p.r.at("finger3-1.L") + p.r.at("finger3-1.R")) / 2
+    held(p, Matrix.Translation(a + Vector((.035, 0, .022))) @ p.r.m("spine02").to_quaternion().to_matrix().to_4x4())
+
+
+# ---------------------------------------------------------------- standing
+
+def stance(p, w=0.0, side=1, turn=0.0):
+    """weight on one leg (side 1: the left one), `w` moves it a little"""
+    p.hips(0.0, side * (.030 + .008 * w), .010, -3 * side + turn, side * (4.5 + w))
+    a, b = ("L", "R") if side > 0 else ("R", "L")
+    p.foot(a, -.01, side * .085, side * 12)
+    p.foot(b, .09, -side * .140, -side * 21)
+
+
+def in_hand(p, s, along=0.0, out=0.0):
+    """matrix of a thing in the closed hand: X along the fingers' knuckles towards the thumb, Z out of the back of the hand"""
+    a, b, c = p.r.at("finger3-1." + s), p.r.at("finger3-3." + s), p.r.at("wrist." + s)
+    n = p.r.at("finger2-1." + s) - p.r.at("finger5-1." + s)
+    m = p.r.m("wrist." + s).to_3x3() @ p.r.hand_frame(s)
+    x = n.normalized()
+    z = m.col[2]
+    z = (z - x * z.dot(x)).normalized()
+    M = Matrix((x, z.cross(x), z)).transposed().to_4x4()
+    M.translation = (a + b) / 2 * .8 + c * .2 - z * .018 + x * along + z * out
+    return M
+
+
+def thumb_grip(p, s, k=.85):
+    p.r.fingers(s, (62 * k, 80 * k, 45 * k), thumb=(8, 26, 30), thumb_in=30, along=26)
+
+
+def ease(t):
+    """guard: hands on the back, feet apart, looks left and right"""
+    def f(p):
+        w = math.sin(TAU * t)
+        p.hips(0.0, .008 * w, .008, 0, .8 * w)
+        p.foot("L", 0.0, .155, 12), p.foot("R", 0.0, -.155, -12)
+        p.spine(-4 + .8 * math.sin(2 * TAU * t), 0, 0)
+        for s in "LR":
+            p.shoulder(s, 0, -8)
+        p.head(26 * smooth(-.6, .6, w) - 13, 0)
+        p.arm("L", (-.175, -.125, -.420), (-.6, 1, 0), fingers=(-.10, -.80, -.55), back=(.9, .2, -.1))
+        p.arm("R", (-.200, -.115, -.395), (-.6, 1, 0), fingers=(-.10, -.80, -.55), back=(.9, .2, -.1))
+        p.relax("L", 1.4), p.relax("R", 1.4)
+    return f
+
+
+def attention(p):
+    p.hips(0.0, 0.0, .002)
+    p.foot("L", 0.0, .065, 14), p.foot("R", 0.0, -.065, -14)
+    p.spine(-4, 0, 0)
+    p.head(0, -1)
+    for s in "LR":
+        p.shoulder(s, -2, -6)
+
+
+def brow(p, s):
+    """a point at the outer end of the eyebrow"""
+    return p.r.m("head") @ (p.r.joint("head") + Vector((.092, .052 if s == "L" else -.052, .098)))
+
+
+def at_brow(p, s, fingers, back, ahead=.185, pole=(-.15, 1, -.35)):
+    """the finger tips at the eyebrow"""
+    sg = 1 if s == "L" else -1
+    f = Vector((fingers[0], fingers[1] * sg, fingers[2])).normalized()
+    p.arm(s, (brow(p, s) - f * ahead * p.k) / p.k, pole, fingers=fingers, back=back, world=True)
+
+
+def salute(t):
+    def f(p):
+        attention(p)
+        p.arm("L", (.01, .045, -.525), (-1, .3, 0), fingers=(.05, 0, -1), back=(.15, 1, .05))
+        p.fist("L", .7)
+        at_brow(p, "R", (.30, -.72, .52), (.25, .45, .80))
+        p.r.fingers("R", (2, 4, 3), spread=0, thumb=(0, 6, 6), thumb_in=8, along=30)
+        p.spine(-4 + .5 * math.sin(TAU * t), 0, 0)
+    return f
+
+
+def look_up(t):
+    """a hand over the eyes: what flies there?"""
+    def f(p):
+        w = math.sin(TAU * t)
+        stance(p, .5 * w)
+        p.spine(-9, -3, 4 + 4 * w)
+        p.shoulder("R", 10)
+        p.head(12 * w, -30)
+        at_brow(p, "R", (.35, -.93, .22), (-.35, .15, .95), .125, (.25, 1, -.35))
+        p.r.fingers("R", (8, 10, 6), spread=0, thumb=(0, 6, 6), thumb_in=4, along=20)
+        p.arm("L", (.045, .05, -.365), (-.55, 1, 0), fingers=(.75, -.75, -.42), back=(.25, .75, .6))
+        p.r.fingers("L", (28, 38, 20), spread=3, thumb=(5, 5, 5), thumb_in=-30)
+    return f
+
+
+def point_up(t):
+    """shows the others the aeroplane"""
+    def f(p):
+        w = math.sin(TAU * t)
+        stance(p, .5 * w, -1)
+        p.spine(-8, 4, -4)
+        p.shoulder("L", 12)
+        p.head(10 + 6 * w, -28)
+        p.arm("L", (.36 - .02 * w, .20 + .05 * w, .33), (-.4, 1, -.5), fingers=(.70, .32, .62), back=(-.45, .3, .8))
+        p.r.fingers("L", [(3, 5, 3), (52, 66, 36), (58, 70, 40), (62, 72, 42)], spread=1, thumb=(4, 24, 24), thumb_in=20, along=26)
+        PF.pocket(p, "R")
+    return f
+
+
+def wave(t):
+    """waving with the whole forearm"""
+    def f(p):
+        w = math.sin(2 * TAU * t)
+        stance(p, .8 * math.sin(TAU * t))
+        p.spine(-4, 5, 0)
+        p.shoulder("R", 14)
+        p.head(4, -8, -4)
+        p.arm("R", (.12, .235 + .085 * w, .30 - .02 * abs(w)), (.05, 1, -.5), fingers=(.08, .10 + .45 * w, 1), back=(-1, 0, .1))
+        p.r.fingers("R", (4, 10, 6), spread=6, thumb=(0, 4, 4), thumb_in=-18)
+        p.hang("L", .02, .045)
+    return f
+
+
+def welcome(t):
+    """both arms open: come in, look at everything"""
+    def f(p):
+        w = .5 - .5 * math.cos(TAU * t)
+        stance(p, w)
+        p.spine(2 + 3 * w, 0, 5 * w)
+        p.head(-3, 2, 4 * w - 2)
+        for s, q in (("L", w), ("R", .55 + .45 * w)):
+            p.arm(s, (.20 + .06 * q, .14 + .20 * q, -.30 + .12 * q), (-.8, .6, -.8), fingers=(.62, .55, .12), back=(.15, .35, -1))
+            p.r.fingers(s, [(8, 12, 8), (12, 16, 10), (16, 20, 12), (20, 24, 14)], spread=4, thumb=(0, 6, 6), thumb_in=-14)
+    return f
+
+
+def talk(t):
+    """tells something, the right hand explains, now and then the left one joins"""
+    def f(p):
+        a, b = math.sin(TAU * t), math.sin(2 * TAU * t + .8)
+        stance(p, a)
+        p.spine(3 + b, -3, 6 + 2 * a)
+        p.head(-4 + 6 * a, 1 + 2 * b, -4)
+        p.arm("R", (.28 + .03 * b, .05 + .05 * a, -.19 + .045 * b), (-.4, .6, -1), fingers=(.85, .10 + .2 * a, .30 + .25 * b), back=(.25, .6, -.75))
+        p.r.fingers("R", [(8, 14, 8), (16, 22, 12), (24, 28, 16), (30, 32, 18)], spread=4, thumb=(0, 8, 8), thumb_in=-10)
+        p.arm("L", (.17 + .03 * max(0, a), .045, -.40 + .06 * max(0, a)), (-1, .7, 0), fingers=(.85, -.35, -.45), back=(.35, 1, .1))
+        p.relax("L", 1.4)
+    return f
+
+
+def listen(t):
+    """arms crossed, nods"""
+    def f(p):
+        w = math.sin(TAU * t)
+        stance(p, w)
+        p.spine(-1, -4, 2 * w)
+        p.head(6, 3 + 4 * max(0, math.sin(3 * TAU * t)) * (t < .5), -3)
+        p.arm("L", (.235, -.255, -.235), (-.35, 1, -.8), fingers=(.12, -1, .28), back=(1, .15, .1))
+        p.arm("R", (.275, -.235, -.255), (-.35, 1, -.8), fingers=(.10, -1, .20), back=(1, .15, .1))
+        p.relax("L", 1.2), p.relax("R", 1.0)
+    return f
+
+
+def pockets(t):
+    def f(p):
+        w = math.sin(TAU * t)
+        stance(p, w, -1)
+        p.spine(3, 5, -2)
+        p.head(10 * w, 3, 3)
+        PF.pocket(p, "L"), PF.pocket(p, "R")
+    return f
+
+
+def mug(t):
+    """a coffee in the right hand, a sip once in the loop"""
+    def f(p):
+        q = smooth(.35, .5, t) * (1 - smooth(.65, .8, t))
+        stance(p, math.sin(TAU * t))
+        p.spine(1 - 3 * q, -4, 3)
+        p.head(8 * (1 - q), 3 - 13 * q, 0)
+        g = brow(p, "R") + Vector((.045, .030, -.128)) * p.k       # before the mouth
+        a = p.r.at("upperarm01.R") + Vector((.235, .045, -.250)) * p.k
+        w = a.lerp(g - Vector((.085, -.055, .030)) * p.k, q)
+        p.arm("R", w / p.k, (-.4, 1, -.8), fingers=(.80, -.55, .10 + .15 * q), back=(.45, .85, .10), world=True)
+        thumb_grip(p, "R", .72)
+        M = in_hand(p, "R")
+        T = rot(0, -38 * q, 0).to_4x4()                         # upright, tilted for the sip
+        T.translation = M.translation
+        held(p, T)
+        PF.pocket(p, "L")
+    return f
+
+
+def clipboard(t):
+    """reads a list, ticks something off"""
+    def f(p):
+        w = math.sin(TAU * t)
+        stance(p, .5 * w, -1)
+        p.spine(5, 3, 2)
+        p.head(4 + 3 * w, 27)
+        p.arm("L", (.235, -.045, -.225), (-.5, 1, -.8), fingers=(.70, -.72, .08), back=(.15, .10, -1))
+        p.r.fingers("L", (24, 34, 20), spread=2, thumb=(0, 20, 20), thumb_in=-8)
+        c = (p.r.at("finger2-1.L") + p.r.at("finger4-2.L")) / 2
+        M = rot(0, -34, 6).to_4x4()
+        M.translation = c + Vector((.015, -.045, .030)) * p.k
+        held(p, M)
+        q = M @ Vector((.03 + .02 * w, -.03 + .03 * w, .02))
+        p.arm("R", (q - Vector((.085, -.070, -.045)) * p.k) / p.k, (-.5, 1, -.8), fingers=(.75, -.60, -.30), back=(.3, .5, .8), world=True)
+        p.r.fingers("R", (40, 50, 30), spread=0, thumb=(5, 22, 22), thumb_in=20, along=22)
+    return f
+
+
+def binoculars(t):
+    def f(p):
+        w = math.sin(TAU * t)
+        stance(p, .3 * w)
+        p.spine(-4, -2, 6 * w)
+        for s in "LR":
+            p.shoulder(s, 8, 6)
+        p.head(12 * w, -8)
+        H = p.r.m("head")
+        c = H @ (p.r.joint("head") + Vector((.118, 0, .070)))
+        M = H.to_3x3().to_4x4()
+        M.translation = c
+        held(p, M)
+        for s, sg in (("L", 1), ("R", -1)):
+            q = M @ Vector((-.010, .098 * sg, -.050))
+            p.arm(s, q / p.k, (-.2, 1, -1), fingers=(.60, -.30, .70), back=(.10, 1, .10), world=True)
+            p.r.fingers(s, (34, 44, 26), spread=0, thumb=(0, 14, 14), thumb_in=12, along=10)
+    return f
+
+
+def cheer(t):
+    """goal!"""
+    def f(p):
+        w = .5 - .5 * math.cos(2 * TAU * t)
+        p.hips(0.0, 0.0, .05 - .05 * w, 0, 0, 0)
+        for s, sg in (("L", 1), ("R", -1)):
+            p.foot(s, .02 * sg, sg * .13, sg * 10, tip=26 * w)
+            p.shoulder(s, 16)
+            p.arm(s, (.05, .16 + .03 * w, .40 + .05 * w), (.2, 1, -.2), fingers=(.05, .1, 1), back=(-.3, 1, 0))
+            p.fist(s, .95)
+        p.spine(-8, 0, 0)
+        p.head(0, -16)
+    return f
+
+
+def stir(t):
+    """the cook at a pot (1.16 m high, 0.45 m before him)"""
+    def f(p):
+        a = TAU * 2 * t
+        stance(p, math.sin(TAU * t))
+        p.spine(9, 0, 3 * math.sin(a))
+        p.head(-4, 26)
+        c = Vector((.35 + .045 * math.cos(a), -.06 + .06 * math.sin(a), 1.34))
+        p.arm("R", c - Vector((.02, 0, 0)), (-.5, 1, -.5), fingers=(.55, -.80, -.10), back=(.55, .5, .65), world=True)
+        thumb_grip(p, "R")
+        M = in_hand(p, "R")
+        d = (Vector((.46, .02, 1.02)) * p.k - M.translation).normalized()      # the ladle's stick goes down into the pot
+        x = d.cross(Vector((1, 0, 0))).normalized()
+        T = Matrix((x, d.cross(x), d)).transposed().to_4x4()
+        T.translation = M.translation
+        held(p, T)
+        p.arm("L", (.045, .05, -.365), (-.55, 1, 0), fingers=(.75, -.75, -.42), back=(.25, .75, .6))
+        p.r.fingers("L", (28, 38, 20), spread=3, thumb=(5, 5, 5), thumb_in=-30)
+    return f
+
+
+def lean(t):
+    def f(p):
+        PF.lean(p)
+        p.head(20 + 10 * math.sin(TAU * t), 6, 4)
+    return f
+
+
+# ---------------------------------------------------------------- work
+
+def wrench(p, turn):
+    """the spanner in the right hand, turning about its far end"""
+    M = in_hand(p, "R")
+    held(p, M)
+
+
+def work(t):
+    """bent over an engine or a bonnet (hands 1.0 m high, 0.55 m before him), pulls a spanner"""
+    def f(p):
+        w = math.sin(TAU * t)
+        p.hips(-.06, 0, .035, 0, 0, 14)
+        p.foot("L", .12, .12, 10), p.foot("R", -.10, -.12, -14)
+        p.spine(30, 0, 4 * w)
+        p.head(4, 40)
+        p.arm("R", (.50 - .05 * w, -.10 - .05 * w, 1.02 + .035 * w), (-.4, 1, .1), fingers=(.80, -.60, -.15), back=(.25, .55, .8), world=True)
+        thumb_grip(p, "R")
+        wrench(p, w)
+        p.arm("L", (.47, .16, .985), (-.4, 1, .1), fingers=(.95, -.30, -.12), back=(.1, .2, 1), world=True)
+        p.r.fingers("L", (14, 20, 12), spread=5, thumb=(4, 8, 8), thumb_in=-12)
+    return f
+
+
+def kneel(t):
+    """on the right knee, working on something low (0.55 m high)"""
+    def f(p):
+        w = math.sin(TAU * t)
+        d = p.r.joint("upperleg01.R").z - p.sole
+        p.hips(0.0, 0.0, d / p.k - .515, 0, 0, 6)
+        p.foot("L", .30, .13, 10)
+        p.foot("R", -.36, -.10, -4, tip=62, toes=50, knee=(1, -.15, -.6))
+        p.spine(22, 0, 3 * w)
+        p.head(3, 28)
+        p.arm("R", (.46, -.10 - .03 * w, .60 + .05 * w), (-.3, 1, -.2), fingers=(.80, -.55, -.2), back=(.3, .6, .75), world=True)
+        thumb_grip(p, "R")
+        wrench(p, w)
+        p.arm("L", (.42, .15, .56), (-.3, 1, -.2), fingers=(.92, -.30, -.2), back=(.1, .4, .9), world=True)
+        p.r.fingers("L", (22, 30, 18), spread=4, thumb=(4, 12, 12), thumb_in=-6)
+    return f
+
+
+# ---------------------------------------------------------------- sitting and lying
+
+def seat(p, h=.45, tip=-2, l=(.38, .13), r=(.34, -.13)):
+    d = p.r.joint("upperleg01.L").z - p.sole
+    p.hips(-.03, 0.0, (d - (h + .085)) / p.k, 0, 0, tip)
+    p.foot("L", *l, 10), p.foot("R", *r, -10)
+
+
+def sit(t):
+    """on a bench 0.45 m high, forearms on the thighs, looks around"""
+    def f(p):
+        w = math.sin(TAU * t)
+        PF.sit(p)
+        p.head(12 + 16 * w, 2 - 2 * w, 2)
+    return f
+
+
+def sit_b(t):
+    """sitting upright, tells the neighbour on the left something"""
+    def f(p):
+        w = math.sin(TAU * t)
+        PF.sit_up(p)
+        p.head(30 + 6 * w, 1 + 3 * math.sin(2 * TAU * t), -4)
+        p.arm("R", p.r.at("upperarm01.R") / p.k + Vector((.27, .05 + .03 * w, -.20 + .04 * w)), (-.4, .6, -1), fingers=(.8, .15, .30 + .2 * w), back=(.25, .55, -.8), world=True)
+        p.r.fingers("R", [(8, 14, 8), (16, 22, 12), (24, 28, 16), (30, 32, 18)], spread=4, thumb=(0, 8, 8), thumb_in=-10)
+    return f
+
+
+def console(t):
+    """at a desk 0.74 m high (edge 0.30 m before the seat), typing, looks up at the screens"""
+    def f(p):
+        q = smooth(.55, .7, t) * (1 - smooth(.85, 1, t))
+        seat(p, tip=2)
+        p.spine(9 - 4 * q, 0, 0)
+        p.head(18 * q, 15 - 17 * q)
+        for s, sg, o in (("L", 1, 0), ("R", -1, .5)):
+            b = max(0, math.sin(TAU * (4 * t + o))) * (1 - q)
+            p.arm(s, (.415, sg * .105, .795 + .010 * b), (-.55, .7, -.6), fingers=(.97, -.18, -.10), back=(.10, .15, 1), world=True)
+            p.r.fingers(s, [(16 + 18 * b, 26, 14), (18, 28 + 10 * b, 14), (20 + 12 * (1 - b), 28, 16), (22, 30, 16)], spread=4, thumb=(6, 10, 10), thumb_in=-4)
+    return f
+
+
+def cards(t):
+    """playing cards at a table 0.735 m high: the fan in the left hand, the right one puts a card down"""
+    def f(p):
+        q = smooth(.45, .6, t) * (1 - smooth(.75, .92, t))
+        seat(p, tip=2)
+        p.spine(14 + 5 * q, 0, -2)
+        p.head(-4 + 14 * smooth(.1, .2, t) * (1 - smooth(.35, .45, t)), 22 - 14 * smooth(.1, .2, t) * (1 - smooth(.35, .45, t)))
+        p.arm("L", (.315, .095, .865), (-.5, 1, -.6), fingers=(.45, -.60, .66), back=(.75, .55, .05), world=True)
+        p.r.fingers("L", (44, 48, 24), spread=2, thumb=(0, 20, 20), thumb_in=4, along=6)
+        M = rot(0, -16, 12).to_4x4()
+        M.translation = (p.r.at("finger2-2.L") + p.r.at("finger1-3.L")) / 2 + Vector((-.004, 0, .012))
+        held(p, M)
+        a, b = Vector((.33, -.115, .800)), Vector((.50, -.03, .795))
+        p.arm("R", a.lerp(b, q), (-.5, 1, -.6), fingers=(.90, -.45, -.12), back=(.10, .25, 1), world=True)
+        p.r.fingers("R", (22, 32, 18), spread=2, thumb=(5, 16, 16), thumb_in=10)
+    return f
+
+
+def sunbathe(t):
+    """flat on the back (head to -x), hands behind the head, one knee up"""
+    def f(p):
+        p.hips()
+        d = p.r.joint("upperleg01.L").z - p.sole
+        p.hips(0, 0, (d - .115) / p.k, 0, 0, -90)
+        p.foot("L", .86, .10, 14, up=.045, tip=-76, knee=(.1, .25, 1))
+        p.foot("R", .40, -.13, -8, up=.0, knee=(.25, -.12, 1))
+        p.spine(5 + 1.2 * math.sin(TAU * t), 0, 0)
+        p.head(3, -66)
+        H = p.r.at("head")
+        for s, sg in (("L", 1), ("R", -1)):
+            p.arm(s, (H + Vector((-.085, .105 * sg, -.035)) * p.k) / p.k, (-.25, 1, -.02), fingers=(-.1, -1, -.05), back=(0, 0, -1), world=True)
+            p.r.fingers(s, (10, 14, 8), spread=2, thumb=(0, 6, 6), thumb_in=0)
+        held(p, Matrix.Identity(4))                            # the towel lies on the ground
+    return f
+
+
+def fish(t):
+    """stands at the edge with a rod, both hands on it; now and then he lifts it a little"""
+    def f(p):
+        w = math.sin(TAU * t)
+        q = smooth(.70, .78, t) * (1 - smooth(.84, .96, t))
+        stance(p, .6 * w)
+        p.spine(5 - 4 * q, 0, -12)
+        p.head(8 + 5 * w, 12)
+        c = Vector((.15, -.09, 1.00 + .05 * q))
+        d = Vector((1, .10, .42 + .16 * q + .015 * w)).normalized()
+        p.hold("R", c, d, (.1, .6, -.8), (.6, -.8, -.1), r=.012)
+        p.hold("L", c + d * .17, d, (.1, -.9, .3), (.3, .3, -.9), r=.009)
+        x = d.cross(Vector((0, 1, 0))).normalized()
+        T = Matrix((x, d.cross(x), d)).transposed().to_4x4()
+        T.translation = c * p.k
+        held(p, T)
+    return f
+
+
+# ---------------------------------------------------------------- football
+
+def kick(t):
+    """one step up to the ball, the right foot kicks (ball 0.55 m before the origin at t = .45), swings out, back to standing"""
+    def f(p):
+        back, hit, out = smooth(.05, .28, t) * (1 - smooth(.30, .46, t)), smooth(.30, .46, t) * (1 - smooth(.62, .9, t)), smooth(.46, .60, t) * (1 - smooth(.62, .92, t))
+        go = smooth(.05, .30, t) * (1 - smooth(.72, .98, t))
+        p.hips(.12 * go + .05 * hit, .025 * go, .03 + .03 * go, -14 * back + 12 * hit, 4 * go, -4 * hit + 6 * back)
+        p.foot("L", .22 * go, .10, 10, up=.10 * math.sin(math.pi * smooth(.05, .28, t)) * (t < .28) + .06 * math.sin(math.pi * smooth(.72, .98, t)) * (t > .72))
+        p.foot("R", -.42 * back + .52 * hit + .12 * out, -.10 + .05 * hit, -14, up=.30 * back + .05 * hit + .34 * out, tip=60 * back + 20 * hit * (1 - out) - 6 * out)
+        p.spine(8 * back - 2 * hit + 4 * go, 0, 16 * back - 14 * hit)
+        p.head(0, 24 - 18 * out)
+        a = go
+        p.arm("L", (.05 + .22 * back - .10 * hit, .08 + .26 * a, -.46 + .16 * a), (-1, .5, 0), fingers=(.3, .4 * a + .02, -1 + .5 * a), back=(.3, 1, .3))
+        p.arm("R", (.05 - .22 * back + .16 * hit, .08 + .20 * a, -.47 + .10 * a), (-1, .5, 0), fingers=(.2, .3 * a + .02, -1 + .4 * a), back=(.3, 1, .3))
+        p.relax("L"), p.relax("R")
+    return f
+
+
+def keeper(t):
+    """in goal, knees bent, from one foot to the other"""
+    def f(p):
+        w = math.sin(TAU * t)
+        p.hips(0, .05 * w, .13, 4 * w, 2 * w, 16)
+        p.foot("L", .03, .24, 14, up=.05 * max(0, -w)), p.foot("R", .03, -.24, -14, up=.05 * max(0, w))
+        p.spine(16, 0, 0)
+        p.head(4 * w, -4)
+        for s in "LR":
+            p.arm(s, (.24, .16, -.27), (-.7, 1, -.4), fingers=(.70, .20, .45), back=(-.45, .25, .6))
+            p.r.fingers(s, (10, 16, 10), spread=8, thumb=(0, 4, 4), thumb_in=-20)
+    return f
+
+
+MARCH = 1.5
+# name: (poses, loops per second, metres per loop). A loop with 0 metres stays where it is.
+CLIPS = {
+    "stand": (loop(idle, 8), .13, 0),
+    "walk": (loop(walk, 16), 1.4 / WALK, WALK),
+    "run": (loop(run, 16), 4.0 / RUN, RUN),
+    "march": (loop(march, 16), 1.4 / MARCH, MARCH),
+    "carry_walk": (loop(carry, 16), 1.2 / WALK, WALK),
+    "guard": (loop(ease, 8), .10, 0),
+    "salute": (loop(salute, 2), .3, 0),
+    "wave": (loop(wave, 16), .55, 0),
+    "welcome": (loop(welcome, 8), .28, 0),
+    "look_up": (loop(look_up, 8), .12, 0),
+    "point_up": (loop(point_up, 8), .16, 0),
+    "talk": (loop(talk, 12), .22, 0),
+    "listen": (loop(listen, 16), .15, 0),
+    "pockets": (loop(pockets, 8), .10, 0),
+    "mug": (loop(mug, 16), .09, 0),
+    "clipboard": (loop(clipboard, 8), .30, 0),
+    "binoculars": (loop(binoculars, 8), .07, 0),
+    "cheer": (loop(cheer, 12), .8, 0),
+    "stir": (loop(stir, 16), .35, 0),
+    "lean": (loop(lean, 8), .10, 0),
+    "work": (loop(work, 8), .55, 0),
+    "kneel": (loop(kneel, 8), .5, 0),
+    "sit": (loop(sit, 8), .09, 0),
+    "sit_talk": (loop(sit_b, 8), .20, 0),
+    "console": (loop(console, 24), .16, 0),
+    "cards": (loop(cards, 16), .11, 0),
+    "sunbathe": (loop(sunbathe, 4), .2, 0),
+    "kick": (loop(kick, 24), .75, 0),
+    "fish": (loop(fish, 24), .07, 0),
+    "keeper": (loop(keeper, 8), .8, 0),
+}

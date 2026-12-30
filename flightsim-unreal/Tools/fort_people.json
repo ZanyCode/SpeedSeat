@@ -1,0 +1,808 @@
+{
+ "clips": {
+  "stand": {
+   "row": 0,
+   "frames": 8,
+   "rate": 0.13,
+   "metres": 0,
+   "item": 0
+  },
+  "walk": {
+   "row": 8,
+   "frames": 16,
+   "rate": 0.875,
+   "metres": 1.6,
+   "item": 0
+  },
+  "run": {
+   "row": 24,
+   "frames": 16,
+   "rate": 1.3333,
+   "metres": 3.0,
+   "item": 0
+  },
+  "march": {
+   "row": 40,
+   "frames": 16,
+   "rate": 0.9333,
+   "metres": 1.5,
+   "item": 0
+  },
+  "carry_walk": {
+   "row": 56,
+   "frames": 16,
+   "rate": 0.75,
+   "metres": 1.6,
+   "item": 4096
+  },
+  "guard": {
+   "row": 72,
+   "frames": 8,
+   "rate": 0.1,
+   "metres": 0,
+   "item": 0
+  },
+  "salute": {
+   "row": 80,
+   "frames": 2,
+   "rate": 0.3,
+   "metres": 0,
+   "item": 0
+  },
+  "wave": {
+   "row": 82,
+   "frames": 16,
+   "rate": 0.55,
+   "metres": 0,
+   "item": 0
+  },
+  "welcome": {
+   "row": 98,
+   "frames": 8,
+   "rate": 0.28,
+   "metres": 0,
+   "item": 0
+  },
+  "look_up": {
+   "row": 106,
+   "frames": 8,
+   "rate": 0.12,
+   "metres": 0,
+   "item": 0
+  },
+  "point_up": {
+   "row": 114,
+   "frames": 8,
+   "rate": 0.16,
+   "metres": 0,
+   "item": 0
+  },
+  "talk": {
+   "row": 122,
+   "frames": 12,
+   "rate": 0.22,
+   "metres": 0,
+   "item": 0
+  },
+  "listen": {
+   "row": 134,
+   "frames": 16,
+   "rate": 0.15,
+   "metres": 0,
+   "item": 0
+  },
+  "pockets": {
+   "row": 150,
+   "frames": 8,
+   "rate": 0.1,
+   "metres": 0,
+   "item": 0
+  },
+  "mug": {
+   "row": 158,
+   "frames": 16,
+   "rate": 0.09,
+   "metres": 0,
+   "item": 32768
+  },
+  "clipboard": {
+   "row": 174,
+   "frames": 8,
+   "rate": 0.3,
+   "metres": 0,
+   "item": 262144
+  },
+  "binoculars": {
+   "row": 182,
+   "frames": 8,
+   "rate": 0.07,
+   "metres": 0,
+   "item": 131072
+  },
+  "cheer": {
+   "row": 190,
+   "frames": 12,
+   "rate": 0.8,
+   "metres": 0,
+   "item": 0
+  },
+  "stir": {
+   "row": 202,
+   "frames": 16,
+   "rate": 0.35,
+   "metres": 0,
+   "item": 65536
+  },
+  "lean": {
+   "row": 218,
+   "frames": 8,
+   "rate": 0.1,
+   "metres": 0,
+   "item": 0
+  },
+  "work": {
+   "row": 226,
+   "frames": 8,
+   "rate": 0.55,
+   "metres": 0,
+   "item": 8192
+  },
+  "kneel": {
+   "row": 234,
+   "frames": 8,
+   "rate": 0.5,
+   "metres": 0,
+   "item": 8192
+  },
+  "sit": {
+   "row": 242,
+   "frames": 8,
+   "rate": 0.09,
+   "metres": 0,
+   "item": 0
+  },
+  "sit_talk": {
+   "row": 250,
+   "frames": 8,
+   "rate": 0.2,
+   "metres": 0,
+   "item": 0
+  },
+  "console": {
+   "row": 258,
+   "frames": 24,
+   "rate": 0.16,
+   "metres": 0,
+   "item": 0
+  },
+  "cards": {
+   "row": 282,
+   "frames": 16,
+   "rate": 0.11,
+   "metres": 0,
+   "item": 16384
+  },
+  "sunbathe": {
+   "row": 298,
+   "frames": 4,
+   "rate": 0.2,
+   "metres": 0,
+   "item": 4194304
+  },
+  "kick": {
+   "row": 302,
+   "frames": 24,
+   "rate": 0.75,
+   "metres": 0,
+   "item": 0
+  },
+  "fish": {
+   "row": 326,
+   "frames": 24,
+   "rate": 0.07,
+   "metres": 0,
+   "item": 8388608
+  },
+  "keeper": {
+   "row": 350,
+   "frames": 8,
+   "rate": 0.8,
+   "metres": 0,
+   "item": 0
+  }
+ },
+ "hats": 63,
+ "figures": {
+  "soldier_a": {
+   "mesh": "/Game/Flight/Fort/People/SM_soldier_a",
+   "what": "Soldat, Feldanzug, langer Ärmel",
+   "looks": [
+    1,
+    2,
+    260,
+    1153,
+    2052,
+    1026,
+    513,
+    384,
+    1024
+   ],
+   "look_names": [
+    "cap",
+    "beret",
+    "helmet+vest",
+    "cap+glasses+scarf",
+    "helmet+goggles",
+    "beret+scarf",
+    "cap+backpack",
+    "vest+glasses",
+    "scarf"
+   ],
+   "gear": [
+    "cap",
+    "beret",
+    "helmet",
+    "headset",
+    "glasses",
+    "vest",
+    "backpack",
+    "scarf",
+    "goggles",
+    "crate",
+    "mug",
+    "binoculars"
+   ],
+   "owned": 171975,
+   "top": [
+    0.197,
+    0.146,
+    0.064
+   ],
+   "low": [
+    0.197,
+    0.146,
+    0.064
+   ],
+   "triangles": [
+    19728,
+    8814,
+    2558,
+    988
+   ],
+   "scale": 1.0
+  },
+  "soldier_b": {
+   "mesh": "/Game/Flight/Fort/People/SM_soldier_b",
+   "what": "Soldat, kurzer Ärmel, Bart",
+   "looks": [
+    1,
+    2308,
+    130,
+    257,
+    516,
+    1025,
+    1026
+   ],
+   "look_names": [
+    "cap",
+    "helmet+vest+goggles",
+    "beret+glasses",
+    "cap+vest",
+    "helmet+backpack",
+    "cap+scarf",
+    "beret+scarf"
+   ],
+   "gear": [
+    "cap",
+    "beret",
+    "helmet",
+    "glasses",
+    "vest",
+    "backpack",
+    "scarf",
+    "goggles",
+    "crate",
+    "mug",
+    "rod"
+   ],
+   "owned": 8429447,
+   "top": [
+    0.33,
+    0.22,
+    0.095
+   ],
+   "low": [
+    0.197,
+    0.146,
+    0.064
+   ],
+   "triangles": [
+    18887,
+    8398,
+    2457,
+    972
+   ],
+   "scale": 1.0
+  },
+  "soldier_c": {
+   "mesh": "/Game/Flight/Fort/People/SM_soldier_c",
+   "what": "Soldat, Feldjacke, rothaarig",
+   "looks": [
+    2,
+    129,
+    1024,
+    260,
+    1537,
+    192,
+    258
+   ],
+   "look_names": [
+    "beret",
+    "cap+glasses",
+    "scarf",
+    "helmet+vest",
+    "cap+backpack+scarf",
+    "headset+glasses",
+    "beret+vest"
+   ],
+   "gear": [
+    "cap",
+    "beret",
+    "helmet",
+    "headset",
+    "glasses",
+    "vest",
+    "backpack",
+    "scarf",
+    "crate",
+    "mug",
+    "clipboard"
+   ],
+   "owned": 300999,
+   "top": [
+    0.197,
+    0.146,
+    0.064
+   ],
+   "low": [
+    0.105,
+    0.115,
+    0.05
+   ],
+   "triangles": [
+    18684,
+    8400,
+    2442,
+    956
+   ],
+   "scale": 1.0
+  },
+  "soldier_d": {
+   "mesh": "/Game/Flight/Fort/People/SM_soldier_d",
+   "what": "Soldat, T-Shirt, Zopf",
+   "looks": [
+    0,
+    1,
+    128,
+    257,
+    1152,
+    260
+   ],
+   "look_names": [
+    "",
+    "cap",
+    "glasses",
+    "cap+vest",
+    "scarf+glasses",
+    "helmet+vest"
+   ],
+   "gear": [
+    "cap",
+    "helmet",
+    "glasses",
+    "vest",
+    "scarf",
+    "goggles",
+    "crate",
+    "mug",
+    "cards"
+   ],
+   "owned": 56709,
+   "top": [
+    0.15,
+    0.14,
+    0.07
+   ],
+   "low": [
+    0.197,
+    0.146,
+    0.064
+   ],
+   "triangles": [
+    16535,
+    7200,
+    2050,
+    765
+   ],
+   "scale": 1.0
+  },
+  "soldier_f": {
+   "mesh": "/Game/Flight/Fort/People/SM_soldier_f",
+   "what": "Soldatin, Jacke, Cargohose, Stiefel",
+   "looks": [
+    1,
+    1026,
+    128,
+    260,
+    2,
+    513,
+    1088
+   ],
+   "look_names": [
+    "cap",
+    "beret+scarf",
+    "glasses",
+    "helmet+vest",
+    "beret",
+    "cap+backpack",
+    "scarf+headset"
+   ],
+   "gear": [
+    "cap",
+    "beret",
+    "helmet",
+    "headset",
+    "glasses",
+    "vest",
+    "backpack",
+    "scarf",
+    "crate",
+    "mug",
+    "binoculars"
+   ],
+   "owned": 169927,
+   "top": [
+    0.24,
+    0.19,
+    0.1
+   ],
+   "low": [
+    0.197,
+    0.146,
+    0.064
+   ],
+   "triangles": [
+    21574,
+    8607,
+    2502,
+    963
+   ],
+   "scale": 1.0
+  },
+  "soldier_g": {
+   "mesh": "/Game/Flight/Fort/People/SM_soldier_g",
+   "what": "Soldatin, aufgekrempelte Ärmel",
+   "looks": [
+    2,
+    129,
+    257,
+    1024,
+    260,
+    514
+   ],
+   "look_names": [
+    "beret",
+    "cap+glasses",
+    "vest+cap",
+    "scarf",
+    "helmet+vest",
+    "beret+backpack"
+   ],
+   "gear": [
+    "cap",
+    "beret",
+    "helmet",
+    "glasses",
+    "vest",
+    "backpack",
+    "scarf",
+    "crate",
+    "mug",
+    "clipboard"
+   ],
+   "owned": 300935,
+   "top": [
+    0.197,
+    0.146,
+    0.064
+   ],
+   "low": [
+    0.197,
+    0.146,
+    0.064
+   ],
+   "triangles": null,
+   "scale": 1.0
+  },
+  "mechanic_m": {
+   "mesh": "/Game/Flight/Fort/People/SM_mechanic_m",
+   "what": "Mechaniker, Overall mit Werkzeuggürtel",
+   "looks": [
+    1,
+    2048,
+    64,
+    129,
+    1024
+   ],
+   "look_names": [
+    "cap",
+    "goggles",
+    "headset",
+    "cap+glasses",
+    "scarf"
+   ],
+   "gear": [
+    "cap",
+    "headset",
+    "goggles",
+    "glasses",
+    "wrench",
+    "mug",
+    "scarf"
+   ],
+   "owned": 44225,
+   "top": [
+    0.105,
+    0.115,
+    0.05
+   ],
+   "low": [
+    0.105,
+    0.115,
+    0.05
+   ],
+   "triangles": null,
+   "scale": 1.0
+  },
+  "mechanic_f": {
+   "mesh": "/Game/Flight/Fort/People/SM_mechanic_f",
+   "what": "Mechanikerin, Trägerhemd",
+   "looks": [
+    2048,
+    1,
+    1024,
+    64
+   ],
+   "look_names": [
+    "goggles",
+    "cap",
+    "scarf",
+    "headset"
+   ],
+   "gear": [
+    "cap",
+    "headset",
+    "goggles",
+    "glasses",
+    "wrench",
+    "mug",
+    "scarf"
+   ],
+   "owned": 44225,
+   "top": [
+    0.42,
+    0.32,
+    0.18
+   ],
+   "low": [
+    0.105,
+    0.115,
+    0.05
+   ],
+   "triangles": null,
+   "scale": 1.0
+  },
+  "cook": {
+   "mesh": "/Game/Flight/Fort/People/SM_cook",
+   "what": "Koch",
+   "looks": [
+    1572872,
+    1572864
+   ],
+   "look_names": [
+    "chef+apron+moustache",
+    "apron+moustache"
+   ],
+   "gear": [
+    "chef",
+    "apron",
+    "ladle",
+    "mug",
+    "moustache",
+    "cards"
+   ],
+   "owned": 1687560,
+   "top": [
+    0.6,
+    0.58,
+    0.52
+   ],
+   "low": [
+    0.1,
+    0.1,
+    0.1
+   ],
+   "triangles": null,
+   "scale": 1.0
+  },
+  "officer": {
+   "mesh": "/Game/Flight/Fort/People/SM_officer",
+   "what": "Kommandant",
+   "looks": [
+    1048608,
+    1048736,
+    1048576
+   ],
+   "look_names": [
+    "officer+moustache",
+    "officer+moustache+glasses",
+    "moustache"
+   ],
+   "gear": [
+    "officer",
+    "glasses",
+    "moustache",
+    "binoculars",
+    "mug",
+    "clipboard"
+   ],
+   "owned": 1474720,
+   "top": [
+    0.33,
+    0.22,
+    0.095
+   ],
+   "low": [
+    0.105,
+    0.115,
+    0.05
+   ],
+   "triangles": null,
+   "scale": 1.0
+  },
+  "radar": {
+   "mesh": "/Game/Flight/Fort/People/SM_radar",
+   "what": "Radartechnikerin",
+   "looks": [
+    2097216,
+    2097152,
+    64
+   ],
+   "look_names": [
+    "headset+badge",
+    "badge",
+    "headset"
+   ],
+   "gear": [
+    "headset",
+    "glasses",
+    "badge",
+    "mug",
+    "clipboard"
+   ],
+   "owned": 2392256,
+   "top": [
+    0.33,
+    0.22,
+    0.095
+   ],
+   "low": [
+    0.15,
+    0.14,
+    0.07
+   ],
+   "triangles": null,
+   "scale": 1.0
+  },
+  "sailor": {
+   "mesh": "/Game/Flight/Fort/People/SM_sailor",
+   "what": "Matrose, Ringelhemd",
+   "looks": [
+    16,
+    1040,
+    1024,
+    144
+   ],
+   "look_names": [
+    "sailor",
+    "sailor+scarf",
+    "scarf",
+    "sailor+glasses"
+   ],
+   "gear": [
+    "sailor",
+    "scarf",
+    "crate",
+    "glasses",
+    "mug",
+    "cards",
+    "rod"
+   ],
+   "owned": 8443024,
+   "top": [
+    0.6,
+    0.58,
+    0.52
+   ],
+   "low": [
+    0.03,
+    0.04,
+    0.06
+   ],
+   "triangles": null,
+   "scale": 1.0
+  },
+  "sport": {
+   "mesh": "/Game/Flight/Fort/People/SM_sport",
+   "what": "Freiwache: Trägerhemd und kurze Hose",
+   "looks": [
+    0,
+    128,
+    1,
+    129
+   ],
+   "look_names": [
+    "",
+    "glasses",
+    "cap",
+    "cap+glasses"
+   ],
+   "gear": [
+    "cap",
+    "glasses",
+    "mug",
+    "cards",
+    "towel"
+   ],
+   "owned": 4243585,
+   "top": [
+    0.33,
+    0.22,
+    0.095
+   ],
+   "low": [
+    0.105,
+    0.115,
+    0.05
+   ],
+   "triangles": null,
+   "scale": 1.0
+  }
+ },
+ "gear": {
+  "cap": 1,
+  "beret": 2,
+  "helmet": 4,
+  "chef": 8,
+  "sailor": 16,
+  "officer": 32,
+  "headset": 64,
+  "glasses": 128,
+  "vest": 256,
+  "backpack": 512,
+  "scarf": 1024,
+  "goggles": 2048,
+  "crate": 4096,
+  "wrench": 8192,
+  "cards": 16384,
+  "mug": 32768,
+  "ladle": 65536,
+  "binoculars": 131072,
+  "clipboard": 262144,
+  "apron": 524288,
+  "moustache": 1048576,
+  "badge": 2097152,
+  "towel": 4194304,
+  "rod": 8388608
+ }
+}
