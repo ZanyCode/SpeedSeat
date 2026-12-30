@@ -212,8 +212,9 @@ def grass_types(maps, ground, ext):
                 mesh = v.get_editor_property("grass_mesh").get_name()
                 if "Pebbles" not in mesh and "Stones" not in mesh:
                     continue
-                BL._set(v, "grass_density", 18.0 if "Pebbles" in mesh else 4.0)
-                BL._set(v, "end_cull_distance", 1800 if "Pebbles" in mesh else 3000)
+                BL._set(v, "grass_density", 14.0 if "Pebbles" in mesh else 4.0)
+                BL._set(v, "end_cull_distance", 1200 if "Pebbles" in mesh else 2600)
+                v.set_editor_property("cast_dynamic_shadow", False)
                 v.set_editor_property("scale_x", unreal.FloatInterval(0.35, 1.0))
             if nm == "Beach" and "Tuft" in v.get_editor_property("grass_mesh").get_name():          # single tufts on bare sand looked dropped
                 continue

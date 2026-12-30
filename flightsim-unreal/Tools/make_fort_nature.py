@@ -213,7 +213,7 @@ rough = ss(8, 26, SLOPEW)
 quay = ss(30, 60, np.hypot(np.clip(np.abs(xx - 1270) - 50, 0, None), np.clip(np.abs(yy - 10740) - 200, 0, None)))
 quay = quay * ((xx < CX + 440) | (xx > CX + 630) | (yy < CY - 375) | (yy > CY - 285))          # nothing in the submarine pen
 shore = ss(-2.5, -.8, h) * ss(2.6, 1.0, h) * quay
-rocks("shore", shore * (0.10 + .75 * rough) * ss(-.6, .6, c2), BLOCK, 4.0, 31, (1.0, 5.0), .30, cull=1500)
+rocks("shore", shore * (0.10 + .75 * rough) * ss(-.6, .6, c2), BLOCK, 4.0, 31, (1.0, 5.0), .42, cull=1500)
 rocks("shore big", ss(-5, -2, h) * ss(3, 1, h) * quay * (0.02 + .95 * rough) * ss(-.5, .6, c1), BIG, 11, 32, (5, 15), .30)
 foot = nd.gaussian_filter((nd.maximum_filter(SLOPEW * (h > 1), 9) > 42).astype(np.float32), 2) * ss(10, 5, np.abs(dl)) * quay
 rocks("foot", foot * .9 * ss(-.9, .1, c2), dict(BLOCK, **BIG), 5.5, 37, (3.5, 19.0), .30, low=-14, floor=-.4)
