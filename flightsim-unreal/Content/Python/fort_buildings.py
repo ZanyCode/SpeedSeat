@@ -30,7 +30,7 @@ INSIDE = {"bunker": 1500, "crewrooms": 60, "secret": 120, "tunnel": 120, "silo":
 LOD_DIST = {"small": (25.0, 80.0), "house": (70.0, 230.0), "large": (120.0, 380.0)}
 SMALL = {"veg", "campfire", "stones", "planter", "signpost", "shade", "drums", "guardhouse", "barrier_post", "barrier_arm", "fence_sec", "flagpole", "flag", "goal", "scoreboard", "genset", "crates", "tyres"}
 LARGE = {"hq", "fort_tower", "water_tower", "shelter_1", "shelter_2", "shelter_3", "shelter_4", "store", "workshop", "radome", "portal", "pen_portal", "silo_top", "crane_base", "crane_top", "mast"}
-NO_SHADOW = {"camp_paths", "camp_ground", "yard_ground", "fore_ground", "paving", *INSIDE}
+NO_SHADOW = {"camp_paths", "camp_ground", "paving", *INSIDE}
 
 
 # ------------------------------------------------------------------ materials ---
@@ -56,6 +56,8 @@ float3 paint = VC.rgb * VC.rgb;
 if (below > 6.5 && below < 7.5) return paint * U3.x * 3.18;                           // lamps
 L += sky * float3(0.36, 0.42, 0.50) * lerp(1.0, 0.03, Night);
 float k = S - 20.0, up = saturate(abs(VN.z) * 2.5 - 1.2); float3 p = LWCToFloat(P) * 0.01;
+float hide = k > 11.5 && k < 12.5 ? 1.0 - 0.75 * smoothstep(0.35, 1.3, sin(p.x * 0.61 + 1.3 * sin(p.z * 0.9)) + sin(p.y * 0.47 + 1.7 * sin(p.z * 0.7 + p.x * 0.23))) : 0.0;      // sheets: rust only in some places, so that the pattern does not repeat
+C.a = lerp(C.a, 1.0, hide); C.rgb = lerp(C.rgb, float3(0.74, 0.74, 0.74) * N.a, hide * saturate(1.0 - C.g / max(C.r, 0.01)) * 2.0 > 0.12 ? hide : 0.0);
 float3 c = C.rgb * lerp(float3(1, 1, 1), paint, C.a) * lerp(0.80, 1.0, VC.a) * (0.93 + 0.14 * Na.r) * lerp(0.55, 1.0, N.a);
 if (k > 1.5 && k < 3.5) {                                                                 // concrete: boards of the formwork, cut joints in floors, tie holes
   float3 an = abs(VN); bool fl = an.z > 0.6;
@@ -504,8 +506,6 @@ def build(c):
         q.static_mesh_component.component_tags = [unreal.Name("Runway")]
         q.static_mesh_component.set_editor_property("receives_decals", False)
     put("camp_ground", -480, 120, 22.0, single=True, cull=900, collide=False)
-    put("yard_ground", -480, 560, 22.0, single=True, cull=900, collide=False)
-    put("fore_ground", 420, 330, 60.0, single=True, cull=900, collide=False)
 
     # ---- houses
     for name, x, y, yaw, fx, _, home in P.HOUSES:

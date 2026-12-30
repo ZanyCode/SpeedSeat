@@ -360,7 +360,7 @@ def crewrooms(k):
 def lagezentrum(k, x0, x1, y0, y1):
     """control room: wall map of both islands, three rows of consoles, dais with the commander's chair, table with a model"""
     H = 6.4
-    room(k, x0, x1, y0, y1, 0, H, wall=S("plaster", 0.30, 0.33, 0.29), band=S("plaster", 0.09, 0.12, 0.10), floor=S("smooth", 0.085, 0.10, 0.09), ceil=RAW2, doors={"y-": [(48.5, 51.5, 2.6)]}, reveal=False)
+    room(k, x0, x1, y0, y1, 0, H, wall=S("plaster", 0.30, 0.33, 0.29), band=S("plaster", 0.09, 0.12, 0.10), floor=S("f_floor", 0.150, 0.175, 0.155), ceil=RAW2, doors={"y-": [(48.5, 51.5, 2.6)]}, reveal=False)
     k.quiet += 1
     k.box(x0 + 1.0, x1 - 1.0, y1 - 0.14, y1, 0.75, H - 0.05, IRON)
     k.print_("map", ((x0 + x1) / 2, y1 - 0.15, 3.55), X, Z, w=9.2, light=0.42)

@@ -20,7 +20,7 @@ N = 1024
 lin = lambda a: np.where(a <= 0.04045, a / 12.92, ((a + 0.055) / 1.055) ** 2.4)      # noqa: E731
 srgb = lambda a: np.where(a <= 0.0031308, a * 12.92, 1.055 * np.clip(a, 0, 1) ** (1 / 2.4) - 0.055)      # noqa: E731
 OWN = {"f_check": 0.5, "f_plank": 0.6, "f_tile": 0.25, "f_conc": 0.35, "f_floor": 0.35, "f_canvas": 0.35}      # how much of its own hue stays
-CHIP = {"f_steel": (0.05, 0.14), "f_old": (0.05, 0.14)}                                        # where the hue differs from the paint, the ground shows
+CHIP = {"f_steel": (0.22, 0.50), "f_old": (0.05, 0.14)}                                        # where the hue differs from the paint, the ground shows
 
 
 def read(p, mode="RGB"):
@@ -78,7 +78,7 @@ def main():
             keep = OWN.get(name, 0.12)
             rel = hue / mid if name not in OWN else hue
             g = np.clip(y / top, 0, 1)[..., None] * (1 + (rel - 1) * keep)
-            g = g * a[..., None] + np.clip(c, 0, 1) * (1 - a[..., None])
+            g = g * a[..., None] + np.clip(c, 0, 1) * 0.5 * (1 - a[..., None])
             C = np.dstack([srgb(np.clip(g, 0, 1)), a])
             M = np.dstack([n[..., 0], n[..., 1], orm[..., 1], orm[..., 0]])
             print(f"{name}: top {top:.2f} hue {mid.round(2)} paint {a.mean():.2f} rough {orm[..., 1].mean():.2f}")
