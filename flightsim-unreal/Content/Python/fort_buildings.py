@@ -54,6 +54,16 @@ float3 paint = VC.rgb * VC.rgb;
 if (below > 6.5 && below < 7.5) return paint * U3.x * 3.18;                           // lamps
 float n = Na.r;
 float3 c = C.rgb * lerp(float3(1, 1, 1), paint, C.a) * (0.86 + 0.28 * n) * lerp(0.80, 1.0, VC.a);
+c *= 0.86 + 0.28 * Nb.r;                                                                  // grain that is still sharp at arm's length
+if (S > 6.5 && S < 7.5) {                                                                 // concrete: boards of the formwork, cut joints in floors, tie holes
+  float3 p = LWCToFloat(P) * 0.01, an = abs(VN); bool fl = an.z > 0.6;
+  float2 sz = fl ? float2(3.0, 3.0) : float2(2.5, 1.25), q = (fl ? p.xy : float2(an.x > an.y ? p.y : p.x, p.z)) / sz, w = fwidth(q) * sz + 1e-4;
+  float2 e = (0.5 - abs(frac(q) - 0.5)) * sz; bool straight = fl || max(an.x, an.y) > 0.985;
+  float2 id = floor(q); if (!straight) id.x = 0.0;
+  float j = smoothstep(0.012 + w.y, 0.003, e.y) * saturate(0.03 / w.y); if (straight) j = max(j, smoothstep(0.012 + w.x, 0.003, e.x) * saturate(0.03 / w.x));
+  float2 h = (abs(frac(q) - 0.5) - 0.28) * sz; float hole = (!fl && straight) ? smoothstep(0.030 + w.x, 0.018, length(h)) * saturate(0.03 / w.x) : 0.0;
+  c = lerp(dot(c, 0.333).xxx * float3(1.02, 1.0, 0.95), c, 0.6) * (0.90 + 0.20 * frac(sin(dot(id, float2(12.99, 78.23))) * 43758.5)) * (1.0 - 0.55 * max(j, hole));
+}
 c *= 0.80 + 0.40 * N.r;                                                               // a little relief from the picture of the surface, as if lit from one side
 L += sky * float3(0.36, 0.42, 0.50) * lerp(1.0, 0.03, Night);
 return c * L * 3.18 * Level;
@@ -87,10 +97,10 @@ def inside_material():
         va = B.expr(m, unreal.MaterialExpressionAppendVector, -1300, 500)
         MEL.connect_material_expressions(vc, "", va, "A")
         MEL.connect_material_expressions(vc, "A", va, "B")
-        c = B.hlsl(m, IN_COL, {"C": (kit._join(m, kit._sample(m, T["kc"], uvs, 0, True), 0), ""), "N": (kit._sample(m, T["kn"], uvs, 200, False), "RGB"), "Na": (kit._sample(m, T["noise"], na, 400, False), "R"),
-                               "VC": va, "U2": U[2], "U3": U[3], "U4": U[4], "Night": _night(m), "Level": B.const(m, LEVEL)})
+        c = B.hlsl(m, IN_COL, {"C": (kit._join(m, kit._sample(m, T["kc"], uvs, 0, True), 0), ""), "N": (kit._sample(m, T["kn"], uvs, 200, False), "RGB"), "Na": (kit._sample(m, T["noise"], na, 400, False), "R"), "Nb": (kit._sample(m, T["noise"], B.hlsl(m, "return U * 7.3;", {"U": na}, "FLOAT2", -900, 420), 900, False), "R"),
+                               "S": B.hlsl(m, "return round(U1.x);", {"U1": U[1]}, "FLOAT1", -1100, 180), "P": wp, "VN": (B.expr(m, unreal.MaterialExpressionVertexNormalWS, -1500, 950), ""), "VC": va, "U2": U[2], "U3": U[3], "U4": U[4], "Night": _night(m), "Level": B.const(m, LEVEL)})
         B.out(m, c, MP.MP_EMISSIVE_COLOR)
-    return cached("M_FortIn", (IN_COL, LEVEL, 4), make)
+    return cached("M_FortIn", (IN_COL, LEVEL, 5), make)
 
 
 def _print_tex(name, srgb=True):

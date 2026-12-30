@@ -96,6 +96,35 @@ class FK(kitmesh.K):
                 l[self.uv[2]].uv = (FAR, 7.0)                 # 7 = shines by itself: bake() leaves it alone
         return f
 
+    def box(self, x0, x1, y0, y1, z0, z1, st, top=True, bottom=False, ao=None, skip=""):
+        """in rooms everything is seen at arm's length: rounded edges, a little lighter where hands and boots have worn the paint"""
+        by = sorted((x1 - x0, y1 - y0, z1 - z0))
+        if not self.inside or self.lod or skip or not top or isinstance(st, Glow) or st.sl not in ("smooth", "wood", "cloth") or by[0] < 0.035 or by[2] > 9 or by[2] < 0.2:
+            return super().box(x0, x1, y0, y1, z0, z1, st, top, bottom, ao, skip)
+        if (by[1] > 0.55 and by[2] > 0.7) or (z1 - z0 > 1.4 and min(x1 - x0, y1 - y0) > 0.07) or (by[2] > 3.0 and by[1] > 0.12):
+            self.block(x0, x1, y0, y1, z0, z1)
+        size, old, g = (x1 - x0, y1 - y0, z1 - z0), self.uo, None
+        if st.sl == "wood":
+            i_ = max(range(3), key=lambda i: size[i])
+            g = tuple(1.0 if i == i_ else 0.0 for i in range(3))
+            self.uo = (self.rnd.random(), self.rnd.random())
+        e = min(0.07, by[0] * 0.30) if st.sl == "cloth" else min(0.022, by[0] * 0.2)
+        worn = st.but(col=tuple(min(1.0, v * 1.35 + 0.015) for v in st.col)) if st.sl == "smooth" else st
+
+        def ring(m, z):
+            a, b = m, m + e
+            return [(x0 + a, y0 + b, z), (x0 + b, y0 + a, z), (x1 - b, y0 + a, z), (x1 - a, y0 + b, z), (x1 - a, y1 - b, z), (x1 - b, y1 - a, z), (x0 + b, y1 - a, z), (x0 + a, y1 - b, z)]
+        R = ([ring(e, z0), ring(0, z0 + e)] if bottom else [ring(0, z0)]) + [ring(0, z1 - e), ring(e, z1)]
+        soft = st.sl == "cloth"
+        for n, (A, B) in enumerate(zip(R[:-1], R[1:])):
+            for i in range(8):
+                j = (i + 1) % 8
+                self.poly([A[i], A[j], B[j], B[i]], worn if i % 2 == 0 or n == len(R) - 2 else st, smooth=soft, ao=ao, grain=g)
+        self.poly(R[-1], st, ao=ao, grain=g)
+        if bottom:
+            self.poly(R[0][::-1], st, ao=ao, grain=g)
+        self.uo = old
+
     # ---- prints
     def print_(self, name, c, right, up, w=None, h=None, light=0.0, tilt=None):
         """picture `name` with its middle at c; right, up = directions; w or h in metres; light > 0: a screen"""
@@ -195,10 +224,13 @@ class FK(kitmesh.K):
         p, n = Vector(p), Vector(n).normalized()
         q = n.orthogonal().normalized()
         self.quiet += 1
-        self.beam(p, p + n * 0.05, 0.26, 0.26, St("smooth", (0.14, 0.15, 0.14), dirt=False), up=q)
-        s, self.lod = self.lod, 0
-        self.beam(p + n * 0.05, p + n * 0.14, 0.17, 0.17, Glow(col, 2.6), up=q)
-        self.lod = s
+        b, iron = n.cross(q), St("smooth", (0.14, 0.15, 0.14), dirt=False)
+        ring = lambda r, h: [p + n * h + (q * math.cos(math.pi * i / 6) + b * math.sin(math.pi * i / 6)) * r for i in range(12)]      # noqa: E731
+        self.loft([ring(0.16, 0.0), ring(0.16, 0.035), ring(0.125, 0.06)], iron, smooth=False, ends=(False, True))
+        self.loft([ring(0.095, 0.05), ring(0.10, 0.10), ring(0.075, 0.155), ring(0.03, 0.175)], Glow(col, 2.6), ends=(False, True))
+        for t in (0.0, math.pi / 2):                                   # wire guard
+            w = q * math.cos(t) + b * math.sin(t)
+            self.pipe([p + w * 0.13 + n * 0.05, p + w * 0.115 + n * 0.14, p + n * 0.20, p - w * 0.115 + n * 0.14, p - w * 0.13 + n * 0.05], 0.008, iron, 4)
         self.quiet -= 1
         self.lamp(p + n * 0.32, power, col, 0.2)
 
@@ -270,7 +302,7 @@ class FK(kitmesh.K):
                     b = n.cross(t)
                     g = Vector((0, 0, 0))
                     spin = rnd.uniform(0, 6.28)
-                    near = 0.0
+                    near = close = 0.0
                     for th, ph in D:
                         d = n * math.cos(th) + (t * math.cos(ph + spin) + b * math.sin(ph + spin)) * math.sin(th)
                         loc, _, fi, dist = tree.ray_cast(s, d, 160.0)
@@ -278,6 +310,7 @@ class FK(kitmesh.K):
                             sky += 1.0 if d.z > 0.0 else 0.35
                         else:
                             near += max(0.0, 1.0 - dist / 0.9)
+                            close += max(0.0, 1.0 - dist / 0.35)
                             if own[fi]:
                                 g += Vector(me_col(col, me, fi)) * min(own[fi], 1.5) * 0.12
                             elif bounce:
@@ -286,7 +319,7 @@ class FK(kitmesh.K):
                                 g += Vector((q.x * a.x, q.y * a.y, q.z * a.z))
                     k = 1.0 / rays
                     amb = self.ambient * (1.0 - 0.75 * near * k)
-                    e = e + g * k * 1.7 + Vector((amb, amb, amb))
+                    e = (e + g * k * 1.7 + Vector((amb, amb, amb))) * (1.0 - 0.55 * min(1.0, 1.7 * close * k))        # dark where things touch
                     memo[key] = (e.x, e.y, e.z, sky * k)
                 r_ = memo[key]
                 A[li].uv, B[li].uv = (r_[0], r_[1]), (r_[2], r_[3])

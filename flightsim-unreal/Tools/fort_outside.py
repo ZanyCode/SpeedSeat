@@ -620,7 +620,7 @@ def shelter(k, open_=False, number="one"):
     for a, b in zip(X[:-1], X[1:]):
         for (y0, z0), (y1, z1) in zip(I[:-1], I[1:]):
             k.poly([(a, y0, z0), (b, y0, z0), (b, y1, z1), (a, y1, z1)][::-1], C, smooth=True)
-    for x in X[1:-1]:                                                      # ribs
+    for x in X[1:-1] if k.lod == 0 else ():                                # ribs
         for (y0, z0), (y1, z1) in zip(I[:-1], I[1:]):
             k.beam((x, y0 * 0.985, z0 * 0.985), (x, y1 * 0.985, z1 * 0.985), 0.35, 0.22, St("concrete", (0.36, 0.35, 0.32), dirt=False), up=(1, 0, 0))
     k.poly([(-L, y, z) for y, z in I], C)
@@ -630,6 +630,9 @@ def shelter(k, open_=False, number="one"):
         k.poly([(x, y, 0.036) for x, y in ((0, s * 0.08 + 0.0), (0, s * 0.0), (-L + 3, 0), (-L + 3, s * 0.08))][::-s], St("smooth", (0.55, 0.36, 0.04), dirt=False))
     k.quiet -= 1
     k.block(-L, 0.0, -hw, hw, -0.4, 0.03)
+    if k.lod == 2:
+        k.inside = False
+        return
     for x in (-6, -13, -20, -27, -33):
         for y in (-4.6, 4.6):
             k.tube(x, y, 7.3, "x", 1.8, 5.0)
@@ -651,19 +654,19 @@ def shelter(k, open_=False, number="one"):
 @quiet
 def blowup_jet(k, x, y):
     """the secret air force: a fighter that has to be blown up with a foot pump, and has lost some air at the nose"""
-    G = St("smooth", (0.23, 0.27, 0.25), dirt=False)
-    G2 = St("smooth", (0.17, 0.20, 0.19), dirt=False)
+    G = St("cloth", (0.34, 0.40, 0.36), dirt=False)
+    G2 = St("cloth", (0.24, 0.29, 0.26), dirt=False)
     k.quiet -= 1
     k.block(x - 6.5, x + 5.5, y - 1.0, y + 1.0, 0.0, 2.6)
     k.block(x - 5.5, x + 0.5, y - 4.3, y + 4.3, 0.9, 1.6)
     k.quiet += 1
     # puffy body: pinched at every seam
-    st = [(-6.6, 0.75, 1.75), (-5.4, 0.95, 1.75), (-4.0, 1.05, 1.72), (-2.6, 1.08, 1.70), (-1.2, 1.05, 1.68), (0.2, 1.0, 1.66), (1.6, 0.90, 1.62), (2.9, 0.75, 1.52), (4.1, 0.58, 1.28), (5.1, 0.42, 0.92), (5.9, 0.30, 0.55), (6.5, 0.16, 0.30)]
-    n = 16
+    st = [(-6.6, 0.75, 1.75), (-5.4, 0.95, 1.75), (-4.0, 1.05, 1.72), (-2.6, 1.08, 1.70), (-1.2, 1.05, 1.68), (0.2, 1.0, 1.66), (1.6, 0.90, 1.62), (2.9, 0.77, 1.58), (4.1, 0.60, 1.52), (5.1, 0.43, 1.44), (5.9, 0.27, 1.33), (6.5, 0.12, 1.20)]          # only the tip hangs a little
+    n = 24 if k.lod == 0 else 10
     ring = lambda px, r, z, w=1.0: [(x + px, y + r * w * math.cos(2 * math.pi * i / n), z + r * math.sin(2 * math.pi * i / n)) for i in range(n)]      # noqa: E731
     R = []
     for (a, ra, za), (b, rb, zb) in zip(st[:-1], st[1:]):
-        for t, f in ((0.0, 0.90), (0.12, 0.985), (0.5, 1.04), (0.88, 0.985)):
+        for t, f in ((0.0, 0.88), (0.06, 0.95), (0.2, 1.01), (0.5, 1.045), (0.8, 1.01), (0.94, 0.95)):
             R.append(ring(a + (b - a) * t, (ra + (rb - ra) * t) * f, za + (zb - za) * t, 1.05))
     R.append(ring(st[-1][0], st[-1][1] * 0.6, st[-1][2]))
     k.loft(R, G, ends=(True, True))
@@ -673,18 +676,32 @@ def blowup_jet(k, x, y):
             Q = []
             for t, f in ((0.0, 0.55), (0.15, 0.85), (0.5, 1.0), (0.85, 0.85), (1.0, 0.5)):
                 yy = y0 + (y1 - y0) * t
-                le, te, h = 1.0 - 1.25 * (yy - 0.8), -5.3 + 0.12 * yy, 0.21 * f * (1.1 - 0.12 * yy)
-                zc = 1.55 - 0.035 * yy * yy
-                m = 10
+                le, te, h = 1.0 - 1.25 * (yy - 0.8), -5.3 + 0.12 * yy, 0.27 * f * (1.1 - 0.10 * yy)
+                zc = 1.55 - 0.020 * yy * yy
+                m = 14
                 Q.append([(x + (le + te) / 2 + (le - te) / 2 * math.cos(2 * math.pi * i / m), y + s * yy, zc + h * math.sin(2 * math.pi * i / m)) for i in range(m)])
-            k.loft(Q if s > 0 else [q[::-1] for q in Q], G if c % 2 else G2, ends=(True, True))
+            k.loft([q[::-1] for q in Q] if s > 0 else Q, G if c % 2 else G2, ends=(True, True))
         Q = [[(x + 3.0 + 0.55 * f * math.cos(2 * math.pi * i / 8) - (yy - 0.6) * 0.5, y + s * yy, 1.75 + 0.09 * f * math.sin(2 * math.pi * i / 8)) for i in range(8)] for yy, f in ((0.55, 0.8), (1.0, 1.0), (1.6, 0.8), (1.85, 0.4))]
-        k.loft(Q if s > 0 else [q[::-1] for q in Q], G2, ends=(True, True))
+        k.loft([q[::-1] for q in Q] if s > 0 else Q, G2, ends=(True, True))
     Q = [[(x - 4.6 - (zz - 2.5) * 0.55 + 1.35 * f * math.cos(2 * math.pi * i / 10), y + 0.14 * f * math.sin(2 * math.pi * i / 10) + 0.10 * (zz - 2.5) ** 2, zz) for i in range(10)] for zz, f in ((2.4, 1.1), (3.0, 1.05), (3.6, 0.92), (4.2, 0.72), (4.55, 0.4))]
     k.loft([q for q in Q], G2, ends=(True, True))
     C = [ring(a, r, z) for a, r, z in ((0.6, 0.35, 2.45), (1.1, 0.60, 2.50), (1.9, 0.66, 2.42), (2.7, 0.5, 2.18), (3.2, 0.2, 1.95))]      # canopy, painted on
     k.loft(C, St("smooth", (0.10, 0.22, 0.30), dirt=False), ends=(True, True))
     k.quiet += 1
+    W_ = St("smooth", (0.60, 0.58, 0.50), dirt=False)
+    for t in (0.35, math.pi - 0.35, 0.95, math.pi - 0.95):                          # frame of the canopy, painted on: bent strips
+        k.pipe([(x + a, y + 1.03 * r * math.cos(t), z + 1.03 * r * math.sin(t)) for a, r, z in ((0.6, 0.35, 2.45), (1.1, 0.60, 2.50), (1.9, 0.66, 2.42), (2.7, 0.5, 2.18), (3.2, 0.2, 1.95))], 0.022, W_, 5)
+    for a, r, z in ((1.1, 0.60, 2.50), (1.9, 0.66, 2.42)):
+        k.pipe([(x + a, y + 1.03 * r * math.cos(math.pi * i / 10), z + 1.03 * r * math.sin(math.pi * i / 10)) for i in range(11)], 0.022, W_, 5)
+    for s in (-1, 1):
+        ri = lambda px, f: [(x + px, y + s * 1.12 + 0.36 * f * math.cos(2 * math.pi * i / 16), 1.32 + 0.40 * f * math.sin(2 * math.pi * i / 16)) for i in range(16)]      # noqa: E731
+        k.loft([ri(-2.2, 0.55), ri(-1.4, 0.95), ri(0.2, 1.05), ri(1.35, 1.0), ri(1.55, 0.88), ri(1.45, 0.72)], G2)      # intakes as fat rings
+        k.poly(ri(1.43, 0.75), BLACK)
+        k.print_("emblem", (x - 3.0, y + s * 2.3, 1.86), (0, -1, 0), (1, 0, 0), w=1.25)
+        for a, b in ((-4.6, 4.2), (-1.4, 3.0)):                                        # guy ropes and pegs: it must not fly away
+            k.pipe([(x + a, y + s * (b - 0.4), 1.35), (x + a, y + s * (b + 1.5), 0.05)], 0.010, W_, 4)
+            k.beam((x + a, y + s * (b + 1.5), 0.0), (x + a, y + s * (b + 1.58), 0.16), 0.04, 0.03, METAL)
+    k.pipe([(x + 6.5, y, 1.2), (x + 6.9, y, 1.17), (x + 7.3, y, 1.10)], 0.02, OCH, 6)
     for dx, dy in ((2.6, 0.0), (-3.2, 1.5), (-3.2, -1.5)):                      # wheels of cardboard tubes
         k.cyl((x + dx, y + dy - 0.12, 0.30), 0.30, 0.30, 0.24, BLACK, 14, axis="y", bottom=True)
         k.beam((x + dx, y + dy, 0.3), (x + dx, y + dy * 0.8, 1.2), 0.09, 0.09, WOOD)
@@ -801,7 +818,7 @@ def crane_top(k):
     k.cyl((B.x - 0.12, B.y - 0.15, B.z), 0.42, 0.42, 0.3, DARKM, 14, axis="y", bottom=True)
     H = (B.x + 0.35, B.y, B.z - 9.5)
     for s in (-0.12, 0.12):
-        k.pipe([(H[0], B.y + s, B.z), (H[0], B.y + s, H[2] + 0.5)], 0.02, BLACK, 4)
+        k.pipe([(H[0], B.y + s, B.z), (H[0], B.y + s, H[2] + 0.5)], 0.045, BLACK, 5)
     k.box(H[0] - 0.22, H[0] + 0.22, H[1] - 0.18, H[1] + 0.18, H[2] - 0.1, H[2] + 0.55, OCH, bottom=True)
     if k.lod < 2:
         k.pipe([(H[0], H[1], H[2] - 0.1), (H[0], H[1], H[2] - 0.35), (H[0] + 0.18, H[1], H[2] - 0.55), (H[0] + 0.05, H[1], H[2] - 0.75), (H[0] - 0.15, H[1], H[2] - 0.6)], 0.05, DARKM, 6)
@@ -1080,13 +1097,21 @@ def emplacement(k):
             continue
         L = 2 * R * math.tan(math.pi / n) + 0.35
         gabion(k, R * math.cos(a), R * math.sin(a), math.degrees(a) + 90, L, h)
-        k.quiet += 1
-        c, s = math.cos(a), math.sin(a)
-        w, w2 = L / 2 + 0.55, L / 2 + 1.1
-        A = [(c * (R + 0.55) - s * v, s * (R + 0.55) + c * v, h - 0.2) for v in (-w, w)]
-        B = [(c * (R + 2.8) - s * v, s * (R + 2.8) + c * v, -0.35) for v in (-w2, w2)]
-        k.poly([B[0], B[1], A[1], A[0]], EARTH, smooth=True)
-        k.quiet -= 1
+    # earth heaped against it, one piece with rounded ends and an uneven edge
+    k.quiet += 1
+    m = 40 if k.lod == 0 else 20
+    a0 = 0.40
+    J = []
+    for i in range(m + 1):
+        t = i / m
+        a = a0 + (2 * math.pi - 2 * a0) * t
+        f = min(1.0, 8 * t, 8 * (1 - t)) ** 0.5
+        u = math.sin(i * 2.3) * 0.18 + math.sin(i * 0.9) * 0.15
+        J.append([((R + d) * math.cos(a), (R + d) * math.sin(a), z) for d, z in ((0.35, -0.4), (0.38, (h - 0.12) * f), (0.95, (h - 0.10 + 0.4 * u) * f), (1.9, (0.62 + u) * f), (3.0 + u, 0.05 * f - 0.05), (3.9 + 1.5 * u, -0.6))])
+    for A, B in zip(J[:-1], J[1:]):
+        for j in range(5):
+            k.poly([A[j], A[j + 1], B[j + 1], B[j]], EARTH, smooth=True)
+    k.quiet -= 1
     # hut of the crew
     k.push(-9.0, 6.4, 0, -35)
     k.box(-1.7, 1.7, -2.1, 2.1, -0.4, 0.12, WOOD)
@@ -1202,11 +1227,18 @@ def radome(k):
     k.inside = True
     k.quiet += 1
     tri([[(x * 0.985, y * 0.985, z) for x, y, z in q] for q in P], True)
-    W = St("boards", (0.13, 0.035, 0.05), dirt=False)
+    W = St("cloth", (0.26, 0.025, 0.05), dirt=False)
+    k.lathe((0, 0, z0 - 0.22), [(7.6, 0.62), (6.92, 0.55), (6.82, 0.45), (6.82, 0.10), (6.90, 0.0), (7.2, 0.0)], St("smooth", (0.50, 0.33, 0.06), dirt=False), 40)      # cornice, closes the joint to the dome
+    k.lathe((0, 0, z0 + 0.36), [(6.86, 0.05), (6.86, 0.0)], Glow((1.0, 0.25, 0.55), 1.4), 40)
     for i in range(m):
         a, b = 2 * math.pi * (i - 0.5) / m, 2 * math.pi * (i + 0.5) / m
         lo = 2.4 if i == 0 else 0.0
-        k.poly([(R1 * math.cos(b), R1 * math.sin(b), lo), (R1 * math.cos(a), R1 * math.sin(a), lo), (R1 * math.cos(a), R1 * math.sin(a), z0), (R1 * math.cos(b), R1 * math.sin(b), z0)], W)
+        c = lambda t, z, d=0.0: ((R1 - 0.03 - d) * math.cos(t), (R1 - 0.03 - d) * math.sin(t), z)      # noqa: E731
+        nf = 12                                                                    # velvet curtain in folds
+        for f in range(nf):
+            ta, tb = a + (b - a) * f / nf, a + (b - a) * (f + 1) / nf
+            da, db = 0.10 * (f % 2), 0.10 * ((f + 1) % 2)
+            k.poly([c(tb, lo, db), c(ta, lo, da), c(ta, z0, da), c(tb, z0, db)], W, smooth=True)
     for i in range(-6, 6):                                                         # floor of lit tiles
         for j in range(-6, 6):
             x, y = i * 1.0, j * 1.0
@@ -1245,7 +1277,9 @@ def radome(k):
         col = r.choice(((1.0, 0.95, 0.85), (1.0, 0.5, 0.65), (0.5, 0.7, 1.0), (1.0, 0.85, 0.5)))
         u = Vector((-s_, c, 0))
         p = Vector((R * c, R * s_, z))
-        k.poly([p + u * w - Vector((0, 0, w)), p - u * w - Vector((0, 0, w)), p - u * w + Vector((0, 0, w)), p + u * w + Vector((0, 0, w))], Glow(col, 0.8))
+        g_ = (math.cos((z - z0) / 7.6), math.sin((z - z0) / 7.6)) if z > z0 else (1.0, 0.0)               # lies in the wall, leans with the dome
+        v = Vector((-c * g_[1], -s_ * g_[1], g_[0]))
+        k.poly([p - Vector((c, s_, 0)) * (0.16 if z < z0 else 0.0) + u * w * math.cos(q) - v * w * 0.7 * math.sin(q) for q in [math.pi * i / 5 for i in range(10)]][::-1], Glow(col, 0.55))
     k.lamp((0, 0, 4.4), 3.5, (1.0, 0.75, 0.8), 0.5)
     k.lamp((-5, 3, 3.0), 1.5, (0.5, 0.6, 1.0), 0.3)
     k.lamp((-5, -3, 3.0), 1.5, (1.0, 0.5, 0.35), 0.3)
