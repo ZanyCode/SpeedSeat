@@ -44,18 +44,23 @@ namespace
 				for (const FFortWakeLine& L : Lines)
 				{
 					const uint32 First = Vtx.Num();
-					for (const FFortWakeLine::FPoint& P : L.Points)
+					for (int32 I = 0; I < L.Points.Num(); ++I)
 					{
+						const FFortWakeLine::FPoint& P = L.Points[I];
+						// in a turn the inner edge may not reach past its middle, or the band would fold over itself
+						const FFortWakeLine::FPoint& Q0 = L.Points[FMath::Max(I - 3, 0)], & Q1 = L.Points[FMath::Min(I + 3, L.Points.Num() - 1)];
+						const float Turn = FVector2f::CrossProduct(Q1.Dir, Q0.Dir) / FMath::Max(Q0.Behind == Q1.Behind ? 1.f : FMath::Abs(Q1.Behind - Q0.Behind), 0.5f);      // 1/m, > 0 towards Side
 						const float Wide = L.Beam * 1.2f + 0.36f * P.Behind + 4.f;      // m; more than the foam needs, because it is moved to the waves
 						const FVector3f Dir(P.Dir.X, P.Dir.Y, 0), Side(-P.Dir.Y, P.Dir.X, 0);
 						for (float S : { -1.f, 1.f })
 						{
 							FDynamicMeshVertex& W = Vtx.AddDefaulted_GetRef();
-							W.Position = FVector3f(P.Pos.X, P.Pos.Y, 0) + Side * (S * Wide * 100.f);
+							const float Reach = S * Turn > 1e-3f ? FMath::Min(Wide, 0.85f / FMath::Abs(Turn)) : Wide;
+							W.Position = FVector3f(P.Pos.X, P.Pos.Y, 0) + Side * (S * Reach * 100.f);
 							W.TangentX = Dir;
 							W.TangentZ = FVector3f(0, 0, 1);
 							W.TangentZ.Vector.W = 127;
-							W.TextureCoordinate[0] = FVector2f(P.Behind, S * Wide);
+							W.TextureCoordinate[0] = FVector2f(P.Behind, S * Reach);
 							W.TextureCoordinate[1] = FVector2f(P.Age, P.Fast);
 							W.TextureCoordinate[2] = FVector2f(L.Beam, L.Length);
 							W.Color = FColor::White;

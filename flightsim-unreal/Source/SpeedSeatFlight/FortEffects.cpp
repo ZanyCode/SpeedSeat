@@ -606,7 +606,7 @@ void UFortEffects::Tick(float Dt)
 				if (!S.Hit.IsZero())
 				{
 					const float Radius = FMath::Clamp(Way * (bFlood ? 0.80f : 1.5f), 150.f, 1700.f) * S.Size;
-					FFortSprite& P = Shine(S.Hit + FVector(0, 0, 12), Radius, PoolCell, C, (bFlood ? 0.17f : 0.11f) * Lamps * Far);
+					FFortSprite& P = Shine(S.Hit + FVector(0, 0, 12), Radius, PoolCell, C, (bFlood ? 0.11f : 0.10f) * Lamps * Far);
 					P.bFlat = true;
 					P.Soft = 1.f;
 					if (bFlood) { const FVector2D F(S.Dir); P.Turn = float(FMath::Atan2(F.Y, F.X)); P.Axis.X = Radius * FMath::Clamp(1.f / FMath::Max(float(-S.Dir.Z), 0.45f), 1.f, 2.2f); }
@@ -726,6 +726,16 @@ void UFortEffects::Tick(float Dt)
 	const int32 Quality = Q ? Q->GetInt() : 2, MaxLights = Quality <= 0 ? 1 : Quality == 1 ? 3 : 6;
 	if (Lamps < 0.05f) Gleams.Reset();
 	Gleams.Sort([&](const FGleam& A, const FGleam& B) { return FMath::Sqrt(A.Candela) / (1e4 + FVector::DistSquared(A.Pos, Eye)) > FMath::Sqrt(B.Candela) / (1e4 + FVector::DistSquared(B.Pos, Eye)); });      // the near one first
+	if (MaxLights == 1 && Gleams.Num() > 1)
+	{
+		// with one light only, neighbours such as the pair at the gate share it
+		FGleam One = Gleams[0];
+		FVector Sum = One.Pos;
+		int32 Many = 1;
+		for (int32 I = 1; I < Gleams.Num(); ++I)
+			if (Gleams[I].Radius == One.Radius && Gleams[I].Color.Equals(One.Color, 0.02f) && FVector::Dist(Gleams[I].Pos, One.Pos) < 13.0 * M) { Sum += Gleams[I].Pos; ++Many; }
+		if (Many > 1) { One.Pos = Sum / Many; One.Candela *= 1.f + 0.6f * (Many - 1); One.Radius *= 1.3f; Gleams[0] = One; }
+	}
 	for (int32 I = 0; I < 6; ++I)
 	{
 		const bool bOn = I < MaxLights && Gleams.IsValidIndex(I) && FVector::Dist(Gleams[I].Pos, Eye) < 400.f * M;

@@ -25,7 +25,8 @@ def build(c):
         n += 1
 
     def at(house, f, s, up):
-        """metres before the front, to its right, above the ground of the house -> x, y, z, yaw"""
+        """metres before the front, y as in the model of the house (the import mirrors it), above the ground of the house -> x, y, z, yaw"""
+        s = -s
         _, x, y, yaw, *_ = house
         a = math.radians(yaw)
         return x + f * math.cos(a) - s * math.sin(a), y + f * math.sin(a) + s * math.cos(a), ground(x, y) + up, yaw
