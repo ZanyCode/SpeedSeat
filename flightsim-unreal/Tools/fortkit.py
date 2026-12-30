@@ -1,0 +1,291 @@
+"""Mesh builder of the military island: kitmesh.K with three more materials and light worked out in advance (Blender; used by build_fort_buildings.py).
+
+  M_Kit, M_KitGlass   outside, as in the village
+  M_FortIn            rooms: not lit by the engine. The light of the lamps is in the vertices (bake()), with shadows and one bounce: the same on Niedrig with
+                      DirectX 11 as on Kino, and it costs nothing.  UV3 = light red, green; UV4 = light blue, share of the open sky (fades at night)
+  M_FortPrint(In)     signs, screens, posters (Tools/make_fort_prints.py), outside / in rooms
+  M_FortMesh          wire mesh, barbed wire tape and camouflage nets (UV1.x = kind); full of holes
+  M_FortEarth         heaped earth and grass (ground textures of the island by world position)
+Set k.inside = True for faces that belong to a room.
+"""
+import json
+import math
+import os
+import random
+
+import bmesh
+import bpy
+import numpy as np
+from mathutils import Vector
+from mathutils.bvhtree import BVHTree
+
+import kitmesh
+from kitmesh import FAR, GLASS, St  # noqa: F401
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+PRINTS = json.load(open(os.path.join(HERE, "out", "fort", "prints.json")))
+SLOTS = ("M_Kit", "M_KitGlass", "M_FortIn", "M_FortPrint", "M_FortPrintIn", "M_FortMesh", "M_FortEarth")
+MESH = {"wire": 0, "tape": 1, "net": 2}
+
+
+class Glow(St):
+    """a lamp or a screen: shines by itself. light: 1 = as bright as something white in the sun"""
+    def __init__(self, col=(1.0, 0.92, 0.78), light=2.5):
+        super().__init__("smooth", col, dirt=False)
+        self.light = light
+
+    def but(self, **k):
+        s = Glow(self.col, self.light)
+        s.__dict__.update(k)
+        return s
+
+
+EARTH = St("smooth", (0.3, 0.3, 0.2), dirt=False)
+EARTH.earth = True
+
+
+def L_(v, n):
+    return tuple(v[i] for i in range(n))
+
+
+class FK(kitmesh.K):
+    grid = 1.1                       # metres between the points that hold light
+    most = 200                       # collision shapes
+
+    def __init__(self, name, lod=0, seed=1):
+        super().__init__(name, lod, seed)
+        self.uv += [self.bm.loops.layers.uv.new(n) for n in ("UVLightA", "UVLightB")]
+        self.inside, self.lamps, self.sky = False, [], (0.30, 0.38, 0.50)
+        self.ambient = 0.012
+        self.glow = {}
+
+    def solids(self, most=48):
+        return super().solids(self.most)
+
+    def poly(self, vs, st, uv=None, smooth=False, ao=None, grain=None, fall=None):
+        if self.inside and st != GLASS and len(vs) == 4 and self.grid and not isinstance(st, Glow):
+            v = [Vector(p) for p in vs]
+            a, b = max((v[1] - v[0]).length, (v[2] - v[3]).length), max((v[3] - v[0]).length, (v[2] - v[1]).length)
+            n, m = max(1, math.ceil(a / self.grid - 0.2)), max(1, math.ceil(b / self.grid - 0.2))
+            if n * m > 1:
+                q = lambda A, s, t: (A[0] * (1 - s) + A[1] * s) * (1 - t) + (A[3] * (1 - s) + A[2] * s) * t      # noqa: E731
+                w = [Vector(p) for p in uv] if uv is not None else None
+                for i in range(n):
+                    for j in range(m):
+                        c = ((i / n, j / m), ((i + 1) / n, j / m), ((i + 1) / n, (j + 1) / m), (i / n, (j + 1) / m))
+                        self._one([q(v, *p) for p in c], st, [tuple(q(w, *p)) for p in c] if w else None, smooth, ao, grain, None)
+                return None
+        return self._one(vs, st, uv, smooth, ao, grain, fall)
+
+    def _one(self, vs, st, uv, smooth, ao, grain, fall):
+        f = super().poly(vs, st, uv, smooth, ao, grain, fall)
+        if f is None:
+            return None
+        if getattr(st, "earth", False):
+            f.material_index = 6
+        elif st != GLASS and self.inside:
+            f.material_index = 2
+        elif isinstance(st, Glow):
+            f.material_index = 2
+        if isinstance(st, Glow):
+            for i, l in enumerate(f.loops):
+                l[self.uv[3]].uv = (st.light, st.light)
+                l[self.uv[4]].uv = (st.light, 0)
+                l[self.uv[2]].uv = (FAR, 7.0)                 # 7 = shines by itself: bake() leaves it alone
+        return f
+
+    # ---- prints
+    def print_(self, name, c, right, up, w=None, h=None, light=0.0, tilt=None):
+        """picture `name` with its middle at c; right, up = directions; w or h in metres; light > 0: a screen"""
+        u0, v0, u1, v1, asp = PRINTS[name]
+        w = w or h * asp
+        h = h or w / asp
+        c, r, u = Vector(c), Vector(right).normalized() * w / 2, Vector(up).normalized() * h / 2
+        P = [c - r - u, c + r - u, c + r + u, c - r + u]
+        T = [(u0, v0), (u1, v0), (u1, v1), (u0, v1)]
+        n, m = (max(1, math.ceil(w / self.grid)), max(1, math.ceil(h / self.grid))) if self.inside and not light else (1, 1)
+        for i in range(n):
+            for j in range(m):
+                q = lambda A, s, t: tuple((A[0][k] * (1 - s) + A[1][k] * s) * (1 - t) + (A[3][k] * (1 - s) + A[2][k] * s) * t for k in range(len(A[0])))      # noqa: E731
+                k_ = ((i / n, j / m), ((i + 1) / n, j / m), ((i + 1) / n, (j + 1) / m), (i / n, (j + 1) / m))
+                f = kitmesh.K.poly(self, [q(P, *s) for s in k_], St("smooth", dirt=False), [q(T, *s) for s in k_], ao=1.0)
+                if f is None:
+                    continue
+                f.material_index = 4 if self.inside or light else 3
+                for l in f.loops:
+                    if light:
+                        l[self.uv[3]].uv, l[self.uv[4]].uv, l[self.uv[2]].uv = (light, light), (light, 0), (FAR, 7.0)
+
+    def plate(self, name, c, right, up, w=None, h=None, th=0.03, back=St("smooth", (0.12, 0.12, 0.11), dirt=False)):
+        """a print on a sheet of metal"""
+        asp = PRINTS[name][4]
+        w = w or h * asp
+        h = h or w / asp
+        c, r, u = Vector(c), Vector(right).normalized(), Vector(up).normalized()
+        n = r.cross(u)
+        A = [c + r * s * w / 2 + u * t * h / 2 for s, t in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+        B = [p - n * th for p in A]
+        g, self.grid = self.grid, 0
+        for i in range(4):
+            j = (i + 1) % 4
+            self.poly([B[i], B[j], A[j], A[i]], back)
+        self.poly(B[::-1], back)
+        self.grid = g
+        self.print_(name, c + n * 0.004, r, u, w, h)
+
+    # ---- full of holes
+    def web(self, vs, kind, size=None, both=True):
+        """wire mesh, camouflage net: a flat face; texture position in metres"""
+        v = [Vector(p) for p in vs]
+        r = (v[1] - v[0]).normalized()
+        n = (v[1] - v[0]).cross(v[-1] - v[0]).normalized()
+        u = n.cross(r)
+        uv = [((p - v[0]).dot(r), (p - v[0]).dot(u)) for p in v]
+        f = kitmesh.K.poly(self, vs, St("smooth", dirt=False), uv, ao=1.0)
+        if f:
+            f.material_index = 5
+            for l in f.loops:
+                l[self.uv[1]].uv = (MESH[kind], 0)
+
+    # ---- light
+    def lamp(self, p, power=1.0, col=(1.0, 0.90, 0.74), r=0.15):
+        """power: light on a surface 1 m away, 1 = the sun"""
+        self.lamps.append((self.m @ Vector(p), power, Vector(col), r))
+
+    def tube(self, x, y, z, along="x", L=1.5, power=1.6, col=(1.0, 0.95, 0.84), box=True, n=2):
+        """neon tube below a ceiling at z"""
+        s, self.inside = self.inside, True
+        self.quiet += 1
+        a, b = (L / 2, 0.09) if along == "x" else (0.09, L / 2)
+        if box:
+            self.box(x - a - 0.04, x + a + 0.04, y - b - 0.03, y + b + 0.03, z - 0.07, z, St("smooth", (0.55, 0.55, 0.52), dirt=False), top=False, skip="t")
+        self.box(x - a, x + a, y - b * 0.7, y + b * 0.7, z - 0.13, z - 0.07, Glow(col, 3.0), bottom=True)
+        self.quiet -= 1
+        self.inside = s
+        for i in range(n):
+            t = (i + 0.5) / n * 2 - 1
+            self.lamp((x + (a * t if along == "x" else 0), y + (b * t if along == "y" else 0), z - 0.24), power / n, col, 0.3)
+
+    def cage(self, p, n=(0, 0, -1), power=1.0, col=(1.0, 0.80, 0.52)):
+        """bulkhead lamp on a wall or ceiling, n = away from it"""
+        p, n = Vector(p), Vector(n).normalized()
+        q = n.orthogonal().normalized()
+        self.quiet += 1
+        self.beam(p, p + n * 0.05, 0.26, 0.26, St("smooth", (0.14, 0.15, 0.14), dirt=False), up=q)
+        s, self.lod = self.lod, 0
+        self.beam(p + n * 0.05, p + n * 0.14, 0.17, 0.17, Glow(col, 2.6), up=q)
+        self.lod = s
+        self.quiet -= 1
+        self.lamp(p + n * 0.32, power, col, 0.2)
+
+    def bake(self, ob, rays=20, bounce=True):
+        """light of the lamps and of the sky on every face of a room"""
+        me = ob.data
+        idx = np.empty(len(me.polygons), int)
+        me.polygons.foreach_get("material_index", idx)
+        faces = [i for i in range(len(idx)) if idx[i] in (2, 4)]
+        if not faces:
+            return
+        lampy = bool(self.lamps)
+        co = [v.co.copy() for v in me.vertices]
+        tree = BVHTree.FromPolygons(co, [tuple(p.vertices) for p in me.polygons], epsilon=0.0)
+        wear, col = me.uv_layers["UVWear"].data, me.color_attributes["Col"].data
+        A, B = me.uv_layers["UVLightA"].data, me.uv_layers["UVLightB"].data
+        albedo, own = [], []
+        for p in me.polygons:
+            c = col[p.loop_start].color
+            a = Vector((c[0] ** 2, c[1] ** 2, c[2] ** 2)) * 0.62
+            if p.material_index in (3, 4):
+                a = Vector((0.3, 0.3, 0.28))
+            albedo.append(a)
+            own.append(A[p.loop_start].uv[0] if abs(wear[p.loop_start].uv[1] - 7.0) < 0.01 else 0.0)
+        rnd = random.Random(5)
+
+        def direct(p, n):
+            s = Vector((0, 0, 0))
+            for q, pw, c, r in self.lamps:
+                d = q - p
+                l2 = d.length_squared
+                if l2 > pw * 900.0:
+                    continue
+                l = math.sqrt(l2)
+                cos = d.dot(n) / l
+                if cos <= 0:
+                    continue
+                e = pw * cos / (l2 + r * r + 0.25)
+                if e < 0.0015:
+                    continue
+                hit = 0
+                for k in range(2):
+                    t = q + Vector((rnd.uniform(-r, r), rnd.uniform(-r, r), rnd.uniform(-r, r) * 0.3)) - p
+                    if tree.ray_cast(p, t.normalized(), t.length - 0.06)[0] is None:
+                        hit += 1
+                s += c * (e * hit / 2)
+            return s
+        seen = {}
+
+        def face_light(i):
+            if i not in seen:
+                p = me.polygons[i]
+                seen[i] = direct(p.center + p.normal * 0.02, p.normal) if not own[i] else Vector((0, 0, 0))
+            return seen[i]
+        D = [(math.acos(math.sqrt((k + 0.5) / rays)) * 0.98, k * 2.39996) for k in range(rays)]
+        memo = {}
+        for i in faces:
+            if own[i]:
+                continue
+            p = me.polygons[i]
+            n = p.normal
+            for li in p.loop_indices:
+                v = co[me.loops[li].vertex_index]
+                key = (round(v.x, 2), round(v.y, 2), round(v.z, 2), round(n.x, 1), round(n.y, 1), round(n.z, 1))
+                if key not in memo:
+                    s = v + (p.center - v) * min(0.35, 0.09 / max(0.02, (p.center - v).length)) + n * 0.015
+                    e, sky = direct(s, n) if lampy else Vector((0, 0, 0)), 0.0
+                    t = n.orthogonal().normalized()
+                    b = n.cross(t)
+                    g = Vector((0, 0, 0))
+                    spin = rnd.uniform(0, 6.28)
+                    near = 0.0
+                    for th, ph in D:
+                        d = n * math.cos(th) + (t * math.cos(ph + spin) + b * math.sin(ph + spin)) * math.sin(th)
+                        loc, _, fi, dist = tree.ray_cast(s, d, 160.0)
+                        if loc is None:
+                            sky += 1.0 if d.z > 0.0 else 0.35
+                        else:
+                            near += max(0.0, 1.0 - dist / 0.9)
+                            if own[fi]:
+                                g += Vector(me_col(col, me, fi)) * min(own[fi], 1.5) * 0.12
+                            elif bounce:
+                                q = face_light(fi)
+                                a = albedo[fi]
+                                g += Vector((q.x * a.x, q.y * a.y, q.z * a.z))
+                    k = 1.0 / rays
+                    amb = self.ambient * (1.0 - 0.75 * near * k)
+                    e = e + g * k * 1.7 + Vector((amb, amb, amb))
+                    memo[key] = (e.x, e.y, e.z, sky * k)
+                r_ = memo[key]
+                A[li].uv, B[li].uv = (r_[0], r_[1]), (r_[2], r_[3])
+
+    def mesh(self):
+        bm = self.bm
+        bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=2e-4)
+        self.straight = [v.co.copy() for v in bm.verts]
+        me = bpy.data.meshes.new(self.name)
+        bm.to_mesh(me)
+        bm.free()
+        ob = bpy.data.objects.new(self.name, me)
+        bpy.context.collection.objects.link(ob)
+        for s in SLOTS:
+            me.materials.append(bpy.data.materials.get(s) or bpy.data.materials.new(s))
+        self.bake(ob)
+        used = {p.material_index for p in me.polygons}
+        for i in reversed(range(len(SLOTS))):
+            if i not in used:
+                me.materials.pop(index=i)
+        return ob
+
+
+def me_col(col, me, fi):
+    c = col[me.polygons[fi].loop_start].color
+    return (c[0] ** 2, c[1] ** 2, c[2] ** 2)

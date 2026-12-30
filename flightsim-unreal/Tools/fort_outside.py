@@ -1,0 +1,1313 @@
+"""Isla Tormenta: airfield, camp, harbour, workshop, summit, launcher positions (built with fortkit.FK, called by build_fort_buildings.py).
++x = front, +y = left, metres, origin on the ground."""
+import math
+
+from mathutils import Vector
+
+from fortkit import EARTH, Glow, St
+from kitmesh import ACC, BLACK, CONC, CORR, DARKM, GLASS, METAL, PLAST, ROOF, RUST, WHITE, WOOD  # noqa: F401
+
+SAND = St("plaster", (0.50, 0.40, 0.25))
+OLIVE = St("smooth", (0.095, 0.115, 0.055))
+OLIVE2 = St("smooth", (0.055, 0.070, 0.038))
+ROOFG = St("corr", (0.115, 0.135, 0.075))
+SHEETG = St("box", (0.165, 0.185, 0.115))
+STEEL = St("smooth", (0.20, 0.22, 0.22))
+GREY = St("smooth", (0.33, 0.34, 0.32))
+OCH = St("smooth", (0.62, 0.36, 0.05))
+REDL = St("smooth", (0.45, 0.05, 0.03))
+CON2 = St("concrete", (0.33, 0.32, 0.29))
+CON3 = St("concrete", (0.24, 0.235, 0.215))
+BAG = St("cloth", (0.36, 0.29, 0.18), dirt=True)
+RUBBER = St("smooth", (0.025, 0.025, 0.026))
+DADO = St("plaster", (0.17, 0.18, 0.105))
+F3 = ((0, 1, 0), (0, 0, 1))              # right, up of a print that looks to +x
+
+
+def quiet(fn):
+    def g(k, *a, **q):
+        k.quiet += 1
+        fn(k, *a, **q)
+        k.quiet -= 1
+    return g
+
+
+def win(u, w=1.3, h=1.2, z=1.15, **k):
+    return dict(u=u, z=z, w=w, h=h, kind="shop", pane=2.3, t=0.07, **k)
+
+
+def dado(k, x0, x1, y0, y1, z0, z1, gaps=()):
+    """painted lower part of the walls; gaps on the front: (y0, y1)"""
+    o = 0.012
+    for s in (-1, 1):
+        y = y1 + o if s > 0 else y0 - o
+        k.poly([(x1, y, z0), (x0, y, z0), (x0, y, z1), (x1, y, z1)][::s], DADO)
+    k.poly([(x0 - o, y1, z0), (x0 - o, y0, z0), (x0 - o, y0, z1), (x0 - o, y1, z1)], DADO)
+    ys = [y0] + [v for g in sorted(gaps) for v in g] + [y1]
+    for a, b in zip(ys[::2], ys[1::2]):
+        k.poly([(x1 + o, a, z0), (x1 + o, b, z0), (x1 + o, b, z1), (x1 + o, a, z1)], DADO)
+
+
+# ------------------------------------------------------------------ camp ---
+def barrack(k):
+    """long hut, door in the middle of the front and at both ends"""
+    x0, x1, y0, y1, ze = -4.5, 4.5, -15.0, 15.0, 3.3
+    k.eave = ze
+    k.box(x0 - 0.25, x1 + 0.25, y0 - 0.25, y1 + 0.25, -0.8, 0.22, CON2)
+    W = [win(u) for u in (2.0, 5.0, 8.0, 11.0, 19.0, 22.0, 25.0, 28.0)]
+    door = dict(u=15.0, z=0.25, w=1.7, h=2.25, kind="door", leaf=OLIVE)
+    k.body(x0, x1, y0, y1, 0.2, ze, SAND, {"x+": W + [door], "x-": [win(u) for u in range(2, 30, 3)], "y+": [dict(u=4.5, z=0.25, w=1.1, h=2.15, kind="door", leaf=OLIVE)], "y-": [win(2.2), win(6.8)]}, trim=OLIVE2, reveal=0.12)
+    dado(k, x0, x1, y0, y1, 0.22, 0.95, [(-1.0, 1.0)])
+    k.gable(x0, x1, y0, y1, ze, 5.3, ROOFG, SAND, 0.75, 0.6, 0.06, "y", OLIVE2)
+    # porch with the number of the hut
+    for y in (-1.6, 1.6):
+        k.box(x1 + 1.55, x1 + 1.67, y - 0.06, y + 0.06, 0, 2.75, OLIVE2)
+    k.lean(x1 + 0.0, x1 + 1.9, -2.0, 2.0, 3.12, 2.78, ROOFG, 0.05, OLIVE2)
+    k.box(x1 + 0.25, x1 + 1.7, -1.6, 1.6, -0.3, 0.2, CON2)
+    if k.lod < 2:
+        for y in (-9, 0, 9):                             # roof vents
+            k.cyl((0, y, 5.1), 0.22, 0.22, 0.55, METAL, 10)
+            k.cyl((0, y, 5.65), 0.42, 0.05, 0.22, METAL, 10)
+    if k.lod == 0:
+        k.box(x1 + 0.75, x1 + 1.15, 3.0, 5.4, 0.2, 0.62, WOOD)      # bench, boots under it
+        for i in range(5):
+            k.box(x1 + 0.5, x1 + 0.78, 3.2 + i * 0.42, 3.31 + i * 0.42, 0.0, 0.11 if i % 2 else 0.27, BLACK)
+        for y in (-13.6, 13.4):
+            k.ac(x1 + 0.02, y, 2.35)
+        k.beam((x1 + 0.10, -1.35, 0.25), (x1 + 0.45, -1.42, 1.7), 0.03, 0.03, WOOD)       # broom
+
+
+def mess(k):
+    x0, x1, y0, y1, ze = -7.0, 7.0, -12.0, 12.0, 3.9
+    k.eave = ze
+    k.box(x0 - 0.3, x1 + 0.3, y0 - 0.3, y1 + 0.3, -0.8, 0.25, CON2)
+    big = [win(u, 2.4, 1.5, 1.0) for u in (3.0, 6.6, 17.4, 21.0)]
+    k.body(x0, x1, y0, y1, 0.22, ze, SAND, {"x+": big + [dict(u=12.0, z=0.28, w=2.4, h=2.4, kind="door", leaf=OLIVE)], "x-": [win(4), win(8), dict(u=13, z=0.28, w=1.2, h=2.2, kind="door", leaf=OLIVE), win(18)], "y+": [win(3), win(7), win(11)], "y-": [win(3), win(7), win(11)]}, trim=OLIVE2, reveal=0.12)
+    dado(k, x0, x1, y0, y1, 0.25, 0.95, [(-1.4, 1.4)])
+    k.gable(x0, x1, y0, y1, ze, 6.6, ROOFG, SAND, 0.8, 0.7, 0.06, "y", OLIVE2)
+    k.plate("canteen", (x1 + 0.09, 0, 3.25), *F3, w=3.2)
+    for y in (-3.9, 3.9):                                # awning over the front
+        k.box(x1 + 2.6, x1 + 2.72, y - 0.06, y + 0.06, 0, 2.7, OLIVE2)
+    k.lean(x1, x1 + 3.0, -4.3, 4.3, 3.05, 2.75, ROOFG, 0.05, OLIVE2)
+    for y, h in ((-8.0, 1.9), (-6.6, 1.3)):              # kitchen flues
+        k.cyl((-3.2, y, 5.0), 0.28, 0.28, 1.4 + h, ZN, 10)
+        k.cyl((-3.2, y, 6.4 + h), 0.45, 0.08, 0.25, ZN, 10)
+    k.box(-4.8, -3.6, 4.0, 6.4, 5.0, 6.7, GREY)          # extractor
+    if k.lod < 2:
+        for y in (-8.0, -4.5, 6.5):                      # tables with benches in front
+            table(k, x1 + 5.0, y)
+        k.plate("menu", (x1 + 0.05, -2.4, 1.75), *F3, h=1.0)
+
+
+ZN = St("smooth", (0.45, 0.47, 0.47))
+
+
+@quiet
+def table(k, x, y, z=0.0, L=2.2):
+    k.box(x - 0.38, x + 0.38, y - L / 2, y + L / 2, z + 0.70, z + 0.75, WOOD, bottom=True)
+    for s in (-1, 1):
+        k.box(x + s * 0.72 - 0.14, x + s * 0.72 + 0.14, y - L / 2, y + L / 2, z + 0.40, z + 0.44, WOOD, bottom=True)
+        k.box(x - 0.75, x + 0.75, y + s * L * 0.36 - 0.03, y + s * L * 0.36 + 0.03, z + 0.33, z + 0.40, WOOD)
+        for t in (-1, 1):
+            k.beam((x + t * 0.62, y + s * L * 0.36, z), (x + t * 0.22, y + s * L * 0.36, z + 0.70), 0.06, 0.06, WOOD)
+
+
+def hq(k):
+    """headquarters: two floors, flat roof with a parapet, the emblem above the door"""
+    x0, x1, y0, y1, h = -6.0, 6.0, -11.0, 11.0, 7.4
+    k.eave = h
+    k.box(x0 - 0.4, x1 + 0.4, y0 - 0.4, y1 + 0.4, -0.9, 0.45, CON2)
+    lo = [win(u, 1.4, 1.5, 1.35) for u in (2.2, 5.0, 17.0, 19.8)]
+    up = [win(u, 1.4, 1.4, 4.75) for u in (2.2, 5.0, 17.0, 19.8)]
+    side = [win(u, 1.4, 1.4, z) for u in (2.5, 6.0, 9.5) for z in (1.35, 4.75)]
+    back = [win(u, 1.4, 1.4, z) for u in (2, 5.5, 9, 12.5, 16, 19.5) for z in (1.35, 4.75)]
+    k.body(x0, x1, y0, y1, 0.45, h, SAND, {"x+": lo + up + [dict(u=11.0, z=0.5, w=2.2, h=2.6, kind="door", leaf=OLIVE)], "x-": back, "y+": side, "y-": side}, trim=OLIVE2, reveal=0.16)
+    dado(k, x0, x1, y0, y1, 0.45, 1.25, [(-1.3, 1.3)])
+    k.eave = None
+    k.box(x0 - 0.25, x1 + 0.25, y0 - 0.25, y1 + 0.25, h, h + 0.28, CON2, bottom=True)
+    for a, b, c, d in ((x0 - 0.1, x0 + 0.15, y0 - 0.1, y1 + 0.1), (x1 - 0.15, x1 + 0.1, y0 - 0.1, y1 + 0.1), (x0, x1, y0 - 0.1, y0 + 0.15), (x0, x1, y1 - 0.15, y1 + 0.1)):
+        k.box(a, b, c, d, h + 0.25, h + 0.95, SAND)
+    k.box(x1 - 0.1, x1 + 0.35, -2.6, 2.6, 0.45, 8.9, SAND.but(col=(0.40, 0.32, 0.20)), skip="") if k.lod == 2 else None
+    if k.lod < 2:                                        # tower-like middle with the emblem
+        for s in (-1, 1):
+            k.box(x1 - 0.1, x1 + 0.4, s * 2.05 - 0.55, s * 2.05 + 0.55, 0.45, 9.1, SAND.but(col=(0.40, 0.32, 0.20)))
+        k.box(x1 - 0.1, x1 + 0.4, -1.5, 1.5, 3.5, 9.1, SAND.but(col=(0.40, 0.32, 0.20)), bottom=True)
+        k.box(x1 - 0.2, x1 + 0.5, -2.7, 2.7, 9.1, 9.35, CON2, bottom=True)
+    k.print_("emblem", (x1 + 0.415, 0, 6.6), *F3, w=3.0)
+    k.plate("hq", (x1 + 0.46, 0, 4.35), *F3, w=2.8)
+    k.steps(x1 + 0.4, 0, 4.6, 0.45, CON2)
+    k.cyl((-3.0, 6.0, h + 0.2), 0.05, 0.03, 9.0, METAL, 6)          # aerials
+    k.cyl((-3.4, 3.0, h + 0.2), 0.04, 0.02, 6.0, METAL, 6)
+    if k.lod < 2:
+        for z in (3.0, 5.0, 7.0):
+            k.beam((-3.7, 6.0, h + z), (-2.3, 6.0, h + z), 0.03, 0.03, METAL)
+        k.dish(-2.0, -5.0, h + 0.3, 20)
+        k.dish(-2.0, -8.0, h + 0.3, 60)
+        k.box(-4.6, -3.2, -3.0, -0.6, h + 0.28, h + 1.7, GREY)
+        for s in (-1, 1):                                # sandbags beside the door
+            bags(k, x1 + 1.5, s * 3.9, 2.4, 1.0, yaw=90)
+
+
+@quiet
+def bags(k, x, y, L, h, yaw=0.0, z=0.0, seed=0):
+    """wall of sandbags along its own x axis"""
+    k.push(x, y, z, yaw)
+    k.quiet -= 1
+    k.block(-L / 2, L / 2, -0.32, 0.32, 0, h)
+    k.quiet += 1
+    if k.lod:
+        k.poly([(-L / 2, -0.33, 0), (L / 2, -0.33, 0), (L / 2, -0.24, h), (-L / 2, -0.24, h)], BAG)
+        k.poly([(L / 2, 0.33, 0), (-L / 2, 0.33, 0), (-L / 2, 0.24, h), (L / 2, 0.24, h)], BAG)
+        k.poly([(-L / 2, -0.24, h), (L / 2, -0.24, h), (L / 2, 0.24, h), (-L / 2, 0.24, h)], BAG)
+        for s in (-1, 1):
+            p = [(s * L / 2, -0.33, 0), (s * L / 2, 0.33, 0), (s * L / 2, 0.24, h), (s * L / 2, -0.24, h)]
+            k.poly(p if s > 0 else p[::-1], BAG)
+    else:
+        rows, r = max(1, round(h / 0.19)), k.rnd
+        for i in range(rows):
+            n = max(1, round(L / 0.52))
+            for q in range(n):
+                g = r.uniform(0.82, 1.14)
+                cx = -L / 2 + (q + 0.5 + (0.32 if i % 2 else 0) - 0.16) * L / n
+                bag(k, cx, r.uniform(-0.02, 0.02), i * 0.19, 0.60, 0.62 - 0.02 * i, 0.215, BAG.but(col=tuple(c * g for c in BAG.col)), r.uniform(-4, 4))
+    k.pop()
+
+
+@quiet
+def bag(k, x, y, z, L, W, H, st, yaw=0.0):
+    k.push(x, y, z, yaw)
+    R = []
+    for u, s in ((-0.5, 0.12), (-0.46, 0.60), (-0.34, 0.93), (0.0, 1.0), (0.34, 0.93), (0.46, 0.60), (0.5, 0.12)):
+        R.append([(u * L, -W / 2 * s, H * 0.42), (u * L, -W * 0.36 * s, H * (0.5 - 0.46 * s)), (u * L, W * 0.36 * s, H * (0.5 - 0.46 * s)), (u * L, W / 2 * s, H * 0.42), (u * L, W * 0.34 * s, H * (0.5 + 0.5 * s)), (u * L, -W * 0.34 * s, H * (0.5 + 0.5 * s))])
+    k.loft(R, st, ends=(True, True))
+    k.pop()
+
+
+def sandbags(k):
+    """4 m of wall, 1.1 m high"""
+    bags(k, 0, 0, 4.0, 1.12, 90)
+
+
+def guardhouse(k):
+    x0, x1, y0, y1 = -1.5, 1.5, -1.9, 1.9
+    k.eave = 2.7
+    k.box(x0 - 0.2, x1 + 0.2, y0 - 0.2, y1 + 0.2, -0.6, 0.15, CON2)
+    w = [win(1.0, 1.3, 1.1, 1.15)]
+    k.body(x0, x1, y0, y1, 0.12, 2.7, SAND, {"x+": [win(1.0, 1.2, 1.1, 1.15), dict(u=2.8, z=0.16, w=1.0, h=2.1, kind="door", leaf=OLIVE)], "y+": w, "y-": w}, trim=OLIVE2, reveal=0.1)
+    k.eave = None
+    k.box(x0 - 0.5, x1 + 0.8, y0 - 0.5, y1 + 0.5, 2.7, 2.88, OLIVE, bottom=True)
+    k.plate("guard", (x1 + 0.03, -0.9, 2.45), *F3, w=1.1)
+    bags(k, x1 + 1.1, -1.3, 2.4, 0.95, 90)
+    if k.lod < 2:
+        k.cyl((x0 + 0.4, 0.6, 2.85), 0.03, 0.02, 3.2, METAL, 5)
+        k.box(x0 + 0.2, x0 + 0.8, -1.0, -0.4, 2.88, 3.1, GREY)
+        k.plate("halt", (x1 + 0.9, 3.3, 1.55), *F3, w=1.5)
+        for y in (2.7, 3.9):
+            k.box(x1 + 0.80, x1 + 0.86, y - 0.03, y + 0.03, -0.3, 1.8, METAL)
+
+
+def barrier_post(k):
+    k.box(-0.35, 0.35, -0.35, 0.35, -0.5, 0.12, CON2)
+    k.box(-0.18, 0.18, -0.16, 0.16, 0.12, 1.02, OCH)
+    k.box(-0.25, 0.25, 6.0, 6.3, -0.5, 0.1, CON2)
+    k.box(-0.05, 0.05, 6.1, 6.2, 0.1, 0.92, OCH)
+
+
+def barrier_arm(k):
+    """origin = pivot, arm along +x (the game turns its pitch)"""
+    k.quiet += 1
+    n = 8 if k.lod < 2 else 2
+    for i in range(n):
+        k.beam((0.2 + i * 6.0 / n, 0, 0), (0.2 + (i + 1) * 6.0 / n, 0, 0), 0.09, 0.12, REDL if i % 2 else WHITE)
+    k.box(-0.9, -0.35, -0.13, 0.13, -0.22, 0.22, REDL)
+    k.beam((-0.4, 0, 0), (0.2, 0, 0), 0.09, 0.12, DARKM)
+    k.quiet -= 1
+    k.block(0.2, 6.2, -0.06, 0.06, -0.08, 0.08)
+
+
+def watchtower(k):
+    """8 m high, searchlight, ladder at the back"""
+    h, a = 7.0, 1.55
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            k.beam((sx * (a + 0.45), sy * (a + 0.45), -0.5), (sx * a * 0.92, sy * a * 0.92, h), 0.17, 0.17, OLIVE2, up=(0, 1, 0))
+            k.box(sx * (a + 0.45) - 0.35, sx * (a + 0.45) + 0.35, sy * (a + 0.45) - 0.35, sy * (a + 0.45) + 0.35, -0.6, 0.12, CON2)
+    if k.lod < 2:
+        for z0, z1 in ((0.4, 2.6), (2.6, 4.8), (4.8, 6.9)):
+            q0, q1 = a + 0.45 * (1 - z0 / h) - 0.02, a + 0.45 * (1 - z1 / h) - 0.06
+            for s in (-1, 1):
+                for A, B in ((((s * q0, -q0, z0), (s * q1, q1, z1))), (((s * q0, q0, z0), (s * q1, -q1, z1))), (((-q0, s * q0, z0), (q1, s * q1, z1))), (((q0, s * q0, z0), (-q1, s * q1, z1)))):
+                    k.beam(A, B, 0.06, 0.07, OLIVE2)
+                k.beam((s * q1, -q1, z1), (s * q1, q1, z1), 0.07, 0.08, OLIVE2)
+                k.beam((-q1, s * q1, z1), (q1, s * q1, z1), 0.07, 0.08, OLIVE2)
+    k.box(-2.1, 2.1, -2.1, 2.1, h, h + 0.16, WOOD, bottom=True)
+    c = 1.35
+    k.body(-c, c, -c, c, h + 0.16, h + 1.15, SHEETG)
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            k.box(sx * c - 0.06, sx * c + 0.06, sy * c - 0.06, sy * c + 0.06, h + 1.1, h + 2.3, OLIVE2)
+    k.quiet += 1
+    k.box(-c + 0.08, c - 0.08, -c + 0.08, c - 0.08, h + 1.0, h + 1.02, St("smooth", (0.03, 0.03, 0.025), dirt=False))
+    k.quiet -= 1
+    k.hip(-c, c, -c, c, h + 2.3, h + 3.1, ROOFG, 0.55, 0.05, OLIVE2, rafters=False, gutter=False)
+    for s in (-1, 1):
+        k.rail((-2.05, s * 2.05), (2.05, s * 2.05), h + 0.16, OLIVE2, gap=0.9)
+        k.rail((s * 2.05, -2.05), (s * 2.05, 2.05), h + 0.16, OLIVE2, gap=0.9)
+    if k.lod < 2:
+        for s in (-0.24, 0.24):
+            k.beam((-2.25, s, 0), (-2.12, s, h + 1.1), 0.05, 0.05, METAL)
+        for i in range(24 if k.lod == 0 else 8):
+            z = 0.3 + i * (0.29 if k.lod == 0 else 0.87)
+            k.beam((-2.24 + z * 0.015, -0.24, z), (-2.24 + z * 0.015, 0.24, z), 0.03, 0.03, METAL)
+        k.push(1.75, 0.9, h + 1.35, 20, 18)                          # searchlight
+        k.cyl((-0.25, 0, 0), 0.30, 0.34, 0.5, STEEL, 14, axis="x")
+        k.cyl((0.252, 0, 0), 0.30, 0.30, 0.01, Glow((1.0, 0.94, 0.8), 1.2), 14, axis="x")
+        k.pop()
+        k.beam((1.75, 0.9, h + 0.16), (1.75, 0.9, h + 1.1), 0.07, 0.07, STEEL)
+
+
+def water_tower(k):
+    h = 11.0
+    for i in range(6):
+        a = math.pi / 3 * i
+        c, s = math.cos(a), math.sin(a)
+        k.beam((c * 4.2, s * 4.2, -0.5), (c * 3.0, s * 3.0, h), 0.26, 0.26, STEEL, up=(s, -c, 0))
+        k.box(c * 4.2 - 0.5, c * 4.2 + 0.5, s * 4.2 - 0.5, s * 4.2 + 0.5, -0.6, 0.25, CON2)
+        if k.lod < 2:
+            b = math.pi / 3 * (i + 1)
+            c2, s2 = math.cos(b), math.sin(b)
+            for z0, z1 in ((0.6, 4.0), (4.0, 7.4), (7.4, 10.8)):
+                r0, r1 = 4.2 - 1.2 * z0 / h, 4.2 - 1.2 * z1 / h
+                k.beam((c * r0, s * r0, z0), (c2 * r1, s2 * r1, z1), 0.05, 0.05, STEEL)
+                k.beam((c2 * r0, s2 * r0, z0), (c * r1, s * r1, z1), 0.05, 0.05, STEEL)
+                k.beam((c * r1, s * r1, z1), (c2 * r1, s2 * r1, z1), 0.10, 0.10, STEEL)
+    T = St("smooth", (0.42, 0.44, 0.38))
+    k.lathe((0, 0, h - 1.2), [(0.45, 0.0), (1.6, 0.35), (2.9, 1.0), (3.55, 1.8), (3.6, 2.2), (3.6, 5.0), (3.7, 5.05), (3.7, 5.2), (0.35, 6.6), (0.35, 6.9), (0.0, 7.0)], T, 28)
+    k.cyl((0, 0, 0), 0.38, 0.38, h - 1.0, STEEL, 10)
+    k.lathe((0, 0, h + 0.55), [(4.45, 0.0), (4.45, 0.08), (3.55, 0.08)], STEEL, 28)
+    if k.lod < 2:
+        n = 24 if k.lod == 0 else 12
+        for i in range(n):
+            a, b = 2 * math.pi * i / n, 2 * math.pi * (i + 1) / n
+            for z in (1.05, 0.55):
+                k.beam((4.4 * math.cos(a), 4.4 * math.sin(a), h + 0.6 + z), (4.4 * math.cos(b), 4.4 * math.sin(b), h + 0.6 + z), 0.045, 0.045, STEEL)
+            k.beam((4.4 * math.cos(a), 4.4 * math.sin(a), h + 0.6), (4.4 * math.cos(a), 4.4 * math.sin(a), h + 1.65), 0.045, 0.045, STEEL)
+        for s in (-0.22, 0.22):
+            k.beam((-4.5, s, 0.2), (-3.9, s, h + 1.6), 0.05, 0.05, METAL)
+        for i in range(36 if k.lod == 0 else 10):
+            z = 0.4 + i * 11.6 / (36 if k.lod == 0 else 10)
+            k.beam((-4.5 + z * 0.049, -0.22, z), (-4.5 + z * 0.049, 0.22, z), 0.03, 0.03, METAL)
+    N = 10                                                           # emblem painted round the tank
+    for s in (0, math.pi):
+        wrap(k, "emblem", 3.625, s, h + 2.45, 2.5, N)
+
+
+def wrap(k, name, r, a0, z, w, n=8, c=(0, 0)):
+    """print bent round an upright cylinder"""
+    from fortkit import PRINTS
+    import kitmesh
+    u0, v0, u1, v1, asp = PRINTS[name]
+    h = w / asp
+    for i in range(n):
+        t0, t1 = i / n, (i + 1) / n
+        a, b = a0 + (t0 - 0.5) * w / r, a0 + (t1 - 0.5) * w / r
+        P = [(c[0] + r * math.cos(q), c[1] + r * math.sin(q), zz) for q, zz in ((a, z - h / 2), (b, z - h / 2), (b, z + h / 2), (a, z + h / 2))]
+        f = kitmesh.K.poly(k, P, St("smooth", dirt=False), [(u0 + (u1 - u0) * t0, v0), (u0 + (u1 - u0) * t1, v0), (u0 + (u1 - u0) * t1, v1), (u0 + (u1 - u0) * t0, v1)], ao=1.0)
+        if f:
+            f.material_index = 4 if k.inside else 3
+
+
+def fence_sec(k):
+    """10 m of security fence along y: concrete posts bent outwards (+x), wire mesh, barbed wire and a coil of tape"""
+    for i in range(4 if k.lod < 2 else 2):
+        y = -5 + i * (2.5 if k.lod < 2 else 5)
+        k.box(-0.07, 0.07, y - 0.07, y + 0.07, -0.5, 2.5, CON2)
+        k.beam((0, y, 2.47), (0.42, y, 2.92), 0.11, 0.11, CON2)
+    k.web([(0.075, -5, 0.05), (0.075, 5, 0.05), (0.075, 5, 2.45), (0.075, -5, 2.45)], "wire")
+    k.quiet += 1
+    if k.lod < 2:
+        for t in (0.15, 0.55, 0.95):
+            k.pipe([(0.42 * t, -5, 2.52 + 0.45 * t), (0.42 * t, 0, 2.50 + 0.45 * t), (0.42 * t, 5, 2.52 + 0.45 * t)], 0.008 if k.lod == 0 else 0.014, METAL, 3)
+        k.pipe([(0.08, -5, 2.42), (0.08, 5, 2.42)], 0.012, METAL, 4)
+        k.pipe([(0.08, -5, 0.08), (0.08, 5, 0.08)], 0.012, METAL, 4)
+        if k.lod == 0:                                       # coil
+            N, p = 120, []
+            for i in range(N + 1):
+                a = i / N * 2 * math.pi * 20
+                p.append((0.30 + 0.27 * math.cos(a), -5 + 10 * i / N, 3.00 + 0.27 * math.sin(a)))
+            k.pipe(p, 0.009, St("smooth", (0.42, 0.43, 0.43), dirt=False), 3)
+        else:
+            k.web([(0.30, -5, 2.75), (0.30, 5, 2.75), (0.30, 5, 3.25), (0.30, -5, 3.25)], "tape")
+    k.quiet -= 1
+    k.block(-0.06, 0.12, -5, 5, 0, 2.6)
+
+
+def gate(k):
+    """gateway over the road: 9 m wide, name of the garrison on top"""
+    for s in (-1, 1):
+        k.box(-0.45, 0.45, s * 5.3 - 0.6, s * 5.3 + 0.6, -0.8, 4.9, SAND)
+        k.box(-0.55, 0.55, s * 5.3 - 0.7, s * 5.3 + 0.7, 4.9, 5.1, CON2, bottom=True)
+        k.box(-0.47, 0.47, s * 5.3 - 0.62, s * 5.3 + 0.62, 0.0, 0.9, DADO.but(dirt=True))
+        k.print_("emblem", (0.462, s * 5.3, 3.4), *F3, w=1.0)
+        if k.lod < 2:
+            k.cyl((0, s * 5.3, 5.1), 0.16, 0.16, 0.25, STEEL, 8)
+            k.cyl((0, s * 5.3, 5.35), 0.17, 0.12, 0.28, Glow((1.0, 0.86, 0.6), 1.6), 8)
+    k.box(-0.12, 0.12, -4.8, 4.8, 5.15, 5.3, STEEL, bottom=True)
+    k.box(-0.12, 0.12, -4.8, 4.8, 6.35, 6.5, STEEL, bottom=True)
+    k.quiet += 1
+    n = 8
+    for i in range(n if k.lod < 2 else 0):
+        y0, y1 = -4.8 + 9.6 * i / n, -4.8 + 9.6 * (i + 1) / n
+        k.beam((0, y0, 5.3 if i % 2 else 6.35), (0, y1, 6.35 if i % 2 else 5.3), 0.07, 0.07, STEEL)
+    k.quiet -= 1
+    k.plate("garrison", (0.16, 0, 5.85), *F3, w=5.4)
+    k.plate("danger", (-0.16, 0, 5.85), (0, -1, 0), (0, 0, 1), w=3.4)
+
+
+def flagpole(k):
+    k.box(-0.6, 0.6, -0.6, 0.6, -0.5, 0.3, CON2)
+    k.cyl((0, 0, 0.3), 0.075, 0.04, 10.5, WHITE, 8)
+    k.lathe((0, 0, 10.8), [(0.0, 0), (0.10, 0.05), (0.10, 0.12), (0, 0.18)], OCH, 8)
+
+
+def flag(k):
+    """the emblem on cloth, hangs from its pole towards +x (origin at the pole, top)"""
+    from fortkit import PRINTS
+    import kitmesh
+    k.quiet += 1
+    n, m = (12, 6) if k.lod == 0 else (5, 2)
+    W, H = 2.7, 1.8
+    P = lambda s, t: (s * W * 0.96, 0.16 * s * math.sin(s * 8.5 + t * 1.3), -H + t * H - 0.18 * s * s + 0.05 * math.sin(s * 6))      # noqa: E731
+    C = St("smooth", (0.60, 0.31, 0.045), dirt=False)
+    u0, v0, u1, v1, _ = PRINTS["emblem"]
+    for i in range(n):
+        for j in range(m):
+            q = [(i / n, j / m), ((i + 1) / n, j / m), ((i + 1) / n, (j + 1) / m), (i / n, (j + 1) / m)]
+            f = [P(*c) for c in q]
+            k.poly(f, C, smooth=True)
+            k.poly([(x, y + 0.004, z) for x, y, z in f][::-1], C, smooth=True)
+    for sgn in (1, -1):
+        for i in range(8 if k.lod == 0 else 4):
+            for j in range(6 if k.lod == 0 else 2):
+                a, b = (8, 6) if k.lod == 0 else (4, 2)
+                q = [(i / a, j / b), ((i + 1) / a, j / b), ((i + 1) / a, (j + 1) / b), (i / a, (j + 1) / b)]
+                f = [P(0.24 + 0.52 * s, 0.10 + 0.78 * t) for s, t in q]
+                f = [(x, y - 0.012 * sgn + (0.004 if sgn < 0 else 0), z) for x, y, z in f]
+                uv = [(u0 + (u1 - u0) * s, v0 + (v1 - v0) * t) for s, t in q]
+                g = kitmesh.K.poly(k, f if sgn > 0 else f[::-1], C, uv if sgn > 0 else uv[::-1], ao=1.0)
+                if g:
+                    g.material_index = 3
+    k.quiet -= 1
+
+
+def goal(k):
+    """football goal, opens to +x, with a hole in the net"""
+    W = WHITE.but(dirt=False)
+    for s in (-1, 1):
+        k.cyl((0, s * 3.66, 0), 0.06, 0.06, 2.44, W, 8)
+        k.beam((0, s * 3.66, 2.40), (-1.0, s * 3.66, 2.35), 0.05, 0.05, W)
+        k.beam((-1.0, s * 3.66, 2.35), (-1.9, s * 3.66, 0.02), 0.05, 0.05, W)
+        k.web([(0, s * 3.66, 0), (-1.9, s * 3.66, 0), (-1.0, s * 3.66, 2.35), (0, s * 3.66, 2.4)], "wire")
+    k.cyl((0, -3.66, 2.44), 0.06, 0.06, 7.32, W, 8, axis="y")
+    k.web([(-1.9, -3.66, 0), (-1.9, 3.66, 0), (-1.0, 3.66, 2.35), (-1.0, -3.66, 2.35)], "wire")
+    k.web([(-1.0, -3.66, 2.35), (-1.0, 3.66, 2.35), (0, 3.66, 2.42), (0, -3.66, 2.42)], "wire")
+
+
+def scoreboard(k):
+    for s in (-1, 1):
+        k.box(-0.1, 0.1, s * 2.4 - 0.1, s * 2.4 + 0.1, -0.5, 4.7, OLIVE2)
+    k.box(-0.14, 0.12, -2.9, 2.9, 2.0, 4.75, OLIVE, bottom=True)
+    k.print_("score", (0.125, 0, 3.4), *F3, w=5.0)
+    k.lean(-0.2, 0.5, -3.1, 3.1, 4.95, 4.80, ROOFG, 0.05, OLIVE2, rafters=False)
+    if k.lod < 2:                                                     # three rows of benches, a ball
+        for i in range(3):
+            k.box(2.6 + i * 0.0, 2.9, -2.6, 2.6, 0.40, 0.45, WOOD, bottom=True) if i == 0 else None
+        k.ball((3.6, 1.2, 0.0), 0.11, WHITE.but(dirt=False))
+
+
+def genset(k):
+    k.box(-1.9, 1.9, -0.75, 0.75, 0.0, 0.22, DARKM)
+    k.box(-1.8, 1.8, -0.7, 0.7, 0.22, 1.65, OLIVE)
+    k.box(-1.85, 1.85, -0.74, 0.74, 1.65, 1.72, OLIVE2)
+    if k.lod < 2:
+        for s in (-1, 1):
+            for i in range(9 if k.lod == 0 else 0):                      # louvres
+                z = 0.5 + i * 0.11
+                k.box(0.4, 1.55, min(s * 0.7, s * 0.73), max(s * 0.7, s * 0.73), z, z + 0.06, OLIVE2)
+            k.box(-1.5, -0.3, min(s * 0.7, s * 0.72), max(s * 0.7, s * 0.72), 0.45, 1.5, OLIVE.but(col=(0.12, 0.14, 0.07)))
+        k.cyl((1.2, 0.2, 1.7), 0.07, 0.07, 0.75, RUST, 8)
+        k.cyl((0.6, -0.2, 1.72), 0.13, 0.13, 0.25, DARKM, 10)
+        k.print_("patch", (-0.9, -0.722, 1.0), (1, 0, 0), (0, 0, 1), w=0.5)
+    k.cable((-1.8, 0.3, 0.6), (-4.0, 0.5, 0.03), 0.25, 0.025, RUBBER)
+
+
+def mast(k):
+    """24 m lattice mast with guys and dishes"""
+    h, a = 24.0, 0.45
+    P = [(a * math.cos(t), a * math.sin(t)) for t in (0, 2.0944, 4.1888)]
+    R = lambda i: REDL if int(i) % 2 == 0 else WHITE      # noqa: E731
+    n = {0: 24, 1: 12, 2: 6}[k.lod]
+    for i in range(n):
+        z0, z1 = h * i / n, h * (i + 1) / n
+        st = R(z0 / 4)
+        for j, p in enumerate(P):
+            q = P[(j + 1) % 3]
+            k.quiet += 1
+            k.beam((*p, z0), (*p, z1), 0.07, 0.07, st)
+            if k.lod < 2:
+                k.beam((*p, z0), (*q, z1), 0.035, 0.035, st)
+                k.beam((*p, z1), (*q, z1), 0.03, 0.03, st)
+            k.quiet -= 1
+    k.block(-0.4, 0.4, -0.4, 0.4, 0, h)
+    k.box(-1.0, 1.0, -1.0, 1.0, -0.6, 0.25, CON2)
+    k.cyl((0, 0, h), 0.03, 0.02, 3.0, METAL, 5)
+    if k.lod < 2:
+        for t in (1.05, 3.14, 5.23):
+            for z in (12, 22):
+                k.cable((0.4 * math.cos(t), 0.4 * math.sin(t), z), (10 * math.cos(t), 10 * math.sin(t), 0.1), 0.35, 0.012, METAL, 4)
+            k.box(10 * math.cos(t) - 0.4, 10 * math.cos(t) + 0.4, 10 * math.sin(t) - 0.4, 10 * math.sin(t) + 0.4, -0.5, 0.3, CON2)
+        for z, t in ((15, 0.4), (17.5, 2.4), (20, 4.4)):
+            k.push(0.7 * math.cos(t), 0.7 * math.sin(t), z, math.degrees(t))
+            k.cyl((0, 0, 0), 0.62, 0.62, 0.28, GREY, 16, axis="x")
+            k.cyl((0.281, 0, 0), 0.56, 0.05, 0.12, WHITE, 16, axis="x")
+            k.pop()
+    k.cyl((0, 0, h + 3.0), 0.12, 0.12, 0.2, Glow((1.0, 0.05, 0.02), 1.5), 8)
+
+
+# ------------------------------------------------------------------ airfield ---
+def fort_tower(k):
+    """control tower: concrete, 19 m, cab with slanted panes, a low wing beside it"""
+    a, h = 3.1, 13.2
+    k.eave = h
+    k.box(-a - 0.3, a + 0.3, -a - 0.3, a + 0.3, -0.9, 0.3, CON2)
+    ops = lambda us: [win(u, 1.0, 1.0, z) for u in us for z in (4.6, 8.0, 11.0)]      # noqa: E731
+    k.body(-a, a, -a, a, 0.25, h, SAND, {"x+": ops((3.1,)) + [dict(u=1.4, z=0.3, w=1.1, h=2.2, kind="door", leaf=OLIVE)], "y+": ops((3.1,)), "x-": ops((3.1,)), "y-": ops((3.1,))}, trim=OLIVE2, reveal=0.15)
+    dado(k, -a, a, -a, a, 0.3, 1.4, [(-2.4, -1.0)])
+    k.eave = None
+    for s in (-1, 1):                                                # ribs at the corners
+        for t in (-1, 1):
+            k.box(s * a - 0.28, s * a + 0.28, t * a - 0.28, t * a + 0.28, 0.0, h + 0.1, CON2)
+    k.box(-4.7, 4.7, -4.7, 4.7, h, h + 0.35, CON2, bottom=True)       # gallery
+    for s in (-1, 1):
+        k.rail((-4.6, s * 4.6), (4.6, s * 4.6), h + 0.35, STEEL, gap=1.15)
+        k.rail((s * 4.6, -4.6), (s * 4.6, 4.6), h + 0.35, STEEL, gap=1.15)
+    n, r0, r1, z0, z1, z2 = 8, 3.1, 3.7, h + 0.35, h + 1.35, h + 3.5
+    A = lambda r, i, z: (r * math.cos(math.pi / 8 + i * math.pi / 4) * 1.082, r * math.sin(math.pi / 8 + i * math.pi / 4) * 1.082, z)      # noqa: E731
+    k.solid([A(r1, i, z) for i in range(8) for z in (z0, z2)])
+    k.quiet += 1
+    for i in range(n):
+        k.poly([A(r0, i, z0), A(r0, i + 1, z0), A(r0, i + 1, z1), A(r0, i, z1)], SAND.but(col=(0.40, 0.32, 0.20)))
+        k.rnd_pane = 2.3
+        k.poly([A(r0, i, z1), A(r0, i + 1, z1), A(r1, i + 1, z2), A(r1, i, z2)], GLASS, [(0, 0), (1, 0), (1, 1), (0, 1)])
+        k.beam(A(r0 + 0.02, i, z1), A(r1 + 0.02, i, z2), 0.12, 0.12, OLIVE2)
+        k.beam(A(r0 + 0.02, i, z1), A(r0 + 0.02, i + 1, z1), 0.10, 0.10, OLIVE2)
+    k.poly([A(r1 + 0.55, i, z2 + 0.3) for i in range(8)], CON2)
+    k.poly([A(r1 + 0.55, i, z2) for i in range(8)][::-1], CON3, ao=0.6)
+    for i in range(n):
+        k.poly([A(r1 + 0.55, i, z2), A(r1 + 0.55, i + 1, z2), A(r1 + 0.55, i + 1, z2 + 0.3), A(r1 + 0.55, i, z2 + 0.3)], OLIVE)
+    k.quiet -= 1
+    k.cyl((0, 0, z2 + 0.3), 0.05, 0.03, 4.2, METAL, 6)
+    if k.lod < 2:
+        k.cyl((1.4, 1.2, z2 + 0.3), 0.04, 0.02, 2.6, METAL, 5)
+        k.cyl((-1.2, 1.4, z2 + 0.3), 0.16, 0.16, 0.3, Glow((1.0, 0.1, 0.04), 1.4), 8)
+        k.box(-1.6, -0.4, -1.8, -0.8, z2 + 0.3, z2 + 1.0, GREY)
+        for i in range(3):
+            k.beam((-0.5, 0, z2 + 2.2 + i * 0.7), (0.5, 0, z2 + 2.2 + i * 0.7), 0.03, 0.03, METAL)
+    k.print_("tower", (a + 0.012, -0.0, 3.55), *F3, w=4.2)
+    # wing with the briefing room
+    k.eave = 3.6
+    k.box(-3.3, 3.3, 3.0, 13.3, -0.9, 0.3, CON2)
+    k.body(-3.0, 3.0, 3.0, 13.0, 0.25, 3.6, SAND, {"x+": [win(2.0, 1.6, 1.3, 1.2), win(4.6, 1.6, 1.3, 1.2), dict(u=7.2, z=0.3, w=1.2, h=2.2, kind="door", leaf=OLIVE), win(9.0, 1.0, 1.3, 1.2)], "y+": [win(3.0, 1.6, 1.3, 1.2)], "x-": [win(u, 1.6, 1.3, 1.2) for u in (2, 5, 8)]}, trim=OLIVE2)
+    dado(k, -3.0, 3.0, 3.35, 13.0, 0.3, 1.0, [(9.6, 10.8)])
+    k.eave = None
+    k.box(-3.4, 3.4, 3.1, 13.4, 3.6, 3.9, CON2, bottom=True)
+    if k.lod < 2:
+        k.box(-1.5, 0.2, 6.0, 7.6, 3.9, 4.8, GREY)
+        bags(k, 4.6, 8.6, 3.4, 0.95, 90)
+
+
+ARCH = [(math.cos(t), math.sin(t) ** 0.86) for t in [math.pi * i / 14 for i in range(15)]]      # from left (+) to right (-) seen as (y, z)
+
+
+def shelter(k, open_=False, number="one"):
+    """hangar under grass: concrete arch under heaped earth, front at x = 0, 36 m deep. open_: the doors stand at the sides, light inside"""
+    L, hw, H, th = 36.0, 11.0, 8.4, 0.9
+    I = [(y * hw, z * H) for y, z in ARCH]
+    O = [(y * (hw + th), z * (H + th)) for y, z in ARCH]
+    n = len(I) - 1
+    # concrete face with the opening
+    DW, DH = 9.6, 6.6
+    FW, FH = 14.5, 10.6
+    k.quiet += 1
+    for x, s in ((0.0, 1), (-1.2, -1)):
+        P = [[(x, FW, 0), (x, DW, 0), (x, DW, DH), (x, FW, DH)], [(x, -DW, 0), (x, -FW, 0), (x, -FW, DH), (x, -DW, DH)], [(x, FW, DH), (x, -FW, DH), (x, -FW + 4.5, FH), (x, FW - 4.5, FH)]]
+        for p in P:
+            k.poly(p[::-1] if s > 0 else p, CON2)
+    k.poly([(0, DW, 0), (-1.2, DW, 0), (-1.2, DW, DH), (0, DW, DH)][::-1], CON3, ao=0.8)
+    k.poly([(0, -DW, 0), (-1.2, -DW, 0), (-1.2, -DW, DH), (0, -DW, DH)], CON3, ao=0.8)
+    k.poly([(0, DW, DH), (0, -DW, DH), (-1.2, -DW, DH), (-1.2, DW, DH)], CON3, ao=0.5)
+    for s in (-1, 1):
+        a, b = (0.25, s * FW, 0), (-1.45, s * FW, 0)
+        k.beam((-0.6, s * FW, DH + 0.1), (-0.6, s * (FW - 4.5), FH + 0.1), 1.7, 0.35, CON2)
+        k.box(-1.45, 0.25, *sorted((s * FW, s * (FW + 0.35))), 0, DH + 0.2, CON2)
+    k.box(-1.45, 0.25, -(FW - 4.5), FW - 4.5, FH, FH + 0.3, CON2, bottom=True)
+    k.quiet -= 1
+    for s in (-1, 1):
+        k.block(-1.2, 0, *sorted((s * DW, s * FW)), 0, DH)
+    k.block(-1.2, 0, -FW + 2, FW - 2, DH, FH)
+    # earth
+    import random
+    r = random.Random(3)
+    X = [-1.2, -8, -16, -24, -32, -37, -42, -46] if k.lod == 0 else [-1.2, -16, -34, -46]
+    prof = [(20.5, -0.3), (17.5, 2.2), (14.2, 5.6), (10.0, 8.9), (5.0, 10.15), (0, 10.4), (-5.0, 10.15), (-10.0, 8.9), (-14.2, 5.6), (-17.5, 2.2), (-20.5, -0.3)]
+    R = []
+    for x in X:
+        f = 1.0 if x > -33 else max(0.0, 1 - ((-33 - x) / 13.0) ** 1.5)
+        R.append([(x, y * (0.62 + 0.38 * f) + r.uniform(-0.3, 0.3) * (x < -2), (z + r.uniform(-0.22, 0.22) * (x < -2)) * f - 0.3 * (1 - f)) for y, z in prof])
+    k.quiet += 1
+    for A, B in zip(R[:-1], R[1:]):
+        for i in range(len(prof) - 1):
+            k.poly([A[i], A[i + 1], B[i + 1], B[i]][::-1], EARTH, smooth=True)
+    # what shows of the earth beside the face
+    for s in (-1, 1):
+        q = [(-1.2, s * FW, 0), (-1.2, s * FW, 5.2), (-1.2, s * 14.2, 5.6), (-1.2, s * 17.5, 2.2), (-1.2, s * 20.5, -0.3)]
+        k.poly(q if s < 0 else q[::-1], EARTH)
+    k.quiet -= 1
+    for A, B in zip(O[:-1], O[1:]):                                       # collision: arch in pieces
+        a, b = Vector((0, *A)), Vector((0, *B))
+        q = Vector((0, 0, -1.0))
+        k.solid([(x, p.y * f, p.z * f) for p in (a, b) for f in (0.93, 1.05) for x in (-1.2, -L)])
+    k.block(-L - 6, -L, -13, 13, 0, 7)
+    for s in (-1, 1):
+        k.solid([(x, s * y, z) for x in (-1.2, -L) for y, z in ((12.0, 0), (12.0, 7.2), (14.2, 5.6), (20.5, -0.3))])
+    # doors: two thick leaves on rails
+    k.quiet += 1
+    for s in (-1, 1):
+        k.box(0.15, 0.30, s * 15.0 - 5.5, s * 15.0 + 5.5, -0.02, 0.03, METAL) if open_ else None
+    k.box(0.15, 0.3, -FW - (6 if open_ else 0), FW + (6 if open_ else 0), -0.03, 0.02, METAL)
+    k.box(0.0, 0.7, -FW + 2.4, FW - 2.4, DH + 0.2, DH + 0.62, STEEL, bottom=True)
+    k.quiet -= 1
+    D = SHEETG.but(col=(0.20, 0.215, 0.14))
+    for s in (-1, 1):
+        y0, y1 = sorted((s * 0.03, s * (DW + 0.3))) if not open_ else sorted((s * (DW + 0.4), s * (2 * DW + 0.6)))
+        k.box(0.08, 0.62, y0, y1, 0.05, DH + 0.18, D)
+        if k.lod < 2:
+            k.quiet += 1
+            for t in range(5):
+                y = y0 + 0.2 + (y1 - y0 - 0.4) * t / 4
+                k.box(0.62, 0.74, y - 0.09, y + 0.09, 0.05, DH + 0.1, STEEL)
+            for z in (0.15, DH * 0.5, DH):
+                k.box(0.62, 0.72, y0, y1, z - 0.09, z + 0.09, STEEL)
+            k.quiet -= 1
+    k.print_(number, (0.012, FW - 2.6, 5.0), *F3, h=2.0) if not open_ else k.print_(number, (0.012, 0, 8.6), *F3, h=2.0)
+    if not open_:
+        k.print_("emblem", (0.012, 0, 8.65), *F3, w=2.5)
+    if k.lod < 2:
+        k.box(-0.02, 0.22, DW + 1.0, DW + 1.7, 3.0, 3.6, GREY) if not open_ else None
+        k.cyl((-12, 0, 10.2), 0.35, 0.35, 1.2, STEEL, 10)
+        k.cyl((-12, 0, 11.4), 0.6, 0.1, 0.3, STEEL, 10)
+    if not open_:
+        return
+    # inside
+    k.inside = True
+    k.quiet += 1
+    C = St("concrete", (0.46, 0.45, 0.41), dirt=False)
+    X = [-1.2 - (L - 1.2) * i / 12 for i in range(13)]
+    for a, b in zip(X[:-1], X[1:]):
+        for (y0, z0), (y1, z1) in zip(I[:-1], I[1:]):
+            k.poly([(a, y0, z0), (b, y0, z0), (b, y1, z1), (a, y1, z1)][::-1], C, smooth=True)
+    for x in X[1:-1]:                                                      # ribs
+        for (y0, z0), (y1, z1) in zip(I[:-1], I[1:]):
+            k.beam((x, y0 * 0.985, z0 * 0.985), (x, y1 * 0.985, z1 * 0.985), 0.35, 0.22, St("concrete", (0.36, 0.35, 0.32), dirt=False), up=(1, 0, 0))
+    k.poly([(-L, y, z) for y, z in I][::-1], C)
+    fl = St("concrete", (0.30, 0.295, 0.28), dirt=False)
+    k.poly([(0.0, -hw, 0.03), (0.0, hw, 0.03), (-L, hw, 0.03), (-L, -hw, 0.03)], fl)
+    for s in (-1, 1):
+        k.poly([(x, y, 0.036) for x, y in ((0, s * 0.08 + 0.0), (0, s * 0.0), (-L + 3, 0), (-L + 3, s * 0.08))][::-s], St("smooth", (0.55, 0.36, 0.04), dirt=False))
+    k.quiet -= 1
+    k.block(-L, 0.0, -hw, hw, -0.4, 0.03)
+    for x in (-6, -13, -20, -27, -33):
+        for y in (-4.6, 4.6):
+            k.tube(x, y, 7.3, "x", 1.8, 5.0)
+    blowup_jet(k, -17.0, 0.0)
+    # work benches, lockers, tyres, sign
+    for x in (-10, -15, -26):
+        k.box(x - 1.2, x + 1.2, 9.2, 10.0, 0.03, 0.9, OLIVE)
+        k.quiet += 1
+        k.box(x - 1.25, x + 1.25, 9.1, 10.05, 0.9, 0.96, WOOD)
+        for i in range(5):
+            k.box(x - 1.0 + i * 0.42, x - 0.8 + i * 0.42, 9.4, 9.7, 0.96, 1.05 + 0.1 * (i % 3), (REDL, METAL, OCH, BLACK, GREY)[i])
+        k.quiet -= 1
+    for i in range(6):
+        k.box(-31.0 + i * 0.62, -30.42 + i * 0.62, -10.1, -9.5, 0.03, 1.9, St("smooth", (0.16, 0.20, 0.18), dirt=False))
+    k.plate("days", (-L + 0.4, 0, 3.6), (0, 1, 0), (0, 0, 1), w=2.6)
+    k.inside = False
+
+
+@quiet
+def blowup_jet(k, x, y):
+    """the secret air force: a fighter that has to be blown up with a foot pump, and has lost some air at the nose"""
+    G = St("smooth", (0.23, 0.27, 0.25), dirt=False)
+    G2 = St("smooth", (0.17, 0.20, 0.19), dirt=False)
+    k.quiet -= 1
+    k.block(x - 6.5, x + 5.5, y - 1.0, y + 1.0, 0.0, 2.6)
+    k.block(x - 5.5, x + 0.5, y - 4.3, y + 4.3, 0.9, 1.6)
+    k.quiet += 1
+    # puffy body: pinched at every seam
+    st = [(-6.6, 0.75, 1.75), (-5.4, 0.95, 1.75), (-4.0, 1.05, 1.72), (-2.6, 1.08, 1.70), (-1.2, 1.05, 1.68), (0.2, 1.0, 1.66), (1.6, 0.90, 1.62), (2.9, 0.75, 1.52), (4.1, 0.58, 1.28), (5.1, 0.42, 0.92), (5.9, 0.30, 0.55), (6.5, 0.16, 0.30)]
+    n = 16
+    ring = lambda px, r, z, w=1.0: [(x + px, y + r * w * math.cos(2 * math.pi * i / n), z + r * math.sin(2 * math.pi * i / n)) for i in range(n)]      # noqa: E731
+    R = []
+    for (a, ra, za), (b, rb, zb) in zip(st[:-1], st[1:]):
+        for t, f in ((0.0, 0.90), (0.12, 0.985), (0.5, 1.04), (0.88, 0.985)):
+            R.append(ring(a + (b - a) * t, (ra + (rb - ra) * t) * f, za + (zb - za) * t, 1.05))
+    R.append(ring(st[-1][0], st[-1][1] * 0.6, st[-1][2]))
+    k.loft(R, G, ends=(True, True))
+    for s in (-1, 1):                                                       # wings as four air chambers each, fin, foreplanes
+        for c in range(4):
+            y0, y1 = 0.8 + c * 0.95, 0.8 + (c + 1) * 0.95
+            Q = []
+            for t, f in ((0.0, 0.55), (0.15, 0.85), (0.5, 1.0), (0.85, 0.85), (1.0, 0.5)):
+                yy = y0 + (y1 - y0) * t
+                le, te, h = 1.0 - 1.25 * (yy - 0.8), -5.3 + 0.12 * yy, 0.21 * f * (1.1 - 0.12 * yy)
+                zc = 1.55 - 0.035 * yy * yy
+                m = 10
+                Q.append([(x + (le + te) / 2 + (le - te) / 2 * math.cos(2 * math.pi * i / m), y + s * yy, zc + h * math.sin(2 * math.pi * i / m)) for i in range(m)])
+            k.loft(Q if s > 0 else [q[::-1] for q in Q], G if c % 2 else G2, ends=(True, True))
+        Q = [[(x + 3.0 + 0.55 * f * math.cos(2 * math.pi * i / 8) - (yy - 0.6) * 0.5, y + s * yy, 1.75 + 0.09 * f * math.sin(2 * math.pi * i / 8)) for i in range(8)] for yy, f in ((0.55, 0.8), (1.0, 1.0), (1.6, 0.8), (1.85, 0.4))]
+        k.loft(Q if s > 0 else [q[::-1] for q in Q], G2, ends=(True, True))
+    Q = [[(x - 4.6 - (zz - 2.5) * 0.55 + 1.35 * f * math.cos(2 * math.pi * i / 10), y + 0.14 * f * math.sin(2 * math.pi * i / 10) + 0.10 * (zz - 2.5) ** 2, zz) for i in range(10)] for zz, f in ((2.4, 1.1), (3.0, 1.05), (3.6, 0.92), (4.2, 0.72), (4.55, 0.4))]
+    k.loft([q for q in Q], G2, ends=(True, True))
+    C = [ring(a, r, z) for a, r, z in ((0.6, 0.35, 2.45), (1.1, 0.60, 2.50), (1.9, 0.66, 2.42), (2.7, 0.5, 2.18), (3.2, 0.2, 1.95))]      # canopy, painted on
+    k.loft(C, St("smooth", (0.10, 0.22, 0.30), dirt=False), ends=(True, True))
+    k.quiet += 1
+    for dx, dy in ((2.6, 0.0), (-3.2, 1.5), (-3.2, -1.5)):                      # wheels of cardboard tubes
+        k.cyl((x + dx, y + dy - 0.12, 0.30), 0.30, 0.30, 0.24, BLACK, 14, axis="y", bottom=True)
+        k.beam((x + dx, y + dy, 0.3), (x + dx, y + dy * 0.8, 1.2), 0.09, 0.09, WOOD)
+    # patches, valve, hose, foot pump
+    for a, t, c in ((-2.0, 1.1, (0.45, 0.30, 0.18)), (1.0, 0.6, (0.40, 0.08, 0.05)), (-3.6, 2.2, (0.42, 0.40, 0.36))):
+        r = 1.10
+        p, nn = Vector((x + a, y + r * math.cos(t), 1.70 + r * math.sin(t))), Vector((0, math.cos(t), math.sin(t)))
+        u = Vector((1, 0, 0))
+        v = nn.cross(u)
+        k.poly([p + u * e * 0.17 + v * f * 0.17 for e, f in ((-1, -1), (1, -1), (1, 1), (-1, 1))][::-1], St("cloth", c, dirt=False))
+        k.poly([p + u * e * 0.17 + v * f * 0.17 for e, f in ((-1, -1), (1, -1), (1, 1), (-1, 1))], St("cloth", c, dirt=False))
+    k.cyl((x - 1.0, y + 1.02, 1.25), 0.07, 0.05, 0.12, OCH, 8, axis="y")
+    k.pipe([(x - 1.0, y + 1.14, 1.25), (x - 0.9, y + 1.6, 0.9), (x - 0.6, y + 2.1, 0.12), (x + 0.3, y + 2.8, 0.06), (x + 1.4, y + 2.6, 0.06), (x + 2.0, y + 3.0, 0.12)], 0.03, St("smooth", (0.55, 0.36, 0.04), dirt=False), 6)
+    k.box(x + 1.9, x + 2.35, y + 2.85, y + 3.15, 0.03, 0.08, REDL)
+    k.push(x + 1.95, y + 3.0, 0.1, 0, -16)
+    k.box(0, 0.42, -0.14, 0.14, 0.0, 0.03, REDL, bottom=True)
+    k.pop()
+    for i in range(4):
+        k.lathe((x + 2.2, y + 3.0, 0.07 + i * 0.035), [(0.11, 0), (0.14, 0.017), (0.11, 0.035)], RUBBER, 12)
+    k.plate("pump", (x + 2.9, y + 3.0, 0.75), (0, 1, 0), (0, 0, 1), w=1.3, back=WHITE.but(dirt=False))
+    k.poly([(x + 2.898, y + 2.3, 0.5), (x + 2.898, y + 3.7, 0.5), (x + 2.898, y + 3.7, 1.0), (x + 2.898, y + 2.3, 1.0)], WHITE.but(dirt=False))
+    for s in (-0.6, 0.6):
+        k.beam((x + 2.88, y + 3.0 + s, 0.03), (x + 2.88, y + 3.0 + s, 1.0), 0.05, 0.03, WOOD)
+    k.quiet -= 1
+
+
+def shelter_1(k): shelter(k, False, "one")
+def shelter_2(k): shelter(k, True, "two")
+def shelter_3(k): shelter(k, False, "three")
+def shelter_4(k): shelter(k, False, "four")
+
+
+# ------------------------------------------------------------------ harbour ---
+def quay(k):
+    """20 m of quay along y, water at x > 0, top at z = 0 (the quay stands 3 m above the sea)"""
+    k.box(-9.0, 0.0, -10, 10, -13.0, -0.35, CON3, top=False)
+    k.box(-9.0, 0.12, -10, 10, -0.35, 0.03, CON2, bottom=True)
+    k.box(-0.45, 0.14, -10, 10, 0.03, 0.22, St("smooth", (0.52, 0.34, 0.05)))
+    if k.lod < 2:
+        k.quiet += 1
+        for y in (-7.5, -2.5, 2.5, 7.5):                                 # tyres as fenders
+            k.push(0.22, y, -1.35, 90)
+            k.tyre(0, 0, 0, 0.62, 0.34, RUBBER) if k.lod == 0 else k.cyl((0, -0.17, 0), 0.62, 0.62, 0.34, RUBBER, 12, axis="y", bottom=True)
+            k.pop()
+            for s in (-0.3, 0.3):
+                k.pipe([(0.13, y + s, -0.2), (0.16, y + s * 0.6, -0.8)], 0.025, RUST, 4)
+        for y in (-9.0, 1.0):                                            # ladder
+            pass
+        for i in range(12 if k.lod == 0 else 0):
+            k.beam((0.16, 4.8, -0.3 - i * 0.3), (0.16, 5.25, -0.3 - i * 0.3), 0.03, 0.03, RUST)
+        k.quiet -= 1
+        for y in (-5.0, 5.0):
+            k.cyl((-1.3, y, 0.0), 0.34, 0.34, 0.08, DARKM, 12)
+            k.cyl((-1.3, y, 0.05), 0.20, 0.17, 0.40, DARKM, 12)
+            k.cyl((-1.3, y, 0.45), 0.31, 0.27, 0.14, DARKM, 12, bottom=True)
+    for x in (-3.2, -8.0):                                               # rails of the crane
+        k.box(x - 0.05, x + 0.05, -10, 10, 0.03, 0.09, RUST)
+
+
+def crane_base(k):
+    """portal crane: legs on rails 4.8 m apart (x = -2.4 and 2.4), slewing ring at 9 m"""
+    Y = OCH
+    for x in (-2.4, 2.4):
+        for y in (-3.0, 3.0):
+            k.beam((x, y, 0.5), (x * 0.62, y * 0.55, 8.2), 0.5, 0.5, Y, up=(0, 1, 0))
+            k.box(x - 0.28, x + 0.28, y - 0.9, y + 0.9, 0.12, 0.62, DARKM)
+            if k.lod < 2:
+                for s in (-0.5, 0.5):
+                    k.cyl((x - 0.12, y + s, 0.27), 0.25, 0.25, 0.24, RUST, 12, axis="x", bottom=True)
+        k.beam((x * 0.9, -2.6, 2.3), (x * 0.9, 2.6, 2.3), 0.28, 0.34, Y)
+    if k.lod < 2:
+        for y in (-3.0, 3.0):
+            k.beam((-2.4 * 0.86, y * 0.84, 3.0), (2.4 * 0.7, y * 0.63, 7.2), 0.14, 0.14, Y)
+            k.beam((2.4 * 0.86, y * 0.84, 3.0), (-2.4 * 0.7, y * 0.63, 7.2), 0.14, 0.14, Y)
+        for s in (-0.25, 0.25):
+            k.beam((-2.5, 3.4 + s, 0.4), (-1.6, 1.9 + s, 8.6), 0.05, 0.05, METAL)
+        for i in range(22 if k.lod == 0 else 0):
+            t = i / 22
+            k.beam((-2.5 + 0.9 * t, 3.15 - 1.5 * t, 0.6 + 8.0 * t), (-2.5 + 0.9 * t, 3.65 - 1.5 * t, 0.6 + 8.0 * t), 0.03, 0.03, METAL)
+    k.box(-2.0, 2.0, -2.1, 2.1, 8.2, 8.6, Y, bottom=True)
+    k.cyl((0, 0, 8.6), 1.35, 1.35, 0.4, DARKM, 20)
+
+
+def crane_top(k):
+    """turning part, origin on the slewing ring, jib towards +x"""
+    Y = OCH
+    k.box(-3.4, 1.5, -1.5, 1.5, 0.0, 0.3, STEEL, bottom=True)
+    k.box(-3.4, 0.2, -1.4, 1.4, 0.3, 2.5, Y)
+    k.box(-4.1, -3.4, -1.3, 1.3, 0.1, 1.9, CON2, bottom=True)              # counterweight
+    k.box(0.0, 1.6, 0.25, 1.45, 0.3, 2.6, Y)                               # cab
+    k.quiet += 1
+    k.rnd_pane = 2.3
+    k.poly([(1.61, 0.3, 1.1), (1.61, 1.4, 1.1), (1.61, 1.4, 2.45), (1.61, 0.3, 2.45)], GLASS, [(0, 0), (1, 0), (1, 1), (0, 1)])
+    k.poly([(1.55, 1.46, 1.1), (0.15, 1.46, 1.1), (0.15, 1.46, 2.45), (1.55, 1.46, 2.45)], GLASS, [(0, 0), (1, 0), (1, 1), (0, 1)])
+    A, B = Vector((0.9, -0.5, 0.7)), Vector((17.0, -0.5, 13.0))             # jib
+    d = (B - A).normalized()
+    u = Vector((-d.z, 0, d.x))
+    n = {0: 12, 1: 6, 2: 1}[k.lod]
+    c = lambda t, s, v: A.lerp(B, t) + Vector((0, s * (0.62 - 0.40 * t), 0)) + u * (v * (0.95 - 0.55 * t))      # noqa: E731
+    for s in (-1, 1):
+        for v in (0, 1):
+            k.beam(c(0, s, v), c(1, s, v), 0.16, 0.16, Y, up=u)
+        for i in range(n):
+            a, b = i / n, (i + 1) / n
+            k.beam(c(a, s, i % 2), c(b, s, 1 - i % 2), 0.08, 0.08, Y)
+    for i in range(n):
+        for v in (0, 1):
+            k.beam(c(i / n, -1, v), c(i / n, 1, v), 0.07, 0.07, Y)
+    M = Vector((-1.4, -0.5, 6.8))                                           # A-frame and ropes
+    for s in (-1, 1):
+        k.beam((0.2, -0.5 + s * 0.8, 2.4), M + Vector((0, s * 0.25, 0)), 0.2, 0.2, Y)
+        k.beam((-3.0, -0.5 + s * 0.8, 2.4), M + Vector((0, s * 0.25, 0)), 0.14, 0.14, Y)
+        k.pipe([M + Vector((0, s * 0.2, 0)), B + Vector((0, s * 0.15, 0.3))], 0.035, BLACK, 4)
+    k.cyl((B.x - 0.12, B.y - 0.15, B.z), 0.42, 0.42, 0.3, DARKM, 14, axis="y", bottom=True)
+    H = (B.x + 0.35, B.y, B.z - 9.5)
+    for s in (-0.12, 0.12):
+        k.pipe([(H[0], B.y + s, B.z), (H[0], B.y + s, H[2] + 0.5)], 0.02, BLACK, 4)
+    k.box(H[0] - 0.22, H[0] + 0.22, H[1] - 0.18, H[1] + 0.18, H[2] - 0.1, H[2] + 0.55, OCH, bottom=True)
+    if k.lod < 2:
+        k.pipe([(H[0], H[1], H[2] - 0.1), (H[0], H[1], H[2] - 0.35), (H[0] + 0.18, H[1], H[2] - 0.55), (H[0] + 0.05, H[1], H[2] - 0.75), (H[0] - 0.15, H[1], H[2] - 0.6)], 0.05, DARKM, 6)
+        k.print_("patch", (-1.6, 1.415, 1.5), (-1, 0, 0), (0, 0, 1), w=1.2)
+        k.print_("patch", (-1.6, -1.415, 1.5), (1, 0, 0), (0, 0, 1), w=1.2)
+        k.cyl((-1.0, 0, 2.5), 0.09, 0.09, 0.9, RUST, 8)
+    k.quiet -= 1
+
+
+def store(k):
+    """harbour store: steel hall 26 x 14 with two gates"""
+    x0, x1, y0, y1, ze = -7.0, 7.0, -13.0, 13.0, 5.4
+    k.eave = ze
+    k.box(x0 - 0.3, x1 + 0.3, y0 - 0.3, y1 + 0.3, -0.9, 0.12, CON2)
+    G = St("box", (0.25, 0.27, 0.17), swap=True)
+    k.body(x0, x1, y0, y1, 1.0, ze, SHEETG, {"x+": [dict(u=u, z=1.0, w=4.4, h=3.4, kind="garage", leaf=G) for u in (6.5, 19.5)], "x-": [win(u, 2.4, 0.9, 3.2) for u in (4, 10, 16, 22)], "y+": [win(7, 3, 0.9, 3.2)], "y-": [win(7, 3, 0.9, 3.2)]}, trim=OLIVE2, reveal=0.1)
+    B = St("block", (0.36, 0.33, 0.27))
+    k.body(x0 - 0.02, x1 + 0.02, y0 - 0.02, y1 + 0.02, 0.1, 1.0, B, {"x+": [dict(u=u, z=0.12, w=4.4, h=0.88, kind="garage", leaf=G, casing=False) for u in (6.5, 19.5)]}, reveal=0.12)
+    k.gable(x0, x1, y0, y1, ze, 7.8, ROOFG, SHEETG, 0.6, 0.4, 0.06, "y", OLIVE2, rafters=False)
+    for y in (-8, 0, 8):
+        k.cyl((0, y, 7.5), 0.4, 0.4, 0.5, ZN, 10)
+        k.cyl((0, y, 8.0), 0.62, 0.1, 0.3, ZN, 10)
+    if k.lod < 2:
+        k.print_("emblem", (x1 + 0.03, 0, 4.1), *F3, w=2.0)
+        for y in (-6.5, 6.5):
+            k.beam((x1, y, 5.0), (x1 + 0.9, y, 5.2), 0.05, 0.05, METAL)
+            k.cyl((x1 + 0.9, y, 4.95), 0.28, 0.08, 0.25, OLIVE2, 10)
+
+
+def crates(k):
+    """what stands about on a quay: beans, spare spindles"""
+    r = k.rnd
+    for x, y, z, s, yaw, p in ((0, 0, 0, 1.2, 4, "beans"), (0.1, 1.35, 0, 1.2, -3, "beans"), (0.05, 0.6, 1.2, 1.2, 9, "up"), (-1.45, 0.4, 0, 1.2, 2, "beans"), (-1.4, 1.8, 0, 1.1, 14, "up")):
+        k.push(x, y, z, yaw)
+        h = s / 2
+        k.box(-h, h, -h, h, 0.08, s, WOOD)
+        if k.lod < 2:
+            for a in (-1, 1):
+                k.quiet += 1
+                for q in (0.08, s - 0.12):
+                    k.box(h, h + 0.03, -h, h, q, q + 0.12, WOOD)
+                    k.box(-h - 0.03, -h, -h, h, q, q + 0.12, WOOD)
+                k.box(h, h + 0.03, a * (h - 0.06) - 0.06, a * (h - 0.06) + 0.06, 0.08, s, WOOD)
+                k.box(-h * 0.8, h * 0.8, a * h * 0.6 - 0.06, a * h * 0.6 + 0.06, 0, 0.08, WOOD)
+                k.quiet -= 1
+            k.print_(p, (h + 0.034, 0, s * 0.52), *F3, w=s * 0.62)
+        k.pop()
+    k.box(-0.35, 0.35, -3.6, -0.9, 0.05, 0.55, WOOD)
+    k.print_("spare", (0.354, -2.2, 0.3), *F3, w=1.0)
+
+
+def mole_light(k):
+    """small light on the mole: 9 m, ochre and black"""
+    k.cyl((0, 0, -3.0), 2.6, 2.3, 3.6, CON2, 16)
+    B_ = St("smooth", (0.03, 0.03, 0.03))
+    for i in range(5):
+        r0, r1 = 1.05 - i * 0.07, 1.05 - (i + 1) * 0.07
+        k.cyl((0, 0, 0.6 + i * 1.3), r0, r1, 1.3, OCH if i % 2 == 0 else B_, 16, cap=False)
+    k.cyl((0, 0, 7.1), 1.25, 1.25, 0.15, CON2, 16, bottom=True)
+    k.quiet += 1
+    if k.lod < 2:
+        for i in range(10):
+            a, b = 2 * math.pi * i / 10, 2 * math.pi * (i + 1) / 10
+            k.beam((1.18 * math.cos(a), 1.18 * math.sin(a), 7.25), (1.18 * math.cos(a), 1.18 * math.sin(a), 8.15), 0.03, 0.03, DARKM)
+            k.beam((1.18 * math.cos(a), 1.18 * math.sin(a), 8.15), (1.18 * math.cos(b), 1.18 * math.sin(b), 8.15), 0.035, 0.035, DARKM)
+    k.cyl((0, 0, 7.25), 0.5, 0.5, 1.1, Glow((1.0, 0.30, 0.10), 1.2), 12, cap=False)
+    k.lathe((0, 0, 8.35), [(0.72, 0.0), (0.70, 0.08), (0.35, 0.45), (0.06, 0.6), (0.0, 0.9)], B_, 14)
+    k.quiet -= 1
+    k.box(0.72, 1.06, -0.45, 0.45, 0.6, 2.6, OLIVE2)
+    if k.lod < 2:
+        k.plate("swim", (0, 3.0, 1.0), *F3, w=1.6)
+        for y in (2.4, 3.6):
+            k.box(-0.08, -0.03, y - 0.03, y + 0.03, -0.5, 1.4, METAL)
+
+
+# ------------------------------------------------------------------ motor pool ---
+def workshop(k):
+    """open workshop: steel frame 30 x 16, three bays to the front, pit, crane rail, light inside"""
+    x0, x1, y0, y1, ze = -8.0, 8.0, -15.0, 15.0, 6.0
+    k.eave = ze
+    k.box(x0 - 0.4, x1 + 0.4, y0 - 0.4, y1 + 0.4, -0.9, 0.0, CON2)
+    k.quiet += 1
+    side = [win(u, 2.6, 1.0, 3.6) for u in (4, 8, 12)]
+    k.wall((x1, y1), (x0, y1), 0.0, ze, SHEETG, side, 0.1, OLIVE2)
+    k.wall((x0, y0), (x1, y0), 0.0, ze, SHEETG, side, 0.1, OLIVE2)
+    k.wall((x0, y1), (x0, y0), 0.0, ze, SHEETG, [win(u, 2.6, 1.0, 3.6) for u in (3, 9, 15, 21, 27)], 0.1, OLIVE2)
+    bays = ((-14.4, -5.4), (-4.5, 4.5), (5.4, 14.4))
+    ys = [y0] + [v for b in bays for v in b] + [y1]
+    for a, b in zip(ys[::2], ys[1::2]):
+        k.poly([(x1, a, 0), (x1, b, 0), (x1, b, ze), (x1, a, ze)], SHEETG)
+    k.poly([(x1, y0, 4.9), (x1, y1, 4.9), (x1, y1, ze), (x1, y0, ze)], SHEETG)
+    k.quiet -= 1
+    for a, b, c, d in ((x0, x1, y1 - 0.2, y1), (x0, x1, y0, y0 + 0.2), (x0, x0 + 0.2, y0, y1)):
+        k.block(a, b, c, d, 0, ze)
+    for a, b in zip(ys[::2], ys[1::2]):
+        k.block(x1 - 0.3, x1, a, b, 0, ze)
+    k.gable(x0, x1, y0, y1, ze, 8.6, ROOFG, SHEETG, 0.6, 0.4, 0.06, "y", OLIVE2, rafters=False)
+    k.plate("workshop", (x1 + 0.08, 0, 5.5), *F3, w=4.6)
+    k.eave = None
+    if k.lod < 2:
+        for b in bays:                                                         # rolled-up gates
+            k.cyl((x1 - 0.45, b[0], 5.0), 0.34, 0.34, b[1] - b[0], SHEETG, 12, axis="y")
+            for y in b:
+                k.box(x1 - 0.05, x1 + 0.06, y - 0.12, y + 0.12, 0, 4.9, St("smooth", (0.55, 0.36, 0.04)))
+    if k.lod == 2:
+        k.quiet += 1
+        k.box(x1 - 0.6, x1 - 0.5, y0 + 0.3, y1 - 0.3, 0, 4.9, St("smooth", (0.10, 0.10, 0.085), dirt=False))
+        k.quiet -= 1
+        return
+    k.inside = True
+    k.quiet += 1
+    I, Fl = St("box", (0.40, 0.41, 0.36), dirt=False), St("concrete", (0.25, 0.245, 0.235), dirt=False)
+    e = 0.12
+    k.poly([(x1, y0, 0.02), (x1, y1, 0.02), (x0, y1, 0.02), (x0, y0, 0.02)], Fl)
+    k.poly([(x1, y0 + e, 0), (x0, y0 + e, 0), (x0, y0 + e, ze), (x1, y0 + e, ze)], I)
+    k.poly([(x0, y1 - e, 0), (x1, y1 - e, 0), (x1, y1 - e, ze), (x0, y1 - e, ze)], I)
+    k.poly([(x0 + e, y0, 0), (x0 + e, y1, 0), (x0 + e, y1, ze), (x0 + e, y0, ze)], I)
+    k.poly([(x1 - e, y1, 4.9), (x1 - e, y0, 4.9), (x1 - e, y0, ze), (x1 - e, y1, ze)], I)
+    for s in (-1, 1):
+        q = [(s * 8, y0, ze), (s * 8, y1, ze), (0, y1, 8.5), (0, y0, 8.5)]
+        k.poly(q if s < 0 else q[::-1], I)
+        k.poly([(-8, s * (15 - e), ze), (8, s * (15 - e), ze), (0, s * (15 - e), 8.5)][::-1 if s < 0 else 1][::-1 if s > 0 else 1], I)
+    for y in range(-12, 13, 6):                                                # frames
+        for s in (-1, 1):
+            k.box(*sorted((s * 7.85, s * 7.55)), y - 0.1, y + 0.1, 0, ze, STEEL)
+            k.beam((s * 7.7, y, ze), (0, y, 8.35), 0.2, 0.28, STEEL)
+        k.beam((-7.6, y, ze), (7.6, y, ze), 0.12, 0.2, STEEL)
+    k.quiet -= 1
+    for y in (-10, 0, 10):
+        for x in (-4, 3):
+            k.tube(x, y, 6.0, "y", 2.0, 4.5)
+    # benches along the back, tool wall, tyres, engine on a stand, drums
+    for y in (-11, -5.5, 5.5, 11):
+        k.box(x0 + 0.3, x0 + 1.1, y - 2.2, y + 2.2, 0.0, 0.86, OLIVE)
+        k.quiet += 1
+        k.box(x0 + 0.25, x0 + 1.15, y - 2.25, y + 2.25, 0.86, 0.92, WOOD)
+        k.box(x0 + 0.14, x0 + 0.18, y - 2.2, y + 2.2, 1.2, 2.5, St("wood", dirt=False))
+        for i in range(9):
+            q = y - 2.0 + i * 0.5
+            k.box(x0 + 0.18, x0 + 0.22, q - 0.03, q + 0.03, 1.4 + 0.1 * (i % 3), 2.0 + 0.12 * (i % 2), (METAL, REDL, DARKM)[i % 3])
+        for i in range(5):
+            q = y - 1.8 + i * 0.8
+            k.box(x0 + 0.5, x0 + 0.8, q, q + 0.3, 0.92, 1.05 + 0.08 * (i % 3), (REDL, OCH, GREY, DARKM, OLIVE)[i])
+        k.quiet -= 1
+    for i in range(3):
+        for j in range(4 - i):
+            k.quiet += 1
+            k.cyl((-4.5 + i * 1.25, 13.9, 0.02 + j * 0.31), 0.55, 0.55, 0.29, RUBBER, 14)
+            k.cyl((-4.5 + i * 1.25, 13.9, 0.025 + j * 0.31), 0.28, 0.28, 0.292, St("smooth", (0.07, 0.07, 0.07), dirt=False), 10)
+            k.quiet -= 1
+    k.block(-5.1, -1.4, 13.3, 14.5, 0, 1.2)
+    k.box(-1.3, 1.3, -13.9, -13.1, 0.02, 0.5, DARKM)
+    k.quiet += 1
+    k.box(-0.8, 0.8, -13.8, -13.2, 0.5, 1.2, St("smooth", (0.12, 0.20, 0.13), dirt=False))
+    for i in range(4):
+        k.cyl((-0.6 + i * 0.4, -13.5, 1.2), 0.1, 0.1, 0.2, METAL, 8)
+    # pit in the middle bay
+    k.poly([(6.0, -0.55, 0.03), (6.0, 0.55, 0.03), (-1.0, 0.55, 0.03), (-1.0, -0.55, 0.03)], St("smooth", (0.02, 0.02, 0.02), dirt=False))
+    for s in (-1, 1):
+        k.box(-1.0, 6.0, *sorted((s * 0.55, s * 0.68)), 0.02, 0.05, St("smooth", (0.55, 0.36, 0.04), dirt=False))
+    k.box(-7.3, 7.3, -9.4, -9.1, 5.3, 5.62, OCH, bottom=True)                    # crane rail with a hook
+    k.box(1.6, 2.2, -9.5, -9.0, 4.9, 5.3, DARKM, bottom=True)
+    k.pipe([(1.9, -9.25, 4.9), (1.9, -9.25, 2.6)], 0.02, METAL, 4)
+    k.box(1.8, 2.0, -9.35, -9.15, 2.3, 2.6, OCH, bottom=True)
+    k.quiet -= 1
+    k.plate("smoke", (x0 + 0.24, 0, 3.0), (0, 1, 0), (0, 0, 1), w=2.2)
+    k.inside = False
+
+
+def fuel_tanks(k):
+    """two lying tanks in a concrete tray, pump at the front"""
+    k.box(-6.0, 4.0, -5.0, 5.0, -0.6, 0.08, CON2)
+    for a, b, c, d in ((-6.0, -5.75, -5, 5), (3.75, 4.0, -5, 5), (-5.75, 3.75, -5, -4.75), (-5.75, 3.75, 4.75, 5)):
+        k.box(a, b, c, d, 0.08, 0.75, CON2)
+    T = St("smooth", (0.30, 0.32, 0.22))
+    for y in (-2.2, 2.2):
+        k.cyl((-4.6, y, 1.95), 1.45, 1.45, 7.0, T, 24, axis="x", cap=False)
+        for x, s in ((-4.6, -1), (2.4, 1)):
+            k.cyl((x if s > 0 else x - 0.4, y, 1.95), 1.45 if s > 0 else 0.75, 0.75 if s > 0 else 1.45, 0.4, T, 24, axis="x", cap=True, bottom=True)
+        for x in (-3.4, 1.2):
+            k.box(x - 0.2, x + 0.2, y - 1.1, y + 1.1, 0.08, 0.95, CON2)
+        k.cyl((-1.0, y, 3.35), 0.35, 0.35, 0.25, STEEL, 12)
+        if k.lod < 2:
+            for x in (-3.4, 1.2):
+                k.cyl((x - 0.06, y, 1.95), 1.47, 1.47, 0.12, STEEL, 24, axis="x", cap=False)
+            k.pipe([(2.0, y, 0.7), (4.6, y, 0.7), (4.6, 0, 0.7), (5.2, 0, 0.7)], 0.06, REDL, 6)
+    k.plate("fuel", (2.83, 2.2, 1.95), *F3, w=1.35)
+    k.plate("smoke", (2.83, -2.2, 1.95), *F3, w=1.35)
+    k.box(4.9, 5.5, -0.5, 0.5, -0.2, 0.15, CON2)
+    k.box(5.0, 5.4, -0.35, 0.35, 0.15, 1.65, REDL)
+    if k.lod < 2:
+        k.quiet += 1
+        k.box(5.4, 5.42, -0.24, 0.24, 1.05, 1.45, St("smooth", (0.7, 0.7, 0.65), dirt=False))
+        k.pipe([(5.3, 0.35, 1.2), (5.4, 0.6, 0.6), (5.35, 0.55, 0.2), (5.3, 0.45, 0.5), (5.35, 0.40, 0.95)], 0.025, RUBBER, 5)
+        k.quiet -= 1
+
+
+def carport(k):
+    """open shed for four lorries, 20 x 9"""
+    for y in (-10, -5, 0, 5, 10):
+        for x, h in ((-4.3, 3.7), (4.3, 4.6)):
+            k.box(x - 0.1, x + 0.1, y - 0.1, y + 0.1, -0.5, h, OLIVE2)
+        if k.lod < 2:
+            k.beam((-4.4, y, 3.7), (4.6, y, 4.62), 0.12, 0.2, OLIVE2)
+            k.beam((4.3, y, 3.6), (3.2, y, 4.45), 0.07, 0.07, OLIVE2)
+    k.push(yaw=180)
+    k.lean(-5.2, 5.0, -10.5, 10.5, 4.80, 3.75, ROOFG, 0.06, OLIVE2, rafters=False)
+    k.pop()
+    k.poly([(-4.35, 10.0, 0.3), (-4.35, -10.0, 0.3), (-4.35, -10.0, 3.7), (-4.35, 10.0, 3.7)], SHEETG)
+    k.poly([(-4.30, -10.0, 0.3), (-4.30, 10.0, 0.3), (-4.30, 10.0, 3.7), (-4.30, -10.0, 3.7)], SHEETG, ao=0.5)
+    k.block(-4.45, -4.25, -10, 10, 0, 3.7)
+
+
+def tyres(k):
+    r = k.rnd
+    for x, y, n in ((0, 0, 5), (1.15, 0.2, 4), (0.4, 1.1, 3), (1.6, 1.3, 1)):
+        k.cyl((x, y, 0), 0.52, 0.52, 0.27 * n, RUBBER, 12) if k.lod else None
+        if not k.lod:
+            for i in range(n):
+                k.push(x + r.uniform(-0.05, 0.05), y + r.uniform(-0.05, 0.05), 0.135 + i * 0.27, r.uniform(0, 90), 0, 90)
+                k.tyre(0, 0, 0, 0.52, 0.26, RUBBER)
+                k.pop()
+
+
+# ------------------------------------------------------------------ launcher positions ---
+@quiet
+def gabion(k, x, y, yaw, L, h=1.9, w=1.25):
+    """earth-filled baskets, open at the top"""
+    k.push(x, y, 0, yaw)
+    k.quiet -= 1
+    k.block(-L / 2, L / 2, -w / 2, w / 2, -0.3, h)
+    k.quiet += 1
+    n = max(1, round(L / 1.25))
+    r = k.rnd
+    for i in range(n):
+        a, b = -L / 2 + L * i / n, -L / 2 + L * (i + 1) / n
+        g = r.uniform(0.85, 1.12)
+        st = BAG.but(col=tuple(c * g for c in (0.37, 0.31, 0.21)))
+        if k.lod == 0:                                                         # every cell bulges a little
+            m = (a + b) / 2
+            for s in (-1, 1):
+                Y = s * w / 2
+                q = [(a, Y, -0.3), (m, Y + s * 0.11, -0.3), (b, Y, -0.3), (b, Y, h * 0.5), (m, Y + s * 0.13, h * 0.5), (a, Y, h * 0.5), (a, Y * 0.97, h), (m, Y + s * 0.04, h), (b, Y * 0.97, h)]
+                for f in ((0, 1, 4, 5), (1, 2, 3, 4), (5, 4, 7, 6), (4, 3, 8, 7)):
+                    p = [q[t] for t in f]
+                    k.poly(p if s < 0 else p[::-1], st, smooth=True)
+            k.beam((a, -w / 2 - 0.01, 0), (a, -w / 2 - 0.01, h), 0.03, 0.02, METAL)
+            k.beam((a, w / 2 + 0.01, 0), (a, w / 2 + 0.01, h), 0.03, 0.02, METAL)
+            t = [(a, -w / 2, h - 0.08), (b, -w / 2, h - 0.08), (b, w / 2, h - 0.08), (a, w / 2, h - 0.08)]
+            c = (m, r.uniform(-0.1, 0.1), h + r.uniform(0.05, 0.25))
+            for j in range(4):
+                k.poly([t[j], t[(j + 1) % 4], c], EARTH, smooth=True)
+        else:
+            k.box(a, b, -w / 2, w / 2, -0.3, h, st, top=False)
+            k.poly([(a, -w / 2, h), (b, -w / 2, h), (b, w / 2, h), (a, w / 2, h)], EARTH)
+    for s in (-1, 1):
+        p = [(s * L / 2, -w / 2, -0.3), (s * L / 2, w / 2, -0.3), (s * L / 2, w / 2, h), (s * L / 2, -w / 2, h)]
+        k.poly(p if s > 0 else p[::-1], BAG.but(col=(0.36, 0.30, 0.20)))
+    k.pop()
+
+
+def emplacement(k):
+    """where a launcher is parked: concrete pad, low ring of gabions with grass, gap towards +x (the road), and the corner its crew has made cosy.
+    The launcher stands at the origin."""
+    R, n, h = 12.5, 16, 1.15
+    k.box(-7, 7, -7, 7, -0.6, 0.05, CON2)
+    k.quiet += 1
+    k.box(6.9, 16.5, -3.2, 3.2, -0.5, 0.04, CON2)
+    for s in (-1, 1):
+        k.box(-6.8, 6.8, *sorted((s * 6.6, s * 6.8)), 0.05, 0.058, St("smooth", (0.55, 0.36, 0.04)))
+        k.box(*sorted((s * 6.6, s * 6.8)), -6.8, 6.8, 0.05, 0.058, St("smooth", (0.55, 0.36, 0.04)))
+    k.quiet -= 1
+    for i in range(n):
+        a = 2 * math.pi * (i + 0.5) / n
+        if abs(math.atan2(math.sin(a), math.cos(a))) < 0.36:
+            continue
+        L = 2 * R * math.tan(math.pi / n) + 0.35
+        gabion(k, R * math.cos(a), R * math.sin(a), math.degrees(a) + 90, L, h)
+        k.quiet += 1
+        c, s = math.cos(a), math.sin(a)
+        w, w2 = L / 2 + 0.55, L / 2 + 1.1
+        A = [(c * (R + 0.55) - s * v, s * (R + 0.55) + c * v, h - 0.2) for v in (-w, w)]
+        B = [(c * (R + 2.8) - s * v, s * (R + 2.8) + c * v, -0.35) for v in (-w2, w2)]
+        k.poly([B[0], B[1], A[1], A[0]], EARTH, smooth=True)
+        k.quiet -= 1
+    # hut of the crew
+    k.push(-9.0, 6.4, 0, -35)
+    k.box(-1.7, 1.7, -2.1, 2.1, -0.4, 0.12, WOOD)
+    k.eave = 2.3
+    k.body(-1.5, 1.5, -1.9, 1.9, 0.12, 2.3, SHEETG, {"x+": [win(1.1, 1.0, 0.9, 1.1), dict(u=2.7, z=0.14, w=0.95, h=2.0, kind="door", leaf=OLIVE)], "y-": [win(1.5, 1.2, 0.9, 1.1)]}, trim=OLIVE2)
+    k.eave = None
+    k.gable(-1.5, 1.5, -1.9, 1.9, 2.3, 3.0, ROOFG, SHEETG, 0.5, 0.3, 0.05, "y", OLIVE2, rafters=False)
+    k.pop()
+    # ammunition boxes have become a table and two benches; deckchairs, parasol, vegetable bed
+    k.push(-6.4, -8.2, 0, 52)
+    for y, z in ((0, 0.72), (-0.95, 0.42), (0.95, 0.42)):
+        k.box(-1.5, 1.5, y - 0.3, y + 0.3, 0.02, z, OLIVE)
+        if k.lod < 2:
+            k.quiet += 1
+            for q in (-1.1, 0, 1.1):
+                k.box(q - 0.04, q + 0.04, y - 0.32, y + 0.32, 0.02, z + 0.015, OLIVE2)
+            k.quiet -= 1
+    k.pop()
+    if k.lod < 2:
+        for x, y, yaw, c in ((-9.6, 0.6, 15, (0.55, 0.16, 0.05)), (-9.5, -1.4, -8, (0.10, 0.26, 0.36))):
+            deckchair(k, x, y, yaw, c)
+        k.cyl((-10.0, -0.4, 0), 0.03, 0.03, 2.3, WOOD, 6)
+        k.quiet += 1
+        for i in range(8):
+            a, b = math.pi / 4 * i, math.pi / 4 * (i + 1)
+            t = [(-10.0 + 1.5 * math.cos(q), -0.4 + 1.5 * math.sin(q), 1.95) for q in (a, b)] + [(-10.0, -0.4, 2.4)]
+            c = St("cloth", (0.62, 0.55, 0.40) if i % 2 else (0.60, 0.31, 0.045))
+            k.poly(t, c)
+            k.poly(t[::-1], c, ao=0.6)
+        for i in range(3):                                      # beans on poles, of course
+            for j in range(5):
+                x, y = -4.6 + j * 0.6, 8.6 + i * 0.6
+                k.beam((x, y, 0), (x + 0.05, y, 1.6), 0.03, 0.03, WOOD)
+                for q in range(3 if k.lod == 0 else 1):
+                    k.cyl((x, y, 0.35 + q * 0.4), 0.16, 0.10, 0.34, St("cloth", (0.06, 0.13, 0.035)), 6)
+        k.quiet -= 1
+        k.plate("danger", (14.6, 5.4, 1.5), *F3, w=2.0)
+        for y in (4.7, 6.1):
+            k.box(14.5, 14.56, y - 0.03, y + 0.03, -0.3, 1.8, METAL)
+
+
+@quiet
+def deckchair(k, x, y, yaw, col):
+    k.push(x, y, 0, yaw)
+    for s in (-0.28, 0.28):
+        k.beam((0.55, s, 0.0), (-0.50, s, 0.95), 0.035, 0.035, WOOD)
+        k.beam((-0.45, s, 0.0), (0.45, s, 0.45), 0.035, 0.035, WOOD)
+    C = St("cloth", col)
+    P = [(0.45, 0.45), (0.15, 0.24), (-0.15, 0.36), (-0.50, 0.95)]
+    for (a, z0), (b, z1) in zip(P[:-1], P[1:]):
+        q = [(a, -0.26, z0), (a, 0.26, z0), (b, 0.26, z1), (b, -0.26, z1)]
+        k.poly(q, C)
+        k.poly(q[::-1], C)
+    k.pop()
+
+
+# ------------------------------------------------------------------ summit ---
+def _dome(r, z0, rows, n):
+    """rings of a sphere that stands on a wall"""
+    a0 = math.asin(-0.42)
+    return [[(r * math.cos(a0 + (math.pi / 2 - a0) * j / rows) * math.cos(2 * math.pi * (i + 0.5 * (j % 2)) / n), r * math.cos(a0 + (math.pi / 2 - a0) * j / rows) * math.sin(2 * math.pi * (i + 0.5 * (j % 2)) / n),
+              z0 + r * (math.sin(a0 + (math.pi / 2 - a0) * j / rows) + 0.42)) for i in range(n)] for j in range(rows + 1)]
+
+
+def radome(k):
+    """white dome of 15 m on a round concrete house. Inside: no radar at all, but a dance floor with a mirror ball"""
+    r, z0 = 7.6, 3.6
+    rows, n = (7, 20) if k.lod == 0 else (5, 14) if k.lod == 1 else (4, 10)
+    P = _dome(r, z0, rows, n)
+    pan = St("smooth", (0.62, 0.63, 0.60), dirt=False)
+    k.quiet += 1
+
+    def tri(R, inner):
+        for j in range(rows):
+            A, B = R[j], R[j + 1]
+            for i in range(n):
+                e = (i + 1) % n
+                T = ((A[i], A[e], B[i]), (A[e], B[e], B[i])) if j % 2 == 0 else ((A[i], A[e], B[e]), (A[i], B[e], B[i]))
+                for t in T:
+                    g = 0.93 + 0.10 * ((i * 7 + j * 5) % 4) / 3
+                    c = pan.but(col=tuple(v * g for v in pan.col)) if not inner else St("smooth", (0.10, 0.09, 0.13), dirt=False)
+                    k.poly(t[::-1] if inner else t, c)
+                    if not inner and k.lod == 0:
+                        k.beam(t[0], t[2], 0.09, 0.05, St("smooth", (0.36, 0.37, 0.36), dirt=False))
+                if not inner and k.lod == 0 and j:
+                    k.beam(A[i], A[e], 0.09, 0.05, St("smooth", (0.36, 0.37, 0.36), dirt=False))
+    tri(P, False)
+    m, R0, R1 = 20, 7.5, 7.1
+    door = lambda a: abs(math.atan2(math.sin(a), math.cos(a))) < 0.17      # noqa: E731
+    k.eave = z0
+    for i in range(m):
+        a, b = 2 * math.pi * (i - 0.5) / m, 2 * math.pi * (i + 0.5) / m
+        lo = 2.4 if i == 0 else -0.9
+        q = lambda R, t, z: (R * math.cos(t), R * math.sin(t), z)      # noqa: E731
+        k.poly([q(R0, a, lo), q(R0, b, lo), q(R0, b, z0), q(R0, a, z0)], SAND)
+        if i == 0:
+            for t, s in ((a, 1), (b, -1)):
+                f = [q(R0, t, 0), q(R1, t, 0), q(R1, t, 2.4), q(R0, t, 2.4)]
+                k.poly(f[::-1] if s > 0 else f, OLIVE2)
+            k.poly([q(R0, a, 2.4), q(R1, a, 2.4), q(R1, b, 2.4), q(R0, b, 2.4)], OLIVE2)
+        k.quiet -= 1
+        k.solid([q(R, t, z) for R in (R0, R1) for t in (a, b) for z in (max(lo, -0.5), z0)])
+        k.quiet += 1
+    k.eave = None
+    k.lathe((0, 0, z0), [(7.5, 0.0), (7.85, 0.0), (7.85, 0.22), (6.9, 0.22)], CON2, 28)
+    k.quiet -= 1
+    k.cyl((0, 0, -0.9), 7.9, 7.9, 0.94, CON2, 20)
+    k.push(7.62 * math.cos(0.42), 7.62 * math.sin(0.42), 1.8, math.degrees(0.42))
+    k.plate("dance", (0.03, 0, 0), *F3, w=1.9)
+    k.pop()
+    if k.lod == 2:
+        return
+    k.inside = True
+    k.quiet += 1
+    tri([[(x * 0.985, y * 0.985, z) for x, y, z in q] for q in P], True)
+    W = St("boards", (0.13, 0.035, 0.05), dirt=False)
+    for i in range(m):
+        a, b = 2 * math.pi * (i - 0.5) / m, 2 * math.pi * (i + 0.5) / m
+        lo = 2.4 if i == 0 else 0.0
+        k.poly([(R1 * math.cos(b), R1 * math.sin(b), lo), (R1 * math.cos(a), R1 * math.sin(a), lo), (R1 * math.cos(a), R1 * math.sin(a), z0), (R1 * math.cos(b), R1 * math.sin(b), z0)], W)
+    for i in range(-6, 6):                                                         # floor of lit tiles
+        for j in range(-6, 6):
+            x, y = i * 1.0, j * 1.0
+            if math.hypot(x + 0.5, y + 0.5) > 7.2:
+                continue
+            lit = math.hypot(x + 0.5, y + 0.5) < 4.2
+            c = ((0.9, 0.12, 0.30), (0.10, 0.35, 0.95), (0.95, 0.65, 0.08), (0.12, 0.75, 0.35))[(i * 3 + j * 5) % 4]
+            k.box(x + 0.02, x + 0.98, y + 0.02, y + 0.98, 0.02, 0.06, Glow(c, 0.5 if (i * 7 + j * 3) % 5 else 1.1) if lit else St("wood", dirt=False))
+            if lit and (i + j) % 3 == 0:
+                k.lamp((x + 0.5, y + 0.5, 0.35), 0.35, c, 0.3)
+    k.poly([(7.2 * math.cos(t), 7.2 * math.sin(t), 0.045) for t in [2 * math.pi * i / 24 for i in range(24)]], St("wood", dirt=False))
+    bx = 6.6                                                                         # mirror ball
+    k.pipe([(0, 0, 14.0), (0, 0, 7.45)], 0.015, METAL, 4)
+    N, M = 20, 12
+    for j in range(M):
+        for i in range(N):
+            t0, t1, p0, p1 = math.pi * j / M, math.pi * (j + 1) / M, 2 * math.pi * i / N, 2 * math.pi * (i + 1) / N
+            s = lambda t, p, r=0.75: (r * math.sin(t) * math.cos(p), r * math.sin(t) * math.sin(p), bx + r * math.cos(t))      # noqa: E731
+            h = (i * 37 + j * 91) % 11
+            c = ((0.95, 0.95, 1.0), (0.75, 0.8, 0.9), (0.9, 0.45, 0.6), (0.4, 0.6, 1.0), (1.0, 0.85, 0.5))[h % 5]
+            k.poly([s(t1, p0), s(t1, p1), s(t0, p1), s(t0, p0)][:4], Glow(c, 0.15 + (0.9 if h in (3, 7) else 0.25 * (h % 3))))
+    r = k.rnd
+    for i in range(150):                                                              # its spots of light on walls and dome
+        a, z = r.uniform(0, 2 * math.pi), r.uniform(0.6, 11.0)
+        if z < z0:
+            R = R1 - 0.015
+            if door(a):
+                continue
+        else:
+            s_ = (z - z0) / 7.6 - 0.42
+            R = 7.6 * math.sqrt(max(0.0, 1 - s_ * s_)) * 0.93 - 0.12
+        if R < 1.0:
+            continue
+        c, s_ = math.cos(a), math.sin(a)
+        w = r.uniform(0.10, 0.2)
+        col = r.choice(((1.0, 0.95, 0.85), (1.0, 0.5, 0.65), (0.5, 0.7, 1.0), (1.0, 0.85, 0.5)))
+        u = Vector((-s_, c, 0))
+        p = Vector((R * c, R * s_, z))
+        k.poly([p + u * w - Vector((0, 0, w)), p - u * w - Vector((0, 0, w)), p - u * w + Vector((0, 0, w)), p + u * w + Vector((0, 0, w))], Glow(col, 0.8))
+    k.lamp((0, 0, 4.4), 3.5, (1.0, 0.75, 0.8), 0.5)
+    k.lamp((-5, 3, 3.0), 1.5, (0.5, 0.6, 1.0), 0.3)
+    k.lamp((-5, -3, 3.0), 1.5, (1.0, 0.5, 0.35), 0.3)
+    k.quiet -= 1
+    # record player on a trestle, loudspeakers, a bar with rum, balloons of the last party
+    k.box(-6.0, -5.2, -1.4, 1.4, 0.06, 0.95, WOOD)
+    k.quiet += 1
+    for s in (-0.55, 0.55):
+        k.box(-5.85, -5.35, s - 0.28, s + 0.28, 0.95, 1.06, DARKM)
+        k.cyl((-5.6, s, 1.06), 0.2, 0.2, 0.012, BLACK, 20)
+        k.cyl((-5.6, s, 1.073), 0.07, 0.07, 0.003, REDL, 12)
+    k.quiet -= 1
+    for s in (-1, 1):
+        k.box(-5.6, -4.8, s * 2.7 - 0.45, s * 2.7 + 0.45, 0.06, 1.9, St("smooth", (0.03, 0.03, 0.032), dirt=False))
+        k.quiet += 1
+        for z, q in ((0.55, 0.33), (1.25, 0.26), (1.65, 0.1)):
+            k.cyl((-4.799, s * 2.7, z), q, q * 0.3, -0.12, St("smooth", (0.12, 0.12, 0.12), dirt=False), 16, axis="x")
+            k.cyl((-4.80, s * 2.7, z), q + 0.03, q, 0.02, METAL, 16, axis="x", cap=False)
+        k.quiet -= 1
+    k.box(-1.6, 1.6, 5.7, 6.2, 0.06, 1.1, St("boards", (0.10, 0.20, 0.22), dirt=False))
+    k.quiet += 1
+    k.box(-1.7, 1.7, 5.55, 6.3, 1.1, 1.16, WOOD)
+    for i in range(9):
+        k.cyl((-1.3 + i * 0.32, 5.95 + 0.1 * (i % 2), 1.16), 0.04, 0.04, 0.18, St("smooth", ((0.2, 0.07, 0.02), (0.03, 0.12, 0.05), (0.5, 0.35, 0.1))[i % 3], dirt=False), 8)
+        k.cyl((-1.3 + i * 0.32, 5.95 + 0.1 * (i % 2), 1.34), 0.015, 0.015, 0.08, OCH, 6)
+    k.quiet -= 1
+    k.inside = False
+
+
+def radar_post(k):
+    """carries the turning search radar of the summit"""
+    k.box(-2.2, 2.2, -2.2, 2.2, -0.9, 0.4, CON2)
+    k.eave = 3.4
+    k.body(-1.9, 1.9, -1.9, 1.9, 0.4, 3.4, SAND, {"x+": [dict(u=1.9, z=0.42, w=1.1, h=2.1, kind="door", leaf=OLIVE)], "y+": [win(1.9, 1.2, 0.9, 1.5)]}, trim=OLIVE2)
+    k.eave = None
+    k.box(-2.3, 2.3, -2.3, 2.3, 3.4, 3.65, CON2, bottom=True)
+    k.cyl((0, 0, 3.65), 0.75, 0.55, 2.2, STEEL, 14)
+    k.cyl((0, 0, 5.85), 0.8, 0.8, 0.25, DARKM, 16)
+    for s in (-1, 1):
+        k.rail((-2.2, s * 2.2), (2.2, s * 2.2), 3.65, STEEL, gap=1.1)
+        k.rail((s * 2.2, -2.2), (s * 2.2, 2.2), 3.65, STEEL, gap=1.1)
+
+
+def radar_dish(k):
+    """turning part: lattice reflector 9 m wide, looks to +x, origin at its bearing"""
+    k.quiet += 1
+    n, m = (14, 5) if k.lod == 0 else (7, 2)
+    W, H = 9.0, 3.0
+    P = lambda s, t: (-1.3 + 1.5 * (2 * s - 1) ** 2 + 0.45 * (2 * t - 1) ** 2, (s - 0.5) * W * (1 - 0.12 * (2 * t - 1) ** 2), 0.9 + t * H)      # noqa: E731
+    for i in range(n + 1):
+        for j in range(m):
+            k.beam(P(i / n, j / m), P(i / n, (j + 1) / m), 0.05, 0.05, REDL if (i * 2 // n) % 2 else GREY)
+    for j in range(m + 1):
+        for i in range(n):
+            k.beam(P(i / n, j / m), P((i + 1) / n, j / m), 0.05, 0.05, GREY)
+    for i in range(n):
+        for j in range(m):
+            k.web([P(i / n, j / m), P((i + 1) / n, j / m), P((i + 1) / n, (j + 1) / m), P(i / n, (j + 1) / m)], "wire")
+    k.box(-1.0, 0.3, -0.4, 0.4, 0.0, 0.9, STEEL)
+    for y in (-2.5, 0, 2.5):
+        k.beam((-0.4, y * 0.12, 0.8), P(0.5 + y / W, 0.35), 0.12, 0.12, STEEL)
+    k.beam((0.0, 0, 0.8), (2.6, 0, 1.9), 0.12, 0.12, STEEL)
+    k.box(2.5, 2.8, -0.5, 0.5, 1.75, 2.25, OCH)
+    k.quiet -= 1
+    k.block(-1.6, 0.4, -4.4, 4.4, 0.8, 3.9)
+
+
+NAMES = """barrack mess hq sandbags guardhouse barrier_post barrier_arm watchtower water_tower fence_sec gate flagpole flag goal scoreboard genset mast fort_tower
+shelter_1 shelter_2 shelter_3 shelter_4 quay crane_base crane_top store crates mole_light workshop fuel_tanks carport tyres emplacement radome radar_post radar_dish""".split()
