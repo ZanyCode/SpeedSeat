@@ -1,31 +1,36 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Components/SynthComponent.h"
 #include "Subsystems/WorldSubsystem.h"
 #include "FortSound.generated.h"
 
-/** Single sounds; file names Content/Data/audio/fort_<name>_<n>.ssad (Tools/make_fort_audio.py). */
-enum class EFortSfx : uint8
+/** Single sounds, made by Tools/make_fort_audio.py (Content/Data/audio/fort_<name>_<n>.ssad). */
+enum class EFortSfx : uint8 { Horn, Whistle, Cheer, Barrier, March, Kick, Clank, Mumble, Num };
+
+/** Sounds that go on. */
+enum class EFortLoop : uint8 { Generator, Workshop, Harbour, Radio, Pen, Bunker, Lorry, Car, Boat, Weld, Fire, Num };
+
+/** Plays the mixer; not spatial, the mixer places everything itself. */
+UCLASS()
+class SPEEDSEATFLIGHT_API UFortSynth : public USynthComponent
 {
-	Launch,        // a rocket leaves its launcher
-	MissileAway,   // the player's own missile leaves the rail
-	BoomBig,       // launcher
-	Boom,          // rocket or missile
-	Burst,         // in the air, sharp
-	Splash,        // into the sea
-	CookOff,       // rockets that go off in the fire
-	Flare,
-	Hit,           // cannon round arrives
-	Horn, Whistle, Cheer, Door,
-	Num
+	GENERATED_BODY()
+public:
+	UFortSynth(const FObjectInitializer& Init);
+	virtual bool Init(int32& SampleRate) override;
+	virtual int32 OnGenerateAudio(float* OutAudio, int32 NumSamples) override;
+	TSharedPtr<struct FFortMix> Mix;
 };
 
-enum class EFortLoop : uint8 { RocketMotor, MissileMotor, Cannon, Fire, Siren, Generator, Workshop, Harbour, Num };
-
 /**
- * Sound of Isla Tormenta: one stereo mixer (UFortSynth) that places every sound itself: level and dullness over the distance, side, Doppler and
- * the delay of 343 m/s. Follows UFortState by itself: siren with the alarm, warning tones in the cockpit with Warning, OnSound.
- * Uses the players' volume sliders (effects, ambience, total); a limiter at the end keeps it from clipping.
+ * Sound of Isla Tormenta: one stereo mixer that places every sound itself (level and dullness over the distance, side, Doppler, the delay
+ * of sound for single ones) and adds the echo of the bunker, the pen and the halls while the listener is in them. Uses the players' sliders
+ * (ambience, total); a limiter at the end keeps it from clipping. Silent and free when nobody is within 2.5 km.
+ *
+ * What stands still comes from the level: actors with the tag "FortSound:<kind>" or "FortSound:<kind>:<gain>", kind = generator, workshop,
+ * harbour, radio, pen, bunker, fire. Rooms with echo: "FortRoom:<bunker|pen|hall>:<x>:<y>:<z>" = half its size in metres along the actor's axes, the
+ * actor in its middle. UFortState::OnSound (horn, whistle, cheer, barrier, march) is followed by itself.
  */
 UCLASS()
 class SPEEDSEATFLIGHT_API UFortSound : public UTickableWorldSubsystem
@@ -34,15 +39,13 @@ class SPEEDSEATFLIGHT_API UFortSound : public UTickableWorldSubsystem
 public:
 	static UFortSound* Get(const UObject* WorldContext);
 
-	/** One sound at a place (cm, world); is heard later the farther away it is. */
+	/** One sound at a place (cm, world). Mumble = somebody says a line that cannot be understood. */
 	void Play(EFortSfx What, const FVector& Where, float Gain = 1.f, float Pitch = 1.f);
-	/** A sound that goes on; 0 = no voice free. */
-	int32 StartLoop(EFortLoop What, const FVector& Where, float Gain = 1.f);
-	void MoveLoop(int32 Id, const FVector& Where, const FVector& Vel, float Gain = 1.f);
-	void StopLoop(int32 Id, float FadeSeconds = 0.15f);
-	/** A few seconds of radio crackle in the cockpit, no word can be understood. */
-	void Radio(float Seconds);
-	void Reset();
+	/** Engine of a vehicle, every tick while it runs; stops by itself when the calls stop. Key = a number of your own, Rev 0..1 = idle .. full. */
+	void Engine(uint32 Key, EFortLoop What, const FVector& Where, const FVector& Vel, float Rev);
+	/** A steady sound that is not in the level; returns its number. */
+	int32 AddLoop(EFortLoop What, const FVector& Where, float Gain = 1.f);
+	void RemoveLoop(int32 Id);
 
 	virtual void OnWorldBeginPlay(UWorld& World) override;
 	virtual void Deinitialize() override;
@@ -52,7 +55,9 @@ public:
 	virtual bool DoesSupportWorldType(const EWorldType::Type T) const override { return T == EWorldType::Game || T == EWorldType::PIE; }
 
 private:
+	void ReadLevel();
+	void Hear(FName What, const FVector& Where);
 	TSharedPtr<struct FFortMix> Mix;
-	UPROPERTY() TObjectPtr<class UFortSynth> Synth;
+	UPROPERTY() TObjectPtr<UFortSynth> Synth;
 	UPROPERTY() TObjectPtr<class AActor> Holder;
 };
