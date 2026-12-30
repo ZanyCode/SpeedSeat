@@ -17,6 +17,7 @@ STYLE = {                                                      # way the hair li
     "soldier_a": ("crop", .017, .0040, .0100), "soldier_b": ("crop", .014, .0035, .0100),
     "sport": ("crop", .012, .0025, .0095), "officer": ("crop", .020, .0040, .0095),
     "soldier_d": ("back", .030, .0030, .0110), "radar": ("back", .034, .0030, .0110), "soldier_f": ("back", .034, .0030, .0110), "soldier_g": ("back", .028, .0030, .0110), "mechanic_f": ("fringe", .032, .0035, .0110),
+    "soldier_c": ("crop", .012, .0028, .0110), "sailor": ("crop", .011, .0028, .0110), "cook": ("crop", .013, .0025, .0110),
 }
 
 
@@ -39,11 +40,11 @@ def tile(tone, seed=3):
             d = (xx[None] - c[:, None]) / np.maximum(r[:, None], .01)
             m = (np.abs(d) < 1) & (r[:, None] > .25)
             a[m] = 1
-            b[m] = (rnd.uniform(.60, 1.30) * (1 - .30 * np.abs(d) ** 2))[m]
+            b[m] = (rnd.uniform(.74, 1.22) * (1 - .30 * np.abs(d) ** 2))[m]
             nx[m] = (d * .55)[m]
     small = lambda v: v.reshape(h, S, w, S).mean((1, 3))      # noqa: E731
     al = small(a)
-    shine = 1 + .55 * np.exp(-((np.arange(h) / h - .45) / .16) ** 2)[:, None]
+    shine = 1 + .22 * np.exp(-((np.arange(h) / h - .45) / .16) ** 2)[:, None]
     br = np.where(al > .02, small(b * a) / np.maximum(al, .02), .9) * shine
     C = np.concatenate([np.clip(np.array(tone)[None, None] * br[..., None], 0, 1), np.clip(al * 1.35, 0, 1)[..., None]], 2)
     N = np.concatenate([small(nx)[..., None] * .5 + .5, np.full((h, w, 1), .5), np.ones((h, w, 1)), np.full((h, w, 1), .92)], 2)
@@ -100,9 +101,14 @@ def hair(P, rect):
             pick.append(i)
             left &= np.linalg.norm(x7 - x7[i], axis=1) > (gap * .55 if edge[i] < .006 else gap)
     res = []
-    for lod in (0, 1):
+    brim = P.ez + .030                                         # what grows lower than this stays in sight under a cap
+    low = [i for i in pick if x7[i][2] < brim]
+    high = [i for i in pick if x7[i][2] >= brim]
+    for lod, some, gear in ((0, high, -1), (1, high[::3], -1), (0, low, 0), (1, low[::3], 0)):
+        if not some:
+            continue
         V, F, UV = [], [], []
-        for i in pick if lod == 0 else pick[::3]:
+        for i in some:
             x, n = x7[i], n7[i] / max(np.linalg.norm(n7[i]), 1e-6)
             if way == "crop" or way == "fringe" and x[0] > H[0] + .035:
                 d = x - crown
@@ -136,7 +142,7 @@ def hair(P, rect):
             for a in (0, 1):
                 F.append((c + 2 * a, c + 2 * a + 1, c + 2 * a + 3, c + 2 * a + 2))
                 UV += [(u0, vv[a]), (u1, vv[a]), (u1, vv[a + 1]), (u0, vv[a + 1])]
-        o = _object(P, f"cards{lod}", V, F, UV, (0, 0, 0, .74), "Cut", -1)
+        o = _object(P, f"cards{lod}{gear}", V, F, UV, (0, 0, 0, .74), "Cut", gear)
         o["lod"], o["bone"] = lod, "head"
         res.append(o)
     print("STEP hair", P.name, way, len(pick), "cards", flush=True)
@@ -159,23 +165,19 @@ def boots(P, B):
         z0 = float(X[:, 2].min())
         u, v = (near - a) @ f, (near - a) @ side
         lo, hi = u.min(), u.max()
-        K = np.linspace(0, 1, 11)
-        cu = lo + (hi - lo) * (.5 - .5 * np.cos(math.pi * K))
-        W = []
-        for c in cu:
-            m = np.abs(u - np.clip(c, lo + .012, hi - .012)) < .016
-            W.append((v[m].min(), v[m].max()) if m.any() else (np.nan, np.nan))
-        W = np.array(W)
-        for i in (0, 1):
-            m = np.isnan(W[:, i])
-            W[m, i] = np.interp(cu[m], cu[~m], W[~m, i])
-        mid, half = W.mean(1), (W[:, 1] - W[:, 0]) / 2 + .0060
-        half = half * np.maximum(1 - np.abs(2 * K - 1) ** 6, .0) ** .5
-        cu = lo - .005 + (cu - lo) * (hi - lo + .011) / (hi - lo)
-        ring = [(c, m + h) for c, m, h in zip(cu, mid, half)] + [(c, m - h) for c, m, h in zip(cu[-2:0:-1], mid[-2:0:-1], half[-2:0:-1])]
+        Q = np.stack([u, v], 1)                                # outline: the farthest point of the shoe in every direction, rounded off
+        c0 = np.array(((lo + hi) / 2, (v.min() + v.max()) / 2))
+        A = 2 * math.pi * np.arange(72) / 72
+        D = np.stack([np.cos(A), np.sin(A)], 1)
+        far = (Q @ D.T).max(0) + .0012
+        far = (far + np.roll(far, 1) + np.roll(far, -1)) / 3
+        ring = []
+        for i in range(0, 72, 3):                              # corner of two neighbouring tangents of the hull
+            d1, d2, f1, f2 = D[i], D[(i + 3) % 72], far[i], far[(i + 3) % 72]
+            ring.append(tuple(np.linalg.solve(np.array((d1, d2)), np.array((f1, f2)))))
         n = len(ring)
         V, T, F, run = [], [], [], 0
-        for z, k in ((z0, .985), (z0 + .0190, 1.0), (z0 + .0225, .80)):
+        for z, k in ((z0, .985), (z0 + .0150, 1.0), (z0 + .0180, .90)):
             for c, m in ring:
                 p = a + f * ((c - (lo + hi) / 2) * k + (lo + hi) / 2) + side * m * k
                 arch = .008 * max(0, 1 - abs((c - lo) / (hi - lo) - .40) / .09) if z == z0 else 0      # the gap before the heel

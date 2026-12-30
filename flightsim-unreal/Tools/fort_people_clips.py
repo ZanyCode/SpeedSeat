@@ -102,7 +102,7 @@ def idle(t):
         p.foot("L", .04, .105, 12), p.foot("R", -.01, -.095, -10)
         p.spine(1 + .8 * math.sin(2 * TAU * t), 1.5 - 1.6 * w, 2 * w)
         p.head(9 * math.sin(TAU * t + 1), 2)
-        p.hang("L", .02, .035), p.hang("R", .03, .035)
+        p.hang("L", .02, .0), p.hang("R", .03, .0)
     return f
 
 
@@ -276,7 +276,7 @@ def wave(t):
         p.head(4, -8, -4)
         p.arm("R", (.12, .235 + .085 * w, .30 - .02 * abs(w)), (.05, 1, -.5), fingers=(.08, .10 + .45 * w, 1), back=(-1, 0, .1))
         p.r.fingers("R", (4, 10, 6), spread=6, thumb=(0, 4, 4), thumb_in=-18)
-        p.hang("L", .02, .045)
+        p.hang("L", .02, .0)
     return f
 
 
@@ -314,10 +314,10 @@ def listen(t):
         stance(p, w)
         p.spine(-1, -3, 2 * w)
         p.head(6, 3 + 4 * max(0, math.sin(3 * TAU * t)) * (t < .5), -3)
-        p.arm("L", (.195, -.105, -.435), (-.45, 1, -.25), fingers=(.14, -.72, -.68), back=(1, .10, .10))
-        p.arm("R", (.232, -.095, -.405), (-.45, 1, -.25), fingers=(.10, -.86, -.50), back=(1, .05, .25))
-        p.r.fingers("L", (22, 30, 18), spread=1, thumb=(4, 10, 10), thumb_in=6)
-        p.r.fingers("R", (34, 46, 26), spread=1, thumb=(4, 14, 14), thumb_in=8)
+        p.arm("L", (.195, -.125, -.440), (-.6, 1, -.2), fingers=(.16, -.70, -.68), back=(1, .10, .10))
+        p.arm("R", (.240, -.120, -.418), (-.6, 1, -.2), fingers=(.04, -.88, -.46), back=(1, .05, .20))
+        p.r.fingers("L", [(26, 34, 20), (30, 38, 22), (34, 42, 24), (38, 44, 26)], spread=0, thumb=(0, 12, 12), thumb_in=8, along=30)
+        p.r.fingers("R", [(30, 42, 24), (34, 46, 26), (38, 50, 28), (42, 52, 30)], spread=0, thumb=(-16, 16, 18), thumb_in=14, along=26)
     return f
 
 
@@ -345,9 +345,11 @@ def mug(t):
         thumb_grip(p, "R", .72)
         M = in_hand(p, "R")
         T = rot(0, -38 * q, 0).to_4x4()                         # upright, tilted for the sip
-        T.translation = M.translation
+        T.translation = M.translation + Vector((.004, .014, 0)) * p.k      # the palm stays outside the mug
         held(p, T)
-        PF.pocket(p, "L")
+        m = T.translation - (w - a)                             # where the mug is between the sips: the left hand lets go and waits there, a little lower
+        p.arm("L", (m + Vector((-.085 - .02 * q, .100 + .03 * q, -.012 - .10 * q)) * p.k) / p.k, (-.4, .8, -1.1), fingers=(.90, -.34, .16), back=(.42, .90, .05), world=True)
+        p.r.fingers("L", [(20, 34, 26), (23, 37, 28), (26, 40, 30), (30, 44, 32)], spread=0, thumb=(-10, 10, 12), thumb_in=8, along=24)
     return f
 
 
@@ -413,16 +415,19 @@ def stir(t):
         p.spine(9, 0, 3 * math.sin(a))
         p.head(-3, 24)
         end = Vector((.63 + .07 * math.cos(a), .02 + .08 * math.sin(a), 1.215))                # the bowl moves round in the beans
-        g = Vector((.42 + .03 * math.cos(a), -.10 + .04 * math.sin(a), 1.500))
+        g = Vector((.40 + .03 * math.cos(a), -.13 + .04 * math.sin(a), 1.490))
         d = (end - g).normalized()
         g = end - d * .325
         x = d.cross(Vector((1, 0, 0))).normalized()
         y = d.cross(x)
-        for _ in range(3):                                      # the fist closes round the stick
-            w = locals().get("w", g - Vector((.085, .03, -.03)))
-            p.arm("R", w / p.k, (-.35, 1, -.55), fingers=(.78, -.60, -.18), back=(.45, .75, .48), world=True)
+        w, fa = g - Vector((.085, -.03, .02)), Vector((.8, .4, .2))
+        for _ in range(6):                                      # the fist closes round the stick, the wrist stays in line with the forearm
+            f = (fa - d * (fa.dot(d) * .85)).normalized()
+            q = f - d * f.dot(d)
+            p.arm("R", w / p.k, (-.45, .8, -1.0), fingers=f, back=q.cross(-d), world=True)
             thumb_grip(p, "R", .98)
-            w = w + g - in_hand(p, "R").translation
+            w = w + (g + d * .045 - in_hand(p, "R").translation)
+            fa = (p.r.at("wrist.R") - p.r.at("lowerarm01.R")).normalized()
         T = Matrix((x, y, d)).transposed().to_4x4()
         T.translation = g
         held(p, T)
@@ -578,8 +583,24 @@ def chess(t):
         seat(p, .54, tip=10, l=(.34, .15), r=(.22, -.14))
         p.spine(28 + .8 * w, 3, -4)
         p.head(2 + 2 * w, 26 + w, -3)
-        lay(p, "L", (.46, .13, .80), .760, (.42, -.90, .12), (-.05, .18, 1), (12, 18, 10), pole=(-.3, 1, -.8), spread=2, thumb=(6, 12, 12), thumb_in=6)
-        lay(p, "R", (.385, -.12, .80), .760, (.42, -.90, .12), (-.05, .18, 1), (16, 22, 12), pole=(-.3, 1, -.8), spread=1, thumb=(6, 14, 14), thumb_in=6)
+        lay(p, "L", (.355, .15, .80), .760, (.42, -.90, .12), (-.05, .18, 1), (12, 18, 10), pole=(-.3, 1, -.8), spread=2, thumb=(6, 12, 12), thumb_in=6)
+        pinch(p, "R", (.6475, -.0825, .872), (.80, .22, -.56), (.52, .10, .84), .014)
+    return f
+
+
+def watch(t):
+    """on the chair of the consoles, leaning back: back against the rest, one forearm on the thigh, the other hand on it; looks from screen to screen"""
+    def f(p):
+        w = math.sin(TAU * t)
+        d = p.r.joint("upperleg01.L").z - p.sole
+        p.hips(-.095, 0.0, (d - (.54 + .085)) / p.k, 0, 0, -10)
+        p.foot("L", .33, .13, 12), p.foot("R", .40, -.12, -10)
+        p.spine(-7 + .5 * math.sin(2 * TAU * t), 0, 2 * w)
+        p.head(16 * w, 9)
+        kn = {s: p.r.at("lowerleg01." + s) for s in "LR"}
+        p.arm("L", kn["L"] / p.k + Vector((-.150, -.010, .083)), (-.5, .8, -.4), fingers=(.93, -.25, -.12), back=(.15, .25, 1), world=True)
+        p.arm("R", kn["R"] / p.k + Vector((-.215, .045, .088)), (-.5, .8, -.4), fingers=(.85, .45, -.08), back=(.15, -.15, 1), world=True)
+        p.relax("L", 1.3), p.relax("R", 1.4)
     return f
 
 
@@ -628,6 +649,24 @@ def table(t):
         p.head(14 * w, 4 - 3 * w, 2)
         lay(p, "L", (.44, .12, .80), .762, (.50, -.86, .12), (-.05, .18, 1), (12, 18, 10), pole=(-.3, 1, -.8), spread=2, thumb=(6, 12, 12), thumb_in=6)
         lay(p, "R", (.365, -.13, .80), .762, (.50, -.86, .12), (-.05, .18, 1), (16, 22, 12), pole=(-.3, 1, -.8), spread=1, thumb=(6, 14, 14), thumb_in=6)
+    return f
+
+
+def mug_table(t):
+    """like table, a mug in the right hand: it stands on the table, one sip in the loop"""
+    def f(p):
+        q = smooth(.40, .54, t) * (1 - smooth(.68, .82, t))
+        seat(p, tip=5, l=(.36, .13), r=(.24, -.13))
+        p.spine(19 - 7 * q, 2, 4)
+        p.head(12 * (1 - q), 5 - 15 * q, 1)
+        lay(p, "L", (.44, .12, .80), .762, (.50, -.86, .12), (-.05, .18, 1), (12, 18, 10), pole=(-.3, 1, -.8), spread=2, thumb=(6, 12, 12), thumb_in=6)
+        g = brow(p, "R") + Vector((.045, .030, -.128)) * p.k
+        w = (Vector((.40, -.17, .825)) * p.k).lerp(g - Vector((.085, -.055, .030)) * p.k, q)
+        p.arm("R", w / p.k, (-.4, 1, -.8), fingers=(.80, -.55, .10 + .15 * q), back=(.45, .85, .10), world=True)
+        thumb_grip(p, "R", .72)
+        T = rot(0, -38 * q, 0).to_4x4()
+        T.translation = in_hand(p, "R").translation + Vector((.004, .014, 0)) * p.k
+        held(p, T)
     return f
 
 
@@ -980,6 +1019,8 @@ CLIPS = {
     "run_easy": (loop(jog, 16), 3.2 / RUN, RUN),
     "run_fast": (loop(sprint, 16), 5.0 / RUN, RUN),
     "table": (loop(table, 8), .10, 0),
+    "watch": (loop(watch, 16), .09, 0),
+    "mug_table": (loop(mug_table, 16), .09, 0),
 }
 
 
@@ -1016,6 +1057,8 @@ FACE = {
     "clipboard": lambda p, t: (_held(p), 0, .5), "check": lambda p, t: ((.7, 0, 2.0), .6, 0) if t < .32 or t > .88 else (_held(p), 0, 0),
     "binoculars": lambda p, t: ((0, 0), 0, 0), "cheer": lambda p, t: ((8, 0, 1.9), 1.75, 0), "stir": lambda p, t: ((.63, .02, 1.22), 0, .5),
     "work": lambda p, t: (_held(p, (.10, 0, 0)), 0, .3), "bench": lambda p, t: (_hands(p), 0, .4), "kneel": lambda p, t: (_held(p, (.10, 0, 0)), 0, .3), "engine": lambda p, t: (_hands(p) if t < .62 or t > .94 else (0, 0), 0, .2),
+    "mug_table": lambda p, t: ((0, 18) if .46 < t < .76 else (1.44, .5, 1.20), 0, .7 * (not .46 < t < .76)),
+    "watch": lambda p, t: ((1.0, -.35 + .7 * smooth(.2, .8, .5 - .5 * math.cos(TAU * t)), 1.15), 0, .35),
     "console": lambda p, t: ((.60, -.22, .86) if .62 < t < .94 else (1.0, -.05 + .5 * (t < .3), 1.18), 0, .35),
     "cards": lambda p, t: ((_held(p) if .12 < t < .45 else (.50, -.03, .76) if .45 < t < .8 else (1.44, 0, 1.20)), .5 * (t > .82 or t < .08), .4),
     "eat": _eat, "chess": lambda p, t: ((.55, .10 - .2 * (t > .4), .78), 0, .3), "sunbathe": lambda p, t: ((0, 0), 0, -1),

@@ -123,7 +123,32 @@ float3 low = D2.x >= 0.0 ? D2 : Low;
 c *= lerp(1.0, Gain * top, VC.r) * lerp(1.0, Gain * low, VC.g);
 float3 skin = D0.x >= 0.0 ? clamp(pow(D0 / float3(0.17, 0.085, 0.05), 0.45), 0.72, 1.32) : 1.0;
 c *= lerp(1.0, skin, VC.b * (1.0 - Gear));
+float sk = VC.b * (1.0 - Gear), eye = step(VC.a, 0.2) * (1.0 - Gear) * Ball;
 float2 t = (N.rg * 2.0 - 1.0) * float2(1.0, -1.0);
+float gl = 0.0;
+Gl = 0.0;
+[flatten] if (eye > 0.5)                                                           // the eye is drawn, not photographed: sharp at any distance
+{
+    float3 e = YZ.x > 0.0 ? EyeL.xyz : EyeR.xyz, d = normalize(float3(YZ.z, YZ.xy) - e);
+    float3 ax = float3(0.9945, YZ.x > 0.0 ? 0.105 : -0.105, 0.0);
+    float a = acos(clamp(dot(d, ax), -1.0, 1.0)) / 0.355, w = max(fwidth(a), 0.01);
+    float2 q = float2(dot(d, float3(-ax.y, ax.x, 0.0)), d.z);
+    float rays = 0.5 + 0.25 * sin(atan2(q.y, q.x) * 23.0) + 0.25 * sin(atan2(q.y, q.x) * 41.0 + 2.0);
+    float3 ball = lerp(float3(0.50, 0.44, 0.40), float3(0.42, 0.20, 0.15), smoothstep(1.7, 3.0, a));
+    float3 ir = Iris * lerp(0.60 + 0.7 * rays * smoothstep(0.25, 0.6, a), 0.22, smoothstep(0.74, 0.98, a)) * (1.0 + 0.9 * saturate(-q.y * 4.0));      // light gathers at the bottom
+    ir *= 0.02 + 0.98 * smoothstep(0.42 - 0.5 * w, 0.46 + 0.5 * w, a);
+    c = lerp(ir, ball, smoothstep(1.0 - max(w, 0.07), 1.0 + max(w, 0.05), a));
+    c *= lerp(1.0, 0.30, smoothstep(0.02, 0.26, d.z));                             // the upper lid and its lashes throw a shadow
+    float2 g = q / 0.348 - float2(0.30, 0.16);                                      // the sky in it, over the edge of the pupil
+    Gl = 1.0 - smoothstep(0.13, 0.13 + max(w, 0.10), length(g));
+    t = 0.0;
+}
+else if (sk > 0.5)
+{
+    t += (Pore.rg * 2.0 - 1.0) * float2(0.55, -0.55);
+    c *= 0.86 + 0.28 * Pore.b;
+    gl = (0.5 - Pore.b) * 0.30;
+}
 float3 nt = float3(t, sqrt(saturate(1.0 - dot(t, t))));
 float ao = N.b * lerp(1.0, VC.b, Gear);
 c *= lerp(1.0, ao, 0.22 - 0.1 * VC.b * (1.0 - Gear));
@@ -133,8 +158,8 @@ float3 wb = cross(wn, wt) * (determinant(Parameters.TangentToWorld) < 0.0 ? -1.0
 float side = Parameters.TwoSidedSign;
 Nrm = normalize(wt * nt.x + wb * nt.y + wn * nt.z) * side;
 A = ao;
-float sk = VC.b * (1.0 - Gear);
-R = clamp((VC.a + sk * 0.07) * N.a, 0.08, 1.0);
+R = clamp((VC.a + sk * 0.03) * N.a + gl, 0.08, 1.0);
+if (eye > 0.5) R = 0.10;
 S = (0.35 - 0.03 * sk) * (VC.a > 0.9 ? 0.45 : 1.0);
 if (dot(Room, 1.0) > 0.001) S = 0.0;                                               // below the ground: LIGHT does it all
 Own = c;
@@ -145,19 +170,19 @@ BOUNCE = (.18, .10)                                         # made-up light from
 
 LIGHT = """
 float3 v = normalize(V), n = normalize(N);
-float3 to = normalize(float3(v.xy * 0.55 + float2(-v.y, v.x) * 0.30, 0.62));
+float3 to = normalize(v + float3(float2(-v.y, v.x) * 0.16, 0.13));                 // where the ball has to face for the sky to be seen in it: a little above and beside the middle, clear of the lid
 float eye = step(VC.a, 0.2) * (1.0 - Gear);
 float sk = VC.b * (1.0 - Gear);
-float glint = smoothstep(0.93, 0.975, dot(reflect(-v, n), to)) * eye;
+float glint = (smoothstep(0.9930, 0.9965, dot(n, to)) + 0.25 * smoothstep(0.985, 0.992, dot(n, normalize(v - float3(float2(-v.y, v.x) * 0.20, 0.14))))) * eye * 0.5 + Gl;
 float3 c = lerp(C, dot(C, float3(0.3, 0.6, 0.1)).xxx, 0.35 * sk);
 Lamp = 0;
 if (dot(Room, 1.0) > 0.001)                                                        // rooms without light of the engine: lamps above, a little from the side
 {
     float up = normalize(Fine).z, side = dot(normalize(Fine).xy, float2(0.6, 0.8));
     Lamp = Own * Room * (0.62 + 0.42 * up + 0.16 * side) * lerp(0.55, 1.0, AO) * 3.18 * (1.0 + 0.25 * sk);
-    return glint * 0.95 + 0.0;
+    return glint * 0.95;
 }
-return c * (1.0 + .20 * sk) + glint * 1.15;
+return c * (1.0 + .20 * sk) + glint * 6.0;
 """
 
 
@@ -289,7 +314,7 @@ def material(cut=False, gear=False):
         arm = where.pop("Arm")
         where["EyeL"], where["EyeR"] = (_rgba(m, where[n]) for n in ("EyeL", "EyeR"))
         yz = B.expr(m, unreal.MaterialExpressionVertexInterpolator, -700, 3300)      # height and side in the rest pose, for the stripes
-        MEL.connect_material_expressions(B.hlsl(m, "return float2(-LP.y, LP.z) * 0.01;", {"LP": lp}, "FLOAT2", x=-1200, y=3300), "", yz, "VS")
+        MEL.connect_material_expressions(B.hlsl(m, "return float3(-LP.y, LP.z, LP.x) * 0.01;", {"LP": lp}, "FLOAT3", x=-1200, y=3300), "", yz, "VS")
         w = B.hlsl(m, MOVE.replace("HATBITS", str(2 ** hats.bit_length())).replace("COLUMN", str(_face()["bones"] * 3)), {**ins, "U3": gu, "LP": lp, "Cam": cam, **where}, x=-1200, y=2400)
         B.out(m, turn(w, *LW, -900), MP.MP_WORLD_POSITION_OFFSET)
         dirs = []
@@ -305,21 +330,47 @@ def material(cut=False, gear=False):
         room.set_editor_property("default_value", unreal.LinearColor(0, 0, 0, 0))
         room.set_editor_property("use_custom_primitive_data", True)
         room.set_editor_property("primitive_data_index", 0)
-        c = B.custom_node(m, COLOUR, {"YZ": (yz, ""), "Arm": (_rgba(m, arm), ""), "Room": (room, ""), "C": (s[0], "RGB"), "N": (s[1], "RGBA"), "VC": (va, ""), **p, "Gain": (gain, ""), "Gear": (B.const(m, 1.0 if gear else 0.0), ""), "Wn": (dirs[0], ""), "Wt": (dirs[1], ""),
-                                      "D0": (kit._custom3(m, 0, 1200), ""), "D1": (kit._custom3(m, 3, 1300), ""), "D2": (kit._custom3(m, 6, 1400), "")}, {"R": "FLOAT1", "A": "FLOAT1", "S": "FLOAT1", "Nrm": "FLOAT3", "Own": "FLOAT3"})
+        iris = B.expr(m, unreal.MaterialExpressionVectorParameter, -1000, 1700)
+        iris.set_editor_property("parameter_name", "Iris")
+        iris.set_editor_property("default_value", unreal.LinearColor(.10, .05, .025, 1))
+        pu = B.expr(m, unreal.MaterialExpressionTextureCoordinate, -1500, 1800)
+        pu.set_editor_property("u_tiling", 21.0)
+        pu.set_editor_property("v_tiling", 42.0)
+        pore = B.expr(m, unreal.MaterialExpressionTextureSample, -1000, 1800)
+        pore.set_editor_property("texture", _pores())
+        pore.set_editor_property("sampler_type", unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR)
+        MEL.connect_material_expressions(pu, "", pore, "UVs")
+        c = B.custom_node(m, COLOUR, {"YZ": (yz, ""), "EyeL": (where["EyeL"], ""), "EyeR": (where["EyeR"], ""), "Iris": (iris, ""), "Pore": (pore, "RGB"), "Ball": (B.const(m, 0.0 if cut else 1.0), ""), "Arm": (_rgba(m, arm), ""), "Room": (room, ""), "C": (s[0], "RGB"), "N": (s[1], "RGBA"), "VC": (va, ""), **p, "Gain": (gain, ""), "Gear": (B.const(m, 1.0 if gear else 0.0), ""), "Wn": (dirs[0], ""), "Wt": (dirs[1], ""),
+                                      "D0": (kit._custom3(m, 0, 1200), ""), "D1": (kit._custom3(m, 3, 1300), ""), "D2": (kit._custom3(m, 6, 1400), "")}, {"R": "FLOAT1", "A": "FLOAT1", "S": "FLOAT1", "Nrm": "FLOAT3", "Own": "FLOAT3", "Gl": "FLOAT1"})
         B.out(m, c, MP.MP_BASE_COLOR, "return")
         for q, n in ((MP.MP_ROUGHNESS, "R"), (MP.MP_AMBIENT_OCCLUSION, "A"), (MP.MP_SPECULAR, "S"), (MP.MP_NORMAL, "Nrm")):
             B.out(m, c, q, n)
         if cut:
             B.out(m, s[0], MP.MP_OPACITY_MASK, "A")
         lit = B.custom_node(m, LIGHT, {"C": (c, "return"), "VC": (va, ""), "Gear": (B.const(m, 1.0 if gear else 0.0), ""), "N": (dirs[0], ""), "V": (B.expr(m, unreal.MaterialExpressionCameraVectorWS, -1300, 1900), ""),
-                                       "Room": (room, ""), "Own": (c, "Own"), "Fine": (c, "Nrm"), "AO": (c, "A")}, {"Lamp": "FLOAT3"}, -300)
+                                       "Room": (room, ""), "Own": (c, "Own"), "Fine": (c, "Nrm"), "AO": (c, "A"), "Gl": (c, "Gl")}, {"Lamp": "FLOAT3"}, -300)
         e = kit.shade_bounce(m, (lit, "return"), high=BOUNCE[0], low=BOUNCE[1])
         sm = B.expr(m, unreal.MaterialExpressionAdd, 0, 1900)
         MEL.connect_material_expressions(e, "", sm, "A")
         MEL.connect_material_expressions(lit, "Lamp", sm, "B")
         B.out(m, sm, MP.MP_EMISSIVE_COLOR)
     return kit.cached("M_FortPeople" + ("Cut" if cut else "") + ("Gear" if gear else ""), (COLOUR, LIGHT, MOVE, TURN, cut, gear, hats, _face()["bones"], 1, *BOUNCE), make)
+
+
+def _pores():
+    """small tiling picture of pores and fine lines for every bare skin (Tools/make_fort_people_textures.py --pores): normal in RG, height in B"""
+    path, asset = os.path.join(SRC, "T_fort_pores.png"), f"{HOME}/T_fort_pores"
+    if os.path.exists(path):
+        new, stamp, now = kit._stamp(f"{MARK}fort_T_pores", [path], ";1")
+        if new or not EAL.does_asset_exist(asset):
+            B.import_files([path], HOME, replace=True)
+            t = unreal.load_asset(asset)
+            t.set_editor_property("srgb", False)
+            t.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_DEFAULT)
+            t.set_editor_property("compression_no_alpha", True)
+            EAL.save_loaded_asset(t)
+            kit._done(stamp, now)
+    return unreal.load_asset(asset)
 
 
 def shade_material():
@@ -372,6 +423,7 @@ def _instance(name, slot, i):
     f = i.get("face", OLD["face"])
     for k, v in (("EyeL", (*f["eyes"][0], math.radians(f["shut"][0]))), ("EyeR", (*f["eyes"][1], math.radians(f["shut"][1]))), ("Jaw", (*f["jaw"], 0)), ("Arm", i.get("arm", OLD["arm"]))):
         MEL.set_material_instance_vector_parameter_value(mi, k, unreal.LinearColor(*v))
+    MEL.set_material_instance_vector_parameter_value(mi, "Iris", unreal.LinearColor(*i.get("iris", (.10, .05, .025)), 1))
     MEL.set_material_instance_scalar_parameter_value(mi, "Gain", float(i.get("gain", 2.0)))
     MEL.update_material_instance(mi)
     EAL.save_loaded_asset(mi)

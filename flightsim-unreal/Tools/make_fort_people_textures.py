@@ -2,6 +2,7 @@
 Writes Tools/out/fort_people/T_fort_gear_C.png (colour, camo and all cloth that an instance tints around its mean) and T_fort_gear_N.png
 (normal in red and green, shade in blue, gloss factor in alpha)."""
 import os
+import sys
 
 import numpy as np
 try:
@@ -211,5 +212,34 @@ def main():
     print("mean of the pattern", m.mean(0).round(3))
 
 
+def pores(n=256, seed=5):
+    """tiling skin of about 3 cm: pores, the fine net of lines between them, a little unevenness"""
+    g = np.random.default_rng(seed)
+    H = np.zeros((n, n))
+    yy, xx = np.mgrid[:n, :n]
+    P = []
+    for _ in range(9000):                                      # nobody closer than 6 pixels, across the edges as well
+        q = g.random(2) * n
+        if all(np.hypot(*((np.abs(q - o) + n / 2) % n - n / 2)) > 6 for o in P):
+            P.append(q)
+    P = np.array(P)
+    d = np.full((2, n, n), 1e9)
+    for q in P:
+        e = np.hypot((xx - q[0] + n / 2) % n - n / 2, (yy - q[1] + n / 2) % n - n / 2)
+        new = e < d[0]
+        d[1] = np.where(new, d[0], np.minimum(d[1], e))
+        d[0] = np.where(new, e, d[0])
+        H -= g.uniform(.4, 1.0) * np.exp(-(e / g.uniform(1.3, 2.2)) ** 2)
+    H -= .45 * np.exp(-((d[1] - d[0]) / 1.2) ** 2)             # lines half way between two pores
+    f = np.fft.fftfreq(n) * n
+    k = np.hypot(*np.meshgrid(f, f))
+    low = np.real(np.fft.ifft2(np.fft.fft2(g.random((n, n)) - .5) * np.exp(-(k / 9) ** 2)))
+    H += .35 * low / low.std()
+    dx, dy = (np.roll(H, -1, 1) - np.roll(H, 1, 1)) * .55, (np.roll(H, -1, 0) - np.roll(H, 1, 0)) * .55
+    l_ = np.sqrt(1 + dx * dx + dy * dy)
+    B_ = np.clip(.5 + (H - H.mean()) / H.std() * .16, 0, 1)
+    Image.fromarray((np.dstack([-dx / l_ * .5 + .5, dy / l_ * .5 + .5, B_]) * 255 + .5).astype(np.uint8), "RGB").save(os.path.join(OUT, "T_fort_pores.png"))
+
+
 if __name__ == "__main__":
-    main()
+    pores() if "--pores" in sys.argv else main()
