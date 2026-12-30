@@ -1,6 +1,7 @@
 """Can one walk through the buildings of Isla Tormenta? Follows the routes below with the measures of WalkModel.h against the collision of the level
 (python Tools/dev/ssf.py py Content/Python/check_fort_walk.py; changes nothing)"""
 import math
+import os
 
 import unreal
 
@@ -44,6 +45,12 @@ def hit(h):
     return t[4].z / 100, a.get_actor_label() if a else "?"
 
 
+# the editor keeps a second ground without holes; the game has the holes (seen with -fortcheck). Where fort_holes.r8 is 255 the landscape does not count here
+HOLES = open(os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir()), "Tools", "out", "fort_holes.r8"), "rb").read()
+LAND = [a for a in unreal.get_editor_subsystem(unreal.EditorActorSubsystem).get_all_level_actors() if isinstance(a, unreal.LandscapeProxy)]
+off = lambda x, y: LAND if HOLES[int((y + 2520) // 2.5) * 2017 + int((x + 2520) // 2.5)] == 255 else []      # noqa: E731
+
+
 out, bad = [], 0
 for name, (z, pts) in ROUTES.items():
     trouble, way, last, top = [], 0.0, None, None
@@ -54,7 +61,7 @@ for name, (z, pts) in ROUTES.items():
         n = max(1, math.ceil(L / 0.2))
         for i in range(n):
             x, y = ax + (bx - ax) * (i + 1) / n, ay + (by - ay) * (i + 1) / n
-            g = hit(S.line_trace_single(W, V(x, y, z + 0.9), V(x, y, z - 1.6), VIS, False, [], NONE, True))
+            g = hit(S.line_trace_single(W, V(x, y, z + 0.9), V(x, y, z - 1.6), VIS, False, off(x, y), NONE, True))
             way += L / n
             if not g:
                 trouble.append(f"no floor at {x:.1f},{y:.1f},{z:.1f}")
@@ -63,7 +70,7 @@ for name, (z, pts) in ROUTES.items():
                 trouble.append(f"step {g[0] - z:.2f} at {x:.1f},{y:.1f},{z:.1f} ({g[1]})")
             z = g[0]
             if last:
-                h = hit(S.capsule_trace_single(W, V(*last), V(x, y, z + 1.17), RADIUS * 100, 65.0, VIS, False, [], NONE, True))
+                h = hit(S.capsule_trace_single(W, V(*last), V(x, y, z + 1.17), RADIUS * 100, 65.0, VIS, False, off(x, y) or off(last[0], last[1]), NONE, True))
                 if h:
                     trouble.append(f"blocked at {x:.1f},{y:.1f},{z:.1f} by {h[1]}")
             last = (x, y, z + 1.17)

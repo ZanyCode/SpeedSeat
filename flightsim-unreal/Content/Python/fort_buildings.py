@@ -56,7 +56,7 @@ float3 paint = VC.rgb * VC.rgb;
 if (below > 6.5 && below < 7.5) return paint * U3.x * 3.18;                           // lamps
 L += sky * float3(0.36, 0.42, 0.50) * lerp(1.0, 0.03, Night);
 float k = S - 20.0, up = saturate(abs(VN.z) * 2.5 - 1.2); float3 p = LWCToFloat(P) * 0.01;
-float hide = k > 11.5 && k < 12.5 ? 1.0 - 0.75 * smoothstep(0.35, 1.3, sin(p.x * 0.61 + 1.3 * sin(p.z * 0.9)) + sin(p.y * 0.47 + 1.7 * sin(p.z * 0.7 + p.x * 0.23))) : 0.0;      // sheets: rust only in some places, so that the pattern does not repeat
+float hide = k > 11.5 && k < 12.5 ? 1.0 - 0.55 * smoothstep(0.7, 1.6, sin(p.x * 0.61 + 1.3 * sin(p.z * 0.9)) + sin(p.y * 0.47 + 1.7 * sin(p.z * 0.7 + p.x * 0.23))) : 0.0;      // sheets: rust only in some places, so that the pattern does not repeat
 C.a = lerp(C.a, 1.0, hide); C.rgb = lerp(C.rgb, float3(0.74, 0.74, 0.74) * N.a, hide * saturate(1.0 - C.g / max(C.r, 0.01)) * 2.0 > 0.12 ? hide : 0.0);
 float3 c = C.rgb * lerp(float3(1, 1, 1), paint, C.a) * lerp(0.80, 1.0, VC.a) * (0.93 + 0.14 * Na.r) * lerp(0.55, 1.0, N.a);
 if (k > 1.5 && k < 3.5) {                                                                 // concrete: boards of the formwork, cut joints in floors, tie holes
@@ -120,6 +120,21 @@ if (k > 7.5 && k < 8.5) {                                                       
   c *= 0.84 + 0.34 * a; c = lerp(c, dot(c, 0.333).xxx * float3(1.18, 1.08, 0.88), 0.35 * smoothstep(0.4, 0.8, b));
   c = lerp(c, float3(0.21, 0.165, 0.11), 0.55 * wet * smoothstep(0.55, 0.0, U2.x + (b - 0.5) * 0.5));
 }
+if (k > 1.5 && k < 3.5) {                                                                    // concrete: boards, joints, tie holes, rust below some of them, water from above
+  float3 n0 = normalize(VN), an = abs(n0), p = LWCToFloat(P) * 0.01; bool fl = an.z > 0.6;
+  float2 sz = fl ? float2(3.5, 3.5) : float2(2.5, 1.25), q = (fl ? p.xy : float2(an.x > an.y ? p.y : p.x, p.z)) / sz, w = fwidth(q) * sz + 1e-4;
+  bool st = fl ? k > 2.5 : max(an.x, an.y) > 0.985; float2 id = floor(q); if (!st) id.x = 0.0;
+  float2 e = (0.5 - abs(frac(q) - 0.5)) * sz; bool line_ = fl ? st : true;
+  float j = line_ ? smoothstep(0.014 + w.y, 0.004, e.y) * saturate(0.03 / w.y) : 0.0; if (st) j = max(j, smoothstep(0.014 + w.x, 0.004, e.x) * saturate(0.03 / w.x));
+  float2 h = (frac(q) - 0.5) * sz; h.x = abs(h.x) - 0.28 * sz.x; float hy = abs(h.y) - 0.28 * sz.y;
+  float hole = !fl && st ? smoothstep(0.032 + w.x, 0.018, length(float2(h.x, hy))) * saturate(0.03 / w.x) : 0.0;
+  float rnd = frac(sin(dot(id + step(0.0, frac(q.x) - 0.5) * 7.0, float2(12.99, 78.23))) * 43758.5);
+  float run = !fl && st && rnd > 0.62 ? smoothstep(0.045, 0.0, abs(h.x + 0.01 * sin(p.z * 23.0))) * smoothstep(-0.95, -0.35, h.y - 0.35) * step(h.y, 0.36) * (0.35 + 0.65 * b) : 0.0;
+  c *= (0.90 + 0.20 * frac(rnd * 7.3)) * (0.86 + 0.30 * a) * (1.0 - 0.60 * max(j, hole));
+  c = lerp(c, float3(0.20, 0.085, 0.030), 0.55 * run);
+  if (!fl) c *= 1.0 - 0.38 * smoothstep(0.55, 0.85, V.r) * (0.5 + 0.5 * b);                    // dark tracks of rain
+  else c = lerp(c, float3(0.055, 0.050, 0.045), 0.45 * smoothstep(0.66, 0.80, a * 0.6 + b * 0.4));          // spilled things
+}
 R = N.b; Nrm = float3((N.rg * 2.0 - 1.0) * float2(1.0, 1.0), 1.0);
 if (k > 9.5 && k < 10.5) R = N.b * 0.8;                                                    // the skin of the inflatables shines
 A = lerp(0.55, 1.0, VC.a); c *= lerp(0.75, 1.0, VC.a);
@@ -141,14 +156,15 @@ def skin_material():
         MEL.connect_material_expressions(vc, "", va, "A")
         MEL.connect_material_expressions(vc, "A", va, "B")
         c = B.custom_node(m, SKIN_COL, {"C": (kit._join(m, kit._sample(m, T["fc"], uvs, 0, True), 0), ""), "N": (kit._join(m, kit._sample(m, T["fn"], uvs, 200, False), 200), ""), "Na": q(5.0, 400), "Nb": q(1.1, 900),
-                                        "VC": (va, ""), "U1": (U[1], ""), "U2": (U[2], "")}, {"R": "FLOAT1", "A": "FLOAT1", "Nrm": "FLOAT3"})
+                                        "V": (kit._sample(m, T["noise"], B.hlsl(m, "float3 p = LWCToFloat(P) * 0.01; return float2((p.x + p.y) / 2.3, p.z / 26.0);", {"P": wp}, "FLOAT2", -1100, 1200), 1200, False), "R"),
+                                        "VN": (B.expr(m, unreal.MaterialExpressionVertexNormalWS, -1500, 900), ""), "P": wp, "VC": (va, ""), "U1": (U[1], ""), "U2": (U[2], "")}, {"R": "FLOAT1", "A": "FLOAT1", "Nrm": "FLOAT3"})
         B.out(m, c, MP.MP_BASE_COLOR, "return")
         B.out(m, c, MP.MP_ROUGHNESS, "R")
         B.out(m, c, MP.MP_AMBIENT_OCCLUSION, "A")
         B.out(m, c, MP.MP_NORMAL, "Nrm")
         B.out(m, B.const(m, 0.4), MP.MP_SPECULAR)
         B.out(m, kit.shade_bounce(m, (c, "return"), (c, "A")), MP.MP_EMISSIVE_COLOR)
-    return cached("M_FortSkin", (SKIN_COL, kit.BOUNCE, 1), make)
+    return cached("M_FortSkin", (SKIN_COL, kit.BOUNCE, 2), make)
 
 
 def inside_material():
@@ -182,7 +198,11 @@ def _print_tex(name, srgb=True):
         t.set_editor_property("srgb", srgb)
         EAL.save_loaded_asset(t)
         kit._done(stamp, now)
-    return unreal.load_asset(path)
+    t = unreal.load_asset(path)
+    if not t.get_editor_property("never_stream"):              # its UVs are not UV0 (metres), by which the engine would choose the size
+        t.set_editor_property("never_stream", True)
+        EAL.save_loaded_asset(t)
+    return t
 
 
 def print_material(inside=False):
@@ -242,9 +262,9 @@ GROUND_IN = {"Cg": 4, "Ce": 2, "Cs": 0}
 EARTH_COL = """
 float3 n = normalize(VN); float f = Nb.r, k = Na.r;
 float3 e = Ce.rgb * 0.95, s = Cg.rgb * 0.75, c;
-float grass = smoothstep(0.30, 0.62, k * 0.7 + f * 0.3 + (n.z - 0.6) * 0.5);
+float grass = smoothstep(0.12, 0.70, k * 0.45 + f * 0.40 + (n.z - 0.6) * 0.5);
 float3 g = lerp(float3(0.115, 0.115, 0.045), float3(0.235, 0.190, 0.105), smoothstep(0.35, 0.7, f * 0.5 + k * 0.5)) * (0.55 + 0.9 * dot(Cg.rgb, 0.5));      // dry island grass
-c = lerp(lerp(e, s, 0.35), g, grass * 0.88);
+c = lerp(lerp(e, s, 0.35), g, grass * 0.62);
 R = 0.95;
 return c;
 """
@@ -471,12 +491,20 @@ EGGS = [
 # ------------------------------------------------------------------ everything in its place ---
 def build(c):
     K = meshes()
-    many = {}
+    many, walls = {}, []
+    model = json.load(open(os.path.join(SRC, "mesh", "fort.json")))
 
     def put(name, x, y, z=None, yaw=0.0, scale=1.0, single=False, cull=0, label=None, tags=(), movable=False, collide=True):
         """local metres; the same mesh several times becomes one draw call"""
         wx, wy = c.world(x, y)
         z = c.H(wx, wy) if z is None else z
+        g = math.radians(yaw)
+        for bx, by, bz, a, L, h in model[name].get("bags", ()):                       # walls of sandbags: scans in layers, every second one turned round
+            rows, cols = max(1, round(h / 0.38)), max(1, round(L / 3.0))
+            for r_ in range(rows):
+                for j in range(cols):
+                    f, l = bx + (j + 0.5 - cols / 2) * L / cols * math.cos(math.radians(a)), -by - (j + 0.5 - cols / 2) * L / cols * math.sin(math.radians(a))
+                    walls.append((wx + f * math.cos(g) - l * math.sin(g), wy + f * math.sin(g) + l * math.cos(g), z + bz + r_ * h / rows - 0.02, yaw - a + 180.0 * (r_ % 2), (L / cols / 3.30, 1.35 - 0.10 * r_, h / rows / 0.39)))
         if not (single or tags or movable):
             sc = scale if isinstance(scale, tuple) else (scale, scale, scale)
             many.setdefault((name, cull, collide), []).append(unreal.Transform(unreal.Vector(wx * 100, wy * 100, z * 100), unreal.Rotator(roll=0, pitch=0, yaw=yaw), unreal.Vector(*sc)))
@@ -643,6 +671,7 @@ def build(c):
     for name in ("pen_house", "pen_stairs"):
         put(name, *P.PEN_STAIRS, single=True)
 
+    fort_props.place(c, "sandbags", walls, "FortSandbagWalls", cull=450, collide=False)      # the collision is in the models
     for (name, cull, collide), L in many.items():
         c.instances(K[name], L, "Fort_" + name, collide=collide, cull=cull, shadow=name not in NO_SHADOW).set_actor_enable_collision(collide)
     for i, name, x, y, z, rad in EGGS:

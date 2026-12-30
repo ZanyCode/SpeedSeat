@@ -19,7 +19,10 @@ THINGS = {
     "tarped": ("vh3lbfy", 0, 1024), "jerrycans": ("ucuwaddfa", 0, 512), "bin": ("ucynedrfa", 0, 512), "toolbox": ("vhvpado", 0, 512), "wrench": ("wlkmeji", 0, 256), "hammer": ("tmrldgyhw", 0, 256), "saw": ("wlkldew", 0, 256),
     "valve": ("xmqgcea", 1, 512), "fuses": ("vgyiedcaw", 0, 1024), "switch": ("ybjsdbu", 0, 256), "fusebox": ("ujyqaelga", 0, 512), "pot": ("wdktcix", 0, 512), "pan": ("yjwebaq", 0, 256), "cabinet": ("vjhledeaw", 0, 1024),
     "rack": ("vhtmaifaw", 0, 512), "steel_table": ("vhtpearaw", 0, 512), "sandbags": ("yd0laif", 0, 1024), "sandpile": ("yd0tae2", 0, 512), "tarp": ("vieldbo", 0, 1024), "mat": ("yjzobe3", 0, 512), "bucket": ("xi4tehh", 0, 256),
-    "panel_a": ("xk0ldeziy", 2, 1024), "panel_b": ("xk0ldeziy", 3, 1024), "sack": ("xiwoaii", 0, 512)}
+    "panel_a": ("xk0ldeziy", 2, 1024), "panel_b": ("xk0ldeziy", 3, 1024), "sack": ("xiwoaii", 0, 512),
+    "desk": ("yfclfi0", 0, 1024), "armchair": ("ygosbjh", 0, 512), "files_cab": ("yf1fafl", 0, 512), "files": ("yfnjcbs", 0, 512), "binder": ("yghlef3", 0, 256), "tray": ("yfnkcdi", 0, 256), "towel": ("vgbibg0", 0, 256),
+    "carton": ("tfglaawra", 0, 512), "carton_big": ("vgyidauaw", 0, 512), "carton_flat": ("vicifcy", 0, 512), "workbench": ("wbuidixga", 1, 1024), "engine": ("xgziee2", 0, 512), "motor": ("wdkmfhdaw", 0, 512),
+    "manifold": ("xh2kajh", 0, 512), "gearbox": ("xf4fcdi", 0, 512), "exhaust": ("wcvoagh", 0, 256), "gas": ("yhejcam", 0, 512), "tyre": ("yc2kdcsqx", 0, 512), "bagstack": ("yd0pbia", 0, 512), "briefcase": ("wk2jchx", 0, 256), "blanket": ("ycblbew", 0, 512)}
 OUT_COL = """
 float3 c = C.rgb; R = O.g; A = O.r; Nrm = N.rgb;
 return c;
@@ -133,15 +136,16 @@ def thing(name, inside=False):
 
 
 def place(c, name, L, label, light=None, cull=200, collide=True):
-    """L: (x, y, z, yaw, scale) in world metres, the middle of the foot of the thing. light: rooms only, colour of the light there"""
+    """L: (x, y, z, yaw, scale or (sx, sy, sz)) in world metres, the middle of the foot of the thing. light: rooms only, colour of the light there"""
     mesh = thing(name, light is not None)
     b = mesh.get_bounding_box()
     ox, oy, oz = (b.min.x + b.max.x) / 2, (b.min.y + b.max.y) / 2, b.min.z
     xf = []
     for x, y, z, yaw, s in L:
         a = math.radians(yaw)
-        dx, dy = (ox * math.cos(a) - oy * math.sin(a)) * s, (ox * math.sin(a) + oy * math.cos(a)) * s
-        xf.append(unreal.Transform(unreal.Vector(x * 100 - dx, y * 100 - dy, z * 100 - oz * s), unreal.Rotator(roll=0, pitch=0, yaw=yaw), unreal.Vector(s, s, s)))
+        sx, sy, sz = s if isinstance(s, tuple) else (s, s, s)
+        dx, dy = ox * sx * math.cos(a) - oy * sy * math.sin(a), ox * sx * math.sin(a) + oy * sy * math.cos(a)
+        xf.append(unreal.Transform(unreal.Vector(x * 100 - dx, y * 100 - dy, z * 100 - oz * sz), unreal.Rotator(roll=0, pitch=0, yaw=yaw), unreal.Vector(sx, sy, sz)))
     act = c.instances(mesh, xf, label, collide=collide, cull=cull, shadow=light is None)
     if light is not None:
         h = act.get_component_by_class(unreal.HierarchicalInstancedStaticMeshComponent)

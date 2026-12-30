@@ -85,7 +85,7 @@ loudness-normalised and high-passed; the gulls are cut into single calls with sh
 Links to every source page: `Content/Data/audio/CREDITS-audio.txt`.
 
 ## Quixel Megascans (Fab Standard License, https://www.fab.com/eula)
-Scanned ground, rock and plants, and the wall, floor and cloth surfaces, crates, barrels, sacks, tools and kitchen things of Isla Tormenta (`Tools/make_fort_surfaces.py`, `Content/Python/fort_props.py`) in `Content/Fab`, by Quixel. The list with the page of every asset: `Tools/fab_assets.json`.
+Scanned ground, rock and plants, and the wall, floor and cloth surfaces, crates, barrels, sacks, tools, office, workshop and kitchen things of Isla Tormenta (`Tools/make_fort_surfaces.py`, `Content/Python/fort_props.py`) in `Content/Fab`, by Quixel. The list with the page of every asset: `Tools/fab_assets.json`.
 
 ## Engine
 Unreal Engine 5.9, © Epic Games (Unreal Engine EULA).

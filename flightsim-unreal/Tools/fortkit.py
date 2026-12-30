@@ -55,6 +55,7 @@ def L_(v, n):
 
 
 class FK(kitmesh.K):
+    bags = None                      # walls of scanned sandbags: x, y, z, direction, length, height
     grid = 1.1                       # metres between the points that hold light
     most = 200                       # collision shapes
 
@@ -85,7 +86,62 @@ class FK(kitmesh.K):
                 return None
         return self._one(vs, st, uv, smooth, ao, grain, fall)
 
+    def pipe(self, pts, r, st, n=6):
+        """one tube through all points: the pieces meet in a mitre, both ends are closed"""
+        P = [Vector(p) for p in pts]
+        P = [p for i, p in enumerate(P) if i == 0 or (p - P[i - 1]).length > 1e-4]
+        if len(P) < 3 or self.lod:
+            return super().pipe(pts, r, st, n)
+        D = [(b - a).normalized() for a, b in zip(P[:-1], P[1:])]
+        u = D[0].cross(Vector((0.31, 0.17, 0.93))).normalized()
+        R = []
+        for i, p in enumerate(P):
+            a, b = D[max(0, i - 1)], D[min(len(D) - 1, i)]
+            m = (a + b).normalized() if (a + b).length > 0.2 else a
+            v = a.cross(u).normalized()
+            ring = []
+            for j in range(n):
+                q = (u * math.cos(2 * math.pi * j / n) + v * math.sin(2 * math.pi * j / n)) * r
+                ring.append(p + q - a * max(-3 * r, min(3 * r, q.dot(m) / max(0.3, a.dot(m)))))      # slid along the first piece into the plane of the mitre
+            R.append(ring)
+            u = (u - b * u.dot(b)).normalized() if abs(u.dot(b)) < 0.98 else b.cross(Vector((0.31, 0.17, 0.93))).normalized()
+        for A, B in zip(R[:-1], R[1:]):
+            for j in range(n):
+                q = (j + 1) % n
+                self.poly([A[j], A[q], B[q], B[j]], st, smooth=True)
+        self.poly(R[0][::-1], st)
+        self.poly(R[-1], st)
+
+    def bedding(self, x0, x1, y0, y1, z, st, amp=0.02, drop=0.0, seed=0, n=10, m=6, puff=0.0):
+        """cloth that lies on something: folds of height amp, hangs down by drop over the long sides, puff: thicker in the middle (pillow)"""
+        a_, b_ = seed * 1.7, seed * 0.9
+        def P(i, j):
+            s, t = i / n, j / m
+            x, y = x0 + (x1 - x0) * s, y0 + (y1 - y0) * t
+            e = min(1.0, 5 * s, 5 * (1 - s)) * min(1.0, 5 * t, 5 * (1 - t))
+            f = math.sin(9 * s + 5 * t + a_) * 0.45 + math.sin(4 * s - 11 * t + b_) * 0.35 + abs(math.sin(7 * s + 3.0 * math.sin(4 * t + a_) + b_)) * 0.7
+            return Vector((x + 0.012 * math.sin(8 * t + a_), y, z + amp * f * (0.35 + 0.65 * e) + puff * (e ** 0.5)))
+        g, self.grid = self.grid, 0
+        for i in range(n):
+            for j in range(m):
+                self.poly([P(i, j), P(i + 1, j), P(i + 1, j + 1), P(i, j + 1)], st, smooth=True)
+            for j, o in ((0, -1), (m, 1)) if drop else ():
+                w = lambda i_, h: P(i_, j) + Vector((0, o * (0.012 + 0.012 * math.sin(i_ * 1.9 + a_) * h), -(drop * (1 + 0.16 * math.sin(i_ * 0.8 + b_)) * h)))      # noqa: E731
+                for h0, h1 in ((0.0, 0.5), (0.5, 1.0)):
+                    q = [w(i, h1), w(i + 1, h1), w(i + 1, h0), w(i, h0)]
+                    self.poly(q if o < 0 else q[::-1], st, smooth=True)
+        for i, o in ((0, -1), (n, 1)):
+            for j in range(m):
+                q = [P(i, j), P(i, j + 1), P(i, j + 1) - Vector((0, 0, 0.05 + amp)), P(i, j) - Vector((0, 0, 0.05 + amp))]
+                self.poly(q if o < 0 else q[::-1], st, smooth=True)
+        self.grid = g
+
     def _one(self, vs, st, uv, smooth, ao, grain, fall):
+        if not self.inside and st != GLASS and st.sl == "concrete" and self.lod < 2 and not isinstance(st, Glow) and not getattr(st, "earth", False):      # cast concrete of the rooms in the open too
+            w = [self.m @ Vector(v) for v in vs[:3]]
+            new = "f_floor" if abs((w[1] - w[0]).cross(w[2] - w[0]).normalized().z) > 0.6 else "f_conc"
+            uv = [(u * kitmesh.TILE["concrete"] / kitmesh.TILE[new], v * kitmesh.TILE["concrete"] / kitmesh.TILE[new]) for u, v in uv] if uv is not None else None
+            st = st.but(sl=new, col=tuple(min(1.0, v * 1.12) for v in st.col))
         if self.inside and st != GLASS and not isinstance(st, Glow) and st.sl not in SLICE:
             w = [self.m @ Vector(v) for v in vs[:3]]
             flat = abs((w[1] - w[0]).cross(w[2] - w[0]).normalized().z) > 0.6

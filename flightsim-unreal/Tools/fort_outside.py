@@ -85,7 +85,7 @@ def mess(k):
     k.body(x0, x1, y0, y1, 0.22, ze, SAND, {"x+": big + [dict(u=12.0, z=0.28, w=2.4, h=2.4, kind="door", leaf=OLIVE)], "x-": [win(4), win(8), dict(u=13, z=0.28, w=1.2, h=2.2, kind="door", leaf=OLIVE), win(18)], "y+": [win(3), win(7), win(11)], "y-": [win(3), win(7), win(11)]}, trim=OLIVE2, reveal=0.12)
     dado(k, x0, x1, y0, y1, 0.25, 0.95, [(-1.4, 1.4)])
     k.gable(x0, x1, y0, y1, ze, 6.6, ROOFG, SAND, 0.8, 0.7, 0.06, "y", OLIVE2)
-    k.plate("canteen", (x1 + 0.09, 0, 3.25), *F3, w=3.2)
+    k.plate("canteen", (x1 + 2.35, 0, 3.05), *F3, w=3.2)
     for y in (-3.9, 3.9):                                # awning over the front
         k.box(x1 + 2.6, x1 + 2.72, y - 0.06, y + 0.06, 0, 2.7, OLIVE2)
     k.lean(x1, x1 + 3.0, -4.3, 4.3, 3.05, 2.75, ROOFG, 0.05, OLIVE2)
@@ -153,8 +153,13 @@ def bags(k, x, y, L, h, yaw=0.0, z=0.0, seed=0):
     """wall of sandbags along its own x axis"""
     k.push(x, y, z, yaw)
     k.quiet -= 1
-    k.block(-L / 2, L / 2, -0.32, 0.32, 0, h)
+    k.block(-L / 2, L / 2, -0.26, 0.26, 0, h)
     k.quiet += 1
+    if not k.inside:                                       # the bags themselves are scans, placed by fort_buildings.py from fort.json
+        o, d = k.m @ Vector((0, 0, 0)), k.m.to_3x3() @ Vector((1, 0, 0))
+        k.bags.append([round(v, 3) for v in (*o, math.degrees(math.atan2(d.y, d.x)), L, h)])
+        k.pop()
+        return
     if k.lod:
         k.poly([(-L / 2, -0.33, 0), (L / 2, -0.33, 0), (L / 2, -0.24, h), (-L / 2, -0.24, h)], BAG)
         k.poly([(L / 2, 0.33, 0), (-L / 2, 0.33, 0), (-L / 2, 0.24, h), (L / 2, 0.24, h)], BAG)
@@ -185,6 +190,9 @@ def bag(k, x, y, z, L, W, H, st, yaw=0.0):
 
 def sandbags(k):
     """4 m of wall, 1.1 m high"""
+    k.quiet += 1
+    k.box(-0.27, 0.27, -2.0, 2.0, -0.3, 0.015, BAG)            # trodden sand below the scans
+    k.quiet -= 1
     bags(k, 0, 0, 4.0, 1.12, 90)
 
 
@@ -904,6 +912,74 @@ def mole_light(k):
 
 
 # ------------------------------------------------------------------ motor pool ---
+def tools(k, x, y, seed):
+    """what hangs on a tool board (front at x, looks to +x): spanners, screwdrivers, pliers, saw blades, their outlines painted behind them"""
+    k.quiet += 1
+    M, W_, SH = METAL.but(dirt=False), St("wood", (0.85, 0.6, 0.35), dirt=False), St("smooth", (0.10, 0.09, 0.08), dirt=False)
+    disc = lambda c, r, st, n=10, d=0.012: k.cyl((c[0], c[1], c[2]), r, r, d, st, n, axis="x")      # noqa: E731
+    for i in range(8):                                                          # ring spanners, large to small
+        q, h = y - 2.0 + i * 0.17, 0.42 - 0.035 * i
+        k.box(x, x + 0.010, q - 0.012, q + 0.012, 2.30 - h, 2.30, M, bottom=True)
+        disc((x, q, 2.30), 0.034 - 0.0025 * i, M)
+        disc((x, q, 2.30 - h), 0.030 - 0.0025 * i, M)
+        disc((x + 0.002, q, 2.30), 0.017 - 0.001 * i, SH)
+    for i in range(7):                                                          # screwdrivers
+        q, h = y - 0.52 + i * 0.13, 0.20 - 0.015 * i
+        k.cyl((x + 0.03, q, 2.18), 0.018, 0.015, 0.11, (REDL, OCH, REDL)[(i + seed) % 3].but(dirt=False), 8, bottom=True)
+        k.cyl((x + 0.03, q, 2.18 - h), 0.005, 0.005, h, M, 5, bottom=True)
+        k.box(x, x + 0.045, q - 0.03, q + 0.03, 2.165, 2.18, SH, bottom=True)
+    for i in range(3):                                                          # pliers
+        q = y + 0.55 + i * 0.24
+        for s in (-1, 1):
+            k.pipe([(x + 0.012, q + s * 0.008, 2.24), (x + 0.012, q + s * 0.032, 2.14), (x + 0.012, q + s * 0.022, 2.02)], 0.010, (REDL, OLIVE, REDL)[i].but(dirt=False), 6)
+            k.beam((x + 0.012, q + s * 0.012, 2.24), (x + 0.012, q + s * 0.004, 2.33), 0.018, 0.012, M)
+        disc((x + 0.004, q, 2.245), 0.017, M, 8, 0.02)
+    for i in range(2):                                                          # hacksaws
+        q = y + 1.45 + i * 0.36
+        k.pipe([(x + 0.012, q - 0.13, 2.10), (x + 0.012, q - 0.13, 2.32), (x + 0.012, q + 0.13, 2.32), (x + 0.012, q + 0.13, 2.06)], 0.008, REDL.but(dirt=False), 6)
+        k.box(x + 0.010, x + 0.014, q - 0.13, q + 0.13, 2.095, 2.115, M, bottom=True)
+        k.box(x, x + 0.03, q + 0.11, q + 0.15, 1.95, 2.08, W_, bottom=True)
+    for i in range(3):                                                          # hammers
+        q = y - 1.9 + i * 0.3
+        k.box(x + 0.012, x + 0.032, q - 0.012, q + 0.012, 1.36, 1.68, W_, bottom=True)
+        k.box(x + 0.002, x + 0.042, q - 0.07, q + 0.05, 1.66, 1.70 + 0.01 * i, SH, bottom=True)
+    for i in range(9):                                                          # sockets on a rail
+        q = y - 0.7 + i * 0.09
+        k.cyl((x + 0.03, q, 1.60), 0.014 + 0.002 * (i % 5), 0.014 + 0.002 * (i % 5), 0.05, M, 8, bottom=True)
+    k.box(x, x + 0.05, y - 0.78, y + 0.10, 1.585, 1.60, SH, bottom=True)
+    for i, r in enumerate((0.11, 0.09, 0.07)):                                  # V-belts, a coil of wire
+        c = (x + 0.02, y + 0.55 + i * 0.32, 1.60)
+        k.pipe([(c[0], c[1] + r * math.sin(t), c[2] + r * 1.25 * math.cos(t)) for t in [2 * math.pi * j / 14 for j in range(15)]], 0.009, (SH, SH, OCH.but(dirt=False))[i], 5)
+    k.box(x, x + 0.03, y + 1.55, y + 2.05, 1.45, 1.85, WHITE.but(dirt=False), bottom=True)
+    k.quiet -= 1
+
+
+def lift(k, x, y):
+    """car lift with two posts, arms half up, a gearbox on a board between them"""
+    k.quiet += 1
+    Y_, D_ = St("smooth", (0.55, 0.36, 0.04), dirt=False), DARKM
+    for s in (-1, 1):
+        c = y + s * 1.45
+        k.box(x - 0.32, x + 0.32, c - 0.24, c + 0.24, 0.02, 0.05, D_)
+        k.box(x - 0.16, x + 0.16, *sorted((c + s * 0.10, c + s * 0.14)), 0.05, 2.9, Y_)                 # post: a channel, open to the middle
+        for e in (-1, 1):
+            k.box(*sorted((x + e * 0.13, x + e * 0.17)), *sorted((c - s * 0.12, c + s * 0.14)), 0.05, 2.9, Y_)
+        k.cyl((x, c, 0.06), 0.028, 0.028, 2.8, METAL, 8)                                             # spindle
+        k.box(x - 0.22, x + 0.22, *sorted((c - s * 0.20, c + s * 0.04)), 1.05, 1.55, D_, bottom=True)     # carriage and its arms
+        for e in (-1, 1):
+            t = Vector((x + e * 1.05, c - s * 0.85, 1.12))
+            k.beam((x + e * 0.15, c - s * 0.18, 1.12), t, 0.10, 0.09, Y_)
+            k.cyl((t.x, t.y, 1.12), 0.07, 0.07, 0.13, RUBBER, 10)
+        k.box(x - 0.18, x + 0.18, *sorted((c + s * 0.14, c + s * 0.34)), 1.3, 1.75, GREY, bottom=True) if s < 0 else None
+        k.quiet -= 1
+        k.block(x - 0.32, x + 0.32, c - 0.24, c + 0.24, 0, 2.9)
+        k.quiet += 1
+    k.box(x - 0.12, x + 0.12, y - 1.55, y + 1.55, 2.9, 3.05, Y_, bottom=True)
+    for i in range(5):
+        k.box(x - 0.13, x + 0.13, y - 1.2 + i * 0.5, y - 0.95 + i * 0.5, 2.905, 3.06, D_, bottom=True)
+    k.quiet -= 1
+
+
 def workshop(k):
     """open workshop: steel frame 30 x 16, three bays to the front, pit, crane rail, light inside"""
     x0, x1, y0, y1, ze = -8.0, 8.0, -15.0, 15.0, 6.0
@@ -965,22 +1041,27 @@ def workshop(k):
         k.quiet += 1
         k.box(x0 + 0.25, x0 + 1.15, y - 2.25, y + 2.25, 0.86, 0.92, WOOD)
         k.box(x0 + 0.14, x0 + 0.18, y - 2.2, y + 2.2, 1.2, 2.5, St("wood", dirt=False))
-        for i in range(9):
-            q = y - 2.0 + i * 0.5
-            k.box(x0 + 0.18, x0 + 0.22, q - 0.03, q + 0.03, 1.4 + 0.1 * (i % 3), 2.0 + 0.12 * (i % 2), (METAL, REDL, DARKM)[i % 3])
+        tools(k, x0 + 0.19, y, int(y * 2))
         k.quiet -= 1
-    for i in range(3):
-        for j in range(4 - i):
-            k.quiet += 1
-            k.cyl((-4.5 + i * 1.25, 13.9, 0.02 + j * 0.31), 0.55, 0.55, 0.29, RUBBER, 14)
-            k.cyl((-4.5 + i * 1.25, 13.9, 0.025 + j * 0.31), 0.28, 0.28, 0.292, St("smooth", (0.07, 0.07, 0.07), dirt=False), 10)
-            k.quiet -= 1
     k.block(-5.1, -1.4, 13.3, 14.5, 0, 1.2)
     k.box(-1.3, 1.3, -13.9, -13.1, 0.02, 0.5, DARKM)
     k.quiet += 1
     k.box(-0.8, 0.8, -13.8, -13.2, 0.5, 1.2, St("smooth", (0.12, 0.20, 0.13), dirt=False))
     for i in range(4):
         k.cyl((-0.6 + i * 0.4, -13.5, 1.2), 0.1, 0.1, 0.2, METAL, 8)
+    lift(k, 2.4, 9.6)
+    for (x, y, w_, l_, s_) in ((1.9, -9.3, 0.9, 0.5, 1), (0.5, -6.4, 0.5, 0.8, 2), (2.4, 9.9, 1.0, 0.7, 3), (-3.3, 3.2, 0.6, 0.4, 4), (0.8, -12.3, 0.7, 0.35, 5), (-5.6, -9.6, 0.4, 0.5, 6), (5.9, 4.6, 0.35, 0.6, 7)):        # oil on the floor
+        for f_, c_, z_ in ((1.0, 0.115, 0.024), (0.72, 0.065, 0.027), (0.40, 0.030, 0.030)):
+            k.poly([(x + w_ * f_ * math.cos(t) * (1 + 0.22 * math.sin(3 * t + s_) + 0.12 * math.sin(7 * t + 2 * s_)), y + l_ * f_ * math.sin(t) * (1 + 0.20 * math.sin(2 * t + s_) + 0.10 * math.sin(6 * t)), z_) for t in [2 * math.pi * i / 22 for i in range(22)]], St("f_floor", (c_, c_ * 0.96, c_ * 0.9), dirt=False))
+    for y, col in ((-8.2, REDL), (8.3, OCH)):                                         # air hoses on their hooks, one end on the floor
+        k.box(x0 + 0.12, x0 + 0.20, y - 0.05, y + 0.05, 1.75, 1.85, DARKM, bottom=True)
+        for i in range(4):
+            k.pipe([(x0 + 0.17 + 0.03 * i, y + (0.24 + 0.02 * i) * math.sin(t), 1.52 + (0.30 + 0.015 * i) * math.cos(t)) for t in [2 * math.pi * j / 16 for j in range(17)]], 0.014, col, 6)
+        k.pipe([(x0 + 0.25, y + 0.26, 1.45), (x0 + 0.35, y + 0.30, 0.6), (x0 + 0.7, y + 0.36, 0.05), (x0 + 1.5, y + 0.7, 0.04), (x0 + 2.1, y + 0.2, 0.04), (x0 + 2.7, y + 0.5, 0.04)], 0.014, col, 6)
+    for y in (-13.5, -3.0, 3.0, 13.2):                                                # conduits, sockets, light switches
+        k.pipe([(x0 + 0.16, y, 5.9), (x0 + 0.16, y, 1.35)], 0.015, METAL, 6)
+        k.box(x0 + 0.13, x0 + 0.21, y - 0.08, y + 0.08, 1.15, 1.40, GREY, bottom=True)
+    k.pipe([(x0 + 0.22, -14.8, 5.7), (x0 + 0.22, 14.8, 5.7)], 0.05, REDL, 8)
     # pit in the middle bay
     k.poly([(6.0, -0.55, 0.03), (6.0, 0.55, 0.03), (-1.0, 0.55, 0.03), (-1.0, -0.55, 0.03)], St("smooth", (0.02, 0.02, 0.02), dirt=False))
     for s in (-1, 1):
@@ -989,6 +1070,8 @@ def workshop(k):
     k.box(1.6, 2.2, -9.5, -9.0, 4.9, 5.3, DARKM, bottom=True)
     k.pipe([(1.9, -9.25, 4.9), (1.9, -9.25, 2.6)], 0.02, METAL, 4)
     k.box(1.8, 2.0, -9.35, -9.15, 2.3, 2.6, OCH, bottom=True)
+    for s in (-1, 1):                                                       # slings down to the engine
+        k.pipe([(1.9, -9.25, 2.32), (1.9 + s * 0.2, -9.25 + s * 0.1, 2.0)], 0.012, METAL, 5)
     k.quiet -= 1
     k.plate("smoke", (x0 + 0.24, 3.0, 3.0), (0, 1, 0), (0, 0, 1), w=2.2)
     k.inside = False
@@ -1269,14 +1352,19 @@ def radome(k):
     k.poly([(7.2 * math.cos(t), 7.2 * math.sin(t), 0.045) for t in [2 * math.pi * i / 24 for i in range(24)]], St("wood", dirt=False))
     bx = 6.6                                                                         # mirror ball
     k.pipe([(0, 0, 14.0), (0, 0, 7.45)], 0.015, METAL, 4)
-    N, M = 20, 12
+    N, M = 36, 20
+    k.lathe((0, 0, bx), [(0.745 * math.sin(math.pi * j / 14), -0.745 * math.cos(math.pi * j / 14)) for j in range(15)], St("smooth", (0.03, 0.03, 0.035), dirt=False), 24)
     for j in range(M):
         for i in range(N):
             t0, t1, p0, p1 = math.pi * j / M, math.pi * (j + 1) / M, 2 * math.pi * i / N, 2 * math.pi * (i + 1) / N
             s = lambda t, p, r=0.75: (r * math.sin(t) * math.cos(p), r * math.sin(t) * math.sin(p), bx + r * math.cos(t))      # noqa: E731
             h = (i * 37 + j * 91) % 11
-            c = ((0.95, 0.95, 1.0), (0.75, 0.8, 0.9), (0.9, 0.45, 0.6), (0.4, 0.6, 1.0), (1.0, 0.85, 0.5))[h % 5]
-            k.poly([s(t1, p0), s(t1, p1), s(t0, p1), s(t0, p0)][:4], Glow(c, 0.15 + (0.9 if h in (3, 7) else 0.25 * (h % 3))))
+            t_, p_ = (t0 + t1) / 2, (p0 + p1) / 2                                        # each little mirror shows another piece of the hall: dark, a wall, or a lamp
+            m_ = Vector((math.sin(t_) * math.cos(p_), math.sin(t_) * math.sin(p_), math.cos(t_)))
+            v_ = math.sin(m_.x * 23.1 + m_.y * 17.3 + m_.z * 31.7 + h)
+            c, li = ((1.0, 0.96, 0.88), 3.2) if v_ > 0.86 else ((1.0, 0.45, 0.62), 1.3) if v_ > 0.72 else ((0.45, 0.62, 1.0), 1.3) if v_ < -0.86 else ((0.72, 0.76, 0.84), 0.10 + 0.22 * max(0.0, m_.z * 0.4 + 0.5 + 0.5 * v_))
+            q_ = [s(t1 - 0.012, p0 + 0.014), s(t1 - 0.012, p1 - 0.014), s(t0 + 0.012, p1 - 0.014), s(t0 + 0.012, p0 + 0.014)]
+            k.poly(q_, Glow(c, li))
     r = k.rnd
     for i in range(150):                                                              # its spots of light on walls and dome
         a, z = r.uniform(0, 2 * math.pi), r.uniform(0.6, 11.0)

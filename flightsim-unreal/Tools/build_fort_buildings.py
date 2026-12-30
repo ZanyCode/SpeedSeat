@@ -46,6 +46,7 @@ def main():
         t0, tris, hulls = time.time(), [], []
         for lod in range(1 if name in getattr(mod, "FLAT", ()) else 3):
             k = fortkit.FK(name, lod)
+            k.bags = []
             getattr(mod, name)(k)
             shapes = k.solids() if lod == 0 else []
             ob = k.mesh()
@@ -54,10 +55,10 @@ def main():
                 P = k.straight
                 box = [round(f(c[i] for c in P), 2) for f in (min, max) for i in range(3)]
                 hulls = [] if name in getattr(mod, "NO_HULLS", ()) else shapes
-                mats = [m.name for m in ob.data.materials]
+                mats, bags = [m.name for m in ob.data.materials], k.bags
             kitmesh.export(ob, os.path.join(OUT, *(() if lod == 0 else (f"lod{lod}",)), f"{name}.fbx"), hulls if lod == 0 else ())
             bpy.data.objects.remove(ob, do_unlink=True)
-        info[name] = {"box": box, "tris": tris, "hulls": len(hulls), "mats": mats}
+        info[name] = {"box": box, "tris": tris, "hulls": len(hulls), "mats": mats, "bags": bags}
         print("FORT", name, tris, "hulls", len(hulls), mats, f"{time.time() - t0:.0f} s", flush=True)
         json.dump(info, open(path, "w"), indent=1)
     print("FORT_DONE", len(info), "models", sum(v["tris"][0] for v in info.values()), "triangles")

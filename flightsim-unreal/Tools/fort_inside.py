@@ -149,9 +149,14 @@ def bed(k, x, y, z, yaw, col=(0.13, 0.17, 0.10), messy=False):
         for h in (0.7, 1.8):
             k.box(a, a + 0.04, -0.45, 0.46, h, h + 0.04, IRON, bottom=True)
     for h in (0.40, 1.40):
-        k.box(-0.97, 0.97, -0.42, 0.42, h, h + 0.12, S("cloth", 0.5, 0.48, 0.42), bottom=True)
-        k.box(-0.45, 0.98, -0.44, 0.44, h + 0.09, h + 0.17 + (0.08 if messy else 0), S("cloth", *col))
-        k.box(-0.93, -0.52, -0.28, 0.28, h + 0.12, h + 0.22, S("cloth", 0.60, 0.59, 0.55))
+        s_ = x * 3.1 + y * 1.7 + h
+        for i in range(7):                                                     # springs across the frame
+            k.box(-0.9 + i * 0.3, -0.87 + i * 0.3, -0.42, 0.42, h - 0.015, h, IRON, bottom=True)
+        k.box(-0.97, 0.97, -0.42, 0.42, h, h + 0.11, S("f_cotton", 0.52, 0.50, 0.43), bottom=True)                      # mattress, sheet, blanket, pillow
+        k.bedding(-0.96, 0.10, -0.425, 0.425, h + 0.112, S("f_cotton", 0.66, 0.65, 0.60), 0.008, 0.07, s_, 8, 5)
+        k.bedding(-0.20 if messy else -0.42, 0.985, -0.44, 0.44, h + (0.135 if messy else 0.125), S("f_canvas", *(v * 1.7 for v in col)), 0.050 if messy else 0.016, 0.16, s_ + 2, 12, 7)
+        k.bedding(-0.50, -0.30, -0.44, 0.44, h + 0.145, S("f_cotton", 0.66, 0.65, 0.60), 0.010, 0.13, s_ + 4, 3, 6) if not messy else None          # the sheet turned back over the blanket
+        k.bedding(-0.93, -0.55, -0.30, 0.30, h + 0.13, S("f_cotton", 0.68, 0.67, 0.63), 0.010, 0.0, s_ + 5, 7, 8, puff=0.085)
     k.pop()
 
 
@@ -173,13 +178,21 @@ def shelf(k, x, y, z, yaw, L, h=2.2, what="tins"):
         c = -L / 2 + 0.12
         while c < L / 2 - 0.1:
             if what == "tins":
-                n = r.randint(1, 3)
-                k.cyl((0.1, c, q + 0.025), 0.055, 0.055, 0.12 * n, r.choice((RED_, RED_, RED_, YEL)), 8)
-                c += 0.13
+                R_, H_ = r.choice(((0.052, 0.115), (0.052, 0.115), (0.075, 0.13), (0.085, 0.20)))        # tins in three sizes: rims, lids, a paper label; some stacked, some gaps
+                if r.random() < 0.12:
+                    c += R_ * 2
+                    continue
+                kind = r.choice((("beans", RED_), ("beans", RED_), ("up", S("f_cotton", 0.50, 0.42, 0.22)), (None, S("f_wall", 0.10, 0.22, 0.13)), (None, S("f_wall", 0.55, 0.36, 0.06))))
+                for z_ in range(r.randint(1, 2) if H_ < 0.18 else 1):
+                    b_, c_ = q + 0.025 + z_ * (H_ + 0.002), (0.10 + r.uniform(-0.02, 0.05), c + R_)
+                    k.lathe((c_[0], c_[1], b_), [(R_ + 0.002, 0), (R_ + 0.002, 0.012)], METAL, 10)
+                    k.lathe((c_[0], c_[1], b_ + 0.012), [(R_, 0), (R_, H_ - 0.024)], kind[1], 10)
+                    k.lathe((c_[0], c_[1], b_ + H_ - 0.012), [(R_ + 0.002, 0), (R_ + 0.002, 0.012), (R_ - 0.007, 0.007), (0, 0.007)], METAL, 10)
+                    if kind[0] == "beans":
+                        wrap(k, "beans", R_ * 1.003, r.uniform(-0.5, 0.5), b_ + H_ / 2, min(R_ * 2.2, (H_ - 0.03) * 2), 4, c_)
+                c += 2 * R_ + r.uniform(0.004, 0.03)
             else:
-                w = r.uniform(0.18, 0.5)
-                k.box(-0.16, 0.2, c, c + w, q + 0.025, q + r.uniform(0.16, 0.42), r.choice((GRN, WOODI, IRON, S("cloth", 0.30, 0.24, 0.15))))
-                c += w + 0.06
+                break                                                          # boxes are scans: shelf_goods() in fort_buildings_places.py
     k.pop()
 
 
@@ -440,9 +453,11 @@ def crew(k, y1):
         bed(k, x, y1 - 1.05, 0, -90, ((0.34, 0.10, 0.06), (0.13, 0.17, 0.10))[i % 2], i == 1)
     for x in (34.5, 40.5):
         k.tube(x, (y0 + y1) / 2, H, "x", 1.5, 3.4, (1.0, 0.88, 0.68))
-    k.plate("poster2", (31.03, -6.4, 1.6), Y, Z, h=1.0)
+    k.plate("poster2", (31.03, -6.4, 2.12), Y, Z, h=1.0)
     k.quiet += 1                                                            # washing across the room
-    k.pipe([(31.2, -5.6, 2.45), (37.5, -5.9, 2.25), (43.8, -5.6, 2.45)], 0.008, WHT, 4)
+    k.pipe([(31.0, -5.6, 2.45), (37.5, -5.9, 2.25), (44.0, -5.6, 2.45)], 0.008, WHT, 4)
+    for x in (31.02, 43.98):                                                     # hooks in the walls
+        k.ball((x, -5.6, 2.45), 0.03, IRON, n=6)
     for i in range(9):
         x, q = 32.2 + i * 1.25, 2.27 + 0.03 * abs(i - 4)
         t = (x - 31.2) / 6.3 if x < 37.5 else (43.8 - x) / 6.3                       # the line where the piece hangs
@@ -530,7 +545,6 @@ def crew(k, y1):
     # office: notice board with the excuses, hammock above the desk
     room(k, 58.0, 66.0, y0, y1, 0, H, floor=S("f_plank", 0.52, 0.38, 0.25), wall=S("f_old", 0.55, 0.47, 0.31), band=S("f_plank", 0.42, 0.29, 0.19), doors={"y+": [(61.0, 62.4, 2.3)]}, **D)
     k.tube(62.0, -6.4, H, "x", 1.5, 4.0, (1.0, 0.86, 0.62))
-    k.box(60.6, 63.0, -9.0, -8.0, 0, 0.76, S("wood", 0.45, 0.28, 0.17))
     chair(k, 61.8, -9.6, 0, 90, S("cloth", 0.20, 0.045, 0.03))
     k.quiet += 1
     k.box(60.9, 61.3, -8.7, -8.3, 0.76, 0.78, WHT)
@@ -549,7 +563,7 @@ def crew(k, y1):
         shelf(k, 67.35, y, 0, yaw, 2.8)
     shelf(k, 76.65, -6.4, 0, 180, 6.0)
     k.quiet += 1
-    n = 9
+    n = 8
     for l in range(n):
         for i in range(n - l):
             for j in range(max(1, 4 - l // 2)):
@@ -562,7 +576,7 @@ def crew(k, y1):
                     wrap(k, "beans", 0.1735, math.pi / 2 + 0.25 * math.sin(i * 5 + l * 3), c[2] + 0.123, 0.30, 6, c[:2])
     k.quiet -= 1
     k.block(70.0, 73.5, y0 + 0.5, y0 + 2.1, 0, 1.1)
-    k.plate("beans", (71.8, y0 + 0.03, 2.45), (-1, 0, 0), Z, w=1.5)
+    k.plate("beans", (71.8, y0 + 0.03, 2.50), (-1, 0, 0), Z, w=1.3)
     k.quiet += 1                                                                  # cables and pipes under the ceilings, down to switches and boxes
     for x0_, x1_, xs in ((31.0, 44.0, (36.75, 43.8)), (45.0, 57.0, (49.75, 56.8)), (58.0, 66.0, (60.75,)), (67.0, 77.0, (69.7,))):
         for j, (dy, r) in enumerate(((0.10, 0.030), (0.17, 0.012), (0.21, 0.012))):
@@ -817,13 +831,14 @@ def helix(k, R, r, z0, z1, a0, turns, n, st=IRON, rail=True, seg=24, posts=1):
             t = i + (j + 0.5) / 4
             k.beam(P(t, r + 0.05, 0.015), P(t, R - 0.05, 0.015), 0.06, 0.03, METAL)
         if rail:
-            k.beam(P(i, r + 0.03, 1.0), P(i + 1, r + 0.03, 1.0), 0.05, 0.05, YEL)
-            k.beam(P(i, r + 0.03, 0.5), P(i + 1, r + 0.03, 0.5), 0.03, 0.03, YEL)
             if i % posts == 0:
                 k.beam(P(i, r + 0.03, 0), P(i, r + 0.03, 1.0), 0.05, 0.05, YEL, up=X)
         k.quiet -= 1
         k.solid([P(j, q, dz) for j in (i, i + 1) for q in (r, R + 0.1) for dz in (-0.25, 0.0)])
         k.quiet += 1
+    if rail:                                                                           # hand rails in one piece
+        for h, w in ((1.0, 0.027), (0.5, 0.016)):
+            k.pipe([P(i, r + 0.03, h) for i in range(N + 1)], w, YEL, 6)
     k.quiet -= 1
     return P
 
@@ -856,7 +871,7 @@ def silo(k):
     k.grid = 2.2
     R, F = 8.5, -50.0
     door = math.pi / 2 * -1                                                              # the tunnel comes from world +y = -y here
-    shaft_wall(k, R, F, -1.2, 24, RAW, [(door, 2.3, F, F + 3.4)])
+    shaft_wall(k, R, F, -1.2, 48, RAW, [(door, 2.3, F, F + 3.4)])
     k.quiet += 1
     k.poly([(R * math.cos(2 * math.pi * i / 24), R * math.sin(2 * math.pi * i / 24), F) for i in range(24)], FLOOR)
     for s in (-1, 1):                                                                       # frame of the tunnel mouth, its floor
@@ -868,15 +883,15 @@ def silo(k):
     # 4 turns: starts right of the tunnel, ends at the top on the south side
     a0 = door + 0.55
     turns = 4 + (math.pi - a0) / (2 * math.pi) - 0.0
-    helix(k, R, R - 1.7, F, 0.0, a0, 4 + 5 / 24, 24)
+    helix(k, R, R - 1.7, F, 0.0, a0, 4 + 5 / 24, 24, seg=48, posts=2)
     for z in (-42, -33, -24, -15, -6):                                                       # rings of light
         for i in range(6):
             a = math.pi / 3 * i + z
             k.cage((R * 0.995 * math.cos(a), R * 0.995 * math.sin(a), z), (-math.cos(a), -math.sin(a), 0), 7.0, (1.0, 0.80, 0.52))
     for z in (-40, -28, -16):
         k.quiet += 1
-        for i in range(24):
-            a, b = 2 * math.pi * i / 24, 2 * math.pi * (i + 1) / 24
+        for i in range(48):
+            a, b = 2 * math.pi * i / 48, 2 * math.pi * (i + 1) / 48
             k.beam((R * 0.99 * math.cos(a), R * 0.99 * math.sin(a), z), (R * 0.99 * math.cos(b), R * 0.99 * math.sin(b), z), 0.35, 0.18, YEL if z == -28 else RAW2)
         k.quiet -= 1
     # rocket on its stool: ochre and cream like a toy
