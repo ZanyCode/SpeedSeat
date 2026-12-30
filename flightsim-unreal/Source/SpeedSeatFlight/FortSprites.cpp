@@ -12,7 +12,7 @@
 
 namespace
 {
-	constexpr float Reach = 1.5e6f;      // cm: nothing of the combat is farther from the component
+	constexpr float Reach = 1.5e6f;      // cm: nothing of the island is farther from the component
 
 	class FFortSpritesProxy final : public FPrimitiveSceneProxy
 	{
@@ -69,10 +69,16 @@ namespace
 					const FFortSprite& S = Sprites[O.I];
 					const FVector3f To = (S.Pos - Eye).GetSafeNormal(1e-6f, Ahead);
 					FVector3f X, Y;
-					if (S.Axis.IsZero())
+					if (S.bFlat)
 					{
-						// turned to the camera's place, not to its plane: nothing wheels when one looks around
-						FVector3f R0 = FVector3f::CrossProduct(Up, To).GetSafeNormal(1e-6f, Right), U0 = FVector3f::CrossProduct(To, R0);
+						X = FVector3f(-FMath::Sin(S.Turn), FMath::Cos(S.Turn), 0) * S.Half;
+						Y = FVector3f(FMath::Cos(S.Turn), FMath::Sin(S.Turn), 0) * (S.Axis.IsZero() ? S.Half : S.Axis.X);
+					}
+					else if (S.Axis.IsZero())
+					{
+						// turned to the camera's place and upright in the world: smoke neither wheels when one looks around nor rolls with the aircraft
+						const FVector3f High = FMath::Abs(To.Z) > 0.98f ? Up : FVector3f(0, 0, 1);
+						FVector3f R0 = FVector3f::CrossProduct(High, To).GetSafeNormal(1e-6f, Right), U0 = FVector3f::CrossProduct(To, R0);
 						const float C = FMath::Cos(S.Turn), N = FMath::Sin(S.Turn);
 						X = (R0 * C + U0 * N) * S.Half;
 						Y = (U0 * C - R0 * N) * S.Half;
@@ -87,7 +93,7 @@ namespace
 						if (Seen < S.Half) Y = Flat.GetSafeNormal(1e-6f, Up) * S.Half;
 					}
 					const FVector3f Tx = X.GetSafeNormal(), Ty = Y.GetSafeNormal(), Tz = FVector3f::CrossProduct(Tx, Ty).GetSafeNormal(1e-6f, -To);
-					const int32 A = FMath::FloorToInt32(S.Cell), B = S.NextCell >= 0.f ? int32(S.NextCell) : FMath::Min(A + 1, 63);
+					const int32 A = FMath::FloorToInt32(S.Cell), B = S.NextCell >= 0.f ? int32(S.NextCell) : FMath::Min(A + 1, 31);
 					const float Mix = S.Cell - A;
 					const uint32 First = Vtx.Num();
 					for (int32 K = 0; K < 4; ++K)
@@ -99,10 +105,10 @@ namespace
 						W.TangentZ = Tz;
 						W.TangentZ.Vector.W = FVector3f::DotProduct(FVector3f::CrossProduct(Tz, Tx), Ty) < 0.f ? -127 : 127;
 						const float U = (S.bMirror ? 0.5f - Sx * 0.492f : 0.5f + Sx * 0.492f), T = 0.5f - Sy * 0.492f;
-						W.TextureCoordinate[0] = FVector2f((A % 8 + U) / 8.f, (A / 8 + T) / 8.f);
-						W.TextureCoordinate[1] = FVector2f((B % 8 + U) / 8.f, (B / 8 + T) / 8.f);
+						W.TextureCoordinate[0] = FVector2f((A % 8 + U) / 8.f, (A / 8 + T) / 4.f);
+						W.TextureCoordinate[1] = FVector2f((B % 8 + U) / 8.f, (B / 8 + T) / 4.f);
 						W.TextureCoordinate[2] = FVector2f(Mix, S.Heat);
-						W.TextureCoordinate[3] = FVector2f(S.Glow, S.bMirror ? -1.f : 1.f);
+						W.TextureCoordinate[3] = FVector2f(S.Glow, S.bMirror ? -S.Soft : S.Soft);
 						W.Color = S.Tint.ToFColor(false);
 					}
 					Idx.Append({ First, First + 2, First + 1, First, First + 3, First + 2 });
