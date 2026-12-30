@@ -4,6 +4,7 @@ import importlib
 import json
 import math
 import os
+import random
 import sys
 
 import unreal
@@ -25,6 +26,7 @@ def build(c):
     size = J["size"]
     cx, cy = c.meta["centre"]
     n = 0
+    dice = random.Random(12)
     rows = {}                                                   # (row, mesh): transforms, how far
 
     def rot(yaw, pitch, roll):
@@ -46,12 +48,16 @@ def build(c):
                 c.log(f"  vehicles: {kind} {name} on a slope, {max(map(max, h)) - min(map(min, h)):.1f} m")
         base = unreal.Transform(unreal.Vector(wx * 100, wy * 100, z * 100), rot(yaw, pitch, roll), unreal.Vector(1, 1, 1))
         far = FAR[kind.split("_")[0]]
+        many = kind.startswith("lorry") or kind == "car"           # instances: few calls, and each gets its own number, dirt and tone (fort_vehicle_materials.py)
+        steer = dice.choice((0, 0, 0, -13, -7, 9, 15)) if kind != "lorry_repair" else 0
 
-        def part(mesh, at=(0, 0, 0), sy=1.0, tag=None, cull=far, label="", collide=False):
+        def part(mesh, at=(0, 0, 0), sy=1.0, tag=None, cull=far, label="", collide=False, steer=0):
             nonlocal n
-            if name.startswith("reihe"):                                    # turned, not mirrored: instances of both hands do not mix
-                t = unreal.Transform(unreal.Vector(at[0] * 100, at[1] * 100, at[2] * 100), rot(0 if sy > 0 else 180, 0, 0), unreal.Vector(1, 1, 1))
-                rows.setdefault((name.rsplit("_", 1)[0], mesh), ([], cull, collide))[0].append(unreal.MathLibrary.compose_transforms(t, base))
+            if many:                                    # turned, not mirrored: instances of both hands do not mix
+                spin = dice.uniform(0, 360) if "Wheel" in mesh else 0                # no two wheels stopped at the same turn
+                t = unreal.Transform(unreal.Vector(at[0] * 100, at[1] * 100, at[2] * 100), rot((0 if sy > 0 else 180) + steer, 0, 0), unreal.Vector(1, 1, 1))
+                t = unreal.MathLibrary.compose_transforms(unreal.Transform(unreal.Vector(0, 0, 0), rot(0, spin, 0), unreal.Vector(1, 1, 1)), t)
+                rows.setdefault((name.rsplit("_", 1)[0] if name.startswith("reihe") else "einzeln", mesh), ([], cull, collide))[0].append(unreal.MathLibrary.compose_transforms(t, base))
                 return None
             t = unreal.MathLibrary.compose_transforms(unreal.Transform(unreal.Vector(at[0] * 100, at[1] * 100, at[2] * 100), rot(0, 0, 0), unreal.Vector(1, sy, 1)), base)
             a = c.mesh(D + mesh, (t.translation.x / 100, t.translation.y / 100, t.translation.z / 100), 0.0, (1, sy, 1), f"Fort_{kind}_{name}{label}", collide=collide, cull=cull)
@@ -71,11 +77,11 @@ def build(c):
         if kind.startswith("lorry"):
             for i, wxl in enumerate((2.55, -1.35, -2.65)):
                 for s in (1, -1):
-                    part("Lorry_Wheel", (wxl, s * 1.0, .56), -s, cull=500, label=f"_wheel{i}{'r' if s > 0 else 'l'}")
+                    part("Lorry_Wheel", (wxl, s * 1.0, .56), -s, cull=500, steer=steer if i == 0 else 0, label=f"_wheel{i}{'r' if s > 0 else 'l'}")
         elif kind == "car":
             for i, wxl in enumerate((1.22, -1.18)):
                 for s in (1, -1):
-                    part("Car_Wheel", (wxl, s * .70, .38), -s, cull=350, label=f"_wheel{i}{'r' if s > 0 else 'l'}")
+                    part("Car_Wheel", (wxl, s * .70, .38), -s, cull=350, steer=steer if i == 0 else 0, label=f"_wheel{i}{'r' if s > 0 else 'l'}")
         elif kind == "forklift":
             part("Forklift_Fork", (1.08, 0, .14), label="_fork")
         elif kind == "radar":

@@ -179,6 +179,13 @@ def mesh(name, slots, info):
         r.auto_compute_lod_screen_size = False
         r.reduction_settings = [unreal.StaticMeshReductionSettings(a, b) for a, b in lod_steps(q.get_num_triangles(0))]
         SM.set_lods(q, r)
+        far = f"{name}_Far"
+        if os.path.exists(os.path.join(SRC, far + ".fbx")):                 # lattice: a version of its own instead of a reduced one, which falls into pieces
+            r.reduction_settings = [unreal.StaticMeshReductionSettings(1.0, 1.0), unreal.StaticMeshReductionSettings(1.0, .45)]
+            SM.set_lods(q, r)
+            if import_file(os.path.join(SRC, far + ".fbx"), o) is None or SM.set_lod_from_static_mesh(q, 1, unreal.load_asset(f"{DEST}/{far}"), 0, True) < 0:
+                ERR.append(far)
+            EAL.delete_asset(f"{DEST}/{far}")
         collide(q, info)
         DONE[name] = s
     EAL.save_loaded_asset(q)
@@ -204,7 +211,7 @@ def main():
         G = json.load(open(os.path.join(SRC, "groups.json")))
     except (OSError, ValueError):
         G = {}
-    names = sorted(f[:-4] for f in os.listdir(SRC) if f.startswith("SM_") and f.endswith(".fbx"))
+    names = sorted(f[:-4] for f in os.listdir(SRC) if f.startswith("SM_") and f.endswith(".fbx") and not f.endswith("_Far.fbx"))
     if ONLY:
         names = [n for n in names if any(re.search(x, n) for x in ONLY)]
     std = None

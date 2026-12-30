@@ -90,7 +90,7 @@ def cab(p, x0, x1, w, zb, zw, zt, number="n660"):
         p.tube([(x0 + .08, s * (w - .12), zt + .25), (x0 + .02, s * (w - .10), zt + 1.2), (x0 - .20, s * (w - .08), zt + 2.1)], [.007, .006, .003], BLACK, 5)
     # inside
     for y in (-w * .55, w * .55):
-        seat(p, x0 + 1.05, y, zw - .32, .54, back=.70)
+        seat(p, x0 + 1.05, y, zw - .32, .54, back=.70, fine=4)
     p.box(x1 - .55, x1 - .06, -w + .08, w - .08, zw - .35, zw - .02, DARK, .03)
     p.decal((x1 - .553, w * .55, zw - .16), (0, -1, 0), (0, 0, 1), .56, .21, "dash")
     steering(p, (x1 - .72, w * .55, zw - .02), .24, 35)
@@ -138,8 +138,8 @@ def rocket(p, m, cap=True):
             c = [(x, r * .97), (x + root, r * .97), (x + root * .42 + tip * .3, r + sp), (x, r + sp)]
             was2 = p.m
             p.m = p.m @ RX(a)
-            p.plate(c, "xz", -.009, .009, OLIVE_IN, .006)
-            p.box(x + .02, x + root - .02, -.022, .022, r * .96, r * 1.10, body, .006)
+            p.plate(c, "xz", -.009, .009, OLIVE_IN, .006 if x < 0 else 0)
+            p.box(x + .02, x + root - .02, -.022, .022, r * .96, r * 1.10, body, 0)
             p.m = was2
     p.m = was
 
@@ -150,7 +150,7 @@ def launcher(p):
     for x in (3.55, 2.05, -1.65, -3.15):
         axle(p, x, .62, .95, .085)
         for s in (1, -1):
-            wheel(p, (x, s * 1.16, .62), .62, .42, .31, OLIVE_IN, 20, s, 10, 24)
+            wheel(p, (x, s * 1.16, .62), .62, .42, .31, OLIVE_IN, 20, s, 10, 24, slim=True)
             p.tube([(x + .30, s * .52, 1.15), (x + .06, s * .80, .66)], .04, BLACK, 8)
     p.tube([(-3.1, 0, .72), (3.5, 0, .72)], .05, IRON, 8)
     cab(p, 3.10, 5.18, 1.45, 1.06, 2.02, 2.86, "n660")
@@ -206,7 +206,7 @@ def launcher(p):
     # turntable: ring with bolts, two cheeks, electric drives, seat of the gunner turned into a flower box
     c = (-2.4, 0, 1.43)
     p.lathe([(.98, 0), (.98, .06), (.90, .07), (.90, .15), (.84, .17), (0, .17)], OLIVE, c, ALONG_Z, 28)
-    p.bolts([(c[0] + .94 * math.cos(a), .94 * math.sin(a), 1.49) for a in (i * math.pi / 10 for i in range(20))], (0, 0, 1), IRON, .018, .018)
+    p.bolts([(c[0] + .94 * math.cos(a), .94 * math.sin(a), 1.49) for a in (i * math.pi / 8 for i in range(16))], (0, 0, 1), IRON, .018, .018)
     for s in (1, -1):
         out = [(-3.95, 1.62), (-1.75, 1.62), (-1.75, 1.86), (-2.55, 2.10), (-3.45, 2.76), (-3.95, 2.76), (-4.02, 2.45)]
         p.plate(out, "xz", min(s * .42, s * .50), max(s * .42, s * .50), OLIVE, .010, [[(-3.55, 1.80), (-2.60, 1.80), (-2.70, 1.98), (-3.45, 2.36)]])
@@ -262,7 +262,7 @@ def radar_body(p):
     for x in (2.6, -1.3, -2.7):
         axle(p, x, .56, .9)
         for s in (1, -1):
-            wheel(p, (x, s * 1.05, .56), .56, .36, .29, OLIVE_IN, 20, s, 10, 24)
+            wheel(p, (x, s * 1.05, .56), .56, .36, .29, OLIVE_IN, 20, s, 10, 24, slim=True)
     p.tube([(-2.6, 0, .66), (2.4, 0, .66)], .045, IRON, 8)
     cab(p, 1.92, 3.72, 1.22, .98, 1.82, 2.62, "n102")
     p.box(-3.88, 1.80, -1.22, 1.22, 1.20, 1.28, OLIVE, .012)
@@ -289,7 +289,8 @@ def radar_body(p):
         p.box(x0, x1, min(s * w, s * (w + .03)), max(s * w, s * (w + .03)), z1 - .09, z1 - .03, OLIVE, .010)
     y = -w
     p.box(.40, 1.20, y - .035, y, z0 + .10, z1 - .22, OLIVE, .012)
-    p.box(.55, 1.05, y - .045, y - .03, 2.35, 2.70, PANE, .006)
+    p.box(.55, 1.05, y - .041, y - .03, 2.35, 2.70, GAP, 0)                                         # dark behind the glass: no fifth material
+    p.panel([(.55, y - .045, 2.35), (1.05, y - .045, 2.35), (1.05, y - .045, 2.70), (.55, y - .045, 2.70)], GLASS, 0)
     p.tube([(.52, y - .045, 2.32), (1.08, y - .045, 2.32), (1.08, y - .045, 2.73), (.52, y - .045, 2.73)], .012, RUBBER, 5, closed=True)
     p.tube(bend([(.48, y - .03, 2.0), (.48, y - .08, 2.0), (.48, y - .08, 2.22), (.48, y - .03, 2.22)], .02, 2), .010, BLACK, 5)
     p.ladder((.80, y - .50, .22), (.80, y - .06, 1.30), .55, 4, OLIVE_IN)
@@ -378,3 +379,29 @@ def radar_antenna(p):
     p.lamp((-.60, 0, zc + .98), (0, 0, 1), .05, "tail", BLACK, sides=10)
     p.box(-1.25, -.95, -.30, .30, zc - .25, zc + .15, OLIVE_IN, .02)                       # counterweight
     p.decal((-1.252, 0, zc - .05), (0, -1, 0), (0, 0, 1), .32, .32, "emblem", off=.004)
+
+
+def radar_far(p):
+    """the antenna from far away: the same outline with few thick tubes and no wire, which would fall apart into dots"""
+    p.lathe([(.36, 0), (.24, .14), (.20, .42), (0, .42)], OLIVE, rot=ALONG_Z, sides=8)
+    p.box(-.35, .22, -.28, .28, .20, .55, OLIVE_IN, 0)
+    zc, F = 1.40, 1.55
+    dish = lambda y, z: -.55 + (y * y + (z - zc) ** 2 * 1.3) / (4 * F)      # noqa: E731
+    H = lambda y: .92 * math.sqrt(max(0, 1 - abs(y / 2.52) ** 2.6))      # noqa: E731
+    ys = [-2.5, -2.3, -2.0, -1.4, -.7, 0, .7, 1.4, 2.0, 2.3, 2.5]
+    rim = [(dish(y, zc + H(y)), y, zc + H(y)) for y in ys] + [(dish(y, zc - H(y)), y, zc - H(y)) for y in ys[::-1][1:-1]]
+    p.tube(rim, .044, OLIVE, 4, closed=True)
+    for z in (-.55, 0, .55):
+        p.tube([(dish(y, zc + z), y, zc + z) for y in ys if H(y) > abs(z)], .030, OLIVE, 4)
+    for y in (-2.0, -1.4, -.7, 0, .7, 1.4, 2.0):
+        h, d = H(y), .42 * (1 - abs(y) / 2.6) + .10
+        front = [(dish(y, zc + h * t), y, zc + h * t) for t in (-1, 0, 1)]
+        p.tube(front, .030, OLIVE, 4)
+        p.tube([front[0], (-.55 - d, y, zc - h * .45), (-.55 - d, y, zc + h * .45), front[2]], .024, OLIVE, 4)
+    for s in (1, -1):
+        p.tube([(-.10, s * .22, .50), (-1.02, s * .72, zc - .36)], .040, OLIVE, 4)
+        p.tube([(-.10, s * .22, .50), (-1.02, s * .60, zc + .36)], .036, OLIVE, 4)
+    p.tube(bend([(.05, 0, .42), (1.05, 0, .55), (1.22, 0, zc - .20)], .30, 2), .050, OLIVE, 5)
+    p.hull([(1.05, -.16, zc - .20), (1.24, -.09, zc - .12), (1.24, .09, zc - .12), (1.05, .16, zc - .20), (1.05, -.16, zc + .20), (1.24, -.09, zc + .12), (1.24, .09, zc + .12), (1.05, .16, zc + .20)], CREAM, 0)
+    p.box(1.22, 1.42, -.08, .08, zc - .12, zc + .10, OLIVE_IN, 0)
+    p.box(-1.25, -.95, -.30, .30, zc - .25, zc + .15, OLIVE_IN, 0)

@@ -88,6 +88,19 @@ def patch(p, pts, look=GLASS, off=-.006, nu=6, nv=4, rim=.018, rl=None):
     p.tube(edge, rim, rl or RUBBER, 5, closed=True)
 
 
+def rivet(p, at_, n, r=.0095, h=.0045):
+    """flat head, 9 triangles"""
+    n = n.normalized()
+    u = n.orthogonal().normalized()
+    v = n.cross(u)
+    bm = K.bmesh.new()
+    a = [bm.verts.new(at_ + (u * math.cos(t) + v * math.sin(t)) * r - n * .001) for t in (2 * math.pi * i / 5 for i in range(5))]
+    b = bm.verts.new(at_ + n * h)
+    for i in range(5):
+        bm.faces.new((a[i], a[(i + 1) % 5], b))
+    p.add(bm, OLIVE, recalc=False)
+
+
 def heli(p):
     xs = [4.62, 4.56, 4.42, 4.2, 3.95, 3.6, 3.25, 2.9, 2.55, 2.2, 1.6, 1.0, .4, -.2, -.8, -1.3, -1.8, -2.25, -2.7, -3.15, -3.6, -4.2, -5.0, -6.0, -6.9, -7.35]
     n = 32
@@ -128,6 +141,7 @@ def heli(p):
             for (xa, aa), (xb, ab) in zip(pts, pts[1:] + pts[:1]):
                 q += [at(*f(xa + (xb - xa) * t / 5, aa + (ab - aa) * t / 5), .002) for t in range(5)]
             p.line(q, .012, closed=True)
+            p.tube([v + (v - Vector((v.x, 0, 1.76))).normalized() * .001 for v in q], .013, OLIVE, 6, closed=True)                    # raised frame of the door
         joint([(3.16, -40), (3.16, 47), (2.30, 47), (2.30, -40)])
         joint([(2.02, -44), (2.02, 47), (.32, 47), (.32, -44)])
         for x in (1.74, .92):
@@ -150,7 +164,7 @@ def heli(p):
         wheel(p, (-.60, s * 1.60, .33), .33, .20, .15, CREAM, 0, s, 6, 24)
         p.wrap(lambda u, v: at(*f(-1.74 + (.80 * (u - .5)) * -s, -16 + 40 * v), .012), "emblem", 10, 10)
         p.wrap(lambda u, v: at(*f(-4.25 + (2.3 * (u - .5)) * -s, -24 + 48 * v), .014), "kolibri", 18, 10)
-        p.wrap(lambda u, v: at(*f(1.15 + (1.25 * (u - .5)) * -s, -36 + 18 * v), .014), "step", 10, 5)
+        p.wrap(lambda u, v: at(*f(1.60 + (.76 * (u - .5)) * -s, -34 + 10 * v), .014), "step", 8, 4)
         for x in (3.4, -2.2):
             p.lamp(at(*f(x, -8 if x < 0 else -24), .0), (0, s, 0), .035, "tail" if s > 0 else "amber", BLACK, .006, .04, 10)
         # sheets of the hull: joints with rivets, hatches
@@ -167,6 +181,37 @@ def heli(p):
             r = [at(*f(x0, a0)), at(*f(x0, (a0 + a1) / 2)), at(*f(x0, a1)), at(*f(x1, a1)), at(*f(x1, (a0 + a1) / 2)), at(*f(x1, a0))]
             p.line(r, .010, closed=True)
             p.rivets([v.lerp(sum(r, Vector()) / 6, .12) for v in r + r[:1]], .07)
+        # lap joints with real rivets where one stands before them, hinges, filler, tie-down rings, scoop
+        for x, a0, a1 in ((2.24, 50, 88), (.20, -44, 88), (-1.42, -60, 88), (-2.7, -70, 88)):
+            p.loft([[at(*f(x + d, a0 + (a1 - a0) * i / 18), o) for d, o in ((-.040, -.004), (-.036, .005), (.036, .005), (.040, -.004))] for i in range(19)], OLIVE)
+            for d in (-.022, .022):
+                for i in range(int(abs(a1 - a0) / 3.2)):
+                    a = a0 + 1.5 + 3.2 * i
+                    rivet(p, at(*f(x + d, a), .005), at(*f(x + d, a), .1) - at(*f(x + d, a), 0))
+        for a, x0, x1 in ((60, 2.2, -2.65), (-50, .3, -2.65)):
+            for i in range(int((x0 - x1) / .075)):
+                rivet(p, at(*f(x0 - .075 * i, a), .0), at(*f(x0 - .075 * i, a), .1) - at(*f(x0 - .075 * i, a), 0))
+        for a in (-26, 34):
+            for x in (3.19,):
+                e = at(*f(x, a), .008)
+                p.tube([e - Vector((0, 0, .06)), e + Vector((0, 0, .06))], .013, IRON, 7)
+                p.box(e.x - .09, e.x, e.y - .008, e.y + .008, e.z - .045, e.z + .045, OLIVE, .003)
+        for x, a in ((-.42, -30), (-1.75, 40), (3.47, -32), (-2.25, -15)):                         # latches of the service hatches
+            for da in (-6, 6):
+                e, n_ = at(*f(x, a + da), .0), at(*f(x, a + da), .1) - at(*f(x, a + da), 0)
+                p.lathe([(.016, 0), (.016, .004), (.012, .006), (0, .006)], STEEL, e, n_.to_track_quat("Y", "Z").to_matrix().to_4x4(), 8)
+        e = at(*f(-1.62, 8), .0)
+        p.lathe([(.075, -.01), (.075, .012), (.055, .014), (.055, .022), (0, .026)], RED, e, RZ(0 if s > 0 else 180), 16)               # filler
+        p.run(e - Vector((0, 0, .07)), e - Vector((0, 0, .42)), .05)
+        for x in (2.1, -1.2):
+            e = at(*f(x, -58), .0)
+            p.tube([e + Vector((.03 * math.cos(q), s * .012, -.03 + .03 * math.sin(q))) for q in (math.pi / 5 * i for i in range(10))], .006, STEEL, 5, closed=True)
+        p.run(at(*f(.48, -6), 0), at(*f(.48, -26), 0), .03)
+        p.run(at(*f(2.24, 48), 0), at(*f(2.24, 20), 0), .025)
+        p.run(at(*f(-1.42, 40), 0), at(*f(-1.42, 6), 0), .03)
+    for x, h_ in ((-3.1, .30), (-4.9, .22)):                                                     # blade aerials on the back
+        z0 = at(x, 90, -.01).z
+        p.hull([(x + .10, -.012, z0), (x - .10, -.012, z0), (x - .10, .012, z0), (x + .10, .012, z0), (x - .02, -.006, z0 + h_), (x - .12, -.006, z0 + h_), (x - .12, .006, z0 + h_), (x - .02, .006, z0 + h_)], CREAM, .003)
     # nose wheel, lamp, wipers, wire cutter, pitot tubes
     p.tube([(3.55, 0, .85), (3.62, 0, .28)], .045, OLIVE_IN, 9)
     p.tube([(3.62, -.13, .26), (3.62, .13, .26)], .03, STEEL, 8)
@@ -192,7 +237,7 @@ def heli(p):
             p.line(arc(x), .012)
             p.rivets(arc(x + .05))
         p.decal((.92, s * .822, 3.04), (-s, 0, 0), (0, 0, 1), .70, .32, "louvre", ATLASL.but(colour=(.11, .115, .055), rough=.8), off=.010)
-        p.decal((-.25, s * .805, 3.04), (-s, 0, 0), (0, 0, 1), .80, .20, "step", off=.03)
+        p.decal((.18, s * .815, 3.05), (-s, 0, 0), (0, 0, 1), .62, .155, "step", off=.03)
     # mast fairing, exhaust soot is in the paint; tail: fin, stabilizer, gear box, skid
     p.lathe([(.50, 0), (.42, .10), (.24, .20), (.18, .30)], OLIVE, (.9, 0, 3.36), ALONG_Z, 20)
     def wing(root, tip, t0, t1, look=OLIVE):

@@ -68,15 +68,27 @@ def chassis(p):
         p.box(.335, .505, -1.225, -1.218, 1.30 + i * .11, 1.36 + i * .11, DARK, .002)
 
 
+def hood_ring(x, w, zt, zb, r=.10):
+    y = [(-w, zb), (-w, zt - r)] + [(-w + r * (1 - math.cos(a)), zt - r + r * math.sin(a)) for a in (math.pi / 8 * i for i in range(1, 4))] + [(-w + r, zt), (0, zt + .025), (w - r, zt)] + \
+        [(w - r + r * math.sin(a), zt - r + r * math.cos(a)) for a in (math.pi / 8 * i for i in range(1, 4))] + [(w, zt - r), (w, zb)]
+    return [(x, a, b) for a, b in y]
+
+
+HOOD = ((1.86, .66, 1.86), (2.20, .645, 1.85), (2.60, .62, 1.825), (3.00, .59, 1.79), (3.30, .57, 1.75), (3.42, .56, 1.71), (3.46, .53, 1.66))        # x, half width, height
+
+
 def bonnet(p):
     """long nose with a flat top, louvres, grille, headlamps on the wings"""
-    def ring(x, w, zt, zb, r=.10):
-        y = [(-w, zb), (-w, zt - r)] + [(-w + r * (1 - math.cos(a)), zt - r + r * math.sin(a)) for a in (math.pi / 8 * i for i in range(1, 4))] + [(-w + r, zt), (0, zt + .025), (w - r, zt)] + \
-            [(w - r + r * math.sin(a), zt - r + r * math.cos(a)) for a in (math.pi / 8 * i for i in range(1, 4))] + [(w, zt - r), (w, zb)]
-        return [(x, a, b) for a, b in y]
-    rows = [ring(x, w, zt, 1.02) for x, w, zt in ((1.86, .66, 1.86), (2.20, .645, 1.85), (2.60, .62, 1.825), (3.00, .59, 1.79), (3.30, .57, 1.75), (3.42, .56, 1.71), (3.46, .53, 1.66))]
-    p.loft(rows, OLIVE)
+    i0 = len(p.F)
+    p.loft([hood_ring(x, w, zt, 1.02) for x, w, zt in HOOD], OLIVE)
+    rim = {x: zt - .10 for x, w, zt in HOOD}
+    for i in range(i0, len(p.F)):                                                                 # the lid: everything over the upper edge of the sides
+        q = [p.V[k] for k in p.F[i]]
+        if max(v.x for v in q) - min(v.x for v in q) > .01 and all(v.z > rim[min(rim, key=lambda k: abs(k - v.x))] - .003 for v in q):
+            p.lid.add(i)
+    i0 = len(p.F)
     p.box(1.88, 3.40, -.012, .012, 1.80, 1.878, OLIVE, .004)                                    # hinge down the middle, falls with the lid
+    p.lid.update(range(i0, len(p.F)))
     # grille with its bars, behind it darkness
     p.box(3.452, 3.468, -.42, .42, 1.06, 1.60, GAP, 0)
     for i in range(11):
@@ -109,6 +121,114 @@ def bonnet(p):
             p.tube(bend([(3.30, s * .86 + k, 1.21), (3.40, s * .86 + k, 1.22), (3.40, s * .86 + k, 1.46), (3.30, s * .86 + k, 1.47)], .03, 2), .006, BLACK, 5, cap=False)
         p.tube([(3.28, s * 1.17, 1.05), (3.30, s * 1.19, 1.62)], .008, BLACK, 5)                       # width markers
         p.ball((3.30, s * 1.19, 1.63), .022, CREAM, seg=8)
+
+
+def engine(p):
+    """what the open bonnet shows: straight six in its bay and the lid, up on its rod; the crew keeps the coffee warm on the manifold"""
+    EN, ALU = L((.115, .165, .135), .42, chip=.5), L((.40, .40, .38), .50, .75, chip=0)
+    COPPER, RED_C = L((.42, .17, .07), .42, .9, chip=0), L((.30, .02, .015), .6, chip=0)
+    # bay: fire wall, inner sides, tray, radiator shell from behind
+    p.box(1.872, 1.888, -.64, .64, 1.03, 1.76, DARK, 0)
+    for s in (1, -1):
+        p.sheet([[(x, s * (w - .012), 1.03), (x, s * (w - .012), zt - .102)] for x, w, zt in HOOD[:5]], DARK, .005)
+        p.tube([(x, s * (w - .006), zt - .10) for x, w, zt in HOOD[:6]], .010, RUBBER, 5)
+    p.box(1.88, 3.44, -.56, .56, 1.022, 1.034, DARK, 0)
+    p.box(3.33, 3.40, -.45, .45, 1.06, 1.52, BLACK.but(rough=.7), .004)
+    for i in range(22):
+        p.box(3.322, 3.332, -.43 + i * .041 - .004, -.43 + i * .041 + .004, 1.07, 1.51, IRON, 0)
+    p.box(3.30, 3.43, -.47, .47, 1.51, 1.62, L((.36, .25, .10), .45, .8, chip=0), .025, seg=2)                              # brass tank
+    p.lathe([(.040, 0), (.040, .025), (.052, .025), (.052, .045), (.02, .05), (0, .05)], ALU, (3.365, .20, 1.62), ALONG_Z, 12)
+    # block, head, cover with ribs and nuts
+    p.box(2.02, 2.94, -.150, .160, 1.034, 1.33, EN, .015, seg=2)
+    for i in range(6):
+        x = 2.11 + i * .148
+        p.box(x - .045, x + .045, -.162, .172, 1.12, 1.29, EN, .012)
+    p.box(2.00, 2.96, -.175, .185, 1.33, 1.342, COPPER, 0)
+    p.box(2.00, 2.96, -.175, .185, 1.342, 1.465, EN, .010, seg=2)
+    p.box(2.04, 2.92, -.115, .125, 1.465, 1.575, ALU, .030, seg=3)
+    for i in range(5):
+        p.box(2.06, 2.90, -.070 + i * .037 - .006, -.070 + i * .037 + .006, 1.57, 1.583, ALU, .003)
+    p.bolts([(x, .005, 1.583) for x in (2.10, 2.48, 2.86)], (0, 0, 1), IRON, .020, .018)
+    p.bolts([(2.05 + i * .172, y, 1.465) for i in range(6) for y in (-.150, .160)], (0, 0, 1), IRON, .013, .014)
+    p.lathe([(.035, 0), (.035, .03), (.045, .03), (.045, .055), (0, .06)], BLACK, (2.72, .075, 1.572), ALONG_Z, 10)
+    p.tube(bend([(2.30, -.20, 1.10), (2.30, -.26, 1.12), (2.30, -.26, 1.50)], .03, 2), .007, STEEL, 5)                        # dipstick
+    p.tube([(2.30 + .022 * math.cos(a), -.26, 1.52 + .022 * math.sin(a)) for a in (math.pi / 4 * i for i in range(8))], .005, RED_C, 5, closed=True)
+    # left: injection pump with six pipes, intake pipe, air filter
+    p.box(2.30, 2.74, .20, .32, 1.10, 1.24, ALU, .012, seg=2)
+    p.lathe([(.075, 0), (.075, .10), (.05, .12), (.03, .22)], ALU, (2.74, .26, 1.17), ALONG_X @ RX(180), 14)
+    p.lathe([(.045, -.09), (.05, -.08), (.05, .08), (.045, .09)], EN, (2.20, .30, 1.26), ALONG_Z, 12)
+    for i in range(6):
+        a, b = 2.35 + i * .068, 2.11 + i * .148
+        p.lathe([(.013, 0), (.013, .035), (.008, .04)], STEEL, (a, .26, 1.24), ALONG_Z, 6)
+        p.tube(bend([(a, .26, 1.28), (a, .26, 1.37 + .012 * (i % 3)), (b, .235, 1.41 + .012 * (i % 3)), (b, .150, 1.50)], .04, 3), .0065, STEEL, 5)
+        p.lathe([(.016, 0), (.016, .05), (.009, .055)], ALU, (b, .143, 1.465), ALONG_Z, 6)
+        p.tube([(b, .185, 1.40), (b, .245, 1.385)], .026, EN, 8)
+    p.tube([(2.08, .255, 1.385), (2.88, .255, 1.385)], .036, EN, 10)
+    p.tube(bend([(2.08, .255, 1.385), (1.98, .27, 1.40), (1.98, .42, 1.42)], .05, 3), .036, RUBBER, 10)
+    p.lathe([(.05, -.02), (.13, 0), (.135, .02), (.135, .17), (.145, .175), (.145, .195), (.12, .22), (.02, .225), (.02, .245), (0, .25)], BLACK, (2.04, .44, 1.36), ALONG_Z, 20)
+    # right: manifold with stubs, downpipe, starter; on it the pot
+    for i in range(6):
+        b = 2.11 + i * .148
+        p.box(b - .042, b + .042, -.187, -.173, 1.355, 1.44, IRON, .004)
+        p.tube(bend([(b, -.18, 1.40), (b, -.235, 1.40), (b - .04, -.265, 1.385)], .03, 2), .027, RUST, 8)
+    p.tube([(2.06, -.265, 1.375), (2.90, -.265, 1.375)], .042, RUST, 10)
+    p.tube(bend([(2.06, -.265, 1.375), (1.965, -.27, 1.36), (1.965, -.32, 1.04)], .07, 3), .040, RUST, 10)
+    p.lathe([(.055, -.13), (.062, -.12), (.062, .12), (.045, .14)], BLACK, (2.18, -.235, 1.13), ALONG_X, 14)
+    pot = (2.62, -.265, 1.417)
+    p.lathe([(.060, 0), (.066, .01), (.058, .09), (.045, .13), (.048, .135)], L((.30, .40, .50), .25, chip=.8), pot, ALONG_Z, 16)
+    p.lathe([(.049, .134), (.040, .150), (.012, .158), (.014, .172), (0, .176)], L((.30, .40, .50), .25, chip=.8), pot, ALONG_Z, 14)
+    p.tube([(2.675, -.265, 1.45), (2.715, -.265, 1.49), (2.745, -.265, 1.545)], [.018, .014, .010], L((.30, .40, .50), .25, chip=.8), 8)
+    p.tube(bend([(2.565, -.265, 1.53), (2.505, -.265, 1.53), (2.505, -.265, 1.44), (2.560, -.265, 1.44)], .02, 2), .008, BLACK, 6)
+    # front: timing case, fan, pulleys, belt, dynamo; hoses of the radiator
+    p.box(2.94, 2.99, -.14, .15, 1.04, 1.46, ALU, .015, seg=2)
+    for (y, z, r) in ((.005, 1.12, .085), (.005, 1.36, .065), (-.25, 1.24, .045)):
+        p.lathe([(r * .5, -.02), (r, -.018), (r * .86, -.004), (r * .86, .004), (r, .018), (r * .4, .02), (0, .02)], BLACK, (3.03, y, z), ALONG_X, 18)
+    p.lathe([(.05, 0), (.075, .01), (.078, .15), (.05, .17), (.03, .19)], ALU, (3.02, -.25, 1.24), ALONG_X @ RX(180), 14)
+    belt = [(3.03, .005 + .080 * math.cos(a), 1.12 + .080 * math.sin(a)) for a in (math.radians(q) for q in (200, 240, 280, 320, 0))] + [(3.03, .005 + .060 * math.cos(a), 1.36 + .060 * math.sin(a)) for a in (math.radians(q) for q in (5, 45, 90, 125))] + [(3.03, -.25 + .042 * math.cos(a), 1.24 + .042 * math.sin(a)) for a in (math.radians(q) for q in (125, 180, 235))]
+    p.tube(belt, .008, RUBBER, 5, closed=True)
+    p.lathe([(.03, 0), (.03, .09), (.05, .09), (.05, .115), (0, .12)], IRON, (3.04, .005, 1.36), ALONG_X, 12)
+    for i in range(6):
+        was, p.m = p.m, p.m @ T((3.14, .005, 1.36)) @ RX(60 * i + 12)
+        p.hull([(-.020, -.030, .03), (.020, .030, .03), (.034, .055, .22), (-.034, -.055, .22), (-.016, -.030, .03), (.024, .030, .03), (.038, .055, .22), (-.030, -.055, .22)], L((.40, .10, .03), .5, chip=.5), 0)
+        p.m = was
+    for q in (((2.95, .06, 1.44), (3.05, .10, 1.55), (3.20, .10, 1.57), (3.31, .10, 1.57)), ((2.96, .13, 1.10), (3.10, .28, 1.09), (3.34, .30, 1.10))):
+        p.tube(bend(list(q), .05, 3), .030, RUBBER, 10)
+        for e in (0, -1):
+            d = (Vector(q[1]) - Vector(q[0])).normalized() if e == 0 else (Vector(q[-1]) - Vector(q[-2])).normalized()
+            p.lathe([(.034, -.008), (.034, .008)], STEEL, Vector(q[e]) + d * (.03 if e == 0 else -.03), d.to_track_quat("Y", "Z").to_matrix().to_4x4(), 12)
+    # battery with its cables, relay box and loom on the fire wall
+    p.box(1.95, 2.20, -.56, -.38, 1.16, 1.37, BLACK, .008)
+    p.box(1.94, 2.21, -.57, -.37, 1.10, 1.17, DARK, .004)
+    for i, (x, c) in enumerate(((2.00, RED_C), (2.15, BLACK))):
+        p.lathe([(.013, 0), (.013, .025), (0, .027)], STEEL, (x, -.42, 1.37), ALONG_Z, 8)
+        p.box(x - .022, x + .022, -.445, -.395, 1.378, 1.394, c, .004)
+        p.tube(bend([(x, -.40, 1.386), (x, -.33, 1.46), (1.93 + .02 * i, -.20, 1.58), (1.89, -.10 + .05 * i, 1.60)], .05, 3), .010, c, 6)
+    p.box(1.888, 1.93, .05, .30, 1.56, 1.68, OLIVE_IN, .006)
+    for i in range(4):
+        p.tube(bend([(1.92, .10 + i * .05, 1.56), (1.95, .10 + i * .05, 1.50), (1.97, .02 + i * .02, 1.49), (2.06 + .02 * i, -.02 + i * .02, 1.47)], .03, 2), .005, (RED_C, BLACK, YELLOW, BLACK)[i], 4)
+    # spanner on the edge, rag
+    p.box(2.55, 2.80, -.612, -.590, 1.728, 1.734, STEEL, .002)
+    p.lathe([(.022, -.004), (.022, .004)], STEEL, (2.81, -.601, 1.731), ALONG_Z, 10)
+    fold = [(-.075, -.125), (-.050, -.085), (-.030, -.035), (-.012, -.002), (.008, .010), (.022, -.012), (.034, -.050), (.046, -.105)]                    # rag over the edge
+    p.sheet([[(2.92 + .018 * i, .581 + y + .010 * math.sin(i * 1.1 + z * 30), 1.70 + z * (1 + .22 * math.sin(i * .9)) + .004 * math.sin(i * 1.7)) for y, z in fold] for i in range(13)], L((.36, .10, .06), .95, chip=0, mat="M_FortCanvas"), .004)
+    # the lid, hinged at the fire wall
+    h = Vector((1.88, 0, 1.872))
+    M = T(h) @ RY(-61) @ T(-h)
+    was, p.m = p.m, p.m @ M
+    p.sheet([hood_ring(x, w, zt, 1.02)[1:-1] for x, w, zt in HOOD], OLIVE, .012)
+    p.box(1.90, 3.40, -.012, .012, 1.80, 1.872, OLIVE_IN, .004)
+    for x, w, zt in (HOOD[1], HOOD[2], HOOD[3], HOOD[4]):
+        q = hood_ring(x, w - .016, zt - .018, 1.02)[1:-1]
+        p.tube([q[0], q[3], q[4], q[5], q[6], q[7], q[-1]], .014, OLIVE_IN, 5)
+    for s in (1, -1):
+        p.tube([(1.90, s * .36, 1.835), (3.36, s * .30, 1.72)], .012, OLIVE_IN, 5)
+        p.lathe([(.016, -.06), (.016, .06)], IRON, (1.885, s * .42, 1.872), sides=8)
+    p.lamp((2.92, .20, 1.70), (0, 0, -1), .055, "white", BLACK, .012, .10, 12)                                              # inspection lamp, clamped on
+    p.m = was
+    foot, top = Vector((2.98, .572, 1.69)), M @ Vector((2.72, .54, 1.735))
+    p.tube([foot, top], .010, IRON, 6)
+    a = M @ Vector((2.92, .20, 1.80))
+    p.tube(bend([a, a + Vector((-.10, .02, -.35)), (2.02, .22, 1.95), (1.96, .16, 1.62)], .10, 3), .008, L((.55, .16, .02), .6, chip=0), 5)
 
 
 def cab(p):

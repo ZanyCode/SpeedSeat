@@ -9,11 +9,13 @@ SEA = 0.0
 # kind, name, x, y, yaw, z
 PLACES = [
     # yard: three lorries whose engines the mechanics look at, cars, fuel lorry
-    ("lorry_tarp", "hof_1", -445.0, 502, 0, None), ("lorry_open", "hof_2", -445.0, 524, 0, None), ("lorry_tarp", "hof_3", -445.0, 546, 0, None),
+    ("lorry_repair", "hof_1", -445.0, 502, 0, None), ("lorry_tarp", "hof_2", -445.0, 524, 0, None), ("lorry_tarp", "hof_3", -445.0, 546, 0, None),
     ("car", "hof_1", -441.6, 600, 0, None), ("generator", "hof", -435.4, 600, 0, None), ("car", "hof_2", -422, 622.5, 180, None), ("cargo", "hof", -421.6, 633.5, 180, None),
     ("lorry_fuel", "tanklager", -486, 655, 90, None), ("forklift", "hof", -486, 566, 200, None),
     # camp
     ("car", "stab", -422.5, -14, 0, None), ("lorry_tarp", "lager", -395, 276, 90, None),
+    ("lorry_tarp", "kantine", -496, 108, 90, None), ("lorry_open", "baracke", -541, 112, 90, None), ("lorry_open", "wasserturm", -545, 175, 0, None),
+    ("car", "baracke_1", -545.5, -25, 0, None), ("car", "baracke_2", -541, 20, 90, None), ("car", "baracke_3", -541, 75, 90, None), ("car", "stab_2", -468, -5, 0, None), ("car", "stab_3", -466, -10, 90, None),
     # quay
     ("forklift", "hafen", -223, -213, 0, None), ("cargo", "hafen", -262, -262, 90, None), ("lorry_open", "hafen", -262, -345, 90, None), ("car", "hafen", -255, -100, 200, None),
     ("boat", "moewe_1", -192.2, -160, 90, SEA), ("boat", "moewe_2", -192.2, -395, 270, SEA),
@@ -24,11 +26,11 @@ PLACES = [
     # mountain: the search radar on the summit; the trailer nobody is to notice, right in front of the bunker; power for the silo
     ("radar", "gipfel", 800, 604, 30, None), ("covered", "nichts", 446, 362, 100, None), ("car", "bunker", 446, 300, 160, None), ("generator", "silo", 745.2, 75, 180, None),
 ]
-# parked rows, drawn as instances: name, kinds one after the other (t tarpaulin, o open, c car), x, first y, distance, yaw
-ROWS = [("reihe_hof", "ttottotto", -414, 500.6, 4.6, 0), ("reihe_wagen", "cccc", -452, 566, 3.4, 0), ("reihe_vorfeld", "ottoto", -722, 446, 4.6, 180), ("reihe_tor", "cccc", -384.4, 212, 3.4, 180)]
-PLACES += [({"t": "lorry_tarp", "o": "lorry_open", "c": "car"}[k], f"{n}_{i + 1}", x, round(y + i * d, 1), yaw, None) for n, row, x, y, d, yaw in ROWS for i, k in enumerate(row)]
+# parked rows, drawn as instances: name, kinds one after the other (t tarpaulin, o open, f fuel, c car), x, first y, distance, yaw
+ROWS = [("reihe_hof", "ttoftotto", -414, 500.6, 4.6, 0), ("reihe_wagen", "cccc", -452, 566, 3.4, 0), ("reihe_vorfeld", "ottofo", -722, 446, 4.6, 180), ("reihe_tor", "cccc", -384.4, 212, 3.4, 180)]
+PLACES += [({"t": "lorry_tarp", "o": "lorry_open", "f": "lorry_fuel", "c": "car"}[k], f"{n}_{i + 1}", x, round(y + i * d, 1), yaw, None) for n, row, x, y, d, yaw in ROWS for i, k in enumerate(row)]
 MESHES = {
-    "lorry_tarp": ["Lorry_Tarp"], "lorry_open": ["Lorry_Open"], "lorry_fuel": ["Lorry_Fuel"], "car": ["Car_Body"], "generator": ["Trailer_Generator"], "cargo": ["Trailer_Cargo"], "covered": ["Trailer_Covered"],
+    "lorry_tarp": ["Lorry_Tarp"], "lorry_open": ["Lorry_Open"], "lorry_fuel": ["Lorry_Fuel"], "lorry_repair": ["Lorry_Repair"], "car": ["Car_Body"], "generator": ["Trailer_Generator"], "cargo": ["Trailer_Cargo"], "covered": ["Trailer_Covered"],
     "forklift": ["Forklift_Body"], "boat": ["Boat_Body"], "submarine": ["Submarine"], "helicopter": ["Heli_Body"], "radar": ["Radar_Body"], "launcher": ["Launcher"],
 }
 

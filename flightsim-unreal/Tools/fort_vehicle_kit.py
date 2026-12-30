@@ -16,7 +16,7 @@ import numpy as np
 from mathutils import Matrix, Vector, noise
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-OUT = os.path.join(HERE, "out", "fort_vehicles")
+OUT = os.environ.get("FORT_VEHICLES_OUT") or os.path.join(HERE, "out", "fort_vehicles")
 os.makedirs(OUT, exist_ok=True)
 rad = math.radians
 T = Matrix.Translation
@@ -97,6 +97,7 @@ class Part:
         self.V, self.F, self.A, self.UV = [], [], [], []       # points, faces, look of each face, atlas coordinates of each face or None
         self.warp = None                                        # co -> co, for everything added while it is set (wreck)
         self.m = Matrix()                                       # the same for a movement
+        self.lid = set()                                        # faces that the version with the open bonnet leaves out
         self.lines = []                                         # drawn into the picture of wear: kind, width, points
 
     # ---------------------------------------------------------------- basics
@@ -417,6 +418,7 @@ class Part:
                 col.data[li].color = (*a.colour, a.chip)
         me.attributes.new("thin", "BOOLEAN", "FACE").data.foreach_set("value", [a.thin for a in self.A])
         me.attributes.new("tidy", "FLOAT", "FACE").data.foreach_set("value", [float(a.tidy) for a in self.A])
+        me.attributes.new("lid", "BOOLEAN", "FACE").data.foreach_set("value", [i in self.lid for i in range(len(self.F))])
         me.set_sharp_from_angle(angle=rad(38))
         if "M_FortCanvas" in names:                              # folds of cloth stay soft
             bm, k = bmesh.new(), names.index("M_FortCanvas")

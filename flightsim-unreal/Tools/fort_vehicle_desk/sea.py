@@ -175,6 +175,74 @@ def boat(p):
         for x in (-3.75, -3.05):
             p.box(x - .03, x + .03, s * 1.02 - .27, s * 1.02 + .27, 2.28, 2.45, GREY_D, .004)
         p.lamp((.9, s * 1.60, 3.55), (0, s, 0), .05, "tail" if s > 0 else "white", BLACK, .01, .05, 10)
+    # what a yard would add: flanges with weld beads, frames round the windows, bolted plates, lids over the port holes, gutters, dogs, pipes
+    wl = lambda z: 1.55 - .07 * (z - 1.10) / 1.20      # noqa: E731
+    for (x0, x1, w, z, r_) in ((-4.66, 3.48, 1.545, 1.30, .18), (-1.88, 2.42, 1.375, 2.335, .18)):
+        p.tube([(x, y, z) for x, y in rrect((x0 + x1) / 2, 0, x1 - x0, 2 * w, r_, 4)], .016, GREY, 6, closed=True)
+    p.tube([(x, y, 3.70) for x, y in rrect(.40, 0, 4.72, 3.02, .2, 4)], .022, GREY, 6, closed=True)                    # gutter
+    for s in (1, -1):
+        for x in (-3.50, -1.62, .62, 2.02):                                                      # plates of the lower house, welded
+            p.tube([(x, s * (wl(1.32) + .001), 1.32), (x, s * (wl(2.27) + .001), 2.27)], .007, GREY, 5, cap=False)
+            p.line([(x, s * wl(1.32), 1.32), (x, s * wl(2.27), 2.27)], .02, "weld")
+        for x in (.30, 1.33):                                                                   # frames of the bridge's windows
+            q = [Vector((a, s * (wy(z) + .010), z)) for a, z in ((x - .30, 2.72), (x + .64, 2.72), (x + .64, 3.56), (x - .30, 3.56))]
+            q = [v + Vector((.03, 0, 0)) for v in q]
+            p.tube(loop(q, .06, 3), .020, GREY, 6, closed=True)
+            p.bolts([q[i].lerp(q[(i + 1) % 4], t) + Vector((0, s * .016, 0)) for i in range(4) for t in ((.08, .36, .64, .92) if i % 2 == 0 else (.2, .5, .8))], (0, s, 0), IRON, .009, .007)
+            p.run(q[0], q[0] - Vector((0, 0, .26)), .03)
+            p.run(q[1], q[1] - Vector((0, 0, .34)), .04)
+        # door: frame, hinges, clips, sill, step
+        d0, d1 = -1.07, -.33
+        q = [(d0, s * (wy(2.32) + .012), 2.32), (d1, s * (wy(2.32) + .012), 2.32), (d1, s * (wy(3.6) + .012), 3.60), (d0, s * (wy(3.6) + .012), 3.60)]
+        p.tube(loop(q, .10, 3), .020, GREY, 6, closed=True)
+        for z in (2.55, 3.35):
+            p.tube([(d0, s * (wy(z) + .035), z - .07), (d0, s * (wy(z) + .035), z + .07)], .016, IRON, 8)
+            p.box(d0, d0 + .13, s * (wy(z) + .035) - .006, s * (wy(z) + .035) + .006, z - .035, z + .035, GREY, .003)
+            p.run((d0 + .02, s * (wy(z) + .03), z - .07), (d0 + .02, s * (wy(z - .3) + .03), z - .34), .03)
+        for z in (2.46, 3.05, 3.48):
+            p.tube([(d1 + .03, s * (wy(z) + .05), z), (d1 - .10, s * (wy(z) + .055), z + .02)], .010, STEEL, 6)
+            p.lathe([(.020, -.03), (.020, .012)], IRON, (d1 + .03, s * (wy(z) + .04), z), RZ(0 if s > 0 else 180), 8)
+        p.box(-1.02, -.38, min(s * 1.40, s * 1.52), max(s * 1.40, s * 1.52), 2.285, 2.31, IRON, .004)
+        # port holes: ring with nuts, lid above, a streak under each
+        for x in (-3.9, -3.1, -2.3, 1.6, 2.4):
+            y = s * (1.555 - .03 * (x > 3))
+            p.bolts([(x + .152 * math.cos(q_), y, 1.78 + .152 * math.sin(q_)) for q_ in (math.pi / 3 * i + .5 for i in range(6))], (0, s, 0), BRASS, .010, .010)
+            p.tube([(x + .21 * math.cos(math.radians(q_)), s * (wl(1.98) + .018), 1.78 + .21 * math.sin(math.radians(q_))) for q_ in range(25, 156, 13)], .012, GREY, 6)
+            p.run((x - .06, y, 1.62), (x - .06, y, 1.36), .05)
+            p.run((x + .09, y, 1.66), (x + .09, y, 1.46), .025)
+        for x in (-4.3, -2.7, -1.0, .2, 1.2, 3.0):                                                  # feet of the grab rail
+            p.tube([(x, s * wl(2.08), 2.08), (x, s * 1.55, 2.08)], .010, STEEL, 5)
+        # bolted plate, box for the hose, cable up to the lamp, down pipe, vents
+        p.box(-1.42, -.86, min(s * wl(1.78), s * (wl(1.78) + .016)), max(s * wl(1.78), s * (wl(1.78) + .016)), 1.48, 2.02, GREY, .004)
+        p.bolts([(-1.14 + a * .25, s * (wl(1.78) + .016), 1.75 + b * .24) for a, b in ((-1, -1), (0, -1), (1, -1), (-1, 0), (1, 0), (-1, 1), (0, 1), (1, 1))], (0, s, 0), IRON, .011, .008)
+        p.box(.62, 1.10, min(s * 1.50, s * 1.66), max(s * 1.50, s * 1.66), 1.36, 1.86, RED, .015)
+        p.decal((.86, s * 1.66, 1.61), (-s, 0, 0), (0, 0, 1), .30, .30, "fire", off=.004)
+        p.lathe([(.012, -.05), (.012, .05)], IRON, (.62, s * 1.665, 1.72), ALONG_Z, 6)
+        p.tube(bend([(-1.72, s * (wy(2.4) - .02), 2.34), (-1.74, s * (wy(3.6) + .02), 3.64), (-1.74, s * 1.50, 3.74)], .06, 3), .022, GREY, 8)
+        p.tube(bend([(2.10, s * (wy(2.4) + .012), 2.36), (2.32, s * (wy(3.5) + .012), 3.60), (2.0, s * (wy(3.66) + .012), 3.66), (.9, s * (wy(3.66) + .012), 3.66), (.9, s * 1.57, 3.60)], .05, 3), .009, BLACK, 5)
+        for x in (-4.42, 3.05):
+            p.box(x - .15, x + .15, min(s * 1.46, s * (wl(1.75) + .012)), max(s * 1.46, s * (wl(1.75) + .012)), 1.60, 1.90, GREY, .005)
+            for i in range(5):
+                p.box(x - .12, x + .12, s * (wl(1.75) + .013) - .004, s * (wl(1.75) + .013) + .004, 1.635 + i * .052, 1.660 + i * .052, GAP, 0)
+                p.box(x - .125, x + .125, min(s * (wl(1.75) + .010), s * (wl(1.75) + .034)), max(s * (wl(1.75) + .010), s * (wl(1.75) + .034)), 1.660 + i * .052, 1.668 + i * .052, GREY, 0)
+        # side of the hull: plates, ports for the water on deck with their long streaks, eye for the anchor
+        for x in (-8.2, -6.1, -4.0, -1.9, .2, 2.3, 4.4, 6.4):
+            q = [side_at(x, t, s, .002) for t in (.10, .3, .5, .7, .9)]
+            p.tube(q, .006, GREY, 5, cap=False)
+            p.line(q, .03, "weld")
+        for x in (-8.0, -5.4, -2.1, 1.0, 3.7):
+            e = Vector(side_at(x, .86, s, .004))
+            p.box(e.x - .13, e.x + .13, e.y - .008, e.y + .008, e.z - .045, e.z + .045, GAP, .003)
+            p.tube(loop([e + Vector((a, s * .010, b)) for a, b in ((-.14, -.055), (.14, -.055), (.14, .055), (-.14, .055))], .03, 2), .010, GREY, 5, closed=True)
+            for a, l in ((-.09, .55), (0, .85), (.08, .40)):
+                p.run(e + Vector((a, 0, -.05)), Vector(side_at(x + a, max(.05, .86 - l), s)), .05)
+        # feet of the rail
+        for x in (-9.3, -7.5, -5.6, -3.7, -1.8, .1, 2.0, 3.9, 5.2):
+            ys, zs = curve(HULL, x)[3:5]
+            p.box(x - .05, x + .05, s * (ys - .12) - .05, s * (ys - .12) + .05, zs + .035, zs + .055, GREY, .004)
+    for y in (-.55, .15):                                                                        # lids on the roof of the lower house, lamp over the fore deck
+        p.box(2.62, 3.10, y, y + .42, 2.29, 2.34, GREY, .012, seg=2)
+        p.tube(bend([(2.80, y + .12, 2.34), (2.80, y + .12, 2.40), (2.80, y + .30, 2.40), (2.80, y + .30, 2.34)], .02, 2), .009, STEEL, 5)
     # roof of the bridge: wind screen, wheel, search light, tripod mast with yard, aerials
     p.rail([(-1.6, -1.35, 3.82), (-1.6, 1.35, 3.82), (1.3, 1.42, 3.82)], .85, L((.50, .52, .50), .5, .3, chip=0), 1.2, .018, 3)
     p.rail([(1.3, -1.42, 3.82), (-1.6, -1.35, 3.82)], .85, L((.50, .52, .50), .5, .3, chip=0), 1.2, .018, 3)
@@ -388,7 +456,7 @@ def submarine(p):
     # cockpit on top: rim, instruments, two seats; windows below its front edge
     p.box(7.0, 9.0, -.46, .46, 6.92, 7.012, GAP, .0)
     p.tube(bend([(7.0, -.48, 7.03), (9.02, -.48, 7.03), (9.02, .48, 7.03), (7.0, .48, 7.03), (7.0, -.40, 7.03)], .15, 3), .04, RUBBER, 6)
-    p.panel([(9.15, -.42, 7.0), (9.15, .42, 7.0), (8.98, .38, 7.42), (8.98, -.38, 7.42)], GLASS, 0)
+    p.panel([(9.15, -.42, 7.0), (9.15, .42, 7.0), (8.98, .38, 7.42), (8.98, -.38, 7.42)], PANE, .006)
     for i in range(4):
         for s in (1, -1):
             t0 = .30 + i * .52
