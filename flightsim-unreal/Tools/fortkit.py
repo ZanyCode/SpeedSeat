@@ -22,11 +22,15 @@ from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
 import kitmesh
+from fort_buildings_places import ROOM_THINGS
+from fort_surfaces import ROOM, SIZE, SLICE
 from kitmesh import FAR, GLASS, St  # noqa: F401
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PRINTS = json.load(open(os.path.join(HERE, "out", "fort", "prints.json")))
-SLOTS = ("M_Kit", "M_KitGlass", "M_FortIn", "M_FortPrint", "M_FortPrintIn", "M_FortMesh", "M_FortEarth", "M_FortYard", "M_FortPaving", "M_FortPool")
+for _n, _i in SLICE.items():
+    kitmesh.INDEX[_n], kitmesh.TILE[_n] = _i, SIZE.get(_n) or kitmesh.TILE[_n[2:]]
+SLOTS = ("M_Kit", "M_KitGlass", "M_FortIn", "M_FortPrint", "M_FortPrintIn", "M_FortMesh", "M_FortEarth", "M_FortYard", "M_FortPaving", "M_FortPool", "M_FortSkin")
 MESH = {"wire": 0, "tape": 1, "net": 2}
 
 
@@ -61,6 +65,7 @@ class FK(kitmesh.K):
         self.ambient = 0.012
         self.closed = False              # no sky to be seen from inside
         self.glow = {}
+        self.ghosts = [(x - w / 2, x + w / 2, y - d / 2, y + d / 2, z + 0.012, z + h) for _, x, y, z, _, _, w, d, h in ROOM_THINGS.get(name, ())]
 
     def solids(self, most=48):
         return super().solids(self.most)
@@ -81,6 +86,14 @@ class FK(kitmesh.K):
         return self._one(vs, st, uv, smooth, ao, grain, fall)
 
     def _one(self, vs, st, uv, smooth, ao, grain, fall):
+        if self.inside and st != GLASS and not isinstance(st, Glow) and st.sl not in SLICE:
+            w = [self.m @ Vector(v) for v in vs[:3]]
+            flat = abs((w[1] - w[0]).cross(w[2] - w[0]).normalized().z) > 0.6
+            new = ("f_floor" if flat else "f_conc") if st.sl == "concrete" else ROOM[st.sl]
+            if uv is not None:
+                f_ = kitmesh.TILE[st.sl] / kitmesh.TILE[new]
+                uv = [(u * f_, v * f_) for u, v in uv]
+            st = st.but(sl=new)
         f = super().poly(vs, st, uv, smooth, ao, grain, fall)
         if f is None:
             return None
@@ -90,6 +103,8 @@ class FK(kitmesh.K):
             f.material_index = 2
         elif isinstance(st, Glow):
             f.material_index = 2
+        elif st != GLASS and st.sl in SLICE:
+            f.material_index = 10                         # the same surfaces in the open
         if isinstance(st, Glow):
             for i, l in enumerate(f.loops):
                 l[self.uv[3]].uv = (st.light, st.light)
@@ -100,17 +115,17 @@ class FK(kitmesh.K):
     def box(self, x0, x1, y0, y1, z0, z1, st, top=True, bottom=False, ao=None, skip=""):
         """in rooms everything is seen at arm's length: rounded edges, a little lighter where hands and boots have worn the paint"""
         by = sorted((x1 - x0, y1 - y0, z1 - z0))
-        if not self.inside or self.lod or skip or not top or isinstance(st, Glow) or st.sl not in ("smooth", "wood", "cloth") or by[0] < 0.035 or by[2] > 9 or by[2] < 0.2:
+        if not self.inside or self.lod or skip or not top or isinstance(st, Glow) or st.sl not in ("smooth", "wood", "cloth", "f_bare", "f_steel", "f_plank", "f_cotton") or by[0] < 0.035 or by[2] > 9 or by[2] < 0.2:
             return super().box(x0, x1, y0, y1, z0, z1, st, top, bottom, ao, skip)
         if (by[1] > 0.55 and by[2] > 0.7) or (z1 - z0 > 1.4 and min(x1 - x0, y1 - y0) > 0.07) or (by[2] > 3.0 and by[1] > 0.12):
             self.block(x0, x1, y0, y1, z0, z1)
         size, old, g = (x1 - x0, y1 - y0, z1 - z0), self.uo, None
-        if st.sl == "wood":
+        if st.sl in ("wood", "f_plank"):
             i_ = max(range(3), key=lambda i: size[i])
             g = tuple(1.0 if i == i_ else 0.0 for i in range(3))
             self.uo = (self.rnd.random(), self.rnd.random())
-        e = min(0.07, by[0] * 0.30) if st.sl == "cloth" else min(0.022, by[0] * 0.2)
-        worn = st.but(col=tuple(min(1.0, v * 1.35 + 0.015) for v in st.col)) if st.sl == "smooth" else st
+        e = min(0.07, by[0] * 0.30) if st.sl in ("cloth", "f_cotton") else min(0.022, by[0] * 0.2)
+        worn = st.but(col=tuple(min(1.0, v * 1.35 + 0.015) for v in st.col)) if st.sl in ("smooth", "f_steel", "f_bare") else st
 
         def ring(m, z):
             a, b = m, m + e
@@ -245,7 +260,12 @@ class FK(kitmesh.K):
             return
         lampy = bool(self.lamps)
         co = [v.co.copy() for v in me.vertices]
-        tree = BVHTree.FromPolygons(co, [tuple(p.vertices) for p in me.polygons], epsilon=0.0)
+        pts, sides = [tuple(v) for v in co], [tuple(p.vertices) for p in me.polygons]
+        for x0, x1, y0, y1, z0, z1 in self.ghosts:                       # things that Unreal puts there: only their shadow
+            b = len(pts)
+            pts += [(x, y, z) for x in (x0, x1) for y in (y0, y1) for z in (z0, z1)]
+            sides += [tuple(b + i for i in f) for f in ((0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (1, 5, 7, 3))]
+        tree = BVHTree.FromPolygons(pts, sides, epsilon=0.0)
         wear, col = me.uv_layers["UVWear"].data, me.color_attributes["Col"].data
         A, B = me.uv_layers["UVLightA"].data, me.uv_layers["UVLightB"].data
         albedo, own = [], []
@@ -322,7 +342,9 @@ class FK(kitmesh.K):
                         else:
                             near += max(0.0, 1.0 - dist / 0.9)
                             close += max(0.0, 1.0 - dist / 0.35)
-                            if own[fi]:
+                            if fi >= len(own):
+                                g += Vector((0.05, 0.045, 0.035))
+                            elif own[fi]:
                                 g += Vector(me_col(col, me, fi)) * min(own[fi], 1.5) * 0.12
                             elif bounce:
                                 q = face_light(fi)

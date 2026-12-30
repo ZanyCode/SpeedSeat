@@ -24,7 +24,9 @@ sys.path.insert(0, TOOLS)
 import fort_buildings_places as P  # noqa: E402
 
 importlib.reload(P)
-INSIDE = {"bunker": 90, "crewrooms": 45, "secret": 70, "tunnel": 60, "silo": 260, "pen": 420, "pen_stairs": 60}                     # metres at which a room is drawn, from its hull
+# metres at which a room is drawn, from the ball around it (0 inside); Niedrig takes 0.8 of it. What can be seen from outside through its
+# opening (door, mouth, shaft) reaches far, else the opening shows the sea behind it; the others only have to cover the way to their door
+INSIDE = {"bunker": 1500, "crewrooms": 60, "secret": 120, "tunnel": 120, "silo": 1500, "pen": 3000, "pen_stairs": 160}
 LOD_DIST = {"small": (25.0, 80.0), "house": (70.0, 230.0), "large": (120.0, 380.0)}
 SMALL = {"veg", "campfire", "stones", "planter", "signpost", "shade", "drums", "guardhouse", "barrier_post", "barrier_arm", "fence_sec", "flagpole", "flag", "goal", "scoreboard", "genset", "crates", "tyres"}
 LARGE = {"hq", "fort_tower", "water_tower", "shelter_1", "shelter_2", "shelter_3", "shelter_4", "store", "workshop", "radome", "portal", "pen_portal", "silo_top", "crane_base", "crane_top", "mast"}
@@ -52,21 +54,29 @@ float below = 1.0 - U2.y;                                                       
 float3 L = float3(U3.x, 1.0 - U3.y, U4.x); float sky = saturate(1.0 - U4.y);
 float3 paint = VC.rgb * VC.rgb;
 if (below > 6.5 && below < 7.5) return paint * U3.x * 3.18;                           // lamps
-float n = Na.r;
-float3 c = C.rgb * lerp(float3(1, 1, 1), paint, C.a) * (0.86 + 0.28 * n) * lerp(0.80, 1.0, VC.a);
-c *= 0.86 + 0.28 * Nb.r;                                                                  // grain that is still sharp at arm's length
-if (S > 6.5 && S < 7.5) {                                                                 // concrete: boards of the formwork, cut joints in floors, tie holes
-  float3 p = LWCToFloat(P) * 0.01, an = abs(VN); bool fl = an.z > 0.6;
+L += sky * float3(0.36, 0.42, 0.50) * lerp(1.0, 0.03, Night);
+float k = S - 20.0, up = saturate(abs(VN.z) * 2.5 - 1.2); float3 p = LWCToFloat(P) * 0.01;
+float3 c = C.rgb * lerp(float3(1, 1, 1), paint, C.a) * lerp(0.80, 1.0, VC.a) * (0.93 + 0.14 * Na.r) * lerp(0.55, 1.0, N.a);
+if (k > 1.5 && k < 3.5) {                                                                 // concrete: boards of the formwork, cut joints in floors, tie holes
+  float3 an = abs(VN); bool fl = an.z > 0.6;
   float2 sz = fl ? float2(3.0, 3.0) : float2(2.5, 1.25), q = (fl ? p.xy : float2(an.x > an.y ? p.y : p.x, p.z)) / sz, w = fwidth(q) * sz + 1e-4;
   float2 e = (0.5 - abs(frac(q) - 0.5)) * sz; bool straight = fl || max(an.x, an.y) > 0.985;
   float2 id = floor(q); if (!straight) id.x = 0.0;
   float j = smoothstep(0.012 + w.y, 0.003, e.y) * saturate(0.03 / w.y); if (straight) j = max(j, smoothstep(0.012 + w.x, 0.003, e.x) * saturate(0.03 / w.x));
   float2 h = (abs(frac(q) - 0.5) - 0.28) * sz; float hole = (!fl && straight) ? smoothstep(0.030 + w.x, 0.018, length(h)) * saturate(0.03 / w.x) : 0.0;
-  c = lerp(dot(c, 0.333).xxx * float3(1.02, 1.0, 0.95), c, 0.6) * (0.90 + 0.20 * frac(sin(dot(id, float2(12.99, 78.23))) * 43758.5)) * (1.0 - 0.55 * max(j, hole));
+  c *= (0.92 + 0.16 * frac(sin(dot(id, float2(12.99, 78.23))) * 43758.5)) * (1.0 - 0.55 * max(j, hole));
 }
-c *= 0.80 + 0.40 * N.r;                                                               // a little relief from the picture of the surface, as if lit from one side
-L += sky * float3(0.36, 0.42, 0.50) * lerp(1.0, 0.03, Night);
-return c * L * 3.18 * Level;
+float2 n = N.rg * 2.0 - 1.0; float rough = N.b;
+float3 V = normalize(LWCToFloat(Cam) - LWCToFloat(P)), T0 = up > 0.5 ? float3(1, 0, 0) : normalize(cross(float3(0, 0, 1), VN)), B0 = up > 0.5 ? float3(0, 1, 0) : float3(0, 0, 1);
+float3 M = normalize(VN + (T0 * n.x + B0 * n.y) * 0.9);
+c *= up > 0.5 ? 1.0 + n.x * 0.55 + n.y * 0.35 : 1.0 + n.y * 0.75 + n.x * 0.25;              // relief: the lamps hang above
+float3 r = reflect(-V, M); float F = 0.04 + 0.96 * pow(1.0 - saturate(dot(V, M)), 5.0), g = saturate(1.0 - rough);
+float lamp = smoothstep(0.35, 0.98, r.z) * g * g * 2.2 + 0.35 * g;                             // sheen of the ceiling lamps and of the bright walls
+if (k > 9.5 && k < 10.5) {                                                                // blown-up skin: mirrors the rows of lamps as bright streaks
+  float2 e = p.xy + r.xy / max(r.z, 0.08) * 6.0; e = (frac(e / float2(8.0, 6.0)) - 0.5) * float2(8.0, 6.0);
+  lamp = lamp * 0.8 + step(0.0, r.z) * (exp(-e.x * e.x / 1.6 - e.y * e.y / 0.10) * 9.0 + exp(-dot(e, e) / 3.0) * 1.2) * saturate(1.3 - rough * 2.0); F += 0.05;
+}
+return (c * L + F * lamp * dot(L, 0.333) * 1.6 * (up > 0.5 && VN.z < 0.0 ? 0.0 : 1.0)) * 3.18 * Level;
 """
 PRINT_COL = """
 if (1.0 - U2.y > 6.5 && 1.0 - U2.y < 7.5) return T.rgb * U3.x * 3.18;                 // screens
@@ -84,23 +94,78 @@ def _unlit(m):
     m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
 
 
+_S = {}
+
+
+def surfaces():
+    """the texture array of Tools/make_fort_surfaces.py, with the noise of the kit"""
+    if not _S:
+        keep = kit.KIT, kit.HOME
+        kit.KIT, kit.HOME = os.path.join(SRC, "surf"), f"{DEST}/Textures"
+        try:
+            _S.update(fc=kit._array("TA_FortSurf_C", "S", "_C", True), fn=kit._array("TA_FortSurf_N", "S", "_N", False))
+        finally:
+            kit.KIT, kit.HOME = keep
+        _S["noise"] = kit.textures()["noise"]
+    return _S
+
+
+SKIN_COL = """
+float k = round(U1.x) - 20.0, a = Na.r, b = Nb.r;
+float3 paint = VC.rgb * VC.rgb, c = C.rgb * lerp(float3(1, 1, 1), paint, C.a) * lerp(0.6, 1.0, N.a);
+float wet = U2.x < 49.0 ? 1.0 : 0.0;
+if (k > 7.5 && k < 8.5) {                                                                    // canvas: bleached by the sun, stained by rain, dusty at the foot
+  c *= 0.84 + 0.34 * a; c = lerp(c, dot(c, 0.333).xxx * float3(1.18, 1.08, 0.88), 0.35 * smoothstep(0.4, 0.8, b));
+  c = lerp(c, float3(0.21, 0.165, 0.11), 0.55 * wet * smoothstep(0.55, 0.0, U2.x + (b - 0.5) * 0.5));
+}
+R = N.b; Nrm = float3((N.rg * 2.0 - 1.0) * float2(1.0, 1.0), 1.0);
+if (k > 9.5 && k < 10.5) R = N.b * 0.8;                                                    // the skin of the inflatables shines
+A = lerp(0.55, 1.0, VC.a); c *= lerp(0.75, 1.0, VC.a);
+return c;
+"""
+
+
+def skin_material():
+    """the surfaces of the rooms in the open, lit by the engine: canvas, concrete, rubber"""
+    T = surfaces()
+
+    def make(m):
+        U = [kit._uv(m, i, 100 * i) for i in range(3)]
+        uvs = B.hlsl(m, "return float3(U0, max(round(U1.x) - 20.0, 0.0));", {"U0": U[0], "U1": U[1]}, x=-1100)
+        wp = B.expr(m, unreal.MaterialExpressionWorldPosition, -1500, 700)
+        q = lambda d, y: (kit._sample(m, T["noise"], B.hlsl(m, f"float3 p = LWCToFloat(P) * 0.01; return float2(p.x + p.y * 0.83, p.z * 1.4 + p.y * 0.3) / {d};", {"P": wp}, "FLOAT2", -1100, y), y, False), "R")      # noqa: E731
+        va = B.expr(m, unreal.MaterialExpressionAppendVector, -1300, 500)
+        vc = B.expr(m, unreal.MaterialExpressionVertexColor, -1500, 500)
+        MEL.connect_material_expressions(vc, "", va, "A")
+        MEL.connect_material_expressions(vc, "A", va, "B")
+        c = B.custom_node(m, SKIN_COL, {"C": (kit._join(m, kit._sample(m, T["fc"], uvs, 0, True), 0), ""), "N": (kit._join(m, kit._sample(m, T["fn"], uvs, 200, False), 200), ""), "Na": q(5.0, 400), "Nb": q(1.1, 900),
+                                        "VC": (va, ""), "U1": (U[1], ""), "U2": (U[2], "")}, {"R": "FLOAT1", "A": "FLOAT1", "Nrm": "FLOAT3"})
+        B.out(m, c, MP.MP_BASE_COLOR, "return")
+        B.out(m, c, MP.MP_ROUGHNESS, "R")
+        B.out(m, c, MP.MP_AMBIENT_OCCLUSION, "A")
+        B.out(m, c, MP.MP_NORMAL, "Nrm")
+        B.out(m, B.const(m, 0.4), MP.MP_SPECULAR)
+        B.out(m, kit.shade_bounce(m, (c, "return"), (c, "A")), MP.MP_EMISSIVE_COLOR)
+    return cached("M_FortSkin", (SKIN_COL, kit.BOUNCE, 1), make)
+
+
 def inside_material():
-    T = kit.textures()
+    T = surfaces()
 
     def make(m):
         _unlit(m)
         U = [kit._uv(m, i, 100 * i) for i in range(5)]
-        uvs = B.hlsl(m, "return float3(U0, round(U1.x));", {"U0": U[0], "U1": U[1]}, x=-1100)
+        uvs = B.hlsl(m, "return float3(U0, max(round(U1.x) - 20.0, 0.0));", {"U0": U[0], "U1": U[1]}, x=-1100)
         wp = B.expr(m, unreal.MaterialExpressionWorldPosition, -1500, 700)
         na = B.hlsl(m, "float3 p = LWCToFloat(P) * 0.01; return (abs(VN.z) > 0.6 ? p.xy : float2(p.x + p.y * 0.83, p.z * 1.4 + p.y * 0.3)) / 7.0;", {"P": wp, "VN": (B.expr(m, unreal.MaterialExpressionVertexNormalWS, -1500, 850), "")}, "FLOAT2", -1100, 300)
         vc = B.expr(m, unreal.MaterialExpressionVertexColor, -1500, 500)
         va = B.expr(m, unreal.MaterialExpressionAppendVector, -1300, 500)
         MEL.connect_material_expressions(vc, "", va, "A")
         MEL.connect_material_expressions(vc, "A", va, "B")
-        c = B.hlsl(m, IN_COL, {"C": (kit._join(m, kit._sample(m, T["kc"], uvs, 0, True), 0), ""), "N": (kit._sample(m, T["kn"], uvs, 200, False), "RGB"), "Na": (kit._sample(m, T["noise"], na, 400, False), "R"), "Nb": (kit._sample(m, T["noise"], B.hlsl(m, "return U * 7.3;", {"U": na}, "FLOAT2", -900, 420), 900, False), "R"),
+        c = B.hlsl(m, IN_COL, {"C": (kit._join(m, kit._sample(m, T["fc"], uvs, 0, True), 0), ""), "N": (kit._join(m, kit._sample(m, T["fn"], uvs, 200, False), 200), ""), "Na": (kit._sample(m, T["noise"], na, 400, False), "R"), "Cam": B.expr(m, unreal.MaterialExpressionCameraPositionWS, -1500, 1100),
                                "S": B.hlsl(m, "return round(U1.x);", {"U1": U[1]}, "FLOAT1", -1100, 180), "P": wp, "VN": (B.expr(m, unreal.MaterialExpressionVertexNormalWS, -1500, 950), ""), "VC": va, "U2": U[2], "U3": U[3], "U4": U[4], "Night": _night(m), "Level": B.const(m, LEVEL)})
         B.out(m, c, MP.MP_EMISSIVE_COLOR)
-    return cached("M_FortIn", (IN_COL, LEVEL, 5), make)
+    return cached("M_FortIn", (IN_COL, LEVEL, 6), make)
 
 
 def _print_tex(name, srgb=True):
@@ -285,7 +350,7 @@ float rib = lerp(0.72, 1.0, step(0.14, abs(frac((q.x + r.x * tw - 8.0) / 12.0 + 
 float3 room = zw < 16.5 ? (zw < 2.0 ? float3(0.020, 0.021, 0.016) : float3(0.135, 0.118, 0.085) * rib * saturate(zw / 9.0 + 0.25)) : float3(0.045, 0.040, 0.030);
 float tm = r.x < -0.001 ? -q.x / r.x : 1e5;                                                             // or out of the mouth into the open
 float3 sky = float3(0.42, 0.52, 0.62) * lerp(1.0, 0.03, Night);
-float out_ = step(tm, min(tw > 0 ? tw : 1e5, t * 1.3));
+float out_ = 1.0 - smoothstep(0.62, 1.38, tm / max(min(tw > 0 ? tw : 1e5, t * 1.3), 0.01));     // no hard line where wall and mouth meet: the water is never that still
 float3 c = lerp(room + lamp * float3(1.0, 0.82, 0.56), sky, out_) * F;
 c += float3(0.0045, 0.0085, 0.0075) + sky * 0.06 * exp(-max(q.x, 0.0) / 12.0) * float3(0.2, 0.8, 0.9);      // the water itself, lighter towards the mouth
 float oil = smoothstep(0.56, 0.70, Na.r) * 0.35; c *= 1.0 + oil * (cos(float3(0.0, 2.1, 4.2) + Na.r * 60.0 + r.z * 9.0) * 0.35 - 0.2);
@@ -305,11 +370,11 @@ def pool_material():
         c = B.hlsl(m, POOL_COL, {"P": wp, "C": B.expr(m, unreal.MaterialExpressionCameraPositionWS, -1700, 400), "Wa": rip(610.0, 0.012, 0.007, 0), "Wb": rip(270.0, -0.017, 0.013, 300),
                                  "Na": (kit._sample(m, T["noise"], uv(1500.0, 0.0006, 0.0004, 600), 600, False), "R"), "Night": _night(m)})
         B.out(m, c, MP.MP_EMISSIVE_COLOR)
-    return cached("M_FortPool", (POOL_COL, 1), make)
+    return cached("M_FortPool", (POOL_COL, 2), make)
 
 
 MAKERS = {"M_Kit": kit.kit_material, "M_KitGlass": kit.glass_material, "M_FortIn": inside_material, "M_FortPrint": print_material, "M_FortPrintIn": lambda: print_material(True),
-          "M_FortMesh": mesh_material, "M_FortEarth": earth_material, "M_FortYard": yard_material, "M_FortPaving": paving_material, "M_FortPool": pool_material}
+          "M_FortMesh": mesh_material, "M_FortEarth": earth_material, "M_FortYard": yard_material, "M_FortPaving": paving_material, "M_FortPool": pool_material, "M_FortSkin": skin_material}
 
 
 # ------------------------------------------------------------------ meshes ---
@@ -489,13 +554,22 @@ def build(c):
         put("guardhouse", gx, gy, None, rd + 180.0)
 
     put("camp_paths", -480, 120, 22.0, single=True, cull=700, collide=False)
-    kits = {}
+    kits, scans = {}, {}
+    import fort_props
+    importlib.reload(fort_props)
     for name, x, y, yaw in P.PROPS:
-        if name.startswith("kit:"):
+        if name in P.GROUPS:
+            g = math.radians(yaw)
+            for n, dx, dy, dz, a, s_ in P.GROUPS[name]:
+                wx, wy = c.world(x + dx * math.cos(g) - dy * math.sin(g), y + dx * math.sin(g) + dy * math.cos(g))
+                scans.setdefault(n, []).append((wx, wy, c.H(wx, wy) + dz - 0.015, yaw + a, s_))
+        elif name.startswith("kit:"):
             wx, wy = c.world(x, y)
             kits.setdefault(name[4:], []).append((wx, wy, c.H(wx, wy), yaw, 1.0))
         else:
             put(name, x, y, None, yaw, cull=900 if name == "tent" else 450)
+    for name, L in scans.items():
+        fort_props.place(c, name, L, "FortScan_" + name, cull=130 if name in ("box_green", "toolbox", "bucket", "jerrycans", "crate_open", "sack") else 320)
     for name, L in kits.items():
         m = unreal.load_asset(f"/Game/Flight/Kit/Meshes/{name}")
         if m:
@@ -554,6 +628,14 @@ def build(c):
     put("portal", *P.BUNKER, single=True)
     for name in ("bunker", "crewrooms", "secret", "tunnel"):
         put(name, *P.BUNKER, single=True)
+    at = {"crewrooms": (*P.BUNKER, 0.0), "pen": (*P.PEN, 0.0), **{n: (x, y, c.H(*c.world(x, y)), yaw) for n, x, y, yaw, *_ in P.HOUSES if n in P.ROOM_THINGS}, **{n: (-735.0, y, 16.03, 180.0) for n, y in P.SHELTERS}}
+    for room, L in P.ROOM_THINGS.items():
+        many_ = {}
+        for n, x, y, z, yaw, s, *_ in L:
+            wx, wy = off(*at[room][:2], at[room][3], x, -y)
+            many_.setdefault(n, []).append((wx + 1500.0, wy + 11000.0, at[room][2] + z, at[room][3] - yaw, s))
+        for n, q in many_.items():
+            fort_props.place(c, n, q, f"Fort_{room}_{n}", light=P.ROOM_LIGHT[room], cull=min(INSIDE.get(room, 200), 200), collide=n not in ("switch", "pan", "pot"))
     for name in ("silo_top", "silo"):
         put(name, *P.SILO, single=True)
     put("pen_portal", *P.PEN, single=True)

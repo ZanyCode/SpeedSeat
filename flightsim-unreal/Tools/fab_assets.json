@@ -515,6 +515,23 @@
   ]
  },
  {
+  "listing": "8aac8806-896c-4243-b44a-605baae3dba2",
+  "title": "Damaged Wall Plaster",
+  "type": "material",
+  "url": "https://www.fab.com/listings/8aac8806-896c-4243-b44a-605baae3dba2",
+  "tier": "mid",
+  "seller": "Quixel Megascans",
+  "plugins": [],
+  "skeletal": [],
+  "files": [
+   "Fab/Megascans/Surfaces/Damaged_Wall_Plaster_ubhkefscw/Medium/ubhkefscw_tier_2/Materials/MI_ubhkefscw.uasset",
+   "Fab/Megascans/Surfaces/Damaged_Wall_Plaster_ubhkefscw/Medium/ubhkefscw_tier_2/Textures/T_ubhkefscw_2K_B.uasset",
+   "Fab/Megascans/Surfaces/Damaged_Wall_Plaster_ubhkefscw/Medium/ubhkefscw_tier_2/Textures/T_ubhkefscw_2K_N.uasset",
+   "Fab/Megascans/Surfaces/Damaged_Wall_Plaster_ubhkefscw/Medium/ubhkefscw_tier_2/Textures/T_ubhkefscw_2K_ORM.uasset"
+  ],
+  "meshes": []
+ },
+ {
   "listing": "1b8a6ba2-0883-468c-8bdf-b46b93babe59",
   "title": "Dead Leaves",
   "type": "3d-model",
@@ -609,6 +626,23 @@
   "meshes": []
  },
  {
+  "listing": "b62d2a63-7590-4056-bd8e-bc795846d6cb",
+  "title": "Dirty Ceramic Tiles",
+  "type": "material",
+  "url": "https://www.fab.com/listings/b62d2a63-7590-4056-bd8e-bc795846d6cb",
+  "tier": "mid",
+  "seller": "Quixel Megascans",
+  "plugins": [],
+  "skeletal": [],
+  "files": [
+   "Fab/Megascans/Surfaces/Dirty_Ceramic_Tiles_tlzkfewew/Medium/tlzkfewew_tier_2/Materials/MI_tlzkfewew.uasset",
+   "Fab/Megascans/Surfaces/Dirty_Ceramic_Tiles_tlzkfewew/Medium/tlzkfewew_tier_2/Textures/T_tlzkfewew_2K_B.uasset",
+   "Fab/Megascans/Surfaces/Dirty_Ceramic_Tiles_tlzkfewew/Medium/tlzkfewew_tier_2/Textures/T_tlzkfewew_2K_N.uasset",
+   "Fab/Megascans/Surfaces/Dirty_Ceramic_Tiles_tlzkfewew/Medium/tlzkfewew_tier_2/Textures/T_tlzkfewew_2K_ORM.uasset"
+  ],
+  "meshes": []
+ },
+ {
   "listing": "030e6a68-657a-4b9d-9124-1af19824e4ce",
   "title": "Dry Fallen Leaves",
   "type": "material",
@@ -639,6 +673,100 @@
    "Fab/Megascans/Surfaces/Dry_Rocky_Sand_xfltaax/Medium/xfltaax_tier_2/Textures/T_xfltaax_2K_B.uasset",
    "Fab/Megascans/Surfaces/Dry_Rocky_Sand_xfltaax/Medium/xfltaax_tier_2/Textures/T_xfltaax_2K_N.uasset",
    "Fab/Megascans/Surfaces/Dry_Rocky_Sand_xfltaax/Medium/xfltaax_tier_2/Textures/T_xfltaax_2K_ORM.uasset"
+  ],
+  "meshes": []
+ },
+ {
+  "listing": "52ca2331-ffac-4b12-bddc-a72dffcff548",
+  "title": "Dusty Concrete Floor",
+  "type": "material",
+  "url": "https://www.fab.com/listings/52ca2331-ffac-4b12-bddc-a72dffcff548",
+  "tier": "mid",
+  "seller": "Quixel Megascans",
+  "plugins": [],
+  "skeletal": [],
+  "files": [
+   "Fab/Megascans/Surfaces/Dusty_Concrete_Floor_wckscdz/Medium/wckscdz_tier_2/Materials/MI_wckscdz.uasset",
+   "Fab/Megascans/Surfaces/Dusty_Concrete_Floor_wckscdz/Medium/wckscdz_tier_2/Textures/T_wckscdz_2K_B.uasset",
+   "Fab/Megascans/Surfaces/Dusty_Concrete_Floor_wckscdz/Medium/wckscdz_tier_2/Textures/T_wckscdz_2K_N.uasset",
+   "Fab/Megascans/Surfaces/Dusty_Concrete_Floor_wckscdz/Medium/wckscdz_tier_2/Textures/T_wckscdz_2K_ORM.uasset"
+  ],
+  "meshes": []
+ },
+ {
+  "listing": "ca06bd2a-1dcb-4fd1-9bac-bb218a2435d4",
+  "title": "Electrical Box",
+  "type": "3d-model",
+  "url": "https://www.fab.com/listings/ca06bd2a-1dcb-4fd1-9bac-bb218a2435d4",
+  "tier": "low",
+  "seller": "Quixel Megascans",
+  "plugins": [],
+  "skeletal": [],
+  "files": [
+   "Fab/Megascans/3D/Electrical_Box_ujyqaelga/Low/ujyqaelga_tier_3/Materials/MI_ujyqaelga.uasset",
+   "Fab/Megascans/3D/Electrical_Box_ujyqaelga/Low/ujyqaelga_tier_3/StaticMeshes/ujyqaelga_tier_3.uasset",
+   "Fab/Megascans/3D/Electrical_Box_ujyqaelga/Low/ujyqaelga_tier_3/Textures/T_ujyqaelga_1K_B.uasset",
+   "Fab/Megascans/3D/Electrical_Box_ujyqaelga/Low/ujyqaelga_tier_3/Textures/T_ujyqaelga_1K_N.uasset",
+   "Fab/Megascans/3D/Electrical_Box_ujyqaelga/Low/ujyqaelga_tier_3/Textures/T_ujyqaelga_1K_ORM.uasset"
+  ],
+  "meshes": [
+   {
+    "mesh": "/Game/Fab/Megascans/3D/Electrical_Box_ujyqaelga/Low/ujyqaelga_tier_3/StaticMeshes/ujyqaelga_tier_3",
+    "triangles": 698,
+    "lods": 1,
+    "nanite": true,
+    "size_m": [
+     0.64,
+     0.41,
+     0.47
+    ]
+   }
+  ]
+ },
+ {
+  "listing": "ff612f42-a707-4412-96b3-7f09748952c3",
+  "title": "Electrical Boxes",
+  "type": "3d-model",
+  "url": "https://www.fab.com/listings/ff612f42-a707-4412-96b3-7f09748952c3",
+  "tier": "low",
+  "seller": "Quixel Megascans",
+  "plugins": [],
+  "skeletal": [],
+  "files": [
+   "Fab/Megascans/3D/Electrical_Boxes_vgyiedcaw/Low/vgyiedcaw_tier_3/Materials/MI_vgyiedcaw.uasset",
+   "Fab/Megascans/3D/Electrical_Boxes_vgyiedcaw/Low/vgyiedcaw_tier_3/StaticMeshes/vgyiedcaw_tier_3.uasset",
+   "Fab/Megascans/3D/Electrical_Boxes_vgyiedcaw/Low/vgyiedcaw_tier_3/Textures/T_vgyiedcaw_1K_B.uasset",
+   "Fab/Megascans/3D/Electrical_Boxes_vgyiedcaw/Low/vgyiedcaw_tier_3/Textures/T_vgyiedcaw_1K_N.uasset",
+   "Fab/Megascans/3D/Electrical_Boxes_vgyiedcaw/Low/vgyiedcaw_tier_3/Textures/T_vgyiedcaw_1K_ORM.uasset"
+  ],
+  "meshes": [
+   {
+    "mesh": "/Game/Fab/Megascans/3D/Electrical_Boxes_vgyiedcaw/Low/vgyiedcaw_tier_3/StaticMeshes/vgyiedcaw_tier_3",
+    "triangles": 2782,
+    "lods": 1,
+    "nanite": true,
+    "size_m": [
+     1.28,
+     0.33,
+     1.63
+    ]
+   }
+  ]
+ },
+ {
+  "listing": "b69fccb7-5e91-4d23-9c21-4dc6ff691cbe",
+  "title": "Fabric Clothes Cotton Twill Weave Gray",
+  "type": "material",
+  "url": "https://www.fab.com/listings/b69fccb7-5e91-4d23-9c21-4dc6ff691cbe",
+  "tier": "mid",
+  "seller": "Quixel Megascans",
+  "plugins": [],
+  "skeletal": [],
+  "files": [
+   "Fab/Megascans/Surfaces/Fabric_Clothes_Cotton_Twill_Weave_Gray_xgbcediqx/Medium/xgbcediqx_tier_2/Materials/MI_xgbcediqx.uasset",
+   "Fab/Megascans/Surfaces/Fabric_Clothes_Cotton_Twill_Weave_Gray_xgbcediqx/Medium/xgbcediqx_tier_2/Textures/T_xgbcediqx_2K_B.uasset",
+   "Fab/Megascans/Surfaces/Fabric_Clothes_Cotton_Twill_Weave_Gray_xgbcediqx/Medium/xgbcediqx_tier_2/Textures/T_xgbcediqx_2K_N.uasset",
+   "Fab/Megascans/Surfaces/Fabric_Clothes_Cotton_Twill_Weave_Gray_xgbcediqx/Medium/xgbcediqx_tier_2/Textures/T_xgbcediqx_2K_ORM.uasset"
   ],
   "meshes": []
  },
@@ -706,6 +834,36 @@
    "Fab/Megascans/Surfaces/Grass_Dried_pjvvL20/Medium/pjvvL20_tier_2/Textures/T_pjvvL20_2K_ORM.uasset"
   ],
   "meshes": []
+ },
+ {
+  "listing": "bdd94d09-702d-42e8-96c4-3a55904ae19e",
+  "title": "Historic Medieval Farm Sack Burlap 02",
+  "type": "3d-model",
+  "url": "https://www.fab.com/listings/bdd94d09-702d-42e8-96c4-3a55904ae19e",
+  "tier": "low",
+  "seller": "Quixel Megascans",
+  "plugins": [],
+  "skeletal": [],
+  "files": [
+   "Fab/Megascans/3D/Historic_Medieval_Farm_Sack_Burlap_02_xiwoaii/Low/SM_xiwoaii_tier_3/Materials/MI_xiwoaii.uasset",
+   "Fab/Megascans/3D/Historic_Medieval_Farm_Sack_Burlap_02_xiwoaii/Low/SM_xiwoaii_tier_3/StaticMeshes/SM_xiwoaii_tier_3.uasset",
+   "Fab/Megascans/3D/Historic_Medieval_Farm_Sack_Burlap_02_xiwoaii/Low/SM_xiwoaii_tier_3/Textures/T_xiwoaii_1k_B.uasset",
+   "Fab/Megascans/3D/Historic_Medieval_Farm_Sack_Burlap_02_xiwoaii/Low/SM_xiwoaii_tier_3/Textures/T_xiwoaii_1k_N.uasset",
+   "Fab/Megascans/3D/Historic_Medieval_Farm_Sack_Burlap_02_xiwoaii/Low/SM_xiwoaii_tier_3/Textures/T_xiwoaii_1k_ORM.uasset"
+  ],
+  "meshes": [
+   {
+    "mesh": "/Game/Fab/Megascans/3D/Historic_Medieval_Farm_Sack_Burlap_02_xiwoaii/Low/SM_xiwoaii_tier_3/StaticMeshes/SM_xiwoaii_tier_3",
+    "triangles": 1186,
+    "lods": 1,
+    "nanite": true,
+    "size_m": [
+     0.56,
+     0.45,
+     0.73
+    ]
+   }
+  ]
  },
  {
   "listing": "98359e0e-8b77-449e-b741-ee3ec8f51264",
@@ -846,6 +1004,265 @@
      3.16,
      4.8,
      1.11
+    ]
+   }
+  ]
+ },
+ {
+  "listing": "5fe8fb42-030e-40fe-bc1d-3a68c0696e52",
+  "title": "Industrial Abandoned Factory Panel Console Modular 01",
+  "type": "3d-model",
+  "url": "https://www.fab.com/listings/5fe8fb42-030e-40fe-bc1d-3a68c0696e52",
+  "tier": "low",
+  "seller": "Quixel Megascans",
+  "plugins": [],
+  "skeletal": [],
+  "files": [
+   "Fab/Megascans/3D/Industrial_Abandoned_Factory_Panel_Console_Modular_01_xk0ldeziy/Low/SM_xk0ldeziy_tier_3/Materials/MI_xk0ldeziy.uasset",
+   "Fab/Megascans/3D/Industrial_Abandoned_Factory_Panel_Console_Modular_01_xk0ldeziy/Low/SM_xk0ldeziy_tier_3/StaticMeshes/xk0ldeziy_LOD0_TIER3_000.uasset",
+   "Fab/Megascans/3D/Industrial_Abandoned_Factory_Panel_Console_Modular_01_xk0ldeziy/Low/SM_xk0ldeziy_tier_3/StaticMeshes/xk0ldeziy_LOD0_TIER3_001.uasset",
+   "Fab/Megascans/3D/Industrial_Abandoned_Factory_Panel_Console_Modular_01_xk0ldeziy/Low/SM_xk0ldeziy_tier_3/StaticMeshes/xk0ldeziy_LOD0_TIER3_002.uasset",
+   "Fab/Megascans/3D/Industrial_Abandoned_Factory_Panel_Console_Modular_01_xk0ldeziy/Low/SM_xk0ldeziy_tier_3/StaticMeshes/xk0ldeziy_LOD0_TIER3_003.uasset",
+   "Fab/Megascans/3D/Industrial_Abandoned_Factory_Panel_Console_Modular_01_xk0ldeziy/Low/SM_xk0ldeziy_tier_3/Textures/T_xk0ldeziy_1k_B-O.uasset",
+   "Fab/Megascans/3D/Industrial_Abandoned_Factory_Panel_Console_Modular_01_xk0ldeziy/Low/SM_xk0ldeziy_tier_3/Textures/T_xk0ldeziy_1k_B-O1.uasset",
+   "Fab/Megascans/3D/Industrial_Abandoned_Factory_Panel_Console_Modular_01_xk0ldeziy/Low/SM_xk0ldeziy_tier_3/Textures/T_xk0ldeziy_1k_N.uasset",
+   "Fab/Megascans/3D/Industrial_Abandoned_Factory_Panel_Console_Modular_01_xk0ldeziy/Low/SM_xk0ldeziy_tier_3/Textures/T_xk0ldeziy_1k_ORM.uasset"
+  ],
+  "meshes": [
+   {
+    "mesh": "/Game/Fab/Megascans/3D/Industrial_Abandoned_Factory_Panel_Console_Modular_01_xk0ldeziy/Low/SM_xk0ldeziy_tier_3/StaticMeshes/xk0ldeziy_LOD0_TIER3_000",
+    "triangles": 256,
+    "lods": 1,
+    "nanite": true,
+    "size_m": [
+     0.5,
+     0.5,
+     2.2
+    ]
+   },
+   {
+    "mesh": "/Game/Fab/Megascans/3D/Industrial_Abandoned_Factory_Panel_Console_Modular_01_xk0ldeziy/Low/SM_xk0ldeziy_tier_3/StaticMeshes/xk0ldeziy_LOD0_TIER3_001",
+    "triangles": 256,
+    "lods": 1,
+    "nanite": true,
+    "size_m": [
+     0.8,
+     0.8,
+     2.2
+    ]
+   },
+   {
+    "mesh": "/Game/Fab/Megascans/3D/Industrial_Abandoned_Factory_Panel_Console_Modular_01_xk0ldeziy/Low/SM_xk0ldeziy_tier_3/StaticMeshes/xk0ldeziy_LOD0_TIER3_002",
+    "triangles": 1626,
+    "lods": 1,
+    "nanite": true,
+    "size_m": [
+     0.8,
+     0.68,
+     2.2
+    ]
+   },
+   {
+    "mesh": "/Game/Fab/Megascans/3D/Industrial_Abandoned_Factory_Panel_Console_Modular_01_xk0ldeziy/Low/SM_xk0ldeziy_tier_3/StaticMeshes/xk0ldeziy_LOD0_TIER3_003",
+    "triangles": 677,
+    "lods": 1,
+    "nanite": true,
+    "size_m": [
+     0.8,
+     0.68,
+     2.2
+    ]
+   }
+  ]
+ },
+ {
+  "listing": "612dc38e-174b-4ce0-8996-35c9882ff6cd",
+  "title": "Industrial Interior Construction Equipment Bucket Plastic White",
+  "type": "3d-model",
+  "url": "https://www.fab.com/listings/612dc38e-174b-4ce0-8996-35c9882ff6cd",
+  "tier": "low",
+  "seller": "Quixel Megascans",
+  "plugins": [],
+  "skeletal": [],
+  "files": [
+   "Fab/Megascans/3D/Industrial_Interior_Construction_Equipment_Bucket_Plastic_White_xi4tehh/Low/SM_xi4tehh_tier_3/Materials/MI_xi4tehh.uasset",
+   "Fab/Megascans/3D/Industrial_Interior_Construction_Equipment_Bucket_Plastic_White_xi4tehh/Low/SM_xi4tehh_tier_3/StaticMeshes/SM_xi4tehh_tier_3.uasset",
+   "Fab/Megascans/3D/Industrial_Interior_Construction_Equipment_Bucket_Plastic_White_xi4tehh/Low/SM_xi4tehh_tier_3/Textures/T_xi4tehh_1k_B.uasset",
+   "Fab/Megascans/3D/Industrial_Interior_Construction_Equipment_Bucket_Plastic_White_xi4tehh/Low/SM_xi4tehh_tier_3/Textures/T_xi4tehh_1k_N.uasset",
+   "Fab/Megascans/3D/Industrial_Interior_Construction_Equipment_Bucket_Plastic_White_xi4tehh/Low/SM_xi4tehh_tier_3/Textures/T_xi4tehh_1k_ORM.uasset"
+  ],
+  "meshes": [
+   {
+    "mesh": "/Game/Fab/Megascans/3D/Industrial_Interior_Construction_Equipment_Bucket_Plastic_White_xi4tehh/Low/SM_xi4tehh_tier_3/StaticMeshes/SM_xi4tehh_tier_3",
+    "triangles": 1474,
+    "lods": 1,
+    "nanite": true,
+    "size_m": [
+     0.32,
+     0.3,
+     0.52
+    ]
+   }
+  ]
+ },
+ {
+  "listing": "90893ea5-4909-4694-9e1b-416162109836",
+  "title": "Industrial Junkyard Storage Pallet Wood Tarp",
+  "type": "3d-model",
+  "url": "https://www.fab.com/listings/90893ea5-4909-4694-9e1b-416162109836",
+  "tier": "low",
+  "seller": "Quixel Megascans",
+  "plugins": [],
+  "skeletal": [],
+  "files": [
+   "Fab/Megascans/3D/Industrial_Junkyard_Storage_Pallet_Wood_Tarp_xiwcfassc/Low/xiwcfassc_tier_3/Materials/MI_xiwcfassc.uasset",
+   "Fab/Megascans/3D/Industrial_Junkyard_Storage_Pallet_Wood_Tarp_xiwcfassc/Low/xiwcfassc_tier_3/StaticMeshes/xiwcfassc_tier_3.uasset",
+   "Fab/Megascans/3D/Industrial_Junkyard_Storage_Pallet_Wood_Tarp_xiwcfassc/Low/xiwcfassc_tier_3/Textures/T_xiwcfassc_1K_B.uasset",
+   "Fab/Megascans/3D/Industrial_Junkyard_Storage_Pallet_Wood_Tarp_xiwcfassc/Low/xiwcfassc_tier_3/Textures/T_xiwcfassc_1K_N.uasset",
+   "Fab/Megascans/3D/Industrial_Junkyard_Storage_Pallet_Wood_Tarp_xiwcfassc/Low/xiwcfassc_tier_3/Textures/T_xiwcfassc_1K_ORM.uasset"
+  ],
+  "meshes": [
+   {
+    "mesh": "/Game/Fab/Megascans/3D/Industrial_Junkyard_Storage_Pallet_Wood_Tarp_xiwcfassc/Low/xiwcfassc_tier_3/StaticMeshes/xiwcfassc_tier_3",
+    "triangles": 5852,
+    "lods": 1,
+    "nanite": true,
+    "size_m": [
+     1.5,
+     1.01,
+     1.04
+    ]
+   }
+  ]
+ },
+ {
+  "listing": "fb702f49-b0ed-42af-a7b6-e75648a86ebd",
+  "title": "Industrial Miscellaneous Bed Cushion Fabric Weathered",
+  "type": "3d-model",
+  "url": "https://www.fab.com/listings/fb702f49-b0ed-42af-a7b6-e75648a86ebd",
+  "tier": "low",
+  "seller": "Quixel Megascans",
+  "plugins": [],
+  "skeletal": [],
+  "files": [
+   "Fab/Megascans/3D/Industrial_Miscellaneous_Bed_Cushion_Fabric_Weathered_yjzobe3/Low/SM_yjzobe3_tier_3/Materials/MI_yjzobe3.uasset",
+   "Fab/Megascans/3D/Industrial_Miscellaneous_Bed_Cushion_Fabric_Weathered_yjzobe3/Low/SM_yjzobe3_tier_3/StaticMeshes/SM_yjzobe3_tier_3.uasset",
+   "Fab/Megascans/3D/Industrial_Miscellaneous_Bed_Cushion_Fabric_Weathered_yjzobe3/Low/SM_yjzobe3_tier_3/Textures/T_yjzobe3_1k_B.uasset",
+   "Fab/Megascans/3D/Industrial_Miscellaneous_Bed_Cushion_Fabric_Weathered_yjzobe3/Low/SM_yjzobe3_tier_3/Textures/T_yjzobe3_1k_N.uasset",
+   "Fab/Megascans/3D/Industrial_Miscellaneous_Bed_Cushion_Fabric_Weathered_yjzobe3/Low/SM_yjzobe3_tier_3/Textures/T_yjzobe3_1k_ORM.uasset"
+  ],
+  "meshes": [
+   {
+    "mesh": "/Game/Fab/Megascans/3D/Industrial_Miscellaneous_Bed_Cushion_Fabric_Weathered_yjzobe3/Low/SM_yjzobe3_tier_3/StaticMeshes/SM_yjzobe3_tier_3",
+    "triangles": 1400,
+    "lods": 1,
+    "nanite": true,
+    "size_m": [
+     1.34,
+     0.53,
+     0.08
+    ]
+   }
+  ]
+ },
+ {
+  "listing": "de4d3ca1-ca37-4416-a89e-0a90f4875d2c",
+  "title": "Industrial Purification Plant Valve Metal Rusty 09",
+  "type": "3d-model",
+  "url": "https://www.fab.com/listings/de4d3ca1-ca37-4416-a89e-0a90f4875d2c",
+  "tier": "low",
+  "seller": "Quixel Megascans",
+  "plugins": [],
+  "skeletal": [],
+  "files": [
+   "Fab/Megascans/3D/Industrial_Purification_Plant_Valve_Metal_Rusty_09_xmqgcea/Low/SM_xmqgcea_tier_3/Materials/MI_xmqgcea.uasset",
+   "Fab/Megascans/3D/Industrial_Purification_Plant_Valve_Metal_Rusty_09_xmqgcea/Low/SM_xmqgcea_tier_3/StaticMeshes/xmqgcea_LOD3_TIER3_000.uasset",
+   "Fab/Megascans/3D/Industrial_Purification_Plant_Valve_Metal_Rusty_09_xmqgcea/Low/SM_xmqgcea_tier_3/StaticMeshes/xmqgcea_LOD3_TIER3_001.uasset",
+   "Fab/Megascans/3D/Industrial_Purification_Plant_Valve_Metal_Rusty_09_xmqgcea/Low/SM_xmqgcea_tier_3/Textures/T_xmqgcea_1k_B.uasset",
+   "Fab/Megascans/3D/Industrial_Purification_Plant_Valve_Metal_Rusty_09_xmqgcea/Low/SM_xmqgcea_tier_3/Textures/T_xmqgcea_1k_N.uasset",
+   "Fab/Megascans/3D/Industrial_Purification_Plant_Valve_Metal_Rusty_09_xmqgcea/Low/SM_xmqgcea_tier_3/Textures/T_xmqgcea_1k_ORM.uasset"
+  ],
+  "meshes": [
+   {
+    "mesh": "/Game/Fab/Megascans/3D/Industrial_Purification_Plant_Valve_Metal_Rusty_09_xmqgcea/Low/SM_xmqgcea_tier_3/StaticMeshes/xmqgcea_LOD3_TIER3_001",
+    "triangles": 714,
+    "lods": 1,
+    "nanite": true,
+    "size_m": [
+     0.39,
+     0.22,
+     0.4
+    ]
+   },
+   {
+    "mesh": "/Game/Fab/Megascans/3D/Industrial_Purification_Plant_Valve_Metal_Rusty_09_xmqgcea/Low/SM_xmqgcea_tier_3/StaticMeshes/xmqgcea_LOD3_TIER3_000",
+    "triangles": 1312,
+    "lods": 1,
+    "nanite": true,
+    "size_m": [
+     0.4,
+     0.4,
+     1.09
+    ]
+   }
+  ]
+ },
+ {
+  "listing": "b0dc4774-3b5d-4ab4-9f91-0f3a164cfefa",
+  "title": "Industrial Sawmill Electrical Switch Plastic Weathered",
+  "type": "3d-model",
+  "url": "https://www.fab.com/listings/b0dc4774-3b5d-4ab4-9f91-0f3a164cfefa",
+  "tier": "low",
+  "seller": "Quixel Megascans",
+  "plugins": [],
+  "skeletal": [],
+  "files": [
+   "Fab/Megascans/3D/Industrial_Sawmill_Electrical_Switch_Plastic_Weathered_ybjsdbu/Low/SM_ybjsdbu_tier_3/Materials/MI_ybjsdbu.uasset",
+   "Fab/Megascans/3D/Industrial_Sawmill_Electrical_Switch_Plastic_Weathered_ybjsdbu/Low/SM_ybjsdbu_tier_3/StaticMeshes/SM_ybjsdbu_tier_3.uasset",
+   "Fab/Megascans/3D/Industrial_Sawmill_Electrical_Switch_Plastic_Weathered_ybjsdbu/Low/SM_ybjsdbu_tier_3/Textures/T_ybjsdbu_1k_B.uasset",
+   "Fab/Megascans/3D/Industrial_Sawmill_Electrical_Switch_Plastic_Weathered_ybjsdbu/Low/SM_ybjsdbu_tier_3/Textures/T_ybjsdbu_1k_N.uasset",
+   "Fab/Megascans/3D/Industrial_Sawmill_Electrical_Switch_Plastic_Weathered_ybjsdbu/Low/SM_ybjsdbu_tier_3/Textures/T_ybjsdbu_1k_ORM.uasset"
+  ],
+  "meshes": [
+   {
+    "mesh": "/Game/Fab/Megascans/3D/Industrial_Sawmill_Electrical_Switch_Plastic_Weathered_ybjsdbu/Low/SM_ybjsdbu_tier_3/StaticMeshes/SM_ybjsdbu_tier_3",
+    "triangles": 2144,
+    "lods": 1,
+    "nanite": true,
+    "size_m": [
+     0.1,
+     0.12,
+     0.17
+    ]
+   }
+  ]
+ },
+ {
+  "listing": "9f3a67a5-a115-4bd0-8e25-aefa8238c0bb",
+  "title": "Jerrycan",
+  "type": "3d-model",
+  "url": "https://www.fab.com/listings/9f3a67a5-a115-4bd0-8e25-aefa8238c0bb",
+  "tier": "low",
+  "seller": "Quixel Megascans",
+  "plugins": [],
+  "skeletal": [],
+  "files": [
+   "Fab/Megascans/3D/Jerrycan_ucuwaddfa/Low/ucuwaddfa_tier_3/Materials/MI_ucuwaddfa.uasset",
+   "Fab/Megascans/3D/Jerrycan_ucuwaddfa/Low/ucuwaddfa_tier_3/StaticMeshes/ucuwaddfa_tier_3.uasset",
+   "Fab/Megascans/3D/Jerrycan_ucuwaddfa/Low/ucuwaddfa_tier_3/Textures/T_ucuwaddfa_1K_B.uasset",
+   "Fab/Megascans/3D/Jerrycan_ucuwaddfa/Low/ucuwaddfa_tier_3/Textures/T_ucuwaddfa_1K_N.uasset",
+   "Fab/Megascans/3D/Jerrycan_ucuwaddfa/Low/ucuwaddfa_tier_3/Textures/T_ucuwaddfa_1K_ORM.uasset"
+  ],
+  "meshes": [
+   {
+    "mesh": "/Game/Fab/Megascans/3D/Jerrycan_ucuwaddfa/Low/ucuwaddfa_tier_3/StaticMeshes/ucuwaddfa_tier_3",
+    "triangles": 1482,
+    "lods": 1,
+    "nanite": true,
+    "size_m": [
+     0.32,
+     0.16,
+     0.43
     ]
    }
   ]
@@ -1092,6 +1509,96 @@
   ]
  },
  {
+  "listing": "d769a814-7765-4a5c-a7fa-ed6c80ba249e",
+  "title": "Metal Table",
+  "type": "3d-model",
+  "url": "https://www.fab.com/listings/d769a814-7765-4a5c-a7fa-ed6c80ba249e",
+  "tier": "low",
+  "seller": "Quixel Megascans",
+  "plugins": [],
+  "skeletal": [],
+  "files": [
+   "Fab/Megascans/3D/Metal_Table_vhtpearaw/Low/SM_vhtpearaw_tier_3/Materials/MI_vhtpearaw.uasset",
+   "Fab/Megascans/3D/Metal_Table_vhtpearaw/Low/SM_vhtpearaw_tier_3/StaticMeshes/SM_vhtpearaw_tier_3.uasset",
+   "Fab/Megascans/3D/Metal_Table_vhtpearaw/Low/SM_vhtpearaw_tier_3/Textures/T_vhtpearaw_1k_B.uasset",
+   "Fab/Megascans/3D/Metal_Table_vhtpearaw/Low/SM_vhtpearaw_tier_3/Textures/T_vhtpearaw_1k_N.uasset",
+   "Fab/Megascans/3D/Metal_Table_vhtpearaw/Low/SM_vhtpearaw_tier_3/Textures/T_vhtpearaw_1k_ORM.uasset"
+  ],
+  "meshes": [
+   {
+    "mesh": "/Game/Fab/Megascans/3D/Metal_Table_vhtpearaw/Low/SM_vhtpearaw_tier_3/StaticMeshes/SM_vhtpearaw_tier_3",
+    "triangles": 1750,
+    "lods": 1,
+    "nanite": true,
+    "size_m": [
+     3.36,
+     0.59,
+     0.86
+    ]
+   }
+  ]
+ },
+ {
+  "listing": "5b5be8ad-3f80-46c0-963d-1dac6d135cef",
+  "title": "Metal Toolbox",
+  "type": "3d-model",
+  "url": "https://www.fab.com/listings/5b5be8ad-3f80-46c0-963d-1dac6d135cef",
+  "tier": "low",
+  "seller": "Quixel Megascans",
+  "plugins": [],
+  "skeletal": [],
+  "files": [
+   "Fab/Megascans/3D/Metal_Toolbox_vhvpado/Low/SM_vhvpado_tier_3/Materials/MI_vhvpado.uasset",
+   "Fab/Megascans/3D/Metal_Toolbox_vhvpado/Low/SM_vhvpado_tier_3/StaticMeshes/SM_vhvpado_tier_3.uasset",
+   "Fab/Megascans/3D/Metal_Toolbox_vhvpado/Low/SM_vhvpado_tier_3/Textures/T_vhvpado_1k_B.uasset",
+   "Fab/Megascans/3D/Metal_Toolbox_vhvpado/Low/SM_vhvpado_tier_3/Textures/T_vhvpado_1k_N.uasset",
+   "Fab/Megascans/3D/Metal_Toolbox_vhvpado/Low/SM_vhvpado_tier_3/Textures/T_vhvpado_1k_ORM.uasset"
+  ],
+  "meshes": [
+   {
+    "mesh": "/Game/Fab/Megascans/3D/Metal_Toolbox_vhvpado/Low/SM_vhvpado_tier_3/StaticMeshes/SM_vhvpado_tier_3",
+    "triangles": 2955,
+    "lods": 1,
+    "nanite": true,
+    "size_m": [
+     0.45,
+     0.22,
+     0.28
+    ]
+   }
+  ]
+ },
+ {
+  "listing": "b6989eea-8b04-409a-b008-52c90dbc1a48",
+  "title": "Military Trenches Barrier Sandbag Canvas 01",
+  "type": "3d-model",
+  "url": "https://www.fab.com/listings/b6989eea-8b04-409a-b008-52c90dbc1a48",
+  "tier": "low",
+  "seller": "Quixel Megascans",
+  "plugins": [],
+  "skeletal": [],
+  "files": [
+   "Fab/Megascans/3D/Military_Trenches_Barrier_Sandbag_Canvas_01_yd0laif/Low/SM_yd0laif_tier_3/Materials/MI_yd0laif.uasset",
+   "Fab/Megascans/3D/Military_Trenches_Barrier_Sandbag_Canvas_01_yd0laif/Low/SM_yd0laif_tier_3/StaticMeshes/SM_yd0laif_tier_3.uasset",
+   "Fab/Megascans/3D/Military_Trenches_Barrier_Sandbag_Canvas_01_yd0laif/Low/SM_yd0laif_tier_3/Textures/T_yd0laif_1k_B.uasset",
+   "Fab/Megascans/3D/Military_Trenches_Barrier_Sandbag_Canvas_01_yd0laif/Low/SM_yd0laif_tier_3/Textures/T_yd0laif_1k_N.uasset",
+   "Fab/Megascans/3D/Military_Trenches_Barrier_Sandbag_Canvas_01_yd0laif/Low/SM_yd0laif_tier_3/Textures/T_yd0laif_1k_ORM.uasset"
+  ],
+  "meshes": [
+   {
+    "mesh": "/Game/Fab/Megascans/3D/Military_Trenches_Barrier_Sandbag_Canvas_01_yd0laif/Low/SM_yd0laif_tier_3/StaticMeshes/SM_yd0laif_tier_3",
+    "triangles": 3292,
+    "lods": 1,
+    "nanite": true,
+    "size_m": [
+     3.37,
+     0.35,
+     0.42
+    ]
+   }
+  ]
+ },
+ {
   "listing": "3b401ef0-0308-4a78-b61d-5f27328826cf",
   "title": "Military Trenches Debris Patch Rock S 01",
   "type": "3d-model",
@@ -1117,6 +1624,146 @@
      0.33,
      0.22,
      0.05
+    ]
+   }
+  ]
+ },
+ {
+  "listing": "b57f711b-8745-463b-8c4e-43dd313dc3ff",
+  "title": "Military Trenches Detail Sandbag Canvas",
+  "type": "material",
+  "url": "https://www.fab.com/listings/b57f711b-8745-463b-8c4e-43dd313dc3ff",
+  "tier": "mid",
+  "seller": "Quixel Megascans",
+  "plugins": [
+   "Bridge"
+  ],
+  "skeletal": [],
+  "files": [
+   "Fab/Megascans/Surfaces/Military_Trenches_Detail_Sandbag_Canvas_ydzoagbga/Medium/ydzoagbga_tier_2/Materials/MI_ydzoagbga.uasset",
+   "Fab/Megascans/Surfaces/Military_Trenches_Detail_Sandbag_Canvas_ydzoagbga/Medium/ydzoagbga_tier_2/Textures/T_ydzoagbga_2k_B.uasset",
+   "Fab/Megascans/Surfaces/Military_Trenches_Detail_Sandbag_Canvas_ydzoagbga/Medium/ydzoagbga_tier_2/Textures/T_ydzoagbga_2k_H.uasset",
+   "Fab/Megascans/Surfaces/Military_Trenches_Detail_Sandbag_Canvas_ydzoagbga/Medium/ydzoagbga_tier_2/Textures/T_ydzoagbga_2k_N.uasset",
+   "Fab/Megascans/Surfaces/Military_Trenches_Detail_Sandbag_Canvas_ydzoagbga/Medium/ydzoagbga_tier_2/Textures/T_ydzoagbga_2k_ORM.uasset"
+  ],
+  "meshes": []
+ },
+ {
+  "listing": "a08111c9-a69a-4f03-a8ce-45d283ed6edc",
+  "title": "Military Trenches Pile Sandbag Canvas 01",
+  "type": "3d-model",
+  "url": "https://www.fab.com/listings/a08111c9-a69a-4f03-a8ce-45d283ed6edc",
+  "tier": "low",
+  "seller": "Quixel Megascans",
+  "plugins": [],
+  "skeletal": [],
+  "files": [
+   "Fab/Megascans/3D/Military_Trenches_Pile_Sandbag_Canvas_01_yd0tae2/Low/SM_yd0tae2_tier_3/Materials/MI_yd0tae2.uasset",
+   "Fab/Megascans/3D/Military_Trenches_Pile_Sandbag_Canvas_01_yd0tae2/Low/SM_yd0tae2_tier_3/StaticMeshes/SM_yd0tae2_tier_3.uasset",
+   "Fab/Megascans/3D/Military_Trenches_Pile_Sandbag_Canvas_01_yd0tae2/Low/SM_yd0tae2_tier_3/Textures/T_yd0tae2_1k_B.uasset",
+   "Fab/Megascans/3D/Military_Trenches_Pile_Sandbag_Canvas_01_yd0tae2/Low/SM_yd0tae2_tier_3/Textures/T_yd0tae2_1k_N.uasset",
+   "Fab/Megascans/3D/Military_Trenches_Pile_Sandbag_Canvas_01_yd0tae2/Low/SM_yd0tae2_tier_3/Textures/T_yd0tae2_1k_ORM.uasset"
+  ],
+  "meshes": [
+   {
+    "mesh": "/Game/Fab/Megascans/3D/Military_Trenches_Pile_Sandbag_Canvas_01_yd0tae2/Low/SM_yd0tae2_tier_3/StaticMeshes/SM_yd0tae2_tier_3",
+    "triangles": 2763,
+    "lods": 1,
+    "nanite": true,
+    "size_m": [
+     0.96,
+     0.85,
+     0.41
+    ]
+   }
+  ]
+ },
+ {
+  "listing": "2975fab6-4b49-42ee-a80f-92a34695a03e",
+  "title": "Military Trenches Storage Crate Wood M 01",
+  "type": "3d-model",
+  "url": "https://www.fab.com/listings/2975fab6-4b49-42ee-a80f-92a34695a03e",
+  "tier": "low",
+  "seller": "Quixel Megascans",
+  "plugins": [],
+  "skeletal": [],
+  "files": [
+   "Fab/Megascans/3D/Military_Trenches_Storage_Crate_Wood_M_01_ydxseav/Low/SM_ydxseav_tier_3/Materials/MI_ydxseav.uasset",
+   "Fab/Megascans/3D/Military_Trenches_Storage_Crate_Wood_M_01_ydxseav/Low/SM_ydxseav_tier_3/StaticMeshes/SM_ydxseav_tier_3.uasset",
+   "Fab/Megascans/3D/Military_Trenches_Storage_Crate_Wood_M_01_ydxseav/Low/SM_ydxseav_tier_3/Textures/T_ydxseav_1k_B.uasset",
+   "Fab/Megascans/3D/Military_Trenches_Storage_Crate_Wood_M_01_ydxseav/Low/SM_ydxseav_tier_3/Textures/T_ydxseav_1k_N.uasset",
+   "Fab/Megascans/3D/Military_Trenches_Storage_Crate_Wood_M_01_ydxseav/Low/SM_ydxseav_tier_3/Textures/T_ydxseav_1k_ORM.uasset"
+  ],
+  "meshes": [
+   {
+    "mesh": "/Game/Fab/Megascans/3D/Military_Trenches_Storage_Crate_Wood_M_01_ydxseav/Low/SM_ydxseav_tier_3/StaticMeshes/SM_ydxseav_tier_3",
+    "triangles": 1322,
+    "lods": 1,
+    "nanite": true,
+    "size_m": [
+     0.67,
+     0.22,
+     0.29
+    ]
+   }
+  ]
+ },
+ {
+  "listing": "d8dbf7c6-fb27-4ee6-b5d3-73c6e0834b42",
+  "title": "Military Trenches Storage Crate Wood S 02",
+  "type": "3d-model",
+  "url": "https://www.fab.com/listings/d8dbf7c6-fb27-4ee6-b5d3-73c6e0834b42",
+  "tier": "low",
+  "seller": "Quixel Megascans",
+  "plugins": [],
+  "skeletal": [],
+  "files": [
+   "Fab/Megascans/3D/Military_Trenches_Storage_Crate_Wood_S_02_vlqjdg2/Low/SM_vlqjdg2_tier_3/Materials/MI_vlqjdg2.uasset",
+   "Fab/Megascans/3D/Military_Trenches_Storage_Crate_Wood_S_02_vlqjdg2/Low/SM_vlqjdg2_tier_3/StaticMeshes/SM_vlqjdg2_tier_3.uasset",
+   "Fab/Megascans/3D/Military_Trenches_Storage_Crate_Wood_S_02_vlqjdg2/Low/SM_vlqjdg2_tier_3/Textures/T_vlqjdg2_1k_B.uasset",
+   "Fab/Megascans/3D/Military_Trenches_Storage_Crate_Wood_S_02_vlqjdg2/Low/SM_vlqjdg2_tier_3/Textures/T_vlqjdg2_1k_N.uasset",
+   "Fab/Megascans/3D/Military_Trenches_Storage_Crate_Wood_S_02_vlqjdg2/Low/SM_vlqjdg2_tier_3/Textures/T_vlqjdg2_1k_ORM.uasset"
+  ],
+  "meshes": [
+   {
+    "mesh": "/Game/Fab/Megascans/3D/Military_Trenches_Storage_Crate_Wood_S_02_vlqjdg2/Low/SM_vlqjdg2_tier_3/StaticMeshes/SM_vlqjdg2_tier_3",
+    "triangles": 1444,
+    "lods": 1,
+    "nanite": true,
+    "size_m": [
+     0.45,
+     0.38,
+     0.16
+    ]
+   }
+  ]
+ },
+ {
+  "listing": "5df628a8-1012-4cf6-93dd-7f74c2f0dbf4",
+  "title": "Military Wooden Box",
+  "type": "3d-model",
+  "url": "https://www.fab.com/listings/5df628a8-1012-4cf6-93dd-7f74c2f0dbf4",
+  "tier": "low",
+  "seller": "Quixel Megascans",
+  "plugins": [],
+  "skeletal": [],
+  "files": [
+   "Fab/Megascans/3D/Military_Wooden_Box_ud4nfhofa/Low/SM_ud4nfhofa_tier_3/Materials/MI_ud4nfhofa.uasset",
+   "Fab/Megascans/3D/Military_Wooden_Box_ud4nfhofa/Low/SM_ud4nfhofa_tier_3/StaticMeshes/SM_ud4nfhofa_tier_3.uasset",
+   "Fab/Megascans/3D/Military_Wooden_Box_ud4nfhofa/Low/SM_ud4nfhofa_tier_3/Textures/T_ud4nfhofa_1k_B.uasset",
+   "Fab/Megascans/3D/Military_Wooden_Box_ud4nfhofa/Low/SM_ud4nfhofa_tier_3/Textures/T_ud4nfhofa_1k_N.uasset",
+   "Fab/Megascans/3D/Military_Wooden_Box_ud4nfhofa/Low/SM_ud4nfhofa_tier_3/Textures/T_ud4nfhofa_1k_ORM.uasset"
+  ],
+  "meshes": [
+   {
+    "mesh": "/Game/Fab/Megascans/3D/Military_Wooden_Box_ud4nfhofa/Low/SM_ud4nfhofa_tier_3/StaticMeshes/SM_ud4nfhofa_tier_3",
+    "triangles": 310,
+    "lods": 1,
+    "nanite": true,
+    "size_m": [
+     0.3,
+     0.24,
+     0.12
     ]
    }
   ]
@@ -1252,6 +1899,84 @@
   ]
  },
  {
+  "listing": "9e06c8b5-5eb5-404d-99df-736231458e14",
+  "title": "Old Military Trunk",
+  "type": "3d-model",
+  "url": "https://www.fab.com/listings/9e06c8b5-5eb5-404d-99df-736231458e14",
+  "tier": "low",
+  "seller": "Quixel Megascans",
+  "plugins": [],
+  "skeletal": [],
+  "files": [
+   "Fab/Megascans/3D/Old_Military_Trunk_uh2ucdkfa/Low/SM_uh2ucdkfa_tier_3/Materials/MI_uh2ucdkfa.uasset",
+   "Fab/Megascans/3D/Old_Military_Trunk_uh2ucdkfa/Low/SM_uh2ucdkfa_tier_3/StaticMeshes/SM_uh2ucdkfa_tier_3.uasset",
+   "Fab/Megascans/3D/Old_Military_Trunk_uh2ucdkfa/Low/SM_uh2ucdkfa_tier_3/Textures/T_uh2ucdkfa_1k_B.uasset",
+   "Fab/Megascans/3D/Old_Military_Trunk_uh2ucdkfa/Low/SM_uh2ucdkfa_tier_3/Textures/T_uh2ucdkfa_1k_N.uasset",
+   "Fab/Megascans/3D/Old_Military_Trunk_uh2ucdkfa/Low/SM_uh2ucdkfa_tier_3/Textures/T_uh2ucdkfa_1k_ORM.uasset"
+  ],
+  "meshes": [
+   {
+    "mesh": "/Game/Fab/Megascans/3D/Old_Military_Trunk_uh2ucdkfa/Low/SM_uh2ucdkfa_tier_3/StaticMeshes/SM_uh2ucdkfa_tier_3",
+    "triangles": 666,
+    "lods": 1,
+    "nanite": true,
+    "size_m": [
+     0.62,
+     0.42,
+     0.41
+    ]
+   }
+  ]
+ },
+ {
+  "listing": "0d9c3130-a796-4e2f-a444-706f69420663",
+  "title": "Painted Metal Sheet",
+  "type": "material",
+  "url": "https://www.fab.com/listings/0d9c3130-a796-4e2f-a444-706f69420663",
+  "tier": "mid",
+  "seller": "Quixel Megascans",
+  "plugins": [],
+  "skeletal": [],
+  "files": [
+   "Fab/Megascans/Surfaces/Painted_Metal_Sheet_xeutbhl/Medium/xeutbhl_tier_2/Materials/MI_xeutbhl.uasset",
+   "Fab/Megascans/Surfaces/Painted_Metal_Sheet_xeutbhl/Medium/xeutbhl_tier_2/Textures/T_xeutbhl_2k_B.uasset",
+   "Fab/Megascans/Surfaces/Painted_Metal_Sheet_xeutbhl/Medium/xeutbhl_tier_2/Textures/T_xeutbhl_2k_H.uasset",
+   "Fab/Megascans/Surfaces/Painted_Metal_Sheet_xeutbhl/Medium/xeutbhl_tier_2/Textures/T_xeutbhl_2k_N.uasset",
+   "Fab/Megascans/Surfaces/Painted_Metal_Sheet_xeutbhl/Medium/xeutbhl_tier_2/Textures/T_xeutbhl_2k_ORM.uasset"
+  ],
+  "meshes": []
+ },
+ {
+  "listing": "e3860f23-bbe2-4252-aebc-e5268a6aa395",
+  "title": "Plastic Drum",
+  "type": "3d-model",
+  "url": "https://www.fab.com/listings/e3860f23-bbe2-4252-aebc-e5268a6aa395",
+  "tier": "low",
+  "seller": "Quixel Megascans",
+  "plugins": [],
+  "skeletal": [],
+  "files": [
+   "Fab/Megascans/3D/Plastic_Drum_vgyiciqaw/Low/vgyiciqaw_tier_3/Materials/MI_vgyiciqaw.uasset",
+   "Fab/Megascans/3D/Plastic_Drum_vgyiciqaw/Low/vgyiciqaw_tier_3/StaticMeshes/vgyiciqaw_tier_3.uasset",
+   "Fab/Megascans/3D/Plastic_Drum_vgyiciqaw/Low/vgyiciqaw_tier_3/Textures/T_vgyiciqaw_1K_B.uasset",
+   "Fab/Megascans/3D/Plastic_Drum_vgyiciqaw/Low/vgyiciqaw_tier_3/Textures/T_vgyiciqaw_1K_N.uasset",
+   "Fab/Megascans/3D/Plastic_Drum_vgyiciqaw/Low/vgyiciqaw_tier_3/Textures/T_vgyiciqaw_1K_ORM.uasset"
+  ],
+  "meshes": [
+   {
+    "mesh": "/Game/Fab/Megascans/3D/Plastic_Drum_vgyiciqaw/Low/vgyiciqaw_tier_3/StaticMeshes/vgyiciqaw_tier_3",
+    "triangles": 1262,
+    "lods": 1,
+    "nanite": true,
+    "size_m": [
+     0.48,
+     0.48,
+     0.64
+    ]
+   }
+  ]
+ },
+ {
   "listing": "97662b16-c6f6-48c9-9cbc-25b1ccf7b7f6",
   "title": "Quarry Cliff",
   "type": "3d-model",
@@ -1268,6 +1993,36 @@
    "Fab/Megascans/3D/Quarry_Cliff_ubhubhyda/Medium/ubhubhyda_tier_2/Textures/T_ubhubhyda_2K_ORM.uasset"
   ],
   "meshes": []
+ },
+ {
+  "listing": "1954383e-0f14-40b9-b7ad-83942e6bd733",
+  "title": "Residential European Rural Utensil Pot Iron 02",
+  "type": "3d-model",
+  "url": "https://www.fab.com/listings/1954383e-0f14-40b9-b7ad-83942e6bd733",
+  "tier": "low",
+  "seller": "Quixel Megascans",
+  "plugins": [],
+  "skeletal": [],
+  "files": [
+   "Fab/Megascans/3D/Residential_European_Rural_Utensil_Pot_Iron_02_wdktcix/Low/SM_wdktcix_tier_3/Materials/MI_wdktcix.uasset",
+   "Fab/Megascans/3D/Residential_European_Rural_Utensil_Pot_Iron_02_wdktcix/Low/SM_wdktcix_tier_3/StaticMeshes/SM_wdktcix_tier_3.uasset",
+   "Fab/Megascans/3D/Residential_European_Rural_Utensil_Pot_Iron_02_wdktcix/Low/SM_wdktcix_tier_3/Textures/T_wdktcix_1k_B.uasset",
+   "Fab/Megascans/3D/Residential_European_Rural_Utensil_Pot_Iron_02_wdktcix/Low/SM_wdktcix_tier_3/Textures/T_wdktcix_1k_N.uasset",
+   "Fab/Megascans/3D/Residential_European_Rural_Utensil_Pot_Iron_02_wdktcix/Low/SM_wdktcix_tier_3/Textures/T_wdktcix_1k_ORM.uasset"
+  ],
+  "meshes": [
+   {
+    "mesh": "/Game/Fab/Megascans/3D/Residential_European_Rural_Utensil_Pot_Iron_02_wdktcix/Low/SM_wdktcix_tier_3/StaticMeshes/SM_wdktcix_tier_3",
+    "triangles": 1124,
+    "lods": 1,
+    "nanite": true,
+    "size_m": [
+     0.34,
+     0.29,
+     0.3
+    ]
+   }
+  ]
  },
  {
   "listing": "2038403b-552c-49cd-8746-eb32d85f22b6",
@@ -1315,6 +2070,231 @@
     ]
    }
   ]
+ },
+ {
+  "listing": "aa75734c-dde3-4afe-9836-67c2a630b00b",
+  "title": "Rusty Hammer",
+  "type": "3d-model",
+  "url": "https://www.fab.com/listings/aa75734c-dde3-4afe-9836-67c2a630b00b",
+  "tier": "low",
+  "seller": "Quixel Megascans",
+  "plugins": [],
+  "skeletal": [],
+  "files": [
+   "Fab/Megascans/3D/Rusty_Hammer_tmrldgyhw/Low/SM_tmrldgyhw_tier_3/Materials/MI_tmrldgyhw.uasset",
+   "Fab/Megascans/3D/Rusty_Hammer_tmrldgyhw/Low/SM_tmrldgyhw_tier_3/StaticMeshes/SM_tmrldgyhw_tier_3.uasset",
+   "Fab/Megascans/3D/Rusty_Hammer_tmrldgyhw/Low/SM_tmrldgyhw_tier_3/Textures/T_tmrldgyhw_1k_B.uasset",
+   "Fab/Megascans/3D/Rusty_Hammer_tmrldgyhw/Low/SM_tmrldgyhw_tier_3/Textures/T_tmrldgyhw_1k_N.uasset",
+   "Fab/Megascans/3D/Rusty_Hammer_tmrldgyhw/Low/SM_tmrldgyhw_tier_3/Textures/T_tmrldgyhw_1k_ORM.uasset"
+  ],
+  "meshes": [
+   {
+    "mesh": "/Game/Fab/Megascans/3D/Rusty_Hammer_tmrldgyhw/Low/SM_tmrldgyhw_tier_3/StaticMeshes/SM_tmrldgyhw_tier_3",
+    "triangles": 130,
+    "lods": 1,
+    "nanite": true,
+    "size_m": [
+     0.36,
+     0.13,
+     0.04
+    ]
+   }
+  ]
+ },
+ {
+  "listing": "4d80f40f-e208-422b-bd1d-190c56569a8a",
+  "title": "Rusty Hand Saw",
+  "type": "3d-model",
+  "url": "https://www.fab.com/listings/4d80f40f-e208-422b-bd1d-190c56569a8a",
+  "tier": "low",
+  "seller": "Quixel Megascans",
+  "plugins": [],
+  "skeletal": [],
+  "files": [
+   "Fab/Megascans/3D/Rusty_Hand_Saw_wlkldew/Low/wlkldew_tier_3/Materials/MI_wlkldew.uasset",
+   "Fab/Megascans/3D/Rusty_Hand_Saw_wlkldew/Low/wlkldew_tier_3/StaticMeshes/wlkldew_tier_3.uasset",
+   "Fab/Megascans/3D/Rusty_Hand_Saw_wlkldew/Low/wlkldew_tier_3/Textures/T_wlkldew_1K_B.uasset",
+   "Fab/Megascans/3D/Rusty_Hand_Saw_wlkldew/Low/wlkldew_tier_3/Textures/T_wlkldew_1K_N.uasset",
+   "Fab/Megascans/3D/Rusty_Hand_Saw_wlkldew/Low/wlkldew_tier_3/Textures/T_wlkldew_1K_ORM.uasset"
+  ],
+  "meshes": [
+   {
+    "mesh": "/Game/Fab/Megascans/3D/Rusty_Hand_Saw_wlkldew/Low/wlkldew_tier_3/StaticMeshes/wlkldew_tier_3",
+    "triangles": 778,
+    "lods": 1,
+    "nanite": true,
+    "size_m": [
+     0.36,
+     0.11,
+     0.02
+    ]
+   }
+  ]
+ },
+ {
+  "listing": "0e8e7e30-23e3-47ec-86a0-fc69ea0b8d65",
+  "title": "Rusty Metal Barrel",
+  "type": "3d-model",
+  "url": "https://www.fab.com/listings/0e8e7e30-23e3-47ec-86a0-fc69ea0b8d65",
+  "tier": "low",
+  "seller": "Quixel Megascans",
+  "plugins": [],
+  "skeletal": [],
+  "files": [
+   "Fab/Megascans/3D/Rusty_Metal_Barrel_teufceuda/Low/teufceuda_tier_3/Materials/MI_teufceuda.uasset",
+   "Fab/Megascans/3D/Rusty_Metal_Barrel_teufceuda/Low/teufceuda_tier_3/StaticMeshes/teufceuda_tier_3.uasset",
+   "Fab/Megascans/3D/Rusty_Metal_Barrel_teufceuda/Low/teufceuda_tier_3/Textures/T_teufceuda_1K_B.uasset",
+   "Fab/Megascans/3D/Rusty_Metal_Barrel_teufceuda/Low/teufceuda_tier_3/Textures/T_teufceuda_1K_N.uasset",
+   "Fab/Megascans/3D/Rusty_Metal_Barrel_teufceuda/Low/teufceuda_tier_3/Textures/T_teufceuda_1K_ORM.uasset"
+  ],
+  "meshes": [
+   {
+    "mesh": "/Game/Fab/Megascans/3D/Rusty_Metal_Barrel_teufceuda/Low/teufceuda_tier_3/StaticMeshes/teufceuda_tier_3",
+    "triangles": 894,
+    "lods": 1,
+    "nanite": true,
+    "size_m": [
+     0.59,
+     0.59,
+     0.88
+    ]
+   }
+  ]
+ },
+ {
+  "listing": "8defe8ec-f655-4e87-8fde-1689af94597c",
+  "title": "Rusty Metal Barrel",
+  "type": "3d-model",
+  "url": "https://www.fab.com/listings/8defe8ec-f655-4e87-8fde-1689af94597c",
+  "tier": "low",
+  "seller": "Quixel Megascans",
+  "plugins": [],
+  "skeletal": [],
+  "files": [
+   "Fab/Megascans/3D/Rusty_Metal_Barrel_tewscfuda/Low/SM_tewscfuda_tier_3/Materials/MI_tewscfuda.uasset",
+   "Fab/Megascans/3D/Rusty_Metal_Barrel_tewscfuda/Low/SM_tewscfuda_tier_3/StaticMeshes/SM_tewscfuda_tier_3.uasset",
+   "Fab/Megascans/3D/Rusty_Metal_Barrel_tewscfuda/Low/SM_tewscfuda_tier_3/Textures/T_tewscfuda_1k_B.uasset",
+   "Fab/Megascans/3D/Rusty_Metal_Barrel_tewscfuda/Low/SM_tewscfuda_tier_3/Textures/T_tewscfuda_1k_N.uasset",
+   "Fab/Megascans/3D/Rusty_Metal_Barrel_tewscfuda/Low/SM_tewscfuda_tier_3/Textures/T_tewscfuda_1k_ORM.uasset"
+  ],
+  "meshes": [
+   {
+    "mesh": "/Game/Fab/Megascans/3D/Rusty_Metal_Barrel_tewscfuda/Low/SM_tewscfuda_tier_3/StaticMeshes/SM_tewscfuda_tier_3",
+    "triangles": 896,
+    "lods": 1,
+    "nanite": true,
+    "size_m": [
+     0.62,
+     0.66,
+     0.88
+    ]
+   }
+  ]
+ },
+ {
+  "listing": "67e3eb7c-ea67-47a9-9b61-84faad191d24",
+  "title": "Rusty Metal Cabinet",
+  "type": "3d-model",
+  "url": "https://www.fab.com/listings/67e3eb7c-ea67-47a9-9b61-84faad191d24",
+  "tier": "low",
+  "seller": "Quixel Megascans",
+  "plugins": [],
+  "skeletal": [],
+  "files": [
+   "Fab/Megascans/3D/Rusty_Metal_Cabinet_vjhledeaw/Low/vjhledeaw_tier_3/Materials/MI_vjhledeaw.uasset",
+   "Fab/Megascans/3D/Rusty_Metal_Cabinet_vjhledeaw/Low/vjhledeaw_tier_3/StaticMeshes/vjhledeaw_tier_3.uasset",
+   "Fab/Megascans/3D/Rusty_Metal_Cabinet_vjhledeaw/Low/vjhledeaw_tier_3/Textures/T_vjhledeaw_1K_B.uasset",
+   "Fab/Megascans/3D/Rusty_Metal_Cabinet_vjhledeaw/Low/vjhledeaw_tier_3/Textures/T_vjhledeaw_1K_N.uasset",
+   "Fab/Megascans/3D/Rusty_Metal_Cabinet_vjhledeaw/Low/vjhledeaw_tier_3/Textures/T_vjhledeaw_1K_ORM.uasset"
+  ],
+  "meshes": [
+   {
+    "mesh": "/Game/Fab/Megascans/3D/Rusty_Metal_Cabinet_vjhledeaw/Low/vjhledeaw_tier_3/StaticMeshes/vjhledeaw_tier_3",
+    "triangles": 2374,
+    "lods": 1,
+    "nanite": true,
+    "size_m": [
+     0.68,
+     0.52,
+     1.74
+    ]
+   }
+  ]
+ },
+ {
+  "listing": "b8241ec4-ba32-42a9-b990-1667720ecfb9",
+  "title": "Rusty Metal Shelf",
+  "type": "3d-model",
+  "url": "https://www.fab.com/listings/b8241ec4-ba32-42a9-b990-1667720ecfb9",
+  "tier": "low",
+  "seller": "Quixel Megascans",
+  "plugins": [],
+  "skeletal": [],
+  "files": [
+   "Fab/Megascans/3D/Rusty_Metal_Shelf_vhtmaifaw/Low/SM_vhtmaifaw_tier_3/Materials/MI_vhtmaifaw.uasset",
+   "Fab/Megascans/3D/Rusty_Metal_Shelf_vhtmaifaw/Low/SM_vhtmaifaw_tier_3/StaticMeshes/SM_vhtmaifaw_tier_3.uasset",
+   "Fab/Megascans/3D/Rusty_Metal_Shelf_vhtmaifaw/Low/SM_vhtmaifaw_tier_3/Textures/T_vhtmaifaw_1k_B.uasset",
+   "Fab/Megascans/3D/Rusty_Metal_Shelf_vhtmaifaw/Low/SM_vhtmaifaw_tier_3/Textures/T_vhtmaifaw_1k_N.uasset",
+   "Fab/Megascans/3D/Rusty_Metal_Shelf_vhtmaifaw/Low/SM_vhtmaifaw_tier_3/Textures/T_vhtmaifaw_1k_ORM.uasset"
+  ],
+  "meshes": [
+   {
+    "mesh": "/Game/Fab/Megascans/3D/Rusty_Metal_Shelf_vhtmaifaw/Low/SM_vhtmaifaw_tier_3/StaticMeshes/SM_vhtmaifaw_tier_3",
+    "triangles": 2602,
+    "lods": 1,
+    "nanite": true,
+    "size_m": [
+     2.03,
+     0.76,
+     1.8
+    ]
+   }
+  ]
+ },
+ {
+  "listing": "9f2ddb12-f9bb-4430-b12e-ffcbf11d507c",
+  "title": "Rusty Wrench",
+  "type": "3d-model",
+  "url": "https://www.fab.com/listings/9f2ddb12-f9bb-4430-b12e-ffcbf11d507c",
+  "tier": "low",
+  "seller": "Quixel Megascans",
+  "plugins": [],
+  "skeletal": [],
+  "files": [
+   "Fab/Megascans/3D/Rusty_Wrench_wlkmeji/Low/SM_wlkmeji_tier_3/Materials/MI_wlkmeji.uasset",
+   "Fab/Megascans/3D/Rusty_Wrench_wlkmeji/Low/SM_wlkmeji_tier_3/StaticMeshes/SM_wlkmeji_tier_3.uasset",
+   "Fab/Megascans/3D/Rusty_Wrench_wlkmeji/Low/SM_wlkmeji_tier_3/Textures/T_wlkmeji_1k_B.uasset",
+   "Fab/Megascans/3D/Rusty_Wrench_wlkmeji/Low/SM_wlkmeji_tier_3/Textures/T_wlkmeji_1k_N.uasset",
+   "Fab/Megascans/3D/Rusty_Wrench_wlkmeji/Low/SM_wlkmeji_tier_3/Textures/T_wlkmeji_1k_ORM.uasset"
+  ],
+  "meshes": [
+   {
+    "mesh": "/Game/Fab/Megascans/3D/Rusty_Wrench_wlkmeji/Low/SM_wlkmeji_tier_3/StaticMeshes/SM_wlkmeji_tier_3",
+    "triangles": 688,
+    "lods": 1,
+    "nanite": true,
+    "size_m": [
+     0.38,
+     0.09,
+     0.03
+    ]
+   }
+  ]
+ },
+ {
+  "listing": "2593f8e8-0e56-4fbb-9afe-1d7f55d85dfb",
+  "title": "Scratched Painted Metal",
+  "type": "material",
+  "url": "https://www.fab.com/listings/2593f8e8-0e56-4fbb-9afe-1d7f55d85dfb",
+  "tier": "mid",
+  "seller": "Quixel Megascans",
+  "plugins": [],
+  "skeletal": [],
+  "files": [
+   "Fab/Megascans/Surfaces/Scratched_Painted_Metal_teeaccoc/Medium/teeaccoc_tier_2/Materials/MI_teeaccoc.uasset",
+   "Fab/Megascans/Surfaces/Scratched_Painted_Metal_teeaccoc/Medium/teeaccoc_tier_2/Textures/T_teeaccoc_2K_MR.uasset"
+  ],
+  "meshes": []
  },
  {
   "listing": "e1b8eb07-d90b-4f0c-bb98-7c8a9302cf62",
@@ -1480,6 +2460,36 @@
   ]
  },
  {
+  "listing": "8aa1f000-e6b2-48dc-b33d-e233fdf59956",
+  "title": "Tarped Crate",
+  "type": "3d-model",
+  "url": "https://www.fab.com/listings/8aa1f000-e6b2-48dc-b33d-e233fdf59956",
+  "tier": "low",
+  "seller": "Quixel Megascans",
+  "plugins": [],
+  "skeletal": [],
+  "files": [
+   "Fab/Megascans/3D/Tarped_Crate_vh3lbfy/Low/vh3lbfy_tier_3/Materials/MI_vh3lbfy.uasset",
+   "Fab/Megascans/3D/Tarped_Crate_vh3lbfy/Low/vh3lbfy_tier_3/StaticMeshes/vh3lbfy_tier_3.uasset",
+   "Fab/Megascans/3D/Tarped_Crate_vh3lbfy/Low/vh3lbfy_tier_3/Textures/T_vh3lbfy_1K_B.uasset",
+   "Fab/Megascans/3D/Tarped_Crate_vh3lbfy/Low/vh3lbfy_tier_3/Textures/T_vh3lbfy_1K_N.uasset",
+   "Fab/Megascans/3D/Tarped_Crate_vh3lbfy/Low/vh3lbfy_tier_3/Textures/T_vh3lbfy_1K_ORM.uasset"
+  ],
+  "meshes": [
+   {
+    "mesh": "/Game/Fab/Megascans/3D/Tarped_Crate_vh3lbfy/Low/vh3lbfy_tier_3/StaticMeshes/vh3lbfy_tier_3",
+    "triangles": 6932,
+    "lods": 1,
+    "nanite": true,
+    "size_m": [
+     0.83,
+     0.66,
+     0.77
+    ]
+   }
+  ]
+ },
+ {
   "listing": "0311f445-453b-48d1-adcf-5d38162a5fa7",
   "title": "Thatching Grass",
   "type": "3d-model",
@@ -1639,6 +2649,36 @@
      0.23,
      0.22,
      0.19
+    ]
+   }
+  ]
+ },
+ {
+  "listing": "13e85037-6258-4a2b-9a90-5631fa7688c4",
+  "title": "Trash Can",
+  "type": "3d-model",
+  "url": "https://www.fab.com/listings/13e85037-6258-4a2b-9a90-5631fa7688c4",
+  "tier": "low",
+  "seller": "Quixel Megascans",
+  "plugins": [],
+  "skeletal": [],
+  "files": [
+   "Fab/Megascans/3D/Trash_Can_ucynedrfa/Low/SM_ucynedrfa_tier_3/Materials/MI_ucynedrfa.uasset",
+   "Fab/Megascans/3D/Trash_Can_ucynedrfa/Low/SM_ucynedrfa_tier_3/StaticMeshes/SM_ucynedrfa_tier_3.uasset",
+   "Fab/Megascans/3D/Trash_Can_ucynedrfa/Low/SM_ucynedrfa_tier_3/Textures/T_ucynedrfa_1k_B.uasset",
+   "Fab/Megascans/3D/Trash_Can_ucynedrfa/Low/SM_ucynedrfa_tier_3/Textures/T_ucynedrfa_1k_N.uasset",
+   "Fab/Megascans/3D/Trash_Can_ucynedrfa/Low/SM_ucynedrfa_tier_3/Textures/T_ucynedrfa_1k_ORM.uasset"
+  ],
+  "meshes": [
+   {
+    "mesh": "/Game/Fab/Megascans/3D/Trash_Can_ucynedrfa/Low/SM_ucynedrfa_tier_3/StaticMeshes/SM_ucynedrfa_tier_3",
+    "triangles": 482,
+    "lods": 1,
+    "nanite": true,
+    "size_m": [
+     0.49,
+     0.44,
+     0.59
     ]
    }
   ]
@@ -1898,6 +2938,36 @@
   "meshes": []
  },
  {
+  "listing": "5d585799-9c60-49f9-b519-35ce24205efd",
+  "title": "Urban Australian Desolation Pan Metal Weathered",
+  "type": "3d-model",
+  "url": "https://www.fab.com/listings/5d585799-9c60-49f9-b519-35ce24205efd",
+  "tier": "low",
+  "seller": "Quixel Megascans",
+  "plugins": [],
+  "skeletal": [],
+  "files": [
+   "Fab/Megascans/3D/Urban_Australian_Desolation_Pan_Metal_Weathered_yjwebaq/Low/SM_yjwebaq_tier_3/Materials/MI_yjwebaq.uasset",
+   "Fab/Megascans/3D/Urban_Australian_Desolation_Pan_Metal_Weathered_yjwebaq/Low/SM_yjwebaq_tier_3/StaticMeshes/SM_yjwebaq_tier_3.uasset",
+   "Fab/Megascans/3D/Urban_Australian_Desolation_Pan_Metal_Weathered_yjwebaq/Low/SM_yjwebaq_tier_3/Textures/T_yjwebaq_1k_B.uasset",
+   "Fab/Megascans/3D/Urban_Australian_Desolation_Pan_Metal_Weathered_yjwebaq/Low/SM_yjwebaq_tier_3/Textures/T_yjwebaq_1k_N.uasset",
+   "Fab/Megascans/3D/Urban_Australian_Desolation_Pan_Metal_Weathered_yjwebaq/Low/SM_yjwebaq_tier_3/Textures/T_yjwebaq_1k_ORM.uasset"
+  ],
+  "meshes": [
+   {
+    "mesh": "/Game/Fab/Megascans/3D/Urban_Australian_Desolation_Pan_Metal_Weathered_yjwebaq/Low/SM_yjwebaq_tier_3/StaticMeshes/SM_yjwebaq_tier_3",
+    "triangles": 1046,
+    "lods": 1,
+    "nanite": true,
+    "size_m": [
+     0.37,
+     0.18,
+     0.17
+    ]
+   }
+  ]
+ },
+ {
   "listing": "75f33c57-50f6-4efe-9194-0cf93b922e7f",
   "title": "Volcanic Dolerite Cliff",
   "type": "3d-model",
@@ -1944,6 +3014,40 @@
     ]
    }
   ]
+ },
+ {
+  "listing": "9485cd8b-02f5-42c0-9cfd-097b5b7b7f55",
+  "title": "Weathered Concrete Wall",
+  "type": "material",
+  "url": "https://www.fab.com/listings/9485cd8b-02f5-42c0-9cfd-097b5b7b7f55",
+  "tier": "mid",
+  "seller": "Quixel Megascans",
+  "plugins": [],
+  "skeletal": [],
+  "files": [
+   "Fab/Megascans/Surfaces/Weathered_Concrete_Wall_vi4idbm/Medium/vi4idbm_tier_2/Materials/MI_vi4idbm.uasset",
+   "Fab/Megascans/Surfaces/Weathered_Concrete_Wall_vi4idbm/Medium/vi4idbm_tier_2/Textures/T_vi4idbm_2K_B.uasset",
+   "Fab/Megascans/Surfaces/Weathered_Concrete_Wall_vi4idbm/Medium/vi4idbm_tier_2/Textures/T_vi4idbm_2K_N.uasset",
+   "Fab/Megascans/Surfaces/Weathered_Concrete_Wall_vi4idbm/Medium/vi4idbm_tier_2/Textures/T_vi4idbm_2K_ORM.uasset"
+  ],
+  "meshes": []
+ },
+ {
+  "listing": "2cabb880-1929-4e69-9a72-5c148c8a45a8",
+  "title": "White Ceramic Tiles",
+  "type": "material",
+  "url": "https://www.fab.com/listings/2cabb880-1929-4e69-9a72-5c148c8a45a8",
+  "tier": "mid",
+  "seller": "Quixel Megascans",
+  "plugins": [],
+  "skeletal": [],
+  "files": [
+   "Fab/Megascans/Surfaces/White_Ceramic_Tiles_uhrjcdaew/Medium/uhrjcdaew_tier_2/Materials/MI_uhrjcdaew.uasset",
+   "Fab/Megascans/Surfaces/White_Ceramic_Tiles_uhrjcdaew/Medium/uhrjcdaew_tier_2/Textures/T_uhrjcdaew_2K_B.uasset",
+   "Fab/Megascans/Surfaces/White_Ceramic_Tiles_uhrjcdaew/Medium/uhrjcdaew_tier_2/Textures/T_uhrjcdaew_2K_N.uasset",
+   "Fab/Megascans/Surfaces/White_Ceramic_Tiles_uhrjcdaew/Medium/uhrjcdaew_tier_2/Textures/T_uhrjcdaew_2K_ORM.uasset"
+  ],
+  "meshes": []
  },
  {
   "listing": "50d9a417-73ed-4132-9421-6be3d4f7432e",
@@ -2066,6 +3170,190 @@
      0.5,
      0.48,
      0.15
+    ]
+   }
+  ]
+ },
+ {
+  "listing": "11ea03f3-6735-469a-9065-baf831b4c036",
+  "title": "Wooden Crate",
+  "type": "3d-model",
+  "url": "https://www.fab.com/listings/11ea03f3-6735-469a-9065-baf831b4c036",
+  "tier": "low",
+  "seller": "Quixel Megascans",
+  "plugins": [],
+  "skeletal": [],
+  "files": [
+   "Fab/Megascans/3D/Wooden_Crate_wlkjbhn/Low/wlkjbhn_tier_3/Materials/MI_wlkjbhn.uasset",
+   "Fab/Megascans/3D/Wooden_Crate_wlkjbhn/Low/wlkjbhn_tier_3/StaticMeshes/wlkjbhn_tier_3.uasset",
+   "Fab/Megascans/3D/Wooden_Crate_wlkjbhn/Low/wlkjbhn_tier_3/Textures/T_wlkjbhn_1K_B.uasset",
+   "Fab/Megascans/3D/Wooden_Crate_wlkjbhn/Low/wlkjbhn_tier_3/Textures/T_wlkjbhn_1K_N.uasset",
+   "Fab/Megascans/3D/Wooden_Crate_wlkjbhn/Low/wlkjbhn_tier_3/Textures/T_wlkjbhn_1K_ORM.uasset"
+  ],
+  "meshes": [
+   {
+    "mesh": "/Game/Fab/Megascans/3D/Wooden_Crate_wlkjbhn/Low/wlkjbhn_tier_3/StaticMeshes/wlkjbhn_tier_3",
+    "triangles": 1436,
+    "lods": 1,
+    "nanite": true,
+    "size_m": [
+     0.45,
+     0.36,
+     0.23
+    ]
+   }
+  ]
+ },
+ {
+  "listing": "58cc462f-119a-471d-85c1-4d3ba8f7aa70",
+  "title": "Wooden Crate",
+  "type": "3d-model",
+  "url": "https://www.fab.com/listings/58cc462f-119a-471d-85c1-4d3ba8f7aa70",
+  "tier": "low",
+  "seller": "Quixel Megascans",
+  "plugins": [],
+  "skeletal": [],
+  "files": [
+   "Fab/Megascans/3D/Wooden_Crate_wlkjde2/Low/wlkjde2_tier_3/Materials/MI_wlkjde2.uasset",
+   "Fab/Megascans/3D/Wooden_Crate_wlkjde2/Low/wlkjde2_tier_3/StaticMeshes/wlkjde2_tier_3.uasset",
+   "Fab/Megascans/3D/Wooden_Crate_wlkjde2/Low/wlkjde2_tier_3/Textures/T_wlkjde2_1K_B.uasset",
+   "Fab/Megascans/3D/Wooden_Crate_wlkjde2/Low/wlkjde2_tier_3/Textures/T_wlkjde2_1K_N.uasset",
+   "Fab/Megascans/3D/Wooden_Crate_wlkjde2/Low/wlkjde2_tier_3/Textures/T_wlkjde2_1K_ORM.uasset"
+  ],
+  "meshes": [
+   {
+    "mesh": "/Game/Fab/Megascans/3D/Wooden_Crate_wlkjde2/Low/wlkjde2_tier_3/StaticMeshes/wlkjde2_tier_3",
+    "triangles": 1016,
+    "lods": 1,
+    "nanite": true,
+    "size_m": [
+     1.15,
+     0.5,
+     0.25
+    ]
+   }
+  ]
+ },
+ {
+  "listing": "ae4d047d-f585-413c-9440-69e1af3935a5",
+  "title": "Wooden Crate",
+  "type": "3d-model",
+  "url": "https://www.fab.com/listings/ae4d047d-f585-413c-9440-69e1af3935a5",
+  "tier": "low",
+  "seller": "Quixel Megascans",
+  "plugins": [],
+  "skeletal": [],
+  "files": [
+   "Fab/Megascans/3D/Wooden_Crate_vijncb3/Low/vijncb3_tier_3/Materials/MI_vijncb3.uasset",
+   "Fab/Megascans/3D/Wooden_Crate_vijncb3/Low/vijncb3_tier_3/StaticMeshes/vijncb3_tier_3.uasset",
+   "Fab/Megascans/3D/Wooden_Crate_vijncb3/Low/vijncb3_tier_3/Textures/T_vijncb3_1K_B.uasset",
+   "Fab/Megascans/3D/Wooden_Crate_vijncb3/Low/vijncb3_tier_3/Textures/T_vijncb3_1K_N.uasset",
+   "Fab/Megascans/3D/Wooden_Crate_vijncb3/Low/vijncb3_tier_3/Textures/T_vijncb3_1K_ORM.uasset"
+  ],
+  "meshes": [
+   {
+    "mesh": "/Game/Fab/Megascans/3D/Wooden_Crate_vijncb3/Low/vijncb3_tier_3/StaticMeshes/vijncb3_tier_3",
+    "triangles": 2790,
+    "lods": 1,
+    "nanite": true,
+    "size_m": [
+     0.41,
+     0.52,
+     0.32
+    ]
+   }
+  ]
+ },
+ {
+  "listing": "0ed8f5fe-91c2-48e8-b68d-d400b9557867",
+  "title": "Wooden Floor",
+  "type": "material",
+  "url": "https://www.fab.com/listings/0ed8f5fe-91c2-48e8-b68d-d400b9557867",
+  "tier": "mid",
+  "seller": "Quixel Megascans",
+  "plugins": [],
+  "skeletal": [],
+  "files": [
+   "Fab/Megascans/Surfaces/Wooden_Floor_udrnafbdy/Medium/udrnafbdy_tier_2/Materials/MI_udrnafbdy.uasset",
+   "Fab/Megascans/Surfaces/Wooden_Floor_udrnafbdy/Medium/udrnafbdy_tier_2/Textures/T_udrnafbdy_2K_B.uasset",
+   "Fab/Megascans/Surfaces/Wooden_Floor_udrnafbdy/Medium/udrnafbdy_tier_2/Textures/T_udrnafbdy_2K_N.uasset",
+   "Fab/Megascans/Surfaces/Wooden_Floor_udrnafbdy/Medium/udrnafbdy_tier_2/Textures/T_udrnafbdy_2K_ORM.uasset"
+  ],
+  "meshes": []
+ },
+ {
+  "listing": "2f378c98-78f4-49cc-a45d-97b9b536efd6",
+  "title": "Wooden Pallet",
+  "type": "3d-model",
+  "url": "https://www.fab.com/listings/2f378c98-78f4-49cc-a45d-97b9b536efd6",
+  "tier": "low",
+  "seller": "Quixel Megascans",
+  "plugins": [],
+  "skeletal": [],
+  "files": [
+   "Fab/Megascans/3D/Wooden_Pallet_vh1icei/Low/vh1icei_tier_3/Materials/MI_vh1icei.uasset",
+   "Fab/Megascans/3D/Wooden_Pallet_vh1icei/Low/vh1icei_tier_3/StaticMeshes/vh1icei_tier_3.uasset",
+   "Fab/Megascans/3D/Wooden_Pallet_vh1icei/Low/vh1icei_tier_3/Textures/T_vh1icei_1K_B.uasset",
+   "Fab/Megascans/3D/Wooden_Pallet_vh1icei/Low/vh1icei_tier_3/Textures/T_vh1icei_1K_N.uasset",
+   "Fab/Megascans/3D/Wooden_Pallet_vh1icei/Low/vh1icei_tier_3/Textures/T_vh1icei_1K_ORM.uasset"
+  ],
+  "meshes": [
+   {
+    "mesh": "/Game/Fab/Megascans/3D/Wooden_Pallet_vh1icei/Low/vh1icei_tier_3/StaticMeshes/vh1icei_tier_3",
+    "triangles": 1986,
+    "lods": 1,
+    "nanite": true,
+    "size_m": [
+     1.16,
+     0.76,
+     0.13
+    ]
+   }
+  ]
+ },
+ {
+  "listing": "3f4d85e3-a806-480c-8823-7446d12cd1e1",
+  "title": "Worn Painted Wall",
+  "type": "material",
+  "url": "https://www.fab.com/listings/3f4d85e3-a806-480c-8823-7446d12cd1e1",
+  "tier": "mid",
+  "seller": "Quixel Megascans",
+  "plugins": [],
+  "skeletal": [],
+  "files": [
+   "Fab/Megascans/Surfaces/Worn_Painted_Wall_tjflaczew/Medium/tjflaczew_tier_2/Materials/MI_tjflaczew.uasset",
+   "Fab/Megascans/Surfaces/Worn_Painted_Wall_tjflaczew/Medium/tjflaczew_tier_2/Textures/T_tjflaczew_2K_B.uasset",
+   "Fab/Megascans/Surfaces/Worn_Painted_Wall_tjflaczew/Medium/tjflaczew_tier_2/Textures/T_tjflaczew_2K_N.uasset",
+   "Fab/Megascans/Surfaces/Worn_Painted_Wall_tjflaczew/Medium/tjflaczew_tier_2/Textures/T_tjflaczew_2K_ORM.uasset"
+  ],
+  "meshes": []
+ },
+ {
+  "listing": "b4cd9451-85e9-434e-ab18-8f5a7a3e1f5d",
+  "title": "Wrinkled Tarp",
+  "type": "3d-model",
+  "url": "https://www.fab.com/listings/b4cd9451-85e9-434e-ab18-8f5a7a3e1f5d",
+  "tier": "low",
+  "seller": "Quixel Megascans",
+  "plugins": [],
+  "skeletal": [],
+  "files": [
+   "Fab/Megascans/3D/Wrinkled_Tarp_vieldbo/Low/vieldbo_tier_3/Materials/MI_vieldbo.uasset",
+   "Fab/Megascans/3D/Wrinkled_Tarp_vieldbo/Low/vieldbo_tier_3/StaticMeshes/vieldbo_tier_3.uasset",
+   "Fab/Megascans/3D/Wrinkled_Tarp_vieldbo/Low/vieldbo_tier_3/Textures/T_vieldbo_1K_B.uasset",
+   "Fab/Megascans/3D/Wrinkled_Tarp_vieldbo/Low/vieldbo_tier_3/Textures/T_vieldbo_1K_N.uasset",
+   "Fab/Megascans/3D/Wrinkled_Tarp_vieldbo/Low/vieldbo_tier_3/Textures/T_vieldbo_1K_ORM.uasset"
+  ],
+  "meshes": [
+   {
+    "mesh": "/Game/Fab/Megascans/3D/Wrinkled_Tarp_vieldbo/Low/vieldbo_tier_3/StaticMeshes/vieldbo_tier_3",
+    "triangles": 1348,
+    "lods": 1,
+    "nanite": true,
+    "size_m": [
+     2.77,
+     1.51,
+     0.1
     ]
    }
   ]

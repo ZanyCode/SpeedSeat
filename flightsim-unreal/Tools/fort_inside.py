@@ -21,18 +21,22 @@ def S(sl, *c):
     return St(sl, c, dirt=False)
 
 
-CEIL, WALL, BAND = S("plaster", 0.50, 0.49, 0.43), S("plaster", 0.56, 0.53, 0.43), S("plaster", 0.12, 0.19, 0.13)
+CEIL, WALL, BAND = S("f_wall", 0.56, 0.55, 0.49), S("f_old", 0.62, 0.59, 0.47), S("f_old", 0.13, 0.22, 0.15)
 RAW, RAW2, FLOOR = S("concrete", 0.40, 0.39, 0.36), S("concrete", 0.27, 0.265, 0.25), S("concrete", 0.23, 0.225, 0.21)
-LINO, TILE, WOODI = S("smooth", 0.17, 0.10, 0.065), S("smooth", 0.42, 0.42, 0.38), S("wood", 1, 1, 1)
+LINO, TILE, WOODI = S("f_floor", 0.30, 0.17, 0.11), S("f_check", 0.80, 0.80, 0.78), S("wood", 1, 1, 1)
 YEL, IRON, RUB, WHT = S("smooth", 0.60, 0.36, 0.03), S("smooth", 0.15, 0.16, 0.16), S("smooth", 0.03, 0.03, 0.03), S("smooth", 0.62, 0.61, 0.56)
 GRN, RED_, BLU, CLOTH = S("smooth", 0.10, 0.135, 0.08), S("smooth", 0.42, 0.045, 0.03), S("smooth", 0.07, 0.16, 0.26), S("cloth", 0.24, 0.25, 0.17)
+METAL = S("f_bare", 0.62, 0.63, 0.61)                     # sheet steel of kitchens and tins
 X, Y, Z = (1, 0, 0), (0, 1, 0), (0, 0, 1)
 NX, NY = (-1, 0, 0), (0, -1, 0)
 
 
+SKIRT, RAIL = S("f_plank", 0.20, 0.15, 0.10), S("f_steel", 0.30, 0.29, 0.24)
+
+
 def room(k, x0, x1, y0, y1, z0, z1, wall=WALL, floor=LINO, ceil=CEIL, doors=None, band=BAND, bh=1.25, t=0.35, reveal=True, hull=True):
     """faces look inwards. doors: side -> [(from, to, height)] in room coordinates; reveal: this room also makes the inside of the door frame"""
-    doors = doors or {}
+    doors, H_ = doors or {}, z1 - z0
     k.quiet += 1
     g, area = k.grid, (x1 - x0) * (y1 - y0)
     k.grid = min(g, 0.42 if area < 130 else 0.62 if area < 400 else 1.0)                  # fine enough for the shadows under the furniture
@@ -56,6 +60,11 @@ def room(k, x0, x1, y0, y1, z0, z1, wall=WALL, floor=LINO, ceil=CEIL, doors=None
             for lo, hi, st in ((a_, min(b_, z0 + bh), band or wall), (max(a_, z0 + bh), b_, wall)):
                 if hi - lo > 0.01 and abs(u1 - u0) > 0.01:
                     k.poly([P(u0, lo), P(u1, lo), P(u1, hi), P(u0, hi)], st)
+            if band and a_ == z0 and abs(u1 - u0) > 0.3 and H_ < 5:                                  # skirting and the painted rail above the lower half
+                lo, hi = sorted((u0, u1))
+                for q0, q1, d_, s_ in ((z0, z0 + 0.11, 0.018, SKIRT), (z0 + bh - 0.012, z0 + bh + 0.022, 0.014, RAIL)):
+                    dd = sorted((fix, fix - out * d_))
+                    k.box(*(dd + [lo, hi] if xs else [lo, hi] + dd), q0, q1, s_, skip="x" if False else "")
             B(u0, u1, a_, b_)
         sg = 1 if b > a else -1
         D = sorted(doors.get(side, ()), key=lambda d: sg * d[0])
@@ -424,10 +433,9 @@ def crew(k, y1):
     H = 2.9
     D = dict(reveal=False)
     # dormitory
-    room(k, 31.0, 44.0, y0, y1, 0, H, floor=S("boards", 0.42, 0.33, 0.22), doors={"y+": [(37.0, 38.6, 2.3)]}, **D)
+    room(k, 31.0, 44.0, y0, y1, 0, H, floor=S("f_plank", 0.62, 0.50, 0.36), doors={"y+": [(37.0, 38.6, 2.3)]}, **D)
     for i, x in enumerate((32.4, 34.8, 37.2, 39.6, 42.0)):
         bed(k, x, y0 + 1.05, 0, 90, ((0.13, 0.17, 0.10), (0.10, 0.16, 0.24), (0.34, 0.10, 0.06))[i % 3], i == 2)
-        k.box(x + 0.62, x + 1.12, y0 + 0.05, y0 + 0.55, 0, 1.8, S("smooth", 0.20, 0.24, 0.20)) if i < 4 else None
     for i, x in enumerate((32.4, 34.6, 41.0, 43.0)):
         bed(k, x, y1 - 1.05, 0, -90, ((0.34, 0.10, 0.06), (0.13, 0.17, 0.10))[i % 2], i == 1)
     for x in (34.5, 40.5):
@@ -442,16 +450,16 @@ def crew(k, y1):
         el = lambda cx, cz, w, d, a=0.0: [(cx + w * math.cos(2 * math.pi * j / 10), yy + d * math.sin(2 * math.pi * j / 10) * (1 + 0.5 * math.sin(3 * j + a)), cz + 0.012 * math.sin(2 * j + a)) for j in range(10)][::-1]      # noqa: E731
         if i in (3, 4):                                                       # long johns, striped, hung up by the waistband
             c = (S("cloth", 0.60, 0.13, 0.10), S("cloth", 0.10, 0.17, 0.30))[i - 3]
-            el = lambda cx, cz, w, d, a=0.0: [(cx + w * math.cos(2 * math.pi * j / 18), yy + d * math.sin(2 * math.pi * j / 18) * (1 + 0.55 * math.sin(4 * j + a)), cz + 0.010 * math.sin(3 * j + a)) for j in range(18)][::-1]      # noqa: E731
+            el = lambda cx, cz, w, d, a=0.0: [(cx + w * math.cos(2 * math.pi * j / 18), yy + d * math.sin(2 * math.pi * j / 18) * (1 + 0.30 * math.sin(4 * 2 * math.pi * j / 18 + 1.0)), cz + 0.002 * math.sin(3 * j + a)) for j in range(18)][::-1]      # noqa: E731
             wh = S("cloth", 0.62, 0.59, 0.50)
             sw = lambda h: (0.19 + 0.05 * min(1.0, h / 0.28), 0.014 + 0.05 * min(1.0, h / 0.20))      # noqa: E731
             H_ = [0.0, 0.05] + [0.05 + 0.05 * n for n in range(1, 6)]
             for n, (h0, h1) in enumerate(zip(H_[:-1], H_[1:])):
                 k.loft([el(x, q + 0.005 - h, *sw(h), 0.6 * h * 10 + i) for h in (h0, h1)], IRON if n == 0 else c if n % 2 else wh, ends=(n == 0, n == 5))
             for s in (-1, 1):
-                leg = lambda h: (x + s * (0.125 + 0.06 * (h - 0.28)), q + 0.005 - h, 0.118 - 0.062 * (h - 0.28) / 0.70, 0.052 - 0.022 * (h - 0.28) / 0.70, 9 * h + s)      # noqa: E731
+                leg = lambda h: (x + s * (0.125 + 0.06 * (h - 0.28)), q + 0.005 - h, 0.122 - 0.066 * (h - 0.28) / 0.70, 0.064 - 0.034 * (h - 0.28) / 0.70, 9 * h + s)      # noqa: E731
                 for n in range(14):
-                    h0 = 0.28 + 0.05 * n
+                    h0 = 0.30 + 0.05 * n
                     k.loft([el(*leg(h)) for h in (h0, h0 + 0.05)], IRON if n == 13 else c if n % 2 else wh, ends=(n == 0, n == 13))
         else:                                                                 # sock
             c = S("cloth", *((0.5, 0.5, 0.46), (0.2, 0.25, 0.14), (0.5, 0.12, 0.08))[i % 3])
@@ -460,15 +468,19 @@ def crew(k, y1):
             k.box(x + s - 0.008, x + s + 0.008, yy - 0.012, yy + 0.012, q - 0.05, q + 0.03, S("wood", 0.9, 0.7, 0.45), bottom=True)
     k.quiet -= 1
     # mess with kitchen, and a game of chess
-    room(k, 45.0, 57.0, y0, y1, 0, H, floor=TILE, wall=S("plaster", 0.58, 0.55, 0.42), band=S("plaster", 0.36, 0.17, 0.09), doors={"y+": [(50.0, 51.8, 2.3)]}, **D)
+    room(k, 45.0, 57.0, y0, y1, 0, H, floor=TILE, wall=S("f_old", 0.66, 0.62, 0.47), band=S("f_tile", 0.80, 0.80, 0.76), bh=1.5, doors={"y+": [(50.0, 51.8, 2.3)]}, **D)
     for x in (48.0, 53.6):
         k.tube(x, -5.0, H, "y", 1.5, 3.6, (1.0, 0.90, 0.70))
     k.box(45.05, 45.75, y0 + 0.1, y1 - 3.2, 0, 0.92, S("smooth", 0.34, 0.35, 0.33))          # range
     k.quiet += 1
     k.box(45.05, 45.8, y0 + 0.1, y1 - 3.2, 0.92, 0.96, METAL)
-    for y, r, h in ((-9.4, 0.26, 0.42), (-8.5, 0.30, 0.36), (-7.4, 0.18, 0.2)):
-        k.cyl((45.42, y, 0.96), r, r, h, METAL, 14)
-    k.lathe((45.42, -8.5, 1.32), [(0.29, 0), (0.24, 0.05), (0, 0.07)], S("smooth", 0.30, 0.10, 0.03), 14)      # beans
+    k.lathe((45.42, -6.4, 0.96), [(0.29, 0), (0.30, 0.02), (0.30, 0.34), (0.315, 0.35), (0.315, 0.37), (0.285, 0.36), (0.28, 0.27)], METAL, 24)         # the big pot of beans
+    k.lathe((45.42, -6.4, 1.23), [(0.285, 0), (0.16, 0.02), (0, 0.03)], S("f_wall", 0.30, 0.10, 0.03), 24)
+    for i, y in enumerate((-9.6, -8.6, -7.6, -6.4)):                                 # doors of the range, handles, knobs
+        k.box(45.75, 45.765, y - 0.42, y + 0.42, 0.14, 0.72, METAL, bottom=True)
+        k.pipe([(45.765, y - 0.25, 0.64), (45.80, y - 0.25, 0.64), (45.80, y + 0.25, 0.64), (45.765, y + 0.25, 0.64)], 0.010, IRON, 6)
+        for q in (-0.2, 0.0, 0.2):
+            k.cyl((45.75, y + q, 0.82), 0.026, 0.022, 0.035, RUB, 10, axis="x", bottom=True)
     k.box(45.05, 45.9, y0 + 0.1, y1 - 3.2, 2.1, 2.5, METAL, bottom=True)
     k.quiet -= 1
     k.plate("menu", (46.6, y1 - 0.03, 1.55), X, Z, h=1.05)
@@ -516,7 +528,7 @@ def crew(k, y1):
         chair(k, x + 0.1, y + 0.9, 0, -70)
         k.lamp((x, y, 2.3), 0.7)
     # office: notice board with the excuses, hammock above the desk
-    room(k, 58.0, 66.0, y0, y1, 0, H, floor=S("boards", 0.42, 0.30, 0.19), wall=S("plaster", 0.50, 0.44, 0.30), band=S("wood", 0.55, 0.42, 0.30), doors={"y+": [(61.0, 62.4, 2.3)]}, **D)
+    room(k, 58.0, 66.0, y0, y1, 0, H, floor=S("f_plank", 0.52, 0.38, 0.25), wall=S("f_old", 0.55, 0.47, 0.31), band=S("f_plank", 0.42, 0.29, 0.19), doors={"y+": [(61.0, 62.4, 2.3)]}, **D)
     k.tube(62.0, -6.4, H, "x", 1.5, 4.0, (1.0, 0.86, 0.62))
     k.box(60.6, 63.0, -9.0, -8.0, 0, 0.76, S("wood", 0.45, 0.28, 0.17))
     chair(k, 61.8, -9.6, 0, 90, S("cloth", 0.20, 0.045, 0.03))
@@ -551,10 +563,14 @@ def crew(k, y1):
     k.quiet -= 1
     k.block(70.0, 73.5, y0 + 0.5, y0 + 2.1, 0, 1.1)
     k.plate("beans", (71.8, y0 + 0.03, 2.45), (-1, 0, 0), Z, w=1.5)
-    for x, y, s in ((74.8, -4.0, 0.9), (74.7, -4.95, 0.8), (74.8, -4.4, 0.7)):
-        q = 0 if s > 0.75 else 0.9
-        k.box(x - s / 2, x + s / 2, y - s / 2, y + s / 2, q, q + s, WOODI)
-        k.print_("beans", (x - s / 2 - 0.006, y, q + s / 2), NY, Z, w=s * 0.7)
+    k.quiet += 1                                                                  # cables and pipes under the ceilings, down to switches and boxes
+    for x0_, x1_, xs in ((31.0, 44.0, (36.75, 43.8)), (45.0, 57.0, (49.75, 56.8)), (58.0, 66.0, (60.75,)), (67.0, 77.0, (69.7,))):
+        for j, (dy, r) in enumerate(((0.10, 0.030), (0.17, 0.012), (0.21, 0.012))):
+            k.pipe([(x0_, y1 - dy, H - 0.10), (x1_, y1 - dy, H - 0.10)], r, (S("f_steel", 0.40, 0.10, 0.06), IRON, IRON)[j], 8)
+        k.pipe([(xs[0], y1 - 0.17, H - 0.10), (xs[0], y1 - 0.02, H - 0.16), (xs[0], y1 - 0.02, 1.34)], 0.010, IRON, 6)
+        for i in range(int((x1_ - x0_) / 1.6)):
+            k.box(x0_ + 0.7 + i * 1.6, x0_ + 0.74 + i * 1.6, y1 - 0.24, y1, H - 0.135, H - 0.06, IRON, bottom=True)
+    k.quiet -= 1
 
 
 # ------------------------------------------------------------------ the secret ---
@@ -573,7 +589,7 @@ def secret(k):
         z = F * i / n
         k.poly([(u, ya, z), (v, ya, z), (v, yb, z), (u, yb, z)], FLOOR)
         k.poly([(v, ya, z), (v, ya, z + F / n), (v, yb, z + F / n), (v, yb, z)][::1], RAW2)
-    m = 14
+    m = 44                                                                       # short pieces: the light of the lamps changes along the wall
     for i in range(m):
         u, v = a + (b - a) * i / m, a + (b - a) * (i + 1) / m
         zu, zv = F * i / m, F * (i + 1) / m
@@ -1085,11 +1101,8 @@ def pen(k):
     k.plate("pen", (PL - 0.04, 0, 8.0), NY, Z, w=9.0)
     k.print_("emblem", (PL - 0.02, 0, 12.2), NY, Z, w=4.6)
     k.plate("stairs", (92.5, -PQ + 0.03, q + 3.3), NX, Z, w=3.2)
-    k.plate("swim", (28.0, PQ - 0.03, q + 2.2), X, Z, w=2.4)
-    k.plate("smoke", (52.0, PQ - 0.03, q + 2.4), X, Z, w=2.4)
-    for x, y in ((98, 8), (99.4, 8.2), (98.6, 9.7), (100.6, 9.9), (42, 19.6), (43.4, 19.4), (70.5, -19.4)):
-        k.box(x - 0.6, x + 0.6, y - 0.6, y + 0.6, q, q + 1.2, WOODI)
-        k.print_("beans", (x - 0.606, y, q + 0.6), NY, Z, w=0.8)
+    k.plate("swim", (22.0, PQ - 0.03, q + 2.2), X, Z, w=2.4)
+    k.plate("smoke", (46.0, PQ - 0.03, q + 2.4), X, Z, w=2.4)
     for x in (15, 27, 51, 63):
         shelf(k, x + 1.0, PQ - 0.3, q, -90, 4.0, 2.4, "box")
     for x in (24, 26.0):
@@ -1171,16 +1184,17 @@ def pen_house(k):
     k.box(-6.5, 6.5, -6.5, 6.5, -5.0, 0.0, CP, top=False)
     from fortkit import EARTH
     SQ = [(6.5, -6.5), (6.5, 6.5), (-6.5, 6.5), (-6.5, -6.5)]                                              # earth heaped against it
-    m_ = 7 if k.lod < 2 else 2
+    m_ = 14 if k.lod < 2 else 2
     ring_ = []
     for (ax, ay), (bx, by) in zip(SQ, SQ[1:] + SQ[:1]):
         for i in range(m_):
             x, y = ax + (bx - ax) * i / m_, ay + (by - ay) * i / m_
             u = 0.22 * math.sin(3.1 * x + 1.7 * y) + 0.12 * math.sin(5.3 * y - 2.0 * x)
-            c_ = 1.0 if i == 0 else 0.0
+            c_ = 0.62 if ax == bx == 6.5 and abs(y) < 1.7 else 0.0                                       # cut for the steps
+            far = 1.5 * math.sin(0.9 * x + 0.7 * y) + 0.8 * math.sin(2.3 * x - 1.9 * y)
             ox, oy = (math.copysign(1, x) if abs(x) > 6.4 else 0.0), (math.copysign(1, y) if abs(y) > 6.4 else 0.0)
             l_ = math.hypot(ox, oy)
-            ring_.append([(x + ox / l_ * d, y + oy / l_ * d, z) for d, z in ((-0.05, -0.42 + 0.5 * u), (0.9 + u, -0.62 + 0.4 * u), (3.6 + u, -1.75 + 0.6 * u), (7.0, -3.4), (11.0, -5.6))])
+            ring_.append([(x + ox / l_ * d, y + oy / l_ * d, z) for d, z in ((-0.05, -0.42 + 0.5 * u - 0.3 * c_), (0.9 + u, -0.62 + 0.4 * u - c_), (3.6 + u, -1.75 + 0.6 * u - c_), (7.0 + 0.5 * far, -3.4 + 0.2 * far), (11.0 + far, -5.8))])
     for A_, B_ in zip(ring_, ring_[1:] + ring_[:1]):
         for j in range(4):
             k.poly([A_[j], A_[j + 1], B_[j + 1], B_[j]], EARTH, smooth=True)

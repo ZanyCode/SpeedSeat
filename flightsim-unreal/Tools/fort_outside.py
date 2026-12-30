@@ -642,11 +642,7 @@ def shelter(k, open_=False, number="one"):
         k.box(x - 1.2, x + 1.2, 9.2, 10.0, 0.03, 0.9, OLIVE)
         k.quiet += 1
         k.box(x - 1.25, x + 1.25, 9.1, 10.05, 0.9, 0.96, WOOD)
-        for i in range(5):
-            k.box(x - 1.0 + i * 0.42, x - 0.8 + i * 0.42, 9.4, 9.7, 0.96, 1.05 + 0.1 * (i % 3), (REDL, METAL, OCH, BLACK, GREY)[i])
         k.quiet -= 1
-    for i in range(6):
-        k.box(-31.0 + i * 0.62, -30.42 + i * 0.62, -10.1, -9.5, 0.03, 1.9, St("smooth", (0.16, 0.20, 0.18), dirt=False))
     k.plate("days", (-L + 0.4, 0, 3.6), (0, 1, 0), (0, 0, 1), w=2.6)
     k.inside = False
 
@@ -654,8 +650,9 @@ def shelter(k, open_=False, number="one"):
 @quiet
 def blowup_jet(k, x, y):
     """the secret air force: a fighter that has to be blown up with a foot pump, and has lost some air at the nose"""
-    G = St("cloth", (0.34, 0.40, 0.36), dirt=False)
-    G2 = St("cloth", (0.24, 0.29, 0.26), dirt=False)
+    G = St("f_vinyl", (0.30, 0.37, 0.33), dirt=False)
+    G2 = St("f_vinyl", (0.19, 0.25, 0.22), dirt=False)
+    SM = St("f_vinyl", (0.46, 0.50, 0.44), dirt=False)                                                   # welded edges
     k.quiet -= 1
     k.block(x - 6.5, x + 5.5, y - 1.0, y + 1.0, 0.0, 2.6)
     k.block(x - 5.5, x + 0.5, y - 4.3, y + 4.3, 0.9, 1.6)
@@ -666,10 +663,18 @@ def blowup_jet(k, x, y):
     ring = lambda px, r, z, w=1.0: [(x + px, y + r * w * math.cos(2 * math.pi * i / n), z + r * math.sin(2 * math.pi * i / n)) for i in range(n)]      # noqa: E731
     R = []
     for (a, ra, za), (b, rb, zb) in zip(st[:-1], st[1:]):
-        for t, f in ((0.0, 0.88), (0.06, 0.95), (0.2, 1.01), (0.5, 1.045), (0.8, 1.01), (0.94, 0.95)):
+        for t, f in ((0.0, 0.84), (0.05, 0.925), (0.16, 1.00), (0.34, 1.045), (0.5, 1.055), (0.66, 1.045), (0.84, 1.00), (0.95, 0.925)):
             R.append(ring(a + (b - a) * t, (ra + (rb - ra) * t) * f, za + (zb - za) * t, 1.05))
     R.append(ring(st[-1][0], st[-1][1] * 0.6, st[-1][2]))
     k.loft(R, G, ends=(True, True))
+    if k.lod == 0:                                                              # flat welded seam standing out between two chambers, along the back as well
+        for a, r, z in st[1:-1]:
+            A_, B_ = ring(a, r * 0.80, z, 1.05), ring(a, r * 0.80 + 0.075, z, 1.05)
+            for i in range(n):
+                j = (i + 1) % n
+                q = [A_[i], A_[j], B_[j], B_[i]]
+                k.poly(q, SM)
+                k.poly([(p[0] - 0.012, p[1], p[2]) for p in q[::-1]], SM)
     for s in (-1, 1):                                                       # wings as four air chambers each, fin, foreplanes
         for c in range(4):
             y0, y1 = 0.8 + c * 0.95, 0.8 + (c + 1) * 0.95
@@ -686,7 +691,7 @@ def blowup_jet(k, x, y):
     Q = [[(x - 4.6 - (zz - 2.5) * 0.55 + 1.35 * f * math.cos(2 * math.pi * i / 10), y + 0.14 * f * math.sin(2 * math.pi * i / 10) + 0.10 * (zz - 2.5) ** 2, zz) for i in range(10)] for zz, f in ((2.4, 1.1), (3.0, 1.05), (3.6, 0.92), (4.2, 0.72), (4.55, 0.4))]
     k.loft([q for q in Q], G2, ends=(True, True))
     C = [ring(a, r, z) for a, r, z in ((0.6, 0.35, 2.45), (1.1, 0.60, 2.50), (1.9, 0.66, 2.42), (2.7, 0.5, 2.18), (3.2, 0.2, 1.95))]      # canopy, painted on
-    k.loft(C, St("smooth", (0.10, 0.22, 0.30), dirt=False), ends=(True, True))
+    k.loft(C, St("f_vinyl", (0.05, 0.17, 0.28), dirt=False), ends=(True, True))
     k.quiet += 1
     W_ = St("smooth", (0.60, 0.58, 0.50), dirt=False)
     for t in (0.35, math.pi - 0.35, 0.95, math.pi - 0.95):                          # frame of the canopy, painted on: bent strips
@@ -702,9 +707,13 @@ def blowup_jet(k, x, y):
             k.pipe([(x + a, y + s * (b - 0.4), 1.35), (x + a, y + s * (b + 1.5), 0.05)], 0.010, W_, 4)
             k.beam((x + a, y + s * (b + 1.5), 0.0), (x + a, y + s * (b + 1.58), 0.16), 0.04, 0.03, METAL)
     k.pipe([(x + 6.5, y, 1.2), (x + 6.9, y, 1.17), (x + 7.3, y, 1.10)], 0.02, OCH, 6)
-    for dx, dy in ((2.6, 0.0), (-3.2, 1.5), (-3.2, -1.5)):                      # wheels of cardboard tubes
-        k.cyl((x + dx, y + dy - 0.12, 0.30), 0.30, 0.30, 0.24, BLACK, 14, axis="y", bottom=True)
-        k.beam((x + dx, y + dy, 0.3), (x + dx, y + dy * 0.8, 1.2), 0.09, 0.09, WOOD)
+    for dx, dy in ((2.6, 0.0), (-3.2, 1.5), (-3.2, -1.5)):                      # legs and wheels are blown up as well: fat rings, bent under the load
+        zt = 0.95
+        k.loft([[(x + dx + 0.13 * f * math.cos(2 * math.pi * i / 12) + bx, y + dy * (1 - 0.12 * t) + 0.13 * f * math.sin(2 * math.pi * i / 12), 0.42 + zt * t) for i in range(12)] for t, f, bx in ((0, 0.75, 0), (0.12, 1.1, 0.01), (0.30, 1.2, 0.03), (0.48, 0.8, 0.05), (0.52, 0.8, 0.05), (0.70, 1.25, 0.03), (0.88, 1.15, 0.01), (1.0, 0.8, 0))], G2)
+        T_, tr = 20 if k.lod == 0 else 10, 10 if k.lod == 0 else 6
+        W3 = [[(x + dx + (0.27 + 0.15 * math.cos(2 * math.pi * j / tr)) * math.cos(2 * math.pi * i / T_), y + dy + 0.15 * math.sin(2 * math.pi * j / tr), max(0.035, 0.40 + (0.27 + 0.15 * math.cos(2 * math.pi * j / tr)) * math.sin(2 * math.pi * i / T_))) for j in range(tr)] for i in range(T_ + 1)]
+        k.loft(W3, St("f_vinyl", (0.035, 0.035, 0.04), dirt=False))
+        k.loft([[(x + dx + 0.16 * math.cos(2 * math.pi * i / 12), y + dy + v, 0.40 + 0.16 * math.sin(2 * math.pi * i / 12)) for i in range(12)] for v in (0.07, -0.07)], SM, ends=(True, True))
     # patches, valve, hose, foot pump
     for a, t, c in ((-2.0, 1.1, (0.45, 0.30, 0.18)), (1.0, 0.6, (0.40, 0.08, 0.05)), (-3.6, 2.2, (0.42, 0.40, 0.36))):
         r = 1.10
@@ -940,7 +949,7 @@ def workshop(k):
     for s in (-1, 1):
         q = [(s * 8, y0, ze), (s * 8, y1, ze), (0, y1, 8.5), (0, y0, 8.5)]
         k.poly(q if s < 0 else q[::-1], I)
-        k.poly([(-8, s * (15 - e), ze), (8, s * (15 - e), ze), (0, s * (15 - e), 8.5)][::-1 if s < 0 else 1][::-1 if s > 0 else 1], I)
+        k.poly([(-8, s * (15 - e), ze), (8, s * (15 - e), ze), (0, s * (15 - e), 8.5)][::-1 if s < 0 else 1], I)
     for y in range(-12, 13, 6):                                                # frames
         for s in (-1, 1):
             k.box(*sorted((s * 7.85, s * 7.55)), y - 0.1, y + 0.1, 0, ze, STEEL)
@@ -959,9 +968,6 @@ def workshop(k):
         for i in range(9):
             q = y - 2.0 + i * 0.5
             k.box(x0 + 0.18, x0 + 0.22, q - 0.03, q + 0.03, 1.4 + 0.1 * (i % 3), 2.0 + 0.12 * (i % 2), (METAL, REDL, DARKM)[i % 3])
-        for i in range(5):
-            q = y - 1.8 + i * 0.8
-            k.box(x0 + 0.5, x0 + 0.8, q, q + 0.3, 0.92, 1.05 + 0.08 * (i % 3), (REDL, OCH, GREY, DARKM, OLIVE)[i])
         k.quiet -= 1
     for i in range(3):
         for j in range(4 - i):
@@ -984,7 +990,7 @@ def workshop(k):
     k.pipe([(1.9, -9.25, 4.9), (1.9, -9.25, 2.6)], 0.02, METAL, 4)
     k.box(1.8, 2.0, -9.35, -9.15, 2.3, 2.6, OCH, bottom=True)
     k.quiet -= 1
-    k.plate("smoke", (x0 + 0.24, 0, 3.0), (0, 1, 0), (0, 0, 1), w=2.2)
+    k.plate("smoke", (x0 + 0.24, 3.0, 3.0), (0, 1, 0), (0, 0, 1), w=2.2)
     k.inside = False
 
 
@@ -1579,45 +1585,86 @@ def shade(k):
 
 
 def tent(k):
-    """canvas tent on wooden poles, 5 x 4 m, door to +x, its flaps rolled up; two camp beds inside"""
-    C, D = St("cloth", (0.20, 0.215, 0.12), dirt=False), St("cloth", (0.13, 0.14, 0.08), dirt=False)
-    L, W, h, H = 2.5, 2.1, 1.15, 2.55
-    n = 6 if k.lod == 0 else 2
-    sag = lambda s, t: -0.10 * math.sin(math.pi * t) * (0.6 + 0.4 * abs(math.sin(math.pi * s * 2.0)))      # noqa: E731
+    """canvas tent on wooden poles, 5 x 4 m, door to +x: the cloth hangs between ridge, poles and guy ropes; two camp beds inside"""
+    C, D, SEAM = St("f_canvas", (0.40, 0.41, 0.25)), St("f_canvas", (0.17, 0.175, 0.11)), St("f_canvas", (0.29, 0.30, 0.18))
+    L, W, h, H, e = 2.5, 2.1, 1.15, 2.55, 0.22
+    n, m = ((30, 9), (10, 4), (2, 1))[k.lod]
+    pole = lambda x: abs(math.sin(math.pi * (x + L) / (2 * L)))                                   # 0 at the two poles, 1 in the middle      # noqa: E731
+    rope = lambda x: abs(math.sin(math.pi * (x + L) / L))                                        # 0 at the three guy ropes      # noqa: E731
+    ridge = lambda x: H - 0.17 * pole(x) ** 1.4                                                    # noqa: E731
+
+    def roof(x, t, s):
+        """t = 0 ridge .. 1 eave"""
+        r = rope(x)
+        z = ridge(x) + (h - 0.04 - 0.10 * r - ridge(x)) * t
+        z -= 0.17 * math.sin(math.pi * t ** 0.85) * (0.45 + 0.55 * r)                              # hangs through, least where a rope pulls
+        z += (0.020 * math.sin(x * 17.0 + 5.0 * t * s) + 0.012 * math.sin(x * 31.0 - 7 * t)) * math.sin(math.pi * min(1.0, t * 1.1)) * (0.4 + 0.6 * (1 - r))      # creases towards the ropes
+        return (x, s * (W + e - 0.09 * r) * t, z)
+
+    def cloth(P, flip, a=C, b=D, uv=None):
+        """grid of points, seen from both sides"""
+        for i in range(len(P) - 1):
+            for j in range(len(P[0]) - 1):
+                q = [P[i][j], P[i][j + 1], P[i + 1][j + 1], P[i + 1][j]]
+                T = [(u / 0.8, v / 0.8) for u, v in ((i * 0.17, j * 0.27), (i * 0.17, (j + 1) * 0.27), ((i + 1) * 0.17, (j + 1) * 0.27), ((i + 1) * 0.17, j * 0.27))] if k.lod == 0 else None
+                if flip:
+                    q, T = q[::-1], T and T[::-1]
+                k.poly(q, a, T, smooth=True)
+                if k.lod < 2:
+                    k.poly([(x, y, z - 0.004) for x, y, z in q[::-1]], b, T and T[::-1], smooth=True)
     k.quiet += 1
+    X_ = [-L + 2 * L * i / n for i in range(n + 1)]
     for s in (-1, 1):
-        P = [[(-L + 2 * L * i / n, s * (W + 0.18) * t, H + (h - 0.05 - H) * t + sag(i / n, t)) for t in (0.0, 0.5, 1.0)] for i in range(n + 1)]
-        for A, B in zip(P[:-1], P[1:]):
-            for j in range(2):
-                q = [A[j], A[j + 1], B[j + 1], B[j]]
-                q = q if s < 0 else q[::-1]
-                k.poly(q, C, smooth=True)
-                k.poly(q[::-1], D, smooth=True)
-        q = [(-L, s * W, 0), (L, s * W, 0), (L, s * W, h), (-L, s * W, h)]
-        k.poly(q if s < 0 else q[::-1], C)
-        k.poly(q[::-1] if s < 0 else q, D)
+        P = [[roof(x, j / m, s) for j in range(m + 1)] for x in X_]
+        cloth(P, s > 0)
+        if k.lod == 0:
+            for x in (-L + 0.03, -0.84, 0.84, L - 0.03):                                                 # double seams, sewn strips
+                S_ = [[tuple(Vector(roof(x + d, j / 12, s)) + Vector((0, s * 0.004, 0.008))) for j in range(13)] for d in (-0.035, 0.035)]
+                cloth(S_, s > 0, SEAM, SEAM)
+            V = [[(x, roof(x, 1, s)[1] + s * 0.004, roof(x, 1, s)[2] - 0.15 * j - 0.05 * j * abs(math.sin(math.pi * x / 0.62))) for j in range(2)] for x in [-L + 2 * L * i / 32 for i in range(33)]]      # scalloped valance
+            cloth(V, s > 0, SEAM, D)
+        w_ = lambda x, t: (x, s * (W + 0.05 * math.sin(x * 9.0) * math.sin(math.pi * min(1, t * 0.9 + 0.1)) + 0.10 * (1 - t) ** 2 - 0.02), (h + 0.02) * t)      # wall: folds, spread at the foot      # noqa: E731
+        cloth([[w_(x, 1 - j / max(1, m // 2)) for j in range(max(1, m // 2) + 1)] for x in X_], s > 0)
         for x in (-L, 0, L):
             if k.lod < 2:
-                k.pipe([(x, s * (W + 0.18), h - 0.05), (x, s * (W + 1.35), 0.0)], 0.008, WOOD, 4)
-                k.beam((x, s * (W + 1.35), -0.05), (x, s * (W + 1.42), 0.16), 0.03, 0.03, WOOD)
-    q = [(-L, W, 0), (-L, -W, 0), (-L, -W, h), (-L, 0, H - 0.05), (-L, W, h)]
-    k.poly(q, C)
-    k.poly(q[::-1], D)
-    for s in (-1, 1):                                                                              # front: two flaps tied back
-        q = [(L, s * W, 0), (L, s * W, h), (L, 0, H - 0.05), (L, s * 0.62, 1.5), (L, s * 0.85, 0)]
-        q = q[::-1] if s > 0 else q
-        k.poly(q, C)
-        k.poly(q[::-1], D)
-        k.beam((L + 0.05, s * 0.06, H - 0.25), (L + 0.05, s * 0.72, 1.05), 0.13, 0.13, C)
-        k.beam((s * (L - 0.05), 0, 0), (s * (L - 0.05), 0, H), 0.07, 0.07, WOOD, up=Vector((1, 0, 0)))
-    k.beam((-L, 0, H - 0.03), (L, 0, H - 0.03), 0.07, 0.05, WOOD)
-    k.poly([(-L, -W, 0.03), (L + 0.6, -W * 0.5, 0.03), (L + 0.6, W * 0.5, 0.03), (-L, W, 0.03)], St("boards", (0.35, 0.27, 0.18), dirt=False))
+                a = Vector(roof(max(-L, min(L, x)), 1, s))
+                k.pipe([tuple(a), (x * 1.06, s * (W + 1.45), 0.0)], 0.009, St("smooth", (0.55, 0.48, 0.34), dirt=False), 5)
+                k.beam((x * 1.06, s * (W + 1.42), -0.08), (x * 1.06, s * (W + 1.54), 0.20), 0.04, 0.04, WOOD)
+                if k.lod == 0:
+                    k.box(a.x - 0.06, a.x + 0.06, *sorted((a.y - s * 0.10, a.y + s * 0.01)), a.z + 0.004, a.z + 0.016, SEAM)
+                    b = a.lerp(Vector((x * 1.06, s * (W + 1.45), 0.0)), 0.45)                              # wooden runner that tightens the rope
+                    k.beam(tuple(b - Vector((0, s * 0.05, -0.03))), tuple(b + Vector((0, s * 0.05, -0.03))), 0.035, 0.02, WOOD)
+    # back wall, and the front with its two halves drawn aside like curtains
+    nb = (12, 6, 2)[k.lod]
+    top = lambda y, x: ridge(x) - (ridge(x) - h) * abs(y) / W - (0.12 * math.sin(math.pi * abs(y) / W) if k.lod < 2 else 0)      # noqa: E731
+    B_ = [[(-L - 0.05 * math.sin(6.0 * y) * math.sin(math.pi * t) - 0.08 * (1 - t) ** 2, y, top(y, -L) * t) for t in (1, 0.75, 0.5, 0.25, 0)] for y in [-W + 2 * W * i / nb for i in range(nb + 1)]]
+    cloth(B_, False)
+    for s in (-1, 1):
+        rows = 9 if k.lod == 0 else 4
+        F_ = []
+        for i in range(rows + 1):
+            t = i / rows                                                                             # 0 at the side wall, 1 at the opening
+            row = []
+            for j in range(9):
+                v = j / 8                                                                            # 0 at the top
+                tie = math.exp(-((v - 0.52) / 0.16) ** 2)                                             # gathered by a strap at hip height
+                open_ = 0.10 + 0.95 * min(1.0, v * 1.9) if v < 0.52 else 1.05 - 0.10 * (v - 0.52)
+                y = W + (open_ - W) * t * (1 - 0.35 * tie * (1 - t))
+                zt = top(W + (0.05 - W) * t, L)
+                row.append((L + (0.075 * math.sin(t * 19.0) * min(1, v * 2.2) * (0.35 + 0.65 * t)) + 0.05 * tie * t, s * y, zt * (1 - v)))
+            F_.append(row)
+        cloth(F_, s < 0)
+        if k.lod == 0:
+            k.pipe([(L + 0.11, s * 1.02, 1.07), (L + 0.13, s * 1.25, 1.08), (L + 0.05, s * 1.55, 1.10)], 0.022, SEAM, 6)
+        k.beam((s * (L - 0.05), 0, 0), (s * (L - 0.05), 0, H + 0.14), 0.07, 0.07, WOOD, up=Vector((1, 0, 0)))
     if k.lod < 2:
+        k.poly([(-L, -W, 0.03), (L + 0.6, -W * 0.5, 0.03), (L + 0.6, W * 0.5, 0.03), (-L, W, 0.03)], St("f_plank", (0.62, 0.52, 0.40), dirt=False))
         for s, c in ((-1, (0.13, 0.17, 0.10)), (1, (0.34, 0.10, 0.06))):
-            k.box(-2.1, -0.1, s * 1.45 - 0.38, s * 1.45 + 0.38, 0.34, 0.44, St("cloth", c, dirt=False), bottom=True)
-            for x in (-2.0, -0.2):
-                k.box(x - 0.03, x + 0.03, s * 1.45 - 0.36, s * 1.45 + 0.36, 0.03, 0.34, WOOD)
-            k.box(0.7, 1.4, s * 1.5 - 0.28, s * 1.5 + 0.28, 0.03, 0.45, OLIVE)
+            for a, b_, z, hh in ((-2.1, -0.1, 0.36, 0.05),):                                             # camp bed: sagging cloth on crossed legs, blanket
+                k.loft([[(x, s * 1.45 + dy, z - 0.05 * math.sin(math.pi * (x - a) / (b_ - a)) * (1 - (dy / 0.4) ** 2) + dz) for dy, dz in ((-0.38, 0), (-0.2, -0.02), (0, -0.03), (0.2, -0.02), (0.38, 0), (0.38, hh), (0.2, hh), (0, hh), (-0.2, hh), (-0.38, hh))] for x in [a + (b_ - a) * i / 6 for i in range(7)]], St("f_cotton", c, dirt=False), ends=(True, True))
+            for x in (-2.0, -1.1, -0.2):
+                for q in (-1, 1):
+                    k.beam((x, s * 1.45 - q * 0.36, 0.03), (x, s * 1.45 + q * 0.36, 0.36), 0.03, 0.03, WOOD)
     k.quiet -= 1
     for s in (-1, 1):
         k.block(-L, L, *sorted((s * W, s * (W - 0.15))), 0, 2.0)
