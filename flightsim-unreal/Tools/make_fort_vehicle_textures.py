@@ -22,10 +22,10 @@ ATLAS = {
     "crate": (1024, 0, 1536, 512), "wood": (1536, 0, 2048, 512), "wire": (1024, 512, 1280, 768), "stripe": (1280, 512, 2048, 640), "redwhite": (1280, 640, 2048, 704),
     "n417": (0, 704, 512, 832), "n208": (512, 704, 1024, 832), "n533": (0, 832, 512, 960), "n102": (512, 832, 1024, 960), "n660": (0, 960, 512, 1088), "n071": (512, 960, 1024, 1088),
     "p07": (1024, 768, 1536, 1024), "u2": (1536, 768, 2048, 1024),
-    "rocket": (0, 1088, 1024, 1152), "smoke": (0, 1152, 512, 1216), "diesel": (512, 1088, 1024, 1216), "step": (0, 1216, 256, 1280), "lift": (256, 1216, 512, 1280), "dist": (512, 1216, 1024, 1280),
+    "rocket": (0, 1088, 512, 1152), "smoke": (0, 1152, 512, 1216), "diesel": (512, 1088, 1024, 1216), "step": (0, 1216, 256, 1280), "lift": (256, 1216, 512, 1280), "dist": (512, 1216, 1024, 1280),
     "gull": (0, 1280, 768, 1408), "cucumber": (0, 1408, 1024, 1536), "kolibri": (768, 1280, 1536, 1408), "plate": (1536, 1280, 1792, 1344), "plate2": (1792, 1280, 2048, 1344), "arrow": (1536, 1344, 1664, 1408),
     "danger": (1024, 1024, 1280, 1280), "fire": (1280, 1024, 1536, 1280), "check": (1536, 1024, 2048, 1280), "data": (1664, 1344, 2048, 1408), "scope": (1024, 1408, 1280, 1664), "deck": (1280, 1408, 1792, 1920),
-    "tread": (0, 1536, 1024, 1792), "sticker": (1792, 1408, 2048, 1664), "flower": (1024, 1664, 1280, 1920), "map": (0, 1792, 512, 2048), "seat": (512, 1792, 768, 2048), "gauge": (768, 1792, 1024, 2048),
+    "tread": (0, 1536, 1024, 1792), "sticker": (1792, 1408, 2048, 1664), "flower": (1024, 1664, 1280, 1920), "map": (0, 1792, 512, 2048), "seat": (512, 1792, 768, 2048), "secret": (1024, 1920, 1536, 2048), "gauge": (768, 1792, 1024, 2048),
 }
 S = 2048
 rng = np.random.default_rng(7)
@@ -142,7 +142,7 @@ for key, s in (("n417", "T-417"), ("n208", "T-208"), ("n533", "T-533"), ("n102",
     words(key, s)
 words("p07", "P 07")
 words("u2", "U 2")
-words("rocket", "VORSICHT RAKETE · NICHT ANLEHNEN", (196, 60, 34))
+words("rocket", "VORSICHT RAKETE", (196, 60, 34))
 words("smoke", "RAUCHEN VERBOTEN", (196, 60, 34))
 words("diesel", "DIESEL 6000 L", CREAM)
 words("step", "KEIN TRITT")
@@ -151,7 +151,8 @@ words("dist", "50 m ABSTAND")
 words("gull", "MÖWE")
 words("cucumber", "SEEGURKE")
 words("kolibri", "KOLIBRI")
-words("plate", "T·417", BLACK, back=OCHRE, stencil=False, fit=.8)
+words("secret", "HIER IST NICHTS", (150, 40, 28), back=(206, 198, 172), fit=.84)
+words("plate", "TORMENTA", BLACK, back=OCHRE, stencil=False, fit=.8)
 words("plate2", "T·208", BLACK, back=OCHRE, stencil=False, fit=.8)
 x0, y0, x1, y1 = at("data")
 for i, s in enumerate(("LEERGEWICHT 19 400 kg   REIFENDRUCK 5,5 bar", "NUTZLAST 11 200 kg   BAUJAHR 71   WARTUNG: GESTERN")):
@@ -352,7 +353,7 @@ bird(1024, 3).save(os.path.join(OUT, "T_Fort_Emblem.png"))
 
 # ------------------------------------------------------------------ one metre of paint
 n = 1024
-blot = smooth(-1.6, 1.6, .55 * noise(n, 60, 1) + .4 * noise(n, 22, 2) + .3 * noise(n, 8, 3) + .15 * noise(n, 3, 4))
+blot = smooth(-1.6, 1.6, .62 * noise(n, 70, 1) + .42 * noise(n, 30, 2) + .20 * noise(n, 11, 3) + .10 * noise(n, 1.6, 4))
 chip = .50 * noise(n, 9, 5) + .42 * noise(n, 3.6, 6) + .30 * noise(n, 1.5, 7)
 chip = np.argsort(np.argsort(chip.ravel())).reshape(n, n) / (n * n)       # evenly spread: a threshold of .9 is a tenth of the surface
 scr = Image.new("L", (n, n), 0)

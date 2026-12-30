@@ -1,0 +1,65 @@
+"""All vehicles of the military island on concrete, near and from 60 m."""
+import math
+
+import unreal
+
+import stage
+
+stage.new("fort_vehicles", ground="grey")
+D = "/Game/Flight/Fort/Vehicles/SM_Fort"
+
+
+def put(n, x, y, yaw=0.0, z=0.0, pitch=0.0, sy=1.0):
+    a = stage.put(D + n, (x, y, z), yaw=yaw)
+    if pitch or sy != 1:
+        a.set_actor_rotation(unreal.Rotator(pitch=pitch, yaw=yaw, roll=0), False)
+        a.set_actor_scale3d(unreal.Vector(1, sy, 1))
+    return a
+
+
+def part(n, x, y, yaw, dx, dy, dz, sy=1.0):
+    c, s = math.cos(math.radians(yaw)), math.sin(math.radians(yaw))
+    return put(n, x + dx * c - dy * s, y + dx * s + dy * c, yaw, dz, sy=sy)
+
+
+def lorry(kind, x, y, yaw):
+    put(f"Lorry_{kind}", x, y, yaw)
+    for dx in (2.55, -1.35, -2.65):
+        for s in (1, -1):
+            part("Lorry_Wheel", x, y, yaw, dx, s * 1.0, .56, -s)
+
+
+lorry("Tarp", 0, 0, 0)
+lorry("Open", 0, 12, 0)
+lorry("Fuel", 0, 24, 0)
+put("Launcher", 0, 40, 0)
+put("Radar_Body", 0, 56, 0)
+part("Radar_Antenna", 0, 56, 0, -2.3, 0, 3.05)
+put("Car_Body", 0, 70, 0)
+for dx in (1.22, -1.18):
+    for s in (1, -1):
+        part("Car_Wheel", 0, 70, 0, dx, s * .70, .38, -s)
+put("Forklift_Body", 0, 78, 0)
+part("Forklift_Fork", 0, 78, 0, 1.08, 0, .30)
+put("Trailer_Cargo", 0, 86, 0)
+put("Trailer_Covered", 0, 95, 0)
+put("Trailer_Generator", 0, 104, 0)
+put("Heli_Body", 0, 122, 0)
+part("Heli_Rotor", 0, 122, 0, .9, 0, 3.72)
+part("Heli_TailRotor", 0, 122, 0, -7.55, .42, 3.55)
+put("Boat_Body", 0, 150, 0, 0.9)
+part("Boat_Radar", 0, 150, 0, -.9, 0, 6.95)
+put("Submarine", 0, 190, 0, 1.35)
+for n, y, r, h, look in (("tarp", 0, 1, 1.9, 1.5), ("open", 12, 1, 1.9, 1.4), ("fuel", 24, 1, 1.9, 1.5), ("launcher", 40, 1.25, 2.4, 1.9), ("radar", 56, 1.2, 2.6, 2.6), ("car", 70, .55, 1.5, .8), ("fork", 78, .5, 1.5, 1.0),
+                         ("cargo", 86, .75, 1.9, .9), ("covered", 95, .95, 2.0, 1.5), ("gen", 104, .7, 1.9, 1.8), ("heli", 122, 1.45, 2.2, 1.9), ("boat", 150, 2.0, 4.2, 2.6), ("sub", 190, 4.6, 7.0, 3.5)):
+    stage.cam(n + "_front", (6.6 * r, y - 5.2 * r, h), look=(.3 * r, y, look), fov=50)
+    stage.cam(n + "_back", (-6.8 * r, y - 4.8 * r, h * 1.25), look=(-.2 * r, y, look), fov=50)
+    stage.cam(n + "_60", (46, y - 38, 6), look=(0, y, look), fov=22 if n not in ("sub", "boat") else 45)
+stage.cam("door", (3.6, -2.9, 1.8), look=(1.5, -1.0, 1.5), fov=50)
+stage.cam("car_in", (-.9, 68.4, 1.75), look=(.4, 70.1, 1.0), fov=65)
+stage.cam("heli_nose", (7.6, 117.6, 1.7), look=(2.2, 122, 1.8), fov=50)
+stage.cam("sub_deck", (-15, 187.6, 5.3), look=(1, 190, 5.0), fov=65)
+stage.cam("sub_sail", (15, 180, 6), look=(6, 190, 6), fov=55)
+stage.cam("boat_house", (8, 142, 5.0), look=(.4, 150, 3.6), fov=50)
+stage.cam("row", (34, 44, 9), look=(0, 62, 1), fov=80)
+stage.cam("night", (8, -6, 2.0), look=(0, 3, 1.4), fov=60, hour=21.0)

@@ -1,0 +1,177 @@
+"""Transport helicopter KOLIBRI, parked: blades hang down."""
+from common import *
+from sea import curve, skin
+
+# x, middle z, half width, half height, how square (2 = ellipse)
+F = [(4.62, 1.42, .05, .05, 2.0), (4.50, 1.42, .34, .28, 2.0), (4.15, 1.45, .70, .56, 2.1), (3.6, 1.56, .98, .82, 2.3), (2.9, 1.70, 1.14, 1.02, 2.7), (2.2, 1.76, 1.18, 1.08, 3.1), (-.9, 1.76, 1.18, 1.08, 3.2),
+     (-1.8, 1.82, 1.02, .98, 2.8), (-2.7, 2.02, .72, .72, 2.4), (-3.6, 2.22, .46, .47, 2.1), (-5.2, 2.42, .33, .34, 2.0), (-6.9, 2.62, .24, .26, 2.0), (-7.35, 2.68, .16, .18, 2.0)]
+
+
+def at(x, a, off=0.0):
+    """point of the skin at x, a degrees round from the left side (90 = top)"""
+    z, w, h, n = curve(F, x)
+    c, s = math.cos(math.radians(a)), math.sin(math.radians(a))
+    return Vector((x, (w + off) * math.copysign(abs(c) ** (2 / n), c), z + (h + off) * math.copysign(abs(s) ** (2 / n), s)))
+
+
+def patch(p, pts, look=PANE, off=.010, nu=6, nv=4, rim=.018, rl=None):
+    """window on the skin between four corners (x, angle), with a frame"""
+    (x0, a0), (x1, a1), (x2, a2), (x3, a3) = pts
+    f = lambda u, v: at((x0 * (1 - u) + x1 * u) * (1 - v) + (x3 * (1 - u) + x2 * u) * v, (a0 * (1 - u) + a1 * u) * (1 - v) + (a3 * (1 - u) + a2 * u) * v, off)      # noqa: E731
+    rows = [[f(i / nu, j / nv) for i in range(nu + 1)] for j in range(nv + 1)]
+    bm = K.bmesh.new()
+    v = [[bm.verts.new(q) for q in r] for r in rows]
+    for A, B in zip(v, v[1:]):
+        for i in range(nu):
+            bm.faces.new((A[i], A[i + 1], B[i + 1], B[i]))
+    bm.normal_update()
+    c = f(.5, .5) - Vector((f(.5, .5).x, 0, 1.7))
+    if sum(q.normal.dot(c) for q in bm.faces) < 0:
+        K.bmesh.ops.reverse_faces(bm, faces=bm.faces[:])
+    p.add(bm, look, recalc=False)
+    edge = [f(i / nu, 0) for i in range(nu)] + [f(1, j / nv) for j in range(nv)] + [f(1 - i / nu, 1) for i in range(nu)] + [f(0, 1 - j / nv) for j in range(nv)]
+    p.tube(edge, rim, rl or RUBBER, 5, closed=True)
+
+
+def heli(p):
+    xs = [4.62, 4.56, 4.42, 4.2, 3.95, 3.6, 3.25, 2.9, 2.55, 2.2, 1.6, 1.0, .4, -.2, -.8, -1.3, -1.8, -2.25, -2.7, -3.15, -3.6, -4.2, -5.0, -6.0, -6.9, -7.35]
+    n = 32
+    p.add(skin([[tuple(at(x, 360 * j / n)) for j in range(n)] for x in xs], True, True, True), OLIVE)
+    # glazing of the cockpit: two front panes, two below in the nose, doors, eyebrow windows
+    for m in (0, 1):
+        f = (lambda x, a: (x, a)) if m == 0 else (lambda x, a: (x, 180 - a))
+        patch(p, [f(4.12, 52), f(4.12, 87), f(3.12, 87), f(3.12, 48)], nu=5, nv=7)
+        patch(p, [f(3.95, 14), f(4.10, 44), f(3.22, 42), f(3.22, 8)], nu=4, nv=6)
+        patch(p, [f(3.02, 86), f(3.02, 50), f(2.62, 52), f(2.62, 86)], nu=5, nv=3, look=L((.012, .035, .028), .08, chip=0))
+        patch(p, [f(4.34, -58), f(4.34, -14), f(3.98, -14), f(3.98, -52)], nu=4, nv=3)
+        patch(p, [f(3.02, 2), f(3.02, 44), f(2.42, 44), f(2.42, 2)], nu=4, nv=4)
+        # joint of the cockpit door, cabin door with its rails and two windows, further windows
+        def joint(pts):
+            q = []
+            for (xa, aa), (xb, ab) in zip(pts, pts[1:] + pts[:1]):
+                q += [at(*f(xa + (xb - xa) * t / 5, aa + (ab - aa) * t / 5), .002) for t in range(5)]
+            p.tube(q, .007, GAP, 4, closed=True)
+        joint([(3.16, -40), (3.16, 47), (2.30, 47), (2.30, -40)])
+        joint([(2.02, -44), (2.02, 47), (.32, 47), (.32, -44)])
+        for x in (1.74, .92):
+            patch(p, [f(x, 6), f(x, 38), f(x - .52, 38), f(x - .52, 6)], nu=3, nv=2)
+        for x in (.02, -.75):
+            patch(p, [f(x, 8), f(x, 36), f(x - .42, 36), f(x - .42, 8)], nu=3, nv=2)
+        for a in (50, -46):
+            p.tube([at(*f(x, a), .02) for x in (2.05, 1.2, .3, -.6, -1.35)], .016, DARK, 5)
+        q = at(*f(2.48, -6), .0)
+        s = 1 if m == 0 else -1
+        p.handle(q, q + Vector((.16, 0, 0)), (0, s * .04, 0), BLACK, .009)
+        q = at(*f(.48, -4), .0)
+        p.handle(q, q + Vector((0, 0, .18)), (0, s * .045, 0), BLACK, .010)
+        # steps, belly tank bulge, landing gear with strut and tie
+        p.tube(bend([at(*f(2.95, -48)), at(*f(2.95, -48)) + Vector((0, s * .16, -.22)), at(*f(2.45, -48)) + Vector((0, s * .16, -.22)), at(*f(2.45, -48))], .05, 3), .018, DARK, 6)
+        p.loft([[(x, s * (.88 + w * math.cos(a)), .98 + h * math.sin(a)) for a in (2 * math.pi * i / 14 for i in range(14))] for x, w, h in ((1.0, .04, .04), (.8, .22, .17), (.3, .36, .26), (-.8, .38, .28), (-1.5, .28, .22), (-2.0, .06, .05))], OLIVE)
+        p.tube([(-.55, s * 1.12, .98), (-.60, s * 1.42, .34)], .055, OLIVE_IN, 9)
+        p.tube([(-.58, s * 1.30, .60), (-.60, s * 1.42, .30)], .035, STEEL, 9)
+        p.tube([(.25, s * 1.05, .88), (-.56, s * 1.40, .36)], .032, OLIVE_IN, 8)
+        wheel(p, (-.60, s * 1.60, .33), .33, .20, .15, CREAM, 0, s, 6, 24)
+        p.wrap(lambda u, v: at(*f(-1.55 + (.80 * (u - .5)) * -s, -16 + 40 * v), .010), "emblem", 5, 6)
+        p.wrap(lambda u, v: at(*f(-4.25 + (2.3 * (u - .5)) * -s, -24 + 48 * v), .010), "kolibri", 8, 4)
+        p.wrap(lambda u, v: at(*f(1.15 + (.9 * (u - .5)) * -s, -34 + 13 * v), .010), "step", 4, 2)
+        for x in (3.4, -2.2):
+            p.lamp(at(*f(x, -8 if x < 0 else -24), .0), (0, s, 0), .035, "tail" if s > 0 else "amber", BLACK, .006, .04, 10)
+    # nose wheel, lamp, wipers, wire cutter, pitot tubes
+    p.tube([(3.55, 0, .85), (3.62, 0, .28)], .045, OLIVE_IN, 9)
+    p.tube([(3.62, -.13, .26), (3.62, .13, .26)], .03, STEEL, 8)
+    for s in (1, -1):
+        wheel(p, (3.62, s * .15, .26), .26, .13, .12, CREAM, 0, s, 5, 20)
+    p.lamp((4.30, 0, .96), (.8, 0, -.5), .10, "head", BLACK, .01, .06, 16)
+    for s in (1, -1):
+        p.tube([at(4.16, 90 - s * 20, .02), at(3.55, 90 - s * 28, .025)], .008, BLACK, 4)
+        p.tube([at(3.75, 90 - s * 14, .028), at(3.35, 90 - s * 40, .028)], .010, RUBBER, 4)
+        p.tube(bend([at(4.46, 90 - s * 90, 0), at(4.46, 90 - s * 90, 0) + Vector((.12, s * .05, 0)), at(4.46, 90 - s * 90, 0) + Vector((.45, s * .05, 0))], .04, 3), .010, STEEL, 6)
+    # engine house: two round intakes, exhausts, gratings, cowling joints
+    E = [(2.45, 2.90, .50, .10), (2.25, 2.98, .72, .26), (1.7, 3.04, .80, .38), (.6, 3.06, .82, .42), (-.6, 3.02, .78, .40), (-1.6, 2.88, .62, .34), (-2.6, 2.70, .36, .22), (-3.3, 2.62, .12, .10)]
+    p.add(skin([[(x, w * math.copysign(abs(math.cos(a)) ** .75, math.cos(a)), z + h * math.copysign(abs(math.sin(a)) ** .75, math.sin(a))) for a in (2 * math.pi * i / 24 for i in range(24))] for x, z, w, h in E], True, True, True), OLIVE)
+    for s in (1, -1):
+        p.lathe([(.25, -.12), (.275, .02), (.255, .05), (.215, .03), (.20, -.10), (0, -.10)], IRON, (2.24, s * .40, 3.02), ALONG_X, 22)
+        p.lathe([(.10, -.10), (.07, .02), (0, .07)], STEEL, (2.22, s * .40, 3.02), ALONG_X, 14)
+        p.m, was = p.m @ T((-1.05, s * .62, 3.12)) @ RZ(180 - s * 28), p.m
+        p.lathe([(.17, -.3), (.18, .25), (.165, .26), (.15, .0), (0, -.02)], RUST, rot=ALONG_X, sides=18)
+        p.m = was
+        for x in (1.55, .35, -.85):
+            q = curve(E, x)
+            p.tube([(x, s * (q[1] + .003) * math.copysign(abs(math.cos(a)) ** .75, 1), q[0] + (q[2] + .003) * math.copysign(abs(math.sin(a)) ** .75, math.sin(a))) for a in (math.radians(b) for b in range(-10, 91, 10))], .007, GAP, 4, cap=False)
+        p.decal((.92, s * .822, 3.04), (-s, 0, 0), (0, 0, 1), .70, .32, "louvre", ATLASL.but(colour=(.11, .115, .055), rough=.8), off=.010)
+        p.decal((-.25, s * .805, 3.04), (-s, 0, 0), (0, 0, 1), .55, .16, "step", off=.012)
+    # mast fairing, exhaust soot is in the paint; tail: fin, stabilizer, gear box, skid
+    p.lathe([(.50, 0), (.42, .10), (.24, .20), (.18, .30)], OLIVE, (.9, 0, 3.36), ALONG_Z, 20)
+    def wing(root, tip, t0, t1, look=OLIVE):
+        """thin profile between two chords (leading edge, trailing edge)"""
+        rows = []
+        for k in (0, .5, .96, 1):
+            a, b = Vector(root[0]).lerp(Vector(tip[0]), k), Vector(root[1]).lerp(Vector(tip[1]), k)
+            t = (t0 + (t1 - t0) * k) * (1 if k < 1 else .4)
+            nn = (b - a).cross(Vector(tip[0]) - Vector(root[0])).normalized()
+            r = []
+            for i in range(9):
+                u = (i / 8) ** 1.4
+                r.append(a.lerp(b, u) + nn * t * (2.6 * math.sqrt(u) * (1 - u) + .04))
+            rows.append(r + [a.lerp(b, (i / 8) ** 1.4) - nn * t * (2.6 * math.sqrt((i / 8) ** 1.4) * (1 - (i / 8) ** 1.4) + .04) for i in range(7, 0, -1)])
+        p.add(skin(rows, True, True, True), look)
+    wing(((-6.35, 0, 2.70), (-7.60, 0, 2.60)), ((-7.45, 0, 4.15), (-8.05, 0, 4.15)), .10, .06)
+    wing(((-6.7, 0, 2.55), (-7.4, 0, 2.55)), ((-7.2, 0, 1.70), (-7.55, 0, 1.70)), .06, .04)
+    p.tube(bend([(-7.2, 0, 1.75), (-7.35, 0, 1.45), (-7.75, 0, 1.55)], .08, 3), .022, STEEL, 6)
+    for s in (1, -1):
+        wing(((-6.2, s * .15, 2.62), (-6.95, s * .15, 2.62)), ((-6.45, s * 1.45, 2.66), (-6.95, s * 1.45, 2.66)), .05, .03)
+        p.decal((-6.72, s * 1.05, 2.70), (0, -1, 0), (1, 0, 0), .5, .34, "check", off=.012)
+    p.wrap(lambda u, v: Vector((-7.15 - .22 * v * 1.0 + (.62 * (u - .5)), -.105 + .03 * v, 2.98 + .62 * v)), "emblem", 3, 3)
+    p.wrap(lambda u, v: Vector((-7.15 - .22 * v * 1.0 - (.62 * (u - .5)), .105 - .03 * v, 2.98 + .62 * v)), "emblem", 3, 3)
+    p.lathe([(.13, -.10), (.15, .05), (.09, .30), (.06, .34)], OLIVE_IN, (-7.55, -.06, 3.55), RZ(180), 14)
+    p.lamp((-7.75, 0, 4.17), (0, 0, 1), .045, "tail", BLACK, .006, .03, 10)
+    # aerials, winch over the right door, covers with red ribbons on the intakes' bars, chocks
+    for x, h in ((-2.9, .28), (-4.6, .22)):
+        z = curve(F, x)[0] + curve(F, x)[2]
+        p.hull([(x, -.015, z - .02), (x - .22, -.015, z - .02), (x - .22, .015, z - .02), (x, .015, z - .02), (x - .14, -.006, z + h), (x - .24, -.006, z + h), (x - .24, .006, z + h), (x - .14, .006, z + h)], CREAM, .004)
+    p.tube([(-1.9, .5, 2.9), (-6.6, .18, 2.95)], .004, STEEL, 4)
+    p.tube(bend([(1.35, -1.05, 2.72), (1.35, -1.52, 2.78), (1.15, -1.55, 2.76)], .1, 3), .035, OLIVE_IN, 8)
+    p.lathe([(.10, -.16), (.12, -.14), (.12, .14), (.10, .16)], DARK, (1.35, -1.36, 2.70), sides=14)
+    for s in (1, -1):
+        for d in (-.36, .36):
+            p.hull([(-.60 + d - .09, s * 1.60 - .16, 0), (-.60 + d + .09, s * 1.60 - .16, 0), (-.60 + d + .09, s * 1.60 + .16, 0), (-.60 + d - .09, s * 1.60 + .16, 0), (-.60 + d - .02, s * 1.60 - .15, .13), (-.60 + d + .02, s * 1.60 - .15, .13), (-.60 + d + .02, s * 1.60 + .15, .13), (-.60 + d - .02, s * 1.60 + .15, .13)], YELLOW, .006)
+        p.tube([(-.96, s * 1.76, .06), (-.24, s * 1.76, .06)], .008, ROPE, 4)
+
+
+def rotor(p):
+    """origin in the hub; blades 45 degrees off the axis"""
+    p.lathe([(.12, -.42), (.12, -.10), (.22, -.08), (.24, .06), (.14, .10), (.12, .20), (0, .22)], IRON, rot=ALONG_Z, sides=18)
+    p.lathe([(.27, -.36), (.30, -.33), (.30, -.29), (.20, -.26)], STEEL, rot=ALONG_Z, sides=20)
+    was = p.m
+    for a in (45, 135, 225, 315):
+        p.m = was @ RZ(a)
+        p.box(.10, .62, -.07, .07, -.045, .045, IRON, .014)
+        p.lathe([(.075, -.12), (.085, -.10), (.085, .10), (.075, .12)], IRON, (.42, 0, 0), ALONG_Z, 12)
+        p.tube([(.27, .02, -.30), (.52, .16, -.04)], .015, STEEL, 6)
+        p.tube([(.25, -.12, .02), (.75, -.20, .02)], .028, STEEL, 7)
+        rows = []
+        for i in range(17):
+            r = .55 + 5.85 * i / 16
+            c = .10 + .32 * K.sstep(.55, 1.15, r)
+            t = .030 if r > 1.0 else .04
+            z = -.46 * ((r - .5) / 5.9) ** 2.1
+            tw = math.radians(6 - 8 * r / 6.4)
+            pr = [(.26, 0), (.18, .75), (.02, 1.0), (-.30, .55), (-.74, 0), (-.30, -.35), (.02, -.55), (.18, -.5)]
+            rows.append([(r, c * y * math.cos(tw) - t * h * math.sin(tw), z + c * y * math.sin(tw) + t * h * math.cos(tw)) for y, h in pr])
+        bl = L((.040, .042, .036), .7, chip=.45)
+        p.add(skin(rows, True, True, True), bl)
+        p.m = was @ RZ(a) @ T((0, 0, -.40))
+        p.box(5.98, 6.38, -.31, .12, -.055, .018, YELLOW, .004)
+    p.m = was
+
+
+def tail_rotor(p):
+    """turns about y"""
+    p.lathe([(.10, -.10), (.12, .0), (.10, .08), (0, .12)], IRON, rot=RZ(180), sides=14)
+    was = p.m
+    for a in range(4):
+        p.m = was @ RY(90 * a + 20)
+        p.box(.05, .30, -.02, .02, -.03, .03, IRON, .006)
+        p.hull([(.24, -.012, -.09), (1.12, -.004, -.10), (1.12, -.012, .09), (.24, -.03, .10), (.24, .012, -.09), (1.12, .004, -.10), (1.12, .002, .09), (.24, -.006, .10)], L((.040, .042, .036), .7, chip=.45), .003)
+        p.hull([(1.00, -.010, -.105), (1.15, -.008, -.105), (1.15, -.016, .095), (1.00, -.018, .095), (1.00, .010, -.105), (1.15, .008, -.105), (1.15, .006, .095), (1.00, .006, .095)], RED, .003)
+    p.m = was

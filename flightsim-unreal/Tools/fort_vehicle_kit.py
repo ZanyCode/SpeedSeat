@@ -33,6 +33,7 @@ ALONG_Z = RX(90)           # ... upwards
 class Look:
     def __init__(self, colour, rough=.7, metal=0.0, chip=1.0, mat="M_FortMetal"):
         self.colour, self.rough, self.metal, self.chip, self.mat = colour, rough, metal, chip, mat
+        self.thin = mat == "M_FortGlass"
 
     def but(self, **k):
         q = Look(self.colour, self.rough, self.metal, self.chip, self.mat)
@@ -111,6 +112,7 @@ class Part:
                     co[ax], no[ax] = lo + (hi - lo) * i / (n + 1), 1
                     bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], plane_co=co, plane_no=no, dist=1e-5)
         bm.verts.index_update()
+        looks = [look(f.calc_center_median(), f.normal) for f in bm.faces] if callable(look) else [look] * len(bm.faces)
         M = self.m @ m if m is not None else self.m
         for s in ((1, -1) if mirror else (1,)):
             n0 = len(self.V)
@@ -118,14 +120,14 @@ class Part:
                 p = M @ Vector((v.co.x, v.co.y, v.co.z))
                 p.y *= s
                 self.V.append(self.warp(p) if self.warp else p)
-            for f in bm.faces:
+            for f, lk in zip(bm.faces, looks):
                 ix = [n0 + v.index for v in f.verts]
                 uvs = [uv(v.co) for v in f.verts] if uv else None
                 if s < 0:
                     ix.reverse()
                     uvs = uvs[::-1] if uvs else None
                 self.F.append(ix)
-                self.A.append(look)
+                self.A.append(lk)
                 self.UV.append(uvs)
         bm.free()
 
@@ -253,6 +255,26 @@ class Part:
         bmesh.ops.solidify(bm, geom=bm.faces[:], thickness=thick)
         self.add(bm, look, **k)
 
+    def panel(self, c, look, thick=.02, holes=(), bevel=.003, outline=None, **k):
+        """sheet between four corners (lower left, lower right, upper right, upper left seen from outside), thickness inwards;
+        holes and outline: polygons in shares of the two edges"""
+        c = [Vector(q) for q in c]
+        n = ((c[1] - c[0]).cross(c[3] - c[0])).normalized()
+        at = lambda u, v, d: (c[0] * (1 - u) + c[1] * u) * (1 - v) + (c[3] * (1 - u) + c[2] * u) * v - n * d      # noqa: E731
+        bm = bmesh.new()
+        rings = [[bm.verts.new((*p, 0)) for p in q] for q in (outline or [(0, 0), (1, 0), (1, 1), (0, 1)], *holes)]
+        es = [bm.edges.new((r[i], r[(i + 1) % len(r)])) for r in rings for i in range(len(r))]
+        if holes:
+            bmesh.ops.triangle_fill(bm, use_beauty=True, use_dissolve=True, edges=es)
+        else:
+            bm.faces.new(rings[0])
+        if thick:
+            q = bmesh.ops.extrude_face_region(bm, geom=bm.faces[:])
+            bmesh.ops.translate(bm, verts=[g for g in q["geom"] if isinstance(g, bmesh.types.BMVert)], vec=(0, 0, 1))
+        for v in bm.verts:
+            v.co = at(v.co.x, v.co.y, v.co.z * thick)
+        self.add(bm, look, bevel, recalc=bool(thick), **k)
+
     # ---------------------------------------------------------------- details
     def bolts(self, pts, axis, look, r=.014, h=.010, sides=6, **k):
         q = Vector(axis).to_track_quat("Y", "Z").to_matrix().to_4x4()
@@ -305,7 +327,23 @@ class Part:
                 q[i, j] = v
         for i in range(nu):
             bm.faces.new((q[i, 0], q[i + 1, 0], q[i + 1, 1], q[i, 1]))
+        if off:                                       # a thin picture: it must not shade what lies behind it (bake_masks)
+            look = look.but(thin=True)
         self.add(bm, look, recalc=False, uv=lambda co: (u0 + (u1 - u0) * ((co - c).dot(r) / w + .5), v0 + (v1 - v0) * ((co - c).dot(u) / h + .5)))
+
+    def wrap(self, fn, key, nu=6, nv=3, look=ATLASL):
+        """picture of the atlas laid on a curved skin: fn(u, v) with u to the right and v up, 0..1, gives its points"""
+        u0, v0, u1, v1 = region(key)
+        bm = bmesh.new()
+        lay = {}
+        v = [[bm.verts.new(fn(i / nu, j / nv)) for i in range(nu + 1)] for j in range(nv + 1)]
+        for j in range(nv + 1):
+            for i in range(nu + 1):
+                lay[tuple(round(q, 5) for q in v[j][i].co)] = (u0 + (u1 - u0) * i / nu, v0 + (v1 - v0) * j / nv)
+        for j in range(nv):
+            for i in range(nu):
+                bm.faces.new((v[j][i], v[j][i + 1], v[j + 1][i + 1], v[j + 1][i]))
+        self.add(bm, look.but(thin=True), recalc=False, uv=lambda co: lay[tuple(round(q, 5) for q in co)])
 
     def lamp(self, c, axis, r, key, look, rim=.012, depth=.05, sides=16, mirror=False):
         """round lamp: housing with a rim, glass from the atlas"""
@@ -347,6 +385,7 @@ class Part:
                 u0[li].uv = uv[q] if uv else (c.y, c.z) if ax == 0 else (c.x, c.z) if ax == 1 else (c.x, c.y)
                 u2[li].uv = (a.rough, a.metal)
                 col.data[li].color = (*a.colour, a.chip)
+        me.attributes.new("thin", "BOOLEAN", "FACE").data.foreach_set("value", [a.thin for a in self.A])
         me.set_sharp_from_angle(angle=rad(38))
         me.validate(clean_customdata=False)
         ob = bpy.data.objects.new(self.name, me)
@@ -406,13 +445,25 @@ def use_gpu():
         print("no GPU:", e)
 
 
-def bake_masks(obs, name, size=2048, camo=512, shade=.6, mud=1.0, ground=0.0, camo_scale=.42, seed=0.0, samples=48, edge=.022):
+def bake_masks(obs, name, size=2048, camo=512, shade=.6, mud=1.0, ground=0.0, camo_scale=.42, seed=0.0, samples=32, edge=.022):
     """T_Fort_<name>_Mask.png and _Camo.png (distance to the rim of a patch: sharp at every size)"""
-    from PIL import Image
-    from scipy.ndimage import gaussian_filter
     use_gpu()
     sc = bpy.context.scene
     unwrap(obs)
+    copies = []
+    for ob in obs:                                     # signs and panes stay out of it
+        c = ob.copy()
+        c.data = ob.data.copy()
+        bpy.context.collection.objects.link(c)
+        bm = bmesh.new()
+        bm.from_mesh(c.data)
+        lay = bm.faces.layers.bool.get("thin")
+        bmesh.ops.delete(bm, geom=[f for f in bm.faces if f[lay]], context="FACES")
+        bm.to_mesh(c.data)
+        bm.free()
+        copies.append(c)
+        ob.hide_render = True
+    full, obs = obs, copies
     floor = None
     if ground is not None:
         bpy.ops.mesh.primitive_plane_add(size=80, location=(0, 0, ground - .002))
@@ -446,9 +497,9 @@ def bake_masks(obs, name, size=2048, camo=512, shade=.6, mud=1.0, ground=0.0, ca
     geo, tc = N.new("ShaderNodeNewGeometry"), N.new("ShaderNodeTexCoord")
     ao = N.new("ShaderNodeAmbientOcclusion")
     ao.inputs["Distance"].default_value = shade
-    ao.samples = 16
+    ao.samples = 6
     bev = N.new("ShaderNodeBevel")
-    bev.samples = 8
+    bev.samples = 4
     bev.inputs[0].default_value = edge
     dot = N.new("ShaderNodeVectorMath")
     dot.operation = "DOT_PRODUCT"
@@ -456,7 +507,7 @@ def bake_masks(obs, name, size=2048, camo=512, shade=.6, mud=1.0, ground=0.0, ca
     L.new(geo.outputs["True Normal"], dot.inputs[1])
     ao2 = N.new("ShaderNodeAmbientOcclusion")            # small corners: they do not chip, dust lies in them
     ao2.inputs["Distance"].default_value = .07
-    ao2.samples = 8
+    ao2.samples = 4
     near = ao2.outputs["AO"]
     worn = math_("MULTIPLY", ramp(dot.outputs["Value"], .995, .84), ramp(near, .62, .86))
 
@@ -477,7 +528,7 @@ def bake_masks(obs, name, size=2048, camo=512, shade=.6, mud=1.0, ground=0.0, ca
     # thrown up mud below, streaks of rain on the sides, dust that lies on top and in corners
     low = math_("MULTIPLY", ramp(math_("ADD", pos.outputs[2], math_("MULTIPLY", noise_(1.7), -.9)), 1.05 + ground if ground is not None else -99, -.05 + (ground or 0)), mud)
     streak = math_("MULTIPLY", ramp(noise_(9.0, (1, 1, .06), 3), .50, .72), math_("MULTIPLY", side, .42))
-    lie = math_("MULTIPLY", up, math_("MULTIPLY", ramp(noise_(2.3), .30, .72), .62))
+    lie = math_("MULTIPLY", up, math_("ADD", .10, math_("MULTIPLY", ramp(noise_(1.6, detail=2), .30, .72), .32)))
     nook = math_("MULTIPLY", ramp(near, .80, .35), .75)
     dirt = math_("MAXIMUM", math_("MAXIMUM", low, streak), math_("MAXIMUM", lie, nook))
     comb = N.new("ShaderNodeCombineColor")
@@ -516,21 +567,37 @@ def bake_masks(obs, name, size=2048, camo=512, shade=.6, mud=1.0, ground=0.0, ca
         bpy.data.images.remove(im)
         return a.reshape(size, size, 4)[::-1, :, :3].copy()
     a = run("_Mask", size, samples)
-    a[..., 0] = gaussian_filter(a[..., 0], .7)
-    Image.fromarray((np.clip(a, 0, 1) * 255 + .5).astype(np.uint8)).save(os.path.join(OUT, f"T_Fort_{name}_Mask.png"))
+    c = a[..., 0]
+    a[..., 0] = .4 * c + .15 * (np.roll(c, 1, 0) + np.roll(c, -1, 0) + np.roll(c, 1, 1) + np.roll(c, -1, 1))
+    save_png(a, f"T_Fort_{name}_Mask")
     if camo:
         big = noise_(camo_scale, (1, 1.25, 1.5), 1.6)
         L.new(big, em.inputs[0])
         c = run("_Camo", camo, 4)[..., 0]
         c = np.clip((c - .5) * 3 + .5, 0, 1)
-        Image.fromarray((c * 255 + .5).astype(np.uint8)).save(os.path.join(OUT, f"T_Fort_{name}_Camo.png"))
-    for ob, ms in was.items():
-        for i, q in enumerate(ms):
-            ob.data.materials[i] = q
+        save_png(np.dstack([c, c, c]), f"T_Fort_{name}_Camo")
     for o, h in hid.items():
         o.hide_render = h
+    for ob in copies:
+        me = ob.data
+        bpy.data.objects.remove(ob)
+        bpy.data.meshes.remove(me)
+    for ob in full:
+        ob.hide_render = False
     if floor:
         bpy.data.objects.remove(floor, do_unlink=True)
+
+
+def save_png(a, name):
+    """rows from the top, 0..1, as they are"""
+    h, w = a.shape[:2]
+    im = bpy.data.images.new(name, w, h, is_data=True)
+    q = np.ones((h, w, 4), np.float32)
+    q[..., :3] = np.clip(a, 0, 1)[::-1]
+    im.pixels.foreach_set(q.ravel())
+    im.filepath_raw, im.file_format = os.path.join(OUT, name + ".png"), "PNG"
+    im.save()
+    bpy.data.images.remove(im)
 
 
 def export(ob):
@@ -555,3 +622,121 @@ def lump(co, k, f, seed=0.0):
     """noise vector for bent sheet metal"""
     p = co * f + Vector((seed, seed * 2, 0))
     return Vector((noise.noise(p), noise.noise(p + Vector((31, 0, 0))), noise.noise(p + Vector((0, 47, 0))))) * k
+
+
+# ------------------------------------------------------------------ quick look in Blender
+def preview_materials(name, spec):
+    """roughly what Content/Python/fort_vehicle_materials.py makes in Unreal"""
+    done = {}
+    for key, m in list(MATS.items()):
+        nt = m.node_tree
+        for n in list(nt.nodes):
+            nt.nodes.remove(n)
+        N, L = nt.nodes, nt.links
+        o, b = N.new("ShaderNodeOutputMaterial"), N.new("ShaderNodeBsdfPrincipled")
+        L.new(b.outputs[0], o.inputs[0])
+
+        def uv(n):
+            q = N.new("ShaderNodeUVMap")
+            q.uv_map = n
+            return q.outputs[0]
+
+        def img(f, u, data=True):
+            q = N.new("ShaderNodeTexImage")
+            q.image = bpy.data.images.load(os.path.join(OUT, f + ".png"), check_existing=True)
+            if data:
+                q.image.colorspace_settings.name = "Non-Color"
+            L.new(u, q.inputs[0])
+            return q
+
+        def ma(op, a, b_=0.0):
+            q = N.new("ShaderNodeMath")
+            q.operation = op
+            for i, v in enumerate((a, b_)):
+                if hasattr(v, "node"):
+                    L.new(v, q.inputs[i])
+                else:
+                    q.inputs[i].default_value = v
+            return q.outputs[0]
+
+        def mix(f, a, b_, kind="MIX"):
+            q = N.new("ShaderNodeMix")
+            q.data_type, q.blend_type = "RGBA", kind
+            for i, v in ((0, f), (6, a), (7, b_)):
+                if hasattr(v, "node"):
+                    L.new(v, q.inputs[i])
+                else:
+                    q.inputs[i].default_value = (*v, 1) if isinstance(v, tuple) else v
+            return q.outputs[2]
+        step = lambda lo, hi, v: ma("MINIMUM", ma("MAXIMUM", ma("DIVIDE", ma("SUBTRACT", v, lo), hi - lo), 0), 1)      # noqa: E731
+        vc = N.new("ShaderNodeVertexColor")
+        vc.layer_name = "Col"
+        sf = N.new("ShaderNodeSeparateXYZ")
+        L.new(uv("Surface"), sf.inputs[0])
+        if key == "M_FortAtlas":
+            t = img("T_Fort_Atlas", uv("UVMap"), False)
+            L.new(mix(1.0, t.outputs[0], vc.outputs[0], "MULTIPLY"), b.inputs["Base Color"])
+            L.new(ma("GREATER_THAN", t.outputs[1], .5), b.inputs["Alpha"])
+            L.new(sf.outputs[0], b.inputs["Roughness"])
+            continue
+        if key == "M_FortGlass":
+            b.inputs["Alpha"].default_value, b.inputs["Roughness"].default_value = .25, .05
+            b.inputs["Base Color"].default_value = (.03, .04, .035, 1)
+            continue
+        k = N.new("ShaderNodeSeparateColor")
+        L.new(img(f"T_Fort_{name}_Mask", uv("Mask")).outputs[0], k.inputs[0])
+        d = N.new("ShaderNodeSeparateColor")
+        L.new(img("T_Fort_Detail", uv("UVMap")).outputs[0], d.inputs[0])
+        base = vc.outputs[0]
+        paint = step(.7, .9, vc.outputs[1])
+        if spec.get("camo"):
+            c = img(f"T_Fort_{name}_Camo", uv("Mask")).outputs[0]
+            base = mix(ma("MULTIPLY", step(.55, .57, c), paint), base, tuple(spec["camo"]))
+        base = mix(ma("MULTIPLY", ma("SUBTRACT", d.outputs[0], .5), .16), base, (.6, .55, .4))
+        ch = step(1.02, 1.06, ma("ADD", ma("MULTIPLY", k.outputs[1], .55), ma("MULTIPLY", d.outputs[1], .62)))
+        ch = ma("MULTIPLY", ch, step(.2, .4, vc.outputs[1]))
+        base = mix(ch, base, (.10, .075, .055))
+        clean = step(.07, .30, sf.outputs[0])
+        dirt = ma("MULTIPLY", step(.25, 1.0, ma("ADD", k.outputs[2], ma("MULTIPLY", ma("SUBTRACT", d.outputs[0], .5), .30))), ma("MULTIPLY", clean, .75 * spec.get("wear", 1)))
+        base = mix(dirt, base, tuple(spec.get("dust", (.30, .215, .135))))
+        sh = N.new("ShaderNodeCombineColor")
+        a = ma("ADD", .35, ma("MULTIPLY", k.outputs[0], .65))
+        for i in range(3):
+            L.new(a, sh.inputs[i])
+        L.new(mix(1.0, base, sh.outputs[0], "MULTIPLY"), b.inputs["Base Color"])
+        L.new(ma("MAXIMUM", sf.outputs[0], dirt), b.inputs["Roughness"])
+        L.new(ma("MULTIPLY", sf.outputs[1], ma("SUBTRACT", 1, dirt)), b.inputs["Metallic"])
+    return done
+
+
+def picture(path, cams, ground=0.0, res=(1280, 720), samples=32):
+    use_gpu()
+    sc = bpy.context.scene
+    bpy.ops.mesh.primitive_plane_add(size=400, location=(0, 0, ground))
+    fl = bpy.context.object
+    gm = bpy.data.materials.new("G")
+    gm.use_nodes = True
+    next(n for n in gm.node_tree.nodes if n.type == "BSDF_PRINCIPLED").inputs["Base Color"].default_value = (.27, .24, .20, 1)
+    fl.data.materials.append(gm)
+    sun = bpy.data.objects.new("sun", bpy.data.lights.new("sun", "SUN"))
+    sun.data.energy, sun.rotation_euler, sun.data.angle = 4, (.75, .25, .8), .01
+    bpy.context.collection.objects.link(sun)
+    w = bpy.data.worlds.new("w")
+    sc.world = w
+    w.use_nodes = True
+    bg = next(n for n in w.node_tree.nodes if n.type == "BACKGROUND")
+    bg.inputs[0].default_value, bg.inputs[1].default_value = (.45, .6, .85, 1), .8
+    cam = bpy.data.objects.new("cam", bpy.data.cameras.new("cam"))
+    bpy.context.collection.objects.link(cam)
+    sc.camera = cam
+    sc.cycles.samples, sc.cycles.use_denoising = samples, True
+    sc.render.resolution_x, sc.render.resolution_y = res
+    sc.view_settings.view_transform = "AgX"
+    for n, (loc, at, fov) in cams.items():
+        cam.location = loc
+        cam.rotation_euler = (Vector(at) - Vector(loc)).to_track_quat("-Z", "Y").to_euler()
+        cam.data.angle, cam.data.clip_start, cam.data.clip_end = rad(fov), .02, 900
+        sc.render.filepath = f"{path}_{n}.png"
+        bpy.ops.render.render(write_still=True)
+    for o in (fl, sun, cam):
+        bpy.data.objects.remove(o, do_unlink=True)

@@ -1,0 +1,101 @@
+"""Which mesh belongs to which picture of wear; builds, bakes, exports, takes previews."""
+import importlib
+import json
+import os
+import time
+
+import bpy
+
+import fort_vehicle_kit as K
+
+OCHRE = (.300, .190, .075)
+# group: module, {mesh: (function, place while baking)}, size of the picture, colours of camouflage and dust, how muddy, previews (camera, aim, angle)
+V3 = {"front": ((8.5, 6.5, 2.6), (.2, 0, 1.35), 42), "back": ((-8.5, -6.0, 3.0), (-.4, 0, 1.4), 42), "near": ((4.6, 3.2, 1.9), (1.8, .4, 1.5), 48)}
+GROUPS = {
+    "LorryTarp": ("lorry", {"SM_FortLorry_Tarp": ("body:tarp", (0, 0, 0))}, 2048, dict(camo=OCHRE, mud=1.0, seed=1), V3),
+    "LorryOpen": ("lorry", {"SM_FortLorry_Open": ("body:open", (0, 0, 0))}, 2048, dict(camo=OCHRE, mud=1.0, seed=5), V3),
+    "LorryFuel": ("lorry", {"SM_FortLorry_Fuel": ("body:fuel", (0, 0, 0))}, 2048, dict(camo=OCHRE, mud=.8, seed=9), V3),
+    "LorryWheel": ("lorry", {"SM_FortLorry_Wheel": ("lorry_wheel", (0, 0, .56))}, 1024, dict(mud=1.2), {"front": ((1.0, 1.7, .9), (0, 0, .56), 45)}),
+    "Launcher": ("heavy", {"SM_FortLauncher": ("launcher", (0, 0, 0))}, 2048, dict(camo=OCHRE, seed=13, scale=.34),
+                 {"front": ((11, 8.0, 3.2), (.2, 0, 1.7), 42), "back": ((-10, -8.0, 4.2), (-.6, 0, 1.8), 42), "near": ((3.0, 6.0, 2.9), (.2, .4, 1.9), 48)}),
+    "Radar": ("heavy", {"SM_FortRadar_Body": ("radar_body", (0, 0, 0)), "SM_FortRadar_Antenna": ("radar_antenna", (-2.3, 0, 3.05))}, 2048, dict(camo=OCHRE, seed=17), 
+              {"front": ((9.5, 7.5, 3.0), (-.2, 0, 2.2), 45), "back": ((-9, -6.5, 4.0), (-.6, 0, 2.3), 45), "near": ((-1.0, 6.0, 2.9), (-.2, .4, 2.2), 55)}),
+    "Car": ("light", {"SM_FortCar_Body": ("car", (0, 0, 0))}, 2048, dict(camo=OCHRE, seed=21, scale=.8, edge=.014),
+            {"front": ((4.2, 3.2, 1.8), (.1, 0, .75), 45), "back": ((-4.2, -3.0, 2.2), (-.1, 0, .75), 45), "near": ((1.2, 2.3, 1.9), (0, .2, .85), 60)}),
+    "CarWheel": ("light", {"SM_FortCar_Wheel": ("car_wheel", (0, 0, .38))}, 1024, dict(mud=1.2, edge=.012), {"front": ((.7, 1.2, .6), (0, 0, .38), 45)}),
+    "Forklift": ("light", {"SM_FortForklift_Body": ("forklift", (0, 0, 0)), "SM_FortForklift_Fork": ("fork", (1.08, 0, .10))}, 1024, dict(seed=2, edge=.014),
+                 {"front": ((3.6, 2.8, 1.9), (0, 0, 1.0), 45), "back": ((-3.6, -2.6, 2.2), (0, 0, 1.0), 45)}),
+    "TrailerCargo": ("light", {"SM_FortTrailer_Cargo": ("trailer_cargo", (0, 0, 0))}, 1024, dict(camo=OCHRE, seed=4), {"front": ((5.0, 4.0, 2.4), (.2, 0, .9), 45)}),
+    "TrailerCovered": ("light", {"SM_FortTrailer_Covered": ("trailer_covered", (0, 0, 0))}, 1024, dict(camo=OCHRE, seed=6), {"front": ((6.0, 5.0, 2.8), (.2, 0, 1.3), 45), "back": ((-6.0, -5.0, 2.8), (.2, 0, 1.3), 45)}),
+    "TrailerGenerator": ("light", {"SM_FortTrailer_Generator": ("trailer_generator", (0, 0, 0))}, 1024, dict(camo=OCHRE, seed=8, scale=.7), {"front": ((4.6, 4.0, 2.4), (.2, 0, 1.6), 55)}),
+    "Boat": ("sea", {"SM_FortBoat_Body": ("boat", (0, 0, 0)), "SM_FortBoat_Radar": ("boat_radar", (-.9, 0, 6.05))}, 2048, dict(ground=None, mud=0, floor=0.0, seed=3, edge=.03, wear=.7),
+             {"front": ((15, 11, 5), (.5, 0, 1.6), 50), "back": ((-14, -9.5, 7), (-1, 0, 1.6), 50), "near": ((5.5, 7.5, 4.2), (.4, 0, 2.6), 50)}),
+    "Sub": ("sea", {"SM_FortSubmarine": ("submarine", (0, 0, 0))}, 2048, dict(ground=None, mud=0, floor=0.0, seed=3, edge=.03, wear=.35, dust=(.10, .105, .095), shade=1.6),
+            {"front": ((40, 26, 9), (2, 0, 2.0), 55), "back": ((-30, -16, 7), (0, 0, 2.0), 62), "near": ((-17, 7, 4.4), (-3, 0, 3.4), 55), "sail": ((17, 11, 5.0), (5.5, 0, 4.6), 45)}),
+    "Heli": ("air", {"SM_FortHeli_Body": ("heli", (0, 0, 0)), "SM_FortHeli_Rotor": ("rotor", (.9, 0, 3.72)), "SM_FortHeli_TailRotor": ("tail_rotor", (-7.55, -.42, 3.55))}, 2048, dict(camo=OCHRE, seed=31, mud=.5, wear=.7),
+             {"front": ((10.5, 8.0, 3.0), (-.4, 0, 1.9), 50), "back": ((-10, -8.5, 4.6), (-1.2, 0, 1.9), 50), "near": ((5.6, 4.2, 2.3), (1.4, 0, 1.8), 50)}),
+}
+WITH = {"Car": [("SM_FortCar_Wheel", "car_wheel", [(x, s * .70, .38, s) for x in (1.22, -1.18) for s in (1, -1)])], "Lorry": [("SM_FortLorry_Wheel", "lorry_wheel", [(x, s * 1.0, .56, s) for x in (2.55, -1.35, -2.65) for s in (1, -1)])]}
+
+
+def build(only, args):
+    K.REGIONS.update(atlas())
+    sizes, path = {}, os.path.join(K.OUT, "groups.json")
+    try:
+        info = json.load(open(path))
+    except (OSError, ValueError):
+        info = {}
+    for g, (mod, parts, size, spec, views) in GROUPS.items():
+        if only and not any(o.lower() in g.lower() for o in only):
+            continue
+        t0 = time.time()
+        for o in list(bpy.data.objects):
+            bpy.data.objects.remove(o, do_unlink=True)
+        for m in list(K.MATS.values()):
+            bpy.data.materials.remove(m)
+        K.MATS.clear()
+        m = importlib.import_module(mod)
+        obs = [make(m, n, f, at) for n, (f, at) in parts.items()]
+        if "--nobake" not in args:
+            low = min((o.matrix_world @ v.co).z for o in obs for v in o.data.vertices)
+            K.bake_masks(obs, g, size, 512 if spec.get("camo") else 0, mud=spec.get("mud", 1), ground=spec.get("ground", 0.0), seed=spec.get("seed", 0), camo_scale=spec.get("scale", .42), edge=spec.get("edge", .022), shade=spec.get("shade", .6))
+            del low
+        for o in obs:
+            sizes[o.name] = K.export(o)
+            info[o.name] = {"group": g, "mats": [x.name for x in o.data.materials], **{k: v for k, v in spec.items() if k in ("camo", "dust", "wear", "nocollide")}}
+        json.dump(info, open(path, "w"), indent=1)
+        if "--render" in args:
+            for pre, rows in WITH.items():
+                if g.startswith(pre) and g != pre + "Wheel":
+                    for n, f, places in rows:
+                        w = make(m, n + "_x", f, (0, 0, 0))
+                        for x, y, z, s in places:
+                            c = w.copy()
+                            bpy.context.collection.objects.link(c)
+                            c.location, c.scale = (x, y, z), (1, s, 1)
+                        bpy.data.objects.remove(w)
+            K.preview_materials(g, spec)
+            os.makedirs(os.path.join(K.OUT, "preview"), exist_ok=True)
+            sel = next((a[8:].split(",") for a in args if a.startswith("--views=")), None)
+            K.picture(os.path.join(K.OUT, "preview", g), {k: v for k, v in views.items() if not sel or k in sel}, spec.get("floor", 0.0))
+        print("GROUP", g, round(time.time() - t0), "s", flush=True)
+    return sizes
+
+
+def make(mod, name, fn, at):
+    p = K.Part(name)
+    f, _, a = fn.partition(":")
+    f = getattr(mod, f)
+    (f(a) if a else f)(p)
+    o = p.mesh()
+    K.weighted(o)
+    o.location = at
+    bpy.context.view_layer.update()
+    return o
+
+
+def atlas():
+    import ast
+    import re
+    src = open(os.path.join(K.HERE, "make_fort_vehicle_textures.py"), encoding="utf-8").read()
+    return ast.literal_eval(re.search(r"^ATLAS = (\{.*?^\})", src, re.S | re.M)[1])

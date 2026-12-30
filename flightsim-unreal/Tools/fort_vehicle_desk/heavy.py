@@ -1,0 +1,372 @@
+"""Flat-nosed heavy lorries: the eight-wheeled one with the rocket launcher (parked) and the six-wheeled one with the radar."""
+from common import *
+
+
+def cab(p, x0, x1, w, zb, zw, zt, number="n660"):
+    """angular cab: nose leans back above the belt line, two divided panes, hatch, lamps in the bumper"""
+    xn, xt = x1, x1 - .42                                       # nose at the belt, top of the windscreen
+    p.box(x0, x1 - .10, -w + .04, w - .04, zb, zb + .05, DARK, .004)
+    hl = [(.34, .53), (.80, .53), (.80, .90), (.34, .90)]
+    for s in (1, -1):
+        # side as an outline: under the belt upright, above it leaning
+        out = [(x0, zb), (x1 - .16, zb), (x1, zb + .22), (x1, zw), (xt, zt), (x0, zt)]
+        win = [(x0 + .62, zw + .02), (x1 - .16, zw + .02), (xt - .06, zt - .14), (x0 + .62, zt - .14)]
+        y = s * w
+        p.plate(out, "xz", min(y, y - s * .035), max(y, y - s * .035), OLIVE, .008, [win])
+        q = [(a, y - s * .02, b) for a, b in win]
+        p.panel(q if s < 0 else [q[1], q[0], q[3], q[2]], GLASS, 0)
+        p.tube([(a, y + s * .004, b) for a, b in win], .012, RUBBER, 5, closed=True)
+        dx0, dx1 = x0 + .54, x1 - .10
+        for a, b, c, d in ((dx0, dx0, zb + .06, zt - .08), (dx1, dx1, zb + .25, zw), (dx0, dx1, zb + .06, zb + .06)):
+            p.box(a - .005, b + .005, min(y - s * .01, y + s * .0025), max(y - s * .01, y + s * .0025), c - .005, d + .005, GAP, 0)
+        for z in (zb + .30, zw - .12):
+            p.lathe([(.018, -.07), (.018, .07)], OLIVE, (dx1 + .015, y + s * .012, z), ALONG_Z, 8)
+        p.handle((dx0 + .08, y, zw - .22), (dx0 + .26, y, zw - .22), (0, s * .04, 0), BLACK, .011)
+        p.handle((dx0 - .07, y, zb + .35), (dx0 - .07, y, zt - .35), (0, s * .055, 0), OLIVE, .013)
+        p.box(x0 + .08, dx0 - .10, min(y, y + s * .012), max(y, y + s * .012), zb + .55, zb + .95, DARK, .004)
+        for i in range(5):
+            p.box(x0 + .10, dx0 - .12, y + s * .012 - .006, y + s * .012 + .010, zb + .59 + i * .07, zb + .62 + i * .07, OLIVE, .003)
+        mirror_arm(p, (x1 - .10, y, zt - .42), (.22, s * .26, 0), .42, .20)
+        p.decal((dx0 + .56, y, zb + .44), (-s, 0, 0), (0, 0, 1), .52, .52, "emblem", off=.005)
+        for i in range(2):                                                                      # steps
+            p.box(dx0 + .20, dx0 + .62, min(y, y + s * .10), max(y, y + s * .10), zb - .32 + i * .26, zb - .29 + i * .26, DARK, .004)
+            for x in (dx0 + .21, dx0 + .61):
+                p.box(x - .012, x + .012, min(y - s * .02, y + s * .02), max(y - s * .02, y + s * .02), zb - .32 + i * .26, zb + .02, DARK, 0)
+        p.tube([(x1 + .02, s * (w - .06), zb + .1), (x1 + .04, s * (w - .02), zw + .35)], .008, BLACK, 5)
+        p.ball((x1 + .04, s * (w - .02), zw + .36), .024, CREAM, seg=8)
+    p.panel([(x0, w - .02, zb), (x0, -w + .02, zb), (x0, -w + .02, zt), (x0, w - .02, zt)], OLIVE, .035)
+    # front: sheet with pressed ribs, grille, towing eyes; divided windscreen
+    p.panel([(x1, -w + .01, zb + .22), (x1, w - .01, zb + .22), (x1, w - .01, zw), (x1, -w + .01, zw)], OLIVE, .035)
+    p.panel([(x1 - .16, -w + .01, zb), (x1 - .16, w - .01, zb), (x1, w - .01, zb + .22), (x1, -w + .01, zb + .22)], OLIVE, .035)
+    c = [Vector(q) for q in ((x1, -w + .01, zw), (x1, w - .01, zw), (xt, w - .01, zt), (xt, -w + .01, zt))]
+    hs = [[(.05, .10), (.48, .10), (.48, .86), (.05, .86)], [(.52, .10), (.95, .10), (.95, .86), (.52, .86)]]
+    p.panel(c, OLIVE, .04, hs, .01)
+    n = (c[1] - c[0]).cross(c[3] - c[0]).normalized()
+    f = lambda u, v, d=0.0: c[0].lerp(c[1], u).lerp(c[3].lerp(c[2], u), v) + n * d      # noqa: E731
+    for h in hs:
+        p.panel([f(*q, -.02) for q in h], GLASS, 0)
+        p.tube([f(*q, .004) for q in h], .013, RUBBER, 5, closed=True)
+        a = h[0][0]
+        p.tube([f(a + .30, .08, .02), f(a + .10, .52, .02)], .007, BLACK, 4)
+        p.tube([f(a + .19, .16, .022), f(a + .05, .74, .022)], .011, RUBBER, 4)
+    zg = (zb + zw) / 2 + .10
+    p.box(x1 - .01, x1 + .006, -.52, .52, zg - .24, zg + .22, GAP, 0)
+    for i in range(7):
+        z = zg - .22 + i * .07
+        p.hull([(x1, -.53, z), (x1 + .035, -.53, z - .025), (x1 + .035, .53, z - .025), (x1, .53, z), (x1, -.53, z + .014), (x1 + .035, -.53, z - .011), (x1 + .035, .53, z - .011), (x1, .53, z + .014)], OLIVE, .003)
+    for y in (-.55, .55):
+        p.box(x1, x1 + .04, y - .025, y + .025, zg - .27, zg + .25, OLIVE, .006)
+    p.decal((x1 + .037, 0, zg), (0, 1, 0), (0, 0, 1), .40, .40, "emblem", off=.004)
+    p.decal((x1 + .001, w - .38, zw - .13), (0, 1, 0), (0, 0, 1), .56, .14, number, off=.004)
+    for y in (-.35, 0, .35):
+        p.box(x1, x1 + .012, y - .10, y + .10, zw - .12, zw - .06, OLIVE, .005)
+    # bumper, lamps in recesses with bars
+    p.box(x1 - .20, x1 + .16, -w, w, zb - .42, zb - .06, OLIVE, .025, seg=2)
+    for s in (1, -1):
+        y = s * (w - .30)
+        p.box(x1 + .150, x1 + .164, y - .21, y + .21, zb - .37, zb - .11, DARK, .004)
+        p.lamp((x1 + .165, y + s * .07, zb - .24), (1, 0, 0), .10, "head", BLACK, .012, .04, 16)
+        p.lamp((x1 + .165, y - s * .12, zb - .24), (1, 0, 0), .05, "amber", BLACK, .010, .04, 12)
+        for k in range(3):
+            p.tube(bend([(x1 + .16, y - .20, zb - .33 + k * .09), (x1 + .215, y - .20, zb - .33 + k * .09), (x1 + .215, y + .20, zb - .33 + k * .09), (x1 + .16, y + .20, zb - .33 + k * .09)], .03, 2), .007, BLACK, 5, cap=False)
+        p.tube(bend([(x1 + .15, s * .42, zb - .18), (x1 + .28, s * .42, zb - .18), (x1 + .28, s * .42, zb - .32), (x1 + .15, s * .42, zb - .32)], .05, 3), .022, RED, 8)
+    p.decal((x1 + .161, 0, zb - .24), (0, 1, 0), (0, 0, 1), .56, .14, "stripe", off=.003)
+    # roof with hatch, vents, two work lamps, aerials
+    p.box(x0 - .02, xt + .06, -w - .015, w + .015, zt - .03, zt + .05, OLIVE, .03, seg=2)
+    p.lathe([(.36, 0), (.36, .06), (.32, .09), (.31, .05), (0, .06)], OLIVE_IN, ((x0 + xt) / 2 - .1, -.45, zt + .05), ALONG_Z, 20)
+    p.box((x0 + xt) / 2 - .3, (x0 + xt) / 2 + .25, .20, .85, zt + .05, zt + .14, OLIVE_IN, .02)
+    for s in (1, -1):
+        p.lamp((xt + .02, s * (w - .35), zt + .16), (1, 0, 0), .075, "white", BLACK, .012, .09, 14)
+        p.tube([(xt - .02, s * (w - .35), zt + .05), (xt - .02, s * (w - .35), zt + .12)], .014, BLACK, 6)
+        p.lathe([(.035, 0), (.03, .08), (.012, .10), (.010, .2)], BLACK, (x0 + .08, s * (w - .12), zt + .05), ALONG_Z, 8)
+        p.tube([(x0 + .08, s * (w - .12), zt + .25), (x0 + .02, s * (w - .10), zt + 1.2), (x0 - .20, s * (w - .08), zt + 2.1)], [.007, .006, .003], BLACK, 5)
+    # inside
+    for y in (-w * .55, w * .55):
+        seat(p, x0 + 1.05, y, zw - .32, .54, back=.70)
+    p.box(x1 - .55, x1 - .06, -w + .08, w - .08, zw - .35, zw - .02, DARK, .03)
+    p.decal((x1 - .553, w * .55, zw - .16), (0, -1, 0), (0, 0, 1), .56, .21, "dash")
+    steering(p, (x1 - .72, w * .55, zw - .02), .24, 35)
+
+
+def deck_lock(p, x, y, sx, sy, z0, z1, look=OLIVE, s=1):
+    """cupboard on the deck with a door that faces outwards (y * s)"""
+    p.box(x - sx / 2, x + sx / 2, y - sy / 2, y + sy / 2, z0, z1, look, .014)
+    o = y + s * sy / 2
+    p.box(x - sx / 2 + .05, x + sx / 2 - .05, min(o, o + s * .012), max(o, o + s * .012), z0 + .05, z1 - .05, look, .006)
+    for z in (z0 + .16, z1 - .16):
+        p.lathe([(.014, -.05), (.014, .05)], IRON, (x - sx / 2 + .06, o + s * .014, z), ALONG_Z, 6)
+    p.tube(bend([(x + sx / 2 - .12, o, (z0 + z1) / 2 - .06), (x + sx / 2 - .12, o + s * .04, (z0 + z1) / 2 - .06), (x + sx / 2 - .12, o + s * .04, (z0 + z1) / 2 + .06), (x + sx / 2 - .12, o, (z0 + z1) / 2 + .06)], .015, 2), .009, BLACK, 5)
+
+
+def jack(p, x, s, y, z):
+    """stabilizer: beam out of the frame, leg on a round foot, on a board"""
+    p.box(x - .09, x + .09, min(s * .45, s * y), max(s * .45, s * y), z - .10, z + .08, OLIVE, .010)
+    p.lathe([(.075, .0), (.075, .62)], OLIVE, (x, s * y, z - .36), ALONG_Z, 12)
+    p.lathe([(.045, 0), (.045, .6)], STEEL, (x, s * y, .12), ALONG_Z, 10)
+    p.lathe([(.21, 0), (.21, .03), (.08, .07), (.05, .12)], IRON, (x, s * y, .07), ALONG_Z, 14)
+    p.box(x - .30, x + .30, s * y - .30, s * y + .30, .0, .07, WOODC, .008)
+
+
+def rocket(p, m, cap=True):
+    """4.5 m, cream with ochre bands; a red cover on the nose says that nobody is going anywhere"""
+    was, p.m = p.m, p.m @ m
+    r = .19
+    body = L((.40, .385, .33), .6, chip=.75)
+    ring = lambda x, k: (r * k, x)      # noqa: E731
+    p.lathe([ring(-2.25, .62), ring(-2.25, .80), ring(-2.20, .92), ring(-2.05, 1), ring(-.62, 1)], body, rot=ALONG_X, sides=18)
+    p.lathe([ring(-2.24, .60), ring(-2.02, .42), ring(-2.02, 0)], GAP, rot=ALONG_X, sides=14)
+    p.lathe([ring(-.62, 1.006), ring(-.50, 1.006)], L(YELLOW.colour, .6, chip=.6), rot=ALONG_X, sides=18)
+    p.lathe([ring(-.50, 1), ring(.95, 1)], body, rot=ALONG_X, sides=18)
+    p.lathe([ring(.95, 1.006), ring(1.02, 1.006)], L(YELLOW.colour, .6, chip=.6), rot=ALONG_X, sides=18)
+    nose = [(1.02, 1), (1.30, .985), (1.55, .91), (1.80, .76), (2.0, .56), (2.15, .34), (2.23, .15), (2.25, 0)]
+    p.lathe([ring(x, k) for x, k in nose], OLIVE_IN, rot=ALONG_X, sides=18)
+    if cap:
+        p.lathe([ring(1.74, .86), ring(1.76, .90), ring(1.98, .70), ring(2.16, .42), ring(2.27, .14), ring(2.29, 0)], L((.42, .035, .020), .85, chip=0, mat="M_FortCanvas"), rot=ALONG_X, sides=16)
+        p.tube([(1.75, 0, -.16), (1.72, .02, -.30), (1.75, .0, -.44)], .012, L((.42, .035, .020), .9, chip=0), 4, flat=.3)
+    for x in (-1.30, .28):
+        p.lathe([ring(x - .012, 1.0), ring(x - .010, 1.02), ring(x + .010, 1.02), ring(x + .012, 1.0)], IRON, rot=ALONG_X, sides=18)
+    for a in (45, 135, 225, 315):
+        for root, tip, sp, x in ((.62, .28, .24, -2.16), (.40, .14, .17, .55)):
+            c = [(x, r * .97), (x + root, r * .97), (x + root * .42 + tip * .3, r + sp), (x, r + sp)]
+            was2 = p.m
+            p.m = p.m @ RX(a)
+            p.plate(c, "xz", -.009, .009, OLIVE_IN, .006)
+            p.box(x + .02, x + root - .02, -.022, .022, r * .96, r * 1.10, body, .006)
+            p.m = was2
+    p.m = was
+
+
+def launcher(p):
+    # wheels stand on the ground, carried by a deep frame
+    frame(p, -5.25, 5.0, .46, .92, 1.24, (-5.0, -3.9, -2.4, -.9, .2, 1.3, 2.8, 4.3), t=.05)
+    for x in (3.55, 2.05, -1.65, -3.15):
+        axle(p, x, .62, .95, .085)
+        for s in (1, -1):
+            wheel(p, (x, s * 1.16, .62), .62, .42, .31, OLIVE_IN, 20, s, 10, 24)
+            p.tube([(x + .30, s * .52, 1.15), (x + .06, s * .80, .66)], .04, BLACK, 8)
+    p.tube([(-3.1, 0, .72), (3.5, 0, .72)], .05, IRON, 8)
+    cab(p, 3.10, 5.18, 1.45, 1.06, 2.02, 2.86, "n660")
+    # wheel arches as flat boxes over the pairs, deck
+    for s in (1, -1):
+        for x0, x1 in ((1.32, 2.78), (-3.90, -.90)):
+            p.box(x0, x1, s * 1.20 - .27, s * 1.20 + .27, 1.33, 1.38, OLIVE, .010)
+            for x, d in ((x0, -1), (x1, 1)):
+                p.hull([(x, s * .94, 1.33), (x + d * .20, s * .94, 1.04), (x + d * .20, s * 1.47, 1.04), (x, s * 1.47, 1.33), (x, s * .94, 1.38), (x + d * .24, s * .94, 1.05), (x + d * .24, s * 1.47, 1.05), (x, s * 1.47, 1.38)], OLIVE, .006)
+        # tank and lockers between the axles
+        p.lathe([(.27, -.52), (.31, -.49), (.31, .49), (.27, .52)], OLIVE, (.20, s * 1.08, .92), ALONG_X, 18)
+        for x in (-.12, .52):
+            p.lathe([(.318, -.025), (.325, 0), (.318, .025)], IRON, (x, s * 1.08, .92), ALONG_X, 18)
+        p.lathe([(.055, 0), (.055, .05), (0, .055)], IRON, (.20, s * 1.24, 1.19), RX(-40 * s + 90), 10)
+        jack(p, -4.72, s, 1.32, 1.05)
+        jack(p, .95, s, 1.34, 1.02)
+        for x in (-5.31,):
+            p.lamp((x, s * 1.22, 1.14), (-1, 0, 0), .065, "tail", BLACK, sides=12)
+            p.lamp((x, s * 1.05, 1.14), (-1, 0, 0), .05, "amber", BLACK, sides=12)
+    p.box(-5.28, 1.25, -1.44, 1.44, 1.36, 1.43, OLIVE, .012)
+    p.box(1.25, 2.95, -1.30, 1.30, 1.36, 1.43, OLIVE, .010)
+    p.box(-5.31, -5.25, -1.44, 1.44, .98, 1.43, OLIVE, .012)
+    p.decal((-5.312, 0, 1.30), (0, -1, 0), (0, 0, 1), 1.5, .15, "stripe", off=.003)
+    p.decal((-5.312, -.55, 1.12), (0, -1, 0), (0, 0, 1), .44, .11, "plate2", off=.003)
+    p.box(-5.48, -5.30, -.12, .12, 1.0, 1.14, IRON, .02)
+    for i in range(13):                                                                          # ribs against slipping
+        x = -5.05 + i * .5
+        if abs(x + 2.4) > .95:
+            p.box(x - .012, x + .012, -1.36, 1.36, 1.43, 1.442, OLIVE, 0)
+    # generator house behind the cab: louvred doors, exhaust, spare wheel, cable drum
+    p.box(1.55, 2.92, -1.28, 1.28, 1.43, 2.52, OLIVE, .03, seg=2)
+    p.box(1.50, 2.97, -1.33, 1.33, 2.50, 2.57, OLIVE, .02)
+    for s in (1, -1):
+        for i in range(2):
+            x = 1.90 + i * .66
+            p.box(x - .28, x + .28, min(s * 1.28, s * 1.295), max(s * 1.28, s * 1.295), 1.52, 2.42, OLIVE, .008)
+            for k in range(8):
+                z = 1.86 + k * .062
+                p.hull([(x - .22, s * 1.295, z), (x + .22, s * 1.295, z), (x + .22, s * 1.32, z), (x - .22, s * 1.32, z), (x - .22, s * 1.295, z + .035), (x + .22, s * 1.295, z + .035), (x + .22, s * 1.298, z + .035), (x - .22, s * 1.298, z + .035)], OLIVE, 0)
+            p.handle((x + .14, s * 1.295, 1.68), (x + .24, s * 1.295, 1.68), (0, s * .03, 0), BLACK, .008)
+        p.decal((1.90, s * 1.297, 1.68), (-s, 0, 0), (0, 0, 1), .22, .22, "danger", off=.004)
+    p.lathe([(.06, 0), (.06, .30), (.09, .30), (.09, .62), (.06, .62), (.05, .75)], RUST, (2.60, .95, 2.55), ALONG_Z, 12)
+    net(p, (1.75, -1.0, 2.70), (1.75, .75, 2.70), .13, CANVAS_G, 8, 4)
+    net(p, (2.08, -1.05, 2.69), (2.08, .60, 2.69), .11, CANVAS, 11, 3)
+    # operator's box at the side with an open lid and the panel
+    p.box(.62, 1.30, .72, 1.40, 1.43, 2.12, OLIVE, .014)
+    p.decal((.96, 1.401, 1.80), (-1, 0, 0), (0, 0, 1), .58, .29, "panel", off=.004)
+    p.panel([(1.28, 1.41, 2.12), (.64, 1.41, 2.12), (.64, 1.72, 2.36), (1.28, 1.72, 2.36)], OLIVE, .02)
+    for x in (.66, 1.26):
+        p.tube([(x, 1.41, 1.92), (x, 1.66, 2.31)], .009, IRON, 5)
+    p.lathe([(.24, -.20), (.24, -.17), (.10, -.17), (.10, .17), (.24, .17), (.24, .20)], OLIVE_IN, (.95, -1.02, 1.69), sides=16)
+    p.lathe([(.20, -.165), (.205, 0), (.20, .165)], RUBBER, (.95, -1.02, 1.69), sides=16)
+    # turntable: ring with bolts, two cheeks, electric drives, seat of the gunner turned into a flower box
+    c = (-2.4, 0, 1.43)
+    p.lathe([(.98, 0), (.98, .06), (.90, .07), (.90, .15), (.84, .17), (0, .17)], OLIVE, c, ALONG_Z, 28)
+    p.bolts([(c[0] + .94 * math.cos(a), .94 * math.sin(a), 1.49) for a in (i * math.pi / 10 for i in range(20))], (0, 0, 1), IRON, .018, .018)
+    for s in (1, -1):
+        out = [(-3.95, 1.62), (-1.75, 1.62), (-1.75, 1.86), (-2.55, 2.10), (-3.45, 2.76), (-3.95, 2.76), (-4.02, 2.45)]
+        p.plate(out, "xz", min(s * .42, s * .50), max(s * .42, s * .50), OLIVE, .010, [[(-3.55, 1.80), (-2.60, 1.80), (-2.70, 1.98), (-3.45, 2.36)]])
+        p.lathe([(.17, .0), (.17, .05), (.12, .07), (.12, .10), (0, .11)], IRON, (-3.75, s * .50, 2.60), RZ(0 if s > 0 else 180), 16)
+        p.box(-2.55, -1.85, s * .68 - .15, s * .68 + .15, 1.62, 2.02, OLIVE_IN, .02)
+        p.lathe([(.11, -.22), (.13, -.20), (.13, .20), (.11, .22)], DARK, (-2.2, s * .68, 2.13), ALONG_X, 14)
+        p.tube(bend([(-1.86, s * .68, 1.80), (-1.55, s * .66, 1.80), (-1.50, s * .55, 1.52), (-1.0, s * .40, 1.46), (1.55, s * .40, 1.46)], .10, 3), .022, RUBBER, 6)
+    p.box(-3.95, -1.80, -.50, .50, 1.60, 1.66, OLIVE, .010)
+    p.lathe([(.07, 0), (.07, .85)], OLIVE, (-1.95, 0, 1.72), RY(-52) @ ALONG_Z, 12)
+    # arm: box girder with rails, fixed 18 degrees up, four rockets under their covers
+    was, p.m = p.m, p.m @ T((-3.75, 0, 2.60)) @ RY(-18)
+    for s in (1, -1):
+        p.box(-1.0, 3.10, s * .33 - .05, s * .33 + .05, -.12, .14, OLIVE, .010)
+        for i in range(6):
+            x = -.75 + i * .68
+            p.tube([(x, s * .30, -.02), (x + .34, -s * .30, -.02)], .028, OLIVE, 6)
+    for x in (-.78, .55, 1.85, 2.92):
+        p.box(x - .07, x + .07, -1.42, 1.42, .06, .20, OLIVE, .012)
+    for x in (-.78, 2.92):
+        for s in (1, -1):
+            p.tube([(x, s * .36, -.08), (x, s * 1.30, .06)], .03, OLIVE, 8)
+    p.lathe([(.10, -.62), (.10, .62)], IRON, sides=14)
+    p.lathe([(.05, 0), (.05, 1.1)], STEEL, (.55, 0, -.06), RY(28) @ ALONG_Z @ RX(180), 10)
+    for y in (-1.26, -.42, .42, 1.26):
+        p.box(-.95, 3.10, y - .055, y + .055, .20, .25, OLIVE, .008)
+        p.box(-.95, 3.10, y - .10, y + .10, .25, .275, STEEL.but(colour=(.24, .235, .22)), .004)
+        for x in (-.35, 1.25):
+            p.box(x - .10, x + .10, y - .045, y + .045, .275, .43, IRON, .010)
+        p.box(-1.02, -.92, y - .13, y + .13, .16, .42, OLIVE, .010)
+        rocket(p, T((1.15, y, .60)) @ RX(0))
+        p.tube(bend([(-1.02, y + .06, .28), (-1.25, y + .06, .28), (-1.30, y, .55), (-1.12, y, .60)], .08, 3), .016, RUBBER, 5)
+    for s in (1, -1):
+        p.decal((1.1, s * .381, .01), (-s, 0, 0), (0, 0, 1), 1.2, .15, "rocket", off=.004)
+    p.m = was
+    # what the crew has made of it: washing on a line, a flower box, deck chair
+    p.tube([(-1.35, -1.30, 1.43), (-1.35, -1.30, 2.25)], .018, OLIVE_IN, 6)
+    p.tube([(1.50, -1.20, 2.40), (.2, -1.27, 2.20), (-1.35, -1.30, 2.24)], .005, ROPE, 4)
+    for i, (w_, h_, col) in enumerate(((.42, .55, (.50, .46, .38)), (.30, .62, (.12, .14, .20)), (.44, .50, (.42, .05, .03)), (.20, .34, (.50, .46, .38)), (.20, .34, (.50, .46, .38)))):
+        x = .85 - i * .50
+        y = -1.235 - .05 * (.95 - x) / 2.2
+        zt = 2.275 - .06 * math.sin(math.pi * (1.5 - x) / 2.85) + .02 * (x > .5)
+        rows = [[(x + w_ * (k / 5 - .5), y + .018 * math.sin(k * 1.7 + j * .6 + i), zt - h_ * j / 4) for k in range(6)] for j in range(5)]
+        p.sheet(rows, L(col, .95, chip=0, mat="M_FortCanvas"), .004)
+    ammo(p, (-4.9, .9, 1.43), RZ(20))
+    ammo(p, (-4.9, .55, 1.43), RZ(-8))
+    crate(p, T((-4.75, -.85, 1.43)) @ RZ(5), .62, .85, .42)
+    for s in (1, -1):
+        p.decal((-4.6, s * 1.441, 1.395), (-s, 0, 0), (0, 0, 1), .48, .06, "rocket", off=.003)
+
+
+def radar_body(p):
+    frame(p, -3.85, 3.7, .44, .82, 1.08, (-3.6, -2.7, -1.3, 0, 1.2, 2.6, 3.4))
+    for x in (2.6, -1.3, -2.7):
+        axle(p, x, .56, .9)
+        for s in (1, -1):
+            wheel(p, (x, s * 1.05, .56), .56, .36, .29, OLIVE_IN, 20, s, 10, 24)
+    p.tube([(-2.6, 0, .66), (2.4, 0, .66)], .045, IRON, 8)
+    cab(p, 1.92, 3.72, 1.22, .98, 1.82, 2.62, "n102")
+    p.box(-3.88, 1.80, -1.22, 1.22, 1.20, 1.28, OLIVE, .012)
+    p.box(-3.92, -3.86, -1.22, 1.22, .86, 1.28, OLIVE, .010)
+    p.decal((-3.922, 0, 1.17), (0, -1, 0), (0, 0, 1), 1.3, .13, "stripe", off=.003)
+    for s in (1, -1):
+        for x0, x1 in ((-3.45, -.55),):
+            p.box(x0, x1, s * 1.05 - .19, s * 1.05 + .19, 1.15, 1.20, OLIVE, .010)
+        for x, d in ((-3.45, -1), (-.55, 1), ):
+            p.hull([(x, s * .86, 1.15), (x + d * .15, s * .86, .84), (x + d * .15, s * 1.23, .84), (x, s * 1.23, 1.15), (x, s * .86, 1.20), (x + d * .19, s * .86, .85), (x + d * .19, s * 1.23, .85), (x, s * 1.23, 1.20)], OLIVE, .006)
+        jack(p, -3.72, s, 1.28, .94)
+        jack(p, 1.45, s, 1.30, .92)
+        p.lamp((-3.925, s * 1.08, .99), (-1, 0, 0), .055, "tail", BLACK, sides=12)
+        p.lamp((-3.925, s * .92, .99), (-1, 0, 0), .045, "amber", BLACK, sides=12)
+        deck_lock(p, .25, s * 1.02, .95, .34, .62, 1.12, OLIVE, s)
+    # shelter: ribbed walls, door with steps, window shutters, air conditioner, ladder
+    x0, x1, w, z0, z1 = -.92, 1.70, 1.20, 1.28, 3.12
+    p.box(x0, x1, -w, w, z0, z1, OLIVE, .035, seg=2, cuts=.9)
+    for s in (1, -1):
+        for i in range(7):
+            x = x0 + .20 + i * .37
+            if s > 0 or not .3 < x < 1.3:
+                p.box(x - .035, x + .035, min(s * w, s * (w + .022)), max(s * w, s * (w + .022)), z0 + .12, z1 - .12, OLIVE, .008)
+        p.box(x0, x1, min(s * w, s * (w + .03)), max(s * w, s * (w + .03)), z1 - .09, z1 - .03, OLIVE, .010)
+    y = -w
+    p.box(.40, 1.20, y - .035, y, z0 + .10, z1 - .22, OLIVE, .012)
+    p.box(.55, 1.05, y - .045, y - .03, 2.35, 2.70, PANE, .006)
+    p.tube([(.52, y - .045, 2.32), (1.08, y - .045, 2.32), (1.08, y - .045, 2.73), (.52, y - .045, 2.73)], .012, RUBBER, 5, closed=True)
+    p.tube(bend([(.48, y - .03, 2.0), (.48, y - .08, 2.0), (.48, y - .08, 2.22), (.48, y - .03, 2.22)], .02, 2), .010, BLACK, 5)
+    p.ladder((.80, y - .50, .22), (.80, y - .06, 1.30), .55, 4, OLIVE_IN)
+    p.decal((.80, y - .038, 1.80), (1, 0, 0), (0, 0, 1), .30, .30, "danger", off=.004)
+    p.decal((-.30, w + .023, 2.35), (-1, 0, 0), (0, 0, 1), .85, .85, "emblem", off=.004)
+    p.decal((1.0, w + .023, 2.35), (-1, 0, 0), (0, 0, 1), 1.05, .262, "n102", off=.004)
+    for x in (.95,):
+        p.box(x - .35, x + .35, w, w + .28, 1.62, 2.08, OLIVE_IN, .02)
+        p.box(x - .30, x + .30, w + .27, w + .285, 1.67, 2.03, GAP, 0)
+        for k in range(6):
+            p.box(x - .30, x + .30, w + .275, w + .295, 1.68 + k * .06, 1.705 + k * .06, OLIVE_IN, .002)
+    p.lathe([(.22, 0), (.22, .10), (.25, .11), (.16, .20), (0, .22)], OLIVE_IN, (1.2, .6, z1), ALONG_Z, 16)
+    p.lathe([(.12, 0), (.12, .24), (.18, .25), (.18, .30), (0, .34)], OLIVE_IN, (1.25, -.7, z1), ALONG_Z, 12)
+    net(p, (-.55, -.95, z1 + .12), (-.55, .95, z1 + .12), .12, CANVAS_G, 21, 4)
+    p.rail([(x0 + .06, -w + .06, z1), (x0 + .06, w - .06, z1), (x1 - .06, w - .06, z1)], .28, OLIVE_IN, 1.0, .014, 1)
+    # mast: pedestal with ribs, motor, cable, work platform
+    c = (-2.3, 0)
+    p.lathe([(.62, 0), (.62, .07), (.46, .10), (.34, .30), (.30, .60), (.30, 1.45), (.40, 1.52), (.44, 1.56), (.44, 1.72), (.36, 1.76), (0, 1.76)], OLIVE, (*c, 1.28), ALONG_Z, 24)
+    for i in range(8):
+        a = i * math.pi / 4 + .2
+        p.hull([(c[0] + r * math.cos(a) - .012 * math.sin(a) * t, r * math.sin(a) + .012 * math.cos(a) * t, z) for z, rr in ((1.36, (.30, .56)), (1.92, (.28, .32))) for r, t in ((rr[0], -1), (rr[1], -1), (rr[1], 1), (rr[0], 1))], OLIVE, .003)
+        p.bolts([(c[0] + .55 * math.cos(a + .4), .55 * math.sin(a + .4), 1.35)], (0, 0, 1), IRON, .018, .02)
+    p.box(-2.75, -2.45, .30, .62, 2.05, 2.55, OLIVE_IN, .02)
+    p.lathe([(.12, 0), (.13, .02), (.13, .34), (.09, .38)], DARK, (-2.60, .46, 2.55), ALONG_Z, 14)
+    p.tube(bend([(-2.60, .55, 2.1), (-2.60, .75, 1.7), (-1.6, .8, 1.32), (-.92, .8, 1.5)], .14, 4), .028, RUBBER, 7)
+    p.tube(bend([(-2.02, -.20, 2.2), (-1.7, -.35, 1.6), (-1.3, -.4, 1.32), (-.92, -.4, 1.45)], .14, 4), .022, RUBBER, 7)
+    p.rail([(-3.80, -1.16, 1.28), (-3.80, 1.16, 1.28)], .85, OLIVE_IN, 1.2, .016)
+    for s in (1, -1):
+        p.rail([(-3.80, s * 1.16, 1.28), (-1.25, s * 1.16, 1.28)], .85, OLIVE_IN, 1.25, .016)
+        p.decal((-2.4, s * 1.221, 1.24), (-s, 0, 0), (0, 0, 1), 1.4, .09, "stripe", off=.003)
+    barrel(p, (-3.35, .70, 1.28))
+    crate(p, T((-3.30, -.70, 1.28)) @ RZ(8), .60, .75, .45)
+
+
+def radar_antenna(p):
+    """dish of tubes and wire mesh, 5 m wide, with its horn on a bent arm; turns about z"""
+    p.lathe([(.36, 0), (.36, .10), (.24, .14), (.20, .42), (0, .42)], OLIVE, rot=ALONG_Z, sides=20)
+    p.box(-.35, .22, -.28, .28, .20, .55, OLIVE_IN, .025, seg=2)
+    zc, F = 1.40, 1.55
+    dish = lambda y, z: -.55 + (y * y + (z - zc) ** 2 * 1.3) / (4 * F)      # noqa: E731
+    H = lambda y: .92 * math.sqrt(max(0, 1 - abs(y / 2.52) ** 2.6))      # noqa: E731
+    ys = [-2.5 + 5 * i / 20 for i in range(21)]
+    # skin: perforated sheet as a real surface of thin plates (the holes are drawn), ribs behind it
+    for a, b in zip(ys, ys[1:]):
+        for k in range(4):
+            v = [(-1 + k * .5), (-1 + (k + 1) * .5)]
+            q = [(y, zc + H(y) * t) for y, t in ((a, v[0]), (b, v[0]), (b, v[1]), (a, v[1]))]
+            pts = [(dish(y, z), y, z) for y, z in q]
+            if (Vector(pts[0]) - Vector(pts[3])).length < 1e-3 and (Vector(pts[1]) - Vector(pts[2])).length < 1e-3:
+                continue
+            for f in (1, -1):
+                bm = K.bmesh.new()
+                o = [Vector(c) + Vector((-.004 if f < 0 else .004, 0, 0)) for c in pts]
+                vs = [bm.verts.new(c) for c in (o if f > 0 else o[::-1])]
+                try:
+                    bm.faces.new(vs)
+                except ValueError:
+                    bm.free()
+                    continue
+                K.bmesh.ops.dissolve_degenerate(bm, dist=1e-4, edges=bm.edges[:])
+                u0, v0, u1, v1 = K.region("wire")
+                p.add(bm, ATLASL.but(colour=(.42, .44, .28), thin=True), recalc=False, uv=lambda c: (u0 + (u1 - u0) * ((c.y - a) / .25 * .5), v0 + (v1 - v0) * (.5 + .5 * (c.z - zc) / .92)))
+    rim = [(dish(y, zc + H(y)), y, zc + H(y)) for y in ys] + [(dish(y, zc - H(y)), y, zc - H(y)) for y in ys[::-1][1:-1]]
+    p.tube(rim, .030, OLIVE, 7, closed=True)
+    for z in (-.55, 0, .55):
+        q = [(dish(y, zc + z) - .02, y, zc + z) for y in ys if H(y) > abs(z)]
+        p.tube(q, .018, OLIVE, 6)
+    for y in (-2.0, -1.4, -.75, 0, .75, 1.4, 2.0):
+        h = H(y)
+        front = [(dish(y, zc + h * t) - .02, y, zc + h * t) for t in (-1, -.5, 0, .5, 1)]
+        p.tube(front, .020, OLIVE, 6)
+        d = .42 * (1 - abs(y) / 2.6) + .10
+        back = [(front[0][0], y, front[0][2]), (-.55 - d, y, zc - h * .45), (-.55 - d, y, zc + h * .45), (front[4][0], y, front[4][2])]
+        p.tube(back, .016, OLIVE, 5)
+        for i in (1, 2, 3):
+            p.tube([front[i], (-.55 - d, y, zc + h * .45 * (i - 2))], .011, OLIVE, 5)
+    for z in (-.38, .38):
+        p.tube([(-.55 - (.42 * (1 - abs(y) / 2.6) + .10), y, zc + z * (H(y) / .92)) for y in (-2.0, -1.4, -.75, 0, .75, 1.4, 2.0)], .018, OLIVE, 6)
+    for s in (1, -1):
+        p.tube([(-.10, s * .22, .50), (-1.02, s * .72, zc - .36)], .035, OLIVE, 7)
+        p.tube([(-.10, s * .22, .50), (-1.02, s * .60, zc + .36)], .030, OLIVE, 7)
+    p.tube(bend([(.05, 0, .42), (1.05, 0, .55), (1.22, 0, zc - .20)], .30, 5), .045, OLIVE, 8)
+    p.hull([(1.05, -.16, zc - .20), (1.24, -.09, zc - .12), (1.24, .09, zc - .12), (1.05, .16, zc - .20), (1.05, -.16, zc + .20), (1.24, -.09, zc + .12), (1.24, .09, zc + .12), (1.05, .16, zc + .20)], CREAM, .01)
+    p.box(1.22, 1.42, -.08, .08, zc - .12, zc + .10, OLIVE_IN, .015)
+    p.tube(bend([(1.40, 0, zc - .05), (1.55, 0, zc - .30), (1.0, 0, .48), (.1, .1, .50)], .15, 4), .016, BLACK, 5)
+    p.lamp((-.60, 0, zc + .98), (0, 0, 1), .05, "tail", BLACK, sides=10)
+    p.box(-1.25, -.95, -.30, .30, zc - .25, zc + .15, OLIVE_IN, .02)                       # counterweight
+    p.decal((-1.252, 0, zc - .05), (0, -1, 0), (0, 0, 1), .32, .32, "emblem", off=.004)
