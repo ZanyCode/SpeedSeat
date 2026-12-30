@@ -600,7 +600,7 @@ void FFlCrowd::StepFootball(float Dt, const FFlTraffic& T, const std::vector<FFl
 		const int Team = Q.Slot % 2, Way = Team ? -1 : 1, Place = Q.Slot / 2;      // team 0 plays towards +
 		FFlVec Goal = PitchPoint(Way * (-Pitch.Half * (0.75 - 0.42 * (Place % 3)) + (Ba * Way) * 0.35), Pitch.Wide * (0.35 * (Place % 5) - 0.7) * 0.9 + Bc * 0.25);
 		float Speed = 2.6f;
-		if (Place == 4) { Goal = PitchPoint(-Way * (Pitch.Half - 1.0), std::min(std::max(Bc, -2.5), 2.5)); Speed = 2.0f; }      // keeper
+		if (Place == 4) { Goal = PitchPoint(-Way * (Pitch.Half - 1.8), std::min(std::max(Bc, -2.5), 2.5)); Speed = 2.0f; }      // keeper
 		if (bBall && i == Chaser[Team])
 		{
 			Goal = Ball + BallV * 0.25 - FFlVec(Cy, Sy) * (0.25 * Way);

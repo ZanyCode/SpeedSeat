@@ -54,7 +54,7 @@ SPOTS = {
 RANKS = {        # clip, m/s, files, m apart, m half width; the corners of the round
     "trupp": ("march", 1.5, 2, 1.15, .5, [(-452, 40), (-428, 40), (-428, 80), (-452, 80)]),
     "streife_lager": ("walk", 1.3, 2, 1.3, .55, [(-584, -52), (-584, 100), (-584, 292), (-470, 293), (-376, 292), (-376, 130), (-376, -20), (-470, -53)]),
-    "streife_hof": ("walk", 1.3, 2, 1.3, .55, [(-552, 466), (-552, 560), (-500, 640), (-470, 480)]),
+    "streife_hof": ("walk", 1.3, 2, 1.3, .55, [(-552, 466), (-552, 556), (-503, 638), (-498, 575), (-470, 480)]),
     "streife_flug": ("walk", 1.35, 2, 1.3, .55, [(-855, 250), (-855, 520), (-832, 540), (-832, 130)]),
 }
 # how many, role, home, hours:what; figures are chosen from those that exist for the role
