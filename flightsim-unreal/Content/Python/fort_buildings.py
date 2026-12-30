@@ -56,7 +56,8 @@ float3 ball = 0; { float3 q = LWCToFloat(P) * 0.01 - Ball; float l2 = dot(q, q);
     float l = sqrt(l2); float3 d = q / l; float v = acos(clamp(d.z, -1.0, 1.0)) / 3.14159 * 15.0, row = floor(v), wide = sin((row + 0.5) / 15.0 * 3.14159), n = max(3.0, round(30.0 * wide));
     float u = frac(atan2(d.y, d.x) / 6.28318 + Time * 0.008) * n, id = floor(u); float3 h = frac(sin(float3(id * 12.99 + row * 78.23, id * 39.35 + row * 11.14, id * 73.16 + row * 52.24)) * 43758.5);
     float2 e = (float2(u - id, v - row) - 0.5 - (h.xy - 0.5) * 0.45) * float2(6.28318 * wide / n, 3.14159 / 15.0); float r = 0.022 + 0.022 * h.y;
-    ball = (h.z > 0.45 ? 1.0 : 0.0) * (exp(-dot(e, e) / (r * r)) + 0.10 * exp(-dot(e, e) / (r * r * 7.0))) * saturate(-dot(normalize(VN), d) * 3.0) * lerp(float3(1.0, 0.92, 0.80), h.x < 0.33 ? float3(1.0, 0.45, 0.62) : h.x < 0.66 ? float3(0.5, 0.7, 1.0) : float3(1.0, 0.82, 0.45), 0.6);
+    float2 rim = saturate((0.5 - abs(float2(u - id, v - row) - 0.5)) * 6.0); rim *= rim * (3.0 - 2.0 * rim);      // the glow ends inside its own cell
+    ball = (h.z > 0.45 ? 1.0 : 0.0) * rim.x * rim.y * (exp(-dot(e, e) / (r * r)) + 0.07 * exp(-dot(e, e) / (r * r * 5.0))) * saturate(-dot(normalize(VN), d) * 3.0) * lerp(float3(1.0, 0.92, 0.80), h.x < 0.33 ? float3(1.0, 0.45, 0.62) : h.x < 0.66 ? float3(0.5, 0.7, 1.0) : float3(1.0, 0.82, 0.45), 0.6);
   } }
 """
 IN_COL = MIRROR + """
@@ -80,7 +81,7 @@ if (k > 1.5 && k < 3.5) {                                                       
   float j = smoothstep(0.012 + w.y, 0.003, e.y) * saturate(0.03 / w.y); if (straight) j = max(j, smoothstep(0.012 + w.x, 0.003, e.x) * saturate(0.03 / w.x));
   float2 h = (abs(frac(q) - 0.5) - 0.28) * sz; float hole = (!fl && straight) ? smoothstep(0.030 + w.x, 0.018, length(h)) * saturate(0.03 / w.x) : 0.0;
   float hs = frac(sin(dot(id, float2(12.99, 78.23))) * 43758.5);                            // no two panels alike: some new and pale, some old and damp
-  c *= (0.84 + 0.26 * hs) * (1.0 - 0.55 * max(j, hole)); c *= hs > 0.86 ? float3(1.10, 1.09, 1.05) : hs < 0.14 ? float3(0.86, 0.90, 0.90) : float3(1, 1, 1);
+  c *= (0.93 + 0.12 * hs) * (1.0 - 0.55 * max(j, hole)); c *= hs > 0.90 ? float3(1.05, 1.045, 1.02) : hs < 0.10 ? float3(0.90, 0.93, 0.93) : float3(1, 1, 1);
   if (!fl) {                                                                                // water that came through the joints and ran down, mud at the foot
     float a = p.x + p.y * 0.83, run_ = smoothstep(1.15, 1.75, sin(a * 1.31) + sin(a * 3.7 + 1.0) * 0.6 + (Na.r - 0.5) * 1.4) * (0.45 + 0.55 * frac(q.y));
     c *= lerp(float3(1, 1, 1), float3(0.55, 0.52, 0.46), run_ * 0.75);
@@ -750,7 +751,7 @@ def build(c):
         wx, wy = c.world(P.PEN[0] + dx, P.PEN[1] + dy)
         li = c.spawn(unreal.PointLight, (wx, wy, P.PEN[2] + 11.5), (0, 0, 0), f"FortPenLight_{i}")
         for prop, val in (("mobility", unreal.ComponentMobility.MOVABLE), ("intensity_units", unreal.LightUnits.CANDELAS), ("intensity", 1500.0), ("attenuation_radius", 3200.0), ("source_radius", 60.0),
-                          ("light_color", unreal.Color(r=255, g=214, b=160, a=255)), ("cast_shadows", False), ("max_draw_distance", 14000.0), ("max_distance_fade_range", 3000.0)):
+                          ("light_color", unreal.Color(r=235, g=238, b=240, a=255)), ("cast_shadows", False), ("max_draw_distance", 14000.0), ("max_distance_fade_range", 3000.0)):
             li.point_light_component.set_editor_property(prop, val)
     for name in ("pen_house", "pen_stairs"):
         put(name, *P.PEN_STAIRS, single=True)

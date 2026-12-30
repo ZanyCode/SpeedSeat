@@ -1171,7 +1171,9 @@ def workshop(k):
     """open workshop: steel frame 30 x 16, three bays to the front, pit, crane rail, light inside"""
     x0, x1, y0, y1, ze = -8.0, 8.0, -15.0, 15.0, 6.0
     k.eave = ze
-    k.box(x0 - 0.4, x1 + 0.4, y0 - 0.4, y1 + 0.4, -0.9, 0.03, CON2)             # 3 cm: at 0 it flickered against the ground beside it
+    k.box(x0 - 0.4, x1 + 0.4, y0 - 0.4, y1 + 0.4, -0.9, 0.0, CON2)
+    for q_ in ((x0 - 0.45, x0 - 0.01, y0 - 0.45, y1 + 0.45), (x1 + 0.01, x1 + 0.45, y0 - 0.45, y1 + 0.45), (x0, x1, y0 - 0.45, y0 - 0.01), (x0, x1, y1 + 0.01, y1 + 0.45)):
+        k.box(*q_, -0.5, 0.03, CON2)                                            # outside 3 cm higher: at 0 it flickered against the ground beside it
     k.quiet += 1
     side = [win(u, 2.6, 1.0, 3.6) for u in (4, 8, 12)]
     k.wall((x1, y1), (x0, y1), 0.0, ze, SHEETG, side, 0.1, OLIVE2)
