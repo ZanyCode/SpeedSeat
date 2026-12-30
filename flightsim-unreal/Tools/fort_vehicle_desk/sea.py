@@ -387,12 +387,28 @@ def submarine(p):
         q = [(w + .50, zb), (w + .16, zb + (z - zb) * .55), (w + .05, z - .12), (w - .04, z - .03), (w - .16, z)]
         return [(x, y, zz) for y, zz in q] + [(x, 0, z + .02)] + [(x, -y, zz) for y, zz in q[::-1]]
     cx = [-21.5 + 1.0 * i for i in range(48)]
-    casing = [section(min(x, 26)) for x in cx]
+    casing = [section(x) for x in cx]
+
+    def nose(x0, ln, dz, dw):
+        """both ends of the casing run out round and close inside the hull"""
+        q, out = section(x0), []
+        for i in range(1, 13):
+            t = math.sin(math.pi / 2 * i / 12)
+            x, k = x0 + ln * t, max(.004, math.cos(math.pi / 2 * i / 12))
+            z1 = ZC + r_hull(x) - .16
+            f = 1 - dw * abs(ln) * t
+            ring = [(x, y * f * k, z1 + (zz - dz * abs(ln) * t * (zz > .9) - z1) * k) for _, y, zz in q]
+            for j in (0, -1):                                                              # the lower edge always lies inside the hull: no gap to look into
+                y = max(-.9 * r_hull(x), min(.9 * r_hull(x), ring[j][1]))
+                ring[j] = (x, y, min(ring[j][2], ZC + math.sqrt(r_hull(x) ** 2 - y * y) - .12))
+            out.append(ring)
+        return out
+    casing = nose(cx[0], -1.6, .05, .02)[::-1] + casing + nose(cx[-1], 2.65, .16, .06)
     for x in range(-20, 26, 3):
         q = section(x + .5)
         p.line(q[:5], .022)
         p.line(q[-5:], .022)
-    banded(p, skin(casing, False, True, True), (.10,), lambda c, nn: (TILE.but(colour=(.036, .039, .038), rough=.9, chip=.4) if nn.z > .9 else tile(c, nn)))
+    banded(p, skin(casing, False, True, True), (.10, .27), lambda c, nn: (TILE.but(colour=(.036, .039, .038), rough=.9, chip=.4) if nn.z > (.9 if cx[0] < c.x < cx[-1] else .28) and c.z > .27 else tile(c, nn)))
     for s in (1, -1):                                                                           # flooding slots with streaks of rust below
         for i in range(34):
             x = -16.8 + i * 1.12
@@ -532,12 +548,14 @@ def submarine(p):
     for a, sp, x0, x1 in ((0, 3.55, -27.4, -24.2), (90, 3.3, -27.2, -24.4), (180, 3.0, -27.4, -24.2), (270, 3.3, -27.2, -24.4)):
         p.m = was @ T((0, 0, ZC)) @ RX(a)
         rows = []
-        for z, k, t in ((.05, 1.12, .19), (.6, 1.0, .17), (sp * .6, .82, .12), (sp - .08, .62, .07), (sp, .5, .02)):
+        m_ = 8 if a else 14                                                                  # the upper rudder is the one that shows: a thick blade, its edges and head round
+        for z, k, t in ((.05, 1.12, .19), (.6, 1.0, .17), (sp * .6, .82, .12), (sp - .08, .62, .07), (sp, .5, .02)) if a else (
+                (.05, 1.12, .30), (.6, 1.0, .28), (sp * .6, .84, .24), (sp - .34, .70, .21), (sp - .17, .665, .195), (sp - .07, .62, .16), (sp - .015, .55, .10), (sp, .44, .03)):
             c, ln = x0 + (x1 - x0) * .42, (x1 - x0) * k
             ring = []
-            for i in range(9):
-                u = i / 8
-                ring.append((c + ln * (.58 - u), t * (2.4 * math.sqrt(u) * (1 - u) + .02), z))
+            for i in range(m_ + 1):
+                u = i / 8 if a else (1 - math.cos(math.pi * i / m_)) / 2
+                ring.append((c + ln * (.58 - u), t * (2.4 * math.sqrt(u) * (1 - u) + (.02 if a else .16 * u * (i < m_))), z))
             rows.append(ring + [(x, -y, z_) for x, y, z_ in ring[-2:0:-1]])
         p.add(skin(rows, True, True, True), lambda c, nn: TILE.but(chip=.4) if a else TILE.but(colour=(.03, .034, .034), chip=.4))
     p.m = was

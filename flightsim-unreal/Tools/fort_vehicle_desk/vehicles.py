@@ -34,7 +34,7 @@ GROUPS = {
     "Boat": ("sea", {"SM_FortBoat_Body": ("boat", (0, 0, 0)), "SM_FortBoat_Radar": ("boat_radar", (-.9, 0, 6.05)), "SM_FortBoat_Lines": ("mooring", (0, 0, 0))}, 2048, dict(ground=None, mud=0, floor=0.0, seed=3, edge=.045, wear=.55, salt=.35),
              {"front": ((15, 11, 5), (.5, 0, 1.6), 50), "back": ((-14, -9.5, 7), (-1, 0, 1.6), 50), "near": ((5.5, 7.5, 4.2), (.4, 0, 2.6), 50)}),
     "Sub": ("sea", {"SM_FortSubmarine": ("submarine", (0, 0, 0))}, 2048, dict(ground=None, mud=0, floor=0.0, seed=3, edge=.03, wear=.35, dust=(.21, .215, .195), shade=1.6, salt=.85, vary=.25, bare=0),
-            {"front": ((40, 26, 9), (2, 0, 2.0), 55), "back": ((-30, -16, 7), (0, 0, 2.0), 62), "near": ((-17, 7, 4.4), (-3, 0, 3.4), 55), "sail": ((17, 11, 5.0), (5.5, 0, 4.6), 45)}),
+            {"front": ((40, 26, 9), (2, 0, 2.0), 55), "back": ((-30, -16, 7), (0, 0, 2.0), 62), "near": ((-17, 7, 4.4), (-3, 0, 3.4), 55), "sail": ((17, 11, 5.0), (5.5, 0, 4.6), 45), "bow": ((36, 7, 3.6), (24, 0, .8), 45), "stern": ((-35, 8, 3.6), (-25.5, 0, .9), 42)}),
     "Heli": ("air", {"SM_FortHeli_Body": ("heli", (0, 0, 0)), "SM_FortHeli_Rotor": ("rotor", (.9, 0, 3.72)), "SM_FortHeli_TailRotor": ("tail_rotor", (-7.55, -.42, 3.55))}, 2048, dict(camo=OCHRE, seed=31, mud=.5, wear=.6, edge=.03, bend=.9, soft=2.6, vary=.45, samples=64),
              {"front": ((10.5, 8.0, 3.0), (-.4, 0, 1.9), 50), "back": ((-10, -8.5, 4.6), (-1.2, 0, 1.9), 50), "near": ((5.6, 4.2, 2.3), (1.4, 0, 1.8), 50), "nose": ((6.6, 1.9, 2.3), (3.2, 0, 1.75), 40)}),
 }
