@@ -1238,7 +1238,7 @@ def workshop(k):
     lift(k, 2.4, 9.6)
     for (x, y, w_, l_, s_) in ((1.9, -9.3, 0.9, 0.5, 1), (0.5, -6.4, 0.5, 0.8, 2), (2.4, 9.9, 1.0, 0.7, 3), (-3.3, 3.2, 0.6, 0.4, 4), (0.8, -12.3, 0.7, 0.35, 5), (-5.6, -9.6, 0.4, 0.5, 6), (5.9, 4.6, 0.35, 0.6, 7)):        # oil on the floor
         for f_, c_, z_ in ((1.0, 0.115, 0.024), (0.72, 0.065, 0.027), (0.40, 0.030, 0.030)):
-            k.poly([(x + w_ * f_ * math.cos(t) * (1 + 0.22 * math.sin(3 * t + s_) + 0.12 * math.sin(7 * t + 2 * s_)), y + l_ * f_ * math.sin(t) * (1 + 0.20 * math.sin(2 * t + s_) + 0.10 * math.sin(6 * t)), z_) for t in [2 * math.pi * i / 22 for i in range(22)]], St("f_floor", (c_, c_ * 0.96, c_ * 0.9), dirt=False))
+            k.poly([(x + w_ * f_ * math.cos(t) * (1 + 0.16 * math.sin(2 * t + s_) + 0.10 * math.sin(3 * t + 2 * s_)), y + l_ * f_ * math.sin(t) * (1 + 0.14 * math.sin(2 * t + 1.7 * s_) + 0.08 * math.sin(3 * t)), z_) for t in [2 * math.pi * i / 48 for i in range(48)]], St("f_floor", (c_, c_ * 0.96, c_ * 0.9), dirt=False))
     for y, col in ((-8.2, REDL), (8.3, OCH)):                                         # air hoses on their hooks, one end on the floor
         k.box(x0 + 0.12, x0 + 0.20, y - 0.05, y + 0.05, 1.75, 1.85, DARKM, bottom=True)
         for i in range(4):
@@ -1752,7 +1752,7 @@ def campfire(k):
     r = k.rnd
     for i in range(11):
         a = 2 * math.pi * i / 11
-        k.ball((0.62 * math.cos(a), 0.62 * math.sin(a), 0.06), r.uniform(0.13, 0.18), St("f_floor", (r.uniform(0.09, 0.16),) * 3, dirt=False), n=7)
+        k.ball((0.62 * math.cos(a), 0.62 * math.sin(a), 0.06), r.uniform(0.13, 0.18), St("f_floor", (r.uniform(0.045, 0.085),) * 3, dirt=False), n=7)
     for i in range(6):
         a = math.pi / 3 * i + 0.3
         d, q = r.uniform(-0.2, 0.2), r.uniform(0.38, 0.47)                    # charred round logs with uneven ends, the lower one grey with ash
