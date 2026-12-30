@@ -110,7 +110,7 @@ namespace
 		if (Kind == EFortSource::Flood)
 		{
 			Out.Add({ Pos + Dir * 60.0, C, 20.f * Size * Bright, 6200.f, Dir, true, -1.f });
-			Out.Add({ Pos + FVector(0, 0, 150), C, 4.f * Size * Bright, 7500.f, FVector::ZeroVector, false, -1.f });      // the other heads of the mast: weak and wide, so that the yard between two masts is not black
+			Out.Add({ Pos + FVector(0, 0, 150), C, 5.f * Size * Bright, 7500.f, FVector::ZeroVector, false, -1.f });      // the other heads of the mast: weak and wide, so that the yard between two masts is not black
 		}
 		else if (Kind == EFortSource::Window) Out.Add({ Pos, C, 30.f * Size * Bright, 1000.f, FVector::ZeroVector, false, 120.f });
 		else if (Kind == EFortSource::Gate) Out.Add({ Pos, FLinearColor(1.f, 0.88f, 0.68f), 1100.f * Size * Bright, 4200.f, Dir, false, 450.f, 84.f });
@@ -128,10 +128,11 @@ namespace
 		{
 			if ((S.Kind != EFortSource::Flood && S.Kind != EFortSource::Lamp && S.Kind != EFortSource::Window && S.Kind != EFortSource::Gate) || !InMap(S.Pos)) continue;
 			FHitResult H;
-			const bool bGround = World->LineTraceSingleByObjectType(H, S.Pos - FVector(0, 0, 25), S.Pos - FVector(0, 0, 4000), FCollisionObjectQueryParams(ECC_WorldStatic));
+			const FVector From = S.Pos + (S.Kind == EFortSource::Flood ? S.Dir.GetSafeNormal2D() * 400.0 : FVector::ZeroVector);      // beside the mast, or its own platform counts as the ground
+			const bool bGround = World->LineTraceSingleByObjectType(H, From - FVector(0, 0, 25), From - FVector(0, 0, 4000), FCollisionObjectQueryParams(ECC_WorldStatic));
 			const float Ground = float((bGround ? H.ImpactPoint.Z : S.Pos.Z - 300.0) - MapMid.Z) * 0.01f;
 			Lights.Reset();
-			LampGleams(S.Kind, S.Pos, S.Dir, S.Size, 1.f, Lights);
+			LampGleams(S.Kind, S.Pos, S.Dir, S.Size, S.Kind == EFortSource::Flood ? 0.4f : 1.f, Lights);      // no shadows in the map: at full strength the masts drown the pools of the small lamps
 			for (const FGleam& G : Lights)
 			{
 				if (G.bShadow && !bFloods) continue;      // from Mittel upwards the cones of the masts are lights of their own
@@ -147,6 +148,7 @@ namespace
 						const FVector3f Way = To / FMath::Sqrt(FMath::Max(D2, 0.01f));
 						const float W = G.Near < 0.f ? 1.f - Q : 1.f - Q * Q;
 						float E = G.Candela * W * W / (G.Near < 0.f ? 1.f : D2 + G.Near * G.Near * 1e-4f);
+						E *= Ramp(float(FMath::Min(FMath::Min(I, MapX - 1 - I), FMath::Min(J, MapY - 1 - J))), 1.f, 40.f);      // no straight line where the map ends
 						if (!G.Dir.IsZero()) E *= FMath::Square(FMath::Clamp((FVector3f::DotProduct(FVector3f(G.Dir), -Way) - CosOut) / (CosIn - CosOut), 0.f, 1.f));
 						FVector4f& T = Sum[J * MapX + I];
 						T.X += Way.X * E;
@@ -263,7 +265,7 @@ struct FFortFx
 			break;
 		case EFortSource::Barbecue:
 		{
-			FPuff& P = Smoke(T, S.Pos + FVector(R(-18.f, 18.f) * Z, R(-18.f, 18.f) * Z, R(70.f, 125.f) * Z), Up * R(130.f, 190.f), 75.f, 0.85f, 22.f * Z, 160.f * Z, 8.f, FLinearColor(0.60f, 0.63f, 0.68f), 0.115f);
+			FPuff& P = Smoke(T, S.Pos + FVector(R(-18.f, 18.f) * Z, R(-18.f, 18.f) * Z, R(70.f, 125.f) * Z), Up * R(130.f, 190.f), 75.f, 0.85f, 26.f * Z, 175.f * Z, 8.f, FLinearColor(0.60f, 0.63f, 0.68f), FMath::Lerp(0.115f, 0.07f, UFortEffects::FireLevel));
 			P.Glow = 1.0f;
 			P.In = 0.6f;
 			break;

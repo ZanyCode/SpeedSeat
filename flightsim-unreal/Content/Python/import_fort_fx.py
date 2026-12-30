@@ -51,10 +51,11 @@ float shape = 0.0;
 if (S.x < -2.5)      // glare of a lamp, uneven all round; under -3.5 its long broken reflection on the water
 {
     float r = length(e);
-    float2 uw = S.x < -3.5 ? float2(e.x * 0.07 + abs(S.y), e.y * 1.6 + Time * 0.05) : e / max(r, 0.01) * 0.11 + 0.37;
+    float2 uw = S.x < -3.5 ? float2(e.x * 0.05 + abs(S.y), e.y * 4.2 + Time * 0.07) : e / max(r, 0.01) * 0.11 + 0.37;
     float w = Texture2DSampleLevel(N, NSampler, uw, S.x < -3.5 ? 0.0 : 2.0).r;
-    float q = S.x < -3.5 ? abs(e.x + (w - 0.5) * 0.5) * 1.6 : 0.0;
-    shape = S.x < -3.5 ? saturate(1.0 - q * q) * saturate(1.0 - e.y * e.y) * (0.12 + smoothstep(0.30, 1.0, w + 0.15 * (1.0 - abs(e.y)))) : r2 * r2 * lerp(0.35, 1.45, w * w) / (1.0 + 34.0 * r * r);
+    float w2 = Texture2DSampleLevel(N, NSampler, float2(abs(S.y) * 1.7 + e.x * 0.11, e.y * 9.5 - Time * 0.11), 0.0).r;
+    float q = S.x < -3.5 ? abs(e.x + (w - 0.5) * 0.9) * lerp(3.4, 1.5, w2) : 0.0;      // single glints of uneven width on the slopes of the waves, not a column
+    shape = S.x < -3.5 ? saturate(1.0 - q * q) * saturate(1.0 - e.y * e.y) * (0.04 + smoothstep(0.42, 0.95, w * 0.55 + w2 * 0.45 + 0.12 * (1.0 - abs(e.y)))) : r2 * r2 * lerp(0.35, 1.45, w * w) / (1.0 + 34.0 * r * r);
 }
 float h = (S.x < -2.5 ? shape : S.x < -1.5 ? r2 * r2 * r2 : b.a) * max(M.y, 0.0);      // sparks and coals are a few pixels wide, there the atlas is only a flat square
 float3 glow = S.x < -0.5 ? tint * h : (float3(1.0, 0.17, 0.016) * h + float3(1.0, 0.50, 0.10) * h * h * 1.6 + float3(0.95, 0.85, 0.50) * h * h * h * h * 1.5) * C.a;
