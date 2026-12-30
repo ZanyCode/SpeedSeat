@@ -735,13 +735,13 @@ void UFortEffects::Tick(float Dt)
 			const FLinearColor Blue(0.55f, 0.75f, 1.f);
 			Shine(S.Pos, FMath::Max(38.f, Dist * 0.012f), LampCell, Blue, 1.3f * S.Bright);
 			Shine(S.Pos, FMath::Max(7.f, Dist * 0.0026f), BallCell, FLinearColor(0.9f, 0.96f, 1.f), 9.f * S.Bright).Glow = -2.f;
-			S.Due2 += FMath::Min(Dt, 0.1f) * (Dist < 50.f * M ? 260.f : 60.f) * S.Bright;
+			S.Due2 += FMath::Min(Dt, 0.1f) * (Dist < 50.f * M ? (MaxLights ? 260.f : 150.f) : 60.f) * S.Bright;
 			for (; S.Due2 > 1.f; S.Due2 -= 1.f)
 			{
 				const FVector3f Out(S.Dir);
 				Fx->Spark(Now, S.Pos, Out * Fx->R(-60.f, 620.f) + FVector3f(Fx->R(-330.f, 330.f), Fx->R(-330.f, 330.f), Fx->R(-120.f, 460.f)), Fx->R(0.12f, 0.45f) + 0.8f * FMath::Square(FMath::Square(Fx->Rnd.FRand())), 5.f).Floor = float(S.Pos.Z) - 108.f;
 			}
-			FGleam& Arc = Gleams.Add_GetRef({ S.Pos + FVector(0, 0, 95), FLinearColor(0.55f, 0.75f, 1.f), 130.f * S.Bright, 1000.f });
+			FGleam& Arc = Gleams.Add_GetRef({ S.Pos + FVector(0, 0, 95), FLinearColor(0.55f, 0.75f, 1.f), 130.f * S.Bright, MaxLights ? 1000.f : 600.f });
 			Arc.Near = 150.f;      // wall and floor rather than only the welder next to it
 		}
 		if (bLamp)
