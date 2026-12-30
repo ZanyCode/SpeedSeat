@@ -257,8 +257,8 @@ def _texture(name, kind):
     if ch:
         t.set_editor_property("srgb", kind == "C")
     j = os.path.join(SRC, name + ".json")
-    solid = kind == "C" and os.path.exists(j) and "Cut" not in json.load(open(j)).get("slots", ("Cut",))      # no hair cards: half the size without alpha
-    for k, v in {"compression_settings": unreal.TextureCompressionSettings.TC_DEFAULT if solid else unreal.TextureCompressionSettings.TC_BC7, "compression_no_alpha": solid, "max_texture_size": 2048 if kind == "C" else 1024, "lod_group": unreal.TextureGroup.TEXTUREGROUP_WORLD}.items():
+    solid = kind == "C" and (name == "fort_gear" or os.path.exists(j) and "Cut" not in json.load(open(j)).get("slots", ("Cut",)))      # no hair cards: half the size without alpha
+    for k, v in {"compression_settings": unreal.TextureCompressionSettings.TC_DEFAULT if solid else unreal.TextureCompressionSettings.TC_BC7, "compression_no_alpha": solid, "max_texture_size": 2048 if kind == "C" else 512, "lod_group": unreal.TextureGroup.TEXTUREGROUP_WORLD}.items():
         if t.get_editor_property(k) != v:
             t.set_editor_property(k, v)
             ch = True
@@ -303,7 +303,7 @@ def _figure(name):
 
     def settings(ms):
         bs = sme.get_lod_build_settings(ms, 0)
-        for k, v in (("recompute_normals", False), ("recompute_tangents", True), ("generate_lightmap_u_vs", False), ("use_full_precision_u_vs", True), ("remove_degenerates", False)):
+        for k, v in (("recompute_normals", False), ("recompute_tangents", True), ("generate_lightmap_u_vs", False), ("use_full_precision_u_vs", True), ("remove_degenerates", False), ("build_reversed_index_buffer", False)):
             bs.set_editor_property(k, v)
         sme.set_lod_build_settings(ms, 0, bs)
 
