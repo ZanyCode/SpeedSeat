@@ -132,11 +132,11 @@ def fire():
         bend = n1(x * 0.5, y * 0.8 - t) * 0.34 * y ** 0.9 + n2(x, y - t) * 0.15 * y ** 0.7
         q = x + bend
         tear = 0.5 + 0.5 * (0.5 * n2(q, y * 1.1 - t + 0.3) + 0.35 * n3(q, y - 2 * t) + 0.2 * n4(q, y - 2 * t))
-        wide = 0.52 * np.clip(y / 0.10, 0, 1) ** 0.45 * np.clip(1 - y, 0, 1) ** 0.85 * (0.75 + 0.5 * tear)
+        wide = 0.60 * np.clip(y / 0.16, 0, 1) ** 0.5 * np.clip(1 - y, 0, 1) ** 0.85 * (0.75 + 0.5 * tear)
         body = np.clip(1 - np.abs(q) / np.maximum(wide, 1e-3), 0, 1)
         hot = body ** 0.8 * (1.15 - 0.5 * y) - np.clip(y - 0.18, 0, 1) * (1 - tear) * 1.9      # torn into tips the higher
         hot = np.clip(hot, 0, 1)
-        hot = hot * hot * (3 - 2 * hot) * np.clip((1 - y) * 6, 0, 1) * np.clip(y / 0.03, 0, 1)
+        hot = hot * hot * (3 - 2 * hot) * np.clip((1 - y) * 6, 0, 1) * np.clip((y - 0.05 * q * q * 4) / 0.13, 0, 1)
         hot = nd.gaussian_filter(hot, 0.8)[::-1]
         soot = np.clip(hot * 0.35, 0, 1)
         put(16 + c, np.dstack([soot * 0.5, soot * 0.5, soot * 0.5, soot]), np.dstack([soot * 0.5, soot * 0.5, soot * 0.5, np.clip(hot, 0, 1)]), bottom=True)
@@ -213,7 +213,7 @@ def single():
     # light cone: thin near its flanks, fades along the way
     v = (y + 1) / 2
     q = np.abs(x) / (0.06 + 0.92 * v)
-    beam = np.clip(1 - q * q, 0, 1) ** 3.2 * (0.12 / (0.12 + v)) * np.clip((1 - v) * 2.2, 0, 1) * np.clip(v / 0.02, 0, 1)
+    beam = np.clip(1 - q * q, 0, 1) ** 4.0 * (0.30 / (0.30 + v)) * np.clip((1 - v) * 2.2, 0, 1) * np.clip(v / 0.02, 0, 1)
     put(29, np.dstack([zero] * 4), np.dstack([zero, zero, zero, beam]), bottom=True)
     pool = np.clip(1 - rr * rr, 0, 1) ** 2.2 / (1 + 2.0 * rr * rr)
     put(30, np.dstack([zero] * 4), np.dstack([zero, zero, zero, pool]))

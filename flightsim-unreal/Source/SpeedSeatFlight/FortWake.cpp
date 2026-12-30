@@ -190,7 +190,7 @@ namespace
 								W.TextureCoordinate[0] = FVector2f(D.X, D.Y);
 								W.TextureCoordinate[1] = FVector2f(D.Z, L.Candela);
 								W.TextureCoordinate[2] = FVector2f(L.Radius, L.CosIn);
-								W.TextureCoordinate[3] = FVector2f(L.CosOut, 0.f);
+								W.TextureCoordinate[3] = FVector2f(L.CosOut, L.Near * L.Near);
 								W.Color = L.Color.ToFColor(false);
 							}
 							Idx.Append({ First, First + 1, First + 3, First, First + 3, First + 2 });

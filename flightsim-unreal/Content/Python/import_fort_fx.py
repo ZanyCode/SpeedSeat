@@ -30,9 +30,9 @@ light *= lerp(0.70, 1.18, saturate(a.g * 1.5));      // folds
 float alpha = a.a * C.a * soft;
 light += float3(1.0, 0.88, 0.70) * max(-M.y, 0.0) * (0.5 * all + 0.5 * a.g);      // lamps beside it
 float h = b.a * max(M.y, 0.0);
-float3 glow = S.x < -0.5 ? tint * h : (float3(1.0, 0.20, 0.025) * h + float3(1.0, 0.55, 0.13) * h * h * 1.4 + float3(0.7, 0.8, 0.6) * h * h * h * h) * C.a;
+float3 glow = S.x < -0.5 ? tint * h : (float3(1.0, 0.17, 0.016) * h + float3(1.0, 0.50, 0.10) * h * h * 1.6 + float3(0.95, 0.85, 0.50) * h * h * h * h * 1.5) * C.a;
 glow *= Fire * soft;
-float cover = S.x < -0.5 ? 0.0 : saturate(h * 1.3) * C.a * soft;      // a flame hides what is behind it, or it turns pale before the sky
+float cover = S.x < -0.5 ? 0.0 : saturate(h * 1.7) * C.a * soft;      // a flame hides what is behind it, or it turns pale before the sky
 return float4(tint * light * alpha + glow, max(alpha, cover));
 """
 
@@ -45,6 +45,7 @@ float s = U0.x - dot(d.xy, dir) * 0.01, y = abs(U0.y + dot(d.xy, side) * 0.01), 
 float fast = saturate(U1.y), age = U1.x * clamp(s / max(U0.x, 0.5), 0.0, 1.5) * (0.40 + 0.60 * fast), beam = U2.x, len = U2.y;
 float on = smoothstep(1.7, 1.0, abs(z)) * step(-1.0, s) * smoothstep(23.0, 16.0, age);
 on *= 1.0 - smoothstep(0.50, 0.40, y / beam) * smoothstep(len, len * 0.92, s) * smoothstep(0.0, len * 0.25, s);      // the hull itself
+on *= 1.0 - smoothstep(0.25, 0.55, z) * smoothstep(0.75, 0.62, y / beam) * smoothstep(-1.0, 0.0, s) * smoothstep(len + 1.5, len + 0.5, s);      // what stands up out of the water there is the ship
 float big = Texture2DSampleLevel(F, FSampler, w / 19.0, 1.0).g, a1 = Texture2DSample(F, FSampler, w / 6.1 + 0.2).r, a2 = Texture2DSample(F, FSampler, w / 2.3 + big * 0.12).r;
 float lace = a1 * 0.62 + a2 * 0.38;
 float b = s - len * 0.90;
@@ -74,7 +75,7 @@ float dd = dot(d, d), q = dd / (U2.x * U2.x), w = saturate(1.0 - q * q);
 if (w <= 0.0) return float3(0, 0, 0);
 float3 to = d / sqrt(max(dd, 1.0)), n = normalize(Nrm.xyz + 1e-4);
 float cone = U3.x < -1.5 ? 1.0 : saturate((dot(normalize(Dir), to) - U3.x) / max(U2.y - U3.x, 1e-3));
-return Base.rgb * C.rgb * (U1.y * 1e4 / (dd + 400.0) * w * w * cone * cone * saturate(dot(n, -to)) / 3.14159);
+return Base.rgb * C.rgb * (U1.y * 1e4 / (dd + U3.y) * w * w * cone * cone * saturate(dot(n, -to)) / 3.14159);
 """
 
 

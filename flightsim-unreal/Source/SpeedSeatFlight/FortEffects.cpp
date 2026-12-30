@@ -39,7 +39,7 @@ namespace
 		double Born = 0.0;
 		float Life = 0.f, K = 1.5f;             // s; how fast the air stops it, 1/s
 		float S0 = 10.f, S1 = 100.f, Pow = 0.7f, In = 0.1f;      // half sizes, cm
-		float Turn = 0.f, Spin = 0.f, Alpha = 1.f, Glow = 0.f, Row = 0.f, Heat = 0.f, Thick = 0.35f;      // Thick: how softly it lies on what it touches, share of its size
+		float Turn = 0.f, Spin = 0.f, Alpha = 1.f, Glow = 0.f, Row = 0.f, Heat = 0.f, Floor = -1e6f, Thick = 0.8f;      // Floor: sparks bounce off it; Thick: how softly it lies on what it touches, share of its size
 		FLinearColor Tint = FLinearColor::White;
 		EPuff Kind = EPuff::Smoke;
 		bool bMirror = false;
@@ -47,7 +47,9 @@ namespace
 		FVector At(float T) const
 		{
 			const float E = (1.f - FMath::Exp(-K * T)) / K;
-			return P0 + FVector(V0 * E + Drift * (T - E));
+			FVector Out = P0 + FVector(V0 * E + Drift * (T - E));
+			if (Out.Z < Floor) Out.Z = Floor + FMath::Min((Floor - Out.Z) * 0.22, 25.0);
+			return Out;
 		}
 		FVector3f VelAt(float T) const { const float E = FMath::Exp(-K * T); return V0 * E + Drift * (1.f - E); }
 	};
@@ -72,7 +74,7 @@ namespace
 		double Seen = 0.0, Along = 0.0;
 		float Beam = 4.f, Length = 15.f;
 	};
-	struct FGleam { FVector Pos; FLinearColor Color; float Candela, Radius; FVector Dir = FVector::ZeroVector; bool bShadow = false; };      // Dir: a cone
+	struct FGleam { FVector Pos; FLinearColor Color; float Candela, Radius; FVector Dir = FVector::ZeroVector; bool bShadow = false; float Near = 20.f; };      // Dir: a cone
 	constexpr float ConeIn = 14.f, ConeOut = 41.f;      // degrees, floodlights
 
 	/** Where a tagged actor points; a floodlight that is only turned, not tilted, shines 38 degrees down like the lamps on the masts. */
@@ -142,7 +144,7 @@ struct FFortFx
 		return P;
 	}
 
-	void Spark(double Born, const FVector& At, const FVector3f& Vel, float Life, float Heat, float Fall = -610.f)
+	FPuff& Spark(double Born, const FVector& At, const FVector3f& Vel, float Life, float Heat, float Fall = -610.f)
 	{
 		FPuff& P = Add(Born);
 		P.Kind = EPuff::Spark;
@@ -153,6 +155,7 @@ struct FFortFx
 		P.S0 = P.S1 = 0.6f;
 		P.Life = Life;
 		P.Heat = Heat;
+		return P;
 	}
 
 	/** What a source sends out at one moment. */
@@ -170,7 +173,7 @@ struct FFortFx
 			break;
 		case EFortSource::Barbecue:
 		{
-			FPuff& P = Smoke(T, S.Pos + FVector(R(-18.f, 18.f) * Z, R(-18.f, 18.f) * Z, 45.f * Z), Up * R(110.f, 170.f), 70.f, 0.85f, 24.f * Z, 160.f * Z, 8.f, FLinearColor(0.60f, 0.63f, 0.68f), 0.065f);
+			FPuff& P = Smoke(T, S.Pos + FVector(R(-18.f, 18.f) * Z, R(-18.f, 18.f) * Z, 75.f * Z), Up * R(110.f, 170.f), 70.f, 0.85f, 24.f * Z, 160.f * Z, 8.f, FLinearColor(0.60f, 0.63f, 0.68f), 0.10f);
 			P.Glow = 0.6f;
 			break;
 		}
@@ -249,6 +252,7 @@ void UFortEffects::Dust(uint32 Key, const FVector& Rear, const FVector& Vel, flo
 		P.K = 1.7f;
 		P.In = 0.35f;
 		P.Pow = 0.55f;
+		P.Life = (2.6f + 4.2f * Power) * Fx->R(0.9f, 1.1f);          // all of one place go together, no single ball stays behind
 		P.Thick = 1.1f;
 	}
 }
@@ -537,44 +541,61 @@ void UFortEffects::Tick(float Dt)
 
 		if (S.Kind == EFortSource::Barbecue && Dist < 600.f * M)
 		{
-			// tongues of different height round a bright middle, each at its own moment of the loop
-			static const float Fl[9][5] = { { 0, 0, 34, 1.75f, 1.f }, { 19, -9, 25, 1.45f, 0.85f }, { -17, 13, 26, 1.35f, 0.9f }, { 6, 21, 21, 1.5f, 0.8f }, { -9, -20, 22, 1.25f, 0.8f }, { 2, 3, 20, 1.2f, 1.25f },
-				{ 31, 14, 15, 1.15f, 0.8f }, { -29, -10, 16, 1.1f, 0.85f }, { -4, 33, 14, 1.2f, 0.75f } };
-			for (int32 I = 0; I < 9; ++I)
+			// many tongues in one body: high in the middle, low round the logs, each at its own moment of the loop
+			const FVector ToEye = (Eye - S.Pos).GetSafeNormal2D();
+			for (int32 I = 0; I < 15; ++I)
 			{
-				const float Breath = 1.f + 0.20f * FMath::Sin(float(FMath::Fmod(Now * (5.1 + I * 0.83) + I * 2.1, 6.2832))) + 0.12f * FMath::Sin(float(FMath::Fmod(Now * (9.7 - I * 0.6) + I, 6.2832)));
-				const float T = float(FMath::Fmod(Now * (11.0 + I * 1.3) + S.Phase * 8 + I * 2.7, 8.0));
-				const float Half = Fl[I][2] * S.Size, High = Half * Fl[I][3] * Breath;
-				FFortSprite& F = Put(S.Pos + FVector(Fl[I][0], Fl[I][1], 0) * S.Size + FVector(0, 0, High - 6.f) + (Eye - S.Pos).GetSafeNormal2D() * (I ? 30.0 : 8.0) * S.Size, Half, FireCell + T);      // round the logs, not only behind them
+				const float Out = FMath::Sqrt(I / 15.f), Round = I * 2.39996f;
+				const float Breath = 1.f + 0.16f * FMath::Sin(float(FMath::Fmod(Now * (5.1 + I * 0.63) + I * 2.1, 6.2832))) + 0.11f * FMath::Sin(float(FMath::Fmod(Now * (9.7 - I * 0.3) + I, 6.2832)));
+				const float T = float(FMath::Fmod(Now * (10.0 + (I * 5 % 7) * 0.8) + S.Phase * 8 + I * 2.7, 8.0));
+				const float Half = FMath::Lerp(40.f, 17.f, Out) * S.Size, High = Half * FMath::Lerp(1.65f, 1.25f, Out) * Breath;
+				const FVector Foot = FVector(FMath::Cos(Round), FMath::Sin(Round), 0) * (38.0 * Out * S.Size) + ToEye * ((I % 3 ? 14.0 : 0.0) * S.Size);
+				FFortSprite& F = Put(S.Pos + Foot + FVector(0, 0, High - 4.f + 10.f * (1.f - Out)), Half, FireCell + T);
 				F.NextCell = FireCell + float((int32(T) + 1) % 8);
-				const FVector3f Lean = FFortFx::Wind(Now) * (0.0011f * High);
+				const FVector3f Lean = FFortFx::Wind(Now) * (0.0009f * High) - FVector3f(Foot) * 0.22f;      // together towards the top
 				F.Axis = FVector3f(Lean.X, Lean.Y, High);
-				F.Heat = 0.80f * Fl[I][4];
-				F.Tint = FLinearColor(0.1f, 0.1f, 0.1f, 0.85f);
-				F.Soft = 3.f;
+				F.Heat = FMath::Lerp(1.05f, 0.72f, Out);
+				F.Tint = FLinearColor(0.1f, 0.1f, 0.1f, 0.80f);
+				F.Soft = 8.f;
 				F.bMirror = (I & 1) != 0;
 			}
 			const float Pulse = 0.8f + 0.2f * FMath::Sin(float(FMath::Fmod(Now * 2.3 + S.Phase * 5, 6.2832)));
-			FFortSprite& Bed = Shine(S.Pos + FVector(0, 0, 4), 46.f * S.Size, PoolCell, FLinearColor(1.f, 0.20f, 0.03f), 1.1f * Pulse);      // the embers
+			FFortSprite& Bed = Shine(S.Pos + FVector(0, 0, 3), 50.f * S.Size, PoolCell, FLinearColor(1.f, 0.17f, 0.02f), 0.9f * Pulse);      // glow of the ember bed
 			Bed.bFlat = true;
 			Bed.Soft = 1.f;
-			S.Due2 += Dt * 9.f;
+			if (Dist < 80.f * M)
+				for (int32 I = 0; I < 46; ++I)      // single coals between the stones and glowing cracks along the logs, each breathing by itself
+				{
+					const float Round = I * 2.39996f, Far = 42.f * FMath::Sqrt(((I * 7) % 26 + 0.5f) / 26.f);
+					FVector At(FMath::Cos(Round) * Far, FMath::Sin(Round) * Far, 2.0 + (I * 11 % 5));
+					if (I >= 26)      // the six logs of the model (fort_outside.py: campfire), mirrored by the import
+					{
+						const float A = PI / 3.f * (I % 6) + 0.3f, U = 0.15f + 0.65f * FMath::Frac(I * 0.381966f);
+						const float Away = FMath::Lerp(0.42f, 0.05f, U) * 100.f;
+						At = FVector(FMath::Cos(A) * Away, -FMath::Sin(A) * Away, FMath::Lerp(5.f, 34.f, U) - 1.f);
+					}
+					const float Glim = FMath::Square(0.62f + 0.38f * FMath::Sin(float(FMath::Fmod(Now * (0.9 + (I % 5) * 0.37) + I * 1.7, 6.2832))));
+					FFortSprite& C = Shine(S.Pos + At * S.Size, FMath::Max((5.f + I % 4 * 1.6f) * S.Size, Dist * 0.0014f), BallCell, FLinearColor(1.f, 0.20f + 0.16f * Glim, 0.03f), (I < 26 ? 1.5f : 0.9f) * Glim);
+					C.Soft = 6.f;
+				}
+			S.Due2 += Dt * 14.f;
 			for (; S.Due2 > 1.f; S.Due2 -= 1.f)
-				Fx->Spark(Now, S.Pos + FVector(Fx->R(-24.f, 24.f), Fx->R(-24.f, 24.f), 30), FVector3f(Fx->R(-60.f, 60.f), Fx->R(-60.f, 60.f), Fx->R(200.f, 460.f)) + FFortFx::Wind(Now) * 0.3f, Fx->R(0.6f, 1.6f), 0.9f, -30.f);
+				Fx->Spark(Now, S.Pos + FVector(Fx->R(-24.f, 24.f), Fx->R(-24.f, 24.f), 40), FVector3f(Fx->R(-80.f, 80.f), Fx->R(-80.f, 80.f), Fx->R(200.f, 520.f)) + FFortFx::Wind(Now) * 0.3f, Fx->R(0.6f, 1.9f), 0.95f, 25.f);
 			const float Flick = 0.78f + 0.22f * FMath::Sin(float(FMath::Fmod(Now * 11.0 + S.Phase * 9, 6.2832))) * FMath::Sin(float(FMath::Fmod(Now * 7.3, 6.2832)));
-			Gleams.Add({ S.Pos + FVector(0, 0, 115), FLinearColor(1.f, 0.46f, 0.16f), 100.f * S.Size * Flick, 1600.f, FVector::ZeroVector, true });
+			Gleams.Add({ S.Pos + FVector(0, 0, 130), FLinearColor(1.f, 0.44f, 0.14f), 150.f * S.Size * Flick, 1900.f, FVector::ZeroVector, true });
 		}
 		if (S.Kind == EFortSource::Weld && S.Bright > 0.f && Dist < 1200.f * M)
 		{
 			const FLinearColor Blue(0.55f, 0.75f, 1.f);
-			Shine(S.Pos, FMath::Max(38.f, Dist * 0.004f) * (0.8f + 0.3f * S.Bright), LampCell, Blue, 9.f * S.Bright);
+			Shine(S.Pos, FMath::Max(60.f, Dist * 0.004f) * (0.8f + 0.3f * S.Bright), LampCell, Blue, 16.f * S.Bright);
 			S.Due2 += FMath::Min(Dt, 0.1f) * 130.f * S.Bright;
 			for (; S.Due2 > 1.f; S.Due2 -= 1.f)
 			{
 				const FVector3f Out(S.Dir);
-				Fx->Spark(Now, S.Pos, Out * Fx->R(40.f, 480.f) + FVector3f(Fx->R(-260.f, 260.f), Fx->R(-260.f, 260.f), Fx->R(-40.f, 420.f)), Fx->R(0.3f, 0.95f), 3.f);
+				Fx->Spark(Now, S.Pos, Out * Fx->R(40.f, 480.f) + FVector3f(Fx->R(-260.f, 260.f), Fx->R(-260.f, 260.f), Fx->R(-40.f, 420.f)), Fx->R(0.4f, 1.2f), 4.f).Floor = float(S.Pos.Z) - 108.f;
 			}
-			Gleams.Add({ S.Pos + S.Dir * 25.0 + FVector(0, 0, 25), FLinearColor(0.80f, 0.88f, 1.f), 130.f * S.Bright, 1500.f });
+			FGleam& Arc = Gleams.Add_GetRef({ S.Pos + FVector(0, 0, 95), FLinearColor(0.72f, 0.86f, 1.f), 330.f * S.Bright, 1700.f });
+			Arc.Near = 150.f;      // wall and floor rather than only the welder next to it
 		}
 		if (bLamp)
 		{
@@ -603,12 +624,13 @@ void UFortEffects::Tick(float Dt)
 			{
 				const float Far = 1.f - Ramp(Dist, 1100.f * M, 1800.f * M);
 				const float Way = S.Hit.IsZero() ? 3000.f : float(FVector::Dist(S.Hit, S.Pos));
-				if (bFlood)
+				const float Air = 1.f - Ramp(Dist, 150.f * M, 420.f * M);      // from afar the light on the ground is enough
+				if (bFlood && Air > 0.f)
 				{
-					const float Half = FMath::Min(Way * 1.45f, 4000.f) * 0.5f;      // on into the ground, where the depth ends it softly
-					FFortSprite& B = Shine(S.Pos + S.Dir * Half, Half * 0.62f, BeamCell, C, 0.05f * Lamps * Far);
+					const float Half = FMath::Min(Way * 1.6f, 4500.f) * 0.5f;      // on into the ground, where the depth ends it softly
+					FFortSprite& B = Shine(S.Pos + S.Dir * Half, Half * 0.72f, BeamCell, C, 0.045f * Lamps * Air);
 					B.Axis = FVector3f(S.Dir * Half);
-					B.Soft = 250.f;
+					B.Soft = 400.f;
 				}
 				if (bFlood) Gleams.Add({ S.Pos + S.Dir * 60.0, C, 2600.f * S.Size * Lamps * Far, FMath::Clamp(Way * 2.f, 1500.f, 5000.f), S.Dir, true });
 				else Gleams.Add({ S.Pos - FVector(0, 0, 20), C, 24.f * S.Size * Lamps * Far, 1300.f });
@@ -632,8 +654,9 @@ void UFortEffects::Tick(float Dt)
 		if (P.Kind == EPuff::Spark)
 		{
 			const FVector3f V = P.VelAt(T);
-			FFortSprite& S = Shine(At, FMath::Max(P.S0, Dist * 0.0009f), BallCell, FLinearColor(1.f, FMath::Lerp(0.75f, 0.22f, X), FMath::Lerp(0.42f, 0.03f, X)), 0.85f * P.Heat * (1.f - X));
-			S.Axis = V * (P.Heat > 1.f ? 0.022f : 0.004f) + V.GetSafeNormal() * S.Half;      // embers drift, welding sparks draw lines
+			const bool bWeld = P.Heat > 1.f;
+			FFortSprite& S = Shine(At, FMath::Max(P.S0, Dist * (bWeld ? 0.0011f : 0.0017f)), BallCell, FLinearColor(1.f, FMath::Lerp(bWeld ? 0.72f : 0.42f, 0.16f, X), FMath::Lerp(bWeld ? 0.36f : 0.09f, 0.02f, X)), (bWeld ? 1.f : 2.6f) * P.Heat * (1.f - X * X * X));
+			S.Axis = V * (bWeld ? 0.012f : 0.002f) + V.GetSafeNormal() * S.Half;      // embers drift, welding sparks draw lines
 			S.Soft = 2.f;
 			continue;
 		}
@@ -665,7 +688,7 @@ void UFortEffects::Tick(float Dt)
 				const float D2 = float(FVector::DistSquared(G.Pos, At));
 				if (D2 > FMath::Square(G.Radius * 1.3f)) continue;
 				const float E = G.Candela * FMath::Square(1.f - D2 / FMath::Square(G.Radius * 1.3f)) / (0.6f + D2 * 1e-4f);
-				if (G.Color.B < 0.2f) S.Glow += E * 0.006f; else Lit += E * (G.Dir.IsZero() ? 1.f : FMath::Square(FMath::Max(0.f, float(FVector::DotProduct(G.Dir, (At - G.Pos).GetSafeNormal())) - 0.7f) * 3.3f));
+				if (G.Color.B < 0.2f) S.Glow += FMath::Min(E * 0.010f, 1.2f); else Lit += E * (G.Dir.IsZero() ? 1.f : FMath::Square(FMath::Max(0.f, float(FVector::DotProduct(G.Dir, (At - G.Pos).GetSafeNormal())) - 0.7f) * 3.3f));
 			}
 			S.Heat = -FMath::Min(Lit * 0.06f, 0.9f);
 		}
@@ -715,7 +738,7 @@ void UFortEffects::Tick(float Dt)
 				WakeLook->SetVectorParameterValue(TEXT("SunCol"), SunC);
 				WakeLook->SetVectorParameterValue(TEXT("SkyCol"), SkyC);
 			}
-			Look->SetScalarParameterValue(TEXT("Fire"), FMath::Lerp(2.6f, 6.f, High * Up));      // the eye is wider open in the dark
+			Look->SetScalarParameterValue(TEXT("Fire"), FMath::Lerp(3.4f, 6.f, High * Up));      // the eye is wider open in the dark
 		}
 		Sprites->Show(MoveTemp(List));
 		if (Wakes && (Lines.Num() || Fx->bWake)) { Fx->bWake = Lines.Num() > 0; Wakes->Show(MoveTemp(Lines)); }
@@ -766,6 +789,7 @@ void UFortEffects::Tick(float Dt)
 		S.Color = G.Color;
 		S.Candela = G.Candela * (1.f - Real);
 		S.Radius = G.Radius;
+		S.Near = G.Near;
 		if (bCone) { S.CosIn = FMath::Cos(FMath::DegreesToRadians(ConeIn)); S.CosOut = FMath::Cos(FMath::DegreesToRadians(ConeOut)); }
 	}
 	for (int32 I = NumPoint; I < Lights.Num(); ++I) if (Lights[I]->IsVisible()) Lights[I]->SetVisibility(false);
