@@ -232,7 +232,7 @@ def sandbags(k):
 def guardhouse(k):
     x0, x1, y0, y1 = -1.5, 1.5, -1.9, 1.9
     k.eave = 2.7
-    k.box(x0 - 0.2, x1 + 0.2, y0 - 0.2, y1 + 0.2, -0.6, 0.15, CON2)
+    k.box(x0 - 0.2, x1 + 0.2, y0 - 0.2, y1 + 0.2, -1.5, 0.15, CON2)          # deep enough for the slope at the harbour
     w = [win(1.0, 1.3, 1.1, 1.15)]
     k.body(x0, x1, y0, y1, 0.12, 2.7, SAND, {"x+": [win(1.0, 1.2, 1.1, 1.15), dict(u=2.8, z=0.16, w=1.0, h=2.1, kind="door", leaf=OLIVE)], "y+": w, "y-": w}, trim=OLIVE2, reveal=0.1)
     k.eave = None
