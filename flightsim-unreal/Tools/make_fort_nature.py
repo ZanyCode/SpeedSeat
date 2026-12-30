@@ -270,9 +270,15 @@ WALL = {"lava_cliff": (-24, -12, 0), "dolerite_b": (-14, -4), "nordic": (-23, -1
 PENGAP = np.hypot(np.clip(np.abs(px - 520) - 26, 0, None), np.clip(np.abs(py + 330) - 31, 0, None))          # to the concrete front of the pen: closer than the round opening allows
 GATE = (np.abs(py - 330) < 13) & (px > 440) & (px < 530)          # the way into the bunker
 clear = (np.where(np.hypot(px - 520, py + 330) < 75, PENGAP - 2, np.where(np.hypot(px - 474, py - 330) < 60, 99, FREE - 3)) < 0) | (ROAD < 6.5) | (STRIP < 0) | GATE
-want = (nd.gaussian_filter(SLOPEW, 1) > np.where(dl < 160, 42, 49)) & (h > .3) & ~nd.binary_dilation(clear, iterations=1)
+HILL = (np.hypot(px - 540, py - 330) < 270) & (px > 440)          # the slope above the portal is seen by everybody: rock all over, not in patches
+want = (nd.gaussian_filter(SLOPEW, 1) > np.where(HILL & (np.hypot(px - 540, py - 330) < 190), 36, np.where(dl < 160, 42, 49))) & (h > .3) & ~nd.binary_dilation(clear, iterations=1)
 want = nd.binary_opening(want, iterations=1)
-walls, hidden, top = fort_walls.cover({"h": h.astype(float), "sp": SP, "x0": X0, "y0": Y0}, want, clear, WALL, {"lava_cliff": .20, "dolerite_b": .16, "nordic": .36, "quarry": .20, "dolerite_a": .08}, (24, 46), 36, big=np.clip(1.12 + .42 * noise(45, 48), .62, 1.7))
+# buttresses: zones about 100 m wide with walls of one kind and lean each, so that they read as few large forms
+seeds = np.random.default_rng(49).uniform(0, N, (int((N * SP / 105) ** 2), 2))
+from scipy.spatial import cKDTree  # noqa: E402
+jj, ii = np.mgrid[0:N, 0:N]
+zone = cKDTree(seeds).query(np.c_[(jj + noise(30, 50) * 5).ravel(), (ii + noise(30, 51) * 5).ravel()])[1].reshape(N, N)
+walls, hidden, top = fort_walls.cover({"h": h.astype(float), "sp": SP, "x0": X0, "y0": Y0}, want, clear, WALL, {"lava_cliff": .20, "dolerite_b": .16, "nordic": .36, "quarry": .20, "dolerite_a": .08}, (46, 78), 36, rounds=3, zone=zone, tight=HILL, big=np.where(HILL, .6, np.clip(1.05 + .3 * noise(60, 48), .7, 1.5)))
 rows, r = {}, np.random.default_rng(36)
 for n, o, Y, Z, sc in walls:
     rows.setdefault(n + (":talus" if r.random() < pale(o[[0]], o[[1]])[0] * .6 else ":basalt"), []).append(np.r_[o, Y, Z, sc])

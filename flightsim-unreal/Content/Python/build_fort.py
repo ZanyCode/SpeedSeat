@@ -66,7 +66,7 @@ def fort_hlsl():
 if (max(yard, Bs.b) > 0.01)
 {   // used ground (Tools/make_fort_ground.py): rolled gravel in yard, quay and round the houses, trodden earth in the camp, tyre tracks, oil
     float nearby = 1 - smoothstep(30.0, 140.0, d);
-    float wear = (G.C(Crown, q, qx, qy, 61.0).r - 0.45) * 0.45 + (G.C(Crown, r, rx, ry, 143.0).r - 0.45) * 0.45 + (m1.b - 0.28) * 0.35 * nearby + (m2.b - 0.3) * 0.45;          // fields of 60 to 140 m turned against each other, nothing that comes back in rows
+    float wear = (G.C(Crown, q, qx, qy, 61.0).r - 0.45) * 0.26 + (G.C(Crown, r, rx, ry, 143.0).r - 0.45) * 0.26 + (m1.b - 0.28) * 0.35 * nearby + (m2.b - 0.3) * 0.45;          // fields of 60 to 140 m turned against each other, nothing that comes back in rows
     wear *= lerp(0.45, 1.0, nearby);          // from the air the fields read as camouflage
     float g0 = clamp(G.L(gv), 0.35, 1.9), press = smoothstep(0.03, 0.40, Bs.b), oil = smoothstep(0.52, 0.85, Bs.b + (g0 - 1) * 0.12) * lerp(0.30, 1.0, nearby), lush = smoothstep(0.12, 0.42, Bs.a) * (1 - press);
     float3 stone = lerp(float3(0.330, 0.245, 0.145), float3(0.250, 0.182, 0.105), smoothstep(-0.16, 0.20, wear)) * clamp(gv, 0.3, 2.0);
@@ -78,7 +78,7 @@ if (max(yard, Bs.b) > 0.01)
     float flat = smoothstep(0.985, 0.996, Nv.z) * smoothstep(0.5, 0.9, yard) * smoothstep(0.35, 0.75, press) * (1 - smoothstep(40.0, 65.0, d));          // dry weather: a handful of puddles, only in wheel ruts, gone from 65 m on
     float damp = smoothstep(0.62, 0.78, low) * flat, pool = smoothstep(0.76, 0.86, low) * flat;
     bc *= lerp(1.0, 0.50, damp); bc = lerp(bc, float3(0.080, 0.058, 0.034), pool * 0.6);          // mud that dries from the rim, hardly any standing water
-    bc = lerp(bc, lerp(float3(0.110, 0.104, 0.044), float3(0.180, 0.150, 0.078), smoothstep(-0.1, 0.15, wear)) * clamp(gv, 0.6, 1.4), lush * 0.75);          // islands where grass stands
+    bc = lerp(bc, lerp(float3(0.110, 0.104, 0.044), float3(0.180, 0.150, 0.078), smoothstep(-0.1, 0.15, wear)) * clamp(gv, 0.6, 1.4), lush * 0.50);          // islands where grass stands
     bc *= lerp(1.0.xxx, float3(0.26, 0.25, 0.25), oil);
     float on = smoothstep(0.30, 0.62, yard + (g0 - 1) * 0.30 + wear * 0.7 + (m1.b - 0.28) * 0.8 * nearby);          // frayed by the stones themselves
     col = lerp(col, bc, on); rough = lerp(rough, lerp(lerp(0.92, 0.62, damp), 0.45, oil), on); rough = lerp(rough, 0.62, pool * on);          // wet mud, no mirror: flat pieces of sky on the ground looked like cut paper
@@ -138,7 +138,7 @@ if (max(yard, Ms.b) > 0.01 && d < 420.0)
     # beach: one even fall from dry sand over dark to a gloss at the water (blotches of noise read as camouflage); finer, warmer sand without cracks
     i, j = src.index("float wetZ = "), src.index("dn *= 1 - 0.80 * film * wSand;")
     src = src[:i] + """float wetZ = wp.z + (G.C(Crown, q, qx, qy, 61.0).r - 0.42) * 0.30 + (G.C(Crown, p, px, py, 19.0).r - 0.42) * 0.08 + (G.Pick - 0.5) * 0.04, under = smoothstep(-0.8, -0.2, wp.z);
-    float wetS = smoothstep(1.05, 0.22, wetZ) * under, film = smoothstep(0.55, 0.12, wetZ) * under;
+    float wetS = (0.42 * smoothstep(2.3, 0.7, wetZ) + 0.58 * smoothstep(0.85, 0.10, wetZ)) * under, film = smoothstep(0.42, 0.06, wetZ) * under;
     sc = lerp(sc, float3(0.455, 0.375, 0.265) * (0.90 + 0.14 * big + 0.05 * rip) * lerp(1.0, clamp(G.L(sc) / 0.40, 0.6, 1.4), 0.35), 0.72);
     col = lerp(col, sc * lerp(1.0.xxx, float3(0.44, 0.375, 0.285), wetS), wSand); rough = lerp(rough, lerp(0.62, 0.24, film), wetS * wSand); dn *= 1 - max(0.35, 0.85 * wetS) * wSand; """ + src[j:].replace("dn *= 1 - 0.80 * film * wSand;", "", 1)
     i, j = src.index("// ---- wet gravel of the stream beds"), src.index("// ---- lava: ropy flows")          # beside the roads: the same scanned gravel, not pebbles with pale lichen

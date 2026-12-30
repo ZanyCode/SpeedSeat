@@ -101,25 +101,30 @@ im = Image.new("L", (N * S, N * S))
 d = ImageDraw.Draw(im)
 
 
-def tracks(q, strength):
+def tracks(q, strength, fade=False):
     t = np.gradient(q, axis=0)
     t /= np.linalg.norm(t, axis=1)[:, None] + 1e-9
     for off in (-.95, .95):
         w = np.c_[q[:, 0] - t[:, 1] * off, q[:, 1] + t[:, 0] * off]
-        d.line([((a - X0) / SP * S, (b - Y0) / SP * S) for a, b in w], fill=strength, width=3)
+        w = [((a - X0) / SP * S, (b - Y0) / SP * S) for a, b in w]
+        if not fade:
+            d.line(w, fill=strength, width=3)
+            continue
+        for k in range(len(w) - 1):          # presses in and lifts out: no track begins or ends at full strength
+            d.line(w[k:k + 2], fill=int(strength * min(1, 3.2 * min(k + .5, len(w) - 1.5 - k) / len(w))), width=3)
 
 
 for k in ("motorpool", "harbour", "command"):
     p = json.load(open(os.path.join(HERE, "fort_layout.json"), encoding="utf-8"))["pads"][k]
-    for _ in range(46):
+    for _ in range(26):
         c, a0, da = np.array(p["pos"]) + (r.random(2) - .5) * np.array(p["size"]) * .8, r.uniform(0, 6.28), r.uniform(.6, 2.4) * r.choice((-1, 1))
         a, rad = np.linspace(a0, a0 + da, 40), r.uniform(9, 30)
-        tracks(c + rad * np.c_[np.cos(a), np.sin(a)] - rad * np.array([np.cos(a0), np.sin(a0)]), int(r.integers(110, 230)))
+        tracks(c + rad * np.c_[np.cos(a), np.sin(a)] - rad * np.array([np.cos(a0), np.sin(a0)]), int(r.integers(90, 170)), fade=True)
 for q in lines:
     for _ in range(2):
         tracks(q + r.normal(0, .35, 2), 210)
 track = ndimage.gaussian_filter(np.asarray(im.resize((N, N), Image.BOX), np.float32) / 255, .5) * 1.7
-track = np.clip(track, 0, 1) * ss(-.9, .3, n2 + n1) * np.maximum(gravel, earth)
+track = np.clip(track, 0, 1) * (.4 + .6 * ss(-.9, .3, n2 + n1)) * np.maximum(gravel, earth)
 
 oil = np.zeros((N, N), np.float32)
 spots = [np.array(p["pos"]) + (r.random(2) - .5) * np.array(p["size"]) * .85 for k, p in json.load(open(os.path.join(HERE, "fort_layout.json"), encoding="utf-8"))["pads"].items() for _ in range({"motorpool": 34, "harbour": 26, "command": 10}.get(k, 0))]
@@ -138,7 +143,7 @@ for c in spots:
             w = np.s_[i - 5:i + 6, j - 5:j + 6]
             oil[w] = np.maximum(oil[w], ss(s * 1.25, s * .45, np.hypot(X[w] - e[0], Y[w] - e[1]) + .3 * n3[w]) * r.uniform(.6, 1))
 n4 = noise(38, 4)
-wash = ss(.1, .7, n4 + .5 * n2) * .16 * np.maximum(gravel, earth)          # damp and dirtier fields, tens of metres wide
+wash = ss(.1, .7, n4 + .5 * n2) * .10 * np.maximum(gravel, earth)          # damp and dirtier fields, tens of metres wide
 dark = np.maximum(np.maximum(track * .5, wash), oil * gravel)
 
 # grass: none where people work, low along fences and in corners nobody uses, low beside roads and slabs, then nature
@@ -149,6 +154,9 @@ things = away(np.array([p[1:3] for p in list(bp.PROPS) + list(bp.DENSE)], float)
 free = np.minimum.reduce([slab - 4.5, lane - 5, road - 5, things - 3, laid - 1])          # the grass map has a point every 2.5 m, so keep that much more
 grass = np.where(yard < 0, 0, .5 + .5 * ss(5, 12, np.minimum.reduce([yard + 2 * n2, slab - 4, road - 3, lane - 3])))
 low = np.maximum(ss(3.4, 2.2, fence), np.maximum(ss(.35, .55, n2 + .3 * n1) * ss(-26, -14, yard), ss(-.10, .25, n2 + .4 * n1) * inside) * ss(7, 11, np.minimum.reduce([lane, things + 5, wall + 3, slab + 3])))
+edge_ = np.maximum(ss(-9, -3, yard + 2.5 * n2) * (yard < 3), ss(6.0, 3.5, wall) * ss(1.2, 2.2, wall))          # weeds gather where nobody walks or drives: along the rim of the yards, along walls
+clump = ss(-.15, .30, noise(3.4, 7) + .5 * n1)          # and stand in clumps
+low = np.maximum(low, edge_ * ss(6, 9, lane)) * clump
 grass = np.where(yard < 1 + np.minimum(.8 * rough + 2.5 * n3, 0), .5 * low, grass) * ss(0, 1.5, free)          # frayed: the straight side of the pad showed as a line from the air
 grass = np.maximum(grass, .10 * np.maximum(gravel, earth) * (np.minimum(slab, things) > 3))          # a trace: loose stones may lie here (build_fort.py)
 hole = np.fromfile(os.path.join(OUT, "fort_holes.r8"), np.uint8).reshape(2017, 2017) > 0
