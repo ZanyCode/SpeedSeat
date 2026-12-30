@@ -68,6 +68,8 @@ def car(p):
                 return za + (zb - za) * (x - a) / (b - a) + .035 * (1 - (y / W) ** 2) * min(1, (1.852 - x) / .45)
     p.sheet([[(x, -W + .008, lid(x, W) - .028), (x, -W + .008, lid(x, W) - .006)] + [(x, y, lid(x, y)) for y in (-W + .016, -.60, -.35, 0, .35, .60, W - .016)] + [(x, W - .008, lid(x, W) - .006), (x, W - .008, lid(x, W) - .028)] for x, _ in BON], OLIVE, .005)
     p.rivets([(1.76, -.66, lid(1.76, .66)), (1.76, .66, lid(1.76, .66))], .11, .007, real=True)
+    for s in (1, -1):                                                                             # cheek that closes the rolled front edge at the side
+        p.plate([(1.66, .80), (1.838, .80), (1.848, .832), (1.844, .885), (1.828, .912), (1.798, .934), (1.74, .948), (1.66, .960)], "xz", min(s * (W - .010), s * (W - .018)), max(s * (W - .010), s * (W - .018)), OLIVE, 0)
     p.line([(1.70, y, lid(1.70, y)) for y in (-.72, -.4, 0, .4, .72)], .007)
     for y in (-.42, -.21, .21, .42):
         rib = []                                                                                 # pressed ribs that follow the sheet

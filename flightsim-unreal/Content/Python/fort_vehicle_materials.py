@@ -9,7 +9,7 @@ One instance of the first two per group of groups.json. Parked rows are instance
 """
 import unreal
 
-RECIPE = 14
+RECIPE = 15
 I = None
 INFO = {}
 SHARED = {}
@@ -44,7 +44,7 @@ def surface(name, T, cloth):
 float dust = (smoothstep(.20, .80, q) * .42 + smoothstep(.70, .86, q) * .46) * lerp(.82, 1.08, D.g) * DA * clean * (R > 0 ? lerp(.25, 1.55, frac(R * 7.31)) : 1);      // soft dust that follows shape and height, caked mud only low down
 dust *= lerp(.55, 1, smoothstep(.02, .09, dot(C, .3333)));                       // rubber and other dark things stay darker
 float chip = K.g * .56 + D.g * .42 + (E.r - .5) * .34, on = smoothstep(.2, .4, A);
-float bare = smoothstep(.755, .775, chip) * on * BA, rim = smoothstep(.665, .69, chip) * on;
+float bare = smoothstep(.755, .775, chip) * on * BA, rim = smoothstep(.695, .715, chip) * on;
 return float4(dust, bare, rim, saturate(D.b) * on);""", -1150, 500, K=(k, "RGB"), D=(d, "RGB"), E=(d2, "RGB"), A=(vc, "A"), DA=da, U=s, C=vc, BA=bare, R=rnd)
     base = code(m, C3, """float3 p = lerp(C, CC, smoothstep(.5575 - .0245 * SO, .5575 + .0245 * SO, M + (D.g - .5) * .022) * smoothstep(.6, .8, A) * CA);
 p *= lerp(1, lerp(.84, 1.16, E.r) * lerp(.95, 1.05, D.r), .3 + .7 * V) * (R > 0 ? lerp(.80, 1.22, frac(R * 13.7)) : 1);          // bleached and darker places
