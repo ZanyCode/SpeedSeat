@@ -371,7 +371,7 @@ normal(.22 * noise(n, 2.0, 9) * .5 + 1.6 * noise(n, 26, 10) * .8 - scr * .7 + .5
 # canvas: twill of 5 mm threads, folds
 n = 1024
 yy, xx = np.mgrid[0:n, 0:n]
-weave = np.sin(2 * math.pi * xx / 8) * np.sin(2 * math.pi * yy / 8)
+weave = np.sin(2 * math.pi * (xx + yy) / 16) * .7 + np.sin(2 * math.pi * xx / 16) * np.sin(2 * math.pi * yy / 16)
 fold = gaussian_filter(np.random.default_rng(13).standard_normal((n, n)).astype(np.float32), (190, 20), mode="wrap")        # long, soft, running down
-normal(.28 * weave + 1.5 * fold / fold.std(), "T_Fort_Canvas_N")
+normal(.62 * weave + 1.5 * fold / fold.std(), "T_Fort_Canvas_N")
 print("done")

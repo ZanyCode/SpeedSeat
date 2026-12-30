@@ -224,7 +224,11 @@ def boat(p):
     for x in (-8.6, -7.2):
         p.box(x - .05, x + .05, -.65, .65, 1.14, 1.36, GREY, .01)
     p.tube(bend([(-6.75, -1.35, 1.15), (-6.75, -1.35, 3.1), (-7.9, -.1, 3.55)], .35, 5), .07, GREY, 10)
-    p.tube([(-7.88, -.12, 3.5), (-7.86, -.05, 2.2)], .008, IRON, 4)
+    p.tube([(-7.88, -.12, 3.5), (-7.86, -.05, 2.2)], .010, IRON, 5)
+    p.lathe([(.05, -.03), (.07, -.02), (.07, .02), (.05, .03)], IRON, (-7.86, -.05, 2.18), ALONG_X, 12)      # block and hook, slings to the boat
+    p.tube([(-7.86 + .05 * math.cos(a), -.05, 2.05 + .05 * math.sin(a)) for a in (math.radians(100 + 30 * i) for i in range(9))], .014, IRON, 6)
+    for dx, dy in ((.75, .45), (.75, -.45), (-.95, .45), (-.95, -.45)):
+        p.tube([(-7.86, -.05, 2.01), (-7.85 + dx, .05 + dy, 1.66)], .008, ROPE, 4)
     p.lathe([(.12, -.12), (.12, .12)], IRON, (-6.75, -1.35, 1.75), ALONG_X, 12)
     # fore deck: anchor winch, hatch, chain, anchor in the hawse, coil of rope, laundry basket with a cat? no: a fishing rod
     p.box(4.75, 5.55, -.40, .40, 1.62, 1.80, GREY, .02)

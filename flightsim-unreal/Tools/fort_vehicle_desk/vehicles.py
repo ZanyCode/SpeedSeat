@@ -27,7 +27,7 @@ GROUPS = {
     "Forklift": ("light", {"SM_FortForklift_Body": ("forklift", (0, 0, 0)), "SM_FortForklift_Fork": ("fork", (1.08, 0, .10))}, 1024, dict(seed=2, edge=.014),
                  {"front": ((3.6, 2.8, 1.9), (0, 0, 1.0), 45), "back": ((-3.6, -2.6, 2.2), (0, 0, 1.0), 45)}),
     "TrailerCargo": ("light", {"SM_FortTrailer_Cargo": ("trailer_cargo", (0, 0, 0))}, 1024, dict(camo=OCHRE, seed=4), {"front": ((5.0, 4.0, 2.4), (.2, 0, .9), 45)}),
-    "TrailerCovered": ("light", {"SM_FortTrailer_Covered": ("trailer_covered", (0, 0, 0))}, 1024, dict(camo=OCHRE, seed=6), {"front": ((6.0, 5.0, 2.8), (.2, 0, 1.3), 45), "back": ((-6.0, -5.0, 2.8), (.2, 0, 1.3), 45)}),
+    "TrailerCovered": ("light", {"SM_FortTrailer_Covered": ("trailer_covered", (0, 0, 0))}, 2048, dict(camo=OCHRE, seed=6), {"front": ((6.0, 5.0, 2.8), (.2, 0, 1.3), 45), "back": ((-6.0, -5.0, 2.8), (.2, 0, 1.3), 45)}),
     "TrailerGenerator": ("light", {"SM_FortTrailer_Generator": ("trailer_generator", (0, 0, 0))}, 1024, dict(camo=OCHRE, seed=8, scale=.7), {"front": ((4.6, 4.0, 2.4), (.2, 0, 1.6), 55)}),
     "Boat": ("sea", {"SM_FortBoat_Body": ("boat", (0, 0, 0)), "SM_FortBoat_Radar": ("boat_radar", (-.9, 0, 6.05))}, 2048, dict(ground=None, mud=0, floor=0.0, seed=3, edge=.03, wear=.7),
              {"front": ((15, 11, 5), (.5, 0, 1.6), 50), "back": ((-14, -9.5, 7), (-1, 0, 1.6), 50), "near": ((5.5, 7.5, 4.2), (.4, 0, 2.6), 50)}),

@@ -4,7 +4,7 @@ from common import *
 
 def fender(p, x, z, r, y0, y1, a0, a1, look=OLIVE, t=.02, n=12, skirt=.07):
     """mudguard: a strip bent round the wheel at x, z from angle a0 to a1 (0 = forwards, 90 = up)"""
-    pts = []
+    pts, n, e = [], max(2 * n, 24), min(.055, .3 * (y1 - y0))
     for i in range(n + 1):
         a = math.radians(a0 + (a1 - a0) * i / n)
         pts.append((x + r * math.cos(a), z + r * math.sin(a)))
@@ -12,10 +12,11 @@ def fender(p, x, z, r, y0, y1, a0, a1, look=OLIVE, t=.02, n=12, skirt=.07):
         rows = []
         for (px, pz) in pts:
             d = Vector((x - px, 0, z - pz)).normalized()
-            ys = [y0, y0 + .02, y1 - .06, y1 - .018, y1, y1]
-            dn = [0, 0, 0, .012, .045, skirt]
+            ys = [y0, y0 + .02] + [y1 - e + e * math.sin(math.pi / 8 * k) for k in range(5)] + [y1]
+            dn = [0, 0] + [e * (1 - math.cos(math.pi / 8 * k)) for k in range(5)] + [max(skirt, e + .005)]
             rows.append([(px + d.x * q, s * y, pz + d.z * q) for y, q in zip(ys, dn)])
         p.sheet(rows, look, t)
+        p.tube([r_[-1] for r_ in rows], t * .75, look, 6)                                          # rolled edge
 
 
 def chassis(p):
@@ -91,8 +92,8 @@ def bonnet(p):
         for i in range(8):
             x = 2.10 + i * .115
             y = .652 - .055 * (x - 1.86) / 1.0
-            p.hull([(x, s * y, 1.30), (x + .055, s * y, 1.30), (x + .055, s * (y + .002), 1.30), (x, s * (y + .022), 1.30), (x, s * y, 1.62), (x + .055, s * y, 1.62), (x + .055, s * (y + .002), 1.62), (x, s * (y + .022), 1.62)], OLIVE, .003)
-            p.box(x - .008, x + .002, s * (y + .004) - .004, s * (y + .004) + .004, 1.31, 1.61, GAP, 0)
+            p.box(x - .030, x + .030, s * (y - .002) - .004, s * (y - .002) + .004, 1.315, 1.605, GAP, 0)            # the slot, over it a lip pressed outwards, open to the back
+            p.sheet([[(x + .058, s * y, z), (x + .040, s * (y + .010 * h), z), (x + .018, s * (y + .024 * h), z), (x - .010, s * (y + .003 + .030 * h), z)] for z, h in ((1.295, 0), (1.305, .55), (1.325, .9), (1.36, 1), (1.56, 1), (1.595, .9), (1.615, .55), (1.625, 0))], OLIVE, .003)
         for x in (2.02, 3.15):
             y = .652 - .055 * (x - 1.86)
             p.handle((x, s * y, 1.20), (x, s * y, 1.10), (0, s * .03, 0), BLACK, .008)
@@ -127,15 +128,23 @@ def cab(p):
         hh = [min(q[0] for q in h), max(q[0] for q in h)]
         g = lambda u, v: Vector(c[0]).lerp(Vector(c[1]), u).lerp(Vector(c[3]).lerp(Vector(c[2]), u), v) - Vector((0, s * .018, 0))      # noqa: E731
         p.panel([g(*h[i]) for i in (range(4) if s < 0 else (3, 2, 1, 0))], GLASS, 0)
+        p.tube([g(*q) + Vector((0, s * .020, 0)) for q in h], .013, RUBBER, 6, closed=True)               # rubber round the pane
+        for a_, b_ in (((x1, s * (w - .012), z0), (x1, s * (w - .012), zb)), ((x1, s * (w - .012), zb), (xt, s * (w - .050), zt)), ((x0 + .012, s * (w - .012), z0), (x0 + .012, s * (w - .050), zt))):
+            p.tube([a_, b_], .026, OLIVE, 10)                                                              # round corners of the pressed cab
         # joints of the door, hinges, handle, grab rail, pressed swage
         for a, b in (((x0 + .10, z0 + .03), (x0 + .10, zt - .05)), ((x1 - .07, z0 + .03), (x1 - .07, zb - .02)), ((x0 + .10, z0 + .03), (x1 - .07, z0 + .03))):
             lean = lambda q: (q[0], s * (w - .04 * (q[1] - z0) / (zt - z0)), q[1])      # noqa: E731
-            p.line([lean(a), lean(b)], .010)
+            p.line([lean(a), lean(b)], .016)
+            p.tube([lean(a), lean(b)], .005, RUBBER, 4)
         p.rivets([(x0 + .05, s * (w - .001), z0 + .06), (x0 + .05, s * (w - .038), zt - .06)], .11)
         p.rivets([(x1 - .025, s * (w - .001), z0 + .06), (x1 - .025, s * (w - .02), zb - .05)], .11)
+        p.run((x0 + .17, s * w, 1.51), (x0 + .175, s * w, 1.30), .018)
         p.box(x0 + .16, x1 - .14, s * w - .004, s * w + .010, 1.60, 1.66, OLIVE, .008)
         for z in (1.12, 1.68):
-            p.lathe([(.016, -.06), (.016, .06)], OLIVE, (x1 - .07, s * (w + .008), z), ALONG_Z, 8)
+            p.lathe([(.016, -.07), (.018, -.066), (.018, -.024), (.015, -.022), (.015, .022), (.018, .024), (.018, .066), (.016, .07)], OLIVE, (x1 - .07, s * (w + .010), z), ALONG_Z, 12)
+            p.box(x1 - .20, x1 - .07, s * w - .004, s * w + .009, z - .045, z + .045, OLIVE, .006, seg=2)      # leaf of the hinge
+            p.bolts([(x1 - .17, s * (w + .009), z), (x1 - .115, s * (w + .009), z - .022), (x1 - .115, s * (w + .009), z + .022)], (0, s, 0), IRON, .008, .006)
+            p.run((x1 - .115, s * w, z - .05), (x1 - .118, s * w, z - .24), .020)
         p.tube(bend([(x0 + .17, s * w, 1.52), (x0 + .17, s * (w + .035), 1.52), (x0 + .32, s * (w + .035), 1.52), (x0 + .32, s * w, 1.52)], .02, 2), .010, BLACK, 6)
         p.tube(bend([(x0 + .03, s * w, 1.25), (x0 + .03, s * (w + .05), 1.25), (x0 + .03, s * (w + .05), 2.05), (x0 + .03, s * w, 2.05)], .03, 3), .012, OLIVE, 6)
         mirror_arm(p, (x1 - .05, s * (w - .012), 1.90), (.19, s * .21, 0))
@@ -209,6 +218,8 @@ def bed(p, tail=True, number="n417"):
         for x in (-3.55, -2.75, -1.95, -1.15, -.35, .36):
             p.box(x - .035, x + .035, s * (w + .024) - .014, s * (w + .024) + .014, z - .14, z + h + .02, OLIVE, .005)
             p.bolts([(x, s * (w + .038), z + .11), (x, s * (w + .038), z + .30), (x, s * (w + .038), z + .50)], (0, s, 0), IRON, .012, .008)
+            p.run((x, s * (w + .038), z + .10), (x + .004, s * (w + .038), z - .12), .022)
+            p.run((x, s * (w + .038), z + .49), (x - .003, s * (w + .038), z + .33), .018)
         for x in (-3.15, -2.35, -1.55, -.75):
             p.tube(bend([(x - .04, s * (w + .035), z - .07), (x - .04, s * (w + .07), z - .09), (x + .04, s * (w + .07), z - .09), (x + .04, s * (w + .035), z - .07)], .015, 2), .007, IRON, 5)
     p.box(x1 - .035, x1, -w, w, z, z + h + .25, OLIVE, .008)
@@ -252,6 +263,11 @@ def tarp(p):
     for z in (zl + .035, zl + .055):                                                              # hem, twice stitched
         for s in (1, -1):
             p.tube([Vector(skin(x0 + (x1 - x0) * i / 30, s * w, z)) + Vector((0, s * .0045, .022)) for i in range(31)], .003, CANVAS.but(colour=(.13, .11, .065)), 4, cap=False)
+    for b in bows[1:-1]:
+        for d_ in (-.016, .016):
+            p.line([skin(b + d_, y, z + .003) for y, z in line], .007, "weld")                              # double seams
+    dark_c = CANVAS.but(colour=(.150, .135, .080))
+    p.sheet([[Vector(skin(-.95 + .42 * i / 5, -w, zl + .42 + .34 * j / 4)) + Vector((0, -.007, 0)) for j in range(5)] for i in range(6)], dark_c, .003)      # a patch
     for b in bows:
         p.tube([(b, y * .945, z - .035) for y, z in line], .020, DARK, 6)
     def section(_):
@@ -310,7 +326,7 @@ def load(p):
     p.tube([(-1.95, .16, z + 1.36), (.52, .02, z + 1.38)], .014, WOODC, 6)
     # straps over the load
     for x in (-.55, -1.60):
-        pts = [(x, 1.24, z + .30), (x, 1.05, z + .74), (x + .02, .72, z + (1.32 if x > -1 else 1.19)), (x, -.55, z + (1.32 if x > -1 else .82)), (x, -1.02, z + .74), (x, -1.24, z + .30)]
+        pts = [(x, 1.25, z + .16), (x, 1.25, z + .60), (x, 1.20, z + .635), (x, 1.05, z + .76), (x + .02, .72, z + (1.32 if x > -1 else 1.19)), (x, -.55, z + (1.32 if x > -1 else .82)), (x, -1.02, z + .76), (x, -1.20, z + .635), (x, -1.25, z + .60), (x, -1.25, z + .16)]
         p.tube(pts, .020, ROPE.but(colour=(.30, .17, .05)), 4, flat=.25, cap=False)
     for s in (1, -1):
         p.decal((-1.55, s * 1.234, 1.54), (-s, 0, 0), (0, 0, 1), .84, .21, "n208", nu=1, off=.006)

@@ -23,7 +23,10 @@ def car(p):
     p.tube(bend([(.9, -.2, .40), (.2, -.30, .34), (-1.3, -.30, .36), (-1.92, -.42, .34)], .1, 3), .025, RUST, 7)
     p.lathe([(.07, -.25), (.085, -.23), (.085, .23), (.07, .25)], RUST, (-.75, -.30, .35), ALONG_X, 12)
     # side sheets with wheel cut-outs and low door openings
-    side = [(-1.86, .52)] + arch(-1.18, .47, 163, 17)[::1] + [(-.60, .40), (.66, .40)] + arch(1.22, .47, 163, 20) + [(1.80, .56), (1.84, .86), (1.70, .955), (.72, 1.04)]
+    for s in (1, -1):
+        for x, z in ((.70, .97), (1.76, .62), (-.55, .70), (-1.80, .92)):
+            p.run((x, s * W, z - .01), (x + .003, s * W, z - .17), .014)
+    side = [(-1.86, .52)] + arch(-1.18, .47, 163, 17, n=22)[::1] + [(-.60, .40), (.66, .40)] + arch(1.22, .47, 163, 20, n=22) + [(1.80, .56), (1.84, .86), (1.70, .955), (.72, 1.04)]
     side += [(.60, 1.06), (.52, .98), (.44, .66), (.38, .60), (-.28, .60), (-.34, .66), (-.40, .92), (-.46, .98), (-1.80, .98), (-1.86, .92)]
     for s in (1, -1):
         y0, y1 = min(s * W, s * (W - .022)), max(s * W, s * (W - .022))
@@ -285,6 +288,18 @@ def drape(p):
     F = [list(q.vertices) for q in me.polygons]
     ev.to_mesh_clear()
     print("PART cloth", [round(min(v[i] for v in V), 2) for i in range(3)], [round(max(v[i] for v in V), 2) for i in range(3)])
+    nu = nx + 1                                                                                  # sheets end low on both sides, never pulled up into a corner
+    if len(V) == nu * (ny + 1):
+        for i in range(nu):
+            for step in (1, -1):
+                col = [(j if step > 0 else ny - j) * nu + i for j in range(7)]
+                e = V[col[0]].copy()
+                if -2.55 < e.x < 2.25:
+                    d = Vector((0, math.copysign(1.215, e.y) - e.y, min(0, .775 - e.z)))
+                    for j, k in enumerate(col):
+                        V[k] += d * (1 - j / 7) ** 1.5
+    else:
+        print("PART cloth: other number of points", len(V), nu * (ny + 1))
     keep = [(max(-2.62, min(2.32, v.x)), max(-1.21, min(1.21, v.y)), max(.72, v.z)) for v in V]
     bm = K.bmesh.new()
     vs = [bm.verts.new(q) for q in keep]
@@ -302,7 +317,33 @@ def drape(p):
     bm.normal_update()
     if sum(f.normal.z for f in bm.faces) < 0:
         K.bmesh.ops.reverse_faces(bm, faces=bm.faces[:])
+    for _ in range(2):                                                                           # the hem runs evenly
+        b_ = [(v, sum((e.other_vert(v).co for e in v.link_edges if e.is_boundary), Vector()) / 2) for v in bm.verts if v.is_boundary and sum(e.is_boundary for e in v.link_edges) == 2]
+        for v, q in b_:
+            v.co = v.co.lerp(q, .5)
+    me = bpy.data.meshes.new("fine")                                                             # finer, then fewer triangles where it is flat
+    bm.to_mesh(me)
+    bm.free()
+    o = bpy.data.objects.new("fine", me)
+    bpy.context.collection.objects.link(o)
+    o.modifiers.new("s", "SUBSURF").levels = 1
+    q = o.modifiers.new("d", "DECIMATE")
+    q.ratio = .52
+    bpy.context.view_layer.update()
+    bm = K.bmesh.new()
+    bm.from_mesh(o.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh())
+    bpy.data.objects.remove(o, do_unlink=True)
+    bm.normal_update()
+    print("PART cloth faces", len(bm.faces))
     tree = BVHTree.FromBMesh(bm)
+
+    def lay(x, y):
+        h = tree.ray_cast(Vector((x, y, 6)), Vector((0, 0, -1)))
+        return h[0]
+    for y in (-.62, .58):                                                                        # seams along the sheet
+        for d in (-.018, .018):
+            q = [lay(-2.45 + i * .06, y + d) for i in range(78)]
+            p.line([v for v in q if v], .008, "weld")
     # hem all round, eyelets of brass
     rim = [e for e in bm.edges if e.is_boundary]
     loop = [rim[0].verts[0], rim[0].verts[1]]
@@ -313,7 +354,7 @@ def drape(p):
         loop.append(nx[0])
     cl = CANVAS_G.but(colour=(.060, .072, .036))
     p.tube([v.co.copy() for v in loop[:-1]], .013, cl, 6, closed=True, flat=.6)
-    for v in loop[2:-2:7]:
+    for v in loop[2:-2:11]:
         inn = [e.other_vert(v).co - v.co for e in v.link_edges if not e.is_boundary]
         if inn and v.normal.length > .5:
             q = v.co + sum(inn, Vector()).normalized() * .055

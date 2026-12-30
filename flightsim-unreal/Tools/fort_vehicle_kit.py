@@ -103,6 +103,8 @@ class Part:
     def add(self, bm, look, bevel=0.0, seg=1, mirror=False, uv=None, m=None, recalc=True, cuts=0.0):
         if recalc:
             bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+            if all(len(e.link_faces) == 2 for e in bm.edges) and bm.calc_volume(signed=True) < 0:       # flat closed panels sometimes come out inside out
+                bmesh.ops.reverse_faces(bm, faces=bm.faces[:])
         if bevel:
             es = [e for e in bm.edges if len(e.link_faces) == 2 and e.calc_face_angle(0) > rad(28)]
             if es:
@@ -294,7 +296,10 @@ class Part:
         for a, b in zip(q, q[1:]):
             n = max(1, round((b - a).length / step))
             for i in range(n):
-                self.lines.append(("rivet", r, [a.lerp(b, (i + .5) / n)] * 2))
+                q0 = a.lerp(b, (i + .5) / n)
+                self.lines.append(("rivet", r, [q0] * 2))
+                if (i * 7 + round(q0.x * 31)) % 5 == 0:                                                 # some of them weep
+                    self.lines.append(("rust", r * 1.6, [q0, q0 - Vector((0, 0, .06 + .02 * (i % 5)))]))
 
     def run(self, a, b, w):
         """streak of rust from a down to b, w wide at a"""

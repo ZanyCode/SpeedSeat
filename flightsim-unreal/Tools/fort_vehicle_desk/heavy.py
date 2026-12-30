@@ -18,11 +18,17 @@ def cab(p, x0, x1, w, zb, zw, zt, number="n660"):
         p.tube([(a, y + s * .004, b) for a, b in win], .012, RUBBER, 5, closed=True)
         dx0, dx1 = x0 + .54, x1 - .10
         for a, b, c, d in ((dx0, dx0, zb + .06, zt - .08), (dx1, dx1, zb + .25, zw), (dx0, dx1, zb + .06, zb + .06)):
-            p.line([(a, y, c), (b, y, d)], .010)
+            p.line([(a, y, c), (b, y, d)], .016)
+            p.tube([(a, y, c), (b, y, d)], .005, RUBBER, 4)
+        for a_, b_ in (((x1 - .012, zb + .22), (x1 - .012, zw)), ((x1 - .012, zw), (xt - .012, zt)), ((x0 + .012, zb), (x0 + .012, zt)), ((x0, zt - .012), (xt, zt - .012))):
+            p.tube([(a_[0], y - s * .012, a_[1]), (b_[0], y - s * .012, b_[1])], .024, OLIVE, 10)              # round corners of the pressed cab
         p.rivets([(x0 + .04, y, zb + .06), (x0 + .04, y, zt - .06)], .11)
         p.rivets([(x0 + .10, y, zt - .05), (xt - .10, y, zt - .05)], .11)
         for z in (zb + .30, zw - .12):
-            p.lathe([(.018, -.07), (.018, .07)], OLIVE, (dx1 + .015, y + s * .012, z), ALONG_Z, 8)
+            p.lathe([(.018, -.08), (.020, -.075), (.020, -.028), (.016, -.025), (.016, .025), (.020, .028), (.020, .075), (.018, .08)], OLIVE, (dx1 + .015, y + s * .012, z), ALONG_Z, 12)
+            p.box(dx1 - .15, dx1 + .01, min(y, y + s * .010), max(y, y + s * .010), z - .05, z + .05, OLIVE, .006, seg=2)
+            p.bolts([(dx1 - .11, y + s * .010, z), (dx1 - .04, y + s * .010, z - .025), (dx1 - .04, y + s * .010, z + .025)], (0, s, 0), IRON, .009, .006)
+            p.run((dx1 - .04, y, z - .05), (dx1 - .043, y, z - .26), .022)
         p.handle((dx0 + .08, y, zw - .22), (dx0 + .26, y, zw - .22), (0, s * .04, 0), BLACK, .011)
         p.handle((dx0 - .07, y, zb + .35), (dx0 - .07, y, zt - .35), (0, s * .055, 0), OLIVE, .013)
         p.box(x0 + .08, dx0 - .10, min(y, y + s * .012), max(y, y + s * .012), zb + .55, zb + .95, DARK, .004)

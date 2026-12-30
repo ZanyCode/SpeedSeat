@@ -8,18 +8,18 @@ import fort_vehicle_kit as K
 from fort_vehicle_kit import ALONG_X, ALONG_Z, ATLASL, RX, RY, RZ, T, Look, bend, rrect
 
 L = Look
-OLIVE = L((.105, .108, .050), .47)
+OLIVE = L((.105, .108, .050), .38)
 OLIVE_IN = OLIVE.but(chip=.5)                                   # painted, no patches of ochre
 DARK = L((.058, .062, .038), .62, chip=.5)                      # shaded olive: frames, hollow places
-BLACK = L((.022, .022, .021), .38, chip=.45)
-RUBBER = L((.024, .023, .022), .84, chip=0)
+BLACK = L((.022, .022, .021), .30, chip=.45)
+RUBBER = L((.024, .023, .022), .90, chip=0)
 STEEL = L((.46, .45, .43), .30, .97, chip=0)
 IRON = L((.20, .19, .18), .46, .85, chip=0)
 RUST = L((.13, .062, .034), .92, chip=0)
 GAP = L((.006, .006, .006), .95, chip=0)
 CANVAS = L((.205, .175, .105), .95, chip=0, mat="M_FortCanvas")
 CANVAS_G = L((.105, .105, .058), .95, chip=0, mat="M_FortCanvas")
-SEATC = L((.110, .062, .034), .44, chip=0)                      # brown vinyl
+SEATC = L((.110, .062, .034), .34, chip=0)                      # brown vinyl
 SEATC.tidy = True
 ROPE = L((.34, .27, .17), .95, chip=0)
 GLASS = L((.02, .028, .024), .05, chip=0, mat="M_FortGlass")

@@ -150,7 +150,7 @@ def heli(p):
         wheel(p, (-.60, s * 1.60, .33), .33, .20, .15, CREAM, 0, s, 6, 24)
         p.wrap(lambda u, v: at(*f(-1.74 + (.80 * (u - .5)) * -s, -16 + 40 * v), .012), "emblem", 10, 10)
         p.wrap(lambda u, v: at(*f(-4.25 + (2.3 * (u - .5)) * -s, -24 + 48 * v), .014), "kolibri", 18, 10)
-        p.wrap(lambda u, v: at(*f(1.15 + (.9 * (u - .5)) * -s, -34 + 13 * v), .014), "step", 10, 5)
+        p.wrap(lambda u, v: at(*f(1.15 + (1.25 * (u - .5)) * -s, -36 + 18 * v), .014), "step", 10, 5)
         for x in (3.4, -2.2):
             p.lamp(at(*f(x, -8 if x < 0 else -24), .0), (0, s, 0), .035, "tail" if s > 0 else "amber", BLACK, .006, .04, 10)
         # sheets of the hull: joints with rivets, hatches
@@ -192,7 +192,7 @@ def heli(p):
             p.line(arc(x), .012)
             p.rivets(arc(x + .05))
         p.decal((.92, s * .822, 3.04), (-s, 0, 0), (0, 0, 1), .70, .32, "louvre", ATLASL.but(colour=(.11, .115, .055), rough=.8), off=.010)
-        p.decal((-.25, s * .805, 3.04), (-s, 0, 0), (0, 0, 1), .55, .16, "step", off=.03)
+        p.decal((-.25, s * .805, 3.04), (-s, 0, 0), (0, 0, 1), .80, .20, "step", off=.03)
     # mast fairing, exhaust soot is in the paint; tail: fin, stabilizer, gear box, skid
     p.lathe([(.50, 0), (.42, .10), (.24, .20), (.18, .30)], OLIVE, (.9, 0, 3.36), ALONG_Z, 20)
     def wing(root, tip, t0, t1, look=OLIVE):
