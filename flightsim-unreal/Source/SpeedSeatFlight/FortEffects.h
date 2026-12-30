@@ -44,6 +44,13 @@ public:
 	/** Bow wave, spray and wake of a boat. Bow = at the waterline, Length and Beam in cm. */
 	void Wake(uint32 Key, const FVector& Bow, const FVector& Vel, float Length, float Beam);
 
+	/** Every frame while somebody welds, Hand = where: arc, sparks, light and sound at the mark "FortFx:weld" next to it. Without calls it stays dark. */
+	void Weld(const FVector& Hand);
+	/** How much is welded at the moment, 0..1, for the sound */
+	static float WeldLevel;
+	/** 1 while the camp fire burns: from 17 to half past 23, when people sit round it. By day a thread of smoke. */
+	static float FireLevel;
+
 	/** A source that is not in the level; Dir = X axis of the source (cone, steam). Returns its number. */
 	int32 AddSource(EFortSource Kind, const FVector& Where, const FVector& Dir = FVector(0, 0, -1), float Size = 1.f);
 	void RemoveSource(int32 Id);

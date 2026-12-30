@@ -1,11 +1,11 @@
 # smoke, dust, spray and lamps, one of each beside the runway of the main island (FortEffects.cpp, bTest)
 # args: -fortfxtest
 quellen_tag, -634, -2491, 14, 0, -4, 60
-grill_tag, -599.5, -2500, 9.5, 0, -4, 50
+grill_tag, -599.5, -2500, 9.5, 0, -16, 50
 dampf_diesel, -607, -2500, 10, 50, -4, 60
 staub_tag, -634, -2465, 14, 0, -10, 60
 kielwasser_tag, -2110, -4200, 45, 0, -20, 60
 kielwasser_nah, -2070, -4200, 6, 0, -6, 60
 quellen_abend@17.9, -634, -2491, 14, 0, -4, 60
 quellen_nacht@21, -634, -2491, 14, 0, -4, 60
-grill_nacht@21, -599.5, -2500, 9.5, 0, -4, 50
+grill_nacht@21, -599.5, -2500, 9.5, 0, -16, 50

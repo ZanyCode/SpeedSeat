@@ -1,6 +1,7 @@
 #include "FortSound.h"
 #include "FlightAudio.h"
 #include "FortState.h"
+#include "FortEffects.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Engine/Engine.h"
 #include "Engine/Level.h"
@@ -193,6 +194,8 @@ struct FFortMix
 			const FVector Dir = (S.Pos - Eye).GetSafeNormal();
 			const float Edge = 1.f - FMath::SmoothStep(0.55f, 1.f, D / S.Kind.Reach);
 			float G = S.Kind.Gain * S.Gain * S.Kind.Inner / FMath::Max(D, S.Kind.Inner) * Edge;
+			if (S.Kind.Name == Loops[int32(EFortLoop::Weld)].Name && S.Owner.IsValid()) G *= UFortEffects::WeldLevel;      // only while somebody welds
+			if (S.Kind.Name == Loops[int32(EFortLoop::Fire)].Name && S.Owner.IsValid()) G *= UFortEffects::FireLevel;
 			float Cut = 700.f + 17000.f * FMath::Exp(-FMath::Max(D - S.Kind.Inner, 0.f) / 260.f);
 			if (S.Room != In) { G *= 0.30f; Cut = FMath::Min(Cut, 900.f); }      // a wall of rock or concrete between
 			const float Away = FMath::Clamp(float(FVector::DotProduct(S.Vel - EarVel, Dir)) * 0.01f, -170.f, 170.f);

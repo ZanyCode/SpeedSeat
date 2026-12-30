@@ -263,6 +263,8 @@ void AFlightDayNight::SetUpSky()
 		Afterglow = L;
 	}
 	SetUpLamps();
+	// bright stars shone through the dark clouds of Niedrig, which are not quite opaque (import_fort_shadow.py)
+	if (UMaterialInterface* Hidden = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Flight/Fort/Effects/M_FortStars.M_FortStars"), nullptr, LOAD_NoWarn | LOAD_Quiet)) Star = StarView = UMaterialInstanceDynamic::Create(Hidden, this);
 	for (const TWeakObjectPtr<AActor>& A : Stars)
 	{
 		A->ForEachComponent<UPrimitiveComponent>(false, [Star](UPrimitiveComponent* P)
@@ -379,6 +381,7 @@ static TAutoConsoleVariable<int32> CVarCloudTiles(TEXT("flight.CloudTiles"), 1,
 void AFlightDayNight::PaintClouds(bool bOn, const FVector& ToLight)
 {
 	constexpr int32 Width = 4096, Height = 1024, Columns = 8, Tiles = 64, BlendFrames = 24;
+	if (StarView) StarView->SetScalarParameterValue(TEXT("Cover"), bOn && CloudView ? 1.f : 0.f);
 	if (!bOn || !CloudView)
 	{
 		if (Panorama[0]) { Panorama[0] = Panorama[1] = nullptr; }
@@ -477,6 +480,11 @@ void AFlightDayNight::PaintClouds(bool bOn, const FVector& ToLight)
 	CloudView->SetTextureParameterValue(TEXT("PanoB"), Panorama[Next]);
 	CloudView->SetVectorParameterValue(TEXT("CamA"), FLinearColor(A.X, A.Y, A.Z, 0.f));
 	CloudView->SetVectorParameterValue(TEXT("CamB"), FLinearColor(B.X, B.Y, B.Z, Blend));
+	if (StarView)
+	{
+		StarView->SetTextureParameterValue(TEXT("PanoB"), Panorama[Next]);
+		StarView->SetVectorParameterValue(TEXT("CamB"), FLinearColor(B.X, B.Y, B.Z, Blend));
+	}
 }
 
 void AFlightDayNight::Tick(float DeltaSeconds)
@@ -502,6 +510,18 @@ void AFlightDayNight::Apply()
 	LightAt(SunElev, Light);
 	FlightAudio::GTimeOfDayHours = Hour;
 	bool bRecaptureSky = false;
+	// Over Isla Tormenta the night is darker from Mittel upwards: the light of the sky, bounced from the ground, made everything far from a lamp or
+	// the camp fire pale green-grey. Niedrig has no such light and the main island (11 km away) keeps its night.
+	float FortNight = 0.f;
+	static const bool bSameNight = FParse::Param(FCommandLine::Get(), TEXT("nofortnight"));      // to compare
+	if (NightFactor > 0.f && !bSameNight)
+	{
+		static const IConsoleVariable* Live = IConsoleManager::Get().FindConsoleVariable(TEXT("r.SkyLight.RealTimeReflectionCapture"));
+		const APlayerCameraManager* Cam = UGameplayStatics::GetPlayerCameraManager(this, 0);
+		if (Cam && Live && Live->GetInt() != 0) FortNight = NightFactor * (1.f - FMath::SmoothStep(350000.0, 550000.0, FVector::Dist2D(Cam->GetCameraLocation(), FVector(150000.0, 1100000.0, 0.0))));
+	}
+	Light[SkyLight] *= FMath::Lerp(1.f, 0.38f, FortNight);
+	Light[MoonLux] *= FMath::Lerp(1.f, 0.70f, FortNight);
 
 	if (UDirectionalLightComponent* S = Sun.Get())
 	{

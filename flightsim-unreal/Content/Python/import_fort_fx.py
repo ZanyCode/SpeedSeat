@@ -31,7 +31,7 @@ float alpha = a.a * C.a * soft;
 light += float3(1.0, 0.88, 0.70) * max(-M.y, 0.0) * (0.5 * all + 0.5 * a.g);      // lamps beside it
 float2 e = frac(U0 * float2(8.0, 4.0)) * 2.0 - 1.0;
 float r2 = saturate(1.0 - dot(e, e));
-float h = (S.x < -1.5 ? r2 * r2 * r2 : b.a) * max(M.y, 0.0);      // sparks and coals are a few pixels wide, there the atlas is only a flat square
+float h = (S.x < -2.5 ? r2 * r2 / (1.0 + 26.0 * (1.0 - r2)) : S.x < -1.5 ? r2 * r2 * r2 : b.a) * max(M.y, 0.0);      // sparks and coals are a few pixels wide, there the atlas is only a flat square
 float3 glow = S.x < -0.5 ? tint * h : (float3(1.0, 0.17, 0.016) * h + float3(1.0, 0.50, 0.10) * h * h * 1.6 + float3(0.95, 0.85, 0.50) * h * h * h * h * 1.5) * C.a;
 glow *= Fire * soft;
 float cover = S.x < -0.5 ? 0.0 : saturate(h * 1.7) * C.a * soft;      // a flame hides what is behind it, or it turns pale before the sky
@@ -48,20 +48,23 @@ float fast = saturate(U1.y), age = U1.x * clamp(s / max(U0.x, 0.5), 0.0, 1.5) * 
 float on = smoothstep(1.7, 1.0, abs(z)) * step(-1.0, s) * smoothstep(23.0, 16.0, age);
 on *= 1.0 - smoothstep(0.50, 0.40, y / beam) * smoothstep(len, len * 0.92, s) * smoothstep(0.0, len * 0.25, s);      // the hull itself
 on *= 1.0 - smoothstep(0.25, 0.55, z) * smoothstep(0.75, 0.62, y / beam) * smoothstep(-1.0, 0.0, s) * smoothstep(len + 1.5, len + 0.5, s);      // what stands up out of the water there is the ship
-float big = Texture2DSampleLevel(F, FSampler, w / 19.0, 1.0).g, a1 = Texture2DSample(F, FSampler, w / 6.1 + 0.2).r, a2 = Texture2DSample(F, FSampler, w / 2.3 + big * 0.12).r;
-float lace = a1 * 0.62 + a2 * 0.38;
+float big = Texture2DSampleLevel(F, FSampler, w / 19.0, 1.0).g, huge = Texture2DSampleLevel(F, FSampler, w.yx / 47.0 + 0.4, 2.0).g;
+float2 bent = w + (float2(big, huge) - 0.5) * 5.0;      // three sizes, turned and bent, so that no cell comes twice the same
+float a1 = Texture2DSample(F, FSampler, bent / 8.3 + 0.2).r, a2 = Texture2DSample(F, FSampler, float2(bent.x * 0.80 - bent.y * 0.60, bent.x * 0.60 + bent.y * 0.80) / 3.1).r;
+float flat_ = saturate((length(ddx(w)) + length(ddy(w))) * 0.45);      // from afar and seen flat the holes are smaller than a pixel: white water, not dashes
+float lace = lerp(a1 * 0.58 + a2 * 0.42, 0.52, flat_ * 0.8), torn = lerp(0.45, 1.18, smoothstep(0.25, 0.65, huge * 0.6 + big * 0.4));
 float b = s - len * 0.90;
 float wc = beam * (0.46 + 0.58 * (1.0 - exp(-max(b, 0.0) / (6.0 * beam)))) * (0.70 + 0.65 * big);
 float core = smoothstep(wc * 1.15, wc * 0.35, y) * smoothstep(0.0, 1.5, b);
-float c = core * (0.70 * exp(-age / 5.0) + 0.72 * exp(-age / 15.0));
+float c = core * (0.95 * exp(-age / 4.0) + 0.72 * exp(-age / 15.0) * torn);
 float ya = beam * 0.34 * saturate(s / (len * 0.22)) + 0.30 * max(s - len * 0.18, 0.0) + (big - 0.5) * 0.10 * min(s, 14.0);
 float o = y - ya, wa = 0.60 + 0.085 * min(s, 60.0);
-float arm = (o > 0.0 ? exp(-o * o / (0.16 * wa * wa)) : exp(o / (1.25 * wa))) * smoothstep(-0.5, 0.8, s) * exp(-max(age - 1.2, 0.0) / 6.0) * saturate(0.60 + fast * 1.0);
+float arm = (o > 0.0 ? exp(-o * o / (0.16 * wa * wa)) : exp(o / (1.25 * wa))) * smoothstep(-0.5, 0.8, s) * exp(-max(age - 1.2, 0.0) / 6.0) * saturate(0.60 + fast * 1.0) * lerp(1.0, torn, saturate(s / 20.0));
 float ws = 0.07 * s + 1.2, eo = (y - 0.33 * s) / ws;      // the waves that run out to both sides, one behind the other
 float env = exp(-eo * eo) * smoothstep(2.0, 12.0, s) * smoothstep(125.0, 50.0, s) * saturate(0.55 + fast) * on;
 float cr = sin((y * 0.82 - s * 0.57) * 6.2832 / (2.2 + 4.0 * fast) + (big - 0.5) * 3.0) * env;
 float edge = max(max(c, arm * 0.95), saturate(cr - 0.35) * 0.9 * exp(-age / 6.0)), t = 1.02 - edge * 1.05;
-float foam = smoothstep(t, t + 0.34, lace) * saturate(edge * 5.0) * on;
+float foam = smoothstep(t - 0.25 * flat_, t + 0.34 + 0.55 * flat_, lace) * saturate(edge * 5.0) * on;
 float milk = saturate(core * exp(-age / 6.0) * (0.72 + 0.28 * fast) + arm * 0.30) * on * (0.6 + 0.5 * big);      // air under the surface: turquoise and dull
 float3 L = SunCol.rgb * (0.27 * saturate(Sun.z) + 0.03) + SkyCol.rgb * 0.42;
 float f = foam * (0.60 + 0.36 * edge);
@@ -80,7 +83,7 @@ float cone = U3.x < -1.5 ? 1.0 : saturate((dot(normalize(Dir), to) - U3.x) / max
 float3 base = Base.rgb;
 bool own = max(base.r, max(base.g, base.b)) < 0.006;
 if (own) base = U3.y > 1e4 ? 0.05 : 0.0;      // the arc in the workshop, whose walls carry their light in them and have no colour here
-return base * C.rgb * ((U3.y < 0.0 ? U1.y : U1.y * 1e4 / (dd + U3.y)) * w * w * cone * cone * (U3.x < -1.5 ? 1.0 : 0.72 + 0.28 * sin(to.x * 23.0 + 5.0 * sin(to.y * 9.0)) * sin(to.y * 19.0 + 4.0 * sin(to.x * 11.0))) * (own || dot(Nrm.xyz, Nrm.xyz) < 0.1 ? 0.5 : U3.x < -1.5 ? saturate((dot(n, -to) + 0.3) / 1.3) : saturate(dot(n, -to))) / 3.14159);
+return base * C.rgb * ((U3.y < 0.0 ? U1.y : U1.y * 1e4 / (dd + U3.y)) * w * w * cone * cone * (U3.x < -1.5 ? 1.0 : 0.90 + 0.10 * sin(to.x * 23.0 + 5.0 * sin(to.y * 9.0)) * sin(to.y * 19.0 + 4.0 * sin(to.x * 11.0))) * (own || dot(Nrm.xyz, Nrm.xyz) < 0.1 ? 0.5 : U3.x < -1.5 ? saturate((dot(n, -to) + 0.3) / 1.3) : saturate(dot(n, -to))) / 3.14159);
 """
 
 # the fixed lamps of the base together: the map (FortEffects.cpp, MakeLampMap) holds direction times strength one metre over the ground, and the height of the ground
@@ -131,6 +134,7 @@ def material(ta, tb):
     MEL.delete_all_material_expressions(m)
     m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_ALPHA_COMPOSITE)
     m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
+    m.set_editor_property("enable_responsive_aa", True)      # sparks a pixel wide are smeared to blobs by the smoothing over time otherwise
     m.set_editor_property("two_sided", True)
     m.set_editor_property("apply_cloud_fogging", True)
     E = unreal
@@ -183,10 +187,17 @@ def wake_material():
 
 # the simulated flames: how hot -> deep orange, yellow, nearly white; hot gas hides a little of what is behind it
 FIRE = """
-float h = lerp(Texture2DSample(T, TSampler, U0).r, Texture2DSample(T, TSampler, U1).r, M.x);
+float2 cell = frac(U0 * float2(8.0, 4.0));
+float up = 1.0 - cell.y, seed = S.x;
+// noise that climbs with the gas: it pushes the tongue sideways and eats dark gaps into it, more the higher it gets
+float n1 = Texture2DSampleLevel(N, NSampler, float2(cell.x * 0.35 + seed, cell.y * 0.42 + Time * 0.62 + seed * 1.7), 1.0).r;
+float n2 = Texture2DSampleLevel(N, NSampler, float2(cell.x * 0.80 - seed * 2.3, cell.y * 0.75 + Time * 1.15 + seed), 1.0).r;
+float2 push = float2(clamp(cell.x + (n1 - 0.45) * 0.30 * up, 0.01, 0.99) - cell.x, 0.0) / float2(8.0, 4.0);
+float h = lerp(Texture2DSample(T, TSampler, U0 + push).r, Texture2DSample(T, TSampler, U1 + push).r, M.x);
+h = saturate(h * 1.12 - smoothstep(0.30, 0.75, n2 * 0.6 + n1 * 0.4) * (0.22 + 0.55 * up));
 float soft = saturate((SD - PD) / max(abs(S.y), 1.0));
-float3 c = float3(1.0, 0.13, 0.010) * h * 1.3 + float3(1.0, 0.46, 0.06) * h * h * 2.3 + float3(1.0, 0.80, 0.38) * pow(h, 6.0) * 1.5;
-return float4(c * M.y * soft * 3.0, saturate(h * 1.5) * 0.55 * soft);
+float3 c = float3(1.0, 0.13, 0.010) * h * 1.3 + float3(1.0, 0.46, 0.06) * h * h * 2.3 + float3(1.0, 0.80, 0.38) * pow(h, 6.0) * 1.1;
+return float4(c * M.y * soft * 2.3, saturate(h * 1.4) * 0.34 * soft);
 """
 
 
@@ -198,7 +209,7 @@ def fire_material():
     m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
     m.set_editor_property("two_sided", True)
     E = unreal
-    r = B.hlsl(m, FIRE, {"T": B.tex_object(m, t, -900, 100), "U0": uv(m, 0, 300), "U1": uv(m, 1, 380), "M": uv(m, 2, 460), "S": uv(m, 3, 540),
+    r = B.hlsl(m, FIRE, {"N": B.tex_object(m, unreal.load_asset("/Game/Flight/Textures/T_SeaFoam"), -900, 20), "Time": B.expr(m, E.MaterialExpressionTime, -900, 700), "T": B.tex_object(m, t, -900, 100), "U0": uv(m, 0, 300), "U1": uv(m, 1, 380), "M": uv(m, 2, 460), "S": uv(m, 3, 540),
                          "SD": B.expr(m, E.MaterialExpressionSceneDepth, -900, 780), "PD": B.expr(m, E.MaterialExpressionPixelDepth, -900, 860)}, "FLOAT4")
     B.out(m, B.mask(m, r, "rgb", -250, 0), MP.MP_EMISSIVE_COLOR)
     B.out(m, B.mask(m, r, "a", -250, 200), MP.MP_OPACITY)

@@ -60,6 +60,7 @@ private:
 	UPROPERTY() TObjectPtr<class UTextureRenderTarget2D> Panorama[2];
 	UPROPERTY() TObjectPtr<class UMaterialInstanceDynamic> CloudBake;
 	UPROPERTY() TObjectPtr<class UMaterialInstanceDynamic> CloudView;
+	UPROPERTY() TObjectPtr<class UMaterialInstanceDynamic> StarView;      // stars that know the painted clouds of Niedrig
 	FVector PaintedFrom[2] = { FVector::ZeroVector, FVector::ZeroVector }, PaintedLight[2] = { FVector::UpVector, FVector::UpVector };
 	float PaintedTime[2] = { 0.f, 0.f };
 	int32 Shown = 0, PaintStep = -1;
