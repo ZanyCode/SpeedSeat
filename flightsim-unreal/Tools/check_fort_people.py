@@ -175,7 +175,7 @@ def main():
         c = J["clips"][clip]
         bits = sum(J["gear"][q] for q in look.split("+") if q) | c["item"]
         show = (G <= 0) | ((bits >> np.maximum(G - 1, 0)) & 1 == 1)
-        show &= ~((X[:, 2] < .015) & (np.hypot(X[:, 0], X[:, 1]) > .32))      # the shade under the feet: in the game it stays flat
+        show &= ~((X[:, 2] < .030) & (np.hypot(X[:, 0], X[:, 1]) > .32))      # the shade under the feet: in the game it stays flat
         main_ = parts[ix[np.arange(len(X)), w.argmax(1)]]
         a = math.radians(yaw)
         R = np.array(((math.cos(a), -math.sin(a), 0), (math.sin(a), math.cos(a), 0), (0, 0, 1)))
