@@ -83,8 +83,8 @@ def materials(c):
         if end in code:          # no white caps in the lagoon (from the air they were an even sprinkle of dots); at the cliffs the swell runs up and falls back in lace
             code = code.replace(end, """if (LWCToFloat(P).y > 700000.0)
 {
-    caps *= 1.0 - smoothstep(-10.0, 15.0, S.z);
-    float cliff = smoothstep(0.22, 0.45, thin / (S.x * 100.0 + 80.0)) * step(0.0, S.x), beat = 0.5 + 0.5 * sin(T * 0.65 - S.x * 0.5 + N.x * 9.0), reach = 2.5 + 11.0 * beat * soft2 + 3.0 * N.x;
+    caps *= (1.0 - smoothstep(-10.0, 15.0, S.z)) * smoothstep(120.0, 420.0, S.x);
+    float cliff = smoothstep(0.14, 0.32, thin / (S.x * 100.0 + 80.0)) * step(0.0, S.x), beat = 0.5 + 0.5 * sin(T * 0.65 - S.x * 0.5 + N.x * 9.0), reach = 4.0 + 15.0 * beat * soft2 + 3.0 * N.x;
     contact = max(contact, smoothstep(reach, reach * 0.30, S.x) * saturate(l * 2.0 - 0.45 + 0.35 * beat) * cliff * 0.92);
 }
 """ + end)

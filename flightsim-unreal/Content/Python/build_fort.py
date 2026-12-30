@@ -62,11 +62,29 @@ def fort_hlsl():
     end = "OutN = Nw; OutR = rough;\nreturn saturate(col);"
     assert BL.GROUND_HLSL.count(end) == 1
     # grey rock and gravel in the blue light of the sky looked violet: volcanic stone is a warm grey
-    track = """{   // tracks: pale dust, two darker ruts, gravel and tufts between and beside them; the sea keeps the foot of the rock dark and wet
-    float lat = abs(Rd * 2 - 1) * 9.0, edge = lat + (m1.b - 0.3) * 2.2 + (m2.b - 0.3) * 1.6, on = smoothstep(4.0, 2.9, edge) * smoothstep(0.15, 0.4, Ms.b);
+    used = """if (max(yard, Bs.b) > 0.01)
+{   // used ground (Tools/make_fort_ground.py): rolled gravel in yard, quay and round the houses, trodden earth in the camp, tyre tracks, oil
+    float far = 1 - smoothstep(25.0, 110.0, d), wear = (G.C(Crown, q, qx, qy, 61.0).r - 0.45) * 0.55 + (G.C(Crown, p, px, py, 17.0).r - 0.45) * 0.35 + (m2.b - 0.3) * 0.3;          // fields of 60 and 17 m, not spots
+    float3 s1 = G.C(PebT, q, qx, qy, 0.62).rgb / G.Mean(PebT), s2 = G.C(SoilT, p, px, py, 2.3).rgb / G.Mean(SoilT);
+    float grain = lerp(1.0, clamp(dot(s1, 0.333), 0.45, 1.7), 0.75 * far);          // stones of 2 to 6 cm; only their brightness, the scan is spotted with lichen
+    float3 stone = lerp(float3(0.262, 0.236, 0.198), float3(0.176, 0.160, 0.138), smoothstep(-0.10, 0.16, wear)) * grain;
+    float3 soil = lerp(float3(0.236, 0.186, 0.130), float3(0.162, 0.126, 0.090), smoothstep(-0.12, 0.14, wear)) * lerp(1.0.xxx, clamp(s2, 0.55, 1.5), 0.7 * lerp(0.4, 1.0, far));
+    float gr = smoothstep(0.25, 0.75, Bs.r + (grain - 1) * 0.35 + wear * 0.5);          // stones spread out at the edge instead of a blurred line
+    float3 bc = lerp(soil, stone, gr);
+    float press = smoothstep(0.03, 0.40, Bs.b);
+    bc = lerp(bc, soil * 0.62, press * 0.80);          // wheels press the stones into the earth
+    float oil = smoothstep(0.52, 0.85, Bs.b + (grain - 1) * 0.12);
+    bc *= lerp(1.0.xxx, float3(0.26, 0.25, 0.25), oil);
+    float on = smoothstep(0.15, 0.6, yard + wear * 0.6);
+    col = lerp(col, bc, on); rough = lerp(rough, lerp(0.92, 0.45, oil), on); Nw = normalize(lerp(Nw, Nv, on * (0.55 + 0.3 * oil)));
+}
+"""
+    track = """float yard = max(Bs.r, Bs.g);
+{   // tracks: pale dust, two darker ruts, gravel and tufts between and beside them; the sea keeps the foot of the rock dark and wet
+    float lat = abs(Rd * 2 - 1) * 9.0, edge = lat + (m1.b - 0.3) * 2.2 + (m2.b - 0.3) * 1.6, on = smoothstep(4.0, 2.9, edge) * smoothstep(0.15, 0.4, Ms.b) * (1 - smoothstep(0.2, 0.7, yard));
     if (on > 0.01)
     {
-        float3 g1 = G.C(PebT, q, qx, qy, 2.6).rgb / G.Mean(PebT);
+        float3 g1 = lerp(1.0.xxx, dot(G.C(PebT, q, qx, qy, 0.75).rgb / G.Mean(PebT), 0.333).xxx, 0.8);
         float rut = smoothstep(0.55, 0.15, abs(lat - 1.0 + (m2.b - 0.3) * 0.5)), mid = smoothstep(0.65, 0.15, lat) * smoothstep(0.22, 0.42, m1.b + m2.b * 0.4), side = smoothstep(2.0, 3.2, lat);
         float3 tc = lerp(float3(0.330, 0.262, 0.178), float3(0.205, 0.160, 0.112), max(rut, side * 0.6));
         tc = lerp(tc, float3(0.120, 0.118, 0.050), mid * 0.65) * lerp(1.0.xxx, clamp(g1, 0.4, 1.8), lerp(0.95, 0.35, rut) * (1 - 0.7 * smoothstep(60.0, 300.0, d)));
@@ -82,7 +100,10 @@ def fort_hlsl():
     col *= lerp(1.0, 0.42, wz); rough = lerp(rough, 0.42, wz);
 }
 """
-    return BL.GROUND_HLSL.replace(end, track + "{ float hi = max(col.r, max(col.g, col.b)), lo = min(col.r, min(col.g, col.b)); col *= lerp(1.0.xxx, float3(1.06, 1.05, 0.74), 1 - smoothstep(0.25, 0.55, (hi - lo) / max(hi, 0.001))); }\n" + end)
+    return BL.GROUND_HLSL.replace(end, track + "{ float hi = max(col.r, max(col.g, col.b)), lo = min(col.r, min(col.g, col.b)); col *= lerp(1.0.xxx, float3(1.06, 1.05, 0.74), 1 - smoothstep(0.25, 0.55, (hi - lo) / max(hi, 0.001))); }\n" + used + end)
+
+
+BASE = (-1000.0, -600.0, 1600.0)          # Tools/make_fort_ground.py: corner (local m) and side of the square with the used ground
 
 
 def map_texture(name, srgb):
@@ -131,10 +152,11 @@ def grass_types(maps, ground, ext):
                 BL._MAT_TARGET[0] = None
         swap[name] = unreal.load_asset(full)
     res = {}
-    for nm in ("Meadow", "Forest", "Savanna", "Beach"):
+    for nm in ("Meadow", "Forest", "Savanna", "Beach", "Yard"):
+        of = "Savanna" if nm == "Yard" else nm
         path = f"{MATS}/GT_Fort{nm}"
-        gt = unreal.load_asset(path) if EAL.does_asset_exist(path) else EAL.duplicate_asset("/Game/Flight/Vegetation/Ground/GT_" + nm, path)
-        vs = unreal.load_asset("/Game/Flight/Vegetation/Ground/GT_" + nm).get_editor_property("grass_varieties")
+        gt = unreal.load_asset(path) if EAL.does_asset_exist(path) else EAL.duplicate_asset("/Game/Flight/Vegetation/Ground/GT_" + of, path)
+        vs = unreal.load_asset("/Game/Flight/Vegetation/Ground/GT_" + of).get_editor_property("grass_varieties")
         new = []
         for v in vs:
             if nm == "Beach" and "Tuft" in v.get_editor_property("grass_mesh").get_name():          # single tufts on bare sand looked dropped
@@ -143,6 +165,10 @@ def grass_types(maps, ground, ext):
             to = [next((swap[k] for k in sorted(swap, key=len, reverse=True) if m and m.get_name().split("_Fort")[0].startswith(k + "_") or m and m.get_name() == k), m) for m in mats]
             if to != mats:
                 v.set_editor_property("override_materials", to)
+            if nm == "Yard":          # weeds beside fences and roads stay below the knee
+                for k in ("scale_x", "scale_y", "scale_z"):
+                    s = v.get_editor_property(k)
+                    v.set_editor_property(k, unreal.FloatInterval(s.min * 0.5, s.max * 0.45))
             new.append(v)
         if nm == "Beach":          # branches washed up
             for v in unreal.load_asset("/Game/Flight/Vegetation/Ground/GT_Savanna").get_editor_property("grass_varieties"):
@@ -161,7 +187,7 @@ def grass_types(maps, ground, ext):
 def ground_material(c, hole=False, rock=False):
     """The ground of the main island with the maps of this one. `hole`: masked, only for the few components with an opening."""
     t = c.G["t"]
-    maps = [map_texture(n, s) for n, s in (("T_FortColor", True), ("T_FortMasks", False), ("T_FortCover", False))]
+    maps = [map_texture(n, s) for n, s in (("T_FortColor", True), ("T_FortMasks", False), ("T_FortCover", False), ("T_FortBase", False))]
     m0 = c.meta["landscape_location_cm"]
     ext = (c.meta["size"] - 1) * c.meta["spacing_m"] * 100.0
     code = fort_hlsl()
@@ -179,8 +205,12 @@ def ground_material(c, hole=False, rock=False):
         E, expr, op, const = unreal, BL.expr, BL.op, BL.const
         wp = expr(m, E.MaterialExpressionWorldPosition, -2400, 0)
         uv = op(m, E.MaterialExpressionDivide, op(m, E.MaterialExpressionSubtract, BL.mask(m, wp, "rg", -2250, 0), const(m, (m0[0], m0[1]), -2250, 80), -2100, 0), const(m, ext, -2100, 80), -1950, 0)
-        cm, ms, gc = (BL.wsample(m, x, uv, -1700, 200 * k) for k, x in enumerate(maps))
-        for s, x in ((cm, 0), (ms, 1), (gc, 1)):
+        cm, ms, gc = (BL.wsample(m, x, uv, -1700, 200 * k) for k, x in enumerate(maps[:3]))
+        b0 = [c.layout["centre"][k] * 100.0 + BASE[k] * 100.0 for k in (0, 1)]
+        inside = expr(m, E.MaterialExpressionSaturate, -1800, 160)          # the shared sampler wraps
+        MEL.connect_material_expressions(op(m, E.MaterialExpressionDivide, op(m, E.MaterialExpressionSubtract, BL.mask(m, wp, "rg", -2250, 160), const(m, tuple(b0), -2250, 240), -2100, 160), const(m, BASE[2] * 100.0, -2100, 240), -1950, 160), "", inside, "")
+        bs = BL.wsample(m, maps[3], inside, -1700, 800)
+        for s, x in ((cm, 0), (ms, 1), (gc, 1), (bs, 1)):
             s.set_editor_property("sampler_type", E.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR if x else E.MaterialSamplerType.SAMPLERTYPE_COLOR)
         rel = expr(m, E.MaterialExpressionWorldPosition, -2400, 700)
         rel.set_editor_property("world_position_shader_offset", E.WorldPositionIncludedOffsets.WPT_CAMERA_RELATIVE)
@@ -188,7 +218,7 @@ def ground_material(c, hole=False, rock=False):
         MEL.connect_material_expressions(rel, "", ddx, "")
         MEL.connect_material_expressions(rel, "", ddy, "")
         ins = {"P": (wp, ""), "VN": (expr(m, E.MaterialExpressionVertexNormalWS, -2100, 900), ""), "PX": (ddx, ""), "PY": (ddy, ""),
-               "Dist": (expr(m, E.MaterialExpressionPixelDepth, -2100, 1000), ""), "Cm": (cm, "RGB"), "CmA": (cm, "A"), "Ms": (ms, "RGB"), "MsA": (ms, "A"), "Gc": (gc, "RGB"), "GcA": (const(m, 0.0, -2100, 1100), ""), "Rd": (gc, "A"), "Ts": (ms, "G")}
+               "Dist": (expr(m, E.MaterialExpressionPixelDepth, -2100, 1000), ""), "Cm": (cm, "RGB"), "CmA": (cm, "A"), "Ms": (ms, "RGB"), "MsA": (ms, "A"), "Gc": (gc, "RGB"), "GcA": (const(m, 0.0, -2100, 1100), ""), "Rd": (gc, "A"), "Bs": (bs, "RGBA"), "Ts": (ms, "G")}
         hi, lo = BL.ground_node(m, t, ins, False, 0, rock), BL.ground_node(m, t, ins, True, 2000, rock)
         for name, prop in (("return", E.MaterialProperty.MP_BASE_COLOR), ("OutN", E.MaterialProperty.MP_NORMAL), ("OutR", E.MaterialProperty.MP_ROUGHNESS)):
             q = expr(m, E.MaterialExpressionQualitySwitch, -200, 0)
@@ -200,18 +230,19 @@ def ground_material(c, hole=False, rock=False):
         soil = BL.tchan(m, BL.wsample(m, t["macro"], BL.world_uv(m, 6400.0, -2400, 1300), -1700, 1300), "a", -1500, 1300)
         kinds = BL.hlsl(m, """float dry = smoothstep(0.90, 1.02, Cm.r / max(Cm.g, 0.004)) * (1 - smoothstep(0.2, 0.6, Ms.r)) * (1 - Ms.a), flat = smoothstep(0.70, 0.82, N.z) * (1 - smoothstep(0.2, 0.6, Ms.b)) * (1 - smoothstep(0.3, 0.7, Ms.a));
 float4 w = float4(Gc.r * (1 - dry) * (1 - Soil) * (1 - smoothstep(0.6, 0.9, Gc.g)), Gc.g * (1 - dry), saturate(Gc.r + Gc.g) * dry * (1 - Soil * 0.85), 0) * (1 - smoothstep(0.15, 0.5, Gc.b)) * flat + float4(0, 0, 0, Gc.b * step(1.2, P.z * 0.01));
-return w * smoothstep(0.10, 0.16, w);""",
-                        {"Cm": cm, "Ms": (ms, "RGBA"), "Gc": gc, "Soil": soil, "N": ins["VN"][0], "P": BL.hlsl(m, "return LWCToFloat(P);", {"P": wp}, "FLOAT3", -1300, 1500)}, "FLOAT4", -1100, 1300)
+return w * smoothstep(0.10, 0.16, w) * smoothstep(0.62, 0.92, Bs.a);""",
+                        {"Bs": (bs, "RGBA"), "Cm": cm, "Ms": (ms, "RGBA"), "Gc": gc, "Soil": soil, "N": ins["VN"][0], "P": BL.hlsl(m, "return LWCToFloat(P);", {"P": wp}, "FLOAT3", -1300, 1500)}, "FLOAT4", -1100, 1300)
+        low = BL.hlsl(m, "return smoothstep(0.20, 0.42, Bs.a) * (1 - smoothstep(0.62, 0.85, Bs.a)) * smoothstep(0.70, 0.82, N.z) * (1 - Ms.a) * (1 - Ms.r);", {"Bs": (bs, "RGBA"), "Ms": (ms, "RGBA"), "N": ins["VN"][0]}, "FLOAT1", -1100, 1600)
         go = expr(m, E.MaterialExpressionLandscapeGrassOutput, -600, 2400)
         gts, types_ = [], grass_types(maps, m0, ext)
-        for nm, ch in (("Meadow", "r"), ("Forest", "g"), ("Savanna", "b"), ("Beach", "a")):
+        for nm, ch in (("Meadow", "r"), ("Forest", "g"), ("Savanna", "b"), ("Beach", "a"), ("Yard", "")):
             gi = E.GrassInput()
             gi.set_editor_property("name", nm)
             gi.set_editor_property("grass_type", types_[nm])
             gts.append((gi, nm, ch))
         go.set_editor_property("grass_types", [g[0] for g in gts])
         for _, nm, ch in gts:
-            MEL.connect_material_expressions(BL.mask(m, kinds, ch, -850, 1400), "", go, nm)
+            MEL.connect_material_expressions(BL.mask(m, kinds, ch, -850, 1400) if ch else low, "", go, nm)
         if hole:
             m.set_editor_property("blend_mode", E.BlendMode.BLEND_MASKED)
             BL.out(m, expr(m, E.MaterialExpressionLandscapeVisibilityMask, -500, 1200), E.MaterialProperty.MP_OPACITY_MASK)

@@ -72,10 +72,19 @@ ALandscape* UIslandBuilderLibrary::CreateLandscapeWithHoles(const FString& R16Pa
 	}
 	Landscape->SetActorLabel(Label);
 	Landscape->PostEditChange();
-	if (!HolesPath.IsEmpty())      // Import makes the collision before it knows the holes
+	if (!HolesPath.IsEmpty())      // Import makes the collision before the hole layer has arrived in the final weight maps
 	{
+		Landscape->ForceLayersFullUpdate();
+		int32 WithHoles = 0;
 		for (ULandscapeComponent* C : Landscape->LandscapeComponents)
-			if (C) if (ULandscapeHeightfieldCollisionComponent* Body = C->GetCollisionComponent()) Body->RecreateCollision();
+		{
+			ULandscapeHeightfieldCollisionComponent* Body = C ? C->GetCollisionComponent() : nullptr;
+			if (!Body) continue;
+			C->UpdateCollisionLayerData();
+			WithHoles += Body->ComponentLayerInfos.Contains(ALandscapeProxy::VisibilityLayer);
+			Body->RecreateCollision();
+		}
+		UE_LOG(LogTemp, Display, TEXT("%s: %d components have openings in their collision"), *Label, WithHoles);
 	}
 	if (DropBelowM > -1000.f)
 	{

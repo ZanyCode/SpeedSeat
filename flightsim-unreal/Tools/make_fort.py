@@ -427,6 +427,7 @@ if os.path.exists(_f):
     _pts = []
     _h0 = h.copy()
     _pm = np.minimum.reduce([pad_d[k] for k in pad_d])
+    _pn = ndimage.distance_transform_edt(_pm > 0, return_distances=False, return_indices=True)          # the nearest place on a pad
     for _v in _side["lines"].values():
         q = np.asarray(_v, float)[:, :2]
         if len(q) < 2:
@@ -434,8 +435,9 @@ if os.path.exists(_f):
         t = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(q, axis=0).T))])
         g = at(_h0, q[:, 0], q[:, 1])
         _i0 = (np.clip(np.round((q[:, 0] + HALF) / SP), 0, N - 1).astype(int), np.clip(np.round((q[:, 1] + HALF) / SP), 0, N - 1).astype(int))
-        g = np.where((at(road_d, q[:, 0], q[:, 1]) < 6.5) & (at(_pm, q[:, 0], q[:, 1]) >= 0.5), _rz[_i0], g)
-        fix = (at(_pm, q[:, 0], q[:, 1]) < 0.5) | (at(road_d, q[:, 0], q[:, 1]) < 6.5)          # what pads and main roads have stays
+        _onroad, _bypad = at(road_d, q[:, 0], q[:, 1]) < 3.0, at(_pm, q[:, 0], q[:, 1]) < 3.0
+        g = np.where(_bypad, _h0[_pn[0][_i0], _pn[1][_i0]], np.where(_onroad, _rz[_i0], g))
+        fix = _bypad | _onroad          # what pads and main roads have stays
         fix[[0, -1]] = True
         zz = np.interp(t, t[fix], g[fix])
         m = max(2, int(t[-1] / 1.0) + 1)
@@ -448,7 +450,7 @@ if os.path.exists(_f):
     _sz = (np.append(_pts[:, 2], 0)[_si] * _w).sum(1) / np.maximum(_w.sum(1), 1e-9)
     side_s = side_of(_pts[:, :2], _si[:, 0], _brk)
     side_d = np.minimum(_sd[:, 0], 90).reshape(N, N).astype(np.float32)
-    _sw = ss(10.5, 4.2, side_d) * ss(3.0, 6.0, road_d) * (_pm > 0)
+    _sw = ss(10.5, 4.2, side_d) * ss(2.6, 4.2, road_d) * (_pm > 0)
     h = (h + (_sz.reshape(N, N) - h) * _sw).astype(np.float32)
     print(f"side roads: {len(_side['lines'])}, ground moved by {np.abs(h - _h0).max():.1f} m at most")
 # the basin in front of the quay and in the pen is deep enough for ships up to the wall
