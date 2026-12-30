@@ -8,6 +8,7 @@
 #include "Engine/StaticMesh.h"
 #include "Engine/StaticMeshActor.h"
 #include "Engine/World.h"
+#include "FlightObstacles.h"
 #include "EngineUtils.h"
 #include "Kismet/GameplayStatics.h"
 #include "Misc/App.h"
@@ -90,6 +91,7 @@ void UFortLevel::Tick(float DeltaTime)
 		if (It->ActorHasTag(TEXT("FortOcean"))) FortSea = *It;
 		else if (const AStaticMeshActor* S = Cast<AStaticMeshActor>(*It); S && S->GetStaticMeshComponent()->GetStaticMesh() && S->GetStaticMeshComponent()->GetStaticMesh()->GetName() == TEXT("SM_SeaGrid")) MainSea = *It;
 	}
+	FFlightObstacles::PlantsChanged();      // its trees are obstacles too
 	ShowSea();
 	OnLoaded.Broadcast();
 }

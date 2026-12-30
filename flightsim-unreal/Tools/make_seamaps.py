@@ -283,6 +283,12 @@ def sea(fort=False):
     im = [Image.fromarray((m[..., k] * 255 + 0.5).astype(np.uint8)).resize((1024 if fort else 2048,) * 2, Image.BICUBIC) for k in range(4)]
     Image.merge("RGBA", im).save(os.path.join(TX, "T_FortSea.png" if fort else "T_SeaBed.png"))
     if fort:          # as T_WaterDepth: square root of depth / 30 m
+        # the submarine pen lies still: the swell dies where the map says less than 1 m (the colour comes from the real depth)
+        ax = np.arange(n) * sp
+        ax, ay = ax[None, :] + meta["landscape_location_cm"][0] / 100 - meta["centre"][0], ax[:, None] + meta["landscape_location_cm"][1] / 100 - meta["centre"][1]          # rows = y
+        away = np.hypot(np.clip(np.maximum(500 - ax, ax - 604), 0, None), np.clip(np.maximum(-347 - ay, ay + 313), 0, None))
+        k = np.clip(away / 25, 0, 1)
+        depth = np.where(away < 25, np.minimum(depth, 0.8 + (np.maximum(depth, 0.8) - 0.8) * k * k * (3 - 2 * k)), depth)
         q = np.sqrt(np.clip(depth, 0, 30) / 30)
         q[:8], q[-8:], q[:, :8], q[:, -8:] = [1] * 4
         Image.fromarray((q * 255 + 0.5).astype(np.uint8)).resize((1024, 1024), Image.BILINEAR).save(os.path.join(TX, "T_FortDepth.png"))

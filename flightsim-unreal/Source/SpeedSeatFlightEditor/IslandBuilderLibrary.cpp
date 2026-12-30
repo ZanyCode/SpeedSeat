@@ -72,6 +72,11 @@ ALandscape* UIslandBuilderLibrary::CreateLandscapeWithHoles(const FString& R16Pa
 	}
 	Landscape->SetActorLabel(Label);
 	Landscape->PostEditChange();
+	if (!HolesPath.IsEmpty())      // Import makes the collision before it knows the holes
+	{
+		for (ULandscapeComponent* C : Landscape->LandscapeComponents)
+			if (C) if (ULandscapeHeightfieldCollisionComponent* Body = C->GetCollisionComponent()) Body->RecreateCollision();
+	}
 	if (DropBelowM > -1000.f)
 	{
 		TArray<ULandscapeComponent*> Deep;

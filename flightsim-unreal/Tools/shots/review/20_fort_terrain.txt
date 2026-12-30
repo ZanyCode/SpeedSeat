@@ -7,10 +7,10 @@ fort_krater_innen, 1950, 11100, 100, 45, 9, 75
 fort_kueste_no, 3250, 12350, 60, 215, 5, 60
 fort_kueste_tief, 3060, 11050, 7, 190, 7, 70
 fort_steilkueste, 2860, 12100, 90, 200, -8, 70
-fort_lager_boden, 930, 10960, 23.8, 40, 2, 75
-fort_wald_boden, 1500, 11150, 36.7, 60, 2, 75
-fort_strasse_grat, 2357, 11931, 191.7, -41, 3, 75
-fort_strand_sued, 358, 11330, 3.3, 105, -2, 75
+fort_lager_boden, 1138, 11202, 25.8, 215, -2, 75
+fort_wald_boden, 1692, 11152, 34.2, 60, 0, 75
+fort_strasse_grat, 2333, 11950, 187.4, 322, 2, 75
+fort_strand_sued, 352, 11330, 2.8, 105, -2, 75
 fort_riff, 60, 11300, 130, 40, -30, 70
 fort_horizont, 1000, 3640, 9, 88, 1, 50
 fort_horizont_zoom, 500, 3360, 8, 87, 1, 22

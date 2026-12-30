@@ -79,6 +79,15 @@ def materials(c):
     def hlsl(m, code, ins, kind="FLOAT3", x=-500, y=0):
         tag = {k: v for k, v in ins.items() if k in ("M", "DM")}
         own = None
+        end = "float a = max(max(beach, reef)"
+        if end in code:          # no white caps in the lagoon (from the air they were an even sprinkle of dots); at the cliffs the swell runs up and falls back in lace
+            code = code.replace(end, """if (LWCToFloat(P).y > 700000.0)
+{
+    caps *= 1.0 - smoothstep(-10.0, 15.0, S.z);
+    float cliff = smoothstep(0.22, 0.45, thin / (S.x * 100.0 + 80.0)) * step(0.0, S.x), beat = 0.5 + 0.5 * sin(T * 0.65 - S.x * 0.5 + N.x * 9.0), reach = 2.5 + 11.0 * beat * soft2 + 3.0 * N.x;
+    contact = max(contact, smoothstep(reach, reach * 0.30, S.x) * saturate(l * 2.0 - 0.45 + 0.35 * beat) * cliff * 0.92);
+}
+""" + end)
         if "M" in tag:
             e = tag["M"][0] if isinstance(tag["M"], tuple) else tag["M"]
             own = "depth" if e.get_editor_property("texture") == depth1 else "sea"

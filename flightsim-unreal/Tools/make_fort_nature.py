@@ -7,6 +7,7 @@ One layer = one mesh: {"mesh": name in Vegetation/Plants or scan "name:look", "c
 """
 import json
 import os
+import sys
 
 import numpy as np
 from PIL import Image
@@ -64,6 +65,16 @@ lines = [np.asarray(r)[:, :2] for r in M["roads"].values()]
 f = os.path.join(OUT, "fort_life.json")
 if os.path.exists(f):
     lines += [np.asarray(v, float)[:, :2] + (CX, CY) for v in json.load(open(f, encoding="utf-8"))["lines"].values() if len(v) > 1]
+sys.path.insert(0, HERE)
+import fort_buildings_places as places  # noqa: E402
+for _, px, py, yaw, a, b, _n in places.HOUSES:
+    a, b = (b, a) if yaw % 180 == 90 else (a, b)
+    mask |= (np.abs(xx - CX - px) < a + 1.5) & (np.abs(yy - CY - py) < b + 1.5)
+for q in [v[1:3] for v in places.PROPS] + [v[1:3] for v in places.TREES] + [v[:2] for v in places.STONES]:
+    mask |= np.hypot(xx - CX - q[0], yy - CY - q[1]) < 2.6
+f = os.path.join(OUT, "fort_side_roads.json")
+if os.path.exists(f):
+    lines += [np.asarray(v, float)[:, :2] + (CX, CY) for v in json.load(open(f, encoding="utf-8"))["lines"].values() if len(v) > 1]
 mask |= (np.abs(xx - CX + 807.5) < 32) & (np.abs(yy - CY - 737.5) < 112)               # taxiway to the shelters
 lines.append(np.array([(-900, 740), (-790, 740)], float) + (CX, CY))
 lines.append(np.array([(-900, 250), (-845, 250), (-790, 330)], float) + (CX, CY))
@@ -92,6 +103,7 @@ def points(step, seed):
 
 
 layers = {}
+NEARSTEEP = nd.maximum_filter(SLOPEW, 5)          # no tree on a ledge in the middle of a wall
 
 
 def axes(nrm, r, yaw=None, tilt=0.0):
@@ -117,7 +129,7 @@ def plant(name, prob, meshes, step, seed, size, tall=0.0, free=6.0, road_m=6.0, 
     p = at(prob, x, y)
     ok = r.random(len(x)) < p
     hh = at(h, x, y)
-    ok &= (hh > low) & (at(SLOPE, x, y) < slope) & (at(FREE, x, y) > free) & (at(ROAD, x, y) > road_m) & (at(STRIP, x, y) > 0) & (at(TAXI, x, y) > free)
+    ok &= (hh > low) & (at(SLOPE, x, y) < slope) & (at(NEARSTEEP, x, y) < (44 if tall else 90)) & (at(FREE, x, y) > free) & (at(ROAD, x, y) > road_m) & (at(STRIP, x, y) > 0) & (at(TAXI, x, y) > free)
     x, y, hh, p = x[ok], y[ok], hh[ok], p[ok]
     s = size[0] + (size[1] - size[0]) * r.random(len(x)) ** 1.3
     if shape is not None:
@@ -155,14 +167,21 @@ plant("young palms", np.maximum(coast * ss(-0.1, 0.6, c1), wood * .10), ("SM_Pal
 lone = OPEN * (1 - LAVA) * ss(150, 90, h)
 plant("lone trees", lone * 0.55 * ss(0.0, 0.8, c1), ("SM_FlameTree", "SM_RainTree_B"), 42, 15, (0.55, 0.95), tall=17, free=14, road_m=10, slope=22, sink=0.4, weights=(2, 3), shape=wind)
 edge = ss(0.05, 0.30, WOOD) * ss(1.0, 0.6, WOOD) + 0.35 * wood
-bush = np.clip(edge * 0.8 + lone * 0.30 * ss(0.2, 0.9, c2) * ss(-.3, .6, c1), 0, 1)
+bush = np.clip(edge * 0.8 + lone * 0.42 * ss(0.0, 0.8, c2) * ss(-.3, .6, c1), 0, 1)
 plant("bushes", bush, ("SM_Bush_A", "SM_Bush_B", "SM_Bush_C", "SM_Thicket_A", "SM_Thicket_B"), 6.5, 16, (0.45, 1.25), free=6, road_m=5.5, slope=42, align=.3, tilt=6, sink=.2, cull=1400, shadow=True, weights=(3, 3, 3, 2, 2))
-plant("scrub", np.clip(lone * .5 * ss(-.2, .8, c2) + LAVA * .14 * ss(230, 120, h), 0, 1) * ss(3, 6, h), ("SM_Scrub_A", "SM_Scrub_B", "SM_Agave"), 7.5, 17, (0.6, 1.4), free=5, road_m=5, slope=46, align=.4, tilt=6, sink=.12, cull=700, shadow=False, weights=(3, 3, 1))
+plant("scrub", np.clip(lone * .5 * ss(-.2, .8, c2) + .5 * edge * (WOOD < .75) + LAVA * .30 * ss(290, 160, h), 0, 1) * ss(3, 6, h), ("SM_Scrub_A", "SM_Scrub_B", "SM_Agave"), 7.5, 17, (0.6, 1.4), free=5, road_m=5, slope=46, align=.4, tilt=6, sink=.12, cull=700, shadow=False, weights=(3, 3, 1))
 plant("tree ferns", wood * ss(3.0, 5.5, F["flow"]) * .5, ("SM_TreeFern_A", "SM_TreeFern_B"), 6, 18, (.7, 1.2), free=8, road_m=7, slope=40, tilt=6, cull=900, shadow=False)
 
 
 # ---- rocks
-def rocks(group, prob, kinds, step, seed, size, sink, free=8.0, road_m=6.5, align=.7, tilt=20, cull=0, collide=True, low=-9, shadow=True, far=1, slope=(0, 90)):
+_c4 = noise(26, 9)
+
+
+def pale(x, y):
+    return .12 + .55 * ss(.2, 1.1, at(_c4, x, y)) * (at(h, x, y) > 6)
+
+
+def rocks(group, prob, kinds, step, seed, size, sink, free=8.0, road_m=6.5, align=.7, tilt=20, cull=0, collide=True, low=-9, shadow=True, far=1, slope=(0, 90), floor=None):
     """kinds: {scan: longest side at scale 1}; size = longest side in m"""
     x, y, r = points(step, seed)
     sl = at(SLOPE, x, y)
@@ -172,12 +191,17 @@ def rocks(group, prob, kinds, step, seed, size, sink, free=8.0, road_m=6.5, alig
     n = normals(x, y, gxw, gyw) * align + np.array([0, 0, 1.0]) * (1 - align)
     ya, za = axes(n / np.linalg.norm(n, axis=1)[:, None], r, tilt=tilt)
     names = list(kinds)
+    r2 = r.random(len(x))
     which = r.choice(len(names), len(x))
-    for k, m in enumerate(names):
-        q = which == k
-        f = (s / kinds[m][0])[q]
+    for k, m0 in enumerate(names):
+      for look in ((0, 1) if m0.endswith(":basalt") and "scree" not in m0 else (0,)):          # some flows are paler and overgrown
+        m = m0.replace(":basalt", ":talus") if look else m0
+        q = (which == k) & ((pale(x, y) > r2) == bool(look)) if ":basalt" in m0 and "scree" not in m0 else which == k
+        f = (s / kinds[m0][0])[q]
         base = np.minimum.reduce([at(h, x + a * s * .3, y + b * s * .3) for a, b in ((0, 0), (1, 0), (-1, 0), (0, 1), (0, -1))])[q]
-        z = base - sink * kinds[m][1] * f
+        if floor is not None:          # stands in deep water at the foot of a cliff: it shows above the sea
+            base = np.maximum(base, floor + .24 * s[q])
+        z = base - sink * kinds[m0][1] * f
         kx, ky, kz = (f * r.uniform(.85, 1.2, len(f)) for _ in range(3))
         put(m, group, np.c_[x[q], y[q], z, ya[q], za[q], kx, ky, kz], cull, shadow, collide, far)
     print(f"{group:14s} {len(x):6d}")
@@ -187,18 +211,32 @@ BLOCK = {"tundra:basalt": (2.87, 1.76), "sharp:basalt": (1.38, .80), "boulder_a:
 BIG = {"cluster:basalt": (6.0, 2.5), "clinker_a:clinker": (6.02, 1.97), "clinker_b:clinker": (4.80, 1.11), "tundra:basalt": (2.87, 1.76)}
 rough = ss(8, 26, SLOPEW)
 quay = ss(30, 60, np.hypot(np.clip(np.abs(xx - 1270) - 50, 0, None), np.clip(np.abs(yy - 10740) - 200, 0, None)))
+quay = quay * ((xx < CX + 440) | (xx > CX + 630) | (yy < CY - 375) | (yy > CY - 285))          # nothing in the submarine pen
 shore = ss(-2.5, -.8, h) * ss(2.6, 1.0, h) * quay
 rocks("shore", shore * (0.10 + .75 * rough) * ss(-.6, .6, c2), BLOCK, 4.0, 31, (1.0, 5.0), .30, cull=1500)
-rocks("shore big", ss(-5, -2, h) * ss(3, 1, h) * quay * (0.02 + .6 * rough) * ss(0, .9, c1), BIG, 13, 32, (6, 15), .30)
-rocks("slopes", ss(26, 38, SLOPEW) * ss(3, 8, h) * .5 * ss(-.2, .7, c2) * (1 - .7 * wood), BLOCK, 8.5, 33, (1.2, 4.5), .35, cull=1200)
+rocks("shore big", ss(-5, -2, h) * ss(3, 1, h) * quay * (0.02 + .95 * rough) * ss(-.5, .6, c1), BIG, 11, 32, (5, 15), .30)
+foot = nd.gaussian_filter((nd.maximum_filter(SLOPEW * (h > 1), 9) > 42).astype(np.float32), 2) * ss(10, 5, np.abs(dl)) * quay
+rocks("foot", foot * .75 * ss(-.7, .3, c2), dict(BLOCK, **BIG), 6.0, 37, (3.0, 14.0), .30, low=-14, floor=-.4)
+rocks("slopes", ss(22, 36, SLOPEW) * ss(3, 8, h) * .6 * ss(-.2, .7, c2) * (1 - .7 * wood), BLOCK, 8.5, 33, (1.2, 4.5), .35, cull=1200)
 rocks("crags", ss(28, 40, SLOPEW) * ss(4, 10, h) * .75 * ss(-.1, .8, c1), BIG, 21, 34, (7, 16), .36)
 rocks("field", np.clip(OPEN * .10 + LAVA * .35, 0, 1) * ss(2, 5, h) * ss(.1, .9, c2), BLOCK, 9.5, 35, (.7, 2.6), .35, cull=600, slope=(0, 30))
+
+# loose stones beside the tracks in the mountain, scree on the slopes and at the foot of the walls, rubble beside the portal of the bunker
+hilly = np.clip(LAVA + ss(24, 34, SLOPEW), 0, 1) * ss(8, 20, h)
+nearroad = ss(3.6, 4.6, ROAD) * ss(11, 6, ROAD)
+rocks("verge", nearroad * ss(35, 70, h) * .75, {"sharp:basalt": (1.38, .80), "boulder_a:basalt": (2.0, 1.2), "tundra:basalt": (2.87, 1.76)}, 2.2, 41, (.4, 2.4), .30, road_m=3.6, free=1.5, cull=350, collide=False)
+SCREE = {"scree:basalt": (.33, .05)}
+rocks("scree", np.clip(nearroad * ss(35, 70, h) * .5 + hilly * .35 * ss(0, .8, c2) * ss(46, 38, SLOPEW), 0, 1), SCREE, 6.0, 42, (2.5, 6.0), .45, align=1, tilt=3, road_m=4.2, free=1.5, cull=450, collide=False, shadow=False)
+px, py = xx - CX, yy - CY
+portal = ((px > 468) & (px < 512) & (np.abs(py - 330) > 13) & (np.abs(py - 330) < 48)).astype(np.float32)
+rocks("portal", portal * .6, dict(BLOCK, **BIG), 4.2, 43, (.8, 6.5), .32, free=-1, road_m=5)
+rocks("portal scree", portal * .8, SCREE, 4.0, 44, (3.0, 6.0), .45, align=1, tilt=3, free=-1, road_m=5, collide=False, shadow=False)
 
 # cliffs: scanned walls on everything steep, their face along the ground (axis Y = out of the slope, Z = up along it)
 WALL = {"lava_cliff:basalt": (15.5, 2.5, 4.2), "dolerite_b:basalt": (11.1, 1.3, 3.7), "nordic:basalt": (13.9, 4.2, 8.9), "quarry:basalt": (13.9, 2.7, 6.5), "dolerite_a:basalt": (6.9, .7, 4.2)}
 x, y, r = points(5.0, 36)
 sl, hh = at(SLOPEW, x, y), at(h, x, y)
-ok = (sl > 46) & (hh > .5) & (at(FREE, x, y) > 14) & (at(ROAD, x, y) > 10) & (at(STRIP, x, y) > 0)
+ok = (sl > 44) & (hh > .5) & (at(FREE, x, y) > 14) & (at(ROAD, x, y) > 10) & (at(STRIP, x, y) > 0)
 x, y, sl, hh = x[ok], y[ok], sl[ok], hh[ok]
 order = np.argsort(-sl + r.random(len(sl)) * 14)
 kept, cells = [], {}
@@ -214,11 +252,11 @@ for i in order:
         continue
     cells.setdefault(c, []).append((p, rad))
     kept.append((i, w, s))
-rows = {}
+rows, dropped = {}, 0
 for i, w, s in kept:
     nrm = normals(x[[i]], y[[i]], gxw, gyw)[0]
     out = np.array([nrm[0], nrm[1], 0]) / np.hypot(nrm[0], nrm[1])
-    a = np.radians(min(sl[i] + 9, 88) + r.uniform(-5, 5))          # a little steeper than the slope
+    a = np.radians(min(sl[i] + 2, 88) + r.uniform(-4, 4))
     up = np.array([-out[0] * np.cos(a), -out[1] * np.cos(a), np.sin(a)])
     face = np.array([out[0] * np.sin(a), out[1] * np.sin(a), np.cos(a)])
     t = np.radians(r.uniform(-9, 9))          # turned in the plane of the wall
@@ -226,10 +264,21 @@ for i, w, s in kept:
     up = up * np.cos(t) + side * np.sin(t)
     wd, front, high = WALL[names[w]]
     pos = np.array([x[i], y[i], hh[i]]) - up * high * s * .5 - face * front * s * .22
-    rows.setdefault(names[w], []).append(np.r_[pos, face, up, s * r.uniform(.9, 1.25), s * r.uniform(.8, 1.1), s * r.uniform(.9, 1.2)])
+    # the rim of the scan lies in the slope all round (it stuck out as a folded sheet with a cut edge and a gap below)
+    side = np.cross(face, up)
+    e = np.array([pos + side * wd * s * a * 1.08 + up * high * s * b * 1.05 for a, b in ((-.5, 0), (-.25, 0), (0, 0), (.25, 0), (.5, 0), (-.5, .5), (.5, .5), (-.5, 1), (-.2, 1), (.2, 1), (.5, 1))])
+    steep_n = normals(x[[i]], y[[i]], gxw, gyw)[0]
+    gap = (e[:, 2] - at(h, e[:, 0], e[:, 1])) * steep_n[2]
+    push = max(gap.max() + .25, 0)
+    if push > front * s * .55 + .4:
+        dropped += 1
+        continue
+    pos = pos - face * min(push, front * s * .32)
+    look = names[w].replace(":basalt", ":talus") if r.random() < pale(x[[i]], y[[i]])[0] else names[w]
+    rows.setdefault(look, []).append(np.r_[pos, face, up, s * r.uniform(.9, 1.25), s * r.uniform(.8, 1.1), s * r.uniform(.9, 1.2)])
 for k, v in rows.items():
     put(k, "cliffs", np.array(v), 0, True, True, 1)
-print("cliffs", {k: len(v) for k, v in rows.items()})
+print("cliffs", dropped, "do not fit,", {k: len(v) for k, v in rows.items()})
 json.dump({"layers": list(layers.values())}, open(os.path.join(OUT, "fort_nature.json"), "w"))
 print(len(layers), "layers,", sum(len(v["at"]) for v in layers.values()), "pieces,", round(os.path.getsize(os.path.join(OUT, "fort_nature.json")) / 1e6, 1), "MB")
 im = np.zeros((N, N, 3), np.uint8) + (np.clip(h, 0, 255) * .5).astype(np.uint8)[..., None]

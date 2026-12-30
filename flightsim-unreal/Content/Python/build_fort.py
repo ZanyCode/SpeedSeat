@@ -59,14 +59,38 @@ BL.tree_shade_texture = lambda: unreal.load_asset("/Game/Flight/Textures/T_TreeS
 # ---------------------------------------------------------------- ground material
 def fort_hlsl():
     """GROUND_HLSL of the main island; what differs on this one"""
-    return BL.GROUND_HLSL
+    end = "OutN = Nw; OutR = rough;\nreturn saturate(col);"
+    assert BL.GROUND_HLSL.count(end) == 1
+    # grey rock and gravel in the blue light of the sky looked violet: volcanic stone is a warm grey
+    track = """{   // tracks: pale dust, two darker ruts, gravel and tufts between and beside them; the sea keeps the foot of the rock dark and wet
+    float lat = abs(Rd * 2 - 1) * 9.0, edge = lat + (m1.b - 0.3) * 2.2 + (m2.b - 0.3) * 1.6, on = smoothstep(4.0, 2.9, edge) * smoothstep(0.15, 0.4, Ms.b);
+    if (on > 0.01)
+    {
+        float3 g1 = G.C(PebT, q, qx, qy, 2.6).rgb / G.Mean(PebT);
+        float rut = smoothstep(0.55, 0.15, abs(lat - 1.0 + (m2.b - 0.3) * 0.5)), mid = smoothstep(0.65, 0.15, lat) * smoothstep(0.22, 0.42, m1.b + m2.b * 0.4), side = smoothstep(2.0, 3.2, lat);
+        float3 tc = lerp(float3(0.330, 0.262, 0.178), float3(0.205, 0.160, 0.112), max(rut, side * 0.6));
+        tc = lerp(tc, float3(0.120, 0.118, 0.050), mid * 0.65) * lerp(1.0.xxx, clamp(g1, 0.4, 1.8), lerp(0.95, 0.35, rut) * (1 - 0.7 * smoothstep(60.0, 300.0, d)));
+        col = lerp(col, tc, on * 0.92); rough = lerp(rough, 0.88, on); Nw = normalize(lerp(Nw, Nv, on * 0.6));
+    }
+    float litter = smoothstep(0.35, 0.8, Ms.r) * (1 - wSand);      // the floor of the wood: warm fallen leaves, not blue mud
+    col = lerp(col, col * float3(1.95, 1.50, 1.02), litter);
+    float zone = G.C(Crown, p, px, py, 137.0).r * 0.6 + G.C(Crown, q, qx, qy, 390.0).r * 0.4, bare = smoothstep(0.2, 0.7, wLava);      // flows of different age: rust, pale ash, black
+    col *= lerp(1.0.xxx, lerp(lerp(float3(0.62, 0.62, 0.64), 1.0.xxx, smoothstep(0.30, 0.42, zone)), lerp(float3(1.45, 1.36, 1.18), float3(1.55, 1.05, 0.72), smoothstep(0.35, 0.6, m2.b)), smoothstep(0.50, 0.66, zone)), bare);
+    float drift = smoothstep(0.30, 0.05, abs(wp.z - 1.05 - (m2.b - 0.3) * 1.6)) * smoothstep(0.34, 0.62, m1.b + (G.Pick - 0.5) * 0.5) * wSand;      // weed and bits of wood where the last tide ended
+    col *= lerp(1.0.xxx, float3(0.46, 0.38, 0.27), drift);
+    float wz = (1 - smoothstep(1.2, 3.4, wp.z + (m2.b - 0.3) * 4.0)) * smoothstep(-1.0, 0.0, wp.z) * (1 - wSand) * smoothstep(0.93, 0.80, Nv.z);
+    col *= lerp(1.0, 0.42, wz); rough = lerp(rough, 0.42, wz);
+}
+"""
+    return BL.GROUND_HLSL.replace(end, track + "{ float hi = max(col.r, max(col.g, col.b)), lo = min(col.r, min(col.g, col.b)); col *= lerp(1.0.xxx, float3(1.06, 1.05, 0.74), 1 - smoothstep(0.25, 0.55, (hi - lo) / max(hi, 0.001))); }\n" + end)
 
 
 def map_texture(name, srgb):
     t = tex(os.path.join(OUT, "textures", name + ".png"), srgb=srgb)
     clamp = unreal.TextureAddress.TA_CLAMP
-    if t.address_x != clamp or t.compression_settings != unreal.TextureCompressionSettings.TC_BC7:
+    if t.address_x != clamp or not t.never_stream or t.compression_settings != unreal.TextureCompressionSettings.TC_BC7:
         t.set_editor_property("address_x", clamp)
+        t.set_editor_property("never_stream", True)          # the grass is placed from these maps: from a blurred mip it grew on runway, slabs and in the houses
         t.set_editor_property("address_y", clamp)
         t.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_BC7)
         t.set_editor_property("srgb", srgb)
@@ -81,7 +105,17 @@ def grass_types(maps, ground, ext):
     src = src[src.index("def ground_grass_material"):]
     src = src[:src.index("\ndef ", 10)]
     assert src.count("(x0, x0)") == 1
-    env = dict(vars(BL))
+    # dark roots that stand 6 cm in the ground: on this pale sand their feet were a grey haze with a cut edge
+    for a, b in (("0.95 if near else 0.72", "0.45"), ("smoothstep(m, h, 0.02, 0.5,", "smoothstep(m, h, 0.0, 0.34,"), ("wind_wpo(m, 0.5)", "wind_wpo(m, 0.5)\n    SINK(m)")):
+        assert src.count(a) == 1, a
+        src = src.replace(a, b)
+
+    def sink(m):
+        prop = unreal.MaterialProperty.MP_WORLD_POSITION_OFFSET
+        old = MEL.get_material_property_input_node(m, prop)
+        BL.out(m, BL.op(m, unreal.MaterialExpressionAdd, old, BL.const(m, (0.0, 0.0, -6.0), -300, 1500), -150, 1500), prop)
+
+    env = dict(vars(BL), SINK=sink)
     exec(src.replace("(x0, x0)", "tuple(x0)"), env)                                   # x0 of this island: a corner, not a square round the origin
     key = hashlib.md5((src + repr((ground, ext))).encode()).hexdigest()[:8]
     blades = BL.card_texture(os.path.join(BL.CARD_DIR, "T_Card_Grass.png"))
@@ -103,11 +137,20 @@ def grass_types(maps, ground, ext):
         vs = unreal.load_asset("/Game/Flight/Vegetation/Ground/GT_" + nm).get_editor_property("grass_varieties")
         new = []
         for v in vs:
+            if nm == "Beach" and "Tuft" in v.get_editor_property("grass_mesh").get_name():          # single tufts on bare sand looked dropped
+                continue
             mats = [s.material_interface for s in v.get_editor_property("grass_mesh").static_materials]
             to = [next((swap[k] for k in sorted(swap, key=len, reverse=True) if m and m.get_name().split("_Fort")[0].startswith(k + "_") or m and m.get_name() == k), m) for m in mats]
             if to != mats:
                 v.set_editor_property("override_materials", to)
             new.append(v)
+        if nm == "Beach":          # branches washed up
+            for v in unreal.load_asset("/Game/Flight/Vegetation/Ground/GT_Savanna").get_editor_property("grass_varieties"):
+                if "Twigs" in v.get_editor_property("grass_mesh").get_name():
+                    BL._set(v, "grass_density", 2.0)
+                    BL._set(v, "end_cull_distance", 4000)
+                    v.set_editor_property("scale_x", unreal.FloatInterval(1.2, 3.2))
+                    new.append(v)
         gt.set_editor_property("grass_varieties", new)
         EAL.save_loaded_asset(gt)
         res[nm] = gt
@@ -145,7 +188,7 @@ def ground_material(c, hole=False, rock=False):
         MEL.connect_material_expressions(rel, "", ddx, "")
         MEL.connect_material_expressions(rel, "", ddy, "")
         ins = {"P": (wp, ""), "VN": (expr(m, E.MaterialExpressionVertexNormalWS, -2100, 900), ""), "PX": (ddx, ""), "PY": (ddy, ""),
-               "Dist": (expr(m, E.MaterialExpressionPixelDepth, -2100, 1000), ""), "Cm": (cm, "RGB"), "CmA": (cm, "A"), "Ms": (ms, "RGB"), "MsA": (ms, "A"), "Gc": (gc, "RGB"), "GcA": (gc, "A"), "Ts": (ms, "G")}
+               "Dist": (expr(m, E.MaterialExpressionPixelDepth, -2100, 1000), ""), "Cm": (cm, "RGB"), "CmA": (cm, "A"), "Ms": (ms, "RGB"), "MsA": (ms, "A"), "Gc": (gc, "RGB"), "GcA": (const(m, 0.0, -2100, 1100), ""), "Rd": (gc, "A"), "Ts": (ms, "G")}
         hi, lo = BL.ground_node(m, t, ins, False, 0, rock), BL.ground_node(m, t, ins, True, 2000, rock)
         for name, prop in (("return", E.MaterialProperty.MP_BASE_COLOR), ("OutN", E.MaterialProperty.MP_NORMAL), ("OutR", E.MaterialProperty.MP_ROUGHNESS)):
             q = expr(m, E.MaterialExpressionQualitySwitch, -200, 0)
@@ -156,7 +199,8 @@ def ground_material(c, hole=False, rock=False):
         # grass, litter and shells of the main island (its grass types) where the ground is not too steep
         soil = BL.tchan(m, BL.wsample(m, t["macro"], BL.world_uv(m, 6400.0, -2400, 1300), -1700, 1300), "a", -1500, 1300)
         kinds = BL.hlsl(m, """float dry = smoothstep(0.90, 1.02, Cm.r / max(Cm.g, 0.004)) * (1 - smoothstep(0.2, 0.6, Ms.r)) * (1 - Ms.a), flat = smoothstep(0.70, 0.82, N.z) * (1 - smoothstep(0.2, 0.6, Ms.b)) * (1 - smoothstep(0.3, 0.7, Ms.a));
-return float4(Gc.r * (1 - dry) * (1 - Soil) * (1 - smoothstep(0.6, 0.9, Gc.g)), Gc.g * (1 - dry), saturate(Gc.r + Gc.g) * dry * (1 - Soil * 0.85), 0) * (1 - smoothstep(0.15, 0.5, Gc.b)) * flat + float4(0, 0, 0, Gc.b * step(1.2, P.z * 0.01));""",
+float4 w = float4(Gc.r * (1 - dry) * (1 - Soil) * (1 - smoothstep(0.6, 0.9, Gc.g)), Gc.g * (1 - dry), saturate(Gc.r + Gc.g) * dry * (1 - Soil * 0.85), 0) * (1 - smoothstep(0.15, 0.5, Gc.b)) * flat + float4(0, 0, 0, Gc.b * step(1.2, P.z * 0.01));
+return w * smoothstep(0.10, 0.16, w);""",
                         {"Cm": cm, "Ms": (ms, "RGBA"), "Gc": gc, "Soil": soil, "N": ins["VN"][0], "P": BL.hlsl(m, "return LWCToFloat(P);", {"P": wp}, "FLOAT3", -1300, 1500)}, "FLOAT4", -1100, 1300)
         go = expr(m, E.MaterialExpressionLandscapeGrassOutput, -600, 2400)
         gts, types_ = [], grass_types(maps, m0, ext)
