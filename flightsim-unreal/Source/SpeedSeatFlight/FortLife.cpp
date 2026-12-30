@@ -40,6 +40,13 @@ namespace
 	FVector World(const FFlVec& P) { return UFortState::Centre + FVector(P.X, P.Y, P.Z) * 100.0; }
 	FFlVec Local(const FVector& W) { const FVector D = (W - UFortState::Centre) * 0.01; return { D.X, D.Y, D.Z }; }
 
+	/** FFortPeople::Find gives the first clip for a name it does not know, so this looks in the table itself. */
+	bool HasClip(const TCHAR* Name)
+	{
+		for (const FFortClip& K : FFortPeople::Clips()) if (FCString::Stricmp(K.Name, Name) == 0) return true;
+		return false;
+	}
+
 	/** The names the crowd uses -> what the figures can do. */
 	const TCHAR* ClipOf(const FFlPerson& Q, float Clock, bool bGuiding)
 	{
@@ -57,7 +64,7 @@ namespace
 		if (Is("talk")) { static const TCHAR* const L[] = { TEXT("talk"), TEXT("listen"), TEXT("pockets"), TEXT("talk"), TEXT("mug"), TEXT("listen"), TEXT("stand") }; return Turns(L); }
 		if (Is("work")) return Q.Seed % 3 ? TEXT("work") : TEXT("kneel");
 		if (Is("cheer")) { static const TCHAR* const L[] = { TEXT("cheer"), TEXT("pockets"), TEXT("talk"), TEXT("mug"), TEXT("stand") }; return Turns(L); }
-		if (Is("queue")) { static const TCHAR* const L[] = { TEXT("tray"), TEXT("stand"), TEXT("pockets"), TEXT("tray"), TEXT("listen") }; const TCHAR* R = Turns(L); return FFortPeople::Find(R) ? R : TEXT("stand"); }
+		if (Is("queue")) { static const TCHAR* const L[] = { TEXT("tray"), TEXT("stand"), TEXT("pockets"), TEXT("tray"), TEXT("listen") }; const TCHAR* R = Turns(L); return HasClip(R) ? R : TEXT("stand"); }
 		if (Is("signal") && !bGuiding) return Turns(MakeArrayView<const TCHAR* const>({ TEXT("pockets"), TEXT("stand") }));
 		// clips by their own name, and what stands in for one that a figure does not have
 		static const struct { const char* Name; const TCHAR* Clip; const TCHAR* Else; } Own[] = {
@@ -67,7 +74,7 @@ namespace
 		auto Lacks = [&Q](std::initializer_list<const char*> L) { for (const char* F : L) if (Q.Figure == F) return false; return true; };      // fork, cards and clipboard belong to some figures only
 		if (Is("eat") && Lacks({ "soldier_b", "soldier_d", "soldier_g", "mechanic_f", "sailor" }) || Is("cards") && Lacks({ "soldier_d", "sailor" })) return Q.Seed % 2 ? TEXT("sit") : TEXT("sit_talk");
 		if (Is("clipboard") && Lacks({ "soldier_c", "soldier_g", "officer", "radar" })) return TEXT("listen");
-		for (const auto& O : Own) if (Is(O.Name)) return FFortPeople::Find(O.Clip) ? O.Clip : O.Else;
+		for (const auto& O : Own) if (Is(O.Name)) return HasClip(O.Clip) ? O.Clip : O.Else;
 		if (Is("fish")) return TEXT("fish");
 		if (Is("sit") || Is("sit_talk")) return Q.Seed % 2 ? TEXT("sit") : TEXT("sit_talk");
 		if (Q.State == FFlPerson::Playing) return TEXT("stand");
