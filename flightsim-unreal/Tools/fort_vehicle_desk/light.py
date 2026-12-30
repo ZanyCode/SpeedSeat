@@ -272,7 +272,7 @@ def drape(p):
     t.tension_stiffness = t.compression_stiffness = 25
     t.shear_stiffness, t.bending_stiffness = 12, 1.2
     m.collision_settings.collision_quality, m.collision_settings.distance_min, m.collision_settings.friction = 2, .02, 6
-    m.collision_settings.use_self_collision, m.collision_settings.self_distance_min = True, .012
+    m.collision_settings.use_self_collision, m.collision_settings.self_distance_min = True, .035
     end = 150
     m.point_cache.frame_start, m.point_cache.frame_end = 1, end
     sc.frame_start, sc.frame_end = 1, end
@@ -333,6 +333,12 @@ def drape(p):
     bm = K.bmesh.new()
     bm.from_mesh(o.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh())
     bpy.data.objects.remove(o, do_unlink=True)
+    for v in bm.verts:                                                                           # smoothing cut the corner over the edge board
+        if .72 < v.co.z < .965 and 1.0 < abs(v.co.y) < 1.20:
+            if abs(v.co.y) > 1.10:
+                v.co.y = math.copysign(1.205, v.co.y)
+            else:
+                v.co.z = .965
     bm.normal_update()
     print("PART cloth faces", len(bm.faces))
     tree = BVHTree.FromBMesh(bm)

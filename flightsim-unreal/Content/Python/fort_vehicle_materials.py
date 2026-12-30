@@ -9,7 +9,7 @@ One instance of the first two per group of groups.json.
 """
 import unreal
 
-RECIPE = 10
+RECIPE = 11
 I = None
 INFO = {}
 SHARED = {}
@@ -58,7 +58,7 @@ p = lerp(p, DC * lerp(1.0, .48, smoothstep(.30, .62, S.x)) * lerp(.80, 1.14, D.g
     B.out(m, code(m, C3, f"""float2 n = N.xy * {'.42' if cloth else '.30'} * (1 - S.x * .4) * smoothstep(.07, .30, U.x);
 float2 a = ddx(W), b = ddy(W), h = float2(ddx(K.r), ddy(K.r));
 float d = a.x * b.y - a.y * b.x;
-float2 g = float2(h.x * b.y - h.y * a.y, h.y * a.x - h.x * b.x) / (abs(d) < 1e-9 ? 1e-9 : d) * .006;
+float2 g = float2(h.x * b.y - h.y * a.y, h.y * a.x - h.x * b.x) / (abs(d) < 1e-9 ? 1e-9 : d) * {'.0015' if cloth else '.006'};
 n -= g / max(1, length(g) * 1.6);
 return normalize(float3(n, N.z));""", -800, 900, N=(n, "RGB"), S=st, U=s, W=uv0, K=(k, "RGB")), P.MP_NORMAL)
     B.finish(m)

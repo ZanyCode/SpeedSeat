@@ -66,7 +66,7 @@
   "SM_FortRadar_Body": {"min": [-4.02, -1.6, 0.0], "max": [4.02, 1.99, 4.72], "triangles": 50396},
   "SM_FortSubmarine": {"min": [-29.65, -3.75, -4.57], "max": [29.0, 3.42, 10.91], "triangles": 22585},
   "SM_FortTrailer_Cargo": {"min": [-2.06, -1.13, 0.0], "max": [2.74, 1.13, 1.58], "triangles": 33622},
-  "SM_FortTrailer_Covered": {"min": [-2.76, -1.25, 0.0], "max": [3.94, 1.25, 2.97], "triangles": 54626},
+  "SM_FortTrailer_Covered": {"min": [-2.76, -1.25, 0.0], "max": [3.94, 1.25, 2.99], "triangles": 54787},
   "SM_FortTrailer_Generator": {"min": [-1.4, -1.32, 0.0], "max": [1.94, 1.06, 4.81], "triangles": 14606}
  }
 }
