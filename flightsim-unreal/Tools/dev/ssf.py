@@ -4,6 +4,7 @@
     python Tools/dev/ssf.py shots 03_rocks --out Saved/Overhaul/rocks/r1 [--gfx 3] [--dx11]    # fixed review views on the island (-- <game arguments>)
     python Tools/dev/ssf.py py Content/Python/build_level.py SSF_STAGE=vegetation             # any editor script
     python Tools/dev/ssf.py level sky,scatter                                                 # stages of the island's map
+    python Tools/dev/ssf.py fort nature                                                       # stages of the military island's map (build_fort.py)
     python Tools/dev/ssf.py compile                                                           # C++ (editor target)
     python Tools/dev/ssf.py run -- <game arguments>                                           # the game from the editor build
     python Tools/dev/ssf.py perf --gfx 0 --dx11                                               # frame times, alone on the PC
@@ -549,9 +550,9 @@ def cmd_py(a):
 
 
 @contextlib.contextmanager
-def island_lock():
-    """only one job at a time changes Content/Maps/Island"""
-    path = os.path.join(QUEUE, "island")
+def island_lock(name="island"):
+    """only one job at a time changes Content/Maps/Island (name "fort": Content/Maps/Tormenta)"""
+    path = os.path.join(QUEUE, name)
     os.makedirs(QUEUE, exist_ok=True)
     while True:
         try:
@@ -575,6 +576,14 @@ def cmd_level(a):
     with contextlib.nullcontext() if assets else island_lock():
         a.script = os.path.join(PROJECT, "Content", "Python", "build_level.py")
         a.extra = ([] if a.stages == "all" else ["SSF_STAGE=" + a.stages]) + a.extra
+        return cmd_py(a)
+
+
+def cmd_fort(a):
+    """stages of the military island's map, a lock of its own: the main island can be built at the same time"""
+    with island_lock("fort"):
+        a.script = os.path.join(PROJECT, "Content", "Python", "build_fort.py")
+        a.extra = ["SSF_STAGE=" + a.stages] + a.extra
         return cmd_py(a)
 
 
@@ -773,7 +782,7 @@ def cmd_budget(a):
     out = os.path.abspath(a.out)
     os.makedirs(out, exist_ok=True)
     res = os.path.join(out, "budget.json")
-    env = {"BUDGET_OUT": res, "BUDGET_FILTER": a.filter or "", "BUDGET_MAP": int(a.map or not a.filter)}
+    env = {"BUDGET_OUT": res, "BUDGET_FILTER": a.filter or "", "BUDGET_MAP": int(a.map or not a.filter), "BUDGET_LEVEL": "/Game/Maps/Tormenta" if a.fort else "/Game/Maps/Island"}
     r = studio_job("budget " + (a.filter or "island"), {"kind": "py", "script": os.path.join(HERE, "budget.py"), "env": env})
     if not r["ok"]:
         return 1
@@ -867,6 +876,7 @@ def main():
     q = add("budget", cmd_budget)
     q.add_argument("filter", nargs="?", help="regular expression for mesh paths, e.g. Megascans/3D or SM_Palm; without it: everything on the island")
     q.add_argument("--map", action="store_true", help="with a filter: also load the map and count what is placed")
+    q.add_argument("--fort", action="store_true", help="the military island instead of the main one")
     q.add_argument("--bad", action="store_true", help="only what is above the budget")
     q.add_argument("--out", default=os.path.join(WORK, "perf", "budget"))
     q = add("stage", cmd_stage)
@@ -881,6 +891,9 @@ def main():
     q.add_argument("extra", nargs="*")
     q = add("level", cmd_level)
     q.add_argument("stages")
+    q.add_argument("extra", nargs="*")
+    q = add("fort", cmd_fort)
+    q.add_argument("stages", help="landscape, landmaterial, nature, roads, buildings, vehicles, people, life or all (Content/Python/build_fort.py)")
     q.add_argument("extra", nargs="*")
     add("compile", cmd_compile).add_argument("--game", action="store_true", help="also the packaged game (Shipping), which has no editor parts; do this before a push")
     q = add("package", cmd_package)

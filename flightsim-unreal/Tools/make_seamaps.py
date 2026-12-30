@@ -180,7 +180,7 @@ def swell_energy(h, sp):
     return nd.gaussian_filter(o[a[0]:a[0] + h.shape[0], a[1]:a[1] + h.shape[1]], 2)
 
 
-def lines(d, dr, surf, sp, n):
+def lines(d, dr, surf, sp, n, centre=(0, 0), file="breakers.json"):
     """breakers.json: chunks of lines (metres, direction in which the swell runs) at 14 m from the beach and on the edge of the reef, where there is surf"""
     import contourpy
     res = []
@@ -209,18 +209,19 @@ def lines(d, dr, surf, sp, n):
                     j = j[lo:hi + 1]
                     if len(j) > 3:
                         o = -(n - 1) * sp / 2
-                        res.append({"kind": kind, "p": np.round(np.c_[x[j] * sp + o, y[j] * sp + o, k[j]], 3).tolist()})
+                        res.append({"kind": kind, "p": np.round(np.c_[x[j] * sp + o + centre[0], y[j] * sp + o + centre[1], k[j]], 3).tolist()})
     os.makedirs(os.path.join(HERE, "out", "sea"), exist_ok=True)
-    json.dump(res, open(os.path.join(HERE, "out", "sea", "breakers.json"), "w"))
+    json.dump(res, open(os.path.join(HERE, "out", "sea", file), "w"))
     for k in (0, 1):
         c = [r for r in res if r["kind"] == k]
         print(f"breakers {('beach', 'reef')[k]}: {len(c)} chunks, {sum(len(r['p']) for r in c) * (1.6, 4.5)[k] / 1000:.1f} km")
 
 
-def sea():
-    meta = json.load(open(os.path.join(HERE, "out", "island_meta.json")))
+def sea(fort=False):
+    """fort: the maps of the military island (T_FortSea, T_FortDepth, 1024 over its own square, the same 5 m per point; breakers_fort.json)"""
+    meta = json.load(open(os.path.join(HERE, "out", "fort_meta.json" if fort else "island_meta.json"), encoding="utf-8"))
     n, sp = meta["size"], meta["spacing_m"]
-    h = (np.fromfile(os.path.join(HERE, "out", "island_height.r16"), "<u2").reshape(n, n).astype(np.float32) - 32768) * meta["z_scale"] / 128 / 100
+    h = (np.fromfile(os.path.join(HERE, "out", "fort_height.r16" if fort else "island_height.r16"), "<u2").reshape(n, n).astype(np.float32) - 32768) * meta["z_scale"] / 128 / 100
     land = h > 0
     # exact shoreline between the grid points: distance to the grid contour, corrected by the height over the slope near it
     d = np.where(land, -nd.distance_transform_edt(land), nd.distance_transform_edt(~land)) * sp
@@ -272,18 +273,25 @@ def sea():
     onto = ss(-0.35, 0.55, -(gx * tx + gy * ty) / np.maximum(np.hypot(gx, gy), 1e-3))      # beaches: waves bend, so also at an angle
     beach = nd.gaussian_filter(onto * (0.35 + 0.65 * ss(0.05, 0.5, nd.maximum_filter(e, 25))), 4) * ss(60, 40, d)
     surf = np.maximum(surf, beach)
-    sw = np.asarray(Image.open(os.path.join(TX, "T_SwampWater.png")).convert("L").resize((n, n), Image.BICUBIC), np.float32) / 255
+    sw = np.zeros((n, n), np.float32) if fort else np.asarray(Image.open(os.path.join(TX, "T_SwampWater.png")).convert("L").resize((n, n), Image.BICUBIC), np.float32) / 255
     sw = np.clip((sw - 0.55) / 0.35, 0, 1); sw = sw * sw * (3 - 2 * sw)       # half values lie along sandy beaches: a mud band at the village
     sw = sw * ss(60, 25, dmain) * ss(55, 12, np.where(main, 0, dshore))
     print(f"coral {float((floor > .5).sum()) * sp * sp / 1e6:.2f} km2, reef edge {float(((surf > .3) & (np.abs(dr) < 20)).sum()) * sp * sp / 1e6:.2f} km2")
-    lines(d, dr, surf * (sw < 0.01), sp, n)
+    lines(d, dr, surf * (sw < 0.01), sp, n, *((meta["centre"][:2], "breakers_fort.json") if fort else ()))
     m = np.dstack([np.clip((d + 16) / 128, 0, 1), floor, np.clip(dr / 160 + 0.5, 0, 1), 0.5 + 0.5 * sw - 0.5 * np.clip(surf, 0, 1) * (sw < 0.01)])
     m[:8], m[-8:], m[:, :8], m[:, -8:] = [(1, 0, 0, 0.5)] * 4
-    im = [Image.fromarray((m[..., k] * 255 + 0.5).astype(np.uint8)).resize((2048, 2048), Image.BICUBIC) for k in range(4)]
-    Image.merge("RGBA", im).save(os.path.join(TX, "T_SeaBed.png"))
+    im = [Image.fromarray((m[..., k] * 255 + 0.5).astype(np.uint8)).resize((1024 if fort else 2048,) * 2, Image.BICUBIC) for k in range(4)]
+    Image.merge("RGBA", im).save(os.path.join(TX, "T_FortSea.png" if fort else "T_SeaBed.png"))
+    if fort:          # as T_WaterDepth: square root of depth / 30 m
+        q = np.sqrt(np.clip(depth, 0, 30) / 30)
+        q[:8], q[-8:], q[:, :8], q[:, -8:] = [1] * 4
+        Image.fromarray((q * 255 + 0.5).astype(np.uint8)).resize((1024, 1024), Image.BILINEAR).save(os.path.join(TX, "T_FortDepth.png"))
 
 
 if __name__ == "__main__":
+    if "fort" in sys.argv:
+        sea(True)
+        raise SystemExit
     if "sea" not in sys.argv:
         for q, b in enumerate(BANDS):
             band(*b, seed=61 + q)

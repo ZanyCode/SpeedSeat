@@ -14,7 +14,9 @@ import bmesh
 import bpy
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-OUT = os.path.join(HERE, "out", "breakers")
+import sys
+FORT = "fort" in sys.argv          # ... -P Tools/build_breakers.py -- fort: the military island (breakers_fort.json -> Tools/out/breakers_fort)
+OUT = os.path.join(HERE, "out", "breakers_fort" if FORT else "breakers")
 os.makedirs(OUT, exist_ok=True)
 for f in os.listdir(OUT):
     os.remove(os.path.join(OUT, f))
@@ -24,6 +26,8 @@ CLEAR, FADE = 60.0, 45.0          # m: no breaker so close to a landmark, from t
 BESIDE = {"pirates": -30.0}          # the galleon lies off a beach that has waves
 marks = [(e["x"], e["y"], BESIDE.get(e["id"], 0.0)) for e in json.load(open(os.path.join(HERE, "out", "eggs_placed.json"), encoding="utf-8", errors="replace")) if e["id"] in ("catalina", "santa_maria", "pirates", "electra", "kraken", "duck", "bottle")]
 marks.append((-3830.0, 1800.0, 70.0))          # the turtle swims in a circle
+if FORT:
+    marks = [(1e9, 0.0, 0.0)]
 
 
 def smooth(v):
@@ -31,7 +35,7 @@ def smooth(v):
     return v * v * (3 - 2 * v)
 
 
-chunks_all = json.load(open(os.path.join(HERE, "out", "sea", "breakers.json")))
+chunks_all = json.load(open(os.path.join(HERE, "out", "sea", "breakers_fort.json" if FORT else "breakers.json")))
 for c in chunks_all:          # 5th number of a point: height there
     run = [0.0]
     for a, b in zip(c["p"][:-1], c["p"][1:]):
@@ -67,7 +71,7 @@ for q, ((kind, _, _), chunks) in enumerate(sorted(cells.items())):
                             lo[uv[k]].uv = (v, 0.0 if k else pts[a][4])
                     if f.normal.z < 0:
                         f.normal_flip()
-    name = f"SM_Breaker_{'BR'[kind]}{q:03d}"
+    name = f"SM_{'Fort' if FORT else ''}Breaker_{'BR'[kind]}{q:03d}"
     me = bpy.data.meshes.new(name)
     bm.to_mesh(me)
     bm.free()

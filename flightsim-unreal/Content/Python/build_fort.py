@@ -1,0 +1,314 @@
+"""Builds the level of the military island: /Game/Maps/Tormenta (plan: Tools/dev/FORT.md). Start it with
+
+    python Tools/dev/ssf.py fort landscape,nature        stages one by one, `all` for everything
+    python Tools/dev/ssf.py fort buildings
+
+Stages: landscape, landmaterial (only the material of the ground), sea, nature, roads, buildings, vehicles, people, life. A stage replaces only
+what it placed itself (actors in the folder Fort/<stage>). All but the first two call build(c) of the module fort_<stage>.py next to
+this file, when there is one. What `c` offers:
+
+    c.meta, c.layout             Tools/out/fort_meta.json (WORLD metres), Tools/fort_layout.json (local metres)
+    c.world(x, y)                local metres -> world metres
+    c.H(x, y)                    height of the ground in metres at WORLD metres
+    c.normal(x, y)               its upward normal (x, y, z), c.slope(x, y) in degrees
+    c.spawn(cls, (x, y, z), (pitch, yaw, roll), label)       place in WORLD METRES; the actor gets the folder of the stage
+    c.mesh(mesh, (x, y, z), yaw=0, scale=1, label=None, materials=None, collide=True, cull=0, shadow=True)      one static mesh actor
+    c.instances(mesh, [(x, y, z, yaw, scale), ...], label, collide=False, cull=0, shadow=True, materials=None)      many of one mesh, one draw call
+                                 (or unreal.Transform in cm instead of the tuples); cull in metres
+    c.BL                         the module build_level (material helpers), c.G its shared textures, c.log(text)
+"""
+import array
+import hashlib
+import importlib
+import json
+import math
+import os
+import sys
+import time
+import traceback
+import types
+
+import unreal
+
+HERE = os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir()), "Content", "Python")
+if HERE not in sys.path:
+    sys.path.insert(0, HERE)
+import build_level as BL  # noqa: E402
+
+OUT = BL.TOOLS_OUT
+MAP = "/Game/Maps/Tormenta"
+MATS = "/Game/Flight/Fort/Terrain"
+STAGES = ("landscape", "landmaterial", "sea", "nature", "roads", "buildings", "vehicles", "people", "life")
+EAL, MEL = unreal.EditorAssetLibrary, unreal.MaterialEditingLibrary
+log = BL.log
+_tex = BL.tex
+
+
+def tex(path, dest="/Game/Flight/Textures", srgb=True, normal=False):
+    """like build_level.tex, but textures of the main island are only loaded here, never imported again"""
+    name = os.path.splitext(os.path.basename(path))[0]
+    if name.startswith("T_Fort"):
+        return _tex(path, MATS, srgb, normal)
+    return unreal.load_asset(f"{dest}/{name}") or _tex(path, dest, srgb, normal)
+
+
+BL.tex = tex
+BL.tree_shade_texture = lambda: unreal.load_asset("/Game/Flight/Textures/T_TreeShade")
+
+
+# ---------------------------------------------------------------- ground material
+def fort_hlsl():
+    """GROUND_HLSL of the main island; what differs on this one"""
+    return BL.GROUND_HLSL
+
+
+def map_texture(name, srgb):
+    t = tex(os.path.join(OUT, "textures", name + ".png"), srgb=srgb)
+    clamp = unreal.TextureAddress.TA_CLAMP
+    if t.address_x != clamp or t.compression_settings != unreal.TextureCompressionSettings.TC_BC7:
+        t.set_editor_property("address_x", clamp)
+        t.set_editor_property("address_y", clamp)
+        t.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_BC7)
+        t.set_editor_property("srgb", srgb)
+        EAL.save_loaded_asset(t)
+    return t
+
+
+def ground_material(c, hole=False, rock=False):
+    """The ground of the main island with the maps of this one. `hole`: masked, only for the few components with an opening."""
+    t = c.G["t"]
+    maps = [map_texture(n, s) for n, s in (("T_FortColor", True), ("T_FortMasks", False), ("T_FortCover", False))]
+    m0 = c.meta["landscape_location_cm"]
+    ext = (c.meta["size"] - 1) * c.meta["spacing_m"] * 100.0
+    code = fort_hlsl()
+    src = open(os.path.join(HERE, "build_fort.py"), encoding="utf-8").read()
+    own = src[src.index("def ground_material"):src.index("# ---- end of the ground material")]
+    key = hashlib.md5((own + code + BL.CLIFF_HLSL + BL._recipe_source("ground_node") + repr((m0, ext, hole, rock))).encode()).hexdigest()[:10]
+    full = f"{MATS}/Mat/M_Fort{'Hole' if hole else 'Rock' if rock else 'Ground'}_{key}"
+    if EAL.does_asset_exist(full):
+        return unreal.load_asset(full)
+    keep, BL.GROUND_HLSL = BL.GROUND_HLSL, code
+    BL._MAT_TARGET[0] = full
+    try:
+        m = BL.new_material(full)
+        m.set_editor_property("tangent_space_normal", False)
+        E, expr, op, const = unreal, BL.expr, BL.op, BL.const
+        wp = expr(m, E.MaterialExpressionWorldPosition, -2400, 0)
+        uv = op(m, E.MaterialExpressionDivide, op(m, E.MaterialExpressionSubtract, BL.mask(m, wp, "rg", -2250, 0), const(m, (m0[0], m0[1]), -2250, 80), -2100, 0), const(m, ext, -2100, 80), -1950, 0)
+        cm, ms, gc = (BL.wsample(m, x, uv, -1700, 200 * k) for k, x in enumerate(maps))
+        for s, x in ((cm, 0), (ms, 1), (gc, 1)):
+            s.set_editor_property("sampler_type", E.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR if x else E.MaterialSamplerType.SAMPLERTYPE_COLOR)
+        rel = expr(m, E.MaterialExpressionWorldPosition, -2400, 700)
+        rel.set_editor_property("world_position_shader_offset", E.WorldPositionIncludedOffsets.WPT_CAMERA_RELATIVE)
+        ddx, ddy = expr(m, E.MaterialExpressionDDX, -2100, 700), expr(m, E.MaterialExpressionDDY, -2100, 800)
+        MEL.connect_material_expressions(rel, "", ddx, "")
+        MEL.connect_material_expressions(rel, "", ddy, "")
+        ins = {"P": (wp, ""), "VN": (expr(m, E.MaterialExpressionVertexNormalWS, -2100, 900), ""), "PX": (ddx, ""), "PY": (ddy, ""),
+               "Dist": (expr(m, E.MaterialExpressionPixelDepth, -2100, 1000), ""), "Cm": (cm, "RGB"), "CmA": (cm, "A"), "Ms": (ms, "RGB"), "MsA": (ms, "A"), "Gc": (gc, "RGB"), "GcA": (gc, "A"), "Ts": (ms, "G")}
+        hi, lo = BL.ground_node(m, t, ins, False, 0, rock), BL.ground_node(m, t, ins, True, 2000, rock)
+        for name, prop in (("return", E.MaterialProperty.MP_BASE_COLOR), ("OutN", E.MaterialProperty.MP_NORMAL), ("OutR", E.MaterialProperty.MP_ROUGHNESS)):
+            q = expr(m, E.MaterialExpressionQualitySwitch, -200, 0)
+            MEL.connect_material_expressions(hi, name, q, "Default")
+            MEL.connect_material_expressions(lo, name, q, "Low")
+            BL.out(m, q, prop)
+        BL.out(m, const(m, 0.3, -500, 1000), E.MaterialProperty.MP_SPECULAR)
+        # grass, litter and shells of the main island (its grass types) where the ground is not too steep
+        soil = BL.tchan(m, BL.wsample(m, t["macro"], BL.world_uv(m, 6400.0, -2400, 1300), -1700, 1300), "a", -1500, 1300)
+        kinds = BL.hlsl(m, """float dry = smoothstep(0.90, 1.02, Cm.r / max(Cm.g, 0.004)) * (1 - smoothstep(0.2, 0.6, Ms.r)) * (1 - Ms.a), flat = smoothstep(0.70, 0.82, N.z) * (1 - smoothstep(0.2, 0.6, Ms.b)) * (1 - smoothstep(0.3, 0.7, Ms.a));
+return float4(Gc.r * (1 - dry) * (1 - Soil) * (1 - smoothstep(0.6, 0.9, Gc.g)), Gc.g * (1 - dry), saturate(Gc.r + Gc.g) * dry * (1 - Soil * 0.85), 0) * (1 - smoothstep(0.15, 0.5, Gc.b)) * flat + float4(0, 0, 0, Gc.b * step(1.2, P.z * 0.01));""",
+                        {"Cm": cm, "Ms": (ms, "RGBA"), "Gc": gc, "Soil": soil, "N": ins["VN"][0], "P": BL.hlsl(m, "return LWCToFloat(P);", {"P": wp}, "FLOAT3", -1300, 1500)}, "FLOAT4", -1100, 1300)
+        go = expr(m, E.MaterialExpressionLandscapeGrassOutput, -600, 2400)
+        gts = []
+        for nm, ch in (("Meadow", "r"), ("Forest", "g"), ("Savanna", "b"), ("Beach", "a")):
+            gi = E.GrassInput()
+            gi.set_editor_property("name", nm)
+            gi.set_editor_property("grass_type", unreal.load_asset("/Game/Flight/Vegetation/Ground/GT_" + nm))
+            gts.append((gi, nm, ch))
+        go.set_editor_property("grass_types", [g[0] for g in gts])
+        for _, nm, ch in gts:
+            MEL.connect_material_expressions(BL.mask(m, kinds, ch, -850, 1400), "", go, nm)
+        if hole:
+            m.set_editor_property("blend_mode", E.BlendMode.BLEND_MASKED)
+            BL.out(m, expr(m, E.MaterialExpressionLandscapeVisibilityMask, -500, 1200), E.MaterialProperty.MP_OPACITY_MASK)
+        BL.finish(m)
+        return m
+    finally:
+        BL.GROUND_HLSL = keep
+        BL._MAT_TARGET[0] = None
+# ---- end of the ground material
+
+
+# ---------------------------------------------------------------- what the stages get
+def context():
+    c = types.SimpleNamespace()
+    c.meta = json.load(open(os.path.join(OUT, "fort_meta.json"), encoding="utf-8"))
+    c.layout = json.load(open(os.path.join(BL.PROJ, "Tools", "fort_layout.json"), encoding="utf-8"))
+    n, sp = c.meta["size"], c.meta["spacing_m"]
+    x0, y0 = (v / 100.0 for v in c.meta["landscape_location_cm"][:2])
+    raw = array.array("H", open(os.path.join(OUT, "fort_height.r16"), "rb").read())       # rows = y
+    kz = c.meta["z_scale"] / 12800.0
+
+    def hgt(j, i):
+        return (raw[j * n + i] - 32768) * kz
+
+    def H(x, y):
+        """like the landscape: two triangles per quad, diagonal from corner 0,0 to 1,1"""
+        u, v = min(max((x - x0) / sp, 0), n - 1.001), min(max((y - y0) / sp, 0), n - 1.001)
+        i, j = int(u), int(v)
+        fu, fv = u - i, v - j
+        a, d = hgt(j, i), hgt(j + 1, i + 1)
+        if fu > fv:
+            b = hgt(j, i + 1)
+            return a + (b - a) * fu + (d - b) * fv
+        b = hgt(j + 1, i)
+        return a + (b - a) * fv + (d - b) * fu
+
+    def normal(x, y, r=1.5):
+        dx, dy = (H(x + r, y) - H(x - r, y)) / (2 * r), (H(x, y + r) - H(x, y - r)) / (2 * r)
+        k = 1 / math.sqrt(1 + dx * dx + dy * dy)
+        return -dx * k, -dy * k, k
+
+    def spawn(cls, at, rot=(0, 0, 0), label=None):
+        return BL.spawn(cls, (at[0] * 100, at[1] * 100, at[2] * 100), rot, label)
+
+    def dress(comp, mesh, materials, collide, cull, shadow):
+        comp.set_static_mesh(mesh)
+        for i, m in enumerate(materials or ()):
+            if m:
+                comp.set_material(i, m)
+        if collide:
+            comp.set_collision_profile_name("BlockAll")
+        else:
+            comp.set_collision_profile_name("NoCollision")
+            comp.set_collision_enabled(unreal.CollisionEnabled.NO_COLLISION)
+        comp.set_editor_property("cast_shadow", bool(shadow))
+
+    def mesh_actor(mesh, at, yaw=0.0, scale=1.0, label=None, materials=None, collide=True, cull=0, shadow=True):
+        mesh = unreal.load_asset(mesh) if isinstance(mesh, str) else mesh
+        a = spawn(unreal.StaticMeshActor, at, (0, yaw, 0), label or mesh.get_name())
+        dress(a.static_mesh_component, mesh, materials, collide, cull, shadow)
+        if cull:
+            a.static_mesh_component.set_cull_distance(cull * 100.0)
+        a.set_actor_scale3d(unreal.Vector(*scale) if isinstance(scale, (tuple, list)) else unreal.Vector(scale, scale, scale))
+        return a
+
+    def instances(mesh, places, label, collide=False, cull=0, shadow=True, materials=None):
+        mesh = unreal.load_asset(mesh) if isinstance(mesh, str) else mesh
+        if not places:
+            return None
+        xf = [p if isinstance(p, unreal.Transform) else unreal.Transform(unreal.Vector(p[0] * 100, p[1] * 100, p[2] * 100), unreal.Rotator(roll=0, pitch=0, yaw=p[3]), unreal.Vector(p[4], p[4], p[4])) for p in places]
+        k = xf[0].translation
+        a = BL.spawn(unreal.StaticMeshActor, (k.x, k.y, k.z), (0, 0, 0), label)
+        sds, lib = unreal.get_engine_subsystem(unreal.SubobjectDataSubsystem), unreal.SubobjectDataBlueprintFunctionLibrary
+        root = sds.k2_gather_subobject_data_for_instance(a)[0]
+        h, _ = sds.add_new_subobject(unreal.AddNewSubobjectParams(parent_handle=root, new_class=unreal.HierarchicalInstancedStaticMeshComponent))
+        comp = lib.get_object(lib.get_data(h))
+        dress(comp, mesh, materials, collide, cull, shadow)
+        if cull:
+            comp.set_cull_distances(int(cull * 80), int(cull * 100))
+        comp.add_instances(xf, False, True)
+        return a
+
+    c.H, c.normal, c.slope = H, normal, lambda x, y: math.degrees(math.acos(min(1.0, normal(x, y)[2])))
+    c.world = lambda x, y: (x + c.meta["centre"][0], y + c.meta["centre"][1])
+    c.spawn, c.mesh, c.instances, c.log, c.BL = spawn, mesh_actor, instances, log, BL
+    c.G = BL.load_shared()
+    c.ground = lambda **k: ground_material(c, **k)
+    return c
+
+
+# ---------------------------------------------------------------- stages
+def stage_landscape(c):
+    m = c.meta
+    land = unreal.IslandBuilderLibrary.create_landscape_with_holes(
+        os.path.join(OUT, "fort_height.r16"), os.path.join(OUT, "fort_holes.r8"), m["size"], unreal.Vector(*m["landscape_location_cm"]),
+        unreal.Vector(m["spacing_m"] * 100, m["spacing_m"] * 100, m["z_scale"]), ground_material(c), ground_material(c, hole=True), "Tormenta", -48.0)
+    if not land:
+        raise RuntimeError("no landscape")
+    land.set_folder_path("Fort/landscape")
+    land.tags = [unreal.Name("Fort")]
+
+
+def stage_landmaterial(c):
+    for a in actors():
+        if isinstance(a, unreal.LandscapeProxy):
+            a.set_editor_property("landscape_material", ground_material(c))
+            a.set_editor_property("landscape_hole_material", ground_material(c, hole=True))
+
+
+def actors():
+    return unreal.get_editor_subsystem(unreal.EditorActorSubsystem).get_all_level_actors()
+
+
+def clear(name):
+    eas = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
+    old = [a for a in actors() if (str(a.get_folder_path()) + "/").startswith(f"Fort/{name}/") or name == "landscape" and isinstance(a, unreal.LandscapeProxy)]
+    for a in old:
+        eas.destroy_actor(a)
+    if old:
+        log(f"fort {name}: removed {len(old)} actors")
+
+
+def main():
+    want = os.environ.get("SSF_STAGE", "all")
+    names = [s for s in STAGES if s != "landmaterial"] if want == "all" else [s.strip() for s in want.split(",")]
+    for n in names:
+        if n not in STAGES:
+            raise SystemExit(f"unknown stage {n}: " + ", ".join(STAGES))
+    c = context()
+    if EAL.does_asset_exist(MAP):
+        unreal.EditorLoadingAndSavingUtils.load_map(MAP)
+    else:
+        unreal.EditorLevelLibrary.new_level(MAP)
+    if not unreal.EditorLevelLibrary.get_editor_world().get_path_name().startswith(MAP):
+        raise RuntimeError("the level is not open: " + unreal.EditorLevelLibrary.get_editor_world().get_path_name())
+    failed = []
+    for n in names:
+        t0 = time.time()
+        fn = {"landscape": stage_landscape, "landmaterial": stage_landmaterial}.get(n)
+        if not fn:
+            if not os.path.exists(os.path.join(HERE, f"fort_{n}.py")):
+                log(f"fort {n}: no module fort_{n}.py yet")
+                continue
+            try:
+                sys.modules.pop(f"fort_{n}", None)
+                fn = importlib.import_module(f"fort_{n}").build
+            except Exception:  # noqa: BLE001
+                log(f"fort {n} FAILED: " + traceback.format_exc())
+                failed.append(n)
+                continue
+        if n != "landmaterial":
+            clear(n)
+        BL.STAGE[0] = f"Fort/{n}"
+        try:
+            fn(c)
+        except Exception:  # noqa: BLE001        the other stages go on, and what they built is saved
+            if len(names) == 1:
+                raise
+            log(f"fort {n} FAILED: " + traceback.format_exc())
+            failed.append(n)
+        finally:
+            BL.STAGE[0] = None
+        log(f"fort {n}: {time.time() - t0:.0f} s")
+    save = unreal.EditorLevelLibrary.save_current_level
+    ok = save()
+    marker = os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_saved_dir()), "Overhaul", "queue", "saving")
+    t0 = time.time()
+    try:
+        while not ok and time.time() - t0 < 90:
+            if os.path.isdir(os.path.dirname(marker)):
+                open(marker, "w").close()
+            time.sleep(5)
+            ok = save()
+    finally:
+        if os.path.exists(marker):
+            os.remove(marker)
+    if not ok:
+        raise RuntimeError("the map could NOT be saved, another program holds Content/Maps/Tormenta.umap")
+    # leave the map: an editor that has it open keeps the others from saving it
+    unreal.EditorLoadingAndSavingUtils.load_map("/Engine/Maps/Entry")
+    log("Tormenta saved" + (", FAILED stages: " + ", ".join(failed) if failed else ""))
+
+
+if __name__ == "__main__":
+    main()

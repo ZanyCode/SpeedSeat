@@ -25,7 +25,7 @@ def main():
     tracked = set(git("ls-files", "Content"))
     changed = set(git("diff", "HEAD", "--name-only", "--relative", "--", "Content"))
 
-    seeds, folders, missing = {"/Game/Maps/Island": "map"}, set(), {}
+    seeds, folders, missing = {"/Game/Maps/Island": "map", "/Game/Maps/Tormenta": "map"}, set(), {}
     for top, ends in (("Source", (".cpp", ".h")), ("Config", (".ini",)), ("Content/Data", (".csv", ".json", ".txt"))):
         for root, _, names in os.walk(os.path.join(PROJECT, top)):
             for n in names:
@@ -51,7 +51,7 @@ def main():
         i = bisect.bisect_left(names, name)
         return i < len(names) and names[i].startswith(name)
 
-    seen, todo = {}, [(lower.get(k.lower(), k), v) for k, v in seeds.items()]
+    seen, todo = {}, [(lower.get(k.lower(), k), v) for k, v in seeds.items() if k.lower() in lower]
     while todo:
         name, why = todo.pop()
         if name in seen:

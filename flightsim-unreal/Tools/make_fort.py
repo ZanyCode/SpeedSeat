@@ -8,6 +8,7 @@ Outputs in Tools/out/:
   fort_holes.r8      255 = no ground here (blast door, submarine pen, silo shaft)
   fort_meta.json     heights and world positions of runway, pads, launchers, roads, openings, coast. ALL POSITIONS IN WORLD METRES
   fort_preview.png   map, north up
+  textures/T_FortColor, T_FortMasks, T_FortCover   for the ground material (channels as in make_island.py)
 """
 import json
 import math
@@ -423,12 +424,76 @@ meta = {
 json.dump(meta, open(os.path.join(OUT, "fort_meta.json"), "w", encoding="utf-8"), indent=1, ensure_ascii=False)
 np.savez_compressed(os.path.join(OUT, "fort_fields.npz"), h=h, dl=dl, bay=bay, flow=FLOW, road_d=road_d, north=north, holes=holes, runway_d=runway_d, pads=np.minimum.reduce(list(pad_d.values())), shelf=shelf)
 
+# ---------------------------------------------------------------- what grows and lies where, colours
+def mix(a, b, t):
+    t = np.clip(t, 0, 1)[..., None]
+    return a * (1 - t) + b * t
+
+
+def C(*c):
+    return np.array(c, np.float32)
+
+
+gx, gy = np.gradient(ndimage.gaussian_filter(h, 0.8), SP)
+slope = np.degrees(np.arctan(np.hypot(gx, gy)))
+dl = signed(h > 0)
+work_d = np.minimum.reduce([*pad_d.values(), runway_d])         # distance to everything that people built
+used = np.maximum(ss(14, 2, work_d), ss(8.5, 5.0, road_d))
+_z1, _z2, _z3 = noise(14, 4, seed=301), noise(44, 3, seed=302), noise(180, 3, seed=303)
+hollow = np.zeros((N, N), np.float32)                          # > 0 in hollows, < 0 on ribs
+for _s, _w in ((3, 0.5), (9, 0.8), (26, 0.7)):
+    _dh = ndimage.gaussian_filter(h, _s) - h
+    hollow += _w * np.clip(_dh / (0.35 * _s), -1.5, 1.5)
+hollow = np.clip(hollow, -1.5, 1.5)
+SAND = ss(3.4, 1.6, h + 1.4 * _z3) * ss(70, 25, dl + 60 * _z2) * ss(26, 14, slope) * (h > -30) * (1 - used * (h > 1.5))
+SAND = np.where(h < 0.3, ss(34, 20, slope), SAND).astype(np.float32)
+# bare rock and ash: steep, high, on the ribs; green climbs in the hollows of the lee side
+LAVA = np.clip(ss(33, 41, slope + 10 * _z3) + ss(150, 215, h + 70 * _z1 - 45 * hollow + 30 * _z2) + ss(0.30, 0.55, _z1 - 0.35 * hollow) * ss(30, 60, h), 0, 1) * (h > 0.5) * (1 - SAND)
+WOOD = ss(-0.02, 0.20, _z1 * 0.7 + _z2 * 0.55 + 0.24 * hollow + 0.10 * north - 0.02) * ss(3.5, 7, h) * ss(205, 140, h) * ss(39, 30, slope) * (1 - 0.9 * LAVA) * (1 - SAND)
+WOOD = WOOD * ss(16, 34, work_d) * ss(9, 17, road_d)
+OPENL = np.clip(1 - WOOD - LAVA - SAND, 0, 1) * (h > 0)
+GREEN = ss(-0.12, 0.22, 0.45 * _z2 + 0.5 * hollow + 0.3 * _z3 + 0.25 * _z1)
+STREAM = ss(*np.percentile(FLOW[h > 2], [96.5, 99.4]), FLOW) * (h > 1.5) * (1 - used) if FLOW.max() > 0 else FLOW
+col = mix(C(0.215, 0.178, 0.088), C(0.098, 0.112, 0.042), GREEN * 0.9)
+col = mix(col, C(0.150, 0.098, 0.066), ss(0.10, 0.40, _z3 - 0.5 * _z2 - 0.2 * hollow) * 0.6)
+col = mix(col, C(0.066, 0.076, 0.030), WOOD)
+_bas = mix(C(0.058, 0.053, 0.050), C(0.092, 0.080, 0.070), ss(-0.15, 0.3, _z2 + 0.5 * _z3))
+_bas = mix(_bas, C(0.108, 0.054, 0.036), ss(0.06, 0.34, noise(20, 4, seed=304)) * 0.75)         # rusty scoria
+_bas = mix(_bas, C(0.140, 0.114, 0.086), ss(0.12, 0.40, noise(26, 4, seed=305)) * ss(70, 130, h) * 0.55)          # pale ash
+_bas = mix(_bas, C(0.030, 0.028, 0.029), ss(0.15, 0.7, hollow) * 0.55)
+col = mix(col, _bas, LAVA)
+col *= (0.86 + 0.42 * _z3)[..., None]
+_beach = mix(C(0.080, 0.074, 0.068), C(0.150, 0.136, 0.116), ss(-0.25, 0.3, _z2) * ss(0.2, 2.2, h))         # black volcanic sand
+col = mix(col, _beach, SAND)
+col = mix(col, C(0.120, 0.104, 0.082), STREAM * 0.8)
+col = mix(col, C(0.165, 0.140, 0.108) * (1 + 0.35 * _z3)[..., None], used)
+under = mix(C(0.330, 0.310, 0.255), C(0.150, 0.160, 0.140), ss(-2, -20, h) * 0.8 + ss(0.1, 0.4, _z2) * 0.5 * ss(-1, -4, h))
+under = mix(under, C(0.075, 0.078, 0.066), north * 0.7 + ss(-20, 20, bay) * 0.5)
+_rim = np.exp(-((sea_d / _rw - 1.0) / 0.16) ** 2) * shelf * (h < 0) * (bay < 0)
+under = mix(under, C(0.110, 0.104, 0.080), _rim * (0.65 + 0.5 * _z2))
+under = mix(under, _beach, ss(-1.4, -0.2, h))
+col = np.where((h < 0)[..., None], under, col)
+
+
+def tex_out(name, chans, size=2048):
+    """every channel on its own: Pillow multiplies RGB with alpha before it resizes an RGBA image"""
+    os.makedirs(os.path.join(OUT, "textures"), exist_ok=True)
+    b = [Image.fromarray(np.ascontiguousarray((np.clip(c, 0, 1) * 255 + 0.5).astype(np.uint8).T), "L").resize((size, size), Image.BICUBIC) for c in chans]
+    Image.merge("RGBA" if len(b) == 4 else "RGB", b).save(os.path.join(OUT, "textures", name))
+
+
+_g = np.clip(col, 0, 1) ** (1 / 2.2)
+tex_out("T_FortColor.png", [_g[..., 0], _g[..., 1], _g[..., 2], 1 - SAND])
+# R canopy, G shade of the trees (written by fort_nature later), B gravel (roads, beds of the streams), A bare rock
+ROADW = ss(4.6, 2.6, road_d + 1.2 * _z3)
+tex_out("T_FortMasks.png", [WOOD, WOOD * 0.35, np.maximum(ROADW * 0.9, STREAM * 0.8), LAVA])
+tex_out("T_FortCover.png", [OPENL * (1 - 0.8 * used), WOOD, SAND, np.zeros_like(h)])
+
 # ---------------------------------------------------------------- preview
 gx, gy = np.gradient(h, SP)
 nz = 1 / np.sqrt(1 + gx * gx + gy * gy)
 shade = np.clip((gx * 0.55 - gy * -0.45 + 0.75) * nz, 0, 1.3)           # light from the south-west
-land_c = np.stack([np.interp(h, (0, 3, 25, 120, 265), v) for v in ((0.72, 0.42, 0.36, 0.38, 0.50), (0.66, 0.47, 0.42, 0.36, 0.47), (0.48, 0.27, 0.25, 0.30, 0.44))], -1)
-land_c = np.where((nz < 0.72)[..., None], (0.24, 0.22, 0.21), land_c) * shade[..., None]
+land_c = np.clip(col, 0, 1) ** (1 / 2.2) * 1.25 * np.clip(shade, 0.25, 1.3)[..., None]
 sea_c = np.stack([np.interp(-h, (0, 4, 14, 40, 60), v) for v in ((0.35, 0.22, 0.10, 0.05, 0.03), (0.72, 0.60, 0.42, 0.26, 0.20), (0.70, 0.62, 0.50, 0.38, 0.32))], -1)
 pic = np.where((h > 0)[..., None], land_c, sea_c)
 for z in range(20, 260, 20):

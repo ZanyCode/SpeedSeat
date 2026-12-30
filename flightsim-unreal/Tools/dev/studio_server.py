@@ -30,7 +30,7 @@ def run_file(path, env):
         os.environ.pop(k)
     os.environ.update({k: str(v) for k, v in env.items()})
     os.environ.pop("SSF_QUIT", None)
-    for m in ("stage", "build_level", "places", "saving"):       # always the current version of the shared modules
+    for m in ("stage", "build_level", "build_fort", "places", "saving"):       # always the current version of the shared modules
         sys.modules.pop(m, None)
     g = {"__name__": "__main__", "__file__": path}
     exec(compile(open(path, encoding="utf-8").read(), path, "exec"), g)

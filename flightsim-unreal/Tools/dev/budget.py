@@ -137,7 +137,7 @@ def texture(path):
 def main():
     use, overrides, scatter, extra = {}, {}, {}, set()
     if WITH_MAP:
-        unreal.EditorLoadingAndSavingUtils.load_map("/Game/Maps/Island")
+        unreal.EditorLoadingAndSavingUtils.load_map(os.environ.get("BUDGET_LEVEL", "/Game/Maps/Island"))
         use, overrides, scatter = placed()
         for a in unreal.get_editor_subsystem(unreal.EditorActorSubsystem).get_all_level_actors():
             if isinstance(a, unreal.LandscapeProxy) and prop(a, "landscape_material"):
