@@ -55,10 +55,12 @@ for i in range(48):
     put(names[(i * 5) % len(names)], ("walk", "talk", "stand", "listen", "wave", "march", "look_up", "pockets")[i % 8], (80 + (i * 7 % 12) * 1.7, (i * 5 % 16) * 1.5, 0), i * 77 % 360, i, (i * .37) % 1)
 # the bunker with its people, far away from the rest
 bx, by, bz = W.P.BUNKER
-hull = unreal.load_asset("/Game/Flight/Fort/Buildings/bunker")
+for part in ("bunker", "crewrooms"):
+    hull = unreal.load_asset("/Game/Flight/Fort/Buildings/" + part)
+    if hull:
+        a = unreal.EditorLevelLibrary.spawn_actor_from_class(unreal.StaticMeshActor, unreal.Vector(20000, 0, 0))
+        a.static_mesh_component.set_static_mesh(hull)
 if hull:
-    a = stage.spawn(unreal.StaticMeshActor, (20000, 0, 0)) if hasattr(stage, "spawn") else unreal.EditorLevelLibrary.spawn_actor_from_class(unreal.StaticMeshActor, unreal.Vector(20000, 0, 0))
-    a.static_mesh_component.set_static_mesh(hull)
     c = types.SimpleNamespace(world=lambda x, y: (x - bx + 200, y - by), H=lambda x, y: 0.0)
     W.FRAMES["bunker"] = (bx, by, 0.0, 0.0)
     W.build(c, only=("bunker",))
