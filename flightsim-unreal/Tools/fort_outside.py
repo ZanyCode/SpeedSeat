@@ -1040,7 +1040,7 @@ def _container(k, col, mark):
             for z in (0.4, 1.0, 1.6, 2.2):
                 k.box(2.99, 3.06, *sorted((s * 1.05, s * 1.16)), z, z + 0.09, F, bottom=True)
         k.box(3.0, 3.004, -0.02, 0.02, 0.18, 2.44, BLACK)
-        k.print_(mark, (3.012, 0.55, 2.02), (0, 1, 0), (0, 0, 1), w=0.80)
+        k.print_(mark, (3.014, 0.56, 2.05), (0, 1, 0), (0, 0, 1), w=0.42)          # between the rods of the door
         for s in (-1, 1):
             k.print_(mark, (1.9, s * 1.206, 2.12), (-s, 0, 0), (0, 0, 1), w=1.55)
     k.quiet -= 1
@@ -1579,7 +1579,7 @@ def radome(k):
         else:
             s_ = (z - z0) / 7.6 - 0.42
             R = 7.6 * math.sqrt(max(0.0, 1 - s_ * s_)) * 0.93 - 0.12
-        if R < 1.0:
+        if R < 1.0 or z < 2.6:                                                           # below that stand bar, speakers and people in front of the wall
             continue
         c, s_ = math.cos(a), math.sin(a)
         w = r.uniform(0.10, 0.2)

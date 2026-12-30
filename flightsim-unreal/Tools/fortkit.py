@@ -348,7 +348,7 @@ class FK(kitmesh.K):
         a, b = (L / 2, 0.09) if along == "x" else (0.09, L / 2)
         w_, d_ = St("f_bare", (0.62, 0.62, 0.58), dirt=False), St("smooth", (0.10, 0.10, 0.10), dirt=False)
         T = (lambda u, v, h: (x + u, y + v, z + h)) if along == "x" else (lambda u, v, h: (x - v, y + u, z + h))
-        sec = lambda u: [T(u, v, h) for v, h in ((-0.17, -0.095), (-0.165, -0.085), (-0.06, -0.035), (-0.05, 0.0), (0.05, 0.0), (0.06, -0.035), (0.165, -0.085), (0.17, -0.095), (0.055, -0.045), (-0.055, -0.045))]      # noqa: E731
+        sec = lambda u: [T(u, v, h) for v, h in ((-0.17, -0.095), (-0.165, -0.085), (-0.06, -0.035), (-0.05, 0.03), (0.05, 0.03), (0.06, -0.035), (0.165, -0.085), (0.17, -0.095), (0.055, -0.045), (-0.055, -0.045))]      # noqa: E731
         self.loft([sec(-L / 2 - 0.05), sec(L / 2 + 0.05)], w_, smooth=False, ends=(True, True))      # reflector of sheet steel with two tubes in sockets
         for v in (-0.075, 0.075):
             for u0, u1, r_, s_ in ((-L / 2 + 0.03, L / 2 - 0.03, 0.019, Glow(col, 3.4)), (-L / 2 - 0.03, -L / 2 + 0.03, 0.024, d_), (L / 2 - 0.03, L / 2 + 0.03, 0.024, d_)):

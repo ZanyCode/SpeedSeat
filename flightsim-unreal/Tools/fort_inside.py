@@ -1285,6 +1285,8 @@ def pen_house(k):
         k.quiet -= 1
         for a, b in (((6.4, 1.6), (6.4, 6.4)), ((6.4, 6.4), (-6.4, 6.4)), ((-6.4, 6.4), (-6.4, -6.4)), ((-6.4, -6.4), (6.4, -6.4)), ((6.4, -6.4), (6.4, -1.6))):
             k.rail(a, b, 0.0, OCH, gap=0.9)
+            for e in (a, b):
+                k.beam((*e, 0.0), (*e, 1.06), 0.05, 0.05, OCH, up=X)                 # a post at each end
             k.block(*sorted((a[0] - 0.04, b[0] + 0.04)), *sorted((a[1], b[1] + 0.05)), 0, 1.0) if a[0] == b[0] else k.block(*sorted((a[0], b[0])), a[1] - 0.05, a[1] + 0.05, 0, 1.0)
         k.quiet += 1
     for i in range(n):                                                                                   # slab with the round hole
