@@ -18,6 +18,7 @@ enum class EFortSource : uint8
 	Flood,         // floodlight: light cone along the source's X axis, pool of light where it hits
 	Red,           // obstacle light that comes and goes
 	Window,        // light that falls out of lit windows onto the ground before the house; nothing to see of the source itself
+	Gate,          // light that falls out of a wide open, lit hall or tunnel onto the ground before it; comes from the tags of the rooms (FortRoom:...)
 	Num
 };
 

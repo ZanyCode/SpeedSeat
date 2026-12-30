@@ -25,13 +25,38 @@ float direct = dot(p * p, a.rgb) + dot(q * q, b.rgb) + 0.9 * b.b * pow(q.z, 5.0)
 float all = (a.r + a.g + a.b + b.r + b.g + b.b) / 6.0;
 float3 tint = C.rgb;
 float3 light = SunCol.rgb * direct + SkyCol.rgb * (0.65 * a.g + 0.55 * all) + (SunCol.rgb * max(Sun.z, 0.0) * 0.10 + SkyCol.rgb * 0.15) * b.g;
-light += float3(1.0, 0.36, 0.09) * max(S.x, 0.0) * Fire * 0.25 * (b.g + 0.3 * all);
 light *= lerp(0.45, 1.22, saturate(a.g * 1.7));      // folds
-float alpha = a.a * C.a * soft;
-light += float3(1.0, 0.88, 0.70) * max(-M.y, 0.0) * (0.5 * all + 0.5 * a.g);      // lamps beside it
 float2 e = frac(U0 * float2(8.0, 4.0)) * 2.0 - 1.0;
+float alpha = 0.0;
+if (S.x > -0.5)
+{
+    // billows: a picture of heights that slides and boils inside the puff tears its edge and gives every bulge a lit and a shaded side. S.x = glow + 0.25 + 4 * number of the puff (0.25: these numbers are rounded on the way)
+    float num = floor(S.x * 0.25);
+    float2 at = float2(frac(num * 0.618), frac(num * 0.381));
+    float4 n1 = Texture2DSample(N, NSampler, e * 0.26 + at + float2(0.0, Time * 0.030)), n2 = Texture2DSample(N, NSampler, e * 0.62 - at + float2(Time * 0.022, Time * 0.055));
+    float h = n1.r * 0.62 + n2.r * 0.38;
+    float body = saturate(a.a * 1.25 + 0.10 * (1.0 - dot(e, e)));
+    alpha = smoothstep(0.02, 0.78, body * 1.32 - (1.0 - h) * 0.55 - n2.a * 0.20) * C.a * soft;
+    float2 g = (n1.gb - 0.5) * 1.5 + (n2.gb - 0.5) * 1.9;
+    float3 nrm = normalize(float3(e.x * 0.75 - g.x * 1.6, -e.y * 0.75 + g.y * 1.6, 0.55));
+    float lit = saturate(dot(nrm, l) * 0.62 + 0.38);
+    float3 shade = lerp(0.30, 1.75, lit * lit);
+    light = SunCol.rgb * direct * shade + SkyCol.rgb * (0.65 * a.g + 0.55 * all) * lerp(0.60, 1.25, saturate(nrm.y * 0.5 + 0.5)) + (SunCol.rgb * max(Sun.z, 0.0) * 0.10 + SkyCol.rgb * 0.15) * b.g;
+    light *= lerp(0.62, 1.15, h);      // creases
+    light += float3(1.0, 0.36, 0.09) * max(S.x - 0.3 - 4.0 * num, 0.0) * Fire * 0.25 * (b.g + 0.3 * all) * lerp(0.4, 1.7, saturate(0.5 - nrm.y * 0.6));      // the fire shines from below
+}
+light += float3(1.0, 0.88, 0.70) * max(-M.y, 0.0) * (0.5 * all + 0.5 * a.g);      // lamps beside it
 float r2 = saturate(1.0 - dot(e, e));
-float h = (S.x < -2.5 ? r2 * r2 / (1.0 + 26.0 * (1.0 - r2)) : S.x < -1.5 ? r2 * r2 * r2 : b.a) * max(M.y, 0.0);      // sparks and coals are a few pixels wide, there the atlas is only a flat square
+float shape = 0.0;
+if (S.x < -2.5)      // glare of a lamp, uneven all round; under -3.5 its long broken reflection on the water
+{
+    float r = length(e);
+    float2 uw = S.x < -3.5 ? float2(e.x * 0.07 + abs(S.y), e.y * 1.6 + Time * 0.05) : e / max(r, 0.01) * 0.11 + 0.37;
+    float w = Texture2DSampleLevel(N, NSampler, uw, S.x < -3.5 ? 0.0 : 2.0).r;
+    float q = S.x < -3.5 ? abs(e.x + (w - 0.5) * 0.5) * 1.6 : 0.0;
+    shape = S.x < -3.5 ? saturate(1.0 - q * q) * saturate(1.0 - e.y * e.y) * (0.12 + smoothstep(0.30, 1.0, w + 0.15 * (1.0 - abs(e.y)))) : r2 * r2 * lerp(0.35, 1.45, w * w) / (1.0 + 34.0 * r * r);
+}
+float h = (S.x < -2.5 ? shape : S.x < -1.5 ? r2 * r2 * r2 : b.a) * max(M.y, 0.0);      // sparks and coals are a few pixels wide, there the atlas is only a flat square
 float3 glow = S.x < -0.5 ? tint * h : (float3(1.0, 0.17, 0.016) * h + float3(1.0, 0.50, 0.10) * h * h * 1.6 + float3(0.95, 0.85, 0.50) * h * h * h * h * 1.5) * C.a;
 glow *= Fire * soft;
 float cover = S.x < -0.5 ? 0.0 : saturate(h * 1.7) * C.a * soft;      // a flame hides what is behind it, or it turns pale before the sky
@@ -56,15 +81,15 @@ float lace = lerp(a1 * 0.58 + a2 * 0.42, 0.52, flat_ * 0.8), torn = lerp(0.45, 1
 float b = s - len * 0.90;
 float wc = beam * (0.46 + 0.58 * (1.0 - exp(-max(b, 0.0) / (6.0 * beam)))) * (0.70 + 0.65 * big);
 float core = smoothstep(wc * 1.15, wc * 0.35, y) * smoothstep(0.0, 1.5, b);
-float c = core * (0.95 * exp(-age / 4.0) + 0.72 * exp(-age / 15.0) * torn);
+float c = core * (1.25 * exp(-age / 5.0) + 0.55 * exp(-age / 11.0) * torn);
 float ya = beam * 0.34 * saturate(s / (len * 0.22)) + 0.30 * max(s - len * 0.18, 0.0) + (big - 0.5) * 0.10 * min(s, 14.0);
 float o = y - ya, wa = 0.60 + 0.085 * min(s, 60.0);
 float arm = (o > 0.0 ? exp(-o * o / (0.16 * wa * wa)) : exp(o / (1.25 * wa))) * smoothstep(-0.5, 0.8, s) * exp(-max(age - 1.2, 0.0) / 6.0) * saturate(0.60 + fast * 1.0) * lerp(1.0, torn, saturate(s / 20.0));
 float ws = 0.07 * s + 1.2, eo = (y - 0.33 * s) / ws;      // the waves that run out to both sides, one behind the other
 float env = exp(-eo * eo) * smoothstep(2.0, 12.0, s) * smoothstep(125.0, 50.0, s) * saturate(0.55 + fast) * on;
 float cr = sin((y * 0.82 - s * 0.57) * 6.2832 / (2.2 + 4.0 * fast) + (big - 0.5) * 3.0) * env;
-float edge = max(max(c, arm * 0.95), saturate(cr - 0.35) * 0.9 * exp(-age / 6.0)), t = 1.02 - edge * 1.05;
-float foam = smoothstep(t - 0.25 * flat_, t + 0.34 + 0.55 * flat_, lace) * saturate(edge * 5.0) * on;
+float edge = max(max(c, arm * 0.95), saturate(cr - 0.35) * 0.9 * exp(-age / 6.0)), t = 0.98 - edge * 1.15;      // closed where it is churned, then holes, at last a thin veil: what is left of the lace fades instead of standing there as white flakes
+float foam = smoothstep(t - 0.12 - 0.25 * flat_, t + 0.46 + 0.45 * flat_, lace) * smoothstep(0.10, 0.75, edge) * on;
 float milk = saturate(core * exp(-age / 6.0) * (0.72 + 0.28 * fast) + arm * 0.30) * on * (0.6 + 0.5 * big);      // air under the surface: turquoise and dull
 float3 L = SunCol.rgb * (0.27 * saturate(Sun.z) + 0.03) + SkyCol.rgb * 0.42;
 float f = foam * (0.60 + 0.36 * edge);
@@ -100,7 +125,7 @@ return base * tint * side * U1.y * smoothstep(15.0, 5.0, h) * smoothstep(-6.0, -
 """
 
 
-def texture(name):
+def texture(name, wrap=False):
     t = unreal.AssetImportTask()
     t.filename, t.destination_path, t.destination_name = os.path.join(SRC, name + ".png"), DEST, name
     t.automated = t.replace_existing = t.save = True
@@ -109,8 +134,8 @@ def texture(name):
     x.set_editor_property("srgb", False)
     x.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_BC7)
     x.set_editor_property("lod_group", unreal.TextureGroup.TEXTUREGROUP_EFFECTS)
-    x.set_editor_property("address_x", unreal.TextureAddress.TA_CLAMP)
-    x.set_editor_property("address_y", unreal.TextureAddress.TA_CLAMP)
+    for side in ("address_x", "address_y"):
+        x.set_editor_property(side, unreal.TextureAddress.TA_WRAP if wrap else unreal.TextureAddress.TA_CLAMP)
     EAL.save_loaded_asset(x)
     return x
 
@@ -145,6 +170,7 @@ def material(ta, tb):
     r = B.hlsl(m, SHADER, {
         "TA": B.tex_object(m, ta, -900, 100), "TB": B.tex_object(m, tb, -900, 200),
         "U0": uv(m, 0, 300), "U1": uv(m, 1, 380), "M": uv(m, 2, 460), "S": uv(m, 3, 540), "C": rgba,
+        "N": B.tex_object(m, texture("T_FortNoise", True), -900, 1260), "Time": B.expr(m, E.MaterialExpressionTime, -900, 1340),
         "Tx": B.expr(m, E.MaterialExpressionVertexTangentWS, -900, 620), "Tz": B.expr(m, E.MaterialExpressionVertexNormalWS, -900, 700),
         "SD": B.expr(m, E.MaterialExpressionSceneDepth, -900, 780), "PD": B.expr(m, E.MaterialExpressionPixelDepth, -900, 860),
         "Sun": vector(m, "SunDir", (0, 0, 1, 0), 940), "SunCol": vector(m, "SunCol", (3, 2.9, 2.8, 0), 1020), "SkyCol": vector(m, "SkyCol", (0.6, 0.8, 1.1, 0), 1100),

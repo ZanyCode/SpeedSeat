@@ -224,6 +224,28 @@ def single():
     put(31, np.dstack([zero] * 4), np.dstack([zero, zero, zero, lamp * np.clip((1 - rr) * 4, 0, 1)]))
 
 
+def noise(n=512):
+    """T_FortNoise: billows that repeat at the edges. R = height, G/B = its slope to the right / downwards (0.5 = level), A = finer, torn wisps"""
+    r = np.random.default_rng(5)
+    y, x = (np.mgrid[0:n, 0:n] + 0.5) / n
+
+    def cells(k):
+        p = (np.stack(np.meshgrid(np.arange(k), np.arange(k)), -1).reshape(-1, 2) + r.uniform(0.08, 0.92, (k * k, 2))) / k
+        d = np.full((n, n), 9.0)
+        for a, b in p:
+            u, v = np.abs(x - a), np.abs(y - b)
+            d = np.minimum(d, np.hypot(np.minimum(u, 1 - u), np.minimum(v, 1 - v)))
+        return np.sqrt(np.clip(1 - (d * k * 0.95) ** 2, 0, 1))          # round tops, sharp creases between them
+    h = cells(4) * 0.50 + cells(8) * 0.27 + cells(16) * 0.15 + cells(32) * 0.08
+    h = nd.gaussian_filter(h, 1.0, mode="wrap")
+    h = (h - np.percentile(h, 1)) / (np.percentile(h, 99) - np.percentile(h, 1))
+    gx, gy = (np.roll(h, -2, 1) - np.roll(h, 2, 1)) * n / 4, (np.roll(h, -2, 0) - np.roll(h, 2, 0)) * n / 4
+    w = sum(nd.gaussian_filter(r.normal(0, 1, (n, n)), s, mode="wrap") * s ** 1.15 for s in (2.0, 4.0, 8.0, 16.0))
+    w = 0.5 + 0.22 * w / w.std()
+    q = np.dstack([h, 0.5 + gx / 24, 0.5 + gy / 24, w]).clip(0, 1)
+    Image.fromarray((q * 255 + 0.5).astype(np.uint8), "RGBA").save(os.path.join(OUT, "T_FortNoise.png"))
+
+
 def save():
     for name, p in (("A", A), ("B", B)):
         rgb, al = p[..., :3].copy(), A[..., 3:4]
@@ -247,6 +269,9 @@ def save():
     print("saved")
 
 
+if sys.argv[1:] == ["noise"]:
+    noise()
+    sys.exit()
 todo = sys.argv[1:] or ["puffs", "fire", "single"]
 for name, p in (("A", A), ("B", B)):       # parts can be made again alone
     old = os.path.join(OUT, f"part{name}.npy")
