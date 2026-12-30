@@ -24,7 +24,7 @@ sys.path.insert(0, TOOLS)
 import fort_buildings_places as P  # noqa: E402
 
 importlib.reload(P)
-INSIDE = {"bunker": 90, "secret": 70, "tunnel": 60, "silo": 260, "pen": 420, "pen_stairs": 60}                     # metres at which a room is drawn, from its hull
+INSIDE = {"bunker": 90, "crewrooms": 45, "secret": 70, "tunnel": 60, "silo": 260, "pen": 420, "pen_stairs": 60}                     # metres at which a room is drawn, from its hull
 LOD_DIST = {"small": (25.0, 80.0), "house": (70.0, 230.0), "large": (120.0, 380.0)}
 SMALL = {"veg", "campfire", "stones", "planter", "signpost", "shade", "drums", "guardhouse", "barrier_post", "barrier_arm", "fence_sec", "flagpole", "flag", "goal", "scoreboard", "genset", "crates", "tyres"}
 LARGE = {"hq", "fort_tower", "water_tower", "shelter_1", "shelter_2", "shelter_3", "shelter_4", "store", "workshop", "radome", "portal", "pen_portal", "silo_top", "crane_base", "crane_top", "mast"}
@@ -552,7 +552,7 @@ def build(c):
 
     # ---- below the ground
     put("portal", *P.BUNKER, single=True)
-    for name in ("bunker", "secret", "tunnel"):
+    for name in ("bunker", "crewrooms", "secret", "tunnel"):
         put(name, *P.BUNKER, single=True)
     for name in ("silo_top", "silo"):
         put(name, *P.SILO, single=True)

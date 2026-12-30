@@ -315,7 +315,7 @@ class FK(kitmesh.K):
                     for th, ph in D:
                         d = n * math.cos(th) + (t * math.cos(ph + spin) + b * math.sin(ph + spin)) * math.sin(th)
                         loc, _, fi, dist = tree.ray_cast(s, d, 160.0)
-                        if loc is None and self.closed:              # an opening into the next room, which is another mesh
+                        if loc is None and (self.closed(s) if callable(self.closed) else self.closed):              # an opening into the next room, which is another mesh
                             g += Vector((0.16, 0.135, 0.10))
                         elif loc is None:
                             sky += 1.0 if d.z > 0.0 else 0.35

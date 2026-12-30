@@ -13,7 +13,7 @@ from mathutils import Vector
 from fort_outside import BAG, BLACK, CON2, CON3, DARKM, F3, METAL, OCH, OLIVE, OLIVE2, REDL, ROOFG, SAND, SHEETG, STEEL, bags, deckchair, win, wrap
 from fortkit import EARTH, Glow, St
 
-FLAT = ("bunker", "secret", "tunnel", "silo", "pen", "pen_stairs")
+FLAT = ("bunker", "crewrooms", "secret", "tunnel", "silo", "pen", "pen_stairs")
 Z_PLATEAU = 65.7
 
 
@@ -263,6 +263,7 @@ def portal(k):
 
 def bunker(k):
     k.inside = True
+    k.closed = lambda p: p.x > 30.0              # daylight only in the entrance; the crew's rooms are a mesh of their own
     k.grid = 1.15
     TX = 28.0
     # entrance tunnel, vaulted
@@ -329,12 +330,21 @@ def bunker(k):
         k.beam((33.0 + 0.04 * i, -1.75, 0.1), (33.0 + 0.1 * i - 0.1, -1.72, 0.95), 0.05, 0.05, (RED_, RUB, BLU)[i])
     k.quiet -= 1
     lagezentrum(k, 40.0, 60.0, c + 0.4, 18.4)
-    crew(k, -c - 0.4)
     # head of the secret stairs
     x0, x1, y0, y1 = 61.8, 64.8, c + 0.4, 5.0
     room(k, x0, x1, y0, y1, 0, 2.7, wall=RAW, band=None, floor=FLOOR, ceil=RAW, doors={"y-": [(62.6, 64.2, 2.3)], "x+": [(2.6, 4.8, 2.55)]}, reveal=False)
     k.cage((63.2, 5.0, 2.2), NY, 1.6, (1.0, 0.45, 0.2))
     k.plate("cellar", (x0 + 0.03, 3.7, 1.7), Y, Z, w=1.6)
+    k.inside = False
+
+
+def crewrooms(k):
+    """south of the corridor; separate from it, so that it is only drawn when near"""
+    k.inside = k.closed = True
+    k.grid = 1.15
+    for x in (37.8, 50.9, 61.7, 70.8):                                                                    # light that falls in from the corridor
+        k.lamp((x, -1.2, 2.3), 0.9, (1.0, 0.95, 0.84), 0.4)
+    crew(k, -2.4)
     k.inside = False
 
 
@@ -1220,4 +1230,4 @@ def pen_house(k):
         k.box(5.5, 5.9, -3.8, -1.9, 0.38, 0.44, BAG)
 
 
-NAMES = "portal bunker secret tunnel silo silo_top pen_portal pen pen_stairs pen_house".split()
+NAMES = "portal bunker crewrooms secret tunnel silo silo_top pen_portal pen pen_stairs pen_house".split()
