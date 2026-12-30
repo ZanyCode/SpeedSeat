@@ -56,6 +56,7 @@ float3 paint = VC.rgb * VC.rgb;
 if (below > 6.5 && below < 7.5) return paint * U3.x * 3.18;                           // lamps
 L += sky * float3(0.36, 0.42, 0.50) * lerp(1.0, 0.03, Night);
 float k = S - 20.0, up = saturate(abs(VN.z) * 2.5 - 1.2); float3 p = LWCToFloat(P) * 0.01;
+float mix2 = smoothstep(0.42, 0.62, Na.r); if (k < 3.5) { C = lerp(C, C2, mix2 * 0.85); }          // a second, larger look of the same surface in patches: no repeating stain
 float hide = k > 11.5 && k < 12.5 ? 1.0 - 0.55 * smoothstep(0.7, 1.6, sin(p.x * 0.61 + 1.3 * sin(p.z * 0.9)) + sin(p.y * 0.47 + 1.7 * sin(p.z * 0.7 + p.x * 0.23))) : 0.0;      // sheets: rust only in some places, so that the pattern does not repeat
 C.a = lerp(C.a, 1.0, hide); C.rgb = lerp(C.rgb, float3(0.74, 0.74, 0.74) * N.a, hide * saturate(1.0 - C.g / max(C.r, 0.01)) * 2.0 > 0.12 ? hide : 0.0);
 float3 c = C.rgb * lerp(float3(1, 1, 1), paint, C.a) * lerp(0.80, 1.0, VC.a) * (0.93 + 0.14 * Na.r) * lerp(0.55, 1.0, N.a);
@@ -116,6 +117,12 @@ SKIN_COL = """
 float k = round(U1.x) - 20.0, a = Na.r, b = Nb.r;
 float3 paint = VC.rgb * VC.rgb, c = C.rgb * lerp(float3(1, 1, 1), paint, C.a) * lerp(0.6, 1.0, N.a);
 float wet = U2.x < 49.0 ? 1.0 : 0.0;
+float mix2 = smoothstep(0.42, 0.62, a); if (k < 3.5) { C = lerp(C, C2, mix2 * 0.85); c = C.rgb * lerp(float3(1, 1, 1), paint, C.a) * lerp(0.6, 1.0, N.a); }          // a second, larger look of the same surface in patches: no repeating stain
+if (k < 1.5) {                                                                                // render: water runs down from the eaves, mud splashes up from the ground
+  float eave = 1.0 - U2.y, run_ = smoothstep(0.52, 0.78, V.r) * smoothstep(1.9, 0.0, eave);
+  c *= (0.90 + 0.20 * a) * (1.0 - 0.42 * run_) * (1.0 - 0.22 * smoothstep(0.35, 0.0, eave));
+  c = lerp(c, float3(0.24, 0.185, 0.12), 0.50 * wet * smoothstep(0.55, 0.0, U2.x + (b - 0.5) * 0.7));
+}
 if (k > 7.5 && k < 8.5) {                                                                    // canvas: bleached by the sun, stained by rain, dusty at the foot
   c *= 0.84 + 0.34 * a; c = lerp(c, dot(c, 0.333).xxx * float3(1.18, 1.08, 0.88), 0.35 * smoothstep(0.4, 0.8, b));
   c = lerp(c, float3(0.21, 0.165, 0.11), 0.55 * wet * smoothstep(0.55, 0.0, U2.x + (b - 0.5) * 0.5));
@@ -155,9 +162,10 @@ def skin_material():
         vc = B.expr(m, unreal.MaterialExpressionVertexColor, -1500, 500)
         MEL.connect_material_expressions(vc, "", va, "A")
         MEL.connect_material_expressions(vc, "A", va, "B")
-        c = B.custom_node(m, SKIN_COL, {"C": (kit._join(m, kit._sample(m, T["fc"], uvs, 0, True), 0), ""), "N": (kit._join(m, kit._sample(m, T["fn"], uvs, 200, False), 200), ""), "Na": q(5.0, 400), "Nb": q(1.1, 900),
+        uv2 = B.hlsl(m, "return float3(U0 * float2(0.43, 0.61) + 0.37, max(round(U1.x) - 20.0, 0.0));", {"U0": U[0], "U1": U[1]}, x=-1100, y=1400)
+        c = B.custom_node(m, SKIN_COL, {"C": (kit._join(m, kit._sample(m, T["fc"], uvs, 0, True), 0), ""), "N": (kit._join(m, kit._sample(m, T["fn"], uvs, 200, False), 200), ""), "Na": q(5.0, 400), "Nb": q(1.1, 900), "C2": (kit._join(m, kit._sample(m, T["fc"], uv2, 1400, True), 1400), ""),
                                         "V": (kit._sample(m, T["noise"], B.hlsl(m, "float3 p = LWCToFloat(P) * 0.01; return float2((p.x + p.y) / 2.3, p.z / 26.0);", {"P": wp}, "FLOAT2", -1100, 1200), 1200, False), "R"),
-                                        "VN": (B.expr(m, unreal.MaterialExpressionVertexNormalWS, -1500, 900), ""), "P": wp, "VC": (va, ""), "U1": (U[1], ""), "U2": (U[2], "")}, {"R": "FLOAT1", "A": "FLOAT1", "Nrm": "FLOAT3"})
+                                        "VN": (B.expr(m, unreal.MaterialExpressionVertexNormalWS, -1500, 900), ""), "P": (wp, ""), "VC": (va, ""), "U1": (U[1], ""), "U2": (U[2], "")}, {"R": "FLOAT1", "A": "FLOAT1", "Nrm": "FLOAT3"})
         B.out(m, c, MP.MP_BASE_COLOR, "return")
         B.out(m, c, MP.MP_ROUGHNESS, "R")
         B.out(m, c, MP.MP_AMBIENT_OCCLUSION, "A")
@@ -165,6 +173,31 @@ def skin_material():
         B.out(m, B.const(m, 0.4), MP.MP_SPECULAR)
         B.out(m, kit.shade_bounce(m, (c, "return"), (c, "A")), MP.MP_EMISSIVE_COLOR)
     return cached("M_FortSkin", (SKIN_COL, kit.BOUNCE, 2), make)
+
+
+PANE_SKY = """
+float3 n = normalize(N + 0.035 * float3(sin(P.y * 0.021 + P.z * 0.013), sin(P.x * 0.017), sin(P.x * 0.011 + P.y * 0.019) * 0.6)), v = normalize(V), r = reflect(-v, n);          // panes are never quite even
+float F = 0.07 + 0.93 * pow(1.0 - saturate(dot(n, v)), 4.0);
+float3 sky = lerp(float3(0.62, 0.70, 0.76), float3(0.15, 0.32, 0.62), saturate(r.z * 1.6));
+sky = lerp(sky, float3(0.95, 0.95, 0.93), 0.6 * smoothstep(0.55, 0.75, 0.5 + 0.25 * sin(r.x * 7.0 + r.z * 9.0) + 0.25 * sin(r.y * 9.0 - r.z * 5.0 + 1.0)));      // clouds
+float tree = 0.10 + 0.05 * sin(atan2(r.y, r.x) * 23.0) + 0.03 * sin(atan2(r.y, r.x) * 71.0);
+sky = lerp(float3(0.035, 0.050, 0.025), sky, smoothstep(tree - 0.02, tree + 0.02, r.z));
+return E + sky * F * 1.5 * (1.0 - 0.97 * Night);
+"""
+
+
+def pane_material():
+    """window glass of the main island (room and curtains behind it) with the sky, clouds and trees in it, for every graphics setting"""
+    def make(m):
+        pr = B.expr(m, unreal.MaterialExpressionPerInstanceRandom, -1200, 300)
+        nv = {"N": (B.expr(m, unreal.MaterialExpressionVertexNormalWS, -1200, 500), ""), "V": (B.expr(m, unreal.MaterialExpressionCameraVectorWS, -1200, 600), "")}
+        c = B.custom_node(m, kit.GLASS, {"P": (kit._uv(m, 0), ""), "U1": (kit._uv(m, 1, 100), ""), "PR": (pr, ""), "Lamps": (B.night_param(m, -1200, 400, "Lamps"), ""), **nv}, {"E": "FLOAT3"})
+        wp = B.hlsl(m, "return LWCToFloat(W);", {"W": B.expr(m, unreal.MaterialExpressionWorldPosition, -1400, 700)}, x=-1200, y=700)
+        e = B.hlsl(m, PANE_SKY, {"E": (c, "E"), **nv, "P": wp, "Night": _night(m)}, x=-200, y=300)
+        B.out(m, c, MP.MP_BASE_COLOR, "return")
+        B.out(m, e, MP.MP_EMISSIVE_COLOR)
+        B.out(m, B.const(m, 0.35), MP.MP_ROUGHNESS)
+    return cached("M_FortPane", (kit.GLASS, PANE_SKY, 1), make)
 
 
 def inside_material():
@@ -180,7 +213,8 @@ def inside_material():
         va = B.expr(m, unreal.MaterialExpressionAppendVector, -1300, 500)
         MEL.connect_material_expressions(vc, "", va, "A")
         MEL.connect_material_expressions(vc, "A", va, "B")
-        c = B.hlsl(m, IN_COL, {"C": (kit._join(m, kit._sample(m, T["fc"], uvs, 0, True), 0), ""), "N": (kit._join(m, kit._sample(m, T["fn"], uvs, 200, False), 200), ""), "Na": (kit._sample(m, T["noise"], na, 400, False), "R"), "Cam": B.expr(m, unreal.MaterialExpressionCameraPositionWS, -1500, 1100),
+        uv2 = B.hlsl(m, "return float3(U0.yx * 0.43 + 0.37, max(round(U1.x) - 20.0, 0.0));", {"U0": U[0], "U1": U[1]}, x=-1100, y=1400)
+        c = B.hlsl(m, IN_COL, {"C2": (kit._join(m, kit._sample(m, T["fc"], uv2, 1400, True), 1400), ""), "C": (kit._join(m, kit._sample(m, T["fc"], uvs, 0, True), 0), ""), "N": (kit._join(m, kit._sample(m, T["fn"], uvs, 200, False), 200), ""), "Na": (kit._sample(m, T["noise"], na, 400, False), "R"), "Cam": B.expr(m, unreal.MaterialExpressionCameraPositionWS, -1500, 1100),
                                "S": B.hlsl(m, "return round(U1.x);", {"U1": U[1]}, "FLOAT1", -1100, 180), "P": wp, "VN": (B.expr(m, unreal.MaterialExpressionVertexNormalWS, -1500, 950), ""), "VC": va, "U2": U[2], "U3": U[3], "U4": U[4], "Night": _night(m), "Level": B.const(m, LEVEL)})
         B.out(m, c, MP.MP_EMISSIVE_COLOR)
     return cached("M_FortIn", (IN_COL, LEVEL, 6), make)
@@ -395,7 +429,7 @@ def pool_material():
     return cached("M_FortPool", (POOL_COL, 2), make)
 
 
-MAKERS = {"M_Kit": kit.kit_material, "M_KitGlass": kit.glass_material, "M_FortIn": inside_material, "M_FortPrint": print_material, "M_FortPrintIn": lambda: print_material(True),
+MAKERS = {"M_Kit": kit.kit_material, "M_KitGlass": pane_material, "M_FortIn": inside_material, "M_FortPrint": print_material, "M_FortPrintIn": lambda: print_material(True),
           "M_FortMesh": mesh_material, "M_FortEarth": earth_material, "M_FortYard": yard_material, "M_FortPaving": paving_material, "M_FortPool": pool_material, "M_FortSkin": skin_material}
 
 
@@ -491,7 +525,7 @@ EGGS = [
 # ------------------------------------------------------------------ everything in its place ---
 def build(c):
     K = meshes()
-    many, walls = {}, []
+    many, walls, grass = {}, [], {}
     model = json.load(open(os.path.join(SRC, "mesh", "fort.json")))
 
     def put(name, x, y, z=None, yaw=0.0, scale=1.0, single=False, cull=0, label=None, tags=(), movable=False, collide=True):
@@ -505,6 +539,11 @@ def build(c):
                 for j in range(cols):
                     f, l = bx + (j + 0.5 - cols / 2) * L / cols * math.cos(math.radians(a)), -by - (j + 0.5 - cols / 2) * L / cols * math.sin(math.radians(a))
                     walls.append((wx + f * math.cos(g) - l * math.sin(g), wy + f * math.sin(g) + l * math.cos(g), z + bz + r_ * h / rows - 0.02, yaw - a + 180.0 * (r_ % 2), (L / cols / 3.30, 1.35 - 0.10 * r_, h / rows / 0.39)))
+        for i, (bx, by, bz, q) in enumerate(model[name].get("tufts", ())):             # grass on heaped earth
+            gx, gy = wx + bx * math.cos(g) + by * math.sin(g), wy + bx * math.sin(g) - by * math.cos(g)
+            kind = ("SM_GC_TuftDry", "SM_GC_TuftTall", "SM_GC_SwardDry", "SM_GC_TuftDry", "SM_GC_SwardLong", "SM_GC_TuftTall", "SM_GC_SwardDry")[int(q * 7)] if i % 23 else "SM_Bush_B"
+            if z + bz > c.H(gx, gy) + 0.05:
+                grass.setdefault(kind, []).append((gx, gy, z + bz - 0.05, q * 5000 % 360, 0.35 + 0.25 * q if i % 23 == 0 else 0.9 + 0.9 * (q * 13 % 1)))
         if not (single or tags or movable):
             sc = scale if isinstance(scale, tuple) else (scale, scale, scale)
             many.setdefault((name, cull, collide), []).append(unreal.Transform(unreal.Vector(wx * 100, wy * 100, z * 100), unreal.Rotator(roll=0, pitch=0, yaw=yaw), unreal.Vector(*sc)))
@@ -671,6 +710,10 @@ def build(c):
     for name in ("pen_house", "pen_stairs"):
         put(name, *P.PEN_STAIRS, single=True)
 
+    for name, L in grass.items():
+        a = c.instances(plants[name], L, "FortGrass_" + name, collide=False, cull=350 if "Bush" in name else 140, shadow="Bush" in name)
+        a.get_components_by_class(unreal.HierarchicalInstancedStaticMeshComponent)[0].set_editor_property("affect_distance_field_lighting", False)
+    B.log(f"fort buildings: {sum(map(len, grass.values()))} tufts on the banks")
     fort_props.place(c, "sandbags", walls, "FortSandbagWalls", cull=450, collide=False)      # the collision is in the models
     for (name, cull, collide), L in many.items():
         c.instances(K[name], L, "Fort_" + name, collide=collide, cull=cull, shadow=name not in NO_SHADOW).set_actor_enable_collision(collide)

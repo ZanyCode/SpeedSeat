@@ -282,7 +282,7 @@ def main():
         "secret": (512, 128, "PROJEKT  SPEEDSEAT\nSTRENG GEHEIM", BLACK, OCHRE), "dance": (512, 128, "RADARKUPPEL\nHEUTE: SCHWOF · EINTRITT FREI", (250, 220, 120), (70, 20, 70)), "pump": (256, 80, "NUR FÜR LUFTWAFFE", BLACK, None),
         "depth": (128, 256, "9\n8\n7\n6", CREAM, None), "mess": (256, 80, "KÜCHE", CREAM, OLIVE), "wash": (256, 80, "WASCHRAUM", CREAM, (40, 44, 48)), "hq": (512, 96, "STABSGEBÄUDE", BLACK, OCHRE), "tower": (384, 96, "TORMENTA", BLACK, None),
         "far1": (320, 80, "NOCH 380 M", BLACK, None), "far2": (320, 80, "FAST DA", BLACK, None), "far3": (320, 80, "GELOGEN", BLACK, None), "far4": (320, 80, "JETZT WIRKLICH", BLACK, None),
-        "stairs": (512, 96, "TREPPE · LIFT KOMMT BALD", CREAM, (40, 44, 48)), "nest": (384, 160, "START VERSCHOBEN\nES WIRD GEBRÜTET", RED, CREAM)}
+        "stairs": (512, 96, "TREPPE · LIFT KOMMT BALD", CREAM, (40, 44, 48)), "cont1": (320, 80, "TMTA 417 203 8", CREAM, None), "cont2": (320, 80, "TMTA 220 914 1", CREAM, None), "cont3": (320, 80, "NUR BOHNEN 77", BLACK, None), "cont4": (320, 80, "TMTA 550 001 6", CREAM, None), "nest": (384, 160, "START VERSCHOBEN\nES WIRD GEBRÜTET", RED, CREAM)}
     for n, (w, h, t, ink, bg) in signs.items():
         w, h = (w * 4 // 5, h * 4 // 5) if w > 130 else (w, h)
         im = board(w, h, bg or ink, 255 if bg else 0)

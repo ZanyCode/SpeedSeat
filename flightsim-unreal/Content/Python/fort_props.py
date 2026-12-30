@@ -23,8 +23,9 @@ THINGS = {
     "desk": ("yfclfi0", 0, 1024), "armchair": ("ygosbjh", 0, 512), "files_cab": ("yf1fafl", 0, 512), "files": ("yfnjcbs", 0, 512), "binder": ("yghlef3", 0, 256), "tray": ("yfnkcdi", 0, 256), "towel": ("vgbibg0", 0, 256),
     "carton": ("tfglaawra", 0, 512), "carton_big": ("vgyidauaw", 0, 512), "carton_flat": ("vicifcy", 0, 512), "workbench": ("wbuidixga", 1, 1024), "engine": ("xgziee2", 0, 512), "motor": ("wdkmfhdaw", 0, 512),
     "manifold": ("xh2kajh", 0, 512), "gearbox": ("xf4fcdi", 0, 512), "exhaust": ("wcvoagh", 0, 256), "gas": ("yhejcam", 0, 512), "tyre": ("yc2kdcsqx", 0, 512), "bagstack": ("yd0pbia", 0, 512), "briefcase": ("wk2jchx", 0, 256), "blanket": ("ycblbew", 0, 512)}
+DULL = {"sandbags": 0.62, "sandpile": 0.62, "bagstack": 0.62, "crate": 0.35, "crate_long": 0.35, "pallet": 0.3}
 OUT_COL = """
-float3 c = C.rgb; R = O.g; A = O.r; Nrm = N.rgb;
+float3 c = lerp(C.rgb, dot(C.rgb, float3(0.3, 0.6, 0.1)) * float3(1.12, 1.0, 0.80), Dull); R = O.g; A = O.r; Nrm = N.rgb;
 return c;
 """
 ROOM_COL = """
@@ -61,7 +62,9 @@ def _master(inside):
                                      "Cam": B.expr(m, unreal.MaterialExpressionCameraPositionWS, -900, 1200), "Light": cd(0), "Foot": (foot, "")})
             B.out(m, c, MP.MP_EMISSIVE_COLOR)
         else:
-            c = B.custom_node(m, OUT_COL, {"C": C, "N": N, "O": O}, {"R": "FLOAT1", "A": "FLOAT1", "Nrm": "FLOAT3"})
+            dull = B.expr(m, unreal.MaterialExpressionScalarParameter, -900, 900)              # takes the orange out of sacking and rust
+            dull.set_editor_property("parameter_name", "Dull")
+            c = B.custom_node(m, OUT_COL, {"C": C, "N": N, "O": O, "Dull": (dull, "")}, {"R": "FLOAT1", "A": "FLOAT1", "Nrm": "FLOAT3"})
             for pin, q in ((MP.MP_BASE_COLOR, "return"), (MP.MP_ROUGHNESS, "R"), (MP.MP_AMBIENT_OCCLUSION, "A"), (MP.MP_NORMAL, "Nrm")):
                 B.out(m, c, pin, q)
             B.out(m, B.const(m, 0.4), MP.MP_SPECULAR)
@@ -98,12 +101,15 @@ def thing(name, inside=False):
             t.set_editor_property("max_texture_size", size)
             EAL.save_loaded_asset(t)
     path = f"{DEST}/{name}{'_in' if inside else ''}"
+    dull = DULL.get(name, 0.15)
     parent = _master(inside)
     mi = unreal.load_asset(path + "_M") if EAL.does_asset_exist(path + "_M") else B.AT.create_asset(path.split("/")[-1] + "_M", DEST, unreal.MaterialInstanceConstant, unreal.MaterialInstanceConstantFactoryNew())
-    if mi.get_editor_property("parent") != parent or len(mi.get_editor_property("texture_parameter_values")) < 3:
+    if (not inside and abs(MEL.get_material_instance_scalar_parameter_value(mi, "Dull") - dull) > 0.001) or mi.get_editor_property("parent") != parent or len(mi.get_editor_property("texture_parameter_values")) < 3:
         MEL.set_material_instance_parent(mi, parent)
         for q, s in (("C", "B"), ("N", "N"), ("O", "ORM")):
             MEL.set_material_instance_texture_parameter_value(mi, q, tex[s])
+        if not inside:
+            MEL.set_material_instance_scalar_parameter_value(mi, "Dull", dull)
         MEL.update_material_instance(mi)
         got = {str(t.parameter_info.name): t.parameter_value for t in mi.get_editor_property("texture_parameter_values")}
         if any(got.get(q) != tex[s] for q, s in (("C", "B"), ("N", "N"), ("O", "ORM"))):

@@ -32,8 +32,9 @@ def quiet(fn):
     return g
 
 
-def win(u, w=1.3, h=1.2, z=1.15, **k):
-    return dict(u=u, z=z, w=w, h=h, kind="shop", pane=2.3, t=0.07, **k)
+def win(u, w=1.3, h=1.2, z=1.15, pane=None, **k):
+    """pane: 2.3 hall without curtains, below 1.5 a room, mostly with curtains"""
+    return dict(u=u, z=z, w=w, h=h, kind="shop", pane=pane if pane is not None else 0.2 + (u * 0.377 + z * 0.13) % 1.0, t=0.07, **k)
 
 
 def dado(k, x0, x1, y0, y1, z0, z1, gaps=()):
@@ -48,6 +49,36 @@ def dado(k, x0, x1, y0, y1, z0, z1, gaps=()):
         k.poly([(x1 + o, a, z0), (x1 + o, b, z0), (x1 + o, b, z1), (x1 + o, a, z1)], DADO)
 
 
+def fittings(k, x0, x1, y0, y1, ze, doors, back=()):
+    """what a used house has on its walls: gutter pipes at the corners, a lamp and its cable over every door of the front, hinges, handles, kick plates. doors: (y, width, foot, height)"""
+    if k.lod:
+        return
+    k.quiet += 1
+    P_ = St("smooth", (0.30, 0.31, 0.29))
+    for y in (y0 + 0.14, y1 - 0.14):
+        for x, s in ((x1, 1), (x0, -1)):
+            k.pipe([(x + s * 0.62, y, ze - 0.10), (x + s * 0.10, y, ze - 0.42), (x + s * 0.10, y, 0.42), (x + s * 0.24, y, 0.26)], 0.045, P_, 8)
+            for z in (0.9, ze - 0.8):
+                k.box(*sorted((x, x + s * 0.155)), y - 0.055, y + 0.055, z, z + 0.035, P_, bottom=True)
+    k.pipe([(x1 + 0.02, y0 + 0.4, ze - 0.22), (x1 + 0.02, y1 - 0.4, ze - 0.22)], 0.011, BLACK, 5)
+    for y, w, z, h in doors:
+        D_ = OLIVE.but(col=tuple(v * 1.25 for v in OLIVE.col))
+        for s in (-1, 1):
+            for q in (0.22, 0.78):
+                k.box(x1 - 0.10, x1 - 0.03, *sorted((y + s * (w / 2 - 0.02), y + s * (w / 2 - 0.16))), z + h * q, z + h * q + 0.05, DARKM, bottom=True)          # hinges
+            if w > 1.5:                                                                                                                                  # two leaves
+                k.pipe([(x1 - 0.09, y + s * 0.07, z + 0.95), (x1 - 0.03, y + s * 0.07, z + 0.97), (x1 - 0.03, y + s * 0.07, z + 1.18), (x1 - 0.09, y + s * 0.07, z + 1.20)], 0.011, METAL, 6)
+        if w > 1.5:
+            k.box(x1 - 0.11, x1 - 0.065, y - 0.03, y + 0.03, z, z + h, D_, bottom=True)
+        k.box(x1 - 0.11, x1 - 0.075, y - w / 2 + 0.05, y + w / 2 - 0.05, z + 0.02, z + 0.20, METAL, bottom=True)
+        k.pipe([(x1 + 0.02, y + w * 0.32, ze - 0.22), (x1 + 0.02, y + w * 0.32, z + h + 0.22), (x1 + 0.02, y, z + h + 0.22)], 0.011, BLACK, 5)
+        k.box(x1, x1 + 0.12, y - 0.04, y + 0.04, z + h + 0.18, z + h + 0.26, DARKM, bottom=True)                                                         # lamp with a tin shade
+        k.lathe((x1 + 0.22, y, z + h + 0.12), [(0.17, 0.0), (0.15, 0.05), (0.05, 0.12), (0.0, 0.13)], OLIVE2, 14)
+        k.ball((x1 + 0.22, y, z + h + 0.12), 0.05, WHITE.but(dirt=False), n=8)
+        k.box(x1, x1 + 0.05, y + w / 2 + 0.22, y + w / 2 + 0.31, z + 1.05, z + 1.18, GREY, bottom=True)                                                    # bell
+    k.quiet -= 1
+
+
 # ------------------------------------------------------------------ camp ---
 def barrack(k):
     """long hut, door in the middle of the front and at both ends"""
@@ -59,6 +90,7 @@ def barrack(k):
     k.body(x0, x1, y0, y1, 0.2, ze, SAND, {"x+": W + [door], "x-": [win(u) for u in range(2, 30, 3)], "y+": [dict(u=4.5, z=0.25, w=1.1, h=2.15, kind="door", leaf=OLIVE)], "y-": [win(2.2), win(6.8)]}, trim=OLIVE2, reveal=0.12)
     dado(k, x0, x1, y0, y1, 0.22, 0.95, [(-1.0, 1.0)])
     k.gable(x0, x1, y0, y1, ze, 5.3, ROOFG, SAND, 0.75, 0.6, 0.06, "y", OLIVE2)
+    fittings(k, x0, x1, y0, y1, ze, [(0.0, 1.7, 0.25, 2.25)])
     # porch with the number of the hut
     for y in (-1.6, 1.6):
         k.box(x1 + 1.55, x1 + 1.67, y - 0.06, y + 0.06, 0, 2.75, OLIVE2)
@@ -85,6 +117,7 @@ def mess(k):
     k.body(x0, x1, y0, y1, 0.22, ze, SAND, {"x+": big + [dict(u=12.0, z=0.28, w=2.4, h=2.4, kind="door", leaf=OLIVE)], "x-": [win(4), win(8), dict(u=13, z=0.28, w=1.2, h=2.2, kind="door", leaf=OLIVE), win(18)], "y+": [win(3), win(7), win(11)], "y-": [win(3), win(7), win(11)]}, trim=OLIVE2, reveal=0.12)
     dado(k, x0, x1, y0, y1, 0.25, 0.95, [(-1.4, 1.4)])
     k.gable(x0, x1, y0, y1, ze, 6.6, ROOFG, SAND, 0.8, 0.7, 0.06, "y", OLIVE2)
+    fittings(k, x0, x1, y0, y1, ze, [(0.0, 2.4, 0.28, 2.4)])
     k.plate("canteen", (x1 + 2.35, 0, 3.05), *F3, w=3.2)
     for y in (-3.9, 3.9):                                # awning over the front
         k.box(x1 + 2.6, x1 + 2.72, y - 0.06, y + 0.06, 0, 2.7, OLIVE2)
@@ -647,10 +680,7 @@ def shelter(k, open_=False, number="one"):
     blowup_jet(k, -17.0, 0.0)
     # work benches, lockers, tyres, sign
     for x in (-10, -15, -26):
-        k.box(x - 1.2, x + 1.2, 9.2, 10.0, 0.03, 0.9, OLIVE)
-        k.quiet += 1
-        k.box(x - 1.25, x + 1.25, 9.1, 10.05, 0.9, 0.96, WOOD)
-        k.quiet -= 1
+        k.workbench(x, 9.6, 0.03, 2.4, 0.86, 0.93, yaw=-90, seed=x)
     k.plate("days", (-L + 0.4, 0, 3.6), (0, 1, 0), (0, 0, 1), w=2.6)
     k.inside = False
 
@@ -865,6 +895,58 @@ def store(k):
             k.cyl((x1 + 0.9, y, 4.95), 0.28, 0.08, 0.25, OLIVE2, 10)
 
 
+def _container(k, col, mark):
+    """20 foot container, long side along x: corrugated walls, corner posts with castings, doors with rods at +x, its number"""
+    C, F = St("box", col), St("smooth", tuple(v * 0.85 for v in col))
+    k.block(-3.03, 3.03, -1.22, 1.22, 0, 2.6)
+    k.quiet += 1
+    n = 24 if k.lod == 0 else 0
+    for s in (-1, 1):                                                       # long sides: real folds near by
+        if n:
+            for i in range(n):
+                a, d = -2.93 + i * 5.86 / n, 5.86 / n
+                for u0, u1, o0, o1 in ((0.0, 0.32, 0.0, 0.0), (0.32, 0.5, 0.0, 0.036), (0.5, 0.82, 0.036, 0.036), (0.82, 1.0, 0.036, 0.0)):
+                    q = [(a + u0 * d, s * (1.20 - o0), 0.16), (a + u1 * d, s * (1.20 - o1), 0.16), (a + u1 * d, s * (1.20 - o1), 2.46), (a + u0 * d, s * (1.20 - o0), 2.46)]
+                    k.poly(q if s < 0 else q[::-1], St("smooth", col))
+        else:
+            q = [(-2.93, s * 1.19, 0.16), (2.93, s * 1.19, 0.16), (2.93, s * 1.19, 2.46), (-2.93, s * 1.19, 2.46)]
+            k.poly(q if s < 0 else q[::-1], C)
+    k.poly([(-2.95, -1.2, 2.55), (2.95, -1.2, 2.55), (2.95, 1.2, 2.55), (-2.95, 1.2, 2.55)], C)
+    k.poly([(-2.98, 1.2, 0.1), (-2.98, -1.2, 0.1), (-2.98, -1.2, 2.5), (-2.98, 1.2, 2.5)], C)
+    k.poly([(2.98, -1.2, 0.1), (2.98, 1.2, 0.1), (2.98, 1.2, 2.5), (2.98, -1.2, 2.5)], F)
+    for x in (-2.98, 2.98):
+        for y in (-1.16, 1.16):
+            k.box(x - 0.07, x + 0.07, y - 0.07, y + 0.07, 0.0, 2.6, F, bottom=True)
+            for z in (0.0, 2.48):
+                k.box(x - 0.09, x + 0.09, y - 0.08, y + 0.08, z, z + 0.12, F, bottom=True) if k.lod == 0 else None
+        for z in (0.05, 2.46):
+            k.box(x - 0.05, x + 0.05, -1.2, 1.2, z, z + 0.12, F, bottom=True)
+    for y in (-1.18, 1.18):
+        for z in (0.05, 2.46):
+            k.box(-3.0, 3.0, y - 0.04, y + 0.04, z, z + 0.12, F, bottom=True)
+    if k.lod == 0:
+        for s in (-1, 1):                                                   # two doors: seal, four rods with handles and keepers, hinges
+            k.box(2.98, 3.01, *sorted((s * 0.02, s * 1.08)), 0.18, 2.44, F, bottom=True)
+            for y in (0.30, 0.82):
+                k.pipe([(3.05, s * y, 0.12), (3.05, s * y, 2.50)], 0.017, METAL, 6)
+                for z in (0.22, 1.35, 2.36):
+                    k.box(3.01, 3.075, s * y - 0.04, s * y + 0.04, z, z + 0.05, METAL, bottom=True)
+                k.beam((3.075, s * y, 1.12), (3.075, s * (y - 0.24), 1.10), 0.03, 0.015, METAL)
+            for z in (0.4, 1.0, 1.6, 2.2):
+                k.box(2.99, 3.06, *sorted((s * 1.05, s * 1.16)), z, z + 0.09, F, bottom=True)
+        k.box(3.0, 3.004, -0.02, 0.02, 0.18, 2.44, BLACK)
+        k.print_(mark, (3.012, 0.55, 2.02), (0, 1, 0), (0, 0, 1), w=0.80)
+        for s in (-1, 1):
+            k.print_(mark, (1.9, s * 1.206, 2.12), (-s, 0, 0), (0, 0, 1), w=1.55)
+    k.quiet -= 1
+
+
+def container_a(k): _container(k, (0.30, 0.075, 0.045), "cont1")
+def container_b(k): _container(k, (0.055, 0.14, 0.24), "cont2")
+def container_c(k): _container(k, (0.34, 0.27, 0.13), "cont3")
+def container_d(k): _container(k, (0.10, 0.15, 0.085), "cont4")
+
+
 def crates(k):
     """what stands about on a quay: beans, spare spindles"""
     r = k.rnd
@@ -1037,9 +1119,8 @@ def workshop(k):
             k.tube(x, y, 6.0, "y", 2.0, 4.5)
     # benches along the back, tool wall, tyres, engine on a stand, drums
     for y in (-11, -5.5, 5.5, 11):
-        k.box(x0 + 0.3, x0 + 1.1, y - 2.2, y + 2.2, 0.0, 0.86, OLIVE)
+        k.workbench(x0 + 0.70, y, 0.02, 4.4, 0.86, 0.90, seed=int(y))
         k.quiet += 1
-        k.box(x0 + 0.25, x0 + 1.15, y - 2.25, y + 2.25, 0.86, 0.92, WOOD)
         k.box(x0 + 0.14, x0 + 0.18, y - 2.2, y + 2.2, 1.2, 2.5, St("wood", dirt=False))
         tools(k, x0 + 0.19, y, int(y * 2))
         k.quiet -= 1
@@ -1209,6 +1290,10 @@ def emplacement(k):
         bags(k, s * -0.2, -0.75, 1.6, 0.6, 0)
         bags(k, s * 0.2, 0.75, 1.9, 0.6, 0)
         k.pop()
+    if k.lod == 0:                                               # sand and mud over the edges of the slabs
+        for q in ([(7, 3.3), (7, 7), (-7, 7), (-7, -7), (7, -7), (7, -3.3)], [(7, 3.2), (16.5, 3.2), (16.5, -3.2), (7, -3.2)]):
+            pts = [(ax + (bx - ax) * i / 5 + k.rnd.uniform(-0.12, 0.12), ay + (by - ay) * i / 5 + k.rnd.uniform(-0.12, 0.12)) for (ax, ay), (bx, by) in zip(q[:-1], q[1:]) for i in range(5)] + [q[-1]]
+            k.strip(pts, 0.75, 2, 0.062, 0.36)
     # hut of the crew
     k.push(-9.0, 6.4, 0, -35)
     k.box(-1.7, 1.7, -2.1, 2.1, -0.4, 0.12, WOOD)
@@ -1289,7 +1374,7 @@ def radome(k):
                 T = ((A[i], A[e], B[i]), (A[e], B[e], B[i])) if j % 2 == 0 else ((A[i], A[e], B[e]), (A[i], B[e], B[i]))
                 for t in T:
                     g = 0.93 + 0.10 * ((i * 7 + j * 5) % 4) / 3
-                    c = pan.but(col=tuple(v * g for v in pan.col)) if not inner else St("smooth", (0.10, 0.09, 0.13), dirt=False)
+                    c = pan.but(col=tuple(v * g for v in pan.col)) if not inner else St("f_cotton", (0.10, 0.09, 0.13), dirt=False)
                     if inner:
                         k.poly(t[::-1], c, uv=[(x / 3.0, y / 3.0) for x, y, _ in t[::-1]], smooth=True)
                     else:
@@ -1346,9 +1431,20 @@ def radome(k):
                 continue
             lit = math.hypot(x + 0.5, y + 0.5) < 4.2
             c = ((0.9, 0.12, 0.30), (0.10, 0.35, 0.95), (0.95, 0.65, 0.08), (0.12, 0.75, 0.35))[(i * 3 + j * 5) % 4]
-            k.box(x + 0.02, x + 0.98, y + 0.02, y + 0.98, 0.02, 0.06, Glow(c, 0.5 if (i * 7 + j * 3) % 5 else 1.1) if lit else St("wood", dirt=False))
-            if lit and (i + j) % 3 == 0:
-                k.lamp((x + 0.5, y + 0.5, 0.35), 0.35, c, 0.3)
+            if not lit:
+                k.box(x + 0.02, x + 0.98, y + 0.02, y + 0.98, 0.02, 0.06, St("wood", dirt=False))
+                continue
+            on = (0.30, 1.25, 0.55, 0.30, 0.85)[(i * 7 + j * 3) % 5]                                  # frosted glass over a lamp: bright middle, dim edge, steel frame round it
+            for a_ in range(6):
+                for b_ in range(6):
+                    f_ = math.exp(-((a_ - 2.5) ** 2 + (b_ - 2.5) ** 2) / 5.5)
+                    u0, v0, d_ = x + 0.045 + a_ * 0.91 / 6, y + 0.045 + b_ * 0.91 / 6, 0.91 / 6
+                    cc = tuple(v * (1 - 0.35 * f_) + 0.35 * f_ for v in c)
+                    k.poly([(u0, v0, 0.058), (u0 + d_, v0, 0.058), (u0 + d_, v0 + d_, 0.058), (u0, v0 + d_, 0.058)], Glow(cc, on * (0.16 + 0.95 * f_)))
+            for q_ in ((x, x + 1.0, y - 0.03, y + 0.03), (x - 0.03, x + 0.03, y, y + 1.0)):
+                k.box(*q_, 0.02, 0.068, St("f_bare", (0.30, 0.30, 0.31), dirt=False))
+            if on > 0.5:
+                k.lamp((x + 0.5, y + 0.5, 0.35), 0.55 * on, c, 0.3)
     k.poly([(7.2 * math.cos(t), 7.2 * math.sin(t), 0.045) for t in [2 * math.pi * i / 24 for i in range(24)]], St("wood", dirt=False))
     bx = 6.6                                                                         # mirror ball
     k.pipe([(0, 0, 14.0), (0, 0, 7.45)], 0.015, METAL, 4)
@@ -1384,7 +1480,11 @@ def radome(k):
         p = Vector((R * c, R * s_, z))
         g_ = (math.cos((z - z0) / 7.6), math.sin((z - z0) / 7.6)) if z > z0 else (1.0, 0.0)               # lies in the wall, leans with the dome
         v = Vector((-c * g_[1], -s_ * g_[1], g_[0]))
-        k.poly([p - Vector((c, s_, 0)) * (0.16 if z < z0 else 0.0) + u * w * math.cos(q) - v * w * 0.7 * math.sin(q) for q in [math.pi * i / 5 for i in range(10)]][::-1], Glow(col, 0.55))
+        k.poly([p - Vector((c, s_, 0)) * (0.16 if z < z0 else 0.0) + u * w * math.cos(q) - v * w * 0.7 * math.sin(q) for q in [math.pi * i / 5 for i in range(10)]], Glow(col, 0.9))
+    for i in range(46):                                                               # and on the floor round the dancers
+        a, q = r.uniform(0, 6.28), 6.3 * math.sqrt(r.random())
+        w = r.uniform(0.09, 0.17)
+        k.poly([(q * math.cos(a) + w * 1.5 * math.cos(t) * math.cos(a) - w * math.sin(t) * math.sin(a), q * math.sin(a) + w * 1.5 * math.cos(t) * math.sin(a) + w * math.sin(t) * math.cos(a), 0.072) for t in [math.pi * j / 5 for j in range(10)]], Glow(r.choice(((1.0, 0.95, 0.85), (1.0, 0.6, 0.75), (0.6, 0.8, 1.0))), 0.9))
     k.lamp((0, 0, 4.4), 3.5, (1.0, 0.75, 0.8), 0.5)
     k.lamp((-5, 3, 3.0), 1.5, (0.5, 0.6, 1.0), 0.3)
     k.lamp((-5, -3, 3.0), 1.5, (1.0, 0.5, 0.35), 0.3)
@@ -1401,15 +1501,30 @@ def radome(k):
         k.box(-5.6, -4.8, s * 2.7 - 0.45, s * 2.7 + 0.45, 0.06, 1.9, St("smooth", (0.03, 0.03, 0.032), dirt=False))
         k.quiet += 1
         for z, q in ((0.55, 0.33), (1.25, 0.26), (1.65, 0.1)):
-            k.cyl((-4.799, s * 2.7, z), q, q * 0.3, -0.12, St("smooth", (0.12, 0.12, 0.12), dirt=False), 16, axis="x")
-            k.cyl((-4.80, s * 2.7, z), q + 0.03, q, 0.02, METAL, 16, axis="x", cap=False)
+            C_, R_ = St("f_canvas", (0.075, 0.075, 0.08), dirt=False), St("f_vinyl", (0.03, 0.03, 0.03), dirt=False)
+            ring = lambda r_, d_: [(-4.80 + d_, s * 2.7 + r_ * math.cos(2 * math.pi * i / 24), z + r_ * math.sin(2 * math.pi * i / 24)) for i in range(24)]      # noqa: E731,B023
+            k.loft([ring(q + 0.035, 0.0), ring(q + 0.035, 0.018), ring(q + 0.004, 0.018)], METAL)                               # basket
+            k.loft([ring(q + 0.004, 0.018), ring(q - 0.015, 0.034), ring(q * 0.86, 0.030), ring(q * 0.80, 0.006)], R_)              # rubber edge
+            k.loft([ring(q * 0.80, 0.006), ring(q * 0.32, -0.085)], C_)                                                          # paper cone
+            k.loft([ring(q * 0.32, -0.085), ring(q * 0.24, -0.050), ring(q * 0.10, -0.035), ring(0.001, -0.032)], METAL)
+            for i in range(4):
+                a_ = math.pi / 4 + i * math.pi / 2
+                k.ball((-4.78, s * 2.7 + (q + 0.02) * math.cos(a_), z + (q + 0.02) * math.sin(a_)), 0.008, METAL, n=5)
         k.quiet -= 1
     k.box(-1.6, 1.6, 5.7, 6.2, 0.06, 1.1, St("boards", (0.10, 0.20, 0.22), dirt=False))
     k.quiet += 1
     k.box(-1.7, 1.7, 5.55, 6.3, 1.1, 1.16, WOOD)
     for i in range(9):
-        k.cyl((-1.3 + i * 0.32, 5.95 + 0.1 * (i % 2), 1.16), 0.04, 0.04, 0.18, St("smooth", ((0.2, 0.07, 0.02), (0.03, 0.12, 0.05), (0.5, 0.35, 0.1))[i % 3], dirt=False), 8)
-        k.cyl((-1.3 + i * 0.32, 5.95 + 0.1 * (i % 2), 1.34), 0.015, 0.015, 0.08, OCH, 6)
+        k.bottle(-1.3 + i * 0.32, 5.95 + 0.1 * (i % 2), 1.16, 0.30 + 0.02 * (i % 3), ((0.2, 0.07, 0.02), (0.03, 0.12, 0.05), (0.45, 0.30, 0.10))[i % 3])
+        k.lathe((-1.18 + i * 0.32, 5.72, 1.16), [(0.030, 0), (0.036, 0.09), (0.033, 0.09), (0.026, 0.008), (0, 0.008)], St("f_vinyl", (0.50, 0.56, 0.58), dirt=False), 12)
+    for q in (1.45, 1.85):                                                                    # board behind the bar
+        k.box(-1.5, 1.5, 6.24, 6.46, q, q + 0.03, WOOD, bottom=True)
+        for i in range(15):
+            k.bottle(-1.38 + i * 0.196, 6.34, q + 0.03, 0.24 + 0.03 * ((i * 7) % 4), ((0.2, 0.07, 0.02), (0.03, 0.12, 0.05), (0.45, 0.30, 0.10), (0.08, 0.10, 0.20), (0.40, 0.05, 0.03))[(i * 3 + int(q * 9)) % 5])
+    for x_ in (-1.48, 1.48):
+        k.box(x_ - 0.02, x_ + 0.02, 6.24, 6.46, 1.16, 2.25, WOOD)
+    k.poly([(-1.5, 6.235, 1.885), (1.5, 6.235, 1.885), (1.5, 6.235, 1.90), (-1.5, 6.235, 1.90)][::1], Glow((1.0, 0.55, 0.25), 1.6))
+    k.lamp((0, 6.0, 2.1), 0.5, (1.0, 0.6, 0.3), 0.2)
     k.quiet -= 1
     k.inside = False
 
@@ -1769,4 +1884,4 @@ def drums(k):
 
 
 NAMES = """tent veg camp_paths stones planter signpost shade drums campfire paving camp_ground parade barrack mess hq sandbags guardhouse barrier_post barrier_arm watchtower water_tower fence_sec gate flagpole flag goal scoreboard genset mast fort_tower
-shelter_1 shelter_2 shelter_3 shelter_4 quay crane_base crane_top store crates mole_light workshop fuel_tanks carport tyres emplacement radome radar_post radar_dish""".split()
+shelter_1 shelter_2 shelter_3 shelter_4 container_a container_b container_c container_d quay crane_base crane_top store crates mole_light workshop fuel_tanks carport tyres emplacement radome radar_post radar_dish""".split()

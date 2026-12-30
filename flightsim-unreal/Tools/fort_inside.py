@@ -125,13 +125,22 @@ def console(k, x, y, z, yaw, L=2.4, screens=("s_radar1", "s_text", "s_scope")):
     k.push(x, y, z, yaw)
     k.block(-0.45, 0.45, -L / 2, L / 2, 0, 1.2)
     k.quiet += 1
-    G = S("smooth", 0.17, 0.20, 0.17)
+    G = S("f_bare", 0.20, 0.25, 0.20)
     k.loft([[(0.45, s * L / 2, 0.70), (0.42, s * L / 2, 0.80), (0.05, s * L / 2, 0.90), (-0.12, s * L / 2, 1.38), (-0.45, s * L / 2, 1.38), (-0.45, s * L / 2, 0.0), (0.12, s * L / 2, 0.0), (0.12, s * L / 2, 0.68)][::-1] for s in (-1, 1)], G, smooth=False, ends=(True, True))
     n = max(1, round(L / 0.8))
     for i in range(n):
         c = -L / 2 + (i + 0.5) * L / n
         k.print_(screens[i % len(screens)], (-0.027, c, 1.145), Y, (-0.17, 0, 0.48), h=0.40, light=0.55)
         k.print_("buttons", (0.24, c, 0.856), Y, (-0.37, 0, 0.10), h=0.28)
+        for a_, b_, dz_ in ((c - 0.37, c + 0.37, 0.935), (c - 0.37, c + 0.37, 1.355)):                      # raised frames of the screens
+            xz = 0.05 - 0.17 * (dz_ - 0.90) / 0.48
+            k.beam((xz + 0.008, a_, dz_), (xz + 0.008, b_, dz_), 0.022, 0.022, IRON)
+        for s_ in (-1, 1):
+            k.beam((0.045, c + s_ * 0.37, 0.935), (-0.103, c + s_ * 0.37, 1.355), 0.022, 0.022, IRON)
+        k.box(0.121, 0.130, c - L / n / 2 + 0.03, c + L / n / 2 - 0.03, 0.08, 0.60, S("f_bare", 0.15, 0.19, 0.155), bottom=True)      # doors below, with slots and a handle
+        for j in range(5):
+            k.box(0.130, 0.136, c - 0.16, c + 0.16, 0.14 + j * 0.035, 0.155 + j * 0.035, RUB, bottom=True)
+        k.box(0.130, 0.150, c - 0.05, c + 0.05, 0.50, 0.525, METAL, bottom=True)
     k.quiet -= 1
     k.pop()
 
@@ -154,7 +163,7 @@ def bed(k, x, y, z, yaw, col=(0.13, 0.17, 0.10), messy=False):
             k.box(-0.9 + i * 0.3, -0.87 + i * 0.3, -0.42, 0.42, h - 0.015, h, IRON, bottom=True)
         k.box(-0.97, 0.97, -0.42, 0.42, h, h + 0.11, S("f_cotton", 0.52, 0.50, 0.43), bottom=True)                      # mattress, sheet, blanket, pillow
         k.bedding(-0.96, 0.10, -0.425, 0.425, h + 0.112, S("f_cotton", 0.66, 0.65, 0.60), 0.008, 0.07, s_, 8, 5)
-        k.bedding(-0.20 if messy else -0.42, 0.985, -0.44, 0.44, h + (0.135 if messy else 0.125), S("f_canvas", *(v * 1.7 for v in col)), 0.050 if messy else 0.016, 0.16, s_ + 2, 12, 7)
+        k.bedding(-0.20 if messy else -0.42, 0.985, -0.44, 0.44, h + (0.135 if messy else 0.125), S("f_cotton", *(v * 1.7 for v in col)), 0.030 if messy else 0.010, 0.16, s_ + 2, 12, 7)
         k.bedding(-0.50, -0.30, -0.44, 0.44, h + 0.145, S("f_cotton", 0.66, 0.65, 0.60), 0.010, 0.13, s_ + 4, 3, 6) if not messy else None          # the sheet turned back over the blanket
         k.bedding(-0.93, -0.55, -0.30, 0.30, h + 0.13, S("f_cotton", 0.68, 0.67, 0.63), 0.010, 0.0, s_ + 5, 7, 8, puff=0.085)
     k.pop()
@@ -189,7 +198,7 @@ def shelf(k, x, y, z, yaw, L, h=2.2, what="tins"):
                     k.lathe((c_[0], c_[1], b_ + 0.012), [(R_, 0), (R_, H_ - 0.024)], kind[1], 10)
                     k.lathe((c_[0], c_[1], b_ + H_ - 0.012), [(R_ + 0.002, 0), (R_ + 0.002, 0.012), (R_ - 0.007, 0.007), (0, 0.007)], METAL, 10)
                     if kind[0] == "beans":
-                        wrap(k, "beans", R_ * 1.003, r.uniform(-0.5, 0.5), b_ + H_ / 2, min(R_ * 2.2, (H_ - 0.03) * 2), 4, c_)
+                        wrap(k, "beans", R_ * 1.003, r.uniform(-0.2, 0.2), b_ + H_ / 2, min(R_ * 1.5, (H_ - 0.03) * 2), 4, c_)
                 c += 2 * R_ + r.uniform(0.004, 0.03)
             else:
                 break                                                          # boxes are scans: shelf_goods() in fort_buildings_places.py
@@ -387,7 +396,8 @@ def lagezentrum(k, x0, x1, y0, y1):
     for x in (45, 50, 55):
         for y in (5.5, 10.0):
             k.quiet += 1
-            k.pipe([(x, y, H), (x, y, 4.15)], 0.012, RUB, 4)
+            k.pipe([(x, y, H), (x, y, 4.15)], 0.022, IRON, 6)
+            k.cyl((x, y, H - 0.06), 0.09, 0.09, 0.06, IRON, 10, bottom=True)
             k.lathe((x, y, 3.9), [(0.42, 0.0), (0.36, 0.10), (0.10, 0.25), (0, 0.27)], GRN, 14)
             k.cyl((x, y, 3.90), 0.30, 0.30, 0.03, Glow((1.0, 0.86, 0.6), 2.4), 14, bottom=True)
             k.quiet -= 1
@@ -431,7 +441,7 @@ def lagezentrum(k, x0, x1, y0, y1):
     k.plate("days", (x1 - 0.03, 6.0, 2.4), Y[:0] + (0, -1, 0), Z, w=2.2)
     k.plate("hq", (x0 + 0.03, 10.0, 3.2), Y, Z, w=2.4) if False else None
     k.print_("emblem", (x0 + 0.012, 10.5, 3.6), Y, Z, w=2.8)
-    k.box(58.6, 59.7, 8.6, 12.0, 0.0, 1.9, S("smooth", 0.13, 0.16, 0.14))     # computer with tape reels
+    k.box(58.6, 59.7, 8.6, 12.0, 0.0, 1.9, S("f_bare", 0.15, 0.20, 0.17))     # computer with tape reels
     k.quiet += 1
     for y in (9.2, 10.3, 11.4):
         for q in (0.8, 1.45):
@@ -444,6 +454,7 @@ def crew(k, y1):
     """dormitory, mess, commander's office, store: on the west... right-hand side of the corridor"""
     y0 = y1 - 8.0
     H = 2.9
+    k.grid = 0.6
     D = dict(reveal=False)
     # dormitory
     room(k, 31.0, 44.0, y0, y1, 0, H, floor=S("f_plank", 0.62, 0.50, 0.36), doors={"y+": [(37.0, 38.6, 2.3)]}, **D)
@@ -453,7 +464,7 @@ def crew(k, y1):
         bed(k, x, y1 - 1.05, 0, -90, ((0.34, 0.10, 0.06), (0.13, 0.17, 0.10))[i % 2], i == 1)
     for x in (34.5, 40.5):
         k.tube(x, (y0 + y1) / 2, H, "x", 1.5, 3.4, (1.0, 0.88, 0.68))
-    k.plate("poster2", (31.03, -6.4, 2.12), Y, Z, h=1.0)
+    k.plate("poster2", (31.03, -7.5, 2.12), Y, Z, h=1.0)
     k.quiet += 1                                                            # washing across the room
     k.pipe([(31.0, -5.6, 2.45), (37.5, -5.9, 2.25), (44.0, -5.6, 2.45)], 0.008, WHT, 4)
     for x in (31.02, 43.98):                                                     # hooks in the walls
@@ -568,7 +579,9 @@ def crew(k, y1):
         for i in range(n - l):
             for j in range(max(1, 4 - l // 2)):
                 front, c = j == max(1, 4 - l // 2) - 1, (70.2 + i * 0.36 + l * 0.18, y0 + 0.75 + j * 0.36 + (l // 2) * 0.18, l * 0.25)
-                k.cyl(c, 0.17, 0.17, 0.245, METAL if front else RED_, 18 if front else 10)
+                k.cyl(c, 0.17, 0.17, 0.245, METAL if front else RED_, 18 if front else 12)
+                if not front:
+                    k.lathe((c[0], c[1], c[2] + 0.222), [(0.175, 0), (0.175, 0.024), (0.158, 0.025), (0.156, 0.018), (0, 0.018)], METAL, 12)
                 if front:
                     for z in (0.004, 0.226):
                         k.lathe((c[0], c[1], c[2] + z), [(0.170, 0), (0.177, 0.005), (0.177, 0.011), (0.170, 0.016)], METAL, 18)
@@ -584,6 +597,34 @@ def crew(k, y1):
         k.pipe([(xs[0], y1 - 0.17, H - 0.10), (xs[0], y1 - 0.02, H - 0.16), (xs[0], y1 - 0.02, 1.34)], 0.010, IRON, 6)
         for i in range(int((x1_ - x0_) / 1.6)):
             k.box(x0_ + 0.7 + i * 1.6, x0_ + 0.74 + i * 1.6, y1 - 0.24, y1, H - 0.135, H - 0.06, IRON, bottom=True)
+    # along the walls: skirting heaters, sockets, hooks with coats, plates, a rug
+    for x_, w_ in ((59.6, 1.2), (47.2, 1.6), (40.0, 1.4)):                                          # ribbed radiators at the corridor wall
+        for i in range(int(w_ / 0.07)):
+            k.box(x_ + i * 0.07 - w_ / 2, x_ + i * 0.07 + 0.045 - w_ / 2, y1 - 0.16, y1 - 0.05, 0.14, 0.72, S("f_bare", 0.58, 0.56, 0.48), bottom=True)
+        k.pipe([(x_ - w_ / 2 - 0.12, y1 - 0.10, 0.0), (x_ - w_ / 2 - 0.12, y1 - 0.10, 0.20), (x_ + w_ / 2, y1 - 0.10, 0.20)], 0.017, S("f_bare", 0.58, 0.56, 0.48), 8)
+    for x_, y_ in ((31.0, -3.4), (45.0, -6.0), (58.0, -9.0), (67.0, -3.2)):                          # sockets with their pipe on the wall at the smaller x
+        k.box(x_ + 0.002, x_ + 0.045, y_ - 0.05, y_ + 0.05, 0.38, 0.48, IRON, bottom=True)
+        k.pipe([(x_ + 0.02, y_, 0.48), (x_ + 0.02, y_, H)], 0.010, IRON, 6)
+    for i in range(5):                                                                             # coats in the dormitory
+        y_ = -4.6 + i * 0.36
+        k.box(31.0, 31.03, -4.8, -3.0, 1.72, 1.80, WOODI, bottom=True) if i == 0 else None
+        k.pipe([(31.03, y_, 1.76), (31.10, y_, 1.76), (31.12, y_, 1.80)], 0.008, METAL, 5)
+        if i in (0, 2, 3):
+            c_ = (S("f_cotton", 0.13, 0.15, 0.08), S("f_cotton", 0.40, 0.30, 0.16), S("f_cotton", 0.10, 0.15, 0.24))[i % 3]
+            ov = lambda w, d, z_, o=0.0: [(31.09 + d * math.cos(2 * math.pi * j / 16) * (1 + 0.22 * math.sin(3 * 2 * math.pi * j / 16 + i)), y_ + o + w * math.sin(2 * math.pi * j / 16), z_ + 0.01 * math.sin(j * 2.1)) for j in range(16)]      # noqa: E731
+            k.loft([ov(0.17, 0.060, 0.80), ov(0.165, 0.062, 1.05), ov(0.14, 0.058, 1.35), ov(0.16, 0.055, 1.58), ov(0.10, 0.045, 1.70), ov(0.03, 0.02, 1.76)], c_, ends=(True, True))
+    k.box(59.9, 63.7, -7.7, -5.3, 0.0, 0.014, S("f_cotton", 0.34, 0.07, 0.05))                        # carpet of the commander
+    k.box(60.1, 63.5, -7.5, -5.5, 0.014, 0.018, S("f_cotton", 0.42, 0.30, 0.13))
+    k.box(60.35, 63.25, -7.25, -5.75, 0.018, 0.022, S("f_cotton", 0.30, 0.06, 0.05))
+    for q in (1.45, 1.85):                                                                         # shelf with plates and mugs in the mess
+        k.box(56.72, 57.0, -5.4, -2.9, q, q + 0.03, WOODI, bottom=True)
+        for i in range(7):
+            y_ = -5.2 + i * 0.35
+            if (i + int(q * 10)) % 3:
+                for j in range(3 + (i * 5) % 4):
+                    k.lathe((56.86, y_, q + 0.03 + j * 0.018), [(0.05, 0), (0.115, 0.012), (0.12, 0.017), (0.05, 0.008)], WHT, 14)
+            else:
+                k.lathe((56.86, y_, q + 0.03), [(0.036, 0), (0.042, 0.09), (0.037, 0.09), (0.032, 0.01), (0, 0.01)], (RED_, BLU, YEL)[i % 3], 12)
     k.quiet -= 1
 
 
@@ -825,7 +866,7 @@ def helix(k, R, r, z0, z1, a0, turns, n, st=IRON, rail=True, seg=24, posts=1):
     k.quiet += 1
     for i in range(N):
         k.poly([P(i, r), P(i, R), P(i + 1, R), P(i + 1, r)], st)
-        k.poly([P(i + 1, r, -0.10), P(i + 1, R, -0.10), P(i, R, -0.10), P(i, r, -0.10)], st)
+        k.poly([P(i + 1, r, -0.10), P(i + 1, R, -0.10), P(i, R, -0.10), P(i, r, -0.10)], S("f_bare", 0.20, 0.20, 0.19))
         k.poly([P(i, r, -0.10), P(i, r, 0.0), P(i + 1, r, 0.0), P(i + 1, r, -0.10)][::-1], YEL)
         for j in range(4):                                                             # treads
             t = i + (j + 0.5) / 4
@@ -833,9 +874,10 @@ def helix(k, R, r, z0, z1, a0, turns, n, st=IRON, rail=True, seg=24, posts=1):
         if rail:
             if i % posts == 0:
                 k.beam(P(i, r + 0.03, 0), P(i, r + 0.03, 1.0), 0.05, 0.05, YEL, up=X)
-        k.quiet -= 1
-        k.solid([P(j, q, dz) for j in (i, i + 1) for q in (r, R + 0.1) for dz in (-0.25, 0.0)])
-        k.quiet += 1
+        if i % max(1, seg // 24) == 0:
+            k.quiet -= 1
+            k.solid([P(j, q, dz) for j in (i, min(N, i + max(1, seg // 24))) for q in (r, R + 0.1) for dz in (-0.25, 0.0)])
+            k.quiet += 1
     if rail:                                                                           # hand rails in one piece
         for h, w in ((1.0, 0.027), (0.5, 0.016)):
             k.pipe([P(i, r + 0.03, h) for i in range(N + 1)], w, YEL, 6)
@@ -859,9 +901,10 @@ def shaft_wall(k, R, z0, z1, seg, st, gaps=(), dz=3.0, rings=True):
             for j in range(q):
                 lo, hi = u + (v - u) * j / q, u + (v - u) * (j + 1) / q
                 k.poly([(R * math.cos(b), R * math.sin(b), lo), (R * math.cos(a), R * math.sin(a), lo), (R * math.cos(a), R * math.sin(a), hi), (R * math.cos(b), R * math.sin(b), hi)], st, smooth=True)
-            k.quiet -= 1
-            k.solid([(f * math.cos(t), f * math.sin(t), z) for f in (R, R + 0.5) for t in (a, b) for z in (u, v)])
-            k.quiet += 1
+            if seg <= 24 or i % 2 == 0:
+                k.quiet -= 1
+                k.solid([(f * math.cos(t), f * math.sin(t), z) for f in (R, R + 0.5) for t in (a, b if seg <= 24 else 2 * b - a) for z in (u, v)])
+                k.quiet += 1
     k.quiet -= 1
 
 
@@ -1063,7 +1106,7 @@ def pen(k):
     k.poly([(-3, PQ, PH), (PL, PQ, PH), (PL, -PQ, PH), (-3, -PQ, PH)], RAW2)
     for x in range(8, int(PL), 12):                                                                   # ribs
         for s in (-1, 1):
-            k.box(x - 0.8, x + 0.8, *sorted((s * PQ, s * (PQ - 1.3))), q, PH, RAW)
+            k.box(x - 0.8, x + 0.8, *sorted((s * PQ, s * (PQ - 1.3))), q + 4.3 if x == 92 and s < 0 else q, PH, RAW, bottom=x == 92 and s < 0)      # the one over the passage to the stairs ends above its sign
         k.box(x - 0.8, x + 0.8, -PQ, PQ, PH - 1.6, PH, RAW, bottom=True)
     for s in (-1, 1):                                                                                  # yellow edge, bollards, fenders, rails for the crane
         k.box(-2.8, PL - 10, *sorted((s * PB, s * (PB + 0.4))), q, q + 0.14, YEL)
@@ -1102,14 +1145,15 @@ def pen(k):
     k.block(-3, PL, -PQ, PQ, PH, PH + 0.6)
     for x in range(8, int(PL), 12):
         for s in (-1, 1):
-            k.block(x - 0.8, x + 0.8, *sorted((s * PQ, s * (PQ - 1.3))), q, PH)
+            k.block(x - 0.8, x + 0.8, *sorted((s * PQ, s * (PQ - 1.3))), q + 4.3 if x == 92 and s < 0 else q, PH)
     # lamps: two rows under the ceiling, one row along the walls
     for x in range(2, int(PL), 12):
         for y in (-15.5, 15.5):
             k.quiet += 1
             k.lathe((x, y, PH - 3.6), [(0.75, 0.0), (0.62, 0.25), (0.15, 0.55), (0.0, 0.6)], GRN, 14)
             k.cyl((x, y, PH - 3.62), 0.58, 0.58, 0.04, Glow((1.0, 0.84, 0.58), 2.6), 14, bottom=True)
-            k.pipe([(x, y, PH), (x, y, PH - 3.0)], 0.03, RUB, 4)
+            k.pipe([(x, y, PH), (x, y, PH - 3.0)], 0.045, IRON, 6)
+            k.cyl((x, y, PH - 0.10), 0.16, 0.16, 0.10, IRON, 10, bottom=True)
             k.quiet -= 1
             k.lamp((x, y, PH - 3.8), 34.0, (1.0, 0.82, 0.56), 0.4)
     # workshop corner at the end: benches, crates, torpedo tube... now a rowing club

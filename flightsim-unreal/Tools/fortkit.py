@@ -55,6 +55,7 @@ def L_(v, n):
 
 
 class FK(kitmesh.K):
+    tufts = None                     # places for grass on heaped earth: x, y, z, size
     bags = None                      # walls of scanned sandbags: x, y, z, direction, length, height
     grid = 1.1                       # metres between the points that hold light
     most = 200                       # collision shapes
@@ -137,11 +138,27 @@ class FK(kitmesh.K):
         self.grid = g
 
     def _one(self, vs, st, uv, smooth, ao, grain, fall):
+        if self.tufts is not None and getattr(st, "earth", False) and self.lod == 0:
+            w = [self.m @ Vector(v) for v in vs]
+            for i in range(1, len(w) - 1):
+                n_ = (w[i] - w[0]).cross(w[i + 1] - w[0])
+                if n_.length < 1e-6 or n_.normalized().z < 0.3:
+                    continue
+                r, area = random.Random(len(self.tufts) * 7 + round(w[i].x * 100)), n_.length / 2
+                for _ in range(int(area * 0.55 + r.random())):
+                    a, b = r.random(), r.random()
+                    a, b = (1 - a, 1 - b) if a + b > 1 else (a, b)
+                    p = w[0] + (w[i] - w[0]) * a + (w[i + 1] - w[0]) * b
+                    self.tufts.append([round(v, 2) for v in (*p, r.random())])
         if not self.inside and st != GLASS and st.sl == "concrete" and self.lod < 2 and not isinstance(st, Glow) and not getattr(st, "earth", False):      # cast concrete of the rooms in the open too
             w = [self.m @ Vector(v) for v in vs[:3]]
             new = "f_floor" if abs((w[1] - w[0]).cross(w[2] - w[0]).normalized().z) > 0.6 else "f_conc"
             uv = [(u * kitmesh.TILE["concrete"] / kitmesh.TILE[new], v * kitmesh.TILE["concrete"] / kitmesh.TILE[new]) for u, v in uv] if uv is not None else None
             st = st.but(sl=new, col=tuple(min(1.0, v * 1.12) for v in st.col))
+        if not self.inside and st != GLASS and st.sl == "plaster" and self.lod < 2 and not isinstance(st, Glow):      # the scanned render of the rooms
+            f_ = kitmesh.TILE["plaster"] / kitmesh.TILE["f_wall"]
+            uv = [(u * f_, v * f_) for u, v in uv] if uv is not None else None
+            st = st.but(sl="f_wall", col=tuple(min(1.0, v * 1.1) for v in st.col))
         if self.inside and st != GLASS and not isinstance(st, Glow) and st.sl not in SLICE:
             w = [self.m @ Vector(v) for v in vs[:3]]
             flat = abs((w[1] - w[0]).cross(w[2] - w[0]).normalized().z) > 0.6
@@ -272,6 +289,53 @@ class FK(kitmesh.K):
             for (s0, a0), (s1, a1) in zip(q[:-1], q[1:]):
                 self.yard([P[i] + N[i] * s0, P[i + 1] + N[i + 1] * s0, P[i + 1] + N[i + 1] * s1, P[i] + N[i] * s1], (a0, a0, a1, a1), kind, z)
 
+    # ---- furniture
+    def workbench(self, x, y, z, L, D=0.8, H=0.90, yaw=0.0, col=(0.10, 0.14, 0.085), seed=0):
+        """steel bench along y, front to +x: four legs, two blocks of drawers, a shelf below, thick planks, a vice"""
+        self.push(x, y, z, yaw)
+        G, W, M, K_ = St("f_steel", col, dirt=False), St("wood", (0.80, 0.62, 0.42), dirt=False), St("f_bare", (0.50, 0.51, 0.50), dirt=False), St("smooth", (0.06, 0.06, 0.06), dirt=False)
+        self.block(-D / 2, D / 2, -L / 2, L / 2, 0, H)
+        self.quiet += 1
+        for sx in (-1, 1):
+            for sy in (-1, 1):
+                a, b = sx * (D / 2 - 0.06), sy * (L / 2 - 0.08)
+                self.box(a - 0.035, a + 0.035, b - 0.035, b + 0.035, 0, H - 0.07, G)
+        for i in range(4):
+            v = -D / 2 + (i + 0.5) * D / 4
+            self.box(v - D / 8 + 0.004, v + D / 8 - 0.004, -L / 2, L / 2, H - 0.07, H, W, bottom=True)
+        self.box(-D / 2 + 0.05, D / 2 - 0.05, -L / 2 + 0.1, L / 2 - 0.1, 0.18, 0.21, G, bottom=True)
+        for s in (-1, 1) if L > 2.5 else (1,):
+            c = s * (L / 2 - 0.42)
+            self.box(-D / 2 + 0.08, D / 2 - 0.05, c - 0.27, c + 0.27, 0.24, H - 0.07, G, bottom=True)
+            for j, (h0, h1) in enumerate(((0.26, 0.45), (0.46, 0.63), (0.64, 0.81))):
+                h1 = min(h1, H - 0.085)
+                self.box(D / 2 - 0.05, D / 2 - 0.03, c - 0.255, c + 0.255, h0, h1, G.but(col=tuple(v * 1.18 for v in col)), bottom=True)
+                self.pipe([(D / 2 - 0.03, c - 0.09, h1 - 0.06), (D / 2 - 0.005, c - 0.08, h1 - 0.06), (D / 2 - 0.005, c + 0.08, h1 - 0.06), (D / 2 - 0.03, c + 0.09, h1 - 0.06)], 0.007, M, 5)
+        r = random.Random(seed + 3)
+        for i in range(int(L / 0.6)):                                  # boxes and cans on the lower shelf
+            c, w = -L / 2 + 0.35 + i * 0.6, r.uniform(0.12, 0.2)
+            if abs(abs(c) - (L / 2 - 0.42)) < 0.45:
+                continue
+            if r.random() < 0.5:
+                self.box(-0.2, 0.12, c - w, c + w, 0.21, 0.21 + r.uniform(0.14, 0.32), r.choice((G, W, M, St("f_steel", (0.34, 0.06, 0.04), dirt=False))), bottom=True)
+            else:
+                self.cyl((r.uniform(-0.1, 0.1), c, 0.21), 0.11, 0.11, r.uniform(0.18, 0.28), r.choice((M, St("f_steel", (0.45, 0.28, 0.04), dirt=False))), 12)
+        v = L / 2 - 1.05                                                # vice
+        self.box(D / 2 - 0.20, D / 2 + 0.02, v - 0.07, v + 0.07, H, H + 0.05, K_)
+        self.box(D / 2 - 0.12, D / 2 - 0.07, v - 0.09, v + 0.09, H + 0.05, H + 0.16, G)
+        self.box(D / 2 - 0.02, D / 2 + 0.03, v - 0.09, v + 0.09, H + 0.05, H + 0.16, G, bottom=True)
+        self.pipe([(D / 2 - 0.12, v, H + 0.08), (D / 2 + 0.14, v, H + 0.08)], 0.014, M, 8)
+        self.pipe([(D / 2 + 0.13, v - 0.10, H + 0.03), (D / 2 + 0.13, v + 0.10, H + 0.13)], 0.007, M, 6)
+        self.quiet -= 1
+        self.pop()
+
+    def bottle(self, x, y, z, h, col, label=None):
+        """glass bottle: shoulders, neck, cork, paper label"""
+        G = St("f_vinyl", col, dirt=False)
+        self.lathe((x, y, z), [(0.034, 0), (0.040, 0.006), (0.040, h * 0.56), (0.030, h * 0.68), (0.0145, h * 0.78), (0.0135, h * 0.95), (0.017, h * 0.955), (0.017, h), (0, h)], G, 12)
+        self.lathe((x, y, z + h * 0.16), [(0.0412, 0), (0.0412, h * 0.28)], label or St("cloth", (0.62, 0.57, 0.42), dirt=False), 12)
+        self.cyl((x, y, z + h), 0.011, 0.012, 0.018, St("wood", (0.6, 0.42, 0.25), dirt=False), 8)
+
     # ---- light
     def lamp(self, p, power=1.0, col=(1.0, 0.90, 0.74), r=0.15):
         """power: light on a surface 1 m away, 1 = the sun"""
@@ -282,9 +346,13 @@ class FK(kitmesh.K):
         s, self.inside = self.inside, True
         self.quiet += 1
         a, b = (L / 2, 0.09) if along == "x" else (0.09, L / 2)
-        if box:
-            self.box(x - a - 0.04, x + a + 0.04, y - b - 0.03, y + b + 0.03, z - 0.07, z, St("smooth", (0.55, 0.55, 0.52), dirt=False), top=False, skip="t")
-        self.box(x - a, x + a, y - b * 0.7, y + b * 0.7, z - 0.13, z - 0.07, Glow(col, 3.0), bottom=True)
+        w_, d_ = St("f_bare", (0.62, 0.62, 0.58), dirt=False), St("smooth", (0.10, 0.10, 0.10), dirt=False)
+        T = (lambda u, v, h: (x + u, y + v, z + h)) if along == "x" else (lambda u, v, h: (x - v, y + u, z + h))
+        sec = lambda u: [T(u, v, h) for v, h in ((-0.17, -0.095), (-0.165, -0.085), (-0.06, -0.035), (-0.05, 0.0), (0.05, 0.0), (0.06, -0.035), (0.165, -0.085), (0.17, -0.095), (0.055, -0.045), (-0.055, -0.045))]      # noqa: E731
+        self.loft([sec(-L / 2 - 0.05), sec(L / 2 + 0.05)], w_, smooth=False, ends=(True, True))      # reflector of sheet steel with two tubes in sockets
+        for v in (-0.075, 0.075):
+            for u0, u1, r_, s_ in ((-L / 2 + 0.03, L / 2 - 0.03, 0.019, Glow(col, 3.4)), (-L / 2 - 0.03, -L / 2 + 0.03, 0.024, d_), (L / 2 - 0.03, L / 2 + 0.03, 0.024, d_)):
+                self.pipe([T(u0, v, -0.105), T(u1, v, -0.105)], r_, s_, 8)
         self.quiet -= 1
         self.inside = s
         for i in range(n):
@@ -345,14 +413,14 @@ class FK(kitmesh.K):
                 cos = d.dot(n) / l
                 if cos <= 0:
                     continue
-                e = pw * cos / (l2 + r * r + 0.25)
+                e = pw * cos / (l2 + r * r + (0.25 if n.z > -0.7 else 2.5))      # a ceiling right above its lamp: soft, without the edge of the lamp's own shadow
                 if e < 0.0015:
                     continue
                 hit = 0
                 for k in range(2):
                     h = min(r, 0.3)
                     t = q + Vector((rnd.uniform(-h, h), rnd.uniform(-h, h), rnd.uniform(-h, h) * 0.3)) - p
-                    if tree.ray_cast(p, t.normalized(), t.length - 0.06)[0] is None:
+                    if tree.ray_cast(p, t.normalized(), t.length - (0.06 if n.z > -0.7 else min(0.45, t.length * 0.9)))[0] is None:
                         hit += 1
                 s += c * (e * hit / 2)
             return s
