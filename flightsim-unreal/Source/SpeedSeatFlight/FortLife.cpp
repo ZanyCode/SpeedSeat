@@ -62,7 +62,10 @@ namespace
 			static const bool bNew = HasClip(TEXT("run_easy")) && HasClip(TEXT("run_fast"));
 			return !bNew ? TEXT("run") : Q.ClipSpeed > 3.9f ? TEXT("run_fast") : Q.Seed % 2 ? TEXT("run_easy") : TEXT("run");
 		}
-		if (Is("table")) { static const bool bTable = HasClip(TEXT("table")); return bTable ? TEXT("table") : TEXT("sit"); }
+		static const bool bTable = HasClip(TEXT("table")), bMug = HasClip(TEXT("mug_table"));
+		const TCHAR* const Elbows = bTable ? TEXT("table") : TEXT("sit");
+		const TCHAR* const Cup = bMug ? TEXT("mug_table") : Elbows;
+		if (Is("table")) return Turns(MakeArrayView<const TCHAR* const>({ Cup, TEXT("sit_talk"), Elbows, Cup }));
 		if (Is("march")) return TEXT("march");
 		if (Is("carry_walk")) return TEXT("carry_walk");
 		if (Is("salute")) return TEXT("salute");
@@ -70,16 +73,15 @@ namespace
 		if (Is("look_up")) return Q.Seed % 3 ? TEXT("look_up") : TEXT("point_up");
 		if (Is("talk")) { static const TCHAR* const L[] = { TEXT("talk"), TEXT("listen"), TEXT("pockets"), TEXT("talk"), TEXT("mug"), TEXT("listen"), TEXT("stand") }; return Turns(L); }
 				if (Is("cheer")) { static const TCHAR* const L[] = { TEXT("cheer"), TEXT("pockets"), TEXT("talk"), TEXT("mug"), TEXT("stand") }; return Turns(L); }
-		if (Is("queue")) { static const TCHAR* const L[] = { TEXT("tray"), TEXT("stand"), TEXT("pockets"), TEXT("tray"), TEXT("listen") }; const TCHAR* R = Turns(L); return HasClip(R) ? R : TEXT("stand"); }
+		if (Is("queue")) { static const TCHAR* const L[] = { TEXT("tray"), TEXT("tray"), TEXT("talk"), TEXT("tray"), TEXT("listen") }; const TCHAR* R = Turns(L); return HasClip(R) ? R : TEXT("stand"); }
 		if (Is("signal") && !bGuiding) return Turns(MakeArrayView<const TCHAR* const>({ TEXT("pockets"), TEXT("stand") }));
 		// clips by their own name, and what stands in for one that a figure does not have
 		static const struct { const char* Name; const TCHAR* Clip; const TCHAR* Else; } Own[] = {
 			{ "check", TEXT("check"), TEXT("clipboard") }, { "wave_through", TEXT("wave_through"), TEXT("welcome") }, { "engine", TEXT("engine"), TEXT("work") }, { "lean_wall", TEXT("lean_wall"), TEXT("lean") },
-			{ "smoke", TEXT("smoke"), TEXT("pockets") }, { "hose", TEXT("hose"), TEXT("work") }, { "work", TEXT("work"), TEXT("stand") }, { "bench", TEXT("bench"), TEXT("work") }, { "signal", TEXT("marshal"), TEXT("welcome") }, { "clipboard", TEXT("clipboard"), TEXT("stand") },
+			{ "smoke", TEXT("smoke"), TEXT("pockets") }, { "hose", TEXT("hose"), TEXT("work") }, { "work", TEXT("work"), TEXT("stand") }, { "bench", TEXT("bench"), TEXT("work") }, { "signal", TEXT("marshal"), TEXT("welcome") }, { "guide", TEXT("marshal"), TEXT("welcome") }, { "rope", TEXT("rope"), TEXT("hose") }, { "pass", TEXT("pass"), TEXT("talk") }, { "clipboard", TEXT("clipboard"), TEXT("stand") },
 			{ "point", TEXT("point_up"), TEXT("talk") }, { "listen", TEXT("listen"), TEXT("stand") }, { "kneel", TEXT("kneel"), TEXT("work") }, { "eat", TEXT("eat"), TEXT("sit") }, { "cards", TEXT("cards"), TEXT("sit_talk") } };
-		auto Lacks = [&Q](std::initializer_list<const char*> L) { for (const char* F : L) if (Q.Figure == F) return false; return true; };      // fork, cards and clipboard belong to some figures only
-		if (Is("eat") && Lacks({ "soldier_b", "soldier_d", "soldier_g", "mechanic_f", "sailor" }) || Is("cards") && Lacks({ "soldier_d", "sailor" })) return Q.Seed % 2 ? TEXT("sit") : TEXT("sit_talk");
-		if (Is("clipboard") && Lacks({ "soldier_c", "soldier_g", "officer", "radar" })) return TEXT("listen");
+		if ((Is("eat") || Is("cards")) && !FFlCrowd::CanDo(Q.Figure, C)) return Turns(MakeArrayView<const TCHAR* const>({ Cup, TEXT("sit_talk"), Cup, Elbows }));
+		if (Is("clipboard") && !FFlCrowd::CanDo(Q.Figure, C)) return TEXT("listen");
 		for (const auto& O : Own) if (Is(O.Name)) return HasClip(O.Clip) ? O.Clip : O.Else;
 		if (Is("fish")) return TEXT("fish");
 		if (Is("sit") || Is("sit_talk")) return Q.Seed % 2 ? TEXT("sit") : TEXT("sit_talk");
@@ -242,6 +244,32 @@ void AFortLife::BeginPlay()
 	{
 		auto F = [&W](int32 i) { return W.IsValidIndex(i) ? FCString::Atod(*W[i]) : 0.0; };
 		if (W[0] == TEXT("wheel")) WheelsOf[W[1] == TEXT("car") ? 1 : 0].Add({ FVector(F(3), F(4), F(5)) * 100.0, float(F(2)), float(F(6)), F(7) > 0.5 });
+		else if (W[0] == TEXT("still") && W.Num() >= 10)      // figure clip x y m-over-the-ground m-round-him-where-the-ground-is yaw from to
+		{
+			const int32 Fig = FigureOf(W[1]);
+			if (Fig == INDEX_NONE) continue;
+			double Low = 1e9;
+			for (int32 k = 0; k < 8; ++k) Low = FMath::Min(Low, Sim->Crowd.Ground.HeightAt(F(3) + F(6) * FMath::Cos(k * PI / 4), F(4) + F(6) * FMath::Sin(k * PI / 4)));
+			FStill S;
+			S.At = FTransform(FRotator(0, F(7), 0), World({ F(3), F(4), Low + F(5) }));
+			S.From = float(F(8));
+			S.To = float(F(9));
+			S.Figure = Fig;
+			S.Instance = FFortPeople::Add(Figures[Fig], FTransform(FQuat::Identity, S.At.GetLocation(), FVector(0.001)), FFortPeople::RandomLook(*W[1], 300 + Stills.Num() * 7), HasClip(*W[2]) ? *W[2] : TEXT("table"));
+			Stills.Add(S);
+		}
+		else if (W[0] == TEXT("prop") && W.Num() >= 7)      // mesh x y m-over-the-ground yaw scale
+		{
+			if (UStaticMeshComponent* M = AddMesh(*FString::Printf(TEXT("/Game/Flight/Fort/Buildings/Props/%s.%s"), *W[1], *W[1])))
+			{
+				double Low = 1e9;
+				for (int32 k = 0; k < 8; ++k) Low = FMath::Min(Low, Sim->Crowd.Ground.HeightAt(F(2) + 1.6 * FMath::Cos(k * PI / 4), F(3) + 1.6 * FMath::Sin(k * PI / 4)));
+				M->SetWorldTransform(FTransform(FRotator(0, F(5), 0), World({ F(2), F(3), Low + F(4) }), FVector(F(6))));
+				M->SetCollisionProfileName(TEXT("BlockAll"));
+				M->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
+				M->SetCullDistance(25000.f);
+			}
+		}
 		else if (W[0] == TEXT("boat")) for (int32 i = 1; i + 1 < W.Num(); i += 2) BoatLine.Add(UFortState::Centre + FVector(F(i), F(i + 1), 0.0) * 100.0);
 	}
 
@@ -366,6 +394,7 @@ void AFortLife::BeginPlay()
 			Look.Skin = Skins[i % 5];
 		}
 		for (const FFlPerson::FDuty& D : Q.Duties) if (D.To > 19.f || D.From > D.To || D.From < 5.5f) Look.Gear &= ~128;      // no sunglasses at the camp fire or at night
+		if (Q.Role != "patrol") Look.Gear &= ~512;      // nobody eats, plays or works with his pack on
 		S.bCap = (Look.Gear & 1) != 0;
 		if (S.Figure != INDEX_NONE) S.Instance = FFortPeople::Add(Figures[S.Figure], Away, Look, TEXT("stand"));
 		// whoever plays football changes for it
@@ -681,15 +710,16 @@ void AFortLife::ShowPeople(const FVector& Eye, const FVector& Look)
 			continue;
 		}
 		const bool bSits = Q.State == FFlPerson::Staying && (Q.Clip[0] == 's' && Q.Clip[1] == 'i' && Q.Clip[2] == 't' || Q.Clip[0] == 'e' && Q.Clip[1] == 'a' || Q.Clip[0] == 't' && Q.Clip[1] == 'a' && Q.Clip[2] == 'b' || Q.Clip[0] == 'c' && Q.Clip[1] == 'a' && Q.Clip[3] == 'd');       // on a log or bench, which the scan took for ground: the bare ground beside it counts
-		if (bSits)
+		const float Up = Q.State == FFlPerson::Staying && Q.Spot >= 0 && Q.Duty >= 0 ? C.Groups[Q.Duty][Q.Spot].Up * 100.f : 0.f;
+		if (bSits || Up > 0.f)
 		{
 			double Low = 0.0;
 			for (int32 k = 0; k < 8; ++k)
 				Low = FMath::Min(Low, C.Ground.HeightAt(Q.P.X + 1.3 * FMath::Cos(k * PI / 4), Q.P.Y + 1.3 * FMath::Sin(k * PI / 4)) * 100.0 + UFortState::Centre.Z - W.Z);
-			S.LiftTo = float(FMath::Max(Low, -60.0));
+			S.LiftTo = float(FMath::Max(Low, -60.0)) + Up;
 		}
-		else if (Dist < 6000.0 && (Frame / Every + i) % 10 == 0) S.LiftTo = float(Ground(W, 60.0, 90.0, W.Z) - W.Z);
-		S.Lift = Dist < 6000.0 ? FMath::Lerp(S.Lift, S.LiftTo, 0.3f) : 0.f;
+		else if (Dist < 6000.0 && (Frame / Every + i) % (Dist < 3000.0 ? 3 : 10) == 0) S.LiftTo = float(Ground(W, 60.0, 90.0, W.Z) - W.Z);      // near ones often, or the shadow comes off the feet
+		S.Lift = Dist < 6000.0 ? FMath::Lerp(S.Lift, S.LiftTo, Dist < 3000.0 ? 0.6f : 0.3f) : 0.f;
 		W.Z += S.Lift;
 		const bool bSport = S.Sport >= 0 && Q.State == FFlPerson::Playing;
 		const int32 F = bSport ? S.Sport / 1000 : S.Figure, I = bSport ? S.Sport % 1000 : S.Instance;
@@ -719,6 +749,18 @@ void AFortLife::ShowPeople(const FVector& Eye, const FVector& Look)
 			Dirty |= 1u << F;
 		}
 	}
+	if (Frame % 30 == 7)      // those who never leave their place cost nothing but this
+		for (FStill& S : Stills)
+		{
+			const float H = Sim->Hour;
+			const bool bNow = bAnybody && (S.From <= S.To ? H >= S.From && H < S.To : H >= S.From || H < S.To);
+			if (bNow == S.bShown) continue;
+			S.bShown = bNow;
+			FTransform T = S.At;
+			if (!bNow) T.SetScale3D(FVector(0.001));
+			Figures[S.Figure]->UpdateInstanceTransform(S.Instance, T, true, false, true);
+			Dirty |= 1u << S.Figure;
+		}
 	for (int32 f = 0; f < Figures.Num(); ++f) if (Dirty >> f & 1) Figures[f]->MarkRenderInstancesDirty();
 	if (Frame % 20 == 1) for (UInstancedStaticMeshComponent* F : Figures) F->UpdateBounds();
 	// sparks and arc burn only while the welder stands at his engine

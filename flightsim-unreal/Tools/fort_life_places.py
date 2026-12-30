@@ -48,7 +48,8 @@ def shade(x, y, yaw, clips, lo=60, hi=240):
     """on the two benches at the table under a camouflage net (fort_outside.py: shade)"""
     c, q, out = math.cos(math.radians(yaw)), math.sin(math.radians(yaw)), []
     for i, clip in enumerate(clips):
-        u, v, a = (-.62, .35, .62, -.42, 0)[i], (.05, 1.45)[i % 2], (-90, 90)[i % 2]
+        u, v, a = (-.62, .30, .55, -.44, -.03)[i], (.05, 1.45)[i % 2], (-90, 90)[i % 2]
+        a += (11, -9, -13, 8, 6)[i]                                   # half turned to whoever is talking
         out.append((x + u * c + v * q, y + u * q - v * c, yaw + a, "table" if clip == "sit" else clip, lo, hi))      # forearms on the table
     return out
 
@@ -116,7 +117,7 @@ def seats():
     return r
 
 
-def at_piece(name, along, side, clip, lo, hi, gap=None):
+def at_piece(name, along, side, clip, lo, hi, gap=None, up=0):
     """somebody who works at a piece: side +x/-x/+y/-y of its outline, along = place on that side (in the frame of the piece)"""
     if name not in PIECES:
         return []
@@ -124,7 +125,7 @@ def at_piece(name, along, side, clip, lo, hi, gap=None):
     g = gap or {"engine": .48, "bench": .34, "work": .42, "kneel": .50, "hose": .45}[clip]
     u, v, a = {"+x": (x1 + g, along, 180), "-x": (x0 - g, along, 0), "+y": (along, y1 + g, -90), "-y": (along, y0 - g, 90)}[side]
     c, q = math.cos(math.radians(yaw)), math.sin(math.radians(yaw))
-    return [(x + u * c - v * q, y + u * q + v * c, yaw + a, clip, lo, hi)]
+    return [(x + u * c - v * q, y + u * q + v * c, yaw + a, clip, lo, hi, *((up,) if up else ()))]
 
 
 PIECES = pieces()
@@ -132,10 +133,10 @@ PIECES = pieces()
 SPOTS = {
     # the barriers: a guard on each side of the road, where the vehicles of his lane stop (2 m before the arm, 3.75 m from the middle)
     "wache_west": [(-641.46, -302.13, 293, "idle", 120, 300), (-633.30, -299.73, 113, "idle", 120, 300)],
-    "wache_hafen": [(-354.33, -182.15, 344, "idle", 120, 300), (-351.01, -174.33, 164, "idle", 120, 300)],
+    "wache_hafen": [(-354.33, -182.15, 344, "idle", 120, 300), (-350.7, -173.2, 168, "idle", 120, 300)],
     "wache_bunker": [(248.65, 434.41, 358, "idle", 120, 300)],
     "bunkertor": [(468, 319, 180, "idle", 90, 240), (468, 341, 180, "idle", 90, 240)],
-    "lagertor": [(-366, 196.2, 0, "idle", 120, 300), (-366, 203.8, 0, "idle", 120, 300)],
+    "lagertor": [(-369.2, 195.75, 8, "idle", 120, 300), (-369.2, 204.25, 352, "idle", 120, 300)],      # each at his pillar
     # in front of the headquarters: over a map
     "stab": [(-440.9, 6.1, 80, "clipboard", 40, 120), (-438.9, 6.5, 235, "talk", 40, 120), (-439.5, 8.2, 285, "talk", 40, 120)],
     # beside the pitch: on the benches, and standing at the line
@@ -148,28 +149,65 @@ SPOTS = {
     "lager": shade(-400, 236, 90, ("cards", "cards", "sit_talk", "sit")) + shade(-516.5, 68.5, 90, ("cards", "cards", "sit", "sit_talk")) + bench(-552.6, -8, 0, ("sit", "sit_talk")) + bench(-552.6, 42, 0, ("sit_talk", "sit")) + bench(-552.6, 92, 0, ("sit",))
              + knot(-466, 102.5, 3, 40, 160, 5, .9, ("smoke", "talk", "smoke")) + knot(-404, 63, 3, 40, 160, 8, .85, ("talk", "smoke", "talk")) + [(-519.5, 60.4, 0, "sit", 60, 240), (-519.5, 76.6, 0, "sit_talk", 60, 240)] + shade(-548, -38, 0, ("sit_talk", "sit", "cards")) + shade(-430, -34, 0, ("sit", "sit_talk")),
     # the canteen: a line at the door, those who have got theirs at the tables
-    "essen": [(-502.3 + 1.02 * i + (0, .05, -.06, .06, 0, .04)[i % 6], 130.1 + (0, .1, -.12, .16, .3, .42, .75, 1.0)[i], 180 + (0, 8, -12, 40, 6, -35, 10, 60)[i], "queue", 25, 60) for i in range(8)]
+    "essen": [(-502.3 + u, 130.1 + v, a, c, 25, 60) for u, v, a, c in ((0, 0, 176, "queue"), (.95, .28, 196, "queue"), (2.35, -.22, 28, "talk"), (3.12, .12, 202, "listen"), (4.75, .5, 170, "queue"), (5.5, 1.15, 250, "talk"), (6.45, .35, 95, "queue"), (8.1, .9, 188, "queue"))]      # two and two in conversation, gaps between
              + shade(-488, 176, 0, ("eat", "eat", "eat", "eat", "sit_talk")) + shade(-557.5, 212, 0, ("eat", "eat", "sit_talk", "eat")) + knot(-497.5, 141, 3, 60, 200, 3, .85, ("talk", "smoke", "talk")) + knot(-496.5, 161.5, 3, 60, 200, 11, .9, ("smoke", "talk", "talk")),
     "feuer": [(-420 + 2.6 * math.cos(math.radians(a + d)), 262 + 2.6 * math.sin(math.radians(a + d)), a + d + 180 - 1.6 * d, "sit", 120, 400) for a in (90, 150, 210, 270, 330) for d in (-9.5, 9.5)]
              + [(-416.6, 264.2, 215, "talk", 60, 200), (-416.0, 263.1, 190, "talk", 60, 200), (-423.9, 264.6, 325, "idle", 60, 200), (-424.6, 263.6, 350, "idle", 60, 200), (-421.0, 257.6, 75, "talk", 60, 200)] + knot(-429, 255, 3, 40, 120, 4, clips=("talk", "smoke", "talk")),
     # the yard: at the open bonnets of the two lorries, at a wheel, on the floor of the workshop, a break in the shade
-    "werkstatt": at_piece("lorry_repair:hof_1", -.5, "+x", "engine", 120, 300) + at_piece("lorry_repair:hof_1", .6, "+x", "engine", 120, 300) + [(-439.3, 500.4, 215, "clipboard", 60, 200)]
-                 + at_piece("lorry_tarp:hof_2", -.3, "+x", "engine", 120, 300) + at_piece("lorry_tarp:hof_2", 2.55, "+y", "kneel", 60, 200) + at_piece("lorry_tarp:hof_3", .2, "+x", "engine", 120, 300)
-                 + at_piece("workshop:bench_1", 9.7, "+x", "bench", 60, 200) + at_piece("workshop:bench_4", -9.7, "+x", "bench", 60, 200) + at_piece("workshop:pit", 3.4, "-y", "kneel", 60, 200) + [(-508.5, 518.3, 149, "talk", 60, 200)]
-                 + at_piece("car:reihe_wagen_2", 0, "+x", "engine", 40, 120) + shade(-425, 470, 0, ("sit", "sit_talk")),
+    "werkstatt": at_piece("lorry_tarp:hof_2", 2.55, "+y", "kneel", 60, 200) + [(-440.9, 526.6, 200, "pass", 60, 200)] + at_piece("lorry_tarp:hof_3", 2.55, "-y", "kneel", 60, 200) + [(-443.6, 543.1, 62, "talk", 60, 200)]
+                 + at_piece("workshop:bench_1", 9.7, "+x", "bench", 60, 200) + at_piece("workshop:bench_4", -9.7, "+x", "bench", 60, 200) + at_piece("workshop:pit", 2.2, "-y", "kneel", 60, 200) + [(-508.5, 518.3, 149, "talk", 60, 200)]
+                 + at_piece("car:reihe_wagen_2", 1.22, "+y", "kneel", 40, 120) + shade(-425, 470, 0, ("sit", "sit_talk")),
+    # one on the box, bent into the open engine, one who hands him what he needs: nearly always
+    "schrauber": at_piece("lorry_repair:hof_1", -.12, "+x", "engine", 600, 1200, gap=.24, up=.6) + [(-440.75, 503.35, 243, "pass", 600, 1200)],
     # the welder at the engine on its stand: nearly always there, or the sparks would burn for nobody
     "schweissen": at_piece("workshop:engine", .75, "-y", "engine", 900, 1500),
     # the quay: at the stack of crates and the trailer, a break in the shade
-    "hafen": [(-214.7, -217.0, 60, "clipboard", 60, 200), (-215.2, -215.2, 100, "talk", 60, 200), (-214.4, -219.0, 20, "talk", 60, 200), (-220.9, -213.6, 190, "talk", 60, 200)] + shade(-262, -272, 0, ("cards", "cards", "sit")) + knot(-203.4, -366.5, 2, 40, 100, 9, .7, ("talk", "clipboard")),
+    "hafen": [(-219.3, -211.2, 214, "guide", 120, 300), (-215.6, -216.2, 110, "clipboard", 60, 200), (-215.3, -214.9, 215, "talk", 60, 200), (-214.4, -218.6, 40, "talk", 60, 200), (-213.5, -217.8, 230, "listen", 60, 200)] + shade(-262, -272, 0, ("cards", "cards", "sit")) + knot(-203.4, -366.5, 2, 40, 100, 9, .7, ("talk", "clipboard")),
+    # at the patrol boat: two at the lines, one who tells them how
+    "leinen": [(-197.3, -165.2, 6, "rope", 200, 500), (-197.7, -163.6, 330, "guide", 100, 300), (-197.3, -154.7, 352, "rope", 200, 500), (-198.2, -153.3, 300, "listen", 100, 300)],
+    # where the porters fetch and bring, and along the parked rows
+    "ladung": [(-450.2, 500.8, 205, "pass", 100, 300), (-451.6, 503.4, 300, "clipboard", 60, 200), (-459.9, 461.6, 330, "talk", 60, 200), (-458.0, 463.2, 200, "listen", 60, 200)]
+              + at_piece("lorry_tarp:reihe_hof_2", 2.55, "+y", "kneel", 60, 200) + at_piece("lorry_fuel:reihe_hof_7", 0, "-x", "hose", 90, 240) + knot(-421.6, 491.5, 3, 60, 200, 21, .9, ("talk", "smoke", "listen"))
+              + [(-437.9, 487.6, 170, "clipboard", 60, 200), (-438.8, 488.9, 215, "listen", 60, 200), (-437.0, 489.2, 230, "talk", 60, 200)],
+    "ladung_vorfeld": [(-788.9, 423.3, 65, "pass", 100, 300), (-785.6, 424.9, 200, "clipboard", 60, 200)] + knot(-757.6, 441.3, 3, 60, 200, 13, .85, ("talk", "listen", "talk")),
+    # beside the parade ground: those who count the time
+    "ausbilder": [(-457.6, 85.2, 338, "point", 60, 200), (-458.7, 84.2, 20, "clipboard", 60, 200), (-458.5, 86.4, 300, "talk", 60, 200)],
     "angeln": row(-197.5, -90, 3, 0, -7, 0, "fish", 300, 900),
     # the apron: engines of the helicopters, the hose, and the one with the paddles beside the follow-me car
     "vorfeld": at_piece("helicopter:kolibri_1", 1.2, "-y", "work", 90, 240) + at_piece("helicopter_wheels:kolibri_1", -.6, "-y", "kneel", 60, 150) + at_piece("helicopter:kolibri_3", .4, "+y", "work", 60, 200)
                + at_piece("helicopter_wheels:kolibri_3", -.6, "+y", "kneel", 60, 150) + at_piece("helicopter:kolibri_4", 1.4, "-y", "work", 60, 150) + at_piece("helicopter:kolibri_2", .5, "-y", "hose", 90, 240),
     "einweiser": [(-764.2, 259.4, 200, "signal", 300, 900)],
     "shelter": at_piece("shelter_2:bench_1", -10.3, "+y", "bench", 60, 200) + at_piece("shelter_2:bench_2", -14.7, "+y", "bench", 60, 200) + at_piece("shelter_2:bench_3", -26, "+y", "bench", 60, 200) + knot(-752, 740, 2, 30, 80, 6, .7),
-    "gipfel": [(806, 590, 200, "look_up", 60, 160), (800, 650, 300, "idle", 60, 160)] + at_piece("radar:gipfel", -1.0, "-y", "work", 60, 160),
+    "gipfel": [(806, 590, 200, "look_up", 60, 160), (800, 650, 300, "idle", 60, 160)] + at_piece("radar:gipfel", -1.0, "-y", "kneel", 60, 160),
     "silo": at_piece("generator:silo", -.2, "+y", "work", 60, 160) + [(775, 90, 270, "talk", 40, 100), (775.3, 88.8, 80, "talk", 40, 100), (730, 30, 45, "idle", 40, 100)],
 }
+def beside(x, y, yaw, u, v):
+    c, q = math.cos(math.radians(yaw)), math.sin(math.radians(yaw))
+    return x + u * c - v * q, y + u * q + v * c
+
+
+def stills():
+    """who never leaves his place: figure, clip, x, y, m over the ground, m round him where the ground is, yaw, hours; and small things of mine (mesh, x, y, m over the ground, yaw, scale)"""
+    r, p = [], []
+    try:
+        import fort_buildings_places as B
+        import fort_vehicle_places as V
+    except ImportError:
+        return r, p
+    for i, (arm, _, seat, _) in enumerate(B.GATES.values()):      # nobody in the huts: one does not see through their panes
+        x, y = beside(*seat, arm, -.02, .48)                    # on the folding chair (fort_outside.py: guard_seat)
+        r.append((("soldier_d", "soldier_f", "soldier_b")[i], "table", x, y, 0, 1.2, arm - 12, 0, 24))
+    for kind, name, x, y, yaw, _ in V.PLACES:
+        if kind == "forklift":                                  # hips at 1.08 m (fort_vehicles.json), those of the clip at .53
+            r.append(("sailor" if name == "hafen" else "mechanic_m", "sit", *beside(x, y, yaw, -.25, 0), .55, 2.0, yaw, 6, 18.5))
+        if (kind, name) == ("lorry_repair", "hof_1"):
+            p += [("crate", *beside(x, y, yaw, 4.27, .12), 0, yaw + 90, 2.6)]
+        if (kind, name) == ("lorry_tarp", "hof_2"):             # on his back under the frame, the legs look out
+            r.append(("mechanic_m", "sunbathe", *beside(x, y, yaw, .45, 1.25), 0, 2.6, yaw + 90, 6.5, 18))
+    p += [("crate", -460.6, 459.9, 0, 12, 1.6), ("crate", -460.5, 459.95, .37, -8, 1.6), ("crate", -461.3, 460.9, 0, 80, 1.6)]
+    return r, p
+
+
 RANKS = {        # clip, m/s, files, m apart, m half width; the corners of the round
     # porters: with a crate on the first half of the round, back without: crates to the patrol boat, trailer to lorry, crates to lorry
     "traeger_kai": ("carry", 1.2, 1, 9.0, .5, [(-223, -349), (-200, -384), (-202, -387), (-226, -351)]),
@@ -196,14 +234,16 @@ PEOPLE = [
     (5, "soldier", "tower", "8-12:lage 13-17.5:lage"), (3, "officer", "wache", "8-12:stab 13-18:stab"),
     (2, "patrol", "kaserne_3", "5-14:streife_lager 17-19:lager"), (2, "patrol", "kaserne_3", "14-24:streife_lager 7-9:essen"),
     (2, "patrol", "werkstatt", "7-20:streife_hof"), (2, "patrol", "wache", "20-7:streife_hof 12-15:lager"), (2, "patrol", "tower", "6-21:streife_flug"),
-    (4, "mechanic", "werkstatt", "6.5-12:werkstatt 12-13:essen 13-18:werkstatt 19-21.5:feuer"), (4, "mechanic", "werkstatt", "6-12:werkstatt 12-13:essen 13-18.5:werkstatt"), (1, "mechanic", "werkstatt", "6-12.2:schweissen 13-19:schweissen"),
+    (4, "mechanic", "werkstatt", "6.5-12:werkstatt 12-13:essen 13-18:werkstatt 19-21.5:feuer"), (4, "mechanic", "werkstatt", "6-12:werkstatt 12-13:essen 13-18.5:werkstatt"), (1, "mechanic", "werkstatt", "6-12.2:schweissen 13-19:schweissen"), (2, "mechanic", "werkstatt", "6.2-12.4:schrauber 13.2-19:schrauber"),
     (5, "mechanic", "tower", "6-12:vorfeld 13-19:vorfeld"), (1, "mechanic", "tower", "5.5-21:einweiser"), (4, "mechanic", "shelter_1", "7-12:shelter 13-18.5:shelter"),
     (5, "docker", "hafenbuero", "6-12:hafen 13-18:hafen 18-20:lager"), (3, "docker", "hafenbuero", "5-9:angeln 17-22:angeln 10-15:hafen"),
+    (3, "soldier", "kaserne_3", "16.8-23.6:feuer"), (3, "officer", "kaserne_1", "7.4-11.8:ausbilder 13.4-18:ausbilder"), (4, "docker", "hafenbuero", "6-12:leinen 13-18.5:leinen"),
+    (12, "loader", "werkstatt", "7-12:ladung 13-18.5:ladung"), (5, "loader", "tower", "7.5-12:ladung_vorfeld 13-18:ladung_vorfeld"),
     (2, "officer", "radarhaus", "8-18:gipfel"), (3, "soldier", "silohaus", "8-19:silo"),
     ]
 
 
-FIGURES = {"guard": ("soldier_c", "soldier_g"), "drill": ("soldier_a", "soldier_g"), "mechanic": ("mechanic_m", "mechanic_f"), "officer": ("officer", "radar"), "docker": ("sailor", "soldier_b")}
+FIGURES = {"guard": ("soldier_c", "soldier_g"), "drill": ("soldier_a", "soldier_g"), "mechanic": ("mechanic_m", "mechanic_f"), "officer": ("officer", "radar"), "docker": ("sailor", "soldier_b"), "loader": ("soldier_d", "mechanic_f", "soldier_c", "soldier_f", "mechanic_m", "soldier_b", "soldier_g")}
 SOLDIERS = ("soldier_a", "soldier_f", "soldier_b", "soldier_c", "soldier_g", "soldier_d")
 
 
@@ -283,7 +323,7 @@ def lines():
     L = [f"home {n} {x:.2f} {y:.2f} {a:.1f}" for n, (x, y, a) in ((n, (*settle(x, y, n), a)) for n, (x, y, a) in homes().items())]
     for g, S in SPOTS.items():
         S = [s if s[3] in (*SITTERS, *WORKERS, "fish") else (*settle(s[0], s[1], g), *s[2:]) for s in S]      # seats, places at a piece of work and the edge of the quay are meant so
-        L += [f"spot {g} {x:.2f} {y:.2f} {a % 360:.1f} {c} {lo} {hi}" for x, y, a, c, lo, hi in S]
+        L += [f"spot {g} {x:.2f} {y:.2f} {a % 360:.1f} {c} {lo} {hi}" + "".join(f" {u}" for u in _) for x, y, a, c, lo, hi, *_ in S]
     for n, (clip, v, files, apart, wide, pts) in RANKS.items():
         L.append(f"rank {n} {clip} {v} {files} {apart} {wide} " + " ".join(f"{x} {y}" for x, y in pts))
     L.append("guide " + " ".join(f"{k} " + " ".join(map(str, v)) for k, v in GUIDE.items()))
@@ -291,6 +331,9 @@ def lines():
     # for the check SpeedSeat.Fort.Life.Places: what one can sit on and work at
     L += ["seat " + " ".join(f"{v:.2f}" for v in q) for q in seats()]
     L += [f"piece {n} " + " ".join(f"{v:.2f}" for v in q) for n, q in PIECES.items()]
+    who, things = stills()
+    L += [f"still {f} {c} {x:.2f} {y:.2f} {z} {r} {a % 360:.1f} {t0} {t1}" for f, c, x, y, z, r, a, t0, t1 in who]
+    L += [f"prop {n} {x:.2f} {y:.2f} {z} {a:.0f} {s}" for n, x, y, z, a, s in things]
     k = {}
     for n, role, home, duties in PEOPLE:
         for _ in range(n):

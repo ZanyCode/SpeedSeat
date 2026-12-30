@@ -149,6 +149,7 @@ bool FFlCrowd::Read(const std::string& Kind, const std::vector<std::string>& W)
 		S.Clip = W[4];
 		S.MinS = Num(W[5]);
 		S.MaxS = Num(W[6]);
+		if (W.size() > 7) S.Up = Num(W[7]);
 		Groups[Group(W[0])].push_back(S);
 		return true;
 	}
@@ -298,11 +299,37 @@ void FFlCrowd::DropSpot(int Who)
 	People[Who].Spot = -1;
 }
 
+bool FFlCrowd::CanDo(const std::string& Figure, const std::string& Clip)
+{
+	auto In = [&Figure](std::initializer_list<const char*> L) { return std::any_of(L.begin(), L.end(), [&](const char* F) { return Figure == F; }); };
+	if (Clip == "eat") return In({ "soldier_b", "soldier_d", "soldier_g", "mechanic_f", "sailor", "sport" });
+	if (Clip == "cards") return In({ "soldier_d", "sailor", "cook", "sport" });
+	if (Clip == "clipboard") return In({ "soldier_c", "soldier_g", "officer", "radar" });
+	return true;
+}
+
 bool FFlCrowd::TakeSpot(int Who, int Group)
 {
 	auto& G = Groups[Group];
-	int Free[64], N = 0;
-	for (int i = 0; i < int(G.size()) && N < 64; ++i) if (G[i].Owner < 0) Free[N++] = i;
+	// where he has got what is needed there, and not beside his twin
+	int Free[64], N = 0, Best = 99;
+	const std::string& Me = People[Who].Figure;
+	for (int i = 0; i < int(G.size()) && N < 64; ++i)
+	{
+		if (G[i].Owner >= 0) continue;
+		bool bAlone = true;      // people join others sooner than sit down at an empty table
+		int Bad = CanDo(Me, G[i].Clip) ? 0 : 2;
+		for (const FFlSpot& O : G)
+			if (O.Owner >= 0 && O.Owner != Who)
+				if (const double D = FFlVec::Dist2D(O.P, G[i].P); D < 3.5)
+				{
+					bAlone &= D > 2.3;
+					if (People[O.Owner].Figure == Me) Bad += 3;
+				}
+		Bad += bAlone;
+		if (Bad < Best) { Best = Bad; N = 0; }
+		if (Bad == Best) Free[N++] = i;
+	}
 	if (!N) return false;
 	const int S = Free[Rng.Int(N)];
 	DropSpot(Who);
@@ -443,7 +470,8 @@ bool FFlCrowd::Taken(const FFlVec& P, int Who, float R, const FFlTraffic& T, con
 		const FFlPerson& O = People[i];
 		if (i == Who || O.State == FFlPerson::Inside) continue;
 		const double Dx = O.P.X - P.X, Dy = O.P.Y - P.Y, D2 = Dx * Dx + Dy * Dy;
-		if (D2 < double(R + Body) * (R + Body) && D2 < std::pow(FFlVec::Dist2D(O.P, Now), 2) - 1e-9) return true;
+		const bool bMates = O.State == FFlPerson::InRank && People[Who].Duty <= -2 && O.Duty == People[Who].Duty;      // into his place between those who stand in line already
+		if (D2 < (bMates ? 0.22 : double(R + Body) * (R + Body)) && D2 < std::pow(FFlVec::Dist2D(O.P, Now), 2) - 1e-9) return true;
 	}
 	for (const FFlObstacle& O : Obstacles)
 	{
@@ -906,7 +934,7 @@ void FFlCrowd::Step(float Dt, float InHour, const FFlTraffic& T, const std::vect
 		const bool bLast = Q.WayAt + 1 >= Q.Way.size();
 		Move(i, Dt, T, Obstacles, Q.Way[Q.WayAt], Q.Pace, bLast);
 		const double D = FFlVec::Dist2D(Q.P, Q.Way[Q.WayAt]);
-		if (D < (bLast ? (Q.Stuck > 2.f && Q.Duty >= -1 ? (Q.Duty < 0 ? 0.9 : 0.35) : 0.12) : 0.35))
+		if (D < (bLast ? (Q.Stuck > 2.f && Q.Duty != Football ? (Q.Duty < -1 ? 1.2 : Q.Duty < 0 ? 0.9 : 0.35) : 0.12) : 0.35))
 		{
 			if (!bLast) { ++Q.WayAt; continue; }
 			Q.V = 0.f;
@@ -920,7 +948,7 @@ void FFlCrowd::Step(float Dt, float InHour, const FFlTraffic& T, const std::vect
 				// the rank may have gone on in the meantime: after it
 				float Yaw;
 				const FFlVec P = SlotOf(Ranks[-2 - Q.Duty], Q.Slot, Yaw);
-				if (FFlVec::Dist2D(P, Q.P) < 0.4) Q.State = FFlPerson::InRank;
+				if (FFlVec::Dist2D(P, Q.P) < (Q.Stuck > 2.f ? 1.2 : 0.4)) Q.State = FFlPerson::InRank;
 				else WalkTo(i, P);
 			}
 			else

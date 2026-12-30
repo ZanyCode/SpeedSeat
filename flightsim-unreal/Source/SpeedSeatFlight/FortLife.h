@@ -55,11 +55,13 @@ private:
 	struct FMoved { FTransform Last; uint32 At = 0; bool bStill = false; };
 	struct FShownPerson { FMoved Move; int32 Figure = -1, Instance = -1, Sport = -1; FString Clip; float Speed = -1.f, Lift = 0.f, LiftTo = 0.f; bool bOut = false, bSport = false, bDrill = false, bCap = false; };
 	struct FShownCar { UStaticMeshComponent* Body = nullptr; int32 Wheels = 0; bool bLorry = true, bSolid = false, bDriver = false, bWheels = false; float FrontLift = 0.f, RearLift = 0.f, Roll = 0.f, FrontTo = 0.f, RearTo = 0.f, RollTo = 0.f, Nod = 0.f, Rev = 0.f; int32 Driver = -1, Still = 0, Near = -1; FVector Felt = FVector::ZeroVector; FMoved DriverMove, WheelMove[10]; };
+	struct FStill { FTransform At; float From = 0.f, To = 24.f; int32 Figure = -1, Instance = -1; bool bShown = false; };      // in the hut, on the forklift
 	struct FWheel { FVector At; float Radius; float ScaleY; bool bSteer; };
 	struct FPart { TWeakObjectPtr<AActor> Actor; FRotator Rest; float Rpm = 0.f; int32 Barrier = -1; int32 Kind = 0; float Angle = 0.f; };
 
 	TSharedPtr<struct FFortLifeSim> Sim;
 	TArray<FShownPerson> Shown;
+	TArray<FStill> Stills;
 	TArray<FShownCar> Cars;                   // as Sim's vehicles, then the follow-me car
 	TArray<FWheel> WheelsOf[2];               // lorry, car
 	TArray<FPart> Parts;

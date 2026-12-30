@@ -34,6 +34,7 @@ struct FFlSpot
 	FFlVec P;
 	float Yaw = 0.f;            // rad
 	std::string Clip;
+	float Up = 0.f;             // m he stands over the ground, on a box
 	float MinS = 20.f, MaxS = 60.f;
 	int Owner = -1;
 };
@@ -102,6 +103,8 @@ public:
 	int GaveUp = 0;
 
 	struct FPitch { FFlVec C; float Yaw = 0.f, Half = 30.f, Wide = 20.f; bool bThere = false; } Pitch;
+	/** Fork, cards and clipboard belong to some figures only. */
+	static bool CanDo(const std::string& Figure, const std::string& Clip);
 	FFlVec PitchPoint(double Along, double Across) const;
 	FFlVec Ball, BallV;
 	bool bBall = false;
