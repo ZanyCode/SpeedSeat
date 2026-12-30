@@ -2,16 +2,18 @@
 import importlib
 import math
 import os
+import sys
 
 import unreal
 
-import build_fort
 import build_level as B
 import kit
 import stage
 
+importlib.reload(B)                       # build_fort puts its own function in place of B.tex: start from a clean one
+sys.modules.pop("build_fort", None)
 importlib.reload(kit)
-importlib.reload(build_fort)
+import build_fort  # noqa: E402
 import fort_buildings  # noqa: E402
 
 importlib.reload(fort_buildings)

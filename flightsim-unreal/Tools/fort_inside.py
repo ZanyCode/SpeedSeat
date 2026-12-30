@@ -194,9 +194,13 @@ def portal(k):
     W, H, D = 10.5, 13.2, 17.0
     w, h = 2.6, 4.6
     C = CON2
-    k.box(0.0, D, -W, -w - 0.0, -1.5, H, C)
-    k.box(0.0, D, w, W, -1.5, H, C)
-    k.box(0.0, D, -w, w, h, H, C, bottom=True)
+    e = 0.08                                                        # behind the walls of the tunnel, else the two show through each other
+    k.box(0.0, D, -W, -w - e, -1.5, H, C)
+    k.box(0.0, D, w + e, W, -1.5, H, C)
+    k.box(0.0, D, -w - e, w + e, h + e, H, C, bottom=True)
+    for s in (-1, 1):
+        k.box(-0.12, 0.0, *sorted((s * w, s * (w + 0.32))), -0.4, h + 0.25, CON3)
+    k.box(-0.12, 0.0, -w, w, h, h + 0.25, CON3, bottom=True)
     k.box(-0.9, 0.6, -W - 0.5, W + 0.5, H - 0.1, H + 0.6, C, bottom=True)
     for s in (-1, 1):
         for y in (4.4, 8.2):                                            # ribs
@@ -264,7 +268,7 @@ def bunker(k):
         k.poly([(TX, y, z) for y, z in q][::-1], RAW)
     k.poly([(TX, y, max(z, 3.0)) for y, z in V] + [(TX, -w, 3.0), (TX, w, 3.0)][:0], RAW) if False else None
     for (y0, z0), (y1, z1) in zip(V[:-1], V[1:]):
-        k.poly([(TX, y0, 2.99), (TX, y0, z0), (TX, y1, z1), (TX, y1, 2.99)][::-1][::-1], RAW)
+        k.poly([(TX, y0, 2.99), (TX, y0, z0), (TX, y1, z1), (TX, y1, 2.99)][::-1], RAW)
     for x in (6, 12, 18, 24):                                          # ribs
         for (y0, z0), (y1, z1) in zip([(w, 0.0)] + V[:-1] + [V[-1]], V + [(-w, 0.0)]):
             k.beam((x, y0 * 0.97, z0 * 0.985), (x, y1 * 0.97, z1 * 0.985), 0.4, 0.22, RAW2, up=X)
@@ -503,7 +507,7 @@ def secret(k):
     k.grid = 1.3
     x0, x1, y0, y1, F, C = 84.6, 112.0, -5.0, 20.0, -13.6, -1.1
     # stairs from (64.8, 0) to (84.6, F)
-    a, b, n = 65.15, 84.6, 74
+    a, b, n = 64.8, 84.6, 74
     ya, yb = 2.6, 4.8
     k.quiet += 1
     for i in range(n):
@@ -584,7 +588,7 @@ def spindle(k, x, y, z0, z1, r=0.24):
 
 def giant(k):
     """SpeedSeat XXL: 9.4 m, on three spindles, looks to -x. The steering wheel is of the ordinary size."""
-    A, SH, PAD, STR = S("smooth", 0.30, 0.31, 0.31), S("smooth", 0.030, 0.031, 0.033), S("cloth", 0.055, 0.055, 0.06), S("cloth", 0.62, 0.30, 0.03)
+    A, SH, PAD, STR = S("smooth", 0.30, 0.31, 0.31), S("smooth", 0.095, 0.10, 0.11), S("cloth", 0.17, 0.17, 0.18), S("cloth", 0.62, 0.30, 0.03)
     k.box(-3.3, 3.3, -2.7, 2.7, 0.0, 0.35, S("smooth", 0.10, 0.11, 0.11))
     for x, y in ((-2.4, 2.0), (-2.4, -2.0), (2.3, 0.0)):
         k.cyl((x, y, 0.35), 0.62, 0.55, 0.75, YEL, 16)
@@ -768,7 +772,7 @@ def silo(k):
     k.grid = 2.2
     R, F = 8.5, -50.0
     door = math.pi / 2 * -1                                                              # the tunnel comes from world +y = -y here
-    shaft_wall(k, R, F, 0.3, 24, RAW, [(door, 2.3, F, F + 3.4)])
+    shaft_wall(k, R, F, -1.2, 24, RAW, [(door, 2.3, F, F + 3.4)])
     k.quiet += 1
     k.poly([(R * math.cos(2 * math.pi * i / 24), R * math.sin(2 * math.pi * i / 24), F) for i in range(24)], FLOOR)
     for s in (-1, 1):                                                                       # frame of the tunnel mouth, its floor
@@ -910,9 +914,10 @@ def pen_portal(k):
     """concrete front in the cliff: 44 m opening, 60 m wide; its roof runs back into the slope"""
     W, w, H, h, D = 31.0, 22.0, 23.0, 16.5, 42.0
     for s in (-1, 1):
-        k.box(-3.0, D, *sorted((s * w, s * W)), -13.0, H, CON2)
+        k.box(-3.0, D, *sorted((s * (w + 0.08), s * W)), -13.0, H, CON2)          # 8 cm behind the walls of the hall
         k.box(-4.5, -3.0, *sorted((s * (w - 0.2), s * (w + 3.5))), -13.0, h + 1.0, CON2)
-    k.box(-3.0, D, -w, w, h, H, CON2, bottom=True)
+    k.box(-3.0, D, -w - 0.08, w + 0.08, h + 0.08, H, CON2, bottom=True)
+    k.box(-3.4, -3.0, -w, w, h, h + 1.0, CON2, bottom=True)
     k.box(-4.6, -3.0, -W - 0.5, W + 0.5, H - 1.4, H + 0.6, CON2, bottom=True)
     if k.lod < 2:
         k.quiet += 1

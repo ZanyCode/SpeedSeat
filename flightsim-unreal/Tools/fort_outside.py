@@ -623,7 +623,7 @@ def shelter(k, open_=False, number="one"):
     for x in X[1:-1]:                                                      # ribs
         for (y0, z0), (y1, z1) in zip(I[:-1], I[1:]):
             k.beam((x, y0 * 0.985, z0 * 0.985), (x, y1 * 0.985, z1 * 0.985), 0.35, 0.22, St("concrete", (0.36, 0.35, 0.32), dirt=False), up=(1, 0, 0))
-    k.poly([(-L, y, z) for y, z in I][::-1], C)
+    k.poly([(-L, y, z) for y, z in I], C)
     fl = St("concrete", (0.30, 0.295, 0.28), dirt=False)
     k.poly([(0.0, -hw, 0.03), (0.0, hw, 0.03), (-L, hw, 0.03), (-L, -hw, 0.03)], fl)
     for s in (-1, 1):
@@ -1387,5 +1387,24 @@ def parade(k):
     k.print_("emblem", (0, 0, 0.062), (0, -1, 0), (1, 0, 0), w=13.0)
 
 
-NAMES = """paving camp_ground yard_ground fore_ground parade barrack mess hq sandbags guardhouse barrier_post barrier_arm watchtower water_tower fence_sec gate flagpole flag goal scoreboard genset mast fort_tower
+def campfire(k):
+    """ring of stones with charred wood, log seats round it (the flame comes from fort_effects.py)"""
+    k.quiet += 1
+    r = k.rnd
+    for i in range(11):
+        a = 2 * math.pi * i / 11
+        k.ball((0.62 * math.cos(a), 0.62 * math.sin(a), 0.06), r.uniform(0.13, 0.18), St("smooth", (r.uniform(0.20, 0.30),) * 3, dirt=False), n=7)
+    for i in range(6):
+        a = math.pi / 3 * i + 0.3
+        k.beam((0.42 * math.cos(a), 0.42 * math.sin(a), 0.05), (0.05 * math.cos(a), 0.05 * math.sin(a), 0.34), 0.09, 0.08, BLACK)
+    k.quiet -= 1
+    for i in range(5):                                                                   # gap towards the pots
+        a = 2 * math.pi * (i + 0.5) / 6
+        k.push(2.6 * math.cos(a), 2.6 * math.sin(a), 0, math.degrees(a))
+        k.cyl((0, -0.85, 0.24), 0.23, 0.23, 1.7, St("wood", (0.62, 0.50, 0.38)), 10, axis="y", bottom=True)
+        k.block(-0.2, 0.2, -0.85, 0.85, 0, 0.45)
+        k.pop()
+
+
+NAMES = """campfire paving camp_ground yard_ground fore_ground parade barrack mess hq sandbags guardhouse barrier_post barrier_arm watchtower water_tower fence_sec gate flagpole flag goal scoreboard genset mast fort_tower
 shelter_1 shelter_2 shelter_3 shelter_4 quay crane_base crane_top store crates mole_light workshop fuel_tanks carport tyres emplacement radome radar_post radar_dish""".split()
