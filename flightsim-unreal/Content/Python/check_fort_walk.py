@@ -7,6 +7,10 @@ import unreal
 STEP, RADIUS = 0.45, 0.28                        # what a walker climbs, how wide he is (m)
 unreal.get_editor_subsystem(unreal.LevelEditorSubsystem).load_level("/Game/Maps/Tormenta")
 W = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_editor_world()
+for a in unreal.get_editor_subsystem(unreal.EditorActorSubsystem).get_all_level_actors():          # a freshly opened level still builds its meshes: asking for them waits
+    for k in a.get_components_by_class(unreal.StaticMeshComponent):
+        if k.static_mesh:
+            k.static_mesh.get_num_triangles(0)
 CX, CY = 1500.0, 11000.0
 A0, B0, TURN = -math.pi / 2 + 0.55, math.pi / 2 + 0.55, 4 + 5 / 24
 TURN2 = round((8 + ((-B0) % (2 * math.pi)) / (2 * math.pi)) * 20) / 20
