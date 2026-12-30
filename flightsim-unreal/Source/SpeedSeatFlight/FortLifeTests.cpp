@@ -120,6 +120,69 @@ bool FFortLifeDay::RunTest(const FString&)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FFortLifePlaces, "SpeedSeat.Fort.Life.Places", FortLifeFlags)
+bool FFortLifePlaces::RunTest(const FString&)
+{
+	FPlay P(10.f);
+	if (!TestTrue(TEXT("plan and ground"), P.bOk)) return false;
+	// "seat" x y yaw, half depth, half length; "piece" name x y yaw, outline (make_fort_life.py takes them from the places of houses and vehicles)
+	struct FBox { double X, Y, Yaw, X0, X1, Y0, Y1; };
+	TArray<FBox> Seats, Pieces;
+	for (const TArray<FString>& W : P.S.Rest)
+	{
+		auto F = [&W](int32 i) { return W.IsValidIndex(i) ? FCString::Atod(*W[i]) : 0.0; };
+		if (W[0] == TEXT("seat")) Seats.Add({ F(1), F(2), FMath::DegreesToRadians(F(3)), -F(4), F(4), -F(5), F(5) });
+		else if (W[0] == TEXT("piece")) Pieces.Add({ F(2), F(3), FMath::DegreesToRadians(F(4)), F(5), F(6), F(7), F(8) });
+	}
+	TestTrue(TEXT("seats and pieces of work are known"), Seats.Num() > 20 && Pieces.Num() > 20);
+	auto Off = [](const TArray<FBox>& L, double X, double Y)      // m from the nearest one, 0 = in it
+	{
+		double Best = 1e9;
+		for (const FBox& B : L)
+		{
+			const double C = FMath::Cos(B.Yaw), S = FMath::Sin(B.Yaw), U = (X - B.X) * C + (Y - B.Y) * S, V = -(X - B.X) * S + (Y - B.Y) * C;
+			Best = FMath::Min(Best, FMath::Sqrt(FMath::Square(FMath::Max3(B.X0 - U, 0.0, U - B.X1)) + FMath::Square(FMath::Max3(B.Y0 - V, 0.0, V - B.Y1))));
+		}
+		return Best;
+	};
+	const FFlCrowd& C = P.S.Crowd;
+	struct FPlace { FFlVec P; bool bSits; };
+	TArray<FPlace> All;
+	for (size_t g = 0; g < C.Groups.size(); ++g)
+		for (const FFlSpot& S : C.Groups[g])
+		{
+			auto Is = [&S](std::initializer_list<const char*> L) { for (const char* N : L) if (S.Clip == N) return true; return false; };
+			const FString Where = FString::Printf(TEXT("%s of %s at (%.1f %.1f)"), UTF8_TO_TCHAR(S.Clip.c_str()), UTF8_TO_TCHAR(C.GroupNames[g].c_str()), S.P.X, S.P.Y);
+			const bool bSits = Is({ "sit", "sit_talk", "eat", "cards" });
+			if (bSits) TestTrue(*(TEXT("something to sit on: ") + Where), Off(Seats, S.P.X, S.P.Y) < 0.15);
+			const double Reach = Is({ "engine", "hose" }) ? 0.6 : Is({ "work", "kneel" }) ? 0.55 : Is({ "bench" }) ? 0.45 : 0.0;
+			if (Reach > 0.0)
+			{
+				TestTrue(*(TEXT("his work before him: ") + Where), Off(Pieces, S.P.X + Reach * FMath::Cos(S.Yaw), S.P.Y + Reach * FMath::Sin(S.Yaw)) < 0.2);
+				TestTrue(*(TEXT("not in his work: ") + Where), Off(Pieces, S.P.X, S.P.Y) > 0.2);
+			}
+			for (const FPlace& O : All) TestTrue(*(TEXT("a place of his own: ") + Where), FFlVec::Dist2D(O.P, S.P) > (O.bSits && bSits ? 0.55 : 0.72));
+			All.Add({ S.P, bSits });
+		}
+	// nothing stands on the pitch or on the round of a squad or patrol
+	int32 Things = 0;
+	for (double A = -C.Pitch.Half + 1.0; A < C.Pitch.Half; A += 1.0)
+		for (double B = -C.Pitch.Wide + 1.0; B < C.Pitch.Wide; B += 1.0)
+		{
+			const FFlVec Q = C.PitchPoint(A, B);
+			if (C.Pitch.Half - FMath::Abs(A) < 1.5 && FMath::Abs(FMath::Abs(B) - 3.7) < 1.5) continue;      // the posts of the goals
+			if (!C.Ground.CanStand(Q.X, Q.Y) && Things++ < 5) AddInfo(FString::Printf(TEXT("on the pitch: something at (%.1f %.1f)"), Q.X, Q.Y));
+		}
+	TestEqual(TEXT("square metres of the pitch with furniture on them"), Things, 0);
+	for (const FFlRank& R : C.Ranks)
+	{
+		int32 Bad = 0;
+		for (const FFlVec& Q : R.Line) Bad += !C.Ground.CanStand(Q.X, Q.Y);
+		TestTrue(FString::Printf(TEXT("the round of %s is free (%d of %d points are not)"), UTF8_TO_TCHAR(R.Name.c_str()), Bad, int32(R.Line.size())), !Bad && R.Line.size() > 8);
+	}
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FFortLifeRunway, "SpeedSeat.Fort.Life.Runway", FortLifeFlags)
 bool FFortLifeRunway::RunTest(const FString&)
 {

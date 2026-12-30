@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cstdlib>
+#include <cmath>
 #include <queue>
 
 namespace
@@ -454,9 +455,14 @@ bool FFlCrowd::Taken(const FFlVec& P, int Who, float R, const FFlTraffic& T, con
 		const FFlVec M = V.Middle(), D = P - M;
 		if (std::abs(D.X) > 8.0 || std::abs(D.Y) > 8.0) continue;
 		const double C = std::cos(V.Yaw()), S = std::sin(V.Yaw());
-		const double F = C * D.X + S * D.Y, L = -S * D.X + C * D.Y, Half = V.Shape.Half + R + 0.1;
-		if (F < V.Shape.Base * 0.5 + V.Shape.Front + R + 0.1 && F > -V.Shape.Base * 0.5 - V.Shape.Rear - R - 0.1 && std::abs(L) < Half
-			&& FFlVec::Dist2D(P, M) < FFlVec::Dist2D(Now, M)) return true;
+		// m from the bodywork: whoever is too near may go wherever it gets more
+		auto Gap = [&](const FFlVec& E)
+		{
+			const double F = C * E.X + S * E.Y, L = std::abs(-S * E.X + C * E.Y) - V.Shape.Half;
+			return std::hypot(std::max({ F - V.Shape.Base * 0.5 - V.Shape.Front, -F - V.Shape.Base * 0.5 - V.Shape.Rear, 0.0 }), std::max(L, 0.0));
+		};
+		const double G = Gap(D);
+		if (G < R + 0.1 && G < Gap(Now - M)) return true;
 	}
 	return false;
 }
@@ -900,7 +906,7 @@ void FFlCrowd::Step(float Dt, float InHour, const FFlTraffic& T, const std::vect
 		const bool bLast = Q.WayAt + 1 >= Q.Way.size();
 		Move(i, Dt, T, Obstacles, Q.Way[Q.WayAt], Q.Pace, bLast);
 		const double D = FFlVec::Dist2D(Q.P, Q.Way[Q.WayAt]);
-		if (D < (bLast ? (Q.Stuck > 2.f && Q.Duty >= -1 ? 0.9 : 0.12) : 0.35))
+		if (D < (bLast ? (Q.Stuck > 2.f && Q.Duty >= -1 ? (Q.Duty < 0 ? 0.9 : 0.35) : 0.12) : 0.35))
 		{
 			if (!bLast) { ++Q.WayAt; continue; }
 			Q.V = 0.f;

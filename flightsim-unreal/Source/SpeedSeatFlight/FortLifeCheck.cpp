@@ -8,6 +8,9 @@
 #include "FortLifeRun.h"
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
+#include "Components/InstancedStaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+#include "EngineUtils.h"
 #include "FortState.h"
 #include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
@@ -24,6 +27,7 @@ namespace
 		double Heading = 0.0;
 		FFlVec P{ -1350, 95, 0 };
 		bool bLed = false, bOpened = false, bSaluted = false;
+		int32 Loose = 0;          // pictures in which a driver, a wheel or somebody of the crew was drawn without his vehicle
 		FString Last;
 		FFlVec Place;
 	};
@@ -49,6 +53,7 @@ void AFortLife::Check(ACessnaPawn* P, float Dt)
 	Dt = FMath::Min(Dt, 0.1f);
 	C.T += Dt;
 	C.All += Dt;
+	if (Frame > 5) C.Loose += Loose() > 0;
 	auto Next = [&C]() { ++C.Phase; C.T = 0.f; C.NextShot = 0.f; };
 	auto Put = [&](double Z, float Pitch)
 	{
@@ -156,6 +161,54 @@ void AFortLife::Check(ACessnaPawn* P, float Dt)
 	}
 	else if (C.T > 2.f)
 	{
+		Must(C.Loose == 0, FString::Printf(TEXT("nobody sits in the air without his vehicle (%d pictures)"), C.Loose));
+		// the places as they are in the level: something to sit on under everybody who sits, a piece of work before everybody who works
+		int32 Air = 0, Empty = 0;
+		// the benches under the nets and at the scoreboard have no collision: there the thing itself has to stand round the place
+		TArray<TPair<FTransform, FBox>> Benches;
+		for (TActorIterator<AActor> It(GetWorld()); It; ++It)
+			It->ForEachComponent<UStaticMeshComponent>(false, [&Benches](const UStaticMeshComponent* M)
+			{
+				const UStaticMesh* Mesh = M->GetStaticMesh();
+				if (!Mesh || !Mesh->GetName().Contains(TEXT("shade")) && !Mesh->GetName().Contains(TEXT("scoreboard"))) return;
+				const UInstancedStaticMeshComponent* Many = Cast<UInstancedStaticMeshComponent>(M);
+				for (int32 i = 0; i < (Many ? Many->GetInstanceCount() : 1); ++i)
+				{
+					FTransform T = M->GetComponentTransform();
+					if (Many) Many->GetInstanceTransform(i, T, true);
+					Benches.Add({ T, Mesh->GetBoundingBox() });
+				}
+			});
+		FCollisionQueryParams Q(SCENE_QUERY_STAT(FortVisit), true);
+		Q.AddIgnoredActor(this);
+		for (size_t g = 0; g < Crowd.Groups.size(); ++g)
+			for (const FFlSpot& S : Crowd.Groups[g])
+			{
+				const FFlVec D(FMath::Cos(S.Yaw), FMath::Sin(S.Yaw));
+				double Low = 1e9;
+				for (int32 k = 0; k < 8; ++k) Low = FMath::Min(Low, Crowd.Ground.HeightAt(S.P.X + 1.3 * FMath::Cos(k * PI / 4), S.P.Y + 1.3 * FMath::Sin(k * PI / 4)));
+				auto W = [&](const FFlVec& P, double Z) { return UFortState::Centre + FVector(P.X, P.Y, Low + Z) * 100.0; };
+				FHitResult Hit;
+				if (Is(S.Clip.c_str(), "sit") || Is(S.Clip.c_str(), "sit_talk") || Is(S.Clip.c_str(), "eat") || Is(S.Clip.c_str(), "cards"))
+				{
+					if (GetWorld()->SweepSingleByObjectType(Hit, W(S.P, 1.0), W(S.P, 0.25), FQuat::Identity, FCollisionObjectQueryParams(FCollisionObjectQueryParams::AllStaticObjects), FCollisionShape::MakeSphere(6.f), Q)) continue;
+					if (Benches.ContainsByPredicate([&](const TPair<FTransform, FBox>& B) { return B.Value.IsInside(B.Key.InverseTransformPosition(W(S.P, 0.5))); })) continue;
+					++Air;
+				}
+				else if (const double Reach = Is(S.Clip.c_str(), "engine") || Is(S.Clip.c_str(), "hose") ? 0.6 : Is(S.Clip.c_str(), "work") || Is(S.Clip.c_str(), "kneel") ? 0.55 : Is(S.Clip.c_str(), "bench") ? 0.45 : 0.0; Reach > 0.0)
+				{
+					// from the hips forwards, at three heights
+					bool bHit = Is(S.Clip.c_str(), "kneel") && FMath::Abs(S.P.Y - 519.0) < 1.0;      // at the edge of the pit there is nothing to run into
+					for (const double Z : { 0.4, 0.8, 1.1 })
+						bHit |= GetWorld()->SweepSingleByObjectType(Hit, W(S.P, Z), W(S.P + D * (Reach + 0.25), Z), FQuat::Identity, FCollisionObjectQueryParams(FCollisionObjectQueryParams::AllObjects), FCollisionShape::MakeSphere(8.f), Q);
+					if (bHit) continue;
+					++Empty;
+				}
+				else continue;
+				UE_LOG(LogTemp, Display, TEXT("FortVisit: nothing there for %s at (%.1f %.1f), group %s"), UTF8_TO_TCHAR(S.Clip.c_str()), S.P.X, S.P.Y, UTF8_TO_TCHAR(Crowd.GroupNames[g].c_str()));
+			}
+		Must(Air == 0, FString::Printf(TEXT("a seat under everybody who sits (%d without)"), Air));
+		Must(Empty == 0, FString::Printf(TEXT("a piece of work before everybody who works (%d without)"), Empty));
 		UE_LOG(LogTemp, Display, TEXT("FortVisit: done, %d failed"), C.Bad);
 		FPlatformMisc::RequestExit(false);
 		C.T = -1000.f;

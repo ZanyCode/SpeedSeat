@@ -48,6 +48,8 @@ namespace
 	}
 
 	/** The names the crowd uses -> what the figures can do. */
+	constexpr double DriverReach = 20000.0, WheelReach = 152000.0, BodyCull = 150000.0;      // cm; bodies and wheels vanish at the same distance, or one of them hovers
+
 	const TCHAR* ClipOf(const FFlPerson& Q, float Clock, bool bGuiding)
 	{
 		// nobody does the same for ever, and neighbours do different things
@@ -62,14 +64,13 @@ namespace
 		if (Is("wave")) return Q.Seed % 3 ? TEXT("wave") : TEXT("welcome");
 		if (Is("look_up")) return Q.Seed % 3 ? TEXT("look_up") : TEXT("point_up");
 		if (Is("talk")) { static const TCHAR* const L[] = { TEXT("talk"), TEXT("listen"), TEXT("pockets"), TEXT("talk"), TEXT("mug"), TEXT("listen"), TEXT("stand") }; return Turns(L); }
-		if (Is("work")) return Q.Seed % 3 ? TEXT("work") : TEXT("kneel");
-		if (Is("cheer")) { static const TCHAR* const L[] = { TEXT("cheer"), TEXT("pockets"), TEXT("talk"), TEXT("mug"), TEXT("stand") }; return Turns(L); }
+				if (Is("cheer")) { static const TCHAR* const L[] = { TEXT("cheer"), TEXT("pockets"), TEXT("talk"), TEXT("mug"), TEXT("stand") }; return Turns(L); }
 		if (Is("queue")) { static const TCHAR* const L[] = { TEXT("tray"), TEXT("stand"), TEXT("pockets"), TEXT("tray"), TEXT("listen") }; const TCHAR* R = Turns(L); return HasClip(R) ? R : TEXT("stand"); }
 		if (Is("signal") && !bGuiding) return Turns(MakeArrayView<const TCHAR* const>({ TEXT("pockets"), TEXT("stand") }));
 		// clips by their own name, and what stands in for one that a figure does not have
 		static const struct { const char* Name; const TCHAR* Clip; const TCHAR* Else; } Own[] = {
 			{ "check", TEXT("check"), TEXT("clipboard") }, { "wave_through", TEXT("wave_through"), TEXT("welcome") }, { "engine", TEXT("engine"), TEXT("work") }, { "lean_wall", TEXT("lean_wall"), TEXT("lean") },
-			{ "smoke", TEXT("smoke"), TEXT("pockets") }, { "hose", TEXT("hose"), TEXT("work") }, { "signal", TEXT("marshal"), TEXT("welcome") }, { "clipboard", TEXT("clipboard"), TEXT("stand") },
+			{ "smoke", TEXT("smoke"), TEXT("pockets") }, { "hose", TEXT("hose"), TEXT("work") }, { "work", TEXT("work"), TEXT("stand") }, { "bench", TEXT("bench"), TEXT("work") }, { "signal", TEXT("marshal"), TEXT("welcome") }, { "clipboard", TEXT("clipboard"), TEXT("stand") },
 			{ "point", TEXT("point_up"), TEXT("talk") }, { "listen", TEXT("listen"), TEXT("stand") }, { "kneel", TEXT("kneel"), TEXT("work") }, { "eat", TEXT("eat"), TEXT("sit") }, { "cards", TEXT("cards"), TEXT("sit_talk") } };
 		auto Lacks = [&Q](std::initializer_list<const char*> L) { for (const char* F : L) if (Q.Figure == F) return false; return true; };      // fork, cards and clipboard belong to some figures only
 		if (Is("eat") && Lacks({ "soldier_b", "soldier_d", "soldier_g", "mechanic_f", "sailor" }) || Is("cards") && Lacks({ "soldier_d", "sailor" })) return Q.Seed % 2 ? TEXT("sit") : TEXT("sit_talk");
@@ -77,7 +78,7 @@ namespace
 		for (const auto& O : Own) if (Is(O.Name)) return HasClip(O.Clip) ? O.Clip : O.Else;
 		if (Is("fish")) return TEXT("fish");
 		if (Is("sit") || Is("sit_talk")) return Q.Seed % 2 ? TEXT("sit") : TEXT("sit_talk");
-		if (Q.State == FFlPerson::Playing) return TEXT("stand");
+		if (Q.State == FFlPerson::Playing) return Q.Slot / 2 == 4 && HasClip(TEXT("keeper")) ? TEXT("keeper") : TEXT("stand");
 		if (Q.Role == "guard") { static const TCHAR* const L[] = { TEXT("guard"), TEXT("stand"), TEXT("guard"), TEXT("pockets"), TEXT("listen") }; return Q.Check >= 0 ? TEXT("stand") : Turns(L); }
 		if (Q.Role == "officer") return Q.Seed % 2 ? TEXT("clipboard") : TEXT("binoculars");
 		static const TCHAR* const Idle[] = { TEXT("stand"), TEXT("pockets"), TEXT("mug") };
@@ -254,13 +255,14 @@ void AFortLife::BeginPlay()
 		C->SetMobility(EComponentMobility::Movable);
 		C->SetStaticMesh(M);
 		C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-		C->SetCullDistances(0, 60000);
+		C->SetCullDistances(int32(BodyCull), int32(BodyCull));
 		C->SetHasPerInstancePrevTransforms(true);
 		C->SetupAttachment(RootComponent);
 		C->RegisterComponent();
 		Wheels[k] = C;
 	}
 	const int32 Num = int32(Sim->Traffic.Vehicles.size());
+	int32 Open = 0;
 	for (int32 i = 0; i <= Num; ++i)
 	{
 		if (i == Num && !Sim->Guide.bThere) break;
@@ -271,13 +273,17 @@ void AFortLife::BeginPlay()
 		S.Body = AddMesh(*(FString(Folder) + Names[int32(Kind)]));
 		if (S.Body)
 		{
-			S.Body->SetCullDistance(250000.f);
+			S.Body->SetCullDistance(float(BodyCull));
+			// something on the open ones; one of them drives empty
+			static const TCHAR* const Loads[] = { TEXT("SM_FortLorry_LoadA"), TEXT("SM_FortLorry_LoadB"), TEXT("SM_FortLorry_LoadC"), nullptr };
+			if (const TCHAR* L = Kind == EFlVehicle::Open ? Loads[Open++ % 4] : nullptr)
+				if (UStaticMeshComponent* Load = AddMesh(*(FString(Folder) + L), S.Body)) Load->SetCullDistance(float(BodyCull));
 			S.Body->SetCollisionProfileName(TEXT("BlockAllDynamic"));
 			S.Body->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		}
 		const int32 k = S.bLorry ? 0 : 1;
 		S.Wheels = Wheels[k]->GetInstanceCount();
-		for (int32 w = 0; w < WheelsOf[k].Num(); ++w) Wheels[k]->AddInstance(FTransform(UFortState::Centre), true);
+		for (int32 w = 0; w < WheelsOf[k].Num(); ++w) Wheels[k]->AddInstance(FTransform(FQuat::Identity, UFortState::Centre, FVector(0.001)), true);
 		// somebody at the wheel
 		if (const int32 F = FigureOf(FString(FFortPeople::Soldiers()[i % FFortPeople::Soldiers().Num()])); F != INDEX_NONE)
 			S.Driver = F * 1000 + FFortPeople::Add(Figures[F], FTransform(FQuat::Identity, UFortState::Centre, FVector(0.001)), FFortLook(), TEXT("sit"));
@@ -359,13 +365,19 @@ void AFortLife::BeginPlay()
 		// whoever plays football changes for it
 		for (const FFlPerson::FDuty& D : Q.Duties)
 			if (D.Group == -1000 && S.Sport < 0)
-				if (const int32 F = FigureOf(TEXT("sport")); F != INDEX_NONE)
+			{
+				static const TCHAR* const Bodies5[] = { TEXT("sport"), TEXT("soldier_b"), TEXT("soldier_d"), TEXT("mechanic_f"), TEXT("radar") };      // each once in both teams
+				const int32 Body = Players / 2 % 5;
+				if (const int32 F = FigureOf(Bodies5[Body]); F != INDEX_NONE)
 				{
 					FFortLook L;      // no caps
-					L.Skin = Skins[(i * 2 + 1) % 5];
-					L.Top = Players++ % 2 ? FVector3f(0.55f, 0.05f, 0.03f) : FVector3f(0.03f, 0.12f, 0.42f);
+					L.Skin = Skins[(Players * 3 + Players / 2 + 1) % 5];
+					L.Top = Players % 2 ? FVector3f(0.42f, 0.035f, 0.03f) : FVector3f(0.035f, 0.08f, 0.30f);
+					if (Body) L.Low = FVector3f(0.05f, 0.06f, 0.05f);
 					S.Sport = F * 1000 + FFortPeople::Add(Figures[F], Away, L, TEXT("stand"));
 				}
+				++Players;
+			}
 		Shown.Add(S);
 	}
 	Ball = AddMesh(TEXT("/Engine/BasicShapes/Sphere.Sphere"));
@@ -703,6 +715,12 @@ void AFortLife::ShowPeople(const FVector& Eye, const FVector& Look)
 	}
 	for (int32 f = 0; f < Figures.Num(); ++f) if (Dirty >> f & 1) Figures[f]->MarkRenderInstancesDirty();
 	if (Frame % 20 == 1) for (UInstancedStaticMeshComponent* F : Figures) F->UpdateBounds();
+	// sparks and arc burn only while the welder stands at his engine
+	if (const int32 G = int32(std::find(C.GroupNames.begin(), C.GroupNames.end(), "schweissen") - C.GroupNames.begin()); bAnybody && G < int32(C.GroupNames.size()) && C.Groups[G].size())
+		if (const FFlSpot& W = C.Groups[G][0]; W.Owner >= 0)
+			if (const FFlPerson& Q = C.People[W.Owner]; Q.State == FFlPerson::Staying && Q.Spot == 0 && Q.Duty == G && FCStringAnsi::Strcmp(Q.Clip, "engine") == 0)
+				if (UFortEffects* Fx = UFortEffects::Get(this))
+					Fx->Weld(World({ Q.P.X + 0.6 * FMath::Cos(Q.Yaw), Q.P.Y + 0.6 * FMath::Sin(Q.Yaw), C.Ground.HeightAt(Q.P.X, Q.P.Y) + 1.1 }));
 	if (Ball)
 	{
 		const bool bBall = bAnybody && C.bBall;
@@ -710,6 +728,25 @@ void AFortLife::ShowPeople(const FVector& Eye, const FVector& Look)
 		if (bBall && FVector::DistSquared(Eye, World(C.Ball)) < FMath::Square(20000.0))
 			Ball->SetWorldLocation(World(C.Ball) + FVector(0, 0, 11.0));
 	}
+}
+
+/** For the visit: how many sit in the air, more than half a metre from the seat of a vehicle that is drawn, or roll without it. */
+int32 AFortLife::Loose() const
+{
+	int32 N = 0;
+	auto Away = [](const UInstancedStaticMeshComponent* C, int32 I, const UStaticMeshComponent* Body, double Far)
+	{
+		FTransform T;
+		return C && Body && C->GetInstanceTransform(I, T, true) && T.GetScale3D().X > 0.5 && (!Body->IsVisible() || !Body->GetStaticMesh() || FVector::Dist(T.GetLocation(), Body->GetComponentLocation()) > Far);
+	};
+	for (const FShownCar& S : Cars)
+	{
+		if (S.Driver >= 0) N += Away(Figures[S.Driver / 1000], S.Driver % 1000, S.Body, 260.0);
+		const int32 k = S.bLorry ? 0 : 1;
+		for (int32 w = 0; w < WheelsOf[k].Num(); ++w) N += Away(Wheels[k], S.Wheels + w, S.Body, 330.0);
+	}
+	for (const TPair<int32, FMoved>& K : Crew) N += Away(Figures[K.Key / 1000], K.Key % 1000, Boat, 1100.0);
+	return N;
 }
 
 void AFortLife::ShowCars(float Dt, const FVector& Eye, const FVector& Look)
@@ -782,6 +819,20 @@ void AFortLife::ShowCars(float Dt, const FVector& Eye, const FVector& Look)
 			// runway and apron are paved
 			if (Fx && Dist < 150000.0 && V > 1.f && !(R.X < -700.0 && R.X > -930.0)) Fx->Dust(i + 1, Rw, Vel, S.bLorry ? 200.f : 140.f);
 		}
+		// out of reach or parked: whoever sat in it and its wheels go at once. They are instances of their own and would stay in the air where the vehicle was last
+		if (S.bDriver && !(Dist < DriverReach && (bRuns || bGuide)))
+		{
+			Put(Figures[S.Driver / 1000], S.Driver % 1000, FTransform(FQuat::Identity, Mid, FVector(0.001)), S.DriverMove);
+			Drivers |= 1u << S.Driver / 1000;
+			S.bDriver = false;
+		}
+		if (S.bWheels && Dist > WheelReach)
+		{
+			const int32 k = S.bLorry ? 0 : 1;
+			for (int32 w = 0; w < WheelsOf[k].Num(); ++w) Put(Wheels[k], S.Wheels + w, FTransform(FQuat::Identity, Mid, FVector(0.001)), S.WheelMove[w]);
+			bDirty[k] = true;
+			S.bWheels = false;
+		}
 		if (!bNow) continue;
 		FRotator Rot = (Fw - Rw).Rotation();
 		Rot.Roll = S.Roll;
@@ -794,12 +845,13 @@ void AFortLife::ShowCars(float Dt, const FVector& Eye, const FVector& Look)
 		if (!bSame) S.Body->SetWorldTransform(Body, false, nullptr, ETeleportType::None);
 		if (S.bLorry && bRuns && Fx && Dist < 40000.0) Fx->Exhaust(i + 1, Body.TransformPosition(FVector(62, 112, 275)), Vel, FMath::Clamp(A * 0.6f, 0.f, 1.f), Body.GetUnitAxis(EAxis::X));
 		// one that stands still and has settled: nothing to move until it starts or we come nearer or go away
-		const int32 Near = (Dist < 62000.0 ? 1 : 0) + (Dist < 20000.0 ? 2 : 0) + (bRuns ? 4 : 0);
+		const int32 Near = (Dist < WheelReach ? 1 : 0) + (Dist < DriverReach ? 2 : 0) + (bRuns ? 4 : 0);
 		S.Still = V == 0.f && Near == S.Near && bSame && FMath::Abs(S.Nod) < 0.01f ? S.Still + 1 : 0;
 		S.Near = Near;
 		const bool bRests = S.Still > 3;
-		if (Dist < 62000.0 && !bRests)
+		if (Dist < WheelReach && !bRests)
 		{
+			S.bWheels = true;
 			const int32 k = S.bLorry ? 0 : 1;
 			for (int32 w = 0; w < WheelsOf[k].Num(); ++w)
 			{
@@ -809,10 +861,11 @@ void AFortLife::ShowCars(float Dt, const FVector& Eye, const FVector& Look)
 				bDirty[k] |= Put(Wheels[k], S.Wheels + w, FTransform(Q, Wh.At, FVector(1, Wh.ScaleY, 1)) * Base, S.WheelMove[w]);
 			}
 		}
-		if (S.Driver >= 0 && Dist < 20000.0 && !bRests)
+		if (S.Driver >= 0 && Dist < DriverReach && !bRests && (bRuns || bGuide))
 		{
+			S.bDriver = true;
 			const FVector Seat = S.bLorry ? FVector(105, -55, 152 - 53) : FVector(-5, -38, 86 - 53);
-			if (Put(Figures[S.Driver / 1000], S.Driver % 1000, FTransform(FQuat::Identity, Seat, bRuns || bGuide ? FVector(0.95) : FVector(0.001)) * Body, S.DriverMove)) Drivers |= 1u << S.Driver / 1000;
+			if (Put(Figures[S.Driver / 1000], S.Driver % 1000, FTransform(FQuat::Identity, Seat, FVector(0.95)) * Body, S.DriverMove)) Drivers |= 1u << S.Driver / 1000;
 		}
 		if (Lamps > 0.25f && bRuns && Dist < 30000.0) Lit.Add({ Dist, Body, S.bLorry });
 	}
@@ -853,7 +906,14 @@ void AFortLife::ShowBoat(float Dt, const FVector& Eye)
 	C.Z = 6.0 * FMath::Sin(Clock * 1.1f);
 	const FRotator Rot(0.6f * FMath::Sin(Clock * 0.9f) + (Speed > 5.f ? 2.2f : 0.3f), Dir.Rotation().Yaw, 1.6f * FMath::Sin(Clock * 0.7f) - Lean);
 	Boat->SetWorldLocationAndRotation(C, Rot);
-	if (Dist < 70000.0)
+	const bool bCrew = Dist < 70000.0;
+	if (!bCrew && bCrewThere)      // not left behind over the water
+	{
+		for (TPair<int32, FMoved>& M : Crew) Put(Figures[M.Key / 1000], M.Key % 1000, FTransform(FQuat::Identity, C, FVector(0.001)), M.Value);
+		if (Crew.Num()) Figures[Crew[0].Key / 1000]->MarkRenderInstancesDirty();
+	}
+	bCrewThere = bCrew;
+	if (bCrew)
 	{
 		static const FTransform Deck[] = { FTransform(FRotator(0, 0, 0), FVector(490, 25, 164)), FTransform(FRotator(0, 25, 0), FVector(150, 192, 133)), FTransform(FRotator(0, 200, 0), FVector(-690, -80, 117)) };
 		bool bNew = false;

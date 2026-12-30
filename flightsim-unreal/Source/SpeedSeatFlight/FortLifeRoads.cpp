@@ -112,7 +112,7 @@ void FFlTraffic::Start(int Lorries, int Cars, uint32_t Seed)
 		else V.Kind = i % 5 == 1 ? EFlVehicle::Fuel : i % 2 ? EFlVehicle::Open : EFlVehicle::Tarp;
 		if (bConvoy && i == Lorries) V.Convoy = 0;
 		else if (bConvoy && V.IsLorry() && V.Kind != EFlVehicle::Fuel && InConvoy < 3) V.Convoy = InConvoy++;
-		V.bCamp = i == Lorries + Cars - 1 && Cars > 2 && std::any_of(Stops.begin(), Stops.end(), [](const FFlStop& P) { return P.Pull > 0.f; });
+		V.bCamp = i >= Lorries + Cars - 2 && Cars > 3 && std::any_of(Stops.begin(), Stops.end(), [](const FFlStop& P) { return P.Pull > 0.f; });
 		int S = -1;
 		for (int Try = 0; Try < 400 && S < 0; ++Try)
 		{

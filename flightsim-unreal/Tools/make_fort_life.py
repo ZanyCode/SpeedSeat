@@ -61,7 +61,7 @@ BAYS = [
 DETOURS = [("piste", "ring", 1, (-727, 150), [(-752, 78), (-800, 60), (-880, 60), (-899, 110), (-899, 575), (-870, 603), (-740, 603), (-690, 604)], -1, (-641, 624), "car", 4, 9),
            # through the gate of the camp, past canteen and tents to the headquarters, round the parade ground and out again
            ("stab", "ring", 1, (-295.5, 160), [(-318, 197), (-335, 198.4), (-441, 198.4), (-467, 189), (-477, 160), (-480, 110), (-480, 17), (-411, 17), (-410.5, 100), (-416, 142), (-435.8, 168.9), (-459.7, 201.8), (-332, 201.8), (-318, 203)], 1, (-297.5, 240), "car", 25, 55, 
-            [("stab_kantine", (-480, 112), 20, 45), ("stab", (-441, 17), 20, 45), ("stab_appell", (-410.7, 72), 12, 25)], ((-432, 164), (-479, 150)))]
+            [("stab_kantine", (-480, 112), 12, 28), ("stab_zelte", (-480, 84), 8, 18), ("stab", (-441, 17), 12, 28), ("stab_appell", (-410.7, 72), 8, 18)], ((-432, 164), (-479, 150)))]
 # Barriers: name, road, near this point, +1 / -1 / 0 = both lanes
 BARRIERS = [("schranke_west", "west", (-640, -300), 0), ("schranke_hafen", "mole", (-352, -178), 0), ("schranke_bunker", "command", (250, 440), 0)]
 # Stop lines at the ends of the runway, red while somebody lands or takes off: name, road, in front of this point, lane

@@ -102,6 +102,7 @@ public:
 	int GaveUp = 0;
 
 	struct FPitch { FFlVec C; float Yaw = 0.f, Half = 30.f, Wide = 20.f; bool bThere = false; } Pitch;
+	FFlVec PitchPoint(double Along, double Across) const;
 	FFlVec Ball, BallV;
 	bool bBall = false;
 	int Goals[2] = { 0, 0 };
@@ -145,5 +146,4 @@ private:
 	bool Heeds(int Who, float Dt, const FFlTraffic& T);
 	void Greet(int Who, const std::vector<FFlObstacle>& Obstacles);
 	FFlVec SlotOf(const FFlRank& R, int Slot, float& Yaw) const;
-	FFlVec PitchPoint(double Along, double Across) const;
 };
