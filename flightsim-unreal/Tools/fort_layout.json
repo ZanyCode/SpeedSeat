@@ -1,0 +1,39 @@
+{
+ "_": "Plan of the military island Isla Tormenta. Metres, local: x = north, y = east of 'centre' (world metres, same axes as the main island). Heights come from the terrain (Tools/make_fort.py writes them to Tools/out/fort_meta.json). Contract between all areas: changes only by the terrain owner, noted in Saved/Overhaul/fort/changes.md.",
+ "name": "Isla Tormenta",
+ "centre": [1500.0, 11000.0],
+ "landscape": {"vertices": 2017, "spacing_m": 2.5},
+ "bay": {"centre": [150, -350], "radius": 430, "mouth_heading": 262, "mouth_width": 260, "depth": 14},
+ "ridge": {"summit": [820, 620], "height": 265},
+ "runway": {"centre": [-900, 150], "heading_deg": 90.0, "length": 1600.0, "width": 45.0, "elevation": 16.0},
+ "pads": {
+  "apron":     {"pos": [-770, 330], "size": [110, 420], "z": 16.0},
+  "shelters":  {"pos": [-700, 760], "size": [160, 260], "z": 16.0, "what": "4 hardened aircraft shelters"},
+  "camp":      {"pos": [-480, 120], "size": [220, 360], "z": 22.0, "what": "barracks, mess, parade square, football pitch"},
+  "motorpool": {"pos": [-480, 560], "size": [160, 200], "z": 22.0, "what": "lorries, workshop, fuel"},
+  "harbour":   {"pos": [-230, -260], "size": [70, 380], "z": 3.0, "what": "quay, crane, patrol boats"},
+  "command":   {"pos": [420, 330], "size": [110, 150], "z": 60.0, "what": "forecourt, blast door into the ridge, command bunker inside"},
+  "subpen":    {"pos": [560, -330], "size": [120, 130], "z": 2.5, "what": "submarine pen in the cliff, opens south into the bay"},
+  "silo":      {"pos": [760, 60], "size": [90, 90], "z": 150.0, "what": "rocket silo with sliding doors, tunnel to the command bunker"},
+  "radar":     {"pos": [820, 620], "size": [60, 60], "z": 262.0, "what": "radar dome and search radar on the summit"}
+ },
+ "launchers": [
+  {"id": 1, "name": "Nordkap",    "pos": [900, -760]},
+  {"id": 2, "name": "Westkap",    "pos": [-820, -1040]},
+  {"id": 3, "name": "Mole",       "pos": [-180, -760]},
+  {"id": 4, "name": "Gipfel",     "pos": [1020, 330]},
+  {"id": 5, "name": "Ostküste",   "pos": [150, 1050]},
+  {"id": 6, "name": "Südost",     "pos": [-1080, 1010]}
+ ],
+ "roads": {
+  "ring":   [[-720, 80], [-600, -120], [-400, -120], [-300, 60], [-330, 400], [-450, 680], [-640, 620], [-700, 420], [-720, 80]],
+  "west":   [[-600, -120], [-680, -500], [-800, -1000]],
+  "mole":   [[-300, -60], [-230, -300], [-180, -740]],
+  "command":[[-330, 400], [-60, 520], [180, 480], [380, 330]],
+  "summit": [[380, 330], [560, 520], [720, 480], [800, 590]],
+  "silo":   [[720, 480], [860, 380], [980, 320], [860, 180], [780, 80]],
+  "north":  [[780, 80], [900, -250], [900, -720]],
+  "east":   [[-330, 400], [-120, 800], [130, 1030]],
+  "south":  [[-450, 680], [-780, 960], [-1060, 1000]]
+ }
+}
