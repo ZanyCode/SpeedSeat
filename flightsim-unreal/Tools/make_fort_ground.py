@@ -82,6 +82,18 @@ inside = ss(1, -2, pads["camp"] + .4 * rough)
 gravel = np.maximum(gravel, inside * np.maximum(ss(4.2, 2.6, wall + 1.2 * n1), ss(5.2, 3.6, lane + 1.4 * n1)))         # round the houses and where cars drive
 gravel = np.maximum(gravel, ss(5.5, 3.8, lane + 1.4 * n1) * ss(5, 10, road))
 earth = inside * (1 - gravel)
+laid = np.full((N, N), 99.0)
+for kind, poly in bp.GROUND:          # where the denser base stands: laid gravel or ground worn bare
+    im = Image.new("L", (N, N))
+    ImageDraw.Draw(im).polygon([((px - X0) / SP, (py - Y0) / SP) for px, py in poly], fill=1)
+    im = np.asarray(im) > 0
+    dist = (ndimage.distance_transform_edt(~im) - ndimage.distance_transform_edt(im)) * SP
+    laid = np.minimum(laid, dist)
+    w = ss(1.6, -.8, dist + .9 * n1 + .8 * n3)
+    if kind == "gravel":
+        gravel, earth = np.maximum(gravel, w), earth * (1 - w)
+    else:
+        gravel, earth = gravel * (1 - w), np.maximum(earth, w)
 
 # tyre tracks: two bands on each lane, turning circles where lorries are parked
 S = 2
@@ -133,11 +145,11 @@ dark = np.maximum(np.maximum(track * .5, wash), oil * gravel)
 fx0, fx1, fy0, fy1 = bp.CAMP
 fence = np.abs(rect(((fx0 + fx1) / 2, (fy0 + fy1) / 2), (fx1 - fx0, fy1 - fy0)))
 yard = np.minimum.reduce([pads[k] for k in ("motorpool", "harbour", "command", "camp", "apron", "shelters")])
-things = away(np.array([p[1:3] for p in bp.PROPS], float))
-free = np.minimum.reduce([slab - 4.5, lane - 5, road - 5, things - 3])          # the grass map has a point every 2.5 m, so keep that much more
+things = away(np.array([p[1:3] for p in list(bp.PROPS) + list(bp.DENSE)], float))
+free = np.minimum.reduce([slab - 4.5, lane - 5, road - 5, things - 3, laid - 1])          # the grass map has a point every 2.5 m, so keep that much more
 grass = np.where(yard < 0, 0, .5 + .5 * ss(5, 12, np.minimum.reduce([yard + 2 * n2, slab - 4, road - 3, lane - 3])))
 low = np.maximum(ss(3.4, 2.2, fence), np.maximum(ss(.35, .55, n2 + .3 * n1) * ss(-26, -14, yard), ss(-.10, .25, n2 + .4 * n1) * inside) * ss(7, 11, np.minimum.reduce([lane, things + 5, wall + 3, slab + 3])))
-grass = np.where(yard < 1 + np.minimum(.8 * rough + 2.5 * n3, 0), .5 * low, grass)          # frayed: the straight side of the pad showed as a line from the air * ss(0, 1.5, free)
+grass = np.where(yard < 1 + np.minimum(.8 * rough + 2.5 * n3, 0), .5 * low, grass) * ss(0, 1.5, free)          # frayed: the straight side of the pad showed as a line from the air
 grass = np.maximum(grass, .10 * np.maximum(gravel, earth) * (np.minimum(slab, things) > 3))          # a trace: loose stones may lie here (build_fort.py)
 hole = np.fromfile(os.path.join(OUT, "fort_holes.r8"), np.uint8).reshape(2017, 2017) > 0
 grass *= ss(6, 10, ndimage.map_coordinates(ndimage.distance_transform_edt(~hole) * 2.5, [(Y + 2520) / 2.5, (X + 2520) / 2.5], order=1))          # none over the openings: it hung into the vault
