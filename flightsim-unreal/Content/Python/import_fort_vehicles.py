@@ -24,6 +24,8 @@ STAMPS = os.path.join(PROJ, "Saved", "import_stamps", "fort_vehicles.json")
 MEL, EAL, AT, P = unreal.MaterialEditingLibrary, unreal.EditorAssetLibrary, unreal.AssetToolsHelpers.get_asset_tools(), unreal.MaterialProperty
 C1, C2, C3, C4 = (getattr(unreal.CustomMaterialOutputType, f"CMOT_FLOAT{k}") for k in range(1, 5))
 RECIPE = 1
+# size in the package: these masks at half their size (big plain bodies, details are real shapes there); patches of camouflage are distances and stay sharp at 512
+HALF = re.compile(r"T_Fort_(Radar|Launcher|TrailerCovered|Boat)_Mask|.*_Camo")
 ONLY = [x for x in os.environ.pop("ONLY", "").split(",") if x]
 ERR = []
 
@@ -56,7 +58,7 @@ def picture(name, kind="colour"):
     f, p = os.path.join(SRC, name + ".png"), f"{DEST}/{name}"
     if not os.path.exists(f):
         return unreal.load_asset(p) if EAL.does_asset_exist(p) else None
-    s = f"{os.path.getmtime(f)} {kind}" + (" bc1" if kind == "data" else "") + (" full" if name.endswith(("_Mask", "_Camo")) else "")
+    s = f"{os.path.getmtime(f)} {kind}" + (" bc1" if kind == "data" else "") + (" full" if name.endswith(("_Mask", "_Camo")) else "") + (" half" if HALF.fullmatch(name) else "")
     if EAL.does_asset_exist(p) and DONE.get(name) == s:
         return unreal.load_asset(p)
     t = import_file(f)
@@ -70,6 +72,7 @@ def picture(name, kind="colour"):
             t.set_editor_property("address_" + ax, unreal.TextureAddress.TA_CLAMP)
     if name.endswith(("_Mask", "_Camo")):
         t.set_editor_property("never_stream", True)                 # streaming goes by UV0 (metres) and would keep an eighth of the size of these
+    t.set_editor_property("max_texture_size", (1024 if name.endswith("_Mask") else 512) if HALF.fullmatch(name) else 0)
     EAL.save_loaded_asset(t)
     DONE[name] = s
     return t
@@ -147,7 +150,7 @@ def lod_steps(tris):
 
 def mesh(name, slots, info):
     f = os.path.join(SRC, name + ".fbx")
-    s = f"{os.path.getmtime(f)}"
+    s = f"{os.path.getmtime(f)} slim"
     p = f"{DEST}/{name}"
     fresh = not (EAL.does_asset_exist(p) and DONE.get(name) == s)
     if fresh:
@@ -160,7 +163,7 @@ def mesh(name, slots, info):
         d.normal_import_method = unreal.FBXNormalImportMethod.FBXNIM_IMPORT_NORMALS
         d.vertex_color_import_option = unreal.VertexColorImportOption.REPLACE
         old = unreal.load_asset(p) if EAL.does_asset_exist(p) else None
-        if old and {str(x.material_slot_name).split(".")[0] for x in old.static_materials} != set(info.get("mats", [])):
+        if old and sorted(str(x.material_slot_name).split(".")[0] for x in old.static_materials) != sorted(info.get("mats", [])):
             EAL.delete_asset(p)                      # an import over an older mesh keeps its slots
         elif old:
             SM.remove_collisions(old)                # an import adds its bodies to the older ones
@@ -183,9 +186,16 @@ def mesh(name, slots, info):
         if os.path.exists(os.path.join(SRC, far + ".fbx")):                 # lattice: a version of its own instead of a reduced one, which falls into pieces
             r.reduction_settings = [unreal.StaticMeshReductionSettings(1.0, 1.0), unreal.StaticMeshReductionSettings(1.0, .45)]
             SM.set_lods(q, r)
-            if import_file(os.path.join(SRC, far + ".fbx"), o) is None or SM.set_lod_from_static_mesh(q, 1, unreal.load_asset(f"{DEST}/{far}"), 0, True) < 0:
+            f_ = import_file(os.path.join(SRC, far + ".fbx"), o)
+            for i, sm in enumerate(f_.static_materials):                     # the slots of the near version are found again by their material
+                f_.set_material(i, slots[str(sm.material_slot_name).split(".")[0]])
+            if SM.set_lod_from_static_mesh(q, 1, unreal.load_asset(f"{DEST}/{far}"), 0, True) < 0:
                 ERR.append(far)
             EAL.delete_asset(f"{DEST}/{far}")
+        for k in range(q.get_num_lods()):                                # half the indices: the mirrored ones are only a short cut for mirrored vehicles
+            bs = SM.get_lod_build_settings(q, k)
+            bs.set_editor_property("build_reversed_index_buffer", False)
+            SM.set_lod_build_settings(q, k, bs)
         collide(q, info)
         DONE[name] = s
     EAL.save_loaded_asset(q)

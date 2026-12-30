@@ -26,7 +26,7 @@ GROUPS = {
     "Car": ("light", {"SM_FortCar_Body": ("car", (0, 0, 0))}, 2048, dict(camo=OCHRE, seed=21, scale=.8, edge=.014),
             {"front": ((4.2, 3.2, 1.8), (.1, 0, .75), 45), "back": ((-4.2, -3.0, 2.2), (-.1, 0, .75), 45), "near": ((1.2, 2.3, 1.9), (0, .2, .85), 60), "in": ((-.75, .05, 1.75), (.5, .15, .95), 70)}),
     "CarWheel": ("light", {"SM_FortCar_Wheel": ("car_wheel", (0, 0, .38))}, 1024, dict(wear=.6, mud=1.2, edge=.012), {"front": ((.7, 1.2, .6), (0, 0, .38), 45)}),
-    "Forklift": ("light", {"SM_FortForklift_Body": ("forklift", (0, 0, 0)), "SM_FortForklift_Fork": ("fork", (1.08, 0, .10))}, 2048, dict(seed=2, edge=.020, mud=.7),
+    "Forklift": ("light", {"SM_FortForklift_Body": ("forklift", (0, 0, 0)), "SM_FortForklift_Fork": ("fork", (1.08, 0, .10))}, 1024, dict(seed=2, edge=.020, mud=.7),
                  {"front": ((3.6, 2.8, 1.9), (0, 0, 1.0), 45), "back": ((-3.6, -2.6, 2.2), (0, 0, 1.0), 45)}),
     "TrailerCargo": ("light", {"SM_FortTrailer_Cargo": ("trailer_cargo", (0, 0, 0))}, 1024, dict(camo=OCHRE, seed=4), {"front": ((5.0, 4.0, 2.4), (.2, 0, .9), 45)}),
     "TrailerCovered": ("light", {"SM_FortTrailer_Covered": ("trailer_covered", (0, 0, 0))}, 2048, dict(camo=OCHRE, seed=6), {"front": ((6.0, 5.0, 2.8), (.2, 0, 1.3), 45), "back": ((-6.0, -5.0, 2.8), (.2, 0, 1.3), 45)}),
