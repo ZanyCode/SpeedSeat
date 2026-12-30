@@ -401,7 +401,7 @@ void FFlCrowd::Settle(float InHour)
 		Q.Asked = 0;
 		Q.Way.clear();
 		Q.React = Q.V = 0.f;
-		Q.Check = -1;
+		Q.Check = Q.Heed = -1;
 		Q.Spot = -1;
 		Q.P = Homes[Q.Home].P;
 		Q.Duty = DutyNow(Q);
@@ -466,6 +466,7 @@ void FFlCrowd::Move(int Who, float Dt, const FFlTraffic& T, const std::vector<FF
 	FFlPerson& Q = People[Who];
 	const FFlVec To = Target - Q.P;
 	const double Dist = To.Size2D();
+	const bool bInto = Dist < 1.6 && Q.State != FFlPerson::Playing && !Ground.CanStand(Target.X, Target.Y);      // the last steps to a seat or into a door; a corner of the way is no reason to cut through a wall
 	const float Want = float(std::atan2(To.Y, To.X));
 	float V = Speed;
 	if (bStopThere) V = std::min(V, float(0.35 + Dist * 1.6));
@@ -491,7 +492,7 @@ void FFlCrowd::Move(int Who, float Dt, const FFlTraffic& T, const std::vector<FF
 			const FFlVec D(std::cos(Y), std::sin(Y));
 			const FFlVec P1 = Q.P + D * (Reach * 0.5), P2 = Q.P + D * Reach;
 			const FFlVec P0 = Q.P + D * 0.1;
-			const bool bFloor = (Ground.CanStand(P0.X, P0.Y) && Ground.CanStand(P1.X, P1.Y) && Ground.CanStand(P2.X, P2.Y)) || Dist < 1.6 || !Ground.CanStand(Q.P.X, Q.P.Y);
+			const bool bFloor = (Ground.CanStand(P0.X, P0.Y) && Ground.CanStand(P1.X, P1.Y) && Ground.CanStand(P2.X, P2.Y)) || bInto || !Ground.CanStand(Q.P.X, Q.P.Y);
 			if (!bFloor || Taken(Q.P + D * 0.04, Who, Body, T, Obstacles) || Taken(P1, Who, Body, T, Obstacles) || Taken(P2, Who, Body + 0.05f, T, Obstacles)) continue;
 			Yaw = Y;
 			bOpen = true;
@@ -508,7 +509,7 @@ void FFlCrowd::Move(int Who, float Dt, const FFlTraffic& T, const std::vector<FF
 	if (Q.V < 0.03f) Q.V = 0.f;
 	const double Go = std::min(double(Q.V * Dt), Dist);
 	FFlVec P = Q.P + FFlVec(std::cos(Q.Yaw), std::sin(Q.Yaw)) * Go;
-	bool bFloor = Ground.CanStand(P.X, P.Y) || Dist < 1.6 || !Ground.CanStand(Q.P.X, Q.P.Y);
+	bool bFloor = Ground.CanStand(P.X, P.Y) || bInto || !Ground.CanStand(Q.P.X, Q.P.Y);
 	if (!bFloor && Go > 0.0)
 	{
 		// a hair's breadth from the corner of a wall: slide along it
@@ -670,6 +671,11 @@ void FFlCrowd::StepFootball(float Dt, const FFlTraffic& T, const std::vector<FFl
 		const FFlVec D = Pitch.C - In;
 		BallV = D * (2.5 / std::max(D.Size2D(), 0.1));
 	}
+	else if (!Ground.CanStand(Ball.X, Ball.Y))      // under the net beside the pitch or against a post: it rolls back
+	{
+		const FFlVec D = Pitch.C - Ball;
+		BallV = D * (2.5 / std::max(D.Size2D(), 0.1));
+	}
 	Ball.Z = Ground.HeightAt(Ball.X, Ball.Y);
 }
 
@@ -819,6 +825,33 @@ bool FFlCrowd::Gate(int Who, float Dt, const FFlTraffic& T, const std::vector<FF
 	return true;
 }
 
+/** A guard who has nothing to check hears a vehicle come up behind or beside him: he turns to it, follows it with his eyes and lifts a hand to some. */
+bool FFlCrowd::Heeds(int Who, float Dt, const FFlTraffic& T)
+{
+	FFlPerson& Q = People[Who];
+	if (Q.Role != "guard" || Q.State != FFlPerson::Staying || Q.Spot < 0) { Q.Heed = -1; return false; }
+	double F = 0.0, R = 0.0;      // he, seen from the front axle: m ahead, m to the side
+	auto See = [&](const FFlVehicle& V)
+	{
+		const double C = std::cos(V.Yaw()), S = std::sin(V.Yaw());
+		const FFlVec D = Q.P - V.FrontAxle;
+		F = C * D.X + S * D.Y;
+		R = std::abs(-S * D.X + C * D.Y);
+		return V.bMoving && V.V > 0.8f && F < std::max(8.0, V.V * 2.2) && F > -V.Length() - 3.0 && R < 6.0;
+	};
+	if (Q.Heed >= 0 && !See(T.Vehicles[Q.Heed])) Q.Heed = -1;
+	for (int v = 0; v < int(T.Vehicles.size()) && Q.Heed < 0; ++v) if (See(T.Vehicles[v]) && F > 0.0) Q.Heed = v;
+	if (Q.Heed < 0) return false;
+	const FFlVehicle& V = T.Vehicles[Q.Heed];
+	See(V);
+	const FFlVec P = V.FrontAxle - (V.FrontAxle - V.RearAxle) * 0.4;      // where the driver sits
+	Q.Yaw = TurnTo(Q.Yaw, float(std::atan2(P.Y - Q.P.Y, P.X - Q.P.X)), 3.2f * Dt);
+	Q.V = Q.ClipSpeed = 0.f;
+	Q.Clip = F < 4.0 && (Q.Heed + Who) % 2 ? "wave_through" : "idle";
+	Q.Wait = std::max(Q.Wait, 1.f);
+	return true;
+}
+
 // ---------------------------------------------------------------- a step
 
 void FFlCrowd::Step(float Dt, float InHour, const FFlTraffic& T, const std::vector<FFlObstacle>& Obstacles)
@@ -847,6 +880,7 @@ void FFlCrowd::Step(float Dt, float InHour, const FFlTraffic& T, const std::vect
 			Q.ClipSpeed = 0.f;
 			continue;
 		}
+		if (Heeds(i, Dt, T)) continue;
 		if (bNewDuty && Rng.Frand() < Dt * 0.12f) { Decide(i); continue; }      // not all in the same second
 		if (Q.State == FFlPerson::Staying)
 		{

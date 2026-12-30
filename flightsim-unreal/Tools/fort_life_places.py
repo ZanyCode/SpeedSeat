@@ -68,7 +68,9 @@ SPOTS = {
     # in front of the headquarters: over a map
     "stab": [(-440.9, 6.1, 80, "clipboard", 40, 120), (-438.9, 6.5, 235, "talk", 40, 120), (-439.5, 8.2, 285, "talk", 40, 120)],
     # beside the pitch: on the benches, and standing at the line
-    "zuschauer": bench(-508, 221, 180, ("sit", "sit_talk")) + bench(-508, 229, 180, ("sit_talk", "sit")) + [(-514.2, 211.4, 190, "cheer", 60, 200), (-513.5, 212.3, 168, "cheer", 60, 200), (-514.6, 215.2, 160, "cheer", 60, 200), (-513.6, 234.1, 205, "cheer", 60, 200), (-513.9, 235.3, 182, "cheer", 60, 200)],
+    "zuschauer": [(-514.75, y, yaw, c, 60, 240) for y, yaw, c in ((227.35, 186, "sit"), (226.45, 168, "sit_talk"), (223.6, 178, "sit"), (222.75, 193, "sit_talk"))]
+                 + bench(-508, 221, 180, ("sit",)) + bench(-508, 229, 180, ("sit_talk", "sit"))
+                 + [(-514.2, 211.4, 190, "cheer", 60, 200), (-513.4, 212.1, 160, "talk", 60, 200), (-515.1, 217.6, 172, "cheer", 60, 200), (-513.2, 235.6, 212, "cheer", 60, 200), (-514.3, 238.3, 188, "cheer", 60, 200), (-513.3, 239.0, 205, "talk", 60, 200)],
     # the crews of the helicopters: what is to be done today
     "lage": [(-752.9, 499.4, 25, "point", 60, 200), (-751.6, 497.6, 78, "clipboard", 60, 200), (-751.3, 501.3, 215, "listen", 60, 200), (-752.6, 502.3, 252, "talk", 60, 200), (-754.6, 500.9, 330, "talk", 60, 200)],
     # the camp: benches, tables in the shade, smokers under the trees, against the wall of the barracks

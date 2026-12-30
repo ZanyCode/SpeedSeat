@@ -25,7 +25,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 LAYOUT = json.load(open(os.path.join(HERE, "fort_layout.json"), encoding="utf-8"))
 META = os.path.join(HERE, "out", "fort_meta.json")
 META = json.load(open(META, encoding="utf-8")) if os.path.exists(META) else {}
-OUT = os.path.join(os.path.dirname(HERE), "Content", "Data", "fort_life.txt")
+OUT = os.environ.get("FORT_LIFE_OUT") or os.path.join(os.path.dirname(HERE), "Content", "Data", "fort_life.txt")      # the other file: to try something
 
 LANE = 1.8              # m from the centre line
 STEP = 1.0              # m between the points of a lane
@@ -60,7 +60,8 @@ BAYS = [
 # Longer side ways: from the lane of the ring near the first point, along the others, back to the lane near the last
 DETOURS = [("piste", "ring", 1, (-727, 150), [(-752, 78), (-800, 60), (-880, 60), (-899, 110), (-899, 575), (-870, 603), (-740, 603), (-690, 604)], -1, (-641, 624), "car", 4, 9),
            # through the gate of the camp, past canteen and tents to the headquarters, round the parade ground and out again
-           ("stab", "ring", 1, (-295.5, 160), [(-318, 197), (-335, 198.4), (-441, 198.4), (-467, 189), (-477, 160), (-480, 110), (-480, 17), (-411, 17), (-410.5, 100), (-416, 142), (-435.8, 168.9), (-459.7, 201.8), (-332, 201.8), (-318, 203)], 1, (-297.5, 240), "car", 25, 55, (-441, 17))]
+           ("stab", "ring", 1, (-295.5, 160), [(-318, 197), (-335, 198.4), (-441, 198.4), (-467, 189), (-477, 160), (-480, 110), (-480, 17), (-411, 17), (-410.5, 100), (-416, 142), (-435.8, 168.9), (-459.7, 201.8), (-332, 201.8), (-318, 203)], 1, (-297.5, 240), "car", 25, 55, 
+            [("stab_kantine", (-480, 112), 20, 45), ("stab", (-441, 17), 20, 45), ("stab_appell", (-410.7, 72), 12, 25)], ((-432, 164), (-479, 150)))]
 # Barriers: name, road, near this point, +1 / -1 / 0 = both lanes
 BARRIERS = [("schranke_west", "west", (-640, -300), 0), ("schranke_hafen", "mole", (-352, -178), 0), ("schranke_bunker", "command", (250, 440), 0)]
 # Stop lines at the ends of the runway, red while somebody lands or takes off: name, road, in front of this point, lane
@@ -428,7 +429,9 @@ def split(chain, i0, i1, name, p, who, cover, lo, hi, at):
     stops.append((name, s, s.length * at, who, cover, lo, hi))
 
 
-def detour(where, name, road, way, q0, pts, way1, q1, who, lo, hi, stand=None):
+def detour(where, name, road, way, q0, pts, way1, q1, who, lo, hi, stands=None, again=None):
+    """stands: places to stop in the order of the way (name, point, s to stay) instead of one in the middle; again: from this point back to
+    that one, for another round"""
     a, i, _ = lane_near(where, road, q0, way)
     b, j, _ = lane_near(where, road, q1, way1)
     body = rounded([a.p[max(i - 12, 0)]] + pts + [b.p[min(j + 12, b.length)]], 20)
@@ -443,7 +446,23 @@ def detour(where, name, road, way, q0, pts, way1, q1, who, lo, hi, stand=None):
     s = add("bucht_" + name, p, "bay")
     a.next.append(s.id)
     s.next.append(after.id)
-    stops.append((name, s, nearest(s.p, stand)[0] if stand else s.length * .5, who, 0, lo, hi))
+    if not stands:
+        stops.append((name, s, s.length * .5, who, 0, lo, hi))
+        return
+    k = [nearest(s.p, q)[0] for _, q, *_ in stands]
+    cuts = [(a + b) // 2 for a, b in zip(k, k[1:])]          # one place on each piece
+    ends = [nearest(s.p, q)[0] for q in again]
+    pieces, line = [s], [0] + sorted(cuts + ends)
+    for a, b in zip(line, line[1:]):
+        pieces.append(cut(pieces[-1], b - a))
+        pieces[-1].kind = "bay"
+    for (n, _q, lo1, hi1), at in zip(stands, k):
+        m = max(x for x in range(len(line)) if line[x] < at)
+        stops.append((n, pieces[m], at - line[m], who, 0, lo1, hi1))
+    t, u = pieces[line.index(ends[0]) - 1], pieces[line.index(ends[1])]
+    r = add("bucht_runde", connect(t.p[-1], tangents(t.p)[-1], u.p[0], tangents(u.p)[0]), "bay")
+    t.next.append(r.id)
+    r.next.append(u.id)
 
 
 # ---------------------------------------------------------------- which stretches touch each other

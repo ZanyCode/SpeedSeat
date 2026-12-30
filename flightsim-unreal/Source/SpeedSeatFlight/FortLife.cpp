@@ -785,7 +785,7 @@ void AFortLife::ShowCars(float Dt, const FVector& Eye, const FVector& Look)
 		const bool bSolid = FVector::DistSquared(Mid, Me) < FMath::Square(9000.0);
 		if (bSolid != S.bSolid) { S.Body->SetCollisionEnabled(bSolid ? ECollisionEnabled::QueryAndPhysics : ECollisionEnabled::NoCollision); S.bSolid = bSolid; }
 		if (!S.Body->GetComponentTransform().Equals(Body, 0.02)) S.Body->SetWorldTransform(Body, false, nullptr, ETeleportType::None);
-		if (S.bLorry && bRuns && Fx && Dist < 40000.0) Fx->Exhaust(i + 1, Body.TransformPosition(FVector(62, 112, 275)), Vel, FMath::Clamp(A * 0.6f, 0.f, 1.f));
+		if (S.bLorry && bRuns && Fx && Dist < 40000.0) Fx->Exhaust(i + 1, Body.TransformPosition(FVector(62, 112, 275)), Vel, FMath::Clamp(A * 0.6f, 0.f, 1.f), Body.GetUnitAxis(EAxis::X));
 		if (Dist < 62000.0)
 		{
 			const int32 k = S.bLorry ? 0 : 1;

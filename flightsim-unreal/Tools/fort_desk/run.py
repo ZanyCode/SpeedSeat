@@ -31,7 +31,7 @@ raw = os.path.join(out, "walk.raw")
 if os.path.exists(walk):
     b = open(walk, "rb").read()
     open(raw, "wb").write(b[4:20] + zlib.decompress(b[24:]))
-data = os.path.join(os.path.dirname(TOOLS), "Content", "Data", "fort_life.txt")
+data = os.environ.get("FORT_LIFE_OUT") or os.path.join(os.path.dirname(TOOLS), "Content", "Data", "fort_life.txt")
 seconds, seeds = (sys.argv[1:] + ["1200", "1,2,3"][len(sys.argv) - 1:])[:2]
 bad = 0
 for seed in seeds.split(","):

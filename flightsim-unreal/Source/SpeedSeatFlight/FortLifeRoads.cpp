@@ -57,6 +57,7 @@ bool FFlTraffic::Read(const std::string& Kind, const std::vector<std::string>& W
 		S.MinS = Num(W[5]);
 		S.MaxS = Num(W[6]);
 		S.bRunway = S.Name == "piste";
+		if (S.Name.compare(0, 4, "stab") == 0) S.Pull = 60.f;      // inside the camp: the cars bring post, meals and officers
 		if (S.Seg < 0 || S.Seg >= int(Segs.size())) return false;
 		Segs[S.Seg].Stop = int(Stops.size());
 		Stops.push_back(S);
@@ -80,6 +81,7 @@ bool FFlTraffic::Read(const std::string& Kind, const std::vector<std::string>& W
 bool FFlTraffic::Suits(const FFlStop& S, const FFlVehicle& V) const
 {
 	if (S.bRunway && !bRunwayFree) return false;
+	if (V.bCamp && S.Pull <= 0.f) return false;
 	if (S.Convoy != V.Convoy || S.Convoy >= 0 && S.Side != ConvoySide) return false;
 	if (S.Who == "all") return true;
 	if (S.Who == "car") return V.Kind == EFlVehicle::Car;
@@ -110,11 +112,12 @@ void FFlTraffic::Start(int Lorries, int Cars, uint32_t Seed)
 		else V.Kind = i % 5 == 1 ? EFlVehicle::Fuel : i % 2 ? EFlVehicle::Open : EFlVehicle::Tarp;
 		if (bConvoy && i == Lorries) V.Convoy = 0;
 		else if (bConvoy && V.IsLorry() && V.Kind != EFlVehicle::Fuel && InConvoy < 3) V.Convoy = InConvoy++;
+		V.bCamp = i == Lorries + Cars - 1 && Cars > 2 && std::any_of(Stops.begin(), Stops.end(), [](const FFlStop& P) { return P.Pull > 0.f; });
 		int S = -1;
 		for (int Try = 0; Try < 400 && S < 0; ++Try)
 		{
 			const int K = Rng.Int(int(Stops.size()));
-			if (Stops[K].Owner < 0 && !Stops[K].bRunway && Suits(Stops[K], V)) S = K;
+			if (Stops[K].Owner < 0 && !Stops[K].bRunway && (Stops[K].Pull > 0.f) == V.bCamp && Suits(Stops[K], V)) S = K;
 		}
 		if (S < 0) break;
 		Stops[S].Owner = i;
@@ -242,14 +245,19 @@ bool FFlTraffic::Depart(int Who)
 	std::vector<int> Best, Way;
 	int To = -1;
 	float BestScore = 1e9f;
+	// inside the camp one visitor at a time, otherwise the car that belongs there finds no free place
+	bool bVisited = false;
+	for (const FFlStop& S : Stops) bVisited |= S.Pull > 0.f && S.Owner >= 0 && S.Owner != Who && !Vehicles[S.Owner].bCamp;
 	for (int k = 0; k < int(Stops.size()); ++k)
 	{
 		if (Stops[k].Owner >= 0 || !Suits(Stops[k], V) || k == V.Stop) continue;
+		if (Stops[k].Pull > 0.f && bVisited && !V.bCamp) continue;
 		float T;
 		if (!Path(Here, Stops[k].Seg, Way, T)) continue;
 		// not always the nearest one: the far ends of the island get visitors too. The crane and the apron want lorries.
 		float Score = Rng.Range(0.f, 100.f) + T * 0.12f;
 		if (Stops[k].Who != "all") Score -= 25.f;
+		Score -= Stops[k].Pull;
 		const FFlSeg::FPoint& Q = Segs[Stops[k].Seg].P[0];
 		if (FFlVec::Dist2D({ Q.X, Q.Y }, { -470.0, 200.0 }) < 520.0) Score -= 38.f;      // between camp, yard, quay and apron there is always something to fetch
 		if (Score < BestScore) { BestScore = Score; To = k; Best = Way; }

@@ -91,6 +91,7 @@ struct FFlVehicle
 	std::vector<FHeld> Held;
 	float HornIn = 0.f, BarrierWait = 0.f;
 	bool bCheck = false;                // a guard is on his way to its window or looks at the papers
+	bool bCamp = false;                 // stays inside the camp
 	int Convoy = -1;                    // place in the convoy between the yard and the quay
 };
 
@@ -115,6 +116,7 @@ struct FFlStop
 	float At = 0.f, MinS = 30.f, MaxS = 60.f;
 	bool bCover = false, bRunway = false;
 	int Convoy = -1, Side = 0;  // kept for that vehicle of the convoy; 0 = yard, 1 = quay
+	float Pull = 0.f;           // how much more often than others it is chosen
 	int Owner = -1;             // the vehicle that stands there or is on its way
 };
 

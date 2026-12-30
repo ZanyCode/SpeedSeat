@@ -113,7 +113,7 @@ int main(int Argc, char** Argv)
 	std::vector<bool> Was(T.Vehicles.size());
 	const auto T0 = std::chrono::steady_clock::now();
 	const std::vector<FFlObstacle> None;
-	int Said = 0, Busy = 0, Gates[5] = {};
+	int Said = 0, Busy = 0, Gates[5] = {}, Heeded = 0, InCamp = 0;
 	float LongestBusy = 0.f;
 	for (int n = 0; n < int(Seconds / Dt); ++n)
 	{
@@ -149,6 +149,7 @@ int main(int Argc, char** Argv)
 		CrowdS += std::chrono::duration<double>(std::chrono::steady_clock::now() - Clock0).count();
 		for (auto& Q : C.People) if (!Visit.empty() && Q.Role == "guard" && !std::strcmp(Q.Clip, "salute") && FFlVec::Dist2D(Q.P, Visit[0].P) < 20) bSaluted = true;
 		for (auto& Q : C.People) { static std::map<const void*, int> Last; if (Q.Check >= 0 && Last[&Q] != Q.Phase) ++Gates[Q.Phase]; Last[&Q] = Q.Check >= 0 ? Q.Phase : -1; }
+		for (auto& Q : C.People) { static std::map<const void*, int> Last; if (Q.Heed >= 0 && !Last[&Q]) ++Heeded; Last[&Q] = Q.Heed >= 0; }
 		if (C.Speaker >= 0) { ++Lines; C.Speaker = -1; }
 		if (n % 2400 == 1200) C.LowPass({ -480, 200, 80 }, 500.f);
 		for (auto& E : C.Events) ++Heard[E.What];
@@ -192,6 +193,7 @@ int main(int Argc, char** Argv)
 		for (size_t i = 0; i < T.Vehicles.size(); ++i)
 		{
 			const auto& V = T.Vehicles[i];
+			InCamp += V.bMoving && V.FrontAxle.X > -590 && V.FrontAxle.X < -370 && V.FrontAxle.Y > -60 && V.FrontAxle.Y < 300;
 			if (Was[i] && !V.bMoving) { ++Trips; ++Visits[V.Stop >= 0 ? T.Stops[V.Stop].Name : "(roadside)"]; }
 			Was[i] = V.bMoving;
 			WorstBlocked = std::max(WorstBlocked, V.Blocked);
@@ -226,7 +228,8 @@ int main(int Argc, char** Argv)
 	printf("\nrunway empty after at most %.0f s\n", LongestBusy);
 	for (auto& V : Visits) printf("  %s %d", V.first.c_str(), V.second);
 	printf("\n");
-	printf("gates: seen %d, to the window %d, papers %d, back %d, waved through %d\n", Gates[0], Gates[1], Gates[2], Gates[3], Gates[4]);
+	printf("gates: seen %d, to the window %d, papers %d, back %d, waved through %d; turned to a vehicle %d\n", Gates[0], Gates[1], Gates[2], Gates[3], Gates[4], Heeded);
+	printf("cars that drive inside the camp: %.2f on average\n", InCamp * Dt / Seconds);
 	return Bad || Overlaps || LongestBusy > 100 || Opened != Calls || C.GaveUp > 3 + Seconds / 600 || PeopleTouch || UnderCar || InWall > Seconds / 20 ?      // the scan calls a whole square metre solid when a wall touches it
 		 1 : 0;
 }
