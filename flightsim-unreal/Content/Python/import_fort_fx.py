@@ -26,6 +26,7 @@ float all = (a.r + a.g + a.b + b.r + b.g + b.b) / 6.0;
 float3 tint = C.rgb;
 float3 light = SunCol.rgb * direct + SkyCol.rgb * (0.65 * a.g + 0.55 * all) + (SunCol.rgb * max(Sun.z, 0.0) * 0.10 + SkyCol.rgb * 0.15) * b.g;
 light += float3(1.0, 0.36, 0.09) * max(S.x, 0.0) * Fire * 0.25 * (b.g + 0.3 * all);
+light *= lerp(0.70, 1.18, saturate(a.g * 1.5));      // folds
 float alpha = a.a * C.a * soft;
 light += float3(1.0, 0.88, 0.70) * max(-M.y, 0.0) * (0.5 * all + 0.5 * a.g);      // lamps beside it
 float h = b.a * max(M.y, 0.0);
@@ -41,24 +42,39 @@ WAKE = """
 float3 d = R * (SD / max(PD, 1.0) - 1.0);
 float2 dir = normalize(Tx.xy), side = float2(-dir.y, dir.x), w = (W.xy + d.xy) * 0.01;
 float s = U0.x - dot(d.xy, dir) * 0.01, y = abs(U0.y + dot(d.xy, side) * 0.01), z = (W.z + d.z) * 0.01;
-float age = U1.x * clamp(s / max(U0.x, 0.5), 0.0, 1.5), fast = saturate(U1.y), beam = U2.x, len = U2.y;
-float on = smoothstep(1.7, 1.0, abs(z)) * step(-1.0, s) * smoothstep(23.0, 17.0, age);
+float fast = saturate(U1.y), age = U1.x * clamp(s / max(U0.x, 0.5), 0.0, 1.5) * (0.40 + 0.60 * fast), beam = U2.x, len = U2.y;
+float on = smoothstep(1.7, 1.0, abs(z)) * step(-1.0, s) * smoothstep(23.0, 16.0, age);
 on *= 1.0 - smoothstep(0.50, 0.40, y / beam) * smoothstep(len, len * 0.92, s) * smoothstep(0.0, len * 0.25, s);      // the hull itself
 float big = Texture2DSampleLevel(F, FSampler, w / 19.0, 1.0).g, a1 = Texture2DSample(F, FSampler, w / 6.1 + 0.2).r, a2 = Texture2DSample(F, FSampler, w / 2.3 + big * 0.12).r;
 float lace = a1 * 0.62 + a2 * 0.38;
 float b = s - len * 0.90;
 float wc = beam * (0.36 + 0.50 * (1.0 - exp(-max(b, 0.0) / (6.0 * beam)))) * (0.70 + 0.65 * big);
 float core = smoothstep(wc * 1.15, wc * 0.35, y) * smoothstep(0.0, 1.5, b);
-float c = core * (0.75 * exp(-age / 4.0) + 0.62 * exp(-age / 13.0)) * lerp(0.50, 1.0, fast);
+float c = core * (0.75 * exp(-age / 4.0) + 0.62 * exp(-age / 13.0)) * lerp(0.88, 1.0, fast);
 float ya = beam * 0.34 * saturate(s / (len * 0.22)) + 0.30 * max(s - len * 0.18, 0.0) + (big - 0.5) * 0.10 * min(s, 14.0);
 float o = y - ya, wa = 0.45 + 0.075 * min(s, 60.0);
-float arm = (o > 0.0 ? exp(-o * o / (0.16 * wa * wa)) : exp(o / (1.25 * wa))) * smoothstep(-0.5, 0.8, s) * exp(-max(age - 0.8, 0.0) / 4.0) * saturate(0.15 + fast * 1.35);
-float edge = max(c, arm * 0.95), t = 1.02 - edge * 1.05;
+float arm = (o > 0.0 ? exp(-o * o / (0.16 * wa * wa)) : exp(o / (1.25 * wa))) * smoothstep(-0.5, 0.8, s) * exp(-max(age - 0.8, 0.0) / 4.0) * saturate(0.35 + fast * 1.2);
+float ws = 0.07 * s + 1.2, eo = (y - 0.33 * s) / ws;      // the waves that run out to both sides, one behind the other
+float env = exp(-eo * eo) * smoothstep(2.0, 12.0, s) * smoothstep(125.0, 50.0, s) * saturate(0.35 + fast) * on;
+float cr = sin((y * 0.82 - s * 0.57) * 6.2832 / (2.2 + 4.0 * fast) + (big - 0.5) * 3.0) * env;
+float edge = max(max(c, arm * 0.95), saturate(cr - 0.35) * 0.9 * exp(-age / 6.0)), t = 1.02 - edge * 1.05;
 float foam = smoothstep(t, t + 0.34, lace) * saturate(edge * 5.0) * on;
-float milk = saturate(core * exp(-age / 6.0) * (0.50 + 0.50 * fast) + arm * 0.30) * on * (0.6 + 0.5 * big);      // air under the surface: turquoise and dull
+float milk = saturate(core * exp(-age / 6.0) * (0.72 + 0.28 * fast) + arm * 0.30) * on * (0.6 + 0.5 * big);      // air under the surface: turquoise and dull
 float3 L = SunCol.rgb * (0.27 * saturate(Sun.z) + 0.03) + SkyCol.rgb * 0.42;
 float f = foam * (0.60 + 0.36 * edge);
-return float4(L * (float3(0.86, 0.90, 0.91) * (0.82 + 0.25 * a2) * f + float3(0.19, 0.47, 0.49) * milk * (1.0 - f)), f + milk * 0.62 * (1.0 - f));
+float4 o4 = float4(L * (float3(0.86, 0.90, 0.91) * (0.82 + 0.25 * a2) * f + float3(0.19, 0.47, 0.49) * milk * (1.0 - f)), f + milk * 0.62 * (1.0 - f));
+return o4 + (1.0 - o4.a) * float4(SkyCol.rgb * float3(0.11, 0.17, 0.20) * max(cr, 0.0) + L * float3(0.004, 0.020, 0.035) * max(-cr, 0.0), 0.32 * max(cr, 0.0) + 0.42 * max(-cr, 0.0));
+"""
+
+
+# a lamp at night: D0 = this side of its box from the lamp (cm), R = from the camera; the surface behind lies on the same ray. As a light of the engine: candela / d2 * colour / pi
+GLOW = """
+float3 d = float3(U0, U1.x) + R * (SD / max(PD, 1.0) - 1.0);
+float dd = dot(d, d), q = dd / (U2.x * U2.x), w = saturate(1.0 - q * q);
+if (w <= 0.0) return float3(0, 0, 0);
+float3 to = d / sqrt(max(dd, 1.0)), n = normalize(Nrm.xyz + 1e-4);
+float cone = U3.x < -1.5 ? 1.0 : saturate((dot(normalize(Dir), to) - U3.x) / max(U2.y - U3.x, 1e-3));
+return Base.rgb * C.rgb * (U1.y * 1e4 / (dd + 400.0) * w * w * cone * cone * saturate(dot(n, -to)) / 3.14159);
 """
 
 
@@ -144,6 +160,35 @@ def wake_material():
     unreal.log(f"[fort_fx] M_FortWake: {s.num_pixel_shader_instructions} pixel, {s.num_vertex_shader_instructions} vertex instructions")
 
 
+
+def glow_material():
+    path = f"{DEST}/M_FortGlow"
+    m = unreal.load_asset(path) or unreal.AssetToolsHelpers.get_asset_tools().create_asset("M_FortGlow", DEST, unreal.Material, unreal.MaterialFactoryNew())
+    MEL.delete_all_material_expressions(m)
+    m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_ADDITIVE)
+    m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
+    m.set_editor_property("two_sided", True)
+    m.set_editor_property("disable_depth_test", True)
+    E = unreal
+    rel = B.expr(m, E.MaterialExpressionWorldPosition, -900, 0)
+    rel.set_editor_property("world_position_shader_offset", E.WorldPositionIncludedOffsets.WPT_CAMERA_RELATIVE)
+
+    def scene(which, y):
+        e = B.expr(m, E.MaterialExpressionSceneTexture, -900, y)
+        e.set_editor_property("scene_texture_id", which)
+        return e
+    r = B.hlsl(m, GLOW, {
+        "R": rel, "U0": uv(m, 0, 300), "U1": uv(m, 1, 380), "U2": uv(m, 2, 460), "U3": uv(m, 3, 540), "Dir": B.expr(m, E.MaterialExpressionVertexNormalWS, -900, 620),
+        "SD": B.expr(m, E.MaterialExpressionSceneDepth, -900, 780), "PD": B.expr(m, E.MaterialExpressionPixelDepth, -900, 860), "C": B.expr(m, E.MaterialExpressionVertexColor, -900, 940),
+        "Base": scene(E.SceneTextureId.PPI_BASE_COLOR, 1020), "Nrm": scene(E.SceneTextureId.PPI_WORLD_NORMAL, 1140)}, "FLOAT3")
+    B.out(m, r, MP.MP_EMISSIVE_COLOR)
+    MEL.recompile_material(m)
+    EAL.save_loaded_asset(m)
+    s = MEL.get_statistics(m)
+    unreal.log(f"[fort_fx] M_FortGlow: {s.num_pixel_shader_instructions} pixel, {s.num_vertex_shader_instructions} vertex instructions")
+
+
 material(texture("T_FortFxA"), texture("T_FortFxB"))
 wake_material()
 unreal.log("[fort_fx] DONE")
+glow_material()

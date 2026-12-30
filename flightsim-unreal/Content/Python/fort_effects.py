@@ -79,8 +79,9 @@ def build(c):
         a = math.radians(rd)
         x, y = bx + 3 * math.cos(a) - 6.2 * math.sin(a), by + 3 * math.sin(a) + 6.2 * math.cos(a)
         mark("FortFx:lamp:0.7", x, y, ground(x, y) + 2.7)
-    for s in (-1, 1):
-        mark("FortFx:lamp:1.2", 473.0, 330 + 5.2 * s, ground(470, 330) + 5.2)          # portal of the bunker
+    x, y, z = P.BUNKER
+    for s in (-3.6, 6.2):
+        mark("FortFx:lamp:1.2", x - 0.32, y - s, z + 5.68)              # in the two housings over the portal (fort_inside.py: portal)
 
     # ---- red lamps on everything high
     mast = H["mast"][0]
