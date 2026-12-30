@@ -468,13 +468,20 @@ def trailer_covered(p):
             p.decal((-1.95 + i * 1.3, s * 1.161, .865), (-s, 0, 0), (0, 0, 1), .9, .09, "redwhite" if i % 2 else "redwhite", off=.004)
 
     top = drape(p)
-    for x in (-1.62, -.02, 1.20):                                                              # ropes over it, taut: never below the line between their neighbours
-        pts = [(x, -1.14 + 2.28 * j / 30, 0) for j in range(31)]
-        pts = [(x, y, max(top(x + d, y) for d in (-.02, 0, .02)) + .003) for _, y, _ in pts]
-        for k in range(3):
-            for j in range(1, 30):
-                a, b, c = pts[j - 1], pts[j], pts[j + 1]
-                pts[j] = (b[0], b[1], max(b[2], (a[2] + c[2]) / 2))
+    for x in (-1.62, -.02, 1.20):                                                              # ropes over it, taut: close enough together that none cuts through a fold
+        n = 114
+        ys = [-1.14 + 2.28 * j / n for j in range(n + 1)]
+        h = [max(top(x + d, y + e) for d in (-.02, 0, .02) for e in (-.012, 0, .012)) for y in ys]
+        for k in range(60):
+            for j in range(1, n):
+                h[j] = max(h[j], (h[j - 1] + h[j + 1]) / 2)
+        lift = [.011 * min(5, math.hypot(1, (h[min(j + 1, n)] - h[max(j - 1, 0)]) / (ys[min(j + 1, n)] - ys[max(j - 1, 0)]))) for j in range(n + 1)]      # half the rope, square to the slope
+        pts = [Vector((x, y, z + l)) for y, z, l in zip(ys, h, lift)]
+        keep = [pts[0]]                                                                         # only the bends
+        for a, b in zip(pts[1:], pts[2:]):
+            if (b - a).angle(a - keep[-1]) > .05 or (a - keep[-1]).length > .25:
+                keep.append(a)
+        pts = [tuple(q) for q in keep + [pts[-1]]]
         p.tube([*bend([(x, -1.08, .74), (x, -1.235, .80), (x, -1.228, .985), pts[0]], .10, 4), *pts[1:-1], *bend([pts[-1], (x, 1.228, .985), (x, 1.235, .80), (x, 1.08, .74)], .10, 4)], .014, ROPE, 6)
     was = p.m
     # sign on a peg: nobody must know
@@ -498,7 +505,7 @@ def trailer_generator(p):
             p.decal((x, s * .7155, 1.38), (-s, 0, 0), (0, 0, 1), .62, .36, "louvre", ATLASL.but(colour=(.12, .125, .058), rough=.75), off=.002)
             p.handle((x + .24, s * .715, .95), (x + .24, s * .715, 1.07), (0, s * .03, 0), BLACK, .008)
         p.decal((-.72, s * .716, .90), (-s, 0, 0), (0, 0, 1), .30, .30, "danger", off=.003)
-        p.decal((.25, s * .716, .86), (-s, 0, 0), (0, 0, 1), .50, .125, "n071", off=.003)
+        p.decal((.25, s * .716, .86), (-s, 0, 0), (0, 0, 1), .50, .125, "n533", off=.003)
     p.box(.98, 1.0, -.55, .55, .75, 1.60, OLIVE_IN, .004)
     p.decal((1.001, .10, 1.25), (0, 1, 0), (0, 0, 1), .64, .32, "panel", off=.003)
     for y in (-.30, -.12, .06, .24):

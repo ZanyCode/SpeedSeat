@@ -312,6 +312,30 @@ def boat(p):
     p.tube([(-9.35, 0, 1.15), (-9.75, 0, 2.7)], .022, TEAK, 6)
 
 
+def mooring(p):
+    """four lines from the bollards of the boat to those of the quay (Tools/fort_outside.py quay: every 10 m, 1.3 m behind the edge, top 3 m above the water); the boat lies 3.15 m off"""
+    off, top = 3.15, 3.0
+    for bx, qx, sag in ((7.6, 15.0, .42), (4.5, -5.0, .16), (-2.9, 5.0, .16), (-8.6, -15.0, .40)):
+        ys, zs = curve(HULL, bx)[3:5]
+        d = 1 if qx > bx else -1
+        ex = bx + d * .35
+        ye, ze = curve(HULL, ex)[3:5]
+        a = Vector((ex, -(ye + .045), ze + .10 + .37 * K.sstep(4.8, 6.5, ex)))                      # over the edge of the deck
+        end = Vector((qx, -(off + 1.3), top + .30))
+        t = (off - .14 - ye) / (off + 1.3 - ye)
+        k = Vector((a.x + (end.x - a.x) * t, -(off - .15), top + .25))                              # over the kerb
+        line = [Vector((bx, -(ys - .26), zs + .17)), a]
+        n = 12
+        line += [a.lerp(k, i / n) - Vector((0, 0, sag * 4 * (i / n) * (1 - i / n))) for i in range(1, n)]
+        line += [k, end + Vector((-d * .10, .20, 0))]
+        p.tube(line, .024, ROPE, 5)
+        for r, c, h in ((.235, end, 0), (.235, end, .045)):                                         # the eye round the bollard
+            p.tube([(c.x + r * math.cos(q), c.y + r * math.sin(q), c.z - .02 + h * (1 + math.cos(q)) / 2) for q in (math.pi / 7 * i for i in range(14))], .024, ROPE, 5, closed=True)
+        for h in (.09, .13):
+            q0 = (bx, -(ys - .26), zs + .04 + h)
+            p.tube([(q0[0] + .17 * math.cos(q), q0[1] + .075 * math.sin(q), q0[2]) for q in (math.pi / 6 * i for i in range(12))], .022, ROPE, 5, closed=True)
+
+
 def boat_radar(p):
     p.lathe([(.14, 0), (.14, .12), (.10, .16), (0, .16)], GREY, rot=ALONG_Z, sides=14)
     p.hull([(-.10, -.95, .16), (.06, -.95, .16), (.06, .95, .16), (-.10, .95, .16), (-.06, -.95, .34), (.09, -.95, .30), (.09, .95, .30), (-.06, .95, .34)], CREAM, .015, seg=2)

@@ -9,7 +9,7 @@ One instance of the first two per group of groups.json. Parked rows are instance
 """
 import unreal
 
-RECIPE = 12
+RECIPE = 13
 I = None
 INFO = {}
 SHARED = {}
@@ -37,6 +37,7 @@ def surface(name, T, cloth):
     cc, dc = I["vector"](m, "CamoColor", (.30, .19, .075), -1600, 1900), I["vector"](m, "DustColor", (.300, .215, .135), -1600, 2050)
     ca, da = I["scalar"](m, "CamoOn", 0, -1600, 2200), I["scalar"](m, "Dust", 1, -1600, 2300)
     vary, bare = I["scalar"](m, "Vary", 1, -1600, 2400), I["scalar"](m, "Bare", 1, -1600, 2500)          # cloudy gloss; bare metal in the chips
+    soft = I["scalar"](m, "Soft", 1, -1600, 2700)                 # width of the sprayed edge between the two colours
     rnd = one_of_many(m, -1600, 2600)
     # x dust, y bare metal, z rust round it, w scratches
     st = code(m, C4, """float q = K.b + (D.g - .5) * .16 + (E.r - .5) * .18, clean = smoothstep(.07, .30, U.x);
@@ -45,14 +46,14 @@ dust *= lerp(.55, 1, smoothstep(.02, .09, dot(C, .3333)));                      
 float chip = K.g * .56 + D.g * .42 + (E.r - .5) * .34, on = smoothstep(.2, .4, A);
 float bare = smoothstep(.81, .84, chip) * on * BA, rim = smoothstep(.71, .75, chip) * on;
 return float4(dust, bare, rim, saturate(D.b) * on);""", -1150, 500, K=(k, "RGB"), D=(d, "RGB"), E=(d2, "RGB"), A=(vc, "A"), DA=da, U=s, C=vc, BA=bare, R=rnd)
-    base = code(m, C3, """float3 p = lerp(C, CC, smoothstep(.533, .582, M + (D.g - .5) * .022) * smoothstep(.6, .8, A) * CA);
+    base = code(m, C3, """float3 p = lerp(C, CC, smoothstep(.5575 - .0245 * SO, .5575 + .0245 * SO, M + (D.g - .5) * .022) * smoothstep(.6, .8, A) * CA);
 p *= lerp(1, lerp(.84, 1.16, E.r) * lerp(.95, 1.05, D.r), .3 + .7 * V) * (R > 0 ? lerp(.80, 1.22, frac(R * 13.7)) : 1);          // bleached and darker places
 p = lerp(p, p * 1.45 + .022, saturate(K.g * 1.3 - .15) * smoothstep(.2, .4, A) * .6);     // rubbed thin along the edges
 p = lerp(p, p * 1.35 + .02, S.w * .5);
 p = lerp(p, float3(.085, .050, .034) * lerp(.7, 1.3, D.r), S.z * .85);
 p = lerp(p, float3(.30, .285, .27), S.y * .8);
 p = lerp(p, DC * lerp(1.0, .48, smoothstep(.30, .62, S.x)) * lerp(.80, 1.14, D.g), S.x);
-""" + ("p *= 1 + (N.x + N.y) * .22;            // threads\n" if cloth else "") + """return p * lerp(.58, 1, sqrt(saturate(K.r))) * lerp(.22, 1, smoothstep(.02, .16, K.r));     // the last factor: joints of the sheets""", -800, 0, **({"N": (n, "RGB")} if cloth else {}), C=vc, A=(vc, "A"), CC=cc, M=c, CA=ca, S=st, D=(d, "RGB"), E=(d2, "RGB"), DC=dc, K=(k, "RGB"), V=vary, R=rnd)
+""" + ("p *= 1 + (N.x + N.y) * .22 * smoothstep(.0045, .0015, max(length(ddx(W)), length(ddy(W))));            // threads, only where a pixel is finer than they are\n" if cloth else "") + """return p * lerp(.58, 1, sqrt(saturate(K.r))) * lerp(.22, 1, smoothstep(.02, .16, K.r));     // the last factor: joints of the sheets""", -800, 0, **({"N": (n, "RGB"), "W": coords(m, 0, -1100, 1300)} if cloth else {}), SO=soft, C=vc, A=(vc, "A"), CC=cc, M=c, CA=ca, S=st, D=(d, "RGB"), E=(d2, "RGB"), DC=dc, K=(k, "RGB"), V=vary, R=rnd)
     B.out(m, base, P.MP_BASE_COLOR)
     B.out(m, code(m, C1, "return saturate(max(lerp(U.x, .34, S.y * .8) + (((D.r - .5) * .14 + (E.r - .5) * .34 + (K.b - .2) * .25) * V - K.g * .10 - S.w * .06) * smoothstep(.07, .30, U.x), S.x * 1.1));", -800, 300, U=s, S=st, D=(d, "RGB"), E=(d2, "RGB"), K=(k, "RGB"), V=vary), P.MP_ROUGHNESS)
     if not cloth:
@@ -63,6 +64,7 @@ p = lerp(p, DC * lerp(1.0, .48, smoothstep(.30, .62, S.x)) * lerp(.80, 1.14, D.g
     uv0 = coords(m, 0, -1100, 1100)
     B.out(m, code(m, C3, f"""float2 n = N.xy * {'.42' if cloth else '.30'} * (1 - S.x * .4) * smoothstep(.07, .30, U.x);
 float2 a = ddx(W), b = ddy(W), h = float2(ddx(K.r), ddy(K.r));
+{'n *= smoothstep(.0045, .0015, max(length(a), length(b)));' if cloth else ''}
 float d = a.x * b.y - a.y * b.x;
 float2 g = float2(h.x * b.y - h.y * a.y, h.y * a.x - h.x * b.x) / (abs(d) < 1e-9 ? 1e-9 : d) * {'.0015' if cloth else '.006'};
 n -= g / max(1, length(g) * 1.6);
@@ -193,7 +195,7 @@ def make(helpers, info):
                 MEL.set_material_instance_vector_parameter_value(mi, "DustColor", unreal.LinearColor(*v["dust"], 1))
             if "wear" in v:
                 MEL.set_material_instance_scalar_parameter_value(mi, "Dust", float(v["wear"]))
-            for key in ("vary", "bare"):
+            for key in ("vary", "bare", "soft"):
                 if key in v:
                     MEL.set_material_instance_scalar_parameter_value(mi, key.capitalize(), float(v[key]))
             MEL.update_material_instance(mi)

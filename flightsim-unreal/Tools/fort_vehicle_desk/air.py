@@ -69,7 +69,7 @@ def outside(c, _):
 INSIDE = L((.075, .085, .070), .7, chip=.3)
 
 
-def patch(p, pts, look=GLASS, off=-.006, nu=6, nv=4, rim=.018, rl=None):
+def patch(p, pts, look=GLASS, off=-.006, nu=6, nv=4, rim=.011, rl=None):
     """window on the skin between four corners (x, angle), with a frame"""
     (x0, a0), (x1, a1), (x2, a2), (x3, a3) = pts
     f = lambda u, v: at((x0 * (1 - u) + x1 * u) * (1 - v) + (x3 * (1 - u) + x2 * u) * v, (a0 * (1 - u) + a1 * u) * (1 - v) + (a3 * (1 - u) + a2 * u) * v, off)      # noqa: E731
@@ -88,6 +88,42 @@ def patch(p, pts, look=GLASS, off=-.006, nu=6, nv=4, rim=.018, rl=None):
     p.tube(edge, rim, rl or RUBBER, 5, closed=True)
 
 
+def around(co):
+    """plain texture coordinates that run round the hull without a step (the same on both sides)"""
+    return abs(math.atan2(co.y, co.z - curve(F, co.x)[0])) * .95, co.x
+
+
+def normals(o):
+    """the skin gets the normals of the calculated shape: the small triangles round the openings would show as dents"""
+    me = o.data
+    lid = me.attributes.get("lid")
+    if lid is None or not any(v.value for v in lid.data):
+        return
+
+    def off(c):
+        z, w, h, n = curve(F, c.x)
+        return (abs(c.y) / max(w, .01)) ** n + (abs(c.z - z) / max(h, .01)) ** n
+    out, done, e = [tuple(v.vector) for v in me.corner_normals], {}, 1e-3
+    for f in me.polygons:
+        if not lid.data[f.index].value:
+            continue
+        co = [me.vertices[i].co for i in f.vertices]
+        if min(c.x for c in co) > 4.19:                                                             # the tip from the front, else everything runs together in one point
+            for li, c in zip(f.loop_indices, co):
+                me.uv_layers["UVMap"].data[li].uv = (abs(c.y), c.z)
+        if any(not .93 < off(c) < 1.05 or not -7.3 < c.x < 4.6 for c in co):
+            continue
+        for li, i in zip(f.loop_indices, f.vertices):
+            if i not in done:
+                c = me.vertices[i].co
+                g = Vector([off(c + d) - off(c - d) for d in (Vector((e, 0, 0)), Vector((0, e, 0)), Vector((0, 0, e)))])
+                done[i] = tuple(g.normalized())
+            if Vector(done[i]).dot(f.normal) > .5:                                                 # not the reveals of the windows
+                out[li] = done[i]
+    me.normals_split_custom_set(out)
+    print("PART smooth skin", len(done), "points")
+
+
 def rivet(p, at_, n, r=.0095, h=.0045):
     """flat head, 9 triangles"""
     n = n.normalized()
@@ -102,13 +138,14 @@ def rivet(p, at_, n, r=.0095, h=.0045):
 
 
 def heli(p):
-    xs = [4.62, 4.56, 4.42, 4.2, 3.95, 3.6, 3.25, 2.9, 2.55, 2.2, 1.6, 1.0, .4, -.2, -.8, -1.3, -1.8, -2.25, -2.7, -3.15, -3.6, -4.2, -5.0, -6.0, -6.9, -7.35]
-    n = 32
+    xs = [4.62, 4.60, 4.56, 4.50, 4.42, 4.31, 4.2, 4.08, 3.95, 3.78, 3.6, 3.42, 3.25, 3.08, 2.9, 2.72, 2.55, 2.38, 2.2, 1.6, 1.0, .4, -.2, -.8, -1.3, -1.8, -2.25, -2.7, -3.15, -3.6, -4.2, -5.0, -6.0, -6.9, -7.35]
+    n = 48
     panes = []
     for g in (lambda x, a: (x, a), lambda x, a: (x, 180 - a)):
         panes += [[g(4.12, 52), g(4.12, 87), g(3.12, 87), g(3.12, 48)], [g(3.95, 14), g(4.10, 44), g(3.22, 42), g(3.22, 8)], [g(3.02, 86), g(3.02, 50), g(2.62, 52), g(2.62, 86)], [g(3.02, 2), g(3.02, 44), g(2.42, 44), g(2.42, 2)]]
         panes += [[g(x, 7), g(x, 37), g(x - d, 37), g(x - d, 7)] for x, d in ((1.74, .52), (.92, .52), (.02, .42), (-.75, .42))]
-    p.add(shell(xs, n, panes), outside, recalc=False)
+    p.add(shell(xs, n, panes), outside, recalc=False, uv=around)
+    p.lid = set(range(len(p.F)))                                                                  # marks the skin for normals()
     # cockpit: floor, two seats, instrument panel with hood, console, sticks; bulkhead and benches of the cabin
     p.box(-1.2, 3.55, -.86, .86, 1.00, 1.04, DARK, 0)
     p.box(3.30, 3.52, -.74, .74, 1.30, 1.74, BLACK, .03, seg=2)

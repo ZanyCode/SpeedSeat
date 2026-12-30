@@ -12,7 +12,7 @@ import unreal
 import build_level as BL
 
 D = "/Game/Flight/Fort/Vehicles/SM_Fort"
-# how far each one is drawn (m); wheels and other loose parts vanish earlier
+# how far each one is drawn (m); its wheels just as far, or it hovers
 FAR = {"lorry": 1800, "car": 900, "generator": 900, "cargo": 1100, "covered": 1400, "forklift": 700, "boat": 3500, "submarine": 3500, "helicopter": 2500, "radar": 2500, "launcher": 2500}
 
 
@@ -48,7 +48,7 @@ def build(c):
                 c.log(f"  vehicles: {kind} {name} on a slope, {max(map(max, h)) - min(map(min, h)):.1f} m")
         base = unreal.Transform(unreal.Vector(wx * 100, wy * 100, z * 100), rot(yaw, pitch, roll), unreal.Vector(1, 1, 1))
         far = FAR[kind.split("_")[0]]
-        many = kind.startswith("lorry") or kind == "car"           # instances: few calls, and each gets its own number, dirt and tone (fort_vehicle_materials.py)
+        many = kind.startswith("lorry") or kind in ("car", "generator", "cargo")           # instances: few calls, and each gets its own number, dirt and tone (fort_vehicle_materials.py)
         steer = dice.choice((0, 0, 0, -13, -7, 9, 15)) if kind != "lorry_repair" else 0
 
         def part(mesh, at=(0, 0, 0), sy=1.0, tag=None, cull=far, label="", collide=False, steer=0):
@@ -74,20 +74,23 @@ def build(c):
             a.tags = [unreal.Name(tag)]
 
         part(V.MESHES[kind][0], collide=True)
+        if kind in ("lorry_open", "lorry_repair") and V.LOADS.get(name):
+            part("Lorry_Load" + V.LOADS[name])
         if kind.startswith("lorry"):
             for i, wxl in enumerate((2.55, -1.35, -2.65)):
                 for s in (1, -1):
-                    part("Lorry_Wheel", (wxl, s * 1.0, .56), -s, cull=500, steer=steer if i == 0 else 0, label=f"_wheel{i}{'r' if s > 0 else 'l'}")
+                    part("Lorry_Wheel", (wxl, s * 1.0, .56), -s, steer=steer if i == 0 else 0, label=f"_wheel{i}{'r' if s > 0 else 'l'}")
         elif kind == "car":
             for i, wxl in enumerate((1.22, -1.18)):
                 for s in (1, -1):
-                    part("Car_Wheel", (wxl, s * .70, .38), -s, cull=350, steer=steer if i == 0 else 0, label=f"_wheel{i}{'r' if s > 0 else 'l'}")
+                    part("Car_Wheel", (wxl, s * .70, .38), -s, steer=steer if i == 0 else 0, label=f"_wheel{i}{'r' if s > 0 else 'l'}")
         elif kind == "forklift":
             part("Forklift_Fork", (1.08, 0, .14), label="_fork")
         elif kind == "radar":
             part("Radar_Antenna", (-2.3, 0, 3.05), tag=f"FortRadar:{name}:12", label="_antenna")
         elif kind == "boat":
             part("Boat_Radar", (-.9, 0, 6.05), tag=f"FortRadar:{name}:24", cull=1200, label="_radar")
+            part("Boat_Lines", sy=1 if math.sin(q) > 0 else -1, cull=500, label="_lines")                                        # to the quay, which lies west of both
         elif kind == "helicopter":
             part("Heli_Rotor", (.9, 0, 3.72), tag=f"FortRotor:{name}", label="_rotor")
             part("Heli_TailRotor", (-7.55, .42, 3.55), cull=900, label="_tailrotor")

@@ -137,20 +137,25 @@ def plain(name):
 
 
 SM = unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem)
+LAST = {"Boat_Body": 2600, "Submarine": 2000, "Launcher": 2500}                       # triangles of the last step where the usual number is too few
 
 
-def lod_steps(tris):
-    """the last step has a few hundred triangles"""
+def lod_steps(tris, name=""):
+    """checked by Tools/dev/check_fort_lods.py: with fewer triangles the last step loses mirrors, masts and half a boat"""
     s = [(1.0, 1.0)]
-    for share, screen in ((.42, .28), (.15, .11), (min(.045, 450 / tris), .035)):
-        if tris * share > 150 or share == .42 and tris > 400:
+    last = 1.0
+    a, b = (.65, .42) if "_Load" in name else (.37, .15)                      # loads are small and stand on something: fewer triangles would show
+    for k, share, screen in ((1, a, .28), (2, b, .11), (3, 1400 if "_Load" in name else LAST.get(name[7:], 1500 if tris > 9000 else 420) / tris, .02 if "Wheel" in name else .035)):
+        share = min(share, last * .6)
+        last = share
+        if tris * share > 150 or k == 1 and tris > 400:
             s.append((max(share, 220 / tris), screen))
     return s
 
 
 def mesh(name, slots, info):
     f = os.path.join(SRC, name + ".fbx")
-    s = f"{os.path.getmtime(f)} slim"
+    s = f"{os.path.getmtime(f)} slim2"
     p = f"{DEST}/{name}"
     fresh = not (EAL.does_asset_exist(p) and DONE.get(name) == s)
     if fresh:
@@ -180,11 +185,11 @@ def mesh(name, slots, info):
     if fresh:
         r = unreal.StaticMeshReductionOptions()
         r.auto_compute_lod_screen_size = False
-        r.reduction_settings = [unreal.StaticMeshReductionSettings(a, b) for a, b in lod_steps(q.get_num_triangles(0))]
+        r.reduction_settings = [unreal.StaticMeshReductionSettings(a, b) for a, b in lod_steps(q.get_num_triangles(0), name)]
         SM.set_lods(q, r)
         far = f"{name}_Far"
         if os.path.exists(os.path.join(SRC, far + ".fbx")):                 # lattice: a version of its own instead of a reduced one, which falls into pieces
-            r.reduction_settings = [unreal.StaticMeshReductionSettings(1.0, 1.0), unreal.StaticMeshReductionSettings(1.0, .45)]
+            r.reduction_settings = [unreal.StaticMeshReductionSettings(1.0, 1.0), unreal.StaticMeshReductionSettings(1.0, .30)]
             SM.set_lods(q, r)
             f_ = import_file(os.path.join(SRC, far + ".fbx"), o)
             for i, sm in enumerate(f_.static_materials):                     # the slots of the near version are found again by their material

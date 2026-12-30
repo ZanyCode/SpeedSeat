@@ -214,7 +214,8 @@ def mirror_arm(p, foot, out, h=.34, w=.17, look=BLACK):
     f, o = Vector(foot), Vector(out)
     e = f + o
     f = f - Vector((.05, math.copysign(.05, o.y), 0))                                           # rooted in the frame of the door
-    p.tube(bend([f, (e.x, e.y, f.z), (e.x, e.y, f.z + .30)], .05, 3), .010, look, 6)
+    d = e - f                                                                                       # flat bars: a thin pipe is the first thing the distance steps drop, and the mirror hangs in the air
+    p.cbox((f.x + d.x / 2, f.y + d.y / 2, f.z + .24), (math.hypot(d.x, d.y) + .02, .022, .030), look, 0, RZ(math.degrees(math.atan2(d.y, d.x))))
     p.cbox((e.x, e.y, f.z + .24), (.035, w, h), look, .012)
     p.cbox((e.x - .019, e.y, f.z + .24), (.003, w * .86, h * .90), L((.62, .64, .66), .06, 1, chip=0), 0)
 

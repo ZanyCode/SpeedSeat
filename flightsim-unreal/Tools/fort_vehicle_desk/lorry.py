@@ -448,8 +448,61 @@ def load(p):
     for x in (-.55, -1.60):
         pts = [(x, 1.25, z + .16), (x, 1.25, z + .60), (x, 1.20, z + .635), (x, 1.05, z + .76), (x + .02, .72, z + (1.32 if x > -1 else 1.19)), (x, -.55, z + (1.32 if x > -1 else .82)), (x, -1.02, z + .76), (x, -1.20, z + .635), (x, -1.25, z + .60), (x, -1.25, z + .16)]
         p.tube(pts, .020, ROPE.but(colour=(.30, .17, .05)), 4, flat=.25, cap=False)
-    for s in (1, -1):
-        p.decal((-1.55, s * 1.234, 1.54), (-s, 0, 0), (0, 0, 1), .84, .21, "n208", nu=1, off=.006)
+
+
+def straps(p, xs, pts):
+    """belts across the bed: pts (y, height above the floor)"""
+    z = 1.255
+    for x in xs:
+        p.tube([(x, y, z + h) for y, h in ((1.25, .16), (1.25, .60), (1.20, .635), *pts, (-1.20, .635), (-1.25, .60), (-1.25, .16))], .020, ROPE.but(colour=(.30, .17, .05)), 4, flat=.25, cap=False)
+
+
+def load_b(p):
+    """barrels, timber for the never finished chicken house, two spare tyres"""
+    g = random.Random(8)
+    z = 1.255
+    paint = (OLIVE_IN, OLIVE_IN, L((.075, .10, .13), .6, chip=.5), OLIVE_IN, L((.30, .19, .05), .6, chip=.5), OLIVE_IN)
+    for i, (x, y) in enumerate(((.02, .78), (.04, .12), (-.62, .80), (-.60, .16), (-1.26, .78), (-1.90, .80))):
+        barrel(p, (x + g.uniform(-.03, .03), y, z), paint[i])
+    for j in range(4):
+        for i in range(4 - j // 2):
+            tone = [g.uniform(.8, 1.35) for _ in range(3)][0]
+            c = WOODC.but(colour=tuple(v * tone for v in WOODC.colour))
+            p.cbox((-1.35 + g.uniform(-.12, .12), -.98 + i * .19 + .05 * (j // 2), z + .05 + j * .075), (3.5 + g.uniform(-.2, .2), .17, .065), c, .004, RZ(g.uniform(-.7, .7)))
+    for i, (x, y) in enumerate(((-2.75, .62), (-2.70, .60))):
+        p.lathe([(.27, -.11), (.42, -.13), (.50, -.09), (.52, 0), (.50, .09), (.42, .13), (.27, .11), (.25, 0), (.27, -.11)], RUBBER, (x, y, z + .13 + i * .265), ALONG_Z, 22, caps=False)
+    straps(p, (-.30, -1.95), ((1.10, .90), (.45, .905), (-.10, .62), (-.40, .36), (-1.05, .36)))
+
+
+def load_c(p):
+    """a heap under a small tarpaulin, sacks of flour behind it"""
+    z = 1.255
+    n, k = 34, 26
+    rows = []
+    for i in range(n + 1):
+        x = .36 - 2.35 * i / n
+        r = []
+        for j in range(k + 1):
+            y = -1.13 + 2.26 * j / k
+            u, v = min(1, min(.36 - x, x + 1.99) / .30), min(1, (1.13 - abs(y)) / .24)
+            a = .80 if x > -.75 else .52
+            a += (.24 if -.55 < x < .10 and y > -.2 else 0)
+            h = a * K.sstep(0, 1, u) ** .7 * K.sstep(0, 1, v) ** .6
+            q = Vector((x * 2.6, y * 2.6, 3))
+            r.append((x, y, z + .03 + max(0, h - .045 * abs(math.sin(x * 4.4 + 1)) * (h > .1)) + .035 * K.noise.noise(q) * min(1, h * 4) + .012 * K.noise.noise(q * 3)))
+        rows.append(r)
+    for _ in range(2):                                                                            # cloth has no steps
+        rows = [[(q[0], q[1], (q[2] * 2 + rows[max(i - 1, 0)][j][2] + rows[min(i + 1, n)][j][2] + r[max(j - 1, 0)][2] + r[min(j + 1, k)][2]) / 6) for j, q in enumerate(r)] for i, r in enumerate(rows)]
+    p.sheet(rows, CANVAS_G, .010)
+    for x in (-.20, -1.35):
+        i = round((.36 - x) / 2.35 * n)
+        p.tube([(q[0], q[1], q[2] + .016) for q in rows[i][1:-1]], .011, ROPE, 5)
+    from light import sack
+    for i, (x, y, h, a) in enumerate(((-2.40, .72, 0, 86), (-2.42, .28, 0, 92), (-2.40, -.16, 0, 88), (-2.95, .60, 0, 95), (-2.96, .16, 0, 84), (-2.42, .50, .20, 90), (-2.44, .05, .20, 97), (-2.70, .34, .39, 12))):
+        sack(p, (x, y, z + .085 + h), a, 1.15, (.95, 1.1, 1.02, .9, 1.08, 1.0, 1.12, .96)[i], i + 1.0)
+    crate(p, T((-2.80, -.72, z)) @ RZ(5), 1.0, .70, .55)
+    jerrycan(p, T((-3.45, .75, z)) @ RZ(88))
+    jerrycan(p, T((-3.44, .50, z)) @ RZ(93))
 
 
 def fuel(p):
@@ -501,6 +554,11 @@ def fuel(p):
     p.decal((-3.661, -.05, 2.05), (0, -1, 0), (0, 0, 1), .95, .12, "smoke", off=.003)
 
 
+def numbers(p):
+    for s in (1, -1):
+        p.decal((-1.55, s * 1.234, 1.54), (-s, 0, 0), (0, 0, 1), .84, .21, "n208", nu=1, off=.006)
+
+
 def body(kind):
     def make(p):
         chassis(p)
@@ -509,7 +567,7 @@ def body(kind):
         # spare wheel behind the cab
         if kind != "fuel":
             wheel(p, (-.95, .80, .70), .42, .24, .22, lugs=0, side=1)
-        (bed(p), tarp(p)) if kind == "tarp" else (bed(p, number="n208"), load(p)) if kind == "open" else fuel(p)
+        (bed(p), tarp(p)) if kind == "tarp" else (bed(p, number="n208"), numbers(p)) if kind == "open" else fuel(p)
         fender(p, -1.35, .56, .72, .82, 1.20, 40, 150, DARK, .012, 8, .03) if kind == "fuel" else None
     return make
 

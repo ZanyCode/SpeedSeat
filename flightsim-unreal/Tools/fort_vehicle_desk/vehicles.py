@@ -15,8 +15,8 @@ OCHRE = (.300, .190, .075)
 V3 = {"front": ((8.5, 6.5, 2.6), (.2, 0, 1.35), 42), "back": ((-8.5, -6.0, 3.0), (-.4, 0, 1.4), 42), "near": ((4.6, 3.2, 1.9), (1.8, .4, 1.5), 48)}
 GROUPS = {
     "LorryTarp": ("lorry", {"SM_FortLorry_Tarp": ("body:tarp", (0, 0, 0))}, 2048, dict(camo=OCHRE, mud=1.0, seed=1), V3),
-    "LorryOpen": ("lorry", {"SM_FortLorry_Open": ("body:open", (0, 0, 0)), "SM_FortLorry_Repair": ("engine", (0, 9, 0))}, 2048, dict(camo=OCHRE, mud=1.0, seed=5),        # both share one picture, see open_bonnet
-                  {**V3, "repair": ((6.6, 11.0, 2.7), (2.5, 9, 1.7), 42), "engine": ((4.3, 9.9, 2.25), (2.6, 9, 1.4), 50), "top": ((3.1, 10.5, 2.5), (2.5, 9, 1.3), 50)}),
+    "LorryOpen": ("lorry", {"SM_FortLorry_Open": ("body:open", (0, 0, 0)), "SM_FortLorry_Repair": ("engine", (0, 9, 0)), "SM_FortLorry_LoadA": ("load", (0, -9, 0)), "SM_FortLorry_LoadB": ("load_b", (0, -18, 0)), "SM_FortLorry_LoadC": ("load_c", (0, -27, 0))}, 2048, dict(camo=OCHRE, mud=1.0, seed=5),        # both share one picture, see open_bonnet
+                  {**V3, "repair": ((6.6, 11.0, 2.7), (2.5, 9, 1.7), 42), "engine": ((4.3, 9.9, 2.25), (2.6, 9, 1.4), 50), "top": ((3.1, 10.5, 2.5), (2.5, 9, 1.3), 50), "loads": ((3.0, -15.0, 5.0), (-1.4, -18.0, 1.5), 75), "load_c": ((-6.5, -23.5, 4.0), (-1.4, -27.0, 1.5), 45), "load_b": ((-6.0, -14.5, 4.0), (-1.4, -18.0, 1.5), 45)}),
     "LorryFuel": ("lorry", {"SM_FortLorry_Fuel": ("body:fuel", (0, 0, 0))}, 2048, dict(camo=OCHRE, mud=.8, seed=9), V3),
     "LorryWheel": ("lorry", {"SM_FortLorry_Wheel": ("lorry_wheel", (0, 0, .56))}, 1024, dict(wear=.6, mud=1.2), {"front": ((1.0, 1.7, .9), (0, 0, .56), 45)}),
     "Launcher": ("heavy", {"SM_FortLauncher": ("launcher", (0, 0, 0))}, 2048, dict(camo=OCHRE, seed=13, scale=.34),
@@ -31,11 +31,11 @@ GROUPS = {
     "TrailerCargo": ("light", {"SM_FortTrailer_Cargo": ("trailer_cargo", (0, 0, 0))}, 1024, dict(camo=OCHRE, seed=4), {"front": ((5.0, 4.0, 2.4), (.2, 0, .9), 45)}),
     "TrailerCovered": ("light", {"SM_FortTrailer_Covered": ("trailer_covered", (0, 0, 0))}, 2048, dict(camo=OCHRE, seed=6), {"front": ((6.0, 5.0, 2.8), (.2, 0, 1.3), 45), "back": ((-6.0, -5.0, 2.8), (.2, 0, 1.3), 45)}),
     "TrailerGenerator": ("light", {"SM_FortTrailer_Generator": ("trailer_generator", (0, 0, 0))}, 1024, dict(camo=OCHRE, seed=8, scale=.7), {"front": ((4.6, 4.0, 2.4), (.2, 0, 1.6), 55)}),
-    "Boat": ("sea", {"SM_FortBoat_Body": ("boat", (0, 0, 0)), "SM_FortBoat_Radar": ("boat_radar", (-.9, 0, 6.05))}, 2048, dict(ground=None, mud=0, floor=0.0, seed=3, edge=.045, wear=.55, salt=.35),
+    "Boat": ("sea", {"SM_FortBoat_Body": ("boat", (0, 0, 0)), "SM_FortBoat_Radar": ("boat_radar", (-.9, 0, 6.05)), "SM_FortBoat_Lines": ("mooring", (0, 0, 0))}, 2048, dict(ground=None, mud=0, floor=0.0, seed=3, edge=.045, wear=.55, salt=.35),
              {"front": ((15, 11, 5), (.5, 0, 1.6), 50), "back": ((-14, -9.5, 7), (-1, 0, 1.6), 50), "near": ((5.5, 7.5, 4.2), (.4, 0, 2.6), 50)}),
     "Sub": ("sea", {"SM_FortSubmarine": ("submarine", (0, 0, 0))}, 2048, dict(ground=None, mud=0, floor=0.0, seed=3, edge=.03, wear=.35, dust=(.21, .215, .195), shade=1.6, salt=.85, vary=.25, bare=0),
             {"front": ((40, 26, 9), (2, 0, 2.0), 55), "back": ((-30, -16, 7), (0, 0, 2.0), 62), "near": ((-17, 7, 4.4), (-3, 0, 3.4), 55), "sail": ((17, 11, 5.0), (5.5, 0, 4.6), 45)}),
-    "Heli": ("air", {"SM_FortHeli_Body": ("heli", (0, 0, 0)), "SM_FortHeli_Rotor": ("rotor", (.9, 0, 3.72)), "SM_FortHeli_TailRotor": ("tail_rotor", (-7.55, -.42, 3.55))}, 2048, dict(camo=OCHRE, seed=31, mud=.5, wear=.6, edge=.03),
+    "Heli": ("air", {"SM_FortHeli_Body": ("heli", (0, 0, 0)), "SM_FortHeli_Rotor": ("rotor", (.9, 0, 3.72)), "SM_FortHeli_TailRotor": ("tail_rotor", (-7.55, -.42, 3.55))}, 2048, dict(camo=OCHRE, seed=31, mud=.5, wear=.6, edge=.03, bend=.9, soft=2.6, vary=.45, samples=64),
              {"front": ((10.5, 8.0, 3.0), (-.4, 0, 1.9), 50), "back": ((-10, -8.5, 4.6), (-1.2, 0, 1.9), 50), "near": ((5.6, 4.2, 2.3), (1.4, 0, 1.8), 50), "nose": ((6.6, 1.9, 2.3), (3.2, 0, 1.75), 40)}),
 }
 LORRY = [(1.9, 3.7, -1.05, 1.05, .45, 1.75), (.45, 1.95, -1.15, 1.15, .45, 2.75)]
@@ -56,7 +56,7 @@ BOXES = {
                          (-4.7, 3.3, -1.52, 1.52, 1.1, 2.3), (-1.9, 2.6, -1.42, 1.42, 2.2, 3.82), (-6.35, -5.05, -.75, .75, 1.1, 1.45), (-9.4, -6.5, -.85, .85, 1.1, 1.7)],
     "SM_FortSubmarine": [[(x, s * w, z) for x, w, z in ((-20, 1.0, 1.6), (-15, 1.2, 2.1), (18, 1.25, 2.12), (25, .5, 1.6), (-20, 1.9, -.6), (18, 2.4, -.6), (25, 1.2, -.6)) for s in (1, -1)], [(x, s * w, z) for x, w, z in ((-27, .4, -1), (-15, 2.7, -1.4), (16, 3.1, -1.4), (28, .4, -1.3), (-15, 1.7, -3.7), (16, 1.8, -4)) for s in (1, -1)],
                          (2.2, 9.9, -.88, .88, 2.0, 7.0), (6.6, 8.6, -3.3, 3.3, 4.45, 4.65), (-27, -24.5, -.1, .1, -1, 2.0), (3.2, 6.7, -.25, .25, 6.9, 9.8)],
-    "SM_FortHeli_Rotor": [], "SM_FortHeli_TailRotor": [], "SM_FortLorry_Wheel": [], "SM_FortCar_Wheel": [], "SM_FortBoat_Radar": [], "SM_FortRadar_Antenna": [], "SM_FortRadar_Antenna_Far": [], "SM_FortForklift_Fork": [(0, 1.18, -.35, .35, -.05, .03)],
+    "SM_FortLorry_LoadA": [], "SM_FortLorry_LoadB": [], "SM_FortLorry_LoadC": [], "SM_FortBoat_Lines": [], "SM_FortHeli_Rotor": [], "SM_FortHeli_TailRotor": [], "SM_FortLorry_Wheel": [], "SM_FortCar_Wheel": [], "SM_FortBoat_Radar": [], "SM_FortRadar_Antenna": [], "SM_FortRadar_Antenna_Far": [], "SM_FortForklift_Fork": [(0, 1.18, -.35, .35, -.05, .03)],
 }
 WITH = {"Car": [("SM_FortCar_Wheel", "car_wheel", [(x, s * .70, .38, s) for x in (1.22, -1.18) for s in (1, -1)])], "Lorry": [("SM_FortLorry_Wheel", "lorry_wheel", [(x, s * 1.0, .56, s) for x in (2.55, -1.35, -2.65) for s in (1, -1)])]}
 
@@ -81,15 +81,15 @@ def build(only, args):
         obs = [make(m, n, f, at) for n, (f, at) in parts.items()]
         if "--nobake" not in args:
             low = min((o.matrix_world @ v.co).z for o in obs for v in o.data.vertices)
-            K.bake_masks(obs, g, size, size // 2 if spec.get("camo") else 0, mud=spec.get("mud", 1), ground=spec.get("ground", 0.0), seed=spec.get("seed", 0), camo_scale=spec.get("scale", .42), edge=spec.get("edge", .022), shade=spec.get("shade", .6), lines=[(k, w, [Vector(o.location) + q for q in pts]) for o in obs for k, w, pts in LINES.get(o.name, ())], salt=spec.get("salt", 0))
+            K.bake_masks(obs, g, size, size // 2 if spec.get("camo") else 0, mud=spec.get("mud", 1), ground=spec.get("ground", 0.0), seed=spec.get("seed", 0), camo_scale=spec.get("scale", .42), edge=spec.get("edge", .022), shade=spec.get("shade", .6), lines=[(k, w, [Vector(o.location) + q for q in pts]) for o in obs for k, w, pts in LINES.get(o.name, ())], salt=spec.get("salt", 0), bend=spec.get("bend", 0), samples=spec.get("samples", 32))
             del low
         else:
             K.unwrap(obs)                       # the same as in the last bake as long as the shape is the same
         if g == "LorryOpen":
-            obs[1] = open_bonnet(*obs)
+            obs[1] = open_bonnet(*obs[:2])
         for o in obs:
             sizes[o.name] = K.export(o, BOXES.get(o.name, ()))
-            info[o.name] = {"group": g, "mats": [x.name for x in o.data.materials], **{k: v for k, v in spec.items() if k in ("camo", "dust", "wear", "vary", "bare")}}
+            info[o.name] = {"group": g, "mats": [x.name for x in o.data.materials], **{k: v for k, v in spec.items() if k in ("camo", "dust", "wear", "vary", "bare", "soft")}}
             if o.name in BOXES:
                 info[o.name]["boxes"] = len(BOXES[o.name])
         json.dump(info, open(path, "w"), indent=1)
@@ -144,6 +144,8 @@ def make(mod, name, fn, at):
     (f(a) if a else f)(p)
     o = p.mesh()
     K.weighted(o)
+    if hasattr(mod, "normals"):
+        mod.normals(o)
     o.location = at
     bpy.context.view_layer.update()
     return o

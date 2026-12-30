@@ -552,7 +552,7 @@ def draw_lines(a, P, lines, salt=0.0):
     return a
 
 
-def bake_masks(obs, name, size=2048, camo=1024, shade=.6, mud=1.0, ground=0.0, camo_scale=.42, seed=0.0, samples=32, edge=.022, lines=(), salt=0.0):
+def bake_masks(obs, name, size=2048, camo=1024, shade=.6, mud=1.0, ground=0.0, camo_scale=.42, seed=0.0, samples=32, edge=.022, lines=(), salt=0.0, bend=0.0):
     """T_Fort_<name>_Mask.png and _Camo.png (distance to the rim of a patch: sharp at every size)"""
     use_gpu()
     sc = bpy.context.scene
@@ -618,13 +618,14 @@ def bake_masks(obs, name, size=2048, camo=1024, shade=.6, mud=1.0, ground=0.0, c
     near = ao2.outputs["AO"]
     worn = math_("MULTIPLY", ramp(dot.outputs["Value"], .995, .84), ramp(near, .62, .86))
 
-    def noise_(scale, stretch=(1, 1, 1), detail=4):
+    def noise_(scale, stretch=(1, 1, 1), detail=4, bent=0.0):
         mp = N.new("ShaderNodeMapping")
         mp.inputs["Scale"].default_value = stretch
         mp.inputs["Location"].default_value = (seed, seed * .7, seed * 1.3)
         L.new(tc.outputs["Object"], mp.inputs[0])
         n = N.new("ShaderNodeTexNoise")
         n.inputs["Scale"].default_value, n.inputs["Detail"].default_value = scale, detail
+        n.inputs["Distortion"].default_value = bent
         L.new(mp.outputs[0], n.inputs["Vector"])
         return n.outputs[0]
     pos, nrm = N.new("ShaderNodeSeparateXYZ"), N.new("ShaderNodeSeparateXYZ")
@@ -692,7 +693,7 @@ def bake_masks(obs, name, size=2048, camo=1024, shade=.6, mud=1.0, ground=0.0, c
         a = draw_lines(a, P - 100, lines, salt)
     save_png(a, f"T_Fort_{name}_Mask")
     if camo:
-        big = noise_(camo_scale, (1, 1.25, 1.5), 1.6)
+        big = noise_(camo_scale, (1, 1.25, 1.5), 1.6, bend)                 # bend: rounder patches, else they show the lattice of the noise
         L.new(big, em.inputs[0])
         c = run("_Camo", camo, 4)[..., 0]
         c = np.clip((c - .5) * 3 + .5, 0, 1)

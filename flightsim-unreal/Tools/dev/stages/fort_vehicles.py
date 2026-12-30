@@ -55,7 +55,7 @@ if unreal.EditorAssetLibrary.does_asset_exist(D + "Lorry_Repair"):
     lorry("Repair", 0, -14, 0)
 
 
-def row(mesh, places):
+def row(mesh, places, wheels=()):
     """a parked row as on the island: instances, so that number, dirt and tone differ"""
     a = put(mesh, places[0][0], places[0][1])
     sds, lib = unreal.get_engine_subsystem(unreal.SubobjectDataSubsystem), unreal.SubobjectDataBlueprintFunctionLibrary
@@ -64,11 +64,23 @@ def row(mesh, places):
     comp.set_static_mesh(unreal.load_asset(D + mesh))
     comp.add_instances([unreal.Transform(unreal.Vector(x * 100, y * 100, 0), unreal.Rotator(0, 0, 0), unreal.Vector(1, 1, 1)) for x, y in places], False, True)
     a.static_mesh_component.set_visibility(False)
+    for x, y in places:
+        for w, xs, half, z in wheels:
+            for dx in xs:
+                for s in (1, -1):
+                    part(w, x, y, 0, dx, s * half, z, -s)
 
 
-row("Lorry_Tarp", [(-30, y) for y in (0, 4.6, 9.2)])
-row("Lorry_Open", [(-30, y) for y in (13.8, 18.4)])
-row("Car_Body", [(-20, y) for y in (0, 3.4, 6.8, 10.2)])
+LORRY, CAR = [("Lorry_Wheel", (2.55, -1.35, -2.65), 1.0, .56)], [("Car_Wheel", (1.22, -1.18), .70, .38)]
+
+
+row("Lorry_Tarp", [(-30, y) for y in (0, 4.6, 9.2)], LORRY)
+row("Lorry_Open", [(-30, y) for y in (13.8, 18.4, 23.0)], LORRY)
+for k, y in ("B", 13.8), ("C", 18.4):
+    put("Lorry_Load" + k, -30, y)
+put("Lorry_LoadA", 0, 12)
+put("Boat_Lines", 0, 150, 0, .9)
+row("Car_Body", [(-20, y) for y in (0, 3.4, 6.8, 10.2)], CAR)
 for n, y, r, h, look in (("tarp", 0, 1, 1.9, 1.5), ("open", 12, 1, 1.9, 1.4), ("fuel", 24, 1, 1.9, 1.5), ("launcher", 40, 1.25, 2.4, 1.9), ("radar", 56, 1.2, 2.6, 2.6), ("car", 70, .55, 1.5, .8), ("fork", 78, .5, 1.5, 1.0),
                          ("cargo", 86, .75, 1.9, .9), ("covered", 95, .95, 2.0, 1.5), ("gen", 104, .7, 1.9, 1.8), ("heli", 122, 1.45, 2.2, 1.9), ("boat", 150, 2.0, 4.2, 2.6), ("sub", 190, 4.6, 7.0, 3.5)):
     stage.cam(n + "_front", (6.6 * r, y - 5.2 * r, h), look=(.3 * r, y, look), fov=50)
@@ -84,6 +96,8 @@ stage.cam("repair", (6.6, -17.2, 2.5), look=(2.4, -14, 1.6), fov=50)
 stage.cam("engine", (4.4, -14.7, 2.3), look=(2.5, -14, 1.4), fov=55)
 stage.cam("parked", (-14, -4, 3.2), look=(-24, 7, 1.0), fov=60)
 stage.cam("sides", (-34, 28, 2.4), look=(-31, 18.4, 1.6), fov=50)
+stage.cam("loads", (-41, 25, 5.2), look=(-31, 17, 1.6), fov=55)
+stage.cam("rope", (4.6, 90.4, 2.3), look=(0, 95, 1.6), fov=45)
 stage.cam("row", (34, 44, 9), look=(0, 62, 1), fov=80)
 stage.cam("night", (8, -6, 2.0), look=(0, 3, 1.4), fov=60, hour=21.0)
 # NAME=value NIGHT=1 (with --only "^night"): lamps on and panes dark, as AFlightDayNight sets them
