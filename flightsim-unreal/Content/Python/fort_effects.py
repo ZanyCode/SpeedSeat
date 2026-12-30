@@ -83,6 +83,15 @@ def build(c):
     for s in (-3.6, 6.2):
         mark("FortFx:lamp:1.2", x - 0.32, y - s, z + 5.68)              # in the two housings over the portal (fort_inside.py: portal)
 
+    # street lamps (Tools/build_props.py: lamp_post, the arm towards its +x), small amber lamps along the edge of the apron
+    for name, x, y, yaw in P.PROPS:
+        if name == "kit:lamp_post":
+            a = math.radians(yaw)
+            mark("FortFx:lamp:2.2", x + 1.48 * math.cos(a), y + 1.48 * math.sin(a), ground(x, y) + 5.25)
+    for i in range(11):
+        for x in (-825.0, -713.0):
+            mark("FortFx:lamp:0.4", x, 130.0 + 40 * i, ground(x, 130.0 + 40 * i) + 0.45)
+
     # ---- red lamps on everything high
     mast = H["mast"][0]
     mark("FortFx:red", *at(mast, 0, 0, 27.2))

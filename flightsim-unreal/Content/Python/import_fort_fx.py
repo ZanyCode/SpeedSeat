@@ -49,14 +49,14 @@ on *= 1.0 - smoothstep(0.25, 0.55, z) * smoothstep(0.75, 0.62, y / beam) * smoot
 float big = Texture2DSampleLevel(F, FSampler, w / 19.0, 1.0).g, a1 = Texture2DSample(F, FSampler, w / 6.1 + 0.2).r, a2 = Texture2DSample(F, FSampler, w / 2.3 + big * 0.12).r;
 float lace = a1 * 0.62 + a2 * 0.38;
 float b = s - len * 0.90;
-float wc = beam * (0.36 + 0.50 * (1.0 - exp(-max(b, 0.0) / (6.0 * beam)))) * (0.70 + 0.65 * big);
+float wc = beam * (0.46 + 0.58 * (1.0 - exp(-max(b, 0.0) / (6.0 * beam)))) * (0.70 + 0.65 * big);
 float core = smoothstep(wc * 1.15, wc * 0.35, y) * smoothstep(0.0, 1.5, b);
-float c = core * (0.75 * exp(-age / 4.0) + 0.62 * exp(-age / 13.0)) * lerp(0.88, 1.0, fast);
+float c = core * (0.70 * exp(-age / 5.0) + 0.72 * exp(-age / 15.0));
 float ya = beam * 0.34 * saturate(s / (len * 0.22)) + 0.30 * max(s - len * 0.18, 0.0) + (big - 0.5) * 0.10 * min(s, 14.0);
-float o = y - ya, wa = 0.45 + 0.075 * min(s, 60.0);
-float arm = (o > 0.0 ? exp(-o * o / (0.16 * wa * wa)) : exp(o / (1.25 * wa))) * smoothstep(-0.5, 0.8, s) * exp(-max(age - 0.8, 0.0) / 4.0) * saturate(0.35 + fast * 1.2);
+float o = y - ya, wa = 0.60 + 0.085 * min(s, 60.0);
+float arm = (o > 0.0 ? exp(-o * o / (0.16 * wa * wa)) : exp(o / (1.25 * wa))) * smoothstep(-0.5, 0.8, s) * exp(-max(age - 1.2, 0.0) / 6.0) * saturate(0.60 + fast * 1.0);
 float ws = 0.07 * s + 1.2, eo = (y - 0.33 * s) / ws;      // the waves that run out to both sides, one behind the other
-float env = exp(-eo * eo) * smoothstep(2.0, 12.0, s) * smoothstep(125.0, 50.0, s) * saturate(0.35 + fast) * on;
+float env = exp(-eo * eo) * smoothstep(2.0, 12.0, s) * smoothstep(125.0, 50.0, s) * saturate(0.55 + fast) * on;
 float cr = sin((y * 0.82 - s * 0.57) * 6.2832 / (2.2 + 4.0 * fast) + (big - 0.5) * 3.0) * env;
 float edge = max(max(c, arm * 0.95), saturate(cr - 0.35) * 0.9 * exp(-age / 6.0)), t = 1.02 - edge * 1.05;
 float foam = smoothstep(t, t + 0.34, lace) * saturate(edge * 5.0) * on;
@@ -78,7 +78,7 @@ float cone = U3.x < -1.5 ? 1.0 : saturate((dot(normalize(Dir), to) - U3.x) / max
 float3 base = Base.rgb;
 bool own = max(base.r, max(base.g, base.b)) < 0.006;
 if (own) base = U3.y > 1e4 ? 0.05 : 0.0;      // the arc in the workshop, whose walls carry their light in them and have no colour here
-return base * C.rgb * (U1.y * 1e4 / (dd + U3.y) * w * w * cone * cone * (0.72 + 0.28 * sin(to.x * 23.0 + 5.0 * sin(to.y * 9.0)) * sin(to.y * 19.0 + 4.0 * sin(to.x * 11.0))) * (own || dot(Nrm.xyz, Nrm.xyz) < 0.1 ? 0.5 : saturate(dot(n, -to))) / 3.14159);
+return base * C.rgb * (U1.y * 1e4 / (dd + U3.y) * w * w * cone * cone * (U3.x < -1.5 ? 1.0 : 0.72 + 0.28 * sin(to.x * 23.0 + 5.0 * sin(to.y * 9.0)) * sin(to.y * 19.0 + 4.0 * sin(to.x * 11.0))) * (own || dot(Nrm.xyz, Nrm.xyz) < 0.1 ? 0.5 : saturate(dot(n, -to))) / 3.14159);
 """
 
 
