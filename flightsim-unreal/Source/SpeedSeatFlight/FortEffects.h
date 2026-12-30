@@ -67,6 +67,9 @@ private:
 	UPROPERTY() TObjectPtr<class UFortWake> Wakes;
 	UPROPERTY() TObjectPtr<class UMaterialInstanceDynamic> WakeLook;
 	UPROPERTY() TObjectPtr<class UFortGlow> Glows;
+	UPROPERTY() TObjectPtr<class UFortGlow> LampMap;                 // the light of all fixed lamps of the base in one
+	UPROPERTY() TObjectPtr<class UMaterialInstanceDynamic> MapLook;
+	UPROPERTY() TObjectPtr<class UTexture2D> LampTexture;
 	UPROPERTY() TArray<TObjectPtr<class USpotLightComponent>> Spots;
 	UPROPERTY() TArray<TObjectPtr<class UPointLightComponent>> Lights;
 };

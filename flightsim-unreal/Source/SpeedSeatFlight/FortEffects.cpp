@@ -8,6 +8,7 @@
 #include "Engine/Level.h"
 #include "Engine/World.h"
 #include "Engine/StaticMesh.h"
+#include "Engine/Texture2D.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMeshActor.h"
 #include "GameFramework/Actor.h"
@@ -75,7 +76,7 @@ namespace
 		float Beam = 4.f, Length = 15.f;
 	};
 	constexpr float ConeIn = 1.f, ConeOut = 58.f, HeadOut = 24.f;      // degrees: floodlights, headlights
-	struct FGleam { FVector Pos; FLinearColor Color; float Candela, Radius; FVector Dir = FVector::ZeroVector; bool bShadow = false; float Near = 20.f, Out = ConeOut; };      // Dir: a cone
+	struct FGleam { FVector Pos; FLinearColor Color; float Candela, Radius; FVector Dir = FVector::ZeroVector; bool bShadow = false; float Near = 20.f, Out = ConeOut; bool bMap = false; };      // Dir: a cone; bMap: its light on the surroundings is in the map of the lamps
 
 	/** Where a tagged actor points; a floodlight that is only turned, not tilted, shines 16 degrees down like the lamps on the masts. */
 	FVector Aim(EFortSource Kind, const AActor* A)
@@ -86,6 +87,83 @@ namespace
 	}
 
 	float Ramp(float X, float A, float B) { return FMath::SmoothStep(A, B, X); }
+
+	/**
+	 * The map of the lamps: every fixed lamp of the base lights the same places all night, so their light is added up once, one value per metre, and M_FortLampMap
+	 * reads it for all of them together. A box per lamp cost up to 3.4 ms on Niedrig, because 20 and more boxes lay over the whole picture.
+	 * Values: where the light comes from times its strength one metre over the ground (lux), and the height of the ground (metres from MapMid).
+	 */
+	const FVector MapMid(97500.0, 1120000.0, 2000.0);
+	constexpr int32 MapX = 760, MapY = 1340;      // metres = texels
+
+	bool InMap(const FVector& P) { return FMath::Abs(P.X - MapMid.X) < (MapX / 2 - 12) * 100.0 && FMath::Abs(P.Y - MapMid.Y) < (MapY / 2 - 12) * 100.0 && P.Z < 6000.0; }
+
+	/** The lights of one lamp at full strength */
+	void LampGleams(EFortSource Kind, const FVector& Pos, const FVector& Dir, float Size, float Bright, TArray<FGleam>& Out)
+	{
+		const FLinearColor C = Kind == EFortSource::Flood ? FLinearColor(1.f, 0.82f, 0.56f) : FLinearColor(1.f, 0.66f, 0.32f);
+		if (Kind == EFortSource::Flood)
+		{
+			Out.Add({ Pos + Dir * 60.0, C, 20.f * Size * Bright, 6200.f, Dir, true, -1.f });
+			Out.Add({ Pos + FVector(0, 0, 150), C, 4.f * Size * Bright, 7500.f, FVector::ZeroVector, false, -1.f });      // the other heads of the mast: weak and wide, so that the yard between two masts is not black
+		}
+		else if (Kind == EFortSource::Window) Out.Add({ Pos, C, 30.f * Size * Bright, 1000.f, FVector::ZeroVector, false, 120.f });
+		else Out.Add({ Pos - FVector(0, 0, 20), C, 55.f * Size * Bright, 900.f + 500.f * Size, FVector::ZeroVector, false, 60.f });
+	}
+
+	UTexture2D* MakeLampMap(UWorld* World, const TArray<FSource>& Sources, bool bFloods)
+	{
+		TArray<FVector4f> Sum;
+		TArray<float> Weight;
+		Sum.SetNumZeroed(MapX * MapY);
+		Weight.SetNumZeroed(MapX * MapY);
+		TArray<FGleam> Lights;
+		for (const FSource& S : Sources)
+		{
+			if ((S.Kind != EFortSource::Flood && S.Kind != EFortSource::Lamp && S.Kind != EFortSource::Window) || !InMap(S.Pos)) continue;
+			FHitResult H;
+			const bool bGround = World->LineTraceSingleByObjectType(H, S.Pos - FVector(0, 0, 25), S.Pos - FVector(0, 0, 4000), FCollisionObjectQueryParams(ECC_WorldStatic));
+			const float Ground = float((bGround ? H.ImpactPoint.Z : S.Pos.Z - 300.0) - MapMid.Z) * 0.01f;
+			Lights.Reset();
+			LampGleams(S.Kind, S.Pos, S.Dir, S.Size, 1.f, Lights);
+			for (const FGleam& G : Lights)
+			{
+				if (G.bShadow && !bFloods) continue;      // from Mittel upwards the cones of the masts are lights of their own
+				const FVector3f L((G.Pos - MapMid) * 0.01);
+				const float Reach = G.Radius * 0.01f, Up = L.Z - Ground - 1.f;
+				const float CosOut = FMath::Cos(FMath::DegreesToRadians(G.Out)), CosIn = FMath::Cos(FMath::DegreesToRadians(ConeIn));
+				for (int32 J = FMath::Max(1, FMath::FloorToInt32(L.Y + MapY / 2 - Reach)); J < FMath::Min(MapY - 1, FMath::CeilToInt32(L.Y + MapY / 2 + Reach)); ++J)
+					for (int32 I = FMath::Max(1, FMath::FloorToInt32(L.X + MapX / 2 - Reach)); I < FMath::Min(MapX - 1, FMath::CeilToInt32(L.X + MapX / 2 + Reach)); ++I)
+					{
+						const FVector3f To(L.X - (I + 0.5f - MapX / 2), L.Y - (J + 0.5f - MapY / 2), Up);
+						const float D2 = To.SizeSquared(), Q = D2 / (Reach * Reach);
+						if (Q >= 1.f) continue;
+						const FVector3f Way = To / FMath::Sqrt(FMath::Max(D2, 0.01f));
+						const float W = G.Near < 0.f ? 1.f - Q : 1.f - Q * Q;
+						float E = G.Candela * W * W / (G.Near < 0.f ? 1.f : D2 + G.Near * G.Near * 1e-4f);
+						if (!G.Dir.IsZero()) E *= FMath::Square(FMath::Clamp((FVector3f::DotProduct(FVector3f(G.Dir), -Way) - CosOut) / (CosIn - CosOut), 0.f, 1.f));
+						FVector4f& T = Sum[J * MapX + I];
+						T.X += Way.X * E;
+						T.Y += Way.Y * E;
+						T.Z += Way.Z * E;
+						T.W += Ground * (E + 1e-4f);
+						Weight[J * MapX + I] += E + 1e-4f;
+					}
+			}
+		}
+		UTexture2D* Tex = UTexture2D::CreateTransient(MapX, MapY, PF_FloatRGBA);
+		if (!Tex) return nullptr;
+		Tex->SRGB = false;
+		Tex->Filter = TF_Bilinear;
+		Tex->AddressX = Tex->AddressY = TA_Clamp;
+		Tex->NeverStream = true;
+		FTexture2DMipMap& Mip = Tex->GetPlatformData()->Mips[0];
+		FFloat16Color* Data = static_cast<FFloat16Color*>(Mip.BulkData.Lock(LOCK_READ_WRITE));
+		for (int32 I = 0; I < Sum.Num(); ++I) Data[I] = FFloat16Color(FLinearColor(Sum[I].X, Sum[I].Y, Sum[I].Z, Weight[I] > 0.f ? Sum[I].W / Weight[I] : 0.f));
+		Mip.BulkData.Unlock();
+		Tex->UpdateResource();
+		return Tex;
+	}
 }
 
 struct FFortFx
@@ -96,7 +174,8 @@ struct FFortFx
 	TMap<uint32, FMover> Movers;
 	TMap<uint32, FTrail> Trails;
 	TMap<uint32, FHead> Heads;
-	bool bWake = false, bGlow = false, bFire = false;
+	bool bWake = false, bGlow = false, bFire = false, bMapShown = false;
+	int32 MapKey = -1;
 	TWeakObjectPtr<AActor> TestBoat;
 	int32 LastId = 0;
 	double Now = 0.0;
@@ -473,6 +552,15 @@ void UFortEffects::Prepare()
 	Glows->Material = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Flight/Fort/Effects/M_FortGlow.M_FortGlow"), nullptr, LOAD_NoWarn | LOAD_Quiet);
 	if (Glows->Material) Glows->RegisterComponent();
 	else UE_LOG(LogTemp, Warning, TEXT("FortEffects: M_FortGlow is missing, lamps light nothing"));
+	if (UMaterialInterface* Mat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Flight/Fort/Effects/M_FortLampMap.M_FortLampMap"), nullptr, LOAD_NoWarn | LOAD_Quiet))
+	{
+		MapLook = UMaterialInstanceDynamic::Create(Mat, this);
+		LampMap = NewObject<UFortGlow>(Holder);
+		LampMap->SetupAttachment(Sprites);
+		LampMap->Material = MapLook;
+		LampMap->RegisterComponent();
+	}
+	else UE_LOG(LogTemp, Warning, TEXT("FortEffects: M_FortLampMap is missing, every lamp costs a box"));
 }
 
 TStatId UFortEffects::GetStatId() const { RETURN_QUICK_DECLARE_CYCLE_STAT(UFortEffects, STATGROUP_Tickables); }
@@ -515,6 +603,9 @@ void UFortEffects::Tick(float Dt)
 		Wake(2, Mid + Way * 930.0, Way * 800.0, 1900.f, 470.f);
 	}
 
+	static const IConsoleVariable* Effects = IConsoleManager::Get().FindConsoleVariable(TEXT("sg.EffectsQuality"));
+	const int32 Quality = Effects ? Effects->GetInt() : 2, MaxLights = Quality <= 1 ? 0 : Quality == 2 ? 2 : 4;
+	const bool bFloodsInMap = MaxLights == 0;
 	TArray<FFortSprite> List, Fire;
 	TArray<FGleam> Gleams;
 	const FVector Base(150000.0, 1100000.0, 0.0);
@@ -639,32 +730,39 @@ void UFortEffects::Tick(float Dt)
 			const bool bFlood = S.Kind == EFortSource::Flood;
 			const FLinearColor C = bFlood ? FLinearColor(1.f, 0.82f, 0.56f) : FLinearColor(1.f, 0.66f, 0.32f);
 			const float Facing = bFlood ? FMath::Pow(FMath::Max(0.f, float(FVector::DotProduct(S.Dir, (Eye - S.Pos).GetSafeNormal()))), 6.f) : 0.3f;
-			if (S.Kind != EFortSource::Window)
+			if (bFlood) Shine(S.Pos, FMath::Max((90.f + 160.f * Facing) * S.Size, Dist * 0.0034f), LampCell, C, (1.2f + 5.f * Facing) * Lamps * Fog).Soft = 8.f;
+			else if (S.Kind == EFortSource::Lamp)
 			{
-				FFortSprite& Head = Shine(S.Pos, FMath::Max((bFlood ? 90.f + 160.f * Facing : 60.f) * S.Size, Dist * 0.0034f), bFlood ? LampCell : BallCell, C, (bFlood ? 1.2f + 5.f * Facing : 0.9f) * Lamps * Fog);
+				// a small bright core and a weak haze round it: one large ball looked like a moon on a post
+				const float Big = FMath::Min(S.Size, 1.3f);
+				Shine(S.Pos, 75.f * Big, LampCell, C, 0.16f * Lamps * Fog).Soft = 8.f;
+				FFortSprite& Head = Shine(S.Pos, FMath::Max(15.f * Big, Dist * 0.0019f), BallCell, C, 0.9f * Lamps * Fog);
 				Head.Soft = 8.f;
-				if (!bFlood) Head.Glow = -2.f;
+				Head.Glow = -2.f;
 			}
 			if (Dist < 1800.f * M)
 			{
 				const float Far = 1.f - Ramp(Dist, 1100.f * M, 1800.f * M);
 				const float Way = S.Hit.IsZero() ? 3000.f : float(FVector::Dist(S.Hit, S.Pos));
-				const float Air = 1.f - Ramp(Dist, 150.f * M, 420.f * M);      // from afar the light on the ground is enough
+				const float Air = 1.f - Ramp(Dist, 120.f * M, 260.f * M);      // from afar the light on the ground is enough
 				if (bFlood && Air > 0.f)
 				{
 					const float Half = Way * 0.5f;      // down to the ground, hardly to be seen; the haze round the lamp is what one notices
 					Shine(S.Pos, 420.f, BallCell, C, 0.028f * Lamps * Air).Soft = 250.f;
-					FFortSprite& B = Shine(S.Pos + S.Dir * Half, Half * 0.95f, BeamCell, C, 0.010f * Lamps * Air);
-					B.Axis = FVector3f(S.Dir * Half);
-					B.Soft = 400.f;
+					if (MaxLights > 0)      // a card of 30 m for a hint of light: too dear on Niedrig
+					{
+						FFortSprite& B = Shine(S.Pos + S.Dir * Half, Half * 0.95f, BeamCell, C, 0.010f * Lamps * Air);
+						B.Axis = FVector3f(S.Dir * Half);
+						B.Soft = 400.f;
+					}
 				}
-				if (bFlood)
+				const bool bMap = MapLook && !S.Owner.IsValid() && InMap(S.Pos);
+				if (!bMap || Dist < 130.f * M || (bFlood && !bFloodsInMap))      // those in the map only light smoke close by here
 				{
-					Gleams.Add({ S.Pos + S.Dir * 60.0, C, 20.f * S.Size * Lamps * Far, 6200.f, S.Dir, true, -1.f });
-					Gleams.Add({ S.Pos + FVector(0, 0, 150), C, 4.f * S.Size * Lamps * Far, 7500.f, FVector::ZeroVector, false, -1.f });      // the other heads of the mast: weak and wide, so that the yard between two masts is not black
+					const int32 First = Gleams.Num();
+					LampGleams(S.Kind, S.Pos, S.Dir, S.Size, Lamps * Far, Gleams);
+					for (int32 K = First; K < Gleams.Num(); ++K) Gleams[K].bMap = bMap && (bFloodsInMap || !Gleams[K].bShadow);
 				}
-				else if (S.Kind == EFortSource::Window) Gleams.Add({ S.Pos, C, 30.f * S.Size * Lamps * Far, 1000.f, FVector::ZeroVector, false, 120.f });
-				else Gleams.Add({ S.Pos - FVector(0, 0, 20), C, 55.f * S.Size * Lamps * Far, 900.f + 500.f * S.Size, FVector::ZeroVector, false, 60.f });
 			}
 		}
 	}
@@ -790,8 +888,32 @@ void UFortEffects::Tick(float Dt)
 
 	// Light on the surroundings. All lamps through M_FortGlow; from Hoch upwards the nearest ones are real lights with shadows, and the two change over with the distance.
 	if (!Glows) return;
-	static const IConsoleVariable* Q = IConsoleManager::Get().FindConsoleVariable(TEXT("sg.EffectsQuality"));
-	const int32 Quality = Q ? Q->GetInt() : 2, MaxLights = Quality <= 1 ? 0 : Quality == 2 ? 2 : 4;
+	if (LampMap)
+	{
+		const double Out = FMath::Max3(FMath::Abs(Eye.X - MapMid.X) - MapX * 50.0, FMath::Abs(Eye.Y - MapMid.Y) - MapY * 50.0, 0.0);
+		const float Strength = Lamps < 0.05f ? 0.f : Lamps * (1.f - Ramp(float(Out), 1100.f * M, 1800.f * M));
+		if (Strength > 0.f)
+		{
+			const int32 Key = Fx->Sources.Num() * 2 + (bFloodsInMap ? 1 : 0);
+			if (Fx->MapKey != Key) { Fx->MapKey = Key; LampTexture = MakeLampMap(GetWorld(), Fx->Sources, bFloodsInMap); MapLook->SetTextureParameterValue(TEXT("Lamps"), LampTexture); }
+		}
+		if (Strength > 0.f || Fx->bMapShown)
+		{
+			TArray<FFortGlow> One;
+			if (Strength > 0.f)
+			{
+				FFortGlow& S = One.AddDefaulted_GetRef();
+				S.Pos = FVector3f(MapMid - Base);
+				S.Dir = FVector3f(0, 0, 0);
+				S.Color = FLinearColor::White;
+				S.Candela = Strength;
+				S.Radius = MapY * 50.f;
+			}
+			Fx->bMapShown = One.Num() > 0;
+			LampMap->Show(MoveTemp(One));
+		}
+	}
+	Gleams.RemoveAll([](const FGleam& G) { return G.bMap; });
 	Gleams.Sort([&](const FGleam& A, const FGleam& B) { return FVector::DistSquared(A.Pos, Eye) < FVector::DistSquared(B.Pos, Eye); });
 	TArray<FFortGlow> Shown;
 	int32 NumPoint = 0, NumSpot = 0;

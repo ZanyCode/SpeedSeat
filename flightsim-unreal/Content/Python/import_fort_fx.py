@@ -83,6 +83,19 @@ if (own) base = U3.y > 1e4 ? 0.05 : 0.0;      // the arc in the workshop, whose 
 return base * C.rgb * ((U3.y < 0.0 ? U1.y : U1.y * 1e4 / (dd + U3.y)) * w * w * cone * cone * (U3.x < -1.5 ? 1.0 : 0.72 + 0.28 * sin(to.x * 23.0 + 5.0 * sin(to.y * 9.0)) * sin(to.y * 19.0 + 4.0 * sin(to.x * 11.0))) * (own || dot(Nrm.xyz, Nrm.xyz) < 0.1 ? 0.5 : U3.x < -1.5 ? saturate((dot(n, -to) + 0.3) / 1.3) : saturate(dot(n, -to))) / 3.14159);
 """
 
+# the fixed lamps of the base together: the map (FortEffects.cpp, MakeLampMap) holds direction times strength one metre over the ground, and the height of the ground
+LAMP_MAP = """
+float3 d = (float3(U0, U1.x) + R * (SD / max(PD, 1.0) - 1.0)) * 0.01;      // metres from the middle of the map
+float2 uv = d.xy / float2(760.0, 1340.0) + 0.5;
+float4 l = Texture2DSampleLevel(M, MSampler, saturate(uv), 0.0);
+float e = length(l.xyz), h = d.z - l.w;
+float3 base = Base.rgb;
+if (max(base.r, max(base.g, base.b)) < 0.006) base = 0.0;      // rooms carry their light in them
+float side = dot(Nrm.xyz, Nrm.xyz) < 0.1 ? 0.5 * e : max(dot(Nrm.xyz, l.xyz) + 0.3 * e, 0.0) / 1.3;
+float3 tint = lerp(float3(1.0, 0.66, 0.32), float3(1.0, 0.82, 0.56), saturate(e / 12.0));      // the strong ones are the masts
+return base * tint * side * U1.y * smoothstep(15.0, 5.0, h) * smoothstep(-6.0, -2.0, h) / 3.14159;
+"""
+
 
 def texture(name):
     t = unreal.AssetImportTask()
@@ -195,9 +208,9 @@ def fire_material():
     unreal.log(f"[fort_fx] M_FortFire: {s.num_pixel_shader_instructions} pixel, {s.num_vertex_shader_instructions} vertex instructions")
 
 
-def glow_material():
-    path = f"{DEST}/M_FortGlow"
-    m = unreal.load_asset(path) or unreal.AssetToolsHelpers.get_asset_tools().create_asset("M_FortGlow", DEST, unreal.Material, unreal.MaterialFactoryNew())
+def glow_material(name="M_FortGlow", code=GLOW, lamps=False):
+    path = f"{DEST}/{name}"
+    m = unreal.load_asset(path) or unreal.AssetToolsHelpers.get_asset_tools().create_asset(name, DEST, unreal.Material, unreal.MaterialFactoryNew())
     MEL.delete_all_material_expressions(m)
     m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_ADDITIVE)
     m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
@@ -211,7 +224,14 @@ def glow_material():
         e = B.expr(m, E.MaterialExpressionSceneTexture, -900, y)
         e.set_editor_property("scene_texture_id", which)
         return e
-    r = B.hlsl(m, GLOW, {
+    more = {}
+    if lamps:
+        t = B.expr(m, E.MaterialExpressionTextureObjectParameter, -900, 1260)
+        t.set_editor_property("parameter_name", "Lamps")
+        t.set_editor_property("texture", unreal.load_asset(f"{DEST}/T_FortFxB"))      # stands in until the game has made the map
+        t.set_editor_property("sampler_type", E.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR)
+        more["M"] = t
+    r = B.hlsl(m, code, {**more,
         "R": rel, "U0": uv(m, 0, 300), "U1": uv(m, 1, 380), "U2": uv(m, 2, 460), "U3": uv(m, 3, 540), "Dir": B.expr(m, E.MaterialExpressionVertexNormalWS, -900, 620),
         "SD": B.expr(m, E.MaterialExpressionSceneDepth, -900, 780), "PD": B.expr(m, E.MaterialExpressionPixelDepth, -900, 860), "C": B.expr(m, E.MaterialExpressionVertexColor, -900, 940),
         "Base": scene(E.SceneTextureId.PPI_BASE_COLOR, 1020), "Nrm": scene(E.SceneTextureId.PPI_WORLD_NORMAL, 1140)}, "FLOAT3")
@@ -219,11 +239,12 @@ def glow_material():
     MEL.recompile_material(m)
     EAL.save_loaded_asset(m)
     s = MEL.get_statistics(m)
-    unreal.log(f"[fort_fx] M_FortGlow: {s.num_pixel_shader_instructions} pixel, {s.num_vertex_shader_instructions} vertex instructions")
+    unreal.log(f"[fort_fx] {name}: {s.num_pixel_shader_instructions} pixel, {s.num_vertex_shader_instructions} vertex instructions")
 
 
 material(texture("T_FortFxA"), texture("T_FortFxB"))
 wake_material()
 unreal.log("[fort_fx] DONE")
 glow_material()
+glow_material("M_FortLampMap", LAMP_MAP, True)
 fire_material()
