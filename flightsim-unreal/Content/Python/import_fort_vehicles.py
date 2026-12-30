@@ -56,7 +56,7 @@ def picture(name, kind="colour"):
     f, p = os.path.join(SRC, name + ".png"), f"{DEST}/{name}"
     if not os.path.exists(f):
         return unreal.load_asset(p) if EAL.does_asset_exist(p) else None
-    s = f"{os.path.getmtime(f)} {kind}" + (" bc1" if kind == "data" else "")
+    s = f"{os.path.getmtime(f)} {kind}" + (" bc1" if kind == "data" else "") + (" full" if name.endswith(("_Mask", "_Camo")) else "")
     if EAL.does_asset_exist(p) and DONE.get(name) == s:
         return unreal.load_asset(p)
     t = import_file(f)
@@ -68,6 +68,8 @@ def picture(name, kind="colour"):
     if name == "T_Fort_Atlas" or kind == "grey" or name.endswith("_Mask"):
         for ax in "xy":
             t.set_editor_property("address_" + ax, unreal.TextureAddress.TA_CLAMP)
+    if name.endswith(("_Mask", "_Camo")):
+        t.set_editor_property("never_stream", True)                 # streaming goes by UV0 (metres) and would keep an eighth of the size of these
     EAL.save_loaded_asset(t)
     DONE[name] = s
     return t
