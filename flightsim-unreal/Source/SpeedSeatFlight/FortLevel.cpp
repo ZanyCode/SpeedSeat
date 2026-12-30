@@ -19,7 +19,16 @@
 
 namespace
 {
-	const TCHAR* FortMap = TEXT("/Game/Maps/Tormenta");
+	/** -fortmap=/Game/Developers/... : a copy to try things on (Content/Python/build_fort.py, SSF_FORT_MAP) */
+	const FString& FortMap()
+	{
+		static const FString Name = []
+		{
+			FString Other;
+			return FParse::Value(FCommandLine::Get(), TEXT("fortmap="), Other) ? Other : FString(TEXT("/Game/Maps/Tormenta"));
+		}();
+		return Name;
+	}
 	constexpr float AfterStart = 1.5f;      // s: the first pictures of the main island come first
 }
 
@@ -45,9 +54,9 @@ void UFortLevel::OnWorldBeginPlay(UWorld& World)
 	Super::OnWorldBeginPlay(World);
 	const TCHAR* Cmd = FCommandLine::Get();
 	if (!World.GetMapName().Contains(TEXT("Island")) || FParse::Param(Cmd, TEXT("nofort")) || FParse::Param(Cmd, TEXT("bakescatter"))) return;
-	if (!FPackageName::DoesPackageExist(FortMap))
+	if (!FPackageName::DoesPackageExist(FortMap()))
 	{
-		UE_LOG(LogTemp, Warning, TEXT("FortLevel: %s is missing, no military island"), FortMap);
+		UE_LOG(LogTemp, Warning, TEXT("FortLevel: %s is missing, no military island"), *FortMap());
 		return;
 	}
 	bWanted = true;
@@ -61,10 +70,10 @@ void UFortLevel::Request(bool bNow)
 	bWanted = false;
 	bool bOk = false;
 	Asked = FPlatformTime::Seconds();
-	Streaming = ULevelStreamingDynamic::LoadLevelInstance(GetWorld(), FortMap, FVector::ZeroVector, FRotator::ZeroRotator, bOk);
+	Streaming = ULevelStreamingDynamic::LoadLevelInstance(GetWorld(), FortMap(), FVector::ZeroVector, FRotator::ZeroRotator, bOk);
 	if (!bOk || !Streaming)
 	{
-		UE_LOG(LogTemp, Warning, TEXT("FortLevel: %s cannot be loaded"), FortMap);
+		UE_LOG(LogTemp, Warning, TEXT("FortLevel: %s cannot be loaded"), *FortMap());
 		Streaming = nullptr;
 		return;
 	}

@@ -74,7 +74,7 @@ def materials(c):
     sea = [BL.tex(os.path.join(tx, n + ".png"), srgb=False) for n in ("T_SeaRipA", "T_SeaRipB", "T_SeaRipC", "T_SeaFoam", "T_SeaBed", "T_ReefBed")]
     depth1 = BL.MAP["depth"]
     raw, total = BL.hlsl, [0]
-    key = hashlib.md5((BL._recipe_source("water_material") + open(os.path.abspath(__file__), encoding="utf-8").read().split("def patch")[1].split("def build")[0] + repr((square, sorted((k, str(v)) for k, v in BL.MAP.items() if isinstance(v, (int, float)))))).encode()).hexdigest()[:8]
+    key = hashlib.md5((BL._recipe_source("water_material") + open(os.path.abspath(__file__), encoding="utf-8").read() + repr((square, sorted((k, str(v)) for k, v in BL.MAP.items() if isinstance(v, (int, float)))))).encode()).hexdigest()[:8]
 
     def hlsl(m, code, ins, kind="FLOAT3", x=-500, y=0):
         tag = {k: v for k, v in ins.items() if k in ("M", "DM")}
@@ -83,9 +83,9 @@ def materials(c):
         if end in code:          # no white caps in the lagoon (from the air they were an even sprinkle of dots); at the cliffs the swell runs up and falls back in lace
             code = code.replace(end, """if (LWCToFloat(P).y > 700000.0)
 {
-    caps *= (1.0 - smoothstep(-10.0, 15.0, S.z)) * smoothstep(120.0, 420.0, S.x) * 0.62 * smoothstep(49000.0, 69000.0, length(LWCToFloat(P).xy - float2(165000.0, 1065000.0)));          // softer than the open sea at the main island, none in the harbour bay
-    float cliff = smoothstep(0.14, 0.32, thin / (S.x * 100.0 + 80.0)) * step(0.0, S.x), beat = 0.5 + 0.5 * sin(T * 0.65 - S.x * 0.5 + N.x * 9.0), reach = 7.0 + 21.0 * beat * soft2 + 5.0 * N.x;
-    contact = max(contact, smoothstep(reach, reach * 0.30, S.x) * saturate(l * 2.0 - 0.32 + 0.35 * beat) * cliff * 0.94);
+    caps *= (1.0 - smoothstep(-10.0, 15.0, S.z)) * smoothstep(120.0, 420.0, S.x) * 0.70 * smoothstep(0.28, 0.66, l) * smoothstep(49000.0, 69000.0, length(LWCToFloat(P).xy - float2(165000.0, 1065000.0)));          // softer than the open sea at the main island, none in the harbour bay
+    float cliff = smoothstep(0.07, 0.20, thin / (S.x * 100.0 + 80.0)) * step(0.0, S.x) * smoothstep(49000.0, 69000.0, length(LWCToFloat(P).xy - float2(165000.0, 1065000.0))), beat = 0.5 + 0.5 * sin(T * 0.65 - S.x * 0.5 + N.x * 9.0), reach = 11.0 + 25.0 * beat * soft2 + 5.0 * N.x;
+    contact = max(contact, smoothstep(reach, reach * 0.30, S.x) * saturate(l * 2.0 - 0.25 + 0.35 * beat) * cliff * 0.94);
 }
 """ + end)
         if "M" in tag:

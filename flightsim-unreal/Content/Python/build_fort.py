@@ -36,7 +36,7 @@ if HERE not in sys.path:
 import build_level as BL  # noqa: E402
 
 OUT = BL.TOOLS_OUT
-MAP = "/Game/Maps/Tormenta"
+MAP = os.environ.get("SSF_FORT_MAP") or "/Game/Maps/Tormenta"          # another name: a copy to try things on, see it with -fortmap=<name>
 MATS = "/Game/Flight/Fort/Terrain"
 STAGES = ("landscape", "landmaterial", "sea", "nature", "roads", "buildings", "vehicles", "people", "life", "effects")
 EAL, MEL = unreal.EditorAssetLibrary, unreal.MaterialEditingLibrary
@@ -62,25 +62,29 @@ def fort_hlsl():
     end = "OutN = Nw; OutR = rough;\nreturn saturate(col);"
     assert BL.GROUND_HLSL.count(end) == 1
     # grey rock and gravel in the blue light of the sky looked violet: volcanic stone is a warm grey
-    used = """if (max(yard, Bs.b) > 0.01)
+    used = """float2 rg = float2(ddx(Bs.b), ddy(Bs.b)); float rd = px.x * py.y - px.y * py.x;
+if (max(yard, Bs.b) > 0.01)
 {   // used ground (Tools/make_fort_ground.py): rolled gravel in yard, quay and round the houses, trodden earth in the camp, tyre tracks, oil
     float nearby = 1 - smoothstep(30.0, 140.0, d);
     float wear = (G.C(Crown, q, qx, qy, 61.0).r - 0.45) * 0.45 + (G.C(Crown, r, rx, ry, 143.0).r - 0.45) * 0.45 + (m1.b - 0.28) * 0.35 * nearby + (m2.b - 0.3) * 0.45;          // fields of 60 to 140 m turned against each other, nothing that comes back in rows
-    float g0 = clamp(G.L(gv), 0.35, 1.9), press = smoothstep(0.03, 0.40, Bs.b), oil = smoothstep(0.52, 0.85, Bs.b + (g0 - 1) * 0.12), lush = smoothstep(0.12, 0.42, Bs.a) * (1 - press);
-    float3 stone = lerp(float3(0.315, 0.254, 0.176), float3(0.215, 0.171, 0.118), smoothstep(-0.16, 0.20, wear)) * clamp(gv, 0.3, 2.0);
-    float3 soil = lerp(float3(0.310, 0.218, 0.130), float3(0.205, 0.146, 0.088), smoothstep(-0.16, 0.18, wear)) * lerp(1.0.xxx, clamp(gv, 0.5, 1.5), 0.55);
+    wear *= lerp(0.45, 1.0, nearby);          // from the air the fields read as camouflage
+    float g0 = clamp(G.L(gv), 0.35, 1.9), press = smoothstep(0.03, 0.40, Bs.b), oil = smoothstep(0.52, 0.85, Bs.b + (g0 - 1) * 0.12) * lerp(0.30, 1.0, nearby), lush = smoothstep(0.12, 0.42, Bs.a) * (1 - press);
+    float3 stone = lerp(float3(0.330, 0.245, 0.145), float3(0.250, 0.182, 0.105), smoothstep(-0.16, 0.20, wear)) * clamp(gv, 0.3, 2.0);
+    float3 soil = lerp(float3(0.320, 0.210, 0.112), float3(0.235, 0.153, 0.081), smoothstep(-0.16, 0.18, wear)) * lerp(1.0.xxx, clamp(gv, 0.5, 1.5), 0.55);
     float gr = smoothstep(0.30, 0.70, Bs.r + (g0 - 1) * 0.40 + wear * 0.6);          // stones spread out at the edge instead of a blurred line
     float3 bc = lerp(soil, stone, gr);
     bc = lerp(bc, soil * 0.58, press * 0.85);          // wheels press the stones into the earth
     float low = G.C(Crown, p, px, py, 83.0).r * 0.55 + G.C(Crown, r, rx, ry, 37.0).r * 0.45 + (m1.b - 0.28) * 0.07 - (g0 - 1) * 0.012 + press * 0.03;
     float flat = smoothstep(0.985, 0.996, Nv.z) * smoothstep(0.5, 0.9, yard) * smoothstep(0.35, 0.75, press) * (1 - smoothstep(40.0, 65.0, d));          // dry weather: a handful of puddles, only in wheel ruts, gone from 65 m on
-    float damp = smoothstep(0.64, 0.74, low) * flat, pool = smoothstep(0.74, 0.76, low) * flat;
-    bc *= lerp(1.0, 0.45, damp); bc = lerp(bc, float3(0.085, 0.062, 0.038), pool * 0.9);          // brown water with a dark wet rim
+    float damp = smoothstep(0.62, 0.78, low) * flat, pool = smoothstep(0.76, 0.86, low) * flat;
+    bc *= lerp(1.0, 0.50, damp); bc = lerp(bc, float3(0.080, 0.058, 0.034), pool * 0.6);          // mud that dries from the rim, hardly any standing water
     bc = lerp(bc, lerp(float3(0.110, 0.104, 0.044), float3(0.180, 0.150, 0.078), smoothstep(-0.1, 0.15, wear)) * clamp(gv, 0.6, 1.4), lush * 0.75);          // islands where grass stands
     bc *= lerp(1.0.xxx, float3(0.26, 0.25, 0.25), oil);
     float on = smoothstep(0.30, 0.62, yard + (g0 - 1) * 0.30 + wear * 0.7 + (m1.b - 0.28) * 0.8 * nearby);          // frayed by the stones themselves
-    col = lerp(col, bc, on); rough = lerp(rough, lerp(lerp(0.92, 0.62, damp), 0.45, oil), on); rough = lerp(rough, 0.16, pool * on);
-    Nw = normalize(lerp(Nw, normalize(Nv + float3(gn * 1.15 * (1 - 0.55 * press) * (1 - 0.95 * pool) * (1 - 0.5 * oil), 0)), on));
+    col = lerp(col, bc, on); rough = lerp(rough, lerp(lerp(0.92, 0.62, damp), 0.45, oil), on); rough = lerp(rough, 0.62, pool * on);          // wet mud, no mirror: flat pieces of sky on the ground looked like cut paper
+    float2 rs = abs(rd) > 1e-9 && oil < 0.5 ? float2(rg.x * py.y - rg.y * px.y, rg.y * px.x - rg.x * py.x) / rd : 0;          // ruts are pressed in: their sides catch the light
+    rs *= min(1.0, 1.2 / max(length(rs), 0.01)) * 0.55 * nearby;
+    Nw = normalize(lerp(Nw, normalize(Nv + float3(rs + gn * 1.5 * (1 - 0.55 * press) * (1 - 0.7 * pool) * (1 - 0.5 * oil), 0)), on));
 }
 """
     track = """float yard = max(Bs.r, Bs.g);
@@ -102,7 +106,7 @@ if (max(yard, Ms.b) > 0.01 && d < 420.0)
     if (on > 0.01)
     {
         float3 g1 = gv;
-        float rut = smoothstep(0.55, 0.15, abs(lat - 1.0 + (m2.b - 0.3) * 0.5)), mid = smoothstep(0.65, 0.15, lat) * smoothstep(0.22, 0.42, m1.b + m2.b * 0.4), side = smoothstep(2.0, 3.2, lat);
+        float rut = smoothstep(0.46, 0.24, abs(lat - 1.0 + (m1.b - 0.3) * 0.30)), mid = smoothstep(0.65, 0.15, lat) * smoothstep(0.22, 0.42, m1.b + m2.b * 0.4), side = smoothstep(2.0, 3.2, lat);
         float3 tc = lerp(float3(0.330, 0.262, 0.178), float3(0.205, 0.160, 0.112), max(rut, side * 0.6));
         tc = lerp(tc, float3(0.120, 0.118, 0.050), mid * 0.65) * lerp(1.0.xxx, clamp(g1, 0.35, 1.9), lerp(1.0, 0.55, rut));
         col = lerp(col, tc, on * 0.92); rough = lerp(rough, 0.88, on); Nw = normalize(lerp(Nw, normalize(Nv + float3(gn * lerp(1.0, 0.45, rut), 0)), on));
@@ -112,9 +116,18 @@ if (max(yard, Ms.b) > 0.01 && d < 420.0)
     float zone = G.C(Crown, p, px, py, 137.0).r * 0.6 + G.C(Crown, q, qx, qy, 390.0).r * 0.4, bare = smoothstep(0.2, 0.7, wLava);      // flows of different age: rust, pale ash, black
     col *= lerp(1.0.xxx, lerp(lerp(float3(0.62, 0.62, 0.64), 1.0.xxx, smoothstep(0.30, 0.42, zone)), lerp(float3(1.45, 1.36, 1.18), float3(1.55, 1.05, 0.72), smoothstep(0.35, 0.6, m2.b)), smoothstep(0.50, 0.66, zone)), bare);
     float drift = smoothstep(0.30, 0.05, abs(wp.z - 1.05 - (m2.b - 0.3) * 1.6)) * smoothstep(0.34, 0.62, m1.b + (G.Pick - 0.5) * 0.5) * wSand;      // weed and bits of wood where the last tide ended
-    col *= lerp(1.0.xxx, float3(0.46, 0.38, 0.27), drift);
-    float wz = (1 - smoothstep(1.2, 3.4, wp.z + (m2.b - 0.3) * 4.0)) * smoothstep(-1.0, 0.0, wp.z) * (1 - wSand) * smoothstep(0.93, 0.80, Nv.z);
+    col *= lerp(1.0.xxx, float3(0.62, 0.54, 0.42), drift);
+    float steep = smoothstep(0.86, 0.66, Nv.z) * (1 - wSand);
+    if (steep > 0.01)
+    {   // beds of the cliffs: ochre tuff, rust, ash and dark flows on top of each other, bent a little and of uneven height
+        float2 bz = float2(wp.z / 95.0 + (G.C(Crown, q, qx, qy, 760.0).r + (m2.b - 0.3) * 0.12) * 0.35, 0.37), bx = float2(d * 0.00004 + 0.030, 0), by = float2(0, 0.030);          // blurred to beds of 5 to 15 m: thin ones ran round every bulge like the grain of wood
+        float bed = Crown.SampleGrad(G.S, bz, bx, by).r;
+        col *= lerp(1.0.xxx, lerp(lerp(float3(0.72, 0.70, 0.70), float3(1.50, 1.08, 0.74), smoothstep(0.30, 0.42, bed)), float3(1.62, 1.46, 1.12), smoothstep(0.50, 0.62, bed)), steep * 0.85);
+    }
+    float wz = (1 - smoothstep(2.4, 6.0, wp.z + (m2.b - 0.3) * 6.0)) * smoothstep(-1.0, 0.0, wp.z) * (1 - wSand) * smoothstep(0.93, 0.80, Nv.z);
     col *= lerp(1.0, 0.42, wz); rough = lerp(rough, 0.42, wz);
+    float wash = smoothstep(1.5, 0.1, wp.z - (m2.b - 0.2) * 3.4) * smoothstep(-0.6, 0.0, wp.z) * smoothstep(0.22, 0.46, m1.b + m2.b * 0.4) * steep;          // white water running off the foot of the rock
+    col = lerp(col, float3(0.62, 0.66, 0.68), wash * 0.75);
 }
 """
     src = BL.GROUND_HLSL
@@ -175,18 +188,39 @@ def grass_types(maps, ground, ext):
             finally:
                 BL._MAT_TARGET[0] = None
         swap[name] = unreal.load_asset(full)
+    pebble = f"{MATS}/Mat/M_FortPebble_1"          # stones of the yard's own gravel: the grey ones of the beach looked blue on it
+    if not EAL.does_asset_exist(pebble):
+        BL._MAT_TARGET[0] = pebble
+        try:
+            m = BL.new_material(pebble)
+            g = BL.sample(m, unreal.load_asset(GRAVEL + "B"), BL.world_uv(m, 90.0, -1300, 0), -1000, 0)
+            BL.out(m, BL.hlsl(m, "return clamp(G * 1.25, 0.06, 0.6) * float3(1.0, 0.80, 0.55) * lerp(0.7, 1.25, R);", {"G": (g, "RGB"), "R": BL.expr(m, unreal.MaterialExpressionPerInstanceRandom, -1000, 300)}), unreal.MaterialProperty.MP_BASE_COLOR)
+            BL.out(m, BL.const(m, 0.9, -500, 300), unreal.MaterialProperty.MP_ROUGHNESS)
+            BL.finish(m)
+        finally:
+            BL._MAT_TARGET[0] = None
+    pebble = unreal.load_asset(pebble)
     res = {}
-    for nm in ("Meadow", "Forest", "Savanna", "Beach", "Yard"):
-        of = "Savanna" if nm == "Yard" else nm
+    for nm in ("Meadow", "Forest", "Savanna", "Beach", "Yard", "Stones"):
+        of = {"Yard": "Savanna", "Stones": "Beach"}.get(nm, nm)
         path = f"{MATS}/GT_Fort{nm}"
         gt = unreal.load_asset(path) if EAL.does_asset_exist(path) else EAL.duplicate_asset("/Game/Flight/Vegetation/Ground/GT_" + of, path)
         vs = unreal.load_asset("/Game/Flight/Vegetation/Ground/GT_" + of).get_editor_property("grass_varieties")
         new = []
         for v in vs:
+            if nm == "Stones":          # loose stones on the used ground, only near by
+                mesh = v.get_editor_property("grass_mesh").get_name()
+                if "Pebbles" not in mesh and "Stones" not in mesh:
+                    continue
+                BL._set(v, "grass_density", 18.0 if "Pebbles" in mesh else 4.0)
+                BL._set(v, "end_cull_distance", 1800 if "Pebbles" in mesh else 3000)
+                v.set_editor_property("scale_x", unreal.FloatInterval(0.35, 1.0))
             if nm == "Beach" and "Tuft" in v.get_editor_property("grass_mesh").get_name():          # single tufts on bare sand looked dropped
                 continue
             mats = [s.material_interface for s in v.get_editor_property("grass_mesh").static_materials]
             to = [next((swap[k] for k in sorted(swap, key=len, reverse=True) if m and m.get_name().split("_Fort")[0].startswith(k + "_") or m and m.get_name() == k), m) for m in mats]
+            if nm == "Stones":
+                to = [pebble] * len(mats)
             if to != mats:
                 v.set_editor_property("override_materials", to)
             if nm == "Yard":          # weeds beside fences and roads stay below the knee
@@ -206,6 +240,7 @@ def grass_types(maps, ground, ext):
         gt.set_editor_property("grass_varieties", new)
         EAL.save_loaded_asset(gt)
         res[nm] = gt
+    log("stones on used ground: " + ", ".join(v.get_editor_property("grass_mesh").get_name() for v in res["Stones"].get_editor_property("grass_varieties")))
     log(f"grass types: {sum(1 for g in res.values() for v in g.get_editor_property('grass_varieties') if v.get_editor_property('override_materials'))} kinds take the colour of this island")
     return res
 
@@ -264,16 +299,17 @@ float4 w = float4(Gc.r * (1 - dry) * (1 - Soil) * (1 - smoothstep(0.6, 0.9, Gc.g
 return w * smoothstep(0.10, 0.16, w) * smoothstep(0.62, 0.92, Bs.a);""",
                         {"Bs": (bs, "RGBA"), "Cm": cm, "Ms": (ms, "RGBA"), "Gc": gc, "Soil": soil, "N": ins["VN"][0], "P": BL.hlsl(m, "return LWCToFloat(P);", {"P": wp}, "FLOAT3", -1300, 1500)}, "FLOAT4", -1100, 1300)
         low = BL.hlsl(m, "return smoothstep(0.20, 0.42, Bs.a) * (1 - smoothstep(0.62, 0.85, Bs.a)) * smoothstep(0.70, 0.82, N.z) * (1 - Ms.a) * (1 - Ms.r);", {"Bs": (bs, "RGBA"), "Ms": (ms, "RGBA"), "N": ins["VN"][0]}, "FLOAT1", -1100, 1600)
+        stones = BL.hlsl(m, "return smoothstep(0.045, 0.085, Bs.a) * (1 - smoothstep(0.55, 0.70, Bs.a)) * smoothstep(0.2, 0.6, max(Bs.r, Bs.g)) * (1 - 0.8 * smoothstep(0.1, 0.4, Bs.b)) * smoothstep(0.90, 0.97, N.z);", {"Bs": (bs, "RGBA"), "N": ins["VN"][0]}, "FLOAT1", -1100, 1800)
         go = expr(m, E.MaterialExpressionLandscapeGrassOutput, -600, 2400)
         gts, types_ = [], grass_types(maps, m0, ext)
-        for nm, ch in (("Meadow", "r"), ("Forest", "g"), ("Savanna", "b"), ("Beach", "a"), ("Yard", "")):
+        for nm, ch in (("Meadow", "r"), ("Forest", "g"), ("Savanna", "b"), ("Beach", "a"), ("Yard", "low"), ("Stones", "stones")):
             gi = E.GrassInput()
             gi.set_editor_property("name", nm)
             gi.set_editor_property("grass_type", types_[nm])
             gts.append((gi, nm, ch))
         go.set_editor_property("grass_types", [g[0] for g in gts])
         for _, nm, ch in gts:
-            MEL.connect_material_expressions(BL.mask(m, kinds, ch, -850, 1400) if ch else low, "", go, nm)
+            MEL.connect_material_expressions({"low": low, "stones": stones}.get(ch) or BL.mask(m, kinds, ch, -850, 1400), "", go, nm)
         if hole:
             m.set_editor_property("blend_mode", E.BlendMode.BLEND_MASKED)
             BL.out(m, expr(m, E.MaterialExpressionLandscapeVisibilityMask, -500, 1200), E.MaterialProperty.MP_OPACITY_MASK)
@@ -403,6 +439,10 @@ def main():
         if n not in STAGES:
             raise SystemExit(f"unknown stage {n}: " + ", ".join(STAGES))
     c = context()
+    if not EAL.does_asset_exist(MAP) and "SSF_FORT_MAP" in os.environ:
+        w = unreal.EditorLoadingAndSavingUtils.load_map("/Game/Maps/Tormenta")
+        if not unreal.EditorLoadingAndSavingUtils.save_map(w, MAP):
+            raise RuntimeError("no copy of the map")
     if EAL.does_asset_exist(MAP):
         unreal.EditorLoadingAndSavingUtils.load_map(MAP)
     else:

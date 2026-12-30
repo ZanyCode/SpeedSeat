@@ -77,7 +77,7 @@ for poly in bp.PAVING:
 slab = np.minimum(slab, ndimage.distance_transform_edt(np.asarray(im) == 0) * SP)
 
 rough = 5.0 * n1 + 9.0 * n2
-gravel = np.maximum.reduce([ss(7, -5, pads[k] + 2 + rough) for k in ("motorpool", "harbour", "command")])
+gravel = np.maximum.reduce([ss(8, -8, pads[k] + 2 + rough + 2.5 * n3) for k in ("motorpool", "harbour", "command")])
 inside = ss(1, -2, pads["camp"] + .4 * rough)
 gravel = np.maximum(gravel, inside * np.maximum(ss(4.2, 2.6, wall + 1.2 * n1), ss(5.2, 3.6, lane + 1.4 * n1)))         # round the houses and where cars drive
 gravel = np.maximum(gravel, ss(5.5, 3.8, lane + 1.4 * n1) * ss(5, 10, road))
@@ -110,7 +110,7 @@ track = ndimage.gaussian_filter(np.asarray(im.resize((N, N), Image.BOX), np.floa
 track = np.clip(track, 0, 1) * ss(-.9, .3, n2 + n1) * np.maximum(gravel, earth)
 
 oil = np.zeros((N, N), np.float32)
-spots = [np.array(p["pos"]) + (r.random(2) - .5) * np.array(p["size"]) * .85 for k, p in json.load(open(os.path.join(HERE, "fort_layout.json"), encoding="utf-8"))["pads"].items() for _ in range({"motorpool": 90, "harbour": 45, "command": 25}.get(k, 0))]
+spots = [np.array(p["pos"]) + (r.random(2) - .5) * np.array(p["size"]) * .85 for k, p in json.load(open(os.path.join(HERE, "fort_layout.json"), encoding="utf-8"))["pads"].items() for _ in range({"motorpool": 34, "harbour": 26, "command": 10}.get(k, 0))]
 import fort_vehicle_places as vp  # noqa: E402
 for v in vp.PLACES:          # under the engine of everything that is parked
     if not isinstance(v[2], (int, float)):
@@ -120,7 +120,7 @@ for v in vp.PLACES:          # under the engine of everything that is parked
         spots.append(np.array([v[2] + 1.6 * np.cos(a), v[3] + 1.6 * np.sin(a)]) + r.normal(0, .5, 2))
 for c in spots:
     for _ in range(r.integers(1, 5)):
-        e, s = c + r.normal(0, 1.2, 2), r.uniform(.5, 1.6)
+        e, s = c + r.normal(0, 1.2, 2), r.uniform(.4, 1.1)
         i, j = int((e[1] - Y0) / SP), int((e[0] - X0) / SP)
         if 6 < i < N - 6 and 6 < j < N - 6:
             w = np.s_[i - 5:i + 6, j - 5:j + 6]
@@ -137,7 +137,8 @@ things = away(np.array([p[1:3] for p in bp.PROPS], float))
 free = np.minimum.reduce([slab - 4.5, lane - 5, road - 5, things - 3])          # the grass map has a point every 2.5 m, so keep that much more
 grass = np.where(yard < 0, 0, .5 + .5 * ss(5, 12, np.minimum.reduce([yard + 2 * n2, slab - 4, road - 3, lane - 3])))
 low = np.maximum(ss(3.4, 2.2, fence), np.maximum(ss(.35, .55, n2 + .3 * n1) * ss(-26, -14, yard), ss(-.10, .25, n2 + .4 * n1) * inside) * ss(7, 11, np.minimum.reduce([lane, things + 5, wall + 3, slab + 3])))
-grass = np.where(yard < 1, .5 * low, grass) * ss(0, 1.5, free)
+grass = np.where(yard < 1 + np.minimum(.8 * rough + 2.5 * n3, 0), .5 * low, grass)          # frayed: the straight side of the pad showed as a line from the air * ss(0, 1.5, free)
+grass = np.maximum(grass, .10 * np.maximum(gravel, earth) * (np.minimum(slab, things) > 3))          # a trace: loose stones may lie here (build_fort.py)
 hole = np.fromfile(os.path.join(OUT, "fort_holes.r8"), np.uint8).reshape(2017, 2017) > 0
 grass *= ss(6, 10, ndimage.map_coordinates(ndimage.distance_transform_edt(~hole) * 2.5, [(Y + 2520) / 2.5, (X + 2520) / 2.5], order=1))          # none over the openings: it hung into the vault
 edge = ss(0, 30, np.minimum.reduce([X - X0, X0 + EXT - X, Y - Y0, Y0 + EXT - Y]))
