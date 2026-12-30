@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/HUD.h"
+#include "FlightMap.h"
 #include "FlightHUD.generated.h"
 
 class ACessnaPawn;
@@ -36,9 +37,12 @@ public:
 	/** Pictures of the vehicles for the menu are taken without anything drawn on them. */
 	void FocusOn(FName Id) { Focus = Id; }      // -menushots
 	bool bNothing = false;
+	/** -menushots: the greeting of Isla Tormenta, and how the small map is turned for a picture. */
+	void ShowFortHint(bool bOn) { FortHint = bOn ? FortHintTime : 0.f; bFortSeen = true; }
+	void SetMiniMap(int32 Mode) { MiniMap = Mode; MapRange = 0.f; }
 
 private:
-	enum class EPage : uint8 { Main, Graphics, Controls, Sound, Start, Choose, Advanced, Keys };
+	enum class EPage : uint8 { Main, Graphics, Controls, Sound, Start, Choose, Advanced, Keys, Map };
 	EPage Page = EPage::Main;
 	EPage Home = EPage::Main;        // where "Zurück" and Esc lead: the start page before the first flight, else the main page
 	FString EggMsgShown;
@@ -49,6 +53,12 @@ private:
 	float FpsSmoothed = 60.f;
 	static constexpr float HintTime = 12.f;      // s
 	bool bKeysOnly = false;          // the page with all keys was opened with F1 while playing: Esc and F1 lead back into the game
+	int32 MiniMap = 1;               // small map: 0 = north up, 1 = heading up, 2 = off (settings.ini [hud] map)
+	float MapRange = 0.f;            // m from its middle to its edge, follows speed and height
+	int32 MapPart = 0;               // large map: 0 = both islands, 1 = volcano island, 2 = Isla Tormenta
+	static constexpr float FortHintTime = 11.f;      // s
+	bool bFortSeen = false;          // the greeting was shown (settings.ini [hud] tormenta_seen)
+	float FortHint = 0.f;
 	bool bModal = false;             // a question lies over the page, nothing under it lights up
 	bool bAllInstruments = false;    // "Ausführlich": more numbers, seat, frame rate (settings.ini [hud] all)
 	double ResetAskedAt = -100.0;    // "Standard wiederherstellen" wants a second click
@@ -88,9 +98,10 @@ private:
 	/** Several lines, broken at the spaces; returns the Y of the next line. */
 	float Wrap(const FString& S, float X, float Yc, float W, float Px, const FLinearColor& C, float LineH);
 	float TextWidth(const FString& S, float Px, bool bBold = false) const;
-	/** Message at the top in the middle; several are stacked. */
+	/** Message at the top in the middle; two at most, stacked. */
 	void Toast(const FString& S, const FLinearColor& C, float Alpha = 1.f);
 	float ToastY = 84.f;
+	int32 ToastCount = 0;
 	/** A key as a small cap; returns its width. */
 	float KeyCap(const FString& S, float X, float Yc, float Px, float Alpha = 1.f);
 	void DrawCraftIcon(ECraft Craft, float Cx, float Cy, float Size, const FLinearColor& C);
@@ -117,6 +128,18 @@ private:
 	/** Where the other players are, and who came or left. */
 	void DrawPlayers(ACessnaPawn* P);
 	void DrawNetNote(ACessnaPawn* P);
+
+	// ---- map (FlightMap.cpp) ----
+	void LoadMapOptions();
+	void SaveMapOptions() const;
+	void AddMapSymbols(FCanvasPen& Pen, const FFlightMap::FView& V, ACessnaPawn* P, float S);
+	/** In the upper right corner: where one is, what lies around, the way to the airfield and to Isla Tormenta. */
+	void DrawMiniMap(ACessnaPawn* P);
+	/** Over the whole screen, a page of the menu: the game stands still meanwhile. */
+	void DrawMapPage(ACessnaPawn* P);
+	void OpenMapPage(ACessnaPawn* P, bool bFromGame);
+	/** Once, when the second island comes near: what it is. */
+	void DrawFortHint(ACessnaPawn* P);
 	void DrawCalibrationNote(ACessnaPawn* P);
 
 	// ---- menu ----

@@ -25,6 +25,8 @@ bool FControlsBindingTest::RunTest(const FString&)
 	In.ConfigFile = File;
 	In.Load();
 	TestEqual(TEXT("F1 arrives in an old file"), In.KeyText("toggle_legend"), FString(TEXT("F1")));
+	TestEqual(TEXT("M arrives in an old file"), In.KeyText("map_toggle"), FString(TEXT("M")));
+	TestEqual(TEXT("and its button on the wheel"), In.ButtonText("map_toggle"), FString(TEXT("Knopf 10")));
 	TestEqual(TEXT("own key"), In.KeyText("flaps_down"), FString(TEXT("G")));
 	TestEqual(TEXT("two keys"), In.KeyText("throttle_up"), FString(TEXT("Shift links / Num +")));
 	TestEqual(TEXT("button without a wheel"), In.ButtonText("parking_brake"), FString(TEXT("Knopf 3")));
@@ -48,6 +50,9 @@ bool FControlsBindingTest::RunTest(const FString&)
 	TestEqual(TEXT("one of two buttons moved"), In.ButtonText("camera_next"), FString(TEXT("Knopf 9")));
 	In.AssignButton("reset", TEXT("Thrustmaster T150 Racing Wheel"), TEXT("3"));
 	TestEqual(TEXT("the only button moved"), In.ButtonText("parking_brake"), FString());
+	In.AssignButton("reset", TEXT("Thrustmaster T150 Racing Wheel"), TEXT("10"));
+	In.Load();
+	TestEqual(TEXT("the default does not take a used button back"), In.ButtonText("map_toggle"), FString());
 	FString Text;
 	FFileHelper::LoadFileToString(Text, *File);
 	TestTrue(TEXT("other settings untouched"), Text.Contains(TEXT("auto_rudder = off")));

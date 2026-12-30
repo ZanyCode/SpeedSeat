@@ -43,6 +43,7 @@ void AFlightHUD::BeginPlay()
 	FConfigFile Cfg;
 	Cfg.Read(FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("settings.ini")));
 	Cfg.GetBool(TEXT("hud"), TEXT("all"), bAllInstruments);
+	LoadMapOptions();
 }
 
 ACessnaPawn* AFlightHUD::Plane() const
@@ -119,6 +120,8 @@ float AFlightHUD::KeyCap(const FString& S, float X, float Yc, float Px, float Al
 
 void AFlightHUD::Toast(const FString& S, const FLinearColor& C, float Alpha)
 {
+	if (ToastCount >= 2) return;      // more is not read while flying
+	++ToastCount;
 	const float Px = 21.f, Tw = TextWidth(S, Px, true);
 	Panel(FullW * 0.5f - Tw * 0.5f - 28.f, ToastY, Tw + 56.f, 42.f, 0.82f * Alpha);
 	FCanvasPen Pen;
@@ -137,6 +140,7 @@ void AFlightHUD::DrawHUD()
 	if (Dt > 0.f) FpsSmoothed = FMath::Lerp(FpsSmoothed, 1.f / Dt, 0.05f);
 
 	const bool bMenu = P->IsMenuOpen();
+	ToastCount = 0;
 	// the instruments a little larger on small screens, otherwise their text has 10 pixels at 1366 x 768
 	Scale = Canvas->ClipY / 1080.f * (bMenu ? 1.f : FMath::GetMappedRangeValueClamped(FVector2f(720.f, 1080.f), FVector2f(1.2f, 1.f), float(Canvas->ClipY)));
 	FullW = Canvas->ClipX / Scale;
@@ -156,17 +160,19 @@ void AFlightHUD::DrawHUD()
 	ToastY = 66.f;
 	if (P->Bench)      // -bench: the instruments cost what they cost in the game, and the progress
 	{
-		if (P->bHudVisible) DrawInstruments(P);
+		if (P->bHudVisible) { DrawMiniMap(P); DrawInstruments(P); }
 		HudText::Draw(Canvas, P->Bench->Progress(), Canvas->ClipX * 0.5f, 34.f * Scale, 26.f * Scale, FLinearColor::White, HudText::EWeight::SemiBold, 0.5f, 1.f);
 		return;
 	}
 	if (P->IsJet() && P->InCockpitView()) DrawJetHud(P);
 	if (P->Input.WasPressed("toggle_legend")) { OpenKeysPage(P, true); return; }
-	if (P->bHudVisible) { DrawPlayers(P); DrawInstruments(P); }
+	if (P->Input.WasPressed("map_toggle")) { OpenMapPage(P, true); return; }
 	DrawDamageNote(P);
 	DrawCalibrationNote(P);
+	if (P->bHudVisible) { DrawPlayers(P); DrawMiniMap(P); DrawInstruments(P); }
 	DrawNetNote(P);
 	if (P->NoticeLeft > 0.f) Toast(P->Notice, Accent, FMath::Min(P->NoticeLeft, 1.f));
+	if (P->bHudVisible) DrawFortHint(P);
 	DrawCurtain();
 }
 
@@ -581,6 +587,7 @@ void AFlightHUD::DrawHints(ACessnaPawn* P, float Alpha)
 		if (P->IsJet()) Add({ TEXT("flaps_up"), TEXT("flaps_down") }, TEXT("Fahrwerk"));
 		Add({ TEXT("camera_next") }, TEXT("Kamera"));
 	}
+	Add({ TEXT("map_toggle") }, TEXT("Karte"));
 	Add({ TEXT("toggle_legend") }, TEXT("alle Tasten"));
 	constexpr float Between = 18.f;
 	auto Total = [&]() { float W = -Between; for (const FHint& H : Hints) W += H.W + Between; return W; };

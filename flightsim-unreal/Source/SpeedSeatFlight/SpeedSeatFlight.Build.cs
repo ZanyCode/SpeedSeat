@@ -8,7 +8,7 @@ public class SpeedSeatFlight : ModuleRules
 		bUseUnity = false;   // file-local names (Sr, Pen) clash when files are merged, depending on which ones git reports as changed
 
 		PublicDependencyModuleNames.AddRange(new string[] {
-			"Core", "CoreUObject", "ApplicationCore", "Engine", "InputCore", "Sockets", "Networking",
+			"Core", "CoreUObject", "ApplicationCore", "Engine", "InputCore", "Json", "Sockets", "Networking",
 			"Slate", "SlateCore", "UMG", "RenderCore", "RHI", "ImageWrapper", "AudioMixer", "AudioExtensions", "ProceduralMeshComponent", "MeshDescription", "StaticMeshDescription", "Landscape"
 		});
 

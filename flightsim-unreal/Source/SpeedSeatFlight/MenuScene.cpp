@@ -258,12 +258,18 @@ void ACessnaPawn::UpdateMenuShots(float Dt)
 				{ TEXT("menu_4_ton"), TEXT("page_sound"), FString(), FString(), false, 0, 2.5f }, { TEXT("menu_5_neue_taste"), TEXT("ctlgrp_2"), TEXT("bindkey_camera_next"), FString(), false, 0, 2.5f },
 				{ TEXT("menu_6_tasten"), TEXT("page_keys"), FString(), FString(), false, 0, 2.5f }, { TEXT("menu_7_auswahl"), TEXT("page_choose"), FString(), FString(), false, 0, 3.f },
 				{ TEXT("menu_7_auswahl_jet"), TEXT("page_choose"), TEXT("craft_eurofighter"), FString(), false, 0, 3.f },
+				{ TEXT("karte_1_beide"), TEXT("page_map"), TEXT("mappart_0"), TEXT("cessna"), false, 0, 2.5f }, { TEXT("karte_2_vulkaninsel"), TEXT("page_map"), TEXT("mappart_1"), FString(), false, 0, 2.5f },
+				{ TEXT("karte_3_tormenta"), TEXT("page_map"), TEXT("mappart_2"), FString(), false, 0, 2.5f },
 				{ TEXT("menu_8_erweitert"), TEXT("page_advanced"), FString(), FString(), false, 0, 2.5f } };
 			for (const FCraftInfo& C : CraftList())
 			{
 				Steps.Add({ FString(TEXT("start_")) + C.Key, TEXT("start"), FString(), C.Key, false, 0, 4.f });
 				Steps.Add({ FString(TEXT("hud_")) + C.Key, FString(), FString(), C.Key, C.StartAir != nullptr, 1, 6.f });
 			}
+			// the small map: with north up, in the cockpit, and with the greeting of the second island
+			Steps.Add({ TEXT("mini_norden_cessna"), FString(), FString(), TEXT("cessna"), true, 0, 5.f });
+			Steps.Add({ TEXT("mini_cockpit_eurofighter"), FString(), FString(), TEXT("eurofighter"), true, 0, 5.f });
+			for (const FCraftInfo& C : CraftList()) Steps.Add({ FString(TEXT("tormenta_")) + C.Key, FString(), FString(), C.Key, C.StartAir != nullptr, 0, 6.f });
 		}
 		FString Only;
 		if (FParse::Value(FCommandLine::Get(), TEXT("menuonly="), Only))
@@ -299,6 +305,23 @@ void ACessnaPawn::UpdateMenuShots(float Dt)
 					SyncTransform();
 				}
 			}
+			const bool bFort = S.Name.StartsWith(TEXT("tormenta_"));
+			if (bFort)
+			{
+				// off the coast, those without wings on the runway there
+				if (S.bAir) Model.ResetAirborne(FVector(700.0, 11000.0 - (Model.bJet ? 5200.0 : Model.IsToy() ? 1250.0 : 3600.0), Model.IsToy() ? -45.0 : -350.0), 82.f, Model.bJet ? 150.f : Model.IsToy() ? 9.f : 55.f);
+				else
+				{
+					FVector Ned(600.0, 10800.0, -300.0);
+					Ned.Z = QueryGround(Ned).GroundDown;
+					Model.ResetOnRunway(Ned, 60.f);
+				}
+				if (S.bAir) Model.Controls.Throttle = 0.65f;
+				SyncTransform();
+			}
+			CameraMode = S.Name.StartsWith(TEXT("mini_cockpit")) ? EFlightCamera::Cockpit : EFlightCamera::Chase;
+			Hud->SetMiniMap(S.Name.StartsWith(TEXT("mini_norden")) ? 0 : 1);
+			Hud->ShowFortHint(bFort);
 			Hud->bNothing = S.Click == TEXT("nothing");
 			bAutopilot = S.bAir && !Hud->bNothing;
 			Hud->ShowHints(S.Hints != 0);
@@ -351,7 +374,7 @@ void ACessnaPawn::UpdateMenuShots(float Dt)
 	{
 		++MenuShotStep;
 		// Esc: from every page to the main page with the menu still open, from there out of the menu
-		for (const TCHAR* Sub : { TEXT("page_keys"), TEXT("page_choose"), TEXT("page_graphics"), TEXT("page_controls"), TEXT("page_sound"), TEXT("page_advanced") })
+		for (const TCHAR* Sub : { TEXT("page_keys"), TEXT("page_map"), TEXT("page_choose"), TEXT("page_graphics"), TEXT("page_controls"), TEXT("page_sound"), TEXT("page_advanced") })
 		{
 			SetMenuOpen(false);
 			MenuKey();

@@ -114,7 +114,7 @@ const TArray<FName>& FFlightControlsInput::ButtonActions()
 	static TArray<FName> A = {
 		"elevator_up", "elevator_down", "elevator_centre", "yaw_left", "yaw_right", "flaps_down", "flaps_up",
 		"brake", "parking_brake", "trim_up", "trim_down", "camera_next", "toggle_hud", "reset", "pause",
-		"pitch_up", "pitch_down", "roll_left", "roll_right", "throttle_up", "throttle_down", "throttle_reset", "brake_left", "brake_right", "look", "view_up", "view_down", "wheel_reset", "toggle_legend", "jump", "use" };
+		"pitch_up", "pitch_down", "roll_left", "roll_right", "throttle_up", "throttle_down", "throttle_reset", "brake_left", "brake_right", "look", "view_up", "view_down", "wheel_reset", "toggle_legend", "map_toggle", "jump", "use" };
 	return A;
 }
 
@@ -130,7 +130,7 @@ FString FFlightControlsInput::ActionLabel(FName Action)
 		{ "trim_down", TEXT("Trimmung runter") }, { "trim_up", TEXT("Trimmung hoch") },
 		{ "throttle_down", TEXT("weniger Gas") }, { "throttle_up", TEXT("mehr Gas") }, { "throttle_reset", TEXT("Gas folgt wieder dem Pedal") },
 		{ "flaps_up", TEXT("Klappen / Fahrwerk ein") }, { "flaps_down", TEXT("Klappen / Fahrwerk aus") }, { "parking_brake", TEXT("Parkbremse") },
-		{ "camera_next", TEXT("Kamera wechseln") }, { "toggle_hud", TEXT("Instrumente an / aus") }, { "toggle_legend", TEXT("Alle Tasten anzeigen") },
+		{ "camera_next", TEXT("Kamera wechseln") }, { "toggle_hud", TEXT("Instrumente an / aus") }, { "toggle_legend", TEXT("Alle Tasten anzeigen") }, { "map_toggle", TEXT("Karte") },
 		{ "view_down", TEXT("Sitz runter") }, { "view_up", TEXT("Sitz hoch") }, { "reset", TEXT("Neustart auf der Piste") }, { "pause", TEXT("Menü") },
 		{ "wheel_reset", TEXT("Lenkrad neu einlernen") }, { "look", TEXT("Blick geradeaus") },
 		{ "jump", TEXT("Springen") }, { "use", TEXT("Aussteigen / einsteigen") } };
@@ -161,7 +161,7 @@ FString FFlightControlsInput::DefaultConfigText()
 ";\n"
 "; Actions: toggle_legend (page with all keys), elevator_up / elevator_down (sticky elevator, hold for more), elevator_centre,\n"
 ";          yaw_left / yaw_right, flaps_down / flaps_up, brake, parking_brake, trim_up / trim_down,\n"
-";          camera_next, toggle_hud, reset, pause, pitch_up / pitch_down, roll_left / roll_right,\n"
+";          camera_next, toggle_hud, map_toggle, reset, pause, pitch_up / pitch_down, roll_left / roll_right,\n"
 ";          throttle_up / throttle_down, throttle_reset (latch mode), brake_left / brake_right (toe brakes),\n"
 ";          use (get out / in), jump (on foot; there W A S D are pitch_* and roll_*, running is throttle_up)\n"
 "\n"
@@ -199,6 +199,7 @@ FString FFlightControlsInput::DefaultConfigText()
 "reset = R\n"
 "toggle_hud = H\n"
 "toggle_legend = F1         ; page with all keys\n"
+"map_toggle = M             ; large map\n"
 "elevator_up = PageUp\n"
 "elevator_down = PageDown\n"
 "elevator_centre = Insert\n"
@@ -245,6 +246,7 @@ FString FFlightControlsInput::DefaultConfigText()
 "trim_up = 7\n"
 "reset = 8\n"
 "pause = 9\n"
+"map_toggle = 10            ; large map\n"
 "flaps_up = pov_up          ; D-pad\n"
 "flaps_down = pov_down\n"
 "yaw_left = pov_left        ; D-pad left / right = rudder\n"
@@ -275,6 +277,7 @@ FString FFlightControlsInput::DefaultConfigText()
 "camera_next = 1\n"
 "flaps_down = 2\n"
 "flaps_up = 3\n"
+"map_toggle = 6\n"
 "\n");
 }
 
@@ -368,6 +371,7 @@ void FFlightControlsInput::Parse(const FString& Text)
 	}
 
 	TArray<int32> WizardAxis, WizardButtons;
+	TArray<TPair<FName, FString>> ButtonNames;     // action, device: every one named in the file, also with "none"
 	TArray<TPair<FName, FString>> WizardActions;   // action, device: also those set to "none"
 	TSet<FName> KeyActions;                        // every action named in [keys], also those set to "none"
 	for (const FSection& S : Sections)
@@ -432,6 +436,7 @@ void FFlightControlsInput::Parse(const FString& Text)
 			for (const auto& P : S.Kv)
 			{
 				if (P.Key == TEXT("device")) continue;
+				ButtonNames.Add({ FName(*P.Key), Dev });
 				if (bWizard) WizardActions.Add({ FName(*P.Key), Dev });
 				TArray<FString> Vals;
 				P.Value.ParseIntoArray(Vals, TEXT(","));
@@ -471,6 +476,20 @@ void FFlightControlsInput::Parse(const FString& Text)
 	AddMissingKey("toggle_legend", EKeys::F1);
 	AddMissingKey("jump", EKeys::SpaceBar);
 	AddMissingKey("use", EKeys::G);
+	AddMissingKey("map_toggle", EKeys::M);
+	// the same for a button of the wheel
+	auto AddMissingButton = [&](FName Action, const TCHAR* Spec, int32 Button)
+	{
+		auto Same = [&](const FString& Dev) { return Dev.IsEmpty() || (!Dev.StartsWith(TEXT("!")) && SpecMatches(Spec, Dev)); };
+		if (ButtonNames.ContainsByPredicate([&](const TPair<FName, FString>& N) { return N.Key == Action && Same(N.Value); })) return;
+		if (ButtonBindings.ContainsByPredicate([&](const FButtonBinding& B) { return B.Button == Button && Same(B.DeviceSpec); })) return;
+		FButtonBinding B;
+		B.Action = Action;
+		B.DeviceSpec = Spec;
+		B.Button = Button;
+		ButtonBindings.Add(B);
+	};
+	AddMissingButton("map_toggle", TEXT("T150|Thrustmaster+150|TMX|044F:B677|044F:B67F"), 10);
 
 	// Wizard bindings replace the other bindings of the same function on that device.
 	TSet<int32> RemoveAxis, RemoveButtons;

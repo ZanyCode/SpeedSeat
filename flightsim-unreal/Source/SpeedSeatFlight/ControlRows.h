@@ -38,6 +38,7 @@ namespace ControlTable
 			{ nullptr, TEXT("Aussteigen (im Stand)"), nullptr, "use", NAME_None, NAME_None, true },
 			{ nullptr, TEXT("Sitzhöhe: runter / hoch"), nullptr, "view_down", "view_up", NAME_None, true },
 			{ nullptr, TEXT("Instrumente an / aus"), nullptr, "toggle_hud", NAME_None, NAME_None, true },
+			{ nullptr, TEXT("Karte"), nullptr, "map_toggle", NAME_None, NAME_None, true },
 			{ nullptr, TEXT("Alle Tasten anzeigen"), nullptr, "toggle_legend", NAME_None, NAME_None, true },
 			{ nullptr, TEXT("Neustart auf der Piste"), nullptr, "reset", NAME_None, NAME_None, true },
 			{ nullptr, TEXT("Menü"), nullptr, "pause", NAME_None, NAME_None, true },
@@ -63,7 +64,7 @@ namespace ControlTable
 		static const TMap<FName, const TCHAR*> Only = {
 			{ "roll_left", TEXT("Seitwärts: links / rechts") }, { "pitch_down", TEXT("Vorwärts / rückwärts") }, { "yaw_left", TEXT("Umdrehen (oder Maus): links / rechts") },
 			{ "throttle_up", TEXT("Rennen") }, { "jump", TEXT("Springen") }, { "use", TEXT("Einsteigen (am Fahrzeug)") },
-			{ "toggle_hud", TEXT("Instrumente an / aus") }, { "toggle_legend", TEXT("Alle Tasten anzeigen") }, { "pause", TEXT("Menü") } };
+			{ "toggle_hud", TEXT("Instrumente an / aus") }, { "map_toggle", TEXT("Karte") }, { "toggle_legend", TEXT("Alle Tasten anzeigen") }, { "pause", TEXT("Menü") } };
 		const TCHAR* const* L = Only.Find(R.A);
 		return L ? *L : nullptr;
 	}

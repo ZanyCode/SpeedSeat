@@ -1,4 +1,5 @@
 #include "EurofighterRig.h"
+#include "FlightMap.h"
 #include "JetModel.h"
 #include "CanvasPen.h"
 #include "HudText.h"
@@ -124,7 +125,6 @@ UEurofighterRig::UEurofighterRig()
 		const FString Path = FString::Printf(TEXT("/Game/Flight/%s/SM_Eurofighter_%s.SM_Eurofighter_%s"), *PartsDir(), D.Name, D.Name);
 		Meshes.Add(LoadObject<UStaticMesh>(nullptr, *Path, nullptr, LOAD_NoWarn | LOAD_Quiet));
 	}
-	MapTexture = LoadObject<UTexture2D>(nullptr, *FString::Printf(TEXT("/Game/Flight/%s/T_Ef_Map.T_Ef_Map"), *PartsDir()), nullptr, LOAD_NoWarn | LOAD_Quiet);
 }
 
 void UEurofighterRig::Build()
@@ -408,27 +408,30 @@ void UEurofighterRig::DrawScreen(int32 I, const FJetModel& M)
 	}
 	else if (I == 1)
 	{
-		// moving map, north up; the island colour map covers +-5040 m, u = north, v = east (like the landscape)
+		// moving map, north up
+		const FFlightMap& Map = FFlightMap::Get();
 		const float Range = M.IasMs > 130.f ? 5000.f : 2500.f;                       // metres from the centre to the edge
 		const double N = M.PosNed.X, E = M.PosNed.Y;
-		if (MapTexture && MapTexture->GetResource())
+		FFlightMap::FView V;
+		V.Max = FVector2D(ScreenPx, ScreenPx);
+		V.Mid = O;
+		V.N = N;
+		V.E = E;
+		V.MPerPx = Range / 256.0;
+		Pen.Flush(C);
+		Map.DrawGround(C, V, 0.f, 1.f, 0.85f);
+		Map.AddLines(Pen, V, 1.5f);
+		auto At = [&](double Pn, double Pe) { return V.At(Pn, Pe); };
+		// both runways with the approach from both sides
+		const FFlightMap::FRunway* Next = &Map.Runways[0];
+		for (const FFlightMap::FRunway& R : Map.Runways)
 		{
-			Pen.Flush(C);
-			auto Uv = [&](float Sx, float Sy) { return FVector2D((N - Sy * Range + 5040.0) / 10080.0, (E + Sx * Range + 5040.0) / 10080.0); };
-			const FLinearColor Tint(0.8f, 0.8f, 0.8f);
-			const FVector2D P[4] = { FVector2D(0, 0), FVector2D(ScreenPx, 0), FVector2D(ScreenPx, ScreenPx), FVector2D(0, ScreenPx) };
-			const FVector2D U[4] = { Uv(-1, -1), Uv(1, -1), Uv(1, 1), Uv(-1, 1) };
-			for (int32 k = 0; k < 2; ++k)
-			{
-				FCanvasTriangleItem T(P[0], P[k + 1], P[k + 2], U[0], U[k + 1], U[k + 2], MapTexture->GetResource());
-				T.SetColor(Tint);
-				C->DrawItem(T);
-			}
+			const double A = FMath::DegreesToRadians(double(R.Heading)), Half = R.Length * 0.5;
+			const FVector2D Dir(FMath::Cos(A), FMath::Sin(A));
+			for (double S : { -1.0, 1.0 }) Line(C, At(R.N + Dir.X * Half * S, R.E + Dir.Y * Half * S), At(R.N + Dir.X * (Half + 2950.0) * S, R.E + Dir.Y * (Half + 2950.0) * S), Cyan, 1.5f);
+			Line(C, At(R.N - Dir.X * Half, R.E - Dir.Y * Half), At(R.N + Dir.X * Half, R.E + Dir.Y * Half), FLinearColor::White, 7.f);
+			if (FVector2D(R.N - N, R.E - E).SizeSquared() < FVector2D(Next->N - N, Next->E - E).SizeSquared()) Next = &R;
 		}
-		auto At = [&](double Pn, double Pe) { return O + FVector2D((Pe - E) / Range, -(Pn - N) / Range) * 256.0; };
-		// runway: centre (-650, -2700), heading 30 deg, 1300 m
-		const FVector2D Dir(FMath::Cos(FMath::DegreesToRadians(30.0)), FMath::Sin(FMath::DegreesToRadians(30.0)));
-		Line(C, At(-650 - Dir.X * 650, -2700 - Dir.Y * 650), At(-650 + Dir.X * 650, -2700 + Dir.Y * 650), FLinearColor::White, 7.f);
 		const FLinearColor Ring(0.42f, 0.50f, 0.52f);
 		Arc(C, O, 100.f, 0.f, 360.f, Ring, 1.5f);
 		Arc(C, O, 200.f, 0.f, 360.f, Ring, 2.f);
@@ -439,11 +442,11 @@ void UEurofighterRig::DrawScreen(int32 I, const FJetModel& M)
 			Line(C, O + U * (k % 3 ? 193.f : 186.f), O + U * 200.f, White, k % 3 ? 1.5f : 2.5f);
 			if (k % 9 == 0) ScreenText(C, k == 0 ? TEXT("N") : k == 9 ? TEXT("O") : k == 18 ? TEXT("S") : TEXT("W"), O.X + U.X * 172.f, O.Y + U.Y * 172.f, 27, k ? White : Yellow, 1);
 		}
-		// approach paths of both runway directions and the bearing to the airfield
-		for (double S : { -1.0, 1.0 }) Line(C, At(-650 + Dir.X * 650 * S, -2700 + Dir.Y * 650 * S), At(-650 + Dir.X * 3600 * S, -2700 + Dir.Y * 3600 * S), Cyan, 1.5f);
+		// the bearing to each airfield that is not in the picture
+		for (const FFlightMap::FRunway& R : Map.Runways)
 		{
-			FVector2D To = At(-650, -2700) - O;
-			if (To.Size() > 210.0) { To = To.GetSafeNormal(); const FVector2D Sd(-To.Y, To.X); Poly(C, { O + To * 226.f, O + To * 204.f + Sd * 10.f, O + To * 204.f - Sd * 10.f }, Cyan); }
+			FVector2D To = At(R.N, R.E) - O;
+			if (To.Size() > 210.0) { To = To.GetSafeNormal(); const FVector2D Sd(-To.Y, To.X); Poly(C, { O + To * 226.f, O + To * 204.f + Sd * 10.f, O + To * 204.f - Sd * 10.f }, &R == Next ? Cyan : White); }
 		}
 		const double Hr = FMath::DegreesToRadians(double(Heading));
 		const FVector2D F(FMath::Sin(Hr), -FMath::Cos(Hr)), Rt2(-F.Y, F.X);
@@ -452,13 +455,13 @@ void UEurofighterRig::DrawScreen(int32 I, const FJetModel& M)
 		Box(C, 0, 0, ScreenPx, 46, Dark);
 		ScreenText(C, FString::Printf(TEXT("KURS %03d"), FMath::RoundToInt(Heading + 360.f) % 360), 12, 23, 30, Green);
 		ScreenText(C, FString::Printf(TEXT("%.0f KM"), Range * 0.001f), 500, 23, 30, Cyan, 2);
-		const FVector2D ToRwy(-650.0 - N, -2700.0 - E);
+		const FVector2D ToRwy(Next->N - N, Next->E - E);
 		const float RwyKm = float(ToRwy.Size()) * 0.001f, Speed = FMath::Max(1.f, float(M.VelBody.Size()));
 		const int32 Eta = FMath::Min(5999, FMath::RoundToInt32(RwyKm * 1000.f / Speed));
 		Box(C, 0, 428, ScreenPx, 84, Dark);
 		ScreenText(C, FString::Printf(TEXT("GS %.0f KT"), Speed * 1.9438f), 12, 450, 25, White);
 		ScreenText(C, FString::Printf(TEXT("ZEIT %d:%02d"), Eta / 60, Eta % 60), 500, 450, 25, White, 2);
-		ScreenText(C, FString::Printf(TEXT("PISTE %03d   %.1f KM"), FMath::RoundToInt32(FMath::RadiansToDegrees(FMath::Atan2(ToRwy.Y, ToRwy.X)) + 360.0) % 360, ToRwy.Size() * 0.001), 256, 491, 28, White, 1);
+		ScreenText(C, FString::Printf(TEXT("%s %03d   %.1f KM"), Next == &Map.Runways[0] ? TEXT("PISTE") : TEXT("TORMENTA"), FMath::RoundToInt32(FMath::RadiansToDegrees(FMath::Atan2(ToRwy.Y, ToRwy.X)) + 360.0) % 360, ToRwy.Size() * 0.001), 256, 491, 28, White, 1);
 	}
 	else
 	{

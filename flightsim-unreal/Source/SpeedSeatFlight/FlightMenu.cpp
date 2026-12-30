@@ -339,6 +339,13 @@ void AFlightHUD::DrawMenu(ACessnaPawn* P)
 		else if (bKeysOnly) { P->SetMenuOpen(false); return; }
 		else Page = Home;
 	}
+	if (!bListens && P->Input.WasPressed("map_toggle"))
+	{
+		if (Page != EPage::Map) OpenMapPage(P, false);
+		else if (bKeysOnly) { P->SetMenuOpen(false); return; }
+		else Page = Home;
+	}
+	if (Page == EPage::Map) { P->bSoundPreview = false; DrawMapPage(P); return; }
 	if (Page == EPage::Keys) { P->bSoundPreview = false; DrawKeysPage(P); return; }
 	const bool bPreview = Page == EPage::Sound;
 	if (P->bSoundPreview != bPreview) { P->bSoundPreview = bPreview; P->RefreshSound(); }
@@ -409,13 +416,13 @@ void AFlightHUD::DrawStartPage(ACessnaPawn* P)
 	Y = Section(TEXT("Wichtige Tasten"), Y + 68.f);
 	const FFlightControlsInput& In = P->Input;
 	struct FKeyLine { FString A, B; const TCHAR* What; };
-	TArray<FKeyLine> Keys = { { TEXT("Esc"), FString(), TEXT("Menü") }, { In.KeyText("toggle_legend"), FString(), TEXT("alle Tasten anzeigen") } };
+	TArray<FKeyLine> Keys = { { TEXT("Esc"), FString(), TEXT("Menü") }, { In.KeyText("toggle_legend"), FString(), TEXT("alle Tasten anzeigen") }, { In.KeyText("map_toggle"), FString(), TEXT("Karte") } };
 	if (!P->IsWalker()) Keys.Add({ In.KeyText("camera_next"), FString(), TEXT("Kamera wechseln") });
 	Keys.Add({ In.KeyText("toggle_hud"), FString(), TEXT("Instrumente an / aus") });
 	if (!P->IsWalker()) { Keys.Add({ In.KeyText("reset"), FString(), TEXT("Neustart") }); Keys.Add({ In.KeyText("wheel_reset"), FString(), TEXT("Pedale neu einlernen") }); }
 	for (const FControlRow& R : ControlRows())
 	{
-		static const TSet<FName> Shown = { "toggle_legend", "camera_next", "toggle_hud", "reset", "wheel_reset", "pause" };
+		static const TSet<FName> Shown = { "toggle_legend", "map_toggle", "camera_next", "toggle_hud", "reset", "wheel_reset", "pause" };
 		if (const TCHAR* Text = RowLabel(R, P->Craft(), In.IsLatchThrottle()); Text && !Shown.Contains(R.A)) Keys.Add({ In.KeyText(R.A), R.B.IsNone() ? FString() : In.KeyText(R.B), Text });
 	}
 	constexpr float LineH = 36.f;
@@ -470,6 +477,7 @@ void AFlightHUD::DrawMainPage(ACessnaPawn* P)
 	TArray<FCell> Cells = { { Craft.ResetLabel, TEXT("reset_runway") } };
 	if (Craft.StartAir) Cells.Add({ Craft.StartAir, TEXT("reset_air") });
 	if (!P->IsWalker()) Cells.Add({ FString::Printf(TEXT("Kamera: %s"), CameraText(P->CameraMode)), TEXT("camera") });
+	Cells.Add({ TEXT("Karte"), TEXT("page_map") });
 	Cells.Add({ TEXT("Anderes Fahrzeug wählen"), TEXT("page_choose") });
 	for (int32 i = 0; i < Cells.Num(); ++i)      // the last one alone in its line takes the whole line
 		Button(Cells[i].Name, Cells[i].Id, Cx + (i % 2) * (HalfW + Gap), Y + (i / 2) * 54.f, i + 1 == Cells.Num() && i % 2 == 0 ? Cw : HalfW, 46.f);
@@ -600,6 +608,9 @@ void AFlightHUD::DrawAdvancedPage(ACessnaPawn* P)
 	Y = Segments({ TEXT("Kompakt"), TEXT("Ausführlich") }, TEXT("hudall_"), bAllInstruments ? 1 : 0, Cx, Y, Cw, 46.f) + 18.f;
 	Fit(TEXT("Ausführlich zeigt auch Lage, Trimmung, Bildrate und die Werte für den Sitz."), Cx + 4.f, Y, Cw - 8.f, 18.f, Dim);
 	Y += 26.f;
+	RowName(TEXT("Kleine Karte"), FString(), Y, 44.f, 200.f);
+	Segments({ TEXT("Norden oben"), TEXT("Fahrt oben"), TEXT("Aus") }, TEXT("minimap_"), MiniMap, Cx + 210.f, Y, Cw - 210.f, 44.f);
+	Y += 64.f;
 	if (P->Telemetry)
 	{
 		const FSpeedSeatTelemetry& T = *P->Telemetry;
@@ -893,7 +904,7 @@ void AFlightHUD::NavigateMenu(ACessnaPawn* P)
 	{
 		FocusPage = Page;
 		Focus = Page == EPage::Choose ? CraftId(CraftInfo(P->Craft())) : Page == EPage::Start ? FName("start_runway") : Page == EPage::Main ? FName("resume")
-			: Page == EPage::Graphics ? Id(TEXT("gfx_"), FFlightGraphics::CurrentPreset()) : Page == EPage::Sound ? Id(TEXT("vol_all_"), 3) : Page == EPage::Keys ? FName(bKeysOnly ? "resume" : "back") : Id(TEXT("hudall_"), bAllInstruments ? 1 : 0);
+			: Page == EPage::Graphics ? Id(TEXT("gfx_"), FFlightGraphics::CurrentPreset()) : Page == EPage::Sound ? Id(TEXT("vol_all_"), 3) : Page == EPage::Keys || Page == EPage::Map ? FName(bKeysOnly ? "resume" : "back") : Id(TEXT("hudall_"), bAllInstruments ? 1 : 0);
 	}
 	// the mouse takes the focus along when it moves, so only one thing is ever marked
 	FVector2D Mouse(-1, -1);
@@ -939,7 +950,7 @@ void AFlightHUD::NavigateMenu(ACessnaPawn* P)
 	else if (!Held.IsNone() && (NavRepeat -= FApp::GetDeltaTime()) <= 0.f) { Move = Held; NavRepeat = 0.22f; }
 	FName Go = NAME_None;
 	for (const FName& A : Now) if (A.ToString().StartsWith(TEXT("craft_")) && !NavHeld.Contains(A)) Go = A;
-	if (Fresh("go") && !P->Input.WasPressed("pause")) Go = Focus;
+	if (Fresh("go") && !P->Input.WasPressed("pause") && !P->Input.WasPressed("map_toggle")) Go = Focus;
 	NavHeld = Now;
 
 	if (!Move.IsNone() && Items.Num() > 0)
@@ -990,7 +1001,7 @@ void AFlightHUD::NavigateMenu(ACessnaPawn* P)
 
 bool AFlightHUD::MenuBack()
 {
-	if (Page == Home || (Page == EPage::Keys && bKeysOnly)) return false;
+	if (Page == Home || ((Page == EPage::Keys || Page == EPage::Map) && bKeysOnly)) return false;
 	NotifyHitBoxClick("back");
 	return true;
 }
@@ -1006,6 +1017,9 @@ void AFlightHUD::NotifyHitBoxClick(FName Box)
 	if (S == TEXT("page_choose")) Page = EPage::Choose;
 	else if (S == TEXT("back") || S == TEXT("page_home")) Page = Home;
 	else if (S == TEXT("resume")) P->SetMenuOpen(false);
+	else if (S == TEXT("page_map")) OpenMapPage(P, false);
+	else if (S.StartsWith(TEXT("mappart_"))) MapPart = FCString::Atoi(*S.RightChop(8));
+	else if (S.StartsWith(TEXT("minimap_"))) { MiniMap = FCString::Atoi(*S.RightChop(8)); SaveMapOptions(); }
 	else if (S == TEXT("page_graphics")) Page = EPage::Graphics;
 	else if (S == TEXT("page_controls")) Page = EPage::Controls;
 	else if (S == TEXT("page_sound")) Page = EPage::Sound;

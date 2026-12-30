@@ -39,7 +39,6 @@ public:
 
 private:
 	UPROPERTY() TArray<TObjectPtr<UStaticMesh>> Meshes;
-	UPROPERTY() TObjectPtr<UTexture2D> MapTexture;
 	UPROPERTY(Transient) TArray<TObjectPtr<UStaticMeshComponent>> Parts;
 	UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> GlowMat;
 	UPROPERTY(Transient) TObjectPtr<UMaterialInstanceDynamic> FlameMat;
