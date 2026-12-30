@@ -8,7 +8,7 @@ FAB = {"f_wall": "Damaged_Wall_Plaster", "f_old": "Worn_Painted_Wall", "f_conc":
 SIZE = {"f_wall": 2.0, "f_old": 2.0, "f_conc": 2.5, "f_floor": 2.5, "f_tile": 1.5, "f_check": 1.6, "f_steel": 0.8, "f_plank": 2.0, "f_canvas": 0.8, "f_cotton": 0.4}
 OWN = {"f_vinyl": 1.6, "f_bare": 1.2}          # drawn by make_fort_surfaces.py: skin of the inflatables with creases, sheet steel of kitchens
 SIZE.update(OWN)
-KIT = ["corr", "boards", "block", "rust", "signs"]          # taken over from the village kit
+KIT = ["corr", "boards"]          # taken over from the village kit; block, rust and signs were on no model
 NAMES = list(FAB) + list(OWN) + ["k_" + n for n in KIT]
 SLICE = {n: FIRST + i for i, n in enumerate(NAMES)}
 ROOM = {"plaster": "f_wall", "wood": "f_plank", "smooth": "f_steel", "cloth": "f_cotton", "clap": "f_plank", "thatch": "f_plank", "box": "k_corr", "stone": "f_conc", **{n: "k_" + n for n in KIT}}      # what the old names become in rooms; concrete: floor or wall

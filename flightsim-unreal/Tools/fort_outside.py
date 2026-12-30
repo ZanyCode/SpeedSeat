@@ -1569,32 +1569,7 @@ def radome(k):
             c, li = ((1.0, 0.96, 0.88), 3.2) if v_ > 0.86 else ((1.0, 0.45, 0.62), 1.3) if v_ > 0.72 else ((0.45, 0.62, 1.0), 1.3) if v_ < -0.86 else ((0.72, 0.76, 0.84), 0.10 + 0.22 * max(0.0, m_.z * 0.4 + 0.5 + 0.5 * v_))
             q_ = [s(t1 - 0.012, p0 + 0.014), s(t1 - 0.012, p1 - 0.014), s(t0 + 0.012, p1 - 0.014), s(t0 + 0.012, p0 + 0.014)]
             k.poly(q_, Glow(c, li))
-    r = k.rnd
-    for i in range(150):                                                              # its spots of light on walls and dome
-        a, z = r.uniform(0, 2 * math.pi), r.uniform(0.6, 11.0)
-        if z < z0:
-            R = R1 - 0.015
-            if door(a):
-                continue
-        else:
-            s_ = (z - z0) / 7.6 - 0.42
-            R = 7.6 * math.sqrt(max(0.0, 1 - s_ * s_)) * 0.93 - 0.12
-        if R < 1.0 or z < 2.6:                                                           # below that stand bar, speakers and people in front of the wall
-            continue
-        c, s_ = math.cos(a), math.sin(a)
-        w = r.uniform(0.10, 0.2)
-        col = r.choice(((1.0, 0.95, 0.85), (1.0, 0.5, 0.65), (0.5, 0.7, 1.0), (1.0, 0.85, 0.5)))
-        u = Vector((-s_, c, 0))
-        p = Vector((R * c, R * s_, z))
-        g_ = (math.cos((z - z0) / 7.6), math.sin((z - z0) / 7.6)) if z > z0 else (1.0, 0.0)               # lies in the wall, leans with the dome
-        v = Vector((-c * g_[1], -s_ * g_[1], g_[0]))
-        k.poly([p - Vector((c, s_, 0)) * (0.16 if z < z0 else 0.0) + u * w * math.cos(q) - v * w * 0.7 * math.sin(q) for q in [math.pi * i / 5 for i in range(10)]], Glow(col, 0.9))
-    for i in range(46):                                                               # and on the floor round the dancers
-        a, q = r.uniform(0, 6.28), 6.3 * math.sqrt(r.random())
-        if q * math.sin(a) > 4.6 or q * math.cos(a) < -4.4:                               # not through the bar and the speakers
-            continue
-        w = r.uniform(0.09, 0.17)
-        k.poly([(q * math.cos(a) + w * 1.5 * math.cos(t) * math.cos(a) - w * math.sin(t) * math.sin(a), q * math.sin(a) + w * 1.5 * math.cos(t) * math.sin(a) + w * math.sin(t) * math.cos(a), 0.072) for t in [math.pi * j / 5 for j in range(10)]], Glow(r.choice(((1.0, 0.95, 0.85), (1.0, 0.6, 0.75), (0.6, 0.8, 1.0))), 0.9))
+    # its spots of light on walls, dome and floor come from the material of the rooms (MIRROR in Content/Python/fort_buildings.py)
     k.lamp((0, 0, 4.4), 3.5, (1.0, 0.75, 0.8), 0.5)
     k.lamp((-5, 3, 3.0), 1.5, (0.5, 0.6, 1.0), 0.3)
     k.lamp((-5, -3, 3.0), 1.5, (1.0, 0.5, 0.35), 0.3)

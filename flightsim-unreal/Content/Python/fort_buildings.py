@@ -49,13 +49,24 @@ def cached(name, recipe, make):
     return m
 
 
-IN_COL = """
+_BALL = [0.0, 0.0, 0.0]                      # mirror ball of the disco in the world, metres (set by build)
+MIRROR = """
+float3 ball = 0; { float3 q = LWCToFloat(P) * 0.01 - Ball; float l2 = dot(q, q);                 // spots of the mirror ball: soft, on whatever stands there, wandering slowly
+  if (l2 > 1.0 && l2 < 196.0) {
+    float l = sqrt(l2); float3 d = q / l; float v = acos(clamp(d.z, -1.0, 1.0)) / 3.14159 * 15.0, row = floor(v), wide = sin((row + 0.5) / 15.0 * 3.14159), n = max(3.0, round(30.0 * wide));
+    float u = frac(atan2(d.y, d.x) / 6.28318 + Time * 0.008) * n, id = floor(u); float3 h = frac(sin(float3(id * 12.99 + row * 78.23, id * 39.35 + row * 11.14, id * 73.16 + row * 52.24)) * 43758.5);
+    float2 e = (float2(u - id, v - row) - 0.5 - (h.xy - 0.5) * 0.45) * float2(6.28318 * wide / n, 3.14159 / 15.0); float r = 0.022 + 0.022 * h.y;
+    ball = (h.z > 0.45 ? 1.0 : 0.0) * (exp(-dot(e, e) / (r * r)) + 0.10 * exp(-dot(e, e) / (r * r * 7.0))) * saturate(-dot(normalize(VN), d) * 3.0) * lerp(float3(1.0, 0.92, 0.80), h.x < 0.33 ? float3(1.0, 0.45, 0.62) : h.x < 0.66 ? float3(0.5, 0.7, 1.0) : float3(1.0, 0.82, 0.45), 0.6);
+  } }
+"""
+IN_COL = MIRROR + """
 float below = 1.0 - U2.y;                                                          // the import turns V upside down
 float3 L = float3(U3.x, 1.0 - U3.y, U4.x); float sky = saturate(1.0 - U4.y);
 float3 paint = VC.rgb * VC.rgb;
-if (below > 6.5 && below < 7.5) return paint * U3.x * 3.18;                           // lamps
+if (below > 6.5 && below < 7.5) return paint * U3.x * 3.18 + ball * 0.9;              // lamps
 L += sky * float3(0.36, 0.42, 0.50) * lerp(1.0, 0.03, Night);
 L *= pow(clamp(dot(L, 0.333) / 0.38, 0.12, 2.5), 0.28);                                     // dark corners darker, pools of light brighter
+L += ball * 2.6;
 float k = S - 20.0, up = saturate(abs(VN.z) * 2.5 - 1.2); float3 p = LWCToFloat(P) * 0.01;
 float mix2 = smoothstep(0.42, 0.62, Na.r); if (k < 3.5) { C = lerp(C, C2, mix2 * 0.85); }          // a second, larger look of the same surface in patches: no repeating stain
 float hide = k > 11.5 && k < 12.5 ? 1.0 - 0.55 * smoothstep(0.7, 1.6, sin(p.x * 0.61 + 1.3 * sin(p.z * 0.9)) + sin(p.y * 0.47 + 1.7 * sin(p.z * 0.7 + p.x * 0.23))) : 0.0;      // sheets: rust only in some places, so that the pattern does not repeat
@@ -223,11 +234,14 @@ def inside_material():
         va = B.expr(m, unreal.MaterialExpressionAppendVector, -1300, 500)
         MEL.connect_material_expressions(vc, "", va, "A")
         MEL.connect_material_expressions(vc, "A", va, "B")
+        vec = B.expr(m, unreal.MaterialExpressionConstant3Vector, -1500, 1700)
+        vec.set_editor_property("constant", unreal.LinearColor(*_BALL, 0.0))
         uv2 = B.hlsl(m, "return float3(U0.yx * 0.43 + 0.37, max(round(U1.x) - 20.0, 0.0));", {"U0": U[0], "U1": U[1]}, x=-1100, y=1400)
         c = B.hlsl(m, IN_COL, {"C2": (kit._join(m, kit._sample(m, T["fc"], uv2, 1400, True), 1400), ""), "C": (kit._join(m, kit._sample(m, T["fc"], uvs, 0, True), 0), ""), "N": (kit._join(m, kit._sample(m, T["fn"], uvs, 200, False), 200), ""), "Na": (kit._sample(m, T["noise"], na, 400, False), "R"), "Cam": B.expr(m, unreal.MaterialExpressionCameraPositionWS, -1500, 1100),
-                               "S": B.hlsl(m, "return round(U1.x);", {"U1": U[1]}, "FLOAT1", -1100, 180), "P": wp, "VN": (B.expr(m, unreal.MaterialExpressionVertexNormalWS, -1500, 950), ""), "VC": va, "U2": U[2], "U3": U[3], "U4": U[4], "Night": _night(m), "Level": B.const(m, LEVEL)})
+                               "S": B.hlsl(m, "return round(U1.x);", {"U1": U[1]}, "FLOAT1", -1100, 180), "P": wp, "VN": (B.expr(m, unreal.MaterialExpressionVertexNormalWS, -1500, 950), ""), "VC": va, "U2": U[2], "U3": U[3], "U4": U[4], "Night": _night(m), "Level": B.const(m, LEVEL), "Time": (B.expr(m, unreal.MaterialExpressionTime, -1500, 1600), ""),
+                               "Ball": (vec, "")})
         B.out(m, c, MP.MP_EMISSIVE_COLOR)
-    return cached("M_FortIn", (IN_COL, LEVEL, 6), make)
+    return cached("M_FortIn", (IN_COL, LEVEL, 7, tuple(round(v, 2) for v in _BALL)), make)
 
 
 def _print_tex(name, srgb=True):
@@ -534,6 +548,9 @@ EGGS = [
 
 # ------------------------------------------------------------------ everything in its place ---
 def build(c):
+    rx, ry = next((x, y) for n, x, y, *_ in P.HOUSES if n == "radome")
+    wx, wy = c.world(rx, ry)
+    _BALL[:] = (wx, wy, c.H(wx, wy) + 6.6)
     K = meshes()
     many, walls, grass = {}, [], {}
     model = json.load(open(os.path.join(SRC, "mesh", "fort.json")))
@@ -729,6 +746,12 @@ def build(c):
         put(name, *P.SILO, single=True)
     put("pen_portal", *P.PEN, single=True)
     put("pen", *P.PEN, single=True)
+    for i, (dx, dy) in enumerate(((36, 15), (74, 15), (36, -15), (74, -15))):                             # the rooms carry their light themselves; these are for the submarine, which is lit like things outside
+        wx, wy = c.world(P.PEN[0] + dx, P.PEN[1] + dy)
+        li = c.spawn(unreal.PointLight, (wx, wy, P.PEN[2] + 11.5), (0, 0, 0), f"FortPenLight_{i}")
+        for prop, val in (("mobility", unreal.ComponentMobility.MOVABLE), ("intensity_units", unreal.LightUnits.CANDELAS), ("intensity", 1500.0), ("attenuation_radius", 3200.0), ("source_radius", 60.0),
+                          ("light_color", unreal.Color(r=255, g=214, b=160, a=255)), ("cast_shadows", False), ("max_draw_distance", 14000.0), ("max_distance_fade_range", 3000.0)):
+            li.point_light_component.set_editor_property(prop, val)
     for name in ("pen_house", "pen_stairs"):
         put(name, *P.PEN_STAIRS, single=True)
 
