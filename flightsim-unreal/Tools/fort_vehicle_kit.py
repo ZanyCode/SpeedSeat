@@ -600,8 +600,23 @@ def save_png(a, name):
     bpy.data.images.remove(im)
 
 
-def export(ob):
+def export(ob, boxes=()):
+    """boxes: simple collision, (x0, x1, y0, y1, z0, z1) each, or a list of points"""
+    extra = []
+    for i, b in enumerate(boxes):
+        pts = b if isinstance(b, list) else [(x, y, z) for x in b[:2] for y in b[2:4] for z in b[4:]]
+        bm = bmesh.new()
+        for q in pts:
+            bm.verts.new(q)
+        bmesh.ops.convex_hull(bm, input=bm.verts)
+        me = bpy.data.meshes.new(f"UCX_{ob.name}_{i:02d}")
+        bm.to_mesh(me)
+        bm.free()
+        extra.append(bpy.data.objects.new(me.name, me))
+        bpy.context.collection.objects.link(extra[-1])
     only(ob)
+    for u in extra:
+        u.select_set(True)
     for n in ("UVMap",):
         ob.data.uv_layers.active = ob.data.uv_layers[n]
     ob.data.color_attributes.active_color = ob.data.color_attributes["Col"]
@@ -611,6 +626,8 @@ def export(ob):
     bpy.ops.export_scene.fbx(filepath=os.path.join(OUT, ob.name + ".fbx"), use_selection=True, axis_forward="X", axis_up="Z", bake_space_transform=True,
                              mesh_smooth_type="FACE", use_mesh_modifiers=True, add_leaf_bones=False, apply_unit_scale=True, colors_type="LINEAR")
     ob.location = at
+    for u in extra:
+        bpy.data.objects.remove(u, do_unlink=True)
     b = [Vector(v.co) for v in ob.data.vertices]
     lo, hi = [min(v[i] for v in b) for i in range(3)], [max(v[i] for v in b) for i in range(3)]
     size = {"min": [round(lo[0], 2), round(-hi[1], 2), round(lo[2], 2)], "max": [round(hi[0], 2), round(-lo[1], 2), round(hi[2], 2)], "triangles": sum(len(p.vertices) - 2 for p in ob.data.polygons)}

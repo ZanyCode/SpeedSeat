@@ -35,6 +35,25 @@ GROUPS = {
     "Heli": ("air", {"SM_FortHeli_Body": ("heli", (0, 0, 0)), "SM_FortHeli_Rotor": ("rotor", (.9, 0, 3.72)), "SM_FortHeli_TailRotor": ("tail_rotor", (-7.55, -.42, 3.55))}, 2048, dict(camo=OCHRE, seed=31, mud=.5, wear=.7),
              {"front": ((10.5, 8.0, 3.0), (-.4, 0, 1.9), 50), "back": ((-10, -8.5, 4.6), (-1.2, 0, 1.9), 50), "near": ((5.6, 4.2, 2.3), (1.4, 0, 1.8), 50)}),
 }
+LORRY = [(1.9, 3.7, -1.05, 1.05, .45, 1.75), (.45, 1.95, -1.15, 1.15, .45, 2.75)]
+# simple collision: x0, x1, y0, y1, z0, z1 (y left); meshes without a line get one box round the whole
+BOXES = {
+    "SM_FortLorry_Tarp": LORRY + [(-3.8, .5, -1.25, 1.25, .5, 1.27), (-3.7, .5, 1.17, 1.27, 1.2, 3.0), (-3.7, .5, -1.27, -1.17, 1.2, 3.0), (-3.7, .5, -1.0, 1.0, 2.95, 3.05), (.40, .5, -1.2, 1.2, 1.2, 3.0)],
+    "SM_FortLorry_Open": LORRY + [(-3.8, .5, -1.25, 1.25, .5, 1.85), (-1.6, .4, -1.0, 1.0, 1.8, 2.6)],
+    "SM_FortLorry_Fuel": LORRY + [(-3.8, .5, -1.25, 1.25, .5, 2.3), (-3.6, .3, -.75, .75, 2.2, 2.64)],
+    "SM_FortCar_Body": [(-1.9, 1.95, -.80, .80, .35, .62), (.55, 1.85, -.80, .80, .6, 1.02), (-1.9, -.45, -.80, .80, .6, 1.02), (-1.45, -1.25, -.65, .65, 1.0, 1.35), (.45, .62, -.72, .72, 1.0, 1.52)],
+    "SM_FortForklift_Body": [(-1.3, .6, -.55, .55, .05, 1.1), (.85, 1.05, -.42, .42, .1, 2.18), (-.98, .5, -.5, .5, 2.1, 2.2), (-.3, .1, -.25, .25, 1.0, 1.6)],
+    "SM_FortTrailer_Cargo": [(-2.0, 1.6, -1.12, 1.12, .3, 1.40), (1.6, 2.7, -.2, .2, .7, .95)],
+    "SM_FortTrailer_Covered": [(-2.75, 2.75, -1.15, 1.15, .1, .96), (-.95, -.35, -.55, .55, .9, 3.2), (-.9, 1.9, -.75, .75, .9, 1.9), (2.38, 2.48, -.42, .42, .9, 1.32)],
+    "SM_FortTrailer_Generator": [(-1.3, 1.0, -.95, .95, .1, 1.78), (.72, .88, -.63, -.47, 1.7, 4.7)],
+    "SM_FortHeli_Body": [(-2.0, 3.9, -1.18, 1.18, .72, 2.75), (3.8, 4.6, -.7, .7, .95, 1.9), (-3.2, 2.3, -.75, .75, 2.7, 3.42), (-7.4, -1.9, -.4, .4, 1.9, 2.85), (-8.0, -6.6, -.1, .1, 2.6, 4.15), (-7.0, -6.2, -1.45, 1.45, 2.6, 2.72),
+                         (-1.0, -.2, 1.35, 1.75, 0, 1.0), (-1.0, -.2, -1.75, -1.35, 0, 1.0), (3.4, 3.85, -.25, .25, 0, 1.0)],
+    "SM_FortBoat_Body": [[(-9.5, -2.1, -1), (-9.5, 2.1, -1), (-9.5, -2.1, 1.16), (-9.5, 2.1, 1.16), (4, -2.2, 1.3), (4, 2.2, 1.3), (4, -1.2, -.8), (4, 1.2, -.8)], [(4, -2.2, 1.5), (4, 2.2, 1.5), (4, -1.2, -.8), (4, 1.2, -.8), (9.4, 0, 1), (9.4, .1, 2.15), (9.4, -.1, 2.15), (7, 1.5, 1.85), (7, -1.5, 1.85)],
+                         (-4.7, 3.3, -1.52, 1.52, 1.1, 2.3), (-1.9, 2.6, -1.42, 1.42, 2.2, 3.82), (-6.35, -5.05, -.75, .75, 1.1, 1.45), (-9.4, -6.5, -.85, .85, 1.1, 1.7)],
+    "SM_FortSubmarine": [[(x, s * w, z) for x, w, z in ((-20, 1.0, 1.6), (-15, 1.2, 2.1), (18, 1.25, 2.12), (25, .5, 1.6), (-20, 1.9, -.6), (18, 2.4, -.6), (25, 1.2, -.6)) for s in (1, -1)], [(x, s * w, z) for x, w, z in ((-27, .4, -1), (-15, 2.7, -1.4), (16, 3.1, -1.4), (28, .4, -1.3), (-15, 1.7, -3.7), (16, 1.8, -4)) for s in (1, -1)],
+                         (2.2, 9.9, -.88, .88, 2.0, 7.0), (6.6, 8.6, -3.3, 3.3, 4.45, 4.65), (-27, -24.5, -.1, .1, -1, 2.0), (3.2, 6.7, -.25, .25, 6.9, 9.8)],
+    "SM_FortHeli_Rotor": [], "SM_FortHeli_TailRotor": [], "SM_FortLorry_Wheel": [], "SM_FortCar_Wheel": [], "SM_FortBoat_Radar": [], "SM_FortRadar_Antenna": [], "SM_FortForklift_Fork": [(0, 1.18, -.35, .35, -.05, .03)],
+}
 WITH = {"Car": [("SM_FortCar_Wheel", "car_wheel", [(x, s * .70, .38, s) for x in (1.22, -1.18) for s in (1, -1)])], "Lorry": [("SM_FortLorry_Wheel", "lorry_wheel", [(x, s * 1.0, .56, s) for x in (2.55, -1.35, -2.65) for s in (1, -1)])]}
 
 
@@ -61,8 +80,10 @@ def build(only, args):
             K.bake_masks(obs, g, size, 512 if spec.get("camo") else 0, mud=spec.get("mud", 1), ground=spec.get("ground", 0.0), seed=spec.get("seed", 0), camo_scale=spec.get("scale", .42), edge=spec.get("edge", .022), shade=spec.get("shade", .6))
             del low
         for o in obs:
-            sizes[o.name] = K.export(o)
-            info[o.name] = {"group": g, "mats": [x.name for x in o.data.materials], **{k: v for k, v in spec.items() if k in ("camo", "dust", "wear", "nocollide")}}
+            sizes[o.name] = K.export(o, BOXES.get(o.name, ()))
+            info[o.name] = {"group": g, "mats": [x.name for x in o.data.materials], **{k: v for k, v in spec.items() if k in ("camo", "dust", "wear")}}
+            if o.name in BOXES:
+                info[o.name]["boxes"] = len(BOXES[o.name])
         json.dump(info, open(path, "w"), indent=1)
         if "--render" in args:
             for pre, rows in WITH.items():

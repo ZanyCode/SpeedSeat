@@ -24,7 +24,7 @@ STAMPS = os.path.join(PROJ, "Saved", "import_stamps", "fort_vehicles.json")
 MEL, EAL, AT, P = unreal.MaterialEditingLibrary, unreal.EditorAssetLibrary, unreal.AssetToolsHelpers.get_asset_tools(), unreal.MaterialProperty
 C1, C2, C3, C4 = (getattr(unreal.CustomMaterialOutputType, f"CMOT_FLOAT{k}") for k in range(1, 5))
 RECIPE = 1
-ONLY = [x for x in os.environ.get("ONLY", "").split(",") if x]
+ONLY = [x for x in os.environ.pop("ONLY", "").split(",") if x]
 ERR = []
 
 
@@ -135,7 +135,7 @@ SM = unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem)
 def lod_steps(tris):
     """the last step has a few hundred triangles"""
     s = [(1.0, 1.0)]
-    for share, screen in ((.42, .28), (.15, .11), (.045, .04)):
+    for share, screen in ((.42, .28), (.15, .11), (min(.045, 450 / tris), .035)):
         if tris * share > 150 or share == .42 and tris > 400:
             s.append((max(share, 220 / tris), screen))
     return s
@@ -151,12 +151,15 @@ def mesh(name, slots, info):
         o.import_materials = o.import_textures = o.import_as_skeletal = False
         d = o.static_mesh_import_data
         d.combine_meshes = True
-        d.generate_lightmap_u_vs = d.auto_generate_collision = False
+        d.generate_lightmap_u_vs = False
+        d.auto_generate_collision = bool(info.get("boxes"))            # off = the import drops the UCX_ bodies too
         d.normal_import_method = unreal.FBXNormalImportMethod.FBXNIM_IMPORT_NORMALS
         d.vertex_color_import_option = unreal.VertexColorImportOption.REPLACE
         old = unreal.load_asset(p) if EAL.does_asset_exist(p) else None
         if old and {str(x.material_slot_name).split(".")[0] for x in old.static_materials} != set(info.get("mats", [])):
             EAL.delete_asset(p)                      # an import over an older mesh keeps its slots
+        elif old:
+            SM.remove_collisions(old)                # an import adds its bodies to the older ones
         if not import_file(f, o):
             ERR.append(name)
             return
@@ -180,12 +183,16 @@ def mesh(name, slots, info):
 
 
 def collide(q, info):
-    """boxes from groups.json: [x0, x1, y0, y1, z0, z1] in metres (Unreal), else one round the whole"""
-    SM.remove_collisions(q)
-    if info.get("nocollide"):
-        return
+    """bodies that came with the file (UCX_), none for loose parts, else one box round the whole"""
+    n = info.get("boxes")
+    if n is None:
+        SM.remove_collisions(q)
+        SM.add_simple_collisions(q, unreal.ScriptCollisionShapeType.BOX)
+    elif not n:
+        SM.remove_collisions(q)
+    elif SM.get_convex_collision_count(q) + SM.get_simple_collision_count(q) != n:
+        ERR.append(f"{q.get_name()}: {SM.get_convex_collision_count(q) + SM.get_simple_collision_count(q)} collision bodies instead of {n}")
     q.get_editor_property("body_setup").set_editor_property("collision_trace_flag", unreal.CollisionTraceFlag.CTF_USE_SIMPLE_AS_COMPLEX)
-    SM.add_simple_collisions(q, unreal.ScriptCollisionShapeType.BOX)
 
 
 def main():
@@ -200,7 +207,9 @@ def main():
     if any(n not in G for n in names):
         std = unreal.load_asset(f"{DEST}/M_FortStandin") if EAL.does_asset_exist(f"{DEST}/M_FortStandin") else plain("M_FortStandin")
     if G:
+        import importlib
         import fort_vehicle_materials as M
+        importlib.reload(M)
         M.make(globals(), G)
     for n in names:
         try:

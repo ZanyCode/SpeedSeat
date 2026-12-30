@@ -96,17 +96,16 @@ def make(helpers, info):
     pic, EAL, D = I["picture"], I["EAL"], I["DEST"]
     T = {"atlas": pic("T_Fort_Atlas"), "detail": pic("T_Fort_Detail", "data"), "detail_n": pic("T_Fort_Detail_N", "normal"), "canvas_n": pic("T_Fort_Canvas_N", "normal")}
     pic("T_Fort_Emblem")
+    fresh = I["os"].environ.pop("MATS", "") == "1" or I["DONE"].get("materials") != RECIPE          # pop: the editor stays open between runs
     groups = {}
     for n, g in info.items():
         groups.setdefault(g["group"], dict(g, mats=set()))["mats"].update(g["mats"])
     for g, v in groups.items():
-        if I["ONLY"] and not any(I["re"].search(x, n) for x in I["ONLY"] for n in info if info[n]["group"] == g) and EAL.does_asset_exist(f"{D}/MI_Fort_{g}"):
+        if not fresh and I["ONLY"] and not any(I["re"].search(x, n) for x in I["ONLY"] for n in info if info[n]["group"] == g) and EAL.does_asset_exist(f"{D}/MI_Fort_{g}"):
             v["old"] = True
             continue
         v["mask"], v["camo_t"] = pic(f"T_Fort_{g}_Mask", "data"), pic(f"T_Fort_{g}_Camo", "grey")
-    T["mask"] = next(v["mask"] for v in groups.values() if v.get("mask"))
-    T["camo"] = next((v["camo_t"] for v in groups.values() if v.get("camo_t")), None) or T["mask"]
-    fresh = I["os"].environ.get("MATS") or I["DONE"].get("materials") != RECIPE
+    T["mask"], T["camo"] = pic("T_Fort_LorryTarp_Mask", "data"), pic("T_Fort_LorryTarp_Camo", "grey")          # only the defaults
     for n, fn, a in (("M_FortMetal", surface, (T, False)), ("M_FortCanvas", surface, (T, True)), ("M_FortAtlas", atlas, (T,)), ("M_FortGlass", glass, (T,))):
         p = f"{D}/{n}"
         if fresh and EAL.does_asset_exist(p):
