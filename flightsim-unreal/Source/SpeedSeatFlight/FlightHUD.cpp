@@ -446,14 +446,30 @@ void AFlightHUD::DrawInstruments(ACessnaPawn* P)
 	const float Gas = M.Controls.Throttle * 100.f, High = -M.PosNed.Z, Above = FMath::Max(P->AltitudeAglM, 0.f);
 	TArray<FReading> More, MoreRight;
 	bool bRightPanel = true;
-	const TCHAR* Brake = M.Controls.bParkingBrake ? TEXT("Parkbremse") : M.Controls.Brake > 0.05f ? TEXT("Bremse") : nullptr;
+	const TCHAR* Brake = P->IsWalker() ? nullptr : M.Controls.bParkingBrake ? TEXT("Parkbremse") : M.Controls.Brake > 0.05f ? TEXT("Bremse") : nullptr;
 	float ChipX = FullW - Margin;
 	const float ChipY = FullH - Margin - PanelH - 26.f - (bAllInstruments ? (P->IsWalker() || P->IsModel() || P->IsJeep() ? 52.f : 80.f) : 0.f);
+	// who has come somewhere and stands may not know that one can get out
+	if (P->Model.VelBody.Size() > 8.0) bCameHere = true;
+	const bool bStands = !P->IsWalker() && !P->IsModel() && !M.bCrashed && P->CanGetOut();
+	StoodFor = bStands ? StoodFor + GetWorld()->GetDeltaSeconds() : 0.f;
+	if (bStands && bCameHere && StoodFor > 1.f)
+	{
+		if (StoodFor < 13.f) Toast(P->Input.KeyText("use") + TEXT(": Aussteigen und zu Fuß erkunden"), Good, FMath::Min(13.f - StoodFor, 1.f));
+		else bCameHere = false;
+	}
+	if (P->IsWalker()) bCameHere = false;
 	if (P->IsWalker())
 	{
 		const FWalkModel& Wm = P->Model;
 		const float Kmh = Wm.VelBody.Size() * 3.6f;
 		TArray<FReading> L = { { TEXT("über Meer"), Whole(FMath::Max(-(Wm.PosNed.Z + FWalkModel::BodyCentre), 0.0)), TEXT("m"), White } };
+		if (const FPlayerModel* V = P->ParkedVehicle())
+		{
+			// the way back: far away in kilometres, like on the map
+			const float Way = float(FVector::Dist2D(V->PosNed, Wm.PosNed));
+			L.Add({ V->IsJeep() ? TEXT("zum Jeep") : TEXT("zum Flugzeug"), Way < 950.f ? Whole(Way) : Decimal(Way * 0.001f, 1), Way < 950.f ? TEXT("m") : TEXT("km"), White });
+		}
 		if (const TCHAR* Ground = Wm.bSwimming ? TEXT("schwimmt") : Wm.WaterDepth > 0.1f ? TEXT("watet") : Wm.Mud > 0.4f ? TEXT("Sumpf") : nullptr) L.Add({ TEXT("Boden"), Ground, nullptr, White });
 		Cluster(false, Whole(Kmh), TEXT("km/h"), Kmh / 30.f, 0.f, 2.f, L);
 		if (P->CanGetIn()) Toast(P->Input.KeyText("use") + TEXT(": Einsteigen"), Good);
@@ -592,7 +608,7 @@ void AFlightHUD::DrawHints(ACessnaPawn* P, float Alpha)
 		Add({ TEXT("pitch_down"), TEXT("roll_left"), TEXT("pitch_up"), TEXT("roll_right") }, TEXT("laufen"));
 		Add({ TEXT("throttle_up") }, TEXT("rennen"));
 		Add({ TEXT("jump") }, TEXT("springen"));
-		Add({ TEXT("use") }, TEXT("Modellflugzeug"));
+		Add({ TEXT("use") }, P->CanGetIn() ? TEXT("einsteigen") : TEXT("Modellflugzeug"));
 		Add({ TEXT("use_car") }, TEXT("RC-Auto"));
 	}
 	else
@@ -612,6 +628,7 @@ void AFlightHUD::DrawHints(ACessnaPawn* P, float Alpha)
 		}
 		if (P->Craft() == ECraft::Cessna) Add({ TEXT("flaps_up"), TEXT("flaps_down") }, TEXT("Klappen"));
 		if (P->IsRcCar()) Add({ TEXT("jump") }, TEXT("Handbremse"));
+		if (!P->IsModel() && P->CanGetOut()) Add({ TEXT("use") }, TEXT("aussteigen"));
 		if (P->IsJet()) Add({ TEXT("flaps_up"), TEXT("flaps_down") }, TEXT("Fahrwerk"));
 		Add({ TEXT("camera_next") }, TEXT("Kamera"));
 	}

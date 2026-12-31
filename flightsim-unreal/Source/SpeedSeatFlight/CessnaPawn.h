@@ -343,6 +343,11 @@ private:
 	void UpdateToyCheck(float Dt);      // WalkPawn.cpp
 	bool bToyCheck = false;
 	void UpdateCarCheck(float Dt);
+	/** -landcheck: touches down on Isla Tormenta, gets out, walks away and back, gets in and flies off; logged and with pictures, then it quits (LandCheck.cpp). */
+	void UpdateLandCheck(float Dt);
+	bool bLandCheck = false, bPressUse = false;
+	float LandFar = 0.f, LandWalked = 0.f, LandStuck = 0.f;
+	FVector LandLast = FVector::ZeroVector;
 	bool bCarCheck = false;
 	float CheckFast = 0.f;
 	bool bJetCamCheck = false;

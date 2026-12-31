@@ -42,6 +42,7 @@ backend needs no change; the Telemetry view shows "SpeedSeat Flight".
   Cessna (bank left = seat left, nose up = seat back); only jumps are smoothed out (`JetSeatCues.h`).
 - Time of day and how fast it runs: Esc → Tageszeit. Sound: Esc → Ton (5 volume sliders).
 - Arcade fight over Isla Tormenta (a game, nothing about it is meant to be realistic): who flies near is warned, then slow rockets with fat smoke trails come up. Turn away, fly under 60 m over the water, turn hard at the last moment, or disable the six launchers with the Eurofighter (missiles X, cannon Space, flares Y; two missiles or one good burst each, everything refills). The third hit ends the flight. Then you may land. Menu: "Garnison: friedlich / verteidigt sich", "Werfer wieder aufstellen".
+- Land anywhere, stand still and press G to get out: walk, run, explore, and press G beside the aircraft to get in and fly off again. The map shows where it is parked, the panel how far away. A hard landing is repaired meanwhile. Test: `-landcheck` (with `-aircraft=cessna|eurofighter`) plays such a visit on Isla Tormenta.
 - 31 easter eggs, 9 of them on Isla Tormenta, most of those only on foot: fly low, the HUD tells you when you found one (counter in the menu, saved).
 - Settings file: `Saved/settings.ini` ([telemetry] gains and signs, [graphics], [audio], [time], [eggs]).
 
