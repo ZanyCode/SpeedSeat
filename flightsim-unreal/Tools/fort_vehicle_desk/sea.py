@@ -415,6 +415,17 @@ def alongside(p):
             p.lathe([(.352, -.04), (.352, .04)], IRON, (x + k, y, .55), ALONG_X, 16)
             p.tube([(x + k, y, .90), (x + k * 1.2, -3.12, 2.6), (x + k * 1.2, -3.22, 3.23), (x + k * 1.2, -3.62, 3.25)], .022, IRON, 5)
     gangway(p, (-2.42, -3.62, 3.27), (-2.42, -1.12, 2.36), .30, .85)
+    # the crew's spring board on the other side: the walkable body of the ramp is part of the boat, which lies either way round, so it is there on both sides
+    a, b = Vector((-2.42, 1.12, 2.36)), Vector((-2.42, 3.62, 3.27))
+    d = (b - a).normalized()
+    up = Vector((0, -d.z, d.y))
+    p.hull([q + Vector((x, 0, 0)) + up * z for q in (a, b) for x in (-.29, .29) for z in (.01, .05)], TEAK, .004)
+    for t in (.80, .88, .96):                                                                    # strips of rough paint at its end
+        q = a.lerp(b, t)
+        p.hull([q + d * y + Vector((x, 0, 0)) + up * z for y in (-.05, .05) for x in (-.285, .285) for z in (.045, .056)], RED, 0)
+    for x in (-.24, .24):
+        p.tube([(-2.42 + x, 1.30, 2.30), (-2.42 + x, 2.25, 2.74)], .024, STEEL, 6)
+        p.tube([(-2.42 + x, 1.40, 1.75), (-2.42 + x, 2.60, 2.88)], .024, STEEL, 6)
 
 
 def mooring(p):
