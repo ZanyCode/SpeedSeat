@@ -42,6 +42,8 @@ public:
 	void Dust(uint32 Key, const FVector& Rear, const FVector& Vel, float Width);
 	/** Exhaust pipe of a running engine, Throttle 0..1 (pulling away: dark puffs). Ahead = X axis of the body, so that the headlights of a standing lorry point somewhere. */
 	void Exhaust(uint32 Key, const FVector& Pipe, const FVector& Vel, float Throttle, const FVector& Ahead = FVector::ZeroVector);
+	/** Headlights of any vehicle, every frame while they are on; shines only at night, without a real light. Lamps = middle between the two, Half = half their distance in cm. Exhaust does it for the lorries. */
+	void Headlight(uint32 Key, const FVector& Lamps, const FVector& Ahead, float Half);
 	/** Bow wave, spray and wake of a boat. Bow = at the waterline, Length and Beam in cm. */
 	void Wake(uint32 Key, const FVector& Bow, const FVector& Vel, float Length, float Beam);
 
@@ -78,6 +80,7 @@ private:
 	UPROPERTY() TObjectPtr<class UFortGlow> LampMap;                 // the light of all fixed lamps of the base in one
 	UPROPERTY() TObjectPtr<class UMaterialInstanceDynamic> MapLook;
 	UPROPERTY() TObjectPtr<class UTexture2D> LampTexture;
+	UPROPERTY() TObjectPtr<class UTexture2D> ColdTexture;
 	UPROPERTY() TArray<TObjectPtr<class USpotLightComponent>> Spots;
 	UPROPERTY() TArray<TObjectPtr<class UPointLightComponent>> Lights;
 };

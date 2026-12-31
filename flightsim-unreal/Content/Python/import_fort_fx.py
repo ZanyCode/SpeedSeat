@@ -30,20 +30,13 @@ float2 e = frac(U0 * float2(8.0, 4.0)) * 2.0 - 1.0;
 float alpha = 0.0;
 if (S.x > -0.5)
 {
-    // billows: a picture of heights that slides and boils inside the puff tears its edge and gives every bulge a lit and a shaded side. S.x = glow + 0.25 + 4 * number of the puff (0.25: these numbers are rounded on the way)
+    // soft smoke; a slow noise only frays its edge and opens a few thin places. S.x = glow + 0.25 + 4 * number of the puff (0.25: these numbers are rounded on the way)
     float num = floor(S.x * 0.25);
     float2 at = float2(frac(num * 0.618), frac(num * 0.381));
-    float4 n1 = Texture2DSample(N, NSampler, e * 0.26 + at + float2(0.0, Time * 0.030)), n2 = Texture2DSample(N, NSampler, e * 0.62 - at + float2(Time * 0.022, Time * 0.055));
-    float h = n1.r * 0.62 + n2.r * 0.38;
-    float body = saturate(a.a * 1.25 + 0.10 * (1.0 - dot(e, e)));
-    alpha = smoothstep(0.02, 0.78, body * 1.32 - (1.0 - h) * 0.55 - n2.a * 0.20) * C.a * soft;
-    float2 g = (n1.gb - 0.5) * 1.5 + (n2.gb - 0.5) * 1.9;
-    float3 nrm = normalize(float3(e.x * 0.75 - g.x * 1.6, -e.y * 0.75 + g.y * 1.6, 0.55));
-    float lit = saturate(dot(nrm, l) * 0.62 + 0.38);
-    float3 shade = lerp(0.30, 1.75, lit * lit);
-    light = SunCol.rgb * direct * shade + SkyCol.rgb * (0.65 * a.g + 0.55 * all) * lerp(0.60, 1.25, saturate(nrm.y * 0.5 + 0.5)) + (SunCol.rgb * max(Sun.z, 0.0) * 0.10 + SkyCol.rgb * 0.15) * b.g;
-    light *= lerp(0.62, 1.15, h);      // creases
-    light += float3(1.0, 0.36, 0.09) * max(S.x - 0.3 - 4.0 * num, 0.0) * Fire * 0.25 * (b.g + 0.3 * all) * lerp(0.4, 1.7, saturate(0.5 - nrm.y * 0.6));      // the fire shines from below
+    float n = Texture2DSampleLevel(N, NSampler, e * 0.20 + at + float2(0.0, Time * 0.025), 2.0).r * 0.6 + Texture2DSampleLevel(N, NSampler, e * 0.47 - at + float2(Time * 0.02, Time * 0.045), 2.0).r * 0.4;
+    alpha = a.a * C.a * soft * lerp(1.0, smoothstep(0.25, 0.75, n + (a.a - 0.45) * 0.55), 0.75);
+    light *= 0.80;      // never brighter than the clouds behind it
+    light += float3(1.0, 0.36, 0.09) * max(S.x - 0.3 - 4.0 * num, 0.0) * Fire * 0.25 * (b.g + 0.3 * all);
 }
 light += float3(1.0, 0.88, 0.70) * max(-M.y, 0.0) * (0.5 * all + 0.5 * a.g);      // lamps beside it
 float r2 = saturate(1.0 - dot(e, e));
@@ -109,7 +102,7 @@ float cone = U3.x < -1.5 ? 1.0 : saturate((dot(normalize(Dir), to) - U3.x) / max
 float3 base = Base.rgb;
 bool own = max(base.r, max(base.g, base.b)) < 0.006;
 if (own) base = U3.y > 1e4 ? 0.05 : 0.0;      // the arc in the workshop, whose walls carry their light in them and have no colour here
-return base * C.rgb * ((U3.y < 0.0 ? U1.y : U1.y * 1e4 / (dd + U3.y)) * w * w * cone * cone * (U3.x < -1.5 ? 1.0 : 0.90 + 0.10 * sin(to.x * 23.0 + 5.0 * sin(to.y * 9.0)) * sin(to.y * 19.0 + 4.0 * sin(to.x * 11.0))) * (own || dot(Nrm.xyz, Nrm.xyz) < 0.1 ? 0.5 : U3.x < -1.5 ? saturate((dot(n, -to) + 0.3) / 1.3) : saturate(dot(n, -to))) / 3.14159);
+return base * C.rgb * ((U3.y < 0.0 ? U1.y : U1.y * 1e4 / (dd + U3.y)) * w * w * cone * cone * (U3.x < -1.5 ? 1.0 : 0.90 + 0.10 * sin(to.x * 23.0 + 5.0 * sin(to.y * 9.0)) * sin(to.y * 19.0 + 4.0 * sin(to.x * 11.0))) * (own || dot(Nrm.xyz, Nrm.xyz) < 0.1 ? 0.5 : U3.x < -1.5 ? saturate((dot(n, -to) + 0.3 + step(0.2, C.b) * exp(-dd / 9e4)) / 1.3) : saturate(dot(n, -to))) / 3.14159);
 """
 
 # the fixed lamps of the base together: the map (FortEffects.cpp, MakeLampMap) holds direction times strength one metre over the ground, and the height of the ground
@@ -121,7 +114,7 @@ float e = length(l.xyz), h = d.z - l.w;
 float3 base = Base.rgb;
 if (max(base.r, max(base.g, base.b)) < 0.006) base = 0.0;      // rooms carry their light in them
 float side = dot(Nrm.xyz, Nrm.xyz) < 0.1 ? 0.5 * e : max(dot(Nrm.xyz, l.xyz) + 0.3 * e, 0.0) / 1.3;
-float3 tint = lerp(float3(1.0, 0.66, 0.32), float3(1.0, 0.82, 0.56), saturate(e / 12.0));      // the strong ones are the masts
+float3 tint = lerp(float3(1.0, 0.60, 0.25), float3(0.74, 0.88, 1.0), Texture2DSampleLevel(W, WSampler, saturate(uv), 0.0).r);      // amber lamps, white masts
 return base * tint * side * U1.y * smoothstep(15.0, 5.0, h) * smoothstep(-6.0, -2.0, h) / 3.14159;
 """
 
@@ -269,6 +262,11 @@ def glow_material(name="M_FortGlow", code=GLOW, lamps=False):
         t.set_editor_property("texture", unreal.load_asset(f"{DEST}/T_FortFxB"))      # stands in until the game has made the map
         t.set_editor_property("sampler_type", E.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR)
         more["M"] = t
+        t = B.expr(m, E.MaterialExpressionTextureObjectParameter, -900, 1360)
+        t.set_editor_property("parameter_name", "Cold")
+        t.set_editor_property("texture", unreal.load_asset(f"{DEST}/T_FortFxB"))
+        t.set_editor_property("sampler_type", E.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR)
+        more["W"] = t
     r = B.hlsl(m, code, {**more,
         "R": rel, "U0": uv(m, 0, 300), "U1": uv(m, 1, 380), "U2": uv(m, 2, 460), "U3": uv(m, 3, 540), "Dir": B.expr(m, E.MaterialExpressionVertexNormalWS, -900, 620),
         "SD": B.expr(m, E.MaterialExpressionSceneDepth, -900, 780), "PD": B.expr(m, E.MaterialExpressionPixelDepth, -900, 860), "C": B.expr(m, E.MaterialExpressionVertexColor, -900, 940),
