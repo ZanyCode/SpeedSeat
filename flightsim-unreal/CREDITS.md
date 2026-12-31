@@ -94,7 +94,7 @@ Unreal Engine 5.9, © Epic Games (Unreal Engine EULA).
 Buildings, boats, vehicles and furniture: own models (`Tools/build_buildings.py` and the scripts it calls). Their surfaces, the streets and the apron are made by `Tools/make_kit_textures.py` from Poly Haven (CC0): box_profile_metal_sheet, concrete_block_wall, concrete_floor_worn_001, concrete_wall_008, denim_fabric_03, dirt, distressed_painted_planks, gravelly_sand, painted_plaster_wall, raked_dirt, reed_roof_04, rustic_stone_wall, rusty_metal_02, sandy_gravel, weathered_brown_planks, weathered_plank_siding, worn_asphalt, worn_corrugated_iron.
 
 ## Microsoft Rocketbox avatars (MIT, https://github.com/microsoft/Microsoft-Rocketbox)
-Bodies, heads, clothes and their textures of the villagers, the airfield staff, the other player, the driver of the jeep and the pilot of the Cessna (`Tools/people_rb.py`, `Tools/build_people.py`, `Tools/build_crew.py`; downloaded by `Tools/fetch_people.py`). Poses, skin tones and colours were changed; hats, scarves, headset, baskets, crate and broom are own work. The licence asks for this notice in every copy:
+Bodies, heads, clothes and their textures of the villagers, the airfield staff, the other player, the driver of the jeep, the pilot of the Cessna and the garrison of the military island (`Tools/people_rb.py`, `Tools/build_people.py`, `Tools/build_crew.py`, `Tools/build_fort_people.py`; downloaded by `Tools/fetch_people.py`). Poses, skin tones and colours were changed; hats, scarves, headset, baskets, crate and broom are own work. The licence asks for this notice in every copy:
 
 > MIT License
 >

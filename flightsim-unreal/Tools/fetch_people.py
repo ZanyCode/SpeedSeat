@@ -1,7 +1,8 @@
 """Downloads what the people are made of, as data only: villagers and airfield staff are Microsoft Rocketbox avatars (MIT) in Downloads/rocketbox
 (about 2 GB), the crew is MakeHuman (everything used is CC0) in Downloads/makehuman (about 1 GB):
 
-    python -I Tools/fetch_people.py
+    python -I Tools/fetch_people.py                 everything
+    python -I Tools/fetch_people.py --garrison      only the soldiers and the cook of the military island (988 MB)
 
 base mesh, skeleton, weights and shapes from github.com/makehumancommunity/makehuman (makehuman/data, CC0 1.0, see its LICENSE.md), clothes, hair
 and skins from the official asset packs (static.makehumancommunity.org/assets/assetpacks.html). A pack can hold single works under CC-BY:
@@ -11,6 +12,7 @@ import glob
 import json
 import os
 import shutil
+import sys
 import urllib.request
 import zipfile
 
@@ -25,13 +27,14 @@ ROCKETBOX = "https://raw.githubusercontent.com/microsoft/Microsoft-Rocketbox/094
 AVATARS = {"Adults": """Male_Adult_01 Male_Adult_03 Male_Adult_06 Male_Adult_08 Male_Adult_09 Male_Adult_11 Male_Adult_12 Male_Adult_14 Male_Adult_15 Male_Adult_16 Male_Adult_17
 Female_Adult_02 Female_Adult_03 Female_Adult_08 Female_Adult_11 Female_Adult_13 Female_Adult_17 Female_Party_02""", "Children": "Male_Child_02",
            "Professions": "Wood_Male_01 Construction_Male_02 Construction_Male_03 Construction_Male_08 Business_Female_01 Business_Male_05 Business_Male_06 Sports_Male_03 Sports_Male_04 Sports_Female_02 Medical_Female_01 Pilot_Male_03"}
+GARRISON = "Military_Male_01 Military_Male_02 Military_Male_03 Military_Male_04 Military_Male_05 Military_Male_06 Military_Female_01 Military_Female_02 Chef_Female_01"
 
 
-def rocketbox():
+def rocketbox(names):
     dest = os.path.join(os.path.dirname(DEST), "rocketbox")
     get(ROCKETBOX + "LICENSE.md", os.path.join(dest, "LICENSE.md"))
     tree = json.load(urllib.request.urlopen("https://api.github.com/repos/microsoft/Microsoft-Rocketbox/git/trees/" + ROCKETBOX.split("/")[-2] + "?recursive=1"))["tree"]
-    want = {n for v in AVATARS.values() for n in v.split()}
+    want = set(names)
     for t in tree:
         p = t["path"].split("/")
         if len(p) > 5 and p[:2] == ["Assets", "Avatars"] and p[3] in want and p[-1].endswith((".fbx", ".tga")) and not p[-1].endswith("_facial.fbx"):
@@ -48,7 +51,9 @@ def get(url, path):
 
 
 def main():
-    rocketbox()
+    if "--garrison" in sys.argv:
+        return rocketbox(GARRISON.split())
+    rocketbox([n for v in AVATARS.values() for n in v.split()] + GARRISON.split())
     for a, b in BASE.items():
         get(RAW + a, os.path.join(DEST, b))
     root = "makehuman/data/targets/"
