@@ -62,7 +62,11 @@ void AFlightHUD::DrawJetHud(ACessnaPawn* P)
 	{
 		if (FMath::Abs(G.X) > Hw || G.Y < Bottom || G.Y > Top) return;
 		const FVector2D Q = Screen(G);
-		HudText::Draw(Canvas, S, Q.X, Q.Y, HeightCm * PxCm * 0.95f, Col, EWeight::SemiBold, Align, 0.7f);   // dark edge: readable over bright grass
+		const float Px = HeightCm * PxCm * 0.95f;
+		HudText::Draw(Canvas, S, Q.X, Q.Y, Px, Col, EWeight::SemiBold, Align, 0.7f);   // dark edge: readable over bright grass
+		if (!Fight.bArms) return;
+		const float Wt = HudText::Width(S, Px, EWeight::SemiBold);
+		Take((Q.X - Wt * Align - 6.f) / Scale, (Q.Y - Px * 0.6f) / Scale, (Wt + 12.f) / Scale, Px * 1.2f / Scale);      // the signs of the fight keep off
 	};
 
 	float Roll, Pitch, Heading;
@@ -77,7 +81,7 @@ void AFlightHUD::DrawJetHud(ACessnaPawn* P)
 	const int32 Mid = FMath::RoundToInt(Pitch / 5.f) * 5;
 	for (int32 D = Mid - 15; D <= Mid + 15; D += 5)
 	{
-		if (FMath::Abs(D) > 85) continue;
+		if (FMath::Abs(D) > 85 || (D != 0 && Fight.bArms && Fight.bTarget)) continue;      // a target in view: only the horizon stays
 		const float In = 2.2f, Outer = D == 0 ? 10.f : 5.f;
 		for (float S : { -1.f, 1.f })
 		{

@@ -6,6 +6,7 @@
 #include "FlightEggs.h"
 #include "FlightGameMode.h"
 #include "FlightHUD.h"
+#include "FortState.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -228,6 +229,93 @@ void ACessnaPawn::MenuCamera(FMinimalViewInfo& Out) const
 
 // ------------------------------------------------------------------ -menushots ---
 
+/** Pictures of the displays of the arcade fight: sets the state for one of them in every frame and holds the aircraft where it is. */
+static void PoseFight(ACessnaPawn& P, const FString& Name, float Time, TFunctionRef<double(const FVector&)> GroundDown, TFunctionRef<void()> Sync)
+{
+	UFortState* F = UFortState::Get(&P);
+	if (!F) return;
+	auto Is = [&](const TCHAR* Part) { return Name.Contains(Part); };
+	const bool bJet = P.Model.bJet, bWon = Is(TEXT("geschafft")) || Is(TEXT("offen"));
+	F->bPosed = true;
+	F->bHostile = true;
+	if (F->Sites.Num() != 6)
+	{
+		// as in Tools/fort_layout.json, m from the middle of the island
+		struct FAt { const TCHAR* Name; double N, E; };
+		static const FAt At[6] = { { TEXT("Nordkap"), 900, -760 }, { TEXT("Westkap"), -820, -1040 }, { TEXT("Mole"), -180, -760 }, { TEXT("Gipfel"), 1020, 330 }, { TEXT("Ostküste"), 150, 1050 }, { TEXT("Südost"), -1080, 1010 } };
+		F->Sites.Reset();
+		for (int32 i = 0; i < 6; ++i)
+		{
+			FFortSite S;
+			S.Id = i + 1;
+			S.Name = At[i].Name;
+			S.Pos = UFortState::Centre + FVector(At[i].N, At[i].E, 0.0) * 100.0;
+			FVector Ned = ACessnaPawn::UeToNed(S.Pos);
+			Ned.Z = -1000.0;
+			S.Pos.Z = -GroundDown(Ned) * 100.0 + 300.0;
+			F->Sites.Add(S);
+		}
+	}
+	const bool bLate = Time > 0.8f;      // what is told when it happens needs a moment before
+	const int32 Off = bWon ? (bLate ? 6 : 5) : Is(TEXT("werfer_aus")) ? (bLate ? 3 : 2) : Is(TEXT("gruss")) || Is(TEXT("gesehen")) ? 0 : 2;
+	for (int32 i = 0; i < 6; ++i) F->Sites[i].bAlive = !(i == 1 ? Off > 0 : i == 4 ? Off > 1 : i == 2 ? Off > 2 : i == 0 ? Off > 3 : i == 3 ? Off > 4 : Off > 5);
+	F->Alert = bWon && bLate ? EFortAlert::Disarmed : Is(TEXT("gruss")) ? EFortAlert::Calm : EFortAlert::Alarm;
+
+	const bool bRocket = Is(TEXT("rakete")), bNow = Is(TEXT("jetzt"));
+	const bool bNear = Is(TEXT("cockpit")) || Is(TEXT("kanone")) || Is(TEXT("leer")) || Is(TEXT("zielt"));
+	if (!Name.StartsWith(TEXT("kampf_karte")))
+	{
+		// from the west towards the Nordkap; close by with the target in view
+		const FVector Site = ACessnaPawn::UeToNed(F->Sites[0].Pos);
+		const double Back = Is(TEXT("gruss")) ? 6200.0 : bNear ? (bJet ? 2300.0 : 2600.0) : 3300.0;
+		const FVector Ned(Site.X - (bNear ? 130.0 : -60.0), Site.Y - Back, Site.Z - (bNear ? 170.0 : 260.0));
+		P.Model.ResetAirborne(Ned, bNear ? 88.f : 95.f, bJet ? 150.f : 55.f);
+		P.Model.Controls.Throttle = 0.65f;
+		Sync();
+	}
+	const FVector Me = P.GetActorLocation(), Ahead = P.GetActorForwardVector(), Right = P.GetActorRightVector();
+	F->Warning = bWon || Is(TEXT("gruss")) || Is(TEXT("werfer_aus")) ? 0 : Is(TEXT("gesehen")) || Is(TEXT("leer")) ? 1 : bRocket || bNow ? 3 : Is(TEXT("treffer")) && bLate ? 1 : 2;
+	for (FFortSite& S : F->Sites)
+	{
+		const FRotator To = (Me - S.Pos).Rotation();
+		S.AimYawDeg = S.Id == 1 ? float(To.Yaw) : 40.f * S.Id;
+		S.AimPitchDeg = S.Id == 1 ? float(To.Pitch) : 20.f;
+	}
+	F->Threats.Reset();
+	auto Threat = [&](const FVector& Pos, float ToGo, bool bAtPlayer)
+	{
+		FFortThreat T;
+		T.Id = F->Threats.Num() + 1;
+		T.Pos = Pos;
+		T.Vel = (bAtPlayer ? Me - Pos : F->Sites[0].Pos - Pos).GetSafeNormal() * 25000.0;
+		T.TimeToGo = ToGo;
+		T.bAtPlayer = bAtPlayer;
+		T.Site = 1;
+		F->Threats.Add(T);
+	};
+	if (bRocket || Is(TEXT("karte_tormenta"))) Threat(Me - Ahead * 60000.0 - Right * 120000.0 - FVector(0, 0, 15000.0), 5.6f, true);
+	if (bNow) { Threat(Me + Ahead * 52000.0 + Right * 9000.0 - FVector(0, 0, 3000.0), 2.4f, true); Threat(Me + Right * 110000.0 - FVector(0, 0, 12000.0), 6.f, true); }
+	if (Is(TEXT("karte"))) for (FFortThreat& T : F->Threats) T.Pos = F->Sites[0].Pos + FVector(20000.0, -60000.0, 20000.0);
+	F->Hits = Is(TEXT("treffer")) && bLate ? (bJet ? 2 : 1) : Is(TEXT("leer")) ? 1 : 0;
+	F->MendIn = F->Hits ? FMath::Max(0.f, 24.f - Time) : 0.f;
+	F->PlayerDamage = F->Hits * 0.5f;
+
+	FFortArms& A = F->Arms;
+	A = FFortArms();
+	A.bShown = bJet;
+	A.MissilesFull = 4; A.RoundsFull = 300; A.FlaresFull = 6;
+	const bool bEmpty = Is(TEXT("leer"));
+	A.Missiles = bEmpty ? 0 : 3; A.Rounds = bEmpty ? 0 : 212; A.Flares = bEmpty ? (bLate && Time > 3.6f ? 1 : 0) : 5;
+	if (bJet && bNear)
+	{
+		A.Target = 1;
+		A.Lock = Is(TEXT("feuer")) || Is(TEXT("kanone")) ? 1.f : 0.6f;
+		A.bInRange = true;
+		if (Is(TEXT("kanone")) || Is(TEXT("feuer"))) { A.Aim = F->Sites[0].Pos + FVector(0.0, 2500.0, 0.0) - Right * 4500.0; A.bCannonOn = Is(TEXT("kanone")); }
+		if (Is(TEXT("kanone"))) Threat(Me + Ahead * 90000.0, 99.f, false);
+	}
+}
+
 /**
  * -menushots[=preset] [-menuonly=<parts of names, + between them>]: every page of the menu, then the instruments of every
  * vehicle, into <Saved>/Screenshots; ends with a check of Esc. -menupics: the pictures the menu itself shows instead
@@ -271,6 +359,18 @@ void ACessnaPawn::UpdateMenuShots(float Dt)
 			// the small map: with north up, in the cockpit, and with the greeting of the second island
 			Steps.Add({ TEXT("mini_norden_cessna"), FString(), FString(), TEXT("cessna"), true, 0, 5.f });
 			Steps.Add({ TEXT("mini_cockpit_eurofighter"), FString(), FString(), TEXT("eurofighter"), true, 0, 5.f });
+			// the arcade fight: every state of its displays, posed (PoseFight); only on request, it is no part of the menu
+			FString Asked;
+			if (FParse::Value(FCommandLine::Get(), TEXT("menuonly="), Asked) && Asked.Contains(TEXT("kampf")))
+			{
+				for (const TCHAR* N : { TEXT("gruss"), TEXT("1_gesehen"), TEXT("2_zielt"), TEXT("3_rakete"), TEXT("4_jetzt"), TEXT("5_treffer"), TEXT("6_cockpit"), TEXT("9_geschafft") })
+					Steps.Add({ FString(TEXT("kampf_cessna_")) + N, FString(), FString(), TEXT("cessna"), true, 0, 4.f });
+				for (const TCHAR* N : { TEXT("gruss"), TEXT("1_gesehen"), TEXT("2_zielt"), TEXT("3_rakete"), TEXT("4_jetzt"), TEXT("5_treffer"), TEXT("6_cockpit_ziel"), TEXT("6_cockpit_feuer"), TEXT("6_cockpit_rakete"), TEXT("7_kanone"), TEXT("7_leer"), TEXT("8_werfer_aus"), TEXT("9_geschafft") })
+					Steps.Add({ FString(TEXT("kampf_eurofighter_")) + N, FString(), FString(), TEXT("eurofighter"), true, 0, 4.f });
+				Steps.Add({ TEXT("kampf_karte_beide"), TEXT("page_map"), TEXT("mappart_0"), TEXT("cessna"), false, 0, 2.5f });
+				Steps.Add({ TEXT("kampf_karte_tormenta"), TEXT("page_map"), TEXT("mappart_2"), FString(), false, 0, 2.5f });
+				Steps.Add({ TEXT("kampf_karte_offen"), TEXT("page_map"), TEXT("mappart_2"), FString(), false, 0, 2.5f });
+			}
 			for (const FCraftInfo& C : CraftList()) Steps.Add({ FString(TEXT("tormenta_")) + C.Key, FString(), FString(), C.Key, C.StartAir != nullptr, 0, 6.f });
 		}
 		FString Only;
@@ -282,6 +382,7 @@ void ACessnaPawn::UpdateMenuShots(float Dt)
 		}
 	}
 
+	auto Pose = [&](const FString& Name) { PoseFight(*this, Name, MenuShotTime, [&](const FVector& Ned) { return double(QueryGround(Ned).GroundDown); }, [&]() { SyncTransform(); }); };
 	const bool bFirst = MenuShotStep == 0;
 	MenuShotTime += FApp::GetDeltaTime();
 	const int32 I = MenuShotStep / 2;
@@ -307,6 +408,10 @@ void ACessnaPawn::UpdateMenuShots(float Dt)
 					SyncTransform();
 				}
 			}
+			Hud->ResetFight();
+			const bool bFight = S.Name.StartsWith(TEXT("kampf_"));
+			if (UFortState* F = UFortState::Get(this); F && !bFight && F->bPosed) { F->bPosed = false; F->Rearm(); }
+			if (bFight) Pose(S.Name);
 			const bool bFort = S.Name.StartsWith(TEXT("tormenta_"));
 			if (bFort)
 			{
@@ -321,9 +426,9 @@ void ACessnaPawn::UpdateMenuShots(float Dt)
 				if (S.bAir) Model.Controls.Throttle = 0.65f;
 				SyncTransform();
 			}
-			CameraMode = S.Name.StartsWith(TEXT("mini_cockpit")) ? EFlightCamera::Cockpit : EFlightCamera::Chase;
+			CameraMode = S.Name.StartsWith(TEXT("mini_cockpit")) || S.Name.Contains(TEXT("_cockpit")) ? EFlightCamera::Cockpit : EFlightCamera::Chase;
 			Hud->SetMiniMap(S.Name.StartsWith(TEXT("mini_norden")) ? 0 : 1);
-			Hud->ShowFortHint(bFort);
+			Hud->ShowFortHint(bFort || S.Name.Contains(TEXT("_gruss")));
 			if (AFlightEggs* Eg = AFlightEggs::Get(GetWorld()))
 			{
 				static const TSet<FName> Own = Eg->Found;      // the player's own ones come back with the next picture
@@ -331,7 +436,7 @@ void ACessnaPawn::UpdateMenuShots(float Dt)
 				if (S.Name.Contains(TEXT("entdeckt"))) for (const AFlightEggs::FEgg& E : Eg->Eggs) Eg->Found.Add(E.Id);
 			}
 			Hud->bNothing = S.Click == TEXT("nothing");
-			bAutopilot = S.bAir && !Hud->bNothing;
+			bAutopilot = S.bAir && !Hud->bNothing && !bFight;
 			Hud->ShowHints(S.Hints != 0);
 			if (!S.Click.IsEmpty() && !S.bAir)
 			{
@@ -354,6 +459,7 @@ void ACessnaPawn::UpdateMenuShots(float Dt)
 		}
 		else
 		{
+			if (S.Name.StartsWith(TEXT("kampf_"))) Pose(S.Name);
 			// in the air: a few seconds of flight first, then the menu stops the picture
 			if (S.bAir && !S.Click.IsEmpty() && !bMenuOpen && MenuShotTime > 0.4f)
 			{

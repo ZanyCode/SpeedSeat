@@ -8,6 +8,7 @@
 class ACessnaPawn;
 class UTexture2D;
 enum class ECraft : uint8;
+enum class EFortAlert : uint8;
 
 /** Instruments (FlightHUD.cpp) and the menu (FlightMenu.cpp), drawn on the canvas. */
 UCLASS()
@@ -38,6 +39,7 @@ public:
 	void FocusOn(FName Id) { Focus = Id; }      // -menushots
 	bool bNothing = false;
 	/** -menushots: the greeting of Isla Tormenta, and how the small map is turned for a picture. */
+	void ResetFight() { Fight = FFight(); }      // -menushots: the next picture has its own story
 	void ShowFortHint(bool bOn) { FortHint = bOn ? FortHintTime : 0.f; bFortSeen = true; }
 	void SetMiniMap(int32 Mode) { MiniMap = Mode; MapRange = 0.f; }
 
@@ -141,6 +143,37 @@ private:
 	/** Once, when the second island comes near: what it is. */
 	void DrawFortHint(ACessnaPawn* P);
 	void DrawCalibrationNote(ACessnaPawn* P);
+
+	// ---- the arcade fight of Isla Tormenta (FortHud.cpp; it only reads UFortState) ----
+	/** What the displays remember from one frame to the next. */
+	struct FFight
+	{
+		int32 Level = 0;                         // step that is shown: 0 nothing, 1 seen, 2 a launcher aims, 3 a rocket comes
+		float Hold = 0.f, TimeToGo = 99.f;
+		bool bRocket = false, bZone = false, bArms = false, bTarget = false, bGoal = false, bKnown = false;
+		FVector From = FVector::ZeroVector;      // where the danger is, cm
+		int32 Sector = 0, SiteId = 0, Rockets = 0;
+		FString Site, OffName;
+		int32 Hits = 0;
+		float MendAll = 0.f;                     // s the whole repair takes, for the bar
+		float Hit = 0.f, Dodged = 0.f, SiteOff = 0.f, Won = 0.f, Mended = 0.f;      // s these messages stay
+		uint32 Alive = 0;
+		EFortAlert Alert = EFortAlert(0);
+		int32 Load[3] = { 0, 0, 0 };
+		float Refill[3] = { 0.f, 0.f, 0.f };
+	} Fight;
+	static constexpr float WonTime = 10.f;       // s
+	TArray<FBox2D> Taken;                        // where text stands already in this frame
+	void UpdateFight(ACessnaPawn* P);
+	void DrawFightWarning(ACessnaPawn* P);
+	void DrawFightMarks(ACessnaPawn* P);
+	bool OnScreen(const FVector& World, FVector2D& Out) const;
+	void Take(float X, float Y, float W, float H);
+	bool Place(const FVector2D& O, float Off, const FVector2D& Size, FVector2D& Out);
+	/** Key or button of an action, short; empty = none. */
+	FString ActionKey(ACessnaPawn* P, FName Action) const;
+	/** Danger zone, launchers and rockets on a map; Names: where the launchers of the large map are, for their names. */
+	void AddFightSymbols(FCanvasPen& Pen, const FFlightMap::FView& V, float S, bool bZoneFill);
 
 	// ---- menu ----
 	void DrawMenu(ACessnaPawn* P);

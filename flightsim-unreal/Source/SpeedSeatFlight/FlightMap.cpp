@@ -78,6 +78,16 @@ namespace
 		Pen.Disk(O + FVector2D(0, -0.20) * S, S * 0.20f, Dark);
 	}
 
+	/** A launcher: red sign with a white arrow up; out of action: grey with a cross. */
+	void Launcher(FCanvasPen& Pen, const FVector2D& O, float S, bool bAlive)
+	{
+		Pen.Disk(O, S * 1.32f, Shade);
+		Pen.Disk(O, S * 1.08f, bAlive ? Warn : FLinearColor(0.16f, 0.19f, 0.22f));
+		if (bAlive) { Pen.Tri(O + FVector2D(0, -0.66) * S, O + FVector2D(0.62, 0.42) * S, O + FVector2D(-0.62, 0.42) * S, White); return; }
+		const FLinearColor Grey(0.62f, 0.68f, 0.74f);
+		for (const double K : { -1.0, 1.0 }) Pen.Line(O - FVector2D(0.45, 0.45 * K) * S, O + FVector2D(0.45, 0.45 * K) * S, Grey, FMath::Max(1.4f, S * 0.26f));
+	}
+
 	void EggDot(FCanvasPen& Pen, const FVector2D& O, float Unit)
 	{
 		Pen.Disk(O, 6.5f * Unit, Shade);
@@ -348,6 +358,7 @@ void AFlightHUD::DrawMiniMap(ACessnaPawn* P)
 		for (const AFlightEggs::FEgg& E : Eg->Eggs)
 			if (Eg->Found.Contains(E.Id))
 				if (const FVector2D Q = M.At(E.Pos.X * 0.01, E.Pos.Y * 0.01); M.Inside(Q, 8.0 * Scale)) EggDot(Pen, Q, 0.8f * Scale);
+	AddFightSymbols(Pen, M, Scale, true);
 	AddMapSymbols(Pen, M, P, 11.f * Scale);
 
 	Arrow(Pen, M.Mid, M.Dir(Heading), 12.f * Scale, White);
@@ -369,13 +380,26 @@ void AFlightHUD::DrawMiniMap(ACessnaPawn* P)
 	Pen.Line(FVector2D(Sx, Sy), FVector2D(Sx + Sw, Sy), White, 2.f * Scale);
 
 	struct FTarget { double N, E; bool bFort; };
-	const FTarget Targets[] = { { Map.Runways[0].N, Map.Runways[0].E, false }, { Map.FortN, Map.FortE, true } };
+	const UFortState* F = UFortState::Get(this);
+	const bool bOpen = F && F->bHostile && F->Alert == EFortAlert::Disarmed;      // now the runway there is where one wants to go
+	const FTarget Targets[] = { { Map.Runways[0].N, Map.Runways[0].E, false }, { bOpen ? Map.Runways.Last().N : Map.FortN, bOpen ? Map.Runways.Last().E : Map.FortE, true } };
 	const float Ty = Y + Size + Strip * 0.5f;
 	for (int32 i = 0; i < 2; ++i)
 	{
 		const FVector2D D(Targets[i].N - M.N, Targets[i].E - M.E), O = FVector2D(X + 27.f + i * Size * 0.5f, Ty) * Scale;
 		Tip(O, M.Dir(FMath::RadiansToDegrees(FMath::Atan2(D.Y, D.X))), 5.0, 17.5, 8.0, White);
 		Sign(Pen, O, 8.5f * Scale, Targets[i].bFort);
+		if (bOpen && Targets[i].bFort) Pen.Arc(O, 12.f * Scale, 2.5f * Scale, 0.f, 360.f, Good, Good);
+	}
+	// near the island: how many launchers are left, a strip of its own below
+	const bool bCount = F && F->bHostile && F->Sites.Num() > 0 && FVector2D(Map.FortN - M.N, Map.FortE - M.E).SizeSquared() < 9000.0 * 9000.0;
+	if (bCount)
+	{
+		const float Cy = Y + Size + Strip + 6.f, Ch = 36.f;
+		Pen.RoundBox(X * Scale, Cy * Scale, Size * Scale, Ch * Scale, R, FLinearColor(0.006f, 0.014f, 0.028f, 0.94f));
+		Pen.RoundFrame(X * Scale, Cy * Scale, Size * Scale, Ch * Scale, R, FMath::Max(1.f, 1.5f * Scale), Fade(bOpen ? Good : Edge, 0.55f), Fade(bOpen ? Good : Edge, 0.35f));
+		const int32 Num = F->Sites.Num();
+		for (int32 i = 0; i < Num; ++i) Launcher(Pen, FVector2D(X + Size - 18.f - (Num - 1 - i) * 19.f, Cy + Ch * 0.5f) * Scale, 6.5f * Scale, F->Sites[i].bAlive);
 	}
 	Pen.RoundFrame(X * Scale, Y * Scale, Size * Scale, (Size + Strip) * Scale, R, FMath::Max(1.f, 1.5f * Scale), Fade(Edge, 0.55f), Fade(Edge, 0.35f));
 	Pen.Flush(Canvas);
@@ -383,6 +407,57 @@ void AFlightHUD::DrawMiniMap(ACessnaPawn* P)
 	HudText::Draw(Canvas, Round < 1000.f ? FString::Printf(TEXT("%.0f m"), Round) : FString::Printf(TEXT("%.0f km"), Round * 0.001f), Sx, Sy - 11.f * Scale, 15.f * Scale, White, EWeight::SemiBold);
 	for (int32 i = 0; i < 2; ++i)
 		HudText::Draw(Canvas, Far(FVector2D(Targets[i].N - M.N, Targets[i].E - M.E).Size()), (X + 51.f + i * Size * 0.5f) * Scale, Ty * Scale, 18.f * Scale, White, EWeight::SemiBold);
+	if (bCount)
+		HudText::Draw(Canvas, bOpen ? FString(TEXT("Landen ist frei")) : FString::Printf(TEXT("Werfer %d von %d"), F->SitesLeft(), F->Sites.Num()), (X + 14.f) * Scale, (Y + Size + Strip + 24.f) * Scale, 18.f * Scale, White, EWeight::SemiBold);
+}
+
+/** Danger zone, launchers and what is in the air. S = one point of the layout in pixels. */
+void AFlightHUD::AddFightSymbols(FCanvasPen& Pen, const FFlightMap::FView& V, float S, bool bZoneFill)
+{
+	const UFortState* F = UFortState::Get(this);
+	if (!F || !F->bHostile || F->Sites.Num() == 0) return;
+	const FVector2D C(UFortState::Centre.X * 0.01, UFortState::Centre.Y * 0.01);
+	const double R = UFortState::DangerRadiusM;
+	if (F->Alert != EFortAlert::Disarmed && V.Seen().ExpandBy(R).IsInside(C))
+	{
+		constexpr int32 Num = 72;
+		const FVector2D O = V.At(C.X, C.Y);
+		TArray<FVector2D> P;
+		for (int32 i = 0; i < Num; ++i) P.Add(O + FVector2D(FMath::Sin(2.0 * PI * i / Num), -FMath::Cos(2.0 * PI * i / Num)) * R / V.MPerPx);
+		if (bZoneFill) FFlightMap::AddShape(Pen, V, P, FLinearColor(1.f, 0.06f, 0.03f, 0.13f));
+		// dashed, so that it is no road and no coast
+		for (int32 i = 0; i < Num; i += 2)
+		{
+			FVector2D A = P[i], B = P[i + 1];
+			if (FFlightMap::Clip(V, A, B, 2.0 * S)) Pen.Line(A, B, FLinearColor(1.f, 0.16f, 0.09f, 0.95f), 2.6f * S);
+		}
+	}
+	if (F->Alert == EFortAlert::Disarmed)
+	{
+		// the way is free: the runway there in green
+		const FFlightMap::FRunway& Rw = FFlightMap::Get().Runways.Last();
+		const FVector2D Q = V.At(Rw.N, Rw.E);
+		const float Rad = FMath::Max(17.f * S, float(Rw.Length * 0.5 / V.MPerPx) + 9.f * S);
+		if (V.Inside(Q, Rad + 3.f * S)) Pen.Arc(Q, Rad, 3.f * S, 0.f, 360.f, Good, Good);
+	}
+	for (const FFortSite& T : F->Sites)
+		if (const FVector2D Q = V.At(T.Pos.X * 0.01, T.Pos.Y * 0.01); V.Inside(Q, 9.0 * S)) Launcher(Pen, Q, 7.5f * S, T.bAlive);
+	for (const FFortThreat& T : F->Threats)
+	{
+		const FVector2D Q = V.At(T.Pos.X * 0.01, T.Pos.Y * 0.01);
+		if (!V.Inside(Q, 7.0 * S)) continue;
+		// his own are blue; a red one with a white rim is on its way to him. The tail shows where it came from
+		const FVector2D Vel(T.Vel.X, T.Vel.Y);
+		const FLinearColor Col = T.bAtPlayer ? Warn : Blue;
+		if (Vel.SizeSquared() > 1.0)
+		{
+			FVector2D A = Q, B = Q - V.Dir(FMath::RadiansToDegrees(FMath::Atan2(Vel.Y, Vel.X))) * 13.0 * S;
+			if (FFlightMap::Clip(V, A, B, 2.0 * S)) { Pen.Line(A, B, Shade, 5.f * S); Pen.Line(A, B, Fade(Col, 0.8f), 2.5f * S); }
+		}
+		Pen.Disk(Q, 6.2f * S, Shade);
+		Pen.Disk(Q, 4.8f * S, White);
+		Pen.Disk(Q, 3.6f * S, Col);
+	}
 }
 
 // ------------------------------------------------------------------ large map ---
@@ -423,7 +498,10 @@ void AFlightHUD::DrawMapPage(ACessnaPawn* P)
 	for (double N = FMath::CeilToDouble(W0.X / Grid) * Grid; N < W1.X; N += Grid) { const double Y = M.At(N, M.E).Y; Pen.Line(FVector2D(M.Min.X, Y), FVector2D(M.Max.X, Y), Fade(Edge, 0.09f), FMath::Max(1.f, Scale)); }
 	for (double E = FMath::CeilToDouble(W0.Y / Grid) * Grid; E < W1.Y; E += Grid) { const double X = M.At(M.N, E).X; Pen.Line(FVector2D(X, M.Min.Y), FVector2D(X, M.Max.Y), Fade(Edge, 0.09f), FMath::Max(1.f, Scale)); }
 	Map.AddLines(Pen, M, Scale);
+	AddFightSymbols(Pen, M, (MapPart == 0 ? 1.f : 1.35f) * Scale, MapPart != 2);
 	AddMapSymbols(Pen, M, P, (MapPart == 0 ? 11.f : 14.f) * Scale);
+	const UFortState* F = UFortState::Get(this);
+	const bool bFight = F && F->bHostile && F->Sites.Num() > 0, bOpen = bFight && F->Alert == EFortAlert::Disarmed;
 
 	// names: each takes the first free place beside its point, the important ones first
 	TArray<FBox2D> Used;
@@ -440,6 +518,7 @@ void AFlightHUD::DrawMapPage(ACessnaPawn* P)
 			const double A = FMath::DegreesToRadians(double(Rw.Heading)), K = Rw.Length * i / 8.0;
 			Block(M.At(Rw.N + FMath::Cos(A) * K, Rw.E + FMath::Sin(A) * K), 5.0 * Scale);
 		}
+	if (bFight) for (const FFortSite& T : F->Sites) Block(M.At(T.Pos.X * 0.01, T.Pos.Y * 0.01), (MapPart == 0 ? 10.0 : 14.0) * Scale);
 	if (Eg) for (const AFlightEggs::FEgg& E : Eg->Eggs) if (Eg->Found.Contains(E.Id)) Block(M.At(E.Pos.X * 0.01, E.Pos.Y * 0.01), 8.0 * Scale);
 	auto Name = [&](const FString& T, const FVector2D& O, float Px, const FLinearColor& C, double Off, bool bCentre = false)
 	{
@@ -460,7 +539,8 @@ void AFlightHUD::DrawMapPage(ACessnaPawn* P)
 	const float Big = MapPart == 0 ? 21.f : 24.f, Small = MapPart == 0 ? 17.f : 20.f;
 	if (MapPart == 0) Name(TEXT("ISLA TORMENTA"), M.At(Map.FortN - 1650.0, Map.FortE), 24.f, FLinearColor(1.f, 0.55f, 0.14f), 12.0 * Scale, true);
 	Name(TEXT("Flugplatz"), M.At(Map.Runways[0].N, Map.Runways[0].E), Big, White, 20.0 * Scale);
-	if (MapPart == 2) Name(TEXT("Landebahn"), M.At(Map.Runways[1].N - 100.0, Map.Runways[1].E), Big, White, 14.0 * Scale, true);
+	if (MapPart == 2 && bFight) for (const FFortSite& T : F->Sites) Name(T.Name, M.At(T.Pos.X * 0.01, T.Pos.Y * 0.01), 19.f, T.bAlive ? FLinearColor(1.f, 0.42f, 0.34f) : FLinearColor(0.66f, 0.72f, 0.78f), 17.0 * Scale);
+	if (MapPart == 2) Name(bOpen ? TEXT("Landebahn: Landen ist frei") : TEXT("Landebahn"), M.At(Map.Runways[1].N - 100.0, Map.Runways[1].E), Big, White, 14.0 * Scale, true);
 	const FLinearColor RankCol[4] = { FLinearColor(0.80f, 0.84f, 0.80f), White, FLinearColor(0.30f, 0.62f, 0.78f), White };
 	// a dot for the exact place, its name beside it; water has only its name
 	auto Shown = [&](const FFlightMap::FPlace& Pl) { return (Pl.Rank != 3 || MapPart == 2) && M.Inside(M.At(Pl.N, Pl.E), 8.0 * Scale); };
@@ -527,7 +607,7 @@ void AFlightHUD::DrawMapPage(ACessnaPawn* P)
 		Draw(FVector2D(In + 14.f, Y) * Scale);
 		Pen.Flush(Canvas);
 		Fit(T, In + 40.f, Y, Iw - 40.f, 19.f, White);
-		Y += 34.f;
+		Y += bFight ? 31.f : 34.f;      // the fight adds up to three lines
 	};
 	Caption(TEXT("Zeichen"));
 	Line(TEXT("Du"), [&](const FVector2D& O) { Arrow(Pen, O, FVector2D(0, -1), 10.f * Scale, White); });
@@ -542,6 +622,17 @@ void AFlightHUD::DrawMapPage(ACessnaPawn* P)
 	auto Field = [&](const FLinearColor& C) { return [&Pen, C, this](const FVector2D& O) { Pen.Box(O.X - 8.f * Scale, O.Y - 8.f * Scale, 16.f * Scale, 16.f * Scale, C); }; };
 	Line(TEXT("Befestigter Platz"), Field(FLinearColor(0.24f, 0.26f, 0.24f)));
 	Line(TEXT("Haus"), Field(FLinearColor(0.62f, 0.25f, 0.13f)));
+	if (bFight)
+	{
+		if (!bOpen) Line(TEXT("Gefahr: hier schießen sie"), [&](const FVector2D& O)
+		{
+			Pen.Box(O.X - 9.f * Scale, O.Y - 9.f * Scale, 18.f * Scale, 18.f * Scale, FLinearColor(1.f, 0.06f, 0.03f, 0.25f));
+			for (const double K : { -6.5, 6.5 }) Pen.Line(O + FVector2D(K - 4.0, 0) * Scale, O + FVector2D(K + 4.0, 0) * Scale, FLinearColor(1.f, 0.16f, 0.09f), 2.6f * Scale);
+		});
+		const int32 Left = F->SitesLeft();
+		if (Left > 0) Line(*FString::Printf(TEXT("Werfer, noch %d von %d"), Left, F->Sites.Num()), [&](const FVector2D& O) { Launcher(Pen, O, 8.f * Scale, true); });
+		if (Left < F->Sites.Num()) Line(Left ? TEXT("Werfer, ausgeschaltet") : TEXT("Alle Werfer sind aus"), [&](const FVector2D& O) { Launcher(Pen, O, 8.f * Scale, false); });
+	}
 	Line(TEXT("Von dir entdeckt"), [&](const FVector2D& O) { EggDot(Pen, O, Scale); });
 	Y += 20.f;
 	Caption(TEXT("Entfernung"));
@@ -567,6 +658,9 @@ void AFlightHUD::DrawMapPage(ACessnaPawn* P)
 
 void AFlightHUD::DrawFortHint(ACessnaPawn* P)
 {
+	const UFortState* F = UFortState::Get(this);
+	const bool bHostile = F && F->bHostile && F->Alert != EFortAlert::Disarmed && !P->IsJeep() && !P->IsWalker();
+	if (Fight.Level > 0 || Fight.Won > 0.f) FortHint = 0.f;      // now there is something more important to read
 	if (ToastCount >= 2) return;
 	if (!bFortSeen && FVector::Dist2D(P->GetActorLocation(), UFortState::Centre) < 750000.0)
 	{
@@ -578,7 +672,8 @@ void AFlightHUD::DrawFortHint(ACessnaPawn* P)
 	const float Alpha = FMath::Clamp(FMath::Min(FortHint, (FortHintTime - FortHint) * 2.f + 0.05f), 0.f, 1.f);
 	FortHint -= GetWorld()->GetDeltaSeconds();
 	const TCHAR* Title = TEXT("Isla Tormenta");
-	const FString Sub = P->IsToy() ? TEXT("Hier langweilt sich eine Garnison. Flieg ruhig näher, sie freut sich über Besuch.")
+	const FString Sub = bHostile ? (P->IsJet() ? TEXT("Die Garnison verteidigt sich mit sechs Werfern. Schalte sie aus, dann darfst du landen.") : TEXT("Die Garnison verteidigt sich mit sechs Werfern. Flieg nicht näher heran, oder ganz tief übers Wasser."))
+		: P->IsToy() ? TEXT("Hier langweilt sich eine Garnison. Flieg ruhig näher, sie freut sich über Besuch.")
 		: P->IsJeep() || P->IsWalker() ? TEXT("Hier langweilt sich eine Garnison. Sie freut sich über Besuch: Sieh dich überall um.")
 		: TEXT("Hier langweilt sich eine Garnison und freut sich über Besuch. Lande und sieh dich um.");
 	const float W = FMath::Max(TextWidth(Title, 25.f, true), TextWidth(Sub, 19.f)) + 104.f, H = 76.f, X = (FullW - W) * 0.5f;

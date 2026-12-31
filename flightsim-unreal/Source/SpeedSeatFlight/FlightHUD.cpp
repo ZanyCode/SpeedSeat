@@ -164,15 +164,18 @@ void AFlightHUD::DrawHUD()
 		HudText::Draw(Canvas, P->Bench->Progress(), Canvas->ClipX * 0.5f, 34.f * Scale, 26.f * Scale, FLinearColor::White, HudText::EWeight::SemiBold, 0.5f, 1.f);
 		return;
 	}
+	UpdateFight(P);
 	if (P->IsJet() && P->InCockpitView()) DrawJetHud(P);
 	if (P->Input.WasPressed("toggle_legend")) { OpenKeysPage(P, true); return; }
 	if (P->Input.WasPressed("map_toggle")) { OpenMapPage(P, true); return; }
+	DrawFightWarning(P);      // first: it keeps its place, all other messages move down
 	DrawDamageNote(P);
 	DrawCalibrationNote(P);
 	if (P->bHudVisible) { DrawPlayers(P); DrawMiniMap(P); DrawInstruments(P); }
 	DrawNetNote(P);
 	if (P->NoticeLeft > 0.f) Toast(P->Notice, Accent, FMath::Min(P->NoticeLeft, 1.f));
 	if (P->bHudVisible) DrawFortHint(P);
+	DrawFightMarks(P);        // last: its signs go out of the way of all others
 	DrawCurtain();
 }
 
@@ -216,7 +219,8 @@ void AFlightHUD::DrawPlayers(ACessnaPawn* P)
 			const FVector2D Tip(X, Y - 6.f);
 			Pen.Tri(Tip * Scale, (Tip + FVector2D(-8, -11)) * Scale, (Tip + FVector2D(8, -11)) * Scale, Fade(Good, Alpha));
 			Pen.Flush(Canvas);
-			Label(Name, X, Y - 30.f, 18, Fade(White, Alpha), true, 0.5f, 1.f);
+			const float Nw = Label(Name, X, Y - 30.f, 18, Fade(White, Alpha), true, 0.5f, 1.f);
+			Take(X - Nw * 0.5f - 6.f, Y - 44.f, Nw + 12.f, 44.f);
 			continue;
 		}
 		// out of sight: an arrow on an ellipse shows where to turn
@@ -226,7 +230,8 @@ void AFlightHUD::DrawPlayers(ACessnaPawn* P)
 		const FVector2D At(W * 0.5f + D.X * W * 0.36f, H * 0.47f + D.Y * H * 0.27f), Side(-D.Y, D.X);
 		Pen.Tri((At + D * 16.f) * Scale, (At + Side * 10.f) * Scale, (At - Side * 10.f) * Scale, Fade(Good, Alpha));
 		Pen.Flush(Canvas);
-		Label(Name, float(At.X - D.X * 80.f), float(At.Y - D.Y * 26.f), 19, Fade(White, Alpha), true, 0.5f, 1.f);
+		const float Nw = Label(Name, float(At.X - D.X * 80.f), float(At.Y - D.Y * 26.f), 19, Fade(White, Alpha), true, 0.5f, 1.f);
+		Take(float(At.X - D.X * 80.f) - Nw * 0.5f - 6.f, float(At.Y - D.Y * 26.f) - 14.f, Nw + 12.f, 28.f);
 	}
 }
 
@@ -234,6 +239,7 @@ void AFlightHUD::DrawDamageNote(ACessnaPawn* P)
 {
 	// The flight goes on whatever is broken; this only names the key, also with the instruments switched off.
 	const bool bToy = P->IsToy();
+	if (Fight.Hits > 0 && !P->Model.bCrashed) return;      // a hit of the garrison mends itself, nothing to start anew
 	if (bToy ? !P->Model.IsWreck() : P->Craft() != ECraft::Cessna || !P->Model.Damage.Any()) return;
 	FString Key = P->Input.KeyText("reset");
 	const FString Button = P->Input.ButtonText("reset");
