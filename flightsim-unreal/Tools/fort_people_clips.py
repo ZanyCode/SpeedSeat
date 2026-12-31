@@ -258,6 +258,46 @@ def ease(t):
     return f
 
 
+def surrender(t):
+    """they have had enough of it: swings a bed sheet on a stick over the head, both hands, feet wide apart"""
+    def f(p):
+        w = math.sin(TAU * t)
+        p.hips(0.0, .045 * w, .022, 4 * w, 3 * w)
+        p.foot("L", .05, .19, 14), p.foot("R", -.03, -.19, -14)
+        p.spine(-5, 4 * w, 5 * w)
+        p.head(4 * w, -9)
+        c = p.r.at("spine02")
+        d = Vector((.10, .62 * w, 1)).normalized()             # the stick leans to the side it swings to
+        o = Vector((c.x + .34 * p.k, c.y + .10 * w, c.z + .13 * p.k))
+        grip(p, "R", o, d, .014, fa=(.5, .3, .8), pole=(-.2, 1, -.6))
+        grip(p, "L", o + d * .19, d, .013, fa=(.5, .3, .8), pole=(-.2, 1, -.4))
+        y = Vector((-.25 - .2 * abs(w), -1 if math.cos(TAU * (t - .06)) > 0 else 1, 0))      # the sheet drags behind
+        y = (y - d * y.dot(d)).normalized()
+        T = Matrix((y.cross(d), y, d)).transposed().to_4x4()
+        T.translation = o
+        held(p, T)
+    return f
+
+
+def run_pan(t):
+    """the cook under fire of a cannon that hits nobody: runs with the frying pan on her head"""
+    go = run(t, stance=.40, knee=.24, heel=32, lean=12, twist=8, fly=.016, wide=.05, swing=.8, elbow=.2)
+
+    def f(p):
+        go(p)
+        p.head(0, -4)
+        H = p.r.m("head")
+        up, side, ahead = (H.to_3x3() @ Vector(v) for v in ((0, 0, 1), (0, -1, 0), (1, 0, 0)))
+        top = H @ (p.r.joint("head") + Vector((.018, 0, .262)))      # on top of her cap
+        x = (-side * .80 - ahead * .60).normalized()           # the handle points to the front right
+        g = top - x * .285
+        grip(p, "R", g, -x, .011, fa=(.1, .5, .85), pole=(.35, 1, -.5))
+        T = Matrix((x, up.cross(x), up)).transposed().to_4x4()
+        T.translation = g
+        held(p, T)
+    return f
+
+
 def attention(p):
     p.hips(0.0, 0.0, .002)
     p.foot("L", 0.0, .065, 14), p.foot("R", 0.0, -.065, -14)
@@ -633,20 +673,18 @@ def chess(t):
 
 
 def watch(t):
-    """on the chair of the consoles, sitting back: the right hand on the thigh, the left one on the desk; looks from screen to screen"""
+    """on the chair of the consoles, back against the backrest, both hands on the edge of the desk; looks from screen to screen"""
     top = lambda x, y: .80 + .27 * max(0.0, min(.37, x - .46)) if x > .34 else 0.0      # noqa: E731
 
     def f(p):
         w = math.sin(TAU * t)
         d = p.r.joint("upperleg01.L").z - p.sole
-        p.hips(-.055, 0.0, (d - (.54 + .085)) / p.k, 0, 0, -4)
-        p.foot("L", .33, .13, 12), p.foot("R", .40, -.12, -10)
-        p.spine(9, 0, -9 + 2 * w)
-        p.head(16 * w, -3)
-        kn = p.r.at("lowerleg01.R")
-        p.arm("R", kn / p.k + Vector((-.150, .010, .083)), (-.5, .8, -.4), fingers=(.93, -.25, -.12), back=(.15, .25, 1), world=True)
-        p.relax("R", 1.3)
-        lay(p, "L", (.46, .11, .86), top, (.98, .12, .02), (-.08, .05, 1), [(16, 24, 12), (18, 25, 12), (20, 26, 12), (22, 26, 12)], pole=(-.6, 1, -.7), spread=4, thumb=(8, 12, 12), thumb_in=0)
+        p.hips(-.085, 0.0, (d - (.54 + .085)) / p.k, 0, 0, -5)
+        p.foot("L", .33, .13, 12), p.foot("R", .27, -.12, -10)
+        p.spine(7, 0, 2 * w)
+        p.head(16 * w, 0)
+        lay(p, "L", (.445, .13, .86), top, (.98, -.10, .02), (-.08, .05, 1), [(16, 24, 12), (18, 25, 12), (20, 26, 12), (22, 26, 12)], pole=(-.6, 1, -.7), spread=4, thumb=(8, 12, 12), thumb_in=0)
+        lay(p, "R", (.430, -.17, .86), top, (.96, -.22, .02), (-.08, .05, 1), [(20, 28, 14), (24, 30, 14), (26, 32, 14), (28, 34, 14)], pole=(-.6, 1, -.7), spread=2, thumb=(8, 14, 12), thumb_in=4)
     return f
 
 
@@ -836,7 +874,7 @@ def dance(t):
         p.hips(0.0, .055 * w, .030 + .030 * b, 7 * math.sin(a / 2), -5 * w)
         for s, sg in (("L", 1), ("R", -1)):
             up = max(0, -sg * w)
-            p.foot(s, .03 * sg, sg * .145, sg * 16, tip=20 * up)
+            p.foot(s, .03 * sg, sg * .145, sg * 16, tip=11 * up)          # the ball of the foot stays on the floor
             p.shoulder(s, 4 + 6 * up)
             p.arm(s, (.23 + .05 * sg * math.sin(a / 2), .10 - .05 * w * sg, -.20 + .09 * up), (-.45, 1, -.55), fingers=(.70, -.25, .62), back=(.2, 1, 0))
             p.r.fingers(s, (34, 44, 26), spread=2, thumb=(4, 14, 14), thumb_in=6)
@@ -1105,6 +1143,8 @@ CLIPS = {
     "mug_table": (loop(mug_table, 8), .09, 0),
     "pass": (loop(hand_over, 8), .10, 0),
     "rope": (loop(rope, 8), .10, 0),
+    "flag": (loop(surrender, 16), .5, 0),
+    "run_pan": (loop(run_pan, 16), 3.4 / RUN, RUN),
 }
 
 
@@ -1140,6 +1180,7 @@ FACE = {
     "look_up": lambda p, t: ((0, -14), 1.12, 0), "point_up": lambda p, t: ((4, -14), .35, 0), "mug": lambda p, t: ((0, 18) if .42 < t < .72 else (0, 2), 0, .8 * (not .42 < t < .72)),
     "clipboard": lambda p, t: (_held(p), 0, .5), "check": lambda p, t: ((.7, 0, 2.0), .6, 0) if t < .32 or t > .88 else (_held(p), 0, 0),
     "binoculars": lambda p, t: ((0, 0), 0, 0), "cheer": lambda p, t: ((8, 0, 1.9), 1.75, 0), "stir": lambda p, t: ((.63, .02, 1.22), 0, .5),
+    "flag": lambda p, t: ((9, 0, 3.0), .5, .3), "run_pan": lambda p, t: (AHEAD, 1.5, 0),
     "work": lambda p, t: (_held(p, (.10, 0, 0)), 0, .3), "bench": lambda p, t: (_hands(p), 0, .4), "kneel": lambda p, t: (_held(p, (.10, 0, 0)), 0, .3), "engine": lambda p, t: (_hands(p) if t < .62 or t > .94 else (0, 0), 0, .2),
     "mug_table": lambda p, t: ((0, 18) if .46 < t < .76 else (1.44, .5, 1.20), 0, .7 * (not .46 < t < .76)),
     "pass": lambda p, t: (PARTNER if .15 < t < .8 else _held(p), .6 * (.25 < t < .5), .4), "rope": lambda p, t: ((6, 0, 1.0), 0, .3),

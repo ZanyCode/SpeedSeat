@@ -14,10 +14,8 @@ import people_props as PP
 
 TILE = (128, 64)                                               # four tufts side by side, roots at the bottom
 STYLE = {                                                      # way the hair lies, length, how far the tips stand off, metres between two cards
-    "soldier_a": ("crop", .017, .0040, .0100), "soldier_b": ("crop", .014, .0035, .0100),
-    "sport": ("crop", .012, .0025, .0095), "officer": ("crop", .020, .0040, .0095),
-    "soldier_d": ("back", .030, .0030, .0110), "radar": ("back", .034, .0030, .0110), "soldier_f": ("back", .034, .0030, .0110), "soldier_g": ("back", .028, .0030, .0110), "mechanic_f": ("fringe", .032, .0035, .0110),
-    "soldier_c": ("crop", .012, .0028, .0110), "sailor": ("crop", .011, .0028, .0110), "cook": ("crop", .013, .0025, .0110),
+    "soldier_h": ("crop", .014, .0035, .0100), "soldier_i": ("crop", .017, .0040, .0100), "officer": ("crop", .020, .0040, .0095), "sailor": ("crop", .011, .0028, .0110),
+    "radar": ("back", .034, .0030, .0110), "mechanic_f": ("fringe", .032, .0035, .0110),      # the heads of the soldier avatars bring their own cropped hair
 }
 
 
@@ -235,14 +233,15 @@ def patches(P, B):
         out = np.cross(ax, (1, 0, 0)) * sg
         out = -out if out[1] * sg < 0 else out
         out /= np.linalg.norm(out)
-        c = a + ax * .105
+        at = P.spec.get("emblem", (.105, 0))                    # metres down the arm and to the front
+        c = a + ax * at[0] + np.array((at[1], 0, 0))
         V, T, F, n = [], [], [], 14
         for rr in (0, .55, 1.0):
             for k in range(n if rr else 1):
                 w = 2 * math.pi * k / n
                 u, v = rr * math.cos(w), rr * math.sin(w)      # u to the front of the figure's left, v up to the shoulder
                 o = c + np.array((-sg, 0, 0)) * u * .034 - ax * v * .034
-                h = B.hit(o + out * .12, -out, .0018)
+                h = B.hit(o + out * .12, -out, .0018 if at[1] == 0 else .0036)
                 if h is None or np.linalg.norm(np.array(h[0]) - o) > .10:
                     return r
                 V.append(h[0])

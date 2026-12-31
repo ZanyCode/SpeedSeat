@@ -363,9 +363,23 @@
    "rate": 0.1,
    "metres": 0,
    "item": 0
+  },
+  "flag": {
+   "row": 658,
+   "frames": 16,
+   "rate": 0.5,
+   "metres": 0,
+   "item": 8
+  },
+  "run_pan": {
+   "row": 674,
+   "frames": 16,
+   "rate": 1.1333,
+   "metres": 3.0,
+   "item": 524288
   }
  },
- "hats": 63,
+ "hats": 55,
  "figures": {
   "soldier_a": {
    "mesh": "/Game/Flight/Fort/People/SM_soldier_a",
@@ -418,10 +432,10 @@
     0.064
    ],
    "triangles": [
-    22627,
-    12399,
-    2297,
-    997
+    19695,
+    10668,
+    2418,
+    1042
    ],
    "scale": 1.0
   },
@@ -447,6 +461,7 @@
     "beret+scarf"
    ],
    "gear": [
+    "flag",
     "sailor",
     "tray",
     "cap",
@@ -461,7 +476,7 @@
     "rod",
     "fork"
    ],
-   "owned": 25206679,
+   "owned": 25206687,
    "top": [
     0.33,
     0.22,
@@ -473,16 +488,16 @@
     0.064
    ],
    "triangles": [
-    22846,
-    12447,
-    2391,
-    1115
+    22069,
+    12261,
+    2563,
+    1191
    ],
    "scale": 1.0
   },
   "soldier_c": {
    "mesh": "/Game/Flight/Fort/People/SM_soldier_c",
-   "what": "Soldat, Feldjacke, rothaarig",
+   "what": "Soldat, offene Feldjacke",
    "looks": [
     2,
     129,
@@ -527,16 +542,16 @@
     0.05
    ],
    "triangles": [
-    21454,
-    11818,
-    2263,
-    994
+    19199,
+    10311,
+    2382,
+    1033
    ],
    "scale": 1.0
   },
   "soldier_d": {
    "mesh": "/Game/Flight/Fort/People/SM_soldier_d",
-   "what": "Soldat, T-Shirt, Zopf",
+   "what": "Soldat, T-Shirt, kahl geschoren",
    "looks": [
     0,
     1,
@@ -554,6 +569,7 @@
     "helmet+vest"
    ],
    "gear": [
+    "flag",
     "sailor",
     "tray",
     "cap",
@@ -566,7 +582,7 @@
     "cards",
     "fork"
    ],
-   "owned": 16833941,
+   "owned": 16833949,
    "top": [
     0.15,
     0.14,
@@ -578,10 +594,10 @@
     0.064
    ],
    "triangles": [
-    20715,
-    10828,
-    2073,
-    937
+    19415,
+    10660,
+    2245,
+    1014
    ],
    "scale": 1.0
   },
@@ -632,10 +648,10 @@
     0.064
    ],
    "triangles": [
-    23229,
-    11227,
-    2301,
-    1004
+    21339,
+    10668,
+    2423,
+    1044
    ],
    "scale": 1.0
   },
@@ -684,10 +700,108 @@
     0.064
    ],
    "triangles": [
-    24465,
-    11925,
-    2247,
-    1022
+    22448,
+    11380,
+    2369,
+    1061
+   ],
+   "scale": 1.0
+  },
+  "soldier_h": {
+   "mesh": "/Game/Flight/Fort/People/SM_soldier_h",
+   "what": "Soldat, offene Feldjacke, Bart",
+   "looks": [
+    1,
+    2,
+    0,
+    129,
+    4,
+    1026
+   ],
+   "look_names": [
+    "cap",
+    "beret",
+    "",
+    "cap+glasses",
+    "helmet",
+    "beret+scarf"
+   ],
+   "gear": [
+    "flag",
+    "tray",
+    "cap",
+    "beret",
+    "helmet",
+    "glasses",
+    "scarf",
+    "crate",
+    "mug"
+   ],
+   "owned": 16815247,
+   "top": [
+    0.197,
+    0.146,
+    0.064
+   ],
+   "low": [
+    0.197,
+    0.146,
+    0.064
+   ],
+   "triangles": [
+    16079,
+    8010,
+    1792,
+    673
+   ],
+   "scale": 1.0
+  },
+  "soldier_i": {
+   "mesh": "/Game/Flight/Fort/People/SM_soldier_i",
+   "what": "Soldat, Feldjacke zur einfarbigen Hose",
+   "looks": [
+    2,
+    1,
+    0,
+    1025,
+    4,
+    130
+   ],
+   "look_names": [
+    "beret",
+    "cap",
+    "",
+    "cap+scarf",
+    "helmet",
+    "beret+glasses"
+   ],
+   "gear": [
+    "flag",
+    "tray",
+    "cap",
+    "beret",
+    "helmet",
+    "glasses",
+    "scarf",
+    "crate",
+    "mug"
+   ],
+   "owned": 16815247,
+   "top": [
+    0.197,
+    0.146,
+    0.064
+   ],
+   "low": [
+    0.105,
+    0.115,
+    0.05
+   ],
+   "triangles": [
+    16196,
+    8026,
+    1789,
+    675
    ],
    "scale": 1.0
   },
@@ -727,10 +841,10 @@
     0.05
    ],
    "triangles": [
-    12029,
-    5373,
-    1325,
-    391
+    11866,
+    5374,
+    1324,
+    392
    ],
    "scale": 1.0
   },
@@ -774,34 +888,30 @@
     0.05
    ],
    "triangles": [
-    18401,
-    7311,
-    1710,
-    670
+    18453,
+    7246,
+    1708,
+    669
    ],
    "scale": 1.0
   },
   "cook": {
    "mesh": "/Game/Flight/Fort/People/SM_cook",
-   "what": "Koch",
+   "what": "Köchin",
    "looks": [
-    1572872,
-    1572864
+    0
    ],
    "look_names": [
-    "chef+apron+moustache",
-    "apron+moustache"
+    ""
    ],
    "gear": [
     "tray",
-    "chef",
-    "apron",
     "ladle",
     "mug",
-    "moustache",
-    "cards"
+    "cards",
+    "pan"
    ],
-   "owned": 18464776,
+   "owned": 17416192,
    "top": [
     0.6,
     0.58,
@@ -813,10 +923,10 @@
     0.1
    ],
    "triangles": [
-    13053,
-    6638,
-    1563,
-    593
+    10399,
+    4796,
+    1259,
+    377
    ],
    "scale": 1.0
   },
@@ -853,8 +963,8 @@
     0.05
    ],
    "triangles": [
-    15694,
-    7522,
+    15806,
+    7527,
     1571,
     609
    ],
@@ -893,9 +1003,9 @@
     0.07
    ],
    "triangles": [
-    15173,
-    6191,
-    1419,
+    15269,
+    6192,
+    1420,
     477
    ],
    "scale": 1.0
@@ -916,6 +1026,7 @@
     "sailor+glasses"
    ],
    "gear": [
+    "flag",
     "tray",
     "sailor",
     "scarf",
@@ -926,7 +1037,7 @@
     "rod",
     "fork"
    ],
-   "owned": 25222288,
+   "owned": 25222296,
    "top": [
     0.6,
     0.58,
@@ -938,10 +1049,10 @@
     0.06
    ],
    "triangles": [
-    13876,
-    6842,
-    1528,
-    588
+    14587,
+    7248,
+    1585,
+    625
    ],
    "scale": 1.0
   },
@@ -961,6 +1072,7 @@
     "cap+glasses"
    ],
    "gear": [
+    "flag",
     "moustache",
     "sailor",
     "tray",
@@ -971,7 +1083,7 @@
     "towel",
     "fork"
    ],
-   "owned": 22071441,
+   "owned": 22071449,
    "top": [
     0.33,
     0.22,
@@ -983,10 +1095,10 @@
     0.05
    ],
    "triangles": [
-    16442,
-    7471,
-    1761,
-    791
+    14708,
+    7086,
+    1814,
+    824
    ],
    "scale": 1.0
   }
@@ -995,7 +1107,7 @@
   "cap": 1,
   "beret": 2,
   "helmet": 4,
-  "chef": 8,
+  "flag": 8,
   "sailor": 16,
   "officer": 32,
   "headset": 64,
@@ -1011,7 +1123,7 @@
   "ladle": 65536,
   "binoculars": 131072,
   "clipboard": 262144,
-  "apron": 524288,
+  "pan": 524288,
   "moustache": 1048576,
   "badge": 2097152,
   "towel": 4194304,

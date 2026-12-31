@@ -42,7 +42,7 @@ m = len(names) * 1.15
 # phases, seen from the side: y = -20
 for k, clip in enumerate(("walk", "run")):
     c = J["clips"][clip]
-    team = [n for n in ("soldier_a", "soldier_f", "soldier_b", "mechanic_m", "soldier_g", "sailor", "soldier_c", "soldier_d", "mechanic_f", "soldier_a", "soldier_f", "soldier_b") if n in K] or names
+    team = [n for n in ("soldier_a", "soldier_f", "soldier_b", "mechanic_m", "soldier_g", "sailor", "soldier_c", "soldier_d", "mechanic_f", "soldier_h", "soldier_i", "soldier_b") if n in K] or names
     for i in range(12):                                        # everybody somebody else, a twelfth of a cycle apart
         n = team[i % len(team)]
         F.group(K[n], [((i * 1.35, -20, 0) if not k else (i * 1.9 - 2.5, -23.5, 0), 0, 1, still(("run", "run_easy", "run_fast")[i % 3] if k else clip, i / 12, FIG[n]["looks"][(i // 9 + k) % len(FIG[n]["looks"])] & ~F.info()["gear"]["backpack"]))])
@@ -50,7 +50,7 @@ for k, clip in enumerate(("walk", "run")):
 for i, clip in enumerate(J["clips"]):
     n = next((q for q in ("mechanic_f", "soldier_c", "sport", "cook", "sailor", "soldier_b", "soldier_a") if FIG[q]["owned"] & J["clips"][clip]["item"] or not J["clips"][clip]["item"]), "soldier_a") if J["clips"][clip]["item"] else names[(i * 4 + 1) % len(names)]
     n = {"kick": "sport", "keeper": "sport", "sunbathe": "sport", "march": "soldier_a", "salute": "soldier_f", "welcome": "officer", "wave": "soldier_g", "look_up": "soldier_c", "guard": "soldier_a", "console": "radar"}.get(clip, n)
-    if n in ONE and clip not in ("welcome", "stir", "fish"):
+    if n in ONE and clip not in ("welcome", "stir", "run_pan", "fish"):
         n = ("soldier_b", "mechanic_m", "soldier_d", "soldier_g", "soldier_f")[i % 5] if not J["clips"][clip]["item"] else next((q for q in ("sport", "soldier_d", "soldier_b", "mechanic_f") if FIG[q]["owned"] & J["clips"][clip]["item"]), n)
     put(n, clip, ((50 + 2.2 * (i // 10), (i % 10) * 1.6, 0) if clip != "sunbathe" else (47.5, 14.5, 0)), 200 if clip != "sunbathe" else 90, i, .3)
 # a crowd at 25 m: x = 80

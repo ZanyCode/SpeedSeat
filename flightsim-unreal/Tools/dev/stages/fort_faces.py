@@ -24,8 +24,8 @@ def put(n, clip, at, yaw, bits=0, phase=.3):
 for i, n in enumerate(names):
     put(n, "stand", (0, i * .62, 0), 0, 0, (i * .37) % 1)                                  # sun behind them, bare heads
     put(n, "stand", (-20, i * .62, 0), 180, J["figures"][n]["looks"][0], (i * .37) % 1)    # sun in the face, as they walk about
-for k in range(4):
-    y = (k * 3 + 1) * .62 + (.31 if k == 3 else 0)
+for k in range(5):
+    y = (k * 3 + 1) * .62
     stage.cam(f"shade{k}", (1.35, y, 1.66), look=(0, y, 1.62), fov=58)
     stage.cam(f"sun{k}", (-21.35, y, 1.66), look=(-20, y, 1.62), fov=58)
 for i, clip in enumerate(("listen", "guard", "mug", "stir", "chess", "eat", "cards", "table", "stand", "pockets", "console", "work")):

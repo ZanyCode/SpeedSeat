@@ -52,43 +52,49 @@ GAIN = 2.5
 # camo: which parts carry the pattern; gear: what this mesh can wear; looks: what it does wear (one of them per person), boots: colour
 # look names are joined by "+"; the first look is the plain one
 FIGURES = {
-    "soldier_a": {"iris": (0.055, 0.026, 0.012), "under": {2: DRAB}, "blouse": .165, "what": "Soldat, Feldanzug, langer Ärmel", "body": "Wood_Male_01", "head": "Business_Male_05", "tone": PF.MID, "bare": ("hand", "neck"), "dye": ("top", "low"), "face": (0.35, -0.35, -0.5), "camo": ("top", "low"),
+    "soldier_a": {"emblem": (.150, .012), "inner": (.150, .140, .070), "keep_hue": True, "iris": (0.075, 0.11, 0.09), "folds": 0, "what": "Soldat, Feldanzug, langer Ärmel", "body": "Military_Male_05", "bare": ("hand", "neck"), "dye": ("top", "low"), "face": (0.35, -0.35, -0.5), "camo": ("top", "low"),
                   "gear": "tray cap beret helmet headset glasses vest backpack scarf crate mug binoculars".split(),
                   "looks": ["cap", "beret", "helmet+vest", "cap+glasses+scarf", "helmet", "beret+scarf", "cap+backpack", "vest+glasses", "scarf"]},
-    "soldier_b": {"iris": (0.045, 0.021, 0.01), "blouse": .165, "what": "Soldat, kurzer Ärmel, Bart", "body": "Male_Adult_11", "head": "Male_Adult_12", "bare": SHORT, "dye": ("top", "low"), "face": (1.0, -0.35, 0.7), "top": TAN, "low": CAMO, "camo": ("low",),
-                  "gear": "sailor tray cap beret helmet glasses vest backpack scarf crate mug rod fork".split(),
+    "soldier_b": {"iris": (0.06, 0.03, 0.014), "blouse": .165, "what": "Soldat, kurzer Ärmel, Bart", "body": "Male_Adult_11", "head": "Military_Male_02", "bare": SHORT, "dye": ("top", "low"), "face": (1.0, -0.35, 0.7), "top": TAN, "low": CAMO, "camo": ("low",),
+                  "gear": "flag sailor tray cap beret helmet glasses vest backpack scarf crate mug rod fork".split(),
                   "looks": ["cap", "helmet+vest+scarf", "beret+glasses", "cap+vest", "helmet+backpack", "cap+scarf", "beret+scarf"]},
-    "soldier_c": {"iris": (0.095, 0.15, 0.185), "short": 0.5, "under": {i: (.36, .275, .135) for i in (1, 4, 7, 16, 10)}, "laces": True, "blouse": .165, "what": "Soldat, Feldjacke, rothaarig", "body": "Construction_Male_02", "head": "Male_Adult_11", "without": ("helmet",), "bare": ("hand", "neck"), "dye": ("top", "low"), "face": (0.5, -0.35, 0.9), "top": CAMO, "low": OLIVE, "camo": ("top",), "no_red": (.16, .20, .26),
+    "soldier_c": {"emblem": (.150, .012), "inner": (.36, .275, .135), "keep_hue": True, "folds": 0, "iris": (0.10, 0.13, 0.14), "what": "Soldat, offene Feldjacke", "body": "Military_Male_06", "head": "Military_Male_03", "bare": ("hand", "neck"), "dye": ("top", "low"), "face": (0.5, -0.35, 0.9), "top": CAMO, "low": OLIVE, "camo": ("top",),
                   "gear": "tray cap beret helmet headset glasses vest backpack scarf crate mug clipboard".split(),
                   "looks": ["beret", "cap+glasses", "scarf", "helmet+vest", "cap+backpack+scarf", "headset+glasses", "beret+vest"]},
-    "soldier_d": {"iris": (0.06, 0.03, 0.014), "blouse": .165, "folds": 1.4, "what": "Soldat, T-Shirt, Zopf", "body": "Male_Adult_09", "tone": PF.LIGHT, "bare": SHORT, "dye": ("top", "low"), "face": (1.5, -0.35, 0.5), "top": DRAB, "low": CAMO, "camo": ("low",), "flatten": ("top",),
-                  "gear": "sailor tray cap helmet glasses vest scarf crate mug cards fork".split(),
+    "soldier_d": {"head": "Military_Male_04", "iris": (0.055, 0.028, 0.013), "blouse": .165, "folds": 1.4, "what": "Soldat, T-Shirt, kahl geschoren", "body": "Male_Adult_09", "bare": SHORT, "dye": ("top", "low"), "face": (1.5, -0.35, 0.5), "top": DRAB, "low": CAMO, "camo": ("low",), "flatten": ("top",),
+                  "gear": "flag sailor tray cap helmet glasses vest scarf crate mug cards fork".split(),
                   "looks": ["", "cap", "glasses", "cap+vest", "scarf+glasses", "helmet+vest"]},
-    "soldier_f": {"iris": (0.11, 0.12, 0.06), "under": {6: SAND}, "shirt": ((1, 2, 3, 4), SAND), "what": "Soldatin, Jacke, Cargohose, Stiefel", "body": "Female_Adult_04", "flat": .045, "head": "Female_Adult_07", "bare": ("hand", "neck"), "dye": ("top", "low"), "face": (0.9, -0.35, -0.2), "camo": ("low",), "top": KHAKI, "low": CAMO,
+    "soldier_f": {"iris": (0.10, 0.15, 0.19), "under": {6: SAND}, "shirt": ((1, 2, 3, 4), SAND), "what": "Soldatin, Jacke, Cargohose, Stiefel", "body": "Female_Adult_04", "flat": .045, "head": "Military_Female_01", "bare": ("hand", "neck"), "dye": ("top", "low"), "face": (0.9, -0.35, -0.2), "camo": ("low",), "top": KHAKI, "low": CAMO,
                   "gear": "tray cap beret helmet headset glasses vest backpack scarf crate mug binoculars".split(),
                   "looks": ["cap", "beret+scarf", "glasses", "helmet+vest", "beret", "cap+backpack", "scarf+headset"]},
-    "soldier_g": {"iris": (0.05, 0.023, 0.011), "blouse": .165, "what": "Soldatin, aufgekrempelte Ärmel", "body": "Female_Adult_01", "head": "Business_Female_01", "tone": PF.DARK, "bare": ("hand", "forearm", "neck"), "dye": ("top", "low"), "face": (1.5, -0.35, 0.8), "camo": ("top", "low"),
+    "soldier_g": {"iris": (0.05, 0.023, 0.011), "blouse": .165, "what": "Soldatin, aufgekrempelte Ärmel", "body": "Female_Adult_01", "head": "Military_Female_02", "bare": ("hand", "forearm", "neck"), "dye": ("top", "low"), "face": (1.5, -0.35, 0.8), "camo": ("top", "low"),
                   "gear": "tray cap beret helmet glasses vest backpack scarf crate mug clipboard fork".split(),
                   "looks": ["beret", "cap+glasses", "vest+cap", "scarf", "helmet+vest", "beret+backpack"]},
-    "mechanic_m": {"iris": (0.12, 0.06, 0.025), "what": "Mechaniker, Overall mit Werkzeuggürtel, eigene Mütze", "body": "Construction_Male_03", "without": ("helmet",), "head": "Male_Adult_17", "bare": ("hand", "neck"), "dye": ("top", "low"), "face": (0.7, -0.35, 0.9), "no_red": (.16, .20, .26), "top": OLIVE, "low": OLIVE, "camo": (), "oil": 1.0,
+    "soldier_h": {"emblem": (.150, .012), "iris": (0.045, 0.021, 0.01), "folds": 0, "keep_hue": True, "inner": (.36, .275, .135), "what": "Soldat, offene Feldjacke, Bart", "body": "Military_Male_06", "head": "Male_Adult_12", "bare": ("hand", "neck"), "dye": ("top", "low"), "face": (1.0, -0.35, 0.7), "camo": ("top", "low"),
+                  "gear": "flag tray cap beret helmet glasses scarf crate mug".split(),
+                  "looks": ["cap", "beret", "", "cap+glasses", "helmet", "beret+scarf"]},
+    "soldier_i": {"emblem": (.150, .012), "iris": (0.055, 0.026, 0.012), "folds": 0, "keep_hue": True, "inner": DRAB, "what": "Soldat, Feldjacke zur einfarbigen Hose", "body": "Military_Male_05", "head": "Business_Male_05", "tone": PF.MID, "bare": ("hand", "neck"), "dye": ("top", "low"), "face": (0.7, -0.35, 0.2), "low": OLIVE, "camo": ("top",),
+                  "gear": "flag tray cap beret helmet glasses scarf crate mug".split(),
+                  "looks": ["beret", "cap", "", "cap+scarf", "helmet", "beret+glasses"]},
+    "mechanic_m": {"iris": (0.05, 0.024, 0.011), "what": "Mechaniker, Overall mit Werkzeuggürtel, eigene Mütze", "body": "Construction_Male_03", "without": ("helmet",), "head": "Military_Male_06", "bare": ("hand", "neck"), "dye": ("top", "low"), "face": (0.7, -0.35, 0.9), "no_red": (.16, .20, .26), "top": OLIVE, "low": OLIVE, "camo": (), "oil": 1.0,
                    "gear": "headset glasses wrench mug scarf".split(), "looks": ["", "headset", "scarf", "glasses", "headset+scarf"]},
     "mechanic_f": {"iris": (0.135, 0.08, 0.032), "what": "Mechanikerin, Trägerhemd", "body": "Sports_Female_02", "head": "Female_Adult_12", "tone": PF.LIGHT, "bare": (*SHORT, "chest"), "dye": ("top", "low"), "face": (1.6, -0.35, 0.4), "top": SAND, "low": OLIVE, "camo": (), "oil": .8,
                    "gear": "sailor tray cap headset glasses wrench mug scarf fork".split(), "looks": ["cap", "headset", "scarf", "cap+scarf", ""]},
-    "cook": {"iris": (0.09, 0.12, 0.13), "short": 0.5, "lip": (.045, .030, .020), "collar": True, "what": "Koch", "body": "Business_Male_06", "head": "Male_Adult_14", "bare": ("hand", "neck"), "dye": ("top", "low"), "face": (1.5, -0.35, 1.0), "top": WHITE, "low": (.10, .10, .10), "camo": (), "dirt": .5,
-             "gear": "tray chef apron ladle mug moustache cards".split(), "looks": ["chef+apron+moustache", "apron+moustache"]},
+    "cook": {"long": 2.0, "iris": (0.05, 0.026, 0.013), "folds": 0, "what": "Köchin", "body": "Chef_Female_01", "bare": ("hand", "neck"), "dye": ("top", "low"), "face": (1.2, -0.35, 0.8), "top": WHITE, "low": (.10, .10, .10), "camo": (), "dirt": .35,
+             "gear": "tray ladle mug cards pan".split(), "looks": [""]},
     "officer": {"iris": (0.085, 0.125, 0.165), "grey": (.15, .135, .12), "lip": (.16, .15, .14), "what": "Kommandant", "body": "Pilot_Male_03", "without": ("helmet",), "head": "Male_Adult_03", "bare": SHORT, "dye": ("top", "low"), "face": (0.1, -0.35, -0.9), "top": TAN, "low": OLIVE, "camo": (), "dirt": .25, "ribbons": True,
                 "gear": "officer glasses moustache binoculars mug clipboard".split(), "looks": ["officer+moustache", "officer+moustache+glasses", "moustache"]},
     "radar": {"iris": (0.105, 0.105, 0.055), "folds": 1.0, "hem": .865, "what": "Radartechnikerin", "body": "Medical_Female_01", "head": "Female_Adult_02", "bare": SHORT, "dye": ("top", "low"), "face": (0.8, -0.35, 0.6), "top": TAN, "low": DRAB, "camo": (), "dirt": .3,
               "gear": "sailor headset glasses badge mug clipboard".split(), "looks": ["headset+badge", "badge", "headset"]},
     "sailor": {"iris": (0.085, 0.14, 0.19), "short": 0.55, "folds": 1.0, "what": "Matrose, Ringelhemd", "body": "Male_Adult_06", "head": "Male_Adult_16", "bare": ("hand", "neck"), "dye": ("top", "low"), "face": (1.6, -0.2, 0.9), "top": WHITE, "low": NAVY, "camo": (), "stripes": NAVY, "dirt": .5,
-               "gear": "tray sailor scarf crate glasses mug cards rod fork".split(), "looks": ["sailor", "sailor+scarf", "scarf", "sailor+glasses"]},
-    "sport": {"iris": (0.11, 0.085, 0.04), "tuck": 1.505, "shave": True, "folds": 1.5, "what": "Freiwache: Trägerhemd und kurze Hose", "body": "Sports_Male_04", "head": "Male_Adult_13", "bare": (*SHORT, "chest", "leg", "knee"), "dye": ("top", "low"), "face": (1.4, -0.35, 0.3), "top": TAN, "low": OLIVE, "camo": (), "dirt": .5, "flatten": ("top",), "shoes_white": True,
-              "gear": "moustache sailor tray cap glasses mug cards towel fork".split(), "looks": ["", "glasses", "cap", "cap+glasses"]},
+               "gear": "flag tray sailor scarf crate glasses mug cards rod fork".split(), "looks": ["sailor", "sailor+scarf", "scarf", "sailor+glasses"]},
+    "sport": {"iris": (0.05, 0.024, 0.011), "tuck": 1.505, "folds": 1.5, "what": "Freiwache: Trägerhemd und kurze Hose", "body": "Sports_Male_04", "head": "Military_Male_01", "bare": (*SHORT, "chest", "leg", "knee"), "dye": ("top", "low"), "face": (1.4, -0.35, 0.3), "top": TAN, "low": OLIVE, "camo": (), "dirt": .5, "flatten": ("top",), "shoes_white": True,
+              "gear": "flag moustache sailor tray cap glasses mug cards towel fork".split(), "looks": ["", "glasses", "cap", "cap+glasses"]},
 }
 FORMAL = ("cook", "officer")                                   # there is only one of them
 
 
-ITEM = {"carry_walk": "crate", "mug": "mug", "mug_table": "mug", "engine": "wrench", "pass": "wrench", "clipboard": "clipboard", "binoculars": "binoculars", "stir": "ladle", "work": "wrench", "bench": "wrench", "kneel": "wrench", "cards": "cards", "eat": "fork", "fish": "rod", "sunbathe": "towel", "check": "clipboard", "tray": "tray", "tray_walk": "tray"}      # what a clip holds
+ITEM = {"flag": "flag", "run_pan": "pan", "carry_walk": "crate", "mug": "mug", "mug_table": "mug", "engine": "wrench", "pass": "wrench", "clipboard": "clipboard", "binoculars": "binoculars", "stir": "ladle", "work": "wrench", "bench": "wrench", "kneel": "wrench", "cards": "cards", "eat": "fork", "fish": "rod", "sunbathe": "towel", "check": "clipboard", "tray": "tray", "tray_walk": "tray"}      # what a clip holds
 HANDS = sum(1 << (FG.IDS[n] - 1) for n in {*ITEM.values()})
 
 
@@ -507,6 +513,7 @@ def paint(P, px, pos, nor, reg, bone):
     shirt = np.zeros(len(p), bool)                             # a shirt that hangs out below the jacket belongs to the lower part here: plain cloth as well
     if spec.get("shirt"):
         shirt = (r == 2) & np.isin(np.where(r == 2, pieces(reg == 2)[on], 0), spec["shirt"][0])
+    inner = (c[:, 1] > 1.25 * c[:, 0]) & (r > 0) & (r < 3) if spec.get("inner") else np.zeros(len(p), bool)
     boot = (r == 2) & (p[:, 2] < spec.get("blouse", -1))
     r = np.where(boot, 0, r)
     for k, part in ((1, "top"), (2, "low")):
@@ -520,6 +527,9 @@ def paint(P, px, pos, nor, reg, bone):
         q = np.repeat(t[:, None], 3, 1) * (.90 + .20 * f4[m])[:, None]
         if part in spec.get("camo", ("top", "low")):
             q = q * np.where(under[m][:, None] > 0, 1, pat[m] / np.array(CAMO))
+        w = inner[m]
+        if w.any():                                            # shirt below the open collar
+            q[w] = np.array(spec["inner"]) / np.array(want[k]) * (.92 + .16 * f4[m][w])[:, None]
         for i, col in spec.get("under", {}).items() if k == 1 else ():
             w = under[m] == i
             if w.any():
@@ -644,7 +654,8 @@ def paint(P, px, pos, nor, reg, bone):
             t.balance()
             return t
         face = skin & head & scalp & ~ear & (p[:, 2] > H0[2] - .02)
-        if face.any() and mane.sum() > 3000:
+        photo = RB.Avatar(spec.get("head") or spec["body"]).own.startswith(("Military", "Chef"))
+        if not photo and face.any() and mane.sum() > 3000:
             tone = np.median(out[mane], 0)
             d = near(face, mane, .02)                          # the line breaks up: single hairs reach into the skin, the last ones are thin
             w = np.clip((1 - d / (.0025 + .0075 * s1[face] ** 2)) * 1.3, 0, 1) * np.clip((s1[face] - .30) / .25, .15, 1)
@@ -654,10 +665,11 @@ def paint(P, px, pos, nor, reg, bone):
                 w = np.clip(near(mane, face, .02) / .016, 0, 1)[:, None]
                 own = np.array(spec["grey"]) * np.clip(g / np.median(g), .5, 1.8)[:, None]
                 out[mane] = own * w + (own * .45 + np.median(out[face], 0) * .55) * (1 - w)
-        out[mane] *= (.62 + .50 * s1[mane] + .34 * s2[mane])[:, None]
-        high += .0010 * (.6 * s1 + .4 * s2) * mane
-        gloss[mane] = .80 + .25 * s2[mane]
-    out[skin] *= (1 + (f3[skin] - .5) * .16 + (f4[skin] - .5) * .14)[:, None] * (1 + (f2[skin] - .5)[:, None] * np.array((.06, -.05, -.05)))      # skin is never one colour
+        if not photo:
+            out[mane] *= (.62 + .50 * s1[mane] + .34 * s2[mane])[:, None]
+        high += (.0003 if photo else .0010) * (.6 * s1 + .4 * s2) * mane
+        gloss[mane] = (1.25 if photo else .80) + .25 * s2[mane]
+    out[skin] *= (1 + (f3[skin] - .5) * .08 + (f4[skin] - .5) * .07)[:, None] * (1 + (f2[skin] - .5)[:, None] * np.array((.06, -.05, -.05)))      # skin is never one colour
     limb = skin & ~head & is_("upperarm", "lowerarm", "upperleg", "lowerleg", "clavicle", "spine", "wrist", "finger")
     if limb.any():                                             # where the photo's sleeve ended two tones meet in a ragged line that looks like a broken shadow: one tone, only the fine structure stays
         q, m = np.zeros((n, n), np.float32), np.zeros((n, n), np.float32)
@@ -692,13 +704,21 @@ def paint(P, px, pos, nor, reg, bone):
     cnt = RB.blur((lum > 0).astype(np.float32), 5)
     med = RB.blur(lum.astype(np.float32), 5) / np.maximum(cnt, .05)
     line = np.clip(y / np.maximum(med[on], 1e-3), .55, 1.35)
-    out[skin] *= (line[skin] ** .55)[:, None]
+    out[skin] *= (line[skin] ** .32)[:, None]
     blood = np.maximum.reduce([.8 * bump(w_, -.030, .018) * bump(u, .042, .017) * (p[:, 0] > ex - .06), bump(w_, -.030, .012) * bump(u, 0, .012) * (p[:, 0] > ex - .01), .9 * ear * head * bump(w_, -.02, .035), .5 * is_("finger") * (f2 > .45)])
     out[skin] *= 1 + blood[skin, None] * np.array((.05, -.07, -.06))
     high[skin] += .00022 * (f4[skin] - .5) * (1 - .6 * shine[skin])
     if spec.get("collar"):                                     # the band of the collar is open at the back: the nape goes down into its shade
         q = skin & (p[:, 0] < .0) & (p[:, 2] < J("neck01")[2] + .075) & (np.abs(p[:, 1]) < .06)
     skin_tone(P, out, p, nn, r, is_, head, mane, ez)
+    low = skin & is_("neck", "head", "spine", "clavicle") & (p[:, 2] < J("neck01")[2] + .045)      # where the neck is drawn out below the collar the photo ends in stripes
+    if low.sum() > 300 and spec.get("head"):
+        q, m = np.zeros((n, n, 3), np.float32), np.zeros((n, n, 1), np.float32)
+        q[on], m[on] = np.where(low[:, None], out, 0), low[:, None]
+        for _ in range(2):
+            q, m = RB.blur(q, 12), RB.blur(m, 12)
+        w = np.clip((J("neck01")[2] + .045 - p[low, 2]) / .03, 0, 1)[:, None] * .85
+        out[low] = out[low] * (1 - w) + w * (q[on][low] / np.maximum(m[on][low], .02))
     if spec.get("collar"):
         out[q] = np.median(out[skin & is_("neck")], 0) * (.45 + .50 * np.clip((p[q][:, 2] - J("neck01")[2] - .02) / .055, 0, 1))[:, None]
     if spec.get("lip"):                                        # the moustache grows out of the skin: short hair painted below the locks
@@ -742,7 +762,8 @@ def paint(P, px, pos, nor, reg, bone):
             ax = (e - a) / np.linalg.norm(e - a)
             side = np.cross(ax, (1, 0, 0)) * sg
             side = -side if side[1] * sg < 0 else side
-            q = p - (a + ax * .105)
+            at = spec.get("emblem", (.105, 0))
+            q = p - (a + ax * at[0] + np.array((at[1], 0, 0)))
             u, v = q[:, 0] * -sg / .066 + .5, q @ ax / .066 + .5
             m = (u > 0) & (u < 1) & (v > 0) & (v < 1) & (nn @ side > .25) & (np.abs(q @ side - .045) < .055) & (p[:, 1] * sg > sh[1] - .01) & (r == 1)
             if m.sum() > 150:
@@ -859,7 +880,7 @@ def foot_shade(P):
 
 
 # corners of the mouth up, inner and outer end of the brows up, lips forward (mm): all scans have the same friendly half smile
-MOODS = {"soldier_a": (-1.8, -1.6, .6, 0), "soldier_b": (-2.6, -2.0, 1.0, .5), "soldier_c": (.8, 1.8, .4, 0), "soldier_d": (1.8, .8, 1.6, 0), "soldier_f": (-2.0, -.8, 1.4, .4), "soldier_g": (-.8, 1.2, 1.8, 0),
+MOODS = {"soldier_a": (1.2, 1.2, .4, 0), "soldier_h": (1.4, 1.0, 1.0, .2), "soldier_i": (.6, .4, .6, 0), "soldier_b": (-2.6, -2.0, 1.0, .5), "soldier_c": (.8, 1.8, .4, 0), "soldier_d": (1.8, .8, 1.6, 0), "soldier_f": (-2.0, -.8, 1.4, .4), "soldier_g": (-.8, 1.2, 1.8, 0),
          "mechanic_m": (-2.4, 1.6, -1.2, .6), "mechanic_f": (1.6, -1.4, 1.8, 0), "cook": (2.4, 1.6, 1.0, 0), "officer": (-2.6, -2.4, 1.6, .4), "radar": (-1.4, 1.4, -.8, 0), "sailor": (2.2, 1.0, 2.0, 0), "sport": (-1.0, -1.6, -.6, .8)}
 
 
@@ -962,7 +983,7 @@ def make(name, spec):
     if "--bones" in ARGS:                                      # only the poses are new
         return
     BP.gpu()
-    BP.SIZE = 1024                                             # 13 figures share 25 MB; 2048 shows no more than this at 2 m
+    BP.SIZE = 1024                                             # 15 figures share 25 MB; 2048 shows no more than this at 2 m
     if "--shape" not in ARGS:                                  # else: the picture of the last run stays (same pieces, same places)
         BP.atlas(P, pairs)
         np.savez(os.path.join(OUT, name + "_uv.npz"), **{o.name: np.array([tuple(q.uv) for q in o.data.uv_layers["Atlas"].data], np.float32) for o, _ in pairs})

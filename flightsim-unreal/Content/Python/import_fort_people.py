@@ -138,9 +138,9 @@ Gl = 0.0;
     float3 ir = Iris * lerp(0.60 + 0.7 * rays * smoothstep(0.25, 0.6, a), 0.22, smoothstep(0.74, 0.98, a)) * (1.0 + 0.9 * saturate(-q.y * 4.0));      // light gathers at the bottom
     ir *= 0.02 + 0.98 * smoothstep(0.42 - 0.5 * w, 0.46 + 0.5 * w, a);
     c = lerp(ir, ball, smoothstep(1.0 - max(w, 0.07), 1.0 + max(w, 0.05), a));
-    c *= lerp(1.0, 0.16, smoothstep(-0.10, 0.22, d.z)) * lerp(1.0, 0.45, smoothstep(0.26, 0.62, abs(q.x)));                             // the upper lid and its lashes throw a shadow
+    c *= lerp(1.0, 0.30, smoothstep(-0.04, 0.26, d.z)) * lerp(1.0, 0.55, smoothstep(0.26, 0.62, abs(q.x)));                             // the upper lid and its lashes throw a shadow
     float2 g = q / 0.348 - float2(0.30, 0.16);                                      // the sky in it, over the edge of the pupil
-    Gl = (1.0 - smoothstep(0.13, 0.13 + max(w, 0.10), length(g))) * saturate(0.10 / w);      // from afar it would fill the iris
+    Gl = (1.0 - smoothstep(0.10, 0.10 + max(w, 0.06), length(g))) * 1.7 * saturate(0.13 / w);      // from afar it would fill the iris
     t = 0.0;
 }
 else if (sk > 0.5)
@@ -158,9 +158,9 @@ float3 wb = cross(wn, wt) * (determinant(Parameters.TangentToWorld) < 0.0 ? -1.0
 float side = Parameters.TwoSidedSign;
 Nrm = normalize(wt * nt.x + wb * nt.y + wn * nt.z) * side;
 A = ao;
-R = clamp((VC.a + sk * 0.03) * N.a + gl, 0.08, 1.0);
+R = clamp((VC.a - sk * 0.07) * N.a + gl, 0.08, 1.0);                                 // skin has a sheen where forehead, nose and cheekbones face the light
 if (eye > 0.5) R = 0.20;
-S = (0.35 - 0.03 * sk) * (VC.a > 0.9 ? 0.45 : 1.0) * (1.0 - 0.72 * step(0.5, eye));      // the whole sky in the ball made it shine out of a dark face
+S = (0.35 + 0.07 * sk) * (VC.a > 0.9 ? 0.45 : 1.0) * (1.0 - 0.72 * step(0.5, eye));      // the whole sky in the ball made it shine out of a dark face
 if (dot(Room, 1.0) > 0.001) S = 0.0;                                               // below the ground: LIGHT does it all
 Own = c;
 return dot(Room, 1.0) > 0.001 ? 0.0 : c;

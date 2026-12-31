@@ -14,8 +14,8 @@ from mathutils.bvhtree import BVHTree
 import people_props as PP
 
 TAU = 2 * math.pi
-IDS = {n: i + 1 for i, n in enumerate("cap beret helmet chef sailor officer headset glasses vest backpack scarf fork crate wrench cards mug ladle binoculars clipboard apron moustache badge towel rod tray".split())}
-HATS = sum(1 << (IDS[n] - 1) for n in ("cap", "beret", "helmet", "chef", "sailor", "officer"))
+IDS = {n: i + 1 for i, n in enumerate("cap beret helmet flag sailor officer headset glasses vest backpack scarf fork crate wrench cards mug ladle binoculars clipboard pan moustache badge towel rod tray".split())}
+HATS = sum(1 << (IDS[n] - 1) for n in ("cap", "beret", "helmet", "sailor", "officer"))
 # part of the picture (x, y, size) in 1/8 of its edge, and how many metres that edge covers
 SW = {"camo": (0, 0, 4, .62), "ochre": (4, 0, 2, .40), "olive": (6, 0, 2, .40), "web": (4, 2, 2, .22), "white": (6, 2, 2, .40), "wood": (0, 4, 2, .62), "leather": (2, 4, 2, .30),
       "black": (4, 4, 1, .20), "metal": (5, 4, 1, .20), "lens": (6, 4, 1, .10), "cards": (7, 4, 1, .125), "emblem": (0, 6, 1, .07), "hair": (1, 6, 1, .09), "paper": (2, 6, 1, .32), "pass": (4, 6, 1, .08), "gold": (3, 6, 1, .10), "enamel": (4, 5, 1, .30), "hazard": (5, 5, 1, .30), "stencil": (6, 5, 2, .34)}
@@ -134,7 +134,7 @@ class Fitter:
         h = self.tree.ray_cast(Vector(a), Vector(d).normalized())
         return None if h[0] is None else (h[0] - Vector(d).normalized() * off, h[1])
 
-    def panel(self, ys, zs, side, off, thick, bulge=0.0):
+    def panel(self, ys, zs, side, off, thick, bulge=0.0, taut=8):
         """cloth over chest (side 1) or back (-1): smoothed so that it hangs instead of clinging"""
         D = np.full((len(zs), len(ys)), np.nan)
         for i, z in enumerate(zs):
@@ -145,7 +145,7 @@ class Fitter:
         m = np.nanmedian(D)
         D = np.where(np.isnan(D), m, D)
         L = D.copy()
-        for _ in range(8):
+        for _ in range(taut):
             q = np.pad(L, 1, mode="edge")
             L = np.maximum(D, (q[:-2, 1:-1] + q[2:, 1:-1] + q[1:-1, :-2] + q[1:-1, 2:]) / 4)
         P = [[Vector((side * (L[i, k] + off + bulge * math.sin(math.pi * k / (len(ys) - 1))), y(z) if callable(y) else y, z)) for k, y in enumerate(ys)] for i, z in enumerate(zs)]
@@ -351,23 +351,6 @@ def helmet(P, B):
     return r
 
 
-def chef(P, B):
-    g = IDS["chef"]
-    K, rx, ry = seat(P, B)
-
-    def warp(p, i, w):
-        if i >= 3:
-            k = min(1, (i - 2) / 3)
-            m = 1 + .045 * math.sin(11 * w) * k + .07 * noise.noise(Vector((math.cos(w) * 1.7, math.sin(w) * 1.7, i * .6))) * k
-            p.x *= m
-            p.y *= m
-            p.x -= .018 * k
-            p.z += .012 * k * math.sin(2 * w + .6)
-        return p
-    prof = [(rx * .98, ry * .98, 0), (rx, ry, .001), (rx * 1.0, ry * 1.0, .058), (rx * 1.16, ry * 1.18, .076), (rx * 1.34, ry * 1.38, .100), (rx * 1.30, ry * 1.34, .124), (rx * 1.0, ry * 1.02, .140), (rx * .55, ry * .55, .146), (.001, .001, .145)]
-    return [piece(metres(moved(PP.lathe(prof, 48, 1, 1, warp=warp, full=True), K)), "white", g, 0, .92, "head", 1100)]
-
-
 def sailor(P, B):
     """round white cap with a turned-up rim, a dark ribbon with two tails"""
     g = IDS["sailor"]
@@ -525,16 +508,22 @@ def vest(P, B):
     g = IDS["vest"]
     sh, hip, neck = body_frame(B)
     zs = np.linspace(hip.z + .19, sh.z - .075, 9)
-    w = sh.y * .80
-    ys = np.linspace(-w, w, 13)
+    fine = np.linspace(zs[0], zs[-1], 25)
+    w = sh.y * .90
+    ys = np.linspace(-w, w, 17)
+    rows = (zs[1] + .01, zs[4], zs[7] - .012)
     side = P.spec.get("vest", "ochre")
     r = []
     for s in (1, -1):
-        G = B.panel(ys, zs, s, .011, .010, .002)
-        r.append(piece(grid(G, .012, [[Vector((s, 0, 0))] * len(ys)] * len(zs)), side, g, 0, .9))
-        for z in (zs[1] + .01, zs[4], zs[7] - .012):           # webbing across
+        G = B.panel(ys, fine, s, .010, .010, .001, 3)
+        for i, z in enumerate(fine):                           # soft cloth: drawn in under the webbing, sagging and creased between, the lower edge a little away
+            tie = max(math.exp(-((z - q) / .011) ** 2) for q in rows)
+            for k, v in enumerate(G[i]):
+                v.x += s * ((1 - tie) * (.0045 + .0050 * noise.noise(Vector((v.y * 16 + s, z * 42 + v.y * 14, 2.0)))) - .0035 * tie)
+        r.append(piece(grid(G, .010, [[Vector((s, 0, 0))] * len(ys)] * len(fine)), side, g, 0, .9))
+        for z in rows:           # webbing across
             pts = [(0, y, z) for y in np.linspace(-w * .97, w * .97, 9)]
-            r.append(B.strap(pts, [(s, 0, 0)] * 9, .026, .024, "web", g, thick=.004))
+            r.append(B.strap(pts, [(s, 0, 0)] * 9, .026, .017, "web", g, thick=.004))
     for z in (zs[1], zs[5]):                                   # round the sides
         for s in (1, -1):
             a = np.radians(np.linspace(38, 142, 9)) * s
@@ -586,11 +575,11 @@ def scarf(P, B):
         for k in range(n + 1):
             a = TAU * k / n
             d = Vector((math.cos(a), math.sin(a), 0))
-            z = neck.z + .070 - .060 * t - .018 * max(0, math.cos(a)) + .010 * max(0, -math.cos(a))
+            z = neck.z + .056 - .056 * t - .026 * max(0, math.cos(a)) + .012 * max(0, -math.cos(a)) + .004 * math.sin(a * 3 + 1)
             h = B.tree.ray_cast(Vector((neck.x + .012, 0, z)) + d * .30, -d)
             R = min(.30 - h[3], .115) if h[0] else .07
-            R = max(R, .062)
-            f = .010 + .013 * math.sin(math.pi * t) + .0045 * math.sin(t * 13 + 3 * math.sin(a * 2 + 1) + a) + .003 * noise.noise(Vector((a * 2, t * 4, 3)))
+            R = max(R, .058)
+            f = .0055 + .010 * math.sin(math.pi * t) + .0050 * math.sin(t * 13 + 3 * math.sin(a * 2 + 1) + a) * math.sin(math.pi * t) + .005 * noise.noise(Vector((a * 2, t * 4, 3)))
             row.append(Vector((neck.x + .012, 0, z)) + d * (R + f))
         G.append(row[::-1])
     r.append(piece(grid(G), "ochre", g, 0, .95, None, 420))
@@ -605,39 +594,6 @@ def scarf(P, B):
         G.append(row)
     G = G[::-1]
     r.append(piece(grid(G, .003, [[Vector((1, 0, 0))] * 7] * 6), "ochre", g, 0, .95, None, 120))
-    return r
-
-
-def apron(P, B):
-    """the cook's: bib, strings, a cloth in the string"""
-    g = IDS["apron"]
-    sh, hip, neck = body_frame(B)
-    kn = B.j("lowerleg01.L").z
-    top = sh.z - .11
-    waist = hip.z + .13
-    half = lambda z: .115 + .075 * min(1, max(0, (top - .03 - z) / .14)) if z > waist else .19 + .02 * (waist - z)      # noqa: E731
-    zs = np.linspace(kn + .10, top, 18)
-    ys = [(lambda z, u=u: u * half(z)) for u in np.linspace(-1, 1, 15)]
-    G = B.panel(ys, zs, 1, .012, 0)
-    for i, z in enumerate(zs):                                 # hangs free below the belt, in soft folds
-        if z < waist:
-            x = max(G[i][k].x for k in range(4, 11))
-            for k, q in enumerate(G[i]):
-                u = k / 14 * 2 - 1
-                q.x = max(q.x, x - .055 * u * u) + .006 * math.sin(u * 8 + 1) * min(1, (waist - z) / .2)
-    r = [piece(grid(G, .003, [[Vector((1, 0, 0))] * 15] * 18), "white", g, 0, .92, None, 420),
-         piece(grid([[q - Vector((.003, 0, 0)) for q in row[::-1]] for row in G]), "white", g, 0, .92, None, 260)]      # seen from behind between the legs and beside the hips
-    a = np.radians(np.linspace(55, 305, 21))
-    tie = waist + .035
-    r.append(B.strap([(-.005, 0, tie)] * 21, [(math.cos(q), math.sin(q), 0) for q in a], .026, .017, "white", g, thick=.004))
-    for y, z, w, l, t in ((.034, .004, .026, .060, 14), (-.034, .004, .026, .060, -14), (.022, -.075, .022, .125, 80), (-.018, -.090, .022, .150, -84), (0, 0, .024, .024, 0)):      # the bow at the back
-        M = on(B, -1, y, tie + z, .021, (.006, l, w)) @ Matrix.Rotation(math.radians(t), 4, "X")
-        r.append(piece(solid((.006, l, w), .002, 1, M), "white", g, 0, .92, None, 24))
-    pts = [(0, .10, top), (0, .092, top + .05), (0, .070, neck.z - .005), (0, .052, neck.z + .02), (0, .0, neck.z + .042), (0, -.052, neck.z + .02), (0, -.070, neck.z - .005), (0, -.092, top + .05), (0, -.10, top)]
-    d = [(1, .1, .1), (1, .3, .3), (.4, .6, .9), (-.5, .8, .6), (-1, 0, .4), (-.5, -.8, .6), (.4, -.6, .9), (1, -.3, .3), (1, -.1, .1)]
-    n = np.linspace(0, len(pts) - 1, 41)
-    many = lambda L: [Vector(np.array([np.interp(t, range(len(L)), [q[i] for q in L]) for i in range(3)])) for t in n]      # noqa: E731
-    r.append(B.strap(many(pts), many(d), .024, .013, "white", g, thick=.003))
     return r
 
 
@@ -765,6 +721,35 @@ def rod(P, B):
             piece(metres(moved(PP.lathe([(.001, .001, -.03), (.032, .032, -.03), (.032, .032, -.022), (.018, .018, -.02), (.018, .018, .02), (.032, .032, .022), (.032, .032, .03), (.001, .001, .03)], 12, 1, 1), Matrix.Translation((-.05, 0, .16)) @ Matrix.Rotation(math.pi / 2, 4, "X"))), "metal", g, 0, .35, "held")]
 
 
+def pan(P, B):
+    """frying pan, worn upside down as a helmet: origin at the grip of the handle, X from there to the middle of the pan, Z out of its bottom"""
+    g = IDS["pan"]
+    T = Matrix.Translation((.285, 0, -.004))
+    r = [piece(metres(moved(PP.lathe([(.001, .001, .020), (.112, .112, .020), (.120, .120, .014), (.140, .140, -.034), (.143, .143, -.036), (.136, .136, -.034), (.116, .116, .010), (.001, .001, .014)], 26, 1, 1), T)), "black", g, 0, .38, "held", 420),
+         piece(metres(PP.tube([(-.075, 0, 0), (-.06, 0, .001), (.06, 0, .001), (.10, 0, 0), (.152, 0, -.014)], [.011, .013, .012, .009, .010], 8, 1, 1, .62)), "black", g, 0, .5, "held", 90)]
+    return r
+
+
+def flag(P, B):
+    """broom stick with a bed sheet, the garrison's sign that they have had enough: Z along the stick, origin at the lower hand"""
+    g = IDS["flag"]
+    r = [piece(metres(PP.tube([(0, 0, -.16), (0, 0, .4), (0, 0, 1.22)], [.014, .013, .012], 7, 1, 1)), "wood", g, 0, .8, "held", 60)]
+    G = []
+    for i, u in enumerate(np.linspace(0, 1, 13)):              # away from the stick, sagging, with folds that run from the upper knot
+        row = []
+        for k, v in enumerate(np.linspace(0, 1, 9)):
+            y = .92 * u
+            z = 1.18 - .66 * v * (1 - .10 * u) - .13 * u ** 1.6 - .05 * math.sin(math.pi * u) * (1 - v)
+            x = .055 * math.sin(u * 8.5 + v * 2.2) * (.25 + .75 * u) + .018 * math.sin(u * 19 - v * 5)
+            row.append(Vector((x, y, z)))
+        G.append(row)
+    r.append(piece(grid(G), "white", g, 0, .95, "held"))
+    r.append(piece(grid([[q + Vector((.002, 0, 0)) for q in row[::-1]] for row in G]), "white", g, 0, .95, "held"))
+    for z in (1.165, .60):                                     # knots
+        r.append(piece(solid((.040, .048, .036), .014, 2, Matrix.Translation((0, .012, z))), "white", g, 0, .95, "held", 60))
+    return r
+
+
 def fork(P, B):
     """X = from the hand to the tines (0.13 m), Z = up when it lies on a plate"""
     g = IDS["fork"]
@@ -775,8 +760,8 @@ def fork(P, B):
     return r
 
 
-MAKE = {"tray": tray_, "towel": towel, "rod": rod, "cap": cap, "beret": beret, "helmet": helmet, "chef": chef, "sailor": sailor, "officer": officer, "headset": headset, "glasses": glasses, "vest": vest, "backpack": backpack, "scarf": scarf, "fork": fork, "crate": crate, "wrench": wrench,
-        "cards": cards, "mug": mug, "ladle": ladle, "binoculars": binoculars, "clipboard": clipboard, "apron": apron, "moustache": moustache, "badge": badge_}
+MAKE = {"tray": tray_, "towel": towel, "rod": rod, "cap": cap, "beret": beret, "helmet": helmet, "sailor": sailor, "officer": officer, "headset": headset, "glasses": glasses, "vest": vest, "backpack": backpack, "scarf": scarf, "fork": fork, "crate": crate, "wrench": wrench,
+        "cards": cards, "mug": mug, "ladle": ladle, "binoculars": binoculars, "clipboard": clipboard, "pan": pan, "flag": flag, "moustache": moustache, "badge": badge_}
 
 
 def place(p, seed):
@@ -811,7 +796,7 @@ def build(P):
     from mathutils import geometry      # noqa: F401
     for name in ["always", *P.spec["gear"]]:
         made = (FD.boots(P, B) if not P.spec.get("shoes_white") else []) + FD.patches(P, B) if name == "always" else MAKE[name](P, B)
-        if name in ("cap", "beret", "chef", "sailor", "officer"):
+        if name in ("cap", "beret", "sailor", "officer"):
             made = fit(P, B, made)
         for i, p in enumerate(made):
             me = bpy.data.meshes.new(f"{P.name}_{name}{i}")
