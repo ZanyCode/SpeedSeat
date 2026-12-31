@@ -38,6 +38,15 @@ struct FFortThreat
 	bool bBurning = true;                    // the motor burns (thick smoke, flame); afterwards it coasts
 	float TimeToGo = 99.f;                   // s to the closest point, 99 = it goes nowhere near (lost him, went for a flare)
 	int32 Site = 0;                          // launcher it came from, or the target of the player's missile
+
+	/** How many times larger than it is a rocket at the player is drawn, body and flame alike; Cm = from the eye, Age = s since the launch. Slim when it leaves the
+	    rail, then a big toy one sees coming: four times on the last kilometre, so that it grows as fast as it comes, up to seven times further out; it gives way
+	    on the last 120 m, or it would fill the cockpit. */
+	static float Drawn(double Cm, float Age)
+	{
+		const float M = float(Cm) * 0.01f, Full = 4.f * FMath::Clamp(M / 1000.f, 1.f, 1.75f) * (0.5f + 0.5f * FMath::SmoothStep(25.f, 120.f, M));
+		return 1.f + (Full - 1.f) * FMath::SmoothStep(0.2f, 1.8f, Age);
+	}
 };
 
 /** A burning flare of the player. */

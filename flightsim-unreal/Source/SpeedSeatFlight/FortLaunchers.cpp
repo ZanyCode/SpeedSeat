@@ -150,8 +150,15 @@ void UFortLaunchers::Build()
 	UE_LOG(LogTemp, Display, TEXT("FortLaunchers: %d launchers"), Rigs.Num());
 }
 
+void UFortLaunchers::Initialize(FSubsystemCollectionBase& Collection)
+{
+	Super::Initialize(Collection);
+	AfterTickHandle = FWorldDelegates::OnWorldPostActorTick.AddUObject(this, &UFortLaunchers::AfterTick);
+}
+
 void UFortLaunchers::Deinitialize()
 {
+	FWorldDelegates::OnWorldPostActorTick.Remove(AfterTickHandle);
 	Rigs.Reset();
 	Super::Deinitialize();
 }
@@ -236,6 +243,28 @@ bool UFortLaunchers::Muzzle(int32 SiteId, FVector& Pos, FVector& Dir) const
 
 // ---------------------------------------------------------------- what flies
 
+bool UFortLaunchers::Shown(uint32 Id, FTransform& Out) const
+{
+	const FFlown* F = Flown.Find(Id);
+	if (F) Out = F->Last;
+	return F != nullptr;
+}
+
+bool UFortLaunchers::Shown(uint32 Id, FVector& Pos) const
+{
+	const FFlown* F = Flown.Find(Id);
+	if (F) Pos = F->Last.GetLocation();
+	return F != nullptr;
+}
+
+void UFortLaunchers::AfterTick(UWorld* World, ELevelTick Type, float Dt)
+{
+	if (World != GetWorld() || !bBuilt) return;
+	const UFortState* S = UFortState::Get(this);
+	const APlayerCameraManager* Cam = UGameplayStatics::GetPlayerCameraManager(this, 0);
+	if (S && Cam) ShowFlying(*S, Cam->GetCameraLocation(), Dt);
+}
+
 void UFortLaunchers::ShowFlying(const UFortState& S, const FVector& Eye, float Dt)
 {
 	if (S.Threats.Num() == 0 && S.Flares.Num() == 0 && Flown.Num() == 0 && Lights.Num() == 0) return;
@@ -248,8 +277,8 @@ void UFortLaunchers::ShowFlying(const UFortState& S, const FVector& Eye, float D
 		FFlown& F = Map.FindOrAdd(Id);
 		F.bSeen = true;
 		F.Age = bNew ? 0.f : F.Age + Dt;
-		// drawn larger with the distance: it must be seen to be dodged. It leaves the rail as slim as it lay there.
-		const float Size = FMath::Clamp(float(FVector::Dist(Eye, Pos)) / Full, 1.f, Most), Grow = Kind == 0 ? FMath::Clamp(0.45f + F.Age * 1.4f, 0.45f, 1.f) : 1.f;
+		// drawn larger than it is: it must be seen to be dodged. It leaves the rail as slim as it lay there.
+		const float Size = Kind == 0 ? FFortThreat::Drawn(FVector::Dist(Eye, Pos), F.Age) : FMath::Clamp(float(FVector::Dist(Eye, Pos)) / Full, 1.f, Most), Grow = Kind == 0 ? FMath::Clamp(0.45f + F.Age * 1.4f, 0.45f, 1.f) : 1.f;
 		FQuat Q = Vel.IsNearlyZero() ? F.Last.GetRotation() : Vel.ToOrientationQuat();
 		if (Kind == 0) Q = Q * FQuat(FVector::ForwardVector, F.Age * 2.2f);      // the painted checks turn
 		const FTransform T(Q, Pos, FVector(Size, Size * Grow, Size * Grow));
@@ -257,7 +286,7 @@ void UFortLaunchers::ShowFlying(const UFortState& S, const FVector& Eye, float D
 		Before[Kind].Add(bNew ? T : F.Last);
 		F.Last = T;
 	};
-	for (const FFortThreat& T : S.Threats) Put(Flown, T.Id, T.bAtPlayer ? 0 : 1, T.Pos, T.Vel, T.bAtPlayer ? 35000.f : 12000.f, T.bAtPlayer ? 4.f : 6.f);
+	for (const FFortThreat& T : S.Threats) Put(Flown, T.Id, T.bAtPlayer ? 0 : 1, T.Pos, T.Vel, 12000.f, 6.f);
 	for (const FFortFlare& T : S.Flares) Put(Lights, T.Id, 2, T.Pos, T.Vel, 5000.f, 6.f);
 	for (auto It = Flown.CreateIterator(); It; ++It) if (!It.Value().bSeen) It.RemoveCurrent();
 	for (auto It = Lights.CreateIterator(); It; ++It) if (!It.Value().bSeen) It.RemoveCurrent();
@@ -340,6 +369,5 @@ void UFortLaunchers::Tick(float Dt)
 	const APlayerCameraManager* Cam = UGameplayStatics::GetPlayerCameraManager(this, 0);
 	const FVector Eye = Cam ? Cam->GetCameraLocation() : FVector::ZeroVector;
 	for (FRig& R : Rigs) ShowRig(R, S->Sites.FindByPredicate([&R](const FFortSite& Q) { return Q.Id == R.Id; }), Eye, Dt, S->Alert == EFortAlert::Alarm);
-	ShowFlying(*S, Eye, Dt);
 	ShowJet(*S);
 }

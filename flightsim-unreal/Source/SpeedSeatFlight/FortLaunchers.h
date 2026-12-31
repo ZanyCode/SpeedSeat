@@ -21,6 +21,7 @@ class SPEEDSEATFLIGHT_API UFortLaunchers : public UTickableWorldSubsystem
 {
 	GENERATED_BODY()
 public:
+	virtual void Initialize(FSubsystemCollectionBase& Collection) override;
 	virtual void Tick(float Dt) override;
 	virtual void Deinitialize() override;
 	virtual TStatId GetStatId() const override { RETURN_QUICK_DECLARE_CYCLE_STAT(UFortLaunchers, STATGROUP_Tickables); }
@@ -28,6 +29,11 @@ public:
 
 	/** Nose of the rocket that leaves next, as shown at this moment. */
 	bool Muzzle(int32 SiteId, FVector& Pos, FVector& Dir) const;
+
+	/** A rocket or missile exactly as drawn: place, direction (X forward) and scale; false if none is drawn under this FFortThreat::Id.
+	    Set after all subsystems and the camera of a frame: the HUD reads this frame, another subsystem's Tick the frame before. */
+	bool Shown(uint32 Id, FTransform& Out) const;
+	bool Shown(uint32 Id, FVector& Pos) const;
 
 private:
 	struct FRig
@@ -60,6 +66,8 @@ private:
 	UStaticMeshComponent* Add(const TCHAR* Name, USceneComponent* Under, bool bMany, float Cull);
 	void ShowRig(FRig& R, const FFortSite* S, const FVector& Eye, float Dt, bool bAlarm);
 	void Load(FRig& R);
+	FDelegateHandle AfterTickHandle;
+	void AfterTick(UWorld* World, ELevelTick Type, float Dt);      // after fort_combat wrote the new places, whatever order the subsystems have
 	void ShowFlying(const UFortState& S, const FVector& Eye, float Dt);
 	void ShowJet(const UFortState& S);
 	void Pose(UFortState& S) const;
