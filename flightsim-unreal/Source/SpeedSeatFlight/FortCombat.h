@@ -117,6 +117,7 @@ private:
  *                     warn, aim, launch, incoming, flares, lock, cannon, disabled, allout; -fortsite=<1..6> chooses the launcher (3).
  *                     Console: fort.test <state> [site], fort.test off. The player is the target when he flies near, else an unseen one.
  *   -fortpilot=<how>  the computer flies the player's aircraft (FortPilot.h) and logs the fight
+ *   -fightpics=<folder> -fightevery=<s> -fightfor=<s>  a picture of the screen every few seconds, then the game ends
  */
 UCLASS()
 class SPEEDSEATFLIGHT_API UFortCombat : public UTickableWorldSubsystem
@@ -151,6 +152,10 @@ private:
 	TSharedPtr<class FFortPilot> Pilot;
 	FFortPlayer PilotKeys;
 	float LogTime = 0.f;
+	FString PicDir;
+	float PicEvery = 4.f, PicFor = 120.f, PicTime = 0.f;
+	int32 PicN = 0;
+	void Pictures(float Dt);
 	double Cost = 0.0, WorstCost = 0.0;
 	int32 CostN = 0;
 

@@ -1,0 +1,6 @@
+# Isla Tormenta: test poses of the arcade fight (FortCombat.h), launcher 3 on the mole; choose one with -forttest=aim|launch|incoming|cannon|disabled|allout
+kampf_nah, 1300, 10262, 7.5, 312, 0, 45
+kampf_a, 1225, 10180, 12, 48, 12, 80
+kampf_b, 1225, 10180, 12, 48, 12, 80
+kampf_c, 1225, 10180, 12, 48, 12, 80
+kampf_weit, 900, 9700, 60, 50, 6, 70

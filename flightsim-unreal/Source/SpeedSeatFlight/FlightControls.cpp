@@ -295,7 +295,7 @@ FString FFlightControlsInput::DefaultConfigText()
 "map_toggle = 6\n"
 "fire_cannon = 5\n"
 "fire_missile = 4\n"
-"flares = 7\n"
+"flares = 9\n"
 "\n");
 }
 
@@ -518,7 +518,7 @@ void FFlightControlsInput::Parse(const FString& Text)
 	AddMissingButton("flares", Wheel, 2);
 	AddMissingButton("fire_cannon", Pad, 5);
 	AddMissingButton("fire_missile", Pad, 4);
-	AddMissingButton("flares", Pad, 7);
+	AddMissingButton("flares", Pad, 9);
 
 	// Wizard bindings replace the other bindings of the same function on that device.
 	TSet<int32> RemoveAxis, RemoveButtons;

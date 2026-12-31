@@ -13,6 +13,7 @@
 #include "Misc/ConfigCacheIni.h"
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
+#include "UnrealClient.h"
 
 namespace
 {
@@ -69,6 +70,9 @@ void UFortCombat::OnWorldBeginPlay(UWorld& World)
 			if (How == FFortPilot::EHow::Sneak) Pilot->CruiseHeight = 42.f;
 		}
 	}
+	FParse::Value(Cmd, TEXT("fightpics="), PicDir);
+	FParse::Value(Cmd, TEXT("fightevery="), PicEvery);
+	FParse::Value(Cmd, TEXT("fightfor="), PicFor);
 	Fight.Arms.GroundAt = [this](const FVector& A, const FVector& B, FVector& At)
 	{
 		FHitResult Hit;
@@ -136,6 +140,7 @@ void UFortCombat::Tick(float Dt)
 	if (!S || S->bPosed) return;
 	ACessnaPawn* P = Cast<ACessnaPawn>(UGameplayStatics::GetPlayerPawn(this, 0));
 	if (!bSites) FindSites();
+	if (!PicDir.IsEmpty()) Pictures(Dt);
 	if (!PoseName.IsEmpty()) { PosePlay(FMath::Min(Dt, 0.1f), *S, P); return; }
 	if (bOff || !P) return;
 
@@ -197,6 +202,15 @@ void UFortCombat::Tick(float Dt)
 		Cost = WorstCost = 0.0;
 		CostN = 0;
 	}
+}
+
+void UFortCombat::Pictures(float Dt)
+{
+	PicTime += Dt;
+	if (PicTime > PicFor) { if (GEngine) GEngine->Exec(GetWorld(), TEXT("quit")); PicDir.Reset(); return; }
+	if (PicTime < PicN * PicEvery) return;
+	FScreenshotRequest::RequestScreenshot(FPaths::ConvertRelativePathToFull(FPaths::Combine(PicDir, FString::Printf(TEXT("%03d.png"), FMath::RoundToInt32(PicTime)))), true, false);
+	++PicN;
 }
 
 bool UFortCombat::Fly(ACessnaPawn& Pawn, float Dt)

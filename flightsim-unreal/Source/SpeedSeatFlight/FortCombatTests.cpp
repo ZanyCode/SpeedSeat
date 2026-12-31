@@ -5,6 +5,8 @@
 #include "Misc/AutomationTest.h"
 #ifndef SSF_DESK
 #include "Dom/JsonObject.h"
+#include "FlightControls.h"
+#include "HAL/FileManager.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "Serialization/JsonReader.h"
@@ -118,6 +120,33 @@ bool FFightPlacesTest::RunTest(const FString&)
 	return true;
 }
 
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FFightKeysTest, "SpeedSeat.Fort.Fight.Keys", FightFlags)
+bool FFightKeysTest::RunTest(const FString&)
+{
+	const FString File = FPaths::CreateTempFilename(*FPaths::ProjectIntermediateDir(), TEXT("fight_test"), TEXT(".ini"));
+	auto Load = [&](const TCHAR* Text) { FFileHelper::SaveStringToFile(Text, *File); FFlightControlsInput In; In.ConfigFile = File; In.Load(); return In.KeyText("fire_cannon") + TEXT("|") + In.KeyText("fire_missile") + TEXT("|") + In.KeyText("flares") + TEXT("|") + In.ButtonText("fire_cannon") + TEXT("|") + In.KeyText("jump"); };
+	IFileManager::Get().Delete(*File);
+	{
+		FFlightControlsInput In;
+		In.ConfigFile = File;
+		In.Load();
+		for (const FName A : { FName("fire_cannon"), FName("fire_missile"), FName("flares") }) TestFalse(TEXT("a new file has them all"), In.KeyText(A).IsEmpty());
+		TestEqual(TEXT("nothing is reported as bound twice"), In.DoubleBindings().Num(), 0);
+		In.AssignKey("fire_cannon", EKeys::SpaceBar);
+		TestFalse(TEXT("jumping keeps the key it shares with the cannon"), In.KeyText("jump").IsEmpty());
+		In.AssignKey("fire_cannon", EKeys::G);
+		In.AssignKey("flaps_down", EKeys::G);
+		TestTrue(TEXT("but not with something the jet has too"), In.KeyText("fire_cannon").IsEmpty());
+	}
+	const FString Old = Load(TEXT("[keys]\nreset = R\njump = SpaceBar\n[buttons_t150]\ndevice = \"T150|TMX\"\nparking_brake = 3\n"));
+	AddInfo(TEXT("an old file gets: ") + Old);
+	TestFalse(TEXT("an old file gets the keys"), Old.StartsWith(TEXT("|")) || Old.Contains(TEXT("||")));
+	const FString Own = Load(TEXT("[keys]\nreset = X\njump = SpaceBar\n"));
+	TestTrue(TEXT("a key that is in use stays where it is"), Own.Contains(TEXT("||")));
+	IFileManager::Get().Delete(*File);
+	return true;
+}
 #endif
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FFightCessnaTest, "SpeedSeat.Fort.Fight.Cessna", FightFlags)
