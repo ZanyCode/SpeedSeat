@@ -2386,8 +2386,9 @@ if (up > 0.0)
     float3 cb = Texture2DSampleLevel(PB, PBSampler, float2(atan2(db.y, db.x) / 6.2831853, sqrt(max(db.z, 0.0))), 0).rgb;
     ca.g *= ca.g * 1.8; cb.g *= cb.g * 1.8;                    // light is kept as its root
     float3 c = lerp(ca, cb, CamB.w) * smoothstep(0.0, 0.02, v.z) * smoothstep(0.0, 120.0, up);
+    float high = smoothstep(0.15, 0.45, D0.z);              // by day sunlit sea and land light the undersides too: with the blue of the sky alone they were navy
     bool day = HL0.r > HL1.r;
-    float3 cl = (day ? L0 * lerp(1.0, 1.15, smoothstep(0.30, 0.64, D0.z)) : L1 * float3(0.51, 0.56, 0.60)) * c.g + A * c.b * lerp(1.0.xxx, float3(0.93, 1.0, 1.05), smoothstep(0.15, 0.45, D0.z));
+    float3 cl = (day ? L0 * lerp(1.0, 1.15, smoothstep(0.30, 0.64, D0.z)) : L1 * float3(0.51, 0.56, 0.60)) * c.g + lerp(A, dot(A, float3(0.30, 0.59, 0.11)) * float3(0.97, 1.0, 1.07), 0.85 * high) * (c.b * (1.0 + 0.15 * high) + 0.24 * high * c.r);
     // after sunset the horizon lights the lower edges on its side: where little light of the sky was painted
     cl += lerp(float3(1.35, 0.80, 1.0), float3(2.3, 0.95, 0.50), ds * ds) * dot(A, 0.3333) * dk * (0.30 + 0.70 * ds) * saturate(c.r - 1.25 * c.b) * 1.6;
     float full = saturate(c.r * exp(length(p - cam) / 38000.0));

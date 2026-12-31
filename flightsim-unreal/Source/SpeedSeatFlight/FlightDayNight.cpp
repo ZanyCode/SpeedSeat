@@ -264,6 +264,8 @@ void AFlightDayNight::SetUpSky()
 		Afterglow = L;
 	}
 	SetUpLamps();
+	// the same painted clouds with greyer undersides (import_fort_clouds.py)
+	if (UMaterialInterface* Fort = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Flight/Fort/Effects/M_FortLowClouds.M_FortLowClouds"), nullptr, LOAD_NoWarn | LOAD_Quiet)) Low = Fort;
 	// bright stars shone through the dark clouds of Niedrig, which are not quite opaque (import_fort_shadow.py)
 	if (UMaterialInterface* Hidden = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Flight/Fort/Effects/M_FortStars.M_FortStars"), nullptr, LOAD_NoWarn | LOAD_Quiet)) Star = StarView = UMaterialInstanceDynamic::Create(Hidden, this);
 	if (Star)
@@ -530,6 +532,31 @@ void AFlightDayNight::Apply()
 	}
 	Light[SkyLight] *= FMath::Lerp(1.f, 0.38f, FortNight);
 	Light[MoonLux] *= FMath::Lerp(1.f, 0.70f, FortNight);
+
+	// The clock jumped (menu, start, review pictures): from Mittel upwards the light of the old hour stayed for up to 60 pictures. The sky is captured
+	// in 12 slices and only used when all of them are done, and Lumen goes on mixing what it had: a blue lagoon and bright green plants in the evening.
+	{
+		static IConsoleVariable* Live = IConsoleManager::Get().FindConsoleVariable(TEXT("r.SkyLight.RealTimeReflectionCapture"));
+		static IConsoleVariable* Slices = IConsoleManager::Get().FindConsoleVariable(TEXT("r.SkyLight.RealTimeReflectionCapture.TimeSlice"));
+		static const bool bOldJump = FParse::Param(FCommandLine::Get(), TEXT("oldjump"));      // to compare
+		const FVector SunTo = FRotator(SunElev, SunAz, 0.f).Vector();
+		if ((SunTo | LastSun) < 0.9986 && !bOldJump && Live && Live->GetInt() != 0) JumpFrames = 30;      // more than 3 degrees in one picture
+		LastSun = SunTo;
+		if (JumpFrames > 0)
+		{
+			const bool bWhole = --JumpFrames > 25;      // the first pictures: the whole sky at once, and nothing kept of the picture before
+			if (Slices && Slices->GetInt() != (bWhole ? 0 : 1)) Slices->SetWithCurrentPriority(bWhole ? 0 : 1);
+			if (APlayerCameraManager* Cam = bWhole ? UGameplayStatics::GetPlayerCameraManager(this, 0) : nullptr) Cam->SetGameCameraCutThisFrame();
+			if (APostProcessVolume* V = Post.Get())
+			{
+				FPostProcessSettings& P = V->Settings;
+				const bool bFast = JumpFrames > 0;
+				P.bOverride_LumenFinalGatherScreenTraces = P.bOverride_LumenSceneLightingUpdateSpeed = P.bOverride_LumenFinalGatherLightingUpdateSpeed = bFast;
+				P.LumenFinalGatherScreenTraces = !bFast;
+				P.LumenSceneLightingUpdateSpeed = P.LumenFinalGatherLightingUpdateSpeed = bFast ? 4.f : 1.f;
+			}
+		}
+	}
 
 	if (UDirectionalLightComponent* S = Sun.Get())
 	{

@@ -47,6 +47,8 @@ private:
 	TWeakObjectPtr<class UExponentialHeightFogComponent> Haze;
 	TWeakObjectPtr<class UVolumetricCloudComponent> Clouds;
 	float CloudLow = -9.f;
+	FVector LastSun = FVector::ZeroVector;
+	int32 JumpFrames = 0;                      // > 0: the clock has just jumped, light of the old hour is thrown away
 	TWeakObjectPtr<class USkyAtmosphereComponent> Air;
 	FLinearColor AirTint = FLinearColor::White;
 	float MieBase = 0.003996f;
