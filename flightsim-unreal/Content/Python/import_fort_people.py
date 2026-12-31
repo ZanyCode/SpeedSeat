@@ -183,7 +183,7 @@ if (dot(Room, 1.0) > 0.001)                                                     
     return glint * 0.45;
 }
 float night = saturate((Night - 0.35) * 2.0);                                       // lamps are on: windows and lanterns light no face by themselves on Niedrig, dark ones were black holes
-Lamp = lerp(Own, max(Own, float3(0.15, 0.090, 0.060)), sk) * float3(1.0, 0.78, 0.52) * night * FILL * (0.35 + 0.65 * sk) * (0.70 + 0.30 * normalize(Fine).z) * lerp(0.5, 1.0, AO);
+Lamp = lerp(Own, pow(max(Own, 0.001), 0.65) * 0.62, sk) * float3(1.0, 0.78, 0.52) * night * FILL * (0.35 + 0.65 * sk) * (0.70 + 0.30 * normalize(Fine).z) * lerp(0.5, 1.0, AO);
 return c * (1.0 + .20 * sk) + glint * 1.0;
 """.replace("FILL", "0.24")
 
