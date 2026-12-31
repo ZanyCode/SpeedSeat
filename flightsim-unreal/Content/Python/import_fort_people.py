@@ -140,7 +140,7 @@ Gl = 0.0;
     c = lerp(ir, ball, smoothstep(1.0 - max(w, 0.07), 1.0 + max(w, 0.05), a));
     c *= lerp(1.0, 0.16, smoothstep(-0.10, 0.22, d.z)) * lerp(1.0, 0.45, smoothstep(0.26, 0.62, abs(q.x)));                             // the upper lid and its lashes throw a shadow
     float2 g = q / 0.348 - float2(0.30, 0.16);                                      // the sky in it, over the edge of the pupil
-    Gl = 1.0 - smoothstep(0.13, 0.13 + max(w, 0.10), length(g));
+    Gl = (1.0 - smoothstep(0.13, 0.13 + max(w, 0.10), length(g))) * saturate(0.10 / w);      // from afar it would fill the iris
     t = 0.0;
 }
 else if (sk > 0.5)
@@ -182,7 +182,7 @@ if (dot(Room, 1.0) > 0.001)                                                     
     Lamp = Own * Room * (0.62 + 0.42 * up + 0.16 * side) * lerp(0.55, 1.0, AO) * 3.18 * (1.0 + 0.25 * sk);
     return glint * 0.45;
 }
-return c * (1.0 + .20 * sk) + glint * 2.4;
+return c * (1.0 + .20 * sk) + glint * 1.0;
 """
 
 
