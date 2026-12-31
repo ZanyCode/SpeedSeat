@@ -91,7 +91,12 @@ if (max(yard, Bs.b) > 0.01)
     Nw = normalize(lerp(Nw, normalize(Nv + float3(rs + gn * 1.5 * (1 - 0.55 * press) * (1 - 0.7 * pool) * (1 - 0.5 * oil), 0)), on));
 }
 """
-    track = """float yard = max(Bs.r, Bs.g);
+    track = """{   // the levelled ground at the silo and on the summit lies outside the map of the used ground: worked out here
+    float2 pa = abs(wp.xy - float2(2260.0, 11060.0)) - 45.0, pb = abs(wp.xy - float2(2320.0, 11620.0)) - 30.0;
+    float pd = min(max(pa.x, pa.y), max(pb.x, pb.y)) + (m2.b - 0.3) * 13.0 + (m1.b - 0.3) * 5.0, pi_ = smoothstep(1.5, -2.5, pd) * (1 - smoothstep(0.05, 0.30, Ms.b));
+    if (pi_ > 0) { float pg = smoothstep(0.24, 0.40, m2.b * 0.7 + m1.b * 0.3) * smoothstep(-2.0, -8.0, pd); Bs = lerp(Bs, float4(pg, 1 - pg, 0.14 + 0.05 * smoothstep(0.35, 0.2, m2.b), 0.10 + 0.24 * smoothstep(-15.0, -6.0, pd) * smoothstep(0.2, 0.4, m1.b + m2.b * 0.4)), pi_); }
+}
+float yard = max(Bs.r, Bs.g);
 float3 gv = 1; float2 gn = 0;
 if (max(yard, Ms.b) > 0.01 && d < 420.0)
 {   // scanned gravel, laid in turned hexagons so that nothing repeats; a larger copy carries on where the stones are too small to see
@@ -346,8 +351,12 @@ def ground_material(c, hole=False, rock=False):
 float4 w = float4(Gc.r * (1 - dry) * (1 - Soil) * (1 - smoothstep(0.6, 0.9, Gc.g)), Gc.g * (1 - dry), saturate(Gc.r + Gc.g) * dry * (1 - Soil * 0.85), 0) * (1 - smoothstep(0.15, 0.5, Gc.b)) * flat + float4(0, 0, 0, Gc.b * step(1.2, P.z * 0.01));
 return w * smoothstep(0.10, 0.16, w) * smoothstep(0.62, 0.92, Bs.a);""",
                         {"Bs": (bs, "RGBA"), "Cm": cm, "Ms": (ms, "RGBA"), "Gc": gc, "Soil": soil, "N": ins["VN"][0], "P": BL.hlsl(m, "return LWCToFloat(P);", {"P": wp}, "FLOAT3", -1300, 1500)}, "FLOAT4", -1100, 1300)
-        low = BL.hlsl(m, "return smoothstep(0.20, 0.42, Bs.a) * (1 - smoothstep(0.62, 0.85, Bs.a)) * smoothstep(0.70, 0.82, N.z) * (1 - Ms.a) * (1 - Ms.r);", {"Bs": (bs, "RGBA"), "Ms": (ms, "RGBA"), "N": ins["VN"][0]}, "FLOAT1", -1100, 1600)
-        stones = BL.hlsl(m, "return smoothstep(0.045, 0.085, Bs.a) * (1 - smoothstep(0.55, 0.70, Bs.a)) * smoothstep(0.2, 0.6, max(Bs.r, Bs.g)) * (1 - 0.8 * smoothstep(0.1, 0.4, Bs.b)) * smoothstep(0.90, 0.97, N.z);", {"Bs": (bs, "RGBA"), "N": ins["VN"][0]}, "FLOAT1", -1100, 1800)
+        pads_ = """float2 a = abs(P.xy * 0.01 - float2(2260.0, 11060.0)) - 45.0, b = abs(P.xy * 0.01 - float2(2320.0, 11620.0)) - 30.0, c = P.xy * 0.01;
+float pd = min(max(a.x, a.y), max(b.x, b.y)), nz = sin(c.x * 0.55 + 1.7 * sin(c.y * 0.21)) * sin(c.y * 0.48 + 1.3 * sin(c.x * 0.17));
+"""
+        pos = BL.hlsl(m, "return LWCToFloat(P);", {"P": wp}, "FLOAT3", -1300, 1900)
+        low = BL.hlsl(m, pads_ + "return max(smoothstep(0.20, 0.42, Bs.a) * (1 - smoothstep(0.62, 0.85, Bs.a)) * (1 - Ms.a) * (1 - Ms.r), smoothstep(-12.0, -6.0, pd + nz * 3) * smoothstep(1.0, -2.0, pd) * smoothstep(0.0, 0.35, nz) * (1 - smoothstep(0.05, 0.2, Ms.b))) * smoothstep(0.70, 0.82, N.z);", {"P": pos, "Bs": (bs, "RGBA"), "Ms": (ms, "RGBA"), "N": ins["VN"][0]}, "FLOAT1", -1100, 1600)
+        stones = BL.hlsl(m, pads_ + "return max(smoothstep(0.045, 0.085, Bs.a) * (1 - smoothstep(0.55, 0.70, Bs.a)) * smoothstep(0.2, 0.6, max(Bs.r, Bs.g)) * (1 - 0.8 * smoothstep(0.1, 0.4, Bs.b)), smoothstep(0.0, -3.0, pd) * smoothstep(-0.5, -0.1, -nz) * smoothstep(-28.0, -16.0, pd)) * smoothstep(0.90, 0.97, N.z);", {"P": pos, "Bs": (bs, "RGBA"), "N": ins["VN"][0]}, "FLOAT1", -1100, 1800)
         go = expr(m, E.MaterialExpressionLandscapeGrassOutput, -600, 2400)
         gts, types_ = [], grass_types(maps, m0, ext)
         for nm, ch in (("Meadow", "r"), ("Forest", "g"), ("Savanna", "b"), ("Beach", "a"), ("Yard", "low"), ("Stones", "stones")):
