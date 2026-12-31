@@ -693,6 +693,9 @@ def cmd_package(a):
                 open(theirs, "w", encoding="utf-8").write(text + ours)
             for f in glob.glob(os.path.join(out, "Windows", "**", "*.pdb"), recursive=True) + glob.glob(os.path.join(out, "Windows", "Manifest_*.txt")):
                 os.remove(f)
+            # what the code loads by name and the cook did not see is missing only in the package, without a message
+            rc = subprocess.run([sys.executable, os.path.join(PROJECT, "Tools", "dev", "check_package.py"), out]).returncode
+            print("[ssf] package", "complete" if rc == 0 else "INCOMPLETE: add the folders to DirectoriesToAlwaysCook in Config/DefaultGame.ini", flush=True)
         return rc
     # compile first, while the others go on, and again when somebody is just in the middle of changing the code
     for i in range(10):
