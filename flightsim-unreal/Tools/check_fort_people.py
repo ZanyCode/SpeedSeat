@@ -223,4 +223,5 @@ def main():
     print("CHECK parts too deep inside:", bad)
 
 
-main()
+if __name__ == "__main__":
+    main()

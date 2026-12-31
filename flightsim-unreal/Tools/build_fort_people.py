@@ -78,7 +78,7 @@ FIGURES = {
                   "looks": ["beret", "cap", "", "cap+scarf", "helmet", "beret+glasses"]},
     "mechanic_m": {"iris": (0.05, 0.024, 0.011), "what": "Mechaniker, Overall mit Werkzeuggürtel, eigene Mütze", "body": "Construction_Male_03", "without": ("helmet", "hammer"), "head": "Military_Male_06", "bare": ("hand", "neck"), "dye": ("top", "low"), "face": (0.7, -0.35, 0.9), "no_red": (.16, .20, .26), "top": OLIVE, "low": OLIVE, "camo": (), "oil": 1.0,
                    "gear": "headset glasses wrench mug scarf".split(), "looks": ["", "headset", "scarf", "glasses", "headset+scarf"]},
-    "mechanic_f": {"iris": (0.135, 0.08, 0.032), "what": "Mechanikerin, Trägerhemd", "body": "Sports_Female_02", "head": "Female_Adult_12", "tone": PF.LIGHT, "bare": (*SHORT, "chest"), "dye": ("top", "low"), "face": (1.6, -0.35, 0.4), "top": SAND, "low": OLIVE, "camo": (), "oil": .8,
+    "mechanic_f": {"fringe": True, "iris": (0.135, 0.08, 0.032), "what": "Mechanikerin, Trägerhemd", "body": "Sports_Female_02", "head": "Female_Adult_12", "tone": PF.LIGHT, "bare": (*SHORT, "chest"), "dye": ("top", "low"), "face": (1.6, -0.35, 0.4), "top": SAND, "low": OLIVE, "camo": (), "oil": .8,
                    "gear": "sailor tray cap headset glasses wrench mug scarf fork".split(), "looks": ["cap", "headset", "scarf", "cap+scarf", ""]},
     "cook": {"long": 2.0, "iris": (0.05, 0.026, 0.013), "folds": 0, "what": "Köchin", "body": "Chef_Female_01", "bare": ("hand", "neck"), "dye": ("top", "low"), "face": (1.2, -0.35, 0.8), "top": WHITE, "low": (.10, .10, .10), "camo": (), "dirt": .35,
              "gear": "tray ladle mug cards pan".split(), "looks": [""]},
@@ -124,6 +124,7 @@ def bone_texture(P, lows, path):
     X, W = X[pick], W[pick]
     out = []
     eyes = tuple(np.mean(P.face["eyes"], 0) - rest_move - np.array(P.rig.joint("head")))
+    P.pose.eyes = eyes
     for name, (poses, _, way) in FC.CLIPS.items():
         for i, f in enumerate(poses):
             P.rig.turn, P.rig.mats = {}, {}
@@ -638,6 +639,14 @@ def paint(P, px, pos, nor, reg, bone):
     scalp = (p[:, 2] > P.ez + .045) | (p[:, 0] < H0[0] + .030)   # region 5 is everything on the head that is no skin: lips, lashes and ears are not meant
     ear = (np.abs(p[:, 1]) > .066) & (p[:, 2] < H0[2] + .075)
     mane = (r == 5) & head & scalp & ~ear
+    if spec.get("fringe") and mane.any():                      # her fringe ends above the eyes and in front of the ears: there it was a dark shell without a single hair
+        t = out @ np.array([.3, .6, .1])
+        dark = (t < .45 * np.median(t[skin & head & (front > .25) & (np.abs(p[:, 2] - P.ez + .03) < .03)])) & ((r == 5) | skin)
+        more = dark & head & ~ear & ~mane & ((p[:, 2] > P.ez + .021) | (np.abs(p[:, 1]) > .052) & (p[:, 2] > P.ez - .015) & (p[:, 0] < H0[0] + .075))
+        out[more] = np.median(out[mane], 0) * (.75 + .5 * f3[more])[:, None]
+        r = np.where(more, 5, r)
+        skin, mane = r == 3, mane | more
+        print("STEP fringe", P.name, int(more.sum()), flush=True)
     if mane.any():
         from mathutils.kdtree import KDTree
         # strands: thin across, long along the way the hair lies (up and back over the forehead, down at the sides)

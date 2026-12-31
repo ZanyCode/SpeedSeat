@@ -15,7 +15,7 @@ import people_props as PP
 TILE = (128, 64)                                               # four tufts side by side, roots at the bottom
 STYLE = {                                                      # way the hair lies, length, how far the tips stand off, metres between two cards
     "soldier_h": ("crop", .014, .0035, .0100), "soldier_i": ("crop", .017, .0040, .0100), "officer": ("crop", .020, .0040, .0095), "sailor": ("crop", .011, .0028, .0110),
-    "radar": ("back", .034, .0030, .0110), "mechanic_f": ("fringe", .032, .0035, .0110),      # the heads of the soldier avatars bring their own cropped hair
+    "radar": ("back", .034, .0030, .0110), "mechanic_f": ("fringe", .034, .0045, .0092),      # the heads of the soldier avatars bring their own cropped hair
 }
 
 
@@ -123,6 +123,8 @@ def hair(P, rect):
             turn = rnd.normal(0, .22 if way == "crop" else .10)
             d, s = d * math.cos(turn) + s * math.sin(turn), s * math.cos(turn) - d * math.sin(turn)
             L = long * rnd.uniform(.75, 1.25) * (.62 if edge[i] < .006 and way == "crop" else 1)
+            if way == "fringe" and x[0] > H[0] + .035:         # the tips end above the lids, each at its own height
+                L = min(L, max(.010, (x[2] - P.ez - rnd.uniform(.008, .017)) / .85))
             w = (.0060 if way == "crop" else .0070) * rnd.uniform(.85, 1.2) * (1.7 if lod else 1)
             root = x - d * (.24 * L if edge[i] < .006 and way == "back" else .15 * L)      # combed back: the roots reach out over the painted edge
             c = len(V)

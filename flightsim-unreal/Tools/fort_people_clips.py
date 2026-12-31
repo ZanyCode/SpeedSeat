@@ -222,6 +222,26 @@ def around(p, s, T, radius):
     return o - up * .004
 
 
+def sip(p, a, q):
+    """the mug in the right hand: low with the wrist at `a` (q 0) or at the lips (q 1), forearm in front of the chest and never through it. Returns its matrix"""
+    T = rot(0, -38 * q, 0).to_4x4()                             # upright, tilted for the sip
+    f, b = Vector((.80, -.55, .10)).lerp(Vector((.12, -.95, .22)), q), Vector((.45, .85, .10)).lerp(Vector((.95, .25, .12)), q)
+
+    def hold(w):
+        p.arm("R", w / p.k, (-.4 + .5 * q, 1 - .1 * q, -.8 - .3 * q), fingers=f, back=b, world=True)
+        return around(p, "R", T, .041)
+    o = hold(a)
+    e = getattr(p, "eyes", None) or (.098, 0, .078)             # between the eyeballs, from the joint of the head: every face is a little deeper or flatter
+    lips = p.r.m("head") @ (p.r.joint("head") + Vector((e[0] + .014, 0, e[2] - .070)))
+    to = o.lerp(lips + Vector((.062, 0, -.012)) * p.k, q) + Vector((.05, 0, 0)) * p.k * math.sin(math.pi * q)
+    w = a.copy()
+    for _ in range(5 if q > 0 else 0):
+        w += to - o
+        o = hold(w)
+    T.translation = o
+    return T
+
+
 def pinch(p, s, tip, fingers, back, length, tilt=0.0):
     """a thin thing (fork, pencil) between thumb, forefinger and middle finger, its end in the fold of the thumb; its point comes to `tip`
     (world, metres of this body). Returns its matrix, X along it, origin `length` before the point"""
@@ -425,22 +445,15 @@ def pockets(t):
 
 
 def mug(t):
-    """a coffee in the right hand, a sip once in the loop"""
+    """a coffee in the right hand, the left one in the pocket; a sip once in the loop"""
     def f(p):
         q = smooth(.35, .5, t) * (1 - smooth(.65, .8, t))
         stance(p, math.sin(TAU * t))
         p.spine(1 - 3 * q, -4, 3)
-        p.head(8 * (1 - q), 3 - 13 * q, 0)
-        g = brow(p, "R") + Vector((.045, .030, -.128)) * p.k       # before the mouth
-        a = p.r.at("upperarm01.R") + Vector((.235, .045, -.250)) * p.k
-        w = a.lerp(g - Vector((.085, -.055, .030)) * p.k, q)
-        p.arm("R", w / p.k, (-.4, 1, -.8), fingers=(.80, -.55, .10 + .15 * q), back=(.45, .85, .10), world=True)
-        T = rot(0, -38 * q, 0).to_4x4()                         # upright, tilted for the sip
-        T.translation = around(p, "R", T, .041)
-        held(p, T)
-        m = T.translation - (w - a)                             # where the mug is between the sips: the left hand lets go and waits there, a little lower
-        p.arm("L", (m + Vector((-.085 - .02 * q, .100 + .03 * q, -.012 - .10 * q)) * p.k) / p.k, (-.4, .8, -1.1), fingers=(.90, -.34, .16), back=(.42, .90, .05), world=True)
-        p.r.fingers("L", [(20, 34, 26), (23, 37, 28), (26, 40, 30), (30, 44, 32)], spread=0, thumb=(-10, 10, 12), thumb_in=8, along=24)
+        p.head(8 * (1 - q), 3 - 11 * q, 0)
+        held(p, sip(p, p.r.at("upperarm01.R") + Vector((.235, .045, -.250)) * p.k, q))
+        PF.pocket(p, "L")
+        p.arm("L", (.070, .014, -.450), (-1, .75, 0), fingers=(.40, -.30, -.85), back=(.35, 1, .1))      # a little farther out than pocket(): slim figures had the hand in the hip
     return f
 
 
@@ -458,7 +471,7 @@ def clipboard(t):
         M.translation = c + Vector((.015, -.045, .030)) * p.k
         held(p, M)
         q = M @ Vector((.03 + .02 * w, -.03 + .03 * w, .02))
-        p.arm("R", (q - Vector((.085, -.070, -.045)) * p.k) / p.k, (-.5, 1, -.8), fingers=(.75, -.60, -.30), back=(.3, .5, .8), world=True)
+        p.arm("R", (q - Vector((.085, .070, -.045)) * p.k) / p.k, (-.5, 1, -.8), fingers=(.75, -.60, -.30), back=(.3, .5, .8), world=True)
         p.r.fingers("R", (40, 50, 30), spread=0, thumb=(5, 22, 22), thumb_in=20, along=22)
     return f
 
@@ -505,14 +518,15 @@ def stir(t):
         stance(p, math.sin(TAU * t))
         p.spine(9, 0, 3 * math.sin(a))
         p.head(-3, 24)
-        end = Vector((.63 + .07 * math.cos(a), .02 + .08 * math.sin(a), 1.215))                # the bowl moves round in the beans
-        g = Vector((.40 + .03 * math.cos(a), -.13 + .04 * math.sin(a), 1.490))
+        end = Vector((.63 + .07 * math.cos(a), .06 + .08 * math.sin(a), 1.215))                # the bowl moves round in the beans
+        g = Vector((.43 + .03 * math.cos(a), -.10 + .05 * math.sin(a), 1.62))
         d = (end - g).normalized()
-        g = end - d * .325
+        long = 1.35                                            # the ladle is stretched: its handle has to be seen between the hand and the soup
+        g = end - d * .325 * long
         x = d.cross(Vector((1, 0, 0))).normalized()
         y = d.cross(x)
-        grip(p, "R", g + d * .045, -d, .006, fa=(.8, .4, .2))
-        T = Matrix((x, y, d)).transposed().to_4x4()
+        grip(p, "R", g + d * .150, -d, .006, fa=(.8, .4, .1))                # upright and held in the middle: else the arm hides it
+        T = Matrix((x * 1.2, y * 1.2, d * long)).transposed().to_4x4()
         T.translation = g
         held(p, T)
         p.arm("L", (.045, .05, -.365), (-.55, 1, 0), fingers=(.75, -.75, -.42), back=(.25, .75, .6))
@@ -673,18 +687,21 @@ def chess(t):
 
 
 def watch(t):
-    """on the chair of the consoles, back against the backrest, both hands on the edge of the desk; looks from screen to screen"""
-    top = lambda x, y: .80 + .27 * max(0.0, min(.37, x - .46)) if x > .34 else 0.0      # noqa: E731
-
+    """on the chair of the consoles, back against the backrest: listens, two fingers at the headset, the other hand on the thigh; looks from screen to screen"""
     def f(p):
         w = math.sin(TAU * t)
         d = p.r.joint("upperleg01.L").z - p.sole
-        p.hips(-.085, 0.0, (d - (.54 + .085)) / p.k, 0, 0, -5)
-        p.foot("L", .33, .13, 12), p.foot("R", .27, -.12, -10)
-        p.spine(7, 0, 2 * w)
-        p.head(16 * w, 0)
-        lay(p, "L", (.445, .13, .86), top, (.98, -.10, .02), (-.08, .05, 1), [(16, 24, 12), (18, 25, 12), (20, 26, 12), (22, 26, 12)], pole=(-.6, 1, -.7), spread=4, thumb=(8, 12, 12), thumb_in=0)
-        lay(p, "R", (.430, -.17, .86), top, (.96, -.22, .02), (-.08, .05, 1), [(20, 28, 14), (24, 30, 14), (26, 32, 14), (28, 34, 14)], pole=(-.6, 1, -.7), spread=2, thumb=(8, 14, 12), thumb_in=4)
+        p.hips(-.168, 0.0, (d - (.54 + .085)) / p.k, 0, 0, -6)
+        p.foot("L", .33, .13, 12), p.foot("R", .25, -.12, -10)
+        p.spine(4, 0, 2 * w)
+        p.head(14 * w, 3)
+        a, b = p.r.at("upperleg01.L"), p.r.at("lowerleg01.L")
+        c = a.lerp(b, .62)
+        lay(p, "L", c + Vector((-.06, .01, .14)), lambda x, y: a.z + (b.z - a.z) * (x - a.x) / (b.x - a.x) + .078 * p.k, (.97, -.22, .0), (-.05, .10, 1), (16, 22, 12), pole=(-.6, 1, -.5), spread=4, thumb=(4, 10, 10), thumb_in=-8)
+        ear = p.r.m("head") @ (p.r.joint("head") + Vector((.005, -.098, .050)))
+        fg = Vector((-.42, .22, .88)).normalized()
+        p.arm("R", (ear - fg * .150 * p.k + Vector((0, -.022, 0)) * p.k) / p.k, (.35, 1, -.9), fingers=(fg.x, -fg.y, fg.z), back=(.25, 1, -.12), world=True)
+        p.r.fingers("R", [(14, 16, 8), (16, 18, 8), (38, 46, 24), (48, 54, 28)], spread=2, thumb=(0, 14, 14), thumb_in=6)
     return f
 
 
@@ -744,12 +761,7 @@ def mug_table(t):
         p.spine(19 - 7 * q, 2, 4)
         p.head(12 * (1 - q), 5 - 15 * q, 1)
         lay(p, "L", (.44, .12, .80), .762, (.50, -.86, .02), (-.05, .06, 1), (3, 8, 7), pole=(-.15, .4, -1), spread=2, flesh=.003, thumb=(-6, 6, 8), thumb_in=-22)
-        g = brow(p, "R") + Vector((.045, .030, -.128)) * p.k
-        w = (Vector((.40, -.17, .825)) * p.k).lerp(g - Vector((.085, -.055, .030)) * p.k, q)
-        p.arm("R", w / p.k, (-.4, 1, -.8), fingers=(.80, -.55, .10 + .15 * q), back=(.45, .85, .10), world=True)
-        T = rot(0, -38 * q, 0).to_4x4()
-        T.translation = around(p, "R", T, .041)
-        held(p, T)
+        held(p, sip(p, Vector((.40, -.17, .825)) * p.k, q))
     return f
 
 
@@ -769,11 +781,12 @@ def eat(t):
         tip = a.lerp(mouth, q) + Vector((.05, -.03, 0)) * math.sin(math.pi * q)
         d = Vector((.70, .34, -.62)).lerp(Vector((-.78, .58, .22)), q)
         d = d.normalized()
-        grip(p, "R", tip - d * .118, d, .005, fa=(.8, .3, -.1), pole=(-.45, .8, -1.1), bend=.92, thumb=(-12, 14, 14), into=22)      # in the loose fist, the thumb along the handle
+        big = 1.3                                              # a fork that can be seen in the fist
+        grip(p, "R", tip - d * .125 * big, d, .0065, fa=(.8, .3, -.1), pole=(-.45, .8, -1.1), bend=.92, thumb=(-12, 14, 14), into=22)      # in the loose fist, the thumb along the handle
         z = Vector((0, 0, 1)) - d * d.z
         z.normalize()
-        M = Matrix((d, z.cross(d), z)).transposed().to_4x4()
-        M.translation = tip - d * .125
+        M = (Matrix((d, z.cross(d), z)).transposed() * big).to_4x4()
+        M.translation = tip - d * .125 * big
         held(p, M)
     return f
 
@@ -902,7 +915,7 @@ def check(t):
         held(p, M)
         tick = (1 - up) * math.sin(TAU * 6 * t)
         q = M @ Vector((.05 - .10 * smooth(.35, .8, t) * (1 - up), -.03 + .03 * tick, .02 + .02 * max(0, tick)))
-        p.arm("R", (q - Vector((.085, -.070, -.045)) * p.k) / p.k, (-.5, 1, -.8), fingers=(.75, -.60, -.30), back=(.3, .5, .8), world=True)
+        p.arm("R", (q - Vector((.085, .070, -.045)) * p.k) / p.k, (-.5, 1, -.8), fingers=(.75, -.60, -.30), back=(.3, .5, .8), world=True)
         p.r.fingers("R", (40, 50, 30), spread=0, thumb=(5, 22, 22), thumb_in=20, along=22)
     return f
 

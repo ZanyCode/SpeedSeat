@@ -182,8 +182,10 @@ if (dot(Room, 1.0) > 0.001)                                                     
     Lamp = Own * Room * (0.62 + 0.42 * up + 0.16 * side) * lerp(0.55, 1.0, AO) * 3.18 * (1.0 + 0.25 * sk);
     return glint * 0.45;
 }
+float night = saturate((Night - 0.35) * 2.0);                                       // lamps are on: windows and lanterns light no face by themselves on Niedrig, dark ones were black holes
+Lamp = lerp(Own, max(Own, float3(0.15, 0.090, 0.060)), sk) * float3(1.0, 0.78, 0.52) * night * FILL * (0.35 + 0.65 * sk) * (0.70 + 0.30 * normalize(Fine).z) * lerp(0.5, 1.0, AO);
 return c * (1.0 + .20 * sk) + glint * 1.0;
-"""
+""".replace("FILL", "0.24")
 
 
 def info():
@@ -348,7 +350,7 @@ def material(cut=False, gear=False):
         if cut:
             B.out(m, s[0], MP.MP_OPACITY_MASK, "A")
         lit = B.custom_node(m, LIGHT, {"C": (c, "return"), "VC": (va, ""), "Gear": (B.const(m, 1.0 if gear else 0.0), ""), "N": (dirs[0], ""), "V": (B.expr(m, unreal.MaterialExpressionCameraVectorWS, -1300, 1900), ""),
-                                       "Room": (room, ""), "Own": (c, "Own"), "Fine": (c, "Nrm"), "AO": (c, "A"), "Gl": (c, "Gl")}, {"Lamp": "FLOAT3"}, -300)
+                                       "Room": (room, ""), "Own": (c, "Own"), "Fine": (c, "Nrm"), "AO": (c, "A"), "Gl": (c, "Gl"), "Night": (B.night_param(m, -1300, 2100, "Lamps"), "")}, {"Lamp": "FLOAT3"}, -300)
         e = kit.shade_bounce(m, (lit, "return"), high=BOUNCE[0], low=BOUNCE[1])
         sm = B.expr(m, unreal.MaterialExpressionAdd, 0, 1900)
         MEL.connect_material_expressions(e, "", sm, "A")

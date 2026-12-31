@@ -34,3 +34,13 @@ for i, clip in enumerate(("listen", "guard", "mug", "stir", "chess", "eat", "car
 for k in range(3):
     x = -20 + 6.8 * k
     stage.cam(f"hands{k}", (x - 2.4, -9.75, 1.35), look=(x, -9.75, 1.0), fov=88)
+# everybody in the middle of a sip, seen from both sides: a forearm that swings through the chest is noticed at once with short sleeves
+for i, n in enumerate(names):
+    for r, turn in enumerate((-35, 60)):
+        d = F.data("mug", J["clips"]["mug"]["item"], .56, J=J)
+        d[12] = 0.0
+        F.group(K[n], [((-45 - 6 * r, i * .9, 0), 180 + turn, 1, d)])
+for r in range(2):
+    for k in range(3):
+        y = (k * 5 + 2) * .9
+        stage.cam(f"sip{r}{k}", (-45 - 6 * r - 2.9, y, 1.5), look=(-45 - 6 * r, y, 1.2), fov=76)
