@@ -19,12 +19,16 @@ using namespace FlightAudio;
 
 namespace
 {
-	struct FKind { const TCHAR* Name; float Gain, Inner, Reach; };      // level at Inner metres, silent at Reach metres
+	enum EBus { Ambience, Effects, Ui };      // which slider of the player
+	struct FKind { const TCHAR* Name; float Gain, Inner, Reach; EBus Bus = Ambience; float Wait = 1e9f; };      // level at Inner metres, silent at Reach metres; Wait = longest delay of the sound on its way, s (a game: the bang belongs to its picture)
 	const FKind Shots[] = { { TEXT("horn"), 1.0f, 12.f, 1500.f }, { TEXT("whistle"), 0.55f, 8.f, 600.f }, { TEXT("cheer"), 0.8f, 10.f, 600.f }, { TEXT("barrier"), 0.4f, 5.f, 120.f },
-		{ TEXT("march"), 0.55f, 8.f, 260.f }, { TEXT("kick"), 0.6f, 6.f, 250.f }, { TEXT("clank"), 0.5f, 6.f, 300.f }, { TEXT("mumble"), 0.5f, 3.f, 60.f } };
+		{ TEXT("march"), 0.55f, 8.f, 260.f }, { TEXT("kick"), 0.6f, 6.f, 250.f }, { TEXT("clank"), 0.5f, 6.f, 300.f }, { TEXT("mumble"), 0.5f, 3.f, 60.f },
+		{ TEXT("launch"), 1.0f, 110.f, 6000.f, Effects, 0.7f }, { TEXT("bang"), 1.0f, 90.f, 2600.f, Effects, 0.9f }, { TEXT("boom"), 1.0f, 260.f, 9000.f, Effects, 1.4f }, { TEXT("splash"), 0.9f, 60.f, 2200.f, Effects, 0.9f },
+		{ TEXT("pop"), 0.9f, 110.f, 4500.f, Effects, 0.9f }, { TEXT("flares"), 0.8f, 30.f, 900.f, Effects, 0.f }, { TEXT("missile"), 0.9f, 30.f, 900.f, Effects, 0.f }, { TEXT("hit"), 1.0f, 30.f, 600.f, Effects, 0.f },
+		{ TEXT("seen"), 0.8f, 10.f, 100.f, Ui, 0.f }, { TEXT("aimed"), 0.8f, 10.f, 100.f, Ui, 0.f }, { TEXT("incoming"), 0.8f, 10.f, 100.f, Ui, 0.f } };
 	const FKind Loops[] = { { TEXT("generator"), 0.55f, 5.f, 420.f }, { TEXT("workshop"), 0.9f, 8.f, 380.f }, { TEXT("harbour"), 0.8f, 18.f, 260.f }, { TEXT("radio"), 0.34f, 3.f, 110.f },
 		{ TEXT("pen"), 0.75f, 30.f, 160.f }, { TEXT("bunker"), 0.42f, 14.f, 60.f }, { TEXT("lorry"), 0.75f, 6.f, 700.f }, { TEXT("car"), 0.5f, 5.f, 420.f }, { TEXT("boat"), 0.75f, 8.f, 900.f },
-		{ TEXT("weld"), 0.8f, 4.f, 160.f }, { TEXT("fire"), 0.6f, 2.5f, 60.f } };
+		{ TEXT("weld"), 0.8f, 4.f, 160.f }, { TEXT("fire"), 0.6f, 2.5f, 60.f }, { TEXT("siren"), 0.75f, 150.f, 6500.f, Effects }, { TEXT("rocket"), 1.0f, 28.f, 1800.f, Effects }, { TEXT("cannon"), 0.8f, 20.f, 2500.f, Effects } };
 	static_assert(UE_ARRAY_COUNT(Shots) == int32(EFortSfx::Num) && UE_ARRAY_COUNT(Loops) == int32(EFortLoop::Num));
 	constexpr int32 MaxVoices = 20;
 	constexpr float Ceiling = 0.80f;
@@ -99,6 +103,7 @@ struct FFortMix
 		bool bLoop = false;
 		FVector Pos = FVector::ZeroVector, Vel = FVector::ZeroVector;
 		float Gain = 1.f, Pitch = 1.f, Delay = 0.f, Left = 1e9f;
+		bool bHead = false;                       // in the player's ears, no place
 		double Seen = -1.0;                       // engines: last call; < 0 = stays
 		uint32 Key = 0;
 		TWeakObjectPtr<const AActor> Owner;
@@ -110,6 +115,7 @@ struct FFortMix
 	double Now = 0.0;
 	FVector Ear = FVector::ZeroVector, EarVel = FVector::ZeroVector;
 	bool bEar = false;
+	float Bus[3] = { 1.f, 1.f, 1.f };
 	FRng Rnd{ 9127 };
 	TMap<FString, int32> LastTake;
 
@@ -182,6 +188,7 @@ struct FFortMix
 			FSource& S = Sources[I];
 			if (S.Seen >= 0.0 && Now - S.Seen > 0.5) { Sources.RemoveAt(I); continue; }
 			if (const AActor* A = S.Owner.Get()) S.Pos = A->GetActorLocation();
+			if (S.bHead) { S.Pos = Eye; S.Vel = EarVel; }
 			const float D = float(FVector::Dist(S.Pos, Eye)) * 0.01f;
 			if (!S.bLoop)
 			{
@@ -197,7 +204,10 @@ struct FFortMix
 			if (S.Kind.Name == Loops[int32(EFortLoop::Weld)].Name && S.Owner.IsValid()) G *= UFortEffects::WeldLevel;      // only while somebody welds
 			if (S.Kind.Name == Loops[int32(EFortLoop::Fire)].Name && S.Owner.IsValid()) G *= UFortEffects::FireLevel;
 			float Cut = 700.f + 17000.f * FMath::Exp(-FMath::Max(D - S.Kind.Inner, 0.f) / 260.f);
-			if (S.Room != In) { G *= 0.30f; Cut = FMath::Min(Cut, 900.f); }      // a wall of rock or concrete between
+			G *= Bus[S.Kind.Bus];
+			if (S.Kind.Inner > 100.f) Cut = FMath::Max(Cut, 700.f + 5000.f * FMath::Exp(-D / 2500.f));      // what is loud enough for kilometres keeps some of its edge
+			if (S.bHead) Cut = 18000.f;
+			else if (S.Room != In) { G *= 0.30f; Cut = FMath::Min(Cut, 900.f); }      // a wall of rock or concrete between
 			const float Away = FMath::Clamp(float(FVector::DotProduct(S.Vel - EarVel, Dir)) * 0.01f, -170.f, 170.f);
 			FVoiceIn V;
 			V.Id = S.Id;
@@ -342,8 +352,10 @@ void UFortSound::Play(EFortSfx What, const FVector& Where, float Gain, float Pit
 	if (!Mix || What >= EFortSfx::Num) return;
 	const FKind& K = Shots[int32(What)];
 	const float D = float(FVector::Dist(Where, Mix->Ear)) * 0.01f;
+	if (What == EFortSfx::Bang && D > K.Reach) { Play(EFortSfx::Boom, Where, Gain, Pitch); return; }
 	if (D > K.Reach || Mix->Sources.Num() > 200) return;
-	if (FFortMix::FSource* S = Mix->AddSource(K, false, Where, Gain, Pitch * Mix->Rnd.Range(0.97f, 1.03f))) S->Delay = D / 343.f;
+	if (FFortMix::FSource* S = Mix->AddSource(K, false, Where, Gain, Pitch * Mix->Rnd.Range(0.97f, 1.03f))) S->Delay = FMath::Min(D / 343.f, K.Wait);
+	if (What == EFortSfx::Bang) Play(EFortSfx::Boom, Where, Gain * FMath::SmoothStep(150.f, 1200.f, D) + 0.25f * Gain);      // from afar only the roll is left
 }
 
 void UFortSound::Engine(uint32 Key, EFortLoop What, const FVector& Where, const FVector& Vel, float Rev)
@@ -378,8 +390,57 @@ void UFortSound::RemoveLoop(int32 Id)
 	if (Mix) Mix->Sources.RemoveAll([Id](const FFortMix::FSource& S) { return S.Id == Id; });
 }
 
+void UFortSound::Move(uint32 Key, EFortLoop What, const FVector& Where, const FVector& Vel, float Gain, float Pitch, bool bHead)
+{
+	const FKind& K = Loops[int32(What)];
+	FFortMix::FSource* S = Mix->Sources.FindByPredicate([Key](const FFortMix::FSource& X) { return X.Seen >= 0.0 && X.Key == Key; });
+	if (!S)
+	{
+		if (!bHead && FVector::Dist(Where, Mix->Ear) * 0.01 > K.Reach) return;
+		S = Mix->AddSource(K, true, Where, Gain, Pitch);
+		if (!S) return;
+		S->Key = Key;
+		S->bHead = bHead;
+	}
+	S->Seen = Mix->Now;
+	S->Pos = Where;
+	S->Vel = Vel;
+	S->Gain = Gain;
+	S->Pitch = Pitch;
+}
+
+void UFortSound::Fight(float Dt)
+{
+	const UFortState* St = UFortState::Get(this);
+	if (!St || Dt <= 0.f) return;
+	// the siren winds up and runs down; after the first long wail it only comes back now and then
+	const bool bAlarm = St->Alert == EFortAlert::Alarm;
+	AlarmFor = bAlarm ? AlarmFor + Dt : 0.f;
+	if (!bAlarm) bSirenOff = false;
+	const bool bWail = bAlarm && !bSirenOff && (AlarmFor < 48.f || FMath::Fmod(AlarmFor, 75.f) < 19.2f);
+	SirenLevel = FMath::FInterpConstantTo(SirenLevel, bWail ? 1.f : 0.f, Dt, bWail ? 0.45f : 0.22f);
+	if (SirenLevel > 0.01f) Move(0x51E40000u, EFortLoop::Siren, UFortState::Centre + FVector(-48000.0, 12000.0, 3800.0), FVector::ZeroVector, FMath::Square(SirenLevel), 0.45f + 0.55f * SirenLevel);
+	for (const FFortThreat& T : St->Threats) if (T.bBurning) Move(0x52000000u + T.Id, EFortLoop::Rocket, T.Pos, T.Vel, T.bAtPlayer ? 1.f : 0.6f, T.bAtPlayer ? 1.f : 1.3f);
+	if (St->Arms.bCannonOn) Move(0x53000000u, EFortLoop::Cannon, Mix->Ear, FVector::ZeroVector, 1.f, 1.f, true);
+
+	// seen: two notes, soon rarely; aimed at: a steady one; a rocket on its way: faster the nearer it is
+	const int32 W = FMath::Clamp(St->Warning, 0, 3);
+	if (W != LastWarning) { if (W > LastWarning) ToneIn = 0.f; WarnedFor = 0.f; LastWarning = W; }
+	WarnedFor += Dt;
+	ToneIn -= Dt;
+	if (W && ToneIn <= 0.f)
+	{
+		float Near = 99.f;
+		for (const FFortThreat& T : St->Threats) if (T.bAtPlayer) Near = FMath::Min(Near, T.TimeToGo);
+		ToneIn = W == 1 ? (WarnedFor < 8.f ? 4.f : 14.f) : W == 2 ? 1.15f : FMath::GetMappedRangeValueClamped(FVector2f(1.f, 8.f), FVector2f(0.27f, 0.75f), Near);
+		if (FFortMix::FSource* S = Mix->AddSource(Shots[int32(W == 1 ? EFortSfx::Seen : W == 2 ? EFortSfx::Aimed : EFortSfx::Incoming)], false, Mix->Ear, W == 1 ? 0.6f : W == 2 ? 0.7f : 0.85f, 1.f)) S->bHead = true;
+	}
+}
+
 void UFortSound::Hear(FName What, const FVector& Where)
 {
+	if (What == FName(TEXT("siren_off"))) { bSirenOff = true; return; }
+	if (What == FName(TEXT("siren_on"))) { bSirenOff = false; return; }
 	for (int32 I = 0; I < int32(EFortSfx::Num); ++I) if (What == FName(Shots[I].Name)) { Play(EFortSfx(I), Where); return; }
 }
 
@@ -431,7 +492,14 @@ void UFortSound::OnWorldBeginPlay(UWorld& World)
 	ReadLevel();
 	FWorldDelegates::LevelAddedToWorld.AddWeakLambda(this, [this](ULevel*, UWorld* W) { if (W == GetWorld()) ReadLevel(); });
 	FWorldDelegates::LevelRemovedFromWorld.AddWeakLambda(this, [this](ULevel*, UWorld* W) { if (W == GetWorld()) ReadLevel(); });
-	if (UFortState* S = UFortState::Get(&World)) S->OnSound.AddUObject(this, &UFortSound::Hear);
+	if (UFortState* S = UFortState::Get(&World)) 
+	{
+		S->OnSound.AddUObject(this, &UFortSound::Hear);
+		auto Ears = [this](EFortSfx What) { if (Mix) if (FFortMix::FSource* X = Mix->AddSource(Shots[int32(What)], false, Mix->Ear, 1.f, Mix->Rnd.Range(0.96f, 1.04f))) X->bHead = true; };
+		S->OnLaunch.AddWeakLambda(this, [this, Ears](const FFortThreat& T) { if (T.bAtPlayer) Play(EFortSfx::Launch, T.Pos); else Ears(EFortSfx::Missile); });
+		S->OnFlares.AddWeakLambda(this, [Ears](const FVector&, const FVector&) { Ears(EFortSfx::Flares); });
+		S->OnPlayerHit.AddWeakLambda(this, [Ears](const FVector&, bool) { Ears(EFortSfx::Hit); });
+	}
 }
 
 void UFortSound::Deinitialize()
@@ -447,14 +515,19 @@ TStatId UFortSound::GetStatId() const { RETURN_QUICK_DECLARE_CYCLE_STAT(UFortSou
 void UFortSound::Tick(float Dt)
 {
 	Super::Tick(Dt);
-	if (!Mix || !Mix->Sources.Num()) return;
+	if (!Mix) return;
+	Fight(GetWorld()->IsPaused() ? 0.f : Dt);
+	if (!Mix->Sources.Num()) return;
 	const APlayerCameraManager* Cam = UGameplayStatics::GetPlayerCameraManager(this, 0);
 	if (!Cam) return;
 	float Mask = 0.f;
 	bool bPaused = GetWorld()->IsPaused();
 	for (TActorIterator<AFlightSoundscape> It(GetWorld()); It; ++It) { Mask = It->Masking; bPaused |= It->bPaused; break; }
 	const FVolumes& Vol = FVolumes::Get();
-	Mix->Update(Dt, Cam->GetCameraLocation(), FRotationMatrix(Cam->GetCameraRotation()).GetUnitAxis(EAxis::Y), bPaused ? 0.f : Vol.Ambience * Vol.Master * (1.f - 0.85f * Mask));
+	Mix->Bus[Ambience] = Vol.Ambience * (1.f - 0.85f * Mask);
+	Mix->Bus[Effects] = Vol.Effects * (1.f - 0.35f * Mask);      // the fight is heard over the engine
+	Mix->Bus[Ui] = Vol.Ui;
+	Mix->Update(Dt, Cam->GetCameraLocation(), FRotationMatrix(Cam->GetCameraRotation()).GetUnitAxis(EAxis::Y), bPaused ? 0.f : Vol.Master);
 	if (!Synth && !Mix->bSilent)
 	{
 		// only once somebody is near the island
@@ -530,6 +603,21 @@ bool FFortSoundTest::RunTest(const FString&)
 		M.Sources[0].Pos = FVector(600, (T - 7.f) * 1200.f, 100);
 		M.Sources[0].Vel = FVector(0, 1200, 0);
 		if (F == 330) M.AddSource(Shots[int32(EFortSfx::Horn)], false, M.Sources[0].Pos, 1.f, 1.f);
+	});
+	Run(TEXT("fight"), 22.f, [&](FFortMix& M) { M.AddSource(Loops[int32(EFortLoop::Siren)], true, FVector(90000, -40000, 3000), 1.f, 1.f); M.AddSource(Loops[int32(EFortLoop::Rocket)], true, FVector::ZeroVector, 1.f, 1.f); },
+		[](float T) { return FVector(T * 6000.f, 0, 20000); }, [&](FFortMix& M, float T, int32 F)
+	{
+		M.Sources[1].Pos = FVector(T * 6000.f + 1500, (T - 9.f) * 20000.f, 20600);
+		M.Sources[1].Vel = FVector(0, 20000, 0);
+		auto Ears = [&](EFortSfx What) { if (FFortMix::FSource* X = M.AddSource(Shots[int32(What)], false, M.Ear, 0.8f, 1.f)) X->bHead = true; };
+		if (F == 60) M.AddSource(Shots[int32(EFortSfx::Launch)], false, FVector(90000, -30000, 0), 1.f, 1.f);
+		if (F == 30) Ears(EFortSfx::Seen);
+		if (F > 90 && F < 180 && F % 60 == 0) Ears(EFortSfx::Aimed);
+		if (F >= 180 && F < 560 && F % 30 == 0) Ears(EFortSfx::Incoming);
+		if (F == 430) Ears(EFortSfx::Flares);
+		if (F == 640) M.AddSource(Shots[int32(EFortSfx::Pop)], false, FVector(90000, 40000, 20000), 1.f, 1.f);
+		if (F == 800) Ears(EFortSfx::Missile);
+		if (F == 1000) { M.AddSource(Shots[int32(EFortSfx::Bang)], false, FVector(110000, -8000, 0), 1.f, 1.f); M.AddSource(Shots[int32(EFortSfx::Boom)], false, FVector(110000, -8000, 0), 1.f, 1.f); }
 	});
 	Run(TEXT("everything"), 12.f, [&](FFortMix& M)
 	{

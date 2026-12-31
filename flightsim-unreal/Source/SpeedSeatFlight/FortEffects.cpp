@@ -1,4 +1,5 @@
 #include "FortEffects.h"
+#include "FortFightFx.h"
 #include "FlightAudio.h"
 #include "FortWake.h"
 #include "FlightDayNight.h"
@@ -202,6 +203,7 @@ struct FFortFx
 	bool bWake = false, bGlow = false, bFire = false, bMapShown = false;
 	int32 MapKey = -1;
 	TWeakObjectPtr<AActor> TestBoat, TestLorry;
+	TUniquePtr<FFortFightFx> Fight;
 	int32 LastId = 0;
 	double Now = 0.0;
 	FVector Eye = FVector::ZeroVector;
@@ -555,6 +557,7 @@ void UFortEffects::OnWorldBeginPlay(UWorld& World)
 	Super::OnWorldBeginPlay(World);
 	if (FParse::Param(FCommandLine::Get(), TEXT("nofortfx"))) return;      // to measure what all this costs
 	Fx = MakeShared<FFortFx>();
+	Fx->Fight = MakeUnique<FFortFightFx>(World);
 	ReadLevel();
 	Fx->LevelAdded = FWorldDelegates::LevelAddedToWorld.AddWeakLambda(this, [this](ULevel*, UWorld* W) { if (W == GetWorld()) ReadLevel(); });
 	Fx->LevelRemoved = FWorldDelegates::LevelRemovedFromWorld.AddWeakLambda(this, [this](ULevel*, UWorld* W) { if (W == GetWorld()) ReadLevel(); });
@@ -682,6 +685,18 @@ void UFortEffects::Tick(float Dt)
 					Car->GetStaticMeshComponent()->SetStaticMesh(Mesh);
 					Car->SetActorEnableCollision(false);
 					Fx->TestLorry = Car;
+					if (UStaticMesh* Tyre = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Flight/Fort/Vehicles/SM_FortLorry_Wheel.SM_FortLorry_Wheel"), nullptr, LOAD_NoWarn | LOAD_Quiet))
+						for (const float X : { 255.f, -135.f, -265.f })
+							for (const float Y : { -100.f, 100.f })
+							{
+								UStaticMeshComponent* W = NewObject<UStaticMeshComponent>(Car);
+								W->SetMobility(EComponentMobility::Movable);
+								W->SetStaticMesh(Tyre);
+								W->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+								W->SetupAttachment(Car->GetRootComponent());
+								W->SetRelativeLocationAndRotation(FVector(X, Y, 56.0), FRotator(0, Y > 0.f ? 0.0 : 180.0, 0));
+								W->RegisterComponent();
+							}
 				}
 			if (AActor* Car = Fx->TestLorry.Get()) Car->SetActorLocationAndRotation(H.ImpactPoint, Yaw);
 			Headlight(3, FVector(-59200.0, -247200.0, H.ImpactPoint.Z + 134.0), FVector(1.0, 0.35, 0.0), 86.f);      // one that stands still, for the picture at night
@@ -1047,8 +1062,13 @@ void UFortEffects::Tick(float Dt)
 		Point(T.Points.Last(), 6.0);      // before the bow, for the water that is seen past it
 		for (int32 I = T.Points.Num() - 1; I >= 0; --I) Point(T.Points[I], 0.0);
 	}
+	{
+		TArray<FFortFightFx::FLight> Flashes;
+		Fx->Fight->Tick(Dt, Eye, Base, bFloodsInMap, List, Fire, Flashes);
+		for (const FFortFightFx::FLight& L : Flashes) Gleams.Add_GetRef({ L.Pos, L.Color, L.Candela * Lamps, L.Radius }).Near = 600.f;
+	}
 	if (Lamps < 0.05f) Gleams.Reset();
-	const bool bAny = List.Num() > 0 || Lines.Num() > 0 || Gleams.Num() > 0;
+	const bool bAny = List.Num() > 0 || Fire.Num() > 0 || Lines.Num() > 0 || Gleams.Num() > 0;
 	if (bAny) Prepare();
 	if (Sprites && (bAny || Fx->bShown))
 	{

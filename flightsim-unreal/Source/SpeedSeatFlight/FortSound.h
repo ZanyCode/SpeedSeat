@@ -6,10 +6,12 @@
 #include "FortSound.generated.h"
 
 /** Single sounds, made by Tools/make_fort_audio.py (Content/Data/audio/fort_<name>_<n>.ssad). */
-enum class EFortSfx : uint8 { Horn, Whistle, Cheer, Barrier, March, Kick, Clank, Mumble, Num };
+enum class EFortSfx : uint8 { Horn, Whistle, Cheer, Barrier, March, Kick, Clank, Mumble,
+	// the arcade fight
+	Launch, Bang, Boom, Splash, Pop, Flares, Missile, Hit, Seen, Aimed, Incoming, Num };
 
 /** Sounds that go on. */
-enum class EFortLoop : uint8 { Generator, Workshop, Harbour, Radio, Pen, Bunker, Lorry, Car, Boat, Weld, Fire, Num };
+enum class EFortLoop : uint8 { Generator, Workshop, Harbour, Radio, Pen, Bunker, Lorry, Car, Boat, Weld, Fire, Siren, Rocket, Cannon, Num };
 
 /** Plays the mixer; not spatial, the mixer places everything itself. */
 UCLASS()
@@ -26,7 +28,7 @@ public:
 /**
  * Sound of Isla Tormenta: one stereo mixer that places every sound itself (level and dullness over the distance, side, Doppler, the delay
  * of sound for single ones) and adds the echo of the bunker, the pen and the halls while the listener is in them. Uses the players' sliders
- * (ambience, total); a limiter at the end keeps it from clipping. Silent and free when nobody is within 2.5 km.
+ * (ambience, total; the fight: effects, its warning tones in the cockpit: menu sounds); a limiter at the end keeps it from clipping. Silent and free when nobody is within 2.5 km.
  *
  * What stands still comes from the level: actors with the tag "FortSound:<kind>" or "FortSound:<kind>:<gain>", kind = generator, workshop,
  * harbour, radio, pen, bunker, fire. Rooms with echo: "FortRoom:<bunker|pen|hall>:<x>:<y>:<z>" = half its size in metres along the actor's axes, the
@@ -57,6 +59,12 @@ public:
 private:
 	void ReadLevel();
 	void Hear(FName What, const FVector& Where);
+	/** Siren, rockets on their way, cannon and the three warnings, from UFortState. */
+	void Fight(float Dt);
+	void Move(uint32 Key, EFortLoop What, const FVector& Where, const FVector& Vel, float Gain, float Pitch, bool bHead = false);
+	float SirenLevel = 0.f, AlarmFor = 0.f, ToneIn = 0.f, WarnedFor = 0.f;
+	bool bSirenOff = false;
+	int32 LastWarning = 0;
 	TSharedPtr<struct FFortMix> Mix;
 	UPROPERTY() TObjectPtr<UFortSynth> Synth;
 	UPROPERTY() TObjectPtr<class AActor> Holder;

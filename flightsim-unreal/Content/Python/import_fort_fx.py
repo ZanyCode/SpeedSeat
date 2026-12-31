@@ -27,7 +27,7 @@ float3 tint = C.rgb;
 float3 light = SunCol.rgb * direct + SkyCol.rgb * (0.65 * a.g + 0.55 * all) + (SunCol.rgb * max(Sun.z, 0.0) * 0.10 + SkyCol.rgb * 0.15) * b.g;
 light *= lerp(0.45, 1.22, saturate(a.g * 1.7));      // folds
 float2 e = frac(U0 * float2(8.0, 4.0)) * 2.0 - 1.0;
-float alpha = 0.0;
+float alpha = 0.0, ball = 0.0;
 if (S.x > -0.5)
 {
     // soft smoke; a slow noise only frays its edge and opens a few thin places. S.x = glow + 0.25 + 4 * number of the puff (0.25: these numbers are rounded on the way)
@@ -36,6 +36,13 @@ if (S.x > -0.5)
     float n = Texture2DSampleLevel(N, NSampler, e * 0.20 + at + float2(0.0, Time * 0.025), 2.0).r * 0.6 + Texture2DSampleLevel(N, NSampler, e * 0.47 - at + float2(Time * 0.02, Time * 0.045), 2.0).r * 0.4;
     alpha = a.a * C.a * soft * lerp(1.0, smoothstep(0.25, 0.75, n + (a.a - 0.45) * 0.55), 0.75);
     light *= 0.80;      // never brighter than the clouds behind it
+    if (S.x > 63.5)      // a fireball: M.y = how hot. Fire shows in the thick places and in the cracks of the soot, less and less
+    {
+        float hot = saturate(M.y), big = Texture2DSampleLevel(N, NSampler, e * 0.16 + at * 1.7 + float2(0.0, Time * 0.03), 1.0).r;
+        ball = saturate((a.a * 0.9 + (big * 0.65 + n * 0.35 - 0.5) * 2.4) * (0.35 + 1.5 * hot) - (1.0 - hot) * 0.75) * smoothstep(0.0, 0.12, hot);
+        light *= 1.0 - 0.8 * ball;
+        alpha = max(alpha, a.a * C.a * soft * ball);
+    }
     light += float3(1.0, 0.36, 0.09) * max(S.x - 0.3 - 4.0 * num, 0.0) * Fire * 0.25 * (b.g + 0.3 * all);
 }
 light += float3(1.0, 0.88, 0.70) * max(-M.y, 0.0) * (0.5 * all + 0.5 * a.g);      // lamps beside it
@@ -53,6 +60,7 @@ if (S.x < -2.5)      // glare of a lamp, uneven all round; under -3.5 its long b
 float h = (S.x < -2.5 ? shape : S.x < -1.5 ? r2 * r2 * r2 : b.a) * max(M.y, 0.0);      // sparks and coals are a few pixels wide, there the atlas is only a flat square
 float3 glow = S.x < -0.5 ? tint * h : (float3(1.0, 0.17, 0.016) * h + float3(1.0, 0.50, 0.10) * h * h * 1.6 + float3(0.95, 0.85, 0.50) * h * h * h * h * 1.5) * C.a;
 glow *= Fire * soft;
+if (ball > 0.0) glow = (float3(1.0, 0.14, 0.012) * ball * 0.50 + float3(1.0, 0.44, 0.06) * ball * ball * 0.52 + float3(1.0, 0.78, 0.36) * pow(ball, 7.0) * 0.40) * Fire * alpha;
 float cover = S.x < -0.5 ? 0.0 : saturate(h * 1.7) * C.a * soft;      // a flame hides what is behind it, or it turns pale before the sky
 return float4(tint * light * alpha + glow, max(alpha, cover));
 """

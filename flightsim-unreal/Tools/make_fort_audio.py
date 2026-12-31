@@ -524,6 +524,216 @@ def radio():
     return [(np.append(y, y[0]), 0.4)]
 
 
+# ------------------------------------------------------------ the arcade fight: made up for the game, big and easy to tell apart
+
+
+def soft(x, k=1.6):
+    return np.tanh(x / np.abs(x).max() * k)
+
+
+@clip
+def siren():
+    """old hand siren on a mast: climbs, holds, falls, never quite stops; 9.6 s in a loop"""
+    r = np.random.default_rng(70)
+    s = 9.6
+    n = n_of(s)
+    u = np.arange(n) / n
+    f = 300 + 230 * (0.5 - 0.5 * np.cos(2 * np.pi * u)) ** 0.7
+    f *= round(f.mean() * s) / (f.mean() * s)             # whole turns: the end meets the beginning
+    ph = np.cumsum(f) / SR
+    x = sum(np.sin(2 * np.pi * h * ph) * a for h, a in ((1, 1.0), (2, 0.55), (3, 0.42), (4, 0.16), (5, 0.14), (6, 0.05)))
+    k = round(f.mean() * 1.2 * s) / (f.mean() * s)        # second ring of holes, a third above
+    x += 0.45 * sum(np.sin(2 * np.pi * h * ph * k) * a for h, a in ((1, 1.0), (2, 0.4), (3, 0.2)))
+    x *= 0.55 + 0.45 * (f - f.min()) / (f.max() - f.min())
+    ir = r.normal(0, 1, n_of(1.6)) * np.exp(-t_of(1.6) / 0.42)      # echo from the slopes, round the loop
+    e = np.fft.irfft(np.fft.rfft(x) * np.fft.rfft(lp(ir, 1500), n), n)
+    x = lp(np.concatenate([x[-SR:], x]) / x.std() + 0.55 * np.concatenate([e[-SR:], e]) / e.std(), 2600)[SR:]
+    return [(np.append(x, x[0]), 0.5)]
+
+
+@clip
+def launch():
+    """ignition cracks, then a wide roar that climbs away"""
+    r = np.random.default_rng(71)
+    s = 4.6
+    n = n_of(s)
+    t = t_of(s)
+    roar = bp(pink(r, n), 45, 900) * (0.6 + 0.8 * slow(r, n, 18)) + 0.5 * bp(r.normal(0, 1, n), 900, 5200) * np.exp(-t / 1.1)
+    x = roar * np.minimum(1, t / 0.09) * np.exp(-np.maximum(t - 0.5, 0) / 1.15)
+    x += 1.6 * lp(r.normal(0, 1, n), 170) * np.exp(-t / 0.35) * np.minimum(1, t / 0.01) * 3
+    whoosh = sg.lfilter(*sg.butter(1, 700, "highpass", fs=SR), pink(r, n)) * np.exp(-((t - 0.45) / 0.33) ** 2)
+    return [(fade(soft(x + 0.9 * whoosh, 2.2), 0.003, 0.9), 0.75)]
+
+
+@clip
+def rocket():
+    """motor of a passing rocket: tearing hiss with a deep flutter"""
+    r = np.random.default_rng(72)
+    s = 3.2
+    n = n_of(s + 1)
+    x = bp(pink(r, n), 90, 1500) * (0.55 + 0.9 * slow(r, n, 34)) + 0.35 * bp(r.normal(0, 1, n), 1500, 6500) * (0.5 + slow(r, n, 22))
+    return [(loop(soft(x, 1.3), s), 0.55)]
+
+
+@clip
+def bang():
+    """close by: crack, chest-deep thump, debris that rains down"""
+    out = []
+    for q in (73, 74):
+        r = np.random.default_rng(q)
+        s = 3.6
+        n = n_of(s)
+        t = t_of(s)
+        f = 34 + 85 * np.exp(-t / 0.06)
+        x = 2.4 * np.sin(2 * np.pi * np.cumsum(f) / SR) * np.exp(-t / 0.30)
+        x += 1.5 * lp(r.normal(0, 1, n), 1100) / 0.2 * np.exp(-t / 0.10) * 0.5 + 0.7 * r.normal(0, 1, n) * np.exp(-t / 0.012)
+        x += 0.8 * bp(pink(r, n), 40, 520) * np.exp(-t / 0.75) * (0.6 + 0.7 * slow(r, n, 9))
+        for _ in range(26):
+            d = r.uniform(0.03, 0.12)
+            add(x, r.uniform(0.7, 3.2), bp(r.normal(0, 1, n_of(d)), 300, r.uniform(900, 3200)) * np.exp(-t_of(d) / (d * 0.3)), r.uniform(0.05, 0.22))
+        out.append((fade(soft(x, 3.0), 0.001, 0.7), 0.85))
+    return out
+
+
+@clip
+def boom():
+    """the same from far away: a deep roll that comes back from the mountain"""
+    out = []
+    for q in (75, 76):
+        r = np.random.default_rng(q)
+        s = 5.5
+        n = n_of(s)
+        t = t_of(s)
+        x = np.zeros(n)
+        for at, g in [(0, 1.0)] + [(r.uniform(0.25, 2.8), r.uniform(0.15, 0.5)) for _ in range(7)]:
+            u = t_of(1.6)
+            add(x, at, (np.sin(2 * np.pi * np.cumsum(30 + 32 * np.exp(-u / 0.15)) / SR) + 1.1 * lp(r.normal(0, 1, len(u)), 190) * 6) * np.minimum(1, u / 0.02) * np.exp(-u / 0.42), g)
+        x += lp(pink(r, n), 150) * 0.35 * np.exp(-t / 1.7)
+        out.append((fade(soft(x, 1.5), 0.004, 1.4), 0.7))
+    return out
+
+
+@clip
+def splash():
+    r = np.random.default_rng(77)
+    s = 3.4
+    n = n_of(s)
+    t = t_of(s)
+    x = 1.6 * np.sin(2 * np.pi * np.cumsum(42 + 60 * np.exp(-t / 0.07)) / SR) * np.exp(-t / 0.22)
+    x += bp(r.normal(0, 1, n), 250, 5200) * (np.minimum(1, t / 0.05) * np.exp(-t / 0.35) + 0.7 * np.exp(-((t - 1.35) / 0.42) ** 2)) * 1.6
+    for _ in range(160):
+        d = r.uniform(0.01, 0.04)
+        f = r.uniform(500, 2600)
+        add(x, 0.8 + r.gamma(2.2, 0.4), np.sin(2 * np.pi * f * t_of(d)) * np.hanning(n_of(d)), r.uniform(0.03, 0.12))
+    return [(fade(soft(x, 1.8), 0.002, 0.5), 0.7)]
+
+
+@clip
+def pop():
+    """a rocket gives up: a firework without the stars"""
+    r = np.random.default_rng(78)
+    s = 1.5
+    n = n_of(s)
+    t = t_of(s)
+    x = np.sin(2 * np.pi * np.cumsum(90 + 260 * np.exp(-t / 0.03)) / SR) * np.exp(-t / 0.09) * 1.5 + bp(r.normal(0, 1, n), 300, 4000) * np.exp(-t / 0.06) * 1.5
+    for _ in range(34):
+        add(x, 0.12 + r.gamma(2, 0.16), r.normal(0, 1, 200) * np.exp(-np.arange(200) / 38), r.uniform(0.04, 0.16))
+    x += bp(pink(r, n), 100, 700) * 0.18 * np.exp(-t / 0.4)
+    return [(fade(soft(x, 1.8), 0.001, 0.3), 0.7)]
+
+
+@clip
+def flares():
+    """a salvo: six soft thumps, each with a hiss"""
+    r = np.random.default_rng(79)
+    s = 2.6
+    x = np.zeros(n_of(s))
+    for i in range(6):
+        u = t_of(1.2)
+        y = np.sin(2 * np.pi * np.cumsum(110 + 190 * np.exp(-u / 0.025)) / SR) * np.exp(-u / 0.05) * 1.3
+        y += bp(r.normal(0, 1, len(u)), 1700, 7500) * 0.55 * np.minimum(1, u / 0.03) * np.exp(-u / 0.38) * (0.6 + 0.6 * slow(r, len(u), 25))
+        add(x, 0.18 * i, y, 0.9 - 0.07 * i)
+    return [(fade(soft(x, 1.4), 0.001, 0.4), 0.55)]
+
+
+@clip
+def missile():
+    """the jet's own: a clack of the rail and a hiss that is gone in two seconds"""
+    r = np.random.default_rng(80)
+    s = 2.8
+    n = n_of(s)
+    t = t_of(s)
+    x = 0.4 * np.pad(metal(r, 420, 0.05, 0.7), (0, n))[:n]
+    env = np.minimum(1, np.maximum(t - 0.07, 0) / 0.05) * np.exp(-np.maximum(t - 0.25, 0) / 0.55)
+    x += (bp(pink(r, n), 120, 2600) * 1.1 + bp(r.normal(0, 1, n), 1500, 7000) * 0.5 * np.exp(-t / 0.6)) * env * (0.7 + 0.5 * slow(r, n, 30))
+    return [(fade(soft(x, 1.6), 0.001, 0.5), 0.65)]
+
+
+@clip
+def cannon():
+    """a fast burr, 25 beats a second; loop"""
+    r = np.random.default_rng(81)
+    s = 1.6
+    n = n_of(s)
+    x = np.zeros(n + SR)
+    for i in range(int(s * 25)):
+        u = t_of(0.09)
+        y = np.sin(2 * np.pi * np.cumsum(75 + 130 * np.exp(-u / 0.012)) / SR) * np.exp(-u / 0.022) * 1.4 + bp(r.normal(0, 1, len(u)), 250, 3600) * np.exp(-u / 0.013) * 0.9
+        add(x, i / 25 + r.uniform(0, 0.0015), y, r.uniform(0.85, 1.0))
+    x[:SR] += x[n:n + SR]
+    x = soft(x[:n], 1.8)
+    return [(np.append(x, x[0]), 0.6)]
+
+
+@clip
+def hit():
+    """something struck the aircraft: a dull blow, sheet metal, rattling"""
+    out = []
+    for q in (82, 83):
+        r = np.random.default_rng(q)
+        s = 1.9
+        n = n_of(s)
+        t = t_of(s)
+        x = 2.2 * np.sin(2 * np.pi * np.cumsum(38 + 90 * np.exp(-t / 0.04)) / SR) * np.exp(-t / 0.20) + lp(r.normal(0, 1, n), 1600) * 2.2 * np.exp(-t / 0.05)
+        x += np.pad(metal(r, 210, 0.22, 0.9), (0, n))[:n] * 0.6
+        for _ in range(16):
+            add(x, 0.15 + r.gamma(2, 0.17), metal(r, r.uniform(500, 1600), 0.03, 0.7), r.uniform(0.04, 0.16))
+        out.append((fade(soft(x, 2.2), 0.001, 0.4), 0.75))
+    return out
+
+
+def beep(f, d, soft_=0.012, h=((1, 1.0), (2, 0.22), (3, 0.10))):
+    u = t_of(d)
+    return sum(np.sin(2 * np.pi * f * k * u) * a for k, a in h) * np.minimum(1, u / soft_) * np.minimum(1, (d - u) / soft_)
+
+
+@clip
+def seen():
+    """first step: two quiet round notes, falling"""
+    x = np.zeros(n_of(0.62))
+    add(x, 0.0, beep(784, 0.16, 0.03) * np.exp(-t_of(0.16) / 0.2))
+    add(x, 0.20, beep(587, 0.34, 0.03) * np.exp(-t_of(0.34) / 0.14))
+    return [(x, 0.34)]
+
+
+@clip
+def aimed():
+    """second step: one firm note, repeated by the player's aircraft"""
+    x = np.zeros(n_of(0.30))
+    add(x, 0.0, beep(988, 0.13))
+    add(x, 0.15, beep(988, 0.10) * 0.6)
+    return [(x, 0.36)]
+
+
+@clip
+def incoming():
+    """third step: two notes that alternate, comes faster the nearer the rocket is"""
+    x = np.zeros(n_of(0.26))
+    add(x, 0.0, beep(1245, 0.105, 0.006))
+    add(x, 0.12, beep(1661, 0.115, 0.006))
+    return [(x, 0.40)]
+
+
 def main():
     import compress_audio as ca
     total = 0
