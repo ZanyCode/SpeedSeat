@@ -235,6 +235,18 @@ static void PoseFight(ACessnaPawn& P, const FString& Name, float Time, TFunction
 	UFortState* F = UFortState::Get(&P);
 	if (!F) return;
 	auto Is = [&](const TCHAR* Part) { return Name.Contains(Part); };
+	if (Is(TEXT("echt")))
+	{
+		// nothing is posed: the real fight, or its own test with -forttest=<state>
+		F->bPosed = false;
+		if (Time < 0.4f)
+		{
+			P.Model.ResetAirborne(ACessnaPawn::UeToNed(UFortState::Centre) + FVector(-180.0, -760.0 - 3300.0, -330.0), 90.f, P.Model.bJet ? 150.f : 55.f);
+			P.Model.Controls.Throttle = 0.65f;
+			Sync();
+		}
+		return;
+	}
 	const bool bJet = P.Model.bJet, bWon = Is(TEXT("geschafft")) || Is(TEXT("offen"));
 	F->bPosed = true;
 	F->bHostile = true;
@@ -367,6 +379,9 @@ void ACessnaPawn::UpdateMenuShots(float Dt)
 					Steps.Add({ FString(TEXT("kampf_cessna_")) + N, FString(), FString(), TEXT("cessna"), true, 0, 4.f });
 				for (const TCHAR* N : { TEXT("gruss"), TEXT("1_gesehen"), TEXT("2_zielt"), TEXT("3_rakete"), TEXT("4_jetzt"), TEXT("5_treffer"), TEXT("6_cockpit_ziel"), TEXT("6_cockpit_feuer"), TEXT("6_cockpit_rakete"), TEXT("7_kanone"), TEXT("7_leer"), TEXT("8_werfer_aus"), TEXT("9_geschafft") })
 					Steps.Add({ FString(TEXT("kampf_eurofighter_")) + N, FString(), FString(), TEXT("eurofighter"), true, 0, 4.f });
+				if (Asked.Contains(TEXT("echt")))
+					for (const TCHAR* C : { TEXT("cessna"), TEXT("eurofighter") })
+						for (const float T : { 3.f, 6.f, 9.f, 12.f }) Steps.Add({ FString::Printf(TEXT("kampf_echt_%s_%.0f"), C, T), FString(), FString(), C, true, 0, T });
 				Steps.Add({ TEXT("kampf_karte_beide"), TEXT("page_map"), TEXT("mappart_0"), TEXT("cessna"), false, 0, 2.5f });
 				Steps.Add({ TEXT("kampf_karte_tormenta"), TEXT("page_map"), TEXT("mappart_2"), FString(), false, 0, 2.5f });
 				Steps.Add({ TEXT("kampf_karte_offen"), TEXT("page_map"), TEXT("mappart_2"), FString(), false, 0, 2.5f });

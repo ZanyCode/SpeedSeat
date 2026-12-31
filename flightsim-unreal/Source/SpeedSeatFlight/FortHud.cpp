@@ -357,16 +357,24 @@ void AFlightHUD::DrawFightMarks(ACessnaPawn* P)
 		FVector2D S;
 		for (const FFortSite& T : F->Sites)
 		{
-			if (!T.bAlive || !OnScreen(T.Pos, S)) continue;
-			if (T.Id != A.Target)
-			{
-				if (P->InCockpitView() && !(GlassBox.bIsValid && GlassBox.IsInside(S))) continue;      // not on mirrors and frames
-				// small and quiet: there is another one
-				const FVector2D Q = S - FVector2D(0, 16);
-				Pen.Tri((Q + FVector2D(0, 10)) * Scale, (Q + FVector2D(-10, -7)) * Scale, (Q + FVector2D(10, -7)) * Scale, Dark);
-				Pen.Tri((Q + FVector2D(0, 6)) * Scale, (Q + FVector2D(-6, -5)) * Scale, (Q + FVector2D(6, -5)) * Scale, Fade(White, 0.85f));
-				continue;
-			}
+			// the others: small and quiet, not on mirrors and frames of the cockpit
+			if (!T.bAlive || T.Id == A.Target || !OnScreen(T.Pos, S) || (P->InCockpitView() && !(GlassBox.bIsValid && GlassBox.IsInside(S)))) continue;
+			const FVector2D Q = S - FVector2D(0, 16);
+			Pen.Tri((Q + FVector2D(0, 10)) * Scale, (Q + FVector2D(-10, -7)) * Scale, (Q + FVector2D(10, -7)) * Scale, Dark);
+			Pen.Tri((Q + FVector2D(0, 6)) * Scale, (Q + FVector2D(-6, -5)) * Scale, (Q + FVector2D(6, -5)) * Scale, Fade(White, 0.85f));
+		}
+		if (!A.Aim.IsZero() && OnScreen(A.Aim, S))
+		{
+			const FLinearColor C = A.bCannonOn ? Accent : A.Rounds > 0 ? Good : Dim;
+			const float R = A.bCannonOn ? 11.f : 14.f;
+			Ring(S, R, 2.5f, C);
+			for (int32 i = 0; i < 4; ++i) { const FVector2D D(i == 0 ? 1 : i == 1 ? -1 : 0, i == 2 ? 1 : i == 3 ? -1 : 0); Stroke(S + D * R, S + D * (R + 8.0), C, 2.5f); }
+			Pen.Disk(S * Scale, 2.8f * Scale, C);
+		}
+		// the target last: its sign with the text lies over all other marks
+		for (const FFortSite& T : F->Sites)
+		{
+			if (!T.bAlive || T.Id != A.Target || !OnScreen(T.Pos, S)) continue;
 			const bool bLocked = A.Lock >= 1.f, bFire = bLocked && A.bInRange && A.Missiles > 0;
 			const FLinearColor C = bLocked ? Good : White;
 			// four corners close in while the lock fills up, then the frame is whole
@@ -393,14 +401,6 @@ void AFlightHUD::DrawFightMarks(ACessnaPawn* P)
 				Pen.RoundBox((B.X + 14.f) * Scale, (B.Y + 56.f) * Scale, Bw * Scale, 5.f * Scale, 2.5f * Scale, Fade(Edge, 0.25f));
 				if (A.Lock > 0.02f) Pen.RoundBox((B.X + 14.f) * Scale, (B.Y + 56.f) * Scale, Bw * FMath::Min(A.Lock, 1.f) * Scale, 5.f * Scale, 2.5f * Scale, bLocked ? Good : Blue);
 			}
-		}
-		if (!A.Aim.IsZero() && OnScreen(A.Aim, S))
-		{
-			const FLinearColor C = A.bCannonOn ? Accent : A.Rounds > 0 ? Good : Dim;
-			const float R = A.bCannonOn ? 11.f : 14.f;
-			Ring(S, R, 2.5f, C);
-			for (int32 i = 0; i < 4; ++i) { const FVector2D D(i == 0 ? 1 : i == 1 ? -1 : 0, i == 2 ? 1 : i == 3 ? -1 : 0); Stroke(S + D * R, S + D * (R + 8.0), C, 2.5f); }
-			Pen.Disk(S * Scale, 2.8f * Scale, C);
 		}
 	}
 

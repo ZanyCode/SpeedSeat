@@ -436,9 +436,11 @@ void AFlightHUD::AddFightSymbols(FCanvasPen& Pen, const FFlightMap::FView& V, fl
 	{
 		// the way is free: the runway there in green
 		const FFlightMap::FRunway& Rw = FFlightMap::Get().Runways.Last();
-		const FVector2D Q = V.At(Rw.N, Rw.E);
-		const float Rad = FMath::Max(17.f * S, float(Rw.Length * 0.5 / V.MPerPx) + 9.f * S);
-		if (V.Inside(Q, Rad + 3.f * S)) Pen.Arc(Q, Rad, 3.f * S, 0.f, 360.f, Good, Good);
+		const FVector2D Q = V.At(Rw.N, Rw.E), D = V.Dir(Rw.Heading), N(-D.Y, D.X);
+		const double Half = Rw.Length * 0.5 / V.MPerPx + 9.0 * S, W = FMath::Max(Rw.Width * 0.5 / V.MPerPx, 2.5 * S) + 8.0 * S;
+		const FVector2D K[4] = { Q + D * Half + N * W, Q - D * Half + N * W, Q - D * Half - N * W, Q + D * Half - N * W };
+		for (int32 i = 0; i < 4; ++i)
+			if (FVector2D A = K[i], B = K[(i + 1) % 4]; FFlightMap::Clip(V, A, B, 2.0 * S)) { Pen.Line(A, B, Shade, 6.f * S); Pen.Line(A, B, Good, 3.f * S); }
 	}
 	for (const FFortSite& T : F->Sites)
 		if (const FVector2D Q = V.At(T.Pos.X * 0.01, T.Pos.Y * 0.01); V.Inside(Q, 9.0 * S)) Launcher(Pen, Q, 7.5f * S, T.bAlive);
