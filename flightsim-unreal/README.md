@@ -248,7 +248,7 @@ Performance (RTX 3050, 1080p, all ten review motifs): Episch 42-77 fps, Niedrig 
 | `Source/SpeedSeatFlight/JeepCourseShape.h`, `JeepCourse.*`, `JeepCourseBake.h` | shape of the course, the actor that lays it over the landscape, and its finished meshes as files |
 | `Source/SpeedSeatFlight/JeepCourseLook.h` | what is only seen of the course, never felt: small relief, apron, grass (also used by `Tools/make_course_textures.py`) |
 | `Source/SpeedSeatFlight/Craft.h`, `ToyModel.*`, `ToyRig.*`, `ToySound.*`, `TreeLimbs.inl` | list of everything to fly or drive; model plane: flight model with bouncing, 3D model, sound, branches and roots of every plant (generated) |
-| `Source/SpeedSeatFlight/RcCarModel.*`, `RcCarRig.*`, `RcSound.*` | radio-controlled car: driving model, 3D model with arms, shocks, antenna, dust and shade, sound
+| `Source/SpeedSeatFlight/RcCarModel.*`, `RcCarRig.*`, `RcSound.*` | radio-controlled car: driving model, 3D model with arms, shocks, antenna, dust and shade, sound |
 | `Source/SpeedSeatFlight/FlightAudio.*` | mix of the Cessna, synthesised effects, recorded ambience, soundscape |
 | `Source/SpeedSeatFlight/EngineSound.*`, `ThirdParty/FiringOrder` | piston engines of the Cessna and the jeep, simulated live from rpm, throttle and damage (desk tests: `Tools/engine_desk`) |
 | `Source/SpeedSeatFlight/FlightHUD.*`, `HudText.*`, `CanvasPen.h`, `HudStyle.h` | instruments; text in its exact pixel size (never scale a canvas font, that is what looked pixelated), shapes with smooth edges, the colours and what each of them means |
