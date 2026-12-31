@@ -1269,6 +1269,8 @@ def quay(k):
         for y in (-7.5, -2.5, 2.5, 7.5):                                 # tyres as fenders
             k.push(0.22, y, -1.35, 90)
             k.tyre(0, 0, 0, 0.62, 0.34, RUBBER) if k.lod == 0 else k.cyl((0, -0.17, 0), 0.62, 0.62, 0.34, RUBBER, 12, axis="y", bottom=True)
+            if k.lod:                                                    # the hole of the tyre, else it is a brown disc from 40 m on
+                k.cyl((0, -0.18, 0), 0.34, 0.34, 0.36, St("smooth", (0.004, 0.004, 0.004), dirt=False), 10, axis="y", bottom=True)
             k.pop()
             for s in (-0.3, 0.3):
                 k.pipe([(0.13, y + s, -0.2), (0.16, y + s * 0.6, -0.8)], 0.025, RUST, 4)

@@ -149,6 +149,14 @@ class FK(kitmesh.K):
                     a, b = r.random(), r.random()
                     a, b = (1 - a, 1 - b) if a + b > 1 else (a, b)
                     p = w[0] + (w[i] - w[0]) * a + (w[i + 1] - w[0]) * b
+                    for t in ((w[1], w[2], w[3]), (w[3], w[0], w[1])) if len(w) == 4 else ():          # a bent face may be split along the other diagonal: the lower surface counts, else the tuft hangs
+                        e, g = t[1] - t[0], t[2] - t[0]
+                        d = e.x * g.y - e.y * g.x
+                        if abs(d) > 1e-6:
+                            q = p - t[0]
+                            u, v = (q.x * g.y - q.y * g.x) / d, (e.x * q.y - e.y * q.x) / d
+                            if u > -1e-3 and v > -1e-3 and u + v < 1.001:
+                                p.z = min(p.z, t[0].z + u * e.z + v * g.z)
                     self.tufts.append([round(v, 2) for v in (*p, r.random(), *n_.normalized())])
         if not self.inside and st != GLASS and st.sl == "concrete" and self.lod < 2 and not isinstance(st, Glow) and not getattr(st, "earth", False):      # cast concrete of the rooms in the open too
             w = [self.m @ Vector(v) for v in vs[:3]]

@@ -356,7 +356,7 @@ float2 wa = abs(W - float2(2260.0, 11060.0)) - 45.0, wb = abs(W - float2(2320.0,
 float4 Bp = lerp(Bs, float4(0.35, 0.65, 0.14, 0.12), smoothstep(2.0, -3.0, min(max(wa.x, wa.y), max(wb.x, wb.y)) + (k - 0.45) * 12.0));
 float3 g1 = Gr.rgb / max(Gm.rgb, 0.01); float gl = dot(g1, float3(0.30, 0.59, 0.11)), yard = max(Bp.r, Bp.g);
 float3 gv = clamp(g1, 0.35, 1.9);
-float3 open_ = Cm.rgb * float3(0.88, 0.80, 0.83) * lerp(0.80, 1.15, f) * lerp(1.0.xxx, gv, 0.35);          // outside the used ground: the colour map of the island
+float3 open_ = Cm.rgb * float3(0.95, 0.86, 0.89) * lerp(0.80, 1.15, f) * lerp(1.0.xxx, gv, 0.35);          // outside the used ground: the colour map of the island
 float3 soil = lerp(float3(0.300, 0.213, 0.130), float3(0.244, 0.172, 0.103), smoothstep(0.30, 0.65, k)) * lerp(1.0.xxx, clamp(gv, 0.5, 1.5), 0.55);
 float3 stone = lerp(float3(0.315, 0.233, 0.138), float3(0.265, 0.194, 0.112), smoothstep(0.30, 0.65, k)) * gv;
 float3 used = lerp(soil, stone, smoothstep(0.30, 0.70, Bp.r + (gl - 1.0) * 0.4));
@@ -667,7 +667,7 @@ def build(c):
                 continue
             n = unreal.Vector(nx * math.cos(g) + ny * math.sin(g), nx * math.sin(g) - ny * math.cos(g), nz)          # stands on the slope, the whole foot in the earth
             for j in range(1 + (clump > 0.35) + 2 * (clump > 1.0)):
-                a_, d_ = q * 40 + j * 2.4, 0.42 * j ** 0.6
+                a_, d_ = q * 40 + j * 2.4, (0.42 if nz >= 0.995 else 0.20) * j ** 0.6          # close together on a slope: past the edge of a bank they hung in the air
                 ox, oy = d_ * math.cos(a_), d_ * math.sin(a_)
                 kind = "SM_GC_TuftTall" if clump > 0.6 and (q * 17 + j * 0.37) % 1 < 0.6 else "SM_GC_TuftDry"
                 t, s_ = math.radians((q * 5000 + j * 97) % 360), (0.50 + 0.55 * ((q * 13 + j * 0.29) % 1.0)) * (0.85 + 0.35 * max(0.0, clump))
