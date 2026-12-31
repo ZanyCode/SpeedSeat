@@ -522,7 +522,7 @@ void FFlCrowd::SetMood(EFlMood New, bool bParty)
 		return;
 	}
 	if (PartyLeft > 0.f)
-		for (int s = 0; s < int(Groups[PartyGroup].size()); ++s)      // whoever is nearest lines up there
+		for (int s = int(Groups[PartyGroup].size()) - 1; s >= 0; --s)      // whoever is nearest lines up there; the quay and the apron first, round the parade ground there are plenty
 		{
 			int Best = -1;
 			double BestD = 1e9;

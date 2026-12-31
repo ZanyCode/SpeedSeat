@@ -88,7 +88,7 @@ struct FFortLifeSim : public TSharedFromThis<FFortLifeSim>
 					const double T0 = FPlatformTime::Seconds();
 					for (const FFlCrowd::FWish& W : Now)
 					{
-						if (FPlatformTime::Seconds() - T0 > 0.004) { Me->Later.push_back(W); continue; }
+						if (FPlatformTime::Seconds() - T0 > 0.012) { Me->Later.push_back(W); continue; }
 						std::vector<FFlVec> Way;
 						Me->Crowd.Ground.FindWay(W.A, W.B, Way);
 						Me->Found.emplace_back(W, std::move(Way));

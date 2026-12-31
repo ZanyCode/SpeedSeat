@@ -1111,13 +1111,15 @@ void AFortLife::Pose(int32 M, float Seconds)
 			Sim->bSettle = false;
 		}
 	};
-	Sim->Aircraft = Local(LastEye.IsZero() ? UFortState::Centre : UGameplayStatics::GetPlayerCameraManager(this, 0)->GetCameraLocation());
+	Sim->Aircraft = Local(UGameplayStatics::GetPlayerCameraManager(this, 0)->GetCameraLocation());
+	Sim->Sites.assign(Sim->Crowd.Sites.size(), {});
 	Sim->Mood = EFlMood::Routine;
 	Sim->bParty = true;
 	Sim->bCrowd = Sim->bSettle = true;
 	Play(20.f);
 	if (M != 1) { Sim->Mood = EFlMood::Alarm; Play(45.f); }
 	Sim->Mood = EFlMood(FMath::Clamp(M, 0, 2));
+	for (auto& L : Sim->Sites) L.bAlive = M != 2;      // they give up when all are gone
 	MoodShown = MoodForced = M;
 	MoodFor = Seconds;
 	Play(Seconds);
