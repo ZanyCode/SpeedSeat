@@ -191,6 +191,44 @@ class Builder:
                 UV.append((u0 + (u1 - u0) * x, v0 + (v1 - v0) * y))
             self.face(P, UV, "M_Card" + atlas, N, C)
 
+    def gather(self, near=0.55, reach=None):
+        """for the models without branches: a sprig on its own hung in the sky beside its bush. From the middle outwards every one that lies further from
+        the others than `near` of its size is moved in until it touches them; what sits on it comes along. `reach`: (radius, height) of the full model,
+        the larger sprigs of the far ones stuck out two metres further"""
+        cards = [f for i, f in enumerate(self.f) if self.slots[self.m[i]].startswith("M_Card")]
+        if len(cards) < 2:
+            return
+        V = np.asarray(self.v, np.float64)
+        if reach:
+            for f in cards:
+                q = V[list(f)]
+                far = np.hypot(q[:, 0], q[:, 1])
+                k = int(far.argmax())
+                q[:, :2] -= q[k, :2] * max(0.0, 1 - reach[0] / max(far[k], 1e-6))
+                q[:, 2] -= max(0.0, q[:, 2].max() - reach[1])
+                V[list(f)] = q
+        C = np.array([V[list(f)].mean(0) for f in cards])
+        S = np.array([np.linalg.norm(V[list(f)][:, None] - V[list(f)][None], axis=2).max() for f in cards])
+        first = int(np.linalg.norm(C - np.median(C, 0), axis=1).argmin())
+        shift, done = np.zeros_like(C), np.zeros(len(C), bool)
+        done[first] = True
+        best, to = np.linalg.norm(C - C[first], axis=1), np.full(len(C), first)
+        for _ in range(len(C) - 1):
+            i = int(np.where(done, np.inf, best).argmin())
+            j = to[i]
+            shift[i] = shift[j]
+            d, far = C[i] - C[j], near * 0.5 * (S[i] + S[j])
+            if best[i] > far:
+                shift[i] = shift[j] - d * (1 - far / best[i])
+            done[i] = True
+            e = np.linalg.norm(C - C[i], axis=1)
+            to[e < best], best = i, np.minimum(e, best)
+        for f, d in zip(cards, shift):
+            for k in f:
+                self.v[k] = tuple(V[k] + d)
+        n = np.linalg.norm(shift, axis=1)
+        print(f"gathered {int((n > 1e-6).sum())} of {len(cards)} sprigs, up to {n.max():.2f} m")
+
     def tris(self):
         return sum(len(f) - 2 for f in self.f)
 
@@ -670,6 +708,8 @@ def shrub(atlas, seed, R, H, n_stems, size, n0, lod=0, foot=0.12, wood=True):
                 t.twigs(b, atlas, max(3, int(n0 * 0.34) // n_stems), size * 1.5, 5, 0.0, atlas in ("Bract", "Flame"), seed=k)
         else:       # few large twigs instead of one ball per lump: from far away the outline stays ragged
             t.twigs(b, "BractS" if atlas == "Bract" else atlas, max(4, int(n0 * (0.26 if atlas == "Bract" else 0.17)) // n_stems), size * 2.1, 4, 0.0, atlas in ("Bract", "Flame"), seed=k, ref=size * 1.4)
+    if lod and (lod > 1 or not wood):
+        b.gather(0.55 if lod == 1 else 0.5, None if wood else (R * 1.2, H * 1.3))
     if atlas == "Bract" and lod < 2:
         arching(b, random.Random(seed + 7), "BractS", R, H, 11, size * 0.55, lod)
     return b
