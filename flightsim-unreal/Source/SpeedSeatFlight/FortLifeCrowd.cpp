@@ -556,7 +556,9 @@ float FFlCrowd::SpeedOf(const FFlPerson& Q) const
 {
 	if (Mood == EFlMood::Alarm || Q.Post >= 0 && Mood == EFlMood::GivenUp && MoodAge < 20.f) return Q.Sprint;
 	if (Q.Duty <= -2 && Q.Duty != Football && Ranks[-2 - Q.Duty].bGoing) return Q.Pace * 1.7f;
-	return PartyLeft > 0.f && Q.Party >= 0 ? Q.Pace * 1.9f : Q.Pace;
+	if (PartyLeft > 0.f && Q.Party >= 0)      // who comes from far away runs, so that he is there in time to wave
+		return FFlVec::Dist2D(Q.P, Groups[PartyGroup][Q.Party].P) > 50.0 ? 4.6f : Q.Pace * 1.9f;
+	return Q.Pace;
 }
 
 /** To the next door, but not all of them to the same one. */
@@ -769,7 +771,7 @@ void FFlCrowd::Move(int Who, float Dt, const FFlTraffic& T, const std::vector<FF
 	const float Off = std::abs(Turn(Yaw - Q.Yaw));
 	if (Off > 0.9f) V *= 0.25f;
 	Q.V += std::min(std::max(V - Q.V, -6.f * Dt), (Q.Post >= 0 ? 7.f : 3.f) * Dt);
-	if (Q.V < 0.03f) Q.V = 0.f;
+	if (V < 0.03f && Q.V < 0.03f) Q.V = 0.f;      // only who stops: at 300 pictures a second the first step is smaller than that
 	const double Go = std::min(double(Q.V * Dt), Dist);
 	FFlVec P = Q.P + FFlVec(std::cos(Q.Yaw), std::sin(Q.Yaw)) * Go;
 	bool bFloor = Ground.CanStand(P.X, P.Y) || bInto || !Ground.CanStand(Q.P.X, Q.P.Y);

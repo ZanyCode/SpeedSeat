@@ -26,7 +26,7 @@ static bool TimedWay(const FFlGround& G, const FFlVec& A, const FFlVec& B, std::
 
 static int Alarm(FFlTraffic T, FFlCrowd C, float Hour, bool bLoud)
 {
-	const float Dt = 1.f / 20.f;
+	const float Dt = 1.f / (std::getenv("FORT_FPS") ? float(std::atof(std::getenv("FORT_FPS"))) : 20.f);      // a fast computer takes tiny steps
 	const std::vector<FFlObstacle> None;
 	int Bad = 0, Touch = 0, Under = 0, Clock = 0;
 	for (const auto& L : C.Sites) T.Expose(L.P);
@@ -229,7 +229,7 @@ int main(int Argc, char** Argv)
 	int Bad0 = 0;
 	if (const char* Only = std::getenv("FORT_ALARM"))
 	{
-		for (float H : { 9.6f, 12.4f, 17.f, 21.f, 2.f }) { FFlCrowd Q = C; Q.Settle(H); Bad0 += Alarm(T, Q, H, Only[0] == '2'); }
+		for (float H : { 9.6f, 12.4f, 17.f, 21.f, 2.f }) if (!std::getenv("FORT_HOUR") || std::abs(std::atof(std::getenv("FORT_HOUR")) - H) < 0.05) { FFlCrowd Q = C; Q.Settle(H); Bad0 += Alarm(T, Q, H, Only[0] == '2'); }
 		if (Only[0] != '0') { printf("alarm: %d faults; %d ways, %.2f ms each, at most %.1f\n", Bad0, WayNum, WayMs / std::max(WayNum, 1), WayMost); return Bad0 ? 1 : 0; }
 	}
 	const float Hour0 = 5.5f + (Seed % 5) * 3.f, HourPerS = Seed % 2 ? 1.f / 3600.f : 1.f / 300.f;
