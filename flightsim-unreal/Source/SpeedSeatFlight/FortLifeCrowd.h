@@ -25,6 +25,10 @@ struct FFlGround
 	/** Shortest way, as few corners as possible; empty = there is none. A and B may stand in a blocked cell (a seat, a doorway). */
 	bool FindWay(const FFlVec& A, const FFlVec& B, std::vector<FFlVec>& Out) const;
 	int NearestFree(const FFlVec& P, int Reach) const;
+	/** A small piece of ground without a way out (behind a stack of crates). */
+	bool IsShut(int From) const;
+	/** The same from cell S to G inside a window of cells. */
+	bool FindWay(const FFlVec& A, const FFlVec& B, int S, int G, int I0, int I1, int J0, int J1, std::vector<FFlVec>& Out) const;
 	void MarkSlow(const FFlVec& P, double Radius);
 };
 
@@ -62,6 +66,9 @@ struct FFlPerson
 	int Asked = 0;              // number of the way it waits for, 0 = none
 	float Pace = 1.4f;
 	float Stuck = 0.f, Side = 1.f, SideFor = 0.f, Back = 0.f, Astray = 0.f;
+	FFlVec RunTo;                // a runner: his goal, how near he has been to it, s since then
+	double RunNear = 0;
+	float RunFor = 0.f;
 	// what it does for a moment instead: greeting, looking up
 	float React = 0.f, ReactYaw = 0.f, Calm = 0.f, Quiet = 0.f;
 	const char* ReactClip = "";
@@ -70,6 +77,15 @@ struct FFlPerson
 	int Check = -1, Phase = 0;  // guard at a barrier: the vehicle he looks after; 0 sees it come, 1 walks to its window, 2 papers, 3 back, 4 waves it through
 	float CheckFor = 0.f;
 	int Heed = -1;              // guard: the vehicle that passes behind or beside him and that he turns to
+	// alarm
+	uint64_t NoDoor = 0;        // bit n: he has found no way to house n, or a very long one
+	int Door = 0;               // the house he is in or runs to; at other times his own
+	int Post = -1;              // crew of that launcher (index in Sites)
+	int Party = -1;             // his place when they line up and wave, in the group "aufgeben"
+	enum EFright : uint8_t { None, Startled, WrongWay, ToCover };
+	EFright Fright = None;
+	float FrightIn = 0.f;       // s until he runs
+	float Sprint = 4.2f;
 };
 
 /** People that keep their places relative to each other: a patrol of two, the squad. */
@@ -87,9 +103,21 @@ struct FFlRank
 	float Waits = 0.f, NextShout = 6.f;
 };
 
+/** What the garrison is up to; from UFortState::Alert, but only while the player is in the air. */
+enum class EFlMood : uint8_t { Routine, Alarm, GivenUp };
+
 class FFlCrowd
 {
 public:
+	/** The launchers of the plan; the actor writes the two flags before every step. */
+	struct FSite { FFlVec P; bool bAlive = true, bUnderFire = false; };
+	std::vector<FSite> Sites;
+	EFlMood Mood = EFlMood::Routine;
+	float MoodAge = 0.f, PartyLeft = 0.f;
+	FFlVec Plane;                         // where the aircraft is, to look and to wave at
+	/** Alarm: everybody drops what he does and runs to the next door, crews to their launchers. Routine: all come out again.
+	 *  GivenUp: with bParty they line up and wave for a while, then routine for good. */
+	void SetMood(EFlMood New, bool bParty);
 	FFlGround Ground;
 	std::vector<FFlPerson> People;
 	std::vector<std::vector<FFlSpot>> Groups;
@@ -107,7 +135,7 @@ public:
 	static bool CanDo(const std::string& Figure, const std::string& Clip);
 	FFlVec PitchPoint(double Along, double Across) const;
 	FFlVec Ball, BallV;
-	bool bBall = false;
+	bool bBall = false, bBallLeft = false;      // left lying at the alarm
 	int Goals[2] = { 0, 0 };
 
 	bool Read(const std::string& Kind, const std::vector<std::string>& W);
@@ -137,6 +165,13 @@ private:
 	std::vector<uint8_t> NearLane;        // per cell of the ground
 	float Hour = 12.f;
 	int DutyNow(const FFlPerson& Q) const;
+	int PartyGroup = -1;
+	std::vector<int> AtLauncher, AtPost;      // groups per launcher
+	float NextShout = 0.f;
+	int Shouts = 0;
+	void Cover(int Who);
+	bool Frightened(int Who, float Dt);
+	float SpeedOf(const FFlPerson& Q) const;
 	void Decide(int Who);
 	bool TakeSpot(int Who, int Group);
 	void DropSpot(int Who);

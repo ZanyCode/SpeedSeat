@@ -117,6 +117,7 @@ struct FFlStop
 	int Seg = 0;
 	float At = 0.f, MinS = 30.f, MaxS = 60.f;
 	bool bCover = false, bRunway = false;
+	bool bExposed = false;      // beside a launcher: nobody stays there during an alarm
 	int Convoy = -1, Side = 0;  // kept for that vehicle of the convoy; 0 = yard, 1 = quay
 	float Pull = 0.f;           // how much more often than others it is chosen
 	int Owner = -1;             // the vehicle that stands there or is on its way
@@ -143,6 +144,12 @@ public:
 	bool bConvoy = false;
 	/** false: an aircraft lands, takes off or taxies; whoever is on the runway leaves it, nobody crosses its ends. */
 	bool bRunwayFree = true;
+	/** Alarm: whoever is under way drives to the next free place and stays there; nobody sets off, nobody stays beside a launcher. */
+	void SetAlarm(bool bOn);
+	bool bAlarm = false;
+	float AlarmAge = 0.f;
+	std::vector<FFlVec> Launchers;
+	void Expose(const FFlVec& Launcher);
 	/** 1 by day; at night they stay longer and drive less. */
 	float Busy = 1.f;
 

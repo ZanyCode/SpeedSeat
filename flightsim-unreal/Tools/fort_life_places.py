@@ -87,6 +87,22 @@ def pieces():
     r["workshop:pit"] = (w[1], w[2], w[3], -1.0, 6.0, -.55, .55)
     for i, x in enumerate((-10, -15, -26)):
         r[f"shelter_2:bench_{i + 1}"] = (-735.0, dict(B.SHELTERS)["shelter_2"], 180, x - 1.2, x + 1.2, -10.05, -9.15)
+    s = size.get("SM_FortLauncher")
+    for i, (x, y, yaw) in enumerate(launchers()):
+        a, b = (s["min"], s["max"]) if s else ((-5.4, -1.6), (5.4, 1.6))
+        r[f"launcher:{i + 1}"] = (x, y, yaw + 180, a[0], b[0], a[1], b[1])
+    return r
+
+
+def launchers():
+    """middle and heading of the entrance of the six emplacements, as fort_buildings.py puts them"""
+    m = json.load(open(os.path.join(HERE, "fort_layout.json"), encoding="utf-8"))
+    ends = [p for q in m["roads"].values() for p in (q[0], q[-1])]
+    r = []
+    for q in sorted(m["launchers"], key=lambda q: q["id"]):
+        x, y = q["pos"]
+        e = min(ends, key=lambda p: math.hypot(p[0] - x, p[1] - y))
+        r.append((x, y, math.degrees(math.atan2(e[1] - y, e[0] - x))))
     return r
 
 
@@ -223,7 +239,6 @@ def stills():
             r.append(("mechanic_m", "sunbathe", *beside(x, y, yaw, .45, 1.25), 0, 2.6, yaw + 90, 6.5, 18))
     p += pile(-471.0, 527.2, 48, 2)                             # what goes onto the lorry in the yard
     p += pile(-505.2, 108.6, 96, 1)                             # what comes off the kitchen lorry
-    r.append(("cook", "talk", -499.6, 113.6, 0, 1.0, 250, 7.5, 17.5))      # and who has ordered it
     return r, p
 
 
@@ -265,7 +280,7 @@ PEOPLE = [
 
 
 FIGURES = {"guard": ("soldier_c", "soldier_g"), "drill": ("soldier_a", "soldier_g"), "mechanic": ("mechanic_m", "mechanic_f"), "officer": ("officer", "radar"), "docker": ("sailor", "soldier_b"), "loader": ("soldier_d", "mechanic_f", "soldier_c", "soldier_f", "mechanic_m", "soldier_b", "soldier_g")}
-SOLDIERS = ("soldier_a", "soldier_f", "soldier_b", "soldier_c", "soldier_g", "soldier_d")
+SOLDIERS = ("soldier_a", "soldier_f", "soldier_b", "soldier_h", "soldier_c", "soldier_g", "soldier_i", "soldier_d")
 
 
 def figure(role, n):
@@ -273,8 +288,80 @@ def figure(role, n):
     return f[n % len(f)]
 
 
+def crews():
+    """three people for each launcher. Places in the frame of the emplacement (+u = its entrance, the hut stands at u -9, v -6.4): the hut, where they
+    spend the day, where they get the launcher ready at the alarm, and the post 45 m and more away from which they watch what happens"""
+    H, S, R = {}, {}, []
+    for i, (x, y, a) in enumerate(launchers()):
+        n = i + 1
+        at = lambda u, v, yaw, *w: (*beside(x, y, a, u, v), a + yaw, *w)
+        H[f"werferhaus_{n}"] = at(-6.0, -6.0, 35)
+        S[f"stellung_{n}"] = [at(1.2, -4.6, 0, "talk", 40, 90), at(2.5, -4.6, 180, "listen", 40, 90), at(6.2, 5.0, 150, ("smoke", "point", "pockets")[i % 3], 40, 90)]
+        S[f"werfer_{n}"] = [s for k, (al, side) in enumerate(((1.0, "-y"), (-1.6, "+y"), (-3.7, "+y"))) for s in at_piece(f"launcher:{n}", al, side, "work" if k else "kneel", 60, 90)]
+        S[f"posten_{n}"] = [(px, py, pa, c, 30, 60) for (px, py, pa), c in zip(post(x, y, a, n), ("talk", "listen", "pockets"))]
+        R += [(1, f"crew{n}", f"werferhaus_{n}", f"6-20.5:stellung_{n}")] * 3
+    return H, S, R
+
+
+def lanes():
+    if lanes.p is None:
+        f = os.path.join(HERE, "out", "fort_life.json")
+        lanes.p = [q[:2] for l in json.load(open(f, encoding="utf-8"))["lines"].values() for q in l] if os.path.exists(f) else []
+    return lanes.p
+
+
+lanes.p = None
+
+
+def post(x, y, a, n):
+    """three places side by side, off the lanes, on open ground that can be reached from the entrance"""
+    settle(x, y, "")
+    (x0, y0, nx, ny, _), k = settle.grid
+    if not (x0 < x < x0 + nx and y0 < y < y0 + ny):
+        return [(*beside(x, y, a, 48, 2 * j), a + 180) for j in (-1, 0, 1)]
+    free = lambda u, v: 0 <= math.floor(u) - x0 < nx and 0 <= math.floor(v) - y0 < ny and k[(math.floor(u) - x0) * ny + math.floor(v) - y0] > 0
+    start = beside(x, y, a, 15, 0)
+    best = None
+    near = [q for q in lanes() if math.hypot(q[0] - x, q[1] - y) < 90]
+    for r in range(46, 66, 3):
+        for da in range(-80, 81, 5):
+            p = beside(x, y, a + da, r, 0)
+            if near and min(math.hypot(q[0] - p[0], q[1] - p[1]) for q in near) < 6.5:
+                continue
+            if not all(free(p[0] + i, p[1] + j) for i in range(-3, 4) for j in range(-3, 4)):
+                continue
+            m = int(math.hypot(p[0] - start[0], p[1] - start[1]))
+            block = sum(not free(start[0] + (p[0] - start[0]) * t / m, start[1] + (p[1] - start[1]) * t / m) for t in range(m))
+            c = block * 6 + abs(da) * .15 + r - 46
+            if best is None or c < best[0]:
+                best = (c, p, a + da)
+    if best is None:
+        raise SystemExit(f"launcher {n}: no place for the post of its crew")
+    _, p, b = best
+    return [(*beside(*p, b, 0, 1.9 * j), b + 180) for j in (-1, 0, 1)]
+
+
+# after giving up: rows that line up and wave, x, y of the first one, how many, step, heading; and the washing lines (x, y, heading, m, what hangs there)
+PARTY = [(-449, 42, 13, 0, 3, 0), (-446.5, 43.5, 12, 0, 3, 0), (-444, 42, 13, 0, 3, 0), (-822, 280, 16, 0, 3, 180), (-206, -345, 10, 0, 2.7, 0)]
+LINES = [(-470, 38, 90, 6.4, ("sheet", "johns", "sheet")), (-470, 50, 90, 5.0, ("sheet", "sheet")), (-822, 332, 90, 5.0, ("sheet", "sheet")), (-209, -337.5, 90, 5.0, ("sheet", "sheet"))]
+
+
+def party():
+    does = ("wave", "salute", "wave", "flag", "cheer", "wave", "salute", "wave")
+    r = []
+    for x, y, n, dx, dy, yaw in PARTY:
+        for i in range(n):
+            r.append((x + i * dx, y + i * dy, yaw, does[len(r) % len(does)], 60, 90))
+    return r
+
+
 def homes():
     r = dict(HOMES)
+    r.update(HUTS)
+    # doors in which nobody lives, but behind which one can hide
+    r.update({"stab": (-440, -6.3, 90), "lagerhaus": (-243.3, -222, 0), **{n: (-737, y, 180) for n, y in SHELTER_DOORS},
+              **{f"wachhaus_{n}": (*beside(*hut, arm, 2.6, -1.35), arm) for n, (arm, hut, *_) in GATE_HUTS.items()}})
+    r.update({f"zelt_{i}": (*beside(x, y, yaw, 4.2, 0), yaw) for i, (x, y, yaw) in enumerate(TENTS)})
     try:        # in front of the houses, where they are planned
         from fort_buildings_places import HOUSES
         for _, x, y, yaw, a, _b, n in HOUSES:
@@ -338,6 +425,26 @@ def faults():
     return r
 
 
+HUTS, _spots, _people = crews()
+SPOTS.update(_spots)
+PEOPLE += _people
+PEOPLE.append((1, "cook", "kueche", "7.5-17.5:koch"))
+SPOTS["koch"] = [(-499.6, 113.6, 0, "talk", 60, 120)]
+FIGURES["cook"] = ("cook",)
+for _n in range(6):
+    FIGURES[f"crew{_n + 1}"] = (("soldier_b", "soldier_d", "mechanic_m"), ("soldier_a", "sailor", "soldier_f"), ("sailor", "soldier_b", "mechanic_f"))[_n % 3]
+if party():
+    SPOTS["aufgeben"] = party()
+SHELTER_DOORS, GATE_HUTS = [], {}
+try:
+    import fort_buildings_places as _B
+    SHELTER_DOORS = [q for q in _B.SHELTERS if q[0] != "shelter_1"]
+    GATE_HUTS = _B.GATES
+    TENTS = [p[1:4] for p in (*_B.PROPS, *_B.DENSE) if p[0] == "tent"]
+except ImportError:
+    TENTS = []
+
+
 def lines():
     for t in faults():
         print("FAULT", t)
@@ -349,6 +456,8 @@ def lines():
         L.append(f"rank {n} {clip} {v} {files} {apart} {wide} " + " ".join(f"{x} {y}" for x, y in pts))
     L.append("guide " + " ".join(f"{k} " + " ".join(map(str, v)) for k, v in GUIDE.items()))
     L.append("pitch " + " ".join(map(str, PITCH)))
+    L += [f"launcher {x} {y}" for x, y, _ in launchers()]
+    L += [f"line {x} {y} {a} {m} " + " ".join(what) for x, y, a, m, what in LINES]
     # for the check SpeedSeat.Fort.Life.Places: what one can sit on and work at
     L += ["seat " + " ".join(f"{v:.2f}" for v in q) for q in seats()]
     L += [f"piece {n} " + " ".join(f"{v:.2f}" for v in q) for n, q in PIECES.items()]

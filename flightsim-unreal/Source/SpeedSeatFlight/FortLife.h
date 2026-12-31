@@ -8,6 +8,8 @@
 class ACessnaPawn;
 class UInstancedStaticMeshComponent;
 class UStaticMeshComponent;
+class UProceduralMeshComponent;
+enum class EFortAlert : uint8;
 
 /** Puts AFortLife into the game as soon as the military island is there. */
 UCLASS()
@@ -33,6 +35,9 @@ private:
  *   -fortscenes      frame strips from fixed places (FortLifeCheck.cpp)
  *   -fortvisit       plays a visit by itself and checks what the garrison does (FortLifeCheck.cpp)
  *   -fortcost        logs the time on the game thread every 5 s
+ *   -fortpose=<m>:<s>  pictures: at every place of the camera the island stands still <s> seconds after the beginning of an alarm (m = 1),
+ *                    after giving up (m = 2) or after everybody was called out again (m = 0)
+ *   fort.LifeMood    console: 0 routine, 1 alarm, 2 given up, whatever UFortState says; -1 = as UFortState says
  */
 UCLASS()
 class SPEEDSEATFLIGHT_API AFortLife : public AActor
@@ -54,7 +59,7 @@ private:
 	struct FMoved { FTransform Last; uint32 At = 0; bool bStill = false; };
 	struct FShownPerson { FMoved Move; int32 Figure = -1, Instance = -1, Sport = -1; FString Clip; float Speed = -1.f, Lift = 0.f, LiftTo = 0.f; bool bOut = false, bSport = false, bDrill = false, bCap = false; };
 	struct FShownCar { UStaticMeshComponent* Body = nullptr; int32 Wheels = 0; bool bLorry = true, bSolid = false, bDriver = false, bWheels = false; float FrontLift = 0.f, RearLift = 0.f, Roll = 0.f, FrontTo = 0.f, RearTo = 0.f, RollTo = 0.f, Nod = 0.f, Rev = 0.f; int32 Driver = -1, Still = 0, Near = -1; FVector Felt = FVector::ZeroVector; FMoved DriverMove, WheelMove[10]; };
-	struct FStill { FTransform At; float From = 0.f, To = 24.f; int32 Figure = -1, Instance = -1; bool bShown = false; };      // in the hut, on the forklift
+	struct FStill { FTransform At; float From = 0.f, To = 24.f; int32 Figure = -1, Instance = -1; bool bShown = false, bGone = false; };      // in the hut, on the forklift
 	struct FWheel { FVector At; float Radius; float ScaleY; bool bSteer; };
 	struct FPart { TWeakObjectPtr<AActor> Actor; FRotator Rest; float Rpm = 0.f; int32 Barrier = -1; int32 Kind = 0; float Angle = 0.f; };
 
@@ -81,6 +86,24 @@ private:
 	UPROPERTY() TObjectPtr<UStaticMeshComponent> Boat;
 	UPROPERTY() TObjectPtr<UStaticMeshComponent> BoatRadar;
 	UPROPERTY() TObjectPtr<UStaticMeshComponent> Ball;
+
+	// ---- alarm and giving up: UFortState::Alert as long as the player is in the air
+	struct FCloth { UProceduralMeshComponent* Mesh = nullptr; FRotator Rest; float Phase = 0.f, Out = 0.f; };
+	TArray<FCloth> Cloths;                    // bed sheets and long johns on the lines, there once they have given up
+	int32 MoodShown = -1, MoodForced = -1;    // EFlMood; -1 = nothing yet, as UFortState says
+	float MoodFor = 0.f, CalmFor = 0.f, SayIn = -1.f, CraneClock = 0.f;
+	bool bVisitorDown = false;                // the player is on the island: on his feet, in a car or in an aircraft on its wheels
+	uint32 FakeFire = 0;                      // for the visit: bit n = launcher n + 1 is under fire
+	int32 Sirens = 0;
+	FVector LastEye = FVector::ZeroVector;
+	void MoodNow(ACessnaPawn* P, float Dt);
+public:
+	/** The mood (EFlMood) for the state of the fight; bDown: the player is on the island, on its ground. */
+	static int32 MoodOf(bool bHostile, EFortAlert Alert, bool bDown);
+private:
+	void Pose(int32 M, float Seconds);
+	void HangOut();
+	void ShowCloths(float Dt, const FVector& Eye);
 
 	UStaticMeshComponent* AddMesh(const TCHAR* Path, USceneComponent* Under = nullptr);
 	void FindParts();

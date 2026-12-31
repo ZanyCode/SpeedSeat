@@ -278,7 +278,27 @@ bool FFlTraffic::Depart(int Who)
 	return true;
 }
 
-/** An aircraft wants to land: on to the nearest free place. */
+void FFlTraffic::SetAlarm(bool bOn)
+{
+	if (bOn == bAlarm) return;
+	bAlarm = bOn;
+	AlarmAge = 0.f;
+	for (int i = 0; i < int(Vehicles.size()); ++i)
+	{
+		FFlVehicle& V = Vehicles[i];
+		if (!bOn) { if (!V.bMoving) V.Wait = Rng.Range(6.f, 45.f); }
+		else if (V.bMoving && V.Convoy < 0 && V.Stop >= 0 && (Stops[V.Stop].bExposed || V.End - V.S > 60.0)) LeaveRunway(i);      // those of the convoy have places of their own
+	}
+}
+
+void FFlTraffic::Expose(const FFlVec& L)
+{
+	Launchers.push_back(L);
+	for (FFlStop& S : Stops)
+		for (const auto& P : Segs[S.Seg].P) S.bExposed |= std::hypot(P.X - L.X, P.Y - L.Y) < 55.0;
+}
+
+/** An aircraft wants to land, or there is an alarm: on to the nearest free place. */
 bool FFlTraffic::LeaveRunway(int Who)
 {
 	FFlVehicle& V = Vehicles[Who];
@@ -289,7 +309,7 @@ bool FFlTraffic::LeaveRunway(int Who)
 	int To = -1;
 	float BestT = 1e9f, T;
 	for (int k = 0; k < int(Stops.size()); ++k)
-		if (Stops[k].Owner < 0 && !Stops[k].bRunway && Suits(Stops[k], V) && Path(G, Stops[k].Seg, Way, T) && T < BestT) { BestT = T; To = k; Best = Way; }
+		if (Stops[k].Owner < 0 && !Stops[k].bRunway && !(bAlarm && Stops[k].bExposed) && Suits(Stops[k], V) && Path(G, Stops[k].Seg, Way, T) && T < BestT) { BestT = T; To = k; Best = Way; }
 	if (To < 0) return false;
 	bool bOnIt = false;      // then the runway stays taken until the tail is off it
 	for (int k = 0; k <= I; ++k) bOnIt |= Segs[V.Route[k]].Stop == Old;
@@ -381,7 +401,8 @@ void FFlTraffic::Drive(int Who, float Dt, const std::vector<FFlObstacle>& Obstac
 	if (!V.bMoving)
 	{
 		V.V = V.A = 0.f;
-		if (Stops[V.Stop].bRunway && !bRunwayFree) { LeaveRunway(Who); return; }
+		if (Stops[V.Stop].bRunway && !bRunwayFree || bAlarm && Stops[V.Stop].bExposed) { LeaveRunway(Who); return; }
+		if (bAlarm) return;
 		V.Wait -= Dt * Busy;
 		if (V.Wait > 0.f) return;
 		if (V.Convoy >= 0 && Stops[V.Stop].Side == ConvoySide)
@@ -410,9 +431,15 @@ void FFlTraffic::Drive(int Who, float Dt, const std::vector<FFlObstacle>& Obstac
 	}
 	const double Look = V.V * V.V / (2.0 * Brake) + 9.0;
 	const FFlSeg::FPoint Here = At(V, V.S);
-	double Want = Here.V * (bHurry ? 1.25 : V.IsLorry() ? 0.9 : 1.0);
+	double Want = Here.V * (bHurry || bAlarm ? 1.25 : V.IsLorry() ? 0.9 : 1.0);
 	auto Limit = [&](double Metres, const char* Why) { const double C = Cap(Metres); if (C < Want) { Want = C; if (Metres < 1.0) V.Why = Why; } };
 	Limit(V.End - V.S, "there");
+	if (bAlarm && AlarmAge > 12.f && V.Held.empty())      // no lay-by near enough: at the edge of the road, but not at a crossing or beside a launcher
+	{
+		bool bHere = true;
+		for (const FFlVec& L : Launchers) bHere &= FFlVec::Dist2D(L, V.FrontAxle) > 70.0;
+		if (bHere) Limit(0.0, "alarm");
+	}
 
 	// whoever drives or stands in front
 	{
@@ -535,6 +562,7 @@ void FFlTraffic::Drive(int Who, float Dt, const std::vector<FFlObstacle>& Obstac
 
 void FFlTraffic::Step(float Dt, const std::vector<FFlObstacle>& Obstacles)
 {
+	AlarmAge += Dt;
 	if (!bRunwayFree)
 		for (int i = 0; i < int(Vehicles.size()); ++i)
 			if (Vehicles[i].bMoving && Stops[Vehicles[i].Stop].bRunway) LeaveRunway(i);

@@ -5,6 +5,7 @@
 #include "Misc/AutomationTest.h"
 #include "FortLife.h"
 #include "FortLifeRun.h"
+#include "FortState.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 
@@ -194,6 +195,57 @@ bool FFortLifePlaces::RunTest(const FString&)
 		for (const FFlVec& Q : R.Line) Bad += !C.Ground.CanStand(Q.X, Q.Y);
 		TestTrue(FString::Printf(TEXT("the round of %s is free (%d of %d points are not)"), UTF8_TO_TCHAR(R.Name.c_str()), Bad, int32(R.Line.size())), !Bad && R.Line.size() > 8);
 	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FFortLifeAlarm, "SpeedSeat.Fort.Life.Alarm", FortLifeFlags)
+bool FFortLifeAlarm::RunTest(const FString&)
+{
+	// who decides: only an enemy in the air makes an alarm
+	TestEqual(TEXT("in the air"), AFortLife::MoodOf(true, EFortAlert::Alarm, false), 1);
+	TestEqual(TEXT("on the ground of the island"), AFortLife::MoodOf(true, EFortAlert::Alarm, true), 0);
+	TestEqual(TEXT("peaceful garrison"), AFortLife::MoodOf(false, EFortAlert::Alarm, false), 0);
+	TestEqual(TEXT("all launchers gone"), AFortLife::MoodOf(true, EFortAlert::Disarmed, true), 2);
+
+	FPlay P(10.f);
+	if (!TestTrue(TEXT("plan and ground"), P.bOk)) return false;
+	FFlCrowd& C = P.S.Crowd;
+	FFlTraffic& T = P.S.Traffic;
+	TestEqual(TEXT("launchers in the plan"), int32(C.Sites.size()), 6);
+	for (const FFlCrowd::FSite& L : C.Sites) T.Expose(L.P);
+	auto Play = [&P](float Seconds) { for (int32 n = 0; n < int32(Seconds / Dt); ++n) P.Step(); };
+	auto Mood = [&](EFlMood M) { C.SetMood(M, true); T.SetAlarm(M == EFlMood::Alarm); };
+	auto Outside = [&P]() { return P.Count([](const FFlPerson& Q) { return Q.Post < 0 && Q.State != FFlPerson::Inside; }); };
+	auto Nearest = [&C](bool bAll)
+	{
+		double D = 1e9;
+		for (const FFlPerson& Q : C.People) if (Q.State != FFlPerson::Inside) for (const FFlCrowd::FSite& L : C.Sites) if (bAll || L.bUnderFire) D = FMath::Min(D, FFlVec::Dist2D(Q.P, L.P));
+		return D;
+	};
+	Play(30.f);
+	const int32 Before = Outside();
+	Mood(EFlMood::Alarm);
+	Play(80.f);
+	TestEqual(TEXT("outside after 80 s of alarm"), Outside(), 0);
+	TestTrue(FString::Printf(TEXT("nobody near a launcher (%.0f m)"), Nearest(true)), Nearest(true) > 38.0);
+	Mood(EFlMood::Routine);
+	Play(150.f);
+	TestTrue(FString::Printf(TEXT("calm again: %d outside, before %d"), Outside(), Before), Outside() > Before * 0.7f);
+	Mood(EFlMood::Alarm);
+	Play(6.5f);
+	for (FFlCrowd::FSite& L : C.Sites) L.bUnderFire = true;
+	Play(5.f);      // FFortFight::UnderFireBeforeBang
+	const double Five = Nearest(false);
+	Play(6.f);
+	TestTrue(FString::Printf(TEXT("under fire while they work on it: %.0f m away after 5 s, %.0f m after 11 s"), Five, Nearest(false)), Five > 12.0 && Nearest(false) > 28.0);
+	for (FFlCrowd::FSite& L : C.Sites) L.bUnderFire = L.bAlive = false;
+	Mood(EFlMood::GivenUp);
+	Play(80.f);
+	const int32 Lined = P.Count([](const FFlPerson& Q) { return Q.Party >= 0 && Q.Spot == Q.Party && Q.State == FFlPerson::Staying; });
+	TestTrue(FString::Printf(TEXT("%d line up and wave"), Lined), Lined >= 30);
+	Play(200.f);
+	TestTrue(FString::Printf(TEXT("then the usual day: %d outside, before %d"), Outside(), Before), Outside() > Before * 0.7f && C.PartyLeft <= 0.f);
+	TestTrue(TEXT("the crews do not go back to a wreck"), Nearest(true) > 35.0);
 	return true;
 }
 

@@ -13,6 +13,7 @@
 #include "EngineUtils.h"
 #include "FortState.h"
 #include "GameFramework/PlayerController.h"
+#include "ProceduralMeshComponent.h"
 #include "Kismet/GameplayStatics.h"
 #include "HAL/PlatformMisc.h"
 #include "Misc/Paths.h"
@@ -27,6 +28,8 @@ namespace
 		double Heading = 0.0;
 		FFlVec P{ -1350, 95, 0 };
 		bool bLed = false, bOpened = false, bSaluted = false;
+		int32 Runs = 0, AtWork = 0, Lined = 0, Before = 0;
+		double Crew = 1e9;
 		int32 Loose = 0;          // pictures in which a driver, a wheel or somebody of the crew was drawn without his vehicle
 		FString Last;
 		FFlVec Place;
@@ -73,6 +76,7 @@ void AFortLife::Check(ACessnaPawn* P, float Dt)
 
 	if (C.Phase == 0)          // the island settles
 	{
+		if (UFortState* St = UFortState::Get(this)) St->bHostile = false;      // no rockets at this aircraft; the alarm is ordered below
 		C.V = 90.f;
 		Put(70, 0);
 		if (C.T > 6.f) Next();
@@ -88,9 +92,61 @@ void AFortLife::Check(ACessnaPawn* P, float Dt)
 		if (C.T < 17.f) return;
 		Must(C.Looked >= 6, FString::Printf(TEXT("%d people look up or wave at a low pass"), C.Looked));
 		Next();
-		C.P = { -900, -1900, 0 };
-		C.Heading = HALF_PI;
-		C.V = 65.f;
+		C.Phase = 10;
+	}
+	else if (C.Phase >= 10 && C.Phase <= 12)     // alarm, giving up, the usual day again; seen from a wide turn over the camp
+	{
+		const float A = C.All * 0.12f;
+		C.P = { -480 + 420 * FMath::Cos(A), 120 + 420 * FMath::Sin(A), 0 };
+		C.Heading = A + HALF_PI;
+		C.V = 50.f;
+		Put(150.0, 0);
+		auto Count = [&Crowd](TFunctionRef<bool(const FFlPerson&)> F) { int32 N = 0; for (const FFlPerson& Q : Crowd.People) N += F(Q); return N; };
+		const int32 Outside = Count([](const FFlPerson& Q) { return Q.Post < 0 && Q.State != FFlPerson::Inside; });
+		int32 Rolling = 0;
+		for (const FFlVehicle& V : Sim->Traffic.Vehicles) Rolling += V.V > 0.2f;
+		if (C.Phase == 10)
+		{
+			if (C.T <= Dt * 1.5f) { C.Before = Outside; MoodForced = 1; }
+			C.Runs = FMath::Max(C.Runs, Count([](const FFlPerson& Q) { return Is(Q.Clip, "run"); }));
+			C.AtWork = FMath::Max(C.AtWork, Count([&Crowd](const FFlPerson& Q) { return Q.Post >= 0 && Q.State == FFlPerson::Staying && Q.Duty >= 0 && Crowd.GroupNames[Q.Duty].compare(0, 7, "werfer_") == 0; }));
+			FakeFire = C.T > 9.f && C.T < 20.f ? 1u << 2 : 0;
+			Shoot(TEXT("alarm"), 4.f);
+			if (C.T < 80.f) return;
+			for (const FFlPerson& Q : Crowd.People) if (Q.State != FFlPerson::Inside) for (const FFlCrowd::FSite& L : Crowd.Sites) C.Crew = FMath::Min(C.Crew, FFlVec::Dist2D(Q.P, L.P));
+			UE_LOG(LogTemp, Display, TEXT("FortVisit: ways at most %.1f s behind, pictures of %.0f ms"), Sim->MostBehind, Dt * 1000.f);
+			Must(Sirens == 1, TEXT("one siren"));
+			Must(C.Runs >= 12, FString::Printf(TEXT("%d people run at the same time, %d were outside"), C.Runs, C.Before));
+			Must(C.AtWork >= 10, FString::Printf(TEXT("%d of the crews get their launchers ready"), C.AtWork));
+			Must(Outside == 0, FString::Printf(TEXT("%d still outside after 80 s"), Outside));
+			Must(C.Crew > 38.0, FString::Printf(TEXT("nobody nearer to a launcher than %.0f m"), C.Crew));
+			Must(Rolling <= 1, FString::Printf(TEXT("%d vehicles still drive"), Rolling));
+			MoodForced = 2;
+			Next();
+		}
+		else if (C.Phase == 11)
+		{
+			C.Lined = FMath::Max(C.Lined, Count([](const FFlPerson& Q) { return Q.Party >= 0 && Q.Spot == Q.Party && Q.State == FFlPerson::Staying; }));
+			Shoot(TEXT("give_up"), 10.f);
+			if (C.T < 80.f) return;
+			int32 Hang = 0;
+			for (const FCloth& K : Cloths) Hang += K.Out >= 1.f && K.Mesh->IsVisible();
+			Must(C.Lined >= 30, FString::Printf(TEXT("%d line up and wave"), C.Lined));
+			Must(Hang == Cloths.Num() && Hang >= 5, FString::Printf(TEXT("%d of %d sheets and long johns hang on the lines"), Hang, Cloths.Num()));
+			Next();
+		}
+		else
+		{
+			Shoot(TEXT("after"), 30.f);
+			if (C.T < 110.f) return;
+			Must(Crowd.PartyLeft <= 0.f && Outside > C.Before * 0.7f, FString::Printf(TEXT("the usual day again: %d outside, before the alarm %d"), Outside, C.Before));
+			Must(Rolling > 0, FString::Printf(TEXT("%d vehicles drive again"), Rolling));
+			C.Phase = 1;      // from here on as with a peaceful garrison
+			Next();
+			C.P = { -900, -1900, 0 };
+			C.Heading = HALF_PI;
+			C.V = 65.f;
+		}
 	}
 	else if (C.Phase == 2)     // approach and touchdown
 	{
@@ -155,6 +211,10 @@ void AFortLife::Check(ACessnaPawn* P, float Dt)
 		for (const FFlPerson& Q : Crowd.People) C.bSaluted |= Q.Role == "guard" && Is(Q.Clip, "salute") && Bar && FFlVec::Dist2D(Q.P, Bar->P) < 20;
 		Shoot(C.Phase == 5 ? TEXT("barrier") : TEXT("talk"), 5.f);
 		if (C.T < (C.Phase == 5 ? 12.f : 40.f) && !(C.Phase == 6 && C.Lines && C.T > 8.f)) return;
+		if (C.Phase == 5 && !C.bSaluted)
+			for (const FFlPerson& Q : Crowd.People)
+				if (Q.Role == "guard") UE_LOG(LogTemp, Display, TEXT("FortVisit: guard at (%.1f %.1f), %.0f m from the barrier, %.1f m from the visitor, state %d, clip %s, react %.1f, calm %.1f"), Q.P.X, Q.P.Y,
+					Bar ? FFlVec::Dist2D(Q.P, Bar->P) : -1.0, FFlVec::Dist2D(Q.P, C.Place), int32(Q.State), UTF8_TO_TCHAR(Q.Clip), Q.React, Q.Calm);
 		if (C.Phase == 5) { Must(C.bOpened, TEXT("the barrier opens for somebody on foot")); Must(C.bSaluted, TEXT("the guard salutes")); }
 		else Must(C.Lines > 0, FString::Printf(TEXT("%d lines said"), C.Lines));
 		Next();

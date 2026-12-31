@@ -11,6 +11,135 @@
 #include <map>
 #include <sstream>
 
+/** Alarm, one launcher after the other under fire, calm again, alarm, giving up, routine: with everything that must never happen counted. */
+static double WayMs = 0, WayMost = 0;
+static int WayNum = 0;
+static bool TimedWay(const FFlGround& G, const FFlVec& A, const FFlVec& B, std::vector<FFlVec>& Out)
+{
+	const auto T0 = std::chrono::steady_clock::now();
+	const bool bOk = G.FindWay(A, B, Out);
+	const double Ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - T0).count();
+	if (Ms > 60 && std::getenv("FORT_SLOW")) printf("slow way %.0f ms ok %d from (%.0f %.0f) to (%.0f %.0f), %d corners\n", Ms, bOk, A.X, A.Y, B.X, B.Y, int(Out.size()));
+	WayMs += Ms; WayMost = std::max(WayMost, Ms); ++WayNum;
+	return bOk;
+}
+
+static int Alarm(FFlTraffic T, FFlCrowd C, float Hour, bool bLoud)
+{
+	const float Dt = 1.f / 20.f;
+	const std::vector<FFlObstacle> None;
+	int Bad = 0, Touch = 0, Under = 0, Clock = 0;
+	for (const auto& L : C.Sites) T.Expose(L.P);
+	auto Fault = [&](bool bOk, const char* What, double A, double B = 0) { if (!bOk) ++Bad; if (!bOk || bLoud) printf("  %s alarm at %.1f h: %s (%.1f %.1f)\n", bOk ? "ok  " : "BAD ", Hour, What, A, B); };
+	auto Run = [&](float Seconds, auto&& Each)
+	{
+		for (int n = 0; n < int(Seconds / Dt); ++n, ++Clock)
+		{
+			std::vector<FFlObstacle> Road;
+			C.PeopleOnRoads(Road);
+			C.AtTheGates(T);
+			T.Step(Dt, Road);
+			C.Step(Dt, Hour, T, None);
+			for (int k = 0; k < 8 && !C.Wishes.empty(); ++k)      // as in the game: some for each picture
+			{
+				const auto W = C.Wishes.front();
+				C.Wishes.erase(C.Wishes.begin());
+				std::vector<FFlVec> Way;
+				TimedWay(C.Ground, W.A, W.B, Way);
+				C.Deliver(W, std::move(Way));
+			}
+			for (size_t i = 0; i < C.People.size(); ++i)
+			{
+				const auto& Q = C.People[i];
+				if (Q.State == FFlPerson::Inside) continue;
+				for (size_t k = i + 1; k < C.People.size(); ++k)
+					if (C.People[k].State != FFlPerson::Inside && FFlVec::Dist2D(Q.P, C.People[k].P) < 0.45 && Touch++ % 100 == 0) printf("  touch at %.1f %.1f: %s %d, %s %d\n", Q.P.X, Q.P.Y, Q.Role.c_str(), Q.State, C.People[k].Role.c_str(), C.People[k].State);
+				for (const auto& V : T.Vehicles)
+				{
+					const FFlVec D = Q.P - V.Middle();
+					const double c = std::cos(V.Yaw()), s = std::sin(V.Yaw()), F = c * D.X + s * D.Y;
+					if (F < V.Shape.Base * 0.5 + V.Shape.Front && F > -V.Shape.Base * 0.5 - V.Shape.Rear && std::abs(-s * D.X + c * D.Y) < V.Shape.Half && Under++ % 50 == 0) printf("  %s under a vehicle at %.1f %.1f, v %.1f\n", Q.Role.c_str(), Q.P.X, Q.P.Y, V.V);
+				}
+			}
+			for (size_t i = 0; i < T.Vehicles.size(); ++i) for (size_t k = i + 1; k < T.Vehicles.size(); ++k) if (FFlTraffic::Overlap(T.Vehicles[i], T.Vehicles[k], 0.f)) { ++Bad; printf("  vehicles %zu and %zu touch\n", i, k); }
+			Each(n * Dt);
+		}
+	};
+	auto Count = [&](auto&& F) { int N = 0; for (auto& Q : C.People) N += F(Q); return N; };
+	auto Out = [](const FFlPerson& Q) { return Q.State != FFlPerson::Inside && Q.Post < 0; };
+	auto Mood = [&](EFlMood M, bool bParty) { C.SetMood(M, bParty); T.SetAlarm(M == EFlMood::Alarm); C.Plane = { -500, -900, 300 }; };
+	auto Nothing = [](float) {};
+
+	Run(60, Nothing);
+	const int Before = Count(Out);
+	Mood(EFlMood::Alarm, false);
+	int Wrong = 0, AtWork = 0;
+	float Last = 0.f;
+	std::vector<bool> Astray(C.People.size());
+	int Late = 0;
+	Run(120, [&](float t)
+	{
+		for (size_t i = 0; i < C.People.size(); ++i) if (C.People[i].Fright == FFlPerson::WrongWay) Astray[i] = true;
+		int N = 0;
+		for (auto& Q : C.People) N += Q.Post >= 0 && Q.State == FFlPerson::Staying && !std::strncmp(C.GroupNames[std::max(Q.Duty, 0)].c_str(), "werfer_", 7);
+		AtWork = std::max(AtWork, N);
+		if (Count(Out)) Last = t;
+		if (t > 60.f && !Late) Late = 1 + Count(Out);
+	});
+	for (bool b : Astray) Wrong += b;
+	Fault(Count(Out) <= 1, "everybody is in a house, the last one after s", Last, Count(Out));
+	if (Count(Out)) for (auto& Q : C.People) if (Out(Q)) printf("     %s state %d fright %d at %.1f %.1f, door %s, stuck %.1f\n", Q.Role.c_str(), Q.State, Q.Fright, Q.P.X, Q.P.Y, C.HomeNames[Q.Door].c_str(), Q.Stuck);
+	Fault(Late <= 6, "still outside after a minute", Late - 1);
+	Fault(Before < 60 || Wrong >= 3, "some run the wrong way first", Wrong, Before);
+	Fault(AtWork >= 12, "crews get their launchers ready, at most at the same time", AtWork);
+	auto Nearest = [&](int L) { double D = 1e9; for (auto& Q : C.People) if (Q.State != FFlPerson::Inside) D = std::min(D, FFlVec::Dist2D(Q.P, C.Sites[L].P)); return D; };
+	for (int L = 0; L < int(C.Sites.size()); ++L) Fault(Nearest(L) > 38, "nobody near a launcher any more, m", Nearest(L), L + 1);
+	const int Rolling = int(std::count_if(T.Vehicles.begin(), T.Vehicles.end(), [](const FFlVehicle& V) { return V.V > 0.1f; }));
+	Fault(Rolling <= 1, "vehicles that still drive after 75 s", Rolling);
+	for (auto& V : T.Vehicles) for (auto& L : C.Sites) if (!V.bMoving) Fault(FFlVec::Dist2D(V.Middle(), L.P) > 35, "no vehicle beside a launcher, m", FFlVec::Dist2D(V.Middle(), L.P));
+
+	// calm again
+	Mood(EFlMood::Routine, false);
+	Run(150, Nothing);
+	const int Again = Count(Out);
+	Fault(Again > Before * 0.75, "they come out again", Again, Before);
+	Fault(std::any_of(T.Vehicles.begin(), T.Vehicles.end(), [](const FFlVehicle& V) { return V.V > 1.f; }), "and the vehicles drive", 0);
+
+	// the worst case: under fire just when they are at work on it
+	Mood(EFlMood::Alarm, false);
+	Run(6.5, Nothing);
+	for (auto& L : C.Sites) L.bUnderFire = true;
+	double Least = 1e9, After3 = 1e9;
+	Run(5, Nothing);      // FFortFight::UnderFireBeforeBang
+	for (int L = 0; L < int(C.Sites.size()); ++L) After3 = std::min(After3, Nearest(L));
+	Fault(After3 > 12, "5 s after the first shot nobody is inside the ring of planks, m", After3);
+	Run(6, Nothing);
+	for (int L = 0; L < int(C.Sites.size()); ++L) { Least = std::min(Least, Nearest(L)); C.Sites[L].bAlive = C.Sites[L].bUnderFire = false; }
+	Fault(Least > 28, "11 s after it nobody is near, m", Least);
+
+	// all six are gone
+	Mood(EFlMood::GivenUp, true);
+	int Party = 0;
+	float There = 0.f;
+	std::map<std::string, int> Heard;
+	C.Events.clear();
+	Run(80, [&](float t) { const int N = Count([](const FFlPerson& Q) { return Q.Party >= 0 && Q.State == FFlPerson::Staying && Q.Spot == Q.Party; }); if (N > Party) { Party = N; There = t; } });
+	for (auto& E : C.Events) ++Heard[E.What];
+	Fault(Party >= 30, "line up and wave, the last one after s", Party, There);
+	Fault(Heard["cheer"] >= 3, "cheers", Heard["cheer"]);
+	Run(240, Nothing);
+	const int Friendly = Count(Out);
+	Fault(Friendly > Before * 0.75, "and then the usual day", Friendly, Before);
+	Fault(C.PartyLeft <= 0.f && !Count([](const FFlPerson& Q) { return Q.Fright != FFlPerson::None; }), "nobody is frightened any more", 0);
+	// from the first second: the player comes back into the danger zone
+	Mood(EFlMood::Alarm, false);
+	C.Settle(Hour);
+	Fault(Count(Out) == 0, "settled into an alarm: nobody outside", Count(Out));
+	Fault(!Touch && !Under, "people in each other, under a vehicle", Touch, Under);
+	Fault(C.GaveUp <= 8, "gave up", C.GaveUp);
+	return Bad;
+}
+
 int main(int Argc, char** Argv)
 {
 #ifdef _CRT_REPORT_STDERR
@@ -97,6 +226,12 @@ int main(int Argc, char** Argv)
 	C.Start(T, Seed);
 	for (auto& R : C.Ranks) printf("%s %.0f m, ", R.Name.c_str(), R.Line.size() * 0.5);
 	printf("%zu people\n", C.People.size());
+	int Bad0 = 0;
+	if (const char* Only = std::getenv("FORT_ALARM"))
+	{
+		for (float H : { 9.6f, 12.4f, 17.f, 21.f, 2.f }) { FFlCrowd Q = C; Q.Settle(H); Bad0 += Alarm(T, Q, H, Only[0] == '2'); }
+		if (Only[0] != '0') { printf("alarm: %d faults; %d ways, %.2f ms each, at most %.1f\n", Bad0, WayNum, WayMs / std::max(WayNum, 1), WayMost); return Bad0 ? 1 : 0; }
+	}
 	const float Hour0 = 5.5f + (Seed % 5) * 3.f, HourPerS = Seed % 2 ? 1.f / 3600.f : 1.f / 300.f;
 	if (std::getenv("FORT_SQUAD")) { C.Settle(12.6f); std::vector<FFlObstacle> No; C.Settle(9.5f); for (int k = 0; k < 600; ++k) { C.Step(0.05f, 9.5f, T, No); if (k % 100 == 0) for (auto& Q : C.People) if (Q.Role == "soldier") printf("SQ %d state %d duty %d %.1f %.1f %s wait %.1f\n", k, Q.State, Q.Duty, Q.P.X, Q.P.Y, Q.Clip, Q.Wait); } }
 	C.Settle(Hour0);
@@ -207,7 +342,7 @@ int main(int Argc, char** Argv)
 			{ const auto& Q = C.People[W.Who]; if (Q.Tries == 3) { const auto& T_ = T; char Tx[200]; snprintf(Tx, 200, "%s%d (%.0f %.0f)->(%.0f %.0f) kind %d", Q.Role.c_str(), Q.Duty, Q.P.X, Q.P.Y, W.B.X, W.B.Y, int(G.Kind[G.Cell(W.B.X, W.B.Y)])); ++StuckAt[Tx];
 				if (StuckAt.size() < 9) { printf("  %.0f s %s side %.0f:", Time, Tx, Q.Side); for (auto& O : C.People) if (&O != &Q && O.State && FFlVec::Dist2D(O.P, Q.P) < 1.6) printf(" [%s%d state %d clip %s %.2f m]", O.Role.c_str(), O.Duty, O.State, O.Clip, FFlVec::Dist2D(O.P, Q.P)); const double a = std::atan2(Q.Way.empty() ? W.B.Y - Q.P.Y : Q.Way[0].Y - Q.P.Y, W.B.X - Q.P.X); printf(" coming %d\n", int(T_.Coming(Q.P + FFlVec(std::cos(a), std::sin(a)), 0.6f, 4.f))); } } }
 			++Asks[C.People[W.Who].Role + std::to_string(C.People[W.Who].Duty)];
-			if (!C.Ground.FindWay(W.A, W.B, Way)) { ++NoWay; ++NoWayTo[std::to_string(int(W.B.X)) + "," + std::to_string(int(W.B.Y))]; }
+			if (!TimedWay(C.Ground, W.A, W.B, Way)) { ++NoWay; ++NoWayTo[std::to_string(int(W.B.X)) + "," + std::to_string(int(W.B.Y))]; }
 			C.Deliver(W, std::move(Way));
 		}
 		for (size_t i = 0; i < C.People.size(); ++i)
@@ -216,6 +351,7 @@ int main(int Argc, char** Argv)
 			if (Q.State == FFlPerson::Inside) continue;
 			Arrivals += OldState[i] == FFlPerson::Walking && Q.State == FFlPerson::Staying;
 			LongestStuck = std::max(LongestStuck, Q.Stuck);
+			if (OldState[i] != FFlPerson::Inside && FFlVec::Dist2D(Q.P, Old[i]) / Dt > 7.0) printf("jump: %s state %d -> %d, %.2f m at (%.1f %.1f)\n", Q.Role.c_str(), int(OldState[i]), int(Q.State), FFlVec::Dist2D(Q.P, Old[i]), Q.P.X, Q.P.Y);
 			if (OldState[i] != FFlPerson::Inside) FastestP = std::max(FastestP, float(FFlVec::Dist2D(Q.P, Old[i]) / Dt));
 			const int Cl = G.Cell(Q.P.X, Q.P.Y);
 			const bool bDeep = !G.CanStand(Q.P.X + .3, Q.P.Y + .3) && !G.CanStand(Q.P.X - .3, Q.P.Y + .3) && !G.CanStand(Q.P.X + .3, Q.P.Y - .3) && !G.CanStand(Q.P.X - .3, Q.P.Y - .3);

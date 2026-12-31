@@ -25,6 +25,8 @@
 #include "Misc/FileHelper.h"
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
+#include "HAL/IConsoleManager.h"
+#include "ProceduralMeshComponent.h"
 
 DECLARE_STATS_GROUP(TEXT("FortLife"), STATGROUP_FortLife, STATCAT_Advanced);
 DECLARE_CYCLE_STAT(TEXT("Show"), STAT_FortLifeShow, STATGROUP_FortLife);
@@ -59,6 +61,8 @@ namespace
 		if (Is("run"))      // long strides after the ball, otherwise two kinds of jog
 		{
 			static const bool bNew = HasClip(TEXT("run_easy")) && HasClip(TEXT("run_fast"));
+			static const bool bPan = HasClip(TEXT("run_pan"));
+			if (bPan && Q.Role == "cook") return TEXT("run_pan");      // the pan comes along
 			return !bNew ? TEXT("run") : Q.ClipSpeed > 3.9f ? TEXT("run_fast") : Q.Seed % 2 ? TEXT("run_easy") : TEXT("run");
 		}
 		static const bool bTable = HasClip(TEXT("table")), bMug = HasClip(TEXT("mug_table"));
@@ -87,6 +91,7 @@ namespace
 		if (Q.State == FFlPerson::Playing) return Q.Slot / 2 == 4 && HasClip(TEXT("keeper")) ? TEXT("keeper") : TEXT("stand");
 		if (Q.Role == "guard") { static const TCHAR* const L[] = { TEXT("guard"), TEXT("listen"), TEXT("guard"), TEXT("guard"), TEXT("pockets") }; return Q.Check >= 0 ? TEXT("stand") : Turns(L); }
 		if (Q.Role == "officer") return Q.Seed % 2 ? TEXT("clipboard") : TEXT("binoculars");
+		if (Is("flag")) { static const bool bFlag = HasClip(TEXT("flag")); return bFlag ? TEXT("flag") : TEXT("wave"); }
 		static const TCHAR* const Idle[] = { TEXT("pockets"), TEXT("listen"), TEXT("mug") };
 		return Q.State == FFlPerson::Staying ? Turns(Idle) : TEXT("stand");
 	}
@@ -98,7 +103,7 @@ namespace
 			TEXT("Halt! Wer ... ach, du bist's. Schranke ist offen."),
 			TEXT("Ausweis? Hab ich auch keinen dabei. Weitergehen."),
 			TEXT("Seit sechs Stunden kein Mensch. Dann du. Heute ist was los!"),
-			TEXT("Du kannst überall hin. Nur nicht in die Küche, der Koch versteht keinen Spaß."),
+			TEXT("Du kannst überall hin. Nur nicht in die Küche, die Köchin versteht keinen Spaß."),
 			TEXT("Ich bewache diese Schranke. Die Schranke bewacht mich. Es ist ein gutes Verhältnis."),
 			TEXT("Parole? »Kokosnuss«. Nicht weitersagen.") };
 		static const TCHAR* const Patrol[] = {
@@ -269,11 +274,13 @@ void AFortLife::BeginPlay()
 				M->SetCullDistance(25000.f);
 			}
 		}
+		else if (W[0] == TEXT("line")) continue;      // HangOut
 		else if (W[0] == TEXT("boat")) for (int32 i = 1; i + 1 < W.Num(); i += 2) BoatLine.Add(UFortState::Centre + FVector(F(i), F(i + 1), 0.0) * 100.0);
 	}
 
 	const uint32 Seed = 11;
 	Sim->Traffic.Start(9, 5, Seed);
+	for (const FFlCrowd::FSite& L : Sim->Crowd.Sites) Sim->Traffic.Expose(L.P);
 	Sim->Guide.OnGround(Sim->Crowd.Ground);
 	Sim->Crowd.AlsoLanes = Sim->Guide.Ways();
 	Sim->Crowd.Start(Sim->Traffic, Seed);
@@ -432,6 +439,7 @@ void AFortLife::BeginPlay()
 			Ropes.Add(R);
 		}
 	FindParts();
+	HangOut();
 	UE_LOG(LogTemp, Display, TEXT("FortLife: %d vehicles, %d people of %d figures, %d moving parts, ground %s"), Cars.Num(), Shown.Num(), Figures.Num(), Parts.Num(), *FString::Printf(TEXT("%d x %d m"), Sim->Crowd.Ground.Nx, Sim->Crowd.Ground.Ny));
 }
 
@@ -528,6 +536,8 @@ void AFortLife::Tick(float Dt)
 	const double T3 = FPlatformTime::Seconds();
 	ShowBoat(Dt, Eye);
 	ShowParts(Dt, Eye);
+	ShowCloths(Dt, Eye);
+	MoodNow(P, Dt);
 
 	// somebody turned the clock, or we come back after a while
 	const float Hour = AFlightDayNight::Hour;
@@ -538,7 +548,16 @@ void AFortLife::Tick(float Dt)
 	ShownHour = Hour;
 	Sim->Hour = Hour;
 	Sim->Dt = FMath::Min(Dt, 0.25f);
-	Sim->bCrowd = FVector::DistSquared2D(Eye, UFortState::Centre) < FMath::Square(250000.0);
+	Sim->bCrowd = Sim->Mood == EFlMood::Alarm || FVector::DistSquared2D(Eye, UFortState::Centre) < FMath::Square(250000.0);
+	static const FString Posed = []() { FString V; FParse::Value(FCommandLine::Get(), TEXT("-fortpose="), V); return V; }();
+	if (!Posed.IsEmpty())
+	{
+		FString M, T;
+		Posed.Split(TEXT(":"), &M, &T);
+		if (Sim->bSettle || FVector::DistSquared(Eye, LastEye) > FMath::Square(3000.0)) Pose(FCString::Atoi(*M), FCString::Atof(*T));
+		LastEye = Eye;
+		return;
+	}
 	Sim->Launch();
 
 	static const bool bCost = FParse::Param(FCommandLine::Get(), TEXT("fortcost"));
@@ -595,6 +614,7 @@ void AFortLife::Visitors(ACessnaPawn* P, float Dt)
 	SinceTower += Dt;
 	NoticeAge += Dt;
 	Sim->Traffic.Busy = FMath::Lerp(1.f, 0.35f, AFlightDayNight::NightFactor);
+	bVisitorDown = false;
 	if (!P) return;
 
 	const FVector Ue = P->GetActorLocation();
@@ -605,6 +625,8 @@ void AFortLife::Visitors(ACessnaPawn* P, float Dt)
 	if (At.Size2D() > 5000.0) { bWasFlying = bPlane; bLanded = false; return; }
 
 	const double High = P->AltitudeAglM;
+	bVisitorDown = At.Size2D() < 2200.0 && (bFeet || bJeep || bPlane && (M.bOnGround || High < 1.5));
+	Sim->Aircraft = At;
 	if (High < 6.f) Sim->Obstacles.push_back({ At, bFeet ? 0.4f : bJeep ? 1.6f : M.bJet ? 7.f : 5.f, bFeet || bJeep });
 	if (const FPlayerModel* V = P->ParkedVehicle())
 	{
@@ -640,10 +662,10 @@ void AFortLife::Visitors(ACessnaPawn* P, float Dt)
 			Sim->bLowPass = true;
 			Sim->Pass = At;
 			SinceLowPass = 0.f;
-			if (SinceTower > 90.f && NoticeAge > 8.f && High < 90.0)
+			if (Sim->Mood != EFlMood::Alarm && SinceTower > 90.f && NoticeAge > 8.f && High < 90.0)
 			{
 				static const TCHAR* const Tower[] = {
-					TEXT("Tower Tormenta: »Schön! Und jetzt noch einmal, der Koch hat gerade nicht hingeschaut.«"),
+					TEXT("Tower Tormenta: »Schön! Und jetzt noch einmal, die Köchin hat gerade nicht hingeschaut.«"),
 					TEXT("Tower Tormenta: »Die Wäsche war schon fast trocken. Jetzt ist sie auf dem Radar.«"),
 					TEXT("Tower Tormenta: »Winken Sie zurück, sonst sind die Leute beleidigt!«"),
 					TEXT("Tower Tormenta: »Haltungsnote neun Komma fünf. Landebahn ist frei, Kaffee ist heiß.«") };
@@ -771,7 +793,8 @@ void AFortLife::ShowPeople(const FVector& Eye, const FVector& Look)
 		for (FStill& S : Stills)
 		{
 			const float H = Sim->Hour;
-			const bool bNow = bAnybody && (S.From <= S.To ? H >= S.From && H < S.To : H >= S.From || H < S.To);
+			if (FVector::DistSquared(Eye, S.At.GetLocation()) > FMath::Square(9000.0)) S.bGone = C.Mood == EFlMood::Alarm;      // these have no way to run: they are gone when nobody can see them go
+			const bool bNow = bAnybody && !S.bGone && (S.From <= S.To ? H >= S.From && H < S.To : H >= S.From || H < S.To);
 			if (bNow == S.bShown) continue;
 			S.bShown = bNow;
 			FTransform T = S.At;
@@ -1011,7 +1034,8 @@ void AFortLife::ShowParts(float Dt, const FVector& Eye)
 		else
 		{
 			// ship, a pause, lorry, a pause
-			const float T = FMath::Fmod(Clock, 80.f);
+			if (Sim->Mood != EFlMood::Alarm) CraneClock += Dt;
+			const float T = FMath::Fmod(CraneClock, 80.f);
 			const float Want = 85.f * (FMath::SmoothStep(5.f, 25.f, T) - FMath::SmoothStep(45.f, 65.f, T));
 			if (FMath::IsNearlyEqual(Want, P.Angle, 0.01f)) continue;
 			P.Angle = Want;
@@ -1022,6 +1046,220 @@ void AFortLife::ShowParts(float Dt, const FVector& Eye)
 	}
 }
 
+// ---------------------------------------------------------------- alarm, giving up
+
+static TAutoConsoleVariable<int32> CVarLifeMood(TEXT("fort.LifeMood"), -1, TEXT("Garrison of Isla Tormenta: -1 as the fight says, 0 routine, 1 alarm, 2 given up"));
+
+int32 AFortLife::MoodOf(bool bHostile, EFortAlert Alert, bool bDown)
+{
+	if (!bHostile || Alert == EFortAlert::Calm) return 0;
+	return Alert == EFortAlert::Disarmed ? 2 : bDown ? 0 : 1;      // whoever has made it to the ground is a guest
+}
+
+void AFortLife::MoodNow(ACessnaPawn* P, float Dt)
+{
+	UFortState* St = UFortState::Get(this);
+	const int32 Forced = MoodForced >= 0 ? MoodForced : CVarLifeMood.GetValueOnGameThread();
+	int32 Want = 0;
+	if (Forced >= 0) Want = FMath::Min(Forced, 2);
+	else if (St) Want = MoodOf(St->bHostile, St->Alert, bVisitorDown);
+	// the plane may turn round at the edge of the danger zone: not in and out of the houses every few seconds
+	CalmFor = Want == 0 ? CalmFor + Dt : 0.f;
+	if (MoodShown == 1 && Want == 0 && Forced < 0 && !bVisitorDown && CalmFor < 8.f) Want = 1;
+
+	const int32 N = int32(Sim->Crowd.Sites.size());
+	Sim->Sites.assign(N, {});
+	if (St)
+		for (const FFortSite& S : St->Sites)
+			if (S.Id >= 1 && S.Id <= N) { Sim->Sites[S.Id - 1].bAlive = S.bAlive; Sim->Sites[S.Id - 1].bUnderFire = S.bUnderFire; }
+	for (int32 i = 0; i < N; ++i) Sim->Sites[i].bUnderFire |= (FakeFire >> i & 1) != 0;
+
+	MoodFor += Dt;
+	if (Want != MoodShown)
+	{
+		const FVector Tower = World({ -838, 575, 30 });
+		if (Want == 1) ++Sirens;
+		if (St && Want == 1) St->OnSound.Broadcast(TEXT("siren_on"), Tower);
+		if (St && MoodShown == 1) St->OnSound.Broadcast(TEXT("siren_off"), Tower);
+		Sim->bParty = Want == 2 && MoodShown >= 0;      // not when the game begins like that
+		if (Sim->bParty) SayIn = 7.f;
+		MoodShown = Want;
+		MoodFor = 0.f;
+		Sim->Mood = EFlMood(Want);
+	}
+	if (SayIn > 0.f && (SayIn -= Dt) <= 0.f && P && MoodShown == 2)
+	{
+		static const TCHAR* const L[] = {
+			TEXT("Tower Tormenta: »Schon gut, schon gut! Wir hängen die Bettlaken raus. Landebahn ist frei, Kaffee ist heiß.«"),
+			TEXT("Tower Tormenta: »Sie haben gewonnen. Die Unterhose an der Leine gehört dem General, bitte nicht lachen.«"),
+			TEXT("Tower Tormenta: »Wir geben auf! Kommen Sie runter, es gibt Fischeintopf. Das ist keine Drohung.«") };
+		Say(P, L[FMath::RandHelper(UE_ARRAY_COUNT(L))], 8.f);
+	}
+}
+
+/** -fortpose: everybody as he is some seconds after the change, then nothing moves on. */
+void AFortLife::Pose(int32 M, float Seconds)
+{
+	auto Play = [this](float S)
+	{
+		for (int32 i = 0; i < int32(S / 0.05f); ++i)
+		{
+			Sim->Dt = 0.05f;
+			Sim->Launch();
+			Sim->Step.Wait();
+			Sim->Search.Wait();
+			Sim->bSettle = false;
+		}
+	};
+	Sim->Aircraft = Local(LastEye.IsZero() ? UFortState::Centre : UGameplayStatics::GetPlayerCameraManager(this, 0)->GetCameraLocation());
+	Sim->Mood = EFlMood::Routine;
+	Sim->bParty = true;
+	Sim->bCrowd = Sim->bSettle = true;
+	Play(20.f);
+	if (M != 1) { Sim->Mood = EFlMood::Alarm; Play(45.f); }
+	Sim->Mood = EFlMood(FMath::Clamp(M, 0, 2));
+	MoodShown = MoodForced = M;
+	MoodFor = Seconds;
+	Play(Seconds);
+	Sim->Traffic.Events.clear();
+	Sim->Crowd.Events.clear();
+	int32 Out = 0, Runs = 0;
+	for (const FFlPerson& Q : Sim->Crowd.People) { Out += Q.State != FFlPerson::Inside; Runs += Q.V > 2.3f; }
+	UE_LOG(LogTemp, Display, TEXT("FortLife: posed mood %d after %.0f s: %d people outside, %d of them run"), M, Seconds, Out, Runs);
+}
+
+/** The washing lines of the plan (line x y yaw metres what...): posts and rope always, sheets and long johns only after giving up. */
+void AFortLife::HangOut()
+{
+	UMaterialInterface* Plain = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
+	auto Paint = [this, Plain](UPrimitiveComponent* C, int32 Slot, const FLinearColor& Colour)
+	{
+		UMaterialInstanceDynamic* M = UMaterialInstanceDynamic::Create(Plain, this);
+		M->SetVectorParameterValue(TEXT("Color"), Colour);
+		C->SetMaterial(Slot, M);
+	};
+	// a piece of cloth from the rope down, both sides; X along the rope, soft folds that get deeper towards the hem
+	auto Piece = [](TArray<FVector>& V, TArray<int32>& T, TArray<FVector>& Nrm, float X0, float X1, float Z0, float Z1, float X2, float X3, int32 Nx, float Seed)
+	{
+		auto At = [&](float U, float W)
+		{
+			const float X = FMath::Lerp(FMath::Lerp(X0, X1, U), FMath::Lerp(X2, X3, U), W), Z = FMath::Lerp(Z0, Z1, W);
+			const float Deep = FMath::Clamp(-Z / 160.f, 0.f, 1.f);
+			const float Folds = 2.6f * FMath::Sin(X * 0.21f + Z * 0.006f + Seed) + 1.8f * FMath::Sin(X * 0.33f - Z * 0.011f + Seed * 2.3f);
+			const float Y = Folds * (0.45f + Deep) + 10.f * Deep * FMath::Sin(X * 0.03f + Z * 0.012f + Seed * 2.f);
+			return FVector(X, Y, Z - 2.5f * (1.f - FMath::Cos(X * 0.13f)) * (1.f - Deep * 0.6f) - 5.f * Deep * FMath::Sin(X * 0.045f + Seed));      // sags between the pegs, the hem is uneven
+		};
+		constexpr int32 Nz = 8;
+		for (int32 Side = 0; Side < 2; ++Side)
+		{
+			const int32 First = V.Num();
+			for (int32 j = 0; j <= Nz; ++j)
+				for (int32 i = 0; i <= Nx; ++i)
+				{
+					const float U = float(i) / Nx, W = float(j) / Nz;
+					const FVector N = FVector::CrossProduct(At(U + 0.02f, W) - At(U - 0.02f, W), At(U, W + 0.02f) - At(U, W - 0.02f)).GetSafeNormal() * (Side ? -1.0 : 1.0);
+					V.Add(At(U, W) + N * 0.25);
+					Nrm.Add(N);
+				}
+			for (int32 j = 0; j < Nz; ++j)
+				for (int32 i = 0; i < Nx; ++i)
+				{
+					const int32 A = First + j * (Nx + 1) + i, B = A + 1, C = A + Nx + 1, D = C + 1;
+					if (Side) T.Append({ A, B, C, B, D, C });
+					else T.Append({ A, C, B, B, C, D });
+				}
+		}
+	};
+	for (const TArray<FString>& W : Sim->Rest)
+	{
+		if (W[0] != TEXT("line") || W.Num() < 6) continue;
+		const FFlVec A{ FCString::Atod(*W[1]), FCString::Atod(*W[2]) };
+		const double Yaw = FMath::DegreesToRadians(FCString::Atod(*W[3])), Long = FCString::Atod(*W[4]);
+		const FFlVec D(FMath::Cos(Yaw), FMath::Sin(Yaw)), B = A + D * Long;
+		auto Up = [this](const FFlVec& P, double Z) { return World({ P.X, P.Y, Sim->Crowd.Ground.HeightAt(P.X, P.Y) + Z }); };
+		const FVector Ta = Up(A, 2.35), Tb = Up(B, 2.35);
+		auto Rod = [&](const FVector& P, const FVector& Q, double Thick, const FLinearColor& Colour)
+		{
+			UStaticMeshComponent* C = AddMesh(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
+			if (!C) return;
+			C->SetWorldTransform(FTransform(FRotationMatrix::MakeFromZ(Q - P).ToQuat(), (P + Q) * 0.5, FVector(Thick, Thick, FVector::Dist(P, Q) * 0.01)));
+			C->SetCullDistance(Thick > 0.05 ? 20000.f : 6000.f);
+			Paint(C, 0, Colour);
+		};
+		Rod(Up(A, -0.3), Ta + FVector(0, 0, 8), 0.09, FLinearColor(0.16f, 0.10f, 0.06f));
+		Rod(Up(B, -0.3), Tb + FVector(0, 0, 8), 0.09, FLinearColor(0.16f, 0.10f, 0.06f));
+		Rod(Ta, Tb, 0.012, FLinearColor(0.35f, 0.30f, 0.22f));
+		const int32 Num = W.Num() - 5;
+		for (int32 i = 0; i < Num; ++i)
+		{
+			UProceduralMeshComponent* C = NewObject<UProceduralMeshComponent>(this);
+			C->SetMobility(EComponentMobility::Movable);
+			C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			C->SetupAttachment(RootComponent);
+			C->RegisterComponent();
+			const float Seed = float(Cloths.Num()) * 1.7f;
+			auto Section = [&](int32 k, TArray<FVector>& V, TArray<int32>& T, TArray<FVector>& N, const FLinearColor& Colour)
+			{
+				C->CreateMeshSection_LinearColor(k, V, T, N, {}, {}, {}, false);
+				Paint(C, k, Colour);
+			};
+			const FLinearColor White(0.90f, 0.88f, 0.82f);
+			if (W[5 + i] == TEXT("johns"))      // waist, two legs; red and white rings
+			{
+				TArray<FVector> V[2], N[2];
+				TArray<int32> T[2];
+				for (int32 r = 0; r < 14; ++r)
+				{
+					const float Z0 = -r * 10.f, Z1 = Z0 - 10.f;
+					const int32 k = r % 2;
+					if (r < 4) { const float X0 = 34.f + r * 1.5f, X1 = X0 + 1.5f; Piece(V[k], T[k], N[k], -X0, X0, Z0, Z1, -X1, X1, 10, Seed); continue; }
+					const float In = 3.f + (r - 4) * 0.9f, Ot = 40.f - (r - 4) * 1.2f;
+					for (const float S : { -1.f, 1.f })
+					{
+						const float L0 = S > 0 ? In : -Ot, R0 = S > 0 ? Ot : -In, L1 = S > 0 ? In + 0.9f : -Ot + 1.2f, R1 = S > 0 ? Ot - 1.2f : -In - 0.9f;
+						Piece(V[k], T[k], N[k], L0, R0, Z0, Z1, L1, R1, 5, Seed);
+					}
+				}
+				Section(0, V[0], T[0], N[0], FLinearColor(0.55f, 0.02f, 0.02f));
+				Section(1, V[1], T[1], N[1], White);
+			}
+			else
+			{
+				TArray<FVector> V, N;
+				TArray<int32> T;
+				const float Half = FMath::Min(95.f, float(Long * 100.0 / Num * 0.5 - 14.0));
+				Piece(V, T, N, -Half, Half, 0.f, -172.f, -Half, Half, 44, Seed);
+				Section(0, V, T, N, White);
+			}
+			FCloth K;
+			K.Mesh = C;
+			K.Rest = FRotationMatrix::MakeFromX(Tb - Ta).Rotator();
+			K.Phase = Seed;
+			C->SetWorldLocationAndRotation(FMath::Lerp(Ta, Tb, (i + 0.5) / Num), K.Rest);
+			C->SetCullDistance(45000.f);
+			C->SetVisibility(false);
+			Cloths.Add(K);
+		}
+	}
+}
+
+void AFortLife::ShowCloths(float Dt, const FVector& Eye)
+{
+	const bool bWant = MoodShown == 2;
+	for (int32 i = 0; i < Cloths.Num(); ++i)
+	{
+		FCloth& C = Cloths[i];
+		// one after the other, once somebody can have got there
+		const float Want = bWant && MoodFor > 10.f + i * 1.6f ? 1.f : 0.f;
+		if (C.Out == Want && (Want == 0.f || FVector::DistSquared(C.Mesh->GetComponentLocation(), Eye) > FMath::Square(25000.0))) continue;
+		C.Out = MoodForced >= 0 && MoodFor > 60.f ? Want : FMath::FInterpConstantTo(C.Out, Want, Dt, 1.2f);
+		C.Mesh->SetVisibility(C.Out > 0.f);
+		if (C.Out <= 0.f) continue;
+		const float Swing = 7.f * FMath::Sin(Clock * 1.7f + C.Phase) + 4.f * FMath::Sin(Clock * 2.9f + C.Phase * 2.3f) + 5.f;
+		C.Mesh->SetWorldTransform(FTransform(C.Rest.Quaternion() * FQuat(FVector::ForwardVector, FMath::DegreesToRadians(Swing)), C.Mesh->GetComponentLocation(), FVector(1.0, 1.0, FMath::Max(C.Out, 0.05f))));
+	}
+}
+
 // ---------------------------------------------------------------- -fortbake
 
 void AFortLife::Bake()
@@ -1029,7 +1267,7 @@ void AFortLife::Bake()
 	const double T0 = FPlatformTime::Seconds();
 	UWorld* W = GetWorld();
 	const FVector C = UFortState::Centre;
-	const int32 X0 = -960, Y0 = -500, Nx = 1900, Ny = 1500;
+	const int32 X0 = -1140, Y0 = -1100, Nx = 2230, Ny = 2230;      // with the six launchers
 	const FCollisionObjectQueryParams Static(ECC_WorldStatic);
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(FortBake), false);
 	TArray<uint8> Raw;
