@@ -31,6 +31,9 @@ ROUTES = {
     "radar dome": (262.0, [(824, 640), (833, 640), (838, 640)]),
     "apron": (16.0, [(-900, 250), (-800, 250), (-800, 400)]),
     "camp gate": (22.0, [(-376, 200), (-440, 200), (-480, 160)]),
+    "gangway boat 1": (3.4, [(-199, -397.58), (-193.2, -397.58)]),
+    "gangway boat 2": (3.4, [(-199, -162.42), (-193.2, -162.42)]),
+    "gangway submarine": (2.0, [(548.2, -346), (548.2, -331.5)]),
 }
 V = lambda x, y, z: unreal.Vector((x + CX) * 100, (y + CY) * 100, z * 100)      # noqa: E731
 S, VIS, NONE = unreal.SystemLibrary, unreal.TraceTypeQuery.TRACE_TYPE_QUERY1, unreal.DrawDebugTrace.NONE
