@@ -100,14 +100,14 @@ void FRcCarModel::TyreForce(int32 I, float H, FVector& F, FVector& M)
 	for (const float Ahead : { 0.f, VelBody.X >= 0.f ? 0.03f : -0.03f })
 	{
 		const FVector P = Hub + Rolls * Ahead;
-		const FGroundSample G = GroundQuery ? GroundQuery(P - FVector(0, 0, 0.06)) : FGroundSample();
-		if (G.bSolid && float(P.Z) + CarWheelR - G.GroundDown > CarStep) continue;      // beside a wall, not on it
-		const FVector Ng = Upwards(G);
+		const FGroundSample Gs = GroundQuery ? GroundQuery(P - FVector(0, 0, 0.06)) : FGroundSample();
+		if (Gs.bSolid && float(P.Z) + CarWheelR - Gs.GroundDown > CarStep) continue;      // beside a wall, not on it
+		const FVector Ng = Upwards(Gs);
 		const float Lean = float(FVector::DotProduct(Ng, Up));
 		if (Lean < 0.3f) continue;                                                        // on its side: the shell carries it
-		const float Dist = float(FVector::DotProduct(Hub - FVector(P.X, P.Y, G.GroundDown - Roughness(P, G)), Ng));
+		const float Dist = float(FVector::DotProduct(Hub - FVector(P.X, P.Y, Gs.GroundDown - Roughness(P, Gs)), Ng));
 		const float In = (CarWheelR - Dist) / Lean - (Ahead != 0.f ? 0.0115f : 0.f);      // the tyre is round
-		if (In > Press) { Press = In; N = Ng; On = G; }
+		if (In > Press) { Press = In; N = Ng; On = Gs; }
 	}
 	Press = FMath::Min(Press, 0.08f);
 	if (Press > 0.f && T.Press >= 0.f)
@@ -132,15 +132,15 @@ void FRcCarModel::TyreForce(int32 I, float H, FVector& F, FVector& M)
 	const FVector V = VelAt(Pb);
 	const float Closing = -float(FVector::DotProduct(V, N));
 	SinkSeen = FMath::Max(SinkSeen, Closing);
-	const float Load = FMath::Clamp(CarSpring * Press + (Closing > 0.f ? CarDampIn : CarDampOut) * Closing + CarBumpSpring * FMath::Max(Press - CarBumpFrom, 0.f), 0.f, 150.f);
-	T.Load = Load;
+	const float Carried = FMath::Clamp(CarSpring * Press + (Closing > 0.f ? CarDampIn : CarDampOut) * Closing + CarBumpSpring * FMath::Max(Press - CarBumpFrom, 0.f), 0.f, 150.f);
+	T.Load = Carried;
 
 	const FVector Ahead = (Rolls - N * FVector::DotProduct(Rolls, N)).GetSafeNormal(), Aside = FVector::CrossProduct(Ahead, N);      // to the right
 	const float Va = float(FVector::DotProduct(V, Ahead)), Vs = float(FVector::DotProduct(V, Aside));
 	const float Mu = (On.bRunway && !On.bLoose ? 1.0f : On.bSolid ? 0.95f : On.bLoose ? 0.85f : 0.78f) * (WaterDepth > 0.02f ? 0.7f : 1.f);
 	// slowly up a steep slope the studs dig in
 	const float Crawl = On.bRunway && !On.bLoose ? 0.f : 0.35f * FMath::Clamp((1.f + float(N.Z) - 0.04f) / 0.10f, 0.f, 1.f) * FMath::Clamp((8.f - FMath::Abs(float(VelBody.X))) / 4.f, 0.f, 1.f);
-	const float Grip = (Mu + Crawl) * FMath::Min(Load, 20.f);
+	const float Grip = (Mu + Crawl) * FMath::Min(Carried, 20.f);
 
 	float Fa, Fs;
 	if (bHandbrake && !bFront)
@@ -165,7 +165,7 @@ void FRcCarModel::TyreForce(int32 I, float H, FVector& F, FVector& M)
 		// the tyres may spin, but keep enough grip to be steered
 		const float Most = 0.88f * Grip;
 		const float Pull = FMath::Clamp(Drive, -Most, Most);
-		const float Hold = (CarCoast * FMath::Max(1.f - 8.f * ThrottleActual, 0.f) + CarBrake * FMath::Clamp(Controls.Brake, 0.f, 1.f)) * 0.25f + (On.bRunway ? 0.02f : 0.05f) * Load;
+		const float Hold = (CarCoast * FMath::Max(1.f - 8.f * ThrottleActual, 0.f) + CarBrake * FMath::Clamp(Controls.Brake, 0.f, 1.f)) * 0.25f + (On.bRunway ? 0.02f : 0.05f) * Carried;
 		Fa = Pull - FMath::Clamp(Va * Stick, -Hold, Hold);
 		const float All = FMath::Sqrt(Fa * Fa + Fs * Fs);
 		if (All > Grip && All > 1e-4f) { Fa *= Grip / All; Fs *= Grip / All; }
@@ -174,7 +174,7 @@ void FRcCarModel::TyreForce(int32 I, float H, FVector& F, FVector& M)
 		if (bSpins) SlipAmount = FMath::Max(SlipAmount, 0.35f);
 		T.Spin += (Va / CarWheelR + (bSpins ? FMath::Sign(Drive) * 60.f : 0.f) - T.Spin) * FMath::Min(H * 40.f, 1.f);
 	}
-	const FVector Fw = N * Load + Ahead * Fa + Aside * Fs;
+	const FVector Fw = N * Carried + Ahead * Fa + Aside * Fs;
 	F += Fw;
 	M += FVector::CrossProduct(Pb, Attitude.UnrotateVector(Fw));
 }
@@ -186,10 +186,10 @@ void FRcCarModel::ShellForces(float H, FVector& F, FVector& M)
 	for (const FVector& P : Shell)
 	{
 		const FVector Pw = PosNed + Attitude.RotateVector(P);
-		const FGroundSample G = GroundQuery ? GroundQuery(Pw - FVector(0, 0, 0.06)) : FGroundSample();
-		const FVector N = Upwards(G);
-		const float In = (float(Pw.Z) - G.GroundDown) * float(-N.Z);
-		if (In <= 0.f || (G.bSolid && In > 0.08f)) continue;
+		const FGroundSample Gs = GroundQuery ? GroundQuery(Pw - FVector(0, 0, 0.06)) : FGroundSample();
+		const FVector N = Upwards(Gs);
+		const float In = (float(Pw.Z) - Gs.GroundDown) * float(-N.Z);
+		if (In <= 0.f || (Gs.bSolid && In > 0.08f)) continue;
 		bHullContact = true;
 		const FVector V = VelAt(P);
 		const float Closing = -float(FVector::DotProduct(V, N));
@@ -294,10 +294,10 @@ void FRcCarModel::SubStepOnce(float H)
 	F -= Vw * (0.018f * float(Vw.Size()));
 	if (WaterDepth > 0.f)
 	{
-		const float Under = FMath::Clamp(WaterDepth / 0.15f, 0.f, 1.f);
-		F -= Vw * ((4.f + 6.f * float(Vw.Size())) * Under);
-		F.Z -= CarMass * G * 0.6f * Under;
-		M -= Omega * (0.15f * Under);
+		const float Sunk = FMath::Clamp(WaterDepth / 0.15f, 0.f, 1.f);
+		F -= Vw * ((4.f + 6.f * float(Vw.Size())) * Sunk);
+		F.Z -= CarMass * G * 0.6f * Sunk;
+		M -= Omega * (0.15f * Sunk);
 	}
 	M -= Omega * 0.004f;
 	const bool bAnyDown = WheelDown[0] || WheelDown[1] || WheelDown[2] || WheelDown[3], bAllDown = WheelDown[0] && WheelDown[1] && WheelDown[2] && WheelDown[3];

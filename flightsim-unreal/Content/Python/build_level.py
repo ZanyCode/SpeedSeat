@@ -5030,7 +5030,8 @@ def main():
     for n in names:
         if n not in ASSET_STAGES and n not in LEVEL_STAGES:
             raise SystemExit(f"unknown stage {n}: " + ", ".join(list(ASSET_STAGES) + list(LEVEL_STAGES)))
-    G = load_shared()
+    # the radio-controlled car needs none of the shared textures, so it can be imported in a clone that has only its own Tools/out
+    G = {"mats": "/Game/Flight/Materials"} if names == ["rccar"] else load_shared()
     level = [n for n in names if n in LEVEL_STAGES]
     for n in names:
         if n in ASSET_STAGES:
