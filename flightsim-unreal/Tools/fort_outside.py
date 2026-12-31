@@ -2341,8 +2341,7 @@ def tent(k):
                 if flip:
                     q, T = q[::-1], T and T[::-1]
                 k.poly(q, a, T, smooth=True)
-                if k.lod < 2:
-                    k.poly([(x, y, z - 0.004) for x, y, z in q[::-1]], b, T and T[::-1], smooth=True)
+                k.poly([(x, y, z - 0.004) for x, y, z in q[::-1]], b, T and T[::-1], smooth=True)          # on the far step too: one looks in at the door
     k.quiet += 1
     X_ = [-L + 2 * L * i / n for i in range(n + 1)]
     for s in (-1, 1):
@@ -2369,22 +2368,22 @@ def tent(k):
     nb = (12, 6, 2)[k.lod]
     top = lambda y, x: ridge(x) - (ridge(x) - h) * abs(y) / W - (0.12 * math.sin(math.pi * abs(y) / W) if k.lod < 2 else 0)      # noqa: E731
     B_ = [[(-L - 0.05 * math.sin(6.0 * y) * math.sin(math.pi * t) - 0.08 * (1 - t) ** 2, y, top(y, -L) * t) for t in (1, 0.75, 0.5, 0.25, 0)] for y in [-W + 2 * W * i / nb for i in range(nb + 1)]]
-    cloth(B_, False)
+    cloth(B_, True)
     for s in (-1, 1):
-        rows = 9 if k.lod == 0 else 4
+        rows, cols = ((9, 8), (4, 8), (2, 4))[k.lod]
         F_ = []
         for i in range(rows + 1):
             t = i / rows                                                                             # 0 at the side wall, 1 at the opening
             row = []
-            for j in range(9):
-                v = j / 8                                                                            # 0 at the top
+            for j in range(cols + 1):
+                v = j / cols                                                                          # 0 at the top
                 tie = math.exp(-((v - 0.52) / 0.16) ** 2)                                             # gathered by a strap at hip height
                 open_ = 0.10 + 0.95 * min(1.0, v * 1.9) if v < 0.52 else 1.05 - 0.10 * (v - 0.52)
                 y = W + (open_ - W) * t * (1 - 0.35 * tie * (1 - t))
                 zt = top(W + (0.05 - W) * t, L)
                 row.append((L + (0.075 * math.sin(t * 19.0) * min(1, v * 2.2) * (0.35 + 0.65 * t)) + 0.05 * tie * t, s * y, zt * (1 - v)))
             F_.append(row)
-        cloth(F_, s < 0)
+        cloth(F_, s > 0)
         if k.lod == 0:
             k.pipe([(L + 0.11, s * 1.02, 1.07), (L + 0.13, s * 1.25, 1.08), (L + 0.05, s * 1.55, 1.10)], 0.022, SEAM, 6)
         k.beam((s * (L - 0.05), 0, 0), (s * (L - 0.05), 0, H + 0.14), 0.07, 0.07, WOOD, up=Vector((1, 0, 0)))
@@ -2410,7 +2409,7 @@ def veg(k):
     E = St("cloth", (0.075, 0.045, 0.030), dirt=False)
     for i in range(4):
         y = -1.5 + i
-        k.loft([[(x, y - 0.32, -0.02), (x, y - 0.18, 0.13), (x, y + 0.18, 0.13), (x, y + 0.32, -0.02)][::1 if x > 0 else 1] for x in (-3.3, 3.3)], E, smooth=False, close=False)
+        k.loft([[(x, y - 0.32, -0.02), (x, y - 0.18, 0.13), (x, y + 0.18, 0.13), (x, y + 0.32, -0.02)][::-1] for x in (-3.3, 3.3)], E, smooth=False, close=False)
         for j in range(12 if k.lod == 0 else 7):
             x = -3.1 + 6.2 * j / (11 if k.lod == 0 else 6)
             if i % 2:
