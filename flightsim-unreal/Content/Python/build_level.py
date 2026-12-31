@@ -4021,6 +4021,45 @@ for _n in ("modelplane_turf", "modelplane_bits", "modelplane_ground", "modelplan
     globals()[_n] = cached_material(globals()[_n])
 
 
+def import_rccar(mats):
+    """The radio-controlled buggy (Tools/build_rccar.py): five meshes with colours in the vertices, drawn with the model plane's M_MpParts."""
+    src, dest = os.path.join(TOOLS_OUT, "rccar"), "/Game/Flight/RcCar"
+    if not os.path.isdir(src):
+        log("rccar: Tools/out/rccar is missing, skipped (the game then shows a small jeep)")
+        return
+    path = f"{mats}/M_MpParts"
+    look = unreal.load_asset(path) if EAL.does_asset_exist(path) else modelplane_parts(path)
+    for f in sorted(os.listdir(src)):
+        if not f.endswith(".fbx"):
+            continue
+        name = os.path.splitext(f)[0]
+        task = unreal.AssetImportTask()
+        task.filename = os.path.join(src, f)
+        task.destination_path = dest
+        task.automated = task.replace_existing = task.save = True
+        o = unreal.FbxImportUI()
+        o.import_materials = o.import_textures = o.import_as_skeletal = False
+        d = o.static_mesh_import_data
+        d.combine_meshes = True
+        d.generate_lightmap_u_vs = d.auto_generate_collision = False
+        d.normal_import_method = unreal.FBXNormalImportMethod.FBXNIM_IMPORT_NORMALS
+        d.vertex_color_import_option = unreal.VertexColorImportOption.REPLACE
+        task.options = o
+        AT.import_asset_tasks([task])
+        mesh = unreal.load_asset(f"{dest}/{name}")
+        if not mesh:
+            log(f"rccar: {name} was not imported")
+            continue
+        for i in range(len(mesh.static_materials)):
+            mesh.set_material(i, look)
+        r = unreal.StaticMeshReductionOptions()
+        r.auto_compute_lod_screen_size = False
+        r.reduction_settings = [unreal.StaticMeshReductionSettings(p, s) for p, s in ((1.0, 1.0), (0.35, 0.16), (0.10, 0.05))]
+        unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem).set_lods(mesh, r)
+        EAL.save_loaded_asset(mesh)
+        log(f"rccar: {name} {[mesh.get_num_triangles(k) for k in range(mesh.get_num_lods())]} triangles, box {mesh.get_bounding_box().max}")
+
+
 def import_modelplane(mats):
     """The 30 cm model plane (Tools/make_modelplane_textures.py, build_modelplane.py). Does not touch the level."""
     src = os.path.join(TOOLS_OUT, "modelplane")
@@ -4560,6 +4599,10 @@ def stage_modelplane(G):
     import_modelplane(G["mats"])
 
 
+def stage_rccar(G):
+    import_rccar(G["mats"])
+
+
 def stage_vegetation(G):
     """import the plants and rocks and the close-up ground cover; no map needed"""
     t, mats = G["t"], G["mats"]
@@ -4963,7 +5006,7 @@ def stage_scatter(G):
         tree_shade_texture()
 
 
-ASSET_STAGES = {"cessna": stage_cessna, "eurofighter": stage_eurofighter, "modelplane": stage_modelplane, "vegetation": stage_vegetation}
+ASSET_STAGES = {"cessna": stage_cessna, "eurofighter": stage_eurofighter, "modelplane": stage_modelplane, "rccar": stage_rccar, "vegetation": stage_vegetation}
 LEVEL_STAGES = {"landscape": stage_landscape, "ocean": stage_ocean, "sky": stage_sky, "airstrip": stage_airstrip, "lake": stage_lake,
                 "places": stage_places, "rocks": stage_rocks, "scatter": stage_scatter, "landmaterial": stage_landmaterial}
 
@@ -4988,7 +5031,8 @@ def main():
     for n in names:
         if n not in ASSET_STAGES and n not in LEVEL_STAGES:
             raise SystemExit(f"unknown stage {n}: " + ", ".join(list(ASSET_STAGES) + list(LEVEL_STAGES)))
-    G = load_shared()
+    # the radio-controlled car needs none of the shared textures, so it can be imported in a clone that has only its own Tools/out
+    G = {"mats": "/Game/Flight/Materials"} if names == ["rccar"] else load_shared()
     level = [n for n in names if n in LEVEL_STAGES]
     for n in names:
         if n in ASSET_STAGES:

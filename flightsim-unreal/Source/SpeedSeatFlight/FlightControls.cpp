@@ -121,7 +121,7 @@ const TArray<FName>& FFlightControlsInput::ButtonActions()
 	static TArray<FName> A = {
 		"elevator_up", "elevator_down", "elevator_centre", "yaw_left", "yaw_right", "flaps_down", "flaps_up",
 		"brake", "parking_brake", "trim_up", "trim_down", "camera_next", "toggle_hud", "reset", "pause",
-		"pitch_up", "pitch_down", "roll_left", "roll_right", "throttle_up", "throttle_down", "throttle_reset", "brake_left", "brake_right", "look", "view_up", "view_down", "wheel_reset", "toggle_legend", "map_toggle", "jump", "use", "fire_missile", "fire_cannon", "flares" };
+		"pitch_up", "pitch_down", "roll_left", "roll_right", "throttle_up", "throttle_down", "throttle_reset", "brake_left", "brake_right", "look", "view_up", "view_down", "wheel_reset", "toggle_legend", "map_toggle", "jump", "use", "use_car", "fire_missile", "fire_cannon", "flares" };
 	return A;
 }
 
@@ -141,6 +141,7 @@ FString FFlightControlsInput::ActionLabel(FName Action)
 		{ "view_down", TEXT("Sitz runter") }, { "view_up", TEXT("Sitz hoch") }, { "reset", TEXT("Neustart auf der Piste") }, { "pause", TEXT("Menü") },
 		{ "wheel_reset", TEXT("Lenkrad neu einlernen") }, { "look", TEXT("Blick geradeaus") },
 		{ "jump", TEXT("Springen") }, { "use", TEXT("Aussteigen / einsteigen / Modellflugzeug") },
+		{ "use_car", TEXT("Ferngesteuertes Auto") },
 		{ "fire_missile", TEXT("Rakete abfeuern") }, { "fire_cannon", TEXT("Bordkanone") }, { "flares", TEXT("Täuschfackeln") } };
 	const FString* S = L.Find(Action);
 	return S ? *S : Action.ToString();
@@ -214,11 +215,12 @@ FString FFlightControlsInput::DefaultConfigText()
 "elevator_centre = Insert\n"
 "view_up = Up               ; seat height in the cockpit (saved)\n"
 "view_down = Down\n"
-"jump = SpaceBar            ; on foot\n"
+"jump = SpaceBar            ; on foot; radio-controlled car: handbrake\n"
 "use = G                    ; get out of the standing vehicle, get in again\n"
 "fire_cannon = SpaceBar     ; Eurofighter near Isla Tormenta (on foot the same key jumps)\n"
 "fire_missile = X\n"
 "flares = Y\n"
+"use_car = T                ; on foot: the radio-controlled car\n"
 "wheel_reset = L            ; find the wheel again, learn the pedals again\n"
 "\n"
 "; ---- Thrustmaster T150 / TMX (DirectInput) ----\n"
@@ -519,6 +521,7 @@ void FFlightControlsInput::Parse(const FString& Text)
 	AddMissingButton("fire_cannon", Pad, 5);
 	AddMissingButton("fire_missile", Pad, 4);
 	AddMissingButton("flares", Pad, 9);
+	AddMissingKey("use_car", EKeys::T);
 
 	// Wizard bindings replace the other bindings of the same function on that device.
 	TSet<int32> RemoveAxis, RemoveButtons;

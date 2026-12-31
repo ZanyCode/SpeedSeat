@@ -1,6 +1,6 @@
 """Builds and runs the desk tests of all vehicles without Unreal (about 20 s).
 
-    python Tools/physics_desk/run.py                      all: physics jet toy jeep walk flight
+    python Tools/physics_desk/run.py                      all: physics jet toy jeep walk rccar flight
     python Tools/physics_desk/run.py physics [--csv dir]  one of them; --csv: time series of the manoeuvres
 """
 import os
@@ -11,9 +11,9 @@ import tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 TOOLS = os.path.dirname(HERE)
 SRC = os.path.join(os.path.dirname(TOOLS), "Source", "SpeedSeatFlight")
-MODELS = ["FlightModel", "FlightDamage", "JetModel", "ToyModel", "JeepModel", "WalkModel"]
+MODELS = ["FlightModel", "FlightDamage", "JetModel", "ToyModel", "JeepModel", "WalkModel", "RcCarModel"]
 TESTS = {"physics": "physics_desk/physics_test.cpp", "jet": "jet_desk/jet_test.cpp", "toy": "jet_desk/toy_test.cpp",
-         "jeep": "jeep_desk/jeep_test.cpp", "walk": "walk_desk/walk_test.cpp"}
+         "jeep": "jeep_desk/jeep_test.cpp", "walk": "walk_desk/walk_test.cpp", "rccar": "rccar_desk/rccar_test.cpp"}
 # FlightModelTests.cpp and FlightDamageTests.cpp with the stand-in of Tools/headless (which needs g++)
 FLIGHT = ["FlightModel", "FlightDamage", "FlightModelTests", "FlightDamageTests"]
 

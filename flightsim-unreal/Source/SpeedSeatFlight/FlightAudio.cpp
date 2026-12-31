@@ -1,5 +1,6 @@
 #include "FlightAudio.h"
 #include "JetSound.h"
+#include "RcSound.h"
 #include "ToySound.h"
 #include "Async/Async.h"
 #include "Async/MappedFileHandle.h"
@@ -1345,11 +1346,11 @@ UAircraftSynth::UAircraftSynth(const FObjectInitializer& Init) : Super(Init)
 	bAllowSpatialization = false;
 }
 
-void UAircraftSynth::SetParams(const FAircraftSoundParams& In, const FJetSoundParams* Jet, bool bToy)
+void UAircraftSynth::SetParams(const FAircraftSoundParams& In, const FJetSoundParams* Jet, ESmallSound Small)
 {
 	FScopeLock L(&Lock);
 	Pending = In;
-	bPendingToy = bToy;
+	PendingSmall = Small;
 	bPendingJet = Jet != nullptr;
 	if (Jet) PendingJet = MakeShared<FJetSoundParams>(*Jet);
 }
@@ -1360,21 +1361,24 @@ bool UAircraftSynth::Init(int32& SampleRate)
 	Gen = MakeUnique<FAircraftSoundGen>(float(SampleRate));
 	JetGen = MakeShared<FJetSoundGen>(float(SampleRate));
 	ToyGen = MakeShared<FToySoundGen>(float(SampleRate));
+	RcGen = MakeShared<FRcSoundGen>(float(SampleRate));
 	return true;
 }
 
 int32 UAircraftSynth::OnGenerateAudio(float* OutAudio, int32 NumSamples)
 {
-	if (!Gen || !JetGen || !ToyGen) { FMemory::Memzero(OutAudio, NumSamples * sizeof(float)); return NumSamples; }
-	bool bJet = false, bToy = false;
+	if (!Gen || !JetGen || !ToyGen || !RcGen) { FMemory::Memzero(OutAudio, NumSamples * sizeof(float)); return NumSamples; }
+	bool bJet = false;
+	ESmallSound Small;
 	{
 		FScopeLock L(&Lock);
-		Gen->P = JetGen->P = ToyGen->P = Pending;
-		bToy = bPendingToy;
+		Gen->P = JetGen->P = ToyGen->P = RcGen->P = Pending;
+		Small = PendingSmall;
 		if (PendingJet) JetGen->J = *PendingJet;
 		bJet = bPendingJet;
 	}
-	if (bToy) { ToyGen->Render(OutAudio, NumSamples / 2); return NumSamples; }   // changed in the menu, where it is silent
+	if (Small == ESmallSound::Plane) { ToyGen->Render(OutAudio, NumSamples / 2); return NumSamples; }   // changed in the menu, where it is silent
+	if (Small == ESmallSound::Car) { RcGen->Render(OutAudio, NumSamples / 2); return NumSamples; }
 	const float Want = bJet ? 1.f : 0.f;
 	if (JetMix == Want)
 	{
