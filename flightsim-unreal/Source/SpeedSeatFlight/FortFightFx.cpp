@@ -337,7 +337,7 @@ void FFortFightFx::Hit(const FVector& At, const FVector& Vel, bool bDown)
 			Bits[I].Cool = Bits[I].Life * R(0.75f, 1.f);
 			Bits[I].In = 0.01f;
 		}
-		else if (Bits[I].Kind == EBit::Flash) { Bits[I].S0 *= 0.42f; Bits[I].Life = 0.12f; }      // a spark in the ball, never a white screen
+		else if (Bits[I].Kind == EBit::Flash) { Bits[I].S0 *= 0.42f; Bits[I].Life = 0.12f; Bits[I].Alpha = 0.3f; }      // a spark in the ball, never a white screen
 	Ring(Where, bOutside ? float(FVector::Dist(Where, Eye)) / M * 0.7f : 9.f, 0.40f);
 	Shook = Now;
 	for (int32 I = 0; I < 10; ++I)      // paint and splinters
@@ -635,7 +635,7 @@ void FFortFightFx::Draw(const FScene& S, const FVector& Base, TArray<FFortSprite
 		if (Dist > Reach) continue;
 		if (B.Kind == EBit::Flash)
 		{
-			const float F = FMath::Square(1.f - X), Half = FMath::Max(B.S0 * (0.7f + 0.5f * X), Dist * 0.006f);
+			const float F = B.Alpha * FMath::Square(1.f - X), Half = FMath::Max(B.S0 * (0.7f + 0.5f * X), Dist * 0.006f);
 			Shine(At, Half, BallCell, FLinearColor(1.f, 0.74f, 0.42f), 1.6f * F, -3.f).Soft = B.S0 * 0.3f;
 			Shine(At, Half * 0.50f, BallCell, FLinearColor(1.f, 0.93f, 0.78f), 5.f * F, -2.f).Soft = B.S0 * 0.2f;
 			Lights.Add({ At + FVector(0, 0, B.S0 * 0.4f), FLinearColor(1.f, 0.62f, 0.30f), 9000.f * F * FMath::Square(B.S0 / 2500.f), B.S0 * (bLow ? 2.2f : 4.5f) });
@@ -644,7 +644,7 @@ void FFortFightFx::Draw(const FScene& S, const FVector& Base, TArray<FFortSprite
 		if (B.Kind == EBit::Ring)
 		{
 			const float Half = FMath::Lerp(B.S0, B.S1, 1.f - FMath::Square(1.f - X));
-			Shine(At, Half, BallCell, FLinearColor(1.f, 0.80f, 0.55f), 0.9f * FMath::Square(1.f - X), -5.f).Soft = Half * 0.1f;
+			Shine(At, Half, BallCell, FLinearColor(1.f, 0.80f, 0.55f), 0.42f * FMath::Square(1.f - X), -5.f).Soft = Half * 0.1f;
 			continue;
 		}
 		if (B.Kind == EBit::Spark)
