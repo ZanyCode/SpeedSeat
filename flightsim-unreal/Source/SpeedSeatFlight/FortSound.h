@@ -43,6 +43,8 @@ public:
 
 	/** One sound at a place (cm, world). Mumble = somebody says a line that cannot be understood. */
 	void Play(EFortSfx What, const FVector& Where, float Gain = 1.f, float Pitch = 1.f);
+	/** A sound of the fight on foot, fort_foot_<Name>_<n>.ssad; without a place it is in the player's ears. */
+	void PlayFoot(const TCHAR* Name, const FVector* Where, float Gain = 1.f, float Pitch = 1.f);
 	/** Engine of a vehicle, every tick while it runs; stops by itself when the calls stop. Key = a number of your own, Rev 0..1 = idle .. full. */
 	void Engine(uint32 Key, EFortLoop What, const FVector& Where, const FVector& Vel, float Rev);
 	/** A steady sound that is not in the level; returns its number. */

@@ -160,6 +160,13 @@ public:
 	bool IsDriven() const { return Model.IsDriven(); }
 	bool IsModel() const { return Model.IsModel(); }
 	bool IsWalker() const { return Model.IsWalker(); }
+	/** On foot: the eyes and where they look, straight from the mouse. */
+	void WalkEye(FVector& Eye, FRotator& Look) const;
+	/** On foot somewhere else, soles at FeetNed (NED, m). */
+	void StandAt(const FVector& FeetNed, float HeadingDeg);
+	/** For a computer player on foot: turns the view (degrees), walks (ahead, right). */
+	void TurnWalk(float Yaw, float Pitch);
+	FVector2D PilotWalk = FVector2D::ZeroVector;
 	/** Out of the standing Cessna, jet or jeep and on by foot; it waits there to be used again. */
 	bool CanGetOut() const;
 	bool CanGetIn() const;

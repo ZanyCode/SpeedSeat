@@ -76,6 +76,7 @@ namespace ControlTable
 	{
 		static const TMap<FName, const TCHAR*> Only = {
 			{ "roll_left", TEXT("Seitwärts: links / rechts") }, { "pitch_down", TEXT("Vorwärts / rückwärts") }, { "yaw_left", TEXT("Umdrehen (oder Maus): links / rechts") },
+			{ "flaps_up", TEXT("Knallkokosnuss werfen (bei Isla Tormenta)") }, { "reset", TEXT("Nachladen (bei Isla Tormenta)") },
 			{ "throttle_up", TEXT("Rennen") }, { "jump", TEXT("Springen") }, { "use", TEXT("Einsteigen, sonst Modellflugzeug") }, { "use_car", TEXT("Ferngesteuertes Auto") },
 			{ "toggle_hud", TEXT("Instrumente an / aus") }, { "map_toggle", TEXT("Karte") }, { "toggle_legend", TEXT("Alle Tasten anzeigen") }, { "pause", TEXT("Menü") } };
 		const TCHAR* const* L = Only.Find(R.A);

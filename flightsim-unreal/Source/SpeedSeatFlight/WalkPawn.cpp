@@ -1,5 +1,6 @@
 // The person on foot: keys and mouse, ground under the feet, start in the village, getting out of and back into the vehicle.
 #include "CessnaPawn.h"
+#include "FootFight.h"
 #include "CessnaDamage.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -141,12 +142,38 @@ void ACessnaPawn::ResetWalk()
 	Model.ResetOnRunway(Start, Heading);
 }
 
+void ACessnaPawn::WalkEye(FVector& Eye, FRotator& Look) const
+{
+	Look = FRotator(-LookPitch, Model.Walk.HeadingDeg, 0);
+	Eye = GetActorLocation() + FRotator(0, Look.Yaw, 0).RotateVector(FVector(0, Model.EyeRight() * 100.f, 0)) + FVector(0, 0, Model.EyeUp() * 100.f);
+}
+
+void ACessnaPawn::StandAt(const FVector& FeetNed, float HeadingDeg)
+{
+	if (!Model.IsWalker()) return;
+	LookYaw = LookPitch = 0.f;
+	Model.ResetOnRunway(FeetNed, HeadingDeg);
+	SyncTransform();
+}
+
+void ACessnaPawn::TurnWalk(float Yaw, float Pitch)
+{
+	Model.Walk.HeadingDeg = FRotator::NormalizeAxis(Model.Walk.HeadingDeg + Yaw);
+	LookPitch = FMath::Clamp(LookPitch - Pitch, -85.f, 85.f);
+}
+
 void ACessnaPawn::DriveWalk(float Dt)
 {
 	auto Key = [this](FName Plus, FName Minus) { return (Input.IsHeld(Plus) ? 1.f : 0.f) - (Input.IsHeld(Minus) ? 1.f : 0.f); };
 	Model.Walk.Forward = NetCheckTime > 8.f && NetCheck.Contains(TEXT("walk")) ? 1.f : Key("pitch_down", "pitch_up");
 	Model.Walk.Right = Key("roll_right", "roll_left");
 	Model.Walk.bRun = Input.IsHeld("throttle_up");
+	if (!PilotWalk.IsZero()) { Model.Walk.Forward = float(PilotWalk.X); Model.Walk.Right = float(PilotWalk.Y); Model.Walk.bRun = true; }
+	if (const UFootFight* Foot = UFootFight::Get(this))
+	{
+		if (Foot->IsOn() && Foot->Game().Player.Aim > 0.5f) Model.Walk.bRun = false;
+		if (Foot->IsDown()) Model.Walk.Forward = Model.Walk.Right = 0.f;
+	}
 	Model.Walk.HeadingDeg = FRotator::NormalizeAxis(Model.Walk.HeadingDeg + Key("yaw_right", "yaw_left") * 110.f * Dt);      // without a mouse
 	if (Input.WasPressed("jump")) Model.Jump();
 

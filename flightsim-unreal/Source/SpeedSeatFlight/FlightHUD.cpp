@@ -168,6 +168,7 @@ void AFlightHUD::DrawHUD()
 	if (P->IsJet() && P->InCockpitView()) DrawJetHud(P);
 	if (P->Input.WasPressed("toggle_legend")) { OpenKeysPage(P, true); return; }
 	if (P->Input.WasPressed("map_toggle")) { OpenMapPage(P, true); return; }
+	if (P->IsWalker() && DrawFoot(P)) { if (P->bHudVisible) DrawMiniMap(P); DrawCurtain(); return; }
 	DrawFightWarning(P);      // first: it keeps its place, all other messages move down
 	DrawDamageNote(P);
 	DrawCalibrationNote(P);

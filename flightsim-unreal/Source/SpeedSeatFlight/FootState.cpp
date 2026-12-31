@@ -1,4 +1,5 @@
 #include "FootState.h"
+#include "FootRules.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
 

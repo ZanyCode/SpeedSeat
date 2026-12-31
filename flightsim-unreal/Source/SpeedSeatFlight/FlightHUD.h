@@ -167,6 +167,8 @@ private:
 	void UpdateFight(ACessnaPawn* P);
 	void DrawFightWarning(ACessnaPawn* P);
 	void DrawFightMarks(ACessnaPawn* P);
+	/** The fight on foot (FootHud.cpp). True while it is on. */
+	bool DrawFoot(ACessnaPawn* P);
 	bool OnScreen(const FVector& World, FVector2D& Out) const;
 	void Take(float X, float Y, float W, float H);
 	bool Place(const FVector2D& O, float Off, const FVector2D& Size, FVector2D& Out, bool bAbove);

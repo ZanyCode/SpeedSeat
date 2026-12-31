@@ -12,6 +12,7 @@
 #include "EngineUtils.h"
 #include "FlightDayNight.h"
 #include "FortEffects.h"
+#include "FootFight.h"
 #include "FortLevel.h"
 #include "FortLifeRun.h"
 #include "FortPeople.h"
@@ -732,7 +733,8 @@ void AFortLife::ShowPeople(const FVector& Eye, const FVector& Look)
 {
 	uint32 Dirty = 0;
 	const FFlCrowd& C = Sim->Crowd;
-	const bool bAnybody = Sim->bCrowd;
+	const UFootFight* Foot = UFootFight::Get(this);
+	const bool bAnybody = Sim->bCrowd && !(Foot && Foot->IsOn());      // the fight on foot: those who do not fight are indoors
 	for (int32 i = 0; i < Shown.Num(); ++i)
 	{
 		FShownPerson& S = Shown[i];

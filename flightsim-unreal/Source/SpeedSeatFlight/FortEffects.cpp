@@ -1,4 +1,5 @@
 #include "FortEffects.h"
+#include "FootFight.h"
 #include "FortFightFx.h"
 #include "FlightAudio.h"
 #include "FortWake.h"
@@ -1079,6 +1080,7 @@ void UFortEffects::Update(float Dt)
 	{
 		TArray<FFortFightFx::FLight> Flashes;
 		Fx->Fight->Tick(Dt, Eye, Base, bFloodsInMap, List, Fire, Flashes);
+		if (UFootFight* Foot = GetWorld()->GetSubsystem<UFootFight>()) Foot->Sprites(Dt, Eye, Base, List);
 		for (const FFortFightFx::FLight& L : Flashes) Gleams.Add_GetRef({ L.Pos, L.Color, L.Candela * Lamps, L.Radius }).Near = 600.f;
 	}
 	if (Lamps < 0.05f) Gleams.Reset();

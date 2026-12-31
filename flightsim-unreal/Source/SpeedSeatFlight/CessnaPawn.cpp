@@ -28,6 +28,7 @@
 #include "FlightDayNight.h"
 #include "FlightEggs.h"
 #include "FieldFlora.h"
+#include "FootFight.h"
 #include "FortCombat.h"
 #include "FieldGrass.h"
 #include "FlightLife.h"
@@ -766,16 +767,18 @@ void ACessnaPawn::ApplyActions(float Dt)
 	}
 	if (Input.WasPressed("parking_brake") && !Model.IsRcCar()) Model.Controls.bParkingBrake = !Model.Controls.bParkingBrake;
 	if (Input.WasPressed("toggle_hud")) bHudVisible = !bHudVisible;
-	if (Input.WasPressed("reset")) ResetToRunway();
+	const UFootFight* Foot = UFootFight::Get(this);
+	const bool bFights = Foot && Foot->IsOn();
+	if (Input.WasPressed("reset") && !bFights) ResetToRunway();      // on foot in the fight: reload
 	if (Input.WasPressed("use"))
 	{
 		if (!Model.IsWalker()) GetOut();
 		else if (CanGetIn()) GetIn();
-		else LaunchToy();
+		else if (!bFights) LaunchToy();
 	}
 	if (Input.WasPressed("use_car"))
 	{
-		if (Model.IsWalker()) LaunchCar();
+		if (Model.IsWalker()) { if (!bFights) LaunchCar(); }
 		else if (Model.IsRcCar()) GetOut();
 	}
 	if (Input.WasPressed("camera_next") && !Model.IsWalker())
@@ -1176,6 +1179,7 @@ void ACessnaPawn::Tick(float DeltaSeconds)
 			Pc->GetInputMouseDelta(Mx, My);
 			if (Model.IsWalker())
 			{
+				if (UFootFight* Foot = UFootFight::Get(this)) Foot->Look(Mx, My);
 				Model.Walk.HeadingDeg = FRotator::NormalizeAxis(Model.Walk.HeadingDeg + Mx * 2.f);
 				LookPitch = Input.IsHeld("look") ? 0.f : FMath::Clamp(LookPitch - My * 2.f, -85.f, 85.f);      // mouse up = look up
 			}
@@ -1713,10 +1717,14 @@ void ACessnaPawn::CalcCamera(float DeltaTime, FMinimalViewInfo& Out)
 		if (Model.IsWalker())
 		{
 			// the heading straight from the mouse, not one frame behind it
-			const FRotator Look(-LookPitch, Model.Walk.HeadingDeg, 0);
-			Out.Location = Loc + FRotator(0, Look.Yaw, 0).RotateVector(FVector(0, Model.EyeRight() * 100.f, 0)) + FVector(0, 0, Model.EyeUp() * 100.f);
-			Out.Rotation = Look;
+			WalkEye(Out.Location, Out.Rotation);
 			Out.FOV = CockpitFov;
+			if (const UFootFight* Foot = UFootFight::Get(this))
+			{
+				Out.FOV = Foot->Fov(CockpitFov);
+				Out.Rotation += Foot->Shake();
+				if (Foot->IsDown()) Out.Location.Z -= 125.0 * FMath::SmoothStep(0.f, 0.6f, Foot->DownFor);      // lies down
+			}
 			Out.PerspectiveNearClipPlane = 5.f;
 			break;
 		}

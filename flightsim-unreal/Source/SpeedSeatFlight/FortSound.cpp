@@ -30,6 +30,15 @@ namespace
 		{ TEXT("pen"), 0.75f, 30.f, 160.f }, { TEXT("bunker"), 0.42f, 14.f, 60.f }, { TEXT("lorry"), 0.75f, 6.f, 700.f }, { TEXT("car"), 0.5f, 5.f, 420.f }, { TEXT("boat"), 0.75f, 8.f, 900.f },
 		{ TEXT("weld"), 0.8f, 4.f, 160.f }, { TEXT("fire"), 0.6f, 2.5f, 60.f }, { TEXT("siren"), 0.75f, 150.f, 6500.f, Effects }, { TEXT("rocket"), 1.0f, 28.f, 1800.f, Effects }, { TEXT("cannon"), 0.8f, 20.f, 2500.f, Effects } };
 	static_assert(UE_ARRAY_COUNT(Shots) == int32(EFortSfx::Num) && UE_ARRAY_COUNT(Loops) == int32(EFortLoop::Num));
+	// the fight on foot: what belongs to a hit is louder than the shot, a miss is quieter than both
+	const FKind Foot[] = {
+		{ TEXT("foot_tick"), 1.0f, 10.f, 100.f, Effects, 0.f }, { TEXT("foot_ding"), 0.8f, 10.f, 100.f, Effects, 0.f }, { TEXT("foot_thump"), 1.0f, 10.f, 100.f, Effects, 0.f }, { TEXT("foot_chord"), 0.8f, 10.f, 100.f, Effects, 0.f },
+		{ TEXT("foot_grunt"), 0.8f, 9.f, 140.f, Effects, 0.02f }, { TEXT("foot_tumble"), 0.8f, 9.f, 120.f, Effects, 0.02f }, { TEXT("foot_stars"), 0.5f, 7.f, 60.f, Effects, 0.02f }, { TEXT("foot_clank"), 0.7f, 6.f, 90.f, Effects, 0.02f },
+		{ TEXT("foot_rifle"), 0.55f, 10.f, 100.f, Effects, 0.f }, { TEXT("foot_blunder"), 0.9f, 10.f, 100.f, Effects, 0.f }, { TEXT("foot_enemy"), 0.7f, 12.f, 400.f, Effects, 0.15f }, { TEXT("foot_coco"), 1.0f, 18.f, 700.f, Effects, 0.1f },
+		{ TEXT("foot_bounce"), 0.6f, 6.f, 80.f, Effects, 0.02f }, { TEXT("foot_throw"), 0.6f, 10.f, 100.f, Effects, 0.f }, { TEXT("foot_reload"), 0.6f, 10.f, 100.f, Effects, 0.f }, { TEXT("foot_load"), 0.6f, 10.f, 100.f, Effects, 0.f },
+		{ TEXT("foot_dry"), 0.6f, 10.f, 100.f, Effects, 0.f }, { TEXT("foot_switch"), 0.5f, 10.f, 100.f, Effects, 0.f }, { TEXT("foot_sand"), 0.4f, 7.f, 120.f, Effects, 0.05f }, { TEXT("foot_grass"), 0.4f, 7.f, 120.f, Effects, 0.05f },
+		{ TEXT("foot_stone"), 0.4f, 7.f, 120.f, Effects, 0.05f }, { TEXT("foot_wood"), 0.45f, 7.f, 120.f, Effects, 0.05f }, { TEXT("foot_metal"), 0.4f, 7.f, 140.f, Effects, 0.05f }, { TEXT("foot_water"), 0.4f, 7.f, 120.f, Effects, 0.05f },
+		{ TEXT("foot_hurt"), 0.9f, 10.f, 100.f, Effects, 0.f }, { TEXT("foot_whiz"), 0.6f, 4.f, 40.f, Effects, 0.f }, { TEXT("foot_down"), 0.8f, 10.f, 100.f, Effects, 0.f }, { TEXT("foot_shout"), 0.8f, 12.f, 220.f, Effects, 0.1f } };
 	constexpr int32 MaxVoices = 20;
 	constexpr float Ceiling = 0.80f;
 
@@ -358,6 +367,21 @@ void UFortSound::Play(EFortSfx What, const FVector& Where, float Gain, float Pit
 	if (What == EFortSfx::Bang) Play(EFortSfx::Boom, Where, Gain * FMath::SmoothStep(150.f, 1200.f, D) + 0.25f * Gain);      // from afar only the roll is left
 }
 
+void UFortSound::PlayFoot(const TCHAR* Name, const FVector* Where, float Gain, float Pitch)
+{
+	if (!Mix || Mix->Sources.Num() > 200) return;
+	const FKind* K = nullptr;
+	for (const FKind& X : Foot) if (FCString::Strcmp(X.Name + 5, Name) == 0) K = &X;
+	if (!K) return;
+	const FVector At = Where ? *Where : Mix->Ear;
+	const float D = float(FVector::Dist(At, Mix->Ear)) * 0.01f;
+	if (D > K->Reach) return;
+	FFortMix::FSource* S = Mix->AddSource(*K, false, At, Gain, Pitch * Mix->Rnd.Range(0.97f, 1.03f));
+	if (!S) return;
+	S->bHead = !Where;
+	S->Delay = FMath::Min(D / 343.f, K->Wait);
+}
+
 void UFortSound::Engine(uint32 Key, EFortLoop What, const FVector& Where, const FVector& Vel, float Rev)
 {
 	if (!Mix || What >= EFortLoop::Num) return;
@@ -551,6 +575,7 @@ bool FFortSoundTest::RunTest(const FString&)
 {
 	FSampleBank::Get().LoadAll();
 	for (const FKind& K : Shots) TestTrue(FString::Printf(TEXT("clips of %s"), K.Name), FSampleBank::Get().FindAll(*FString::Printf(TEXT("fort_%s_"), K.Name)).Num() > 0);
+	for (const FKind& K : Foot) TestTrue(FString::Printf(TEXT("clips of %s"), K.Name), FSampleBank::Get().FindAll(*FString::Printf(TEXT("fort_%s_"), K.Name)).Num() > 0);
 	for (const FKind& K : Loops) TestTrue(FString::Printf(TEXT("clip of %s"), K.Name), FSampleBank::Get().FindAll(*FString::Printf(TEXT("fort_%s_"), K.Name)).Num() > 0);
 	auto Run = [&](const TCHAR* Name, float Seconds, TFunctionRef<void(FFortMix&)> Set, TFunctionRef<FVector(float)> Eye, TFunctionRef<void(FFortMix&, float, int32)> Each)
 	{
