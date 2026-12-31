@@ -148,6 +148,8 @@ def lod_steps(tris, name=""):
     s = [(1.0, 1.0)]
     last = 1.0
     a, b = (.65, .6) if "_Load" in name else (.27 if name[7:] in BIG else .38 if "Launcher" in name else .33, .15)                      # loads are small and stand on something: fewer triangles would show
+    if re.search("Fly_|Launcher_[ART]", name):                                                   # small to begin with: fewer lose their fins and rails
+        a, b = .75, .50
     for k, share, screen in ((1, a, .28), (2, b, .11), (3, 1400 if "_Load" in name else LAST.get(name[7:], 1500 if tris > 9000 else 520) / tris, .02 if "Wheel" in name else .035)):
         share = min(share, last * .6)
         last = share
@@ -158,7 +160,7 @@ def lod_steps(tris, name=""):
 
 def mesh(name, slots, info):
     f = os.path.join(SRC, name + ".fbx")
-    s = f"{os.path.getmtime(f)} slim5" + ("b" if name[7:] in BIG else "")
+    s = f"{os.path.getmtime(f)} slim5" + ("b" if name[7:] in BIG else "c" if re.search("Fly_|Launcher_[ART]", name) else "")
     p = f"{DEST}/{name}"
     fresh = not (EAL.does_asset_exist(p) and DONE.get(name) == s)
     if fresh:
