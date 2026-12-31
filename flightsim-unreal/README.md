@@ -30,6 +30,7 @@ backend needs no change; the Telemetry view shows "SpeedSeat Flight".
   air, and the elevator paddles spring back to neutral: hands off, the flight control computer holds the path. The seat moves like in the
   Cessna (bank left = seat left, nose up = seat back); only jumps are smoothed out (`JetSeatCues.h`).
 - Time of day and how fast it runs: Esc → Tageszeit. Sound: Esc → Ton (5 volume sliders).
+- Arcade fight over Isla Tormenta (a game, nothing about it is meant to be realistic): who flies near is warned, then slow rockets with fat smoke trails come up. Turn away, fly under 60 m over the water, turn hard at the last moment, or disable the six launchers with the Eurofighter (missiles X, cannon Space, flares Y; two missiles or one good burst each, everything refills). The third hit ends the flight. Then you may land. Menu: "Garnison: friedlich / verteidigt sich", "Werfer wieder aufstellen".
 - 31 easter eggs, 9 of them on Isla Tormenta, most of those only on foot: fly low, the HUD tells you when you found one (counter in the menu, saved).
 - Settings file: `Saved/settings.ini` ([telemetry] gains and signs, [graphics], [audio], [time], [eggs]).
 
@@ -219,6 +220,8 @@ option and `python Tools/seat_packets.py 20999 170 <log> --limits` check the jet
 
 Performance (RTX 3050, 1080p, all ten review motifs): Episch 42-77 fps, Niedrig 100-220 fps; table in the review folder
 (`Saved/Kritik/leistung-perf149.md`).
+
+**Arcade fight** (`FortCombat`, `FortFight` rules, `FortWeapons` Eurofighter, `FortPilot`): `python Tools/fight_desk/run.py` plays the tests of the rules without Unreal in seconds, tune the numbers in the two headers with it. In the game: `-forttest=warn|aim|launch|incoming|flares|lock|cannon|disabled|allout` shows and repeats a state (console `fort.test`), `-fortpilot=straight|away|dodge|weave|sneak|attack|guns` lets the computer fly and logs the fight, `-fightpics=<folder>` takes pictures of it, `-nofight` switches it off.
 
 **Isla Tormenta** (`Content/Maps/Tormenta`, streamed into the main map by `FortLevel`): `python Tools/make_fort.py` (shape, colour, maps; reads the roads in `Tools/out/fort_life.json` and `fort_side_roads.json`), `make_fort_nature.py` (plants, rocks, cliffs), `make_fort_ground.py` (gravel, tracks, oil, puddles, low grass), `make_seamaps.py fort`, `blender -b -P Tools/build_breakers.py -- fort`, then `python Tools/dev/ssf.py fort landscape,sea,nature`. The other stages are in `Content/Python/build_fort.py`. The start switch `-fortcheck` logs whether the openings of bunker, silo and submarine pen are open; the editor always shows them closed.
 
