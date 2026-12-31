@@ -140,14 +140,14 @@ SM = unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem)
 LAST = {"Boat_Body": 2600, "Submarine": 2000, "Launcher": 2500}                       # triangles of the last step where the usual number is too few
 
 
-BIG = ("Heli_Body", "Launcher", "Trailer_Covered", "Submarine", "Radar_Body", "Lorry_Tarp", "Lorry_Repair", "Boat_Body")          # the first reduced step of these is smaller, to save space
+BIG = ("Heli_Body", "Trailer_Covered", "Submarine", "Radar_Body", "Lorry_Tarp", "Boat_Body")          # the first reduced step of these is smaller, to save space
 
 
 def lod_steps(tris, name=""):
     """checked by Tools/dev/check_fort_lods.py: with fewer triangles the last step loses mirrors, masts and half a boat"""
     s = [(1.0, 1.0)]
     last = 1.0
-    a, b = (.65, .6) if "_Load" in name else (.27 if name[7:] in BIG else .33, .15)                      # loads are small and stand on something: fewer triangles would show
+    a, b = (.65, .6) if "_Load" in name else (.27 if name[7:] in BIG else .38 if "Launcher" in name else .33, .15)                      # loads are small and stand on something: fewer triangles would show
     for k, share, screen in ((1, a, .28), (2, b, .11), (3, 1400 if "_Load" in name else LAST.get(name[7:], 1500 if tris > 9000 else 520) / tris, .02 if "Wheel" in name else .035)):
         share = min(share, last * .6)
         last = share

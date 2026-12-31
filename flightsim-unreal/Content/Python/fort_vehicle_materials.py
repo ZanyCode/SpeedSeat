@@ -9,7 +9,7 @@ One instance of the first two per group of groups.json. Parked rows are instance
 """
 import unreal
 
-RECIPE = 18
+RECIPE = 19
 I = None
 INFO = {}
 SHARED = {}
@@ -53,7 +53,7 @@ p = lerp(p, p * 1.35 + .02, S.w * .5);
 p = lerp(p, float3(.085, .050, .034) * lerp(.7, 1.3, D.r), S.z * .85);
 p = lerp(p, float3(.30, .285, .27), S.y * .8);
 p = lerp(p, DC * lerp(1.0, .48, smoothstep(.30, .62, S.x)) * lerp(.80, 1.14, D.g), S.x);
-p = lerp(p, float3(.155, .066, .028) * lerp(.7, 1.3, D.g), smoothstep(.50, .95, K.g) * smoothstep(.38, .60, K.b) * smoothstep(.2, .4, A) * .72);      // streaks of rust, soft
+p = lerp(p, float3(.105, .052, .028) * lerp(.7, 1.3, D.g), smoothstep(.50, .95, K.g) * smoothstep(.38, .60, K.b) * smoothstep(.2, .4, A) * .58);      // streaks of rust, soft
 """ + ("p *= 1 + (N.x + N.y) * .22 * smoothstep(.0045, .0015, max(length(ddx(W)), length(ddy(W))));            // threads, only where a pixel is finer than they are\n" if cloth else "") + """return p * lerp(.68, 1, sqrt(saturate(K.r))) * lerp(.22, 1, smoothstep(.02, .16, K.r));     // the last factor: joints of the sheets""", -800, 0, **({"N": (n, "RGB"), "W": coords(m, 0, -1100, 1300)} if cloth else {}), SO=soft, C=vc, A=(vc, "A"), CC=cc, M=c, CA=ca, S=st, D=(d, "RGB"), E=(d2, "RGB"), DC=dc, K=(k, "RGB"), V=vary, R=rnd)
     B.out(m, base, P.MP_BASE_COLOR)
     B.out(m, code(m, C1, "return saturate(max(lerp(U.x, .34, S.y * .8) + (((D.r - .5) * .14 + (E.r - .5) * .20 + (K.b - .2) * .25) * V - K.g * .10 - S.w * .06) * smoothstep(.07, .30, U.x), S.x * 1.1));", -800, 300, U=s, S=st, D=(d, "RGB"), E=(d2, "RGB"), K=(k, "RGB"), V=vary), P.MP_ROUGHNESS)
