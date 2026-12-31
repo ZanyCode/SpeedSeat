@@ -13,7 +13,7 @@ dazed with a small white flag. Rules of `ARTIST.md` and `FORT.md` apply (own fil
   vehicle on the ground nobody shoots. With the peaceful garrison, or once won, everything is as friendly as today. "Werfer wieder aufstellen" starts both anew.
 - 3 s of grace beside the aircraft ("Sie haben dich gesehen!"), then the first squad. Soldiers come out of the doors, run from cover to cover,
   stand up, aim for a good half second (glint, shout), then shoot slow bright balls one can side-step. At most 10 up at a time, at most 3 aim at once,
-  they miss on purpose at first and when he is not looking at them. Three waves (6, 9, 12: with 2 heavies, at the end the officer), then the rest gives up: hands up,
+  they miss on purpose at first and when he is not looking at them. Three waves (8, 12, 16: with 2 heavies, at the end the officer), then the rest gives up: hands up,
   white sheets, cheers. A round takes 4 to 6 minutes.
 - **Player**: health comes back after 4 s without a hit. At zero: soft fade, "Aua!", he wakes up beside his aircraft, knocked-out enemies stay out.
 - **Weapons**: *Knatterbüchse* (Rifle): automatic, 30 rounds, exact in short bursts, 4 body hits or 2 to the head. *Donnerbüchse* (Blunderbuss): 6 shots,
@@ -31,16 +31,23 @@ soft thump under the tick, 0.12 s of slow motion (0.05 s in a row of quick ones)
 slow motion, brass chord. A miss is quieter and different: impact by material. The weapon itself: strong recoil that returns by itself, muzzle flash, cases, light on the surroundings.
 Nothing may hide the next enemy: effects are bright and gone in under half a second.
 
-## Contract: `Source/SpeedSeatFlight/FootState.h`. Lead owns it; ask for changes in `Saved/Overhaul/fort/changes.md`.
-| who | files | task |
-|---|---|---|
-| fort_combat | FootFight.*, FootFightTests.cpp, keys (FlightControls, ControlRows), WalkPawn hooks | phases, waves count, weapons, traces, aim help, recoil of the view, player's health, combo and points, slow motion, waking up; `-foottest=<pose>`, a computer player `-footpilot` that plays the whole round with the real rules |
-| fort_life | FootEnemies.*, FootEnemyTests.cpp, FortLife hooks | who comes out where, ways (FFlGround), cover points from the map, squads, aim and miss rules, reactions to hits, giving up; draws the figures; hides the normal crowd during the fight |
-| fort_people | figures, clips | clips: aim_stand, shoot_stand, aim_crouch, hide_crouch, run_gun, flinch_front/back/left/right, flinch_head, tumble_front/back/left/right (ends lying, one shot), thrown (blunderbuss), sit_dazed, hands_up, shout, get_up; the toy-like weapon in the hands (gear bit), helmet as removable gear plus a loose helmet mesh, a heavy (big, padded) and the officer with a megaphone |
-| fort_vehicles | models under Content/Flight/Fort/Foot | what the player holds, seen from 40 cm: Knatterbüchse, Donnerbüchse, Knallkokosnuss, both arms with sleeves and gloves in first person, moving parts separate (bolt, magazine, hammer, drum); FootHands.*: sway, bob, recoil, reload, change, throw, aim, run; own field of view, never through walls |
-| fort_effects | FootFx.*, FootSound.*, sprites, sounds | muzzle flash and light, streaks, enemy balls, hit sparks, helmet flying, stars, impacts by material, marks, coconut bang; all sounds listed above with 3 to 5 variants each, plus voices (grunts, shouts, made-up cheerful language, no real one) |
-| fort_map | FootHud.cpp | crosshair with spread, hit markers, points, combo, ammunition, health edge, arrow to who shot, enemies on the minimap (only who shot or was seen), wave and win messages, short lesson of the keys at the start |
+## Where what is
+| file | what |
+|---|---|
+| `Source/SpeedSeatFlight/FootTypes.h`, `FootRules.*` | the rules as plain C++ without Unreal's world: weapons, enemies, waves, health, combo, slow motion. All numbers to tune are at the top of `FootRules.h` |
+| `FootFight.*` | puts them into the world: input, traces, ground, camera (kick, sights, falling over), computer player |
+| `FootFigures.cpp`, `FootFx.cpp`, `FootHud.cpp` | soldiers, helmets and the weapon in the hands; everything a shot or hit sets off (sprites, sounds); displays |
+| `FootState.*` | copy of the state and events for others to listen to |
+| `Tools/fort_people_foot.py` | seven clips of the soldiers (`foot_*`), always the last rows; place of the weapon in their hands = `GunOf` in `FootFigures.cpp` |
+| `Tools/build_foot_models.py`, `Content/Python/import_foot_models.py` | weapons, hands, coconut, helmet into `/Game/Flight/Fort/Foot` |
+| `Tools/make_foot_audio.py` | all sounds, `Content/Data/audio/fort_foot_*.ssad`; loudness in `FortSound.cpp`, `Foot[]` |
+| `Tools/foot_desk/` | `play.cpp` plays the rules without Unreal, `pics.py <name> [seconds] [every] [from]` lets the computer player fight in the game and makes a sheet of pictures |
 
-## State of this file
-A first draft of 31.12., 21:20 by the thread of the military island: written, nothing of it built or tried yet. The thread "Build on-foot island combat" owns it
-now and may change everything, names and table of owners included. `FootState.h` / `.cpp` belong to it; nothing uses them yet.
+Hooks elsewhere are small: `CessnaPawn.cpp` (view, keys), `WalkPawn.cpp` (`WalkEye`, `StandAt`, `TurnWalk`), `FlightHUD.cpp`, `FortEffects.cpp` (sprites), `FortLife.cpp`
+(the peaceful crowd is indoors meanwhile), `FortSound.*` (`PlayFoot`), `ControlRows.h`.
+
+Tests: `-aircraft=zufuss -footfight` starts at the camp, `-footpilot` also plays; `-footpics=<dir> -footevery=<s> -footfor=<s>`. Always with `-telemetryport=20999`.
+After new clips: `blender -b -P Tools/build_fort_people.py -- --bones` (all figures, 10 minutes), then `import_fort_people.py`; `Tools/out/fort_people` must be complete before.
+
+## Open
+See the list in the thread's memory note `foot-combat.md`; not yet done: speed on Niedrig, a person's judgement of sound and difficulty, a package.

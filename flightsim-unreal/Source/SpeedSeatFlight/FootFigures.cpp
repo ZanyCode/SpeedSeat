@@ -228,7 +228,7 @@ void UFootFight::ShowHands(float Dt)
 		if (C->IsVisible() != bThis) C->SetVisibility(bThis);
 		if (!bThis) continue;
 		// from the eye, cm: ahead, right, up. The mesh has its grip at the origin and the sights 9.2 (blunderbuss 10.4) above it
-		FVector At = FMath::Lerp(FVector(34, 13, -15), FVector(30, 0, K == 1 ? -10.4 : -9.2), Aim);
+		FVector At = FMath::Lerp(FVector(34, 13, -15), FVector(36, 0, K == 1 ? -10.4 : -9.2), Aim);
 		At += FVector(-7.0 * KickBack, FMath::Sin(BobAt) * 0.9 * Bob - Sway * 0.5 * (1.f - Aim), FMath::Abs(FMath::Cos(BobAt)) * 0.9 * Bob - SwayY * 0.4 * (1.f - Aim));
 		FRotator R(7.f * KickBack * (1.f - 0.8f * Aim), Sway * 0.8f * (1.f - Aim), Sway * 1.4f);
 		if (P.Switch > 0.f)

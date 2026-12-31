@@ -28,14 +28,14 @@ def material():
         g = B.hlsl(m, """float3 p = LWCToFloat(Q);
 float a = sin(p.z * 9.0 + sin(p.x * 0.7) * 2.0 + sin(p.y * 6.0) * 1.5) * 0.5 + sin(p.z * 23.0 + sin(p.x * 1.3 + 2.0) * 3.0) * 0.3;
 float b = frac(sin(dot(floor(p * 14.0), float3(12.9, 78.2, 37.7))) * 43758.5) - 0.5;
-return UV.x > 0.5 ? b * 0.10 : a * 0.16 + b * 0.10;""", {"Q": q, "UV": uv}, "FLOAT1", x=-600, y=450)
+return UV.x > 0.05 ? b * 0.07 : a * 0.11 + b * 0.07;""", {"Q": q, "UV": uv}, "FLOAT1", x=-600, y=450)
         base = B.hlsl(m, "return V.rgb * (1.0 + G);", {"V": v, "G": g}, x=-400)
         B.out(m, base, MP.MP_BASE_COLOR)
         B.out(m, B.hlsl(m, "return UV.x;", {"UV": uv}, "FLOAT1", y=200), MP.MP_METALLIC)
         B.out(m, B.hlsl(m, "return clamp(1.0 - UV.y - G * 0.6, 0.15, 0.95);", {"UV": uv, "G": g}, "FLOAT1", y=300), MP.MP_ROUGHNESS)
         B.out(m, B.hlsl(m, "return A;", {"A": (v, "A")}, "FLOAT1", y=600), MP.MP_AMBIENT_OCCLUSION)
         B.out(m, B.bounce_light(m, base, occ=(v, "A")), MP.MP_EMISSIVE_COLOR)
-    return kit.cached("M_Foot", ("foot things", 1), make)
+    return kit.cached("M_Foot", ("foot things", 2), make)
 
 
 def main():
@@ -43,7 +43,7 @@ def main():
     sme = unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem)
     for f in sorted(glob.glob(os.path.join(B.TOOLS_OUT, "foot", "SM_*.fbx"))):
         name = os.path.splitext(os.path.basename(f))[0]
-        new, stamp, now = kit._stamp("foot_" + name, [f], ";1")
+        new, stamp, now = kit._stamp("foot_" + name, [f], ";2")
         if not new and B.EAL.does_asset_exist(f"{HOME}/{name}"):
             continue
         mesh = kit._import(f, HOME)
