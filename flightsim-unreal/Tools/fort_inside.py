@@ -41,7 +41,7 @@ def room(k, x0, x1, y0, y1, z0, z1, wall=WALL, floor=LINO, ceil=CEIL, doors=None
     doors, H_ = doors or {}, z1 - z0
     k.quiet += 1
     g, area = k.grid, (x1 - x0) * (y1 - y0)
-    k.grid = min(g, 0.42 if area < 130 else 0.62 if area < 400 else 1.0)                  # fine enough for the shadows under the furniture
+    k.grid = min(g, 0.30 if k.mood and area < 130 else 0.42 if area < 130 else 0.62 if area < 400 else 1.0)                  # fine enough for the shadows under the furniture
     k.poly([(x0, y0, z0), (x1, y0, z0), (x1, y1, z0), (x0, y1, z0)], floor)
     k.grid = g
     if ceil:
@@ -278,6 +278,7 @@ def bunker(k):
     k.closed = lambda p: p.x > 30.0              # daylight only in the entrance; the crew's rooms are a mesh of their own
     k.grid = 1.15
     TX = 28.0
+    k.mood = lambda v: 0.85 * max(0.0, min(1.0, (29.0 - v.x) / 3.0))
     # entrance tunnel, vaulted
     w, h = 2.6, 4.6
     k.quiet += 1
@@ -419,14 +420,45 @@ def lagezentrum(k, x0, x1, y0, y1):
     tapes(k, 58.6, 59.7, 8.6, 12.0)
 
 
+@quiet
+def services(k, x0, x1, y0, y1, H, sw, lamps, pipe=True):
+    """what runs along the walls of a lived-in room: conduit from the switch at x = sw to the lamps with boxes and clips, sockets, two heating pipes with clamps and a radiator"""
+    C_, B_ = S("f_wall", 0.40, 0.39, 0.34), S("f_vinyl", 0.09, 0.085, 0.075)
+    yw, zc = y1 - 0.02, H - 0.02
+    k.pipe([(sw, yw, 1.32), (sw, yw, H - 0.16)], 0.011, C_, 6)
+    k.box(sw - 0.06, sw + 0.06, y1 - 0.05, y1, H - 0.28, H - 0.16, C_, bottom=True)
+    ym = -6.4 if len(lamps) == 1 else (y0 + y1) / 2
+    for x in lamps:
+        a, b = sorted((sw, x))
+        k.pipe([(sw, yw - 0.02, H - 0.2), (x, yw - 0.02, H - 0.2)], 0.010, C_, 6)
+        k.pipe([(x, yw - 0.02, H - 0.2), (x, yw - 0.02, zc), (x, ym, zc)], 0.010, C_, 6)
+        for i in range(int((b - a) / 0.9)):
+            k.box(a + 0.5 + i * 0.9, a + 0.53 + i * 0.9, y1 - 0.055, y1, H - 0.215, H - 0.185, METAL, bottom=True)
+        for i in range(3):
+            k.box(x - 0.03, x + 0.03, y1 - 0.8 * (i + 1), y1 - 0.8 * (i + 1) + 0.025, H - 0.035, H, METAL, bottom=True)
+    for x in (x0 + 1.9, x1 - 2.6):                                                # sockets with their conduit
+        k.box(x - 0.045, x + 0.045, y0, y0 + 0.045, 0.34, 0.43, B_, bottom=True)
+        k.pipe([(x, y0 + 0.018, 0.43), (x, y0 + 0.018, H - 0.40 if pipe else H)], 0.009, C_, 5)
+    if pipe:
+        for z_, r_, c_ in ((H - 0.16, 0.034, S("f_steel", 0.42, 0.40, 0.33)), (H - 0.28, 0.026, S("f_steel", 0.36, 0.09, 0.05))):
+            k.pipe([(x0 + 0.02, y0 + 0.09, z_), (x1 - 0.02, y0 + 0.09, z_)], r_, c_, 8)
+            for i in range(int(x1 - x0) // 2 + 1):
+                k.box(x0 + 0.7 + 2 * i, x0 + 0.74 + 2 * i, y0, y0 + 0.135, z_ - r_ - 0.012, z_ + r_ + 0.012, IRON, bottom=True)
+        xr = x0 + 0.09                                                            # radiator under the poster
+        for i in range(11):
+            k.box(x0 + 0.05, x0 + 0.17, y0 + 1.9 + i * 0.085, y0 + 1.96 + i * 0.085, 0.16, 0.78, S("f_steel", 0.50, 0.48, 0.40), bottom=True)
+        k.pipe([(xr + 0.02, y0 + 1.95, 0.2), (xr + 0.02, y0 + 1.6, 0.2), (xr + 0.02, y0 + 1.6, H - 0.3)], 0.018, S("f_steel", 0.42, 0.40, 0.33), 6)
+
+
 def crew(k, y1):
     """dormitory, mess, commander's office, store: on the west... right-hand side of the corridor"""
     y0 = y1 - 8.0
     H = 2.9
-    k.grid = 0.6
+    k.grid = 0.5
     D = dict(reveal=False)
+    k.mood = lambda v: 1.0 if v.y < y1 + 0.02 else 0.0
     # dormitory
-    room(k, 31.0, 44.0, y0, y1, 0, H, floor=S("f_plank", 0.62, 0.50, 0.36), doors={"y+": [(37.0, 38.6, 2.3)]}, **D)
+    room(k, 31.0, 44.0, y0, y1, 0, H, floor=S("f_plank", 0.62, 0.50, 0.36), wall=S("f_old", 0.66, 0.67, 0.58), band=S("f_old", 0.10, 0.20, 0.24), doors={"y+": [(37.0, 38.6, 2.3)]}, **D)
     for i, x in enumerate((32.4, 34.8, 37.2, 39.6, 42.0)):
         bed(k, x, y0 + 1.05, 0, 90, ((0.13, 0.17, 0.10), (0.10, 0.16, 0.24), (0.34, 0.10, 0.06))[i % 3], i == 2)
     for i, x in enumerate((32.4, 34.6, 41.0, 43.0)):
@@ -507,8 +539,16 @@ def crew(k, y1):
         for s in ((-0.13, 0.13) if i in (3, 4) else (0.0,)):                         # pegs
             k.box(x + s - 0.008, x + s + 0.008, yy - 0.012, yy + 0.012, q - 0.05, q + 0.03, S("wood", 0.9, 0.7, 0.45), bottom=True)
     k.quiet -= 1
+    services(k, 31.0, 44.0, y0, y1, H, 36.75, (34.5, 40.5))
+    services(k, 45.0, 57.0, y0, y1, H, 49.75, (48.0, 53.6), pipe=False)
+    services(k, 58.0, 66.0, y0, y1, H, 60.75, (62.0,), pipe=False)
+    k.plate("exit", (37.8, y1 - 0.03, 2.56), X, Z, w=0.85)
+    k.plate("exit", (50.9, y1 - 0.03, 2.56), X, Z, w=0.85)
+    k.plate("wash", (45.03, -3.3, 1.75), Y, Z, w=0.75)
+    k.plate("smoke", (40.6, y1 - 0.03, 1.75), X, Z, w=1.0)
+    k.plate("menu", (35.6, y1 - 0.03, 1.60), X, Z, h=0.62)
     # mess with kitchen, and a game of chess
-    room(k, 45.0, 57.0, y0, y1, 0, H, floor=TILE, wall=S("f_old", 0.66, 0.62, 0.47), band=S("f_tile", 0.80, 0.80, 0.76), bh=1.5, doors={"y+": [(50.0, 51.8, 2.3)]}, **D)
+    room(k, 45.0, 57.0, y0, y1, 0, H, floor=TILE, wall=S("f_wall", 0.74, 0.67, 0.50), band=S("f_tile", 0.80, 0.80, 0.76), bh=1.5, doors={"y+": [(50.0, 51.8, 2.3)]}, **D)
     for x in (48.0, 53.6):
         k.tube(x, -5.0, H, "y", 1.5, 3.6, (1.0, 0.90, 0.70))
     k.box(45.05, 45.75, y0 + 0.1, y1 - 3.2, 0, 0.92, S("smooth", 0.34, 0.35, 0.33))          # range
@@ -609,7 +649,7 @@ def crew(k, y1):
         chair(k, x + 0.1, y + 0.9, 0, -70)
         k.lamp((x, y, 2.3), 0.7)
     # office: notice board with the excuses, hammock above the desk
-    room(k, 58.0, 66.0, y0, y1, 0, H, floor=S("f_plank", 0.52, 0.38, 0.25), wall=S("f_old", 0.55, 0.47, 0.31), band=S("f_plank", 0.42, 0.29, 0.19), doors={"y+": [(61.0, 62.4, 2.3)]}, **D)
+    room(k, 58.0, 66.0, y0, y1, 0, H, floor=S("f_plank", 0.52, 0.38, 0.25), wall=S("f_old", 0.36, 0.43, 0.34), band=S("f_plank", 0.42, 0.29, 0.19), doors={"y+": [(61.0, 62.4, 2.3)]}, **D)
     k.tube(62.0, -6.4, H, "x", 1.5, 4.0, (1.0, 0.86, 0.62))
     chair(k, 61.8, -9.6, 0, 90, S("cloth", 0.20, 0.045, 0.03))
     k.quiet += 1
@@ -810,7 +850,8 @@ PATH = [(84.4, 0.0, 0.0), (286.0, 120.0, 22.0), (286.0, 260.3, 40.0)]
 
 def tunnel(k):
     k.inside = k.closed = True
-    k.grid = 2.4
+    k.grid = 1.8
+    k.mood = lambda v: 0.7
     w, prof = 2.0, [(-2.0, 0.0), (-2.0, 2.1)] + [(2.0 * math.cos(math.pi - math.pi * i / 14), 2.1 + 1.25 * math.sin(math.pi * i / 14)) for i in range(1, 14)] + [(2.0, 2.1), (2.0, 0.0)]
     P = [Vector(p) for p in PATH]
     D = [Vector((b - a).to_2d()).normalized() for a, b in zip(P[:-1], P[1:])]
@@ -1049,6 +1090,14 @@ def silo_top(k):
     """collar of the shaft, two sliding halves of the lid pushed apart on rails, railing with an opening where the stairs arrive"""
     n = 48 if k.lod == 0 else 24 if k.lod == 1 else 12
     ring(k, 8.5, 14.5, -1.2, 0.02, n, CON2.but(dirt=False))
+    from fort_outside import bank, dust
+    C_ = [(14.5 * math.cos(2 * math.pi * i / 32), 14.5 * math.sin(2 * math.pi * i / 32)) for i in range(32)]
+    dust(k, C_, 0.045, 0.7, 1.0)
+    bank(k, C_, 2.6, 0.10, 0.0, step=3.0, seed=2)
+    for s in (-1, 1):                                                                              # sand under the lids and along the rails
+        y0, y1 = sorted((s * 14.6, s * 25.4))
+        for x in (-9.6, 9.6):
+            bank(k, [(x + 0.35, y0 + (0.1 if s > 0 else -1.6)), (x + 0.35, y1 + (1.6 if s > 0 else 0)), (x - 0.35, y1 + (1.6 if s > 0 else 0)), (x - 0.35, y0 + (0.1 if s > 0 else -1.6))], 1.1, 0.07, 0.0, step=2.5, seed=x)
     a1 = -math.pi / 2 + 0.55 + 2 * math.pi * (5 / 24)                                              # end of the stairs
     for i in range(n):
         a, b = 2 * math.pi * i / n, 2 * math.pi * (i + 1) / n
@@ -1309,19 +1358,29 @@ def pen_house(k):
     SQ = [(6.5, -6.5), (6.5, 6.5), (-6.5, 6.5), (-6.5, -6.5)]                                              # earth heaped against it
     m_ = 14 if k.lod < 2 else 2
     ring_ = []
+    from check_fort_buildings import H as H_
+    from fort_buildings_places import PEN_STAIRS as P_
     for (ax, ay), (bx, by) in zip(SQ, SQ[1:] + SQ[:1]):
         for i in range(m_):
             x, y = ax + (bx - ax) * i / m_, ay + (by - ay) * i / m_
             u = 0.22 * math.sin(3.1 * x + 1.7 * y) + 0.12 * math.sin(5.3 * y - 2.0 * x)
-            c_ = 0.62 if ax == bx == 6.5 and abs(y) < 1.7 else 0.0                                       # cut for the steps
+            c_ = 0.95 if ax == bx == 6.5 and abs(y) < 2.1 else 0.0                                       # cut for the steps
             far = 1.5 * math.sin(0.9 * x + 0.7 * y) + 0.8 * math.sin(2.3 * x - 1.9 * y)
             ox, oy = (math.copysign(1, x) if abs(x) > 6.4 else 0.0), (math.copysign(1, y) if abs(y) > 6.4 else 0.0)
             l_ = math.hypot(ox, oy)
-            ring_.append([(x + ox / l_ * d, y + oy / l_ * d, z) for d, z in ((-0.05, -0.42 + 0.5 * u - 0.3 * c_), (0.9 + u, -0.62 + 0.4 * u - c_), (3.6 + u, -1.75 + 0.6 * u - c_), (7.0 + 0.5 * far, -3.4 + 0.2 * far), (11.0 + far, -5.8))])
+            row = []
+            for d, z in ((-0.05, -0.10 + 0.16 * u - 0.5 * c_), (0.8 + 0.6 * u, -0.26 + 0.3 * u - c_), (2.6 + u, -0.95 + 0.6 * u - c_), (5.0 + 0.3 * far, -2.1 + 0.15 * far), (8.0 + 0.6 * far, -3.6), (11.5 + far, -5.2), (15.5 + 1.3 * far, -7.4)):
+                px, py = x + ox / l_ * d, y + oy / l_ * d
+                g_ = H_(P_[0] + px, P_[1] - py) - P_[2]                              # runs out into the slope in a curve, not in an edge
+                w_ = 1.3
+                t_ = max(0.0, min(1.0, 0.5 + 0.5 * (z - g_ + 0.06) / w_))
+                h_ = g_ - 0.06 + (z - g_ + 0.06) * t_ + w_ * t_ * (1 - t_) * 0.5
+                row.append(((px, py, h_), 0.0 if d > 11 else max(0.0, min(1.0, (h_ - g_ - 0.15) / 1.1))))
+            ring_.append(row)
     for A_, B_ in zip(ring_, ring_[1:] + ring_[:1]):
-        for j in range(4):
-            F_ = (1.0, 0.85, 0.22, 0.0, 0.0)
-            k.poly([A_[j], A_[j + 1], B_[j + 1], B_[j]], EARTH, smooth=True, ao=1.0, fall=[F_[j], F_[j + 1], F_[j + 1], F_[j]])
+        for j in range(6):
+            q_ = [A_[j], A_[j + 1], B_[j + 1], B_[j]]
+            k.poly([t[0] for t in q_], EARTH, smooth=True, ao=1.0, fall=[t[1] for t in q_])
     for sx in (-1, 1):
         for sy in (-1, 1):                                                                               # corners the ring below leaves open
             t = [(6.5 * sx, 6.5 * sy, 0.0)] + [(x, y, 0.0) for x, y in ((6.5 * sx, 6.5 * sy * 0.7), (6.5 * sx * 0.7, 6.5 * sy))]
@@ -1351,7 +1410,7 @@ def pen_house(k):
         a, b = 2 * math.pi * i / n, 2 * math.pi * (i + 1) / n
         m = math.atan2(math.sin((a + b) / 2), math.cos((a + b) / 2))
         lo = 2.4 if abs(m) * R < 1.0 or (k.lod == 2 and abs(m) < 0.3) else 0.0
-        k.poly([(R * math.cos(a), R * math.sin(a), lo), (R * math.cos(b), R * math.sin(b), lo), (R * math.cos(b), R * math.sin(b), 3.4), (R * math.cos(a), R * math.sin(a), 3.4)], SAND)
+        k.poly([(R * math.cos(a), R * math.sin(a), lo), (R * math.cos(b), R * math.sin(b), lo), (R * math.cos(b), R * math.sin(b), 3.4), (R * math.cos(a), R * math.sin(a), 3.4)], SAND, [(R * a, lo), (R * b, lo), (R * b, 3.4), (R * a, 3.4)])
     c = 2 * math.pi / n                                                                                   # frame of the door through the wall
     for t in (-c, c):
         p = [(4.55 * math.cos(t), 4.55 * math.sin(t), 0), (5.12 * math.cos(t), 5.12 * math.sin(t), 0)]

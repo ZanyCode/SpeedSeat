@@ -269,7 +269,8 @@ class FK(kitmesh.K):
 
     def yard(self, vs, a, kind=0, z=0.02):
         """flat piece of ground; a: how much of it is there, for each corner (0 at a ragged edge)"""
-        f = kitmesh.K.poly(self, [(x, y, z) for x, y in vs], St("smooth", dirt=False), [(x, y) for x, y in vs], ao=1.0)
+        zs = z if isinstance(z, (list, tuple)) else [z] * len(vs)
+        f = kitmesh.K.poly(self, [(x, y, h) for (x, y), h in zip(vs, zs)], St("smooth", dirt=False), [(x, y) for x, y in vs], ao=1.0)
         if f:
             f.material_index = 7
             for l, v in zip(f.loops, a):
@@ -375,6 +376,7 @@ class FK(kitmesh.K):
         self.lamp(p + n * 0.45, power * 1.25, col, 1.05)                    # wide: a point this close to the wall lit single corners of the mesh
 
     rays = 28
+    mood = None                                                       # function of a point: 0 plain .. 1 strong contrast
 
     def bake(self, ob, rays=None, bounce=True):
         """light of the lamps and of the sky on every face of a room"""
@@ -464,6 +466,8 @@ class FK(kitmesh.K):
                     g = Vector((0, 0, 0))
                     spin = rnd.uniform(0, 6.28)
                     near = close = 0.0
+                    under = any(abs(q.x - v.x) < 1.0 and abs(q.y - v.y) < 1.0 and v.z - 0.6 < q.z < v.z for q, *_ in self.lamps) if n.z < -0.7 else False
+                    top_, m_ = n.z < -0.7, self.mood(v) if self.mood else 0.0
                     for th, ph in D:
                         d = n * math.cos(th) + (t * math.cos(ph + spin) + b * math.sin(ph + spin)) * math.sin(th)
                         loc, _, fi, dist = tree.ray_cast(s, d, 160.0)
@@ -472,8 +476,12 @@ class FK(kitmesh.K):
                         elif loc is None:
                             sky += 1.0 if d.z > 0.0 else 0.35
                         else:
-                            near += max(0.0, 1.0 - dist / 0.9)
-                            close += max(0.0, 1.0 - dist / 0.35)
+                            if top_ and dist < 0.32 and under:                          # housing of the lamp, a sign: no black blot round it
+                                g += Vector((0.20, 0.18, 0.14))
+                                continue
+                            if fi >= len(own) or me.polygons[fi].material_index != 3:
+                                near += max(0.0, 1.0 - dist / 0.9)
+                                close += max(0.0, 1.0 - dist / 0.35)
                             if fi >= len(own):
                                 g += Vector((0.05, 0.045, 0.035))
                             elif own[fi]:
@@ -483,11 +491,20 @@ class FK(kitmesh.K):
                                 a = albedo[fi]
                                 g += Vector((q.x * a.x, q.y * a.y, q.z * a.z))
                     k = 1.0 / rays
-                    amb = self.ambient * (1.0 - 0.75 * near * k)
-                    e = (e + g * k * 1.7 + Vector((amb, amb, amb))) * (1.0 - (0.34 if n.z > -0.7 else 0.12) * min(1.0, 1.5 * close * k))        # a little darker where things touch: more spread over the coarse mesh as a smudge
+                    amb = self.ambient * (1.0 - 0.75 * near * k) * (1.0 - 0.35 * m_)
+                    e = (e + g * k * 1.7 + Vector((amb, amb, amb))) * (1.0 - (0.05 if top_ else 0.34 + 0.30 * m_) * min(1.0, 1.5 * close * k))        # a little darker where things touch: more spread over the coarse mesh as a smudge
+                    if m_:                                               # rooms with a mood: pools of light under the lamps, dark corners, shadow below the furniture
+                        e *= max(0.22, min(1.9, (e.x + e.y + e.z) / 1.26)) ** (0.50 * m_)
+                        if n.z > 0.7:
+                            e *= 1.0 - 0.50 * m_ * min(1.0, 1.7 * near * k)
                     memo[key] = (e.x, e.y, e.z, sky * k)
                     if p.area > 0.03:                                    # behind a board, a clock, a pipe on the wall: dark, but the coarse mesh would smear it out over half a metre
-                        o_ = tree.ray_cast(v + (p.center - v) * 0.01 + n * 0.002, n, 0.14)
+                        o_ = tree.ray_cast(v + (p.center - v) * 0.01 + n * 0.002, n, 0.24 if top_ else 0.14)
+                        if o_[0] is None and abs(n.z) < 0.3:                # right beside the edge of a board as well
+                            for du, dw in ((0.07, 0), (-0.07, 0), (0, 0.07), (0, -0.07)):
+                                o_ = tree.ray_cast(v + t * du + b * dw + n * 0.002, n, 0.09)
+                                if o_[0] is not None:
+                                    break
                         if o_[0] is not None:
                             hid.add(key)
                 near_.setdefault(i, []).append((li, key))

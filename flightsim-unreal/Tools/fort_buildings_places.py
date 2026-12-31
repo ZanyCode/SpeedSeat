@@ -41,13 +41,13 @@ PROPS = [
     ("shade", -488, 176, 0), ("shade", -400, 236, 90), ("shade", -557.5, 212, 0), ("shade", -482, 588, 0), ("shade", -249, -150, 90),
     ("crates", -500, 152, 60), ("crates", -484, 470, 20), ("crates", -536, 500, 90), ("crates", -390, 232, 30), ("crates", -405, 610, 0),
     ("container_b", -546, 588, 90), ("container_a", -546, 598, 90), ("container_c", -239, -238, 0), ("container_d", -239, -206, 0),
-    ("kit:crate_stack", -262, -235, 0), ("kit:crate_stack", -238, -300, 40), ("nets", -206, -95, 0), ("nets", -205, -430, 30),
+    ("pallets", -262, -235, 0), ("pallets", -238, -300, 40), ("nets", -206, -95, 0), ("nets", -205, -430, 30),
     *[("tent", -527, 52 + 8.5 * i, 0) for i in range(5)], *[("tent", -506, 52 + 8.5 * i, 180) for i in range(5)],
     ("kit:bench", -519.5, 60, 0), ("kit:bench", -519.5, 77, 0), ("crates", -516.5, 95, 10), ("drums", -516, 46, 0), ("shade", -516.5, 68.5, 90), ("kit:laundry_line", -513.6, 81, 0), ("bin_", -512.5, 60.5, 0), ("planter", -522.6, 56.2, 0), ("planter", -510.4, 73.2, 0), ("signpost", -521.5, 48, 30), ("crates", -521.5, 90.5, 70),
     ("veg", -514, 153, 0), ("veg", -514, 160, 0), ("crates", -503, 113.5, 0), ("drums", -503.5, 147, 40),
-    ("shade", -548, -38, 0), ("shade", -430, -34, 0), ("crates", -453, -20, 0), ("planter", -434, 58, 0), ("planter", -446, 98, 0),
-    ("container_b", -470, 464, 0), ("container_c", -470, 468, 0), ("container_a", -478.5, 466, 90), ("shade", -425, 470, 0), ("crates", -416, 480, 30), ("drums", -432, 462, 0), ("kit:trestles", -456, 560, 0), ("tyres", -497, 550, 40), ("crates", -497, 490, 0),
-    ("container_d", -232, -268, 0), ("container_b", -232, -272.6, 0), ("container_c", -230, -334, 90), ("container_a", -225, -334, 90), ("kit:crate_stack", -218, -286, 20), ("kit:crate_stack", -229, -345, 70),
+    ("shade", -548, -38, 0), ("shade", -430, -34, 0), ("crates", -455.5, -23.8, 0), ("planter", -434, 58, 0), ("planter", -446, 98, 0),
+    ("container_b", -470, 464, 0), ("container_c", -470, 468, 0), ("container_a", -478.5, 466, 90), ("shade", -425, 470, 0), ("crates", -416, 480, 30), ("kit:trestles", -456, 560, 0), ("tyres", -497, 550, 40), ("crates", -497, 490, 0),
+    ("container_d", -232, -268, 0), ("container_b", -232, -272.6, 0), ("container_c", -230, -334, 90), ("container_a", -225, -334, 90), ("pallets", -218, -286, 20), ("pallets", -229, -345, 70),
     ("crates", -229, -290, 15), ("crates", -219, -338, 65), ("nets", -208, -285, 0), ("nets", -212, -350, 90), ("drums", -224, -318, 70), ("kit:lamp_post", -246, -285, 0), ("shade", -262, -272, 0),
     ("drums", -500, 541, 0), ("drums", -462, 648, 90), ("drums", -209, -300, 0), ("crates", -259, -205, 80), ("drums", -260.5, -252, 0), ("tyres", -262, -257.5, 0), ("crates", -227, -341, 0), ("nets", -235.5, -262, 40), ("drums", -227.5, -268.5, 0), ("drums", -726, 560, 0), ("drums", -455, -30, 30),
 ]
@@ -75,7 +75,7 @@ for _x, _y, _fx, _fy, _back, _front in ((-560.5, -20, 5.5, 15.5, 1, 1), (-560.5,
         WALL_GRASS += [(_x + _fx + _r.uniform(0.3, 0.7), _y + _s * _r.uniform(5.0, 15.0)) for _s in (-1, 1) for _ in range(9)]
 # ---- what makes the base dense: (mesh, x, y, yaw[, height above the ground]); python Tools/plan_fort_base.py checks and draws it
 FLAT = {"turning", "aisle", "kerb", "bays_5", "bays_4"}                                                          # lies on the ground, may touch lanes and stand under vehicles
-FAR_CULL = {"store": 0, "barrack": 0, "carport": 0, "shed": 700, "container_a": 900, "container_b": 900, "container_c": 900, "container_d": 900, "crate_row": 700, "crate_row_b": 700, "fence_sec": 600, "fuel_point": 600, "gym": 450, "pipe_run": 350, "kerb": 300, "turning": 500, "aisle": 450, "cone": 160, "bays_5": 450, "bays_4": 450}
+FAR_CULL = {"store": 0, "barrack": 0, "carport": 0, "shed": 700, "container_a": 900, "container_b": 900, "container_c": 900, "container_d": 900, "crate_row": 700, "crate_row_b": 700, "fence_sec": 600, "fuel_point": 600, "gym": 450, "pipe_run": 350, "kerb": 300, "barrack_b": 0, "annex": 700, "lean_to": 700, "tank_stand": 600, "reels": 380, "sheet_fence": 600, "turning": 500, "aisle": 450, "cone": 160, "bays_5": 450, "bays_4": 450}
 _q = random.Random(77)
 
 
@@ -102,7 +102,7 @@ DENSE = [
     *[("drums", -262.5, y, 90) for y in (-160.0, -156.5, -153.0, -130.0, -126.5)], ("tyres", -262, -148, 0), ("tyres", -243.5, -100, 40), ("nets", -209, -178, 0), ("nets", -209, -174, 0), ("nets", -209, -138, 90),
     *[("fence_sec", -266.6, -447 + 10 * i, 0) for i in range(15)], *[("fence_sec", -266.6, -246 + 10 * i, 0) for i in range(18)],
     *[("kerb", -202.5, -395 + 10 * i, 0) for i in range(32)], ("signpost", -250.5, -296, 200),
-    *_stack(-220.0, -306.0, 0, 3, 0, 2.62), *_stack(-232.0, -307.0, 0, 3, 0, 2.62, 0.6), ("aisle", -252, -290, 0), ("aisle", -215, -160, 0), ("aisle", -247, -176, 0), ("turning", -229, -420, 90),
+    *_stack(-220.0, -306.0, 0, 3, 0, 2.62), *_stack(-232.0, -307.0, 0, 3, 0, 2.62, 0.6), 
     ("crate_row", -228, -284, 100), ("drums", -209.5, -345, 0), ("drums", -209.5, -341.5, 0), ("tyres", -217, -266, 20),
     # yard: marked bays, fuel point, wall of containers at the back, second open shed, fence
     ("bays_5", -414, 509.8, 0), ("bays_5", -414, 532.83, 0), ("bays_4", -452, 571.1, 0), ("bays_5", -430, 565, 0), ("fuel_point", -452.5, 642, 0),
@@ -112,10 +112,10 @@ DENSE = [
     *[("drums", -476 - 3.2 * i, 652.5, 0) for i in range(3)], *[("drums", -437, 655 + 1.7 * i, 0) for i in range(3)], *[("tyres", -494.5 - 3.4 * i, 596, 25 * i) for i in range(1)], ("tyres", -499, 545.5, 90), ("tyres", -531, 546, 10),
     *[("pipe_run", -482.0, 645 - 10 * i, 0) for i in range(3)], *[("kerb", -407.6, 620 + 10 * i, 0) for i in range(2)],
     *[("fence_sec", -561.5, 463 + 10 * i, 0) for i in range(20)], *[("fence_sec", -556 + 10 * i, 661.6, 90) for i in range(11) if i not in (6, 7, 8)], *[("fence_sec", -556 + 10 * i, 458.4, 270) for i in range(16) if i != 10],
-    ("turning", -473, 512, 0), ("turning", -463, 604, 0), ("tyres", -462.5, 541, 15), ("tyres", -466.5, 543.5, 80), ("tyres", -480, 553, 40), ("drums", -470.5, 551, 0),
+    ("tyres", -466.5, 543.5, 80), ("tyres", -480, 553, 40), ("drums", -470.5, 551, 0),
     *[("cone", -473 + 3.4 * math.cos(math.radians(a)), 512 + 5.0 * math.sin(math.radians(a)), a) for a in range(20, 380, 45)], *[("cone", -463 + 3.4 * math.cos(math.radians(a)), 604 + 5.0 * math.sin(math.radians(a)), a) for a in range(0, 360, 45)],
     *[("cone", -441.5, 556 + 3 * i, 9 * i) for i in range(3)], *[("cone", -460 - 2.6 * i, 632, 20 * i) for i in range(3)],
-    ("aisle", -439.2, 483.5, 0), ("aisle", -429.5, 526, 180), ("aisle", -440.5, 599, 0), ("crate_row", -404.5, 477.5, 0), ("cone", -424.5, 494, 10), ("cone", -424.5, 498, 30),
+    ("crate_row", -404.5, 477.5, 0), ("cone", -424.5, 494, 10), ("cone", -424.5, 498, 30),
     ("signpost", -408.5, 575, 160), ("signpost", -433, 612, 80),
     # camp: more houses at the edges, sports corner, washing, water pipe, sheds, kerbs round the parade ground, garden at the headquarters
     ("barrack", -560.5, 130, 0), ("barrack", -391.5, 85, 180), ("barrack", -391.5, 34, 180), ("store", -556.0, 272, 0), ("carport", -497.0, 283, 270), ("carport", -470.0, 283, 270),
@@ -129,9 +129,55 @@ DENSE = [
     ("crates", -497, 268, 0), ("drums", -484, 276, 0), ("tyres", -511, 284, 0), ("crates", -541, 262, 90), ("crate_row", -541.5, 283, 90), ("drums", -574, 145, 90), ("crates", -574, 180, 0), ("shade", -455, 258, 0), ("kit:bench", -449, 254, 0),
     ("signpost", -410.5, 178, 200), ("signpost", -482, 162, 60), ("bin_", -553, 118, 0), ("planter", -552.5, 133, 0), ("kit:bench", -552.6, 142, 0), ("bin_", -399.5, 72, 0), ("planter", -399.5, 88, 0), ("bin_", -399.5, 21, 0), ("planter", -399.5, 37, 0),
 ]
+# ---- the dense places: things that lean on a wall, stand in its corner or are fenced in; the lanes in between are written down in changes.md
+def _shelter(y):
+    """both sides of a shelter's front, against the wing walls"""
+    a = {655: ("tank_stand", "crate_row", "reels", "pallets"), 710: ("pallets", "crate_row_b", "tank_stand", "drums"), 765: ("reels", "crate_row", "pallets", "tank_stand"), 820: ("pallets", "crate_row_b", "drums", "reels")}[y]
+    return [(a[0], -738.6, y - 17.5, 90 if a[0] == "tank_stand" else 0), (a[1], -738.8, y + 19.0, 90), (a[2], -738.8, y - 22.0, 90 if a[2] == "tank_stand" else 20), (a[3], -742.6, y + 16.6, 90 if a[3] == "tank_stand" else 200)]
+
+
+DENSE += [
+    # workshop: annex and lean-to on three sides, scrap place behind a fence of old sheets
+    ("annex", -516.0, 535.6, 0), ("lean_to", -512.5, 504.4, 180), ("lean_to", -521.6, 511.0, 90), ("annex", -521.6, 527.0, 90), ("tank_stand", -508.8, 542.6, 0), ("reels", -523.0, 541.5, 0), ("pallets", -503.5, 500.5, 0), ("pallets", -527.2, 519.0, 80),
+    *[("sheet_fence", -531.0 + 5.0 * i, 550.5, 270) for i in range(5)], *[("sheet_fence", -533.5, 553.2 + 5.0 * i, 180) for i in range(3)],
+    ("container_a", -527.0, 553.6, 0), ("container_c", -527.0, 556.3, 0), ("container_b", -526.8, 555.0, 4, 2.60), ("tyres", -519.5, 555.0, 30), ("tyres", -518.0, 559.0, 100), ("reels", -513.0, 555.0, 40), ("crate_row_b", -525.0, 563.0, 0), ("pallets", -514.0, 561.5, 10), ("drums", -509.5, 553.0, 0),
+    # beside and behind the three lorries under repair
+    ("crate_row", -457.0, 483.5, 0), ("pallets", -451.0, 487.5, 0), ("reels", -461.0, 488.5, 60), ("crate_row_b", -457.5, 494.0, 0), ("drums", -449.5, 492.0, 0), ("tyres", -453.0, 512.5, 0), ("pallets", -453.5, 516.0, 90), ("drums", -439.0, 513.5, 90), ("crates", -453.0, 532.0, 90), ("drums", -439.0, 552.0, 90),
+    # yard, east and north: open sheds and fuel with what belongs to them
+    ("annex", -422.0, 617.2, 180), ("reels", -430.0, 632.0, 0), ("pallets", -430.5, 641.5, 0), ("pallets", -430.5, 646.0, 90), ("tank_stand", -494.5, 650.5, 0), ("reels", -527.5, 652.0, 0), ("lean_to", -539.0, 651.2, 0), ("pallets", -531.0, 629.0, 0), ("tank_stand", -526.0, 634.5, 90),
+    ("pallets", -481.5, 463.5, 0), ("lean_to", -431.5, 461.0, 0), ("pallets", -441.0, 463.0, 0), ("drums", -447.5, 463.0, 0),
+    # harbour: both stores with annexes, tanks and yards, more goods at the crane
+    ("lean_to", -252.0, -235.8, 180), ("annex", -249.5, -208.2, 0), ("tank_stand", -247.0, -243.0, 0), ("reels", -243.5, -246.5, 0),
+    ("lean_to", -255.0, -366.2, 0), ("annex", -253.5, -393.8, 180), ("tank_stand", -247.5, -399.5, 0), ("reels", -260.0, -403.5, 0), ("pallets", -254.0, -404.5, 0), ("pallets", -246.5, -362.0, 0), ("tyres", -246.5, -390.5, 20),
+    ("reels", -207.5, -262.0, 90), ("pallets", -207.5, -255.0, 0), ("pallets", -207.5, -251.0, 90), ("crate_row", -212.0, -241.0, 90), ("crate_row_b", -212.0, -250.5, 90), ("drums", -207.0, -245.0, 0), ("tyres", -207.5, -238.0, 0),
+    ("pallets", -214.5, -317.5, 0), ("reels", -214.5, -312.5, 0), *_stack(-221.5, -256.2, 0, 6, 0, 2.62, 0.9), *_stack(-228.2, -256.2, 0, 6, 0, 2.62, 0.7),
+    # block of containers between crane and goods, and what stands before it
+    *_stack(-221.5, -326.5, 0, 3, 0, 2.62, 1.0), ("crates", -214.0, -280.5, 30), ("drums", -213.0, -286.5, 20), ("crate_row_b", -224.5, -276.5, 0), ("sheet_fence", -209.0, -246.0, 0), ("sheet_fence", -209.0, -241.0, 0),
+    # camp, between mess and headquarters: stores hut with its yard, fenced on two sides
+    ("barrack_b", -512.0, -15.0, 90), ("lean_to", -508.0, -20.6, 180), ("tank_stand", -523.0, -22.5, 0), *[("sheet_fence", -537.0, -23.5 + 5.0 * i, 180) for i in range(9)], *[("sheet_fence", -534.4 + 5.0 * i, -26.2, 90) for i in range(8)],
+    ("crate_row", -531.5, 2.0, 90), ("reels", -533.0, 11.0, 0), ("pallets", -529.0, 15.5, 90), ("pallets", -533.0, 18.0, 0), ("container_d", -527.5, 21.0, 0), ("container_b", -527.5, 23.7, 0), ("crates", -522.0, 1.0, 0), ("shade", -503.0, 3.5, 0), ("drums", -496.0, -5.5, 0), ("crate_row_b", -507.0, 21.0, 0),
+    ("kit:laundry_line", -500.0, 13.5, 90), ("kit:bench", -517.0, -8.3, 90), ("planter", -508.8, -8.2, 0), ("planter", -515.2, -8.2, 40), ("bin_", -505.5, -8.2, 0), ("pallets", -494.5, -13.0, 0), ("tyres", -495.0, 20.0, 0),
+    ("annex", -512.0, 142.4, 0), ("tank_stand", -522.0, 122.0, 90), ("pallets", -522.0, 130.0, 0), ("pallets", -522.0, 134.0, 90), ("lean_to", -535.0, 49.0, 90), ("tank_stand", -533.5, 58.0, 90), ("reels", -533.0, 64.0, 0), ("pallets", -533.0, 70.0, 0), ("crate_row", -533.5, 80.0, 90),
+    ("crates", -493.0, 48.0, 0), ("shade", -493.0, 56.0, 0), ("pallets", -493.0, 63.0, 20), ("crate_row", -491.0, 72.0, 90), ("drums", -492.5, 80.0, 0),
+    ("lean_to", -391.5, -15.2, 180), ("crate_row", -411.0, -23.0, 0), ("container_b", -400.5, -21.5, 90), ("reels", -420.0, -24.5, 0), ("sheet_fence", -423.6, -24.0, 0),
+    ("fence_sec", -399.3, 463.6, 0), ("fence_sec", -399.3, 473.6, 0),
+    # camp: annexes at the free gables, courtyards closed by fences and hedges, rows along both roads
+    *[("annex", -560.5, y, 0) for y in (-4.6, 45.4, 95.4, 145.4)], *[("annex", -391.5, y, 180) for y in (18.4, 69.4)],
+    *[("sheet_fence", -381.6, y, 0) for y in (5.5, 10.5, 53.0, 65.5, 106.0, 111.0)], *[("sheet_fence", -531.8, 119.5 + 5.0 * i, 180) for i in range(5)], *[("sheet_fence", -566.5, y, 180) for y in (3.0, 8.0, 53.0, 58.0, 103.0, 108.0)],
+    ("tank_stand", -397.5, 10.0, 90), ("pallets", -387.0, 9.0, 0), ("reels", -391.0, 10.0, 0), ("pallets", -396.0, 54.5, 0), ("tank_stand", -396.5, 107.5, 90), ("drums", -392.0, 109.5, 0), ("reels", -393.0, 113.0, 0),
+    ("carport", -391.5, 141.0, 180), ("annex", -391.5, 130.2, 180), ("bays_4", -406.0, 139.0, 0), *[("sheet_fence", -386.5 - 5.0 * i, 155.0, 270) for i in range(4)], ("container_a", -388.0, 157.2, 0), ("container_c", -395.0, 157.2, 0), ("container_d", -391.5, 157.2, 0, 2.60), ("tyres", -401.0, 128.0, 0), ("pallets", -401.0, 152.0, 0), ("crate_row", -388.5, 122.5, 0), ("drums", -399.0, 122.5, 0),
+    *[("veg", x, y, 0) for x in (-448.0, -457.5) for y in (114.0, 121.0, 128.0)], ("shed", -453.0, 135.5, 90), ("tank_stand", -446.0, 135.0, 0), ("kit:bench", -442.0, 118.0, 0),
+    ("carport", -528.0, 178.0, 90), ("annex", -517.0, 178.0, 270), ("crate_row", -528.0, 170.0, 0), ("reels", -515.5, 172.0, 0), *_stack(-576.0, 190.0, 0, 6, 0, 2.62, 0.6), *_stack(-386.5, 238.0, 0, 8, 0, 2.62, 0.7), ("crate_row_b", -393.5, 246.0, 90), ("pallets", -392.5, 253.5, 0), ("reels", -393.0, 258.0, 0),
+    *_stack(-485.0, -37.5, 0, 2, 0, 2.62, 1.0), ("tank_stand", -487.0, -29.0, 0), ("pallets", -487.0, -24.0, 0), ("lean_to", -470.0, 2.5, 180),
+    # yard: the entrance in the fence and what stands beside it
+    ("wall", -463.0, 461.0, 0), ("wall", -449.0, 461.0, 0), ("crates", -462.5, 464.8, 0), ("drums", -459.8, 467.5, 0), ("pallets", -464.0, 470.5, 0), ("planter", -461.4, 459.6, 0), ("planter", -450.6, 459.6, 0),
+    # apron: every shelter has its goods against the wing walls, the way to the doors stays free
+    *[t for _, y in SHELTERS for t in _shelter(y)],
+]
 # hedges of low bushes: from, to
 HEDGES = [((-453, 10.5), (-444, 10.5)), ((-436, 10.5), (-427, 10.5)), ((-567, 105), (-555, 105)), ((-550.5, -31), (-550.5, -24)), ((-550.5, 113), (-550.5, 126)), ((-550.5, 136), (-550.5, 141)), ((-401, 21), (-401, 30)), ((-401, 90), (-401, 100)),
-          ((-449, -24.5), (-431, -24.5)), ((-430, 170), (-418, 170))]
+          ((-449, -24.5), (-431, -24.5)), ((-401, 38.5), (-401, 49)), ((-401, 70.5), (-401, 81)), ((-458, 89), (-445, 89)), ((-435, 89), (-423, 89)), ((-456, 30.5), (-445, 30.5)), ((-435, 30.5), (-424, 30.5)), ((-463, -8), (-463, 9)), ((-488.5, -20), (-488.5, 8)), ((-487, 84), (-487, 97)),
+          ((-549.5, 18), (-549.5, 27)), ((-549.5, 34), (-549.5, 40)), ((-549.5, 67), (-549.5, 77)), ((-549.5, 84), (-549.5, 90)), ((-463, 110), (-463, 131)), ((-442.5, 110), (-442.5, 116)), ((-442.5, 120), (-442.5, 131)), ((-538, 120), (-538, 142)), ((-400, 166), (-384, 166)), ((-430, 170), (-418, 170))]
 for _a, _b in HEDGES:
     _n = max(1, round(math.dist(_a, _b) / 1.15))
     TREES += [("SM_Bush_B", _a[0] + (_b[0] - _a[0]) * _i / _n + _q.uniform(-0.15, 0.15), _a[1] + (_b[1] - _a[1]) * _i / _n + _q.uniform(-0.15, 0.15), _q.uniform(0, 360), _q.uniform(0.30, 0.38)) for _i in range(_n + 1)]
@@ -139,7 +185,8 @@ for _a, _b in HEDGES:
 GROUND = [
     ("gravel", [(-236, -200), (-206, -200), (-206, -108), (-236, -108)]), ("gravel", [(-265, -197), (-240, -197), (-240, -78), (-265, -78)]), ("trodden", [(-248, -396), (-238, -396), (-238, -364), (-248, -364)]),
     ("gravel", [(-552, 476), (-552, 556), (-560, 556), (-560, 476)]), ("gravel", [(-404, 496), (-424, 496), (-424, 542), (-404, 542)]), ("gravel", [(-438, 552), (-460, 552), (-460, 578), (-424, 578)]), ("trodden", [(-446, 634), (-460, 634), (-460, 650), (-446, 650)]),
-    ("trodden", [(-549, -36), (-552.5, -36), (-552.5, 146), (-549, 146)]), ("trodden", [(-399, 20), (-404, 20), (-404, 100), (-399, 100)]), ("trodden", [(-546, 220), (-560, 220), (-560, 244), (-546, 244)]), ("gravel", [(-460, 272), (-508, 272), (-508, 278), (-460, 278)]),
+    ("trodden", [(-549, -36), (-552.5, -36), (-552.5, 146), (-549, 146)]), ("trodden", [(-399, 20), (-404, 20), (-404, 100), (-399, 100)]), ("trodden", [(-535, -8), (-492, -8), (-492, 26), (-535, 26)]), ("trodden", [(-534, 552), (-508, 552), (-508, 566), (-534, 566)]), ("trodden", [(-530, 498), (-503, 498), (-503, 546), (-530, 546)]), ("trodden", [(-243, -404), (-262, -404), (-262, -396), (-243, -396)]), ("gravel", [(-203, -262), (-226, -262), (-226, -236), (-203, -236)]),
+    ("trodden", [(-546, 220), (-560, 220), (-560, 244), (-546, 244)]), ("gravel", [(-460, 272), (-508, 272), (-508, 278), (-460, 278)]),
 ]
 # rows of whitewashed stones along the ways: x, y, direction (10 m each)
 STONES = [(-452 + 0, 38 + 10 * i, 90) for i in range(0)] + [(-460.5, 40 + 10 * i, 90) for i in range(5)] + [(-419.5, 40 + 10 * i, 90) for i in range(5)] + [(-380 - 10 * i, 204.4, 180) for i in range(6)] + [(-380 - 10 * i, 195.6, 180) for i in range(6)] \
@@ -211,6 +258,7 @@ ROOM_LIGHT = {"crewrooms": (0.62, 0.55, 0.43), "workshop": (0.55, 0.53, 0.47), "
 # what lies together in the open: thing, x, y, z, yaw, scale round the place of the group (PROPS)
 GROUPS = {
     "bin_": [("bin", 0, 0, 0, 0, 1.25)],
+    "pallets": [*[("pallet", 0.03 * (i % 3), 0.02 * (i % 2), 0.13 * i, (2, -4, 1, 6, -2, 3, -5)[i], 1.0) for i in range(7)], *[("pallet", 0.15, 1.25, 0.13 * i, (-6, 3, 9)[i], 1.0) for i in range(3)], ("crate_open", 0.2, 1.25, 0.39, 20, 1.1), ("sack", 1.05, 1.1, 0, 40, 0.95), ("jerrycans", -0.95, 0.9, 0, 80, 1.0)],
     "nets": [("pallet", 0, 0, 0, 0, 1.2), ("sack", -0.3, 0.1, 0.15, 20, 1.0), ("sack", 0.28, -0.12, 0.15, 110, 1.05), ("tarp", 1.6, 0.3, 0, 35, 0.8), ("bucket", 0.9, -0.5, 0, 0, 1.0), ("crate_open", -1.0, 0.4, 0, 60, 1.2), ("crate_open", -1.0, 0.42, 0.38, 50, 1.2)],
     "crates": [("pallet_tarp", 0, 0, 0, 4, 1.15), ("pallet", 0.1, 1.45, 0, -5, 1.0), ("crate", -0.15, 1.45, 0.13, 3, 1.5), ("crate", 0.42, 1.42, 0.13, 95, 1.3), ("crate", 0.0, 1.45, 0.47, -9, 1.4), ("crate_long", -1.7, 0.2, 0, 88, 1.1), ("crate_long", -1.7, 0.15, 0.27, 93, 1.1), ("jerrycans", -1.2, 1.5, 0, 25, 1.0), ("jerrycans", -1.15, 1.9, 0, 10, 1.0)],
     "drums": [("barrel_green", 0, 0, 0, 0, 1.0), ("barrel_green", 0.64, 0.05, 0, 70, 1.0), ("barrel_red", 0.30, 0.60, 0, 140, 1.0), ("barrel_green", 0.95, 0.63, 0, 200, 1.0), ("jerrycans", -0.55, 0.45, 0, 80, 1.0), ("bucket", -0.45, -0.2, 0, 0, 0.8)],
@@ -222,3 +270,20 @@ GROUPS = {
 PROPS += [("cargo", -226, -262, 5), ("cargo", -226, -308, 92), ("cargo", -470, 474, 0), ("cargo", -492, 500, 90), ("cargo", -392, 226, 90)] \
     + [("gear", -523.6 + 14.2 * (i % 2), 55.2 + 8.5 * (i // 2), (-10, 170)[i % 2]) for i in range(10)] + [("wall", -381, 214, 90), ("wall", -381, 172, 90)]
 PROPS += [("crates", -722, 146, 0), ("drums", -722, 150, 30), ("crates", -212, -215, 90), ("cargo", -212, -224, 90), ("drums", -212, -231, 10), ("crates", -545, 545, 0), ("drums", -545, 550, 0), ("crates", -545, 555, 180)]        # places that fort_life checked
+
+
+def _under(x, y):
+    """does a plant at x, y stand in or right beside one of the new things?"""
+    half = {"annex": (3.3, 0.3, 4.2), "lean_to": (4.9, 0.3, 4.5), "barrack_b": (5.4, 15.6, 19.4), "tank_stand": (2.4, 1.6, 1.6), "crate_row": (1.5, 4.9, 4.9), "crate_row_b": (1.5, 4.9, 4.9), "reels": (2.5, 2.4, 1.2), "sheet_fence": (0.4, 2.6, 2.6)}
+    for n, a, b, yaw, *_z in DENSE:
+        if n in half:
+            c, s_ = math.cos(math.radians(yaw)), math.sin(math.radians(yaw))
+            u, v = (x - a) * c + (y - b) * s_, -(x - a) * s_ + (y - b) * c
+            f, l0, l1 = half[n]
+            if abs(u) < f + 0.3 and -l0 - 0.3 < v < l1 + 0.3:
+                return True
+    return False
+
+
+TREES = [t for t in TREES if t[0] != "SM_Bush_B" or not _under(t[1], t[2])]
+WALL_GRASS = [t for t in WALL_GRASS if not _under(*t)]

@@ -69,7 +69,7 @@ L += sky * float3(0.36, 0.42, 0.50) * lerp(1.0, 0.03, Night);
 L *= pow(clamp(dot(L, 0.333) / 0.38, 0.12, 2.5), 0.28);                                     // dark corners darker, pools of light brighter
 L += ball * 2.6;
 float k = S - 20.0, up = saturate(abs(VN.z) * 2.5 - 1.2); float3 p = LWCToFloat(P) * 0.01;
-float mix2 = smoothstep(0.42, 0.62, Na.r); if (k < 3.5) { C = lerp(C, C2, mix2 * 0.85); }          // a second, larger look of the same surface in patches: no repeating stain
+float mix2 = smoothstep(0.42, 0.62, Na.r); if (k < 3.5) { C = lerp(C, C2, mix2 * (k < 1.5 ? 0.45 : 0.85)); }          // a second, larger look of the same surface in patches: no repeating stain
 float hide = k > 11.5 && k < 12.5 ? 1.0 - 0.55 * smoothstep(0.7, 1.6, sin(p.x * 0.61 + 1.3 * sin(p.z * 0.9)) + sin(p.y * 0.47 + 1.7 * sin(p.z * 0.7 + p.x * 0.23))) : 0.0;      // sheets: rust only in some places, so that the pattern does not repeat
 C.a = lerp(C.a, 1.0, hide); C.rgb = lerp(C.rgb, float3(0.74, 0.74, 0.74) * N.a, hide * saturate(1.0 - C.g / max(C.r, 0.01)) * 2.0 > 0.12 ? hide : 0.0);
 float3 c = C.rgb * lerp(float3(1, 1, 1), paint, C.a) * lerp(0.80, 1.0, VC.a) * (0.93 + 0.14 * Na.r) * lerp(0.55, 1.0, N.a);
@@ -86,6 +86,14 @@ if (k > 1.5 && k < 3.5) {                                                       
     float a = p.x + p.y * 0.83, run_ = smoothstep(1.15, 1.75, sin(a * 1.31) + sin(a * 3.7 + 1.0) * 0.6 + (Na.r - 0.5) * 1.4) * (0.45 + 0.55 * frac(q.y));
     c *= lerp(float3(1, 1, 1), float3(0.55, 0.52, 0.46), run_ * 0.75);
   }
+}
+float hh = p.z - 60.0;
+if (k < 1.5 && up < 0.5 && hh > 0.0 && hh < 2.95) {                                       // painted walls of the crew rooms: mud from mops and boots at the foot, rubbed by chairs and beds, yellow under the ceiling
+  float a = p.x + p.y * 0.83; float2 q = float2(a * 1.3 + floor(hh * 13.0) * 0.37, hh * 13.0), id = floor(q), f_ = frac(q);
+  float hs = frac(sin(dot(id, float2(12.99, 78.23))) * 43758.5), at = smoothstep(0.06, 0.20, hh) * smoothstep(1.15, 0.75, hh);
+  float rub = step(0.80, hs) * at * smoothstep(0.0, 0.25, f_.x) * smoothstep(1.0, 0.5, f_.x) * smoothstep(0.36, 0.12, abs(f_.y - 0.5 + 0.15 * sin(a * 9.0)));
+  c *= lerp(float3(0.60, 0.53, 0.43), float3(1, 1, 1), smoothstep(0.08, 0.35 + 0.45 * Na.r, hh)) * (1.0 - 0.38 * rub);
+  c *= lerp(float3(1, 1, 1), float3(0.88, 0.82, 0.70), smoothstep(2.1, 2.9, hh + 0.5 * (Na.r - 0.5)));
 }
 if (k > 8.5 && k < 9.5) {                                                                 // cloth: the weave catches the light, rubbed spots
   c *= (0.86 + 0.28 * Na.r) * (0.90 + 0.20 * frac(dot(floor(p.xy * 160.0), float2(0.5, 0.5))) * saturate(0.02 / max(fwidth(p.x) + fwidth(p.y), 1e-5)));
@@ -365,6 +373,11 @@ O = kind > 0.5 && kind < 1.5 ? step(0.30, a) * step(0.34, f * 0.6 + k * 0.4) : s
 R = 0.94;
 if (kind > 0.5 && kind < 1.5) return float3(0.62, 0.61, 0.57);                          // chalk
 float3 gr = lerp(dot(Cg.rgb, 0.333), Cg.rgb, 0.6) * float3(1.20, 1.10, 0.92) * (0.80 + 0.35 * k), ea = lerp(Ce.rgb, Cs.rgb * float3(0.62, 0.52, 0.38), 0.45) * (0.72 + 0.35 * f);
+if (kind > 3.5) {                                                                              // drifted sand and soil: the ground of the place as earth_material finds it, only looser and paler
+  float yd = max(Bs.r, Bs.g); float3 op = Cm.rgb * float3(0.85, 0.77, 0.82) * lerp(0.80, 1.15, f);
+  float3 so = lerp(float3(0.277, 0.181, 0.096), float3(0.290, 0.213, 0.125), smoothstep(0.30, 0.70, Bs.r + (k - 0.5) * 0.5));
+  return lerp(op, so, smoothstep(0.25, 0.60, yd)) * lerp(0.86, 1.10, f) * lerp(0.92, 1.03, k);
+}
 if (kind > 2.5) { R = lerp(0.80, 0.45, smoothstep(0.7, 1.1, t)); return ea * lerp(0.74, 0.20, smoothstep(0.70, 1.25, t)); }          // oil, soaked in
 return kind > 1.5 ? ea * lerp(0.86, 0.60, smoothstep(0.45, 1.05, t)) : lerp(gr, ea, smoothstep(0.42, 0.66, k * 0.75 + f * 0.25) * 0.75);
 """
@@ -385,6 +398,14 @@ def _ground(m, code, extra, outs):
     return c
 
 
+def _place(m):
+    """what the ground of the island is at this spot: used ground (T_FortBase) and colour map"""
+    wp = B.expr(m, unreal.MaterialExpressionWorldPosition, -1600, 1100)
+    base = kit._sample(m, unreal.load_asset("/Game/Flight/Fort/Terrain/T_FortBase"), B.hlsl(m, "return saturate((LWCToFloat(P).xy * 0.01 - float2(500.0, 10400.0)) / 1600.0);", {"P": wp}, "FLOAT2", -1300, 1100), 1100, False)
+    cmap = kit._sample(m, unreal.load_asset("/Game/Flight/Fort/Terrain/T_FortColor"), B.hlsl(m, "return (LWCToFloat(P).xy - float2(-102000.0, 848000.0)) / 504000.0;", {"P": wp}, "FLOAT2", -1300, 1500), 1500, True)
+    return {"Bs": (base, "RGBA"), "Cm": (cmap, "RGB")}
+
+
 def earth_material():
     def make(m):
         wp = B.expr(m, unreal.MaterialExpressionWorldPosition, -1600, 1100)
@@ -398,9 +419,9 @@ def earth_material():
 def yard_material():
     def make(m):
         m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MASKED)
-        c = _ground(m, YARD_COL, {"U3": (kit._uv(m, 3, 900), "")}, {"R": "FLOAT1", "O": "FLOAT1"})
+        c = _ground(m, YARD_COL, {"U3": (kit._uv(m, 3, 900), ""), **_place(m)}, {"R": "FLOAT1", "O": "FLOAT1"})
         B.out(m, c, MP.MP_OPACITY_MASK, "O")
-    return cached("M_FortYard", (YARD_COL, 4), make)
+    return cached("M_FortYard", (YARD_COL, 6), make)
 
 
 def _pave_code():

@@ -153,8 +153,75 @@ def surround(k, x0, x1, y0, y1, w=1.7, drain=None, z=0.022):
     k.quiet -= 1
 
 
+def bank(k, P, w=1.2, h=0.16, z0=0.0, gaps=(), step=1.3, kind=4, seed=0.0):
+    """soil and drifted sand against a wall or slab: P = closed outline, anticlockwise; it runs out in a ragged edge. gaps: (x, y, radius) that stay free"""
+    if k.lod == 2:
+        return
+    k.quiet += 1
+    step = step if k.lod == 0 else step * 2.5
+    pts = []
+    n = len(P)
+    for i in range(n):
+        a, b, c = Vector(P[i - 1]), Vector(P[i]), Vector(P[(i + 1) % n])
+        out = lambda d: Vector((d.y, -d.x)).normalized()      # noqa: E731
+        m = out(b - a) + out(c - b)
+        pts.append((b, m / max(0.5, m.length_squared / 2)))
+        L = (c - b).length
+        for j in range(1, max(1, round(L / step))):
+            pts.append((b.lerp(c, j / max(1, round(L / step))), out(c - b)))
+    rows = []
+    for p, o in pts:
+        q = k.m @ Vector((p.x, p.y, 0))
+        u = 0.5 + 0.28 * math.sin(0.83 * q.x + 1.31 * q.y + seed) + 0.22 * math.sin(2.1 * q.y - 1.7 * q.x + 2.0 * seed)
+        g = min([1.0] + [max(0.0, min(1.0, (math.hypot(p.x - x, p.y - y) - r) / 0.8)) for x, y, r in gaps])
+        hh, ww = h * (0.25 + 1.0 * u) * g, w * (0.65 + 0.8 * u)
+        rows.append([(p + o * d, z0 + z, a) for d, z, a in ((-0.03, hh + 0.028, g), (0.32 * ww, 0.42 * hh + 0.028, g), (0.68 * ww, 0.12 * hh + 0.028, 0.55 * g), (ww, 0.026, 0.0))])
+    for A, B in zip(rows, rows[1:] + rows[:1]):
+        for i in range(3):
+            q = [A[i], A[i + 1], B[i + 1], B[i]]
+            if max(t[2] for t in q) > 0.0:
+                k.yard([tuple(t[0]) for t in q], [t[2] for t in q], kind, [t[1] for t in q])
+    k.quiet -= 1
+
+
+def dust(k, P, z, w=0.10, soft=0.45, closed=True, kind=4):
+    """sand blown over the edge of a slab"""
+    if k.lod < 2:
+        k.quiet += 1
+        k.strip(P + P[:1] if closed else P, w + soft, kind, z, soft / 2)
+        k.quiet -= 1
+
+
+def patches(k, x0, x1, y0, y1, ze, zr, over, n, cols, seed=1, axis="y"):
+    """sheets of a gable roof (ridge along y) that were replaced: another colour, some rusty; roof as in K.gable"""
+    if k.lod == 2:
+        return
+    import random
+    r = random.Random(seed)
+    k.quiet += 1
+    half, xm = (x1 - x0) / 2, (x0 + x1) / 2
+    s_ = (zr - ze) / half
+    L = half + over
+    for i in range(n):
+        sd = r.choice((-1, 1))
+        w, a = r.choice((0.95, 0.95, 1.9, 2.85)), r.uniform(y0, y1 - 2.9)
+        u0 = r.choice((0.0, 0.0, 0.33, 0.5)) * L
+        u1 = r.choice((L, L, L * 0.66)) if u0 < L * 0.5 else L
+        c = r.choice(cols)
+        z = lambda u: zr + 0.045 - s_ * u      # noqa: E731
+        q = [(xm + sd * u0, a, z(u0)), (xm + sd * u1, a, z(u1)), (xm + sd * u1, a + w, z(u1)), (xm + sd * u0, a + w, z(u0))]
+        k.poly(q if sd > 0 else q[::-1], St("corr", c), [(a, u0), (a, u1), (a + w, u1), (a + w, u0)] if False else None)
+    k.quiet -= 1
+
+
+RUSTY = St("corr", (0.30, 0.135, 0.070))
+ZINC = St("corr", (0.36, 0.37, 0.36))
+REDR = St("corr", (0.33, 0.085, 0.050))
+OLD = [(0.27, 0.125, 0.065), (0.30, 0.31, 0.29), (0.20, 0.19, 0.12), (0.085, 0.10, 0.06), (0.21, 0.10, 0.055)]
+
+
 # ------------------------------------------------------------------ camp ---
-def barrack(k):
+def barrack_(k, roof, seed, annex):
     """long hut, door in the middle of the front and at both ends"""
     x0, x1, y0, y1, ze = -4.5, 4.5, -15.0, 15.0, 3.3
     k.eave = ze
@@ -163,9 +230,13 @@ def barrack(k):
     door = dict(u=15.0, z=0.25, w=1.7, h=2.25, kind="door", leaf=OLIVE)
     k.body(x0, x1, y0, y1, 0.2, ze, SAND, {"x+": W + [door], "x-": [win(u) for u in range(2, 30, 3)], "y+": [dict(u=4.5, z=0.25, w=1.1, h=2.15, kind="door", leaf=OLIVE)], "y-": [win(2.2), win(6.8)]}, trim=OLIVE2, reveal=0.12)
     dado(k, x0, x1, y0, y1, 0.22, 0.95, [(-1.0, 1.0)])
-    k.gable(x0, x1, y0, y1, ze, 5.3, ROOFG, SAND, 0.75, 0.6, 0.06, "y", OLIVE2)
+    k.gable(x0, x1, y0, y1, ze, 5.3, roof, SAND, 0.75, 0.6, 0.06, "y", OLIVE2)
+    patches(k, x0, x1, y0, y1, ze, 5.3, 0.75, 9, OLD, seed)
     fittings(k, x0, x1, y0, y1, ze, [(0.0, 1.7, 0.25, 2.25)])
     surround(k, x0 - 0.25, x1 + 0.25, y0 - 0.25, y1 + 0.25, 1.9, [(-2.2, 2.2)])
+    bank(k, [(x1 + 0.25, y0 - 0.25), (x1 + 0.25, y1 + 0.25), (x0 - 0.25, y1 + 0.25), (x0 - 0.25, y0 - 0.25)], 1.25, 0.17, 0, [(x1 + 0.3, 0, 2.2), (0, y1 + 0.3, 0.9)], seed=seed)
+    if annex:                                                                   # wash house at the end, with its own low roof
+        lean_house(k, -2.6, 3.4, y0 - 3.6, y0 - 0.26)
     # porch with the number of the hut
     for y in (-1.6, 1.6):
         k.box(x1 + 1.55, x1 + 1.67, y - 0.06, y + 0.06, 0, 2.75, OLIVE2)
@@ -184,6 +255,175 @@ def barrack(k):
         k.beam((x1 + 0.10, -1.35, 0.25), (x1 + 0.45, -1.42, 1.7), 0.03, 0.03, WOOD)       # broom
 
 
+def barrack(k): barrack_(k, ROOFG, 3, False)
+def barrack_b(k): barrack_(k, RUSTY, 8, True)
+
+
+def lean_house(k, x0, x1, y0, y1, h0=2.35, h1=2.95, wall=None, roof=None, door=0.30):
+    """low annex against a wall at y1: block walls, a mono roof that falls to y0, door and window at +x"""
+    B = wall or St("block", (0.37, 0.33, 0.26))
+    R = roof or ZINC
+    L = y1 - y0
+    k.box(x0 - 0.12, x1 + 0.12, y0 - 0.12, y1, -0.6, 0.12, CON2)
+    k.quiet += 1
+    d0, d1 = y0 + L * door, y0 + L * door + 0.95
+    k.wall((x1, y0), (x1, y1), 0.1, h0, B, [], 0.12, OLIVE2)
+    k.wall((x0, y1), (x0, y0), 0.1, h0, B, [], 0.12, OLIVE2)
+    k.wall((x0, y0), (x1, y0), 0.1, h0, B, [win(1.3, 0.9, 0.7, 1.35)] if x1 - x0 > 3 else [], 0.12, OLIVE2)
+    for x, s in ((x1, 1), (x0, -1)):
+        q = [(x, y0, h0), (x, y1, h0), (x, y1, h1)]
+        k.poly(q if s > 0 else q[::-1], B)
+    k.box(x1 - 0.02, x1 + 0.03, d0, d1, 0.12, 2.12, OLIVE, bottom=True)
+    if k.lod < 2:
+        k.box(x1 + 0.02, x1 + 0.045, d0 + 0.08, d1 - 0.08, 1.3, 1.9, DARKM)
+        k.box(x1 + 0.03, x1 + 0.09, d0 + 0.06, d0 + 0.10, 1.05, 1.20, METAL, bottom=True)
+        for i in range(4):                                                          # stones that hold the sheets down
+            k.box(x0 + 0.3 + i * (x1 - x0 - 0.8) / 3, x0 + 0.62 + i * (x1 - x0 - 0.8) / 3, y0 - 0.02, y0 + 0.2, h0 + 0.09, h0 + 0.24, CON3)
+    k.quiet -= 1
+    k.quiet += 1
+    q = [(x0 - 0.3, y0 - 0.45, h0 - 0.02), (x1 + 0.45, y0 - 0.45, h0 - 0.02), (x1 + 0.45, y1, h1 + 0.06), (x0 - 0.3, y1, h1 + 0.06)]
+    k.sheet(q, 0.05, R, under=WOOD)
+    k.quiet -= 1
+    k.block(x0, x1, y0, y1, 0, h1)
+    bank(k, [(x1 + 0.12, y0 - 0.12), (x1 + 0.12, y1), (x0 - 0.12, y1), (x0 - 0.12, y0 - 0.12)], 0.9, 0.13, 0, [(x1 + 0.12, (d0 + d1) / 2, 0.6), ((x0 + x1) / 2, y1, (x1 - x0) / 2 - 0.2)], seed=x0)
+
+
+def annex(k):
+    """little house of blocks that leans on another one: 6 x 3.6 m, its high side at y = 0"""
+    lean_house(k, -3.0, 3.0, -3.6, 0.0, roof=RUSTY)
+    if k.lod < 2:
+        k.cyl((-1.8, -2.4, 2.4), 0.09, 0.09, 1.7, ZN, 8)
+        k.cyl((-1.8, -2.4, 4.1), 0.18, 0.03, 0.14, ZN, 8)
+
+
+def lean_to(k):
+    """open lean-to roof on posts, 9 x 4 m, its high side at y = 0: shelves with pipes and boards, a rusty sheet over it"""
+    k.box(-4.5, 4.5, -4.0, 0.0, -0.5, 0.035, CON3)
+    k.quiet += 1
+    for x in (-4.3, 0, 4.3):
+        k.box(x - 0.07, x + 0.07, -3.85, -3.71, 0, 2.35, OLIVE2)
+        k.beam((x, -3.8, 2.38), (x, 0, 2.98), 0.09, 0.14, OLIVE2)
+    k.sheet([(-4.75, -4.3, 2.42), (4.75, -4.3, 2.42), (4.75, 0.0, 3.12), (-4.75, 0.0, 3.12)], 0.05, RUSTY, under=RUSTY)
+    if k.lod < 2:
+        r = k.rnd
+        for i, (z, st) in enumerate(((0.5, METAL), (1.05, WOOD), (1.6, METAL))):          # rack for long goods along the back
+            for x in (-3.8, -2.2, -0.6):
+                k.box(x - 0.03, x + 0.03, -1.0, -0.15, z - 0.06, z, OLIVE2, bottom=True)
+            for j in range(6):
+                y, a, b = -0.92 + 0.13 * j, -4.2 + r.uniform(0, 0.4), -0.2 + r.uniform(-0.5, 0.2)
+                if st is WOOD:
+                    k.box(a, b, y, y + 0.115, z, z + 0.05 + 0.05 * (j % 2), St("k_boards" if False else "wood", (0.40, 0.29, 0.17)), bottom=True)
+                else:
+                    k.cyl((a, y + 0.05, z + 0.055), 0.05, 0.05, b - a, (ZN, RUST, STEEL)[(i + j) % 3], 7, axis="x", bottom=True)
+        for x in (-3.8, -2.2, -0.6):
+            for y in (-1.0, -0.2):
+                k.box(x - 0.03, x + 0.03, y - 0.03, y + 0.03, 0, 1.75, OLIVE2)
+        k.box(1.2, 4.0, -0.95, -0.2, 0.82, 0.88, St("wood", (0.33, 0.24, 0.14)), bottom=True)          # bench
+        for x in (1.3, 3.85):
+            k.box(x - 0.04, x + 0.04, -0.9, -0.25, 0, 0.82, OLIVE2)
+        k.box(1.7, 2.15, -0.75, -0.40, 0.88, 1.12, REDL)
+        k.box(2.9, 3.5, -0.8, -0.45, 0.88, 1.02, GREY)
+        for i in range(3):                                                                    # sheets that lean on the last post
+            k.beam((2.0 + 0.7 * i, -3.72 + 0.03 * i, 0.03), (2.0 + 0.7 * i, -3.55, 1.7), 0.9, 0.03, (SHEETG, RUSTY, ZINC)[i], up=(0, 1, 0))
+    k.quiet -= 1
+    k.block(-4.4, 4.2, -1.05, 0.0, 0, 1.8)
+    for x in (-4.3, 0, 4.3):
+        k.block(x - 0.1, x + 0.1, -3.9, -3.7, 0, 2.4)
+    bank(k, [(4.5, -4.0), (4.5, 0.0), (-4.5, 0.0), (-4.5, -4.0)], 0.9, 0.05, 0.0, seed=2)
+
+
+def tank_stand(k):
+    """water or diesel tank on a frame of angle steel, ladder, valve, a drum below that catches the drops"""
+    T = St("smooth", (0.42, 0.40, 0.33))
+    n = 20 if k.lod == 0 else 12 if k.lod == 1 else 8
+    k.box(-1.9, 1.9, -1.2, 1.2, -0.5, 0.06, CON3)
+    k.quiet += 1
+    for x in (-1.3, 1.3):
+        for y in (-0.85, 0.85):
+            k.box(x - 0.06, x + 0.06, y - 0.06, y + 0.06, 0, 2.2, OLIVE2)
+        k.box(x - 0.08, x + 0.08, -0.95, 0.95, 2.1, 2.25, OLIVE2, bottom=True)
+        if k.lod < 2:
+            k.beam((x, -0.85, 0.15), (x, 0.85, 2.05), 0.05, 0.05, OLIVE2)
+    if k.lod < 2:
+        for s in (-1, 1):
+            k.beam((-1.3, s * 0.85, 0.15), (1.3, s * 0.85, 2.05), 0.05, 0.05, OLIVE2)
+    ring_ = lambda x, r: [(x, r * math.cos(2 * math.pi * i / n), 3.12 + r * math.sin(2 * math.pi * i / n)) for i in range(n)]      # noqa: E731
+    k.loft([ring_(-2.0, 0.45), ring_(-1.9, 0.75), ring_(-1.7, 0.92), ring_(1.7, 0.92), ring_(1.9, 0.75), ring_(2.0, 0.45)], T, ends=(True, True))
+    if k.lod < 2:
+        for x in (-1.3, 1.3):
+            k.cyl((x - 0.05, 0, 3.12), 0.935, 0.935, 0.10, RUST, n, axis="x", cap=False)
+        k.cyl((0.4, 0, 4.0), 0.24, 0.24, 0.16, T, 12)
+        k.pipe([(1.6, 0, 2.25), (1.6, 0, 0.9), (1.95, 0, 0.9), (1.95, 0, 0.72)], 0.035, METAL, 6)
+        k.cyl((1.72, -0.03, 1.15), 0.09, 0.09, 0.05, REDL, 10, axis="y", bottom=True)
+        for s in (-0.18, 0.18):                                                                # ladder
+            k.beam((-1.95 - 0.25, s, 0.05), (-1.75, s, 4.0), 0.035, 0.035, METAL)
+        for i in range(10):
+            t = (i + 0.5) / 10
+            k.beam((-2.2 + 0.45 * t, -0.18, 0.05 + 3.95 * t), (-2.2 + 0.45 * t, 0.18, 0.05 + 3.95 * t), 0.022, 0.022, METAL)
+        k.cyl((1.95, 0, 0.06), 0.24, 0.24, 0.5, RUST, 14, cap=False)
+        k.cyl((1.95, 0, 0.50), 0.238, 0.238, 0.03, BLACK, 14)
+    k.quiet -= 1
+    k.plate("fuel", (0, 0.945, 3.1), (-1, 0, 0), (0, 0, 1), w=1.3) if k.lod < 2 else None
+    k.block(-1.9, 1.9, -1.0, 1.0, 0, 4.0)
+    bank(k, [(1.9, -1.2), (1.9, 1.2), (-1.9, 1.2), (-1.9, -1.2)], 0.8, 0.07, 0, seed=4)
+
+
+def reels(k):
+    """three cable drums of wood, one of them lies and serves as a table, a coil of hose"""
+    W_ = St("wood", (0.40, 0.30, 0.18))
+    def one(r, w, cable):
+        n = 20 if k.lod == 0 else 12 if k.lod == 1 else 8
+        for s in (-1, 1):
+            k.cyl((0, s * w / 2 - (0.05 if s < 0 else 0), 0), r, r, 0.05, W_, n, axis="y", bottom=True)
+            if k.lod == 0:
+                k.cyl((0, s * (w / 2 + 0.035) - 0.02, 0), 0.10, 0.10, 0.04, RUST, 10, axis="y", bottom=True)
+                for i in range(6):
+                    a = math.pi / 3 * i
+                    k.ball((r * 0.62 * math.cos(a), s * (w / 2 + 0.05), r * 0.62 * math.sin(a)), 0.022, METAL, n=5)
+        k.cyl((0, -w / 2 + 0.04, 0), r * 0.70 if cable else r * 0.36, r * 0.70 if cable else r * 0.36, w - 0.08, cable or W_, n, axis="y", cap=False)
+    k.quiet += 1
+    for x, y, yaw, r, w, c in ((0, 0, 8, 0.85, 0.95, BLACK), (0.35, 1.45, -6, 0.62, 0.75, St("smooth", (0.30, 0.10, 0.03)))):
+        k.push(x, y, r - 0.02, yaw)
+        one(r, w, c)
+        k.pop()
+    k.push(1.75, 0.3, 0.38, 20)
+    k.cyl((0, 0, -0.38), 0.58, 0.58, 0.05, W_, 18 if k.lod == 0 else 8, bottom=True)
+    k.cyl((0, 0, -0.33), 0.24, 0.24, 0.66, W_, 12 if k.lod == 0 else 6, cap=False)
+    k.cyl((0, 0, 0.33), 0.58, 0.58, 0.05, W_, 18 if k.lod == 0 else 8, bottom=True)
+    if k.lod == 0:
+        k.cyl((0.2, 0.1, 0.38), 0.04, 0.045, 0.10, REDL, 10)
+    k.pop()
+    if k.lod < 2:
+        for i in range(4):
+            q = 0.34 - 0.02 * i
+            k.pipe([(1.3 + q * math.cos(t), 1.75 + q * math.sin(t), 0.035 + 0.055 * i) for t in [2 * math.pi * j / 14 for j in range(15)]], 0.03, BLACK, 5)
+        for x_, y_ in ((0.62, -0.42), (0.62, 0.42)):                                          # wedges
+            k.box(x_ - 0.12, x_ + 0.12, y_ - 0.05, y_ + 0.05, 0, 0.12, W_)
+    k.quiet -= 1
+    k.block(-0.8, 0.85, -0.5, 1.85, 0, 1.6)
+    k.block(1.2, 2.3, -0.25, 0.85, 0, 0.76)
+
+
+def sheet_fence(k):
+    """5 m of fence along y, made of old roofing sheets in several colours on posts; the smooth side looks to +x"""
+    k.quiet += 1
+    r = k.rnd
+    for y in (-2.46, 0.0, 2.46):
+        k.box(-0.13, -0.03, y - 0.05, y + 0.05, -0.4, 2.12, OLIVE2)
+    for z in (0.45, 1.75):
+        k.box(-0.10, -0.03, -2.5, 2.5, z, z + 0.06, OLIVE2, bottom=True)
+    n = 6 if k.lod < 2 else 3
+    for i in range(n):
+        a, b = -2.5 + 5.0 * i / n, -2.5 + 5.0 * (i + 1) / n + 0.03
+        h, o = 2.02 + r.uniform(-0.10, 0.12), 0.004 * (i % 2)
+        c = St("corr", ((0.115, 0.135, 0.075), (0.27, 0.125, 0.065), (0.30, 0.31, 0.29), (0.20, 0.22, 0.13), (0.11, 0.17, 0.20), (0.30, 0.17, 0.09))[(i * 5 + 2) % 6])
+        k.poly([(o, a, 0.03), (o, b, 0.03), (o, b, h), (o, a, h)], c)
+        k.poly([(o - 0.02, a, 0.03), (o - 0.02, b, 0.03), (o - 0.02, b, h), (o - 0.02, a, h)][::-1], c)
+    k.quiet -= 1
+    k.block(-0.12, 0.05, -2.5, 2.5, 0, 2.1)
+    bank(k, [(0.06, -2.5), (0.06, 2.5), (-0.14, 2.5), (-0.14, -2.5)], 0.65, 0.16, 0, seed=1)
+
+
 def mess(k):
     x0, x1, y0, y1, ze = -7.0, 7.0, -12.0, 12.0, 3.9
     k.eave = ze
@@ -191,9 +431,11 @@ def mess(k):
     big = [win(u, 2.4, 1.5, 1.0) for u in (3.0, 6.6, 17.4, 21.0)]
     k.body(x0, x1, y0, y1, 0.22, ze, SAND, {"x+": big + [dict(u=12.0, z=0.28, w=2.4, h=2.4, kind="door", leaf=OLIVE)], "x-": [win(4), win(8), dict(u=13, z=0.28, w=1.2, h=2.2, kind="door", leaf=OLIVE), win(18)], "y+": [win(3), win(7), win(11)], "y-": [win(3), win(7), win(11)]}, trim=OLIVE2, reveal=0.12)
     dado(k, x0, x1, y0, y1, 0.25, 0.95, [(-1.4, 1.4)])
-    k.gable(x0, x1, y0, y1, ze, 6.6, ROOFG, SAND, 0.8, 0.7, 0.06, "y", OLIVE2)
+    k.gable(x0, x1, y0, y1, ze, 6.6, REDR, SAND, 0.8, 0.7, 0.06, "y", OLIVE2)
+    patches(k, x0, x1, y0, y1, ze, 6.6, 0.8, 7, [(0.25, 0.07, 0.045), (0.36, 0.15, 0.08), (0.30, 0.29, 0.26), (0.28, 0.06, 0.04)], 5)
     fittings(k, x0, x1, y0, y1, ze, [(0.0, 2.4, 0.28, 2.4)])
     surround(k, x0 - 0.3, x1 + 0.3, y0 - 0.3, y1 + 0.3, 2.1, [(-4.9, 4.9)])
+    bank(k, [(x1 + 0.3, y0 - 0.3), (x1 + 0.3, y1 + 0.3), (x0 - 0.3, y1 + 0.3), (x0 - 0.3, y0 - 0.3)], 1.3, 0.2, 0, [(x1 + 0.3, 0, 4.6), (x0 - 0.3, -1.0, 1.0)], seed=6)
     k.plate("canteen", (x1 + 2.35, 0, 3.05), *F3, w=3.2)
     for y in (-3.9, 3.9):                                # awning over the front
         k.box(x1 + 2.6, x1 + 2.72, y - 0.06, y + 0.06, 0, 2.7, OLIVE2)
@@ -245,12 +487,42 @@ def hq(k):
     k.print_("emblem", (x1 + 0.415, 0, 6.6), *F3, w=3.0)
     k.plate("hq", (x1 + 0.46, 0, 4.35), *F3, w=2.8)
     surround(k, x0 - 0.4, x1 + 0.4, y0 - 0.4, y1 + 0.4, 2.1)
+    bank(k, [(x1 + 0.4, y0 - 0.4), (x1 + 0.4, y1 + 0.4), (x0 - 0.4, y1 + 0.4), (x0 - 0.4, y0 - 0.4)], 1.3, 0.28, 0, [(x1 + 0.4, 0, 3.0)], seed=9)
+    # wing with the signals office, one floor, a terrace on its roof; stair house and water tank on the main roof
+    a0, a1, b0, b1, q = -5.4, 3.2, -18.6, -11.0, 3.7
+    k.box(a0 - 0.3, a1 + 0.3, b0 - 0.3, b1, -0.9, 0.40, CON2)
+    PL = St("plaster", (0.42, 0.36, 0.25))
+    k.body(a0, a1, b0, b1, 0.4, q, PL, {"x+": [win(1.6, 1.4, 1.35, 1.35), win(3.8, 1.4, 1.35, 1.35), win(6.0, 1.4, 1.35, 1.35)], "x-": [win(1.7, 1.1, 1.2, 1.4), win(5.8, 1.1, 1.2, 1.4)], "y-": [win(1.9, 1.4, 1.35, 1.35), dict(u=4.3, z=0.42, w=1.0, h=2.1, kind="door", leaf=OLIVE), win(6.7, 1.4, 1.35, 1.35)]}, trim=OLIVE2, reveal=0.16)
+    k.box(a0 - 0.2, a1 + 0.2, b0 - 0.2, b1, q, q + 0.2, CON2, bottom=True)
+    if k.lod < 2:
+        k.rail((a1 + 0.05, b1), (a1 + 0.05, b0 - 0.05), q + 0.2, OLIVE2, gap=1.0)
+        k.rail((a1 + 0.05, b0 - 0.05), (a0 - 0.05, b0 - 0.05), q + 0.2, OLIVE2, gap=1.0)
+        k.rail((a0 - 0.05, b0 - 0.05), (a0 - 0.05, b1), q + 0.2, OLIVE2, gap=1.0)
+        k.quiet += 1
+        for x in (a0 + 0.8, a1 - 0.8):                                                 # sail against the sun
+            k.box(x - 0.05, x + 0.05, b0 + 0.9, b0 + 1.0, q + 0.2, q + 2.5, OLIVE2)
+        S_ = St("cloth", (0.44, 0.38, 0.25))
+        q_ = [(a0 + 0.6, b0 + 0.8, q + 2.5), (a1 - 0.6, b0 + 0.8, q + 2.5), (a1 - 0.6, b1 - 0.02, q + 2.95), (a0 + 0.6, b1 - 0.02, q + 2.95)]
+        k.poly(q_, S_)
+        k.poly([(x, y, z - 0.01) for x, y, z in q_][::-1], S_)
+        k.box(-1.6, -0.2, b0 + 3.0, b0 + 4.6, q + 0.9, q + 0.95, WOOD, bottom=True)
+        k.box(-1.2, -0.6, b0 + 3.4, b0 + 4.2, q + 0.2, q + 0.9, WOOD)
+        k.pipe([(a1 + 0.05, b0 + 0.3, 0.3), (a1 + 0.05, b0 + 0.3, q)], 0.05, ZN, 6)
+        k.quiet -= 1
+    bank(k, [(a1 + 0.3, b0 - 0.3), (a1 + 0.3, b1), (a0 - 0.3, b1), (a0 - 0.3, b0 - 0.3)], 1.2, 0.24, 0, [(-1.1, b0 - 0.3, 0.9)], seed=3)
+    k.box(-5.6, -2.2, 6.6, 10.4, h + 0.28, h + 2.75, SAND)
+    k.box(-5.75, -2.05, 6.45, 10.55, h + 2.75, h + 2.93, CON2, bottom=True)
+    k.quiet += 1
+    k.box(-2.22, -2.18, 7.9, 8.8, h + 0.3, h + 2.35, OLIVE)
+    k.cyl((2.8, 7.6, h + 0.7), 1.05, 1.05, 1.7, St("smooth", (0.40, 0.39, 0.34)), 18 if k.lod == 0 else 8)
+    k.box(1.9, 3.7, 6.7, 8.5, h + 0.28, h + 0.7, OLIVE2)
+    k.quiet -= 1
     k.steps(x1 + 0.4, 0, 4.6, 0.45, CON2)
-    k.cyl((-3.0, 6.0, h + 0.2), 0.05, 0.03, 9.0, METAL, 6)          # aerials
+    k.cyl((-3.0, 5.6, h + 0.2), 0.05, 0.03, 9.0, METAL, 6)          # aerials
     k.cyl((-3.4, 3.0, h + 0.2), 0.04, 0.02, 6.0, METAL, 6)
     if k.lod < 2:
         for z in (3.0, 5.0, 7.0):
-            k.beam((-3.7, 6.0, h + z), (-2.3, 6.0, h + z), 0.03, 0.03, METAL)
+            k.beam((-3.7, 5.6, h + z), (-2.3, 5.6, h + z), 0.03, 0.03, METAL)
         k.dish(-2.0, -5.0, h + 0.3, 20)
         k.dish(-2.0, -8.0, h + 0.3, 60)
         k.box(-4.6, -3.2, -3.0, -0.6, h + 0.28, h + 1.7, GREY)
@@ -335,6 +607,7 @@ def barrier_post(k):
 def halt_sign(k):
     """HALT board on two posts, faces +x"""
     k.plate("halt", (0.03, 0, 1.55), *F3, w=1.5)
+    k.plate("danger", (-0.09, 0, 1.55), (0, -1, 0), (0, 0, 1), w=1.5)                     # who leaves reads it from behind
     for y in (-0.6, 0.6):
         k.box(-0.06, 0.0, y - 0.03, y + 0.03, -0.3, 1.86, METAL)
     k.block(-0.06, 0.04, -0.75, 0.75, 0, 1.9)
@@ -558,9 +831,9 @@ def fence_sec(k):
         k.pipe([(0.08, -5, 2.42), (0.08, 5, 2.42)], 0.012, METAL, 4)
         k.pipe([(0.08, -5, 0.08), (0.08, 5, 0.08)], 0.012, METAL, 4)
         if k.lod == 0:                                       # coil
-            N, p = 120, []
+            N, p = 144, []
             for i in range(N + 1):
-                a = i / N * 2 * math.pi * 20
+                a = i / N * 2 * math.pi * 14
                 p.append((0.30 + 0.27 * math.cos(a), -5 + 10 * i / N, 3.00 + 0.27 * math.sin(a)))
             k.pipe(p, 0.009, St("smooth", (0.42, 0.43, 0.43), dirt=False), 3)
         else:
@@ -579,8 +852,12 @@ def gate(k):
         if k.lod < 2:
             k.cyl((0, s * 5.3, 5.1), 0.16, 0.16, 0.25, STEEL, 8)
             k.cyl((0, s * 5.3, 5.35), 0.17, 0.12, 0.28, Glow((1.0, 0.86, 0.6), 1.6), 8)
-    k.box(-0.12, 0.12, -4.8, 4.8, 5.15, 5.3, STEEL, bottom=True)
-    k.box(-0.12, 0.12, -4.8, 4.8, 6.35, 6.5, STEEL, bottom=True)
+    k.box(-0.12, 0.12, -5.0, 5.0, 5.15, 5.3, STEEL, bottom=True)
+    for s in (-1, 1):                                                       # stands with plates on the pillars
+        k.box(-0.22, 0.22, *sorted((s * 4.64, s * 5.06)), 5.09, 5.15, DARKM)
+        k.box(-0.09, 0.09, *sorted((s * 4.80, s * 4.98)), 5.15, 6.5, STEEL)
+        k.beam((-0.40, s * 4.9, 5.10), (-0.05, s * 4.9, 6.2), 0.06, 0.06, STEEL)
+    k.box(-0.12, 0.12, -5.0, 5.0, 6.35, 6.5, STEEL, bottom=True)
     k.quiet += 1
     n = 8
     for i in range(n if k.lod < 2 else 0):
@@ -790,7 +1067,7 @@ def shelter(k, open_=False, number="one"):
     import random
     r = random.Random(3)
     X = [-1.2, -4, -7.5, -11, -14.5, -18, -21.5, -25, -28.5, -32, -35, -38, -41, -44, -47] if k.lod == 0 else [-1.2, -8, -16, -24, -32, -38, -43, -47] if k.lod == 1 else [-1.2, -16, -34, -47]
-    prof = [(23.5, -0.5), (20.6, 0.35), (17.6, 2.3), (14.2, 5.6), (10.0, 8.9), (5.0, 10.15), (0, 10.4), (-5.0, 10.15), (-10.0, 8.9), (-14.2, 5.6), (-17.6, 2.3), (-20.6, 0.35), (-23.5, -0.5)]
+    prof = [(27.2, -0.55), (23.4, 0.05), (20.4, 0.85), (17.6, 2.45), (14.2, 5.6), (10.0, 8.9), (5.0, 10.15), (0, 10.4), (-5.0, 10.15), (-10.0, 8.9), (-14.2, 5.6), (-17.6, 2.45), (-20.4, 0.85), (-23.4, 0.05), (-27.2, -0.55)]
     R = []
     for x in X:
         f = 1.0 if x > -33 else max(0.0, 1 - ((-33 - x) / 13.0) ** 1.5)
@@ -800,11 +1077,11 @@ def shelter(k, open_=False, number="one"):
     k.quiet += 1
     for A, B in zip(R[:-1], R[1:]):
         for i in range(len(prof) - 1):
-            F = [min(1.0, max(0.0, (z_ - 0.1) / 2.6)) for z_ in (A[i][2], A[i + 1][2], B[i + 1][2], B[i][2])]
+            F = [min(1.0, max(0.0, (z_ - 0.45) / 2.9)) for z_ in (A[i][2], A[i + 1][2], B[i + 1][2], B[i][2])]
             k.poly([A[i], A[i + 1], B[i + 1], B[i]][::-1], EARTH, smooth=True, ao=1.0, fall=F[::-1])
     # what shows of the earth beside the face
     for s in (-1, 1):
-        q = [(-1.2, s * FW, 0), (-1.2, s * FW, 5.2), (-1.2, s * 14.2, 5.6), (-1.2, s * 17.6, 2.3), (-1.2, s * 20.6, 0.35), (-1.2, s * 23.5, -0.5)]
+        q = [(-1.2, s * FW, 0), (-1.2, s * FW, 5.2), (-1.2, s * 14.2, 5.6), (-1.2, s * 17.6, 2.45), (-1.2, s * 20.4, 0.85), (-1.2, s * 23.4, 0.05), (-1.2, s * 27.2, -0.55)]
         k.poly(q if s < 0 else q[::-1], EARTH)
         for i, (a, h) in enumerate(((FW + 0.3, 5.9), (FW + 2.2, 4.4), (FW + 4.1, 2.9), (FW + 6.0, 1.5))):                                                  # wing wall in steps holds the bank back
             k.box(-1.45, -0.95 + 0.04 * (i % 2), *sorted((s * a, s * (a + 1.88))), -0.5, h - 0.12, CON2)
@@ -1080,7 +1357,9 @@ def store(k):
     k.body(x0, x1, y0, y1, 1.0, ze, SHEETG, {"x+": [dict(u=u, z=1.0, w=4.4, h=3.4, kind="garage", leaf=G) for u in (6.5, 19.5)], "x-": [win(u, 2.4, 0.9, 3.2) for u in (4, 10, 16, 22)], "y+": [win(7, 3, 0.9, 3.2)], "y-": [win(7, 3, 0.9, 3.2)]}, trim=OLIVE2, reveal=0.1)
     B = St("block", (0.36, 0.33, 0.27))
     k.body(x0 - 0.02, x1 + 0.02, y0 - 0.02, y1 + 0.02, 0.1, 1.0, B, {"x+": [dict(u=u, z=0.12, w=4.4, h=0.88, kind="garage", leaf=G, casing=False) for u in (6.5, 19.5)]}, reveal=0.12)
-    k.gable(x0, x1, y0, y1, ze, 7.8, ROOFG, SHEETG, 0.6, 0.4, 0.06, "y", OLIVE2, rafters=False)
+    k.gable(x0, x1, y0, y1, ze, 7.8, RUSTY.but(col=(0.23, 0.15, 0.095)), SHEETG, 0.6, 0.4, 0.06, "y", OLIVE2, rafters=False)
+    patches(k, x0, x1, y0, y1, ze, 7.8, 0.6, 12, OLD, 11)
+    bank(k, [(x1 + 0.3, y0 - 0.3), (x1 + 0.3, y1 + 0.3), (x0 - 0.3, y1 + 0.3), (x0 - 0.3, y0 - 0.3)], 1.4, 0.15, 0, [(x1 + 0.3, -6.5, 2.6), (x1 + 0.3, 6.5, 2.6)], seed=7)
     for y in (-8, 0, 8):
         k.cyl((0, y, 7.5), 0.4, 0.4, 0.5, ZN, 10)
         k.cyl((0, y, 8.0), 0.62, 0.1, 0.3, ZN, 10)
@@ -1280,7 +1559,9 @@ def workshop(k):
         k.block(a, b, c, d, 0, ze)
     for a, b in zip(ys[::2], ys[1::2]):
         k.block(x1 - 0.3, x1, a, b, 0, ze)
-    k.gable(x0, x1, y0, y1, ze, 8.6, ROOFG, SHEETG, 0.6, 0.4, 0.06, "y", OLIVE2, rafters=False)
+    k.gable(x0, x1, y0, y1, ze, 8.6, ZINC, SHEETG, 0.6, 0.4, 0.06, "y", OLIVE2, rafters=False)
+    patches(k, x0, x1, y0, y1, ze, 8.6, 0.6, 13, [(0.27, 0.125, 0.065), (0.27, 0.28, 0.27), (0.44, 0.45, 0.44), (0.24, 0.16, 0.10)], 14)
+    bank(k, [(x1 + 0.02, y0 - 0.02), (x1 + 0.02, y1 + 0.02), (x0 - 0.02, y1 + 0.02), (x0 - 0.02, y0 - 0.02)], 1.9, 0.28, 0, [(x1 + 0.02, y, 4.6) for y in (-10, 0, 10)], seed=5)
     k.plate("workshop", (x1 + 0.08, 0, 5.5), *F3, w=4.6)
     k.eave = None
     if k.lod < 2:
@@ -1345,7 +1626,12 @@ def workshop(k):
     k.poly([(6.0, -0.55, 0.03), (6.0, 0.55, 0.03), (-1.0, 0.55, 0.03), (-1.0, -0.55, 0.03)], St("smooth", (0.02, 0.02, 0.02), dirt=False))
     for s in (-1, 1):
         k.box(-1.0, 6.0, *sorted((s * 0.55, s * 0.68)), 0.02, 0.05, St("smooth", (0.55, 0.36, 0.04), dirt=False))
-    k.box(-7.3, 7.3, -9.4, -9.1, 5.3, 5.62, OCH, bottom=True)                    # crane rail with a hook
+    k.box(-7.85, 7.6, -9.4, -9.1, 5.3, 5.62, OCH, bottom=True)                    # crane rail with a hook, hung from the roof
+    for x in (-7.4, -3.7, 0.0, 3.7, 7.2):
+        zt = 5.95 + 2.6 * (1 - abs(x) / 8.0)
+        for s in (-1, 1):
+            k.beam((x, -9.25 + s * 0.10, 5.60), (x, -9.25 + s * 0.42, zt), 0.06, 0.06, OLIVE2, up=(1, 0, 0))
+        k.box(x - 0.12, x + 0.12, -9.45, -9.05, 5.60, 5.66, DARKM, bottom=True)
     k.box(1.6, 2.2, -9.5, -9.0, 4.9, 5.3, DARKM, bottom=True)
     k.pipe([(1.9, -9.25, 4.9), (1.9, -9.25, 2.6)], 0.02, METAL, 4)
     k.box(1.8, 2.0, -9.35, -9.15, 2.3, 2.6, OCH, bottom=True)
@@ -1396,7 +1682,7 @@ def carport(k):
             k.beam((-4.4, y, 3.7), (4.6, y, 4.62), 0.12, 0.2, OLIVE2)
             k.beam((4.3, y, 3.6), (3.2, y, 4.45), 0.07, 0.07, OLIVE2)
     k.push(yaw=180)
-    k.lean(-5.2, 5.0, -10.5, 10.5, 4.80, 3.75, ROOFG, 0.06, OLIVE2, rafters=False)
+    k.lean(-5.2, 5.0, -10.5, 10.5, 4.80, 3.75, ZINC.but(col=(0.29, 0.28, 0.25)), 0.06, OLIVE2, rafters=False)
     k.pop()
     k.poly([(-4.35, 10.0, 0.3), (-4.35, -10.0, 0.3), (-4.35, -10.0, 3.7), (-4.35, 10.0, 3.7)], SHEETG)
     k.poly([(-4.30, -10.0, 0.3), (-4.30, 10.0, 0.3), (-4.30, 10.0, 3.7), (-4.30, -10.0, 3.7)], SHEETG, ao=0.5)
@@ -1462,6 +1748,8 @@ def emplacement(k):
     if k.lod < 2:
         pavement(k, -7, 7, -7, 7, 0.045, 4, 4, PAVE.but(col=(0.20, 0.195, 0.175)), 0.30, 0.16)
         pavement(k, 7.02, 16.5, -3.2, 3.2, 0.038, 3, 2, PAVE.but(col=(0.19, 0.185, 0.165)), 0.65, 0.16)
+        dust(k, [(7.0, -7.0), (7.0, 7.0), (-7.0, 7.0), (-7.0, -7.0)], 0.064, 0.4, 0.8)
+        dust(k, [(7.4, 3.15), (16.5, 3.15), (16.5, -3.15), (7.4, -3.15)], 0.060, 0.4, 0.8, False)
         for i in range(26 if k.lod == 0 else 0):                                     # broken pieces along the edges
             t = k.rnd.uniform(-1, 1)
             x, y = ((16.6 + k.rnd.uniform(-0.1, 0.5), 3.2 * t) if i % 3 == 0 else (7 + 9.5 * abs(t), math.copysign(3.3 + k.rnd.uniform(0, 0.35), t)) if i % 3 == 1 else (7.15 + k.rnd.uniform(0, 0.4), math.copysign(3.6 + 3.2 * abs(t), t)))
@@ -1819,6 +2107,17 @@ def paving(k):
                 if A and B:
                     for j in range(3):
                         k.poly([A[j], A[j + 1], B[j + 1], B[j]][::-1], EARTH, smooth=True)
+            free = lambda t: not any(inside(ax + (bx - ax) * t + ox * 0.6, ay + (by - ay) * t + oy * 0.6, o) for m_, o in enumerate(CCW) if m_ != n_)      # noqa: E731,B023
+            m = max(1, round(L / 6))
+            for i in range(m if k.lod < 2 else 0):                                          # sand blown over the edge
+                if free(i / m) and free((i + 1) / m):
+                    w = lambda t: 0.9 * math.sin(t * L * 0.21 + n_) + 0.5 * math.sin(t * L * 0.57)      # noqa: E731,B023
+                    for (d0, a0), (d1, a1) in zip(((2.6, 0.0), (0.6, 1.0), (-0.5, 1.0), (-2.4, 0.0)), ((0.6, 1.0), (-0.5, 1.0), (-2.4, 0.0))):
+                        v = [(ax + (bx - ax) * t + ox * (d if d > 0 else d - w(t)) + 900.0, -(ay + (by - ay) * t + oy * (d if d > 0 else d - w(t)) - 150.0)) for t, d in ((i / m, d0), (i / m, d1), ((i + 1) / m, d1), ((i + 1) / m, d0))]
+                        ar = sum(v[j][0] * v[(j + 1) % 4][1] - v[(j + 1) % 4][0] * v[j][1] for j in range(4))
+                        al = [a0, a1, a1, a0]
+                        hz = [min(0.018, H(px - 900.0, 150.0 - py) - 16.03 + 0.045) if a_ == 0.0 and d0 > 2 else 0.018 for (px, py), a_ in zip(v, al)]
+                        k.yard(v if ar > 0 else v[::-1], al if ar > 0 else al[::-1], 4, hz if ar > 0 else hz[::-1])
     k.quiet -= 1
 
 
@@ -1851,6 +2150,7 @@ def parade(k):
     else:
         k.box(-16, 16, -25, 25, -0.3, 0.05, PAVE.but(col=(0.185, 0.180, 0.163)))
     k.strip([(-16.2, -25.2), (16.2, -25.2), (16.2, 25.2), (-16.2, 25.2), (-16.2, -25.2)], 1.6, 2, 0.02, 0.6) if k.lod < 2 else None
+    dust(k, [(-15.9, -24.9), (15.9, -24.9), (15.9, 24.9), (-15.9, 24.9)], 0.068, 0.35, 0.75)
     k.quiet -= 1
     k.block(-16, 16, -25, 25, -0.3, 0.05)
     k.print_("emblem", (0, 0, 0.062), (0, -1, 0), (1, 0, 0), w=13.0)
@@ -1921,7 +2221,9 @@ def camp_paths(k):
                 a, b = L * i / n + 0.015, L * (i + 1) / n - 0.015
                 q = [T(ax + dx * t - dy * s * w / 2, ay + dy * t + dx * s * w / 2) for t, s in ((a, -1), (b, -1), (b, 1), (a, 1))]
                 area = sum(q[j][0] * q[(j + 1) % 4][1] - q[(j + 1) % 4][0] * q[j][1] for j in range(4))
-                slab(k, q if area > 0 else q[::-1], k.rnd.uniform(0.045, 0.062), PAVE, 0.10, 0.42)
+                slab(k, q if area > 0 else q[::-1], k.rnd.uniform(0.022, 0.036), PAVE, 0.06, 0.42)
+            for s in (-1, 1):
+                dust(k, [T(ax + dx * t - dy * s * w / 2, ay + dy * t + dx * s * w / 2) for t in (0.0, L)], 0.052, 0.16, 0.42, False)
     k.quiet -= 1
 
 
@@ -2148,7 +2450,8 @@ def shed(k):
         w = 1.0 / (6 if k.lod < 2 else 1)
         k.box(0.0, 0.035, -(i + 1) * w + 0.004, -i * w - 0.004, 0.02, 1.98, BAG if k.lod == 2 else St("f_plank", (0.30, 0.27, 0.20)))
     k.pop()
-    k.gable(-1.5, 1.5, -2.0, 2.0, 2.15, 2.75, ROOFG, SHEETG, 0.30, 0.25, 0.03, "y", OLIVE2, rafters=False)
+    k.gable(-1.5, 1.5, -2.0, 2.0, 2.15, 2.75, RUSTY, SHEETG, 0.30, 0.25, 0.03, "y", OLIVE2, rafters=False)
+    bank(k, [(1.7, -2.2), (1.7, 2.2), (-1.7, 2.2), (-1.7, -2.2)], 0.8, 0.11, 0, [(1.7, 0, 0.6)], seed=8)
     if k.lod < 2:
         import random
         r = random.Random(8)
@@ -2363,4 +2666,4 @@ def gym(k):
 
 
 NAMES = """tent veg camp_paths stones planter signpost shade drums campfire paving camp_ground parade barrack mess hq sandbags guardhouse barrier_post barrier_arm halt_sign guard_seat tool_cart step_ladder tray_table watchtower water_tower fence_sec gate flagpole flag goal scoreboard genset mast fort_tower
-shelter_1 shelter_2 shelter_3 shelter_4 container_a container_b container_c container_d quay crane_base crane_top store crates mole_light workshop fuel_tanks carport shed kerb bays_5 bays_4 turning aisle cone pipe_run crate_row crate_row_b fuel_point gym tyres emplacement radome radar_post radar_dish""".split()
+shelter_1 shelter_2 shelter_3 shelter_4 container_a container_b container_c container_d quay crane_base crane_top store crates mole_light workshop fuel_tanks carport barrack_b annex lean_to tank_stand reels sheet_fence shed kerb bays_5 bays_4 turning aisle cone pipe_run crate_row crate_row_b fuel_point gym tyres emplacement radome radar_post radar_dish""".split()
