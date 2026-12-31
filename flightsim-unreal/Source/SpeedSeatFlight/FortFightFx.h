@@ -40,7 +40,7 @@ public:
 	bool Busy() const { return Bits.Num() > 0 || Tracers.Num() > 0 || Wrecks.Num() > 0 || bPosed; }
 
 private:
-	enum class EBit : uint8 { Smoke, Fire, Spark, Water, Foam, Flash };
+	enum class EBit : uint8 { Smoke, Fire, Spark, Water, Foam, Flash, Ring };
 	struct FBit
 	{
 		FVector P0 = FVector::ZeroVector;
@@ -52,7 +52,7 @@ private:
 		EBit Kind = EBit::Smoke;
 		bool bMirror = false;
 	};
-	struct FTrack { FVector Last = FVector::ZeroVector; double Seen = 0.0; float Due = 0.f, Along = 0.f; bool bPlayer = false; };
+	struct FTrack { FVector Last = FVector::ZeroVector; double Seen = 0.0, Born = 0.0; float Due = 0.f, Along = 0.f; bool bPlayer = false; };
 	struct FWreck { int32 Id = 0; FVector Pos = FVector::ZeroVector; double At = 0.0; float Due = 0.f; bool bAwake = false; };
 	struct FTracer { FVector From, To; double Born; float Life; };
 	struct FPiece { int32 Comp = 0; FVector P0, V0; FRotator R0, Spin; double Born; float Floor, Rest, Scale; };
@@ -65,6 +65,7 @@ private:
 	TArray<FBit> Bits;
 	TMap<uint32, FTrack> Tracks, FlareTracks;
 	FTrack Flag;
+	double Shook = -9.0;                       // the last hit
 	TArray<FWreck> Wrecks;
 	TArray<FTracer> Tracers;
 	TArray<FBang> Bangs;                       // arrived since the last frame
@@ -101,6 +102,7 @@ private:
 	void FireBall(const FVector& At, float RadiusM, bool bUp, const FVector3f& With = FVector3f::ZeroVector);
 	void Throw(const FVector& At, float RadiusM, int32 Num);
 	void Hit(const FVector& At, const FVector& Vel, bool bDown);
+	void Ring(const FVector& At, float Rad, float Life);
 	void Column(FWreck& W, double T);
 	void Draw(const FScene& S, const FVector& Base, TArray<FFortSprite>& Out, TArray<FFortSprite>& Fires, TArray<FLight>& Lights);
 	void Sound(int32 What, const FVector& Where, float Gain = 1.f);

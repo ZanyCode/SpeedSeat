@@ -63,6 +63,8 @@ public:
 	virtual void OnWorldBeginPlay(UWorld& World) override;
 	virtual void Deinitialize() override;
 	virtual void Tick(float Dt) override;
+	/** The work of Tick, after all other subsystems: flame and rocket lie on the same place of the same frame. */
+	void Update(float Dt);
 	virtual TStatId GetStatId() const override;
 	virtual bool DoesSupportWorldType(const EWorldType::Type T) const override { return T == EWorldType::Game || T == EWorldType::PIE; }
 

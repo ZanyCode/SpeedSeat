@@ -73,6 +73,7 @@ void FFortFightFx::Clear()
 	Rounds.Reset();
 	Fallen.Reset();
 	Hits.Reset();
+	Shook = -9.0;
 	RoundDue = 0.f;
 }
 
@@ -158,17 +159,17 @@ void FFortFightFx::FireBall(const FVector& At, float Rad, bool bUp, const FVecto
 	{
 		FVector3f D = Ball();
 		if (bUp) D.Z = FMath::Abs(D.Z) * 1.25f;
-		const float Far = FMath::Pow(Rnd.FRand(), 0.4f);
+		const float Far = I < N / 3 ? 0.35f * Rnd.FRand() : FMath::Lerp(0.5f, 1.f, Rnd.FRand());      // a third stays in the middle and holds it together
 		FBit& B = Add(EBit::Fire, Now + 0.05f * Rnd.FRand(), At + FVector(D) * (S * 0.10f) + FVector(0, 0, bUp ? S * 0.12f : 0.f));
-		B.V0 = D * (S * 3.0f * Far) + With;
+		B.V0 = D * (S * 2.5f * Far) + With;
 		B.K = 3.6f;
 		B.Drift = With * 0.05f + Wind(Now) * 0.6f + FVector3f(0, 0, (bUp ? 700.f : 150.f) * R(0.6f, 1.3f) * FMath::Sqrt(Rad / 20.f));
 		B.S0 = S * 0.22f;
-		B.S1 = S * R(0.42f, 0.66f);
+		B.S1 = S * R(0.56f, 0.80f);
 		B.Pow = 0.42f;
-		B.Life = R(3.6f, 6.4f);
-		B.Heat = 1.f;
-		B.Cool = R(0.7f, 1.5f) * FMath::Clamp(FMath::Sqrt(Rad / 14.f), 0.6f, 1.4f);      // s until it is only smoke
+		B.Life = R(4.4f, 6.4f);
+		B.Heat = FMath::Lerp(1.f, 0.72f, Far);
+		B.Cool = FMath::Lerp(R(1.4f, 1.9f), R(0.6f, 1.1f), Far) * FMath::Clamp(FMath::Sqrt(Rad / 14.f), 0.6f, 1.4f);      // s until it is only smoke
 		B.Tint = Soot * R(0.9f, 1.8f);
 		B.Alpha = 0.95f;
 		B.Spin = R(-0.5f, 0.5f);
@@ -185,6 +186,15 @@ void FFortFightFx::FireBall(const FVector& At, float Rad, bool bUp, const FVecto
 		B.S0 = R(6.f, 14.f);
 		B.Life = R(0.5f, 1.9f);
 	}
+}
+
+/** The shock wave of a cartoon: a thin bright ring that races outwards. */
+void FFortFightFx::Ring(const FVector& At, float Rad, float Life)
+{
+	FBit& B = Add(EBit::Ring, Now, At);
+	B.S0 = Rad * M * 0.4f;
+	B.S1 = Rad * M;
+	B.Life = Life;
 }
 
 /** Pieces that fly in high arcs, each with a thread of smoke: the picture of a bang in every adventure film. */
@@ -216,17 +226,21 @@ void FFortFightFx::Throw(const FVector& At, float Rad, int32 Num)
 
 void FFortFightFx::Bang(const FVector& At, float Rad, bool bSite)
 {
+	if (bSite) Rad *= FMath::Clamp(float(FVector::Dist(At, Eye)) / (900.f * M), 1.f, 2.4f);      // the reward for a shot from 3 km must be seen there
 	FireBall(At, Rad, true);
-	Throw(At, Rad, bSite ? 9 : 5);
+	Ring(At + FVector(0, 0, Rad * 30.0), Rad * 2.3f, 0.65f);
+	Throw(At, Rad, bSite ? 8 : 5);
 	const float S = Rad * M;
 	// dust that rolls outwards over the ground
 	const int32 N = bLow ? 14 : 22;
 	for (int32 I = 0; I < N; ++I)
 	{
 		const float A = 6.283f * (I + Rnd.FRand()) / N;
-		FBit& B = Puff(Now + 0.08f, At + FVector(0, 0, S * 0.06f), FVector3f(FMath::Cos(A), FMath::Sin(A), R(0.02f, 0.16f)) * (S * R(1.8f, 3.4f)), S * 0.10f, S * R(0.38f, 0.66f), 5.5f, Earth, 0.75f, 60.f, 0.4f);
+		FBit& B = Puff(Now + 0.08f, At + FVector(0, 0, S * 0.06f), FVector3f(FMath::Cos(A), FMath::Sin(A), R(0.02f, 0.16f)) * (S * R(1.8f, 3.4f)), S * 0.12f, S * R(0.50f, 0.75f), 5.5f, Earth, 0.75f, 60.f, 0.4f);
 		B.K = 2.6f;
 		B.Pow = 0.45f;
+		B.Dir = FVector3f(-FMath::Sin(A), FMath::Cos(A), 0.f);      // a closed wall round it
+		B.Long = S * 0.75f;
 		B.Glow = 1.8f;
 		B.Cool = 4.f;
 	}
@@ -269,16 +283,25 @@ void FFortFightFx::Water(const FVector& At, float Rad)
 	}
 	for (int32 I = 0; I < N; ++I)      // mist that stays for a moment
 	{
+		if (I % 3)      // spray that rolls outwards on the water hides the foot of the column
+		{
+			const float A = 6.283f * (I + Rnd.FRand()) / N;
+			FBit& B = Puff(Now + R(0.f, 0.15f), On + FVector(FMath::Cos(A) * S * 0.45f, FMath::Sin(A) * S * 0.45f, S * 0.05f), FVector3f(FMath::Cos(A), FMath::Sin(A), 0.12f) * (S * R(0.9f, 1.5f)), S * 0.20f, S * R(0.32f, 0.46f), 2.8f, White, 0.75f, -20.f, 0.5f);
+			B.K = 1.8f;
+			B.Dir = FVector3f(-FMath::Sin(A), FMath::Cos(A), 0.f);
+			B.Long = S * 0.5f;
+			continue;
+		}
 		FBit& B = Puff(Now + R(0.3f, 1.1f), On + FVector(R(-0.4f, 0.4f) * S, R(-0.4f, 0.4f) * S, R(0.2f, 1.5f) * S), FVector3f(0, 0, 300.f), S * 0.2f, S * R(0.4f, 0.65f), 3.4f, White, 0.30f, -160.f, 0.8f);
 		B.In = 0.4f;
 	}
 	for (int32 I = 0; I < 3; ++I)
 	{
-		FBit& B = Add(EBit::Foam, Now + 0.15 + 0.25 * I, On + FVector(0, 0, 25));
+		FBit& B = Add(EBit::Foam, Now + 0.10 + 0.25 * I, On + FVector(0, 0, 25));
 		B.S0 = S * 0.3f;
-		B.S1 = S * (1.5f - 0.3f * I);
+		B.S1 = S * (1.9f - 0.4f * I);
 		B.Life = 7.f - I;
-		B.Alpha = 0.65f;
+		B.Alpha = 0.95f;
 	}
 }
 
@@ -286,7 +309,8 @@ void FFortFightFx::Water(const FVector& At, float Rad)
 void FFortFightFx::Pop(const FVector& At, float Rad)
 {
 	const float S = Rad * M;
-	FireBall(At, Rad * 1.9f, false);
+	FireBall(At, Rad * 2.2f, false);
+	Ring(At, Rad * 6.f, 0.6f);
 	for (int32 I = 0; I < 24; ++I)
 	{
 		FBit& B = Add(EBit::Spark, Now, At);
@@ -305,31 +329,44 @@ void FFortFightFx::Hit(const FVector& At, const FVector& Vel, bool bDown)
 	const int32 First = Bits.Num();
 	if (FVector::DistSquared(At, Eye) < FMath::Square(9.f * M))      // the eye sits in the middle of it: the flash is seen ahead, to one side
 		Where = Eye + (Vel.IsNearlyZero() ? FVector::ForwardVector : Vel.GetSafeNormal()) * 1500.0 + FVector(0, 0, 420);
-	FireBall(Where, FMath::Clamp(float(FVector::Dist(Where, Eye)) / M * 0.27f, 3.f, 9.f) * (bDown ? 1.6f : 1.f), false, FVector3f(Vel));      // never the whole picture
+	FireBall(Where, FMath::Clamp(float(FVector::Dist(Where, Eye)) / M * 0.34f, 3.f, 12.f) * (bDown ? 1.5f : 1.f), false, FVector3f(Vel));      // never the whole picture
+	for (int32 I = First; I < Bits.Num(); ++I)      // solid for a moment, then gone: one wants to see again
+		if (Bits[I].Kind == EBit::Fire)
+		{
+			Bits[I].Life = bDown ? R(1.1f, 1.7f) : R(0.55f, 0.95f);
+			Bits[I].Cool = Bits[I].Life * R(0.75f, 1.f);
+			Bits[I].In = 0.01f;
+		}
+		else if (Bits[I].Kind == EBit::Flash) { Bits[I].S0 *= 0.42f; Bits[I].Life = 0.12f; }      // a spark in the ball, never a white screen
+	Ring(Where, bOutside ? float(FVector::Dist(Where, Eye)) / M * 0.7f : 9.f, 0.40f);
+	Shook = Now;
 	for (int32 I = 0; I < 10; ++I)      // paint and splinters
 	{
 		FBit& B = Puff(Now, Where, FVector3f(Vel) * 0.95f + Ball() * 1300.f, 40.f, 260.f, 1.6f, Soot * 3.f, 0.5f, -250.f, 1.f);
 		B.K = 1.2f;
 	}
-	if (bOutside) for (int32 I = First; I < Bits.Num(); ++I) Bits[I].Clear = 0.75f;
+	if (bOutside) for (int32 I = First; I < Bits.Num(); ++I) Bits[I].Clear = Bits[I].Kind == EBit::Fire ? 0.5f : 0.9f;
 }
 
 /** The landmark: thick black smoke over a disabled launcher, thinner from the third minute on. */
 void FFortFightFx::Column(FWreck& W, double T)
 {
 	const float Age = float(T - W.At), Full = 1.f - Smooth(Age, 150.f, 330.f);
-	const float Beat = 0.75f + 0.25f * FMath::Sin(float(FMath::Fmod(T * 1.3, 6.2832))) * FMath::Sin(float(FMath::Fmod(T * 0.37 + W.Id, 6.2832)));
+	const float Beat = 0.92f + 0.08f * FMath::Sin(float(FMath::Fmod(T * 1.3, 6.2832))) * FMath::Sin(float(FMath::Fmod(T * 0.37 + W.Id, 6.2832)));
 	const FLinearColor C = FMath::Lerp(FLinearColor(0.30f, 0.30f, 0.31f), Soot * 1.15f, Full);
 	FBit& B = Puff(T, W.Pos + FVector(R(-140.f, 140.f), R(-140.f, 140.f), 200.0), FVector3f(R(-60.f, 60.f), R(-60.f, 60.f), 1250.f), FMath::Lerp(140.f, 330.f, Full), FMath::Lerp(1800.f, 6000.f, Full), 42.f, C, (0.45f + 0.55f * Full) * Beat, 880.f, 0.72f);
+	B.Drift = Wind(T) * 0.72f + FVector3f(0, 0, 880.f);      // all rise alike, or it falls into lumps
+	B.Dir = B.Drift.GetSafeNormal();
+	B.Long = bLow ? 900.f : 700.f;
 	B.Cells = 3.f;
 	B.Fade = 0.55f;
 	B.K = 0.5f;
 	B.Pow = 0.85f;
 	B.In = 0.3f;
-	B.Swing = 0.9f;
+	B.Swing = 0.30f;
 	B.Glow = 3.4f * Full;
 	B.Cool = 1.2f;
-	B.Least = 0.0022f;
+	B.Least = 0.0026f;
 }
 
 // ----------------------------------------------------------------- every frame
@@ -350,7 +387,7 @@ void FFortFightFx::Read(FScene& S)
 			const bool bJet = P->IsJet();
 			S.Muzzle = T.TransformPosition(FVector(260, 150, 40));
 			S.Aim = St->Arms.Aim.IsZero() ? S.Muzzle + T.GetUnitAxis(EAxis::X) * 150000.0 : St->Arms.Aim;
-			S.Tail = T.TransformPosition(bJet ? FVector(-520, 60, 60) : FVector(90, 55, 0));
+			S.Tail = T.TransformPosition(bJet ? FVector(-470, 60, 60) : FVector(215, 45, 5));
 			S.TailVel = FFortPilot::Player(P->Model).Vel * 100.0;      // the plane is set to its place every frame, GetVelocity() is always 0
 		}
 }
@@ -394,10 +431,12 @@ void FFortFightFx::Step(const FScene& S, float Dt)
 			K = &Tracks.Add(T.Id);
 			K->Last = T.Pos;
 			K->bPlayer = T.bAtPlayer;
+			K->Born = Now;
 			Launch(T.Pos, T.Vel.IsNearlyZero() ? FVector::ForwardVector : T.Vel.GetSafeNormal(), T.bAtPlayer);
 		}
 		K->Seen = Now;
 		const double Way = FVector::Dist(K->Last, T.Pos);
+		const float Big = T.bAtPlayer ? FFortThreat::Drawn(FVector::Dist(T.Pos, Eye), float(Now - K->Born)) : 1.f;
 		if (T.bBurning && Way > 1.0 && Way < 60000.0)
 		{
 			const FVector Dir = (T.Pos - K->Last) / Way;
@@ -409,11 +448,12 @@ void FFortFightFx::Step(const FScene& S, float Dt)
 				K->Due -= Every;
 				K->Along += Every;
 				const double Ago = Dt * K->Due / Way;
-				const FVector At = T.Pos - Dir * (K->Due + (T.bAtPlayer ? 420.0 : 260.0));
-				FBit& B = T.bAtPlayer ? Puff(Now - Ago, At, FVector3f(Dir) * -900.f + Ball() * 130.f, 190.f, 900.f, 9.4f, White, 0.92f, 40.f, 1.f)
+				const float Long = Every * 2.3f;
+				const FVector At = T.Pos - Dir * (K->Due + (T.bAtPlayer ? 300.0 * Big : 260.0) + Long * 0.8);      // it begins behind the flame
+				FBit& B = T.bAtPlayer ? Puff(Now - Ago, At, FVector3f(Dir) * -900.f + Ball() * 160.f, 210.f, 1700.f, 9.6f, White, 0.95f, 40.f, 0.75f + float(FMath::Clamp(T.Pos.Z / 45000.0, 0.0, 1.0)))      // more wind higher up: it bends and drifts
 					: Puff(Now - Ago, At, FVector3f(Dir) * -600.f + Ball() * 60.f, 80.f, 330.f, 4.8f, White, 0.75f, 20.f, 1.f);
 				B.Dir = FVector3f(Dir);
-				B.Long = Every * 2.3f;
+				B.Long = Long;
 				B.Cells = 3.5f;
 				B.Fade = 0.8f;
 				B.K = 2.2f;
@@ -422,8 +462,8 @@ void FFortFightFx::Step(const FScene& S, float Dt)
 				B.Glow = 2.4f;
 				B.Cool = 7.f;
 				B.Least = T.bAtPlayer ? 0.0030f : 0.0015f;
-				B.Along = K->Along * 0.00042f;
-				B.Swing = T.bAtPlayer ? 1.f : 0.5f;
+				B.Along = K->Along * 0.00011f;
+				B.Swing = T.bAtPlayer ? 0.55f : 0.35f;
 				B.S1 *= 1.f + 0.25f * Far;
 			}
 		}
@@ -524,7 +564,7 @@ void FFortFightFx::Step(const FScene& S, float Dt)
 			const float Every = FMath::Clamp(float(S.TailVel.Size()) * (bLow ? 0.032f : 0.024f), 130.f, bLow ? 480.f : 340.f);      // as dense behind a slow plane
 			for (Flag.Due += float(Way); Flag.Due > Every; Flag.Due -= Every)
 			{
-				FBit& B = Puff(Now - Dt * Flag.Due / Way, S.Tail - Dir * Flag.Due, FVector3f(Dir) * 200.f + Ball() * 90.f, 70.f, 340.f + 200.f * S.Damage, 4.2f, FMath::Lerp(FLinearColor(0.42f, 0.42f, 0.43f), Soot * 1.6f, FMath::Min(S.Damage * 1.3f, 1.f)), 0.50f + 0.45f * S.Damage, 40.f, 0.9f);
+				FBit& B = Puff(Now - Dt * Flag.Due / Way, S.Tail - Dir * Flag.Due, FVector3f(Dir) * 200.f + Ball() * 90.f, 42.f + 38.f * S.Damage, 260.f + 300.f * S.Damage, 4.2f, FMath::Lerp(FLinearColor(0.20f, 0.19f, 0.19f), Soot * 0.7f, Smooth(S.Damage, 0.1f, 0.6f)), 0.85f + 0.15f * Smooth(S.Damage, 0.f, 0.6f), 40.f, 0.9f);
 				B.K = 2.f;
 				B.Glow = S.Damage > 0.55f ? 3.4f : 0.f;
 				B.Cool = 11.f;
@@ -532,6 +572,7 @@ void FFortFightFx::Step(const FScene& S, float Dt)
 				B.Long = Every * 2.f;
 				B.Cells = 4.f;
 				B.Clear = 0.4f;      // the camera flies in its wake
+				if ((S.Damage > 0.6f || Now - Shook < 1.5) && Rnd.FRand() < 0.5f) { B.Kind = EBit::Fire; B.Heat = 1.f; B.Cool = 0.10f + 0.12f * Rnd.FRand(); B.S0 *= 0.8f; }      // it burns for a moment, after the second hit for longer
 			}
 		}
 		Flag.Last = S.Tail;
@@ -600,6 +641,12 @@ void FFortFightFx::Draw(const FScene& S, const FVector& Base, TArray<FFortSprite
 			Lights.Add({ At + FVector(0, 0, B.S0 * 0.4f), FLinearColor(1.f, 0.62f, 0.30f), 9000.f * F * FMath::Square(B.S0 / 2500.f), B.S0 * (bLow ? 2.2f : 4.5f) });
 			continue;
 		}
+		if (B.Kind == EBit::Ring)
+		{
+			const float Half = FMath::Lerp(B.S0, B.S1, 1.f - FMath::Square(1.f - X));
+			Shine(At, Half, BallCell, FLinearColor(1.f, 0.80f, 0.55f), 0.9f * FMath::Square(1.f - X), -5.f).Soft = Half * 0.1f;
+			continue;
+		}
 		if (B.Kind == EBit::Spark)
 		{
 			const float T2 = FMath::Max(T - 0.022f, 0.f), E2 = (1.f - FMath::Exp(-B.K * T2)) / B.K;
@@ -630,6 +677,12 @@ void FFortFightFx::Draw(const FScene& S, const FVector& Base, TArray<FFortSprite
 			P.Tint = FLinearColor(0.90f, 0.94f, 0.95f, B.Alpha * FMath::Square(1.f - X));
 			P.Soft = 1.f;
 			P.Glow = 0.25f + B.Seed;
+			if (B.S1 < 300.f) continue;
+			const FFortSprite Disc = P;
+			FFortSprite& Rim = Out.Add_GetRef(Disc);      // and the white ring that runs outwards
+			Rim.Half *= 1.35f;
+			Rim.Glow = -6.f;
+			Rim.Heat = 0.f;
 			continue;
 		}
 		const float Real = B.S0 + (B.S1 - B.S0) * FMath::Pow(X, B.Pow);
@@ -639,15 +692,16 @@ void FFortFightFx::Draw(const FScene& S, const FVector& Base, TArray<FFortSprite
 			const float A = B.Along > 0.f ? B.Along * 6.2832f : float(FMath::Fmod(B.Born * 0.9, 2.0 * PI)), G = B.Swing * Real * 0.75f * (1.f - FMath::Exp(-0.35f * T));
 			At += FVector(FMath::Sin(A + T * 0.25f) + 0.5f * FMath::Sin(A * 2.7f + 1.f), FMath::Cos(A * 1.3f - T * 0.2f) + 0.5f * FMath::Sin(A * 3.1f), 0.8f * FMath::Sin(A * 1.7f + 2.f)) * G;
 		}
-		const float Half = FMath::Max(Real, Dist * B.Least), Near = Smooth(Dist, Half * 0.5f * B.Clear, (Half * 1.8f + 60.f) * B.Clear);
-		const bool bFire = B.Kind == EBit::Fire;
+		const bool bTrail = B.Along > 0.f, bFire = B.Kind == EBit::Fire;
+		const float Half = FMath::Max(Real, Dist * B.Least * (bTrail ? 0.55f + 1.3f * X : 1.f));      // a trail widens also when it is far away
+		const float Near = Smooth(Dist, Half * 0.8f * B.Clear, (Half * 2.6f + (bTrail ? 3500.f : 400.f)) * B.Clear);      // smoke at the camera must not hide the targets
 		FFortSprite& P = Put(At, Half, B.Row + (bFire ? 3.5f : B.Cells) * FMath::Pow(X, 0.8f));
 		P.NextCell = FMath::Min(FMath::FloorToFloat(P.Cell) + 1.f, B.Row + 7.f);
 		P.Turn = B.Turn + B.Spin * T;
 		P.Tint = FLinearColor(B.Tint.R, B.Tint.G, B.Tint.B, B.Alpha * Smooth(T, -0.001f, B.In) * Near * FMath::Pow(1.f - X, bFire ? 0.5f : B.Fade));
 		if (!B.Dir.IsZero()) P.Axis = B.Dir * FMath::Max(Half * 1.15f, B.Long);
 		P.Glow = FMath::Min(B.Glow * FMath::Exp(-T * B.Cool), 3.4f) + 0.25f + B.Seed + (bFire ? 64.f : 0.f);      // from 64 on: fire inside, P.Heat = how hot (see the material)
-		if (bFire) P.Heat = FMath::Max(1.f - T / B.Cool, 0.f);
+		if (bFire) P.Heat = B.Heat * FMath::Max(1.f - T / B.Cool, 0.f);
 		P.Soft = FMath::Clamp(Half * B.Soft, 8.f, 400.f);
 		P.bMirror = B.bMirror;
 	}
@@ -657,23 +711,24 @@ void FFortFightFx::Draw(const FScene& S, const FVector& Base, TArray<FFortSprite
 		const float Dist = float(FVector::Dist(T.Pos, Eye));
 		if (!T.bBurning || Dist > Reach) continue;
 		const FVector Dir = T.Vel.GetSafeNormal();
-		const float Z = T.bAtPlayer ? 1.f : 0.6f, Flick = 0.85f + 0.15f * FMath::Sin(float(FMath::Fmod(Now * 71.0 + T.Id, 6.2832))) * FMath::Sin(float(FMath::Fmod(Now * 43.0, 6.2832)));
+		const FTrack* K = Tracks.Find(T.Id);
+		const float Z = T.bAtPlayer ? FFortThreat::Drawn(Dist, K ? float(Now - K->Born) : 9.f) : 0.6f, Flick = 0.85f + 0.15f * FMath::Sin(float(FMath::Fmod(Now * 71.0 + T.Id, 6.2832))) * FMath::Sin(float(FMath::Fmod(Now * 43.0, 6.2832)));
 		const FVector Tail = T.Pos - Dir * (260.0 * Z);
 		const float Long = 330.f * Z * Flick, Wide = 80.f * Z;
 		FFortSprite& F = Shine(Tail - Dir * Long, FMath::Max(Wide, Dist * 0.0011f), BallCell, FLinearColor(1.f, 0.50f, 0.14f), 4.f, -2.f);
 		F.Axis = FVector3f(-Dir * FMath::Max(Long, Dist * 0.0022f));
 		FFortSprite& C = Shine(Tail - Dir * Long * 0.45, FMath::Max(Wide * 0.5f, Dist * 0.0007f), BallCell, FLinearColor(1.f, 0.90f, 0.66f), 7.f, -2.f);
 		C.Axis = FVector3f(-Dir * FMath::Max(Long * 0.5f, Dist * 0.0012f));
-		Shine(Tail, FMath::Max(420.f * Z, Dist * 0.012f * Z), BallCell, FLinearColor(1.f, 0.60f, 0.25f), (1.5f + 1.2f * Smooth(Dist, 30000.f, 120000.f)) * Flick, -3.f).Soft = 100.f;      // a star that is seen coming from afar
-		Shine(Tail, Dist * 0.0021f * Z, BallCell, FLinearColor(1.f, 0.84f, 0.55f), 6.f, -2.f);
+		Shine(Tail, FMath::Max(420.f * FMath::Min(Z, 2.f), Dist * 0.012f * FMath::Min(Z, 1.5f)), BallCell, FLinearColor(1.f, 0.60f, 0.25f), (1.5f + 1.2f * Smooth(Dist, 30000.f, 120000.f)) * Flick, -3.f).Soft = 100.f;      // a star that is seen coming from afar
+		Shine(Tail, Dist * 0.0021f * FMath::Min(Z, 1.5f), BallCell, FLinearColor(1.f, 0.84f, 0.55f), 6.f, -2.f);
 	}
 	for (const FFortFlare& F : S.Flares)
 	{
 		const float Dist = float(FVector::Dist(F.Pos, Eye));
 		if (Dist > 8000.f * M) continue;
 		const float On = Smooth(F.Age, 0.f, 0.08f) * (1.f - Smooth(F.Age, 3.1f, 4.f)) * (0.85f + 0.15f * FMath::Sin(float(FMath::Fmod(Now * 57.0 + F.Id * 2.1, 6.2832))));
-		Shine(F.Pos, FMath::Max(300.f, Dist * 0.011f), BallCell, FLinearColor(1.f, 0.70f, 0.42f), 1.6f * On, -3.f).Turn = float(F.Id % 6);
-		Shine(F.Pos, FMath::Max(32.f, Dist * 0.0022f), BallCell, FLinearColor(1.f, 0.94f, 0.86f), 7.f * On, -2.f);
+		Shine(F.Pos, FMath::Max(300.f, Dist * 0.011f), BallCell, FLinearColor(1.f, 0.52f, 0.16f), 1.9f * On, -3.f).Turn = float(F.Id % 6);
+		Shine(F.Pos, FMath::Max(48.f, Dist * 0.0032f), BallCell, FLinearColor(1.f, 0.86f, 0.55f), 11.f * On, -2.f);
 		if (Dist < 900.f * M) Shine(F.Pos, FMath::Max(260.f, Dist * 0.016f), LampCell, FLinearColor(1.f, 0.86f, 0.70f), 1.3f * On, -1.f).Turn = float(F.Id % 7);
 	}
 

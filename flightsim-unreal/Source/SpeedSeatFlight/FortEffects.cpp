@@ -204,6 +204,8 @@ struct FFortFx
 	int32 MapKey = -1;
 	TWeakObjectPtr<AActor> TestBoat, TestLorry;
 	TUniquePtr<FFortFightFx> Fight;
+	float Waiting = -1.f;                       // s of this frame that still have to be shown
+	FDelegateHandle AfterTick;
 	int32 LastId = 0;
 	double Now = 0.0;
 	FVector Eye = FVector::ZeroVector;
@@ -561,6 +563,13 @@ void UFortEffects::OnWorldBeginPlay(UWorld& World)
 	ReadLevel();
 	Fx->LevelAdded = FWorldDelegates::LevelAddedToWorld.AddWeakLambda(this, [this](ULevel*, UWorld* W) { if (W == GetWorld()) ReadLevel(); });
 	Fx->LevelRemoved = FWorldDelegates::LevelRemovedFromWorld.AddWeakLambda(this, [this](ULevel*, UWorld* W) { if (W == GetWorld()) ReadLevel(); });
+	Fx->AfterTick = FWorldDelegates::OnWorldPostActorTick.AddWeakLambda(this, [this](UWorld* W, ELevelTick, float)
+	{
+		if (W != GetWorld() || !Fx || Fx->Waiting < 0.f) return;
+		const float Dt = Fx->Waiting;
+		Fx->Waiting = -1.f;
+		Update(Dt);
+	});
 	Fx->bTest = FParse::Param(FCommandLine::Get(), TEXT("fortfxtest"));
 	if (Fx->bTest)
 	{
@@ -599,6 +608,7 @@ void UFortEffects::Deinitialize()
 	{
 		FWorldDelegates::LevelAddedToWorld.Remove(Fx->LevelAdded);
 		FWorldDelegates::LevelRemovedFromWorld.Remove(Fx->LevelRemoved);
+		FWorldDelegates::OnWorldPostActorTick.Remove(Fx->AfterTick);
 	}
 	Fx.Reset();
 	Super::Deinitialize();
@@ -658,7 +668,11 @@ TStatId UFortEffects::GetStatId() const { RETURN_QUICK_DECLARE_CYCLE_STAT(UFortE
 void UFortEffects::Tick(float Dt)
 {
 	Super::Tick(Dt);
-	if (!Fx) return;
+	if (Fx) Fx->Waiting = Dt;
+}
+
+void UFortEffects::Update(float Dt)
+{
 	const APlayerCameraManager* Cam = UGameplayStatics::GetPlayerCameraManager(this, 0);
 	if (!Cam) return;
 	Fx->Now += Dt;

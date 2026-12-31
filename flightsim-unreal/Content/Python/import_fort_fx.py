@@ -39,16 +39,29 @@ if (S.x > -0.5)
     if (S.x > 63.5)      // a fireball: M.y = how hot. Fire shows in the thick places and in the cracks of the soot, less and less
     {
         float hot = saturate(M.y), big = Texture2DSampleLevel(N, NSampler, e * 0.16 + at * 1.7 + float2(0.0, Time * 0.03), 1.0).r;
-        ball = saturate((a.a * 0.9 + (big * 0.65 + n * 0.35 - 0.5) * 2.4) * (0.35 + 1.5 * hot) - (1.0 - hot) * 0.75) * smoothstep(0.0, 0.12, hot);
+        ball = saturate((a.a * 0.70 + (big * 0.65 + n * 0.35 - 0.5) * 2.6 + (a.g - 0.35) * 0.55) * (0.35 + 0.95 * hot) - (1.0 - hot) * 0.75) * smoothstep(0.0, 0.12, hot);
         light *= 1.0 - 0.8 * ball;
         alpha = max(alpha, a.a * C.a * soft * ball);
+        alpha = lerp(alpha, smoothstep(0.10, 0.42, a.a) * C.a * soft, smoothstep(0.15, 0.55, hot));      // a hot ball is solid and has an edge, like a drawn one
     }
     light += float3(1.0, 0.36, 0.09) * max(S.x - 0.3 - 4.0 * num, 0.0) * Fire * 0.25 * (b.g + 0.3 * all);
 }
 light += float3(1.0, 0.88, 0.70) * max(-M.y, 0.0) * (0.5 * all + 0.5 * a.g);      // lamps beside it
 float r2 = saturate(1.0 - dot(e, e));
 float shape = 0.0;
-if (S.x < -2.5)      // glare of a lamp, uneven all round; under -3.5 its long broken reflection on the water
+if (S.x < -5.5)      // ring of foam on the water
+{
+    float r = length(e), w = Texture2DSampleLevel(N, NSampler, e * 0.55 + 0.3, 0.0).r;
+    alpha = saturate(1.0 - abs(r - 0.74 - 0.10 * (w - 0.5)) / 0.15) * saturate(0.35 + 1.3 * w) * C.a;
+    light = SunCol.rgb * max(Sun.z, 0.0) * 0.45 + SkyCol.rgb * 0.75;
+}
+else if (S.x < -4.5)      // shock ring
+{
+    float r = length(e);
+    shape = saturate(1.0 - abs(r - 0.86) / (r < 0.86 ? 0.11 : 0.05));
+    shape *= shape;
+}
+else if (S.x < -2.5)      // glare of a lamp, uneven all round; under -3.5 its long broken reflection on the water
 {
     float r = length(e);
     float2 uw = S.x < -3.5 ? float2(e.x * 0.05 + abs(S.y), e.y * 4.2 + Time * 0.07) : e / max(r, 0.01) * 0.11 + 0.37;
