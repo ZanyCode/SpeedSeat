@@ -27,7 +27,7 @@ importlib.reload(P)
 # metres at which a room is drawn, from the ball around it (0 inside); Niedrig takes 0.8 of it. What can be seen from outside through its
 # opening (door, mouth, shaft) reaches far, else the opening shows the sea behind it; the others only have to cover the way to their door
 INSIDE = {"bunker": 1500, "crewrooms": 60, "secret": 120, "tunnel": 420, "silo": 1500, "pen": 3000, "pen_stairs": 160}
-LOD_DIST = {"small": (25.0, 80.0), "house": (70.0, 230.0), "large": (120.0, 380.0)}
+LOD_DIST = {"small": (25.0, 80.0), "prop": (40.0, 150.0), "house": (70.0, 230.0), "large": (120.0, 380.0)}
 SMALL = {"veg", "campfire", "stones", "planter", "signpost", "shade", "drums", "guardhouse", "barrier_post", "barrier_arm", "halt_sign", "guard_seat", "tool_cart", "step_ladder", "tray_table", "fence_sec", "flagpole", "flag", "goal", "scoreboard", "genset", "crates", "tyres"}
 LARGE = {"hq", "fort_tower", "water_tower", "shelter_1", "shelter_2", "shelter_3", "shelter_4", "store", "workshop", "radome", "portal", "pen_portal", "silo_top", "crane_base", "crane_top", "mast"}
 NO_SHADOW = {"turning", "aisle", "bays_5", "bays_4", "kerb", "camp_paths", "camp_ground", "paving", *INSIDE}
@@ -209,9 +209,10 @@ PANE_SKY = """
 float3 n = normalize(N + 0.035 * float3(sin(P.y * 0.021 + P.z * 0.013), sin(P.x * 0.017), sin(P.x * 0.011 + P.y * 0.019) * 0.6)), v = normalize(V), r = reflect(-v, n);          // panes are never quite even
 float F = 0.115 + 0.885 * pow(1.0 - saturate(dot(n, v)), 3.2);
 float3 sky = lerp(float3(0.62, 0.70, 0.76), float3(0.15, 0.32, 0.62), saturate(r.z * 1.6));
-sky = lerp(sky, float3(0.95, 0.95, 0.93), 0.6 * smoothstep(0.55, 0.75, 0.5 + 0.25 * sin(r.x * 7.0 + r.z * 9.0) + 0.25 * sin(r.y * 9.0 - r.z * 5.0 + 1.0)));      // clouds
+sky = lerp(sky, float3(0.95, 0.95, 0.93), 0.16 * smoothstep(0.25, 1.0, 0.5 + 0.25 * sin(r.x * 7.0 + r.z * 9.0) + 0.25 * sin(r.y * 9.0 - r.z * 5.0 + 1.0)));      // clouds
+sky *= 0.62;                                                                              // panes with dust on them: the sky in them stays behind the curtains
 float tree = 0.10 + 0.05 * sin(atan2(r.y, r.x) * 23.0) + 0.03 * sin(atan2(r.y, r.x) * 71.0);
-sky = lerp(float3(0.035, 0.050, 0.025), sky, smoothstep(tree - 0.02, tree + 0.02, r.z));
+sky = lerp(float3(0.035, 0.050, 0.025), sky, smoothstep(tree - 0.06, tree + 0.10, r.z));
 return E + sky * F * 1.5 * (1.0 - 0.97 * Night);
 """
 
@@ -251,7 +252,7 @@ def pane_material():
         B.out(m, c, MP.MP_BASE_COLOR, "return")
         B.out(m, e, MP.MP_EMISSIVE_COLOR)
         B.out(m, B.const(m, 0.35), MP.MP_ROUGHNESS)
-    return cached("M_FortPane", (PANE_IN, PANE_SKY, 2), make)
+    return cached("M_FortPane", (PANE_IN, PANE_SKY, 3), make)
 
 
 def inside_material():
@@ -599,7 +600,7 @@ def meshes():
                     B.log(f"fort: LOD {k_} of {name} failed")
                 EAL.delete_loaded_asset(low)
             if len(files) > 1:
-                sme.set_lod_screen_sizes(mesh, B.lod_screens(mesh, LOD_DIST["small" if name in SMALL else "large" if name in LARGE else "house"]))
+                sme.set_lod_screen_sizes(mesh, B.lod_screens(mesh, LOD_DIST["prop" if name in ("tyres", "reels") else "small" if name in SMALL else "large" if name in LARGE else "house"]))
             have = sme.get_convex_collision_count(mesh) + sme.get_simple_collision_count(mesh)
             if have != hulls:
                 B.log(f"fort: {name} has {have} collision shapes instead of {hulls}")
@@ -631,6 +632,21 @@ EGGS = [
     ("tormenta_disco", "Die Radarkuppel hat Tanzabend", 841.0, 640.0, 264.0, 6.0),
     ("tormenta_score", "Garnison 0, Fischer 14", -515.0, 225.0, 24.0, 7.0),
 ]
+
+
+def beside_planks(dx, dy, g, up):
+    """a tuft on the ring round a launcher (fort_outside.emplacement): (move x, y, size), or None where it would hang over the planks. Up = height above the pad"""
+    x, y = dx * math.cos(g) + dy * math.sin(g), dx * math.sin(g) - dy * math.cos(g)
+    a = (math.floor(math.atan2(y, x) / (math.pi / 8)) + 0.5) * math.pi / 8          # its one of the 16 pieces of wall
+    v = 12.5 - (x * math.cos(a) + y * math.sin(a))                                   # across the wall: outer planks at -0.60, inner ones at 0.10
+    if up > 0.80 and -0.60 < v < 0.10:                                                # on top only a hand's breadth of earth shows between the two beams
+        mx, my = (v + 0.19) * math.cos(a), (v + 0.19) * math.sin(a)
+        return mx * math.cos(g) + my * math.sin(g), mx * math.sin(g) - my * math.cos(g), 0.55
+    if -0.80 < v < 0.65:
+        return None
+    if v < 0 and up > 0.20 and v > -1.6 and abs(math.atan2(y, x)) < 1.178 + 0.05:          # the crib beside the entrance has no bank of earth outside
+        return None
+    return 0.0, 0.0, 1.0
 
 
 # ------------------------------------------------------------------ everything in its place ---
@@ -672,6 +688,11 @@ def build(c):
                 kind = "SM_GC_TuftTall" if clump > 0.6 and (q * 17 + j * 0.37) % 1 < 0.6 else "SM_GC_TuftDry"
                 t, s_ = math.radians((q * 5000 + j * 97) % 360), (0.50 + 0.55 * ((q * 13 + j * 0.29) % 1.0)) * (0.85 + 0.35 * max(0.0, clump))
                 up = -(n.x * ox + n.y * oy) / max(0.3, n.z)
+                if name == "emplacement":
+                    fit = beside_planks(gx + ox - wx, gy + oy - wy, g, bz + up)
+                    if not fit:
+                        continue
+                    ox, oy, s_ = ox + fit[0], oy + fit[1], s_ * fit[2]
                 grass.setdefault(kind, []).append(unreal.Transform(unreal.Vector((gx + ox) * 100, (gy + oy) * 100, (z + bz + up) * 100 - 2.5), unreal.MathLibrary.make_rot_from_zx(n, unreal.Vector(math.cos(t), math.sin(t), 0)), unreal.Vector(s_, s_, s_)))
         if not (single or tags or movable):
             sc = scale if isinstance(scale, tuple) else (scale, scale, scale)

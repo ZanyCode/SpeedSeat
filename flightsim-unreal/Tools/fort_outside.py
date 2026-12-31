@@ -376,7 +376,7 @@ def reels(k):
     """three cable drums of wood, one of them lies and serves as a table, a coil of hose"""
     W_ = St("wood", (0.40, 0.30, 0.18))
     def one(r, w, cable):
-        n = 20 if k.lod == 0 else 12 if k.lod == 1 else 8
+        n = 20 if k.lod < 2 else 14
         for s in (-1, 1):
             k.cyl((0, s * w / 2 - (0.05 if s < 0 else 0), 0), r, r, 0.05, W_, n, axis="y", bottom=True)
             if k.lod == 0:
@@ -391,9 +391,9 @@ def reels(k):
         one(r, w, c)
         k.pop()
     k.push(1.75, 0.3, 0.38, 20)
-    k.cyl((0, 0, -0.38), 0.58, 0.58, 0.05, W_, 18 if k.lod == 0 else 8, bottom=True)
-    k.cyl((0, 0, -0.33), 0.24, 0.24, 0.66, W_, 12 if k.lod == 0 else 6, cap=False)
-    k.cyl((0, 0, 0.33), 0.58, 0.58, 0.05, W_, 18 if k.lod == 0 else 8, bottom=True)
+    k.cyl((0, 0, -0.38), 0.58, 0.58, 0.05, W_, 18 if k.lod < 2 else 10, bottom=True)
+    k.cyl((0, 0, -0.33), 0.24, 0.24, 0.66, W_, 12 if k.lod < 2 else 6, cap=False)
+    k.cyl((0, 0, 0.33), 0.58, 0.58, 0.05, W_, 18 if k.lod < 2 else 10, bottom=True)
     if k.lod == 0:
         k.cyl((0.2, 0.1, 0.38), 0.04, 0.045, 0.10, REDL, 10)
     k.pop()
@@ -1698,7 +1698,11 @@ def carport(k):
 def tyres(k):
     r = k.rnd
     for x, y, n in ((0, 0, 5), (1.15, 0.2, 4), (0.4, 1.1, 3), (1.6, 1.3, 1)):
-        k.cyl((x, y, 0), 0.52, 0.52, 0.27 * n, RUBBER, 12) if k.lod else None
+        if k.lod == 1:                                                                         # every tyre with its round shoulders, the hole of the upper one
+            k.lathe((x, y, 0), [q for i in range(n) for q in ((0.42, 0.27 * i + 0.01), (0.52, 0.27 * i + 0.07), (0.52, 0.27 * i + 0.20), (0.42, 0.27 * i + 0.26))] + [(0.31, 0.27 * n - 0.03)], RUBBER, 14)
+            k.cyl((x, y, 0.1), 0.32, 0.32, 0.27 * n - 0.16, St("smooth", (0.004, 0.004, 0.004), dirt=False), 10)
+        elif k.lod:
+            k.cyl((x, y, 0), 0.52, 0.52, 0.27 * n, RUBBER, 12)
         if not k.lod:
             for i in range(n):
                 k.push(x + r.uniform(-0.05, 0.05), y + r.uniform(-0.05, 0.05), 0.135 + i * 0.27, r.uniform(0, 90), 0, 90)
@@ -1814,10 +1818,13 @@ def emplacement(k):
     for i in range(m + 1):
         t = i / m
         a = a0 + (2 * math.pi - 2 * a0) * t
+        e_ = 2 * math.pi / n                                                                       # the wall has corners: a point on each of them, else the earth came through the planks there
+        a = round(a / e_) * e_ if 0 < i < m and abs(a - round(a / e_) * e_) <= math.pi * (1 - a0 / math.pi) / m else a
+        w_ = R / math.cos((a / e_ % 1.0 - 0.5) * e_) - R
         f = min(1.0, 8 * t, 8 * (1 - t)) ** 0.5
         u = math.sin(i * 2.3) * 0.18 + math.sin(i * 0.9) * 0.15
         v_ = 0.9 * math.sin(i * 1.31 + 0.6) + 0.6 * math.sin(i * 2.9)                             # tongues of earth, no even ring
-        J.append([((R + d) * math.cos(a), (R + d) * math.sin(a), z) for d, z in ((0.02, -0.4), (0.04, (h - 0.05) * f), (0.95, (h - 0.02 + 0.5 * u) * f), (2.1 + u, (0.60 + u) * f), (3.6 + 2.2 * u, (0.17 + 0.3 * u) * f - 0.03), (5.2 + 3.0 * u + v_, -0.20), (8.6 + v_, -2.6))])
+        J.append([((R + d) * math.cos(a), (R + d) * math.sin(a), z) for d, z in ((w_ + 0.02, -0.4), (w_ + 0.04, (h - 0.05) * f), (0.95, (h - 0.02 + 0.5 * u) * f), (2.1 + u, (0.60 + u) * f), (3.6 + 2.2 * u, (0.17 + 0.3 * u) * f - 0.03), (5.2 + 3.0 * u + v_, -0.20), (8.6 + v_, -2.6))])
     for A, B in zip(J[:-1], J[1:]):
         for j in range(6):
             F = (1.0, 1.0, 1.0, 0.62, 0.12, 0.0, 0.0)

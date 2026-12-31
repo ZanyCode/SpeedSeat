@@ -24,6 +24,8 @@ THINGS = {
     "carton": ("tfglaawra", 0, 512), "carton_big": ("vgyidauaw", 0, 512), "carton_flat": ("vicifcy", 0, 512), "workbench": ("wbuidixga", 1, 1024), "engine": ("xgziee2", 0, 512), "motor": ("wdkmfhdaw", 0, 512),
     "manifold": ("xh2kajh", 0, 512), "gearbox": ("xf4fcdi", 0, 512), "exhaust": ("wcvoagh", 0, 256), "gas": ("yhejcam", 0, 512), "tyre": ("yc2kdcsqx", 0, 512), "bagstack": ("yd0pbia", 0, 512), "briefcase": ("wk2jchx", 0, 256), "blanket": ("ycblbew", 0, 512)}
 NEAR = {"rack", "steel_table", "cabinet", "armchair"}                                             # thin legs: the coarsest step would lose them and hover
+TWO = {"toolbox"}                                                                                  # thin sheet, scanned from one side only: half of it is seen from behind
+FAR = {"pallet_tarp": 50, "tarped": 50}                                                           # metres to the coarsest step, else 80 (the low setting divides by 1.6)
 DULL = {"sandbags": 0.62, "sandpile": 0.62, "bagstack": 0.62, "crate": 0.35, "crate_long": 0.35, "pallet": 0.3}
 OUT_COL = """
 float3 c = lerp(C.rgb, dot(C.rgb, float3(0.3, 0.6, 0.1)) * float3(1.12, 1.0, 0.80), Dull); R = O.g; A = O.r; Nrm = N.rgb;
@@ -31,7 +33,10 @@ return c;
 """
 ROOM_COL = """
 float3 n = normalize(VN); float2 t = N.rg;
-float side = saturate(n.z * 0.5 + 0.5), l = lerp(0.42, 1.0, side) * (n.z < -0.5 ? 0.5 : 1.0);
+float3 pw = LWCToFloat(P); float3 fn = normalize(cross(ddx(pw), ddy(pw)));
+if (dot(n, LWCToFloat(Cam) - pw) < 0.0) n = -n;                                                   // sheet seen from behind
+n = normalize(float3(n.xy, lerp(clamp(n.z, -0.12, 0.12), n.z, smoothstep(0.25, 0.6, abs(fn.z)))));          // dents of an upright door are no dark holes
+float side = saturate(n.z * 0.5 + 0.5), l = lerp(0.42, 1.0, side) * lerp(1.0, 0.5, smoothstep(-0.3, -0.9, n.z));
 l *= 1.0 + t.y * 0.45 + t.x * 0.25;                                                             // relief of the scan, lamps above
 l *= lerp(0.45, 1.0, smoothstep(0.0, 0.30, LWCToFloat(P).z * 0.01 - Foot)) ;                       // darker where it stands
 float3 V = normalize(LWCToFloat(Cam) - LWCToFloat(P)), r = reflect(-V, n); float g = 1.0 - O.g;
@@ -72,7 +77,7 @@ def _master(inside):
             B.out(m, kit.shade_bounce(m, (c, "return"), (c, "A")), MP.MP_EMISSIVE_COLOR)
         m.set_editor_property("used_with_instanced_static_meshes", True)
     import fort_buildings
-    return fort_buildings.cached("M_FabRoom" if inside else "M_FabOut", (ROOM_COL if inside else OUT_COL, kit.BOUNCE, 3), make)
+    return fort_buildings.cached("M_FabRoom" if inside else "M_FabOut", (ROOM_COL if inside else OUT_COL, kit.BOUNCE, 4), make)
 
 
 def _files(key):
@@ -111,6 +116,11 @@ def thing(name, inside=False):
             MEL.set_material_instance_texture_parameter_value(mi, q, tex[s])
         if not inside:
             MEL.set_material_instance_scalar_parameter_value(mi, "Dull", dull)
+        if name in TWO:
+            q = mi.get_editor_property("base_property_overrides")
+            q.set_editor_property("override_two_sided", True)
+            q.set_editor_property("two_sided", True)
+            mi.set_editor_property("base_property_overrides", q)
         MEL.update_material_instance(mi)
         got = {str(t.parameter_info.name): t.parameter_value for t in mi.get_editor_property("texture_parameter_values")}
         if any(got.get(q) != tex[s] for q, s in (("C", "B"), ("N", "N"), ("O", "ORM"))):
@@ -134,6 +144,12 @@ def thing(name, inside=False):
         sme.add_simple_collisions(mesh, unreal.ScriptCollisionShapeType.BOX)
         B.log(f"fort props: {name} {[mesh.get_num_triangles(k) for k in range(mesh.get_num_lods())]} triangles, textures {size}")
     mesh = unreal.load_asset(path)
+    if mesh.get_num_lods() > 2:                                    # the coarsest step loses slats and corners: not before 50 m on the low setting
+        sme = unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem)
+        have, far = list(sme.get_lod_screen_sizes(mesh)), min(0.5, 2.54 * mesh.get_bounds().sphere_radius / 100 / FAR.get(name, 80))
+        if abs(have[2] - far) > 0.0005:
+            sme.set_lod_screen_sizes(mesh, [1.0, have[1], far])
+            EAL.save_loaded_asset(mesh)
     if mesh.get_material(0) != mi or name in NEAR:
         for i in range(len(mesh.static_materials)):
             mesh.set_material(i, mi)
