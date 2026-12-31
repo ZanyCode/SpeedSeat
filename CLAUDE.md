@@ -248,6 +248,8 @@ A phone hotspot is one radio doing two jobs; it leaves the hotspot channel when 
 
 **Backend quits ~2 s after start (fixed 2026-12-25)**: if a SpeedSeat window from an earlier run is still open, Edge hands the page to it and the new process exits at once, which the backend took for "window closed". Exits within 5 s are now ignored; closing that older window then no longer stops the backend.
 
+**Seat stops moving after a WiFi adapter reset (2026-12-31)**: the laptop's WiFi driver reset itself (System event NDIS 10400) and was back after 4 s with the same IP. From then on every send on the connected UDP socket failed with `InvalidArgument`, while the seat's reports still arrived, so the link counted as alive and was never rebuilt. `UdpDeviceConnection` now replaces its socket when a send fails (at most every 500 ms).
+
 **How to repeat the investigation**:
 1. Run the backend with `SPEEDSEAT_DIAG_DIR=<dir>` (and `SPEEDSEAT_DIAG_GATEWAY=<AP IP>` when the AP is not the IPv4 default gateway, as with phone hotspots). Look for `TIMEOUT` lines and for gaps between `ACK` lines; compare `PING seat` against `PING gateway` — both slow at once means PC/AP side, only the seat slow means seat side.
 2. `tools/serial-log.ps1 -Port COMx -OutFile <file>` records the ESP's USB output with PC timestamps (keeps DTR/RTS low so the ESP is not reset).
