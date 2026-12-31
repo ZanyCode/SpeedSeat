@@ -191,7 +191,7 @@ void AFlightHUD::DrawFightWarning(ACessnaPawn* P)
 		const bool bRocket = Now.Level == 3, bNow = bRocket && Now.TimeToGo <= TurnNow, bTime = bRocket && Now.TimeToGo < 60.f;
 		const FLinearColor Col = bRocket ? Warn : Now.Level == 2 ? Accent : Seen;
 		const FString Title = bRocket ? FString(TEXT("Rakete ")) + From[Now.Sector] + TEXT("!") : Now.Level == 2 ? (Now.Site.IsEmpty() ? FString(TEXT("Ein Werfer zielt auf dich")) : TEXT("Werfer ") + Now.Site + TEXT(" zielt auf dich")) : FString(TEXT("Radar hat dich gesehen"));
-		FString Hint = bNow ? TEXT("Jetzt scharf abdrehen!") : bRocket ? TEXT("Gleich scharf abdrehen") : Now.Level == 2 ? TEXT("Gleich kommt eine Rakete. Mach dich bereit") : TEXT("Dreh ab oder flieg ganz tief übers Wasser");
+		FString Hint = bNow ? TEXT("Jetzt scharf abdrehen!") : bRocket ? TEXT("Gleich scharf abdrehen") : Now.Level == 2 ? TEXT("Gleich kommt eine Rakete. Mach dich bereit") : Now.bArms ? TEXT("Flieg ganz tief übers Wasser oder greif an") : TEXT("Dreh ab oder flieg ganz tief übers Wasser");
 		// the jet has a second way out
 		const FString Key = bRocket && Now.bArms && F->Arms.Flares > 0 ? ActionKey(P, "flares") : FString();
 		if (!Key.IsEmpty()) Hint = bNow ? TEXT("Jetzt scharf abdrehen oder") : TEXT("Gleich scharf abdrehen oder");
@@ -263,14 +263,19 @@ void AFlightHUD::Take(float X, float Y, float W, float H)
 }
 
 /** A free place for a small sign of this size beside a point of the picture; false = none, better no sign than one on another text. */
-bool AFlightHUD::Place(const FVector2D& O, float Off, const FVector2D& Size, FVector2D& Out)
+bool AFlightHUD::Place(const FVector2D& O, float Off, const FVector2D& Size, FVector2D& Out, bool bAbove)
 {
-	const FVector2D Tries[] = { { -Size.X * 0.5, Off }, { Off, -Size.Y * 0.5 }, { -Off - Size.X, -Size.Y * 0.5 }, { -Size.X * 0.5, -Off - Size.Y }, { Off, Off }, { -Off - Size.X, Off }, { -Size.X * 0.5, Off + 60.0 }, { -Size.X * 0.5, Off + 130.0 } };
-	for (const FVector2D& T : Tries)
+	const FVector2D Over(-Size.X * 0.5, -Off - Size.Y), Under(-Size.X * 0.5, Off);
+	const FVector2D Tries[] = { bAbove ? Over : Under, { Off, -Size.Y * 0.5 }, { -Off - Size.X, -Size.Y * 0.5 }, bAbove ? Under : Over, { Off, Off }, { -Off - Size.X, Off }, { -Size.X * 0.5, Off + 60.0 }, { -Size.X * 0.5, Off + 130.0 } };
+	constexpr int32 Num = UE_ARRAY_COUNT(Tries);
+	for (int32 k = -1; k < Num; ++k)
 	{
-		const FBox2D B(O + T, O + T + Size);
+		// first where it was in the last frame, so that it does not jump to and fro
+		const int32 i = k < 0 ? FMath::Clamp(LastPlace, 0, Num - 1) : k;
+		const FBox2D B(O + Tries[i], O + Tries[i] + Size);
 		if (B.Min.X < 12.0 || B.Min.Y < 12.0 || B.Max.X > FullW - 12.0 || B.Max.Y > FullH - 12.0) continue;
 		if (Taken.ContainsByPredicate([&](const FBox2D& U) { return U.Intersect(B); })) continue;
+		LastPlace = i;
 		Out = B.Min;
 		Taken.Add(B);
 		return true;
@@ -288,7 +293,7 @@ void AFlightHUD::DrawFightMarks(ACessnaPawn* P)
 	const float LeftTop = FullH - Margin - PanelH - (bAllInstruments ? 82.f : 0.f);      // top of the instruments on the left
 
 	// ---- where nothing may be written: messages, map, instruments, the sign of the stall warning
-	Take(FullW * 0.5f - 480.f, 0.f, 960.f, FMath::Max(ToastY + 100.f, 120.f));
+	Take(FullW * 0.5f - 480.f, 0.f, 960.f, FMath::Max(ToastY + 4.f, 60.f));
 	Take(FullW - 312.f, 0.f, 312.f, 372.f);
 	Take(0.f, LeftTop - 160.f, Margin + PanelW + 12.f, 400.f);
 	Take(FullW - Margin - PanelW - 124.f, FullH - 290.f, 600.f, 290.f);
@@ -326,15 +331,16 @@ void AFlightHUD::DrawFightMarks(ACessnaPawn* P)
 		FVector2D D(V.Y, -V.Z + (V.X < 0.0 ? -0.25 * V.X : 0.0));      // straight behind: down
 		D = D.IsNearlyZero() ? FVector2D(0, 1) : D.GetSafeNormal();
 		const FVector2D At(FullW * 0.5 + D.X * FullW * 0.385, FullH * 0.48 + D.Y * FullH * 0.285), R(-D.Y, D.X);
-		auto Tip3 = [&](double K, const FLinearColor& Col)
+		const FVector2D Tip = (At + D * Size) * Scale, Tail = (At - D * Size * 0.28) * Scale, Left = (At - D * Size * 0.72 - R * Size * 0.95) * Scale, Rght = (At - D * Size * 0.72 + R * Size * 0.95) * Scale;
+		auto Rim = [&](float W, const FLinearColor& Col)
 		{
-			const FVector2D Tip = At + D * (Size + K * 1.6), Tail = At - D * (Size * 0.28 - K * 0.3), Back = At - D * (Size * 0.72 + K * 0.8), Side = R * (Size * 0.95 + K * 1.2);
-			Pen.Tri(Tip * Scale, (Back + Side) * Scale, Tail * Scale, Col);
-			Pen.Tri(Tip * Scale, Tail * Scale, (Back - Side) * Scale, Col);
+			const FVector2D P[4] = { Tip, Rght, Tail, Left };
+			for (int32 i = 0; i < 4; ++i) { Pen.Line(P[i], P[(i + 1) % 4], Col, W * Scale); Pen.Disk(P[i], W * 0.5f * Scale, Col); }
 		};
-		Tip3(5.0, Dark);
-		if (bRing) Tip3(2.5, White);
-		Tip3(0.0, C);
+		Rim(9.f, FLinearColor(0.f, 0.004f, 0.010f));
+		Rim(5.f, White);
+		Pen.Tri(Tip, Rght, Tail, C);
+		Pen.Tri(Tip, Tail, Left, C);
 	};
 	const float Beat = 1.f + 0.10f * FMath::Sin(GetWorld()->GetTimeSeconds() * 11.f);
 	if (Now.Level == 3)
@@ -354,6 +360,7 @@ void AFlightHUD::DrawFightMarks(ACessnaPawn* P)
 			if (!T.bAlive || !OnScreen(T.Pos, S)) continue;
 			if (T.Id != A.Target)
 			{
+				if (P->InCockpitView() && !(GlassBox.bIsValid && GlassBox.IsInside(S))) continue;      // not on mirrors and frames
 				// small and quiet: there is another one
 				const FVector2D Q = S - FVector2D(0, 16);
 				Pen.Tri((Q + FVector2D(0, 10)) * Scale, (Q + FVector2D(-10, -7)) * Scale, (Q + FVector2D(10, -7)) * Scale, Dark);
@@ -363,20 +370,19 @@ void AFlightHUD::DrawFightMarks(ACessnaPawn* P)
 			const bool bLocked = A.Lock >= 1.f, bFire = bLocked && A.bInRange && A.Missiles > 0;
 			const FLinearColor C = bLocked ? Good : White;
 			// four corners close in while the lock fills up, then the frame is whole
-			const double K = FMath::Lerp(50.0, 30.0, double(FMath::Clamp(A.Lock, 0.f, 1.f))), L = bLocked ? K : 13.0;
+			const double K = FMath::Lerp(50.0, 30.0, double(FMath::Clamp(A.Lock, 0.f, 1.f))) * (bFire ? Beat : 1.f), L = bLocked ? K : 13.0;
 			for (const double X : { -1.0, 1.0 })
 				for (const double Y : { -1.0, 1.0 })
 				{
 					Stroke(S + FVector2D(X * K, Y * K), S + FVector2D(X * (K - L), Y * K), C, 3.f);
 					Stroke(S + FVector2D(X * K, Y * K), S + FVector2D(X * K, Y * (K - L)), C, 3.f);
 				}
-			if (bFire) Ring(S, 14.f * Beat, 3.f, Good);
 			const FString Key = bFire ? ActionKey(P, "fire_missile") : FString();
 			const FString Who = FString::Printf(TEXT("%s  %s"), *T.Name, *Km(FVector::Dist(T.Pos, P->GetActorLocation())));
 			const TCHAR* Text = A.Missiles <= 0 ? TEXT("Raketen laden nach") : !A.bInRange ? TEXT("Näher heran") : bLocked ? TEXT("Feuer!") : TEXT("Ziel im Bild halten");
 			const float Cap = Key.IsEmpty() ? 0.f : FMath::Max(TextWidth(Key, 16.f, true) + 16.f, 25.6f) + 8.f, Tw = TextWidth(Text, 20.f, true) + Cap;
 			const FVector2D Size(FMath::Max(FMath::Max(TextWidth(Who, 18.f, true), Tw) + 28.f, 190.f), 66.f);
-			if (FVector2D B; Place(S, 62.f, Size, B))
+			if (FVector2D B; Place(S, 60.f, Size, B, !P->InCockpitView()))
 			{
 				Pen.Flush(Canvas);
 				Panel(B.X, B.Y, Size.X, Size.Y, 0.80f);
@@ -412,7 +418,7 @@ void AFlightHUD::DrawFightMarks(ACessnaPawn* P)
 			Pen.Tri(Tip * Scale, (Tip + FVector2D(-12, -19)) * Scale, (Tip + FVector2D(12, -19)) * Scale, Good);
 			const FString Text = TEXT("Landebahn  ") + Km(Dist);
 			const FVector2D Size(TextWidth(Text, 19.f, true) + 28.f, 32.f);
-			if (FVector2D B; Place(S, 34.f, Size, B))
+			if (FVector2D B; Place(S, 34.f, Size, B, false))
 			{
 				Pen.Flush(Canvas);
 				Panel(B.X, B.Y, Size.X, Size.Y, 0.80f);
@@ -426,7 +432,7 @@ void AFlightHUD::DrawFightMarks(ACessnaPawn* P)
 	if (Now.bArms && P->bHudVisible)
 	{
 		const FFortArms& A = F->Arms;
-		constexpr float H = 104.f;
+		constexpr float H = 122.f;
 		Y -= H;
 		Pen.Flush(Canvas);
 		Panel(Margin, Y, PanelW, H, 0.74f);
@@ -446,14 +452,10 @@ void AFlightHUD::DrawFightMarks(ACessnaPawn* P)
 			const float Bw = W - 32.f, Part = K.Full > 0 ? FMath::Clamp(float(K.Has) / K.Full, 0.f, 1.f) : 0.f;
 			Pen.RoundBox((X + 16.f) * Scale, (Y + 47.f) * Scale, Bw * Scale, 5.f * Scale, 2.5f * Scale, Fade(Edge, 0.25f));
 			if (Part > 0.03f) Pen.RoundBox((X + 16.f) * Scale, (Y + 47.f) * Scale, Bw * Part * Scale, 5.f * Scale, 2.5f * Scale, Now.Refill[i] > 0.f ? Good : Blue);
-			if (bEmpty) { Fit(TEXT("lädt nach …"), Cx, Y + 78.f, W - 16.f, 18.f, White, true, 0.5f); continue; }
+			if (bEmpty) { Fit(TEXT("lädt nach …"), Cx, Y + 82.f, W - 16.f, 18.f, White, true, 0.5f); continue; }
 			const FString Key = ActionKey(P, K.Action);
-			const float Kw = Key.IsEmpty() ? 0.f : FMath::Max(TextWidth(Key, 15.f, true) + 15.f, 24.f);
-			const float Nw = TextWidth(K.Name, 17.f, true), Room = W - 14.f;
-			if (Kw > 0.f && Kw + 6.f + Nw > Room) { KeyCap(Key, Cx - Kw * 0.5f, Y + 78.f, 15.f); continue; }      // a long name of a button: the picture says what it is
-			const float X0 = Cx - 0.5f * (Kw > 0.f ? Kw + 6.f + Nw : Nw);
-			if (Kw > 0.f) KeyCap(Key, X0, Y + 78.f, 15.f);
-			Label(K.Name, X0 + (Kw > 0.f ? Kw + 6.f : 0.f), Y + 78.f, 17.f, Soft, true);
+			Label(K.Name, Cx, Y + (Key.IsEmpty() ? 82.f : 68.f), 17.f, Soft, true, 0.5f);
+			if (!Key.IsEmpty()) KeyCap(Key, Cx - 0.5f * FMath::Max(TextWidth(Key, 15.f, true) + 15.f, 24.f), Y + 97.f, 15.f);
 		}
 		Y -= 8.f;
 	}

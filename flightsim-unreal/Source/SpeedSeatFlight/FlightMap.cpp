@@ -424,7 +424,7 @@ void AFlightHUD::AddFightSymbols(FCanvasPen& Pen, const FFlightMap::FView& V, fl
 		const FVector2D O = V.At(C.X, C.Y);
 		TArray<FVector2D> P;
 		for (int32 i = 0; i < Num; ++i) P.Add(O + FVector2D(FMath::Sin(2.0 * PI * i / Num), -FMath::Cos(2.0 * PI * i / Num)) * R / V.MPerPx);
-		if (bZoneFill) FFlightMap::AddShape(Pen, V, P, FLinearColor(1.f, 0.06f, 0.03f, 0.13f));
+		if (bZoneFill) FFlightMap::AddShape(Pen, V, P, FLinearColor(1.f, 0.06f, 0.03f, 0.17f));
 		// dashed, so that it is no road and no coast
 		for (int32 i = 0; i < Num; i += 2)
 		{
@@ -624,7 +624,7 @@ void AFlightHUD::DrawMapPage(ACessnaPawn* P)
 	Line(TEXT("Haus"), Field(FLinearColor(0.62f, 0.25f, 0.13f)));
 	if (bFight)
 	{
-		if (!bOpen) Line(TEXT("Gefahr: hier schießen sie"), [&](const FVector2D& O)
+		if (!bOpen && MapPart != 2) Line(TEXT("Gefahr: hier schießen sie"), [&](const FVector2D& O)
 		{
 			Pen.Box(O.X - 9.f * Scale, O.Y - 9.f * Scale, 18.f * Scale, 18.f * Scale, FLinearColor(1.f, 0.06f, 0.03f, 0.25f));
 			for (const double K : { -6.5, 6.5 }) Pen.Line(O + FVector2D(K - 4.0, 0) * Scale, O + FVector2D(K + 4.0, 0) * Scale, FLinearColor(1.f, 0.16f, 0.09f), 2.6f * Scale);

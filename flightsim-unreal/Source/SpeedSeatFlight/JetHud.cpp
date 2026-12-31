@@ -39,6 +39,7 @@ void AFlightHUD::DrawJetHud(ACessnaPawn* P)
 	};
 	Screen(FVector2D(0, 0));
 	if (bBehind) return;                                          // looking backwards
+	GlassBox = FBox2D(Screen(FVector2D(-Hw, Hh)) / Scale, Screen(FVector2D(Hw, Bottom)) / Scale);
 	const float PxCm = FVector2D::Distance(Screen(FVector2D(-5, 0)), Screen(FVector2D(5, 0))) * 0.1f;
 	const float Wd = FMath::Max(1.2f, PxCm * 0.12f);
 	auto Seg = [&](FVector2D A, FVector2D B)

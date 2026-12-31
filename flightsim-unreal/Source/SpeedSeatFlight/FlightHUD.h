@@ -169,10 +169,12 @@ private:
 	void DrawFightMarks(ACessnaPawn* P);
 	bool OnScreen(const FVector& World, FVector2D& Out) const;
 	void Take(float X, float Y, float W, float H);
-	bool Place(const FVector2D& O, float Off, const FVector2D& Size, FVector2D& Out);
+	bool Place(const FVector2D& O, float Off, const FVector2D& Size, FVector2D& Out, bool bAbove);
+	int32 LastPlace = 0;
+	FBox2D GlassBox = FBox2D(ForceInit);         // head-up display of the jet on the screen
 	/** Key or button of an action, short; empty = none. */
 	FString ActionKey(ACessnaPawn* P, FName Action) const;
-	/** Danger zone, launchers and rockets on a map; Names: where the launchers of the large map are, for their names. */
+	/** Danger zone, launchers and rockets on a map. */
 	void AddFightSymbols(FCanvasPen& Pen, const FFlightMap::FView& V, float S, bool bZoneFill);
 
 	// ---- menu ----
