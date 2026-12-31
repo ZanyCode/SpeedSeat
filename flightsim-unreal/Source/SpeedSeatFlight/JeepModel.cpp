@@ -13,6 +13,15 @@ namespace
 	constexpr float Tread = 80000.f, TreadDamp = 1500.f, Relax = 0.4f;
 	constexpr float RollDrag = 65.f;                    // N per wheel
 	constexpr float BrakeForce = 5200.f;                // N per wheel at full pedal
+	// A slide can be caught by steering into it: the front wheels reach the direction of travel and beyond, and the turning is braked.
+	constexpr float RearDrive = 0.65f;                      // share of the engine at the rear: throttle in a curve pushes the tail out; on steep ground half
+	constexpr float SlideFrom = 0.10f, SlideFull = 0.45f;   // rad between nose and direction of travel
+	constexpr float SlideDamp = 2.0f, CatchDamp = 3.5f;     // 1/s of the turning: far sideways, and in addition while steering into the slide
+	constexpr float FarFrom = 0.5f, FarFull = 1.2f;         // rad, what far sideways is: before that the driver decides how far it slides
+	constexpr float SwingDamp = 6.f, SwingFree = 0.6f, SwingKeep = 0.8f;   // 1/s of the turning back above this many rad/s, until so many s after the slide: the tail does not whip over to the other side
+	constexpr float CatchBeyond = 10.f, CatchMax = 42.f;    // deg, full lock beyond the direction of travel, and at most
+	// the side forces act this much of the way up from the ground to the centre of gravity: it slides before it rolls over
+	constexpr float RollCentre = 0.5f;
 	// drive
 	constexpr float Power = 105000.f, MaxDrive = 12000.f;
 	constexpr float TopSpeed = 40.f, TopReverse = 11.f; // m/s
@@ -81,7 +90,7 @@ void FJeepModel::PlaceOn(const FVector& Ground, float HeadingDeg, float Clear)
 	VelBody = Omega = LastVelWorld = FVector(0, 0, 0);
 	for (FWheel& W : Wheels) W = FWheel();
 	for (float& In : BodyIn) In = 0.f;
-	Tipped = Hanging = DeepTime = 0.f;
+	Tipped = Hanging = DeepTime = Swung = 0.f;
 	Sink = JeepAirTime = 0.f;
 	bJeepWasDown = true;
 }
@@ -262,7 +271,8 @@ void FJeepModel::WheelForce(int32 I, float H, FVector& FWorld, FVector& MBody)
 	const FVector Side = FVector::CrossProduct(Fwd, Nrm);   // to the right
 	const float VLong = float(FVector::DotProduct(V, Fwd)), VSide = float(FVector::DotProduct(V, Side));
 	const float Speed = float(VelBody.X);
-	const float Crawl = bPaved ? 0.f : Between(1.f + float(Nrm.Z), 0.05f, 0.16f) * (1.f - Between(FMath::Abs(Speed), 6.f, 12.f));   // from 18 degrees, all of it from 33
+	const float Steep = Between(1.f + float(Nrm.Z), 0.05f, 0.16f);
+	const float Crawl = bPaved ? 0.f : Steep * (1.f - Between(FMath::Abs(Speed), 6.f, 12.f));   // from 18 degrees, all of it from 33
 	const float Mu = (bPaved ? 1.0f : bLoose ? 0.88f : 0.72f) * (WaterDepth > 0.1f ? 0.8f : 1.f);
 	const float Carried = FMath::Min(N, 16000.f);
 	const float Grip = (Mu + CrawlGrip * Crawl) * Carried;
@@ -272,7 +282,7 @@ void FJeepModel::WheelForce(int32 I, float H, FVector& FWorld, FVector& MBody)
 	float Drive = 0.f;
 	if (bReverse) Drive = -FMath::Min(9000.f + CrawlDrive * Crawl, Power / FMath::Max(-Speed, 1.f)) * ThrottleActual * (1.f - Between(-Speed, TopReverse - 2.f, TopReverse));
 	else Drive = FMath::Min(MaxDrive + CrawlDrive * Crawl, Power / FMath::Max(Speed, 1.f)) * ThrottleActual * (1.f - Between(Speed, TopSpeed - 5.f, TopSpeed));
-	Drive *= LoadShare[I];   // locked differentials: the force goes where the grip is
+	Drive *= LoadShare[I] * (1.f + (bFront ? 1.f : -1.f) * (1.f - 2.f * RearDrive) * (1.f - Steep));   // locked differentials: the force goes where the grip is
 	float Hold = RollDrag + (1.f - ThrottleActual) * 170.f + BrakeForce * FMath::Clamp(Controls.Brake, 0.f, 1.f) * (bFront ? 1.15f : 0.85f);
 	const bool bLocked = Controls.bParkingBrake && !bFront;
 	if (bLocked) { Hold = 1e6f; Drive = 0.f; }
@@ -301,6 +311,7 @@ void FJeepModel::WheelForce(int32 I, float H, FVector& FWorld, FVector& MBody)
 	const FVector F = Nrm * N + Fwd * FLong + Side * FSide;
 	FWorld += F;
 	MBody += FVector::CrossProduct(Pb, Attitude.UnrotateVector(F));
+	MBody.X += Pb.Z * RollCentre * (1.f - Crawl) * float(Attitude.UnrotateVector(Side * FSide).Y);
 }
 
 void FJeepModel::BodyForces(float H, FVector& FWorld, FVector& MBody)
@@ -484,7 +495,13 @@ void FJeepModel::SubStepOnce(float H)
 
 	// The wheel turns the front wheels less the faster the jeep goes, so that it can be held on the road.
 	const float Lock = MaxSteerDeg / (1.f + FMath::Square(Fast / 13.f));
-	SteerDeg = FMath::FInterpConstantTo(SteerDeg, FMath::Clamp(Controls.Aileron, -1.f, 1.f) * Lock, H, 130.f);
+	// Into a slide it turns them further, or the slide could not be caught at speed.
+	const float Wheel = FMath::Clamp(Controls.Aileron, -1.f, 1.f);
+	const bool bRolls = WheelDown[0] || WheelDown[1] || WheelDown[2] || WheelDown[3];
+	const float SlideRad = Speed > 0.f && bRolls ? FMath::Atan2(float(VelBody.Y), FMath::Max(Speed, 0.1f)) * Between(float(VelBody.Size()), 2.f, 5.f) : 0.f;   // + = it moves to the right of its nose
+	const float Slide = Between(FMath::Abs(SlideRad), SlideFrom, SlideFull), Into = FMath::Max(Wheel * FMath::Sign(SlideRad), 0.f);
+	const float Reach = Into > 0.f ? FMath::Lerp(Lock, FMath::Max(Lock, FMath::Min(FMath::RadiansToDegrees(FMath::Abs(SlideRad)) + CatchBeyond, CatchMax)), Slide) : Lock;
+	SteerDeg = FMath::FInterpConstantTo(SteerDeg, Wheel * Reach, H, Into > 0.f && Slide > 0.f ? 260.f : 130.f);
 
 	WaterDepth = FMath::Max(float(PosNed.Z) + RestHeight, 0.f);
 	FVector F(0, 0, 0), M(0, 0, 0);
@@ -503,6 +520,12 @@ void FJeepModel::SubStepOnce(float H)
 		M -= Omega * (1500.f * In);
 	}
 	M -= Omega * 60.f;
+	Swung = FMath::FInterpConstantTo(Swung, 0.f, H, 1.f / SwingKeep);
+	if (Slide >= FMath::Abs(Swung)) Swung = Slide * FMath::Sign(SlideRad);
+	const float OnGround = float(WheelDown[0] + WheelDown[1] + WheelDown[2] + WheelDown[3]) * 0.25f;
+	// what turns it further into the slide, and what throws the tail over to the other side as it comes back
+	if (Omega.Z * SlideRad < 0.f) M.Z -= JeepInertia.Z * float(Omega.Z) * OnGround * (SlideDamp * Between(FMath::Abs(SlideRad), FarFrom, FarFull) + CatchDamp * Slide * Into);
+	if (Omega.Z * Swung > 0.f) M.Z -= JeepInertia.Z * FMath::Sign(float(Omega.Z)) * FMath::Max(FMath::Abs(float(Omega.Z)) - SwingFree, 0.f) * FMath::Abs(Swung) * OnGround * SwingDamp;
 	if (!bJeepWasDown && !bHullContact && WaterDepth <= 0.f && VelBody.X > 4.f)
 	{
 		// a little help in the air: the nose follows the flight path and the jeep stops turning, so it lands on its wheels

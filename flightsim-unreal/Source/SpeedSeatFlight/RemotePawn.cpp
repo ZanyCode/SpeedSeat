@@ -10,6 +10,7 @@
 #include "FlightAudio.h"
 #include "JeepRig.h"
 #include "JeepSound.h"
+#include "RcCarRig.h"
 #include "ToyRig.h"
 #include "Camera/CameraTypes.h"
 #include "Misc/Paths.h"
@@ -97,7 +98,8 @@ void ACessnaPawn::LoadPerson()
 void ACessnaPawn::ShowRemoteCraft(const FNetState& S)
 {
 	const ECraft Craft = ECraft(S.Craft);
-	const bool bParked = (Craft == ECraft::Walker || Craft == ECraft::Toy) && S.Has(FNetState::HasParked) && ECraft(S.ParkedCraft) != ECraft::Toy && ECraft(S.ParkedCraft) != ECraft::Walker;
+	auto IsBig = [](ECraft C) { return C != ECraft::Walker && C != ECraft::Toy && C != ECraft::RcCar; };      // what a person gets out of
+	const bool bParked = !IsBig(Craft) && S.Has(FNetState::HasParked) && IsBig(ECraft(S.ParkedCraft));
 	const FVector ParkedPos(S.ParkedPos[0], S.ParkedPos[1], S.ParkedPos[2]);
 	const bool bSameParked = bParked == Parked.IsValid() && (!bParked || (Parked->Craft == ECraft(S.ParkedCraft) && FVector::DistSquared(Parked->PosNed, ParkedPos) < 1.0));
 	if (bRemoteShown && Craft == Model.Craft && bSameParked) return;
@@ -126,8 +128,9 @@ void ACessnaPawn::ShowRemoteCraft(const FNetState& S)
 		USceneComponent* Rig = RigOf(Model.Craft);
 		ParkedRest = Rig->GetRelativeTransform();
 		Rig->DetachFromComponent(FDetachmentTransformRules::KeepWorldTransform);
-		Model.SetCraft(Craft);      // on foot, or with the model plane thrown from there
+		Model.SetCraft(Craft);      // on foot, or with one of the small models from there
 		Toy->SetShown(Craft == ECraft::Toy);
+		RcCar->SetShown(Craft == ECraft::RcCar);
 	}
 	CameraMode = EFlightCamera::Chase;
 
@@ -170,7 +173,7 @@ void ACessnaPawn::ShowRemote(const FNetState& S, const FVector& Pos, const FQuat
 	{
 		M.WheelDrop[i] = S.WheelDrop[i];
 		M.WheelDown[i] = M.bOnGround;
-		M.WheelSpin[i] = FMath::Fmod(M.WheelSpin[i] + float(M.VelBody.X) / FJeepModel::WheelR * Dt, 2.f * PI);
+		M.WheelSpin[i] = FMath::Fmod(M.WheelSpin[i] + float(M.VelBody.X) / (M.IsRcCar() ? FRcCarModel::CarWheelR : FJeepModel::WheelR) * Dt, 2.f * PI);
 	}
 	M.TouchdownCount = S.Touchdowns; M.LastTouchdownSink = S.TouchdownSink;
 	M.ImpactCount = S.Impacts; M.LastImpactSpeed = S.ImpactSpeed;
@@ -229,7 +232,7 @@ void ACessnaPawn::LeaveSharedStart()
 	// Both games started at once and did not know of each other yet: one of the two standing inside each other moves on.
 	if (!bFreshStart) return;
 	if (FVector::Dist2D(Model.PosNed, FreshStartNed) > 0.6 || Model.VelBody.Size() > 1.0) { bFreshStart = false; return; }
-	const double Near = Model.IsToy() ? 0.6 : Model.IsWalker() ? 0.7 : Model.IsJeep() ? 4.0 : 12.0;
+	const double Near = Model.IsModel() ? 0.6 : Model.IsWalker() ? 0.7 : Model.IsJeep() ? 4.0 : 12.0;
 	for (const FFlightNet::FPeer& O : Net->GetPeers())
 	{
 		if (!O.Motion.bValid || O.Id > Net->GetId() || O.Motion.Last.VelNed().Size() > 1.0) continue;
@@ -269,11 +272,11 @@ bool ACessnaPawn::NetCheckCamera(FMinimalViewInfo& Out) const
 	if (!Net || !NetCheck.Contains(TEXT("look")) || Net->GetPeers().Num() == 0) return false;
 	const ACessnaPawn* O = Net->GetPeers()[0].Pawn.Get();
 	if (!O) return false;
-	const float Dist = O->IsToy() ? 70.f : O->IsWalker() ? (O->Parked ? 1200.f : 450.f) : O->IsJeep() ? 750.f : 1700.f;
+	const float Dist = O->IsToy() ? 70.f : O->IsRcCar() ? 120.f : O->IsWalker() ? (O->Parked ? 1200.f : 450.f) : O->IsJeep() ? 750.f : 1700.f;
 	const FVector Off = FRotator(-18.f, O->GetActorRotation().Yaw + 215.f, 0.f).Vector() * -Dist;
 	Out.Location = O->GetActorLocation() + Off;
 	Out.Rotation = (-Off).Rotation();
 	Out.FOV = 65.f;
-	if (O->IsToy()) Out.PerspectiveNearClipPlane = 1.f;
+	if (O->IsModel()) Out.PerspectiveNearClipPlane = 1.f;
 	return true;
 }

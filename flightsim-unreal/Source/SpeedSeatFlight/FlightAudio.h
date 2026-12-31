@@ -175,6 +175,7 @@ struct SPEEDSEATFLIGHT_API FAircraftSoundParams
 	float AspectCos = 0.f;                             // exterior views: +1 = listener ahead of the nose, 0 = beside, -1 = behind
 	int32 TouchdownCount = 0;
 	float TouchdownSink = 0.f;
+	float Slip = 0.f;            // radio-controlled car: 0..1 sliding tyres
 	int32 ImpactCount = 0;                            // the airframe hits something (m/s)
 	float ImpactSpeed = 0.f;
 	int32 ClickCount = 0;
@@ -314,6 +315,9 @@ private:
 	int32 RoleV = 0;
 };
 
+/** The two small models have their own sound instead of an aircraft's. */
+enum class ESmallSound : uint8 { None, Plane, Car };
+
 /** The aircraft's own sound (non-spatial; distance, pan and Doppler are computed in the generator). */
 UCLASS()
 class SPEEDSEATFLIGHT_API UAircraftSynth : public USynthComponent
@@ -322,7 +326,7 @@ class SPEEDSEATFLIGHT_API UAircraftSynth : public USynthComponent
 public:
 	UAircraftSynth(const FObjectInitializer& Init);
 	/** Jet: the Eurofighter sound plays instead of the Cessna's (nullptr = Cessna). */
-	void SetParams(const FAircraftSoundParams& In, const struct FJetSoundParams* Jet = nullptr, bool bToy = false);
+	void SetParams(const FAircraftSoundParams& In, const struct FJetSoundParams* Jet = nullptr, ESmallSound Small = ESmallSound::None);
 	virtual bool Init(int32& SampleRate) override;
 	virtual int32 OnGenerateAudio(float* OutAudio, int32 NumSamples) override;
 private:
@@ -331,7 +335,8 @@ private:
 	TUniquePtr<FAircraftSoundGen> Gen;
 	TSharedPtr<class FJetSoundGen> JetGen;
 	TSharedPtr<class FToySoundGen> ToyGen;   // model plane
-	bool bPendingToy = false;
+	TSharedPtr<class FRcSoundGen> RcGen;     // radio-controlled car
+	ESmallSound PendingSmall = ESmallSound::None;
 	TSharedPtr<struct FJetSoundParams> PendingJet;
 	bool bPendingJet = false;
 	float JetMix = 0.f;              // 0 = Cessna, 1 = jet: short cross-fade when the aircraft is changed

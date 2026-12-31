@@ -16,14 +16,14 @@ namespace
 
 float ACessnaPawn::ShotDriveTime(const FShot& S) const
 {
-	return Model.IsJeep() && S.bPlane && (Has(S.Name, TEXT("_course")) || Has(S.Name, TEXT("_go"))) ? S.PlanePitch : 0.f;
+	return Model.IsDriven() && S.bPlane && (Has(S.Name, TEXT("_course")) || Has(S.Name, TEXT("_go"))) ? S.PlanePitch : 0.f;
 }
 
 void ACessnaPawn::PlaceShotVehicle(const FShot& S)
 {
 	ShotDriven = 0;
 	ApTime = 0.f;
-	if (!S.bPlane || !(Model.IsToy() || Model.IsJeep())) return;
+	if (!S.bPlane || !(Model.IsToy() || Model.IsDriven())) return;
 	FVector At = S.PlaneNed;
 	float Heading = S.PlaneHeading;
 	if (Has(S.Name, TEXT("_wood")))
@@ -33,11 +33,11 @@ void ACessnaPawn::PlaceShotVehicle(const FShot& S)
 		At = ToyStart + FVector(FMath::Cos(A) * S.PlaneNed.X - FMath::Sin(A) * S.PlaneNed.Y, FMath::Sin(A) * S.PlaneNed.X + FMath::Cos(A) * S.PlaneNed.Y, 0.f);
 		At.Z = QueryGround(At - FVector(0, 0, 1.0)).GroundDown + S.PlaneNed.Z;
 		Heading += ToyStartHeading;
-		UE_LOG(LogTemp, Display, TEXT("Shot %s: model plane at %.1f %.1f %.1f heading %.0f"), *S.Name, At.X, At.Y, -At.Z, Heading);
+		UE_LOG(LogTemp, Display, TEXT("Shot %s: model at %.1f %.1f %.1f heading %.0f"), *S.Name, At.X, At.Y, -At.Z, Heading);
 	}
-	if (Model.IsJeep() || Has(S.Name, TEXT("_stand")))
+	if (Model.IsDriven() || Has(S.Name, TEXT("_stand")))
 	{
-		At.Z = QueryGround(FVector(At.X, At.Y, Model.IsJeep() ? -500.0 : At.Z - 0.3)).GroundDown;
+		At.Z = QueryGround(FVector(At.X, At.Y, Model.IsJeep() || (Model.IsRcCar() && !Has(S.Name, TEXT("_wood"))) ? -500.0 : At.Z - 0.3)).GroundDown;
 		Model.ResetOnRunway(At, Heading);
 		Shifter.Reset();
 		if (Model.IsToy()) Model.EngineRpm = Model.AirspeedMs = 0.f;
@@ -52,7 +52,7 @@ void ACessnaPawn::PlaceShotVehicle(const FShot& S)
 void ACessnaPawn::RunShotVehicle(const FShot& S, float ToPicture)
 {
 	if (S.bPlane) UpdateGrass(nullptr);        // the clearing and the pressed grass go to where the vehicle has been put
-	if (!Model.IsJeep() || !S.bPlane) return;
+	if (!Model.IsDriven() || !S.bPlane) return;
 	const float Drive = ShotDriveTime(S);
 	const int32 Want = FMath::RoundToInt32(Drive / DriveStep) - FMath::Max(FMath::FloorToInt32(ToPicture / DriveStep), 0);
 	// before the drive the jeep settles on its springs
@@ -71,7 +71,7 @@ void ACessnaPawn::RunShotVehicle(const FShot& S, float ToPicture)
 		{
 			Model.Controls.Aileron = 0.12f * FMath::Sin(Done * DriveStep * 1.3f);
 			Model.Controls.Brake = 0.f;
-			Model.Controls.Throttle = Model.SpeedKmh() > 32.f ? 0.f : 0.7f;
+			Model.Controls.Throttle = Model.SpeedKmh() > (Model.IsRcCar() ? 22.f : 32.f) ? 0.f : 0.7f;
 		}
 		Model.Step(DriveStep);
 		ShotDriven = Done + 1;
@@ -90,6 +90,6 @@ bool ACessnaPawn::ShotCamera(FMinimalViewInfo& Out) const
 	Out.Location = GetActorLocation() + Heading.RotateVector(S.CamUe);
 	Out.Rotation = FRotator(S.CamRot.Pitch, Heading.Yaw + S.CamRot.Yaw, 0.f);
 	Out.FOV = S.Fov;
-	Out.PerspectiveNearClipPlane = Model.IsToy() ? 1.f : 5.f;
+	Out.PerspectiveNearClipPlane = Model.IsModel() ? 1.f : 5.f;
 	return true;
 }

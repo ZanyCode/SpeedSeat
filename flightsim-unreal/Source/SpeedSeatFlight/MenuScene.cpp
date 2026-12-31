@@ -38,6 +38,7 @@ namespace
 		{
 		case ECraft::Jet: return { 39.f, 0.2f, 7.f, 8.f };
 		case ECraft::Toy: return { 0.66f, 0.02f, 9.f, 0.2f };
+		case ECraft::RcCar: return { 1.02f, 0.015f, 12.f, 0.3f };
 		case ECraft::Jeep: return { 8.6f, 0.15f, 8.f, 2.f };
 		case ECraft::Walker: return { 8.5f, 0.3f, 3.f, 1.f };
 		default: return { 23.5f, 0.2f, 6.f, 5.f };
@@ -57,6 +58,7 @@ namespace
 		{
 		case ECraft::Jet: return { 31.f, 0.3f, 12.f, 8.f };
 		case ECraft::Toy: return { 0.64f, 0.02f, 12.f, 0.2f };
+		case ECraft::RcCar: return { 1.06f, 0.015f, 12.f, 0.3f };
 		case ECraft::Jeep: return { 9.8f, 0.05f, 12.f, 2.f };
 		case ECraft::Walker: return { 6.9f, 0.f, 12.f, 1.f };
 		default: return { 22.f, 0.35f, 12.f, 5.f };
@@ -76,7 +78,7 @@ namespace
 		FRotator R = P->GetActorRotation();
 		R.Yaw = SunYaw - StageSun - StageYaw;
 		R.Roll = 0.f;
-		if (P->IsJeep()) R.Pitch = 0.f;
+		if (P->IsDriven()) R.Pitch = 0.f;
 		P->SetActorLocationAndRotation(FVector(P->GetActorLocation().X, P->GetActorLocation().Y, 150000.f), R);      // above the island: the landscape cannot be hidden
 		if (!Floor.IsValid())
 		{
@@ -195,7 +197,7 @@ void ACessnaPawn::MenuCamera(FMinimalViewInfo& Out) const
 		Out.Location = Middle + FRotator(S.Pitch, GetActorRotation().Yaw + StageYaw, 0.f).Vector() * S.Dist * 100.f;
 		Out.Rotation = (Middle - Out.Location).Rotation();
 		Out.FOV = StageFov;
-		Out.PerspectiveNearClipPlane = Model.IsToy() ? 1.f : 10.f;
+		Out.PerspectiveNearClipPlane = Model.IsModel() ? 1.f : 10.f;
 		Out.PostProcessBlendWeight = 0.f;
 		StopClock();
 		return;
@@ -207,11 +209,11 @@ void ACessnaPawn::MenuCamera(FMinimalViewInfo& Out) const
 	const float Swing = bMenuShots ? 0.f : 5.f * FMath::Sin(float(FMath::Fmod(FPlatformTime::Seconds(), 1000.0 * PI)) * 0.12f);
 	const FVector Dir = FRotator(V.Pitch, MenuYaw + Swing, 0.f).Vector();
 	FVector Eye = At + Dir * V.Dist * 100.f;
-	const float Floor = -QueryGround(UeToNed(Eye + FVector(0, 0, 300.f))).GroundDown * 100.f + (Model.IsToy() ? 5.f : 60.f);
-	Eye.Z = FMath::Max3(Eye.Z, double(Floor), double(SeaLevel + (Model.IsToy() ? 5.f : 60.f)));
+	const float Floor = -QueryGround(UeToNed(Eye + FVector(0, 0, 300.f))).GroundDown * 100.f + (Model.IsModel() ? 5.f : 60.f);
+	Eye.Z = FMath::Max3(Eye.Z, double(Floor), double(SeaLevel + (Model.IsModel() ? 5.f : 60.f)));
 	Out.Location = Eye;
 	Out.FOV = MenuFov;
-	Out.PerspectiveNearClipPlane = Model.IsToy() ? 1.f : 10.f;
+	Out.PerspectiveNearClipPlane = Model.IsModel() ? 1.f : 10.f;
 	Out.Rotation = (At - Eye).Rotation();
 
 	// the vehicle in the middle of what the panel leaves free (FlightMenu.cpp: it ends at 756 of 1080ths of the height)
@@ -316,7 +318,7 @@ void ACessnaPawn::UpdateMenuShots(float Dt)
 					float SunYaw = 0.f;
 					for (TActorIterator<ADirectionalLight> It(GetWorld()); It; ++It)
 						if (It->ActorHasTag(TEXT("Sun"))) SunYaw = It->GetActorRotation().Yaw + 180.f;
-					SetStage(this, Model.IsWalker() ? FWalkModel::BodyCentre : Model.IsJeep() ? FJeepModel::RestHeight : Model.IsToy() ? FToyModel::WheelHeight : Model.bJet ? 2.11f : 1.13f, SunYaw);
+					SetStage(this, StandHeight(), SunYaw);
 					if (Person) Person->SetWorldRotation(FRotator(0.f, GetActorRotation().Yaw, 0.f));
 				}
 			}

@@ -103,6 +103,7 @@ private:
 	FVector DryPos = FVector(0, 0, 0);
 	float DryHeading = 0.f, DeepTime = 0.f, DryTimer = 0.f, SinceThrottle = 100.f;
 	float EngineLoad = 0.f, JeepAirTime = 0.f, Sink = 0.f;
+	float Swung = 0.f;                // -1..1, how far it slid a moment ago, + = to the right of its nose
 	bool bJeepWasDown = true;
 	void WheelForce(int32 I, float H, FVector& FWorld, FVector& MBody);
 	void BodyForces(float H, FVector& FWorld, FVector& MBody);

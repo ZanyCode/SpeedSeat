@@ -18,7 +18,7 @@ AGENT = os.environ.setdefault("SSF_AGENT", "hud")
 SHOTS = os.path.join(PROJECT, "Saved", "Overhaul", "user", AGENT, "Saved", "Screenshots")
 OUT = os.path.join(PROJECT, "Content", "Data", "menu")
 SPLASH = os.path.join(PROJECT, "Content", "Splash")
-CRAFTS = ("cessna", "eurofighter", "modellflugzeug", "jeep", "zufuss")
+CRAFTS = ("cessna", "eurofighter", "modellflugzeug", "jeep", "rcauto", "zufuss")
 
 
 def main():
