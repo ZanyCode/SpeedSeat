@@ -52,11 +52,14 @@ namespace HudText
 			return Font;
 		}
 
-		FSlateFontInfo Info(float Px, EWeight W)
+		const FSlateFontInfo& Info(float Px, EWeight W)
 		{
 			// Slate sizes are points at 96 dpi. Whole pixels, so shrinking text does not fill the glyph atlas with sizes.
-			const FName Face = W == EWeight::Bold ? FName("Bold") : W == EWeight::SemiBold ? FName("SemiBold") : FName("Medium");
-			return FSlateFontInfo(Family(), FMath::Clamp(FMath::RoundToFloat(Px), 6.f, 200.f) * 0.75f, Face);
+			static TOptional<FSlateFontInfo> Known[3][201];
+			const int32 Size = FMath::Clamp(FMath::RoundToInt32(Px), 6, 200);
+			TOptional<FSlateFontInfo>& F = Known[int32(W)][Size];
+			if (!F) F.Emplace(Family(), Size * 0.75f, W == EWeight::Bold ? FName("Bold") : W == EWeight::SemiBold ? FName("SemiBold") : FName("Medium"));
+			return *F;
 		}
 
 		TSharedPtr<FSlateFontMeasure> Measure()
@@ -71,7 +74,7 @@ namespace HudText
 			const float Top = Base - (M.GetMaxCharacterHeight(F) + M.GetBaseline(F));      // the base line is given from the bottom, negative
 			auto Item = [&](float Dx, float Dy, const FLinearColor& C)
 			{
-				FCanvasTextItem T(FVector2D(FMath::RoundToFloat(X) + Dx, FMath::RoundToFloat(Top) + Dy), FText::FromString(S), F, C);
+				FCanvasTextStringViewItem T(FVector2D(FMath::RoundToFloat(X) + Dx, FMath::RoundToFloat(Top) + Dy), S, F, C);
 				T.Font = Carrier();
 				T.HorizSpacingAdjust = Spacing;
 				Canvas->DrawItem(T);
@@ -107,7 +110,7 @@ namespace HudText
 	{
 		const TSharedPtr<FSlateFontMeasure> M = Measure();
 		if (!M) return 0.f;
-		const FSlateFontInfo F = Info(Px, W);
+		const FSlateFontInfo& F = Info(Px, W);
 		const float Cell = float(M->Measure(TEXT("0"), F).X);
 		float Sum = 0.f;
 		for (const TCHAR C : S) Sum += FChar::IsDigit(C) ? Cell : float(M->Measure(FString::Chr(C), F).X);
@@ -118,7 +121,7 @@ namespace HudText
 	{
 		const TSharedPtr<FSlateFontMeasure> M = Measure();
 		if (!M || !Canvas || S.IsEmpty() || Col.A <= 0.f) return;
-		const FSlateFontInfo F = Info(Px, W);
+		const FSlateFontInfo& F = Info(Px, W);
 		const float Cell = float(M->Measure(TEXT("0"), F).X);
 		if (Align > 0.f) X -= NumberWidth(S, Px, W) * Align;
 		for (const TCHAR C : S)

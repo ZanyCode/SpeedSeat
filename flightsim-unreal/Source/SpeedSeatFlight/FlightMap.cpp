@@ -79,9 +79,9 @@ namespace
 	}
 
 	/** A launcher: red sign with a white arrow up; out of action: grey with a cross. */
-	void Launcher(FCanvasPen& Pen, const FVector2D& O, float S, bool bAlive)
+	void Launcher(FCanvasPen& Pen, const FVector2D& O, float S, bool bAlive, bool bRim = true)
 	{
-		Pen.Disk(O, S * 1.32f, Shade);
+		if (bRim) Pen.Disk(O, S * 1.32f, Shade);
 		Pen.Disk(O, S * 1.08f, bAlive ? Warn : FLinearColor(0.16f, 0.19f, 0.22f));
 		if (bAlive) { Pen.Tri(O + FVector2D(0, -0.66) * S, O + FVector2D(0.62, 0.42) * S, O + FVector2D(-0.62, 0.42) * S, White); return; }
 		const FLinearColor Grey(0.62f, 0.68f, 0.74f);
@@ -399,7 +399,7 @@ void AFlightHUD::DrawMiniMap(ACessnaPawn* P)
 		Pen.RoundBox(X * Scale, Cy * Scale, Size * Scale, Ch * Scale, R, FLinearColor(0.006f, 0.014f, 0.028f, 0.94f));
 		Pen.RoundFrame(X * Scale, Cy * Scale, Size * Scale, Ch * Scale, R, FMath::Max(1.f, 1.5f * Scale), Fade(bOpen ? Good : Edge, 0.55f), Fade(bOpen ? Good : Edge, 0.35f));
 		const int32 Num = F->Sites.Num();
-		for (int32 i = 0; i < Num; ++i) Launcher(Pen, FVector2D(X + Size - 18.f - (Num - 1 - i) * 19.f, Cy + Ch * 0.5f) * Scale, 6.5f * Scale, F->Sites[i].bAlive);
+		for (int32 i = 0; i < Num; ++i) Launcher(Pen, FVector2D(X + Size - 18.f - (Num - 1 - i) * 19.f, Cy + Ch * 0.5f) * Scale, 6.5f * Scale, F->Sites[i].bAlive, false);
 	}
 	Pen.RoundFrame(X * Scale, Y * Scale, Size * Scale, (Size + Strip) * Scale, R, FMath::Max(1.f, 1.5f * Scale), Fade(Edge, 0.55f), Fade(Edge, 0.35f));
 	Pen.Flush(Canvas);
@@ -542,7 +542,7 @@ void AFlightHUD::DrawMapPage(ACessnaPawn* P)
 	if (MapPart == 0) Name(TEXT("ISLA TORMENTA"), M.At(Map.FortN - 1650.0, Map.FortE), 24.f, FLinearColor(1.f, 0.55f, 0.14f), 12.0 * Scale, true);
 	Name(TEXT("Flugplatz"), M.At(Map.Runways[0].N, Map.Runways[0].E), Big, White, 20.0 * Scale);
 	if (MapPart == 2 && bFight) for (const FFortSite& T : F->Sites) Name(T.Name, M.At(T.Pos.X * 0.01, T.Pos.Y * 0.01), 19.f, T.bAlive ? FLinearColor(1.f, 0.42f, 0.34f) : FLinearColor(0.66f, 0.72f, 0.78f), 17.0 * Scale);
-	if (MapPart == 2) Name(bOpen ? TEXT("Landebahn: Landen ist frei") : TEXT("Landebahn"), M.At(Map.Runways[1].N - 100.0, Map.Runways[1].E), Big, White, 14.0 * Scale, true);
+	if (MapPart == 2) Name(bOpen ? TEXT("Landebahn: Landen ist frei") : TEXT("Landebahn"), M.At(Map.Runways[1].N - 115.0, Map.Runways[1].E), Big, White, 14.0 * Scale, true);
 	const FLinearColor RankCol[4] = { FLinearColor(0.80f, 0.84f, 0.80f), White, FLinearColor(0.30f, 0.62f, 0.78f), White };
 	// a dot for the exact place, its name beside it; water has only its name
 	auto Shown = [&](const FFlightMap::FPlace& Pl) { return (Pl.Rank != 3 || MapPart == 2) && M.Inside(M.At(Pl.N, Pl.E), 8.0 * Scale); };

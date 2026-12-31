@@ -95,6 +95,7 @@ void AFlightHUD::UpdateFight(ACessnaPawn* P)
 		if (T.TimeToGo < Best) { Best = T.TimeToGo; Now.From = T.Pos; Now.bRocket = true; }
 	}
 	Now.TimeToGo = Best;
+	if (Now.Level == 3 && !Now.bRocket) Now.Level = Level == 3 ? 1 : Level;      // it has lost him: no "Rakete!" without a rocket
 	Now.Hit -= Dt; Now.Dodged -= Dt; Now.SiteOff -= Dt; Now.Won -= Dt; Now.Mended -= Dt;
 	// one that was on its way to him and is not any more: he got away, unless it hit
 	if (Rockets < Now.Rockets && F->Hits <= Now.Hits && Now.Hit <= 0.f && bUp) Now.Dodged = 2.5f;
