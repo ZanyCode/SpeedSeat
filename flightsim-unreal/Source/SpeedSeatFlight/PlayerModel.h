@@ -13,6 +13,16 @@ public:
 	bool IsToy() const { return Craft == ECraft::Toy; }
 	bool IsJeep() const { return Craft == ECraft::Jeep; }
 	bool IsWalker() const { return Craft == ECraft::Walker; }
+	/** The person throws the model plane: from the hand it flies on level by itself, also where there is no room to take off. */
+	void ThrowToy(const FVector& HandNed, float HeadingDeg)
+	{
+		SetCraft(ECraft::Toy);
+		ResetOnRunway(HandNed, HeadingDeg);      // forgets where the last one flew, or a wreck would go on over there
+		ResetAirborne(HandNed, HeadingDeg, 7.f);
+		Controls = FFlightControls();
+		Controls.Throttle = ToyThrowThrottle;
+	}
+	static constexpr float ToyThrowThrottle = 0.55f;      // level flight
 	/** The jet's extra values, or nothing while something else is flown. */
 	const FJetModel* Jet() const { return bJet ? this : nullptr; }
 

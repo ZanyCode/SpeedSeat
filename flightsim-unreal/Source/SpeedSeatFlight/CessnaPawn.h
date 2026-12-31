@@ -153,6 +153,11 @@ public:
 	bool CanGetIn() const;
 	void GetOut();
 	void GetIn();
+	/** On foot: the model plane flies off from the hand, wherever the person is. After it has landed (CanGetOut) the person goes on from there. */
+	void LaunchToy();
+	/** From the model plane back on foot below it, also while it still flies (menu). */
+	void LeaveToy();
+	bool ToyFromFoot() const { return Model.IsToy() && bToyFromFoot; }
 	/** Cockpit, chase, orbit, tower; without the tower for the model plane, it would be invisible from there. */
 	void NextCamera();
 	FVector PilotEye() const;
@@ -202,6 +207,9 @@ private:
 	float RunwayHeadingDeg = 0.f;
 	FVector ChaseLoc = FVector::ZeroVector;
 	bool bChaseInit = false;
+	/** Behind the jet, following its nose up and down as well. */
+	void JetChaseCamera(const FTransform& T, float DeltaTime, struct FMinimalViewInfo& Out);
+	FQuat ChaseRot = FQuat::Identity;
 	float LookYaw = 0.f, LookPitch = 0.f;
 	bool bEyeHeightChanged = false;
 	/** First start: ask what to fly before anything else (until something was chosen there once). */
@@ -212,6 +220,11 @@ private:
 	bool bToyStartFound = false;
 	void FindToyStart();
 	void NextToy();
+	bool bToyFromFoot = false;                   // the person threw it: it starts again from there, not at the wood
+	FVector ToyFootNed = FVector::ZeroVector;    // middle of the person's body at that moment
+	float ToyFootHeading = 0.f;
+	EFlightCamera ToyCamera = EFlightCamera::Chase;
+	void ThrowToy();
 	void UpdateToyAutopilot(const FVector2D& Want, float Heading);
 	/** Pulls the camera in when a trunk, a wall or the ground is between it and the model plane. */
 	FVector FreeCamera(const FVector& From, const FVector& Offset, float DeltaTime);
@@ -294,6 +307,7 @@ private:
 	FGroundSample QueryWalkGround(const FVector& WorldNed) const;
 	bool HitBall(const FVector& P, const FVector& V, float R, FObstacleHit& Hit) const;
 	void ResetWalk();
+	void FindLakes();
 	void DriveWalk(float Dt);
 	void ForgetParked();
 	USceneComponent* RigOf(ECraft C) const;
@@ -305,6 +319,11 @@ private:
 	/** -jeepcheck: a lap, steering, a rollover and drives across the island, logged and with pictures; then it quits (JeepCheck.cpp). */
 	void UpdateJeepCheck(float Dt);
 	bool bJeepCheck = false;
+	void UpdateToyCheck(float Dt);      // WalkPawn.cpp
+	bool bToyCheck = false;
+	bool bJetCamCheck = false;
+	void UpdateJetCamCheck(float Dt);
+	FVector CheckLanded = FVector::ZeroVector;
 	float CheckTime = 0.f;
 	int32 CheckStep = -1;
 	void FindRunwayStart();

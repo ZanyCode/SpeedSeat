@@ -62,7 +62,7 @@ namespace ControlTable
 	{
 		static const TMap<FName, const TCHAR*> Only = {
 			{ "roll_left", TEXT("Seitwärts: links / rechts") }, { "pitch_down", TEXT("Vorwärts / rückwärts") }, { "yaw_left", TEXT("Umdrehen (oder Maus): links / rechts") },
-			{ "throttle_up", TEXT("Rennen") }, { "jump", TEXT("Springen") }, { "use", TEXT("Einsteigen (am Fahrzeug)") },
+			{ "throttle_up", TEXT("Rennen") }, { "jump", TEXT("Springen") }, { "use", TEXT("Einsteigen, sonst Modellflugzeug") },
 			{ "toggle_hud", TEXT("Instrumente an / aus") }, { "toggle_legend", TEXT("Alle Tasten anzeigen") }, { "pause", TEXT("Menü") } };
 		const TCHAR* const* L = Only.Find(R.A);
 		return L ? *L : nullptr;
@@ -79,9 +79,10 @@ namespace ControlTable
 		if (Craft == ECraft::Toy)
 		{
 			// flies itself straight and level: no trim, flaps, wheel brakes or seat height
-			for (const TCHAR* Off : { TEXT("trim_down"), TEXT("elevator_centre"), TEXT("brake_left"), TEXT("parking_brake"), TEXT("flaps_up"), TEXT("view_down"), TEXT("use") })
+			for (const TCHAR* Off : { TEXT("trim_down"), TEXT("elevator_centre"), TEXT("brake_left"), TEXT("parking_brake"), TEXT("flaps_up"), TEXT("view_down") })
 				if (R.A == FName(Off)) return nullptr;
 			if (R.A == FName("elevator_down")) return R.JetLabel;
+			if (R.A == FName("use")) return TEXT("Zu Fuß weiter (im Stand)");
 			if (R.A == FName("brake")) return TEXT("Bremse, in der Luft langsamer");
 		}
 		if (R.A == FName("throttle_reset") && !bLatch) return nullptr;

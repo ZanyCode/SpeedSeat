@@ -160,6 +160,9 @@ public class UdpDeviceConnection : IDeviceConnection
     private readonly IFrontendLogger frontendLogger;
     private UdpClient? udpClient;
     private CancellationTokenSource? receiveCts;
+    private readonly object socketLock = new object();
+    private const int SocketReplacementIntervalMs = 500;
+    private long lastSocketReplacementMs = -SocketReplacementIntervalMs;
     private readonly ConcurrentQueue<byte> receivedBytes = new ConcurrentQueue<byte>();
 
     private bool isSimulating = false;
@@ -177,40 +180,85 @@ public class UdpDeviceConnection : IDeviceConnection
 
     public void Open()
     {
-        udpClient = new UdpClient();
-        UdpSocketHelper.DisableIcmpConnectionReset(udpClient);
-        udpClient.Connect(endpoint);
-        receiveCts = new CancellationTokenSource();
-        var token = receiveCts.Token;
-        Task.Run(async () =>
-        {
-            while (!token.IsCancellationRequested)
-            {
-                try
-                {
-                    var result = await udpClient.ReceiveAsync(token);
-                    ConnectionDiagnostics.Event("RX", Convert.ToHexString(result.Buffer));
-                    foreach (var b in result.Buffer)
-                        receivedBytes.Enqueue(b);
-
-                    DataReceived?.Invoke(this, EventArgs.Empty);
-                }
-                catch (OperationCanceledException)
-                {
-                    break;
-                }
-                catch (ObjectDisposedException)
-                {
-                    break;
-                }
-                catch (Exception e)
-                {
-                    frontendLogger.Log($"UDP-Connection: Error receiving data from {endpoint}: {e.Message}");
-                    await Task.Delay(100, CancellationToken.None); // avoid hot-looping if the socket keeps erroring
-                }
-            }
-        });
+        lock (socketLock)
+            OpenSocket();
         frontendLogger.Log($"Successfully opened UDP connection to {endpoint}");
+    }
+
+    private void OpenSocket()
+    {
+        var client = new UdpClient();
+        try
+        {
+            UdpSocketHelper.DisableIcmpConnectionReset(client);
+            client.Connect(endpoint);
+        }
+        catch
+        {
+            client.Dispose();
+            throw;
+        }
+
+        var cts = new CancellationTokenSource();
+        udpClient = client;
+        receiveCts = cts;
+        _ = Task.Run(() => ReceiveLoop(client, cts.Token));
+    }
+
+    private async Task ReceiveLoop(UdpClient client, CancellationToken token)
+    {
+        while (!token.IsCancellationRequested)
+        {
+            try
+            {
+                var result = await client.ReceiveAsync(token);
+                ConnectionDiagnostics.Event("RX", Convert.ToHexString(result.Buffer));
+                foreach (var b in result.Buffer)
+                    receivedBytes.Enqueue(b);
+
+                DataReceived?.Invoke(this, EventArgs.Empty);
+            }
+            catch (OperationCanceledException)
+            {
+                break;
+            }
+            catch (ObjectDisposedException)
+            {
+                break;
+            }
+            catch (Exception e)
+            {
+                if (token.IsCancellationRequested)
+                    break; // the socket was replaced or closed while receiving
+                frontendLogger.Log($"UDP-Connection: Error receiving data from {endpoint}: {e.Message}");
+                await Task.Delay(100, CancellationToken.None); // avoid hot-looping if the socket keeps erroring
+            }
+        }
+    }
+
+    // After the PC's WiFi adapter dropped out (driver reset, reconnect) the connected socket
+    // stays broken: every send fails with InvalidArgument, while datagrams from the seat still
+    // arrive. The link therefore looked alive and was never rebuilt. A new socket works again,
+    // and the seat answers to whatever endpoint it heard from last, so no new handshake is needed.
+    private bool TryReplaceSocket()
+    {
+        if (Environment.TickCount64 - lastSocketReplacementMs < SocketReplacementIntervalMs)
+            return false;
+        lastSocketReplacementMs = Environment.TickCount64;
+
+        try
+        {
+            var oldClient = udpClient;
+            var oldCts = receiveCts;
+            OpenSocket();
+            oldCts?.Cancel();
+            oldClient?.Dispose();
+            return true;
+        }
+        catch (SocketException)
+        {
+            return false; // the network isn't back yet, a later send tries again
+        }
     }
 
     public void Write(byte[] buffer, int offset, int count)
@@ -221,18 +269,23 @@ public class UdpDeviceConnection : IDeviceConnection
             return;
         }
 
-        if (udpClient == null)
-            throw new Exception("Attempted to write to a closed UDP connection");
+        var datagram = buffer.Skip(offset).Take(count).ToArray();
+        lock (socketLock)
+        {
+            if (udpClient == null)
+                throw new Exception("Attempted to write to a closed UDP connection");
 
-        try
-        {
-            udpClient.Send(buffer.Skip(offset).Take(count).ToArray(), count);
-        }
-        catch (SocketException e)
-        {
-            // Treat a failed send like a dropped datagram: CommandService's ack timeout and
-            // 3-attempt retry recover from that, while an exception would abort immediately.
-            frontendLogger.Log($"UDP-Connection: Sending datagram to {endpoint} failed ({e.SocketErrorCode}). Treating it as dropped, the retry mechanism will resend.");
+            try
+            {
+                udpClient.Send(datagram, count);
+            }
+            catch (SocketException e)
+            {
+                // Treat a failed send like a dropped datagram: CommandService's ack timeout and
+                // 3-attempt retry recover from that, while an exception would abort immediately.
+                bool replaced = TryReplaceSocket();
+                frontendLogger.Log($"UDP-Connection: Sending datagram to {endpoint} failed ({e.SocketErrorCode}). {(replaced ? "Opened a new socket, the next datagram uses it." : "Treating it as dropped, the retry mechanism will resend.")}");
+            }
         }
     }
 
@@ -262,8 +315,11 @@ public class UdpDeviceConnection : IDeviceConnection
 
     public void Dispose()
     {
-        receiveCts?.Cancel();
-        udpClient?.Dispose();
-        udpClient = null;
+        lock (socketLock)
+        {
+            receiveCts?.Cancel();
+            udpClient?.Dispose();
+            udpClient = null;
+        }
     }
 }

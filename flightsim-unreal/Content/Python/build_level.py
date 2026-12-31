@@ -1176,6 +1176,12 @@ return max(1.0 - exp(-max(d - 4.0, 0.0) / lerp(22.0, 45.0, day)), smoothstep(ler
                  "SUN": expr(m, unreal.MaterialExpressionSkyAtmosphereLightDirection, -900, 1050)}, "FLOAT1", x=-600, y=1000)
     up = hlsl(m, "float3 v = normalize(LWCToFloat(P) - LWCToFloat(C)); return normalize(float3(v.xy, 0.012));", {"P": wp, "C": cam}, x=-600, y=1100)
     air = expr(m, unreal.MaterialExpressionSkyAtmosphereViewLuminance, -400, 1100)
+    # The renderer asks whether the sun is behind the ball of the planet, whose ground lies at sea level: in the troughs of the waves within about 4 km of the
+    # middle of the island the point is below it, the light was 0 and dark patches flickered there. So it is asked 20 m higher.
+    above = hlsl(m, "return LWCToFloat(P) + float3(0.0, 0.0, 2000.0);", {"P": wp}, x=-1100, y=1250)
+    sunl = expr(m, unreal.MaterialExpressionSkyAtmosphereLightIlluminance, -900, 1250)
+    if not MEL.connect_material_expressions(above, "", sunl, "World Position"):
+        raise RuntimeError(f"no input World Position: {MEL.get_material_expression_input_names(sunl)}")
     MEL.connect_material_expressions(up, "", air, "WorldDirection")
     # Low sun: the reflection picture of the sky is nearly black away from the sun, so the sea mirrors the glow above the horizon by itself, in its own
     # colour (greyed it looked mauve under an orange sky); steeper down it mirrors the higher, bluer sky. And the path of the sun: near the viewer the
@@ -1203,7 +1209,7 @@ if (Q > 0.5 && Z > 5000.0 && SUN.z > 0.05)
   spark *= SUNL * float3(1.0, 0.94, 0.82) * 0.42 * smoothstep(50.0, 220.0, Z * 0.01) * smoothstep(9000.0, 4000.0, Z * 0.01) * (1.0 - A) * (1.0 - H);
 }
 return spark + lerp(o * low * (1.0 - A * lerp(0.35, -0.10, smoothstep(300.0, 1200.0, Z * 0.01))), AIR + SUNL * min(path, 1.2) * low * 0.5, H);""", {"AIR": air, "P": wp, "C": cam, "W": wav, "A": film, "H": haze, "Z": pd, "Q": q, "T": t,
-              "SUNL": expr(m, unreal.MaterialExpressionSkyAtmosphereLightIlluminance, -900, 1250),
+              "SUNL": sunl,
               "SUN": expr(m, unreal.MaterialExpressionSkyAtmosphereLightDirection, -900, 1150)}, x=-400, y=1200)
     out(m, op(m, unreal.MaterialExpressionMax, film, haze, -200, 300), unreal.MaterialProperty.MP_OPACITY)
     # foam has depth: thin and torn parts are bluish grey, only the thick front is white
@@ -1262,7 +1268,7 @@ return 1.0 + smoothstep(0.42, 0.18, thin / (deep + 1.0)) * smoothstep(2.0, 4.0, 
     # light that spreads inside the water does not stop at the edge of a shadow: a part of its glow is given out without asking for the shadow
     inner = hlsl(m, """float thin = max(BD - Z, 0.0); float3 ext = SC + AB;
 return SUNL * 0.0796 * 1.02 * smoothstep(0.14, 0.42, SUN.z) * SC / max(ext, 0.00001) * (1.0 - exp(-ext * thin)) * (1.0 - A) * (1.0 - H) + SUNL * 0.125 * float3(1.0, 0.98, 0.95) * smoothstep(0.14, 0.42, SUN.z) * smoothstep(0.2, 0.9, A) * (1.0 - H);""", {"BD": wd, "Z": pd, "SC": scat, "AB": absorb, "A": film, "H": haze,
-              "SUNL": expr(m, unreal.MaterialExpressionSkyAtmosphereLightIlluminance, -900, 1350), "SUN": expr(m, unreal.MaterialExpressionSkyAtmosphereLightDirection, -900, 1400)}, x=-400, y=1350)
+              "SUNL": sunl, "SUN": expr(m, unreal.MaterialExpressionSkyAtmosphereLightDirection, -900, 1400)}, x=-400, y=1350)
     out(m, op(m, unreal.MaterialExpressionAdd, glow, inner, -200, 1250), unreal.MaterialProperty.MP_EMISSIVE_COLOR)
     # what stands under water wavers: the engine looks at the scene behind the surface displaced by the slope of the waves
     m.set_editor_property("refraction_method", unreal.RefractionMode.RM_PIXEL_NORMAL_OFFSET)

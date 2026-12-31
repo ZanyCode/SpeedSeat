@@ -132,6 +132,23 @@ namespace WalkScenarios
 			Check(TEXT("slips past it"), M.PosNed.X > 6.0, float(M.PosNed.X));
 		}
 		{
+			// throws the model plane, twice: the second one must not remember where the first one flew
+			FPlayerModel M; Prepare(M, Flat);
+			for (const float North : { 0.f, 500.f })
+			{
+				M.ThrowToy(FVector(North, 0, -6.5), 90.f);
+				float Lowest = 99.f;
+				for (int32 i = 0; i < 180; ++i) { M.Step(1.f / 60.f); Lowest = FMath::Min(Lowest, -float(M.PosNed.Z) - 5.f); }
+				Check(TEXT("thrown model plane stays in the air"), M.IsToy() && !M.bOnGround && Lowest > 0.8f, Lowest);
+				Check(TEXT("flies where the person looks"), M.PosNed.Y > 12.0 && FMath::Abs(float(M.PosNed.X) - North) < 3.f, float(M.PosNed.Y));
+				FVector Place; float Heading;
+				M.ThrowToy(FVector(North + 200.f, 0, -6.5), 0.f);
+				Check(TEXT("forgets the last flight"), !M.TakeLastGoodPlace(Place, Heading), 0.f);
+			}
+			M.SetCraft(ECraft::Walker); M.ResetOnRunway(FVector(30, 40, -5), 0.f); Run(M, 1.f);
+			Check(TEXT("goes on where it landed"), FMath::Abs(Feet(M) - 5.f) < 1e-3f && M.PosNed.X == 30.0 && Level(M) < 0.01f, Feet(M));
+		}
+		{
 			FPlayerModel M; Prepare(M, Flat);
 			M.Mud = 1.f; M.Walk.Forward = 1.f; Run(M, 1.f);
 			Check(TEXT("swamp is slow"), Level(M) < 1.2f && Level(M) > 1.f, Level(M));

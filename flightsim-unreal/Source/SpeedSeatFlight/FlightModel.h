@@ -227,6 +227,7 @@ protected:
 	bool WheelTouching[4] = { true, true, true, true };
 	float AirTime = 0.f;          // s since the last ground contact
 	float AutoRudderAirBlend = 0.f;
+	float GroundYawBlend = 1.f;   // 1 = on the wheels (adverse yaw as on the ground), 0 = in the air
 	float NoseSteerBlend = 1.f;   // 1 = nose wheel on the ground (wheel steers), fades to 0 after the nose lifts
 	float PendingTouchdownSink = 0.f;
 	float LastGroundDown = 0.f;   // ground below the aircraft (for the wind profile)
