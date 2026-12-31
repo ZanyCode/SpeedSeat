@@ -61,6 +61,9 @@ private:
 	static constexpr float FortHintTime = 11.f;      // s
 	bool bFortSeen = false;          // the greeting was shown (settings.ini [hud] tormenta_seen)
 	float FortHint = 0.f;
+	/** Standing after a drive or flight: how long already (s). Then the notice how to get out is shown for a while. */
+	float StoodFor = 0.f;
+	bool bCameHere = false;
 	bool bModal = false;             // a question lies over the page, nothing under it lights up
 	bool bAllInstruments = false;    // "Ausführlich": more numbers, seat, frame rate (settings.ini [hud] all)
 	double ResetAskedAt = -100.0;    // "Standard wiederherstellen" wants a second click

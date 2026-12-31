@@ -175,6 +175,7 @@ void ACessnaPawn::DriveWalk(float Dt)
 		if (Foot->IsDown()) Model.Walk.Forward = Model.Walk.Right = 0.f;
 	}
 	Model.Walk.HeadingDeg = FRotator::NormalizeAxis(Model.Walk.HeadingDeg + Key("yaw_right", "yaw_left") * 110.f * Dt);      // without a mouse
+	if (bLandCheck) { Model.Walk.Forward = CheckStep == 3 || CheckStep == 4 ? 1.f : 0.f; Model.Walk.Right = LandStuck > 0.f ? 1.f : 0.f; Model.Walk.bRun = true; }
 	if (Input.WasPressed("jump")) Model.Jump();
 
 	// what the feet are on
@@ -321,6 +322,19 @@ void ACessnaPawn::GetIn()
 	SyncTransform();
 	// the rig came back by itself: no motion blur across the island
 	Rig->SetRelativeTransform(ParkedRest, false, nullptr, ETeleportType::TeleportPhysics);
+	// after a hard landing somebody has mended it meanwhile, so that one can always fly off again; not in the water
+	if (Model.Damage.Any() && !Model.IsJeep())
+	{
+		const FGroundSample G = QueryGround(Model.PosNed - FVector(0, 0, 1.0));
+		if (G.bWater) return;
+		float Roll, Pitch, Heading;
+		Model.GetEulerDeg(Roll, Pitch, Heading);
+		DamageRig->Repair();
+		Model.ResetOnRunway(FVector(Model.PosNed.X, Model.PosNed.Y, G.GroundDown), Heading);
+		SyncTransform();
+		Notice = TEXT("Dein Flugzeug ist wieder heil");
+		NoticeLeft = 5.f;
+	}
 }
 
 void ACessnaPawn::LaunchToy()

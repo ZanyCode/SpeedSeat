@@ -337,7 +337,7 @@ void FFortFightFx::Hit(const FVector& At, const FVector& Vel, bool bDown)
 			Bits[I].Cool = Bits[I].Life * R(0.75f, 1.f);
 			Bits[I].In = 0.01f;
 		}
-		else if (Bits[I].Kind == EBit::Flash) { Bits[I].S0 *= 0.42f; Bits[I].Life = 0.12f; Bits[I].Alpha = 0.3f; }      // a spark in the ball, never a white screen
+		else if (Bits[I].Kind == EBit::Flash) { Bits[I].S0 *= 0.42f; Bits[I].Life = 0.12f; Bits[I].Alpha = 0.12f; }      // a spark in the ball, never a white screen
 	Ring(Where, bOutside ? float(FVector::Dist(Where, Eye)) / M * 0.7f : 9.f, 0.40f);
 	Shook = Now;
 	for (int32 I = 0; I < 10; ++I)      // paint and splinters

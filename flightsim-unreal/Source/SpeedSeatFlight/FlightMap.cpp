@@ -58,6 +58,18 @@ namespace
 		One(0.0, C);
 	}
 
+	/** The parked vehicle of a person on foot: a small aircraft from above, or a jeep. */
+	void ParkedSign(FCanvasPen& Pen, const FVector2D& O, const FVector2D& F, float S, bool bJeep)
+	{
+		const FVector2D R(-F.Y, F.X);
+		Pen.Disk(O, S * 1.35f, Shade);
+		Pen.Disk(O, S * 1.15f, Blue);
+		if (bJeep) { Pen.Line(O - F * (S * 0.6), O + F * (S * 0.6), White, S * 0.75f); return; }
+		Pen.Line(O - F * (S * 0.72), O + F * (S * 0.8), White, S * 0.26f);
+		Pen.Line(O + F * (S * 0.16) - R * (S * 0.85), O + F * (S * 0.16) + R * (S * 0.85), White, S * 0.30f);
+		Pen.Line(O - F * (S * 0.62) - R * (S * 0.36), O - F * (S * 0.62) + R * (S * 0.36), White, S * 0.22f);
+	}
+
 	/** Sign of the airfield (a short runway) or of Isla Tormenta (its storm bird). */
 	void Sign(FCanvasPen& Pen, const FVector2D& O, float S, bool bFort)
 	{
@@ -313,6 +325,22 @@ void AFlightHUD::AddMapSymbols(FCanvasPen& Pen, const FFlightMap::FView& V, ACes
 {
 	const FFlightMap& Map = FFlightMap::Get();
 	for (const FFlightMap::FRunway& R : Map.Runways) Map.AddRunway(Pen, V, R, White, 0.42f * S);
+	if (const FPlayerModel* Own = P->ParkedVehicle())
+	{
+		// where one got out; too far away it sits at the rim, in its direction
+		float Roll, Pitch, Heading;
+		Own->GetEulerDeg(Roll, Pitch, Heading);
+		FVector2D Q = V.At(Own->PosNed.X, Own->PosNed.Y);
+		if (!V.Inside(Q, S * 1.6))
+		{
+			const FVector2D D = Q - V.Mid, Lo = V.Min + FVector2D(S * 1.6, S * 1.6), Hi = V.Max - FVector2D(S * 1.6, S * 1.6);
+			double T = 1.0;
+			if (D.X > 0.0) T = FMath::Min(T, (Hi.X - V.Mid.X) / D.X); else if (D.X < 0.0) T = FMath::Min(T, (Lo.X - V.Mid.X) / D.X);
+			if (D.Y > 0.0) T = FMath::Min(T, (Hi.Y - V.Mid.Y) / D.Y); else if (D.Y < 0.0) T = FMath::Min(T, (Lo.Y - V.Mid.Y) / D.Y);
+			Q = V.Mid + D * FMath::Max(T, 0.0);
+		}
+		ParkedSign(Pen, Q, V.Dir(Heading), S, Own->IsJeep());
+	}
 	if (!P->Net) return;
 	for (const FFlightNet::FPeer& Peer : P->Net->GetPeers())
 	{
@@ -614,6 +642,7 @@ void AFlightHUD::DrawMapPage(ACessnaPawn* P)
 	Caption(TEXT("Zeichen"));
 	Line(TEXT("Du"), [&](const FVector2D& O) { Arrow(Pen, O, FVector2D(0, -1), 10.f * Scale, White); });
 	if (P->Net && P->Net->GetPeers().Num()) Line(TEXT("Mitspieler"), [&](const FVector2D& O) { Arrow(Pen, O, FVector2D(0, -1), 10.f * Scale, Good); });
+	if (const FPlayerModel* Mine = P->ParkedVehicle()) Line(Mine->IsJeep() ? TEXT("Dein Jeep") : TEXT("Dein Flugzeug"), [&](const FVector2D& O) { ParkedSign(Pen, O, FVector2D(0, -1), 9.f * Scale, Mine->IsJeep()); });
 	Line(TEXT("Landebahn"), [&](const FVector2D& O)
 	{
 		const FVector2D D(11.0 * Scale, 0.0);

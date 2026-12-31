@@ -632,7 +632,7 @@ void AFortLife::Visitors(ACessnaPawn* P, float Dt)
 	const FFlVec At = Local(Ue);
 	const FPlayerModel& M = P->Model;
 	const float Speed = float(M.VelBody.Size());
-	const bool bFeet = M.IsWalker(), bJeep = M.IsJeep(), bPlane = !bFeet && !bJeep && !M.IsToy();
+	const bool bFeet = M.IsWalker(), bJeep = M.IsJeep(), bPlane = !bFeet && !bJeep && !M.IsModel();
 	if (At.Size2D() > 5000.0) { bWasFlying = bPlane; bLanded = false; return; }
 
 	const double High = P->AltitudeAglM;

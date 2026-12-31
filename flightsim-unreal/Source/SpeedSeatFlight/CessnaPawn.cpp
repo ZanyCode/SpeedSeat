@@ -250,6 +250,7 @@ void ACessnaPawn::BeginPlay()
 	bToyCheck = FParse::Param(Cmd, TEXT("toycheck"));
 	bCarCheck = FParse::Param(Cmd, TEXT("rccheck"));
 	bJetCamCheck = FParse::Param(Cmd, TEXT("jetcamcheck"));
+	bLandCheck = FParse::Param(Cmd, TEXT("landcheck"));
 	if (FParse::Param(Cmd, TEXT("demo")) || FParse::Value(Cmd, TEXT("demo="), DemoDuration))
 	{
 		bDemo = true;
@@ -348,7 +349,7 @@ void ACessnaPawn::BeginPlay()
 		const TCHAR* Cl = FCommandLine::Get();
 		bStartScreen = !Bench && !bDemo && !bTour && !bMenuShots && ShotIndex < 0 && !FParse::Param(Cl, TEXT("nomenu"))
 			&& !FParse::Param(Cl, TEXT("airborne")) && !FString(Cl).Contains(TEXT("-start=")) && !bAutopilot;
-		if (!bDemo && !bTour && !bMenuShots && !bJeepCheck && !bCarCheck && !Bench && ShotIndex < 0 && !FParse::Param(Cl, TEXT("nonet"))) Net = MakeUnique<FFlightNet>(*this);
+		if (!bDemo && !bTour && !bMenuShots && !bJeepCheck && !bCarCheck && !bLandCheck && !Bench && ShotIndex < 0 && !FParse::Param(Cl, TEXT("nonet"))) Net = MakeUnique<FFlightNet>(*this);
 		FParse::Value(Cl, TEXT("netcheck="), NetCheck, false);
 	}
 	if (Bench) Bench->Started = FFlightBench::ProcessAge();
@@ -770,8 +771,9 @@ void ACessnaPawn::ApplyActions(float Dt)
 	const UFootFight* Foot = UFootFight::Get(this);
 	const bool bFights = Foot && Foot->IsOn();
 	if (Input.WasPressed("reset") && !bFights) ResetToRunway();      // on foot in the fight: reload
-	if (Input.WasPressed("use"))
+	if (Input.WasPressed("use") || bPressUse)
 	{
+		bPressUse = false;
 		if (!Model.IsWalker()) GetOut();
 		else if (CanGetIn()) GetIn();
 		else if (!bFights) LaunchToy();
@@ -1126,6 +1128,7 @@ void ACessnaPawn::Tick(float DeltaSeconds)
 			Model.Controls.bWheelSteersGround = Input.bWheelSteersGround;
 			Model.Controls.bWheelRudderAir = Input.bWheelRudderAir;
 		}
+		if (bLandCheck) UpdateLandCheck(Dt);      // after the player's hands, which are off
 		Model.Controls.Flaps = FlapNotch / 3.f;
 		Model.bObstaclesNear = false;
 		if (Model.IsWalker()) DriveWalk(Dt);
