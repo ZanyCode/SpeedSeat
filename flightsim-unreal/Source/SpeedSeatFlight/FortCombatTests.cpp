@@ -358,7 +358,7 @@ bool FFightSeatTest::RunTest(const FString&)
 		FBout R(Craft, EHow::Straight, 210.f, 500.f);
 		R.Run(bJet ? 50.f : 260.f);
 		TestTrue(TEXT("was hit"), R.HitCount > 0);
-		const float MaxX = bJet ? FJetSeatCues::JetRateLat : FSeatMotion::SafeRateLat, MaxY = bJet ? FJetSeatCues::JetRateLong : FSeatMotion::SafeRateLong;
+		const float MaxX = FJetSeatCues::JetRateLat, MaxY = FJetSeatCues::JetRateLong;      // the softer ones, for both
 		AddInfo(FString::Printf(TEXT("%s: %d hits, seat at most %.1f/s sideways (allowed %.0f), %.1f/s along (allowed %.0f), %.1f along (full tilt 14.3)"), bJet ? TEXT("jet") : TEXT("cessna"), R.HitCount, R.MaxSeatRateX, MaxX, R.MaxSeatRateY, MaxY, R.MaxSeatY));
 		TestTrue(TEXT("no faster than allowed"), R.MaxSeatRateX <= MaxX * 1.01f && R.MaxSeatRateY <= MaxY * 1.01f);
 		TestTrue(TEXT("no further than allowed"), R.MaxSeatY <= FJetSeatCues::JetMaxLong + 0.01f);

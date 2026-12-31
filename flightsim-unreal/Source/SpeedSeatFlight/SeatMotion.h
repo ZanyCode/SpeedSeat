@@ -84,6 +84,7 @@ public:
 			// hitting something: the same jolt as a hard landing, never more
 			LastImpacts = Model.ImpactCount;
 			BumpGoal = FMath::Max(BumpGoal, TouchdownGain * FSeatLimit::Sink(Model.LastImpactSpeed));
+			BoundedTime = 2.f;      // also without damage (a rocket of the arcade fight): with the softer limits
 		}
 		// from the first damage until the seat has faded in again after the reset
 		BoundedTime = !Jet && Model.Damage.Any() ? 2.f : FMath::Max(BoundedTime - Dt, 0.f);
