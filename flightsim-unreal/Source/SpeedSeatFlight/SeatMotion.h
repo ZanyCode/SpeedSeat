@@ -84,10 +84,11 @@ public:
 			// hitting something: the same jolt as a hard landing, never more
 			LastImpacts = Model.ImpactCount;
 			BumpGoal = FMath::Max(BumpGoal, TouchdownGain * FSeatLimit::Sink(Model.LastImpactSpeed));
-			BoundedTime = 2.f;      // also without damage (a rocket of the arcade fight): with the softer limits
+			HitTime = 2.f;
 		}
 		// from the first damage until the seat has faded in again after the reset
 		BoundedTime = !Jet && Model.Damage.Any() ? 2.f : FMath::Max(BoundedTime - Dt, 0.f);
+		HitTime = FMath::Max(HitTime - Dt, 0.f);
 		if (BumpGoal > Bump) Bump = FMath::Min(Bump + BumpRise * Dt, BumpGoal);
 		else { Bump *= FMath::Exp(-6.f * Dt); BumpGoal = 0.f; }
 		BuffetPhase += Dt * 2.f * PI * 8.f;
@@ -114,6 +115,12 @@ public:
 		const float T = FMath::SmoothStep(0.f, 1.f, Fade);
 		Out = FVector2D(FMath::Lerp(float(From.X), float(Target.X), T), FMath::Lerp(float(From.Y), float(Target.Y), T));
 		if (BoundedTime > 0.f && !Jet) Out = FJetSeatCues::Bounded(Dt, Before, Out);
+		if (HitTime > 0.f)
+		{
+			// a hit without damage (a rocket of the arcade fight): slower, but as far as ever, so that nothing jumps when the time is over
+			Out.X = Before.X + FMath::Clamp(float(Out.X - Before.X), -FJetSeatCues::JetRateLat * Dt, FJetSeatCues::JetRateLat * Dt);
+			Out.Y = Before.Y + FMath::Clamp(float(Out.Y - Before.Y), -FJetSeatCues::JetRateLong * Dt, FJetSeatCues::JetRateLong * Dt);
+		}
 		if (Jet || bJeep) Out = FJetSeatCues::Limited(Dt, Before, Out);   // also while fading and after changing from the Cessna
 		Out.X = Before.X + FMath::Clamp(float(Out.X - Before.X), -SafeRateLat * Dt, SafeRateLat * Dt);
 		Out.Y = Before.Y + FMath::Clamp(float(Out.Y - Before.Y), -SafeRateLong * Dt, SafeRateLong * Dt);
@@ -135,6 +142,7 @@ private:
 	int32 LastTouchdowns = 0;
 	int32 LastImpacts = 0;
 	float BoundedTime = 0.f;      // s left with the limits of the damaged aircraft
+	float HitTime = 0.f;          // s left with slower movements after hitting something
 	float Bump = 0.f, BumpGoal = 0.f;
 	float Speed = 0.f;            // m/s in the last frame
 	int32 Kind = 0;               // what was steered in the last frame

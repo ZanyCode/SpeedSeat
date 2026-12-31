@@ -363,6 +363,31 @@ bool FFightSeatTest::RunTest(const FString&)
 		TestTrue(TEXT("no faster than allowed"), R.MaxSeatRateX <= MaxX * 1.01f && R.MaxSeatRateY <= MaxY * 1.01f);
 		TestTrue(TEXT("no further than allowed"), R.MaxSeatY <= FJetSeatCues::JetMaxLong + 0.01f);
 	}
+	// a hit with the nose far down: the seat is tilted far already, and nothing may jump when the slower time after the hit is over
+	FPlayerModel M;
+	FSeatMotion Seat;
+	M.GroundQuery = [](const FVector&) { FGroundSample G; G.bWater = true; return G; };
+	M.ResetAirborne(FVector(0, 0, -1500.f), 0.f, 55.f);
+	const float Dt = 1.f / 60.f;
+	float Fastest = 0.f, Furthest = 0.f;
+	for (int32 i = 0; i < 25 * 60; ++i)
+	{
+		float Roll, Pitch, Heading;
+		M.GetEulerDeg(Roll, Pitch, Heading);
+		M.Controls.Throttle = 0.7f;
+		M.Controls.Aileron = FMath::Clamp(-0.03f * Roll, -0.5f, 0.5f);
+		M.Controls.Elevator = FMath::Clamp(0.04f * (-30.f - Pitch), -0.5f, 0.5f);
+		if (i == 15 * 60 || i == 19 * 60) { M.LastImpactSpeed = 3.f; ++M.ImpactCount; }
+		M.Step(Dt);
+		const FVector2D Before = Seat.Cues();
+		Seat.Advance(Dt, M, true, FVector(M.PosNed.X, M.PosNed.Y, -M.PosNed.Z) * 100.0);
+		if (i < 15 * 60) continue;
+		Fastest = FMath::Max(Fastest, float(FMath::Abs(Seat.Cues().Y - Before.Y)) / Dt);
+		Furthest = FMath::Max(Furthest, float(FMath::Abs(Seat.Cues().Y)));
+	}
+	AddInfo(FString::Printf(TEXT("cessna, nose down: seat at most %.1f/s along (allowed %.0f), %.1f along"), Fastest, FJetSeatCues::JetRateLong, Furthest));
+	TestTrue(TEXT("tilted far"), Furthest > 9.f);
+	TestTrue(TEXT("no jump after the hit"), Fastest <= FJetSeatCues::JetRateLong * 1.01f);
 	return true;
 }
 
