@@ -46,7 +46,7 @@ private:
 		FVector P0 = FVector::ZeroVector;
 		FVector3f V0 = FVector3f::ZeroVector, Drift = FVector3f::ZeroVector;
 		double Born = 0.0;
-		float Life = 1.f, K = 1.5f, S0 = 10.f, S1 = 100.f, Pow = 0.6f, In = 0.05f, Turn = 0.f, Spin = 0.f, Alpha = 1.f, Row = 0.f, Seed = 0.f, Heat = 0.f, Cool = 1.f, Glow = 0.f, Least = 0.f, Swing = 0.f, Along = 0.f, Soft = 0.8f, Fade = 1.25f, Cells = 6.99f, Long = 0.f;
+		float Life = 1.f, K = 1.5f, S0 = 10.f, S1 = 100.f, Pow = 0.6f, In = 0.05f, Turn = 0.f, Spin = 0.f, Alpha = 1.f, Row = 0.f, Seed = 0.f, Heat = 0.f, Cool = 1.f, Glow = 0.f, Least = 0.f, Swing = 0.f, Along = 0.f, Soft = 0.8f, Fade = 1.25f, Clear = 1.f, Cells = 6.99f, Long = 0.f;
 		FVector3f Dir = FVector3f::ZeroVector;     // not zero: stretched along it, at least Long to both sides (cm), so that a trail has no gaps
 		FLinearColor Tint = FLinearColor::White;
 		EBit Kind = EBit::Smoke;

@@ -1,6 +1,7 @@
 #include "FortFightFx.h"
 #include "CessnaPawn.h"
 #include "FortEffects.h"
+#include "FortPilot.h"
 #include "FortSound.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
@@ -299,15 +300,18 @@ void FFortFightFx::Pop(const FVector& At, float Rad)
 
 void FFortFightFx::Hit(const FVector& At, const FVector& Vel, bool bDown)
 {
-	FVector Where = At;
+	FVector Where = At + Vel * 0.14 + FVector(0, 0, 60);      // it flies along at first and then falls behind, else nobody sees it at this speed
+	const bool bOutside = FVector::DistSquared(At, Eye) >= FMath::Square(9.f * M);
+	const int32 First = Bits.Num();
 	if (FVector::DistSquared(At, Eye) < FMath::Square(9.f * M))      // the eye sits in the middle of it: the flash is seen ahead, to one side
 		Where = Eye + (Vel.IsNearlyZero() ? FVector::ForwardVector : Vel.GetSafeNormal()) * 1500.0 + FVector(0, 0, 420);
-	FireBall(Where, bDown ? 16.f : 8.f, false, FVector3f(Vel) * 0.55f);
+	FireBall(Where, FMath::Clamp(float(FVector::Dist(Where, Eye)) / M * 0.27f, 3.f, 9.f) * (bDown ? 1.6f : 1.f), false, FVector3f(Vel));      // never the whole picture
 	for (int32 I = 0; I < 10; ++I)      // paint and splinters
 	{
-		FBit& B = Puff(Now, Where, FVector3f(Vel) * 0.75f + Ball() * 1300.f, 40.f, 260.f, 1.6f, Soot * 3.f, 0.5f, -250.f, 1.f);
+		FBit& B = Puff(Now, Where, FVector3f(Vel) * 0.95f + Ball() * 1300.f, 40.f, 260.f, 1.6f, Soot * 3.f, 0.5f, -250.f, 1.f);
 		B.K = 1.2f;
 	}
+	if (bOutside) for (int32 I = First; I < Bits.Num(); ++I) Bits[I].Clear = 0.75f;
 }
 
 /** The landmark: thick black smoke over a disabled launcher, thinner from the third minute on. */
@@ -346,8 +350,8 @@ void FFortFightFx::Read(FScene& S)
 			const bool bJet = P->IsJet();
 			S.Muzzle = T.TransformPosition(FVector(260, 150, 40));
 			S.Aim = St->Arms.Aim.IsZero() ? S.Muzzle + T.GetUnitAxis(EAxis::X) * 150000.0 : St->Arms.Aim;
-			S.Tail = T.TransformPosition(bJet ? FVector(-520, 60, 60) : FVector(-120, 40, 40));
-			S.TailVel = P->GetVelocity();
+			S.Tail = T.TransformPosition(bJet ? FVector(-520, 60, 60) : FVector(90, 55, 0));
+			S.TailVel = FFortPilot::Player(P->Model).Vel * 100.0;      // the plane is set to its place every frame, GetVelocity() is always 0
 		}
 }
 
@@ -517,7 +521,7 @@ void FFortFightFx::Step(const FScene& S, float Dt)
 		if (Way > 1.0 && Way < 60000.0)
 		{
 			const FVector Dir = (S.Tail - Flag.Last) / Way;
-			const float Every = bLow ? 480.f : 340.f;
+			const float Every = FMath::Clamp(float(S.TailVel.Size()) * (bLow ? 0.032f : 0.024f), 130.f, bLow ? 480.f : 340.f);      // as dense behind a slow plane
 			for (Flag.Due += float(Way); Flag.Due > Every; Flag.Due -= Every)
 			{
 				FBit& B = Puff(Now - Dt * Flag.Due / Way, S.Tail - Dir * Flag.Due, FVector3f(Dir) * 200.f + Ball() * 90.f, 70.f, 340.f + 200.f * S.Damage, 4.2f, FMath::Lerp(FLinearColor(0.42f, 0.42f, 0.43f), Soot * 1.6f, FMath::Min(S.Damage * 1.3f, 1.f)), 0.50f + 0.45f * S.Damage, 40.f, 0.9f);
@@ -527,6 +531,7 @@ void FFortFightFx::Step(const FScene& S, float Dt)
 				B.Dir = FVector3f(Dir);
 				B.Long = Every * 2.f;
 				B.Cells = 4.f;
+				B.Clear = 0.4f;      // the camera flies in its wake
 			}
 		}
 		Flag.Last = S.Tail;
@@ -634,7 +639,7 @@ void FFortFightFx::Draw(const FScene& S, const FVector& Base, TArray<FFortSprite
 			const float A = B.Along > 0.f ? B.Along * 6.2832f : float(FMath::Fmod(B.Born * 0.9, 2.0 * PI)), G = B.Swing * Real * 0.75f * (1.f - FMath::Exp(-0.35f * T));
 			At += FVector(FMath::Sin(A + T * 0.25f) + 0.5f * FMath::Sin(A * 2.7f + 1.f), FMath::Cos(A * 1.3f - T * 0.2f) + 0.5f * FMath::Sin(A * 3.1f), 0.8f * FMath::Sin(A * 1.7f + 2.f)) * G;
 		}
-		const float Half = FMath::Max(Real, Dist * B.Least), Near = Smooth(Dist, Half * 0.5f, Half * 1.8f + 60.f);
+		const float Half = FMath::Max(Real, Dist * B.Least), Near = Smooth(Dist, Half * 0.5f * B.Clear, (Half * 1.8f + 60.f) * B.Clear);
 		const bool bFire = B.Kind == EBit::Fire;
 		FFortSprite& P = Put(At, Half, B.Row + (bFire ? 3.5f : B.Cells) * FMath::Pow(X, 0.8f));
 		P.NextCell = FMath::Min(FMath::FloorToFloat(P.Cell) + 1.f, B.Row + 7.f);
