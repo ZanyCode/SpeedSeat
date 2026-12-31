@@ -26,7 +26,7 @@ import fort_buildings_places as P  # noqa: E402
 importlib.reload(P)
 # metres at which a room is drawn, from the ball around it (0 inside); Niedrig takes 0.8 of it. What can be seen from outside through its
 # opening (door, mouth, shaft) reaches far, else the opening shows the sea behind it; the others only have to cover the way to their door
-INSIDE = {"bunker": 1500, "crewrooms": 60, "secret": 120, "tunnel": 120, "silo": 1500, "pen": 3000, "pen_stairs": 160}
+INSIDE = {"bunker": 1500, "crewrooms": 60, "secret": 120, "tunnel": 420, "silo": 1500, "pen": 3000, "pen_stairs": 160}
 LOD_DIST = {"small": (25.0, 80.0), "house": (70.0, 230.0), "large": (120.0, 380.0)}
 SMALL = {"veg", "campfire", "stones", "planter", "signpost", "shade", "drums", "guardhouse", "barrier_post", "barrier_arm", "halt_sign", "guard_seat", "tool_cart", "step_ladder", "tray_table", "fence_sec", "flagpole", "flag", "goal", "scoreboard", "genset", "crates", "tyres"}
 LARGE = {"hq", "fort_tower", "water_tower", "shelter_1", "shelter_2", "shelter_3", "shelter_4", "store", "workshop", "radome", "portal", "pen_portal", "silo_top", "crane_base", "crane_top", "mast"}
@@ -350,36 +350,44 @@ return h < 0.4 ? float3(0.085, 0.105, 0.040) : (h < 0.75 ? float3(0.135, 0.125, 
 
 
 GROUND_IN = {"Cg": 4, "Ce": 2, "Cs": 0}
+# the used ground as build_fort.py lays it (USED there): kept in step by hand; Bs = T_FortBase, Cm = colour map, Gr = its gravel, W = world position in metres
+PLACE_COL = """
+float2 wa = abs(W - float2(2260.0, 11060.0)) - 45.0, wb = abs(W - float2(2320.0, 11620.0)) - 30.0;
+float4 Bp = lerp(Bs, float4(0.35, 0.65, 0.14, 0.12), smoothstep(2.0, -3.0, min(max(wa.x, wa.y), max(wb.x, wb.y)) + (k - 0.45) * 12.0));
+float3 g1 = Gr.rgb / max(Gm.rgb, 0.01); float gl = dot(g1, float3(0.30, 0.59, 0.11)), yard = max(Bp.r, Bp.g);
+float3 gv = clamp(g1, 0.35, 1.9);
+float3 open_ = Cm.rgb * float3(0.88, 0.80, 0.83) * lerp(0.80, 1.15, f) * lerp(1.0.xxx, gv, 0.35);          // outside the used ground: the colour map of the island
+float3 soil = lerp(float3(0.300, 0.213, 0.130), float3(0.244, 0.172, 0.103), smoothstep(0.30, 0.65, k)) * lerp(1.0.xxx, clamp(gv, 0.5, 1.5), 0.55);
+float3 stone = lerp(float3(0.315, 0.233, 0.138), float3(0.265, 0.194, 0.112), smoothstep(0.30, 0.65, k)) * gv;
+float3 used = lerp(soil, stone, smoothstep(0.30, 0.70, Bp.r + (gl - 1.0) * 0.4));
+used = lerp(used, float3(0.145, 0.127, 0.061) * clamp(gv, 0.6, 1.4), smoothstep(0.12, 0.34, Bp.a) * 0.5);
+float3 place = lerp(open_, used, smoothstep(0.30, 0.62, yard + (gl - 1.0) * 0.2));
+"""
 EARTH_COL = """
 float3 n = normalize(VN); float f = Nb.r, k = Na.r;
+""" + PLACE_COL + """
 float3 e = Ce.rgb * 0.95, s = Cg.rgb * 0.75, c;
 float grass = smoothstep(0.12, 0.70, k * 0.45 + f * 0.40 + (n.z - 0.6) * 0.5);
 float3 g = lerp(float3(0.115, 0.115, 0.045), float3(0.235, 0.190, 0.105), smoothstep(0.35, 0.7, f * 0.5 + k * 0.5)) * (0.55 + 0.9 * dot(Cg.rgb, 0.5));      // dry island grass
 c = lerp(lerp(e, s, 0.35), g, grass * 0.62);
-float yard = max(Bs.r, Bs.g), gl = dot(Gr.rgb, float3(0.30, 0.59, 0.11)) / 0.115;          // rolled gravel and trodden earth as build_fort.py lays them
-float3 gv = clamp(Gr.rgb / 0.115, 0.35, 1.9), stone = float3(0.290, 0.213, 0.125) * gv, soil = float3(0.277, 0.181, 0.096) * lerp(1.0.xxx, gv, 0.55);
 float foot = smoothstep(0.75, 0.15, Va + (f - 0.5) * 0.55 + (k - 0.5) * 0.35 + (gl - 1.0) * 0.10);
-float3 open_ = Cm.rgb * float3(0.85, 0.77, 0.82) * lerp(0.80, 1.15, f) * lerp(1.0.xxx, gv, 0.35);                    // outside the used ground: the colour map of the island
-c = lerp(c, c * 0.35 + open_ * 0.65, 0.75);                                                          // the bank is the soil of the place, only drier
-c = lerp(c, lerp(open_, lerp(soil, stone, smoothstep(0.30, 0.70, Bs.r + (gl - 1.0) * 0.4)), smoothstep(0.25, 0.60, yard + (gl - 1.0) * 0.2)), foot);
+c = lerp(c, c * 0.22 + place * 0.84, 0.80);                                                          // the bank is the soil of the place, only drier
+c = lerp(c, place, foot);
 c = lerp(c, c * float3(0.80, 0.84, 0.70), smoothstep(0.55, 0.75, f) * (1.0 - foot) * 0.6);          // damp and moss in patches
 R = 0.95;
 return c;
 """
 YARD_COL = """
 float kind = round(1.0 - U3.y), a = saturate(U3.x), f = Nb.r, k = Na.r;
-float t = a + (k - 0.5) * 0.55 + (f - 0.5) * 0.65;
-O = kind > 0.5 && kind < 1.5 ? step(0.30, a) * step(0.34, f * 0.6 + k * 0.4) : step(0.45, t);
+float t = a + (k - 0.5) * 0.45 + (f - 0.5) * 0.45, dn = InterleavedGradientNoise(Parameters.SvPosition.xy, View.StateFrameIndexMod8);          // soft edges: the temporal filter smooths the dither
+""" + PLACE_COL + """
+O = kind > 0.5 && kind < 1.5 ? step(0.30, a) * step(0.34, f * 0.6 + k * 0.4) : step(dn + 0.01, smoothstep(0.22, 0.85, t + (gl - 1.0) * 0.12));
 R = 0.94;
 if (kind > 0.5 && kind < 1.5) return float3(0.62, 0.61, 0.57);                          // chalk
 float3 gr = lerp(dot(Cg.rgb, 0.333), Cg.rgb, 0.6) * float3(1.20, 1.10, 0.92) * (0.80 + 0.35 * k), ea = lerp(Ce.rgb, Cs.rgb * float3(0.62, 0.52, 0.38), 0.45) * (0.72 + 0.35 * f);
-if (kind > 3.5) {                                                                              // drifted sand and soil: the ground of the place as earth_material finds it, only looser and paler
-  float yd = max(Bs.r, Bs.g); float3 op = Cm.rgb * float3(0.85, 0.77, 0.82) * lerp(0.80, 1.15, f);
-  float3 so = lerp(float3(0.277, 0.181, 0.096), float3(0.290, 0.213, 0.125), smoothstep(0.30, 0.70, Bs.r + (k - 0.5) * 0.5));
-  return float3(1.12, 1.13, 0.98) * lerp(op, so, smoothstep(0.25, 0.60, yd)) * lerp(0.86, 1.10, f) * lerp(0.92, 1.03, k);
-}
+if (kind > 3.5) return place * lerp(0.97, 1.05, f);                                              // drifted sand and soil: the ground of the place
 if (kind > 2.5) { R = lerp(0.80, 0.45, smoothstep(0.7, 1.1, t)); return ea * lerp(0.74, 0.20, smoothstep(0.70, 1.25, t)); }          // oil, soaked in
-return kind > 1.5 ? ea * lerp(0.86, 0.60, smoothstep(0.45, 1.05, t)) : lerp(gr, ea, smoothstep(0.42, 0.66, k * 0.75 + f * 0.25) * 0.75);
+return kind > 1.5 ? lerp(ea * lerp(0.86, 0.60, smoothstep(0.45, 1.05, t)), place * lerp(0.88, 0.72, smoothstep(0.45, 1.05, t)), 0.75) : lerp(gr, ea, smoothstep(0.42, 0.66, k * 0.75 + f * 0.25) * 0.75);
 """
 
 
@@ -403,17 +411,17 @@ def _place(m):
     wp = B.expr(m, unreal.MaterialExpressionWorldPosition, -1600, 1100)
     base = kit._sample(m, unreal.load_asset("/Game/Flight/Fort/Terrain/T_FortBase"), B.hlsl(m, "return saturate((LWCToFloat(P).xy * 0.01 - float2(500.0, 10400.0)) / 1600.0);", {"P": wp}, "FLOAT2", -1300, 1100), 1100, False)
     cmap = kit._sample(m, unreal.load_asset("/Game/Flight/Fort/Terrain/T_FortColor"), B.hlsl(m, "return (LWCToFloat(P).xy - float2(-102000.0, 848000.0)) / 504000.0;", {"P": wp}, "FLOAT2", -1300, 1500), 1500, True)
-    return {"Bs": (base, "RGBA"), "Cm": (cmap, "RGB")}
+    grav = kit._sample(m, unreal.load_asset("/Game/Fab/Megascans/Surfaces/Gravel_Ground_ufmpcers/Medium/ufmpcers_tier_2/Textures/T_ufmpcers_2K_B"), B.hlsl(m, "return LWCToFloat(P).xy / 260.0;", {"P": wp}, "FLOAT2", -1300, 1300), 1300, True)
+    mean = kit._sample(m, grav.get_editor_property("texture"), B.hlsl(m, "return LWCToFloat(P).xy / 260.0;", {"P": wp}, "FLOAT2", -1300, 1900), 1900, True)          # its mean colour, from the smallest mip
+    mean.set_editor_property("mip_value_mode", unreal.TextureMipValueMode.TMVM_MIP_LEVEL)
+    mean.set_editor_property("const_mip_value", 14)
+    return {"Bs": (base, "RGBA"), "Cm": (cmap, "RGB"), "Gr": (grav, "RGB"), "Gm": (mean, "RGB"), "W": (B.hlsl(m, "return LWCToFloat(P).xy * 0.01;", {"P": wp}, "FLOAT2", -1300, 1700), "")}
 
 
 def earth_material():
     def make(m):
-        wp = B.expr(m, unreal.MaterialExpressionWorldPosition, -1600, 1100)
-        base = kit._sample(m, unreal.load_asset("/Game/Flight/Fort/Terrain/T_FortBase"), B.hlsl(m, "return saturate((LWCToFloat(P).xy * 0.01 - float2(500.0, 10400.0)) / 1600.0);", {"P": wp}, "FLOAT2", -1300, 1100), 1100, False)
-        cmap = kit._sample(m, unreal.load_asset("/Game/Flight/Fort/Terrain/T_FortColor"), B.hlsl(m, "return (LWCToFloat(P).xy - float2(-102000.0, 848000.0)) / 504000.0;", {"P": wp}, "FLOAT2", -1300, 1500), 1500, True)
-        grav = kit._sample(m, unreal.load_asset("/Game/Fab/Megascans/Surfaces/Gravel_Ground_ufmpcers/Medium/ufmpcers_tier_2/Textures/T_ufmpcers_2K_B"), B.hlsl(m, "return LWCToFloat(P).xy / 260.0;", {"P": wp}, "FLOAT2", -1300, 1300), 1300, True)
-        _ground(m, EARTH_COL, {"VN": (B.expr(m, unreal.MaterialExpressionVertexNormalWS, -1000, 900), ""), "Bs": (base, "RGBA"), "Gr": (grav, "RGB"), "Cm": (cmap, "RGB"), "Va": (B.expr(m, unreal.MaterialExpressionVertexColor, -1000, 1000), "A")}, {"R": "FLOAT1"})
-    return cached("M_FortEarth", (EARTH_COL, 8), make)
+        _ground(m, EARTH_COL, {"VN": (B.expr(m, unreal.MaterialExpressionVertexNormalWS, -1000, 900), ""), **_place(m), "Va": (B.expr(m, unreal.MaterialExpressionVertexColor, -1000, 1000), "A")}, {"R": "FLOAT1"})
+    return cached("M_FortEarth", (EARTH_COL, 10), make)
 
 
 def yard_material():
@@ -421,7 +429,7 @@ def yard_material():
         m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MASKED)
         c = _ground(m, YARD_COL, {"U3": (kit._uv(m, 3, 900), ""), **_place(m)}, {"R": "FLOAT1", "O": "FLOAT1"})
         B.out(m, c, MP.MP_OPACITY_MASK, "O")
-    return cached("M_FortYard", (YARD_COL, 7), make)
+    return cached("M_FortYard", (YARD_COL, 9), make)
 
 
 def _pave_code():

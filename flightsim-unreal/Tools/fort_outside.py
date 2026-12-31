@@ -83,7 +83,7 @@ def fittings(k, x0, x1, y0, y1, ze, doors, back=()):
 PAVE = St("concrete", (0.165, 0.160, 0.145), dirt=False)          # old grey concrete that people walk on
 
 
-def slab(k, q, z, st=PAVE, thick=0.10, wreck=0.35):
+def slab(k, q, z, st=PAVE, thick=0.10, wreck=0.35, even=False):
     """concrete slab over the corners q (anticlockwise, metres): some have lost a corner, some are broken in two and one half has sunk"""
     r = k.rnd
     t = r.uniform(0.80, 1.18)
@@ -107,6 +107,8 @@ def slab(k, q, z, st=PAVE, thick=0.10, wreck=0.35):
     for n, p in enumerate(pieces):
         dz = z + r.uniform(-0.010, 0.010) - 0.014 * n
         tx, ty = r.uniform(-0.008, 0.008), r.uniform(-0.008, 0.008)
+        if even:
+            dz, tx, ty = z, 0.0, 0.0
         o = p[0]
         h = lambda v: dz + (v.x - o.x) * tx + (v.y - o.y) * ty      # noqa: E731,B023
         k.poly([(v.x, v.y, h(v)) for v in p], st)
@@ -119,11 +121,13 @@ def slab(k, q, z, st=PAVE, thick=0.10, wreck=0.35):
                     k.tufts.append([round(c, 2) for c in (*v, r.random(), 0.0, 0.0, 1.0)])
 
 
-def pavement(k, x0, x1, y0, y1, z, n, m, st=PAVE, wreck=0.35, thick=0.10):
+def pavement(k, x0, x1, y0, y1, z, n, m, st=PAVE, wreck=0.35, thick=0.10, level=0.0):
+    """level: slabs nearer than this to the middle are whole and lie even (something is painted on them)"""
     for i in range(n):
         for j in range(m):
             a, b, c, d = x0 + (x1 - x0) * i / n + 0.012, x0 + (x1 - x0) * (i + 1) / n - 0.012, y0 + (y1 - y0) * j / m + 0.012, y0 + (y1 - y0) * (j + 1) / m - 0.012
-            slab(k, [(a, c), (b, c), (b, d), (a, d)], z, st, thick, wreck)
+            even = a < level and b > -level and c < level and d > -level
+            slab(k, [(a, c), (b, c), (b, d), (a, d)], z, st, thick, 0.0 if even else wreck, even)
 
 
 def surround(k, x0, x1, y0, y1, w=1.7, drain=None, z=0.022):
@@ -1541,8 +1545,8 @@ def workshop(k):
     """open workshop: steel frame 30 x 16, three bays to the front, pit, crane rail, light inside"""
     x0, x1, y0, y1, ze = -8.0, 8.0, -15.0, 15.0, 6.0
     k.eave = ze
-    k.box(x0 - 0.4, x1 + 0.4, y0 - 0.4, y1 + 0.4, -0.9, 0.0, CON2)
-    for q_ in ((x0 - 0.45, x0 - 0.01, y0 - 0.45, y1 + 0.45), (x1 + 0.01, x1 + 0.45, y0 - 0.45, y1 + 0.45), (x0, x1, y0 - 0.45, y0 - 0.01), (x0, x1, y1 + 0.01, y1 + 0.45)):
+    k.box(x0 - 0.4, x1 + 0.4, y0 - 0.4, y1 + 0.4, -0.9, -0.03, CON2)
+    for q_ in ((x0 - 0.45, x0 - 0.01, y0 - 0.45, y1 + 0.45), (x1 + 0.01, x1 + 0.45, y0 + 0.25, y1 - 0.25), (x0, x1, y0 - 0.45, y0 - 0.01), (x0, x1, y1 + 0.01, y1 + 0.45)):
         k.box(*q_, -0.5, 0.03, CON2)                                            # outside 3 cm higher: at 0 it flickered against the ground beside it
     k.quiet += 1
     side = [win(u, 2.6, 1.0, 3.6) for u in (4, 8, 12)]
@@ -1773,6 +1777,12 @@ def emplacement(k):
         k.block(-L / 2, L / 2, -0.6, 0.35, -0.3, h)
         k.quiet += 1
         r = k.rnd
+        if abs(math.atan2(math.sin(a), math.cos(a))) < 1.0:                                      # near the entrance no earth is heaped against it: a crib of planks on both sides, filled up
+            k.box(-L / 2 + 0.02, L / 2 - 0.02, -0.52, 0.09, -0.6, h - 0.06, EARTH)
+            for j in range(5 if k.lod == 0 else 1):
+                p_ = 5 if k.lod == 0 else 1
+                g = r.uniform(0.62, 1.05)
+                k.box(-L / 2 + 0.008, L / 2 - 0.008, -0.60, -0.525, -0.35 + (h + 0.30) * j / p_, -0.35 + (h + 0.30) * (j + 1) / p_ - 0.02, St("wood", (0.60 * g, 0.50 * g, 0.40 * g)), bottom=True)
         if k.lod == 0:
             c = 5
             for j in range(c):                                                                     # planks of uneven length, height and distance
@@ -2146,7 +2156,7 @@ def parade(k):
     """concrete square 32 x 50 m with the emblem"""
     k.quiet += 1
     if k.lod < 2:
-        pavement(k, -16, 16, -25, 25, 0.05, 8, 12, PAVE.but(col=(0.185, 0.180, 0.163)), 0.16, 0.35)
+        pavement(k, -16, 16, -25, 25, 0.05, 8, 12, PAVE.but(col=(0.185, 0.180, 0.163)), 0.16, 0.35, 6.6)
     else:
         k.box(-16, 16, -25, 25, -0.3, 0.05, PAVE.but(col=(0.185, 0.180, 0.163)))
     k.strip([(-16.2, -25.2), (16.2, -25.2), (16.2, 25.2), (-16.2, 25.2), (-16.2, -25.2)], 1.6, 2, 0.02, 0.6) if k.lod < 2 else None
