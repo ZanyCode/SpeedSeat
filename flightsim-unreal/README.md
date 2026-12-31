@@ -19,6 +19,7 @@ backend needs no change; the Telemetry view shows "SpeedSeat Flight".
   harder hits bend and tear off propeller, wings, tail, fin or wheels, and it flies the way it then would. 2.5 s after a wreck came to rest a whole one goes on
   from where it flew 3 s before (R: from the start).
 - Jeep: drives anywhere on the island and starts at its own course (ramps, washboard, banked curves, hill, crater, boulders) in the savanna 1.6 km north of the runway.
+  It drifts easily (throttle in a curve, or the handbrake) and is caught by steering into the slide: the front wheels then turn as far as the direction of travel and beyond, at any speed.
   Wheel + pedals (left / right paddle: forwards / backwards) or W, S (brakes, then backwards), A, D; P handbrake, V puts it back on its wheels, F horn, R back to the course. It takes no damage.
   The seat moves as in a car, not as in the aircraft: it shows the forces (right-hand curve = seat left, gas = back, brakes = forward) and lies on slopes as the jeep does.
   Test run: `-aircraft=jeep -autopilot -nomenu -telemetryport=20999` drives laps and logs a line per second.
