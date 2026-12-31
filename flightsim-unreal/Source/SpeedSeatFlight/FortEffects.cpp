@@ -906,16 +906,20 @@ void UFortEffects::Tick(float Dt)
 
 	WeldLevel = FMath::FInterpConstantTo(WeldLevel, Welding, Dt, 12.f);
 
+	const float HeadReach = (MaxLights ? 350.f : 200.f) * M;
 	for (auto It = Fx->Heads.CreateIterator(); It; ++It)
 	{
 		const FHead& H = It.Value();
 		if (Now - H.Seen > 0.6) { It.RemoveCurrent(); continue; }
 		if (Lamps < 0.02f || H.Dir.IsZero()) continue;
-		FGleam& G = Gleams.Add_GetRef({ H.Pos, FLinearColor(1.f, 0.86f, 0.62f), 20000.f * Lamps, 6000.f, (H.Dir + FVector(0, 0, -0.13)).GetSafeNormal() });
-		G.Out = HeadOut;
-		G.Near = 1450.f;      // the ground before the bumper is lit as much as the road 10 m ahead, not burnt out
 		const float Dist = float(FVector::Dist(H.Pos, Eye));
 		if (Dist > 500.f * M) continue;
+		if (Dist < HeadReach)      // farther away the two lamps are enough; each cone costs as much as it covers of the picture
+		{
+			FGleam& G = Gleams.Add_GetRef({ H.Pos, FLinearColor(1.f, 0.86f, 0.62f), 20000.f * Lamps * (1.f - Ramp(Dist, HeadReach * 0.8f, HeadReach)), 4600.f, (H.Dir + FVector(0, 0, -0.13)).GetSafeNormal() });
+			G.Out = HeadOut;
+			G.Near = 1450.f;      // the ground before the bumper is lit as much as the road 10 m ahead, not burnt out
+		}
 		const FVector Side(-H.Dir.Y, H.Dir.X, 0);
 		const float Facing = FMath::Square(FMath::Max(0.f, float(FVector::DotProduct(H.Dir, (Eye - H.Pos).GetSafeNormal()))));
 		for (float W : { -H.Half, H.Half })
