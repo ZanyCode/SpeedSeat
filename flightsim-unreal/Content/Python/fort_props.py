@@ -4,6 +4,7 @@ Every thing gets the project's own cheap material instead of Fab's, a second one
 strength belongs to the room), smaller textures and distance models. One instanced component per thing and room.
 """
 import math
+import os
 
 import unreal
 
@@ -25,7 +26,7 @@ THINGS = {
     "manifold": ("xh2kajh", 0, 512), "gearbox": ("xf4fcdi", 0, 512), "exhaust": ("wcvoagh", 0, 256), "gas": ("yhejcam", 0, 512), "tyre": ("yc2kdcsqx", 0, 512), "bagstack": ("yd0pbia", 0, 512), "briefcase": ("wk2jchx", 0, 256), "blanket": ("ycblbew", 0, 512)}
 NEAR = {"rack", "steel_table", "cabinet", "armchair"}                                             # thin legs: the coarsest step would lose them and hover
 TWO = {"toolbox"}                                                                                  # thin sheet, scanned from one side only: half of it is seen from behind
-FAR = {"pallet_tarp": 50, "tarped": 50}                                                           # metres to the coarsest step, else 80 (the low setting divides by 1.6)
+FAR = {"pallet_tarp": 90, "tarped": 90, "pallet": 40}                                            # metres to the coarsest step, else 130 (the low setting comes out at about a third of it); the far step of the pallet is made of boxes and good
 DULL = {"sandbags": 0.62, "sandpile": 0.62, "bagstack": 0.62, "crate": 0.35, "crate_long": 0.35, "pallet": 0.3}
 OUT_COL = """
 float3 c = lerp(C.rgb, dot(C.rgb, float3(0.3, 0.6, 0.1)) * float3(1.12, 1.0, 0.80), Dull); R = O.g; A = O.r; Nrm = N.rgb;
@@ -144,9 +145,19 @@ def thing(name, inside=False):
         sme.add_simple_collisions(mesh, unreal.ScriptCollisionShapeType.BOX)
         B.log(f"fort props: {name} {[mesh.get_num_triangles(k) for k in range(mesh.get_num_lods())]} triangles, textures {size}")
     mesh = unreal.load_asset(path)
+    far_file = os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir()), "Tools", "out", "fort", "mesh", "pallet_far.fbx")
+    if name == "pallet" and os.path.exists(far_file) and mesh.get_num_triangles(2) != 192:          # boxes with thicker slats (Tools/make_fort_pallet_far.py)
+        sme = unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem)
+        low = kit._import(far_file, DEST + "/Tmp")
+        low.set_material(0, mi)
+        if sme.set_lod_from_static_mesh(mesh, 2, low, 0, True) != 2:
+            raise RuntimeError("fort props: far step of the pallet failed")
+        B.log(f"fort props: pallet far step {mesh.get_num_triangles(2)} triangles, {low.get_bounding_box()} in {mesh.get_bounding_box()}, {len(mesh.static_materials)} slots")
+        EAL.delete_loaded_asset(low)
+        EAL.save_loaded_asset(mesh)
     if mesh.get_num_lods() > 2:                                    # the coarsest step loses slats and corners: not before 50 m on the low setting
         sme = unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem)
-        have, far = list(sme.get_lod_screen_sizes(mesh)), min(0.5, 2.54 * mesh.get_bounds().sphere_radius / 100 / FAR.get(name, 80))
+        have, far = list(sme.get_lod_screen_sizes(mesh)), min(0.5, 2.54 * mesh.get_bounds().sphere_radius / 100 / FAR.get(name, 130))
         if abs(have[2] - far) > 0.0005:
             sme.set_lod_screen_sizes(mesh, [1.0, have[1], far])
             EAL.save_loaded_asset(mesh)

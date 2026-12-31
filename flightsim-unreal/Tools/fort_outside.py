@@ -376,7 +376,7 @@ def reels(k):
     """three cable drums of wood, one of them lies and serves as a table, a coil of hose"""
     W_ = St("wood", (0.40, 0.30, 0.18))
     def one(r, w, cable):
-        n = 20 if k.lod < 2 else 14
+        n = (20, 36, 52)[k.lod]                                                                # cyl() takes most of them away again on the far steps
         for s in (-1, 1):
             k.cyl((0, s * w / 2 - (0.05 if s < 0 else 0), 0), r, r, 0.05, W_, n, axis="y", bottom=True)
             if k.lod == 0:
@@ -391,9 +391,9 @@ def reels(k):
         one(r, w, c)
         k.pop()
     k.push(1.75, 0.3, 0.38, 20)
-    k.cyl((0, 0, -0.38), 0.58, 0.58, 0.05, W_, 18 if k.lod < 2 else 10, bottom=True)
+    k.cyl((0, 0, -0.38), 0.58, 0.58, 0.05, W_, (18, 32, 44)[k.lod], bottom=True)
     k.cyl((0, 0, -0.33), 0.24, 0.24, 0.66, W_, 12 if k.lod < 2 else 6, cap=False)
-    k.cyl((0, 0, 0.33), 0.58, 0.58, 0.05, W_, 18 if k.lod < 2 else 10, bottom=True)
+    k.cyl((0, 0, 0.33), 0.58, 0.58, 0.05, W_, (18, 32, 44)[k.lod], bottom=True)
     if k.lod == 0:
         k.cyl((0.2, 0.1, 0.38), 0.04, 0.045, 0.10, REDL, 10)
     k.pop()
