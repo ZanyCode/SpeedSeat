@@ -100,6 +100,9 @@ class Part:
         self.V, self.F, self.A, self.UV = [], [], [], []       # points, faces, look of each face, atlas coordinates of each face or None
         self.warp = None                                        # co -> co, for everything added while it is set (wreck)
         self.m = Matrix()                                       # the same for a movement
+        self.tint = None                                        # (co, look) -> colour, chip for everything added while it is set (soot)
+        self.tints = {}
+        self.fine = 0.0                                         # longest edge of what is added while it is set (bent things need points)
         self.lid = set()                                        # faces that the version with the open bonnet leaves out
         self.lines = []                                         # drawn into the picture of wear: kind, width, points
 
@@ -113,6 +116,7 @@ class Part:
             es = [e for e in bm.edges if len(e.link_faces) == 2 and e.calc_face_angle(0) > rad(28)]
             if es:
                 bmesh.ops.bevel(bm, geom=es, offset=bevel, offset_type="OFFSET", segments=seg, profile=.5, affect="EDGES", clamp_overlap=True)
+        cuts = cuts or self.fine
         if cuts:
             for ax in range(3):
                 lo, hi = min(v.co[ax] for v in bm.verts), max(v.co[ax] for v in bm.verts)
@@ -140,6 +144,8 @@ class Part:
                 if s < 0:
                     ix.reverse()
                     uvs = uvs[::-1] if uvs else None
+                if self.tint and not lk.thin:
+                    self.tints[len(self.F)] = self.tint
                 self.F.append(ix)
                 self.A.append(lk)
                 self.UV.append(uvs)
@@ -322,6 +328,8 @@ class Part:
                 self.lid.add(len(self.F))
             self.F.append((f[0], f[2], f[3]))
             self.A.append(self.A[i])
+            if i in self.tints:
+                self.tints[len(self.F) - 1] = self.tints[i]
             self.UV.append(uv and [uv[0], uv[2], uv[3]])
         tree = BVHTree.FromPolygons(self.V, [self.F[i] for i in own])
         was, self.m = self.m, Matrix()
@@ -512,14 +520,14 @@ class Part:
         col = me.color_attributes.new("Col", "FLOAT_COLOR", "CORNER")
         u0, u2 = me.uv_layers["UVMap"].data, me.uv_layers["Surface"].data
         co = me.vertices
-        for p, a, uv in zip(me.polygons, self.A, self.UV):
+        for i_, (p, a, uv) in enumerate(zip(me.polygons, self.A, self.UV)):
             n = p.normal
             ax = max(range(3), key=lambda k: abs(n[k]))
             for q, li in enumerate(p.loop_indices):
                 c = co[me.loops[li].vertex_index].co
                 u0[li].uv = uv[q] if uv else (c.y, c.z) if ax == 0 else (c.x, c.z) if ax == 1 else (c.x, c.y)
                 u2[li].uv = (a.rough, a.metal)
-                col.data[li].color = (*a.colour, a.chip)
+                col.data[li].color = (*a.colour, a.chip) if i_ not in self.tints else self.tints[i_](c, a)
         me.attributes.new("thin", "BOOLEAN", "FACE").data.foreach_set("value", [a.thin for a in self.A])
         me.attributes.new("strip", "BOOLEAN", "FACE").data.foreach_set("value", [i in self.strips and not a.thin for i, a in enumerate(self.A)])
         me.attributes.new("tidy", "FLOAT", "FACE").data.foreach_set("value", [float(a.tidy) for a in self.A])

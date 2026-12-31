@@ -25,7 +25,7 @@ MEL, EAL, AT, P = unreal.MaterialEditingLibrary, unreal.EditorAssetLibrary, unre
 C1, C2, C3, C4 = (getattr(unreal.CustomMaterialOutputType, f"CMOT_FLOAT{k}") for k in range(1, 5))
 RECIPE = 1
 # size in the package: these masks at half their size (big plain bodies, details are real shapes there); patches of camouflage are distances and stay sharp at 512
-HALF = re.compile(r"T_Fort_(Sub|Radar|Launcher|TrailerCovered|Boat|LorryFuel|Heli)_Mask|T_Fort_Detail_N|.*_Camo")
+HALF = re.compile(r"T_Fort_(Sub|Radar|Launcher|TrailerCovered|Boat|LorryFuel|Heli|LauncherWreck)_Mask|T_Fort_Detail_N|.*_Camo")
 ONLY = [x for x in os.environ.pop("ONLY", "").split(",") if x]
 ERR = []
 
@@ -137,7 +137,7 @@ def plain(name):
 
 
 SM = unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem)
-LAST = {"Boat_Body": 2600, "Submarine": 2000, "Launcher": 2500}                       # triangles of the last step where the usual number is too few
+LAST = {"Boat_Body": 2600, "Submarine": 2000, "Launcher": 2500, "Launcher_Wreck": 2500}                       # triangles of the last step where the usual number is too few
 
 
 BIG = ("Heli_Body", "Trailer_Covered", "Submarine", "Radar_Body", "Lorry_Tarp", "Boat_Body")          # the first reduced step of these is smaller, to save space

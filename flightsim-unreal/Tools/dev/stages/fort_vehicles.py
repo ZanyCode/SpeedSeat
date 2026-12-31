@@ -33,7 +33,27 @@ def lorry(kind, x, y, yaw):
 lorry("Tarp", 0, 0, 0)
 lorry("Open", 0, 12, 0)
 lorry("Fuel", 0, 24, 0)
-put("Launcher", 0, 40, 0)
+
+
+def launcher(x, y, turn=0.0, up=18.0, rockets=4, wash=True):
+    """as FortLaunchers.cpp puts it together: turntable and arm turn (degrees), the rockets lie on the rails"""
+    put("Launcher", x, y, 0)
+    if wash:
+        put("Launcher_Wash", x, y, 0)
+    part("Launcher_Table", x, y, 0, -2.4, 0, 1.43).set_actor_rotation(unreal.Rotator(pitch=0, yaw=turn, roll=0), False)
+    c, s, cu, su = math.cos(math.radians(turn)), math.sin(math.radians(turn)), math.cos(math.radians(up)), math.sin(math.radians(up))
+    px, py = x - 2.4 - 1.35 * c, y - 1.35 * s
+    put("Launcher_Arm", px, py, turn, 2.60, pitch=up)
+    for q in (-.42, .42, 1.26, -1.26)[:rockets]:
+        d = 1.15 * cu - .60 * su
+        put("Launcher_Rocket", px + d * c - q * s, py + d * s + q * c, turn, 2.60 + 1.15 * su + .60 * cu, pitch=up)
+
+
+launcher(0, 40)
+launcher(40, 40, 70, 42, 3, False)
+put("Launcher_Wreck", 80, 40, 0)
+for i, n in enumerate(("Fly_Rocket", "Fly_Missile", "Fly_Rail", "Fly_Flare")):
+    put(n, 120 + 6 * i, 40, 0, 1.5)
 put("Radar_Body", 0, 56, 0)
 part("Radar_Antenna", 0, 56, 0, -2.3, 0, 3.05)
 put("Car_Body", 0, 70, 0)
@@ -86,6 +106,19 @@ for n, y, r, h, look in (("tarp", 0, 1, 1.9, 1.5), ("open", 12, 1, 1.9, 1.4), ("
     stage.cam(n + "_front", (6.6 * r, y - 5.2 * r, h), look=(.3 * r, y, look), fov=50)
     stage.cam(n + "_back", (-6.8 * r, y - 4.8 * r, h * 1.25), look=(-.2 * r, y, look), fov=50)
     stage.cam(n + "_60", (46, y - 38, 6), look=(0, y, look), fov=22 if n not in ("sub", "boat") else 45)
+# the wing of the jet with the missiles of the fight, places as in FortLaunchers.cpp
+stage.put("/Game/Flight/Eurofighter/SM_Eurofighter_Airframe", (170, 40, 2.5))
+for s in (1, -1):
+    put("Fly_Rail", 170 - 1.60, 40 + s * 3.56, 0, 2.5 - .53)
+    for q in (.20, -.20):
+        put("Fly_Missile", 170 - 1.50, 40 + s * 3.56 + q, 0, 2.5 - 1.15)
+stage.cam("jet_front", (176, 32.5, 1.6), look=(169, 37.5, 1.8), fov=45)
+stage.cam("jet_below", (163, 34, .8), look=(168.6, 37, 1.8), fov=50)
+for n, x in ("aim", 40), ("wreck", 80):
+    stage.cam(n + "_front", (x + 9.5, 31.0, 3.4), look=(x - .4, 40, 2.4), fov=55)
+    stage.cam(n + "_back", (x - 10.5, 47.5, 4.0), look=(x - 1, 40, 2.2), fov=55)
+    stage.cam(n + "_air", (x - 70, -30, 60), look=(x, 40, 1), fov=14)
+stage.cam("fly", (126, 35.2, 2.6), look=(128.5, 40, 1.5), fov=80)
 stage.cam("door", (3.6, -2.9, 1.8), look=(1.5, -1.0, 1.5), fov=50)
 stage.cam("car_in", (-.9, 68.4, 1.75), look=(.4, 70.1, 1.0), fov=65)
 stage.cam("heli_nose", (7.6, 117.6, 1.7), look=(2.2, 122, 1.8), fov=50)

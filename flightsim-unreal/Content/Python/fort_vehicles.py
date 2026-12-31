@@ -73,7 +73,9 @@ def build(c):
             a = c.spawn(unreal.TargetPoint, (t.x / 100, t.y / 100, t.z / 100), (0, yaw, 0), f"Fort_{kind}_{name}_{label}")
             a.tags = [unreal.Name(tag)]
 
-        part(V.MESHES[kind][0], collide=True)
+        whole = part(V.MESHES[kind][0], collide=True)
+        if kind == "launcher":                                  # its turning parts are added by the game (FortLaunchers.cpp)
+            whole.tags = [unreal.Name(f"FortLauncher:{name}")]
         if kind in ("lorry_open", "lorry_repair") and V.LOADS.get(name):
             part("Lorry_Load" + V.LOADS[name])
         if kind.startswith("lorry"):

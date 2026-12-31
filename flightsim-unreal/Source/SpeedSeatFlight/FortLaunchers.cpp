@@ -64,7 +64,7 @@ namespace
 			C->ClearInstances();
 			if (Now.Num()) C->AddInstances(Now, false, true);
 		}
-		if (Now.Num()) C->BatchUpdateInstancesTransforms(0, Now, Before, true, true, true);
+		if (Now.Num()) C->BatchUpdateInstancesTransforms(0, Now, Before, false, true, true);
 		C->SetVisibility(Now.Num() > 0);
 	}
 }
