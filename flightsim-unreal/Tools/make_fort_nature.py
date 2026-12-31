@@ -44,7 +44,7 @@ def noise(cell_m, seed):
     return g
 
 
-OPEN, WOOD, SAND = picture("T_FortCover")
+OPEN, WOOD, SAND = picture("T_FortCover")[:3]          # alpha: Tools/fort_grass.py
 LAVA = picture("T_FortMasks")[3]
 gy, gx = np.gradient(nd.gaussian_filter(h, 0.8), SP)
 SLOPE = np.degrees(np.arctan(np.hypot(gx, gy)))

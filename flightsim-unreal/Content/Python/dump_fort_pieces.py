@@ -2,6 +2,7 @@
 Tools/out/fort_shapes/pieces.json   every static mesh component and instance: [label, folder, mesh, [[place cm, rotation xyzw, scale], ...]]
 Tools/out/fort_shapes/all/*.f32     the triangles of their meshes (m)
 Tools/out/fort_shapes/grass.bin     the heights on which the landscape's own grass stands
+Tools/out/fort_shapes/weights.bin   where which kind of it grows
 
     python Tools/dev/ssf.py py Content/Python/dump_fort_pieces.py
 """
@@ -46,5 +47,6 @@ for path in sorted({r[2] for r in rows}):
 with open(os.path.join(OUT, "pieces.json"), "w") as f:
     json.dump(rows, f)
 n = unreal.IslandBuilderLibrary.dump_grass_heights(land, os.path.join(OUT, "grass.bin"))
+unreal.IslandBuilderLibrary.dump_grass_weights(land, os.path.join(OUT, "weights.bin"))
 unreal.log(f"pieces of {MAP}: {sum(len(r[3]) for r in rows)} in {len(rows)} groups, grass heights of {n} components")
 unreal.EditorLoadingAndSavingUtils.load_map("/Engine/Maps/Entry")

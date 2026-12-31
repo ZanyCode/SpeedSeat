@@ -5,6 +5,7 @@
 
 A piece is fine if its foot is at most GAP above the ground, if it touches another piece that is fine (floor, table, wall, stack, hook; plants carry nothing),
 or if it swims (SWIMS, FLOATS) or stands in deep water as a rock of the coast, at least 0.5 m below the surface. The parts inside one mesh are not looked at.
+The landscape's grass must not grow in rooms and through floors either (Tools/fort_grass.py).
 """
 import hashlib
 import json
@@ -145,7 +146,9 @@ def main():
     for (folder, label, short), L in sorted(out.items(), key=lambda v: -len(v[1])):
         L.sort(key=lambda v: -v[0])
         print(f"   {len(L):5} {folder} {label} [{short}]: " + ", ".join(f"({p[0]:.0f}, {p[1]:.0f}, {p[2]:.1f}) {h:+.1f} m" for h, p in L[:4]))
-    return 1 if bad or (~good).any() else 0
+    import fort_grass          # the landscape's grass in rooms and through floors
+    inside = fort_grass.check(*fort_grass.places())
+    return 1 if bad or inside or (~good).any() else 0
 
 
 if __name__ == "__main__":

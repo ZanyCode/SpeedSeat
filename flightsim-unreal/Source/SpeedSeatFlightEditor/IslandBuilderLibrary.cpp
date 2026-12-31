@@ -126,6 +126,51 @@ int32 UIslandBuilderLibrary::DumpGrassHeights(ALandscape* Landscape, const FStri
 	return FFileHelper::SaveArrayToFile(Out, *Path) ? Count : -1;
 }
 
+int32 UIslandBuilderLibrary::DumpGrassWeights(ALandscape* Landscape, const FString& Path)
+{
+	if (!Landscape) return -1;
+	TArray<uint8> Out;
+	int32 Count = 0;
+	for (const ULandscapeComponent* C : Landscape->LandscapeComponents)
+	{
+		if (!C) continue;
+		const FLandscapeComponentGrassData& Data = *C->GrassData;
+		const FIntPoint Base = C->GetSectionBase();
+		const int32 Num = FMath::Max(Data.NumElements, 0);
+		const int32 Head[4] = { Base.X, Base.Y, Num, Num ? Data.WeightOffsets.Num() : 0 };
+		Out.Append(reinterpret_cast<const uint8*>(Head), sizeof(Head));
+		++Count;
+		if (!Num) continue;
+		for (const TPair<FName, int32>& W : Data.WeightOffsets)
+		{
+			ANSICHAR Name[16] = {};
+			FCStringAnsi::Strncpy(Name, TCHAR_TO_ANSI(*W.Key.ToString()), 16);
+			Out.Append(reinterpret_cast<const uint8*>(Name), 16);
+			Out.Append(Data.HeightWeightData.GetData() + W.Value, Num);
+		}
+	}
+	return FFileHelper::SaveArrayToFile(Out, *Path) ? Count : -1;
+}
+
+FString UIslandBuilderLibrary::GrassFingerprint(ALandscape* Landscape)
+{
+	TArray<FString> Rows;
+	if (Landscape) for (const ULandscapeComponent* C : Landscape->LandscapeComponents)
+	{
+		if (!C) continue;
+		const FLandscapeComponentGrassData& Data = *C->GrassData;
+		const FIntPoint Base = C->GetSectionBase();
+		const int32 Num = FMath::Max(Data.NumElements, 0);
+		Rows.Add(FString::Printf(TEXT("%05d %05d %d %08x"), Base.X, Base.Y, Data.NumElements, Num ? FCrc::MemCrc32(Data.HeightWeightData.GetData(), Num * 2) : 0));
+		if (Num) for (const TPair<FName, int32>& W : Data.WeightOffsets)
+		{
+			Rows.Add(FString::Printf(TEXT("%05d %05d %s %08x"), Base.X, Base.Y, *W.Key.ToString(), FCrc::MemCrc32(Data.HeightWeightData.GetData() + W.Value, Num)));
+		}
+	}
+	Rows.Sort();
+	return FMD5::HashAnsiString(*FString::Join(Rows, TEXT("\n")));
+}
+
 // largest distance (heightmap steps) between the ground of a component and the heights its grass stands on
 static int32 GrassHeightError(ULandscapeComponent* C)
 {

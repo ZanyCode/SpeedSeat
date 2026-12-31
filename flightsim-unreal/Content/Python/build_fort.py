@@ -292,6 +292,9 @@ def grass_types(maps, ground, ext):
 def ground_material(c, hole=False, rock=False):
     """The ground of the main island with the maps of this one. `hole`: masked, only for the few components with an opening."""
     t = c.G["t"]
+    with open(os.path.join(OUT, "textures", "T_FortCover.png"), "rb") as f:
+        if f.read(26)[25] != 6:
+            raise RuntimeError("T_FortCover.png has no alpha: grass would grow in the rooms. First: python Tools/fort_grass.py mask")
     maps = [map_texture(n, s) for n, s in (("T_FortColor", True), ("T_FortMasks", False), ("T_FortCover", False), ("T_FortBase", False))]
     track = map_texture("T_FortTrack", False, "TC_GRAYSCALE")
     # a point of the ground lies in the middle of its pixel (the maps were up to 1.2 m off, the ruts beside the road)
@@ -349,14 +352,14 @@ def ground_material(c, hole=False, rock=False):
         soil = BL.tchan(m, BL.wsample(m, t["macro"], BL.world_uv(m, 6400.0, -2400, 1300), -1700, 1300), "a", -1500, 1300)
         kinds = BL.hlsl(m, """float dry = smoothstep(0.90, 1.02, Cm.r / max(Cm.g, 0.004)) * (1 - smoothstep(0.2, 0.6, Ms.r)) * (1 - Ms.a), flat = smoothstep(0.70, 0.82, N.z) * (1 - smoothstep(0.2, 0.6, Ms.b)) * (1 - smoothstep(0.3, 0.7, Ms.a));
 float4 w = float4(Gc.r * (1 - dry) * (1 - Soil) * (1 - smoothstep(0.6, 0.9, Gc.g)), Gc.g * (1 - dry), saturate(Gc.r + Gc.g) * dry * (1 - Soil * 0.85), 0) * (1 - smoothstep(0.15, 0.5, Gc.b)) * flat + float4(0, 0, 0, Gc.b * step(1.2, P.z * 0.01));
-return w * smoothstep(0.10, 0.16, w) * smoothstep(0.62, 0.92, Bs.a);""",
-                        {"Bs": (bs, "RGBA"), "Cm": cm, "Ms": (ms, "RGBA"), "Gc": gc, "Soil": soil, "N": ins["VN"][0], "P": BL.hlsl(m, "return LWCToFloat(P);", {"P": wp}, "FLOAT3", -1300, 1500)}, "FLOAT4", -1100, 1300)
+return w * smoothstep(0.10, 0.16, w) * smoothstep(0.62, 0.92, Bs.a) * step(0.98, Free);""",
+                        {"Free": (gc, "A"), "Bs": (bs, "RGBA"), "Cm": cm, "Ms": (ms, "RGBA"), "Gc": gc, "Soil": soil, "N": ins["VN"][0], "P": BL.hlsl(m, "return LWCToFloat(P);", {"P": wp}, "FLOAT3", -1300, 1500)}, "FLOAT4", -1100, 1300)
         pads_ = """float2 a = abs(P.xy * 0.01 - float2(2260.0, 11060.0)) - 45.0, b = abs(P.xy * 0.01 - float2(2320.0, 11620.0)) - 30.0, c = P.xy * 0.01;
 float pd = min(max(a.x, a.y), max(b.x, b.y)), nz = sin(c.x * 0.55 + 1.7 * sin(c.y * 0.21)) * sin(c.y * 0.48 + 1.3 * sin(c.x * 0.17));
 """
         pos = BL.hlsl(m, "return LWCToFloat(P);", {"P": wp}, "FLOAT3", -1300, 1900)
-        low = BL.hlsl(m, pads_ + "return max(smoothstep(0.20, 0.42, Bs.a) * (1 - smoothstep(0.62, 0.85, Bs.a)) * (1 - Ms.a) * (1 - Ms.r), smoothstep(-12.0, -6.0, pd + nz * 3) * smoothstep(1.0, -2.0, pd) * smoothstep(0.0, 0.35, nz) * (1 - smoothstep(0.05, 0.2, Ms.b))) * smoothstep(0.70, 0.82, N.z);", {"P": pos, "Bs": (bs, "RGBA"), "Ms": (ms, "RGBA"), "N": ins["VN"][0]}, "FLOAT1", -1100, 1600)
-        stones = BL.hlsl(m, pads_ + "return max(smoothstep(0.045, 0.085, Bs.a) * (1 - smoothstep(0.55, 0.70, Bs.a)) * smoothstep(0.2, 0.6, max(Bs.r, Bs.g)) * (1 - 0.8 * smoothstep(0.1, 0.4, Bs.b)), smoothstep(0.0, -3.0, pd) * smoothstep(-0.5, -0.1, -nz) * smoothstep(-28.0, -16.0, pd)) * smoothstep(0.90, 0.97, N.z);", {"P": pos, "Bs": (bs, "RGBA"), "N": ins["VN"][0]}, "FLOAT1", -1100, 1800)
+        low = BL.hlsl(m, pads_ + "return max(smoothstep(0.20, 0.42, Bs.a) * (1 - smoothstep(0.62, 0.85, Bs.a)) * (1 - Ms.a) * (1 - Ms.r), smoothstep(-12.0, -6.0, pd + nz * 3) * smoothstep(1.0, -2.0, pd) * smoothstep(0.0, 0.35, nz) * (1 - smoothstep(0.05, 0.2, Ms.b))) * smoothstep(0.70, 0.82, N.z) * step(0.98, Free);", {"Free": (gc, "A"), "P": pos, "Bs": (bs, "RGBA"), "Ms": (ms, "RGBA"), "N": ins["VN"][0]}, "FLOAT1", -1100, 1600)
+        stones = BL.hlsl(m, pads_ + "return max(smoothstep(0.045, 0.085, Bs.a) * (1 - smoothstep(0.55, 0.70, Bs.a)) * smoothstep(0.2, 0.6, max(Bs.r, Bs.g)) * (1 - 0.8 * smoothstep(0.1, 0.4, Bs.b)), smoothstep(0.0, -3.0, pd) * smoothstep(-0.5, -0.1, -nz) * smoothstep(-28.0, -16.0, pd)) * smoothstep(0.90, 0.97, N.z) * step(0.98, Free);", {"Free": (gc, "A"), "P": pos, "Bs": (bs, "RGBA"), "N": ins["VN"][0]}, "FLOAT1", -1100, 1800)
         go = expr(m, E.MaterialExpressionLandscapeGrassOutput, -600, 2400)
         gts, types_ = [], grass_types(maps, m0, ext)
         for nm, ch in (("Meadow", "r"), ("Forest", "g"), ("Savanna", "b"), ("Beach", "a"), ("Yard", "low"), ("Stones", "stones")):
@@ -489,6 +492,10 @@ def clear(name):
         log(f"fort {name}: removed {len(old)} actors")
 
 
+def landscape():
+    return next((a for a in actors() if isinstance(a, unreal.Landscape)), None)
+
+
 def grass_heights():
     """the grass of the landscape has to stand on the ground: saved from half loaded height textures it hung in the sky (round 14)"""
     for a in actors():
@@ -497,6 +504,24 @@ def grass_heights():
             if n:
                 raise RuntimeError(f"NOT saved: the landscape's grass of {n} components does not stand on the ground or does not grow at all")
             log("grass of the landscape stands on the ground")
+
+
+def save_map():
+    save = unreal.EditorLevelLibrary.save_current_level
+    ok = save()
+    marker = os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_saved_dir()), "Overhaul", "queue", "saving")
+    t0 = time.time()
+    try:
+        while not ok and time.time() - t0 < 90:
+            if os.path.isdir(os.path.dirname(marker)):
+                open(marker, "w").close()
+            time.sleep(5)
+            ok = save()
+    finally:
+        if os.path.exists(marker):
+            os.remove(marker)
+    if not ok:
+        raise RuntimeError("the map could NOT be saved, another program holds Content/Maps/Tormenta.umap")
 
 
 def main():
@@ -517,6 +542,7 @@ def main():
     if not unreal.EditorLevelLibrary.get_editor_world().get_path_name().startswith(MAP):
         raise RuntimeError("the level is not open: " + unreal.EditorLevelLibrary.get_editor_world().get_path_name())
     failed = []
+    before = unreal.IslandBuilderLibrary.grass_fingerprint(landscape()) if landscape() else ""
     for n in names:
         t0 = time.time()
         fn = {"landscape": stage_landscape, "landmaterial": stage_landmaterial}.get(n)
@@ -545,21 +571,23 @@ def main():
             BL.STAGE[0] = None
         log(f"fort {n}: {time.time() - t0:.0f} s")
     grass_heights()
-    save = unreal.EditorLevelLibrary.save_current_level
-    ok = save()
-    marker = os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_saved_dir()), "Overhaul", "queue", "saving")
-    t0 = time.time()
-    try:
-        while not ok and time.time() - t0 < 90:
-            if os.path.isdir(os.path.dirname(marker)):
-                open(marker, "w").close()
-            time.sleep(5)
-            ok = save()
-    finally:
-        if os.path.exists(marker):
-            os.remove(marker)
-    if not ok:
-        raise RuntimeError("the map could NOT be saved, another program holds Content/Maps/Tormenta.umap")
+    after = unreal.IslandBuilderLibrary.grass_fingerprint(landscape()) if landscape() else ""
+    log(f"grass of the landscape: {before} -> {after}")
+    if before and before != after and not {"landscape", "landmaterial"} & set(names):
+        raise RuntimeError("NOT saved: the landscape's grass came out differently, but no stage of the ground ran")
+    save_map()
+    for again in range(4):          # saving bakes the grass once more where Unreal thinks it is out of date: what lies in the file has to be what was checked
+        stored = unreal.IslandBuilderLibrary.grass_fingerprint(landscape()) if landscape() else ""
+        if stored == after:
+            break
+        if again == 3:
+            raise RuntimeError("SAVED, but the landscape's grass changes with every save: do not use this map")
+        log(f"grass of the landscape baked again by the save: {after} -> {stored}")
+        grass_heights()
+        after = unreal.IslandBuilderLibrary.grass_fingerprint(landscape())
+        save_map()
+    if before and before != after and not {"landscape", "landmaterial"} & set(names):
+        raise RuntimeError("SAVED, but the save changed the landscape's grass, and no stage of the ground ran: do not use this map")
     # leave the map: an editor that has it open keeps the others from saving it
     unreal.EditorLoadingAndSavingUtils.load_map("/Engine/Maps/Entry")
     log("Tormenta saved" + (", FAILED stages: " + ", ".join(failed) if failed else ""))

@@ -40,6 +40,14 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "SpeedSeat|Island")
 	static int32 DumpGrassHeights(ALandscape* Landscape, const FString& Path);
 
+	/** Writes how much of each kind of grass the landscape stores: per component int32 x, y, samples, kinds, then per kind 16 letters and one byte per sample. */
+	UFUNCTION(BlueprintCallable, Category = "SpeedSeat|Island")
+	static int32 DumpGrassWeights(ALandscape* Landscape, const FString& Path);
+
+	/** The same text for the same stored grass (heights and kinds): a save that does not touch the ground must not change it. */
+	UFUNCTION(BlueprintCallable, Category = "SpeedSeat|Island")
+	static FString GrassFingerprint(ALandscape* Landscape);
+
 	/**
 	 * Call before a map with a landscape is saved. Unreal bakes the heights for the landscape's own grass while it saves. If the render data of a component was made from
 	 * a height texture that was still streaming in, this reads the wrong places: its grass hangs in the sky or lies below the ground.
