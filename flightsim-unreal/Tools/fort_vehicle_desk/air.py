@@ -78,10 +78,115 @@ def outside(c, _):
     """paint outside, dull green within"""
     z, w, h, n = curve(F, c.x)
     r = (abs(c.y) / max(w, .01)) ** n + (abs(c.z - z) / max(h, .01)) ** n
+    if c.x > 4.36:
+        return DARK
     return OLIVE if r > .93 or c.x < -1.4 or c.x > 4.3 else INSIDE
 
 
-INSIDE = L((.075, .085, .070), .7, chip=.3)
+INSIDE = L((.24, .26, .19), .7, chip=.3)
+SKIN = [OLIVE.but(colour=tuple(v * f for v in OLIVE.colour)) for f in (.90, 1.0, 1.10, 1.0, .95, 1.06)]      # no two sheets of the same day
+
+
+def slab(p, f, x0, x1, a0, a1, h=.008, look=OLIVE, nu=6, nv=4, rv=.115, rows_=1, soft=.010):
+    """sheet laid on the skin between two frames and two angles: visible thickness, rounded edge, rivets along its rim"""
+    X = [x0, x0 + (x1 - x0) / abs(x1 - x0) * soft] + [x0 + (x1 - x0) * i / nu for i in range(1, nu)] + [x1 - (x1 - x0) / abs(x1 - x0) * soft, x1]
+    da = soft * 52 * (1 if a1 > a0 else -1)
+    G = [a0, a0 + da] + [a0 + (a1 - a0) * j / nv for j in range(1, nv)] + [a1 - da, a1]
+    bm = K.bmesh.new()
+    v = [[bm.verts.new(at(*f(x, a), h if 0 < i < len(X) - 1 and 0 < j < len(G) - 1 else -.004)) for i, x in enumerate(X)] for j, a in enumerate(G)]
+    for A_, B_ in zip(v, v[1:]):
+        for i in range(len(X) - 1):
+            bm.faces.new((A_[i], A_[i + 1], B_[i + 1], B_[i]))
+    bm.normal_update()
+    m = f((x0 + x1) / 2, (a0 + a1) / 2)
+    if sum(q.normal.dot(at(*m, .1) - at(*m)) for q in bm.faces) < 0:
+        K.bmesh.ops.reverse_faces(bm, faces=bm.faces[:])
+    p.add(bm, look, recalc=False, uv=around)
+    if rv:
+        e = .032 * (1 if x1 > x0 else -1)
+        ea = 1.7 * (1 if a1 > a0 else -1)
+        for aa in (a0 + ea, a1 - ea):
+            n = max(2, int(abs(x1 - x0) / rv))
+            for i in range(n + 1):
+                x = x0 + e + (x1 - x0 - 2 * e) * i / n
+                rivet(p, at(*f(x, aa), h), at(*f(x, aa), .1) - at(*f(x, aa)), .0115, .0065)
+        for x in (x0 + e, x1 - e):
+            n = max(2, int(abs(a1 - a0) * .0195 / rv))
+            for i in range(1, n):
+                aa = a0 + ea + (a1 - a0 - 2 * ea) * i / n
+                rivet(p, at(*f(x, aa), h), at(*f(x, aa), .1) - at(*f(x, aa)), .0115, .0065)
+
+
+def latch(p, q, n, yaw=0):
+    """turn lock: plate, lever, screw"""
+    was, p.m = p.m, p.m @ T(q) @ n.to_track_quat("Z", "Y").to_matrix().to_4x4() @ RZ(yaw)
+    p.box(-.034, .034, -.020, .020, 0, .005, IRON, .002)
+    p.box(-.024, .040, -.009, .009, .004, .012, STEEL, .003)
+    p.m = was
+
+
+def detail(p):
+    """what stands out from the skin of the fuselage"""
+    out = lambda q: at(*q, .1) - at(*q)      # noqa: E731
+    i = 0
+    for s in (1, -1):
+        f = (lambda x, a: (x, a)) if s > 0 else (lambda x, a: (x, 180 - a))
+        for x0, x1, a0, a1 in ((.28, -.56, -58, -30), (-.62, -1.38, -58, -28), (.28, -.56, 40, 58), (-.62, -1.38, 40, 58), (2.20, 1.30, 50, 72), (1.24, .24, 50, 72), (-1.46, -2.05, 4, 46), (-2.10, -2.66, 4, 46), (-1.46, -2.05, -40, 0), (-2.10, -2.66, -40, 0),
+                               (-2.76, -3.86, -32, 34), (-3.94, -5.16, 34, 80), (-3.94, -5.16, -70, -32), (-5.24, -6.36, -60, 40), (2.24, 3.10, -62, -44), (2.06, 2.28, -40, 46), (3.80, 3.21, -14, 5), (3.74, 3.21, -46, -18), (4.34, 3.90, -13, 9), (4.34, 4.12, 14, 46)):
+            slab(p, f, x0, x1, a0, a1, .007, SKIN[i % 6], max(2, round(abs(x1 - x0) / .24)), max(2, round(abs(a1 - a0) / 11)))
+            i += 1
+        # doors: thick slabs with a seal in the gap round them; the cockpit's between 3.14 and 2.32, the cabin's between 2.0 and .34
+        for x0, x1, top, holes in ((3.14, 2.32, 46.5, ((3.05, 2.39, -1, 45),)), (2.00, .34, 46.5, ((1.78, 1.18, 3, 41), (.96, .39, 3, 41)))):
+            lk = OLIVE.but(colour=tuple(v * 1.05 for v in OLIVE.colour))
+            lo = min(h[2] for h in holes)
+            slab(p, f, x0, x1, -40, lo, .017, lk, 4, 4, .10)
+            if top - holes[0][3] > 2:
+                slab(p, f, x0, x1, holes[0][3], top, .017, lk, 4, 1, 0)
+            xs = [x0] + [v for h in holes for v in h[:2]] + [x1]
+            for a_, b_ in zip(xs[::2], xs[1::2]):
+                slab(p, f, a_, b_, lo, holes[0][3] if top - holes[0][3] > 2 else top, .017, lk, 1, 5, 0)
+            e = .022
+            rim = [(x0 + e, -41), (x0 + e, top + 1), (x1 - e, top + 1), (x1 - e, -41)]
+            q = []
+            for (xa, aa), (xb, ab) in zip(rim, rim[1:] + rim[:1]):
+                q += [at(*f(xa + (xb - xa) * t / 8, aa + (ab - aa) * t / 8), .003) for t in range(8)]
+            p.tube(q, .009, RUBBER, 4, closed=True)
+        for a in (-30, 0, 38):                                                                    # hinges
+            e = f(3.165, a)
+            q, n_ = at(*e, .024), out(e).normalized()
+            up = (at(*f(3.165, a + 3)) - at(*f(3.165, a - 3))).normalized()
+            p.tube([q - up * .065, q + up * .065], .015, IRON, 7)
+            for d in (.06, -.05):
+                t = at(*f(3.165 + d * .8, a), .018)
+                p.hull([t + up * u + Vector((v, 0, 0)) + n_ * w for u, v, w in ((-.035, -.03, 0), (.035, -.03, 0), (.035, .03, 0), (-.035, .03, 0), (-.035, -.03, .008), (.035, -.03, .008), (.035, .03, .008), (-.035, .03, .008))], IRON, .002)
+        for x, a in ((2.36, -14), (.40, -12)):                                                     # recessed handles: dark dish, bar
+            c = f(x + .07, a)
+            q, n_ = at(*c, .024), out(c).normalized()
+            p.lathe([(.062, -.004), (.062, .004), (.054, .002), (0, .001)], GAP, q, n_.to_track_quat("Y", "Z").to_matrix().to_4x4(), 10)
+            p.tube([q + Vector((-.055, 0, 0)) + n_ * .012, q + Vector((.055, 0, 0)) + n_ * .012], .010, STEEL, 6)
+        for x, a in ((-1.52, 25), (-1.99, 25), (-2.16, 25), (-1.52, -20), (-1.99, -20), (-2.16, -20), (-.50, -44), (-.68, -44), (.22, -44), (-3.98, 57), (-5.12, 57)):
+            c = f(x, a)
+            latch(p, at(*c, .007), out(c), 0 if x % .2 < .1 else 90)
+        # patches where somebody has mended something, oil out of the engine house, soot, water from the doors
+        slab(p, f, -3.10, -3.38, -6, 16, .014, L((.16, .16, .10), .5, chip=.6), 2, 2, .05)
+        for x, a, b, w in ((1.30, 66, 20, .05), (.55, 64, -6, .07), (.40, 62, 24, .04), (-.20, 62, 12, .05), (-.85, 60, -30, .08), (-1.25, 58, 2, .05), (-2.40, 40, -34, .06), (.42, -14, -40, .04), (-4.4, 8, -40, .05)):
+            p.run(at(*f(x, a)), at(*f(x - .06, b)), w)
+        # louvred openings of the engine house: frame with slats that stand out
+        for x0, x1, y in ((1.24, .58, .800), (-.05, -.55, .775)):
+            p.box(x1 - .02, x0 + .02, min(s * (y - .06), s * (y + .010)), max(s * (y - .06), s * (y + .010)), 2.885, 3.205, GAP, 0)
+            p.tube(loop([(x0 + .02, s * (y + .016), 2.88), (x0 + .02, s * (y + .016), 3.21), (x1 - .02, s * (y + .016), 3.21), (x1 - .02, s * (y + .016), 2.88)], .03, 2), .014, OLIVE_IN, 6, closed=True)
+            for j in range(6):
+                z = 2.905 + j * .050
+                p.hull([(x, s * (y + d), z + h) for x in (x0, x1) for d, h in ((-.005, .034), (.032, 0), (.034, .006), (-.003, .041))], OLIVE_IN, 0)
+        for x, z in ((1.9, 2.86), (1.0, 2.80), (.1, 2.80), (-.9, 2.80), (-1.4, 2.80)):
+            latch(p, Vector((x, s * (.80 if x > -1 else .66), z)), Vector((0, s, -.1)), 90)
+    for y in (.44, -.44):                                                                        # pedals, notes, mug on the hood
+        for d in (-.09, .09):
+            p.box(3.40, 3.44, y + d - .045, y + d + .045, 1.10, 1.24, STEEL, .006)
+    p.box(2.42, 2.52, .10, .34, 2.02, 2.20, CREAM, .004)
+    p.lathe([(.032, 0), (.038, .085), (.034, .085), (.030, .01), (0, .01)], CREAM, (3.26, 0, 1.79), ALONG_Z, 10)
+
+
 
 
 def patch(p, pts, look=GLASS, off=-.006, nu=6, nv=4, rim=.011, rl=None):
@@ -131,7 +236,9 @@ def normals(o):
         for li, i in zip(f.loop_indices, f.vertices):
             if i not in done:
                 c = me.vertices[i].co
-                g = Vector([off(c + d) - off(c - d) for d in (Vector((e, 0, 0)), Vector((0, e, 0)), Vector((0, 0, e)))])
+                g = Vector([off(c + d) - off(c - d) for d in (Vector((e, 0, 0)), Vector((0, e, 0)), Vector((0, 0, e)))]).normalized()
+                w = .030 * min(1, max(0, (2.6 - c.x) / .8))                                      # sheets are never quite flat between their frames
+                g += Vector((w * math.sin(c.x * 11 + 3 * c.z), 0, w * math.sin(c.z * 9 + 2.3 * c.x) * math.cos(c.x * 5)))
                 done[i] = tuple(g.normalized())
             if Vector(done[i]).dot(f.normal) > .5:                                                 # not the reveals of the windows
                 out[li] = done[i]
@@ -157,7 +264,7 @@ def heli(p):
     n = 48
     panes = []
     for g in (lambda x, a: (x, a), lambda x, a: (x, 180 - a)):
-        panes += [[g(4.12, 52), g(4.12, 87), g(3.12, 87), g(3.12, 48)], [g(3.95, 14), g(4.10, 44), g(3.22, 42), g(3.22, 8)], [g(3.02, 86), g(3.02, 50), g(2.62, 52), g(2.62, 86)], [g(3.02, 2), g(3.02, 44), g(2.42, 44), g(2.42, 2)]]
+        panes += [[g(4.12, 52), g(4.12, 87), g(3.12, 87), g(3.12, 48)], [g(3.95, 14), g(4.10, 44), g(3.22, 42), g(3.22, 8)], [g(3.02, 86), g(3.02, 50), g(2.62, 52), g(2.62, 86)], [g(3.02, 2), g(3.02, 44), g(2.42, 44), g(2.42, 2)], [g(4.20, -50), g(4.20, -20), g(3.84, -20), g(3.84, -50)]]
         panes += [[g(x, 7), g(x, 37), g(x - d, 37), g(x - d, 7)] for x, d in ((1.74, .52), (.92, .52), (.02, .42), (-.75, .42))]
     p.add(shell(xs, n, panes), outside, recalc=False, uv=around)
     p.lid = set(range(len(p.F)))                                                                  # marks the skin for normals()
@@ -168,7 +275,7 @@ def heli(p):
     for y in (.38, -.38):
         p.decal((3.298, y, 1.53), (0, -1, 0), (0, 0, 1), .62, .30, "dash", off=.003)
         gauges(p, (3.294, y, 1.53), .62, .30)
-        seat(p, 2.96, y * 1.16, 1.42, .50, L((.055, .060, .045), .7, chip=0), OLIVE_IN, .66)
+        seat(p, 2.96, y * 1.16, 1.42, .50, L((.30, .125, .035), .7, chip=0), OLIVE_IN, .66)
         p.box(2.30, 2.40, y * 1.16 - .14, y * 1.16 + .14, 2.06, 2.26, BLACK.but(rough=.7), .03, seg=2)
         for d in (-.10, .10):                                                                  # harness
             p.tube([(2.415, y * 1.16 + d, 2.04), (2.475, y * 1.16 + d * 1.2, 1.75), (2.60, y * 1.16 + d * .3, 1.49)], .018, L((.32, .25, .12), .9, chip=0), 4, flat=.3)
@@ -185,7 +292,7 @@ def heli(p):
         patch(p, [f(4.12, 52), f(4.12, 87), f(3.12, 87), f(3.12, 48)], nu=5, nv=7)
         patch(p, [f(3.95, 14), f(4.10, 44), f(3.22, 42), f(3.22, 8)], nu=4, nv=6)
         patch(p, [f(3.02, 86), f(3.02, 50), f(2.62, 52), f(2.62, 86)], nu=5, nv=3)
-        patch(p, [f(4.20, -50), f(4.20, -20), f(3.84, -20), f(3.84, -50)], look=PANE, off=.010, nu=5, nv=5)
+        patch(p, [f(4.20, -50), f(4.20, -20), f(3.84, -20), f(3.84, -50)], nu=5, nv=5)
         patch(p, [f(3.02, 2), f(3.02, 44), f(2.42, 44), f(2.42, 2)], nu=4, nv=4)
         # joint of the cockpit door, cabin door with its rails and two windows, further windows
         def joint(pts):
@@ -203,9 +310,6 @@ def heli(p):
             p.tube([at(*f(x, a), .02) for x in (2.05, 1.2, .3, -.6, -1.35)], .016, DARK, 5)
         q = at(*f(2.48, -6), .0)
         s = 1 if m == 0 else -1
-        p.handle(q, q + Vector((.16, 0, 0)), (0, s * .04, 0), BLACK, .009)
-        q = at(*f(.48, -4), .0)
-        p.handle(q, q + Vector((0, 0, .18)), (0, s * .045, 0), BLACK, .010)
         # steps, belly tank bulge, landing gear with strut and tie
         p.tube(bend([at(*f(2.95, -48)), at(*f(2.95, -48)) + Vector((0, s * .16, -.22)), at(*f(2.45, -48)) + Vector((0, s * .16, -.22)), at(*f(2.45, -48))], .05, 3), .018, DARK, 6)
         p.loft([[(x, s * (.88 + w * math.cos(a)), .98 + h * math.sin(a)) for a in (2 * math.pi * i / 14 for i in range(14))] for x, w, h in ((1.0, .04, .04), (.8, .22, .17), (.3, .36, .26), (-.8, .38, .28), (-1.5, .28, .22), (-2.0, .06, .05))], OLIVE)
@@ -228,7 +332,7 @@ def heli(p):
             r = [at(*f(x0 + (x1 - x0) * i / 30, a)) for i in range(31)]
             p.line(r, .011)
             p.rivets([at(*f(x0 + (x1 - x0) * i / 30, a + 3)) for i in range(31)])
-        for x0, x1, a0, a1 in ((3.62, 3.32, -44, -20), (-1.55, -1.95, 28, 52), (-2.05, -2.45, -30, 0), (-.25, -.60, -40, -20), (-4.3, -4.6, 25, 60)):      # service hatches
+        for x0, x1, a0, a1 in ((-1.55, -1.95, 28, 52), (-4.3, -4.6, 25, 60)):      # service hatches
             r = [at(*f(x0, a0)), at(*f(x0, (a0 + a1) / 2)), at(*f(x0, a1)), at(*f(x1, a1)), at(*f(x1, (a0 + a1) / 2)), at(*f(x1, a0))]
             p.line(r, .010, closed=True)
             p.rivets([v.lerp(sum(r, Vector()) / 6, .12) for v in r + r[:1]], .07)
@@ -236,12 +340,9 @@ def heli(p):
         for x, a0, a1 in ((2.24, 50, 88), (.20, -44, 88), (-1.42, -60, 88), (-2.7, -70, 88)):
             p.loft([[at(*f(x + d, a0 + (a1 - a0) * i / 18), o) for d, o in ((-.040, -.004), (-.036, .005), (.036, .005), (.040, -.004))] for i in range(19)], OLIVE)
             for d in (-.022, .022):
-                for i in range(int(abs(a1 - a0) / 3.2)):
-                    a = a0 + 1.5 + 3.2 * i
+                for i in range(int(abs(a1 - a0) / 5.0)):
+                    a = a0 + 1.5 + 5.0 * i
                     rivet(p, at(*f(x + d, a), .005), at(*f(x + d, a), .1) - at(*f(x + d, a), 0))
-        for a, x0, x1 in ((60, 2.2, -2.65), (-50, .3, -2.65)):
-            for i in range(int((x0 - x1) / .075)):
-                rivet(p, at(*f(x0 - .075 * i, a), .0), at(*f(x0 - .075 * i, a), .1) - at(*f(x0 - .075 * i, a), 0))
         for a in (-26, 34):
             for x in (3.19,):
                 e = at(*f(x, a), .008)
@@ -263,6 +364,12 @@ def heli(p):
     for x, h_ in ((-3.1, .30), (-4.9, .22)):                                                     # blade aerials on the back
         z0 = at(x, 90, -.01).z
         p.hull([(x + .10, -.012, z0), (x - .10, -.012, z0), (x - .10, .012, z0), (x + .10, .012, z0), (x - .02, -.006, z0 + h_), (x - .12, -.006, z0 + h_), (x - .12, .006, z0 + h_), (x - .02, .006, z0 + h_)], CREAM, .003)
+    detail(p)
+    ring_ = [at(4.36, 7.5 * i, .004) for i in range(48)]
+    p.tube(ring_[::2], .010, RUBBER, 4, closed=True)                                                # cap of the nose with its screws
+    for i in range(20):
+        rivet(p, at(4.42, 18 * i, 0), at(4.42, 18 * i, .1) - at(4.42, 18 * i), .010, .004)
+    contact(p, [(-.60, s * 1.60, .42, .22, .80) for s in (1, -1)] + [(3.62, 0, .36, .30, .75), (.6, 0, 3.2, 1.15, .45)])
     # nose wheel, lamp, wipers, wire cutter, pitot tubes
     p.tube([(3.55, 0, .85), (3.62, 0, .28)], .045, OLIVE_IN, 9)
     p.tube([(3.62, -.13, .26), (3.62, .13, .26)], .03, STEEL, 8)
@@ -287,8 +394,7 @@ def heli(p):
             arc = lambda x_: [(x_, s * q[1] * math.copysign(abs(math.cos(a)) ** .75, 1), q[0] + q[2] * math.copysign(abs(math.sin(a)) ** .75, math.sin(a))) for a in (math.radians(b) for b in range(-10, 91, 5))]      # noqa: E731
             p.line(arc(x), .012)
             p.rivets(arc(x + .05))
-        p.decal((.92, s * .822, 3.04), (-s, 0, 0), (0, 0, 1), .70, .32, "louvre", ATLASL.but(colour=(.11, .115, .055), rough=.8), off=.010)
-        p.decal((.18, s * .815, 3.05), (-s, 0, 0), (0, 0, 1), .62, .155, "step", off=.03)
+        p.decal((.26, s * .815, 3.05), (-s, 0, 0), (0, 0, 1), .62, .155, "step", off=.03)
     # mast fairing, exhaust soot is in the paint; tail: fin, stabilizer, gear box, skid
     p.lathe([(.50, 0), (.42, .10), (.24, .20), (.18, .30)], OLIVE, (.9, 0, 3.36), ALONG_Z, 20)
     def wing(root, tip, t0, t1, look=OLIVE):

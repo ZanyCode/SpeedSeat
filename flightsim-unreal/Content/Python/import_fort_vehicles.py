@@ -25,7 +25,7 @@ MEL, EAL, AT, P = unreal.MaterialEditingLibrary, unreal.EditorAssetLibrary, unre
 C1, C2, C3, C4 = (getattr(unreal.CustomMaterialOutputType, f"CMOT_FLOAT{k}") for k in range(1, 5))
 RECIPE = 1
 # size in the package: these masks at half their size (big plain bodies, details are real shapes there); patches of camouflage are distances and stay sharp at 512
-HALF = re.compile(r"T_Fort_(Sub|Radar|Launcher|TrailerCovered|Boat|LorryFuel)_Mask|.*_Camo")
+HALF = re.compile(r"T_Fort_(Sub|Radar|Launcher|TrailerCovered|Boat|LorryFuel|Heli)_Mask|T_Fort_Detail_N|.*_Camo")
 ONLY = [x for x in os.environ.pop("ONLY", "").split(",") if x]
 ERR = []
 
@@ -140,11 +140,14 @@ SM = unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem)
 LAST = {"Boat_Body": 2600, "Submarine": 2000, "Launcher": 2500}                       # triangles of the last step where the usual number is too few
 
 
+BIG = ("Heli_Body", "Launcher", "Trailer_Covered", "Submarine", "Radar_Body", "Lorry_Tarp", "Lorry_Repair", "Boat_Body")          # the first reduced step of these is smaller, to save space
+
+
 def lod_steps(tris, name=""):
     """checked by Tools/dev/check_fort_lods.py: with fewer triangles the last step loses mirrors, masts and half a boat"""
     s = [(1.0, 1.0)]
     last = 1.0
-    a, b = (.65, .6) if "_Load" in name else (.38 if "Launcher" in name else .33, .15)                      # loads are small and stand on something: fewer triangles would show
+    a, b = (.65, .6) if "_Load" in name else (.27 if name[7:] in BIG else .33, .15)                      # loads are small and stand on something: fewer triangles would show
     for k, share, screen in ((1, a, .28), (2, b, .11), (3, 1400 if "_Load" in name else LAST.get(name[7:], 1500 if tris > 9000 else 520) / tris, .02 if "Wheel" in name else .035)):
         share = min(share, last * .6)
         last = share
@@ -155,7 +158,7 @@ def lod_steps(tris, name=""):
 
 def mesh(name, slots, info):
     f = os.path.join(SRC, name + ".fbx")
-    s = f"{os.path.getmtime(f)} slim4"
+    s = f"{os.path.getmtime(f)} slim5" + ("b" if name[7:] in BIG else "")
     p = f"{DEST}/{name}"
     fresh = not (EAL.does_asset_exist(p) and DONE.get(name) == s)
     if fresh:
@@ -190,7 +193,7 @@ def mesh(name, slots, info):
         far = f"{name}_Far"
         if os.path.exists(os.path.join(SRC, far + ".fbx")):                 # lattice: a version of its own instead of a reduced one, which falls into pieces
             wheel = "Wheel" in name                                          # wheels: one reduced step, then the round simple one
-            r.reduction_settings = [unreal.StaticMeshReductionSettings(1.0, 1.0)] + ([unreal.StaticMeshReductionSettings(.40, .28)] if wheel else []) + [unreal.StaticMeshReductionSettings(1.0, .10 if wheel else .30)]
+            r.reduction_settings = [unreal.StaticMeshReductionSettings(1.0, 1.0)] + ([unreal.StaticMeshReductionSettings(.40, .17)] if wheel else []) + [unreal.StaticMeshReductionSettings(1.0, .045 if wheel else .30)]
             SM.set_lods(q, r)
             f_ = import_file(os.path.join(SRC, far + ".fbx"), o)
             for i, sm in enumerate(f_.static_materials):                     # the slots of the near version are found again by their material

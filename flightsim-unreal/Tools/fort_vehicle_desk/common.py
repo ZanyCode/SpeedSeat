@@ -263,3 +263,74 @@ def net(p, a, b, r, look=CANVAS_G, seed=1, straps=3):
     for i in range(straps):
         c = a.lerp(b, (i + .5) / straps)
         p.lathe([(r * 1.10, -.018), (r * 1.13, 0), (r * 1.10, .018)], L((.05, .045, .03), .9, chip=0), c, side.to_track_quat("Y", "Z").to_matrix().to_4x4(), 12)
+
+
+def solid(bm, name="x"):
+    """closed shape as an object, for hollow()"""
+    import bpy
+    me = bpy.data.meshes.new(name)
+    K.bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+    bm.to_mesh(me)
+    bm.free()
+    o = bpy.data.objects.new(name, me)
+    bpy.context.collection.objects.link(o)
+    return o
+
+
+def stack(rings):
+    """closed shape from rings of the same number of points"""
+    bm = K.bmesh.new()
+    v = [[bm.verts.new(q) for q in r] for r in rings]
+    n = len(rings[0])
+    for a, b in zip(v, v[1:]):
+        for i in range(n):
+            bm.faces.new((a[i], a[(i + 1) % n], b[(i + 1) % n], b[i]))
+    bm.faces.new(v[0][::-1])
+    bm.faces.new(v[-1])
+    return bm
+
+
+def through(c, d):
+    """cutter for a window: its four corners pushed out by d and in by d"""
+    c = [Vector(q) for q in c]
+    n = (c[1] - c[0]).cross(c[3] - c[0]).normalized() * d
+    return stack([[q + n for q in c], [q - n for q in c]])
+
+
+def hollow(body, cuts):
+    """body minus rooms and openings, all of them closed shapes"""
+    import bpy
+    o, made = solid(body, "body"), [solid(c, "cut") for c in cuts]
+    for q in made:
+        m = o.modifiers.new("cut", "BOOLEAN")
+        m.operation, m.solver, m.object = "DIFFERENCE", "EXACT", q
+    ev = o.evaluated_get(bpy.context.evaluated_depsgraph_get())
+    bm = K.bmesh.new()
+    bm.from_mesh(ev.to_mesh())
+    ev.to_mesh_clear()
+    for q in (o, *made):
+        bpy.data.objects.remove(q, do_unlink=True)
+    K.bmesh.ops.dissolve_degenerate(bm, dist=1e-4, edges=bm.edges[:])
+    return bm
+
+
+def pane(p, c, rim=.014, off=0.0, look=GLASS, rl=RUBBER):
+    """clear pane between four corners, with its rubber"""
+    c = [Vector(q) for q in c]
+    n = (c[1] - c[0]).cross(c[3] - c[0]).normalized() * off
+    p.panel([q + n for q in c], look, 0)
+    p.tube([q + n for q in c], rim, rl, 5, closed=True)
+
+
+def contact(p, spots):
+    """soft shade on the ground: (x, y, half length, half width, how dark). Low settings have no shadow that fine, the wheels seemed to hang in the air"""
+    for i, (x, y, a, b, k) in enumerate(spots):
+        bm = K.bmesh.new()
+        z = .012 + .004 * (i % 3)
+        bm.faces.new([bm.verts.new(q) for q in ((x - a, y - b, z), (x + a, y - b, z), (x + a, y + b, z), (x - a, y + b, z))])
+        p.add(bm, GLASS.but(colour=(0, 0, 0), chip=k), recalc=False, uv=lambda co, x=x, y=y, a=a, b=b: (102 + (co.x - x) / a, (co.y - y) / b))
+
+
+def chock(p, x, y, s, look=YELLOW, w=.13):
+    """wedge before a wheel, thick end towards s"""
+    p.hull([(x, y - w, 0), (x + s * .24, y - w, 0), (x + s * .24, y + w, 0), (x, y + w, 0), (x + s * .20, y - w, .15), (x + s * .24, y - w, .15), (x + s * .24, y + w, .15), (x + s * .20, y + w, .15)], look, 0)

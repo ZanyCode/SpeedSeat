@@ -121,7 +121,7 @@ class Part:
                     co, no = Vector(), Vector()
                     co[ax], no[ax] = lo + (hi - lo) * i / (n + 1), 1
                     bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], plane_co=co, plane_no=no, dist=1e-5)
-        if uv is None and not callable(look) and look.mat == "M_FortPane":                 # 0..1 over the pane: dirt lies at its rim
+        if uv is None and not callable(look) and look.mat in ("M_FortPane", "M_FortGlass"):                 # 0..1 over the pane: dirt lies at its rim
             lo, hi = [min(v.co[k] for v in bm.verts) for k in range(3)], [max(v.co[k] for v in bm.verts) for k in range(3)]
             ax = [k for k in range(3) if k != min(range(3), key=lambda k: hi[k] - lo[k])]
             uv = lambda co: tuple((co[k] - lo[k]) / max(hi[k] - lo[k], 1e-6) for k in ax)      # noqa: E731
@@ -494,6 +494,8 @@ class Part:
             bm.faces.new((mid, ring[j], ring[(j + 1) % sides]))
         self.add(bm, ATLASL.but(rough=.15), recalc=False, mirror=mirror,
                  uv=lambda co: ((u0 + u1) / 2 + (u1 - u0) * .49 * (co - cc).dot(right) / r, (v0 + v1) / 2 + (v1 - v0) * .49 * (co - cc).dot(up) / r))
+        if key == "head":                                               # domed glass before the reflector
+            self.lathe([(r * .99, rim * .8), (r * .80, rim * .8 + r * .16), (r * .45, rim * .8 + r * .27), (0, rim * .8 + r * .31)], Look((.02, .028, .024), .05, chip=0, mat="M_FortGlass"), c, q, sides, mirror=mirror)
 
     # ---------------------------------------------------------------- finish
     def mesh(self):
@@ -627,7 +629,7 @@ def use_gpu():
         print("no GPU:", e)
 
 
-def draw_lines(a, P, lines, salt=0.0):
+def draw_lines(a, P, lines, salt=0.0, splash=()):
     """a: picture of wear, P: place of every texel; joints, seams, rivets and runs of rust"""
     size = a.shape[0]
     ok = np.isfinite(P).all(2) & (np.abs(P).max(2) < 90)
@@ -657,7 +659,7 @@ def draw_lines(a, P, lines, salt=0.0):
         r = np.linalg.norm(c - u - t[:, None] * d, axis=1)
         m += i0
         if k == "rust":
-            half = np.maximum(w / 2 * (1 - .75 * t), px * .6)
+            half = np.maximum(w / 2 * (1 - .75 * t), px * .8)
             s = np.clip(1.5 - r / half, 0, 1) * (1 - t) ** .45
             lip[m] = np.maximum(lip[m], s)
             dark[m] = np.minimum(dark[m], 1 - .25 * s)
@@ -679,13 +681,17 @@ def draw_lines(a, P, lines, salt=0.0):
     f[ix, 0] *= dark
     f[ix, 1] = np.maximum(f[ix, 1] * np.minimum(1, dark * 1.4), lip)
     f[ix, 2] = np.maximum(f[ix, 2], dust)
+    for x, ln, h in splash:                                         # what a wheel throws up behind itself: thick at the bottom, in rays
+        b, z = x - q[:, 0], q[:, 2]
+        ray = .72 + .28 * np.sin(np.arctan2(z, np.maximum(b, .02)) * 23 + 2 * np.sin(q[:, 0] * 9))
+        f[ix, 2] = np.maximum(f[ix, 2], .95 * ray * np.clip(1.15 - b / ln, 0, 1) * np.clip(1.25 - z / h, 0, 1) * np.clip(b / .12 + .6, 0, 1))
     if salt:                                                        # dried spray above the water line
         z = q[:, 2] + .16 * np.sin(q[:, 0] * 1.7) + .09 * np.sin(q[:, 0] * 5.3 + 1)
         f[ix, 2] = np.maximum(f[ix, 2], salt * np.clip((.95 - z) / .8, 0, 1) * (q[:, 2] > .08))
     return a
 
 
-def bake_masks(obs, name, size=2048, camo=1024, shade=.6, mud=1.0, ground=0.0, camo_scale=.42, seed=0.0, samples=32, edge=.022, lines=(), salt=0.0, bend=0.0):
+def bake_masks(obs, name, size=2048, camo=1024, shade=.6, mud=1.0, ground=0.0, camo_scale=.42, seed=0.0, samples=32, edge=.022, lines=(), salt=0.0, bend=0.0, top=1.55, splash=(), drip=1.0):
     """T_Fort_<name>_Mask.png and _Camo.png (distance to the rim of a patch: sharp at every size)"""
     use_gpu()
     sc = bpy.context.scene
@@ -767,7 +773,7 @@ def bake_masks(obs, name, size=2048, camo=1024, shade=.6, mud=1.0, ground=0.0, c
     up = ramp(nrm.outputs[2], .55, .95)
     side = math_("SUBTRACT", 1, math_("MINIMUM", math_("ABSOLUTE", nrm.outputs[2]), 1))
     # thrown up mud below, streaks of rain on the sides, dust that lies on top and in corners
-    low = math_("MULTIPLY", ramp(math_("ADD", pos.outputs[2], math_("MULTIPLY", noise_(1.7), -.9)), 1.55 + ground if ground is not None else -99, -.05 + (ground or 0)), mud)
+    low = math_("MULTIPLY", ramp(math_("ADD", pos.outputs[2], math_("MULTIPLY", noise_(1.7), -.58 * top)), top + ground if ground is not None else -99, -.05 + (ground or 0)), mud)
     streak = math_("MULTIPLY", ramp(noise_(9.0, (1, 1, .06), 3), .50, .72), math_("MULTIPLY", side, .52))
     lie = math_("MULTIPLY", up, math_("ADD", .16, math_("MULTIPLY", ramp(noise_(1.6, detail=2), .30, .72), .36)))
     nook = math_("MULTIPLY", ramp(near, .80, .35), .75)
@@ -815,7 +821,7 @@ def bake_masks(obs, name, size=2048, camo=1024, shade=.6, mud=1.0, ground=0.0, c
     a = run("_Mask", size, samples)
     c = a[..., 0]
     a[..., 0] = .4 * c + .15 * (np.roll(c, 1, 0) + np.roll(c, -1, 0) + np.roll(c, 1, 1) + np.roll(c, -1, 1))
-    if lines or salt:
+    if lines or salt or splash:
         far = N.new("ShaderNodeVectorMath")                         # colours below 0 would be lost
         far.operation = "ADD"
         L.new(geo.outputs["Position"], far.inputs[0])
@@ -823,7 +829,7 @@ def bake_masks(obs, name, size=2048, camo=1024, shade=.6, mud=1.0, ground=0.0, c
         L.new(far.outputs[0], em.inputs[0])
         P = run("_Place", size, 1)
         P[P.max(2) < 1] = np.nan
-        a = draw_lines(a, P - 100, lines, salt)
+        a = draw_lines(a, P - 100, [(k, w * drip if k == "rust" else w, *r) for k, w, *r in lines], salt, splash)
     save_png(a, f"T_Fort_{name}_Mask")
     if camo:
         big = noise_(camo_scale, (1, 1.25, 1.5), 1.6, bend)                 # bend: rounder patches, else they show the lattice of the noise

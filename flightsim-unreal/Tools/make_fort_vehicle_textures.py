@@ -184,6 +184,27 @@ def lamp(key, body, core, ribs=0):
 
 
 lamp("head", (.52, .54, .53), (.38, .38, .34), 34)
+
+
+def reflector(key):
+    """headlamp: silvered bowl with the sky above and the ground below in it, bulb behind its cap, fine flutes of the lens"""
+    x0, y0, x1, y1 = at(key)
+    n = x1 - x0
+    yy, xx = np.mgrid[0:n, 0:n] / n * 2 - 1
+    r, a = np.hypot(xx, yy), np.arctan2(yy, xx)
+    up = smooth(-.35, .35, -yy * np.where(r > .52, 1, -1))
+    v = .34 + .30 * up + .16 * np.cos(a * 2)                  # a bowl shows the picture upside down inside, upright towards the rim
+    v = v * (1 - .30 * smooth(.44, .52, r) * (1 - smooth(.52, .60, r)))
+    v = np.where(r < .15, .16 + .75 * np.exp(-((xx + .05) ** 2 + (yy + .06) ** 2) / .004), v)
+    v = v * (1 + .10 * np.sin(xx * 62)) * (1 - .10 * (np.abs(yy) < .012))
+    v = v + .8 * np.exp(-((xx + .42) ** 2 + (yy + .48) ** 2) / .012)
+    v = v * (1 - .82 * smooth(.90, .97, r))
+    p = np.ones((n, n, 4), np.float32)
+    p[..., :3] = np.clip(v, 0, 1)[..., None] * np.array((.93, .97, 1.0))
+    A.paste(Image.fromarray((p * 255).astype(np.uint8)), (x0, y0))
+
+
+reflector("head")
 lamp("tail", (.30, .018, .012), (.25, .03, .02), 22)
 lamp("amber", (.55, .20, .02), (.30, .16, .03), 22)
 lamp("white", (.60, .60, .56), (.3, .3, .3), 22)

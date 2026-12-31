@@ -9,7 +9,7 @@ One instance of the first two per group of groups.json. Parked rows are instance
 """
 import unreal
 
-RECIPE = 15
+RECIPE = 18
 I = None
 INFO = {}
 SHARED = {}
@@ -40,8 +40,8 @@ def surface(name, T, cloth):
     soft = I["scalar"](m, "Soft", 1, -1600, 2700)                 # width of the sprayed edge between the two colours
     rnd = one_of_many(m, -1600, 2600)
     # x dust, y bare metal, z rust round it, w scratches
-    st = code(m, C4, """float q = K.b + (D.g - .5) * .30 + (E.r - .5) * .16, clean = smoothstep(.07, .30, U.x);
-float dust = (smoothstep(.20, .80, q) * .42 + smoothstep(.70, .86, q) * .46) * lerp(.82, 1.08, D.g) * DA * clean * (R > 0 ? lerp(.25, 1.55, frac(R * 7.31)) : 1);      // soft dust that follows shape and height, caked mud only low down
+    st = code(m, C4, """float q = K.b + (D.g - .5) * .12 + (E.r - .5) * .10, clean = smoothstep(.07, .30, U.x);
+float dust = (smoothstep(.16, .74, q) * .46 + smoothstep(.60, .94, q) * .42) * lerp(.82, 1.08, D.g) * DA * clean * (R > 0 ? lerp(.25, 1.55, frac(R * 7.31)) : 1);      // soft dust that follows shape and height, caked mud only low down
 dust *= lerp(.55, 1, smoothstep(.02, .09, dot(C, .3333)));                       // rubber and other dark things stay darker
 float chip = K.g * .56 + D.g * .42 + (E.r - .5) * .34, on = smoothstep(.2, .4, A);
 float bare = smoothstep(.755, .775, chip) * on * BA, rim = smoothstep(.695, .715, chip) * on;
@@ -53,9 +53,12 @@ p = lerp(p, p * 1.35 + .02, S.w * .5);
 p = lerp(p, float3(.085, .050, .034) * lerp(.7, 1.3, D.r), S.z * .85);
 p = lerp(p, float3(.30, .285, .27), S.y * .8);
 p = lerp(p, DC * lerp(1.0, .48, smoothstep(.30, .62, S.x)) * lerp(.80, 1.14, D.g), S.x);
+p = lerp(p, float3(.155, .066, .028) * lerp(.7, 1.3, D.g), smoothstep(.50, .95, K.g) * smoothstep(.38, .60, K.b) * smoothstep(.2, .4, A) * .72);      // streaks of rust, soft
 """ + ("p *= 1 + (N.x + N.y) * .22 * smoothstep(.0045, .0015, max(length(ddx(W)), length(ddy(W))));            // threads, only where a pixel is finer than they are\n" if cloth else "") + """return p * lerp(.68, 1, sqrt(saturate(K.r))) * lerp(.22, 1, smoothstep(.02, .16, K.r));     // the last factor: joints of the sheets""", -800, 0, **({"N": (n, "RGB"), "W": coords(m, 0, -1100, 1300)} if cloth else {}), SO=soft, C=vc, A=(vc, "A"), CC=cc, M=c, CA=ca, S=st, D=(d, "RGB"), E=(d2, "RGB"), DC=dc, K=(k, "RGB"), V=vary, R=rnd)
     B.out(m, base, P.MP_BASE_COLOR)
     B.out(m, code(m, C1, "return saturate(max(lerp(U.x, .34, S.y * .8) + (((D.r - .5) * .14 + (E.r - .5) * .20 + (K.b - .2) * .25) * V - K.g * .10 - S.w * .06) * smoothstep(.07, .30, U.x), S.x * 1.1));", -800, 300, U=s, S=st, D=(d, "RGB"), E=(d2, "RGB"), K=(k, "RGB"), V=vary), P.MP_ROUGHNESS)
+    # a little of the light that runs about in cabins and under the bodies: neither setting works that out for such small places
+    B.out(m, code(m, C3, "return B * .17 * (1 - .97 * saturate(N));", -400, 1300, B=base, N=B.night_param(m, -700, 1300, "Night")), P.MP_EMISSIVE_COLOR)
     if not cloth:
         B.out(m, code(m, C1, "return saturate(max(1 - U.y, S.y * .8)) * (1 - S.x);", -800, 450, U=s, S=st), P.MP_METALLIC)
     B.out(m, code(m, C1, "return .5 * (1 - S.x * .7) * lerp(.55, 1, K.r);", -800, 600, S=st, K=(k, "RGB")), P.MP_SPECULAR)
@@ -142,10 +145,15 @@ def glass(name, T):
     fr = B.expr(m, unreal.MaterialExpressionFresnel, -900, 300)
     fr.set_editor_property("exponent", 4.0)
     fr.set_editor_property("base_reflect_fraction", 0.05)
-    B.out(m, code(m, I["C1"], "return saturate(.08 + F * .80);", -500, 300, F=fr), P.MP_OPACITY)
+    # UV0 0..1 over the pane: dust along the rim and at the lower edge. UV0 beyond 90: soft shade on the ground below a vehicle (contact() in fort_vehicle_desk)
+    uv, vc = coords(m, 0, -1300, 0), B.expr(m, unreal.MaterialExpressionVertexColor, -900, 150)
+    d = B.sample(m, T["detail"], coords(m, 0, -1300, -200, .8), -900, -200, linear=True)
+    e = code(m, I["C1"], "float2 q = min(U, 1 - U); return U.x > 90 ? 0 : saturate(smoothstep(.07, 0, min(q.x, q.y)) * .20 + smoothstep(.66, 1, U.y) * .20 * lerp(.6, 1.4, D.g));", -700, 0, U=uv, D=(d, "RGB"))
+    B.out(m, code(m, I["C1"], """if (U.x > 90) { float2 q = abs(U - float2(102, 0)); q *= q; return A * (1 - smoothstep(.25, 1, sqrt(sqrt(dot(q * q, 1))))); }
+return saturate(.09 + F * .80 + E);""", -500, 300, F=fr, U=uv, A=(vc, "A"), E=e), P.MP_OPACITY)
     # only the sky in the pane, not lit: a lit pane costs five times as much
     (rv, c), night = sky(m, T, 500), B.night_param(m, -900, 750, "Night")
-    B.out(m, code(m, I["C3"], SKY + "return s * (.045 + F * 1.35) * (1 - .97 * saturate(N));", -500, 500, R=rv, D=(c, "RGB"), F=fr, N=night), P.MP_EMISSIVE_COLOR)
+    B.out(m, code(m, I["C3"], SKY + "return U.x > 90 ? 0 : (s * (.060 + F * 1.35) + float3(.34, .29, .21) * E) * (1 - .97 * saturate(N));", -500, 500, R=rv, D=(c, "RGB"), F=fr, N=night, U=uv, E=e), P.MP_EMISSIVE_COLOR)
     B.finish(m)
     return m
 

@@ -53,7 +53,11 @@ def skin(rings, closed=False, cap0=True, cap1=False):
     return bm
 
 
-def window(p, c, look=PANE, rim=.022, rl=RUBBER, off=.012):
+DARKW = L((.006, .010, .011), .06, chip=0)                       # small port hole that one cannot look through
+CABIN = L((.27, .29, .24), .6, chip=.3)
+
+
+def window(p, c, look=GLASS, rim=.022, rl=RUBBER, off=.012):
     """dark pane on a wall between four corners, with a rubber rim"""
     c = [Vector(q) for q in c]
     n = (c[1] - c[0]).cross(c[3] - c[0]).normalized() * off
@@ -66,6 +70,51 @@ def side_at(x, t, s, off=0.0):
     zk, yc, zc, ys, zs = curve(HULL, x)
     f = t ** (1.0 + .5 * K.sstep(2, 9, x))
     return x, s * (yc + .05 + (ys - yc - .05) * f + off), zc + .05 + (zs - zc - .05) * t
+
+
+def bridge(p, cuts, fx, wy):
+    """hollow bridge with a wheel, console, chairs, chart table, lamp"""
+    rx = lambda z: -1.9 + .25 * (z - 2.28) / 1.44      # noqa: E731
+    ring = lambda z, d, r: [(x, y, z) for x, y in rrect((rx(z) + fx(z)) / 2, 0, fx(z) - rx(z) - 2 * d, 2 * (wy(z) - d), r, 4)]      # noqa: E731
+    for y in (.12, .74):                                                                          # two windows aft
+        q = [(rx(2.9), y + .50, 2.90), (rx(2.9), y, 2.90), (rx(3.45), y, 3.45), (rx(3.45), y + .50, 3.45)]
+        cuts.append(through(q, .16))
+        pane(p, q, .018, -.012)
+    bm = hollow(stack([ring(2.28, 0, .18), ring(3.72, 0, .18)]), [stack([ring(2.32, .055, .14), ring(3.67, .055, .14)])] + cuts)
+    p.add(bm, lambda c, n: CABIN if n.dot(c - Vector((.35, 0, 3.0))) < 0 else GREY, recalc=False)
+    for s in (1, -1):                                                                             # welds round the bridge
+        for x in (-.14, 1.02):
+            p.line([(x, s * wy(2.36), 2.36), (x, s * wy(3.68), 3.68)], .02, "weld")
+    p.box(-1.75, 2.28, -1.28, 1.28, 2.325, 2.345, DECK, 0)
+    p.hull([(1.72, -1.22, 2.34), (2.34, -1.22, 2.34), (2.34, 1.22, 2.34), (1.72, 1.22, 2.34), (1.66, -1.22, 2.66), (2.38, -1.22, 2.80), (2.38, 1.22, 2.80), (1.66, 1.22, 2.66)], L((.13, .14, .12), .6, chip=.4), .02)
+    for y in (.62, -.62):
+        n_ = Vector((-.19, 0, 1)).normalized()
+        p.decal(Vector((2.0, y, 2.732)), (0, -1, 0), Vector((1, 0, .19)).normalized(), .80, .42, "dash" if y > 0 else "panel", off=.006)
+    p.box(1.90, 2.16, -.24, .24, 2.72, 3.02, BLACK, .02)                                           # screen of the radar
+    p.decal((1.898, 0, 2.87), (0, -1, 0), (0, 0, 1), .40, .22, "dash", off=.004)
+    was = p.m
+    p.m = was @ T((1.60, .62, 2.86)) @ RY(-24)                                                     # wheel
+    p.tube([(0, .24 * math.cos(a), .24 * math.sin(a)) for a in (math.pi / 10 * i for i in range(20))], .018, TEAK, 6, closed=True)
+    for i in range(3):
+        a = 2 * math.pi * i / 3 + .5
+        p.tube([(0, 0, 0), (0, .24 * math.cos(a), .24 * math.sin(a))], .010, BRASS, 5)
+    p.lathe([(.045, -.02), (.045, .02), (0, .03)], BRASS, rot=ALONG_X, sides=12)
+    p.m = was
+    p.tube([(1.60, .62, 2.86), (1.80, .62, 2.74)], .022, BLACK, 7)
+    for i, y in enumerate((-.10, -.22)):                                                          # levers of the engines
+        p.tube([(1.78, y, 2.68), (1.70 - .06 * i, y, 2.86)], .010, STEEL, 5)
+        p.ball((1.70 - .06 * i, y, 2.87), .024, RED, seg=8)
+    for y in (.62, -.62):
+        p.lathe([(.16, 0), (.16, .02), (.04, .05), (.035, .42)], IRON, (.98, y, 2.345), ALONG_Z, 12)
+        seat(p, 1.24, y, 2.86, .48, L((.30, .11, .03), .6, chip=0), IRON, .56)
+    p.box(-1.60, -.75, .10, 1.24, 2.95, 2.99, TEAK, .008)                                          # chart table with a chart, mug, lamp
+    p.box(-1.60, -.78, .14, 1.22, 2.345, 2.95, CABIN, .01)
+    p.box(-1.50, -.86, .30, 1.10, 2.99, 2.996, CREAM, 0)
+    p.lathe([(.035, 0), (.040, .09), (.036, .09), (.032, .01), (0, .01)], RED, (-.90, .22, 2.995), ALONG_Z, 10)
+    p.box(-1.62, -1.32, -1.22, -.30, 2.345, 3.30, L((.17, .19, .15), .6, chip=.4), .02)              # locker
+    p.lamp((.4, 0, 3.665), (0, 0, -1), .10, "white", BLACK, .01, .04, 12)
+    p.tube([(1.5, -1.20, 3.60), (1.5, 1.20, 3.60)], .012, STEEL, 5)
+    p.lathe([(.07, 0), (.045, .10), (.02, .13), (0, .14)], BRASS, (1.5, -.30, 3.46), ALONG_Z, 10)      # bell
 
 
 def boat(p):
@@ -114,7 +163,7 @@ def boat(p):
         p.sheet(rows, GREY, .025)
         p.tube([(x, s * (curve(HULL, x)[3] - .005), curve(HULL, x)[4] + .37 * K.sstep(4.8, 6.5, x)) for x in fw], .028, GREY, 6)
         rl = [(x, s * (curve(HULL, x)[3] - .12), curve(HULL, x)[4] + .05) for x in (-9.3, -7.5, -5.6, -3.7, -1.8, .1, 2.0, 3.9, 5.2)]
-        p.rail(rl, .92, L((.50, .52, .50), .5, .3, chip=0), 1.9, .018, 3)
+        p.rail(rl, .92, L((.50, .52, .50), .5, .3, chip=0), 1.9, .025, 3)
         for x in (-8.6, -2.9, 1.2, 4.5, 7.6):                                                   # bollards, tyres hung out
             ys, zs = curve(HULL, x)[3:5]
             for d in (-.11, .11):
@@ -141,28 +190,34 @@ def boat(p):
         a, b = rrect((x0 + x1) / 2, 0, x1 - x0, 2 * w0, r, n), rrect((x0 + lean0 + x1 + lean1) / 2, 0, x1 + lean1 - x0 - lean0, 2 * w1, r, n)
         p.loft([[(x, y, z0) for x, y in a], [(x, y, z1) for x, y in b]], look, caps=(False, True))
     house(-4.7, 3.6, 1.55, 1.48, 1.10, 2.30, GREY, .10, -.35)
-    house(-1.9, 2.4, 1.36, 1.44, 2.28, 3.72, GREY, .25, .28)
     p.loft([[(x, y, z) for x, y in rrect(.38 + (.0), 0, 4.95 - q, 3.20 - q, .22, 4)] for z, q in ((3.70, .10), (3.74, 0), (3.80, 0), (3.84, .12))], GREY_D)
     fx = lambda z: 2.4 + .28 * (z - 2.28) / 1.44      # noqa: E731
     wy = lambda z: 1.36 + .08 * (z - 2.28) / 1.44      # noqa: E731
+    cuts = []
     for i in range(3):
         y0 = -1.12 + i * .78
-        window(p, [(fx(2.78), y0, 2.78), (fx(2.78), y0 + .68, 2.78), (fx(3.50), y0 + .68, 3.50), (fx(3.50), y0, 3.50)])
+        q = [(fx(2.78), y0, 2.78), (fx(2.78), y0 + .68, 2.78), (fx(3.50), y0 + .68, 3.50), (fx(3.50), y0, 3.50)]
+        cuts.append(through(q, .14))
+        pane(p, q, .020, -.012)
+        p.tube(loop([Vector(v) + Vector((.012, 0, 0)) for v in q], .05, 3), .018, GREY, 6, closed=True)
         p.tube([(fx(2.78) + .03, y0 + .20, 2.80), (fx(3.3) + .035, y0 + .46, 3.30)], .010, RUBBER, 4)
     for s in (1, -1):
         for i in range(3):
             x0 = -.95 + i * 1.02
             if i == 0:                                                                            # door of the bridge
                 y = wy(2.9) * s
-                p.box(x0 - .10, x0 + .60, y - .03, y + .03, 2.32, 3.58, GREY, .012)
+                for a_, b_, z0_, z1_ in ((-.10, .60, 2.32, 2.98), (-.10, .60, 3.47, 3.58), (-.10, .03, 2.96, 3.49), (.47, .60, 2.96, 3.49)):
+                    p.box(x0 + a_, x0 + b_, y - .03, y + .03, z0_, z1_, GREY, .008)
                 q = [(x0 + .05, s * (wy(3) + .03), 3.0), (x0 + .45, s * (wy(3) + .03), 3.0), (x0 + .45, s * (wy(3.45) + .03), 3.45), (x0 + .05, s * (wy(3.45) + .03), 3.45)]
                 p.handle((x0 + .50, s * (wy(2.9) + .03), 2.80), (x0 + .50, s * (wy(2.9) + .03), 2.95), (0, s * .04, 0), BLACK, .010)
             else:
                 q = [(x0, s * wy(2.78), 2.78), (x0 + .86, s * wy(2.78), 2.78), (x0 + .86, s * wy(3.5), 3.50), (x0, s * wy(3.5), 3.50)]
-            window(p, q if s < 0 else [q[1], q[0], q[3], q[2]])
+            q = q if s < 0 else [q[1], q[0], q[3], q[2]]
+            cuts.append(through(q, .16))
+            pane(p, q, .020, .0 if i == 0 else -.012)
         for x in (-3.9, -3.1, -2.3, 1.6, 2.4):                                                  # port holes of the cabins
             p.lathe([(.17, 0), (.17, .03), (.135, .04), (.13, .02), (0, .02)], BRASS, (x, s * (1.525 - .03 * (x > 3)), 1.78), RZ(0 if s > 0 else 180), 18)
-            p.lathe([(.13, 0), (0, .004)], PANE, (x, s * 1.55, 1.78), RZ(0 if s > 0 else 180), 16)
+            p.lathe([(.13, 0), (0, .004)], DARKW, (x, s * 1.55, 1.78), RZ(0 if s > 0 else 180), 16)
         p.decal((-.30, s * 1.525, 1.78), (-s, 0, 0), (0, 0, 1), .80, .80, "emblem", off=.03)
         p.tube([(-4.4, s * 1.55, 2.08), (3.2, s * 1.55, 2.08)], .014, STEEL, 6)
         p.m, was = p.m @ T((-1.35, s * 1.50, 2.72)) @ RX(8 * -s), p.m                         # life ring
@@ -175,6 +230,7 @@ def boat(p):
         for x in (-3.75, -3.05):
             p.box(x - .03, x + .03, s * 1.02 - .27, s * 1.02 + .27, 2.28, 2.45, GREY_D, .004)
         p.lamp((.9, s * 1.60, 3.55), (0, s, 0), .05, "tail" if s > 0 else "white", BLACK, .01, .05, 10)
+    bridge(p, cuts, fx, wy)
     # what a yard would add: flanges with weld beads, frames round the windows, bolted plates, lids over the port holes, gutters, dogs, pipes
     wl = lambda z: 1.55 - .07 * (z - 1.10) / 1.20      # noqa: E731
     for (x0, x1, w, z, r_) in ((-4.66, 3.48, 1.545, 1.30, .18), (-1.88, 2.42, 1.375, 2.335, .18)):
@@ -322,6 +378,45 @@ def boat(p):
     p.tube([(-9.35, 0, 1.15), (-9.75, 0, 2.7)], .022, TEAK, 6)
 
 
+HAWSER = L((.17, .125, .065), .95, chip=0)
+
+
+def gangway(p, a, b, w=.42, posts=1.1):
+    """light bridge between two points: frame, battens, posts with a rope for the hand, rollers at the lower end"""
+    a, b = Vector(a), Vector(b)
+    d = (b - a).normalized()
+    s = Vector((0, 0, 1)).cross(d).normalized()
+    up, ln = d.cross(s), (b - a).length
+    for k in (-1, 1):
+        p.tube([a + s * k * w, b + s * k * w], .038, STEEL, 6)
+        p.tube([a + s * k * w - up * .16, b + s * k * w - up * .16], .022, STEEL, 5)
+        n = max(2, round(ln / posts))
+        for i in range(n + 1):
+            q = a + d * ln * i / n + s * k * w
+            p.tube([q - up * .16, q + Vector((0, 0, .98))], .018, STEEL, 5)
+            if i < n:
+                e = a + d * ln * (i + 1) / n + s * k * w
+                p.tube([q - up * .16, e], .012, STEEL, 4)
+                for h in (.52, .97):
+                    p.tube([q + Vector((0, 0, h)), (q + e) / 2 + Vector((0, 0, h - .05)), e + Vector((0, 0, h))], .013, ROPE, 5)
+    n = round(ln / .30)
+    for i in range(n):
+        q = a + d * ln * (i + .5) / n
+        p.hull([q + d * x * .135 + s * y * (w - .02) + up * z for x, y, z in ((-1, -1, .02), (1, -1, .02), (1, 1, .02), (-1, 1, .02), (-1, -1, .05), (1, -1, .05), (1, 1, .05), (-1, 1, .05))], TEAK, 0)
+    p.tube([b - s * w, b + s * w], .05, RUBBER, 8)
+
+
+def alongside(p):
+    """between boat and quay: thick fenders on chains, gangway from the quay to the deck behind the bridge"""
+    for x in (-5.7, .6, 3.6):
+        y = -(curve(HULL, x)[3] + .13 + .34)
+        p.lathe([(0, -.70), (.20, -.68), (.33, -.55), (.34, 0), (.33, .55), (.20, .68), (0, .70)], RUBBER, (x, y, .55), ALONG_X, 16)
+        for k in (-.36, .36):
+            p.lathe([(.352, -.04), (.352, .04)], IRON, (x + k, y, .55), ALONG_X, 16)
+            p.tube([(x + k, y, .90), (x + k * 1.2, -3.12, 2.6), (x + k * 1.2, -3.22, 3.23), (x + k * 1.2, -3.62, 3.25)], .022, IRON, 5)
+    gangway(p, (-2.42, -3.62, 3.27), (-2.42, -1.12, 2.36), .30, .85)
+
+
 def mooring(p):
     """four lines from the bollards of the boat to those of the quay (Tools/fort_outside.py quay: every 10 m, 1.3 m behind the edge, top 3 m above the water); the boat lies 3.15 m off"""
     off, top = 3.15, 3.0
@@ -338,12 +433,13 @@ def mooring(p):
         n = 12
         line += [a.lerp(k, i / n) - Vector((0, 0, sag * 4 * (i / n) * (1 - i / n))) for i in range(1, n)]
         line += [k, end + Vector((-d * .10, .20, 0))]
-        p.tube(line, .024, ROPE, 5)
+        p.tube(line, .036, HAWSER, 6)
         for r, c, h in ((.235, end, 0), (.235, end, .045)):                                         # the eye round the bollard
-            p.tube([(c.x + r * math.cos(q), c.y + r * math.sin(q), c.z - .02 + h * (1 + math.cos(q)) / 2) for q in (math.pi / 7 * i for i in range(14))], .024, ROPE, 5, closed=True)
+            p.tube([(c.x + r * math.cos(q), c.y + r * math.sin(q), c.z - .02 + h * (1 + math.cos(q)) / 2) for q in (math.pi / 7 * i for i in range(14))], .036, HAWSER, 6, closed=True)
         for h in (.09, .13):
             q0 = (bx, -(ys - .26), zs + .04 + h)
-            p.tube([(q0[0] + .17 * math.cos(q), q0[1] + .075 * math.sin(q), q0[2]) for q in (math.pi / 6 * i for i in range(12))], .022, ROPE, 5, closed=True)
+            p.tube([(q0[0] + .17 * math.cos(q), q0[1] + .075 * math.sin(q), q0[2]) for q in (math.pi / 6 * i for i in range(12))], .034, HAWSER, 6, closed=True)
+    alongside(p)
 
 
 def boat_radar(p):
@@ -505,30 +601,59 @@ def submarine(p):
         if k not in sl:
             sl[k] = g.uniform(.97, 1.04)
         return TILE.but(colour=tuple(v * sl[k] * 1.12 for v in TILE.colour), chip=.24)
-    p.add(skin([foil(a, b, w, z) for z, a, b, w in levels], True, False, True), stile)
+    panes = []
+    for s in (1, -1):
+        for i in range(5):
+            x0 = 9.30 - i * .40
+            q = []
+            for x, z in ((x0, 6.08), (x0 - .30, 6.08), (x0 - .30, 6.50), (x0, 6.50)):
+                lv = next((A, B) for A, B in zip(levels, levels[1:]) if A[0] <= z <= B[0])
+                t = (z - lv[0][0]) / (lv[1][0] - lv[0][0])
+                f = foil(*(lv[0][j] + (lv[1][j] - lv[0][j]) * t for j in (1, 2, 3)), z, 60)[:61]
+                k = next(j for j in range(60) if f[j][0] >= x >= f[j + 1][0])
+                e = (f[k][0] - x) / max(1e-6, f[k][0] - f[k + 1][0])
+                q.append((x, s * (f[k][1] + (f[k + 1][1] - f[k][1]) * e), z))
+            q = q if s > 0 else [q[1], q[0], q[3], q[2]]
+            panes.append(q)
+            pane(p, q, .020, .004)
+            fr = [Vector(v) + Vector((0, s * .012, 0)) for v in q]
+            p.tube(loop([v + (v - sum(fr, Vector()) / 4) * .16 for v in fr], .05, 3), .022, TILE.but(colour=(.055, .060, .055), chip=.6), 6, closed=True)
+            low = min(q, key=lambda v: (v[2], v[0]))
+            p.run((low[0] + .05, low[1], 6.04), (low[0] + .05, low[1] + s * .02, 6.04 - g.uniform(.3, .9)), .05)
+            p.run((low[0] + .24, low[1], 6.04), (low[0] + .24, low[1] + s * .02, 6.04 - g.uniform(.2, .6)), .03)
+    def inner(z):
+        """outline of the room: the skin of the tower, 7 cm further in"""
+        A, B = next((A, B) for A, B in zip(levels, levels[1:]) if A[0] <= z <= B[0])
+        t = (z - A[0]) / (B[0] - A[0])
+        f = foil(*(A[j] + (B[j] - A[j]) * t for j in (1, 2, 3)), z, 60)[:61]
+        h = []
+        for i in range(12):
+            x = 9.60 - 2.9 * (i / 11) ** 1.3
+            k = next(j for j in range(60) if f[j][0] >= x >= f[j + 1][0])
+            h.append((x, f[k][1] + (f[k + 1][1] - f[k][1]) * (f[k][0] - x) / max(1e-6, f[k][0] - f[k + 1][0]) - .07, z))
+        return h + [(x, -y, z_) for x, y, z_ in h[::-1]]
+    room = stack([inner(z) for z in (5.45, 5.7, 6.1, 6.5, 6.72)])
+    p.add(hollow(skin([foil(a, b, w, z) for z, a, b, w in levels], True, True, True), [room] + [through(q, .30) for q in panes]), lambda c, nn: CABIN if 5.4 < c.z < 6.75 and 6.6 < c.x < 9.65 and nn.dot(c - Vector((8.3, 0, 6.1))) < 0 else stile(c, nn), recalc=False)
+    p.lamp((8.4, 0, 6.71), (0, 0, -1), .09, "white", BLACK, .01, .04, 12)                          # inside: console, wheel, chart, chair
+    p.box(8.75, 9.15, -.34, .34, 5.46, 6.02, L((.13, .14, .12), .6, chip=.4), .03)
+    p.decal((8.747, 0, 5.90), (0, -1, 0), (0, 0, 1), .60, .20, "dash", off=.004)
+    p.tube([(8.62, .17 * math.cos(a), 6.02 + .17 * math.sin(a)) for a in (math.pi / 8 * i for i in range(16))], .014, BRASS, 6, closed=True)
+    p.tube([(8.62, 0, 6.02), (8.78, 0, 5.92)], .016, BLACK, 6)
+    seat(p, 8.25, 0, 5.95, .44, L((.30, .11, .03), .6, chip=0), IRON, .48)
     for z in (2.9, 3.8, 4.9, 5.8, 6.5):                                                          # joints of the tiles
         k = max(i for i, q in enumerate(levels) if q[0] <= z)
         t = (z - levels[k][0]) / (levels[k + 1][0] - levels[k][0])
         a, b, w = (levels[k][i] + (levels[k + 1][i] - levels[k][i]) * t for i in (1, 2, 3))
-        p.line(foil(a, b, w, z, 18), .016, closed=True)
+        p.line(foil(a, b, w, z, 18), .026, "weld", closed=True)
     for i in (3, 4, 5, 6, 7, 8, 9):
         for s in (1, -1):
-            p.line([foil(a, b, w, z)[i if s > 0 else -i] for z, a, b, w in levels], .016)
+            p.line([foil(a, b, w, z)[i if s > 0 else -i] for z, a, b, w in levels], .024, "weld")
     # low fin that joins the casing with the upper rudder
     p.add(skin([[(x, w, -1.3), (x, w, zt - .16), (x, w * .45, zt), (x, -w * .45, zt), (x, -w, zt - .16), (x, -w, -1.3)] for x, w, zt in ((-20.6, .42, 1.12), (-22.5, .34, .98), (-24.4, .24, .84), (-26.0, .14, .72), (-27.0, .04, .62))], True, True, True), lambda c, n_: TILE.but(chip=.4))
     # cockpit on top: rim, instruments, two seats; windows below its front edge
     p.box(7.0, 9.0, -.46, .46, 6.92, 7.012, GAP, .0)
     p.tube(bend([(7.0, -.48, 7.03), (9.02, -.48, 7.03), (9.02, .48, 7.03), (7.0, .48, 7.03), (7.0, -.40, 7.03)], .15, 3), .04, RUBBER, 6)
-    p.panel([(9.15, -.42, 7.0), (9.15, .42, 7.0), (8.98, .38, 7.42), (8.98, -.38, 7.42)], PANE, .006)
-    for i in range(4):
-        for s in (1, -1):
-            t0 = .30 + i * .52
-            q = []
-            for x, z in ((9.35 - t0 * .75, 6.18), (9.35 - t0 * .75 - .28, 6.18), (9.35 - t0 * .75 - .28, 6.46), (9.35 - t0 * .75, 6.46)):
-                f = foil(2.13, 9.84, .925, z, 40)[:41]
-                k = min(range(len(f) - 1), key=lambda j: abs(f[j][0] - x))
-                q.append((x, s * f[k][1], z))
-            window(p, q if s > 0 else [q[1], q[0], q[3], q[2]], rim=.018, off=.02)
+    p.panel([(9.15, -.42, 7.0), (9.15, .42, 7.0), (8.98, .38, 7.42), (8.98, -.38, 7.42)], GLASS, .0)
     for s in (1, -1):                                                                          # planes on the sail
         rows = []
         for y, x0, x1, t in ((.80, 6.6, 8.6, .13), (1.8, 6.85, 8.45, .10), (3.3, 7.25, 8.25, .06), (3.42, 7.45, 8.1, .02)):
@@ -553,6 +678,43 @@ def submarine(p):
             z = 2.45 + i * .46
             a, b = on(3.25, z), on(3.65, z)
             p.tube(bend([(3.25, a[1] - s * .03, z), (3.25, a[1] + s * .12, z), (3.65, b[1] + s * .12, z), (3.65, b[1] - s * .03, z)], .04, 2), .016, STEEL, 6)
+        # what a yard adds to the tower: door with clips, bolted plates, hand rails, lamp, rust below all of it
+        def plate(x0, x1, z0, z1, h, look, n_=5):
+            """raised piece that follows the curve of the tower"""
+            rows = []
+            for z, o in ((z0, -.01), (z0 + h, h), ((z0 + z1) / 2, h), (z1 - h, h), (z1, -.01)):
+                rows.append([Vector(on(x0 + (x1 - x0) * i / n_, z)) + Vector((0, s * ((o if 0 < i < n_ else -.01) - .012), 0)) for i in range(n_ + 1)])
+            bm = K.bmesh.new()
+            v = [[bm.verts.new(q) for q in r] for r in rows]
+            for A, B in zip(v, v[1:]):
+                for i in range(n_):
+                    bm.faces.new((A[i], A[i + 1], B[i + 1], B[i]) if s < 0 else (B[i], B[i + 1], A[i + 1], A[i]))
+            p.add(bm, look, recalc=False)
+        PL_ = TILE.but(colour=(.040, .044, .042), chip=.7)
+        plate(5.95, 6.75, 2.35, 3.95, .035, PL_)
+        for z in (2.60, 3.15, 3.70):
+            for x in (6.02, 6.68):
+                e = Vector(on(x, z)) + Vector((0, s * .035, 0))
+                p.tube([e - Vector((.07, 0, .03)), e + Vector((.07, 0, .03))], .016, STEEL, 6)
+        e = Vector(on(6.35, 3.25)) + Vector((0, s * .06, 0))
+        p.tube([e + Vector((.13 * math.cos(a), 0, .13 * math.sin(a))) for a in (math.pi / 7 * i for i in range(14))], .014, BRASS, 6, closed=True)
+        p.tube([e - Vector((.13, 0, 0)), e + Vector((.13, 0, 0))], .010, BRASS, 5)
+        for x0, x1, z0, z1 in ((8.55, 9.25, 4.0, 4.9), (2.75, 3.10, 5.4, 6.3), (3.95, 4.75, 2.2, 2.75), (8.3, 9.2, 2.0, 2.5), (6.9, 7.7, 5.05, 5.75)):
+            plate(x0, x1, z0, z1, .022, PL_, 4)
+            p.bolts([Vector(on(x0 + (x1 - x0) * u, z0 + (z1 - z0) * v)) + Vector((0, s * .012, 0)) for u, v in ((.10, .12), (.5, .12), (.90, .12), (.10, .88), (.5, .88), (.90, .88), (.1, .5), (.9, .5))], (0, s, 0), IRON, .018, .014)
+            for u in (.2, .7):
+                x = x0 + (x1 - x0) * u
+                p.run(on(x, z0), on(x + .02, max(1.95, z0 - g.uniform(.5, 1.4))), .07)
+        for z in (3.55, 5.92):                                                                    # hand rails round the tower
+            q = [Vector(on(x, z)) + Vector((0, s * .09, 0)) for x in (2.6 + .45 * i for i in range(15 if z < 5 else 9))]
+            p.tube(q, .018, STEEL, 6)
+            for v in q[::2]:
+                p.tube([v, v - Vector((0, s * .10, 0))], .012, STEEL, 5)
+                p.run(v - Vector((0, s * .09, 0)), v - Vector((0, s * .09, g.uniform(.3, .9))), .035)
+        e = Vector(on(5.6, 6.25))
+        p.lamp(e, (0, s, 0), .09, "tail" if s > 0 else "white", BLACK, .014, .05, 14)
+        for x in (7.0, 7.6, 8.2):                                                                 # from the root of the plane
+            p.run(on(x, 4.44), on(x + .03, 4.44 - g.uniform(.6, 1.5)), .08)
         # rails beside the sail and draught marks
         p.rail([(-7.5, s * 1.22, 2.1), (-1.0, s * 1.24, 2.1)], 1.0, STEEL, 1.6, .018, 3)
     masts = [(6.45, 0, 10.4, .095, "eye"), (5.75, .22, 9.5, .075, "eye"), (5.0, -.05, 9.2, .17, "snort"), (4.2, .18, 8.7, .10, "dome"), (3.5, -.10, 9.9, .035, "whip")]
@@ -561,7 +723,7 @@ def submarine(p):
         p.tube([(x, y, 6.9), (x, y, z)], r, STEEL.but(colour=(.27, .28, .27), rough=.4) if k == "eye" else TILE.but(colour=(.06, .065, .062)), 12)
         if k == "eye":
             p.lathe([(r * 1.15, 0), (r * 1.2, .10), (r * 1.2, .42), (r * .6, .50), (0, .51)], TILE.but(colour=(.045, .05, .048)), (x, y, z), ALONG_Z, 12)
-            p.lathe([(r * .7, 0), (r * .7, .02), (0, .03)], PANE, (x + r * 1.17, y, z + .28), ALONG_X, 12)
+            p.lathe([(r * .7, 0), (r * .7, .02), (0, .03)], DARKW, (x + r * 1.17, y, z + .28), ALONG_X, 12)
         elif k == "snort":
             p.lathe([(.24, 0), (.27, .06), (.27, .40), (.16, .55), (0, .58)], TILE.but(colour=(.05, .055, .05)), (x, y, z - .1), ALONG_Z, 16)
             p.decal((x + .272, y, z + .12), (0, 1, 0), (0, 0, 1), .22, .10, "grille", off=.004)
@@ -616,6 +778,22 @@ def submarine(p):
     p.ball((8.55, -.30, 7.13), .13, D, (1.25, 1, .85), 12)
     p.ball((8.66, -.30, 7.29), .085, D, seg=10)
     p.hull([(8.73, -.33, 7.27), (8.80, -.32, 7.27), (8.80, -.28, 7.27), (8.73, -.27, 7.27), (8.73, -.33, 7.295), (8.80, -.32, 7.28), (8.80, -.28, 7.28), (8.73, -.27, 7.295)], ORANGE, 0)
+    # made fast: lines to the bollards of the pen (Tools/fort_inside.py pen: every 15 m, 1.3 m behind the edge), gangway to its floor
+    for s in (1, -1):
+        for bx, qx, sag in ((21.0, 36.0, .75), (13.0, 6.0, .50), (-9.0, 6.0, .75), (-17.5, -24.0, .55)):
+            w, z = curve(CAS, bx)
+            a, b = Vector((bx, s * (w - .30), z + .16)), Vector((qx, s * 13.3, 2.30))
+            k = a.lerp(b, (12.1 - w) / (13.3 - w)) * 1.0
+            k.z = 2.24
+            e = Vector(section(bx + (.7 if qx > bx else -.7))[3 if s > 0 else -4]) + Vector((0, s * .06, .05))
+            line = [a, e] + [e.lerp(k, i / 14) - Vector((0, 0, sag * 4 * (i / 14) * (1 - i / 14))) for i in range(1, 14, 2)] + [k, b + (k - b).normalized() * .24]
+            p.tube(line, .040, HAWSER, 6)
+            for h in (0, .06):
+                p.tube([(b.x + .235 * math.cos(q), b.y + .235 * math.sin(q), b.z - .03 + h * (1 + math.cos(q)) / 2) for q in (math.pi / 5 * i for i in range(10))], .038, HAWSER, 5, closed=True)
+            for h in (.09, .20):
+                p.tube([(bx + .36 * math.cos(q), a.y + .13 * math.sin(q), z + h) for q in (math.pi / 6 * i for i in range(12))], .042, HAWSER, 5, closed=True)
+    gangway(p, (11.8, -12.9, 2.10), (11.8, -.75, 2.16), .42, 1.35)
+    p.decal((11.8, -12.86, 2.62), (1, 0, 0), (0, 0, 1), .52, .52, "danger", off=.02)
     # name along the casing: follows the slope of its side
     for s in (1, -1):
         a, b = Vector(section(13.6)[1 if s > 0 else -2]), Vector(section(13.6)[2 if s > 0 else -3])

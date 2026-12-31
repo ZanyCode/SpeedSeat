@@ -20,6 +20,7 @@ def arch(cx, r, a0, a1, z0=.38, n=10):
 def car(p):
     """boxy open tourer with pressed ribs, folding screen, folded hood, spare wheel on the nose"""
     frame(p, -1.80, 1.75, .33, .36, .46, (-1.6, -.6, .4, 1.5))
+    contact(p, [(x, s * .70, .45, .22, .80) for x in (1.22, -1.18) for s in (1, -1)] + [(0, 0, 1.95, .85, .50)])
     for x in (1.22, -1.18):
         axle(p, x, .38, .56, .045)
         springs(p, x, .47, .42, .8, 4)
@@ -488,10 +489,10 @@ def trailer_covered(p):
         n = 114
         ys = [-1.14 + 2.28 * j / n for j in range(n + 1)]
         h = [max(top(x + d, y + e) for d in (-.02, 0, .02) for e in (-.012, 0, .012)) for y in ys]
-        for k in range(60):
+        for k in range(7):                                                                    # taut over folds, but it lies on the cloth in the hollows
             for j in range(1, n):
                 h[j] = max(h[j], (h[j - 1] + h[j + 1]) / 2)
-        lift = [.011 * min(5, math.hypot(1, (h[min(j + 1, n)] - h[max(j - 1, 0)]) / (ys[min(j + 1, n)] - ys[max(j - 1, 0)]))) for j in range(n + 1)]      # half the rope, square to the slope
+        lift = [.006 * min(3, math.hypot(1, (h[min(j + 1, n)] - h[max(j - 1, 0)]) / (ys[min(j + 1, n)] - ys[max(j - 1, 0)]))) for j in range(n + 1)]      # half the rope, square to the slope
         pts = [Vector((x, y, z + l)) for y, z, l in zip(ys, h, lift)]
         keep = [pts[0]]                                                                         # only the bends
         for a, b in zip(pts[1:], pts[2:]):

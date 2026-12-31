@@ -142,7 +142,7 @@ def bonnet(p):
         p.lamp((3.20, s * 1.08, 1.37), (1, 0, 0), .05, "amber", OLIVE, .010, .06, 12)
         for k in (-.06, 0, .06):                                                                   # guard before the lamp
             p.tube(bend([(3.30, s * .86 + k, 1.21), (3.40, s * .86 + k, 1.22), (3.40, s * .86 + k, 1.46), (3.30, s * .86 + k, 1.47)], .03, 2), .006, BLACK, 5, cap=False)
-        p.tube([(3.28, s * 1.17, 1.05), (3.30, s * 1.19, 1.62)], .008, BLACK, 5)                       # width markers
+        p.tube([(3.262, s * 1.135, .975), (3.275, s * 1.150, 1.05), (3.30, s * 1.19, 1.62)], .008, BLACK, 5)                       # width markers
         p.ball((3.30, s * 1.19, 1.63), .022, CREAM, seg=8)
 
 
@@ -477,7 +477,8 @@ def load(p):
     p.tube([(-1.95, .16, z + 1.36), (.52, .02, z + 1.38)], .014, WOODC, 6)
     # straps over the load
     for x in (-.55, -1.60):
-        pts = [(x, 1.25, z + .16), (x, 1.25, z + .60), (x, 1.20, z + .635), (x, 1.05, z + .76), (x + .02, .72, z + (1.32 if x > -1 else 1.19)), (x, -.55, z + (1.32 if x > -1 else .82)), (x, -1.02, z + .76), (x, -1.20, z + .635), (x, -1.25, z + .60), (x, -1.25, z + .16)]
+        over = ((1.05, .76), (.72, 1.32), (-.50, 1.32), (-.62, .80), (-1.02, .79)) if x > -1 else ((1.04, .75), (.82, 1.18), (.18, 1.18), (.12, .74), (-.02, .57), (-.96, .57))      # lies on the crates from edge to edge
+        pts = [(x, y, z + h) for y, h in ((1.25, .16), (1.25, .60), (1.20, .635), *over, (-1.20, .635), (-1.25, .60), (-1.25, .16))]
         p.tube(pts, .020, ROPE.but(colour=(.30, .17, .05)), 4, flat=.25, cap=False)
 
 
@@ -593,6 +594,7 @@ def numbers(p):
 def body(kind):
     def make(p):
         chassis(p)
+        contact(p, [(x, s * 1.0, .66, .32, .80) for x in (2.55, -1.35, -2.65) for s in (1, -1)] + [(-.10, 0, 3.7, 1.25, .50)])
         bonnet(p)
         cab(p)
         # spare wheel behind the cab
