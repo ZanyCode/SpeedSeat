@@ -5,6 +5,7 @@
 #include "CessnaPawn.h"
 #include "ControlRows.h"
 #include "FlightMap.h"
+#include "FortLaunchers.h"
 #include "FortState.h"
 #include "HudStyle.h"
 #include "HudText.h"
@@ -29,7 +30,7 @@ namespace
 	constexpr float PanelW = 404.f, PanelH = 126.f, Margin = 24.f;       // the instruments in the corners (FlightHUD.cpp)
 
 	/** "von links": eight directions as the pilot sees them, 0 = ahead, clockwise. */
-	const TCHAR* const From[8] = { TEXT("von vorn"), TEXT("von rechts vorn"), TEXT("von rechts"), TEXT("von rechts hinten"), TEXT("von hinten"), TEXT("von links hinten"), TEXT("von links"), TEXT("von links vorn") };
+	const TCHAR* const FromWhere[8] = { TEXT("von vorn"), TEXT("von rechts vorn"), TEXT("von rechts"), TEXT("von rechts hinten"), TEXT("von hinten"), TEXT("von links hinten"), TEXT("von links"), TEXT("von links vorn") };
 
 	FString Km(double Cm)
 	{
@@ -158,9 +159,9 @@ void AFlightHUD::DrawFightWarning(ACessnaPawn* P)
 	const FFight& Now = Fight;
 	if (!F || P->Model.bCrashed) return;
 	CSV_SCOPED_TIMING_STAT(FortHud, Warning);
-	if (Now.Hit > 3.2f)      // the edges of the picture turn red once
+	if (Now.Hit > 2.8f)      // the edges of the picture turn red once
 	{
-		const float A = (Now.Hit - 3.2f) / 0.8f * 0.55f, W = FullW * Scale, H = FullH * Scale, D = 150.f * Scale;
+		const float A = FMath::Min((Now.Hit - 2.8f) / 0.8f, 1.f) * 0.80f, W = FullW * Scale, H = FullH * Scale, D = 190.f * Scale;
 		const FLinearColor C = Fade(Warn, A), O = Fade(Warn, 0.f);
 		FCanvasPen Pen;
 		Pen.Quad({ 0, 0 }, C, { W, 0 }, C, { W - D, D }, O, { D, D }, O);
@@ -169,6 +170,8 @@ void AFlightHUD::DrawFightWarning(ACessnaPawn* P)
 		Pen.Quad({ W, 0 }, C, { W, H }, C, { W - D, H - D }, O, { W - D, D }, O);
 		Pen.Flush(Canvas);
 	}
+	// a hit is told alone, then the warning is back; a rocket that is almost here goes first
+	const bool bHitAlone = Now.Hit > 1.8f && !(Now.Level == 3 && Now.TimeToGo < 2.5f);
 	if (Now.Won > 0.f)
 	{
 		const float Alpha = FMath::Clamp(FMath::Min(Now.Won, (WonTime - Now.Won) * 3.f + 0.05f), 0.f, 1.f);
@@ -187,11 +190,11 @@ void AFlightHUD::DrawFightWarning(ACessnaPawn* P)
 		ToastY += H + 8.f;
 		++ToastCount;
 	}
-	else if (Now.Level > 0)
+	else if (Now.Level > 0 && !bHitAlone)
 	{
 		const bool bRocket = Now.Level == 3, bNow = bRocket && Now.TimeToGo <= TurnNow, bTime = bRocket && Now.TimeToGo < 60.f;
 		const FLinearColor Col = bRocket ? Warn : Now.Level == 2 ? Accent : Seen;
-		const FString Title = bRocket ? FString(TEXT("Rakete ")) + From[Now.Sector] + TEXT("!") : Now.Level == 2 ? (Now.Site.IsEmpty() ? FString(TEXT("Ein Werfer zielt auf dich")) : TEXT("Werfer ") + Now.Site + TEXT(" zielt auf dich")) : FString(TEXT("Radar hat dich gesehen"));
+		const FString Title = bRocket ? FString(TEXT("Rakete ")) + FromWhere[Now.Sector] + TEXT("!") : Now.Level == 2 ? (Now.Site.IsEmpty() ? FString(TEXT("Ein Werfer zielt auf dich")) : TEXT("Werfer ") + Now.Site + TEXT(" zielt auf dich")) : FString(TEXT("Radar hat dich gesehen"));
 		FString Hint = bNow ? TEXT("Jetzt scharf abdrehen!") : bRocket ? TEXT("Gleich scharf abdrehen") : Now.Level == 2 ? TEXT("Gleich kommt eine Rakete. Mach dich bereit") : Now.bArms ? TEXT("Flieg ganz tief übers Wasser oder greif an") : TEXT("Dreh ab oder flieg ganz tief übers Wasser");
 		// the jet has a second way out
 		const FString Key = bRocket && Now.bArms && F->Arms.Flares > 0 ? ActionKey(P, "flares") : FString();
@@ -243,7 +246,7 @@ void AFlightHUD::DrawFightWarning(ACessnaPawn* P)
 		ToastY += H + 8.f;
 		++ToastCount;      // one more message has room below it
 	}
-	if (Now.Hit > 0.f) Toast(Now.Hits > 1 ? TEXT("Getroffen! Noch ein Treffer und du musst neu starten") : TEXT("Getroffen! Flieg weiter, das repariert sich von selbst"), Warn, FMath::Min(Now.Hit, 1.f));
+	if (bHitAlone || (Now.Hit > 0.f && Now.Level < 3)) Toast(Now.Hits > 1 ? TEXT("Getroffen! Noch ein Treffer und du musst neu starten") : TEXT("Getroffen! Flieg weiter, das repariert sich von selbst"), Warn, FMath::Min(Now.Hit, 1.f));
 	else if (Now.SiteOff > 0.f && F->SitesLeft() > 0) Toast(FString::Printf(TEXT("Werfer %s ist aus! Noch %d von %d"), *Now.OffName, F->SitesLeft(), F->Sites.Num()), Good, FMath::Min(Now.SiteOff, 1.f));
 	else if (Now.Dodged > 0.f && Now.Level < 3) Toast(TEXT("Ausgewichen!"), Good, FMath::Min(Now.Dodged, 1.f));
 	else if (Now.Mended > 0.f) Toast(TEXT("Alles wieder heil"), Good, FMath::Min(Now.Mended, 1.f));
@@ -316,13 +319,18 @@ void AFlightHUD::DrawFightMarks(ACessnaPawn* P)
 
 	// ---- where the danger comes from: a ring round the rocket in sight, else an arrow at the edge that says where to look
 	const APlayerCameraManager* Cam = GetOwningPlayerController() ? GetOwningPlayerController()->PlayerCameraManager : nullptr;
+	TArray<FVector2D, TInlineAllocator<8>> Rings;      // where rings are: no other small mark there
+	auto Near = [](const FVector2D& A, const FVector2D& B, double D) { return FVector2D::DistSquared(A, B) < D * D; };
+	auto AtRing = [&](const FVector2D& A, double D) { return Rings.ContainsByPredicate([&](const FVector2D& R) { return Near(A, R, D); }); };
 	auto Point = [&](const FVector& World, const FLinearColor& C, float Size, bool bRing)
 	{
 		FVector2D S;
 		if (OnScreen(World, S) && S.Y < FullH - 180.0)
 		{
-			if (!bRing) return;
+			if (!bRing || AtRing(S, 44.0)) return;
+			Rings.Add(S);
 			const float R = Size * 0.8f;
+			Take(S.X - R - 14.f, S.Y - R - 14.f, 2.f * R + 28.f, 2.f * R + 28.f);
 			Ring(S, R, 3.f, C);
 			for (int32 i = 0; i < 4; ++i) { const double A = PI * (0.25 + 0.5 * i); const FVector2D D(FMath::Cos(A), FMath::Sin(A)); Stroke(S + D * (R + 3.0), S + D * (R + 12.0), C, 3.f); }
 			return;
@@ -346,8 +354,23 @@ void AFlightHUD::DrawFightMarks(ACessnaPawn* P)
 	const float Beat = 1.f + 0.10f * FMath::Sin(GetWorld()->GetTimeSeconds() * 11.f);
 	if (Now.Level == 3)
 	{
+		const UFortLaunchers* Bodies = GetWorld()->GetSubsystem<UFortLaunchers>();
 		for (const FFortThreat& T : F->Threats)
-			if (T.bAtPlayer && T.TimeToGo < 90.f) Point(T.Pos, Warn, FMath::GetMappedRangeValueClamped(FVector2f(1.f, 8.f), FVector2f(38.f, 25.f), T.TimeToGo) * Beat, true);
+		{
+			if (!T.bAtPlayer || T.TimeToGo >= 90.f) continue;
+			// round the body as it is drawn: its place and, close by, its size
+			FVector At = T.Pos;
+			float Size = FMath::GetMappedRangeValueClamped(FVector2f(1.f, 8.f), FVector2f(38.f, 25.f), T.TimeToGo);
+			if (FTransform Body; Bodies && Cam && Bodies->Shown(T.Id, Body))
+			{
+				At = Body.GetLocation();
+				const FVector Way = At - Cam->GetCameraLocation();
+				const double Side = FVector::CrossProduct(Body.GetUnitAxis(EAxis::X), Way.GetSafeNormal()).Size(), Half = (230.0 * Side + 45.0) * Body.GetScale3D().X;
+				const double Focal = FullW * 0.5 / FMath::Tan(FMath::DegreesToRadians(FMath::Clamp(Cam->GetFOVAngle(), 20.f, 150.f) * 0.5f));
+				Size = FMath::Clamp(float(Half / FMath::Max(Way.Size(), 100.0) * Focal * 1.4), Size, 120.f);
+			}
+			Point(At, Warn, Size * Beat, true);
+		}
 	}
 	else if (Now.Level > 0) Point(Now.From, Now.Level == 2 ? Accent : Seen, 24.f, Now.Level == 2 && !(Now.bArms && F->Arms.Target == Now.SiteId));
 
@@ -355,12 +378,14 @@ void AFlightHUD::DrawFightMarks(ACessnaPawn* P)
 	if (Now.bArms && P->bHudVisible)
 	{
 		const FFortArms& A = F->Arms;
-		FVector2D S;
+		FVector2D S, Aimed(-1e4, -1e4);
+		if (const FFortSite* T = F->Sites.FindByPredicate([&](const FFortSite& X) { return X.bAlive && X.Id == A.Target; })) if (OnScreen(T->Pos, S)) Aimed = S;
 		for (const FFortSite& T : F->Sites)
 		{
 			// the others: small and quiet, not on mirrors and frames of the cockpit
 			if (!T.bAlive || T.Id == A.Target || !OnScreen(T.Pos, S) || (P->InCockpitView() && !(GlassBox.bIsValid && GlassBox.IsInside(S)))) continue;
 			const FVector2D Q = S - FVector2D(0, 16);
+			if (AtRing(Q, 58.0) || Near(Q, Aimed, 78.0)) continue;
 			Pen.Tri((Q + FVector2D(0, 10)) * Scale, (Q + FVector2D(-10, -7)) * Scale, (Q + FVector2D(10, -7)) * Scale, Dark);
 			Pen.Tri((Q + FVector2D(0, 6)) * Scale, (Q + FVector2D(-6, -5)) * Scale, (Q + FVector2D(6, -5)) * Scale, Fade(White, 0.85f));
 		}

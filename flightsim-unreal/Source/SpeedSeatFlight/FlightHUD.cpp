@@ -403,7 +403,7 @@ void AFlightHUD::DrawCompass(float Heading)
 	const float Cx = FullW * 0.5f, Y = 16.f, Half = 160.f, PerDeg = 3.2f;
 	Panel(Cx - Half - 10.f, Y, 2.f * Half + 20.f, 38.f, 0.62f);
 	FCanvasPen Pen;
-	auto EdgeFade = [&](float Dx) { return FMath::Clamp((Half - FMath::Abs(Dx)) / 40.f, 0.f, 1.f) * FMath::Clamp((FMath::Abs(Dx) - 26.f) / 12.f, 0.f, 1.f); };
+	auto EdgeFade = [&](float Dx) { return FMath::Clamp((Half - FMath::Abs(Dx)) / 40.f, 0.f, 1.f) * FMath::Clamp((FMath::Abs(Dx) - 42.f) / 14.f, 0.f, 1.f); };      // nothing touches the number in the middle
 	for (int32 k = FMath::CeilToInt((Heading - Half / PerDeg) / 5.f); k * 5 <= Heading + Half / PerDeg; ++k)
 	{
 		const float Dx = (k * 5 - Heading) * PerDeg, A = EdgeFade(Dx);
