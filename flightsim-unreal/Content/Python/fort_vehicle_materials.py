@@ -9,7 +9,7 @@ One instance of the first two per group of groups.json. Parked rows are instance
 """
 import unreal
 
-RECIPE = 19
+RECIPE = 21
 I = None
 INFO = {}
 SHARED = {}
@@ -149,8 +149,8 @@ def glass(name, T):
     uv, vc = coords(m, 0, -1300, 0), B.expr(m, unreal.MaterialExpressionVertexColor, -900, 150)
     d = B.sample(m, T["detail"], coords(m, 0, -1300, -200, .8), -900, -200, linear=True)
     e = code(m, I["C1"], "float2 q = min(U, 1 - U); return U.x > 90 ? 0 : saturate(smoothstep(.07, 0, min(q.x, q.y)) * .20 + smoothstep(.66, 1, U.y) * .20 * lerp(.6, 1.4, D.g));", -700, 0, U=uv, D=(d, "RGB"))
-    B.out(m, code(m, I["C1"], """if (U.x > 90) { float2 q = abs(U - float2(102, 0)); q *= q; return A * (1 - smoothstep(.25, 1, sqrt(sqrt(dot(q * q, 1))))); }
-return saturate(.09 + F * .80 + E);""", -500, 300, F=fr, U=uv, A=(vc, "A"), E=e), P.MP_OPACITY)
+    B.out(m, code(m, I["C1"], """if (U.x > 90) { float2 q = U - float2(102, 1); q *= q; return A * .85 * (1 - smoothstep(0, 1, sqrt(dot(q, q)))); }          // round and soft to the edge; the import turns V over, so its middle is at 1
+return saturate(.09 + A + F * .80 + E);""", -500, 300, F=fr, U=uv, A=(vc, "A"), E=e), P.MP_OPACITY)
     # only the sky in the pane, not lit: a lit pane costs five times as much
     (rv, c), night = sky(m, T, 500), B.night_param(m, -900, 750, "Night")
     B.out(m, code(m, I["C3"], SKY + "return U.x > 90 ? 0 : (s * (.060 + F * 1.35) + float3(.34, .29, .21) * E) * (1 - .97 * saturate(N));", -500, 500, R=rv, D=(c, "RGB"), F=fr, N=night, U=uv, E=e), P.MP_EMISSIVE_COLOR)

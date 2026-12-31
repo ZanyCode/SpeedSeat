@@ -153,12 +153,13 @@ def detail(p):
             p.tube(q, .009, RUBBER, 4, closed=True)
         for a in (-30, 0, 38):                                                                    # hinges
             e = f(3.165, a)
-            q, n_ = at(*e, .024), out(e).normalized()
-            up = (at(*f(3.165, a + 3)) - at(*f(3.165, a - 3))).normalized()
-            p.tube([q - up * .065, q + up * .065], .015, IRON, 7)
-            for d in (.06, -.05):
-                t = at(*f(3.165 + d * .8, a), .018)
-                p.hull([t + up * u + Vector((v, 0, 0)) + n_ * w for u, v, w in ((-.035, -.03, 0), (.035, -.03, 0), (.035, .03, 0), (-.035, .03, 0), (-.035, -.03, .008), (.035, -.03, .008), (.035, .03, .008), (-.035, .03, .008))], IRON, .002)
+            q, n_ = at(*e, .013), out(e).normalized()
+            up = (at(*f(3.165, a + 3)) - at(*f(3.165, a - 3))).normalized()                        # along the joint; the leaves lie square to it
+            aside = up.cross(n_).normalized()
+            p.tube([q - up * .055, q + up * .055], .010, OLIVE_IN, 7)
+            for d in (1, -1):
+                p.hull([q + up * u * (1 - .25 * (v > .03)) + aside * d * v + n_ * w for u in (-.045, .045) for v in (.004, .058) for w in (-.016, -.004)], OLIVE_IN, .002)
+                p.bolts([q + up * u + aside * d * .040 - n_ * .005 for u in (-.022, .022)], n_, IRON, .006, .004, 4)
         for x, a in ((2.36, -14), (.40, -12)):                                                     # recessed handles: dark dish, bar
             c = f(x + .07, a)
             q, n_ = at(*c, .024), out(c).normalized()
@@ -183,7 +184,9 @@ def detail(p):
     for y in (.44, -.44):                                                                        # pedals, notes, mug on the hood
         for d in (-.09, .09):
             p.box(3.40, 3.44, y + d - .045, y + d + .045, 1.10, 1.24, STEEL, .006)
-    p.box(2.42, 2.52, .10, .34, 2.02, 2.20, CREAM, .004)
+    p.box(2.195, 2.27, -.12, .12, 1.72, 1.96, RED, .012)                                          # first aid box, flat on the bulkhead between the seats
+    p.box(2.268, 2.274, -.07, .07, 1.822, 1.858, CREAM, 0)
+    p.box(2.268, 2.274, -.018, .018, 1.77, 1.91, CREAM, 0)
     p.lathe([(.032, 0), (.038, .085), (.034, .085), (.030, .01), (0, .01)], CREAM, (3.26, 0, 1.79), ALONG_Z, 10)
 
 
@@ -275,8 +278,10 @@ def heli(p):
     for y in (.38, -.38):
         p.decal((3.298, y, 1.53), (0, -1, 0), (0, 0, 1), .62, .30, "dash", off=.003)
         gauges(p, (3.294, y, 1.53), .62, .30)
-        seat(p, 2.96, y * 1.16, 1.42, .50, L((.30, .125, .035), .7, chip=0), OLIVE_IN, .66)
-        p.box(2.30, 2.40, y * 1.16 - .14, y * 1.16 + .14, 2.06, 2.26, BLACK.but(rough=.7), .03, seg=2)
+        seat(p, 2.96, y * 1.16, 1.42, .50, L((.30, .125, .035), .7, chip=0), OLIVE_IN, .66, 4)
+        rolls(p, T((2.37, y * 1.16, 2.20)) @ RY(-11) @ RY(90), .27, .17, .08, 2, L((.20, .085, .028), .75, chip=0), 1)          # head rest in the leather of the seat, on two rods
+        for d in (-.07, .07):
+            p.tube([(2.385, y * 1.16 + d, 2.00), (2.360, y * 1.16 + d, 2.16)], .008, STEEL, 6)
         for d in (-.10, .10):                                                                  # harness
             p.tube([(2.415, y * 1.16 + d, 2.04), (2.475, y * 1.16 + d * 1.2, 1.75), (2.60, y * 1.16 + d * .3, 1.49)], .018, L((.32, .25, .12), .9, chip=0), 4, flat=.3)
         p.tube(bend([(3.05, y * 1.16, 1.04), (3.10, y * 1.16, 1.30), (2.98, y * 1.16, 1.62)], .1, 3), .014, BLACK, 6)

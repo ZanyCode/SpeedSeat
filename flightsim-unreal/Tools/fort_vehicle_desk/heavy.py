@@ -413,7 +413,7 @@ def radar_antenna(p):
                 continue
             for f in (1, -1):
                 bm = K.bmesh.new()
-                o = [Vector(c) + Vector((-.004 if f < 0 else .004, 0, 0)) for c in pts]
+                o = [Vector(c) + Vector((-.020 if f < 0 else .020, 0, 0)) for c in pts]
                 vs = [bm.verts.new(c) for c in (o if f > 0 else o[::-1])]
                 try:
                     bm.faces.new(vs)
@@ -423,7 +423,7 @@ def radar_antenna(p):
                 K.bmesh.ops.dissolve_degenerate(bm, dist=1e-4, edges=bm.edges[:])
                 p.add(bm, OLIVE, recalc=False)
     rim = [(dish(y, zc + H(y)), y, zc + H(y)) for y in ys] + [(dish(y, zc - H(y)), y, zc - H(y)) for y in ys[::-1][1:-1]]
-    p.tube(rim, .030, OLIVE, 7, closed=True)
+    p.tube(rim, .040, OLIVE, 8, closed=True)
     for z in (-.55, 0, .55):
         q = [(dish(y, zc + z) - .02, y, zc + z) for y in ys if H(y) > abs(z)]
         p.tube(q, .018, OLIVE, 6)
@@ -459,8 +459,8 @@ def radar_far(p):
     H = lambda y: .92 * math.sqrt(max(0, 1 - abs(y / 2.52) ** 2.6))      # noqa: E731
     ys = [-2.5, -2.3, -2.0, -1.4, -.7, 0, .7, 1.4, 2.0, 2.3, 2.5]
     rim = [(dish(y, zc + H(y)), y, zc + H(y)) for y in ys] + [(dish(y, zc - H(y)), y, zc - H(y)) for y in ys[::-1][1:-1]]
-    p.tube(rim, .040, OLIVE, 4, closed=True)
-    p.sheet([[(dish(y, zc + H(y) * t), y, zc + H(y) * t) for t in (-1, -.5, 0, .5, 1)] for y in ys], OLIVE, .012)
+    p.tube(rim, .046, OLIVE, 6, closed=True)
+    p.sheet([[(dish(y, zc + H(y) * t), y, zc + H(y) * t) for t in (-1, -.5, 0, .5, 1)] for y in ys], OLIVE, .040)
     for z in (-.55, 0, .55):
         p.tube([(dish(y, zc + z), y, zc + z) for y in ys if H(y) > abs(z)], .030, OLIVE, 4)
     for y in (-2.0, -1.4, -.7, 0, .7, 1.4, 2.0):

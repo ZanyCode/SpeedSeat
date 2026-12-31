@@ -626,7 +626,7 @@ def submarine(p):
                 q.append((x, s * (f[k][1] + (f[k + 1][1] - f[k][1]) * e), z))
             q = q if s > 0 else [q[1], q[0], q[3], q[2]]
             panes.append(q)
-            pane(p, q, .020, .004)
+            pane(p, q, .020, .004, GLASS.but(chip=.66))                                               # dark: otherwise one looks through both sides at the sky
             fr = [Vector(v) + Vector((0, s * .012, 0)) for v in q]
             p.tube(loop([v + (v - sum(fr, Vector()) / 4) * .16 for v in fr], .05, 3), .022, TILE.but(colour=(.055, .060, .055), chip=.6), 6, closed=True)
             low = min(q, key=lambda v: (v[2], v[0]))
@@ -716,11 +716,12 @@ def submarine(p):
             for u in (.2, .7):
                 x = x0 + (x1 - x0) * u
                 p.run(on(x, z0), on(x + .02, max(1.95, z0 - g.uniform(.5, 1.4))), .07)
-        for z in (3.55, 5.92):                                                                    # hand rails round the tower
-            q = [Vector(on(x, z)) + Vector((0, s * .09, 0)) for x in (2.6 + .45 * i for i in range(15 if z < 5 else 9))]
+        for z, n_ in ((4.18, 10), (6.42, 4)):                                                     # hand rails: between lettering and emblem, and above the emblem
+            q = [Vector(on(x, z)) + Vector((0, s * .09, 0)) for x in (3.95 + .45 * i for i in range(n_))]
             p.tube(q, .018, STEEL, 6)
-            for v in q[::2]:
-                p.tube([v, v - Vector((0, s * .10, 0))], .012, STEEL, 5)
+            for v in q[::3]:
+                p.tube([v, v - Vector((0, s * .10, 0))], .016, STEEL, 6)
+                p.lathe([(.045, -.01), (.045, .012), (0, .013)], STEEL, v - Vector((0, s * .09, 0)), Vector((0, s, 0)).to_track_quat("Z", "Y").to_matrix().to_4x4() @ ALONG_Z, 10)
                 p.run(v - Vector((0, s * .09, 0)), v - Vector((0, s * .09, g.uniform(.3, .9))), .035)
         e = Vector(on(5.6, 6.25))
         p.lamp(e, (0, s, 0), .09, "tail" if s > 0 else "white", BLACK, .014, .05, 14)

@@ -923,8 +923,9 @@ void AFortLife::ShowCars(float Dt, const FVector& Eye, const FVector& Look)
 			{
 				const FWheel& Wh = WheelsOf[k][w];
 				const double Turned = FMath::Fmod(Way / Wh.Radius, 2.0 * PI);
-				const FQuat Q = FQuat(FVector::UpVector, Wh.bSteer ? FMath::DegreesToRadians(Steer) : 0.0) * FQuat(FVector::RightVector, Turned);
-				bDirty[k] |= Put(Wheels[k], S.Wheels + w, FTransform(Q, Wh.At, FVector(1, Wh.ScaleY, 1)) * Base, S.WheelMove[w]);
+				// the other side is turned round, not mirrored: mirrored instances among others are drawn inside out
+				const FQuat Q = FQuat(FVector::UpVector, Wh.bSteer ? FMath::DegreesToRadians(Steer) : 0.0) * FQuat(FVector::RightVector, Turned) * FQuat(FVector::UpVector, Wh.ScaleY < 0.f ? PI : 0.0);
+				bDirty[k] |= Put(Wheels[k], S.Wheels + w, FTransform(Q, Wh.At) * Base, S.WheelMove[w]);
 			}
 		}
 		if (S.Driver >= 0 && Dist < DriverReach && !bRests && (bRuns || bGuide))
