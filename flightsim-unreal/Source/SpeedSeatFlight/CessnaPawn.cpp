@@ -1200,7 +1200,7 @@ void ACessnaPawn::Tick(float DeltaSeconds)
 		}
 		else if (bRecordingAudio && RecordAudioTime > RecordAudioSeconds)
 		{
-			UAudioMixerBlueprintLibrary::StopRecordingOutput(this, EAudioRecordingExportType::WavFile, RecordAudioName, FPaths::ConvertRelativePathToFull(FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("BouncedWavFiles"))));
+			UAudioMixerBlueprintLibrary::StopRecordingOutput(this, EAudioRecordingExportType::WavFile, RecordAudioName, FString()); // no path: UE 5.9 only takes one relative to Saved/BouncedWavFiles
 			RecordAudioSeconds = 0.f;
 			UE_LOG(LogTemp, Display, TEXT("Audio recording written: %s"), *RecordAudioName);
 			// the file is written in the background: quit only when it is done
