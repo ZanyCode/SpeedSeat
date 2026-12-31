@@ -219,7 +219,7 @@ bool FFightJetTest::RunTest(const FString&)
 			TestTrue(FString::Printf(TEXT("%d: all six are out in a few minutes"), B), R.DoneAt > 0.f && R.DoneAt < 420.f);
 			TestTrue(TEXT("given up"), R.F.Alert == EFortAlert::Disarmed && R.F.Warning == 0);
 			TestEqual(TEXT("no rocket afterwards"), R.AfterDone, 0);
-			TestTrue(TEXT("the crew had 3 s"), R.ShortestCrew >= 2.95f);
+			TestTrue(TEXT("the crew had 5 s"), R.ShortestCrew >= 4.95f);
 			TestTrue(TEXT("two rockets at most"), R.Most <= 2);
 			// after a crash or in another aircraft they are still gone
 			R.F.Clear();

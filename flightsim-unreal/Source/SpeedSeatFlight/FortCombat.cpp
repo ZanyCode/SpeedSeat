@@ -136,12 +136,13 @@ FFortPlayer UFortCombat::ReadPlayer(const ACessnaPawn& Pawn) const
 void UFortCombat::Tick(float Dt)
 {
 	Super::Tick(Dt);
+	Dt = FMath::Min(Dt, 0.1f);      // as the pawn does: in a slow frame the aircraft flies no further than that
 	UFortState* S = UFortState::Get(this);
 	if (!S || S->bPosed) return;
 	ACessnaPawn* P = Cast<ACessnaPawn>(UGameplayStatics::GetPlayerPawn(this, 0));
 	if (!bSites) FindSites();
 	if (!PicDir.IsEmpty()) Pictures(Dt);
-	if (!PoseName.IsEmpty()) { PosePlay(FMath::Min(Dt, 0.1f), *S, P); return; }
+	if (!PoseName.IsEmpty()) { PosePlay(Dt, *S, P); return; }
 	if (bOff || !P) return;
 
 	const bool bNear = FVector::DistSquared2D(P->GetActorLocation(), UFortState::Centre) < FMath::Square(double(FarM) * 100.0);
@@ -186,7 +187,7 @@ void UFortCombat::Tick(float Dt)
 		if (S->Alert != Fight.Alert || S->Warning || S->Arms.bShown || S->PlayerDamage > 0.f) Write(*S, P, false);
 		return;
 	}
-	Fight.Step(FMath::Min(Dt, 0.25f), Q);
+	Fight.Step(Dt, Q);
 	Write(*S, P, Q.bJet && S->bHostile && Fight.Alert != EFortAlert::Disarmed);
 	Tell(*S, P);
 	Damage(P);

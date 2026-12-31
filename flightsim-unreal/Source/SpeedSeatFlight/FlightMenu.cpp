@@ -495,12 +495,12 @@ void AFlightHUD::DrawMainPage(ACessnaPawn* P)
 		// Isla Tormenta: do they defend themselves, and once launchers are gone, all of them back
 		Label(TEXT("Garnison"), Cx + 4.f, Y + 26.f, 20.f, White);
 		const bool bGone = Fort->SitesLeft() < Fort->Sites.Num();
-		const float X = Cx + 96.f, W = bGone ? 300.f : Cw - 96.f;
+		const float X = Cx + 96.f, W = bGone ? 280.f : Cw - 96.f;
 		Segments({ TEXT("friedlich"), TEXT("verteidigt sich") }, TEXT("fort_"), Fort->bHostile ? 1 : 0, X, Y + 4.f, W);
 		if (bGone) Button(TEXT("Werfer wieder aufstellen"), "fortrearm", X + W + Gap, Y + 4.f, Cx + Cw - X - W - Gap, 44.f);
-		Y += 50.f;
+		Y += 48.f;
 	}
-	Y = DrawTimeOfDay(Y + 10.f, true);
+	Y = DrawTimeOfDay(Y + 4.f, true);
 
 	if (P->Telemetry)
 	{

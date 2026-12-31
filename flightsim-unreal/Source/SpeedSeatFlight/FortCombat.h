@@ -23,7 +23,7 @@ public:
 	static constexpr float AimTime = 3.f, BetweenRockets = 6.5f, PauseAfterHit = 8.f, Reload = 15.f;      // s
 	static constexpr float TurnRate = 45.f, LiftRate = 30.f, RestPitch = 18.f;      // degrees (per s)
 	static constexpr int32 MostRockets = 2, RocketsOnRail = 4;
-	static constexpr float UnderFireBeforeBang = 3.f;                    // s for the crew to run
+	static constexpr float UnderFireBeforeBang = 5.f;                    // s for the crew to run
 	// ---- rockets ----
 	static constexpr float RocketMin = 130.f, RocketMax = 340.f, RocketFaster = 1.35f;      // m/s; times as fast as the player
 	static constexpr float RocketTurn = 30.f, Boost = 1.f, RocketLife = 26.f, PopAfter = 2.f;      // degrees per s, s
