@@ -105,6 +105,7 @@ struct FMath
 	static float Loge(float X) { return std::log(X); } static double Loge(double X) { return std::log(X); }
 	template <typename A, typename B> static auto Fmod(A X, B Y) { using T = std::common_type_t<A, B, float>; return (T)std::fmod((T)X, (T)Y); }
 	template <typename A> static A UnwindDegrees(A D) { while (D > 180) D -= 360; while (D < -180) D += 360; return D; }
+	template <typename A, typename B> static auto FindDeltaAngleDegrees(A From, B To) { return UnwindDegrees(To - From); }
 	template <typename A, typename B, typename C, typename D> static auto FInterpTo(A Cur, B Tgt, C Dt, D Speed)
 	{ using T = std::common_type_t<A, B, C, D>; if (Speed <= 0) return (T)Tgt; const T Dist = (T)Tgt - (T)Cur; if (Dist * Dist < SMALL_NUMBER) return (T)Tgt; return (T)Cur + Dist * Clamp((T)Dt * (T)Speed, (T)0, (T)1); }
 	template <typename A, typename B, typename C, typename D> static auto FInterpConstantTo(A Cur, B Tgt, C Dt, D Speed)

@@ -32,6 +32,11 @@ namespace
 	constexpr float GearBumpDamp = 1.0f;       // extra damping per m/s above that
 	constexpr float GearFrictionLoad = 52000.f; // N per wheel: friction does not grow with the bump stop
 	constexpr float EngineLag = 0.35f;        // s
+	// Yaw against the roll per rad of aileron. The often copied 0.053 turned the nose 12 deg the wrong way at 60 % wheel
+	// (Henry, 2026-12-28: exaggerated); JSBSim's c172p has 0.0053. In between, so that the rudder still has a purpose.
+	constexpr float AdverseYaw = 0.010f;
+	// On the wheels the old value stays: it balances the wheel, which also steers there (crosswind landing, R5-1).
+	constexpr float AdverseYawGround = 0.053f;
 
 	float Smooth01(float E0, float E1, float X)
 	{
@@ -57,6 +62,7 @@ void FFlightModel::ResetOnRunway(const FVector& PosNedOnGround, float HeadingDeg
 	bWasOnGround = true;
 	for (bool& B : WheelTouching) B = true;
 	NoseSteerBlend = 1.f;
+	GroundYawBlend = 1.f;
 	AirTime = 0.f;
 	LastTouchdownSink = PendingTouchdownSink = 0.f;
 }
@@ -78,6 +84,7 @@ void FFlightModel::ResetAirborne(const FVector& PosNedCg, float HeadingDeg, floa
 	AutoRudderAirBlend = 1.f;
 	for (bool& B : WheelTouching) B = false;
 	NoseSteerBlend = 0.f;
+	GroundYawBlend = 0.f;
 	AirTime = 10.f;
 	LastTouchdownSink = PendingTouchdownSink = 0.f;
 }
@@ -339,7 +346,7 @@ void FFlightModel::ComputeForces(FVector& F, FVector& M, float& OutNoseLoad)
 		// without the tailplane the aircraft is unstable and drops its nose
 		const float Cm = -0.015f - 0.05f * (1.f - Tail) + (1.f - 2.7f * Tail) * Alpha - 12.4f * (0.1f + 0.9f * Tail) * Qc + 1.28f * DeEff + 0.04f * Flap
 			- 1.2f * S * FMath::Sin(Alpha);
-		const float Cn = (0.085f * FinLeft - 0.02f) * Beta - 0.03f * Pb - 0.099f * (0.3f + 0.7f * FinLeft) * Rb - 0.053f * DaYaw + 0.0657f * Dr
+		const float Cn = (0.085f * FinLeft - 0.02f) * Beta - 0.03f * Pb - 0.099f * (0.3f + 0.7f * FinLeft) * Rb - FMath::Lerp(AdverseYaw, AdverseYawGround, GroundYawBlend) * DaYaw + 0.0657f * Dr
 			+ (DragR - DragL) * 0.4f;
 
 		const float Ca = FMath::Cos(Alpha), Sa = FMath::Sin(Alpha);
@@ -439,6 +446,7 @@ void FFlightModel::SubStepOnce(float H)
 	AutoRudderAirBlend = bOnGround ? 0.f : FMath::Min(AutoRudderAirBlend + H / 2.f, 1.f);
 	// fades in over 1.2 s after the nose wheel touches (no snap at a crosswind landing), out over 0.4 s at rotation
 	NoseSteerBlend = WheelTouching[0] ? FMath::Min(NoseSteerBlend + H / 1.2f, 1.f) : FMath::Max(NoseSteerBlend - H / 0.4f, 0.f);
+	GroundYawBlend = bOnGround ? FMath::Min(GroundYawBlend + H / 0.3f, 1.f) : FMath::Max(GroundYawBlend - H / 0.4f, 0.f);
 	bWasOnGround = bOnGround;
 	if (bCrashed)
 	{

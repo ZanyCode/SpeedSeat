@@ -140,7 +140,7 @@ FString FFlightControlsInput::ActionLabel(FName Action)
 		{ "camera_next", TEXT("Kamera wechseln") }, { "toggle_hud", TEXT("Instrumente an / aus") }, { "toggle_legend", TEXT("Alle Tasten anzeigen") }, { "map_toggle", TEXT("Karte") },
 		{ "view_down", TEXT("Sitz runter") }, { "view_up", TEXT("Sitz hoch") }, { "reset", TEXT("Neustart auf der Piste") }, { "pause", TEXT("Menü") },
 		{ "wheel_reset", TEXT("Lenkrad neu einlernen") }, { "look", TEXT("Blick geradeaus") },
-		{ "jump", TEXT("Springen") }, { "use", TEXT("Aussteigen / einsteigen") },
+		{ "jump", TEXT("Springen") }, { "use", TEXT("Aussteigen / einsteigen / Modellflugzeug") },
 		{ "fire_missile", TEXT("Rakete abfeuern") }, { "fire_cannon", TEXT("Bordkanone") }, { "flares", TEXT("Täuschfackeln") } };
 	const FString* S = L.Find(Action);
 	return S ? *S : Action.ToString();

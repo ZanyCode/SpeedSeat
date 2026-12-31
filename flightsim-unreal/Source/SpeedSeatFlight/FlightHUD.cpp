@@ -245,7 +245,7 @@ void AFlightHUD::DrawDamageNote(ACessnaPawn* P)
 	const FString Button = P->Input.ButtonText("reset");
 	if (Key.IsEmpty()) Key = Button;
 	else if (!Button.IsEmpty()) Key += TEXT(" / ") + Button;
-	const FString S = bToy ? FString(TEXT("Kaputt – am Boden geht es gleich mit einem heilen weiter")) : Key.IsEmpty() ? FString(TEXT("Beschädigt – Esc: Menü, dann neu starten")) : Key + TEXT(": Abbrechen und neu starten");
+	const FString S = bToy ? FString(TEXT("Kaputt – am Boden geht es gleich mit einem heilen weiter")) + (P->CanGetOut() ? TEXT(", ") + P->Input.KeyText("use") + TEXT(": zu Fuß weiter") : FString()) : Key.IsEmpty() ? FString(TEXT("Beschädigt – Esc: Menü, dann neu starten")) : Key + TEXT(": Abbrechen und neu starten");
 	Toast(S, Warn);
 }
 
@@ -466,6 +466,7 @@ void AFlightHUD::DrawInstruments(ACessnaPawn* P)
 		const float Kmh = M.IasMs * 3.6f;
 		Cluster(false, Whole(Kmh), TEXT("km/h"), Kmh / 60.f, 0.f, 2.f, { { TEXT("über Boden"), Decimal(Above, 1), TEXT("m"), White }, { TEXT("über Meer"), Whole(High), TEXT("m"), White } });
 		Cluster(true, Whole(Gas), TEXT("% Gas"), Gas / 100.f, 0.f, 2.f, { { TEXT("Steigen"), Signed(P->VerticalSpeedMs, 1), TEXT("m/s"), White } });
+		if (P->ToyFromFoot() && P->CanGetOut() && !P->Model.IsWreck()) Toast(P->Input.KeyText("use") + TEXT(": Zu Fuß weiter"), Good);
 	}
 	else
 	{
@@ -573,6 +574,7 @@ void AFlightHUD::DrawHints(ACessnaPawn* P, float Alpha)
 		Add({ TEXT("pitch_down"), TEXT("roll_left"), TEXT("pitch_up"), TEXT("roll_right") }, TEXT("laufen"));
 		Add({ TEXT("throttle_up") }, TEXT("rennen"));
 		Add({ TEXT("jump") }, TEXT("springen"));
+		Add({ TEXT("use") }, TEXT("Modellflugzeug"));
 	}
 	else
 	{

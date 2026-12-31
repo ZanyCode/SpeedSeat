@@ -1109,9 +1109,12 @@ void AFlightHUD::NotifyHitBoxClick(FName Box)
 	{
 		if (const FCraftInfo* C = FindCraft(S.RightChop(6)))
 		{
-			// off it goes, always from its normal start
+			// off it goes, always from its normal start; only between person and model plane it goes on where one is
+			const bool bPlaying = Home != EPage::Start;
 			Page = EPage::Main;
 			P->StopTour();
+			if (bPlaying && P->IsWalker() && C->Craft == ECraft::Toy) { P->LaunchToy(); P->SetMenuOpen(false); return; }
+			if (bPlaying && P->ToyFromFoot() && C->Craft == ECraft::Walker) { P->LeaveToy(); P->SetMenuOpen(false); return; }
 			P->SetCraft(C->Craft, true);
 			P->ResetToRunway();
 			P->SetMenuOpen(false);
