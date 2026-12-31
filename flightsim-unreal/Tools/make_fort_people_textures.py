@@ -148,10 +148,11 @@ def main():
 
     def deck(d, w, h, im):
         d.rectangle((0, 0, w, h), fill=(238, 233, 218))
-        d.rectangle((0, 0, w // 2, h), fill=(150, 44, 34))
-        for i in range(-9, 18):
-            d.line((i * 30, 0, i * 30 + h, h), fill=(214, 176, 110), width=5)
-            d.line((i * 30, h, i * 30 + h, 0), fill=(214, 176, 110), width=5)
+        d.rectangle((26, 40, w // 2 - 26, h - 40), fill=(34, 58, 96))      # a white edge: five cards stay five cards from 3 m
+        for i in range(-3, 8):
+            for a, b in (((i * 84, 40), (i * 84 + h - 80, h - 40)), ((i * 84, h - 40), (i * 84 + h - 80, 40))):
+                d.line((*a, *b), fill=(92, 124, 168), width=7)
+        d.rectangle((0, 0, 25, h), fill=(238, 233, 218)), d.rectangle((w // 2 - 25, 0, w // 2, h), fill=(238, 233, 218))
         d.rectangle((w // 2, 0, w, h), fill=(240, 236, 222))
         d.rectangle((w // 2 + 40, 60, w - 40, h - 60), outline=(40, 40, 44), width=5)
         d.text((w // 2 + 18, 14), "6", font=font(56), fill=(165, 24, 20))

@@ -19,6 +19,7 @@ stage.new("fort_people", ground="dirt")
 K, J = F.meshes(), F.info()
 FIG = J["figures"]
 names = [n for n in FIG if n in K]
+ONE = ("cook", "officer", "sailor")                            # as on the island: one of them in sight, the others are soldiers and mechanics
 
 
 def put(n, clip, at, yaw, look=0, phase=.2, **o):
@@ -49,10 +50,15 @@ for k, clip in enumerate(("walk", "run")):
 for i, clip in enumerate(J["clips"]):
     n = next((q for q in ("mechanic_f", "soldier_c", "sport", "cook", "sailor", "soldier_b", "soldier_a") if FIG[q]["owned"] & J["clips"][clip]["item"] or not J["clips"][clip]["item"]), "soldier_a") if J["clips"][clip]["item"] else names[(i * 4 + 1) % len(names)]
     n = {"kick": "sport", "keeper": "sport", "sunbathe": "sport", "march": "soldier_a", "salute": "soldier_f", "welcome": "officer", "wave": "soldier_g", "look_up": "soldier_c", "guard": "soldier_a", "console": "radar"}.get(clip, n)
+    if n in ONE and clip not in ("welcome", "stir", "fish"):
+        n = ("soldier_b", "mechanic_m", "soldier_d", "soldier_g", "soldier_f")[i % 5] if not J["clips"][clip]["item"] else next((q for q in ("sport", "soldier_d", "soldier_b", "mechanic_f") if FIG[q]["owned"] & J["clips"][clip]["item"]), n)
     put(n, clip, ((50 + 2.2 * (i // 10), (i % 10) * 1.6, 0) if clip != "sunbathe" else (47.5, 14.5, 0)), 200 if clip != "sunbathe" else 90, i, .3)
 # a crowd at 25 m: x = 80
 for i in range(48):
-    put(names[(i * 5) % len(names)], ("walk", "talk", "stand", "listen", "wave", "march", "look_up", "pockets")[i % 8], (80 + (i * 7 % 12) * 1.7, (i * 5 % 16) * 1.5, 0), i * 77 % 360, i, (i * .37) % 1)
+    many = [n for n in names if n not in ONE]
+    n, f = ONE[i // 16] if i % 16 == 5 and ONE[i // 16] in K else many[(i * 7) % len(many)], (.70, 1.0, 1.34, .84, 1.18)[i * 3 % 5]
+    put(n, ("walk", "talk", "stand", "listen", "wave", "march", "look_up", "pockets")[i % 8], (80 + (i * 7 % 12) * 1.7, (i * 5 % 16) * 1.5, 0), i * 77 % 360, i // 3 + i, (i * .37) % 1,
+        **({} if n in ONE else dict(top=[v * f for v in FIG[n]["top"]], low=[v * (2.0 - f) for v in FIG[n]["low"]], skin=[v * (1.4, .75, 1.0)[i % 3] for v in (.17, .085, .05)])))
 # the bunker with its people, far away from the rest
 bx, by, bz = W.P.BUNKER
 for part in ("bunker", "crewrooms"):

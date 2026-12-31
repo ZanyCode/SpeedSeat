@@ -27,7 +27,8 @@ namespace
 	const FFortClip& ClipFor(const UInstancedStaticMeshComponent* C, const TCHAR* Clip)
 	{
 		const FFortClip& K = *FFortPeople::Find(Clip);
-		const bool bOptional = FCString::Stricmp(Clip, TEXT("work")) == 0 || FCString::Stricmp(Clip, TEXT("kneel")) == 0 || FCString::Stricmp(Clip, TEXT("sunbathe")) == 0;
+		bool bOptional = false;
+		for (const TCHAR* N : { TEXT("work"), TEXT("kneel"), TEXT("sunbathe"), TEXT("engine"), TEXT("pass") }) bOptional |= FCString::Stricmp(Clip, N) == 0;
 		return K.Item == 0 || bOptional || (Owned(C) & K.Item) ? K : *FFortPeople::Find(TEXT("stand"));
 	}
 
@@ -54,12 +55,19 @@ FFortLook FFortPeople::RandomLook(const TCHAR* Figure, int32 Seed)
 	for (const FFortGear& G : FortLooks)
 		if (FCString::Stricmp(G.Figure, Figure) == 0) Mine.Add(G.Gear);
 	if (Mine.Num()) L.Gear = Mine[R.RandRange(0, Mine.Num() - 1)];
-	if (R.FRand() < 0.6f)       // washed out or nearly new
+	int32 Has = 0;
+	for (const FFortGear& G : FortOwned)
+		if (FCString::Stricmp(G.Figure, Figure) == 0) Has = G.Gear;
+	if (R.FRand() < 0.22f) L.Gear |= Has & 128;       // glasses
+	if (R.FRand() < 0.18f) L.Gear |= Has & 1024;      // scarf
+	if (R.FRand() < 0.7f)       // more or less sun: 0.84 to 1.18 times as bright (the material takes the power 0.45 of it)
+		L.Skin = FVector3f(0.17f, 0.085f, 0.05f) * FMath::Pow(R.FRandRange(0.84f, 1.18f), 2.22f);
+	if (R.FRand() < 0.8f)       // washed out or nearly new
 	{
 		for (const FFortCloth& C : FortCloth)
 			if (FCString::Stricmp(C.Figure, Figure) == 0)
 			{
-				const float F = R.FRandRange(0.78f, 1.25f), W = R.FRandRange(0.92f, 1.10f);
+				const float F = FMath::Min(R.FRandRange(0.66f, 1.36f), 0.85f / FMath::Max3(C.Top[0], C.Low[0], 0.05f)), W = R.FRandRange(0.88f, 1.14f);
 				L.Top = FVector3f(C.Top[0] * F * W, C.Top[1] * F, C.Top[2] * F / W);
 				L.Low = FVector3f(C.Low[0] * F * W, C.Low[1] * F, C.Low[2] * F / W);
 			}

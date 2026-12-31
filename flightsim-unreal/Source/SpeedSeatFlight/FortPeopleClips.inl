@@ -35,7 +35,7 @@ static const FFortClip FortClips[] = {
 	{ TEXT("dj"), 398, 16, 1.0000f, 0.000f, 0 },
 	{ TEXT("check"), 414, 24, 0.1650f, 0.000f, 262144 },
 	{ TEXT("wave_through"), 438, 24, 0.3300f, 0.000f, 0 },
-	{ TEXT("engine"), 462, 24, 0.1200f, 0.000f, 0 },
+	{ TEXT("engine"), 462, 24, 0.1200f, 0.000f, 8192 },
 	{ TEXT("lean_wall"), 486, 8, 0.0900f, 0.000f, 0 },
 	{ TEXT("smoke"), 494, 20, 0.1000f, 0.000f, 0 },
 	{ TEXT("tray"), 514, 8, 0.1200f, 0.000f, 16777216 },
@@ -48,8 +48,10 @@ static const FFortClip FortClips[] = {
 	{ TEXT("run_easy"), 586, 16, 1.0667f, 3.000f, 0 },
 	{ TEXT("run_fast"), 602, 16, 1.6667f, 3.000f, 0 },
 	{ TEXT("table"), 618, 8, 0.1000f, 0.000f, 0 },
-	{ TEXT("watch"), 626, 16, 0.0900f, 0.000f, 0 },
-	{ TEXT("mug_table"), 642, 16, 0.0900f, 0.000f, 32768 },
+	{ TEXT("watch"), 626, 8, 0.0900f, 0.000f, 0 },
+	{ TEXT("mug_table"), 634, 8, 0.0900f, 0.000f, 32768 },
+	{ TEXT("pass"), 642, 8, 0.1000f, 0.000f, 8192 },
+	{ TEXT("rope"), 650, 8, 0.1000f, 0.000f, 0 },
 };
 
 static const TCHAR* const FortFigures[] = { TEXT("soldier_a"), TEXT("soldier_b"), TEXT("soldier_c"), TEXT("soldier_d"), TEXT("soldier_f"), TEXT("soldier_g"), TEXT("mechanic_m"), TEXT("mechanic_f"), TEXT("cook"), TEXT("officer"), TEXT("radar"), TEXT("sailor"), TEXT("sport") };

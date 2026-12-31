@@ -108,7 +108,7 @@ def places(c, only=None):
         if item and not J["figures"][fig]["owned"] & item and not o.get("bare") and clip != "work":
             B.log(f"fort people: {fig} was made without what {clip} holds ({fr})")
         bits = sum(J["gear"][n] for n in look.split("+") if n) | (item & J["figures"][fig]["owned"] if not o.get("bare") else 0)
-        res.append((fig, (wx, wy, lz + z), fy - yaw, F.data(clip, bits, phase, skin=SKINS[i * 7 % 4] if fig in ("soldier_d", "sport", "sailor") else None, top=o.get("top"), low=o.get("low"), J=J), o.get("room")))
+        res.append((fig, (wx, wy, lz + z), fy - yaw, F.data(clip, bits, phase, skin=SKINS[i * 7 % 4] if fig in ("soldier_d", "sport", "sailor") else tuple(v * (.70, 1.0, 1.42, .84, 1.2)[i * 3 % 5] for v in (.17, .085, .05)), top=o.get("top"), low=o.get("low"), J=J), o.get("room")))
     return res
 
 

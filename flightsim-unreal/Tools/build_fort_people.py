@@ -88,7 +88,7 @@ FIGURES = {
 FORMAL = ("cook", "officer")                                   # there is only one of them
 
 
-ITEM = {"carry_walk": "crate", "mug": "mug", "mug_table": "mug", "clipboard": "clipboard", "binoculars": "binoculars", "stir": "ladle", "work": "wrench", "bench": "wrench", "kneel": "wrench", "cards": "cards", "eat": "fork", "fish": "rod", "sunbathe": "towel", "check": "clipboard", "tray": "tray", "tray_walk": "tray"}      # what a clip holds
+ITEM = {"carry_walk": "crate", "mug": "mug", "mug_table": "mug", "engine": "wrench", "pass": "wrench", "clipboard": "clipboard", "binoculars": "binoculars", "stir": "ladle", "work": "wrench", "bench": "wrench", "kneel": "wrench", "cards": "cards", "eat": "fork", "fish": "rod", "sunbathe": "towel", "check": "clipboard", "tray": "tray", "tray_walk": "tray"}      # what a clip holds
 HANDS = sum(1 << (FG.IDS[n] - 1) for n in {*ITEM.values()})
 
 
@@ -696,10 +696,11 @@ def paint(P, px, pos, nor, reg, bone):
     blood = np.maximum.reduce([.8 * bump(w_, -.030, .018) * bump(u, .042, .017) * (p[:, 0] > ex - .06), bump(w_, -.030, .012) * bump(u, 0, .012) * (p[:, 0] > ex - .01), .9 * ear * head * bump(w_, -.02, .035), .5 * is_("finger") * (f2 > .45)])
     out[skin] *= 1 + blood[skin, None] * np.array((.05, -.07, -.06))
     high[skin] += .00022 * (f4[skin] - .5) * (1 - .6 * shine[skin])
-    if spec.get("collar"):                                     # the band of the collar is open at the back: cloth below it, no skin
+    if spec.get("collar"):                                     # the band of the collar is open at the back: the nape goes down into its shade
         q = skin & (p[:, 0] < .0) & (p[:, 2] < J("neck01")[2] + .075) & (np.abs(p[:, 1]) < .06)
-        out[q] = np.array(want[1]) * .55
     skin_tone(P, out, p, nn, r, is_, head, mane, ez)
+    if spec.get("collar"):
+        out[q] = np.median(out[skin & is_("neck")], 0) * (.45 + .50 * np.clip((p[q][:, 2] - J("neck01")[2] - .02) / .055, 0, 1))[:, None]
     if spec.get("lip"):                                        # the moustache grows out of the skin: short hair painted below the locks
         E = np.concatenate([pos[reg == 4]])
         f_, my, ez = E[:, 0].max(), E[:, 1].mean(), (E[:, 2].min() + E[:, 2].max()) / 2
@@ -846,7 +847,7 @@ def join(obs, name):
 def foot_shade(P):
     """soft dark spot on the ground that every figure brings along (slot Shade): in the shade nothing else ties the feet to the floor"""
     me = bpy.data.meshes.new(P.name + "_shade")
-    q = [(-.40, -.36), (.46, -.36), (.46, .36), (-.40, .36)]
+    q = [(-.52, -.34), (.58, -.34), (.58, .34), (-.52, .34)]
     me.from_pydata([(x, y, .025) for x, y in q], [], [(0, 1, 2, 3)])
     me.uv_layers.new(name="Atlas").data.foreach_set("uv", np.array([0, 0, 1, 0, 1, 1, 0, 1], np.float32))
     me.color_attributes.new("Col", "FLOAT_COLOR", "CORNER").data.foreach_set("color", np.ones(16, np.float32))
@@ -855,6 +856,34 @@ def foot_shade(P):
     bpy.context.collection.objects.link(o)
     o.vertex_groups.new(name=P.rig.names[0]).add([0, 1, 2, 3], 1.0, "REPLACE")
     return o
+
+
+# corners of the mouth up, inner and outer end of the brows up, lips forward (mm): all scans have the same friendly half smile
+MOODS = {"soldier_a": (-1.8, -1.6, .6, 0), "soldier_b": (-2.6, -2.0, 1.0, .5), "soldier_c": (.8, 1.8, .4, 0), "soldier_d": (1.8, .8, 1.6, 0), "soldier_f": (-2.0, -.8, 1.4, .4), "soldier_g": (-.8, 1.2, 1.8, 0),
+         "mechanic_m": (-2.4, 1.6, -1.2, .6), "mechanic_f": (1.6, -1.4, 1.8, 0), "cook": (2.4, 1.6, 1.0, 0), "officer": (-2.6, -2.4, 1.6, .4), "radar": (-1.4, 1.4, -.8, 0), "sailor": (2.2, 1.0, 2.0, 0), "sport": (-1.0, -1.6, -.6, .8)}
+
+
+def mood(P, obs):
+    """everybody looks a little different: moves the skin at the mouth and at the brows by a few millimetres"""
+    m = [v / 1000 for v in MOODS.get(P.name, (0, 0, 0, 0))]
+    e = np.mean(P.face["eyes"], 0)
+    n = 0
+    for o in obs:
+        me = o.data
+        X = np.empty(len(me.vertices) * 3, np.float32)
+        me.vertices.foreach_get("co", X)
+        X = X.reshape(-1, 3)
+        x, y, z = X[:, 0] - e[0], np.abs(X[:, 1] - e[1]), X[:, 2] - e[2]
+        g = lambda a, y0, b, z0: np.exp(-(((y - y0) / a) ** 2 + ((z - z0) / b) ** 2) / 2) * (x > -.035)      # noqa: E731
+        dz = m[0] * g(.011, .026, .010, -.069) + m[1] * g(.010, .014, .009, .022) + m[2] * g(.013, .044, .009, .022)
+        dx = m[3] * g(.018, 0, .008, -.069)
+        q = np.abs(dz) + np.abs(dx) > 1e-5
+        if q.any():
+            n += int(q.sum())
+            X[:, 2] += dz
+            X[:, 0] += dx
+            me.vertices.foreach_set("co", X.ravel())
+    print("STEP mood", P.name, n, "points", flush=True)
 
 
 def export(P, pairs, gear):
@@ -975,6 +1004,7 @@ def make(name, spec):
     gear = more + gear
     say("gear", len(gear), sum(BP.count(o) for o in gear))
     finish_colours(pairs)
+    mood(P, [o for o, _ in pairs] + gear)
     for o, _ in pairs:
         tidy(o)
     tris = export(P, pairs, gear)

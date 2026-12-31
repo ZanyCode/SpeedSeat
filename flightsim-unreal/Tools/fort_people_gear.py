@@ -633,7 +633,7 @@ def apron(P, B):
     for y, z, w, l, t in ((.034, .004, .026, .060, 14), (-.034, .004, .026, .060, -14), (.022, -.075, .022, .125, 80), (-.018, -.090, .022, .150, -84), (0, 0, .024, .024, 0)):      # the bow at the back
         M = on(B, -1, y, tie + z, .021, (.006, l, w)) @ Matrix.Rotation(math.radians(t), 4, "X")
         r.append(piece(solid((.006, l, w), .002, 1, M), "white", g, 0, .92, None, 24))
-    pts = [(0, .10, top), (0, .092, top + .05), (0, .075, neck.z + .0), (0, .060, neck.z + .03), (0, .0, neck.z + .055), (0, -.060, neck.z + .03), (0, -.075, neck.z + .0), (0, -.092, top + .05), (0, -.10, top)]
+    pts = [(0, .10, top), (0, .092, top + .05), (0, .070, neck.z - .005), (0, .052, neck.z + .02), (0, .0, neck.z + .042), (0, -.052, neck.z + .02), (0, -.070, neck.z - .005), (0, -.092, top + .05), (0, -.10, top)]
     d = [(1, .1, .1), (1, .3, .3), (.4, .6, .9), (-.5, .8, .6), (-1, 0, .4), (-.5, -.8, .6), (.4, -.6, .9), (1, -.3, .3), (1, -.1, .1)]
     n = np.linspace(0, len(pts) - 1, 41)
     many = lambda L: [Vector(np.array([np.interp(t, range(len(L)), [q[i] for q in L]) for i in range(3)])) for t in n]      # noqa: E731
@@ -687,8 +687,8 @@ def cards(P, B):
     g = IDS["cards"]
     r = []
     for k in range(5):
-        a = math.radians((k - 2) * 13)
-        M = Matrix.Translation((-.0012 * k, 0, 0)) @ Matrix.Rotation(-a, 4, "X") @ Matrix.Translation((0, 0, .058))
+        a = math.radians((k - 2) * 17)
+        M = Matrix.Translation((-.0016 * k, 0, 0)) @ Matrix.Rotation(-a, 4, "X") @ Matrix.Translation((0, 0, .058))
         for s in (1, -1):                                      # back away from the player, faces towards him
             q = [M @ Vector((s * .0002, y, z)) for y, z in ((-.030, -.045), (.030, -.045), (.030, .045), (-.030, .045))]
             t = [(.02 + .02 * k + (0 if s > 0 else 0), 0)]
