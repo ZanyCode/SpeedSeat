@@ -84,7 +84,7 @@ if (max(yard, Bs.b) > 0.01)
     bc = lerp(bc, lerp(float3(0.110, 0.104, 0.044), float3(0.180, 0.150, 0.078), smoothstep(-0.1, 0.15, wear)) * clamp(gv, 0.6, 1.4), lush * 0.50);          // islands where grass stands
     bc *= lerp(1.0.xxx, float3(0.26, 0.25, 0.25), oil);
     float on = smoothstep(0.30, 0.62, yard + (g0 - 1) * 0.30 + wear * 0.7 + (m1.b - 0.28) * 0.8 * nearby);          // frayed by the stones themselves
-    col = lerp(col, bc, on); rough = lerp(rough, lerp(lerp(0.92, 0.62, damp), 0.45, oil), on); rough = lerp(rough, 0.62, pool * on);          // wet mud, no mirror: flat pieces of sky on the ground looked like cut paper
+    col = lerp(col, bc, on); rough = lerp(rough, lerp(lerp(0.92, 0.62, damp), 0.86, oil), on); rough = lerp(rough, 0.62, pool * on);          // wet mud, no mirror: flat pieces of sky on the ground looked like cut paper
     float2 rs = abs(rd) > 1e-9 && oil < 0.5 ? float2(rg.x * py.y - rg.y * px.y, rg.y * px.x - rg.x * py.x) / rd : 0;          // ruts are pressed in: their sides catch the light
     rs *= min(1.0, 1.2 / max(length(rs), 0.01)) * 0.62 * relief;
     rs += mul(dips.rg * 2 - 1, R1) * 0.34 * relief + (m1.rg * 2 - 1) * 0.16;
@@ -489,6 +489,16 @@ def clear(name):
         log(f"fort {name}: removed {len(old)} actors")
 
 
+def grass_heights():
+    """the grass of the landscape has to stand on the ground: saved from half loaded height textures it hung in the sky (round 14)"""
+    for a in actors():
+        if isinstance(a, unreal.Landscape):
+            n = unreal.IslandBuilderLibrary.rebuild_grass(a, 6)          # Meadow, Forest, Savanna, Beach, Yard, Stones
+            if n:
+                raise RuntimeError(f"NOT saved: the landscape's grass of {n} components does not stand on the ground or does not grow at all")
+            log("grass of the landscape stands on the ground")
+
+
 def main():
     want = os.environ.get("SSF_STAGE", "all")
     names = [s for s in STAGES if s != "landmaterial"] if want == "all" else [s.strip() for s in want.split(",")]
@@ -534,6 +544,7 @@ def main():
         finally:
             BL.STAGE[0] = None
         log(f"fort {n}: {time.time() - t0:.0f} s")
+    grass_heights()
     save = unreal.EditorLevelLibrary.save_current_level
     ok = save()
     marker = os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_saved_dir()), "Overhaul", "queue", "saving")

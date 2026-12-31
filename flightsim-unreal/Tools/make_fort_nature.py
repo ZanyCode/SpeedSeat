@@ -67,6 +67,7 @@ if os.path.exists(f):
     lines += [np.asarray(v, float)[:, :2] + (CX, CY) for v in json.load(open(f, encoding="utf-8"))["lines"].values() if len(v) > 1]
 sys.path.insert(0, HERE)
 import fort_buildings_places as places  # noqa: E402
+import fort_rooms  # noqa: E402
 for _, px, py, yaw, a, b, _n in places.HOUSES:
     a, b = (b, a) if yaw % 180 == 90 else (a, b)
     mask |= (np.abs(xx - CX - px) < a + 1.5) & (np.abs(yy - CY - py) < b + 1.5)
@@ -206,7 +207,18 @@ def rocks(group, prob, kinds, step, seed, size, sink, free=8.0, road_m=6.5, alig
             base = np.maximum(base, floor + .24 * s[q])
         z = base - sink * kinds[m0][1] * f
         kx, ky, kz = (f * r.uniform(.85, 1.2, len(f)) for _ in range(3))
-        put(m, group, np.c_[x[q], y[q], z, ya[q], za[q], kx, ky, kz], cull, shadow, collide, far)
+        row = np.c_[x[q], y[q], z, ya[q], za[q], kx, ky, kz]
+        if floor is not None:          # its underside must not show between two waves: deeper, and left out if too little of it is then to be seen
+            v = fort_rooms.shape(m0.split(":")[0]).reshape(-1, 3)
+            v = v[::max(1, len(v) // 1500)]
+            keep = np.ones(len(row), bool)
+            for i, a in enumerate(row):
+                w = (v * a[9:]) @ np.array([np.cross(a[3:6], a[6:9]), a[3:6], a[6:9]]) + a[:3]
+                if (w[:, 2] - at(h, w[:, 0], w[:, 1])).min() > .2 and w[:, 2].min() > -.8:
+                    a[2] -= w[:, 2].min() + .8
+                    keep[i] = w[:, 2].max() - w[:, 2].min() - .8 > .5
+            row = row[keep]
+        put(m, group, row, cull, shadow, collide, far)
     print(f"{group:14s} {len(x):6d}")
 
 
@@ -296,7 +308,6 @@ for k, v in rows.items():
     put(k, "cliffs", np.array(v), 0, True, True, 1)
 print("cliffs", {k: len(v) for k, v in rows.items()})
 np.save(os.path.join(OUT, "fort_walls", "bare.npy"), want & ~hidden)
-import fort_rooms  # noqa: E402
 fort_rooms.clean(list(layers.values()))          # nothing reaches into a room, tunnel, opening, house, walking route or road, in all three dimensions
 layers = {k: v for k, v in layers.items() if v["at"]}
 json.dump({"layers": list(layers.values())}, open(os.path.join(OUT, "fort_nature.json"), "w"))

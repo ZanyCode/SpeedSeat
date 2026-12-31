@@ -8,7 +8,7 @@ fort_kueste_no, 3250, 12350, 60, 215, 5, 60
 fort_kueste_tief, 3060, 11050, 7, 190, 7, 70
 fort_steilkueste, 2860, 12100, 90, 200, -8, 70
 fort_lager_boden, 1138, 11202, 25.8, 215, -2, 75
-fort_wald_boden, 1688, 11141, 34.6, 75, -4, 75
+fort_wald_boden, 1689, 11126, 30.9, 75, -4, 75
 fort_strasse_grat, 2333, 11950, 187.4, 322, 2, 75
 fort_strand_sued, 352, 11330, 2.8, 105, -2, 75
 fort_riff, 60, 11300, 130, 40, -30, 70

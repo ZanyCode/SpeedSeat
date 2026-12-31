@@ -1,11 +1,13 @@
 #include "IslandBuilderLibrary.h"
 #include "Landscape.h"
 #include "LandscapeComponent.h"
+#include "LandscapeDataAccess.h"
 #include "LandscapeHeightfieldCollisionComponent.h"
 #include "LandscapeInfo.h"
 #include "LandscapeLayerInfoObject.h"
 #include "LandscapeProxy.h"
 #include "Editor.h"
+#include "Engine/Texture2D.h"
 #include "Misc/FileHelper.h"
 #include "Materials/MaterialInterface.h"
 #include "ShaderCompiler.h"
@@ -104,6 +106,114 @@ ALandscape* UIslandBuilderLibrary::CreateLandscapeWithHoles(const FString& R16Pa
 int32 UIslandBuilderLibrary::ShadersCompiling()
 {
 	return GShaderCompilingManager ? GShaderCompilingManager->GetNumRemainingJobs() : 0;
+}
+
+int32 UIslandBuilderLibrary::DumpGrassHeights(ALandscape* Landscape, const FString& Path)
+{
+	if (!Landscape) return -1;
+	TArray<uint8> Out;
+	int32 Count = 0;
+	for (const ULandscapeComponent* C : Landscape->LandscapeComponents)
+	{
+		if (!C) continue;
+		const FLandscapeComponentGrassData& Data = *C->GrassData;
+		const FIntPoint Base = C->GetSectionBase();
+		const int32 Head[3] = { Base.X, Base.Y, Data.NumElements > 0 && Data.HeightWeightData.Num() >= Data.NumElements * 2 ? Data.NumElements : 0 };
+		Out.Append(reinterpret_cast<const uint8*>(Head), sizeof(Head));
+		if (Head[2]) Out.Append(Data.HeightWeightData.GetData(), Head[2] * 2);
+		++Count;
+	}
+	return FFileHelper::SaveArrayToFile(Out, *Path) ? Count : -1;
+}
+
+// largest distance (heightmap steps) between the ground of a component and the heights its grass stands on
+static int32 GrassHeightError(ULandscapeComponent* C)
+{
+	const FLandscapeComponentGrassData& Data = *C->GrassData;
+	if (Data.NumElements == 0) return 0;      // no grass here
+	if (Data.HeightWeightData.Num() < Data.NumElements * 2 || Data.NumElements < 0) return MAX_int32;      // not baked
+	const uint16* Grass = reinterpret_cast<const uint16*>(Data.HeightWeightData.GetData());
+	const FLandscapeComponentDataInterface Ground(C, 0, false);
+	const int32 Side = C->ComponentSizeQuads + 1;
+	if (Data.NumElements != Side * Side) return MAX_int32;
+	int32 Worst = 0;
+	for (int32 Y = 0; Y < Side; ++Y) for (int32 X = 0; X < Side; ++X)
+	{
+		Worst = FMath::Max(Worst, FMath::Abs(int32(Grass[Y * Side + X]) - int32(Ground.GetHeight(X, Y))));
+	}
+	return Worst;
+}
+
+int32 UIslandBuilderLibrary::RebuildGrass(ALandscape* Landscape, int32 Kinds)
+{
+	if (!Landscape) return -1;
+	TArray<UTexture*> Textures;
+	for (ULandscapeComponent* C : Landscape->LandscapeComponents)
+	{
+		if (!C) continue;
+		if (UTexture2D* T = C->GetHeightmap()) Textures.AddUnique(T);
+		for (UTexture2D* T : C->GetWeightmapTextures()) if (T) Textures.AddUnique(T);
+	}
+	// what grows where is read from the maps of the ground material: blank ones, still being built, let nothing grow at all
+	for (UMaterialInterface* M : { Landscape->LandscapeMaterial.Get(), Landscape->LandscapeHoleMaterial.Get() })
+	{
+		TArray<UTexture*> Used;
+		if (M) M->GetUsedTextures(Used);
+		for (UTexture* T : Used) if (T) Textures.AddUnique(T);
+	}
+	int32 Waited = 0;
+	for (UTexture* T : Textures) Waited += T->IsDefaultTexture() || T->HasPendingInitOrStreaming();
+	UE_LOG(LogTemp, Warning, TEXT("%s: %d textures, %d still loading"), *Landscape->GetActorLabel(), Textures.Num(), Waited);
+	int32 Wrong = 0;
+	for (int32 Try = 0; Try < 4; ++Try)
+	{
+		for (UTexture* T : Textures)
+		{
+			if (UTexture2D* T2 = Cast<UTexture2D>(T)) T2->SetForceMipLevelsToBeResident(600.f);
+			T->BlockOnAnyAsyncBuild();
+			T->WaitForStreaming();
+		}
+		// a component keeps the size its height texture had when its render data was made: made again now that all of it is loaded
+		for (ULandscapeComponent* C : Landscape->LandscapeComponents)
+		{
+			if (!C) continue;
+			C->MarkRenderStateDirty();
+			C->DoDeferredRenderUpdates_Concurrent();
+		}
+		Landscape->BuildGrassMaps();
+		TSet<ULandscapeComponent*> Bad;
+		for (ULandscapeComponent* C : Landscape->LandscapeComponents) if (C && GrassHeightError(C) > 8) Bad.Add(C);
+		Wrong = Bad.Num();
+int32 Worst = 0, Empty = 0, NotBaked = 0;
+		for (ULandscapeComponent* C : Landscape->LandscapeComponents)
+		{
+			if (!C) continue;
+			Empty += C->GrassData->NumElements == 0;
+			NotBaked += C->GrassData->NumElements < 0;
+			if (C->GrassData->NumElements > 0) Worst = FMath::Max(Worst, GrassHeightError(C));
+		}
+		FString List;
+		TMap<FName, TPair<int32, int64>> Sum;
+		for (ULandscapeComponent* C : Landscape->LandscapeComponents)
+		{
+			if (!C || C->GrassData->NumElements <= 0) continue;
+			for (const TPair<FName, int32>& W : C->GrassData->WeightOffsets)
+			{
+				TPair<int32, int64>& S = Sum.FindOrAdd(W.Key);
+				S.Key++;
+				for (int32 i = 0; i < C->GrassData->NumElements; ++i) S.Value += C->GrassData->HeightWeightData[W.Value + i];
+			}
+		}
+		for (const TPair<FName, TPair<int32, int64>>& S : Sum) List += FString::Printf(TEXT(" %s %d/%lld"), *S.Key.ToString(), S.Value.Key, S.Value.Value / 255);
+		UE_LOG(LogTemp, Warning, TEXT("%s: kinds of grass (components/samples):%s"), *Landscape->GetActorLabel(), *List);
+		UE_LOG(LogTemp, Warning, TEXT("%s: grass of %d of %d components does not stand on the ground (up to %d steps), %d have none, %d are not baked"), *Landscape->GetActorLabel(), Wrong,
+			Landscape->LandscapeComponents.Num(), Worst, Empty, NotBaked);
+		const bool bMissing = Sum.Num() < Kinds;
+		if (!Wrong && !bMissing) break;
+		if (bMissing) Wrong = Landscape->LandscapeComponents.Num();
+		Landscape->FlushGrassComponents(bMissing ? nullptr : &Bad, true);
+	}
+	return Wrong;
 }
 
 void UIslandBuilderLibrary::ReleaseAssetFiles()

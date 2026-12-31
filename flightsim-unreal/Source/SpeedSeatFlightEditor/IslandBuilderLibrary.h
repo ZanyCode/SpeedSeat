@@ -33,6 +33,22 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "SpeedSeat|Island")
 	static int32 ShadersCompiling();
 
+	/**
+	 * Writes the heights on which the landscape's own grass stands, as they are saved with the map, for Tools/fort_floating.py.
+	 * Per component: int32 first sample x, y, number of samples, then the uint16 heights. Returns the number of components, -1 on an error.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "SpeedSeat|Island")
+	static int32 DumpGrassHeights(ALandscape* Landscape, const FString& Path);
+
+	/**
+	 * Call before a map with a landscape is saved. Unreal bakes the heights for the landscape's own grass while it saves. If the render data of a component was made from
+	 * a height texture that was still streaming in, this reads the wrong places: its grass hangs in the sky or lies below the ground.
+	 * Loads the textures of landscape and material fully, bakes again whatever does not stand on the ground and returns how many components
+	 * are still wrong (all of them if fewer than Kinds kinds of grass grow anywhere).
+	 */
+	UFUNCTION(BlueprintCallable, Category = "SpeedSeat|Island")
+	static int32 RebuildGrass(ALandscape* Landscape, int32 Kinds);
+
 	/** Lets go of every asset file this editor has open, so that another editor on the same project can save it. */
 	UFUNCTION(BlueprintCallable, Category = "SpeedSeat|Island")
 	static void ReleaseAssetFiles();
