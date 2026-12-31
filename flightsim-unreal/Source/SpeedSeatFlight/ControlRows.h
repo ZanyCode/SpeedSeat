@@ -28,6 +28,9 @@ namespace ControlTable
 			{ nullptr, TEXT("Rennen"), TEXT(""), "throttle_up", NAME_None, NAME_None, false },      // these two: on foot
 			{ nullptr, TEXT("Springen"), TEXT(""), "jump", NAME_None, NAME_None, false },
 			{ nullptr, TEXT("Trimmung: runter / hoch"), TEXT(""), "trim_down", "trim_up", NAME_None, true },
+			{ nullptr, TEXT("Bordkanone (bei Isla Tormenta)"), nullptr, "fire_cannon", NAME_None, NAME_None, true },      // these three: only the Eurofighter
+			{ nullptr, TEXT("Rakete abfeuern (bei Isla Tormenta)"), nullptr, "fire_missile", NAME_None, NAME_None, true },
+			{ nullptr, TEXT("Täuschfackeln (bei Isla Tormenta)"), nullptr, "flares", NAME_None, NAME_None, true },
 			{ TEXT("Gas, Bremsen, Klappen"), TEXT("Gas: weniger / mehr"), nullptr, "throttle_down", "throttle_up", "throttle", false },
 			{ nullptr, TEXT("Gas folgt wieder dem Pedal"), nullptr, "throttle_reset", NAME_None, NAME_None, true },
 			{ nullptr, TEXT("Bremse"), TEXT("Radbremse, in der Luft Luftbremse"), "brake", NAME_None, "brake", false },
@@ -76,6 +79,7 @@ namespace ControlTable
 		if (R.A == FName("reset")) return CraftInfo(Craft).ResetLabel;
 		if (Craft == ECraft::Walker) return WalkLabel(R);
 		if (R.A == FName("throttle_up") || R.A == FName("jump")) return nullptr;
+		if (!bJet && (R.A == FName("fire_cannon") || R.A == FName("fire_missile") || R.A == FName("flares"))) return nullptr;
 		if (Craft == ECraft::Jeep) return JeepLabel(R);
 		if (Craft == ECraft::Toy)
 		{

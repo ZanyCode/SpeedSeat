@@ -2,12 +2,15 @@
 // tests compile with a plain C++ compiler (Linux/CI, no engine, no GPU). Semantics follow UE 5 (double FVector/FQuat,
 // FRandomStream's generator, FMath interpolation helpers). Only add what engine-independent code really needs.
 #pragma once
+#include <chrono>
 #include <cmath>
 #include <cstdarg>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
 #include <functional>
+#include <initializer_list>
+#include <memory>
 #include <string>
 #include <type_traits>
 #include <unordered_map>
@@ -22,6 +25,7 @@ using uint64 = uint64_t;
 #define TEXT(x) x
 #define SMALL_NUMBER (1.e-8f)
 #define KINDA_SMALL_NUMBER (1.e-4f)
+#define UE_SMALL_NUMBER SMALL_NUMBER
 #define PI (3.1415926535897932f)
 typedef char TCHAR;
 #define TCHAR_TO_UTF8(x) (x)
@@ -36,6 +40,19 @@ template <typename T> class TArray
 	struct FItem { T V; };
 	std::vector<FItem> Items;
 public:
+	TArray() = default;
+	TArray(std::initializer_list<T> L) { for (const T& V : L) Add(V); }
+	template <typename I> struct TIt { I P; auto& operator*() const { return P->V; } TIt& operator++() { ++P; return *this; } bool operator!=(const TIt& O) const { return P != O.P; } };
+	auto begin() { return TIt<decltype(Items.begin())>{ Items.begin() }; } auto end() { return TIt<decltype(Items.end())>{ Items.end() }; }
+	auto begin() const { return TIt<decltype(Items.begin())>{ Items.begin() }; } auto end() const { return TIt<decltype(Items.end())>{ Items.end() }; }
+	const T* GetData() const { return Items.empty() ? nullptr : &Items[0].V; }
+	T* GetData() { return Items.empty() ? nullptr : &Items[0].V; }
+	T& Last() { return Items.back().V; }
+	void SetNum(int32 N) { Items.resize(N); }
+	void RemoveAt(int32 i) { Items.erase(Items.begin() + i); }
+	template <typename P> T* FindByPredicate(P Is) { for (FItem& I : Items) if (Is(I.V)) return &I.V; return nullptr; }
+	template <typename P> const T* FindByPredicate(P Is) const { for (const FItem& I : Items) if (Is(I.V)) return &I.V; return nullptr; }
+	template <typename P> bool ContainsByPredicate(P Is) const { return FindByPredicate(Is) != nullptr; }
 	void Init(const T& Value, int32 Count) { Items.assign(Count, FItem{ Value }); }
 	void Reset() { Items.clear(); }
 	void Empty() { Items.clear(); }
@@ -54,6 +71,8 @@ public:
 	int32 Num() const { return (int32)Items.size(); }
 	V FindRef(const K& Key) const { const auto It = Items.find(Key); return It == Items.end() ? V() : It->second; }
 	V& FindOrAdd(const K& Key) { return Items[Key]; }
+	V& FindOrAdd(const K& Key, const V& New) { return Items.try_emplace(Key, New).first->second; }
+	void Remove(const K& Key) { Items.erase(Key); }
 };
 
 struct FVector;
@@ -73,7 +92,12 @@ struct FMath
 	template <typename A> static auto RadiansToDegrees(A R) { return R * (A)(180.0 / 3.14159265358979323846); }
 	static float Sin(float X) { return std::sin(X); } static double Sin(double X) { return std::sin(X); }
 	static float Cos(float X) { return std::cos(X); } static double Cos(double X) { return std::cos(X); }
+	static float Tan(float X) { return std::tan(X); } static double Tan(double X) { return std::tan(X); }
+	static float SmoothStep(float A, float B, float X) { if (X < A) return 0.f; if (X >= B) return 1.f; const float F = (X - A) / (B - A); return F * F * (3.f - 2.f * F); }
 	static float Atan(float X) { return std::atan(X); } static double Atan(double X) { return std::atan(X); }
+	static float Acos(float X) { return std::acos(X); } static double Acos(double X) { return std::acos(X); }
+	static int32 CeilToInt(float X) { return (int32)std::ceil(X); } static int32 FloorToInt32(float X) { return (int32)std::floor(X); }
+	static float FindDeltaAngleDegrees(float A, float B) { return UnwindDegrees(B - A); }
 	static float Asin(float X) { return std::asin(X); } static double Asin(double X) { return std::asin(X); }
 	template <typename A, typename B> static auto Atan2(A Y, B X) { using T = std::common_type_t<A, B, float>; return (T)std::atan2((T)Y, (T)X); }
 	static float Sqrt(float X) { return std::sqrt(X); } static double Sqrt(double X) { return std::sqrt(X); }
@@ -94,7 +118,7 @@ struct FVector
 	double X = 0, Y = 0, Z = 0;
 	FVector() = default;
 	FVector(double InX, double InY, double InZ) : X(InX), Y(InY), Z(InZ) {}
-	static const FVector ZeroVector;
+	static const FVector ZeroVector, UpVector;
 	FVector operator+(const FVector& V) const { return { X + V.X, Y + V.Y, Z + V.Z }; }
 	FVector operator-(const FVector& V) const { return { X - V.X, Y - V.Y, Z - V.Z }; }
 	FVector operator*(const FVector& V) const { return { X * V.X, Y * V.Y, Z * V.Z }; }
@@ -114,12 +138,19 @@ struct FVector
 	bool IsZero() const { return X == 0 && Y == 0 && Z == 0; }
 	FVector GetClampedToMaxSize(double Max) const { if (Max < KINDA_SMALL_NUMBER) return ZeroVector; const double S = SizeSquared(); return S > Max * Max ? *this * (Max / std::sqrt(S)) : *this; }
 	bool IsNearlyZero(double Tol = KINDA_SMALL_NUMBER) const { return std::fabs(X) <= Tol && std::fabs(Y) <= Tol && std::fabs(Z) <= Tol; }
-	FVector GetSafeNormal(double Tol = SMALL_NUMBER) const { const double S = SizeSquared(); if (S == 1.0) return *this; if (S < Tol) return ZeroVector; return *this * (1.0 / std::sqrt(S)); }
+	FVector GetSafeNormal(double Tol = SMALL_NUMBER) const { return GetSafeNormal(Tol, ZeroVector); }
+	FVector GetSafeNormal(double Tol, const FVector& Else) const { const double S = SizeSquared(); if (S == 1.0) return *this; if (S < Tol) return Else; return *this * (1.0 / std::sqrt(S)); }
 	bool ContainsNaN() const { return !std::isfinite(X) || !std::isfinite(Y) || !std::isfinite(Z); }
+	static double DistSquared(const FVector& A, const FVector& B) { return (A - B).SizeSquared(); }
+	static double Dist(const FVector& A, const FVector& B) { return (A - B).Size(); }
+	static double Dist2D(const FVector& A, const FVector& B) { return (A - B).Size2D(); }
+	static double DistSquared2D(const FVector& A, const FVector& B) { const double D = Dist2D(A, B); return D * D; }
+	inline FVector RotateAngleAxis(double Deg, const FVector& Axis) const;
 	static double DotProduct(const FVector& A, const FVector& B) { return A | B; }
 	static FVector CrossProduct(const FVector& A, const FVector& B) { return { A.Y * B.Z - A.Z * B.Y, A.Z * B.X - A.X * B.Z, A.X * B.Y - A.Y * B.X }; }
 };
 inline const FVector FVector::ZeroVector(0, 0, 0);
+inline const FVector FVector::UpVector(0, 0, 1);
 inline FVector operator*(double S, const FVector& V) { return V * S; }
 
 struct FQuat
@@ -141,6 +172,17 @@ struct FQuat
 	bool ContainsNaN() const { return !std::isfinite(X) || !std::isfinite(Y) || !std::isfinite(Z) || !std::isfinite(W); }
 };
 inline const FQuat FQuat::Identity(0, 0, 0, 1);
+inline FVector FVector::RotateAngleAxis(double Deg, const FVector& Axis) const { return FQuat(Axis, Deg * 3.14159265358979323846 / 180.0).RotateVector(*this); }
+
+struct FRotator
+{
+	double Pitch = 0, Yaw = 0, Roll = 0;
+	FRotator(double P, double Y, double R) : Pitch(P), Yaw(Y), Roll(R) {}
+	FVector Vector() const { const double P = FMath::DegreesToRadians(Pitch), Y = FMath::DegreesToRadians(Yaw); return { std::cos(P) * std::cos(Y), std::cos(P) * std::sin(Y), std::sin(P) }; }
+	template <typename A> static A NormalizeAxis(A D) { return FMath::UnwindDegrees(D); }
+};
+template <typename T> std::remove_reference_t<T>&& MoveTemp(T&& V) { return static_cast<std::remove_reference_t<T>&&>(V); }
+template <typename T> using TSharedPtr = std::shared_ptr<T>;
 
 /** Same generator as UE's FRandomStream, so seeded gusts match the engine run bit for bit (in float). */
 struct FRandomStream
@@ -179,6 +221,8 @@ public:
 	}
 };
 
+struct FPlatformTime { static double Seconds() { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); } };
+
 #define UE_LOG(Cat, Verb, Fmt, ...) do { std::printf(Fmt, ##__VA_ARGS__); std::printf("\n"); } while (0)
 
 struct FVector2D
@@ -186,6 +230,10 @@ struct FVector2D
 	double X = 0, Y = 0;
 	FVector2D() {}
 	FVector2D(double InX, double InY) : X(InX), Y(InY) {}
+	FVector2D operator+(const FVector2D& V) const { return { X + V.X, Y + V.Y }; }
+	FVector2D operator-(const FVector2D& V) const { return { X - V.X, Y - V.Y }; }
+	FVector2D operator*(double S) const { return { X * S, Y * S }; }
+	FVector2D& operator+=(const FVector2D& V) { X += V.X; Y += V.Y; return *this; }
 };
 
 /** Nearest points of two segments. */

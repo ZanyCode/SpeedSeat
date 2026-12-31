@@ -223,7 +223,7 @@ void FJetModel::Forces(FVector& F, FVector& M)
 	// --- engines: thrust falls with height, afterburner less than dry ---
 	const float Dry = DryThrust * FMath::Pow(Sigma, 0.8f) * (0.05f + 0.95f * FMath::Pow(Spool, 1.6f));
 	const float Reheat = (WetThrust - DryThrust) * FMath::Pow(Sigma, 0.7f) * Afterburner;
-	F.X += Dry + Reheat;
+	F.X += (Dry + Reheat) * PowerLeft;
 
 	// --- gear ---
 	bool bTouch = false;

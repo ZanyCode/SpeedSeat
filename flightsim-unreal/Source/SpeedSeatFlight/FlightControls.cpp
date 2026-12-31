@@ -103,6 +103,13 @@ namespace
 	}
 }
 
+/** Can both do something in the same vehicle? The weapons of the Eurofighter may share a key or a button with what it does not have. */
+static bool Collide(FName A, FName B)
+{
+	static const TSet<FName> Weapons = { "fire_missile", "fire_cannon", "flares" }, NotInJet = { "jump", "trim_up", "trim_down", "elevator_centre" };
+	return !(Weapons.Contains(A) && NotInJet.Contains(B)) && !(Weapons.Contains(B) && NotInJet.Contains(A));
+}
+
 const TArray<FName>& FFlightControlsInput::AxisTargets()
 {
 	static TArray<FName> T = { NRoll, NPitch, NYaw, NThrottle, NBrake, NBrakeL, NBrakeR };
@@ -114,7 +121,7 @@ const TArray<FName>& FFlightControlsInput::ButtonActions()
 	static TArray<FName> A = {
 		"elevator_up", "elevator_down", "elevator_centre", "yaw_left", "yaw_right", "flaps_down", "flaps_up",
 		"brake", "parking_brake", "trim_up", "trim_down", "camera_next", "toggle_hud", "reset", "pause",
-		"pitch_up", "pitch_down", "roll_left", "roll_right", "throttle_up", "throttle_down", "throttle_reset", "brake_left", "brake_right", "look", "view_up", "view_down", "wheel_reset", "toggle_legend", "map_toggle", "jump", "use" };
+		"pitch_up", "pitch_down", "roll_left", "roll_right", "throttle_up", "throttle_down", "throttle_reset", "brake_left", "brake_right", "look", "view_up", "view_down", "wheel_reset", "toggle_legend", "map_toggle", "jump", "use", "fire_missile", "fire_cannon", "flares" };
 	return A;
 }
 
@@ -133,7 +140,8 @@ FString FFlightControlsInput::ActionLabel(FName Action)
 		{ "camera_next", TEXT("Kamera wechseln") }, { "toggle_hud", TEXT("Instrumente an / aus") }, { "toggle_legend", TEXT("Alle Tasten anzeigen") }, { "map_toggle", TEXT("Karte") },
 		{ "view_down", TEXT("Sitz runter") }, { "view_up", TEXT("Sitz hoch") }, { "reset", TEXT("Neustart auf der Piste") }, { "pause", TEXT("Menü") },
 		{ "wheel_reset", TEXT("Lenkrad neu einlernen") }, { "look", TEXT("Blick geradeaus") },
-		{ "jump", TEXT("Springen") }, { "use", TEXT("Aussteigen / einsteigen") } };
+		{ "jump", TEXT("Springen") }, { "use", TEXT("Aussteigen / einsteigen") },
+		{ "fire_missile", TEXT("Rakete abfeuern") }, { "fire_cannon", TEXT("Bordkanone") }, { "flares", TEXT("Täuschfackeln") } };
 	const FString* S = L.Find(Action);
 	return S ? *S : Action.ToString();
 }
@@ -163,7 +171,8 @@ FString FFlightControlsInput::DefaultConfigText()
 ";          yaw_left / yaw_right, flaps_down / flaps_up, brake, parking_brake, trim_up / trim_down,\n"
 ";          camera_next, toggle_hud, map_toggle, reset, pause, pitch_up / pitch_down, roll_left / roll_right,\n"
 ";          throttle_up / throttle_down, throttle_reset (latch mode), brake_left / brake_right (toe brakes),\n"
-";          use (get out / in), jump (on foot; there W A S D are pitch_* and roll_*, running is throttle_up)\n"
+";          use (get out / in), jump (on foot; there W A S D are pitch_* and roll_*, running is throttle_up),\n"
+";          fire_cannon, fire_missile, flares (Eurofighter near Isla Tormenta; may share a key or button with jump, trim_*, elevator_centre)\n"
 "\n"
 "[general]\n"
 "auto_rudder = auto          ; auto = on when a wheel (no rudder axis) is used, on, off\n"
@@ -207,6 +216,9 @@ FString FFlightControlsInput::DefaultConfigText()
 "view_down = Down\n"
 "jump = SpaceBar            ; on foot\n"
 "use = G                    ; get out of the standing vehicle, get in again\n"
+"fire_cannon = SpaceBar     ; Eurofighter near Isla Tormenta (on foot the same key jumps)\n"
+"fire_missile = X\n"
+"flares = Y\n"
 "wheel_reset = L            ; find the wheel again, learn the pedals again\n"
 "\n"
 "; ---- Thrustmaster T150 / TMX (DirectInput) ----\n"
@@ -247,6 +259,9 @@ FString FFlightControlsInput::DefaultConfigText()
 "reset = 8\n"
 "pause = 9\n"
 "map_toggle = 10            ; large map\n"
+"fire_cannon = 7            ; Eurofighter, where trim and elevator_centre do nothing\n"
+"fire_missile = 6\n"
+"flares = 2\n"
 "flaps_up = pov_up          ; D-pad\n"
 "flaps_down = pov_down\n"
 "yaw_left = pov_left        ; D-pad left / right = rudder\n"
@@ -278,6 +293,9 @@ FString FFlightControlsInput::DefaultConfigText()
 "flaps_down = 2\n"
 "flaps_up = 3\n"
 "map_toggle = 6\n"
+"fire_cannon = 5\n"
+"fire_missile = 4\n"
+"flares = 7\n"
 "\n");
 }
 
@@ -465,7 +483,7 @@ void FFlightControlsInput::Parse(const FString& Text)
 	// controls.ini files written before these actions existed: the default key, unless the file uses it already
 	auto AddMissingKey = [&](FName Action, const FKey& Key)
 	{
-		if (!KeyActions.Contains(Action) && !KeyBindings.ContainsByPredicate([&](const FKeyBinding& B) { return B.Action == Action || B.Key == Key; }))
+		if (!KeyActions.Contains(Action) && !KeyBindings.ContainsByPredicate([&](const FKeyBinding& B) { return B.Action == Action || (B.Key == Key && Collide(B.Action, Action)); }))
 		{
 			KeyBindings.Add({ Action, Key });
 		}
@@ -477,19 +495,30 @@ void FFlightControlsInput::Parse(const FString& Text)
 	AddMissingKey("jump", EKeys::SpaceBar);
 	AddMissingKey("use", EKeys::G);
 	AddMissingKey("map_toggle", EKeys::M);
+	AddMissingKey("fire_cannon", EKeys::SpaceBar);
+	AddMissingKey("fire_missile", EKeys::X);
+	AddMissingKey("flares", EKeys::Y);
 	// the same for a button of the wheel
 	auto AddMissingButton = [&](FName Action, const TCHAR* Spec, int32 Button)
 	{
-		auto Same = [&](const FString& Dev) { return Dev.IsEmpty() || (!Dev.StartsWith(TEXT("!")) && SpecMatches(Spec, Dev)); };
+		auto Same = [&](const FString& Dev) { return Dev.IsEmpty() || Dev == Spec || (!Dev.StartsWith(TEXT("!")) && SpecMatches(Spec, Dev)); };
 		if (ButtonNames.ContainsByPredicate([&](const TPair<FName, FString>& N) { return N.Key == Action && Same(N.Value); })) return;
-		if (ButtonBindings.ContainsByPredicate([&](const FButtonBinding& B) { return B.Button == Button && Same(B.DeviceSpec); })) return;
+		if (ButtonBindings.ContainsByPredicate([&](const FButtonBinding& B) { return B.Button == Button && Same(B.DeviceSpec) && Collide(B.Action, Action); })) return;
 		FButtonBinding B;
 		B.Action = Action;
 		B.DeviceSpec = Spec;
 		B.Button = Button;
 		ButtonBindings.Add(B);
 	};
-	AddMissingButton("map_toggle", TEXT("T150|Thrustmaster+150|TMX|044F:B677|044F:B67F"), 10);
+	const TCHAR* Wheel = TEXT("T150|Thrustmaster+150|TMX|044F:B677|044F:B67F");
+	const TCHAR* Pad = TEXT("!T150|Thrustmaster+150|TMX|044F:B677|044F:B67F|SpaceMouse|3Dconnexion|G29|G920|Wheel");
+	AddMissingButton("map_toggle", Wheel, 10);
+	AddMissingButton("fire_cannon", Wheel, 7);
+	AddMissingButton("fire_missile", Wheel, 6);
+	AddMissingButton("flares", Wheel, 2);
+	AddMissingButton("fire_cannon", Pad, 5);
+	AddMissingButton("fire_missile", Pad, 4);
+	AddMissingButton("flares", Pad, 7);
 
 	// Wizard bindings replace the other bindings of the same function on that device.
 	TSet<int32> RemoveAxis, RemoveButtons;
@@ -687,7 +716,7 @@ void FFlightControlsInput::Update(float Dt, const TFunctionRef<bool(const FKey&)
 		StickyHold = 0.f;
 		if (bSpringElevator) StickyElevator = FMath::FInterpConstantTo(StickyElevator, 0.f, Dt, 3.f);
 	}
-	if (bDriving || Pressed.Contains("elevator_centre")) StickyElevator = 0.f;
+	if (bDriving || (Pressed.Contains("elevator_centre") && !bSpringElevator)) StickyElevator = 0.f;      // jet: springs back by itself, and the button may throw flares
 
 	// D-pad / key rudder is a held action, ramped like the keyboard axes (no jolt in the seat).
 	const float YawWant = (Held.Contains("yaw_right") ? 1.f : 0.f) - (Held.Contains("yaw_left") ? 1.f : 0.f);
@@ -840,7 +869,7 @@ void FFlightControlsInput::AssignKey(FName Action, const FKey& Key)
 	FString Note;
 	for (const FKeyBinding& B : KeyBindings)
 	{
-		if (B.Key != Key || B.Action == Action) continue;
+		if (B.Key != Key || B.Action == Action || !Collide(B.Action, Action)) continue;
 		TArray<FKey> Rest = KeysOf(B.Action);
 		Rest.Remove(Key);
 		Changes.Add(B.Action, Rest);
@@ -857,7 +886,7 @@ void FFlightControlsInput::AssignButton(FName Action, const FString& Device, con
 	TSet<FName> Lose;
 	for (const FButtonBinding& B : ButtonBindings)
 	{
-		if (B.Action == Action || !SpecMatches(B.DeviceSpec, Device)) continue;
+		if (B.Action == Action || !SpecMatches(B.DeviceSpec, Device) || !Collide(B.Action, Action)) continue;
 		TArray<FString>& Rest = Others.FindOrAdd(B.Action);
 		if (BindingValue(B) == Value) Lose.Add(B.Action);
 		else Rest.AddUnique(BindingValue(B));
@@ -1016,7 +1045,11 @@ TArray<FFlightControlsInput::FDouble> FFlightControlsInput::DoubleBindings() con
 		for (const FButtonBinding& B : ButtonBindings) if (SpecMatches(B.DeviceSpec, Dev)) Add(ECapture::Button, ButtonName(BindingValue(B), Dev) + Suffix, B.Action);
 		for (const FAxisBinding& B : AxisBindings) if (SpecMatches(B.DeviceSpec, Dev)) Add(ECapture::Axis, AxisLabel(B.Axis, Dev) + Suffix, B.Target);
 	}
-	return All.FilterByPredicate([](const FDouble& D) { return D.Actions.Num() > 1; });
+	return All.FilterByPredicate([](const FDouble& D)
+	{
+		for (int32 i = 0; i < D.Actions.Num(); ++i) for (int32 k = 0; k < i; ++k) if (Collide(D.Actions[i], D.Actions[k])) return true;
+		return false;
+	});
 }
 
 bool FFlightControlsInput::IsButtonHeld(FName Action) const

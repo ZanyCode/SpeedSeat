@@ -28,8 +28,15 @@ void UFortState::SetAlert(EFortAlert New)
 
 void UFortState::Rearm()
 {
-	for (FFortSite& S : Sites) S.bAlive = true;
+	for (FFortSite& S : Sites)
+	{
+		S.bAlive = true;
+		S.Health = 1.f;
+		S.Rockets = 4;
+		S.bUnderFire = false;
+	}
 	Threats.Reset();
 	Warning = 0;
 	SetAlert(EFortAlert::Calm);
+	OnRearm.Broadcast();
 }

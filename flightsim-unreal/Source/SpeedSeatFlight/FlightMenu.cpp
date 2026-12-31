@@ -10,6 +10,7 @@
 #include "FlightDayNight.h"
 #include "FlightEggs.h"
 #include "FlightGameMode.h"
+#include "FortCombat.h"
 #include "HudStyle.h"
 #include "HudText.h"
 #include "Async/Async.h"
@@ -489,6 +490,16 @@ void AFlightHUD::DrawMainPage(ACessnaPawn* P)
 	}
 	Y += (Pairs + Cells.Num() % 2) * 54.f;
 	if (bFlies) Y = Toggle(TEXT("Autopilot fliegt"), FString(), "autopilot", P->bAutopilot, Y);
+	if (const UFortState* Fort = UFortState::Get(this))
+	{
+		// Isla Tormenta: do they defend themselves, and once launchers are gone, all of them back
+		Label(TEXT("Garnison"), Cx + 4.f, Y + 26.f, 20.f, White);
+		const bool bGone = Fort->SitesLeft() < Fort->Sites.Num();
+		const float X = Cx + 96.f, W = bGone ? 300.f : Cw - 96.f;
+		Segments({ TEXT("friedlich"), TEXT("verteidigt sich") }, TEXT("fort_"), Fort->bHostile ? 1 : 0, X, Y + 4.f, W);
+		if (bGone) Button(TEXT("Werfer wieder aufstellen"), "fortrearm", X + W + Gap, Y + 4.f, Cx + Cw - X - W - Gap, 44.f);
+		Y += 50.f;
+	}
 	Y = DrawTimeOfDay(Y + 10.f, true);
 
 	if (P->Telemetry)
@@ -1042,6 +1053,8 @@ void AFlightHUD::NotifyHitBoxClick(FName Box)
 		Cfg.Dirty = true;
 		Cfg.Write(Path);
 	}
+	else if (S == TEXT("fortrearm")) UFortCombat::Rearm(P);
+	else if (S.StartsWith(TEXT("fort_"))) UFortCombat::SetHostile(P, S == TEXT("fort_1"));
 	else if (S.StartsWith(TEXT("tod_"))) { static const float H[5] = { 7.2f, 12.f, 16.f, 17.9f, 22.f }; AFlightDayNight::SetHour(H[FCString::Atoi(*S.RightChop(4))]); AFlightDayNight::Save(); }
 	else if (S.StartsWith(TEXT("tspd_"))) { static const float Sp[4] = { 0.f, 1.f, 30.f, 120.f }; AFlightDayNight::SetSpeed(Sp[FCString::Atoi(*S.RightChop(5))]); AFlightDayNight::Save(); }
 	else if (S.StartsWith(TEXT("vol_")))

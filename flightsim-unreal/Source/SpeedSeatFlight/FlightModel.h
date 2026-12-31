@@ -162,6 +162,8 @@ public:
 	/** Impacts for the sound and the seat, at most one per 0.35 s; speed in m/s. */
 	int32 ImpactCount = 0;
 	float LastImpactSpeed = 0.f;
+	/** Share of the engine power that is left after hits in the arcade fight (FortCombat.h), 1 = all; it alone sets it. */
+	float PowerLeft = 1.f;
 	/** Something hits this part with this speed (m/s). Returns the largest impulse (N s) the part passes on. */
 	float StrikePart(EAirPart Part, float Speed);
 

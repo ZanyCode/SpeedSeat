@@ -4,7 +4,7 @@
 #include "CoreMinimal.h"
 #include <vector>
 
-namespace EAutomationTestFlags { enum { EditorContext = 1, EngineFilter = 2, ProductFilter = 4, ApplicationContextMask = 8 }; }
+namespace EAutomationTestFlags { enum { EditorContext = 1, ClientContext = 16, EngineFilter = 2, ProductFilter = 4, ApplicationContextMask = 8 }; }
 
 struct FAutomationTestBase
 {
@@ -14,6 +14,7 @@ struct FAutomationTestBase
 	virtual ~FAutomationTestBase() = default;
 	virtual bool RunTest(const FString& Parameters) = 0;
 	bool TestTrue(const char* What, bool b) { if (!b) { ++Failures; std::printf("  FAIL: %s\n", What); } return b; }
+	bool TestTrue(const FString& What, bool b) { return TestTrue(*What, b); }
 	bool TestFalse(const char* What, bool b) { return TestTrue(What, !b); }
 	template <typename A, typename B> bool TestEqual(const char* What, A X, B Y) { return TestTrue(What, X == Y); }
 	void AddError(const FString& Msg) { ++Failures; std::printf("  ERROR: %s\n", *Msg); }

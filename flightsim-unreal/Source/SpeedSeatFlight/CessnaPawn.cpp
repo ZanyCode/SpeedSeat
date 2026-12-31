@@ -27,6 +27,7 @@
 #include "FlightDayNight.h"
 #include "FlightEggs.h"
 #include "FieldFlora.h"
+#include "FortCombat.h"
 #include "FieldGrass.h"
 #include "FlightLife.h"
 #include "FlightHUD.h"
@@ -621,6 +622,7 @@ void ACessnaPawn::ResetToRunway()
 	Input.ResetForRespawn();
 	FlapNotch = 0;
 	CrashTimer = 0.f;
+	WreckVel = FVector::ZeroVector;
 	bChaseInit = false;
 	PrevVelWorld = FVector::ZeroVector;
 	SyncTransform();
@@ -668,6 +670,7 @@ void ACessnaPawn::ResetAirborne(float AltitudeM, float SpeedKt)
 	}
 	FlapNotch = 0;
 	CrashTimer = 0.f;
+	WreckVel = FVector::ZeroVector;
 	bChaseInit = false;
 	PrevVelWorld = Model.VelWorld();
 	SyncTransform();
@@ -748,7 +751,7 @@ void ACessnaPawn::ApplyActions(float Dt)
 		bEyeHeightChanged = false;
 		SaveEyeHeight();
 	}
-	if (!Model.IsJeep() && !Model.IsWalker()) Model.Controls.Trim = FMath::Clamp(Model.Controls.Trim + Input.TrimRate * Dt * 0.25f, -1.f, 1.f);
+	if (!Model.IsJeep() && !Model.IsWalker() && !Model.bJet) Model.Controls.Trim = FMath::Clamp(Model.Controls.Trim + Input.TrimRate * Dt * 0.25f, -1.f, 1.f);
 }
 
 namespace
@@ -1040,6 +1043,7 @@ void ACessnaPawn::Tick(float DeltaSeconds)
 		{
 			if (bJeepCheck) UpdateJeepCheck(Dt); else if (bAutopilot) UpdateJeepAutopilot(Dt); else DriveJeep(Dt);
 		}
+		else if (UFortCombat* Fight = UFortCombat::Get(this); Fight && Fight->Fly(*this, Dt)) {}      // -fortpilot
 		else if (bAutopilot)
 		{
 			UpdateAutopilot(Dt);
@@ -1093,6 +1097,7 @@ void ACessnaPawn::Tick(float DeltaSeconds)
 		{
 			if (CrashTimer == 0.f) UE_LOG(LogTemp, Display, TEXT("Crash: %s at %s m, %.0f m/s"), *Model.CrashReason, *Model.PosNed.ToCompactString(), Model.VelBody.Size());
 			CrashTimer += Dt;
+			FallAsWreck(Dt);
 			if (CrashTimer > 4.f)
 			{
 				if (bAutopilot) ResetAirborne(); else ResetToRunway();
@@ -1152,6 +1157,34 @@ void ACessnaPawn::Tick(float DeltaSeconds)
 		Telemetry->Tick(Dt, Model, bLive, bMenuOpen, GetActorLocation());
 	}
 	if (Net) { Net->Tick(DeltaSeconds); UpdateNetCheck(DeltaSeconds); }
+}
+
+void ACessnaPawn::HitByRocket(bool bDown)
+{
+	if (Model.bCrashed) return;
+	// a shake that the player flies out of; the seat gets no more than from a hard landing (FSeatMotion, ImpactCount)
+	const float Side = FMath::RandBool() ? 1.f : -1.f;
+	Model.Omega += Model.bJet ? FVector(1.2f * Side, 0.15f, 0.05f * Side) : FVector(0.9f * Side, -0.15f, 0.2f * Side);
+	Model.LastImpactSpeed = bDown ? 4.f : 3.f;
+	++Model.ImpactCount;
+	if (!bDown) return;
+	WreckVel = Model.VelWorld();
+	Model.bCrashed = true;
+	Model.CrashReason = TEXT("Von einer Rakete getroffen");
+}
+
+void ACessnaPawn::FallAsWreck(float Dt)
+{
+	if (WreckVel.IsZero()) return;
+	WreckVel.Z += 9.8 * Dt;
+	WreckVel *= FMath::Exp(-0.15f * Dt);
+	Model.PosNed += WreckVel * Dt;
+	Model.Attitude = Model.Attitude * FQuat(FVector(1, 0, 0), 1.6f * Dt);
+	Model.Attitude.Normalize();
+	const FGroundSample G = QueryGround(Model.PosNed);
+	if (Model.PosNed.Z < G.GroundDown - 0.5) return;
+	Model.PosNed.Z = G.GroundDown - 0.5;
+	WreckVel = FVector::ZeroVector;
 }
 
 void ACessnaPawn::EndPlay(const EEndPlayReason::Type Reason)

@@ -80,6 +80,21 @@ bool FSeatFlightTest::RunTest(const FString&)
 		M.Controls.Aileron = FMath::Clamp(0.04f * (Side * (bJet ? 75.f : 60.f) - Roll), -1.f, 1.f);
 		M.Controls.Elevator = bJet ? 1.f : 0.35f;
 	});
+	int32 Struck = 0;
+	Phase(TEXT("rockets"), 10.f, [&](float T, float Roll, float)
+	{
+		// the arcade fight: two hits 4 s apart, as in ACessnaPawn::HitByRocket
+		if (T > 2.f + 4.f * Struck && Struck < 2)
+		{
+			const float Side = Struck++ ? -1.f : 1.f;
+			M.Omega += bJet ? FVector(1.2f * Side, 0.15f, 0.05f * Side) : FVector(0.9f * Side, -0.15f, 0.2f * Side);
+			M.LastImpactSpeed = 3.f;
+			++M.ImpactCount;
+		}
+		M.Controls.Throttle = 0.7f;
+		M.Controls.Elevator = 0.f;
+		M.Controls.Aileron = FMath::Clamp(-0.03f * Roll, -0.5f, 0.5f);
+	});
 	M.ResetAirborne(FVector(-1500.f, 0, -82.f), 0.f, bJet ? 74.f : 34.f);
 	if (bJet) M.bGearDown = true;
 	M.Controls = FFlightControls();

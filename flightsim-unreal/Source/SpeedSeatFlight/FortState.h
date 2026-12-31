@@ -91,6 +91,14 @@ public:
 	EFortAlert Alert = EFortAlert::Calm;
 	TArray<FFortSite> Sites;
 	TArray<FFortThreat> Threats;
+	/** Every burning flare: combat moves them, the bodies and the sparks follow. */
+	TArray<FFortFlare> Flares;
+	/** What the hits have left on the player's aircraft: 0 = whole .. 1 = the next one ends the flight; mends itself. He draws a flag of smoke while it is over 0. */
+	float PlayerDamage = 0.f;
+	/** Rockets that hit him: 0, 1, 2 (the third ends the flight); one mends every 30 s. */
+	int32 Hits = 0;
+	/** s until the next one is mended, 0 = nothing to mend. */
+	float MendIn = 0.f;
 	/** 0 = nothing, 1 = the search radar sees the player, 2 = a launcher aims at him, 3 = a rocket is on its way to him. */
 	int32 Warning = 0;
 	FFortArms Arms;
@@ -113,4 +121,5 @@ public:
 	void SetAlert(EFortAlert New);
 	/** Launchers stand again, everybody goes back to work. */
 	void Rearm();
+	FSimpleMulticastDelegate OnRearm;
 };

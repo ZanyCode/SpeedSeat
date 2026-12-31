@@ -365,7 +365,7 @@ void FFlightModel::ComputeForces(FVector& F, FVector& M, float& OutNoseLoad)
 	const float Cruise = Smooth01(0.5f, 0.75f, Thr) * Smooth01(35.f, 49.f, U);
 	const float PowerFrac = FMath::Pow(Thr, FMath::Lerp(0.6f, 0.42f, Cruise)) * FMath::Sqrt(Smooth01(0.f, 0.35f, Thr));
 	const float Power = D.EngineDead() ? 0.f : 1.f - EnginePowerLoss * D.Of(EAirPart::Engine);
-	const float Thrust = Power * PowerFrac * FMath::Max(StaticThrust - 14.f * U, 300.f);
+	const float Thrust = PowerLeft * Power * PowerFrac * FMath::Max(StaticThrust - 14.f * U, 300.f);
 	// idle / windmilling propeller is drag, not thrust (glide ~9:1)
 	const float Windmill = 0.28f * U * FMath::Abs(U) * (1.f - FMath::Lerp(Thr, 1.f, Cruise) * Power);
 	F.X += Thrust - Windmill;
