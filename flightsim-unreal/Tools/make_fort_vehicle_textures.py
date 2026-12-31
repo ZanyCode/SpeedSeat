@@ -29,7 +29,7 @@ ATLAS = {
 }
 S = 2048
 rng = np.random.default_rng(7)
-BLACK, CREAM, OCHRE = (22, 22, 21), (205, 196, 168), (201, 146, 52)
+BLACK, CREAM, OCHRE = (22, 22, 21), (228, 221, 198), (201, 146, 52)
 
 
 def font(px, stencil=False):
@@ -366,7 +366,7 @@ for i in range(6):
 small = A.resize((S, S), Image.LANCZOS)
 small.paste(bird(512), (0, 0))
 for i, key in enumerate(("emblem", "n417", "n208", "n533", "n102", "n660", "n071", "p07", "u2", "rocket", "smoke", "diesel", "step", "lift", "dist", "gull", "cucumber", "kolibri", "stripe", "redwhite", "check", "flower", "sticker", "danger", "fire", "data", "arrow")):
-    spray(small, key, .6 if key[0] in "npu" else .15 if key in ("step", "lift", "rocket", "smoke") else .45, 20 + i)
+    spray(small, key, .2 if key[0] in "npu" else .15 if key in ("step", "lift", "rocket", "smoke") else .45, 20 + i)
 # colour runs on under the transparent places, so that no dark rim shows in the small mips
 a = np.asarray(small).astype(np.float32) / 255
 w = a[..., 3:4]

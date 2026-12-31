@@ -61,7 +61,7 @@ def cab(p, x0, x1, w, zb, zw, zt, number="n660"):
     p.box(x1 - .01, x1 + .006, -.52, .52, zg - .24, zg + .22, GAP, 0)
     for i in range(7):
         z = zg - .22 + i * .07
-        p.hull([(x1, -.53, z), (x1 + .035, -.53, z - .025), (x1 + .035, .53, z - .025), (x1, .53, z), (x1, -.53, z + .014), (x1 + .035, -.53, z - .011), (x1 + .035, .53, z - .011), (x1, .53, z + .014)], OLIVE, .003)
+        p.hull([(x1, -.53, z), (x1 + .035, -.53, z - .025), (x1 + .035, .53, z - .025), (x1, .53, z), (x1, -.53, z + .014), (x1 + .035, -.53, z - .011), (x1 + .035, .53, z - .011), (x1, .53, z + .014)], OLIVE.but(rough=1.0), .003)      # quite matt: a gleam on bars this thin flickers white and black
     for y in (-.55, .55):
         p.box(x1, x1 + .04, y - .025, y + .025, zg - .27, zg + .25, OLIVE, .006)
     p.decal((x1 + .037, 0, zg), (0, 1, 0), (0, 0, 1), .40, .40, "emblem", off=.004)

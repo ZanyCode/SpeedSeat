@@ -158,6 +158,25 @@ def lod_steps(tris, name=""):
     return s
 
 
+# whose body a part goes with: both change their detail at the same distance, or one wheel of a row is a smooth disc beside another with bolts and lugs
+OWNER = {"Lorry_Wheel": "Lorry_Open", "Car_Wheel": "Car_Body", "Lorry_LoadA": "Lorry_Open", "Lorry_LoadB": "Lorry_Open", "Lorry_LoadC": "Lorry_Open", "Forklift_Fork": "Forklift_Body",
+         "Launcher_Table": "Launcher", "Launcher_Arm": "Launcher", "Launcher_Rocket": "Launcher", "Launcher_Wash": "Launcher"}
+LARGE = ("Heli_Body", "Heli_Rotor", "Heli_TailRotor", "Submarine", "Boat_Body", "Boat_Lines", "Launcher_Wreck")      # far enough as they are
+
+
+def distances(q, name):
+    """screen sizes where the steps begin (share of the height of the picture; Niedrig switches 1.6 times nearer)"""
+    n, part = q.get_num_lods(), name[7:]
+    if n < 2 or part in LARGE or part.startswith("Fly_") or part == "Radar_Antenna":
+        return
+    s = [1.0, .20, .075, .028]
+    if part in OWNER:
+        k = q.get_bounds().sphere_radius / unreal.load_asset(f"{DEST}/SM_Fort{OWNER[part]}").get_bounds().sphere_radius
+        s = [1.0] + [round(x * k, 4) for x in s[1:]]
+    if [round(x, 3) for x in SM.get_lod_screen_sizes(q)] != [round(x, 3) for x in s[:n]]:
+        SM.set_lod_screen_sizes(q, s[:n])
+
+
 def mesh(name, slots, info):
     f = os.path.join(SRC, name + ".fbx")
     s = f"{os.path.getmtime(f)} slim5" + ("b" if name[7:] in BIG else "c" if re.search("Fly_|Launcher_[ART]", name) else "")
@@ -209,6 +228,7 @@ def mesh(name, slots, info):
             SM.set_lod_build_settings(q, k, bs)
         collide(q, info)
         DONE[name] = s
+    distances(q, name)
     EAL.save_loaded_asset(q)
     b = q.get_bounding_box()
     log(f"{name} {[q.get_num_triangles(k) for k in range(q.get_num_lods())]} triangles, {len(q.static_materials)} materials, min {[round(v) for v in b.min.to_tuple()]} max {[round(v) for v in b.max.to_tuple()]}")

@@ -9,7 +9,7 @@ One instance of the first two per group of groups.json. Parked rows are instance
 """
 import unreal
 
-RECIPE = 21
+RECIPE = 22
 I = None
 INFO = {}
 SHARED = {}
@@ -93,8 +93,9 @@ return U + (float2(fmod(i, 2), floor(i / 2)) - c) * float2(.25, .0625);""", -110
     vc = B.expr(m, unreal.MaterialExpressionVertexColor, -1000, 300)
     s = coords(m, 2, -1000, 500)
     d = B.sample(m, T["detail"], B.expr(m, unreal.MaterialExpressionTextureCoordinate, -1200, 700), -1000, 700, linear=True)
-    B.out(m, code(m, I["C3"], "return lerp(T * C, float3(.30, .215, .135), .14 + .16 * D.r) * .86;", -600, 0, T=(t, "RGB"), C=vc, D=(d, "RGB")), P.MP_BASE_COLOR)
-    B.out(m, code(m, I["C1"], "return A * 1.35;", -600, 150, A=(t, "A")), P.MP_OPACITY_MASK)              # thin letters stay whole in the small mips
+    B.out(m, code(m, I["C3"], "return lerp(T * C, float3(.30, .215, .135), .06 + .12 * D.r) * .94;", -600, 0, T=(t, "RGB"), C=vc, D=(d, "RGB")), P.MP_BASE_COLOR)
+    B.out(m, code(m, I["C1"], """float2 a = ddx(U) * 2048, b = ddy(U) * 2048;
+return A * (1.35 + .85 * saturate(log2(max(max(dot(a, a), dot(b, b)), 1)) * .5 / 3));""", -600, 150, A=(t, "A"), U=coords(m, 0, -800, 200)), P.MP_OPACITY_MASK)              # thin letters stay whole in the small mips: the further away, the less cover is enough
     B.out(m, code(m, I["C1"], "return S.x;", -600, 300, S=s), P.MP_ROUGHNESS)
     lamps = B.night_param(m, -1000, 1000, "Lamps")
     # lamps (upper edge of the picture, right of the emblem) shine at night
