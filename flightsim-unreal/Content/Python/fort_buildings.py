@@ -376,7 +376,7 @@ float3 gr = lerp(dot(Cg.rgb, 0.333), Cg.rgb, 0.6) * float3(1.20, 1.10, 0.92) * (
 if (kind > 3.5) {                                                                              // drifted sand and soil: the ground of the place as earth_material finds it, only looser and paler
   float yd = max(Bs.r, Bs.g); float3 op = Cm.rgb * float3(0.85, 0.77, 0.82) * lerp(0.80, 1.15, f);
   float3 so = lerp(float3(0.277, 0.181, 0.096), float3(0.290, 0.213, 0.125), smoothstep(0.30, 0.70, Bs.r + (k - 0.5) * 0.5));
-  return lerp(op, so, smoothstep(0.25, 0.60, yd)) * lerp(0.86, 1.10, f) * lerp(0.92, 1.03, k);
+  return float3(1.12, 1.13, 0.98) * lerp(op, so, smoothstep(0.25, 0.60, yd)) * lerp(0.86, 1.10, f) * lerp(0.92, 1.03, k);
 }
 if (kind > 2.5) { R = lerp(0.80, 0.45, smoothstep(0.7, 1.1, t)); return ea * lerp(0.74, 0.20, smoothstep(0.70, 1.25, t)); }          // oil, soaked in
 return kind > 1.5 ? ea * lerp(0.86, 0.60, smoothstep(0.45, 1.05, t)) : lerp(gr, ea, smoothstep(0.42, 0.66, k * 0.75 + f * 0.25) * 0.75);
@@ -421,7 +421,7 @@ def yard_material():
         m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MASKED)
         c = _ground(m, YARD_COL, {"U3": (kit._uv(m, 3, 900), ""), **_place(m)}, {"R": "FLOAT1", "O": "FLOAT1"})
         B.out(m, c, MP.MP_OPACITY_MASK, "O")
-    return cached("M_FortYard", (YARD_COL, 6), make)
+    return cached("M_FortYard", (YARD_COL, 7), make)
 
 
 def _pave_code():
