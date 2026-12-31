@@ -136,7 +136,7 @@ def bone_texture(P, lows, path):
             S[:, :3, 3] = M[:, :3, 3] - M[:, :3, :3] @ rest_move
             Y = np.einsum("vb,bij,vj->vi", W, S[:, :3, :3], X) + W @ S[:, :3, 3]
             lo = Y[:, 2].min()
-            if name.startswith("run"):                         # between the steps he flies: only the foot below the ground is lifted
+            if name.startswith(("run", "foot_run")):                         # between the steps he flies: only the foot below the ground is lifted
                 print("STEP run", P.name, i, "lowest", round(float(lo), 3), flush=True)
                 lo = min(lo, 0.0)
             S[:, 2, 3] -= lo

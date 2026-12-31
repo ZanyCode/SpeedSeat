@@ -16,16 +16,13 @@ namespace
 	constexpr float Hidden = 0.001f;
 	constexpr int32 HelmetBit = 4, VestBit = 256, PackBit = 512, ScarfBit = 1024, Hats = 1 | 2 | 4 | 64;      // Tools/fort_people.json: gear
 
-	/** Where the weapon is in the hands of a soldier (cm, he looks along X); belongs to the foot_* clips of Tools/fort_people_clips.py. */
-	FTransform GunOf(EFootDo D)
+	/** Where the weapon is in the hands of a soldier (cm, he looks along X); the numbers of Tools/fort_people_foot.py. */
+	FTransform GunOf(const FString& Clip)
 	{
-		switch (D)
-		{
-		case EFootDo::Aim: case EFootDo::Shoot: return FTransform(FRotator(0, 0, 0), FVector(24, -11, 139));
-		case EFootDo::Hide: return FTransform(FRotator(58, 25, 0), FVector(27, -9, 66));
-		case EFootDo::Flinch: return FTransform(FRotator(35, 40, 0), FVector(24, -14, 116));
-		default: return FTransform(FRotator(30, 62, 0), FVector(22, -14, 108));
-		}
+		if (Clip == TEXT("foot_aim")) return FTransform(FRotator(0, 0, 0), FVector(25, 11.5, 143.5));
+		if (Clip == TEXT("foot_hide")) return FTransform(FRotator(62, -25, 0), FVector(33, 10, 74));
+		if (Clip == TEXT("foot_flinch")) return FTransform(FRotator(20, -22, 0), FVector(24, 14, 130));
+		return FTransform(FRotator(34, -58, 0), FVector(23, 12, 108));
 	}
 
 	/** As many instances as places; the others vanish. */
@@ -178,7 +175,7 @@ void UFootFight::ShowPeople(float Dt)
 		C->UpdateInstanceTransform(S->Instance, T, true, false, S->bRest);
 		Dirty |= Mine;
 		S->Last = T;
-		if (E.IsUp()) GunAt.Add(GunOf(E.Do) * T);
+		if (E.IsUp()) GunAt.Add(GunOf(Clip) * T);
 	}
 	for (auto It = Shown.CreateIterator(); It; ++It) if (!It.Value().bSeen) { Free(It.Value()); It.RemoveCurrent(); }
 	for (int32 K = 0; K < Figures.Num(); ++K) if ((Dirty >> K & 1) && Figures[K]) Figures[K]->MarkRenderInstancesDirty();

@@ -377,6 +377,55 @@
    "rate": 1.1333,
    "metres": 3.0,
    "item": 524288
+  },
+  "foot_run": {
+   "row": 690,
+   "frames": 16,
+   "rate": 1.5333,
+   "metres": 3.0,
+   "item": 0
+  },
+  "foot_aim": {
+   "row": 706,
+   "frames": 4,
+   "rate": 0.4,
+   "metres": 0,
+   "item": 0
+  },
+  "foot_hide": {
+   "row": 710,
+   "frames": 8,
+   "rate": 0.35,
+   "metres": 0,
+   "item": 0
+  },
+  "foot_flinch": {
+   "row": 718,
+   "frames": 10,
+   "rate": 2.4,
+   "metres": 0,
+   "item": 0
+  },
+  "foot_tumble": {
+   "row": 728,
+   "frames": 24,
+   "rate": 0.58,
+   "metres": 0,
+   "item": 0
+  },
+  "foot_dazed": {
+   "row": 752,
+   "frames": 12,
+   "rate": 0.4,
+   "metres": 0,
+   "item": 0
+  },
+  "foot_giveup": {
+   "row": 764,
+   "frames": 8,
+   "rate": 0.5,
+   "metres": 0,
+   "item": 0
   }
  },
  "hats": 55,

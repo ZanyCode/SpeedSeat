@@ -1218,3 +1218,10 @@ def face(name, p, t, eyes):
     d = M.to_3x3().inverted() @ (Vector(at) - M @ (p.r.joint("head") + Vector(eyes)))
     lim = lambda v, a: max(-math.radians(a), min(math.radians(a), v))      # noqa: E731
     return lim(math.atan2(d.y, d.x), 30), lim(-math.atan2(d.z, math.hypot(d.x, d.y)), 24), mouth, visitor
+
+
+# the fight on foot has its clips in a file of its own; always last, so that the rows of all others stay
+import fort_people_foot as FOOT  # noqa: E402
+
+CLIPS.update(FOOT.CLIPS)
+FACE.update(FOOT.FACE)

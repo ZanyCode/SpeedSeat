@@ -54,6 +54,13 @@ static const FFortClip FortClips[] = {
 	{ TEXT("rope"), 650, 8, 0.1000f, 0.000f, 0 },
 	{ TEXT("flag"), 658, 16, 0.5000f, 0.000f, 8 },
 	{ TEXT("run_pan"), 674, 16, 1.1333f, 3.000f, 524288 },
+	{ TEXT("foot_run"), 690, 16, 1.5333f, 3.000f, 0 },
+	{ TEXT("foot_aim"), 706, 4, 0.4000f, 0.000f, 0 },
+	{ TEXT("foot_hide"), 710, 8, 0.3500f, 0.000f, 0 },
+	{ TEXT("foot_flinch"), 718, 10, 2.4000f, 0.000f, 0 },
+	{ TEXT("foot_tumble"), 728, 24, 0.5800f, 0.000f, 0 },
+	{ TEXT("foot_dazed"), 752, 12, 0.4000f, 0.000f, 0 },
+	{ TEXT("foot_giveup"), 764, 8, 0.5000f, 0.000f, 0 },
 };
 
 static const TCHAR* const FortFigures[] = { TEXT("soldier_a"), TEXT("soldier_b"), TEXT("soldier_c"), TEXT("soldier_d"), TEXT("soldier_f"), TEXT("soldier_g"), TEXT("soldier_h"), TEXT("soldier_i"), TEXT("mechanic_m"), TEXT("mechanic_f"), TEXT("cook"), TEXT("officer"), TEXT("radar"), TEXT("sailor"), TEXT("sport") };

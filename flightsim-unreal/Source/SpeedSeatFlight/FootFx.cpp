@@ -82,8 +82,8 @@ void UFootFight::Tell(ACessnaPawn& P)
 			{
 				FBit& B = Bit(FBit::Dust, E.At + E.Dir * 60.0, FVector3f(E.Dir) * Rnd.FRandRange(100.f, 420.f) + FVector3f(Rnd.VRand()) * 40.f, 0.45f);
 				B.S0 = 4.f;
-				B.S1 = bBig ? 42.f : 18.f;
-				B.Bright = bBig ? 0.26f : 0.12f;
+				B.S1 = bBig ? 26.f : 14.f;
+				B.Bright = bBig ? 0.16f : 0.08f;
 				B.Fall = -40.f;
 				B.Brake = 5.f;
 				B.C = FLinearColor(0.85f, 0.83f, 0.80f);
