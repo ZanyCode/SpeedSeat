@@ -119,13 +119,14 @@ static int Alarm(FFlTraffic T, FFlCrowd C, float Hour, bool bLoud)
 
 	// all six are gone
 	Mood(EFlMood::GivenUp, true);
-	int Party = 0;
+	int Party = 0, At20 = 0;
 	float There = 0.f;
 	std::map<std::string, int> Heard;
 	C.Events.clear();
-	Run(80, [&](float t) { const int N = Count([](const FFlPerson& Q) { return Q.Party >= 0 && Q.State == FFlPerson::Staying && Q.Spot == Q.Party; }); if (N > Party) { Party = N; There = t; } });
+	Run(80, [&](float t) { const int N = Count([](const FFlPerson& Q) { return Q.Party >= 0 && Q.State == FFlPerson::Staying && Q.Spot == Q.Party; }); if (N > Party) { Party = N; There = t; } if (t < 20.f) At20 = N; });
 	for (auto& E : C.Events) ++Heard[E.What];
 	Fault(Party >= 30, "line up and wave, the last one after s", Party, There);
+	Fault(At20 >= 12, "already there after 20 s", At20);
 	Fault(Heard["cheer"] >= 3, "cheers", Heard["cheer"]);
 	Run(240, Nothing);
 	const int Friendly = Count(Out);

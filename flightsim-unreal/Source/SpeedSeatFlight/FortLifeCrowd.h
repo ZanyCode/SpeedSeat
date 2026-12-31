@@ -114,6 +114,7 @@ public:
 	std::vector<FSite> Sites;
 	EFlMood Mood = EFlMood::Routine;
 	float MoodAge = 0.f, PartyLeft = 0.f;
+	std::vector<std::pair<FFlVec, float>> Dropped;      // crates that the porters let go at the alarm: place, heading
 	FFlVec Plane;                         // where the aircraft is, to look and to wave at
 	/** Alarm: everybody drops what he does and runs to the next door, crews to their launchers. Routine: all come out again.
 	 *  GivenUp: with bParty they line up and wave for a while, then routine for good. */

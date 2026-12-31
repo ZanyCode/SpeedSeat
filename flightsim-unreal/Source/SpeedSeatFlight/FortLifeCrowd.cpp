@@ -318,7 +318,7 @@ void FFlCrowd::Start(const FFlTraffic& T, uint32_t Seed)
 		Q.Door = Q.Home;
 		Q.Sprint = Rng.Range(3.7f, 4.8f);
 		if (Q.Role.compare(0, 4, "crew") == 0)
-			if (const int N = std::atoi(Q.Role.c_str() + 4) - 1; N >= 0 && N < int(Sites.size()) && AtLauncher[N] >= 0 && AtPost[N] >= 0) { Q.Post = N; Q.Sprint = 5.9f + 0.2f * (i % 3); }
+			if (const int N = std::atoi(Q.Role.c_str() + 4) - 1; N >= 0 && N < int(Sites.size()) && AtLauncher[N] >= 0 && AtPost[N] >= 0) { Q.Post = N; Q.Sprint = 6.3f + 0.2f * (i % 3); }
 		for (const auto& D : Q.Duties)
 			if (D.Group <= -2 && D.Group != Football)
 			{
@@ -505,11 +505,14 @@ void FFlCrowd::SetMood(EFlMood New, bool bParty)
 	{
 		bBallLeft = bBall;
 		BallV = {};
+		Dropped.clear();
 		for (int i = 0; i < int(People.size()); ++i)
 		{
 			FFlPerson& Q = People[i];
 			if (Q.Post >= 0) { Q.Wait = Q.State == FFlPerson::Inside ? Rng.Range(0.f, 1.5f) : Q.Wait; continue; }
 			if (Q.State == FFlPerson::Inside) continue;
+			if (Q.State == FFlPerson::InRank && std::string(Q.Clip) == "carry_walk")      // the crate stays where it falls
+				Dropped.push_back({ Q.P + FFlVec(std::cos(Q.Yaw + 0.5), std::sin(Q.Yaw + 0.5)) * 0.6, Q.Yaw + Rng.Range(-0.9f, 0.9f) });
 			if (Q.State != FFlPerson::Staying) { DropSpot(i); Q.State = FFlPerson::Staying; Q.Way.clear(); Q.Asked = 0; }
 			Q.Check = Q.Heed = -1;
 			Q.React = 0.f;
@@ -522,25 +525,28 @@ void FFlCrowd::SetMood(EFlMood New, bool bParty)
 		return;
 	}
 	if (PartyLeft > 0.f)
-		for (int s = int(Groups[PartyGroup].size()) - 1; s >= 0; --s)      // whoever is nearest lines up there; the quay and the apron first, round the parade ground there are plenty
+	{
+		// the shortest ways first, so that the first groups stand there after a few seconds
+		std::vector<std::pair<float, std::pair<int, int>>> Ways;
+		for (int i = 0; i < int(People.size()); ++i)
 		{
-			int Best = -1;
-			double BestD = 1e9;
-			for (int i = 0; i < int(People.size()); ++i)
-			{
-				const FFlPerson& Q = People[i];
-				if (Q.Post >= 0 || Q.Party >= 0 || Q.Role == "guard") continue;      // the guest may land at once: somebody has to be at the gates
-				if (const double D = FFlVec::Dist2D(Q.State == FFlPerson::Inside ? Homes[Q.Door].P : Q.P, Groups[PartyGroup][s].P); D < BestD) { BestD = D; Best = i; }
-			}
-			if (Best >= 0) People[Best].Party = s;
+			const FFlPerson& Q = People[i];
+			if (Q.Post >= 0 || Q.Role == "guard") continue;      // the guest may land at once: somebody has to be at the gates
+			for (int s = 0; s < int(Groups[PartyGroup].size()); ++s)
+				Ways.push_back({ float(FFlVec::Dist2D(Q.State == FFlPerson::Inside ? Homes[Q.Door].P : Q.P, Groups[PartyGroup][s].P)), { i, s } });
 		}
+		std::sort(Ways.begin(), Ways.end());
+		std::vector<bool> Full(Groups[PartyGroup].size());
+		for (const auto& W : Ways)
+			if (People[W.second.first].Party < 0 && !Full[W.second.second]) { People[W.second.first].Party = W.second.second; Full[W.second.second] = true; }
+	}
 	for (int i = 0; i < int(People.size()); ++i)
 	{
 		FFlPerson& Q = People[i];
 		const bool bBusy = Q.Fright == FFlPerson::None && Q.State != FFlPerson::Inside && Old != EFlMood::Alarm && Q.Party < 0;
 		Q.Fright = FFlPerson::None;
 		if (Q.Post >= 0 || bBusy) continue;
-		if (Q.State == FFlPerson::Inside) { Q.Wait = Q.Party >= 0 || Q.Role == "guard" ? Rng.Range(0.5f, 7.f) : Rng.Range(4.f, 35.f); continue; }
+		if (Q.State == FFlPerson::Inside) { Q.Wait = Q.Party >= 0 || Q.Role == "guard" ? Rng.Range(0.3f, 3.5f) : Rng.Range(4.f, 35.f); continue; }
 		DropSpot(i);
 		Q.State = FFlPerson::Staying;
 		Q.Way.clear();
@@ -557,7 +563,7 @@ float FFlCrowd::SpeedOf(const FFlPerson& Q) const
 	if (Mood == EFlMood::Alarm || Q.Post >= 0 && Mood == EFlMood::GivenUp && MoodAge < 20.f) return Q.Sprint;
 	if (Q.Duty <= -2 && Q.Duty != Football && Ranks[-2 - Q.Duty].bGoing) return Q.Pace * 1.7f;
 	if (PartyLeft > 0.f && Q.Party >= 0)      // who comes from far away runs, so that he is there in time to wave
-		return FFlVec::Dist2D(Q.P, Groups[PartyGroup][Q.Party].P) > 50.0 ? 4.6f : Q.Pace * 1.9f;
+		return FFlVec::Dist2D(Q.P, Groups[PartyGroup][Q.Party].P) > 9.0 ? 4.6f : Q.Pace * 1.9f;
 	return Q.Pace;
 }
 
@@ -904,8 +910,14 @@ void FFlCrowd::StepFootball(float Dt, const FFlTraffic& T, const std::vector<FFl
 		const int Team = Q.Slot % 2, Way = Team ? -1 : 1, Place = Q.Slot / 2;      // team 0 plays towards +
 		// the whole game moves with the ball: nobody waits at the other end of the pitch
 		const double Up = std::min(std::max(-Pitch.Half * (0.40 - 0.30 * (Place % 3)) + (Ba * Way) * 0.72, -Pitch.Half * 0.85), Pitch.Half * 0.85);
+		// round the ball in a loose ring, one of each team stays behind as the last man
 		FFlVec Goal = PitchPoint(Way * Up, std::min(std::max(Pitch.Wide * (0.28 * (Place % 5) - 0.56 + 0.12 * Team) + Bc * 0.45, -Pitch.Wide * 0.92), Pitch.Wide * 0.92));
-		float Speed = 2.6f;
+		if (Place != 1 && Place != 4)
+		{
+			const double A = (Place * 2 + Team) * 0.785 + 0.4, R = 4.2 + 1.3 * (Place % 3);
+			Goal = PitchPoint(std::min(std::max(Ba + R * std::cos(A), -Pitch.Half * 0.9), Pitch.Half * 0.9), std::min(std::max(Bc + R * std::sin(A), -Pitch.Wide * 0.92), Pitch.Wide * 0.92));
+		}
+		float Speed = 2.8f;
 		if (Place == 4) { Goal = PitchPoint(-Way * (Pitch.Half - 1.8), std::min(std::max(Bc, -2.5), 2.5)); Speed = 2.0f; }      // keeper
 		if (bBall && i == Chaser[Team])
 		{
@@ -1144,6 +1156,7 @@ void FFlCrowd::Step(float Dt, float InHour, const FFlTraffic& T, const std::vect
 {
 	Hour = InHour;
 	MoodAge += Dt;
+	if (!Dropped.empty() && Mood != EFlMood::Alarm && MoodAge > 40.f) Dropped.clear();      // the porters are back and have them on their shoulders again
 	PartyLeft = std::max(PartyLeft - Dt, 0.f);
 	if ((Mood == EFlMood::Alarm && Shouts < 7 || PartyLeft > 0.f && Shouts < 9) && (NextShout -= Dt) < 0.f)      // whistles at the alarm, cheers when it is over
 	{

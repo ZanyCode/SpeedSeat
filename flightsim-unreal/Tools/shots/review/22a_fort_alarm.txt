@@ -1,7 +1,8 @@
-# Isla Tormenta, alarm: -fortpose=1:5 (they run), 1:14 (last ones at the doors)
+# Isla Tormenta, alarm: -fortpose=1:8 (they run), 1:14 (last ones at the doors)
 fa_lager@10, 1003.0, 11095.0, 23.7, 246, -4, 75
 fa_drill@9.6, 1038.0, 11090.0, 23.7, 302, -4, 75
 fa_hof@9.5, 1068.0, 11476.0, 23.7, 131, -4, 75
 fa_ball@11, 991.0, 11216.0, 23.7, 169, -4, 75
 fa_lager_luft@10, 1110.0, 11140.0, 67.0, 216, -22, 75
 fa_werfer@10, 2409.0, 10252.0, 94.2, 235, -4, 75
+fa_traeger@10.9, 1037.0, 11549.5, 23.7, 318, -6, 85

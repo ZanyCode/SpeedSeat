@@ -200,7 +200,7 @@ SPOTS = {
     "ladung": [(-450.0, 548.3, 238, "pass", 100, 300), (-453.8, 549.8, 306, "clipboard", 60, 200), (-469.6, 525.6, 58, "pass", 100, 300)]
               # the forklift with its pallet: who waves it in, and who knows where it belongs
               + [(*beside(-486, 566, 200, 6.6, .5), 24, "guide", 120, 300), (*beside(-486, 566, 200, 6.9, 2.3), 350, "clipboard", 60, 200)]
-              + at_piece("lorry_tarp:reihe_hof_2", 2.55, "+y", "kneel", 60, 200) + at_piece("lorry_fuel:reihe_hof_7", 0, "-x", "hose", 90, 240) + knot(-438.3, 508.6, 3, 60, 200, 21, .85, ("talk", "smoke", "listen"))
+              + at_piece("lorry_tarp:reihe_hof_1", -2.0, "-y", "kneel", 60, 200) + at_piece("lorry_fuel:reihe_hof_7", 0, "-x", "hose", 90, 240) + knot(-438.3, 508.6, 3, 60, 200, 21, .85, ("talk", "smoke", "listen"))
               + [(-438.6, 534.2, 80, "clipboard", 60, 200), (-439.6, 535.9, 300, "listen", 60, 200), (-437.7, 536.0, 235, "talk", 60, 200)],
     "ladung_vorfeld": [(-788.9, 423.3, 65, "pass", 100, 300), (-785.6, 424.9, 200, "clipboard", 60, 200)] + knot(-757.6, 441.3, 3, 60, 200, 13, .85, ("talk", "listen", "talk")),
     # beside the parade ground: those who count the time
@@ -341,17 +341,21 @@ def post(x, y, a, n):
     return [(*beside(*p, b, 0, 1.9 * j), b + 180) for j in (-1, 0, 1)]
 
 
-# after giving up: rows that line up and wave, x, y of the first one, how many, step, heading; and the washing lines (x, y, heading, m, what hangs there)
-PARTY = [(-449, 42, 13, 0, 3, 0), (-446.5, 43.5, 12, 0, 3, 0), (-444, 42, 13, 0, 3, 0), (-822, 280, 16, 0, 3, 180), (-206, -345, 10, 0, 2.7, 0)]
+# after giving up: groups that wave, close to the doors they come out of and to where the guest lands or walks: middle, heading, how many; and the
+# washing lines (x, y, heading, m, what hangs there)
+PARTY = [(-446, 46, 0, 10), (-445, 60, 0, 9), (-446, 74, 0, 10), (-497, 62, 0, 8), (-484, 128, 0, 9), (-543, 30, 0, 9),      # the parade ground, in front of the tents, the canteen, the dormitories
+         (-822, 283, 180, 9), (-822, 318, 180, 9), (-822, 556, 180, 7),                 # the apron on both sides of the way to the stand, the tower
+         (-207, -334, 0, 8), (-208, -262, 0, 8), (-211, -187, 0, 6)]                    # the quay, before the store, near the patrol boat
 LINES = [(-470, 38, 90, 6.4, ("sheet", "johns", "sheet")), (-470, 50, 90, 5.0, ("sheet", "sheet")), (-822, 332, 90, 5.0, ("sheet", "sheet")), (-209, -337.5, 90, 5.0, ("sheet", "sheet"))]
 
 
 def party():
-    does = ("wave", "salute", "wave", "flag", "cheer", "wave", "salute", "wave")
-    r = []
-    for x, y, n, dx, dy, yaw in PARTY:
-        for i in range(n):
-            r.append((x + i * dx, y + i * dy, yaw, does[len(r) % len(does)], 60, 90))
+    does = ("wave", "hurray", "flag", "salute", "wave", "arms", "dance", "hurray", "wave", "flag", "salute", "arms", "hurray")
+    r, g = [], random.Random(16)
+    for x, y, yaw, n in PARTY:
+        for i in range(n):      # three loose rows, nobody behind somebody
+            k, m = i % 3, i // 3
+            r.append((*beside(x, y, yaw, -1.5 * k + g.uniform(-.3, .3), (m - (n - 1) // 3 / 2) * 2.4 + (k % 2) * 1.2 + g.uniform(-.25, .25)), yaw + g.uniform(-15, 15), does[len(r) % len(does)], 60, 90))
     return r
 
 
@@ -417,6 +421,14 @@ def faults():
                 r.append(f"{g}: nothing to work at in front of {clip} at {x:.1f} {y:.1f}")
             if min((off(q, x, y) for q in W.values()), default=9) < .2:
                 r.append(f"{g}: {clip} at {x:.1f} {y:.1f} stands in his work")
+        # nobody stands, kneels or sits in a parked vehicle: his whole body, feet behind him when he kneels
+        back = .55 if clip == "kneel" else .15
+        for n, q in W.items():
+            if n.split(":")[0] not in ("workshop", "shelter_2", "helicopter_wheels", "helicopter"):
+                for d in (0, -back):
+                    if off(q, x + d * math.cos(math.radians(a)), y + d * math.sin(math.radians(a))) < .22:
+                        r.append(f"{g}: {clip} at {x:.1f} {y:.1f} is inside {n}")
+                        break
     for i, p in enumerate(every):
         for q in every[i + 1:]:
             d = math.hypot(p[1] - q[1], p[2] - q[2])

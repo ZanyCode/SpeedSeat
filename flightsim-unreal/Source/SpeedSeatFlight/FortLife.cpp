@@ -90,7 +90,10 @@ namespace
 		if (Is("sit") || Is("sit_talk")) return Q.Seed % 2 ? TEXT("sit") : TEXT("sit_talk");
 		if (Q.State == FFlPerson::Playing) return Q.Slot / 2 == 4 && HasClip(TEXT("keeper")) ? TEXT("keeper") : TEXT("stand");
 		if (Q.Role == "guard") { static const TCHAR* const L[] = { TEXT("guard"), TEXT("listen"), TEXT("guard"), TEXT("guard"), TEXT("pockets") }; return Q.Check >= 0 ? TEXT("stand") : Turns(L); }
-		if (Q.Role == "officer") return Q.Seed % 2 ? TEXT("clipboard") : TEXT("binoculars");
+		if (Is("dance")) return HasClip(TEXT("dance")) ? TEXT("dance") : TEXT("cheer");
+		if (Is("arms")) return TEXT("welcome");
+		if (Is("hurray")) return TEXT("cheer");
+		if (Q.Role == "officer" && !Is("flag")) return Q.Seed % 2 ? TEXT("clipboard") : TEXT("binoculars");
 		if (Is("flag")) { static const bool bFlag = HasClip(TEXT("flag")); return bFlag ? TEXT("flag") : TEXT("wave"); }
 		static const TCHAR* const Idle[] = { TEXT("pockets"), TEXT("listen"), TEXT("mug") };
 		return Q.State == FFlPerson::Staying ? Turns(Idle) : TEXT("stand");
@@ -407,6 +410,13 @@ void AFortLife::BeginPlay()
 			}
 		Shown.Add(S);
 	}
+	for (int32 i = 0; i < 24; ++i)
+		if (UStaticMeshComponent* M = AddMesh(TEXT("/Game/Flight/Fort/Buildings/Props/crate.crate")))
+		{
+			M->SetCullDistance(15000.f);
+			M->SetVisibility(false);
+			Crates.Add(M);
+		}
 	Ball = AddMesh(TEXT("/Engine/BasicShapes/Sphere.Sphere"));
 	if (Ball)
 	{
@@ -810,6 +820,18 @@ void AFortLife::ShowPeople(const FVector& Eye, const FVector& Look)
 			if (const FFlPerson& Q = C.People[W.Owner]; Q.State == FFlPerson::Staying && Q.Spot == 0 && Q.Duty == G && FCStringAnsi::Strcmp(Q.Clip, "engine") == 0)
 				if (UFortEffects* Fx = UFortEffects::Get(this))
 					Fx->Weld(World({ Q.P.X + 0.6 * FMath::Cos(Q.Yaw), Q.P.Y + 0.6 * FMath::Sin(Q.Yaw), C.Ground.HeightAt(Q.P.X, Q.P.Y) + 1.1 }));
+	for (int32 i = 0; i < Crates.Num(); ++i)
+	{
+		const bool bThere = bAnybody && i < int32(C.Dropped.size());
+		if (Crates[i]->IsVisible() == bThere) continue;
+		if (bThere)
+		{
+			FFlVec P = C.Dropped[i].first;
+			P.Z = C.Ground.HeightAt(P.X, P.Y);
+			Crates[i]->SetWorldTransform(FTransform(FRotator(0, FMath::RadiansToDegrees(C.Dropped[i].second), 0), World(P), FVector(1.4)));
+		}
+		Crates[i]->SetVisibility(bThere);
+	}
 	if (Ball)
 	{
 		const bool bBall = bAnybody && C.bBall;
@@ -1252,7 +1274,7 @@ void AFortLife::ShowCloths(float Dt, const FVector& Eye)
 	{
 		FCloth& C = Cloths[i];
 		// one after the other, once somebody can have got there
-		const float Want = bWant && MoodFor > 10.f + i * 1.6f ? 1.f : 0.f;
+		const float Want = bWant && MoodFor > 5.f + i * 0.9f ? 1.f : 0.f;
 		if (C.Out == Want && (Want == 0.f || FVector::DistSquared(C.Mesh->GetComponentLocation(), Eye) > FMath::Square(25000.0))) continue;
 		C.Out = MoodForced >= 0 && MoodFor > 60.f ? Want : FMath::FInterpConstantTo(C.Out, Want, Dt, 1.2f);
 		C.Mesh->SetVisibility(C.Out > 0.f);

@@ -86,6 +86,7 @@ private:
 	UPROPERTY() TObjectPtr<UStaticMeshComponent> Boat;
 	UPROPERTY() TObjectPtr<UStaticMeshComponent> BoatRadar;
 	UPROPERTY() TObjectPtr<UStaticMeshComponent> Ball;
+	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> Crates;      // left lying by the porters at the alarm
 
 	// ---- alarm and giving up: UFortState::Alert as long as the player is in the air
 	struct FCloth { UProceduralMeshComponent* Mesh = nullptr; FRotator Rest; float Phase = 0.f, Out = 0.f; };
