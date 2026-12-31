@@ -1,23 +1,6 @@
-# the arcade fight for Isla Tormenta, every moment as a pose (FortFightFx.h, FortPose). Needs the commands that belong to the views:
-# ssf.py shots Tools/shots/fort_fight.txt --out <folder> -- -shotcmds=<full path of Tools/shots/poses/fort_fight.txt>
-start@12, 1410, 10130, 14, 135, 6, 70
-start_abend@18, 1410, 10130, 14, 135, 6, 70
-flug@12, 900, 9700, 60, 60, 12, 75
-flug_abend@18, 900, 9700, 60, 60, 12, 75
-zwei@15, 1500, 8400, 260, 100, 4, 75
-knall_a@12, 1410, 10130, 14, 130, 6, 70
-knall_b@12, 1410, 10130, 14, 130, 10, 75
-knall_b_abend@18, 1410, 10130, 14, 130, 10, 75
-knall_c@12, 1410, 10130, 14, 130, 14, 80
-wasser@12, 1380, 10010, 8, 122, 8, 70
-luft@12, 1360, 9900, 60, 105, 18, 60
-fackeln@12, 900, 9000, 300, 60, -2, 75
-fackeln_abend@18, 900, 9000, 300, 60, -2, 75
-kanone@12, 1000, 9800, 130, 54, -12, 75
-treffer@12, 900, 9000, 300, 0, 0, 75
-saeule@12, 1000, 9600, 60, 63, 8, 75
-saeule_fern@12, -1500, 7500, 400, 44, 0, 60
-saeule_abend@18, 1000, 9600, 60, 63, 8, 75
-rakete@12, 900, 9000, 300, 5, 4, 75
-gesamt@15, 1000, 8900, 160, 55, 6, 80
-gesamt_abend@18, 1000, 8900, 160, 55, 6, 80
+# Isla Tormenta: test poses of the arcade fight (FortCombat.h), launcher 3 on the mole; choose one with -forttest=aim|launch|incoming|cannon|disabled|allout
+kampf_nah, 1300, 10262, 7.5, 312, 0, 45
+kampf_a, 1225, 10180, 12, 48, 12, 80
+kampf_b, 1225, 10180, 12, 48, 12, 80
+kampf_c, 1225, 10180, 12, 48, 12, 80
+kampf_weit, 900, 9700, 60, 50, 6, 70
