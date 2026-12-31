@@ -79,7 +79,7 @@ def pieces():
             r[f"{kind}_wheels:{name}"] = (x, y, yaw, -.93, -.27, -1.70, 1.70)
         elif "SM_Fort" + V.MESHES[kind][0] in size:
             a, b = (size["SM_Fort" + V.MESHES[kind][0]][k] for k in ("min", "max"))
-            r[f"{kind}:{name}"] = (x, y, yaw, a[0], b[0], a[1], b[1])
+            r[f"{kind}:{name}"] = (x, y, yaw, a[0], b[0], -1.6 if kind == "radar" else a[1], b[1])      # the radar truck without its table and generator beside it
     w = next(h for h in B.HOUSES if h[0] == "workshop")
     for i, y in enumerate((-11, -5.5, 5.5, 11)):
         r[f"workshop:bench_{i + 1}"] = (w[1], w[2], w[3], -7.75, -6.85, -y - 2.2, -y + 2.2)
@@ -161,7 +161,8 @@ SPOTS = {
     # the camp: benches, tables in the shade, smokers under the trees, against the wall of the barracks
     "netz": shade(-400, 236, 90, ("cards", "cards", "sit_talk", "sit"), 300, 900),      # a round that stays, beside the way to the pitch
     "lager": shade(-516.5, 68.5, 90, ("cards", "cards", "sit", "sit_talk")) + bench(-552.6, -8, 0, ("sit", "sit_talk")) + bench(-552.6, 42, 0, ("sit_talk", "sit")) + bench(-552.6, 92, 0, ("sit",))
-             + knot(-490.6, 104.0, 3, 40, 160, 5, .9, ("smoke", "talk", "smoke")) + knot(-490.9, 119.0, 3, 40, 160, 8, .85, ("talk", "smoke", "talk")) + [(-519.5, 60.4, 0, "sit", 60, 240), (-519.5, 76.6, 0, "sit_talk", 60, 240)] + shade(-503, 3.5, 0, ("sit_talk", "sit", "cards")) + shade(-493, 56, 0, ("sit", "sit_talk")),
+             + knot(-490.6, 104.0, 3, 40, 160, 5, .9, ("smoke", "talk", "smoke")) + knot(-490.9, 119.0, 3, 40, 160, 8, .85, ("talk", "smoke", "talk")) + [(-519.5, 60.4, 0, "sit", 60, 240), (-519.5, 76.6, 0, "sit_talk", 60, 240)] + shade(-503, 3.5, 0, ("sit_talk", "sit", "cards")) + shade(-493, 56, 0, ("sit", "sit_talk"))
+             + [(-447.5, 117.4, 90, "point", 60, 200), (-449.0, 117.6, 60, "talk", 60, 200)] + knot(-401.0, 137.5, 2, 40, 160, 4, .8, ("smoke", "talk")),      # the garden, the vehicle place
     # the canteen: a line at the door, those who have got theirs at the tables
     "essen": [(-502.3 + u, 130.1 + v, a, c, 25, 60) for u, v, a, c in ((0, 0, 176, "queue"), (.95, .28, 196, "queue"), (2.35, -.22, 28, "talk"), (3.12, .12, 202, "listen"), (4.75, .5, 170, "queue"), (5.5, 1.15, 250, "talk"), (6.45, .35, 95, "queue"), (8.1, .9, 188, "queue"))]      # two and two in conversation, gaps between
              + shade(-488, 176, 0, ("eat", "eat", "eat", "eat", "sit_talk")) + shade(-557.5, 212, 0, ("eat", "eat", "sit_talk", "eat")) + knot(-497.5, 141, 3, 60, 200, 3, .85, ("talk", "smoke", "talk")) + knot(-496.5, 161.5, 3, 60, 200, 11, .9, ("smoke", "talk", "talk")),
@@ -176,7 +177,7 @@ SPOTS = {
     # the welder at the engine on its stand: nearly always there, or the sparks would burn for nobody
     "schweissen": at_piece("workshop:engine", .75, "-y", "engine", 900, 1500),
     # the quay: at the stack of crates and the trailer, a break in the shade
-    "hafen": [(-216.9, -211.9, 188, "guide", 120, 300), (-215.6, -216.2, 110, "clipboard", 60, 200), (-215.3, -214.9, 215, "talk", 60, 200), (-214.4, -218.6, 40, "talk", 60, 200), (-213.5, -217.8, 230, "listen", 60, 200)] + shade(-262, -272, 0, ("cards", "cards", "sit")) + knot(-203.4, -366.5, 2, 40, 100, 9, .7, ("talk", "clipboard")),
+    "hafen": [(-216.9, -211.9, 188, "guide", 120, 300), (-215.6, -216.2, 110, "clipboard", 60, 200), (-215.3, -214.9, 215, "talk", 60, 200), (-216.3, -219.2, 40, "talk", 60, 200), (-215.4, -218.4, 230, "listen", 60, 200), (-218.9, -280.6, 10, "clipboard", 60, 200), (-218.0, -279.1, 215, "talk", 60, 200)] + shade(-262, -272, 0, ("cards", "cards", "sit")) + knot(-203.4, -366.5, 2, 40, 100, 9, .7, ("talk", "clipboard")),
     # at the patrol boat: two make a line fast at the bollards (y -165 and -155, 1.3 m behind the edge), one who tells them how
     "leinen": [(-196.27, -168.2, 90, "rope", 200, 500), (-198.0, -166.0, 308, "guide", 100, 300), (-196.27, -151.8, 270, "rope", 200, 500), (-198.1, -153.6, 45, "listen", 100, 300)],
     # where the porters fetch and bring, and along the parked rows
@@ -194,7 +195,7 @@ SPOTS = {
                + at_piece("helicopter_wheels:kolibri_3", -.6, "+y", "kneel", 60, 150) + at_piece("helicopter:kolibri_4", 1.4, "-y", "work", 60, 150) + at_piece("helicopter:kolibri_2", .5, "-y", "hose", 90, 240),
     "einweiser": [(-756.8, 259.0, 215, "signal", 300, 900)],
     "shelter": at_piece("shelter_2:bench_1", -10.3, "+y", "bench", 60, 200) + at_piece("shelter_2:bench_2", -14.7, "+y", "bench", 60, 200) + at_piece("shelter_2:bench_3", -26, "+y", "bench", 60, 200) + knot(-747.6, 748.2, 3, 30, 80, 6, .8, ("talk", "smoke", "listen")) + [(-744.6, 714.0, 25, "clipboard", 60, 200), (-741.2, 744.2, 205, "pass", 100, 300)],
-    "gipfel": [(806, 590, 200, "look_up", 60, 160), (800, 650, 300, "idle", 60, 160)] + at_piece("radar:gipfel", -1.0, "-y", "kneel", 60, 160),
+    "gipfel": [(806, 590, 200, "look_up", 60, 160), (800, 650, 300, "idle", 60, 160)] + at_piece("radar:gipfel", -3.2, "-y", "kneel", 60, 160),
     "silo": at_piece("generator:silo", -.2, "+y", "work", 60, 160) + [(775, 90, 270, "talk", 40, 100), (775.3, 88.8, 80, "talk", 40, 100), (730, 30, 45, "idle", 40, 100)],
 }
 def stills():
@@ -237,7 +238,7 @@ RANKS = {        # clip, m/s, files, m apart, m half width; the corners of the r
     "trupp_2": ("march", 1.5, 3, 1.6, .55, [(-428, 80), (-452, 80), (-452, 40), (-428, 40)]),      # the same round, half of it behind
     "streife_lager": ("walk", 1.3, 2, 1.3, .55, [(-584, -52), (-584, 100), (-584, 292), (-470, 293), (-376, 292), (-376, 130), (-376, -20), (-470, -48)]),
     "streife_hof": ("walk", 1.3, 2, 1.3, .55, [(-552, 466), (-552, 556), (-503, 638), (-498, 575), (-470, 480)]),
-    "streife_flug": ("walk", 1.35, 2, 1.3, .55, [(-855, 250), (-855, 520), (-832, 540), (-832, 130)]),
+    "streife_flug": ("walk", 1.35, 2, 1.3, .55, [(-855, 250), (-855, 520), (-833, 540), (-833, 130)]),
 }
 # how many, role, home, hours:what; figures are chosen from those that exist for the role
 PEOPLE = [

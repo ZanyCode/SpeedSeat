@@ -92,7 +92,7 @@ int main(int Argc, char** Argv)
 		for (const auto& B : Houses)
 			for (double X = B[0]; X < B[2]; X += 1) for (double Y = B[1]; Y < B[3]; Y += 1) G.Kind[G.Cell(X, Y)] = FFlGround::Blocked;
 	}
-	C.AlsoLanes = Guide.Loop;
+	C.AlsoLanes = Guide.Ways();
 	C.Start(T, Seed);
 	for (auto& R : C.Ranks) printf("%s %.0f m, ", R.Name.c_str(), R.Line.size() * 0.5);
 	printf("%zu people\n", C.People.size());

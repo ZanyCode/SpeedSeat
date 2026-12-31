@@ -211,6 +211,7 @@ public:
 	int Tours = 0;
 	/** What others have to keep away from: itself and the lorry. */
 	void Bodies(std::vector<FFlObstacle>& Out) const;
+	std::vector<FFlVec> Ways() const;                      // where it drives on its tour, with the way from and to its own place
 	bool Active() const { return State == Meet || State == Lead; }
 	bool OnRunway(const FFlVec& Q, double Margin) const;
 

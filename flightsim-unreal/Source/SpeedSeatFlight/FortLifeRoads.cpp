@@ -729,6 +729,15 @@ void FFlGuide::Bodies(std::vector<FFlObstacle>& Out) const
 	Out.push_back({ Guest.RearAxle, 1.9f, false });
 }
 
+std::vector<FFlVec> FFlGuide::Ways() const
+{
+	std::vector<FFlVec> W = Loop;
+	for (const size_t k : { size_t(0), size_t(30) })
+		if (k < Loop.size())
+			for (double T = 0.0, L = FFlVec::Dist2D(HomeP, Loop[k]); T < L; T += 1.0) W.push_back(HomeP + (Loop[k] - HomeP) * (T / L));
+	return W;
+}
+
 /** Is the ground in front of it free that far? */
 bool FFlGuide::Clear(const std::vector<FFlObstacle>& Road, double Reach) const
 {
@@ -737,7 +746,9 @@ bool FFlGuide::Clear(const std::vector<FFlObstacle>& Road, double Reach) const
 	{
 		const FFlVec D = O.P - P;
 		const double F = C * D.X + S * D.Y, R = std::abs(-S * D.X + C * D.Y);
-		if (F > 0.0 && F < Reach + 2.0 + O.R && R < 1.2 + O.R && std::abs(D.Z) < 4.0) return false;
+		if (std::abs(D.Z) > 4.0) continue;
+		if (F > 0.0 && F < Reach + 2.0 + O.R && R < 1.2 + O.R) return false;
+		if (F > 0.3 && std::hypot(F, R) < 2.4 + O.R) return false;      // beside the bonnet: it may be about to turn that way
 	}
 	return true;
 }

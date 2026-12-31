@@ -24,7 +24,7 @@ namespace
 			bOk = AFortLife::ReadPlan(S) && AFortLife::ReadGround(S.Crowd.Ground);
 			if (!bOk) return;
 			S.Traffic.Start(9, 5, Seed);
-			S.Crowd.AlsoLanes = S.Guide.Loop;
+			S.Crowd.AlsoLanes = S.Guide.Ways();
 			S.Crowd.Start(S.Traffic, Seed);
 			S.Crowd.Settle(Hour);
 			S.Hour = Hour;

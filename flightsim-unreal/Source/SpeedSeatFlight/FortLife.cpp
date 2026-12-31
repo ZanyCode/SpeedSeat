@@ -274,7 +274,7 @@ void AFortLife::BeginPlay()
 
 	const uint32 Seed = 11;
 	Sim->Traffic.Start(9, 5, Seed);
-	Sim->Crowd.AlsoLanes = Sim->Guide.Loop;
+	Sim->Crowd.AlsoLanes = Sim->Guide.Ways();
 	Sim->Crowd.Start(Sim->Traffic, Seed);
 	Sim->Crowd.Settle(AFlightDayNight::Hour);
 	ShownHour = AFlightDayNight::Hour;
