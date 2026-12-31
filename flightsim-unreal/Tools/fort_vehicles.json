@@ -49,7 +49,7 @@
  ],
  "size": {
   "SM_FortBoat_Body": {"min": [-9.77, -2.58, -1.45], "max": [9.75, 2.58, 7.64], "triangles": 45421},
-  "SM_FortBoat_Lines": {"min": [-15.27, 0.91, 0.2], "max": [15.27, 4.71, 4.25], "triangles": 4976},
+  "SM_FortBoat_Lines": {"min": [-15.27, -3.62, 0.2], "max": [15.27, 4.71, 4.25], "triangles": 5136},
   "SM_FortBoat_Radar": {"min": [-0.14, -0.95, -0.0], "max": [0.14, 0.95, 0.34], "triangles": 192},
   "SM_FortCar_Body": {"min": [-2.07, -0.94, 0.01], "max": [2.0, 0.92, 2.7], "triangles": 36442},
   "SM_FortCar_Wheel": {"min": [-0.38, -0.11, -0.38], "max": [0.38, 0.11, 0.38], "triangles": 4890},
@@ -72,7 +72,7 @@
   "SM_FortRadar_Antenna": {"min": [-1.26, -2.53, -0.0], "max": [1.53, 2.53, 2.4], "triangles": 3490},
   "SM_FortRadar_Antenna_Far": {"min": [-1.25, -2.53, -0.0], "max": [1.42, 2.53, 2.36], "triangles": 1088},
   "SM_FortRadar_Body": {"min": [-4.02, -4.72, -0.05], "max": [4.02, 1.99, 4.72], "triangles": 45716},
-  "SM_FortSubmarine": {"min": [-29.65, -13.56, -4.57], "max": [36.27, 13.56, 10.91], "triangles": 46560},
+  "SM_FortSubmarine": {"min": [-29.65, -13.56, -4.57], "max": [36.27, 13.56, 10.91], "triangles": 46548},
   "SM_FortTrailer_Cargo": {"min": [-2.06, -1.13, 0.0], "max": [2.74, 1.13, 1.58], "triangles": 33622},
   "SM_FortTrailer_Covered": {"min": [-2.76, -1.25, 0.0], "max": [3.94, 1.25, 2.99], "triangles": 56899},
   "SM_FortTrailer_Generator": {"min": [-1.4, -1.32, 0.0], "max": [1.94, 1.06, 4.81], "triangles": 14706}
