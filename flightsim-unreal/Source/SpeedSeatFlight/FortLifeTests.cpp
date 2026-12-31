@@ -24,6 +24,7 @@ namespace
 			bOk = AFortLife::ReadPlan(S) && AFortLife::ReadGround(S.Crowd.Ground);
 			if (!bOk) return;
 			S.Traffic.Start(9, 5, Seed);
+			S.Guide.OnGround(S.Crowd.Ground);
 			S.Crowd.AlsoLanes = S.Guide.Ways();
 			S.Crowd.Start(S.Traffic, Seed);
 			S.Crowd.Settle(Hour);
@@ -81,6 +82,7 @@ bool FFortLifeTwentyMinutes::RunTest(const FString&)
 		// the follow-me car and the lorry behind it
 		const FFlGuide& G = P.S.Guide;
 		Tour += G.bGuest && FFlVec::Dist2D(G.P, G.Guest.Middle()) < 4.5;
+		Tour += G.bGuest && std::abs(G.Guest.RearAxle.Z - P.S.Crowd.Ground.HeightAt(G.Guest.RearAxle.X, G.Guest.RearAxle.Y)) > 0.5;      // on the ground, not under it
 		for (const FFlVehicle& C : V) Tour += FFlTraffic::Overlap(C, G.Guest, 0.f);
 		const auto& Q = P.S.Crowd.People;
 		for (size_t i = 0; i < Q.size(); ++i)

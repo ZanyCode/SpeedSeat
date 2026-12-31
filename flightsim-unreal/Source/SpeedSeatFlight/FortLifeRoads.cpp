@@ -729,6 +729,25 @@ void FFlGuide::Bodies(std::vector<FFlObstacle>& Out) const
 	Out.push_back({ Guest.RearAxle, 1.9f, false });
 }
 
+void FFlGuide::Settle(const std::vector<FFlObstacle>& Road)
+{
+	if (!bThere || !bGuest || Loop.size() < 120 || State != Home && State != Tour && State != Return) return;
+	const double Car = 62.0;
+	const FFlVec At = OnLoop(Car), D = OnLoop(Car + 1.0) - OnLoop(Car - 1.0);
+	for (const FFlObstacle& O : Road)
+		for (double S = 28.0; S < Car + 8.0; S += 2.0)
+			if (FFlVec::Dist2D(O.P, OnLoop(S)) < O.R + 3.0) return;
+	State = Tour;
+	P = At;
+	Yaw = std::atan2(D.Y, D.X);
+	V = Guest.V = 6.f;
+	SteerDeg = Age = 0.f;
+	GuestS = Car - 18.0;
+	AimS = Car + 8.5;
+	++Tours;
+	StepGuest(0.f, {});
+}
+
 std::vector<FFlVec> FFlGuide::Ways() const
 {
 	std::vector<FFlVec> W = Loop;
@@ -792,6 +811,7 @@ void FFlGuide::Step(float Dt, bool bTaxi, const FFlVec& A, double Heading, float
 	if (!bThere) return;
 	static const std::vector<FFlObstacle> Nobody;
 	const std::vector<FFlObstacle>& Others = Road ? *Road : Nobody;
+	P.Z = HomeP.Z;
 	if (bGuest) StepGuest(Dt, Others);
 	Age += Dt;
 	const double ToStand = FFlVec::Dist2D(A, Stand);

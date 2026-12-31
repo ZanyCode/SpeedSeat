@@ -274,6 +274,7 @@ void AFortLife::BeginPlay()
 
 	const uint32 Seed = 11;
 	Sim->Traffic.Start(9, 5, Seed);
+	Sim->Guide.OnGround(Sim->Crowd.Ground);
 	Sim->Crowd.AlsoLanes = Sim->Guide.Ways();
 	Sim->Crowd.Start(Sim->Traffic, Seed);
 	Sim->Crowd.Settle(AFlightDayNight::Hour);
@@ -849,12 +850,12 @@ void AFortLife::ShowCars(float Dt, const FVector& Eye, const FVector& Look)
 		FVector Fw = World(F), Rw = World(R);
 		const FVector Mid = (Fw + Rw) * 0.5, D = Mid - Eye;
 		const double Dist = D.Size();
-		const uint32 Every = Dist > 150000.0 ? 12 : Dist > 60000.0 ? 4 : Dist > 3000.0 && (D | Look) < Dist * 0.42 ? 5 : Dist > 9000.0 ? 2 : 1;      // setting a body is what costs most here
+		const uint32 Every = Dist > 120000.0 ? 12 : Dist > 30000.0 ? 4 : Dist > 18000.0 ? 3 : Dist > 3000.0 && (D | Look) < Dist * 0.42 ? 5 : Dist > 5000.0 ? 2 : 1;      // setting a body is what costs most here
 		const bool bNow = (Frame + i) % Every == 0;
 		const FVector Vel = (Fw - Rw).GetSafeNormal() * V * 100.0;
 		// on the ground that is really there
 		const uint32 Turn = Frame / Every + i;
-		if (Dist < 25000.0 && bNow && Turn % 3 == 0 && (Turn % 60 == 0 || FVector::DistSquared(Mid, S.Felt) > 100.0))      // one that stands needs it only now and then
+		if (Dist < 14000.0 && bNow && Turn % (Dist < 3000.0 ? 3u : 6u) == 0 && (Turn % 60 == 0 || FVector::DistSquared(Mid, S.Felt) > 100.0))      // one that stands needs it only now and then
 		{
 			S.Felt = Mid;
 			const FVector Side = FVector(-(Fw.Y - Rw.Y), Fw.X - Rw.X, 0).GetSafeNormal() * (S.bLorry ? 100.0 : 70.0);
@@ -863,7 +864,7 @@ void AFortLife::ShowCars(float Dt, const FVector& Eye, const FVector& Look)
 			S.RearTo = float((Zl + Zr) * 0.5 - Rw.Z);
 			S.RollTo = float(FMath::RadiansToDegrees(FMath::Atan2(Zl - Zr, Side.Size() * 2.0)));
 		}
-		if (Dist < 25000.0)
+		if (Dist < 14000.0)
 		{
 			const float K = 1.f - FMath::Exp(-Dt * 9.f);
 			S.FrontLift += (S.FrontTo - S.FrontLift) * K;
@@ -879,7 +880,7 @@ void AFortLife::ShowCars(float Dt, const FVector& Eye, const FVector& Look)
 		{
 			if (Dist < 60000.0 && Snd) Snd->Engine(i + 1, S.bLorry ? EFortLoop::Lorry : EFortLoop::Car, Mid + FVector(0, 0, 100), Vel, S.Rev);
 			// runway and apron are paved
-			if (Fx && Dist < 150000.0 && V > 1.f && !(R.X < -700.0 && R.X > -930.0)) Fx->Dust(i + 1, Rw, Vel, S.bLorry ? 200.f : 140.f);
+			if (Fx && bNow && Dist < 90000.0 && V > 1.f && !(R.X < -700.0 && R.X > -930.0)) Fx->Dust(i + 1, Rw, Vel, S.bLorry ? 200.f : 140.f);
 		}
 		// out of reach or parked: whoever sat in it and its wheels go at once. They are instances of their own and would stay in the air where the vehicle was last
 		if (S.bDriver && !(Dist < DriverReach && (bRuns || bGuide)))
@@ -901,11 +902,13 @@ void AFortLife::ShowCars(float Dt, const FVector& Eye, const FVector& Look)
 		// the origin lies on the ground in the middle of the vehicle
 		const FTransform Base(Rot, Rw + (Fw - Rw).GetSafeNormal() * (S.bLorry ? 200.0 : 118.0));
 		const FTransform Body = FTransform(FRotator(S.Nod, 0, FMath::Clamp(-Steer * V * V * 0.0016f, -2.5f, 2.5f))) * Base;
-		const bool bSolid = FVector::DistSquared(Mid, Me) < FMath::Square(9000.0);
+		const bool bSolid = FVector::DistSquared(Mid, Me) < FMath::Square(3500.0);      // moving a body that can be run into costs twice as much
 		if (bSolid != S.bSolid) { S.Body->SetCollisionEnabled(bSolid ? ECollisionEnabled::QueryAndPhysics : ECollisionEnabled::NoCollision); S.bSolid = bSolid; }
 		const bool bSame = S.Body->GetComponentTransform().Equals(Body, 0.02);
 		if (!bSame) S.Body->SetWorldTransform(Body, false, nullptr, ETeleportType::None);
-		if (S.bLorry && bRuns && Fx && Dist < 40000.0) Fx->Exhaust(i + 1, Body.TransformPosition(FVector(62, 112, 275)), Vel, FMath::Clamp(A * 0.6f, 0.f, 1.f), Body.GetUnitAxis(EAxis::X));
+		// further away the haze is nothing one sees, the headlights are
+		if (S.bLorry && bRuns && Fx && Dist >= 15000.0 && Dist < 50000.0) Fx->Headlight(i + 1, Body.TransformPosition(FVector(349, 0, 134)), Body.GetUnitAxis(EAxis::X), 86.f);
+		if (S.bLorry && bRuns && Fx && Dist < 15000.0) Fx->Exhaust(i + 1, Body.TransformPosition(FVector(62, 112, 275)), Vel, FMath::Clamp(A * 0.6f, 0.f, 1.f), Body.GetUnitAxis(EAxis::X));
 		if (!S.bLorry && bRuns && Fx && Dist < 40000.0) Fx->Headlight(i + 1, Body.TransformPosition(FVector(178, 0, 86)), Body.GetUnitAxis(EAxis::X), 56.f);
 		// one that stands still and has settled: nothing to move until it starts or we come nearer or go away
 		const int32 Near = (Dist < WheelReach ? 1 : 0) + (Dist < DriverReach ? 2 : 0) + (bRuns ? 4 : 0);

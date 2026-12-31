@@ -19,6 +19,7 @@ struct FFortLifeSim : public TSharedFromThis<FFortLifeSim>
 	double Heading = 0.0;
 	float Speed = 0.f;
 	std::vector<FFlObstacle> Obstacles;
+	float TourSoon = 0.f;
 
 	UE::Tasks::FTask Step, Search;
 	double StepMs = 0.0;
@@ -27,6 +28,15 @@ struct FFortLifeSim : public TSharedFromThis<FFortLifeSim>
 	{
 		const double T0 = FPlatformTime::Seconds();
 		if (bSettle) Crowd.Settle(Hour);
+		// the light of the new hour, and with it how much is going on, may come some pictures later
+		TourSoon = bSettle ? 1.f : TourSoon - Dt;
+		if (TourSoon > 0.f && !bTaxi && Traffic.bRunwayFree && Traffic.Busy > 0.6f)
+		{
+			TourSoon = 0.f;
+			std::vector<FFlObstacle> There = Obstacles;
+			if (bCrowd) Crowd.PeopleOnRoads(There);
+			Guide.Settle(There);
+		}
 		if (bLowPass) Crowd.LowPass(Pass, 450.f);
 		const int32 N = FMath::Max(1, FMath::CeilToInt(Dt / 0.05f));
 		std::vector<FFlObstacle> Road;

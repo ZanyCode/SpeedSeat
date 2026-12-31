@@ -211,6 +211,14 @@ public:
 	int Tours = 0;
 	/** What others have to keep away from: itself and the lorry. */
 	void Bodies(std::vector<FFlObstacle>& Out) const;
+	void Settle(const std::vector<FFlObstacle>& Road);      // after a jump in time: under way with its lorry already
+	/** The plan knows no heights: takes them from the ground, once, after it is loaded. */
+	template<class FGround> void OnGround(const FGround& G)
+	{
+		for (FFlVec& L : Loop) L.Z = G.HeightAt(L.X, L.Y);
+		HomeP.Z = P.Z = G.HeightAt(P.X, P.Y);
+		if (bGuest) StepGuest(0.f, {});
+	}
 	std::vector<FFlVec> Ways() const;                      // where it drives on its tour, with the way from and to its own place
 	bool Active() const { return State == Meet || State == Lead; }
 	bool OnRunway(const FFlVec& Q, double Margin) const;
