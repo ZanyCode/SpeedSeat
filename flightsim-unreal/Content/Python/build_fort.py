@@ -66,14 +66,17 @@ def fort_hlsl():
 if (max(yard, Bs.b) > 0.01)
 {   // used ground (Tools/make_fort_ground.py): rolled gravel in yard, quay and round the houses, trodden earth in the camp, tyre tracks, oil
     float nearby = 1 - smoothstep(30.0, 140.0, d);
-    float wear = (G.C(Crown, q, qx, qy, 61.0).r - 0.45) * 0.26 + (G.C(Crown, r, rx, ry, 143.0).r - 0.45) * 0.26 + (m1.b - 0.28) * 0.35 * nearby + (m2.b - 0.3) * 0.45;          // fields of 60 to 140 m turned against each other, nothing that comes back in rows
+    float relief = 1 - smoothstep(110.0, 460.0, d); float4 dips = G.C(Macro, q, qx, qy, 19.0);          // hollows and swells of 2 to 10 m, seen by their slopes
+    float wear = (dips.b - 0.28) * 0.30 * relief + (G.C(Crown, q, qx, qy, 61.0).r - 0.45) * 0.26 + (G.C(Crown, r, rx, ry, 143.0).r - 0.45) * 0.26 + (m1.b - 0.28) * 0.35 * nearby + (m2.b - 0.3) * 0.45;          // fields of 60 to 140 m turned against each other, nothing that comes back in rows
     wear *= lerp(0.45, 1.0, nearby);          // from the air the fields read as camouflage
-    float g0 = clamp(G.L(gv), 0.35, 1.9), press = smoothstep(0.03, 0.40, Bs.b), oil = smoothstep(0.52, 0.85, Bs.b + (g0 - 1) * 0.12) * lerp(0.30, 1.0, nearby), lush = smoothstep(0.12, 0.42, Bs.a) * (1 - press);
+    float g0 = clamp(G.L(gv), 0.35, 1.9), press = smoothstep(0.17, 0.42, Bs.b), berm = smoothstep(0.12, 0.03, Bs.b) * smoothstep(0.3, 0.8, yard), oil = smoothstep(0.52, 0.85, Bs.b + (g0 - 1) * 0.12) * lerp(0.30, 1.0, nearby), lush = smoothstep(0.12, 0.34, Bs.a + (dips.b - 0.28) * 0.35 + (m1.b - 0.28) * 0.25 + (g0 - 1) * 0.08) * (1 - press);
     float3 stone = lerp(float3(0.330, 0.245, 0.145), float3(0.250, 0.182, 0.105), smoothstep(-0.16, 0.20, wear)) * clamp(gv, 0.3, 2.0);
-    float3 soil = lerp(float3(0.320, 0.210, 0.112), float3(0.235, 0.153, 0.081), smoothstep(-0.16, 0.18, wear)) * lerp(1.0.xxx, clamp(gv, 0.5, 1.5), 0.55);
+    float3 soil = lerp(float3(0.312, 0.222, 0.136), float3(0.232, 0.163, 0.098), smoothstep(-0.16, 0.18, wear)) * lerp(1.0.xxx, clamp(gv, 0.5, 1.5), 0.55);
     float gr = smoothstep(0.30, 0.70, Bs.r + (g0 - 1) * 0.40 + wear * 0.6);          // stones spread out at the edge instead of a blurred line
     float3 bc = lerp(soil, stone, gr);
-    bc = lerp(bc, soil * 0.58, press * 0.85);          // wheels press the stones into the earth
+    bc = lerp(bc, soil * 0.62, press * lerp(0.62, 0.85, smoothstep(0.35, 0.8, g0)));          // wheels press the stones into the earth
+    bc = lerp(bc, float3(0.360, 0.275, 0.170) * clamp(gv * gv, 0.25, 2.1), berm * 0.75);          // what they push aside lies as a pale bank of loose stones
+    bc *= lerp(1.0, lerp(1.10, 0.84, smoothstep(0.12, 0.50, dips.b)), relief * 0.8);          // dust in the light on the swells, dirt in the hollows
     float low = G.C(Crown, p, px, py, 83.0).r * 0.55 + G.C(Crown, r, rx, ry, 37.0).r * 0.45 + (m1.b - 0.28) * 0.07 - (g0 - 1) * 0.012 + press * 0.03;
     float flat = smoothstep(0.985, 0.996, Nv.z) * smoothstep(0.5, 0.9, yard) * smoothstep(0.35, 0.75, press) * (1 - smoothstep(40.0, 65.0, d));          // dry weather: a handful of puddles, only in wheel ruts, gone from 65 m on
     float damp = smoothstep(0.62, 0.78, low) * flat, pool = smoothstep(0.76, 0.86, low) * flat;
@@ -83,7 +86,8 @@ if (max(yard, Bs.b) > 0.01)
     float on = smoothstep(0.30, 0.62, yard + (g0 - 1) * 0.30 + wear * 0.7 + (m1.b - 0.28) * 0.8 * nearby);          // frayed by the stones themselves
     col = lerp(col, bc, on); rough = lerp(rough, lerp(lerp(0.92, 0.62, damp), 0.45, oil), on); rough = lerp(rough, 0.62, pool * on);          // wet mud, no mirror: flat pieces of sky on the ground looked like cut paper
     float2 rs = abs(rd) > 1e-9 && oil < 0.5 ? float2(rg.x * py.y - rg.y * px.y, rg.y * px.x - rg.x * py.x) / rd : 0;          // ruts are pressed in: their sides catch the light
-    rs *= min(1.0, 1.2 / max(length(rs), 0.01)) * 0.55 * nearby;
+    rs *= min(1.0, 1.2 / max(length(rs), 0.01)) * 0.62 * relief;
+    rs += mul(dips.rg * 2 - 1, R1) * 0.34 * relief + (m1.rg * 2 - 1) * 0.16;
     Nw = normalize(lerp(Nw, normalize(Nv + float3(rs + gn * 1.5 * (1 - 0.55 * press) * (1 - 0.7 * pool) * (1 - 0.5 * oil), 0)), on));
 }
 """
@@ -105,28 +109,28 @@ if (max(yard, Ms.b) > 0.01 && d < 420.0)
     float lat = abs(Rd * 2 - 1) * 9.0, edge = lat + (m1.b - 0.3) * 0.8 + (m2.b - 0.3) * 0.7, on = smoothstep(3.9, 2.5, edge) * smoothstep(0.15, 0.4, Ms.b) * (1 - smoothstep(0.2, 0.7, yard));
     if (on > 0.01)
     {   // two sunken wheel ruts with gravel pushed up beside them, grass on the ridge between, broken shoulders
-        float g1 = clamp(G.L(gv), 0.3, 2.0), x = lat - 1.02 + (m2.b - 0.3) * 0.22, rut = smoothstep(0.40, 0.22, abs(x) + (m1.b - 0.3) * 0.10), berm = smoothstep(0.26, 0.0, abs(abs(x) - 0.50));
+        float g1 = clamp(G.L(gv), 0.3, 2.0), x = lat - 1.02 + (m2.b - 0.3) * 0.22, ragged = (g1 - 1) * 0.13 + (m1.b - 0.3) * 0.16, rut = smoothstep(0.36, 0.25, abs(x) + ragged) * smoothstep(0.05, 0.22, m1.b + m2.b * 0.5 + 0.06), berm = smoothstep(0.24, 0.0, abs(abs(x) - 0.50 + ragged)) * smoothstep(0.45, 1.05, g1);
         float mid = smoothstep(0.62, 0.30, lat + (g1 - 1) * 0.12) * smoothstep(0.16, 0.34, m1.b * 0.7 + m2.b * 0.5), side = smoothstep(1.9, 3.0, lat + (g1 - 1) * 0.35);
-        float3 tc = lerp(float3(0.330, 0.262, 0.178), float3(0.185, 0.140, 0.094), rut) * lerp(1.0, 1.22, berm);
-        tc *= lerp(1.0, clamp(g1, 0.35, 1.9), lerp(1.0, 0.40, rut));
+        float3 tc = lerp(float3(0.310, 0.246, 0.168), float3(0.205, 0.157, 0.107), rut) * lerp(1.0, 1.34, berm);
+        tc *= lerp(1.0, clamp(g1 * g1, 0.25, 2.1), lerp(0.85, 0.45, rut));
         tc = lerp(tc, lerp(float3(0.060, 0.070, 0.022), float3(0.150, 0.140, 0.055), saturate(m1.b * 1.8)) * lerp(0.75, 1.25, G.Pick), max(mid * 0.42 * smoothstep(0.7, 1.2, g1 + m1.b), side * 0.35 * smoothstep(0.2, 0.5, m1.b)));
         const float e = 1.2 / 2048.0;          // which way is across: two more looks at the map (derivatives of its 256 steps came out as a dot pattern)
         float2 gl = float2(TrackT.SampleLevel(TrackTSampler, TUv + float2(e, 0), 0).r - TrackT.SampleLevel(TrackTSampler, TUv - float2(e, 0), 0).r, TrackT.SampleLevel(TrackTSampler, TUv + float2(0, e), 0).r - TrackT.SampleLevel(TrackTSampler, TUv - float2(0, e), 0).r) * (Rd > 0.5 ? 3.05 : -3.05);
         gl /= max(length(gl), 1.0);
-        float dip = (smoothstep(0.08, 0.28, abs(x)) * smoothstep(0.55, 0.36, abs(x)) - 0.4 * smoothstep(0.50, 0.60, abs(x)) * smoothstep(0.85, 0.65, abs(x))) * sign(x) * 0.75;          // the sides of the rut
-        tc *= 1 - 0.30 * rut;
+        float dip = (smoothstep(0.08, 0.28, abs(x)) * smoothstep(0.55, 0.36, abs(x)) - 0.4 * smoothstep(0.50, 0.60, abs(x)) * smoothstep(0.85, 0.65, abs(x))) * sign(x) * 1.0;          // the sides of the rut
+        tc *= 1 - 0.18 * rut;
         col = lerp(col, tc, on * 0.95); rough = lerp(rough, 0.88, on); Nw = normalize(lerp(Nw, normalize(Nv + float3(gn * lerp(1.1, 0.35, rut) - gl * dip * (1 - smoothstep(60.0, 220.0, d)), 0)), on));
     }
     float litter = smoothstep(0.35, 0.8, Ms.r) * (1 - wSand);      // the floor of the wood: warm fallen leaves, not blue mud
     col = lerp(col, col * float3(1.95, 1.50, 1.02), litter);
     float zone = G.C(Crown, p, px, py, 137.0).r * 0.6 + G.C(Crown, q, qx, qy, 390.0).r * 0.4, bare = smoothstep(0.2, 0.7, wLava);      // flows of different age: rust, pale ash, black
-    col *= lerp(1.0.xxx, lerp(lerp(float3(0.62, 0.62, 0.64), 1.0.xxx, smoothstep(0.30, 0.42, zone)), lerp(float3(1.45, 1.36, 1.18), float3(1.55, 1.05, 0.72), smoothstep(0.35, 0.6, m2.b)), smoothstep(0.50, 0.66, zone)), bare);
+    col *= lerp(1.0.xxx, lerp(lerp(float3(0.62, 0.62, 0.64), 1.0.xxx, smoothstep(0.30, 0.42, zone)), lerp(float3(1.38, 1.30, 1.14), float3(1.24, 1.00, 0.82), smoothstep(0.35, 0.6, m2.b)), smoothstep(0.50, 0.66, zone)), bare);
     float steep = smoothstep(0.86, 0.66, Nv.z) * (1 - wSand);
     if (steep > 0.01)
     {   // beds of the cliffs: ochre tuff, rust, ash and dark flows on top of each other, bent a little and of uneven height
         float2 bz = float2(wp.z / 95.0 + (G.C(Crown, q, qx, qy, 760.0).r + (m2.b - 0.3) * 0.12) * 0.35, 0.37), bx = float2(d * 0.00004 + 0.030, 0), by = float2(0, 0.030);          // blurred to beds of 5 to 15 m: thin ones ran round every bulge like the grain of wood
         float bed = Crown.SampleGrad(G.S, bz, bx, by).r;
-        col *= lerp(1.0.xxx, lerp(lerp(float3(0.72, 0.70, 0.70), float3(1.50, 1.08, 0.74), smoothstep(0.30, 0.42, bed)), float3(1.62, 1.46, 1.12), smoothstep(0.50, 0.62, bed)), steep * 0.85);
+        col *= lerp(1.0.xxx, lerp(lerp(float3(0.74, 0.73, 0.73), float3(1.20, 1.02, 0.86), smoothstep(0.30, 0.42, bed)), float3(1.42, 1.32, 1.12), smoothstep(0.50, 0.62, bed)), steep * 0.85);
     }
     float wz = (1 - smoothstep(2.4, 6.0, wp.z + (m2.b - 0.3) * 6.0)) * smoothstep(-1.0, 0.0, wp.z) * (1 - wSand) * smoothstep(0.93, 0.80, Nv.z);
     col *= lerp(1.0, 0.42, wz); rough = lerp(rough, 0.42, wz);
@@ -138,9 +142,32 @@ if (max(yard, Ms.b) > 0.01 && d < 420.0)
     # beach: one even fall from dry sand over dark to a gloss at the water (blotches of noise read as camouflage); finer, warmer sand without cracks
     i, j = src.index("float wetZ = "), src.index("dn *= 1 - 0.80 * film * wSand;")
     src = src[:i] + """float wetZ = wp.z + (G.C(Crown, q, qx, qy, 61.0).r - 0.42) * 0.30 + (G.C(Crown, p, px, py, 19.0).r - 0.42) * 0.08 + (G.Pick - 0.5) * 0.04, under = smoothstep(-0.8, -0.2, wp.z);
-    float wetS = (0.42 * smoothstep(2.3, 0.7, wetZ) + 0.58 * smoothstep(0.85, 0.10, wetZ)) * under, film = smoothstep(0.42, 0.06, wetZ) * under;
+    float wetS = (0.22 * smoothstep(1.9, 1.0, wetZ) + 0.78 * smoothstep(0.90, 0.42, wetZ)) * under, film = smoothstep(0.78, 0.38, wetZ) * under;
     sc = lerp(sc, float3(0.455, 0.375, 0.265) * (0.90 + 0.14 * big + 0.05 * rip) * lerp(1.0, clamp(G.L(sc) / 0.40, 0.6, 1.4), 0.35), 0.72);
-    col = lerp(col, sc * lerp(1.0.xxx, float3(0.44, 0.375, 0.285), wetS), wSand); rough = lerp(rough, lerp(0.62, 0.24, film), wetS * wSand); dn *= 1 - max(0.35, 0.85 * wetS) * wSand; """ + src[j:].replace("dn *= 1 - 0.80 * film * wSand;", "", 1)
+    col = lerp(col, sc * lerp(1.0.xxx, float3(0.53, 0.50, 0.45), wetS), wSand); rough = lerp(rough, lerp(0.55, 0.13, film), smoothstep(0.1, 0.55, wetS) * wSand); dn *= 1 - max(0.35, 0.85 * wetS) * wSand;
+    if (wSand > 0.3 && d < 500.0)
+    {   // what the sea leaves: a line of weed, shells and splinters at the reach of the last high water, threads of foam where the last sheets of water stopped
+        float br = G.C(Crown, q, qx, qy, 23.0).r, st = clamp(G.L(G.C(DryT, p, px, py, 1.9).rgb / G.Mean(DryT)), 0.0, 3.0), k = 1 - smoothstep(250.0, 500.0, d), wd = 0.05 + d * 0.0006;
+        float weed = smoothstep(wd + 0.07, 0.0, abs(wetZ - 1.52 + (br - 0.5) * 0.10)) * smoothstep(1.05, 1.65, st + (m1.b - 0.28) * 1.6) + 0.6 * smoothstep(wd, 0.0, abs(wetZ - 1.16 + (br - 0.5) * 0.08)) * smoothstep(1.2, 1.8, st + (m1.b - 0.28) * 1.6);
+        col = lerp(col, float3(0.062, 0.046, 0.026), saturate(weed) * k * wSand * 0.82); rough = lerp(rough, 0.9, saturate(weed) * k);
+        float fo = smoothstep(wd * 0.9, 0.0, abs(wetZ - 0.80 + (br - 0.5) * 0.05)) * smoothstep(1.25, 1.75, st + (m1.b - 0.28) * 1.2) + 0.7 * smoothstep(wd * 0.8, 0.0, abs(wetZ - 0.56 + (br - 0.5) * 0.06)) * smoothstep(1.35, 1.9, st + (m1.b - 0.28) * 1.5);
+        col = lerp(col, float3(0.62, 0.64, 0.62), saturate(fo) * under * k * wSand * 0.42);
+    } """ + src[j:].replace("dn *= 1 - 0.80 * film * wSand;", "", 1)
+    # broken rock instead of soft clouds on the slopes: blocks of metres laid on from the side, at every distance (Tools/fort_crags.py makes the ledges)
+    for a, b in (("ax.x + (m2.b - 0.3) * 0.15 > ax.y;", "ax.x + (m2.b - 0.3) * 0.30 + (m1.b - 0.3) * 0.35 + (m1.r - 0.5) * 0.25 > ax.y;"),      # a ragged change of sides, not a straight cut
+                 ("float flank = smoothstep(120.0, 420.0, d) *", "float flank = 0.0 *"),
+                 ("    float rub = basalt * (1 - SSF_ROCK)", """    { float3 blk = lerp(G.C(RokT, s, sx, sy, 43.0).rgb / G.Mean(RokT), coneA, up); float ff = smoothstep(50.0, 240.0, d);
+      a = lerp(a, pow(max(blk, 0.02), 1.5) * lerp(1.0.xxx, a, 0.75), lerp(0.6, 0.9, ff) * smoothstep(8.0, 20.0, wp.z)); nn += G.N(RokN, s, sx, sy, 43.0) * (1 - up) * 1.1; }
+    float rub = basalt * (1 - SSF_ROCK)"""),
+                 ("G.Add(DryT, DryN, wMead * dry, 2.0, 5.3,", "G.Add(DryT, DryN, wMead * dry, 1.7, 2.9,")):          # straw as long as a cow read as swirls from the air
+        assert src.count(a) == 1, a
+        src = src.replace(a, b)
+    i, j = src.index("if (strw > 0.02)"), src.index("g = lerp(g, stw, 0.88 * strw);")
+    nap = src[i:j]
+    for a, b in (("/ 210.0", "/ 74.0"), ("/ 34.0", "/ 15.0"), ("/ 31.0", "/ 12.0"), ("/ 6.5", "/ 3.1"), ("(s1 - 0.5) * 0.60", "(s1 - 0.5) * 0.42"), ("(s0 - 0.5) * 0.55", "(s0 - 0.5) * 0.40")):
+        assert a in nap, a
+        nap = nap.replace(a, b)
+    src = src[:i] + nap + src[j:]
     i, j = src.index("// ---- wet gravel of the stream beds"), src.index("// ---- lava: ropy flows")          # beside the roads: the same scanned gravel, not pebbles with pale lichen
     bed = src[i:j].replace("PebT", "GravT").replace("PebN", "GravN").replace("float3(0.115, 0.100, 0.078)", "float3(0.190, 0.152, 0.106)").replace("lerp(rough, 0.62, e)", "lerp(rough, 0.85, e)")
     assert "GravN" in bed and "0.190" in bed

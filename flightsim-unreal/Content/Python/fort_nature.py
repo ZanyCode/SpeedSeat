@@ -12,8 +12,9 @@ OWN = """
 { float2 q9 = mul(float2x2(0.799, -0.602, 0.602, 0.799), wp.xy) + 17.0;
 float bed = Crown.SampleLevel(S, float2(wp.z / 95.0 + Crown.SampleLevel(S, q9 / 760.0, 1).r * 0.35, 0.37), 4).r;
 c *= lerp(1.0.xxx, lerp(lerp(float3(0.74, 0.72, 0.72), float3(1.75, 1.20, 0.78), smoothstep(0.30, 0.42, bed)), float3(1.90, 1.62, 1.18), smoothstep(0.50, 0.62, bed)), 0.80);
-float hill = smoothstep(230.0, 130.0, length(wp.xy - float2(2060.0, 11330.0)));
-c = lerp(c, c * float3(1.55, 1.36, 1.12), hill);
+float hill = smoothstep(230.0, 130.0, length(wp.xy - float2(2060.0, 11330.0))), inl = smoothstep(560.0, 430.0, length(wp.xy - float2(2180.0, 11300.0)));
+c = lerp(c, lerp(c, dot(c, float3(0.3, 0.59, 0.11)).xxx * float3(1.10, 1.00, 0.88), 0.55), inl);          // away from the coast the rock has the colour of the slope it stands in: orange lumps looked like crumbs
+c = lerp(c, c * float3(1.22, 1.16, 1.06), hill);
 float sea = wp.z + (big - 0.4) * 3.0, dry = smoothstep(2.6, 7.5, sea);
 c *= lerp(0.70, 1.0, dry); wetr = max(wetr, 0.8 * (1 - dry));
 c = lerp(c, float3(0.022, 0.030, 0.012) * clamp(rel, 0.4, 1.6), 0.6 * smoothstep(2.6, 1.2, sea));

@@ -96,7 +96,7 @@ for kind, poly in bp.GROUND:          # where the denser base stands: laid grave
         gravel, earth = gravel * (1 - w), np.maximum(earth, w)
 
 # tyre tracks: two bands on each lane, turning circles where lorries are parked
-S = 2
+S = 4
 im = Image.new("L", (N * S, N * S))
 d = ImageDraw.Draw(im)
 
@@ -108,10 +108,10 @@ def tracks(q, strength, fade=False):
         w = np.c_[q[:, 0] - t[:, 1] * off, q[:, 1] + t[:, 0] * off]
         w = [((a - X0) / SP * S, (b - Y0) / SP * S) for a, b in w]
         if not fade:
-            d.line(w, fill=strength, width=3)
+            d.line(w, fill=strength, width=4)
             continue
         for k in range(len(w) - 1):          # presses in and lifts out: no track begins or ends at full strength
-            d.line(w[k:k + 2], fill=int(strength * min(1, 3.2 * min(k + .5, len(w) - 1.5 - k) / len(w))), width=3)
+            d.line(w[k:k + 2], fill=int(strength * min(1, 3.2 * min(k + .5, len(w) - 1.5 - k) / len(w))), width=4)
 
 
 for k in ("motorpool", "harbour", "command"):
@@ -121,10 +121,36 @@ for k in ("motorpool", "harbour", "command"):
         a, rad = np.linspace(a0, a0 + da, 40), r.uniform(9, 30)
         tracks(c + rad * np.c_[np.cos(a), np.sin(a)] - rad * np.array([np.cos(a0), np.sin(a0)]), int(r.integers(90, 170)), fade=True)
 for q in lines:
-    for _ in range(2):
-        tracks(q + r.normal(0, .35, 2), 210)
-track = ndimage.gaussian_filter(np.asarray(im.resize((N, N), Image.BOX), np.float32) / 255, .5) * 1.7
-track = np.clip(track, 0, 1) * (.4 + .6 * ss(-.9, .3, n2 + n1)) * np.maximum(gravel, earth)
+    tracks(q + r.normal(0, .15, 2), 225)
+    for _ in range(5):          # single wheels that ran beside the ruts for a while
+        n = min(len(q), int(r.integers(18, 60)))
+        k = int(r.integers(0, len(q) - n + 1))
+        if n > 4:
+            tracks(q[k:k + n] + np.outer(np.sin(np.linspace(0, np.pi, n)), r.normal(0, 1.0, 2)), int(r.integers(70, 130)), fade=True)
+track = ndimage.gaussian_filter(np.asarray(im.resize((N, N), Image.BOX), np.float32) / 255, .42) * 1.6
+track = np.clip(track, 0, 1) * (.45 + .55 * ss(-.9, .3, n2 + n1)) * np.maximum(gravel, earth)
+# shallow drains: rain finds its way over the level ground to the edge
+im = Image.new("L", (N * 2, N * 2))
+dr = ImageDraw.Draw(im)
+for k, count in (("motorpool", 7), ("harbour", 5), ("command", 4), ("camp", 9), ("apron", 3), ("shelters", 3)):
+    p = json.load(open(os.path.join(HERE, "fort_layout.json"), encoding="utf-8"))["pads"][k]
+    for _ in range(count):
+        q, a = np.array(p["pos"], float) + (r.random(2) - .5) * np.array(p["size"]) * .6, r.uniform(0, 6.28)
+        way = [q.copy()]
+        for _ in range(60):
+            a += r.normal(0, .22)
+            q = q + 2.5 * np.array([np.cos(a), np.sin(a)])
+            way.append(q.copy())
+            if np.any(np.abs(q - p["pos"]) > np.array(p["size"]) / 2 + 4):
+                break
+        for i in range(len(way) - 1):
+            v = [((x_ - X0) / SP * 2, (y_ - Y0) / SP * 2) for x_, y_ in way[i:i + 2]]
+            dr.line(v, fill=int(255 * min(1, (i + 1) / 14)), width=3 + int(3 * i / 60))
+drain = np.clip(ndimage.gaussian_filter(np.asarray(im.resize((N, N), Image.BOX), np.float32) / 255, .8) * 1.3, 0, 1) * ss(1.5, 4, np.minimum(slab, lane)) * np.maximum(gravel, earth)
+# part of the gravel is worn through to the earth; loose stones lie in drifts beside the ways
+worn = ss(-.05, .45, n2 + .5 * n1) * ss(3, 9, lane) * .75 * (1 - inside)
+earth, gravel = np.maximum(earth, gravel * worn), gravel * (1 - worn)
+bank = lambda a, s: np.clip(ndimage.gaussian_filter(a, s) - a, 0, 1)          # noqa: E731
 
 oil = np.zeros((N, N), np.float32)
 spots = [np.array(p["pos"]) + (r.random(2) - .5) * np.array(p["size"]) * .85 for k, p in json.load(open(os.path.join(HERE, "fort_layout.json"), encoding="utf-8"))["pads"].items() for _ in range({"motorpool": 34, "harbour": 26, "command": 10}.get(k, 0))]
@@ -143,8 +169,11 @@ for c in spots:
             w = np.s_[i - 5:i + 6, j - 5:j + 6]
             oil[w] = np.maximum(oil[w], ss(s * 1.25, s * .45, np.hypot(X[w] - e[0], Y[w] - e[1]) + .3 * n3[w]) * r.uniform(.6, 1))
 n4 = noise(38, 4)
-wash = ss(.1, .7, n4 + .5 * n2) * .10 * np.maximum(gravel, earth)          # damp and dirtier fields, tens of metres wide
-dark = np.maximum(np.maximum(track * .5, wash), oil * gravel)
+wash = ss(.1, .7, n4 + .5 * n2) * .06 * np.maximum(gravel, earth)          # damp and dirtier fields, tens of metres wide
+# 0.14 = level ground, below that a bank of loose stones, above it pressed in (build_fort.py takes the slopes from it)
+used_ = np.maximum(gravel, earth)
+dark = (.14 + wash - .9 * bank(track, 1.5) - .6 * bank(drain, 2.0) - .10 * ss(.3, .7, n1 + .4 * n3) * ss(6, 3.5, lane) * ss(1.8, 3, lane)) * used_
+dark = np.maximum(np.maximum(np.clip(dark, 0, 1), np.maximum(track * .5, drain * .29)), oil * gravel)
 
 # grass: none where people work, low along fences and in corners nobody uses, low beside roads and slabs, then nature
 fx0, fx1, fy0, fy1 = bp.CAMP
@@ -156,7 +185,7 @@ grass = np.where(yard < 0, 0, .5 + .5 * ss(5, 12, np.minimum.reduce([yard + 2 * 
 low = np.maximum(ss(3.4, 2.2, fence), np.maximum(ss(.35, .55, n2 + .3 * n1) * ss(-26, -14, yard), ss(-.10, .25, n2 + .4 * n1) * inside) * ss(7, 11, np.minimum.reduce([lane, things + 5, wall + 3, slab + 3])))
 edge_ = np.maximum(ss(-9, -3, yard + 2.5 * n2) * (yard < 3), ss(6.0, 3.5, wall) * ss(1.2, 2.2, wall))          # weeds gather where nobody walks or drives: along the rim of the yards, along walls
 clump = ss(-.15, .30, noise(3.4, 7) + .5 * n1)          # and stand in clumps
-low = np.maximum(low, edge_ * ss(6, 9, lane)) * clump
+low = np.maximum(low, np.maximum(edge_, ss(12, 20, np.minimum(lane, things)) * ss(-.05, .3, n2 + .5 * n1) * (yard < 0)) * ss(6, 9, lane)) * clump
 grass = np.where(yard < 1 + np.minimum(.8 * rough + 2.5 * n3, 0), .5 * low, grass) * ss(0, 1.5, free)          # frayed: the straight side of the pad showed as a line from the air
 grass = np.maximum(grass, .10 * np.maximum(gravel, earth) * (np.minimum(slab, things) > 3))          # a trace: loose stones may lie here (build_fort.py)
 hole = np.fromfile(os.path.join(OUT, "fort_holes.r8"), np.uint8).reshape(2017, 2017) > 0

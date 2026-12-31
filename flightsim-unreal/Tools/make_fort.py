@@ -473,7 +473,22 @@ _hp = np.where(is_land, np.maximum(limit(h, np.where(_pen < 40, _g2, 60.0).astyp
 _hp = np.where(is_land, beds(_hp.astype(np.float32), ss(8, 20, rect_dist((556, -330), (110, 66))), seed=67), _hp)
 h = (h + (_hp - h) * ss(40, 22, _pen)).astype(np.float32)
 h = np.where(pad_d["harbour"] == 0, PADS["harbour"]["z"], h)
+# the quay wall stands at x = -195: the ground falls behind it, inside the block, not between it and the boats
+h = np.where((X > -196) & (X < -100), np.minimum(h, -8.0 + 1.6 * rect_dist((-155, -280), (80, 320))), h)
 h = np.clip(h, -60, 700).astype(np.float32)
+
+# ---------------------------------------------------------------- gullies and ledges in the slopes away from the coast
+sys.path.insert(0, HERE)
+import fort_buildings_places as _bp
+from fort_crags import crags
+_f = np.minimum.reduce([*pad_d.values(), runway_d, road_d, side_d, rect_dist((760, 60), (22, 22)), rect_dist((540, -330), (170, 80)), rect_dist((488, 330), (44, 40)), rect_dist((597.5, -297.5), (20, 20))])
+_q = [np.array([v[1:3] for v in _bp.HOUSES + _bp.PROPS + _bp.TREES] + [v[:2] for v in _bp.STONES], float)]
+if os.path.exists(os.path.join(OUT, "fort_life.json")):
+    _q += [np.asarray(v, float)[:, :2] for v in json.load(open(os.path.join(OUT, "fort_life.json"), encoding="utf-8"))["lines"].values() if len(v) > 1]
+_f = np.minimum(_f, cKDTree(np.concatenate(_q)).query(np.stack([X.ravel(), Y.ravel()], 1), workers=-1)[0].reshape(N, N) - 4)
+_h1 = h.copy()
+h, ROCKY = crags(h, SP, signed(h > 0), _f.astype(np.float32))
+print(f"slopes: ground moved by {(h - _h1).min():.1f} to {(h - _h1).max():.1f} m")
 
 # ---------------------------------------------------------------- openings in the ground (quads without landscape)
 # a quad belongs to its corner with the smallest index, as in Unreal
@@ -600,7 +615,7 @@ col = mix(C(0.215, 0.178, 0.088), C(0.098, 0.112, 0.042), GREEN * 0.9)
 col = mix(col, C(0.150, 0.098, 0.066), ss(0.10, 0.40, _z3 - 0.5 * _z2 - 0.2 * hollow) * 0.6)
 col = mix(col, C(0.066, 0.076, 0.030), WOOD)
 _bas = mix(C(0.058, 0.053, 0.050), C(0.092, 0.080, 0.070), ss(-0.15, 0.3, _z2 + 0.5 * _z3))
-_bas = mix(_bas, C(0.108, 0.054, 0.036), ss(0.06, 0.34, noise(20, 4, seed=304)) * 0.75)         # rusty scoria
+_bas = mix(_bas, C(0.108, 0.054, 0.036), ss(0.06, 0.34, noise(20, 4, seed=304)) * 0.35)         # rusty scoria
 _bas = mix(_bas, C(0.140, 0.114, 0.086), ss(0.12, 0.40, noise(26, 4, seed=305)) * ss(70, 130, h) * 0.55)          # pale ash
 _bas = mix(_bas, C(0.030, 0.028, 0.029), ss(0.15, 0.7, hollow) * 0.55)
 col = mix(col, _bas, LAVA)

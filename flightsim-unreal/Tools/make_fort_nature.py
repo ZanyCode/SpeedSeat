@@ -168,6 +168,9 @@ lone = OPEN * (1 - LAVA) * ss(150, 90, h)
 plant("lone trees", lone * 0.55 * ss(0.0, 0.8, c1), ("SM_FlameTree", "SM_RainTree_B"), 42, 15, (0.55, 0.95), tall=17, free=14, road_m=10, slope=22, sink=0.4, weights=(2, 3), shape=wind)
 edge = ss(0.05, 0.30, WOOD) * ss(1.0, 0.6, WOOD) + 0.35 * wood
 bush = np.clip(edge * 0.8 + lone * 0.42 * ss(0.0, 0.8, c2) * ss(-.3, .6, c1), 0, 1)
+# the banks that carry the level places are bare, straight flanks otherwise
+bank = ss(12, 18, SLOPEW) * ss(34, 22, FREE) * ss(3, 6, h) * ss(-.6, .5, c2)
+bush = np.maximum(bush, bank * .5)
 plant("bushes", bush, ("SM_Bush_A", "SM_Bush_B", "SM_Bush_C", "SM_Thicket_A", "SM_Thicket_B"), 6.5, 16, (0.45, 1.25), free=6, road_m=5.5, slope=42, align=.3, tilt=6, sink=.2, cull=1400, shadow=True, weights=(3, 3, 3, 2, 2))
 plant("scrub", np.clip(lone * .5 * ss(-.2, .8, c2) + .5 * edge * (WOOD < .75) + LAVA * .30 * ss(290, 160, h), 0, 1) * ss(3, 6, h), ("SM_Scrub_A", "SM_Scrub_B", "SM_Agave"), 7.5, 17, (0.6, 1.4), free=5, road_m=5, slope=46, align=.4, tilt=6, sink=.12, cull=700, shadow=False, weights=(3, 3, 1))
 plant("tree ferns", wood * ss(3.0, 5.5, F["flow"]) * .5, ("SM_TreeFern_A", "SM_TreeFern_B"), 6, 18, (.7, 1.2), free=8, road_m=7, slope=40, tilt=6, cull=900, shadow=False)
@@ -227,6 +230,13 @@ nearroad = ss(3.6, 4.6, ROAD) * ss(11, 6, ROAD)
 rocks("verge", nearroad * ss(35, 70, h) * .75, {"sharp:basalt": (1.38, .80), "boulder_a:basalt": (2.0, 1.2), "tundra:basalt": (2.87, 1.76)}, 2.2, 41, (.4, 2.4), .30, road_m=3.6, free=1.5, cull=350, collide=False)
 SCREE = {"scree:basalt": (.33, .05)}
 rocks("scree", np.clip(nearroad * ss(35, 70, h) * .5 + hilly * .35 * ss(0, .8, c2) * ss(46, 38, SLOPEW), 0, 1), SCREE, 6.0, 42, (2.5, 6.0), .45, align=1, tilt=3, road_m=4.2, free=1.5, cull=450, collide=False, shadow=False)
+# below every step in the inland slopes lies what fell off it: fans of rubble with half buried blocks, growth in the cracks and on the ledges
+inland = ss(80, 130, dl) * ss(8, 14, h)
+fan = ss(38, 46, nd.maximum_filter(SLOPEW, 9)) * ss(12, 20, SLOPEW) * ss(41, 35, SLOPEW) * inland * (1 - .6 * wood)
+rocks("fan", fan * ss(-.9, .3, c2) * .8, SCREE, 4.6, 46, (2.5, 6.5), .45, align=1, tilt=4, road_m=5, free=4, cull=420, collide=False, shadow=False)
+rocks("fan blocks", np.maximum(fan * ss(-.6, .6, c2) * .55, bank * .12), BLOCK, 4.4, 48, (.5, 5.5), .46, road_m=6, cull=650)
+crack = ss(28, 34, SLOPEW) * inland * ss(.0, .8, noise(9, 52) + .4 * c1) * (1 - wood)
+plant("crack scrub", crack * .75, ("SM_Scrub_A", "SM_Scrub_B", "SM_Agave", "SM_Bush_B"), 4.6, 53, (.45, 1.35), free=6, road_m=6, slope=58, align=.35, tilt=8, sink=.2, cull=900, shadow=True, weights=(4, 4, 1, 2))
 px, py = xx - CX, yy - CY
 portal = ((px > 468) & (px < 512) & (np.abs(py - 330) > 13) & (np.abs(py - 330) < 48)).astype(np.float32)
 rocks("portal", portal * .6, dict(BLOCK, **BIG), 4.2, 43, (.8, 6.5), .32, free=-1, road_m=5)
