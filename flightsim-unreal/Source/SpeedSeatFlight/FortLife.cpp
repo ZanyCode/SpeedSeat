@@ -385,14 +385,14 @@ void AFortLife::BeginPlay()
 		for (const FFlPerson::FDuty& D : Q.Duties)
 			if (D.Group == -1000 && S.Sport < 0)
 			{
-				static const TCHAR* const Bodies5[] = { TEXT("sport"), TEXT("soldier_b"), TEXT("soldier_d"), TEXT("mechanic_f"), TEXT("radar") };      // each once in both teams
+				static const TCHAR* const Bodies5[] = { TEXT("sport"), TEXT("soldier_b"), TEXT("sport"), TEXT("radar"), TEXT("sport") };      // most of them in shorts
 				const int32 Body = Players / 2 % 5;
 				if (const int32 F = FigureOf(Bodies5[Body]); F != INDEX_NONE)
 				{
 					FFortLook L;      // no caps
-					L.Skin = Skins[(Players * 3 + Players / 2 + 1) % 5];
+					L.Skin = Skins[(Players * 3 + Players / 2 + 1) % 5];      // no two of a kind among the five who share a figure
 					L.Top = Players % 2 ? FVector3f(0.42f, 0.035f, 0.03f) : FVector3f(0.035f, 0.08f, 0.30f);
-					if (Body) L.Low = FVector3f(0.05f, 0.06f, 0.05f);
+					if (Body % 2) L.Low = FVector3f(0.05f, 0.06f, 0.05f);
 					S.Sport = F * 1000 + FFortPeople::Add(Figures[F], Away, L, TEXT("stand"));
 				}
 				++Players;
@@ -407,6 +407,29 @@ void AFortLife::BeginPlay()
 		if (UMaterialInstanceDynamic* M = Ball->CreateDynamicMaterialInstance(0, LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"))))
 			M->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.8f, 0.8f, 0.78f));
 	}
+	// from the bollard 3.2 m before him through both hands, the end on the ground
+	for (int32 g = 0; g < int32(Sim->Crowd.Groups.size()); ++g)
+		for (int32 k = 0; k < int32(Sim->Crowd.Groups[g].size()); ++k)
+		{
+			const FFlSpot& Q = Sim->Crowd.Groups[g][k];
+			if (Q.Clip != "rope" || !HasClip(TEXT("rope"))) continue;
+			const FTransform At(FRotator(0, FMath::RadiansToDegrees(Q.Yaw), 0), World({ Q.P.X, Q.P.Y, Sim->Crowd.Ground.HeightAt(Q.P.X, Q.P.Y) }));
+			const FVector L[] = { FVector(306, 3, 40), FVector(56, 3, 96), FVector(16, 3, 98), FVector(22, 9, 45), FVector(30, 14, 2), FVector(-25, 48, 2) };
+			FRope R;
+			R.Group = g;
+			R.Spot = k;
+			for (int32 i = 0; i + 1 < UE_ARRAY_COUNT(L); ++i)
+				if (UStaticMeshComponent* C = AddMesh(TEXT("/Engine/BasicShapes/Cylinder.Cylinder")))
+				{
+					const FVector A = At.TransformPosition(L[i]), B = At.TransformPosition(L[i + 1]);
+					C->SetWorldTransform(FTransform(FRotationMatrix::MakeFromZ(B - A).ToQuat(), (A + B) * 0.5, FVector(0.034, 0.034, (FVector::Dist(A, B) + 2.0) * 0.01)));
+					C->SetCullDistance(9000.f);
+					if (UMaterialInstanceDynamic* M = C->CreateDynamicMaterialInstance(0, LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"))))
+						M->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.30f, 0.22f, 0.12f));
+					R.Parts.Add(C);
+				}
+			Ropes.Add(R);
+		}
 	FindParts();
 	UE_LOG(LogTemp, Display, TEXT("FortLife: %d vehicles, %d people of %d figures, %d moving parts, ground %s"), Cars.Num(), Shown.Num(), Figures.Num(), Parts.Num(), *FString::Printf(TEXT("%d x %d m"), Sim->Crowd.Ground.Nx, Sim->Crowd.Ground.Ny));
 }
@@ -733,6 +756,16 @@ void AFortLife::ShowPeople(const FVector& Eye, const FVector& Look)
 			Dirty |= 1u << F;
 		}
 	}
+	if (Frame % 15 == 4)
+		for (FRope& R : Ropes)
+		{
+			const FFlSpot& Q = C.Groups[R.Group][R.Spot];
+			const FFlPerson* Who = bAnybody && Q.Owner >= 0 ? &C.People[Q.Owner] : nullptr;
+			const bool bHeld = Who && Who->State == FFlPerson::Staying && Who->React <= 0.f && FFlVec::Dist2D(Who->P, Q.P) < 0.2;
+			if (bHeld == R.bShown) continue;
+			R.bShown = bHeld;
+			for (UStaticMeshComponent* P : R.Parts) P->SetVisibility(bHeld);
+		}
 	if (Frame % 30 == 7)      // those who never leave their place cost nothing but this
 		for (FStill& S : Stills)
 		{

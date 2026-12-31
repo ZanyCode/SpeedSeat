@@ -61,6 +61,8 @@ private:
 	TSharedPtr<struct FFortLifeSim> Sim;
 	TArray<FShownPerson> Shown;
 	TArray<FStill> Stills;
+	struct FRope { TArray<UStaticMeshComponent*> Parts; int32 Group = 0, Spot = 0; bool bShown = true; };
+	TArray<FRope> Ropes;                      // the line somebody makes fast, there only while he holds it
 	TArray<FShownCar> Cars;                   // as Sim's vehicles, then the follow-me car and the lorry it leads
 	TArray<FWheel> WheelsOf[2];               // lorry, car
 	TArray<FPart> Parts;

@@ -177,8 +177,8 @@ SPOTS = {
     "schweissen": at_piece("workshop:engine", .75, "-y", "engine", 900, 1500),
     # the quay: at the stack of crates and the trailer, a break in the shade
     "hafen": [(-216.9, -211.9, 188, "guide", 120, 300), (-215.6, -216.2, 110, "clipboard", 60, 200), (-215.3, -214.9, 215, "talk", 60, 200), (-214.4, -218.6, 40, "talk", 60, 200), (-213.5, -217.8, 230, "listen", 60, 200)] + shade(-262, -272, 0, ("cards", "cards", "sit")) + knot(-203.4, -366.5, 2, 40, 100, 9, .7, ("talk", "clipboard")),
-    # at the patrol boat: two at the lines, one who tells them how
-    "leinen": [(-197.3, -165.2, 6, "rope", 200, 500), (-197.7, -163.6, 330, "guide", 100, 300), (-197.3, -154.7, 352, "rope", 200, 500), (-198.2, -153.3, 300, "listen", 100, 300)],
+    # at the patrol boat: two make a line fast at the bollards (y -165 and -155, 1.3 m behind the edge), one who tells them how
+    "leinen": [(-196.27, -168.2, 90, "rope", 200, 500), (-198.0, -166.0, 308, "guide", 100, 300), (-196.27, -151.8, 270, "rope", 200, 500), (-198.1, -153.6, 45, "listen", 100, 300)],
     # where the porters fetch and bring, and along the parked rows
     "ladung": [(-450.0, 548.3, 238, "pass", 100, 300), (-453.8, 549.8, 306, "clipboard", 60, 200), (-469.6, 525.6, 58, "pass", 100, 300)]
               # the forklift with its pallet: who waves it in, and who knows where it belongs
