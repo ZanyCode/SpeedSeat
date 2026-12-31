@@ -459,7 +459,7 @@ def _figure(name):
 
     def dress(ms):
         for k, sm in enumerate(ms.static_materials):
-            ms.set_material(k, mis[next((s for s in ("Cut", "Gear", "Shade") if s in str(sm.material_slot_name)), "Body")])
+            ms.set_material(k, mis.get(next((s for s in ("Cut", "Gear", "Shade") if s in str(sm.material_slot_name)), "Body"), mis["Body"]))      # a figure that lost its hair cards keeps the empty slot
     tmp = kit._import(files[0], "/Game/Flight/Kit/TmpF")
     if not mesh:
         EAL.rename_loaded_asset(tmp, asset)
@@ -495,6 +495,8 @@ def _figure(name):
         B.log(f"fort people: import data of {name} stays: {e}")
     if not saving.save(mesh):
         kit._done(stamp, now)
+        if "Cut" not in slots and EAL.does_asset_exist(f"{HOME}/MI_{name}_Cut"):
+            EAL.delete_asset(f"{HOME}/MI_{name}_Cut")
     b = mesh.get_bounding_box()
     B.log(f"fort people: {name} {[mesh.get_num_triangles(k) for k in range(mesh.get_num_lods())]} uv {mesh.get_num_uv_channels(0) if hasattr(mesh, 'get_num_uv_channels') else '?'} min {[round(v) for v in b.min.to_tuple()]} max {[round(v) for v in b.max.to_tuple()]}")
     return mesh

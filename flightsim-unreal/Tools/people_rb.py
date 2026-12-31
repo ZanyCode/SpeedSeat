@@ -434,6 +434,16 @@ class Person:
             A.flat(spec["flat"])
         if spec.get("plain"):
             A.plain(name)
+        if "hammer" in spec.get("without", ()):                 # hangs from the tool belt down to the thigh and looks like a sheath
+            i = [m for m, _ in A.mats].index("tools")
+            side = [q for q in A.F if q[2] == i and A.V[q[0]][:, 1].max() < -.199]
+            low, n = {v for q in side if A.V[q[0]][:, 2].min() < .84 for v in q[0]}, 0
+            while n != len(low):                                # everything that hangs together with it
+                n = len(low)
+                low |= {v for q in side if low & set(q[0]) for v in q[0]}
+            before = len(A.F)
+            A.F = [q for q in A.F if not (q[2] == i and low & set(q[0]))]
+            print("STEP hammer", name, before - len(A.F), flush=True)
         for av in (A, H):
             if getattr(av, "own", "").startswith("Military"):
                 av.bareheaded(name)
