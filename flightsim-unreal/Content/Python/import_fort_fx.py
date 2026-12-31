@@ -34,7 +34,7 @@ if (S.x > -0.5)
     float num = floor(S.x * 0.25);
     float2 at = float2(frac(num * 0.618), frac(num * 0.381));
     float n = Texture2DSampleLevel(N, NSampler, e * 0.20 + at + float2(0.0, Time * 0.025), 2.0).r * 0.6 + Texture2DSampleLevel(N, NSampler, e * 0.47 - at + float2(Time * 0.02, Time * 0.045), 2.0).r * 0.4;
-    alpha = a.a * C.a * soft * lerp(1.0, smoothstep(0.25, 0.75, n + (a.a - 0.45) * 0.55), 0.75);
+    alpha = a.a * C.a * soft * lerp(1.0, smoothstep(0.25, 0.75, n + (a.a - 0.45) * 0.55), lerp(0.75, 0.30, saturate((abs(S.y) - 230.0) / 120.0)));      // the large ones of the fight stay closed
     light *= 0.80;      // never brighter than the clouds behind it
     if (S.x > 63.5)      // a fireball: M.y = how hot. Fire shows in the thick places and in the cracks of the soot, less and less
     {
