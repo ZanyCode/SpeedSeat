@@ -8,6 +8,7 @@
 #include "IslandScatter.h"
 #include "JeepRig.h"
 #include "JeepSound.h"
+#include "RcCarRig.h"
 #include "ToyRig.h"
 #include "WalkSound.h"
 #include "Components/PointLightComponent.h"
@@ -97,12 +98,17 @@ void ACessnaPawn::FindLakes()
 	}
 }
 
-void ACessnaPawn::ResetWalk()
+float ACessnaPawn::StandHeight() const
+{
+	return Model.IsWalker() ? FWalkModel::BodyCentre : Model.IsJeep() ? FJeepModel::RestHeight : Model.IsToy() ? FToyModel::WheelHeight : Model.IsRcCar() ? FRcCarModel::CarRest : Model.bJet ? 2.11f : 1.13f;
+}
+
+void ACessnaPawn::FindVillageStart(FVector& Start, float& Heading)
 {
 	FindLakes();
-	// a free, level place on the plaza; if the village is not there (any more), the start of the runway
-	FVector Start = UeToNed(RunwayStartUe);
-	float Heading = RunwayHeadingDeg;
+	// if the village is not there (any more), the start of the runway
+	Start = UeToNed(RunwayStartUe);
+	Heading = RunwayHeadingDeg;
 	bool bFound = false;
 	Obstacles.GatherSmall(GetWorld(), this, FVector(Plaza.X, Plaza.Y, 0.0), 40.f);
 	for (int32 Ring = 0; Ring < 9 && !bFound; ++Ring)
@@ -124,7 +130,14 @@ void ACessnaPawn::ResetWalk()
 		}
 	}
 	if (!bFound) Start.Z = QueryWalkGround(Start - FVector(0, 0, 1.0)).GroundDown;
-	UE_LOG(LogTemp, Display, TEXT("On foot: start %s m, %s"), *Start.ToCompactString(), bFound ? TEXT("village") : TEXT("runway"));
+	UE_LOG(LogTemp, Display, TEXT("%s: start %s m, %s"), CraftInfo(Model.Craft).Key, *Start.ToCompactString(), bFound ? TEXT("village") : TEXT("runway"));
+}
+
+void ACessnaPawn::ResetWalk()
+{
+	FVector Start;
+	float Heading;
+	FindVillageStart(Start, Heading);
 	Model.ResetOnRunway(Start, Heading);
 }
 
@@ -189,7 +202,7 @@ void ACessnaPawn::DriveWalk(float Dt)
 bool ACessnaPawn::HitBall(const FVector& P, const FVector& V, float R, FObstacleHit& Hit) const
 {
 	if (Obstacles.QueryBall(P, V, R, Hit, Model.IsWalker() ? ThinWood : 0.f)) return true;
-	if (!(Model.IsWalker() || Model.IsToy()) || !Parked || FMath::Abs(P.Z - Parked->PosNed.Z) > 1.6) return false;
+	if (!(Model.IsWalker() || Model.IsModel()) || !Parked || FMath::Abs(P.Z - Parked->PosNed.Z) > 1.6) return false;
 	// the parked vehicle belongs to this pawn, the traces do not see it
 	const FVector D = FromHull(*Parked, P);
 	const float L = float(D.Size()), Touch = HullOf(Parked->Craft).R + R;
@@ -215,14 +228,14 @@ bool ACessnaPawn::CanGetIn() const
 
 bool ACessnaPawn::CanGetOut() const
 {
-	if (Model.IsToy()) return !bAutopilot && !bDemo && !bTour && Model.VelBody.Size() < 1.5 && (Model.bOnGround || Model.WreckTime > 0.f);      // also on a roof or as a wreck in a tree
+	if (Model.IsModel()) return !bAutopilot && !bDemo && !bTour && Model.VelBody.Size() < 1.5 && (Model.bOnGround || Model.WreckTime > 0.f);      // also on a roof or as a wreck in a tree
 	return !Model.IsWalker() && !bAutopilot && !bDemo && !bTour && !bJeepCheck && Model.VelBody.Size() < 1.5 && AltitudeAglM < 2.f;
 }
 
 void ACessnaPawn::GetOut()
 {
 	if (!CanGetOut()) return;
-	if (Model.IsToy()) { LeaveToy(); return; }
+	if (Model.IsModel()) { LeaveToy(); return; }
 	float Roll, Pitch, Heading;
 	Model.GetEulerDeg(Roll, Pitch, Heading);
 	const FQuat Yaw(FVector(0, 0, 1), FMath::DegreesToRadians(Heading));
@@ -297,6 +310,63 @@ void ACessnaPawn::LaunchToy()
 	ThrowToy();
 }
 
+bool ACessnaPawn::FindCarPlace(FVector& P) const
+{
+	// one step in front of the feet, else around them; not over an edge, not in the water, not inside something
+	const FVector Feet = ToyFootNed + FVector(0, 0, FWalkModel::BodyCentre);
+	for (int32 k = 0; k < 25; ++k)
+	{
+		const float A = FMath::DegreesToRadians(ToyFootHeading + 45.f * ((k + 1) / 2) * (k % 2 ? 1.f : -1.f)), D = k < 8 ? 0.9f : k < 16 ? 1.5f : k < 24 ? 0.5f : 0.f;
+		P = Feet + FVector(FMath::Cos(A), FMath::Sin(A), 0) * D;
+		const FGroundSample G = QueryWalkGround(P - FVector(0, 0, 0.6));
+		if (FMath::Abs(G.GroundDown - Feet.Z) > 0.7 || (G.bWater && G.GroundDown > G.WaterDown + 0.05f) || G.Normal.Z > -0.75) continue;
+		P.Z = G.GroundDown;
+		FObstacleHit Hit;
+		if (!HitBall(P - FVector(0, 0, 0.30), FVector(0, 0, 0), 0.22f, Hit)) return true;
+	}
+	return false;
+}
+
+void ACessnaPawn::LaunchCar()
+{
+	if (!Model.IsWalker()) return;
+	FindLakes();
+	ToyFootNed = Model.PosNed;
+	ToyFootHeading = Model.Walk.HeadingDeg;
+	Obstacles.GatherSmall(GetWorld(), this, Model.PosNed, 3.f);
+	FVector P;
+	if (Model.bSwimming || !FindCarPlace(P))
+	{
+		Notice = TEXT("Hier ist kein fester Platz für das Auto");
+		NoticeLeft = 3.f;
+		return;
+	}
+	bToyFromFoot = true;
+	CameraMode = ToyCamera;
+	Model.SetCraft(ECraft::RcCar);
+	RcCar->SetShown(true);
+	ApplyCraftModes();
+	PutCar();
+}
+
+void ACessnaPawn::PutCar()
+{
+	LookYaw = LookPitch = 0.f;
+	Shifter.Reset();
+	Obstacles.GatherSmall(GetWorld(), this, ToyFootNed, 3.f);
+	FVector P;
+	if (!FindCarPlace(P)) P = ToyFootNed + FVector(0, 0, FWalkModel::BodyCentre);
+	Model.ResetOnRunway(P, ToyFootHeading);
+	Model.Controls = FFlightControls();
+	Input.ResetForRespawn();
+	bFreshStart = false;
+	CrashTimer = 0.f;
+	bChaseInit = false;
+	PrevVelWorld = FVector::ZeroVector;
+	SyncTransform();
+	UE_LOG(LogTemp, Display, TEXT("Radio-controlled car: put down at %s m, heading %.0f"), *P.ToCompactString(), ToyFootHeading);
+}
+
 void ACessnaPawn::ThrowToy()
 {
 	FindLakes();
@@ -351,7 +421,7 @@ void ACessnaPawn::ThrowToy()
 
 void ACessnaPawn::LeaveToy()
 {
-	if (!Model.IsToy()) return;
+	if (!Model.IsModel()) return;
 	float Roll, Pitch, Heading;
 	Model.GetEulerDeg(Roll, Pitch, Heading);
 	const FVector At = Model.PosNed;
@@ -377,6 +447,7 @@ void ACessnaPawn::LeaveToy()
 	CameraMode = EFlightCamera::Cockpit;
 	Toy->Repair();
 	Toy->SetShown(false);
+	RcCar->SetShown(false);
 	bToyFromFoot = false;
 	Model.SetCraft(ECraft::Walker);
 	ApplyCraftModes();
@@ -385,7 +456,7 @@ void ACessnaPawn::LeaveToy()
 	Model.Controls = FFlightControls();
 	Input.ResetForRespawn();
 	SyncTransform();
-	UE_LOG(LogTemp, Display, TEXT("On foot: from the model plane at %s m"), *At.ToCompactString());
+	UE_LOG(LogTemp, Display, TEXT("On foot: from the model at %s m"), *At.ToCompactString());
 }
 
 /** -aircraft=zufuss -toycheck: throws the model plane at different places, lands it and goes on from there; logged, with pictures, then it quits. */
@@ -448,6 +519,76 @@ void ACessnaPawn::UpdateToyCheck(float Dt)
 		if (++CheckStep < int32(UE_ARRAY_COUNT(Names))) return;
 		if (APlayerController* Pc = Cast<APlayerController>(GetController())) Pc->ConsoleCommand(TEXT("quit"));
 		bToyCheck = false;
+	}
+}
+
+/** -aircraft=zufuss -rccheck: puts the car down in the village, on the meadow and at the beach, drives a little course each time and goes on on foot; logged, with pictures, then it quits. */
+void ACessnaPawn::UpdateCarCheck(float Dt)
+{
+	const float Before = CheckTime;
+	CheckTime += Dt;
+	auto At = [&](float T) { return Before < T && CheckTime >= T; };
+	auto Picture = [](const TCHAR* What, int32 Step)
+	{
+		FScreenshotRequest::RequestScreenshot(FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("Screenshots"), FString::Printf(TEXT("rccheck_%d_%s.png"), Step, What)), true, false);
+	};
+	static const TCHAR* const Names[] = { TEXT("village"), TEXT("meadow"), TEXT("runway"), TEXT("sea") };
+	if (CheckStep < 0)
+	{
+		if (CheckTime < 6.f) return;
+		FindLakes();
+		FindToyStart();
+		CheckStep = 0;
+		CheckTime = 0.f;
+		return;
+	}
+	if (At(0.1f) && CheckStep > 0)
+	{
+		FVector P = CheckStep == 1 ? ToyStart : CheckStep == 2 ? UeToNed(RunwayStartUe) : FVector(-2228.0, -1298.0, 0.0);
+		if (CheckStep == 3)
+		{
+			// the last dry step before the bay
+			const FVector Out(0.375, -0.927, 0.0);
+			for (float D = 0.f; D < 600.f; D += 2.f) { const FGroundSample G = QueryWalkGround(FVector(-2228.0, -1298.0, -80.0) + Out * D); if (G.bWater) break; P = FVector(-2228.0, -1298.0, 0.0) + Out * D; }
+		}
+		P.Z = CheckStep == 3 ? -80.0 : P.Z - 1.0;
+		P.Z = QueryWalkGround(P).GroundDown;
+		Model.ResetOnRunway(P, CheckStep == 1 ? ToyStartHeading : CheckStep == 2 ? RunwayHeadingDeg : CheckStep == 3 ? -68.f : 40.f);
+		SyncTransform();
+	}
+	if (At(3.f)) { LaunchCar(); CheckFast = 0.f; }
+	if (At(4.f)) Picture(TEXT("standing"), CheckStep);
+	if (Model.IsRcCar() && CheckTime > 4.5f)
+	{
+		// off, a curve, a slide with the handbrake, braking
+		const float T = CheckTime;
+		Model.bReverse = false;
+		Model.Controls.Throttle = T < 9.f ? 0.7f : 0.f;
+		Model.Controls.Brake = T > 10.f ? 1.f : 0.f;
+		Model.Controls.Aileron = T > 6.5f && T < 7.5f ? 0.6f : T > 8.6f && T < 10.f ? 1.f : 0.f;
+		Model.Controls.bParkingBrake = T > 8.8f && T < 10.f;
+		CheckFast = FMath::Max(CheckFast, float(Model.VelBody.Size()));
+	}
+	if (At(7.2f)) Picture(TEXT("driving"), CheckStep);
+	if (At(9.3f)) Picture(TEXT("handbrake"), CheckStep);
+	if (At(13.f))
+	{
+		Picture(TEXT("stopped"), CheckStep);
+		float Roll, Pitch, Heading;
+		Model.GetEulerDeg(Roll, Pitch, Heading);
+		UE_LOG(LogTemp, Display, TEXT("CarCheck %s: car %d, %.1f m away, up to %.1f m/s, %.2f m above ground, roll %.0f pitch %.0f, impacts %d, rescues %d, can get out %d"), Names[CheckStep], IsRcCar(),
+			FVector::Dist2D(Model.PosNed, ToyFootNed), CheckFast, AltitudeAglM, Roll, Pitch, Model.ImpactCount, Model.RescueCount, CanGetOut());
+		CheckLanded = Model.PosNed;
+	}
+	if (At(13.5f)) { if (CanGetOut()) GetOut(); else if (Model.IsRcCar()) LeaveToy(); }
+	if (At(15.f))
+	{
+		Picture(TEXT("after"), CheckStep);
+		UE_LOG(LogTemp, Display, TEXT("CarCheck %s: on foot %d, %.1f m from the car"), Names[CheckStep], IsWalker(), FVector::Dist2D(Model.PosNed, CheckLanded));
+		CheckTime = 0.f;
+		if (++CheckStep < int32(UE_ARRAY_COUNT(Names))) return;
+		if (APlayerController* Pc = Cast<APlayerController>(GetController())) Pc->ConsoleCommand(TEXT("quit"));
+		bCarCheck = false;
 	}
 }
 

@@ -187,7 +187,7 @@ void AFlightHUD::DrawPlayers(ACessnaPawn* P)
 	{
 		const ACessnaPawn* O = Peer.Pawn.Get();
 		if (!O) continue;
-		const float Size = O->IsToy() ? 0.3f : O->IsWalker() ? 1.f : O->IsJeep() ? 2.f : 5.f;      // m
+		const float Size = O->IsModel() ? 0.3f : O->IsWalker() ? 1.f : O->IsJeep() ? 2.f : 5.f;      // m
 		const FVector Top = O->GetActorLocation() + FVector(0, 0, Size * 100.f);
 		const float Dist = float(FVector::Dist(O->GetActorLocation(), P->GetActorLocation())) * 0.01f;
 		const float Alpha = FMath::Clamp(Dist / (Size * 4.f) - 1.f, 0.f, 0.9f);      // side by side no sign is needed
@@ -273,6 +273,15 @@ void AFlightHUD::DrawCraftIcon(ECraft Craft, float Cx, float Cy, float Size, con
 		Pen.Line(At(0.14f, -0.52f), At(0.34f, 0.f), C, 0.09f * Lw);
 		Pen.Disk(At(-0.55f, 0.42f), 0.27f * Lw, C);
 		Pen.Disk(At(0.55f, 0.42f), 0.27f * Lw, C);
+		break;
+	case ECraft::RcCar:
+		// low buggy with a wing and its antenna
+		Shape({ { -0.70f, 0.02f }, { -0.30f, -0.22f }, { 0.16f, -0.22f }, { 0.88f, 0.16f }, { 0.88f, 0.28f }, { -0.70f, 0.28f } }, false);
+		Pen.Line(At(-0.92f, -0.30f), At(-0.46f, -0.24f), C, 0.10f * Lw);
+		Pen.Line(At(-0.70f, -0.24f), At(-0.62f, 0.06f), C, 0.07f * Lw);
+		Pen.Line(At(-0.12f, -0.20f), At(-0.28f, -0.92f), C, 0.05f * Lw);
+		Pen.Disk(At(-0.56f, 0.32f), 0.31f * Lw, C);
+		Pen.Disk(At(0.58f, 0.32f), 0.31f * Lw, C);
 		break;
 	case ECraft::Walker:
 		Pen.Disk(At(0.05f, -0.76f), 0.19f * Lw, C);
@@ -427,7 +436,7 @@ void AFlightHUD::DrawInstruments(ACessnaPawn* P)
 	bool bRightPanel = true;
 	const TCHAR* Brake = M.Controls.bParkingBrake ? TEXT("Parkbremse") : M.Controls.Brake > 0.05f ? TEXT("Bremse") : nullptr;
 	float ChipX = FullW - Margin;
-	const float ChipY = FullH - Margin - PanelH - 26.f - (bAllInstruments ? (P->IsWalker() || P->IsToy() || P->IsJeep() ? 52.f : 80.f) : 0.f);
+	const float ChipY = FullH - Margin - PanelH - 26.f - (bAllInstruments ? (P->IsWalker() || P->IsModel() || P->IsJeep() ? 52.f : 80.f) : 0.f);
 	if (P->IsWalker())
 	{
 		const FWalkModel& Wm = P->Model;
@@ -448,6 +457,15 @@ void AFlightHUD::DrawInstruments(ACessnaPawn* P)
 			{ TEXT("Gas"), Whole(Gas), TEXT("%"), White } });
 		if (M.Controls.bParkingBrake) Brake = TEXT("Handbremse");
 		if (J.Tipped > 0.5f || J.Hanging > 1.5f) Toast(P->Input.KeyText("flaps_up") + TEXT(": Jeep aufrichten (geht gleich von selbst)"), Accent);
+	}
+	else if (P->IsRcCar())
+	{
+		const FJeepModel& J = P->Model;
+		const float Kmh = FMath::Abs(J.SpeedKmh());
+		Cluster(false, Whole(Kmh), TEXT("km/h"), Kmh / 50.f, 0.f, 2.f, { { TEXT("über Meer"), Whole(High), TEXT("m"), White }, { TEXT("über Boden"), Decimal(Above, 1), TEXT("m"), White } });
+		Cluster(true, Whole(Gas), TEXT("% Gas"), Gas / 100.f, 0.f, 2.f, { { TEXT("Richtung"), J.bReverse ? TEXT("rückwärts") : TEXT("vorwärts"), nullptr, White } });
+		if (P->Model.bHandbrake) Brake = TEXT("Handbremse");
+		if (P->ToyFromFoot() && P->CanGetOut()) Toast(P->Input.KeyText("use") + TEXT(": Zu Fuß weiter"), Good);
 	}
 	else if (P->IsToy())
 	{
@@ -563,12 +581,13 @@ void AFlightHUD::DrawHints(ACessnaPawn* P, float Alpha)
 		Add({ TEXT("throttle_up") }, TEXT("rennen"));
 		Add({ TEXT("jump") }, TEXT("springen"));
 		Add({ TEXT("use") }, TEXT("Modellflugzeug"));
+		Add({ TEXT("use_car") }, TEXT("RC-Auto"));
 	}
 	else
 	{
 		if (!bWheel)
 		{
-			if (P->IsJeep())
+			if (P->IsDriven())
 			{
 				Add({ TEXT("roll_left"), TEXT("roll_right") }, TEXT("lenken"));
 				Add({ TEXT("pitch_down"), TEXT("pitch_up") }, TEXT("Gas, Bremse"));
@@ -580,6 +599,7 @@ void AFlightHUD::DrawHints(ACessnaPawn* P, float Alpha)
 			}
 		}
 		if (P->Craft() == ECraft::Cessna) Add({ TEXT("flaps_up"), TEXT("flaps_down") }, TEXT("Klappen"));
+		if (P->IsRcCar()) Add({ TEXT("jump") }, TEXT("Handbremse"));
 		if (P->IsJet()) Add({ TEXT("flaps_up"), TEXT("flaps_down") }, TEXT("Fahrwerk"));
 		Add({ TEXT("camera_next") }, TEXT("Kamera"));
 	}

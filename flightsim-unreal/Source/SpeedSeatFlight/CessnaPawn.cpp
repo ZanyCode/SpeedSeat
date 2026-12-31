@@ -19,6 +19,7 @@
 #include "JeepCourseShape.h"
 #include "JeepRig.h"
 #include "JeepSound.h"
+#include "RcCarRig.h"
 #include "ToyRig.h"
 #include "CessnaDamage.h"
 #include "JetSound.h"
@@ -188,6 +189,8 @@ ACessnaPawn::ACessnaPawn()
 	Jeep->SetupAttachment(Root);
 	Toy = CreateDefaultSubobject<UToyRig>(TEXT("Toy"));
 	Toy->SetupAttachment(Root);
+	RcCar = CreateDefaultSubobject<URcCarRig>(TEXT("RcCar"));
+	RcCar->SetupAttachment(Root);
 	AircraftSound = CreateDefaultSubobject<UAircraftSynth>(TEXT("AircraftSound"));
 	AircraftSound->SetupAttachment(Root);
 }
@@ -243,6 +246,7 @@ void ACessnaPawn::BeginPlay()
 	bAutopilot = FParse::Param(Cmd, TEXT("autopilot"));
 	bJeepCheck = FParse::Param(Cmd, TEXT("jeepcheck"));
 	bToyCheck = FParse::Param(Cmd, TEXT("toycheck"));
+	bCarCheck = FParse::Param(Cmd, TEXT("rccheck"));
 	bJetCamCheck = FParse::Param(Cmd, TEXT("jetcamcheck"));
 	if (FParse::Param(Cmd, TEXT("demo")) || FParse::Value(Cmd, TEXT("demo="), DemoDuration))
 	{
@@ -342,7 +346,7 @@ void ACessnaPawn::BeginPlay()
 		const TCHAR* Cl = FCommandLine::Get();
 		bStartScreen = !Bench && !bDemo && !bTour && !bMenuShots && ShotIndex < 0 && !FParse::Param(Cl, TEXT("nomenu"))
 			&& !FParse::Param(Cl, TEXT("airborne")) && !FString(Cl).Contains(TEXT("-start=")) && !bAutopilot;
-		if (!bDemo && !bTour && !bMenuShots && !bJeepCheck && !Bench && ShotIndex < 0 && !FParse::Param(Cl, TEXT("nonet"))) Net = MakeUnique<FFlightNet>(*this);
+		if (!bDemo && !bTour && !bMenuShots && !bJeepCheck && !bCarCheck && !Bench && ShotIndex < 0 && !FParse::Param(Cl, TEXT("nonet"))) Net = MakeUnique<FFlightNet>(*this);
 		FParse::Value(Cl, TEXT("netcheck="), NetCheck, false);
 	}
 	if (Bench) Bench->Started = FFlightBench::ProcessAge();
@@ -472,7 +476,7 @@ void ACessnaPawn::UpdateJeepAutopilot(float Dt)
 FGroundSample ACessnaPawn::QueryGround(const FVector& WorldNed) const
 {
 	if (Model.IsJeep()) return QueryJeepGround(WorldNed);
-	if (Model.IsWalker()) return QueryWalkGround(WorldNed);
+	if (Model.IsWalker() || Model.IsRcCar()) return QueryWalkGround(WorldNed);
 	FGroundSample S;
 	const FVector P = NedToUe(WorldNed);
 	const bool bToy = Model.IsToy();
@@ -532,7 +536,7 @@ FGroundSample ACessnaPawn::QueryGround(const FVector& WorldNed) const
 	return S;
 }
 
-FVector ACessnaPawn::PilotEye() const { return Model.IsJeep() ? UJeepRig::Eye + FVector(0, 0, JeepEyeLift) : Model.IsToy() ? UToyRig::Eye : Model.bJet ? UEurofighterRig::Eye + FVector(0, 0, JetEyeLift) : EyePoint; }
+FVector ACessnaPawn::PilotEye() const { return Model.IsJeep() ? UJeepRig::Eye + FVector(0, 0, JeepEyeLift) : Model.IsToy() ? UToyRig::Eye : Model.IsRcCar() ? URcCarRig::Eye : Model.bJet ? UEurofighterRig::Eye + FVector(0, 0, JetEyeLift) : EyePoint; }
 
 bool ACessnaPawn::InCockpitView() const
 {
@@ -552,9 +556,10 @@ void ACessnaPawn::SetCraft(ECraft NewCraft, bool bSave)
 	Eurofighter->SetShown(bJet);
 	Toy->SetShown(bToy);
 	Jeep->SetShown(bJeep);
+	RcCar->SetShown(NewCraft == ECraft::RcCar);
 	if (Model.IsWalker()) { CameraBeforeWalk = CameraMode; CameraMode = EFlightCamera::Cockpit; }
 	ApplyCraftModes();
-	if (bToy && CameraMode == EFlightCamera::Tower) CameraMode = EFlightCamera::Chase;
+	if (Model.IsModel() && CameraMode == EFlightCamera::Tower) CameraMode = EFlightCamera::Chase;
 	if (!bSave) return;
 	const FString Path = FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("settings.ini"));
 	FConfigFile Cfg;
@@ -568,16 +573,16 @@ void ACessnaPawn::SetCraft(ECraft NewCraft, bool bSave)
 void ACessnaPawn::ApplyCraftModes()
 {
 	const bool bJet = Model.bJet, bToy = Model.IsToy(), bJeep = Model.IsJeep();
-	Input.bDriving = bJeep || Model.IsWalker();
+	Input.bDriving = Model.IsDriven() || Model.IsWalker();
 	Input.bSpringElevator = bJet || bToy;
 	Input.StickyElevator = 0.f;
-	OrbitDist = bJeep ? 900.f : bToy ? 110.f : bJet ? 2600.f : 1600.f;
+	OrbitDist = bJeep ? 900.f : bToy ? 110.f : Model.IsRcCar() ? 150.f : bJet ? 2600.f : 1600.f;
 	CamPull = 1.f;
 	bChaseInit = false;
 	if (Telemetry)
 	{
 		Telemetry->Jet = bJet || bToy ? &Model : nullptr;   // both turn fast: same cues, without jumps
-		Telemetry->bJeep = bJeep;
+		Telemetry->bJeep = Model.IsDriven();
 		Telemetry->bToy = bToy;
 	}
 }
@@ -618,7 +623,15 @@ void ACessnaPawn::ResetToRunway()
 		Ned.Z = QueryGround(Ned).GroundDown;
 		Model.ResetOnRunway(Ned, AJeepCourse::StartHeadingDeg);
 	}
-	else if (ToyFromFoot()) { ThrowToy(); return; }
+	else if (ToyFromFoot()) { if (Model.IsRcCar()) PutCar(); else ThrowToy(); return; }
+	else if (Model.IsRcCar())
+	{
+		FindLakes();
+		FVector Ned;
+		float Heading;
+		FindVillageStart(Ned, Heading);
+		Model.ResetOnRunway(Ned, Heading);
+	}
 	else if (Model.IsToy())
 	{
 		FindLakes();
@@ -649,7 +662,7 @@ void ACessnaPawn::ResetToRunway()
 
 void ACessnaPawn::ResetAirborne(float AltitudeM, float SpeedKt)
 {
-	if (Model.IsJeep() || Model.IsWalker()) { ResetToRunway(); return; }
+	if (Model.IsDriven() || Model.IsWalker()) { ResetToRunway(); return; }
 	LookYaw = LookPitch = 0.f;
 	FVector Ned = UeToNed(RunwayStartUe);
 	const FVector Back = FRotator(0, RunwayHeadingDeg, 0).RotateVector(FVector(-1, 0, 0));
@@ -733,6 +746,10 @@ void ACessnaPawn::ApplyActions(float Dt)
 	{
 		if (Input.WasPressed("flaps_up")) { Model.PutUpright(); SyncTransform(); }   // flaps_down is the horn
 	}
+	else if (Model.IsRcCar())
+	{
+		if (Input.WasPressed("flaps_up") || Input.WasPressed("flaps_down")) { Model.FlipOver(); SyncTransform(); }
+	}
 	else if (Model.bJet)
 	{
 		// the jet sets its flaperons itself: the flap keys work the landing gear
@@ -744,7 +761,7 @@ void ACessnaPawn::ApplyActions(float Dt)
 		if (Input.WasPressed("flaps_down")) FlapNotch = FMath::Min(FlapNotch + 1, 3);
 		if (Input.WasPressed("flaps_up")) FlapNotch = FMath::Max(FlapNotch - 1, 0);
 	}
-	if (Input.WasPressed("parking_brake")) Model.Controls.bParkingBrake = !Model.Controls.bParkingBrake;
+	if (Input.WasPressed("parking_brake") && !Model.IsRcCar()) Model.Controls.bParkingBrake = !Model.Controls.bParkingBrake;
 	if (Input.WasPressed("toggle_hud")) bHudVisible = !bHudVisible;
 	if (Input.WasPressed("reset")) ResetToRunway();
 	if (Input.WasPressed("use"))
@@ -752,6 +769,11 @@ void ACessnaPawn::ApplyActions(float Dt)
 		if (!Model.IsWalker()) GetOut();
 		else if (CanGetIn()) GetIn();
 		else LaunchToy();
+	}
+	if (Input.WasPressed("use_car"))
+	{
+		if (Model.IsWalker()) LaunchCar();
+		else if (Model.IsRcCar()) GetOut();
 	}
 	if (Input.WasPressed("camera_next") && !Model.IsWalker())
 	{
@@ -761,7 +783,7 @@ void ACessnaPawn::ApplyActions(float Dt)
 	}
 	// seat height in the cockpit: moves while held, saved on release
 	const float Lift = (Input.IsHeld("view_up") ? 1.f : 0.f) - (Input.IsHeld("view_down") ? 1.f : 0.f);
-	if (Lift != 0.f && CameraMode == EFlightCamera::Cockpit && !Model.IsToy() && !Model.IsWalker())
+	if (Lift != 0.f && CameraMode == EFlightCamera::Cockpit && !Model.IsModel() && !Model.IsWalker())
 	{
 		if (Model.IsJeep()) JeepEyeLift = FMath::Clamp(JeepEyeLift + Lift * 12.f * Dt, -JeepEyeLiftMax, JeepEyeLiftMax);
 		else if (Model.bJet) JetEyeLift = FMath::Clamp(JetEyeLift + Lift * 12.f * Dt, -JetEyeLiftMax, JetEyeLiftMax);
@@ -773,7 +795,7 @@ void ACessnaPawn::ApplyActions(float Dt)
 		bEyeHeightChanged = false;
 		SaveEyeHeight();
 	}
-	if (!Model.IsJeep() && !Model.IsWalker()) Model.Controls.Trim = FMath::Clamp(Model.Controls.Trim + Input.TrimRate * Dt * 0.25f, -1.f, 1.f);
+	if (!Model.IsDriven() && !Model.IsWalker()) Model.Controls.Trim = FMath::Clamp(Model.Controls.Trim + Input.TrimRate * Dt * 0.25f, -1.f, 1.f);
 }
 
 namespace
@@ -900,7 +922,7 @@ void ACessnaPawn::NextCamera()
 {
 	if (Model.IsWalker()) return;      // only through the own eyes
 	CameraMode = EFlightCamera((uint8(CameraMode) + 1) % 4);
-	if (Model.IsToy() && CameraMode == EFlightCamera::Tower) CameraMode = EFlightCamera::Cockpit;
+	if (Model.IsModel() && CameraMode == EFlightCamera::Tower) CameraMode = EFlightCamera::Cockpit;
 }
 
 void ACessnaPawn::UpdateDemo(float Dt)
@@ -1013,6 +1035,14 @@ void ACessnaPawn::UpdateGrass(APlayerController* Pc)
 	}
 #endif
 	const FVector At = NedToUe(Model.PosNed);
+	if (Model.IsRcCar())
+	{
+		// blades of 40 cm: they lie down around the car and up to the camera behind it
+		const FVector Mid = CameraMode == EFlightCamera::Chase ? At - GetActorForwardVector().GetSafeNormal2D() * 45.0 : At;
+		Grass->SetPusher(Mid, 170.f, 0.f);
+		if (Flora) Flora->SetPusher(Mid, 170.f, 0.f);
+		return;
+	}
 	const float Radius = Model.IsJeep() ? 170.f : Model.IsToy() ? 16.f : Model.IsWalker() ? 45.f : 140.f;
 	// blades of 40 cm would bury the parked model plane: a clearing stays where it last stood, until it is 15 m away
 	if (Model.IsToy() && Model.bOnGround && Model.AirspeedMs < 0.3f) ToyStood = At;
@@ -1056,6 +1086,7 @@ void ACessnaPawn::Tick(float DeltaSeconds)
 		ApplyActions(Dt);
 	}
 	if (bToyCheck) UpdateToyCheck(Dt);
+	if (bCarCheck) UpdateCarCheck(Dt);
 	if (bJetCamCheck) UpdateJetCamCheck(Dt);
 	NoticeLeft = FMath::Max(NoticeLeft - Dt, 0.f);
 	UpdateGrass(Pc);
@@ -1066,6 +1097,11 @@ void ACessnaPawn::Tick(float DeltaSeconds)
 		else if (Model.IsJeep())
 		{
 			if (bJeepCheck) UpdateJeepCheck(Dt); else if (bAutopilot) UpdateJeepAutopilot(Dt); else DriveJeep(Dt);
+		}
+		else if (Model.IsRcCar())
+		{
+			if (!bCarCheck) DriveJeep(Dt);
+			Model.bHandbrake = Input.IsHeld("jump") || Input.IsHeld("parking_brake") || Model.Controls.bParkingBrake;
 		}
 		else if (bAutopilot)
 		{
@@ -1086,7 +1122,7 @@ void ACessnaPawn::Tick(float DeltaSeconds)
 		Model.Controls.Flaps = FlapNotch / 3.f;
 		Model.bObstaclesNear = false;
 		if (Model.IsWalker()) DriveWalk(Dt);
-		else if (Model.IsToy())
+		else if (Model.IsModel())
 		{
 			Obstacles.GatherSmall(GetWorld(), this, Model.PosNed, 1.5f + float(Model.VelBody.Size()) * Dt);
 			Model.bObstaclesNear = Obstacles.AnySmallNear() || Parked.IsValid();
@@ -1098,7 +1134,7 @@ void ACessnaPawn::Tick(float DeltaSeconds)
 		}
 		const int32 WasDamaged = Model.Damage.Changes;
 		Model.Step(Dt);
-		if (Bench && !Model.IsJeep()) Bench->PlaceOnRoute(Model);
+		if (Bench && !Model.IsDriven()) Bench->PlaceOnRoute(Model);
 		if (!Model.bJet && Model.Damage.Changes != WasDamaged)
 		{
 			FString Lost;
@@ -1109,12 +1145,12 @@ void ACessnaPawn::Tick(float DeltaSeconds)
 		const FVector V = Model.VelWorld();
 		VerticalSpeedMs = -V.Z;
 		const FGroundSample G = QueryGround(Model.PosNed);
-		AltitudeAglM = G.GroundDown - Model.PosNed.Z - (Model.IsWalker() ? FWalkModel::BodyCentre : Model.IsJeep() ? FJeepModel::RestHeight : Model.IsToy() ? FToyModel::WheelHeight : Model.bJet ? 2.11f : 1.13f);
+		AltitudeAglM = G.GroundDown - Model.PosNed.Z - StandHeight();
 
 		// The Cessna never ends the flight by itself: it stays damaged until the player resets it. Only the unattended
 		// demo and video runs start again.
 		// A wrecked model plane is replaced by a whole one after a moment.
-		const bool bWrecked = !Model.IsToy() && Model.Damage.EngineDead() && Model.VelBody.Size() < 1.f && (bDemo || (bTour && TourDuration < 1.0e8f));
+		const bool bWrecked = !Model.IsModel() && Model.Damage.EngineDead() && Model.VelBody.Size() < 1.f && (bDemo || (bTour && TourDuration < 1.0e8f));
 		if (Model.IsToy() && Model.WreckTime > 2.5f) NextToy();
 		else if (Model.bCrashed || bWrecked)
 		{
@@ -1205,7 +1241,7 @@ void ACessnaPawn::UpdateSound(float Dt)
 	S.bOnGround = Model.bOnGround;
 	S.bCrashed = Model.bCrashed;
 	const FGroundSample G = QueryGround(Model.PosNed);
-	S.bRunway = G.bRunway;
+	S.bRunway = G.bRunway || (Model.IsRcCar() && G.bSolid);
 	S.bWater = G.bWater;
 	const FVector V = Model.VelWorld();
 	S.GroundSpeedMs = FVector2D(V.X, V.Y).Size();
@@ -1253,10 +1289,11 @@ void ACessnaPawn::UpdateSound(float Dt)
 	}
 	if (!bRemote) UpdateWalkSound(S.Fade, Vol.Effects * Vol.Master);
 	if (Model.IsWalker()) S.Fade = 0.f;
-	AircraftSound->SetParams(S, Model.bJet ? &J : nullptr, Model.IsToy());
+	S.Slip = Model.SlipAmount;
+	AircraftSound->SetParams(S, Model.bJet ? &J : nullptr, Model.IsToy() ? ESmallSound::Plane : Model.IsRcCar() ? ESmallSound::Car : ESmallSound::None);
 	if (Soundscape)
 	{
-		Soundscape->Masking = S.bCockpit ? (Model.IsJeep() ? 0.5f : Model.bJet ? 1.f : FMath::Clamp((Model.EngineRpm - 600.f) / 1200.f, 0.f, 1.f)) : 0.f;
+		Soundscape->Masking = S.bCockpit ? (Model.IsJeep() ? 0.5f : Model.IsRcCar() ? 0.1f : Model.bJet ? 1.f : FMath::Clamp((Model.EngineRpm - 600.f) / 1200.f, 0.f, 1.f)) : 0.f;
 		Soundscape->bPaused = bMuted;
 	}
 }
@@ -1404,6 +1441,12 @@ void ACessnaPawn::AnimateParts(float Dt)
 		Jeep->Animate(Dt, Model, InCockpitView(), AFlightDayNight::NightFactor);
 		return;
 	}
+	if (Model.IsRcCar())
+	{
+		if (CockpitFill) CockpitFill->SetVisibility(false);
+		RcCar->Animate(Dt, Model, AFlightDayNight::NightFactor);
+		return;
+	}
 	if (Model.bJet)
 	{
 		if (CockpitFill) CockpitFill->SetVisibility(false);
@@ -1479,7 +1522,7 @@ void ACessnaPawn::PlaceShot(const FShot& S)
 	if (S.bPlane)
 	{
 		Model.ResetAirborne(S.PlaneNed, S.PlaneHeading, 50.f);
-		if (!Model.IsJeep()) Model.Attitude = FQuat(FVector(0, 0, 1), FMath::DegreesToRadians(S.PlaneHeading)) * FQuat(FVector(0, 1, 0), FMath::DegreesToRadians(S.PlanePitch)) * FQuat(FVector(1, 0, 0), FMath::DegreesToRadians(S.PlaneBank));
+		if (!Model.IsDriven()) Model.Attitude = FQuat(FVector(0, 0, 1), FMath::DegreesToRadians(S.PlaneHeading)) * FQuat(FVector(0, 1, 0), FMath::DegreesToRadians(S.PlanePitch)) * FQuat(FVector(1, 0, 0), FMath::DegreesToRadians(S.PlaneBank));
 		Model.EngineRpm = 2400.f;
 		if (Model.bJet)
 		{
@@ -1494,7 +1537,7 @@ void ACessnaPawn::PlaceShot(const FShot& S)
 			Model.GearActual = S.Name.Contains(TEXT("_gear")) ? 1.f : 0.f;
 			Model.AirbrakeActual = S.Name.Contains(TEXT("_brake")) ? 1.f : 0.f;
 		}
-		if (!Model.bJet && !Model.IsJeep() && !Model.IsToy() && !Model.IsWalker())
+		if (!Model.bJet && !Model.IsDriven() && !Model.IsToy() && !Model.IsWalker())
 		{
 			// nothing flies in the pictures: the instruments get what fits the attitude, a steady climb at 74 kt or level flight at 97 kt
 			const bool bClimb = S.PlanePitch > 4.f;
@@ -1607,7 +1650,7 @@ void ACessnaPawn::CalcCamera(float DeltaTime, FMinimalViewInfo& Out)
 		Out.Location = Tc.TransformPosition(Eye);
 		Out.Rotation = (Tc.GetRotation() * Shots[ShotIndex].CamRot.Quaternion()).Rotator();
 		Out.FOV = Shots[ShotIndex].Fov;
-		if (Model.IsToy()) Out.PerspectiveNearClipPlane = 1.f;
+		if (Model.IsModel()) Out.PerspectiveNearClipPlane = 1.f;
 		return;
 	}
 	if (ShotCamera(Out) || NetCheckCamera(Out)) return;
@@ -1645,10 +1688,10 @@ void ACessnaPawn::CalcCamera(float DeltaTime, FMinimalViewInfo& Out)
 			break;
 		}
 		Out.Location = T.TransformPosition(PilotEye());
-		const FQuat Look = FRotator(-LookPitch - (Model.IsToy() ? 7.f : Model.bJet ? 9.f : CockpitTilt), LookYaw, 0).Quaternion();   // jet: displays in sight
+		const FQuat Look = FRotator(-LookPitch - (Model.IsToy() ? 7.f : Model.IsRcCar() ? 3.f : Model.bJet ? 9.f : CockpitTilt), LookYaw, 0).Quaternion();   // jet: displays in sight
 		Out.Rotation = (T.GetRotation() * Look).Rotator();
 		Out.FOV = CockpitFov;
-		if (Model.IsToy()) { Out.FOV = 90.f; Out.PerspectiveNearClipPlane = 1.f; }
+		if (Model.IsModel()) { Out.FOV = 90.f; Out.PerspectiveNearClipPlane = 1.f; }
 		break;
 	}
 	case EFlightCamera::Chase:
@@ -1660,15 +1703,19 @@ void ACessnaPawn::CalcCamera(float DeltaTime, FMinimalViewInfo& Out)
 		// back (Henry, tour video). ChaseLoc now holds the smoothed offset.
 		const bool bJeep = Model.IsJeep();
 		const FVector WantOff = bJeep ? -Flat * 680.f + FVector(0, 0, 270.f) : -Flat * 1300.f + FVector(0, 0, 350.f);
-		if (Model.IsToy())
+		if (Model.IsModel())
 		{
 			// 72 cm behind it and close to the ground: trunks and roots are as big as they are for the plane
-			const FVector ToyOff = -Flat * 72.f + FVector(0, 0, 21.f);
+			const bool bCar = Model.IsRcCar();
+			// on its nose or its tail the car has no direction from above: the camera stays where it is
+			const FVector Last = -ChaseLoc.GetSafeNormal2D();
+			const FVector Behind = bCar && FMath::Abs(Fwd.Z) > 0.85 && bChaseInit ? Last : Flat;
+			const FVector ToyOff = bCar ? -Behind * 112.f + FVector(0, 0, 44.f) : -Flat * 72.f + FVector(0, 0, 21.f);
 			if (!bChaseInit) { ChaseLoc = ToyOff; bChaseInit = true; }
 			ChaseLoc = FMath::VInterpTo(ChaseLoc, ToyOff, FMath::Min(DeltaTime, 1.f / 30.f), 5.f);
 			const FVector Off = FreeCamera(Loc, ChaseLoc, DeltaTime);
 			Out.Location = Loc + Off;
-			Out.Rotation = (FVector(0, 0, 9.f) - Off).Rotation();
+			Out.Rotation = (FVector(0, 0, bCar ? 13.f : 9.f) - Off).Rotation();
 			Out.FOV = 78.f;
 			Out.PerspectiveNearClipPlane = 1.f;
 			break;
@@ -1694,7 +1741,7 @@ void ACessnaPawn::CalcCamera(float DeltaTime, FMinimalViewInfo& Out)
 	{
 		const FRotator R(OrbitPitch, OrbitYaw + GetActorRotation().Yaw, 0);
 		Out.Location = Loc - R.Vector() * OrbitDist;
-		if (Model.IsToy())
+		if (Model.IsModel())
 		{
 			Out.Location = Loc + FreeCamera(Loc, -R.Vector() * OrbitDist, DeltaTime);
 			Out.PerspectiveNearClipPlane = 1.f;

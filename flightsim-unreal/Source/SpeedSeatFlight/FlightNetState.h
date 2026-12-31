@@ -7,7 +7,7 @@
 struct FNetState
 {
 	static constexpr uint32 MagicValue = 0x4E465353;      // "SSFN"
-	static constexpr uint16 VersionValue = 1;
+	static constexpr uint16 VersionValue = 2;
 	enum EType : uint8 { Hello, State, Bye };
 	enum EFlag : uint16 { OnGround = 1, Stalled = 2, Crashed = 4, ParkingBrake = 8, InMenu = 16, Swimming = 32, Horn = 64, HasParked = 128, Flooded = 256, Reverse = 512 };
 
@@ -28,7 +28,7 @@ struct FNetState
 	float Elevator = 0, Aileron = 0, Rudder = 0, Throttle = 0, Trim = 0, Brake = 0;
 	float Rpm = 0, ThrottleActual = 0, Flaps = 0, Ias = 0, Alpha = 0, Beta = 0, StallWarning = 0;
 	float SurfacePitch = 0, SurfaceRoll = 0, SurfaceYaw = 0, Gear = 1, Airbrake = 0, Spool = 0, Afterburner = 0;      // jet
-	float Steer = 0, Slip = 0, Water = 0, WheelDrop[4] = {};                                                          // jeep
+	float Steer = 0, Slip = 0, Water = 0, WheelDrop[4] = {};                                                          // jeep and radio-controlled car
 	uint16 Touchdowns = 0, Impacts = 0;
 	float TouchdownSink = 0, ImpactSpeed = 0;
 	uint8 Damage[int32(EAirPart::Count)] = {};
@@ -47,7 +47,7 @@ struct FNetState
 	/** The network is not to be trusted: false = drop the packet. */
 	bool IsSane() const
 	{
-		if (Craft > uint8(ECraft::Walker) || ParkedCraft > uint8(ECraft::Walker) || !FMath::IsFinite(Time)) return false;
+		if (Craft > uint8(ECraft::RcCar) || ParkedCraft > uint8(ECraft::RcCar) || !FMath::IsFinite(Time)) return false;
 		auto Ok = [](const float* V, int32 N, float Max) { for (int32 i = 0; i < N; ++i) if (!FMath::IsFinite(V[i]) || FMath::Abs(V[i]) > Max) return false; return true; };
 		// copies: the members are not aligned
 		FNetState S;

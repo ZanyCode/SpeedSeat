@@ -26,7 +26,7 @@ namespace ControlTable
 			{ nullptr, TEXT("Höhenruder zur Mitte"), TEXT(""), "elevator_centre", NAME_None, NAME_None, true },
 			{ nullptr, TEXT("Seitenruder: links / rechts"), nullptr, "yaw_left", "yaw_right", "yaw", true },
 			{ nullptr, TEXT("Rennen"), TEXT(""), "throttle_up", NAME_None, NAME_None, false },      // these two: on foot
-			{ nullptr, TEXT("Springen"), TEXT(""), "jump", NAME_None, NAME_None, false },
+			{ nullptr, TEXT("Springen"), TEXT(""), "jump", NAME_None, NAME_None, false },          // with the radio-controlled car: the handbrake
 			{ nullptr, TEXT("Trimmung: runter / hoch"), TEXT(""), "trim_down", "trim_up", NAME_None, true },
 			{ TEXT("Gas, Bremsen, Klappen"), TEXT("Gas: weniger / mehr"), nullptr, "throttle_down", "throttle_up", "throttle", false },
 			{ nullptr, TEXT("Gas folgt wieder dem Pedal"), nullptr, "throttle_reset", NAME_None, NAME_None, true },
@@ -36,6 +36,7 @@ namespace ControlTable
 			{ nullptr, TEXT("Klappen: einfahren / ausfahren"), TEXT("Fahrwerk: einfahren / ausfahren"), "flaps_up", "flaps_down", NAME_None, true },
 			{ TEXT("Ansicht und Spiel"), TEXT("Kamera wechseln"), nullptr, "camera_next", NAME_None, NAME_None, true },
 			{ nullptr, TEXT("Aussteigen (im Stand)"), nullptr, "use", NAME_None, NAME_None, true },
+			{ nullptr, TEXT("Ferngesteuertes Auto"), TEXT(""), "use_car", NAME_None, NAME_None, true },      // on foot
 			{ nullptr, TEXT("Sitzhöhe: runter / hoch"), nullptr, "view_down", "view_up", NAME_None, true },
 			{ nullptr, TEXT("Instrumente an / aus"), nullptr, "toggle_hud", NAME_None, NAME_None, true },
 			{ nullptr, TEXT("Alle Tasten anzeigen"), nullptr, "toggle_legend", NAME_None, NAME_None, true },
@@ -57,12 +58,21 @@ namespace ControlTable
 		return L ? *L : R.Label;
 	}
 
+	/** The same for the radio-controlled car. */
+	inline const TCHAR* CarLabel(const FControlRow& R)
+	{
+		static const TMap<FName, const TCHAR*> Other = {
+			{ "jump", TEXT("Handbremse (halten)") }, { "parking_brake", TEXT("Handbremse (halten)") }, { "flaps_up", TEXT("Auto aufrichten") }, { "use", TEXT("Zu Fuß weiter (im Stand)") }, { "view_down", nullptr } };
+		const TCHAR* const* L = Other.Find(R.A);
+		return L ? *L : JeepLabel(R);
+	}
+
 	/** The same on foot. */
 	inline const TCHAR* WalkLabel(const FControlRow& R)
 	{
 		static const TMap<FName, const TCHAR*> Only = {
 			{ "roll_left", TEXT("Seitwärts: links / rechts") }, { "pitch_down", TEXT("Vorwärts / rückwärts") }, { "yaw_left", TEXT("Umdrehen (oder Maus): links / rechts") },
-			{ "throttle_up", TEXT("Rennen") }, { "jump", TEXT("Springen") }, { "use", TEXT("Einsteigen, sonst Modellflugzeug") },
+			{ "throttle_up", TEXT("Rennen") }, { "jump", TEXT("Springen") }, { "use", TEXT("Einsteigen, sonst Modellflugzeug") }, { "use_car", TEXT("Ferngesteuertes Auto") },
 			{ "toggle_hud", TEXT("Instrumente an / aus") }, { "toggle_legend", TEXT("Alle Tasten anzeigen") }, { "pause", TEXT("Menü") } };
 		const TCHAR* const* L = Only.Find(R.A);
 		return L ? *L : nullptr;
@@ -74,7 +84,8 @@ namespace ControlTable
 		const bool bJet = Craft == ECraft::Jet;
 		if (R.A == FName("reset")) return CraftInfo(Craft).ResetLabel;
 		if (Craft == ECraft::Walker) return WalkLabel(R);
-		if (R.A == FName("throttle_up") || R.A == FName("jump")) return nullptr;
+		if (R.A == FName("throttle_up") || R.A == FName("use_car") || (R.A == FName("jump") && Craft != ECraft::RcCar)) return nullptr;
+		if (Craft == ECraft::RcCar) return CarLabel(R);
 		if (Craft == ECraft::Jeep) return JeepLabel(R);
 		if (Craft == ECraft::Toy)
 		{
@@ -93,7 +104,7 @@ namespace ControlTable
 	inline const TCHAR* GroupLabel(const FControlRow& R, ECraft Craft)
 	{
 		if (Craft == ECraft::Walker && R.Group) return R.A == FName("roll_left") ? TEXT("Laufen, umsehen mit der Maus") : R.A == FName("throttle_down") ? nullptr : R.Group;
-		if (Craft != ECraft::Jeep || !R.Group) return R.Group;
+		if ((Craft != ECraft::Jeep && Craft != ECraft::RcCar) || !R.Group) return R.Group;
 		return R.A == FName("roll_left") ? TEXT("Fahren") : R.A == FName("throttle_down") ? TEXT("Gas und Bremsen") : R.Group;
 	}
 

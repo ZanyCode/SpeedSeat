@@ -313,7 +313,8 @@ void AFlightHUD::DrawBackdrop(ACessnaPawn* P)
 	if (Page != EPage::Controls)
 	{
 		Hints = { { TEXT("Pfeiltasten"), TEXT("wählen") }, { TEXT("Enter"), TEXT("bestätigen") } };
-		if (Page == EPage::Choose) Hints.Add({ TEXT("1–5"), TEXT("direkt") });
+		static const FString Digits = FString::Printf(TEXT("1–%d"), CraftList().Num());
+		if (Page == EPage::Choose) Hints.Add({ *Digits, TEXT("direkt") });
 		if (bWheel) Hints = { { TEXT("Lenkrad drehen"), TEXT("wählen") }, { TEXT("Knopf"), TEXT("bestätigen") } };
 	}
 	Hints.Add({ TEXT("Esc"), Page != Home ? TEXT("zurück") : Home == EPage::Main ? TEXT("weiterspielen") : TEXT("Menü schließen") });
@@ -389,13 +390,13 @@ void AFlightHUD::DrawMenu(ACessnaPawn* P)
 void AFlightHUD::DrawStartPage(ACessnaPawn* P)
 {
 	const FCraftInfo& Craft = CraftInfo(P->Craft());
-	const bool bFlies = !P->IsJeep() && !P->IsWalker();
-	Title(bFlies ? TEXT("Bereit zum Abheben") : P->IsJeep() ? TEXT("Bereit zum Losfahren") : TEXT("Bereit zum Loslaufen"),
+	const bool bFlies = !P->IsDriven() && !P->IsWalker();
+	Title(bFlies ? TEXT("Bereit zum Abheben") : P->IsDriven() ? TEXT("Bereit zum Losfahren") : TEXT("Bereit zum Loslaufen"),
 		P->IsWalker() ? TEXT("Zu Fuß bleibt der SpeedSeat ruhig.") : TEXT("Der SpeedSeat bewegt sich mit."));
 	const int32 Ways = 1 + (Craft.StartAir != nullptr) + bFlies;
 	const float WayH = Ways == 1 ? 112.f : 74.f;      // one way only: it gets the room
-	float Y = Section(P->IsJeep() ? TEXT("Fahren") : P->IsWalker() ? TEXT("Laufen") : TEXT("Fliegen"), Top);
-	const TCHAR* About = P->IsJeep() ? TEXT("Rampen und Steilkurven, danach die ganze Insel") : P->IsWalker() ? TEXT("Das Dorf und die Insel zu Fuß erkunden") : P->IsToy() ? TEXT("Vom Boden aus zwischen die Bäume")
+	float Y = Section(P->IsDriven() ? TEXT("Fahren") : P->IsWalker() ? TEXT("Laufen") : TEXT("Fliegen"), Top);
+	const TCHAR* About = P->IsJeep() ? TEXT("Rampen und Steilkurven, danach die ganze Insel") : P->IsWalker() ? TEXT("Das Dorf und die Insel zu Fuß erkunden") : P->IsToy() ? TEXT("Vom Boden aus zwischen die Bäume") : P->IsRcCar() ? TEXT("Durch das Dorf driften, über Stock und Stein springen")
 		: TEXT("Gas geben und von der Startbahn abheben");
 	BigButton(Craft.StartHere, About, "start_runway", Y, WayH, true); Y += WayH + 8.f;
 	if (Craft.StartAir) { BigButton(Craft.StartAir, TEXT("Sofort fliegen, ohne Start"), "start_air", Y, WayH); Y += WayH + 8.f; }
@@ -460,10 +461,10 @@ float AFlightHUD::DrawTimeOfDay(float Y, bool bSpeed)
 void AFlightHUD::DrawMainPage(ACessnaPawn* P)
 {
 	const FCraftInfo& Craft = CraftInfo(P->Craft());
-	const bool bFlies = !P->IsJeep() && !P->IsWalker();
+	const bool bFlies = !P->IsDriven() && !P->IsWalker();
 	Title(Home == EPage::Start ? TEXT("Einstellungen") : TEXT("Pause"), FString::Printf(TEXT("Unterwegs: %s"), Craft.Name));
 	float Y = Top - 4.f;
-	const FString Go = Home == EPage::Start ? (P->IsWalker() ? TEXT("Loslaufen") : P->IsJeep() ? TEXT("Losfahren") : TEXT("Losfliegen")) : (P->IsWalker() ? TEXT("Weiterlaufen") : P->IsJeep() ? TEXT("Weiterfahren") : TEXT("Weiterfliegen"));
+	const FString Go = Home == EPage::Start ? (P->IsWalker() ? TEXT("Loslaufen") : P->IsDriven() ? TEXT("Losfahren") : TEXT("Losfliegen")) : (P->IsWalker() ? TEXT("Weiterlaufen") : P->IsDriven() ? TEXT("Weiterfahren") : TEXT("Weiterfliegen"));
 	BigButton(Go, FString(), "resume", Y, 64.f, true); Y += 78.f;
 	Y = Section(TEXT("Spiel"), Y);
 	struct FCell { FString Name; const TCHAR* Id; };
@@ -502,7 +503,8 @@ void AFlightHUD::DrawChoosePage(ACessnaPawn* P)
 	Title(TEXT("Womit willst du los?"), TEXT("Nach der Wahl geht es sofort los. Wechseln geht jederzeit hier im Menü."));
 	float Y = Top;
 	int32 Number = 1;
-	const float H = 124.f;
+	const int32 Num = CraftList().Num();
+	const float H = FMath::Min(124.f, (930.f - Top + 10.f) / Num - 10.f), Off = (H - 124.f) * 0.3f;
 	for (const FCraftInfo& C : CraftList())
 	{
 		const bool bNow = C.Craft == P->Craft(), bHover = Hovered(Cx, Y, Cw, H);
@@ -510,7 +512,7 @@ void AFlightHUD::DrawChoosePage(ACessnaPawn* P)
 		FCanvasPen Pen;
 		Pen.RoundBox(Cx * Scale, Y * Scale, Cw * Scale, H * Scale, 8.f * Scale, KeyTop * K, KeyBottom * K);
 		Pen.Flush(Canvas);
-		const float Pw = 200.f, Ph = H - 12.f, Tx = Cx + Pw + 28.f;
+		const float Ph = H - 12.f, Pw = Ph * 200.f / 112.f, Tx = Cx + Pw + 28.f;
 		if (UTexture2D* T = Picture(FString::Printf(TEXT("vehicle_%s_s"), C.Key))) DrawPicture(T, Cx + 6.f, Y + 6.f, Pw, Ph);
 		else DrawCraftIcon(C.Craft, Cx + 6.f + Pw * 0.5f, Y + H * 0.5f, 38.f, Dim);
 		if (bNow)
@@ -518,10 +520,10 @@ void AFlightHUD::DrawChoosePage(ACessnaPawn* P)
 			Pen.RoundFrame(Cx * Scale, Y * Scale, Cw * Scale, H * Scale, 8.f * Scale, 2.5f * Scale, Accent, Accent);
 			Pen.Flush(Canvas);
 		}
-		const float Nw = Label(C.Name, Tx, Y + 32.f, 27.f, White, true);
-		if (bNow) Label(TEXT("deine Wahl"), Tx + Nw + 14.f, Y + 33.f, 18.f, Accent, true);
-		Wrap(C.About, Tx, Y + 66.f, Cw - Pw - 90.f, 19.f, FLinearColor(0.70f, 0.78f, 0.88f), 25.f);
-		KeyCap(FString::FromInt(Number++), Cx + Cw - 42.f, Y + 32.f, 18.f);
+		const float Nw = Label(C.Name, Tx, Y + 32.f + Off, 27.f, White, true);
+		if (bNow) Label(TEXT("deine Wahl"), Tx + Nw + 14.f, Y + 33.f + Off, 18.f, Accent, true);
+		Wrap(C.About, Tx, Y + 66.f + Off, Cw - Pw - 90.f, 19.f, FLinearColor(0.70f, 0.78f, 0.88f), 25.f);
+		KeyCap(FString::FromInt(Number++), Cx + Cw - 42.f, Y + 32.f + Off, 18.f);
 		Hit(CraftId(C), Cx, Y, Cw, H);
 		Y += H + 10.f;
 	}
@@ -704,7 +706,7 @@ void AFlightHUD::DrawControlsPage(ACessnaPawn* P)
 		if (R.Group) Groups.AddDefaulted();
 		if (RowLabel(R, P->Craft(), In.IsLatchThrottle())) Groups.Last().Add(&R);
 	}
-	const FString GroupNames[] = { P->IsJeep() ? TEXT("Fahren") : P->IsWalker() ? TEXT("Laufen") : TEXT("Fliegen"), P->IsJeep() || P->IsToy() ? TEXT("Gas und Bremse") : P->IsJet() ? TEXT("Gas, Bremse, Fahrwerk") : TEXT("Gas, Bremse, Klappen"), TEXT("Ansicht und Spiel") };
+	const FString GroupNames[] = { P->IsDriven() ? TEXT("Fahren") : P->IsWalker() ? TEXT("Laufen") : TEXT("Fliegen"), P->IsDriven() || P->IsToy() ? TEXT("Gas und Bremse") : P->IsJet() ? TEXT("Gas, Bremse, Fahrwerk") : TEXT("Gas, Bremse, Klappen"), TEXT("Ansicht und Spiel") };
 	if (!Groups.IsValidIndex(ControlsGroup) || Groups[ControlsGroup].Num() == 0) ControlsGroup = 0;
 	TArray<FString> TabNames;
 	TArray<FName> TabIds;
@@ -1076,11 +1078,12 @@ void AFlightHUD::NotifyHitBoxClick(FName Box)
 	{
 		if (const FCraftInfo* C = FindCraft(S.RightChop(6)))
 		{
-			// off it goes, always from its normal start; only between person and model plane it goes on where one is
+			// off it goes, always from its normal start; only between a person and the two small models it goes on where one is
 			const bool bPlaying = Home != EPage::Start;
 			Page = EPage::Main;
 			P->StopTour();
 			if (bPlaying && P->IsWalker() && C->Craft == ECraft::Toy) { P->LaunchToy(); P->SetMenuOpen(false); return; }
+			if (bPlaying && P->IsWalker() && C->Craft == ECraft::RcCar) { P->LaunchCar(); P->SetMenuOpen(false); return; }
 			if (bPlaying && P->ToyFromFoot() && C->Craft == ECraft::Walker) { P->LeaveToy(); P->SetMenuOpen(false); return; }
 			P->SetCraft(C->Craft, true);
 			P->ResetToRunway();
