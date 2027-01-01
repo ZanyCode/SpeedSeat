@@ -1,0 +1,5 @@
+# the softest shadow filter on Niedrig, cockpit with the sun from behind, evening, village
+cockpit_gegen@9, 0, 0, 0, 0, -8, 80, -1350, -3100, 90, 210, 0 ; fly=50
+cockpit_abend@17.6, 0, 0, 0, 0, -8, 80, -1350, -3100, 90, 30, 0 ; fly=50
+cockpit_fix@11, 0, 0, 0, 0, -8, 80, -1350, -3100, 90, 30, 0 ; fly=50
+dorf_sonne@11, -2330, -1060, 5.65, -68, 0, 75 ; timespeed=60

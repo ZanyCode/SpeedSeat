@@ -1,0 +1,6 @@
+# why foam at a muddy shore appears over a whole patch in one frame
+i_schaum_so@17.6, -1200, -2600, 90, 40, -10, 75 ; move=40,34,0
+i_schaum_still@17.6, -1200, -2600, 90, 40, -10, 75 ; move=40,34,0 ; freeze
+i_schaum_lod@17.6, -1200, -2600, 90, 40, -10, 75 ; move=40,34,0 ; vars=r.LandscapeLOD0DistributionScale=6
+i_schaum_lodstill@17.6, -1200, -2600, 90, 40, -10, 75 ; move=40,34,0 ; freeze ; vars=r.LandscapeLOD0DistributionScale=6
+i_schaum_wasser@17.6, -1200, -2600, 90, 40, -10, 75 ; move=40,34,0 ; freeze ; vars=r.Water.WaterMesh.LODScaleBias=4
