@@ -363,6 +363,7 @@ void ACessnaPawn::UpdateMenuShots(float Dt)
 				{ TEXT("menu_4_ton"), TEXT("page_sound"), FString(), FString(), false, 0, 2.5f }, { TEXT("menu_5_neue_taste"), TEXT("ctlgrp_2"), TEXT("bindkey_camera_next"), FString(), false, 0, 2.5f },
 				{ TEXT("menu_6_tasten"), TEXT("page_keys"), FString(), FString(), false, 0, 2.5f }, { TEXT("menu_7_auswahl"), TEXT("page_choose"), FString(), FString(), false, 0, 3.f },
 				{ TEXT("menu_7_auswahl_jet"), TEXT("page_choose"), TEXT("craft_eurofighter"), FString(), false, 0, 3.f },
+				{ TEXT("menu_9_kampagne"), TEXT("page_campaign"), FString(), FString(), false, 0, 2.5f }, { TEXT("menu_9_kampagne_los"), TEXT("camp_pick_0"), TEXT("camp_go"), FString(), false, 0, 6.f },
 				{ TEXT("karte_1_beide"), TEXT("page_map"), TEXT("mappart_0"), TEXT("cessna"), false, 0, 2.5f }, { TEXT("karte_2_vulkaninsel"), TEXT("page_map"), TEXT("mappart_1"), FString(), false, 0, 2.5f },
 				{ TEXT("karte_3_tormenta"), TEXT("page_map"), TEXT("mappart_2"), FString(), false, 0, 2.5f },
 				{ TEXT("karte_4_entdeckt"), TEXT("page_map"), TEXT("mappart_1"), FString(), false, 0, 2.5f },
