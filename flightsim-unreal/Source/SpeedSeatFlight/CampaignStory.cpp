@@ -307,7 +307,7 @@ namespace CampStory      // named: Unreal compiles several files as one
 		M.Brief = TEXT("General Gewitter fliegt, und er hat den Hebel auf XXL gestellt: achtunddreißig Meter Stuhl, mit Düsen und zweihundert Dosen Bohnen an Bord. Drei Spindeln halten ihn zusammen: vorne links, vorne rechts, hinten.");
 		M.Craft = ECraft::Jet;
 		M.Hour = 17.7f;      // the sun still stands over the sea behind the player and lights the seat; after 18:00 it was a dark spot in front of dark water
-		M.ParTime = 400.f;
+		M.ParTime = 250.f;
 		M.Bonus = ECampBonus::NoHit;
 		M.BonusText = TEXT("Keine Bohnen auf der Scheibe");
 

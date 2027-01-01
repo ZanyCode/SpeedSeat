@@ -39,6 +39,7 @@ Everything that is not in the tests was written without compiling it. In this or
    blinking lamps, and one trail per spindle, blue while it is whole, red when it is nearly broken, gone afterwards.
 6. Displays at 1080p and 1440p together with those of the jet and of the fight on foot; volume of the mumbled voices.
 7. 40 fps on `Niedrig` in the last mission. It adds about 30 plain shapes without collision and at most 24 tins.
-8. Models: `SM_CampSeat`, `SM_CampSpindle`, `SM_CampTin`, `SM_CampButton`, `SM_CampLever` in `/Game/Flight/Fort/Campaign`. Until they exist the game
-   puts them together from plain shapes. With them, add the folder to `DirectoriesToAlwaysCook` in `Config/DefaultGame.ini`.
+8. Models: `SM_CampSeat`, `SM_CampSpindle`, `SM_CampTin`, `SM_CampButton`, `SM_CampLever` in `/Game/Flight/Fort/Campaign`, made by
+   `Tools/tormenta/props_campaign.py`. One that is missing is put together from plain shapes. With them: do the three spindles sit in their nuts with
+   the motors outwards, do the flames start at the nozzles, do the glowing lines lie on the edges of the seat, does the button's cage leave the wall?
 9. Times for the second tin (`ParTime`): the computer player needs half to three quarters of them; check with a person.

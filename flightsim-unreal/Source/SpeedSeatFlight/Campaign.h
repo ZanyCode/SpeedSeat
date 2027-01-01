@@ -186,6 +186,8 @@ public:
 	int32 Tick(float Dt, const FVector& Player, const FVector& PlayerVel);
 	/** A hit at a point in the world goes to the nearest spindle that still works. True = it broke. */
 	bool Hit(const FVector& At, float Damage);
+	/** Forward, right, down from the middle of the base, in the seat of 9.40 m: where SM_CampSeat has its nuts (Tools/tormenta/props_campaign.py). */
+	static FVector SpindleBody(int32 I) { return I == 2 ? FVector(-3.33, 0, 0.10) : FVector(1.77, I == 0 ? -2.13 : 2.13, -0.09); }
 	FVector SpindlePos(int32 I) const;
 	/** Pos is the middle of its base; what is aimed at is the middle of the whole seat. */
 	FVector Middle() const { return Pos - FVector(0, 0, 4.4 * Size); }
